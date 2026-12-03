@@ -84,7 +84,7 @@ func buildLinuxArch(c *config, arch, dockerfileDir, modCache string, runTests bo
 		"-v", c.stageDir + ":/stage",
 		"-v", modCache + ":/go/pkg/mod",
 		"-v", "pagezero-release-gocache-" + arch + ":/root/.cache/go-build",
-		image, "/src/tools/release/linux/build.sh",
+		image, "sh", "/src/tools/release/linux/build.sh",
 	}
 	if err := run(c.root, nil, "docker", args...); err != nil {
 		return err
