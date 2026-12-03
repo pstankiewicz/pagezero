@@ -23,11 +23,13 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
+	"pagezero/internal/project"
 )
 
 // Options configures Run.
@@ -43,6 +45,11 @@ type Options struct {
 type openDoc struct {
 	doc *document.Document
 	ed  *view.Editor
+
+	// The project-relative path of the document, cached for the project and
+	// the path it was computed for (see state.relPath).
+	rel, relPath string
+	relProj      *project.Project
 }
 
 // state is the window's UI state.
@@ -74,6 +81,14 @@ type state struct {
 	diagSeq uint64
 	probs   *problems.List
 	panel   problemsPanel
+
+	// The debugger. dbg exists only while a debug session does.
+	dbg       *debugUI
+	dbgStatus ide.DebugStatus
+	execDoc   *openDoc // the document showing the stop line
+	marks     map[int]ide.Breakpoint
+	markFile  string
+	markSeq   uint64
 }
 
 // newState builds the UI state without a window. wake is called from other
@@ -172,6 +187,8 @@ func (s *state) open(path string, b *Bench) {
 // add registers a document and returns it with its editor.
 func (s *state) add(d *document.Document) *openDoc {
 	od := &openDoc{doc: d, ed: view.New(d.Buf, d.HL, s.th.Shaper)}
+	od.ed.Marks = s.mark
+	d.Buf.SetOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
 	s.docs = append(s.docs, od)
 	return od
 }
@@ -212,7 +229,11 @@ func (s *state) layout(gtx layout.Context) {
 	}
 	ed := s.ed
 	version := ed.Buf.Version()
+	s.refreshMarks()
 	children := []layout.FlexChild{layout.Flexed(1, ed.Layout)}
+	if s.dbg != nil && !s.dbg.hidden {
+		children = append(children, layout.Rigid(s.layoutDock))
+	}
 	if s.panel.visible {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return s.panel.layout(gtx, s.th, s.panelText(), s.probs)
@@ -222,8 +243,11 @@ func (s *state) layout(gtx layout.Context) {
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 
 	for _, ev := range ed.Events() {
-		if _, ok := ev.(view.SaveEvent); ok {
+		switch ev := ev.(type) {
+		case view.SaveEvent:
 			s.save()
+		case view.GutterClick:
+			s.toggleBreakpoint(s.cur, ev.Line+1)
 		}
 	}
 	if ed.Buf.Version() != version && s.status != "" {

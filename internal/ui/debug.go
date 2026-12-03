@@ -1,0 +1,324 @@
+package ui
+
+import (
+	"strconv"
+	"strings"
+
+	"gioui.org/op/paint"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+	"pagezero/internal/problems"
+)
+
+// This file connects the debugger to the window: the commands, the
+// breakpoints in the editor, the stop line, and the life of the dock.
+
+func (s *state) registerDebugCommands() {
+	s.disp.On(ide.CmdDebug, s.debugOrContinue)
+	s.disp.On(ide.CmdContinue, s.withDebug((*ide.Debug).Continue))
+	s.disp.On(ide.CmdPause, s.withDebug((*ide.Debug).Pause))
+	s.disp.On(ide.CmdStepOver, s.withDebug((*ide.Debug).StepOver))
+	s.disp.On(ide.CmdStepInto, s.withDebug((*ide.Debug).StepInto))
+	s.disp.On(ide.CmdStepOut, s.withDebug((*ide.Debug).StepOut))
+	s.disp.On(ide.CmdRunToCursor, s.runToCursor)
+	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
+	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
+}
+
+// withDebug runs a command of the debug session; without one it does nothing.
+func (s *state) withDebug(f func(*ide.Debug)) func() {
+	return func() {
+		if d := s.ctl.Debug(); d != nil {
+			f(d)
+		}
+	}
+}
+
+// debugOrContinue is F5: it starts a debug session, or lets a stopped
+// program run.
+func (s *state) debugOrContinue() {
+	if d := s.ctl.Debug(); d != nil {
+		if d.Status().Stopped() {
+			d.Continue()
+		}
+		return
+	}
+	s.startJob(jobDebug)
+}
+
+func (s *state) toggleDock() {
+	if s.dbg == nil {
+		return
+	}
+	s.dbg.hidden = !s.dbg.hidden
+	if !s.dbg.hidden {
+		s.refreshDebug()
+	}
+}
+
+// runToCursor runs to the line of the caret in the file being shown.
+func (s *state) runToCursor() {
+	d := s.ctl.Debug()
+	if d == nil {
+		return
+	}
+	rel := s.relPath(s.cur)
+	if rel == "" {
+		return
+	}
+	line, _ := s.ed.Caret()
+	d.RunToLine(rel, line+1)
+}
+
+// ---- breakpoints in the editor ----
+
+// relPath is the project-relative path of a document, or "" when it has no
+// file or lies outside the project.
+func (s *state) relPath(od *openDoc) string {
+	if od == nil || od.doc.Path == "" || s.ws.Project == nil {
+		return ""
+	}
+	if od.relProj != s.ws.Project || od.relPath != od.doc.Path {
+		od.relProj, od.relPath = s.ws.Project, od.doc.Path
+		od.rel, _ = s.ws.Project.Rel(od.doc.Path)
+	}
+	return od.rel
+}
+
+func (s *state) toggleBreakpointAtCaret() {
+	line, _ := s.ed.Caret()
+	s.toggleBreakpoint(s.cur, line+1)
+}
+
+// toggleBreakpoint toggles the breakpoint on a 1-based line of a document.
+func (s *state) toggleBreakpoint(od *openDoc, line int) {
+	rel := s.relPath(od)
+	if rel == "" {
+		s.status = s.tr.T("status_bp_no_file")
+		return
+	}
+	s.ctl.ToggleBreakpoint(rel, line)
+}
+
+// shiftBreakpoints moves the breakpoints of a document with its text.
+func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) {
+	if rel := s.relPath(od); rel != "" && s.ctl.Breakpoints.Len() > 0 {
+		s.ctl.Breakpoints.Shift(rel, e)
+	}
+}
+
+// refreshMarks reads the breakpoints of the file being shown when they
+// changed. It runs once per frame and does little: a version number check.
+func (s *state) refreshMarks() {
+	rel := s.relPath(s.cur)
+	seq := s.ctl.Breakpoints.Seq()
+	if rel == s.markFile && seq == s.markSeq {
+		return
+	}
+	s.markFile, s.markSeq = rel, seq
+	s.marks = s.ctl.Breakpoints.InFile(rel, s.marks)
+}
+
+// mark says what the breakpoint column shows for a 0-based line.
+func (s *state) mark(line int) view.Mark {
+	bp, ok := s.marks[line+1]
+	if !ok {
+		return view.MarkNone
+	}
+	hollow := bp.Disabled || !bp.Resolved
+	switch {
+	case bp.Conditional() && hollow:
+		return view.MarkCondOff
+	case bp.Conditional():
+		return view.MarkCond
+	case hollow:
+		return view.MarkBreakOff
+	}
+	return view.MarkBreak
+}
+
+// ---- the debug session in the window ----
+
+// pollDebug follows the debug session: it creates the dock when one starts,
+// takes in what a background read produced, shows the stop line, and drops
+// the dock when the session ends. It runs every frame and reads nothing from
+// VICE itself.
+func (s *state) pollDebug() {
+	st := s.ctl.Status()
+	ds := st.Debug
+	s.dbgStatus = ds
+	if !ds.Active {
+		if s.dbg != nil {
+			s.dbg = nil
+			s.clearExec()
+		}
+		return
+	}
+	if s.dbg == nil {
+		s.dbg = newDebugUI()
+		s.dbg.gen = ds.Gen
+	}
+	d := s.dbg
+	if snap := d.take(); snap != nil {
+		d.busy = false
+		if snap.Gen == ds.Gen && ds.Stopped() {
+			d.snap, d.have = *snap, true
+			if snap.Screen != nil && snap.Screen != d.screenImg {
+				d.screenImg = snap.Screen
+				d.screenOp = paint.NewImageOp(snap.Screen)
+			}
+		} else if ds.Stopped() {
+			d.again = true
+		}
+		if d.again {
+			d.again = false
+			s.refreshDebug()
+		}
+	}
+	state := int(ds.State)
+	if ds.Gen != d.gen || state != d.state {
+		d.gen, d.state = ds.Gen, state
+		if ds.Stopped() {
+			d.note = ""
+			s.showStop(ds.Stop)
+			s.refreshDebug()
+		} else {
+			d.have = false
+			s.clearExec()
+		}
+	}
+	if d.memMoved {
+		d.memMoved = false
+		s.refreshDebug()
+	}
+}
+
+// showStop opens the file and marks the line the program stopped on. Without
+// a source line the disassembly is shown at PC.
+func (s *state) showStop(st *debugger.Stop) {
+	if st == nil {
+		return
+	}
+	if st.HasLine && s.showSource(st.File, st.Line) {
+		s.setExec(st.File, st.Line)
+		return
+	}
+	s.clearExec()
+	s.dbg.tab = tabDisasm
+	s.dbg.hidden = false
+}
+
+// showSource opens a project file at a 1-based line. It reports whether the
+// file could be shown.
+func (s *state) showSource(file string, line int) bool {
+	if s.ws.Project == nil {
+		return false
+	}
+	return s.jump(problems.Problem{File: file, Line: line})
+}
+
+// setExec marks the stop line in the document of file.
+func (s *state) setExec(file string, line int) {
+	s.clearExec()
+	if s.ws.Project == nil {
+		return
+	}
+	abs, err := s.ws.Project.Resolve(file)
+	if err != nil {
+		return
+	}
+	od, err := s.openFile(abs)
+	if err != nil {
+		return
+	}
+	od.ed.Exec = line
+	s.execDoc = od
+}
+
+func (s *state) clearExec() {
+	if s.execDoc != nil {
+		s.execDoc.ed.Exec = 0
+		s.execDoc = nil
+	}
+}
+
+// sourceText returns the text of a line of a file that is open in the
+// editor, trimmed; "" when it is not open.
+func (s *state) sourceText(file string, line int) string {
+	for _, od := range s.docs {
+		if s.relPath(od) != file || line < 1 || line > od.doc.Buf.Lines() {
+			continue
+		}
+		return strings.TrimSpace(string(od.doc.Buf.Line(line-1, nil)))
+	}
+	return ""
+}
+
+// stopText describes a stop for the registers pane.
+func (s *state) stopText(st *debugger.Stop) string {
+	return s.reasonText(st.Reason)
+}
+
+func (s *state) reasonText(r debugger.Reason) string {
+	switch r {
+	case debugger.ReasonPause:
+		return s.tr.T("dbg_reason_pause")
+	case debugger.ReasonBreakpoint:
+		return s.tr.T("dbg_reason_breakpoint")
+	case debugger.ReasonWatchpoint:
+		return s.tr.T("dbg_reason_watchpoint")
+	case debugger.ReasonStep:
+		return s.tr.T("dbg_reason_step")
+	case debugger.ReasonRunTo:
+		return s.tr.T("dbg_reason_runto")
+	case debugger.ReasonBRK:
+		return s.tr.T("dbg_reason_brk")
+	case debugger.ReasonIRQ:
+		return s.tr.T("dbg_reason_irq")
+	case debugger.ReasonNMI:
+		return s.tr.T("dbg_reason_nmi")
+	case debugger.ReasonJAM:
+		return s.tr.T("dbg_reason_jam")
+	case debugger.ReasonRaster:
+		return s.tr.T("dbg_reason_raster")
+	case debugger.ReasonBasicLine:
+		return s.tr.T("dbg_reason_basicline")
+	case debugger.ReasonBasicError:
+		return s.tr.T("dbg_reason_basicerror")
+	case debugger.ReasonStart:
+		return s.tr.T("dbg_reason_start")
+	}
+	return s.tr.T("dbg_reason_other")
+}
+
+// describeDebug is the status bar text of a debug session.
+func (s *state) describeDebug(ds ide.DebugStatus) string {
+	switch ds.State {
+	case debugger.Running:
+		return s.tr.T("status_debug_running")
+	case debugger.Stopped:
+		st := ds.Stop
+		if st == nil {
+			return s.tr.T("status_debug_stopped_plain")
+		}
+		where := ""
+		if st.HasLine {
+			where = " " + st.File + ":" + strconv.Itoa(st.Line)
+		}
+		if st.Reason == debugger.ReasonBasicError {
+			return s.tr.TF("status_debug_basic_error", map[string]any{"Text": st.BasicText, "Line": st.BasicLine})
+		}
+		return s.tr.TF("status_debug_stopped", map[string]any{
+			"Reason": s.reasonText(st.Reason), "PC": hex4(st.PC), "Where": where,
+		})
+	}
+	return s.tr.T("status_vice_exited")
+}
+
+func hex4(v uint16) string {
+	const digits = "0123456789ABCDEF"
+	return string([]byte{digits[v>>12], digits[v>>8&15], digits[v>>4&15], digits[v&15]})
+}

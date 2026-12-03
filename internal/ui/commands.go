@@ -18,8 +18,9 @@ import (
 )
 
 func (s *state) registerCommands() {
-	s.disp.On(ide.CmdBuild, func() { s.startJob(false) })
-	s.disp.On(ide.CmdRun, func() { s.startJob(true) })
+	s.registerDebugCommands()
+	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
+	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
@@ -53,6 +54,7 @@ func (s *state) poll() {
 		default:
 		}
 	}
+	s.pollDebug()
 	st := s.ctl.Status()
 	if st.Seq == s.seq {
 		return
@@ -106,8 +108,18 @@ func projectProblems(err error) []problems.Problem {
 	return []problems.Problem{{File: project.FileName, Severity: toolchain.Error, Message: err.Error(), Tool: "pagezero"}}
 }
 
-// startJob saves the open files and starts a build, or a build and run.
-func (s *state) startJob(run bool) {
+// What startJob does with the project.
+type jobKind int
+
+const (
+	jobBuild jobKind = iota
+	jobRun
+	jobDebug
+)
+
+// startJob saves the open files and starts a build, a build and run, or a
+// build and debug.
+func (s *state) startJob(kind jobKind) {
 	switch {
 	case !s.wsLoaded:
 		s.status = s.tr.T("status_loading_project")
@@ -119,7 +131,7 @@ func (s *state) startJob(run bool) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: run}
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug}
 	if err := s.ctl.Start(job); err != nil {
 		if errors.Is(err, ide.ErrBusy) {
 			s.status = s.tr.T("status_build_busy")
@@ -175,6 +187,9 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindLaunching:
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
+		if st.Debug.Active {
+			return s.describeDebug(st.Debug)
+		}
 		return s.tr.T("status_running")
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
@@ -252,23 +267,23 @@ func (s *state) afterPanel(gtx layout.Context) {
 }
 
 // jump shows the place of a problem in the editor, opening its file.
-func (s *state) jump(p problems.Problem) {
+func (s *state) jump(p problems.Problem) bool {
 	if p.File == "" || s.ws.Project == nil {
-		return
+		return false
 	}
 	abs, err := s.ws.Project.Resolve(p.File)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
-		return
+		return false
 	}
 	od, err := s.openFile(abs)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
-		return
+		return false
 	}
 	s.show(od)
 	if p.Line <= 0 {
-		return
+		return true
 	}
 	buf := od.doc.Buf
 	line := min(p.Line, buf.Lines()) - 1
@@ -281,6 +296,7 @@ func (s *state) jump(p problems.Problem) {
 		}
 	}
 	od.ed.SetCaret(off)
+	return true
 }
 
 // openFile returns the open document for a file, opening it when needed.

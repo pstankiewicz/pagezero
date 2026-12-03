@@ -1,0 +1,358 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"strconv"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/ide"
+	"pagezero/internal/vice/binmon"
+)
+
+// ---- I/O registers ----
+
+func (s *state) layoutIO(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+	d := s.dbg
+	total := 0
+	for _, c := range snap.IO {
+		total += 1 + len(c.Chip.Regs)
+		for i := range c.Chip.Regs {
+			if d.ioOpen[c.Chip.Regs[i].Addr] {
+				total += len(c.Chip.Regs[i].Fields)
+			}
+		}
+	}
+	top := min(d.top[tabIO], max(total-dockRows, 0))
+	d.top[tabIO] = top
+	n := 0
+	draw := func(f func(row int)) {
+		if n >= top && n < top+dockRows {
+			f(n - top)
+		}
+		n++
+	}
+	for _, c := range snap.IO {
+		chip := c.Chip
+		draw(func(row int) {
+			pp.cols(0, row, 0, fmt.Sprintf("%s  $%04X-$%04X", chip.Name, chip.Base, chip.Last), colAccent)
+		})
+		for i := range chip.Regs {
+			reg := &chip.Regs[i]
+			var v byte
+			if i < len(c.Data) {
+				v = c.Data[i]
+			}
+			open := d.ioOpen[reg.Addr]
+			draw(func(row int) {
+				y := row * d.rowH
+				mark := "+"
+				if open {
+					mark = "-"
+				}
+				pp.cols(0, row, 0, mark, colDim)
+				pp.cols(0, row, 2, fmt.Sprintf("$%04X", reg.Addr), colDim)
+				pp.cols(0, row, 8, fmt.Sprintf("%-8s", reg.Name), colLabel)
+				pp.cols(0, row, 17, fmt.Sprintf("$%02X", v), colText)
+				if !open {
+					var b strings.Builder
+					for _, fv := range reg.Decode(v) {
+						if b.Len() > 0 {
+							b.WriteString("  ")
+						}
+						b.WriteString(fv.Field.Name + "=" + fv.Text)
+					}
+					pp.cols(0, row, 22, b.String(), colDim)
+				}
+				addr := reg.Addr
+				pp.zone(image.Rect(0, y, r.Dx(), y+d.rowH), func() { d.ioOpen[addr] = !d.ioOpen[addr] })
+			})
+			if !open {
+				continue
+			}
+			for _, fv := range reg.Decode(v) {
+				draw(func(row int) {
+					pp.cols(0, row, 4, fmt.Sprintf("%-6s %-12s = %s", fv.Field.Bits(), fv.Field.Name, fv.Text), colText)
+				})
+			}
+		}
+	}
+}
+
+// ---- screen ----
+
+func (s *state) layoutScreen(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+	d := s.dbg
+	if snap.Screen == nil {
+		return
+	}
+	g := pp.gtx
+	g.Constraints = layout.Exact(r.Size())
+	func() {
+		defer op.Offset(pp.org).Push(g.Ops).Pop()
+		widget.Image{Src: d.screenOp, Fit: widget.Contain, Position: layout.NW}.Layout(g)
+	}()
+	if snap.NoCharROM {
+		pp.text(r.Dx()/2, 0, r.Dx()/2, s.tr.T("dbg_no_charrom"), colError)
+	}
+}
+
+// ---- variables ----
+
+func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+	d := s.dbg
+	if snap.Vars != nil {
+		vars := snap.Vars.Vars
+		if len(vars) == 0 {
+			pp.cols(0, 0, 0, s.tr.T("dbg_vars_none"), colDim)
+			return
+		}
+		top := min(d.top[tabVars], max(len(vars)-dockRows, 0))
+		d.top[tabVars] = top
+		for i := 0; i < dockRows && top+i < len(vars); i++ {
+			v := &vars[top+i]
+			pp.cols(0, i, 0, fmt.Sprintf("%-12s", v.Label()), colLabel)
+			pp.cols(0, i, 13, fmt.Sprintf("%-8s", v.Kind.String()), colDim)
+			txt := v.Text(false)
+			c := colText
+			if v.Note != "" {
+				txt, c = v.Note, colError
+			}
+			pp.cols(0, i, 22, txt, c)
+		}
+		return
+	}
+	// Machine code: the symbols around PC.
+	if len(snap.Syms) == 0 {
+		pp.cols(0, 0, 0, s.tr.T("dbg_vars_none"), colDim)
+		return
+	}
+	for i, sym := range snap.Syms {
+		if i >= dockRows {
+			break
+		}
+		c := colText
+		off := ""
+		if sym.Offset > 0 {
+			c = colChanged
+			off = fmt.Sprintf(" +%d", sym.Offset)
+		}
+		pp.cols(0, i, 0, fmt.Sprintf("$%04X", sym.Addr), colDim)
+		pp.cols(0, i, 7, sym.Name+off, c)
+		addr := sym.Addr
+		pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(addr) })
+	}
+}
+
+// ---- breakpoints and watchpoints ----
+
+func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+	d := s.dbg
+	bps := s.ctl.Breakpoints.List()
+	var watches []debugger.Point
+	for _, p := range snap.Points {
+		if p.Kind == debugger.PointWatch {
+			watches = append(watches, p)
+		}
+	}
+	var logs []string
+	if dbg := s.ctl.Debug(); dbg != nil {
+		logs = dbg.Logs()
+	}
+	total := 1 + len(bps) + len(watches)
+	if len(logs) > 0 {
+		total += 1 + len(logs)
+	}
+	top := min(d.top[tabPoints], max(total-dockRows, 0))
+	d.top[tabPoints] = top
+	n := 0
+	draw := func(f func(row int)) {
+		if n >= top && n < top+dockRows {
+			f(n - top)
+		}
+		n++
+	}
+	const (
+		cLoc  = 4
+		cCond = 27
+		cSkip = 46
+		cLog  = 54
+		cDel  = 71
+	)
+	cell := func(row, col, w int, act func()) {
+		x := col * d.cw
+		pp.zone(image.Rect(x, row*d.rowH, x+w*d.cw, (row+1)*d.rowH), act)
+	}
+	opt := func(v string) string {
+		if v == "" {
+			return "-"
+		}
+		return v
+	}
+
+	draw(func(row int) {
+		add := "[+ " + s.tr.T("dbg_btn_watch") + "]"
+		pp.cols(0, row, 0, add, colAccent)
+		cell(row, 0, len(add), func() { s.askWatch() })
+		pp.cols(0, row, len(add)+2, s.tr.TF("dbg_points_count", map[string]any{"Breakpoints": len(bps), "Watchpoints": len(watches)}), colDim)
+	})
+	for _, bp := range bps {
+		draw(func(row int) {
+			box := "[x]"
+			if bp.Disabled {
+				box = "[ ]"
+			}
+			pp.cols(0, row, 0, box, colText)
+			cell(row, 0, 3, func() { s.updateBreakpoint(bp, func(b *ide.Breakpoint) { b.Disabled = !b.Disabled }) })
+			locC := colText
+			if !bp.Resolved {
+				locC = colDim
+			}
+			if bp.Err != "" {
+				locC = colError
+			}
+			loc := fmt.Sprintf("%s:%d", bp.File, bp.Line)
+			if len(loc) > 22 {
+				loc = "…" + loc[len(loc)-21:]
+			}
+			pp.cols(0, row, cLoc, loc, locC)
+			file, line := bp.File, bp.Line
+			cell(row, cLoc, 22, func() { s.showSource(file, line) })
+			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), colText)
+			cell(row, cCond, 18, func() {
+				s.askBreakpointText(bp, "dbg_prompt_cond", bp.Condition, func(b *ide.Breakpoint, t string) { b.Condition = t })
+			})
+			pp.cols(0, row, cSkip, s.tr.T("dbg_lbl_ignore")+" "+strconv.Itoa(bp.Ignore), colText)
+			cell(row, cSkip, 7, func() {
+				s.askBreakpointText(bp, "dbg_prompt_ignore", strconv.Itoa(bp.Ignore), func(b *ide.Breakpoint, t string) {
+					if n, err := strconv.Atoi(strings.TrimSpace(t)); err == nil && n >= 0 && n <= 0xFFFF {
+						b.Ignore = n
+					}
+				})
+			})
+			logText := s.tr.T("dbg_lbl_log") + " " + opt(bp.Log)
+			logC := colText
+			if bp.Err != "" {
+				logText, logC = bp.Err, colError
+			}
+			pp.cols(0, row, cLog, logText, logC)
+			cell(row, cLog, 16, func() {
+				s.askBreakpointText(bp, "dbg_prompt_log", bp.Log, func(b *ide.Breakpoint, t string) { b.Log = t })
+			})
+			pp.cols(0, row, cDel, s.tr.T("dbg_btn_delete"), colDim)
+			cell(row, cDel, 6, func() {
+				s.ctl.Breakpoints.Remove(bp.File, bp.Line)
+				s.ctl.BreakpointsChanged()
+			})
+		})
+	}
+	for _, w := range watches {
+		draw(func(row int) {
+			box := "[x]"
+			if !w.Enabled {
+				box = "[ ]"
+			}
+			pp.cols(0, row, 0, box, colText)
+			id, on := w.ID, w.Enabled
+			cell(row, 0, 3, func() {
+				if dbg := s.ctl.Debug(); dbg != nil {
+					dbg.SetPointEnabled(id, !on)
+				}
+			})
+			rng := fmt.Sprintf("$%04X", w.Start)
+			if w.End != w.Start {
+				rng += fmt.Sprintf("-$%04X", w.End)
+			}
+			pp.cols(0, row, cLoc, accessText(w.Mode)+" "+rng, colText)
+			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(w.Condition), colText)
+			cond := w.Condition
+			cell(row, cCond, 18, func() {
+				s.dbg.ask(s.tr.T("dbg_prompt_cond"), cond, func(t string) {
+					if dbg := s.ctl.Debug(); dbg != nil {
+						dbg.SetWatchCondition(id, strings.TrimSpace(t))
+					}
+				})
+			})
+			pp.cols(0, row, cSkip, s.tr.T("dbg_lbl_ignore")+" "+strconv.Itoa(w.Ignore), colText)
+			ign := w.Ignore
+			cell(row, cSkip, 7, func() {
+				s.dbg.ask(s.tr.T("dbg_prompt_ignore"), strconv.Itoa(ign), func(t string) {
+					if n, err := strconv.Atoi(strings.TrimSpace(t)); err == nil && n >= 0 && n <= 0xFFFF {
+						if dbg := s.ctl.Debug(); dbg != nil {
+							dbg.SetWatchIgnore(id, n)
+						}
+					}
+				})
+			})
+			pp.cols(0, row, cLog, s.tr.TF("dbg_lbl_hits", map[string]any{"N": w.Hits}), colDim)
+			pp.cols(0, row, cDel, s.tr.T("dbg_btn_delete"), colDim)
+			cell(row, cDel, 6, func() {
+				if dbg := s.ctl.Debug(); dbg != nil {
+					dbg.RemovePoint(id)
+				}
+			})
+		})
+	}
+	if len(logs) > 0 {
+		draw(func(row int) { pp.cols(0, row, 0, s.tr.T("dbg_log_title"), colAccent) })
+		for _, l := range logs {
+			draw(func(row int) { pp.cols(0, row, 2, l, colText) })
+		}
+	}
+}
+
+func accessText(m binmon.CPUOp) string {
+	b := []byte("---")
+	if m&binmon.OpLoad != 0 {
+		b[0] = 'r'
+	}
+	if m&binmon.OpStore != 0 {
+		b[1] = 'w'
+	}
+	if m&binmon.OpExec != 0 {
+		b[2] = 'x'
+	}
+	return string(b)
+}
+
+// updateBreakpoint changes a breakpoint and tells the session.
+func (s *state) updateBreakpoint(bp ide.Breakpoint, f func(*ide.Breakpoint)) {
+	s.ctl.Breakpoints.Update(bp.File, bp.Line, f)
+	s.ctl.BreakpointsChanged()
+}
+
+// askBreakpointText opens the prompt for one field of a breakpoint.
+func (s *state) askBreakpointText(bp ide.Breakpoint, label, cur string, set func(*ide.Breakpoint, string)) {
+	var text string
+	switch label {
+	case "dbg_prompt_cond":
+		text = s.tr.T("dbg_prompt_cond")
+	case "dbg_prompt_ignore":
+		text = s.tr.T("dbg_prompt_ignore")
+	default:
+		text = s.tr.T("dbg_prompt_log")
+	}
+	s.dbg.ask(text, cur, func(t string) {
+		t = strings.TrimSpace(t)
+		s.updateBreakpoint(bp, func(b *ide.Breakpoint) { set(b, t) })
+	})
+}
+
+func (s *state) askWatch() {
+	s.dbg.ask(s.tr.T("dbg_prompt_watch"), "", func(t string) {
+		dbg := s.ctl.Debug()
+		if dbg == nil || strings.TrimSpace(t) == "" {
+			return
+		}
+		if err := dbg.AddWatch(t); err != nil {
+			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": err.Error()})
+			return
+		}
+		s.dbg.note = ""
+	})
+}
