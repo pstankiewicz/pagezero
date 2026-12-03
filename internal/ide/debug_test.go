@@ -2,6 +2,7 @@ package ide
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -135,5 +136,27 @@ func TestDebugRunWithoutAttachFailsCleanly(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("no emulator was launched")
+	}
+}
+
+func TestDebugEmulatorCrashEndsTheSession(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 goto 10\n"}, basicProject)
+	fake := idetest.New()
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	fake.StopAt(0xA7D8, debugger.ReasonBreakpoint, "a.bas", 1)
+	r.wait("stop", func(st Status) bool { return st.Debug.Stopped() })
+
+	vs := <-r.sessions
+	vs.end(errors.New("exit status 1"), "emulator died")
+	st := r.wait("crash", func(st Status) bool { return st.Kind == KindCrashed })
+	if st.Debug.Active || r.ctl.Debug() != nil {
+		t.Fatal("the debug session outlived the emulator")
+	}
+	// A command on the dead session is harmless.
+	r.ctl.BreakpointsChanged()
+	if st.Errors == 0 {
+		t.Fatal("the crash was not reported as a problem")
 	}
 }

@@ -283,12 +283,17 @@ func (d *Debug) fetchVars(ctx context.Context, snap *Snapshot) {
 		d.fetchSymbols(snap)
 		return
 	}
-	mv, err := d.sess.ReadMemory(ctx, debugger.BankRAM, 0, 0x10000)
-	if err != nil {
-		snap.fail(WantVars, err)
-		return
+	// The monitor's answer cannot declare 64 KiB in one piece: two halves.
+	mem := make([]byte, 0, 0x10000)
+	for _, base := range []uint16{0, 0x8000} {
+		mv, err := d.sess.ReadMemory(ctx, debugger.BankRAM, base, 0x8000)
+		if err != nil {
+			snap.fail(WantVars, err)
+			return
+		}
+		mem = append(mem, mv.Data...)
 	}
-	res, err := basicvars.Read(mv.Data, nil)
+	res, err := basicvars.Read(mem, nil)
 	if err != nil {
 		snap.fail(WantVars, err)
 		return

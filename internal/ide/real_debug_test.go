@@ -1,0 +1,260 @@
+package ide
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/vice"
+)
+
+// The end-to-end tests of the debugger run a real VICE and a real assembler,
+// and open an emulator window, so they run only when asked:
+//
+//	PAGEZERO_VICE_TESTS=1 go test ./internal/ide/ -run RealDebug -v
+//
+// Sound is the dummy device, as in every test that starts VICE. They drive the
+// debugger through the controller, the way the window does.
+
+// acmeSource is a BASIC stub (10 SYS2061) and a loop. The line numbers matter:
+// the tests set a breakpoint on line 5.
+const acmeSource = `* = $0801
+        !byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00
+* = $080d
+start   ldx #0
+loop    inx
+        stx $d020
+        jmp loop
+`
+
+type realDebug struct {
+	t   *testing.T
+	ctl *Controller
+	prj *project.Project
+}
+
+func newRealDebug(t *testing.T, files map[string]string, toml string) *realDebug {
+	t.Helper()
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run tests against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	exe, err = filepath.Abs(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	files[project.FileName] = toml
+	for name, body := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prj, err := project.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := DefaultDeps()
+	deps.LoadSettings = func() (settings.Settings, error) {
+		s := settings.Default()
+		s.Vice["c64"] = exe
+		return s, nil
+	}
+	deps.Launch = func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
+		cfg.SoundDevice = "dummy"
+		cfg.StartTimeout = 60 * time.Second
+		cfg.StopTimeout = 10 * time.Second
+		s, err := vice.Launch(ctx, cfg, prog)
+		if err != nil {
+			return nil, err
+		}
+		return s, nil
+	}
+	ctl := NewController(deps, nil)
+	t.Cleanup(ctl.Shutdown)
+	return &realDebug{t: t, ctl: ctl, prj: prj}
+}
+
+// waitStop waits for a stop newer than gen and returns the status.
+func (r *realDebug) waitStop(what string, gen uint64) Status {
+	r.t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		st := r.ctl.Status()
+		if st.Kind == KindError || st.Kind == KindCrashed || st.Kind == KindBuildFailed {
+			r.t.Fatalf("waiting for %s: %+v %v", what, st.Kind, st.Err)
+		}
+		if st.Debug.Stopped() && st.Debug.Gen > gen && st.Debug.Stop != nil {
+			return st
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	r.t.Fatalf("timed out waiting for %s; status %+v", what, r.ctl.Status())
+	return Status{}
+}
+
+func (r *realDebug) wantStop(what string, st Status, file string, line int, reason debugger.Reason) {
+	r.t.Helper()
+	s := st.Debug.Stop
+	if !s.HasLine || s.File != file || s.Line != line || s.Reason != reason {
+		r.t.Fatalf("%s: stopped at %s:%d (has line %v) for %v, want %s:%d for %v (PC %#04x)",
+			what, s.File, s.Line, s.HasLine, s.Reason, file, line, reason, s.PC)
+	}
+}
+
+func TestRealDebugAsm(t *testing.T) {
+	if _, err := exec.LookPath("acme"); err != nil {
+		t.Skip("acme is not on PATH")
+	}
+	r := newRealDebug(t, map[string]string{"main.asm": acmeSource},
+		"[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n")
+	// Line 5 is "loop inx"; line 6 is "stx $d020".
+	if !r.ctl.ToggleBreakpoint("main.asm", 5) {
+		t.Fatal("breakpoint not set")
+	}
+	if err := r.ctl.Start(Job{Project: r.prj, Target: "main", Debug: true}); err != nil {
+		t.Fatal(err)
+	}
+	st := r.waitStop("the breakpoint", 0)
+	r.wantStop("breakpoint", st, "main.asm", 5, debugger.ReasonBreakpoint)
+	if st.Result == nil || st.Result.Profile != "debug" {
+		t.Fatalf("not a debug build: %+v", st.Result)
+	}
+	if bp, _ := r.ctl.Breakpoints.Get("main.asm", 5); !bp.Resolved || bp.Err != "" {
+		t.Fatalf("breakpoint %+v", bp)
+	}
+	d := r.ctl.Debug()
+
+	// Everything the panels read works against the real monitor.
+	snap := d.Fetch(context.Background(), Request{
+		Want:    WantRegs | WantStack | WantDisasm | WantMemory | WantIO | WantScreen | WantVars | WantPoints,
+		MemAddr: 0x080D, MemLen: 64, DisasmRows: 8,
+	})
+	if len(snap.Errs) != 0 {
+		t.Fatalf("reading the panels failed: %v", snap.Errs)
+	}
+	if snap.Regs.PC != st.Debug.Stop.PC || len(snap.Disasm) == 0 || !snap.Disasm[0].Current || snap.Disasm[0].Text != "INX" {
+		t.Fatalf("disassembly at PC: %+v (PC %#04x)", snap.Disasm, snap.Regs.PC)
+	}
+	if len(snap.Mem.Data) != 64 || snap.Mem.Data[0] != 0xA2 { // ldx #
+		t.Fatalf("memory: % x", snap.Mem.Data)
+	}
+	if len(snap.IO) != 5 || snap.Screen == nil || len(snap.Syms) == 0 {
+		t.Fatalf("io %d chips, screen %v, %d symbols", len(snap.IO), snap.Screen != nil, len(snap.Syms))
+	}
+	if snap.NoCharROM {
+		t.Fatal("the character ROM could not be read from VICE")
+	}
+	// The picture shows the border colour the program has set by now.
+	if b := snap.Screen.NRGBAAt(2, 2); b.A != 0xFF {
+		t.Fatalf("border pixel %+v", b)
+	}
+
+	// Step over: the next line.
+	gen := st.Debug.Gen
+	d.StepOver()
+	st = r.waitStop("step over", gen)
+	r.wantStop("step over", st, "main.asm", 6, debugger.ReasonStep)
+
+	// Continue: the loop comes round to the breakpoint again.
+	gen = st.Debug.Gen
+	d.Continue()
+	st = r.waitStop("the breakpoint again", gen)
+	r.wantStop("second hit", st, "main.asm", 5, debugger.ReasonBreakpoint)
+
+	// A register and a memory edit take effect.
+	d.SetRegister("X", 0x42)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		snap = d.Fetch(context.Background(), Request{Want: WantRegs})
+		if snap.Regs.X == 0x42 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("X is %#02x after SetRegister", snap.Regs.X)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d.WriteMemory(0x0400, []byte{1, 2, 3})
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		snap = d.Fetch(context.Background(), Request{Want: WantMemory, MemAddr: 0x0400, MemLen: 3})
+		if len(snap.Mem.Data) == 3 && snap.Mem.Data[2] == 3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("memory is % x after WriteMemory", snap.Mem.Data)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if !r.ctl.Stop() {
+		t.Fatal("nothing to stop")
+	}
+	for r.ctl.Status().Debug.Active {
+		if time.Now().After(deadline.Add(20 * time.Second)) {
+			t.Fatal("the session did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestRealDebugBasic(t *testing.T) {
+	r := newRealDebug(t, map[string]string{"a.bas": "10 a=1\n20 a=a+1\n30 goto 20\n"},
+		"[[targets]]\nsources = [\"a.bas\"]\n")
+	r.ctl.ToggleBreakpoint("a.bas", 2)
+	if err := r.ctl.Start(Job{Project: r.prj, Target: "main", Debug: true}); err != nil {
+		t.Fatal(err)
+	}
+	st := r.waitStop("the BASIC breakpoint", 0)
+	r.wantStop("breakpoint", st, "a.bas", 2, debugger.ReasonBreakpoint)
+	if !st.Debug.Basic {
+		t.Fatal("not marked as a BASIC program")
+	}
+	d := r.ctl.Debug()
+
+	snap := d.Fetch(context.Background(), Request{Want: WantRegs | WantVars})
+	if len(snap.Errs) != 0 || snap.Vars == nil {
+		t.Fatalf("variables: %v %+v", snap.Errs, snap.Vars)
+	}
+	found := false
+	for _, v := range snap.Vars.Vars {
+		if v.Name == "A" && v.Value.Float == 1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("A=1 not among the variables: %+v", snap.Vars.Vars)
+	}
+
+	// Step goes by BASIC line.
+	gen := st.Debug.Gen
+	d.StepOver()
+	st = r.waitStop("BASIC step", gen)
+	r.wantStop("step", st, "a.bas", 3, debugger.ReasonBasicLine)
+
+	// Continue: the loop goes back to line 2 and the breakpoint.
+	gen = st.Debug.Gen
+	d.Continue()
+	st = r.waitStop("the breakpoint again", gen)
+	r.wantStop("second hit", st, "a.bas", 2, debugger.ReasonBreakpoint)
+	snap = d.Fetch(context.Background(), Request{Want: WantVars})
+	for _, v := range snap.Vars.Vars {
+		if v.Name == "A" && v.Value.Float != 2 {
+			t.Fatalf("A=%v on the second pass, want 2", v.Value.Float)
+		}
+	}
+}
