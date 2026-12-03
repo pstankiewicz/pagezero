@@ -1,0 +1,21 @@
+name = "p"
+
+[[targets]]
+name = "a"
+output = "build/x.prg"
+sources = ["s.asm", "s.asm"]
+
+[[targets]]
+name = "a"
+output = "build/x.prg"
+sources = ["s.asm"]
+
+[[targets]]
+name = "c"
+output = "s.asm"
+sources = ["s.asm"]
+
+[[targets]]
+name = "d"
+output = "build/d.d64"
+sources = ["d.asm"]

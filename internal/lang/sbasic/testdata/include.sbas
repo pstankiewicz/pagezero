@@ -1,0 +1,3 @@
+include "inc_lib.sbas"
+gosub beep
+print "done"

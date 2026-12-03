@@ -1,0 +1,6 @@
+targets[0].sources[1]: duplicate source "s.asm"
+targets[1].name: duplicate target name "a"
+targets[1].output: same output as target "a"
+targets[2].output: only .prg outputs are supported yet
+targets[2].output: the output overwrites the source "s.asm"
+targets[3].output: only .prg outputs are supported yet

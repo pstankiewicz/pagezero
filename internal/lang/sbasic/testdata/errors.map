@@ -1,0 +1,11 @@
+10 <- testdata/errors.sbas:1[0,12)
+20 <- testdata/errors.sbas:4[0,14)
+30 <- testdata/errors.sbas:8[0,12)
+name x = x
+label a = 20
+testdata/errors.sbas:1:6: error: there is no label nowhere
+testdata/errors.sbas:3:1: error: label a again (first on line 2)
+testdata/errors.sbas:4:1: error: IF without its end (END IF)
+testdata/errors.sbas:4:4: warning: x is used before it gets a value (it starts as 0)
+testdata/errors.sbas:6:6: error: a condition is missing
+testdata/errors.sbas:7:1: error: const NAME = a number or a string

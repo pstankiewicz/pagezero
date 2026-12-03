@@ -96,6 +96,7 @@ type Editor struct {
 	metricsFor                        unit.Metric
 	size                              image.Point
 	focused, dragging                 bool
+	reveal                            bool // scroll to the caret at the next layout
 
 	events []any
 
@@ -127,6 +128,8 @@ func (e *Editor) SetCaret(offset int) {
 	e.anchor = e.caret
 	e.prefCol = -1
 	e.ensureVisible()
+	// Before the first layout the size is unknown: scroll then.
+	e.reveal = e.visLines <= 0
 }
 
 // Selection returns the selected range, start <= end.
@@ -255,6 +258,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	e.visLines = max(e.size.Y/e.lineH, 1)
 	e.visCols = max((e.size.X-e.gutterW)*64/int(e.advance), 1)
 
+	if e.reveal {
+		e.reveal = false
+		e.ensureVisible()
+	}
 	e.update(gtx)
 	e.clampTop()
 

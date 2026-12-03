@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime/pprof"
+	"syscall"
 	"time"
 
 	"gioui.org/app"
@@ -13,6 +15,7 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ui"
+	"pagezero/internal/vice"
 )
 
 func main() {
@@ -26,7 +29,7 @@ func main() {
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file]")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -74,6 +77,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, "pagezero:", err)
 		os.Exit(1)
 	}
+
+	// On macOS nothing but the IDE can end VICE when the IDE ends, so stop it
+	// on every way out: a normal exit and the signals that end the process.
+	ui.AtExit(func() { _ = vice.Shutdown() })
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		sig := <-sigs
+		code := 1
+		if n, ok := sig.(syscall.Signal); ok {
+			code = 128 + int(n)
+		}
+		ui.Exit(code)
+	}()
 
 	opts := ui.Options{Tr: tr, Path: flag.Arg(0)}
 	if bench {

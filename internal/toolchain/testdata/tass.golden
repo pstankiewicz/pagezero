@@ -1,0 +1,8 @@
+src/e.tas:3:7: error: not defined symbol 'BORDR' [64tass]
+src/e.tas:6:3: error: boom [64tass]
+src/e.tas:8:1: warning: unused thing [64tass]
+src/other.tas:2:1: error: too many errors [64tass]
+error: lib.tas:5: in a library [64tass]
+error: <command line>: option problem [64tass]
+src/e.tas: info: just so you know [64tass]
+error: e.tas:5000000000:1: absurd line [64tass]

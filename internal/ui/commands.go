@@ -1,0 +1,306 @@
+package ui
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	"pagezero/internal/editor/document"
+	"pagezero/internal/ide"
+	"pagezero/internal/problems"
+	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
+)
+
+func (s *state) registerCommands() {
+	s.disp.On(ide.CmdBuild, func() { s.startJob(false) })
+	s.disp.On(ide.CmdRun, func() { s.startJob(true) })
+	s.disp.On(ide.CmdStop, s.stop)
+	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
+	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
+	s.disp.On(ide.CmdPrevProblem, func() { s.stepProblem(false) })
+}
+
+// discover looks for the project of the command-line argument in a
+// goroutine: it reads the file system, and startup must not wait for it.
+// Without an argument there is nothing to look for.
+func (s *state) discover(arg string) {
+	if arg == "" {
+		s.wsLoaded = true
+		return
+	}
+	s.wsCh = make(chan ide.Workspace, 1)
+	go func() {
+		defer func() { _ = recover() }() // a bug here must not take the IDE down
+		s.wsCh <- ide.Discover(arg)
+		s.wake()
+	}()
+}
+
+// poll takes in what the background goroutines have produced since the last
+// frame: the project and the controller's status.
+func (s *state) poll() {
+	if s.wsCh != nil {
+		select {
+		case ws := <-s.wsCh:
+			s.wsCh = nil
+			s.applyWorkspace(ws)
+		default:
+		}
+	}
+	st := s.ctl.Status()
+	if st.Seq == s.seq {
+		return
+	}
+	s.seq = st.Seq
+	if st.DiagSeq != s.diagSeq {
+		s.diagSeq = st.DiagSeq
+		s.probs.Set(st.Diagnostics)
+		s.panel.reset()
+		if st.Errors > 0 && !s.panel.visible {
+			s.panel.visible = true
+		}
+	}
+	s.status = s.describe(st)
+}
+
+// applyWorkspace is called on the UI goroutine when discovery is done.
+func (s *state) applyWorkspace(ws ide.Workspace) {
+	s.ws, s.wsLoaded = ws, true
+	if ws.Err != nil {
+		s.status = s.tr.TF("error_project", map[string]any{"Dir": ws.Root})
+		s.probs.Set(projectProblems(ws.Err))
+		s.panel.reset()
+		s.panel.visible = true
+		return
+	}
+	// A project folder: show its first source, unless the user has begun
+	// working in the meantime.
+	if ws.File != "" && s.doc.Path == "" && !s.doc.Buf.Modified() && len(s.docs) == 1 {
+		if od, err := s.openFile(ws.File); err != nil {
+			s.status = s.tr.TF("error_open", map[string]any{"Name": ws.File, "Err": err})
+		} else {
+			s.docs = []*openDoc{od}
+			s.show(od)
+			s.status = ""
+		}
+	}
+}
+
+// projectProblems turns a project loading error into problems of
+// pagezero.toml.
+func projectProblems(err error) []problems.Problem {
+	var ve *project.ValidationError
+	if errors.As(err, &ve) {
+		ps := make([]problems.Problem, len(ve.Issues))
+		for i, is := range ve.Issues {
+			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero"}
+		}
+		return ps
+	}
+	return []problems.Problem{{File: project.FileName, Severity: toolchain.Error, Message: err.Error(), Tool: "pagezero"}}
+}
+
+// startJob saves the open files and starts a build, or a build and run.
+func (s *state) startJob(run bool) {
+	switch {
+	case !s.wsLoaded:
+		s.status = s.tr.T("status_loading_project")
+		return
+	case s.ws.Project == nil:
+		s.status = s.tr.T("status_no_target")
+		return
+	}
+	if !s.saveAll() {
+		return
+	}
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: run}
+	if err := s.ctl.Start(job); err != nil {
+		if errors.Is(err, ide.ErrBusy) {
+			s.status = s.tr.T("status_build_busy")
+		} else {
+			s.status = s.tr.TF("status_build_error", map[string]any{"Err": err})
+		}
+		return
+	}
+	s.poll() // show "building" at once
+}
+
+// saveAll writes every changed document that has a file: a build reads the
+// files from disk, and an include may be open in the background.
+func (s *state) saveAll() bool {
+	for _, d := range s.docs {
+		if d.doc.Path == "" || !d.doc.Buf.Modified() {
+			continue
+		}
+		if err := d.doc.Save(); err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err})
+			return false
+		}
+	}
+	return true
+}
+
+func (s *state) stop() {
+	if !s.ctl.Stop() {
+		s.status = s.tr.T("status_nothing_running")
+	}
+}
+
+// describe turns the controller's status into the status bar message.
+func (s *state) describe(st ide.Status) string {
+	switch st.Kind {
+	case ide.KindBuilding:
+		return s.tr.TF("status_building", map[string]any{"Name": st.Target})
+	case ide.KindBuilt:
+		r := st.Result
+		data := map[string]any{
+			"Name": st.Target, "Size": r.Size, "Addr": fmt.Sprintf("%04X", r.LoadAddress), "Warnings": st.Warnings,
+		}
+		if st.Warnings > 0 {
+			return s.tr.TF("status_build_ok_warnings", data)
+		}
+		return s.tr.TF("status_build_ok", data)
+	case ide.KindBuildFailed:
+		return s.tr.TF("status_build_failed", map[string]any{"Errors": st.Errors})
+	case ide.KindCancelled:
+		return s.tr.T("status_build_cancelled")
+	case ide.KindError:
+		return s.tr.TF("status_build_error", map[string]any{"Err": firstLine(st.Err)})
+	case ide.KindLaunching:
+		return s.tr.T("status_launching")
+	case ide.KindRunning:
+		return s.tr.T("status_running")
+	case ide.KindStopped:
+		return s.tr.T("status_stopped")
+	case ide.KindExited:
+		return s.tr.T("status_vice_exited")
+	case ide.KindCrashed:
+		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
+	case ide.KindNoVice:
+		path := st.SettingsPath
+		if path == "" {
+			path = "settings.toml"
+		}
+		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
+	}
+	return ""
+}
+
+// firstLine is the first line of an error, bounded: errors from tools can be
+// long and have several lines, and the status bar has one.
+func firstLine(err error) string {
+	if err == nil {
+		return ""
+	}
+	l := err.Error()
+	if i := strings.IndexByte(l, '\n'); i >= 0 {
+		l = l[:i]
+	}
+	if r := []rune(l); len(r) > 200 {
+		l = string(r[:200]) + "…"
+	}
+	return l
+}
+
+func (s *state) toggleProblems() {
+	s.panel.visible = !s.panel.visible
+	if s.panel.visible {
+		s.panel.focusReq = true
+	} else {
+		s.focus = true
+	}
+}
+
+// stepProblem goes to the next or previous problem, wrapping round.
+func (s *state) stepProblem(next bool) {
+	var p problems.Problem
+	var ok bool
+	if next {
+		p, ok = s.probs.Next()
+	} else {
+		p, ok = s.probs.Prev()
+	}
+	if !ok {
+		return
+	}
+	s.panel.reveal(s.probs.Selected())
+	s.jump(p)
+}
+
+// afterPanel handles what the panel reported while it was laid out.
+func (s *state) afterPanel(gtx layout.Context) {
+	if s.panel.closeReq {
+		s.panel.closeReq = false
+		s.panel.visible = false
+		s.focus = true
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if i := s.panel.activated; i >= 0 {
+		s.panel.activated = -1
+		s.probs.Select(i)
+		if p, ok := s.probs.Current(); ok {
+			s.jump(p)
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+// jump shows the place of a problem in the editor, opening its file.
+func (s *state) jump(p problems.Problem) {
+	if p.File == "" || s.ws.Project == nil {
+		return
+	}
+	abs, err := s.ws.Project.Resolve(p.File)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+		return
+	}
+	od, err := s.openFile(abs)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+		return
+	}
+	s.show(od)
+	if p.Line <= 0 {
+		return
+	}
+	buf := od.doc.Buf
+	line := min(p.Line, buf.Lines()) - 1
+	off := buf.LineStart(line)
+	end := buf.LineEnd(line)
+	if p.Col > 1 {
+		off = min(off+p.Col-1, end)
+		for off > buf.LineStart(line) && off < end && buf.ByteAt(off)&0xc0 == 0x80 {
+			off-- // not inside a UTF-8 sequence
+		}
+	}
+	od.ed.SetCaret(off)
+}
+
+// openFile returns the open document for a file, opening it when needed.
+func (s *state) openFile(path string) (*openDoc, error) {
+	path = filepath.Clean(path)
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range s.docs {
+		if d.doc.Path == "" {
+			continue
+		}
+		if ds, err := os.Stat(d.doc.Path); err == nil && os.SameFile(st, ds) {
+			return d, nil
+		}
+	}
+	doc, err := document.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.add(doc), nil
+}

@@ -1,0 +1,25 @@
+name = "demo"
+machine = "c64"
+default_profile = "release"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "ca65"
+sources = ["src/main.s", "src/util.s"]
+
+[[targets.segments]]
+name = "code"
+start = 0x0810
+size = 0x1000
+
+[[targets]]
+name = "intro"
+output = "build/intro.prg"
+sources = ["intro.bas"]
+
+[profiles.debug]
+defines = { DEBUG = 1 }
+
+[profiles.release]
+defines = { DEBUG = 0, FAST = 1 }

@@ -1,0 +1,4 @@
+targets[0].segments[1].name: duplicate segment name "code"
+targets[0].segments[1].start: address 70000 is outside 0-65535
+targets[0].segments[2]: overlaps segment "code"
+targets[0].segments[3].size: size 2000 does not fit in memory
