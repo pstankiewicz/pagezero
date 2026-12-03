@@ -55,10 +55,24 @@ type Tools struct {
 	DefaultAssembler string `toml:"default_assembler"`
 }
 
+// Emulator holds how the emulator is started. The program itself is in
+// Settings.Vice.
+type Emulator struct {
+	// Video is "pal" (the default when empty) or "ntsc".
+	Video string `toml:"video"`
+	// WarpUntilStart runs the emulator at full speed while it boots and
+	// loads the program.
+	WarpUntilStart bool `toml:"warp_until_start"`
+}
+
+// NTSC reports whether the video standard is NTSC.
+func (e Emulator) NTSC() bool { return strings.EqualFold(e.Video, "ntsc") }
+
 // Settings is the whole settings file.
 type Settings struct {
-	UI    UI    `toml:"ui"`
-	Tools Tools `toml:"tools"`
+	UI       UI       `toml:"ui"`
+	Tools    Tools    `toml:"tools"`
+	Emulator Emulator `toml:"emulator"`
 	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
 	Vice map[string]string `toml:"vice"`
 }
@@ -139,6 +153,11 @@ func (s Settings) Validate() error {
 				return fmt.Errorf("settings: ui.language %q is not a language tag", l)
 			}
 		}
+	}
+	switch strings.ToLower(s.Emulator.Video) {
+	case "", "pal", "ntsc":
+	default:
+		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
 	}
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,

@@ -155,3 +155,16 @@ func TestVice(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestEmulatorVideo(t *testing.T) {
+	s, _, err := Parse([]byte("[emulator]\nvideo = \"NTSC\"\nwarp_until_start = true\n"))
+	if err != nil || !s.Emulator.NTSC() || !s.Emulator.WarpUntilStart {
+		t.Fatalf("got %+v, %v", s.Emulator, err)
+	}
+	if s, _, err := Parse([]byte("")); err != nil || s.Emulator.NTSC() {
+		t.Fatalf("default must be PAL: %+v, %v", s.Emulator, err)
+	}
+	if _, _, err := Parse([]byte("[emulator]\nvideo = \"secam\"\n")); err == nil {
+		t.Fatal("accepted an unknown video standard")
+	}
+}
