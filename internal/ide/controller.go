@@ -312,8 +312,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	var sess Session
 	for attempt := 0; ; attempt++ {
 		sess, err = c.deps.Launch(ctx, cfg, vice.Program{Path: res.Output, Kind: vice.KindPRG})
-		// The slot of a session that has just ended is freed a moment after
-		// Stop returns; wait for it instead of failing.
+		// The previous session may still be shutting down (its slot is
+		// freed when its process ends); wait for it instead of failing.
 		if !errors.Is(err, vice.ErrAlreadyRunning) || attempt >= 20 || ctx.Err() != nil {
 			break
 		}
