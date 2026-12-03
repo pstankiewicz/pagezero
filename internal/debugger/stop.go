@@ -2,7 +2,9 @@ package debugger
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"pagezero/internal/vice/binmon"
 )
@@ -42,6 +44,7 @@ type decision struct {
 	noCause   bool // nothing explains the stop
 	again     bool // keep the operation going (continue to run)
 	logs      []logHit
+	noClock   bool // do not read the stopwatch for this stop
 }
 
 type logHit struct {
@@ -161,6 +164,11 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	}
 	var stop *Stop
 	if d.publish || d.noCause {
+		// An internal hold (a point is edited while the program runs) is not
+		// a stop anyone sees: it needs no cycle count.
+		s.mu.Lock()
+		d.noClock = !d.publish && s.wantHold
+		s.mu.Unlock()
 		stop = s.buildStop(ctx, b, regs, d)
 	}
 
@@ -326,15 +334,11 @@ func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d d
 			st.File, st.Line, st.HasLine = f, n, true
 		}
 	}
-	if clk := s.opt.Clock; clk != nil {
-		cctx, cancel := context.WithTimeout(ctx, s.opt.CallTimeout)
-		cycles, err := clk.Cycles(cctx)
-		cancel()
-		if err == nil {
-			st.Cycles, st.HasCycles = cycles, true
-		} else {
-			s.report(fmt.Errorf("debugger: cycle counter: %w", err))
-		}
+	if d.noClock {
+		return st
+	}
+	if cycles, ok := s.stopCycles(ctx, b, regs); ok {
+		st.Cycles, st.HasCycles = cycles, true
 	}
 	return st
 }
@@ -347,10 +351,10 @@ func (s *Session) finalizeStopLocked(st *Stop, regs Registers) {
 	}
 	if st.HasCycles && s.havePrev && st.Cycles >= s.prevCycles {
 		st.CyclesSince = st.Cycles - s.prevCycles
+		st.HasSince = true
 	}
-	if st.HasCycles {
-		s.prevCycles, s.havePrev = st.Cycles, true
-	}
+	// A stop without a count breaks the chain: the next delta would span it.
+	s.prevCycles, s.havePrev = st.Cycles, st.HasCycles
 	r := regs
 	s.baseRegs = s.prevRegs
 	s.prevRegs = &r
@@ -420,4 +424,54 @@ func isJAM(op byte) bool {
 		return true
 	}
 	return false
+}
+
+// clockSkipStops is how many stops go without the clock after a read failed,
+// so that a text monitor that does not answer costs one timeout, not one per
+// stop.
+const clockSkipStops = 8
+
+// clockTimeout bounds one clock read.
+const clockTimeout = 2 * time.Second
+
+// stopCycles reads the stopwatch for the stop being built. The CPU is held by
+// the binary monitor at this point. The count is trusted only if the two
+// readings agree and the registers, read back, are the ones of the stop: that
+// is what shows the CPU did not run while the text monitor was asked.
+func (s *Session) stopCycles(ctx context.Context, b *binding, regs Registers) (uint64, bool) {
+	clk := s.opt.Clock
+	if clk == nil {
+		return 0, false
+	}
+	s.mu.Lock()
+	if s.clockSkip > 0 {
+		s.clockSkip--
+		s.mu.Unlock()
+		return 0, false
+	}
+	s.mu.Unlock()
+	cctx, cancel := context.WithTimeout(ctx, clockTimeout)
+	defer cancel()
+	r, err := clk.ReadClock(cctx)
+	if err != nil {
+		s.mu.Lock()
+		s.clockSkip = clockSkipStops
+		s.mu.Unlock()
+		s.report(fmt.Errorf("debugger: cycle counter: %w", err))
+		return 0, false
+	}
+	if r.Before != r.After {
+		s.report(errors.New("debugger: cycle counter: the CPU moved while it was read"))
+		return 0, false
+	}
+	vals, err := b.c.Registers(cctx, binmon.MemMain)
+	if err != nil {
+		return 0, false
+	}
+	now, err := b.regs.convert(vals)
+	if err != nil || now != regs {
+		s.report(errors.New("debugger: cycle counter: the registers changed while it was read"))
+		return 0, false
+	}
+	return r.After, true
 }

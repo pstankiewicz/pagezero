@@ -39,6 +39,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -46,20 +47,24 @@ import (
 	"pagezero/internal/vice/binmon"
 )
 
+// ClockReading is two readings of the cycle counter taken one right after
+// the other; the CPU did not run between them when they are equal.
+type ClockReading struct{ Before, After uint64 }
+
 // Clock reads the machine's cycle counter. VICE's binary monitor has no total
 // cycle count, only the raster position, so the counter comes from the text
-// monitor (see [NewTextClock]).
+// monitor: [TextMonitor] is the implementation. It shares the one connection
+// of the history reader (closing a connection releases VICE's stop, so there
+// is exactly one for the session and no code reconnects per read).
 //
-// Caveat, measured with VICE 3.10: an earlier attempt found that a reading
-// taken at a stop released it. Later measurements (see history.go) show that
-// commands sent over a connection opened while the CPU is stopped do not
-// release the stop, but closing the connection does, and that [TextClock]
-// reads while the program may still be running, which is when a text monitor
-// command does make VICE run the CPU on. The cycle fields of a Stop are
-// therefore still unreliable with [TextClock]; [Session.History] is the
-// supported use of the text monitor.
+// The session reads the clock only while the program is stopped, and trusts a
+// reading only when the two values are equal and the registers read back
+// through the binary monitor are those of the stop; otherwise the stop has no
+// cycle count.
 type Clock interface {
-	Cycles(ctx context.Context) (uint64, error)
+	ReadClock(ctx context.Context) (ClockReading, error)
+	// ResetClock zeroes the counter and returns what it reads afterwards.
+	ResetClock(ctx context.Context) (uint64, error)
 }
 
 // Options configure a session. The zero value works.
@@ -72,7 +77,9 @@ type Options struct {
 	BasicLines Lines
 	// Decoder gives instruction lengths for step over. Default: [DefaultDecoder].
 	Decoder Decoder
-	// Clock supplies the cycle counter; optional.
+	// Clock supplies the cycle counter at every stop; optional. The session
+	// closes it, like History, when it is also an io.Closer (once, when it is
+	// the same object as History).
 	Clock Clock
 	// History reads the CPU history while stopped (see [Session.History]);
 	// optional. The session closes it when it is closed.
@@ -106,6 +113,9 @@ type Session struct {
 	baseRegs   *Registers // registers of the stop before the last
 	prevCycles uint64
 	havePrev   bool
+	measuring  atomic.Bool
+	clockSkip  int  // stops to go without the clock after it failed
+	clockReset bool // the stopwatch was reset: the absolute values of the history differ
 	seq        uint64
 	op         *operation
 	points     map[int]*point
@@ -279,6 +289,22 @@ func (s *Session) Close() {
 	if s.opt.History != nil {
 		closeSource(s.opt.History)
 	}
+	if clk := s.opt.Clock; clk != nil && !sameObject(clk, s.opt.History) {
+		if c, ok := clk.(io.Closer); ok {
+			_ = c.Close()
+		}
+	}
+}
+
+// sameObject reports whether two interface values hold the same comparable
+// value (a monitor shared as clock and history source).
+func sameObject(a, b any) (same bool) {
+	defer func() {
+		if recover() != nil {
+			same = false // not comparable, so not the same pointer
+		}
+	}()
+	return a == b
 }
 
 func (s *Session) finish() {

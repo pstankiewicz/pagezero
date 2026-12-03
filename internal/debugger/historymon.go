@@ -13,7 +13,8 @@ import (
 	"pagezero/internal/vice/binmon"
 )
 
-// TextMonitor reads the CPU history from VICE's text monitor. Start VICE with
+// TextMonitor reads the CPU history and the cycle counter from VICE's text
+// monitor; it implements [HistorySource] and [Clock]. Start VICE with
 // the text monitor on a loopback port (vice.Config.TextMonitor) and pass its
 // address to [NewTextMonitor]. See the comment at the top of history.go for
 // how VICE behaves; the short version is that the connection must stay open
@@ -26,7 +27,10 @@ type TextMonitor struct {
 	conn net.Conn
 }
 
-var _ HistorySource = (*TextMonitor)(nil)
+var (
+	_ HistorySource = (*TextMonitor)(nil)
+	_ Clock         = (*TextMonitor)(nil)
+)
 
 // NewTextMonitor prepares a reader for the text monitor at addr (127.0.0.1
 // only, like the binary monitor). It connects at the first read, which the
@@ -73,6 +77,72 @@ func (m *TextMonitor) ReadHistory(ctx context.Context, n int) (HistoryText, erro
 	if n < 1 || n > MaxHistory {
 		return HistoryText{}, fmt.Errorf("debugger: history length %d is not between 1 and %d", n, MaxHistory)
 	}
+	var res HistoryText
+	err := m.with(ctx, func(conn net.Conn) error {
+		before, err := stopwatchAt(conn)
+		if err != nil {
+			return err
+		}
+		if _, err := conn.Write([]byte("chis " + strconv.Itoa(n) + "\n")); err != nil {
+			return err
+		}
+		text, err := readUntilPrompt(conn, historyReadMax)
+		if err != nil {
+			return err
+		}
+		after, err := stopwatchAt(conn)
+		if err != nil {
+			return err
+		}
+		res = HistoryText{Text: text, Before: before, After: after}
+		return nil
+	})
+	return res, err
+}
+
+// ReadClock reads the stopwatch twice in a row. The program must be stopped;
+// the CPU did not run when the two readings are equal. The first command
+// also drops the stop banner VICE wrote unasked.
+func (m *TextMonitor) ReadClock(ctx context.Context) (ClockReading, error) {
+	var r ClockReading
+	err := m.with(ctx, func(conn net.Conn) error {
+		var err error
+		if r.Before, err = stopwatchAt(conn); err != nil {
+			return err
+		}
+		r.After, err = stopwatchAt(conn)
+		return err
+	})
+	return r, err
+}
+
+// ResetClock zeroes the stopwatch ("stopwatch reset") and returns what it
+// reads afterwards. The program must be stopped.
+func (m *TextMonitor) ResetClock(ctx context.Context) (uint64, error) {
+	var v uint64
+	err := m.with(ctx, func(conn net.Conn) error {
+		if _, err := stopwatchAt(conn); err != nil { // sync: drops the banner
+			return err
+		}
+		if _, err := conn.Write([]byte("stopwatch reset\n")); err != nil {
+			return err
+		}
+		if _, err := readUntilPrompt(conn, stopwatchMax); err != nil {
+			return err
+		}
+		var err error
+		v, err = stopwatchAt(conn)
+		return err
+	})
+	return v, err
+}
+
+// with runs f on the one connection, opening it first when there is none.
+// Everything that talks to the monitor goes through here, so the commands of
+// concurrent callers never interleave. A failure drops the connection (it may
+// be out of step with the monitor); the next call opens a new one, which the
+// caller makes while the program is stopped.
+func (m *TextMonitor) with(ctx context.Context, f func(conn net.Conn) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	deadline := time.Now().Add(historyTimeout)
@@ -85,43 +155,25 @@ func (m *TextMonitor) ReadHistory(ctx context.Context, n int) (HistoryText, erro
 		conn, err := d.DialContext(dctx, "tcp4", m.addr)
 		cancel()
 		if err != nil {
-			return HistoryText{}, err
+			return err
 		}
 		m.conn = conn
 	}
-	res, err := m.exchange(ctx, deadline, n)
-	if err != nil {
-		// Out of step with the monitor, or it is gone: start over next time.
+	if err := m.run(ctx, deadline, f); err != nil {
 		_ = m.dropLocked()
-		return HistoryText{}, err
+		return err
 	}
-	return res, nil
+	return nil
 }
 
-func (m *TextMonitor) exchange(ctx context.Context, deadline time.Time, n int) (HistoryText, error) {
+func (m *TextMonitor) run(ctx context.Context, deadline time.Time, f func(conn net.Conn) error) error {
 	conn := m.conn
 	_ = conn.SetDeadline(deadline)
 	defer func() { _ = conn.SetDeadline(time.Time{}) }()
 	// A cancelled context ends the read at once.
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
 	defer stop()
-
-	before, err := stopwatchAt(conn)
-	if err != nil {
-		return HistoryText{}, err
-	}
-	if _, err := conn.Write([]byte("chis " + strconv.Itoa(n) + "\n")); err != nil {
-		return HistoryText{}, err
-	}
-	text, err := readUntilPrompt(conn, historyReadMax)
-	if err != nil {
-		return HistoryText{}, err
-	}
-	after, err := stopwatchAt(conn)
-	if err != nil {
-		return HistoryText{}, err
-	}
-	return HistoryText{Text: text, Before: before, After: after}, nil
+	return f(conn)
 }
 
 // stopwatchAt sends "stopwatch" and returns the cycles it reports. Whatever

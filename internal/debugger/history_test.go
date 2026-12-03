@@ -113,6 +113,8 @@ type fakeTextMonitor struct {
 	history string // the answer to chis, before the prompt
 	// onChis runs when chis arrives (the fake VICE can move the CPU there).
 	onChis func()
+	// onCmd runs for every command, before it is answered.
+	onCmd func(line string)
 	// mode: "" ok, "silent" (never answers chis), "garbage", "moves" (the
 	// second stopwatch differs), "huge" (endless output)
 	mode string
@@ -173,16 +175,28 @@ func (m *fakeTextMonitor) serve(c net.Conn) {
 		line := strings.TrimSpace(sc.Text())
 		m.mu.Lock()
 		m.cmds = append(m.cmds, line)
-		mode, clock, hist, onChis := m.mode, m.clock, m.history, m.onChis
+		mode, clock, hist, onChis, onCmd := m.mode, m.clock, m.history, m.onChis, m.onCmd
+		if line == "stopwatch" && mode == "drift" {
+			m.clock += 7 // every reading differs: the CPU ran
+			clock = m.clock
+		}
 		if strings.HasPrefix(line, "stopwatch") && mode == "moves" && len(m.cmds) > 2 {
 			m.clock += 1000
 			clock = m.clock
 		}
 		m.mu.Unlock()
+		if onCmd != nil {
+			onCmd(line)
+		}
 		if mode == "silent" && len(m.commands()) > 1 {
 			continue // answered the stopwatch sync, then nothing
 		}
 		switch {
+		case line == "stopwatch reset":
+			m.mu.Lock()
+			m.clock = 0
+			m.mu.Unlock()
+			fmt.Fprint(c, fakePrompt)
 		case line == "stopwatch":
 			fmt.Fprintf(c, "Stopwatch: %10d\n%s", clock, fakePrompt)
 		case strings.HasPrefix(line, "chis "):

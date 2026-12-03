@@ -296,29 +296,6 @@ func TestRealFrameAndRaster(t *testing.T) {
 	}
 }
 
-// TestRealCycles checks that TextClock reads a stopwatch from VICE's text
-// monitor. The second reading was not higher than the first (the monitor
-// holds the CPU), so nothing here depends on it. Used as a Session Clock it did not work with VICE 3.10: a
-// stopwatch command makes VICE run the CPU on, so the stop it was read at
-// does not hold. See Options.Clock.
-func TestRealCycles(t *testing.T) {
-	addr := freeAddr(t)
-	clock, err := NewTextClock(addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer clock.Close()
-	e := startReal(t, Options{}, "-remotemonitor", "-remotemonitoraddress", "ip4://"+addr)
-	ctx := e.ctx()
-	e.must(e.dbg.Autostart(ctx, e.prg, AutostartOptions{StartAddr: addrStart, HasStartAddr: true}))
-	time.Sleep(500 * time.Millisecond)
-	n, err := clock.Cycles(ctx)
-	e.must(err)
-	if n == 0 {
-		t.Fatal("stopwatch reads 0")
-	}
-}
-
 func TestRealRebind(t *testing.T) {
 	cfg := realConfig(t)
 	first := startReal(t, Options{})

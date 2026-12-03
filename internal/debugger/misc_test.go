@@ -1,15 +1,12 @@
 package debugger
 
 // Cases for the logpoint formatter, the instruction decoder, the text
-// monitor clock and a few helpers. Some are ported from the C64 Studio
+// monitor parsers and a few helpers. Some are ported from the C64 Studio
 // plugin's tests (MIT; see THIRD_PARTY_NOTICES.md): stopwatch parsing and
 // JAM detection.
 
 import (
-	"context"
-	"net"
 	"testing"
-	"time"
 )
 
 func TestFormatLog(t *testing.T) {
@@ -116,71 +113,5 @@ func TestParseStopwatch(t *testing.T) {
 	}
 	if !textAnswered([]byte("x\n(C:$e5cf) ")) || textAnswered([]byte("Stopwatch: 1")) || textAnswered(nil) {
 		t.Error("textAnswered")
-	}
-}
-
-func TestTextClock(t *testing.T) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer c.Close()
-				c.Write([]byte("(C:$e5cf) "))
-				buf := make([]byte, 64)
-				for {
-					if _, err := c.Read(buf); err != nil {
-						return
-					}
-					c.Write([]byte("Stopwatch: 4242 cycles\n(C:$e5cf) "))
-				}
-			}()
-		}
-	}()
-	clk, err := NewTextClock(ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer clk.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	for i := 0; i < 2; i++ {
-		n, err := clk.Cycles(ctx)
-		if err != nil || n != 4242 {
-			t.Fatalf("%d %v", n, err)
-		}
-	}
-	if _, err := NewTextClock("example.com:80"); err == nil {
-		t.Fatal("a remote address was accepted")
-	}
-}
-
-func TestTextClockSilentMonitor(t *testing.T) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	go func() {
-		c, err := ln.Accept()
-		if err == nil {
-			defer c.Close()
-			time.Sleep(3 * time.Second)
-		}
-	}()
-	clk, _ := NewTextClock(ln.Addr().String())
-	defer clk.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	if _, err := clk.Cycles(ctx); err == nil || time.Since(start) > 2*time.Second {
-		t.Fatalf("%v after %v", err, time.Since(start))
 	}
 }

@@ -146,7 +146,11 @@ func (s *Session) History(ctx context.Context, n int) (History, error) {
 	if err != nil {
 		return History{}, err
 	}
-	if k := len(entries); k > 0 && entries[k-1].HasCycle && entries[k-1].Cycle > raw.Before {
+	s.mu.Lock()
+	reset := s.clockReset
+	s.mu.Unlock()
+	// After a stopwatch reset the entries keep counting from the old origin.
+	if k := len(entries); !reset && k > 0 && entries[k-1].HasCycle && entries[k-1].Cycle > raw.Before {
 		return History{}, fmt.Errorf("%w: it ends after the stopwatch", ErrHistoryBad)
 	}
 	return History{Seq: st.Seq, Entries: entries, Cycle: raw.Before}, nil

@@ -154,9 +154,13 @@ type Stop struct {
 	InterruptedPC uint16
 
 	// Cycle counter (a text monitor must be configured, see Options.Clock).
+	// Cycles is the stopwatch at the stop, CyclesSince the cycles since the
+	// previous stop (HasSince: there was one with a count, and the stopwatch
+	// was not reset between them).
 	Cycles      uint64
-	CyclesSince uint64 // since the previous stop
+	CyclesSince uint64
 	HasCycles   bool
+	HasSince    bool
 }
 
 // EventKind distinguishes the events of a session.
