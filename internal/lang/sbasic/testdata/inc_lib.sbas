@@ -1,0 +1,4 @@
+' Included by include.sbas.
+beep:
+  poke 54296, 15
+  return
