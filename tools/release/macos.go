@@ -11,9 +11,9 @@ import (
 )
 
 // macMinVersion is the oldest macOS the bundle claims to run on. Gio 0.10.3
-// needs Metal (macOS 10.14 and later); the Go toolchain's own minimum is
-// higher, so that sets the floor. The binaries are linked with the same value.
-const macMinVersion = "12.0"
+// needs Metal (macOS 10.14 and later); the Go 1.27 toolchain needs macOS 13, so that sets the floor.
+// The binaries are linked with the same value.
+const macMinVersion = "13.0"
 
 const macBundleID = "dev.pagezero.PageZero"
 
