@@ -52,6 +52,17 @@ License.
   made from synthetic glyphs, never from a ROM). `internal/c64/io` and
   `internal/c64/petscii` are written for PageZero, following the Commodore 64
   Programmer's Reference Guide; no plugin code is copied into them.
+- Ported (phase F2): `internal/gfx/source` (graphics data in the source)
+  follows `c64_asm/gfx.py` and `c64_asm/gfxpanes.py`: finding the byte
+  directive run or C array at the caret, the layouts and number styles, writing
+  charsets and screens back in the block's own layout, the dialect guess, unique
+  names and new blocks. The cases of `tests/c64_asm/test_gfx.py` and the
+  pathological inputs of `tests/c64_asm/test_regex_speed.py` are ported to
+  `gfx_test.go` and `speed_test.go`. The Go code is new: hand-written linear
+  scanners instead of regular expressions, per-token minimal edits, DASM, BASIC
+  DATA lines and binary references (`!binary`, `.binary`, `.import binary`,
+  `.incbin`) are written for PageZero. The ROM character set lookup and the
+  pane message checks of the plugin are not ported.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are
