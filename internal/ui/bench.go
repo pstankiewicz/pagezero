@@ -178,12 +178,12 @@ func (b *Bench) finish(r Report) {
 	if err := os.WriteFile(b.ReportPath, data, 0o644); err != nil {
 		b.fail(err)
 	}
-	os.Exit(0)
+	Exit(0)
 }
 
 func (b *Bench) fail(err error) {
 	fmt.Fprintln(os.Stderr, "pagezero: bench:", err)
-	os.Exit(1)
+	Exit(1)
 }
 
 func sorted(v []float64) []float64 {

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime/pprof"
 	"time"
 
 	"gioui.org/app"
@@ -21,6 +22,7 @@ func main() {
 	benchIdle := flag.Duration("bench-idle", 0, "stay idle this long after the first frame, then write a bench report and exit")
 	benchKeys := flag.Int("bench-keys", 0, "after the first frame, type this many characters and time each until its frame is drawn")
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
+	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file]")
@@ -36,6 +38,19 @@ func main() {
 	if bench && *benchReport == "" {
 		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with -bench-startup, -bench-idle or -bench-keys")
 		os.Exit(2)
+	}
+
+	if *cpuProfile != "" {
+		f, err := os.Create(*cpuProfile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "pagezero:", err)
+			os.Exit(1)
+		}
+		if err := pprof.StartCPUProfile(f); err != nil {
+			fmt.Fprintln(os.Stderr, "pagezero:", err)
+			os.Exit(1)
+		}
+		ui.AtExit(func() { pprof.StopCPUProfile(); f.Close() })
 	}
 
 	tag := *lang
@@ -64,9 +79,9 @@ func main() {
 		w.Option(app.Title(tr.T("window_title")), app.Size(unit.Dp(1024), unit.Dp(720)))
 		if err := ui.Run(w, opts); err != nil {
 			fmt.Fprintln(os.Stderr, "pagezero:", err)
-			os.Exit(1)
+			ui.Exit(1)
 		}
-		os.Exit(0)
+		ui.Exit(0)
 	}()
 	app.Main()
 }
