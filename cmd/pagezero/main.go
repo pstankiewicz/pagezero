@@ -19,12 +19,22 @@ func main() {
 
 	benchStartup := flag.Bool("bench-startup", false, "exit after the first frame and write a bench report (for the budget harness)")
 	benchIdle := flag.Duration("bench-idle", 0, "stay idle this long after the first frame, then write a bench report and exit")
+	benchKeys := flag.Int("bench-keys", 0, "after the first frame, type this many characters and time each until its frame is drawn")
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file]")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
+	if flag.NArg() > 1 {
+		flag.Usage()
+		os.Exit(2)
+	}
 
-	if (*benchStartup || *benchIdle > 0) && *benchReport == "" {
-		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with -bench-startup or -bench-idle")
+	bench := *benchStartup || *benchIdle > 0 || *benchKeys > 0
+	if bench && *benchReport == "" {
+		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with -bench-startup, -bench-idle or -bench-keys")
 		os.Exit(2)
 	}
 
@@ -38,12 +48,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	opts := ui.Options{Tr: tr}
-	if *benchStartup || *benchIdle > 0 {
+	opts := ui.Options{Tr: tr, Path: flag.Arg(0)}
+	if bench {
 		opts.Bench = &ui.Bench{
 			Start:      start,
 			ExitOnShow: *benchStartup,
 			Idle:       *benchIdle,
+			Keys:       *benchKeys,
 			ReportPath: *benchReport,
 		}
 	}

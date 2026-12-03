@@ -1,3 +1,12 @@
 # Polish.
 window_title = "PageZero"
-status_no_project = "Brak otwartego projektu."
+untitled = "Bez nazwy"
+status_no_file = "Brak otwartego pliku. Uruchom PageZero z nazwą pliku: pagezero gra.bas"
+status_position = "Wiersz {{.Line}}, kol. {{.Col}}"
+status_modified = "Zmieniony"
+status_saved = "Zapisano"
+status_mixed_eol = "Mieszane końce linii, zapis jako {{.EOL}}"
+lang_plain_text = "Zwykły tekst"
+error_open = "Nie można otworzyć {{.Name}}: {{.Err}}"
+error_save = "Nie można zapisać {{.Name}}: {{.Err}}"
+error_no_path = "Ten dokument nie ma jeszcze nazwy pliku."

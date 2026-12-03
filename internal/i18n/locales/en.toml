@@ -1,3 +1,12 @@
 # English: the base language. Every message ID must exist here.
 window_title = "PageZero"
-status_no_project = "No project open."
+untitled = "Untitled"
+status_no_file = "No file open. Start PageZero with a file name: pagezero game.bas"
+status_position = "Ln {{.Line}}, Col {{.Col}}"
+status_modified = "Modified"
+status_saved = "Saved"
+status_mixed_eol = "Mixed line endings, saving as {{.EOL}}"
+lang_plain_text = "Plain text"
+error_open = "Cannot open {{.Name}}: {{.Err}}"
+error_save = "Cannot save {{.Name}}: {{.Err}}"
+error_no_path = "This document has no file name yet."

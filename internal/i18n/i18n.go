@@ -76,6 +76,16 @@ func (l *Localizer) T(id string) string {
 	return s
 }
 
+// TF returns the message for id with {{.Name}} placeholders filled from
+// data. A missing message gives the id itself.
+func (l *Localizer) TF(id string, data map[string]any) string {
+	s, err := l.l.Localize(&goi18n.LocalizeConfig{MessageID: id, TemplateData: data})
+	if err != nil || s == "" {
+		return id
+	}
+	return s
+}
+
 // Languages returns the embedded languages.
 func Languages() ([]language.Tag, error) {
 	_, tags, err := newBundle()
