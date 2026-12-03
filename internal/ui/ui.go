@@ -69,8 +69,7 @@ type state struct {
 	ed   *view.Editor       // cur.ed
 
 	status string // last message; cleared by the next edit
-	title  string
-	focus  bool // focus the editor on the next frame
+	focus  bool   // focus the editor on the next frame
 
 	wake    func() // asks for a new frame; safe from any goroutine
 	filters []event.Filter
@@ -145,14 +144,19 @@ func Run(w *app.Window, opts Options) error {
 	// points with the scale of whichever screen is "main" at that moment,
 	// so a second call made while another display has focus doubles the
 	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
-	s.title = s.windowTitle()
-	w.Option(app.Title(s.title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
+	title := s.windowTitle()
+	ts := newTitleSync(title)
+	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
 
 	var ops op.Ops
 	for {
 		switch e := w.Event().(type) {
 		case app.DestroyEvent:
 			return e.Err
+		case app.ConfigEvent:
+			if t, ok := ts.Focus(e.Config.Focused); ok {
+				w.Option(app.Title(t))
+			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
 			if opts.Bench != nil {
@@ -162,8 +166,7 @@ func Run(w *app.Window, opts Options) error {
 			if opts.Bench != nil {
 				opts.Bench.afterLayout()
 			}
-			if t := s.windowTitle(); t != s.title {
-				s.title = t
+			if t, ok := ts.Want(s.windowTitle()); ok {
 				w.Option(app.Title(t))
 			}
 			e.Frame(gtx.Ops)
