@@ -27,10 +27,27 @@ const maxReportBytes = 4 << 10
 
 type budgets struct {
 	StartupMS      float64 `toml:"startup_ms"`
-	RSSNoProjectMB float64 `toml:"rss_no_project_mb"`
+	RAMNoProjectMB float64 `toml:"ram_no_project_mb"`
 	BinaryMB       float64 `toml:"binary_mb"`
 	IdleCPUPercent float64 `toml:"idle_cpu_percent"`
 	IdleFPS        float64 `toml:"idle_fps"`
+}
+
+// budgetFile is budgets.toml: the base budgets plus optional overrides per
+// CI runner, for runners whose hardware cannot meet the base budget.
+type budgetFile struct {
+	budgets
+	Runner map[string]override `toml:"runner"`
+}
+
+// override replaces single budgets; unset keys keep the base value.
+type override struct {
+	StartupMS      *float64 `toml:"startup_ms"`
+	RAMNoProjectMB *float64 `toml:"ram_no_project_mb"`
+	BinaryMB       *float64 `toml:"binary_mb"`
+	IdleCPUPercent *float64 `toml:"idle_cpu_percent"`
+	IdleFPS        *float64 `toml:"idle_fps"`
+	Reason         string   `toml:"reason"`
 }
 
 // report mirrors internal/ui.Report.
@@ -60,6 +77,7 @@ func main() {
 	idle := flag.Duration("idle", 10*time.Second, "idle window to measure")
 	timeout := flag.Duration("timeout", 60*time.Second, "time limit for one run of the executable")
 	out := flag.String("out", "", "write results as JSON to this file")
+	runner := flag.String("runner", "", "CI runner name; selects [runner.NAME] overrides in the budget file")
 	enforce := flag.Bool("enforce", true, "exit with status 1 when a budget is exceeded")
 	flag.Parse()
 
@@ -67,8 +85,11 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	b, err := loadBudgets(*budgetFile)
+	b, why, err := loadBudgets(*budgetFile, *runner)
 	check(err)
+	if why != "" {
+		fmt.Printf("budget overrides for runner %s: %s\n", *runner, why)
+	}
 
 	var results []Result
 	add := func(name string, value, budget float64, unit string) {
@@ -99,7 +120,7 @@ func main() {
 		check(errors.New("idle run reported no idle window"))
 	}
 	peak = max(peak, rep.MemoryBytes)
-	add("RAM, no project", float64(peak)/(1<<20), b.RSSNoProjectMB, "MB")
+	add("RAM, no project", float64(peak)/(1<<20), b.RAMNoProjectMB, "MB")
 	add("idle CPU", 100*rep.IdleCPUMS/rep.IdleMS, b.IdleCPUPercent, "%")
 	add("idle frame rate", 1000*float64(rep.IdleFrames)/rep.IdleMS, b.IdleFPS, "fps")
 
@@ -130,19 +151,55 @@ func main() {
 	}
 }
 
-func loadBudgets(path string) (budgets, error) {
-	var b budgets
-	md, err := toml.DecodeFile(path, &b)
+// loadBudgets reads the budget file and applies the overrides of runner,
+// if any. It also returns the reason given for the overrides.
+func loadBudgets(path, runner string) (budgets, string, error) {
+	var f budgetFile
+	md, err := toml.DecodeFile(path, &f)
 	if err != nil {
-		return b, err
+		return budgets{}, "", err
 	}
 	if und := md.Undecoded(); len(und) > 0 {
-		return b, fmt.Errorf("%s: unknown keys %v", path, und)
+		return budgets{}, "", fmt.Errorf("%s: unknown keys %v", path, und)
 	}
-	if b.StartupMS <= 0 || b.RSSNoProjectMB <= 0 || b.BinaryMB <= 0 || b.IdleCPUPercent < 0 || b.IdleFPS < 0 {
-		return b, fmt.Errorf("%s: every budget must be set", path)
+	if err := f.budgets.validate(); err != nil {
+		return budgets{}, "", fmt.Errorf("%s: %w", path, err)
 	}
-	return b, nil
+	for name, o := range f.Runner {
+		if o.Reason == "" {
+			return budgets{}, "", fmt.Errorf("%s: [runner.%s] needs a reason", path, name)
+		}
+	}
+	b := f.budgets
+	o, ok := f.Runner[runner]
+	if !ok {
+		return b, "", nil
+	}
+	for _, p := range []struct {
+		dst *float64
+		src *float64
+	}{
+		{&b.StartupMS, o.StartupMS},
+		{&b.RAMNoProjectMB, o.RAMNoProjectMB},
+		{&b.BinaryMB, o.BinaryMB},
+		{&b.IdleCPUPercent, o.IdleCPUPercent},
+		{&b.IdleFPS, o.IdleFPS},
+	} {
+		if p.src != nil {
+			*p.dst = *p.src
+		}
+	}
+	if err := b.validate(); err != nil {
+		return budgets{}, "", fmt.Errorf("%s: [runner.%s]: %w", path, runner, err)
+	}
+	return b, o.Reason, nil
+}
+
+func (b budgets) validate() error {
+	if b.StartupMS <= 0 || b.RAMNoProjectMB <= 0 || b.BinaryMB <= 0 || b.IdleCPUPercent < 0 || b.IdleFPS < 0 {
+		return errors.New("every budget must be set and positive")
+	}
+	return nil
 }
 
 // run starts the executable once in a bench mode and returns its report

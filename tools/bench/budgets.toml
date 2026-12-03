@@ -6,8 +6,9 @@
 # Cold start until the first frame of the window, median of all runs, ms.
 startup_ms = 300
 
-# Peak RAM without a project, MB (1 MB = 1 048 576 bytes).
-rss_no_project_mb = 60
+# RAM without a project, MB (1 MB = 1 048 576 bytes); see internal/procstat
+# for what is measured on each system.
+ram_no_project_mb = 60
 
 # Size of the stripped executable, MB. The spec budget (25 MB) is for the
 # whole package without VICE and compilers.
@@ -21,3 +22,19 @@ idle_cpu_percent = 0.5
 # redraw now and then (focus, visibility); a render loop, even a slow
 # 1 fps timer, goes over this.
 idle_fps = 0.5
+
+# Overrides per CI runner (the matrix name in .github/workflows/ci.yml).
+# Only for runners whose hardware cannot meet the base budget; every
+# override needs a reason.
+
+[runner.linux-amd64]
+ram_no_project_mb = 100
+reason = "no GPU: Mesa llvmpipe renders in software and adds ~70 MB private memory (libLLVM, libgallium, C heap)"
+
+[runner.linux-arm64]
+ram_no_project_mb = 100
+reason = "no GPU: Mesa llvmpipe renders in software and adds ~70 MB private memory (libLLVM, libgallium, C heap)"
+
+[runner.macos-amd64]
+startup_ms = 600
+reason = "slow Intel VM with a software-emulated GPU; Metal start-up alone takes ~400 ms"

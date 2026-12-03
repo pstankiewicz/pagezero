@@ -57,7 +57,28 @@ func TestLimitedWriter(t *testing.T) {
 }
 
 func TestBudgetFile(t *testing.T) {
-	if _, err := loadBudgets("budgets.toml"); err != nil {
+	base, why, err := loadBudgets("budgets.toml", "")
+	if err != nil || why != "" {
+		t.Fatalf("base: %v %q", err, why)
+	}
+	for _, r := range []string{"linux-amd64", "linux-arm64", "macos-amd64", "no-such-runner"} {
+		if _, _, err := loadBudgets("budgets.toml", r); err != nil {
+			t.Errorf("%s: %v", r, err)
+		}
+	}
+	mac, why, _ := loadBudgets("budgets.toml", "macos-amd64")
+	if mac.StartupMS != 2*base.StartupMS || mac.RAMNoProjectMB != base.RAMNoProjectMB || why == "" {
+		t.Errorf("macos-amd64 override: %+v %q", mac, why)
+	}
+}
+
+func TestBudgetOverrideNeedsReason(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "b.toml")
+	data := "startup_ms = 1\nram_no_project_mb = 1\nbinary_mb = 1\nidle_cpu_percent = 0\nidle_fps = 0\n[runner.x]\nstartup_ms = 2\n"
+	if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if _, _, err := loadBudgets(p, "x"); err == nil {
+		t.Error("override without reason accepted")
 	}
 }
