@@ -30,6 +30,11 @@
 //     characters, except at a jump target and after IF, GOTO, RETURN,
 //     END, RUN, STOP and REM.
 //
+//
+// The compiler is derived from c64_asm/sbasic.py of the C64 Studio plugin,
+// used under the MIT License, Copyright (c) 2026 Marcin Staniszczak and
+// contributors. See THIRD_PARTY_NOTICES.md at the repository root.
+//
 // The compiler never uses regular expressions and never reads the disk by
 // itself: files come through the FS interface.
 package sbasic

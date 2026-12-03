@@ -1,3 +1,8 @@
+// The table tests below are ported from tests/c64_asm/test_sbasic.py of the
+// C64 Studio plugin, used under the MIT License, Copyright (c) 2026 Marcin
+// Staniszczak and contributors. See THIRD_PARTY_NOTICES.md at the repository
+// root.
+
 package sbasic
 
 import (
