@@ -175,6 +175,25 @@ func TestRealDebugAsm(t *testing.T) {
 	st = r.waitStop("the breakpoint again", gen)
 	r.wantStop("second hit", st, "main.asm", 5, debugger.ReasonBreakpoint)
 
+	// The execution history comes from the text monitor VICE was started
+	// with: the loop's last pass, newest first, with labels and source lines.
+	snap = d.Fetch(context.Background(), Request{Want: WantHistory, HistoryLen: 16})
+	if snap.HistoryNone || snap.Errs[WantHistory] != "" || len(snap.History) != 16 {
+		t.Fatalf("history: none=%v err=%q rows=%d", snap.HistoryNone, snap.Errs[WantHistory], len(snap.History))
+	}
+	for i, want := range []struct {
+		text string
+		line int
+	}{{"JMP loop", 7}, {"STX $d020", 6}, {"INX", 5}, {"LDX #$00", 4}} {
+		h := snap.History[i]
+		if h.Text != want.text || !h.HasLine || h.File != "main.asm" || h.Line != want.line {
+			t.Fatalf("history row %d: %+v, want %q at line %d", i, h, want.text, want.line)
+		}
+	}
+	if snap.History[2].Label != "loop" {
+		t.Fatalf("the label of the loop: %+v", snap.History[2])
+	}
+
 	// A register and a memory edit take effect.
 	d.SetRegister("X", 0x42)
 	deadline := time.Now().Add(10 * time.Second)
