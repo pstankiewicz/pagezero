@@ -40,6 +40,18 @@ License.
   cursor, BASIC line breakpoints, re-applying checkpoints on a new VICE, stopwatch
   parsing, JAM) are ported from `tests/c64_asm/test_debug_pro.py` and the
   real-VICE tests; the test files say so in their headers.
+- Ported: `internal/c64`. The screen renderer (`internal/c64/screen`) is
+  derived from `c64_asm/dbg_backend/vic.py` and its tests from the VIC tests
+  in `tests/c64_asm/test_debug_pro.py`; the BASIC variable reader
+  (`internal/c64/basicvars`) from `c64_asm/basicvars.py` and the "variables in
+  memory" tests of `tests/c64_asm/test_basic.py`; the address descriptions
+  (`internal/c64/memmap`) from `c64_asm/c64map.py` and `test_memory_map` of
+  `tests/c64_asm/test_opcodes_map.py`. The Go code is new and changed where
+  PageZero needs it (a 64 KiB snapshot as input, no VICE callbacks, sprite
+  priority between sprites, bounded reads of hostile memory, golden images
+  made from synthetic glyphs, never from a ROM). `internal/c64/io` and
+  `internal/c64/petscii` are written for PageZero, following the Commodore 64
+  Programmer's Reference Guide; no plugin code is copied into them.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are
