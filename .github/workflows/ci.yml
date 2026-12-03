@@ -73,11 +73,9 @@ jobs:
           mkdir -p bench-results
           cmd=(go run ./tools/bench -bin "dist/pagezero$EXE" -runner "${{ matrix.name }}" -out "bench-results/${{ matrix.name }}.json")
           if [ "$RUNNER_OS" = Linux ]; then
-            # No GPU: Mesa llvmpipe renders in software. With its worker
-            # threads it takes every core and starves the UI thread for
-            # seconds; LP_NUM_THREADS=0 makes it render inside the GL calls
-            # of the frame instead.
-            LP_NUM_THREADS=0 xvfb-run -a -s "-screen 0 1920x1080x24" "${cmd[@]}"
+            # No GPU: Mesa llvmpipe takes seconds per frame of text, so the
+            # in-window key-to-frame run (reported only) is skipped.
+            xvfb-run -a -s "-screen 0 1920x1080x24" "${cmd[@]}" -frame-keys 0
           else
             "${cmd[@]}"
           fi

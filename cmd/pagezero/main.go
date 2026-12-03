@@ -21,6 +21,7 @@ func main() {
 	benchStartup := flag.Bool("bench-startup", false, "exit after the first frame and write a bench report (for the budget harness)")
 	benchIdle := flag.Duration("bench-idle", 0, "stay idle this long after the first frame, then write a bench report and exit")
 	benchKeys := flag.Int("bench-keys", 0, "after the first frame, type this many characters and time each until its frame is drawn")
+	benchLayout := flag.Int("bench-layout", 0, "without a window, type this many characters in the middle of the file and time each until the editor's layout is done")
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
@@ -35,9 +36,20 @@ func main() {
 	}
 
 	bench := *benchStartup || *benchIdle > 0 || *benchKeys > 0
-	if bench && *benchReport == "" {
-		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with -bench-startup, -bench-idle or -bench-keys")
+	if (bench || *benchLayout > 0) && *benchReport == "" {
+		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with the -bench-* modes")
 		os.Exit(2)
+	}
+	if *benchLayout > 0 {
+		if flag.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "pagezero: -bench-layout needs a file")
+			os.Exit(2)
+		}
+		if err := ui.BenchLayout(flag.Arg(0), *benchLayout, *benchReport); err != nil {
+			fmt.Fprintln(os.Stderr, "pagezero:", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	if *cpuProfile != "" {

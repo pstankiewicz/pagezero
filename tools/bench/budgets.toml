@@ -26,13 +26,12 @@ idle_fps = 0.5
 # Open a generated 1 MB assembly file and colour all of it, ms (median).
 open_1mb_ms = 100
 
-# Key latency: from applying a typed character in the middle of a 1 MB
-# file to the end of the layout that shows it (input handling,
-# re-colouring, building the frame), 99th percentile, ms. The time the GPU
-# then takes to draw and present the frame is reported, not budgeted: CI
-# runners have no GPU (Mesa llvmpipe, Direct3D WARP) and take from 30 ms
-# to seconds there, and on real hardware it includes waiting for the
-# display refresh.
+# Key latency: from a typed character in the middle of a 1 MB file to the
+# end of the editor's layout (input handling, re-colouring, building the
+# frame), 99th percentile, ms. Measured without a window, so it is
+# PageZero's own work only. Drawing the frame is measured in a window and
+# reported, not budgeted: CI runners have no GPU (Mesa llvmpipe, Direct3D
+# WARP), and some window systems make input wait for the previous frame.
 key_p99_ms = 8
 
 # Overrides per CI runner (the matrix name in .github/workflows/ci.yml).

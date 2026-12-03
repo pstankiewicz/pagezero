@@ -86,14 +86,15 @@ func main() {
 	budgetFile := flag.String("budgets", filepath.Join("tools", "bench", "budgets.toml"), "budget file")
 	runs := flag.Int("runs", 10, "cold-start runs (the median counts)")
 	idle := flag.Duration("idle", 10*time.Second, "idle window to measure")
-	keys := flag.Int("keys", 200, "synthetic keystrokes for the key-to-frame latency")
+	keys := flag.Int("keys", 500, "synthetic keystrokes for the key-to-layout latency (no window)")
+	frameKeys := flag.Int("frame-keys", 30, "synthetic keystrokes for the in-window key-to-frame latency, reported only; 0 skips it")
 	timeout := flag.Duration("timeout", 60*time.Second, "time limit for one run of the executable")
 	out := flag.String("out", "", "write results as JSON to this file")
 	runner := flag.String("runner", "", "CI runner name; selects [runner.NAME] overrides in the budget file")
 	enforce := flag.Bool("enforce", true, "exit with status 1 when a budget is exceeded")
 	flag.Parse()
 
-	if *bin == "" || *runs < 1 || *idle <= 0 || *keys < 1 {
+	if *bin == "" || *runs < 1 || *idle <= 0 || *keys < 1 || *frameKeys < 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -151,14 +152,19 @@ func main() {
 	}
 	add("open 1 MB + colour (median)", median(opens), b.Open1MBMS, "ms")
 
-	rep, _, err = run(*bin, filepath.Join(dir, "keys.json"), *timeout+time.Duration(*keys)*100*time.Millisecond, fmt.Sprintf("-bench-keys=%d", *keys), big)
+	rep, _, err = run(*bin, filepath.Join(dir, "layout.json"), *timeout, fmt.Sprintf("-bench-layout=%d", *keys), big)
 	check(err)
 	if rep.Keys != *keys {
-		check(fmt.Errorf("key run reported %d keystrokes, want %d", rep.Keys, *keys))
+		check(fmt.Errorf("layout run reported %d keystrokes, want %d", rep.Keys, *keys))
 	}
 	add("key to layout p99, 1 MB", rep.KeyLayoutP99, b.KeyP99MS, "ms")
-	fmt.Printf("key to frame: p50 %.2f ms, p99 %.2f ms, max %.2f ms; of it key to end of layout: p50 %.2f ms, p99 %.2f ms\n",
-		rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS, rep.KeyLayoutP50, rep.KeyLayoutP99)
+	fmt.Printf("key to layout (no window): p50 %.2f ms, p99 %.2f ms, max %.2f ms\n", rep.KeyLayoutP50, rep.KeyLayoutP99, rep.KeyMaxMS)
+
+	if *frameKeys > 0 {
+		rep, _, err = run(*bin, filepath.Join(dir, "keys.json"), *timeout+time.Duration(*frameKeys)*time.Second, fmt.Sprintf("-bench-keys=%d", *frameKeys), big)
+		check(err)
+		fmt.Printf("key to frame (window, not budgeted): p50 %.2f ms, p99 %.2f ms, max %.2f ms\n", rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS)
+	}
 
 	failed := false
 	fmt.Printf("%-26s %10s %10s\n", "measure", "value", "budget")
