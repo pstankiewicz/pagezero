@@ -1,5 +1,12 @@
-// Package m6502 describes the MOS 6502/6510 CPU: mnemonics, addressing
-// modes and cycle counts.
+// Package m6502 describes the MOS 6502/6510 CPU: mnemonics, the full opcode
+// matrix with addressing modes, sizes, cycle counts and flags, and a
+// disassembler.
+//
+// The opcode table and the disassembler follow c64_asm/opcodes.py and
+// c64_asm/disasm.py of the C64 Studio plugin for Untitled 3000 (MIT License,
+// Copyright (c) 2026 Marcin Staniszczak and contributors), extended to all
+// 256 opcodes; see THIRD_PARTY_NOTICES.md for the license text. Some tests
+// in this package are ported from the plugin's tests.
 package m6502
 
 // legal lists the 56 documented mnemonics.
