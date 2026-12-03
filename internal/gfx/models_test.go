@@ -231,7 +231,7 @@ func TestSprite(t *testing.T) {
 	if r[0] != 0 { // overlay's black pixel over the multicolour one
 		t.Fatalf("overlay pixel %d", r[0])
 	}
-	if r[1] != -1 {
+	if r[2] != -1 {
 		t.Fatal("transparent")
 	}
 	a.SetExpand(true, true)
