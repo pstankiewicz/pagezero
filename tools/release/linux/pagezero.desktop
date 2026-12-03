@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PageZero
+GenericName=Commodore 64 IDE
+Comment=IDE for Commodore 64 development
+Exec=pagezero %F
+Icon=pagezero
+Terminal=false
+Categories=Development;IDE;
+Keywords=c64;commodore;6502;assembler;basic;vice;
