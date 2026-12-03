@@ -3,7 +3,6 @@ package debugger
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -69,6 +68,17 @@ func (t *TextClock) Cycles(ctx context.Context) (uint64, error) {
 			return 0, err
 		}
 		t.conn = conn
+		// The greeting ends in a prompt too; take it before asking.
+		var greet []byte
+		buf := make([]byte, 4096)
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		for len(greet) < textMaxAnswer && !textAnswered(greet) {
+			n, err := conn.Read(buf)
+			greet = append(greet, buf[:n]...)
+			if err != nil {
+				break
+			}
+		}
 	}
 	n, err := stopwatch(ctx, t.conn)
 	if err != nil {
@@ -101,7 +111,7 @@ func stopwatch(ctx context.Context, conn net.Conn) (uint64, error) {
 	for len(ans) < textMaxAnswer {
 		n, err := conn.Read(buf)
 		ans = append(ans, buf[:n]...)
-		if textAnswered(ans) {
+		if textAnswered(ans) && bytes.Contains(ans, []byte("Stopwatch:")) {
 			break
 		}
 		if err != nil {
@@ -110,7 +120,7 @@ func stopwatch(ctx context.Context, conn net.Conn) (uint64, error) {
 	}
 	v, ok := parseStopwatch(ans)
 	if !ok {
-		return 0, errors.New("debugger: no stopwatch in the text monitor's answer")
+		return 0, fmt.Errorf("debugger: no stopwatch in the text monitor's answer %q", truncate(ans, 200))
 	}
 	return v, nil
 }
@@ -150,4 +160,9 @@ func parseStopwatch(b []byte) (uint64, bool) {
 	return v, true
 }
 
-var _ = fmt.Sprint
+func truncate(b []byte, n int) []byte {
+	if len(b) > n {
+		return b[:n]
+	}
+	return b
+}

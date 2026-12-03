@@ -532,7 +532,7 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	}
 	s.b.detach.Store(true)
 	s.mu.Unlock()
-	nb, err := s.bind(ctx, c)
+	nb, err := s.bind(ctx, c, false)
 	if err != nil {
 		return err
 	}

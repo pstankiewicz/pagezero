@@ -49,6 +49,11 @@ import (
 // Clock reads the machine's cycle counter. VICE's binary monitor has no total
 // cycle count, only the raster position, so the counter comes from the text
 // monitor (see [NewTextClock]).
+//
+// Caveat, measured with VICE 3.10: a text monitor command makes VICE run the
+// CPU on, so a reading taken at a stop releases the stop. The cycle fields of
+// a Stop are therefore unreliable with the text-monitor clock; a Clock that
+// does not disturb the CPU is needed for them to mean something.
 type Clock interface {
 	Cycles(ctx context.Context) (uint64, error)
 }
@@ -150,7 +155,7 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		nextID:   1,
 		cache:    memCache{pages: map[cacheKey][]byte{}},
 	}
-	b, err := s.bind(ctx, c)
+	b, err := s.bind(ctx, c, opt.Halted)
 	if err != nil {
 		return nil, err
 	}
@@ -166,9 +171,10 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 	return s, nil
 }
 
-// bind queries what the session needs to know about VICE.
-func (s *Session) bind(ctx context.Context, c *binmon.Client) (*binding, error) {
-	drain(c)
+// bind queries what the session needs to know about VICE. The first command
+// halts a running CPU, so unless the CPU was meant to stay halted it is let
+// go again, and the stops and resumes this caused are discarded.
+func (s *Session) bind(ctx context.Context, c *binmon.Client, halted bool) (*binding, error) {
 	b := &binding{c: c, loopCh: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(ctx, 3*s.opt.CallTimeout)
 	defer cancel()
@@ -192,6 +198,12 @@ func (s *Session) bind(ctx context.Context, c *binmon.Client) (*binding, error) 
 	if v, err := c.ViceInfo(ctx); err == nil { // informational only
 		b.ver = v
 	}
+	if !halted {
+		if err := c.Resume(ctx); err != nil {
+			return nil, fmt.Errorf("debugger: resuming: %w", err)
+		}
+	}
+	drain(c)
 	return b, nil
 }
 

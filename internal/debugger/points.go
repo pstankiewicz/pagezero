@@ -262,8 +262,10 @@ func (s *Session) install(ctx context.Context, c *binmon.Client, p *point) error
 		for _, n := range created {
 			_ = c.CheckpointDelete(cctx, n)
 		}
+		s.mu.Lock()
 		p.nums, p.installed = nil, false
 		p.Err = err.Error()
+		s.mu.Unlock()
 		return err
 	}
 	set := func(start, end uint16, op binmon.CPUOp, cond string) error {
@@ -296,7 +298,9 @@ func (s *Session) install(ctx context.Context, c *binmon.Client, p *point) error
 			return fail(err)
 		}
 	}
+	s.mu.Lock()
 	p.nums, p.installed, p.Err = created, true, ""
+	s.mu.Unlock()
 	return nil
 }
 
@@ -413,9 +417,9 @@ func (s *Session) SetPointCondition(ctx context.Context, id int, cond string) er
 			return err
 		}
 		s.uninstall(ctx, c, p)
-		p.Condition = cond
+		s.setCondition(p, cond)
 		if err := s.install(ctx, c, p); err != nil {
-			p.Condition = old
+			s.setCondition(p, old)
 			_ = s.install(ctx, c, p) // put the old one back
 			s.registerOwners(p)
 			return err
@@ -428,6 +432,12 @@ func (s *Session) SetPointCondition(ctx context.Context, id int, cond string) er
 	s.registerOwners(p)
 	s.emit(Event{Kind: EventPointsChanged, State: s.State()})
 	return nil
+}
+
+func (s *Session) setCondition(p *point, cond string) {
+	s.mu.Lock()
+	p.Condition = cond
+	s.mu.Unlock()
 }
 
 func (s *Session) registerOwners(p *point) {

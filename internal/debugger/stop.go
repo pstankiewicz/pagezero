@@ -130,9 +130,14 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	case len(userStops) > 0:
 		d = decision{publish: true, reason: ReasonBreakpoint, points: tagPoint}
 		for _, p := range userStops {
-			if p.Kind == PointWatch {
+			switch p.Kind {
+			case PointWatch:
 				d.reason = ReasonWatchpoint
 				d.access = s.findAccess(ctx, c, b, regs, p)
+			case PointBasicLine:
+				d.basicLine = p.BasicLine
+			}
+			if d.reason == ReasonWatchpoint {
 				break
 			}
 		}
@@ -143,6 +148,13 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		// Ignored hits and logpoints are causes too; no hit at all, or one of
 		// a checkpoint that is not ours, is not.
 		d.noCause = len(hits) == 0 || (unknown && len(userStops)+len(logs) == 0)
+	}
+	if d.noCause && !d.publish {
+		// VICE may report a JAM as a plain stop (the JAM event can come after
+		// it): the opcode at PC tells.
+		if v, err := s.readCPU(ctx, c, b, regs.PC, 1); err == nil && isJAM(v[0]) {
+			d = decision{publish: true, reason: ReasonJAM}
+		}
 	}
 	if d.publish {
 		s.cleanupTemps(ctx, c, op)
@@ -299,7 +311,7 @@ func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d d
 		Reason: d.reason, PC: regs.PC, Registers: regs, Points: d.points, Access: d.access,
 		BasicLine: -1, InterruptedPC: d.interrupt,
 	}
-	if d.reason == ReasonBasicLine || d.reason == ReasonBasicError {
+	if d.reason == ReasonBasicLine || d.reason == ReasonBasicError || d.basicLine > 0 {
 		st.BasicLine = d.basicLine
 		st.BasicError = d.basicErr
 		st.BasicText = d.basicText
@@ -320,6 +332,8 @@ func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d d
 		cancel()
 		if err == nil {
 			st.Cycles, st.HasCycles = cycles, true
+		} else {
+			s.report(fmt.Errorf("debugger: cycle counter: %w", err))
 		}
 	}
 	return st
@@ -397,4 +411,13 @@ func (s *Session) programStarted(ctx context.Context, c *binmon.Client) {
 		}
 		s.registerOwners(p)
 	}
+}
+
+// isJAM reports whether op is one of the twelve opcodes that lock the CPU.
+func isJAM(op byte) bool {
+	switch op {
+	case 0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2:
+		return true
+	}
+	return false
 }
