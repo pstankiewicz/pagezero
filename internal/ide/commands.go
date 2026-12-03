@@ -34,6 +34,13 @@ const (
 	CmdRunToCursor      Command = "runToCursor"
 	CmdToggleBreakpoint Command = "breakpoint.toggle"
 	CmdToggleDebugDock  Command = "debug.panels.toggle"
+
+	// The cycle stopwatch: CmdStopwatchReset zeroes it, CmdMeasureFunction
+	// measures the function at the caret (or the selected call-stack row) and
+	// CmdMeasureCancel ends a measurement under way. They have no default key.
+	CmdStopwatchReset  Command = "stopwatch.reset"
+	CmdMeasureFunction Command = "measure.function"
+	CmdMeasureCancel   Command = "measure.cancel"
 )
 
 // Binding ties a key to a command.

@@ -77,8 +77,12 @@ func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSess
 	}
 	if t, ok := s.(interface{ TextAddr() string }); ok && t.TextAddr() != "" && opt.History == nil {
 		// Without the text monitor there is no history; the panel says so.
+		// One connection serves both: closing it would let VICE run the CPU.
 		if tm, err := debugger.NewTextMonitor(t.TextAddr()); err == nil {
 			opt.History = tm
+			if opt.Clock == nil {
+				opt.Clock = tm
+			}
 		}
 	}
 	d, err := debugger.Attach(ctx, m.Client(), opt)
@@ -387,7 +391,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	l := &live{sess: sess}
 	if job.Debug {
-		dbg, err := c.startDebug(ctx, sess, res, set.Debug.History())
+		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {
 			l.byUs.Store(true)
 			_ = sess.Stop()
@@ -472,7 +476,7 @@ func (c *Controller) BreakpointsChanged() {
 
 // startDebug attaches the debugger to the launched emulator and puts the
 // breakpoints in. The program has not been started yet.
-func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Result, history int) (*Debug, error) {
+func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Result, set settings.Settings, mach machine.Profile) (*Debug, error) {
 	if c.deps.Attach == nil {
 		return nil, errors.New("ide: no debugger available")
 	}
@@ -499,7 +503,12 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		}, false)
 	}
 	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
-	d.SetHistoryLength(history)
+	d.SetHistoryLength(set.Debug.History())
+	d.SetMeasureCalls(set.Debug.Calls())
+	d.timing = mach.PAL
+	if set.Emulator.NTSC() {
+		d.timing = mach.NTSC
+	}
 	d.start()
 	if basic {
 		c.Breakpoints.Resolve(opt.BasicLines)

@@ -9,6 +9,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
+	"pagezero/internal/machine"
 )
 
 // DebugSession is what the IDE needs from a debugger session;
@@ -36,6 +37,8 @@ type DebugSession interface {
 	WriteMemory(ctx context.Context, bank string, addr uint16, data []byte) error
 	CallStack(ctx context.Context) ([]debugger.Frame, error)
 	History(ctx context.Context, n int) (debugger.History, error)
+	ResetStopwatch(ctx context.Context) error
+	MeasureFunction(ctx context.Context, spec debugger.MeasureSpec) (debugger.MeasureResult, error)
 
 	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
 	AddWatchpoint(ctx context.Context, spec debugger.WatchSpec) (debugger.Point, error)
@@ -68,6 +71,10 @@ type DebugStatus struct {
 	Basic bool   // a BASIC program: stepping goes by BASIC line
 	Err   string // the last problem a command ran into, for the status bar
 	Logs  int    // number of logpoint lines so far
+	// Timing is the video timing the cycle counts are converted with.
+	Timing machine.Timing
+	// Measure is the function measurement: running, or the last result.
+	Measure MeasureState
 }
 
 // Stopped reports whether the program is stopped and can be inspected.
@@ -84,17 +91,21 @@ type Debug struct {
 	basic  bool
 	notify func() // the controller publishes the new status
 
-	mu      sync.Mutex
-	state   debugger.State
-	stop    *debugger.Stop
-	gen     uint64
-	err     string
-	logs    []string
-	closed  bool
-	charROM []byte
-	histN   int          // instructions of history to read; 0: the default
-	hist    historyCache // the history read for the current stop
-	temp    int          // id of the one-shot breakpoint of a BASIC run to cursor, or 0
+	mu         sync.Mutex
+	state      debugger.State
+	stop       *debugger.Stop
+	gen        uint64
+	err        string
+	logs       []string
+	closed     bool
+	charROM    []byte
+	histN      int          // instructions of history to read; 0: the default
+	hist       historyCache // the history read for the current stop
+	temp       int          // id of the one-shot breakpoint of a BASIC run to cursor, or 0
+	timing     machine.Timing
+	meas       MeasureState
+	measN      int
+	measCancel context.CancelFunc
 
 	syncMu  sync.Mutex
 	applied map[int]*applied // store id → what the session holds
@@ -115,7 +126,7 @@ func newDebug(sess DebugSession, bps *Breakpoints, info *debuginfo.Info, basic b
 	if notify == nil {
 		notify = func() {}
 	}
-	d := &Debug{sess: sess, bps: bps, info: info, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}}
+	d := &Debug{sess: sess, bps: bps, info: info, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.C64.PAL}
 	d.stop = sess.LastStop()
 	return d
 }
@@ -131,7 +142,10 @@ func (d *Debug) start() {
 func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return DebugStatus{Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs)}
+	return DebugStatus{
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs),
+		Timing: d.timing, Measure: d.meas,
+	}
 }
 
 // Logs returns the logpoint output so far, oldest first.
@@ -209,6 +223,7 @@ func (d *Debug) Close() {
 	}
 	d.closed = true
 	d.mu.Unlock()
+	d.CancelMeasure()
 	d.sess.Close()
 	d.wg.Wait()
 }
@@ -242,8 +257,13 @@ func (d *Debug) do(f func(ctx context.Context) error) {
 // Continue lets the program run.
 func (d *Debug) Continue() { d.do(d.sess.Continue) }
 
-// Pause stops the running program.
-func (d *Debug) Pause() { d.do(d.sess.Pause) }
+// Pause stops the running program; during a measurement it cancels it.
+func (d *Debug) Pause() {
+	if d.CancelMeasure() {
+		return
+	}
+	d.do(d.sess.Pause)
+}
 
 // StepOver runs one instruction (a JSR as a whole), or one BASIC line.
 func (d *Debug) StepOver() {

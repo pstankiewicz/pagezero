@@ -31,6 +31,12 @@ type Session struct {
 	// when set, is returned instead.
 	Hist    []debugger.HistoryEntry
 	HistErr error
+	// MeasureRes and MeasureErr are what MeasureFunction returns. When
+	// MeasureBlock is set it waits for that channel to close (or for its
+	// context) first, so a test can cancel a measurement under way.
+	MeasureRes   debugger.MeasureResult
+	MeasureErr   error
+	MeasureBlock chan struct{}
 }
 
 // New returns a running session.
@@ -68,6 +74,21 @@ func (s *Session) StopAt(pc uint16, reason debugger.Reason, file string, line in
 	s.seq++
 	s.regs.PC = pc
 	st := &debugger.Stop{Seq: s.seq, Reason: reason, PC: pc, Registers: s.regs, File: file, Line: line, HasLine: file != ""}
+	s.last, s.state = st, debugger.Stopped
+	s.mu.Unlock()
+	s.events <- debugger.Event{Kind: debugger.EventStopped, State: debugger.Stopped, Stop: st}
+}
+
+// StopCycles makes the program stop at pc with a cycle count: cycles is the
+// stopwatch and since the cycles since the previous stop (0: no delta).
+func (s *Session) StopCycles(pc uint16, cycles, since uint64) {
+	s.mu.Lock()
+	s.seq++
+	s.regs.PC = pc
+	st := &debugger.Stop{
+		Seq: s.seq, Reason: debugger.ReasonBreakpoint, PC: pc, Registers: s.regs,
+		Cycles: cycles, HasCycles: true, CyclesSince: since, HasSince: since != 0,
+	}
 	s.last, s.state = st, debugger.Stopped
 	s.mu.Unlock()
 	s.events <- debugger.Event{Kind: debugger.EventStopped, State: debugger.Stopped, Stop: st}
@@ -215,6 +236,25 @@ func (s *Session) History(_ context.Context, n int) (debugger.History, error) {
 		seq = s.last.Seq
 	}
 	return debugger.History{Seq: seq, Entries: append([]debugger.HistoryEntry(nil), h...)}, nil
+}
+
+// ResetStopwatch implements ide.DebugSession.
+func (s *Session) ResetStopwatch(context.Context) error { return s.cmd("ResetStopwatch", false) }
+
+// MeasureFunction implements ide.DebugSession.
+func (s *Session) MeasureFunction(ctx context.Context, spec debugger.MeasureSpec) (debugger.MeasureResult, error) {
+	s.record("MeasureFunction %04x size=%d calls=%d", spec.Entry, spec.Size, spec.Calls)
+	s.mu.Lock()
+	block, res, err := s.MeasureBlock, s.MeasureRes, s.MeasureErr
+	s.mu.Unlock()
+	if block != nil {
+		select {
+		case <-block:
+		case <-ctx.Done():
+			return debugger.MeasureResult{}, ctx.Err()
+		}
+	}
+	return res, err
 }
 
 // AddBreakpoint implements ide.DebugSession.
