@@ -1,0 +1,33 @@
+' A small game skeleton: names, const, blocks, subs.
+const BORDER = $d020
+const SCREEN = 53281
+const MAXLIVES = 3
+
+lives = MAXLIVES
+player_x = 20 : player_y = 12
+score = 0
+
+poke BORDER, 0 : poke SCREEN, 0
+print "{clr}{white}score"
+
+main_loop:
+  do
+    get key$
+    if key$ = "a" then
+      player_x = player_x - 1
+    elseif key$ = "d" then
+      player_x = player_x + 1
+    else
+      if key$ = "q" then goto finish
+    end if
+    call draw(player_x, player_y, "*")
+    score = score + 1
+  loop until lives = 0
+
+finish:
+  print "game over"; score
+  end
+
+sub draw(x, y, ch$)
+  poke 1024 + y * 40 + x, asc(ch$)
+end sub

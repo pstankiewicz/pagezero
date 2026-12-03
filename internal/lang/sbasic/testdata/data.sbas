@@ -1,0 +1,22 @@
+' DATA with labels, restore and an asm block.
+print "first"
+restore colours
+for i = 1 to 3
+  read c
+  poke 53280, c
+next i
+
+restore names
+read n$ : print n$
+
+asm $c000
+  a9 00      ; lda #0
+  8d 20 d0   ; sta $d020
+  60         ; rts
+end asm
+end
+
+colours:
+  data 1, 2, 3
+names:
+  data "pagezero", "c64"

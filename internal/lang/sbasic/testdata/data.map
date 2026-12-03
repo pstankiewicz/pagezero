@@ -1,0 +1,17 @@
+10 <- testdata/data.sbas:2[0,12) testdata/data.sbas:3[13,34) testdata/data.sbas:4[35,47) testdata/data.sbas:5[48,54) testdata/data.sbas:6[55,67)
+20 <- testdata/data.sbas:7[0,6) testdata/data.sbas:9[7,28) testdata/data.sbas:10[29,45)
+30 <- testdata/data.sbas:12[0,45)
+40 <- testdata/data.sbas:12[0,75)
+50 <- testdata/data.sbas:12[0,24)
+60 <- testdata/data.sbas:17[0,3)
+70 <- testdata/data.sbas:20[0,12)
+80 <- testdata/data.sbas:22[0,22)
+name asm.b = ab
+name asm.i = ai
+name asm.p = as
+name asm.q = am
+name c = c
+name i = i
+name n = n
+label colours = 70
+label names = 80
