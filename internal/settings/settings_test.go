@@ -185,3 +185,17 @@ func TestEmulatorVideo(t *testing.T) {
 		t.Fatal("accepted an unknown video standard")
 	}
 }
+
+func TestDebugMeasureCalls(t *testing.T) {
+	if s, _, err := Parse([]byte("")); err != nil || s.Debug.Calls() != 1 {
+		t.Fatalf("default: %d, %v", s.Debug.Calls(), err)
+	}
+	if s, _, err := Parse([]byte("[debug]\nmeasure_calls = 50\n")); err != nil || s.Debug.Calls() != 50 {
+		t.Fatalf("50: %d, %v", s.Debug.Calls(), err)
+	}
+	for _, src := range []string{"[debug]\nmeasure_calls = 1001\n", "[debug]\nmeasure_calls = -1\n"} {
+		if _, _, err := Parse([]byte(src)); err == nil {
+			t.Errorf("accepted %q", src)
+		}
+	}
+}

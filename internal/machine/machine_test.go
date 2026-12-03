@@ -20,3 +20,21 @@ func TestC64(t *testing.T) {
 		t.Fatalf("IDs = %v", ids)
 	}
 }
+
+func TestTimingConversions(t *testing.T) {
+	if got := C64.PAL.ToLines(630); got != 10 {
+		t.Errorf("PAL lines %v", got)
+	}
+	if got := C64.NTSC.ToLines(650); got != 10 {
+		t.Errorf("NTSC lines %v", got)
+	}
+	if got := C64.PAL.ToFrames(312 * 63 * 2); got != 2 {
+		t.Errorf("PAL frames %v", got)
+	}
+	if got := C64.NTSC.ToFrames(263 * 65); got != 1 {
+		t.Errorf("NTSC frames %v", got)
+	}
+	if (Timing{}).ToLines(5) != 0 || (Timing{}).ToFrames(5) != 0 {
+		t.Error("an empty timing divides by zero")
+	}
+}

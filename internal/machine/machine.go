@@ -18,6 +18,22 @@ type Timing struct {
 // CyclesPerFrame returns the CPU cycles in one video frame.
 func (t Timing) CyclesPerFrame() int { return t.CyclesPerLine * t.Lines }
 
+// ToLines converts CPU cycles to raster lines (cycles per line, not rounded).
+func (t Timing) ToLines(cycles uint64) float64 {
+	if t.CyclesPerLine <= 0 {
+		return 0
+	}
+	return float64(cycles) / float64(t.CyclesPerLine)
+}
+
+// ToFrames converts CPU cycles to video frames (not rounded).
+func (t Timing) ToFrames(cycles uint64) float64 {
+	if f := t.CyclesPerFrame(); f > 0 {
+		return float64(cycles) / float64(f)
+	}
+	return 0
+}
+
 // Profile describes one machine.
 type Profile struct {
 	ID         string // stable identifier used in project files, e.g. "c64"

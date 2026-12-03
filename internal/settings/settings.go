@@ -80,6 +80,20 @@ type Debug struct {
 	// debugger shows before a stop: 0 for the default
 	// ([DefaultHistoryLength]), at most [MaxHistoryLength].
 	HistoryLength int `toml:"history_length"`
+	// MeasureCalls is how many calls "measure function" runs: 0 for one, at
+	// most [MaxMeasureCalls].
+	MeasureCalls int `toml:"measure_calls"`
+}
+
+// MaxMeasureCalls is the most calls one measurement takes.
+const MaxMeasureCalls = 1000
+
+// Calls returns the number of calls to measure.
+func (d Debug) Calls() int {
+	if d.MeasureCalls <= 0 {
+		return 1
+	}
+	return min(d.MeasureCalls, MaxMeasureCalls)
 }
 
 // History returns the number of history instructions to read.
@@ -181,6 +195,9 @@ func (s Settings) Validate() error {
 	case "", "pal", "ntsc":
 	default:
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
+	}
+	if n := s.Debug.MeasureCalls; n < 0 || n > MaxMeasureCalls {
+		return fmt.Errorf("settings: debug.measure_calls %d must be between 0 and %d", n, MaxMeasureCalls)
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
