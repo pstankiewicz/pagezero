@@ -25,8 +25,8 @@ var (
 // The one session of the IDE.
 var (
 	slotMu   sync.Mutex
-	slot     *Session // live session, or a sentinel while one is starting
-	reserved bool
+	slot     *Session // live session, if any
+	reserved bool     // a Launch is starting a session
 )
 
 // Session is a running emulator with its monitor connection.
@@ -48,6 +48,7 @@ type Session struct {
 
 	exited  chan struct{} // closed when the process has ended
 	waitErr error         // valid after exited
+	gone    bool          // the process has ended; guarded by slotMu
 
 	stopOnce sync.Once
 	stopErr  error
@@ -74,14 +75,6 @@ func Launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 		return nil, err
 	}
 	release(s)
-	go func() { // free the slot when the emulator ends, however it ends
-		<-s.exited
-		slotMu.Lock()
-		if slot == s {
-			slot = nil
-		}
-		slotMu.Unlock()
-	}()
 	return s, nil
 }
 
@@ -99,7 +92,22 @@ func release(s *Session) {
 	slotMu.Lock()
 	defer slotMu.Unlock()
 	reserved = false
-	slot = s
+	if s != nil && !s.gone {
+		slot = s
+	}
+}
+
+// vacate frees the slot of s. The process goroutine calls it before it closes
+// exited, so a caller that has seen the session end (Stop returned, Exited is
+// closed) can launch again at once. gone covers a process that ended before
+// Launch had stored the session.
+func (s *Session) vacate() {
+	slotMu.Lock()
+	defer slotMu.Unlock()
+	s.gone = true
+	if slot == s {
+		slot = nil
+	}
 }
 
 // Active returns the running session, or nil.
@@ -151,6 +159,7 @@ func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 		s.lifetimeErr = bind(cmd)
 		started <- nil
 		s.waitErr = cmd.Wait()
+		s.vacate() // before exited is closed
 	}()
 	if err := <-started; err != nil {
 		return nil, fmt.Errorf("vice: start %s: %w", cfg.Exe, err)
