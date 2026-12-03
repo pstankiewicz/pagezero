@@ -143,6 +143,18 @@ func newFakeTextMonitor(t *testing.T) *fakeTextMonitor {
 
 func (m *fakeTextMonitor) addr() string { return m.ln.Addr().String() }
 
+func (m *fakeTextMonitor) setMode(mode string) {
+	m.mu.Lock()
+	m.mode = mode
+	m.mu.Unlock()
+}
+
+func (m *fakeTextMonitor) setClock(c uint64) {
+	m.mu.Lock()
+	m.clock = c
+	m.mu.Unlock()
+}
+
 func (m *fakeTextMonitor) commands() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -250,7 +262,7 @@ func TestTextMonitorMisbehaviour(t *testing.T) {
 	}{{"silent", 3 * time.Second}, {"huge", 3 * time.Second}}
 	for _, c := range cases {
 		m := newFakeTextMonitor(t)
-		m.mode = c.mode
+		m.setMode(c.mode)
 		tm, _ := NewTextMonitor(m.addr())
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		start := time.Now()
@@ -260,7 +272,7 @@ func TestTextMonitorMisbehaviour(t *testing.T) {
 			t.Errorf("%s: %v after %v", c.mode, err, time.Since(start))
 		}
 		// The next read starts over on a new connection.
-		m.mode = ""
+		m.setMode("")
 		if _, err := tm.ReadHistory(ctxT(t, 5*time.Second), 6); err != nil {
 			t.Errorf("%s: after the failure: %v", c.mode, err)
 		}
@@ -355,7 +367,7 @@ func TestSessionHistoryRefusesWhenTheCPUMoved(t *testing.T) {
 	ctx := ctxT(t, 10*time.Second)
 	// The stopwatch differs after the read.
 	m := newFakeTextMonitor(t)
-	m.mode = "moves"
+	m.setMode("moves")
 	tm, _ := NewTextMonitor(m.addr())
 	s, _ := historyStop(t, Options{History: tm})
 	if _, err := s.History(ctx, 6); !errors.Is(err, ErrHistoryMoved) {
@@ -374,7 +386,7 @@ func TestSessionHistoryRefusesWhenTheCPUMoved(t *testing.T) {
 	}
 	// Garbage is no history.
 	m3 := newFakeTextMonitor(t)
-	m3.mode = "garbage"
+	m3.setMode("garbage")
 	tm3, _ := NewTextMonitor(m3.addr())
 	s3, _ := historyStop(t, Options{History: tm3})
 	if _, err := s3.History(ctx, 6); !errors.Is(err, ErrHistoryBad) {
@@ -382,7 +394,7 @@ func TestSessionHistoryRefusesWhenTheCPUMoved(t *testing.T) {
 	}
 	// A history that ends after the stopwatch cannot belong to this stop.
 	m4 := newFakeTextMonitor(t)
-	m4.clock = 5000000
+	m4.setClock(5000000)
 	tm4, _ := NewTextMonitor(m4.addr())
 	s4, _ := historyStop(t, Options{History: tm4})
 	if _, err := s4.History(ctx, 6); !errors.Is(err, ErrHistoryBad) {
