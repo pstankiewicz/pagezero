@@ -17,6 +17,10 @@ import (
 	"pagezero/internal/vice"
 )
 
+// version is the release version. Release builds set it with
+// -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	start := time.Now()
 
@@ -26,12 +30,17 @@ func main() {
 	benchLayout := flag.Int("bench-layout", 0, "without a window, type this many characters in the middle of the file and time each until the editor's layout is done")
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("pagezero", version)
+		return
+	}
 	if flag.NArg() > 1 {
 		flag.Usage()
 		os.Exit(2)
