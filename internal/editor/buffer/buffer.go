@@ -46,6 +46,7 @@ type Buffer struct {
 	version uint64
 
 	undo, redo []group
+	onEdit     func(Edit)
 	clean      int // len(undo) at the last save; -1 when unreachable
 	batch      int // depth of Batch calls
 	batchOpen  bool
@@ -293,11 +294,43 @@ func (b *Buffer) ByteAt(offset int) byte {
 
 func (b *Buffer) clamp(o int) int { return min(max(o, 0), b.size) }
 
+// Edit describes a change to the text in terms of lines, for things that
+// are tied to lines (breakpoints, marks) and must move with them. The text
+// of the lines in [Line, Line+Removed] was replaced by text that spans
+// Inserted new lines: line numbers after Line+Removed move by
+// Inserted-Removed, lines Line+1..Line+Removed are gone, and Line itself
+// stays (joined with what followed).
+type Edit struct {
+	Line      int  // 0-based line the change starts on
+	Col       int  // byte column on that line
+	Removed   int  // newlines in the removed text
+	Inserted  int  // newlines in the inserted text
+	LineStart bool // the change starts at the beginning of a line that it does not empty
+}
+
+// SetOnEdit registers f to be called after every change of the text: typing,
+// deleting, undo and redo. It runs on the caller's goroutine, before the edit
+// call returns. A nil f removes it.
+func (b *Buffer) SetOnEdit(f func(Edit)) { b.onEdit = f }
+
 // replace replaces [start, end) with text without touching undo history.
 func (b *Buffer) replace(start, end int, text []byte) {
+	var ed Edit
+	notify := b.onEdit != nil && (end > start || len(text) > 0)
+	if notify {
+		ed.Line, ed.Col = b.LineOf(start)
+		ed.Removed = bytes.Count(b.Slice(start, end, nil), []byte{'\n'})
+		ed.Inserted = bytes.Count(text, []byte{'\n'})
+		// Pushing a line down: text ending in a newline typed at the start of
+		// a line, with the line's own text after it.
+		ed.LineStart = ed.Col == 0 && end == start && ed.Inserted > 0 && text[len(text)-1] == '\n'
+	}
 	b.remove(start, end)
 	b.insert(start, text)
 	b.version++
+	if notify && (ed.Removed > 0 || ed.Inserted > 0) {
+		b.onEdit(ed)
+	}
 }
 
 func (b *Buffer) remove(start, end int) {
