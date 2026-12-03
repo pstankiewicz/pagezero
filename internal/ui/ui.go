@@ -69,6 +69,9 @@ func Run(w *app.Window, opts Options) error {
 				opts.Bench.beforeFrame(s.ed)
 			}
 			s.layout(gtx)
+			if opts.Bench != nil {
+				opts.Bench.afterLayout()
+			}
 			if t := s.windowTitle(); t != s.title {
 				s.title = t
 				w.Option(app.Title(t))

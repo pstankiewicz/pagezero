@@ -66,6 +66,8 @@ type report struct {
 	KeyP50MS     float64 `json:"key_p50_ms"`
 	KeyP99MS     float64 `json:"key_p99_ms"`
 	KeyMaxMS     float64 `json:"key_max_ms"`
+	KeyLayoutP50 float64 `json:"key_layout_p50_ms"`
+	KeyLayoutP99 float64 `json:"key_layout_p99_ms"`
 	ProcessCPUMS float64 `json:"process_cpu_ms"`
 	GoVersion    string  `json:"go_version"`
 }
@@ -154,8 +156,9 @@ func main() {
 	if rep.Keys != *keys {
 		check(fmt.Errorf("key run reported %d keystrokes, want %d", rep.Keys, *keys))
 	}
-	add("key to frame p99, 1 MB file", rep.KeyP99MS, b.KeyP99MS, "ms")
-	fmt.Printf("key to frame: p50 %.2f ms, p99 %.2f ms, max %.2f ms\n", rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS)
+	add("key to layout p99, 1 MB", rep.KeyLayoutP99, b.KeyP99MS, "ms")
+	fmt.Printf("key to frame: p50 %.2f ms, p99 %.2f ms, max %.2f ms; of it key to end of layout: p50 %.2f ms, p99 %.2f ms\n",
+		rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS, rep.KeyLayoutP50, rep.KeyLayoutP99)
 
 	failed := false
 	fmt.Printf("%-26s %10s %10s\n", "measure", "value", "budget")
@@ -282,7 +285,7 @@ func readReport(path string) (report, error) {
 		return rep, fmt.Errorf("%s: %w", path, err)
 	}
 	for _, v := range []float64{rep.FirstFrameMS, rep.OpenMS, rep.IdleMS, rep.IdleCPUMS, rep.ProcessCPUMS,
-		float64(rep.MemoryBytes), float64(rep.IdleFrames), float64(rep.Keys), rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS} {
+		float64(rep.MemoryBytes), float64(rep.IdleFrames), float64(rep.Keys), rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS, rep.KeyLayoutP50, rep.KeyLayoutP99} {
 		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 			return rep, fmt.Errorf("%s: invalid value in report", path)
 		}

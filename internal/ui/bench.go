@@ -43,6 +43,7 @@ type Bench struct {
 	keyPending atomic.Bool
 	keyStart   time.Time // when the pending keystroke was applied
 	keyTimes   []float64 // ms from applying a keystroke to the end of its frame
+	layoutMS   []float64 // ms from applying a keystroke to the end of layout
 	keyMoved   bool
 }
 
@@ -58,6 +59,8 @@ type Report struct {
 	KeyP50MS      float64 `json:"key_p50_ms"`
 	KeyP99MS      float64 `json:"key_p99_ms"`
 	KeyMaxMS      float64 `json:"key_max_ms"`
+	KeyLayoutP50  float64 `json:"key_layout_p50_ms"`
+	KeyLayoutP99  float64 `json:"key_layout_p99_ms"`
 	ProcessCPUMS  float64 `json:"process_cpu_ms"`
 	GoVersionInfo string  `json:"go_version"`
 }
@@ -75,6 +78,13 @@ func (b *Bench) beforeFrame(ed *view.Editor) {
 	}
 	b.keyStart = time.Now()
 	ed.InsertText("x")
+}
+
+// afterLayout runs on the UI goroutine between layout and drawing.
+func (b *Bench) afterLayout() {
+	if b.keyPending.Load() {
+		b.layoutMS = append(b.layoutMS, msSince(b.keyStart))
+	}
 }
 
 // frameDone runs on the UI goroutine after every frame.
@@ -118,15 +128,15 @@ func (b *Bench) driveKeys() {
 }
 
 func (b *Bench) finishKeys() {
-	t := slices.Clone(b.keyTimes)
-	slices.Sort(t)
-	pct := func(p float64) float64 { return t[min(int(p*float64(len(t))), len(t)-1)] }
+	t, l := sorted(b.keyTimes), sorted(b.layoutMS)
 	b.finish(Report{
 		FirstFrameMS: b.firstMS,
 		Keys:         len(t),
-		KeyP50MS:     pct(0.50),
-		KeyP99MS:     pct(0.99),
+		KeyP50MS:     pct(t, 0.50),
+		KeyP99MS:     pct(t, 0.99),
 		KeyMaxMS:     t[len(t)-1],
+		KeyLayoutP50: pct(l, 0.50),
+		KeyLayoutP99: pct(l, 0.99),
 	})
 }
 
@@ -174,6 +184,20 @@ func (b *Bench) finish(r Report) {
 func (b *Bench) fail(err error) {
 	fmt.Fprintln(os.Stderr, "pagezero: bench:", err)
 	os.Exit(1)
+}
+
+func sorted(v []float64) []float64 {
+	v = slices.Clone(v)
+	slices.Sort(v)
+	return v
+}
+
+// pct returns the p-quantile of sorted values (nearest rank).
+func pct(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	return sorted[min(int(p*float64(len(sorted))), len(sorted)-1)]
 }
 
 func msSince(t time.Time) float64 {
