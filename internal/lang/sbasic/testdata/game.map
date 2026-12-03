@@ -1,0 +1,20 @@
+10 <- testdata/game.sbas:6[0,4) testdata/game.sbas:7[5,16) testdata/game.sbas:8[17,21) testdata/game.sbas:10[22,47) testdata/game.sbas:11[48,72)
+20 <- testdata/game.sbas:15[0,7) testdata/game.sbas:16[8,29)
+30 <- testdata/game.sbas:17[0,7) testdata/game.sbas:18[8,15)
+40 <- testdata/game.sbas:18[0,21)
+50 <- testdata/game.sbas:19[0,7) testdata/game.sbas:20[8,15)
+60 <- testdata/game.sbas:21[0,22)
+70 <- testdata/game.sbas:23[0,26) testdata/game.sbas:24[27,34) testdata/game.sbas:25[35,53)
+80 <- testdata/game.sbas:28[0,19) testdata/game.sbas:29[20,23)
+90 <- testdata/game.sbas:32[0,25) testdata/game.sbas:33[26,32)
+name ch = ch
+name key = ke
+name lives = li
+name player_x = pl
+name player_y = pa
+name score = sc
+name x = x
+name y = y
+label draw = 90
+label finish = 80
+label main_loop = 20
