@@ -17,7 +17,7 @@ import (
 func (s *state) dockTabNames() []string {
 	return []string{
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
-		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"),
+		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
 	}
 }
 
@@ -53,6 +53,12 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantScreen
 	case tabVars:
 		r.Want |= ide.WantVars
+	case tabHistory:
+		// Read once per stop, and only while this tab is shown.
+		r.Want |= ide.WantHistory
+		if dbg := s.ctl.Debug(); dbg != nil {
+			r.HistoryLen = dbg.HistoryLength()
+		}
 	}
 	return r
 }
@@ -115,6 +121,8 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutVars(pp, r, snap)
 	case tabPoints:
 		s.layoutPoints(pp, r, snap)
+	case tabHistory:
+		s.layoutHistory(pp, r, snap)
 	}
 }
 

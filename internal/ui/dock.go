@@ -37,6 +37,7 @@ const (
 	tabScreen
 	tabVars
 	tabPoints
+	tabHistory
 	numTabs
 )
 
@@ -68,6 +69,7 @@ type debugUI struct {
 	tag   struct{}
 
 	top     [numTabs]int // first row shown per tab
+	histSeq uint64       // the stop the history tab was scrolled for
 	memAddr uint16
 	// memMoved: the memory view scrolled or was given a new address, so it
 	// must be read again.
