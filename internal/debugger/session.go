@@ -50,10 +50,14 @@ import (
 // cycle count, only the raster position, so the counter comes from the text
 // monitor (see [NewTextClock]).
 //
-// Caveat, measured with VICE 3.10: a text monitor command makes VICE run the
-// CPU on, so a reading taken at a stop releases the stop. The cycle fields of
-// a Stop are therefore unreliable with the text-monitor clock; a Clock that
-// does not disturb the CPU is needed for them to mean something.
+// Caveat, measured with VICE 3.10: an earlier attempt found that a reading
+// taken at a stop released it. Later measurements (see history.go) show that
+// commands sent over a connection opened while the CPU is stopped do not
+// release the stop, but closing the connection does, and that [TextClock]
+// reads while the program may still be running, which is when a text monitor
+// command does make VICE run the CPU on. The cycle fields of a Stop are
+// therefore still unreliable with [TextClock]; [Session.History] is the
+// supported use of the text monitor.
 type Clock interface {
 	Cycles(ctx context.Context) (uint64, error)
 }
@@ -70,6 +74,9 @@ type Options struct {
 	Decoder Decoder
 	// Clock supplies the cycle counter; optional.
 	Clock Clock
+	// History reads the CPU history while stopped (see [Session.History]);
+	// optional. The session closes it when it is closed.
+	History HistorySource
 	// RasterLine is the line "step one frame" runs to; default 0.
 	RasterLine int
 	// CallTimeout bounds each command to VICE; default 5 s.
@@ -269,6 +276,9 @@ func (s *Session) Close() {
 	b.detach.Store(true)
 	s.finish()
 	s.events.abort()
+	if s.opt.History != nil {
+		closeSource(s.opt.History)
+	}
 }
 
 func (s *Session) finish() {
