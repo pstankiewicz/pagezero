@@ -7,11 +7,14 @@ package ui
 import (
 	"image"
 	"image/color"
+	"os"
 	"strings"
 	"time"
 
 	"gioui.org/app"
 	"gioui.org/font/gofont"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -23,28 +26,59 @@ import (
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
+	"pagezero/internal/problems"
 )
 
 // Options configures Run.
 type Options struct {
 	Tr    *i18n.Localizer
-	Path  string // file to open; empty for none
-	Bench *Bench // nil outside budget measurements
+	Path  string    // file or project folder to open; empty for none
+	Bench *Bench    // nil outside budget measurements
+	Deps  *ide.Deps // nil for the real settings, build tools and VICE (tests set it)
+}
+
+// openDoc is a document and its editor view. Documents stay open (with their
+// undo history) when a problem sends the user to another file.
+type openDoc struct {
+	doc *document.Document
+	ed  *view.Editor
 }
 
 // state is the window's UI state.
 type state struct {
-	tr     *i18n.Localizer
-	th     *material.Theme
-	doc    *document.Document
-	ed     *view.Editor
+	tr *i18n.Localizer
+	th *material.Theme
+
+	docs []*openDoc
+	cur  *openDoc
+	doc  *document.Document // cur.doc
+	ed   *view.Editor       // cur.ed
+
 	status string // last message; cleared by the next edit
 	title  string
 	focus  bool // focus the editor on the next frame
+
+	wake    func() // asks for a new frame; safe from any goroutine
+	filters []event.Filter
+	disp    ide.Dispatcher
+
+	// The project. wsCh delivers the result of ide.Discover, which runs off
+	// the UI goroutine; until then wsLoaded is false.
+	ws       ide.Workspace
+	wsLoaded bool
+	wsCh     chan ide.Workspace
+
+	ctl     *ide.Controller
+	seq     uint64 // last controller status seen
+	diagSeq uint64
+	probs   *problems.List
+	panel   problemsPanel
 }
 
-// Run processes window events until the window is closed.
-func Run(w *app.Window, opts Options) error {
+// newState builds the UI state without a window. wake is called from other
+// goroutines when something changed and a frame is due.
+func newState(opts Options, wake func()) *state {
 	th := material.NewTheme()
 	// Embedded fonts only: scanning system fonts costs startup time.
 	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), view.MonoFaces()...)))
@@ -52,11 +86,31 @@ func Run(w *app.Window, opts Options) error {
 	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
 	th.TextSize = 13
 
-	s := &state{tr: opts.Tr, th: th, focus: true}
+	deps := ide.DefaultDeps()
+	if opts.Deps != nil {
+		deps = *opts.Deps
+	}
+	s := &state{
+		tr: opts.Tr, th: th, focus: true, wake: wake,
+		filters: ide.Filters(),
+		probs:   problems.New(),
+		ctl:     ide.NewController(deps, wake),
+	}
+	s.panel.init()
+	s.registerCommands()
+	s.open(opts.Path, opts.Bench)
+	s.discover(opts.Path)
+	return s
+}
+
+// Run processes window events until the window is closed.
+func Run(w *app.Window, opts Options) error {
+	s := newState(opts, w.Invalidate)
+	// Stop VICE and any build when the process exits, however it exits.
+	AtExit(s.ctl.Shutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
-	s.open(opts.Path, opts.Bench)
 
 	var ops op.Ops
 	for {
@@ -84,15 +138,19 @@ func Run(w *app.Window, opts Options) error {
 	}
 }
 
+// open opens the file named on the command line. A folder is left to the
+// project discovery, which picks the file to show.
 func (s *state) open(path string, b *Bench) {
-	s.doc = document.New()
-	if path != "" {
+	doc := document.New()
+	if st, err := os.Stat(path); path != "" && err == nil && st.IsDir() {
+		path = ""
+	} else if path != "" {
 		t0 := time.Now()
 		d, err := document.Open(path)
 		if err != nil {
 			s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
 		} else {
-			s.doc = d
+			doc = d
 			if b != nil && d.HL != nil {
 				// The budget is for full colouring, so colour everything.
 				d.HL.LexAll(d.Buf)
@@ -105,10 +163,23 @@ func (s *state) open(path string, b *Bench) {
 			}
 		}
 	}
-	s.ed = view.New(s.doc.Buf, s.doc.HL, s.th.Shaper)
-	if path == "" {
+	s.show(s.add(doc))
+	if path == "" && s.status == "" {
 		s.status = s.tr.T("status_no_file")
 	}
+}
+
+// add registers a document and returns it with its editor.
+func (s *state) add(d *document.Document) *openDoc {
+	od := &openDoc{doc: d, ed: view.New(d.Buf, d.HL, s.th.Shaper)}
+	s.docs = append(s.docs, od)
+	return od
+}
+
+// show makes od the document in the editor.
+func (s *state) show(od *openDoc) {
+	s.cur, s.doc, s.ed = od, od.doc, od.ed
+	s.focus = true
 }
 
 func (s *state) windowTitle() string {
@@ -120,26 +191,59 @@ func (s *state) windowTitle() string {
 	if s.doc.Buf.Modified() {
 		mark = "• "
 	}
-	return mark + name + " — " + s.tr.T("window_title")
+	title := mark + name
+	if s.ws.Project != nil && !s.ws.Implicit {
+		title += " — " + s.ws.Project.Name
+	}
+	return title + " — " + s.tr.T("window_title")
 }
 
 func (s *state) layout(gtx layout.Context) {
+	s.poll()
+	s.handleKeys(gtx)
 	if s.focus {
 		s.ed.Focus(gtx)
 		s.focus = false
+		s.panel.focusReq = false
 	}
-	version := s.doc.Buf.Version()
-	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Flexed(1, s.ed.Layout),
-		layout.Rigid(s.statusBar),
-	)
-	for _, ev := range s.ed.Events() {
+	if s.panel.focusReq {
+		s.panel.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &s.panel})
+	}
+	ed := s.ed
+	version := ed.Buf.Version()
+	children := []layout.FlexChild{layout.Flexed(1, ed.Layout)}
+	if s.panel.visible {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return s.panel.layout(gtx, s.th, s.panelText(), s.probs)
+		}))
+	}
+	children = append(children, layout.Rigid(s.statusBar))
+	layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+
+	for _, ev := range ed.Events() {
 		if _, ok := ev.(view.SaveEvent); ok {
 			s.save()
 		}
 	}
-	if s.doc.Buf.Version() != version && s.status != "" {
+	if ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
+	}
+	s.afterPanel(gtx)
+}
+
+// handleKeys runs the commands bound to keys, whoever has the focus.
+func (s *state) handleKeys(gtx layout.Context) {
+	for {
+		ev, ok := gtx.Event(s.filters...)
+		if !ok {
+			return
+		}
+		if ke, ok := ev.(key.Event); ok {
+			if c, ok := ide.Match(ke); ok {
+				s.disp.Do(c)
+			}
+		}
 	}
 }
 
@@ -174,8 +278,10 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 
 	gtx.Constraints = layout.Exact(size)
 	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		left := material.Body2(s.th, strings.ReplaceAll(s.status, "\n", " "))
+		left.MaxLines = 1
 		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Rigid(material.Body2(s.th, s.status).Layout),
+			layout.Flexed(1, left.Layout),
 			layout.Rigid(material.Body2(s.th, strings.Join(right, "   ")).Layout),
 		)
 	})
