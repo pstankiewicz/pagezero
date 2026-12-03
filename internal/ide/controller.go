@@ -12,11 +12,13 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
+	"pagezero/internal/debugger"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/vice"
+	"pagezero/internal/vice/binmon"
 )
 
 // ErrBusy is returned by Start while a build or launch is still running: the
@@ -38,6 +40,8 @@ type Deps struct {
 	SettingsPath func() (string, error)
 	Build        func(ctx context.Context, p *project.Project, target string, o build.Options) (*build.Result, error)
 	Launch       func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error)
+	// Attach starts a debugger session on a launched emulator.
+	Attach func(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error)
 	// Shutdown stops the emulator of the whole process (vice.Shutdown).
 	Shutdown  func() error
 	Compilers map[project.Language]build.Compiler
@@ -59,9 +63,23 @@ func DefaultDeps() Deps {
 			}
 			return s, nil
 		},
+		Attach:    attachVICE,
 		Shutdown:  vice.Shutdown,
 		Compilers: builtin.Compilers(),
 	}
+}
+
+// attachVICE attaches the debugger to the monitor of a *vice.Session.
+func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error) {
+	m, ok := s.(interface{ Client() *binmon.Client })
+	if !ok {
+		return nil, errors.New("ide: the emulator session has no monitor connection")
+	}
+	d, err := debugger.Attach(ctx, m.Client(), opt)
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
 }
 
 // Job is one build, optionally followed by running the result.
@@ -69,6 +87,9 @@ type Job struct {
 	Project *project.Project
 	Target  string
 	Run     bool // start the PRG in VICE after a successful build
+	// Debug builds with the debug profile and runs the PRG under the
+	// debugger (breakpoints applied before it starts). It implies Run.
+	Debug bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -110,6 +131,10 @@ type Status struct {
 
 	Errors, Warnings int // counts in Diagnostics
 
+	// Debug is the state of the debug session; Debug.Active is false when
+	// there is none.
+	Debug DebugStatus
+
 	// For KindNoVice: the settings key ("vice.c64") and the settings file.
 	SettingsKey, SettingsPath string
 }
@@ -117,6 +142,7 @@ type Status struct {
 // live is the running emulator and who ended it.
 type live struct {
 	sess Session
+	dbg  *Debug      // nil unless debugging
 	byUs atomic.Bool // we are stopping it on purpose
 }
 
@@ -132,6 +158,10 @@ type Controller struct {
 	cancel context.CancelFunc
 	sess   *live
 	shut   bool
+
+	// Breakpoints are the breakpoints of the project session. They outlive
+	// debug sessions; the UI edits them and calls SyncBreakpoints.
+	Breakpoints Breakpoints
 }
 
 // NewController returns a Controller. wake is called (from any goroutine)
@@ -188,8 +218,11 @@ func (c *Controller) Stop() bool {
 	if l != nil {
 		go func() {
 			defer recoverQuietly()
+			if l.dbg != nil {
+				l.dbg.Close()
+			}
 			_ = l.sess.Stop()
-			c.publish(func(st *Status) { st.Kind = KindStopped }, false)
+			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
 		}()
 	}
 	return cancel != nil || l != nil
@@ -210,6 +243,9 @@ func (c *Controller) Shutdown() {
 		cancel()
 	}
 	if l != nil {
+		if l.dbg != nil {
+			l.dbg.Close()
+		}
 		_ = l.sess.Stop()
 	}
 	if c.deps.Shutdown != nil {
@@ -259,6 +295,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	cancelled := func(st *Status) { st.Kind = KindCancelled }
 
+	if job.Debug {
+		job.Run = true
+	}
 	if job.Run {
 		c.endSession() // a second run replaces the first
 	}
@@ -267,7 +306,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return fail(err)
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
-	res, err := c.deps.Build(ctx, job.Project, job.Target, build.Options{Settings: set, Compilers: c.deps.Compilers})
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers}
+	if job.Debug {
+		bopts.Profile = project.ProfileDebug
+	}
+	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
 		return cancelled
 	}
@@ -311,7 +354,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	var sess Session
 	for attempt := 0; ; attempt++ {
-		sess, err = c.deps.Launch(ctx, cfg, vice.Program{Path: res.Output, Kind: vice.KindPRG})
+		prog := vice.Program{Path: res.Output, Kind: vice.KindPRG}
+		if job.Debug {
+			prog = vice.Program{} // the debugger sets its points first, then starts the program
+		}
+		sess, err = c.deps.Launch(ctx, cfg, prog)
 		// The previous session may still be shutting down (its slot is
 		// freed when its process ends); wait for it instead of failing.
 		if !errors.Is(err, vice.ErrAlreadyRunning) || attempt >= 20 || ctx.Err() != nil {
@@ -329,18 +376,126 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return c.crashed(err, err.Error())
 	}
 	l := &live{sess: sess}
+	if job.Debug {
+		dbg, err := c.startDebug(ctx, sess, res)
+		if err != nil {
+			l.byUs.Store(true)
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+		l.dbg = dbg
+	}
 	c.mu.Lock()
 	if ctx.Err() != nil || c.shut { // stopped while starting
 		c.mu.Unlock()
+		if l.dbg != nil {
+			l.dbg.Close()
+		}
 		l.byUs.Store(true)
 		_ = sess.Stop()
 		return cancelled
 	}
 	c.sess = l
 	c.mu.Unlock()
-	c.publish(func(st *Status) { st.Kind = KindRunning }, false)
+	c.publish(func(st *Status) {
+		st.Kind = KindRunning
+		if l.dbg != nil {
+			st.Debug = l.dbg.Status()
+		}
+	}, false)
 	go c.watch(l)
+	if l.dbg != nil {
+		// Now the program starts: the points are in place.
+		actx, acancel := context.WithTimeout(ctx, callTimeout)
+		err := l.dbg.sess.Autostart(actx, res.Output, debugger.AutostartOptions{})
+		acancel()
+		if err != nil {
+			c.endSession()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return fail(fmt.Errorf("starting the program: %w", err))
+		}
+	}
 	return nil
+}
+
+// Debug returns the running debug session, or nil.
+func (c *Controller) Debug() *Debug {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sess == nil {
+		return nil
+	}
+	return c.sess.dbg
+}
+
+// ToggleBreakpoint adds or removes the breakpoint on a line (1-based) and
+// tells the running debug session. It reports whether there is one now.
+func (c *Controller) ToggleBreakpoint(file string, line int) bool {
+	on := c.Breakpoints.Toggle(file, line)
+	c.BreakpointsChanged()
+	return on
+}
+
+// BreakpointsChanged must be called after the store was changed by other
+// means (an edit of a condition, a shift): it syncs the running session.
+func (c *Controller) BreakpointsChanged() {
+	if d := c.Debug(); d != nil {
+		d.SyncBreakpoints()
+	}
+	c.wake()
+}
+
+// startDebug attaches the debugger to the launched emulator and puts the
+// breakpoints in. The program has not been started yet.
+func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Result) (*Debug, error) {
+	if c.deps.Attach == nil {
+		return nil, errors.New("ide: no debugger available")
+	}
+	basic := res.Language == project.LangBASIC || res.Language == project.LangSBASIC
+	opt := debugger.Options{}
+	if res.Debug != nil {
+		opt.Lines = NewLines(res.Debug)
+		if basic {
+			opt.BasicLines = NewBasicLines(res.Debug)
+		}
+	}
+	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ds, err := c.deps.Attach(actx, sess, opt)
+	if err != nil {
+		return nil, fmt.Errorf("attaching the debugger: %w", err)
+	}
+	var d *Debug
+	notify := func() {
+		c.publish(func(st *Status) {
+			if c.sess != nil && c.sess.dbg == d {
+				st.Debug = d.Status()
+			}
+		}, false)
+	}
+	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
+	d.start()
+	if basic {
+		c.Breakpoints.Resolve(opt.BasicLines)
+	} else {
+		c.Breakpoints.Resolve(opt.Lines)
+	}
+	d.syncMu.Lock()
+	err = d.syncLocked(actx)
+	d.syncMu.Unlock()
+	if err == nil && basic {
+		err = ds.StopOnBasicError(actx, true)
+	}
+	if err != nil {
+		d.Close()
+		return nil, err
+	}
+	return d, nil
 }
 
 // endSession stops the emulator this controller started, waiting for it.
@@ -353,6 +508,9 @@ func (c *Controller) endSession() {
 	}
 	c.mu.Unlock()
 	if l != nil {
+		if l.dbg != nil {
+			l.dbg.Close()
+		}
 		_ = l.sess.Stop()
 	}
 }
@@ -367,15 +525,19 @@ func (c *Controller) watch(l *live) {
 		c.sess = nil
 	}
 	c.mu.Unlock()
+	if l.dbg != nil {
+		l.dbg.Close()
+	}
 	if l.byUs.Load() {
 		return
 	}
 	err := l.sess.ExitErr()
 	if err == nil {
-		c.publish(func(st *Status) { st.Kind = KindExited }, false)
+		c.publish(func(st *Status) { st.Kind = KindExited; st.Debug = DebugStatus{} }, false)
 		return
 	}
-	c.publish(c.crashed(err, l.sess.Output()), false)
+	crashed := c.crashed(err, l.sess.Output())
+	c.publish(func(st *Status) { crashed(st); st.Debug = DebugStatus{} }, false)
 }
 
 // crashed returns the status change for an emulator that failed: the output

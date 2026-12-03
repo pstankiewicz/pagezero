@@ -21,6 +21,19 @@ const (
 	CmdToggleProblems Command = "problems.toggle"
 	CmdNextProblem    Command = "problems.next"
 	CmdPrevProblem    Command = "problems.prev"
+
+	// The debugger. CmdDebug starts a debug session, or continues a stopped
+	// one: F5 does both, like the VS Code preset. The others work on the
+	// running session and do nothing without one.
+	CmdDebug            Command = "debug"
+	CmdContinue         Command = "continue"
+	CmdPause            Command = "pause"
+	CmdStepOver         Command = "stepOver"
+	CmdStepInto         Command = "stepInto"
+	CmdStepOut          Command = "stepOut"
+	CmdRunToCursor      Command = "runToCursor"
+	CmdToggleBreakpoint Command = "breakpoint.toggle"
+	CmdToggleDebugDock  Command = "debug.panels.toggle"
 )
 
 // Binding ties a key to a command.
@@ -31,14 +44,21 @@ type Binding struct {
 }
 
 // Bindings are the default key bindings. Ctrl and Cmd are the platform's
-// shortcut key (Ctrl on Windows and Linux, Cmd on macOS); Ctrl+F5 is the real
-// Ctrl key everywhere, because Cmd+F5 belongs to the macOS accessibility
-// shortcuts. F5 alone (debug) arrives with the debugger.
+// shortcut key (Ctrl on Windows and Linux, Cmd on macOS); Ctrl+F5 and Ctrl+F10
+// are the real Ctrl key everywhere, because Cmd+F5 belongs to the macOS
+// accessibility shortcuts. The debugger keys are the VS Code preset.
 var Bindings = []Binding{
 	{CmdBuild, "B", key.ModShortcut | key.ModShift},
 	{CmdToggleProblems, "M", key.ModShortcut | key.ModShift},
 	{CmdRun, key.NameF5, key.ModCtrl},
 	{CmdStop, key.NameF5, key.ModShift},
+	{CmdDebug, key.NameF5, 0},
+	{CmdPause, key.NameF6, 0},
+	{CmdToggleBreakpoint, key.NameF9, 0},
+	{CmdStepOver, key.NameF10, 0},
+	{CmdRunToCursor, key.NameF10, key.ModCtrl},
+	{CmdStepInto, key.NameF11, 0},
+	{CmdStepOut, key.NameF11, key.ModShift},
 	{CmdNextProblem, key.NameF8, 0},
 	{CmdPrevProblem, key.NameF8, key.ModShift},
 }

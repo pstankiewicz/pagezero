@@ -13,6 +13,7 @@ import (
 // the file and the line, not to an address: addresses come from the last
 // build ([Breakpoints.Resolve]) and change with every one.
 type Breakpoint struct {
+	ID   int    // stable for the life of the breakpoint, whatever line it moves to
 	File string // project-relative, slash separated
 	Line int    // 1-based
 
@@ -24,7 +25,6 @@ type Breakpoint struct {
 	// Set by the last build and the debugger; not part of what the user set.
 	Resolved bool   // the line has code in the last build
 	Err      string // the debugger refused it
-	Hits     int    // hits in the running session
 }
 
 // Conditional reports whether the mark is a diamond: a condition, an ignore
@@ -41,6 +41,7 @@ type Breakpoints struct {
 	mu    sync.Mutex
 	items []*Breakpoint // sorted by file, then line
 	seq   uint64        // grows with every change
+	next  int           // last id handed out
 	// resolved is the debug information the Resolved flags come from.
 	lines Lines
 }
@@ -93,7 +94,8 @@ func (s *Breakpoints) Toggle(file string, line int) bool {
 		s.items = append(s.items[:i], s.items[i+1:]...)
 		return false
 	}
-	b := &Breakpoint{File: file, Line: line}
+	s.next++
+	b := &Breakpoint{ID: s.next, File: file, Line: line}
 	b.Resolved = s.lines == nil || len(s.lines.AddrsOf(file, line)) > 0
 	s.insert(b)
 	return true
@@ -120,6 +122,20 @@ func (s *Breakpoints) Update(file string, line int, f func(*Breakpoint)) bool {
 	f(s.items[i])
 	s.seq++
 	return true
+}
+
+// UpdateID is Update for a breakpoint known by its ID, wherever it is now.
+func (s *Breakpoints) UpdateID(id int, f func(*Breakpoint)) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, b := range s.items {
+		if b.ID == id {
+			f(b)
+			s.seq++
+			return true
+		}
+	}
+	return false
 }
 
 // Remove deletes the breakpoint on a line.
@@ -224,7 +240,7 @@ func (s *Breakpoints) Resolve(lines Lines) {
 	s.lines = lines
 	for _, b := range s.items {
 		b.Resolved = lines == nil || len(lines.AddrsOf(b.File, b.Line)) > 0
-		b.Err, b.Hits = "", 0
+		b.Err = ""
 	}
 	s.seq++
 }

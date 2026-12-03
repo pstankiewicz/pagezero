@@ -1,0 +1,328 @@
+package ide
+
+import (
+	"context"
+	"fmt"
+	"image"
+
+	"pagezero/internal/c64/basicvars"
+	"pagezero/internal/c64/io"
+	"pagezero/internal/c64/screen"
+	"pagezero/internal/debugger"
+	"pagezero/internal/m6502"
+)
+
+// Want says which parts of a [Snapshot] to read. The UI asks only for what
+// its visible panels show.
+type Want uint
+
+// The parts of a snapshot.
+const (
+	WantRegs Want = 1 << iota
+	WantStack
+	WantDisasm
+	WantMemory
+	WantIO
+	WantScreen
+	WantVars
+	WantPoints
+)
+
+// Request is what to read.
+type Request struct {
+	Want Want
+	// Memory: the address of the first byte and how many to read.
+	MemAddr uint16
+	MemLen  int
+	// Disasm: how many instructions from PC.
+	DisasmRows int
+}
+
+// StackRow is one frame of the call stack, named.
+type StackRow struct {
+	Frame debugger.Frame
+	Label string // label or function at the frame's address, with offset
+}
+
+// DisasmRow is one line of the disassembly.
+type DisasmRow struct {
+	m6502.Instr
+	File    string
+	Line    int
+	HasLine bool
+	Current bool // the instruction at PC
+}
+
+// MemSnap is a block of memory.
+type MemSnap struct {
+	Addr    uint16
+	Data    []byte
+	Changed []bool // changed since the previous stop
+}
+
+// IOChip is one chip's registers as read.
+type IOChip struct {
+	Chip *io.Chip
+	Data []byte
+}
+
+// SymRow is a symbol near PC.
+type SymRow struct {
+	Name   string
+	Addr   uint16
+	Offset int // PC minus Addr for the symbol PC is in; 0 otherwise
+}
+
+// Snapshot is what the panels show for one stop. A part is nil when it was
+// not asked for; Errs holds what failed, by part.
+type Snapshot struct {
+	Gen    uint64
+	Stop   *debugger.Stop
+	Regs   debugger.Registers
+	Change debugger.RegChanged
+	Stack  []StackRow
+	Disasm []DisasmRow
+	Mem    MemSnap
+	IO     []IOChip
+	Screen *image.NRGBA
+	Vars   *basicvars.Result
+	Syms   []SymRow
+	Points []debugger.Point
+	// NoCharROM is set when the screen was drawn without glyphs because the
+	// character ROM could not be read from VICE.
+	NoCharROM bool
+	Errs      map[Want]string
+}
+
+func (s *Snapshot) fail(w Want, err error) {
+	if s.Errs == nil {
+		s.Errs = map[Want]string{}
+	}
+	s.Errs[w] = clip(err.Error())
+}
+
+// Fetch reads what the request asks for from the stopped program. It makes
+// its calls one after another with a timeout of its own; call it from a
+// goroutine. It reads nothing when the program is running.
+func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	st := d.Status()
+	snap := Snapshot{Gen: st.Gen, Stop: st.Stop}
+	if !st.Stopped() {
+		return snap
+	}
+	if regs, ch, err := d.sess.Registers(); err == nil {
+		snap.Regs, snap.Change = regs, ch
+	} else {
+		snap.fail(WantRegs, err)
+	}
+	if req.Want&WantPoints != 0 {
+		snap.Points = d.sess.Points()
+	}
+	if req.Want&WantStack != 0 {
+		d.fetchStack(ctx, &snap)
+	}
+	if req.Want&WantDisasm != 0 {
+		d.fetchDisasm(ctx, &snap, req.DisasmRows)
+	}
+	if req.Want&WantMemory != 0 && req.MemLen > 0 {
+		n := min(req.MemLen, 0x10000-int(req.MemAddr))
+		mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, req.MemAddr, n)
+		if err != nil {
+			snap.fail(WantMemory, err)
+		} else {
+			snap.Mem = MemSnap{Addr: req.MemAddr, Data: mv.Data, Changed: mv.Changed}
+		}
+	}
+	if req.Want&WantIO != 0 {
+		d.fetchIO(ctx, &snap)
+	}
+	if req.Want&WantScreen != 0 {
+		d.fetchScreen(ctx, &snap)
+	}
+	if req.Want&WantVars != 0 {
+		d.fetchVars(ctx, &snap)
+	}
+	return snap
+}
+
+func (d *Debug) fetchStack(ctx context.Context, snap *Snapshot) {
+	frames, err := d.sess.CallStack(ctx)
+	if err != nil {
+		snap.fail(WantStack, err)
+		return
+	}
+	snap.Stack = make([]StackRow, len(frames))
+	for i, f := range frames {
+		snap.Stack[i] = StackRow{Frame: f, Label: d.nameOf(f.PC)}
+	}
+}
+
+// nameOf names an address by its function or label, "name+off".
+func (d *Debug) nameOf(addr uint16) string {
+	if d.info == nil {
+		return ""
+	}
+	if f, ok := d.info.FunctionAt(addr); ok {
+		if off := int(addr) - int(f.Start); off > 0 {
+			return fmt.Sprintf("%s+%d", f.Name, off)
+		}
+		return f.Name
+	}
+	if s, off, ok := d.info.Symbol(addr); ok && off < 0x100 {
+		if off > 0 {
+			return fmt.Sprintf("%s+%d", s.Name, off)
+		}
+		return s.Name
+	}
+	return ""
+}
+
+func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int) {
+	if rows <= 0 {
+		return
+	}
+	pc := snap.Regs.PC
+	n := min(rows*3, 0x10000-int(pc))
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, pc, n)
+	if err != nil {
+		snap.fail(WantDisasm, err)
+		return
+	}
+	var labels func(uint16) (string, bool)
+	if d.info != nil {
+		labels = d.info.LabelAt
+	}
+	ins := m6502.Disassemble(mv.Data, pc, rows, labels)
+	snap.Disasm = make([]DisasmRow, len(ins))
+	for i, in := range ins {
+		r := DisasmRow{Instr: in, Current: in.Addr == pc}
+		if d.info != nil {
+			if loc, ok := d.info.LineAt(in.Addr); ok {
+				r.File, r.Line, r.HasLine = loc.File, loc.Line, true
+			}
+		}
+		snap.Disasm[i] = r
+	}
+}
+
+// ioBlocks are the I/O areas read for the I/O panel.
+var ioBlocks = []struct {
+	chip func() *io.Chip
+	base uint16
+	n    int
+}{
+	{func() *io.Chip { return io.VIC }, 0xD000, 0x2F},
+	{func() *io.Chip { return io.SID }, 0xD400, 0x1D},
+	{func() *io.Chip { return io.CIA1 }, 0xDC00, 0x10},
+	{func() *io.Chip { return io.CIA2 }, 0xDD00, 0x10},
+}
+
+func (d *Debug) fetchIO(ctx context.Context, snap *Snapshot) {
+	port := []byte{snap.Regs.Port0, snap.Regs.Port1}
+	snap.IO = append(snap.IO, IOChip{Chip: io.Port, Data: port})
+	for _, b := range ioBlocks {
+		mv, err := d.sess.ReadMemory(ctx, debugger.BankIO, b.base, b.n)
+		if err != nil {
+			snap.fail(WantIO, err)
+			return
+		}
+		snap.IO = append(snap.IO, IOChip{Chip: b.chip(), Data: mv.Data})
+	}
+}
+
+func (d *Debug) fetchScreen(ctx context.Context, snap *Snapshot) {
+	vic, err := d.sess.ReadMemory(ctx, debugger.BankIO, 0xD000, 0x2F)
+	if err != nil {
+		snap.fail(WantScreen, err)
+		return
+	}
+	cia, err := d.sess.ReadMemory(ctx, debugger.BankIO, 0xDD00, 1)
+	if err != nil {
+		snap.fail(WantScreen, err)
+		return
+	}
+	colour, err := d.sess.ReadMemory(ctx, debugger.BankIO, 0xD800, 1000)
+	if err != nil {
+		snap.fail(WantScreen, err)
+		return
+	}
+	// Only the 16 KiB the VIC sees is read, from RAM (never ROM or I/O).
+	bank := 3 - int(cia.Data[0]&3)
+	ram := make([]byte, 0x10000)
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankRAM, uint16(bank*0x4000), 0x4000)
+	if err != nil {
+		snap.fail(WantScreen, err)
+		return
+	}
+	copy(ram[bank*0x4000:], mv.Data)
+
+	// The character ROM is read from VICE once per session; it is never part
+	// of this program.
+	d.mu.Lock()
+	rom := d.charROM
+	d.mu.Unlock()
+	if rom == nil {
+		if cr, err := d.sess.ReadMemory(ctx, debugger.BankROM, 0xD000, 0x1000); err == nil && len(cr.Data) == 0x1000 {
+			rom = cr.Data
+			d.mu.Lock()
+			d.charROM = rom
+			d.mu.Unlock()
+		} else {
+			snap.NoCharROM = true
+		}
+	}
+	snap.Screen = screen.Render(&screen.Snapshot{
+		RAM: ram, VIC: vic.Data, ColorRAM: colour.Data, CIA2PortA: cia.Data[0], CharROM: rom,
+	})
+}
+
+func (d *Debug) fetchVars(ctx context.Context, snap *Snapshot) {
+	if !d.basic {
+		d.fetchSymbols(snap)
+		return
+	}
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankRAM, 0, 0x10000)
+	if err != nil {
+		snap.fail(WantVars, err)
+		return
+	}
+	res, err := basicvars.Read(mv.Data, nil)
+	if err != nil {
+		snap.fail(WantVars, err)
+		return
+	}
+	snap.Vars = res
+}
+
+// fetchSymbols lists the symbols around PC: the ones before it (the routine
+// it is in) and after it.
+func (d *Debug) fetchSymbols(snap *Snapshot) {
+	if d.info == nil {
+		return
+	}
+	pc := snap.Regs.PC
+	syms := d.info.Symbols()
+	lo, hi := 0, len(syms)
+	for lo < hi { // first symbol above PC
+		m := (lo + hi) / 2
+		if syms[m].Addr > pc {
+			hi = m
+		} else {
+			lo = m + 1
+		}
+	}
+	from := max(lo-6, 0)
+	to := min(lo+6, len(syms))
+	for _, s := range syms[from:to] {
+		snap.Syms = append(snap.Syms, SymRow{Name: s.Name, Addr: s.Addr, Offset: 0})
+	}
+	if s, off, ok := d.info.Symbol(pc); ok {
+		for i := range snap.Syms {
+			if snap.Syms[i].Addr == s.Addr && snap.Syms[i].Name == s.Name {
+				snap.Syms[i].Offset = off
+			}
+		}
+	}
+}
