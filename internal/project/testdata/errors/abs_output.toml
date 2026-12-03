@@ -1,0 +1,15 @@
+name = "p"
+
+[[targets]]
+output = "/tmp/x.prg"
+sources = ["a.asm"]
+
+[[targets]]
+name = "unc"
+output = "//server/share/x.prg"
+sources = ["a.asm"]
+
+[[targets]]
+name = "drive"
+output = "D:/x.prg"
+sources = ["a.asm"]

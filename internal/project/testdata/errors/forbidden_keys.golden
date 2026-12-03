@@ -1,0 +1,6 @@
+command: unknown key; a project cannot choose programs or command lines, set them in the user settings
+emulator: unknown key; a project cannot choose programs or command lines, set them in the user settings
+emulator.path: unknown key
+targets.args: unknown key; a project cannot choose programs or command lines, set them in the user settings
+targets.colour: unknown key
+targets.program: unknown key; a project cannot choose programs or command lines, set them in the user settings
