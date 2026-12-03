@@ -251,3 +251,17 @@ func absDiff(a, b uint8) int {
 	}
 	return int(b - a)
 }
+
+// A caret set before the first layout (opening a file at an error) must be
+// scrolled into view once the size is known.
+func TestSetCaretBeforeFirstLayoutReveals(t *testing.T) {
+	src := strings.Repeat("nop\n", 300)
+	shaper := text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), MonoFaces()...)))
+	h := &harness{t: t, size: image.Pt(800, 400)}
+	h.ed = New(buffer.New([]byte(src)), syntax.NewHighlighter(asm.Lexer{}), shaper)
+	h.ed.SetCaret(h.ed.Buf.LineStart(200))
+	h.frame()
+	if h.ed.top > 200 || h.ed.top+h.ed.visLines <= 200 {
+		t.Fatalf("line 200 is not visible: top %d, %d lines", h.ed.top, h.ed.visLines)
+	}
+}
