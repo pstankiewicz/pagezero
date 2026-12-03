@@ -1,0 +1,210 @@
+// Package settings holds the user's settings: where the external tools are and
+// the UI language override.
+//
+// The file is TOML at os.UserConfigDir()/pagezero/settings.toml:
+//
+//	Linux:   $XDG_CONFIG_HOME/pagezero/settings.toml (default ~/.config/pagezero/settings.toml)
+//	macOS:   ~/Library/Application Support/pagezero/settings.toml
+//	Windows: %AppData%\pagezero\settings.toml
+//
+// External programs come only from here (or from PATH by plain name), never
+// from a project file.
+package settings
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+const (
+	dirName  = "pagezero"
+	fileName = "settings.toml"
+	// MaxFileSize bounds how much of a settings file is read.
+	MaxFileSize = 1 << 20
+)
+
+// UI holds interface settings.
+type UI struct {
+	// Language is a BCP 47 tag overriding the system language; empty means
+	// "use the system language".
+	Language string `toml:"language"`
+}
+
+// Tools holds the external program locations. An empty value means "look the
+// program up in PATH by its plain name".
+type Tools struct {
+	Acme       string `toml:"acme"`
+	Tass64     string `toml:"64tass"`
+	KickAssJar string `toml:"kickass_jar"` // KickAss.jar, needs Java
+	Java       string `toml:"java"`
+	Ca65       string `toml:"ca65"`
+	Ld65       string `toml:"ld65"`
+	Cl65       string `toml:"cl65"`
+	CC65Home   string `toml:"cc65_home"` // cc65 data directory (cfg, lib, asminc); empty: derived
+	Dasm       string `toml:"dasm"`
+	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
+	// gives no hint (see the toolchain package).
+	DefaultAssembler string `toml:"default_assembler"`
+}
+
+// Settings is the whole settings file.
+type Settings struct {
+	UI    UI    `toml:"ui"`
+	Tools Tools `toml:"tools"`
+	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
+	Vice map[string]string `toml:"vice"`
+}
+
+// Default returns the settings used when no file exists.
+func Default() Settings {
+	return Settings{Vice: map[string]string{}}
+}
+
+// Path returns the location of the settings file for this OS.
+func Path() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("settings: no user config directory: %w", err)
+	}
+	return filepath.Join(dir, dirName, fileName), nil
+}
+
+// LoadDefault loads the settings from Path.
+func LoadDefault() (Settings, []string, error) {
+	p, err := Path()
+	if err != nil {
+		return Default(), nil, err
+	}
+	return Load(p)
+}
+
+// Load reads the settings file at path. A missing file yields the defaults.
+// The second result lists unknown keys (dotted names) found in the file; they
+// are not an error so that an older build can read a newer file.
+func Load(path string) (Settings, []string, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Default(), nil, nil
+	}
+	if err != nil {
+		return Default(), nil, fmt.Errorf("settings: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if err != nil {
+		return Default(), nil, fmt.Errorf("settings: %w", err)
+	}
+	if len(data) > MaxFileSize {
+		return Default(), nil, fmt.Errorf("settings: %s is larger than %d bytes", path, MaxFileSize)
+	}
+	return Parse(data)
+}
+
+// Parse decodes settings from TOML data (see Load).
+func Parse(data []byte) (Settings, []string, error) {
+	s := Default()
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&s)
+	if err != nil {
+		return Default(), nil, fmt.Errorf("settings: %w", err)
+	}
+	var unknown []string
+	for _, k := range md.Undecoded() {
+		unknown = append(unknown, k.String())
+	}
+	if s.Vice == nil {
+		s.Vice = map[string]string{}
+	}
+	if err := s.Validate(); err != nil {
+		return Default(), unknown, err
+	}
+	return s, unknown, nil
+}
+
+// Validate checks the values for sanity.
+func (s Settings) Validate() error {
+	if l := s.UI.Language; l != "" {
+		if len(l) > 35 {
+			return errors.New("settings: ui.language is too long")
+		}
+		for _, r := range l {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return fmt.Errorf("settings: ui.language %q is not a language tag", l)
+			}
+		}
+	}
+	for name, v := range map[string]string{
+		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
+		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
+		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm,
+		"tools.default_assembler": s.Tools.DefaultAssembler,
+	} {
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: %s: %w", name, err)
+		}
+	}
+	for id, v := range s.Vice {
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: vice.%s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+func checkValue(v string) error {
+	if len(v) > 4096 {
+		return errors.New("value too long")
+	}
+	if strings.ContainsAny(v, "\x00\r\n") {
+		return errors.New("value contains a control character")
+	}
+	return nil
+}
+
+// Save writes the settings to path atomically (temporary file in the same
+// directory, then rename), creating the directory when needed.
+func (s Settings) Save(path string) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(s); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	name := tmp.Name()
+	fail := func(err error) error {
+		tmp.Close()
+		_ = os.Remove(name)
+		return fmt.Errorf("settings: %w", err)
+	}
+	if _, err := tmp.Write(buf.Bytes()); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("settings: %w", err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
+}

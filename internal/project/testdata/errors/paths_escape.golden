@@ -1,0 +1,14 @@
+targets[0].sources[0]: ".." elements are not allowed; the path must stay inside the project folder
+targets[0].sources[1]: absolute paths are not allowed; use a path inside the project folder
+targets[0].sources[2]: ":" is not allowed (drive letters and UNC paths are outside the project)
+targets[0].sources[3]: backslashes are not allowed; separate folders with "/"
+targets[0].sources[4]: backslashes are not allowed; separate folders with "/"
+targets[0].sources[5]: ".." elements are not allowed; the path must stay inside the project folder
+targets[0].sources[6]: backslashes are not allowed; separate folders with "/"
+targets[0].sources[7]: path is empty
+targets[0].sources[8]: path has an empty element
+targets[0].sources[9]: "." elements are not allowed; the path must stay inside the project folder
+targets[0].sources[10]: element "nul.asm" is a reserved device name
+targets[0].sources[11]: element "con" is a reserved device name
+targets[0].sources[12]: element "a.asm " ends with a dot or space
+targets[0].output: ".." elements are not allowed; the path must stay inside the project folder

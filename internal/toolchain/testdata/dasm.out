@@ -1,0 +1,4 @@
+src/main.asm (12): error: Unknown Mnemonic 'xyz'.
+src/main.asm (5): warning: Label defined but not used.
+Fatal assembly error: Source is not resolvable.
+Unresolved Symbol List
