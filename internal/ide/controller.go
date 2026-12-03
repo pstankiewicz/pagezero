@@ -1,0 +1,451 @@
+package ide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"pagezero/internal/build"
+	"pagezero/internal/build/builtin"
+	"pagezero/internal/machine"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
+	"pagezero/internal/vice"
+)
+
+// ErrBusy is returned by Start while a build or launch is still running: the
+// IDE builds one thing at a time.
+var ErrBusy = errors.New("ide: a build is already running")
+
+// Session is a running emulator; *vice.Session implements it.
+type Session interface {
+	Stop() error
+	Exited() <-chan struct{}
+	ExitErr() error
+	Output() string
+}
+
+// Deps is what the Controller needs from the outside world. DefaultDeps gives
+// the real ones; tests replace them.
+type Deps struct {
+	LoadSettings func() (settings.Settings, error)
+	SettingsPath func() (string, error)
+	Build        func(ctx context.Context, p *project.Project, target string, o build.Options) (*build.Result, error)
+	Launch       func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error)
+	// Shutdown stops the emulator of the whole process (vice.Shutdown).
+	Shutdown  func() error
+	Compilers map[project.Language]build.Compiler
+}
+
+// DefaultDeps returns the real settings, build, compilers and VICE.
+func DefaultDeps() Deps {
+	return Deps{
+		LoadSettings: func() (settings.Settings, error) {
+			s, _, err := settings.LoadDefault()
+			return s, err
+		},
+		SettingsPath: settings.Path,
+		Build:        build.Build,
+		Launch: func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
+			s, err := vice.Launch(ctx, cfg, prog)
+			if err != nil {
+				return nil, err
+			}
+			return s, nil
+		},
+		Shutdown:  vice.Shutdown,
+		Compilers: builtin.Compilers(),
+	}
+}
+
+// Job is one build, optionally followed by running the result.
+type Job struct {
+	Project *project.Project
+	Target  string
+	Run     bool // start the PRG in VICE after a successful build
+}
+
+// Kind says what the last thing that happened was. The UI turns it into a
+// translated message; this package has no user-visible text of its own.
+type Kind int
+
+const (
+	KindNone        Kind = iota
+	KindBuilding         // Status.Target is being built
+	KindBuilt            // build succeeded, Status.Result
+	KindBuildFailed      // build ran and has errors, Status.Result
+	KindCancelled        // a build or launch was cancelled
+	KindError            // the build could not be attempted, Status.Err
+	KindLaunching        // starting VICE
+	KindRunning          // VICE is running the program
+	KindStopped          // the user stopped VICE
+	KindExited           // VICE ended by itself, cleanly
+	KindCrashed          // VICE failed to start or ended abnormally
+	KindNoVice           // the emulator program is not set
+)
+
+// Status is a snapshot of the controller. Seq grows with every change, so the
+// UI redraws and refreshes the Problems panel only when it moved.
+type Status struct {
+	Seq  uint64
+	Kind Kind
+
+	Busy    bool // a build or launch is in progress
+	Running bool // VICE is running
+
+	Target string
+	Result *build.Result // last finished build; nil before the first
+	Err    error         // for KindError and KindCrashed
+
+	// Diagnostics is the whole problem set: from the last build, plus the
+	// emulator's output after a crash. DiagSeq grows when it was replaced.
+	Diagnostics []toolchain.Diagnostic
+	DiagSeq     uint64
+
+	Errors, Warnings int // counts in Diagnostics
+
+	// For KindNoVice: the settings key ("vice.c64") and the settings file.
+	SettingsKey, SettingsPath string
+}
+
+// live is the running emulator and who ended it.
+type live struct {
+	sess Session
+	byUs atomic.Bool // we are stopping it on purpose
+}
+
+// Controller runs builds and the emulator in the background, one at a time,
+// and publishes what happens as Status snapshots.
+type Controller struct {
+	deps Deps
+	wake func()
+
+	mu     sync.Mutex
+	st     Status
+	busy   bool
+	cancel context.CancelFunc
+	sess   *live
+	shut   bool
+}
+
+// NewController returns a Controller. wake is called (from any goroutine)
+// whenever the status changed; the UI uses it to ask for a new frame. It may
+// be nil.
+func NewController(deps Deps, wake func()) *Controller {
+	if wake == nil {
+		wake = func() {}
+	}
+	return &Controller{deps: deps, wake: wake}
+}
+
+// Status returns the current snapshot.
+func (c *Controller) Status() Status {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.st
+}
+
+// Start begins a job in a goroutine. It returns ErrBusy while another job is
+// still building or launching.
+func (c *Controller) Start(job Job) error {
+	if job.Project == nil {
+		return errors.New("ide: no project")
+	}
+	c.mu.Lock()
+	if c.busy || c.shut {
+		c.mu.Unlock()
+		return ErrBusy
+	}
+	c.busy = true
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+	c.mu.Unlock()
+	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
+	go c.goRun(ctx, cancel, job)
+	return nil
+}
+
+// Stop cancels a build or launch in progress and stops the running emulator.
+// It reports whether there was anything to stop. Stopping VICE can take a
+// moment, so it happens in the background and ends with KindStopped.
+func (c *Controller) Stop() bool {
+	c.mu.Lock()
+	cancel, l := c.cancel, c.sess
+	c.sess = nil
+	if l != nil {
+		l.byUs.Store(true)
+	}
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if l != nil {
+		go func() {
+			defer recoverQuietly()
+			_ = l.sess.Stop()
+			c.publish(func(st *Status) { st.Kind = KindStopped }, false)
+		}()
+	}
+	return cancel != nil || l != nil
+}
+
+// Shutdown ends everything before the IDE exits: it cancels the job in
+// progress and stops the emulator, waiting for it. Nothing can start after.
+func (c *Controller) Shutdown() {
+	c.mu.Lock()
+	c.shut = true
+	cancel, l := c.cancel, c.sess
+	c.sess = nil
+	if l != nil {
+		l.byUs.Store(true)
+	}
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if l != nil {
+		_ = l.sess.Stop()
+	}
+	if c.deps.Shutdown != nil {
+		_ = c.deps.Shutdown()
+	}
+}
+
+func recoverQuietly() { _ = recover() }
+
+// publish changes the status under the lock and wakes the UI. With done it
+// also marks the job as finished.
+func (c *Controller) publish(f func(*Status), done bool) {
+	c.mu.Lock()
+	if f != nil {
+		f(&c.st)
+		c.st.Seq++
+	}
+	if done {
+		c.busy = false
+		c.cancel = nil
+	}
+	c.st.Busy = c.busy
+	c.st.Running = c.sess != nil
+	c.mu.Unlock()
+	c.wake()
+}
+
+func (c *Controller) goRun(ctx context.Context, cancel context.CancelFunc, job Job) {
+	var final func(*Status)
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				final = func(st *Status) { st.Kind = KindError; st.Err = fmt.Errorf("internal error: %v", r) }
+			}
+		}()
+		final = c.run(ctx, job)
+	}()
+	cancel()
+	c.publish(final, true)
+}
+
+// run does the job and returns the last status change (nil: the status is
+// already final).
+func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
+	fail := func(err error) func(*Status) {
+		return func(st *Status) { st.Kind = KindError; st.Err = err }
+	}
+	cancelled := func(st *Status) { st.Kind = KindCancelled }
+
+	if job.Run {
+		c.endSession() // a second run replaces the first
+	}
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return fail(err)
+	}
+	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
+	res, err := c.deps.Build(ctx, job.Project, job.Target, build.Options{Settings: set, Compilers: c.deps.Compilers})
+	if ctx.Err() != nil {
+		return cancelled
+	}
+	if err != nil {
+		return fail(err)
+	}
+	errs, warns := count(res.Diagnostics)
+	built := func(st *Status) {
+		st.Kind = KindBuilt
+		if !res.OK {
+			st.Kind = KindBuildFailed
+		}
+		st.Result = res
+		st.Diagnostics = res.Diagnostics
+		st.DiagSeq++
+		st.Errors, st.Warnings = errs, warns
+	}
+	if !job.Run || !res.OK {
+		return built
+	}
+	c.publish(built, false)
+
+	mach, ok := machine.Get(job.Project.Machine)
+	if !ok {
+		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
+	}
+	exe, err := set.ViceProgram(mach.ID, mach.ViceBinary)
+	if err != nil {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoVice
+			st.SettingsKey = "vice." + mach.ID
+			st.SettingsPath = path
+		}
+	}
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart}
+	if set.Emulator.NTSC() {
+		cfg.Video = vice.NTSC
+	}
+	c.publish(func(st *Status) { st.Kind = KindLaunching }, false)
+
+	var sess Session
+	for attempt := 0; ; attempt++ {
+		sess, err = c.deps.Launch(ctx, cfg, vice.Program{Path: res.Output, Kind: vice.KindPRG})
+		// The slot of a session that has just ended is freed a moment after
+		// Stop returns; wait for it instead of failing.
+		if !errors.Is(err, vice.ErrAlreadyRunning) || attempt >= 20 || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return cancelled
+		}
+		return c.crashed(err, err.Error())
+	}
+	l := &live{sess: sess}
+	c.mu.Lock()
+	if ctx.Err() != nil || c.shut { // stopped while starting
+		c.mu.Unlock()
+		l.byUs.Store(true)
+		_ = sess.Stop()
+		return cancelled
+	}
+	c.sess = l
+	c.mu.Unlock()
+	c.publish(func(st *Status) { st.Kind = KindRunning }, false)
+	go c.watch(l)
+	return nil
+}
+
+// endSession stops the emulator this controller started, waiting for it.
+func (c *Controller) endSession() {
+	c.mu.Lock()
+	l := c.sess
+	c.sess = nil
+	if l != nil {
+		l.byUs.Store(true)
+	}
+	c.mu.Unlock()
+	if l != nil {
+		_ = l.sess.Stop()
+	}
+}
+
+// watch reports an emulator that ends by itself (the user closed its window,
+// or it crashed). The IDE is not affected either way.
+func (c *Controller) watch(l *live) {
+	defer recoverQuietly()
+	<-l.sess.Exited()
+	c.mu.Lock()
+	if c.sess == l {
+		c.sess = nil
+	}
+	c.mu.Unlock()
+	if l.byUs.Load() {
+		return
+	}
+	err := l.sess.ExitErr()
+	if err == nil {
+		c.publish(func(st *Status) { st.Kind = KindExited }, false)
+		return
+	}
+	c.publish(c.crashed(err, l.sess.Output()), false)
+}
+
+// crashed returns the status change for an emulator that failed: the output
+// (or the error text when it printed nothing) becomes problems of the tool
+// "vice".
+func (c *Controller) crashed(err error, output string) func(*Status) {
+	lines := tailLines(output, 12)
+	if len(lines) == 0 {
+		lines = []string{cleanLine(err.Error())}
+	}
+	return func(st *Status) {
+		st.Kind = KindCrashed
+		st.Err = err
+		ds := make([]toolchain.Diagnostic, 0, len(st.Diagnostics)+len(lines))
+		for _, d := range st.Diagnostics {
+			if d.Tool != "vice" {
+				ds = append(ds, d)
+			}
+		}
+		for _, l := range lines {
+			ds = append(ds, toolchain.Diagnostic{Severity: toolchain.Error, Message: l, Tool: "vice"})
+		}
+		st.Diagnostics = ds
+		st.DiagSeq++
+		st.Errors, st.Warnings = count(ds)
+	}
+}
+
+func count(ds []toolchain.Diagnostic) (errs, warns int) {
+	for _, d := range ds {
+		switch d.Severity {
+		case toolchain.Error:
+			errs++
+		case toolchain.Warning:
+			warns++
+		}
+	}
+	return
+}
+
+// tailLines returns the last non-empty lines of text from an external
+// process, cleaned of control characters and bounded in length.
+func tailLines(s string, n int) []string {
+	s = strings.ReplaceAll(s, "\r", "")
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = cleanLine(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	if len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out
+}
+
+func cleanLine(l string) string {
+	l = strings.ToValidUTF8(l, "?")
+	l = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, l)
+	l = strings.TrimSpace(l)
+	if len(l) > 300 {
+		l = l[:300]
+		for !utf8.ValidString(l) {
+			l = l[:len(l)-1]
+		}
+	}
+	return l
+}
