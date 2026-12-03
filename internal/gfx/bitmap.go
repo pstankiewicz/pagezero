@@ -17,6 +17,10 @@ const (
 type Bitmap struct {
 	Core
 	multi bool
+
+	// Origin is opaque data a file reader keeps (unknown header or tail
+	// bytes) so that its writer can restore what the model cannot express.
+	Origin any
 }
 
 // NewBitmap returns an empty bitmap: every pixel is colour 0 and the cell
@@ -36,7 +40,9 @@ func NewBitmap(multi bool) *Bitmap {
 }
 
 // NewBitmapFrom builds a bitmap from file parts. colour is ignored (may be
-// nil) for hires. Nibbles are masked to 4 bits.
+// nil) for hires. Bytes are kept as given, upper nibbles of colour RAM and of
+// the border and background bytes included, so a file saved again is
+// unchanged; the accessors ignore the upper nibbles.
 func NewBitmapFrom(multi bool, bitmap, screen, colour []byte, border, bg byte) (*Bitmap, error) {
 	b := NewBitmap(multi)
 	if err := b.replace(PartData, bitmap); err != nil {
@@ -49,11 +55,8 @@ func NewBitmapFrom(multi bool, bitmap, screen, colour []byte, border, bg byte) (
 		if err := b.replace(PartColour, colour); err != nil {
 			return nil, err
 		}
-		for i := range b.parts[PartColour] {
-			b.parts[PartColour][i] &= 15
-		}
 	}
-	b.parts[PartRegs][0], b.parts[PartRegs][1] = border&15, bg&15
+	b.parts[PartRegs][0], b.parts[PartRegs][1] = border, bg // raw: upper nibbles are kept
 	b.markAll(PartRegs)
 	b.ClearChanges()
 	return b, nil
@@ -63,7 +66,7 @@ func NewBitmapFrom(multi bool, bitmap, screen, colour []byte, border, bg byte) (
 func (b *Bitmap) Multi() bool { return b.multi }
 
 // Border returns the border colour.
-func (b *Bitmap) Border() uint8 { return b.parts[PartRegs][0] }
+func (b *Bitmap) Border() uint8 { return b.parts[PartRegs][0] & 15 }
 
 // SetBorder sets the border colour.
 func (b *Bitmap) SetBorder(c uint8) error {
@@ -75,7 +78,7 @@ func (b *Bitmap) SetBorder(c uint8) error {
 }
 
 // Background returns the global background ($D021, multicolour only).
-func (b *Bitmap) Background() uint8 { return b.parts[PartRegs][1] }
+func (b *Bitmap) Background() uint8 { return b.parts[PartRegs][1] & 15 }
 
 // SetBackground sets the global background; 00 pixels change colour.
 func (b *Bitmap) SetBackground(c uint8) error {
@@ -238,7 +241,10 @@ func (b *Bitmap) writeCell(cell int, p plan) {
 	cw := b.cellW()
 	if b.multi {
 		b.poke(PartScreen, cell, p.slots[1]<<4|p.slots[2])
-		b.poke(PartColour, cell, p.slots[3])
+		// keep the unused upper nibble of colour RAM unless the colour changes
+		if old := b.parts[PartColour][cell]; old&15 != p.slots[3] {
+			b.poke(PartColour, cell, old&0xF0|p.slots[3])
+		}
 	} else {
 		b.poke(PartScreen, cell, p.slots[1]<<4|p.slots[0])
 	}

@@ -24,6 +24,10 @@ const (
 type SpriteSet struct {
 	Core
 	anims []Animation
+
+	// Origin is opaque data a file reader keeps so that its writer can
+	// restore what the model cannot express.
+	Origin any
 }
 
 const (

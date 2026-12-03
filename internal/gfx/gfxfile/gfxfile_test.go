@@ -376,18 +376,18 @@ func FuzzReadKoalaArtOCP(f *testing.F) {
 	f.Add(a)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if m, l, err := ReadKoala(b); err == nil {
-			if _, err := WriteKoala(m, l); err != nil {
-				t.Fatal(err)
+			if out, err := WriteKoala(m, l); err != nil || !bytes.Equal(out, b) {
+				t.Fatalf("open+save changed the file: %v", err)
 			}
 		}
 		if m, l, err := ReadOCP(b); err == nil {
-			if _, err := WriteOCP(m, l); err != nil {
-				t.Fatal(err)
+			if out, err := WriteOCP(m, l); err != nil || !bytes.Equal(out, b) {
+				t.Fatalf("open+save changed the file: %v", err)
 			}
 		}
 		if m, l, err := ReadArtStudio(b); err == nil {
-			if _, err := WriteArtStudio(m, l); err != nil {
-				t.Fatal(err)
+			if out, err := WriteArtStudio(m, l); err != nil || !bytes.Equal(out, b) {
+				t.Fatalf("open+save changed the file: %v", err)
 			}
 		}
 	})
@@ -413,12 +413,8 @@ func FuzzReadSPD(f *testing.F) {
 	f.Add(append([]byte{1, 2, 3}, make([]byte, 64)...))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if s, err := ReadSPD(b); err == nil {
-			if _, err := WriteSPD(s); err != nil {
-				// only the documented limitation may fail
-				var fe *FormatError
-				if !errors.As(err, &fe) {
-					t.Fatal(err)
-				}
+			if out, err := WriteSPD(s); err != nil || !bytes.Equal(out, b) {
+				t.Fatalf("open+save changed the file: %v", err)
 			}
 		}
 	})

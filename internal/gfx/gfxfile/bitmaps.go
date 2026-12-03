@@ -12,8 +12,9 @@ const (
 // bytes of bitmap, 1000 of screen RAM, 1000 of colour RAM and the background
 // colour: 10003 bytes. The layout is verified against the C64 format tables
 // (Schepers, "Some C64 bitmap formats": load $6000, length 10003, bitmap 0,
-// screen 8000, colour 9000, background 10000). The colour nibbles are masked
-// to 4 bits; the border colour is not in the format (light blue is used).
+// screen 8000, colour 9000, background 10000). Colour bytes are kept raw
+// (upper nibbles too) so a file saved again is unchanged; the border colour
+// is not in the format (light blue is used).
 func ReadKoala(b []byte) (*gfx.Bitmap, uint16, error) {
 	if err := checkLen("Koala", b, KoalaLen); err != nil {
 		return nil, 0, err
@@ -32,7 +33,7 @@ func WriteKoala(m *gfx.Bitmap, load uint16) ([]byte, error) {
 	out = append(out, m.Bytes(gfx.PartData)...)
 	out = append(out, m.Bytes(gfx.PartScreen)...)
 	out = append(out, m.Bytes(gfx.PartColour)...)
-	return append(out, m.Background()), nil
+	return append(out, m.Bytes(gfx.PartRegs)[1]), nil
 }
 
 // Art Studio (hires) layout.
@@ -59,11 +60,18 @@ func ReadArtStudio(b []byte) (*gfx.Bitmap, uint16, error) {
 		border = d[9000]
 	}
 	m, err := gfx.NewBitmapFrom(false, d[:8000], d[8000:9000], nil, border, 0)
+	if err == nil {
+		m.Origin = artTail(append([]byte{}, d[9000:]...)) // 0 or 7 bytes, kept for the writer
+	}
 	return m, uint16(b[0]) | uint16(b[1])<<8, err
 }
 
+// artTail is what ReadArtStudio keeps: the bytes after the screen RAM.
+type artTail []byte
+
 // WriteArtStudio writes the 9009-byte form (tail: border colour and six zero
-// bytes).
+// bytes). A picture read from a file is written back in the form it had, with
+// its tail bytes (the first one is the border colour).
 func WriteArtStudio(m *gfx.Bitmap, load uint16) ([]byte, error) {
 	if m.Multi() {
 		return nil, bad("Art Studio", "needs a hires bitmap")
@@ -71,8 +79,14 @@ func WriteArtStudio(m *gfx.Bitmap, load uint16) ([]byte, error) {
 	out := []byte{byte(load), byte(load >> 8)}
 	out = append(out, m.Bytes(gfx.PartData)...)
 	out = append(out, m.Bytes(gfx.PartScreen)...)
-	out = append(out, m.Border(), 0, 0, 0, 0, 0, 0)
-	return out, nil
+	tail := []byte{m.Bytes(gfx.PartRegs)[0], 0, 0, 0, 0, 0, 0}
+	if t, ok := m.Origin.(artTail); ok {
+		tail = append([]byte{}, t...)
+		if len(tail) > 0 {
+			tail[0] = m.Bytes(gfx.PartRegs)[0]
+		}
+	}
+	return append(out, tail...), nil
 }
 
 // Advanced Art Studio layout.
@@ -95,10 +109,18 @@ func ReadOCP(b []byte) (*gfx.Bitmap, uint16, error) {
 	}
 	d := b[2:]
 	m, err := gfx.NewBitmapFrom(true, d[:8000], d[8000:9000], d[9016:10016], d[9000], d[9001])
+	if err == nil {
+		m.Origin = ocpPad(append([]byte{}, d[9002:9016]...)) // unused bytes, kept for the writer
+	}
 	return m, uint16(b[0]) | uint16(b[1])<<8, err
 }
 
-// WriteOCP writes an Advanced Art Studio file.
+// ocpPad is what ReadOCP keeps: the 14 bytes between the background colour and
+// the colour RAM.
+type ocpPad []byte
+
+// WriteOCP writes an Advanced Art Studio file; a picture read from a file gets
+// its 14 unused bytes back.
 func WriteOCP(m *gfx.Bitmap, load uint16) ([]byte, error) {
 	if !m.Multi() {
 		return nil, bad("Advanced Art Studio", "needs a multicolour bitmap")
@@ -106,8 +128,13 @@ func WriteOCP(m *gfx.Bitmap, load uint16) ([]byte, error) {
 	out := []byte{byte(load), byte(load >> 8)}
 	out = append(out, m.Bytes(gfx.PartData)...)
 	out = append(out, m.Bytes(gfx.PartScreen)...)
-	out = append(out, m.Border(), m.Background())
-	out = append(out, make([]byte, 14)...)
+	regs := m.Bytes(gfx.PartRegs)
+	out = append(out, regs[0], regs[1])
+	pad := make([]byte, 14)
+	if p, ok := m.Origin.(ocpPad); ok {
+		copy(pad, p)
+	}
+	out = append(out, pad...)
 	out = append(out, m.Bytes(gfx.PartColour)...)
 	return out, nil
 }

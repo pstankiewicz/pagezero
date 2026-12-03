@@ -77,10 +77,7 @@ func NewTextScreenFrom(mode TextMode, screen, colour []byte, regs [5]byte) (*Tex
 		return nil, err
 	}
 	for i, r := range regs {
-		s.parts[PartRegs][i] = r & 15
-	}
-	for i := range s.parts[PartColour] {
-		s.parts[PartColour][i] &= 15
+		s.parts[PartRegs][i] = r // raw: upper nibbles are kept
 	}
 	s.markAll(PartRegs)
 	s.ClearChanges()
@@ -101,7 +98,7 @@ func (s *TextScreen) SetMode(m TextMode) error {
 }
 
 // Border returns the border colour.
-func (s *TextScreen) Border() uint8 { return s.parts[PartRegs][0] }
+func (s *TextScreen) Border() uint8 { return s.parts[PartRegs][0] & 15 }
 
 // SetBorder sets the border colour (0-15).
 func (s *TextScreen) SetBorder(c uint8) error {
@@ -118,7 +115,7 @@ func (s *TextScreen) Background(i int) uint8 {
 	if i < 0 || i > 3 {
 		return 0
 	}
-	return s.parts[PartRegs][1+i]
+	return s.parts[PartRegs][1+i] & 15
 }
 
 // SetBackground sets background colour i (0-3) to c (0-15).
@@ -221,6 +218,9 @@ func (s *TextScreen) Check(x, y, v int) error {
 func (s *TextScreen) Set(x, y, v int) error {
 	if err := s.Check(x, y, v); err != nil {
 		return err
+	}
+	if s.At(x, y) == v {
+		return nil // leaves unused upper colour nibbles alone
 	}
 	s.Begin()
 	s.poke(PartScreen, y*Cols+x, byte(v))

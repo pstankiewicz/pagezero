@@ -50,7 +50,42 @@ func ReadSPD(b []byte) (*gfx.SpriteSet, error) {
 	if b[0] > 15 || b[1] > 15 || b[2] > 15 {
 		return nil, bad("SpritePad", "not an SPD file (colour bytes)")
 	}
-	return buildSPD(b[3:], b[0], b[1], b[2], 0, nil)
+	s, err := buildSPD(b[3:], b[0], b[1], b[2], 0, nil)
+	if err == nil {
+		fl := spdFlags(b[3:])
+		s.Origin = &spdOrigin{headerless: true, cols: [3]byte{b[0], b[1], b[2]}, flags: fl, ghost: spdGhosts(s, fl)}
+	}
+	return s, err
+}
+
+// spdOrigin is what ReadSPD keeps so that WriteSPD can restore the bytes the
+// model cannot express: upper nibbles of the colour bytes, unused flag bits,
+// animation entries marked invalid, and the headerless form.
+type spdOrigin struct {
+	headerless bool
+	cols       [3]byte
+	flags      []byte    // the flag byte of each sprite record
+	na         int       // animation entries in the file (0 for headerless)
+	anim       [4][]byte // start, end, timer, flags: na bytes each
+	valid      []int     // entry index of each animation the model got
+	ghost      []bool    // overlay bit set in the file but refused by the model's rules
+}
+
+// spdGhosts finds the overlay bits the model could not take.
+func spdGhosts(s *gfx.SpriteSet, flags []byte) []bool {
+	g := make([]bool, len(flags))
+	for i := range flags {
+		g[i] = flags[i]&0x10 != 0 && (i+1 >= s.Len() || !s.Sprite(i+1).IsOverlay())
+	}
+	return g
+}
+
+func spdFlags(recs []byte) []byte {
+	var f []byte
+	for i := gfx.SpriteBytes; i < len(recs); i += gfx.SpriteBlock {
+		f = append(f, recs[i])
+	}
+	return f
 }
 
 func readSPDv(b []byte) (*gfx.SpriteSet, error) {
@@ -65,7 +100,24 @@ func readSPDv(b []byte) (*gfx.SpriteSet, error) {
 	if len(b) != need {
 		return nil, bad("SpritePad", "length is %d bytes, %d sprites and %d animations need %d", len(b), n, na, need)
 	}
-	return buildSPD(b[spdHeader:spdHeader+n*gfx.SpriteBlock], b[6], b[7], b[8], na, b[spdHeader+n*gfx.SpriteBlock:])
+	recs := b[spdHeader : spdHeader+n*gfx.SpriteBlock]
+	tail := b[spdHeader+n*gfx.SpriteBlock:]
+	s, err := buildSPD(recs, b[6], b[7], b[8], na, tail)
+	if err != nil {
+		return nil, err
+	}
+	fl := spdFlags(recs)
+	o := &spdOrigin{cols: [3]byte{b[6], b[7], b[8]}, flags: fl, na: na, ghost: spdGhosts(s, fl)}
+	for k := 0; k < 4; k++ {
+		o.anim[k] = append([]byte{}, tail[k*na:(k+1)*na]...)
+	}
+	for a := 0; a < na; a++ {
+		if tail[3*na+a]&0x80 != 0 {
+			o.valid = append(o.valid, a)
+		}
+	}
+	s.Origin = o
+	return s, nil
 }
 
 func buildSPD(recs []byte, bg, mc1, mc2 byte, na int, anim []byte) (*gfx.SpriteSet, error) {
@@ -122,9 +174,10 @@ func buildSPD(recs []byte, bg, mc1, mc2 byte, na int, anim []byte) (*gfx.SpriteS
 	return s, nil
 }
 
-// WriteSPD writes a SpritePad file with the version 1 header. It fails for an
-// animation whose frames are not a run of consecutive sprites, and for more
-// than 256 animations (never the case through the gfx API).
+// WriteSPD writes a SpritePad file with the version 1 header. For a set read
+// from a file, every field the model still agrees with is written back byte
+// for byte (see spdOrigin); the rest is generated. It fails for an animation
+// whose frames are not a run of consecutive sprites.
 func WriteSPD(s *gfx.SpriteSet) ([]byte, error) {
 	anims := s.Animations()
 	if len(anims) > 256 {
@@ -137,15 +190,19 @@ func WriteSPD(s *gfx.SpriteSet) ([]byte, error) {
 			}
 		}
 	}
+	o, _ := s.Origin.(*spdOrigin)
 	bg, mc1, mc2 := s.Colours()
-	na := len(anims)
-	if na == 0 {
-		na = 1 // the header cannot say "no animations": one invalid entry
+	cols := [3]byte{bg, mc1, mc2}
+	if o != nil {
+		for i := range cols {
+			if o.cols[i]&15 == cols[i] {
+				cols[i] = o.cols[i]
+			}
+		}
 	}
-	out := []byte{'S', 'P', 'D', 1, byte(s.Len() - 1), byte(na - 1), bg, mc1, mc2}
+	var recs []byte
 	for i := 0; i < s.Len(); i++ {
 		sp := s.Sprite(i)
-		out = append(out, sp.Bytes()...)
 		f := sp.Colour()
 		if sp.Multi() {
 			f |= 0x80
@@ -153,18 +210,58 @@ func WriteSPD(s *gfx.SpriteSet) ([]byte, error) {
 		if i+1 < s.Len() && s.Sprite(i+1).IsOverlay() {
 			f |= 0x10
 		}
-		out = append(out, f)
+		if o != nil && i < len(o.flags) {
+			f |= o.flags[i] & 0x60 // keep the unused bits 5-6
+			if o.ghost[i] && f&0x10 == 0 {
+				f |= 0x10 // an overlay bit the model refused stays as it was
+			}
+		}
+		recs = append(recs, sp.Bytes()...)
+		recs = append(recs, f)
 	}
-	starts, ends, timers, flags := make([]byte, na), make([]byte, na), make([]byte, na), make([]byte, na)
-	for i, a := range anims {
-		starts[i], ends[i], timers[i] = byte(a.Frames[0]), byte(a.Frames[len(a.Frames)-1]), byte(a.Speed)
-		flags[i] = 0x80
+	entry := func(a gfx.Animation) [4]byte {
+		fl := byte(0x80)
 		if a.PingPong {
-			flags[i] |= 0x10
+			fl |= 0x10
+		}
+		return [4]byte{byte(a.Frames[0]), byte(a.Frames[len(a.Frames)-1]), byte(a.Speed), fl}
+	}
+	var ent [][4]byte
+	if o != nil && !o.headerless && len(o.valid) == len(anims) {
+		// the file's entries in their order; a valid one is kept unless the
+		// model's animation differs from it
+		ent = make([][4]byte, o.na)
+		for a := 0; a < o.na; a++ {
+			ent[a] = [4]byte{o.anim[0][a], o.anim[1][a], o.anim[2][a], o.anim[3][a]}
+		}
+		for k, a := range o.valid {
+			g, e := entry(anims[k]), ent[a]
+			speed := e[2]
+			if speed < 1 {
+				speed = 1
+			}
+			if e[0] == g[0] && e[1] == g[1] && speed == g[2] && e[3]&0x90 == g[3]&0x90 {
+				continue
+			}
+			ent[a] = g
+		}
+	} else {
+		for _, a := range anims {
+			ent = append(ent, entry(a))
+		}
+		if len(ent) == 0 {
+			ent = append(ent, [4]byte{}) // the header cannot say "no animations"
 		}
 	}
-	out = append(out, starts...)
-	out = append(out, ends...)
-	out = append(out, timers...)
-	return append(out, flags...), nil
+	if o != nil && o.headerless && len(anims) == 0 {
+		return append([]byte{cols[0], cols[1], cols[2]}, recs...), nil
+	}
+	out := []byte{'S', 'P', 'D', 1, byte(s.Len() - 1), byte(len(ent) - 1), cols[0], cols[1], cols[2]}
+	out = append(out, recs...)
+	for k := 0; k < 4; k++ {
+		for _, e := range ent {
+			out = append(out, e[k])
+		}
+	}
+	return out, nil
 }
