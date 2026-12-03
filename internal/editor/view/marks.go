@@ -1,0 +1,75 @@
+package view
+
+import (
+	"gioui.org/f32"
+	"gioui.org/layout"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+)
+
+// Mark is what the breakpoint column shows for a line.
+type Mark uint8
+
+// Marks. A dot is a breakpoint, a diamond a conditional breakpoint or a
+// logpoint, and an outline (hollow) one that is disabled or has no code.
+const (
+	MarkNone     Mark = iota
+	MarkBreak         // filled dot
+	MarkCond          // filled diamond
+	MarkBreakOff      // hollow dot: disabled, or the line has no address
+	MarkCondOff       // hollow diamond
+)
+
+// drawMark paints the mark and, on the line the debugger stopped on, an
+// arrow, in the breakpoint column of the line at pixel row y.
+func (e *Editor) drawMark(gtx layout.Context, m Mark, exec bool, y int) {
+	size := e.markW
+	pad := size / 5
+	r := (size - 2*pad) / 2
+	if r < 2 {
+		return
+	}
+	cx, cy := float32(size)/2, float32(y)+float32(e.lineH)/2
+	rf := float32(r)
+	col := e.Style.Breakpoint
+	hollow := m == MarkBreakOff || m == MarkCondOff
+	diamond := m == MarkCond || m == MarkCondOff
+	if m != MarkNone {
+		var path clip.Path
+		path.Begin(gtx.Ops)
+		if diamond {
+			path.MoveTo(f32.Pt(cx, cy-rf))
+			path.LineTo(f32.Pt(cx+rf, cy))
+			path.LineTo(f32.Pt(cx, cy+rf))
+			path.LineTo(f32.Pt(cx-rf, cy))
+			path.Close()
+		} else {
+			// A circle from four quarter arcs.
+			const k = 0.5523
+			path.MoveTo(f32.Pt(cx+rf, cy))
+			path.CubeTo(f32.Pt(cx+rf, cy+k*rf), f32.Pt(cx+k*rf, cy+rf), f32.Pt(cx, cy+rf))
+			path.CubeTo(f32.Pt(cx-k*rf, cy+rf), f32.Pt(cx-rf, cy+k*rf), f32.Pt(cx-rf, cy))
+			path.CubeTo(f32.Pt(cx-rf, cy-k*rf), f32.Pt(cx-k*rf, cy-rf), f32.Pt(cx, cy-rf))
+			path.CubeTo(f32.Pt(cx+k*rf, cy-rf), f32.Pt(cx+rf, cy-k*rf), f32.Pt(cx+rf, cy))
+			path.Close()
+		}
+		spec := path.End()
+		if hollow {
+			paint.FillShape(gtx.Ops, col, clip.Stroke{Path: spec, Width: max(float32(gtx.Dp(1.5)), 1)}.Op())
+		} else {
+			paint.FillShape(gtx.Ops, col, clip.Outline{Path: spec}.Op())
+		}
+	}
+	if exec {
+		// A small triangle pointing right, on top of the mark.
+		var path clip.Path
+		path.Begin(gtx.Ops)
+		w := rf * 0.7
+		path.MoveTo(f32.Pt(cx-w, cy-rf*0.6))
+		path.LineTo(f32.Pt(cx+w, cy))
+		path.LineTo(f32.Pt(cx-w, cy+rf*0.6))
+		path.Close()
+		c := e.Style.Caret
+		paint.FillShape(gtx.Ops, c, clip.Outline{Path: path.End()}.Op())
+	}
+}

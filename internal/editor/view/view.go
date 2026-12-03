@@ -41,7 +41,10 @@ func MonoFaces() []font.FontFace {
 // Style holds the colours of the editor.
 type Style struct {
 	Background, Gutter, GutterText, CurrentLine, Selection, Caret color.NRGBA
-	Kinds                                                         [syntax.NumKinds]color.NRGBA
+	// Breakpoint is the colour of breakpoint marks, Exec of the line the
+	// debugger stopped on.
+	Breakpoint, Exec color.NRGBA
+	Kinds            [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
@@ -53,6 +56,8 @@ var DefaultStyle = func() Style {
 		CurrentLine: rgb(0x252830),
 		Selection:   rgb(0x3a4a6b),
 		Caret:       rgb(0xe5c07b),
+		Breakpoint:  rgb(0xe06c75),
+		Exec:        rgb(0x3b4a2e),
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       rgb(0xc8ccd4),
@@ -85,18 +90,25 @@ type Editor struct {
 	TextSize unit.Sp
 	TabWidth int
 
+	// Marks, when set, adds a column to the gutter for breakpoint marks and
+	// says what to draw for a 0-based line. A click in the column is
+	// reported as a GutterClick event.
+	Marks func(line int) Mark
+	// Exec is the 1-based line the debugger stopped on; 0 for none.
+	Exec int
+
 	caret, anchor int // byte offsets; the selection is between them
 	prefCol       int // display column kept by up/down moves, -1 for none
 	top, left     int // first visible line and display column
 	scrollAcc     int // pixels of scrolling not yet turned into lines
 
 	// Set by the last layout.
-	lineH, gutterW, visLines, visCols int
-	advance                           fixed.Int26_6
-	metricsFor                        unit.Metric
-	size                              image.Point
-	focused, dragging                 bool
-	reveal                            bool // scroll to the caret at the next layout
+	lineH, gutterW, markW, visLines, visCols int
+	advance                                  fixed.Int26_6
+	metricsFor                               unit.Metric
+	size                                     image.Point
+	focused, dragging                        bool
+	reveal                                   bool // scroll to the caret at the next layout
 
 	events []any
 
@@ -254,7 +266,11 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	e.metrics(gtx)
 	e.size = gtx.Constraints.Max
 	digits := len(itoa(e.Buf.Lines()))
-	e.gutterW = (digits+2)*int(e.advance)/64 + gtx.Dp(8)
+	e.markW = 0
+	if e.Marks != nil {
+		e.markW = e.lineH
+	}
+	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8)
 	e.visLines = max(e.size.Y/e.lineH, 1)
 	e.visCols = max((e.size.X-e.gutterW)*64/int(e.advance), 1)
 
@@ -298,7 +314,13 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			x1 := e.gutterW + int(e.colX(c1))
 			return clip.Rect{Min: image.Pt(max(x0, e.gutterW), y), Max: image.Pt(max(x1, e.gutterW), y+e.lineH)}
 		}
-		if ln == caretLine && selStart == selEnd {
+		if ln+1 == e.Exec {
+			paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(e.size.X, y+e.lineH)}.Op())
+		}
+		if e.Marks != nil {
+			e.drawMark(gtx, e.Marks(ln), ln+1 == e.Exec, y)
+		}
+		if ln == caretLine && selStart == selEnd && ln+1 != e.Exec {
 			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(e.size.X, y+e.lineH)}.Op())
 		}
 		if selStart < selEnd && selStart <= end && selEnd >= start {

@@ -25,6 +25,8 @@ const maxPaste = 16 << 20
 type (
 	// SaveEvent asks the owner to save the buffer (Ctrl+S / Cmd+S).
 	SaveEvent struct{}
+	// GutterClick reports a click in the breakpoint column of a line (0-based).
+	GutterClick struct{ Line int }
 )
 
 // Events returns and clears the events since the last call.
@@ -119,6 +121,13 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 			return
 		}
 		gtx.Execute(key.FocusCmd{Tag: e})
+		if pt := ev.Position.Round(); e.Marks != nil && pt.X < e.markW {
+			// A click in the breakpoint column does not move the caret.
+			if line := e.top + max(pt.Y, 0)/e.lineH; line < e.Buf.Lines() {
+				e.events = append(e.events, GutterClick{Line: line})
+			}
+			return
+		}
 		off := e.offsetAt(ev.Position.Round())
 		e.caret = off
 		if !ev.Modifiers.Contain(key.ModShift) {
