@@ -1,0 +1,6 @@
+.pc = $0400 "screen"
+screen:
+  .byte 32, 32, 32, 32 // row 0
+  .byte 32, 160, 160, 32 // row 1
+  .byte 32, 32, 32, 32 // row 2
+.pc = $d800 "colors"
