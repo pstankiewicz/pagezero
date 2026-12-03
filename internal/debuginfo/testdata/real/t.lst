@@ -1,0 +1,28 @@
+
+; 64tass Turbo Assembler Macro V1.60.3243 listing file
+; 64tass --cbm-prg -a -o t.prg --vice-labels -l t.vs -L t.lst --line-numbers tass.asm
+; Thu Dec  3 13:39:18 2026
+
+;Line	;Offset	;Hex		;Monitor	;Source
+
+:1	;******  Processing input file: tass.asm
+
+2	>0801	0b 08 d5 07			        .word (+), 2005
+3	>0805	9e 32 30 36 31 00		        .null $9e, format("%d", start)
+4	>080b	00 00				+       .word 0
+5	.080d	ee 20 d0	inc $d020	start   inc $d020
+6	.0810	4c 0d 08	jmp $080d	        jmp start
+
+:2	;******  Processing file: inc/t.asm
+
+1	.0813	a9 01		lda #$01	sub2    lda #1
+2	.0815	60		rts		        rts
+
+:1	;******  Return to file: tass.asm
+
+8	>0816	01 02 03 04 05 06 07 08		tbl     .byte 1,2,3,4,5,6,7,8,9,10
+	>081e	09 0a
+9	>0820	41 42 43			        .text "abc"
+10	.0823	bd 16 08	lda $0816,x	here    lda tbl,x
+
+;******  End of listing

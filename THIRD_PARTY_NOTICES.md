@@ -16,6 +16,21 @@ License.
   `tests/c64_asm/test_sbasic.py`. The port is written in Go and changed
   where PageZero needs it (a source map, diagnostics with positions, an `FS`
   interface for `include`, no regular expressions).
+- Ported: `internal/debuginfo`. The ld65 debug file loader (`ld65.go`) is
+  derived from `c64_asm/dbgfile.py`, the ACME report and 64tass listing
+  loaders (`acme.go`, `tass.go`) from `c64_asm/listing.py`, and the table
+  tests in `internal/debuginfo/formats_test.go` and `debuginfo_test.go` are
+  ported from `tests/c64_asm/test_dbgfile.py` and
+  `tests/c64_asm/test_debug_parts.py`. The Go code is one common format for
+  all languages (address to file and line and back, symbols, segments),
+  validated and bounded, with hand-written parsers and no regular
+  expressions. The files in `internal/debuginfo/testdata/real` were written
+  by ACME, 64tass and cl65/ld65 from the small sources beside them.
+- Ported: `internal/m6502`. The opcode table (`opcodes.go`) and the
+  disassembler (`disasm.go`) are derived from `c64_asm/opcodes.py` and
+  `c64_asm/disasm.py`, extended to all 256 opcodes; the tests in
+  `opcodes_test.go` and `disasm_test.go` include cases ported from
+  `tests/c64_asm/test_opcodes_map.py` and `test_debug_parts.py`.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are
