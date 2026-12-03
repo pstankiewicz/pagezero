@@ -77,8 +77,8 @@ type Options struct {
 
 // Result describes a finished build.
 type Result struct {
-	Target      string
-	Profile     string
+	Target  string
+	Profile string
 	// Language is the language the target was built as: basic, sbasic or
 	// asm (never auto).
 	Language    project.Language
