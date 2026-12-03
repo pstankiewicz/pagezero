@@ -1,0 +1,20 @@
+64tass Turbo Assembler Macro V1.60.3243
+64TASS comes with ABSOLUTELY NO WARRANTY; This is free software, and you
+are welcome to redistribute it under certain conditions; See LICENSE!
+
+Assembling file:   src/e.tas
+src/e.tas:3:7: error: not defined symbol 'BORDR'
+   sta BORDR
+       ^
+src/e.tas:6:3: error: boom
+   .error "boom"
+   ^
+src/e.tas:8:1: warning: unused thing
+{ROOT}/src/other.tas:2:1: fatal: too many errors
+/elsewhere/lib.tas:5:2: error: in a library
+<command line>:0:0: error: option problem
+src/e.tas:0:0: note: just so you know
+src/e.tas:5000000000:1: error: absurd line
+Error messages:    2
+Warning messages:  2
+Passes:            2

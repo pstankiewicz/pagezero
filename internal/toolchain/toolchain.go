@@ -1,0 +1,253 @@
+// Package toolchain drives the external 6502 assemblers (ACME, 64tass,
+// KickAssembler, ca65+ld65, DASM): it detects which one a source is written
+// for, builds the command lines, runs them with a timeout and an output limit,
+// and turns what they print into validated diagnostics.
+//
+// Programs are never chosen here: the caller passes the resolved Programs
+// (from the user's settings). Nothing from a project file reaches a command
+// line except file paths that the project package has confined to the project
+// folder and numeric symbol definitions.
+package toolchain
+
+import (
+	"fmt"
+	"sort"
+)
+
+// Kind identifies an assembler.
+type Kind string
+
+// The supported assemblers. The values are the identifiers used in project
+// files and settings.
+const (
+	ACME    Kind = "acme"
+	Tass64  Kind = "64tass"
+	KickAss Kind = "kickass"
+	CA65    Kind = "ca65"
+	DASM    Kind = "dasm"
+)
+
+// Severity of a diagnostic.
+type Severity int
+
+const (
+	Error Severity = iota
+	Warning
+	Info
+)
+
+func (s Severity) String() string {
+	switch s {
+	case Error:
+		return "error"
+	case Warning:
+		return "warning"
+	case Info:
+		return "info"
+	}
+	return fmt.Sprintf("severity(%d)", int(s))
+}
+
+// Diagnostic is one message from a tool, validated and mapped into the project.
+type Diagnostic struct {
+	// File is the project-relative, slash-separated path the message refers to.
+	// It is empty when the tool gave no place or named a file outside the
+	// project (the message then carries the original name).
+	File     string
+	Line     int // 1-based; 0 when unknown
+	Col      int // 1-based; 0 when unknown
+	Severity Severity
+	Message  string
+	Tool     string // "acme", "64tass", "kickass", "ca65", "ld65", "dasm"
+}
+
+func (d Diagnostic) String() string {
+	loc := d.File
+	if d.Line > 0 {
+		loc = fmt.Sprintf("%s:%d", loc, d.Line)
+		if d.Col > 0 {
+			loc = fmt.Sprintf("%s:%d", loc, d.Col)
+		}
+	}
+	if loc != "" {
+		loc += ": "
+	}
+	return fmt.Sprintf("%s%s: %s [%s]", loc, d.Severity, d.Message, d.Tool)
+}
+
+// Programs holds the resolved absolute paths of the external programs. An
+// empty field means the program was not found.
+type Programs struct {
+	Acme       string
+	Tass64     string
+	Java       string
+	KickAssJar string
+	Ca65       string
+	Ld65       string
+	CC65Home   string // directory holding cfg/, lib/, asminc/
+	Dasm       string
+}
+
+// Request describes one assembler run.
+type Request struct {
+	// Root is the absolute project folder; diagnostics are mapped into it.
+	Root string
+	// Sources are absolute paths, entry source first. Assemblers that take a
+	// single file use Sources[0] (the rest are expected to be included by it);
+	// ca65 assembles every file and links them in this order.
+	Sources []string
+	// Output is the absolute path of the .prg to write. Side files (labels,
+	// listing, debug info) are written next to it.
+	Output string
+	// Defines are numeric symbols given on the command line.
+	Defines map[string]int64
+	// DebugInfo asks for debug information where the tool can write it.
+	DebugInfo bool
+	// FoldCase makes path mapping case-insensitive (Windows, macOS).
+	FoldCase bool
+}
+
+// Command is one process to run.
+type Command struct {
+	Path string
+	Args []string
+	Dir  string
+	Tool string // label for diagnostics
+	// NeedsPrevious skips the command when an earlier command failed (a link
+	// step after failed assembly steps); other commands always run so that all
+	// errors are collected.
+	NeedsPrevious bool
+}
+
+// Artifacts lists the files a successful run writes. Empty means not written.
+type Artifacts struct {
+	PRG       string
+	Labels    string // VICE monitor label file
+	Listing   string // address per source line
+	Symbols   string
+	DebugInfo string
+	Map       string
+}
+
+// Plan is what to run for a Request.
+type Plan struct {
+	Kind      Kind
+	Steps     []Command
+	Artifacts Artifacts
+	// Dirs are directories (inside the project) to create before running.
+	Dirs []string
+}
+
+// Adapter knows one assembler.
+type Adapter interface {
+	Kind() Kind
+	// Name is the display name.
+	Name() string
+	// Plan builds the command lines or says why the tool cannot run.
+	Plan(req Request, p Programs) (Plan, error)
+	// Parse reads the combined output of one step run for tool (the Tool of
+	// its Command) into validated diagnostics.
+	Parse(tool, output string, m Mapper) []Diagnostic
+}
+
+var adapters = []Adapter{acmeAdapter{}, tassAdapter{}, kickAdapter{}, ca65Adapter{}, dasmAdapter{}}
+
+// Adapters returns every adapter in a stable order (ACME, 64tass, KickAssembler,
+// ca65, DASM).
+func Adapters() []Adapter { return append([]Adapter(nil), adapters...) }
+
+// ByKind returns the adapter for kind.
+func ByKind(k Kind) (Adapter, bool) {
+	for _, a := range adapters {
+		if a.Kind() == k {
+			return a, true
+		}
+	}
+	return nil, false
+}
+
+// ParseKind converts a project/settings identifier to a Kind.
+func ParseKind(s string) (Kind, bool) {
+	k := Kind(s)
+	_, ok := ByKind(k)
+	return k, ok
+}
+
+// Available reports which adapters can be planned with p, in adapter order.
+func Available(p Programs) []Kind {
+	var out []Kind
+	for _, a := range adapters {
+		if err := checkPrograms(a.Kind(), p); err == nil {
+			out = append(out, a.Kind())
+		}
+	}
+	return out
+}
+
+func checkPrograms(k Kind, p Programs) error {
+	switch k {
+	case ACME:
+		if p.Acme == "" {
+			return fmt.Errorf("ACME not found: set tools.acme in the settings or put acme in PATH")
+		}
+	case Tass64:
+		if p.Tass64 == "" {
+			return fmt.Errorf("64tass not found: set tools.64tass in the settings or put 64tass in PATH")
+		}
+	case KickAss:
+		if p.KickAssJar == "" {
+			return fmt.Errorf("KickAssembler needs its jar: set tools.kickass_jar in the settings")
+		}
+		if p.Java == "" {
+			return fmt.Errorf("java not found: set tools.java in the settings or put java in PATH")
+		}
+	case CA65:
+		if p.Ca65 == "" || p.Ld65 == "" {
+			return fmt.Errorf("ca65 and ld65 not found: set tools.ca65 and tools.ld65 in the settings or put them in PATH")
+		}
+		if p.CC65Home == "" {
+			return fmt.Errorf("cc65 data directory not found: set tools.cc65_home in the settings or CC65_HOME")
+		}
+	case DASM:
+		if p.Dasm == "" {
+			return fmt.Errorf("DASM not found: set tools.dasm in the settings or put dasm in PATH")
+		}
+	default:
+		return fmt.Errorf("unknown assembler %q", k)
+	}
+	return nil
+}
+
+// sortedDefines returns the defines as sorted name/value pairs so command
+// lines are deterministic. Names must be identifiers (checked by the caller's
+// project validation; re-checked here because they reach a command line).
+func sortedDefines(d map[string]int64) ([]define, error) {
+	out := make([]define, 0, len(d))
+	for n, v := range d {
+		if !isIdent(n) {
+			return nil, fmt.Errorf("invalid symbol name %q", n)
+		}
+		out = append(out, define{n, v})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	return out, nil
+}
+
+type define struct {
+	name  string
+	value int64
+}
+
+func isIdent(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9' {
+			continue
+		}
+		return false
+	}
+	return true
+}

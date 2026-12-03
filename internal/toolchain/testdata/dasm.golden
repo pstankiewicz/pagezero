@@ -1,0 +1,3 @@
+src/main.asm:12: error: Unknown Mnemonic 'xyz'. [dasm]
+src/main.asm:5: warning: Label defined but not used. [dasm]
+error: Source is not resolvable. [dasm]

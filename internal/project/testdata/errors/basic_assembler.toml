@@ -1,0 +1,6 @@
+name = "p"
+
+[[targets]]
+language = "basic"
+assembler = "acme"
+sources = ["a.bas"]
