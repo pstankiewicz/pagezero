@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,5 +276,101 @@ func TestRealDebugBasic(t *testing.T) {
 		if v.Name == "A" && v.Value.Float != 2 {
 			t.Fatalf("A=%v on the second pass, want 2", v.Value.Float)
 		}
+	}
+}
+
+// cycleSource switches the display off (no badline steals cycles) and masks
+// interrupts, waits a few frames, and then runs a loop of known length and a
+// routine of known length (see the tests below).
+const cycleSource = `* = $0801
+        !byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00
+* = $080d
+start   sei
+        lda #$0b
+        sta $d011
+        ldy #0
+wait    ldx #0
+w2      dex
+        bne w2
+        dey
+        bne wait
+begin   ldx #10
+l       dex
+        bne l
+call    jsr sub
+        jmp call
+sub     ldx #5
+s2      dex
+        bne s2
+        rts
+`
+
+func sourceLine(t *testing.T, src, prefix string) int {
+	t.Helper()
+	for i, l := range strings.Split(src, "\n") {
+		if strings.HasPrefix(l, prefix) {
+			return i + 1
+		}
+	}
+	t.Fatalf("no line starting with %q", prefix)
+	return 0
+}
+
+// TestRealDebugCycles checks the stopwatch end to end through the controller:
+// the cycles between two breakpoints of a loop of known length (LDX #10;
+// DEX; BNE: 2 + 10*5 - 1 = 51), the reset, and the one-click measurement of
+// a routine (LDX #5; DEX; BNE; RTS: 2 + 5*5 - 1 + 6 = 32).
+//
+//	PAGEZERO_VICE_TESTS=1 go test ./internal/ide/ -run RealDebugCycles -v
+func TestRealDebugCycles(t *testing.T) {
+	if _, err := exec.LookPath("acme"); err != nil {
+		t.Skip("acme is not on PATH")
+	}
+	r := newRealDebug(t, map[string]string{"main.asm": cycleSource},
+		"[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n")
+	begin, call := sourceLine(t, cycleSource, "begin"), sourceLine(t, cycleSource, "call")
+	r.ctl.ToggleBreakpoint("main.asm", begin)
+	r.ctl.ToggleBreakpoint("main.asm", call)
+	if err := r.ctl.Start(Job{Project: r.prj, Target: "main", Debug: true}); err != nil {
+		t.Fatal(err)
+	}
+	st := r.waitStop("the first breakpoint", 0)
+	r.wantStop("begin", st, "main.asm", begin, debugger.ReasonBreakpoint)
+	if !st.Debug.Stop.HasCycles {
+		t.Fatalf("no cycle count at the first stop: %+v", st.Debug.Stop)
+	}
+	d := r.ctl.Debug()
+	gen := st.Debug.Gen
+	d.Continue()
+	st = r.waitStop("the second breakpoint", gen)
+	r.wantStop("call", st, "main.asm", call, debugger.ReasonBreakpoint)
+	cost, ok := st.Debug.StopCost()
+	t.Logf("begin to call: %+v", cost)
+	if !ok || cost.Cycles != 51 || cost.Lines < 0.8 || cost.Lines > 0.82 {
+		t.Fatalf("the loop took %+v, want 51 cycles", cost)
+	}
+
+	// Measure the routine from its label.
+	tg, ok := TargetNamed(d.Info(), "sub")
+	if !ok {
+		t.Fatal("no symbol sub")
+	}
+	t.Logf("target %+v", tg)
+	d.SetMeasureCalls(3)
+	d.Measure(tg)
+	deadline := time.Now().Add(60 * time.Second)
+	for !r.ctl.Status().Debug.Measure.Done {
+		if time.Now().After(deadline) {
+			t.Fatalf("no result: %+v", r.ctl.Status().Debug.Measure)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m := r.ctl.Status().Debug.Measure
+	t.Logf("measure: %+v", m)
+	if m.Err != "" || len(m.Result.Samples) != 3 || m.Result.Min != 32 || m.Result.Max != 32 {
+		t.Fatalf("%+v", m)
+	}
+	if !d.Status().Stopped() {
+		t.Fatalf("state %v after the measurement", d.Status().State)
 	}
 }
