@@ -242,10 +242,6 @@ func (e *Editor) targets() []target {
 		return []target{pen2(pen(0, "gfx_pen_bg"), 0), pen2(pen(1, "gfx_pen_fg"), 1)}
 	case KindSprites:
 		sp := e.ss.Sprite(e.curSprite)
-		set := func(f func(bg, m1, m2 uint8) (uint8, uint8, uint8)) func(int) error {
-			return func(int) error { return nil }
-		}
-		_ = set
 		bgT := target{label: tr.T("gfx_pen_bg_preview"), pen: -1,
 			get: func() int { b, _, _ := e.ss.Colours(); return int(b) },
 			set: func(c int) error { _, a, b := e.ss.Colours(); return e.ss.SetColours(uint8(c), a, b) }}

@@ -56,7 +56,7 @@ func TestEditInSourceCRLFRoundTrip(t *testing.T) {
 	}
 
 	// The caret is in the data: on the third byte line.
-	h.s.ed.SetCaret(strings.Index(string(before), "\t!byte")+4)
+	h.s.ed.SetCaret(strings.Index(string(before), "\t!byte") + 4)
 	h.s.editAtCaret()
 	answer(t, h, "sprites")
 	if h.s.gfx.cur == nil || h.s.gfx.cur.link == nil {
