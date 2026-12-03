@@ -176,7 +176,7 @@ func TestDiagnosticLimits(t *testing.T) {
 func TestMapperKeepsOutsidePathsOut(t *testing.T) {
 	root := t.TempDir()
 	m := NewMapper(root, filepath.Join(root, "src"), false)
-	for _, name := range []string{"../../etc/passwd", filepath.Join(filepath.Dir(root), "x.asm"), "", "a\x00b", string(filepath.Separator)} {
+	for _, name := range []string{"../../etc/passwd", filepath.Join(filepath.Dir(root), "x.asm"), "", "a\x00b", string(filepath.Separator), "/usr/share/acme/lib.a"} {
 		if got := m.Map(name); got != "" {
 			t.Errorf("Map(%q) = %q", name, got)
 		}
@@ -211,9 +211,10 @@ func testRequest(root string) Request {
 func TestPlans(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "cc65")
+	bin := func(name string) string { return filepath.Join(root, "bin", name) }
 	p := Programs{
-		Acme: "/bin/acme", Tass64: "/bin/64tass", Java: "/bin/java", KickAssJar: "/k/KickAss.jar",
-		Ca65: "/bin/ca65", Ld65: "/bin/ld65", CC65Home: home, Dasm: "/bin/dasm",
+		Acme: bin("acme"), Tass64: bin("64tass"), Java: bin("java"), KickAssJar: filepath.Join(root, "k", "KickAss.jar"),
+		Ca65: bin("ca65"), Ld65: bin("ld65"), CC65Home: home, Dasm: bin("dasm"),
 	}
 	req := testRequest(root)
 	want := map[Kind][]string{
