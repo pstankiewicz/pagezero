@@ -79,6 +79,9 @@ type Options struct {
 type Result struct {
 	Target      string
 	Profile     string
+	// Language is the language the target was built as: basic, sbasic or
+	// asm (never auto).
+	Language    project.Language
 	Output      string // absolute path of the PRG; set when OK
 	LoadAddress uint16
 	Size        int // bytes of the PRG file
@@ -175,6 +178,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if lang == project.LangAuto {
 		lang = languageOf(sources[0])
 	}
+	res.Language = lang
 	debug := prof == project.ProfileDebug
 
 	// Remove a stale output so that its presence proves this build wrote it.
