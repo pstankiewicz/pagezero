@@ -160,17 +160,17 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 	fill(gtx, r, colPanel)
 	rowH := e.layout.rowH
 	y := r.Min.Y + 2
-	t := e.tr.T
+	tr := e.tr
 	ss := e.ss
 	anims := ss.Animations()
 	e.anim.clamp(ss)
 	an, has := e.anim.current(ss)
 
-	name := t("gfx_anim_none")
+	name := tr.T("gfx_anim_none")
 	if has {
 		name = an.Name
 		if name == "" {
-			name = t("gfx_anim") + " " + itoa(e.anim.cur+1)
+			name = tr.T("gfx_anim") + " " + itoa(e.anim.cur+1)
 		}
 		name += " (" + itoa(e.anim.cur+1) + "/" + itoa(len(anims)) + ")"
 	}
@@ -188,13 +188,13 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 		{id: "ap", label: "<", w: 26, act: func() { e.anim.cur--; e.anim.frame = 0; e.anim.clamp(ss) }},
 		{id: "alabel", label: name, w: 170},
 		{id: "an", label: ">", w: 26, act: func() { e.anim.cur++; e.anim.frame = 0; e.anim.clamp(ss) }},
-		{id: "anew", label: t("gfx_anim_new"), act: func() {
-			a := gfx.Animation{Name: t("gfx_anim") + " " + itoa(len(anims)+1), Frames: []int{e.curSprite}, Speed: 4}
+		{id: "anew", label: tr.T("gfx_anim_new"), act: func() {
+			a := gfx.Animation{Name: tr.T("gfx_anim") + " " + itoa(len(anims)+1), Frames: []int{e.curSprite}, Speed: 4}
 			e.assign(func() error { return ss.AddAnimation(a) })
 			e.anim.cur = len(ss.Animations()) - 1
 			e.anim.frame = 0
 		}},
-		{id: "adel", label: t("gfx_anim_delete"), act: func() {
+		{id: "adel", label: tr.T("gfx_anim_delete"), act: func() {
 			if has {
 				i := e.anim.cur
 				e.SetPlaying(false, gtx.Now)
@@ -202,7 +202,7 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 				e.anim.clamp(ss)
 			}
 		}},
-		{id: "app", label: t("gfx_anim_pingpong"), on: has && an.PingPong, act: func() { setAnim(func(a *gfx.Animation) { a.PingPong = !a.PingPong }) }},
+		{id: "app", label: tr.T("gfx_anim_pingpong"), on: has && an.PingPong, act: func() { setAnim(func(a *gfx.Animation) { a.PingPong = !a.PingPong }) }},
 	})
 	y += rowH
 	speed := 0
@@ -211,14 +211,14 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 	}
 	e.row(gtx, th, 4, y, rowH-2, []item{
 		{id: "asl", label: "−", w: 26, act: func() { setAnim(func(a *gfx.Animation) { a.Speed = max(a.Speed-1, 1) }) }},
-		{id: "aspeed", label: t("gfx_anim_speed") + " " + itoa(speed), w: 130},
+		{id: "aspeed", label: tr.T("gfx_anim_speed") + " " + itoa(speed), w: 130},
 		{id: "asr", label: "+", w: 26, act: func() { setAnim(func(a *gfx.Animation) { a.Speed = min(a.Speed+1, 255) }) }},
 		{id: "aplay", label: playLabel(e), on: e.anim.playing, w: 80, act: func() { e.SetPlaying(!e.anim.playing, gtx.Now) }},
-		{id: "afadd", label: t("gfx_frame_add"), act: func() {
+		{id: "afadd", label: tr.T("gfx_frame_add"), act: func() {
 			cur := e.curSprite
 			setAnim(func(a *gfx.Animation) { a.Frames = append(a.Frames, cur) })
 		}},
-		{id: "afdel", label: t("gfx_frame_remove"), act: func() {
+		{id: "afdel", label: tr.T("gfx_frame_remove"), act: func() {
 			f := e.anim.frame
 			setAnim(func(a *gfx.Animation) {
 				if len(a.Frames) > 1 && f < len(a.Frames) {

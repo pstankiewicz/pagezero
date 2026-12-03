@@ -408,10 +408,10 @@ func (e *Editor) refuse(err error) {
 			if i > 0 {
 				names += ", "
 			}
-			names += e.tr.T(colourID(int(col)))
+			names += colourName(e.tr, int(col))
 		}
 		e.msg = e.tr.TF("gfx_conflict", map[string]any{
-			"Colour": e.tr.T(colourID(int(c.Want))), "X": c.CellX + 1, "Y": c.CellY + 1,
+			"Colour": colourName(e.tr, int(c.Want)), "X": c.CellX + 1, "Y": c.CellY + 1,
 			"Count": len(c.Colours), "Limit": c.Limit, "Colours": names,
 		})
 	case errors.As(err, &ce):
@@ -424,8 +424,6 @@ func (e *Editor) refuse(err error) {
 		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": err.Error()})
 	}
 }
-
-func colourID(c int) string { return "gfx_colour_" + itoa(c&15) }
 
 func itoa(n int) string {
 	if n == 0 {

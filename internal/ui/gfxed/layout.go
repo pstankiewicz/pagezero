@@ -170,12 +170,10 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 // ---- rows ----
 
 func (e *Editor) toolItems() []item {
-	names := [numTools]string{"gfx_tool_pencil", "gfx_tool_line", "gfx_tool_rect", "gfx_tool_rect_fill",
-		"gfx_tool_ellipse", "gfx_tool_ellipse_fill", "gfx_tool_fill", "gfx_tool_select"}
 	var out []item
 	for t := Tool(0); t < numTools; t++ {
 		t := t
-		out = append(out, item{id: "tool" + itoa(int(t)), label: e.tr.T(names[t]), on: e.tool == t, act: func() { e.tool = t }})
+		out = append(out, item{id: "tool" + itoa(int(t)), label: toolName(e.tr, t), on: e.tool == t, act: func() { e.tool = t }})
 	}
 	out = append(out,
 		item{id: "undo", label: e.tr.T("gfx_undo"), act: func() { e.Undo() }},
@@ -222,14 +220,14 @@ func (e *Editor) assign(f func() error) {
 }
 
 func (e *Editor) targets() []target {
-	t := e.tr.T
+	tr := e.tr
 	switch e.Kind {
 	case KindCharset:
 		cs := e.cs
 		pen := func(i int, name string) target {
 			slot := func() (a [4]uint8) { bg, fg, m1, m2 := cs.Colours(); return [4]uint8{bg, fg, m1, m2} }
 			idx := [4]int{0, 1, 2, 3}[i]
-			return target{label: t(name), pen: i,
+			return target{label: penName(tr, name), pen: i,
 				get: func() int { return int(slot()[idx]) },
 				set: func(c int) error {
 					s := slot()
@@ -248,18 +246,18 @@ func (e *Editor) targets() []target {
 			return func(int) error { return nil }
 		}
 		_ = set
-		bgT := target{label: t("gfx_pen_bg_preview"), pen: -1,
+		bgT := target{label: tr.T("gfx_pen_bg_preview"), pen: -1,
 			get: func() int { b, _, _ := e.ss.Colours(); return int(b) },
 			set: func(c int) error { _, a, b := e.ss.Colours(); return e.ss.SetColours(uint8(c), a, b) }}
-		colT := target{label: t("gfx_pen_sprite"), pen: 1,
+		colT := target{label: tr.T("gfx_pen_sprite"), pen: 1,
 			get: func() int { return int(sp.Colour()) },
 			set: func(c int) error { return sp.SetColour(uint8(c)) }}
 		if sp.Multi() {
 			colT.pen = 2
-			mc1 := target{label: t("gfx_pen_mc1"), pen: 1,
+			mc1 := target{label: tr.T("gfx_pen_mc1"), pen: 1,
 				get: func() int { _, a, _ := e.ss.Colours(); return int(a) },
 				set: func(c int) error { b, _, m := e.ss.Colours(); return e.ss.SetColours(b, uint8(c), m) }}
-			mc2 := target{label: t("gfx_pen_mc2"), pen: 3,
+			mc2 := target{label: tr.T("gfx_pen_mc2"), pen: 3,
 				get: func() int { _, _, m := e.ss.Colours(); return int(m) },
 				set: func(c int) error { b, a, _ := e.ss.Colours(); return e.ss.SetColours(b, a, uint8(c)) }}
 			return []target{mc1, colT, mc2, bgT}
@@ -267,19 +265,19 @@ func (e *Editor) targets() []target {
 		return []target{colT, bgT}
 	case KindBitmap:
 		out := []target{
-			{label: t("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
-			{label: t("gfx_paper"), pen: -1, get: func() int { return e.paper }, set: func(c int) error { e.paper = c; return nil }},
-			{label: t("gfx_border"), pen: -1, get: func() int { return int(e.bm.Border()) }, set: func(c int) error { return e.bm.SetBorder(uint8(c)) }},
+			{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
+			{label: tr.T("gfx_paper"), pen: -1, get: func() int { return e.paper }, set: func(c int) error { e.paper = c; return nil }},
+			{label: tr.T("gfx_border"), pen: -1, get: func() int { return int(e.bm.Border()) }, set: func(c int) error { return e.bm.SetBorder(uint8(c)) }},
 		}
 		if e.bm.Multi() {
-			out = append(out, target{label: t("gfx_background"), pen: -1, get: func() int { return int(e.bm.Background()) },
+			out = append(out, target{label: tr.T("gfx_background"), pen: -1, get: func() int { return int(e.bm.Background()) },
 				set: func(c int) error { return e.bm.SetBackground(uint8(c)) }})
 		}
 		return out
 	}
 	out := []target{
-		{label: t("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
-		{label: t("gfx_border"), pen: -1, get: func() int { return int(e.ts.Border()) }, set: func(c int) error { return e.ts.SetBorder(uint8(c)) }},
+		{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
+		{label: tr.T("gfx_border"), pen: -1, get: func() int { return int(e.ts.Border()) }, set: func(c int) error { return e.ts.SetBorder(uint8(c)) }},
 	}
 	n := 1
 	switch e.ts.Mode() {
@@ -290,7 +288,7 @@ func (e *Editor) targets() []target {
 	}
 	for i := 0; i < n; i++ {
 		i := i
-		out = append(out, target{label: t("gfx_background") + " " + itoa(i), pen: -1,
+		out = append(out, target{label: tr.T("gfx_background") + " " + itoa(i), pen: -1,
 			get: func() int { return int(e.ts.Background(i)) },
 			set: func(c int) error {
 				if e.ts.Mode() == gfx.TextECM {
@@ -376,55 +374,55 @@ func (e *Editor) optionItems() []item {
 }
 
 func (e *Editor) kindItems() []item {
-	t := e.tr.T
+	tr := e.tr
 	switch e.Kind {
 	case KindCharset:
 		return []item{
-			{id: "cmc", label: t("gfx_multicolour"), on: e.cs.Multi(), act: func() {
+			{id: "cmc", label: tr.T("gfx_multicolour"), on: e.cs.Multi(), act: func() {
 				e.assign(func() error { e.cs.SetMulti(!e.cs.Multi()); e.ink = min(e.ink, e.maxPen()); return nil })
 			}},
-			{id: "clabel", label: t("gfx_char") + " " + hex2(e.curChar), w: 90},
+			{id: "clabel", label: tr.T("gfx_char") + " " + hex2(e.curChar), w: 90},
 		}
 	case KindScreen:
 		mode := e.ts.Mode()
 		items := []item{
-			{id: "mstd", label: t("gfx_text_std"), on: mode == gfx.TextStandard, act: func() { e.setMode(gfx.TextStandard) }},
-			{id: "mmc", label: t("gfx_text_mc"), on: mode == gfx.TextMulticolour, act: func() { e.setMode(gfx.TextMulticolour) }},
-			{id: "mecm", label: t("gfx_text_ecm"), on: mode == gfx.TextECM, act: func() { e.setMode(gfx.TextECM) }},
+			{id: "mstd", label: tr.T("gfx_text_std"), on: mode == gfx.TextStandard, act: func() { e.setMode(gfx.TextStandard) }},
+			{id: "mmc", label: tr.T("gfx_text_mc"), on: mode == gfx.TextMulticolour, act: func() { e.setMode(gfx.TextMulticolour) }},
+			{id: "mecm", label: tr.T("gfx_text_ecm"), on: mode == gfx.TextECM, act: func() { e.setMode(gfx.TextECM) }},
 		}
-		name := t("gfx_font_none")
+		name := tr.T("gfx_font_none")
 		if e.fontIdx < len(e.fonts) {
 			name = e.fonts[e.fontIdx].Name
 		}
 		return append(items,
-			item{id: "font", label: t("gfx_font") + ": " + name, w: max(120, 14+7*len([]rune(name))+7*len([]rune(t("gfx_font")+": "))), act: e.nextFont},
-			item{id: "tlabel", label: t("gfx_char") + " " + hex2(e.chr), w: 90})
+			item{id: "font", label: tr.T("gfx_font") + ": " + name, w: max(120, 14+7*len([]rune(name))+7*len([]rune(tr.T("gfx_font")+": "))), act: e.nextFont},
+			item{id: "tlabel", label: tr.T("gfx_char") + " " + hex2(e.chr), w: 90})
 	case KindSprites:
 		sp := e.ss.Sprite(e.curSprite)
 		return []item{
-			{id: "smc", label: t("gfx_multicolour"), on: sp.Multi(), act: func() {
+			{id: "smc", label: tr.T("gfx_multicolour"), on: sp.Multi(), act: func() {
 				e.assign(func() error { err := sp.SetMulti(!sp.Multi()); e.ink = min(e.ink, e.maxPen()); return err })
 			}},
-			{id: "sx", label: t("gfx_expand_x"), on: sp.ExpandX(), act: func() { e.assign(func() error { sp.SetExpand(!sp.ExpandX(), sp.ExpandY()); return nil }) }},
-			{id: "sy", label: t("gfx_expand_y"), on: sp.ExpandY(), act: func() { e.assign(func() error { sp.SetExpand(sp.ExpandX(), !sp.ExpandY()); return nil }) }},
-			{id: "sov", label: t("gfx_overlay"), on: sp.IsOverlay(), act: func() { e.assign(func() error { return sp.SetOverlay(!sp.IsOverlay()) }) }},
-			{id: "sadd", label: t("gfx_sprite_add"), act: func() {
+			{id: "sx", label: tr.T("gfx_expand_x"), on: sp.ExpandX(), act: func() { e.assign(func() error { sp.SetExpand(!sp.ExpandX(), sp.ExpandY()); return nil }) }},
+			{id: "sy", label: tr.T("gfx_expand_y"), on: sp.ExpandY(), act: func() { e.assign(func() error { sp.SetExpand(sp.ExpandX(), !sp.ExpandY()); return nil }) }},
+			{id: "sov", label: tr.T("gfx_overlay"), on: sp.IsOverlay(), act: func() { e.assign(func() error { return sp.SetOverlay(!sp.IsOverlay()) }) }},
+			{id: "sadd", label: tr.T("gfx_sprite_add"), act: func() {
 				i := e.curSprite + 1
 				e.assign(func() error { return e.ss.Add(i) })
 				e.curSprite = min(i, e.ss.Len()-1)
 			}},
-			{id: "sdel", label: t("gfx_sprite_remove"), act: func() {
+			{id: "sdel", label: tr.T("gfx_sprite_remove"), act: func() {
 				i := e.curSprite
 				e.assign(func() error { return e.ss.Remove(i) })
 				e.curSprite = min(i, e.ss.Len()-1)
 				e.anim.clamp(e.ss)
 			}},
-			{id: "slabel", label: t("gfx_sprite") + " " + itoa(e.curSprite) + "/" + itoa(e.ss.Len()), w: 90},
+			{id: "slabel", label: tr.T("gfx_sprite") + " " + itoa(e.curSprite) + "/" + itoa(e.ss.Len()), w: 90},
 		}
 	}
-	kind := t("gfx_bitmap_hires")
+	kind := tr.T("gfx_bitmap_hires")
 	if e.bm.Multi() {
-		kind = t("gfx_bitmap_mc")
+		kind = tr.T("gfx_bitmap_mc")
 	}
 	return []item{{id: "bkind", label: kind, w: 140}}
 }
