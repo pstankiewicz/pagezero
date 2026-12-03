@@ -342,13 +342,13 @@ func TestEventOverflowDropsInsteadOfBlocking(t *testing.T) {
 }
 
 func TestResponseIDsSkipEventID(t *testing.T) {
-	c := &Client{pending: map[uint32]chan Message{}, done: make(chan struct{})}
+	c := &Client{pending: map[uint32]*waiter{}, done: make(chan struct{})}
 	c.nextID = EventID - 1
-	id, _, err := c.allocID()
+	id, err := c.allocID(&waiter{})
 	if err != nil || id == EventID || id == 0 {
 		t.Fatalf("id %#x, %v", id, err)
 	}
-	id, _, _ = c.allocID()
+	id, _ = c.allocID(&waiter{})
 	if id == EventID || id == 0 {
 		t.Fatalf("id %#x", id)
 	}

@@ -1,0 +1,423 @@
+package debugger
+
+import (
+	"context"
+	"fmt"
+
+	"pagezero/internal/vice/binmon"
+)
+
+type opKind uint8
+
+const (
+	opRun       opKind = iota // plain continue
+	opInto                    // one instruction (native advance)
+	opOver                    // JSR as a whole: a checkpoint after it
+	opOut                     // run to the return address found on the stack
+	opOutNative               // VICE's execute-until-return
+	opRunTo                   // run to an address
+	opRaster                  // run to a raster line (phase 1: leave the line, 2: reach it)
+	opBasicStep               // run to the next BASIC line
+)
+
+// operation is what the session asked the CPU to do since the last stop.
+type operation struct {
+	kind  opKind
+	temps []uint32 // internal checkpoints, deleted at the stop
+	sp0   uint8
+	phase int
+	line  int
+}
+
+// decision is what the event loop makes of a stop.
+type decision struct {
+	publish   bool
+	reason    Reason
+	points    []int
+	access    *Access
+	basicLine int
+	basicErr  int
+	basicText string
+	interrupt uint16
+	noCause   bool // nothing explains the stop
+	again     bool // keep the operation going (continue to run)
+	logs      []logHit
+}
+
+type logHit struct {
+	p *point
+}
+
+// onStopped runs when VICE reports that the CPU stopped (or jammed).
+func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
+	hits, regsRaw := b.pendingHits, b.pendingRegs
+	b.pendingHits, b.pendingRegs = nil, nil
+
+	// Phase 1: who owns the checkpoints that fired.
+	s.mu.Lock()
+	if b != s.b || s.state == Exited {
+		s.mu.Unlock()
+		return
+	}
+	if s.cpuHalted {
+		// A second stop report for a halt we know of; a late JAM event
+		// upgrades the reason of the stop that was published already.
+		var up *Stop
+		if jam && s.state == Stopped && s.last != nil && s.last.Reason != ReasonJAM {
+			cp := *s.last
+			cp.Reason = ReasonJAM
+			s.last = &cp
+			up = &cp
+		}
+		s.mu.Unlock()
+		if up != nil {
+			s.emit(Event{Kind: EventStopped, State: Stopped, Stop: up})
+		}
+		return
+	}
+	op := s.op
+	var userStops, logs []*point
+	var tags [8]bool
+	var tagPoint []int
+	unknown := false
+	for _, h := range hits {
+		o, ok := s.cps[h.Number]
+		if !ok {
+			unknown = true // a checkpoint of somebody else's
+			continue
+		}
+		if o.tag != tagUser {
+			tags[o.tag] = true
+			continue
+		}
+		p := s.points[o.point]
+		if p == nil {
+			continue // removed meanwhile
+		}
+		p.Hits++
+		switch {
+		case p.Log != "":
+			logs = append(logs, p)
+		case p.Hits <= p.Ignore:
+		default:
+			userStops = append(userStops, p)
+			tagPoint = append(tagPoint, p.ID)
+		}
+	}
+	irqCfg := s.irq.want
+	stopAtStart := s.startStop
+	s.mu.Unlock()
+
+	// Phase 2: work that needs VICE.
+	ctx, cancel := context.WithTimeout(context.Background(), 4*s.opt.CallTimeout)
+	defer cancel()
+	c := b.c
+	regs, err := s.stopRegisters(ctx, b, regsRaw)
+	if err != nil {
+		s.report(fmt.Errorf("registers at a stop: %w", err))
+	}
+	if err != nil && !jam {
+		// Without registers nothing can be decided: tell the stop as it is.
+		regs = Registers{PC: pc}
+	}
+	var d decision
+	for _, p := range logs {
+		s.fireLog(ctx, c, b, p, regs)
+	}
+	switch {
+	case jam:
+		d = decision{publish: true, reason: ReasonJAM, points: tagPoint}
+	case len(userStops) > 0:
+		d = decision{publish: true, reason: ReasonBreakpoint, points: tagPoint}
+		for _, p := range userStops {
+			switch p.Kind {
+			case PointWatch:
+				d.reason = ReasonWatchpoint
+				d.access = s.findAccess(ctx, c, b, regs, p)
+			case PointBasicLine:
+				d.basicLine = p.BasicLine
+			}
+			if d.reason == ReasonWatchpoint {
+				break
+			}
+		}
+	default:
+		d = s.classifyTags(ctx, c, b, op, tags, irqCfg, regs, stopAtStart)
+	}
+	if !d.publish && !d.again && !d.noCause {
+		// Ignored hits and logpoints are causes too; no hit at all, or one of
+		// a checkpoint that is not ours, is not.
+		d.noCause = len(hits) == 0 || (unknown && len(userStops)+len(logs) == 0)
+	}
+	if d.noCause && !d.publish {
+		// VICE may report a JAM as a plain stop (the JAM event can come after
+		// it): the opcode at PC tells.
+		if v, err := s.readCPU(ctx, c, b, regs.PC, 1); err == nil && isJAM(v[0]) {
+			d = decision{publish: true, reason: ReasonJAM}
+		}
+	}
+	if d.publish {
+		s.cleanupTemps(ctx, c, op)
+	}
+	var stop *Stop
+	if d.publish || d.noCause {
+		stop = s.buildStop(ctx, b, regs, d)
+	}
+
+	// Phase 3: decide under the lock whether to publish, hold or go on.
+	s.mu.Lock()
+	if b != s.b || s.state == Exited {
+		s.mu.Unlock()
+		return
+	}
+	publish := d.publish
+	if !publish && d.noCause && !s.wantHold {
+		publish = true // stopped by something outside the session
+		stop.Reason = ReasonOther
+	}
+	if publish {
+		s.seq++
+		stop.Seq = s.seq
+		s.finalizeStopLocked(stop, regs)
+		s.state, s.cpuHalted, s.op, s.wantHold = Stopped, true, nil, false
+		s.closeWakeLocked()
+		s.mu.Unlock()
+		s.broadcast()
+		s.emit(Event{Kind: EventStopped, State: Stopped, Stop: stop})
+		return
+	}
+	if s.wantHold {
+		// An internal hold asked for the halt: the CPU stays where it is.
+		s.cpuHalted = true
+		s.closeWakeLocked()
+		s.mu.Unlock()
+		return
+	}
+	s.cpuHalted = false
+	s.mu.Unlock()
+	// An ignored hit, a logpoint, an interrupt we do not stop on, the end of
+	// phase one of a raster run: the program goes on.
+	rctx, rcancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+	defer rcancel()
+	if d.again && op != nil && op.kind == opOutNative {
+		if err := c.ExecuteUntilReturn(rctx); err != nil {
+			s.report(err)
+		}
+		return
+	}
+	if err := c.Resume(rctx); err != nil {
+		s.report(err)
+	}
+}
+
+func (s *Session) closeWakeLocked() {
+	close(s.haltWake)
+	s.haltWake = make(chan struct{})
+}
+
+// stopRegisters converts the registers event that came with the stop, or asks
+// for them when it did not.
+func (s *Session) stopRegisters(ctx context.Context, b *binding, raw []binmon.RegisterValue) (Registers, error) {
+	if raw == nil {
+		var err error
+		if raw, err = b.c.Registers(ctx, binmon.MemMain); err != nil {
+			return Registers{}, err
+		}
+	}
+	return b.regs.convert(raw)
+}
+
+// classifyTags decides about a stop that no user point explains.
+func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [8]bool, irq interruptStops, regs Registers, stopAtStart bool) decision {
+	var d decision
+	switch {
+	case tags[tagBasicErr]:
+		d = decision{publish: true, reason: ReasonBasicError, basicErr: int(regs.X)}
+		d.basicLine = s.readBasicLine(ctx, c, b)
+		d.basicText = basicErrorText(int(regs.X))
+	case tags[tagIRQ] || tags[tagNMI]:
+		ret, brk, ok := s.interruptFrame(ctx, c, b, regs)
+		switch {
+		case !ok:
+			d.again = true
+		case tags[tagIRQ] && brk && irq.BRK:
+			d = decision{publish: true, reason: ReasonBRK, interrupt: ret - 2}
+		case tags[tagIRQ] && !brk && irq.IRQ:
+			d = decision{publish: true, reason: ReasonIRQ, interrupt: ret}
+		case tags[tagNMI] && !tags[tagIRQ] && irq.NMI:
+			d = decision{publish: true, reason: ReasonNMI, interrupt: ret}
+		default:
+			d.again = true
+		}
+	case tags[tagTemp]:
+		d = decision{publish: true, reason: ReasonStep}
+		if op != nil && op.kind == opRunTo {
+			d.reason = ReasonRunTo
+		}
+	case tags[tagRaster]:
+		if op != nil && op.kind == opRaster && op.phase == 1 {
+			if err := s.rasterPhase2(ctx, c, op); err != nil {
+				s.report(err)
+				d = decision{publish: true, reason: ReasonRaster}
+			} else {
+				d.again = true
+			}
+		} else {
+			d = decision{publish: true, reason: ReasonRaster}
+		}
+	case tags[tagBasicStep]:
+		d = decision{publish: true, reason: ReasonBasicLine}
+		d.basicLine = s.readBasicLine(ctx, c, b)
+	case tags[tagStart]:
+		s.programStarted(ctx, c)
+		if stopAtStart {
+			d = decision{publish: true, reason: ReasonStart}
+		} else {
+			d.again = true
+		}
+	case op != nil && op.kind == opInto:
+		d = decision{publish: true, reason: ReasonStep}
+	case op != nil && op.kind == opOutNative:
+		if regs.SP > op.sp0 {
+			d = decision{publish: true, reason: ReasonStep}
+		} else {
+			d.again = true // an ignored hit ended VICE's step: ask again
+		}
+	}
+	return d
+}
+
+// cleanupTemps deletes the internal checkpoints of a finished operation.
+func (s *Session) cleanupTemps(ctx context.Context, c *binmon.Client, op *operation) {
+	s.mu.Lock()
+	var nums []uint32
+	if op != nil {
+		nums = append(nums, op.temps...)
+	}
+	nums = append(nums, s.staleTemps...)
+	s.staleTemps = nil
+	for _, n := range nums {
+		delete(s.cps, n)
+	}
+	s.mu.Unlock()
+	for _, n := range nums {
+		_ = c.CheckpointDelete(ctx, n)
+	}
+}
+
+// buildStop assembles the immutable stop from the registers and the decision.
+func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d decision) *Stop {
+	st := &Stop{
+		Reason: d.reason, PC: regs.PC, Registers: regs, Points: d.points, Access: d.access,
+		BasicLine: -1, InterruptedPC: d.interrupt,
+	}
+	if d.reason == ReasonBasicLine || d.reason == ReasonBasicError || d.basicLine > 0 {
+		st.BasicLine = d.basicLine
+		st.BasicError = d.basicErr
+		st.BasicText = d.basicText
+	}
+	if l := s.opt.Lines; l != nil {
+		if f, n, ok := l.LineAt(regs.PC); ok {
+			st.File, st.Line, st.HasLine = f, n, true
+		}
+	}
+	if bl := s.opt.BasicLines; bl != nil && st.BasicLine >= 0 && st.BasicLine <= 0xFFFF {
+		if f, n, ok := bl.LineAt(uint16(st.BasicLine)); ok {
+			st.File, st.Line, st.HasLine = f, n, true
+		}
+	}
+	if clk := s.opt.Clock; clk != nil {
+		cctx, cancel := context.WithTimeout(ctx, s.opt.CallTimeout)
+		cycles, err := clk.Cycles(cctx)
+		cancel()
+		if err == nil {
+			st.Cycles, st.HasCycles = cycles, true
+		} else {
+			s.report(fmt.Errorf("debugger: cycle counter: %w", err))
+		}
+	}
+	return st
+}
+
+// finalizeStopLocked fills in what depends on the previous stop and records
+// this one.
+func (s *Session) finalizeStopLocked(st *Stop, regs Registers) {
+	if s.prevRegs != nil {
+		st.Changed = diffRegs(*s.prevRegs, regs)
+	}
+	if st.HasCycles && s.havePrev && st.Cycles >= s.prevCycles {
+		st.CyclesSince = st.Cycles - s.prevCycles
+	}
+	if st.HasCycles {
+		s.prevCycles, s.havePrev = st.Cycles, true
+	}
+	r := regs
+	s.baseRegs = s.prevRegs
+	s.prevRegs = &r
+	s.last = st
+}
+
+func diffRegs(a, b Registers) RegChanged {
+	return RegChanged{
+		A: a.A != b.A, X: a.X != b.X, Y: a.Y != b.Y, SP: a.SP != b.SP, PC: a.PC != b.PC,
+		Flags: a.P ^ b.P,
+	}
+}
+
+// publishInitialStop records the stop of a session attached to a halted CPU.
+func (s *Session) publishInitialStop(ctx context.Context) error {
+	cctx, cancel := s.callCtx(ctx)
+	defer cancel()
+	raw, err := s.b.c.Registers(cctx, binmon.MemMain)
+	if err != nil {
+		return err
+	}
+	regs, err := s.b.regs.convert(raw)
+	if err != nil {
+		return err
+	}
+	st := s.buildStop(ctx, s.b, regs, decision{reason: ReasonPause})
+	s.mu.Lock()
+	s.seq++
+	st.Seq = s.seq
+	s.finalizeStopLocked(st, regs)
+	s.mu.Unlock()
+	return nil
+}
+
+// programStarted installs the watchpoints that waited for the program start
+// and forgets the start checkpoint.
+func (s *Session) programStarted(ctx context.Context, c *binmon.Client) {
+	s.mu.Lock()
+	n := s.startCP
+	s.startCP, s.startWait, s.startStop = 0, false, false
+	if n != 0 {
+		delete(s.cps, n)
+	}
+	var pts []*point
+	for _, p := range s.points {
+		if p.Kind == PointWatch && !p.installed {
+			pts = append(pts, p)
+		}
+	}
+	s.mu.Unlock()
+	if n != 0 {
+		_ = c.CheckpointDelete(ctx, n)
+	}
+	for _, p := range pts {
+		if err := s.install(ctx, c, p); err != nil {
+			s.report(fmt.Errorf("watchpoint %d: %w", p.ID, err))
+			continue
+		}
+		s.registerOwners(p)
+	}
+}
+
+// isJAM reports whether op is one of the twelve opcodes that lock the CPU.
+func isJAM(op byte) bool {
+	switch op {
+	case 0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2:
+		return true
+	}
+	return false
+}

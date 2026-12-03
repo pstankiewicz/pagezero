@@ -31,6 +31,15 @@ License.
   `c64_asm/disasm.py`, extended to all 256 opcodes; the tests in
   `opcodes_test.go` and `disasm_test.go` include cases ported from
   `tests/c64_asm/test_opcodes_map.py` and `test_debug_parts.py`.
+- Ported (phase F1): `internal/debugger` and the command layer of
+  `internal/vice/binmon` follow `c64_asm/debugger.py`, `vicemon.py`,
+  `server.py` and `textmon.py` (checkpoint handling, client-side ignore
+  counts, the BASIC line hook at `$A7D8` and error hook at `$A437`,
+  watchpoints held back until the program start, the stopwatch read from the
+  text monitor). Some test cases (condition validation, hit counting, run to
+  cursor, BASIC line breakpoints, re-applying checkpoints on a new VICE, stopwatch
+  parsing, JAM) are ported from `tests/c64_asm/test_debug_pro.py` and the
+  real-VICE tests; the test files say so in their headers.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are

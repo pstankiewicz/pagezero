@@ -1,0 +1,575 @@
+// Package debugger is a UI-independent debugger session on top of the VICE
+// binary monitor (internal/vice/binmon).
+//
+// The session is a state machine fed by VICE's own events; nothing polls
+// while the program runs. The CPU is either Running, Stopped (VICE's monitor
+// holds it and the inspection calls work), or the emulator has Exited. Every
+// stop carries the reason, the registers, which of them changed since the
+// previous stop, the source line of PC and, if a text monitor is configured,
+// the cycles since the previous stop.
+//
+// All methods are safe for concurrent use; those that talk to VICE are
+// serialised, and the ones that need the CPU halted (adding a breakpoint
+// while the program runs, reading memory of a running program) pause it for
+// the duration of the command and let it go again: VICE's monitor cannot
+// answer a command without stopping the CPU. That costs a blip of emulation
+// time per call, so a UI should prefer to inspect a stopped program.
+//
+// Facts about VICE 3.10 that shaped the design (measured, see the tests):
+//   - any command sent while the CPU runs stops it (a stopped event follows);
+//   - a checkpoint hit arrives as checkpoint info, registers, stopped, in
+//     that order; VICE stops after a load/store watched address and before an
+//     executed one;
+//   - the binary monitor has no ignore counts and its "temporary" checkpoints
+//     did not stop reliably, so ignore counts are counted here and one-shot
+//     checkpoints are deleted here;
+//   - a condition joined with && needs parentheses around each comparison.
+//
+// The mapping of source lines to addresses is not in this package: callers
+// supply a [Lines].
+//
+// Parts of the design (the BASIC hook at $A7D8 and the error hook at $A437,
+// client-side ignore counts, watchpoints waiting for the program start,
+// reading the cycle counter from the text monitor) follow the debugger of the
+// C64 Studio plugin, which is MIT licensed; see THIRD_PARTY_NOTICES.md. The
+// tests ported from the plugin say so in their header.
+package debugger
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"pagezero/internal/vice/binmon"
+)
+
+// Clock reads the machine's cycle counter. VICE's binary monitor has no total
+// cycle count, only the raster position, so the counter comes from the text
+// monitor (see [NewTextClock]).
+//
+// Caveat, measured with VICE 3.10: a text monitor command makes VICE run the
+// CPU on, so a reading taken at a stop releases the stop. The cycle fields of
+// a Stop are therefore unreliable with the text-monitor clock; a Clock that
+// does not disturb the CPU is needed for them to mean something.
+type Clock interface {
+	Cycles(ctx context.Context) (uint64, error)
+}
+
+// Options configure a session. The zero value works.
+type Options struct {
+	// Lines maps source lines to addresses. Optional: without it breakpoints
+	// are set by address and stops carry no source position.
+	Lines Lines
+	// BasicLines maps source lines to BASIC line numbers (and back) for a
+	// BASIC program, with numbers where Lines has addresses. Optional.
+	BasicLines Lines
+	// Decoder gives instruction lengths for step over. Default: [DefaultDecoder].
+	Decoder Decoder
+	// Clock supplies the cycle counter; optional.
+	Clock Clock
+	// RasterLine is the line "step one frame" runs to; default 0.
+	RasterLine int
+	// CallTimeout bounds each command to VICE; default 5 s.
+	CallTimeout time.Duration
+	// Halted says the monitor holds the CPU already when the session is
+	// attached; the session starts Stopped.
+	Halted bool
+}
+
+// Session is a debugging session on one VICE instance.
+type Session struct {
+	opt Options
+
+	opMu sync.Mutex // serialises operations that talk to VICE
+
+	mu         sync.Mutex
+	b          *binding
+	state      State
+	cpuHalted  bool // the monitor holds the CPU (a public stop, or an internal hold)
+	wantHold   bool
+	startStop  bool // stop when the program reaches its start
+	staleTemps []uint32
+	haltWake   chan struct{} // closed when the CPU halts
+	changed    chan struct{} // closed on every state change
+	last       *Stop
+	prevRegs   *Registers
+	baseRegs   *Registers // registers of the stop before the last
+	prevCycles uint64
+	havePrev   bool
+	seq        uint64
+	op         *operation
+	points     map[int]*point
+	nextID     int
+	cps        map[uint32]cpOwner
+	irq        interruptState
+	basicErr   *basicErrState
+	startAddr  uint16
+	startCP    uint32
+	startWait  bool // watchpoints wait for the program start
+	cache      memCache
+	exitErr    error
+
+	events *pump
+	done   chan struct{}
+	closed bool
+}
+
+// binding is the connection to one VICE.
+type binding struct {
+	c      *binmon.Client
+	regs   regMap
+	banks  map[string]uint16
+	ver    binmon.Version
+	loopCh chan struct{} // closed when its event loop has ended
+	detach atomic.Bool   // the loop must not report the end of the connection
+
+	// owned by the event loop
+	pendingHits []binmon.Checkpoint
+	pendingRegs []binmon.RegisterValue
+}
+
+// Attach starts a session on a connected monitor. The emulator is assumed to
+// run (the launcher lets it go), unless opt.Halted. Events that VICE sent
+// before the call (the stops and resumes of its start-up) are discarded.
+func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error) {
+	if c == nil {
+		return nil, errors.New("debugger: nil client")
+	}
+	if opt.Decoder == nil {
+		opt.Decoder = DefaultDecoder{}
+	}
+	if opt.CallTimeout <= 0 {
+		opt.CallTimeout = 5 * time.Second
+	}
+	s := &Session{
+		opt:      opt,
+		points:   map[int]*point{},
+		cps:      map[uint32]cpOwner{},
+		haltWake: make(chan struct{}),
+		changed:  make(chan struct{}),
+		done:     make(chan struct{}),
+		events:   newPump(),
+		nextID:   1,
+		cache:    memCache{pages: map[cacheKey][]byte{}},
+	}
+	b, err := s.bind(ctx, c, opt.Halted)
+	if err != nil {
+		return nil, err
+	}
+	s.b = b
+	if opt.Halted {
+		s.cpuHalted = true
+		s.state = Stopped
+		if err := s.publishInitialStop(ctx); err != nil {
+			return nil, err
+		}
+	}
+	go s.loop(b)
+	return s, nil
+}
+
+// bind queries what the session needs to know about VICE. The first command
+// halts a running CPU, so unless the CPU was meant to stay halted it is let
+// go again, and the stops and resumes this caused are discarded.
+func (s *Session) bind(ctx context.Context, c *binmon.Client, halted bool) (*binding, error) {
+	b := &binding{c: c, loopCh: make(chan struct{})}
+	ctx, cancel := context.WithTimeout(ctx, 3*s.opt.CallTimeout)
+	defer cancel()
+	meta, err := c.RegistersAvailable(ctx, binmon.MemMain)
+	if err != nil {
+		return nil, fmt.Errorf("debugger: registers: %w", err)
+	}
+	if b.regs, err = newRegMap(meta); err != nil {
+		return nil, err
+	}
+	banks, err := c.BanksAvailable(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("debugger: banks: %w", err)
+	}
+	b.banks = map[string]uint16{}
+	for _, bk := range banks {
+		if _, dup := b.banks[bk.Name]; !dup {
+			b.banks[bk.Name] = bk.ID
+		}
+	}
+	if v, err := c.ViceInfo(ctx); err == nil { // informational only
+		b.ver = v
+	}
+	if !halted {
+		if err := c.Resume(ctx); err != nil {
+			return nil, fmt.Errorf("debugger: resuming: %w", err)
+		}
+	}
+	drain(c)
+	return b, nil
+}
+
+// drain discards queued events.
+func drain(c *binmon.Client) {
+	for {
+		select {
+		case _, ok := <-c.Events():
+			if !ok {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
+// Events delivers state changes, logpoint output and non-fatal errors in
+// order. The channel is closed by [Session.Close]; an EventExited does not
+// close it, because [Session.Rebind] can attach the session to a new VICE.
+// If the consumer lags by more than 4096 events the oldest are dropped.
+func (s *Session) Events() <-chan Event { return s.events.out }
+
+// Done is closed by Close.
+func (s *Session) Done() <-chan struct{} { return s.done }
+
+// State is the current state.
+func (s *Session) State() State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state
+}
+
+// LastStop returns the most recent stop (nil before the first), also while
+// the program runs again.
+func (s *Session) LastStop() *Stop {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
+}
+
+// Version is the VICE version, when it answered.
+func (s *Session) Version() binmon.Version {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.ver
+}
+
+// Close ends the session; the emulator keeps running and the connection stays
+// open (they belong to the launcher).
+func (s *Session) Close() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.closed = true
+	b := s.b
+	if s.state != Exited {
+		s.state = Exited
+	}
+	s.mu.Unlock()
+	b.detach.Store(true)
+	s.finish()
+	s.events.abort()
+}
+
+func (s *Session) finish() {
+	select {
+	case <-s.done:
+		return
+	default:
+		close(s.done)
+	}
+	s.events.close()
+	s.broadcast()
+}
+
+// broadcast wakes everything that waits for a change of state.
+func (s *Session) broadcast() {
+	s.mu.Lock()
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.mu.Unlock()
+}
+
+// WaitStopped blocks until the program is stopped and returns the stop. It
+// returns at once when it is stopped already.
+func (s *Session) WaitStopped(ctx context.Context) (*Stop, error) {
+	for {
+		s.mu.Lock()
+		st, ch, last := s.state, s.changed, s.last
+		err := s.exitErr
+		s.mu.Unlock()
+		switch st {
+		case Stopped:
+			return last, nil
+		case Exited:
+			if err == nil {
+				err = ErrExited
+			}
+			return nil, err
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (s *Session) emit(ev Event) { s.events.push(ev) }
+
+func (s *Session) report(err error) {
+	s.emit(Event{Kind: EventError, State: s.State(), Err: err})
+}
+
+func (s *Session) callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, s.opt.CallTimeout)
+}
+
+func (s *Session) client() *binmon.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.c
+}
+
+// ---- holding the CPU ----
+
+// hold makes sure the monitor holds the CPU and returns the function that
+// lets it go again (a no-op when the program was stopped already, or when a
+// real stop happened meanwhile). The caller holds opMu.
+func (s *Session) hold(ctx context.Context) (release func(), err error) {
+	noop := func() {}
+	for attempt := 0; ; attempt++ {
+		s.mu.Lock()
+		switch {
+		case s.state == Exited:
+			s.mu.Unlock()
+			return noop, ErrExited
+		case s.cpuHalted:
+			wasStopped := s.state == Stopped
+			s.mu.Unlock()
+			if wasStopped {
+				return noop, nil
+			}
+			return s.releaseFunc(), nil
+		}
+		if attempt >= 20 {
+			s.wantHold = false
+			s.mu.Unlock()
+			return noop, errors.New("debugger: VICE does not stop")
+		}
+		s.wantHold = true
+		wake := s.haltWake
+		c := s.b.c
+		s.mu.Unlock()
+
+		cctx, cancel := s.callCtx(ctx)
+		err := c.Ping(cctx) // any command halts a running CPU
+		cancel()
+		if err != nil {
+			s.clearWant()
+			return noop, err
+		}
+		select {
+		case <-wake:
+		case <-time.After(250 * time.Millisecond):
+			continue // the stop may have raced the ping: ask again
+		case <-ctx.Done():
+			s.clearWant()
+			return noop, ctx.Err()
+		}
+		s.mu.Lock()
+		s.wantHold = false
+		halted, wasStopped := s.cpuHalted, s.state == Stopped
+		s.mu.Unlock()
+		if !halted {
+			continue
+		}
+		if wasStopped {
+			return noop, nil
+		}
+		return s.releaseFunc(), nil
+	}
+}
+
+func (s *Session) clearWant() {
+	s.mu.Lock()
+	s.wantHold = false
+	s.mu.Unlock()
+}
+
+// releaseFunc lets the CPU go after an internal hold, unless a public stop
+// has happened since.
+func (s *Session) releaseFunc() func() {
+	return func() {
+		s.mu.Lock()
+		if s.state != Running || !s.cpuHalted {
+			s.mu.Unlock()
+			return
+		}
+		s.cpuHalted = false
+		c := s.b.c
+		s.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
+		defer cancel()
+		if err := c.Resume(ctx); err != nil {
+			s.report(err)
+		}
+	}
+}
+
+// halted returns a client for a command that needs the CPU halted, pausing a
+// running program for the command's duration. The caller holds opMu and must
+// call release when done.
+func (s *Session) halted(ctx context.Context) (c *binmon.Client, release func(), err error) {
+	release, err = s.hold(ctx)
+	if err != nil {
+		return nil, release, err
+	}
+	return s.client(), release, nil
+}
+
+// ---- the event loop ----
+
+func (s *Session) loop(b *binding) {
+	defer close(b.loopCh)
+	for m := range b.c.Events() {
+		ev, err := binmon.DecodeEvent(m)
+		if err != nil {
+			s.report(err)
+			continue
+		}
+		switch e := ev.(type) {
+		case binmon.CheckpointHit:
+			if e.Checkpoint.Hit {
+				b.pendingHits = append(b.pendingHits, e.Checkpoint)
+				if len(b.pendingHits) > 1024 {
+					b.pendingHits = b.pendingHits[1:]
+				}
+			}
+		case binmon.RegistersEvent:
+			b.pendingRegs = e.Registers
+		case binmon.Jam:
+			s.onStopped(b, e.PC, true)
+		case binmon.Stopped:
+			s.onStopped(b, e.PC, false)
+		case binmon.Resumed:
+			s.onResumed(b)
+		}
+	}
+	if b.detach.Load() {
+		return
+	}
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	if closed {
+		return
+	}
+	err := b.c.Err()
+	s.mu.Lock()
+	if b != s.b {
+		s.mu.Unlock()
+		return
+	}
+	s.state = Exited
+	s.cpuHalted = false
+	s.op = nil
+	s.exitErr = err
+	s.closeWakeLocked()
+	s.mu.Unlock()
+	s.broadcast()
+	// The session stays usable for Rebind; the event channel closes on Close.
+	s.emit(Event{Kind: EventExited, State: Exited, Err: err})
+}
+
+func (s *Session) onResumed(b *binding) {
+	s.mu.Lock()
+	if b != s.b || s.state == Exited || !s.cpuHalted {
+		s.mu.Unlock()
+		return
+	}
+	s.cpuHalted = false
+	external := s.state == Stopped
+	if external { // something outside the session resumed the CPU
+		s.state = Running
+		s.cache.invalidate()
+		s.op = nil
+	}
+	s.mu.Unlock()
+	if external {
+		s.broadcast()
+		s.emit(Event{Kind: EventResumed, State: Running})
+	}
+}
+
+// ---- the event pump ----
+
+type pump struct {
+	mu      sync.Mutex
+	cond    *sync.Cond
+	q       []Event
+	closed  bool
+	out     chan Event
+	stopped chan struct{}
+	once    sync.Once
+}
+
+const maxQueued = 4096
+
+func newPump() *pump {
+	p := &pump{out: make(chan Event, 64), stopped: make(chan struct{})}
+	p.cond = sync.NewCond(&p.mu)
+	go p.run()
+	return p
+}
+
+func (p *pump) push(ev Event) {
+	p.mu.Lock()
+	if !p.closed {
+		if len(p.q) >= maxQueued {
+			p.q = p.q[1:]
+		}
+		p.q = append(p.q, ev)
+		p.cond.Signal()
+	}
+	p.mu.Unlock()
+}
+
+func (p *pump) close() {
+	p.mu.Lock()
+	p.closed = true
+	p.cond.Broadcast()
+	p.mu.Unlock()
+}
+
+// abort stops delivering: a consumer that has gone away must not keep the
+// goroutine alive.
+func (p *pump) abort() {
+	p.close()
+	p.once.Do(func() { close(p.stopped) })
+}
+
+func (p *pump) run() {
+	defer close(p.out)
+	for {
+		p.mu.Lock()
+		for len(p.q) == 0 && !p.closed {
+			p.cond.Wait()
+		}
+		if len(p.q) == 0 {
+			p.mu.Unlock()
+			return
+		}
+		ev := p.q[0]
+		p.q = p.q[1:]
+		p.mu.Unlock()
+		select {
+		case p.out <- ev:
+		case <-p.stopped:
+			return
+		}
+	}
+}
