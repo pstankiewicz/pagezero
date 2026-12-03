@@ -3,6 +3,7 @@ package debugger
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -14,9 +15,9 @@ import (
 
 // TextMonitor reads the CPU history from VICE's text monitor. Start VICE with
 // the text monitor on a loopback port (vice.Config.TextMonitor) and pass its
-// address to [NewTextMonitor]. See the comment on [MaxHistory] in history.go
-// for how VICE behaves; the short version is that the connection must stay
-// open (closing it lets the CPU run) and that nothing may be sent while the
+// address to [NewTextMonitor]. See the comment at the top of history.go for
+// how VICE behaves; the short version is that the connection must stay open
+// (closing it lets the CPU run) and that nothing may be sent while the
 // program runs.
 type TextMonitor struct {
 	addr string
@@ -59,13 +60,15 @@ const (
 	historyTimeout = 4 * time.Second
 	// A history of MaxHistory lines is about 80 KiB.
 	historyReadMax = maxHistoryText + 4096
+	stopwatchMax   = 1 << 16
 )
 
-// ReadHistory asks for the last n instructions. The program must be
-// stopped. It first reads the stopwatch, which drops whatever VICE wrote
-// unasked (the stop banner) and says when the CPU stood, then asks for the
-// history and the stopwatch again in one go. The text between the two
-// stopwatch answers is the history.
+// ReadHistory asks for the last n instructions. The program must be stopped.
+// It reads the stopwatch first, which drops whatever VICE wrote unasked (the
+// stop banner) and says where the CPU stood, then asks for the history, then
+// reads the stopwatch again. The commands go one at a time: VICE's text
+// monitor does not answer a second command that arrives in the same segment
+// as the first.
 func (m *TextMonitor) ReadHistory(ctx context.Context, n int) (HistoryText, error) {
 	if n < 1 || n > MaxHistory {
 		return HistoryText{}, fmt.Errorf("debugger: history length %d is not between 1 and %d", n, MaxHistory)
@@ -103,42 +106,58 @@ func (m *TextMonitor) exchange(ctx context.Context, deadline time.Time, n int) (
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
 	defer stop()
 
-	if _, err := conn.Write([]byte("stopwatch\n")); err != nil {
-		return HistoryText{}, err
-	}
-	ans, err := readAnswer(conn, 1<<16)
+	before, err := stopwatchAt(conn)
 	if err != nil {
 		return HistoryText{}, err
 	}
-	before, ok := parseStopwatch(ans)
-	if !ok {
-		return HistoryText{}, fmt.Errorf("debugger: no stopwatch in the text monitor's answer %q", truncate(ans, 200))
-	}
-
-	if _, err := conn.Write([]byte("chis " + strconv.Itoa(n) + "\nstopwatch\n")); err != nil {
+	if _, err := conn.Write([]byte("chis " + strconv.Itoa(n) + "\n")); err != nil {
 		return HistoryText{}, err
 	}
-	ans, err = readAnswer(conn, historyReadMax)
+	text, err := readUntilPrompt(conn, historyReadMax)
 	if err != nil {
 		return HistoryText{}, err
 	}
-	i := bytes.LastIndex(ans, []byte("Stopwatch:"))
-	after, ok := parseStopwatch(ans)
-	if i < 0 || !ok {
-		return HistoryText{}, fmt.Errorf("debugger: no stopwatch after the history: %q", truncate(ans, 200))
+	after, err := stopwatchAt(conn)
+	if err != nil {
+		return HistoryText{}, err
 	}
-	return HistoryText{Text: ans[:i], Before: before, After: after}, nil
+	return HistoryText{Text: text, Before: before, After: after}, nil
 }
 
-// readAnswer reads until the text has a stopwatch answer followed by the
-// monitor's prompt, or until max bytes (an error).
-func readAnswer(conn net.Conn, max int) ([]byte, error) {
+// stopwatchAt sends "stopwatch" and returns the cycles it reports. Whatever
+// the monitor wrote before the answer (the stop banner) is dropped.
+func stopwatchAt(conn net.Conn) (uint64, error) {
+	if _, err := conn.Write([]byte("stopwatch\n")); err != nil {
+		return 0, err
+	}
+	var ans []byte
+	buf := make([]byte, 8192)
+	for len(ans) <= stopwatchMax {
+		k, err := conn.Read(buf)
+		ans = append(ans, buf[:k]...)
+		if bytes.Contains(ans, []byte("Stopwatch:")) && textAnswered(ans) {
+			v, ok := parseStopwatch(ans)
+			if !ok {
+				return 0, fmt.Errorf("debugger: no stopwatch in the text monitor's answer %q", truncate(ans, 200))
+			}
+			return v, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	return 0, errors.New("debugger: the text monitor sent too much")
+}
+
+// readUntilPrompt reads the answer to a command: everything up to the
+// monitor's next prompt, which it keeps (the parser skips prompts).
+func readUntilPrompt(conn net.Conn, max int) ([]byte, error) {
 	var ans []byte
 	buf := make([]byte, 8192)
 	for len(ans) <= max {
 		k, err := conn.Read(buf)
 		ans = append(ans, buf[:k]...)
-		if bytes.Contains(ans, []byte("Stopwatch:")) && textAnswered(ans) {
+		if textAnswered(ans) {
 			return ans, nil
 		}
 		if err != nil {
