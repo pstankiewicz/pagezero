@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -56,6 +57,9 @@ type CompileRequest struct {
 type CompileResult struct {
 	Diagnostics []toolchain.Diagnostic
 	Artifacts   toolchain.Artifacts
+	// Debug is the debug information of the compiler's output (BASIC lines to
+	// source lines); nil when the compiler has none.
+	Debug *debuginfo.Info
 }
 
 // Options controls a build.
@@ -82,8 +86,14 @@ type Result struct {
 	Tool        string // assembler or compiler used
 	Diagnostics []toolchain.Diagnostic
 	Artifacts   toolchain.Artifacts
-	ToolOutput  string // raw output of the tools, bounded
-	Duration    time.Duration
+	// Debug is the address-to-source information of a successful build,
+	// read from what the tool wrote (listing, labels, debug file) or from the
+	// built-in compiler's line table; nil when the build failed or the tool
+	// gives none (DASM). Problems reading the tool's files are in
+	// Debug.Warnings.
+	Debug      *debuginfo.Info
+	ToolOutput string // raw output of the tools, bounded
+	Duration   time.Duration
 }
 
 // HasErrors reports whether any diagnostic is an error.
@@ -191,6 +201,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		res.Tool = string(lang)
 		res.Diagnostics = cr.Diagnostics
 		res.Artifacts = cr.Artifacts
+		res.Debug = cr.Debug
 	default:
 		if err := buildAsm(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
@@ -198,6 +209,12 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	}
 
 	finishOutput(res, output)
+	if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
+		res.Debug = debugInfoFor(p, toolchain.Kind(res.Tool), res.Artifacts, filepath.Dir(sources[0]))
+	}
+	if !res.OK {
+		res.Debug = nil
+	}
 	res.Duration = time.Since(start)
 	return res, nil
 }

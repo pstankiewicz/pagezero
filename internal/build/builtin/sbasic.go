@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"pagezero/internal/build"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/project"
@@ -79,7 +80,7 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		return res, err
 	}
 
-	prg, _, tdiags := basic.Tokenize([]byte(out.Text), basic.Options{LoadAddress: req.Machine.BasicStart})
+	prg, lines, tdiags := basic.Tokenize([]byte(out.Text), basic.Options{LoadAddress: req.Machine.BasicStart})
 	reported := map[string]bool{} // "file:line" of messages sbasic gave about line length
 	for _, d := range sdiags {
 		if d.Code == sbasic.CodeLong || d.Code == sbasic.CodeScreen {
@@ -111,6 +112,9 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		return res, err
 	}
 	res.Artifacts.PRG = req.Output
+	b := debuginfo.NewBuilder(build.DebugResolver(p, filepath.Dir(src)))
+	b.AddSBasic(&out, lines)
+	res.Debug = b.Info()
 	return res, nil
 }
 
