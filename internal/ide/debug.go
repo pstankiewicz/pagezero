@@ -142,10 +142,13 @@ func (d *Debug) start() {
 func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return DebugStatus{
+	ds := DebugStatus{
 		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs),
 		Timing: d.timing, Measure: d.meas,
 	}
+	// A result is fresh while the stop it ended at is the current one.
+	ds.Measure.Fresh = ds.Measure.Done && d.stop != nil && d.stop.Seq == ds.Measure.Seq
+	return ds
 }
 
 // Logs returns the logpoint output so far, oldest first.

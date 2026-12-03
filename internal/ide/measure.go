@@ -53,6 +53,10 @@ type MeasureState struct {
 	Cancelled bool
 	Err       string
 	Result    debugger.MeasureResult
+	// Seq is the stop the measurement ended at; Fresh is set while that is
+	// still the current stop, so a status line about it does not go stale.
+	Seq   uint64
+	Fresh bool
 }
 
 // Min, Avg and Max of the result as costs.
@@ -131,6 +135,9 @@ func (d *Debug) Measure(t MeasureTarget) {
 		cancelled := ctx.Err() != nil
 		cancel()
 		st := MeasureState{Target: t, Calls: calls, Done: true, Result: res, Cancelled: cancelled}
+		if l := d.sess.LastStop(); l != nil {
+			st.Seq = l.Seq
+		}
 		if err != nil && !cancelled {
 			st.Err = clip(err.Error())
 			if errors.Is(err, debugger.ErrUnsupported) {

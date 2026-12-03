@@ -31,7 +31,10 @@ func (s *state) dbgMessage() string {
 	if s.dbg.note != "" {
 		return s.dbg.note
 	}
-	return s.dbgStatus.Err
+	if s.dbgStatus.Err != "" {
+		return s.dbgStatus.Err
+	}
+	return s.measureText(s.dbgStatus, true)
 }
 
 // request says what the visible panels need at a stop.
@@ -216,7 +219,32 @@ func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 	if st := d.snapStop(); st != nil {
 		row++
 		pp.cols(pad, row, 0, s.stopText(st), colDim)
+		s.layoutStopwatch(pp, r, pad, row+1, st)
 	}
+}
+
+// layoutStopwatch draws the cycles since the previous stop in raster lines
+// and frames, and the button that resets the stopwatch.
+func (s *state) layoutStopwatch(pp *dockPainter, r image.Rectangle, pad, row int, st *debugger.Stop) {
+	d := s.dbg
+	if !st.HasCycles {
+		pp.cols(pad, row, 0, s.tr.T("dbg_stopwatch_none"), colDim)
+		return
+	}
+	if c, ok := s.dbgStatus.StopCost(); ok {
+		pp.cols(pad, row, 0, s.tr.TF("dbg_stopwatch_cycles", costData(c)), colText)
+		pp.cols(pad, row+1, 0, s.tr.TF("dbg_stopwatch_lines", costData(c)), colDim)
+	} else {
+		pp.cols(pad, row, 0, s.tr.TF("dbg_stopwatch_total", map[string]any{"Cycles": st.Cycles}), colDim)
+	}
+	reset := s.tr.T("dbg_btn_reset")
+	x := r.Dx() - pad - (len([]rune(reset)))*d.cw
+	pp.cols(0, row+1, (x)/d.cw, reset, colAccent)
+	pp.zone(image.Rect(x, (row+1)*d.rowH, x+len([]rune(reset))*d.cw, (row+2)*d.rowH), func() {
+		if dbg := s.ctl.Debug(); dbg != nil {
+			dbg.ResetStopwatch()
+		}
+	})
 }
 
 func (d *debugUI) snapStop() *debugger.Stop { return d.snap.Stop }
@@ -264,6 +292,8 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 			loc = f.File + ":" + strconv.Itoa(f.Line)
 		}
 		pp.cols(0, i, 12+len(name)+2, loc, colDim)
+		measure := s.tr.T("dbg_btn_measure")
+		mw := (len([]rune(measure)) + 1) * d.cw
 		if f.HasLine {
 			file, line := f.File, f.Line
 			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.showSource(file, line) })
@@ -271,7 +301,34 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 			pc := f.PC
 			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(pc) })
 		}
+		// One click measures the routine of the frame (a later zone wins).
+		addr := f.PC
+		if f.HasEntry {
+			addr = f.Entry
+		}
+		pp.cols(0, i, (r.Dx()-mw)/d.cw, measure, colAccent)
+		pp.zone(image.Rect(r.Dx()-mw, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.measureFrame(addr, f.HasEntry) })
 	}
+}
+
+// measureFrame measures the routine of a call-stack row. A frame whose entry
+// is known is measured from there; otherwise the routine that holds its
+// address.
+func (s *state) measureFrame(addr uint16, hasEntry bool) {
+	d := s.ctl.Debug()
+	if d == nil {
+		return
+	}
+	t, ok := ide.TargetAt(d.Info(), addr)
+	if hasEntry && (!ok || t.Entry != addr) {
+		// A routine the symbols do not know: measure from its entry, size unknown.
+		t, ok = ide.MeasureTarget{Name: "$" + hex4(addr), Entry: addr}, true
+	}
+	if !ok {
+		s.status = s.tr.T("status_measure_no_target")
+		return
+	}
+	s.startMeasure(t)
 }
 
 // gotoDisasm shows the disassembly tab. It follows PC; an address of another

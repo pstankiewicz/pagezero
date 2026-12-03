@@ -26,6 +26,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdRunToCursor, s.runToCursor)
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
+	s.registerMeasureCommands()
 }
 
 // withDebug runs a command of the debug session; without one it does nothing.
@@ -179,6 +180,11 @@ func (s *state) pollDebug() {
 		}
 	}
 	state := int(ds.State)
+	if ds.Measure.Running {
+		// The program stops and goes again many times by itself; the panels
+		// catch up when the measurement ends.
+		return
+	}
 	if ds.Gen != d.gen || state != d.state {
 		d.gen, d.state = ds.Gen, state
 		if ds.Stopped() {
@@ -296,6 +302,9 @@ func (s *state) reasonText(r debugger.Reason) string {
 
 // describeDebug is the status bar text of a debug session.
 func (s *state) describeDebug(ds ide.DebugStatus) string {
+	if m := s.measureText(ds, false); m != "" {
+		return m
+	}
 	switch ds.State {
 	case debugger.Running:
 		return s.tr.T("status_debug_running")
@@ -312,7 +321,7 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 			return s.tr.TF("status_debug_basic_error", map[string]any{"Text": st.BasicText, "Line": st.BasicLine})
 		}
 		return s.tr.TF("status_debug_stopped", map[string]any{
-			"Reason": s.reasonText(st.Reason), "PC": hex4(st.PC), "Where": where,
+			"Reason": s.reasonText(st.Reason), "PC": hex4(st.PC), "Where": where + s.deltaText(ds),
 		})
 	}
 	return s.tr.T("status_vice_exited")
