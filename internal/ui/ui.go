@@ -52,6 +52,12 @@ type openDoc struct {
 	relProj      *project.Project
 }
 
+// Default window size in dp.
+const (
+	windowWidthDp  = 1024
+	windowHeightDp = 720
+)
+
 // state is the window's UI state.
 type state struct {
 	tr *i18n.Localizer
@@ -133,6 +139,14 @@ func Run(w *app.Window, opts Options) error {
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
+
+	// Title and size go in one Option call, before the window exists. On
+	// macOS every later Configure converts the stored pixel size back to
+	// points with the scale of whichever screen is "main" at that moment,
+	// so a second call made while another display has focus doubles the
+	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
+	s.title = s.windowTitle()
+	w.Option(app.Title(s.title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
 
 	var ops op.Ops
 	for {

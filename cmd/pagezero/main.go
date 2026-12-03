@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"gioui.org/app"
-	"gioui.org/unit"
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ui"
@@ -105,7 +104,6 @@ func main() {
 
 	go func() {
 		w := new(app.Window)
-		w.Option(app.Title(tr.T("window_title")), app.Size(unit.Dp(1024), unit.Dp(720)))
 		if err := ui.Run(w, opts); err != nil {
 			fmt.Fprintln(os.Stderr, "pagezero:", err)
 			ui.Exit(1)
