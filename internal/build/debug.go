@@ -1,0 +1,66 @@
+package build
+
+import (
+	"os"
+	"path/filepath"
+
+	"pagezero/internal/debuginfo"
+	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
+)
+
+// DebugResolver returns the debuginfo.Resolver for a project: file names in
+// tool output are taken relative to dir (the folder the tool ran in), must lie
+// inside the project, and must be regular files there (symbolic links
+// resolved), which leaves out library modules named in a debug file.
+func DebugResolver(p *project.Project, dir string) debuginfo.Resolver {
+	return debuginfo.Resolver{
+		Root:     p.Root,
+		Dir:      dir,
+		FoldCase: project.FoldCase(),
+		Exists: func(rel string) bool {
+			abs, err := p.Resolve(rel)
+			if err != nil {
+				return false
+			}
+			st, err := os.Stat(abs)
+			return err == nil && st.Mode().IsRegular()
+		},
+	}
+}
+
+// debugInfoFor reads the listing, label and debug files the assembler left
+// next to the output into one debuginfo.Info. It returns nil for an
+// assembler that writes none the loaders know (DASM). Files that are missing
+// or unreadable become warnings in the Info.
+func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts, dir string) *debuginfo.Info {
+	type load struct {
+		format debuginfo.Format
+		path   string
+	}
+	var loads []load
+	switch kind {
+	case toolchain.ACME:
+		loads = []load{{debuginfo.ACMEReport, a.Listing}, {debuginfo.VICELabels, a.Labels}}
+	case toolchain.Tass64:
+		loads = []load{{debuginfo.Tass64Listing, a.Listing}, {debuginfo.VICELabels, a.Labels}}
+	case toolchain.KickAss:
+		loads = []load{{debuginfo.KickDebugDump, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
+	case toolchain.CA65:
+		loads = []load{{debuginfo.Ld65DbgFile, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
+	default:
+		return nil
+	}
+	b := debuginfo.NewBuilder(DebugResolver(p, dir))
+	for _, l := range loads {
+		if l.path == "" {
+			continue // the profile did not ask for this file
+		}
+		if err := confine(p, l.path); err != nil {
+			b.Warn(filepath.Base(l.path) + ": " + err.Error())
+			continue
+		}
+		b.LoadFile(l.format, l.path) // a failure is a warning in the Info
+	}
+	return b.Info()
+}

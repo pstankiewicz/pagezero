@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 
 	"pagezero/internal/build"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
@@ -105,7 +106,7 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	}
 	rel, _ := req.Project.Rel(src)
 
-	prg, _, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart})
+	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart})
 	for _, d := range diags {
 		td := toolchain.Diagnostic{
 			File: rel, Line: d.Line + 1, Col: d.Col + 1,
@@ -132,6 +133,9 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 		return res, err
 	}
 	res.Artifacts.PRG = req.Output
+	b := debuginfo.NewBuilder(build.DebugResolver(req.Project, filepath.Dir(src)))
+	b.AddBasic(src, lines)
+	res.Debug = b.Info()
 	return res, nil
 }
 
