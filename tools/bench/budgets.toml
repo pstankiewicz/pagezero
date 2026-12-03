@@ -23,6 +23,15 @@ idle_cpu_percent = 0.5
 # 1 fps timer, goes over this.
 idle_fps = 0.5
 
+# Open a generated 1 MB assembly file and colour all of it, ms (median).
+open_1mb_ms = 100
+
+# Key to frame: from applying a typed character in the middle of a 1 MB
+# file to the end of the frame that shows it, 99th percentile, ms. This
+# leaves out the OS input path and the compositor, which PageZero cannot
+# change.
+key_p99_ms = 8
+
 # Overrides per CI runner (the matrix name in .github/workflows/ci.yml).
 # Only for runners whose hardware cannot meet the base budget; every
 # override needs a reason.

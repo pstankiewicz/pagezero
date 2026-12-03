@@ -31,6 +31,8 @@ type budgets struct {
 	BinaryMB       float64 `toml:"binary_mb"`
 	IdleCPUPercent float64 `toml:"idle_cpu_percent"`
 	IdleFPS        float64 `toml:"idle_fps"`
+	Open1MBMS      float64 `toml:"open_1mb_ms"`
+	KeyP99MS       float64 `toml:"key_p99_ms"`
 }
 
 // budgetFile is budgets.toml: the base budgets plus optional overrides per
@@ -47,16 +49,23 @@ type override struct {
 	BinaryMB       *float64 `toml:"binary_mb"`
 	IdleCPUPercent *float64 `toml:"idle_cpu_percent"`
 	IdleFPS        *float64 `toml:"idle_fps"`
+	Open1MBMS      *float64 `toml:"open_1mb_ms"`
+	KeyP99MS       *float64 `toml:"key_p99_ms"`
 	Reason         string   `toml:"reason"`
 }
 
 // report mirrors internal/ui.Report.
 type report struct {
 	FirstFrameMS float64 `json:"first_frame_ms"`
+	OpenMS       float64 `json:"open_ms"`
 	MemoryBytes  int64   `json:"memory_bytes"`
 	IdleMS       float64 `json:"idle_ms"`
 	IdleCPUMS    float64 `json:"idle_cpu_ms"`
 	IdleFrames   int64   `json:"idle_frames"`
+	Keys         int     `json:"keys"`
+	KeyP50MS     float64 `json:"key_p50_ms"`
+	KeyP99MS     float64 `json:"key_p99_ms"`
+	KeyMaxMS     float64 `json:"key_max_ms"`
 	ProcessCPUMS float64 `json:"process_cpu_ms"`
 	GoVersion    string  `json:"go_version"`
 }
@@ -75,13 +84,14 @@ func main() {
 	budgetFile := flag.String("budgets", filepath.Join("tools", "bench", "budgets.toml"), "budget file")
 	runs := flag.Int("runs", 10, "cold-start runs (the median counts)")
 	idle := flag.Duration("idle", 10*time.Second, "idle window to measure")
+	keys := flag.Int("keys", 200, "synthetic keystrokes for the key-to-frame latency")
 	timeout := flag.Duration("timeout", 60*time.Second, "time limit for one run of the executable")
 	out := flag.String("out", "", "write results as JSON to this file")
 	runner := flag.String("runner", "", "CI runner name; selects [runner.NAME] overrides in the budget file")
 	enforce := flag.Bool("enforce", true, "exit with status 1 when a budget is exceeded")
 	flag.Parse()
 
-	if *bin == "" || *runs < 1 || *idle <= 0 {
+	if *bin == "" || *runs < 1 || *idle <= 0 || *keys < 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -123,6 +133,29 @@ func main() {
 	add("RAM, no project", float64(peak)/(1<<20), b.RAMNoProjectMB, "MB")
 	add("idle CPU", 100*rep.IdleCPUMS/rep.IdleMS, b.IdleCPUPercent, "%")
 	add("idle frame rate", 1000*float64(rep.IdleFrames)/rep.IdleMS, b.IdleFPS, "fps")
+
+	// A generated 1 MB assembly file: open and fully colour it, then type
+	// in its middle.
+	big := filepath.Join(dir, "big.asm")
+	check(os.WriteFile(big, generateSource(1<<20), 0o644))
+	var opens []float64
+	for i := 0; i < 3; i++ {
+		rep, _, err := run(*bin, filepath.Join(dir, fmt.Sprintf("open-%d.json", i)), *timeout, "-bench-startup", big)
+		check(err)
+		if rep.OpenMS <= 0 {
+			check(errors.New("open run reported no open time"))
+		}
+		opens = append(opens, rep.OpenMS)
+	}
+	add("open 1 MB + colour (median)", median(opens), b.Open1MBMS, "ms")
+
+	rep, _, err = run(*bin, filepath.Join(dir, "keys.json"), *timeout+time.Duration(*keys)*100*time.Millisecond, fmt.Sprintf("-bench-keys=%d", *keys), big)
+	check(err)
+	if rep.Keys != *keys {
+		check(fmt.Errorf("key run reported %d keystrokes, want %d", rep.Keys, *keys))
+	}
+	add("key to frame p99, 1 MB file", rep.KeyP99MS, b.KeyP99MS, "ms")
+	fmt.Printf("key to frame: p50 %.2f ms, p99 %.2f ms, max %.2f ms\n", rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS)
 
 	failed := false
 	fmt.Printf("%-26s %10s %10s\n", "measure", "value", "budget")
@@ -184,6 +217,8 @@ func loadBudgets(path, runner string) (budgets, string, error) {
 		{&b.BinaryMB, o.BinaryMB},
 		{&b.IdleCPUPercent, o.IdleCPUPercent},
 		{&b.IdleFPS, o.IdleFPS},
+		{&b.Open1MBMS, o.Open1MBMS},
+		{&b.KeyP99MS, o.KeyP99MS},
 	} {
 		if p.src != nil {
 			*p.dst = *p.src
@@ -196,7 +231,8 @@ func loadBudgets(path, runner string) (budgets, string, error) {
 }
 
 func (b budgets) validate() error {
-	if b.StartupMS <= 0 || b.RAMNoProjectMB <= 0 || b.BinaryMB <= 0 || b.IdleCPUPercent < 0 || b.IdleFPS < 0 {
+	if b.StartupMS <= 0 || b.RAMNoProjectMB <= 0 || b.BinaryMB <= 0 || b.IdleCPUPercent < 0 || b.IdleFPS < 0 ||
+		b.Open1MBMS <= 0 || b.KeyP99MS <= 0 {
 		return errors.New("every budget must be set and positive")
 	}
 	return nil
@@ -204,11 +240,12 @@ func (b budgets) validate() error {
 
 // run starts the executable once in a bench mode and returns its report
 // and the wall time from start to exit in ms.
-func run(bin, reportPath string, timeout time.Duration, mode string) (report, float64, error) {
+func run(bin, reportPath string, timeout time.Duration, mode string, file ...string) (report, float64, error) {
 	var rep report
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, mode, "-bench-report="+reportPath, "-lang=en")
+	args := append([]string{mode, "-bench-report=" + reportPath, "-lang=en"}, file...)
+	cmd := exec.CommandContext(ctx, bin, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 64 << 10}
 	t0 := time.Now()
@@ -244,7 +281,8 @@ func readReport(path string) (report, error) {
 	if err := dec.Decode(&rep); err != nil {
 		return rep, fmt.Errorf("%s: %w", path, err)
 	}
-	for _, v := range []float64{rep.FirstFrameMS, rep.IdleMS, rep.IdleCPUMS, rep.ProcessCPUMS, float64(rep.MemoryBytes), float64(rep.IdleFrames)} {
+	for _, v := range []float64{rep.FirstFrameMS, rep.OpenMS, rep.IdleMS, rep.IdleCPUMS, rep.ProcessCPUMS,
+		float64(rep.MemoryBytes), float64(rep.IdleFrames), float64(rep.Keys), rep.KeyP50MS, rep.KeyP99MS, rep.KeyMaxMS} {
 		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 			return rep, fmt.Errorf("%s: invalid value in report", path)
 		}
