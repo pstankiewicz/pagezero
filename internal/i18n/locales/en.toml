@@ -1,0 +1,3 @@
+# English: the base language. Every message ID must exist here.
+window_title = "PageZero"
+status_no_project = "No project open."

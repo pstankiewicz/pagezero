@@ -1,0 +1,6 @@
+/dist/
+/bench-results/
+*.exe
+*.test
+*.prof
+.DS_Store

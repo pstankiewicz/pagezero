@@ -18,7 +18,21 @@ editor.
 
 ## Status
 
-Specification only. No application code yet.
+Phase F0, milestone M0: an empty window, translations (English and
+Polish), CI on Windows, Linux and macOS, and the budget harness. Nothing
+usable yet.
+
+## Building
+
+Go (the version in `go.mod`) is required. Gio needs a C compiler on macOS
+and Linux, and on Linux the Wayland/X11/Vulkan development packages listed
+in `.github/workflows/ci.yml`.
+
+```sh
+go build -o dist/pagezero ./cmd/pagezero
+go test ./...
+go run ./tools/bench -bin dist/pagezero   # light-weight budgets
+```
 
 The full specification (in Polish, version 1.0) is in
 [`docs/spec-pl.md`](docs/spec-pl.md).
