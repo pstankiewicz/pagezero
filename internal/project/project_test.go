@@ -188,10 +188,18 @@ func TestSymlinkEscape(t *testing.T) {
 }
 
 func TestWithinFold(t *testing.T) {
-	if !within("/Proj", "/proj/src", true) || within("/Proj", "/proj/src", false) {
+	base := t.TempDir()
+	root := filepath.Join(base, "Proj")
+	child := filepath.Join(base, "proj", "src")
+	if !within(root, child, true) {
 		t.Fatal("fold handling wrong")
 	}
-	if within("/proj", "/proj2/x", false) || within("/proj/a", "/proj", false) {
+	// filepath.Rel already compares case-insensitively on Windows, so only
+	// the case-sensitive systems can tell fold=false apart.
+	if runtime.GOOS != "windows" && within(root, child, false) {
+		t.Fatal("case ignored without fold")
+	}
+	if within(root, root+"2", false) || within(filepath.Join(root, "a"), root, false) {
 		t.Fatal("prefix confusion")
 	}
 }

@@ -1,6 +1,7 @@
 package toolchain
 
 import (
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -51,7 +52,10 @@ func (m Mapper) Map(name string) string {
 	}
 	p := filepath.Clean(name)
 	if !filepath.IsAbs(p) {
-		if m.Dir == "" {
+		// On Windows a path rooted without a drive ("\x", "/x") or with a
+		// drive but no root ("C:x") is not absolute; it must never be taken
+		// as relative to the tool's directory.
+		if m.Dir == "" || os.IsPathSeparator(p[0]) || filepath.VolumeName(p) != "" {
 			return ""
 		}
 		p = filepath.Join(m.Dir, p)
