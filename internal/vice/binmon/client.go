@@ -32,7 +32,7 @@ type Client struct {
 	wmu sync.Mutex // serialises writes
 
 	mu      sync.Mutex
-	pending map[uint32]chan Message
+	pending map[uint32]*waiter
 	nextID  uint32
 
 	events  chan Message
@@ -47,7 +47,7 @@ type Client struct {
 func NewClient(conn net.Conn) *Client {
 	c := &Client{
 		conn:    conn,
-		pending: make(map[uint32]chan Message),
+		pending: make(map[uint32]*waiter),
 		events:  make(chan Message, eventBuffer),
 		done:    make(chan struct{}),
 	}
@@ -66,13 +66,7 @@ func (c *Client) readLoop() {
 			return
 		}
 		if !m.IsEvent() {
-			c.mu.Lock()
-			ch, ok := c.pending[m.RequestID]
-			delete(c.pending, m.RequestID)
-			c.mu.Unlock()
-			if ok {
-				ch <- m // buffered, never blocks
-			}
+			c.deliver(m)
 			// A response nobody waits for any more (the call timed out)
 			// is dropped.
 			continue
@@ -116,27 +110,130 @@ func (c *Client) Close() error {
 	return err
 }
 
-func (c *Client) allocID() (uint32, chan Message, error) {
+// waiter is a call waiting for its response. A single-response call has a
+// channel of capacity one; a multi-response call (checkpoint list) gets every
+// message up to and including the one for which final is true.
+type waiter struct {
+	ch    chan Message
+	final func(Message) bool // nil: the first message is the last
+}
+
+// maxMulti bounds the messages a multi-response call collects.
+const maxMulti = 4096
+
+func (c *Client) deliver(m Message) {
+	c.mu.Lock()
+	w, ok := c.pending[m.RequestID]
+	if !ok {
+		c.mu.Unlock()
+		return
+	}
+	last := w.final == nil || w.final(m) || m.Error != ErrCodeOK
+	if last {
+		delete(c.pending, m.RequestID)
+	}
+	c.mu.Unlock()
+	select {
+	case w.ch <- m:
+	default:
+		// Too many messages for a call that never ends: give up on it.
+		c.mu.Lock()
+		delete(c.pending, m.RequestID)
+		c.mu.Unlock()
+		close(w.ch)
+		return
+	}
+	if last && w.final != nil {
+		close(w.ch)
+	}
+}
+
+func (c *Client) allocID(w *waiter) (uint32, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	select {
 	case <-c.done:
-		return 0, nil, c.Err()
+		return 0, c.Err()
 	default:
 	}
 	c.nextID++
 	if c.nextID == EventID || c.nextID == 0 {
 		c.nextID = 1
 	}
-	ch := make(chan Message, 1)
-	c.pending[c.nextID] = ch
-	return c.nextID, ch, nil
+	c.pending[c.nextID] = w
+	return c.nextID, nil
 }
 
 func (c *Client) forget(id uint32) {
 	c.mu.Lock()
 	delete(c.pending, id)
 	c.mu.Unlock()
+}
+
+// CallMulti is like [Client.Call] for a command that VICE answers with a
+// series of messages sharing the request id (checkpoint list). It returns
+// all of them, ending with the first one for which final is true; a message
+// with a non-zero error code ends the series and comes back as a
+// *[CommandError]. At most 4096 messages are collected.
+func (c *Client) CallMulti(ctx context.Context, cmd Command, body []byte, final func(Message) bool) ([]Message, error) {
+	if final == nil {
+		return nil, errors.New("binmon: CallMulti needs a final predicate")
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, DefaultCallTimeout)
+		defer cancel()
+	}
+	w := &waiter{ch: make(chan Message, maxMulti), final: final}
+	id, err := c.allocID(w)
+	if err != nil {
+		return nil, err
+	}
+	frame, err := EncodeRequest(id, cmd, body)
+	if err != nil {
+		c.forget(id)
+		return nil, err
+	}
+	if err := c.write(ctx, frame); err != nil {
+		c.forget(id)
+		return nil, err
+	}
+	var out []Message
+	for {
+		select {
+		case m, ok := <-w.ch:
+			if !ok {
+				if len(out) > 0 && (final(out[len(out)-1]) || out[len(out)-1].Error != ErrCodeOK) {
+					return finishMulti(cmd, out)
+				}
+				return nil, fmt.Errorf("binmon: command %#02x: more than %d responses", uint8(cmd), maxMulti)
+			}
+			out = append(out, m)
+		case <-c.done:
+			// Drain what arrived before the hang-up.
+			for {
+				select {
+				case m, ok := <-w.ch:
+					if !ok {
+						return finishMulti(cmd, out)
+					}
+					out = append(out, m)
+				default:
+					return nil, c.Err()
+				}
+			}
+		case <-ctx.Done():
+			c.forget(id)
+			return nil, fmt.Errorf("binmon: command %#02x: %w", uint8(cmd), ctx.Err())
+		}
+	}
+}
+
+func finishMulti(cmd Command, msgs []Message) ([]Message, error) {
+	if n := len(msgs); n > 0 && msgs[n-1].Error != ErrCodeOK {
+		return msgs, &CommandError{Command: cmd, Code: msgs[n-1].Error}
+	}
+	return msgs, nil
 }
 
 // Call sends one command and waits for its response. A response with a
@@ -148,10 +245,12 @@ func (c *Client) Call(ctx context.Context, cmd Command, body []byte) (Message, e
 		ctx, cancel = context.WithTimeout(ctx, DefaultCallTimeout)
 		defer cancel()
 	}
-	id, ch, err := c.allocID()
+	w := &waiter{ch: make(chan Message, 1)}
+	id, err := c.allocID(w)
 	if err != nil {
 		return Message{}, err
 	}
+	ch := w.ch
 	frame, err := EncodeRequest(id, cmd, body)
 	if err != nil {
 		c.forget(id)
