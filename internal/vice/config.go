@@ -58,6 +58,14 @@ type Config struct {
 	// option). The project file never supplies these.
 	ExtraArgs []string
 
+	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
+	// second free loopback port; [Session.TextAddr] is its address. Only the
+	// debugger wants it (for the CPU history, which the binary monitor
+	// lacks); a plain run leaves it off. Measured with VICE 3.10: a client
+	// that connects while the binary monitor holds the CPU does not release
+	// the stop, but one that disconnects does.
+	TextMonitor bool
+
 	// StartTimeout bounds the wait for the monitor to come up. Default 30 s.
 	StartTimeout time.Duration
 	// StopTimeout is how long [Session.Stop] waits for VICE to quit before
@@ -181,15 +189,20 @@ func (p Program) resolve() (Program, error) {
 //
 //	-binarymonitor -binarymonitoraddress ip4://127.0.0.1:PORT
 //	    the debugger channel; loopback only, port chosen by the IDE
+//	-remotemonitor -remotemonitoraddress ip4://127.0.0.1:PORT
+//	    the text monitor, only when Config.TextMonitor is set (debugging)
 //	-model c64|ntsc        video standard (sets the VIC-II and CIA variants too)
 //	+warp                  never start in warp
 //	-autostart-warp / +autostart-warp   warp while booting, or not
 //	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
 //	-sounddev NAME         only when asked (tests: dummy)
 //	-autostart FILE        the program
-func (c Config) args(port int, p Program) []string {
+func (c Config) args(port, textPort int, p Program) []string {
 	a := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+	}
+	if c.TextMonitor && textPort > 0 {
+		a = append(a, "-remotemonitor", "-remotemonitoraddress", "ip4://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(textPort)))
 	}
 	if c.SoundDevice != "" {
 		a = append(a, "-sounddev", c.SoundDevice)

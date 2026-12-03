@@ -25,7 +25,7 @@ func writeFile(t *testing.T, dir, name string) string {
 
 func TestArgs(t *testing.T) {
 	c := Config{SoundDevice: "dummy", ExtraArgs: []string{"-VICIIfilter", "0"}}
-	got := c.args(4711, Program{Path: "/my games/a.prg", Kind: KindPRG})
+	got := c.args(4711, 0, Program{Path: "/my games/a.prg", Kind: KindPRG})
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",
 		"-sounddev", "dummy",
@@ -39,7 +39,7 @@ func TestArgs(t *testing.T) {
 	}
 
 	c = Config{Video: NTSC, WarpUntilStart: true}
-	got = c.args(1, Program{Path: `C:\Users\me\my game.d64`, Kind: KindDisk})
+	got = c.args(1, 0, Program{Path: `C:\Users\me\my game.d64`, Kind: KindDisk})
 	want = []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:1",
 		"-model", "ntsc", "+warp", "-autostart-warp",
@@ -50,7 +50,7 @@ func TestArgs(t *testing.T) {
 	}
 
 	// No program: no autostart option at all.
-	if got := (Config{}).args(1, Program{}); slices.Contains(got, "-autostart") {
+	if got := (Config{}).args(1, 0, Program{}); slices.Contains(got, "-autostart") {
 		t.Fatalf("autostart without a program: %q", got)
 	}
 }

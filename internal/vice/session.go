@@ -40,6 +40,7 @@ var (
 type Session struct {
 	cmd    *exec.Cmd
 	addr   string
+	text   string // text monitor address; empty when not started
 	client *binmon.Client
 	out    *tail
 
@@ -132,8 +133,24 @@ func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 
+	textPort := 0
+	textAddr := ""
+	if cfg.TextMonitor {
+		// The probe's port is free again once closed, so a second probe can
+		// return the same one; ask again until they differ.
+		for i := 0; i < 8 && (textPort == 0 || textPort == port); i++ {
+			if textPort, err = freePort(); err != nil {
+				return nil, fmt.Errorf("vice: no free port: %w", err)
+			}
+		}
+		if textPort == port {
+			return nil, errors.New("vice: no second free port")
+		}
+		textAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(textPort))
+	}
+
 	out := &tail{}
-	cmd := exec.Command(cfg.Exe, cfg.args(port, prog)...)
+	cmd := exec.Command(cfg.Exe, cfg.args(port, textPort, prog)...)
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second
 	prepare(cmd)
@@ -141,6 +158,7 @@ func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 	s := &Session{
 		cmd:         cmd,
 		addr:        addr,
+		text:        textAddr,
 		out:         out,
 		stopTimeout: cfg.stopTimeout(),
 		exited:      make(chan struct{}),
@@ -210,6 +228,10 @@ func (s *Session) Client() *binmon.Client { return s.client }
 
 // Addr is the monitor address, 127.0.0.1:port.
 func (s *Session) Addr() string { return s.addr }
+
+// TextAddr is the text monitor address, 127.0.0.1:port, or "" when the
+// session was started without [Config.TextMonitor].
+func (s *Session) TextAddr() string { return s.text }
 
 // PID of the emulator process.
 func (s *Session) PID() int { return s.cmd.Process.Pid }
