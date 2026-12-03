@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
+	"pagezero/internal/debugger"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -53,6 +54,7 @@ type rig struct {
 	sessions chan *fakeSession
 	launchFn func(ctx context.Context) (Session, error) // overrides the default fake launch
 	buildFn  func(ctx context.Context) error            // runs before the real build
+	attachFn func(opt debugger.Options) (DebugSession, error)
 }
 
 func newRig(t *testing.T, files map[string]string, toml string) *rig {
@@ -97,6 +99,12 @@ func newRig(t *testing.T, files map[string]string, toml string) *rig {
 			s := newFakeSession()
 			r.sessions <- s
 			return s, nil
+		},
+		Attach: func(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error) {
+			if r.attachFn == nil {
+				return nil, errors.New("no debugger")
+			}
+			return r.attachFn(opt)
 		},
 		Shutdown:  func() error { return nil },
 		Compilers: builtin.Compilers(),
