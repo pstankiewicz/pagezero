@@ -156,6 +156,23 @@ func TestVice(t *testing.T) {
 	}
 }
 
+func TestDebugHistoryLength(t *testing.T) {
+	if s, _, err := Parse([]byte("")); err != nil || s.Debug.History() != 64 {
+		t.Fatalf("default: %d, %v", s.Debug.History(), err)
+	}
+	if s, _, err := Parse([]byte("[debug]\nhistory_length = 200\n")); err != nil || s.Debug.History() != 200 {
+		t.Fatalf("200: %d, %v", s.Debug.History(), err)
+	}
+	if s, _, err := Parse([]byte("[debug]\nhistory_length = 1024\n")); err != nil || s.Debug.History() != 1024 {
+		t.Fatalf("1024: %d, %v", s.Debug.History(), err)
+	}
+	for _, src := range []string{"[debug]\nhistory_length = 1025\n", "[debug]\nhistory_length = -1\n", "[debug]\nhistory_length = \"x\"\n"} {
+		if _, _, err := Parse([]byte(src)); err == nil {
+			t.Errorf("accepted %q", src)
+		}
+	}
+}
+
 func TestEmulatorVideo(t *testing.T) {
 	s, _, err := Parse([]byte("[emulator]\nvideo = \"NTSC\"\nwarp_until_start = true\n"))
 	if err != nil || !s.Emulator.NTSC() || !s.Emulator.WarpUntilStart {

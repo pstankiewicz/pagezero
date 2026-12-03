@@ -68,11 +68,34 @@ type Emulator struct {
 // NTSC reports whether the video standard is NTSC.
 func (e Emulator) NTSC() bool { return strings.EqualFold(e.Video, "ntsc") }
 
+// Limits of Debug.HistoryLength.
+const (
+	DefaultHistoryLength = 64
+	MaxHistoryLength     = 1024
+)
+
+// Debug holds how debugging behaves.
+type Debug struct {
+	// HistoryLength is how many instructions of execution history the
+	// debugger shows before a stop: 0 for the default
+	// ([DefaultHistoryLength]), at most [MaxHistoryLength].
+	HistoryLength int `toml:"history_length"`
+}
+
+// History returns the number of history instructions to read.
+func (d Debug) History() int {
+	if d.HistoryLength <= 0 {
+		return DefaultHistoryLength
+	}
+	return min(d.HistoryLength, MaxHistoryLength)
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
 	Tools    Tools    `toml:"tools"`
 	Emulator Emulator `toml:"emulator"`
+	Debug    Debug    `toml:"debug"`
 	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
 	Vice map[string]string `toml:"vice"`
 }
@@ -158,6 +181,9 @@ func (s Settings) Validate() error {
 	case "", "pal", "ntsc":
 	default:
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
+	}
+	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
+		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
 	}
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
