@@ -169,6 +169,12 @@ type Controller struct {
 	sess   *live
 	shut   bool
 
+	// The queue of memory writes (see WriteMemory).
+	wmu  sync.Mutex
+	wq   []memJob
+	wrun bool
+	werr error
+
 	// Breakpoints are the breakpoints of the project session. They outlive
 	// debug sessions; the UI edits them and calls SyncBreakpoints.
 	Breakpoints Breakpoints

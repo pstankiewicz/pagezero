@@ -41,6 +41,14 @@ const (
 	CmdStopwatchReset  Command = "stopwatch.reset"
 	CmdMeasureFunction Command = "measure.function"
 	CmdMeasureCancel   Command = "measure.cancel"
+
+	// The graphics editors: edit the data block at the caret, import a
+	// picture, open a graphics file, and switch between the open editors and
+	// the code.
+	CmdGfxEditAtCaret Command = "gfx.editAtCaret"
+	CmdGfxImport      Command = "gfx.import"
+	CmdGfxOpen        Command = "gfx.open"
+	CmdGfxNextTab     Command = "gfx.nextTab"
 )
 
 // Binding ties a key to a command.
@@ -68,6 +76,10 @@ var Bindings = []Binding{
 	{CmdStepOut, key.NameF11, key.ModShift},
 	{CmdNextProblem, key.NameF8, 0},
 	{CmdPrevProblem, key.NameF8, key.ModShift},
+	{CmdGfxEditAtCaret, "G", key.ModShortcut | key.ModShift},
+	{CmdGfxImport, "I", key.ModShortcut | key.ModShift},
+	{CmdGfxOpen, "O", key.ModShortcut | key.ModShift},
+	{CmdGfxNextTab, key.NameTab, key.ModCtrl},
 }
 
 // Filters returns the input filters that deliver the bound keys, whoever has
