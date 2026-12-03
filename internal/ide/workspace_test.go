@@ -122,6 +122,13 @@ func TestMatchBindings(t *testing.T) {
 		{key.NameF5, key.ModShift, CmdStop},
 		{key.NameF8, 0, CmdNextProblem},
 		{key.NameF8, key.ModShift, CmdPrevProblem},
+		{key.NameF5, 0, CmdDebug},
+		{key.NameF6, 0, CmdPause},
+		{key.NameF9, 0, CmdToggleBreakpoint},
+		{key.NameF10, 0, CmdStepOver},
+		{key.NameF10, key.ModCtrl, CmdRunToCursor},
+		{key.NameF11, 0, CmdStepInto},
+		{key.NameF11, key.ModShift, CmdStepOut},
 	}
 	for _, c := range cases {
 		got, ok := Match(key.Event{Name: c.name, Modifiers: c.mods, State: key.Press})
@@ -131,9 +138,6 @@ func TestMatchBindings(t *testing.T) {
 		if _, ok := Match(key.Event{Name: c.name, Modifiers: c.mods, State: key.Release}); ok {
 			t.Errorf("%s matched on release", c.name)
 		}
-	}
-	if _, ok := Match(key.Event{Name: key.NameF5, State: key.Press}); ok {
-		t.Error("plain F5 (debug) is not bound yet")
 	}
 	if len(Filters()) != len(Bindings) {
 		t.Error("one filter per binding")
