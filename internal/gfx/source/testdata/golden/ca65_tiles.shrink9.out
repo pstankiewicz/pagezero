@@ -1,0 +1,5 @@
+.segment "RODATA"
+tiles:
+    .byt $FF,$81,$81,$81,$81,$81,$81,$FF ; box
+    .byt $00,$00,$18,$18,$18,$18,$00 ; dot
+tiles_end:

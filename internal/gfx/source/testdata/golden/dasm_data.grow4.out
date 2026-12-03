@@ -1,0 +1,7 @@
+	processor 6502
+	org $0801
+Spr
+	dc.b $00,$7e,$00,$01,$ff,$80
+	dc.b $03,$ff,$c0,$01,$ff,$80
+	dc.b $c0,$c1,$c2,$c3
+	subroutine

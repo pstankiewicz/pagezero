@@ -210,10 +210,16 @@ func (s *Segment) Rewrite(data []byte, o RewriteOptions) (Result, error) {
 		raw := s.src[tmpl.start:tmpl.end]
 		cStyle := d == C
 		trailing := s.Layout.TrailingComma
-		if cStyle && !trailing && lastOut >= 0 {
-			// the old last line gets a comma now that lines follow it
+		if cStyle && lastOut >= 0 {
+			// the old last line gets a comma now that lines follow it; blanks
+			// that only separated it from the "}" go
 			t := out[lastOut]
-			out[lastOut] = t[:lastAt] + "," + t[lastAt:]
+			switch rest := strings.TrimSpace(t[lastAt:]); {
+			case rest == "" || rest == ",":
+				out[lastOut] = t[:lastAt] + ","
+			case !trailing:
+				out[lastOut] = t[:lastAt] + "," + t[lastAt:]
+			}
 		}
 		indent := tmpl.indent
 		switch {

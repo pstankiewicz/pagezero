@@ -155,10 +155,10 @@ func findDirective(code string) (start, end int, ok bool) {
 }
 
 func trimBlanks(s string, from, to int) (int, int) {
-	for from < to && (isBlank(s[from]) || s[from] == '\v' || s[from] == '\f') {
+	for from < to && (isBlank(s[from]) || s[from] == '\v' || s[from] == '\f' || s[from] == '\r') {
 		from++
 	}
-	for to > from && (isBlank(s[to-1]) || s[to-1] == '\v' || s[to-1] == '\f') {
+	for to > from && (isBlank(s[to-1]) || s[to-1] == '\v' || s[to-1] == '\f' || s[to-1] == '\r') {
 		to--
 	}
 	return from, to
