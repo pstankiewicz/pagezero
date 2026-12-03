@@ -52,6 +52,16 @@ License.
   made from synthetic glyphs, never from a ROM). `internal/c64/io` and
   `internal/c64/petscii` are written for PageZero, following the Commodore 64
   Programmer's Reference Guide; no plugin code is copied into them.
+- Ported (phase F2): `internal/gfx`. The pixel helpers, transforms (flips,
+  rotation, wrap-around shift), screen codes, flood fill, line and rectangle
+  points and block copy of the graphics core are derived from
+  `c64_asm/web/gfx_logic.js`, the sprite byte handling from
+  `c64_asm/sprite.py`; the golden tests in `internal/gfx/models_test.go` and
+  `tools_test.go` are ported from `tests/c64_asm/js/test_gfx_logic.mjs` and
+  `test_sprite_bytes_and_format` of `tests/c64_asm/test_debug_parts.py`. The
+  Go code is new: models that keep the bytes the VIC-II sees, colour limits
+  per cell, diff-based undo and change sets. The file formats in
+  `internal/gfx/gfxfile` are written from public format descriptions.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are
