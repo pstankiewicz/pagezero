@@ -35,6 +35,7 @@ type DebugSession interface {
 	ReadMemory(ctx context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error)
 	WriteMemory(ctx context.Context, bank string, addr uint16, data []byte) error
 	CallStack(ctx context.Context) ([]debugger.Frame, error)
+	History(ctx context.Context, n int) (debugger.History, error)
 
 	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
 	AddWatchpoint(ctx context.Context, spec debugger.WatchSpec) (debugger.Point, error)
@@ -91,7 +92,9 @@ type Debug struct {
 	logs    []string
 	closed  bool
 	charROM []byte
-	temp    int // id of the one-shot breakpoint of a BASIC run to cursor, or 0
+	histN   int          // instructions of history to read; 0: the default
+	hist    historyCache // the history read for the current stop
+	temp    int          // id of the one-shot breakpoint of a BASIC run to cursor, or 0
 
 	syncMu  sync.Mutex
 	applied map[int]*applied // store id → what the session holds

@@ -75,6 +75,12 @@ func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSess
 	if !ok {
 		return nil, errors.New("ide: the emulator session has no monitor connection")
 	}
+	if t, ok := s.(interface{ TextAddr() string }); ok && t.TextAddr() != "" && opt.History == nil {
+		// Without the text monitor there is no history; the panel says so.
+		if tm, err := debugger.NewTextMonitor(t.TextAddr()); err == nil {
+			opt.History = tm
+		}
+	}
 	d, err := debugger.Attach(ctx, m.Client(), opt)
 	if err != nil {
 		return nil, err
@@ -349,7 +355,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			st.SettingsPath = path
 		}
 	}
-	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart}
+	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
@@ -380,7 +387,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	l := &live{sess: sess}
 	if job.Debug {
-		dbg, err := c.startDebug(ctx, sess, res)
+		dbg, err := c.startDebug(ctx, sess, res, set.Debug.History())
 		if err != nil {
 			l.byUs.Store(true)
 			_ = sess.Stop()
@@ -465,7 +472,7 @@ func (c *Controller) BreakpointsChanged() {
 
 // startDebug attaches the debugger to the launched emulator and puts the
 // breakpoints in. The program has not been started yet.
-func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Result) (*Debug, error) {
+func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Result, history int) (*Debug, error) {
 	if c.deps.Attach == nil {
 		return nil, errors.New("ide: no debugger available")
 	}
@@ -492,6 +499,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		}, false)
 	}
 	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
+	d.SetHistoryLength(history)
 	d.start()
 	if basic {
 		c.Breakpoints.Resolve(opt.BasicLines)

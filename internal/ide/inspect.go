@@ -26,6 +26,7 @@ const (
 	WantScreen
 	WantVars
 	WantPoints
+	WantHistory
 )
 
 // Request is what to read.
@@ -36,6 +37,9 @@ type Request struct {
 	MemLen  int
 	// Disasm: how many instructions from PC.
 	DisasmRows int
+	// History: how many instructions before the stop (default and maximum
+	// as in the settings). It is read once per stop, see [Debug.Fetch].
+	HistoryLen int
 }
 
 // StackRow is one frame of the call stack, named.
@@ -88,6 +92,11 @@ type Snapshot struct {
 	Vars   *basicvars.Result
 	Syms   []SymRow
 	Points []debugger.Point
+	// History is the execution history before the stop, newest first. It is
+	// empty with HistoryNone set when the debugger has no source for it (the
+	// emulator was started without its text monitor).
+	History     []HistoryRow
+	HistoryNone bool
 	// NoCharROM is set when the screen was drawn without glyphs because the
 	// character ROM could not be read from VICE.
 	NoCharROM bool
@@ -125,6 +134,9 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	}
 	if req.Want&WantDisasm != 0 {
 		d.fetchDisasm(ctx, &snap, req.DisasmRows)
+	}
+	if req.Want&WantHistory != 0 {
+		d.fetchHistory(ctx, &snap, req.HistoryLen)
 	}
 	if req.Want&WantMemory != 0 && req.MemLen > 0 {
 		n := min(req.MemLen, 0x10000-int(req.MemAddr))

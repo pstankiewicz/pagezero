@@ -27,6 +27,10 @@ type Session struct {
 	Mem [0x10000]byte
 	// Fail, when set, is returned by the commands that talk to VICE.
 	Fail error
+	// Hist is the execution history History serves, oldest first; HistErr,
+	// when set, is returned instead.
+	Hist    []debugger.HistoryEntry
+	HistErr error
 }
 
 // New returns a running session.
@@ -188,6 +192,29 @@ func (s *Session) WriteMemory(_ context.Context, bank string, addr uint16, data 
 func (s *Session) CallStack(context.Context) ([]debugger.Frame, error) {
 	s.record("CallStack")
 	return nil, s.Fail
+}
+
+// History implements ide.DebugSession. It serves Hist (the last n entries)
+// at the current stop, or HistErr.
+func (s *Session) History(_ context.Context, n int) (debugger.History, error) {
+	s.record("History %d", n)
+	if s.Fail != nil {
+		return debugger.History{}, s.Fail
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.HistErr != nil {
+		return debugger.History{}, s.HistErr
+	}
+	h := s.Hist
+	if len(h) > n {
+		h = h[len(h)-n:]
+	}
+	var seq uint64
+	if s.last != nil {
+		seq = s.last.Seq
+	}
+	return debugger.History{Seq: seq, Entries: append([]debugger.HistoryEntry(nil), h...)}, nil
 }
 
 // AddBreakpoint implements ide.DebugSession.
