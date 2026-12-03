@@ -668,7 +668,14 @@ func ParseDisplay(b []byte) (Display, error) {
 	}
 	n := int(binary.LittleEndian.Uint32(b[4+info:]))
 	data := b[4+info+4:]
-	if n != len(data) || n > MaxDisplayBytes {
+	// VICE 3.10 sends 4 bytes fewer than it declares (its response length
+	// leaves out the info length field); the missing pixels are the last
+	// ones, in the border. They are padded with zeros.
+	short := 0
+	if n-len(data) == 4 {
+		short = 4
+	}
+	if n != len(data)+short || n > MaxDisplayBytes {
 		return Display{}, malformed("display image holds %d bytes, declared %d", len(data), n)
 	}
 	if d.BitsPerPixel == 0 || d.BitsPerPixel%8 != 0 || d.BitsPerPixel > 32 {
@@ -681,5 +688,8 @@ func ParseDisplay(b []byte) (Display, error) {
 		return Display{}, malformed("display visible area lies outside the frame")
 	}
 	d.Pixels = data
+	if short > 0 {
+		d.Pixels = append(append(make([]byte, 0, n), data...), make([]byte, short)...)
+	}
 	return d, nil
 }

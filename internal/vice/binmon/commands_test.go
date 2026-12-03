@@ -351,14 +351,19 @@ func TestDisplay(t *testing.T) {
 	head := "0d000000 0400 0200 0100 0100 0200 0100 08 08000000"
 	c := serve(t,
 		scripted{CmdDisplayGet, "01 00", []reply{{uint8(CmdDisplayGet), 0, head + "0001020304050607"}}},
-		scripted{CmdDisplayGet, "00 00", []reply{{uint8(CmdDisplayGet), 0, head + "00010203040506"}}},
+		scripted{CmdDisplayGet, "00 00", []reply{{uint8(CmdDisplayGet), 0, head + "00010203"}}},
 	)
 	ctx := ctxTimeout(t, 5e9)
 	d, err := c.DisplayGet(ctx, true)
 	if err != nil || d.DebugWidth != 4 || d.InnerWidth != 2 || len(d.Pixels) != 8 || d.Pixels[7] != 7 {
 		t.Fatalf("%+v %v", d, err)
 	}
-	if _, err := c.DisplayGet(ctx, false); !errors.Is(err, ErrMalformed) {
+	// VICE 3.10 leaves out the last 4 pixels of the image it declares.
+	d, err = c.DisplayGet(ctx, false)
+	if err != nil || len(d.Pixels) != 8 || d.Pixels[3] != 3 || d.Pixels[7] != 0 {
+		t.Fatalf("image cut by 4: %+v %v", d, err)
+	}
+	if _, err := ParseDisplay(unhex(t, head+"000102")); !errors.Is(err, ErrMalformed) {
 		t.Fatalf("short image: %v", err)
 	}
 	for name, b := range map[string][]byte{
