@@ -317,6 +317,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if err != nil {
 		return fail(err)
 	}
+	if res.OK {
+		c.resolveBreakpoints(res)
+	}
 	errs, warns := count(res.Diagnostics)
 	built := func(st *Status) {
 		st.Kind = KindBuilt
@@ -421,6 +424,16 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// resolveBreakpoints notes which breakpoints have code in a finished build,
+// so the editor can show the others hollow.
+func (c *Controller) resolveBreakpoints(res *build.Result) {
+	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
+		c.Breakpoints.Resolve(NewBasicLines(res.Debug))
+		return
+	}
+	c.Breakpoints.Resolve(NewLines(res.Debug))
 }
 
 // Debug returns the running debug session, or nil.

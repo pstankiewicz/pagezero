@@ -245,7 +245,7 @@ func (d *debugUI) scroll(dy float32) {
 }
 
 // dockHeight is the height of the dock for the current scale.
-func (d *debugUI) dockHeight(gtx layout.Context) int {
+func (d *debugUI) dockHeight() int {
 	return d.rowH * (dockRows + 2)
 }
 
@@ -259,7 +259,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	d.handle(gtx)
 	d.zones = d.zones[:0]
 
-	h := d.dockHeight(gtx)
+	h := d.dockHeight()
 	dims := image.Pt(gtx.Constraints.Max.X, h)
 	defer clip.Rect{Max: dims}.Push(gtx.Ops).Pop()
 	pp := &dockPainter{gtx: gtx, th: th, d: d, size: size}
