@@ -33,7 +33,7 @@ type Bench struct {
 // Report is the JSON written by the bench modes.
 type Report struct {
 	FirstFrameMS  float64 `json:"first_frame_ms"`
-	PeakRSSBytes  int64   `json:"peak_rss_bytes"`
+	MemoryBytes   int64   `json:"memory_bytes"`
 	IdleMS        float64 `json:"idle_ms"`
 	IdleCPUMS     float64 `json:"idle_cpu_ms"`
 	IdleFrames    int64   `json:"idle_frames"`
@@ -83,7 +83,7 @@ func (b *Bench) finish(r Report) {
 	if err != nil {
 		b.fail(err)
 	}
-	r.PeakRSSBytes = s.PeakRSS
+	r.MemoryBytes = s.Memory
 	r.ProcessCPUMS = float64(s.CPU) / float64(time.Millisecond)
 	r.GoVersionInfo = runtime.Version()
 	data, err := json.Marshal(r)

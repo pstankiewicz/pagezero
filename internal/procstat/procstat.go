@@ -1,18 +1,23 @@
 // Package procstat reads resource usage of the current process.
 //
-// It exists for the light-weight budgets: peak memory and CPU time are
-// measured the same way on Windows, Linux and macOS.
+// It exists for the light-weight budgets. Memory is the number a user sees
+// in the system's task manager, not the raw resident set: on Linux and
+// macOS the resident set also counts shared library pages (the GPU driver
+// alone can add 60+ MB), which says nothing about the cost of PageZero.
 package procstat
 
 import "time"
 
 // Stats is a snapshot of the current process.
 type Stats struct {
-	CPU     time.Duration // user + system CPU time since process start
-	PeakRSS int64         // peak memory in bytes: see below
+	CPU time.Duration // user + system CPU time since process start
 
-	// PeakRSS is the peak resident set on Linux (ru_maxrss), the peak
-	// working set on Windows and the peak physical footprint on macOS.
+	// Memory in bytes:
+	//   - Linux: private memory now (Private_Clean + Private_Dirty from
+	//     /proc/self/smaps_rollup, the unique set size);
+	//   - macOS: lifetime peak physical footprint (Activity Monitor);
+	//   - Windows: peak working set.
+	Memory int64
 }
 
 // Sample returns the current Stats.

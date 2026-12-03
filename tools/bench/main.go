@@ -36,7 +36,7 @@ type budgets struct {
 // report mirrors internal/ui.Report.
 type report struct {
 	FirstFrameMS float64 `json:"first_frame_ms"`
-	PeakRSSBytes int64   `json:"peak_rss_bytes"`
+	MemoryBytes  int64   `json:"memory_bytes"`
 	IdleMS       float64 `json:"idle_ms"`
 	IdleCPUMS    float64 `json:"idle_cpu_ms"`
 	IdleFrames   int64   `json:"idle_frames"`
@@ -89,7 +89,7 @@ func main() {
 		rep, wall, err := run(*bin, filepath.Join(dir, fmt.Sprintf("startup-%d.json", i)), *timeout, "-bench-startup")
 		check(err)
 		walls = append(walls, wall)
-		peak = max(peak, rep.PeakRSSBytes)
+		peak = max(peak, rep.MemoryBytes)
 	}
 	add("cold start (median wall)", median(walls), b.StartupMS, "ms")
 
@@ -98,8 +98,8 @@ func main() {
 	if rep.IdleMS <= 0 {
 		check(errors.New("idle run reported no idle window"))
 	}
-	peak = max(peak, rep.PeakRSSBytes)
-	add("peak RAM, no project", float64(peak)/(1<<20), b.RSSNoProjectMB, "MB")
+	peak = max(peak, rep.MemoryBytes)
+	add("RAM, no project", float64(peak)/(1<<20), b.RSSNoProjectMB, "MB")
 	add("idle CPU", 100*rep.IdleCPUMS/rep.IdleMS, b.IdleCPUPercent, "%")
 	add("idle frame rate", 1000*float64(rep.IdleFrames)/rep.IdleMS, b.IdleFPS, "fps")
 
@@ -187,7 +187,7 @@ func readReport(path string) (report, error) {
 	if err := dec.Decode(&rep); err != nil {
 		return rep, fmt.Errorf("%s: %w", path, err)
 	}
-	for _, v := range []float64{rep.FirstFrameMS, rep.IdleMS, rep.IdleCPUMS, rep.ProcessCPUMS, float64(rep.PeakRSSBytes), float64(rep.IdleFrames)} {
+	for _, v := range []float64{rep.FirstFrameMS, rep.IdleMS, rep.IdleCPUMS, rep.ProcessCPUMS, float64(rep.MemoryBytes), float64(rep.IdleFrames)} {
 		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 			return rep, fmt.Errorf("%s: invalid value in report", path)
 		}
@@ -195,8 +195,8 @@ func readReport(path string) (report, error) {
 	if rep.IdleMS == 0 && rep.IdleFrames > 0 {
 		return rep, fmt.Errorf("%s: idle frames without an idle window", path)
 	}
-	if rep.PeakRSSBytes == 0 {
-		return rep, errors.New(path + ": report has no peak RSS")
+	if rep.MemoryBytes == 0 {
+		return rep, errors.New(path + ": report has no memory value")
 	}
 	return rep, nil
 }

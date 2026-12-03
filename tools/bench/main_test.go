@@ -25,15 +25,15 @@ func TestReadReport(t *testing.T) {
 		}
 		return p
 	}
-	good := write("good.json", `{"first_frame_ms":150,"peak_rss_bytes":50000000,"idle_ms":10000,"idle_cpu_ms":5,"idle_frames":0,"process_cpu_ms":170,"go_version":"go1"}`)
+	good := write("good.json", `{"first_frame_ms":150,"memory_bytes":50000000,"idle_ms":10000,"idle_cpu_ms":5,"idle_frames":0,"process_cpu_ms":170,"go_version":"go1"}`)
 	if _, err := readReport(good); err != nil {
 		t.Errorf("good report: %v", err)
 	}
 	bad := map[string]string{
-		"unknown field": `{"peak_rss_bytes":1,"extra":1}`,
-		"negative":      `{"peak_rss_bytes":1,"idle_cpu_ms":-1}`,
-		"no rss":        `{"first_frame_ms":1}`,
-		"not json":      `peak_rss_bytes=1`,
+		"unknown field": `{"memory_bytes":1,"extra":1}`,
+		"negative":      `{"memory_bytes":1,"idle_cpu_ms":-1}`,
+		"no memory":     `{"first_frame_ms":1}`,
+		"not json":      `memory_bytes=1`,
 		"too large":     `{"go_version":"` + strings.Repeat("x", maxReportBytes) + `"}`,
 	}
 	for name, s := range bad {

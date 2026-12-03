@@ -46,7 +46,7 @@ func sample() (Stats, error) {
 		return Stats{}, callErr
 	}
 	return Stats{
-		CPU:     filetimeDuration(kernel) + filetimeDuration(user),
-		PeakRSS: int64(pmc.peakWorkingSetSize),
+		CPU:    filetimeDuration(kernel) + filetimeDuration(user),
+		Memory: int64(pmc.peakWorkingSetSize),
 	}, nil
 }

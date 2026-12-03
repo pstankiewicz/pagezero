@@ -35,7 +35,7 @@ func sample() (Stats, error) {
 		return Stats{}, err
 	}
 	return Stats{
-		CPU:     time.Duration(ru.Utime.Nano() + ru.Stime.Nano()),
-		PeakRSS: int64(peak),
+		CPU:    time.Duration(ru.Utime.Nano() + ru.Stime.Nano()),
+		Memory: int64(peak),
 	}, nil
 }
