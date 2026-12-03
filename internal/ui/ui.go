@@ -89,6 +89,9 @@ type state struct {
 	marks     map[int]ide.Breakpoint
 	markFile  string
 	markSeq   uint64
+
+	// The graphics editors; a few nil fields until one is opened.
+	gfx gfxState
 }
 
 // newState builds the UI state without a window. wake is called from other
@@ -113,8 +116,12 @@ func newState(opts Options, wake func()) *state {
 	}
 	s.panel.init()
 	s.registerCommands()
+	s.registerGfxCommands()
 	s.open(opts.Path, opts.Bench)
 	s.discover(opts.Path)
+	if s.isGfxArg(opts.Path) {
+		s.openGfxFile(opts.Path)
+	}
 	return s
 }
 
@@ -159,6 +166,9 @@ func (s *state) open(path string, b *Bench) {
 	doc := document.New()
 	if st, err := os.Stat(path); path != "" && err == nil && st.IsDir() {
 		path = ""
+	} else if s.isGfxArg(path) {
+		// A graphics file opens in a graphics editor, not as text.
+		path = ""
 	} else if path != "" {
 		t0 := time.Now()
 		d, err := document.Open(path)
@@ -200,6 +210,17 @@ func (s *state) show(od *openDoc) {
 }
 
 func (s *state) windowTitle() string {
+	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+		mark := ""
+		if t.title() != t.ed.Name {
+			mark = "• "
+		}
+		title := mark + t.ed.Name
+		if s.ws.Project != nil && !s.ws.Implicit {
+			title += " — " + s.ws.Project.Name
+		}
+		return title + " — " + s.tr.T("window_title")
+	}
 	name := s.doc.Name()
 	if name == "" {
 		name = s.tr.T("untitled")
@@ -218,7 +239,7 @@ func (s *state) windowTitle() string {
 func (s *state) layout(gtx layout.Context) {
 	s.poll()
 	s.handleKeys(gtx)
-	if s.focus {
+	if s.focus && s.gfx.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
 		s.ed.Focus(gtx)
 		s.focus = false
 		s.panel.focusReq = false
@@ -230,7 +251,7 @@ func (s *state) layout(gtx layout.Context) {
 	ed := s.ed
 	version := ed.Buf.Version()
 	s.refreshMarks()
-	children := []layout.FlexChild{layout.Flexed(1, ed.Layout)}
+	children := s.mainChildren()
 	if s.dbg != nil && !s.dbg.hidden {
 		children = append(children, layout.Rigid(s.layoutDock))
 	}
@@ -288,21 +309,31 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	size := image.Pt(gtx.Constraints.Max.X, h)
 	paint.FillShape(gtx.Ops, s.th.Palette.Bg, clip.Rect{Max: size}.Op())
 
-	line, col := s.ed.Caret()
-	right := []string{s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1})}
-	right = append(right, s.doc.Buf.EOL().String())
-	if name := s.doc.Lang.Name; name != "" {
-		right = append(right, name)
+	var right []string
+	msg := s.status
+	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+		// The editor's own message (why an edit was refused) wins.
+		if m := t.ed.Status(); m != "" {
+			msg = m
+		}
+		right = s.gfxStatus(t)
 	} else {
-		right = append(right, s.tr.T("lang_plain_text"))
-	}
-	if s.doc.Buf.Modified() {
-		right = append(right, s.tr.T("status_modified"))
+		line, col := s.ed.Caret()
+		right = []string{s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1})}
+		right = append(right, s.doc.Buf.EOL().String())
+		if name := s.doc.Lang.Name; name != "" {
+			right = append(right, name)
+		} else {
+			right = append(right, s.tr.T("lang_plain_text"))
+		}
+		if s.doc.Buf.Modified() {
+			right = append(right, s.tr.T("status_modified"))
+		}
 	}
 
 	gtx.Constraints = layout.Exact(size)
 	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		left := material.Body2(s.th, strings.ReplaceAll(s.status, "\n", " "))
+		left := material.Body2(s.th, strings.ReplaceAll(msg, "\n", " "))
 		left.MaxLines = 1
 		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
 			layout.Flexed(1, left.Layout),

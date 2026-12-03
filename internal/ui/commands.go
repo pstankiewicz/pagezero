@@ -55,6 +55,9 @@ func (s *state) poll() {
 		}
 	}
 	s.pollDebug()
+	if err := s.ctl.MemoryError(); err != nil {
+		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
+	}
 	st := s.ctl.Status()
 	if st.Seq == s.seq {
 		return

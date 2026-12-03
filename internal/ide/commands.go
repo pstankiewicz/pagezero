@@ -49,6 +49,8 @@ const (
 	CmdGfxImport      Command = "gfx.import"
 	CmdGfxOpen        Command = "gfx.open"
 	CmdGfxNextTab     Command = "gfx.nextTab"
+	CmdGfxExportPNG   Command = "gfx.exportPNG"
+	CmdGfxCloseTab    Command = "gfx.closeTab"
 )
 
 // Binding ties a key to a command.
@@ -80,6 +82,8 @@ var Bindings = []Binding{
 	{CmdGfxImport, "I", key.ModShortcut | key.ModShift},
 	{CmdGfxOpen, "O", key.ModShortcut | key.ModShift},
 	{CmdGfxNextTab, key.NameTab, key.ModCtrl},
+	{CmdGfxExportPNG, "E", key.ModShortcut | key.ModShift},
+	{CmdGfxCloseTab, "W", key.ModShortcut | key.ModShift},
 }
 
 // Filters returns the input filters that deliver the bound keys, whoever has
