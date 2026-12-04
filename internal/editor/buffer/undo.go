@@ -24,11 +24,20 @@ type change struct {
 	inserted []byte
 }
 
+// Sel is a selection: the caret is at Head, the other end at Anchor.
+type Sel struct{ Anchor, Head int }
+
 type group struct {
-	changes []change
-	kind    Kind
-	last    time.Time
+	changes       []change
+	kind          Kind
+	last          time.Time
+	multi         bool  // recorded by BatchSel
+	before, after []Sel // selections around a BatchSel group
 }
+
+// maxMergedChanges bounds how many changes typing with many carets merges
+// into one undo step.
+const maxMergedChanges = 1 << 14
 
 // Edit replaces [start, end) with text and records it for undo. CR and
 // CRLF in text become LF. It returns the offset just after the inserted
@@ -74,7 +83,7 @@ func (b *Buffer) merge(start, end int, removed, ins []byte, kind Kind, now time.
 		return false
 	}
 	g := &b.undo[len(b.undo)-1]
-	if g.kind != kind || len(g.changes) != 1 || now.Sub(g.last) > mergeWindow {
+	if g.kind != kind || g.multi || len(g.changes) != 1 || now.Sub(g.last) > mergeWindow {
 		return false
 	}
 	c := &g.changes[0]
@@ -115,6 +124,63 @@ func (b *Buffer) Batch(f func()) {
 	f()
 }
 
+// BatchSel is Batch for an edit made at several places at once. before are
+// the selections when the step starts; f makes the edits and returns the
+// selections after them. Undo restores before and Redo restores after (see
+// Restored). A typing or deleting step that continues the previous one
+// (same kind, carets where that left them, within the merge window) joins it,
+// so a typed word with several carets is one undo step, as with one caret.
+// The edits inside f should use kind Other.
+func (b *Buffer) BatchSel(kind Kind, before []Sel, f func() []Sel) {
+	n := len(b.undo)
+	var after []Sel
+	b.Batch(func() { after = f() })
+	if len(b.undo) != n+1 { // f changed nothing
+		return
+	}
+	g := &b.undo[n]
+	g.multi, g.kind = true, kind
+	g.before = append([]Sel(nil), before...)
+	g.after = append([]Sel(nil), after...)
+	if n > 0 && b.mergeSel(&b.undo[n-1], g, n) {
+		b.undo = b.undo[:n]
+	}
+}
+
+// mergeSel joins g, the group at index n, into prev when it continues it.
+func (b *Buffer) mergeSel(prev, g *group, n int) bool {
+	if g.kind == Other || prev.kind != g.kind || !prev.multi || b.clean == n ||
+		g.last.Sub(prev.last) > mergeWindow || !sameSels(prev.after, g.before) ||
+		len(prev.changes)+len(g.changes) > maxMergedChanges {
+		return false
+	}
+	for _, c := range g.changes {
+		if g.kind == Typing && bytes.IndexByte(c.inserted, '\n') >= 0 {
+			return false
+		}
+	}
+	prev.changes = append(prev.changes, g.changes...)
+	prev.after = g.after
+	prev.last = g.last
+	return true
+}
+
+func sameSels(a, b []Sel) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Restored returns the selections stored with the step the last Undo or
+// Redo applied (see BatchSel), or nil when that step had none.
+func (b *Buffer) Restored() []Sel { return b.restored }
+
 // Undo reverts the last step. It returns the offset where the caret
 // belongs and false when there is nothing to undo.
 func (b *Buffer) Undo() (int, bool) {
@@ -123,6 +189,7 @@ func (b *Buffer) Undo() (int, bool) {
 	}
 	g := b.undo[len(b.undo)-1]
 	b.undo = b.undo[:len(b.undo)-1]
+	b.restored = g.before
 	caret := 0
 	for i := len(g.changes) - 1; i >= 0; i-- {
 		c := g.changes[i]
@@ -141,6 +208,7 @@ func (b *Buffer) Redo() (int, bool) {
 	}
 	g := b.redo[len(b.redo)-1]
 	b.redo = b.redo[:len(b.redo)-1]
+	b.restored = g.after
 	caret := 0
 	for _, c := range g.changes {
 		b.replace(c.at, c.at+len(c.removed), c.inserted)
