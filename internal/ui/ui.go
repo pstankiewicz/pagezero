@@ -108,6 +108,7 @@ type state struct {
 	diagSeq uint64
 	probs   *problems.List
 	panel   problemsPanel
+	prev    previewPanel
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
@@ -444,6 +445,7 @@ func (s *state) layout(gtx layout.Context) {
 	}
 	version := s.ed.Buf.Version()
 	s.refreshMarks()
+	s.previewSync()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
@@ -453,6 +455,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.status = ""
 	}
 	s.afterPanel(gtx)
+	s.afterPreview()
 	s.flushSession()
 }
 
