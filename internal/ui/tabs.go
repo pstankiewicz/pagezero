@@ -40,6 +40,9 @@ func (s *state) tabTitle(t *tab) string {
 		return n
 	}
 	n := t.od.doc.Name()
+	if t.od.title != "" {
+		n = t.od.title
+	}
 	if n == "" {
 		n = s.tr.T("untitled")
 	}
@@ -582,6 +585,13 @@ func (s *state) askUnsaved(then func()) {
 // splitFocused opens a new group beside (right) or below the focused one,
 // showing the same document. It reports false when the layout is full.
 func (s *state) splitFocused(right bool) bool {
+	return s.splitWith(right, nil, false)
+}
+
+// splitWith is splitFocused with the document the new group shows: od, or
+// the one of the focused group when od is nil. keepFocus leaves the keyboard
+// in the group that was focused.
+func (s *state) splitWith(right bool, od *openDoc, keepFocus bool) bool {
 	if s.groupCount() >= 4 {
 		s.status = s.tr.T("status_split_full")
 		return false
@@ -593,9 +603,11 @@ func (s *state) splitFocused(right bool) bool {
 	}
 	// The new group shows the code of the focused one (a graphics editor is
 	// only in one place).
-	od := s.cur
-	if t := g.cur(); t != nil && t.od != nil {
-		od = t.od
+	if od == nil {
+		od = s.cur
+		if t := g.cur(); t != nil && t.od != nil {
+			od = t.od
+		}
 	}
 	ng := &group{}
 	ng.tabs = []*tab{{od: od, ed: s.viewFor(od)}}
@@ -608,6 +620,9 @@ func (s *state) splitFocused(right bool) bool {
 		s.grid.rows = append(s.grid.rows, []*group{ng})
 		s.grid.rowRatio = 0.5
 		s.grid.fr, s.grid.fc = len(s.grid.rows)-1, 0
+	}
+	if keepFocus {
+		s.focusGroup(g)
 	}
 	s.syncCur()
 	s.touch()

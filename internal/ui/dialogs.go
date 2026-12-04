@@ -229,6 +229,7 @@ func (s *state) saveDoc(od *openDoc) bool {
 		return false
 	}
 	s.status = s.tr.T("status_saved")
+	s.gitSaved(od)
 	return true
 }
 

@@ -24,6 +24,12 @@ func SetEditorAsmInfo(path string, on bool) error {
 	return setEditorBool(path, "asm_info", on)
 }
 
+// SetEditorGitMarkers writes "git_markers = on" in the [editor] table, like
+// SetEditorMinimap does for the minimap.
+func SetEditorGitMarkers(path string, on bool) error {
+	return setEditorBool(path, "git_markers", on)
+}
+
 func setEditorBool(path, key string, on bool) error {
 	var data []byte
 	f, err := os.Open(path)

@@ -53,6 +53,7 @@ type Buffer struct {
 	batch      int   // depth of Batch calls
 	batchOpen  bool
 	now        func() time.Time
+	readOnly   bool
 }
 
 // EOL is a line-ending style.
@@ -528,3 +529,13 @@ func (b *Buffer) Encode(w io.Writer) error {
 
 // ErrRange is returned for an edit outside the text.
 var ErrRange = errors.New("buffer: range out of bounds")
+
+// ErrReadOnly is returned for an edit of a read-only buffer.
+var ErrReadOnly = errors.New("buffer: read-only")
+
+// SetReadOnly makes the buffer refuse edits, Undo and Redo (a view of a file
+// at a git revision, for example).
+func (b *Buffer) SetReadOnly(on bool) { b.readOnly = on }
+
+// ReadOnly reports whether the buffer refuses edits.
+func (b *Buffer) ReadOnly() bool { return b.readOnly }

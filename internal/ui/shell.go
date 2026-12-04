@@ -76,6 +76,8 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
+	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
+	d.On(ide.CmdGitCompare, s.compareWithHEAD)
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
 	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
@@ -561,4 +563,5 @@ func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
 // have changed meanwhile.
 func (s *state) onFocus() {
 	s.expRefresh()
+	s.gitOnFocus()
 }

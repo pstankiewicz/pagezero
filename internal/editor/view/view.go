@@ -46,20 +46,26 @@ type Style struct {
 	// Breakpoint is the colour of breakpoint marks, Exec of the line the
 	// debugger stopped on.
 	Breakpoint, Exec color.NRGBA
-	Kinds            [syntax.NumKinds]color.NRGBA
+	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
+	// change markers of the gutter.
+	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
+	Kinds                                      [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
 var DefaultStyle = func() Style {
 	s := Style{
-		Background:  rgb(0x1d1f26),
-		Gutter:      rgb(0x1a1c22),
-		GutterText:  rgb(0x5c6370),
-		CurrentLine: rgb(0x252830),
-		Selection:   rgb(0x3a4a6b),
-		Caret:       rgb(0xe5c07b),
-		Breakpoint:  rgb(0xe06c75),
-		Exec:        rgb(0x3b4a2e),
+		Background:     rgb(0x1d1f26),
+		Gutter:         rgb(0x1a1c22),
+		GutterText:     rgb(0x5c6370),
+		CurrentLine:    rgb(0x252830),
+		Selection:      rgb(0x3a4a6b),
+		Caret:          rgb(0xe5c07b),
+		Breakpoint:     rgb(0xe06c75),
+		Exec:           rgb(0x3b4a2e),
+		ChangeAdded:    rgb(0x98c379),
+		ChangeModified: rgb(0x61afef),
+		ChangeDeleted:  rgb(0xe06c75),
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       rgb(0xc8ccd4),
@@ -103,6 +109,11 @@ type Editor struct {
 	// line. It runs for the visible lines on every frame, so it must be
 	// cheap and must not block.
 	Info func(line int) InfoCell
+	// Change, when set, says what to draw in the change column of the gutter
+	// (a bar at the left edge, and triangles for deleted lines) for a
+	// 0-based line. It runs for the visible lines on every frame, so it must
+	// be cheap and must not block.
+	Change func(line int) ChangeMark
 
 	// Squiggles, when set, appends the wavy underlines of a 0-based line to
 	// dst (diagnostics from a language server) and returns it.
@@ -442,6 +453,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		if e.Marks != nil {
 			e.drawMark(gtx, e.Marks(ln), ln+1 == e.Exec, y)
+		}
+		if e.Change != nil {
+			e.drawChange(gtx, e.Change(ln), y)
 		}
 		if curLine && ln+1 != e.Exec {
 			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())

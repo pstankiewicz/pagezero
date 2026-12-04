@@ -60,6 +60,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_minimap")
 	case ide.CmdViewAsmInfo:
 		return s.tr.T("cmd_view_asmInfo")
+	case ide.CmdViewGitMarkers:
+		return s.tr.T("cmd_view_gitMarkers")
+	case ide.CmdGitCompare:
+		return s.tr.T("cmd_git_compare")
 	case ide.CmdViewExplorer:
 		return s.tr.T("cmd_view_explorer")
 	case ide.CmdViewPalette:

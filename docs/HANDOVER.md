@@ -55,8 +55,23 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
     view" over it;
   - the zpasm gutter (`internal/gutter`, see `docs/zpasm.md`, "Gutter"): done.
-    The git change markers of the gutter are still open, and KickAssembler,
-    ca65 and DASM targets get no columns;
+    KickAssembler, ca65 and DASM targets get no columns;
+  - git change markers in the gutter (`internal/gitdiff`, branch
+    `f3-git-markers`): the text at HEAD comes from the user's `git`
+    (`tools.git`, default `git` in PATH; `git show HEAD:./name` run in the
+    file's directory, 5 s timeout, 8 MB cap) in a worker, never from a
+    built-in client. A linear-space-bounded Myers diff (edit distance 1000,
+    30M steps, 1M lines; past a cap the differing middle is one changed
+    block) gives added, modified and deleted marks, compared without the line
+    ending (CRLF in HEAD against an LF buffer is equal). The base is read when
+    a file is first shown, after a save and on window focus when HEAD moved
+    (stat of `HEAD`, the branch file and `packed-refs`); edits are diffed
+    after a 200 ms debounce. View > Show Git Changes in Gutter
+    (`view.gitMarkers`, `[editor] git_markers`, on by default) and View >
+    Compare with HEAD (`git.compare`): a read-only HEAD view in a split to
+    the right with the changed lines marked. Gaps: no scroll sync between the
+    two views, no editor context menu to hold the command (there is none), a
+    file that is not in HEAD gets no markers (not "all added").
   - the visual memory map (`internal/memmap`, View > Toggle Memory Map):
     done, with ROM and VIC overlays, zoom, click and drag. Known gap: sources
     are read from the project and open buffers only up to its own caps
