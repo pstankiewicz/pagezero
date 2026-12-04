@@ -39,6 +39,18 @@ func writeFake(path string, data []byte) {
 
 func runFakeC(mode string, args []string) int {
 	switch mode {
+	case "cc65":
+		// cc65 on one C file: the messages name the file as given, and a header.
+		var out string
+		for i, a := range args {
+			if a == "-o" && i+1 < len(args) {
+				out = args[i+1]
+			}
+		}
+		src := args[len(args)-1]
+		os.Stderr.WriteString(src + "(5): Warning: Constant is long\n/usr/include/x.h(1): Error: elsewhere\n")
+		writeFake(out, []byte("; generated\n"))
+		return 0
 	case "llvm":
 		var out string
 		asm := false

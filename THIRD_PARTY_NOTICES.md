@@ -109,6 +109,19 @@ License.
   `c1541`; PageZero writes the image itself (BAM, directory, interleave and
   PETSCII names as documented for the 1541 DOS, checked against `c1541` output
   where it is installed).
+- Ported (phase F3, C support): `internal/cheaders`. The index of the C
+  headers of the toolchain (prototypes with their comments, macros and values,
+  register struct layouts) is derived from `c64_asm/cheaders.py`, and its
+  tests (`cheaders_test.go`, `describe_test.go`, with the header texts of
+  the plugin's tests) are ported from `tests/c64_asm/test_cheaders.py` and the
+  hover and completion cases of `tests/c64_asm/test_csupport.py`. The Go code
+  is a hand-written linear scanner with no regular expressions and caps on
+  files, sizes and entries. The cc65 flags of `internal/lsp/flags.go` (the
+  predefined macros and keywords defined away) and `CC65VersionNumber` follow
+  `compile_flags` and `version_number` of `c64_asm/cc65.py`
+  (`TestParityCompileFlags`); the check on save (`internal/build/check.go`)
+  follows `check` of `c64_asm/csupport.py`, with its tests ported from
+  `test_csupport.py` and `test_real_cc65.py`.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are

@@ -128,6 +128,7 @@ type state struct {
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
+	cs  cState
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
@@ -474,6 +475,7 @@ func (s *state) layout(gtx layout.Context) {
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
 	s.lspPoll()
+	s.csPoll()
 	s.expPoll()
 	s.pollDialogs()
 	s.handleKeys(gtx)

@@ -102,6 +102,7 @@ clangd = "/usr/bin/clangd"       # optional; default: clangd in PATH
 disabled = false                 # true turns it off
 idle_seconds = 60                # stop clangd this long after the last C file closed
 flags_in_project = false         # true: also write compile_flags.txt into the project (never overwritten)
+check_on_save = true             # compile a saved .c file with cc65 (see below); user setting only
 ```
 
 - Nothing runs until a `.c` or `.h` file is open: no process, no goroutine,
@@ -118,6 +119,38 @@ flags_in_project = false         # true: also write compile_flags.txt into the p
   build's messages (tool `clangd`). Ctrl+Space, or typing two letters of a
   word, `.` or `->`, opens the completion popup (Up/Down, Tab or Enter to
   take, Esc to close).
+- Hover: resting the pointer on a word of a C file shows clangd's answer in a
+  small popup above the word (below it at the top of the window). Any key,
+  click or scroll closes it, as does moving the pointer off the word or
+  editing the text.
+- Header index (`internal/cheaders`): when the file is built with cc65, its
+  headers (`<cc65_home>/include`: the C64's own `c64.h`, `_vic2.h`, `_sid.h`,
+  `_6526.h`, `cbm.h`, then the target-independent library) are read once in
+  the background into an index of prototypes (with the comment cc65 puts under
+  them), macros and their values, and the layout of the register structs, so
+  `VIC.bordercolor` is known to be `$D020`. Hover and completion use it when
+  clangd is absent, not ready, failed, or has nothing to say: a function or
+  macro shows its prototype or `#define`, its value (`$06 · 6`, the colour
+  name for `COLOR_*`), the comment and the header; a number or an address
+  macro adds what the C64 keeps at that address; `VIC.` completes the
+  members of the register block with their addresses, and a word of two
+  letters or more completes the library's names. The scan is one linear pass
+  with caps (300 headers, 1 MB each, 20000 entries, 400 completions); a failed
+  read (cc65 not installed yet) is tried again 30 s later when a C file is
+  shown. Nothing of cc65's is copied into PageZero.
+- Check on save: saving a `.c` file that the build would compile with cc65
+  runs `cc65` on it alone, into a temporary folder (nothing is written next to
+  the file, and it neither assembles nor links), 300 ms after the last save.
+  The messages in that file become wavy lines (the whole line: cc65 gives no
+  column) and problems of tool `cc65`, replaced by the next check. When cc65
+  or its data directory is not found, the reason is said once in the status
+  line. Files of oscar64 and llvm-mos targets are not checked this way; clangd
+  covers them. `lsp.check_on_save = false` turns it off. It is read from the
+  user settings only: a project file cannot turn it on, as it runs a program.
+- The cc65 flags given to clangd are the predefined macros of cc65
+  (`__CC65__` from `cc65 --version`, `__C64__`, `__CBM__`, the `__CC65_STD_*`
+  levels), its keywords defined away (`__fastcall__`, `asm`, ...), `-nostdinc`
+  with cc65's `include` as the system folder and `-ferror-limit=0`.
 - A clangd that crashes, hangs, or sends a malformed or oversized message is
   killed and started again with a growing delay; after five failures in a row
   it stays off until the next time a C file is opened. The status bar and the

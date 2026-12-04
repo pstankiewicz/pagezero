@@ -113,6 +113,16 @@ func (f *fakeServer) serve() {
 			}
 			f.send(map[string]any{"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
 				"params": map[string]any{"uri": uri, "diagnostics": ds}})
+		case "textDocument/hover":
+			var p struct {
+				Position lsp.Position `json:"position"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			var res any // nothing on the first line
+			if p.Position.Line > 0 {
+				res = map[string]any{"contents": map[string]any{"kind": "plaintext", "value": "fake hover"}}
+			}
+			f.send(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(m.ID), "result": res})
 		case "textDocument/completion":
 			f.send(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(m.ID), "result": []any{
 				map[string]any{"label": "printf(const char *, ...)", "detail": "int", "insertText": "printf"},

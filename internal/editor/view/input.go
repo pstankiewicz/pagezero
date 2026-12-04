@@ -67,7 +67,7 @@ func (e *Editor) filters() []event.Filter {
 		transfer.TargetFilter{Target: e, Type: "application/text"},
 		pointer.Filter{
 			Target:  e,
-			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Scroll,
+			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Scroll | pointer.Move | pointer.Leave,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
 		},
 		key.Filter{Focus: e, Name: key.NameEnter, Optional: key.ModShift},
@@ -123,12 +123,14 @@ func (e *Editor) update(gtx layout.Context) {
 			e.focused = ev.Focus
 		case key.Event:
 			if ev.State == key.Press {
+				e.hoverLeave()
 				e.command(gtx, ev)
 			}
 		case key.EditEvent:
 			// IME composition is not supported yet: the text replaces the
 			// selections, whatever range the event names.
 			e.box = nil
+			e.hoverLeave()
 			kind := buffer.Typing
 			if strings.ContainsRune(ev.Text, '\n') {
 				kind = buffer.Other
@@ -163,6 +165,7 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		}
 		gtx.Execute(key.FocusCmd{Tag: e})
 		e.cmp = nil
+		e.hoverLeave()
 		if e.mm.w > 0 && pt.X >= e.size.X-e.mm.w {
 			e.drag = dragMinimap
 			e.mmScroll(pt.Y)
@@ -204,7 +207,12 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		}
 	case pointer.Release:
 		e.drag = dragNone
+	case pointer.Move:
+		e.hoverMove(pt)
+	case pointer.Leave:
+		e.hoverLeave()
 	case pointer.Scroll:
+		e.hoverLeave()
 		e.scrollAcc += int(ev.Scroll.Y)
 		n := e.scrollAcc / e.lineH
 		e.scrollAcc -= n * e.lineH

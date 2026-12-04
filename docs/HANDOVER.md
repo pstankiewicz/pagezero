@@ -88,7 +88,11 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - clangd/LSP for C (`internal/lsp`, see `docs/c-compilers.md`): done, with
     completion and wavy diagnostics. Only the generic flag path was run
     against a real clangd; the cc65, oscar64 and llvm-mos flag sets are
-    unchecked on a machine that has those compilers;
+    unchecked on a machine that has those compilers. Branch `f3-csupport`
+    adds the C header index (`internal/cheaders`), the editor hover popup
+    (`view.HoverEvent`, `ShowHover`), hover through clangd and the index,
+    completion that falls back to the index, and the cc65 check on save
+    (`build.CheckC`, `[lsp] check_on_save`);
   - parity with C64 Studio: the ported plugin tests must pass. That is the
     F3 gate. Work is in progress on branch `f3-parity`. The plugin repo is
     https://github.com/mstaniszczak/untitled3000-plugins;
