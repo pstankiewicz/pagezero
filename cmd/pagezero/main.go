@@ -13,6 +13,7 @@ import (
 	"gioui.org/app"
 
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 	"pagezero/internal/ui"
 	"pagezero/internal/vice"
 )
@@ -100,7 +101,10 @@ func main() {
 		ui.Exit(code)
 	}()
 
-	opts := ui.Options{Tr: tr, Path: flag.Arg(0)}
+	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version}
+	if !bench {
+		opts.Config = ide.DefaultUserConfig()
+	}
 	if bench {
 		opts.Bench = &ui.Bench{
 			Start:      start,

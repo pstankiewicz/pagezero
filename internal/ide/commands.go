@@ -5,13 +5,18 @@
 package ide
 
 import (
-	"gioui.org/io/event"
-	"gioui.org/io/key"
+	"strings"
 )
 
 // Command is the identifier of an action. Identifiers are never translated,
 // so key maps and config files work in every language.
 type Command string
+
+// TitleKey is the message ID of the command's title (menu item, palette
+// row): "cmd_" and the identifier with dots turned into underscores.
+func (c Command) TitleKey() string {
+	return "cmd_" + strings.ReplaceAll(string(c), ".", "_")
+}
 
 // The commands of the IDE shell.
 const (
@@ -44,69 +49,70 @@ const (
 
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
-	// the code.
+	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
+	// their old names and have no default key.
 	CmdGfxEditAtCaret Command = "gfx.editAtCaret"
 	CmdGfxImport      Command = "gfx.import"
 	CmdGfxOpen        Command = "gfx.open"
 	CmdGfxNextTab     Command = "gfx.nextTab"
 	CmdGfxExportPNG   Command = "gfx.exportPNG"
 	CmdGfxCloseTab    Command = "gfx.closeTab"
+
+	// The File menu.
+	CmdFileNew        Command = "file.new"
+	CmdFileOpen       Command = "file.open"
+	CmdFileOpenFolder Command = "file.openFolder"
+	CmdFileSave       Command = "file.save"
+	CmdFileSaveAs     Command = "file.saveAs"
+	CmdFileSaveAll    Command = "file.saveAll"
+	CmdFileClose      Command = "file.close"
+	CmdFileCloseAll   Command = "file.closeAll"
+	CmdFileExit       Command = "file.exit"
+
+	// The Edit and Selection menus act on the focused editor.
+	CmdEditUndo      Command = "edit.undo"
+	CmdEditRedo      Command = "edit.redo"
+	CmdEditCut       Command = "edit.cut"
+	CmdEditCopy      Command = "edit.copy"
+	CmdEditPaste     Command = "edit.paste"
+	CmdEditSelectAll Command = "edit.selectAll"
+
+	// The View menu.
+	CmdViewExplorer   Command = "view.explorer"
+	CmdViewPalette    Command = "view.palette"
+	CmdViewSplitRight Command = "view.splitRight"
+	CmdViewSplitDown  Command = "view.splitDown"
+	CmdViewCloseGroup Command = "view.closeGroup"
+	CmdViewGroup1     Command = "view.group1"
+	CmdViewGroup2     Command = "view.group2"
+	CmdViewGroup3     Command = "view.group3"
+	CmdViewGroup4     Command = "view.group4"
+	CmdViewMenu       Command = "view.menu"
+
+	// The Go menu.
+	CmdGoQuickOpen Command = "go.quickOpen"
+	CmdGoLine      Command = "go.line"
+	CmdTabNext     Command = "tab.next"
+	CmdTabPrev     Command = "tab.prev"
+
+	// The Help menu.
+	CmdHelpAbout  Command = "help.about"
+	CmdHelpKeymap Command = "help.keymap"
 )
 
-// Binding ties a key to a command.
-type Binding struct {
-	Command   Command
-	Name      key.Name
-	Modifiers key.Modifiers
-}
-
-// Bindings are the default key bindings. Ctrl and Cmd are the platform's
-// shortcut key (Ctrl on Windows and Linux, Cmd on macOS); Ctrl+F5 and Ctrl+F10
-// are the real Ctrl key everywhere, because Cmd+F5 belongs to the macOS
-// accessibility shortcuts. The debugger keys are the VS Code preset.
-var Bindings = []Binding{
-	{CmdBuild, "B", key.ModShortcut | key.ModShift},
-	{CmdToggleProblems, "M", key.ModShortcut | key.ModShift},
-	{CmdRun, key.NameF5, key.ModCtrl},
-	{CmdStop, key.NameF5, key.ModShift},
-	{CmdDebug, key.NameF5, 0},
-	{CmdPause, key.NameF6, 0},
-	{CmdToggleBreakpoint, key.NameF9, 0},
-	{CmdStepOver, key.NameF10, 0},
-	{CmdRunToCursor, key.NameF10, key.ModCtrl},
-	{CmdStepInto, key.NameF11, 0},
-	{CmdStepOut, key.NameF11, key.ModShift},
-	{CmdNextProblem, key.NameF8, 0},
-	{CmdPrevProblem, key.NameF8, key.ModShift},
-	{CmdGfxEditAtCaret, "G", key.ModShortcut | key.ModShift},
-	{CmdGfxImport, "I", key.ModShortcut | key.ModShift},
-	{CmdGfxOpen, "O", key.ModShortcut | key.ModShift},
-	{CmdGfxNextTab, key.NameTab, key.ModCtrl},
-	{CmdGfxExportPNG, "E", key.ModShortcut | key.ModShift},
-	{CmdGfxCloseTab, "W", key.ModShortcut | key.ModShift},
-}
-
-// Filters returns the input filters that deliver the bound keys, whoever has
-// the focus.
-func Filters() []event.Filter {
-	fs := make([]event.Filter, len(Bindings))
-	for i, b := range Bindings {
-		fs[i] = key.Filter{Name: b.Name, Required: b.Modifiers}
-	}
-	return fs
-}
-
-// Match returns the command bound to a key press.
-func Match(ev key.Event) (Command, bool) {
-	if ev.State != key.Press {
-		return "", false
-	}
-	for _, b := range Bindings {
-		if b.Name == ev.Name && b.Modifiers == ev.Modifiers {
-			return b.Command, true
-		}
-	}
-	return "", false
+// AllCommands lists every command in the order the palette shows them when
+// nothing is typed.
+var AllCommands = []Command{
+	CmdFileNew, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdFileExit,
+	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
+	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
+	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdToggleProblems, CmdToggleDebugDock,
+	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdBuild, CmdRun, CmdStop,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
+	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
+	CmdHelpAbout, CmdHelpKeymap,
 }
 
 // Dispatcher runs the handler registered for a command.
@@ -130,4 +136,10 @@ func (d *Dispatcher) Do(c Command) bool {
 	}
 	f()
 	return true
+}
+
+// Has reports whether c has a handler.
+func (d *Dispatcher) Has(c Command) bool {
+	_, ok := d.handlers[c]
+	return ok
 }

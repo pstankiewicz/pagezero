@@ -90,7 +90,7 @@ func TestF9AndGutterToggleBreakpoints(t *testing.T) {
 	}
 
 	// A click in the breakpoint column of line 3 (the lines are 20 px).
-	r.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(3, 50)})
+	r.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(r.s.mainOrg.X+3), float32(r.s.mainOrg.Y+26+50))})
 	r.frame()
 	r.frame()
 	if got := r.bpLines(); !sameInts(got, []int{3}) {
@@ -250,7 +250,7 @@ func TestRegisterEditSendsSetRegister(t *testing.T) {
 	if !found {
 		t.Fatalf("no zone for the A register among %d zones", len(d.zones))
 	}
-	r.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(pos.X), float32(pos.Y+dockTop))})
+	r.router.Queue(pointer.Event{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Source: pointer.Mouse, Position: f32.Pt(float32(pos.X+r.s.mainOrg.X), float32(pos.Y+dockTop))})
 	r.frame()
 	r.frame()
 	if !d.prompt.active || !strings.Contains(d.prompt.label, "A") {

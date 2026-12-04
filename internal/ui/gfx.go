@@ -133,9 +133,9 @@ func (s *state) fonts() []gfxed.Font {
 
 // ---- tabs ----
 
-// addGfx adds an editor as a tab and shows it.
-func (s *state) addGfx(ed *gfxed.Editor) *gfxTab {
-	t := &gfxTab{ed: ed}
+// wireGfx connects an editor to the window: live memory, address names, fonts.
+func (s *state) wireGfx(t *gfxTab) {
+	ed := t.ed
 	ed.Push = s.pushMemory
 	ed.ResolveAddr = func(text string) (int, error) {
 		a, err := ide.ParseAddr(s.ctl.DebugInfo(), text)
@@ -145,69 +145,26 @@ func (s *state) addGfx(ed *gfxed.Editor) *gfxTab {
 	if ed.Kind == gfxed.KindScreen {
 		ed.SetFonts(s.fonts())
 	}
+}
+
+// addGfx adds an editor as a tab and shows it.
+func (s *state) addGfx(ed *gfxed.Editor) *gfxTab {
+	t := &gfxTab{ed: ed}
+	s.wireGfx(t)
 	s.gfx.tabs = append(s.gfx.tabs, t)
 	s.showGfx(t)
 	return t
 }
 
-func (s *state) showGfx(t *gfxTab) {
-	s.gfx.cur = t
-	s.gfx.focusReq = true
-}
-
-// showCode goes back to the code.
-func (s *state) showCode(od *openDoc) {
-	s.gfx.cur = nil
-	s.show(od)
-}
-
-func (s *state) nextTab() {
-	n := len(s.gfx.tabs)
-	if n == 0 {
-		return
+// openGfxQuiet opens a graphics file for the session restore: an ambiguous
+// file (which kind of data?) is not asked about and counts as an error.
+func openGfxQuiet(s *state, abs string) (*gfxed.Editor, error) {
+	ed, err := gfxed.Open(s.tr, abs, nil)
+	var amb *gfxed.AmbiguousError
+	if errors.As(err, &amb) {
+		return nil, err
 	}
-	if s.gfx.cur == nil {
-		s.showGfx(s.gfx.tabs[0])
-		return
-	}
-	for i, t := range s.gfx.tabs {
-		if t == s.gfx.cur {
-			if i+1 < n {
-				s.showGfx(s.gfx.tabs[i+1])
-			} else {
-				s.showCode(s.cur)
-			}
-			return
-		}
-	}
-}
-
-// closeGfx closes a tab. Work that is only in the editor (a file not saved)
-// is lost, so the first close asks again.
-func (s *state) closeGfx(t *gfxTab) {
-	if t == nil {
-		return
-	}
-	if t.link == nil && t.bin == nil && (t.ed.Modified() || t.ed.File.Path == "") && !t.closeAsked {
-		t.closeAsked = true
-		s.status = s.tr.T("gfx_close_unsaved")
-		return
-	}
-	for i, x := range s.gfx.tabs {
-		if x == t {
-			s.gfx.tabs = append(s.gfx.tabs[:i:i], s.gfx.tabs[i+1:]...)
-			break
-		}
-	}
-	if s.gfx.cur == t {
-		s.gfx.cur = nil
-		if n := len(s.gfx.tabs); n > 0 {
-			s.gfx.cur = s.gfx.tabs[n-1]
-		} else {
-			s.focus = true
-		}
-	}
-	s.gfx.focusReq = s.gfx.cur != nil
+	return ed, err
 }
 
 // ---- memory ----
@@ -366,30 +323,10 @@ func (s *state) askExportPNG() {
 
 // ---- layout ----
 
-// mainChildren is the content area above the panels: the tab bar when there
-// is a graphics tab, then the code, a graphics editor or the import dialog.
-func (s *state) mainChildren() []layout.FlexChild {
-	var ch []layout.FlexChild
-	if s.gfx.active() {
-		ch = append(ch, layout.Rigid(s.layoutTabBar))
-	}
-	switch {
-	case s.gfx.imp != nil:
-		ch = append(ch, layout.Flexed(1, s.layoutImport))
-	case s.gfx.cur != nil:
-		ch = append(ch, layout.Flexed(1, s.layoutGfx))
-	default:
-		ch = append(ch, layout.Flexed(1, s.ed.Layout))
-	}
-	if s.gfx.ask != nil {
-		ch = append(ch, layout.Rigid(s.layoutAsk))
-	}
-	return ch
-}
-
-func (s *state) layoutGfx(gtx layout.Context) layout.Dimensions {
-	t := s.gfx.cur
-	if s.gfx.focusReq && s.gfx.ask == nil {
+// layoutGfxTab draws a graphics editor. Only the focused group's editor takes
+// the keyboard focus.
+func (s *state) layoutGfxTab(gtx layout.Context, t *gfxTab, focused bool) layout.Dimensions {
+	if focused && s.gfx.focusReq && s.gfx.ask == nil {
 		s.gfx.focusReq = false
 		t.ed.Focus(gtx)
 	}
@@ -398,92 +335,6 @@ func (s *state) layoutGfx(gtx layout.Context) layout.Dimensions {
 		s.saveGfx(t)
 	}
 	return dims
-}
-
-// layoutTabBar draws the tabs: the code documents and the graphics editors.
-func (s *state) layoutTabBar(gtx layout.Context) layout.Dimensions {
-	h := gtx.Dp(26)
-	size := image.Pt(gtx.Constraints.Max.X, h)
-	paint.FillShape(gtx.Ops, colBar, clip.Rect{Max: size}.Op())
-	if s.gfx.barHits == nil {
-		s.gfx.barHits = map[int]*barHit{}
-	}
-	x := 4
-	n := 0
-	tab := func(label string, active bool, closable bool, act, closeAct func()) {
-		w := gtx.Dp(unit.Dp(len([]rune(label))*7 + 18))
-		if closable {
-			w += gtx.Dp(18)
-		}
-		r := image.Rect(x, 2, min(x+w, size.X), h)
-		if r.Dx() < gtx.Dp(20) {
-			return
-		}
-		hit := s.gfx.barHits[n]
-		if hit == nil {
-			hit = new(barHit)
-			s.gfx.barHits[n] = hit
-		}
-		n++
-		st := op.Offset(r.Min).Push(gtx.Ops)
-		f := pointer.Filter{Target: hit, Kinds: pointer.Press}
-		for {
-			ev, ok := gtx.Event(f)
-			if !ok {
-				break
-			}
-			if pe, ok := ev.(pointer.Event); ok && pe.Kind == pointer.Press {
-				if closable && int(pe.Position.X) > r.Dx()-gtx.Dp(20) {
-					closeAct()
-				} else {
-					act()
-				}
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
-		event.Op(gtx.Ops, hit)
-		cl.Pop()
-		st.Pop()
-		bg := color.NRGBA{R: 0x32, G: 0x37, B: 0x41, A: 0xff}
-		if active {
-			bg = colBg
-		}
-		paint.FillShape(gtx.Ops, bg, clip.Rect(r).Op())
-		txt := label
-		st = op.Offset(r.Min.Add(image.Pt(gtx.Dp(8), gtx.Dp(4)))).Push(gtx.Ops)
-		l := material.Label(s.th, unit.Sp(12), txt)
-		l.Color, l.MaxLines = colText, 1
-		g := gtx
-		g.Constraints.Min = image.Point{}
-		g.Constraints.Max = image.Pt(r.Dx()-gtx.Dp(8), h)
-		l.Layout(g)
-		st.Pop()
-		if closable {
-			st = op.Offset(image.Pt(r.Max.X-gtx.Dp(16), r.Min.Y+gtx.Dp(4))).Push(gtx.Ops)
-			c := material.Label(s.th, unit.Sp(12), "×")
-			c.Color = colDim
-			c.Layout(g)
-			st.Pop()
-		}
-		x = r.Max.X + gtx.Dp(2)
-	}
-	for _, od := range s.docs {
-		od := od
-		name := od.doc.Name()
-		if name == "" {
-			name = s.tr.T("untitled")
-		}
-		if od.doc.Buf.Modified() {
-			name = "• " + name
-		}
-		tab(name, s.gfx.cur == nil && s.cur == od && s.gfx.imp == nil, false, func() { s.gfx.imp = nil; s.showCode(od) }, nil)
-	}
-	for _, t := range s.gfx.tabs {
-		t := t
-		tab(t.title(), s.gfx.cur == t && s.gfx.imp == nil, true, func() { s.gfx.imp = nil; s.showGfx(t) }, func() { s.closeGfx(t) })
-	}
-	return layout.Dimensions{Size: size}
 }
 
 // ---- the question strip ----
@@ -520,11 +371,7 @@ func (s *state) ask(label, initial string, buttons []askButton, submit func(stri
 
 func (s *state) closeAsk() {
 	s.gfx.ask = nil
-	if s.gfx.cur != nil {
-		s.gfx.focusReq = true
-	} else {
-		s.focus = true
-	}
+	s.refocus()
 }
 
 func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {

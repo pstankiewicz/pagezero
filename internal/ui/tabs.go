@@ -1,0 +1,759 @@
+package ui
+
+import (
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"pagezero/internal/editor/document"
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+)
+
+// The editor area is a grid of at most 2×2 groups. Every group has its own
+// tabs; a tab is a code document (with its own view of the shared buffer) or
+// a graphics editor. The first tab of a document uses openDoc.ed; another
+// group showing the same document gets a view of its own, so the caret and
+// scroll position are separate while the text and the undo history are shared.
+
+// tab is one tab of a group.
+type tab struct {
+	od *openDoc     // a code tab
+	ed *view.Editor // its view of od
+	gt *gfxTab      // a graphics tab (od is nil)
+}
+
+func (t *tab) modified() bool {
+	if t.gt != nil {
+		return t.gt.link == nil && t.gt.bin == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
+	}
+	return t.od.doc.Buf.Modified()
+}
+
+func (s *state) tabTitle(t *tab) string {
+	if t.gt != nil {
+		n := t.gt.ed.Name
+		if n == "" {
+			n = "?"
+		}
+		return n
+	}
+	n := t.od.doc.Name()
+	if n == "" {
+		n = s.tr.T("untitled")
+	}
+	return n
+}
+
+// path is the file of the tab, or "".
+func (t *tab) path() string {
+	if t.gt != nil {
+		if t.gt.link == nil && t.gt.bin == nil {
+			return t.gt.ed.File.Path
+		}
+		return ""
+	}
+	return t.od.doc.Path
+}
+
+// group is a set of tabs shown together.
+type group struct {
+	tabs   []*tab
+	active int
+
+	// For the tab strip.
+	hits     []*hit
+	closeAt  []int // x of the close button of each tab, in strip coordinates
+	bodyTag  hit
+	hover    int  // 1-based index of the tab under the pointer; 0 for none
+	dragging bool // a tab is being dragged
+	// A tab being dragged to a new place.
+	drag struct {
+		tab, to int
+		moved   bool
+		startX  float32
+	}
+}
+
+func (g *group) cur() *tab {
+	if g.active < 0 || g.active >= len(g.tabs) {
+		return nil
+	}
+	return g.tabs[g.active]
+}
+
+func (g *group) indexOfDoc(od *openDoc) int {
+	for i, t := range g.tabs {
+		if t.od == od {
+			return i
+		}
+	}
+	return -1
+}
+
+func (g *group) indexOfGfx(gt *gfxTab) int {
+	for i, t := range g.tabs {
+		if t.gt == gt {
+			return i
+		}
+	}
+	return -1
+}
+
+// grid is the layout of the groups.
+type grid struct {
+	rows     [][]*group
+	rowRatio float64    // height of the first row
+	colRatio [2]float64 // width of the first group of each row
+	fr, fc   int        // the focused group
+
+	vbar [2]splitter // between the groups of a row
+	hbar splitter    // between the rows
+}
+
+func newGrid() grid {
+	return grid{rows: [][]*group{{{}}}, rowRatio: 0.5, colRatio: [2]float64{0.5, 0.5}}
+}
+
+func (s *state) fgroup() *group { return s.grid.rows[s.grid.fr][s.grid.fc] }
+
+func (s *state) groups() []*group {
+	var out []*group
+	for _, r := range s.grid.rows {
+		out = append(out, r...)
+	}
+	return out
+}
+
+func (s *state) groupCount() int {
+	n := 0
+	for _, r := range s.grid.rows {
+		n += len(r)
+	}
+	return n
+}
+
+// locate returns the row and column of g, or -1.
+func (s *state) locate(g *group) (int, int) {
+	for r, row := range s.grid.rows {
+		for c, x := range row {
+			if x == g {
+				return r, c
+			}
+		}
+	}
+	return -1, -1
+}
+
+// focusGroup makes g the group keys go to.
+func (s *state) focusGroup(g *group) {
+	r, c := s.locate(g)
+	if r < 0 {
+		return
+	}
+	if s.grid.fr != r || s.grid.fc != c {
+		s.grid.fr, s.grid.fc = r, c
+		s.touch()
+	}
+	s.syncCur()
+}
+
+// syncCur makes the fields that name the code being edited (cur, doc, ed,
+// gfx.cur) follow the active tab of the focused group. The graphics tab
+// being shown is gfx.cur; while one is, cur is still the last code document.
+func (s *state) syncCur() {
+	t := s.fgroup().cur()
+	if t == nil {
+		return
+	}
+	if t.gt != nil {
+		s.gfx.cur = t.gt
+		s.gfx.focusReq = true
+		return
+	}
+	s.gfx.cur = nil
+	s.cur, s.doc, s.ed = t.od, t.od.doc, t.ed
+	s.focus = true
+}
+
+// newView makes a view of a document's buffer.
+func (s *state) newView(od *openDoc) *view.Editor {
+	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e.Marks = func(line int) view.Mark { return s.markFor(od, line) }
+	return e
+}
+
+// viewFor returns the view a new tab of od in group g should use: the main
+// one when no other tab has it.
+func (s *state) viewFor(od *openDoc) *view.Editor {
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.od == od && t.ed == od.ed {
+				return s.newView(od)
+			}
+		}
+	}
+	return od.ed
+}
+
+// activate makes tab i the shown tab of g and focuses g.
+func (s *state) activate(g *group, i int) {
+	if i < 0 || i >= len(g.tabs) {
+		return
+	}
+	if g.active != i || s.gfx.imp != nil {
+		s.gfx.imp = nil
+	}
+	g.active = i
+	s.focusGroup(g)
+	s.touch()
+}
+
+// insertTab adds a tab after the active one and makes it the shown one.
+func (s *state) insertTab(g *group, t *tab) {
+	at := len(g.tabs)
+	if g.active >= 0 && g.active < len(g.tabs) {
+		at = g.active + 1
+	}
+	g.tabs = append(g.tabs, nil)
+	copy(g.tabs[at+1:], g.tabs[at:])
+	g.tabs[at] = t
+	s.gfx.imp = nil
+	g.active = at
+	s.focusGroup(g)
+	s.touch()
+}
+
+// show makes od the document being edited: its tab in the focused group, or
+// in the group that has it, or a new tab in the focused group.
+func (s *state) show(od *openDoc) {
+	g := s.fgroup()
+	if i := g.indexOfDoc(od); i >= 0 {
+		s.activate(g, i)
+		return
+	}
+	for _, o := range s.groups() {
+		if i := o.indexOfDoc(od); i >= 0 {
+			s.activate(o, i)
+			return
+		}
+	}
+	s.insertTab(g, &tab{od: od, ed: s.viewFor(od)})
+}
+
+// showGfx shows a graphics editor, in the group that has it or the focused one.
+func (s *state) showGfx(t *gfxTab) {
+	for _, g := range s.groups() {
+		if i := g.indexOfGfx(t); i >= 0 {
+			s.activate(g, i)
+			return
+		}
+	}
+	s.insertTab(s.fgroup(), &tab{gt: t})
+}
+
+// showCode goes back to code: od, in the focused group.
+func (s *state) showCode(od *openDoc) { s.show(od) }
+
+// nextTab moves to the next (or previous) tab of the focused group.
+func (s *state) stepTab(delta int) {
+	g := s.fgroup()
+	n := len(g.tabs)
+	if n < 2 {
+		return
+	}
+	s.activate(g, ((g.active+delta)%n+n)%n)
+}
+
+// nextTab is the old graphics command: the next tab.
+func (s *state) nextTab() { s.stepTab(1) }
+
+// ---- closing ----
+
+// tabsOf counts the tabs that show od.
+func (s *state) tabsOf(od *openDoc) int {
+	n := 0
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.od == od {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// needsSave is true when closing the tab would lose work.
+func (s *state) needsSave(t *tab) bool {
+	if t.gt != nil {
+		return t.modified()
+	}
+	return t.od.doc.Buf.Modified() && s.tabsOf(t.od) == 1
+}
+
+// closeTab closes tab i of g, asking first when work would be lost.
+func (s *state) closeTab(g *group, i int) {
+	if i < 0 || i >= len(g.tabs) {
+		return
+	}
+	t := g.tabs[i]
+	if !s.needsSave(t) {
+		s.dropTab(g, i)
+		return
+	}
+	name := s.tabTitle(t)
+	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF("modal_unsaved_close", map[string]any{"Name": name}),
+		modalBtn{label: s.tr.T("btn_save"), def: true, act: func() {
+			if s.saveTab(t) {
+				if j := indexOfTab(g, t); j >= 0 {
+					s.dropTab(g, j)
+				}
+			}
+		}},
+		modalBtn{label: s.tr.T("btn_dont_save"), act: func() {
+			if j := indexOfTab(g, t); j >= 0 {
+				s.dropTab(g, j)
+			}
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
+	)
+}
+
+func indexOfTab(g *group, t *tab) int {
+	for i, x := range g.tabs {
+		if x == t {
+			return i
+		}
+	}
+	return -1
+}
+
+// closeActive closes the shown tab of the focused group.
+func (s *state) closeActive() {
+	g := s.fgroup()
+	s.closeTab(g, g.active)
+}
+
+// dropTab removes a tab without asking.
+func (s *state) dropTab(g *group, i int) {
+	t := g.tabs[i]
+	g.tabs = append(g.tabs[:i:i], g.tabs[i+1:]...)
+	switch {
+	case g.active > i, g.active >= len(g.tabs):
+		g.active--
+	}
+	g.active = max(g.active, 0)
+	if t.gt != nil {
+		s.dropGfx(t.gt)
+	} else {
+		s.dropDocView(t)
+	}
+	s.afterTabsChanged(g)
+}
+
+// dropGfx forgets a graphics editor that has no tab any more.
+func (s *state) dropGfx(gt *gfxTab) {
+	for _, g := range s.groups() {
+		if g.indexOfGfx(gt) >= 0 {
+			return
+		}
+	}
+	for i, x := range s.gfx.tabs {
+		if x == gt {
+			s.gfx.tabs = append(s.gfx.tabs[:i:i], s.gfx.tabs[i+1:]...)
+			break
+		}
+	}
+	if s.gfx.cur == gt {
+		s.gfx.cur = nil
+	}
+}
+
+// dropDocView deals with a code tab that went away: the document is dropped
+// with its last tab, and another tab becomes its main view.
+func (s *state) dropDocView(t *tab) {
+	od := t.od
+	if s.tabsOf(od) > 0 {
+		if t.ed == od.ed {
+			for _, g := range s.groups() {
+				for _, x := range g.tabs {
+					if x.od == od {
+						x.ed.Exec = od.ed.Exec
+						od.ed = x.ed
+						return
+					}
+				}
+			}
+		}
+		return
+	}
+	if s.execDoc == od {
+		s.execDoc = nil
+	}
+	for i, d := range s.docs {
+		if d == od {
+			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
+			break
+		}
+	}
+}
+
+// afterTabsChanged repairs the grid after a tab was removed: an empty group
+// goes away, and there is always a tab to show.
+func (s *state) afterTabsChanged(g *group) {
+	if len(g.tabs) == 0 && s.groupCount() > 1 {
+		s.removeGroup(g)
+	}
+	if s.totalTabs() == 0 {
+		od := s.add(document.New())
+		s.insertTab(s.fgroup(), &tab{od: od, ed: od.ed})
+	}
+	if s.fgroup().cur() == nil {
+		for _, o := range s.groups() {
+			if o.cur() != nil {
+				s.focusGroup(o)
+				break
+			}
+		}
+	}
+	if len(s.docs) == 0 || s.cur == nil || !s.hasDoc(s.cur) {
+		// Only graphics editors are left: keep a document for the code.
+		var od *openDoc
+		if len(s.docs) > 0 {
+			od = s.docs[0]
+		} else {
+			od = s.add(document.New())
+		}
+		s.cur, s.doc, s.ed = od, od.doc, od.ed
+	}
+	s.syncCur()
+	s.touch()
+}
+
+func (s *state) hasDoc(od *openDoc) bool {
+	for _, d := range s.docs {
+		if d == od {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *state) totalTabs() int {
+	n := 0
+	for _, g := range s.groups() {
+		n += len(g.tabs)
+	}
+	return n
+}
+
+// closeGfx closes a graphics tab, asking when its work would be lost.
+func (s *state) closeGfx(t *gfxTab) {
+	if t == nil {
+		return
+	}
+	for _, g := range s.groups() {
+		if i := g.indexOfGfx(t); i >= 0 {
+			s.closeTab(g, i)
+			return
+		}
+	}
+}
+
+// closePath closes without asking the tabs of a file or of a folder's files
+// that was deleted.
+func (s *state) closePath(p string) {
+	key := ide.PathKey(p)
+	under := func(q string) bool {
+		k := ide.PathKey(q)
+		return k == key || strings.HasPrefix(k, key+string(filepath.Separator))
+	}
+	for again := true; again; {
+		again = false
+		for _, g := range s.groups() {
+			for i, t := range g.tabs {
+				if q := t.path(); q != "" && under(q) {
+					s.dropTab(g, i)
+					again = true
+					break
+				}
+			}
+			if again {
+				break
+			}
+		}
+	}
+	for i := 0; i < len(s.docs); i++ {
+		if d := s.docs[i]; d.doc.Path != "" && under(d.doc.Path) && s.tabsOf(d) == 0 {
+			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
+			i--
+		}
+	}
+}
+
+// renamePath follows a rename of a file or folder in the open documents.
+func (s *state) renamePath(from, to string) {
+	key := ide.PathKey(from)
+	for _, od := range s.docs {
+		p := od.doc.Path
+		if p == "" {
+			continue
+		}
+		k := ide.PathKey(p)
+		switch {
+		case k == key:
+			od.doc.Path = to
+		case strings.HasPrefix(k, key+string(filepath.Separator)):
+			od.doc.Path = filepath.Join(to, p[len(from)+1:])
+		default:
+			continue
+		}
+		od.relProj = nil // the project-relative name is stale
+	}
+}
+
+// closeAllTabs closes every tab, asking once about unsaved work.
+func (s *state) closeAllTabs() {
+	s.askUnsaved(func() {
+		for _, g := range s.groups() {
+			g.tabs = nil
+		}
+		s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+		s.docs = nil
+		s.execDoc = nil
+		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
+			s.removeGroup(s.groups()[len(s.groups())-1])
+		}
+		s.cur = nil
+		s.afterTabsChanged(s.fgroup())
+	})
+}
+
+// unsavedDocs lists documents with unsaved changes.
+func (s *state) unsavedNames() []string {
+	var out []string
+	for _, od := range s.docs {
+		if od.doc.Buf.Modified() {
+			n := od.doc.Name()
+			if n == "" {
+				n = s.tr.T("untitled")
+			}
+			out = append(out, n)
+		}
+	}
+	for _, g := range s.gfx.tabs {
+		if g.link == nil && g.bin == nil && (g.ed.Modified() || g.ed.File.Path == "") {
+			out = append(out, g.ed.Name)
+		}
+	}
+	return out
+}
+
+// askUnsaved runs then at once when nothing is unsaved; otherwise it asks:
+// save all, discard, or cancel.
+func (s *state) askUnsaved(then func()) {
+	names := s.unsavedNames()
+	if len(names) == 0 {
+		then()
+		return
+	}
+	list := strings.Join(names[:min(len(names), 6)], ", ")
+	if len(names) > 6 {
+		list += ", …"
+	}
+	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF("modal_unsaved_many", map[string]any{"N": len(names), "Names": list}),
+		modalBtn{label: s.tr.T("btn_save_all"), def: true, act: func() {
+			if s.saveAll() && len(s.unsavedNames()) == 0 {
+				then()
+			}
+		}},
+		modalBtn{label: s.tr.T("btn_dont_save"), act: then},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
+	)
+}
+
+// ---- splitting ----
+
+// splitFocused opens a new group beside (right) or below the focused one,
+// showing the same document. It reports false when the layout is full.
+func (s *state) splitFocused(right bool) bool {
+	if s.groupCount() >= 4 {
+		s.status = s.tr.T("status_split_full")
+		return false
+	}
+	g := s.fgroup()
+	if right && len(s.grid.rows[s.grid.fr]) >= 2 || !right && len(s.grid.rows) >= 2 {
+		s.status = s.tr.T("status_split_full")
+		return false
+	}
+	// The new group shows the code of the focused one (a graphics editor is
+	// only in one place).
+	od := s.cur
+	if t := g.cur(); t != nil && t.od != nil {
+		od = t.od
+	}
+	ng := &group{}
+	ng.tabs = []*tab{{od: od, ed: s.viewFor(od)}}
+	if right {
+		row := s.grid.rows[s.grid.fr]
+		s.grid.rows[s.grid.fr] = append(row[:s.grid.fc+1:s.grid.fc+1], append([]*group{ng}, row[s.grid.fc+1:]...)...)
+		s.grid.colRatio[s.grid.fr] = 0.5
+		s.grid.fc++
+	} else {
+		s.grid.rows = append(s.grid.rows, []*group{ng})
+		s.grid.rowRatio = 0.5
+		s.grid.fr, s.grid.fc = len(s.grid.rows)-1, 0
+	}
+	s.syncCur()
+	s.touch()
+	return true
+}
+
+// removeGroup takes a group out of the grid. Its tabs must be gone or moved.
+func (s *state) removeGroup(g *group) {
+	r, c := s.locate(g)
+	if r < 0 || s.groupCount() < 2 {
+		return
+	}
+	row := s.grid.rows[r]
+	row = append(row[:c:c], row[c+1:]...)
+	if len(row) == 0 {
+		s.grid.rows = append(s.grid.rows[:r:r], s.grid.rows[r+1:]...)
+	} else {
+		s.grid.rows[r] = row
+	}
+	s.grid.fr = min(s.grid.fr, len(s.grid.rows)-1)
+	if s.grid.fr == r || s.grid.fr >= len(s.grid.rows) {
+		s.grid.fr = min(r, len(s.grid.rows)-1)
+	}
+	s.grid.fc = min(s.grid.fc, len(s.grid.rows[s.grid.fr])-1)
+	s.touch()
+}
+
+// closeGroup merges the focused group's tabs into a neighbour and removes it.
+func (s *state) closeGroup() {
+	if s.groupCount() < 2 {
+		return
+	}
+	g := s.fgroup()
+	all := s.groups()
+	var target *group
+	for i, o := range all {
+		if o == g {
+			target = all[(i+1)%len(all)]
+			if i > 0 {
+				target = all[i-1]
+			}
+		}
+	}
+	tabs := g.tabs
+	g.tabs = nil
+	for _, t := range tabs {
+		dup := false
+		if t.od != nil {
+			dup = target.indexOfDoc(t.od) >= 0
+		} else {
+			dup = target.indexOfGfx(t.gt) >= 0
+		}
+		if dup {
+			if t.od != nil {
+				s.dropDocView(t)
+			}
+			continue
+		}
+		target.tabs = append(target.tabs, t)
+	}
+	s.removeGroup(g)
+	if target.cur() == nil && len(target.tabs) > 0 {
+		target.active = 0
+	}
+	s.focusGroup(target)
+	s.afterTabsChanged(target)
+}
+
+// focusNth focuses the n-th group (0-based), if there is one.
+func (s *state) focusNth(n int) {
+	if all := s.groups(); n >= 0 && n < len(all) {
+		s.focusGroup(all[n])
+		s.refocus()
+	}
+}
+
+// refocus asks for the keyboard focus to go back to the editor.
+func (s *state) refocus() {
+	if t := s.fgroup().cur(); t != nil && t.gt != nil {
+		s.gfx.focusReq = true
+		return
+	}
+	s.focus = true
+}
+
+// ---- opening files ----
+
+// openPath opens a file the user chose: a graphics file in its editor, any
+// other file as text. It reports whether a tab was shown.
+func (s *state) openPath(path string) bool {
+	path = filepath.Clean(path)
+	st, err := os.Stat(path)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
+		return false
+	}
+	if st.IsDir() {
+		return false
+	}
+	if s.isGfxArg(path) {
+		s.openGfxFile(path)
+		return true
+	}
+	od, err := s.openFile(path)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
+		return false
+	}
+	s.replacePristine(od)
+	s.show(od)
+	s.recordRecent(path, false)
+	return true
+}
+
+// replacePristine drops an empty, untouched Untitled document that is the
+// only thing open, so the first real file does not sit beside it.
+func (s *state) replacePristine(next *openDoc) {
+	if s.totalTabs() != 1 {
+		return
+	}
+	g := s.fgroup()
+	t := g.cur()
+	if t == nil || t.od == nil || t.od == next || t.od.doc.Path != "" || t.od.doc.Buf.Modified() || t.od.doc.Buf.Len() != 0 {
+		return
+	}
+	g.tabs = nil
+	s.dropDocView(t)
+	g.active = 0
+}
+
+// openTabMenu opens the context menu of a tab at a window position.
+func (s *state) openTabMenu(g *group, i int, at image.Point) {
+	t := g.tabs[i]
+	items := []menuItem{
+		{label: s.tr.T("tab_close"), act: func() {
+			if j := indexOfTab(g, t); j >= 0 {
+				s.closeTab(g, j)
+			}
+		}},
+		{label: s.tr.T("tab_close_others"), disabled: len(g.tabs) < 2, act: func() {
+			for _, o := range append([]*tab(nil), g.tabs...) {
+				if o != t {
+					if j := indexOfTab(g, o); j >= 0 {
+						s.closeTab(g, j)
+					}
+				}
+			}
+		}},
+		{sep: true},
+		{cmd: ide.CmdViewSplitRight}, {cmd: ide.CmdViewSplitDown},
+	}
+	s.openContext(items, at)
+}

@@ -139,8 +139,15 @@ func TestMatchBindings(t *testing.T) {
 			t.Errorf("%s matched on release", c.name)
 		}
 	}
-	if len(Filters()) != len(Bindings) {
-		t.Error("one filter per binding")
+	k := DefaultKeymap()
+	global := 0
+	for _, b := range k.Bindings() {
+		if !b.Local {
+			global++
+		}
+	}
+	if len(k.Filters()) != global {
+		t.Error("one filter per global binding")
 	}
 }
 

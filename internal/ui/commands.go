@@ -27,18 +27,20 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdPrevProblem, func() { s.stepProblem(false) })
 }
 
-// discover looks for the project of the command-line argument in a
+// discover looks for the project of an argument (a file or a folder) in a
 // goroutine: it reads the file system, and startup must not wait for it.
 // Without an argument there is nothing to look for.
 func (s *state) discover(arg string) {
+	s.arg = arg
 	if arg == "" {
 		s.wsLoaded = true
 		return
 	}
-	s.wsCh = make(chan ide.Workspace, 1)
+	ch := make(chan ide.Workspace, 1)
+	s.wsCh = ch
 	go func() {
 		defer func() { _ = recover() }() // a bug here must not take the IDE down
-		s.wsCh <- ide.Discover(arg)
+		ch <- ide.Discover(arg)
 		s.wake()
 	}()
 }
@@ -51,6 +53,7 @@ func (s *state) poll() {
 		case ws := <-s.wsCh:
 			s.wsCh = nil
 			s.applyWorkspace(ws)
+			s.touch()
 		default:
 		}
 	}
@@ -63,6 +66,14 @@ func (s *state) poll() {
 		return
 	}
 	s.seq = st.Seq
+	if st.Kind != s.lastKind {
+		s.lastKind = st.Kind
+		switch st.Kind {
+		case ide.KindBuilt, ide.KindBuildFailed:
+			// The build wrote its output: show it in the explorer.
+			s.expRefresh()
+		}
+	}
 	if st.DiagSeq != s.diagSeq {
 		s.diagSeq = st.DiagSeq
 		s.probs.Set(st.Diagnostics)
@@ -77,6 +88,18 @@ func (s *state) poll() {
 // applyWorkspace is called on the UI goroutine when discovery is done.
 func (s *state) applyWorkspace(ws ide.Workspace) {
 	s.ws, s.wsLoaded = ws, true
+	root := s.workspaceRoot(ws, s.arg)
+	rs := s.sess.Workspace(root)
+	var open []string
+	if rs != nil {
+		open = rs.Expanded
+	}
+	s.setExplorerRoot(root, open)
+	if root != "" {
+		s.sess.Last = root
+		s.recordRecent(root, true)
+	}
+	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
 	if ws.Err != nil {
 		s.status = s.tr.TF("error_project", map[string]any{"Dir": ws.Root})
 		s.probs.Set(projectProblems(ws.Err))
@@ -84,13 +107,24 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.panel.visible = true
 		return
 	}
-	// A project folder: show its first source, unless the user has begun
-	// working in the meantime.
-	if ws.File != "" && s.doc.Path == "" && !s.doc.Buf.Modified() && len(s.docs) == 1 {
+	if ws.File == "" {
+		return
+	}
+	switch {
+	case restored && s.argExplicit:
+		// The user named a file or project: show it among the restored tabs.
+		if od, err := s.openFile(ws.File); err == nil {
+			s.show(od)
+		}
+	case restored:
+		// The remembered tabs stay as they were.
+	case s.isPristine() && s.cur.doc.Path == "":
+		// A project folder: show its first source, unless the user has
+		// begun working in the meantime.
 		if od, err := s.openFile(ws.File); err != nil {
 			s.status = s.tr.TF("error_open", map[string]any{"Name": ws.File, "Err": err})
 		} else {
-			s.docs = []*openDoc{od}
+			s.replacePristine(od)
 			s.show(od)
 			s.status = ""
 		}
@@ -288,6 +322,7 @@ func (s *state) jump(p problems.Problem) bool {
 	if p.Line <= 0 {
 		return true
 	}
+	ed := s.ed // the focused group's view of od
 	buf := od.doc.Buf
 	line := min(p.Line, buf.Lines()) - 1
 	off := buf.LineStart(line)
@@ -298,7 +333,7 @@ func (s *state) jump(p problems.Problem) bool {
 			off-- // not inside a UTF-8 sequence
 		}
 	}
-	od.ed.SetCaret(off)
+	ed.SetCaret(off)
 	return true
 }
 

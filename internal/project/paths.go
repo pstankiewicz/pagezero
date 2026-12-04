@@ -141,3 +141,19 @@ func samePath(a, b string, fold bool) bool {
 	}
 	return a == b
 }
+
+// Inside reports whether path (absolute) is root or below it once symbolic
+// links are resolved, with file names compared the way the OS does. It is for
+// callers that handle paths of existing or new files and folders outside the
+// project file, such as the explorer.
+func Inside(root, path string) bool {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	real, err := realPath(filepath.Clean(path))
+	if err != nil {
+		return false
+	}
+	return within(realRoot, real, FoldCase())
+}

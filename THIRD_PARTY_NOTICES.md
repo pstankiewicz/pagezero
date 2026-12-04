@@ -125,6 +125,13 @@ process.
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
 go-text/typesetting and their dependencies), each under its own license; they
 are listed in `go.mod` and `go.sum` and are not copied into this repository.
+
+The native file and folder dialogs (File > Open File, Open Folder, Save As)
+use `gioui.org/x/explorer` (Unlicense OR MIT, the same terms as Gio itself).
+Its platform dependencies are linked only where they are needed:
+`github.com/godbus/dbus/v5` (BSD-2-Clause, the desktop portal on Linux),
+`github.com/go-ole/go-ole` (MIT, Windows) and `git.wow.st/gmp/jni`
+(BSD-3-Clause, Android only, so not in the desktop builds).
 The Go Mono and Go Regular fonts embedded in the editor come from
 `golang.org/x/image` and `gioui.org/font/gofont`.
 
