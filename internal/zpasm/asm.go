@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 
 	"pagezero/internal/m6502"
 )
@@ -673,23 +672,27 @@ func (a *asm) pcValue(t *Token) Value {
 // ---- anonymous labels ----
 
 func (a *asm) anonRef(t *Token, ch byte, n int) Value {
+	key, skip := n, 0 // ACME: "--" is its own label; 64tass: the n-th label back
+	if a.dialect == Tass64 {
+		key, skip = 1, n-1
+	}
 	if ch == '-' {
-		if v, ok := a.anonLast[-n]; ok {
-			return intVal(int64(v))
+		list := a.anonDefs[-key]
+		if k := len(list) - 1 - skip; k >= 0 {
+			return intVal(int64(list[k]))
 		}
-		a.errTok(t, "no backward anonymous label '"+strconv.Quote(string(t.Text))[1:2]+"' defined")
+		a.errTok(t, "no backward anonymous label to refer to")
 		return Value{unk: true}
 	}
-	idx := len(a.anonDefs[n])
-	prev := a.anonPrev[n]
+	idx := len(a.anonDefs[key]) + skip
+	prev := a.anonPrev[key]
+	a.fwdRefs++
 	if idx < len(prev) {
-		a.fwdRefs++
 		v := intVal(int64(prev[idx]))
 		v.fwd = true
 		return v
 	}
-	a.fwdRefs++
-	a.errTok(t, "no forward anonymous label defined")
+	a.errTok(t, "no forward anonymous label to refer to")
 	return Value{unk: true}
 }
 
@@ -698,15 +701,21 @@ func (a *asm) defineAnon(key int) {
 		a.errTok(a.cur.Label, "no program counter defined: use *= first")
 		return
 	}
-	a.anonLast[key] = a.pc
+	if a.dialect == Tass64 {
+		if key < 0 {
+			key = -1
+		} else {
+			key = 1
+		}
+	}
 	if key > 0 {
 		idx := len(a.anonDefs[key])
 		prev := a.anonPrev[key]
 		if idx >= len(prev) || prev[idx] != a.pc {
 			a.changed = true
 		}
-		a.anonDefs[key] = append(a.anonDefs[key], a.pc)
 	}
+	a.anonDefs[key] = append(a.anonDefs[key], a.pc)
 }
 
 // ---- output ----

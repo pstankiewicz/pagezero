@@ -27,7 +27,7 @@ func init() {
 						buf = append(buf, a.encodeString(v.s, a.encMode())...)
 					default:
 						n, okInt := v.toInt()
-						if !okInt || !v.fwd && !v.unk && (n < lo || n > hi) {
+						if !okInt || !v.unk && (n < lo || n > hi) {
 							a.errTok(&parts[i][0], fmt.Sprintf("value %v does not fit in %s", v, what))
 						}
 						buf = append(buf, byte(n))
@@ -138,7 +138,7 @@ func tassFill(a *asm, c *dctx) int32 {
 		return c.i + 1
 	}
 	if nv.i < 0 || nv.i > 0x10000 {
-		if !nv.fwd {
+		if !nv.unk {
 			a.errTok(&parts[0][0], "the amount is out of range")
 		}
 		return c.i + 1
@@ -542,11 +542,16 @@ func (a *asm) callTassMacro(def *macroDef, st *Stmt) {
 	if len(st.Args) > 0 {
 		argParts = splitArgs(st.Args)
 	}
-	if len(argParts) > len(def.params) {
+	if len(argParts) > len(def.params) && len(argParts) > 9 {
 		a.errTok(st.OpTok, fmt.Sprintf("macro %s takes at most %d argument(s), %d given", def.name, len(def.params), len(argParts)))
 		return
 	}
-	binds := make(map[string][]Token, len(def.params)+1)
+	binds := make(map[string][]Token, len(def.params)+len(argParts)+1)
+	for k, p := range argParts {
+		if len(p) > 0 {
+			binds[itoa(k+1)] = p
+		}
+	}
 	for k, p := range def.params {
 		switch {
 		case k < len(argParts) && len(argParts[k]) > 0:

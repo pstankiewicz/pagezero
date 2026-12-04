@@ -289,10 +289,10 @@ func (a *asm) instr(st *Stmt) {
 		n = 2
 	case m6502.Relative:
 		off := v.i - int64(a.pc+2)
-		if (off < -128 || off > 127) && !v.fwd && !v.unk {
+		if (off < -128 || off > 127) && !v.unk {
 			a.errTok(&op.expr[0], "branch target out of range")
 		} else if v.i < 0 || v.i > 0xffff {
-			if !v.fwd && !v.unk {
+			if !v.unk {
 				a.errTok(&op.expr[0], "branch target out of range")
 			}
 		}
@@ -300,7 +300,7 @@ func (a *asm) instr(st *Stmt) {
 		n = 2
 	case m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.IndirectX, m6502.IndirectY:
 		if v.i < 0 || v.i > 255 {
-			if !v.unk && !v.fwd {
+			if !v.unk {
 				a.errTok(&op.expr[0], "value does not fit in a zero page address: "+v.String())
 				return
 			}
@@ -309,7 +309,7 @@ func (a *asm) instr(st *Stmt) {
 		n = 2
 	default: // absolute modes and indirect
 		if v.i < 0 || v.i > 0xffff {
-			if !v.unk && !v.fwd {
+			if !v.unk {
 				a.errTok(&op.expr[0], "value does not fit in 16 bits: "+v.String())
 				return
 			}
@@ -322,7 +322,7 @@ func (a *asm) instr(st *Stmt) {
 
 // fitsByte reports whether v may be an 8-bit value.
 func (a *asm) fitsByte(v Value) bool {
-	if v.unk || v.fwd {
+	if v.unk {
 		return true
 	}
 	return v.i >= -128 && v.i <= 255

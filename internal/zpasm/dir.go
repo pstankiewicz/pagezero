@@ -222,7 +222,7 @@ func (a *asm) emitValues(st *Stmt, vals []Value, parts [][]Token, width int, lo,
 		if !ok {
 			a.errTok(&parts[i][0], "value out of range")
 		}
-		if !v.fwd && !v.unk && (n < lo || n > hi) {
+		if !v.unk && (n < lo || n > hi) {
 			a.errTok(&parts[i][0], fmt.Sprintf("value %d does not fit in %s (%d to %d)", n, what, lo, hi))
 		}
 		for k := 0; k < width; k++ {
@@ -237,7 +237,7 @@ func (a *asm) emitBE(st *Stmt, vals []Value, parts [][]Token, width int) {
 	max := int64(1)<<(8*uint(width)) - 1
 	for i, v := range vals {
 		n, ok := v.toInt()
-		if !ok || !v.fwd && !v.unk && (n < -(max>>1)-1 || n > max) {
+		if !ok || !v.unk && (n < -(max>>1)-1 || n > max) {
 			a.errTok(&parts[i][0], "value out of range")
 		}
 		for k := width - 1; k >= 0; k-- {
@@ -259,7 +259,7 @@ func (a *asm) textItems(st *Stmt, vals []Value, parts [][]Token, mode int, nul, 
 			strLens = append(strLens, len(v.s))
 		default:
 			n, ok := v.toInt()
-			if !ok || !v.fwd && !v.unk && (n < -128 || n > 255) {
+			if !ok || !v.unk && (n < -128 || n > 255) {
 				a.errTok(&parts[i][0], "value does not fit in a byte")
 			}
 			// a one character string was turned into a number; keep its

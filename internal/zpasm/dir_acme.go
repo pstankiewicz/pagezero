@@ -118,7 +118,7 @@ func acmeFill(a *asm, c *dctx) int32 {
 		fill = byte(v.i)
 	}
 	if nv.i < 0 || nv.i > 0x10000 {
-		if !nv.unk && !nv.fwd {
+		if !nv.unk {
 			a.errTok(&parts[0][0], "the amount is out of range")
 		}
 		return c.i + 1

@@ -127,7 +127,14 @@ func (lx *lexer) valueEnd() bool {
 		return false
 	}
 	switch lx.prev {
-	case tIdent, tNum, tFloat, tStr, tMacroArg:
+	case tIdent:
+		// a directive or a mnemonic is followed by an operand, not an operator
+		t := lx.prevTok.Text
+		if len(t) > 1 && (lx.dialect == ACME && t[0] == '!' || lx.dialect == Tass64 && t[0] == '.' && isDirectiveName(t)) || isMnemonic(t) {
+			return false
+		}
+		return true
+	case tNum, tFloat, tStr, tMacroArg:
 		return true
 	case tOp:
 		t := lx.prevTok.Text
@@ -166,10 +173,6 @@ func (lx *lexer) run() {
 			}
 		case c == '/' && lx.dialect == Tass64 && lx.pos+1 < n && src[lx.pos+1] == '*':
 			lx.blockComment(col)
-		case c == '/' && lx.dialect == Tass64 && lx.pos+1 < n && src[lx.pos+1] == '/':
-			for lx.pos < n && src[lx.pos] != '\n' && src[lx.pos] != '\r' {
-				lx.pos++
-			}
 		case c == '"' || c == '\'':
 			lx.str(c, col)
 		case isDigit(c):

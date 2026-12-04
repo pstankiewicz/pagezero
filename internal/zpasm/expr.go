@@ -106,7 +106,7 @@ func (e *ev) binOp(t *Token) (prec int, name string, right bool) {
 		return precMul, s, false
 	case "//":
 		if tass {
-			return precMul, "div", false
+			return precMul, "%", false
 		}
 	}
 	return 0, "", false
