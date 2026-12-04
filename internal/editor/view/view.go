@@ -134,6 +134,10 @@ type Editor struct {
 	sq  []Squiggle  // scratch for Squiggles
 	cmp *completion // the completion popup, nil when closed
 
+	hov       *hover // the hover popup, nil when closed
+	hoverKey  int    // start of the word the owner was last asked about
+	hoverSeen bool
+
 	// Scratch buffers reused every frame.
 	line   []byte
 	disp   []byte
@@ -530,6 +534,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		e.refilterCompletion()
 		e.drawCompletion(gtx, tgtx, label, mats[syntax.Plain], gutterMat, textW)
 	}
+	e.drawHover(gtx, tgtx, label, mats[syntax.Plain], textW)
 	e.mmDraw(gtx)
 	return layout.Dimensions{Size: e.size}
 }
