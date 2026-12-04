@@ -131,6 +131,15 @@ type Editor struct {
 
 	events []any
 
+	// InfoTip, when set, gives the tooltip of the info columns for a 0-based
+	// line (asked after the pointer rested on them); "" shows none.
+	InfoTip func(line int) string
+	// CompleteTriggers lists characters, besides identifier characters, that
+	// ask the owner for completions when typed ("!" in assembly).
+	CompleteTriggers string
+
+	hov hoverState
+
 	sq  []Squiggle  // scratch for Squiggles
 	cmp *completion // the completion popup, nil when closed
 
@@ -529,6 +538,12 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	if e.cmp != nil {
 		e.refilterCompletion()
 		e.drawCompletion(gtx, tgtx, label, mats[syntax.Plain], gutterMat, textW)
+	}
+	if next := e.hoverTick(gtx.Now); !next.IsZero() {
+		gtx.Execute(op.InvalidateCmd{At: next})
+	}
+	if e.cmp == nil && e.HoverShown() {
+		e.drawHover(gtx, tgtx, label, mats[syntax.Plain], mats[syntax.Keyword], gutterMat, textW)
 	}
 	e.mmDraw(gtx)
 	return layout.Dimensions{Size: e.size}

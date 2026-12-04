@@ -14,6 +14,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/io/transfer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 
 	"pagezero/internal/editor/buffer"
@@ -67,7 +68,7 @@ func (e *Editor) filters() []event.Filter {
 		transfer.TargetFilter{Target: e, Type: "application/text"},
 		pointer.Filter{
 			Target:  e,
-			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Scroll,
+			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Scroll | pointer.Move | pointer.Leave | pointer.Cancel,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
 		},
 		key.Filter{Focus: e, Name: key.NameEnter, Optional: key.ModShift},
@@ -122,6 +123,7 @@ func (e *Editor) update(gtx layout.Context) {
 		case key.FocusEvent:
 			e.focused = ev.Focus
 		case key.Event:
+			e.hoverKey(ev)
 			if ev.State == key.Press {
 				e.command(gtx, ev)
 			}
@@ -157,7 +159,15 @@ func (e *Editor) colAt(x int) int {
 func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 	pt := ev.Position.Round()
 	switch ev.Kind {
+	case pointer.Move:
+		e.hoverMove(pt, gtx.Now)
+		if e.hov.armed {
+			gtx.Execute(op.InvalidateCmd{At: e.hov.due})
+		}
+	case pointer.Leave, pointer.Cancel:
+		e.HideHover()
 	case pointer.Press:
+		e.HideHover()
 		if ev.Buttons != pointer.ButtonPrimary {
 			return
 		}
@@ -237,6 +247,9 @@ func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
 		e.box = nil
 		e.carets = append(e.carets[:0], cursor{anchor: off, head: off, pref: -1, prim: true})
 		e.primary = 0
+		if mods.Contain(key.ModShortcut) {
+			e.events = append(e.events, DefinitionEvent{Offset: off})
+		}
 	}
 }
 
