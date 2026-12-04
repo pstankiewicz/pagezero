@@ -17,5 +17,5 @@ sources = ["s.asm"]
 
 [[targets]]
 name = "d"
-output = "build/d.crt"
+output = "build/d.sid"
 sources = ["d.asm"]

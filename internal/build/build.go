@@ -100,8 +100,11 @@ type Result struct {
 	LoadAddress uint16
 	Size        int // bytes of the PRG file (of the image for a disk target)
 	// Files and BlocksFree describe a disk target's image.
-	Files       int
-	BlocksFree  int
+	Files      int
+	BlocksFree int
+	// Banks and Cart describe a cartridge target's image.
+	Banks       int
+	Cart        *CartResult
 	OK          bool
 	Tool        string // assembler or compiler used
 	Diagnostics []toolchain.Diagnostic
@@ -202,6 +205,14 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	debug := prof == project.ProfileDebug
 	if lang == project.LangDisk {
 		if err := buildDisk(ctx, p, t, output, opts, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangCart {
+		if err := buildCart(ctx, p, t, output, opts, res); err != nil {
 			return nil, err
 		}
 		res.Duration = time.Since(start)

@@ -48,6 +48,24 @@
 //	programs = [{ target = "main", name = "game" }]   # name is optional
 //	files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]
 //
+// A cartridge target (language "cart", or an output that ends in .crt) writes
+// a .crt image with the built-in writer (internal/cart). It lists what goes
+// in which bank and chip: a target's PRG (placed at its load address) or a
+// file of the project (placed at address, default the start of the chip).
+// Everything not covered is filled with $FF. The type decides the EXROM and
+// GAME lines:
+//
+//	[[targets]]
+//	name = "cart"
+//	output = "build/game.crt"
+//	cart_type = "8k"               # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean
+//	cart_name = "my game"          # up to 32 ASCII characters; default: the target name
+//	chips = [
+//	  { target = "rom" },                                  # bank 0, at the PRG's load address
+//	  { bank = 1, chip = "romh", path = "data/x.bin" },    # a file, at the start of the chip
+//	  { bank = 1, path = "data/y.bin", address = 0x8100 },
+//	]
+//
 //	[profiles.debug]
 //	defines = { DEBUG = 1 }
 //
@@ -66,6 +84,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"pagezero/internal/cart"
 	"pagezero/internal/disk"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
@@ -88,6 +107,7 @@ const (
 	LangC       Language = "c"
 	LangProg8   Language = "prog8"
 	LangDisk    Language = "disk"
+	LangCart    Language = "cart"
 	defaultName          = "main"
 )
 
@@ -141,7 +161,47 @@ type Target struct {
 	Tracks   int           `toml:"tracks"`    // 35 (default) or 40
 	Programs []DiskProgram `toml:"programs"`  // PRG outputs of other targets
 	Files    []DiskFile    `toml:"files"`     // data files of the project
+	// The next three apply to cartridge targets (language "cart").
+	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
+	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
+	Chips    []CartInput `toml:"chips"`     // what goes where
 }
+
+// CartInput puts a built program or a file of the project in a cartridge.
+// Exactly one of Target and Path is set.
+type CartInput struct {
+	Bank int `toml:"bank"`
+	// Chip is "roml" or "romh"; empty lets the address decide. A chip named
+	// here must hold the whole input.
+	Chip string `toml:"chip"`
+	// Target is a target whose PRG goes in at its load address (or at
+	// Address); Path is a file of the project, a .prg like a target, any
+	// other file as raw bytes.
+	Target string `toml:"target"`
+	Path   string `toml:"path"`
+	// Address is where the first byte goes in the CPU's address space. Zero
+	// means the load address of a PRG, or the start of the chip for raw bytes.
+	Address int `toml:"address"`
+}
+
+// MaxCartInputs bounds the inputs of one cartridge target.
+const MaxCartInputs = 256
+
+// Issue keys of the cartridge fields; the UI translates them (Arg is the
+// value of the message).
+const (
+	KeyCartType    = "crt_cfg_type"
+	KeyCartName    = "crt_cfg_name"
+	KeyCartNoInput = "crt_cfg_no_input"
+	KeyCartInput   = "crt_cfg_input"
+	KeyCartChip    = "crt_cfg_chip"
+	KeyCartBank    = "crt_cfg_bank"
+	KeyCartAddress = "crt_cfg_address"
+	KeyCartTarget  = "crt_cfg_target"
+	KeyCartFields  = "crt_cfg_fields"
+	KeyCartSources = "crt_cfg_sources"
+	KeyCartMany    = "crt_cfg_many"
+)
 
 // DiskProgram puts the PRG of another target on a disk.
 type DiskProgram struct {
@@ -188,6 +248,10 @@ type rawProject struct {
 type Issue struct {
 	Field   string // dotted location such as "targets[0].output"; may be empty
 	Message string
+	// Key is the ID of a localized message for the issues PageZero words
+	// itself (the cartridge fields) and Arg its value; Message is the English
+	// text. Both are empty for other issues.
+	Key, Arg string
 }
 
 func (i Issue) String() string {
@@ -279,6 +343,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	add := func(field, format string, args ...any) {
 		issues = append(issues, Issue{Field: field, Message: fmt.Sprintf(format, args...)})
 	}
+	addKey := func(field, key, arg, msg string) {
+		issues = append(issues, Issue{Field: field, Message: msg, Key: key, Arg: arg})
+	}
 
 	if p.Name == "" {
 		p.Name = filepath.Base(root)
@@ -359,23 +426,29 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".d64") {
 			t.Language = LangDisk
 		}
+		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".crt") {
+			t.Language = LangCart
+		}
 		if t.Output == "" && validName(t.Name, 64, "") {
 			t.Output = "build/" + t.Name + ".prg"
 			if t.Language == LangDisk {
 				t.Output = "build/" + t.Name + ".d64"
 			}
+			if t.Language == LangCart {
+				t.Output = "build/" + t.Name + ".crt"
+			}
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk, LangCart:
 		default:
-			add(field+".language", "unknown language %q (auto, asm, basic, sbasic, c, prog8, disk)", t.Language)
+			add(field+".language", "unknown language %q (auto, asm, basic, sbasic, c, prog8, disk, cart)", t.Language)
 		}
 		if t.Assembler == "" {
 			t.Assembler = "auto"
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangDisk) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangDisk || t.Language == LangCart) {
 			add(field+".assembler", "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {
@@ -420,7 +493,16 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || len(t.Programs) > 0 || len(t.Files) > 0 {
 			add(field, "disk_name, disk_id, tracks, programs and files apply to language \"disk\" only")
 		}
-		if len(t.Sources) == 0 && t.Language != LangDisk {
+		if t.Language == LangCart {
+			if len(t.Sources) > 0 {
+				addKey(field+".sources", KeyCartSources, "", "a cartridge target has no sources; list what goes in it in chips")
+				t.Sources = nil
+			}
+			checkCart(t, field, root, fold, addKey)
+		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 {
+			addKey(field, KeyCartFields, "", "cart_type, cart_name and chips apply to language \"cart\" only")
+		}
+		if len(t.Sources) == 0 && t.Language != LangDisk && t.Language != LangCart {
 			add(field+".sources", "at least one source is required")
 		}
 		if len(t.Sources) > 256 {
@@ -447,8 +529,10 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				switch ext := strings.ToLower(filepath.Ext(t.Output)); {
 				case t.Language == LangDisk && ext != ".d64":
 					add(field+".output", "a disk target writes a .d64 file")
-				case t.Language != LangDisk && ext != ".prg":
-					add(field+".output", "only .prg outputs (and .d64 for disk targets) are supported yet")
+				case t.Language == LangCart && ext != ".crt":
+					add(field+".output", "a cartridge target writes a .crt file")
+				case t.Language != LangDisk && t.Language != LangCart && ext != ".prg":
+					add(field+".output", "only .prg outputs (.d64 for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {
 					if samePath(s, t.Output, fold) {
@@ -515,11 +599,82 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(f, "target %q is a disk; a disk cannot hold a disk", pr.Target)
 			}
 		}
+		for j, in := range t.Chips {
+			f := fmt.Sprintf("targets[%d].chips[%d].target", i, j)
+			if in.Target == "" {
+				continue // reported by checkCart
+			}
+			ref, ok := p.target(in.Target, fold)
+			switch {
+			case !ok:
+				addKey(f, KeyCartTarget, in.Target, fmt.Sprintf("no target %q", in.Target))
+			case ref.Language == LangDisk || ref.Language == LangCart:
+				addKey(f, KeyCartTarget, in.Target, fmt.Sprintf("target %q is a disk or a cartridge, not a program", in.Target))
+			}
+		}
 	}
 	if len(issues) > 0 {
 		return nil, &ValidationError{Issues: issues}
 	}
 	return p, nil
+}
+
+// checkCart validates the cartridge fields of a target and fills in defaults.
+// The targets the inputs name are checked once all targets are known.
+func checkCart(t *Target, field, root string, fold bool, add func(field, key, arg, msg string)) {
+	if t.CartType == "" {
+		t.CartType = string(cart.Kind8K)
+	}
+	kind, ok := cart.ParseKind(t.CartType)
+	if !ok {
+		names := make([]string, 0, 6)
+		for _, k := range cart.Kinds() {
+			names = append(names, string(k))
+		}
+		add(field+".cart_type", KeyCartType, t.CartType, fmt.Sprintf("unknown cartridge type %q (%s)", t.CartType, strings.Join(names, ", ")))
+	}
+	if t.CartName == "" {
+		t.CartName = "PageZero"
+		if _, err := cart.NewBuilder(cart.Kind8K, t.Name); err == nil {
+			t.CartName = t.Name
+		}
+	}
+	if _, err := cart.NewBuilder(cart.Kind8K, t.CartName); err != nil {
+		add(field+".cart_name", KeyCartName, t.CartName, fmt.Sprintf("invalid cartridge name %q (up to %d printable ASCII characters)", t.CartName, cart.MaxNameLen))
+	}
+	if len(t.Chips) == 0 {
+		add(field+".chips", KeyCartNoInput, "", "a cartridge target needs at least one entry in chips")
+	}
+	if len(t.Chips) > MaxCartInputs {
+		add(field+".chips", KeyCartMany, fmt.Sprint(MaxCartInputs), fmt.Sprintf("too many chips entries (limit %d)", MaxCartInputs))
+		return
+	}
+	for j := range t.Chips {
+		in := &t.Chips[j]
+		f := fmt.Sprintf("%s.chips[%d]", field, j)
+		switch {
+		case in.Target == "" && in.Path == "", in.Target != "" && in.Path != "":
+			add(f, KeyCartInput, "", "name exactly one of target and path")
+		case in.Path != "":
+			if _, err := resolveIn(root, in.Path, fold); err != nil {
+				add(f+".path", "", "", err.Error())
+			}
+		}
+		if in.Address < 0 || in.Address > 0xFFFF {
+			add(f+".address", KeyCartAddress, fmt.Sprint(in.Address), fmt.Sprintf("address %d is outside 0-65535", in.Address))
+		}
+		if ok {
+			if in.Bank < 0 || in.Bank > cart.MaxBank(kind) {
+				add(f+".bank", KeyCartBank, fmt.Sprintf("%d (0 to %d)", in.Bank, cart.MaxBank(kind)),
+					fmt.Sprintf("bank %d does not exist in a %s cartridge (0 to %d)", in.Bank, kind, cart.MaxBank(kind)))
+			}
+			if in.Chip != "" {
+				if _, _, has := cart.Window(kind, in.Chip); !has {
+					add(f+".chip", KeyCartChip, in.Chip, fmt.Sprintf("a %s cartridge has no chip %q", kind, in.Chip))
+				}
+			}
+		}
+	}
 }
 
 // checkDisk validates the disk fields of a target and fills in defaults.
