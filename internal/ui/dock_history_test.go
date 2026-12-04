@@ -58,6 +58,10 @@ func TestHistoryTabReadsOnlyWhenShownAndOncePerStop(t *testing.T) {
 	// Back on the history tab at the same stop: it is not read again.
 	r.s.selectTab(tabHistory)
 	r.waitFor("snapshot", func() bool { return r.s.dbg.have && len(r.s.dbg.snap.History) == 2 })
+	// Let every background read end before the program moves on: a read that
+	// is still queued would otherwise run against the next stop and count as
+	// a read of it.
+	r.waitFor("the reads to end", func() bool { return !r.s.dbg.busy && !r.s.dbg.again })
 	if n := r.fake.Count("History"); n != 1 {
 		t.Fatalf("%d reads for one stop", n)
 	}

@@ -13,12 +13,16 @@ import (
 // file must not make them slow. These tests feed pathological input and
 // check that the time grows with the size of the input and not faster.
 
-// best returns the fastest of five runs of f. A collection is forced before
+// best returns the fastest of a few runs of f. A collection is forced before
 // each run so garbage from the previous run is not charged to this one
 // (noisy, busy machines such as a Docker VM made the large input look slow).
 func best(f func()) time.Duration {
 	var min time.Duration
-	for i := 0; i < 5; i++ {
+	runs := 5
+	if raceEnabled {
+		runs = 2 // each run takes 30 times as long
+	}
+	for i := 0; i < runs; i++ {
 		runtime.GC()
 		start := time.Now()
 		f()
@@ -29,19 +33,74 @@ func best(f func()) time.Duration {
 	return min
 }
 
+// slack widens the timing limits where the code runs slower for reasons that
+// are not the parser's: the race detector slows it by 5 to 20 times, unevenly.
+func slack() time.Duration {
+	if raceEnabled {
+		return 5
+	}
+	return 1
+}
+
+// attempts is how often a timing check may run. A check passes as soon as one
+// attempt is within its limits: a machine under load makes single runs slow
+// at random, but a quadratic parser is over the limit in every attempt.
+const attempts = 4
+
+// withinLimits runs check up to attempts times and returns the message of the
+// last failure, or "" when an attempt passed.
+func withinLimits(check func() string) string {
+	msg := ""
+	for i := 0; i < attempts; i++ {
+		if msg = check(); msg == "" {
+			return ""
+		}
+	}
+	return msg
+}
+
+// allocated returns the bytes f allocates. Unlike a clock it does not change
+// with the load of the machine, so it is the primary check: a parser that
+// copies its data again for every line (the usual way to be quadratic) shows
+// here exactly.
+func allocated(f func()) uint64 {
+	var a, b runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&a)
+	f()
+	runtime.ReadMemStats(&b)
+	return b.TotalAlloc - a.TotalAlloc
+}
+
 // linear runs parse on gen(n) and gen(8n) and fails when the larger input
-// takes much more than 8 times longer (a quadratic parser takes 64 times).
+// allocates much more than 8 times as much, or takes much more than 8 times
+// longer (a quadratic parser allocates or takes 64 times). The time limit is
+// wide, because even a linear parser slows down on larger input (caches, the
+// collector, the sort of the ranges), by up to 3.5 times under the race
+// detector, which makes it measure this the worst.
 func linear(t *testing.T, name string, n int, gen func(n int) []byte, parse func(data []byte)) {
 	t.Helper()
 	small, big := gen(n), gen(8*n)
-	d1 := best(func() { parse(small) })
-	d8 := best(func() { parse(big) })
-	t.Logf("%s: %d bytes in %v, %d bytes in %v", name, len(small), d1, len(big), d8)
-	if d8 > 24*d1+20*time.Millisecond {
-		t.Errorf("%s: 8 times the input took %v against %v: not linear", name, d8, d1)
+	a1 := allocated(func() { parse(small) })
+	a8 := allocated(func() { parse(big) })
+	t.Logf("%s: allocated %d bytes for %d bytes of input, %d for %d", name, a1, len(small), a8, len(big))
+	if a8 > 12*a1+1<<20 {
+		t.Errorf("%s: 8 times the input allocated %d bytes against %d: not linear", name, a8, a1)
 	}
-	if d8 > 5*time.Second {
-		t.Errorf("%s: %v for %d bytes", name, d8, len(big))
+	msg := withinLimits(func() string {
+		d1 := best(func() { parse(small) })
+		d8 := best(func() { parse(big) })
+		t.Logf("%s: %d bytes in %v, %d bytes in %v", name, len(small), d1, len(big), d8)
+		if d8 > 44*d1+20*time.Millisecond*slack() {
+			return fmt.Sprintf("%s: 8 times the input took %v against %v: not linear", name, d8, d1)
+		}
+		if d8 > 5*time.Second*slack() {
+			return fmt.Sprintf("%s: %v for %d bytes", name, d8, len(big))
+		}
+		return ""
+	})
+	if msg != "" {
+		t.Error(msg)
 	}
 }
 
@@ -103,15 +162,36 @@ func TestManyLinesAreLinear(t *testing.T) {
 }
 
 func TestHugeLinesAreSkipped(t *testing.T) {
+	size := 20 << 20
+	if raceEnabled {
+		size = 4 << 20 // still far over MaxLineLen
+	}
 	for _, f := range []Format{ACMEReport, Tass64Listing, VICELabels, Ld65DbgFile, KickDebugDump} {
 		for _, pat := range []string{"a", " ", "=", ",", "<"} {
-			data := []byte(strings.Repeat(pat, 20<<20))
-			start := time.Now()
-			b := NewBuilder(Resolver{Root: "/proj"})
-			b.Parse(f, data)
-			in := b.Info()
-			if d := time.Since(start); d > 3*time.Second {
-				t.Errorf("%v with a 20 MB line of %q took %v", f, pat, d)
+			data := []byte(strings.Repeat(pat, size))
+			// What must hold always: nothing is made of the line, and it is
+			// not copied. How long it takes is checked against a limit that
+			// no linear parser misses and a quadratic one misses by minutes.
+			var in *Info
+			a := allocated(func() {
+				b := NewBuilder(Resolver{Root: "/proj"})
+				b.Parse(f, data)
+			})
+			if a > 16*uint64(len(data)) { // some copies of the input are fine, a copy per byte is not
+				t.Errorf("%v with a %d MB line of %q allocated %d bytes", f, size>>20, pat, a)
+			}
+			msg := withinLimits(func() string {
+				start := time.Now()
+				b := NewBuilder(Resolver{Root: "/proj"})
+				b.Parse(f, data)
+				in = b.Info()
+				if d := time.Since(start); d > 3*time.Second*slack() {
+					return fmt.Sprintf("%v with a %d MB line of %q took %v", f, size>>20, pat, d)
+				}
+				return ""
+			})
+			if msg != "" {
+				t.Error(msg)
 			}
 			if in.NumLines() != 0 || len(in.Symbols()) != 0 {
 				t.Errorf("%v made data from a line of %q", f, pat)
@@ -158,11 +238,17 @@ func TestOverlappingRangesFlattenInLoglinearTime(t *testing.T) {
 	}
 	for _, nested := range []bool{false, true} {
 		n := 1 << 15
-		d1 := best(func() { build(n, nested) })
-		d8 := best(func() { build(8*n, nested) })
-		t.Logf("flatten nested=%v: %v, %v", nested, d1, d8)
-		if d8 > 30*d1+20*time.Millisecond {
-			t.Errorf("flatten nested=%v: 8 times the ranges took %v against %v", nested, d8, d1)
+		msg := withinLimits(func() string {
+			d1 := best(func() { build(n, nested) })
+			d8 := best(func() { build(8*n, nested) })
+			t.Logf("flatten nested=%v: %v, %v", nested, d1, d8)
+			if d8 > 44*d1+20*time.Millisecond*slack() {
+				return fmt.Sprintf("flatten nested=%v: 8 times the ranges took %v against %v", nested, d8, d1)
+			}
+			return ""
+		})
+		if msg != "" {
+			t.Error(msg)
 		}
 	}
 	checkInfo(t, build(1000, true))
