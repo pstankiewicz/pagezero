@@ -190,6 +190,16 @@ The owner decided to keep measuring the lifetime peak.
     the default window is 900x630 dp. Bench RAM: 46-56 MB over 20 runs (was
     49-75 MB).
   - Details and the measurements: `docs/notes/macos-drawables-ram.md`.
+- **Gio macOS invalid cgo Handle panic with no active display.**
+  - Gio panics when the window is created while macOS has no active display
+    (for example a locked screen or an SSH session).
+  - Workaround: `WaitForDisplay` (`cmd/pagezero/main.go`,
+    `internal/ui/displaycheck.go`) waits for an active display instead of
+    exiting.
+  - Remaining: a race is still possible if the display goes away between the
+    check and the window creation.
+  - Details: `docs/notes/gio-macos-handle-panic.md`. Not filed upstream yet;
+    that is the owner's decision.
 - **Timing-sensitive tests** fail on a heavily loaded machine. They pass with
   `go test -p 1 ./...` or on a quiet machine:
   - `TestKeyLatency1MB`;
