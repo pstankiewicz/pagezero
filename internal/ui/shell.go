@@ -25,6 +25,7 @@ import (
 func (s *state) registerShellCommands() {
 	d := &s.disp
 	d.On(ide.CmdFileNew, s.newUntitled)
+	d.On(ide.CmdFileNewProject, s.openNewProject)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
 	d.On(ide.CmdFileSave, s.saveActive)
@@ -206,7 +207,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || ke.State != key.Press {
+		if s.modal != nil || s.np.open || ke.State != key.Press {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)
@@ -292,7 +293,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----

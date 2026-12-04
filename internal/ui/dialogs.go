@@ -154,6 +154,9 @@ func (s *state) pollDialogs() {
 			r.then(r.path)
 		}
 		s.refocus()
+		if s.np.open {
+			s.np.focus = true // the dialog asked for a folder: its field takes the keys back
+		}
 	default:
 	}
 }

@@ -129,6 +129,7 @@ type state struct {
 	menu    menuState
 	pal     palette
 	modal   *modalState
+	np      newProject
 	dlg     dialogs
 	version string
 	wcache  map[textKey]int
@@ -446,6 +447,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
+	s.layoutNewProject(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
