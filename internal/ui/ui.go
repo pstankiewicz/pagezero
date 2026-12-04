@@ -132,6 +132,7 @@ type state struct {
 	panel   problemsPanel
 	prev    previewPanel
 	trust   trustState
+	lastJob jobKind  // the kind of the last build, run or debug asked for
 	mm      memmapUI // the memory map panel
 
 	// The C language server (clangd), see lsp.go.

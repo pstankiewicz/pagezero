@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"image"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,16 @@ const cProject = "name = \"demo\"\n[[targets]]\nlanguage = \"c\"\ncompiler = \"c
 // noClangd is a harness whose project has a C file and no language server.
 func noClangd(t *testing.T, text string, set settings.Settings) *harness {
 	t.Helper()
+	return noClangdIn(t, text, set, true)
+}
+
+// noClangdIn is noClangd with the project folder trusted or not.
+func noClangdIn(t *testing.T, text string, set settings.Settings, trusted bool) *harness {
+	t.Helper()
 	root := writeProject(t, map[string]string{"pagezero.toml": cProject, "src/main.c": text})
+	if trusted {
+		set.Trust.Folders = []string{root}
+	}
 	tr, err := i18n.New("en")
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +182,43 @@ func TestParityNoCheckWhenSwitchedOff(t *testing.T) {
 	on.s.csCheckOnSave(on.s.cur)
 	if len(on.s.cs.checkTok) != 1 {
 		t.Fatalf("tokens %v", on.s.cs.checkTok)
+	}
+}
+
+// Ported from test_the_check_on_save_needs_a_trusted_folder: the check runs in
+// a trusted folder only. A folder is untrusted when the list does not have it
+// (False) or cannot be read (None, the editor without trust of the plugin);
+// the reason is said once.
+func TestParityTheCheckOnSaveNeedsATrustedFolder(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		mode string // "trusted", "untrusted", "unreadable"
+		runs bool
+	}{{"trusted", "trusted", true}, {"untrusted", "untrusted", false}, {"unreadable", "unreadable", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			h := noClangdIn(t, "int main(void){return 0;}\n", settings.Default(), c.mode == "trusted")
+			if c.mode == "unreadable" {
+				h.s.lsp.load = func() (settings.Settings, error) { return settings.Settings{}, errors.New("broken") }
+				h.s.reloadTrust()
+			}
+			h.s.cs.set.Tools.CC65 = "/nonexistent/cc65"
+			h.s.csCheckOnSave(h.s.cur)
+			if got := len(h.s.cs.checkTok) == 1; got != c.runs {
+				t.Fatalf("check started: %v, want %v", got, c.runs)
+			}
+			if c.runs {
+				return
+			}
+			want := h.s.tr.TF("c_check_unavailable", map[string]any{"Err": h.s.tr.T("c_check_needs_trust")})
+			if h.s.status != want {
+				t.Errorf("status %q, want %q", h.s.status, want)
+			}
+			h.s.status = ""
+			h.s.csCheckOnSave(h.s.cur) // the next save does not say it again
+			if h.s.status != "" {
+				t.Errorf("said again: %q", h.s.status)
+			}
+		})
 	}
 }
 

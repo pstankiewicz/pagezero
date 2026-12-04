@@ -103,6 +103,9 @@ type Job struct {
 	// Debug builds with the debug profile and runs the PRG under the
 	// debugger (breakpoints applied before it starts). It implies Run.
 	Debug bool
+	// Trusted says that the user trusts the project folder; a KickAssembler
+	// build is refused without it (build.ErrNeedsTrust).
+	Trusted bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -325,7 +328,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return fail(err)
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
-	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers}
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted}
 	if job.Debug {
 		bopts.Profile = project.ProfileDebug
 	}

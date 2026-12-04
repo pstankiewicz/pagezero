@@ -24,7 +24,7 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_cgen.py` | 15 | 6 | 6 | 2 | 1 | 0 |
 | `test_cheaders.py` | 7 | 0 | 7 | 0 | 0 | 0 |
 | `test_cstep.py` | 13 | 0 | 13 | 0 | 0 | 0 |
-| `test_csupport.py` | 24 | 12 | 6 | 0 | 6 | 0 |
+| `test_csupport.py` | 24 | 12 | 7 | 0 | 5 | 0 |
 | `test_cview.py` | 17 | 1 | 10 | 4 | 2 | 0 |
 | `test_dbgfile.py` | 9 | 8 | 1 | 0 | 0 | 0 |
 | `test_debug_parts.py` | 7 | 6 | 1 | 0 | 0 | 0 |
@@ -36,7 +36,7 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_manifest.py` | 3 | 0 | 0 | 0 | 3 | 0 |
 | `test_opcodes_map.py` | 3 | 2 | 0 | 1 | 0 | 0 |
 | `test_parse.py` | 6 | 0 | 4 | 2 | 0 | 0 |
-| `test_plugin.py` | 25 | 15 | 2 | 0 | 8 | 0 |
+| `test_plugin.py` | 25 | 15 | 4 | 0 | 6 | 0 |
 | `test_real_basic.py` | 7 | 7 | 0 | 0 | 0 | 0 |
 | `test_real_ca65.py` | 7 | 4 | 2 | 0 | 1 | 0 |
 | `test_real_cc65.py` | 7 | 5 | 2 | 0 | 0 | 0 |
@@ -46,7 +46,7 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **216** | **91** | **28** | **52** | **0** |
+| **all** | **387** | **216** | **94** | **28** | **49** | **0** |
 
 Applicable tests: 333; covered: 333 (333 of 333); missing: 0.
 
@@ -247,7 +247,7 @@ Applicable tests: 333; covered: 333 (333 of 333); missing: 0.
 | `test_check_on_save` | ported now | `internal/build/check_test.go:TestParityCheckC`, `internal/ui/csupport_test.go:TestCheckMessagesBecomeUnderlinesAndProblems, TestRealCheckOnSave`. cc65 on the saved file into a temporary folder; one check per burst of saves |
 | `test_no_check_when_switched_off` | ported now | `internal/ui/csupport_test.go:TestParityNoCheckWhenSwitchedOff`, `internal/settings/check_test.go:TestCheckOnSaveSetting`. `[lsp] check_on_save` |
 | `test_a_project_cannot_turn_the_check_on` | not applicable | projects have no such setting (project files never name programs or switches of this kind) |
-| `test_the_check_on_save_needs_a_trusted_folder (param)` | not applicable | the trusted folders gate only the compilers of the 6502 panel; the check on save runs cc65 in a temporary folder whatever the folder is, and is a user setting only (`[lsp] check_on_save`); projects cannot name programs |
+| `test_the_check_on_save_needs_a_trusted_folder (param)` | ported now | `internal/ui/csupport_test.go:TestParityTheCheckOnSaveNeedsATrustedFolder`. the check runs only in a trusted folder; a trust list that cannot be read (the plugin's editor without trust) trusts nothing; the reason is said once in the status line, with how to trust the folder |
 | `test_the_check_on_save_without_cc65s_library_folder` | ported now | `internal/build/check_test.go:TestParityCheckCWithoutTheLibraryFolder`. said once in the status line |
 | `test_no_c_build_without_cc65s_library_folder` | ported | `internal/build/c_test.go (needCC65 and the missing-tool diagnostics)`, `internal/toolchain/toolchain_test.go:TestPlans` |
 | `test_every_output_is_checked_for_a_link` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
@@ -475,8 +475,8 @@ Applicable tests: 333; covered: 333 (333 of 333); missing: 0.
 | `test_a_symbolic_link_build_folder_is_refused` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
 | `test_a_symbolic_link_output_file_is_not_written_through` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
 | `test_a_symbolic_link_d64_is_not_written_through` | ported now | `internal/build/disk_test.go:TestBuildDiskSymlinkIsNotWrittenThrough`, plus `TestBuildDiskOutputFolderSymlinkEscapeIsRefused` and `TestBuildDiskDataFileSymlinkEscapeIsRefused` |
-| `test_kickassembler_needs_a_trusted_folder (param)` | not applicable | the trusted folders gate only the 6502 panel; a build is the user's own command, and projects cannot name the jar or java |
-| `test_acme_builds_in_an_untrusted_folder` | not applicable | same |
+| `test_kickassembler_needs_a_trusted_folder (param)` | ported now | `internal/build/trust_test.go:TestParityKickAssemblerNeedsATrustedFolder` (named in the project or detected from the source, trusted or not), `internal/ui/trust_test.go:TestKickAssemblerBuildAsksToTrust`. an untrusted folder is not built (`build.ErrNeedsTrust`): the window asks, and "Trust and Build" trusts the folder and builds; a list that cannot be read trusts nothing |
+| `test_acme_builds_in_an_untrusted_folder` | ported now | `internal/build/trust_test.go:TestParityACMEBuildsInAnUntrustedFolder`. ACME, 64tass and zpasm build in any folder; only KickAssembler runs code from the project |
 | `test_a_symbol_list_symlink_is_not_written_through` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused`, `internal/toolchain/parity_real_test.go:TestRealParityACMESymbolListDirective` |
 | `test_the_build_passes_its_own_symbol_list_despite_the_source` | ported now | `internal/toolchain/parity_test.go:TestParityMessages`, `parity_real_test.go` |
 | `test_a_project_monitor_port_is_ignored` | not applicable | no monitor port in project files |

@@ -4,6 +4,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -264,6 +265,66 @@ func TestTrustWithoutAFolderOrConfig(t *testing.T) {
 	h.s.disp.Do(ide.CmdTrustFolder)
 	if h.s.modal != nil || h.s.status != h.s.tr.T("status_trust_no_folder") {
 		t.Errorf("modal %v status %q", h.s.modal != nil, h.s.status)
+	}
+}
+
+// A KickAssembler build in an untrusted folder does not start: the user is
+// asked, and "Trust and Build" trusts the folder and builds.
+func TestKickAssemblerBuildAsksToTrust(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script tools")
+	}
+	h, file := trustHarness(t, map[string]string{
+		"pagezero.toml": "name = \"k\"\n[[targets]]\nassembler = \"kickass\"\nsources = [\"a.asm\"]\n",
+		"a.asm":         "BasicUpstart2(start)\nstart: inc $d020\n  jmp start\n",
+	})
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	java := filepath.Join(dir, "java")
+	jar := filepath.Join(dir, "KickAss.jar")
+	if err := os.WriteFile(java, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(jar, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "[tools]\njava = '" + java + "'\nkickass_jar = '" + jar + "'\n"
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := func() bool { _, err := os.Stat(marker); return err == nil }
+
+	h.s.disp.Do(ide.CmdBuild)
+	h.waitFor("the question", func() bool { return h.s.modal != nil })
+	if ran() {
+		t.Fatal("KickAssembler started in an untrusted folder")
+	}
+	if m := h.s.modal.msg; !strings.Contains(m, "KickAssembler") || !strings.Contains(m, "Java plugins") || !strings.Contains(m, h.s.ws.Project.Root) {
+		t.Errorf("the dialog does not explain: %q", m)
+	}
+	// Cancel: nothing runs, nothing is trusted.
+	h.s.cancelModal()
+	h.frame()
+	if ran() || h.s.trustedBy(h.s.ws.Project.Root) != "" {
+		t.Fatal("cancel started the build or trusted the folder")
+	}
+	if h.s.status != h.s.tr.T("status_trust_kick_refused") {
+		t.Errorf("status %q", h.s.status)
+	}
+
+	// Trust and build.
+	h.s.disp.Do(ide.CmdBuild)
+	h.waitFor("the question again", func() bool { return h.s.modal != nil })
+	h.s.answerModal(0)
+	h.waitFor("the build", ran)
+	if h.s.trustedBy(h.s.ws.Project.Root) == "" {
+		t.Error("the folder is not trusted")
+	}
+	if data, _ := os.ReadFile(file); !strings.Contains(string(data), "kickass_jar") || !strings.Contains(string(data), "[trust]") {
+		t.Errorf("settings: %q", data)
 	}
 }
 

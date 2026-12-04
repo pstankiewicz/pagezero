@@ -96,6 +96,28 @@ func (s *state) trustFolder() {
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
 
+// askTrustToBuild is the question after a KickAssembler build was refused: a
+// source of KickAssembler can load Java plugins, which run code of the
+// project, so the build waits for the user to trust the folder. It starts
+// the build again once the folder is trusted.
+func (s *state) askTrustToBuild() {
+	dir := s.trustTarget()
+	if dir == "" || s.cfg == nil {
+		s.status = s.tr.T("status_trust_kick_refused")
+		return
+	}
+	job := s.lastJob
+	s.status = s.tr.T("status_trust_kick_refused")
+	s.showModal(s.tr.T("trust_title"), s.tr.TF("trust_kick_message", map[string]any{"Dir": dir}),
+		modalBtn{label: s.tr.T("trust_and_build"), act: func() {
+			s.applyTrust(dir, true)
+			if s.trustedBy(dir) != "" {
+				s.startJob(job)
+			}
+		}, def: true},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+}
+
 // untrustFolder takes the project folder off the list. It asks nothing:
 // trusting less is always safe.
 func (s *state) untrustFolder() {
