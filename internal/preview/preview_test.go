@@ -414,6 +414,34 @@ func TestServiceTrust(t *testing.T) {
 	}
 }
 
+func TestServiceLosingTrustStopsWaitingBuilds(t *testing.T) {
+	f := &fakeProvider{external: true}
+	s := NewService(Config{Providers: []Provider{f}, Debounce: 60 * time.Millisecond})
+	s.SetVisible(true)
+	s.SetTrusted(true)
+	s.Changed(Request{Entry: "a.fake"}) // waits for the debounce
+	s.SetTrusted(false)
+	time.Sleep(150 * time.Millisecond)
+	if f.calls.Load() != 0 {
+		t.Fatal("a build started after the trust was taken back")
+	}
+	if s.AutoBuilds("a.fake") {
+		t.Error("auto builds without trust")
+	}
+}
+
+func TestServiceTrustBuildsNothingWhileHidden(t *testing.T) {
+	f := &fakeProvider{external: true}
+	s := NewService(Config{Providers: []Provider{f}, Debounce: time.Millisecond})
+	s.SetTrusted(true)
+	s.Changed(Request{Entry: "a.fake"})
+	s.Refresh(Request{Entry: "a.fake"})
+	time.Sleep(30 * time.Millisecond)
+	if f.calls.Load() != 0 {
+		t.Fatal("a hidden service built")
+	}
+}
+
 func TestServiceNoProvider(t *testing.T) {
 	s := NewService(Config{Providers: Builtin(), Debounce: time.Millisecond})
 	s.SetVisible(true)

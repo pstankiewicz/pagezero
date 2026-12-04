@@ -131,6 +131,7 @@ type state struct {
 	probs   *problems.List
 	panel   problemsPanel
 	prev    previewPanel
+	trust   trustState
 	mm      memmapUI // the memory map panel
 
 	// The C language server (clangd), see lsp.go.
@@ -549,6 +550,9 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		}
 		if t := s.lspStatusText(); t != "" {
 			right = append(right, t)
+		}
+		if s.docTrusted(s.cur) {
+			right = append(right, s.tr.T("status_trust_badge"))
 		}
 	}
 

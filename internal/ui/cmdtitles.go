@@ -24,6 +24,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_close")
 	case ide.CmdFileCloseAll:
 		return s.tr.T("cmd_file_closeAll")
+	case ide.CmdTrustFolder:
+		return s.tr.T("cmd_trust_folder")
+	case ide.CmdUntrustFolder:
+		return s.tr.T("cmd_untrust_folder")
 	case ide.CmdFileExit:
 		return s.tr.T("cmd_file_exit")
 	case ide.CmdEditUndo:

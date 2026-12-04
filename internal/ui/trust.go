@@ -1,0 +1,151 @@
+package ui
+
+import (
+	"path/filepath"
+
+	"pagezero/internal/settings"
+)
+
+// Trusted folders.
+//
+// In a folder the user trusts, PageZero runs the compilers of the user's
+// settings by itself (the 6502 panel compiles C and Prog8 as you type). The
+// list is in the user's settings file only (see settings.Trust): nothing in a
+// project can add to it. The window keeps a copy of the list, read when the
+// window starts, when the panel is shown and when the user trusts or
+// untrusts a folder, and a small cache of the answers per folder.
+
+// maxTrustCache bounds the cached answers.
+const maxTrustCache = 256
+
+type trustState struct {
+	set   settings.Settings
+	known bool
+	// by maps a folder to the trusted entry that covers it ("" for none).
+	by map[string]string
+}
+
+// reloadTrust reads the user's settings again and forgets the answers.
+func (s *state) reloadTrust() {
+	t := &s.trust
+	t.by = nil
+	t.set, t.known = settings.Settings{}, false
+	if s.lsp.load == nil {
+		return
+	}
+	if set, err := s.lsp.load(); err == nil {
+		t.set, t.known = set, true
+	}
+}
+
+// trustedBy returns the trusted entry that covers a folder, or "".
+func (s *state) trustedBy(dir string) string {
+	t := &s.trust
+	if dir == "" {
+		return ""
+	}
+	if !t.known {
+		s.reloadTrust()
+	}
+	if by, ok := t.by[dir]; ok {
+		return by
+	}
+	if t.by == nil || len(t.by) >= maxTrustCache {
+		t.by = map[string]string{}
+	}
+	by := t.set.TrustedBy(dir)
+	t.by[dir] = by
+	return by
+}
+
+// docTrusted reports whether the folder of a document is trusted. An
+// unsaved document has no folder, so it is not.
+func (s *state) docTrusted(od *openDoc) bool {
+	if od == nil || od.doc.Path == "" {
+		return false
+	}
+	return s.trustedBy(filepath.Dir(od.doc.Path)) != ""
+}
+
+// trustTarget is the folder the trust commands act on: the project folder,
+// or the folder of the shown file when there is no project.
+func (s *state) trustTarget() string {
+	if p := s.ws.Project; p != nil && p.Root != "" {
+		return p.Root
+	}
+	if s.cur != nil && s.cur.doc.Path != "" {
+		return filepath.Dir(s.cur.doc.Path)
+	}
+	return ""
+}
+
+// trustFolder asks whether to trust the project folder.
+func (s *state) trustFolder() {
+	dir := s.trustTarget()
+	if dir == "" {
+		s.status = s.tr.T("status_trust_no_folder")
+		return
+	}
+	s.reloadTrust()
+	if by := s.trustedBy(dir); by != "" {
+		s.status = s.tr.TF("status_trust_already", map[string]any{"Dir": by})
+		return
+	}
+	s.showModal(s.tr.T("trust_title"), s.tr.TF("trust_message", map[string]any{"Dir": dir}),
+		modalBtn{label: s.tr.T("trust_yes"), act: func() { s.applyTrust(dir, true) }, def: true},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+}
+
+// untrustFolder takes the project folder off the list. It asks nothing:
+// trusting less is always safe.
+func (s *state) untrustFolder() {
+	dir := s.trustTarget()
+	if dir == "" {
+		s.status = s.tr.T("status_trust_no_folder")
+		return
+	}
+	s.reloadTrust()
+	if s.trustedBy(dir) == "" {
+		s.status = s.tr.T("status_untrust_not")
+		return
+	}
+	s.applyTrust(dir, false)
+}
+
+// applyTrust writes the choice to the settings file and applies it.
+func (s *state) applyTrust(dir string, on bool) {
+	if s.cfg == nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": "no config folder"})
+		return
+	}
+	var err error
+	if on {
+		_, err = settings.AddTrustedFolder(s.cfg.SettingsPath(), dir)
+	} else {
+		err = settings.RemoveTrustedFolder(s.cfg.SettingsPath(), dir)
+	}
+	if err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		return
+	}
+	s.trustChanged()
+	switch by := s.trustedBy(dir); {
+	case on:
+		s.status = s.tr.TF("status_trusted", map[string]any{"Dir": dir})
+	case by != "":
+		s.status = s.tr.TF("status_untrust_parent", map[string]any{"Dir": by})
+	default:
+		s.status = s.tr.TF("status_untrusted", map[string]any{"Dir": dir})
+	}
+}
+
+// trustChanged follows a change of the list: the panel that is on screen
+// builds again by the new rules (a hidden one builds nothing and does so when
+// it is shown).
+func (s *state) trustChanged() {
+	s.reloadTrust()
+	p := &s.prev
+	if p.visible && p.svc != nil {
+		p.seenDoc = nil // the next frame decides again: build, or wait
+	}
+}
