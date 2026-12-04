@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -12,9 +13,87 @@ import (
 // its drivers as arrays of void ("extern void c64_..._drv[];"), which cc65
 // accepts and clang rejects, in a header the user does not edit. The plugin
 // hides the same error with a .clangd file; PageZero writes none into a
-// project.
-func hiddenCode(code, message string) bool {
-	return code == "array_incomplete_or_sizeless_type" && strings.HasPrefix(message, "In included file")
+// project. The error is hidden only when it comes from a header inside one of
+// the toolchain's own include folders (sysDirs); a header of the project, or
+// an error whose header is not known, is always shown. headers are the files
+// the diagnostic names (its related locations and the locations in its text).
+func hiddenCode(code, message string, headers, sysDirs []string) bool {
+	if code != "array_incomplete_or_sizeless_type" || !strings.HasPrefix(message, "In included file") {
+		return false
+	}
+	if len(headers) == 0 {
+		return false
+	}
+	for _, h := range headers {
+		if !underAny(h, sysDirs) {
+			return false
+		}
+	}
+	return true
+}
+
+// underAny reports whether path lies inside one of dirs.
+func underAny(path string, dirs []string) bool {
+	k := PathKey(path)
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		dk := PathKey(d)
+		if k == dk || strings.HasPrefix(k, dk+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// textHeaders reads the file names out of the notes clangd appends to the
+// message of a diagnostic in a header: lines of the form
+// "<path>:<line>:<col>:" or "<path>:<line>:<col>: <severity>: ...". At most 8 are returned.
+func textHeaders(message string) []string {
+	var out []string
+	for _, ln := range strings.Split(message, "\n") {
+		if len(out) >= 8 {
+			break
+		}
+		if len(ln) > 4096 {
+			continue
+		}
+		head := strings.TrimSuffix(ln, ":") // path:line:col, the note follows (here or on the next line)
+		if i := strings.Index(head, ": "); i >= 0 {
+			head = head[:i]
+		}
+		var cut int
+		for n := 0; n < 2; n++ {
+			j := strings.LastIndexByte(head, ':')
+			if j < 0 {
+				cut = -1
+				break
+			}
+			if !allDigits(head[j+1:]) {
+				cut = -1
+				break
+			}
+			head, cut = head[:j], j
+		}
+		if cut < 0 || head == "" || !filepath.IsAbs(head) {
+			continue
+		}
+		out = append(out, head)
+	}
+	return out
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // maxHover bounds the text of a hover answer.

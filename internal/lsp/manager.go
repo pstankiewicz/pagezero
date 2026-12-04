@@ -690,6 +690,11 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 			Code     json.RawMessage `json:"code"`
 			Source   string          `json:"source"`
 			Message  string          `json:"message"`
+			Related  []struct {
+				Location struct {
+					URI string `json:"uri"`
+				} `json:"location"`
+			} `json:"relatedInformation"`
 		} `json:"diagnostics"`
 	}
 	if json.Unmarshal(params, &p) != nil {
@@ -723,8 +728,26 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 		if len(code) > 64 {
 			code = code[:64]
 		}
-		if hiddenCode(code, x.Message) {
-			continue
+		if code == "array_incomplete_or_sizeless_type" {
+			var headers []string
+			for i, r := range x.Related {
+				if i >= 8 {
+					break
+				}
+				if hp, err := URIToPath(r.Location.URI); err == nil {
+					headers = append(headers, hp)
+				}
+			}
+			headers = append(headers, textHeaders(x.Message)...)
+			var sys []string
+			if m.cfg.Toolchain != nil {
+				if tc, ok := m.cfg.Toolchain(d.path); ok {
+					sys = tc.SystemDirs()
+				}
+			}
+			if hiddenCode(code, x.Message, headers, sys) {
+				continue
+			}
 		}
 		out = append(out, Diag{
 			Line: sp.Line + 1, Col: d.idx.ByteCol(sp) + 1,

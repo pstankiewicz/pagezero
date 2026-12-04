@@ -86,6 +86,22 @@ func (t Toolchain) Flags() []string {
 	return fl
 }
 
+// SystemDirs are the header folders of the toolchain itself (not the
+// project's), where errors are known and not the user's to fix.
+func (t Toolchain) SystemDirs() []string {
+	switch t.Kind {
+	case CC65:
+		if t.CC65Home != "" {
+			return []string{filepath.Join(t.CC65Home, "include")}
+		}
+	case Oscar64:
+		if inc := oscar64Include(t.Program); inc != "" {
+			return []string{inc}
+		}
+	}
+	return nil
+}
+
 // Driver is the program name put in front of the arguments. For llvm-mos it
 // is the real driver, so clangd can ask it for the target and its headers
 // (when the manager allows that driver); the others use a plain "clang".

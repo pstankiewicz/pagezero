@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,11 +34,38 @@ func TestParseHoverShapes(t *testing.T) {
 }
 
 func TestHiddenCode(t *testing.T) {
-	if !hiddenCode("array_incomplete_or_sizeless_type", "In included file: array has incomplete element type 'void'") {
+	const code, msg = "array_incomplete_or_sizeless_type", "In included file: array has incomplete element type 'void'"
+	base := t.TempDir()
+	sys := []string{filepath.Join(base, "opt", "cc65", "share", "cc65", "include")}
+	cc65 := filepath.Join(sys[0], "c64.h")
+	user := filepath.Join(base, "proj", "include", "mine.h")
+	if !hiddenCode(code, msg, []string{cc65}, sys) {
 		t.Error("the c64.h error is shown")
 	}
-	if hiddenCode("array_incomplete_or_sizeless_type", "array has incomplete element type 'void'") || hiddenCode("other", "In included file: x") {
+	if hiddenCode(code, msg, []string{user}, sys) {
+		t.Error("an error of a project header is hidden")
+	}
+	if hiddenCode(code, msg, []string{cc65, user}, sys) {
+		t.Error("an error that names a project header is hidden")
+	}
+	if hiddenCode(code, msg, nil, sys) || hiddenCode(code, msg, []string{cc65}, nil) {
+		t.Error("an error with no known header or no toolchain folder is hidden")
+	}
+	if hiddenCode(code, "array has incomplete element type 'void'", []string{cc65}, sys) || hiddenCode("other", msg, []string{cc65}, sys) {
 		t.Error("a user's error is hidden")
+	}
+	// A folder that only shares a prefix is not inside.
+	if hiddenCode(code, msg, []string{sys[0] + "-mine" + string(filepath.Separator) + "x.h"}, sys) {
+		t.Error("a sibling folder counts as inside")
+	}
+}
+
+func TestTextHeaders(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "x") + string(filepath.Separator)
+	msg := "In included file: array has incomplete element type 'void'\n\n" + root + "c64.h:12:3: note: error occurred here\n" + root + "b.h:140:26:\nnote: x\nnot a path: here\n" + root + "a.h:x:1: note: no"
+	got := textHeaders(msg)
+	if len(got) != 2 || got[0] != root+"c64.h" || got[1] != root+"b.h" {
+		t.Errorf("headers %q", got)
 	}
 }
 
