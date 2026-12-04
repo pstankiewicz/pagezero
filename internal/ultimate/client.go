@@ -87,7 +87,6 @@ func New(cfg Config) (*Client, error) {
 		Proxy:                  nil,
 		DialContext:            d.DialContext,
 		DisableKeepAlives:      true,
-		ResponseHeaderTimeout:  to,
 		MaxResponseHeaderBytes: 16 << 10,
 	}
 	return &Client{
@@ -207,7 +206,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		if ctx.Err() != nil {
 			return nil, ctxErr(ctx)
 		}
-		return nil, fmt.Errorf("ultimate: %s", cleanErr(err))
+		return nil, transportErr(err)
 	}
 	defer resp.Body.Close()
 	if resp.ContentLength > MaxResponse {
@@ -218,7 +217,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		if ctx.Err() != nil {
 			return nil, ctxErr(ctx)
 		}
-		return nil, fmt.Errorf("ultimate: %s", cleanErr(err))
+		return nil, transportErr(err)
 	}
 	if len(ans) > MaxResponse {
 		return nil, ErrBigAnswer
@@ -300,6 +299,16 @@ func clean(s string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// transportErr turns an error of the connection into ours: a timeout is
+// ErrTimeout, anything else a short reason without the URL.
+func transportErr(err error) error {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return ErrTimeout
+	}
+	return fmt.Errorf("ultimate: %s", cleanErr(err))
 }
 
 // cleanErr gives the reason of a transport error without the URL.
