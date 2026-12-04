@@ -413,6 +413,10 @@ func dialectWords(line int, text []byte, start int, sc *lineScan) []Diagnostic {
 	var out []Diagnostic
 	n := len(text)
 	stmtStart := true
+	ends := make(map[int]int, len(sc.kws)) // keyword column -> its end, once per line
+	for _, k := range sc.kws {
+		ends[k.s] = k.e
+	}
 	for i := start; i < n; {
 		c := text[i]
 		switch {
@@ -428,7 +432,7 @@ func dialectWords(line int, text []byte, start int, sc *lineScan) []Diagnostic {
 			i++
 			continue
 		}
-		if e, ok := sc.keywordEnd(i); ok {
+		if e, ok := ends[i]; ok {
 			i = e
 			stmtStart = false
 			continue
@@ -462,18 +466,4 @@ func dialectWords(line int, text []byte, start int, sc *lineScan) []Diagnostic {
 		i = e
 	}
 	return out
-}
-
-// keywordEnd returns the column after the keyword that starts at col, if
-// one does.
-func (sc *lineScan) keywordEnd(col int) (int, bool) {
-	for _, k := range sc.kws {
-		if k.s == col {
-			return k.e, true
-		}
-		if k.s > col {
-			break
-		}
-	}
-	return 0, false
 }
