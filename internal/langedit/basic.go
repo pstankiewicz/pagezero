@@ -30,6 +30,11 @@ type basicProv struct {
 	env  Env
 	sbas bool
 
+	dialect *basic.Dialect // the dialect of the file name (.sbs, .tsb); a #dialect directive overrides it
+	dver    uint64
+	dhave   bool
+	dcur    *basic.Dialect
+
 	ver  uint64
 	have bool
 	prog *basic.Program // .bas
@@ -39,7 +44,39 @@ type basicProv struct {
 	scan map[string]int // .sbas: labels found by a quick scan (completion)
 }
 
-func newBasic(env Env, sbas bool) *basicProv { return &basicProv{env: env, sbas: sbas} }
+func newBasic(env Env, sbas bool) *basicProv {
+	p := &basicProv{env: env, sbas: sbas, dialect: basic.V2}
+	if !sbas {
+		p.dialect = basic.DialectForPath("x" + env.Suffix)
+	}
+	return p
+}
+
+// maxDirectiveLines is how many leading lines are searched for #dialect.
+const maxDirectiveLines = 64
+
+// dialectOf is the dialect of the document: a #dialect directive in its
+// leading lines, else the one of the file name. Read once for each version.
+func (p *basicProv) dialectOf(t Text) *basic.Dialect {
+	if p.sbas {
+		return basic.V2
+	}
+	if p.dhave && p.dver == t.Version() {
+		return p.dcur
+	}
+	var head []byte
+	for i := 0; i < t.Lines() && i < maxDirectiveLines; i++ {
+		b := t.Line(i, nil)
+		if len(b) > MaxLineChars {
+			break
+		}
+		head = append(head, b...)
+		head = append(head, '\n')
+	}
+	p.dver, p.dhave = t.Version(), true
+	p.dcur = basic.ResolveDialect(head, p.dialect)
+	return p.dcur
+}
 
 // analyse reads the whole text, once for each version of it. ok is false for
 // a file over MaxLiveChars.
@@ -58,7 +95,8 @@ func (p *basicProv) analyse(t Text) bool {
 		p.res = &r
 		return true
 	}
-	p.prog = basic.Analyse(src)
+	d := p.dialectOf(t)
+	p.prog = basic.AnalyseDialect(src, d)
 	seen := map[string]bool{}
 	for pos := 0; pos < len(src) && len(p.vars) < maxVars; {
 		end := pos
@@ -66,7 +104,7 @@ func (p *basicProv) analyse(t Text) bool {
 			end++
 		}
 		if end-pos <= MaxLineChars {
-			l := basic.Crunch(src[pos:end])
+			l := basic.CrunchDialect(src[pos:end], d)
 			for _, pc := range l.Pieces {
 				if pc.Kind == basic.PieceVariable && len(p.vars) < maxVars {
 					v := strings.ToLower(string(src[pos+pc.Start : pos+pc.End]))
@@ -95,7 +133,8 @@ func (p *basicProv) Hover(t Text, off int) (Hover, bool) {
 	if p.sbas {
 		return p.hoverSBas(t, text, col, start)
 	}
-	l := basic.Crunch(text)
+	d := p.dialectOf(t)
+	l := basic.CrunchDialect(text, d)
 	pc, found := l.PieceAt(col)
 	if !found {
 		return Hover{}, false
@@ -104,7 +143,7 @@ func (p *basicProv) Hover(t Text, off int) (Hover, bool) {
 	word := string(text[pc.Start:pc.End])
 	switch pc.Kind {
 	case basic.PieceKeyword:
-		h.Markdown = p.keywordMarkdown(pc.Value, word)
+		h.Markdown = p.keywordMarkdown(d, pc.Value, word)
 	case basic.PieceControl:
 		h.Markdown = p.controlMarkdown(word, byte(pc.Value))
 	case basic.PieceNumber:
@@ -143,7 +182,18 @@ func memoryKeyword(tok int) bool {
 	return tok == tokPoke || tok == tokSys || tok == tokWait || tok == tokPeek
 }
 
-func (p *basicProv) keywordMarkdown(token int, written string) string {
+func (p *basicProv) keywordMarkdown(d *basic.Dialect, token int, written string) string {
+	if token > 0xff { // $64 and the number of a word of the dialect
+		text, _ := d.WordFor(byte(token))
+		md := "**" + strings.ToUpper(text) + "** · " + d.Name + " · token $64 $" + hex2(token&0xff)
+		if !strings.EqualFold(written, text) {
+			md += p.env.TF("lang_hover_keyword_written", map[string]any{"Word": written})
+		}
+		if h := p.wordHelp(text); h != "" {
+			md += "\n\n" + h
+		}
+		return md
+	}
 	kw := basic.Keywords[token-0x80]
 	md := "**" + strings.ToUpper(kw.Text) + "** · token $" + hex2(token)
 	if !strings.EqualFold(written, kw.Text) {
@@ -263,7 +313,7 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 	case sbasic.TokKeyword:
 		for _, kw := range basic.Keywords {
 			if kw.Text == tk.Text {
-				h.Markdown = p.keywordMarkdown(int(kw.Token), tk.Text)
+				h.Markdown = p.keywordMarkdown(basic.V2, int(kw.Token), tk.Text)
 				return h, true
 			}
 		}
@@ -362,6 +412,9 @@ func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
 		k--
 	}
 	var items []Item
+	for _, w := range p.dialectOf(t).Words() {
+		items = append(items, Item{Label: w.Text, Detail: d2(w.Sub) + "  " + p.wordHelp(w.Text), Insert: w.Text})
+	}
 	for _, kw := range basic.Keywords {
 		if kw.Text[0] < 'a' || kw.Text[0] > 'z' {
 			continue
@@ -499,7 +552,7 @@ func (p *basicProv) Definition(t Text, off int) (Location, Reason) {
 		}
 		found = pos.Line - 1
 	} else {
-		l := basic.Crunch(text)
+		l := basic.CrunchDialect(text, p.dialectOf(t))
 		tg, ok := l.TargetAt(col, true)
 		if !ok {
 			return Location{}, ReasonNoTarget
@@ -557,7 +610,7 @@ func (p *basicProv) References(t Text, off int) ([]Ref, string, Reason) {
 			}
 		}
 	} else {
-		l := basic.Crunch(text)
+		l := basic.CrunchDialect(text, p.dialectOf(t))
 		number := l.Number
 		if tg, ok := l.TargetAt(col, true); ok {
 			number = tg.Number
@@ -575,4 +628,18 @@ func (p *basicProv) References(t Text, off int) ([]Ref, string, Reason) {
 		return nil, what, ReasonNoUses
 	}
 	return refs, what, ReasonNone
+}
+
+// d2 spells the token of a dialect word for the completion list.
+func d2(sub byte) string { return "$64 " + hex2(int(sub)) }
+
+// wordHelp is the help text of a word of a dialect, in the window's
+// language; "" when there is none.
+func (p *basicProv) wordHelp(word string) string {
+	id := "basic_kw_" + strings.NewReplacer(" ", "_", "(", "_paren", "!", "_bang").Replace(word)
+	h := p.env.TF(id, nil)
+	if h == id { // no message
+		return ""
+	}
+	return h
 }
