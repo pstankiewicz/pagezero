@@ -9,12 +9,14 @@ import (
 	"image/color"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/app"
 	"gioui.org/font/gofont"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -38,6 +40,10 @@ type Options struct {
 	Path  string    // file or project folder to open; empty for none
 	Bench *Bench    // nil outside budget measurements
 	Deps  *ide.Deps // nil for the real settings, build tools and VICE (tests set it)
+	// Config is the user's config folder (keymap, session, recent files);
+	// nil keeps all of it off, as the tests do.
+	Config  *ide.UserConfig
+	Version string // shown in Help > About
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -50,6 +56,11 @@ type openDoc struct {
 	// the path it was computed for (see state.relPath).
 	rel, relPath string
 	relProj      *project.Project
+
+	// The breakpoints of the file, for views that are not the focused one.
+	marks   map[int]ide.Breakpoint
+	markSeq uint64
+	markRel string
 }
 
 // Default window size in dp.
@@ -63,10 +74,13 @@ type state struct {
 	tr *i18n.Localizer
 	th *material.Theme
 
+	// docs are the open documents; cur is the one being edited (the shown
+	// tab of the focused group, or the last one while a graphics editor is
+	// shown) and doc and ed its document and the view the focused group has.
 	docs []*openDoc
 	cur  *openDoc
 	doc  *document.Document // cur.doc
-	ed   *view.Editor       // cur.ed
+	ed   *view.Editor       // the focused group's view of cur
 
 	status string // last message; cleared by the next edit
 	focus  bool   // focus the editor on the next frame
@@ -97,6 +111,34 @@ type state struct {
 
 	// The graphics editors; a few nil fields until one is opened.
 	gfx gfxState
+
+	// The window shell.
+	cfg     *ide.UserConfig
+	keymap  *ide.Keymap
+	sess    *ide.SavedSession
+	grid    grid
+	exp     projectTree
+	menu    menuState
+	pal     palette
+	modal   *modalState
+	dlg     dialogs
+	version string
+	wcache  map[textKey]int
+	mainOrg image.Point // window position of the editor area
+	// edQueue holds editor commands asked for outside a frame (the editor
+	// needs a layout context); the next frame runs them.
+	edQueue []func()
+	gtx     layout.Context
+
+	closeWindow func()
+	arg         string // what discover was asked for
+	argExplicit bool   // the workspace was named by the user, not remembered
+	lastKind    ide.Kind
+
+	sessTimer *time.Timer
+	sessDue   atomic.Bool
+	sessDirty bool
+	restore   *ide.WorkspaceState // what to open once the workspace is known
 }
 
 // newState builds the UI state without a window. wake is called from other
@@ -115,15 +157,50 @@ func newState(opts Options, wake func()) *state {
 	}
 	s := &state{
 		tr: opts.Tr, th: th, focus: true, wake: wake,
-		filters: ide.Filters(),
 		probs:   problems.New(),
 		ctl:     ide.NewController(deps, wake),
+		cfg:     opts.Config,
+		version: opts.Version,
+		grid:    newGrid(),
+		sess:    ide.NewSession(),
 	}
+	s.keymap = ide.DefaultKeymap()
+	if s.cfg != nil {
+		km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
+		s.keymap = km
+		switch {
+		case err != nil:
+			s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+		case len(warn) > 0:
+			s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
+		}
+		if sess, err := ide.LoadSession(s.cfg.SessionPath()); err == nil {
+			s.sess = sess
+		}
+	}
+	s.filters = s.keymap.Filters()
+	s.exp.init()
+	if w := s.sess.SidebarWidth; w > 0 {
+		s.exp.width = w
+	}
+	s.exp.visible = !s.sess.SidebarHidden
+	s.dlg.init()
+	s.pal.init()
+	s.initMenu()
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()
+	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
-	s.discover(opts.Path)
+	arg := opts.Path
+	s.argExplicit = arg != ""
+	if arg == "" && s.cfg != nil && s.sess.Last != "" {
+		// No argument: continue where the last run ended.
+		if st, err := os.Stat(s.sess.Last); err == nil && st.IsDir() {
+			arg = s.sess.Last
+		}
+	}
+	s.discover(arg)
 	if s.isGfxArg(opts.Path) {
 		s.openGfxFile(opts.Path)
 	}
@@ -148,14 +225,23 @@ func Run(w *app.Window, opts Options) error {
 	ts := newTitleSync(title)
 	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
 
+	s.dlg.attach(w)
+	s.closeWindow = func() { w.Perform(system.ActionClose) }
 	var ops op.Ops
 	for {
-		switch e := w.Event().(type) {
+		ev := w.Event()
+		s.dlg.listen(ev)
+		switch e := ev.(type) {
 		case app.DestroyEvent:
+			s.saveSession()
 			return e.Err
 		case app.ConfigEvent:
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
+			}
+			s.menu.altDown = false
+			if e.Config.Focused {
+				s.onFocus()
 			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
@@ -205,7 +291,9 @@ func (s *state) open(path string, b *Bench) {
 			}
 		}
 	}
-	s.show(s.add(doc))
+	od := s.add(doc)
+	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
+	s.show(od)
 	if path == "" && s.status == "" {
 		s.status = s.tr.T("status_no_file")
 	}
@@ -214,16 +302,10 @@ func (s *state) open(path string, b *Bench) {
 // add registers a document and returns it with its editor.
 func (s *state) add(d *document.Document) *openDoc {
 	od := &openDoc{doc: d, ed: view.New(d.Buf, d.HL, s.th.Shaper)}
-	od.ed.Marks = s.mark
+	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
 	d.Buf.SetOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
 	s.docs = append(s.docs, od)
 	return od
-}
-
-// show makes od the document in the editor.
-func (s *state) show(od *openDoc) {
-	s.cur, s.doc, s.ed = od, od.doc, od.ed
-	s.focus = true
 }
 
 func (s *state) windowTitle() string {
@@ -254,8 +336,17 @@ func (s *state) windowTitle() string {
 }
 
 func (s *state) layout(gtx layout.Context) {
+	s.gtx = gtx
+	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
+	s.expPoll()
+	s.pollDialogs()
 	s.handleKeys(gtx)
+	for len(s.edQueue) > 0 {
+		f := s.edQueue[0]
+		s.edQueue = s.edQueue[1:]
+		f()
+	}
 	if s.focus && s.gfx.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
 		s.ed.Focus(gtx)
 		s.focus = false
@@ -265,61 +356,21 @@ func (s *state) layout(gtx layout.Context) {
 		s.panel.focusReq = false
 		gtx.Execute(key.FocusCmd{Tag: &s.panel})
 	}
-	ed := s.ed
-	version := ed.Buf.Version()
+	version := s.ed.Buf.Version()
 	s.refreshMarks()
-	children := s.mainChildren()
-	if s.dbg != nil && !s.dbg.hidden {
-		children = append(children, layout.Rigid(s.layoutDock))
-	}
-	if s.panel.visible {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return s.panel.layout(gtx, s.th, s.panelText(), s.probs)
-		}))
-	}
-	children = append(children, layout.Rigid(s.statusBar))
-	layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-
-	for _, ev := range ed.Events() {
-		switch ev := ev.(type) {
-		case view.SaveEvent:
-			s.save()
-		case view.GutterClick:
-			s.toggleBreakpoint(s.cur, ev.Line+1)
-		}
-	}
-	if ed.Buf.Version() != version && s.status != "" {
+	s.layoutShell(gtx)
+	s.layoutMenuOverlay(gtx)
+	s.layoutPalette(gtx)
+	s.layoutModal(gtx)
+	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
 	}
 	s.afterPanel(gtx)
+	s.flushSession()
 }
 
-// handleKeys runs the commands bound to keys, whoever has the focus.
-func (s *state) handleKeys(gtx layout.Context) {
-	for {
-		ev, ok := gtx.Event(s.filters...)
-		if !ok {
-			return
-		}
-		if ke, ok := ev.(key.Event); ok {
-			if c, ok := ide.Match(ke); ok {
-				s.disp.Do(c)
-			}
-		}
-	}
-}
-
-func (s *state) save() {
-	if s.doc.Path == "" {
-		s.status = s.tr.T("error_no_path")
-		return
-	}
-	if err := s.doc.Save(); err != nil {
-		s.status = s.tr.TF("error_save", map[string]any{"Name": s.doc.Name(), "Err": err})
-		return
-	}
-	s.status = s.tr.T("status_saved")
-}
+// save saves the document being edited.
+func (s *state) save() { s.saveDoc(s.cur) }
 
 func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	h := gtx.Dp(24)

@@ -111,21 +111,44 @@ func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) {
 	}
 }
 
-// refreshMarks reads the breakpoints of the file being shown when they
+// refreshMarks reads the breakpoints of the files being shown when they
 // changed. It runs once per frame and does little: a version number check.
 func (s *state) refreshMarks() {
-	rel := s.relPath(s.cur)
 	seq := s.ctl.Breakpoints.Seq()
-	if rel == s.markFile && seq == s.markSeq {
+	rel := s.relPath(s.cur)
+	if rel != s.markFile || seq != s.markSeq {
+		s.markFile, s.markSeq = rel, seq
+		s.marks = s.ctl.Breakpoints.InFile(rel, s.marks)
+	}
+	// Other groups may show other files.
+	if s.groupCount() < 2 {
 		return
 	}
-	s.markFile, s.markSeq = rel, seq
-	s.marks = s.ctl.Breakpoints.InFile(rel, s.marks)
+	for _, g := range s.groups() {
+		t := g.cur()
+		if t == nil || t.od == nil || t.od == s.cur {
+			continue
+		}
+		od := t.od
+		if r := s.relPath(od); r != od.markRel || seq != od.markSeq {
+			od.markRel, od.markSeq = r, seq
+			od.marks = s.ctl.Breakpoints.InFile(r, od.marks)
+		}
+	}
 }
 
-// mark says what the breakpoint column shows for a 0-based line.
-func (s *state) mark(line int) view.Mark {
-	bp, ok := s.marks[line+1]
+// mark says what the breakpoint column shows for a 0-based line of the
+// document being edited.
+func (s *state) mark(line int) view.Mark { return s.markFor(s.cur, line) }
+
+// markFor says what the breakpoint column of a document shows for a 0-based
+// line.
+func (s *state) markFor(od *openDoc, line int) view.Mark {
+	marks := s.marks
+	if od != s.cur {
+		marks = od.marks
+	}
+	bp, ok := marks[line+1]
 	if !ok {
 		return view.MarkNone
 	}

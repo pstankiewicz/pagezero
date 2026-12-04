@@ -1,0 +1,293 @@
+package ui
+
+import (
+	"image"
+
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+
+	"pagezero/internal/editor/view"
+)
+
+const (
+	tabBarDp   = 26
+	splitBarDp = 4
+	tabTextSp  = unit.Sp(12)
+	minGroupDp = 120
+)
+
+// layoutGrid draws the groups and the bars between them.
+func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
+	size := gtx.Constraints.Max
+	sw := gtx.Dp(splitBarDp)
+	g := &s.grid
+	nrows := len(g.rows)
+	minPx := gtx.Dp(minGroupDp)
+
+	split := func(total int, ratio float64) (int, int) {
+		a := int(float64(total-sw) * ratio)
+		a = min(max(a, min(minPx, (total-sw)/2)), total-sw-min(minPx, (total-sw)/2))
+		return a, total - sw - a
+	}
+	hs := []int{size.Y}
+	if nrows == 2 {
+		h0, h1 := split(size.Y, g.rowRatio)
+		hs = []int{h0, h1}
+	}
+	y := 0
+	for r, row := range g.rows {
+		h := hs[r]
+		ws := []int{size.X}
+		if len(row) == 2 {
+			w0, w1 := split(size.X, g.colRatio[r])
+			ws = []int{w0, w1}
+		}
+		x := 0
+		for c, grp := range row {
+			rect := image.Rect(x, y, x+ws[c], y+h)
+			func() {
+				defer op.Offset(rect.Min).Push(gtx.Ops).Pop()
+				defer clip.Rect{Max: rect.Size()}.Push(gtx.Ops).Pop()
+				gg := gtx
+				gg.Constraints = layout.Exact(rect.Size())
+				s.layoutGroup(gg, grp, r == g.fr && c == g.fc, s.mainOrg.Add(rect.Min))
+			}()
+			x += ws[c]
+			if c == 0 && len(row) == 2 {
+				bar := image.Rect(x, y, x+sw, y+h)
+				fill(gtx, bar, colBorder)
+				if d, ended := g.vbar[r].drag(gtx, bar, true); d != 0 || ended {
+					g.colRatio[r] = clampRatio(g.colRatio[r] + float64(d)/float64(size.X-sw))
+					if ended {
+						s.touch()
+					}
+				}
+				x += sw
+			}
+		}
+		y += h
+		if r == 0 && nrows == 2 {
+			bar := image.Rect(0, y, size.X, y+sw)
+			fill(gtx, bar, colBorder)
+			if d, ended := g.hbar.drag(gtx, bar, false); d != 0 || ended {
+				g.rowRatio = clampRatio(g.rowRatio + float64(d)/float64(size.Y-sw))
+				if ended {
+					s.touch()
+				}
+			}
+			y += sw
+		}
+	}
+	return layout.Dimensions{Size: size}
+}
+
+func clampRatio(r float64) float64 { return min(max(r, 0.15), 0.85) }
+
+// layoutGroup draws a tab strip and the shown tab. org is the window position
+// of the group, for menus opened from it.
+func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org image.Point) {
+	size := gtx.Constraints.Max
+	bh := gtx.Dp(tabBarDp)
+	fill(gtx, image.Rectangle{Max: size}, colBg)
+	s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
+
+	func() {
+		defer op.Offset(image.Pt(0, bh)).Push(gtx.Ops).Pop()
+		bs := image.Pt(size.X, max(size.Y-bh, 0))
+		defer clip.Rect{Max: bs}.Push(gtx.Ops).Pop()
+		gg := gtx
+		gg.Constraints = layout.Exact(bs)
+		s.layoutBody(gg, g, focused)
+	}()
+
+	// A click anywhere in the group focuses it; the click goes on to
+	// whatever is below.
+	pass := pointer.PassOp{}.Push(gtx.Ops)
+	for _, pe := range area(gtx, &g.bodyTag, image.Rectangle{Max: size}, pointer.Press, pointer.CursorDefault) {
+		if pe.Kind == pointer.Press && !focused {
+			s.focusGroup(g)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	pass.Pop()
+}
+
+// layoutBody draws the shown tab of a group.
+func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
+	t := g.cur()
+	switch {
+	case t == nil:
+	case focused && s.gfx.imp != nil:
+		s.layoutImport(gtx)
+	case t.gt != nil:
+		s.layoutGfxTab(gtx, t.gt, focused)
+	default:
+		od := t.od
+		if t.ed != od.ed {
+			t.ed.Exec = od.ed.Exec
+			t.ed.Clamp()
+		}
+		t.ed.Layout(gtx)
+		for _, ev := range t.ed.Events() {
+			switch ev := ev.(type) {
+			case view.SaveEvent:
+				s.saveDoc(od)
+			case view.GutterClick:
+				s.toggleBreakpoint(od, ev.Line+1)
+			}
+		}
+	}
+}
+
+// layoutTabStrip draws the tabs of a group and handles clicks, middle clicks
+// and dragging to reorder.
+func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused bool, org image.Point) {
+	fill(gtx, image.Rect(0, 0, w, h), colBar)
+	fill(gtx, image.Rect(0, h-1, w, h), colBorder)
+	n := len(g.tabs)
+	for len(g.hits) < n {
+		g.hits = append(g.hits, new(hit))
+	}
+	pad, closeW, minW := gtx.Dp(10), gtx.Dp(20), gtx.Dp(70)
+
+	// Widths: natural, squeezed to fit when there are many.
+	widths := make([]int, n)
+	total := 0
+	for i, t := range g.tabs {
+		widths[i] = s.textW(gtx, s.tabTitle(t), tabTextSp) + 2*pad + closeW
+		total += widths[i]
+	}
+	if total > w {
+		for i := range widths {
+			widths[i] = max(widths[i]*w/total, min(minW, widths[i]))
+		}
+	}
+	rects := make([]image.Rectangle, n)
+	x := 0
+	for i := range widths {
+		rects[i] = image.Rect(x, 0, x+widths[i], h-1)
+		x += widths[i]
+	}
+	// Keep the shown tab in view when the tabs still do not fit.
+	if n > 0 && x > w && g.active < n {
+		if over := rects[g.active].Max.X - w; over > 0 {
+			for i := range rects {
+				rects[i] = rects[i].Sub(image.Pt(over, 0))
+			}
+		}
+	}
+
+	closeIdx := -1
+	for i := range g.tabs {
+		r := rects[i]
+		if r.Max.X <= 0 || r.Min.X >= w {
+			continue
+		}
+		evs := area(gtx, g.hits[i], r, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel, pointer.CursorPointer)
+		for _, pe := range evs {
+			switch pe.Kind {
+			case pointer.Enter:
+				g.hover = i + 1
+			case pointer.Leave:
+				if g.hover == i {
+					g.hover = -1
+				}
+			case pointer.Press:
+				switch {
+				case pe.Buttons == pointer.ButtonTertiary:
+					closeIdx = i
+				case pe.Buttons == pointer.ButtonSecondary:
+					s.activate(g, i)
+					s.openTabMenu(g, i, org.Add(r.Min).Add(image.Pt(int(pe.Position.X), int(pe.Position.Y))))
+				case int(pe.Position.X) >= r.Dx()-closeW:
+					closeIdx = i
+				default:
+					s.activate(g, i)
+					g.drag.tab, g.drag.to, g.drag.moved, g.drag.startX = i, i, false, pe.Position.X
+					g.dragging = true
+				}
+			case pointer.Drag:
+				if !g.dragging || g.drag.tab != i {
+					break
+				}
+				if d := pe.Position.X - g.drag.startX; d > 6 || d < -6 {
+					g.drag.moved = true
+				}
+				if g.drag.moved {
+					px := r.Min.X + int(pe.Position.X)
+					g.drag.to = g.drag.tab
+					for j, rr := range rects {
+						if px >= rr.Min.X && px < rr.Max.X {
+							g.drag.to = j
+						}
+					}
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			case pointer.Release, pointer.Cancel:
+				if g.dragging && g.drag.tab == i {
+					if g.drag.moved && g.drag.to != i && g.drag.to >= 0 && g.drag.to < n && pe.Kind == pointer.Release {
+						s.moveTab(g, i, g.drag.to)
+					}
+					g.dragging, g.drag.moved = false, false
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			}
+		}
+	}
+	hover := g.hover - 1
+
+	for i, t := range g.tabs {
+		r := rects[i]
+		if r.Max.X <= 0 || r.Min.X >= w {
+			continue
+		}
+		active := i == g.active
+		bg := colTabIdle
+		switch {
+		case active:
+			bg = colBg
+		case i == hover:
+			bg = colHover
+		}
+		fill(gtx, r, bg)
+		if active {
+			c := colBorder
+			if focused {
+				c = colFocus
+			}
+			fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+gtx.Dp(2)), c)
+		}
+		fg := colDim
+		if active || i == hover {
+			fg = colText
+		}
+		ty := s.vcenter(gtx, tabTextSp, h)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, ty), s.tabTitle(t), tabTextSp, fg, r.Dx()-pad-closeW)
+		cx := r.Max.X - closeW + gtx.Dp(4)
+		switch {
+		case t.modified() && i != hover:
+			s.drawText(gtx, image.Pt(cx+gtx.Dp(2), ty), "•", tabTextSp, colChanged, 0)
+		case active || i == hover:
+			s.drawText(gtx, image.Pt(cx, ty), "×", tabTextSp, colDim, 0)
+		}
+		if g.dragging && g.drag.moved && g.drag.to == i && g.drag.tab != i {
+			fill(gtx, image.Rect(r.Min.X, 0, r.Min.X+gtx.Dp(2), h), colFocus)
+		}
+	}
+	if closeIdx >= 0 {
+		s.closeTab(g, closeIdx)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+// moveTab moves tab i of g to position j.
+func (s *state) moveTab(g *group, i, j int) {
+	t := g.tabs[i]
+	g.tabs = append(g.tabs[:i:i], g.tabs[i+1:]...)
+	g.tabs = append(g.tabs[:j:j], append([]*tab{t}, g.tabs[j:]...)...)
+	g.active = j
+	s.touch()
+}
