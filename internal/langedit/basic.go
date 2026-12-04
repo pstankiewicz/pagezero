@@ -1,0 +1,578 @@
+package langedit
+
+// BASIC V2 (.bas) and structured BASIC (.sbas): hover, completion, go to
+// line or label, and the jumps to a line or label. The hover texts, the
+// keyword help and the choice of what is looked up follow
+// c64_asm/basicsupport.py of the C64 Studio plugin (MIT License, see
+// THIRD_PARTY_NOTICES.md).
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/sbasic"
+)
+
+// BASIC tokens whose number argument is a memory address.
+const (
+	tokWait = 0x92
+	tokPoke = 0x97
+	tokSys  = 0x9E
+	tokPeek = 0xC2
+)
+
+// maxVars bounds the variable names offered by completion.
+const maxVars = 500
+
+type basicProv struct {
+	env  Env
+	sbas bool
+
+	ver  uint64
+	have bool
+	prog *basic.Program // .bas
+	res  *sbasic.Result // .sbas
+	vars []string       // .bas: the variables used, lower case
+	subs map[string]int // .sbas: sub names found by a quick scan
+	scan map[string]int // .sbas: labels found by a quick scan (completion)
+}
+
+func newBasic(env Env, sbas bool) *basicProv { return &basicProv{env: env, sbas: sbas} }
+
+// analyse reads the whole text, once for each version of it. ok is false for
+// a file over MaxLiveChars.
+func (p *basicProv) analyse(t Text) bool {
+	if t.Len() > MaxLiveChars {
+		return false
+	}
+	if p.have && p.ver == t.Version() {
+		return true
+	}
+	src := t.Bytes()
+	p.ver, p.have = t.Version(), true
+	p.prog, p.res, p.vars, p.scan = nil, nil, nil, nil
+	if p.sbas {
+		r, _ := sbasic.Compile(src, sbasic.Options{Path: "main.sbas"})
+		p.res = &r
+		return true
+	}
+	p.prog = basic.Analyse(src)
+	seen := map[string]bool{}
+	for pos := 0; pos < len(src) && len(p.vars) < maxVars; {
+		end := pos
+		for end < len(src) && src[end] != '\n' {
+			end++
+		}
+		if end-pos <= MaxLineChars {
+			l := basic.Crunch(src[pos:end])
+			for _, pc := range l.Pieces {
+				if pc.Kind == basic.PieceVariable && len(p.vars) < maxVars {
+					v := strings.ToLower(string(src[pos+pc.Start : pos+pc.End]))
+					if !seen[v] {
+						seen[v] = true
+						p.vars = append(p.vars, v)
+					}
+				}
+			}
+		}
+		pos = end + 1
+	}
+	return true
+}
+
+// ---- hover ----
+
+func (p *basicProv) Hover(t Text, off int) (Hover, bool) {
+	if t.Len() > MaxLiveChars {
+		return Hover{}, false
+	}
+	text, _, col, start, ok := lineAt(t, off)
+	if !ok {
+		return Hover{}, false
+	}
+	if p.sbas {
+		return p.hoverSBas(t, text, col, start)
+	}
+	l := basic.Crunch(text)
+	pc, found := l.PieceAt(col)
+	if !found {
+		return Hover{}, false
+	}
+	h := Hover{Start: start + pc.Start, End: start + pc.End}
+	word := string(text[pc.Start:pc.End])
+	switch pc.Kind {
+	case basic.PieceKeyword:
+		h.Markdown = p.keywordMarkdown(pc.Value, word)
+	case basic.PieceControl:
+		h.Markdown = p.controlMarkdown(word, byte(pc.Value))
+	case basic.PieceNumber:
+		if tg, ok := l.TargetAt(col, false); ok {
+			if !p.analyse(t) {
+				return Hover{}, false
+			}
+			h.Markdown = p.targetMarkdown(t, tg.Number)
+			break
+		}
+		kw, ok := l.KeywordBefore(text, pc.Start)
+		if !ok || !memoryKeyword(kw) {
+			return Hover{}, false
+		}
+		h.Markdown = p.addressMarkdown(word, word, kw)
+	case basic.PieceLineNo:
+		if !l.HasNumber || !p.analyse(t) {
+			h.Markdown = p.env.TF("lang_hover_line", map[string]any{"N": l.Number})
+			break
+		}
+		n := len(p.prog.Uses[l.Number])
+		if n == 1 {
+			h.Markdown = p.env.TF("lang_hover_line_refs_one", map[string]any{"N": l.Number, "Count": n})
+		} else {
+			h.Markdown = p.env.TF("lang_hover_line_refs_other", map[string]any{"N": l.Number, "Count": n})
+		}
+	case basic.PieceVariable:
+		h.Markdown = p.variableMarkdown(word)
+	default:
+		return Hover{}, false
+	}
+	return h, true
+}
+
+func memoryKeyword(tok int) bool {
+	return tok == tokPoke || tok == tokSys || tok == tokWait || tok == tokPeek
+}
+
+func (p *basicProv) keywordMarkdown(token int, written string) string {
+	kw := basic.Keywords[token-0x80]
+	md := "**" + strings.ToUpper(kw.Text) + "** · token $" + hex2(token)
+	if !strings.EqualFold(written, kw.Text) {
+		md += p.env.TF("lang_hover_keyword_written", map[string]any{"Word": written})
+	}
+	if d := basic.Describe(kw.Text); d != "" {
+		md += "\n\n" + d
+	}
+	return md
+}
+
+func (p *basicProv) controlMarkdown(written string, code byte) string {
+	md := p.env.TF("lang_hover_petscii", map[string]any{"Written": written, "Hex": hex2(int(code)), "Dec": int(code)})
+	if h := basic.ControlHelp(code); h != "" {
+		md += "\n\n" + strings.ToUpper(h[:1]) + h[1:]
+	}
+	if c, ok := basic.TextColour(code); ok {
+		md += "\n\n" + p.env.TF("lang_hover_text_colour", map[string]any{"N": c, "Name": colourName(c)})
+	}
+	return md
+}
+
+func (p *basicProv) variableMarkdown(word string) string {
+	name := strings.ToUpper(word)
+	suffix := ""
+	if n := len(name); n > 0 && (name[n-1] == '$' || name[n-1] == '%') {
+		suffix = name[n-1:]
+	}
+	stem := name[:len(name)-len(suffix)]
+	data := map[string]any{"Name": name}
+	var md string
+	switch suffix {
+	case "$":
+		md = p.env.TF("lang_hover_var_string", data)
+	case "%":
+		md = p.env.TF("lang_hover_var_integer", data)
+	default:
+		md = p.env.TF("lang_hover_var_float", data)
+	}
+	if len(stem) > 2 {
+		md += "\n\n" + p.env.TF("lang_hover_var_two", map[string]any{"Short": stem[:2] + suffix})
+	}
+	return md
+}
+
+func (p *basicProv) targetMarkdown(t Text, number int) string {
+	src, ok := p.prog.Numbered[number]
+	if !ok {
+		return p.env.TF("lang_hover_line_missing", map[string]any{"N": number})
+	}
+	if src >= t.Lines() {
+		return p.env.TF("lang_hover_line", map[string]any{"N": number})
+	}
+	return p.env.TF("lang_hover_line_target", map[string]any{"N": number, "Src": src + 1, "Text": lineText(t, src)})
+}
+
+// addressMarkdown is the hover of a number that is a memory address: word is
+// as written, value the text to work out ("$d020", "%101", "53280").
+func (p *basicProv) addressMarkdown(word, value string, kw int) string {
+	v, ok := basicNumber(value)
+	if !ok {
+		return word
+	}
+	md := numberMarkdown(p.env, word, v)
+	if kw == tokSys && p.env.Labels != nil {
+		if names := p.env.Labels(v); len(names) > 0 {
+			md += "\n\n" + p.env.TF("lang_hover_asm_labels", map[string]any{"Names": strings.Join(names, ", ")})
+		}
+	}
+	return md
+}
+
+// basicNumber reads 53280, $d020 and %101 (the last two in structured BASIC).
+func basicNumber(s string) (int, bool) {
+	base := 10
+	switch {
+	case strings.HasPrefix(s, "$"):
+		base, s = 16, s[1:]
+	case strings.HasPrefix(s, "%"):
+		base, s = 2, s[1:]
+	}
+	if s == "" || len(s) > 18 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(s, base, 64)
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return int(n), true
+}
+
+func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool) {
+	if !p.analyse(t) {
+		return Hover{}, false
+	}
+	src := string(text)
+	toks := sbasic.ScanLine(src)
+	k := -1
+	for i, tk := range toks {
+		if tk.Col <= col && col < max(tk.End, tk.Col+1) {
+			k = i
+			break
+		}
+	}
+	if k < 0 {
+		return Hover{}, false
+	}
+	tk := toks[k]
+	h := Hover{Start: start + tk.Col, End: start + tk.End}
+	res := p.res
+	if tk.Kind == sbasic.TokKeyword && tk.Text == "end" && k+1 < len(toks) && toks[k+1].Text == "if" {
+		h.End = start + toks[k+1].End
+		h.Markdown = p.env.TF("lang_hover_sbas_endif", nil)
+		return h, true
+	}
+	switch tk.Kind {
+	case sbasic.TokKeyword:
+		for _, kw := range basic.Keywords {
+			if kw.Text == tk.Text {
+				h.Markdown = p.keywordMarkdown(int(kw.Token), tk.Text)
+				return h, true
+			}
+		}
+	case sbasic.TokWord:
+		h.Markdown = p.env.TF("lang_hover_sbas_word", map[string]any{"Name": strings.ToUpper(tk.Text)})
+		return h, true
+	case sbasic.TokString:
+		i := strings.LastIndexByte(src[tk.Col:min(col+1, len(src))], '{')
+		if i < 0 {
+			return Hover{}, false
+		}
+		i += tk.Col
+		j := strings.IndexByte(src[i:], '}')
+		if j < 0 || col >= i+j+1 || i+j+1 > tk.End {
+			return Hover{}, false
+		}
+		out, why := basic.ParseControlCode([]byte(src[i+1 : i+j]))
+		if why != "" || len(out) == 0 {
+			return Hover{}, false
+		}
+		h.Start, h.End = start+i, start+i+j+1
+		h.Markdown = p.controlMarkdown(src[i:i+j+1], out[0])
+		return h, true
+	case sbasic.TokNumber:
+		prev := k - 1
+		if prev >= 0 && toks[prev].Text == "(" && k > 1 {
+			prev = k - 2
+		}
+		if prev < 0 || toks[prev].Kind != sbasic.TokKeyword {
+			return Hover{}, false
+		}
+		for _, kw := range basic.Keywords {
+			if kw.Text == toks[prev].Text && memoryKeyword(int(kw.Token)) {
+				word := src[tk.Col:tk.End]
+				h.Markdown = p.addressMarkdown(word, tk.Text, int(kw.Token))
+				return h, true
+			}
+		}
+	case sbasic.TokName:
+		if line, ok := res.Labels[tk.Text]; ok {
+			h.Markdown = p.env.TF("lang_hover_sbas_label", map[string]any{"Name": tk.Text, "N": line})
+			return h, true
+		}
+		if v, ok := res.Consts[tk.Text]; ok {
+			h.Markdown = p.env.TF("lang_hover_sbas_const", map[string]any{"Name": tk.Text, "Value": v})
+			return h, true
+		}
+		if s, ok := res.Subs[tk.Text]; ok {
+			h.Markdown = p.env.TF("lang_hover_sbas_sub", map[string]any{"Name": s.Name, "Params": strings.Join(s.Params, ", ")})
+			return h, true
+		}
+		h.Markdown = p.env.TF("lang_hover_sbas_name", map[string]any{"Name": tk.Text, "Basic": strings.ToUpper(res.BasicName(tk.Text))})
+		return h, true
+	}
+	return Hover{}, false
+}
+
+// ---- completion ----
+
+// wordChars are what a BASIC keyword being typed is made of.
+func isBasicWord(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '$' || c == '#' || c == '('
+}
+
+func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
+	if t.Len() > MaxLiveChars {
+		return Completion{}, false
+	}
+	text, _, col, _, ok := lineAt(t, off)
+	if !ok {
+		return Completion{}, false
+	}
+	col = min(col, len(text))
+	before := text[:col]
+	// A control code in a string: {re
+	if i := strings.LastIndexByte(string(before), '{'); i >= 0 && !strings.Contains(string(before[i:]), "}") &&
+		strings.Count(string(before[:i]), `"`)%2 == 1 {
+		typed := len(before) - i - 1
+		return Completion{Anchor: off - typed, Items: p.controlItems()}, true
+	}
+	// A line number after GOTO, GOSUB, THEN ...
+	k := len(before)
+	for k > 0 && before[k-1] >= '0' && before[k-1] <= '9' {
+		k--
+	}
+	if k < len(before) || k > 0 && before[k-1] == ' ' {
+		if items := p.lineNumberItems(t, text[:k]); len(items) > 0 {
+			return Completion{Anchor: off - (len(before) - k), Items: items}, true
+		}
+		if k < len(before) {
+			return Completion{}, false
+		}
+	}
+	k = len(before)
+	for k > 0 && len(before)-k < 12 && isBasicWord(before[k-1]) {
+		k--
+	}
+	var items []Item
+	for _, kw := range basic.Keywords {
+		if kw.Text[0] < 'a' || kw.Text[0] > 'z' {
+			continue
+		}
+		items = append(items, Item{Label: kw.Text, Detail: "$" + hex2(int(kw.Token)) + "  " + basic.Describe(kw.Text), Insert: kw.Text})
+	}
+	if p.sbas {
+		for _, w := range []string{"do", "loop", "while", "wend", "until", "exit do", "else", "elseif", "end if", "const", "sub", "end sub", "call", "include"} {
+			items = append(items, Item{Label: w, Detail: p.env.TF("lang_detail_structured", nil), Insert: w})
+		}
+		for _, name := range p.quickLabels(t) {
+			items = append(items, Item{Label: name, Detail: p.env.TF("lang_detail_label", nil), Insert: name})
+		}
+	} else if t.Len() <= MaxLiveChars/4 && p.analyse(t) {
+		for _, v := range p.vars {
+			items = append(items, Item{Label: v, Detail: p.env.TF("lang_detail_variable", nil), Insert: v})
+		}
+	}
+	return Completion{Anchor: off - (len(before) - k), Items: items, Keep: "$#("}, true
+}
+
+func (p *basicProv) controlItems() []Item {
+	var withHelp, without []Item
+	for _, c := range basic.ControlCodes() {
+		if n, ok := basic.ControlName(c.Code); !ok || n != c.Name {
+			continue // the canonical name of each code
+		}
+		help := basic.ControlHelp(c.Code)
+		it := Item{Label: c.Name, Detail: strings.TrimSpace("$" + hex2(int(c.Code)) + " " + help), Insert: c.Name + "}"}
+		if help != "" {
+			withHelp = append(withHelp, it)
+		} else {
+			without = append(without, it)
+		}
+	}
+	return append(withHelp, without...)
+}
+
+// lineNumberItems lists the line numbers of the program when the text before
+// the number being typed ends in GOTO, GOSUB, THEN, RUN or LIST.
+func (p *basicProv) lineNumberItems(t Text, head []byte) []Item {
+	if p.sbas || t.Len() > MaxLiveChars/4 || !p.analyse(t) {
+		return nil
+	}
+	h := strings.ToLower(strings.TrimRight(string(head), " "))
+	ok := false
+	for _, kw := range []string{"goto", "gosub", "then", "run", "list", "to", ","} {
+		if strings.HasSuffix(h, kw) {
+			ok = kw != "to" && kw != "," || strings.Contains(h, "goto") || strings.Contains(h, "gosub")
+			break
+		}
+	}
+	if !ok {
+		return nil
+	}
+	items := make([]Item, 0, len(p.prog.Lines))
+	for _, l := range p.prog.Lines {
+		if len(items) >= 2000 {
+			break
+		}
+		n := strconv.Itoa(l.Number)
+		items = append(items, Item{Label: n, Detail: l.Text, Insert: n})
+	}
+	return items
+}
+
+// quickLabels finds the labels and subs of a structured file by a plain
+// scan, as typing must not wait for a compile.
+func (p *basicProv) quickLabels(t Text) []string {
+	if t.Len() > MaxLiveChars/4 {
+		return nil
+	}
+	var names []string
+	seen := map[string]bool{}
+	for ln := 0; ln < t.Lines() && len(names) < 2000; ln++ {
+		b := t.Line(ln, nil)
+		if len(b) > MaxLineChars {
+			continue
+		}
+		s := strings.TrimLeft(string(b), " \t")
+		i := 0
+		for i < len(s) && (s[i] == '_' || s[i] >= 'a' && s[i] <= 'z' || s[i] >= 'A' && s[i] <= 'Z' || i > 0 && s[i] >= '0' && s[i] <= '9') {
+			i++
+		}
+		var name string
+		switch {
+		case i > 0 && i < len(s) && s[i] == ':':
+			name = strings.ToLower(s[:i])
+		case strings.EqualFold(s[:min(i, 3)], "sub") && i == 3 && len(s) > 4:
+			rest := strings.TrimLeft(s[3:], " \t")
+			j := 0
+			for j < len(rest) && (rest[j] == '_' || rest[j] >= 'a' && rest[j] <= 'z' || rest[j] >= 'A' && rest[j] <= 'Z' || j > 0 && rest[j] >= '0' && rest[j] <= '9') {
+				j++
+			}
+			name = strings.ToLower(rest[:j])
+		}
+		if name != "" && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// ---- go to ----
+
+func (p *basicProv) Definition(t Text, off int) (Location, Reason) {
+	if t.Len() > MaxLiveChars {
+		return Location{}, ReasonTooBig
+	}
+	text, _, col, _, ok := lineAt(t, off)
+	if !ok {
+		return Location{}, ReasonLongLine
+	}
+	if !p.analyse(t) {
+		return Location{}, ReasonTooBig
+	}
+	var found int
+	if p.sbas {
+		var name string
+		for _, tk := range sbasic.ScanLine(string(text)) {
+			if tk.Kind == sbasic.TokName && tk.Col <= col && col <= tk.End {
+				name = tk.Text
+				break
+			}
+		}
+		pos, ok := p.res.LabelPos[name]
+		if !ok {
+			s, isSub := p.res.Subs[name]
+			if !isSub {
+				return Location{}, ReasonNoTarget
+			}
+			pos = s.Pos
+		}
+		found = pos.Line - 1
+	} else {
+		l := basic.Crunch(text)
+		tg, ok := l.TargetAt(col, true)
+		if !ok {
+			return Location{}, ReasonNoTarget
+		}
+		src, ok := p.prog.Numbered[tg.Number]
+		if !ok {
+			return Location{}, ReasonNoTarget
+		}
+		found = src
+	}
+	// The analysis may be older than the text it was made of.
+	if found < 0 || found >= t.Lines() {
+		return Location{}, ReasonNoTarget
+	}
+	return Location{Line: found}, ReasonNone
+}
+
+func (p *basicProv) References(t Text, off int) ([]Ref, string, Reason) {
+	if t.Len() > MaxLiveChars {
+		return nil, "", ReasonTooBig
+	}
+	text, line, col, _, ok := lineAt(t, off)
+	if !ok {
+		return nil, "", ReasonLongLine
+	}
+	if !p.analyse(t) {
+		return nil, "", ReasonTooBig
+	}
+	var refs []Ref
+	what := ""
+	if p.sbas {
+		name := ""
+		for _, tk := range sbasic.ScanLine(string(text)) {
+			if tk.Kind == sbasic.TokName && tk.Col <= col && col <= tk.End {
+				name = tk.Text
+				break
+			}
+		}
+		if _, ok := p.res.Labels[name]; !ok {
+			name = ""
+			for n, pos := range p.res.LabelPos {
+				if pos.Line-1 == line && (len(p.res.Files) == 0 || pos.File == p.res.Files[0]) {
+					name = n
+					break
+				}
+			}
+		}
+		if name == "" {
+			return nil, "", ReasonNoTarget
+		}
+		what = name
+		for _, r := range p.res.Refs {
+			if r.Label == name && r.Line-1 < t.Lines() && (len(p.res.Files) == 0 || r.File == p.res.Files[0]) {
+				refs = append(refs, Ref{Line: r.Line - 1, Col: max(r.Col-1, 0), Text: lineText(t, r.Line-1)})
+			}
+		}
+	} else {
+		l := basic.Crunch(text)
+		number := l.Number
+		if tg, ok := l.TargetAt(col, true); ok {
+			number = tg.Number
+		} else if !l.HasNumber {
+			return nil, "", ReasonNoTarget
+		}
+		what = p.env.TF("lang_what_line", map[string]any{"N": number})
+		for _, u := range p.prog.Uses[number] {
+			if u.Line < t.Lines() {
+				refs = append(refs, Ref{Line: u.Line, Col: u.Target.Start, Text: lineText(t, u.Line)})
+			}
+		}
+	}
+	if len(refs) == 0 {
+		return nil, what, ReasonNoUses
+	}
+	return refs, what, ReasonNone
+}
