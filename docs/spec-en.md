@@ -160,7 +160,7 @@ Common panel features:
 - sum of cycles and bytes of the selection (`Σ 13–16 cycles · 9 B`), also for a selection in the high-level source;
 - **raster budget**: select a loop, give the number of iterations, the panel shows raster lines (63 cycles PAL, 65 NTSC, minus badlines);
 - diff between two versions or two compilers (cc65 vs oscar64 vs llvm-mos: function size and cycles side by side);
-- live compilation with debounce, only when the panel is visible, only in a trusted folder or on demand;
+- live compilation with debounce, only when the panel is visible, only in a trusted folder or on demand. Built-in providers (zpasm, BASIC) always compile live; the ones that start a compiler (C, Prog8) do so on edits and on save only in a folder the user trusts, and elsewhere only when Refresh is pressed. Trusted folders are a list in the user's own settings (`[trust] folders`), set with File > Trust Project Folder after a confirmation; a folder is trusted with everything below it, and a project file can never trust itself;
 - clicking an instruction sets a breakpoint at its address.
 
 ## Graphics

@@ -53,7 +53,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     budget and two-way line sync. Branch `f3-c-preview` adds the C
     (cc65, llvm-mos, oscar64) and Prog8 providers (`preview.C`, `preview.Prog8`,
     run in a temp dir from the settings' programs, on demand with the Refresh
-    button until a trusted-folder notion exists), the compiler comparison
+    button, and live on edits and save in a trusted folder: `[trust] folders` of the user settings, `internal/settings/trust.go`, `internal/ui/trust.go`, File > Trust Project Folder), the compiler comparison
     table (Compare button, `preview.Differ`) and the badlines toggle. The rows
     are the disassembly of the linked program restricted to the file's
     functions, mapped to lines by the debug files (the `-S` text is not
@@ -97,8 +97,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     F3 gate. `docs/parity.md` lists every plugin test with its status; none
     is `missing` any more (branch `f3-parity2` ported the C preview tests of
     `test_cgen.py`, `test_cview.py` and `test_real_ca65.py`). Open from that
-    work: PageZero has no trusted-folder setting, so C previews run on demand
-    only, and the panel shows no help text for cc65 runtime routines. The
+    work: the panel shows no help text for cc65 runtime routines. The
     plugin repo is https://github.com/mstaniszczak/untitled3000-plugins;
   - stepping by source line (`internal/debugger/linestep.go`, branch
     `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by
