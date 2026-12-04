@@ -1,6 +1,9 @@
 package preview
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // The cc65 runtime library keeps arguments and locals on its own stack
 // (reached through the zero page pointer sp); A and X hold an int, the low
@@ -93,22 +96,61 @@ var runtimeFamilies = []runtimeFamily{
 
 // RuntimeHelp says what the cc65 runtime routine name does; ok is false for
 // a routine that is not a common one.
+// It is the English text; the panel shows the translated one, found by
+// RuntimeRoutine.
 func RuntimeHelp(name string) (help string, ok bool) {
 	if h, found := runtimeHelp[name]; found {
 		return h, true
 	}
 	for _, f := range runtimeFamilies {
-		rest, found := strings.CutPrefix(name, f.prefix)
-		if !found {
-			continue
-		}
-		for _, s := range f.suffixes {
-			if rest == s {
-				return strings.Replace(f.format, "%s", s, 1), true
-			}
+		if arg, found := f.match(name); found {
+			return strings.Replace(f.format, "%s", arg, 1), true
 		}
 	}
 	return "", false
+}
+
+func (f runtimeFamily) match(name string) (arg string, ok bool) {
+	rest, found := strings.CutPrefix(name, f.prefix)
+	if !found {
+		return "", false
+	}
+	for _, s := range f.suffixes {
+		if rest == s {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+// RuntimeRoutine says which message describes the routine name: for a single
+// routine base is its name and arg is empty; for a member of a family base is
+// the family's prefix ("incsp") and arg the number or word after it ("2").
+func RuntimeRoutine(name string) (base, arg string, family, ok bool) {
+	if _, found := runtimeHelp[name]; found {
+		return name, "", false, true
+	}
+	for _, f := range runtimeFamilies {
+		if a, found := f.match(name); found {
+			return f.prefix, a, true, true
+		}
+	}
+	return "", "", false, false
+}
+
+// RuntimeNames lists every routine that has a description, sorted.
+func RuntimeNames() []string {
+	var out []string
+	for n := range runtimeHelp {
+		out = append(out, n)
+	}
+	for _, f := range runtimeFamilies {
+		for _, s := range f.suffixes {
+			out = append(out, f.prefix+s)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // isRuntimeName tells whether the symbol a JSR or JMP goes to is a routine of

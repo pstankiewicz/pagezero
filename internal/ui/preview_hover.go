@@ -51,12 +51,25 @@ func (s *state) previewBand() {
 		}
 	}
 	if p.bandDoc != nil && (line == 0 || p.bandDoc != s.cur) {
-		p.bandDoc.ed.Band = 0
+		s.setBand(p.bandDoc, 0)
 		p.bandDoc = nil
 	}
 	if line > 0 {
-		s.cur.ed.Band = line
+		s.setBand(s.cur, line)
 		p.bandDoc = s.cur
+	}
+}
+
+// setBand lights a line (0: none) in every view of a document: the main one
+// and the views of the other groups that show it.
+func (s *state) setBand(od *openDoc, line int) {
+	od.ed.Band = line
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.od == od && t.ed != nil {
+				t.ed.Band = line
+			}
+		}
 	}
 }
 
@@ -83,8 +96,10 @@ func (s *state) previewTip(l *preview.Listing, i int) []string {
 		} else {
 			tip = append(tip, s.tr.TF("preview_tip_call", map[string]any{"Name": r.Runtime}))
 		}
-		if h, ok := preview.RuntimeHelp(r.Runtime); ok {
-			tip = append(tip, h)
+		if base, arg, fam, ok := preview.RuntimeRoutine(r.Runtime); ok {
+			if h := s.runtimeText(base, arg, fam); h != "" {
+				tip = append(tip, h)
+			}
 		}
 		tip = append(tip, s.tr.T("preview_tip_not_counted"))
 	}

@@ -79,6 +79,7 @@ type previewPanel struct {
 	// preview_hover.go).
 	hoverRow int
 	hoverPos f32.Point
+	winY     int // the window y of the panel's top, set by the shell
 	bandDoc  *openDoc
 
 	// noBadlines is the raster mode: false counts the lines of the display
@@ -453,7 +454,7 @@ func (s *state) afterPreview() {
 	case btnBadlines:
 		p.noBadlines = !p.noBadlines
 	case btnOpt:
-		s.previewStepOpt()
+		s.previewOptMenu()
 	}
 	p.pendBtn = 0
 	if !p.pendClick || p.cmp {
@@ -659,7 +660,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	}
 	if previewIsC(entry) {
 		add(btnCompare, s.tr.T("preview_btn_compare"))
-		add(btnOpt, s.tr.TF("preview_btn_opt", map[string]any{"Opt": s.previewOptOf(s.cur)}))
+		add(btnOpt, s.tr.TF("preview_btn_opt", map[string]any{"Opt": s.previewOptLabel(s.previewOptOf(s.cur))}))
 	}
 	if p.noBadlines {
 		add(btnBadlines, s.tr.T("preview_badlines_off"))

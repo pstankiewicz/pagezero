@@ -92,6 +92,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code && s.gfx.imp == nil
 	case ide.CmdToggleDebugDock:
 		return session
+	case ide.CmdPreviewOptimize:
+		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
 	case ide.CmdGfxExportPNG:
 		return gfxTab
 	case ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
@@ -175,7 +177,7 @@ func (s *state) initMenu() {
 					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdToggleDebugDock, ide.CmdToggleMemMap), sepItem,
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers), sepItem,
 				cmds(ide.CmdGitCompare), sepItem,

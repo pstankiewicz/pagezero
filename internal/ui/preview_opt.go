@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"image"
+
 	"pagezero/internal/preview"
 )
 
@@ -38,21 +40,63 @@ func (s *state) previewSetOpt(od *openDoc, level string) bool {
 	return false
 }
 
-// previewStepOpt moves the current document to the next level and builds
-// again.
-func (s *state) previewStepOpt() {
+// previewOptLabel is the translated name of a level.
+func (s *state) previewOptLabel(level string) string {
+	switch level {
+	case "none":
+		return s.tr.T("preview_opt_none")
+	case "size":
+		return s.tr.T("preview_opt_size")
+	case "speed":
+		return s.tr.T("preview_opt_speed")
+	}
+	return s.tr.T("preview_opt_default")
+}
+
+// previewOptItems are the rows of the menu of levels: the one in use has a
+// check mark. Choosing a row sets the level of the tab the menu was opened
+// for and builds again.
+func (s *state) previewOptItems(od *openDoc) []menuItem {
+	cur := s.previewOptOf(od)
+	items := make([]menuItem, 0, len(previewOptLevels))
+	for _, l := range previewOptLevels {
+		mark := "   "
+		if l == cur {
+			mark = "✓ "
+		}
+		items = append(items, menuItem{label: mark + s.previewOptLabel(l), act: func() {
+			if s.previewSetOpt(od, l) && od == s.cur {
+				s.previewRefresh()
+			}
+		}})
+	}
+	return items
+}
+
+// previewOptMenu opens the menu of levels under the button of the panel
+// (the command View > 6502 Preview Optimisation and a click on the button),
+// with the level in use selected. The menu is the menu bar's: arrows, Home,
+// End, Enter and Escape work, and a click outside closes it.
+func (s *state) previewOptMenu() {
 	od := s.cur
-	if od == nil || !previewIsC(s.previewEntry(od)) {
+	if od == nil || !s.prev.visible || !previewIsC(s.previewEntry(od)) {
 		return
 	}
-	cur := s.previewOptOf(od)
-	next := previewOptLevels[0]
-	for i, l := range previewOptLevels {
-		if l == cur {
-			next = previewOptLevels[(i+1)%len(previewOptLevels)]
+	p := &s.prev
+	at := image.Pt(s.mainOrg.X+pad8, p.winY+p.rowH)
+	for _, b := range p.btns {
+		if b.id == btnOpt {
+			at.X = s.mainOrg.X + b.x0
 		}
 	}
-	if s.previewSetOpt(od, next) {
-		s.previewRefresh()
+	s.openContext(s.previewOptItems(od), at)
+	cur := s.previewOptOf(od)
+	for i, l := range previewOptLevels {
+		if l == cur {
+			s.menu.pop.sel = i
+		}
 	}
 }
+
+// pad8 is the left margin of the panel's header, in pixels at 1x.
+const pad8 = 8

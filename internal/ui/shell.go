@@ -282,15 +282,24 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.prev.visible {
 			children = append(children, layout.Rigid(s.layoutPreview))
 		}
+		below := 0 // the height of what is under the 6502 panel
 		if s.mm.visible {
-			children = append(children, layout.Rigid(s.layoutMemmap))
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutMemmap(gtx)
+				below += d.Size.Y
+				return d
+			}))
 		}
 		if s.panel.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return s.panel.layout(gtx, s.th, s.panelText(), s.probs)
+				d := s.panel.layout(gtx, s.th, s.panelText(), s.probs)
+				below += d.Size.Y
+				return d
 			}))
 		}
 		layout.Flex{Axis: layout.Vertical}.Layout(g, children...)
+		// Where the 6502 panel is in the window, for the menu of its button.
+		s.prev.winY = menuH + bodyH - below - (s.prev.headerH + previewRows*s.prev.rowH)
 	}()
 
 	func() {

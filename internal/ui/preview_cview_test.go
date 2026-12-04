@@ -10,8 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
+	"pagezero/internal/editor/view"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
@@ -99,6 +101,44 @@ func TestParityPreviewRuntimeTooltip(t *testing.T) {
 	}
 }
 
+// Every routine with a description has it in both languages; the English
+// message says what the Go table says and the Polish one is a translation.
+func TestRuntimeDescriptionsInBothLanguages(t *testing.T) {
+	names := preview.RuntimeNames()
+	if len(names) < 100 {
+		t.Fatalf("only %d routines", len(names))
+	}
+	texts := map[string]*state{}
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[lang] = &state{tr: tr}
+	}
+	for _, n := range names {
+		base, arg, fam, ok := preview.RuntimeRoutine(n)
+		if !ok {
+			t.Fatalf("%s: no routine", n)
+		}
+		want, _ := preview.RuntimeHelp(n)
+		en := texts["en"].runtimeText(base, arg, fam)
+		pl := texts["pl"].runtimeText(base, arg, fam)
+		if en != want {
+			t.Errorf("%s: en %q, want %q", n, en, want)
+		}
+		if pl == "" || strings.HasPrefix(pl, "rt_") || strings.Contains(pl, "{{") {
+			t.Errorf("%s: pl %q", n, pl)
+		}
+		if pl == en {
+			t.Errorf("%s: pl is not translated: %q", n, pl)
+		}
+	}
+	if _, _, _, ok := preview.RuntimeRoutine("incsp9"); ok {
+		t.Error("incsp9 is a routine")
+	}
+}
+
 // test_hover_and_click_go_to_the_c_line: pointing at a row lights its line in
 // the editor, leaving clears it, a click moves the caret to the line.
 func TestParityPreviewHoverAndClickGoToTheCLine(t *testing.T) {
@@ -138,6 +178,41 @@ func TestParityPreviewHoverAndClickGoToTheCLine(t *testing.T) {
 	h.frame()
 	if ed.Band != 0 {
 		t.Errorf("band %d with the panel hidden", ed.Band)
+	}
+}
+
+// The band is lit in every view of the document (the groups of a split) and
+// cleared in all of them.
+func TestPreviewBandInEverySplitView(t *testing.T) {
+	h := previewCCompilerHarness(t)
+	if !h.s.splitFocused(true) {
+		t.Fatal("no split")
+	}
+	showCListing(t, h)
+	var eds []*view.Editor
+	for _, g := range h.s.groups() {
+		for _, tb := range g.tabs {
+			if tb.od == h.s.cur {
+				eds = append(eds, tb.ed)
+			}
+		}
+	}
+	if len(eds) != 2 || eds[0] == eds[1] {
+		t.Fatalf("views of the document: %d", len(eds))
+	}
+	previewMove(h, 2, 300)
+	for i, e := range eds {
+		if e.Band != 3 {
+			t.Errorf("view %d: band %d, want 3", i, e.Band)
+		}
+	}
+	h.router.Queue(pointer.Event{Kind: pointer.Leave, Source: pointer.Mouse, Position: previewRowPos(h, 2, 300)})
+	h.frame()
+	h.frame()
+	for i, e := range eds {
+		if e.Band != 0 {
+			t.Errorf("view %d: band %d after leaving", i, e.Band)
+		}
 	}
 }
 
@@ -182,19 +257,52 @@ func TestParityPreviewOptimisationChoice(t *testing.T) {
 	if !haveBtn {
 		t.Fatal("no optimisation button on a C file")
 	}
+	// A click on the button opens the menu of the four levels with the one in
+	// use selected and marked; the menu is the menu bar's, so the keyboard
+	// works: Down and Enter choose, Escape closes.
 	previewClick(h, previewBtnPos(t, h, btnOpt))
-	if got := h.s.previewOptOf(od); got != "default" { // after speed comes default
-		t.Errorf("after one click: %q", got)
+	m := &h.s.menu
+	if m.pop == nil || len(m.pop.items) != 4 || m.pop.sel != 3 {
+		t.Fatalf("menu: %+v", m.pop)
 	}
-	if got := h.s.previewRequest(od, "main.c").Options["optimize"]; got != "default" {
-		t.Errorf("request level after a click %q", got)
-	}
-	for _, want := range []string{"none", "size", "speed"} {
-		h.s.previewStepOpt()
-		if got := h.s.previewOptOf(od); got != want {
-			t.Errorf("step: %q, want %q", got, want)
+	for i, it := range m.pop.items {
+		if marked := strings.HasPrefix(it.label, "✓"); marked != (i == 3) {
+			t.Errorf("row %d %q", i, it.label)
 		}
 	}
+	if m.pop.items[0].label != "   default" || m.pop.items[2].label != "   size" {
+		t.Errorf("labels: %+v", m.pop.items)
+	}
+	h.s.menuKey(key.NameDownArrow) // wraps to the first row
+	h.s.menuKey(key.NameDownArrow) // none
+	h.s.menuKey(key.NameReturn)
+	if m.pop != nil {
+		t.Error("the menu stayed open after Enter")
+	}
+	if got := h.s.previewOptOf(od); got != "none" {
+		t.Errorf("after the menu: %q", got)
+	}
+	if got := h.s.previewRequest(od, "main.c").Options["optimize"]; got != "none" {
+		t.Errorf("request level after the menu %q", got)
+	}
+	// The command opens it too, and Escape leaves the level alone.
+	if !h.s.cmdEnabled(ide.CmdPreviewOptimize) {
+		t.Fatal("the command is off on a C file with the panel open")
+	}
+	h.s.disp.Do(ide.CmdPreviewOptimize)
+	if m.pop == nil || m.pop.sel != 1 {
+		t.Fatalf("menu from the command: %+v", m.pop)
+	}
+	h.s.menuKey(key.NameEscape)
+	if m.pop != nil || h.s.previewOptOf(od) != "none" {
+		t.Errorf("escape: menu %v level %q", m.pop, h.s.previewOptOf(od))
+	}
+	// A row can be picked by its action as well (a mouse click on it).
+	h.s.previewOptItems(od)[2].act()
+	if got := h.s.previewOptOf(od); got != "size" {
+		t.Errorf("row action: %q", got)
+	}
+	h.s.previewSetOpt(od, "speed")
 	// A level the panel does not offer changes nothing.
 	for _, bad := range []string{"-O3; rm -rf /", "-Oirs", "", "fast", "SPEED"} {
 		if h.s.previewSetOpt(od, bad) {
@@ -214,7 +322,7 @@ func TestParityPreviewOptimisationChoice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, k := range []string{"preview_btn_opt", "preview_stats_c", "preview_tip_cost", "preview_tip_call", "preview_tip_jump", "preview_tip_not_counted"} {
+		for _, k := range []string{"cmd_preview_optimize", "preview_opt_default", "preview_opt_none", "preview_opt_size", "preview_opt_speed", "preview_btn_opt", "preview_stats_c", "preview_tip_cost", "preview_tip_call", "preview_tip_jump", "preview_tip_not_counted"} {
 			if v := tr.T(k); v == "" || v == k || strings.Contains(v, "missing") {
 				t.Errorf("%s: key %s gives %q", lang, k, v)
 			}
