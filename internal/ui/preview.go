@@ -124,6 +124,18 @@ func (o overlaySource) ReadFile(name string) ([]byte, error) {
 	return []byte(s), err
 }
 
+// ReadString implements zpasm.StringSource: an open buffer is returned as it
+// is, without a copy.
+func (o overlaySource) ReadString(name string) (string, error) {
+	if s, ok := o.mem[name]; ok {
+		return s, nil
+	}
+	if o.disk == nil {
+		return "", os.ErrNotExist
+	}
+	return o.disk(name)
+}
+
 func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 	mem := map[string]string{entry: string(od.doc.Buf.Bytes())}
 	for _, d := range s.docs {

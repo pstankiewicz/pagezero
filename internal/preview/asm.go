@@ -76,6 +76,24 @@ func (c *capSource) ReadFile(name string) ([]byte, error) {
 	return data, nil
 }
 
+// ReadString implements zpasm.StringSource, with the same accounting as
+// ReadFile; a source that has no strings is read as bytes.
+func (c *capSource) ReadString(name string) (string, error) {
+	if ss, ok := c.src.(zpasm.StringSource); ok {
+		s, err := ss.ReadString(name)
+		if err != nil {
+			return "", err
+		}
+		if c.total += len(s); c.total > MaxAsmSource {
+			c.over = true
+			return "", ErrTooLarge
+		}
+		return s, nil
+	}
+	b, err := c.ReadFile(name)
+	return string(b), err
+}
+
 // labelNames maps an address to the first global label there; the first by
 // address and name order (zpasm sorts them), so the choice is stable.
 func labelNames(r *zpasm.Result) func(uint16) (string, bool) {

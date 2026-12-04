@@ -68,8 +68,12 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - parity with C64 Studio: the ported plugin tests must pass. That is the
     F3 gate. Work is in progress on branch `f3-parity`. The plugin repo is
     https://github.com/mstaniszczak/untitled3000-plugins;
-  - zpasm memory work (one run takes about 37 MB per 300 KB of source) is in
-    progress on branch `f3-zpasm-mem`.
+  - zpasm memory work: merged here from branch `f3-zpasm-mem`. The `Source`
+    contract says a source must not reuse the returned slice; optional `zpasm.StringSource`
+    with `ReadString`, which the gutter and preview overlays implement so open
+    buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
+    sparse source and about 40 MB per MB of dense source; further cuts need
+    tokens stored as source offsets. The live cap stays 256 KB.
 - **F4 Completeness**: not started.
 
 ## Release and packaging

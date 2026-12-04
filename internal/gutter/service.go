@@ -259,4 +259,31 @@ func (o *overlay) ReadFile(name string) ([]byte, error) {
 	return data, nil
 }
 
+// ReadString implements zpasm.StringSource: an unsaved buffer is returned
+// without a copy. The accounting is the one of ReadFile.
+func (o *overlay) ReadString(name string) (string, error) {
+	var data string
+	if s, ok := o.buf[key(name)]; ok {
+		data = s
+	} else if o.disk == nil {
+		return "", fs.ErrNotExist
+	} else if ss, ok := o.disk.(zpasm.StringSource); ok {
+		var err error
+		if data, err = ss.ReadString(name); err != nil {
+			return "", err
+		}
+	} else {
+		b, err := o.disk.ReadFile(name)
+		if err != nil {
+			return "", err
+		}
+		data = string(b)
+	}
+	if o.total += len(data); o.total > MaxSourceBytes {
+		o.over = true
+		return "", errTooBig
+	}
+	return data, nil
+}
+
 var errTooBig = errors.New("too much source for the gutter")
