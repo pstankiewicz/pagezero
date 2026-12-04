@@ -104,12 +104,20 @@ func (d Debug) History() int {
 	return min(d.HistoryLength, MaxHistoryLength)
 }
 
+// Editor holds text editor settings.
+type Editor struct {
+	// Minimap shows the overview strip at the right edge of the editor
+	// (view.Editor.SetMinimap).
+	Minimap bool `toml:"minimap"`
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
 	Tools    Tools    `toml:"tools"`
 	Emulator Emulator `toml:"emulator"`
 	Debug    Debug    `toml:"debug"`
+	Editor   Editor   `toml:"editor"`
 	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
 	Vice map[string]string `toml:"vice"`
 }

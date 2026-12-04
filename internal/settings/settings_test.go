@@ -199,3 +199,16 @@ func TestDebugMeasureCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestEditorMinimap(t *testing.T) {
+	s, unknown, err := Parse([]byte("[editor]\nminimap = true\n"))
+	if err != nil || len(unknown) != 0 {
+		t.Fatalf("Parse: %v, unknown %v", err, unknown)
+	}
+	if !s.Editor.Minimap {
+		t.Fatal("editor.minimap not read")
+	}
+	if Default().Editor.Minimap {
+		t.Fatal("the minimap is on by default")
+	}
+}

@@ -47,8 +47,10 @@ type Buffer struct {
 
 	undo, redo []group
 	onEdit     func(Edit)
-	clean      int // len(undo) at the last save; -1 when unreachable
-	batch      int // depth of Batch calls
+	listeners  []listener
+	restored   []Sel // selections of the group the last Undo or Redo applied
+	clean      int   // len(undo) at the last save; -1 when unreachable
+	batch      int   // depth of Batch calls
 	batchOpen  bool
 	now        func() time.Time
 }
@@ -308,15 +310,49 @@ type Edit struct {
 	LineStart bool // the change starts at the beginning of a line that it does not empty
 }
 
-// SetOnEdit registers f to be called after every change of the text: typing,
-// deleting, undo and redo. It runs on the caller's goroutine, before the edit
-// call returns. A nil f removes it.
+// SetOnEdit registers f to be called after every change of the text that
+// adds or removes a line break: typing, deleting, undo and redo. It runs on
+// the caller's goroutine, before the edit call returns. A nil f removes it.
+// There is one such slot; AddOnEdit and AddOnChange are for further
+// listeners that must not displace it.
 func (b *Buffer) SetOnEdit(f func(Edit)) { b.onEdit = f }
+
+type listener struct {
+	id  int
+	f   func(Edit)
+	all bool
+}
+
+// AddOnEdit registers an additional listener with the semantics of
+// SetOnEdit and returns the function that removes it.
+func (b *Buffer) AddOnEdit(f func(Edit)) (remove func()) { return b.addListener(f, false) }
+
+// AddOnChange registers a listener for every change of the text, also those
+// inside one line (then Removed and Inserted are 0). It returns the function
+// that removes it.
+func (b *Buffer) AddOnChange(f func(Edit)) (remove func()) { return b.addListener(f, true) }
+
+func (b *Buffer) addListener(f func(Edit), all bool) func() {
+	id := 1
+	for _, l := range b.listeners {
+		id = max(id, l.id+1)
+	}
+	b.listeners = append(b.listeners[:len(b.listeners):len(b.listeners)], listener{id, f, all})
+	return func() {
+		var keep []listener
+		for _, l := range b.listeners {
+			if l.id != id {
+				keep = append(keep, l)
+			}
+		}
+		b.listeners = keep
+	}
+}
 
 // replace replaces [start, end) with text without touching undo history.
 func (b *Buffer) replace(start, end int, text []byte) {
 	var ed Edit
-	notify := b.onEdit != nil && (end > start || len(text) > 0)
+	notify := (b.onEdit != nil || len(b.listeners) > 0) && (end > start || len(text) > 0)
 	if notify {
 		ed.Line, ed.Col = b.LineOf(start)
 		ed.Removed = bytes.Count(b.Slice(start, end, nil), []byte{'\n'})
@@ -328,8 +364,19 @@ func (b *Buffer) replace(start, end int, text []byte) {
 	b.remove(start, end)
 	b.insert(start, text)
 	b.version++
-	if notify && (ed.Removed > 0 || ed.Inserted > 0) {
-		b.onEdit(ed)
+	if len(b.pieces) > maxPieces {
+		b.compact()
+	}
+	if notify {
+		lines := ed.Removed > 0 || ed.Inserted > 0
+		if lines && b.onEdit != nil {
+			b.onEdit(ed)
+		}
+		for _, l := range b.listeners {
+			if lines || l.all {
+				l.f(ed)
+			}
+		}
 	}
 }
 
@@ -398,6 +445,25 @@ func (b *Buffer) insert(at int, text []byte) {
 		}
 	}
 	b.pieces = append(b.pieces, np)
+	b.recount()
+}
+
+// maxPieces is the piece count above which the table is rebuilt as one piece.
+// Lookups walk the pieces, so a long editing session (or typing at many
+// carets at once, which adds pieces at every caret) must not let them pile up.
+var maxPieces = 2048
+
+// compact rewrites the text as a single piece of the original array. Undo
+// records hold text and offsets, not pieces, so history is unaffected.
+func (b *Buffer) compact() {
+	data := b.Slice(0, b.size, make([]byte, 0, b.size))
+	b.orig, b.add = data, nil
+	b.origNL = newlines(data, 0, nil)
+	b.addNL = nil
+	b.pieces = b.pieces[:0]
+	if len(data) > 0 {
+		b.pieces = append(b.pieces, piece{src: original, start: 0, len: len(data), nl: len(b.origNL)})
+	}
 	b.recount()
 }
 
