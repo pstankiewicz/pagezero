@@ -75,6 +75,9 @@ type Options struct {
 	// BasicLines maps source lines to BASIC line numbers (and back) for a
 	// BASIC program, with numbers where Lines has addresses. Optional.
 	BasicLines Lines
+	// LineTable makes the step commands go by source lines where it has them
+	// (see [Session.StepLine]). Optional.
+	LineTable *LineTable
 	// Decoder gives instruction lengths for step over. Default: [DefaultDecoder].
 	Decoder Decoder
 	// Clock supplies the cycle counter at every stop; optional. The session
@@ -446,10 +449,17 @@ func (s *Session) releaseFunc() func() {
 			return
 		}
 		s.cpuHalted = false
-		c := s.b.c
+		c, b, op := s.b.c, s.b, s.op
 		s.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
 		defer cancel()
+		if op != nil && op.kind == opLine {
+			// A line step was under way: let the program run to the next
+			// line start instead of free, where the step goes on.
+			if err := s.lineArm(ctx, b, op); err != nil {
+				s.report(err)
+			}
+		}
 		if err := c.Resume(ctx); err != nil {
 			s.report(err)
 		}

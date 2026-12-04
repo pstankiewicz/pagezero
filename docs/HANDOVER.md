@@ -92,6 +92,11 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - parity with C64 Studio: the ported plugin tests must pass. That is the
     F3 gate. Work is in progress on branch `f3-parity`. The plugin repo is
     https://github.com/mstaniszczak/untitled3000-plugins;
+  - stepping by source line (`internal/debugger/linestep.go`, branch
+    `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by
+    the step commands when PC is on a line of such a file; C globals and
+    static locals in the Variables tab. Open: locals on the C stack (the debug
+    files give only an offset);
   - zpasm memory work: merged here from branch `f3-zpasm-mem`. The `Source`
     contract says a source must not reuse the returned slice; optional `zpasm.StringSource`
     with `ReadString`, which the gutter and preview overlays implement so open

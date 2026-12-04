@@ -20,6 +20,7 @@ const (
 	opRunTo                   // run to an address
 	opRaster                  // run to a raster line (phase 1: leave the line, 2: reach it)
 	opBasicStep               // run to the next BASIC line
+	opLine                    // a step by source lines (see linestep.go)
 )
 
 // operation is what the session asked the CPU to do since the last stop.
@@ -29,6 +30,7 @@ type operation struct {
 	sp0   uint8
 	phase int
 	line  int
+	ls    *lineStepper // opLine
 }
 
 // decision is what the event loop makes of a stop.
@@ -213,6 +215,12 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		}
 		return
 	}
+	if d.again && op != nil && op.kind == opLine {
+		if err := s.lineContinue(rctx, c, b, op, regs); err != nil {
+			s.report(err)
+		}
+		return
+	}
 	if err := c.Resume(rctx); err != nil {
 		s.report(err)
 	}
@@ -257,7 +265,7 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 		default:
 			d.again = true
 		}
-	case tags[tagTemp]:
+	case tags[tagTemp] && !(op != nil && op.kind == opLine):
 		d = decision{publish: true, reason: ReasonStep}
 		if op != nil && op.kind == opRunTo {
 			d.reason = ReasonRunTo
@@ -281,6 +289,19 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 		if stopAtStart {
 			d = decision{publish: true, reason: ReasonStart}
 		} else {
+			d.again = true
+		}
+	case op != nil && op.kind == opLine:
+		s.mu.Lock()
+		held := s.wantHold
+		s.mu.Unlock()
+		switch {
+		case s.lineDecide(op, regs):
+			d = decision{publish: true, reason: ReasonStep}
+		case held:
+			// An internal hold (a point is edited): the CPU stays halted;
+			// its release goes on with the step, see releaseFunc.
+		default:
 			d.again = true
 		}
 	case op != nil && op.kind == opInto:

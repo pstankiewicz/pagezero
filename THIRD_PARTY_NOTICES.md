@@ -40,6 +40,14 @@ License.
   cursor, BASIC line breakpoints, re-applying checkpoints on a new VICE, stopwatch
   parsing, JAM) are ported from `tests/c64_asm/test_debug_pro.py` and the
   real-VICE tests; the test files say so in their headers.
+- Ported: stepping by source lines. `internal/debugger/linestep.go` follows
+  `c64_asm/dbg_backend/cstep.py` (over, into and out by line start and stack
+  depth, temporary checkpoints for running on) and `internal/debugger/cvalue.go`
+  follows `format_value` of `c64_asm/dbgfile.py`; the tests in
+  `internal/debugger/linestep_test.go` are ported from
+  `tests/c64_asm/test_cstep.py` and `test_dbgfile.py`. The Go code runs the
+  steps on VICE's events instead of a blocking loop and builds its line table
+  from `internal/debuginfo`.
 - Ported: `internal/c64`. The screen renderer (`internal/c64/screen`) is
   derived from `c64_asm/dbg_backend/vic.py` and its tests from the VIC tests
   in `tests/c64_asm/test_debug_pro.py`; the BASIC variable reader

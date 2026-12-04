@@ -19,16 +19,16 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_assemblers.py` | 12 | 4 | 4 | 3 | 1 | 0 |
 | `test_basic_plugin.py` | 29 | 9 | 0 | 0 | 9 | 11 |
 | `test_basic.py` | 20 | 4 | 10 | 6 | 0 | 0 |
-| `test_ca65.py` | 23 | 7 | 3 | 0 | 4 | 9 |
+| `test_ca65.py` | 23 | 7 | 4 | 0 | 4 | 8 |
 | `test_cc65.py` | 20 | 8 | 5 | 1 | 5 | 1 |
 | `test_cgen.py` | 15 | 0 | 0 | 0 | 0 | 15 |
 | `test_cheaders.py` | 7 | 0 | 0 | 0 | 0 | 7 |
-| `test_cstep.py` | 13 | 0 | 0 | 0 | 0 | 13 |
+| `test_cstep.py` | 13 | 0 | 13 | 0 | 0 | 0 |
 | `test_csupport.py` | 24 | 12 | 0 | 0 | 6 | 6 |
 | `test_cview.py` | 17 | 0 | 0 | 0 | 0 | 17 |
-| `test_dbgfile.py` | 9 | 8 | 0 | 0 | 0 | 1 |
+| `test_dbgfile.py` | 9 | 8 | 1 | 0 | 0 | 0 |
 | `test_debug_parts.py` | 7 | 6 | 0 | 0 | 0 | 1 |
-| `test_debug_pro.py` | 39 | 29 | 5 | 3 | 1 | 1 |
+| `test_debug_pro.py` | 39 | 29 | 6 | 3 | 1 | 0 |
 | `test_debugger.py` | 22 | 17 | 0 | 1 | 3 | 1 |
 | `test_gfx_panes.py` | 10 | 7 | 1 | 1 | 1 | 0 |
 | `test_gfx_web.py` | 3 | 1 | 0 | 0 | 2 | 0 |
@@ -46,9 +46,9 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **190** | **38** | **19** | **49** | **91** |
+| **all** | **387** | **190** | **54** | **19** | **49** | **75** |
 
-Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
+Applicable tests: 338; covered: 263 (263 of 338); missing: 75.
 
 
 ## `test_assemblers.py`
@@ -148,7 +148,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_build_a_pure_ca65_program` | ported | `internal/build/build_test.go:TestBuildCA65` |
 | `test_a_ca65_error_becomes_a_diagnostic` | ported | `internal/toolchain/toolchain_test.go:TestGoldenParsers` |
 | `test_a_s_file_of_a_c_program_builds_the_program` | ported | `internal/build/c_test.go:TestBuildCC65WithAsm` |
-| `test_stepping_in_an_s_file_of_a_c_program` | missing | stepping by C line is not built (see test_cstep.py) |
+| `test_stepping_in_an_s_file_of_a_c_program` | ported now | `internal/ide/linestep_test.go:TestStepCommandsPickLineSteppingOnALine`. a C line steps by lines, an assembler line by instructions |
 | `test_debugging_a_pure_ca65_build_reads_the_debug_file` | ported | `internal/build/debug_test.go`, `internal/debuginfo/formats_test.go:TestLd65Small` |
 | `test_a_new_c_file_makes_the_folder_s_s_files_ca65` | not applicable | folder scan heuristics of the plugin |
 | `test_is_asm_reads_the_tab_again_only_after_a_change` | not applicable | Untitled 3000 view API |
@@ -216,19 +216,19 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 
 | Plugin test | Status | PageZero test / reason |
 | --- | --- | --- |
-| `test_over_runs_a_call` | missing | stepping by C line is not built (debugger steps by instruction) |
-| `test_into_follows_a_call_to_c_but_not_the_library` | missing | same |
-| `test_out_returns_to_the_caller` | missing | same |
-| `test_a_breakpoint_on_the_way_stops_the_step` | missing | same |
-| `test_a_one_line_loop_goes_round_once` | missing | same |
-| `test_the_first_step_from_a_breakpoint_may_stay_in_place` | missing | same |
-| `test_a_call_that_does_not_return_means_running` | missing | same |
-| `test_checkpoints_for_running_on` | missing | same |
-| `test_c_step_is_quiet_until_it_stops` | missing | same |
-| `test_c_step_holds_the_backend` | missing | same |
-| `test_c_step_lets_the_program_run` | missing | same |
-| `test_c_step_rejects_an_unknown_mode` | missing | same |
-| `test_state_reads_the_variables` | missing | C variable view is not built |
+| `test_over_runs_a_call` | ported now | `internal/debugger/linestep_test.go:TestCStepOverRunsACall` |
+| `test_into_follows_a_call_to_c_but_not_the_library` | ported now | `internal/debugger/linestep_test.go:TestCStepIntoFollowsACallToCButNotTheLibrary`, `TestStepLineIntoFollowsACallToAFunction` |
+| `test_out_returns_to_the_caller` | ported now | `internal/debugger/linestep_test.go:TestCStepOutReturnsToTheCaller` |
+| `test_a_breakpoint_on_the_way_stops_the_step` | ported now | `internal/debugger/linestep_test.go:TestCStepABreakpointOnTheWayStopsTheStep`, `TestStepLineABreakpointOnTheWayStops` |
+| `test_a_one_line_loop_goes_round_once` | ported now | `internal/debugger/linestep_test.go:TestCStepAOneLineLoopGoesRoundOnce` |
+| `test_the_first_step_from_a_breakpoint_may_stay_in_place` | ported now | `internal/debugger/linestep_test.go:TestCStepTheFirstStepFromABreakpointMayStayInPlace` |
+| `test_a_call_that_does_not_return_means_running` | ported now | `internal/debugger/linestep_test.go:TestCStepACallThatDoesNotReturnMeansRunning`. the session does not wait for the subroutine: VICE's "next" runs on and the step ends at the next stop |
+| `test_checkpoints_for_running_on` | ported now | `internal/debugger/linestep_test.go:TestCStepCheckpointsForRunningOn`, `TestLineTableSmallerRangeWinsAndLimits` |
+| `test_c_step_is_quiet_until_it_stops` | ported now | `internal/debugger/linestep_test.go:TestStepLineIsQuietUntilItStops`. on the fake VICE: one resume, one stop, no events between |
+| `test_c_step_holds_the_backend` | ported now | `internal/debugger/linestep_test.go:TestStepLineGoesOnAfterAPointIsEdited`. the step takes no lock: a point edited meanwhile halts the CPU through the session's hold, and the release goes on with the step (line-start checkpoints) |
+| `test_c_step_lets_the_program_run` | ported now | `internal/debugger/linestep_test.go:TestStepLineLetsTheProgramRun`. temporary checkpoints on the line starts, deleted at the stop |
+| `test_c_step_rejects_an_unknown_mode` | ported now | `internal/debugger/linestep_test.go:TestStepLineRejectsAnUnknownModeAndNeedsATable`, `TestCStepCheckpointsForRunningOn` |
+| `test_state_reads_the_variables` | ported now | `internal/debugger/linestep_test.go:TestReadVariables`, `internal/ide/linestep_test.go:TestFetchCVars` |
 
 ## `test_csupport.py`
 
@@ -291,7 +291,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_a_huge_debug_file_is_refused` | ported | `internal/debuginfo/perf_test.go:TestLimitsAreWarnings, TestLimitsDropTheRest` |
 | `test_inside` | ported | `internal/debuginfo/paths_test.go` |
 | `test_garbage_is_skipped` | ported | `internal/debuginfo/formats_test.go:TestLd65GarbageIsSkipped` |
-| `test_format_value` | missing | C variable value formatter is not built |
+| `test_format_value` | ported now | `internal/debugger/linestep_test.go:TestFormatValue`. the words "signed" and "as a long" are translated in the pane (`FormatValueWords`) |
 | `test_the_real_debug_file` | ported | `internal/debuginfo/real_test.go:TestLd65Real`. opt-in, needs cc65 |
 | `test_ids_with_non_ascii_digits` | ported | `internal/debuginfo/formats_test.go:TestLd65IDsWithNonASCIIDigits` |
 
@@ -326,7 +326,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_watchpoints_wait_for_the_program` | ported | `internal/debugger/session_test.go:TestAutostartWaitsForTheProgramToStart`. the controller now passes the start address (basic.SysAddress) |
 | `test_a_breakpoint_on_the_start_address_stops (param)` | ported | `internal/debugger/session_test.go:TestAutostartWaitsForTheProgramToStart` |
 | `test_a_breakpoint_stop_while_holding_is_told` | ported | `internal/debugger/session_test.go:TestBreakpointWhileRunningPausesOnlyForTheCommand` |
-| `test_breakpoints_wait_for_a_c_step` | missing | C stepping is not built |
+| `test_breakpoints_wait_for_a_c_step` | ported now | `internal/debugger/linestep_test.go:TestStepLineGoesOnAfterAPointIsEdited` |
 | `test_changes_while_the_program_runs` | ported | `internal/debugger/session_test.go:TestBreakpointWhileRunningPausesOnlyForTheCommand` |
 | `test_basic_line_breakpoints_count_hits` | ported | `internal/debugger/session_test.go:TestBasicSupport` |
 | `test_no_basic_memory_read_while_the_program_runs` | ported | `internal/debugger/session_test.go:TestBasicSupport` |

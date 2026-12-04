@@ -221,7 +221,7 @@ The debugger works on the source of every language and talks to VICE through the
 - Breakpoints on asm, C, Prog8, BASIC and `.sbas` lines; conditions in the VICE monitor grammar (`A X Y PC SP`, `RL` raster line, `CY`, `@io:` memory), ignore-hit counter, logpoints (print an expression and keep going).
 - Watchpoints r/w/x on an address, range, label, C global, BASIC variable; pointing out the instruction that made the access and its source line.
 - Stop on: `BRK`, entering IRQ/NMI, a raster line, a BASIC error (`?SYNTAX ERROR`), an illegal opcode (KIL/JAM).
-- Stepping: into, over (JSR as a whole), out (to RTS), to cursor, BASIC line by line, single-frame step (to the next VBlank).
+- Stepping: into, over (JSR as a whole), out (to RTS), to cursor, BASIC line by line, over/into/out by source line in C and Prog8 (where the debug information has the line map; elsewhere by instruction), single-frame step (to the next VBlank).
 
 **Inspection after stopping**
 

@@ -25,6 +25,9 @@ type DebugSession interface {
 	StepInto(ctx context.Context) error
 	StepOver(ctx context.Context) error
 	StepOut(ctx context.Context) error
+	StepLine(ctx context.Context, mode debugger.StepMode) error
+	CanStepLine() bool
+	ReadVariables(ctx context.Context, specs []debugger.VarSpec) ([][]byte, error)
 	BasicStep(ctx context.Context) error
 	RunTo(ctx context.Context, addr uint16) error
 	RunToLine(ctx context.Context, file string, line int) error
@@ -268,31 +271,47 @@ func (d *Debug) Pause() {
 	d.do(d.sess.Pause)
 }
 
-// StepOver runs one instruction (a JSR as a whole), or one BASIC line.
+// StepOver runs one instruction (a JSR as a whole), one BASIC line, or, on a
+// line of a language with a line map (C, Prog8), one source line.
 func (d *Debug) StepOver() {
-	if d.basic {
+	switch {
+	case d.basic:
 		d.do(d.sess.BasicStep)
-		return
+	case d.sess.CanStepLine():
+		d.stepLine(debugger.StepOver)
+	default:
+		d.do(d.sess.StepOver)
 	}
-	d.do(d.sess.StepOver)
 }
 
-// StepInto runs one instruction, or one BASIC line.
+// StepInto runs one instruction, one BASIC line, or one source line (into a
+// function of the program, not into library code).
 func (d *Debug) StepInto() {
-	if d.basic {
+	switch {
+	case d.basic:
 		d.do(d.sess.BasicStep)
-		return
+	case d.sess.CanStepLine():
+		d.stepLine(debugger.StepInto)
+	default:
+		d.do(d.sess.StepInto)
 	}
-	d.do(d.sess.StepInto)
 }
 
-// StepOut runs until the current subroutine returns; in BASIC, one line.
+// StepOut runs until the current subroutine returns (on a source line: into
+// the caller's line); in BASIC, one line.
 func (d *Debug) StepOut() {
-	if d.basic {
+	switch {
+	case d.basic:
 		d.do(d.sess.BasicStep)
-		return
+	case d.sess.CanStepLine():
+		d.stepLine(debugger.StepOut)
+	default:
+		d.do(d.sess.StepOut)
 	}
-	d.do(d.sess.StepOut)
+}
+
+func (d *Debug) stepLine(mode debugger.StepMode) {
+	d.do(func(ctx context.Context) error { return d.sess.StepLine(ctx, mode) })
 }
 
 // RunToLine runs until the line is reached (run to cursor).

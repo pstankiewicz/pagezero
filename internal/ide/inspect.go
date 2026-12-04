@@ -77,6 +77,15 @@ type SymRow struct {
 	Offset int // PC minus Addr for the symbol PC is in; 0 otherwise
 }
 
+// CVarRow is a C variable of the program with the bytes it holds.
+type CVarRow struct {
+	Name  string
+	Func  string // the function a local belongs to; empty for a global
+	Addr  uint16
+	Data  []byte
+	Local bool
+}
+
 // Snapshot is what the panels show for one stop. A part is nil when it was
 // not asked for; Errs holds what failed, by part.
 type Snapshot struct {
@@ -91,6 +100,10 @@ type Snapshot struct {
 	Screen *image.NRGBA
 	Vars   *basicvars.Result
 	Syms   []SymRow
+	// CVars are the C variables of the program, when the debug information
+	// has them: the locals with static storage of the function PC is in, then
+	// the globals.
+	CVars  []CVarRow
 	Points []debugger.Point
 	// History is the execution history before the stop, newest first. It is
 	// empty with HistoryNone set when the debugger has no source for it (the
@@ -292,6 +305,9 @@ func (d *Debug) fetchScreen(ctx context.Context, snap *Snapshot) {
 
 func (d *Debug) fetchVars(ctx context.Context, snap *Snapshot) {
 	if !d.basic {
+		if d.fetchCVars(ctx, snap) {
+			return
+		}
 		d.fetchSymbols(snap)
 		return
 	}
@@ -342,4 +358,48 @@ func (d *Debug) fetchSymbols(snap *Snapshot) {
 			}
 		}
 	}
+}
+
+// fetchCVars reads the C variables the debug information knows: the locals of
+// the current function that have an address (static storage; the ones on the
+// C stack have only an offset and are not shown), then the globals, at most
+// debugger.MaxVariables of them. It reports whether there was anything to
+// show.
+func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
+	if d.info == nil {
+		return false
+	}
+	var rows []CVarRow
+	var specs []debugger.VarSpec
+	add := func(name, fn string, addr uint16, size int, local bool) {
+		if len(rows) < debugger.MaxVariables {
+			rows = append(rows, CVarRow{Name: name, Func: fn, Addr: addr, Local: local})
+			specs = append(specs, debugger.VarSpec{Addr: addr, Size: max(size, 1)})
+		}
+	}
+	if f, ok := d.info.FunctionAt(snap.Regs.PC); ok {
+		for _, l := range d.info.LocalsOf(f.Name) {
+			if l.HasAddr {
+				add(l.Name, f.Name, l.Addr, l.Size, true)
+			}
+		}
+	}
+	for _, v := range d.info.Variables {
+		add(v.Name, "", v.Addr, v.Size, false)
+	}
+	if len(rows) == 0 {
+		return false
+	}
+	data, err := d.sess.ReadVariables(ctx, specs)
+	if err != nil {
+		snap.fail(WantVars, err)
+		return true
+	}
+	for i := range rows {
+		if i < len(data) {
+			rows[i].Data = data[i]
+		}
+	}
+	snap.CVars = rows
+	return true
 }
