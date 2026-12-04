@@ -95,10 +95,14 @@ func TestRealVICECartridge(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		got, err = s.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x0400, End: 0x0404})
 		cancel()
+		// A monitor command stops the emulation; it runs again after Resume.
+		if err := s.Client().Resume(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 		if err == nil && bytes.Equal(got, marker) {
 			return
 		}
-		time.Sleep(300 * time.Millisecond)
+		<-time.After(50 * time.Millisecond)
 	}
 	t.Fatalf("screen memory never held the marker: % x (last error %v)", got, err)
 }

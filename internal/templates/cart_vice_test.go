@@ -48,10 +48,10 @@ func TestRealVICECartridgeTemplates(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Stop()
-			// Let the machine start before asking: reads in the first moments
-			// of a start-up that uses the KERNAL came back with the power-on
-			// RAM pattern for as long as the test polled.
-			time.Sleep(3 * time.Second)
+			// A command to the binary monitor stops the emulation, and it runs
+			// again only after Resume: a poll that does not resume freezes the
+			// machine at the first read, in the middle of the KERNAL start-up.
+			// So every poll is read, resume, wait a little; the deadline bounds it.
 			deadline := time.Now().Add(60 * time.Second)
 			for {
 				ok := true
@@ -65,13 +65,16 @@ func TestRealVICECartridgeTemplates(t *testing.T) {
 						ok = false
 					}
 				}
+				if err := s.Client().Resume(context.Background()); err != nil {
+					t.Fatal(err)
+				}
 				if ok {
 					return
 				}
 				if time.Now().After(deadline) {
 					t.Fatalf("the screen never showed the message; last read % x", last)
 				}
-				time.Sleep(300 * time.Millisecond)
+				<-time.After(50 * time.Millisecond)
 			}
 		})
 	}
