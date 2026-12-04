@@ -27,7 +27,13 @@ func (s *state) infoEligible(od *openDoc) bool {
 // infoFor returns the view's Info function of a document.
 func (s *state) infoFor(od *openDoc) func(line int) view.InfoCell {
 	return func(line int) view.InfoCell {
-		c := s.gut.Latest().Cell(s.relPath(od), line)
+		rel := s.relPath(od)
+		sn := s.gut.Latest()
+		c := sn.Cell(rel, line)
+		if !c.OK && !sn.Has(rel) {
+			// Not assembled by zpasm (ca65, KickAssembler, DASM): cycles from the text.
+			return s.cyclesCell(od, line)
+		}
 		return view.InfoCell{OK: c.OK, Addr: c.Addr, Bytes: c.Bytes, Cycles: c.Cycles, Plus: c.Plus}
 	}
 }

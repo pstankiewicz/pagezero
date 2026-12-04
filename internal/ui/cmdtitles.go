@@ -96,6 +96,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:
 		return s.tr.T("cmd_go_line")
+	case ide.CmdGoDefinition:
+		return s.tr.T("cmd_go_definition")
+	case ide.CmdGoReferences:
+		return s.tr.T("cmd_go_references")
 	case ide.CmdTabNext:
 		return s.tr.T("cmd_tab_next")
 	case ide.CmdTabPrev:
