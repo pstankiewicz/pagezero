@@ -87,6 +87,7 @@ const (
 	CmdViewGroup2     Command = "view.group2"
 	CmdViewGroup3     Command = "view.group3"
 	CmdViewGroup4     Command = "view.group4"
+	CmdViewMenu       Command = "view.menu"
 
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
@@ -105,7 +106,7 @@ var AllCommands = []Command{
 	CmdFileNew, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
-	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdToggleProblems, CmdToggleDebugDock,
+	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdToggleProblems, CmdToggleDebugDock,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,

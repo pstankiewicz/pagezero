@@ -89,6 +89,7 @@ var vscodeBindings = []Binding{
 	{CmdViewGroup3, "3", mod, false},
 	{CmdViewGroup4, "4", mod, false},
 	{CmdGoLine, "G", ctrl, false},
+	{CmdViewMenu, key.NameF10, alt, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
 }
@@ -130,6 +131,7 @@ var jetbrainsBindings = []Binding{
 	{CmdViewSplitRight, "\\", mod, false},
 	{CmdViewSplitDown, "\\", mod | shift, false},
 	{CmdGoLine, "G", mod, false},
+	{CmdViewMenu, key.NameF10, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
 }
@@ -311,7 +313,7 @@ func ParseKey(s string) (key.Name, key.Modifiers, error) {
 	return "", 0, fmt.Errorf("unknown key %q in %q", last, s)
 }
 
-// FormatKey writes a key the way menus show it: "Ctrl+Shift+P", or "⌘⇧P" on
+// FormatKey writes a key the way menus show it: "Ctrl+Shift+P", or "Shift+Cmd+P" on
 // macOS.
 func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 	label, ok := keyLabels[name]
@@ -319,22 +321,6 @@ func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 		label = string(name)
 	}
 	var b strings.Builder
-	if mac {
-		if mods&key.ModCtrl != 0 {
-			b.WriteString("⌃")
-		}
-		if mods&key.ModAlt != 0 {
-			b.WriteString("⌥")
-		}
-		if mods&key.ModShift != 0 {
-			b.WriteString("⇧")
-		}
-		if mods&(key.ModCommand|key.ModSuper) != 0 {
-			b.WriteString("⌘")
-		}
-		b.WriteString(label)
-		return b.String()
-	}
 	if mods&key.ModCtrl != 0 {
 		b.WriteString("Ctrl+")
 	}
@@ -345,7 +331,12 @@ func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 		b.WriteString("Shift+")
 	}
 	if mods&(key.ModCommand|key.ModSuper) != 0 {
-		b.WriteString("Meta+")
+		// The embedded fonts have no command key glyph, so words are used.
+		if mac {
+			b.WriteString("Cmd+")
+		} else {
+			b.WriteString("Meta+")
+		}
 	}
 	b.WriteString(label)
 	return b.String()
@@ -386,7 +377,7 @@ preset = "vscode"
 # problems.prev, file.new, file.open, file.openFolder, file.save,
 # file.saveAs, file.saveAll, file.close, file.closeAll, view.explorer,
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
-# go.quickOpen, go.line, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
+# view.menu, go.quickOpen, go.line, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap
 `
 

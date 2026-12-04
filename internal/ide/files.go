@@ -194,8 +194,15 @@ func MoveToTrash(root, path string) error {
 	if err := checkRemovable(root, path); err != nil {
 		return err
 	}
+	if TrashHook != nil {
+		return TrashHook(path)
+	}
 	return trash(path)
 }
+
+// TrashHook replaces the OS trash when set. Tests use it so that they never
+// touch the real trash of the user running them.
+var TrashHook func(path string) error
 
 // PathKey is what a path is compared by: lower case on the file systems that
 // ignore case.

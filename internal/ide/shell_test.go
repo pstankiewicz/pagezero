@@ -41,7 +41,7 @@ func TestFormatKey(t *testing.T) {
 	if got := FormatKey("P", key.ModCtrl|key.ModShift, false); got != "Ctrl+Shift+P" {
 		t.Error(got)
 	}
-	if got := FormatKey("P", key.ModCommand|key.ModShift, true); got != "⇧⌘P" {
+	if got := FormatKey("P", key.ModCommand|key.ModShift, true); got != "Shift+Cmd+P" {
 		t.Error(got)
 	}
 }
