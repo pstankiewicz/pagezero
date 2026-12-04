@@ -84,14 +84,30 @@ func (d Diagnostic) String() string {
 
 // Source gives the assembler the files of a project. Names are
 // project-relative, slash separated and already checked to stay inside the
-// project.
+// project. The assembler keeps the returned bytes until it is done: a Source
+// must hand out a slice that it does not reuse or change afterwards.
 type Source interface {
 	ReadFile(name string) ([]byte, error)
+}
+
+// StringSource is an optional extension of Source: a source that holds its
+// files as strings returns them without copying. The string must not change
+// while the assembly runs.
+type StringSource interface {
+	ReadString(name string) (string, error)
 }
 
 // MapSource is a Source over in-memory buffers (path -> contents), for the
 // editor and for tests.
 type MapSource map[string]string
+
+// ReadString implements StringSource.
+func (m MapSource) ReadString(name string) (string, error) {
+	if s, ok := m[name]; ok {
+		return s, nil
+	}
+	return "", fs.ErrNotExist
+}
 
 // ReadFile implements Source.
 func (m MapSource) ReadFile(name string) ([]byte, error) {

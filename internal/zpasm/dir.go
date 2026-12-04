@@ -64,9 +64,9 @@ func (a *asm) argStr(t *Token) (string, bool) {
 		a.errTok(t, "a quoted string is expected")
 		return "", false
 	}
-	if strings.IndexByte(t.Raw, '\\') >= 0 {
+	if t.Flags&fRawBS != 0 {
 		// a Windows path such as "sub\file.asm" (and not a tab in a name)
-		return t.Raw, true
+		return t.raw(), true
 	}
 	return t.Text, true
 }

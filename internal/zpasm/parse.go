@@ -2,6 +2,7 @@ package zpasm
 
 import (
 	"strings"
+	"unsafe"
 )
 
 type stmtKind uint8
@@ -17,32 +18,42 @@ const (
 	kBad                       // a syntax error already reported
 )
 
-// Stmt is one statement of a source file.
+// Stmt is one statement of a source file. There is one per source line (or
+// part of a line in ACME), so the layout is packed.
 type Stmt struct {
 	File  *srcFile
-	Line  int32
-	Col   int32
-	Kind  stmtKind
 	Label *Token // label defined by the statement, or nil
-	// Anon is the anonymous label defined: -n for "-"*n, +n for "+"*n, else 0.
-	Anon int8
 	// Op is the lower-case mnemonic or directive, for kAssign the operator
 	// ("=", ":=", "+=", ...), for kMacroCall the macro name (as written).
 	Op    string
 	OpTok *Token
 	Args  []Token
-	// Open is set when the statement ends with an ACME '{'. Else is set on
-	// an ACME "} else {" statement.
-	Open bool
-	Else bool
+	// tp and tn are all the tokens of the statement, see tokens.
+	tp *Token
+	tn int32
+	// Line and Col are those of the first token.
+	Line int32
+	Col  int32
 	// Block structure, filled by matchBlocks: Next is the next statement of
 	// the chain (else, elsif, end), End the statement closing the block,
 	// Head the statement opening the chain.
 	Next, End, Head int32
-	// Expansion is the macro call or loop iteration this statement was
-	// produced by (nil for statements of the file itself).
-	toks []Token
-	exp  *expansion
+	Kind            stmtKind
+	// Anon is the anonymous label defined: -n for "-"*n, +n for "+"*n, else 0.
+	Anon int8
+	// Open is set when the statement ends with an ACME '{'. Else is set on
+	// an ACME "} else {" statement.
+	Open bool
+	Else bool
+}
+
+// tokens returns all the tokens of the statement (the label, the operation
+// and the arguments).
+func (st *Stmt) tokens() []Token {
+	if st.tp == nil {
+		return nil
+	}
+	return unsafe.Slice(st.tp, int(st.tn))
 }
 
 type srcFile struct {
@@ -52,6 +63,9 @@ type srcFile struct {
 	toks  []Token
 	stmts []Stmt
 	errs  []Diagnostic // lexer and block structure errors
+	// emitting counts the statements that can produce an item, to size the
+	// item list of the assembler.
+	emitting int
 }
 
 func lowerASCII(s string) string {
@@ -84,7 +98,14 @@ func parseFile(path, text string, d Dialect) *srcFile {
 	for _, e := range lerrs {
 		f.errAt(e.line, e.col, e.msg)
 	}
-	f.stmts = make([]Stmt, 0, len(f.toks)/4+4)
+	// one statement per line with tokens, plus a few for ACME's ':' and '}'
+	nl := 0
+	for i := range f.toks {
+		if f.toks[i].Kind != tEOL && (i == 0 || f.toks[i-1].Kind == tEOL) {
+			nl++
+		}
+	}
+	f.stmts = make([]Stmt, 0, nl+nl/8+4)
 	i := 0
 	for i < len(f.toks) {
 		j := i
@@ -97,6 +118,12 @@ func parseFile(path, text string, d Dialect) *srcFile {
 		i = j + 1
 	}
 	matchBlocks(f, f.stmts, d)
+	for i := range f.stmts {
+		switch f.stmts[i].Kind {
+		case kInstr, kDir, kMacroCall:
+			f.emitting++
+		}
+	}
 	return f
 }
 
@@ -129,14 +156,14 @@ func (f *srcFile) splitLine(line []Token, d Dialect) {
 			start = i + 1
 		case "}":
 			flush(i, false)
-			st := Stmt{File: f, Line: t.Line, Col: t.Col, Kind: kClose, Op: "}"}
+			st := Stmt{File: f, Line: t.Line, Col: int32(t.Col), Kind: kClose, Op: "}"}
 			// "} else {"
 			if i+1 < len(line) && line[i+1].Kind == tIdent && lowerASCII(line[i+1].Text) == "else" {
 				if i+2 < len(line) && line[i+2].is("{") {
 					st.Else, st.Open = true, true
 					i += 2
 				} else {
-					f.errAt(line[i+1].Line, line[i+1].Col, "'else' must be followed by '{'")
+					f.errAt(line[i+1].Line, int32(line[i+1].Col), "'else' must be followed by '{'")
 					i++
 				}
 			}
@@ -155,9 +182,12 @@ func (f *srcFile) addStmt(seg []Token, first bool, d Dialect) {
 }
 
 func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
-	st := Stmt{File: f, Open: open, toks: seg}
+	st := Stmt{File: f, Open: open}
 	if len(seg) > 0 {
-		st.Line, st.Col = seg[0].Line, seg[0].Col
+		st.tp, st.tn = &seg[0], int32(len(seg))
+	}
+	if len(seg) > 0 {
+		st.Line, st.Col = seg[0].Line, int32(seg[0].Col)
 	}
 	i := 0
 	if first && len(seg) > 0 && seg[0].bol() {
@@ -228,7 +258,7 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		st.OpTok = &rest[1]
 	default:
 		st.Kind = kBad
-		f.errAt(r0.Line, r0.Col, "syntax error: unexpected "+tokenText(r0))
+		f.errAt(r0.Line, int32(r0.Col), "syntax error: unexpected "+tokenText(r0))
 	}
 	f.stmts = append(f.stmts, st)
 }

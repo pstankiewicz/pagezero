@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"unsafe"
 
 	"pagezero/internal/m6502"
 )
@@ -105,6 +106,7 @@ type asm struct {
 	lo, hi   int
 	arena    []byte
 	items    []Item
+	itemHint int // statements that can produce an item, over all files
 	diags    []Diagnostic
 	fillByte byte
 	initmem  bool
@@ -196,22 +198,39 @@ func (a *asm) load(path string) (*srcFile, error) {
 	if msg, ok := a.fileErr[path]; ok {
 		return nil, fmt.Errorf("%s", msg)
 	}
-	data, err := a.src.ReadFile(path)
-	if err != nil {
-		a.fileErr[path] = err.Error()
-		return nil, err
+	var text string
+	if ss, ok := a.src.(StringSource); ok {
+		s, err := ss.ReadString(path)
+		if err != nil {
+			a.fileErr[path] = err.Error()
+			return nil, err
+		}
+		text = s
+	} else {
+		data, err := a.src.ReadFile(path)
+		if err != nil {
+			a.fileErr[path] = err.Error()
+			return nil, err
+		}
+		if len(data) > a.opt.MaxFileSize {
+			msg := fmt.Sprintf("%s is larger than %d MB", path, a.opt.MaxFileSize>>20)
+			a.fileErr[path] = msg
+			return nil, fmt.Errorf("%s", msg)
+		}
+		// The bytes are ours (see Source): no second copy of a big file.
+		text = unsafe.String(unsafe.SliceData(data), len(data))
 	}
-	if len(data) > a.opt.MaxFileSize {
+	if len(text) > a.opt.MaxFileSize {
 		msg := fmt.Sprintf("%s is larger than %d MB", path, a.opt.MaxFileSize>>20)
 		a.fileErr[path] = msg
 		return nil, fmt.Errorf("%s", msg)
 	}
-	text := string(data)
 	// a UTF-8 byte order mark
 	if len(text) >= 3 && text[:3] == "\xef\xbb\xbf" {
 		text = text[3:]
 	}
 	f := parseFile(path, text, a.dialect)
+	a.itemHint += f.emitting
 	a.files[path] = f
 	a.order = append(a.order, path)
 	return f, nil
@@ -260,6 +279,11 @@ func (a *asm) beginPass(n int32) {
 	}
 	a.lo, a.hi = 0x10000, 0
 	a.arena = a.arena[:0]
+	if a.items == nil {
+		// the first pass: size the list from the statements, so that it is
+		// not grown (and copied) again and again
+		a.items = make([]Item, 0, a.itemHint+a.itemHint/2+16)
+	}
 	a.items = a.items[:0]
 	a.diags = a.diags[:0]
 	a.fillByte, a.initmem = 0, false
@@ -289,10 +313,10 @@ func (a *asm) runEntry() {
 }
 
 func (a *asm) finish(res *Result) {
-	res.Items = make([]Item, len(a.items))
-	copy(res.Items, a.items)
-	arena := make([]byte, len(a.arena))
-	copy(arena, a.arena)
+	// The assembler is done: the items and the arena go to the result as
+	// they are, without a copy.
+	res.Items = a.items
+	arena := a.arena
 	for i := range res.Items {
 		it := &res.Items[i]
 		it.Bytes = arena[it.off : it.off+it.lenBytes() : it.off+it.lenBytes()]
@@ -317,7 +341,16 @@ func (a *asm) finish(res *Result) {
 		}
 	}
 	// labels
-	var labels []Label
+	nsym := 0
+	var count func(s *scope)
+	count = func(s *scope) {
+		nsym += len(s.syms)
+		for _, k := range s.kids {
+			count(k)
+		}
+	}
+	count(a.root)
+	labels := make([]Label, 0, nsym)
 	var walk func(s *scope, prefix string, local bool)
 	walk = func(s *scope, prefix string, local bool) {
 		for key, sy := range s.syms {
