@@ -16,8 +16,7 @@ const (
 // Value is a value of an expression: an integer, a float or a string.
 type Value struct {
 	k vkind
-	i int64
-	f float64
+	i int64 // the integer; for a float the bits of the float64, see fl
 	s string
 	// wide marks an integer written so that it must be treated as a 16-bit
 	// address (ACME: leading zeros in a hex literal, or a symbol defined from
@@ -31,8 +30,11 @@ type Value struct {
 }
 
 func intVal(i int64) Value     { return Value{k: vInt, i: i} }
-func floatVal(f float64) Value { return Value{k: vFloat, f: f} }
-func strVal(s string) Value    { return Value{k: vStr, s: s} }
+func floatVal(f float64) Value { return Value{k: vFloat, i: int64(math.Float64bits(f))} }
+
+// fl returns the float of a vFloat value.
+func (v Value) fl() float64 { return math.Float64frombits(uint64(v.i)) }
+func strVal(s string) Value { return Value{k: vStr, s: s} }
 
 // withFlags merges the propagating flags of two operands into v.
 func (v Value) withFlags(a, b Value) Value {
@@ -55,7 +57,7 @@ func (v Value) isNum() bool { return v.k == vInt || v.k == vFloat }
 // float returns the numeric value as float64.
 func (v Value) float() float64 {
 	if v.k == vFloat {
-		return v.f
+		return v.fl()
 	}
 	return float64(v.i)
 }
@@ -66,10 +68,10 @@ func (v Value) toInt() (int64, bool) {
 	case vInt:
 		return v.i, true
 	case vFloat:
-		if math.IsNaN(v.f) || math.IsInf(v.f, 0) || v.f > 9e18 || v.f < -9e18 {
+		if math.IsNaN(v.fl()) || math.IsInf(v.fl(), 0) || v.fl() > 9e18 || v.fl() < -9e18 {
 			return 0, false
 		}
-		return int64(v.f), true
+		return int64(v.fl()), true
 	}
 	return 0, false
 }
@@ -79,7 +81,7 @@ func (v Value) truth() bool {
 	case vInt:
 		return v.i != 0
 	case vFloat:
-		return v.f != 0
+		return v.fl() != 0
 	}
 	return v.s != ""
 }
@@ -89,7 +91,7 @@ func (v Value) String() string {
 	case vInt:
 		return strconv.FormatInt(v.i, 10)
 	case vFloat:
-		return strconv.FormatFloat(v.f, 'g', -1, 64)
+		return strconv.FormatFloat(v.fl(), 'g', -1, 64)
 	}
 	return strconv.Quote(v.s)
 }
@@ -102,7 +104,7 @@ func equalValues(a, b Value) bool {
 	case vInt:
 		return a.i == b.i
 	case vFloat:
-		return a.f == b.f
+		return a.fl() == b.fl()
 	}
 	return a.s == b.s
 }

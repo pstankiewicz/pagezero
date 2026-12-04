@@ -167,7 +167,7 @@ func (e *ev) unary() Value {
 			case vInt:
 				return intVal(-v.i).withFlag1(v)
 			case vFloat:
-				return floatVal(-v.f).withFlag1(v)
+				return floatVal(-v.fl()).withFlag1(v)
 			}
 			return e.fail(t, "cannot negate a string")
 		case "!":
@@ -256,7 +256,7 @@ func (e *ev) primary() Value {
 		return v
 	case tFloat:
 		e.pos++
-		return floatVal(t.Flt)
+		return floatVal(t.flt())
 	case tStr:
 		e.pos++
 		return e.a.strToken(e, t)
@@ -436,7 +436,7 @@ func lookupFunc(name string, d Dialect) *funcDef {
 				}
 				return a[0], ""
 			case vFloat:
-				return floatVal(math.Abs(a[0].f)), ""
+				return floatVal(math.Abs(a[0].fl())), ""
 			}
 			return Value{}, "argument must be a number"
 		}}
@@ -651,8 +651,24 @@ func (a *asm) evalSlice(toks []Token, at *Token) (Value, bool) {
 
 // splitArgs splits tokens at top-level commas.
 func splitArgs(toks []Token) [][]Token {
-	var out [][]Token
-	depth := 0
+	// count the parts first: one allocation of the right size
+	n, depth := 1, 0
+	for i := range toks {
+		if t := &toks[i]; t.Kind == tOp {
+			switch t.Text {
+			case "(", "[":
+				depth++
+			case ")", "]":
+				depth--
+			case ",":
+				if depth == 0 {
+					n++
+				}
+			}
+		}
+	}
+	out := make([][]Token, 0, n)
+	depth = 0
 	start := 0
 	for i := range toks {
 		t := &toks[i]

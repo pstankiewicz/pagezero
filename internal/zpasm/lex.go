@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unsafe"
 )
 
 type tokKind uint8
@@ -26,6 +27,7 @@ const (
 	fWide                     // a number literal with leading zeros (ACME 16-bit hint)
 	fSingle                   // a string written with single quotes
 	fBadEsc                   // a string with an unknown backslash sequence (ACME)
+	fRawBS                    // a string whose source text has a backslash, see raw
 )
 
 // Token is a lexical token. Text is a substring of the source for
@@ -33,13 +35,37 @@ const (
 type Token struct {
 	Kind  tokKind
 	Flags uint8
+	Col   uint16 // 1-based, at most 65535
 	Line  int32
-	Col   int32
 	Text  string
-	Raw   string // for strings: the text between the quotes as written
-	Num   int64
-	Flt   float64
+	// Num is the value of a number; for a float the bits of the float64
+	// (see flt).
+	Num int64
 }
+
+// col16 converts a column to the 16 bits of a token (very long lines are
+// clamped: only the place of a diagnostic is affected).
+func col16(col int) uint16 {
+	if col > 0xffff {
+		return 0xffff
+	}
+	return uint16(col)
+}
+
+// raw returns, for a string token with fRawBS set, the text between the
+// quotes as written (a Windows path such as "sub\file.asm" has a backslash).
+// When it differs from the decoded Text, the lexer put both in one string:
+// Text is its first part and Num the length of the second part, the raw one.
+func (t *Token) raw() string {
+	if t.Num == 0 {
+		return t.Text
+	}
+	n := len(t.Text)
+	return unsafe.String(unsafe.StringData(t.Text), n+int(t.Num))[n:]
+}
+
+// flt returns the value of a tFloat token.
+func (t *Token) flt() float64 { return math.Float64frombits(uint64(t.Num)) }
 
 func (t *Token) is(op string) bool { return t.Kind == tOp && t.Text == op }
 
@@ -86,11 +112,47 @@ func hexVal(c byte) int {
 	return int(c-'A') + 10
 }
 
+// estimateTokens counts the tokens of src roughly, in one fast scan, so that
+// the token slice is allocated once with about the right size (growing it by
+// append would leave much garbage behind). Words and numbers count once, every
+// other visible byte counts once, a comment counts nothing and a line end
+// counts once. Strings and some operators make it a little off: it errs on the
+// high side.
+func estimateTokens(src string) int {
+	n := 8
+	word := false
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		switch {
+		case c == '\n':
+			n++
+			word = false
+		case c == ' ' || c == '\t' || c == '\r':
+			word = false
+		case c == ';':
+			for i < len(src) && src[i] != '\n' {
+				i++
+			}
+			i--
+			word = false
+		case isLetter(c) || isDigit(c) || c == '.' || c == '$' || c == '!' && i+1 < len(src) && isLetter(src[i+1]):
+			if !word {
+				n++
+			}
+			word = true
+		default:
+			n++
+			word = false
+		}
+	}
+	return n + n/16
+}
+
 // lex tokenizes src. It never fails: bad input becomes tBad tokens plus
 // entries in the error list.
 func lex(src string, d Dialect) ([]Token, []lexErr) {
 	lx := &lexer{src: src, dialect: d, line: 1, first: true}
-	lx.toks = make([]Token, 0, len(src)/4+8)
+	lx.toks = make([]Token, 0, estimateTokens(src))
 	lx.run()
 	return lx.toks, lx.errs
 }
@@ -115,7 +177,7 @@ func (lx *lexer) emit(t Token) {
 }
 
 func (lx *lexer) eol() {
-	lx.toks = append(lx.toks, Token{Kind: tEOL, Line: lx.line, Col: int32(lx.pos-lx.lineBeg) + 1})
+	lx.toks = append(lx.toks, Token{Kind: tEOL, Line: lx.line, Col: col16(lx.pos - lx.lineBeg + 1)})
 	lx.first, lx.space = true, false
 	lx.prev = tEOL
 	lx.nTok = 0
@@ -242,7 +304,7 @@ func (lx *lexer) ident(col, skip int) {
 		}
 		break
 	}
-	lx.emit(Token{Kind: tIdent, Col: int32(col), Text: src[start:lx.pos]})
+	lx.emit(Token{Kind: tIdent, Col: col16(col), Text: src[start:lx.pos]})
 }
 
 func (lx *lexer) macroArg(col int) {
@@ -258,10 +320,10 @@ func (lx *lexer) macroArg(col int) {
 				lx.pos++
 			}
 		}
-		lx.emit(Token{Kind: tMacroArg, Col: int32(col), Text: src[start+1 : lx.pos]})
+		lx.emit(Token{Kind: tMacroArg, Col: col16(col), Text: src[start+1 : lx.pos]})
 	default:
 		lx.err(col, "unexpected '\\'")
-		lx.emit(Token{Kind: tBad, Col: int32(col), Text: "\\"})
+		lx.emit(Token{Kind: tBad, Col: col16(col), Text: "\\"})
 	}
 }
 
@@ -282,13 +344,13 @@ func (lx *lexer) hex(col int) {
 	nd := lx.pos - ds
 	if nd == 0 {
 		lx.err(col, "'$' must be followed by hexadecimal digits")
-		lx.emit(Token{Kind: tBad, Col: int32(col), Text: "$"})
+		lx.emit(Token{Kind: tBad, Col: col16(col), Text: "$"})
 		return
 	}
 	if over {
 		lx.err(col, "number out of range")
 	}
-	t := Token{Kind: tNum, Col: int32(col), Num: int64(v), Text: src[start:lx.pos]}
+	t := Token{Kind: tNum, Col: col16(col), Num: int64(v), Text: src[start:lx.pos]}
 	if nd > 2 && lx.dialect == ACME && src[ds] == '0' || nd > 4 && src[ds] == '0' {
 		t.Flags |= fWide
 	}
@@ -322,7 +384,7 @@ done:
 	if over {
 		lx.err(col, "number out of range")
 	}
-	t := Token{Kind: tNum, Col: int32(col), Num: int64(v), Text: src[start:lx.pos]}
+	t := Token{Kind: tNum, Col: col16(col), Num: int64(v), Text: src[start:lx.pos]}
 	if lx.pos-ds > 8 && src[ds] != '1' && src[ds] != '#' {
 		t.Flags |= fWide
 	}
@@ -338,7 +400,7 @@ func (lx *lexer) octal(col int) {
 		v = v<<3 | uint64(src[lx.pos]-'0')
 		lx.pos++
 	}
-	lx.emit(Token{Kind: tNum, Col: int32(col), Num: int64(v), Text: src[start:lx.pos]})
+	lx.emit(Token{Kind: tNum, Col: col16(col), Num: int64(v), Text: src[start:lx.pos]})
 }
 
 func (lx *lexer) number(col int) {
@@ -352,7 +414,7 @@ func (lx *lexer) number(col int) {
 			v = v<<4 | uint64(hexVal(src[lx.pos]))
 			lx.pos++
 		}
-		t := Token{Kind: tNum, Col: int32(col), Num: int64(v), Text: src[start:lx.pos]}
+		t := Token{Kind: tNum, Col: col16(col), Num: int64(v), Text: src[start:lx.pos]}
 		if lx.pos-ds > 2 && src[ds] == '0' {
 			t.Flags |= fWide
 		}
@@ -389,14 +451,14 @@ func (lx *lexer) number(col int) {
 		if err != nil || math.IsInf(f, 0) {
 			lx.err(col, "number out of range")
 		}
-		lx.emit(Token{Kind: tFloat, Col: int32(col), Flt: f, Text: text})
+		lx.emit(Token{Kind: tFloat, Col: col16(col), Num: int64(math.Float64bits(f)), Text: text})
 		return
 	}
 	v, err := strconv.ParseUint(text, 10, 63)
 	if err != nil {
 		lx.err(col, "number out of range")
 	}
-	lx.emit(Token{Kind: tNum, Col: int32(col), Num: int64(v), Text: text})
+	lx.emit(Token{Kind: tNum, Col: col16(col), Num: int64(v), Text: text})
 }
 
 func (lx *lexer) str(q byte, col int) {
@@ -410,7 +472,7 @@ func (lx *lexer) str(q byte, col int) {
 	for {
 		if lx.pos >= len(src) || src[lx.pos] == '\n' || src[lx.pos] == '\r' {
 			lx.err(col, "unterminated string")
-			lx.emit(Token{Kind: tBad, Col: int32(col), Text: src[start:lx.pos]})
+			lx.emit(Token{Kind: tBad, Col: col16(col), Text: src[start:lx.pos]})
 			return
 		}
 		c := src[lx.pos]
@@ -475,7 +537,14 @@ func (lx *lexer) str(q byte, col int) {
 	}
 	raw := src[start+1 : lx.pos]
 	lx.pos++ // closing quote
-	t := Token{Kind: tStr, Col: int32(col), Text: text, Raw: raw}
+	t := Token{Kind: tStr, Col: col16(col), Text: text}
+	if strings.IndexByte(raw, '\\') >= 0 {
+		t.Flags |= fRawBS
+		if raw != text {
+			comb := text + raw
+			t.Text, t.Num = comb[:len(text)], int64(len(raw))
+		}
+	}
 	if q == '\'' {
 		t.Flags |= fSingle
 	}
@@ -512,9 +581,9 @@ func (lx *lexer) operator(col int) {
 	default:
 		lx.err(col, "unexpected character "+strconv.QuoteRune(rune(c)))
 		lx.pos++
-		lx.emit(Token{Kind: tBad, Col: int32(col), Text: text[:1]})
+		lx.emit(Token{Kind: tBad, Col: col16(col), Text: text[:1]})
 		return
 	}
 	lx.pos += n
-	lx.emit(Token{Kind: tOp, Col: int32(col), Text: text})
+	lx.emit(Token{Kind: tOp, Col: col16(col), Text: text})
 }

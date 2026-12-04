@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"unsafe"
 
 	"pagezero/internal/m6502"
 )
@@ -15,6 +16,7 @@ const (
 	maxDiagnostics       = 200
 	maxIncludeDepth      = 64
 	maxExpansionDepth    = 128
+	arenaChunk           = 16 << 10 // bytes of items are carved from chunks of this size
 )
 
 // Symbol is a named value.
@@ -103,8 +105,10 @@ type asm struct {
 	mem      []byte
 	used     []bool
 	lo, hi   int
-	arena    []byte
+	arena    []byte // the chunk the bytes of items go to
+	chunk0   []byte // the first chunk, reused by every pass
 	items    []Item
+	itemHint int // statements that can produce an item, over all files
 	diags    []Diagnostic
 	fillByte byte
 	initmem  bool
@@ -196,22 +200,39 @@ func (a *asm) load(path string) (*srcFile, error) {
 	if msg, ok := a.fileErr[path]; ok {
 		return nil, fmt.Errorf("%s", msg)
 	}
-	data, err := a.src.ReadFile(path)
-	if err != nil {
-		a.fileErr[path] = err.Error()
-		return nil, err
+	var text string
+	if ss, ok := a.src.(StringSource); ok {
+		s, err := ss.ReadString(path)
+		if err != nil {
+			a.fileErr[path] = err.Error()
+			return nil, err
+		}
+		text = s
+	} else {
+		data, err := a.src.ReadFile(path)
+		if err != nil {
+			a.fileErr[path] = err.Error()
+			return nil, err
+		}
+		if len(data) > a.opt.MaxFileSize {
+			msg := fmt.Sprintf("%s is larger than %d MB", path, a.opt.MaxFileSize>>20)
+			a.fileErr[path] = msg
+			return nil, fmt.Errorf("%s", msg)
+		}
+		// The bytes are ours (see Source): no second copy of a big file.
+		text = unsafe.String(unsafe.SliceData(data), len(data))
 	}
-	if len(data) > a.opt.MaxFileSize {
+	if len(text) > a.opt.MaxFileSize {
 		msg := fmt.Sprintf("%s is larger than %d MB", path, a.opt.MaxFileSize>>20)
 		a.fileErr[path] = msg
 		return nil, fmt.Errorf("%s", msg)
 	}
-	text := string(data)
 	// a UTF-8 byte order mark
 	if len(text) >= 3 && text[:3] == "\xef\xbb\xbf" {
 		text = text[3:]
 	}
 	f := parseFile(path, text, a.dialect)
+	a.itemHint += f.emitting
 	a.files[path] = f
 	a.order = append(a.order, path)
 	return f, nil
@@ -259,7 +280,15 @@ func (a *asm) beginPass(n int32) {
 		a.mem[i] = 0
 	}
 	a.lo, a.hi = 0x10000, 0
-	a.arena = a.arena[:0]
+	if a.chunk0 == nil {
+		a.chunk0 = make([]byte, 0, arenaChunk)
+	}
+	a.arena = a.chunk0[:0]
+	if a.items == nil {
+		// the first pass: size the list from the statements, so that it is
+		// not grown (and copied) again and again
+		a.items = make([]Item, 0, a.itemHint+a.itemHint/2+16)
+	}
 	a.items = a.items[:0]
 	a.diags = a.diags[:0]
 	a.fillByte, a.initmem = 0, false
@@ -289,14 +318,9 @@ func (a *asm) runEntry() {
 }
 
 func (a *asm) finish(res *Result) {
-	res.Items = make([]Item, len(a.items))
-	copy(res.Items, a.items)
-	arena := make([]byte, len(a.arena))
-	copy(arena, a.arena)
-	for i := range res.Items {
-		it := &res.Items[i]
-		it.Bytes = arena[it.off : it.off+it.lenBytes() : it.off+it.lenBytes()]
-	}
+	// The assembler is done: the items and the arena go to the result as
+	// they are, without a copy.
+	res.Items = a.items
 	res.Files = append([]string(nil), a.order...)
 	// file level diagnostics (lexer, block structure)
 	var fd []Diagnostic
@@ -317,7 +341,16 @@ func (a *asm) finish(res *Result) {
 		}
 	}
 	// labels
-	var labels []Label
+	nsym := 0
+	var count func(s *scope)
+	count = func(s *scope) {
+		nsym += len(s.syms)
+		for _, k := range s.kids {
+			count(k)
+		}
+	}
+	count(a.root)
+	labels := make([]Label, 0, nsym)
 	var walk func(s *scope, prefix string, local bool)
 	walk = func(s *scope, prefix string, local bool) {
 		for key, sy := range s.syms {
@@ -360,8 +393,6 @@ func (a *asm) finish(res *Result) {
 	})
 	res.Labels = labels
 }
-
-func (it *Item) lenBytes() int { return it.n }
 
 func indexByte(s string, c byte) int {
 	for i := 0; i < len(s); i++ {
@@ -763,12 +794,18 @@ func (a *asm) emit(st *Stmt, kind ItemKind, b []byte, op *m6502.Opcode) bool {
 	}
 	it := Item{
 		File: st.File.path, Line: int(st.Line), Col: int(st.Col),
-		Addr: a.pc, PAddr: a.phys, Kind: kind, Exp: a.exp, off: len(a.arena), n: n,
+		Addr: a.pc, PAddr: a.phys, Kind: kind, Exp: a.exp,
 	}
 	if op != nil {
 		it.Cycles, it.Extra, it.Mnemonic, it.Opcode = int(op.Cycles), op.Extra, op.Mnemonic, op.Code
 	}
+	if cap(a.arena)-len(a.arena) < n {
+		// a full chunk stays where it is: the earlier items point into it
+		a.arena = make([]byte, 0, max(arenaChunk, n))
+	}
+	off := len(a.arena)
 	a.arena = append(a.arena, b...)
+	it.Bytes = a.arena[off : off+n : off+n]
 	a.items = append(a.items, it)
 	a.pc += n
 	a.phys += n
