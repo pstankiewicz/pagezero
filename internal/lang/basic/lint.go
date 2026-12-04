@@ -13,6 +13,7 @@ const (
 	CodeSameVariable = "same-variable"   // names that BASIC V2 sees as one variable
 	CodeKeywordName  = "keyword-in-name" // a keyword hides inside a name (FORT is FOR T)
 	CodeCapitals     = "capitals"        // a keyword in capitals, which are shifted characters in petcat text
+	CodeDialectWord  = "dialect-word"    // a word of Simons' BASIC or TSB in a program that is BASIC V2
 	maxStatementTok  = 0xa2              // the tokens $80-$A2 are statements
 	tokenFor         = 0x81              // FOR
 	tokenFn          = 0xa5              // FN
@@ -27,7 +28,14 @@ const (
 // Lines, columns and the line ends are those of Tokenize, so the caller can
 // show the result next to Tokenize's diagnostics. It is linear in the size of
 // src.
-func Lint(src []byte) []Diagnostic {
+func Lint(src []byte) []Diagnostic { return LintDialect(src, nil) }
+
+// LintDialect is Lint for a program in a dialect (nil is BASIC V2); a
+// #dialect directive in src overrides def. The words of the dialect count as
+// keywords, and a program that is BASIC V2 gets a warning for a word of
+// Simons' BASIC or TSB used as a command.
+func LintDialect(src []byte, def *Dialect) []Diagnostic {
+	d := ResolveDialect(src, def)
 	type fileLine struct {
 		line, start int // 0-based line, column of the text after the number
 		text        []byte
@@ -63,7 +71,7 @@ func Lint(src []byte) []Diagnostic {
 		fl := fileLine{line: srcLine, start: start, text: text}
 		var ld lineDiags
 		targetHook := collectTargets(text, &fl.targets)
-		tokenizeBody(nil, rest, start, &ld, func(tok byte, s, e int) {
+		tokenizeBody(d, nil, rest, start, &ld, func(tok uint16, s, e int) {
 			fl.kws = append(fl.kws, kwSpan{tok, s, e})
 			targetHook(tok, s, e)
 		})
@@ -78,12 +86,15 @@ func Lint(src []byte) []Diagnostic {
 			}
 		}
 		sc := scanLine(fl.text, fl.start, fl.kws)
+		if d.IsV2() {
+			out = append(out, dialectWords(fl.line, fl.text, fl.start, sc)...)
+		}
 		for _, v := range sc.vars {
 			v.line = fl.line
 			vars = append(vars, v)
 		}
 		out = append(out, keywordsInNames(fl.line, fl.text, sc)...)
-		out = append(out, capitals(fl.line, fl.text, fl.start, sc)...)
+		out = append(out, capitals(d, fl.line, fl.text, fl.start, sc)...)
 	}
 	out = append(out, sameVariables(vars)...)
 	sort.SliceStable(out, func(i, j int) bool {
@@ -96,7 +107,7 @@ func Lint(src []byte) []Diagnostic {
 }
 
 type kwSpan struct {
-	tok  byte
+	tok  uint16
 	s, e int // columns in the source line
 }
 
@@ -113,7 +124,7 @@ type lineScan struct {
 	kws     []kwSpan
 	startAt map[int]bool // keyword column -> it starts a statement
 	stmtOf  map[int]int  // keyword column -> its statement
-	stmts   []map[byte]bool
+	stmts   []map[uint16]bool
 	covered []bool // columns inside strings, REM and DATA
 }
 
@@ -124,7 +135,7 @@ func isDigitByte(c byte) bool   { return c >= '0' && c <= '9' }
 // in. start is the column where the text after the line number begins.
 func scanLine(text []byte, start int, kws []kwSpan) *lineScan {
 	sc := &lineScan{kws: kws, startAt: map[int]bool{}, stmtOf: map[int]int{},
-		stmts: []map[byte]bool{{}}, covered: make([]bool, len(text)+1)}
+		stmts: []map[uint16]bool{{}}, covered: make([]bool, len(text)+1)}
 	at := map[int]kwSpan{}
 	for _, k := range kws {
 		at[k.s] = k
@@ -176,7 +187,7 @@ func scanLine(text []byte, start int, kws []kwSpan) *lineScan {
 			i = j
 			atStart, prevFn = false, false
 		case c == ':':
-			sc.stmts = append(sc.stmts, map[byte]bool{})
+			sc.stmts = append(sc.stmts, map[uint16]bool{})
 			atStart, prevFn = true, false
 			i++
 		case c == ' ' || c == '\t':
@@ -335,7 +346,7 @@ func keywordsInNames(line int, text []byte, sc *lineScan) []Diagnostic {
 		}
 		first := kws[0]
 		toks := sc.stmts[sc.stmtOf[first.s]]
-		spelled := Keywords[first.tok-0x80].Text
+		spelled := strings.ToLower(string(text[first.s:first.e]))
 		if !bad && first.s == a && b < n && strings.IndexByte("=$%(", text[b]) >= 0 {
 			bad = !((first.tok == tokenFor && toks[tokenTo]) || (first.tok == tokenIf && toks[tokenThen]) ||
 				strings.HasSuffix(spelled, "(") || strings.HasSuffix(spelled, "$"))
@@ -362,7 +373,7 @@ func keywordsInNames(line int, text []byte, sc *lineScan) []Diagnostic {
 
 // capitals flags keywords written in capitals (PRINT): capitals are shifted
 // characters in petcat's text form, so the C64 sees no keyword.
-func capitals(line int, text []byte, start int, sc *lineScan) []Diagnostic {
+func capitals(d *Dialect, line int, text []byte, start int, sc *lineScan) []Diagnostic {
 	var out []Diagnostic
 	n := len(text)
 	for i := start; i < n; {
@@ -375,6 +386,13 @@ func capitals(line int, text []byte, start int, sc *lineScan) []Diagnostic {
 			j++
 		}
 		word := strings.ToLower(string(text[i:j]))
+		if w, ok := d.matchWord([]byte(word), false); ok && len(w.Text) >= 3 {
+			out = append(out, Diagnostic{Line: line, Col: i, End: j, Severity: Warning, Code: CodeCapitals,
+				Message: fmt.Sprintf("%s is in capitals: in petcat's text form capitals are shifted characters, not a keyword; write %s",
+					text[i:j], word)})
+			i = j
+			continue
+		}
 		for _, k := range Keywords {
 			if len(k.Text) >= 3 && k.Text[0] >= 'a' && k.Text[0] <= 'z' && strings.HasPrefix(word, k.Text) {
 				out = append(out, Diagnostic{Line: line, Col: i, End: j, Severity: Warning, Code: CodeCapitals,
@@ -386,4 +404,76 @@ func capitals(line int, text []byte, start int, sc *lineScan) []Diagnostic {
 		i = j
 	}
 	return out
+}
+
+// dialectWords flags a word of Simons' BASIC or TSB used as a command at the
+// start of a statement in a program that is BASIC V2: the C64 reads HIRES as
+// a variable and stops with a syntax error.
+func dialectWords(line int, text []byte, start int, sc *lineScan) []Diagnostic {
+	var out []Diagnostic
+	n := len(text)
+	stmtStart := true
+	for i := start; i < n; {
+		c := text[i]
+		switch {
+		case sc.covered[i]:
+			i++
+			stmtStart = false
+			continue
+		case c == ' ' || c == '\t':
+			i++
+			continue
+		case c == ':':
+			stmtStart = true
+			i++
+			continue
+		}
+		if e, ok := sc.keywordEnd(i); ok {
+			i = e
+			stmtStart = false
+			continue
+		}
+		if !stmtStart || c < 'a' || c > 'z' {
+			stmtStart = false
+			i++
+			continue
+		}
+		stmtStart = false
+		w, ok := Simons.matchWord(text[i:], false)
+		if !ok {
+			w, ok = TSB.matchWord(text[i:], false)
+		}
+		if !ok {
+			// a plain letter run is a variable: skip it whole
+			for i < n && (text[i] >= 'a' && text[i] <= 'z' || text[i] >= '0' && text[i] <= '9') {
+				i++
+			}
+			continue
+		}
+		e := i + len(w.Text)
+		j := skipSpaces(text, e)
+		letterAfter := e < n && (text[e] >= 'a' && text[e] <= 'z' || text[e] >= '0' && text[e] <= '9')
+		assigned := j < n && text[j] == '=' // a variable named like the word
+		if !letterAfter && !assigned {
+			out = append(out, Diagnostic{Line: line, Col: i, End: e, Severity: Warning, Code: CodeDialectWord,
+				Message: fmt.Sprintf("%s is a word of Simons' BASIC or TSB, not of BASIC V2: add #dialect simons (or tsb), or use a .sbs or .tsb file",
+					strings.ToUpper(w.Text))})
+		}
+		i = e
+	}
+	return out
+}
+
+// keywordEnd returns the column after the keyword that starts at col, if
+// one does.
+func (sc *lineScan) keywordEnd(col int) (int, bool) {
+	for _, k := range sc.kws {
+		if k.s == col {
+			return k.e, true
+		}
+		if k.s > col {
+			break
+		}
+	}
+	return 0, false
 }

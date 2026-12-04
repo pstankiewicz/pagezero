@@ -35,6 +35,7 @@ const (
 	CodeNul          = "nul"          // NUL byte: petcat drops the rest of the line
 	CodeProgramSize  = "program-size" // program does not fit in BASIC memory
 	CodeRenumber     = "renumber"     // reference to a missing line
+	CodeDialect      = "dialect"      // a #dialect directive that is unknown or in the wrong place
 )
 
 // Diagnostic is a problem found in BASIC source. Line and Col are 0-based
@@ -58,4 +59,20 @@ func HasErrors(ds []Diagnostic) bool {
 		}
 	}
 	return false
+}
+
+// directiveDiags reports what is wrong with a #dialect directive.
+func directiveDiags(dir Directive) []Diagnostic {
+	switch {
+	case dir.Name == "":
+		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: Error, Code: CodeDialect,
+			Message: "#dialect needs a name: v2, simons, tsb or tsbneo"}}
+	case dir.Dialect == nil:
+		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: Error, Code: CodeDialect,
+			Message: fmt.Sprintf("unknown dialect %q: use v2, simons, tsb or tsbneo", dir.Name)}}
+	case !dir.Effect:
+		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: Warning, Code: CodeDialect,
+			Message: "#dialect is ignored here: only the first one, before the first program line, counts"}}
+	}
+	return nil
 }

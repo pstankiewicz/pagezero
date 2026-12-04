@@ -22,6 +22,9 @@ const (
 type Options struct {
 	// LoadAddress is the address of the first line; 0 means $0801.
 	LoadAddress uint16
+	// Dialect is the BASIC extension whose words are tokenized too; nil is
+	// BASIC V2. A #dialect directive in the source overrides it.
+	Dialect *Dialect
 }
 
 // LineInfo ties a BASIC line to its source line and its place in memory.
@@ -50,6 +53,11 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 	if load == 0 {
 		load = DefaultLoadAddress
 	}
+	dialect := ResolveDialect(src, opts.Dialect)
+	dirs := map[int]Directive{}
+	for _, dir := range Directives(src) {
+		dirs[dir.Line] = dir
+	}
 	var (
 		body    []byte
 		fatal   bool
@@ -76,13 +84,17 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 		if len(text) == 0 || text[0] == ';' { // petcat skips comment lines
 			continue
 		}
+		if dir, ok := dirs[srcLine]; ok {
+			diags = append(diags, directiveDiags(dir)...)
+			continue
+		}
 		var ld lineDiags
 		ld.line = srcLine
 		num, numbered, rest := parseLineNumber(text)
 		start := len(text) - len(rest)
 		body = body[:0]
 		var fat bool
-		body, fat = tokenizeBody(body, rest, start, &ld, nil)
+		body, fat = tokenizeBody(dialect, body, rest, start, &ld, nil)
 		fatal = fatal || fat
 		diags = append(diags, ld.list...)
 		if numbered {
@@ -98,7 +110,7 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 			diags = append(diags, Diagnostic{Line: srcLine, Col: 0, End: len(text), Severity: Warning,
 				Code: CodeNoNumber, Message: fmt.Sprintf("line without a number, numbered %d", num)})
 		}
-		diags = append(diags, checkLine(srcLine, text, num, numbered, rest, start, body, seen, &last)...)
+		diags = append(diags, checkLine(dialect, srcLine, text, num, numbered, rest, start, body, seen, &last)...)
 		size := len(body) + 5
 		lines = append(lines, LineInfo{Number: num, SourceLine: srcLine, Address: uint16(addr), Size: size})
 		addr += uint32(size)
@@ -159,7 +171,7 @@ func (l *lineDiags) add(col, end int, sev Severity, code, msg string) {
 }
 
 // checkLine reports what makes a line unfit for a C64.
-func checkLine(line int, text []byte, num int, numbered bool, rest []byte, start int, body []byte, seen map[int]int, last *int) []Diagnostic {
+func checkLine(d *Dialect, line int, text []byte, num int, numbered bool, rest []byte, start int, body []byte, seen map[int]int, last *int) []Diagnostic {
 	var ds []Diagnostic
 	numEnd := start
 	numCol := 0
@@ -194,7 +206,7 @@ func checkLine(line int, text []byte, num int, numbered bool, rest []byte, start
 	if len(body) > MaxLineBytes {
 		ds = append(ds, Diagnostic{Line: line, Col: 0, End: len(text), Severity: Warning, Code: CodeLongLine,
 			Message: fmt.Sprintf("%d bytes tokenized: a BASIC line holds at most %d", len(body), MaxLineBytes)})
-	} else if n := listLength(num, body); n > ScreenLineChars {
+	} else if n := listLength(d, num, body); n > ScreenLineChars {
 		ds = append(ds, Diagnostic{Line: line, Col: 0, End: len(text), Severity: Info, Code: CodeScreenLine,
 			Message: fmt.Sprintf("LIST shows %d characters: it runs, but the C64 screen editor takes %d", n, ScreenLineChars)})
 	}
@@ -203,14 +215,22 @@ func checkLine(line int, text []byte, num int, numbered bool, rest []byte, start
 
 // listLength is the number of characters LIST shows for a line: the number,
 // a space, keywords spelled out and everything else as one character.
-func listLength(num int, body []byte) int {
+func listLength(d *Dialect, num int, body []byte) int {
 	n := len(fmt.Sprint(num)) + 1
 	quote := false
-	for _, b := range body {
+	for i := 0; i < len(body); i++ {
+		b := body[i]
 		switch {
 		case b == '"':
 			quote = !quote
 			n++
+		case b == PrefixToken && !quote && !d.IsV2() && i+1 < len(body):
+			if w, ok := d.WordFor(body[i+1]); ok {
+				n += len(w)
+				i++
+			} else {
+				n++
+			}
 		case b >= 0x80 && b <= tokenGo && !quote:
 			n += len(Keywords[b-0x80].Text)
 		default:
@@ -234,7 +254,7 @@ const (
 // tokenizeBody turns the text of one line (after the number) into tokens.
 // base is the column of text[0] in the source line. fatal is set when petcat
 // would stop with an error.
-func tokenizeBody(out, text []byte, base int, ld *lineDiags, hook func(tok byte, start, end int)) (_ []byte, fatal bool) {
+func tokenizeBody(d *Dialect, out, text []byte, base int, ld *lineDiags, hook func(tok uint16, start, end int)) (_ []byte, fatal bool) {
 	quote := false
 	m := modeCode
 	noClose := false // no } at or after the last place one was looked for
@@ -293,8 +313,8 @@ func tokenizeBody(out, text []byte, base int, ld *lineDiags, hook func(tok byte,
 			i++
 			continue
 		}
-		if tok, n := matchAbbreviation(text[i:]); n > 0 {
-			out = append(out, tok)
+		if tok, n := matchAbbreviation(d, text[i:]); n > 0 {
+			out = appendToken(out, tok)
 			if hook != nil {
 				hook(tok, base+i, base+i+n)
 			}
@@ -302,13 +322,22 @@ func tokenizeBody(out, text []byte, base int, ld *lineDiags, hook func(tok byte,
 			m = modeAfter(tok, m)
 			continue
 		}
+		if w, ok := d.matchWord(text[i:], false); ok {
+			tok := PrefixToken<<8 | uint16(w.Sub)
+			out = appendToken(out, tok)
+			if hook != nil {
+				hook(tok, base+i, base+i+len(w.Text))
+			}
+			i += len(w.Text)
+			continue
+		}
 		if k, ok := matchExact(text[i:]); ok {
 			out = append(out, k.Token)
 			if hook != nil {
-				hook(k.Token, base+i, base+i+len(k.Text))
+				hook(uint16(k.Token), base+i, base+i+len(k.Text))
 			}
 			i += len(k.Text)
-			m = modeAfter(k.Token, m)
+			m = modeAfter(uint16(k.Token), m)
 			continue
 		}
 		out = append(out, textByte(c))
@@ -317,7 +346,7 @@ func tokenizeBody(out, text []byte, base int, ld *lineDiags, hook func(tok byte,
 	return out, fatal
 }
 
-func modeAfter(tok byte, m mode) mode {
+func modeAfter(tok uint16, m mode) mode {
 	switch tok {
 	case tokenRem:
 		return modeRem
@@ -325,6 +354,15 @@ func modeAfter(tok byte, m mode) mode {
 		return modeData
 	}
 	return m
+}
+
+// appendToken writes a token: one byte for BASIC V2, $64 and a number for a
+// dialect word.
+func appendToken(out []byte, tok uint16) []byte {
+	if tok > 0xff {
+		return append(out, byte(tok>>8), byte(tok))
+	}
+	return append(out, byte(tok))
 }
 
 func indexByte(s []byte, c byte, from int) int {
@@ -382,8 +420,9 @@ const maxKeywordText = 8
 // matchAbbreviation finds a keyword abbreviated with a capital letter
 // (pO, goT): lower case letters up to the first capital, which together
 // start a keyword. petcat takes the last keyword in ROM order with that
-// beginning. It returns the token and the bytes used, or 0.
-func matchAbbreviation(s []byte) (byte, int) {
+// beginning; a dialect's words come after those of BASIC V2. It returns the
+// token and the bytes used, or 0.
+func matchAbbreviation(d *Dialect, s []byte) (uint16, int) {
 	j := 0
 	// No keyword is longer than maxKeywordText, so a longer run of lower
 	// case letters cannot be an abbreviation; stopping there keeps a long
@@ -395,6 +434,9 @@ func matchAbbreviation(s []byte) (byte, int) {
 		return 0, 0
 	}
 	n := j + 1
+	if w, ok := d.matchAbbreviation(s, n); ok {
+		return PrefixToken<<8 | uint16(w.Sub), n
+	}
 	for t := len(Keywords) - 1; t >= 0; t-- {
 		k := Keywords[t].Text
 		if len(k) < n || k[0] != s[0] {
@@ -408,7 +450,7 @@ func matchAbbreviation(s []byte) (byte, int) {
 			}
 		}
 		if match {
-			return Keywords[t].Token, n
+			return uint16(Keywords[t].Token), n
 		}
 	}
 	return 0, 0

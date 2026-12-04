@@ -42,6 +42,14 @@ func Renumber(src []byte, start, step int) ([]byte, error) {
 // RenumberReport is Renumber that also returns a warning for each reference
 // to a line that does not exist.
 func RenumberReport(src []byte, start, step int) ([]byte, []Diagnostic, error) {
+	return RenumberDialect(src, start, step, nil)
+}
+
+// RenumberDialect is RenumberReport for a program in a dialect (nil is BASIC
+// V2); a #dialect directive in src overrides def, and the directive line
+// stays as it is.
+func RenumberDialect(src []byte, start, step int, def *Dialect) ([]byte, []Diagnostic, error) {
+	d := ResolveDialect(src, def)
 	if start < 0 || step < 1 {
 		return nil, nil, errors.New("basic: renumber needs a start of 0 or more and a step of 1 or more")
 	}
@@ -73,7 +81,7 @@ func RenumberReport(src []byte, start, step int) ([]byte, []Diagnostic, error) {
 		idx++
 		text := src[pos:end]
 		next := eol
-		if len(text) == 0 || text[0] == ';' || isBlank(text) {
+		if len(text) == 0 || text[0] == ';' || isBlank(text) || isDirectiveLine(text) {
 			pos = next
 			continue
 		}
@@ -99,7 +107,7 @@ func RenumberReport(src []byte, start, step int) ([]byte, []Diagnostic, error) {
 		n := numbered{line: idx, textStart: pos, numCol: [2]int{a, b}, number: num}
 		baseCol := len(text) - len(rest)
 		var ld lineDiags
-		tokenizeBody(nil, rest, baseCol, &ld, collectTargets(text, &n.targets))
+		tokenizeBody(d, nil, rest, baseCol, &ld, collectTargets(text, &n.targets))
 		lines = append(lines, n)
 		pos = next
 	}
@@ -169,10 +177,10 @@ func numberSpan(text []byte) (int, int) {
 
 // collectTargets returns a tokenizer hook that records the line numbers
 // following the keywords that take one.
-func collectTargets(text []byte, into *[]target) func(tok byte, start, end int) {
+func collectTargets(text []byte, into *[]target) func(tok uint16, start, end int) {
 	// The tokens come one at a time, so GO TO and the number after a
 	// keyword are looked up in the source text.
-	return func(tok byte, start, end int) {
+	return func(tok uint16, start, end int) {
 		switch tok {
 		case tokenGoto, tokenGosub:
 			targetList(text, end, into)

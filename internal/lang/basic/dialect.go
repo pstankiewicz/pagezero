@@ -1,0 +1,289 @@
+package basic
+
+import (
+	"path/filepath"
+	"strings"
+)
+
+// A Dialect is BASIC V2 plus the words of a BASIC extension. The extension
+// words are two byte tokens: the prefix $64 and a number (the 1-based
+// position of the word in the dialect's table). Everything else is BASIC V2.
+//
+// The nil *Dialect and V2 both mean plain BASIC V2.
+type Dialect struct {
+	ID   string // stable identifier: "v2", "simons", "tsb", "tsbneo"
+	Name string // display name; product names are not translated
+	// Aliases are other names the #dialect directive accepts.
+	Aliases []string
+	// Ext is the file extension (".sbs") that selects the dialect, or "".
+	Ext   string
+	words []string
+	first [26][]byte // positions (0-based) of the words that start with a letter, in table order
+}
+
+// PrefixToken is the first byte of every two byte dialect token.
+const PrefixToken = 0x64
+
+// Word is one dialect keyword.
+type Word struct {
+	Text string // lower case, as petcat writes it ("on error", "at(")
+	Sub  byte   // second byte of the token (1-based table position)
+}
+
+func newDialect(id, name, ext string, aliases []string, words []string) *Dialect {
+	d := &Dialect{ID: id, Name: name, Ext: ext, Aliases: aliases, words: words}
+	for i, w := range words {
+		if w == "" {
+			continue
+		}
+		c := w[0]
+		if c < 'a' || c > 'z' {
+			panic("basic: dialect word " + w + " does not start with a letter")
+		}
+		d.first[c-'a'] = append(d.first[c-'a'], byte(i))
+	}
+	return d
+}
+
+// The dialects.
+var (
+	V2     = &Dialect{ID: "v2", Name: "BASIC V2", Aliases: []string{"basic", "basicv2"}}
+	Simons = newDialect("simons", "Simons' BASIC", ".sbs", []string{"simon", "sb"}, simonsWords)
+	TSB    = newDialect("tsb", "TSB", ".tsb", []string{"tuned"}, tsbWords)
+	TSBneo = newDialect("tsbneo", "TSBneo", "", []string{"neo"}, tsbneoWords)
+)
+
+// Dialects lists every dialect, V2 first.
+func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo} }
+
+// DialectByID finds a dialect by its ID or one of its aliases (case is
+// ignored).
+func DialectByID(id string) (*Dialect, bool) {
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, d := range Dialects() {
+		if d.ID == id {
+			return d, true
+		}
+		for _, a := range d.Aliases {
+			if a == id {
+				return d, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// DialectForPath returns the dialect a file extension stands for: Simons'
+// BASIC for .sbs, TSB for .tsb, else V2.
+func DialectForPath(path string) *Dialect {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".sbs":
+		return Simons
+	case ".tsb":
+		return TSB
+	}
+	return V2
+}
+
+// IsV2 reports whether d adds no words to BASIC V2.
+func (d *Dialect) IsV2() bool { return d == nil || len(d.words) == 0 }
+
+// Extended returns the dialect, or V2 for nil.
+func (d *Dialect) orV2() *Dialect {
+	if d == nil {
+		return V2
+	}
+	return d
+}
+
+// Words lists the keywords of the dialect in table order (none for V2).
+func (d *Dialect) Words() []Word {
+	if d == nil {
+		return nil
+	}
+	out := make([]Word, 0, len(d.words))
+	for i, w := range d.words {
+		if w != "" {
+			out = append(out, Word{Text: w, Sub: byte(i + 1)})
+		}
+	}
+	return out
+}
+
+// WordFor returns the keyword of the token $64 sub.
+func (d *Dialect) WordFor(sub byte) (string, bool) {
+	if d == nil || sub == 0 || int(sub) > len(d.words) || d.words[sub-1] == "" {
+		return "", false
+	}
+	return d.words[sub-1], true
+}
+
+// Lookup finds a dialect keyword by its text (lower case).
+func (d *Dialect) Lookup(text string) (Word, bool) {
+	if d == nil {
+		return Word{}, false
+	}
+	for i, w := range d.words {
+		if w == text {
+			return Word{Text: w, Sub: byte(i + 1)}, true
+		}
+	}
+	return Word{}, false
+}
+
+// matchWord finds the dialect keyword at the start of s: the first one in
+// table order that fits, as the tokenizer of Simons' BASIC and TSB takes it.
+// Without fold the letters of s must be lower case (the tokenizer); with it
+// case is ignored (the editor).
+func (d *Dialect) matchWord(s []byte, fold bool) (Word, bool) {
+	if d == nil || len(s) == 0 {
+		return Word{}, false
+	}
+	c := s[0]
+	if fold {
+		c = lower(c)
+	}
+	if c < 'a' || c > 'z' {
+		return Word{}, false
+	}
+	for _, i := range d.first[c-'a'] {
+		w := d.words[i]
+		if len(s) < len(w) {
+			continue
+		}
+		ok := true
+		for x := 0; x < len(w); x++ {
+			b := s[x]
+			if fold {
+				b = lower(b)
+			}
+			if b != w[x] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return Word{Text: w, Sub: i + 1}, true
+		}
+	}
+	return Word{}, false
+}
+
+// matchAbbreviation is the dialect's part of the abbreviation rule of
+// petcat: the last word in table order that starts with the n bytes. The
+// dialect's words come after those of BASIC V2, so they win.
+func (d *Dialect) matchAbbreviation(s []byte, n int) (Word, bool) {
+	if d == nil || n == 0 || n > len(s) {
+		return Word{}, false
+	}
+	c := lower(s[0])
+	if c < 'a' || c > 'z' {
+		return Word{}, false
+	}
+	list := d.first[c-'a']
+	for k := len(list) - 1; k >= 0; k-- {
+		w := d.words[list[k]]
+		if len(w) < n {
+			continue
+		}
+		ok := true
+		for x := 0; x < n; x++ {
+			if lower(s[x]) != w[x] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return Word{Text: w, Sub: list[k] + 1}, true
+		}
+	}
+	return Word{}, false
+}
+
+// Directive is a "#dialect name" line of a source file.
+type Directive struct {
+	Line     int // 0-based source line
+	Col, End int // columns of the whole directive text
+	Name     string
+	Dialect  *Dialect // nil when Name is not a dialect
+	Effect   bool     // before the first program line, so it counts
+}
+
+const directiveWord = "#dialect"
+
+// parseDirective reads a directive from one line (without its line break).
+func parseDirective(text []byte) (name string, col, end int, ok bool) {
+	i := 0
+	for i < len(text) && isCSpace(text[i]) {
+		i++
+	}
+	if len(text)-i < len(directiveWord) || strings.ToLower(string(text[i:i+len(directiveWord)])) != directiveWord {
+		return "", 0, 0, false
+	}
+	j := i + len(directiveWord)
+	if j < len(text) && !isCSpace(text[j]) {
+		return "", 0, 0, false
+	}
+	k := j
+	for k < len(text) && isCSpace(text[k]) {
+		k++
+	}
+	e := k
+	for e < len(text) && !isCSpace(text[e]) && text[e] != ';' {
+		e++
+	}
+	return string(text[k:e]), i, e, true
+}
+
+// Directives lists the #dialect lines of src. Only a directive before the
+// first line that holds a program (blank lines, ';' comments and other
+// directives may come before it) takes effect, and only the first of them.
+func Directives(src []byte) []Directive {
+	var out []Directive
+	program := false
+	effective := false
+	line := -1
+	for pos := 0; pos <= len(src); {
+		end := pos
+		for end < len(src) && src[end] != '\n' && src[end] != '\r' {
+			end++
+		}
+		line++
+		text := src[pos:end]
+		if end < len(src) && src[end] == '\r' && end+1 < len(src) && src[end+1] == '\n' {
+			end++
+		}
+		pos = end + 1
+		if name, c, e, ok := parseDirective(text); ok {
+			d, _ := DialectByID(name)
+			dir := Directive{Line: line, Col: c, End: e, Name: name, Dialect: d}
+			if !program && !effective {
+				dir.Effect = true
+				effective = true
+			}
+			out = append(out, dir)
+			continue
+		}
+		if len(text) > 0 && text[0] != ';' && !isBlank(text) {
+			program = true
+		}
+	}
+	return out
+}
+
+// ResolveDialect returns the dialect of a source: the first effective
+// #dialect directive with a known name, else def (nil means V2).
+func ResolveDialect(src []byte, def *Dialect) *Dialect {
+	for _, dir := range Directives(src) {
+		if dir.Effect && dir.Dialect != nil {
+			return dir.Dialect
+		}
+	}
+	return def.orV2()
+}
+
+// isDirectiveLine reports whether a source line is a #dialect directive.
+func isDirectiveLine(text []byte) bool {
+	_, _, _, ok := parseDirective(text)
+	return ok
+}
