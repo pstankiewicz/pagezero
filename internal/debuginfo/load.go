@@ -17,6 +17,8 @@ const (
 	Ld65DbgFile                     // ld65 --dbgfile
 	KickDebugDump                   // KickAssembler -debugdump (unverified)
 	ZPAsmDebug                      // zpasm debug file (see zpasm.Result.DebugFile)
+	Oscar64Debug                    // oscar64 -g JSON debug file (.dbj; read from its source, not from a run)
+	ELFDwarf                        // linked ELF file with DWARF (llvm-mos; tested on built files only)
 )
 
 func (f Format) String() string {
@@ -33,6 +35,10 @@ func (f Format) String() string {
 		return "KickAssembler debug dump"
 	case ZPAsmDebug:
 		return "zpasm debug file"
+	case Oscar64Debug:
+		return "oscar64 debug file"
+	case ELFDwarf:
+		return "ELF DWARF file"
 	}
 	return "unknown format"
 }
@@ -55,6 +61,10 @@ func (b *Builder) Parse(f Format, data []byte) error {
 		b.ParseKickDebugDump(data)
 	case ZPAsmDebug:
 		b.ParseZPAsmDebug(data)
+	case Oscar64Debug:
+		b.ParseOscar64Debug(data)
+	case ELFDwarf:
+		b.ParseELFDwarf(data)
 	default:
 		return fmt.Errorf("unknown debug info format %d", int(f))
 	}

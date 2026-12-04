@@ -345,6 +345,11 @@ func (ca65Adapter) Plan(r Request, p Programs) (Plan, error) {
 // ld65's "ld65: Warning: file(45): text" / "ld65: Error: text" and its
 // "Unresolved external 'x' referenced in:" blocks.
 func (ca65Adapter) Parse(tool, output string, m Mapper) []Diagnostic {
+	return parseCA65Style(tool, output, m)
+}
+
+// parseCA65Style reads the messages of the cc65 family (cc65, ca65, ld65).
+func parseCA65Style(tool, output string, m Mapper) []Diagnostic {
 	c := collector{m: m, tool: tool}
 	lines := splitLines(output)
 	for i := 0; i < len(lines) && !c.full(); i++ {

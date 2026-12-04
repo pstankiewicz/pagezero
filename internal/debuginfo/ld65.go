@@ -31,7 +31,15 @@ type ldScope struct {
 	spans     [2]int32
 }
 
+type ldCSym struct {
+	name, class string
+	scope, sym  int64 // -1 when absent
+	offs        int64
+	hasOffs     bool
+}
+
 type ldSym struct {
+	id           int64
 	name, typ    string
 	val, size    int64
 	hasVal, hasS bool
@@ -114,6 +122,7 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 	var lines []ldLine
 	var scopes []ldScope
 	var syms []ldSym
+	var csyms []ldCSym
 	pool := []int32{} // span ids of lines and scopes
 	over := false
 	room := func(n int) bool { // true when there is room
@@ -127,14 +136,15 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 	skipped := eachLine(data, func(_ int, raw []byte) bool {
 		kind, rest := nextField(raw)
 		switch string(kind) {
-		case "file", "span", "seg", "line", "scope", "sym":
+		case "file", "span", "seg", "line", "scope", "sym", "csym":
 		default:
 			return true
 		}
 		var (
 			id, start, size, seg, file, line, scopeID, val int64 = -1, -1, -1, -1, -1, -1, -1, -1
-			name, typ                                      string
-			hasName                                        bool
+			name, typ, class                               string
+			hasName, hasOffs                               bool
+			offs, symRef                                   int64 = 0, -1
 			lineType                                       int64
 			spanList                                       []byte
 		)
@@ -179,8 +189,18 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 				if n, ok := parseNumber(v); ok {
 					val = n
 				}
+			case "sym":
+				if n, ok := parseNumber(v); ok {
+					symRef = n
+				}
 			case "span":
 				spanList = v
+			case "sc":
+				class = string(v)
+			case "offs":
+				if n, ok := parseNumber(v); ok {
+					offs, hasOffs = n, true
+				}
 			}
 		})
 		if id < 0 {
@@ -211,9 +231,13 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 				pool = appendIDs(pool, spanList)
 				scopes = append(scopes, ldScope{id: id, name: name, typ: typ, spans: [2]int32{from, int32(len(pool))}})
 			}
+		case "csym":
+			if hasName && room(len(csyms)) {
+				csyms = append(csyms, ldCSym{name: name, class: class, scope: scopeID, sym: symRef, offs: offs, hasOffs: hasOffs})
+			}
 		case "sym":
 			if room(len(syms)) {
-				s := ldSym{name: name, typ: typ, seg: seg, scope: scopeID, hasSeg: seg >= 0}
+				s := ldSym{id: id, name: name, typ: typ, seg: seg, scope: scopeID, hasSeg: seg >= 0}
 				if val >= 0 {
 					s.val, s.hasVal = val, true
 				}
@@ -335,6 +359,36 @@ func (b *Builder) ParseLd65DbgFile(data []byte) {
 		b.funcs = append(b.funcs, Function{Name: sc.name[1:], Start: uint16(lo), End: uint16(min(hi, 0x10000))})
 	}
 	b.vars = append(b.vars, ldVariables(syms, segs, spans)...)
+	b.locals = append(b.locals, ldLocals(csyms, scopeName, syms)...)
+}
+
+// ldLocals lists the C symbols that belong to a function: its parameters and
+// local variables. cc65 writes a "csym" record for each; a variable on the
+// software stack has an offset (relative to the stack pointer after the
+// function's prologue), a register variable the offset of its zero page
+// register, a static one the label of its storage. The function's own record
+// (named like its scope) is not a local.
+func ldLocals(csyms []ldCSym, scopeName map[int64]string, syms []ldSym) []Local {
+	symByID := map[int64]ldSym{}
+	for _, s := range syms {
+		symByID[s.id] = s
+	}
+	var out []Local
+	for _, c := range csyms {
+		sc := scopeName[c.scope]
+		if len(sc) < 2 || sc[0] != '_' || c.name == sc[1:] {
+			continue
+		}
+		l := Local{Name: c.name, Func: sc[1:], Class: c.class, Offset: int(max(min(c.offs, 1<<20), -1<<20)), HasOffset: c.hasOffs}
+		if s, ok := symByID[c.sym]; ok && s.hasVal && s.val >= 0 && s.val <= 0xFFFF {
+			l.Addr, l.HasAddr = uint16(s.val), true
+		}
+		out = append(out, l)
+		if len(out) >= maxVariables {
+			break
+		}
+	}
+	return out
 }
 
 // appendIDs appends the ids of "1+22+3" to dst. Anything that is not an

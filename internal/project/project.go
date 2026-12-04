@@ -15,9 +15,20 @@
 //	[[targets]]
 //	name = "main"
 //	output = "build/main.prg"      # default: build/<name>.prg
-//	language = "auto"              # auto, asm, basic, sbasic
+//	language = "auto"              # auto, asm, basic, sbasic, c
 //	assembler = "auto"             # auto, zpasm (built in), zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm
 //	sources = ["src/main.asm"]     # link order for linking assemblers (ca65)
+//
+// A C target lists C and assembly sources together and names a compiler by
+// its ID only; the program itself is in the user's settings:
+//
+//	[[targets]]
+//	name = "game"
+//	language = "c"
+//	compiler = "cc65"              # auto, cc65, oscar64, llvm-mos
+//	optimize = "speed"             # default, none, size, speed
+//	include_dirs = ["inc"]
+//	sources = ["src/main.c", "src/irq.s"]
 //
 //	[[targets.segments]]
 //	name = "code"
@@ -59,11 +70,20 @@ const (
 	LangASM     Language = "asm"
 	LangBASIC   Language = "basic"
 	LangSBASIC  Language = "sbasic"
+	LangC       Language = "c"
 	defaultName          = "main"
 )
 
 // Assemblers a target may name. "auto" detects from the source.
 var Assemblers = []string{"auto", "zpasm", "zpasm-acme", "zpasm-64tass", "acme", "64tass", "kickass", "ca65", "dasm"}
+
+// Compilers a C target may name. "auto" takes the user's default compiler,
+// else the first one installed.
+var Compilers = []string{"auto", "cc65", "oscar64", "llvm-mos"}
+
+// Optimizations a C target may ask for. Each compiler maps them to its own
+// flags; a project can never pass raw flags.
+var Optimizations = []string{"default", "none", "size", "speed"}
 
 // Profile names the build profiles. Only these two exist.
 const (
@@ -86,6 +106,11 @@ type Target struct {
 	Assembler string    `toml:"assembler"`
 	Sources   []string  `toml:"sources"`
 	Segments  []Segment `toml:"segments"`
+	// The next three apply to C targets (language "c", or "auto" with a .c
+	// entry source).
+	Compiler    string   `toml:"compiler"`     // see Compilers; "" means "auto"
+	Optimize    string   `toml:"optimize"`     // see Optimizations; "" means "default"
+	IncludeDirs []string `toml:"include_dirs"` // project-relative folders searched for headers
 }
 
 // Profile holds build settings that differ between debug and release.
@@ -289,17 +314,49 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			t.Language = LangAuto
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC:
 		default:
-			add(field+".language", "unknown language %q (auto, asm, basic, sbasic)", t.Language)
+			add(field+".language", "unknown language %q (auto, asm, basic, sbasic, c)", t.Language)
 		}
 		if t.Assembler == "" {
 			t.Assembler = "auto"
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC) {
 			add(field+".assembler", "an assembler cannot be set for language %q", t.Language)
+		}
+		if t.Compiler == "" {
+			t.Compiler = "auto"
+		}
+		if t.Optimize == "" {
+			t.Optimize = "default"
+		}
+		if !contains(Compilers, t.Compiler) {
+			add(field+".compiler", "unknown compiler %q (%s)", t.Compiler, strings.Join(Compilers, ", "))
+		}
+		if !contains(Optimizations, t.Optimize) {
+			add(field+".optimize", "unknown optimization %q (%s)", t.Optimize, strings.Join(Optimizations, ", "))
+		}
+		if t.Language != LangC && t.Language != LangAuto {
+			switch {
+			case t.Compiler != "auto":
+				add(field+".compiler", "a compiler cannot be set for language %q", t.Language)
+			case t.Optimize != "default":
+				add(field+".optimize", "optimize applies to language \"c\" only")
+			case len(t.IncludeDirs) > 0:
+				add(field+".include_dirs", "include_dirs applies to language \"c\" only")
+			}
+		}
+		if len(t.IncludeDirs) > 64 {
+			add(field+".include_dirs", "too many include folders (limit 64)")
+			t.IncludeDirs = t.IncludeDirs[:64]
+		}
+		for j, d := range t.IncludeDirs {
+			df := fmt.Sprintf("%s.include_dirs[%d]", field, j)
+			if _, err := resolveIn(root, d, fold); err != nil {
+				add(df, "%v", err)
+			}
 		}
 
 		if len(t.Sources) == 0 {

@@ -48,12 +48,32 @@ func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts
 		loads = []load{{debuginfo.Tass64Listing, a.Listing}, {debuginfo.VICELabels, a.Labels}}
 	case toolchain.KickAss:
 		loads = []load{{debuginfo.KickDebugDump, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
-	case toolchain.CA65:
+	case toolchain.CA65, toolchain.CC65:
 		loads = []load{{debuginfo.Ld65DbgFile, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
+	case toolchain.Oscar64:
+		// the JSON file has the labels too (its "memory" list); the VICE label
+		// file is for builds without -g
+		if a.DebugInfo != "" {
+			loads = []load{{debuginfo.Oscar64Debug, a.DebugInfo}}
+		} else {
+			loads = []load{{debuginfo.VICELabels, a.Labels}}
+		}
+	case toolchain.LLVMMOS:
+		loads = []load{{debuginfo.ELFDwarf, a.ELF}}
 	default:
 		return nil
 	}
-	b := debuginfo.NewBuilder(DebugResolver(p, dir))
+	res := DebugResolver(p, dir)
+	// The assembly a C compiler generated is not source the user edits: its
+	// lines (cc65 lists them next to the C lines) stay out of the map.
+	if kind != toolchain.Oscar64 { // oscar64 writes one listing next to the PRG, no folder
+		for _, f := range a.Asm {
+			if rel, ok := p.Rel(filepath.Dir(f)); ok {
+				res.Skip = append(res.Skip, rel)
+			}
+		}
+	}
+	b := debuginfo.NewBuilder(res)
 	for _, l := range loads {
 		if l.path == "" {
 			continue // the profile did not ask for this file

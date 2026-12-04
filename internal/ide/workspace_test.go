@@ -60,7 +60,7 @@ func TestDiscoverBrokenProject(t *testing.T) {
 }
 
 func TestDiscoverImplicitProject(t *testing.T) {
-	for _, name := range []string{"game.bas", "Big Game.sbas", "intro.ASM", "9 lives.bas"} {
+	for _, name := range []string{"game.bas", "Big Game.sbas", "intro.ASM", "9 lives.bas", "demo.c", "Main.C"} {
 		dir := t.TempDir()
 		f := write(t, dir, name, "10 end\n")
 		ws := Discover(f)

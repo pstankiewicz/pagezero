@@ -75,6 +75,23 @@ type Variable struct {
 	Segment string
 }
 
+// Local is a parameter or local variable of a C function, from a debug file
+// that knows them (ld65's csym records, the JSON file of oscar64, DWARF).
+type Local struct {
+	Name  string
+	Func  string // the C name of the function it belongs to
+	Class string // "auto", "reg", "static", "param" ... as the tool says
+	// Offset is where the variable is: for a stack variable the offset from
+	// the stack pointer or frame base, for a register variable the offset of
+	// its register. Valid when HasOffset.
+	Offset    int
+	HasOffset bool
+	// Addr is the address of a variable with static storage. Valid when HasAddr.
+	Addr    uint16
+	HasAddr bool
+	Size    int // bytes, 0 when the tool does not say
+}
+
 // Line is what a loader gives the Builder for one range of addresses.
 type Line struct {
 	File       string // as the tool printed it; resolved by the Builder's Resolver
@@ -114,6 +131,7 @@ type Builder struct {
 	segs     []Segment
 	funcs    []Function
 	vars     []Variable
+	locals   []Local
 	warns    []string
 	capped   map[string]bool
 	vias     []string // expansion texts; index 0 is ""
@@ -257,6 +275,9 @@ type Info struct {
 	// address order.
 	Functions []Function
 	Variables []Variable
+	// Locals are the parameters and local variables of the C functions, in
+	// the order the tool listed them (only debug files that know them).
+	Locals []Local
 
 	files   []string
 	fileIdx map[string]int
@@ -295,6 +316,7 @@ func (b *Builder) Info() *Info {
 	}
 	in.Functions = append([]Function(nil), b.funcs...)
 	in.Variables = append([]Variable(nil), b.vars...)
+	in.Locals = append([]Local(nil), b.locals...)
 	sort.SliceStable(in.Functions, func(i, j int) bool { return in.Functions[i].Start < in.Functions[j].Start })
 	sort.SliceStable(in.Variables, func(i, j int) bool { return in.Variables[i].Addr < in.Variables[j].Addr })
 	sort.SliceStable(in.syms, func(i, j int) bool { return in.syms[i].Addr < in.syms[j].Addr })
@@ -463,6 +485,38 @@ func (in *Info) AddrsOf(file string, line int) []Range {
 			continue
 		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// LineRange is the code of one source line: the addresses [Start, End) came
+// from File:Line.
+type LineRange struct {
+	Start, End uint32
+	Loc
+}
+
+// LineRanges returns the whole address map in address order, one range per
+// stretch of addresses that belongs to one source line (where ranges overlap
+// the most specific one wins, as LineAt does). It is the machine-readable
+// "C line to address range" mapping: AddrsOf answers for one line, this
+// lists them all. The result is new, the caller may change it.
+func (in *Info) LineRanges() []LineRange {
+	out := make([]LineRange, 0, len(in.spans))
+	for _, s := range in.spans {
+		out = append(out, LineRange{Start: s.start, End: s.end, Loc: in.loc(&in.ents[s.ent])})
+	}
+	return out
+}
+
+// LocalsOf returns the parameters and local variables of the C function with
+// that name (without a leading underscore).
+func (in *Info) LocalsOf(function string) []Local {
+	var out []Local
+	for _, l := range in.Locals {
+		if l.Func == function {
+			out = append(out, l)
+		}
 	}
 	return out
 }

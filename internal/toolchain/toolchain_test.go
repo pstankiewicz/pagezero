@@ -26,6 +26,7 @@ func TestGoldenParsers(t *testing.T) {
 	}{
 		{"acme", ACME, "acme"}, {"tass", Tass64, "64tass"}, {"kick", KickAss, "kickass"},
 		{"ca65", CA65, "ca65"}, {"dasm", DASM, "dasm"},
+		{"cc65", CC65, "cc65"}, {"llvm", LLVMMOS, "llvm-mos"}, {"oscar64", Oscar64, "oscar64"},
 	}
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {
@@ -35,7 +36,10 @@ func TestGoldenParsers(t *testing.T) {
 				t.Fatal(err)
 			}
 			in := strings.ReplaceAll(string(data), "{ROOT}", filepath.ToSlash(root))
-			a, _ := ByKind(c.kind)
+			a, ok := ByKind(c.kind)
+			if !ok {
+				a, _ = CompilerByKind(c.kind)
+			}
 			m := NewMapper(root, root, foldCase())
 			var sb strings.Builder
 			for _, d := range a.Parse(c.tool, in, m) {
@@ -142,7 +146,16 @@ func TestParsersPathologicalAreFast(t *testing.T) {
 		strings.Repeat("\r", 300000),
 	}
 	start := time.Now()
-	for _, a := range Adapters() {
+	inputs = append(inputs,
+		strings.Repeat(" : error 1: ", 20000),
+		strings.Repeat(") : error 1: (1, 2) : ", 10000),
+		strings.Repeat("(1, 2) : warning 3: ", 10000),
+		strings.Repeat("ld.lld: error: x\n>>> referenced by a:1\n", 20000),
+		strings.Repeat(">>> ", 100000),
+		strings.Repeat("a: error: ", 100000),
+		strings.Repeat("\n", 100000)+"clang: error: x",
+	)
+	for _, a := range append(Adapters(), Compilers()...) {
 		for _, in := range inputs {
 			a.Parse("x", in, m)
 		}

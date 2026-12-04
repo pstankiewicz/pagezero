@@ -30,6 +30,9 @@ var (
 	ErrNoCompiler  = errors.New("no compiler is available for this language")
 	ErrToolMissing = errors.New("assembler is not available")
 	ErrNoAssembler = errors.New("cannot tell which assembler to use")
+	// ErrCompilerMissing means the chosen C compiler is not installed (or not
+	// set in the settings).
+	ErrCompilerMissing = errors.New("C compiler is not available")
 )
 
 // Compiler is a built-in compiler for a language (BASIC V2, structured BASIC).
@@ -121,12 +124,15 @@ func ResolvePrograms(s settings.Settings) toolchain.Programs {
 		return p
 	}
 	p := toolchain.Programs{
-		Acme:   find(t.Acme, "acme"),
-		Tass64: find(t.Tass64, "64tass"),
-		Java:   find(t.Java, "java"),
-		Ca65:   find(t.Ca65, "ca65"),
-		Ld65:   find(t.Ld65, "ld65"),
-		Dasm:   find(t.Dasm, "dasm"),
+		Acme:    find(t.Acme, "acme"),
+		Tass64:  find(t.Tass64, "64tass"),
+		Java:    find(t.Java, "java"),
+		Ca65:    find(t.Ca65, "ca65"),
+		Ld65:    find(t.Ld65, "ld65"),
+		Dasm:    find(t.Dasm, "dasm"),
+		CC65:    find(t.CC65, "cc65"),
+		Oscar64: find(t.Oscar64, "oscar64"),
+		LLVMMOS: find(t.LLVMMOS, "mos-c64-clang"),
 	}
 	if t.KickAssJar != "" && filepath.IsAbs(t.KickAssJar) {
 		if st, err := os.Stat(t.KickAssJar); err == nil && !st.IsDir() {
@@ -206,6 +212,10 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		res.Diagnostics = cr.Diagnostics
 		res.Artifacts = cr.Artifacts
 		res.Debug = cr.Debug
+	case project.LangC:
+		if err := buildC(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
+			return nil, err
+		}
 	default:
 		if err := buildAsm(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
@@ -219,6 +229,9 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 			dir = p.Root // zpasm writes project-relative paths
 		}
 		res.Debug = debugInfoFor(p, toolchain.Kind(res.Tool), res.Artifacts, dir)
+		if lang == project.LangC && res.Debug != nil && res.Tool == string(toolchain.LLVMMOS) && debug && res.Artifacts.ELF == "" {
+			res.Debug.Warnings = append(res.Debug.Warnings, "llvm-mos did not leave an ELF file next to "+filepath.Base(output)+": no source lines")
+		}
 	}
 	if !res.OK {
 		res.Debug = nil
@@ -233,6 +246,8 @@ func languageOf(path string) project.Language {
 		return project.LangBASIC
 	case ".sbas":
 		return project.LangSBASIC
+	case ".c", ".cc", ".cpp", ".cxx":
+		return project.LangC
 	}
 	return project.LangASM
 }
@@ -369,12 +384,12 @@ func chooseAssembler(t *project.Target, entry string, s settings.Settings, p too
 
 func artifactPaths(a toolchain.Artifacts) []string {
 	var out []string
-	for _, f := range []string{a.PRG, a.Labels, a.Listing, a.Symbols, a.DebugInfo, a.Map} {
+	for _, f := range []string{a.PRG, a.Labels, a.Listing, a.Symbols, a.DebugInfo, a.Map, a.ELF} {
 		if f != "" {
 			out = append(out, f)
 		}
 	}
-	return out
+	return append(out, a.Asm...)
 }
 
 // confine checks that an absolute path lies inside the project folder with

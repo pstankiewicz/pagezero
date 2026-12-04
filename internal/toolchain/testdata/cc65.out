@@ -1,0 +1,20 @@
+== cc65 e
+{ROOT}/src/e.c(1): Error: Include file 'missing.h' not found
+{ROOT}/src/e.c(5): Error: Expression expected
+{ROOT}/src/e.c(6): Error: ';' expected
+{ROOT}/src/e.c(6): Error: Undefined symbol: 'undefined_var'
+{ROOT}/src/e.c(7): Warning: 'unused' is defined but never used
+exit 1
+== cc65 w
+{ROOT}/src/w.c(7): Warning: 'b' is defined but never used
+{ROOT}/src/w.c(8): Error: Too many arguments in function call
+exit 1
+== cc65 v
+{ROOT}/src/v.c(3): Error: Expression expected
+{ROOT}/src/v.c(4): Error: ';' expected
+exit 1
+== link u
+Unresolved external '_nothere' referenced in:
+  u.s(27)
+ld65: Error: 1 unresolved external(s) found - cannot create output file
+exit 1
