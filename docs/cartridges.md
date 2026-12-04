@@ -67,7 +67,7 @@ chips = [
   path); the output is written to a temporary file and renamed, and a symbolic
   link at the output is refused.
 
-A cartridge build has no debug information. The programs it holds are built by
+The programs a cartridge holds are built by
 their own targets first; a failing one stops the cartridge build, with its
 diagnostics.
 
@@ -76,8 +76,20 @@ diagnostics.
 - Build and Run on a program that is an input of a cartridge target build and
   run the cartridge (`ide.PickBuildTarget`). VICE gets it as `-cartcrt FILE`,
   and the machine starts it by itself.
-- Debugging a cartridge target is not set up: the debugger starts programs
-  through autostart and has no line information for a cartridge.
+- Debug on a cartridge target starts VICE with the cartridge attached, sets
+  the breakpoints, then does a hard reset so that the cartridge boots under
+  the debugger (no PRG is autostarted). The debug information of every program
+  placed in the cartridge is merged (`debuginfo.Merge`) at the addresses the
+  programs were placed at (a program placed with `address` is moved by the
+  difference). Breakpoints in the sources of those programs work.
+  What it cannot resolve: a debugger cannot see which bank is switched in
+  (the bank registers of EasyFlash and Magic Desk are write-only). Banks share
+  addresses, so an address covered by programs of several banks shows the
+  line of the lowest bank, and a breakpoint on a line of a higher bank stops
+  whenever that address runs, whichever bank is mapped then (it can be hit by
+  the code of another bank). Code copied to RAM (like the bank-switch stubs
+  of the EasyFlash template) has no source line. A program of the cartridge
+  that is not built by a target (a raw file) has none either.
 - Memory map (View > Toggle Memory Map): the inputs of one bank at the
   addresses the CPU sees them. The chip "Cartridge bank N" steps through the
   banks that hold an input. Overlaps with other segments show as collisions.

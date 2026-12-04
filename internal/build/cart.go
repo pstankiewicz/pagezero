@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"pagezero/internal/cart"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
@@ -35,8 +36,8 @@ type CartResult struct {
 // behind. The image is written to a temporary file next to the output and
 // renamed over it; an output that is a symbolic link is refused.
 //
-// The result has no debug information: the programs sit at the addresses of
-// the cartridge, and the memory map shows the inputs instead.
+// The result carries the merged debug information of the programs (see
+// debuginfo.Merge); the memory map shows the inputs, not that information.
 func buildCart(ctx context.Context, p *project.Project, t *project.Target, output string, opts Options, res *Result) error {
 	res.Tool = "cart"
 	if err := refuseLink(output, t.Output); err != nil {
@@ -56,6 +57,8 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 
 	// Build every program once, even when several inputs use it.
 	built := map[string][]byte{}
+	infos := map[string]*debuginfo.Info{}
+	var parts []debuginfo.Part
 	failed := false
 	for _, in := range t.Chips {
 		if in.Target == "" {
@@ -80,6 +83,7 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 			return fmt.Errorf("build: program %q: %w", in.Target, err)
 		}
 		built[in.Target] = data
+		infos[in.Target] = sub.Debug
 	}
 	if failed {
 		return nil
@@ -111,8 +115,13 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 				failed = true
 				continue
 			}
+			load := int(data[0]) | int(data[1])<<8
 			if addr == 0 {
-				addr = int(data[0]) | int(data[1])<<8
+				addr = load
+			}
+			if info := infos[in.Target]; in.Target != "" && info != nil {
+				// The program's debug information, moved to where it sits.
+				parts = append(parts, debuginfo.Part{Info: info, Bank: in.Bank, Shift: addr - load})
 			}
 			data = data[2:]
 		} else if addr == 0 {
@@ -157,6 +166,9 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 	res.Output = output
 	res.Size = len(img)
 	res.Banks = len(banks)
+	// The debug information of the programs, so that breakpoints work in
+	// their sources. See docs/cartridges.md for what it cannot tell.
+	res.Debug = debuginfo.Merge(parts)
 	res.Cart = &CartResult{Kind: kind, Banks: len(banks), Placements: places}
 	return nil
 }

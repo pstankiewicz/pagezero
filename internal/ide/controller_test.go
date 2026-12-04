@@ -55,6 +55,7 @@ type rig struct {
 	launchFn func(ctx context.Context) (Session, error) // overrides the default fake launch
 	buildFn  func(ctx context.Context) error            // runs before the real build
 	attachFn func(opt debugger.Options) (DebugSession, error)
+	progs    chan vice.Program // what each launch was asked to run
 }
 
 func newRig(t *testing.T, files map[string]string, toml string) *rig {
@@ -74,7 +75,7 @@ func newRig(t *testing.T, files map[string]string, toml string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, proj: p, set: settings.Default(), launches: make(chan vice.Config, 8), sessions: make(chan *fakeSession, 8)}
+	r := &rig{t: t, proj: p, set: settings.Default(), launches: make(chan vice.Config, 8), progs: make(chan vice.Program, 8), sessions: make(chan *fakeSession, 8)}
 	exe := filepath.Join(t.TempDir(), "x64sc.exe")
 	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -93,6 +94,7 @@ func newRig(t *testing.T, files map[string]string, toml string) *rig {
 		},
 		Launch: func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
 			r.launches <- cfg
+			r.progs <- prog
 			if r.launchFn != nil {
 				return r.launchFn(ctx)
 			}

@@ -61,8 +61,16 @@ chips = [{ target = "rom" }]
 	if res.Size != 0x40+0x10+0x2000 || res.Banks != 1 || res.Cart == nil || res.Cart.Kind != cart.Kind8K {
 		t.Fatalf("size %d banks %d cart %+v", res.Size, res.Banks, res.Cart)
 	}
-	if res.Debug != nil {
-		t.Fatal("a cartridge has no debug info")
+	// The debug information of the program, at the addresses it sits at:
+	// the line of "cold" (sei, $8009) is line 4 of src/rom.asm.
+	if res.Debug == nil {
+		t.Fatal("no debug info")
+	}
+	if l, ok := res.Debug.LineAt(0x8009); !ok || l.File != "src/rom.asm" || l.Line != 4 {
+		t.Fatalf("LineAt($8009) = %+v %v", l, ok)
+	}
+	if rs := res.Debug.AddrsOf("src/rom.asm", 4); len(rs) != 1 || rs[0].Start != 0x8009 {
+		t.Fatalf("AddrsOf = %+v", rs)
 	}
 	raw, err := os.ReadFile(res.Output)
 	if err != nil {

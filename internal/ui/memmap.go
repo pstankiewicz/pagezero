@@ -141,7 +141,7 @@ func (s *state) memmapInput(res *buildres.Result) memmap.Input {
 	if res.Cart != nil {
 		// A cartridge: its inputs at the addresses the CPU sees them, one
 		// bank at a time. The image itself is not a program in RAM.
-		in.LoadAddress, in.Size = 0, 0
+		in.LoadAddress, in.Size, in.Info = 0, 0, nil
 		in.CartBank = mm.cartBank
 		for _, pl := range res.Cart.Placements {
 			kind := memmap.KindCode
