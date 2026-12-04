@@ -157,6 +157,27 @@ func TestCProviderMissingTool(t *testing.T) {
 	}
 }
 
+func TestCProviderMissingPart(t *testing.T) {
+	cases := []struct {
+		name string
+		p    toolchain.Programs
+		want toolchain.Part
+	}{
+		{"program", toolchain.Programs{}, toolchain.PartTool},
+		{"binutils", toolchain.Programs{CC65: "/x/cc65"}, toolchain.PartBinutils},
+		{"home", toolchain.Programs{CC65: "/x/cc65", Ca65: "/x/ca65", Ld65: "/x/ld65"}, toolchain.PartHome},
+	}
+	for _, c := range cases {
+		p := c.p
+		prov := C{Tools: ToolSource{Programs: func() toolchain.Programs { return p }}}
+		_, err := prov.BuildWith(context.Background(), cReq(), toolchain.CC65)
+		var mt *MissingTool
+		if !errors.As(err, &mt) || mt.Part != c.want || mt.Hint == "" {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
 func TestCProviderPick(t *testing.T) {
 	c := fakeCProvider(t)
 	if k := c.Pick(Request{Options: map[string]string{"compiler": "oscar64"}}); k != toolchain.Oscar64 {

@@ -90,7 +90,9 @@ func TestRealProg8(t *testing.T) {
 	if err1 != nil || err2 != nil {
 		t.Skip("prog8c or 64tass not installed")
 	}
-	ts.Prog8 = func() (toolchain.Prog8Tools, string) { return toolchain.Prog8Tools{Prog8c: p8c, Tass64: tass}, "" }
+	ts.Prog8 = func() (toolchain.Prog8Tools, *toolchain.Diagnostic) {
+		return toolchain.Prog8Tools{Prog8c: p8c, Tass64: tass}, nil
+	}
 	src := "%import textio\n%zeropage basicsafe\nmain {\n    sub start() {\n        txt.print(\"hi\")\n    }\n}\n"
 	l, err := Prog8{Tools: ts}.Build(context.Background(), Request{Entry: "main.p8", Files: files{"main.p8": src}})
 	if err != nil {

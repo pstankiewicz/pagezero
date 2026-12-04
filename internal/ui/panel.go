@@ -38,20 +38,29 @@ type panelText struct {
 // problemMessage translates the problems PageZero reports about missing
 // tools. Each ID is written out so the locale check can see it is used.
 func (s *state) problemMessage(d problems.Problem) string {
-	args := map[string]any{"Value": d.Arg}
-	switch d.Key {
-	case "prog8_no_java":
-		return s.tr.T("prog8_no_java")
-	case "prog8_bad_java":
-		return s.tr.TF("prog8_bad_java", args)
-	case "prog8_no_prog8c":
-		return s.tr.T("prog8_no_prog8c")
-	case "prog8_no_64tass":
-		return s.tr.T("prog8_no_64tass")
-	case "prog8_bad_jar":
-		return s.tr.TF("prog8_bad_jar", args)
+	if txt, ok := s.keyedMessage(d.Key, d.Arg); ok {
+		return txt
 	}
 	return d.Message
+}
+
+// keyedMessage translates a problem key PageZero reports itself; ok is false
+// for a key it does not know.
+func (s *state) keyedMessage(key, arg string) (string, bool) {
+	args := map[string]any{"Value": arg}
+	switch key {
+	case "prog8_no_java":
+		return s.tr.T("prog8_no_java"), true
+	case "prog8_bad_java":
+		return s.tr.TF("prog8_bad_java", args), true
+	case "prog8_no_prog8c":
+		return s.tr.T("prog8_no_prog8c"), true
+	case "prog8_no_64tass":
+		return s.tr.T("prog8_no_64tass"), true
+	case "prog8_bad_jar":
+		return s.tr.TF("prog8_bad_jar", args), true
+	}
+	return "", false
 }
 
 // problemsPanel is the bottom panel that lists the problems. It draws and

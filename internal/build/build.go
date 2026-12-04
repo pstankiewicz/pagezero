@@ -335,7 +335,7 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	}
 	plan, err := adapter.Plan(req, *programs)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrToolMissing, err)
+		return fmt.Errorf("%w: %w", ErrToolMissing, err)
 	}
 	// Everything the tool will write or create must stay inside the project.
 	for _, f := range append(artifactPaths(plan.Artifacts), plan.Dirs...) {

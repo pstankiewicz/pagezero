@@ -15,7 +15,7 @@ const fakeP8 = "main {\n}\n"
 func fakeProg8(t *testing.T) Prog8 {
 	t.Helper()
 	_, tools := fakeTools(t)
-	return Prog8{Tools: ToolSource{Prog8: func() (toolchain.Prog8Tools, string) { return tools, "" }}}
+	return Prog8{Tools: ToolSource{Prog8: func() (toolchain.Prog8Tools, *toolchain.Diagnostic) { return tools, nil }}}
 }
 
 func p8Req() Request {
@@ -73,14 +73,28 @@ func TestProg8ProviderFailure(t *testing.T) {
 func TestProg8ProviderMissingTools(t *testing.T) {
 	for _, ts := range []ToolSource{
 		{},
-		{Prog8: func() (toolchain.Prog8Tools, string) { return toolchain.Prog8Tools{}, "prog8c not found" }},
-		{Prog8: func() (toolchain.Prog8Tools, string) { return toolchain.Prog8Tools{Prog8c: "/x"}, "" }},
+		{Prog8: func() (toolchain.Prog8Tools, *toolchain.Diagnostic) {
+			return toolchain.Prog8Tools{}, &toolchain.Diagnostic{Message: "prog8c not found", Key: "prog8_no_prog8c", Arg: "x"}
+		}},
+		{Prog8: func() (toolchain.Prog8Tools, *toolchain.Diagnostic) { return toolchain.Prog8Tools{Prog8c: "/x"}, nil }},
 	} {
 		_, err := Prog8{Tools: ts}.Build(context.Background(), p8Req())
 		var mt *MissingTool
 		if !errors.Is(err, ErrNoTool) || !errors.As(err, &mt) || mt.Tool != "prog8c" {
 			t.Errorf("%v", err)
 		}
+	}
+	// The key and its argument travel with the error.
+	ts := ToolSource{Prog8: func() (toolchain.Prog8Tools, *toolchain.Diagnostic) {
+		return toolchain.Prog8Tools{}, &toolchain.Diagnostic{Message: "m", Key: "prog8_bad_java", Arg: "/j"}
+	}}
+	var mt *MissingTool
+	if _, err := (Prog8{Tools: ts}).Build(context.Background(), p8Req()); !errors.As(err, &mt) || mt.Key != "prog8_bad_java" || mt.Arg != "/j" || mt.Hint != "m" {
+		t.Errorf("key: %v", err)
+	}
+	// No settings function: the program itself is the missing part.
+	if _, err := (Prog8{}).Build(context.Background(), p8Req()); !errors.As(err, &mt) || mt.Part != toolchain.PartTool {
+		t.Errorf("part: %v", err)
 	}
 }
 

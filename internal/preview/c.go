@@ -2,6 +2,7 @@ package preview
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,7 +67,12 @@ func (c C) Build(ctx context.Context, req Request) (*Listing, error) {
 func (c C) BuildWith(ctx context.Context, req Request, kind toolchain.Kind) (*Listing, error) {
 	prog := c.Tools.programs()
 	if err := toolchain.CheckCompiler(kind, prog); err != nil {
-		return nil, &MissingTool{Tool: string(kind), Hint: err.Error()}
+		mt := &MissingTool{Tool: string(kind), Hint: err.Error()}
+		var cp *toolchain.CompilerProblem
+		if errors.As(err, &cp) {
+			mt.Part = cp.Part
+		}
+		return nil, mt
 	}
 	adapter, ok := toolchain.CompilerByKind(kind)
 	if !ok {

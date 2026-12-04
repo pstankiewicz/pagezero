@@ -50,6 +50,12 @@ var (
 type MissingTool struct {
 	Tool string // "cc65", "oscar64", "llvm-mos", "prog8c"
 	Hint string // English text from the toolchain
+	// Part says which piece of the tool is missing, when the toolchain
+	// knows ("" otherwise): its program, ca65 and ld65, or the cc65 folder.
+	Part toolchain.Part
+	// Key and Arg are the i18n key and argument of a problem that has its own
+	// words (Prog8); Key is "" otherwise.
+	Key, Arg string
 }
 
 func (e *MissingTool) Error() string { return e.Tool + ": " + e.Hint }
@@ -63,8 +69,9 @@ func (e *MissingTool) Is(t error) bool { return t == ErrNoTool }
 type ToolSource struct {
 	// Programs returns the resolved C tools; nil means none.
 	Programs func() toolchain.Programs
-	// Prog8 returns the resolved Prog8 tools, or the reason they are missing.
-	Prog8 func() (toolchain.Prog8Tools, string)
+	// Prog8 returns the resolved Prog8 tools, or the problem (with its i18n Key
+	// and Arg) that says why they are missing.
+	Prog8 func() (toolchain.Prog8Tools, *toolchain.Diagnostic)
 	// Timeout and MaxOutput bound one run; zero means the defaults above.
 	Timeout   time.Duration
 	MaxOutput int

@@ -122,18 +122,16 @@ func (s *state) previewTools() preview.ToolSource {
 			}
 			return toolchain.Programs{}
 		},
-		Prog8: func() (toolchain.Prog8Tools, string) {
+		Prog8: func() (toolchain.Prog8Tools, *toolchain.Diagnostic) {
 			set, ok := settingsNow()
 			if !ok {
-				return toolchain.Prog8Tools{}, "no settings"
+				// No settings to read: the same words as an unset prog8c.
+				return toolchain.Prog8Tools{}, &toolchain.Diagnostic{Tool: "prog8c", Message: "no settings", Key: pzbuild.KeyProg8NoCompile}
 			}
 			// The project's own prog8c jar is not used here: the target is
 			// empty, so the programs come from the settings only.
 			tools, problem := pzbuild.ResolveProg8(set, nil, &project.Target{})
-			if problem != nil {
-				return tools, problem.Message
-			}
-			return tools, ""
+			return tools, problem
 		},
 	}
 }
@@ -801,11 +799,10 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 		return s.tr.T("preview_building"), dim
 	case errors.Is(p.out.Err, preview.ErrNoTool):
 		var mt *preview.MissingTool
-		tool := ""
-		if errors.As(p.out.Err, &mt) {
-			tool = mt.Tool
+		if !errors.As(p.out.Err, &mt) {
+			mt = &preview.MissingTool{}
 		}
-		return s.tr.TF("preview_no_tool", map[string]any{"Tool": tool}), errc
+		return s.missingToolText(mt), errc
 	case errors.Is(p.out.Err, toolchain.ErrTimeout):
 		return s.tr.T("preview_timeout"), errc
 	case errors.Is(p.out.Err, preview.ErrNoProgram):
@@ -865,4 +862,50 @@ func bytesText(r *preview.Row) string {
 		b.WriteByte(d[c&15])
 	}
 	return b.String()
+}
+
+// compilerProblemText words a missing C compiler (or one of its parts) found
+// in err in the UI's language. ok is false when err holds none.
+func (s *state) compilerProblemText(err error) (string, bool) {
+	var cp *toolchain.CompilerProblem
+	if !errors.As(err, &cp) {
+		return "", false
+	}
+	return s.missingToolText(&preview.MissingTool{Tool: string(cp.Kind), Part: cp.Part, Hint: cp.Msg}), true
+}
+
+// compilerErrText is the text of err, localized when it is a missing C
+// compiler.
+func (s *state) compilerErrText(err error) string {
+	if txt, ok := s.compilerProblemText(err); ok {
+		return txt
+	}
+	return err.Error()
+}
+
+// missingToolText says what is missing of a tool: its program, ca65 and ld65,
+// the cc65 folder, the KickAssembler jar, a Prog8 problem, in the UI's
+// language. Only a MissingTool the toolchain does not describe (no Part, no
+// known Key) shows its English hint; the providers make none today.
+func (s *state) missingToolText(mt *preview.MissingTool) string {
+	tool := mt.Tool
+	if mt.Part == toolchain.PartJava {
+		tool = "java"
+	}
+	data := map[string]any{"Tool": tool, "Hint": pvLine(mt.Hint)}
+	switch {
+	case mt.Key != "":
+		if txt, ok := s.keyedMessage(mt.Key, mt.Arg); ok {
+			return txt
+		}
+	case mt.Part == toolchain.PartBinutils:
+		return s.tr.TF("preview_no_binutils", data)
+	case mt.Part == toolchain.PartHome:
+		return s.tr.TF("preview_no_cc65_home", data)
+	case mt.Part == toolchain.PartJar:
+		return s.tr.TF("preview_no_kickass_jar", data)
+	case mt.Part == toolchain.PartTool, mt.Part == toolchain.PartJava, mt.Hint == "":
+		return s.tr.TF("preview_no_tool", data)
+	}
+	return s.tr.TF("preview_no_tool_hint", data)
 }

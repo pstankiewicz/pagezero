@@ -174,7 +174,7 @@ func (s *state) startJob(kind jobKind) {
 		if errors.Is(err, ide.ErrBusy) {
 			s.status = s.tr.T("status_build_busy")
 		} else {
-			s.status = s.tr.TF("status_build_error", map[string]any{"Err": err})
+			s.status = s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrText(err)})
 		}
 		return
 	}
@@ -228,7 +228,7 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindCancelled:
 		return s.tr.T("status_build_cancelled")
 	case ide.KindError:
-		return s.tr.TF("status_build_error", map[string]any{"Err": firstLine(st.Err)})
+		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
@@ -254,6 +254,15 @@ func (s *state) describe(st ide.Status) string {
 
 // firstLine is the first line of an error, bounded: errors from tools can be
 // long and have several lines, and the status bar has one.
+// compilerErrLine is the first line of err, in the UI's language when err says
+// that a C compiler or one of its parts is missing.
+func (s *state) compilerErrLine(err error) string {
+	if txt, ok := s.compilerProblemText(err); ok {
+		return txt
+	}
+	return firstLine(err)
+}
+
 func firstLine(err error) string {
 	if err == nil {
 		return ""

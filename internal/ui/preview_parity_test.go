@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/preview"
 	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
 )
 
 // test_the_provider_and_the_command, test_the_key_needs_a_c64_c_file: the
@@ -106,7 +107,7 @@ func TestParityPreviewStatusShowsErrors(t *testing.T) {
 	if !strings.Contains(got, "main.c:3: Undefined symbol: 'nope'") {
 		t.Errorf("compile error: %q", got)
 	}
-	p.out = preview.Outcome{Provider: "c", Entry: "main.c", Err: &preview.MissingTool{Tool: "cc65", Hint: "cc65 not found"}}
+	p.out = preview.Outcome{Provider: "c", Entry: "main.c", Err: &preview.MissingTool{Tool: "cc65", Part: toolchain.PartTool, Hint: "cc65 not found"}}
 	want := h.s.tr.TF("preview_no_tool", map[string]any{"Tool": "cc65"})
 	if got, _ := h.s.previewStatus(); got != want || !strings.Contains(got, "cc65") {
 		t.Errorf("no cc65: %q, want %q", got, want)

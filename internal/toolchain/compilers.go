@@ -56,25 +56,47 @@ func AvailableCompilers(p Programs) []Kind {
 // CheckCompiler reports why the C compiler k cannot run with p, or nil.
 func CheckCompiler(k Kind, p Programs) error { return checkCompiler(k, p) }
 
+// Part says which piece a CompilerProblem is about.
+type Part string
+
+// The pieces a C compiler needs.
+const (
+	PartTool     Part = "tool"     // the compiler program itself
+	PartBinutils Part = "binutils" // ca65 and ld65, which cc65 needs
+	PartHome     Part = "home"     // the cc65 data folder (CC65_HOME)
+	PartJar      Part = "jar"      // the KickAssembler jar
+	PartJava     Part = "java"     // the java program KickAssembler needs
+)
+
+// CompilerProblem is why a C compiler or an assembler cannot run. Its text is English; Part
+// lets a UI show its own words for the case.
+type CompilerProblem struct {
+	Kind Kind
+	Part Part
+	Msg  string
+}
+
+func (e *CompilerProblem) Error() string { return e.Msg }
+
 func checkCompiler(k Kind, p Programs) error {
 	switch k {
 	case CC65:
 		if p.CC65 == "" {
-			return errors.New("cc65 not found: set tools.cc65 in the settings or put cc65 in PATH")
+			return &CompilerProblem{CC65, PartTool, "cc65 not found: set tools.cc65 in the settings or put cc65 in PATH"}
 		}
 		if p.Ca65 == "" || p.Ld65 == "" {
-			return errors.New("ca65 and ld65 not found: cc65 needs them; set tools.ca65 and tools.ld65 in the settings or put them in PATH")
+			return &CompilerProblem{CC65, PartBinutils, "ca65 and ld65 not found: cc65 needs them; set tools.ca65 and tools.ld65 in the settings or put them in PATH"}
 		}
 		if p.CC65Home == "" {
-			return errors.New("cc65 data directory not found: set tools.cc65_home in the settings or CC65_HOME")
+			return &CompilerProblem{CC65, PartHome, "cc65 data directory not found: set tools.cc65_home in the settings or CC65_HOME"}
 		}
 	case LLVMMOS:
 		if p.LLVMMOS == "" {
-			return errors.New("llvm-mos not found: set tools.llvm_mos to mos-c64-clang in the settings or put mos-c64-clang in PATH")
+			return &CompilerProblem{LLVMMOS, PartTool, "llvm-mos not found: set tools.llvm_mos to mos-c64-clang in the settings or put mos-c64-clang in PATH"}
 		}
 	case Oscar64:
 		if p.Oscar64 == "" {
-			return errors.New("oscar64 not found: set tools.oscar64 in the settings or put oscar64 in PATH")
+			return &CompilerProblem{Oscar64, PartTool, "oscar64 not found: set tools.oscar64 in the settings or put oscar64 in PATH"}
 		}
 	default:
 		return fmt.Errorf("unknown C compiler %q", k)
