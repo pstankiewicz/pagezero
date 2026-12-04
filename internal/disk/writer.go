@@ -1,0 +1,315 @@
+package disk
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+)
+
+// Options describes a new disk.
+type Options struct {
+	Name   string // disk name, up to 16 characters
+	ID     string // two characters; empty means "00"
+	Tracks int    // 35 (default) or 40
+}
+
+type file struct {
+	name []byte
+	typ  FileType
+	data []byte
+}
+
+// Writer collects files and lays them out on a disk image.
+type Writer struct {
+	tracks int
+	name   []byte
+	id     []byte
+	files  []file
+}
+
+// New starts a disk.
+func New(o Options) (*Writer, error) {
+	w := &Writer{tracks: o.Tracks}
+	if w.tracks == 0 {
+		w.tracks = Tracks35
+	}
+	if w.tracks != Tracks35 && w.tracks != Tracks40 {
+		return nil, ErrBadTracks
+	}
+	var err error
+	if w.name, err = DiskName(o.Name); err != nil {
+		return nil, fmt.Errorf("disk name: %w", err)
+	}
+	id := o.ID
+	if id == "" {
+		id = "00"
+	}
+	if w.id, err = DiskID(id); err != nil {
+		return nil, fmt.Errorf("disk ID: %w", err)
+	}
+	if len(w.id) != MaxIDLen {
+		return nil, errors.New("disk ID: must be two characters")
+	}
+	return w, nil
+}
+
+// Capacity returns the number of blocks available to files (track 18 is not
+// used for file data).
+func (w *Writer) Capacity() int {
+	n := 0
+	for t := 1; t <= w.tracks; t++ {
+		if t != dirTrack {
+			n += SectorsPerTrack(t)
+		}
+	}
+	return n
+}
+
+func blocksFor(n int) int {
+	if n == 0 {
+		return 1
+	}
+	return (n + blockPayload - 1) / blockPayload
+}
+
+// Add appends a file. The data is copied when the image is made, not now, so
+// the caller must not change it until Image returns. Only PRG, SEQ, USR and
+// DEL files can be written.
+func (w *Writer) Add(name string, typ FileType, data []byte) error {
+	pn, err := FileName(name)
+	if err != nil {
+		return fmt.Errorf("file name %q: %w", name, err)
+	}
+	if typ > USR {
+		return fmt.Errorf("file type %v cannot be written", typ)
+	}
+	if len(w.files) >= MaxEntries {
+		return ErrDirFull
+	}
+	for _, f := range w.files {
+		if bytes.Equal(f.name, pn) {
+			return fmt.Errorf("%w %q", ErrDuplicate, name)
+		}
+	}
+	if len(data) > w.Capacity()*blockPayload {
+		return fmt.Errorf("%q: %w", name, ErrDiskFull)
+	}
+	w.files = append(w.files, file{name: pn, typ: typ, data: data})
+	return nil
+}
+
+// layout is the working state of the image: which sectors are used.
+type layout struct {
+	tracks int
+	img    []byte
+	used   [41][21]bool
+	free   [41]int
+}
+
+func newLayout(tracks int) *layout {
+	l := &layout{tracks: tracks}
+	l.img = make([]byte, trackStart[tracks+1]*256)
+	for t := 1; t <= tracks; t++ {
+		l.free[t] = SectorsPerTrack(t)
+	}
+	return l
+}
+
+func (l *layout) take(t, s int) {
+	if !l.used[t][s] {
+		l.used[t][s] = true
+		l.free[t]--
+	}
+}
+
+// findFree returns the first free sector at or after want on the track,
+// wrapping around; false when the track is full.
+func (l *layout) findFree(t, want int) (int, bool) {
+	n := SectorsPerTrack(t)
+	if l.free[t] == 0 {
+		return 0, false
+	}
+	for i := 0; i < n; i++ {
+		s := (want + i) % n
+		if !l.used[t][s] {
+			return s, true
+		}
+	}
+	return 0, false
+}
+
+// interleaved gives the sector the DOS tries after cur: add the interleave
+// and, when it wraps past the end of the track, subtract one more (except
+// when it lands on sector 0).
+func interleaved(cur, inter, n int) int {
+	s := cur + inter
+	if s >= n {
+		s -= n
+		if s != 0 {
+			s--
+		}
+	}
+	return s
+}
+
+// firstFree picks the start of a file: the nearest track to the directory
+// that has a free sector, below the directory track before above it.
+func (l *layout) firstFree() (t, s int, ok bool) {
+	for d := 1; d < 40; d++ {
+		for _, c := range [2]int{dirTrack - d, dirTrack + d} {
+			if c >= 1 && c <= l.tracks && l.free[c] > 0 {
+				s, ok = l.findFree(c, 0)
+				return c, s, ok
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// nextTrack gives the track after a full one: down to track 1 for tracks
+// below the directory, then up from track 19; up to the last track for tracks
+// above it, then back to track 17.
+func (l *layout) nextTrack(t int) int {
+	switch {
+	case t < dirTrack && t > 1:
+		return t - 1
+	case t == 1:
+		return dirTrack + 1
+	case t < l.tracks:
+		return t + 1
+	}
+	return dirTrack - 1
+}
+
+// nextFree continues a file chain after sector (t, s).
+func (l *layout) nextFree(t, s int) (nt, ns int, ok bool) {
+	if l.free[t] > 0 {
+		ns, ok = l.findFree(t, interleaved(s, fileInter, SectorsPerTrack(t)))
+		return t, ns, ok
+	}
+	for i := 0; i < 2*l.tracks; i++ {
+		t = l.nextTrack(t)
+		if t == dirTrack || l.free[t] == 0 {
+			continue
+		}
+		ns, ok = l.findFree(t, interleaved(s, fileInter, SectorsPerTrack(t)))
+		return t, ns, ok
+	}
+	return 0, 0, false
+}
+
+// Image lays the files out and returns the image bytes.
+func (w *Writer) Image() ([]byte, error) {
+	l := newLayout(w.tracks)
+	// Track 18 is reserved for the BAM and the directory.
+	l.take(dirTrack, 0)
+	// Directory sectors: 1, then interleave 3.
+	nDir := (len(w.files) + 7) / 8
+	if nDir == 0 {
+		nDir = 1
+	}
+	dirSecs := make([]int, 0, nDir)
+	for i := 0; i < nDir; i++ {
+		var s int
+		var ok bool
+		if i == 0 {
+			s, ok = 1, true
+		} else {
+			s, ok = l.findFree(dirTrack, interleaved(dirSecs[i-1], dirInter, SectorsPerTrack(dirTrack)))
+		}
+		if !ok {
+			return nil, ErrDirFull
+		}
+		l.take(dirTrack, s)
+		dirSecs = append(dirSecs, s)
+	}
+	// Files never use track 18.
+	reserved18 := l.free[dirTrack]
+	l.free[dirTrack] = 0
+
+	type placed struct {
+		t, s, blocks int
+	}
+	places := make([]placed, len(w.files))
+	for i, f := range w.files {
+		nb := blocksFor(len(f.data))
+		t, s, ok := l.firstFree()
+		if !ok {
+			return nil, fmt.Errorf("%q: %w", ASCII(f.name), ErrDiskFull)
+		}
+		places[i] = placed{t, s, nb}
+		pos := 0
+		for b := 0; b < nb; b++ {
+			l.take(t, s)
+			sec := l.img[sectorOffset(t, s) : sectorOffset(t, s)+256]
+			chunk := f.data[pos:min(pos+blockPayload, len(f.data))]
+			pos += len(chunk)
+			copy(sec[2:], chunk)
+			if b == nb-1 {
+				sec[0], sec[1] = 0, byte(len(chunk)+1)
+				break
+			}
+			nt, ns, ok := l.nextFree(t, s)
+			if !ok {
+				return nil, fmt.Errorf("%q: %w", ASCII(f.name), ErrDiskFull)
+			}
+			sec[0], sec[1] = byte(nt), byte(ns)
+			// Reserve the successor now so nextFree cannot return it again.
+			t, s = nt, ns
+		}
+	}
+	l.free[dirTrack] = reserved18
+
+	// Directory sectors.
+	for i, ds := range dirSecs {
+		sec := l.img[sectorOffset(dirTrack, ds) : sectorOffset(dirTrack, ds)+256]
+		if i+1 < len(dirSecs) {
+			sec[0], sec[1] = dirTrack, byte(dirSecs[i+1])
+		} else {
+			sec[0], sec[1] = 0, 0xFF
+		}
+		for e := 0; e < 8 && i*8+e < len(w.files); e++ {
+			f, p := w.files[i*8+e], places[i*8+e]
+			ent := sec[e*32 : e*32+32]
+			if e > 0 {
+				ent[0], ent[1] = 0, 0
+			}
+			ent[2] = 0x80 | byte(f.typ)
+			ent[3], ent[4] = byte(p.t), byte(p.s)
+			padName(ent[5:21], f.name)
+			ent[30], ent[31] = byte(p.blocks), byte(p.blocks>>8)
+		}
+	}
+
+	// Header and BAM.
+	bam := l.img[sectorOffset(dirTrack, 0) : sectorOffset(dirTrack, 0)+256]
+	bam[0], bam[1], bam[2] = dirTrack, 1, 'A'
+	for t := 1; t <= w.tracks; t++ {
+		off := 4 + (t-1)*4
+		if t > 35 {
+			off = bamExtOffset + (t-36)*4
+		}
+		n := SectorsPerTrack(t)
+		bam[off] = byte(l.free[t])
+		for s := 0; s < n; s++ {
+			if !l.used[t][s] {
+				bam[off+1+s/8] |= 1 << (s % 8)
+			}
+		}
+	}
+	padName(bam[0x90:0xA0], w.name)
+	bam[0xA0], bam[0xA1] = 0xA0, 0xA0
+	bam[0xA2], bam[0xA3], bam[0xA4] = w.id[0], w.id[1], 0xA0
+	bam[0xA5], bam[0xA6] = '2', 'A'
+	for i := 0xA7; i <= 0xAA; i++ {
+		bam[i] = 0xA0
+	}
+	return l.img, nil
+}
+
+func padName(dst, name []byte) {
+	n := copy(dst, name)
+	for ; n < len(dst); n++ {
+		dst[n] = 0xA0
+	}
+}

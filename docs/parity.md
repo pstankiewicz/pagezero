@@ -27,16 +27,16 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_csupport.py` | 24 | 12 | 0 | 0 | 6 | 6 |
 | `test_cview.py` | 17 | 0 | 0 | 0 | 0 | 17 |
 | `test_dbgfile.py` | 9 | 8 | 0 | 0 | 0 | 1 |
-| `test_debug_parts.py` | 7 | 6 | 0 | 0 | 0 | 1 |
+| `test_debug_parts.py` | 7 | 6 | 1 | 0 | 0 | 0 |
 | `test_debug_pro.py` | 39 | 29 | 5 | 3 | 1 | 1 |
-| `test_debugger.py` | 22 | 17 | 0 | 1 | 3 | 1 |
+| `test_debugger.py` | 22 | 17 | 1 | 1 | 3 | 0 |
 | `test_gfx_panes.py` | 10 | 7 | 1 | 1 | 1 | 0 |
 | `test_gfx_web.py` | 3 | 1 | 0 | 0 | 2 | 0 |
 | `test_gfx.py` | 18 | 17 | 0 | 0 | 1 | 0 |
 | `test_manifest.py` | 3 | 0 | 0 | 0 | 3 | 0 |
 | `test_opcodes_map.py` | 3 | 2 | 0 | 1 | 0 | 0 |
 | `test_parse.py` | 6 | 0 | 4 | 2 | 0 | 0 |
-| `test_plugin.py` | 25 | 12 | 1 | 0 | 8 | 4 |
+| `test_plugin.py` | 25 | 12 | 2 | 0 | 8 | 3 |
 | `test_real_basic.py` | 7 | 7 | 0 | 0 | 0 | 0 |
 | `test_real_ca65.py` | 7 | 4 | 0 | 0 | 1 | 2 |
 | `test_real_cc65.py` | 7 | 5 | 0 | 0 | 0 | 2 |
@@ -46,9 +46,9 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **190** | **38** | **19** | **49** | **91** |
+| **all** | **387** | **190** | **41** | **19** | **49** | **88** |
 
-Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
+Applicable tests: 338; covered: 250 (250 of 338); missing: 88.
 
 
 ## `test_assemblers.py`
@@ -305,7 +305,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_protocol_encoding` | ported | `internal/vice/binmon/protocol_test.go:TestEncodeRequestGolden`, `commands_test.go:TestRegisters` |
 | `test_client_against_a_stand_in_monitor` | ported | `internal/vice/binmon/client_test.go:TestPingResumeAndEvents` |
 | `test_sprite_bytes_and_format` | ported | `internal/gfx/models_test.go:TestSpritePlugin` |
-| `test_disk_image_command` | missing | disk images: spec replaces c1541 with a built-in .d64 writer, not built |
+| `test_disk_image_command` | ported now | `internal/disk/disk_test.go:TestPETSCIINames, TestRoundTripSizes, TestListingAgainstC1541`. The plugin checks the c1541 command line; PageZero has no c1541 step, so the test checks the names, the image and (opt-in, `PAGEZERO_VICE_TESTS=1`) that c1541 lists and reads our image |
 
 ## `test_debug_pro.py`
 
@@ -361,7 +361,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_stops_before_the_program_starts_are_ignored` | ported | `internal/debugger/session_test.go:TestAttachDiscardsStartupEvents` |
 | `test_kickassembler_cannot_debug` | differs by design | `internal/debuginfo/formats_test.go:TestKickDebugDump`. PageZero reads KickAssembler's debug dump (unverified against the real tool) |
 | `test_sprite_editor_round_trip` | ported | `internal/gfx/models_test.go:TestSpritePlugin`, `internal/ui/gfx_test.go` |
-| `test_build_disk` | missing | disk images are not built (see test_disk_image_command) |
+| `test_build_disk` | ported now | `internal/build/disk_test.go:TestBuildDisk`. The built-in writer builds the programs of a `.d64` target and writes the image; the status line is `status_build_disk` |
 | `test_the_monitor_port` | ported | `internal/vice/session_test.go (freePort, TestLaunchAndStop)`. PageZero always takes a free port |
 | `test_a_busy_monitor_port_is_reported` | not applicable | no configured monitor port |
 | `test_a_huge_listing_is_refused` | ported | `internal/debuginfo/perf_test.go:TestHugeLinesAreSkipped` |
@@ -474,7 +474,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_a_project_output_dir_falls_back_on_the_users` | not applicable | no user output dir |
 | `test_a_symbolic_link_build_folder_is_refused` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
 | `test_a_symbolic_link_output_file_is_not_written_through` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
-| `test_a_symbolic_link_d64_is_not_written_through` | missing | disk images are not built |
+| `test_a_symbolic_link_d64_is_not_written_through` | ported now | `internal/build/disk_test.go:TestBuildDiskSymlinkIsNotWrittenThrough`, plus `TestBuildDiskOutputFolderSymlinkEscapeIsRefused` and `TestBuildDiskDataFileSymlinkEscapeIsRefused` |
 | `test_kickassembler_needs_a_trusted_folder (param)` | not applicable | no trust levels; projects cannot name the jar or java |
 | `test_acme_builds_in_an_untrusted_folder` | not applicable | same |
 | `test_a_symbol_list_symlink_is_not_written_through` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused`, `internal/toolchain/parity_real_test.go:TestRealParityACMESymbolListDirective` |

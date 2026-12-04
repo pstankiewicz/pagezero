@@ -68,6 +68,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - parity with C64 Studio: the ported plugin tests must pass. That is the
     F3 gate. Work is in progress on branch `f3-parity`. The plugin repo is
     https://github.com/mstaniszczak/untitled3000-plugins;
+  - built-in `.d64` writer and reader (`internal/disk`, branch `f3-d64`): `.d64`
+    targets in `pagezero.toml` (`programs`, `files`, `disk_name`, `disk_id`,
+    `tracks`) are built by `internal/build/disk.go`, no c1541. d71, d81, t64 and
+    tap are not done; the explorer does not open a `.d64` as a folder yet;
   - zpasm memory work: merged here from branch `f3-zpasm-mem`. The `Source`
     contract says a source must not reuse the returned slice; optional `zpasm.StringSource`
     with `ReadString`, which the gutter and preview overlays implement so open
