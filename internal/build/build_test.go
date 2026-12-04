@@ -126,15 +126,17 @@ func TestBuildMissingTool(t *testing.T) {
 	}
 }
 
-func TestBuildUndetectableUsesAvailable(t *testing.T) {
-	p := newProject(t, "[[targets]]\nsources = [\"a.asm\"]\n", map[string]string{"a.asm": "  lda #1\n"})
-	if _, err := Build(context.Background(), p, "main", Options{Programs: &toolchain.Programs{}}); !errors.Is(err, ErrNoAssembler) {
-		t.Fatalf("err = %v", err)
+func TestBuildUndetectableUsesZPAsm(t *testing.T) {
+	p := newProject(t, "[[targets]]\nsources = [\"a.asm\"]\n", map[string]string{"a.asm": "* = $0801\n  lda #1\n"})
+	// With no external assembler and no hint the built-in zpasm builds.
+	res, err := Build(context.Background(), p, "main", Options{Programs: &toolchain.Programs{}})
+	if err != nil || !res.OK || res.Tool != "zpasm" {
+		t.Fatalf("err = %v, res = %+v", err, res)
 	}
-	// A settings default wins over the first available tool.
+	// A settings default wins over zpasm.
 	s := settings.Default()
 	s.Tools.DefaultAssembler = "64tass"
-	_, err := Build(context.Background(), p, "main", Options{Settings: s, Programs: &toolchain.Programs{Acme: "/x/acme"}})
+	_, err = Build(context.Background(), p, "main", Options{Settings: s, Programs: &toolchain.Programs{Acme: "/x/acme"}})
 	if !errors.Is(err, ErrToolMissing) || !strings.Contains(err.Error(), "64tass") {
 		t.Fatalf("err = %v", err)
 	}

@@ -16,7 +16,7 @@
 //	name = "main"
 //	output = "build/main.prg"      # default: build/<name>.prg
 //	language = "auto"              # auto, asm, basic, sbasic
-//	assembler = "auto"             # auto, acme, 64tass, kickass, ca65, dasm
+//	assembler = "auto"             # auto, zpasm (built in), zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm
 //	sources = ["src/main.asm"]     # link order for linking assemblers (ca65)
 //
 //	[[targets.segments]]
@@ -63,7 +63,7 @@ const (
 )
 
 // Assemblers a target may name. "auto" detects from the source.
-var Assemblers = []string{"auto", "acme", "64tass", "kickass", "ca65", "dasm"}
+var Assemblers = []string{"auto", "zpasm", "zpasm-acme", "zpasm-64tass", "acme", "64tass", "kickass", "ca65", "dasm"}
 
 // Profile names the build profiles. Only these two exist.
 const (
