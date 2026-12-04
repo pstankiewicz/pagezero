@@ -132,7 +132,13 @@ func runFake(tool string, args []string) int {
 	}
 	switch tool {
 	case "cc65":
-		writeOut(argAfter(args, "-o"), []byte("; fake cc65 output\n_main:\n\trts\n"))
+		if f := os.Getenv("FAKE_ARGS_LOG"); f != "" {
+			writeOut(f, []byte(strings.Join(args, "\n")+"\n"))
+		}
+		if os.Getenv("FAKE_WARN") != "" {
+			os.Stderr.WriteString("main.c(1): Warning: something\n")
+		}
+		writeOut(argAfter(args, "-o"),[]byte("; fake cc65 output\n_main:\n\trts\n"))
 	case "ca65":
 		writeOut(argAfter(args, "-o"), []byte("obj"))
 	case "ld65":

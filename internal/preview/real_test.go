@@ -3,6 +3,8 @@ package preview
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"pagezero/internal/settings"
@@ -99,5 +101,78 @@ func TestRealProg8(t *testing.T) {
 	}
 	if len(l.RowsOfLine("main.p8", 5)) == 0 {
 		t.Error("line 5 has no rows")
+	}
+}
+
+// Ported from the plugin's test_real_ca65.py: the pane compiles the buffer
+// with the real cc65, and shows its errors.
+
+const realPaneC = `#include <c64.h>
+#include "local.h"
+
+int main(void)
+{
+    unsigned char i;
+    for (i = 0; i < LIMIT; ++i) {
+        VIC.bordercolor = i;
+    }
+    return 0;
+}
+`
+
+func TestRealCC65PaneCompilesTheBuffer(t *testing.T) {
+	ts := realTools(t)
+	if err := toolchain.CheckCompiler(toolchain.CC65, ts.Programs()); err != nil {
+		t.Skip(err)
+	}
+	for _, opt := range []string{"none", "default", "speed"} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "local.h"), []byte("#define LIMIT 10\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		req := Request{Entry: "main.c", Files: files{"main.c": realPaneC},
+			Options: map[string]string{"root": root, "include": ".", "optimize": opt}}
+		l, err := C{Tools: ts}.BuildWith(context.Background(), req, toolchain.CC65)
+		if err != nil || l.Errors > 0 {
+			t.Fatalf("%s: %v %v", opt, err, l.Diags)
+		}
+		var border int
+		for _, r := range l.Rows {
+			if r.Kind == KindInstr && strings.Contains(strings.ToUpper(r.Text), "$D020") {
+				border++
+				if r.Line != 8 {
+					t.Errorf("%s: %q is on line %d", opt, r.Text, r.Line)
+				}
+			}
+		}
+		if border == 0 {
+			t.Errorf("%s: no write to $D020: %v", opt, instrTexts(l))
+		}
+		if len(l.Funcs) == 0 || l.Funcs[0].Bytes < 5 {
+			t.Errorf("%s: functions %+v", opt, l.Funcs)
+		}
+		for _, r := range l.Rows {
+			if r.Kind == KindInstr && (r.Cycles == 0 || r.Size == 0) {
+				t.Errorf("%s: row without a cost: %+v", opt, r)
+			}
+		}
+		if ents, _ := os.ReadDir(root); len(ents) != 1 {
+			t.Errorf("%s: the project folder was written to: %v", opt, ents)
+		}
+	}
+}
+
+func TestRealCC65PaneShowsErrors(t *testing.T) {
+	ts := realTools(t)
+	if err := toolchain.CheckCompiler(toolchain.CC65, ts.Programs()); err != nil {
+		t.Skip(err)
+	}
+	src := "int main(void)\n{\n    return nope;\n}\n"
+	l, err := C{Tools: ts}.BuildWith(context.Background(), Request{Entry: "main.c", Files: files{"main.c": src}}, toolchain.CC65)
+	if err != nil || l.Errors == 0 || len(l.Rows) != 0 {
+		t.Fatalf("%v %+v", err, l)
+	}
+	if !strings.HasPrefix(l.Diags[0], "main.c:3: ") || strings.Contains(l.Diags[0], os.TempDir()) {
+		t.Errorf("diag %q", l.Diags[0])
 	}
 }
