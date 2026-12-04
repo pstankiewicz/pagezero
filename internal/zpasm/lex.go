@@ -135,7 +135,7 @@ func estimateTokens(src string) int {
 			}
 			i--
 			word = false
-		case isLetter(c) || isDigit(c) || c == '.' || c == '$':
+		case isLetter(c) || isDigit(c) || c == '.' || c == '$' || c == '!' && i+1 < len(src) && isLetter(src[i+1]):
 			if !word {
 				n++
 			}

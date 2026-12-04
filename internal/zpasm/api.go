@@ -166,7 +166,6 @@ type Item struct {
 	// !pseudopc / .logical blocks); PAddr is where they are in memory.
 	Addr  int
 	PAddr int
-	Kind  ItemKind
 	// Bytes are the emitted bytes. The slice is shared; do not change it.
 	Bytes []byte
 	// Cycles is the base cycle count of an instruction (0 for data) and
@@ -174,12 +173,13 @@ type Item struct {
 	// indexed access crosses a page) or m6502.ExtraBranch (+1 when taken,
 	// +1 more when the target is on another page).
 	Cycles   int
-	Extra    m6502.Extra
 	Mnemonic string // upper case, for instructions
-	Opcode   byte
 	Exp      *Expansion
-
-	off, n int
+	// the small fields together, to keep the struct small: there is one
+	// Item per emitting line
+	Kind   ItemKind
+	Extra  m6502.Extra
+	Opcode byte
 }
 
 // CyclesText is the gutter text of the cycles: "4", "4+" or "2+".
