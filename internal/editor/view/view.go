@@ -110,6 +110,7 @@ type Editor struct {
 	chord    bool // Ctrl+K was pressed: the next key completes a chord
 	drag     dragMode
 	unlisten func()
+	own      int // >0 while this editor changes the buffer itself
 
 	// Set by the last layout.
 	lineH, gutterW, markW, visLines, visCols int
@@ -165,6 +166,36 @@ func (e *Editor) Close() {
 func (e *Editor) onChange(ed buffer.Edit) {
 	e.shiftFolds(ed)
 	e.mmEdited(ed)
+	if e.own == 0 {
+		e.shiftCarets(ed)
+	}
+}
+
+// shiftCarets moves the carets with a change that another view of the buffer
+// made: a caret after the change moves by its size, one inside the replaced
+// text goes to its start.
+func (e *Editor) shiftCarets(ed buffer.Edit) {
+	if ed.Deleted == 0 && ed.Added == 0 {
+		return
+	}
+	end := ed.Start + ed.Deleted
+	fix := func(p int) int {
+		switch {
+		case p <= ed.Start:
+			return p
+		case p >= end:
+			return p + ed.Added - ed.Deleted
+		default:
+			return ed.Start
+		}
+	}
+	for i := range e.carets {
+		c := &e.carets[i]
+		c.anchor, c.head = fix(c.anchor), fix(c.head)
+		c.pref = -1
+	}
+	e.normalize()
+	e.box = nil
 }
 
 // Caret returns the primary caret position as line and byte column.

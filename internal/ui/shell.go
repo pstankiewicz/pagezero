@@ -16,6 +16,7 @@ import (
 	"gioui.org/op/clip"
 
 	"pagezero/internal/editor/document"
+	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
 
@@ -377,11 +378,29 @@ func (s *state) restoreTabs(w *ide.WorkspaceState) bool {
 	}
 	s.grid.fr = min(s.grid.fr, len(s.grid.rows)-1)
 	s.grid.fc = min(s.grid.fc, len(s.grid.rows[s.grid.fr])-1)
+	// Views of the old layout that the new one does not use stop listening.
+	used := map[*view.Editor]bool{}
+	for _, g2 := range s.groups() {
+		for _, t := range g2.tabs {
+			used[t.ed] = true
+		}
+	}
+	for _, r := range old.rows {
+		for _, g2 := range r {
+			for _, t := range g2.tabs {
+				if t.ed != nil && !used[t.ed] {
+					t.ed.Close()
+				}
+			}
+		}
+	}
 	// Documents that came with the old layout and have no tab are dropped.
 	keep := s.docs[:0]
 	for _, od := range s.docs {
 		if s.tabsOf(od) > 0 {
 			keep = append(keep, od)
+		} else {
+			od.free()
 		}
 	}
 	s.docs = keep

@@ -223,6 +223,8 @@ func (e *Editor) replaceAll(rs []repl, kind buffer.Kind) {
 	}
 	before := e.selsSnapshot()
 	after := make([]buffer.Sel, len(rs))
+	e.own++
+	defer func() { e.own-- }()
 	e.Buf.BatchSel(kind, before, func() []buffer.Sel {
 		for i := len(rs) - 1; i >= 0; i-- {
 			e.rawEdit(rs[i].start, rs[i].end, rs[i].text)
@@ -248,7 +250,10 @@ func (e *Editor) replaceAll(rs []repl, kind buffer.Kind) {
 func (e *Editor) rawEdit(start, end int, text []byte) {
 	line, _ := e.Buf.LineOf(start)
 	endLine, _ := e.Buf.LineOf(end)
-	if _, err := e.Buf.Edit(start, end, text, buffer.Other); err != nil {
+	e.own++
+	_, err := e.Buf.Edit(start, end, text, buffer.Other)
+	e.own--
+	if err != nil {
 		return
 	}
 	if e.HL != nil {

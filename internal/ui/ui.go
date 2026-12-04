@@ -51,6 +51,8 @@ type Options struct {
 type openDoc struct {
 	doc *document.Document
 	ed  *view.Editor
+	// unEdit removes the breakpoint listener from the buffer.
+	unEdit func()
 
 	// The project-relative path of the document, cached for the project and
 	// the path it was computed for (see state.relPath).
@@ -303,9 +305,34 @@ func (s *state) open(path string, b *Bench) {
 func (s *state) add(d *document.Document) *openDoc {
 	od := &openDoc{doc: d, ed: view.New(d.Buf, d.HL, s.th.Shaper)}
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
-	d.Buf.SetOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
+	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
 	s.docs = append(s.docs, od)
 	return od
+}
+
+// free detaches a document that is no longer open from its buffer: the view
+// and the breakpoint listener stop following edits.
+func (od *openDoc) free() {
+	od.ed.Close()
+	if od.unEdit != nil {
+		od.unEdit()
+		od.unEdit = nil
+	}
+}
+
+// closeViews detaches every view and document from the buffers, before the
+// tabs are dropped in bulk.
+func (s *state) closeViews() {
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.ed != nil {
+				t.ed.Close()
+			}
+		}
+	}
+	for _, od := range s.docs {
+		od.free()
+	}
 }
 
 func (s *state) windowTitle() string {

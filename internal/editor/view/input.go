@@ -526,7 +526,9 @@ func (e *Editor) InsertText(s string) { e.typeText([]byte(s), buffer.Typing) }
 func (e *Editor) edit(start, end int, text []byte, kind buffer.Kind) {
 	line, _ := e.Buf.LineOf(start)
 	endLine, _ := e.Buf.LineOf(end)
+	e.own++
 	at, err := e.Buf.Edit(start, end, text, kind)
+	e.own--
 	if err != nil {
 		return
 	}
@@ -539,13 +541,19 @@ func (e *Editor) edit(start, end int, text []byte, kind buffer.Kind) {
 }
 
 func (e *Editor) undo() {
-	if at, ok := e.Buf.Undo(); ok {
+	e.own++
+	at, ok := e.Buf.Undo()
+	e.own--
+	if ok {
 		e.afterHistory(at)
 	}
 }
 
 func (e *Editor) redo() {
-	if at, ok := e.Buf.Redo(); ok {
+	e.own++
+	at, ok := e.Buf.Redo()
+	e.own--
+	if ok {
 		e.afterHistory(at)
 	}
 }

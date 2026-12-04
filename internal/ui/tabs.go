@@ -374,6 +374,7 @@ func (s *state) dropGfx(gt *gfxTab) {
 // with its last tab, and another tab becomes its main view.
 func (s *state) dropDocView(t *tab) {
 	od := t.od
+	t.ed.Close()
 	if s.tabsOf(od) > 0 {
 		if t.ed == od.ed {
 			for _, g := range s.groups() {
@@ -391,6 +392,7 @@ func (s *state) dropDocView(t *tab) {
 	if s.execDoc == od {
 		s.execDoc = nil
 	}
+	od.free()
 	for i, d := range s.docs {
 		if d == od {
 			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
@@ -486,6 +488,7 @@ func (s *state) closePath(p string) {
 	}
 	for i := 0; i < len(s.docs); i++ {
 		if d := s.docs[i]; d.doc.Path != "" && under(d.doc.Path) && s.tabsOf(d) == 0 {
+			d.free()
 			s.docs = append(s.docs[:i:i], s.docs[i+1:]...)
 			i--
 		}
@@ -516,6 +519,7 @@ func (s *state) renamePath(from, to string) {
 // closeAllTabs closes every tab, asking once about unsaved work.
 func (s *state) closeAllTabs() {
 	s.askUnsaved(func() {
+		s.closeViews()
 		for _, g := range s.groups() {
 			g.tabs = nil
 		}

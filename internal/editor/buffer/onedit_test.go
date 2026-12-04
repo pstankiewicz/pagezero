@@ -32,6 +32,7 @@ func TestOnEditReportsLines(t *testing.T) {
 		t.Fatalf("reported %+v", got)
 	}
 	for i := range want {
+		got[i].Start, got[i].Deleted, got[i].Added = 0, 0, 0 // checked in TestEditReportsBytes
 		if got[i] != want[i] {
 			t.Errorf("edit %d: %+v, want %+v", i, got[i], want[i])
 		}
@@ -42,5 +43,17 @@ func TestOnEditReportsLines(t *testing.T) {
 	b.Undo() // the deletion comes back
 	if len(got) != 1 || got[0].Inserted != 1 {
 		t.Fatalf("undo reported %+v", got)
+	}
+}
+
+func TestEditReportsBytes(t *testing.T) {
+	b := New([]byte("hello world"))
+	var got []Edit
+	b.AddOnChange(func(e Edit) { got = append(got, e) })
+	if _, err := b.Edit(6, 11, []byte("go"), Other); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Start != 6 || got[0].Deleted != 5 || got[0].Added != 2 {
+		t.Fatalf("reported %+v", got)
 	}
 }

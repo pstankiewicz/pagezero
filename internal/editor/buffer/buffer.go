@@ -308,6 +308,11 @@ type Edit struct {
 	Removed   int  // newlines in the removed text
 	Inserted  int  // newlines in the inserted text
 	LineStart bool // the change starts at the beginning of a line that it does not empty
+
+	// Start, Deleted and Added describe the change in bytes: the Deleted
+	// bytes at offset Start were replaced by Added bytes. Other views of
+	// the buffer use them to keep their carets in place.
+	Start, Deleted, Added int
 }
 
 // SetOnEdit registers f to be called after every change of the text that
@@ -357,6 +362,7 @@ func (b *Buffer) replace(start, end int, text []byte) {
 		ed.Line, ed.Col = b.LineOf(start)
 		ed.Removed = bytes.Count(b.Slice(start, end, nil), []byte{'\n'})
 		ed.Inserted = bytes.Count(text, []byte{'\n'})
+		ed.Start, ed.Deleted, ed.Added = start, end-start, len(text)
 		// Pushing a line down: text ending in a newline typed at the start of
 		// a line, with the line's own text after it.
 		ed.LineStart = ed.Col == 0 && end == start && ed.Inserted > 0 && text[len(text)-1] == '\n'

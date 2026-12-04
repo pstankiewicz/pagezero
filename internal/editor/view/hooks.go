@@ -15,10 +15,33 @@ func (e *Editor) Do(gtx layout.Context, name key.Name, mods key.Modifiers) {
 	e.command(gtx, key.Event{Name: name, Modifiers: mods, State: key.Press})
 }
 
-// Clamp keeps the caret and the selection inside the buffer. A view calls it
-// before it is laid out when another view may have shortened the text.
+// Clamp keeps every caret and selection inside the buffer and drops folds
+// that lie beyond its last line. A view calls it before it is laid out as a
+// safety net: views of a shared buffer already follow the other views' edits
+// through the buffer listener.
 func (e *Editor) Clamp() {
 	n := e.Buf.Len()
-	e.caret = min(e.caret, n)
-	e.anchor = min(e.anchor, n)
+	changed := false
+	for i := range e.carets {
+		c := &e.carets[i]
+		if c.anchor > n || c.head > n {
+			c.anchor, c.head = min(c.anchor, n), min(c.head, n)
+			c.pref = -1
+			changed = true
+		}
+	}
+	if changed {
+		e.normalize()
+		e.box = nil
+	}
+	if last := e.Buf.Lines() - 1; len(e.folds.regions) > 0 && e.folds.regions[len(e.folds.regions)-1].Start > last {
+		keep := e.folds.regions[:0]
+		for _, r := range e.folds.regions {
+			if r.Start <= last {
+				keep = append(keep, r)
+			}
+		}
+		e.folds.regions = keep
+		e.invalidateFolds()
+	}
 }
