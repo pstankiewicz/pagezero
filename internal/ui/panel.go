@@ -60,7 +60,7 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 	case "prog8_bad_jar":
 		return s.tr.TF("prog8_bad_jar", args), true
 	}
-	return "", false
+	return s.crtMessage(key, arg)
 }
 
 // problemsPanel is the bottom panel that lists the problems. It draws and

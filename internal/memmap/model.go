@@ -78,6 +78,8 @@ type Segment struct {
 
 	// Collides is set when another segment covers some of its addresses.
 	Collides bool
+	// Cart is set for an input of a cartridge (ROM of the cartridge, not RAM).
+	Cart bool
 	// UnderROM lists the IDs of the ROM areas that are visible to the CPU
 	// over this segment with the current banking (the program's bytes are in
 	// RAM underneath).
@@ -89,6 +91,12 @@ type Segment struct {
 
 // Size returns the number of bytes.
 func (s Segment) Size() uint32 { return s.End - s.Start }
+
+// CartSegment is an input of a cartridge bank.
+type CartSegment struct {
+	Bank int
+	Segment
+}
 
 // Collision is an address range covered by two segments.
 type Collision struct {

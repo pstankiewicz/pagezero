@@ -5,6 +5,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"path"
 	"strings"
 
 	"gioui.org/io/event"
@@ -40,6 +41,8 @@ type memmapUI struct {
 	port    byte
 	hasPort bool
 	bank    int
+	// cartBank is the bank of a cartridge build that the map shows.
+	cartBank int
 
 	// The visible part of the address space: [lo, hi).
 	lo, hi uint32
@@ -104,6 +107,7 @@ func (s *state) refreshMemmap() {
 	mm.built = true
 	mm.res = res
 	mm.mach = s.machineProfile()
+	mm.cartBank = 0
 	mm.m = nil
 	mm.press = memmapPress{}
 	mm.hover = -1
@@ -133,6 +137,22 @@ func (s *state) memmapInput(res *buildres.Result) memmap.Input {
 		Machine: mm.mach, Info: res.Debug,
 		LoadAddress: uint32(res.LoadAddress), Size: uint32(res.Size),
 		Port: mm.port, HasPort: true, VICBank: mm.bank,
+	}
+	if res.Cart != nil {
+		// A cartridge: its inputs at the addresses the CPU sees them, one
+		// bank at a time. The image itself is not a program in RAM.
+		in.LoadAddress, in.Size = 0, 0
+		in.CartBank = mm.cartBank
+		for _, pl := range res.Cart.Placements {
+			kind := memmap.KindCode
+			if ext := strings.ToLower(path.Ext(pl.Name)); ext != "" && ext != ".prg" {
+				kind = memmap.KindData
+			}
+			in.Cart = append(in.Cart, memmap.CartSegment{Bank: pl.Bank, Segment: memmap.Segment{
+				Name: pl.Name, Kind: kind, Start: uint32(pl.Start), End: uint32(pl.End),
+			}})
+		}
+		return in
 	}
 	if res.Debug == nil || s.ws.Project == nil {
 		return in
@@ -226,6 +246,29 @@ func (s *state) memmapStepPort() {
 	}
 	mm.hasPort = true
 	mm.port = (mm.port&^mask | (mm.port+1)&mask)
+	s.rebuildMemmapBanking()
+}
+
+// memmapStepCartBank goes to the next bank of the cartridge that holds an
+// input.
+func (s *state) memmapStepCartBank() {
+	mm := &s.mm
+	if mm.res == nil || mm.res.Cart == nil {
+		return
+	}
+	next, first := -1, -1
+	for _, pl := range mm.res.Cart.Placements {
+		if first < 0 || pl.Bank < first {
+			first = pl.Bank
+		}
+		if pl.Bank > mm.cartBank && (next < 0 || pl.Bank < next) {
+			next = pl.Bank
+		}
+	}
+	if next < 0 {
+		next = max(first, 0)
+	}
+	mm.cartBank = next
 	s.rebuildMemmapBanking()
 }
 
