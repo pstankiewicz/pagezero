@@ -94,8 +94,12 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     completion that falls back to the index, and the cc65 check on save
     (`build.CheckC`, `[lsp] check_on_save`);
   - parity with C64 Studio: the ported plugin tests must pass. That is the
-    F3 gate. Work is in progress on branch `f3-parity`. The plugin repo is
-    https://github.com/mstaniszczak/untitled3000-plugins;
+    F3 gate. `docs/parity.md` lists every plugin test with its status; none
+    is `missing` any more (branch `f3-parity2` ported the C preview tests of
+    `test_cgen.py`, `test_cview.py` and `test_real_ca65.py`). Open from that
+    work: PageZero has no trusted-folder setting, so C previews run on demand
+    only, and the panel shows no help text for cc65 runtime routines. The
+    plugin repo is https://github.com/mstaniszczak/untitled3000-plugins;
   - stepping by source line (`internal/debugger/linestep.go`, branch
     `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by
     the step commands when PC is on a line of such a file; C globals and

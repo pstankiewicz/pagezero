@@ -30,6 +30,7 @@ func TestResolve(t *testing.T) {
 		{win, `C:\Users\u\proj\src\Main.asm`, "src/Main.asm"},
 		{win, `c:/users/U/PROJ/src/Main.asm`, "src/Main.asm"}, // drive and folders fold case
 		{win, `src\Main.asm`, "src/Main.asm"},
+		{win, `C:\\Users\\u\\proj\\src\\Main.asm`, "src/Main.asm"}, // escaped backslashes
 		{win, `D:\Users\u\proj\a.asm`, ""},
 		{win, `C:\Users\u\proj\..\x.asm`, ""},
 		{win, `C:\Users\u\projx\a.asm`, ""},

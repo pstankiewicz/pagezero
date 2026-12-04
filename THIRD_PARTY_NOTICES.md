@@ -109,6 +109,16 @@ License.
   `c1541`; PageZero writes the image itself (BAM, directory, interleave and
   PETSCII names as documented for the 1541 DOS, checked against `c1541` output
   where it is installed).
+- Ported (phase F3, C preview parity): the test cases of
+  `tests/c64_asm/test_cgen.py` (the rows of a C compile with their C lines,
+  cycles, bytes and sums, the cap, the labelled long branch, the command line,
+  errors, warnings) and `test_real_ca65.py` (the pane compiles the buffer and
+  shows cc65's errors) are ported to `internal/preview/parity_test.go` and
+  `internal/preview/real_test.go`, and those of `tests/c64_asm/test_cview.py`
+  to `internal/ui/preview_parity_test.go`. The small program of the plugin's
+  tests (two functions, a loop, a header line) is rebuilt as an ld65 debug
+  file and machine code. The plugin reads cc65's assembly text; the Go code
+  does not (see `internal/preview/c.go`).
 - Ported (phase F3, C support): `internal/cheaders`. The index of the C
   headers of the toolchain (prototypes with their comments, macros and values,
   register struct layouts) is derived from `c64_asm/cheaders.py`, and its
