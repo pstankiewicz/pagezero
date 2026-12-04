@@ -30,6 +30,9 @@ func Resolve(explicit, name string) (string, error) {
 	if want == "" || strings.ContainsRune(want, 0) {
 		return "", fmt.Errorf("%w: empty name", ErrNotFound)
 	}
+	if runtime.GOOS == "windows" && isScript(want) {
+		return "", fmt.Errorf("%w: %q is a script; name the program itself", ErrNotFound, want)
+	}
 	if hasDir(want) {
 		if !filepath.IsAbs(want) {
 			return "", fmt.Errorf("%w: %q must be an absolute path or a plain program name", ErrNotFound, want)
@@ -49,6 +52,20 @@ func Resolve(explicit, name string) (string, error) {
 		}
 	}
 	return p, nil
+}
+
+// isScript reports whether p names a Windows batch file. Those run through
+// cmd.exe, which would read the command line as a shell command line, so they
+// are never started.
+func isScript(p string) bool {
+	if len(p) < 4 {
+		return false
+	}
+	switch strings.ToLower(p[len(p)-4:]) {
+	case ".bat", ".cmd":
+		return true
+	}
+	return false
 }
 
 func hasDir(p string) bool {
