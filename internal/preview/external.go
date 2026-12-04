@@ -397,6 +397,11 @@ func addWindow(ctx context.Context, l *Listing, info *debuginfo.Info, mem []byte
 			}
 		}
 		r := Row{Addr: addr, Bytes: capBytes(append([]byte(nil), in.Bytes[:in.Size]...)), Size: in.Size, Text: in.Text, File: file, Line: line}
+		if !in.Data && in.HasTarget && (in.Op.Mnemonic == "JSR" || in.Op.Mnemonic == "JMP") {
+			if n, ok := symName(info, in.Target); ok && isRuntimeName(n) {
+				r.Runtime = n
+			}
+		}
 		if in.Data {
 			r.Kind = KindData
 		} else {

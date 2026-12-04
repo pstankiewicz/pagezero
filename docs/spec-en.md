@@ -161,7 +161,9 @@ Common panel features:
 - **raster budget**: select a loop, give the number of iterations, the panel shows raster lines (63 cycles PAL, 65 NTSC, minus badlines);
 - diff between two versions or two compilers (cc65 vs oscar64 vs llvm-mos: function size and cycles side by side);
 - live compilation with debounce, only when the panel is visible, only in a trusted folder or on demand;
-- clicking an instruction sets a breakpoint at its address.
+- clicking an instruction sets a breakpoint at its address;
+- pointing at a row lights its source line in the editor, and a click on the row moves the caret there; an instruction row has a tooltip with its cycles and bytes, and for a call into the cc65 runtime library (`jsr pushax`, `jmp incsp2` ...) the name and a description of the routine;
+- for C, the optimisation level (default, none, size, speed) can be changed in the panel; it starts at the `optimize` of the target, each tab keeps its own, and it never changes the project.
 
 ## Graphics
 

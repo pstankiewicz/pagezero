@@ -104,6 +104,9 @@ type Editor struct {
 	Marks func(line int) Mark
 	// Exec is the 1-based line the debugger stopped on; 0 for none.
 	Exec int
+	// Band is a 1-based line lit by the owner (the line a row of the 6502
+	// panel under the pointer came from); 0 for none.
+	Band int
 	// Info, when set, adds the info columns to the gutter (address, cycles
 	// and bytes of assembler lines) and says what they show for a 0-based
 	// line. It runs for the visible lines on every frame, so it must be
@@ -459,6 +462,11 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		if ln+1 == e.Exec {
 			paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+		}
+		if ln+1 == e.Band {
+			c := e.Style.Selection
+			c.A /= 2
+			paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 		}
 		if e.Marks != nil {
 			e.drawMark(gtx, e.Marks(ln), ln+1 == e.Exec, y)

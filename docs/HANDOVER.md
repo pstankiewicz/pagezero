@@ -98,7 +98,9 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     is `missing` any more (branch `f3-parity2` ported the C preview tests of
     `test_cgen.py`, `test_cview.py` and `test_real_ca65.py`). Open from that
     work: PageZero has no trusted-folder setting, so C previews run on demand
-    only, and the panel shows no help text for cc65 runtime routines. The
+    only. Branch `f3-cview` added the help text for cc65 runtime routines
+    (row tooltip, `preview.RuntimeHelp`), the hover band and click to the C
+    line, and the per-tab optimisation level of the panel. The
     plugin repo is https://github.com/mstaniszczak/untitled3000-plugins;
   - stepping by source line (`internal/debugger/linestep.go`, branch
     `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by

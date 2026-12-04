@@ -21,11 +21,11 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_basic.py` | 20 | 4 | 10 | 6 | 0 | 0 |
 | `test_ca65.py` | 23 | 15 | 4 | 0 | 4 | 0 |
 | `test_cc65.py` | 20 | 8 | 6 | 1 | 5 | 0 |
-| `test_cgen.py` | 15 | 6 | 6 | 2 | 1 | 0 |
+| `test_cgen.py` | 15 | 6 | 8 | 1 | 0 | 0 |
 | `test_cheaders.py` | 7 | 0 | 7 | 0 | 0 | 0 |
 | `test_cstep.py` | 13 | 0 | 13 | 0 | 0 | 0 |
 | `test_csupport.py` | 24 | 12 | 6 | 0 | 6 | 0 |
-| `test_cview.py` | 17 | 1 | 6 | 6 | 4 | 0 |
+| `test_cview.py` | 17 | 1 | 10 | 3 | 3 | 0 |
 | `test_dbgfile.py` | 9 | 8 | 1 | 0 | 0 | 0 |
 | `test_debug_parts.py` | 7 | 6 | 1 | 0 | 0 | 0 |
 | `test_debug_pro.py` | 39 | 29 | 6 | 3 | 1 | 0 |
@@ -46,9 +46,9 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **216** | **87** | **30** | **54** | **0** |
+| **all** | **387** | **216** | **93** | **26** | **52** | **0** |
 
-Applicable tests: 333; covered: 333 (333 of 333); missing: 0.
+Applicable tests: 335; covered: 335 (335 of 335); missing: 0.
 
 
 ## `test_assemblers.py`
@@ -186,15 +186,15 @@ Applicable tests: 333; covered: 333 (333 of 333); missing: 0.
 | --- | --- | --- |
 | `test_rows_know_their_c_lines` | ported now | `internal/preview/parity_test.go:TestParityRowsKnowTheirCLines`. the rows are the disassembly of the linked program mapped by the ld65 debug file, not parsed from `cc65 -S` |
 | `test_cycles_bytes_and_sums` | ported now | `internal/preview/parity_test.go:TestParityCyclesBytesAndSums`. sums per C line and per function (`Listing.Funcs`) |
-| `test_runtime_routines` | differs by design | `internal/preview/parity_test.go:TestParityRuntimeRoutineNames`. a call into the runtime library shows the routine name from the ld65 labels; there is no help text per routine (the spec lists none) |
-| `test_runtime_help (param)` | not applicable | PageZero has no help text for cc65 runtime routines: the panel has no row tooltips and the spec does not ask for them |
+| `test_runtime_routines` | ported now | `internal/preview/parity_test.go:TestParityRuntimeRoutineNames`, `internal/ui/preview_cview_test.go:TestParityPreviewRuntimeTooltip`, `internal/preview/real_test.go:TestRealCC65RuntimeRoutines` (opt-in, real cc65). a JSR or JMP into the runtime library carries the routine name (`Row.Runtime`, from the ld65 labels: not `_name`, not an `Lxxxx` label); the row tooltip gives cycles and bytes, the routine, what it does and that its own cycles are not counted |
+| `test_runtime_help (param)` | ported now | `internal/preview/parity_test.go:TestParityRuntimeHelp` (all nine cases of the plugin and edge cases), `TestIsRuntimeName`. the table is Go data (`internal/preview/runtime.go`, attribution in `THIRD_PARTY_NOTICES.md`); the families (`incsp1` to `incsp8`, `booleq` ...) are matched by prefix and a list of suffixes, no regex. The help texts are English only, like opcode names; the tooltip's own words are in both locales |
 | `test_rows_are_capped` | ported now | `internal/preview/parity_test.go:TestParityRowsAreCapped`, `internal/preview/external_test.go:TestListingCapRows` |
 | `test_same_file` | ported | `internal/debuginfo/paths_test.go:TestResolve`. file names are resolved to project paths by the debug-file resolver, not compared one by one |
 | `test_same_file_takes_a_raw_windows_path` | ported | `internal/debuginfo/paths_test.go:TestResolve` (Windows drive-letter, escaped and UNC names), `internal/preview/external_test.go:TestPathsAreProjectRelativeOnWindows` |
 | `test_c_lines_with_a_raw_windows_path` | ported | `internal/preview/external_test.go:TestPathsAreProjectRelativeOnWindows`, `internal/debuginfo/paths_test.go:TestResolve` |
 | `test_a_labelled_long_branch_has_one_label_row` | ported now | `internal/preview/parity_test.go:TestParityLabelledLongBranchHasOneLabelRow` |
 | `test_optimisation_and_command_line` | ported now | `internal/preview/parity_test.go:TestParityOptimisationAndCommandLine`, `internal/toolchain/parity_test.go:TestParityCC65Optimisation`. named levels (none, default, size, speed) instead of free `-O` words; anything else is dropped |
-| `test_compile_reads_the_assembly` | differs by design | `internal/preview/parity_test.go:TestParityCompileWritesNothingToTheProject`, `internal/preview/external_test.go:TestCProviderCC65`. the compile reads the linked program and the debug file, not the assembly text; it runs in a private temporary folder |
+| `test_compile_reads_the_assembly` | differs by design | `internal/preview/parity_test.go:TestParityCompileWritesNothingToTheProject`, `internal/preview/external_test.go:TestCProviderCC65`. the compile reads the linked program and the debug file, not the assembly text; it runs in a private temporary folder. Kept on purpose: only the linked program has final addresses, bytes and the library's labels (the plugin's assembly has none of them, and shows cycles of text that the linker may still change), and the same path serves cc65, llvm-mos and oscar64, whose assembly differs in dialect |
 | `test_compile_errors_name_the_file` | ported now | `internal/preview/parity_test.go:TestParityCompileErrorsNameTheFile`, `internal/preview/external_test.go:TestCProviderFailureMapsDiagnostics` |
 | `test_compile_times_out` | ported | `internal/preview/external_test.go:TestCProviderTimeoutAndCancel` |
 | `test_a_cancelled_compile_is_killed` | ported | `internal/preview/external_test.go:TestCProviderTimeoutAndCancel` |
@@ -264,15 +264,15 @@ Applicable tests: 333; covered: 333 (333 of 333); missing: 0.
 | Plugin test | Status | PageZero test / reason |
 | --- | --- | --- |
 | `test_the_provider_and_the_command` | ported now | `internal/ui/preview_parity_test.go:TestParityPreviewProviderForCAndHeader`. the command is View > Toggle 6502 Preview; a header gets "no preview" |
-| `test_a_compile_fills_the_pane` | differs by design | `internal/ui/preview_parity_test.go:TestParityPreviewRequestOptions`, `internal/ui/preview_c_test.go:TestPreviewCRunsOnDemandOnly`, `internal/preview/external_test.go:TestCProviderCC65`. the panel is native: no result message, no label with the optimisation |
-| `test_the_pane_s_optimisation` | differs by design | `internal/ui/preview_parity_test.go:TestParityPreviewRequestOptions`. the optimisation is the `optimize` of the target; the panel has no choice of its own (the Compare button compares compilers) |
-| `test_a_tab_keeps_its_choice` | not applicable | the panel has no optimisation choice to keep; the target in `pagezero.toml` holds it |
+| `test_a_compile_fills_the_pane` | ported now | `internal/ui/preview_cview_test.go:TestParityPreviewCompileFillsThePane`, `internal/ui/preview_parity_test.go:TestParityPreviewRequestOptions`, `internal/ui/preview_c_test.go:TestPreviewCRunsOnDemandOnly`, `internal/preview/external_test.go:TestCProviderCC65`. the panel is native, so the checks are on its state and not on a web message: the request (compiler, level, header folders, the buffer's text), the status line names compiler, level and file (`cc65 speed`, the plugin's label), the caret line scrolls the rows (the plugin's `cursor`), the rows carry cost, line and routine, and the sums per line |
+| `test_the_pane_s_optimisation` | ported now | `internal/ui/preview_cview_test.go:TestParityPreviewOptimisationChoice`. the header button steps through the levels (default, none, size, speed) from the `optimize` of the target; the level goes into the request and only into the panel's build; a name that is not a level (`-O3; rm -rf /`, `-Oirs`) is refused. The plugin's free `-O` words are named levels here, as for the build |
+| `test_a_tab_keeps_its_choice` | ported now | `internal/ui/preview_cview_test.go:TestParityPreviewTabKeepsItsChoice`. each tab keeps its own level (`openDoc.prevOpt`); a tab that was never given one follows its target |
 | `test_a_stale_compile_is_dropped` | ported | `internal/preview/preview_test.go:TestServiceCancelsRunningBuild`, `TestServiceHideCancelsAndDropsOutcome` |
 | `test_errors_show_in_the_pane` | ported now | `internal/ui/preview_parity_test.go:TestParityPreviewStatusShowsErrors` |
 | `test_no_cc65` | ported now | `internal/ui/preview_parity_test.go:TestParityPreviewStatusShowsErrors`, `internal/preview/external_test.go:TestCProviderMissingTool` |
 | `test_programs_come_from_the_user_settings` | ported now | `internal/ui/preview_parity_test.go:TestParityPreviewProgramsComeFromTheSettings`. an unknown compiler name in a project is refused when the project loads |
-| `test_hover_and_click_go_to_the_c_line` | differs by design | `internal/ui/preview_test.go:TestPreviewPanelShowsRowsAndSyncsLines`. a click on a row moves the caret to its C line and the caret line scrolls and highlights the rows; there is no hover band in the editor |
-| `test_the_key_needs_a_c64_c_file` | differs by design | `internal/ui/preview_parity_test.go:TestParityPreviewProviderForCAndHeader`. no key context: the command works in any file and says "no preview" where no provider handles it |
+| `test_hover_and_click_go_to_the_c_line` | ported now | `internal/ui/preview_cview_test.go:TestParityPreviewHoverAndClickGoToTheCLine`, `internal/ui/preview_test.go:TestPreviewPanelShowsRowsAndSyncsLines`. pointing at a row lights its line in the editor (`view.Editor.Band`), leaving the row, the panel or hiding the panel clears it; a click moves the caret to the line; the caret line scrolls and marks the rows |
+| `test_the_key_needs_a_c64_c_file` | differs by design | `internal/ui/preview_parity_test.go:TestParityPreviewProviderForCAndHeader`. kept: the plugin has one command per language and limits the C key by a key context; View > Toggle 6502 Preview is one command for every language, so it cannot be tied to C files, and a header (or any file no provider handles) gets "no preview" where the plugin gives no key |
 | `test_the_pane_compiles_only_in_a_trusted_folder` | differs by design | `internal/ui/preview_c_test.go:TestPreviewCRunsOnDemandOnly`, `internal/preview/preview_test.go:TestServiceTrust`. PageZero has no trusted-folder setting yet: a C file compiles only on demand (Refresh) |
 | `test_trust_changed_is_followed_on_an_editor_with_trust` | not applicable | event of the Untitled 3000 editor (0.6.0 and later); PageZero has no such events |
 | `test_no_compile_without_cc65s_library_folder` | ported now | `internal/preview/parity_test.go:TestParityNoCompileWithoutCC65Home` |
