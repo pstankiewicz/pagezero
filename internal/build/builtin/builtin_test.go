@@ -80,6 +80,27 @@ func TestBASICWarningsDoNotFail(t *testing.T) {
 	}
 }
 
+// The checks beyond petcat's (basic.Lint) show up as warnings and never
+// stop a build.
+func TestBASICLintWarnings(t *testing.T) {
+	src := "10 goto 99\n20 score=1:scale=2\n30 a=total\n40 PRINT \"X\"\n"
+	p := newProject(t, "[[targets]]\nsources = [\"a.bas\"]\n", map[string]string{"a.bas": src})
+	res := buildTarget(t, p)
+	if !res.OK {
+		t.Fatalf("warnings stopped the build: %+v", res.Diagnostics)
+	}
+	lines := map[int]int{}
+	for _, d := range res.Diagnostics {
+		if d.Severity != toolchain.Warning || d.File != "a.bas" {
+			t.Errorf("diagnostic %+v", d)
+		}
+		lines[d.Line]++
+	}
+	if lines[1] != 1 || lines[2] != 3 || lines[3] != 1 || lines[4] != 1 {
+		t.Errorf("warnings per line: %v\n%+v", lines, res.Diagnostics)
+	}
+}
+
 func TestBASICOrderAndDuplicateFail(t *testing.T) {
 	src := "10 print 1\n30 print 2\n20 print 3\n30 print 4\n"
 	p := newProject(t, "[[targets]]\nsources = [\"a.bas\"]\n", map[string]string{"a.bas": src})

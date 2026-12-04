@@ -107,7 +107,11 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	rel, _ := req.Project.Rel(src)
 
 	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart})
-	for _, d := range diags {
+	// The checks beyond petcat's: a GOTO into the void, names BASIC V2 reads
+	// as one variable, keywords inside names, keywords in capitals. They are
+	// warnings, so they never stop a build.
+	lint := basic.Lint(data)
+	for _, d := range append(append([]basic.Diagnostic(nil), diags...), lint...) {
 		td := toolchain.Diagnostic{
 			File: rel, Line: d.Line + 1, Col: d.Col + 1,
 			Severity: basicSeverity(d.Severity), Message: d.Message, Tool: tool,
