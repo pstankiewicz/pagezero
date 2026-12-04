@@ -28,14 +28,15 @@ var screenshot = flag.String("screenshot", "", "write the rendered editor to thi
 
 // harness runs an editor in an input router without a window.
 type harness struct {
-	t      *testing.T
+	t      testing.TB
 	ed     *Editor
 	router input.Router
 	ops    op.Ops
 	size   image.Point
+	scale  float32 // pixels per dp and sp; 0 means 1
 }
 
-func newHarness(t *testing.T, src string) *harness {
+func newHarness(t testing.TB, src string) *harness {
 	shaper := text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), MonoFaces()...)))
 	buf := buffer.New([]byte(src))
 	h := &harness{t: t, size: image.Pt(800, 400)}
@@ -49,7 +50,7 @@ func (h *harness) frame() {
 	gtx := layout.Context{
 		Ops:         &h.ops,
 		Constraints: layout.Exact(h.size),
-		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Metric:      unit.Metric{PxPerDp: max(h.scale, 1), PxPerSp: max(h.scale, 1)},
 		Now:         time.Unix(0, 0),
 		Source:      h.router.Source(),
 	}

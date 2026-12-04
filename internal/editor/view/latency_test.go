@@ -1,0 +1,126 @@
+package view
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/editor/buffer"
+)
+
+// source1MB builds about 1 MB of assembly like tools/bench does.
+func source1MB() string {
+	var b strings.Builder
+	for i := 0; b.Len() < 1<<20; i++ {
+		switch i % 16 {
+		case 0:
+			fmt.Fprintf(&b, "routine%d:\n", i)
+		case 5:
+			fmt.Fprintf(&b, "        !byte $%02x, %%01010101, 'a', \"text %d\"\n", i%256, i)
+		case 9:
+			b.WriteString("/* a block comment\n   over two lines */\n")
+		default:
+			fmt.Fprintf(&b, "        lda table+%d,x     ; fetch entry %d\n        sta $d020\n", i%256, i)
+		}
+	}
+	return b.String()
+}
+
+// TestKeyLatency1MB measures a typed key in a 1 MB file the way tools/bench
+// does (window 1024x720 at scale 2, no GPU): input, re-colouring and layout.
+// The budget is 8 ms at the 99th percentile. Tests run in parallel with
+// those of other packages on shared machines, so the test only enforces 30 ms
+// (300 ms under the race detector) unless PAGEZERO_STRICT_LATENCY is set; the
+// numbers are logged either way.
+func TestKeyLatency1MB(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short")
+	}
+	src := source1MB()
+	for _, tc := range []struct {
+		name    string
+		minimap bool
+		carets  int
+		folds   bool
+	}{
+		{"one caret", false, 1, false},
+		{"minimap", true, 1, false},
+		{"minimap and folds", true, 1, true},
+		{"minimap and 100 carets", true, 100, false},
+		{"100 carets", false, 100, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, src)
+			h.ed.HL.LexAll(h.ed.Buf)
+			h.size.X, h.size.Y, h.scale = 2048, 1440, 2
+			h.ed.SetMinimap(tc.minimap)
+			h.ed.SetLanguage("asm")
+			if tc.folds {
+				h.ed.FoldAll()
+			}
+			mid := h.ed.Buf.Lines() / 2
+			if tc.carets == 1 {
+				h.ed.SetCaret(h.ed.Buf.LineStart(mid))
+			} else {
+				var sels []buffer.Sel
+				for i := 0; i < tc.carets; i++ {
+					// Spread around the middle, within and beyond the viewport.
+					off := h.ed.Buf.LineStart(mid + (i-tc.carets/2)*40)
+					sels = append(sels, sel(off, off))
+				}
+				h.ed.SetCarets(sels)
+			}
+			h.frame()
+			h.frame()
+			const keys = 300
+			times := make([]float64, 0, keys)
+			for i := 0; i < keys; i++ {
+				start := time.Now()
+				h.router.Queue(key.EditEvent{Text: "x"})
+				h.frame()
+				times = append(times, float64(time.Since(start))/float64(time.Millisecond))
+			}
+			sort.Float64s(times)
+			p50, p99 := times[len(times)/2], times[len(times)*99/100]
+			t.Logf("key to layout: p50 %.2f ms, p99 %.2f ms, max %.2f ms", p50, p99, times[len(times)-1])
+			limit := 30.0
+			switch {
+			case os.Getenv("PAGEZERO_STRICT_LATENCY") != "":
+				limit = 8
+			case raceEnabled:
+				limit = 300
+			}
+			if p99 > limit {
+				t.Errorf("p99 %.2f ms is over the %.0f ms budget", p99, limit)
+			}
+		})
+	}
+}
+
+// TestFirstFrame1MBWithMinimap checks that the minimap adds little to the
+// first frame of a big file: it colours only what is on screen.
+func TestFirstFrame1MBWithMinimap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short")
+	}
+	h := newHarness(t, source1MB())
+	h.size.X, h.size.Y, h.scale = 2048, 1440, 2
+	h.ed.SetMinimap(true)
+	h.ed.SetCaret(h.ed.Buf.LineStart(h.ed.Buf.Lines() - 5))
+	start := time.Now()
+	h.frame()
+	d := time.Since(start)
+	t.Logf("first frame at the end of a 1 MB file, minimap on, colouring from the start: %v", d)
+	limit := 200 * time.Millisecond
+	if raceEnabled {
+		limit *= 10
+	}
+	if d > limit {
+		t.Errorf("first frame took %v", d)
+	}
+}

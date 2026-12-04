@@ -3,6 +3,7 @@ package syntax_test
 import (
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,12 +16,18 @@ import (
 // cached highlighter gives the same tokens as a fresh one, including block
 // comments that open and close across lines.
 func TestIncrementalMatchesFull(t *testing.T) {
+	for _, every := range []int{3, 12} { // look at the text after every n-th edit, on average
+		t.Run(strconv.Itoa(every), func(t *testing.T) { incrementalMatchesFull(t, every) })
+	}
+}
+
+func incrementalMatchesFull(t *testing.T, every int) {
 	pieces := []string{"lda #1", " /* ", " */ ", "\n", "x", "; c", "\n\n", "rts"}
 	for round := 0; round < 300; round++ {
 		r := rand.New(rand.NewPCG(uint64(round), 4))
-		b := buffer.New([]byte("a\n/* b\nc */\nd\ne"))
+		b := buffer.New([]byte(strings.Repeat("a\n/* b\nc */\nd\ne\n", 4)))
 		h := syntax.NewHighlighter(asm.Lexer{})
-		for step := 0; step < 40; step++ {
+		for step := 0; step < 60; step++ {
 			start := r.IntN(b.Len() + 1)
 			end := start + r.IntN(min(b.Len()-start, 6)+1)
 			text := pieces[r.IntN(len(pieces))]
@@ -34,11 +41,17 @@ func TestIncrementalMatchesFull(t *testing.T) {
 			}
 			h.Edited(line, endLine-line, strings.Count(text, "\n"))
 
-			// Look at a random line only now and then, like a viewport.
-			if r.IntN(3) != 0 {
+			// Look at the lines only now and then, like a viewport; several
+			// edits at different places pile up in between.
+			if r.IntN(every) != 0 {
 				continue
 			}
 			fresh := syntax.NewHighlighter(asm.Lexer{})
+			// A single line first, as a viewport far from the edits asks.
+			j := r.IntN(b.Lines())
+			if got, want := h.Line(b, j, nil), fresh.Line(b, j, nil); !slices.Equal(got, want) {
+				t.Fatalf("round %d step %d: line %d alone: got %v, want %v", round, step, j, got, want)
+			}
 			for i := 0; i < b.Lines(); i++ {
 				got := h.Line(b, i, nil)
 				want := fresh.Line(b, i, nil)

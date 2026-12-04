@@ -364,6 +364,9 @@ func (b *Buffer) replace(start, end int, text []byte) {
 	b.remove(start, end)
 	b.insert(start, text)
 	b.version++
+	if len(b.pieces) > maxPieces {
+		b.compact()
+	}
 	if notify {
 		lines := ed.Removed > 0 || ed.Inserted > 0
 		if lines && b.onEdit != nil {
@@ -442,6 +445,25 @@ func (b *Buffer) insert(at int, text []byte) {
 		}
 	}
 	b.pieces = append(b.pieces, np)
+	b.recount()
+}
+
+// maxPieces is the piece count above which the table is rebuilt as one piece.
+// Lookups walk the pieces, so a long editing session (or typing at many
+// carets at once, which adds pieces at every caret) must not let them pile up.
+var maxPieces = 2048
+
+// compact rewrites the text as a single piece of the original array. Undo
+// records hold text and offsets, not pieces, so history is unaffected.
+func (b *Buffer) compact() {
+	data := b.Slice(0, b.size, make([]byte, 0, b.size))
+	b.orig, b.add = data, nil
+	b.origNL = newlines(data, 0, nil)
+	b.addNL = nil
+	b.pieces = b.pieces[:0]
+	if len(data) > 0 {
+		b.pieces = append(b.pieces, piece{src: original, start: 0, len: len(data), nl: len(b.origNL)})
+	}
 	b.recount()
 }
 

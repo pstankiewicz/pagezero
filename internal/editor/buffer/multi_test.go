@@ -2,6 +2,7 @@ package buffer
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 )
@@ -120,5 +121,32 @@ func TestCRLFKeptThroughBatch(t *testing.T) {
 	}
 	if want := "X\r\na\r\nX\r\nb\r\nX\r\nc"; out.String() != want {
 		t.Fatalf("encoded %q, want %q", out.String(), want)
+	}
+}
+
+// TestCompactionKeepsText runs the random-edit model with a tiny piece limit,
+// so the table is rebuilt over and over, and checks that the piece count stays
+// bounded.
+func TestCompactionKeepsText(t *testing.T) {
+	old := maxPieces
+	maxPieces = 6
+	defer func() { maxPieces = old }()
+	TestRandomEditsAgainstModel(t)
+
+	b := New([]byte(strings.Repeat("line\n", 1000)))
+	for i := 0; i < 3000; i++ {
+		at := (i * 37) % (b.Len() + 1)
+		b.Edit(at, at, []byte("x"), Other)
+		if len(b.pieces) > maxPieces+3 {
+			t.Fatalf("%d pieces after %d edits", len(b.pieces), i)
+		}
+	}
+	for b.Modified() {
+		if _, ok := b.Undo(); !ok {
+			break
+		}
+	}
+	if got := string(b.Bytes()); got != strings.Repeat("line\n", 1000) {
+		t.Fatal("undo after compaction did not restore the text")
 	}
 }
