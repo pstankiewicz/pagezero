@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -65,6 +66,11 @@ type Config struct {
 	Program string
 	Args    []string
 	Dir     string
+	// Trusted says that the user trusts the project folder (see
+	// settings.Trust). Without it clangd is started with its configuration
+	// files off, so a .clangd of the project (or of a folder above it) cannot
+	// add flags; see DefaultArgs. Change it with SetTrusted.
+	Trusted bool
 	// Root is the project folder, sent as the workspace root. May be empty.
 	Root string
 	// Toolchain says which compiler a file is built with; false when it is
@@ -109,11 +115,19 @@ func (c *Config) defaults() {
 // DefaultArgs returns the clangd arguments PageZero always uses: no
 // background index and no clang-tidy keep memory and CPU low, and headers are
 // never inserted behind the user's back. dbDir is the folder that holds
-// compile_commands.json.
-func DefaultArgs(dbDir string) []string {
+// compile_commands.json: clangd then takes the flags of every file from it
+// and does not look for a compile_commands.json or compile_flags.txt of the
+// project (it does so only when dbDir is not a folder, which is why an
+// untrusted folder never gets an empty name, see Manager.dbDir). In a folder
+// that is not trusted the configuration files (.clangd, and the user's
+// config.yaml) are off, as a .clangd of a project can add compiler flags.
+func DefaultArgs(dbDir string, trusted bool) []string {
 	args := []string{"--background-index=false", "--clang-tidy=false", "--header-insertion=never", "--log=error", "-j=2"}
 	if dbDir != "" {
 		args = append(args, "--compile-commands-dir="+dbDir)
+	}
+	if !trusted {
+		args = append(args, "--enable-config=false")
 	}
 	return args
 }
@@ -166,7 +180,9 @@ type doc struct {
 // Manager runs one server for the open C files of the IDE. All methods are
 // safe for use from several goroutines. Nothing runs until the first Open.
 type Manager struct {
-	cfg Config
+	cfg     Config
+	trusted atomic.Bool // Config.Trusted, changed by SetTrusted
+	emptyDB string      // a folder of ours with no database, see dbDir
 
 	mu       sync.Mutex
 	st       Status
@@ -186,7 +202,61 @@ type Manager struct {
 // NewManager returns a manager. It does nothing until Open.
 func NewManager(cfg Config) *Manager {
 	cfg.defaults()
-	return &Manager{cfg: cfg, docs: map[string]*doc{}}
+	m := &Manager{cfg: cfg, docs: map[string]*doc{}}
+	m.trusted.Store(cfg.Trusted)
+	return m
+}
+
+// SetTrusted tells the manager whether the project folder is trusted. When it
+// changes while the server runs, the server is stopped and started again with
+// the arguments for the new state, in the background; its files are sent
+// again. Nothing happens while no server runs: the next start uses the new
+// state.
+func (m *Manager) SetTrusted(t bool) {
+	if m.trusted.Swap(t) == t {
+		return
+	}
+	m.mu.Lock()
+	if m.stop == nil || m.shut {
+		m.mu.Unlock()
+		return
+	}
+	done := m.haltLocked()
+	for _, d := range m.docs {
+		d.sent = false
+	}
+	m.mu.Unlock()
+	go func() {
+		<-done
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.stop == nil && !m.shut && len(m.docs) > 0 {
+			m.startLocked()
+		}
+	}()
+}
+
+// Trusted reports the state last given to the manager.
+func (m *Manager) Trusted() bool { return m.trusted.Load() }
+
+// dbDir is the folder given to clangd as --compile-commands-dir. Without a
+// folder of our own (no user cache) an untrusted project would let clangd
+// look for the project's compile_commands.json and compile_flags.txt, so an
+// empty folder of ours stands in; it is removed by Shutdown.
+func (m *Manager) dbDir() (string, error) {
+	if m.cfg.Dir != "" || m.trusted.Load() {
+		return m.cfg.Dir, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.emptyDB == "" {
+		d, err := os.MkdirTemp("", "pagezero-clangd-")
+		if err != nil {
+			return "", err
+		}
+		m.emptyDB = d
+	}
+	return m.emptyDB, nil
 }
 
 func (m *Manager) wake() {
@@ -399,6 +469,12 @@ func (m *Manager) Shutdown() {
 	case <-done:
 	case <-time.After(4 * time.Second):
 	}
+	m.mu.Lock()
+	if m.emptyDB != "" {
+		_ = os.RemoveAll(m.emptyDB)
+		m.emptyDB = ""
+	}
+	m.mu.Unlock()
 }
 
 // startLocked starts the supervisor unless it runs.
@@ -557,7 +633,11 @@ func (m *Manager) runOnce(gen int, stop <-chan struct{}) string {
 					return nil, err
 				}
 			}
-			p, err := StartProc(m.cfg.Program, append(DefaultArgs(m.cfg.Dir), m.cfg.Args...), m.cfg.Dir)
+			db, err := m.dbDir()
+			if err != nil {
+				return nil, err
+			}
+			p, err := StartProc(m.cfg.Program, append(DefaultArgs(db, m.trusted.Load()), m.cfg.Args...), m.cfg.Dir)
 			if err != nil {
 				return nil, err
 			}

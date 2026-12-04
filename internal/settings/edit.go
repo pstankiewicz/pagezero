@@ -31,15 +31,24 @@ func SetEditorGitMarkers(path string, on bool) error {
 }
 
 func setEditorBool(path, key string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "editor", key, fmt.Sprint(on)), nil
+	})
+}
+
+// editSettingsText reads the settings file at path (empty when there is
+// none), lets f change its text and writes the result atomically. Nothing is
+// written when f fails.
+func editSettingsText(path string, f func(text string) (string, error)) error {
 	var data []byte
-	f, err := os.Open(path)
+	fh, err := os.Open(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		return fmt.Errorf("settings: %w", err)
 	default:
-		data, err = io.ReadAll(io.LimitReader(f, MaxFileSize+1))
-		f.Close()
+		data, err = io.ReadAll(io.LimitReader(fh, MaxFileSize+1))
+		fh.Close()
 		if err != nil {
 			return fmt.Errorf("settings: %w", err)
 		}
@@ -47,7 +56,10 @@ func setEditorBool(path, key string, on bool) error {
 			return fmt.Errorf("settings: %s is larger than %d bytes", path, MaxFileSize)
 		}
 	}
-	out := setTableKey(string(data), "editor", key, fmt.Sprint(on))
+	out, err := f(string(data))
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}
@@ -73,8 +85,9 @@ func setEditorBool(path, key string, on bool) error {
 }
 
 // setTableKey sets "key = value" in [table] of TOML text: it replaces the
-// line of the key if the table has one, else adds the line at the end of the
-// table, else adds the table. One pass over the lines, no pattern matching.
+// line of the key if the table has one (and the lines its array or string
+// value goes on over), else adds the line at the end of the table, else adds
+// the table. One pass over the lines, no pattern matching.
 func setTableKey(text, table, key, value string) string {
 	lines := strings.Split(text, "\n")
 	in := false
@@ -90,7 +103,9 @@ func setTableKey(text, table, key, value string) string {
 		case in && t != "":
 			name, _, ok := strings.Cut(t, "=")
 			if ok && strings.TrimSpace(name) == key {
+				end := valueEnd(lines, i)
 				lines[i] = key + " = " + value
+				lines = append(lines[:i+1], lines[end+1:]...)
 				return strings.Join(lines, "\n")
 			}
 			last = i
@@ -105,4 +120,54 @@ func setTableKey(text, table, key, value string) string {
 		out += "\n\n"
 	}
 	return out + "[" + table + "]\n" + key + " = " + value + "\n"
+}
+
+// valueEnd returns the index of the last line of the value that starts on
+// line i: that line, unless the value opens an array or a multi-line string
+// that goes on. One pass over the characters.
+func valueEnd(lines []string, i int) int {
+	depth := 0
+	var quote byte // ' or " inside a one-line string
+	multi := ""    // three quotes, inside a multi-line string
+	_, v, _ := strings.Cut(lines[i], "=")
+	for j := i; j < len(lines); j++ {
+		l := v
+		if j > i {
+			l = lines[j]
+		}
+		for k := 0; k < len(l); k++ {
+			c := l[k]
+			switch {
+			case multi != "":
+				if strings.HasPrefix(l[k:], multi) {
+					multi, k = "", k+2
+				} else if c == '\\' && multi[0] == '"' {
+					k++
+				}
+			case quote != 0:
+				if c == '\\' && quote == '"' {
+					k++
+				} else if c == quote {
+					quote = 0
+				}
+			case c == '#':
+				k = len(l)
+			case c == '"' || c == '\'':
+				if t := string([]byte{c, c, c}); strings.HasPrefix(l[k:], t) {
+					multi, k = t, k+2
+				} else {
+					quote = c
+				}
+			case c == '[':
+				depth++
+			case c == ']':
+				depth--
+			}
+		}
+		quote = 0 // a one-line string ends with its line
+		if depth <= 0 && multi == "" {
+			return j
+		}
+	}
+	return len(lines) - 1
 }

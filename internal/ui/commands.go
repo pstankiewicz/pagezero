@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
@@ -84,6 +85,9 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
+		s.askTrustToBuild()
+	}
 }
 
 // applyWorkspace is called on the UI goroutine when discovery is done.
@@ -169,7 +173,9 @@ func (s *state) startJob(kind jobKind) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug}
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug,
+		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
+	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {
 		if errors.Is(err, ide.ErrBusy) {
 			s.status = s.tr.T("status_build_busy")

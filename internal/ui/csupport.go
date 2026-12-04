@@ -358,6 +358,11 @@ func (s *state) csCheckOnSave(od *openDoc) {
 	if !c.set.LSP.CheckOnSave {
 		return
 	}
+	// The check runs cc65 on the file by itself: only in a trusted folder.
+	if !s.docTrusted(od) {
+		s.csSayOnce(s.tr.T("c_check_needs_trust"))
+		return
+	}
 	if c.checkTok == nil {
 		c.checkTok = map[string]uint64{}
 	}

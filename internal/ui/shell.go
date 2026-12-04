@@ -37,6 +37,8 @@ func (s *state) registerShellCommands() {
 	})
 	d.On(ide.CmdFileClose, s.closeActive)
 	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
+	d.On(ide.CmdTrustFolder, s.trustFolder)
+	d.On(ide.CmdUntrustFolder, s.untrustFolder)
 	d.On(ide.CmdFileExit, func() {
 		s.askUnsaved(func() {
 			if s.closeWindow != nil {

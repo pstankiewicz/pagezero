@@ -136,7 +136,7 @@ Każdy język ma ten sam poziom wsparcia: kolorowanie, diagnostyka, build jednym
 | Prog8 | `.p8` | prog8c (Java) → 64tass | nie | linie Prog8 przez listing 64tass |
 | Dane | `.bin`, `.prg`, `.koa`, `.spd`, `.ctm`, `.sid` | edytory wbudowane | tak | podgląd w pamięci VICE |
 
-Wybór kompilatora: z ustawień użytkownika albo wykrycie po treści pliku (jak w C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` z dyrektywami ca65 → ca65).
+Wybór kompilatora: z ustawień użytkownika albo wykrycie po treści pliku (jak w C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` z dyrektywami ca65 → ca65). KickAssembler może uruchamiać wtyczki Javy wskazane w źródle, więc build KickAssemblerem rusza tylko w zaufanym folderze: gdzie indziej PageZero pyta, czy zaufać folderowi i zbudować, czy anulować. Pozostałe asemblery i kompilatory nie uruchamiają kodu projektu i budują w każdym folderze. Sprawdzanie cc65 przy zapisie też działa tylko w zaufanym folderze.
 
 **zpasm** — własny asembler, bo daje to, czego zewnętrzne nie dają: przyrostowa asemblacja przy każdym naciśnięciu klawisza (adresy i cykle w rynnie bez buildu), dokładna mapa adres ↔ linia dla debuggera, rozwinięcia makr widoczne w edytorze, nielegalne opkody, wyjście `.prg`, `.bin`, etykiety VICE i plik debug. Zgodność potwierdzana testami: te same źródła przez ACME/64tass i zpasm dają identyczne bajty.
 
@@ -160,7 +160,7 @@ Wspólne funkcje panelu:
 - suma cykli i bajtów zaznaczenia (`Σ 13–16 cykli · 9 B`), także zaznaczenia w źródle wysokiego poziomu;
 - **budżet rastra**: zaznacz pętlę, podaj liczbę przebiegów, panel pokazuje linie rastra (63 cykle PAL, 65 NTSC, minus badlines);
 - diff między dwiema wersjami lub dwoma kompilatorami (cc65 vs oscar64 vs llvm-mos: rozmiar i cykle funkcji obok siebie);
-- kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie;
+- kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie. Wbudowani dostawcy (zpasm, BASIC) zawsze kompilują na żywo; ci, którzy uruchamiają kompilator (C, Prog8), robią to przy edycji i zapisie tylko w folderze, któremu użytkownik zaufał, a poza nim tylko po naciśnięciu Odśwież. Zaufane foldery to lista w własnych ustawieniach użytkownika (`[trust] folders`), ustawiana poleceniem Plik > Zaufaj folderowi projektu po potwierdzeniu; zaufanie obejmuje folder ze wszystkim pod nim, a plik projektu nigdy nie może sam sobie zaufać;
 - kliknięcie instrukcji ustawia breakpoint na jej adresie.
 
 ## Grafika

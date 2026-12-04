@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sort"
 	"sync/atomic"
+	"time"
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
@@ -30,10 +31,14 @@ type lspState struct {
 	// mk makes the manager; nil means ide.NewClangd. Tests replace it.
 	mk func(settings.Settings, ide.Workspace, func()) (*lsp.Manager, error)
 
-	mgr     *lsp.Manager
-	tried   bool // a manager was tried for the current workspace
-	forRoot string
-	forProj *project.Project
+	mgr *lsp.Manager
+	// A change of trust of the shown file's folder waits for lspTrustDebounce.
+	trustPend  bool
+	trustWant  bool
+	trustSince time.Time
+	tried      bool // a manager was tried for the current workspace
+	forRoot    string
+	forProj    *project.Project
 
 	docs    map[*openDoc]*lspDoc
 	diagSeq uint64
@@ -102,6 +107,8 @@ func (s *state) lspEnsure() bool {
 		}
 		return false
 	}
+	t, _ := s.lspTrusted()
+	m.SetTrusted(t)
 	l.set, l.mgr = set, m
 	return true
 }
@@ -124,6 +131,9 @@ func (s *state) lspPoll() {
 	l := &s.lsp
 	if (l.mgr != nil || l.tried) && (l.forRoot != s.ws.Root || l.forProj != s.ws.Project) {
 		s.lspReset()
+	}
+	if l.mgr != nil {
+		s.lspFollowTrust() // restarts the server when the trust changed
 	}
 	for _, od := range s.docs {
 		path := od.doc.Path

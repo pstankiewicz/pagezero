@@ -70,7 +70,11 @@ const (
 	CmdFileSaveAll    Command = "file.saveAll"
 	CmdFileClose      Command = "file.close"
 	CmdFileCloseAll   Command = "file.closeAll"
-	CmdFileExit       Command = "file.exit"
+	// CmdTrustFolder and CmdUntrustFolder add the project folder to the
+	// user's trusted folders and take it off (see settings.Trust).
+	CmdTrustFolder   Command = "project.trust"
+	CmdUntrustFolder Command = "project.untrust"
+	CmdFileExit      Command = "file.exit"
 
 	// The Edit and Selection menus act on the focused editor.
 	CmdEditUndo      Command = "edit.undo"
@@ -136,7 +140,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,

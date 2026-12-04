@@ -100,6 +100,11 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code
 	case ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
 		return s.fgroup().cur() != nil
+	case ide.CmdTrustFolder:
+		d := s.trustTarget()
+		return d != "" && s.trustedBy(d) == ""
+	case ide.CmdUntrustFolder:
+		return s.trustedBy(s.trustTarget()) != ""
 	case ide.CmdFileSaveAll:
 		return len(s.unsavedNames()) > 0
 	case ide.CmdViewSplitRight:
@@ -164,7 +169,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
-				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem, cmds(ide.CmdFileExit))
+				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
+				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem, cmds(ide.CmdFileExit))
 		}},
 		{s.tr.T("menu_edit"), func() []menuItem {
 			return cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste)

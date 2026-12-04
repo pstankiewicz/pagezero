@@ -45,9 +45,9 @@ type Config struct {
 //     result thrown away; requests that arrive meanwhile are merged into
 //     the last one.
 //
-// PageZero has no notion of a trusted folder yet; until it has, the owner of
-// the Service leaves trusted false, so only on-demand builds run external
-// tools.
+// The owner of the Service tells it whether the folder of the file shown is
+// trusted (a list in the user's settings, see settings.Trust); until it does,
+// trusted is false and only on-demand builds run external tools.
 type Service struct {
 	providers []Provider
 	debounce  time.Duration
@@ -121,11 +121,17 @@ func (s *Service) Visible() bool {
 	return s.visible
 }
 
-// SetTrusted says whether the folder is trusted to run external tools.
+// SetTrusted says whether the folder is trusted to run external tools. Losing
+// the trust stops what is waiting or running at once; the owner asks again for
+// what it wants shown. Gaining it builds nothing by itself either: the owner
+// calls Refresh, and only a visible panel builds.
 func (s *Service) SetTrusted(t bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.trusted && !t {
+		s.stopLocked()
+	}
 	s.trusted = t
-	s.mu.Unlock()
 }
 
 // Close stops the service for good.

@@ -30,6 +30,10 @@ var (
 	ErrNoCompiler  = errors.New("no compiler is available for this language")
 	ErrToolMissing = errors.New("assembler is not available")
 	ErrNoAssembler = errors.New("cannot tell which assembler to use")
+	// ErrNeedsTrust means the build was not started: KickAssembler runs the
+	// Java plugins a source names, so it builds only in a folder the user
+	// trusts (Options.Trusted).
+	ErrNeedsTrust = errors.New("KickAssembler can run code from the project and this folder is not trusted")
 	// ErrCompilerMissing means the chosen C compiler is not installed (or not
 	// set in the settings).
 	ErrCompilerMissing = errors.New("C compiler is not available")
@@ -74,6 +78,11 @@ type Options struct {
 	Timeout time.Duration
 	// Compilers are the built-in compilers by language.
 	Compilers map[project.Language]Compiler
+	// Trusted says that the user trusts the project folder (see
+	// settings.Trust). Without it a build that can run code from the project,
+	// KickAssembler's, is refused with ErrNeedsTrust. The other assemblers
+	// and compilers do not run the project's code and are not gated.
+	Trusted bool
 	// Programs overrides the programs resolved from Settings (for tests).
 	Programs *toolchain.Programs
 	// Prog8Tools overrides the programs of a Prog8 build (for tests).
@@ -321,6 +330,9 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	kind, err := chooseAssembler(t, sources[0], opts.Settings, *programs)
 	if err != nil {
 		return err
+	}
+	if kind == toolchain.KickAss && !opts.Trusted {
+		return ErrNeedsTrust
 	}
 	if kind.IsBuiltin() {
 		return buildZPAsm(ctx, p, kind, t, sources, output, defines, res)

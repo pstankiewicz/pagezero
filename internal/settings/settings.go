@@ -174,6 +174,9 @@ type Settings struct {
 	Debug    Debug    `toml:"debug"`
 	Editor   Editor   `toml:"editor"`
 	LSP      LSP      `toml:"lsp"`
+	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
+	// a user setting only: a project file cannot name it.
+	Trust Trust `toml:"trust"`
 	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
 	Vice map[string]string `toml:"vice"`
 }
@@ -268,6 +271,9 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
+	}
+	if err := s.Trust.validate(); err != nil {
+		return err
 	}
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,

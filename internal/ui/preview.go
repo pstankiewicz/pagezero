@@ -156,8 +156,26 @@ func (s *state) togglePreview() {
 		p.iter.SetText("1")
 		p.selA, p.selB, p.caretLine = -1, -1, -1
 	}
+	s.reloadTrust() // the file may have changed since the panel was last shown
 	p.svc.SetVisible(true)
 	p.seenDoc = nil // build now
+}
+
+// previewSaved follows a save while the panel is shown: the listing of the
+// file on screen is built again after the debounce time, as a saved file may
+// be one the shown one includes. In a folder that is not trusted a compiler
+// does not run (see preview.Service.AutoBuilds).
+func (s *state) previewSaved() {
+	p := &s.prev
+	od := s.cur
+	if !p.visible || p.svc == nil || od == nil {
+		return
+	}
+	entry := s.previewEntry(od)
+	if entry == "" || p.cmp || !p.svc.AutoBuilds(entry) {
+		return
+	}
+	p.svc.Changed(s.previewRequest(od, entry))
 }
 
 // previewEntry names the file of a document for the providers: its project
@@ -374,6 +392,9 @@ func (s *state) previewSync() {
 	ver := od.doc.Buf.Version()
 	if od != p.seenDoc || ver != p.seenVer {
 		changedFile := od != p.seenDoc
+		if changedFile {
+			p.svc.SetTrusted(s.docTrusted(od))
+		}
 		p.seenDoc, p.seenVer = od, ver
 		req := s.previewRequest(od, entry)
 		auto := p.svc.AutoBuilds(entry)

@@ -136,7 +136,7 @@ Every language has the same level of support: highlighting, diagnostics, one-key
 | Prog8 | `.p8` | prog8c (Java) → 64tass | no | Prog8 lines via the 64tass listing |
 | Data | `.bin`, `.prg`, `.koa`, `.spd`, `.ctm`, `.sid` | built-in editors | yes | preview in VICE memory |
 
-Compiler choice: from user settings or detected from the file contents (as in C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` with ca65 directives → ca65).
+Compiler choice: from user settings or detected from the file contents (as in C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` with ca65 directives → ca65). KickAssembler can run Java plugins named by a source, so a KickAssembler build starts only in a trusted folder: elsewhere PageZero asks whether to trust the folder and build, or cancel. The other assemblers and compilers run no code of the project and build anywhere. The cc65 check on save also runs only in a trusted folder.
 
 **zpasm** — our own assembler, because it gives what external ones do not: incremental assembly on every keypress (addresses and cycles in the gutter without a build), an exact address ↔ line map for the debugger, macro expansions visible in the editor, illegal opcodes, `.prg` and `.bin` output, VICE labels and a debug file. Compatibility is confirmed by tests: the same sources through ACME/64tass and zpasm give identical bytes.
 
@@ -160,7 +160,7 @@ Common panel features:
 - sum of cycles and bytes of the selection (`Σ 13–16 cycles · 9 B`), also for a selection in the high-level source;
 - **raster budget**: select a loop, give the number of iterations, the panel shows raster lines (63 cycles PAL, 65 NTSC, minus badlines);
 - diff between two versions or two compilers (cc65 vs oscar64 vs llvm-mos: function size and cycles side by side);
-- live compilation with debounce, only when the panel is visible, only in a trusted folder or on demand;
+- live compilation with debounce, only when the panel is visible, only in a trusted folder or on demand. Built-in providers (zpasm, BASIC) always compile live; the ones that start a compiler (C, Prog8) do so on edits and on save only in a folder the user trusts, and elsewhere only when Refresh is pressed. Trusted folders are a list in the user's own settings (`[trust] folders`), set with File > Trust Project Folder after a confirmation; a folder is trusted with everything below it, and a project file can never trust itself;
 - clicking an instruction sets a breakpoint at its address.
 
 ## Graphics
