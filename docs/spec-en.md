@@ -1,0 +1,321 @@
+English translation of docs/spec-pl.md. The Polish file is the original; keep both in sync.
+
+# PageZero — an IDE for the Commodore 64
+
+Final version 1.0 · 2026-12-03 · source: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
+
+PageZero is a standalone IDE for the C64 only: a single native executable, startup under 300 ms, and inside it everything from BASIC V2 to C, graphics, SID and a VICE-based debugger. The specification builds on what already works in the C64 Studio plugin (c64\_asm) for Untitled 3000, and describes the target product without a host editor. This is the final version 1.0: all decisions are closed except two points at the end of the document (the name check, the cost of live memory preview).
+
+## Name and principles
+
+**PageZero** — page zero (zero page) is the fastest memory of the 6502: 256 bytes, addressing one cycle shorter. The name says what the IDE is meant to do: little space, lots of speed, close to the hardware. Tagline: *"Everything for the C64. Nothing else."*
+
+Alternatives in case of a name collision: **Breadbox** (nickname of the C64), **VICinity** (VIC-II + neighbourhood), **Jiffy** (1/60 s of the KERNAL clock; beware of the JiffyDOS trademark).
+
+Hard lightness budgets (measured in CI on every commit, a regression = a red build):
+
+| Measure | Budget |
+| --- | --- |
+| Cold start to an editable window | < 300 ms |
+| RAM with no project / with a 50-file project | < 60 MB / < 120 MB |
+| Installer size (without VICE and compilers) | < 25 MB |
+| Key → pixel latency | < 8 ms (1 frame at 120 Hz) |
+| Opening a 1 MB file (generated data) | < 100 ms, full highlighting |
+| CPU when idle | 0 % (no render loop without events) |
+
+Design principles:
+
+- **One native binary**, no Electron, no browser, no Python at runtime. macOS, Windows, Linux.
+- **Always offline**: help, memory map, opcodes, KERNAL documentation built in.
+- **Everything built in that can be done well in-house**: BASIC tokenizer, 6502 assembler, graphics converters, disk images. External tools (VICE, cc65, KickAssembler, Prog8, oscar64) only where writing our own makes no sense.
+- **External programs only from user settings**, never from the project file (a rule from C64 Studio: the project does not choose the program, its arguments or the output location).
+- **Heavy work off the UI thread**, debounce with a stale-view check, size limits everywhere.
+- **No telemetry.** No accounts. No background updates without consent.
+- **English as the base language, with localization**: interface, messages, help, documentation, command and setting names in English. Translations in TOML files (go-i18n), compiled into the executable via `embed`. Polish localization shipped from the first release. Language taken from the system, with a manual choice in settings. Command and setting key identifiers are not translated, so shortcuts and configuration files work in every language. CI detects missing and unused translation keys.
+
+## Architecture
+
+Everything PageZero does itself runs in a single process; VICE, compilers and clangd are separate processes behind a narrow boundary (TCP, stdio), so when one of them hangs the result is a message, not the IDE closing.
+
+_Architecture diagram: in the source document (link above). One PageZero process (UI: editor, graphics, debugger, SID; core: project and build, languages, zpasm and BASIC, debug info) ↔ separate processes: VICE (binary monitor over TCP 127.0.0.1), compilers, clangd (LSP), Ultimate 64 (HTTP on the LAN)._
+
+Core modules are separate Go packages (`internal/m6502`, `internal/lang/…`, `internal/gfx`, `internal/vice`, `internal/debuginfo`, `internal/sid`), tested without a GUI; the UI only calls them.
+
+## Technology stack
+
+Go + Gio. Go is closer to the author, compiles in seconds and produces a single executable on Windows, Linux and macOS. Rust wins in only two places (more mature GUI, no GC for audio) and neither of those drawbacks is big, so we choose Go.
+
+| Criterion | Go | Rust | Result |
+| --- | --- | --- | --- |
+| Familiarity with the language | closer to the author | weaker | Go (most important for a large one-person project) |
+| GUI | Gio v0.10: immediate mode, GPU, Windows/macOS/Linux, IME, actively developed | egui: more ready-made widgets and users | Rust slightly; we write the code editor ourselves in both anyway |
+| Live SID audio | GC with short pauses: 20–40 ms audio buffer instead of a few ms | no GC | Rust slightly; with a buffer, no difference for an IDE |
+| C/C++ libraries (reSIDfp) | cgo | crate `cc` | tie: both need a C++ compiler on every platform |
+| Compile time | seconds | minutes for a large project | Go |
+| Concurrency (VICE, builds, LSP) | goroutines and channels | async or threads | Go slightly |
+| Safe regex | `regexp` (RE2, linear) in the standard library | crate `regex` | tie |
+
+| Layer | Choice | Notes |
+| --- | --- | --- |
+| Language | Go (current stable version, pinned in `go.mod`) | one module, packages in `internal/` |
+| GUI | Gio (`gioui.org`): Direct3D 11 on Windows, Metal on macOS, Vulkan/OpenGL on Linux | draws only on events; Windows without cgo, macOS and Linux with cgo |
+| Text buffer | own piece table + own editor widget | Gio's built-in `widget.Editor` is too weak for an IDE |
+| Highlighting | hand-written incremental lexers per language (as in C64 Studio) | no tree-sitter, to avoid adding cgo; C semantics come from clangd |
+| C: semantics | LSP client for clangd (optional) | completion and errors without our own C frontend |
+| Audio | oto v3 | Windows and macOS without cgo, Linux via ALSA (cgo) |
+| SID | reSIDfp via cgo, behind a thin C interface | most faithful 6581/8580 emulation |
+| VICE | external process, binary monitor over TCP 127.0.0.1 | proven in C64 Studio |
+| Configuration | TOML: user + project | project has no right to choose programs |
+| Localization | go-i18n, TOML files per language in `embed.FS` | see the language principle |
+| User scripts | gopher-lua (pure Go, sandbox), later phase | no cgo |
+| Tests | `go test`, golden files, Gio UI tests rendered without a window, tests with real tools skipped when the tools are missing | same discipline as in the plugin |
+
+**Three platforms are a requirement, not a goal.** Everything compiles and runs on Windows, Linux and macOS (amd64 and arm64):
+
+- CI builds and tests every commit on native runners of the three systems (no cgo cross-compilation); a red system blocks the merge.
+- A feature that does not work on one of the systems does not enter the release.
+- Paths only via `path/filepath`, CRLF, case-insensitive file names on Windows and macOS, `x64sc.exe` on Windows.
+- Packages: `.zip` and an installer on Windows, a signed and notarized `.dmg` on macOS, AppImage, `.tar.gz` and `.deb` on Linux.
+
+Processes: the IDE (UI + core, work in goroutines), VICE (a separate process), optionally clangd. A crash of VICE or clangd does not take down the IDE.
+
+## Text editor
+
+A single editor core handles every language; languages add only a lexer, analysis and actions. No limit of 8 highlight slots as in Untitled 3000: decorations are our own and unlimited.
+
+- **Basics**: multiple carets, column selection, unlimited undo with grouping, find/replace with regex (safe engine: Go's `regexp`, RE2, linear), block folding, minimap, 2×2 split view, tabs, session restored after restart.
+- **Gutter** with columns: line number, 6502 cycles (`4`, `4+`, `2+`), bytes, address from the listing, breakpoint (dot; diamond when conditional), change marker relative to git.
+- **Inlay hints**: address under a label, size of a data block, colour name at `poke 53280,`, value of a constant, short name of a BASIC variable (`score` → `SC`).
+- **Hover** as in C64 Studio: opcode with all addressing modes and flags, number in hex/dec/bin with the C64 memory map, BASIC keyword with its token, PETSCII control code.
+- **Navigation**: go to definition (F12), references (Shift+F12), file and project symbols (Ctrl+T), go to address (`$c000` → source line), go to BASIC line.
+- **Completion**: instructions, directives of the selected assembler, project labels, BASIC keywords and control codes (`{` in a string), I/O registers by name (`VIC_BORDER`).
+- **Live diagnostics** (squiggle, F8, Problems panel): compiler errors + own checks (e.g. BASIC: GOTO into the void, variables colliding on 2 letters, keyword inside a name).
+- **Font and characters**: built-in C64-style font (our own, not from ROM) as an option; graphic PETSCII in strings shown as glyphs, entered via the palette or CBM/Shift shortcuts.
+- **Formatting**: auto-indent, assembler column alignment (label / instruction / operand / comment), structured BASIC formatter.
+- **Command palette** (Ctrl+Shift+P) and fully remappable shortcuts; VS Code / JetBrains key presets.
+
+### IDE window
+
+The window shell is drawn by Gio, so it looks and works the same on all three systems.
+
+- **Project explorer**: the project folder tree in the left bar (toggled with Ctrl+B), with a draggable separator. Folders first, case-insensitive names, folder contents loaded only on expansion (startup does not walk the whole tree). Hidden and output folders (`.git`, the `build` directory) greyed out or skipped. Arrows, Enter, Left/Right; context menu: new file, new folder, rename, delete (to the system trash, or after confirmation when that is not possible), reveal in Finder/Explorer. Refreshed on focus regain and after a build, with no polling in a loop. Paths never leave the project folder.
+- **Menu bar** in the window, drawn by Gio on all systems: File, Edit, Selection, View, Go, Build, Debug, Tools, Help. Every item is a command from the command registry, with the shortcut from the active keymap; unavailable items are greyed out. Mouse and keyboard operation (Alt or F10, arrows, Enter, Esc).
+- **Native file and folder pickers** (Open file, Open folder, Save as); recently opened files and folders in the File submenu.
+- **Tabs**: one per document (with undo history preserved), with a change marker, a close button, closing with the middle mouse button, Ctrl+Tab and Ctrl+Shift+Tab, closing with a save prompt. Graphics editors are tabs like files.
+- **2×2 split**: up to four groups, each with its own tabs; the same document can be in two groups (shared buffer, separate view and caret).
+- **Command palette** (Ctrl+Shift+P): fuzzy search across all commands with shortcuts; Ctrl+P opens a project file by name (index built lazily, off the UI thread).
+- **Session** (open tabs, active one, split, bar width and visibility, expanded folders) saved in the user's configuration directory and restored on startup; missing files are skipped.
+- **Keymaps**: VS Code by default, JetBrains preset, custom changes in the `keymap.toml` file next to the settings.
+
+### Vim mode
+
+By default the editor works like a modern IDE (VS Code-style shortcuts). Vim mode is an option for those who prefer to work in Vim: enabled with a single setting or `:set vim`, full-fledged rather than a handful of shortcuts.
+
+- **Modes**: normal, insert, replace, visual, visual line, visual block, command line, operator-pending. The mode is visible in the status bar and in the cursor shape.
+- **Motions and text objects**: `w b e W B E`, `f t F T ; ,`, `%`, `gg G`, `{ }`, `H M L`, `*` `#`, `iw aw i" a( it`…, counts (`3dw`), operators `d c y > < = g~ gu gU`, repeat `.`.
+- **Registers, macros, marks**: named and numbered registers, `"+` as the system clipboard, macros `q`/`@`, marks `m`/`'`, jumps `Ctrl-O` / `Ctrl-I`.
+- **Search and replace**: `/` `?` `n N`, `:s` and `:%s` with flags `g c i`, `:g` / `:v`. A linear regex engine, as in ordinary search.
+- **Ex commands mapped to the IDE**: `:w :q :e :sp :vs :bn`, as well as `:build`, `:run`, `:debug`, `:renumber`, `:dis $c000` etc. Every command from the palette is available as `:name`.
+- **C64-specific objects**: `il` / `al` (BASIC line with its number), `ib` (`!byte` data block), `]l` / `[l` (next/previous label), `gd` (definition), `K` (help for the word under the cursor), `Ctrl-A` / `Ctrl-X` on `$hex` and `%bin` numbers.
+- **Configuration**: `~/.config/pagezero/vim.toml` with `map` / `noremap` / `set` and a leader key. Optional import of a `.vimrc` subset (only mappings and options, no Vimscript).
+- **Cooperation with the rest of the IDE**: multiple carets from visual block mode, relative line numbers next to the cycles column, `hjkl` in graphics editors and in the memory view (optional).
+- **Own implementation**, without Neovim as a background process: it preserves the lightness budgets and responds without delay. Compatibility is checked with a key → buffer state test suite.
+
+## Languages and compilers
+
+Every language has the same level of support: highlighting, diagnostics, one-key build, source-level debugging and a 6502 preview. Built-in tools work without installing anything.
+
+| Language | Files | Toolchain | Built in | Source-level debugging |
+| --- | --- | --- | --- | --- |
+| BASIC V2 | `.bas` (petcat text) | own tokenizer (byte for byte identical to `petcat -w2`), detokenizer, renumber | yes | BASIC lines, variables, errors (`?SYNTAX ERROR`) |
+| Structured BASIC | `.sbas` | own compiler → numbered BASIC V2 | yes | source line ↔ BASIC line, long names ↔ 2-letter names |
+| Simons' BASIC, TSB | `.sbs`, `.tsb` or the `#dialect` directive | own tokenizer with the dialect's token table ($64 xx for Simons') | yes | like BASIC V2 + dialect words in help |
+| BASIC 3.5 / 7.0 (words) | `#dialect` directive | only as syntax for porting C16/C128 code | yes | no (target: C64) |
+| 6502 assembler | `.asm`, `.s`, `.a`, `.tas` | built-in **zpasm** (ACME and 64tass syntax), external: ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm | lines, labels, macros expanded in the preview |
+| C | `.c`, `.h` | cc65 (C89+), llvm-mos (C99/C23, C++), oscar64 (C99, strong C64-specific optimizations) | no | lines, globals; locals where the compiler provides DWARF/dbg |
+| Prog8 | `.p8` | prog8c (Java) → 64tass | no | Prog8 lines via the 64tass listing |
+| Data | `.bin`, `.prg`, `.koa`, `.spd`, `.ctm`, `.sid` | built-in editors | yes | preview in VICE memory |
+
+Compiler choice: from user settings or detected from the file contents (as in C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` with ca65 directives → ca65).
+
+**zpasm** — our own assembler, because it gives what external ones do not: incremental assembly on every keypress (addresses and cycles in the gutter without a build), an exact address ↔ line map for the debugger, macro expansions visible in the editor, illegal opcodes, `.prg` and `.bin` output, VICE labels and a debug file. Compatibility is confirmed by tests: the same sources through ACME/64tass and zpasm give identical bytes.
+
+**Structured BASIC** (an extension of the one in C64 Studio): labels instead of line numbers, indentation, `if … then … else … end if`, `do … loop until`, `while … wend`, `for` with a block, `sub name(…)` → `GOSUB` with passing via variables, `const`, long names mapped to unique 2-letter ones, `include`, `asm … end asm` (a machine-code insert with SYS), `data` with a label and `restore label` (emulated via a DATA pointer). The result is plain numbered BASIC V2 that can be pasted onto a real C64.
+
+## 6502 preview
+
+Every source file has a **6502** panel next to it: the machine code that results from it, with cycles, bytes and synchronized line highlighting in both directions. This generalizes the 6502 Code panel from C64 Studio to all languages.
+
+| Source | What the panel shows | From where |
+| --- | --- | --- |
+| C | assembly generated by the compiler, C line ↔ instruction block, local labels, long jumps | cc65 `-S` + dbg file; llvm-mos `-S` + DWARF; oscar64 `-g` listing |
+| Prog8 | generated 64tass code with `.p8` lines | prog8c output |
+| Assembler | after expansion of macros, `!for` loops and conditions; final addresses | zpasm (live) |
+| Structured BASIC | generated numbered BASIC V2 (already in C64 Studio) | `.sbas` compiler |
+| BASIC V2 / dialects | line token bytes (`$99` PRINT …), link pointers, program size | tokenizer |
+| BASIC → 6502 (compilation preview) | readable assembly from the BASIC compiler, BASIC line ↔ block, ROM routine calls | MOSpeed (external, Java); our own zpbc later, if MOSpeed is not enough |
+
+Common panel features:
+
+- sum of cycles and bytes of the selection (`Σ 13–16 cycles · 9 B`), also for a selection in the high-level source;
+- **raster budget**: select a loop, give the number of iterations, the panel shows raster lines (63 cycles PAL, 65 NTSC, minus badlines);
+- diff between two versions or two compilers (cc65 vs oscar64 vs llvm-mos: function size and cycles side by side);
+- live compilation with debounce, only when the panel is visible, only in a trusted folder or on demand;
+- clicking an instruction sets a breakpoint at its address.
+
+## Graphics
+
+A single drawing engine handles every VIC-II mode with its real colour restrictions: the editor will not let you draw something the C64 cannot display, and shows colour conflicts in a cell in red.
+
+| Mode / resource | Resolution and colours | Input/output formats |
+| --- | --- | --- |
+| Standard text (PETSCII) | 40×25 characters, colour per character, global background | `.petmate`, `.c`, `.bin`, asm/C/BASIC DATA source |
+| Multicolor text | 4×8 double pixels, 3 global + 1 per character (character colour 8–15 enables MC, gives colour 0–7) | as above |
+| ECM (extended background) | 64 characters, 4 background colours | as above |
+| Hires bitmap | 320×200, 2 colours per 8×8 cell | Art Studio `.art`/`.hpi`, `.bin`, PNG |
+| Multicolor bitmap | 160×200, 3 colours per cell + background | Koala `.koa` (10003 B), Advanced Art Studio `.ocp`, PNG |
+| FLI / AFLI | screen colour changed every line | `.fli`, `.afl` + ready-made displayer |
+| IFLI / NUFLI (interlace) | preview with 50 Hz flicker and averaged colour | `.ifl`, `.nuf` + displayer |
+| Character set | 256 × 8×8, hires/multicolor | `.bin`, `.64c`, source (as in C64 Studio) |
+| Tiles and maps | N×M character tiles, map of any size, colour per tile or character | CharPad `.ctm`, `.bin` |
+| Sprites | 24×21 hires, 12×21 MC, X/Y expansion, hires overlays on MC, animations | SpritePad `.spd`, `.bin`, source |
+
+Drawing tools: pencil, line, rectangle, ellipse, fill, select/copy/paste, shift with wrap-around, mirrors, rotations, colour swap, preview layers (character grid, cell grid, raster), unlimited undo.
+
+Key features:
+
+- **PNG/GIF/JPG import with conversion**: matching to a palette (Pepto, Colodore, VICE), dithering (Floyd–Steinberg, Bayer, none), choice of target mode and background with the smallest error, before/after preview.
+- **In-source editing** (from C64 Studio): you select a `!byte` block / C array / `DATA`, edit it, and the save goes back to the same place, preserving the directive, number format and comments. Plus `!binary` / `.incbin`: editing the binary file the source refers to.
+- **Live editing in VICE**: with a running program, changing a pixel goes straight into the emulator's memory (binary monitor, memory write), with no rebuild.
+- **Sprite animations**: frame timeline, ping-pong, preview with speed in PAL frames, export of the pointer table.
+- **Multiplexer preview**: sprites on screen with a count of how many fall on a raster line (limit 8) and a warning.
+- **Export with a displayer**: the picture + ready-made display code as a `.prg` to run with one key.
+- **ROMs only from the user's VICE installation**, never in the repo or in the package.
+
+## Music and SID
+
+PageZero plays `.sid` natively (reSIDfp, 6581 and 8580), inserts music into the program at the right place in memory and has its own sound effects editor. We do not write a full tracker in the early phases: we integrate existing ones.
+
+- **Player**: PSID/RSID, subtune selection, PAL/NTSC, SID model, voice muting, per-voice oscilloscope, live view of registers `$D400`–`$D418`, loop of a fragment.
+- **File info**: load address, init, play, occupied memory pages, speed (VBI/CIA), author and title. A warning when the music overlaps the project's code, graphics or VIC bank.
+- **HVSC browser**: the user's local copy (path in settings), search by author/title, STIL and Songlengths. Nothing is downloaded without consent.
+- **Music in the project**: drag a `.sid` into the project → an entry in the memory map, `!binary`/`.incbin` skipping the header, a template for calling init/play in a raster interrupt. Relocation via sidreloc (external) when the address collides.
+- **Sound effects editor (SFX)**: waveform, ADSR, pulse with modulation, filter, arpeggio and slide on a frame axis; instant audition; export as data + a small player in asm/C/BASIC (POKE).
+- **SID keyboard**: playing notes on the computer keyboard to test instruments and register values.
+- **External trackers**: GoatTracker 2, SID-Wizard, CheeseCutter launched from the project file; after saving, automatic `.sid`/`.bin` export and rebuild.
+- **Music debugging in VICE**: view of SID registers in a stopped program, player time in raster lines (profiler).
+
+## VICE and debugger
+
+The debugger works on the source of every language and talks to VICE through the binary monitor on 127.0.0.1 (a free port, local only), just like C64 Studio. A real C64 via Ultimate 64 / 1541 Ultimate II+ is the second run target.
+
+**Running**
+
+- F5 debug, Ctrl+F5 run, Shift+F5 stop; autostart by injection into RAM or from a `.d64` (real loading from disk), PAL/NTSC, warp until the program starts.
+- **Hot reload**: rebuild and upload of changed segments into the memory of a running VICE without reset, optional jump to an address.
+- **Snapshots**: save and restore VICE state with one key ("go back to the moment before the bug"), a list of snapshots in the project.
+- **Real hardware**: sending a `.prg` to Ultimate 64 / U2+ via its REST API on the local network (address in user settings). No debugging, run only.
+
+**Stopping** (from C64 Studio + new)
+
+- Breakpoints on asm, C, Prog8, BASIC and `.sbas` lines; conditions in the VICE monitor grammar (`A X Y PC SP`, `RL` raster line, `CY`, `@io:` memory), ignore-hit counter, logpoints (print an expression and keep going).
+- Watchpoints r/w/x on an address, range, label, C global, BASIC variable; pointing out the instruction that made the access and its source line.
+- Stop on: `BRK`, entering IRQ/NMI, a raster line, a BASIC error (`?SYNTAX ERROR`), an illegal opcode (KIL/JAM).
+- Stepping: into, over (JSR as a whole), out (to RTS), to cursor, BASIC line by line, single-frame step (to the next VBlank).
+
+**Inspection after stopping**
+
+- Registers and NV-BDIZC flags (changed ones highlighted), register editing.
+- **Call stack** reconstructed from the JSR return addresses on the stack, mapped to labels and C functions.
+- **Execution history**: the last N instructions before the stop (VICE monitor CPU history) with source.
+- Disassembler from PC with source lines, labels and data marking.
+- **Memory**: hex + PETSCII/screen code, byte editing, changes since the last stop highlighted, write heat map, view in C64 colours (memory as bitmap/characters/sprites — hunting for graphics in RAM).
+- **I/O registers broken down into bits**: VIC-II (mode, bank, scroll, sprites), SID (voices, filter), CIA 1/2 (timers, ports, VIC bank), `$01` (ROM/RAM configuration).
+- **Screen**: image from memory at the moment of stopping (all modes, sprites, border) — the renderer from C64 Studio ported to Go.
+- **Variables**: C globals with types (when the compiler records them), BASIC variables (float, `%`, `$`, arrays), watch expressions.
+
+**Measurement**
+
+- Cycle stopwatch between stops; "how many cycles/raster lines does this function take" in one click (breakpoint at entry and RTS).
+- **Profiler**: PC sampling or the VICE profiler, if the version has one; the result as a heat map on the source and a list of the hottest functions.
+- **Raster timeline**: for one frame, which routines (IRQ, music player, logic) occupy which lines — a chart of 312 PAL lines.
+
+## Project, build, media
+
+A project is a folder with a `pagezero.toml` file; one build assembles code in all languages, graphics and music into a `.prg`, a disk or a cartridge, and the **memory map** makes sure nothing overlaps.
+
+- **Project file**: targets (`main.prg`, `game.d64`, `game.crt`), segments, link order, debug/release profiles. A project cannot point to a program, its arguments or an output location outside the folder — those are user settings only.
+- **Memory map (visual)**: 64 KB as a bar with segments of code, data, graphics, music, screen, character sets; VIC banks and the `$01` configuration (where ROM is visible, where RAM underneath); collisions in red; dragging a segment changes its address in the source.
+- **Incremental build**: a file dependency graph (`include`, `!binary`, `#include`), rebuilding only what changed; errors from all tools in one Problems panel.
+- **Built-in disk images** (no c1541): `.d64`, `.d71`, `.d81` — creation, directory editing (PETSCII names, separators, order), file import/export, BAM view; `.t64`, `.tap` read-only.
+- **Cartridge**: `.crt` for 8K, 16K, Ultimax, Magic Desk, EasyFlash (with banks), Ocean; starter templates.
+- **Packers and crunchers**: exomizer (sfx with a start address), optionally others from settings; size before/after in the status bar.
+- **Project templates**: BASIC game, structured BASIC + asm inserts, asm demo with a raster IRQ, C (cc65 / oscar64 / llvm-mos), Prog8, intro with music and a logo.
+- **File inspector**: opening any `.prg` shows the load address, the BASIC SYS, detokenization or a disassembler; a `.d64` opens like a folder.
+- **Git**: change markers in the gutter and a diff alongside; the rest in an external client (no built-in git client).
+
+## Help and tools
+
+All documentation is built in and works offline: F1 on any word opens its description in the adjacent panel, with a paste-ready example.
+
+**Help (F1 / hover)**
+
+- BASIC V2 keywords and dialects: syntax, abbreviation (`pO`), token, example, common errors.
+- 6502 opcodes (including illegal ones): modes, bytes, cycles, flags, pitfalls (e.g. `JMP ($xxFF)`).
+- C64 memory map: every VIC-II/SID/CIA register with its bits, vectors, zero page used by BASIC and KERNAL.
+- KERNAL and BASIC ROM: routines (`CHROUT` `$FFD2` …), input/output in registers.
+- Directives of every assembler, cc65/oscar64 libraries, Prog8.
+- Content written in our own words or under a licence that permits inclusion; sources given.
+
+**Tools**
+
+- Table generator: sine/cosine, curves, multiplication tables, screen line addresses; chart preview, export in the syntax of the file's language.
+- Raster bar and colour designer: gradients in the C64 palette, export as a colour table.
+- Scroll text and font editor (scroller), text ↔ PETSCII / screen code converter.
+- Programmer's calculator: hex/dec/bin, VIC bank addresses, `$D018` values, CIA timers for a given frequency, notes → SID registers.
+- Hex editor for arbitrary files with a preview as graphics.
+- `.prg` disassembler with interactive code/data marking, export to source.
+- 6502 performance lint: page boundary crossing in a tight loop, `JSR`+`RTS` instead of `JMP`, unused labels.
+
+## What we carry over from C64 Studio
+
+The plugin's logic (about 9 thousand lines of Python + JS) and its more than 2000 tests are a ready-made behaviour specification: we rewrite it in Go module by module, and the tests become a conformance corpus (same inputs, same bytes).
+
+| Plugin module | What it does today | In PageZero |
+| --- | --- | --- |
+| `opcodes.py`, `parse.py` | 6502 table, addressing modes, cycles, line parsing | `m6502` package (+ illegal opcodes) |
+| `assemblers.py` | detecting ACME/64tass/KickAss/ca65, running, errors | `toolchain` (external adapters) + `zpasm` |
+| `listing.py`, `dbgfile.py` | address ↔ line map from listings and the ld65 dbg file | `debuginfo` (shared format for all languages) |
+| `c64map.py` | description of C64 addresses for hover | `docs` (extended with register bits) |
+| `disasm.py` | disassembler | `m6502` |
+| `debugger.py`, `dbg_backend/` | VICE binary monitor, breakpoints, conditions, watchpoints, screen rendering | `vice` + `debugger` |
+| `cc65.py`, `cgen.py`, `cview.py`, `cheaders.py`, `csupport.py` | C build, 6502 Code panel, headers, clangd | `lang/c` + 6502 panel |
+| tokenizer/renumber/`.sbas` (`basicsupport.py` and others) | BASIC V2 byte for byte identical to petcat, structured BASIC, BASIC debugging via `$A7D8` | `lang/basic` (+ dialect tables) |
+| `gfx.py`, `gfxpanes.py`, `web/gfx_logic.js`, `sprite.py` | charset/screen/sprite editors, saving that preserves the source layout | `gfx` (native Gio widgets) |
+| `main.py` | glue to Untitled 3000 | goes away — replaced by the IDE core |
+
+Lessons that stay as rules: no regexes that could be quadratic (tested on pathological inputs), validation of every message from external processes, Windows paths and CRLF from day one, no ROM in the repo or in screenshots, `-sounddev dummy` for VICE in tests (hangs on audio init).
+
+## Roadmap
+
+Five phases in dependency order, no dates. The key gate is parity with the plugin after phase 3: from then on Untitled 3000 is no longer needed for C64 work.
+
+_Roadmap (diagram in the source document):_
+
+1. **F0 Foundation**: editor core, project and build, BASIC V2 and `.sbas`, external assemblers, running in VICE. Gate: lightness budgets in CI.
+2. **F1 Debugger**: binary monitor, breakpoints and watchpoints, memory, I/O, screen, BASIC debugging, stack and history.
+3. **F2 Graphics**: charset and PETSCII, sprites and animations, hires/MC bitmaps, PNG import, live editing.
+4. **F3 Languages**: built-in zpasm, C (cc65, oscar64, llvm-mos), Prog8, 6502 panel, memory map. Gate: parity with C64 Studio.
+5. **F4 Completeness**: SID, SFX and HVSC, Simons' BASIC and TSB, profiler and raster timeline, MOSpeed (BASIC → 6502), Ultimate 64, `.crt`. Gate: release 1.0.
+
+The "lightness budgets in CI" gate comes first on purpose: it is easier to guard 300 ms and 60 MB from the start than to slim down a finished IDE. Parity = the ported C64 Studio tests pass.
+
+## Open questions
+
+- [x] **Licence**: decided — GPL-3.0-or-later (reSIDfp/libsidplayfp enforces it anyway).
+- [ ] **Name**: decided — PageZero ("ZeroPage" is taken by a markdown app for iOS). Before publication, what remains is checking GitHub (the Go module path), trademarks and domains.
+- [x] **Own emulator?** Decided: no, VICE remains the only emulator (good, stable, works). A small 6502 core for unit-testing asm routines (input → output → cycles) is a separate idea for phase 4, not an emulator.
+- [x] **BASIC → 6502 compiler (zpbc)**: decided — MOSpeed first, because it is faster that way. It is a ready-made compiler, so we only write an adapter: running, errors, a preview of the generated assembly and line mapping (as far as it can be read from its output). Our own zpbc only if MOSpeed is not enough.
+- [x] **Java as a dependency** (KickAssembler, Prog8, MOSpeed): decided — optional only, detected from user settings.
+- [ ] **Live while the program runs**: the VICE binary monitor halts emulation for the duration of a command, so a memory/screen preview during a run will be frame by frame. The cost is unknown: we measure it with a prototype at the start of phase 1 (how long VICE stalls when reading 1 KB and 64 KB, at 10–25 reads per second). Only the result decides whether the live preview enters the scope.
+- [x] **C128 / VIC-20 / Plus/4**: decided — outside the MVP scope, but eventually yes. That is why everything that depends on the machine (memory map and help, graphics modes, BASIC 3.5/7.0 tokens, VICE emulator: x64sc / x128 / xvic / xplus4) lives in a machine profile and is not hard-coded into the core.

@@ -1,3 +1,5 @@
+Tłumaczenie angielskie: docs/spec-en.md. Przy zmianach aktualizuj oba pliki.
+
 # PageZero — IDE dla Commodore 64
 
 Wersja końcowa 1.0 · 2026-12-03 · źródło: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
