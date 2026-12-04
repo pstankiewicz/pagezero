@@ -109,6 +109,9 @@ type state struct {
 	probs   *problems.List
 	panel   problemsPanel
 
+	// The C language server (clangd), see lsp.go.
+	lsp lspState
+
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
 	dbgStatus ide.DebugStatus
@@ -180,6 +183,7 @@ func newState(opts Options, wake func()) *state {
 			s.minimap = set.Editor.Minimap
 		}
 	}
+	s.lsp.load = deps.LoadSettings
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
 		km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
@@ -228,6 +232,7 @@ func Run(w *app.Window, opts Options) error {
 	s := newState(opts, w.Invalidate)
 	// Stop VICE and any build when the process exits, however it exits.
 	AtExit(s.ctl.Shutdown)
+	AtExit(s.lspShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -331,6 +336,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
+	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
 	return e
 }
 
@@ -424,6 +430,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
+	s.lspPoll()
 	s.expPoll()
 	s.pollDialogs()
 	s.handleKeys(gtx)
@@ -481,6 +488,9 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		}
 		if s.doc.Buf.Modified() {
 			right = append(right, s.tr.T("status_modified"))
+		}
+		if t := s.lspStatusText(); t != "" {
+			right = append(right, t)
 		}
 	}
 

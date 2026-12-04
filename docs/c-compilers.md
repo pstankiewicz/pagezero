@@ -87,3 +87,43 @@ a C line resolves to the code of that line.
 The build path of llvm-mos and oscar64 (command lines, artifacts, message
 mapping, debug loading) is tested with the test binary standing in for the
 compiler (`internal/build/fakec_test.go`).
+
+## Completion and diagnostics (clangd)
+
+C files get completion and live diagnostics from clangd, through a small LSP
+client (`internal/lsp`, standard library only). It is optional: it works when
+clangd is set in the settings or found in `PATH`, and is otherwise absent.
+
+```toml
+[tools]
+clangd = "/usr/bin/clangd"       # optional; default: clangd in PATH
+
+[lsp]
+disabled = false                 # true turns it off
+idle_seconds = 60                # stop clangd this long after the last C file closed
+flags_in_project = false         # true: also write compile_flags.txt into the project (never overwritten)
+```
+
+- Nothing runs until a `.c` or `.h` file is open: no process, no goroutine,
+  no timer. clangd starts on the first one and stops when none has been open
+  for `idle_seconds`. A project file cannot name the program.
+- The compile flags follow the compiler of the target that lists the file
+  (`compiler`, else `tools.default_compiler`, else the first installed): the
+  headers of cc65 (`tools.cc65_home`), oscar64 (`include/` next to the
+  program), the target's `include_dirs` and the default profile's defines.
+  llvm-mos gives clangd its own driver and `--query-driver`. The flags go to
+  clangd over the protocol and into `compile_commands.json` in the user's
+  cache folder (`<UserCacheDir>/pagezero/clangd`), not into the project.
+- Diagnostics appear as wavy underlines and in the Problems list next to the
+  build's messages (tool `clangd`). Ctrl+Space, or typing two letters of a
+  word, `.` or `->`, opens the completion popup (Up/Down, Tab or Enter to
+  take, Esc to close).
+- A clangd that crashes, hangs, or sends a malformed or oversized message is
+  killed and started again with a growing delay; after five failures in a row
+  it stays off until the next time a C file is opened. The status bar and the
+  message line say what happened.
+- Caveats: the host clang parses cc65 and oscar64 code, so a few
+  compiler-specific constructs can show false errors; the cc65, oscar64 and
+  llvm-mos flag sets were not checked against those compilers' headers on a
+  machine that has them. Only the generic path was run against a real clangd
+  (`PAGEZERO_CLANGD_TESTS=1 go test ./internal/lsp -run RealClangd`).
