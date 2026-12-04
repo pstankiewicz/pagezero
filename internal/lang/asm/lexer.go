@@ -90,6 +90,8 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 				if m6502.IsMnemonicFold(word) {
 					kind = syntax.Opcode
 				}
+			case isUpstart(word):
+				kind = syntax.Directive // KickAssembler's BasicUpstart2(start)
 			case m6502.IsMnemonicFold(word):
 				kind = syntax.Opcode
 				// KickAssembler and 64tass suffixes: lda.w, jmp.abs
@@ -151,3 +153,22 @@ func lexRun(line []byte, s, j int, ok func(byte) bool, kind syntax.Kind, dst []s
 func isBinDigit(c byte) bool { return c == '0' || c == '1' || c == '.' || c == '#' }
 
 func isWord(c byte) bool { return syntax.IsIdent(c) }
+
+// isUpstart reports whether word is KickAssembler's BasicUpstart or
+// BasicUpstart2 macro, which the editor colours like a directive.
+func isUpstart(word []byte) bool {
+	const name = "basicupstart"
+	if len(word) != len(name) && len(word) != len(name)+1 {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := word[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != name[i] {
+			return false
+		}
+	}
+	return len(word) == len(name) || word[len(name)] == '2'
+}

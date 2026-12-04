@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,6 +15,7 @@ import (
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
 	"pagezero/internal/debugger"
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -430,7 +433,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
-		err := l.dbg.sess.Autostart(actx, res.Output, debugger.AutostartOptions{})
+		err := l.dbg.sess.Autostart(actx, res.Output, startOptions(res))
 		acancel()
 		if err != nil {
 			c.endSession()
@@ -441,6 +444,24 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// startOptions tells the debugger where a machine code program begins (the
+// SYS of its BASIC stub), so that watchpoints wait for it and the KERNAL's own
+// start-up does not hit them. BASIC programs have no such address.
+func startOptions(res *build.Result) debugger.AutostartOptions {
+	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
+		return debugger.AutostartOptions{}
+	}
+	f, err := os.Open(res.Output)
+	if err != nil {
+		return debugger.AutostartOptions{}
+	}
+	defer f.Close()
+	head := make([]byte, 64)
+	n, _ := io.ReadFull(f, head)
+	addr, ok := basic.SysAddress(head[:n])
+	return debugger.AutostartOptions{StartAddr: addr, HasStartAddr: ok}
 }
 
 // resolveBreakpoints notes which breakpoints have code in a finished build,
