@@ -147,7 +147,11 @@ func TestOscar64DebugPathological(t *testing.T) {
 		b.Parse(Oscar64Debug, []byte(in))
 		b.Info()
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	limit := 5 * time.Second
+	if raceEnabled {
+		limit = 60 * time.Second // the race detector is 10 times slower, more when loaded
+	}
+	if d := time.Since(start); d > limit {
 		t.Fatalf("pathological files took %s", d)
 	}
 }
