@@ -172,13 +172,13 @@ func (c *Client) Run(ctx context.Context, name string, data []byte) (Kind, error
 	}
 	switch k {
 	case KindPRG:
-		_, err = c.upload(ctx, "/v1/runners:run_prg", nil, name, data)
+		_, err = c.upload(ctx, "/v1/runners:run_prg", nil, data)
 	case KindCRT:
-		_, err = c.upload(ctx, "/v1/runners:run_crt", nil, name, data)
+		_, err = c.upload(ctx, "/v1/runners:run_crt", nil, data)
 	case KindDisk:
 		typ := strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
 		q := url.Values{"type": {typ}, "mode": {"readonly"}}
-		if _, err = c.upload(ctx, "/v1/drives/a:mount", q, name, data); err == nil {
+		if _, err = c.upload(ctx, "/v1/drives/a:mount", q, data); err == nil {
 			err = c.bootDisk(ctx)
 		}
 	}

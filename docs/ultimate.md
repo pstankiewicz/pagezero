@@ -45,7 +45,7 @@ names below are the headings of that page.
 | Call | Used for | What the page says |
 | --- | --- | --- |
 | `GET /v1/version` (About) | connection check | Returns `{"version": "0.1", "errors": []}`. |
-| `POST /v1/runners:run_prg` (Runners) | run a PRG | "The machine resets, and loads the attached program into memory using DMA. Then it automatically runs the program." The program is "attached as a file to the request". |
+| `POST /v1/runners:run_prg` (Runners) | run a PRG | "The machine resets, and loads the attached program into memory using DMA. Then it automatically runs the program." The program is "attached as a file to the request"; sent raw (see below). |
 | `POST /v1/runners:run_crt` (Runners) | run a cartridge | "This command starts a supplied cartridge file. The 'crt' file is attached to the POST request." |
 | `POST /v1/drives/a:mount?type=d64&mode=readonly` (Floppy Drives) | mount an image | Image "sent along as an attachment"; optional `type` (`d64`, `g64`, `d71`, `g71`, `d81`) and `mode` (`readwrite`, `readonly`, `unlinked`); without `type` the file name in the Content-Disposition is used. |
 | `PUT /v1/machine:reset` (Machine) | reset after mounting | "Sends a reset to the machine. The current configuration is not changed." |
@@ -67,18 +67,40 @@ Other facts taken from the page and how the client follows them:
   is set.
 - Firmware: the API starts at 3.11, the password at 3.12. `GET /v1/info`
   (firmware version, product) exists but is not used.
-- The page does not say how "attached" is encoded. The client sends
-  `multipart/form-data` with one part (`name="file"`, `filename=<base name>`,
-  `application/octet-stream`), because the mount call mentions the file name
-  in the "Content-Deposition" (sic) of the upload, which only a multipart
-  part has. A raw body is not used. The page does not name the form field;
-  `file` is a guess that works if the firmware takes the first part. If a
-  device refuses uploads, this is the first thing to check, in
-  `Client.upload` (`internal/ultimate/boot.go`).
+- The page does not say how "attached" is encoded, so it was settled from the
+  firmware source (GideonZ/1541ultimate, commit
+  `20d9d2054b8ec0e51263a7fa6b5c4741d21732d3`, 2026-12-04):
+  - `software/api/route_runners.cc` (`run_prg`, `run_crt`) and
+    `software/api/route_drives.cc` (`drives:mount`) declare the POST body as
+    either `multipart/form-data` or `application/octet-stream` ("sent raw"),
+    and read it through `attachment_writer` (`software/api/routes.cc`,
+    `software/api/attachment_writer.h`).
+  - The body parser is `setup_multipart` in `c-version/lib/multipart.c` of
+    the MicroHttpServer submodule `software/httpd` (commit
+    `0164c1273aa5d106a7997e27259812c765e9c8f4`). A Content-Type that does not
+    start with "multipart" goes straight to the binary state and is written
+    to a temporary file as it is; a multipart body goes through a boundary
+    state machine and takes the `filename` from the part's Content-Disposition
+    (the form field name is ignored).
+  - The client therefore sends the raw file with
+    `Content-Type: application/octet-stream`, the direct path. The mount
+    call always gets an explicit `type=` because a raw upload has no name to
+    take the type from (`route_drives.cc` falls back to the extension of the
+    uploaded name).
+  - `run_prg` and `run_crt` read the temporary file by content, not by name.
+- Parameter formats checked in `software/api/route_machine.cc`: `address` is
+  hexadecimal, 0000 to FFFF; `data` is two hexadecimal characters per byte,
+  1 to 128 bytes; `readmem` `length` is 1 to 65536 and the answer is the raw
+  bytes; both calls refuse to pass $FFFF. All as the client sends them.
+- `X-Password` (`software/api/routes.h`, `routes.cc`): the header is compared
+  case-insensitively by name and the value must match exactly; when a
+  password is configured and the header is missing or wrong the answer is
+  `403 Forbidden` (JSON with `errors`) and nothing runs.
 
 **Verified only against a fake server** (`httptest`, see
-`internal/ultimate/ultimate_test.go` and `boot_test.go`): none of this has
-been tried on a real device. The opt-in test `TestRealDevice` (set
+`internal/ultimate/ultimate_test.go` and `boot_test.go`): the calls follow the
+documentation and the firmware source above, but none has been tried on a
+real device. The opt-in test `TestRealDevice` (set
 `PAGEZERO_ULTIMATE_HOST`, optionally `PAGEZERO_ULTIMATE_PASSWORD`) calls only
 `/v1/version`.
 

@@ -6,11 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"mime/multipart"
 	"net/http"
-	"net/textproto"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -37,45 +34,13 @@ var readyText = []byte{0x12, 0x05, 0x01, 0x04, 0x19, 0x2e}
 // happened and that a READY found afterwards is the new one.
 const marker = 0xAA
 
-// upload sends a file as a multipart/form-data attachment, the form the REST
-// API documentation calls "attached as a file"; the file name goes in the
-// part's Content-Disposition, which the mount call uses to find the image
-// type when no type is given.
-func (c *Client) upload(ctx context.Context, path string, q url.Values, name string, data []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	h := make(textproto.MIMEHeader)
-	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename="%s"`, safeName(name)))
-	h.Set("Content-Type", "application/octet-stream")
-	w, err := mw.CreatePart(h)
-	if err != nil {
-		return nil, fmt.Errorf("ultimate: %w", err)
-	}
-	if _, err := w.Write(data); err != nil {
-		return nil, fmt.Errorf("ultimate: %w", err)
-	}
-	if err := mw.Close(); err != nil {
-		return nil, fmt.Errorf("ultimate: %w", err)
-	}
-	return c.do(ctx, http.MethodPost, path, q, buf.Bytes(), mw.FormDataContentType())
-}
-
-// safeName is the base name of a file reduced to printable ASCII without
-// quotes, for the header of an upload.
-func safeName(name string) string {
-	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	var b strings.Builder
-	for _, r := range name {
-		if r > 0x20 && r < 0x7f && r != '"' && r != '\\' && r != ';' {
-			b.WriteRune(r)
-		} else {
-			b.WriteByte('_')
-		}
-	}
-	if b.Len() == 0 || b.String() == "." || b.String() == ".." {
-		return "file"
-	}
-	return b.String()
+// upload sends a file as the raw request body with Content-Type
+// application/octet-stream. The firmware reads an attached file either raw or
+// as multipart/form-data (software/api/route_runners.cc, route_drives.cc and
+// the body parser in MicroHttpServer c-version/lib/multipart.c); raw is the
+// direct path there. See docs/ultimate.md.
+func (c *Client) upload(ctx context.Context, path string, q url.Values, data []byte) ([]byte, error) {
+	return c.do(ctx, http.MethodPost, path, q, data, "application/octet-stream")
 }
 
 // writeMem writes up to 128 bytes (the documented limit) to C64 memory.

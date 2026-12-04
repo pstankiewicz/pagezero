@@ -5,8 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"mime"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -16,26 +14,6 @@ import (
 	"time"
 )
 
-// filePart returns the file name and content of the one part of a recorded
-// multipart upload.
-func filePart(t *testing.T, r rec) (name, field string, data []byte) {
-	t.Helper()
-	mt, params, err := mime.ParseMediaType(r.Type)
-	if err != nil || mt != "multipart/form-data" {
-		t.Fatalf("content type %q", r.Type)
-	}
-	mr := multipart.NewReader(strings.NewReader(string(r.Body)), params["boundary"])
-	p, err := mr.NextPart()
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ = io.ReadAll(p)
-	if _, err := mr.NextPart(); err != io.EOF {
-		t.Fatalf("more than one part: %v", err)
-	}
-	return p.FileName(), p.FormName(), data
-}
-
 func TestRunPRG(t *testing.T) {
 	f, c := newFake(t, nil)
 	data := []byte{1, 8, 0xde, 0xad}
@@ -44,12 +22,9 @@ func TestRunPRG(t *testing.T) {
 		t.Fatal(k, err)
 	}
 	r := f.got()
-	if len(r) != 1 || r[0].Method != "POST" || r[0].Path != "/v1/runners:run_prg" || r[0].Query != "" || r[0].Password != "secret" {
+	if len(r) != 1 || r[0].Method != "POST" || r[0].Path != "/v1/runners:run_prg" || r[0].Query != "" || r[0].Password != "secret" ||
+		r[0].Type != "application/octet-stream" || string(r[0].Body) != string(data) {
 		t.Fatalf("%+v", r)
-	}
-	name, field, body := filePart(t, r[0])
-	if name != "Game.PRG" || field != "file" || string(body) != string(data) {
-		t.Fatalf("part %q %q %v", name, field, body)
 	}
 }
 
@@ -59,21 +34,8 @@ func TestRunCRT(t *testing.T) {
 		t.Fatal(k, err)
 	}
 	r := f.got()
-	if len(r) != 1 || r[0].Path != "/v1/runners:run_crt" || r[0].Method != "POST" {
+	if len(r) != 1 || r[0].Path != "/v1/runners:run_crt" || r[0].Method != "POST" || r[0].Type != "application/octet-stream" || string(r[0].Body) != "CRT" {
 		t.Fatalf("%+v", r)
-	}
-	if _, _, body := filePart(t, r[0]); string(body) != "CRT" {
-		t.Fatalf("body %q", body)
-	}
-}
-
-func TestSafeName(t *testing.T) {
-	for in, want := range map[string]string{
-		"a/b/c.prg": "c.prg", `C:\x\y z.prg`: "y_z.prg", "a\"b;c.prg": "a_b_c.prg", "": "file", "caf\u00e9.prg": "caf_.prg", "a\r\nX: y.prg": "a__X:_y.prg",
-	} {
-		if got := safeName(in); got != want {
-			t.Errorf("%q: got %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -210,8 +172,8 @@ func TestRunDiskTypesLoadAndRun(t *testing.T) {
 	if mount.Method != "POST" || mount.Path != "/v1/drives/a:mount" || mount.Query != "mode=readonly&type=d64" || mount.Password != "secret" {
 		t.Fatalf("mount %+v", mount)
 	}
-	if name, _, body := filePart(t, mount); name != "a.D64" || string(body) != "DISK" {
-		t.Fatalf("part %q %q", name, body)
+	if mount.Type != "application/octet-stream" || string(mount.Body) != "DISK" {
+		t.Fatalf("mount body %q (%s)", mount.Body, mount.Type)
 	}
 	// The order: mount, marker, reset, then only memory calls.
 	if m.reqs[1].Path != "/v1/machine:writemem" || m.reqs[1].Query != "address=0400&data=AA" || m.reqs[2].Path != "/v1/machine:reset" {
