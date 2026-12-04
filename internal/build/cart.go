@@ -44,11 +44,11 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 		return err
 	}
 	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("build: cannot replace %q: %w", t.Output, err)
+		return replaceErr(t.Output, err)
 	}
 	kind, ok := cart.ParseKind(t.CartType)
 	if !ok {
-		return fmt.Errorf("build: unknown cartridge type %q", t.CartType)
+		return toolchain.NewKeyed("crt_cfg_type", t.CartType, "build: unknown cartridge type %q", t.CartType)
 	}
 	b, err := cart.NewBuilder(kind, t.CartName)
 	if err != nil {

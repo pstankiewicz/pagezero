@@ -10,6 +10,7 @@ import (
 
 	"pagezero/internal/disk"
 	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
 )
 
 // maxDiskInput bounds one data file read for a disk: more than any disk holds.
@@ -27,7 +28,7 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 	}
 	// Remove a stale output so that its presence proves this build wrote it.
 	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("build: cannot replace %q: %w", t.Output, err)
+		return replaceErr(t.Output, err)
 	}
 
 	w, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks})
@@ -54,7 +55,7 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 			return fmt.Errorf("build: program %q: %w", pr.Target, err)
 		}
 		if err := w.Add(pr.Name, disk.PRG, data); err != nil {
-			res.addError(fmt.Sprintf("program %q: %v", pr.Target, err))
+			res.addDiskError(pr.Target, err)
 			failed = true
 		}
 	}
@@ -73,13 +74,13 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 		}
 		typ, _ := disk.ParseType(f.Type)
 		if err := w.Add(f.Name, typ, data); err != nil {
-			res.addError(fmt.Sprintf("file %q: %v", f.Path, err))
+			res.addDiskError(f.Path, err)
 			return nil
 		}
 	}
 	img, err := w.Image()
 	if err != nil {
-		res.addError(fmt.Sprintf("%s: %v", t.Output, err))
+		res.addDiskError(t.Output, err)
 		return nil
 	}
 	// Read the image back: what we report is what is on the disk.
@@ -107,9 +108,9 @@ func refuseLink(abs, rel string) error {
 	case err != nil:
 		return fmt.Errorf("build: %w", err)
 	case st.Mode()&os.ModeSymlink != 0:
-		return fmt.Errorf("build: %s is a symbolic link: not written through (delete it)", rel)
+		return toolchain.NewKeyed("bld_symlink", rel, "build: %s is a symbolic link: not written through (delete it)", rel)
 	case !st.Mode().IsRegular():
-		return fmt.Errorf("build: %s is not a regular file", rel)
+		return toolchain.NewKeyed("bld_not_regular", rel, "build: %s is not a regular file", rel)
 	}
 	return nil
 }
@@ -126,14 +127,14 @@ func readLimited(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !st.Mode().IsRegular() {
-		return nil, errors.New("not a regular file")
+		return nil, toolchain.NewKeyed("bld_input_regular", "", "not a regular file")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxDiskInput+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(data) > maxDiskInput {
-		return nil, errors.New("file is too big for a disk")
+		return nil, toolchain.NewKeyed("bld_input_big", "", "file is too big for a disk")
 	}
 	return data, nil
 }

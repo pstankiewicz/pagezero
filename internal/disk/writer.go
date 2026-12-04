@@ -2,7 +2,6 @@ package disk
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 )
 
@@ -48,7 +47,7 @@ func New(o Options) (*Writer, error) {
 		return nil, fmt.Errorf("disk ID: %w", err)
 	}
 	if len(w.id) != MaxIDLen {
-		return nil, errors.New("disk ID: must be two characters")
+		return nil, ErrIDLength
 	}
 	return w, nil
 }
@@ -78,7 +77,7 @@ func blocksFor(n int) int {
 func (w *Writer) Add(name string, typ FileType, data []byte) error {
 	pn, err := FileName(name)
 	if err != nil {
-		return fmt.Errorf("file name %q: %w", name, err)
+		return &nameError{name: name, msg: fmt.Sprintf("file name %q: %v", name, err), err: err}
 	}
 	if typ > USR {
 		return fmt.Errorf("file type %v cannot be written", typ)
@@ -88,11 +87,11 @@ func (w *Writer) Add(name string, typ FileType, data []byte) error {
 	}
 	for _, f := range w.files {
 		if bytes.Equal(f.name, pn) {
-			return fmt.Errorf("%w %q", ErrDuplicate, name)
+			return &nameError{name: name, msg: fmt.Sprintf("%v %q", ErrDuplicate, name), err: ErrDuplicate}
 		}
 	}
 	if len(data) > w.Capacity()*blockPayload {
-		return fmt.Errorf("%q: %w", name, ErrDiskFull)
+		return &nameError{name: name, msg: fmt.Sprintf("%q: %v", name, ErrDiskFull), err: ErrDiskFull}
 	}
 	w.files = append(w.files, file{name: pn, typ: typ, data: data})
 	return nil
@@ -235,7 +234,7 @@ func (w *Writer) Image() ([]byte, error) {
 		nb := blocksFor(len(f.data))
 		t, s, ok := l.firstFree()
 		if !ok {
-			return nil, fmt.Errorf("%q: %w", ASCII(f.name), ErrDiskFull)
+			return nil, &nameError{name: ASCII(f.name), msg: fmt.Sprintf("%q: %v", ASCII(f.name), ErrDiskFull), err: ErrDiskFull}
 		}
 		places[i] = placed{t, s, nb}
 		pos := 0
@@ -251,7 +250,7 @@ func (w *Writer) Image() ([]byte, error) {
 			}
 			nt, ns, ok := l.nextFree(t, s)
 			if !ok {
-				return nil, fmt.Errorf("%q: %w", ASCII(f.name), ErrDiskFull)
+				return nil, &nameError{name: ASCII(f.name), msg: fmt.Sprintf("%q: %v", ASCII(f.name), ErrDiskFull), err: ErrDiskFull}
 			}
 			sec[0], sec[1] = byte(nt), byte(ns)
 			// Reserve the successor now so nextFree cannot return it again.

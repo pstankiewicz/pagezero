@@ -67,14 +67,14 @@ func (s projectSource) ReadFile(name string) ([]byte, error) {
 		return nil, err
 	}
 	if !st.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", name)
+		return nil, toolchain.NewKeyed("bld_not_regular", name, "%s is not a regular file", name)
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxZPAsmFile+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(data) > maxZPAsmFile {
-		return nil, fmt.Errorf("%s is larger than %d MB", name, maxZPAsmFile>>20)
+		return nil, toolchain.NewKeyed("bld_too_large", fmt.Sprintf("%s (%d MB)", name, maxZPAsmFile>>20), "%s is larger than %d MB", name, maxZPAsmFile>>20)
 	}
 	return data, nil
 }
@@ -85,11 +85,11 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 	defines map[string]int64, res *Result) error {
 
 	if len(sources) != 1 {
-		return fmt.Errorf("build: zpasm takes one entry source; list only the main file and include the rest (target %q has %d)", t.Name, len(sources))
+		return oneSourceErr("zpasm", t.Name, len(sources))
 	}
 	entry, ok := p.Rel(sources[0])
 	if !ok {
-		return fmt.Errorf("build: %q is outside the project folder", sources[0])
+		return toolchain.NewKeyed("bld_outside", sources[0], "build: %q is outside the project folder", sources[0])
 	}
 	src := projectSource{p}
 	head, _ := src.ReadFile(entry)
@@ -126,7 +126,7 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 	}
 	prg := r.PRG()
 	if prg == nil {
-		res.addError("nothing was assembled: the source produced no bytes")
+		res.addKeyed("bld_nothing", "", "nothing was assembled: the source produced no bytes")
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
