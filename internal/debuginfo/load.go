@@ -16,6 +16,8 @@ const (
 	VICELabels                      // VICE "al C:xxxx .name" (ACME, 64tass, KickAssembler, ld65 -Ln)
 	Ld65DbgFile                     // ld65 --dbgfile
 	KickDebugDump                   // KickAssembler -debugdump (unverified)
+	Oscar64Debug                    // oscar64 -g JSON debug file (.dbj; read from its source, not from a run)
+	ELFDwarf                        // linked ELF file with DWARF (llvm-mos; tested on built files only)
 )
 
 func (f Format) String() string {
@@ -30,6 +32,10 @@ func (f Format) String() string {
 		return "ld65 debug file"
 	case KickDebugDump:
 		return "KickAssembler debug dump"
+	case Oscar64Debug:
+		return "oscar64 debug file"
+	case ELFDwarf:
+		return "ELF DWARF file"
 	}
 	return "unknown format"
 }
@@ -50,6 +56,10 @@ func (b *Builder) Parse(f Format, data []byte) error {
 		b.ParseLd65DbgFile(data)
 	case KickDebugDump:
 		b.ParseKickDebugDump(data)
+	case Oscar64Debug:
+		b.ParseOscar64Debug(data)
+	case ELFDwarf:
+		b.ParseELFDwarf(data)
 	default:
 		return fmt.Errorf("unknown debug info format %d", int(f))
 	}
