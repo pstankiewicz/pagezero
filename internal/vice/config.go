@@ -83,6 +83,9 @@ const (
 	KindPRG
 	// KindDisk is attached as a disk image and loaded from the emulated drive.
 	KindDisk
+	// KindCart is attached as a cartridge image (-cartcrt); the machine
+	// starts it by itself.
+	KindCart
 )
 
 // Program is what to run. An empty Path starts the emulator with no program,
@@ -176,8 +179,10 @@ func (p Program) resolve() (Program, error) {
 			p.Kind = KindPRG
 		case ".d64", ".d71", ".d81":
 			p.Kind = KindDisk
+		case ".crt":
+			p.Kind = KindCart
 		default:
-			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71 or .d81", filepath.Base(abs))
+			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71, .d81 or .crt", filepath.Base(abs))
 		}
 	}
 	return p, nil
@@ -196,6 +201,7 @@ func (p Program) resolve() (Program, error) {
 //	-autostart-warp / +autostart-warp   warp while booting, or not
 //	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
 //	-sounddev NAME         only when asked (tests: dummy)
+//	-cartcrt FILE          a cartridge image, instead of -autostart
 //	-autostart FILE        the program
 func (c Config) args(port, textPort int, p Program) []string {
 	a := []string{
@@ -221,6 +227,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 		a = append(a, "-autostartprgmode", "1")
 	}
 	a = append(a, c.ExtraArgs...)
+	if p.Kind == KindCart && p.Path != "" {
+		return append(a, "-cartcrt", p.Path)
+	}
 	if p.Path != "" {
 		a = append(a, "-autostart", p.Path)
 	}
