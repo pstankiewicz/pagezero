@@ -402,3 +402,23 @@ func (s *Session) lineContinue(ctx context.Context, c *binmon.Client, b *binding
 	}
 	return c.Advance(ctx, ls.over(code), 1)
 }
+
+// lineArm makes a line step that was halted between two single steps go on
+// by running: checkpoints on the line starts, where the step is decided again.
+func (s *Session) lineArm(ctx context.Context, b *binding, op *operation) error {
+	ls := op.ls
+	if ls.runOn {
+		return nil
+	}
+	regs, err := s.stopRegisters(ctx, b, nil)
+	if err != nil {
+		return err
+	}
+	ls.runOn, ls.moved = true, true
+	for _, a := range ls.t.Checkpoints(ls.mode, regs.PC) {
+		if err := s.tempCheckpoint(ctx, b.c, op, a, a, "", tagTemp); err != nil {
+			return err
+		}
+	}
+	return nil
+}

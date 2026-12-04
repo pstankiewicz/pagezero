@@ -292,9 +292,16 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 			d.again = true
 		}
 	case op != nil && op.kind == opLine:
-		if s.lineDecide(op, regs) {
+		s.mu.Lock()
+		held := s.wantHold
+		s.mu.Unlock()
+		switch {
+		case s.lineDecide(op, regs):
 			d = decision{publish: true, reason: ReasonStep}
-		} else {
+		case held:
+			// An internal hold (a point is edited): the CPU stays halted;
+			// its release goes on with the step, see releaseFunc.
+		default:
 			d.again = true
 		}
 	case op != nil && op.kind == opInto:

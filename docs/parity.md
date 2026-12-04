@@ -23,12 +23,12 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_cc65.py` | 20 | 8 | 5 | 1 | 5 | 1 |
 | `test_cgen.py` | 15 | 0 | 0 | 0 | 0 | 15 |
 | `test_cheaders.py` | 7 | 0 | 0 | 0 | 0 | 7 |
-| `test_cstep.py` | 13 | 0 | 12 | 1 | 0 | 0 |
+| `test_cstep.py` | 13 | 0 | 13 | 0 | 0 | 0 |
 | `test_csupport.py` | 24 | 12 | 0 | 0 | 6 | 6 |
 | `test_cview.py` | 17 | 0 | 0 | 0 | 0 | 17 |
 | `test_dbgfile.py` | 9 | 8 | 1 | 0 | 0 | 0 |
 | `test_debug_parts.py` | 7 | 6 | 0 | 0 | 0 | 1 |
-| `test_debug_pro.py` | 39 | 29 | 5 | 4 | 1 | 0 |
+| `test_debug_pro.py` | 39 | 29 | 6 | 3 | 1 | 0 |
 | `test_debugger.py` | 22 | 17 | 0 | 1 | 3 | 1 |
 | `test_gfx_panes.py` | 10 | 7 | 1 | 1 | 1 | 0 |
 | `test_gfx_web.py` | 3 | 1 | 0 | 0 | 2 | 0 |
@@ -46,7 +46,7 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **190** | **52** | **21** | **49** | **75** |
+| **all** | **387** | **190** | **54** | **19** | **49** | **75** |
 
 Applicable tests: 338; covered: 263 (263 of 338); missing: 75.
 
@@ -225,7 +225,7 @@ Applicable tests: 338; covered: 263 (263 of 338); missing: 75.
 | `test_a_call_that_does_not_return_means_running` | ported now | `internal/debugger/linestep_test.go:TestCStepACallThatDoesNotReturnMeansRunning`. the session does not wait for the subroutine: VICE's "next" runs on and the step ends at the next stop |
 | `test_checkpoints_for_running_on` | ported now | `internal/debugger/linestep_test.go:TestCStepCheckpointsForRunningOn`, `TestLineTableSmallerRangeWinsAndLimits` |
 | `test_c_step_is_quiet_until_it_stops` | ported now | `internal/debugger/linestep_test.go:TestStepLineIsQuietUntilItStops`. on the fake VICE: one resume, one stop, no events between |
-| `test_c_step_holds_the_backend` | differs by design | the step runs on VICE's events and holds no lock: a point edited meanwhile uses the session's normal hold. See `TestStepLineABreakpointOnTheWayStops` |
+| `test_c_step_holds_the_backend` | ported now | `internal/debugger/linestep_test.go:TestStepLineGoesOnAfterAPointIsEdited`. the step takes no lock: a point edited meanwhile halts the CPU through the session's hold, and the release goes on with the step (line-start checkpoints) |
 | `test_c_step_lets_the_program_run` | ported now | `internal/debugger/linestep_test.go:TestStepLineLetsTheProgramRun`. temporary checkpoints on the line starts, deleted at the stop |
 | `test_c_step_rejects_an_unknown_mode` | ported now | `internal/debugger/linestep_test.go:TestStepLineRejectsAnUnknownModeAndNeedsATable`, `TestCStepCheckpointsForRunningOn` |
 | `test_state_reads_the_variables` | ported now | `internal/debugger/linestep_test.go:TestReadVariables`, `internal/ide/linestep_test.go:TestFetchCVars` |
@@ -326,7 +326,7 @@ Applicable tests: 338; covered: 263 (263 of 338); missing: 75.
 | `test_watchpoints_wait_for_the_program` | ported | `internal/debugger/session_test.go:TestAutostartWaitsForTheProgramToStart`. the controller now passes the start address (basic.SysAddress) |
 | `test_a_breakpoint_on_the_start_address_stops (param)` | ported | `internal/debugger/session_test.go:TestAutostartWaitsForTheProgramToStart` |
 | `test_a_breakpoint_stop_while_holding_is_told` | ported | `internal/debugger/session_test.go:TestBreakpointWhileRunningPausesOnlyForTheCommand` |
-| `test_breakpoints_wait_for_a_c_step` | differs by design | see test_c_step_holds_the_backend |
+| `test_breakpoints_wait_for_a_c_step` | ported now | `internal/debugger/linestep_test.go:TestStepLineGoesOnAfterAPointIsEdited` |
 | `test_changes_while_the_program_runs` | ported | `internal/debugger/session_test.go:TestBreakpointWhileRunningPausesOnlyForTheCommand` |
 | `test_basic_line_breakpoints_count_hits` | ported | `internal/debugger/session_test.go:TestBasicSupport` |
 | `test_no_basic_memory_read_while_the_program_runs` | ported | `internal/debugger/session_test.go:TestBasicSupport` |

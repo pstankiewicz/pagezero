@@ -431,3 +431,59 @@ func TestFormatValue(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// TestStepLineGoesOnAfterAPointIsEdited covers test_c_step_holds_the_backend
+// and test_breakpoints_wait_for_a_c_step: a breakpoint added while a line step
+// runs halts the CPU for a moment (the session's hold), and the step goes on
+// afterwards, to the next line start, instead of the program running free.
+func TestStepLineGoesOnAfterAPointIsEdited(t *testing.T) {
+	s, f, evs := lineSession(t)
+	ctx := ctxT(t, 10*time.Second)
+	lineStopAt(t, s, f, 0x200)
+	if err := s.StepLine(ctx, StepOver); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the step", func() bool { return f.count(binmon.CmdAdvanceInstructions) == 1 })
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.AddBreakpoint(ctx, BreakpointSpec{Addr: 0x900})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the breakpoint was not set")
+	}
+	if len(f.cpAt(0x900)) != 1 {
+		t.Fatal("no checkpoint for the breakpoint")
+	}
+	if s.State() != Running {
+		t.Fatalf("state %v: the hold ended the step", s.State())
+	}
+	waitFor(t, "the line starts to be armed", func() bool {
+		for _, a := range cstepStarts {
+			if len(f.cpAt(a)) != 1 {
+				return false
+			}
+		}
+		return true
+	})
+	f.hit(0x203, f.cpAt(0x203)[0])
+	st, err := s.WaitStopped(ctx)
+	if err != nil || st.Reason != ReasonStep || st.PC != 0x203 {
+		t.Fatalf("%+v %v", st, err)
+	}
+	waitFor(t, "the temporary checkpoints to go", func() bool { return len(f.cpAt(0x203)) == 0 && len(f.cpAt(0x100)) == 0 })
+	if len(f.cpAt(0x900)) != 1 {
+		t.Fatal("the breakpoint went with them")
+	}
+	time.Sleep(50 * time.Millisecond)
+	for len(evs.ch) > 0 { // the hold is not a stop anyone sees
+		if ev := <-evs.ch; ev.Kind == EventStopped && ev.Stop.PC != 0x200 && ev.Stop.PC != 0x203 {
+			t.Fatalf("stop %+v", ev.Stop)
+		}
+	}
+}

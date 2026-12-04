@@ -449,10 +449,17 @@ func (s *Session) releaseFunc() func() {
 			return
 		}
 		s.cpuHalted = false
-		c := s.b.c
+		c, b, op := s.b.c, s.b, s.op
 		s.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
 		defer cancel()
+		if op != nil && op.kind == opLine {
+			// A line step was under way: let the program run to the next
+			// line start instead of free, where the step goes on.
+			if err := s.lineArm(ctx, b, op); err != nil {
+				s.report(err)
+			}
+		}
 		if err := c.Resume(ctx); err != nil {
 			s.report(err)
 		}
