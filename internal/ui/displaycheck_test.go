@@ -1,21 +1,45 @@
 package ui
 
 import (
-	"errors"
+	"bytes"
+	"strings"
 	"testing"
+	"time"
 )
 
-func TestCheckDisplay(t *testing.T) {
-	old := displayLinkOK
-	t.Cleanup(func() { displayLinkOK = old })
+func TestWaitForDisplay(t *testing.T) {
+	oldOK, oldSleep := displayLinkOK, displaySleep
+	t.Cleanup(func() { displayLinkOK, displaySleep = oldOK, oldSleep })
 
-	displayLinkOK = func() bool { return false }
-	if err := CheckDisplay(); !errors.Is(err, ErrNoDisplay) {
-		t.Fatalf("CheckDisplay without display = %v, want ErrNoDisplay", err)
+	probes := 0
+	displayLinkOK = func() bool { probes++; return probes > 2 } // fails twice
+	var slept []time.Duration
+	displaySleep = func(d time.Duration) { slept = append(slept, d) }
+
+	var out bytes.Buffer
+	WaitForDisplay(&out)
+
+	if probes != 3 {
+		t.Errorf("probes = %d, want 3", probes)
 	}
+	if len(slept) != 2 || slept[0] != time.Second || slept[1] != time.Second {
+		t.Errorf("sleeps = %v, want two of 1s", slept)
+	}
+	if n := strings.Count(out.String(), "no active display"); n != 1 {
+		t.Errorf("message printed %d times, want once: %q", n, out.String())
+	}
+}
+
+func TestWaitForDisplayImmediate(t *testing.T) {
+	oldOK, oldSleep := displayLinkOK, displaySleep
+	t.Cleanup(func() { displayLinkOK, displaySleep = oldOK, oldSleep })
 	displayLinkOK = func() bool { return true }
-	if err := CheckDisplay(); err != nil {
-		t.Fatalf("CheckDisplay with display = %v, want nil", err)
+	displaySleep = func(time.Duration) { t.Error("slept although a display is active") }
+
+	var out bytes.Buffer
+	WaitForDisplay(&out)
+	if out.Len() != 0 {
+		t.Errorf("unexpected output %q", out.String())
 	}
 }
 

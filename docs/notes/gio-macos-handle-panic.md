@@ -87,8 +87,10 @@ Also initialise `dl` to `NULL` in `gio_createDisplayLink` and return 0 when
 
 ## Workaround in PageZero
 
-`ui.CheckDisplay` (`internal/ui/displaycheck.go`) calls the same
-`CVDisplayLinkCreateWithActiveCGDisplays` before the window is created and
-makes `cmd/pagezero` exit with a plain error
-(`pagezero: no active display ...`, exit status 1) when it fails. It cannot
-cover a display that goes away between the check and the window creation.
+`ui.WaitForDisplay` (`internal/ui/displaycheck.go`) calls the same
+`CVDisplayLinkCreateWithActiveCGDisplays` before the window is created. While
+it fails, `cmd/pagezero` prints `pagezero: no active display ...` once to
+stderr and probes again every second, then opens the window as soon as the
+probe succeeds (a GUI launch while the displays sleep must not exit
+silently). It cannot cover a display that goes away between the probe and the
+window creation.
