@@ -1,0 +1,218 @@
+package ide
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"pagezero/internal/project"
+)
+
+// MaxDirEntries bounds how many entries of one folder the explorer lists.
+const MaxDirEntries = 5000
+
+// Entry is one file or folder in a listing.
+type Entry struct {
+	Name string
+	Path string // absolute
+	Dir  bool
+	// Dim marks what the explorer draws dimmed: hidden files and the build
+	// output folders.
+	Dim bool
+}
+
+// skipped names are never listed: version-control internals and the files
+// file managers make.
+var skipped = map[string]bool{
+	".git": true, ".hg": true, ".svn": true, ".DS_Store": true, "Thumbs.db": true, "desktop.ini": true,
+}
+
+// ListDir lists a folder: folders first, then files, each group sorted by
+// name ignoring case. It reads one folder only (the explorer loads a folder
+// when it is expanded) and stops at MaxDirEntries; truncated says so. dimDirs
+// holds absolute paths of folders to dim, such as the build output.
+func ListDir(dir string, dimDirs map[string]bool) (entries []Entry, truncated bool, err error) {
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, de := range des {
+		name := de.Name()
+		if skipped[name] {
+			continue
+		}
+		if len(entries) >= MaxDirEntries {
+			truncated = true
+			break
+		}
+		p := filepath.Join(dir, name)
+		isDir := de.IsDir()
+		if !isDir && de.Type()&os.ModeSymlink != 0 {
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				isDir = true
+			}
+		}
+		e := Entry{Name: name, Path: p, Dir: isDir}
+		e.Dim = strings.HasPrefix(name, ".") || (isDir && dimDirs[p])
+		entries = append(entries, e)
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		a, b := entries[i], entries[j]
+		if a.Dir != b.Dir {
+			return a.Dir
+		}
+		la, lb := strings.ToLower(a.Name), strings.ToLower(b.Name)
+		if la != lb {
+			return la < lb
+		}
+		return a.Name < b.Name
+	})
+	return entries, truncated, nil
+}
+
+// BuildDirs returns the absolute paths of the folders a project builds into:
+// the folder of every target's output, below the root. Nothing for no project.
+func BuildDirs(p *project.Project) map[string]bool {
+	m := map[string]bool{}
+	if p == nil {
+		return m
+	}
+	for _, t := range p.Targets {
+		out := t.Output
+		if out == "" {
+			continue
+		}
+		dir := filepath.Dir(filepath.FromSlash(out))
+		if dir == "." || dir == "" {
+			continue
+		}
+		// The first element: "build/x/y.prg" dims "build".
+		first := strings.Split(filepath.ToSlash(dir), "/")[0]
+		m[filepath.Join(p.Root, first)] = true
+	}
+	return m
+}
+
+// ValidName checks a file or folder name typed by the user: one element,
+// valid on every OS (the rules of project paths).
+func ValidName(name string) error {
+	if name == "" {
+		return errors.New("the name is empty")
+	}
+	if strings.ContainsAny(name, `/\`) {
+		return errors.New("the name must not contain / or \\")
+	}
+	if len(name) > 255 {
+		return errors.New("the name is too long")
+	}
+	return project.CheckRelPath(name)
+}
+
+// JoinInside returns dir/name after checking that name is a valid single
+// element and that the result stays inside root (symbolic links resolved).
+// dir must be absolute.
+func JoinInside(root, dir, name string) (string, error) {
+	if err := ValidName(name); err != nil {
+		return "", err
+	}
+	p := filepath.Join(dir, name)
+	if !project.Inside(root, p) {
+		return "", fmt.Errorf("%q is outside the folder %s", name, root)
+	}
+	return p, nil
+}
+
+// CreateFile makes an empty file; it fails if the name is taken.
+func CreateFile(root, dir, name string) (string, error) {
+	p, err := JoinInside(root, dir, name)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return "", err
+	}
+	return p, f.Close()
+}
+
+// CreateFolder makes a folder; it fails if the name is taken.
+func CreateFolder(root, dir, name string) (string, error) {
+	p, err := JoinInside(root, dir, name)
+	if err != nil {
+		return "", err
+	}
+	return p, os.Mkdir(p, 0o755)
+}
+
+// Rename gives path a new name in the same folder; it fails if the new name
+// is taken (a case-only change on a case-insensitive file system is allowed).
+func Rename(root, path, name string) (string, error) {
+	p, err := JoinInside(root, filepath.Dir(path), name)
+	if err != nil {
+		return "", err
+	}
+	if !project.Inside(root, path) {
+		return "", errors.New("the file is outside the project folder")
+	}
+	if p == path {
+		return p, nil
+	}
+	if st, err := os.Lstat(p); err == nil {
+		if old, err := os.Lstat(path); err != nil || !os.SameFile(st, old) {
+			return "", fmt.Errorf("%q already exists", name)
+		}
+	}
+	return p, os.Rename(path, p)
+}
+
+// ErrNoTrash is returned by Trash when the OS has no trash this program can
+// reach (the caller asks the user before deleting for good).
+var ErrNoTrash = errors.New("no trash available")
+
+// Remove deletes a file or a folder with its contents for good, after
+// checking it lies inside root and is not root itself.
+func Remove(root, path string) error {
+	if err := checkRemovable(root, path); err != nil {
+		return err
+	}
+	return os.RemoveAll(path)
+}
+
+func checkRemovable(root, path string) error {
+	if filepath.Clean(path) == filepath.Clean(root) || !project.Inside(root, path) {
+		return errors.New("refusing to delete outside the project folder")
+	}
+	return nil
+}
+
+// MoveToTrash moves a file or folder to the OS trash. It returns ErrNoTrash
+// when that is not possible here; nothing was changed then.
+func MoveToTrash(root, path string) error {
+	if err := checkRemovable(root, path); err != nil {
+		return err
+	}
+	return trash(path)
+}
+
+// PathKey is what a path is compared by: lower case on the file systems that
+// ignore case.
+func PathKey(p string) string {
+	p = filepath.Clean(p)
+	if project.FoldCase() {
+		return strings.ToLower(p)
+	}
+	return p
+}
+
+// RelSlash returns path relative to root with slashes, or "" when path is
+// outside root.
+func RelSlash(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	return filepath.ToSlash(rel)
+}

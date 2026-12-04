@@ -1,0 +1,345 @@
+package ide
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/project"
+)
+
+func TestParseKey(t *testing.T) {
+	cases := []struct {
+		in   string
+		name key.Name
+		mods key.Modifiers
+	}{
+		{"F5", key.NameF5, 0},
+		{"ctrl+shift+p", "P", key.ModCtrl | key.ModShift},
+		{"Mod+\\", "\\", key.ModShortcut},
+		{"Ctrl+Tab", key.NameTab, key.ModCtrl},
+		{"Shift+Enter", key.NameReturn, key.ModShift},
+		{"Alt+Plus", "+", key.ModAlt},
+	}
+	for _, c := range cases {
+		n, m, err := ParseKey(c.in)
+		if err != nil || n != c.name || m != c.mods {
+			t.Errorf("ParseKey(%q) = %q %v %v", c.in, n, m, err)
+		}
+	}
+	for _, bad := range []string{"", "Ctrl+", "Hyper+X", "Ctrl+Foo", "F13"} {
+		if _, _, err := ParseKey(bad); err == nil {
+			t.Errorf("ParseKey(%q) accepted", bad)
+		}
+	}
+}
+
+func TestFormatKey(t *testing.T) {
+	if got := FormatKey("P", key.ModCtrl|key.ModShift, false); got != "Ctrl+Shift+P" {
+		t.Error(got)
+	}
+	if got := FormatKey("P", key.ModCommand|key.ModShift, true); got != "⇧⌘P" {
+		t.Error(got)
+	}
+}
+
+func TestPresetsHaveNoDuplicateKeys(t *testing.T) {
+	for name, binds := range map[string][]Binding{PresetVSCode: vscodeBindings, PresetJetBrains: jetbrainsBindings} {
+		seen := map[chord]Command{}
+		for _, b := range binds {
+			c := chord{b.Name, b.Modifiers}
+			if prev, dup := seen[c]; dup {
+				t.Errorf("%s: %s and %s share %s", name, prev, b.Command, FormatKey(b.Name, b.Modifiers, false))
+			}
+			seen[c] = b.Command
+		}
+		if _, ok := Preset(name); !ok {
+			t.Errorf("preset %q missing", name)
+		}
+	}
+}
+
+// The graphics shortcuts must not collide with VS Code's.
+func TestVSCodePresetAvoidsOldCollisions(t *testing.T) {
+	k := DefaultKeymap()
+	for _, l := range []key.Name{"O", "E", "W", "I"} {
+		if c, ok := k.Match(key.Event{Name: l, Modifiers: key.ModShortcut | key.ModShift, State: key.Press}); ok {
+			t.Errorf("Mod+Shift+%s is bound to %s", l, c)
+		}
+	}
+	if c, _ := k.Match(key.Event{Name: key.NameF4, State: key.Press}); c != CmdGfxEditAtCaret {
+		t.Errorf("F4 = %q", c)
+	}
+	if c, _ := k.Match(key.Event{Name: "P", Modifiers: key.ModShortcut | key.ModShift, State: key.Press}); c != CmdViewPalette {
+		t.Errorf("palette = %q", c)
+	}
+}
+
+func TestUserKeymap(t *testing.T) {
+	k, warn, err := ParseKeymap([]byte(`
+preset = "jetbrains"
+[keys]
+"Ctrl+Shift+K" = "build"
+"F8" = ""
+"Ctrl+Q" = "nonsense"
+"Bogus+X" = "build"
+"Mod+Z" = "edit.undo"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(warn) != 2 {
+		t.Errorf("warnings: %v", warn)
+	}
+	if c, ok := k.Match(key.Event{Name: "K", Modifiers: key.ModCtrl | key.ModShift, State: key.Press}); !ok || c != CmdBuild {
+		t.Error("user key not bound")
+	}
+	if _, ok := k.Match(key.Event{Name: key.NameF8, State: key.Press}); ok {
+		t.Error("F8 not freed")
+	}
+	if c, _ := k.Match(key.Event{Name: key.NameF7, State: key.Press}); c != CmdStepInto {
+		t.Error("jetbrains preset not used")
+	}
+	if _, _, err := ParseKeymap([]byte("preset = [")); err == nil {
+		t.Error("bad TOML accepted")
+	}
+	if _, _, err := ParseKeymap([]byte(KeymapTemplate)); err != nil {
+		t.Errorf("template does not parse: %v", err)
+	}
+}
+
+func TestLoadKeymapMissing(t *testing.T) {
+	k, warn, err := LoadKeymap(filepath.Join(t.TempDir(), "none.toml"))
+	if err != nil || warn != nil || k == nil {
+		t.Fatal(err, warn)
+	}
+}
+
+func TestShortcutText(t *testing.T) {
+	k := DefaultKeymap()
+	if s := k.Shortcut(CmdViewPalette); !strings.Contains(s, "P") {
+		t.Errorf("palette shortcut %q", s)
+	}
+	if k.Shortcut(CmdFileOpenFolder) != "" {
+		t.Error("open folder should have no key")
+	}
+}
+
+func TestEveryCommandHasATitleKey(t *testing.T) {
+	seen := map[Command]bool{}
+	for _, c := range AllCommands {
+		if seen[c] {
+			t.Errorf("%s listed twice", c)
+		}
+		seen[c] = true
+		if !strings.HasPrefix(c.TitleKey(), "cmd_") || strings.Contains(c.TitleKey(), ".") {
+			t.Errorf("bad key %q", c.TitleKey())
+		}
+	}
+}
+
+func TestFuzzy(t *testing.T) {
+	if _, _, ok := Fuzzy("zz", "main.asm"); ok {
+		t.Error("matched")
+	}
+	if _, _, ok := Fuzzy("", "x"); !ok {
+		t.Error("empty pattern")
+	}
+	a, _, _ := Fuzzy("main", "src/main.asm")
+	b, _, _ := Fuzzy("main", "src/domain_a_i_n.asm")
+	if a <= b {
+		t.Errorf("basename match %d should beat scattered %d", a, b)
+	}
+	_, pos, ok := Fuzzy("ba", "build/all")
+	if !ok || len(pos) != 2 || pos[0] != 0 {
+		t.Errorf("pos %v", pos)
+	}
+	r := RankFuzzy("b", []string{"x", "b1", "ab", "b2"}, 2)
+	if len(r) != 2 || r[0].Index != 1 {
+		t.Errorf("rank %+v", r)
+	}
+	// Linear on hostile input: a long text and a long pattern.
+	long := strings.Repeat("ab", 200000)
+	Fuzzy(strings.Repeat("ba", 1000), long)
+}
+
+func TestListDirOrderAndFilter(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"zeta", "Alpha", ".git", "build"} {
+		os.Mkdir(filepath.Join(root, d), 0o755)
+	}
+	for _, f := range []string{"b.asm", "A.bas", ".hidden", ".DS_Store"} {
+		os.WriteFile(filepath.Join(root, f), nil, 0o644)
+	}
+	es, trunc, err := ListDir(root, map[string]bool{filepath.Join(root, "build"): true})
+	if err != nil || trunc {
+		t.Fatal(err, trunc)
+	}
+	var names []string
+	for _, e := range es {
+		names = append(names, e.Name)
+	}
+	want := "Alpha build zeta .hidden A.bas b.asm"
+	if strings.Join(names, " ") != want {
+		t.Errorf("order %v", names)
+	}
+	dim := map[string]bool{}
+	for _, e := range es {
+		dim[e.Name] = e.Dim
+	}
+	if !dim["build"] || !dim[".hidden"] || dim["Alpha"] {
+		t.Errorf("dim %v", dim)
+	}
+}
+
+func TestFileOpsStayInside(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if _, err := CreateFile(root, root, "../x.txt"); err == nil {
+		t.Error("created outside")
+	}
+	if _, err := CreateFile(root, root, "a/b"); err == nil {
+		t.Error("slash in name")
+	}
+	if _, err := CreateFile(root, root, ""); err == nil {
+		t.Error("empty name")
+	}
+	if _, err := CreateFile(root, outside, "x.txt"); err == nil {
+		t.Error("dir outside root")
+	}
+	p, err := CreateFile(root, root, "new.asm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateFile(root, root, "new.asm"); err == nil {
+		t.Error("overwrote")
+	}
+	q, err := Rename(root, p, "renamed.asm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(q); err != nil {
+		t.Error(err)
+	}
+	d, err := CreateFolder(root, root, "sub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rename(root, q, "sub"); err == nil {
+		t.Error("renamed over a folder")
+	}
+	if err := Remove(root, root); err == nil {
+		t.Error("removed the root")
+	}
+	if err := Remove(root, outside); err == nil {
+		t.Error("removed outside")
+	}
+	if err := Remove(root, d); err != nil {
+		t.Error(err)
+	}
+	// A symbolic link that leads out is not inside.
+	link := filepath.Join(root, "link")
+	if os.Symlink(outside, link) == nil {
+		if _, err := CreateFile(root, link, "x.txt"); err == nil {
+			t.Error("created through a link leading out")
+		}
+	}
+}
+
+func TestMoveToTrashOutsideRefused(t *testing.T) {
+	if err := MoveToTrash(t.TempDir(), t.TempDir()); err == nil {
+		t.Error("trashed outside the root")
+	}
+}
+
+func TestBuildDirs(t *testing.T) {
+	p := &project.Project{Root: "/p", Targets: []project.Target{{Output: "build/x/a.prg"}, {Output: "main.prg"}}}
+	m := BuildDirs(p)
+	if len(m) != 1 || !m[filepath.Join("/p", "build")] {
+		t.Errorf("%v", m)
+	}
+}
+
+func TestScanFilesCapsAndSkips(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".git"), 0o755)
+	os.MkdirAll(filepath.Join(root, "src", "deep"), 0o755)
+	os.MkdirAll(filepath.Join(root, "build"), 0o755)
+	for _, f := range []string{".git/config", "src/a.asm", "src/deep/b.bas", "build/out.prg", "top.txt"} {
+		os.WriteFile(filepath.Join(root, f), nil, 0o644)
+	}
+	files, trunc := scanFiles(root, map[string]bool{filepath.Join(root, "build"): true})
+	if trunc || strings.Join(files, ",") != "src/a.asm,src/deep/b.bas,top.txt" {
+		t.Errorf("%v %v", files, trunc)
+	}
+}
+
+func TestSessionRoundTripAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sub", "session.json")
+	root := filepath.Join(dir, "proj")
+	s := NewSession()
+	s.SidebarWidth = 5000
+	s.RecentFiles = PushRecent(PushRecent(nil, filepath.Join(root, "a.asm")), filepath.Join(root, "b.asm"))
+	s.SetWorkspace(root, &WorkspaceState{
+		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm")}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
+		Expanded: []string{"src", "src/deep", "", "/abs"},
+	})
+	if err := SaveSession(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadSession(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SidebarWidth != MaxSidebarWidth {
+		t.Errorf("width %d", got.SidebarWidth)
+	}
+	w := got.Workspace(root)
+	if w == nil || len(w.Rows) != 1 || len(w.Rows[0].Groups[0].Tabs) != 1 || w.Rows[0].Groups[0].Active != 0 || w.Rows[0].ColRatio != 0.5 {
+		t.Fatalf("workspace %+v", w)
+	}
+	if strings.Join(w.Expanded, ",") != "src,src/deep" {
+		t.Errorf("expanded %v", w.Expanded)
+	}
+	if len(got.RecentFiles) != 2 || filepath.Base(got.RecentFiles[0]) != "b.asm" {
+		t.Errorf("recent %v", got.RecentFiles)
+	}
+	// Missing and damaged files give an empty session.
+	if s, err := LoadSession(filepath.Join(dir, "none.json")); err != nil || s == nil {
+		t.Error("missing file")
+	}
+	os.WriteFile(path, []byte("{not json"), 0o644)
+	if s, err := LoadSession(path); err == nil || s == nil {
+		t.Error("damaged file accepted")
+	}
+	if _, err := ParseSession([]byte(`{"version":99,"sidebar_width":300}`)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestPushRecentDedupAndCap(t *testing.T) {
+	var l []string
+	for i := range 30 {
+		l = PushRecent(l, filepath.Join("/x", string(rune('a'+i%26))))
+	}
+	if len(l) > MaxRecent {
+		t.Errorf("%d entries", len(l))
+	}
+	l = PushRecent(l, filepath.Join("/x", "c"))
+	if l[0] != filepath.Join("/x", "c") {
+		t.Error("not first")
+	}
+	n := 0
+	for _, e := range l {
+		if e == filepath.Join("/x", "c") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Error("duplicate")
+	}
+}
