@@ -136,6 +136,10 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_prog8_title")
 	case "intro":
 		return s.tr.T("template_intro_title")
+	case "cart-8k":
+		return s.tr.T("template_cart_8k_title")
+	case "cart-easyflash":
+		return s.tr.T("template_cart_easyflash_title")
 	}
 	return id
 }
@@ -158,6 +162,10 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_prog8_desc")
 	case "intro":
 		return s.tr.T("template_intro_desc")
+	case "cart-8k":
+		return s.tr.T("template_cart_8k_desc")
+	case "cart-easyflash":
+		return s.tr.T("template_cart_easyflash_desc")
 	}
 	return ""
 }

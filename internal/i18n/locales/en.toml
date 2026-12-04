@@ -704,3 +704,7 @@ crt_cfg_target = "A chips entry names a target that does not exist or is not a p
 crt_cfg_fields = "cart_type, cart_name and chips apply to cartridge targets only (language \"cart\" or a .crt output)."
 crt_cfg_sources = "A cartridge target has no sources; list what goes in it in chips."
 crt_cfg_many = "Too many chips entries (the limit is {{.Value}})."
+template_cart_8k_title = "8K cartridge"
+template_cart_8k_desc = "A cartridge image (.crt) with a program in assembly that shows a message. Runs in VICE as a cartridge. Builds with the built-in assembler."
+template_cart_easyflash_title = "EasyFlash cartridge with two banks"
+template_cart_easyflash_desc = "An EasyFlash skeleton: boot code, a program in bank 0 and data in bank 1. Builds with the built-in assembler."

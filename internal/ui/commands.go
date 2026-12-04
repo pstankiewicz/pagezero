@@ -174,7 +174,7 @@ func (s *state) startJob(kind jobKind) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug,
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {

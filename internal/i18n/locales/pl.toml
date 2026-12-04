@@ -704,3 +704,7 @@ crt_cfg_target = "Wpis w chips wskazuje cel, który nie istnieje albo nie jest p
 crt_cfg_fields = "cart_type, cart_name i chips dotyczą tylko celów kartridża (język \"cart\" albo wyjście .crt)."
 crt_cfg_sources = "Cel kartridża nie ma źródeł; wypisz jego zawartość w chips."
 crt_cfg_many = "Za dużo wpisów w chips (limit to {{.Value}})."
+template_cart_8k_title = "Kartridż 8K"
+template_cart_8k_desc = "Obraz kartridża (.crt) z programem w asemblerze, który pokazuje napis. Uruchamia się w VICE jako kartridż. Buduje się wbudowanym asemblerem."
+template_cart_easyflash_title = "Kartridż EasyFlash z dwoma bankami"
+template_cart_easyflash_desc = "Szkielet EasyFlash: kod startowy, program w banku 0 i dane w banku 1. Buduje się wbudowanym asemblerem."

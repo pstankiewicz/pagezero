@@ -84,9 +84,17 @@ func load(root, file string) Workspace {
 	if err != nil {
 		return Workspace{Root: root, File: file, Err: err}
 	}
-	if file == "" && len(p.Targets) > 0 && len(p.Targets[0].Sources) > 0 {
-		if abs, err := p.Resolve(p.Targets[0].Sources[0]); err == nil {
-			file = abs
+	if file == "" {
+		// The first source of the first target that has one (a disk or
+		// cartridge target has none of its own).
+		for _, t := range p.Targets {
+			if len(t.Sources) == 0 {
+				continue
+			}
+			if abs, err := p.Resolve(t.Sources[0]); err == nil {
+				file = abs
+			}
+			break
 		}
 	}
 	return Workspace{Project: p, Root: root, File: file}
@@ -169,6 +177,29 @@ func PickTarget(p *project.Project, file string) string {
 		return p.Targets[0].Name
 	}
 	return ""
+}
+
+// PickBuildTarget is PickTarget for build and run: a program that goes into a
+// cartridge target is built, and run, as that cartridge.
+func PickBuildTarget(p *project.Project, file string) string {
+	name := PickTarget(p, file)
+	return cartOf(p, name)
+}
+
+// cartOf returns the first cartridge target that takes the target name as an
+// input, else name itself.
+func cartOf(p *project.Project, name string) string {
+	for _, c := range p.Targets {
+		if c.Language != project.LangCart {
+			continue
+		}
+		for _, in := range c.Chips {
+			if in.Target != "" && samePath(in.Target, name) {
+				return c.Name
+			}
+		}
+	}
+	return name
 }
 
 func samePath(a, b string) bool {
