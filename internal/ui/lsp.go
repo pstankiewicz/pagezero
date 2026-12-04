@@ -102,6 +102,7 @@ func (s *state) lspEnsure() bool {
 		}
 		return false
 	}
+	m.SetTrusted(s.lspTrusted())
 	l.set, l.mgr = set, m
 	return true
 }
@@ -124,6 +125,9 @@ func (s *state) lspPoll() {
 	l := &s.lsp
 	if (l.mgr != nil || l.tried) && (l.forRoot != s.ws.Root || l.forProj != s.ws.Project) {
 		s.lspReset()
+	}
+	if l.mgr != nil {
+		l.mgr.SetTrusted(s.lspTrusted()) // restarts the server when the trust changed
 	}
 	for _, od := range s.docs {
 		path := od.doc.Path

@@ -79,6 +79,10 @@ func (s *state) trustTarget() string {
 	return ""
 }
 
+// lspTrusted reports whether clangd may read the configuration files of the
+// project: see lsp.Config.Trusted.
+func (s *state) lspTrusted() bool { return s.trustedBy(s.trustTarget()) != "" }
+
 // trustFolder asks whether to trust the project folder.
 func (s *state) trustFolder() {
 	dir := s.trustTarget()

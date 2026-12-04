@@ -115,6 +115,17 @@ check_on_save = true             # compile a saved .c file with cc65 (see below)
   llvm-mos gives clangd its own driver and `--query-driver`. The flags go to
   clangd over the protocol and into `compile_commands.json` in the user's
   cache folder (`<UserCacheDir>/pagezero/clangd`), not into the project.
+- A `.clangd` file of the project (or of a folder above it) can add compiler
+  flags, so clangd reads configuration files only in a trusted folder (see
+  `[trust] folders` in the settings, File > Trust Project Folder). In any
+  other folder it starts with `--enable-config=false`, which also turns the
+  user's own `config.yaml` off. The project's `compile_commands.json` and
+  `compile_flags.txt` are never used: clangd is given PageZero's database
+  folder with `--compile-commands-dir` (an empty folder of PageZero's when
+  there is no user cache). When the trust of the folder changes, clangd is
+  stopped and started again with the arguments for the new state. Checked
+  against a real clangd (21.0.0): `PAGEZERO_CLANGD_TESTS=1 go test
+  ./internal/lsp -run RealClangdHostile`.
 - Diagnostics appear as wavy underlines and in the Problems list next to the
   build's messages (tool `clangd`). Ctrl+Space, or typing two letters of a
   word, `.` or `->`, opens the completion popup (Up/Down, Tab or Enter to

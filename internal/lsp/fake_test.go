@@ -18,6 +18,7 @@ import (
 //	oversize   claim a 1 GB message on the first didOpen of the first run
 //	hang       never answer completion requests
 //	silent     never answer initialize
+//	argv       append the command line to the file named in PZ_FAKE_ARGV, one run per line
 //
 // "First run" is decided by the file named in PZ_FAKE_MARK: it is created by
 // the first run, so a restarted server behaves.
@@ -37,6 +38,12 @@ func fakeServer(modes []string) {
 			}
 		}
 		return false
+	}
+	if has("argv") {
+		if f, err := os.OpenFile(os.Getenv("PZ_FAKE_ARGV"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			fmt.Fprintln(f, strings.Join(os.Args[1:], " "))
+			f.Close()
+		}
 	}
 	first := false
 	if mark := os.Getenv("PZ_FAKE_MARK"); mark != "" {
