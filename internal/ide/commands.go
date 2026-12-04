@@ -24,6 +24,7 @@ const (
 	CmdRun            Command = "run"
 	CmdStop           Command = "stop"
 	CmdToggleProblems Command = "problems.toggle"
+	CmdTogglePreview  Command = "preview.toggle"
 	CmdNextProblem    Command = "problems.next"
 	CmdPrevProblem    Command = "problems.prev"
 
@@ -125,7 +126,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdToggleDebugDock,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,

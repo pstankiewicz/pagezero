@@ -23,6 +23,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
+	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
 	s.disp.On(ide.CmdPrevProblem, func() { s.stepProblem(false) })
 }
