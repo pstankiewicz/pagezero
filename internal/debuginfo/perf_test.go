@@ -3,6 +3,7 @@ package debuginfo
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -12,10 +13,13 @@ import (
 // file must not make them slow. These tests feed pathological input and
 // check that the time grows with the size of the input and not faster.
 
-// best returns the fastest of three runs of f.
+// best returns the fastest of five runs of f. A collection is forced before
+// each run so garbage from the previous run is not charged to this one
+// (noisy, busy machines such as a Docker VM made the large input look slow).
 func best(f func()) time.Duration {
 	var min time.Duration
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 5; i++ {
+		runtime.GC()
 		start := time.Now()
 		f()
 		if d := time.Since(start); i == 0 || d < min {

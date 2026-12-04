@@ -40,7 +40,7 @@ Install the optional tools with `brew install makensis osslsigncode`.
 | --- | --- |
 | `pagezero-<v>-macos-universal.dmg` | `PageZero.app` (arm64 + x86_64), `Applications` link, README with the Gatekeeper note, licenses |
 | `pagezero-<v>-windows-{amd64,arm64}.zip` | `pagezero.exe` (GUI subsystem, icon and version resource), README, licenses |
-| `pagezero-<v>-windows-{amd64,arm64}-setup.exe` | NSIS installer: per user, no admin rights, Start menu shortcut, uninstaller. Needs `makensis` |
+| `pagezero-<v>-windows-{amd64,arm64}-setup.exe` | NSIS installer: per user, no admin rights, Start menu shortcut, uninstaller. Needs `makensis`, which runs with `LC_ALL=C.UTF-8` (in the "C" locale it crashes with `std::bad_alloc`) |
 | `pagezero-<v>-linux-{amd64,arm64}.tar.gz` | binary, `.desktop` file, hicolor icons, licenses |
 | `pagezero_<debv>_{amd64,arm64}.deb` | `/usr/bin/pagezero`, desktop entry, hicolor icons, copyright and licenses; `Depends` computed by `dpkg-shlibdeps` |
 | `PageZero-<v>-{x86_64,aarch64}.AppImage` | only when an `appimagetool` is supplied, see below |
@@ -114,7 +114,7 @@ AppImage: the tool prepares `.stage/<v>/linux-<arch>/AppDir`. To get the
 `.AppImage`, download `appimagetool-x86_64.AppImage` and
 `appimagetool-aarch64.AppImage` from the appimagetool releases and put them
 in `tools/release/linux/` (git-ignored); the next run uses them
-(`--appimage-extract-and-run`, no FUSE needed). Gio loads X11, Wayland and
+(extract-and-run, no FUSE needed). `build.sh` checks the tool's sha256 against the pinned appimagetool 1.9.1 values, works on a copy for the container's architecture (x86_64 for amd64, aarch64 for arm64) and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. appimagetool downloads the AppImage runtime for the target architecture from GitHub while it builds, so the AppImage step needs network access inside the container (the runtime is not checksum-pinned). The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
 GL libraries from the host, so the AppImage depends on the host's graphics
 stack like the other packages. The oldest supported system is Debian 12
 (glibc 2.36).

@@ -137,9 +137,35 @@ ln -s usr/bin/pagezero "$appdir/AppRun"
 mkdir -p "$appdir/usr/share/doc/pagezero"
 install -m644 /build/LICENSE /build/THIRD_PARTY_NOTICES.md "$licenses" "$appdir/usr/share/doc/pagezero/"
 tool=$tools/appimagetool-$appimage_arch.AppImage
+# appimagetool 1.9.1; the checksums pin the downloads (see docs/release.md).
+case "$appimage_arch" in
+  x86_64) tool_sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
+  aarch64) tool_sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
+esac
 if [ -f "$tool" ]; then
-  chmod +x "$tool"
-  ARCH=$appimage_arch "$tool" --appimage-extract-and-run "$appdir" "$out/PageZero-$VERSION-$appimage_arch.AppImage"
+  got=$(sha256sum "$tool" | cut -d' ' -f1)
+  if [ "$got" != "$tool_sha" ]; then
+    echo "$tool: sha256 $got, expected $tool_sha" >&2
+    exit 1
+  fi
+  # Work on a copy for this container's architecture (the original stays
+  # untouched). There is no FUSE in Docker, so the tool extracts itself.
+  tcopy=$work/appimagetool
+  cp "$tool" "$tcopy"
+  chmod +x "$tcopy"
+  image="$out/PageZero-$VERSION-$appimage_arch.AppImage"
+  export ARCH=$appimage_arch APPIMAGE_EXTRACT_AND_RUN=1
+  if ! "$tcopy" "$appdir" "$image"; then
+    # Under an emulator the AppImage type-2 magic ("AI\002" at ELF offset
+    # 8) can make exec fail with "Exec format error": zero those 3 bytes
+    # in the copy and retry.
+    echo "appimagetool failed; retrying with the type-2 magic zeroed in the copy" >&2
+    cp "$tool" "$tcopy"
+    dd if=/dev/zero of="$tcopy" bs=1 seek=8 count=3 conv=notrunc 2>/dev/null
+    chmod +x "$tcopy"
+    "$tcopy" "$appdir" "$image"
+  fi
+  file "$image"
 else
   echo "appimagetool-$appimage_arch.AppImage not found in tools/release/linux: AppDir prepared, no AppImage built" >&2
 fi

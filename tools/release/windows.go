@@ -129,7 +129,10 @@ func buildWindowsArch(c *config, arch string, ico []byte, haveNSIS bool) error {
 	if !haveNSIS {
 		return nil
 	}
-	if err := run(stage, nil, "makensis", "-V2", "installer.nsi"); err != nil {
+	// makensis converts the Unicode script with the C library; in the "C"
+	// locale (an unset LANG, as in a plain launchd or CI environment) it
+	// dies with std::bad_alloc, so it always runs in a UTF-8 locale.
+	if err := run(stage, []string{"LC_ALL=C.UTF-8"}, "makensis", "-V2", "installer.nsi"); err != nil {
 		return err
 	}
 	if err := signWindows(c, filepath.Join(c.outDir, setup)); err != nil {

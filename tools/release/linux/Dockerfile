@@ -14,13 +14,14 @@ ENV DEBIAN_FRONTEND=noninteractive \
     CGO_ENABLED=1
 
 # The package list of .github/workflows/ci.yml, plus libxfixes-dev (an
-# X11 dependency of Gio 0.10.3) and dpkg-dev (dpkg-deb, dpkg-shlibdeps).
+# X11 dependency of Gio 0.10.3), dpkg-dev (dpkg-deb, dpkg-shlibdeps), xauth
+# (needed by xvfb-run) and file (needed by appimagetool).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
       libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev \
       libffi-dev libxcursor-dev libxfixes-dev libvulkan-dev libasound2-dev \
-      xvfb libgl1-mesa-dri dpkg-dev ca-certificates \
+      xvfb xauth libgl1-mesa-dri dpkg-dev file ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
