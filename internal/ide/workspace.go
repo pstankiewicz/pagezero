@@ -17,7 +17,7 @@ type Workspace struct {
 	// Project is the project to build; nil when the argument is a plain file
 	// that no project owns (or the project file is broken, see Err).
 	Project *project.Project
-	// Implicit is true when Project was made up for one .bas, .sbas or .asm
+	// Implicit is true when Project was made up for one .bas, .sbas, .asm or .c
 	// file because no pagezero.toml was found.
 	Implicit bool
 	// File is the absolute path of the file to show; for a project folder it
@@ -38,7 +38,7 @@ const maxClimb = 64
 //   - A folder holding pagezero.toml opens that project.
 //   - A file opens the project of the nearest folder above it with a
 //     pagezero.toml.
-//   - A .bas, .sbas or .asm file with no project becomes an implicit
+//   - A .bas, .sbas, .asm or .c file with no project becomes an implicit
 //     one-target project, output in build/ next to the file.
 //   - Anything else yields a zero Workspace apart from File: a plain file.
 func Discover(arg string) Workspace {
@@ -104,7 +104,7 @@ type implicitFile struct {
 }
 
 // implicitExts are the files that build on their own.
-var implicitExts = map[string]bool{".bas": true, ".sbas": true, ".asm": true}
+var implicitExts = map[string]bool{".bas": true, ".sbas": true, ".asm": true, ".c": true}
 
 // ImplicitProject makes a one-target project for a single source file: the
 // folder of the file is the project folder and the output is
