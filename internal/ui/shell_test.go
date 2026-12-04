@@ -826,7 +826,9 @@ func TestSessionRestore(t *testing.T) {
 	s.openPath(filepath.Join(root, "Alpha.bas"))
 	s.exp.width = 300
 	s.exp.visible = true
-	// Expand src in the explorer.
+	// Expand src in the explorer. The tree is read in the background, so
+	// wait for the root before looking for the directory.
+	h.waitTree()
 	for _, k := range s.exp.root.kids {
 		if k.name == "src" {
 			s.expToggle(k)
