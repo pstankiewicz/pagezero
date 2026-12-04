@@ -84,6 +84,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_problems_prev")
 	case ide.CmdToggleDebugDock:
 		return s.tr.T("cmd_debug_panels_toggle")
+	case ide.CmdToggleMemMap:
+		return s.tr.T("cmd_memmap_toggle")
 	case ide.CmdGoQuickOpen:
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:

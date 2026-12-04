@@ -25,6 +25,7 @@ const (
 	CmdStop           Command = "stop"
 	CmdToggleProblems Command = "problems.toggle"
 	CmdNextProblem    Command = "problems.next"
+	CmdToggleMemMap   Command = "memmap.toggle"
 	CmdPrevProblem    Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
@@ -125,7 +126,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdToggleDebugDock,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
