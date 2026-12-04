@@ -11,7 +11,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/unit"
 
 	"pagezero/internal/ide"
 )
@@ -26,7 +25,7 @@ const (
 	menuBarDp  = 24
 	menuRowDp  = 24
 	menuSepDp  = 9
-	menuTextSp = unit.Sp(12)
+	menuTextSp = shellTextSp
 )
 
 // menuItem is one row of a menu.

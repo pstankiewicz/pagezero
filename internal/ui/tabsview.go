@@ -7,7 +7,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/unit"
 
 	"pagezero/internal/editor/view"
 )
@@ -15,7 +14,7 @@ import (
 const (
 	tabBarDp   = 26
 	splitBarDp = 4
-	tabTextSp  = unit.Sp(12)
+	tabTextSp  = shellTextSp
 	minGroupDp = 120
 )
 

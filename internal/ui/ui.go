@@ -66,6 +66,11 @@ type openDoc struct {
 	markRel string
 }
 
+// shellTextSp is the size of the text of the window shell: menus, tabs,
+// explorer, status bar. Text is drawn from glyph outlines that the GPU code
+// keeps per size, so the shell uses one size (the code uses its own).
+const shellTextSp = unit.Sp(12)
+
 // Default window size in dp.
 const (
 	windowWidthDp  = 1024
@@ -481,11 +486,13 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 
 	gtx.Constraints = layout.Exact(size)
 	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		left := material.Body2(s.th, strings.ReplaceAll(msg, "\n", " "))
+		// The shell's one text size (see shellTextSp): every size is a set of
+		// glyph outlines the GPU code keeps.
+		left := material.Label(s.th, shellTextSp, strings.ReplaceAll(msg, "\n", " "))
 		left.MaxLines = 1
 		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
 			layout.Flexed(1, left.Layout),
-			layout.Rigid(material.Body2(s.th, strings.Join(right, "   ")).Layout),
+			layout.Rigid(material.Label(s.th, shellTextSp, strings.Join(right, "   ")).Layout),
 		)
 	})
 	return layout.Dimensions{Size: size}

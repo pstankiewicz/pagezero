@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"path/filepath"
+	"sync"
 
 	"gioui.org/app"
 	"gioui.org/io/event"
@@ -24,9 +25,15 @@ type dlgResult struct {
 }
 
 type dialogs struct {
+	// The explorer is made when the first dialog opens: it costs memory the
+	// window does not need until then. win is what it is made for, view the
+	// last native view event, which it needs and which arrives only once.
+	win  *app.Window
 	exp  *gioexp.Explorer
+	view event.Event
 	ch   chan dlgResult
 	busy bool
+	mu   sync.Mutex // guards exp and view
 
 	// The dialogs themselves; tests replace them.
 	chooseFile   func() (string, error)
@@ -39,9 +46,9 @@ func (d *dialogs) init() { d.ch = make(chan dlgResult, 1) }
 // attach connects the dialogs to the window. The window's events must also
 // go to d.listen.
 func (d *dialogs) attach(w *app.Window) {
-	d.exp = gioexp.NewExplorer(w)
+	d.win = w
 	d.chooseFile = func() (string, error) {
-		rc, err := d.exp.ChooseFile()
+		rc, err := d.explorer().ChooseFile()
 		if err != nil {
 			return "", err
 		}
@@ -52,9 +59,9 @@ func (d *dialogs) attach(w *app.Window) {
 		}
 		return p, nil
 	}
-	d.chooseFolder = d.exp.ChooseFolder
+	d.chooseFolder = func() (string, error) { return d.explorer().ChooseFolder() }
 	d.saveFile = func(name string) (string, error) {
-		wc, err := d.exp.CreateFile(name)
+		wc, err := d.explorer().CreateFile(name)
 		if err != nil {
 			return "", err
 		}
@@ -67,7 +74,33 @@ func (d *dialogs) attach(w *app.Window) {
 	}
 }
 
-func (d *dialogs) listen(ev event.Event) { d.exp.ListenEvents(ev) }
+// explorer returns the native dialogs, making them on first use. A dialog
+// runs on a goroutine of its own, so this is guarded.
+func (d *dialogs) explorer() *gioexp.Explorer {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.exp == nil {
+		d.exp = gioexp.NewExplorer(d.win)
+		if d.view != nil {
+			d.exp.ListenEvents(d.view)
+		}
+	}
+	return d.exp
+}
+
+// listen sees every window event. Before the first dialog it only keeps the
+// native view event for the explorer to be made later.
+func (d *dialogs) listen(ev event.Event) {
+	d.mu.Lock()
+	exp := d.exp
+	if exp == nil {
+		if _, ok := ev.(app.ViewEvent); ok {
+			d.view = ev
+		}
+	}
+	d.mu.Unlock()
+	exp.ListenEvents(ev) // a nil explorer ignores it
+}
 
 // pathOfFile gets the path from the file a dialog returned: *os.File has it
 // as Name, the macOS file as URI.

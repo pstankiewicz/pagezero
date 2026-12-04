@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -167,6 +168,7 @@ func (b *Bench) finish(r Report) {
 	if err != nil {
 		b.fail(err)
 	}
+	writeHeapProfile()
 	r.OpenMS = b.openMS
 	r.MemoryBytes = s.Memory
 	r.ProcessCPUMS = float64(s.CPU) / float64(time.Millisecond)
@@ -179,6 +181,30 @@ func (b *Bench) finish(r Report) {
 		b.fail(err)
 	}
 	Exit(0)
+}
+
+// writeHeapProfile writes a heap profile (allocations still live, after a
+// collection) to the file named by PZ_BENCH_HEAP, and prints the runtime's
+// memory statistics to stderr, for finding what a memory budget is spent on:
+//
+//	PZ_BENCH_HEAP=heap.pprof pagezero -bench-idle=1s -bench-report=r.json
+//	go tool pprof -sample_index=inuse_space heap.pprof
+func writeHeapProfile() {
+	path := os.Getenv("PZ_BENCH_HEAP")
+	if path == "" {
+		return
+	}
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	fmt.Fprintf(os.Stderr, "heap in use %d KB, heap sys %d KB, stacks %d KB, other sys %d KB, total sys %d KB, GCs %d\n",
+		m.HeapInuse>>10, m.HeapSys>>10, m.StackSys>>10, (m.MSpanSys+m.MCacheSys+m.BuckHashSys+m.GCSys+m.OtherSys)>>10, m.Sys>>10, m.NumGC)
+	f, err := os.Create(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_ = pprof.Lookup("heap").WriteTo(f, 0)
 }
 
 func (b *Bench) fail(err error) {

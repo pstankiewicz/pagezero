@@ -30,7 +30,7 @@ import (
 const (
 	expRowDp    = 22
 	expIndentDp = 14
-	expTextSp   = unit.Sp(12)
+	expTextSp   = shellTextSp
 	expDefaultW = 240 // dp
 	expMinW     = 120
 )
@@ -591,7 +591,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	size := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: size}, colBar)
 	hh := gtx.Dp(26)
-	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, unit.Sp(11), hh)), strings.ToUpper(s.tr.T("explorer_title")), unit.Sp(11), colDim, size.X-gtx.Dp(16))
+	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, colDim, size.X-gtx.Dp(16))
 
 	if e.root == nil {
 		msg := s.tr.T("explorer_empty")
