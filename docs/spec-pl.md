@@ -92,6 +92,19 @@ Jeden rdzeń edytora obsługuje każdy język; języki dokładają tylko lekser,
 - **Formatowanie**: auto-wcięcia, wyrównanie kolumn asemblera (etykieta / instrukcja / operand / komentarz), formatter strukturalnego BASIC.
 - **Paleta komend** (Ctrl+Shift+P) i w pełni przemapowywalne skróty; preset klawiszy VS Code / JetBrains.
 
+### Okno IDE
+
+Powłoka okna jest rysowana przez Gio, więc wygląda i działa tak samo na trzech systemach.
+
+- **Eksplorator projektu**: drzewo folderu projektu na lewym pasku (przełączane Ctrl+B), z przeciąganym separatorem. Foldery najpierw, nazwy bez rozróżniania wielkości liter, zawartość folderu wczytywana dopiero przy rozwinięciu (start nie przegląda całego drzewa). Foldery ukryte i wyjściowe (`.git`, katalog `build`) wyszarzone lub pominięte. Strzałki, Enter, Left/Right; menu kontekstne: nowy plik, nowy folder, zmiana nazwy, usunięcie (do kosza systemowego, a gdy się nie da, po potwierdzeniu), pokaż w Finderze/Eksploratorze. Odświeżanie przy odzyskaniu fokusu i po buildzie, bez odpytywania w pętli. Ścieżki nigdy nie wychodzą poza folder projektu.
+- **Pasek menu** w oknie, rysowany przez Gio na wszystkich systemach: Plik, Edycja, Zaznaczenie, Widok, Idź, Build, Debug, Narzędzia, Pomoc. Każda pozycja to komenda z rejestru komend, ze skrótem z aktywnej mapy klawiszy; pozycje niedostępne są wyszarzone. Obsługa myszą i klawiaturą (Alt lub F10, strzałki, Enter, Esc).
+- **Natywne okna wyboru** pliku i folderu (Otwórz plik, Otwórz folder, Zapisz jako); ostatnio otwarte pliki i foldery w podmenu Plik.
+- **Zakładki**: po jednej na dokument (z zachowaną historią undo), ze znacznikiem zmian, przyciskiem zamknięcia, zamykaniem środkowym przyciskiem myszy, Ctrl+Tab i Ctrl+Shift+Tab, zamykaniem z pytaniem o zapis. Edytory grafiki są zakładkami jak pliki.
+- **Podział 2×2**: do czterech grup, każda z własnymi zakładkami; ten sam dokument może być w dwóch grupach (wspólny bufor, osobny widok i kursor).
+- **Paleta komend** (Ctrl+Shift+P): wyszukiwanie rozmyte po wszystkich komendach ze skrótami; Ctrl+P otwiera plik projektu po nazwie (indeks budowany leniwie, poza wątkiem UI).
+- **Sesja** (otwarte zakładki, aktywna, podział, szerokość i widoczność paska, rozwinięte foldery) zapisywana w katalogu konfiguracji użytkownika i przywracana po starcie; brakujące pliki są pomijane.
+- **Mapy klawiszy**: domyślnie VS Code, preset JetBrains, własne zmiany w pliku `keymap.toml` obok ustawień.
+
 ### Tryb Vim
 
 Domyślnie edytor działa jak współczesne IDE (skróty w stylu VS Code). Tryb Vim to opcja dla tych, którzy wolą pracować w Vimie: włączana jednym ustawieniem albo `:set vim`, pełnoprawna, a nie zestaw paru skrótów.
