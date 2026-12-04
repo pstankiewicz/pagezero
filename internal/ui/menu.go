@@ -161,7 +161,7 @@ func (s *state) initMenu() {
 	m.open, m.hot = -1, -1
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileOpen, ide.CmdFileOpenFolder),
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem, cmds(ide.CmdFileExit))

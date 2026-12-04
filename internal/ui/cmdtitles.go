@@ -8,6 +8,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 	switch c {
 	case ide.CmdFileNew:
 		return s.tr.T("cmd_file_new")
+	case ide.CmdFileNewProject:
+		return s.tr.T("cmd_file_newProject")
 	case ide.CmdFileOpen:
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
