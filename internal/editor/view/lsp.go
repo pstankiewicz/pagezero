@@ -106,16 +106,24 @@ type completion struct {
 	anchor int // byte offset where the word being completed starts
 	typed  string
 	built  bool
+	keep   string // characters besides identifier ones that may be in the word
 }
 
 // ShowCompletion opens the popup with items for the word that starts at byte
 // offset anchor and ends at the caret. Items that do not start with that word
 // (ignoring case) are left out; with none left the popup stays closed.
 func (e *Editor) ShowCompletion(items []CompletionItem, anchor int) {
+	e.ShowCompletionKeep(items, anchor, "")
+}
+
+// ShowCompletionKeep is ShowCompletion for words that hold characters other
+// than letters and digits: keep lists them ("!.@" in assembly). Items match
+// by their Insert text or their Label.
+func (e *Editor) ShowCompletionKeep(items []CompletionItem, anchor int, keep string) {
 	if len(e.carets) != 1 || anchor < 0 || anchor > e.CaretOffset() {
 		return
 	}
-	e.cmp = &completion{all: items, anchor: anchor}
+	e.cmp = &completion{all: items, anchor: anchor, keep: keep}
 	e.refilterCompletion()
 }
 
@@ -152,7 +160,9 @@ func (e *Editor) refilterCompletion() {
 		return
 	}
 	typed := string(e.Buf.Slice(c.anchor, caret, nil))
-	if strings.ContainsAny(typed, " \t\n(),;=+-*/<>[]{}.&|!:?\"'#") {
+	if strings.ContainsFunc(typed, func(r rune) bool {
+		return strings.ContainsRune(" \t\n(),;=+-*/<>[]{}.&|!:?\"'#", r) && !strings.ContainsRune(c.keep, r)
+	}) {
 		e.cmp = nil
 		return
 	}
@@ -162,7 +172,7 @@ func (e *Editor) refilterCompletion() {
 	c.typed, c.built = typed, true
 	c.items = c.items[:0]
 	for _, it := range c.all {
-		if hasPrefixFold(it.Insert, typed) && it.Insert != typed {
+		if (hasPrefixFold(it.Insert, typed) || hasPrefixFold(it.Label, typed)) && it.Insert != typed {
 			c.items = append(c.items, it)
 		}
 	}
@@ -201,7 +211,7 @@ func (e *Editor) afterTyped(text string) {
 	switch {
 	case ident && caret-e.WordStart(caret) >= 2:
 		e.events = append(e.events, CompleteEvent{Auto: true})
-	case r == '.':
+	case r == '.' || r < 0x80 && e.CompleteTriggers != "" && strings.ContainsRune(e.CompleteTriggers, r):
 		e.events = append(e.events, CompleteEvent{Auto: true})
 	case r == '>' && caret >= 2 && e.Buf.ByteAt(caret-2) == '-':
 		e.events = append(e.events, CompleteEvent{Auto: true})

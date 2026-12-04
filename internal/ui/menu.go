@@ -118,7 +118,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.groupCount() >= 4
 	case ide.CmdTabNext, ide.CmdTabPrev:
 		return len(s.fgroup().tabs) > 1
-	case ide.CmdGoLine:
+	case ide.CmdGoLine, ide.CmdGoDefinition, ide.CmdGoReferences:
 		return code
 	case ide.CmdNextProblem, ide.CmdPrevProblem:
 		return s.probs.Len() > 0
@@ -184,7 +184,7 @@ func (s *state) initMenu() {
 				}}}, sepItem, cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
-			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoLine), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
+			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoLine, ide.CmdGoDefinition, ide.CmdGoReferences), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem { return cmds(ide.CmdBuild, ide.CmdRun, ide.CmdStop) }},

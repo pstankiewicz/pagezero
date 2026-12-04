@@ -122,6 +122,18 @@ License.
   (`TestParityCompileFlags`); the check on save (`internal/build/check.go`)
   follows `check` of `c64_asm/csupport.py`, with its tests ported from
   `test_csupport.py` and `test_real_cc65.py`.
+- Ported (phase F3, language editor): `internal/lang/asm/parse.go`,
+  `instr.go` and `directives.go` follow `c64_asm/parse.py` (line reader,
+  addressing modes, cycles, ca65 labels) and the instruction titles and
+  directive lists of `c64_asm/main.py`; `internal/lang/basic/analyze.go` and
+  `describe.go` follow `c64_asm/basicsupport.py` (line and target analysis,
+  keyword descriptions, control-code help); `internal/toolchain/sfile.go`
+  follows `s_file_is_6502` of `c64_asm/assemblers.py`; `internal/langedit`
+  follows the hover, completion, definition and references of
+  `basicsupport.py` and `main.py`. The tests `internal/lang/asm/parse_test.go`,
+  `internal/toolchain/sfile_test.go` and `internal/langedit/langedit_test.go`
+  are ported from `test_basic_plugin.py`, `test_ca65.py` and `test_plugin.py`.
+  The code is Go, hand-written scanners with no regular expressions.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are

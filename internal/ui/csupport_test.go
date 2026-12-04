@@ -66,12 +66,12 @@ func noClangd(t *testing.T, text string, set settings.Settings) *harness {
 	return h
 }
 
-func hoverOn(h *harness, text, word string) view.HoverEvent {
+func hoverOn(h *harness, text, word string) int {
 	i := strings.Index(text, word)
 	if i < 0 {
 		h.t.Fatalf("no %q in the text", word)
 	}
-	return view.HoverEvent{Start: i, End: i + len(word)}
+	return i
 }
 
 // Ported from test_hover (plugin test_csupport.py, MIT): with no clangd the
@@ -80,8 +80,8 @@ func TestParityHoverFromTheHeaderIndex(t *testing.T) {
 	text := "void f(void) {\n    CHIP.ctrl = COLOR_NAVY;\n    say(\"x\");\n    POKE(0xD020, 1); // COLOR_BLUE\n}\n"
 	h := noClangd(t, text, settings.Default())
 	hover := func(word string) string {
-		h.s.ed.CloseHover()
-		h.s.csHover(h.s.cur, h.s.ed, hoverOn(h, text, word))
+		h.s.ed.HideHover()
+		h.s.hover(h.s.cur, h.s.ed, hoverOn(h, text, word))
 		return h.s.ed.HoverText()
 	}
 	if got := hover("ctrl"); !strings.HasPrefix(got, "CHIP.ctrl · $D000") || !strings.Contains(got, "struct __chip: Control register") {
@@ -101,9 +101,9 @@ func TestParityHoverFromTheHeaderIndex(t *testing.T) {
 	}
 	// The word in the trailing comment is not hovered.
 	i := strings.LastIndex(text, "COLOR_BLUE")
-	h.s.ed.CloseHover()
-	h.s.csHover(h.s.cur, h.s.ed, view.HoverEvent{Start: i, End: i + len("COLOR_BLUE")})
-	if h.s.ed.HoverOpen() {
+	h.s.ed.HideHover()
+	h.s.hover(h.s.cur, h.s.ed, i)
+	if h.s.ed.HoverShown() {
 		t.Errorf("hover in a comment: %q", h.s.ed.HoverText())
 	}
 }
@@ -149,11 +149,11 @@ func TestHoverPrefersClangdAndFallsBack(t *testing.T) {
 	h.waitFor("clangd", func() bool { return h.s.lspStatusText() == "clangd" })
 	h.s.cSettings()
 	h.s.cs.idx = testIndex()
-	h.s.csHover(h.s.cur, h.s.ed, hoverOn(h, text, "BAD"))
+	h.s.hover(h.s.cur, h.s.ed, hoverOn(h, text, "BAD"))
 	h.waitFor("clangd's hover", func() bool { return h.s.ed.HoverText() == "fake hover" })
-	h.s.ed.CloseHover()
+	h.s.ed.HideHover()
 	// clangd knows nothing on the first line: the index answers.
-	h.s.csHover(h.s.cur, h.s.ed, hoverOn(h, text, "COLOR_BLUE"))
+	h.s.hover(h.s.cur, h.s.ed, hoverOn(h, text, "COLOR_BLUE"))
 	h.waitFor("the index's hover", func() bool { return strings.Contains(h.s.ed.HoverText(), "#define COLOR_BLUE") })
 }
 

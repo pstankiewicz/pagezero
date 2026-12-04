@@ -23,6 +23,9 @@ type InfoCell struct {
 	Cycles int
 	// Plus adds the "+" of the cycles ("4+", "2+").
 	Plus bool
+	// NoAddr leaves the address column empty (the source was read, not
+	// assembled, so the address is not known).
+	NoAddr bool
 }
 
 // The info columns, in characters of the editor font: the address as four
@@ -67,7 +70,9 @@ func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp
 		b = append(b, hex[i])
 	}
 	x0 := xEnd - infoWidthCh*ch/64
-	e.drawText(tgtx, label, string(b), float32(x0), y, mat)
+	if !c.NoAddr {
+		e.drawText(tgtx, label, string(b), float32(x0), y, mat)
+	}
 
 	// Cycles, right aligned in their column.
 	if c.Cycles > 0 {

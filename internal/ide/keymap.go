@@ -96,6 +96,8 @@ var vscodeBindings = []Binding{
 	{CmdViewGroup3, "3", mod, false},
 	{CmdViewGroup4, "4", mod, false},
 	{CmdGoLine, "G", ctrl, false},
+	{CmdGoDefinition, key.NameF12, 0, false},
+	{CmdGoReferences, key.NameF12, shift, false},
 	{CmdViewMenu, key.NameF10, alt, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
@@ -145,6 +147,8 @@ var jetbrainsBindings = []Binding{
 	{CmdViewSplitRight, "\\", mod, false},
 	{CmdViewSplitDown, "\\", mod | shift, false},
 	{CmdGoLine, "G", mod, false},
+	{CmdGoDefinition, "B", mod, false},
+	{CmdGoReferences, key.NameF7, alt, false},
 	{CmdViewMenu, key.NameF10, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
@@ -415,7 +419,7 @@ preset = "vscode"
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
 # view.asmInfo, view.gitMarkers, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
-# edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
+# edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap
 `
 

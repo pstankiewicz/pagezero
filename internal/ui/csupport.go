@@ -178,23 +178,28 @@ func (s *state) csEnsureIndex(path string) {
 
 // ---- hover -----------------------------------------------------------------
 
-// csHover answers the pointer resting on a word of a C file: clangd's hover
+// csHover answers a HoverEvent on a word of a C file (called by hover when
+// the document has no language provider): clangd's hover
 // when the server is ready, else (or when it knows nothing) the header index.
-func (s *state) csHover(od *openDoc, ed *view.Editor, ev view.HoverEvent) {
+func (s *state) csHover(od *openDoc, ed *view.Editor, off int) {
 	path := od.doc.Path
 	if path == "" || !ide.IsCFile(path) {
 		return
 	}
+	start, end, ok := ed.WordAt(off)
+	if !ok {
+		return
+	}
 	c := &s.cs
 	c.hoverID++
-	req := &hoverReq{id: c.hoverID, od: od, ed: ed, ver: od.doc.Buf.Version(), start: ev.Start, end: ev.End}
+	req := &hoverReq{id: c.hoverID, od: od, ed: ed, ver: od.doc.Buf.Version(), start: start, end: end}
 	l := &s.lsp
 	if d := l.docs[od]; l.mgr != nil && d != nil {
 		if v := od.doc.Buf.Version(); v != d.ver {
 			d.ver = v
 			l.mgr.SetText(d.path, string(od.doc.Buf.Bytes()))
 		}
-		err := l.mgr.Hover(d.path, ev.Start, func(text string, err error) {
+		err := l.mgr.Hover(d.path, start, func(text string, err error) {
 			c.hoverRes.Store(&hoverRes{req: req, text: text})
 			s.wake()
 		})
@@ -212,7 +217,7 @@ func (s *state) csHoverAnswer(r *hoverRes) {
 		return
 	}
 	if r.text != "" {
-		req.ed.ShowHover(r.text, req.start)
+		req.ed.ShowHoverText(r.text, req.start, req.end)
 		return
 	}
 	s.csHeaderHover(req)
@@ -250,7 +255,7 @@ func (s *state) csHeaderHover(req *hoverReq) {
 			t += "\n\n" + s.tr.TF("c_hover_c64", map[string]any{"Name": name, "Desc": desc})
 		}
 	}
-	req.ed.ShowHover(t, req.start)
+	req.ed.ShowHoverText(t, req.start, req.end)
 }
 
 // qualifierBefore returns the identifier before a '.' that ends at col of

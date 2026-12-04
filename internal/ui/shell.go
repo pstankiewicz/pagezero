@@ -90,6 +90,8 @@ func (s *state) registerShellCommands() {
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
 	d.On(ide.CmdGoLine, s.askGoToLine)
+	d.On(ide.CmdGoDefinition, s.langDefinition)
+	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpAbout, s.showAbout)

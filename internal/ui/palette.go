@@ -35,6 +35,8 @@ type palItem struct {
 	title    string // the command's title, or the file's path
 	shortcut string
 	enabled  bool
+	line     int // a reference: the 0-based line and column it goes to
+	col      int
 }
 
 type palette struct {
@@ -52,6 +54,23 @@ type palette struct {
 	titles []string // translated titles of AllCommands
 	query  string
 	line   int // the 1-based line typed after the file name ("main.asm:40"), 0 for none
+
+	// The list of references (find references): the rows, and the title shown
+	// in the input while it is empty.
+	refMode  bool
+	refs     []palItem
+	refTitle string
+}
+
+// openRefs shows a list of places to go to, filtered by what is typed.
+func (s *state) openRefs(title string, items []palItem) {
+	p := &s.pal
+	s.closeMenus()
+	p.open, p.files, p.focus = true, false, true
+	p.refMode, p.refs, p.refTitle = true, items, title
+	p.ed.SetText("")
+	p.query, p.sel, p.top = "", 0, 0
+	s.refilter()
 }
 
 // splitLine splits "name:40" into the name and the line; without a valid
@@ -84,6 +103,7 @@ func (s *state) openPalette(files bool) {
 	}
 	s.closeMenus()
 	p.open, p.files, p.focus = true, files, true
+	p.refMode = false
 	p.ed.SetText("")
 	p.query, p.sel, p.top = "", 0, 0
 	if files {
@@ -128,7 +148,14 @@ func (s *state) refilter() {
 	p := &s.pal
 	p.query = p.ed.Text()
 	p.items = p.items[:0]
-	if p.files {
+	if p.refMode {
+		q := strings.ToLower(p.query)
+		for _, r := range p.refs {
+			if q == "" || strings.Contains(strings.ToLower(r.title), q) {
+				p.items = append(p.items, r)
+			}
+		}
+	} else if p.files {
 		if p.idx == nil {
 			return
 		}
@@ -155,6 +182,14 @@ func (s *state) paletteRun(i int) {
 	}
 	it := p.items[i]
 	if !it.enabled {
+		return
+	}
+	if p.refMode {
+		p.open = false
+		s.refocus()
+		if t := s.fgroup().cur(); t != nil && t.od != nil {
+			gotoPos(t.ed, it.line, it.col)
+		}
 		return
 	}
 	files := p.files
@@ -273,6 +308,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		hint := s.tr.T("palette_hint_commands")
 		if p.files {
 			hint = s.tr.T("palette_hint_files")
+		}
+		if p.refMode {
+			hint = p.refTitle
 		}
 		m := material.Editor(s.th, &p.ed, hint)
 		m.TextSize, m.Color = palTextSp, colText

@@ -121,8 +121,12 @@ const (
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
 	CmdGoLine      Command = "go.line"
-	CmdTabNext     Command = "tab.next"
-	CmdTabPrev     Command = "tab.prev"
+	// CmdGoDefinition goes to the definition of the line number, label or name
+	// at the caret; CmdGoReferences lists where it is used.
+	CmdGoDefinition Command = "go.definition"
+	CmdGoReferences Command = "go.references"
+	CmdTabNext      Command = "tab.next"
+	CmdTabPrev      Command = "tab.prev"
 
 	// The Help menu.
 	CmdHelpAbout  Command = "help.about"
@@ -138,7 +142,7 @@ var AllCommands = []Command{
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock, CmdToggleMemMap,
-	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

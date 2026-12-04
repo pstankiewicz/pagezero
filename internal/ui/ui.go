@@ -32,6 +32,7 @@ import (
 	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/langedit"
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -76,6 +77,10 @@ type openDoc struct {
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	title    string        // tab title instead of the file name
 	onFree   func()
+	// The language features of the document (see langprov.go).
+	lp     langedit.Provider
+	lpLang string // the language the provider is for
+	lpPath string // the path it was made for
 }
 
 // shellTextSp is the size of the text of the window shell: menus, tabs,
@@ -94,6 +99,8 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
+
 	tr *i18n.Localizer
 	th *material.Theme
 

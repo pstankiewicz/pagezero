@@ -17,9 +17,9 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | File | Tests | Ported | Ported now | Differs by design | Not applicable | Missing |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `test_assemblers.py` | 12 | 4 | 4 | 3 | 1 | 0 |
-| `test_basic_plugin.py` | 29 | 9 | 0 | 0 | 9 | 11 |
+| `test_basic_plugin.py` | 29 | 17 | 0 | 3 | 9 | 0 |
 | `test_basic.py` | 20 | 4 | 10 | 6 | 0 | 0 |
-| `test_ca65.py` | 23 | 7 | 4 | 0 | 4 | 8 |
+| `test_ca65.py` | 23 | 15 | 4 | 0 | 4 | 0 |
 | `test_cc65.py` | 20 | 8 | 6 | 1 | 5 | 0 |
 | `test_cgen.py` | 15 | 0 | 0 | 0 | 0 | 15 |
 | `test_cheaders.py` | 7 | 0 | 7 | 0 | 0 | 0 |
@@ -36,7 +36,7 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_manifest.py` | 3 | 0 | 0 | 0 | 3 | 0 |
 | `test_opcodes_map.py` | 3 | 2 | 0 | 1 | 0 | 0 |
 | `test_parse.py` | 6 | 0 | 4 | 2 | 0 | 0 |
-| `test_plugin.py` | 25 | 12 | 2 | 0 | 8 | 3 |
+| `test_plugin.py` | 25 | 15 | 2 | 0 | 8 | 0 |
 | `test_real_basic.py` | 7 | 7 | 0 | 0 | 0 | 0 |
 | `test_real_ca65.py` | 7 | 4 | 0 | 0 | 1 | 2 |
 | `test_real_cc65.py` | 7 | 5 | 2 | 0 | 0 | 0 |
@@ -46,9 +46,9 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **190** | **73** | **19** | **49** | **56** |
+| **all** | **387** | **209** | **73** | **22** | **49** | **34** |
 
-Applicable tests: 338; covered: 282 (282 of 338); missing: 56.
+Applicable tests: 338; covered: 304 (304 of 338); missing: 34.
 
 
 ## `test_assemblers.py`
@@ -74,17 +74,17 @@ Applicable tests: 338; covered: 282 (282 of 338); missing: 56.
 | --- | --- | --- |
 | `test_which_bas_files_are_c64_basic` | not applicable | Untitled 3000 plugin setting; PageZero decides by the project's language |
 | `test_colours_and_problems` | ported | `internal/lang/basic/lexer_test.go:TestLexer`, `internal/lang/basic/lint_test.go:TestLintTargets`. the "there is no line 99" warning is basic.Lint |
-| `test_hovers` | missing | BASIC hover provider is not built |
-| `test_structured_hovers_and_navigation` | missing | structured BASIC hover and go to label are not built |
-| `test_hex_addresses_in_structured_basic` | missing | part of the BASIC hover provider |
-| `test_completion` | missing | BASIC completion is not built |
-| `test_definition_and_references` | missing | BASIC go to line / references are not built |
-| `test_definition_checks_a_stale_line_is_still_in_the_file` | missing | part of go to definition |
-| `test_structured_references_before_the_first_analysis` | missing | part of go to definition |
-| `test_a_very_long_caret_line_is_not_crunched` | missing | part of the BASIC hover provider |
+| `test_hovers` | ported | `internal/langedit/langedit_test.go:TestParityHovers` |
+| `test_structured_hovers_and_navigation` | ported | `internal/langedit/langedit_test.go:TestParityStructuredHoversAndNavigation` |
+| `test_hex_addresses_in_structured_basic` | ported | `internal/langedit/langedit_test.go:TestParityHexAddressesInStructuredBasic` |
+| `test_completion` | ported | `internal/langedit/langedit_test.go:TestParityBasicCompletion` |
+| `test_definition_and_references` | ported | `internal/langedit/langedit_test.go:TestParityDefinitionAndReferences` |
+| `test_definition_checks_a_stale_line_is_still_in_the_file` | ported | `internal/langedit/langedit_test.go:TestParityStaleLine` |
+| `test_structured_references_before_the_first_analysis` | differs by design | analysis is synchronous and cached per buffer version (`TestAnalysisIsCachedAndFast`), so there is no "before the first analysis" |
+| `test_a_very_long_caret_line_is_not_crunched` | ported | `internal/langedit/langedit_test.go:TestParityVeryLongCaretLine` |
 | `test_renumber` | ported | `internal/lang/basic/renumber_test.go:TestRenumber`. the menu command is in internal/ui |
 | `test_renumber_drops_a_result_for_an_edited_text` | not applicable | plugin worker threads; PageZero renumbers synchronously on the buffer |
-| `test_a_huge_file_has_no_hover_definition_references_or_renumbering` | missing | part of the BASIC providers (the tokenizer itself is linear: lang/basic/parity_test.go:TestParityLongInputIsLinear) |
+| `test_a_huge_file_has_no_hover_definition_references_or_renumbering` | ported | `internal/langedit/langedit_test.go:TestParityHugeFile`. renumbering has its own cap in lang/basic |
 | `test_line_lookup_does_not_read_the_view_line_by_line` | not applicable | Untitled 3000 view API |
 | `test_is_basic_scans_a_bas_tab_once_per_change` | not applicable | Untitled 3000 view API |
 | `test_build_writes_the_prg` | ported | `internal/build/builtin/builtin_test.go:TestBASICBuildsPRG` |
@@ -93,8 +93,8 @@ Applicable tests: 338; covered: 282 (282 of 338); missing: 56.
 | `test_build_errors` | ported | `internal/build/builtin/builtin_test.go:TestBASICOrderAndDuplicateFail, TestSBASICMapsTokenizerErrors` |
 | `test_petcat_comes_from_the_user_settings_only` | not applicable | PageZero does not run petcat; programs come from settings only (internal/build/build_test.go:TestResolveProgramsUsesSettingsOnly) |
 | `test_open_a_prg_as_a_listing` | ported | `internal/lang/basic/detokenize_test.go:TestDetokenize`. opening in the UI: internal/ui |
-| `test_generated_basic_pane` | missing | a pane with the sbasic-generated listing is not built (preview.TestSBasicListing is the 6502 panel's) |
-| `test_generated_basic_pane_of_a_huge_file` | missing | same |
+| `test_generated_basic_pane` | differs by design | the generated listing of a .sbas file is the 6502 panel's `preview.SBasic` provider (`internal/preview/preview_test.go:TestSBasicListing`); there is no separate pane |
+| `test_generated_basic_pane_of_a_huge_file` | differs by design | same; the panel caps its input |
 | `test_debugging_on_basic_lines` | ported | `internal/debugger/session_test.go:TestBasicSupport`, `internal/ide/debug_test.go` |
 | `test_a_basic_stop_keeps_hit_counts_cycles_and_changed_bytes` | ported | `internal/debugger/session_test.go:TestBasicSupport, TestIgnoreCountsLogpointsAndConditions` |
 | `test_no_memory_read_after_the_program_went_on` | ported | `internal/debugger/session_test.go:TestBasicSupport` |
@@ -135,16 +135,16 @@ Applicable tests: 338; covered: 282 (282 of 338); missing: 56.
 | `test_the_entry_file_is_linked_first` | ported | `internal/toolchain/toolchain_test.go:TestCA65PlanLinksEntryFirstAndKeepsObjectsApart`. the project lists the sources; no folder scan |
 | `test_a_cheap_local_label_alone_does_not_pick_ca65` | ported now | `internal/toolchain/parity_test.go:TestParityDetect`. the GNU .s classifier part: see test_which_s_files_are_6502 |
 | `test_detect` | ported now | `internal/toolchain/parity_test.go:TestParityDetect` |
-| `test_which_s_files_are_6502 (param)` | missing | GNU assembler .s versus 6502 classifier is not built |
-| `test_ca65_lines` | missing | ca65 zero-page/label reading for the gutter: internal/gutter does zpasm dialects only (ca65 is not assembled by zpasm) |
-| `test_zero_page_and_address_size` | missing | same |
-| `test_label_line (param)` | missing | go to label in ca65 sources is not built |
+| `test_which_s_files_are_6502 (param)` | ported | `internal/toolchain/sfile_test.go:TestParitySFileIs6502` |
+| `test_ca65_lines` | ported | `internal/lang/asm/parse_test.go:TestParityCA65Lines` |
+| `test_zero_page_and_address_size` | ported | `internal/lang/asm/parse_test.go:TestParityZeroPageAndAddressSize` |
+| `test_label_line (param)` | ported | `internal/lang/asm/parse_test.go:TestParityLabelLine` |
 | `test_asm_plan` | ported | `internal/toolchain/toolchain_test.go:TestCA65PlanLinksEntryFirstAndKeepsObjectsApart`, `internal/build/build_test.go:TestBuildCA65`. PageZero uses the stock c64-asm.cfg |
 | `test_c_files_and_too_many_sources` | not applicable | the project file lists sources; no folder scan |
-| `test_a_ca65_file_is_decorated` | missing | ca65 colours and cycles in the gutter: not zpasm |
-| `test_gnu_and_plain_s_files` | missing | see test_which_s_files_are_6502 |
-| `test_go_to_label_in_a_crlf_file (param)` | missing | see test_label_line |
-| `test_hover_and_go_to_label` | missing | assembly hover and go to label are not built |
+| `test_a_ca65_file_is_decorated` | ported | `internal/lang/asm/parse_test.go:TestParityCA65Decorated`. the gutter shows cycles and size without an address (`InfoCell.NoAddr`) |
+| `test_gnu_and_plain_s_files` | ported | `internal/langedit/langedit_test.go:TestParityGNUAndPlainSFiles` |
+| `test_go_to_label_in_a_crlf_file (param)` | ported | `internal/langedit/langedit_test.go:TestParityGoToLabelInCRLFFile`, `internal/lang/asm/parse_test.go:TestParityLabelLineInCRLFText` |
+| `test_hover_and_go_to_label` | ported | `internal/langedit/langedit_test.go:TestParityCA65HoverAndGoToLabel` |
 | `test_build_a_pure_ca65_program` | ported | `internal/build/build_test.go:TestBuildCA65` |
 | `test_a_ca65_error_becomes_a_diagnostic` | ported | `internal/toolchain/toolchain_test.go:TestGoldenParsers` |
 | `test_a_s_file_of_a_c_program_builds_the_program` | ported | `internal/build/c_test.go:TestBuildCC65WithAsm` |
@@ -455,11 +455,11 @@ Applicable tests: 338; covered: 282 (282 of 338); missing: 56.
 
 | Plugin test | Status | PageZero test / reason |
 | --- | --- | --- |
-| `test_colours_cycles_and_context` | missing | zpasm gutter exists (internal/gutter: TestCells); port of the cycle text/tooltip cases pending |
+| `test_colours_cycles_and_context` | ported | `internal/lang/asm/parse_test.go:TestParityColoursAndCycles`. the tooltip text is translated (`lang_tip_cycles`) |
 | `test_selection_sum` | ported | `internal/gutter/gutter_test.go:TestMacroCallShowsTotal`, `internal/preview/preview_test.go:TestSumString` |
 | `test_settings_off` | not applicable | plugin settings |
-| `test_hover` | missing | assembly hover (mnemonic table, address descriptions: memmap.Describe exists) is not wired |
-| `test_completion` | missing | assembly completion is not built |
+| `test_hover` | ported | `internal/langedit/langedit_test.go:TestParityAsmHover` |
+| `test_completion` | ported | `internal/langedit/langedit_test.go:TestParityAsmCompletion` |
 | `test_build_and_run` | ported | `internal/build/build_test.go:TestBuildACMEAndDetection`, `internal/ide/controller_test.go` |
 | `test_build_errors_become_diagnostics` | ported | `internal/build/build_test.go:TestBuildErrorsAndStaleOutput` |
 | `test_no_assembler` | ported | `internal/build/build_test.go:TestBuildMissingTool` |

@@ -129,15 +129,25 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 			t.ed.Exec = od.ed.Exec
 			t.ed.Clamp()
 		}
+		if t.ed.InfoTip == nil {
+			t.ed.InfoTip = s.infoTipFor(od)
+		}
+		if od.doc.Lang.ID == "asm" {
+			t.ed.CompleteTriggers = "!"
+		}
 		t.ed.Layout(gtx)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
 			case view.SaveEvent:
 				s.saveDoc(od)
 			case view.CompleteEvent:
-				s.lspComplete(od, t.ed, ev.Auto)
+				if !s.langComplete(od, t.ed, ev.Auto) {
+					s.lspComplete(od, t.ed, ev.Auto)
+				}
 			case view.HoverEvent:
-				s.csHover(od, t.ed, ev)
+				s.hover(od, t.ed, ev.Offset)
+			case view.DefinitionEvent:
+				s.langGoto(od, t.ed, ev.Offset)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
 			case view.EscapeEvent:

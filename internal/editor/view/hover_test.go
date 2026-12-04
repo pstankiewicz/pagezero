@@ -1,104 +1,146 @@
 package view
 
 import (
-	"strings"
+	"image"
 	"testing"
+	"time"
 
-	"gioui.org/f32"
 	"gioui.org/io/key"
-	"gioui.org/io/pointer"
-
-	"pagezero/internal/editor/buffer"
 )
 
-func (h *harness) moveTo(line, col int) {
-	e := h.ed
-	x := float32(e.gutterW) + (float32(col)+0.5)*float32(e.advance)/64
-	y := float32(line*e.lineH + e.lineH/2)
-	h.router.Queue(pointer.Event{Kind: pointer.Move, Position: f32.Pt(x, y)})
-	h.frame()
-}
-
-func hoverEvents(h *harness) []HoverEvent {
-	var out []HoverEvent
+func hoverEvents(h *harness) (hov []HoverEvent, def []DefinitionEvent) {
 	for _, ev := range h.ed.Events() {
-		if he, ok := ev.(HoverEvent); ok {
-			out = append(out, he)
+		switch ev := ev.(type) {
+		case HoverEvent:
+			hov = append(hov, ev)
+		case DefinitionEvent:
+			def = append(def, ev)
 		}
 	}
-	return out
+	return
 }
 
-func TestHoverAsksOncePerWordAndCloses(t *testing.T) {
-	h := newHarness(t, "void f(void) {\n  say(\"x\");\n}\n")
+func TestHoverDwellAsksOnceAndShowsHelp(t *testing.T) {
+	h := newHarness(t, "start: lda #1\n  rts\n")
 	h.frame()
-	h.moveTo(1, 3) // on "say"
-	evs := hoverEvents(h)
-	if len(evs) != 1 || evs[0].Start != len("void f(void) {\n  ") || evs[0].End != evs[0].Start+3 {
-		t.Fatalf("events %+v", evs)
+	t0 := time.Unix(100, 0)
+	pt := image.Pt(h.ed.gutterW+3*int(h.ed.advance)/64, h.ed.lineH/2)
+	h.ed.hoverMove(pt, t0)
+	if next := h.ed.hoverTick(t0.Add(100 * time.Millisecond)); next.IsZero() {
+		t.Fatal("the timer is not asked for again")
 	}
-	h.ed.ShowHover("void say (const char* s);\n\nPrint a string.\n\nio.h (cc65)", evs[0].Start)
-	h.frame()
-	if !h.ed.HoverOpen() {
-		t.Fatal("popup not open")
+	if hov, _ := hoverEvents(h); len(hov) != 0 {
+		t.Fatal("asked before the dwell time")
 	}
-	h.moveTo(1, 4) // still "say": no new question, popup stays
-	if evs := hoverEvents(h); len(evs) != 0 || !h.ed.HoverOpen() {
-		t.Fatalf("events %+v open %v", evs, h.ed.HoverOpen())
+	if next := h.ed.hoverTick(t0.Add(hoverDwell)); !next.IsZero() {
+		t.Fatal("timer still running")
 	}
-	h.moveTo(1, 6) // on the string quote: not a word
-	if h.ed.HoverOpen() {
-		t.Fatal("popup stays off the word")
+	hov, _ := hoverEvents(h)
+	if len(hov) != 1 || hov[0].Offset != 3 {
+		t.Fatalf("events %+v", hov)
 	}
-	h.moveTo(1, 3)
-	if evs := hoverEvents(h); len(evs) != 1 {
-		t.Fatalf("a second visit asks again, got %+v", evs)
+	h.ed.hoverTick(t0.Add(2 * time.Second))
+	if hov, _ := hoverEvents(h); len(hov) != 0 {
+		t.Fatal("asked twice")
 	}
-	h.ed.ShowHover("x", 0)
-	h.press(key.NameLeftArrow, 0)
-	if h.ed.HoverOpen() {
-		t.Fatal("a key closes the popup")
+	h.ed.ShowHover(HoverInfo{Start: 0, End: 5, Lines: []HoverLine{{Text: "**start**", Bold: true}, {Text: "label"}}})
+	h.frame() // draws the box
+	if !h.ed.HoverShown() {
+		t.Fatal("not shown")
 	}
-}
-
-func TestHoverClosesWhenTheTextChanges(t *testing.T) {
-	h := newHarness(t, "foo bar\n")
-	h.ed.ShowHover("foo: a thing", 0)
-	h.frame()
-	if !h.ed.HoverOpen() {
-		t.Fatal("not open")
+	// Moving inside the word keeps it, moving away closes it.
+	h.ed.hoverMove(image.Pt(pt.X+2, pt.Y), t0)
+	if h.ed.hov.info == nil {
+		t.Fatal("closed inside the word")
 	}
-	_, _ = h.ed.Buf.Edit(0, 0, []byte("x"), buffer.Other)
-	h.frame()
-	if h.ed.HoverOpen() {
-		t.Fatal("stale popup")
+	h.ed.hoverMove(image.Pt(h.ed.gutterW+10*int(h.ed.advance)/64, pt.Y), t0)
+	if h.ed.hov.info != nil {
+		t.Fatal("still open outside the word")
 	}
-	h.ed.ShowHover("", 0)
-	h.ed.ShowHover("a", 1<<20)
-	if h.ed.HoverOpen() {
-		t.Fatal("bad arguments opened it")
+	// An edit drops help made for the old text.
+	h.ed.ShowHover(HoverInfo{Start: 0, End: 5, Lines: []HoverLine{{Text: "x"}}})
+	h.typeText("a")
+	h.ed.hoverTick(t0)
+	if h.ed.hov.info != nil {
+		t.Fatal("help survived an edit")
 	}
 }
 
-func TestWrapLinesAndWordAt(t *testing.T) {
-	long := strings.Repeat("word ", 60)
-	lines := wrapLines("sig\n"+long, 30)
-	if len(lines) < 3 || len(lines) > hoverMaxRows {
-		t.Fatalf("%d lines", len(lines))
+func TestHoverNotAskedPastTheEndOfALine(t *testing.T) {
+	h := newHarness(t, "nop\n")
+	h.frame()
+	t0 := time.Unix(1, 0)
+	h.ed.hoverMove(image.Pt(h.ed.gutterW+40*int(h.ed.advance)/64, h.ed.lineH/2), t0)
+	h.ed.hoverTick(t0.Add(time.Second))
+	if hov, _ := hoverEvents(h); len(hov) != 0 {
+		t.Fatalf("asked past the end of the line: %+v", hov)
 	}
-	for _, l := range lines {
-		if len([]rune(l)) > 32 {
-			t.Errorf("line too long: %q", l)
+}
+
+func TestInfoColumnTooltip(t *testing.T) {
+	h := newHarness(t, "lda #1\nrts\n")
+	h.ed.Info = func(line int) InfoCell { return InfoCell{OK: true, Addr: 0x1000, Bytes: 2, Cycles: 2} }
+	h.ed.InfoTip = func(line int) string {
+		if line == 0 {
+			return "LDA #nn: 2 cycles, 2 bytes"
+		}
+		return ""
+	}
+	h.frame()
+	e := h.ed
+	x := e.gutterW - e.foldColW() - e.infoW()/2
+	t0 := time.Unix(5, 0)
+	e.hoverMove(image.Pt(x, e.lineH/2), t0)
+	e.hoverTick(t0.Add(hoverDwell))
+	if !e.hov.hasTip || e.hov.tip != "LDA #nn: 2 cycles, 2 bytes" {
+		t.Fatalf("tip %+v", e.hov)
+	}
+	h.frame()
+	e.hoverMove(image.Pt(x, e.lineH+e.lineH/2), t0)
+	e.hoverTick(t0.Add(hoverDwell))
+	if e.hov.hasTip {
+		t.Fatal("a line without a tip shows one")
+	}
+}
+
+func TestShortcutClickAsksForDefinition(t *testing.T) {
+	h := newHarness(t, "loop: bne loop\n")
+	h.frame()
+	e := h.ed
+	e.pressText(key.ModShortcut, image.Pt(e.gutterW+11*int(e.advance)/64, e.lineH/2))
+	_, def := hoverEvents(h)
+	if len(def) != 1 || def[0].Offset != 11 {
+		t.Fatalf("events %+v", def)
+	}
+	e.pressText(0, image.Pt(e.gutterW+2*int(e.advance)/64, e.lineH/2))
+	if _, def := hoverEvents(h); len(def) != 0 {
+		t.Fatal("a plain click asked")
+	}
+}
+
+func TestCompletionKeepsAsmWordCharacters(t *testing.T) {
+	h := newHarness(t, "    !b")
+	h.ed.SetCaret(6)
+	h.ed.CompleteTriggers = "!"
+	h.ed.ShowCompletionKeep([]CompletionItem{{Label: "!byte", Insert: "!byte"}, {Label: "lda", Insert: "lda"}}, 4, "!.@")
+	if !h.ed.CompletionOpen() || len(h.ed.cmp.items) != 1 {
+		t.Fatalf("popup %+v", h.ed.cmp)
+	}
+	h.ed.CloseCompletion()
+	h.ed.ShowCompletion([]CompletionItem{{Label: "!byte", Insert: "!byte"}}, 4)
+	if h.ed.CompletionOpen() {
+		t.Fatal("a ! is not part of a word without keep")
+	}
+	h.ed.SetCaret(4)
+	h.ed.InsertText("")
+	h.typeText("!")
+	asked := false
+	for _, ev := range h.ed.Events() {
+		if _, ok := ev.(CompleteEvent); ok {
+			asked = true
 		}
 	}
-	if got := wrapLines(strings.Repeat("a\n", 100), 30); len(got) != hoverMaxRows {
-		t.Errorf("rows %d", len(got))
-	}
-	h := newHarness(t, "ab_1 + cd")
-	if s, e, ok := h.ed.WordAt(2); !ok || s != 0 || e != 4 {
-		t.Errorf("WordAt = %d %d %v", s, e, ok)
-	}
-	if _, _, ok := h.ed.WordAt(5); ok {
-		t.Error("a word on a plus")
+	if !asked {
+		t.Fatal("the trigger character did not ask")
 	}
 }
