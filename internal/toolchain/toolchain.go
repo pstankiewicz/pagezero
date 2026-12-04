@@ -254,29 +254,29 @@ func checkPrograms(k Kind, p Programs) error {
 	switch k {
 	case ACME:
 		if p.Acme == "" {
-			return fmt.Errorf("ACME not found: set tools.acme in the settings or put acme in PATH")
+			return &CompilerProblem{ACME, PartTool, "ACME not found: set tools.acme in the settings or put acme in PATH"}
 		}
 	case Tass64:
 		if p.Tass64 == "" {
-			return fmt.Errorf("64tass not found: set tools.64tass in the settings or put 64tass in PATH")
+			return &CompilerProblem{Tass64, PartTool, "64tass not found: set tools.64tass in the settings or put 64tass in PATH"}
 		}
 	case KickAss:
 		if p.KickAssJar == "" {
-			return fmt.Errorf("KickAssembler needs its jar: set tools.kickass_jar in the settings")
+			return &CompilerProblem{KickAss, PartJar, "KickAssembler needs its jar: set tools.kickass_jar in the settings"}
 		}
 		if p.Java == "" {
-			return fmt.Errorf("java not found: set tools.java in the settings or put java in PATH")
+			return &CompilerProblem{KickAss, PartJava, "java not found: set tools.java in the settings or put java in PATH"}
 		}
 	case CA65:
 		if p.Ca65 == "" || p.Ld65 == "" {
-			return fmt.Errorf("ca65 and ld65 not found: set tools.ca65 and tools.ld65 in the settings or put them in PATH")
+			return &CompilerProblem{CA65, PartBinutils, "ca65 and ld65 not found: set tools.ca65 and tools.ld65 in the settings or put them in PATH"}
 		}
 		if p.CC65Home == "" {
-			return fmt.Errorf("cc65 data directory not found: set tools.cc65_home in the settings or CC65_HOME")
+			return &CompilerProblem{CA65, PartHome, "cc65 data directory not found: set tools.cc65_home in the settings or CC65_HOME"}
 		}
 	case DASM:
 		if p.Dasm == "" {
-			return fmt.Errorf("DASM not found: set tools.dasm in the settings or put dasm in PATH")
+			return &CompilerProblem{DASM, PartTool, "DASM not found: set tools.dasm in the settings or put dasm in PATH"}
 		}
 	default:
 		return fmt.Errorf("unknown assembler %q", k)

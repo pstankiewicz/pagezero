@@ -38,11 +38,14 @@ func (Prog8) Handles(path string) bool { return langIs("prog8", path) }
 // Build implements Provider.
 func (p Prog8) Build(ctx context.Context, req Request) (*Listing, error) {
 	if p.Tools.Prog8 == nil {
-		return nil, &MissingTool{Tool: "prog8c", Hint: "not set up"}
+		return nil, &MissingTool{Tool: "prog8c", Part: toolchain.PartTool, Hint: "not set up"}
 	}
 	tools, problem := p.Tools.Prog8()
-	if problem != "" {
-		return nil, &MissingTool{Tool: "prog8c", Hint: problem}
+	if problem != nil {
+		return nil, &MissingTool{Tool: "prog8c", Hint: problem.Message, Key: problem.Key, Arg: problem.Arg}
+	}
+	if tools.Prog8c == "" || tools.Tass64 == "" || tools.Jar && tools.Java == "" {
+		return nil, &MissingTool{Tool: "prog8c", Part: toolchain.PartTool, Hint: "prog8c, 64tass or java is missing"}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -67,7 +70,7 @@ func (p Prog8) Build(ctx context.Context, req Request) (*Listing, error) {
 	}
 	plan, files, err := toolchain.PlanProg8(toolchain.Prog8Request{Source: src, Output: filepath.Join(w.out, "prev.prg"), Args: args}, tools)
 	if err != nil {
-		return nil, &MissingTool{Tool: "prog8c", Hint: err.Error()}
+		return nil, err // not a missing tool: the tools were checked above
 	}
 	run, runErr := toolchain.Run(ctx, plan, p.Tools.runOptions())
 

@@ -64,9 +64,11 @@ const (
 	PartTool     Part = "tool"     // the compiler program itself
 	PartBinutils Part = "binutils" // ca65 and ld65, which cc65 needs
 	PartHome     Part = "home"     // the cc65 data folder (CC65_HOME)
+	PartJar      Part = "jar"      // the KickAssembler jar
+	PartJava     Part = "java"     // the java program KickAssembler needs
 )
 
-// CompilerProblem is why a C compiler cannot run. Its text is English; Part
+// CompilerProblem is why a C compiler or an assembler cannot run. Its text is English; Part
 // lets a UI show its own words for the case.
 type CompilerProblem struct {
 	Kind Kind
