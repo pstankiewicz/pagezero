@@ -352,6 +352,13 @@ func (s *state) dropTab(g *group, i int) {
 	s.afterTabsChanged(g)
 }
 
+// closeLinks stops every graphics link from following its buffer.
+func (s *state) closeLinks() {
+	for _, t := range s.gfx.tabs {
+		t.link.close()
+	}
+}
+
 // dropGfx forgets a graphics editor that has no tab any more.
 func (s *state) dropGfx(gt *gfxTab) {
 	for _, g := range s.groups() {
@@ -359,6 +366,7 @@ func (s *state) dropGfx(gt *gfxTab) {
 			return
 		}
 	}
+	gt.link.close()
 	for i, x := range s.gfx.tabs {
 		if x == gt {
 			s.gfx.tabs = append(s.gfx.tabs[:i:i], s.gfx.tabs[i+1:]...)
@@ -523,6 +531,7 @@ func (s *state) closeAllTabs() {
 		for _, g := range s.groups() {
 			g.tabs = nil
 		}
+		s.closeLinks()
 		s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
 		s.docs = nil
 		s.execDoc = nil

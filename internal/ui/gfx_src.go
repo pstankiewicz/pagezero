@@ -35,6 +35,28 @@ type srcLink struct {
 	label   string // label of the block's first segment
 	version uint64 // buffer version after the link's last write
 	counts  []int  // number of values of each segment the link writes
+
+	writing  bool   // the link is writing: its own edits do not move the anchor
+	unfollow func() // stops following the buffer; nil when it does not
+}
+
+// follow moves the anchor when text is inserted or deleted above the block,
+// so that the block read is still the one written, also when an identical
+// block stands elsewhere. Edits at or inside the block leave the anchor
+// alone: Find then finds something else and the link is closed.
+func (l *srcLink) follow(e buffer.Edit) {
+	if l.writing || e.Start >= l.anchor || e.Start+e.Deleted > l.anchor {
+		return
+	}
+	l.anchor += e.Added - e.Deleted
+}
+
+// close stops following the buffer.
+func (l *srcLink) close() {
+	if l != nil && l.unfollow != nil {
+		l.unfollow()
+		l.unfollow = nil
+	}
 }
 
 // candidates lists the ways the block at the caret can be read. More than
@@ -133,6 +155,7 @@ func (s *state) newSrcEditor(od *openDoc, blk *source.Block, d source.Dialect, c
 		return nil, nil, err
 	}
 	l.version = od.doc.Buf.Version()
+	l.unfollow = od.doc.Buf.AddOnChange(l.follow)
 	return ed, l, nil
 }
 
@@ -246,6 +269,8 @@ func sameCounts(f *source.Found, counts []int) bool {
 // so that every offset is still right when its turn comes.
 func (l *srcLink) apply(edits []source.Edit) {
 	buf := l.od.doc.Buf
+	l.writing = true
+	defer func() { l.writing = false }()
 	buf.Batch(func() {
 		for i := len(edits) - 1; i >= 0; i-- {
 			e := edits[i]
@@ -364,6 +389,7 @@ func (s *state) syncLink(t *gfxTab) {
 			t.ed.SetStatus(warns[0])
 		}
 	case errors.Is(err, errDetached):
+		t.link.close()
 		t.link = nil
 		t.ed.OnCommit = nil
 		t.ed.SetStatus(s.tr.T("gfx_link_lost"))

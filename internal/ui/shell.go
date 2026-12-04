@@ -517,6 +517,7 @@ func (s *state) resetTabs() {
 	for _, g := range s.groups() {
 		g.tabs = nil
 	}
+	s.closeLinks()
 	s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
 	s.docs, s.execDoc, s.cur = nil, nil, nil
 	s.grid = newGrid()
