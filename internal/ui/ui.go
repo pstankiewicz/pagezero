@@ -72,10 +72,13 @@ type openDoc struct {
 // keeps per size, so the shell uses one size (the code uses its own).
 const shellTextSp = unit.Sp(12)
 
-// Default window size in dp.
+// Default window size in dp. On a Retina screen every Metal drawable of the
+// window is an IOSurface of width*height*4*4 bytes (9.1 MB at 900x630 dp,
+// 11.8 MB at 1024x720 dp), and the window system can hold two at once; see
+// docs/notes/macos-drawables-ram.md.
 const (
-	windowWidthDp  = 1024
-	windowHeightDp = 720
+	windowWidthDp  = 900
+	windowHeightDp = 630
 )
 
 // state is the window's UI state.
@@ -267,6 +270,7 @@ func Run(w *app.Window, opts Options) error {
 	for {
 		ev := w.Event()
 		s.dlg.listen(ev)
+		limitDrawables(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
