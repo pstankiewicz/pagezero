@@ -278,6 +278,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.prev.visible {
 			children = append(children, layout.Rigid(s.layoutPreview))
 		}
+		if s.mm.visible {
+			children = append(children, layout.Rigid(s.layoutMemmap))
+		}
 		if s.panel.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return s.panel.layout(gtx, s.th, s.panelText(), s.probs)

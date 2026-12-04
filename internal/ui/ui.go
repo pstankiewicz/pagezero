@@ -110,6 +110,7 @@ type state struct {
 	probs   *problems.List
 	panel   problemsPanel
 	prev    previewPanel
+	mm      memmapUI // the memory map panel
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
@@ -219,6 +220,7 @@ func newState(opts Options, wake func()) *state {
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()
+	s.registerMemmapCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
