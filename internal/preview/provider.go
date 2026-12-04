@@ -71,7 +71,8 @@ type Provider interface {
 
 // Errors of Build.
 var (
-	// ErrTooLarge: the entry file is over MaxSource.
+	// ErrTooLarge: the entry file is over MaxSource, or the sources of an
+	// assembly are over MaxAsmSource.
 	ErrTooLarge = errors.New("preview: source is too large")
 	// ErrNoProvider: no provider handles the file.
 	ErrNoProvider = errors.New("preview: no preview for this kind of file")

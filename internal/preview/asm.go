@@ -30,9 +30,13 @@ func (Asm) Build(ctx context.Context, req Request) (*Listing, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	r := zpasm.Assemble(zpasm.Options{Dialect: req.Dialect, Entry: req.Entry, Files: req.Files, MaxFileSize: MaxSource})
+	src := &capSource{src: req.Files}
+	r := zpasm.Assemble(zpasm.Options{Dialect: req.Dialect, Entry: req.Entry, Files: src, MaxFileSize: MaxAsmSource})
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if src.over {
+		return nil, ErrTooLarge
 	}
 	l := &Listing{Start: r.Start, End: r.End, SummaryBytes: max(r.End-r.Start, 0)}
 	for _, d := range r.Diagnostics {
@@ -50,6 +54,26 @@ func (Asm) Build(ctx context.Context, req Request) (*Listing, error) {
 	}
 	l.Index()
 	return l, nil
+}
+
+// capSource counts the bytes handed to the assembler and refuses the files
+// past MaxAsmSource in total, so a big program is not assembled on every key.
+type capSource struct {
+	src   zpasm.Source
+	total int
+	over  bool
+}
+
+func (c *capSource) ReadFile(name string) ([]byte, error) {
+	data, err := c.src.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	if c.total += len(data); c.total > MaxAsmSource {
+		c.over = true
+		return nil, ErrTooLarge
+	}
+	return data, nil
 }
 
 // labelNames maps an address to the first global label there; the first by

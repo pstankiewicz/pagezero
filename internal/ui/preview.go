@@ -522,6 +522,8 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 		return s.tr.T("preview_none"), dim
 	case !p.have:
 		return s.tr.T("preview_building"), dim
+	case errors.Is(p.out.Err, preview.ErrTooLarge):
+		return s.tr.T("preview_too_big"), dim
 	case errors.Is(p.out.Err, preview.ErrNoProvider):
 		return s.tr.T("preview_unsupported"), dim
 	case p.out.Err != nil:

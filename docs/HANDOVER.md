@@ -6,10 +6,12 @@ file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 
 ## Where the code is
 
-The newest work is on the local branch **`f3-integration`**. It contains
-everything below; continue from it.
+The newest work is on the local branch **`f3-wave2`** (`f3-integration` plus
+the wave 2 merges and a fix-up). `f3-integration` has everything up to wave 1.
+The owner pushed `origin/f3-integration`. Branches `f3-parity` and
+`f3-zpasm-mem` are work in progress.
 
-Nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
+Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
 are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
 → `main`, then `m2-basic-tokenizer`, `m2-sbas`, `m3-build-core`, `m4-vice-launch`,
 `m5-integration` → `m1-editor`). None is merged; merging is the owner's call.
@@ -27,7 +29,9 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f3-zpasm`, `f3-lang-c`, `f3-prog8` | F3 wave 1: built-in assembler, C compilers, Prog8 |
 | `editor-core2` | Multi-carets, column selection, folding, minimap |
 | `ui-shell` | IDE window shell: explorer, menu bar, tabs, 2×2 split, palette, quick open, dialogs, session, keymaps |
-| **`f3-integration`** | `release-pkg` + all five branches above, wired together |
+| `f3-integration` | `release-pkg` + all five branches above, wired together |
+| `f3-templates`, `f3-preview`, `f3-zpasm-gutter`, `f3-memmap`, `f3-clangd` | F3 wave 2 |
+| **`f3-wave2`** | `f3-integration` + the five wave 2 branches + a fix-up |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -39,16 +43,33 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 - **F2 Graphics**: done.
 - **IDE shell**: done. It was missing from both the spec and the code until
   2026-12-04. The spec now has an "Okno IDE" / "IDE window" section.
-- **F3 Languages**: wave 1 done (zpasm, C, Prog8). Wave 2 not started:
-  - the 6502 panel (spec "6502 preview"): generated machine code per source
-    file, cycles, bytes, two-way line sync, raster budget, live compile;
-  - the visual memory map (spec "Project, build, media");
-  - the zpasm gutter: done on `f3-zpasm-gutter` (see `docs/zpasm.md`,
-    "Gutter"); the git change markers of the gutter are still open;
-  - project templates;
-  - clangd/LSP for C;
+- **F3 Languages**: wave 1 done (zpasm, C, Prog8). Wave 2 is merged on
+  `f3-wave2` (branched from `f3-integration`, merged with `--no-ff`):
+  - project templates (`internal/templates`, File > New Project): done. Only
+    the BASIC, sbas, asm and intro templates build with the built-in tools;
+    the C and Prog8 templates need the compilers and were not built here;
+  - the 6502 panel (`internal/preview`, View > Toggle 6502 Preview): done for
+    assembler (zpasm), BASIC V2 and `.sbas`, with selection sums, the raster
+    budget and two-way line sync. The C and Prog8 providers are pending (the
+    `Provider` interface is ready). It shares the gutter's live cap
+    (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
+    view" over it;
+  - the zpasm gutter (`internal/gutter`, see `docs/zpasm.md`, "Gutter"): done.
+    The git change markers of the gutter are still open, and KickAssembler,
+    ca65 and DASM targets get no columns;
+  - the visual memory map (`internal/memmap`, View > Toggle Memory Map):
+    done, with ROM and VIC overlays, zoom, click and drag. Known gap: sources
+    are read from the project and open buffers only up to its own caps
+    (512 files, 4 MB each);
+  - clangd/LSP for C (`internal/lsp`, see `docs/c-compilers.md`): done, with
+    completion and wavy diagnostics. Only the generic flag path was run
+    against a real clangd; the cc65, oscar64 and llvm-mos flag sets are
+    unchecked on a machine that has those compilers;
   - parity with C64 Studio: the ported plugin tests must pass. That is the
-    F3 gate.
+    F3 gate. Work is in progress on branch `f3-parity`. The plugin repo is
+    https://github.com/mstaniszczak/untitled3000-plugins;
+  - zpasm memory work (one run takes about 37 MB per 300 KB of source) is in
+    progress on branch `f3-zpasm-mem`.
 - **F4 Completeness**: not started.
 
 ## Release and packaging
@@ -114,9 +135,13 @@ The owner decided to keep measuring the lifetime peak.
   - the Windows and Linux runtime behaviour: only cross-vetted, and the
     installers were never run;
   - real keyboard and mouse input in the window: tests drive Gio headless.
-- **Default assembler.** When a project names none, an installed ACME or 64tass wins, and zpasm is used only when
-  none is installed. The spec does not settle it, so the owner may want zpasm
-  always.
+- **Default assembler.** When a project names none, an installed ACME or
+  64tass wins, and zpasm is used only when none is installed. The owner
+  decided to keep this behaviour.
+- **Double assembly while editing.** With both the gutter and the 6502 panel
+  on, an edit of an assembler file assembles it twice (two services, each with
+  its own debounce, entry choice and defines). Sharing the result was judged
+  not simple enough to be safe; both are capped at 256 KB of source.
 - **Not done in the shell:**
   - tabs cannot be dragged between groups;
   - the tab strip does not scroll;

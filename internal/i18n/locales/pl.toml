@@ -460,6 +460,7 @@ template_intro_desc = "Własne logo i krótka melodia SID grana z przerwania. Bu
 cmd_preview_toggle = "Pokaż lub ukryj podgląd 6502"
 preview_title = "6502"
 preview_none = "Otwórz plik źródłowy, aby zobaczyć jego podgląd 6502"
+preview_too_big = "Za duży dla podglądu na żywo"
 preview_unsupported = "Brak podglądu 6502 dla tego rodzaju pliku"
 preview_building = "Budowanie…"
 preview_error = "Podgląd nie powiódł się: {{.Err}}"

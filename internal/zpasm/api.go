@@ -119,6 +119,13 @@ type Options struct {
 	MaxFileSize int
 }
 
+// MaxLiveSource bounds the total source text (the entry and everything it
+// includes) that live uses of the assembler read on every edit: the gutter
+// columns and the 6502 preview. One run takes roughly a hundred bytes of
+// memory per source byte, and the window must stay within its memory budget.
+// A larger program gets no live view; building it is not limited by this.
+const MaxLiveSource = 256 << 10
+
 // ItemKind tells what an Item contains.
 type ItemKind uint8
 

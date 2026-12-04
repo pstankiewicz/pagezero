@@ -247,6 +247,17 @@ func TestTooLarge(t *testing.T) {
 	}
 }
 
+func TestAsmLiveCap(t *testing.T) {
+	big := strings.Repeat("nop\n", MaxAsmSource/4+1)
+	_, err := Asm{}.Build(context.Background(), Request{Entry: "x.asm", Files: files{"x.asm": big}})
+	if !errors.Is(err, ErrTooLarge) {
+		t.Errorf("big asm: %v", err)
+	}
+	if _, err := (Asm{}).Build(context.Background(), Request{Entry: "x.asm", Files: files{"x.asm": "nop\n"}}); err != nil {
+		t.Errorf("small asm: %v", err)
+	}
+}
+
 func TestHandles(t *testing.T) {
 	for _, c := range []struct {
 		id, path string
@@ -271,7 +282,7 @@ func TestHandles(t *testing.T) {
 func TestPathological(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("* = $0800\n")
-	for i := 0; i < 120000; i++ {
+	for i := 0; i < 52000; i++ { // under MaxAsmSource, over MaxRows
 		sb.WriteString(" nop\n")
 	}
 	sb.WriteString("!fill 60000, 0\n")

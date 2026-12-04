@@ -9,7 +9,10 @@
 // the rows.
 package preview
 
-import "pagezero/internal/m6502"
+import (
+	"pagezero/internal/m6502"
+	"pagezero/internal/zpasm"
+)
 
 // Caps that keep a pathological source from filling the memory.
 const (
@@ -18,6 +21,9 @@ const (
 	MaxRows = 50000
 	// MaxSource is the largest entry file a provider reads.
 	MaxSource = 4 << 20
+	// MaxAsmSource is the most source text one assembly of the live preview
+	// reads, over the entry and its includes. It is the cap of the gutter.
+	MaxAsmSource = zpasm.MaxLiveSource
 	// MaxDiags is the most diagnostics a listing keeps.
 	MaxDiags = 50
 	// MaxRowBytes is the most bytes a row keeps for display; Row.Size

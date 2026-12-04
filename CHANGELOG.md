@@ -12,6 +12,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- New Project dialog with templates (BASIC game, structured BASIC with
+  machine code, assembly raster IRQ, C with cc65, oscar64 or llvm-mos, Prog8,
+  intro with music and a logo).
+- 6502 panel (View menu): the machine code, bytes and cycles of an assembler,
+  BASIC or `.sbas` file, with selection sums and the PAL/NTSC raster budget.
+- Memory map panel (View menu): segments, collisions, ROM banking and VIC
+  banks, with zoom, click to jump and drag to move.
+- C completion and diagnostics from clangd (optional, `[tools] clangd`,
+  `[lsp]`).
 - Assembler gutter: address, 6502 cycles (`4`, `4+`) and byte count of each
   line, updated while typing from the unsaved buffers, with no build. View
   menu: "Show Assembler Info in Gutter" (`[editor] asm_info`, on by default).

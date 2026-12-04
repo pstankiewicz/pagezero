@@ -22,7 +22,7 @@ const DefaultDebounce = 150 * time.Millisecond
 // and everything it includes). The assembler allocates about a hundred bytes
 // per source byte while it runs, and the window must stay within its memory
 // budget, so a larger program simply gets no info columns.
-const MaxSourceBytes = 256 << 10
+const MaxSourceBytes = zpasm.MaxLiveSource
 
 // Job is what to assemble. The UI goroutine builds it from the open
 // documents; the Service only reads it.
