@@ -157,3 +157,27 @@ func TestLSPShownFileTrustIsDebounced(t *testing.T) {
 		t.Error("not trusted after the debounce")
 	}
 }
+
+// An edit of settings.toml outside the window (the user trusts the folder by
+// hand) is noticed when the window gets the focus, and clangd restarts.
+func TestLSPFollowsAnExternalSettingsEditOnFocus(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nlanguage = \"c\"\ncompiler = \"cc65\"\nsources = [\"src/main.c\"]\n",
+		"src/main.c":    "int BAD;\n",
+	})
+	h, starts, cfg := lspTrustWindow(t, root)
+	h.waitFor("clangd", func() bool { return h.s.lspStatusText() == "clangd" })
+	if _, err := settings.AddTrustedFolder(cfg.SettingsPath(), root); err != nil {
+		t.Fatal(err)
+	}
+	h.frame()
+	if starts.Load() != 1 || h.s.lsp.mgr.Trusted() {
+		t.Fatalf("clangd followed the edit before the focus: starts=%d", starts.Load())
+	}
+	h.s.onFocus()
+	h.frame()
+	h.waitFor("a second start", func() bool { return starts.Load() == 2 })
+	if !h.s.lsp.mgr.Trusted() {
+		t.Error("the manager is not told the folder is trusted")
+	}
+}

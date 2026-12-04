@@ -576,6 +576,7 @@ func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
 // onFocus is called when the window gets the keyboard focus: the files may
 // have changed meanwhile.
 func (s *state) onFocus() {
+	s.trustRecheck()
 	s.expRefresh()
 	s.gitOnFocus()
 }

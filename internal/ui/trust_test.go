@@ -343,3 +343,69 @@ func TestSiblingFolderIsNotTrusted(t *testing.T) {
 		t.Error("a subfolder is not trusted")
 	}
 }
+
+func TestTrustBrokenSettingsAreReadOnce(t *testing.T) {
+	h, file := trustC(t)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("[trust\nfolders = \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loads := 0
+	real := h.s.lsp.load
+	h.s.lsp.load = func() (settings.Settings, error) {
+		loads++
+		return real()
+	}
+	h.s.reloadTrust()
+	if h.s.trust.set.Trusts(h.s.ws.Project.Root) {
+		t.Fatal("a broken file trusts a folder")
+	}
+	loads = 0
+	for range 30 {
+		h.frame()
+		h.s.trustedBy(h.s.ws.Project.Root)
+		h.s.docTrusted(h.s.cur)
+	}
+	if loads != 0 {
+		t.Fatalf("%d settings reads in 30 frames with a broken file, want 0", loads)
+	}
+}
+
+func TestTrustFollowsAnExternalEditOnFocus(t *testing.T) {
+	h, file := trustC(t)
+	root := h.s.ws.Project.Root
+	if h.s.trustedBy(root) != "" {
+		t.Fatal("trusted before any edit")
+	}
+	loads := 0
+	real := h.s.lsp.load
+	h.s.lsp.load = func() (settings.Settings, error) {
+		loads++
+		return real()
+	}
+	h.s.onFocus()
+	if loads != 0 {
+		t.Fatalf("focus without a change read the settings %d times", loads)
+	}
+	if _, err := settings.AddTrustedFolder(file, root); err != nil {
+		t.Fatal(err)
+	}
+	// Same size and time cannot hide the edit: the stat differs at least in
+	// size from the empty state (no file).
+	if h.s.trustedBy(root) != "" {
+		t.Fatal("cache changed before the focus")
+	}
+	h.s.onFocus()
+	if loads != 1 {
+		t.Fatalf("focus after an edit read the settings %d times, want 1", loads)
+	}
+	if h.s.trustedBy(root) == "" {
+		t.Fatal("the edited list is not in effect after the focus")
+	}
+	h.s.onFocus()
+	if loads != 1 {
+		t.Fatalf("second focus read again: %d", loads)
+	}
+}

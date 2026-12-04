@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"time"
 
@@ -20,8 +21,13 @@ import (
 const maxTrustCache = 256
 
 type trustState struct {
-	set   settings.Settings
+	set settings.Settings
+	// known says the list was read, successfully or not: a settings file
+	// that cannot be read is answered once (nothing is trusted) and not read
+	// again until the next invalidation (see reloadTrust).
 	known bool
+	// sig is the stat of the settings file when it was read.
+	sig fileSig
 	// by maps a folder to the trusted entry that covers it ("" for none).
 	by map[string]string
 }
@@ -31,12 +37,44 @@ func (s *state) reloadTrust() {
 	t := &s.trust
 	t.by = nil
 	t.set, t.known = settings.Settings{}, false
+	t.sig = s.settingsSig()
 	if s.lsp.load == nil {
 		return
 	}
+	// A failed read leaves the list empty and is remembered all the same.
 	if set, err := s.lsp.load(); err == nil {
-		t.set, t.known = set, true
+		t.set = set
 	}
+	t.known = true
+}
+
+// fileSig is what a stat tells of the settings file.
+type fileSig struct {
+	exists bool
+	mod    time.Time
+	size   int64
+}
+
+// settingsSig stats the user's settings file.
+func (s *state) settingsSig() fileSig {
+	if s.cfg == nil {
+		return fileSig{}
+	}
+	fi, err := os.Stat(s.cfg.SettingsPath())
+	if err != nil {
+		return fileSig{}
+	}
+	return fileSig{exists: true, mod: fi.ModTime(), size: fi.Size()}
+}
+
+// trustRecheck reads the list again when the settings file changed on disk
+// since it was read (an edit by the user). The window calls it when it gets
+// the focus; a running clangd follows in the next frame (lspFollowTrust).
+func (s *state) trustRecheck() {
+	if !s.trust.known || s.settingsSig() == s.trust.sig {
+		return
+	}
+	s.trustChanged()
 }
 
 // trustedBy returns the trusted entry that covers a folder, or "".
