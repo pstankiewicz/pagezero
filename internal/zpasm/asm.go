@@ -262,7 +262,7 @@ func (a *asm) beginPass(n int32) {
 	a.arena = a.arena[:0]
 	a.items = a.items[:0]
 	a.diags = a.diags[:0]
-	a.fillByte = 0
+	a.fillByte, a.initmem = 0, false
 	a.enc = 0
 	a.frame, a.exp, a.cur = nil, nil, nil
 	a.macros = map[string]*macroDef{}
@@ -308,41 +308,55 @@ func (a *asm) finish(res *Result) {
 		res.Start, res.End = a.lo, a.hi
 		res.mem = make([]byte, 0x10000)
 		copy(res.mem, a.mem)
+		if a.initmem {
+			for i := a.lo; i < a.hi; i++ {
+				if !a.used[i] {
+					res.mem[i] = a.fillByte
+				}
+			}
+		}
 	}
 	// labels
 	var labels []Label
-	var walk func(s *scope, prefix string)
-	walk = func(s *scope, prefix string) {
-		for name, sy := range s.syms {
+	var walk func(s *scope, prefix string, local bool)
+	walk = func(s *scope, prefix string, local bool) {
+		for key, sy := range s.syms {
 			if !sy.has || sy.isVar || sy.val.k != vInt {
 				continue
 			}
-			full := name
-			if a.dialect == Tass64 {
-				full = prefix + name
-			} else if len(name) > 0 && name[0] == '.' {
-				full = s.zoneName() + name
+			name, isLocal := key, local
+			if k := indexByte(key, 0); k >= 0 { // local label key: last label NUL name
+				name, isLocal = key[:k]+"."+key[k+1:], true
+				if k == 0 {
+					name = key[1:]
+				}
+			} else if a.dialect == ACME && key[0] == '.' {
+				isLocal = true
 			}
-			if k := indexByte(name, 0); k >= 0 { // local label key: prefix NUL name
-				full = prefix + name[k+1:]
-			}
-			labels = append(labels, Label{Name: full, Value: sy.val.i, Addr: sy.isAddr, File: sy.file, Line: sy.line})
+			labels = append(labels, Label{Name: prefix + name, Value: sy.val.i, Addr: sy.isAddr, Local: isLocal, File: sy.file, Line: sy.line})
 		}
-		for key, k := range s.kids {
-			np := prefix
+		for _, k := range s.kids {
+			np, kl := prefix, local
 			if a.dialect == Tass64 && k.name != "" {
 				np = prefix + k.name + "."
+			} else {
+				kl = true
 			}
-			_ = key
-			walk(k, np)
+			walk(k, np, kl)
 		}
 	}
-	walk(a.root, "")
+	walk(a.root, "", false)
 	sort.Slice(labels, func(i, j int) bool {
-		if labels[i].Value != labels[j].Value {
-			return labels[i].Value < labels[j].Value
+		x, y := labels[i], labels[j]
+		switch {
+		case x.Value != y.Value:
+			return x.Value < y.Value
+		case x.Name != y.Name:
+			return x.Name < y.Name
+		case x.File != y.File:
+			return x.File < y.File
 		}
-		return labels[i].Name < labels[j].Name
+		return x.Line < y.Line
 	})
 	res.Labels = labels
 }
@@ -357,8 +371,6 @@ func indexByte(s string, c byte) int {
 	}
 	return -1
 }
-
-func (s *scope) zoneName() string { return "" }
 
 // ---- executing statements ----
 

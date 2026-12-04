@@ -40,6 +40,8 @@ func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts
 	}
 	var loads []load
 	switch kind {
+	case toolchain.ZPAsm:
+		loads = []load{{debuginfo.ZPAsmDebug, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
 	case toolchain.ACME:
 		loads = []load{{debuginfo.ACMEReport, a.Listing}, {debuginfo.VICELabels, a.Labels}}
 	case toolchain.Tass64:

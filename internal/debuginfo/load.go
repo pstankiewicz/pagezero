@@ -16,6 +16,7 @@ const (
 	VICELabels                      // VICE "al C:xxxx .name" (ACME, 64tass, KickAssembler, ld65 -Ln)
 	Ld65DbgFile                     // ld65 --dbgfile
 	KickDebugDump                   // KickAssembler -debugdump (unverified)
+	ZPAsmDebug                      // zpasm debug file (see zpasm.Result.DebugFile)
 )
 
 func (f Format) String() string {
@@ -30,6 +31,8 @@ func (f Format) String() string {
 		return "ld65 debug file"
 	case KickDebugDump:
 		return "KickAssembler debug dump"
+	case ZPAsmDebug:
+		return "zpasm debug file"
 	}
 	return "unknown format"
 }
@@ -50,6 +53,8 @@ func (b *Builder) Parse(f Format, data []byte) error {
 		b.ParseLd65DbgFile(data)
 	case KickDebugDump:
 		b.ParseKickDebugDump(data)
+	case ZPAsmDebug:
+		b.ParseZPAsmDebug(data)
 	default:
 		return fmt.Errorf("unknown debug info format %d", int(f))
 	}

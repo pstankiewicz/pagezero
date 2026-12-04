@@ -196,8 +196,11 @@ type Label struct {
 	Value int64
 	// Addr is true for labels (addresses); false for constants.
 	Addr bool
-	File string
-	Line int
+	// Local is set for labels that are local to a zone, procedure, macro
+	// expansion or to the stretch after a global label.
+	Local bool
+	File  string
+	Line  int
 }
 
 // Result is the outcome of an assembly.

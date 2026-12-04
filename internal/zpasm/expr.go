@@ -440,20 +440,6 @@ func lookupFunc(name string, d Dialect) *funcDef {
 			}
 			return Value{}, "argument must be a number"
 		}}
-	case "min", "max":
-		isMax := name == "max"
-		return &funcDef{1, 16, func(a []Value) (Value, string) {
-			best := a[0]
-			for _, v := range a {
-				if !v.isNum() {
-					return Value{}, "arguments must be numbers"
-				}
-				if isMax == (v.float() > best.float()) && v.float() != best.float() {
-					best = v
-				}
-			}
-			return best, ""
-		}}
 	case "len":
 		return &funcDef{1, 1, func(a []Value) (Value, string) {
 			if a[0].k != vStr {

@@ -214,7 +214,11 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 
 	finishOutput(res, output)
 	if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
-		res.Debug = debugInfoFor(p, toolchain.Kind(res.Tool), res.Artifacts, filepath.Dir(sources[0]))
+		dir := filepath.Dir(sources[0])
+		if toolchain.Kind(res.Tool) == toolchain.ZPAsm {
+			dir = p.Root // zpasm writes project-relative paths
+		}
+		res.Debug = debugInfoFor(p, toolchain.Kind(res.Tool), res.Artifacts, dir)
 	}
 	if !res.OK {
 		res.Debug = nil
@@ -283,6 +287,9 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	if err != nil {
 		return err
 	}
+	if kind.IsBuiltin() {
+		return buildZPAsm(ctx, p, kind, t, sources, output, defines, res)
+	}
 	adapter, _ := toolchain.ByKind(kind)
 	if len(sources) > 1 && kind != toolchain.CA65 {
 		return fmt.Errorf("build: %s takes one entry source; list only the main file and include the rest (target %q has %d)", adapter.Name(), t.Name, len(sources))
@@ -317,6 +324,12 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	return nil
 }
 
+// chooseAssembler decides which assembler builds a target. An assembler
+// named in the project wins. Otherwise the source says which one it is
+// written for: ACME and 64tass sources use the installed tool, and the
+// built-in zpasm (in the dialect the source is written in) when the tool is
+// not available. A source that gives no hint uses the default assembler of
+// the settings, and zpasm when there is none.
 func chooseAssembler(t *project.Target, entry string, s settings.Settings, p toolchain.Programs) (toolchain.Kind, error) {
 	if t.Assembler != "auto" {
 		k, ok := toolchain.ParseKind(t.Assembler)
@@ -330,7 +343,20 @@ func chooseAssembler(t *project.Target, entry string, s settings.Settings, p too
 		head, _ = io.ReadAll(io.LimitReader(f, 32*1024))
 		f.Close()
 	}
-	if k := toolchain.Detect(string(head), strings.ToLower(filepath.Ext(entry))); k != "" {
+	k := toolchain.Detect(string(head), strings.ToLower(filepath.Ext(entry)))
+	switch k {
+	case toolchain.ACME, toolchain.Tass64:
+		for _, a := range toolchain.Available(p) {
+			if a == k {
+				return k, nil
+			}
+		}
+		if k == toolchain.ACME {
+			return toolchain.ZPAsmACME, nil
+		}
+		return toolchain.ZPAsm64tass, nil
+	case "":
+	default:
 		return k, nil
 	}
 	if d := s.Tools.DefaultAssembler; d != "" && d != "auto" {
@@ -338,10 +364,7 @@ func chooseAssembler(t *project.Target, entry string, s settings.Settings, p too
 			return k, nil
 		}
 	}
-	if av := toolchain.Available(p); len(av) > 0 {
-		return av[0], nil
-	}
-	return "", ErrNoAssembler
+	return toolchain.ZPAsm, nil
 }
 
 func artifactPaths(a toolchain.Artifacts) []string {

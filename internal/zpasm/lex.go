@@ -25,6 +25,7 @@ const (
 	fSpace                    // whitespace before the token
 	fWide                     // a number literal with leading zeros (ACME 16-bit hint)
 	fSingle                   // a string written with single quotes
+	fBadEsc                   // a string with an unknown backslash sequence (ACME)
 )
 
 // Token is a lexical token. Text is a substring of the source for
@@ -35,6 +36,7 @@ type Token struct {
 	Line  int32
 	Col   int32
 	Text  string
+	Raw   string // for strings: the text between the quotes as written
 	Num   int64
 	Flt   float64
 }
@@ -402,6 +404,7 @@ func (lx *lexer) str(q byte, col int) {
 	start := lx.pos
 	lx.pos++
 	var sb []byte
+	badEsc := false
 	simple := true
 	segStart := lx.pos
 	for {
@@ -455,7 +458,8 @@ func (lx *lexer) str(q byte, col int) {
 			case 'v':
 				sb = append(sb, 11)
 			default:
-				lx.err(col+(lx.pos-2-start)+1, "unknown escape sequence \\"+string(rune(e)))
+				sb = append(sb, '\\', e)
+				badEsc = true
 			}
 			segStart = lx.pos
 			continue
@@ -469,10 +473,14 @@ func (lx *lexer) str(q byte, col int) {
 		sb = append(sb, src[segStart:lx.pos]...)
 		text = string(sb)
 	}
+	raw := src[start+1 : lx.pos]
 	lx.pos++ // closing quote
-	t := Token{Kind: tStr, Col: int32(col), Text: text}
+	t := Token{Kind: tStr, Col: int32(col), Text: text, Raw: raw}
 	if q == '\'' {
 		t.Flags |= fSingle
+	}
+	if badEsc {
+		t.Flags |= fBadEsc
 	}
 	lx.emit(t)
 }

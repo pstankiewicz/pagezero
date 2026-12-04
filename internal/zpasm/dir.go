@@ -64,6 +64,10 @@ func (a *asm) argStr(t *Token) (string, bool) {
 		a.errTok(t, "a quoted string is expected")
 		return "", false
 	}
+	if strings.IndexByte(t.Raw, '\\') >= 0 {
+		// a Windows path such as "sub\file.asm" (and not a tab in a name)
+		return t.Raw, true
+	}
 	return t.Text, true
 }
 
@@ -111,6 +115,9 @@ func (a *asm) evalList(st *Stmt) ([]Value, [][]Token, bool) {
 // strToken converts a string literal in an expression: one character is a
 // number, anything longer stays a string.
 func (a *asm) strToken(e *ev, t *Token) Value {
+	if t.Flags&fBadEsc != 0 {
+		return e.fail(t, "unknown backslash sequence in the string")
+	}
 	s := t.Text
 	if len(s) == 1 || t.Flags&fSingle != 0 && len(s) == 1 {
 		return intVal(int64(a.encodeChar(s[0])))

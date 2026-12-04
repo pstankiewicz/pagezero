@@ -25,7 +25,15 @@ const (
 	KickAss Kind = "kickass"
 	CA65    Kind = "ca65"
 	DASM    Kind = "dasm"
+	// ZPAsm is the built-in assembler; the dialect is chosen from the
+	// source. ZPAsmACME and ZPAsm64tass force the dialect.
+	ZPAsm       Kind = "zpasm"
+	ZPAsmACME   Kind = "zpasm-acme"
+	ZPAsm64tass Kind = "zpasm-64tass"
 )
+
+// IsBuiltin reports whether k is the built-in assembler (any dialect).
+func (k Kind) IsBuiltin() bool { return k == ZPAsm || k == ZPAsmACME || k == ZPAsm64tass }
 
 // Severity of a diagnostic.
 type Severity int
@@ -169,6 +177,9 @@ func ByKind(k Kind) (Adapter, bool) {
 // ParseKind converts a project/settings identifier to a Kind.
 func ParseKind(s string) (Kind, bool) {
 	k := Kind(s)
+	if k.IsBuiltin() {
+		return k, true
+	}
 	_, ok := ByKind(k)
 	return k, ok
 }

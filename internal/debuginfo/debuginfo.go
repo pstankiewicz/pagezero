@@ -36,6 +36,10 @@ type Loc struct {
 	// Data is set when the listing marks the bytes as data, not code
 	// (64tass does; ACME does not tell).
 	Data bool
+	// Via names the macro call or loop iteration the line was expanded
+	// from ("macro ldax (main.asm:31)"), for tools that expand them (zpasm);
+	// "" for a plain line.
+	Via string
 }
 
 // Range is the address range [Start, End). End can be $10000.
@@ -83,6 +87,8 @@ type Line struct {
 	// the higher Prio wins, then the smaller range, then the one added first
 	// (ld65 gives its C lines Prio 2 over its assembly lines, Prio 1).
 	Prio int
+	// Via is the expansion the line came from, see Loc.Via.
+	Via string
 }
 
 type entry struct {
@@ -93,6 +99,7 @@ type entry struct {
 	prio       int8
 	data       bool
 	seq        int32
+	via        int32 // index in the Builder's and Info's vias; 0 none
 }
 
 // Builder collects what the loaders read. The zero value is not usable;
@@ -109,6 +116,8 @@ type Builder struct {
 	vars     []Variable
 	warns    []string
 	capped   map[string]bool
+	vias     []string // expansion texts; index 0 is ""
+	viaIdx   map[string]int32
 }
 
 // NewBuilder returns a Builder that resolves file names with r.
@@ -118,6 +127,8 @@ func NewBuilder(r Resolver) *Builder {
 		fileIdx:  map[string]int{},
 		resolved: map[string]int{},
 		capped:   map[string]bool{},
+		vias:     []string{""},
+		viaIdx:   map[string]int32{},
 	}
 }
 
@@ -185,9 +196,26 @@ func (b *Builder) AddLine(l Line) bool {
 	b.ents = append(b.ents, entry{
 		start: l.Start, end: l.End, file: int32(id), line: int32(l.Line), col: int32(l.Col),
 		basic: int32(max(0, min(l.Basic, 1<<30))), prio: int8(max(-100, min(l.Prio, 100))), data: l.Data,
-		seq: int32(len(b.ents)),
+		seq: int32(len(b.ents)), via: b.viaID(l.Via),
 	})
 	return true
+}
+
+// viaID interns an expansion text.
+func (b *Builder) viaID(v string) int32 {
+	if v == "" {
+		return 0
+	}
+	if id, ok := b.viaIdx[v]; ok {
+		return id
+	}
+	if len(b.vias) >= MaxRecords {
+		return 0
+	}
+	id := int32(len(b.vias))
+	b.vias = append(b.vias, v)
+	b.viaIdx[v] = id
+	return id
 }
 
 // AddSymbol records a symbol. Names over 256 bytes, empty names and
@@ -240,6 +268,7 @@ type Info struct {
 	byName  map[string][]int32 // name -> indexes into syms
 	segs    []Segment
 	basic   map[int32][]Range
+	vias    []string
 }
 
 // span is a stretch of addresses that belongs to one entry.
@@ -259,6 +288,7 @@ func (b *Builder) Info() *Info {
 		ents:     append([]entry(nil), b.ents...),
 		syms:     append([]Symbol(nil), b.syms...),
 		segs:     append([]Segment(nil), b.segs...),
+		vias:     append([]string(nil), b.vias...),
 	}
 	for i, f := range in.files {
 		in.fileIdx[in.key(f)] = i
@@ -394,7 +424,7 @@ func (in *Info) flatten() {
 }
 
 func (in *Info) loc(e *entry) Loc {
-	return Loc{File: in.files[e.file], Line: int(e.line), Col: int(e.col), Basic: int(e.basic), Data: e.data}
+	return Loc{File: in.files[e.file], Line: int(e.line), Col: int(e.col), Basic: int(e.basic), Data: e.data, Via: in.vias[e.via]}
 }
 
 // LineAt returns the source line the byte at addr came from. Where ranges
