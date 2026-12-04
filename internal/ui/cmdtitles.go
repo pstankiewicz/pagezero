@@ -8,6 +8,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 	switch c {
 	case ide.CmdFileNew:
 		return s.tr.T("cmd_file_new")
+	case ide.CmdFileNewProject:
+		return s.tr.T("cmd_file_newProject")
 	case ide.CmdFileOpen:
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
@@ -56,6 +58,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_unfoldAll")
 	case ide.CmdViewMinimap:
 		return s.tr.T("cmd_view_minimap")
+	case ide.CmdViewAsmInfo:
+		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewExplorer:
 		return s.tr.T("cmd_view_explorer")
 	case ide.CmdViewPalette:
@@ -76,6 +80,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_group4")
 	case ide.CmdViewMenu:
 		return s.tr.T("cmd_view_menu")
+	case ide.CmdTogglePreview:
+		return s.tr.T("cmd_preview_toggle")
 	case ide.CmdToggleProblems:
 		return s.tr.T("cmd_problems_toggle")
 	case ide.CmdNextProblem:
@@ -84,6 +90,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_problems_prev")
 	case ide.CmdToggleDebugDock:
 		return s.tr.T("cmd_debug_panels_toggle")
+	case ide.CmdToggleMemMap:
+		return s.tr.T("cmd_memmap_toggle")
 	case ide.CmdGoQuickOpen:
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:

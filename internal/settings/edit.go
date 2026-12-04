@@ -15,6 +15,16 @@ import (
 // line is touched: comments, unknown keys and the order of the file stay, so
 // a toggle in the window never rewrites what the user wrote.
 func SetEditorMinimap(path string, on bool) error {
+	return setEditorBool(path, "minimap", on)
+}
+
+// SetEditorAsmInfo writes "asm_info = on" in the [editor] table, like
+// SetEditorMinimap does for the minimap.
+func SetEditorAsmInfo(path string, on bool) error {
+	return setEditorBool(path, "asm_info", on)
+}
+
+func setEditorBool(path, key string, on bool) error {
 	var data []byte
 	f, err := os.Open(path)
 	switch {
@@ -31,7 +41,7 @@ func SetEditorMinimap(path string, on bool) error {
 			return fmt.Errorf("settings: %s is larger than %d bytes", path, MaxFileSize)
 		}
 	}
-	out := setTableKey(string(data), "editor", "minimap", fmt.Sprint(on))
+	out := setTableKey(string(data), "editor", key, fmt.Sprint(on))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}

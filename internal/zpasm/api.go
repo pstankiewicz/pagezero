@@ -84,14 +84,30 @@ func (d Diagnostic) String() string {
 
 // Source gives the assembler the files of a project. Names are
 // project-relative, slash separated and already checked to stay inside the
-// project.
+// project. The assembler keeps the returned bytes until it is done: a Source
+// must hand out a slice that it does not reuse or change afterwards.
 type Source interface {
 	ReadFile(name string) ([]byte, error)
+}
+
+// StringSource is an optional extension of Source: a source that holds its
+// files as strings returns them without copying. The string must not change
+// while the assembly runs.
+type StringSource interface {
+	ReadString(name string) (string, error)
 }
 
 // MapSource is a Source over in-memory buffers (path -> contents), for the
 // editor and for tests.
 type MapSource map[string]string
+
+// ReadString implements StringSource.
+func (m MapSource) ReadString(name string) (string, error) {
+	if s, ok := m[name]; ok {
+		return s, nil
+	}
+	return "", fs.ErrNotExist
+}
 
 // ReadFile implements Source.
 func (m MapSource) ReadFile(name string) ([]byte, error) {
@@ -118,6 +134,13 @@ type Options struct {
 	// MaxFileSize bounds one source file (default 4 MB).
 	MaxFileSize int
 }
+
+// MaxLiveSource bounds the total source text (the entry and everything it
+// includes) that live uses of the assembler read on every edit: the gutter
+// columns and the 6502 preview. One run takes roughly a hundred bytes of
+// memory per source byte, and the window must stay within its memory budget.
+// A larger program gets no live view; building it is not limited by this.
+const MaxLiveSource = 256 << 10
 
 // ItemKind tells what an Item contains.
 type ItemKind uint8
@@ -150,7 +173,6 @@ type Item struct {
 	// !pseudopc / .logical blocks); PAddr is where they are in memory.
 	Addr  int
 	PAddr int
-	Kind  ItemKind
 	// Bytes are the emitted bytes. The slice is shared; do not change it.
 	Bytes []byte
 	// Cycles is the base cycle count of an instruction (0 for data) and
@@ -158,12 +180,13 @@ type Item struct {
 	// indexed access crosses a page) or m6502.ExtraBranch (+1 when taken,
 	// +1 more when the target is on another page).
 	Cycles   int
-	Extra    m6502.Extra
 	Mnemonic string // upper case, for instructions
-	Opcode   byte
 	Exp      *Expansion
-
-	off, n int
+	// the small fields together, to keep the struct small: there is one
+	// Item per emitting line
+	Kind   ItemKind
+	Extra  m6502.Extra
+	Opcode byte
 }
 
 // CyclesText is the gutter text of the cycles: "4", "4+" or "2+".

@@ -28,6 +28,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
@@ -108,6 +109,11 @@ type state struct {
 	diagSeq uint64
 	probs   *problems.List
 	panel   problemsPanel
+	prev    previewPanel
+	mm      memmapUI // the memory map panel
+
+	// The C language server (clangd), see lsp.go.
+	lsp lspState
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
@@ -129,6 +135,7 @@ type state struct {
 	menu    menuState
 	pal     palette
 	modal   *modalState
+	np      newProject
 	dlg     dialogs
 	version string
 	wcache  map[textKey]int
@@ -140,6 +147,13 @@ type state struct {
 
 	// minimap is the [editor] minimap setting: every view shows the minimap.
 	minimap bool
+
+	// The assembler info columns of the gutter (see asminfo.go).
+	asmInfo bool // the [editor] asm_info setting
+	gut     *gutter.Service
+	gutVer  uint64           // what the last frame saw of the sources
+	gutProj *project.Project // the project the snapshot is for
+	gutDoc  string           // the file the last job was started for
 
 	closeWindow func()
 	arg         string // what discover was asked for
@@ -175,11 +189,15 @@ func newState(opts Options, wake func()) *state {
 		grid:    newGrid(),
 		sess:    ide.NewSession(),
 	}
+	s.asmInfo = settings.Default().Editor.AsmInfo
+	s.gut = gutter.New(wake)
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
+			s.asmInfo = set.Editor.AsmInfo
 		}
 	}
+	s.lsp.load = deps.LoadSettings
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
 		km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
@@ -206,6 +224,7 @@ func newState(opts Options, wake func()) *state {
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()
+	s.registerMemmapCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
@@ -228,6 +247,7 @@ func Run(w *app.Window, opts Options) error {
 	s := newState(opts, w.Invalidate)
 	// Stop VICE and any build when the process exits, however it exits.
 	AtExit(s.ctl.Shutdown)
+	AtExit(s.lspShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -331,6 +351,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
+	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
 	return e
 }
 
@@ -424,6 +445,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
+	s.lspPoll()
 	s.expPoll()
 	s.pollDialogs()
 	s.handleKeys(gtx)
@@ -443,14 +465,19 @@ func (s *state) layout(gtx layout.Context) {
 	}
 	version := s.ed.Buf.Version()
 	s.refreshMarks()
+	s.previewSync()
+
+	s.gutterFrame()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
+	s.layoutNewProject(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
 	}
 	s.afterPanel(gtx)
+	s.afterPreview()
 	s.flushSession()
 }
 
@@ -481,6 +508,9 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		}
 		if s.doc.Buf.Modified() {
 			right = append(right, s.tr.T("status_modified"))
+		}
+		if t := s.lspStatusText(); t != "" {
+			right = append(right, t)
 		}
 	}
 

@@ -566,12 +566,13 @@ func (a *asm) callTassMacro(def *macroDef, st *Stmt) {
 	}
 	id := a.unique()
 	tmp := &srcFile{path: def.file.path, dir: def.file.dir}
+	tmp.stmts = make([]Stmt, 0, int(def.to-def.from)+1)
 	for k := def.from; k < def.to; k++ {
 		bs := &def.stmts[k]
-		if len(bs.toks) == 0 {
+		if bs.tn == 0 {
 			continue
 		}
-		toks := substitute(bs.toks, binds, id)
+		toks := substitute(bs.tokens(), binds, id)
 		tmp.addStmt(toks, true, Tass64)
 	}
 	matchBlocks(tmp, tmp.stmts, Tass64)

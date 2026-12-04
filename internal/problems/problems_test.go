@@ -87,6 +87,35 @@ func TestMoveClamps(t *testing.T) {
 	}
 }
 
+func TestExtraLayerSurvivesSet(t *testing.T) {
+	l := New()
+	ed := []Problem{
+		{File: "m.c", Line: 3, Col: 1, Severity: toolchain.Error, Message: "x", Tool: "clangd"},
+		{File: "m.c", Line: 9, Col: 2, Severity: toolchain.Warning, Message: "y", Tool: "clangd"},
+	}
+	l.SetExtra(ed)
+	l.Set([]Problem{{File: "a.c", Line: 1, Severity: toolchain.Error, Message: "build"}})
+	if l.Len() != 3 || l.Errors != 2 || l.Warnings != 1 {
+		t.Fatalf("len %d errors %d warnings %d", l.Len(), l.Errors, l.Warnings)
+	}
+	// A build with no problems leaves the editor's ones.
+	l.Set(nil)
+	if l.Len() != 2 {
+		t.Fatalf("len %d", l.Len())
+	}
+	// The selection follows its problem when the editor's set changes.
+	l.Select(1)
+	want := l.At(1)
+	l.SetExtra(append([]Problem{{File: "m.c", Line: 1, Severity: toolchain.Error, Message: "new"}}, ed...))
+	if got, ok := l.Current(); !ok || got != want {
+		t.Fatalf("selection %v %v, want %v", got, ok, want)
+	}
+	l.SetExtra(nil)
+	if l.Len() != 0 || l.Selected() != -1 {
+		t.Fatalf("len %d sel %d", l.Len(), l.Selected())
+	}
+}
+
 func TestLimit(t *testing.T) {
 	var ps []Problem
 	for i := range MaxProblems + 50 {

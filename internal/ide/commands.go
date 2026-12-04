@@ -24,7 +24,9 @@ const (
 	CmdRun            Command = "run"
 	CmdStop           Command = "stop"
 	CmdToggleProblems Command = "problems.toggle"
+	CmdTogglePreview  Command = "preview.toggle"
 	CmdNextProblem    Command = "problems.next"
+	CmdToggleMemMap   Command = "memmap.toggle"
 	CmdPrevProblem    Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
@@ -60,6 +62,7 @@ const (
 
 	// The File menu.
 	CmdFileNew        Command = "file.new"
+	CmdFileNewProject Command = "file.newProject"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
 	CmdFileSave       Command = "file.save"
@@ -105,6 +108,9 @@ const (
 	CmdViewFoldAll   Command = "view.foldAll"
 	CmdViewUnfoldAll Command = "view.unfoldAll"
 	CmdViewMinimap   Command = "view.minimap"
+	// CmdViewAsmInfo shows or hides the address, cycles and bytes columns
+	// of the gutter in assembler files.
+	CmdViewAsmInfo Command = "view.asmInfo"
 
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
@@ -120,12 +126,12 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdToggleDebugDock,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
