@@ -1,0 +1,396 @@
+package view
+
+import (
+	"sort"
+
+	"gioui.org/f32"
+	"gioui.org/layout"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+
+	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/fold"
+)
+
+// Code folding.
+//
+// The fold state is a list of collapsed regions, sorted by header line. A
+// collapsed region hides the lines after its header up to its end; the
+// header stays on screen and shows a "…" marker. Regions are found on demand
+// by package fold, never for the whole text unless asked (fold all), so
+// typing in a large file does not pay for folding.
+//
+// Folds are tied to lines: a buffer change listener shifts them when lines
+// are inserted or removed above them (as breakpoints move), and drops a fold
+// when an edit reaches into its hidden lines.
+
+// hiddenRange is a run of hidden lines, merged from overlapping folds.
+type hiddenRange struct{ s, e int }
+
+// foldState is the collapsed regions and what is derived from them.
+type foldState struct {
+	regions []fold.Region // collapsed, sorted by Start, unique starts
+	rules   fold.Rules
+
+	// Derived, valid when ok: the union of the hidden lines, and for each
+	// range the number of hidden lines before it.
+	ok    bool
+	hid   []hiddenRange
+	cum   []int
+	total int
+}
+
+// SetLanguage tells the editor which language the buffer holds (the ID of
+// package lang: "asm", "sbasic", "basic", "text"), which selects the fold
+// hints. Without it the editor folds by indentation, braces and the
+// assembler directives.
+func (e *Editor) SetLanguage(id string) {
+	e.folds.rules = fold.RulesFor(id)
+}
+
+// derive rebuilds the hidden ranges.
+func (e *Editor) derive() {
+	f := &e.folds
+	if f.ok {
+		return
+	}
+	f.hid, f.cum, f.total = f.hid[:0], f.cum[:0], 0
+	last := e.Buf.Lines() - 1
+	for _, r := range f.regions {
+		s, en := r.Start+1, min(r.End, last)
+		if s > en {
+			continue
+		}
+		if n := len(f.hid); n > 0 && s <= f.hid[n-1].e+1 {
+			if en > f.hid[n-1].e {
+				f.total += en - f.hid[n-1].e
+				f.hid[n-1].e = en
+			}
+			continue
+		}
+		f.hid = append(f.hid, hiddenRange{s, en})
+		f.cum = append(f.cum, f.total)
+		f.total += en - s + 1
+	}
+	f.ok = true
+}
+
+func (e *Editor) invalidateFolds() { e.folds.ok = false }
+
+// hiddenAt returns the hidden range holding line.
+func (e *Editor) hiddenAt(line int) (hiddenRange, bool) {
+	e.derive()
+	h := e.folds.hid
+	i := sort.Search(len(h), func(i int) bool { return h[i].e >= line })
+	if i < len(h) && h[i].s <= line {
+		return h[i], true
+	}
+	return hiddenRange{}, false
+}
+
+// hiddenBefore counts the hidden lines with a number below line.
+func (e *Editor) hiddenBefore(line int) int {
+	e.derive()
+	f := &e.folds
+	i := sort.Search(len(f.hid), func(i int) bool { return f.hid[i].e >= line })
+	n := f.total
+	if i < len(f.hid) {
+		n = f.cum[i]
+		if f.hid[i].s < line {
+			n += line - f.hid[i].s
+		}
+	}
+	return n
+}
+
+// visIndex returns how many visible lines come before line.
+func (e *Editor) visIndex(line int) int { return line - e.hiddenBefore(line) }
+
+// lineOfVis is the inverse of visIndex for a visible line.
+func (e *Editor) lineOfVis(v int) int {
+	e.derive()
+	f := &e.folds
+	k := sort.Search(len(f.hid), func(i int) bool { return f.hid[i].s-f.cum[i] > v })
+	if k < len(f.hid) {
+		return v + f.cum[k]
+	}
+	return v + f.total
+}
+
+// visTotal returns the number of visible lines.
+func (e *Editor) visTotal() int {
+	e.derive()
+	return max(e.Buf.Lines()-e.folds.total, 1)
+}
+
+// nextVisible returns the visible line after line; it can be Lines().
+func (e *Editor) nextVisible(line int) int {
+	n := line + 1
+	if r, ok := e.hiddenAt(n); ok {
+		return r.e + 1
+	}
+	return n
+}
+
+// prevVisible returns the visible line before line, -1 for none.
+func (e *Editor) prevVisible(line int) int {
+	p := line - 1
+	if r, ok := e.hiddenAt(p); ok {
+		return r.s - 1
+	}
+	return p
+}
+
+// foldIndex returns the index of the fold whose header is line.
+func (e *Editor) foldIndex(line int) (int, bool) {
+	r := e.folds.regions
+	i := sort.Search(len(r), func(i int) bool { return r[i].Start >= line })
+	return i, i < len(r) && r[i].Start == line
+}
+
+// IsFolded reports whether the region that starts on line (0-based) is
+// collapsed.
+func (e *Editor) IsFolded(line int) bool {
+	_, ok := e.foldIndex(line)
+	return ok
+}
+
+// Foldable reports whether a region starts on line (cheap, for markers).
+func (e *Editor) Foldable(line int) bool {
+	return e.IsFolded(line) || fold.Foldable(e.Buf, e.folds.rules, line)
+}
+
+func (e *Editor) addFold(r fold.Region) {
+	i, ok := e.foldIndex(r.Start)
+	if ok {
+		e.folds.regions[i] = r
+		return
+	}
+	e.folds.regions = append(e.folds.regions, fold.Region{})
+	copy(e.folds.regions[i+1:], e.folds.regions[i:])
+	e.folds.regions[i] = r
+}
+
+// foldsChanged settles the view after the folds changed: the top line and
+// the carets must be on visible lines.
+func (e *Editor) foldsChanged() {
+	e.invalidateFolds()
+	e.pullOutOfFolds()
+	if r, ok := e.hiddenAt(e.top); ok {
+		e.top = r.s - 1
+	}
+	e.mm.dirty = true
+	e.ensureVisible()
+}
+
+// pullOutOfFolds moves carets that are in hidden lines to the end of the
+// header line of their fold.
+func (e *Editor) pullOutOfFolds() {
+	moved := false
+	fix := func(off int) int {
+		line, _ := e.Buf.LineOf(off)
+		if r, ok := e.hiddenAt(line); ok {
+			moved = true
+			return e.Buf.LineEnd(r.s - 1)
+		}
+		return off
+	}
+	for i := range e.carets {
+		c := &e.carets[i]
+		c.anchor, c.head = fix(c.anchor), fix(c.head)
+		if moved {
+			c.pref = -1
+		}
+	}
+	if moved {
+		e.normalize()
+	}
+}
+
+// Fold collapses the region that starts on line (0-based) and reports
+// whether there is one.
+func (e *Editor) Fold(line int) bool {
+	if e.IsFolded(line) {
+		return true
+	}
+	r, ok := fold.RegionAt(e.Buf, e.folds.rules, line)
+	if !ok {
+		return false
+	}
+	e.addFold(r)
+	e.foldsChanged()
+	return true
+}
+
+// Unfold expands the fold whose header is line.
+func (e *Editor) Unfold(line int) bool {
+	i, ok := e.foldIndex(line)
+	if !ok {
+		return false
+	}
+	e.folds.regions = append(e.folds.regions[:i], e.folds.regions[i+1:]...)
+	e.foldsChanged()
+	return true
+}
+
+// ToggleFold folds or unfolds the region that starts on line.
+func (e *Editor) ToggleFold(line int) bool {
+	if e.IsFolded(line) {
+		return e.Unfold(line)
+	}
+	return e.Fold(line)
+}
+
+// RevealLine unfolds every fold that hides line.
+func (e *Editor) RevealLine(line int) {
+	if _, ok := e.hiddenAt(line); !ok {
+		return
+	}
+	keep := e.folds.regions[:0]
+	for _, r := range e.folds.regions {
+		if r.Start < line && line <= r.End {
+			continue
+		}
+		keep = append(keep, r)
+	}
+	e.folds.regions = keep
+	e.invalidateFolds()
+	e.mm.dirty = true
+}
+
+// FoldAll collapses every region of the text.
+func (e *Editor) FoldAll() {
+	e.folds.regions = append(e.folds.regions[:0], fold.Regions(e.Buf, e.folds.rules)...)
+	// Regions are sorted with the outermost first; keep one per header.
+	out := e.folds.regions[:0]
+	for _, r := range e.folds.regions {
+		if n := len(out); n > 0 && out[n-1].Start == r.Start {
+			continue
+		}
+		out = append(out, r)
+	}
+	e.folds.regions = out
+	e.foldsChanged()
+}
+
+// UnfoldAll expands every fold.
+func (e *Editor) UnfoldAll() {
+	e.folds.regions = e.folds.regions[:0]
+	e.foldsChanged()
+}
+
+// FoldCaret folds the region at the primary caret: the one that starts on
+// its line, or when that is folded already or there is none, the innermost
+// region around it.
+func (e *Editor) FoldCaret() {
+	line, _ := e.Caret()
+	if !e.IsFolded(line) && e.Fold(line) {
+		return
+	}
+	best, found := fold.Region{}, false
+	for _, r := range fold.Regions(e.Buf, e.folds.rules) {
+		if r.Start < line && line <= r.End && (!found || r.Start > best.Start) && !e.IsFolded(r.Start) {
+			best, found = r, true
+		}
+	}
+	if found {
+		e.addFold(best)
+		e.foldsChanged()
+	}
+}
+
+// UnfoldCaret expands the fold on the caret's line.
+func (e *Editor) UnfoldCaret() {
+	line, _ := e.Caret()
+	e.Unfold(line)
+}
+
+// FoldedLines returns the header lines (0-based, ascending) of the collapsed
+// regions, for saving with the session.
+func (e *Editor) FoldedLines() []int {
+	out := make([]int, len(e.folds.regions))
+	for i, r := range e.folds.regions {
+		out[i] = r.Start
+	}
+	return out
+}
+
+// SetFoldedLines collapses the regions that start on the given lines and
+// expands all others. Lines without a region are ignored, so a saved state
+// of a file that changed on disk is harmless.
+func (e *Editor) SetFoldedLines(lines []int) {
+	e.folds.regions = e.folds.regions[:0]
+	if len(lines) > 8 {
+		byStart := map[int]fold.Region{}
+		for _, r := range fold.Regions(e.Buf, e.folds.rules) {
+			if _, ok := byStart[r.Start]; !ok {
+				byStart[r.Start] = r
+			}
+		}
+		for _, l := range lines {
+			if r, ok := byStart[l]; ok {
+				e.addFold(r)
+			}
+		}
+	} else {
+		for _, l := range lines {
+			if r, ok := fold.RegionAt(e.Buf, e.folds.rules, l); ok {
+				e.addFold(r)
+			}
+		}
+	}
+	e.foldsChanged()
+}
+
+// shiftFolds moves the folds with an edit, or drops those the edit reaches.
+func (e *Editor) shiftFolds(ed buffer.Edit) {
+	if len(e.folds.regions) == 0 || ed.Removed == 0 && ed.Inserted == 0 {
+		return
+	}
+	L, R := ed.Line, ed.Removed
+	delta := ed.Inserted - R
+	keep := e.folds.regions[:0]
+	for _, r := range e.folds.regions {
+		switch {
+		case r.End < L: // above the edit
+		case r.Start > L+R, r.Start == L && ed.LineStart: // below it, or pushed down by it
+			r.Start += delta
+			r.End += delta
+		default: // the edit is in the header or the hidden lines
+			continue
+		}
+		keep = append(keep, r)
+	}
+	e.folds.regions = keep
+	e.invalidateFolds()
+}
+
+// foldW is the width of the fold marker column.
+func (e *Editor) foldColW() int { return e.lineH * 7 / 10 }
+
+// drawFoldMarker draws the marker of a header line at pixel row y: a
+// triangle that points right when the fold is collapsed and down when it
+// could be.
+func (e *Editor) drawFoldMarker(gtx layout.Context, collapsed bool, y int) {
+	w := e.foldColW()
+	x0 := float32(e.gutterW - w)
+	r := float32(w) * 0.28
+	cx, cy := x0+float32(w)/2, float32(y)+float32(e.lineH)/2
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	if collapsed {
+		path.MoveTo(f32.Pt(cx-r*0.6, cy-r))
+		path.LineTo(f32.Pt(cx+r*0.8, cy))
+		path.LineTo(f32.Pt(cx-r*0.6, cy+r))
+	} else {
+		path.MoveTo(f32.Pt(cx-r, cy-r*0.6))
+		path.LineTo(f32.Pt(cx+r, cy-r*0.6))
+		path.LineTo(f32.Pt(cx, cy+r*0.8))
+	}
+	path.Close()
+	c := e.Style.GutterText
+	if !collapsed {
+		c.A = 0x90
+	}
+	paint.FillShape(gtx.Ops, c, clip.Outline{Path: path.End()}.Op())
+}

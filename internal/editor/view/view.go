@@ -7,6 +7,7 @@ package view
 import (
 	"image"
 	"image/color"
+	"sort"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -23,6 +24,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/fold"
 	"pagezero/internal/syntax"
 )
 
@@ -97,17 +99,24 @@ type Editor struct {
 	// Exec is the 1-based line the debugger stopped on; 0 for none.
 	Exec int
 
-	caret, anchor int // byte offsets; the selection is between them
-	prefCol       int // display column kept by up/down moves, -1 for none
-	top, left     int // first visible line and display column
-	scrollAcc     int // pixels of scrolling not yet turned into lines
+	carets    []cursor // sorted, not overlapping; at least one
+	primary   int      // index of the primary cursor
+	box       *box     // the active column selection, if any
+	top, left int      // first visible line and display column
+	scrollAcc int      // pixels of scrolling not yet turned into lines
+
+	folds    foldState
+	mm       minimap
+	chord    bool // Ctrl+K was pressed: the next key completes a chord
+	drag     dragMode
+	unlisten func()
 
 	// Set by the last layout.
 	lineH, gutterW, markW, visLines, visCols int
 	advance                                  fixed.Int26_6
 	metricsFor                               unit.Metric
 	size                                     image.Point
-	focused, dragging                        bool
+	focused                                  bool
 	reveal                                   bool // scroll to the caret at the next layout
 
 	events []any
@@ -120,33 +129,68 @@ type Editor struct {
 	toks   []syntax.Token
 }
 
-// New returns an editor for buf. hl may be nil.
+// dragMode says what a pointer drag does.
+type dragMode uint8
+
+const (
+	dragNone dragMode = iota
+	dragText
+	dragBox
+	dragMinimap
+)
+
+// New returns an editor for buf. hl may be nil. The editor listens to buf
+// (to move folds and the minimap with edits); Close removes the listener.
 func New(buf *buffer.Buffer, hl *syntax.Highlighter, shaper *text.Shaper) *Editor {
-	return &Editor{
+	e := &Editor{
 		Buf: buf, HL: hl, Shaper: shaper,
-		Style: DefaultStyle, TextSize: 14, TabWidth: 8, prefCol: -1,
+		Style: DefaultStyle, TextSize: 14, TabWidth: 8,
+		carets: []cursor{{pref: -1, prim: true}},
+	}
+	e.folds.rules = fold.RulesFor("")
+	e.unlisten = buf.AddOnChange(e.onChange)
+	return e
+}
+
+// Close detaches the editor from its buffer. The editor must not be used
+// afterwards.
+func (e *Editor) Close() {
+	if e.unlisten != nil {
+		e.unlisten()
+		e.unlisten = nil
 	}
 }
 
-// Caret returns the caret position as line and byte column.
-func (e *Editor) Caret() (line, col int) { return e.Buf.LineOf(e.caret) }
+// onChange follows an edit of the buffer.
+func (e *Editor) onChange(ed buffer.Edit) {
+	e.shiftFolds(ed)
+	e.mmEdited(ed)
+}
 
-// CaretOffset returns the caret position as a byte offset.
-func (e *Editor) CaretOffset() int { return e.caret }
+// Caret returns the primary caret position as line and byte column.
+func (e *Editor) Caret() (line, col int) { return e.Buf.LineOf(e.prim().head) }
 
-// SetCaret moves the caret to offset and clears the selection.
+// CaretOffset returns the primary caret position as a byte offset.
+func (e *Editor) CaretOffset() int { return e.prim().head }
+
+// SetCaret moves the caret to offset, clears the selection and removes all
+// other carets. A fold that hides the caret is opened.
 func (e *Editor) SetCaret(offset int) {
-	e.caret = min(max(offset, 0), e.Buf.Len())
-	e.anchor = e.caret
-	e.prefCol = -1
+	offset = min(max(offset, 0), e.Buf.Len())
+	e.box = nil
+	e.carets = append(e.carets[:0], cursor{anchor: offset, head: offset, pref: -1, prim: true})
+	e.primary = 0
+	line, _ := e.Buf.LineOf(offset)
+	e.RevealLine(line)
 	e.ensureVisible()
 	// Before the first layout the size is unknown: scroll then.
 	e.reveal = e.visLines <= 0
 }
 
-// Selection returns the selected range, start <= end.
+// Selection returns the range selected by the primary cursor, start <= end.
 func (e *Editor) Selection() (start, end int) {
-	return min(e.caret, e.anchor), max(e.caret, e.anchor)
+	p := e.prim()
+	return p.lo(), p.hi()
 }
 
 // metrics measures the font once per change of scale.
@@ -236,19 +280,20 @@ func (e *Editor) displayCol(offset int) int {
 	return e.colOf[min(col, len(e.colOf)-1)]
 }
 
-// ensureVisible scrolls so the caret is on screen.
+// ensureVisible scrolls so the primary caret is on screen.
 func (e *Editor) ensureVisible() {
 	if e.visLines <= 0 {
 		return
 	}
-	line, _ := e.Buf.LineOf(e.caret)
-	if line < e.top {
+	p := e.prim()
+	line, _ := e.Buf.LineOf(p.head)
+	tv, lv := e.visIndex(e.top), e.visIndex(line)
+	if lv < tv {
 		e.top = line
+	} else if lv >= tv+e.visLines {
+		e.top = e.lineOfVis(lv - e.visLines + 1)
 	}
-	if line >= e.top+e.visLines {
-		e.top = line - e.visLines + 1
-	}
-	col := e.displayCol(e.caret)
+	col := e.displayCol(p.head)
 	if col < e.left {
 		e.left = max(col-4, 0)
 	}
@@ -257,8 +302,28 @@ func (e *Editor) ensureVisible() {
 	}
 }
 
+// clampTop keeps the top line on a visible line of the text.
 func (e *Editor) clampTop() {
 	e.top = min(max(e.top, 0), max(e.Buf.Lines()-1, 0))
+	if r, ok := e.hiddenAt(e.top); ok {
+		e.top = r.s - 1
+	}
+}
+
+// scrollLines scrolls n visible lines (negative: up).
+func (e *Editor) scrollLines(n int) {
+	e.top = e.stepVisible(e.top, n)
+	e.clampTop()
+}
+
+// lineAtRow returns the buffer line shown in screen row row; Lines() when the
+// row is below the text.
+func (e *Editor) lineAtRow(row int) int {
+	v := e.visIndex(e.top) + max(row, 0)
+	if v >= e.visTotal() {
+		return e.Buf.Lines()
+	}
+	return e.lineOfVis(v)
 }
 
 // Layout handles input and draws the editor in the given constraints.
@@ -270,9 +335,12 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	if e.Marks != nil {
 		e.markW = e.lineH
 	}
-	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8)
+	foldW := e.foldColW()
+	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8) + foldW
+	e.mmSetup(gtx)
+	textW := e.size.X - e.mm.w
 	e.visLines = max(e.size.Y/e.lineH, 1)
-	e.visCols = max((e.size.X-e.gutterW)*64/int(e.advance), 1)
+	e.visCols = max((textW-e.gutterW)*64/int(e.advance), 1)
 
 	if e.reveal {
 		e.reveal = false
@@ -293,53 +361,72 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	gutterMat := material(gtx, e.Style.GutterText)
 	paint.FillShape(gtx.Ops, e.Style.Gutter, clip.Rect{Max: image.Pt(e.gutterW, e.size.Y)}.Op())
 
-	caretLine, _ := e.Buf.LineOf(e.caret)
-	selStart, selEnd := e.Selection()
 	lines := e.Buf.Lines()
 	label := widget.Label{MaxLines: 1}
 	tgtx := gtx
 	tgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, e.lineH)}
 
-	for i := 0; i <= e.visLines && e.top+i < lines; i++ {
-		ln := e.top + i
-		y := i * e.lineH
+	// The first cursor that can touch the visible lines.
+	firstStart := e.Buf.LineStart(e.top)
+	si := sort.Search(len(e.carets), func(i int) bool { return e.carets[i].hi() >= firstStart })
+
+	ln := e.top
+	for row := 0; row <= e.visLines && ln < lines; row, ln = row+1, e.nextVisible(ln) {
+		y := row * e.lineH
 		start := e.Buf.LineStart(ln)
 		e.line = e.Buf.Line(ln, e.line[:0])
 		end := start + len(e.line)
 		e.layoutLine(e.line)
 
-		// Current line and selection backgrounds.
 		textRect := func(c0, c1 int) clip.Rect {
 			x0 := e.gutterW + int(e.colX(c0))
 			x1 := e.gutterW + int(e.colX(c1))
-			return clip.Rect{Min: image.Pt(max(x0, e.gutterW), y), Max: image.Pt(max(x1, e.gutterW), y+e.lineH)}
+			return clip.Rect{Min: image.Pt(min(max(x0, e.gutterW), textW), y), Max: image.Pt(min(max(x1, e.gutterW), textW), y+e.lineH)}
+		}
+		for si < len(e.carets) && e.carets[si].hi() < start {
+			si++
+		}
+		// Current line: a caret without a selection on it.
+		curLine := false
+		for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
+			if c := e.carets[k]; c.empty() && c.head >= start && c.head <= end {
+				curLine = true
+			}
 		}
 		if ln+1 == e.Exec {
-			paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(e.size.X, y+e.lineH)}.Op())
+			paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 		}
 		if e.Marks != nil {
 			e.drawMark(gtx, e.Marks(ln), ln+1 == e.Exec, y)
 		}
-		if ln == caretLine && selStart == selEnd && ln+1 != e.Exec {
-			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(e.size.X, y+e.lineH)}.Op())
+		if curLine && ln+1 != e.Exec {
+			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 		}
-		if selStart < selEnd && selStart <= end && selEnd >= start {
-			a := max(selStart, start) - start
-			b := min(selEnd, end) - start
+		for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
+			c := e.carets[k]
+			if c.empty() || c.hi() < start {
+				continue
+			}
+			a := max(c.lo(), start) - start
+			b := min(c.hi(), end) - start
 			c1 := e.colOf[b]
-			if selEnd > end {
+			if c.hi() > end {
 				c1++ // the newline is selected too
 			}
 			paint.FillShape(gtx.Ops, e.Style.Selection, textRect(e.colOf[a], c1).Op())
 		}
 
-		// Line number.
+		// Line number and fold marker.
 		num := itoa(ln + 1)
-		nx := e.gutterW - gtx.Dp(8) - len(num)*int(e.advance)/64 - int(e.advance)/64
+		nx := e.gutterW - foldW - gtx.Dp(8) - len(num)*int(e.advance)/64 - int(e.advance)/64
 		e.drawText(tgtx, label, num, float32(nx), y, gutterMat)
+		folded := e.IsFolded(ln)
+		if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
+			e.drawFoldMarker(gtx, folded, y)
+		}
 
 		// Text, token by token.
-		tclip := clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(e.size.X, y+e.lineH)}.Push(gtx.Ops)
+		tclip := clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Push(gtx.Ops)
 		e.toks = e.toks[:0]
 		if e.HL != nil {
 			e.toks = e.HL.Line(e.Buf, ln, e.toks)
@@ -362,17 +449,34 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		draw(pos, len(e.line), syntax.Plain)
 
-		// Caret.
-		if ln == caretLine && e.focused {
-			_, col := e.Buf.LineOf(e.caret)
-			x := e.gutterW + int(e.colX(e.colOf[min(col, len(e.colOf)-1)]))
-			if x >= e.gutterW {
-				w := max(gtx.Dp(2), 1)
-				paint.FillShape(gtx.Ops, e.Style.Caret, clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+e.lineH)}.Op())
+		// A collapsed fold shows a marker after the header text.
+		if folded {
+			x := e.gutterW + int(e.colX(e.colOf[len(e.line)])) + int(e.advance)/64
+			w := 3 * int(e.advance) / 64
+			rc := clip.Rect{Min: image.Pt(x, y+e.lineH/6), Max: image.Pt(x+w, y+e.lineH-e.lineH/6)}
+			bg := e.Style.Selection
+			bg.A = 0x90
+			paint.FillShape(gtx.Ops, bg, rc.Op())
+			e.drawText(tgtx, label, "…", float32(x)+float32(e.advance)/64, y, gutterMat)
+		}
+
+		// Carets.
+		if e.focused {
+			for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
+				c := e.carets[k]
+				if c.head < start || c.head > end {
+					continue
+				}
+				x := e.gutterW + int(e.colX(e.colOf[c.head-start]))
+				if x >= e.gutterW {
+					w := max(gtx.Dp(2), 1)
+					paint.FillShape(gtx.Ops, e.Style.Caret, clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+e.lineH)}.Op())
+				}
 			}
 		}
 		tclip.Pop()
 	}
+	e.mmDraw(gtx)
 	return layout.Dimensions{Size: e.size}
 }
 

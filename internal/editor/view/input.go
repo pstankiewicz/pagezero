@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"io"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -27,6 +28,9 @@ type (
 	SaveEvent struct{}
 	// GutterClick reports a click in the breakpoint column of a line (0-based).
 	GutterClick struct{ Line int }
+	// EscapeEvent reports Esc when the editor had nothing to cancel (a single
+	// caret), so the owner can close a panel or search with it.
+	EscapeEvent struct{}
 )
 
 // Events returns and clears the events since the last call.
@@ -43,9 +47,22 @@ func (e *Editor) registerInput(gtx layout.Context) {
 	key.InputHintOp{Tag: e, Hint: key.HintText}.Add(gtx.Ops)
 }
 
+// Key bindings, besides the usual editing keys (all with the platform's
+// shortcut modifier, Ctrl or Cmd, unless noted):
+//
+//	Alt+Click              add a caret (or remove the one that is there)
+//	Ctrl+Alt+Up/Down       add a caret above / below
+//	Ctrl+D                 add the next occurrence of the selection or word
+//	Ctrl+Shift+L           select all occurrences
+//	Esc                    back to one caret
+//	Alt+Shift+drag/arrows  column selection (Cmd+Alt+Shift+arrows on macOS,
+//	                       where Alt+Shift+arrows select words)
+//	Ctrl+Shift+[ / ]       fold / unfold at the caret
+//	Ctrl+K Ctrl+0 / Ctrl+J fold all / unfold all
 func (e *Editor) filters() []event.Filter {
 	const nav = key.ModShortcutAlt | key.ModShift | key.ModCtrl
-	return []event.Filter{
+	const multi = key.ModShift | key.ModCtrl | key.ModShortcut
+	fs := []event.Filter{
 		key.FocusFilter{Target: e},
 		transfer.TargetFilter{Target: e, Type: "application/text"},
 		pointer.Filter{
@@ -56,6 +73,7 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameEnter, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NameReturn, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NameTab, Optional: key.ModShift},
+		key.Filter{Focus: e, Name: key.NameEscape},
 		key.Filter{Focus: e, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: "Y", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "C", Required: key.ModShortcut},
@@ -63,17 +81,30 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: "X", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "A", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "S", Required: key.ModShortcut},
+		key.Filter{Focus: e, Name: "D", Required: key.ModShortcut},
+		key.Filter{Focus: e, Name: "L", Required: key.ModShortcut | key.ModShift},
+		key.Filter{Focus: e, Name: "K", Required: key.ModShortcut},
+		key.Filter{Focus: e, Name: "0", Required: key.ModShortcut},
+		key.Filter{Focus: e, Name: "J", Required: key.ModShortcut},
+		key.Filter{Focus: e, Name: "[", Required: key.ModShortcut | key.ModShift},
+		key.Filter{Focus: e, Name: "]", Required: key.ModShortcut | key.ModShift},
+		key.Filter{Focus: e, Name: "{", Required: key.ModShortcut | key.ModShift},
+		key.Filter{Focus: e, Name: "}", Required: key.ModShortcut | key.ModShift},
 		key.Filter{Focus: e, Name: key.NameDeleteBackward, Optional: key.ModShortcutAlt | key.ModShift},
 		key.Filter{Focus: e, Name: key.NameDeleteForward, Optional: key.ModShortcutAlt | key.ModShift},
 		key.Filter{Focus: e, Name: key.NameHome, Optional: key.ModShortcut | key.ModShift},
 		key.Filter{Focus: e, Name: key.NameEnd, Optional: key.ModShortcut | key.ModShift},
 		key.Filter{Focus: e, Name: key.NamePageDown, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NamePageUp, Optional: key.ModShift},
-		key.Filter{Focus: e, Name: key.NameLeftArrow, Optional: nav},
-		key.Filter{Focus: e, Name: key.NameRightArrow, Optional: nav},
-		key.Filter{Focus: e, Name: key.NameUpArrow, Optional: nav},
-		key.Filter{Focus: e, Name: key.NameDownArrow, Optional: nav},
 	}
+	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow} {
+		fs = append(fs,
+			key.Filter{Focus: e, Name: n, Optional: nav},
+			// Alt with Ctrl (carets above/below) or Shift (column selection).
+			key.Filter{Focus: e, Name: n, Required: key.ModAlt, Optional: multi},
+		)
+	}
+	return fs
 }
 
 // Focus asks for keyboard focus.
@@ -95,18 +126,19 @@ func (e *Editor) update(gtx layout.Context) {
 			}
 		case key.EditEvent:
 			// IME composition is not supported yet: the text replaces the
-			// selection, whatever range the event names.
+			// selections, whatever range the event names.
+			e.box = nil
 			kind := buffer.Typing
 			if strings.ContainsRune(ev.Text, '\n') {
 				kind = buffer.Other
 			}
-			e.replaceSelection([]byte(ev.Text), kind)
+			e.typeText([]byte(ev.Text), kind)
 		case transfer.DataEvent:
 			r := ev.Open()
 			data, err := io.ReadAll(io.LimitReader(r, maxPaste))
 			r.Close()
 			if err == nil {
-				e.replaceSelection(data, buffer.Other)
+				e.pasteText(data)
 			}
 		case pointer.Event:
 			e.pointer(gtx, ev)
@@ -114,51 +146,104 @@ func (e *Editor) update(gtx layout.Context) {
 	}
 }
 
+// colAt returns the display column under x, rounded to the nearest column
+// edge and not limited to the length of the line.
+func (e *Editor) colAt(x int) int {
+	return e.left + (max(x-e.gutterW, 0)*64+int(e.advance)/2)/int(e.advance)
+}
+
 func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
+	pt := ev.Position.Round()
 	switch ev.Kind {
 	case pointer.Press:
 		if ev.Buttons != pointer.ButtonPrimary {
 			return
 		}
 		gtx.Execute(key.FocusCmd{Tag: e})
-		if pt := ev.Position.Round(); e.Marks != nil && pt.X < e.markW {
+		if e.mm.w > 0 && pt.X >= e.size.X-e.mm.w {
+			e.drag = dragMinimap
+			e.mmScroll(pt.Y)
+			return
+		}
+		if e.Marks != nil && pt.X < e.markW {
 			// A click in the breakpoint column does not move the caret.
-			if line := e.top + max(pt.Y, 0)/e.lineH; line < e.Buf.Lines() {
+			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
 				e.events = append(e.events, GutterClick{Line: line})
 			}
 			return
 		}
-		off := e.offsetAt(ev.Position.Round())
-		e.caret = off
-		if !ev.Modifiers.Contain(key.ModShift) {
-			e.anchor = off
+		if pt.X < e.gutterW {
+			if pt.X >= e.gutterW-e.foldColW() { // the fold column
+				if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
+					e.ToggleFold(line)
+				}
+			}
+			return
 		}
-		e.prefCol = -1
-		e.dragging = true
+		e.pressText(ev.Modifiers, pt)
 	case pointer.Drag:
-		if e.dragging {
-			e.caret = e.offsetAt(ev.Position.Round())
-			e.prefCol = -1
+		switch e.drag {
+		case dragText:
+			p := e.prim()
+			p.head = e.settleHead(p.head, e.offsetAt(pt))
+			p.pref = -1
+			e.normalize()
 			e.ensureVisible()
+		case dragBox:
+			if e.box != nil {
+				line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
+				e.box.hLine = min(line, e.Buf.Lines()-1)
+				e.box.hCol = e.colAt(pt.X)
+				e.applyBox()
+			}
+		case dragMinimap:
+			e.mmScroll(pt.Y)
 		}
 	case pointer.Release:
-		e.dragging = false
+		e.drag = dragNone
 	case pointer.Scroll:
 		e.scrollAcc += int(ev.Scroll.Y)
 		n := e.scrollAcc / e.lineH
 		e.scrollAcc -= n * e.lineH
-		e.top += n
-		e.clampTop()
+		e.scrollLines(n)
+	}
+}
+
+// pressText handles a primary-button press in the text area.
+func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
+	alt, shift := mods.Contain(key.ModAlt), mods.Contain(key.ModShift)
+	line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
+	e.drag = dragText
+	switch {
+	case alt && shift: // column selection
+		line = min(line, e.Buf.Lines()-1)
+		col := e.colAt(pt.X)
+		e.box = &box{line, col, line, col}
+		e.drag = dragBox
+		e.applyBox()
+	case alt:
+		e.AddCaret(e.offsetAt(pt))
+	case shift:
+		e.box = nil
+		e.CollapseCarets()
+		p := e.prim()
+		p.head = e.settleHead(p.head, e.offsetAt(pt))
+		p.pref = -1
+	default:
+		off := e.offsetAt(pt)
+		e.box = nil
+		e.carets = append(e.carets[:0], cursor{anchor: off, head: off, pref: -1, prim: true})
+		e.primary = 0
 	}
 }
 
 // offsetAt returns the text offset under a point of the widget.
 func (e *Editor) offsetAt(p image.Point) int {
-	line := e.top + max(p.Y, 0)/e.lineH
+	line := e.lineAtRow(max(p.Y, 0) / e.lineH)
 	if line >= e.Buf.Lines() {
 		return e.Buf.Len()
 	}
-	col := e.left + (max(p.X-e.gutterW, 0)*64+int(e.advance)/2)/int(e.advance)
+	col := e.colAt(p.X)
 	e.line = e.Buf.Line(line, e.line[:0])
 	e.layoutLine(e.line)
 	return e.Buf.LineStart(line) + e.offsetAtCol(col)
@@ -168,96 +253,134 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	shift := ev.Modifiers.Contain(key.ModShift)
 	word := ev.Modifiers.Contain(key.ModShortcutAlt)
 	short := ev.Modifiers.Contain(key.ModShortcut)
+	alt := ev.Modifiers.Contain(key.ModAlt)
+	arrow := ev.Name == key.NameLeftArrow || ev.Name == key.NameRightArrow || ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow
+
+	if e.chord {
+		e.chord = false
+		if short {
+			switch ev.Name {
+			case "0":
+				e.FoldAll()
+				return
+			case "J":
+				e.UnfoldAll()
+				return
+			}
+		}
+	}
+	// Carets above and below, column selection by keyboard.
+	if arrow && alt {
+		if ev.Modifiers.Contain(key.ModCtrl) && !shift && (ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow) {
+			e.box = nil
+			if ev.Name == key.NameUpArrow {
+				e.AddCaretAbove()
+			} else {
+				e.AddCaretBelow()
+			}
+			return
+		}
+		if shift && (runtime.GOOS != "darwin" || short) {
+			switch ev.Name {
+			case key.NameLeftArrow:
+				e.boxMove(0, -1)
+			case key.NameRightArrow:
+				e.boxMove(0, 1)
+			case key.NameUpArrow:
+				e.boxMove(-1, 0)
+			case key.NameDownArrow:
+				e.boxMove(1, 0)
+			}
+			return
+		}
+	}
+	e.box = nil
+
 	switch ev.Name {
 	case key.NameLeftArrow:
-		if !shift && e.caret != e.anchor {
-			s, _ := e.Selection()
-			e.moveTo(s, false)
-			return
-		}
-		if word {
-			e.moveTo(e.wordLeft(e.caret), shift)
-		} else {
-			e.moveTo(e.runeLeft(e.caret), shift)
-		}
+		e.eachCursor(func(c *cursor) {
+			if !shift && !c.empty() {
+				e.moveCursor(c, c.lo(), false)
+			} else if word {
+				e.moveCursor(c, e.wordLeft(c.head), shift)
+			} else {
+				e.moveCursor(c, e.runeLeft(c.head), shift)
+			}
+		})
 	case key.NameRightArrow:
-		if !shift && e.caret != e.anchor {
-			_, t := e.Selection()
-			e.moveTo(t, false)
-			return
-		}
-		if word {
-			e.moveTo(e.wordRight(e.caret), shift)
-		} else {
-			e.moveTo(e.runeRight(e.caret), shift)
-		}
+		e.eachCursor(func(c *cursor) {
+			if !shift && !c.empty() {
+				e.moveCursor(c, c.hi(), false)
+			} else if word {
+				e.moveCursor(c, e.wordRight(c.head), shift)
+			} else {
+				e.moveCursor(c, e.runeRight(c.head), shift)
+			}
+		})
 	case key.NameUpArrow:
 		e.moveLines(-1, shift)
 	case key.NameDownArrow:
 		e.moveLines(1, shift)
 	case key.NamePageUp:
-		e.top -= e.visLines - 1
+		e.top = e.stepVisible(e.top, -(e.visLines - 1))
 		e.moveLines(-(e.visLines - 1), shift)
 	case key.NamePageDown:
-		e.top += e.visLines - 1
+		e.top = e.stepVisible(e.top, e.visLines-1)
 		e.moveLines(e.visLines-1, shift)
 	case key.NameHome:
-		if short {
-			e.moveTo(0, shift)
-			return
-		}
-		line, _ := e.Buf.LineOf(e.caret)
-		start := e.Buf.LineStart(line)
-		indent := start
-		for indent < e.Buf.LineEnd(line) && isBlank(e.Buf.ByteAt(indent)) {
-			indent++
-		}
-		if e.caret == indent {
-			e.moveTo(start, shift)
-		} else {
-			e.moveTo(indent, shift)
-		}
+		e.eachCursor(func(c *cursor) {
+			if short {
+				e.moveCursor(c, 0, shift)
+				return
+			}
+			line, _ := e.Buf.LineOf(c.head)
+			start := e.Buf.LineStart(line)
+			indent := start
+			for indent < e.Buf.LineEnd(line) && isBlank(e.Buf.ByteAt(indent)) {
+				indent++
+			}
+			if c.head == indent {
+				e.moveCursor(c, start, shift)
+			} else {
+				e.moveCursor(c, indent, shift)
+			}
+		})
 	case key.NameEnd:
-		if short {
-			e.moveTo(e.Buf.Len(), shift)
-			return
-		}
-		line, _ := e.Buf.LineOf(e.caret)
-		e.moveTo(e.Buf.LineEnd(line), shift)
+		e.eachCursor(func(c *cursor) {
+			if short {
+				e.moveCursor(c, e.Buf.Len(), shift)
+				return
+			}
+			line, _ := e.Buf.LineOf(c.head)
+			e.moveCursor(c, e.Buf.LineEnd(line), shift)
+		})
 	case key.NameDeleteBackward:
-		if e.caret != e.anchor {
-			e.replaceSelection(nil, buffer.Deleting)
-			return
-		}
-		from := e.runeLeft(e.caret)
-		if word {
-			from = e.wordLeft(e.caret)
-		}
-		e.edit(from, e.caret, nil, buffer.Deleting)
+		e.deleteRanges(func(c cursor) (int, int) {
+			if word {
+				return e.wordLeft(c.head), c.head
+			}
+			return e.runeLeft(c.head), c.head
+		})
 	case key.NameDeleteForward:
-		if e.caret != e.anchor {
-			e.replaceSelection(nil, buffer.Deleting)
-			return
-		}
-		to := e.runeRight(e.caret)
-		if word {
-			to = e.wordRight(e.caret)
-		}
-		e.edit(e.caret, to, nil, buffer.Deleting)
+		e.deleteRanges(func(c cursor) (int, int) {
+			if word {
+				return c.head, e.wordRight(c.head)
+			}
+			return c.head, e.runeRight(c.head)
+		})
 	case key.NameReturn, key.NameEnter:
-		line, _ := e.Buf.LineOf(e.caret)
-		start := e.Buf.LineStart(line)
-		indent := start
-		for indent < e.caret && isBlank(e.Buf.ByteAt(indent)) {
-			indent++
-		}
-		text := append([]byte{'\n'}, e.Buf.Slice(start, indent, nil)...)
-		e.replaceSelection(text, buffer.Other)
+		e.newline()
 	case key.NameTab:
 		if shift {
 			return // outdent arrives with block editing
 		}
-		e.replaceSelection([]byte{'\t'}, buffer.Typing)
+		e.typeText([]byte{'\t'}, buffer.Typing)
+	case key.NameEscape:
+		if len(e.carets) > 1 {
+			e.CollapseCarets()
+		} else {
+			e.events = append(e.events, EscapeEvent{})
+		}
 	case "Z":
 		if shift {
 			e.redo()
@@ -267,59 +390,61 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	case "Y":
 		e.redo()
 	case "A":
-		e.anchor, e.caret = 0, e.Buf.Len()
+		e.carets = append(e.carets[:0], cursor{anchor: 0, head: e.Buf.Len(), pref: -1, prim: true})
+		e.primary = 0
 	case "C", "X":
-		s, t := e.Selection()
-		if s == t {
+		data := e.selectedText()
+		if len(data) == 0 {
 			return
 		}
-		data := e.Buf.Slice(s, t, nil)
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(bytes.NewReader(data))})
 		if ev.Name == "X" {
-			e.replaceSelection(nil, buffer.Other)
+			e.cutSelections()
 		}
 	case "V":
 		gtx.Execute(clipboard.ReadCmd{Tag: e})
 	case "S":
 		e.events = append(e.events, SaveEvent{})
+	case "D":
+		e.AddNextOccurrence()
+	case "L":
+		if shift {
+			e.SelectAllOccurrences()
+		}
+	case "K":
+		e.chord = true
+	case "[", "{":
+		e.FoldCaret()
+	case "]", "}":
+		e.UnfoldCaret()
 	}
 }
 
 func isBlank(c byte) bool { return c == ' ' || c == '\t' }
 
-// moveTo moves the caret; with extend the selection anchor stays.
-func (e *Editor) moveTo(off int, extend bool) {
-	e.caret = min(max(off, 0), e.Buf.Len())
-	if !extend {
-		e.anchor = e.caret
-	}
-	e.prefCol = -1
-	e.ensureVisible()
-}
-
-// moveLines moves the caret n lines, keeping the display column.
+// moveLines moves every caret n visible lines, keeping its display column.
 func (e *Editor) moveLines(n int, extend bool) {
-	if e.prefCol < 0 {
-		e.prefCol = e.displayCol(e.caret)
-	}
-	line, _ := e.Buf.LineOf(e.caret)
-	target := line + n
-	switch {
-	case target < 0:
-		e.caret = 0
-	case target >= e.Buf.Lines():
-		e.caret = e.Buf.Len()
-	default:
-		e.line = e.Buf.Line(target, e.line[:0])
-		e.layoutLine(e.line)
-		e.caret = e.Buf.LineStart(target) + e.offsetAtCol(e.prefCol)
-	}
-	if !extend {
-		e.anchor = e.caret
-	}
-	keep := e.prefCol
-	e.ensureVisible()
-	e.prefCol = keep
+	e.eachCursor(func(c *cursor) {
+		if c.pref < 0 {
+			c.pref = e.displayCol(c.head)
+		}
+		line, _ := e.Buf.LineOf(c.head)
+		v := e.visIndex(line) + n
+		switch {
+		case v < 0:
+			c.head = 0
+		case v >= e.visTotal():
+			c.head = e.Buf.Len()
+		default:
+			target := e.lineOfVis(v)
+			e.line = e.Buf.Line(target, e.line[:0])
+			e.layoutLine(e.line)
+			c.head = e.Buf.LineStart(target) + e.offsetAtCol(c.pref)
+		}
+		if !extend {
+			c.anchor = c.head
+		}
+	})
 }
 
 func (e *Editor) runeLeft(off int) int {
@@ -392,20 +517,12 @@ func (e *Editor) wordRight(off int) int {
 	return off
 }
 
-// InsertText replaces the selection with typed text, exactly as typing
+// InsertText replaces the selections with typed text, exactly as typing
 // does. It exists for the budget measurements and tests.
-func (e *Editor) InsertText(s string) { e.replaceSelection([]byte(s), buffer.Typing) }
+func (e *Editor) InsertText(s string) { e.typeText([]byte(s), buffer.Typing) }
 
-func (e *Editor) replaceSelection(text []byte, kind buffer.Kind) {
-	s, t := e.Selection()
-	if s != t && kind == buffer.Typing {
-		kind = buffer.Other // replacing a selection is its own undo step
-	}
-	e.edit(s, t, text, kind)
-}
-
-// edit changes the buffer, keeps the highlighter in step and moves the
-// caret after the new text.
+// edit changes the buffer for a single caret, keeps the highlighter in step
+// and moves the caret after the new text.
 func (e *Editor) edit(start, end int, text []byte, kind buffer.Kind) {
 	line, _ := e.Buf.LineOf(start)
 	endLine, _ := e.Buf.LineOf(end)
@@ -416,7 +533,9 @@ func (e *Editor) edit(start, end int, text []byte, kind buffer.Kind) {
 	if e.HL != nil {
 		e.HL.Edited(line, endLine-line, bytes.Count(text, []byte{'\n'}))
 	}
-	e.moveTo(at, false)
+	e.carets = append(e.carets[:0], cursor{anchor: at, head: at, pref: -1, prim: true})
+	e.primary = 0
+	e.ensureVisible()
 }
 
 func (e *Editor) undo() {
@@ -431,9 +550,18 @@ func (e *Editor) redo() {
 	}
 }
 
+// afterHistory puts the carets where the undone or redone step had them.
 func (e *Editor) afterHistory(at int) {
 	if e.HL != nil {
 		e.HL.Reset()
 	}
-	e.moveTo(at, false)
+	e.box = nil
+	if sels := e.Buf.Restored(); len(sels) > 0 {
+		e.setSels(sels)
+	} else {
+		e.carets = append(e.carets[:0], cursor{anchor: at, head: at, pref: -1, prim: true})
+		e.primary = 0
+		e.carets[0].anchor, e.carets[0].head = min(at, e.Buf.Len()), min(at, e.Buf.Len())
+	}
+	e.revealCarets()
 }
