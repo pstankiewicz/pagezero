@@ -98,6 +98,11 @@ type Editor struct {
 	Marks func(line int) Mark
 	// Exec is the 1-based line the debugger stopped on; 0 for none.
 	Exec int
+	// Info, when set, adds the info columns to the gutter (address, cycles
+	// and bytes of assembler lines) and says what they show for a 0-based
+	// line. It runs for the visible lines on every frame, so it must be
+	// cheap and must not block.
+	Info func(line int) InfoCell
 
 	carets    []cursor // sorted, not overlapping; at least one
 	primary   int      // index of the primary cursor
@@ -367,7 +372,8 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		e.markW = e.lineH
 	}
 	foldW := e.foldColW()
-	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8) + foldW
+	infoW := e.infoW()
+	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8) + foldW + infoW
 	e.mmSetup(gtx)
 	textW := e.size.X - e.mm.w
 	e.visLines = max(e.size.Y/e.lineH, 1)
@@ -449,8 +455,11 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 
 		// Line number and fold marker.
 		num := itoa(ln + 1)
-		nx := e.gutterW - foldW - gtx.Dp(8) - len(num)*int(e.advance)/64 - int(e.advance)/64
+		nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.advance)/64 - int(e.advance)/64
 		e.drawText(tgtx, label, num, float32(nx), y, gutterMat)
+		if e.Info != nil {
+			e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
+		}
 		folded := e.IsFolded(ln)
 		if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
 			e.drawFoldMarker(gtx, folded, y)

@@ -43,6 +43,15 @@ func ZPAsmDialect(kind toolchain.Kind, head, ext string) zpasm.Dialect {
 // refused), and a file may not be larger than maxZPAsmFile.
 type projectSource struct{ p *project.Project }
 
+// ProjectSource returns the source reader a zpasm build uses for p: names
+// are confined to the project and files are size-limited. The editor uses it
+// for the files that have no unsaved buffer.
+func ProjectSource(p *project.Project) zpasm.Source { return projectSource{p} }
+
+// LanguageOf is the language a target with language "auto" gets from the
+// path of its first source.
+func LanguageOf(path string) project.Language { return languageOf(path) }
+
 func (s projectSource) ReadFile(name string) ([]byte, error) {
 	abs, err := s.p.Resolve(name)
 	if err != nil {

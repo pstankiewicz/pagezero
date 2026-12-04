@@ -1,0 +1,87 @@
+package view
+
+import (
+	"strconv"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+)
+
+// InfoCell is what the info columns of the gutter show for a line of
+// assembler source: the address of the code, its 6502 cycles and its size.
+// The zero value shows nothing.
+type InfoCell struct {
+	// OK says the line has code or data.
+	OK bool
+	// Addr is the address of the first byte.
+	Addr int
+	// Bytes is the number of bytes the line produces.
+	Bytes int
+	// Cycles is the base cycle count of an instruction; 0 shows no cycles
+	// (data lines).
+	Cycles int
+	// Plus adds the "+" of the cycles ("4+", "2+").
+	Plus bool
+}
+
+// The info columns, in characters of the editor font: the address as four
+// hex digits, a space, the cycles ("12+" at most), a space and the byte
+// count, followed by a space.
+const (
+	infoAddrCh   = 4
+	infoCycCh    = 3
+	infoBytesCh  = 4
+	infoWidthCh  = infoAddrCh + 1 + infoCycCh + 1 + infoBytesCh + 1
+	maxInfoAddr  = 0xFFFFF
+	hexDigitsLow = "0123456789abcdef"
+)
+
+// infoW is the width in pixels of the info columns; 0 when they are off.
+func (e *Editor) infoW() int {
+	if e.Info == nil {
+		return 0
+	}
+	return infoWidthCh * int(e.advance) / 64
+}
+
+// drawInfo paints the info columns of a line at pixel row y. The columns lie
+// right of the line number and left of the fold column; xEnd is the pixel
+// where they end.
+func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp, c InfoCell, y, xEnd int) {
+	if !c.OK {
+		return
+	}
+	ch := int(e.advance)
+	var buf [16]byte
+	// Address: lower case hex, at least four digits.
+	a := min(max(c.Addr, 0), maxInfoAddr)
+	n := 0
+	var hex [8]byte
+	for ; a > 0 || n < infoAddrCh; a >>= 4 {
+		hex[n] = hexDigitsLow[a&15]
+		n++
+	}
+	b := buf[:0]
+	for i := n - 1; i >= 0; i-- {
+		b = append(b, hex[i])
+	}
+	x0 := xEnd - infoWidthCh*ch/64
+	e.drawText(tgtx, label, string(b), float32(x0), y, mat)
+
+	// Cycles, right aligned in their column.
+	if c.Cycles > 0 {
+		cb := strconv.AppendInt(buf[:0], int64(c.Cycles), 10)
+		if c.Plus {
+			cb = append(cb, '+')
+		}
+		x := x0 + (infoAddrCh+1+infoCycCh)*ch/64 - len(cb)*ch/64
+		e.drawText(tgtx, label, string(cb), float32(x), y, mat)
+	}
+	// Bytes, right aligned in their column.
+	if c.Bytes > 0 {
+		bb := strconv.AppendInt(buf[:0], int64(c.Bytes), 10)
+		x := x0 + (infoAddrCh+1+infoCycCh+1+infoBytesCh)*ch/64 - len(bb)*ch/64
+		e.drawText(tgtx, label, string(bb), float32(x), y, mat)
+	}
+}

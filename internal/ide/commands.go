@@ -107,6 +107,9 @@ const (
 	CmdViewFoldAll   Command = "view.foldAll"
 	CmdViewUnfoldAll Command = "view.unfoldAll"
 	CmdViewMinimap   Command = "view.minimap"
+	// CmdViewAsmInfo shows or hides the address, cycles and bytes columns
+	// of the gutter in assembler files.
+	CmdViewAsmInfo Command = "view.asmInfo"
 
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
@@ -127,7 +130,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,

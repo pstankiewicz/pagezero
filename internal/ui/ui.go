@@ -28,6 +28,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
@@ -143,6 +144,13 @@ type state struct {
 	// minimap is the [editor] minimap setting: every view shows the minimap.
 	minimap bool
 
+	// The assembler info columns of the gutter (see asminfo.go).
+	asmInfo bool // the [editor] asm_info setting
+	gut     *gutter.Service
+	gutVer  uint64           // what the last frame saw of the sources
+	gutProj *project.Project // the project the snapshot is for
+	gutDoc  string           // the file the last job was started for
+
 	closeWindow func()
 	arg         string // what discover was asked for
 	argExplicit bool   // the workspace was named by the user, not remembered
@@ -177,9 +185,12 @@ func newState(opts Options, wake func()) *state {
 		grid:    newGrid(),
 		sess:    ide.NewSession(),
 	}
+	s.asmInfo = settings.Default().Editor.AsmInfo
+	s.gut = gutter.New(wake)
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
+			s.asmInfo = set.Editor.AsmInfo
 		}
 	}
 	s.keymap = ide.DefaultKeymap()
@@ -446,6 +457,8 @@ func (s *state) layout(gtx layout.Context) {
 	version := s.ed.Buf.Version()
 	s.refreshMarks()
 	s.previewSync()
+
+	s.gutterFrame()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
