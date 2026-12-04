@@ -120,6 +120,9 @@ type Editor struct {
 	// Minimap shows the overview strip at the right edge of the editor
 	// (view.Editor.SetMinimap).
 	Minimap bool `toml:"minimap"`
+	// AsmInfo shows the address, cycles and byte count of each line in the
+	// gutter of assembler files (on by default).
+	AsmInfo bool `toml:"asm_info"`
 }
 
 // Settings is the whole settings file.
@@ -135,7 +138,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}}
+	return Settings{Vice: map[string]string{}, Editor: Editor{AsmInfo: true}}
 }
 
 // Path returns the location of the settings file for this OS.
