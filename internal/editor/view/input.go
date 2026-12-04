@@ -559,9 +559,9 @@ func (e *Editor) afterHistory(at int) {
 	if sels := e.Buf.Restored(); len(sels) > 0 {
 		e.setSels(sels)
 	} else {
+		at = min(at, e.Buf.Len())
 		e.carets = append(e.carets[:0], cursor{anchor: at, head: at, pref: -1, prim: true})
 		e.primary = 0
-		e.carets[0].anchor, e.carets[0].head = min(at, e.Buf.Len()), min(at, e.Buf.Len())
 	}
 	e.revealCarets()
 }

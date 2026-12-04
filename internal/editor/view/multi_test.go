@@ -3,6 +3,7 @@ package view
 import (
 	"bytes"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,8 @@ import (
 	"gioui.org/io/pointer"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/lang/asm"
+	"pagezero/internal/syntax"
 )
 
 // show renders the text with carets as "|" and selections as "[...]".
@@ -473,3 +476,44 @@ func TestHundredCaretsFast(t *testing.T) {
 func isMac() bool { return runtime.GOOS == "darwin" }
 
 func sel(anchor, head int) buffer.Sel { return buffer.Sel{Anchor: anchor, Head: head} }
+
+// TestHighlightFollowsMultiCaretEdits edits at several places at once, with
+// block comments that open and close, and compares the colours with a fresh
+// lexer over the same text.
+func TestHighlightFollowsMultiCaretEdits(t *testing.T) {
+	var sb strings.Builder
+	for i := 0; i < 400; i++ {
+		sb.WriteString("        lda #$00 ; x\nlabel:\n")
+	}
+	h := newHarness(t, sb.String())
+	h.ed.HL.LexAll(h.ed.Buf)
+	check := func(step string) {
+		t.Helper()
+		fresh := syntax.NewHighlighter(asm.Lexer{})
+		for i := 0; i < h.ed.Buf.Lines(); i++ {
+			got := h.ed.HL.Line(h.ed.Buf, i, nil)
+			want := fresh.Line(h.ed.Buf, i, nil)
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s: line %d: got %v, want %v", step, i, got, want)
+			}
+		}
+	}
+	var sels []buffer.Sel
+	for _, l := range []int{3, 40, 41, 200, 500, 790} {
+		off := h.ed.Buf.LineStart(l)
+		sels = append(sels, sel(off, off))
+	}
+	h.ed.SetCarets(sels)
+	h.typeText("/*")
+	check("open comments")
+	h.press(key.NameReturn, 0)
+	check("newlines")
+	h.typeText("*/")
+	check("close comments")
+	h.press("Z", key.ModShortcut)
+	check("undo")
+	h.press("Z", key.ModShortcut)
+	check("undo again")
+	h.press("Z", key.ModShortcut)
+	check("undo a third time")
+}
