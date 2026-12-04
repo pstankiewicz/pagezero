@@ -124,6 +124,18 @@ func TestCProviderCC65(t *testing.T) {
 	}
 	// cc65 keeps its own label for the loop target.
 	checkMainBump(t, l, [5]int{10, 11, 12, 5, 6}, true)
+	if l.Tool != "cc65" || l.Optimize != "default" {
+		t.Errorf("tool %q optimize %q", l.Tool, l.Optimize)
+	}
+	req := cReq()
+	req.Options = map[string]string{"optimize": "size"}
+	if l, err = c.BuildWith(context.Background(), req, toolchain.CC65); err != nil || l.Optimize != "size" {
+		t.Errorf("optimize of a size build: %v %v", err, l)
+	}
+	req.Options = map[string]string{"optimize": "-O3; rm -rf /"}
+	if l, err = c.BuildWith(context.Background(), req, toolchain.CC65); err != nil || l.Optimize != "default" {
+		t.Errorf("optimize of a bad choice: %v %v", err, l)
+	}
 }
 
 func TestCProviderFailureMapsDiagnostics(t *testing.T) {

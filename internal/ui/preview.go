@@ -74,6 +74,13 @@ type previewPanel struct {
 	clickAddr bool
 	clickMod  key.Modifiers
 	pendClick bool
+	// The row under the pointer (-1: none) and where the pointer is; bandDoc
+	// is the document whose editor shows the line of that row (see
+	// preview_hover.go).
+	hoverRow int
+	hoverPos f32.Point
+	winY     int // the window y of the panel's top, set by the shell
+	bandDoc  *openDoc
 
 	// noBadlines is the raster mode: false counts the lines of the display
 	// window (one in 8 is a badline), true those outside it.
@@ -101,6 +108,7 @@ const (
 	btnRefresh = iota + 1
 	btnCompare
 	btnBadlines
+	btnOpt
 )
 
 // previewTools gives the external providers the programs of the user's
@@ -145,6 +153,8 @@ func (s *state) togglePreview() {
 		}
 		s.previewStopCompare()
 		p.have, p.waiting, p.stale = false, false, false
+		p.hoverRow = -1
+		s.previewBand()
 		s.focus = true
 		return
 	}
@@ -154,7 +164,7 @@ func (s *state) togglePreview() {
 		p.iter.SingleLine = true
 		p.iter.Filter = "0123456789"
 		p.iter.SetText("1")
-		p.selA, p.selB, p.caretLine = -1, -1, -1
+		p.selA, p.selB, p.caretLine, p.hoverRow = -1, -1, -1, -1
 	}
 	s.reloadTrust() // the file may have changed since the panel was last shown
 	p.svc.SetVisible(true)
@@ -289,6 +299,9 @@ func (s *state) previewOptions(od *openDoc, entry string) map[string]string {
 		opts["include"] = strings.Join(t.IncludeDirs, "\n")
 		opts["prog8_args"] = strings.Join(t.Prog8Args, "\n")
 	}
+	if ext == ".c" && od.prevOpt != "" {
+		opts["optimize"] = od.prevOpt // this tab's own choice
+	}
 	if compiler == "" && s.lsp.load != nil {
 		if set, err := s.lsp.load(); err == nil && set.Tools.DefaultCompiler != "auto" {
 			compiler = set.Tools.DefaultCompiler
@@ -368,6 +381,7 @@ func (s *state) previewSync() {
 	if !p.visible || p.svc == nil {
 		return
 	}
+	defer s.previewBand()
 	if o, ok := p.svc.Take(); ok {
 		p.out, p.have = o, true
 		p.entry = o.Entry
@@ -458,6 +472,8 @@ func (s *state) afterPreview() {
 		s.previewToggleCompare()
 	case btnBadlines:
 		p.noBadlines = !p.noBadlines
+	case btnOpt:
+		s.previewOptMenu()
 	}
 	p.pendBtn = 0
 	if !p.pendClick || p.cmp {
@@ -565,7 +581,7 @@ func (p *previewPanel) update(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(pointer.Filter{
 			Target:  &p.tag,
-			Kinds:   pointer.Press | pointer.Scroll,
+			Kinds:   pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave | pointer.Cancel,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
 		})
 		if !ok {
@@ -576,6 +592,10 @@ func (p *previewPanel) update(gtx layout.Context) {
 			continue
 		}
 		switch pe.Kind {
+		case pointer.Move, pointer.Enter:
+			p.hoverRow, p.hoverPos = p.previewRowAt(pe.Position), pe.Position
+		case pointer.Leave, pointer.Cancel:
+			p.hoverRow = -1
 		case pointer.Press:
 			if pe.Buttons == pointer.ButtonPrimary && p.rowH > 0 && pe.Position.Y < float32(p.rowH) {
 				x := pe.Position.Round().X
@@ -602,6 +622,8 @@ func (p *previewPanel) update(gtx layout.Context) {
 			case pe.Scroll.Y < 0:
 				p.top -= 3
 			}
+			p.top = min(max(p.top, 0), max(p.rows()-previewRows, 0))
+			p.hoverRow, p.hoverPos = p.previewRowAt(pe.Position), pe.Position
 		}
 	}
 }
@@ -657,6 +679,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	}
 	if previewIsC(entry) {
 		add(btnCompare, s.tr.T("preview_btn_compare"))
+		add(btnOpt, s.tr.TF("preview_btn_opt", map[string]any{"Opt": s.previewOptLabel(s.previewOptOf(s.cur))}))
 	}
 	if p.noBadlines {
 		add(btnBadlines, s.tr.T("preview_badlines_off"))
@@ -793,6 +816,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 			text(nx, y, size.X-nx-pad, r.Note, dim, true)
 		}
 	}
+	s.drawPreviewTip(gtx, size, l, pad)
 	return layout.Dimensions{Size: size}
 }
 
@@ -846,6 +870,9 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 		return s.tr.T("preview_stale"), dim
 	}
 	m := s.tr.TF("preview_stats", map[string]any{"File": p.entry, "Rows": len(l.Rows), "Ms": p.out.Elapsed.Milliseconds()})
+	if l.Tool != "" {
+		m = s.tr.TF("preview_stats_c", map[string]any{"File": p.entry, "Tool": l.Tool, "Opt": l.Optimize, "Rows": len(l.Rows), "Ms": p.out.Elapsed.Milliseconds()})
+	}
 	if l.Truncated {
 		m += " " + s.tr.TF("preview_truncated", map[string]any{"N": preview.MaxRows})
 	}

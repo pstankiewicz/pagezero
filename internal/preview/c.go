@@ -102,7 +102,7 @@ func (c C) BuildWith(ctx context.Context, req Request, kind toolchain.Kind) (*Li
 	}
 	run, runErr := toolchain.Run(ctx, plan, c.Tools.runOptions())
 
-	l := &Listing{}
+	l := &Listing{Tool: string(kind), Optimize: OptimizeName(req.Options["optimize"])}
 	entryRel := "src/" + name
 	m := toolchain.NewMapper(w.root, w.src, project.FoldCase())
 	addDiags(l, toolchain.Diagnostics(adapter, run, m), entryRel, req.Entry)
@@ -149,6 +149,16 @@ func findELF(planned, prg string) string {
 		}
 	}
 	return planned
+}
+
+// OptimizeName is the name of an optimisation level of a request: "default",
+// "none", "size" or "speed". The empty text means default; anything else is
+// dropped to default, as the build does.
+func OptimizeName(s string) string {
+	if _, ok := toolchain.ParseOptimize(s); !ok || s == "" {
+		return "default"
+	}
+	return s
 }
 
 // firstLine is the first line of a tool's output, cut to a sane length.

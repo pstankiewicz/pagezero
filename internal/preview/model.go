@@ -75,6 +75,9 @@ type Row struct {
 	File string
 	Line int
 	Also []SrcLine
+	// Runtime names the cc65 runtime routine a JSR or JMP goes to (pushax,
+	// incsp2, ...); empty for any other row. See RuntimeHelp.
+	Runtime string
 }
 
 // Span is the rows [From, To) of a listing.
@@ -99,6 +102,9 @@ type Listing struct {
 	// Funcs are the functions of a compiled listing (C), for the comparison
 	// of compilers; nil for the other providers.
 	Funcs []FuncStat
+	// Tool and Optimize say which compiler made a C listing and with which
+	// optimisation level (default, none, size, speed); empty for the rest.
+	Tool, Optimize string
 
 	byLine map[SrcLine][]int
 }

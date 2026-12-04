@@ -6,10 +6,11 @@ file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 
 ## Where the code is
 
-The newest work is on the local branch **`f3-wave2`** (`f3-integration` plus
-the wave 2 merges and a fix-up). `f3-integration` has everything up to wave 1.
-The owner pushed `origin/f3-integration`. Branches `f3-parity` and
-`f3-zpasm-mem` are work in progress.
+The newest work is on the local branch **`f3-gate`**: `f3-wave3`, then
+`f3-parity2`, then this integration of `f3-cc65-msg`, `f3-trust` and
+`f3-cview`. It closes the F3 gate. `f3-integration` has everything up to
+wave 1 and the owner pushed `origin/f3-integration`. Branches `f3-parity`
+and `f3-zpasm-mem` are work in progress or merged leftovers.
 
 Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
 are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
@@ -31,7 +32,13 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `ui-shell` | IDE window shell: explorer, menu bar, tabs, 2×2 split, palette, quick open, dialogs, session, keymaps |
 | `f3-integration` | `release-pkg` + all five branches above, wired together |
 | `f3-templates`, `f3-preview`, `f3-zpasm-gutter`, `f3-memmap`, `f3-clangd` | F3 wave 2 |
-| **`f3-wave2`** | `f3-integration` + the five wave 2 branches + a fix-up |
+| `f3-wave2` | `f3-integration` + the five wave 2 branches + a fix-up |
+| `f3-wave3` | `f3-wave2` + C preview, git markers, perf-ram2, line stepping, `.d64`, C support, language editor |
+| `f3-parity2` | `f3-wave3` + the plugin's cgen, cview and real cc65 tests ported (parity audit closed) |
+| `f3-cc65-msg` | Localized, specific "tool missing" messages for cc65, Prog8 and assemblers |
+| `f3-trust` | Trusted folders (settings only) and what depends on them |
+| `f3-cview` | 6502 panel: runtime routine help, hover band, optimisation menu |
+| **`f3-gate`** | `f3-parity2` + `f3-cc65-msg` + `f3-trust` + `f3-cview` |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -43,8 +50,24 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 - **F2 Graphics**: done.
 - **IDE shell**: done. It was missing from both the spec and the code until
   2026-12-04. The spec now has an "Okno IDE" / "IDE window" section.
-- **F3 Languages**: wave 1 done (zpasm, C, Prog8). Wave 2 is merged on
-  `f3-wave2` (branched from `f3-integration`, merged with `--no-ff`):
+- **F3 Languages**: done, gate closed: parity with the C64 Studio plugin has
+  0 `missing` rows (`docs/parity.md`, 387 tests). Wave 1 (zpasm, C, Prog8),
+  wave 2 and wave 3 are all in `f3-gate` (merged with `--no-ff`):
+  - trusted folders (`internal/settings/trust.go`, `internal/ui/trust.go`):
+    a list in the user's own settings only (`[trust] folders`), set with File
+    > Trust Project Folder after a confirmation; a project file never trusts
+    itself. In a trusted folder the C and Prog8 previews are live (debounce)
+    and compile on save, elsewhere only on Refresh and the panel says so. The
+    cc65 check on save runs only there, KickAssembler builds are gated on it,
+    and clangd starts with `--enable-config=false` and an empty
+    compile-commands dir when the folder is untrusted. A trust change of the
+    shown file's folder restarts clangd only after a one-shot debounce
+    (`time.AfterFunc`, `lspTrustDebounce`);
+  - localized tool problems: a missing or incomplete cc65, Prog8 or assembler
+    says which piece is missing, in the panel, build and check on save;
+  - 6502 panel for C: runtime routine help (row tooltip), hover band in every
+    split view and click to the C line, per-tab optimisation level (header
+    button and View > 6502 Preview Optimisation menu);
   - project templates (`internal/templates`, File > New Project): done. Only
     the BASIC, sbas, asm and intro templates build with the built-in tools;
     the C and Prog8 templates need the compilers and were not built here;
@@ -97,7 +120,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     F3 gate. `docs/parity.md` lists every plugin test with its status; none
     is `missing` any more (branch `f3-parity2` ported the C preview tests of
     `test_cgen.py`, `test_cview.py` and `test_real_ca65.py`). Open from that
-    work: the panel shows no help text for cc65 runtime routines. The
+    work: the help text for cc65 runtime routines, the hover band and the
+    per-tab optimisation level were added by branch `f3-cview`. The
     plugin repo is https://github.com/mstaniszczak/untitled3000-plugins;
   - stepping by source line (`internal/debugger/linestep.go`, branch
     `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by
@@ -114,7 +138,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: not started.
+- **F4 Completeness**: not started. It is next.
 
 ## Release and packaging
 
@@ -173,7 +197,7 @@ The owner decided to keep measuring the lifetime peak.
   - `TestManyLinesAreLinear`;
   - `TestOscar64DebugPathological`.
 
-  The full `go test -race ./...` was not re-run after the last test change.
+  `go test -race -p 1 ./...` passes on `f3-gate`.
 - **Not verified with real tools:**
   - oscar64, llvm-mos and prog8c (not installed): their formats come from
     their sources and docs, see `docs/c-compilers.md` and the Prog8 notes in

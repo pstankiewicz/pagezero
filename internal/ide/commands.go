@@ -25,9 +25,12 @@ const (
 	CmdStop           Command = "stop"
 	CmdToggleProblems Command = "problems.toggle"
 	CmdTogglePreview  Command = "preview.toggle"
-	CmdNextProblem    Command = "problems.next"
-	CmdToggleMemMap   Command = "memmap.toggle"
-	CmdPrevProblem    Command = "problems.prev"
+	// CmdPreviewOptimize opens the menu of optimisation levels of the 6502
+	// panel of a C file.
+	CmdPreviewOptimize Command = "preview.optimize"
+	CmdNextProblem     Command = "problems.next"
+	CmdToggleMemMap    Command = "memmap.toggle"
+	CmdPrevProblem     Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the
@@ -145,7 +148,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,

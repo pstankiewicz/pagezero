@@ -166,12 +166,66 @@ func TestParityCyclesBytesAndSums(t *testing.T) {
 }
 
 // test_runtime_routines: a call into the runtime library shows the routine's
-// name, a call into the program shows the program's own label.
+// name and says which routine it is; a call into the program (a C function
+// or a label of the file) is not a runtime routine.
 func TestParityRuntimeRoutineNames(t *testing.T) {
 	l := parityListing(t)
-	rowIndex(t, l, "JSR pushax")
-	rowIndex(t, l, "JMP incsp4")
-	rowIndex(t, l, "JMP L001E")
+	for text, want := range map[string]string{
+		"JSR pushax": "pushax",
+		"JMP incsp4": "incsp4",
+		"JMP L001E":  "",
+		"LDA #$00":   "",
+	} {
+		if got := l.Rows[rowIndex(t, l, text)].Runtime; got != want {
+			t.Errorf("%s: runtime %q, want %q", text, got, want)
+		}
+	}
+	for _, text := range []string{"JSR pushax", "JMP incsp4"} {
+		help, ok := RuntimeHelp(l.Rows[rowIndex(t, l, text)].Runtime)
+		if !ok || help == "" {
+			t.Errorf("%s: no help", text)
+		}
+	}
+}
+
+// test_runtime_help: every case of the plugin's table, and the edges.
+func TestParityRuntimeHelp(t *testing.T) {
+	for _, c := range []struct{ name, want string }{
+		{"pushax", "pushes the int in A / X"},
+		{"incsp2", "drops 2 byte(s)"},
+		{"decsp4", "reserves 4 byte(s)"},
+		{"booleq", "0 or 1 in A / X (eq)"},
+		{"tosmulax", "multiplies"},
+		{"mulax10", "by 10"},
+		{"aslax3", "left by 3"},
+		{"incsp9", ""},
+		{"somethingelse", ""},
+		{"", ""},
+		{"incsp", ""},
+		{"incsp22", ""},
+	} {
+		got, ok := RuntimeHelp(c.name)
+		if c.want == "" {
+			if ok || got != "" {
+				t.Errorf("%q: got %q", c.name, got)
+			}
+			continue
+		}
+		if !ok || !strings.Contains(got, c.want) {
+			t.Errorf("%q: got %q, want %q in it", c.name, got, c.want)
+		}
+	}
+}
+
+func TestIsRuntimeName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"pushax": true, "incsp2": true, "Lamp": true, "_main": false, "L001E": false,
+		"L00ff": false, ".L081D": false, "": false, "a-b": false, "Lxyzw": true,
+	} {
+		if got := isRuntimeName(name); got != want {
+			t.Errorf("%q: %v", name, got)
+		}
+	}
 }
 
 // test_rows_are_capped

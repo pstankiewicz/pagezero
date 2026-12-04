@@ -17,8 +17,10 @@ import (
 
 // The C language server (clangd). Nothing here runs until a C file is open:
 // the manager is made when the first one is, and stops the server itself
-// some time after the last one closed. The window keeps no timer for it; it
-// looks at the server in the frames that other events cause.
+// some time after the last one closed. The window keeps no timer for that: it
+// looks at the server in the frames that other events cause. The one timer is
+// the one-shot time.AfterFunc of lspFollowTrust (lspTrustDebounce), which only
+// asks for a frame when a change of trust has to be settled.
 
 // maxSquiggleLines bounds how many lines one multi-line diagnostic underlines.
 const maxSquiggleLines = 50

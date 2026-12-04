@@ -81,6 +81,9 @@ type openDoc struct {
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
 	lpPath string // the path it was made for
+	// prevOpt is the optimisation level this tab's 6502 panel was given by
+	// the user; empty follows the target (see preview_opt.go).
+	prevOpt string
 }
 
 // shellTextSp is the size of the text of the window shell: menus, tabs,

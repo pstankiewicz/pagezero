@@ -31,6 +31,13 @@ License.
   `c64_asm/disasm.py`, extended to all 256 opcodes; the tests in
   `opcodes_test.go` and `disasm_test.go` include cases ported from
   `tests/c64_asm/test_opcodes_map.py` and `test_debug_parts.py`.
+- Ported: `internal/preview/runtime.go`. The table of cc65 runtime routines
+  (`pushax`, `ldaxysp`, `incsp2`, the `incsp`, `decsp`, `incax`, `aslax`,
+  `mulax` and `bool` families ...) and their descriptions are derived from
+  `RUNTIME` and `_FAMILIES` in `c64_asm/cgen.py`. The Go version is plain
+  data matched by prefix and suffix list, with no regular expressions; its
+  tests are ported from `test_runtime_routines` and `test_runtime_help` of
+  `tests/c64_asm/test_cgen.py`.
 - Ported (phase F1): `internal/debugger` and the command layer of
   `internal/vice/binmon` follow `c64_asm/debugger.py`, `vicemon.py`,
   `server.py` and `textmon.py` (checkpoint handling, client-side ignore

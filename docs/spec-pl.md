@@ -161,7 +161,9 @@ Wspólne funkcje panelu:
 - **budżet rastra**: zaznacz pętlę, podaj liczbę przebiegów, panel pokazuje linie rastra (63 cykle PAL, 65 NTSC, minus badlines);
 - diff między dwiema wersjami lub dwoma kompilatorami (cc65 vs oscar64 vs llvm-mos: rozmiar i cykle funkcji obok siebie);
 - kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie. Wbudowani dostawcy (zpasm, BASIC) zawsze kompilują na żywo; ci, którzy uruchamiają kompilator (C, Prog8), robią to przy edycji i zapisie tylko w folderze, któremu użytkownik zaufał, a poza nim tylko po naciśnięciu Odśwież. Zaufane foldery to lista w własnych ustawieniach użytkownika (`[trust] folders`), ustawiana poleceniem Plik > Zaufaj folderowi projektu po potwierdzeniu; zaufanie obejmuje folder ze wszystkim pod nim, a plik projektu nigdy nie może sam sobie zaufać;
-- kliknięcie instrukcji ustawia breakpoint na jej adresie.
+- kliknięcie instrukcji ustawia breakpoint na jej adresie;
+- wskazanie wiersza podświetla jego linię źródła w edytorze, a kliknięcie wiersza przenosi tam kursor; wiersz instrukcji ma podpowiedź z cyklami i bajtami, a dla wywołania biblioteki uruchomieniowej cc65 (`jsr pushax`, `jmp incsp2` ...) także nazwę i opis procedury;
+- dla C poziom optymalizacji (default, none, size, speed) można zmienić w panelu; startuje od `optimize` celu, każda karta pamięta własny wybór i nigdy nie zmienia projektu.
 
 ## Grafika
 

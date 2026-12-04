@@ -182,3 +182,65 @@ func mustAdapter(t *testing.T, k toolchain.Kind) toolchain.Adapter {
 	}
 	return a
 }
+
+// The three things the C panel can say at once stay apart: an untrusted
+// folder says "press Refresh" (and nothing else), a pressed Refresh with a
+// missing piece says which piece, and the optimisation level of the tab is on
+// the header button and in the request throughout.
+func TestPreviewStatusMissingToolUntrustedAndOptimisation(t *testing.T) {
+	h := previewCCompilerHarness(t)
+	h.s.disp.Do(ide.CmdTogglePreview)
+	h.frame()
+	h.frame()
+	od := h.s.cur
+	od.prevOpt = "size"
+	p := &h.s.prev
+	press := h.s.tr.T("preview_press_refresh")
+	optBtn := h.s.tr.TF("preview_btn_opt", map[string]any{"Opt": h.s.previewOptLabel("size")})
+	if !strings.Contains(optBtn, "size") {
+		t.Fatalf("button text %q", optBtn)
+	}
+	// The button is drawn with the width of its text, so a wrong level in the
+	// label would change it.
+	btn := func() int {
+		h.frame()
+		for _, b := range p.btns {
+			if b.id == btnOpt {
+				return (b.x1 - b.x0) / p.cw
+			}
+		}
+		return -1
+	}
+	wantW := len([]rune(optBtn)) + 2 // the brackets
+
+	// Untrusted: the compiler has not run, and an outcome from before does
+	// not show in the status.
+	p.waiting, p.stale, p.have = true, false, true
+	p.out = preview.Outcome{Provider: "c", Entry: "main.c", Err: &preview.MissingTool{
+		Tool: "cc65", Part: toolchain.PartHome, Hint: "cc65 data directory not found"}}
+	if got, _ := h.s.previewStatus(); got != press {
+		t.Errorf("untrusted status %q, want %q", got, press)
+	}
+	if got := btn(); got != wantW {
+		t.Errorf("untrusted button width %d, want %d", got, wantW)
+	}
+	// Refresh pressed in the untrusted folder, tool still missing.
+	p.waiting = false
+	want := "The cc65 data folder was not found: set tools.cc65_home in the settings or CC65_HOME"
+	if got, _ := h.s.previewStatus(); got != want {
+		t.Errorf("missing tool status %q, want %q", got, want)
+	}
+	if got := btn(); got != wantW {
+		t.Errorf("button width after refresh %d, want %d", got, wantW)
+	}
+	if got := h.s.previewRequest(od, "main.c").Options["optimize"]; got != "size" {
+		t.Errorf("request level %q, want size", got)
+	}
+	// A listing of a working compile shows the tool and the level it used.
+	l := previewCListing()
+	l.Tool, l.Optimize = "cc65", "size"
+	p.out = preview.Outcome{Provider: "c", Entry: "main.c", Listing: l}
+	if got, _ := h.s.previewStatus(); !strings.Contains(got, "cc65") || !strings.Contains(got, "size") {
+		t.Errorf("listing status %q lacks the tool and level", got)
+	}
+}

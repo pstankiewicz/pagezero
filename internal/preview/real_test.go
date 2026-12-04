@@ -178,3 +178,43 @@ func TestRealCC65PaneShowsErrors(t *testing.T) {
 		t.Errorf("diag %q", l.Diags[0])
 	}
 }
+
+// test_runtime_routines with the real cc65: an unoptimised function with
+// arguments calls the runtime library, and the rows say which routine.
+func TestRealCC65RuntimeRoutines(t *testing.T) {
+	ts := realTools(t)
+	if err := toolchain.CheckCompiler(toolchain.CC65, ts.Programs()); err != nil {
+		t.Skip(err)
+	}
+	src := "int add(int a, int b)\n{\n    return a + b;\n}\n\nint main(void)\n{\n    return add(1, 2);\n}\n"
+	req := Request{Entry: "main.c", Files: files{"main.c": src}, Options: map[string]string{"optimize": "none"}}
+	l, err := C{Tools: ts}.BuildWith(context.Background(), req, toolchain.CC65)
+	if err != nil || l.Errors > 0 {
+		t.Fatalf("%v %v", err, l)
+	}
+	var runtime []string
+	for _, r := range l.Rows {
+		if r.Runtime == "" {
+			continue
+		}
+		runtime = append(runtime, r.Runtime)
+		if !strings.HasSuffix(r.Text, " "+r.Runtime) {
+			t.Errorf("row %q names routine %q", r.Text, r.Runtime)
+		}
+	}
+	if len(runtime) == 0 {
+		t.Fatalf("no call into the runtime library: %v", instrTexts(l))
+	}
+	var withHelp bool
+	for _, n := range runtime {
+		if _, ok := RuntimeHelp(n); ok {
+			withHelp = true
+		}
+	}
+	if !withHelp {
+		t.Errorf("no help for any of %v", runtime)
+	}
+	if l.Tool != "cc65" || l.Optimize != "none" {
+		t.Errorf("tool %q optimize %q", l.Tool, l.Optimize)
+	}
+}
