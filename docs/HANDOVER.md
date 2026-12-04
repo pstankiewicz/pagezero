@@ -43,8 +43,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - the 6502 panel (spec "6502 preview"): generated machine code per source
     file, cycles, bytes, two-way line sync, raster budget, live compile;
   - the visual memory map (spec "Project, build, media");
-  - the zpasm gutter (addresses, cycles and bytes on every keystroke; the API
-    is ready: `zpasm.Assemble` with in-memory sources, `Result.ItemsAt`);
+  - the zpasm gutter: done on `f3-zpasm-gutter` (see `docs/zpasm.md`,
+    "Gutter"); the git change markers of the gutter are still open;
   - project templates;
   - clangd/LSP for C;
   - parity with C64 Studio: the ported plugin tests must pass. That is the

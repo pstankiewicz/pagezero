@@ -1,6 +1,7 @@
 package gutter
 
 import (
+	"errors"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,12 @@ import (
 // assembly starts.
 const DefaultDebounce = 150 * time.Millisecond
 
+// MaxSourceBytes bounds the source text one gutter assembly reads (the entry
+// and everything it includes). The assembler allocates about a hundred bytes
+// per source byte while it runs, and the window must stay within its memory
+// budget, so a larger program simply gets no info columns.
+const MaxSourceBytes = 256 << 10
+
 // Job is what to assemble. The UI goroutine builds it from the open
 // documents; the Service only reads it.
 type Job struct {
@@ -28,6 +35,9 @@ type Job struct {
 	// is in the map is read from there, not from the disk, so edits of an
 	// included file count before they are saved.
 	Buffers map[string]string
+	// TooBig says the caller saw more than MaxSourceBytes of unsaved text
+	// and did not copy it; the job publishes an empty snapshot.
+	TooBig bool
 }
 
 // Service assembles in the background and keeps the newest Snapshot. Touch,
@@ -174,7 +184,17 @@ func (s *Service) work() {
 // builds the snapshot. entry is the entry that included the document ("" when
 // the document was assembled on its own).
 func run(job *Job, gen uint64, owner string) (snap *Snapshot, entry string) {
+	if job.TooBig {
+		return &Snapshot{Gen: gen, TooBig: true}, ""
+	}
 	src := &overlay{buf: make(map[string]string, len(job.Buffers)), disk: build.ProjectSource(job.Project)}
+	defer func() {
+		if src.over && snap != nil {
+			// Too big: publish an empty snapshot, so that the columns of an
+			// earlier, smaller version of the program do not stay.
+			snap = &Snapshot{Gen: snap.Gen, Entry: snap.Entry, TooBig: true}
+		}
+	}()
 	for name, text := range job.Buffers {
 		src.buf[key(name)] = text
 	}
@@ -188,10 +208,11 @@ func run(job *Job, gen uint64, owner string) (snap *Snapshot, entry string) {
 		if len(head) > 32*1024 {
 			head = head[:32*1024]
 		}
+		src.total = 0 // the head is read again by the assembler
 		dialect := build.ZPAsmDialect(c.Kind, string(head), strings.ToLower(filepath.Ext(c.Entry)))
 		r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines})
 		last := i == len(cands)-1
-		if last || covers(r, job.Doc) {
+		if last || src.over || covers(r, job.Doc) {
 			if c.Entry != job.Doc {
 				entry = c.Entry
 			}
@@ -213,16 +234,29 @@ func covers(r *zpasm.Result, doc string) bool {
 
 // overlay reads unsaved buffers first and the project files after them.
 type overlay struct {
-	buf  map[string]string
-	disk zpasm.Source
+	buf   map[string]string
+	disk  zpasm.Source
+	total int  // bytes handed out so far
+	over  bool // MaxSourceBytes was passed
 }
 
 func (o *overlay) ReadFile(name string) ([]byte, error) {
+	var data []byte
 	if s, ok := o.buf[key(name)]; ok {
-		return []byte(s), nil
-	}
-	if o.disk == nil {
+		data = []byte(s)
+	} else if o.disk == nil {
 		return nil, fs.ErrNotExist
+	} else {
+		var err error
+		if data, err = o.disk.ReadFile(name); err != nil {
+			return nil, err
+		}
 	}
-	return o.disk.ReadFile(name)
+	if o.total += len(data); o.total > MaxSourceBytes {
+		o.over = true
+		return nil, errTooBig
+	}
+	return data, nil
 }
+
+var errTooBig = errors.New("too much source for the gutter")

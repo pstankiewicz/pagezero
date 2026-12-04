@@ -49,3 +49,26 @@ accepted and ignored.
 `.assert`, `.var`, `.ifdef`, 65816 directives.
 
 Unknown directives are always an error, never silently skipped.
+
+## Gutter
+
+In assembler files the editor gutter shows, per line, the address, the
+6502 cycles (`4`, `4+` when a page cross or a taken branch adds more) and the
+number of bytes. It is computed from the unsaved buffers, about 150 ms after
+the last key, in a worker goroutine (`internal/gutter`); the key path never
+waits for it, and nothing runs while the editor is idle.
+
+- Which entry source is assembled: the target of `pagezero.toml` whose
+  source is the file; for an included file, the first assembler target whose
+  assembly reads it (the one that included it last time goes first); else the
+  file on its own. Unsaved buffers of included files replace the disk copy.
+- Only targets zpasm would build: `assembler` is `auto`, `zpasm*`, `acme` or
+  `64tass` (the last two are assembled by zpasm in that dialect).
+  KickAssembler, ca65 and DASM targets get no columns.
+- A line that ran several times (macro or loop body) shows its first run;
+  a macro call line shows the total of the call. Lines with an error show
+  nothing (the diagnostics are in the Problems panel after a build).
+- Over 256 KB of source (entry and includes together) the columns stay
+  empty: the assembler needs memory in proportion to the source.
+- View menu command `view.asmInfo`, setting `[editor] asm_info` (default
+  on).

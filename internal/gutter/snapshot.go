@@ -43,6 +43,8 @@ type Snapshot struct {
 	Entry string
 	// Errors is how many error diagnostics the assembly had.
 	Errors int
+	// TooBig says the sources were over MaxSourceBytes: nothing is shown.
+	TooBig bool
 
 	files map[string][]cell // by key(path), index = 0-based line
 }

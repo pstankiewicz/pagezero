@@ -74,6 +74,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
+	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
 	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })

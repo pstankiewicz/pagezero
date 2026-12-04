@@ -47,12 +47,14 @@ func TestKeyLatency1MB(t *testing.T) {
 		minimap bool
 		carets  int
 		folds   bool
+		info    bool
 	}{
-		{"one caret", false, 1, false},
-		{"minimap", true, 1, false},
-		{"minimap and folds", true, 1, true},
-		{"minimap and 100 carets", true, 100, false},
-		{"100 carets", false, 100, false},
+		{"one caret", false, 1, false, false},
+		{"minimap", true, 1, false, false},
+		{"minimap and folds", true, 1, true, false},
+		{"minimap and 100 carets", true, 100, false, false},
+		{"100 carets", false, 100, false, false},
+		{"gutter info columns", true, 1, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, src)
@@ -60,6 +62,12 @@ func TestKeyLatency1MB(t *testing.T) {
 			h.size.X, h.size.Y, h.scale = 2048, 1440, 2
 			h.ed.SetMinimap(tc.minimap)
 			h.ed.SetLanguage("asm")
+			if tc.info {
+				// What the IDE's gutter does per visible line: a lookup.
+				h.ed.Info = func(line int) InfoCell {
+					return InfoCell{OK: line%3 != 0, Addr: 0x801 + line, Bytes: line%3 + 1, Cycles: 4, Plus: line%2 == 0}
+				}
+			}
 			if tc.folds {
 				h.ed.FoldAll()
 			}

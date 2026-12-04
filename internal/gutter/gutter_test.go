@@ -259,7 +259,7 @@ func TestWorkIsLinear(t *testing.T) {
 	if testing.Short() {
 		t.Skip("short")
 	}
-	small, large := 8000, 32000
+	small, large := 4000, 16000
 	times := make([]time.Duration, 2)
 	for i, n := range []int{small, large} {
 		p := newProject(t, "auto", []string{"main.asm"}, map[string]string{"main.asm": bigSource(n)})
@@ -285,5 +285,17 @@ func BenchmarkSnapshot(b *testing.B) {
 	}
 	for b.Loop() {
 		run(&Job{Project: p, Doc: "main.asm"}, 1, "")
+	}
+}
+
+func TestTooMuchSourceShowsNothing(t *testing.T) {
+	p := newProject(t, "auto", []string{"main.asm"}, map[string]string{"main.asm": "* = $c000\n nop\n"})
+	big := bigSource(30000) // well over MaxSourceBytes
+	if len(big) <= MaxSourceBytes {
+		t.Fatalf("test source is only %d bytes", len(big))
+	}
+	snap, _ := run(&Job{Project: p, Doc: "main.asm", Buffers: map[string]string{"main.asm": big}}, 7, "")
+	if snap == nil || !snap.TooBig || snap.Gen != 7 || snap.Cell("main.asm", 2) != (Cell{}) {
+		t.Fatalf("snapshot %+v", snap)
 	}
 }

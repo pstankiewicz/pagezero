@@ -10,6 +10,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Assembler gutter: address, 6502 cycles (`4`, `4+`) and byte count of each
+  line, updated while typing from the unsaved buffers, with no build. View
+  menu: "Show Assembler Info in Gutter" (`[editor] asm_info`, on by default).
+
 ## [0.3.0] - unreleased
 
 First packaged release: an IDE for C64 development with an editor, a
