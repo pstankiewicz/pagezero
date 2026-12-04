@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gioui.org/gpu/headless"
@@ -91,4 +92,28 @@ func TestShellScreenshots(t *testing.T) {
 	s.splitFocused(true)
 	s.openPath(filepath.Join(root, "pagezero.toml"))
 	shot("3-split-2x2.png")
+
+	// 4. Multiple carets, a folded block and the minimap, in one group.
+	s.closeMenus()
+	var body strings.Builder
+	for i := 0; i < 60; i++ {
+		body.WriteString("section " + strings.Repeat("x", i%7+1) + "\n")
+		for j := 0; j < 3; j++ {
+			body.WriteString("    item value " + strings.Repeat("y", j+1) + "\n")
+		}
+	}
+	long := filepath.Join(root, "long.txt")
+	if err := os.WriteFile(long, []byte(body.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.openPath(long)
+	h.frame()
+	s.ed.Fold(4)
+	s.ed.Fold(12)
+	s.setMinimap(true, false)
+	s.ed.SetCaret(0)
+	s.ed.AddCaret(strings.Index(body.String(), "section xxx"))
+	s.ed.AddCaret(strings.Index(body.String(), "item value yy"))
+	s.ed.AddNextOccurrence()
+	shot("4-multicaret-fold-minimap.png")
 }
