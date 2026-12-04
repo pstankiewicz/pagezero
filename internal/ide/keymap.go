@@ -411,7 +411,7 @@ preset = "vscode"
 # "Mod+Shift+K" = "build"
 # "F5" = ""
 #
-# Commands: build, run, stop, debug, continue, pause, stepOver, stepInto,
+# Commands: build, run, stop, run.ultimate, ultimate.test, debug, continue, pause, stepOver, stepInto,
 # stepOut, runToCursor, breakpoint.toggle, problems.toggle, problems.next,
 # problems.prev, file.new, file.open, file.openFolder, file.save,
 # file.saveAs, file.saveAll, file.close, file.closeAll, view.explorer,

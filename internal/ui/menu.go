@@ -81,7 +81,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	session := s.dbg != nil
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	switch c {
-	case ide.CmdBuild, ide.CmdRun:
+	case ide.CmdBuild, ide.CmdRun, ide.CmdRunUltimate:
 		return hasProject
 	case ide.CmdStop:
 		return s.ctl.Status().Busy || s.ctl.SessionRunning()
@@ -195,7 +195,9 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoLine, ide.CmdGoDefinition, ide.CmdGoReferences), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
-		{s.tr.T("menu_build"), func() []menuItem { return cmds(ide.CmdBuild, ide.CmdRun, ide.CmdStop) }},
+		{s.tr.T("menu_build"), func() []menuItem {
+			return cmds(ide.CmdBuild, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate)
+		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor), sepItem,
