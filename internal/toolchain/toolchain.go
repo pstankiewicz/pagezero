@@ -1,5 +1,6 @@
 // Package toolchain drives the external 6502 assemblers (ACME, 64tass,
-// KickAssembler, ca65+ld65, DASM): it detects which one a source is written
+// KickAssembler, ca65+ld65, DASM) and C compilers (cc65, llvm-mos, oscar64;
+// see compilers.go): it detects which one a source is written
 // for, builds the command lines, runs them with a timeout and an output limit,
 // and turns what they print into validated diagnostics.
 //
@@ -84,8 +85,11 @@ type Programs struct {
 	KickAssJar string
 	Ca65       string
 	Ld65       string
-	CC65Home   string // directory holding cfg/, lib/, asminc/
+	CC65Home   string // directory holding cfg/, lib/, asminc/, include/
 	Dasm       string
+	CC65       string // the cc65 compiler proper
+	Oscar64    string
+	LLVMMOS    string // mos-c64-clang
 }
 
 // Request describes one assembler run.
@@ -105,6 +109,41 @@ type Request struct {
 	DebugInfo bool
 	// FoldCase makes path mapping case-insensitive (Windows, macOS).
 	FoldCase bool
+	// The fields below are used by the C compilers only.
+	//
+	// Machine is the machine ID ("c64"); empty means "c64".
+	Machine string
+	// Optimize is how hard the compiler tries; the zero value is OptDefault.
+	Optimize Optimize
+	// IncludeDirs are absolute header search folders, in order.
+	IncludeDirs []string
+}
+
+// Optimize is a compiler-independent optimisation request; every compiler
+// maps it to its own flags.
+type Optimize int
+
+// The optimisation levels.
+const (
+	OptDefault Optimize = iota
+	OptNone
+	OptSize
+	OptSpeed
+)
+
+// ParseOptimize converts the identifier used in project files.
+func ParseOptimize(s string) (Optimize, bool) {
+	switch s {
+	case "", "default":
+		return OptDefault, true
+	case "none":
+		return OptNone, true
+	case "size":
+		return OptSize, true
+	case "speed":
+		return OptSpeed, true
+	}
+	return OptDefault, false
 }
 
 // Command is one process to run.
@@ -127,6 +166,12 @@ type Artifacts struct {
 	Symbols   string
 	DebugInfo string
 	Map       string
+	// Asm lists the assembly the C compiler generated (one file per C source
+	// for cc65 and llvm-mos, one for the whole program for oscar64), for the
+	// 6502 code view.
+	Asm []string
+	// ELF is the linked ELF file with DWARF debug information (llvm-mos).
+	ELF string
 }
 
 // Plan is what to run for a Request.

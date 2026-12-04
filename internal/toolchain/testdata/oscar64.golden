@@ -1,0 +1,7 @@
+src/main.c:5:12: error: Undefined identifier 'foo' [oscar64]
+src/main.c:9:1: warning: Unused variable 'tmp' [oscar64]
+inc/x.h:2:3: info: While expanding here [oscar64]
+src/rel.c:3:1: error: Syntax error [oscar64]
+src/a (1).c:4:2: error: Name with parentheses and a " : " inside [oscar64]
+error: Cannot open source file 'nosuch.c' [oscar64]
+warning: no place [oscar64]
