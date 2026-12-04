@@ -137,6 +137,15 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.saveDoc(od)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
+			case view.EscapeEvent:
+				// Esc with a single caret closes what is open on top of the
+				// editor: the palette, then a menu.
+				switch {
+				case s.pal.open:
+					s.closePalette()
+				case s.menu.active():
+					s.closeMenus()
+				}
 			}
 		}
 	}

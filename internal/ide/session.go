@@ -17,6 +17,7 @@ import (
 const (
 	MaxSessionSize     = 4 << 20
 	maxSessionTabs     = 64
+	maxSessionFolds    = 2000 // per tab
 	maxSessionExpanded = 1000
 	maxWorkspaces      = 24
 	MaxRecent          = 12
@@ -48,6 +49,14 @@ func (c *UserConfig) KeymapPath() string {
 	return filepath.Join(c.Dir, "keymap.toml")
 }
 
+// SettingsPath is where settings.toml is (the same file as settings.Path).
+func (c *UserConfig) SettingsPath() string {
+	if c == nil {
+		return ""
+	}
+	return filepath.Join(c.Dir, "settings.toml")
+}
+
 // SessionPath is where session.json is.
 func (c *UserConfig) SessionPath() string {
 	if c == nil {
@@ -60,6 +69,10 @@ func (c *UserConfig) SessionPath() string {
 type TabState struct {
 	Path string `json:"path"`
 	Gfx  bool   `json:"gfx,omitempty"` // a graphics editor, not a text tab
+	// Folds are the header lines (0-based) of the collapsed regions of a
+	// text tab. A line that no longer starts a region is ignored when the
+	// tab is restored.
+	Folds []int `json:"folds,omitempty"`
 }
 
 // GroupState is one editor group.
@@ -215,6 +228,17 @@ func (s *SavedSession) validate() {
 	}
 }
 
+// cleanFolds keeps the valid fold lines: not negative, at most maxSessionFolds.
+func cleanFolds(in []int) []int {
+	var out []int
+	for _, l := range in {
+		if l >= 0 && len(out) < maxSessionFolds {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 func cleanPaths(in []string) []string {
 	var out []string
 	for _, p := range in {
@@ -248,7 +272,7 @@ func (w *WorkspaceState) validate() {
 			var ts []TabState
 			for _, t := range g.Tabs {
 				if filepath.IsAbs(t.Path) && tabs < maxSessionTabs {
-					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx})
+					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx, Folds: cleanFolds(t.Folds)})
 					tabs++
 				}
 			}

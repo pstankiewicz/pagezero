@@ -54,6 +54,27 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdEditPaste, edit("V", key.ModShortcut))
 	d.On(ide.CmdEditSelectAll, edit("A", key.ModShortcut))
 
+	// Carets, folds and the minimap work through the editor's methods, not
+	// its keys.
+	onEd := func(c ide.Command, f func(e *view.Editor)) {
+		d.On(c, func() {
+			if t := s.fgroup().cur(); t != nil && t.od != nil {
+				f(t.ed)
+				s.focus = true
+			}
+		})
+	}
+	onEd(ide.CmdEditAddNextOccurrence, (*view.Editor).AddNextOccurrence)
+	onEd(ide.CmdEditSelectAllOccurrences, (*view.Editor).SelectAllOccurrences)
+	onEd(ide.CmdEditAddCaretAbove, (*view.Editor).AddCaretAbove)
+	onEd(ide.CmdEditAddCaretBelow, (*view.Editor).AddCaretBelow)
+	onEd(ide.CmdEditCollapseCarets, (*view.Editor).CollapseCarets)
+	onEd(ide.CmdViewFold, (*view.Editor).FoldCaret)
+	onEd(ide.CmdViewUnfold, (*view.Editor).UnfoldCaret)
+	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
+	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
+	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
+
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
 	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
 	d.On(ide.CmdGoQuickOpen, func() { s.openPalette(true) })
@@ -107,6 +128,18 @@ func (s *state) askGoToLine() {
 		n = min(n, ed.Buf.Lines())
 		ed.SetCaret(ed.Buf.LineStart(n - 1))
 	})
+}
+
+// gotoLine puts the caret of the shown editor on a 1-based line, opening a
+// fold that hides it.
+func (s *state) gotoLine(n int) {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return
+	}
+	n = min(max(n, 1), t.ed.Buf.Lines())
+	t.ed.RevealLine(n - 1)
+	t.ed.SetCaret(t.ed.Buf.LineStart(n - 1))
 }
 
 func (s *state) showAbout() {
@@ -305,7 +338,11 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if i == g.active {
 					active = len(gs.Tabs)
 				}
-				gs.Tabs = append(gs.Tabs, ide.TabState{Path: p, Gfx: t.gt != nil})
+				ts := ide.TabState{Path: p, Gfx: t.gt != nil}
+				if t.od != nil {
+					ts.Folds = t.ed.FoldedLines()
+				}
+				gs.Tabs = append(gs.Tabs, ts)
 			}
 			gs.Active = active
 			rs.Groups = append(rs.Groups, gs)
@@ -430,7 +467,11 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 	if err != nil {
 		return nil
 	}
-	return &tab{od: od, ed: s.viewFor(od)}
+	t := &tab{od: od, ed: s.viewFor(od)}
+	if len(ts.Folds) > 0 {
+		t.ed.SetFoldedLines(ts.Folds)
+	}
+	return t
 }
 
 // isPristine is true while nothing the user did is open: one empty Untitled

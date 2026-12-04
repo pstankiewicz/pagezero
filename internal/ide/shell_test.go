@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"gioui.org/io/key"
 
@@ -166,6 +168,67 @@ func TestFuzzy(t *testing.T) {
 	Fuzzy(strings.Repeat("ba", 1000), long)
 }
 
+func TestFuzzyRejectsLooseMatches(t *testing.T) {
+	titles := []string{"Previous Problem", "Next Problem", "Split Right", "Split Down", "Stop", "Toggle Problems",
+		"Go to Line…", "Build and Run", "Start Debugging / Continue", "Select All"}
+	for _, c := range []struct {
+		pat  string
+		want []string
+	}{
+		{"spl", []string{"Split Right", "Split Down"}},
+		{"sr", []string{"Split Right", "Start Debugging / Continue"}},
+		{"splt rt", []string{"Split Right"}},
+		{"prob", []string{"Previous Problem", "Next Problem", "Toggle Problems"}},
+		{"pp", []string{"Previous Problem"}},
+		{"gtl", []string{"Go to Line…"}},
+		{"sd", []string{"Split Down", "Start Debugging / Continue"}},
+		{"roblem", []string{"Previous Problem", "Next Problem", "Toggle Problems"}}, // a plain substring
+	} {
+		got := map[string]bool{}
+		for _, r := range RankFuzzy(c.pat, titles, 20) {
+			got[titles[r.Index]] = true
+		}
+		if len(got) != len(c.want) {
+			t.Errorf("%q matched %v, want %v", c.pat, got, c.want)
+			continue
+		}
+		for _, w := range c.want {
+			if !got[w] {
+				t.Errorf("%q matched %v, want %v", c.pat, got, c.want)
+			}
+		}
+	}
+	if r := RankFuzzy("sr", titles, 20); titles[r[0].Index] != "Split Right" {
+		t.Errorf("sr ranks %q first", titles[r[0].Index])
+	}
+	// Ranking: a word start and contiguous letters beat a later start.
+	r := RankFuzzy("pro", []string{"Toggle Problems", "Previous Problem", "Prompt"}, 3)
+	if len(r) == 0 || r[0].Index != 2 {
+		t.Errorf("rank %+v", r)
+	}
+}
+
+func TestFuzzyPositionsMatchLetters(t *testing.T) {
+	for _, c := range [][2]string{{"ba", "build/all"}, {"sr", "Split Right"}, {"main", "src/main.asm"}, {"ÓŁ", "wół"}, {"gtl", "Go to Line"}} {
+		_, pos, ok := Fuzzy(c[0], c[1])
+		if !ok || len(pos) != len([]rune(c[0])) {
+			t.Fatalf("%v: %v %v", c, pos, ok)
+		}
+		prev := -1
+		pat := []rune(strings.ToLower(c[0]))
+		for i, p := range pos {
+			if p <= prev {
+				t.Errorf("%v: positions not ascending: %v", c, pos)
+			}
+			r, _ := utf8.DecodeRuneInString(c[1][p:])
+			if unicode.ToLower(r) != pat[i] {
+				t.Errorf("%v: position %d is %q, want %q", c, p, r, pat[i])
+			}
+			prev = p
+		}
+	}
+}
+
 func TestListDirOrderAndFilter(t *testing.T) {
 	root := t.TempDir()
 	for _, d := range []string{"zeta", "Alpha", ".git", "build"} {
@@ -285,7 +348,7 @@ func TestSessionRoundTripAndValidation(t *testing.T) {
 	s.SidebarWidth = 5000
 	s.RecentFiles = PushRecent(PushRecent(nil, filepath.Join(root, "a.asm")), filepath.Join(root, "b.asm"))
 	s.SetWorkspace(root, &WorkspaceState{
-		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm")}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
+		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm"), Folds: []int{3, -1, 7}}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
 		Expanded: []string{"src", "src/deep", "", "/abs"},
 	})
 	if err := SaveSession(path, s); err != nil {
@@ -301,6 +364,9 @@ func TestSessionRoundTripAndValidation(t *testing.T) {
 	w := got.Workspace(root)
 	if w == nil || len(w.Rows) != 1 || len(w.Rows[0].Groups[0].Tabs) != 1 || w.Rows[0].Groups[0].Active != 0 || w.Rows[0].ColRatio != 0.5 {
 		t.Fatalf("workspace %+v", w)
+	}
+	if f := w.Rows[0].Groups[0].Tabs[0].Folds; len(f) != 2 || f[0] != 3 || f[1] != 7 {
+		t.Errorf("folds %v", f)
 	}
 	if strings.Join(w.Expanded, ",") != "src,src/deep" {
 		t.Errorf("expanded %v", w.Expanded)

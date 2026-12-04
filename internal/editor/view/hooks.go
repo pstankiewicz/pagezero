@@ -15,6 +15,24 @@ func (e *Editor) Do(gtx layout.Context, name key.Name, mods key.Modifiers) {
 	e.command(gtx, key.Event{Name: name, Modifiers: mods, State: key.Press})
 }
 
+// Consumes reports whether a focused editor takes the key for itself, so a
+// window-wide binding of the same key would never be seen while an editor has
+// the focus. The IDE tests use it to keep the key maps free of such
+// collisions.
+func Consumes(name key.Name, mods key.Modifiers) bool {
+	var e Editor
+	for _, f := range e.filters() {
+		kf, ok := f.(key.Filter)
+		if !ok || kf.Focus == nil || kf.Name != name {
+			continue
+		}
+		if mods&kf.Required == kf.Required && mods&^(kf.Required|kf.Optional) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Clamp keeps every caret and selection inside the buffer and drops folds
 // that lie beyond its last line. A view calls it before it is laid out as a
 // safety net: views of a shared buffer already follow the other views' edits

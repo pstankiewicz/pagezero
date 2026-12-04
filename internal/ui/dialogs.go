@@ -172,6 +172,7 @@ func (s *state) afterSaveAs(od *openDoc) {
 		}
 	}
 	od.relProj = nil
+	s.setLanguage(od)
 	if od.doc.HL != nil {
 		od.doc.HL.LexAll(od.doc.Buf)
 	}

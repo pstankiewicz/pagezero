@@ -32,6 +32,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
+	"pagezero/internal/settings"
 )
 
 // Options configures Run.
@@ -132,6 +133,9 @@ type state struct {
 	edQueue []func()
 	gtx     layout.Context
 
+	// minimap is the [editor] minimap setting: every view shows the minimap.
+	minimap bool
+
 	closeWindow func()
 	arg         string // what discover was asked for
 	argExplicit bool   // the workspace was named by the user, not remembered
@@ -165,6 +169,11 @@ func newState(opts Options, wake func()) *state {
 		version: opts.Version,
 		grid:    newGrid(),
 		sess:    ide.NewSession(),
+	}
+	if deps.LoadSettings != nil {
+		if set, err := deps.LoadSettings(); err == nil {
+			s.minimap = set.Editor.Minimap
+		}
 	}
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
@@ -303,11 +312,55 @@ func (s *state) open(path string, b *Bench) {
 
 // add registers a document and returns it with its editor.
 func (s *state) add(d *document.Document) *openDoc {
-	od := &openDoc{doc: d, ed: view.New(d.Buf, d.HL, s.th.Shaper)}
+	od := &openDoc{doc: d}
+	od.ed = s.newEditor(od)
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
 	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
 	s.docs = append(s.docs, od)
 	return od
+}
+
+// newEditor makes a view of a document's buffer with the language and the
+// settings of the window.
+func (s *state) newEditor(od *openDoc) *view.Editor {
+	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e.SetLanguage(od.doc.Lang.ID)
+	e.SetMinimap(s.minimap)
+	return e
+}
+
+// setMinimap shows or hides the minimap in every view; save writes the
+// choice to the settings file.
+func (s *state) setMinimap(on, save bool) {
+	s.minimap = on
+	for _, od := range s.docs {
+		od.ed.SetMinimap(on)
+	}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.ed != nil {
+				t.ed.SetMinimap(on)
+			}
+		}
+	}
+	if !save || s.cfg == nil {
+		return // without a config folder nothing is written (tests)
+	}
+	if err := settings.SetEditorMinimap(s.cfg.SettingsPath(), on); err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+	}
+}
+
+// setLanguage tells every view of a document its language (after Save As).
+func (s *state) setLanguage(od *openDoc) {
+	od.ed.SetLanguage(od.doc.Lang.ID)
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.od == od {
+				t.ed.SetLanguage(od.doc.Lang.ID)
+			}
+		}
+	}
 }
 
 // free detaches a document that is no longer open from its buffer: the view

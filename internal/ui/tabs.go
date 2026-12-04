@@ -179,7 +179,7 @@ func (s *state) syncCur() {
 
 // newView makes a view of a document's buffer.
 func (s *state) newView(od *openDoc) *view.Editor {
-	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e := s.newEditor(od)
 	e.Marks = func(line int) view.Mark { return s.markFor(od, line) }
 	return e
 }

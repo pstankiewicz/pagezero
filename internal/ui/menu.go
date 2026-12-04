@@ -95,7 +95,9 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return session
 	case ide.CmdGfxExportPNG:
 		return gfxTab
-	case ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll:
+	case ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
+		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
+		ide.CmdEditCollapseCarets, ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll:
 		return code
 	case ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
 		return s.fgroup().cur() != nil
@@ -168,10 +170,15 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_edit"), func() []menuItem {
 			return cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste)
 		}},
-		{s.tr.T("menu_selection"), func() []menuItem { return cmds(ide.CmdEditSelectAll) }},
+		{s.tr.T("menu_selection"), func() []menuItem {
+			return join(cmds(ide.CmdEditSelectAll), sepItem,
+				cmds(ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove,
+					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
+		}},
 		{s.tr.T("menu_view"), func() []menuItem {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdToggleDebugDock), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap), sepItem,
 				[]menuItem{{label: s.tr.T("menu_focus_group"), sub: func() []menuItem {
 					return cmds(ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4)
 				}}}, sepItem, cmds(ide.CmdViewMenu))
@@ -620,6 +627,11 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 			c = colDim
 		}
 		ty := y + s.vcenter(gtx, menuTextSp, rowH)
+		if it.cmd == ide.CmdViewMinimap && s.minimap {
+			// A check box, drawn: the embedded fonts have no check mark glyph.
+			sz := gtx.Dp(6)
+			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, y+(rowH+sz)/2), c)
+		}
 		s.drawText(gtx, image.Pt(r.Min.X+pad-gtx.Dp(3), ty), s.itemTitle(it), menuTextSp, c, r.Dx()-pad)
 		if it.cmd != "" {
 			if sc := s.keymap.Shortcut(it.cmd); sc != "" {

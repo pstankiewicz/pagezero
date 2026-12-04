@@ -77,6 +77,15 @@ const (
 	CmdEditPaste     Command = "edit.paste"
 	CmdEditSelectAll Command = "edit.selectAll"
 
+	// Multiple carets, in the Selection menu. The keys of most of them are
+	// handled by the editor itself (see view.Editor), so they are local
+	// bindings.
+	CmdEditAddNextOccurrence    Command = "edit.addNextOccurrence"
+	CmdEditSelectAllOccurrences Command = "edit.selectAllOccurrences"
+	CmdEditAddCaretAbove        Command = "edit.addCaretAbove"
+	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
+	CmdEditCollapseCarets       Command = "edit.collapseCarets"
+
 	// The View menu.
 	CmdViewExplorer   Command = "view.explorer"
 	CmdViewPalette    Command = "view.palette"
@@ -88,6 +97,14 @@ const (
 	CmdViewGroup3     Command = "view.group3"
 	CmdViewGroup4     Command = "view.group4"
 	CmdViewMenu       Command = "view.menu"
+
+	// Folding and the minimap, in the View menu. Fold and unfold work on the
+	// caret's line; the two "all" commands are the Ctrl+K chords of the editor.
+	CmdViewFold      Command = "view.fold"
+	CmdViewUnfold    Command = "view.unfold"
+	CmdViewFoldAll   Command = "view.foldAll"
+	CmdViewUnfoldAll Command = "view.unfoldAll"
+	CmdViewMinimap   Command = "view.minimap"
 
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
@@ -105,8 +122,10 @@ const (
 var AllCommands = []Command{
 	CmdFileNew, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
+	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
-	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu, CmdToggleProblems, CmdToggleDebugDock,
+	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdToggleProblems, CmdToggleDebugDock,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,

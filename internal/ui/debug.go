@@ -265,6 +265,15 @@ func (s *state) setExec(file string, line int) {
 	}
 	od.ed.Exec = line
 	s.execDoc = od
+	// A view of the file with the stop line inside a fold opens the fold.
+	od.ed.RevealLine(line - 1)
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.od == od {
+				t.ed.RevealLine(line - 1)
+			}
+		}
+	}
 }
 
 func (s *state) clearExec() {

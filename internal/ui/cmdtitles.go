@@ -36,6 +36,26 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_paste")
 	case ide.CmdEditSelectAll:
 		return s.tr.T("cmd_edit_selectAll")
+	case ide.CmdEditAddNextOccurrence:
+		return s.tr.T("cmd_edit_addNextOccurrence")
+	case ide.CmdEditSelectAllOccurrences:
+		return s.tr.T("cmd_edit_selectAllOccurrences")
+	case ide.CmdEditAddCaretAbove:
+		return s.tr.T("cmd_edit_addCaretAbove")
+	case ide.CmdEditAddCaretBelow:
+		return s.tr.T("cmd_edit_addCaretBelow")
+	case ide.CmdEditCollapseCarets:
+		return s.tr.T("cmd_edit_collapseCarets")
+	case ide.CmdViewFold:
+		return s.tr.T("cmd_view_fold")
+	case ide.CmdViewUnfold:
+		return s.tr.T("cmd_view_unfold")
+	case ide.CmdViewFoldAll:
+		return s.tr.T("cmd_view_foldAll")
+	case ide.CmdViewUnfoldAll:
+		return s.tr.T("cmd_view_unfoldAll")
+	case ide.CmdViewMinimap:
+		return s.tr.T("cmd_view_minimap")
 	case ide.CmdViewExplorer:
 		return s.tr.T("cmd_view_explorer")
 	case ide.CmdViewPalette:

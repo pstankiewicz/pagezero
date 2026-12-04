@@ -3,6 +3,8 @@ package ui
 import (
 	"image"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -49,6 +51,21 @@ type palette struct {
 	idx    *ide.FileIndex
 	titles []string // translated titles of AllCommands
 	query  string
+	line   int // the 1-based line typed after the file name ("main.asm:40"), 0 for none
+}
+
+// splitLine splits "name:40" into the name and the line; without a valid
+// trailing ":number" the whole text is the name.
+func splitLine(q string) (string, int) {
+	i := strings.LastIndexByte(q, ':')
+	if i < 0 || i == len(q)-1 || len(q)-i > 9 {
+		return q, 0
+	}
+	n, err := strconv.Atoi(q[i+1:])
+	if err != nil || n < 1 {
+		return q, 0
+	}
+	return q[:i], n
 }
 
 func (p *palette) init() {
@@ -116,7 +133,9 @@ func (s *state) refilter() {
 			return
 		}
 		files, _, _ := p.idx.Files()
-		for _, r := range ide.RankFuzzy(p.query, files, palMax) {
+		var name string
+		name, p.line = splitLine(p.query)
+		for _, r := range ide.RankFuzzy(name, files, palMax) {
 			p.items = append(p.items, palItem{title: files[r.Index], enabled: true})
 		}
 	} else {
@@ -145,7 +164,10 @@ func (s *state) paletteRun(i int) {
 	}
 	p.open = false
 	if files {
-		s.openPath(filepath.Join(root, filepath.FromSlash(it.title)))
+		line := p.line
+		if s.openPath(filepath.Join(root, filepath.FromSlash(it.title))) && line > 0 {
+			s.gotoLine(line)
+		}
 		return
 	}
 	s.refocus()

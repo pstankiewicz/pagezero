@@ -79,6 +79,13 @@ var vscodeBindings = []Binding{
 	{CmdEditCopy, "C", mod, true},
 	{CmdEditPaste, "V", mod, true},
 	{CmdEditSelectAll, "A", mod, true},
+	{CmdEditAddNextOccurrence, "D", mod, true},
+	{CmdEditSelectAllOccurrences, "L", mod | shift, true},
+	{CmdEditAddCaretAbove, key.NameUpArrow, ctrl | alt, true},
+	{CmdEditAddCaretBelow, key.NameDownArrow, ctrl | alt, true},
+	{CmdEditCollapseCarets, key.NameEscape, 0, true},
+	{CmdViewFold, "[", mod | shift, true},
+	{CmdViewUnfold, "]", mod | shift, true},
 	{CmdViewExplorer, "B", mod, false},
 	{CmdViewPalette, "P", mod | shift, false},
 	{CmdGoQuickOpen, "P", mod, false},
@@ -125,6 +132,13 @@ var jetbrainsBindings = []Binding{
 	{CmdEditCopy, "C", mod, true},
 	{CmdEditPaste, "V", mod, true},
 	{CmdEditSelectAll, "A", mod, true},
+	jetbrainsAddNext(),
+	{CmdEditSelectAllOccurrences, "L", mod | shift, true},
+	{CmdEditAddCaretAbove, key.NameUpArrow, ctrl | alt, true},
+	{CmdEditAddCaretBelow, key.NameDownArrow, ctrl | alt, true},
+	{CmdEditCollapseCarets, key.NameEscape, 0, true},
+	{CmdViewFold, "[", mod | shift, true},
+	{CmdViewUnfold, "]", mod | shift, true},
 	{CmdViewExplorer, "1", alt, false},
 	{CmdViewPalette, "A", mod | shift, false},
 	{CmdGoQuickOpen, "N", mod | shift, false},
@@ -134,6 +148,23 @@ var jetbrainsBindings = []Binding{
 	{CmdViewMenu, key.NameF10, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
+}
+
+// jetbrainsAddNext is "Add selection for next occurrence": Alt+J, and Ctrl+G
+// on macOS, where Option+J types a character.
+func jetbrainsAddNext() Binding {
+	if runtime.GOOS == "darwin" {
+		return Binding{CmdEditAddNextOccurrence, "G", ctrl, false}
+	}
+	return Binding{CmdEditAddNextOccurrence, "J", alt, false}
+}
+
+// chordHints are the second keys of commands that are a chord (Ctrl+K, then
+// the key), which the editor handles itself. The key map has no chords, so
+// they are only shown in menus and the palette.
+var chordHints = map[Command]key.Name{
+	CmdViewFoldAll:   "0",
+	CmdViewUnfoldAll: "J",
 }
 
 // Keymap maps keys to commands. The zero value has no bindings.
@@ -240,6 +271,10 @@ func (k *Keymap) Keys(c Command) []Binding {
 func (k *Keymap) Shortcut(c Command) string {
 	if bs := k.Keys(c); len(bs) > 0 {
 		return FormatKey(bs[0].Name, bs[0].Modifiers, runtime.GOOS == "darwin")
+	}
+	if second, ok := chordHints[c]; ok {
+		mac := runtime.GOOS == "darwin"
+		return FormatKey("K", key.ModShortcut, mac) + " " + FormatKey(second, key.ModShortcut, mac)
 	}
 	return ""
 }
@@ -377,7 +412,9 @@ preset = "vscode"
 # problems.prev, file.new, file.open, file.openFolder, file.save,
 # file.saveAs, file.saveAll, file.close, file.closeAll, view.explorer,
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
-# view.menu, go.quickOpen, go.line, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
+# view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
+# edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
+# edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap
 `
 
