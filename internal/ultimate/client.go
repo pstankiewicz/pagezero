@@ -63,6 +63,10 @@ type Client struct {
 	password string
 	timeout  time.Duration
 	hc       *http.Client
+
+	// poll is the pause between two reads of the screen while waiting for
+	// the READY prompt; prompt bounds each such wait. Tests shorten both.
+	poll, prompt time.Duration
 }
 
 // New checks cfg and returns a client.
@@ -93,6 +97,8 @@ func New(cfg Config) (*Client, error) {
 		base:     "http://" + addr,
 		password: cfg.Password,
 		timeout:  to,
+		poll:     250 * time.Millisecond,
+		prompt:   20 * time.Second,
 		hc: &http.Client{
 			Transport:     tr,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -152,8 +158,10 @@ func KindOf(name string) (Kind, error) {
 }
 
 // Run sends data, the content of the file name, to the device: a PRG or a
-// cartridge is started, a disk image is mounted in drive A and the machine is
-// reset (type LOAD"*",8,1 to start from it). It returns the kind it sent.
+// cartridge is started; a disk image is mounted in drive A, the machine is
+// reset and LOAD"*",8,1 and RUN are typed in (see bootDisk). When the disk
+// is mounted and the machine reset but the typing failed (ErrNoPrompt, or a
+// call error), the kind is still KindDisk. It returns the kind it sent.
 func (c *Client) Run(ctx context.Context, name string, data []byte) (Kind, error) {
 	k, err := KindOf(name)
 	if err != nil {
@@ -164,14 +172,14 @@ func (c *Client) Run(ctx context.Context, name string, data []byte) (Kind, error
 	}
 	switch k {
 	case KindPRG:
-		_, err = c.do(ctx, http.MethodPost, "/v1/runners:run_prg", nil, data, "application/octet-stream")
+		_, err = c.upload(ctx, "/v1/runners:run_prg", nil, name, data)
 	case KindCRT:
-		_, err = c.do(ctx, http.MethodPost, "/v1/runners:run_crt", nil, data, "application/octet-stream")
+		_, err = c.upload(ctx, "/v1/runners:run_crt", nil, name, data)
 	case KindDisk:
 		typ := strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
 		q := url.Values{"type": {typ}, "mode": {"readonly"}}
-		if _, err = c.do(ctx, http.MethodPost, "/v1/drives/a:mount", q, data, "application/octet-stream"); err == nil {
-			_, err = c.do(ctx, http.MethodPut, "/v1/machine:reset", nil, nil, "")
+		if _, err = c.upload(ctx, "/v1/drives/a:mount", q, name, data); err == nil {
+			err = c.bootDisk(ctx)
 		}
 	}
 	return k, err

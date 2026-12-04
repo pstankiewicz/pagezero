@@ -35,7 +35,7 @@ func TestUltimateMessages(t *testing.T) {
 			}
 		}
 		for _, e := range []error{ultimate.ErrUnauth, ultimate.ErrTimeout, ultimate.ErrTooLarge, ultimate.ErrBadFile,
-			ultimate.ErrRedirected, ultimate.ErrBigAnswer, ultimate.ErrNoAddress, fmt.Errorf("wrapped: %w", ultimate.ErrUnauth)} {
+			ultimate.ErrRedirected, ultimate.ErrBigAnswer, ultimate.ErrNoAddress, ultimate.ErrNoPrompt, fmt.Errorf("wrapped: %w", ultimate.ErrUnauth)} {
 			if got := s.ultimateErr(e); got == "" || strings.HasPrefix(got, "ultimate_err_") || strings.HasPrefix(got, "ultimate:") {
 				t.Errorf("%s %v: %q", lang, e, got)
 			}

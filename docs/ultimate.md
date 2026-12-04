@@ -32,33 +32,85 @@ and run the device without one on a network you trust.
 
 What is sent follows the build output: `.prg` is started with `run_prg`;
 `.crt` with `run_crt`; a disk image (`.d64`, `.g64`, `.d71`, `.g71`, `.d81`;
-the disk target of a project builds `.d64`) is mounted in drive A and the
-machine is reset. Starting a program from the mounted disk is up to the user
-(`LOAD"*",8,1`): the firmware has no call that types into the machine, and
-PageZero does not guess boot timing.
+the disk target of a project builds `.d64`) is mounted in drive A, the
+machine is reset and `LOAD"*",8,1` and `RUN` are typed in (see "Disk images").
 
 ## Endpoints
 
-| Call | Used for | Source |
+Source: the official "REST API Calls" page,
+<https://1541u-documentation.readthedocs.io/en/latest/api/api_calls.html>
+(read on 2026-12-04; the page describes firmware 3.11 and later). Section
+names below are the headings of that page.
+
+| Call | Used for | What the page says |
 | --- | --- | --- |
-| `GET /v1/version` | connection check | Ultimate REST API documentation (firmware 3.x), from memory |
-| `POST /v1/runners:run_prg`, body = the file | run a PRG | same; the raw body (not multipart) is an assumption |
-| `POST /v1/runners:run_crt`, body = the file | run a cartridge | same; raw body is an assumption |
-| `POST /v1/drives/a:mount?type=d64&mode=readonly`, body = the image | mount an image | same; upload form is an assumption |
-| `PUT /v1/machine:reset` | reset after mounting | same |
+| `GET /v1/version` (About) | connection check | Returns `{"version": "0.1", "errors": []}`. |
+| `POST /v1/runners:run_prg` (Runners) | run a PRG | "The machine resets, and loads the attached program into memory using DMA. Then it automatically runs the program." The program is "attached as a file to the request". |
+| `POST /v1/runners:run_crt` (Runners) | run a cartridge | "This command starts a supplied cartridge file. The 'crt' file is attached to the POST request." |
+| `POST /v1/drives/a:mount?type=d64&mode=readonly` (Floppy Drives) | mount an image | Image "sent along as an attachment"; optional `type` (`d64`, `g64`, `d71`, `g71`, `d81`) and `mode` (`readwrite`, `readonly`, `unlinked`); without `type` the file name in the Content-Disposition is used. |
+| `PUT /v1/machine:reset` (Machine) | reset after mounting | "Sends a reset to the machine. The current configuration is not changed." |
+| `PUT /v1/machine:writemem?address=<hex>&data=<hex>` (Machine) | type into the keyboard buffer, set the marker | Writes through DMA; address and data in hexadecimal; "The maximum number of bytes written with this method is 128." |
+| `GET /v1/machine:readmem?address=<hex>&length=<n>` (Machine) | read screen RAM and the key count | DMA read, "returns the result as a binary attachment"; `length` 1 to 65536, default 256, may not pass $FFFF. |
+
+Other facts taken from the page and how the client follows them:
+
+- Verbs: PUT takes a file that is already on the device, POST takes a file
+  attached to the request. PageZero only uses POST for files, so nothing
+  has to exist on the device.
+- Answers are JSON with an `errors` list of strings (readmem is binary).
+  The client treats a non-2xx status or a non-empty `errors` list as a
+  failure and shows the first entries, cleaned.
+- Password (firmware 3.12 and later): header `X-Password: <password>` on
+  every request; a missing or wrong one gives `403 Forbidden`, which the
+  client reports as a refused password. Sending the header to a device
+  without a password is allowed, but PageZero sends it only when a password
+  is set.
+- Firmware: the API starts at 3.11, the password at 3.12. `GET /v1/info`
+  (firmware version, product) exists but is not used.
+- The page does not say how "attached" is encoded. The client sends
+  `multipart/form-data` with one part (`name="file"`, `filename=<base name>`,
+  `application/octet-stream`), because the mount call mentions the file name
+  in the "Content-Deposition" (sic) of the upload, which only a multipart
+  part has. A raw body is not used. The page does not name the form field;
+  `file` is a guess that works if the firmware takes the first part. If a
+  device refuses uploads, this is the first thing to check, in
+  `Client.upload` (`internal/ultimate/boot.go`).
 
 **Verified only against a fake server** (`httptest`, see
-`internal/ultimate/ultimate_test.go`): method, path, query, body, headers and
-the handling of errors. None of the endpoints, nor the exact form of the
-upload (raw body versus multipart, query parameters of the mount call), has
-been tried on a real device. The firmware documents these calls with a file
-given either as an attachment or as a path on the device; if a device
-rejects the raw body, the fix is in `Client.Run`. The opt-in test
-`TestRealDevice` (set `PAGEZERO_ULTIMATE_HOST`, optionally
-`PAGEZERO_ULTIMATE_PASSWORD`) calls only `/v1/version`.
+`internal/ultimate/ultimate_test.go` and `boot_test.go`): none of this has
+been tried on a real device. The opt-in test `TestRealDevice` (set
+`PAGEZERO_ULTIMATE_HOST`, optionally `PAGEZERO_ULTIMATE_PASSWORD`) calls only
+`/v1/version`.
 
-An answer counts as a failure when the status is not 2xx or when its JSON
-`errors` list is not empty. 401 and 403 are reported as a refused password.
+## Disk images
+
+The page documents no runner for disk images (the runners are `sidplay`,
+`modplay`, `load_prg`, `run_prg` and `run_crt`). `POST /v1/machine:input`
+types keys, but it is Ultimate 64 only and does not exist on the U2+. So the
+client does what a user would do, with the documented memory calls only:
+
+1. Mount the image in drive A (readonly).
+2. Write one marker byte ($AA) to the first screen cell ($0400), then reset.
+   The KERNAL clears the screen when it starts, so the marker going away
+   shows that the reset happened and that a "READY." found afterwards is the
+   new one.
+3. Read screen RAM (1000 bytes at $0400) every 250 ms, for at most 20 s,
+   until it shows "READY." (screen codes) and the marker is gone.
+4. Type `LOAD"*",8,1` and RETURN into the KERNAL keyboard buffer: the
+   characters at $0277, then the count at $00C6. The buffer holds 10
+   characters, so the text goes in pieces (`LOAD"*",8,` then `1`+RETURN).
+   After each piece the client reads $00C6 every 250 ms (at most 20 s)
+   until it is 0.
+5. Read the screen again until "READY." is on it twice (the LOAD finished or
+   failed), then type `RUN` and RETURN the same way.
+
+The buffer address, the count address and the size of the buffer are C64
+KERNAL facts, not part of the API page. The waits sleep between reads and end
+on cancel (Stop) or on the time limits; nothing polls outside a send. If the
+prompt never shows up the disk stays mounted, nothing is typed and the status
+says so (`ErrNoPrompt`). Limits: drive A must be device 8 (the default);
+`LOAD"*"` takes the first file of the disk; a program that does not start
+with `RUN` (for example one that needs `SYS`) has to be started by hand.
 
 ## Safety
 
@@ -70,7 +122,7 @@ An answer counts as a failure when the status is not 2xx or when its JSON
   name resolves to is checked again when connecting.
 - Plain HTTP only, no proxy, redirects are not followed (a 3xx is an error),
   no keep-alive.
-- Time: one timeout per request; cancelling stops the call at once.
+- Time: one timeout per request, plus the two bounded waits of the disk start (20 s each); cancelling stops at once.
 - Size: at most 4 MiB is sent; at most 64 KiB is read back; text from the
   device is reduced to printable ASCII and cut before it is shown.
 - Nothing runs in the background: the IDE does not poll the device.

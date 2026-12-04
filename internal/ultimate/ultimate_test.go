@@ -81,47 +81,6 @@ func TestNoPasswordNoHeader(t *testing.T) {
 	}
 }
 
-func TestRunPRG(t *testing.T) {
-	f, c := newFake(t, nil)
-	data := []byte{1, 8, 0xde, 0xad}
-	k, err := c.Run(context.Background(), "out/Game.PRG", data)
-	if err != nil || k != KindPRG {
-		t.Fatal(k, err)
-	}
-	r := f.got()
-	if len(r) != 1 || r[0].Method != "POST" || r[0].Path != "/v1/runners:run_prg" || r[0].Type != "application/octet-stream" ||
-		string(r[0].Body) != string(data) || r[0].Password != "secret" {
-		t.Fatalf("%+v", r)
-	}
-}
-
-func TestRunCRT(t *testing.T) {
-	f, c := newFake(t, nil)
-	if k, err := c.Run(context.Background(), "a.crt", []byte("CRT")); err != nil || k != KindCRT {
-		t.Fatal(k, err)
-	}
-	if r := f.got(); len(r) != 1 || r[0].Path != "/v1/runners:run_crt" || r[0].Method != "POST" {
-		t.Fatalf("%+v", r)
-	}
-}
-
-func TestRunDisk(t *testing.T) {
-	f, c := newFake(t, nil)
-	if k, err := c.Run(context.Background(), "a.d64", []byte("DISK")); err != nil || k != KindDisk {
-		t.Fatal(k, err)
-	}
-	r := f.got()
-	if len(r) != 2 {
-		t.Fatalf("%+v", r)
-	}
-	if r[0].Method != "POST" || r[0].Path != "/v1/drives/a:mount" || r[0].Query != "mode=readonly&type=d64" || string(r[0].Body) != "DISK" {
-		t.Fatalf("mount %+v", r[0])
-	}
-	if r[1].Method != "PUT" || r[1].Path != "/v1/machine:reset" {
-		t.Fatalf("reset %+v", r[1])
-	}
-}
-
 func TestRunDiskMountFailsNoReset(t *testing.T) {
 	f, c := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)

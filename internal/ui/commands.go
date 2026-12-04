@@ -312,6 +312,8 @@ func (s *state) ultimateErr(err error) string {
 		return s.tr.T("ultimate_err_redirect")
 	case errors.Is(err, ultimate.ErrBigAnswer):
 		return s.tr.T("ultimate_err_big_answer")
+	case errors.Is(err, ultimate.ErrNoPrompt):
+		return s.tr.T("ultimate_err_no_prompt")
 	case errors.Is(err, ultimate.ErrNoAddress):
 		return s.tr.T("ultimate_err_no_address")
 	}
