@@ -1,0 +1,25 @@
+; 64tass Turbo Assembler Macro V1.60 listing file (synthetic, see README.md)
+;Line	;Offset	;Hex		;Source
+
+:1	;******  Processing input file: main.asm
+
+5	>0801	15 08 e8 07		.word  (+), 2024
+6	>0805	9e 20 32 30		.null $9e, format(" %d ", prog8_entrypoint), $3a, $8f, " prog8"
+	>0809	37 31 20 3a 8f 20 50 52 4f 47 38 00
+7	>0815	00 00		+	.word  0
+8	.0817			prog8_entrypoint
+9	.0817	d8			cld
+10	.0818	4c 1b 08		jmp  p8b_main.p8s_start
+12	.081b			p8b_main
+14	.081b			p8s_start
+16	.081b	a9 26			lda  #<p8_string_1
+17	.081d	a0 08			ldy  #>p8_string_1
+18	.081f	20 29 08		jsr  p8b_txt.p8s_print
+20	.0822	ee 20 d0		inc $d020
+22	.0825	60			rts
+24	>0826	48 49 00	p8_string_1	.text "hi", $00
+26	.0829			p8b_txt
+27	.0829			p8s_print
+28	.0829	60			rts
+
+;******  End of listing

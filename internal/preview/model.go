@@ -96,6 +96,9 @@ type Listing struct {
 	Diags     []string
 	Errors    int // number of errors among all diagnostics
 	Truncated bool
+	// Funcs are the functions of a compiled listing (C), for the comparison
+	// of compilers; nil for the other providers.
+	Funcs []FuncStat
 
 	byLine map[SrcLine][]int
 }

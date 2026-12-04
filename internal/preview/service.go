@@ -85,6 +85,20 @@ func (s *Service) ProviderFor(path string) Provider {
 	return nil
 }
 
+// AutoBuilds reports whether an edit of the file starts a build by itself:
+// true for the built-in providers (and for a file nobody handles, which
+// gets its "no preview" outcome at once), and for an external provider only
+// in a trusted folder. Otherwise the owner waits for Refresh.
+func (s *Service) AutoBuilds(path string) bool {
+	p := s.ProviderFor(path)
+	if p == nil || !p.External() {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.trusted
+}
+
 // SetVisible shows or hides the panel. Hiding stops everything and drops the
 // outcome.
 func (s *Service) SetVisible(v bool) {

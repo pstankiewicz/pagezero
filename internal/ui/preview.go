@@ -24,9 +24,12 @@ import (
 
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
 	"pagezero/internal/machine"
 	"pagezero/internal/preview"
 	"pagezero/internal/problems"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
 )
@@ -71,6 +74,68 @@ type previewPanel struct {
 	clickAddr bool
 	clickMod  key.Modifiers
 	pendClick bool
+
+	// noBadlines is the raster mode: false counts the lines of the display
+	// window (one in 8 is a badline), true those outside it.
+	noBadlines bool
+	// waiting: the file has an external provider in a folder that is not
+	// trusted, and nobody pressed Refresh yet. stale: the text changed since
+	// the listing shown was built.
+	waiting, stale bool
+	// The compiler comparison of a C file (see preview.Differ). While cmp is
+	// set the panel shows its table instead of the listing.
+	cmp     bool
+	differ  *preview.Differ
+	cmpOut  preview.DiffOutcome
+	cmpHave bool
+	// The header buttons of the last frame and the one that was clicked.
+	btns    []previewBtn
+	pendBtn int // a previewBtn id, 0: none
+}
+
+// previewBtn is a clickable text of the header; x0 and x1 are pixels.
+type previewBtn struct{ id, x0, x1 int }
+
+// The ids of the header buttons.
+const (
+	btnRefresh = iota + 1
+	btnCompare
+	btnBadlines
+)
+
+// previewTools gives the external providers the programs of the user's
+// settings. Its functions run on the build goroutine: they read the settings
+// file and touch no UI state.
+func (s *state) previewTools() preview.ToolSource {
+	load := s.lsp.load
+	settingsNow := func() (settings.Settings, bool) {
+		if load == nil {
+			return settings.Settings{}, false
+		}
+		set, err := load()
+		return set, err == nil
+	}
+	return preview.ToolSource{
+		Programs: func() toolchain.Programs {
+			if set, ok := settingsNow(); ok {
+				return pzbuild.ResolvePrograms(set)
+			}
+			return toolchain.Programs{}
+		},
+		Prog8: func() (toolchain.Prog8Tools, string) {
+			set, ok := settingsNow()
+			if !ok {
+				return toolchain.Prog8Tools{}, "no settings"
+			}
+			// The project's own prog8c jar is not used here: the target is
+			// empty, so the programs come from the settings only.
+			tools, problem := pzbuild.ResolveProg8(set, nil, &project.Target{})
+			if problem != nil {
+				return tools, problem.Message
+			}
+			return tools, ""
+		},
+	}
 }
 
 func (s *state) togglePreview() {
@@ -80,12 +145,14 @@ func (s *state) togglePreview() {
 		if p.svc != nil {
 			p.svc.SetVisible(false)
 		}
-		p.have = false
+		s.previewStopCompare()
+		p.have, p.waiting, p.stale = false, false, false
 		s.focus = true
 		return
 	}
 	if p.svc == nil {
-		p.svc = preview.NewService(preview.Config{Providers: preview.Builtin(), Wake: s.wake})
+		providers := append(preview.Builtin(), preview.External(s.previewTools())...)
+		p.svc = preview.NewService(preview.Config{Providers: providers, Wake: s.wake})
 		p.iter.SingleLine = true
 		p.iter.Filter = "0123456789"
 		p.iter.SetText("1")
@@ -174,7 +241,108 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 		Files:   overlaySource{mem: mem, disk: disk},
 		Machine: machine.Default(),
 		Dialect: dialect,
+		Options: s.previewOptions(od, entry),
 	}
+}
+
+// previewOptions are the options of a request for the providers that start a
+// compiler: the project folder, and what the target that owns the file says
+// about the compiler, the optimisation, the header folders and the Prog8
+// switches. A project file never names a program, only these choices.
+func (s *state) previewOptions(od *openDoc, entry string) map[string]string {
+	ext := strings.ToLower(filepath.Ext(entry))
+	if ext != ".c" && ext != ".p8" {
+		return nil
+	}
+	opts := map[string]string{}
+	var t *project.Target
+	if p := s.ws.Project; p != nil && od.doc.Path != "" {
+		opts["root"] = p.Root
+		if _, inside := p.Rel(od.doc.Path); inside {
+			if tt, ok := p.Target(ide.PickTarget(p, od.doc.Path)); ok {
+				t = tt
+			}
+		}
+	}
+	compiler := ""
+	if t != nil {
+		if t.Compiler != "" && t.Compiler != "auto" {
+			compiler = t.Compiler
+		}
+		opts["optimize"] = t.Optimize
+		opts["include"] = strings.Join(t.IncludeDirs, "\n")
+		opts["prog8_args"] = strings.Join(t.Prog8Args, "\n")
+	}
+	if compiler == "" && s.lsp.load != nil {
+		if set, err := s.lsp.load(); err == nil && set.Tools.DefaultCompiler != "auto" {
+			compiler = set.Tools.DefaultCompiler
+		}
+	}
+	if compiler != "" {
+		opts["compiler"] = compiler
+	}
+	return opts
+}
+
+// previewIsC reports whether the entry is a C file, the only kind the
+// compiler comparison works for.
+func previewIsC(entry string) bool { return strings.EqualFold(filepath.Ext(entry), ".c") }
+
+// previewRefresh builds the listing now, with the external compiler if the
+// file has one; with the comparison on, it runs again too.
+func (s *state) previewRefresh() {
+	p := &s.prev
+	od := s.cur
+	if od == nil || p.svc == nil {
+		return
+	}
+	entry := s.previewEntry(od)
+	if entry == "" {
+		return
+	}
+	req := s.previewRequest(od, entry)
+	p.waiting, p.stale, p.have = false, false, false
+	p.svc.Refresh(req)
+	if p.cmp {
+		s.previewStartCompare(req)
+	}
+}
+
+func (s *state) previewStartCompare(req preview.Request) {
+	p := &s.prev
+	if p.differ == nil {
+		p.differ = preview.NewDiffer(preview.C{Tools: s.previewTools()}, s.wake)
+	}
+	p.cmpHave = false
+	p.differ.Start(req, nil)
+}
+
+// previewToggleCompare switches between the listing and the table of the
+// compilers; turning it on starts the compilers.
+func (s *state) previewToggleCompare() {
+	p := &s.prev
+	od := s.cur
+	if p.cmp {
+		s.previewStopCompare()
+		return
+	}
+	if od == nil || !previewIsC(s.previewEntry(od)) {
+		s.status = s.tr.T("preview_cmp_only_c")
+		return
+	}
+	p.cmp = true
+	p.top = 0
+	s.previewStartCompare(s.previewRequest(od, s.previewEntry(od)))
+}
+
+// previewStopCompare leaves the comparison and stops the compilers.
+func (s *state) previewStopCompare() {
+	p := &s.prev
+	p.cmp, p.cmpHave = false, false
+	if p.differ != nil {
+		p.differ.Stop()
+	}
+	p.top = 0
 }
 
 // previewSync runs once per frame while the panel is visible: it takes a
@@ -187,8 +355,15 @@ func (s *state) previewSync() {
 	if o, ok := p.svc.Take(); ok {
 		p.out, p.have = o, true
 		p.entry = o.Entry
+		p.waiting, p.stale = false, false
 		p.caretLine = -1 // reveal the caret line in the new listing
 		p.top = min(p.top, max(p.rows()-previewRows, 0))
+	}
+	if p.differ != nil {
+		if o, ok := p.differ.Take(); ok && p.cmp {
+			p.cmpOut, p.cmpHave = o, true
+			p.top = min(p.top, max(p.rows()-previewRows, 0))
+		}
 	}
 	od := s.cur
 	if od == nil {
@@ -203,12 +378,21 @@ func (s *state) previewSync() {
 		changedFile := od != p.seenDoc
 		p.seenDoc, p.seenVer = od, ver
 		req := s.previewRequest(od, entry)
-		if changedFile {
-			p.have = false
+		auto := p.svc.AutoBuilds(entry)
+		switch {
+		case changedFile:
+			p.have, p.stale = false, false
 			p.selA, p.selB = -1, -1
-			p.svc.Refresh(req)
-		} else {
+			s.previewStopCompare()
+			// A compiler runs on demand until the folder is trusted.
+			p.waiting = !auto
+			if auto {
+				p.svc.Refresh(req)
+			}
+		case auto:
 			p.svc.Changed(req)
+		default:
+			p.stale = p.have
 		}
 	}
 	line, _ := s.ed.Caret()
@@ -233,6 +417,12 @@ func (p *previewPanel) listing() *preview.Listing {
 }
 
 func (p *previewPanel) rows() int {
+	if p.cmp {
+		if p.cmpHave {
+			return len(p.cmpOut.Table.Rows) + 1 // and the total
+		}
+		return 0
+	}
 	if l := p.listing(); l != nil {
 		return len(l.Rows)
 	}
@@ -242,7 +432,17 @@ func (p *previewPanel) rows() int {
 // afterPreview carries out a click made while the panel was laid out.
 func (s *state) afterPreview() {
 	p := &s.prev
-	if !p.pendClick {
+	switch b := p.pendBtn; b {
+	case btnRefresh:
+		s.previewRefresh()
+	case btnCompare:
+		s.previewToggleCompare()
+	case btnBadlines:
+		p.noBadlines = !p.noBadlines
+	}
+	p.pendBtn = 0
+	if !p.pendClick || p.cmp {
+		p.pendClick = false
 		return
 	}
 	p.pendClick = false
@@ -358,6 +558,15 @@ func (p *previewPanel) update(gtx layout.Context) {
 		}
 		switch pe.Kind {
 		case pointer.Press:
+			if pe.Buttons == pointer.ButtonPrimary && p.rowH > 0 && pe.Position.Y < float32(p.rowH) {
+				x := pe.Position.Round().X
+				for _, b := range p.btns {
+					if x >= b.x0 && x < b.x1 {
+						p.pendBtn = b.id
+					}
+				}
+				continue
+			}
 			if pe.Buttons != pointer.ButtonPrimary || p.rowH == 0 || pe.Position.Y < float32(p.headerH) {
 				continue
 			}
@@ -413,8 +622,49 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	// Header, first line: the title and the state of the build.
 	title := s.tr.T("preview_title")
 	text(pad, 0, 8*p.cw, title, plain, false)
+	// The buttons sit at the right end of the line.
+	entry := ""
+	if s.cur != nil {
+		entry = s.previewEntry(s.cur)
+	}
+	var labels []previewBtn // x0 and x1 are filled in below
+	var texts []string
+	add := func(id int, label string) {
+		labels = append(labels, previewBtn{id: id})
+		texts = append(texts, "["+label+"]")
+	}
+	if pr := p.svc.ProviderFor(entry); pr != nil && pr.External() {
+		add(btnRefresh, s.tr.T("preview_btn_refresh"))
+	}
+	if previewIsC(entry) {
+		add(btnCompare, s.tr.T("preview_btn_compare"))
+	}
+	if p.noBadlines {
+		add(btnBadlines, s.tr.T("preview_badlines_off"))
+	} else {
+		add(btnBadlines, s.tr.T("preview_badlines_on"))
+	}
+	p.btns = p.btns[:0]
+	bx := size.X - pad
+	for i := len(labels) - 1; i >= 0; i-- {
+		w := len([]rune(texts[i])) * p.cw
+		bx -= w
+		labels[i].x0, labels[i].x1 = bx, bx+w
+		p.btns = append(p.btns, labels[i])
+		c := dim
+		if labels[i].id == btnCompare && p.cmp {
+			c = plain
+		}
+		text(bx, 0, w, texts[i], c, true)
+		bx -= p.cw
+	}
 	msg, mc := s.previewStatus()
-	text(pad+8*p.cw, 0, size.X-2*pad-8*p.cw, msg, mc, false)
+	text(pad+8*p.cw, 0, bx-pad-8*p.cw, msg, mc, false)
+
+	if p.cmp {
+		s.layoutCompare(gtx, size, text)
+		return layout.Dimensions{Size: size}
+	}
 
 	l := p.listing()
 	if l == nil {
@@ -435,11 +685,15 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		if sum.Instrs > 0 {
 			x := pad + 29*p.cw
 			iters := p.iterations()
+			mode := preview.BadlinesDisplay
+			if p.noBadlines {
+				mode = preview.BadlinesOff
+			}
 			for _, t := range []struct {
 				name string
 				t    machine.Timing
 			}{{"PAL", machine.C64.PAL}, {"NTSC", machine.C64.NTSC}} {
-				b := preview.RasterBudget(sum, iters, t.t, preview.BadlinesDisplay)
+				b := preview.RasterBudget(sum, iters, t.t, mode)
 				rl := s.tr.TF("preview_raster", map[string]any{
 					"Iter": iters, "Timing": t.name,
 					"Min": strconv.FormatFloat(b.MinLines, 'f', 1, 64), "Max": strconv.FormatFloat(b.MaxLines, 'f', 1, 64),
@@ -529,11 +783,33 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 	p := &s.prev
 	st := view.DefaultStyle
 	dim, errc := st.GutterText, st.Kinds[syntax.Error]
+	if p.cmp {
+		switch {
+		case !p.cmpHave:
+			return s.tr.T("preview_cmp_running"), dim
+		case p.cmpOut.Err != nil:
+			return s.tr.TF("preview_error", map[string]any{"Err": pvLine(p.cmpOut.Err.Error())}), errc
+		}
+		return s.tr.TF("preview_cmp_stats", map[string]any{"File": p.cmpOut.Entry, "Ms": p.cmpOut.Elapsed.Milliseconds()}), dim
+	}
 	switch {
 	case s.cur == nil || s.previewEntry(s.cur) == "":
 		return s.tr.T("preview_none"), dim
+	case p.waiting:
+		return s.tr.T("preview_press_refresh"), dim
 	case !p.have:
 		return s.tr.T("preview_building"), dim
+	case errors.Is(p.out.Err, preview.ErrNoTool):
+		var mt *preview.MissingTool
+		tool := ""
+		if errors.As(p.out.Err, &mt) {
+			tool = mt.Tool
+		}
+		return s.tr.TF("preview_no_tool", map[string]any{"Tool": tool}), errc
+	case errors.Is(p.out.Err, toolchain.ErrTimeout):
+		return s.tr.T("preview_timeout"), errc
+	case errors.Is(p.out.Err, preview.ErrNoProgram):
+		return s.tr.T("preview_no_program"), errc
 	case errors.Is(p.out.Err, preview.ErrTooLarge):
 		return s.tr.T("preview_too_big"), dim
 	case errors.Is(p.out.Err, preview.ErrNoProvider):
@@ -547,6 +823,9 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 	}
 	if len(l.Rows) == 0 {
 		return s.tr.T("preview_empty"), dim
+	}
+	if p.stale {
+		return s.tr.T("preview_stale"), dim
 	}
 	m := s.tr.TF("preview_stats", map[string]any{"File": p.entry, "Rows": len(l.Rows), "Ms": p.out.Elapsed.Milliseconds()})
 	if l.Truncated {

@@ -50,8 +50,17 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     the C and Prog8 templates need the compilers and were not built here;
   - the 6502 panel (`internal/preview`, View > Toggle 6502 Preview): done for
     assembler (zpasm), BASIC V2 and `.sbas`, with selection sums, the raster
-    budget and two-way line sync. The C and Prog8 providers are pending (the
-    `Provider` interface is ready). It shares the gutter's live cap
+    budget and two-way line sync. Branch `f3-c-preview` adds the C
+    (cc65, llvm-mos, oscar64) and Prog8 providers (`preview.C`, `preview.Prog8`,
+    run in a temp dir from the settings' programs, on demand with the Refresh
+    button until a trusted-folder notion exists), the compiler comparison
+    table (Compare button, `preview.Differ`) and the badlines toggle. The rows
+    are the disassembly of the linked program restricted to the file's
+    functions, mapped to lines by the debug files (the `-S` text is not
+    parsed). Only cc65 was run for real
+    (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`);
+    llvm-mos, oscar64 and prog8c are tested with fakes and synthetic fixtures
+    (`internal/preview/testdata/README.md`). It shares the gutter's live cap
     (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
     view" over it;
   - the zpasm gutter (`internal/gutter`, see `docs/zpasm.md`, "Gutter"): done.
