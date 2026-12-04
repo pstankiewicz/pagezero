@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadMissingGivesDefaults(t *testing.T) {
@@ -196,6 +197,24 @@ func TestDebugMeasureCalls(t *testing.T) {
 	for _, src := range []string{"[debug]\nmeasure_calls = 1001\n", "[debug]\nmeasure_calls = -1\n"} {
 		if _, _, err := Parse([]byte(src)); err == nil {
 			t.Errorf("accepted %q", src)
+		}
+	}
+}
+
+func TestLSPSettings(t *testing.T) {
+	s, unknown, err := Parse([]byte("[tools]\nclangd = \"/usr/bin/clangd\"\n[lsp]\nidle_seconds = 5\nflags_in_project = true\n"))
+	if err != nil || len(unknown) != 0 {
+		t.Fatalf("err=%v unknown=%v", err, unknown)
+	}
+	if s.Tools.Clangd != "/usr/bin/clangd" || s.LSP.Idle() != 5*time.Second || !s.LSP.FlagsInProject || s.LSP.Disabled {
+		t.Fatalf("%+v %+v", s.Tools, s.LSP)
+	}
+	if d := Default().LSP.Idle(); d != DefaultLSPIdleSeconds*time.Second {
+		t.Fatalf("default idle %v", d)
+	}
+	for _, bad := range []string{"[lsp]\nidle_seconds = -1\n", "[lsp]\nidle_seconds = 999999\n", "[tools]\nclangd = \"a\\nb\"\n"} {
+		if _, _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("accepted %q", bad)
 		}
 	}
 }

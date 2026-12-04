@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -55,6 +56,9 @@ type Tools struct {
 	// sibling (mos-c64-clang++) is looked up next to it.
 	LLVMMOS string `toml:"llvm_mos"`
 	Dasm    string `toml:"dasm"`
+	// Clangd is the clangd language server used for C completion and
+	// diagnostics; empty means "clangd" in PATH.
+	Clangd string `toml:"clangd"`
 	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
 	// launcher; empty means "prog8c" in PATH.
 	Prog8c string `toml:"prog8c"`
@@ -125,6 +129,33 @@ type Editor struct {
 	AsmInfo bool `toml:"asm_info"`
 }
 
+// LSP holds how the C language server (clangd) is used. It is on whenever
+// clangd is configured or found in PATH.
+type LSP struct {
+	// Disabled turns the language server off.
+	Disabled bool `toml:"disabled"`
+	// IdleSeconds is how long clangd is kept after the last C file closed;
+	// 0 means the default (60).
+	IdleSeconds int `toml:"idle_seconds"`
+	// FlagsInProject writes a compile_flags.txt into the project folder (when
+	// there is none) instead of keeping the flags only in the user's cache.
+	FlagsInProject bool `toml:"flags_in_project"`
+}
+
+// Limits of LSP.IdleSeconds.
+const (
+	DefaultLSPIdleSeconds = 60
+	MaxLSPIdleSeconds     = 24 * 3600
+)
+
+// Idle returns how long to keep the language server without C files.
+func (l LSP) Idle() time.Duration {
+	if l.IdleSeconds <= 0 {
+		return DefaultLSPIdleSeconds * time.Second
+	}
+	return time.Duration(min(l.IdleSeconds, MaxLSPIdleSeconds)) * time.Second
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
@@ -132,6 +163,7 @@ type Settings struct {
 	Emulator Emulator `toml:"emulator"`
 	Debug    Debug    `toml:"debug"`
 	Editor   Editor   `toml:"editor"`
+	LSP      LSP      `toml:"lsp"`
 	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
 	Vice map[string]string `toml:"vice"`
 }
@@ -218,6 +250,9 @@ func (s Settings) Validate() error {
 	default:
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
 	}
+	if n := s.LSP.IdleSeconds; n < 0 || n > MaxLSPIdleSeconds {
+		return fmt.Errorf("settings: lsp.idle_seconds %d must be between 0 and %d", n, MaxLSPIdleSeconds)
+	}
 	if n := s.Debug.MeasureCalls; n < 0 || n > MaxMeasureCalls {
 		return fmt.Errorf("settings: debug.measure_calls %d must be between 0 and %d", n, MaxMeasureCalls)
 	}
@@ -230,7 +265,7 @@ func (s Settings) Validate() error {
 		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c,
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
-		"tools.default_compiler": s.Tools.DefaultCompiler,
+		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

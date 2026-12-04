@@ -20,6 +20,8 @@ const MaxProblems = 2000
 
 // List is the ordered problems and the selection.
 type List struct {
+	base  []Problem // from Set: the last build
+	extra []Problem // from SetExtra: a language server, kept across builds
 	items []Problem
 	sel   int // index of the selected problem, -1 for none
 
@@ -32,11 +34,37 @@ type List struct {
 // New returns an empty list.
 func New() *List { return &List{sel: -1} }
 
-// Set replaces the problems. They are sorted: errors first, then warnings,
-// then infos; inside a severity by file, line and column. The selection is
-// cleared.
+// Set replaces the problems of the last build. They are sorted: errors first,
+// then warnings, then infos; inside a severity by file, line and column. The
+// selection is cleared. The problems of SetExtra stay in the list.
 func (l *List) Set(ps []Problem) {
-	l.items = slices.Clone(ps)
+	l.base = slices.Clone(ps)
+	l.merge()
+	l.sel = -1
+}
+
+// SetExtra replaces a second set of problems that lives next to the build's:
+// the diagnostics of the language server, which change while the user types.
+// Set does not touch them. The selection follows its problem when it is still
+// in the list.
+func (l *List) SetExtra(ps []Problem) {
+	var cur *Problem
+	if l.sel >= 0 && l.sel < len(l.items) {
+		c := l.items[l.sel]
+		cur = &c
+	}
+	l.extra = slices.Clone(ps)
+	l.merge()
+	l.sel = -1
+	if cur != nil {
+		if i := slices.Index(l.items, *cur); i >= 0 {
+			l.sel = i
+		}
+	}
+}
+
+func (l *List) merge() {
+	l.items = append(slices.Clone(l.base), l.extra...)
 	slices.SortStableFunc(l.items, compare)
 	l.Errors, l.Warnings, l.Infos, l.Dropped = 0, 0, 0, 0
 	for _, p := range l.items {
@@ -53,7 +81,6 @@ func (l *List) Set(ps []Problem) {
 		l.Dropped = len(l.items) - MaxProblems
 		l.items = l.items[:MaxProblems]
 	}
-	l.sel = -1
 }
 
 func compare(a, b Problem) int {

@@ -104,6 +104,10 @@ type Editor struct {
 	// cheap and must not block.
 	Info func(line int) InfoCell
 
+	// Squiggles, when set, appends the wavy underlines of a 0-based line to
+	// dst (diagnostics from a language server) and returns it.
+	Squiggles func(line int, dst []Squiggle) []Squiggle
+
 	carets    []cursor // sorted, not overlapping; at least one
 	primary   int      // index of the primary cursor
 	box       *box     // the active column selection, if any
@@ -126,6 +130,9 @@ type Editor struct {
 	reveal                                   bool // scroll to the caret at the next layout
 
 	events []any
+
+	sq  []Squiggle  // scratch for Squiggles
+	cmp *completion // the completion popup, nil when closed
 
 	// Scratch buffers reused every frame.
 	line   []byte
@@ -488,6 +495,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			pos = t.End
 		}
 		draw(pos, len(e.line), syntax.Plain)
+		if e.Squiggles != nil {
+			e.drawSquiggles(gtx, ln, y, textW)
+		}
 
 		// A collapsed fold shows a marker after the header text.
 		if folded {
@@ -515,6 +525,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 		}
 		tclip.Pop()
+	}
+	if e.cmp != nil {
+		e.refilterCompletion()
+		e.drawCompletion(gtx, tgtx, label, mats[syntax.Plain], gutterMat, textW)
 	}
 	e.mmDraw(gtx)
 	return layout.Dimensions{Size: e.size}

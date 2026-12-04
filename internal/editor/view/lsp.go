@@ -1,0 +1,311 @@
+package view
+
+import (
+	"image"
+	"image/color"
+	"strings"
+	"unicode/utf8"
+
+	"gioui.org/f32"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/widget"
+
+	"pagezero/internal/editor/buffer"
+)
+
+// Squiggle severities, as the owner reports them.
+const (
+	SquiggleError = iota
+	SquiggleWarning
+	SquiggleInfo
+)
+
+// Squiggle is a wavy underline under a part of one line: bytes [Start, End) of
+// the line. End < 0 or past the end of the line means "to the end of the
+// line"; an empty range underlines the character at Start.
+type Squiggle struct {
+	Start, End int
+	Severity   int
+}
+
+var squiggleColors = [...]color.NRGBA{
+	SquiggleError:   rgb(0xe06c75),
+	SquiggleWarning: rgb(0xe5c07b),
+	SquiggleInfo:    rgb(0x61afef),
+}
+
+// drawSquiggles underlines the diagnostics of line ln (drawn at pixel row y).
+// layoutLine must have run for the line.
+func (e *Editor) drawSquiggles(gtx layout.Context, ln, y, textW int) {
+	e.sq = e.Squiggles(ln, e.sq[:0])
+	for _, s := range e.sq {
+		a := min(max(s.Start, 0), len(e.line))
+		b := s.End
+		if b < 0 || b > len(e.line) {
+			b = len(e.line)
+		}
+		c0, c1 := e.colOf[a], e.colOf[max(b, a)]
+		if c1 <= c0 {
+			c1 = c0 + 1
+		}
+		x0 := e.gutterW + int(e.colX(c0))
+		x1 := e.gutterW + int(e.colX(c1))
+		x0, x1 = min(max(x0, e.gutterW), textW), min(max(x1, e.gutterW), textW)
+		if x1 <= x0 {
+			continue
+		}
+		step := max(gtx.Dp(2), 2)
+		amp := float32(max(gtx.Dp(1), 1))
+		base := float32(y + e.lineH - gtx.Dp(2) - 1)
+		var path clip.Path
+		path.Begin(gtx.Ops)
+		path.MoveTo(f32.Pt(float32(x0), base))
+		up := true
+		for x := x0 + step; ; x += step {
+			if x > x1 {
+				x = x1
+			}
+			dy := amp
+			if up {
+				dy = -amp
+			}
+			path.LineTo(f32.Pt(float32(x), base+dy))
+			up = !up
+			if x == x1 {
+				break
+			}
+		}
+		col := squiggleColors[min(max(s.Severity, 0), len(squiggleColors)-1)]
+		paint.FillShape(gtx.Ops, col, clip.Stroke{Path: path.End(), Width: max(float32(gtx.Dp(1)), 1)}.Op())
+	}
+}
+
+// CompleteEvent asks the owner for completions at the caret (Ctrl+Space, or
+// typing a word or '.' or '->'). Auto is true when typing caused it.
+type CompleteEvent struct{ Auto bool }
+
+// CompletionItem is a candidate in the completion popup.
+type CompletionItem struct {
+	Label  string // shown in the list
+	Detail string // shown after the label, dimmed
+	Insert string // inserted in place of the word before the caret
+}
+
+// popupRows is how many candidates the popup shows at once.
+const popupRows = 8
+
+type completion struct {
+	all    []CompletionItem
+	items  []CompletionItem // all, filtered by what was typed after the anchor
+	sel    int
+	top    int
+	anchor int // byte offset where the word being completed starts
+	typed  string
+	built  bool
+}
+
+// ShowCompletion opens the popup with items for the word that starts at byte
+// offset anchor and ends at the caret. Items that do not start with that word
+// (ignoring case) are left out; with none left the popup stays closed.
+func (e *Editor) ShowCompletion(items []CompletionItem, anchor int) {
+	if len(e.carets) != 1 || anchor < 0 || anchor > e.CaretOffset() {
+		return
+	}
+	e.cmp = &completion{all: items, anchor: anchor}
+	e.refilterCompletion()
+}
+
+// CloseCompletion closes the popup.
+func (e *Editor) CloseCompletion() { e.cmp = nil }
+
+// CompletionOpen reports whether the popup is showing.
+func (e *Editor) CompletionOpen() bool { return e.cmp != nil }
+
+// WordStart returns the byte offset where the identifier that ends at offset
+// starts (offset itself when it is not preceded by identifier characters).
+func (e *Editor) WordStart(offset int) int {
+	line, col := e.Buf.LineOf(offset)
+	e.line = e.Buf.Line(line, e.line[:0])
+	i := min(col, len(e.line))
+	for i > 0 && isIdent(e.line[i-1]) {
+		i--
+	}
+	return offset - (min(col, len(e.line)) - i)
+}
+
+func isIdent(c byte) bool {
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c >= 0x80
+}
+
+func (e *Editor) refilterCompletion() {
+	c := e.cmp
+	if c == nil {
+		return
+	}
+	caret := e.CaretOffset()
+	if len(e.carets) != 1 || caret < c.anchor {
+		e.cmp = nil
+		return
+	}
+	typed := string(e.Buf.Slice(c.anchor, caret, nil))
+	if strings.ContainsAny(typed, " \t\n(),;=+-*/<>[]{}.&|!:?\"'#") {
+		e.cmp = nil
+		return
+	}
+	if c.built && typed == c.typed {
+		return
+	}
+	c.typed, c.built = typed, true
+	c.items = c.items[:0]
+	for _, it := range c.all {
+		if hasPrefixFold(it.Insert, typed) && it.Insert != typed {
+			c.items = append(c.items, it)
+		}
+	}
+	if len(c.items) == 0 {
+		e.cmp = nil
+		return
+	}
+	c.sel, c.top = 0, 0
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+// afterTyped is called after text was typed: it keeps the popup in step and
+// asks the owner for completions where they are useful.
+func (e *Editor) afterTyped(text string) {
+	if len(e.carets) != 1 {
+		e.cmp = nil
+		return
+	}
+	r, n := utf8.DecodeRuneInString(text)
+	if n != len(text) || text == "" {
+		e.cmp = nil
+		return
+	}
+	ident := r < 0x80 && isIdent(byte(r))
+	if e.cmp != nil {
+		if ident {
+			e.refilterCompletion()
+			return
+		}
+		e.cmp = nil
+	}
+	caret := e.CaretOffset()
+	switch {
+	case ident && caret-e.WordStart(caret) >= 2:
+		e.events = append(e.events, CompleteEvent{Auto: true})
+	case r == '.':
+		e.events = append(e.events, CompleteEvent{Auto: true})
+	case r == '>' && caret >= 2 && e.Buf.ByteAt(caret-2) == '-':
+		e.events = append(e.events, CompleteEvent{Auto: true})
+	}
+}
+
+// completionKey handles a key press while the popup is open; it reports
+// whether the key was used.
+func (e *Editor) completionKey(ev key.Event) bool {
+	c := e.cmp
+	if c == nil {
+		return false
+	}
+	if ev.Modifiers != 0 && ev.Modifiers != key.ModShift {
+		return false
+	}
+	switch ev.Name {
+	case key.NameUpArrow:
+		c.sel = (c.sel + len(c.items) - 1) % len(c.items)
+	case key.NameDownArrow:
+		c.sel = (c.sel + 1) % len(c.items)
+	case key.NamePageUp:
+		c.sel = max(c.sel-popupRows, 0)
+	case key.NamePageDown:
+		c.sel = min(c.sel+popupRows, len(c.items)-1)
+	case key.NameEscape:
+		e.cmp = nil
+	case key.NameTab, key.NameEnter, key.NameReturn:
+		it := c.items[c.sel]
+		caret := e.CaretOffset()
+		e.cmp = nil
+		e.edit(c.anchor, caret, eolText([]byte(it.Insert)), buffer.Other)
+	default:
+		return false
+	}
+	if e.cmp != nil {
+		if c.sel < c.top {
+			c.top = c.sel
+		} else if c.sel >= c.top+popupRows {
+			c.top = c.sel - popupRows + 1
+		}
+	}
+	return true
+}
+
+// drawCompletion paints the popup below the caret line (above it when there
+// is no room).
+func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, text, dim op.CallOp, textW int) {
+	c := e.cmp
+	if c == nil || e.visLines <= 0 {
+		return
+	}
+	line, _ := e.Buf.LineOf(e.CaretOffset())
+	row := e.visIndex(line) - e.visIndex(e.top)
+	if row < 0 || row >= e.visLines {
+		return
+	}
+	n := min(len(c.items), popupRows)
+	cols := 12
+	for _, it := range c.items {
+		w := utf8.RuneCountInString(it.Label)
+		if it.Detail != "" {
+			w += 2 + utf8.RuneCountInString(it.Detail)
+		}
+		cols = max(cols, min(w, 70))
+	}
+	adv := int(e.advance) / 64
+	pad := gtx.Dp(6)
+	w := min(cols*adv+2*pad, textW-e.gutterW)
+	h := n * e.lineH
+	x := e.gutterW + int(e.colX(e.displayCol(c.anchor)))
+	x = min(max(x, e.gutterW), max(textW-w, e.gutterW))
+	y := (row + 1) * e.lineH
+	if y+h > e.size.Y && row*e.lineH-h >= 0 {
+		y = row*e.lineH - h
+	}
+	box := clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+h)}
+	paint.FillShape(gtx.Ops, e.Style.Gutter, box.Op())
+	paint.FillShape(gtx.Ops, e.Style.Selection, clip.Stroke{Path: box.Path(), Width: 1}.Op())
+	defer box.Push(gtx.Ops).Pop()
+	for i := 0; i < n && c.top+i < len(c.items); i++ {
+		it := c.items[c.top+i]
+		ry := y + i*e.lineH
+		if c.top+i == c.sel {
+			paint.FillShape(gtx.Ops, e.Style.Selection, clip.Rect{Min: image.Pt(x, ry), Max: image.Pt(x+w, ry+e.lineH)}.Op())
+		}
+		e.drawText(tgtx, label, clipRunes(it.Label, cols), float32(x+pad), ry, text)
+		if it.Detail != "" {
+			used := utf8.RuneCountInString(clipRunes(it.Label, cols)) + 2
+			if used < cols {
+				e.drawText(tgtx, label, clipRunes(it.Detail, cols-used), float32(x+pad+used*adv), ry, dim)
+			}
+		}
+	}
+}
+
+// clipRunes cuts s to at most n runes, marking a cut with an ellipsis.
+func clipRunes(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:max(n-1, 0)]) + "…"
+}
