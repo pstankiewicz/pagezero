@@ -67,7 +67,13 @@ type Diagnostic struct {
 	Col      int // 1-based; 0 when unknown
 	Severity Severity
 	Message  string
-	Tool     string // "acme", "64tass", "kickass", "ca65", "ld65", "dasm"
+	Tool     string // "acme", "64tass", "kickass", "ca65", "ld65", "dasm", "prog8c"
+	// Key is the ID of a localized message for problems PageZero itself
+	// reports (a missing tool); the UI shows it in the user's language with
+	// Arg as {{.Value}}. Message is the English fallback. Empty for text
+	// that comes from a tool.
+	Key string
+	Arg string
 }
 
 func (d Diagnostic) String() string {
@@ -164,6 +170,8 @@ type Command struct {
 	// step after failed assembly steps); other commands always run so that all
 	// errors are collected.
 	NeedsPrevious bool
+	// Env are extra "NAME=value" variables added to the environment.
+	Env []string
 }
 
 // Artifacts lists the files a successful run writes. Empty means not written.
@@ -180,6 +188,8 @@ type Artifacts struct {
 	Asm []string
 	// ELF is the linked ELF file with DWARF debug information (llvm-mos).
 	ELF string
+	// GeneratedAsm is the assembly a compiler wrote (Prog8).
+	GeneratedAsm string
 }
 
 // Plan is what to run for a Request.

@@ -76,6 +76,8 @@ type Options struct {
 	Compilers map[project.Language]Compiler
 	// Programs overrides the programs resolved from Settings (for tests).
 	Programs *toolchain.Programs
+	// Prog8Tools overrides the programs of a Prog8 build (for tests).
+	Prog8Tools *toolchain.Prog8Tools
 }
 
 // Result describes a finished build.
@@ -216,6 +218,10 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		if err := buildC(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
 		}
+	case project.LangProg8:
+		if err := buildProg8(ctx, p, t, sources, output, opts, res); err != nil {
+			return nil, err
+		}
 	default:
 		if err := buildAsm(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
@@ -223,7 +229,9 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	}
 
 	finishOutput(res, output)
-	if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
+	if res.OK && lang == project.LangProg8 {
+		res.Debug = prog8DebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
+	} else if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
 		dir := filepath.Dir(sources[0])
 		if toolchain.Kind(res.Tool) == toolchain.ZPAsm {
 			dir = p.Root // zpasm writes project-relative paths
@@ -248,6 +256,8 @@ func languageOf(path string) project.Language {
 		return project.LangSBASIC
 	case ".c", ".cc", ".cpp", ".cxx":
 		return project.LangC
+	case ".p8":
+		return project.LangProg8
 	}
 	return project.LangASM
 }

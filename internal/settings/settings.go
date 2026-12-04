@@ -55,6 +55,9 @@ type Tools struct {
 	// sibling (mos-c64-clang++) is looked up next to it.
 	LLVMMOS string `toml:"llvm_mos"`
 	Dasm    string `toml:"dasm"`
+	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
+	// launcher; empty means "prog8c" in PATH.
+	Prog8c string `toml:"prog8c"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -221,7 +224,7 @@ func (s Settings) Validate() error {
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
 		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
-		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm,
+		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c,
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler,
