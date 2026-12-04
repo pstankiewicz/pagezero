@@ -29,6 +29,9 @@ type Toolchain struct {
 	Program string
 	// CC65Home is cc65's data directory (it holds include/).
 	CC65Home string
+	// CC65Version is cc65's __CC65__ number (see CC65VersionNumber); 0 means
+	// not known, and 0x320 (cc65 2.19) is assumed.
+	CC65Version int
 	// IncludeDirs are absolute header folders of the project, in order.
 	IncludeDirs []string
 	// Defines are numeric symbols of the build (-D name=value).
@@ -56,9 +59,18 @@ func (t Toolchain) Flags() []string {
 		if t.CC65Home != "" {
 			fl = append(fl, "-isystem", filepath.Join(t.CC65Home, "include"))
 		}
-		// The names the cc65 headers use for its own keywords.
-		fl = append(fl, "-D__CC65__=0x0200", "-D__C64__=1", "-D__CBM__=1", "-D__6502__=1",
-			"-D__fastcall__=", "-D__cdecl__=", "-D__near__=", "-D__far__=")
+		// cc65's predefined macros, and its keywords (__fastcall__, asm) defined
+		// away so that clangd does not flag them.
+		ver := t.CC65Version
+		if ver <= 0 {
+			ver = 0x320
+		}
+		fl = append(fl, fmt.Sprintf("-D__CC65__=0x%X", ver), "-D__C64__=1", "-D__CBM__=1", "-D__6502__=1",
+			"-D__CC65_STD_C89__=1", "-D__CC65_STD_C99__=2", "-D__CC65_STD_CC65__=3", "-D__CC65_STD__=3",
+			"-D__fastcall__=", "-D__cdecl__=", "-D__near__=", "-D__far__=", "-D__huge__=",
+			"-D__asm__(...)=", "-Dasm(...)=", "-D__A__=0", "-D__AX__=0", "-D__EAX__=0",
+			"-Wno-main-return-type",
+			"-ferror-limit=0") // the errors that are hidden would otherwise stop clangd early
 	case Oscar64:
 		fl = append(fl, "-std=gnu11", "-nostdinc")
 		if inc := oscar64Include(t.Program); inc != "" {
@@ -252,4 +264,43 @@ func PathKey(p string) string {
 		p = strings.ToLower(p)
 	}
 	return p
+}
+
+// CC65VersionNumber reads the output of "cc65 --version" ("cc65 V2.19 - Git
+// ...") into the __CC65__ number: major*0x100 + minor*0x10, as cc65 defines
+// it. It reports false when there is no version in the text.
+func CC65VersionNumber(text string) (int, bool) {
+	i := strings.Index(text, "V")
+	for i >= 0 {
+		j := i + 1
+		a := j
+		for j < len(text) && j-a < 3 && text[j] >= '0' && text[j] <= '9' {
+			j++
+		}
+		if j > a && j < len(text) && text[j] == '.' {
+			major := atoiSmall(text[a:j])
+			k := j + 1
+			b := k
+			for k < len(text) && k-b < 3 && text[k] >= '0' && text[k] <= '9' {
+				k++
+			}
+			if k > b {
+				return major*0x100 + atoiSmall(text[b:k])*0x10, true
+			}
+		}
+		next := strings.Index(text[i+1:], "V")
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+	return 0, false
+}
+
+func atoiSmall(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		n = n*10 + int(s[i]-'0')
+	}
+	return n
 }

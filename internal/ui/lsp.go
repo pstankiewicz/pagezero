@@ -59,6 +59,7 @@ type complReq struct {
 	ver    uint64
 	caret  int
 	anchor int
+	auto   bool
 }
 
 type complRes struct {
@@ -251,6 +252,7 @@ func (s *state) lspRefreshDiags() {
 		}
 		all = append(all, d.probs...)
 	}
+	all = s.csProblems(all)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].File < all[j].File })
 	s.probs.SetExtra(all)
 	s.panel.top = min(s.panel.top, max(s.probs.Len()-panelRows, 0))
@@ -259,9 +261,9 @@ func (s *state) lspRefreshDiags() {
 // lspSquiggles gives the underlines of a line of a document to its views.
 func (s *state) lspSquiggles(od *openDoc, line int, dst []view.Squiggle) []view.Squiggle {
 	if d := s.lsp.docs[od]; d != nil {
-		return append(dst, d.lines[line]...)
+		dst = append(dst, d.lines[line]...)
 	}
-	return dst
+	return s.csSquiggles(od, line, dst)
 }
 
 // lspPollStatus turns a change of the server's state into a message.
@@ -306,6 +308,8 @@ func (s *state) lspComplete(od *openDoc, ed *view.Editor, auto bool) {
 	l := &s.lsp
 	d := l.docs[od]
 	if l.mgr == nil || d == nil {
+		// No server: the headers' index still knows the library.
+		s.csComplete(od, ed, auto)
 		return
 	}
 	// The server must have the text the caret is in.
@@ -315,14 +319,14 @@ func (s *state) lspComplete(od *openDoc, ed *view.Editor, auto bool) {
 	}
 	caret := ed.CaretOffset()
 	l.reqID++
-	req := &complReq{id: l.reqID, od: od, ed: ed, ver: od.doc.Buf.Version(), caret: caret, anchor: ed.WordStart(caret)}
+	req := &complReq{id: l.reqID, od: od, ed: ed, ver: od.doc.Buf.Version(), caret: caret, anchor: ed.WordStart(caret), auto: auto}
 	err := l.mgr.Complete(d.path, caret, func(items []lsp.Item, err error) {
 		if err == nil || !auto {
 			l.res.Store(&complRes{req: req, items: items, err: err})
 		}
 		s.wake()
 	})
-	if err != nil && !auto {
+	if err != nil && !s.csComplete(od, ed, auto) && !auto {
 		s.status = s.tr.T("lsp_not_ready")
 	}
 }
@@ -334,18 +338,22 @@ func (s *state) lspShowCompletion(r *complRes) {
 	if req.id != s.lsp.reqID || !s.hasDoc(req.od) {
 		return
 	}
-	if r.err != nil {
-		s.status = s.tr.TF("lsp_complete_failed", map[string]any{"Err": r.err})
-		return
-	}
-	if len(r.items) == 0 {
-		s.status = s.tr.T("lsp_no_completions")
-		return
-	}
 	ed := req.ed
 	caret := ed.CaretOffset()
 	if req.od.doc.Buf.Version() != req.ver && ed.WordStart(caret) != req.anchor {
 		return // the text before the word changed: the answer no longer fits
+	}
+	if r.err != nil || len(r.items) == 0 {
+		// The server failed or knows nothing here: the headers' index may.
+		if s.csComplete(req.od, ed, req.auto) {
+			return
+		}
+		if r.err != nil {
+			s.status = s.tr.TF("lsp_complete_failed", map[string]any{"Err": r.err})
+		} else {
+			s.status = s.tr.T("lsp_no_completions")
+		}
+		return
 	}
 	items := make([]view.CompletionItem, len(r.items))
 	for i, it := range r.items {

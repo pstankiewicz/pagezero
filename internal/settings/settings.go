@@ -140,6 +140,10 @@ type LSP struct {
 	// FlagsInProject writes a compile_flags.txt into the project folder (when
 	// there is none) instead of keeping the flags only in the user's cache.
 	FlagsInProject bool `toml:"flags_in_project"`
+	// CheckOnSave compiles a saved C file with cc65 in a temporary folder and
+	// shows its messages next to the live ones (on by default). It is a user
+	// setting only: a project cannot turn it on, as it runs a program.
+	CheckOnSave bool `toml:"check_on_save"`
 }
 
 // Limits of LSP.IdleSeconds.
@@ -170,7 +174,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Editor: Editor{AsmInfo: true}}
+	return Settings{Vice: map[string]string{}, Editor: Editor{AsmInfo: true}, LSP: LSP{CheckOnSave: true}}
 }
 
 // Path returns the location of the settings file for this OS.

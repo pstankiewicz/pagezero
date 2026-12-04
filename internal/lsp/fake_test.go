@@ -151,6 +151,19 @@ func fakeServer(modes []string) {
 					map[string]any{"label": "•puts", "kind": 3, "sortText": "a",
 						"insertText": "puts(${1:str})$0", "insertTextFormat": 2},
 				}}})
+		case "textDocument/hover":
+			var p struct {
+				TextDocument struct{ URI string } `json:"textDocument"`
+				Position     Position             `json:"position"`
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			text := docs[p.TextDocument.URI]
+			off := NewLineIndex(text).Offset(p.Position)
+			var result any
+			if off < len(text) && text[off] == 'p' {
+				result = map[string]any{"contents": map[string]any{"kind": "markdown", "value": "```c\nint printf(const char *)\n```\n\nPrints."}}
+			}
+			send(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(m.ID), "result": result})
 		default:
 			if len(m.ID) > 0 && m.Method != "" {
 				send(map[string]any{"jsonrpc": "2.0", "id": json.RawMessage(m.ID), "error": map[string]any{"code": CodeMethodNotFound, "message": "no"}})

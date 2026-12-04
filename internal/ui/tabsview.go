@@ -136,6 +136,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.saveDoc(od)
 			case view.CompleteEvent:
 				s.lspComplete(od, t.ed, ev.Auto)
+			case view.HoverEvent:
+				s.csHover(od, t.ed, ev)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
 			case view.EscapeEvent:

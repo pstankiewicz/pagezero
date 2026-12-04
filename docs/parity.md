@@ -20,11 +20,11 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_basic_plugin.py` | 29 | 9 | 0 | 0 | 9 | 11 |
 | `test_basic.py` | 20 | 4 | 10 | 6 | 0 | 0 |
 | `test_ca65.py` | 23 | 7 | 3 | 0 | 4 | 9 |
-| `test_cc65.py` | 20 | 8 | 5 | 1 | 5 | 1 |
+| `test_cc65.py` | 20 | 8 | 6 | 1 | 5 | 0 |
 | `test_cgen.py` | 15 | 0 | 0 | 0 | 0 | 15 |
-| `test_cheaders.py` | 7 | 0 | 0 | 0 | 0 | 7 |
+| `test_cheaders.py` | 7 | 0 | 7 | 0 | 0 | 0 |
 | `test_cstep.py` | 13 | 0 | 0 | 0 | 0 | 13 |
-| `test_csupport.py` | 24 | 12 | 0 | 0 | 6 | 6 |
+| `test_csupport.py` | 24 | 12 | 6 | 0 | 6 | 0 |
 | `test_cview.py` | 17 | 0 | 0 | 0 | 0 | 17 |
 | `test_dbgfile.py` | 9 | 8 | 0 | 0 | 0 | 1 |
 | `test_debug_parts.py` | 7 | 6 | 0 | 0 | 0 | 1 |
@@ -39,14 +39,14 @@ Tests of real tools are opt-in: `PAGEZERO_VICE_TESTS=1` (VICE with `-sounddev du
 | `test_plugin.py` | 25 | 12 | 1 | 0 | 8 | 4 |
 | `test_real_basic.py` | 7 | 7 | 0 | 0 | 0 | 0 |
 | `test_real_ca65.py` | 7 | 4 | 0 | 0 | 1 | 2 |
-| `test_real_cc65.py` | 7 | 5 | 0 | 0 | 0 | 2 |
+| `test_real_cc65.py` | 7 | 5 | 2 | 0 | 0 | 0 |
 | `test_real_tools.py` | 3 | 0 | 3 | 0 | 0 | 0 |
 | `test_real_vice_pro.py` | 5 | 5 | 0 | 0 | 0 | 0 |
 | `test_real_vice.py` | 1 | 1 | 0 | 0 | 0 | 0 |
 | `test_regex_speed.py` | 4 | 0 | 2 | 0 | 2 | 0 |
 | `test_sbasic.py` | 22 | 21 | 0 | 1 | 0 | 0 |
 | `js/test_gfx_logic.mjs` | 6 | 4 | 0 | 0 | 2 | 0 |
-| **all** | **387** | **190** | **38** | **19** | **49** | **91** |
+| **all** | **387** | **190** | **54** | **19** | **49** | **75** |
 
 Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 
@@ -176,7 +176,7 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_parse_messages` | ported now | `internal/toolchain/parity_test.go:TestParityParseMessages` |
 | `test_messages_on_generated_assembly_go_to_the_c_line` | ported | `internal/build/c_test.go:TestBuildCC65Errors` |
 | `test_a_huge_generated_file_is_not_read` | ported | `internal/toolchain/compilers_test.go:TestCompilerPlansRefuseHostileInput` |
-| `test_compile_flags` | missing | clangd compile flags: see internal/lsp (TestFlags covers its own) |
+| `test_compile_flags` | ported now | `internal/lsp/flags_test.go:TestParityCompileFlags`. also the version number from `cc65 --version` |
 | `test_the_starter_program_is_cc65_code` | ported | `internal/templates/templates_test.go:TestCAndProg8Templates` |
 | `test_dbg_file_takes_raw_and_escaped_names` | ported | `internal/debuginfo/paths_test.go` |
 
@@ -204,13 +204,13 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 
 | Plugin test | Status | PageZero test / reason |
 | --- | --- | --- |
-| `test_prototypes_and_their_comments` | missing | C header index (hover and completion): clangd branch internal/lsp does this through the server; no own index |
-| `test_macros_and_values` | missing | clangd branch |
-| `test_struct_layout` | missing | clangd branch |
-| `test_completion_and_markdown` | missing | clangd branch |
-| `test_build_reads_the_c64_headers_only` | missing | clangd branch |
-| `test_the_real_headers` | missing | clangd branch |
-| `test_array_counts_with_non_ascii_or_huge_digits` | missing | clangd branch |
+| `test_prototypes_and_their_comments` | ported now | `internal/cheaders/cheaders_test.go:TestPrototypesAndTheirComments` |
+| `test_macros_and_values` | ported now | `internal/cheaders/cheaders_test.go:TestMacrosAndValues` |
+| `test_struct_layout` | ported now | `internal/cheaders/cheaders_test.go:TestStructLayout` |
+| `test_completion_and_markdown` | ported now | `internal/cheaders/cheaders_test.go:TestCompletionAndMarkdown` |
+| `test_build_reads_the_c64_headers_only` | ported now | `internal/cheaders/cheaders_test.go:TestBuildReadsTheC64HeadersOnly` |
+| `test_the_real_headers` | ported now | `internal/cheaders/cheaders_test.go:TestTheRealHeaders`. opt-in: needs the cc65 headers |
+| `test_array_counts_with_non_ascii_or_huge_digits` | ported now | `internal/cheaders/cheaders_test.go:TestArrayCountsWithNonASCIIOrHugeDigits` |
 
 ## `test_cstep.py`
 
@@ -238,21 +238,21 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_the_c_files_setting (param)` | not applicable | plugin setting |
 | `test_a_folder_set_up_for_cc65_counts` | not applicable | folder heuristics |
 | `test_a_parent_folder_set_up_for_cc65_counts` | not applicable | folder heuristics |
-| `test_the_headers_are_read_again_after_a_failure` | missing | clangd branch: header index |
+| `test_the_headers_are_read_again_after_a_failure` | ported now | `internal/ui/csupport_test.go:TestHeaderIndexIsReadOnceAndRetried` |
 | `test_build_and_run_a_c_program` | ported | `internal/build/c_test.go:TestBuildCC65WithAsm`, `internal/ide/controller_test.go` |
 | `test_c_build_errors_become_diagnostics` | ported | `internal/build/c_test.go:TestBuildCC65Errors` |
 | `test_c_programs_come_from_the_user_settings` | ported | `internal/build/build_test.go:TestResolveProgramsUsesSettingsOnly` |
 | `test_a_symbolic_link_c_output_is_not_written_through` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
 | `test_a_bad_optimisation_setting` | ported | `internal/toolchain/compilers_test.go (ParseOptimize)` |
-| `test_check_on_save` | missing | live check of C on save: clangd diagnostics, internal/lsp (TestManagerDiagnosticsAndSync); the editor wiring is not done |
-| `test_no_check_when_switched_off` | missing | same |
+| `test_check_on_save` | ported now | `internal/build/check_test.go:TestParityCheckC`, `internal/ui/csupport_test.go:TestCheckMessagesBecomeUnderlinesAndProblems, TestRealCheckOnSave`. cc65 on the saved file into a temporary folder; one check per burst of saves |
+| `test_no_check_when_switched_off` | ported now | `internal/ui/csupport_test.go:TestParityNoCheckWhenSwitchedOff`, `internal/settings/check_test.go:TestCheckOnSaveSetting`. `[lsp] check_on_save` |
 | `test_a_project_cannot_turn_the_check_on` | not applicable | projects have no such setting (project files never name programs or switches of this kind) |
 | `test_the_check_on_save_needs_a_trusted_folder (param)` | not applicable | PageZero has no trust levels; projects cannot name programs |
-| `test_the_check_on_save_without_cc65s_library_folder` | missing | clangd branch |
+| `test_the_check_on_save_without_cc65s_library_folder` | ported now | `internal/build/check_test.go:TestParityCheckCWithoutTheLibraryFolder`. said once in the status line |
 | `test_no_c_build_without_cc65s_library_folder` | ported | `internal/build/c_test.go (needCC65 and the missing-tool diagnostics)`, `internal/toolchain/toolchain_test.go:TestPlans` |
 | `test_every_output_is_checked_for_a_link` | ported | `internal/build/build_test.go:TestOutputSymlinkEscapeIsRefused` |
-| `test_hover` | missing | clangd hover: internal/lsp has the client (TestClientCall); no hover wiring in the editor |
-| `test_completion` | missing | clangd completion: internal/lsp:TestParseCompletionShapes covers the parser; no editor wiring |
+| `test_hover` | ported now | `internal/ui/csupport_test.go:TestParityHoverFromTheHeaderIndex, TestHoverPrefersClangdAndFallsBack`, `internal/cheaders/describe_test.go`. clangd first, the header index when it has nothing or is absent |
+| `test_completion` | ported now | `internal/ui/csupport_test.go:TestParityCompletionFallsBackToTheIndex`, `internal/cheaders/describe_test.go`. no `waitr` snippet |
 | `test_set_up_c_project` | ported | `internal/templates/templates_test.go:TestBuiltInTemplatesBuild` |
 | `test_set_up_refuses_a_symbolic_link` | ported | `internal/templates/templates_test.go:TestCreateRefusesSymlinkAndBadParent` |
 | `test_new_c_program` | ported | `internal/templates/templates_test.go:TestCAndProg8Templates` |
@@ -512,8 +512,8 @@ Applicable tests: 338; covered: 247 (247 of 338); missing: 91.
 | `test_build` | ported | `internal/build/c_test.go:TestBuildCC65WithAsm`. needs cc65 |
 | `test_a_projects_linker_files_are_not_used` | ported | `internal/toolchain/compilers_test.go:TestCC65Plan`. ld65 gets full paths from the install |
 | `test_messages_land_on_c_lines` | ported | `internal/build/c_test.go:TestBuildCC65Errors` |
-| `test_check_on_save` | missing | clangd/live check wiring |
-| `test_library_folder_and_headers` | missing | clangd branch |
+| `test_check_on_save` | ported now | `internal/build/check_test.go:TestParityRealCheckC`. needs cc65 |
+| `test_library_folder_and_headers` | ported now | `internal/build/check_test.go:TestParityRealLibraryFolderAndHeaders`. needs cc65 |
 | `test_clangd_accepts_the_set_up_files` | ported | `internal/lsp/clangd_test.go:TestRealClangd`. opt-in, needs clangd |
 | `test_debug_a_c_program (param)` | ported | `internal/ide/real_debug_c_test.go`. opt-in |
 

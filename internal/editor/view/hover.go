@@ -52,6 +52,15 @@ func (e *Editor) CloseHover() { e.hov = nil }
 // HoverOpen reports whether the popup is showing.
 func (e *Editor) HoverOpen() bool { return e.hov != nil }
 
+// HoverText returns the text of the popup (wrapped lines joined by newlines),
+// or "" when it is closed.
+func (e *Editor) HoverText() string {
+	if e.hov == nil {
+		return ""
+	}
+	return strings.Join(e.hov.lines, "\n")
+}
+
 // WordAt returns the identifier that contains byte offset (or ends at it):
 // [start, end), and false when there is none.
 func (e *Editor) WordAt(offset int) (start, end int, ok bool) {

@@ -723,6 +723,9 @@ func (m *Manager) onDiagnostics(gen int, params json.RawMessage) {
 		if len(code) > 64 {
 			code = code[:64]
 		}
+		if hiddenCode(code, x.Message) {
+			continue
+		}
 		out = append(out, Diag{
 			Line: sp.Line + 1, Col: d.idx.ByteCol(sp) + 1,
 			EndLine: ep.Line + 1, EndCol: d.idx.ByteCol(ep) + 1,

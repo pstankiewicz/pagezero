@@ -62,7 +62,7 @@ func TestFlags(t *testing.T) {
 	cc := Toolchain{Kind: CC65, CC65Home: filepath.FromSlash("/opt/cc65/share/cc65"), IncludeDirs: []string{"/p/inc", "/p/lib"},
 		Defines: map[string]int64{"ZED": 2, "DEBUG": 1}}
 	fl := cc.Flags()
-	for _, want := range []string{"-I/p/inc", "-I/p/lib", "-DDEBUG=1", "-DZED=2", "-nostdinc", "-D__CC65__=0x0200", "-D__C64__=1"} {
+	for _, want := range []string{"-I/p/inc", "-I/p/lib", "-DDEBUG=1", "-DZED=2", "-nostdinc", "-D__CC65__=0x320", "-D__C64__=1"} {
 		if !slices.Contains(fl, want) {
 			t.Errorf("cc65 flags lack %q: %v", want, fl)
 		}
@@ -143,5 +143,43 @@ func TestCommandForAndFiles(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(proj, "compile_flags.txt")); string(got) != "-I/x\n-DA=1\n" {
 		t.Fatalf("overwritten: %q", got)
+	}
+}
+
+// Ported from test_compile_flags of the C64 Studio plugin (MIT).
+func TestParityCompileFlags(t *testing.T) {
+	home := filepath.FromSlash("/opt/cc65")
+	ver, ok := CC65VersionNumber("cc65 V2.18 - N/A")
+	if !ok || ver != 0x320 {
+		t.Fatalf("version %#x, %v", ver, ok)
+	}
+	fl := Toolchain{Kind: CC65, CC65Home: home, CC65Version: ver}.Flags()
+	i := slices.Index(fl, "-isystem")
+	if i < 0 || fl[i+1] != filepath.Join(home, "include") || !slices.Contains(fl, "-nostdinc") {
+		t.Errorf("headers: %v", fl)
+	}
+	for _, want := range []string{"-D__CC65__=0x320", "-D__C64__=1", "-D__fastcall__=", "-D__asm__(...)=", "-ferror-limit=0"} {
+		if !slices.Contains(fl, want) {
+			t.Errorf("flags lack %q: %v", want, fl)
+		}
+	}
+	if !slices.Contains(Toolchain{Kind: CC65, CC65Version: 0x300}.Flags(), "-D__CC65__=0x300") {
+		t.Error("the version is not used")
+	}
+	for _, c := range []struct {
+		in   string
+		want int
+		ok   bool
+	}{
+		{"cc65 V2.19 - Git 7979f8a41", 0x330, true},
+		{"nothing", 0, false},
+		{"", 0, false},
+		{"V V. V1. V.2 V3.x", 0, false},
+		{"xV9999.9999", 0, false},
+		{"Version V2.5", 0x250, true},
+	} {
+		if got, ok := CC65VersionNumber(c.in); got != c.want || ok != c.ok {
+			t.Errorf("CC65VersionNumber(%q) = %#x, %v", c.in, got, ok)
+		}
 	}
 }
