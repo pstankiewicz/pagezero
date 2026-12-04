@@ -115,3 +115,23 @@ func (d *Document) Save() error {
 	d.Buf.MarkSaved()
 	return nil
 }
+
+// SaveAs writes the document to a new path and makes that its path. The
+// language follows the new extension; when it changes, HL is replaced (the
+// caller must give it to the views). On an error the document is unchanged.
+func (d *Document) SaveAs(path string) error {
+	old := d.Path
+	d.Path = path
+	if err := d.Save(); err != nil {
+		d.Path = old
+		return err
+	}
+	if l := lang.ForPath(path); l.Name != d.Lang.Name {
+		d.Lang = l
+		d.HL = nil
+		if l.Lexer != nil {
+			d.HL = syntax.NewHighlighter(l.Lexer)
+		}
+	}
+	return nil
+}
