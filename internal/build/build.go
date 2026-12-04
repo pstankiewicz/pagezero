@@ -67,6 +67,9 @@ type CompileResult struct {
 	// Debug is the debug information of the compiler's output (BASIC lines to
 	// source lines); nil when the compiler has none.
 	Debug *debuginfo.Info
+	// Dialect is the ID of the BASIC dialect the source was built in, "" for
+	// BASIC V2 and every other language.
+	Dialect string
 }
 
 // Options controls a build.
@@ -95,7 +98,11 @@ type Result struct {
 	Profile string
 	// Language is the language the target was built as: basic, sbasic or
 	// asm (never auto).
-	Language    project.Language
+	Language project.Language
+	// Dialect is the ID of the BASIC dialect of a "basic" build when it is
+	// not BASIC V2 ("simons", "tsb", "tsbneo"): the program needs that
+	// extension to run.
+	Dialect     string
 	Output      string // absolute path of the PRG; set when OK
 	LoadAddress uint16
 	Size        int // bytes of the PRG file (of the image for a disk target)
@@ -233,6 +240,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		res.Diagnostics = cr.Diagnostics
 		res.Artifacts = cr.Artifacts
 		res.Debug = cr.Debug
+		res.Dialect = cr.Dialect
 	case project.LangC:
 		if err := buildC(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
@@ -269,7 +277,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 
 func languageOf(path string) project.Language {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".bas":
+	case ".bas", ".sbs", ".tsb":
 		return project.LangBASIC
 	case ".sbas":
 		return project.LangSBASIC

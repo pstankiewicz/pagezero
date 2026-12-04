@@ -58,6 +58,9 @@ type Config struct {
 	// option). The project file never supplies these.
 	ExtraArgs []string
 
+	// Cartridge is an extension image attached at start (Simons' BASIC, TSB).
+	Cartridge Cartridge
+
 	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
 	// second free loopback port; [Session.TextAddr] is its address. Only the
 	// debugger wants it (for the CPU history, which the binary monitor
@@ -125,6 +128,9 @@ func (c *Config) validate() error {
 	}
 	if strings.ContainsAny(c.SoundDevice, "\x00\r\n") {
 		return errors.New("vice: bad sound device name")
+	}
+	if _, err := c.Cartridge.args(); err != nil {
+		return err
 	}
 	for _, a := range c.ExtraArgs {
 		if strings.ContainsRune(a, 0) {
@@ -195,6 +201,8 @@ func (p Program) resolve() (Program, error) {
 //	+warp                  never start in warp
 //	-autostart-warp / +autostart-warp   warp while booting, or not
 //	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
+//	-cartcrt FILE          the BASIC dialect extension, when the program needs one
+//	                       (-cartsimon FILE for a raw Simons' BASIC image)
 //	-sounddev NAME         only when asked (tests: dummy)
 //	-autostart FILE        the program
 func (c Config) args(port, textPort int, p Program) []string {
@@ -219,6 +227,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if p.Kind == KindPRG {
 		a = append(a, "-autostartprgmode", "1")
+	}
+	if cart, err := c.Cartridge.args(); err == nil {
+		a = append(a, cart...)
 	}
 	a = append(a, c.ExtraArgs...)
 	if p.Path != "" {

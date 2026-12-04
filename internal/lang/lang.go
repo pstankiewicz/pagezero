@@ -22,9 +22,13 @@ type Language struct {
 var (
 	BasicV2    = Language{ID: "basic", Name: "BASIC V2", Lexer: basic.Lexer{}}
 	Structured = Language{ID: "sbasic", Name: "Structured BASIC", Lexer: sbasic.Lexer{}}
-	Assembly   = Language{ID: "asm", Name: "6502 assembly", Lexer: asm.Lexer{}}
-	Prog8      = Language{ID: "prog8", Name: "Prog8", Lexer: prog8.Lexer{}}
-	PlainText  = Language{ID: "text", Name: "", Lexer: nil}
+	// Simons' BASIC and TSB are BASIC V2 with the words of an extension;
+	// their ID is "basic" too, so everything keyed by it works for them.
+	SimonsBasic = Language{ID: "basic", Name: "Simons' BASIC", Lexer: basic.Lexer{Dialect: basic.Simons}}
+	TSBasic     = Language{ID: "basic", Name: "TSB", Lexer: basic.Lexer{Dialect: basic.TSB}}
+	Assembly    = Language{ID: "asm", Name: "6502 assembly", Lexer: asm.Lexer{}}
+	Prog8       = Language{ID: "prog8", Name: "Prog8", Lexer: prog8.Lexer{}}
+	PlainText   = Language{ID: "text", Name: "", Lexer: nil}
 )
 
 // ForPath picks the language from the file name. The extension is
@@ -33,6 +37,10 @@ func ForPath(path string) Language {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".bas":
 		return BasicV2
+	case ".sbs":
+		return SimonsBasic
+	case ".tsb":
+		return TSBasic
 	case ".sbas":
 		return Structured
 	case ".p8":

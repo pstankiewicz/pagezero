@@ -104,7 +104,7 @@ type implicitFile struct {
 }
 
 // implicitExts are the files that build on their own.
-var implicitExts = map[string]bool{".bas": true, ".sbas": true, ".asm": true, ".c": true, ".p8": true}
+var implicitExts = map[string]bool{".bas": true, ".sbs": true, ".tsb": true, ".sbas": true, ".asm": true, ".c": true, ".p8": true}
 
 // ImplicitProject makes a one-target project for a single source file: the
 // folder of the file is the project folder and the output is

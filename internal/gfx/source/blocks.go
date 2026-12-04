@@ -78,7 +78,7 @@ func DialectFor(path, text string) Dialect {
 		ext = strings.ToLower(base[i:])
 	}
 	switch ext {
-	case ".bas", ".sbas":
+	case ".bas", ".sbs", ".tsb", ".sbas":
 		return BASIC
 	case ".c", ".h":
 		return C

@@ -106,11 +106,21 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	}
 	rel, _ := req.Project.Rel(src)
 
-	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart})
+	dialect := basic.DialectForPath(src)
+	if id := req.Target.Dialect; id != "" {
+		if d, ok := basic.DialectByID(id); ok {
+			dialect = d
+		}
+	}
+	dialect = basic.ResolveDialect(data, dialect) // a #dialect directive wins
+	if !dialect.IsV2() {
+		res.Dialect = dialect.ID
+	}
+	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: dialect})
 	// The checks beyond petcat's: a GOTO into the void, names BASIC V2 reads
 	// as one variable, keywords inside names, keywords in capitals. They are
 	// warnings, so they never stop a build.
-	lint := basic.Lint(data)
+	lint := basic.LintDialect(data, dialect)
 	for _, d := range append(append([]basic.Diagnostic(nil), diags...), lint...) {
 		td := toolchain.Diagnostic{
 			File: rel, Line: d.Line + 1, Col: d.Col + 1,

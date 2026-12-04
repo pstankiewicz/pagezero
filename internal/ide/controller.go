@@ -125,6 +125,7 @@ const (
 	KindExited           // VICE ended by itself, cleanly
 	KindCrashed          // VICE failed to start or ended abnormally
 	KindNoVice           // the emulator program is not set
+	KindNoDialect        // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 )
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
@@ -153,6 +154,11 @@ type Status struct {
 
 	// For KindNoVice: the settings key ("vice.c64") and the settings file.
 	SettingsKey, SettingsPath string
+
+	// For KindNoDialect: the dialect's name, and the reason when the image
+	// is set but unusable ("" when it is not set). SettingsKey and
+	// SettingsPath say where to set it ("dialects.simons").
+	DialectName, DialectWhy string
 }
 
 // live is the running emulator and who ended it.
@@ -373,6 +379,19 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug}
+	if res.Dialect != "" {
+		cart, miss := dialectCartridge(set, res.Dialect)
+		if miss != nil {
+			path, _ := c.deps.SettingsPath()
+			return func(st *Status) {
+				st.Kind = KindNoDialect
+				st.SettingsKey = settings.DialectImageKey(res.Dialect)
+				st.SettingsPath = path
+				st.DialectName, st.DialectWhy = miss.name, miss.why
+			}
+		}
+		cfg.Cartridge = cart
+	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
@@ -447,6 +466,32 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// missingDialect says why a program's BASIC extension cannot be loaded.
+type missingDialect struct{ name, why string }
+
+// dialectCartridge returns the cartridge VICE needs for a program in a BASIC
+// dialect, from the image named in the user's settings.
+func dialectCartridge(set settings.Settings, id string) (vice.Cartridge, *missingDialect) {
+	name := id
+	if d, ok := basic.DialectByID(id); ok {
+		name = d.Name
+	}
+	path, err := set.DialectImage(id)
+	if err != nil {
+		var de *settings.DialectImageError
+		why := ""
+		if errors.As(err, &de) && de.Err == settings.ErrDialectImageBad {
+			why = de.Why
+		}
+		return vice.Cartridge{}, &missingDialect{name: name, why: why}
+	}
+	cart := vice.Cartridge{Path: path}
+	if id == basic.Simons.ID { // a raw 16 KiB dump of the cartridge is fine too
+		cart.RawOption, cart.RawSize = "-cartsimon", 16384
+	}
+	return cart, nil
 }
 
 // startOptions tells the debugger where a machine code program begins (the

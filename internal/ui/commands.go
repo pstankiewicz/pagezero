@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
+	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 )
 
@@ -255,6 +256,16 @@ func (s *state) describe(st ide.Status) string {
 			path = "settings.toml"
 		}
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
+	case ide.KindNoDialect:
+		path := st.SettingsPath
+		if path == "" {
+			path = "settings.toml"
+		}
+		data := map[string]any{"Name": st.DialectName, "Key": st.SettingsKey, "Path": path, "Why": s.dialectWhy(st.DialectWhy)}
+		if st.DialectWhy != "" {
+			return s.tr.TF("status_no_dialect_bad", data)
+		}
+		return s.tr.TF("status_no_dialect", data)
 	}
 	return ""
 }
@@ -381,4 +392,21 @@ func (s *state) openFile(path string) (*openDoc, error) {
 		return nil, err
 	}
 	return s.add(doc), nil
+}
+
+// dialectWhy says in words why a BASIC extension image is unusable.
+func (s *state) dialectWhy(code string) string {
+	switch code {
+	case settings.DialectWhyRelative:
+		return s.tr.T("status_dialect_why_relative")
+	case settings.DialectWhyUnreadable:
+		return s.tr.T("status_dialect_why_unreadable")
+	case settings.DialectWhyNotFile:
+		return s.tr.T("status_dialect_why_not_file")
+	case settings.DialectWhyTooBig:
+		return s.tr.T("status_dialect_why_too_big")
+	case settings.DialectWhyEmpty:
+		return s.tr.T("status_dialect_why_empty")
+	}
+	return code
 }

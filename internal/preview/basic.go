@@ -33,7 +33,7 @@ func (Basic) Build(ctx context.Context, req Request) (*Listing, error) {
 		return nil, err
 	}
 	load := int(req.machine().BasicStart)
-	prg, infos, diags := basic.Tokenize(data, basic.Options{LoadAddress: uint16(load)})
+	prg, infos, diags := basic.Tokenize(data, basic.Options{LoadAddress: uint16(load), Dialect: basic.DialectForPath(req.Entry)})
 	l := &Listing{}
 	for _, d := range diags {
 		l.AddDiag(diagText(req.Entry, d.Line+1, d.Message), d.Severity == basic.Error)
