@@ -237,6 +237,7 @@ const (
 func tokenizeBody(out, text []byte, base int, ld *lineDiags, hook func(tok byte, start, end int)) (_ []byte, fatal bool) {
 	quote := false
 	m := modeCode
+	noClose := false // no } at or after the last place one was looked for
 	for i := 0; i < len(text); {
 		c := text[i]
 		if c == 0 {
@@ -249,7 +250,11 @@ func tokenizeBody(out, text []byte, base int, ld *lineDiags, hook func(tok byte,
 				quote = !quote
 				out = append(out, '"')
 			case c == '{' && quote:
-				end := indexByte(text, '}', i+1)
+				end := -1
+				if !noClose { // a missing } stays missing: one scan per line, not one per {
+					end = indexByte(text, '}', i+1)
+					noClose = end < 0
+				}
 				if end < 0 {
 					ld.add(base+i, base+len(text), Error, CodeUnterminated, "{ without }: control codes end with }")
 					fatal = true
@@ -370,16 +375,23 @@ func matchExact(s []byte) (Keyword, bool) {
 	return Keyword{}, false
 }
 
+// maxKeywordText bounds the length of a keyword's text (parity_test.go
+// checks it against the table).
+const maxKeywordText = 8
+
 // matchAbbreviation finds a keyword abbreviated with a capital letter
 // (pO, goT): lower case letters up to the first capital, which together
 // start a keyword. petcat takes the last keyword in ROM order with that
 // beginning. It returns the token and the bytes used, or 0.
 func matchAbbreviation(s []byte) (byte, int) {
 	j := 0
-	for j < len(s) && s[j] >= 'a' && s[j] <= 'z' {
+	// No keyword is longer than maxKeywordText, so a longer run of lower
+	// case letters cannot be an abbreviation; stopping there keeps a long
+	// run of letters from being rescanned at every position.
+	for j < len(s) && j <= maxKeywordText && s[j] >= 'a' && s[j] <= 'z' {
 		j++
 	}
-	if j == 0 || j >= len(s) || s[j] < 'A' || s[j] > 'Z' {
+	if j == 0 || j > maxKeywordText || j >= len(s) || s[j] < 'A' || s[j] > 'Z' {
 		return 0, 0
 	}
 	n := j + 1
