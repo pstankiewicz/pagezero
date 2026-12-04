@@ -74,6 +74,22 @@ License.
   DATA lines and binary references (`!binary`, `.binary`, `.import binary`,
   `.incbin`) are written for PageZero. The ROM character set lookup and the
   pane message checks of the plugin are not ported.
+- Ported (phase F3, parity audit, see `docs/parity.md`): further cases of the
+  plugin tests, each file saying so in its header. From
+  `tests/c64_asm/test_basic.py`: `internal/lang/basic/parity_test.go` and
+  `lint_test.go` (the checks of `basic.Lint`: missing line targets, names read
+  as one variable, keywords inside names, capitals follow `basic.py`
+  `analyse` and `variable_problems`); from `test_debug_pro.py`:
+  `internal/lang/basic/sys_test.go` (`basic.SysAddress` follows
+  `watch.py` `sys_address`), `internal/ide/parity_test.go` and
+  `internal/vice/binmon/parity_test.go`; from `test_assemblers.py`,
+  `test_ca65.py`, `test_cc65.py` and `test_real_tools.py`:
+  `internal/toolchain/parity_test.go`, `parity_real_test.go` and
+  `internal/settings/lookup_parity_test.go`; from `test_parse.py`:
+  `internal/zpasm/plugin_parse_test.go` and `internal/lang/asm/parity_test.go`;
+  from `test_opcodes_map.py`: `internal/c64/memmap/parity_test.go`; from
+  `test_gfx_panes.py`: `internal/ui/gfx_parity_test.go`; from
+  `test_regex_speed.py`: the idea of `internal/noregexp`.
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are
