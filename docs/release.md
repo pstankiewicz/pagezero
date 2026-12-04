@@ -131,6 +131,64 @@ On the last run on the development Mac the Docker daemon was not running, so
 the Linux part was skipped. Run `go run ./tools/release -os linux` with
 Docker Desktop started and fix what the first real run shows.
 
+## Publishing a release
+
+Releases are built locally and uploaded with the GitHub CLI (`gh`); no GitHub
+Actions are involved. The repository is private, so `gh auth login` must have
+been run once on the publishing machine.
+
+1. Set `baseVersion` in `tools/release/util.go` to the new number.
+2. `go run ./tools/release -changelog` prints a draft of the commits since the
+   last `v*` tag, grouped into Added, Changed, Fixed, Removed and Internal
+   (merge commits are skipped; `feat:`/`fix:` and `path:` prefixes and a
+   leading verb such as "Add" or "Fix" decide the group). Edit it into a
+   `## [X.Y.Z] - YYYY-MM-DD` section of `CHANGELOG.md`, leave an empty
+   `## [Unreleased]` above it, and drop the Internal items.
+3. Run the checks below, then commit `CHANGELOG.md` and `baseVersion`. The
+   worktree must be clean and HEAD is what gets released. Push the branch
+   yourself if you want it on GitHub; the tool never pushes branches.
+4. Build and publish:
+
+        go run ./tools/release -version X.Y.Z -publish
+
+   With `-publish` the tool builds, then checks and publishes. To publish
+   packages that were built earlier, or built on several machines into the
+   same `dist/release/X.Y.Z/`, use `-publish-only -version X.Y.Z`.
+5. Per system: the macOS DMG is built on the Mac. Linux packages are built in
+   Docker from the Mac (`-os linux`). Windows packages are cross-built from
+   the Mac (`-os windows`). A full run on the Mac, `-os macos,windows,linux`
+   (the default), produces all of them; run subsets first if you like, since
+   a subset keeps earlier packages and recomputes `SHA256SUMS`.
+
+Checks done before anything is changed: the version is plain semver and not a
+dev build; `gh` is installed and logged in; the worktree is clean; the
+packages match `SHA256SUMS` and nothing is unlisted; `CHANGELOG.md` has a
+non-empty `## [X.Y.Z]` section (CRLF is fine); an existing local or remote tag
+`vX.Y.Z` points at HEAD. Then the tool prints the plan and asks `Proceed?
+[y/N]` (`-yes` skips the question):
+
+1. `git tag -a vX.Y.Z -m "PageZero X.Y.Z"` if the tag is missing locally
+   (`-s` when `tag.gpgSign` is true in your git config).
+2. `git push origin refs/tags/vX.Y.Z`: only the tag, never a branch, and
+   skipped when the remote already has it at HEAD.
+3. `gh release create vX.Y.Z --title "PageZero X.Y.Z" --notes-file <section>
+   --verify-tag [--draft] [--prerelease] <every file of the directory>`.
+
+Flags: `-draft` (default true; `-draft=false` publishes at once) and
+`-prerelease` (default true for 0.x and for versions with a pre-release part
+such as `1.0.0-rc.1`; `-prerelease=false` to clear it). A draft is visible
+only to people with write access; review the notes and files on GitHub and
+press Publish there. The release notes are the body of the `CHANGELOG.md`
+section; a missing or empty section stops the run.
+
+The exact sequence for 0.3.0:
+
+    # baseVersion is already 0.3.0; set the date in CHANGELOG.md
+    go run ./tools/release -changelog        # compare with the 0.3.0 section
+    gofmt -l . && go vet ./... && GOOS=windows go vet ./... && go test ./...
+    git commit -am "Release 0.3.0"
+    go run ./tools/release -version 0.3.0 -publish
+
 ## Checks before a release
 
     gofmt -l .

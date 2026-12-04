@@ -4,6 +4,9 @@
 //
 //	go run ./tools/release [-os macos,windows,linux] [-version X]
 //	    [-mac-identity ID] [-win-cert FILE]
+//	go run ./tools/release -changelog
+//	go run ./tools/release -version X.Y.Z -publish [-draft=false] [-yes]
+//	go run ./tools/release -version X.Y.Z -publish-only
 //
 // Packages and SHA256SUMS land in dist/release/<version>/. See
 // docs/release.md for prerequisites and what is verified per OS.
@@ -40,10 +43,41 @@ func main() {
 	winTS := flag.String("win-timestamp", "http://timestamp.digicert.com", "timestamp server used when signing Windows files")
 	bench := flag.Bool("mac-bench", true, "macOS: run the budget bench on the bundle binary")
 	linuxTests := flag.Bool("linux-tests", true, "Linux: run go test ./... once in the arm64 container")
+	changelog := flag.Bool("changelog", false, "print a CHANGELOG draft of the commits since the last v* tag and exit")
+	doPublish := flag.Bool("publish", false, "after building, tag, push the tag and create a GitHub release with gh")
+	publishOnly := flag.Bool("publish-only", false, "publish the existing dist/release/<version>/ without building (needs -version)")
+	draft := flag.Bool("draft", true, "publish: create the release as a draft (-draft=false publishes it directly)")
+	prerelease := flag.Bool("prerelease", true, "publish: mark the release as a pre-release (default true for 0.x and pre-release versions)")
+	yes := flag.Bool("yes", false, "publish: do not ask for confirmation")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
+	}
+	prereleaseSet := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "prerelease" {
+			prereleaseSet = true
+		}
+	})
+
+	if *changelog {
+		root, err := repoRoot()
+		if err != nil {
+			fatalf("%v", err)
+		}
+		draftText, err := changelogDraft(root)
+		if err != nil {
+			fatalf("%v", err)
+		}
+		fmt.Print(draftText)
+		return
+	}
+	if *publishOnly && *version == "" {
+		fatalf("-publish-only needs -version")
+	}
+	if *publishOnly && *doPublish {
+		fatalf("use either -publish or -publish-only")
 	}
 
 	targets := map[string]bool{}
@@ -73,6 +107,29 @@ func main() {
 	}
 	if strings.ContainsAny(ver, "/\\ \t") || ver == "" {
 		fatalf("invalid version %q", ver)
+	}
+	if (*doPublish || *publishOnly) && !prereleaseSet {
+		*prerelease = defaultPrerelease(ver)
+	}
+	if *doPublish || *publishOnly {
+		// Fail before a long build when the release cannot go out anyway.
+		if err := checkPublishVersion(ver); err != nil {
+			fatalf("%v", err)
+		}
+	}
+	publishNow := func() {
+		err := publish(publishOpts{
+			root: root, dir: filepath.Join(root, "dist", "release", ver), version: ver,
+			remote: "origin", draft: *draft, prerelease: *prerelease, yes: *yes,
+			in: os.Stdin, out: os.Stdout,
+		})
+		if err != nil {
+			fatalf("publish: %v", err)
+		}
+	}
+	if *publishOnly {
+		publishNow()
+		return
 	}
 	cfg := &config{
 		root:        root,
@@ -125,6 +182,9 @@ func main() {
 	fmt.Printf("\npackages and SHA256SUMS: %s\n", cfg.outDir)
 	if failed {
 		os.Exit(1)
+	}
+	if *doPublish {
+		publishNow()
 	}
 }
 
