@@ -48,11 +48,19 @@ type Tools struct {
 	Ca65       string `toml:"ca65"`
 	Ld65       string `toml:"ld65"`
 	Cl65       string `toml:"cl65"`
-	CC65Home   string `toml:"cc65_home"` // cc65 data directory (cfg, lib, asminc); empty: derived
-	Dasm       string `toml:"dasm"`
+	CC65       string `toml:"cc65"`      // the cc65 C compiler proper (the C build runs it with ca65 and ld65)
+	CC65Home   string `toml:"cc65_home"` // cc65 data directory (cfg, lib, asminc, include); empty: derived
+	Oscar64    string `toml:"oscar64"`
+	// LLVMMOS is the llvm-mos driver for the C64, mos-c64-clang; its C++
+	// sibling (mos-c64-clang++) is looked up next to it.
+	LLVMMOS string `toml:"llvm_mos"`
+	Dasm    string `toml:"dasm"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
+	// DefaultCompiler is "" or "auto", or a C compiler ID ("cc65", "oscar64",
+	// "llvm-mos") used when a target does not name one.
+	DefaultCompiler string `toml:"default_compiler"`
 }
 
 // Emulator holds how the emulator is started. The program itself is in
@@ -207,6 +215,8 @@ func (s Settings) Validate() error {
 		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
 		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm,
 		"tools.default_assembler": s.Tools.DefaultAssembler,
+		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
+		"tools.default_compiler": s.Tools.DefaultCompiler,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

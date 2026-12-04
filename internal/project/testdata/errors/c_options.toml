@@ -1,0 +1,22 @@
+name = "p"
+
+[[targets]]
+name = "a"
+language = "c"
+assembler = "acme"
+compiler = "gcc"
+optimize = "fast"
+include_dirs = ["../up", "ok/dir"]
+sources = ["a.c"]
+
+[[targets]]
+name = "b"
+language = "asm"
+compiler = "cc65"
+sources = ["b.asm"]
+
+[[targets]]
+name = "c"
+language = "basic"
+include_dirs = ["inc"]
+sources = ["c.bas"]
