@@ -101,6 +101,13 @@ func main() {
 		ui.Exit(code)
 	}()
 
+	// Without an active display Gio cannot open a window and, on macOS,
+	// dies with an invalid cgo handle panic. Fail with a clear message.
+	if err := ui.CheckDisplay(); err != nil {
+		fmt.Fprintln(os.Stderr, "pagezero:", err)
+		os.Exit(1)
+	}
+
 	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version}
 	if !bench {
 		opts.Config = ide.DefaultUserConfig()
