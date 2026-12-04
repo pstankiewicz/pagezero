@@ -138,7 +138,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: not started. It is next.
+- **F4 Completeness**: started. Branch `f4-dialects` (on `f3-gate`): Simons' BASIC,
+  TSB and TSBneo (`.sbs`, `.tsb`, `#dialect`), see `docs/basic-dialects.md`.
+  Running needs the user's own extension image (`[dialects]` in the settings);
+  not run against a real image here. The rest of F4 is not started.
 
 ## Release and packaging
 

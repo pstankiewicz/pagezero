@@ -32,7 +32,7 @@ func create(t *testing.T, id string) *project.Project {
 }
 
 func TestEveryTemplateInstantiatesAndLoads(t *testing.T) {
-	if len(templates.All()) != 8 {
+	if len(templates.All()) != 10 {
 		t.Fatalf("%d templates", len(templates.All()))
 	}
 	for _, tpl := range templates.All() {
@@ -109,6 +109,8 @@ func TestBuiltInTemplatesBuild(t *testing.T) {
 	}{
 		{"basic-game", "basic"},
 		{"sbasic-asm", "sbasic"},
+		{"simons-basic", "basic"},
+		{"tsb", "basic"},
 		{"asm-irq", "zpasm"},
 		{"intro", "zpasm"},
 	} {

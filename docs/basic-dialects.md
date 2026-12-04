@@ -1,0 +1,117 @@
+# BASIC dialects: Simons' BASIC and TSB
+
+PageZero supports BASIC V2 plus the words of BASIC extensions. A dialect is
+BASIC V2 with extra keywords; each extra word is a two byte token, the prefix
+`$64` and a number (the 1-based position of the word in the dialect's table).
+
+| ID | Name | Selected by | Tokens |
+| --- | --- | --- | --- |
+| `v2` | BASIC V2 | `.bas`, the default | one byte, `$80`-`$CB` |
+| `simons` | Simons' BASIC (David Simons, 1983) | `.sbs`, `#dialect simons` | `$64 $01`-`$64 $7F` |
+| `tsb` | TSB, Tuned Simons' BASIC (Arndt Dettke, 1986) | `.tsb`, `#dialect tsb` | `$64 $01`-`$64 $7F` |
+| `tsbneo` | TSBneo (Arndt Dettke, 2023 and later) | `#dialect tsbneo` | `$64 $01`-`$64 $80` |
+
+Note: "TSB" in the spec means Tuned Simons' BASIC. TSB 1986 and TSBneo are not
+token compatible (TSBneo inserts MONITOR at 64 and moves the words behind it),
+so they are two dialects. `.tsb` means the 1986 TSB.
+
+## Choosing the dialect
+
+In this order, the first that applies:
+
+1. A `#dialect name` line before the first program line (blank lines, `;`
+   comments and other directives may come before it). Names: `v2`, `simons`,
+   `tsb`, `tsbneo` (also `basic`, `simon`, `sb`, `tuned`, `neo`). Case is
+   ignored. Only the first directive counts; a later one is a warning, an
+   unknown name is an error. The directive line is never part of the program
+   and `Renumber` leaves it alone.
+2. The target's `dialect = "simons"` key in `pagezero.toml` (a `basic`
+   target).
+3. The file extension: `.sbs` is Simons' BASIC, `.tsb` is TSB.
+4. BASIC V2.
+
+Structured BASIC (`.sbas`) does not target a dialect: its compiler renames
+variables to two letters and would have to know which words are keywords,
+including the two word ones (`on error`, `end proc`). Not done.
+
+## Tokenizer
+
+Package `internal/lang/basic` (`dialect.go`, tables in `dialect_tables.go`).
+`Tokenize(src, Options{Dialect: ...})`, `DetokenizeDialect`, `LintDialect`,
+`CrunchDialect`, `AnalyseDialect`, `RenumberDialect`.
+
+- Text is petcat text as for BASIC V2: keywords in lower case, no quotes, REM
+  and DATA text are raw.
+- A word is found by the first match in table order, and the dialect's words
+  come before BASIC V2's, as in the tokenizers of Simons' BASIC and TSB
+  (`on error` is one word, `on x goto` is BASIC V2).
+- Abbreviations (`pO`) follow petcat: the last word in table order, the
+  dialect's words after BASIC V2's (`pO` is POS in V2 and POT in Simons'
+  BASIC; both are what `petcat -w2` and `petcat -wsimon` write).
+- The slots a dialect does not use are not words (`>>` stays two BASIC V2
+  tokens; `petcat` tokenizes `>>` as a word, which is a quirk we do not
+  copy).
+- The program format is BASIC V2's (link pointers, line numbers), so the line
+  table (`LineInfo`), the debugger's BASIC line mapping and the 6502 panel
+  work unchanged.
+- Detokenizing lists `$64 n` as the word; for BASIC V2 it stays petcat's
+  `($64)`.
+
+Sources of the tables, all checked by tests:
+
+- Simons' BASIC: `petcat -ksimon` of VICE 3.10; `TestDialectAgainstPetcat`
+  compares every word with `petcat -wsimon` when petcat is installed.
+- TSB: `tabbef` in `TSB/tsb_pt1.a` of https://github.com/godot64/TSB (MIT,
+  see `THIRD_PARTY_NOTICES.md`); the tokenizer writes `$64` and the 1-based
+  position (`tsb_pt4.a`, `token1`, `token2`).
+- TSBneo: `tabbef` in `TSBneo/tsbneo.a` of the same repository.
+
+## Editor
+
+Colours, lint, hover and completion know the dialect's words. Hover and
+completion show the token (`$64 $01`) and a short help in the UI language (EN
+and PL, messages `basic_kw_<word>`; spaces, `(` and `!` become `_`, `_paren`
+and `_bang`). Lint adds `keyword-in-name` for dialect words inside names
+(`TESTER` is `TEST ER`), and in a BASIC V2 program a warning `dialect-word`
+for a Simons' BASIC or TSB word used as a command (`HIRES 0,1`).
+
+The help texts for the graphics, sprite and procedure words are short and
+written from the dialects' documentation; the less common words (marked "see
+its manual") have no description yet.
+
+## Build and run
+
+A dialect program is a `.prg` at `$0801` like any BASIC program. It runs only
+with the extension loaded, and the extension is software the user must supply:
+PageZero never ships it. Set its image in the user settings:
+
+```toml
+[dialects]
+simons = "/home/me/c64/simons-basic.crt"   # .crt, or a raw 16 KiB image
+tsb    = "/home/me/c64/tsb.crt"
+tsbneo = "/home/me/c64/tsbneo.crt"
+```
+
+On Run, VICE starts with the image attached (`-cartcrt FILE`; a raw Simons'
+BASIC image of 16384 bytes is attached with `-cartsimon FILE`; the kind is
+found by the file header, not its name), then the program is injected. When
+the setting is missing or the file is unusable (not absolute, unreadable, not
+a file, empty, over 4 MB) nothing is started and the status bar says which
+setting to set (`dialects.simons`). The TSB cartridge is available as a
+Magic Desk `.crt` from its author (see the TSB repository); the disk version
+is not supported. A project file never names an image.
+
+## Debugging
+
+The line links and numbers are BASIC V2's, so breakpoints on BASIC lines and
+the line map work as for `.bas` files. Not verified against a real cartridge:
+the debugger stops at `$A7D8` of the BASIC ROM interpreter loop and Simons'
+BASIC switches ROM at `$A000`.
+
+## Tests
+
+`go test ./internal/lang/basic ./internal/langedit ./internal/build/...
+./internal/settings ./internal/vice ./internal/ide`. The VICE test
+`TestRealVICEDialectImages` needs `PAGEZERO_VICE_TESTS=1` and your own images
+in `PAGEZERO_SIMONS_IMAGE` and `PAGEZERO_TSB_IMAGE`; it is skipped without
+them. It checks that `HIRES 0,1` switches the VIC-II to bitmap mode.

@@ -62,6 +62,8 @@ var all = []Template{
 	{ID: "basic-game", dir: "basic-game"},
 	{ID: "sbasic-asm", dir: "sbasic-asm"},
 	{ID: "asm-irq", dir: "asm-irq"},
+	{ID: "simons-basic", dir: "simons-basic"},
+	{ID: "tsb", dir: "tsb"},
 	{ID: "c-cc65", dir: "c", Needs: "cc65", vars: map[string]string{"@COMPILER@": "cc65"}},
 	{ID: "c-oscar64", dir: "c", Needs: "oscar64", vars: map[string]string{"@COMPILER@": "oscar64"}},
 	{ID: "c-llvm-mos", dir: "c", Needs: "llvm-mos", vars: map[string]string{"@COMPILER@": "llvm-mos"}},
