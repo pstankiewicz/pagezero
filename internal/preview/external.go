@@ -50,6 +50,9 @@ var (
 type MissingTool struct {
 	Tool string // "cc65", "oscar64", "llvm-mos", "prog8c"
 	Hint string // English text from the toolchain
+	// Part says which piece of the tool is missing, when the toolchain
+	// knows ("" otherwise): its program, ca65 and ld65, or the cc65 folder.
+	Part toolchain.Part
 }
 
 func (e *MissingTool) Error() string { return e.Tool + ": " + e.Hint }

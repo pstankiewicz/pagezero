@@ -62,7 +62,7 @@ func CheckC(ctx context.Context, file string, o CheckOptions) ([]toolchain.Diagn
 		return nil, ErrCheckSkipped
 	}
 	if err := toolchain.CheckCompiler(kind, *programs); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrCompilerMissing, err)
+		return nil, fmt.Errorf("%w: %w", ErrCompilerMissing, err)
 	}
 	opt, ok := toolchain.ParseOptimize(t.Optimize)
 	if !ok {

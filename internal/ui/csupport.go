@@ -409,7 +409,7 @@ func (s *state) csTakeChecks() {
 		case errors.Is(r.err, pzbuild.ErrCheckSkipped):
 		case r.err != nil:
 			if errors.Is(r.err, pzbuild.ErrCompilerMissing) {
-				s.csSayOnce(r.err.Error())
+				s.csSayOnce(s.compilerErrText(r.err))
 			}
 		default:
 			s.csShowCheck(r.od, r.diags)

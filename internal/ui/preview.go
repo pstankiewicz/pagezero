@@ -801,11 +801,10 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 		return s.tr.T("preview_building"), dim
 	case errors.Is(p.out.Err, preview.ErrNoTool):
 		var mt *preview.MissingTool
-		tool := ""
-		if errors.As(p.out.Err, &mt) {
-			tool = mt.Tool
+		if !errors.As(p.out.Err, &mt) {
+			mt = &preview.MissingTool{}
 		}
-		return s.tr.TF("preview_no_tool", map[string]any{"Tool": tool}), errc
+		return s.missingToolText(mt.Tool, mt.Part, mt.Hint), errc
 	case errors.Is(p.out.Err, toolchain.ErrTimeout):
 		return s.tr.T("preview_timeout"), errc
 	case errors.Is(p.out.Err, preview.ErrNoProgram):
@@ -865,4 +864,38 @@ func bytesText(r *preview.Row) string {
 		b.WriteByte(d[c&15])
 	}
 	return b.String()
+}
+
+// compilerProblemText words a missing C compiler (or one of its parts) found
+// in err in the UI's language. ok is false when err holds none.
+func (s *state) compilerProblemText(err error) (string, bool) {
+	var cp *toolchain.CompilerProblem
+	if !errors.As(err, &cp) {
+		return "", false
+	}
+	return s.missingToolText(string(cp.Kind), cp.Part, cp.Msg), true
+}
+
+// compilerErrText is the text of err, localized when it is a missing C
+// compiler.
+func (s *state) compilerErrText(err error) string {
+	if txt, ok := s.compilerProblemText(err); ok {
+		return txt
+	}
+	return err.Error()
+}
+
+// missingToolText says what is missing of a tool: its program, ca65 and ld65,
+// the cc65 folder, or something the toolchain only describes in the hint.
+func (s *state) missingToolText(tool string, part toolchain.Part, hint string) string {
+	data := map[string]any{"Tool": tool, "Hint": pvLine(hint)}
+	switch {
+	case part == toolchain.PartBinutils:
+		return s.tr.TF("preview_no_binutils", data)
+	case part == toolchain.PartHome:
+		return s.tr.TF("preview_no_cc65_home", data)
+	case part == toolchain.PartTool || hint == "":
+		return s.tr.TF("preview_no_tool", data)
+	}
+	return s.tr.TF("preview_no_tool_hint", data)
 }

@@ -31,7 +31,7 @@ func buildC(ctx context.Context, p *project.Project, t *project.Target, sources 
 	}
 	adapter, _ := toolchain.CompilerByKind(kind)
 	if err := toolchain.CheckCompiler(kind, *programs); err != nil {
-		return fmt.Errorf("%w: %v", ErrCompilerMissing, err)
+		return fmt.Errorf("%w: %w", ErrCompilerMissing, err)
 	}
 	for _, s := range sources {
 		if toolchain.ClassifySource(s) == toolchain.SrcOther {
