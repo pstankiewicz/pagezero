@@ -197,6 +197,29 @@ VICE itself is not part of PageZero. It is a separate program that the user
 installs and names in the user settings; PageZero starts it as a separate
 process.
 
+## reSIDfp (libresidfp)
+
+The SID chip emulation is reSIDfp, vendored from **libresidfp 1.3.0**
+(https://github.com/libsidplayfp/libresidfp, tag `v1.3.0`, tarball sha256
+`f59718432089240dd05aae0db8de9ee583e4992a3ed83ea9c78c4f296a530112`) in
+`third_party/libresidfp`. It is licensed under the GPL-2.0-or-later, which is
+compatible with the GPL-3.0-or-later of PageZero; the licence text is
+`third_party/libresidfp/COPYING`. Copyright 2011-2026 Leandro Nini, 2007-2011
+Antti S. Lankila, 1999-2004 Dag Lem (see `third_party/libresidfp/AUTHORS`).
+The files are unmodified except for two headers generated from their
+templates (see `third_party/README.md`). It is called through the thin C
+interface of `internal/sid/pzsid.h`.
+
+## miniaudio
+
+Audio output uses **miniaudio 0.11.26** (https://github.com/mackron/miniaudio,
+tag `0.11.26`, tarball sha256
+`838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600`) by David
+Reid, vendored as `third_party/miniaudio/miniaudio.h`. It is available under
+the public domain (Unlicense) or MIT No Attribution, at your choice; the text
+of both is at the end of `third_party/miniaudio/miniaudio.h` and in
+`third_party/miniaudio/LICENSE`. The file is unmodified.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
