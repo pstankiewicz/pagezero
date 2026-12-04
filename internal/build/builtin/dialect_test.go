@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"pagezero/internal/project"
-
 )
 
 func readPRG(t *testing.T, root string) []byte {
