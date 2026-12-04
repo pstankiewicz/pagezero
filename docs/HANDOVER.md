@@ -141,13 +141,15 @@ The owner decided to keep measuring the lifetime peak.
 
 ## Known problems and open decisions
 
-- **RAM is bimodal on `f3-integration`.**
-  - Most runs give about 50 MB.
-  - Some give about 61 MB (over budget): a focus change makes Gio allocate a
-    second IOSurface drawable (about 11.8 MB at 2048×1440).
-  - `release-pkg` shows the same mode sometimes.
-  - Options: accept it, shrink the default window (1024×720 dp), or find a
-    way to keep one drawable.
+- **RAM was bimodal on macOS (fixed on `perf-ram2`).**
+  - Cause: Gio leaves `CAMetalLayer.maximumDrawableCount` at 3 and each
+    drawable is an IOSurface of window size (11.8 MB at 1024x720 dp, Retina);
+    a second frame always comes about 290 ms after the first and the
+    start-up transient (about 6 MB) overlaps it.
+  - Fix: `internal/ui/metallayer_darwin.go` caps the layer at 2 drawables and
+    the default window is 900x630 dp. Bench RAM: 46-56 MB over 20 runs (was
+    49-75 MB).
+  - Details and the measurements: `docs/notes/macos-drawables-ram.md`.
 - **Timing-sensitive tests** fail on a heavily loaded machine. They pass with
   `go test -p 1 ./...` or on a quiet machine:
   - `TestKeyLatency1MB`;
