@@ -1,0 +1,7 @@
+name = "@NAME@"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "prog8"
+sources = ["src/main.p8"]
