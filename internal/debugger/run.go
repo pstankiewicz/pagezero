@@ -138,7 +138,12 @@ func (s *Session) StepInto(ctx context.Context) error {
 // tempCheckpoint sets an internal checkpoint that the operation deletes when
 // it ends.
 func (s *Session) tempCheckpoint(ctx context.Context, c *binmon.Client, op *operation, start, end uint16, cond string, t tag) error {
-	cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{Start: start, End: end, Op: binmon.OpExec, Stop: true, Enabled: true})
+	return s.tempCheckpointOp(ctx, c, op, binmon.OpExec, start, end, cond, t)
+}
+
+// tempCheckpointOp is tempCheckpoint for any kind of access.
+func (s *Session) tempCheckpointOp(ctx context.Context, c *binmon.Client, op *operation, kind binmon.CPUOp, start, end uint16, cond string, t tag) error {
+	cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{Start: start, End: end, Op: kind, Stop: true, Enabled: true})
 	if err != nil {
 		return err
 	}

@@ -564,6 +564,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		}
 		if basic {
 			opt.BasicLines = NewBasicLines(res.Debug)
+			opt.BasicByCurLin = res.Dialect != ""
 		}
 	}
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)

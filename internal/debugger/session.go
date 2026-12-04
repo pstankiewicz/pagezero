@@ -94,6 +94,14 @@ type Options struct {
 	// Halted says the monitor holds the CPU already when the session is
 	// attached; the session starts Stopped.
 	Halted bool
+	// BasicByCurLin finds BASIC lines and errors without the addresses of the
+	// BASIC V2 ROM, for a program in a BASIC dialect (Simons' BASIC, TSB):
+	// the extension's cartridge can hide the ROM at $A000 and replace the
+	// interpreter loop. A line starts when the interpreter stores the high
+	// byte of CURLIN ($3A), and an error is the call of the standard error
+	// routine in the KERNAL ROM ($E38B). With the BASIC V2 ROM visible the
+	// default hooks are used, which are exact (see basicLineHook).
+	BasicByCurLin bool
 }
 
 // Session is a debugging session on one VICE instance.

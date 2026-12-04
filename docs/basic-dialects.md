@@ -103,10 +103,26 @@ is not supported. A project file never names an image.
 
 ## Debugging
 
-The line links and numbers are BASIC V2's, so breakpoints on BASIC lines and
-the line map work as for `.bas` files. Not verified against a real cartridge:
-the debugger stops at `$A7D8` of the BASIC ROM interpreter loop and Simons'
-BASIC switches ROM at `$A000`.
+The line links and numbers are BASIC V2's, so the line map works as for
+`.bas` files. A dialect's cartridge can hide the BASIC ROM at `$A000`
+(Simons' BASIC is a 16 KiB cartridge) and replace the interpreter loop, so for
+a dialect program the debugger does not use the ROM addresses of BASIC V2
+(`$A7D8`, `$A437`). It uses `debugger.Options.BasicByCurLin`:
+
+- a BASIC line starts when the interpreter stores the high byte of CURLIN
+  (`$3A`): a store watchpoint with the condition `$39 == low && A == high`
+  (A still holds the byte, so it does not matter whether VICE tests the
+  condition before or after the write). It also fires when RETURN restores
+  CURLIN, so a breakpoint on a GOSUB line stops again after the RETURN;
+- a BASIC error is a call of the KERNAL's error routine `$E38B` (where the
+  vector IERROR points by default) with X below `$80`.
+
+`TestRealCartHidesTheRomHook` builds a test cartridge at run time from the BASIC
+ROM of the VICE install (never stored in the repository): 16 KiB, with the
+code at `$A7D8` moved into ROML and IGONE pointing there. The ROM hook never
+fires in it, and `TestRealCartBasicByCurLin` breaks on a line, steps a line
+and stops on a division by zero with the generic hooks. Not verified with the
+real Simons' BASIC or TSB images (see Tests).
 
 ## Tests
 

@@ -179,12 +179,21 @@ func (s *Session) StopOnBasicError(ctx context.Context, on bool) error {
 }
 
 func (s *Session) installBasicErr(ctx context.Context, c *binmon.Client) error {
-	cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{Start: basicErrorHook, End: basicErrorHook, Op: binmon.OpExec, Stop: true, Enabled: true})
+	hook := uint16(basicErrorHook)
+	if s.opt.BasicByCurLin {
+		hook = basicErrorKernal
+	}
+	cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{Start: hook, End: hook, Op: binmon.OpExec, Stop: true, Enabled: true})
 	if err != nil {
 		return err
 	}
 	// Not in direct mode: CURLIN's high byte is $FF there.
-	if err := c.ConditionSet(ctx, cp.Number, fmt.Sprintf("@cpu:$%02x != $ff", basicCurLin+1)); err != nil {
+	cond := fmt.Sprintf("@cpu:$%02x != $ff", basicCurLin+1)
+	if s.opt.BasicByCurLin {
+		// $E38B is also entered with X = $80 for READY and BREAK
+		cond = "(" + cond + ") && (X < $80)"
+	}
+	if err := c.ConditionSet(ctx, cp.Number, cond); err != nil {
 		_ = c.CheckpointDelete(ctx, cp.Number)
 		return err
 	}
@@ -209,6 +218,10 @@ func (s *Session) BasicStep(ctx context.Context) error {
 	s.beforeRun(ctx, c)
 	op := &operation{kind: opBasicStep}
 	return s.runWithTemp(ctx, c, op, func(ctx context.Context) error {
+		if s.opt.BasicByCurLin {
+			// not in direct mode, where the high byte is $FF
+			return s.tempCheckpointOp(ctx, c, op, binmon.OpStore, basicCurLinHi, basicCurLinHi, "A != $ff", tagBasicStep)
+		}
 		return s.tempCheckpoint(ctx, c, op, basicLineHook, basicLineHook, "", tagBasicStep)
 	})
 }
