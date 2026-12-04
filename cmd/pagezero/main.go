@@ -101,6 +101,11 @@ func main() {
 		ui.Exit(code)
 	}()
 
+	// Without an active display Gio cannot open a window and, on macOS,
+	// dies with an invalid cgo handle panic. Wait for a display instead (a
+	// signal still ends the process through the handler above).
+	ui.WaitForDisplay(os.Stderr)
+
 	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version}
 	if !bench {
 		opts.Config = ide.DefaultUserConfig()
