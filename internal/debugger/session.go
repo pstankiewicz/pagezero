@@ -75,6 +75,9 @@ type Options struct {
 	// BasicLines maps source lines to BASIC line numbers (and back) for a
 	// BASIC program, with numbers where Lines has addresses. Optional.
 	BasicLines Lines
+	// LineTable makes the step commands go by source lines where it has them
+	// (see [Session.StepLine]). Optional.
+	LineTable *LineTable
 	// Decoder gives instruction lengths for step over. Default: [DefaultDecoder].
 	Decoder Decoder
 	// Clock supplies the cycle counter at every stop; optional. The session

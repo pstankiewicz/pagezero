@@ -221,7 +221,7 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 - Breakpointy na liniach asm, C, Prog8, BASIC i `.sbas`; warunki w gramatyce monitora VICE (`A X Y PC SP`, `RL` linia rastra, `CY`, `@io:` pamięć), licznik ignorowanych trafień, logpointy (wypisz wyrażenie i jedź dalej).
 - Watchpointy r/w/x na adresie, zakresie, etykiecie, globalnej C, zmiennej BASIC; wskazanie instrukcji, która zrobiła dostęp, i jej linii źródła.
 - Zatrzymanie na: `BRK`, wejściu w IRQ/NMI, linii rastra, błędzie BASIC (`?SYNTAX ERROR`), nielegalnym opkodzie (KIL/JAM).
-- Krokowanie: into, over (JSR jako całość), out (do RTS), do kursora, linia BASIC po linii, krok jednej ramki (do następnego VBlank).
+- Krokowanie: into, over (JSR jako całość), out (do RTS), do kursora, linia BASIC po linii, over/into/out po linii źródła w C i Prog8 (gdy informacje debugowe mają mapę linii; poza tym po instrukcji), krok jednej ramki (do następnego VBlank).
 
 **Podgląd po zatrzymaniu**
 

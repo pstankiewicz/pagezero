@@ -37,6 +37,9 @@ type Session struct {
 	MeasureRes   debugger.MeasureResult
 	MeasureErr   error
 	MeasureBlock chan struct{}
+	// LineStep makes CanStepLine true: the program is on a line of a language
+	// with a line map.
+	LineStep bool
 }
 
 // New returns a running session.
@@ -147,11 +150,34 @@ func (s *Session) cmd(name string, resume bool) error {
 }
 
 // The commands.
-func (s *Session) Continue(context.Context) error  { return s.cmd("Continue", true) }
-func (s *Session) Pause(context.Context) error     { return s.cmd("Pause", false) }
-func (s *Session) StepInto(context.Context) error  { return s.cmd("StepInto", true) }
-func (s *Session) StepOver(context.Context) error  { return s.cmd("StepOver", true) }
-func (s *Session) StepOut(context.Context) error   { return s.cmd("StepOut", true) }
+func (s *Session) Continue(context.Context) error { return s.cmd("Continue", true) }
+func (s *Session) Pause(context.Context) error    { return s.cmd("Pause", false) }
+func (s *Session) StepInto(context.Context) error { return s.cmd("StepInto", true) }
+func (s *Session) StepOver(context.Context) error { return s.cmd("StepOver", true) }
+func (s *Session) StepOut(context.Context) error  { return s.cmd("StepOut", true) }
+func (s *Session) StepLine(_ context.Context, mode debugger.StepMode) error {
+	return s.cmd("StepLine "+string(mode), true)
+}
+
+// CanStepLine implements ide.DebugSession.
+func (s *Session) CanStepLine() bool { return s.LineStep }
+
+// ReadVariables implements ide.DebugSession: the bytes of Mem.
+func (s *Session) ReadVariables(_ context.Context, specs []debugger.VarSpec) ([][]byte, error) {
+	s.record("ReadVariables %d", len(specs))
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out [][]byte
+	for _, v := range specs[:min(len(specs), debugger.MaxVariables)] {
+		n := max(1, min(min(v.Size, debugger.MaxVariableBytes), 0x10000-int(v.Addr)))
+		out = append(out, append([]byte(nil), s.Mem[v.Addr:int(v.Addr)+n]...))
+	}
+	return out, nil
+}
+
 func (s *Session) BasicStep(context.Context) error { return s.cmd("BasicStep", true) }
 func (s *Session) RunTo(_ context.Context, addr uint16) error {
 	return s.cmd(fmt.Sprintf("RunTo %04x", addr), true)

@@ -511,6 +511,9 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	opt := debugger.Options{}
 	if res.Debug != nil {
 		opt.Lines = NewLines(res.Debug)
+		if !basic {
+			opt.LineTable = NewLineTable(res.Debug)
+		}
 		if basic {
 			opt.BasicLines = NewBasicLines(res.Debug)
 		}

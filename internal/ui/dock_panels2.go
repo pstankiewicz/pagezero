@@ -127,6 +127,10 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		}
 		return
 	}
+	if len(snap.CVars) > 0 {
+		s.layoutCVars(pp, snap)
+		return
+	}
 	// Machine code: the symbols around PC.
 	if len(snap.Syms) == 0 {
 		pp.cols(0, 0, 0, s.tr.T("dbg_vars_none"), colDim)
@@ -146,6 +150,26 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		pp.cols(0, i, 7, sym.Name+off, c)
 		addr := sym.Addr
 		pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.gotoDisasm(addr) })
+	}
+}
+
+// layoutCVars shows the C variables with their values as the plugin's pane
+// does (numbers for 1 and 2 bytes, bytes and text for more).
+func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
+	d := s.dbg
+	rows := snap.CVars
+	top := min(d.top[tabVars], max(len(rows)-dockRows, 0))
+	d.top[tabVars] = top
+	signed, long := s.tr.T("dbg_value_signed"), s.tr.T("dbg_value_long")
+	for i := 0; i < dockRows && top+i < len(rows); i++ {
+		v := &rows[top+i]
+		c := colText
+		if v.Local {
+			c = colAccent
+		}
+		pp.cols(0, i, 0, fmt.Sprintf("%-14s", v.Name), c)
+		pp.cols(0, i, 15, fmt.Sprintf("$%04X", v.Addr), colDim)
+		pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), colText)
 	}
 }
 
