@@ -103,6 +103,11 @@ func (h *Highlighter) Line(t Text, line int, dst []Token) []Token {
 	return dst
 }
 
+// StateAt returns the lexer state at the start of line. It is cheap while
+// the cache is valid; callers use it to tell whether the colours of a line
+// they cached can still be right.
+func (h *Highlighter) StateAt(t Text, line int) State { return h.stateAt(t, max(line, 0)) }
+
 // LexAll computes the states of all lines, which is the cost of fully
 // colouring a file.
 func (h *Highlighter) LexAll(t Text) { h.stateAt(t, t.Lines()-1) }
