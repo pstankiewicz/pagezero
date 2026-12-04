@@ -151,6 +151,13 @@ func realClangd(t *testing.T) string {
 // in a project with hostile files, and reports whether PWNED was defined.
 func pwned(t *testing.T, prog string, trusted bool, files map[string]string, cache string) bool {
 	t.Helper()
+	return pwnedTC(t, prog, trusted, files, cache, true)
+}
+
+// pwnedTC is pwned with the flags of the file known to PageZero (and sent to
+// clangd, which then ignores the project's database for it) or not.
+func pwnedTC(t *testing.T, prog string, trusted bool, files map[string]string, cache string, known bool) bool {
+	t.Helper()
 	dir := t.TempDir()
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.ReplaceAll(body, "@DIR@", dir)), 0o644); err != nil {
@@ -161,7 +168,7 @@ func pwned(t *testing.T, prog string, trusted bool, files map[string]string, cac
 	m := NewManager(Config{
 		Program: prog, Dir: cache, Root: dir, Trusted: trusted,
 		RequestTimeout: 20 * time.Second, Debounce: 20 * time.Millisecond,
-		Toolchain: func(string) (Toolchain, bool) { return Toolchain{Kind: "host"}, true },
+		Toolchain: func(string) (Toolchain, bool) { return Toolchain{Kind: "host"}, known },
 		Wake:      func() { tm.wakes.Add(1) },
 	})
 	tm.Manager = m
@@ -213,6 +220,19 @@ func TestRealClangdHostileProjectFiles(t *testing.T) {
 	}
 	if pwned(t, prog, false, map[string]string{"compile_commands.json": cc}, "") {
 		t.Error("untrusted, no cache: the project's compile_commands.json was used")
+	}
+	// A file whose flags PageZero does not know, and no cache folder: this is
+	// where clangd would look for the project's own files. Trusted, with no
+	// guard, it does (the control); untrusted, the empty database folder
+	// keeps it from doing so.
+	for name, body := range map[string]string{"compile_commands.json": cc, "compile_flags.txt": flags} {
+		files := map[string]string{name: body}
+		if !pwnedTC(t, prog, true, files, "", false) {
+			t.Errorf("control: without --compile-commands-dir clangd ignored the project's %s", name)
+		}
+		if pwnedTC(t, prog, false, files, "", false) {
+			t.Errorf("untrusted, flags unknown: the project's %s was used", name)
+		}
 	}
 	// No cache folder: untrusted still ignores the project's flags.
 	if pwned(t, prog, false, map[string]string{"compile_flags.txt": flags}, "") {

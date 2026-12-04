@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"time"
 
 	"pagezero/internal/settings"
 )
@@ -68,20 +69,64 @@ func (s *state) docTrusted(od *openDoc) bool {
 }
 
 // trustTarget is the folder the trust commands act on: the project folder,
-// or the folder of the shown file when there is no project.
+// else the folder the explorer shows, else the folder of the shown file.
 func (s *state) trustTarget() string {
+	d, _ := s.trustTargetKind()
+	return d
+}
+
+// trustTargetKind is trustTarget, and whether it is the folder of the shown
+// file, which changes whenever another file is shown.
+func (s *state) trustTargetKind() (dir string, fromFile bool) {
 	if p := s.ws.Project; p != nil && p.Root != "" {
-		return p.Root
+		return p.Root, false
+	}
+	if r := s.exp.root; r != nil && r.path != "" {
+		return r.path, false
 	}
 	if s.cur != nil && s.cur.doc.Path != "" {
-		return filepath.Dir(s.cur.doc.Path)
+		return filepath.Dir(s.cur.doc.Path), true
 	}
-	return ""
+	return "", false
 }
 
 // lspTrusted reports whether clangd may read the configuration files of the
-// project: see lsp.Config.Trusted.
-func (s *state) lspTrusted() bool { return s.trustedBy(s.trustTarget()) != "" }
+// project: see lsp.Config.Trusted. fromFile says the answer is about the
+// folder of the shown file (no project, no folder open in the explorer).
+func (s *state) lspTrusted() (trusted, fromFile bool) {
+	dir, fromFile := s.trustTargetKind()
+	return s.trustedBy(dir) != "", fromFile
+}
+
+// lspTrustDebounce is how long the trust of the shown file's folder must stay
+// the same before a running clangd is restarted for it.
+const lspTrustDebounce = 500 * time.Millisecond
+
+// lspFollowTrust gives the manager the trust of the folder. For a folder that
+// is a fixed target the manager restarts at once; for the folder of the shown
+// file it does so only when the answer differs from the manager's and has
+// stayed so for lspTrustDebounce, so switching between files does not
+// restart clangd.
+func (s *state) lspFollowTrust() {
+	l := &s.lsp
+	t, fromFile := s.lspTrusted()
+	switch {
+	case !fromFile || t == l.mgr.Trusted():
+		l.trustPend = false
+		l.mgr.SetTrusted(t)
+	case !l.trustPend || l.trustWant != t:
+		l.trustPend, l.trustWant, l.trustSince = true, t, time.Now()
+		wake := s.wake
+		time.AfterFunc(lspTrustDebounce, func() {
+			if wake != nil {
+				wake()
+			}
+		})
+	case time.Since(l.trustSince) >= lspTrustDebounce:
+		l.trustPend = false
+		l.mgr.SetTrusted(t)
+	}
+}
 
 // trustFolder asks whether to trust the project folder.
 func (s *state) trustFolder() {
