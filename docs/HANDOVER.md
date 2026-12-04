@@ -138,7 +138,12 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: not started. It is next.
+- **F4 Completeness**: started. Done so far: built-in `.crt` writer and reader
+  (`internal/cart`, branch `f4-crt` from `f3-gate`), `.crt` targets, run in
+  VICE with `-cartcrt`, memory map banks, 8K and EasyFlash templates; see
+  `docs/cartridges.md`. Not done: debugging a cartridge target, the EasyFlash
+  API (EAPI), other hardware types. The rest of F4 (SID, SFX and HVSC, Simons'
+  BASIC and TSB, profiler, MOSpeed, Ultimate 64) has not started.
 
 ## Release and packaging
 
