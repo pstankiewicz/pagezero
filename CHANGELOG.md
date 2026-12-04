@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with
+  `output = "build/game.d64"` lists the targets and data files to put on the
+  disk (35 or 40 tracks, disk name and ID, PRG/SEQ/USR/DEL files).
 - New Project dialog with templates (BASIC game, structured BASIC with
   machine code, assembly raster IRQ, C with cc65, oscar64 or llvm-mos, Prog8,
   intro with music and a logo).

@@ -98,6 +98,17 @@ License.
   from `test_opcodes_map.py`: `internal/c64/memmap/parity_test.go`; from
   `test_gfx_panes.py`: `internal/ui/gfx_parity_test.go`; from
   `test_regex_speed.py`: the idea of `internal/noregexp`.
+- Ported (phase F3, disk images): `internal/disk` and the disk target of
+  `internal/build` (`disk.go`) follow `c64_asm/main.py` `make_disk` and
+  `c64_asm/sprite.py` `disk_name` and `c1541_argv` (a `.d64` with the program on
+  it, never written through a symbolic link). The test cases of
+  `test_disk_image_command` (`test_debug_parts.py`), `test_build_disk`
+  (`test_debugger.py`) and `test_a_symbolic_link_d64_is_not_written_through`
+  (`test_plugin.py`) are ported to `internal/disk/disk_test.go` and
+  `internal/build/disk_test.go`. The Go code is new: the plugin starts VICE's
+  `c1541`; PageZero writes the image itself (BAM, directory, interleave and
+  PETSCII names as documented for the 1541 DOS, checked against `c1541` output
+  where it is installed).
 - Informed by, not copied: `internal/lang/basic`, `internal/toolchain` and
   `internal/vice`. These follow the behaviour and the design of the plugin
   (what the BASIC tokenizer must accept, how the external assemblers are

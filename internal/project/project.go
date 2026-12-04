@@ -35,6 +35,19 @@
 //	start = 0x0810
 //	size = 0x2000                  # optional
 //
+// A disk target (language "disk", or an output that ends in .d64) writes a
+// .d64 image with the built-in disk writer. It lists the targets whose PRG goes
+// on the disk and the data files, and needs no sources:
+//
+//	[[targets]]
+//	name = "game"
+//	output = "build/game.d64"
+//	disk_name = "my game"          # default: the target name; up to 16 characters
+//	disk_id = "01"                 # two characters
+//	tracks = 35                    # 35 (default) or 40
+//	programs = [{ target = "main", name = "game" }]   # name is optional
+//	files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]
+//
 //	[profiles.debug]
 //	defines = { DEBUG = 1 }
 //
@@ -53,6 +66,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
@@ -73,6 +87,7 @@ const (
 	LangSBASIC  Language = "sbasic"
 	LangC       Language = "c"
 	LangProg8   Language = "prog8"
+	LangDisk    Language = "disk"
 	defaultName          = "main"
 )
 
@@ -120,7 +135,29 @@ type Target struct {
 	// Prog8Args are extra prog8c switches; only those of
 	// toolchain.Prog8SafeFlag are accepted.
 	Prog8Args []string `toml:"prog8_args"`
+	// The next five apply to disk targets (language "disk").
+	DiskName string        `toml:"disk_name"` // default: the target name
+	DiskID   string        `toml:"disk_id"`   // default "01"
+	Tracks   int           `toml:"tracks"`    // 35 (default) or 40
+	Programs []DiskProgram `toml:"programs"`  // PRG outputs of other targets
+	Files    []DiskFile    `toml:"files"`     // data files of the project
 }
+
+// DiskProgram puts the PRG of another target on a disk.
+type DiskProgram struct {
+	Target string `toml:"target"`
+	Name   string `toml:"name"` // name on the disk; default: the target name
+}
+
+// DiskFile puts a project file on a disk.
+type DiskFile struct {
+	Path string `toml:"path"`
+	Name string `toml:"name"` // name on the disk; default: the file name without its extension
+	Type string `toml:"type"` // prg, seq, usr or del; default prg for .prg files, else seq
+}
+
+// MaxDiskFiles bounds the files of one disk target.
+const MaxDiskFiles = disk.MaxEntries
 
 // Profile holds build settings that differ between debug and release.
 type Profile struct {
@@ -316,23 +353,29 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(field+".name", "duplicate target name %q", t.Name)
 			}
 		}
-		if t.Output == "" && validName(t.Name, 64, "") {
-			t.Output = "build/" + t.Name + ".prg"
-		}
 		if t.Language == "" {
 			t.Language = LangAuto
 		}
+		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".d64") {
+			t.Language = LangDisk
+		}
+		if t.Output == "" && validName(t.Name, 64, "") {
+			t.Output = "build/" + t.Name + ".prg"
+			if t.Language == LangDisk {
+				t.Output = "build/" + t.Name + ".d64"
+			}
+		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk:
 		default:
-			add(field+".language", "unknown language %q (auto, asm, basic, sbasic, c, prog8)", t.Language)
+			add(field+".language", "unknown language %q (auto, asm, basic, sbasic, c, prog8, disk)", t.Language)
 		}
 		if t.Assembler == "" {
 			t.Assembler = "auto"
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangDisk) {
 			add(field+".assembler", "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {
@@ -368,7 +411,16 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			}
 		}
 
-		if len(t.Sources) == 0 {
+		if t.Language == LangDisk {
+			if len(t.Sources) > 0 {
+				add(field+".sources", "a disk target has no sources; list targets in programs and data files in files")
+				t.Sources = nil
+			}
+			checkDisk(t, field, root, fold, add)
+		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || len(t.Programs) > 0 || len(t.Files) > 0 {
+			add(field, "disk_name, disk_id, tracks, programs and files apply to language \"disk\" only")
+		}
+		if len(t.Sources) == 0 && t.Language != LangDisk {
 			add(field+".sources", "at least one source is required")
 		}
 		if len(t.Sources) > 256 {
@@ -392,8 +444,11 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			if _, err := resolveIn(root, t.Output, fold); err != nil {
 				add(field+".output", "%v", err)
 			} else {
-				if !strings.EqualFold(filepath.Ext(t.Output), ".prg") {
-					add(field+".output", "only .prg outputs are supported yet")
+				switch ext := strings.ToLower(filepath.Ext(t.Output)); {
+				case t.Language == LangDisk && ext != ".d64":
+					add(field+".output", "a disk target writes a .d64 file")
+				case t.Language != LangDisk && ext != ".prg":
+					add(field+".output", "only .prg outputs (and .d64 for disk targets) are supported yet")
 				}
 				for _, s := range t.Sources {
 					if samePath(s, t.Output, fold) {
@@ -446,10 +501,119 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			}
 		}
 	}
+	for i := range p.Targets {
+		t := &p.Targets[i]
+		for j, pr := range t.Programs {
+			f := fmt.Sprintf("targets[%d].programs[%d].target", i, j)
+			ref, ok := p.target(pr.Target, fold)
+			switch {
+			case pr.Target == "":
+				// reported by checkDisk
+			case !ok:
+				add(f, "no target %q", pr.Target)
+			case ref.Language == LangDisk:
+				add(f, "target %q is a disk; a disk cannot hold a disk", pr.Target)
+			}
+		}
+	}
 	if len(issues) > 0 {
 		return nil, &ValidationError{Issues: issues}
 	}
 	return p, nil
+}
+
+// checkDisk validates the disk fields of a target and fills in defaults.
+func checkDisk(t *Target, field, root string, fold bool, add func(field, format string, args ...any)) {
+	if t.DiskName == "" {
+		t.DiskName = t.Name
+		if len(t.DiskName) > disk.MaxNameLen {
+			t.DiskName = t.DiskName[:disk.MaxNameLen]
+		}
+	}
+	if t.DiskID == "" {
+		t.DiskID = "01"
+	}
+	if t.Tracks == 0 {
+		t.Tracks = disk.Tracks35
+	}
+	if _, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks}); err != nil {
+		switch {
+		case errors.Is(err, disk.ErrBadTracks):
+			add(field+".tracks", "%v", err)
+		case strings.HasPrefix(err.Error(), "disk ID"):
+			add(field+".disk_id", "%v", err)
+		default:
+			add(field+".disk_name", "%v", err)
+		}
+	}
+	if len(t.Programs)+len(t.Files) == 0 {
+		add(field, "a disk target needs at least one entry in programs or files")
+	}
+	if len(t.Programs)+len(t.Files) > MaxDiskFiles {
+		add(field, "too many files on a disk (limit %d)", MaxDiskFiles)
+		return
+	}
+	names := map[string]string{}
+	use := func(f, name string) {
+		pn, err := disk.FileName(name)
+		if err != nil {
+			add(f, "%v", err)
+			return
+		}
+		if prev, dup := names[string(pn)]; dup {
+			add(f, "the name %q is already used by %s", name, prev)
+			return
+		}
+		names[string(pn)] = f
+	}
+	for j := range t.Programs {
+		pr := &t.Programs[j]
+		f := fmt.Sprintf("%s.programs[%d]", field, j)
+		if pr.Target == "" {
+			add(f+".target", "a target name is required")
+			continue
+		}
+		if samePath(pr.Target, t.Name, fold) {
+			add(f+".target", "a disk cannot hold itself")
+		}
+		if pr.Name == "" {
+			pr.Name = pr.Target
+		}
+		use(f+".name", pr.Name)
+	}
+	for j := range t.Files {
+		df := &t.Files[j]
+		f := fmt.Sprintf("%s.files[%d]", field, j)
+		if _, err := resolveIn(root, df.Path, fold); err != nil {
+			add(f+".path", "%v", err)
+			continue
+		}
+		base := df.Path[strings.LastIndexByte(df.Path, '/')+1:]
+		ext := strings.ToLower(filepath.Ext(base))
+		if df.Name == "" {
+			df.Name = strings.TrimSuffix(base, filepath.Ext(base))
+		}
+		if df.Type == "" {
+			df.Type = "seq"
+			if ext == ".prg" {
+				df.Type = "prg"
+			}
+		}
+		if _, ok := disk.ParseType(df.Type); !ok {
+			add(f+".type", "unknown file type %q (prg, seq, usr, del)", df.Type)
+		}
+		use(f+".name", df.Name)
+	}
+}
+
+// target finds a target by name.
+func (p *Project) target(name string, fold bool) (*Target, bool) {
+	for i := range p.Targets {
+		if samePath(p.Targets[i].Name, name, fold) {
+			return &p.Targets[i], true
+		}
+	}
+	return nil, false
 }
 
 // Target returns the target with the given name.

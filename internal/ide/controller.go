@@ -377,7 +377,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	var sess Session
 	for attempt := 0; ; attempt++ {
-		prog := vice.Program{Path: res.Output, Kind: vice.KindPRG}
+		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
 		if job.Debug {
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
 		}

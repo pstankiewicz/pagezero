@@ -89,7 +89,10 @@ type Result struct {
 	Language    project.Language
 	Output      string // absolute path of the PRG; set when OK
 	LoadAddress uint16
-	Size        int // bytes of the PRG file
+	Size        int // bytes of the PRG file (of the image for a disk target)
+	// Files and BlocksFree describe a disk target's image.
+	Files       int
+	BlocksFree  int
 	OK          bool
 	Tool        string // assembler or compiler used
 	Diagnostics []toolchain.Diagnostic
@@ -188,6 +191,13 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	}
 	res.Language = lang
 	debug := prof == project.ProfileDebug
+	if lang == project.LangDisk {
+		if err := buildDisk(ctx, p, t, output, opts, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
 
 	// Remove a stale output so that its presence proves this build wrote it.
 	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {

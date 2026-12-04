@@ -1,0 +1,32 @@
+name = "p"
+
+[[targets]]
+name = "main"
+sources = ["main.bas"]
+language = "basic"
+
+[[targets]]
+name = "d1"
+language = "disk"
+output = "build/d1.prg"
+disk_name = "a:b\"c"
+disk_id = "123"
+tracks = 36
+sources = ["main.bas"]
+programs = [{ target = "nope" }, { target = "main", name = "x" }, { target = "main", name = "X" }, { target = "d1" }, {}]
+files = [{ path = "../up.bin" }, { path = "ok.bin", type = "rel" }, { path = "x.bin", name = "x" }]
+
+[[targets]]
+name = "d2"
+output = "build/d2.d64"
+programs = [{ target = "d1" }]
+
+[[targets]]
+name = "d3"
+language = "disk"
+
+[[targets]]
+name = "plain"
+language = "asm"
+sources = ["a.asm"]
+tracks = 40

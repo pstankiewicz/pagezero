@@ -212,6 +212,13 @@ func (s *state) describe(st ide.Status) string {
 		data := map[string]any{
 			"Name": st.Target, "Size": r.Size, "Addr": fmt.Sprintf("%04X", r.LoadAddress), "Warnings": st.Warnings,
 		}
+		if r.Language == project.LangDisk {
+			data["Files"], data["Free"] = r.Files, r.BlocksFree
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_disk_warnings", data)
+			}
+			return s.tr.TF("status_build_disk", data)
+		}
 		if st.Warnings > 0 {
 			return s.tr.TF("status_build_ok_warnings", data)
 		}
