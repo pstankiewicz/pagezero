@@ -13,6 +13,23 @@ type Timing struct {
 	Name          string // "PAL" or "NTSC"
 	CyclesPerLine int    // CPU cycles in one raster line
 	Lines         int    // raster lines per frame
+
+	// BadlineCycles is the CPU cycles a badline takes away from the line
+	// (the VIC-II reads 40 character pointers and the CPU is held back; the
+	// 3 cycles before count too, since only write cycles may run in them:
+	// a worst-case figure). BadlineEvery is the distance of badlines inside
+	// the display window: one line in 8.
+	BadlineCycles int
+	BadlineEvery  int
+}
+
+// BadlineFreeCycles is the CPU cycles per raster line on average inside the
+// display window, with the cost of badlines spread over the lines.
+func (t Timing) BadlineFreeCycles() float64 {
+	if t.BadlineEvery <= 0 {
+		return float64(t.CyclesPerLine)
+	}
+	return float64(t.CyclesPerLine) - float64(t.BadlineCycles)/float64(t.BadlineEvery)
 }
 
 // CyclesPerFrame returns the CPU cycles in one video frame.
@@ -50,8 +67,8 @@ var C64 = Profile{
 	Name:       "Commodore 64",
 	ViceBinary: "x64sc",
 	BasicStart: 0x0801,
-	PAL:        Timing{Name: "PAL", CyclesPerLine: 63, Lines: 312},
-	NTSC:       Timing{Name: "NTSC", CyclesPerLine: 65, Lines: 263},
+	PAL:        Timing{Name: "PAL", CyclesPerLine: 63, Lines: 312, BadlineCycles: 43, BadlineEvery: 8},
+	NTSC:       Timing{Name: "NTSC", CyclesPerLine: 65, Lines: 263, BadlineCycles: 43, BadlineEvery: 8},
 }
 
 var registry = map[string]Profile{C64.ID: C64}
