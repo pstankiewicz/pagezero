@@ -7,6 +7,7 @@ import (
 
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/prog8"
 	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/syntax"
 )
@@ -22,6 +23,7 @@ var (
 	BasicV2    = Language{ID: "basic", Name: "BASIC V2", Lexer: basic.Lexer{}}
 	Structured = Language{ID: "sbasic", Name: "Structured BASIC", Lexer: sbasic.Lexer{}}
 	Assembly   = Language{ID: "asm", Name: "6502 assembly", Lexer: asm.Lexer{}}
+	Prog8      = Language{ID: "prog8", Name: "Prog8", Lexer: prog8.Lexer{}}
 	PlainText  = Language{ID: "text", Name: "", Lexer: nil}
 )
 
@@ -33,6 +35,8 @@ func ForPath(path string) Language {
 		return BasicV2
 	case ".sbas":
 		return Structured
+	case ".p8":
+		return Prog8
 	case ".asm", ".s", ".a", ".tas", ".inc", ".a65", ".65s":
 		return Assembly
 	}

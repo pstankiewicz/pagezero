@@ -43,6 +43,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"pagezero/internal/machine"
+	"pagezero/internal/toolchain"
 )
 
 // FileName is the name of the project file inside a project folder.
@@ -59,6 +60,7 @@ const (
 	LangASM     Language = "asm"
 	LangBASIC   Language = "basic"
 	LangSBASIC  Language = "sbasic"
+	LangProg8   Language = "prog8"
 	defaultName          = "main"
 )
 
@@ -86,6 +88,13 @@ type Target struct {
 	Assembler string    `toml:"assembler"`
 	Sources   []string  `toml:"sources"`
 	Segments  []Segment `toml:"segments"`
+	// Prog8c is the path (inside the project) of a prog8c jar to use for
+	// this target instead of the one in the user's settings. Only a .jar is
+	// accepted: a project file never names a program to start.
+	Prog8c string `toml:"prog8c"`
+	// Prog8Args are extra prog8c switches; only those of
+	// toolchain.Prog8SafeFlag are accepted.
+	Prog8Args []string `toml:"prog8_args"`
 }
 
 // Profile holds build settings that differ between debug and release.
@@ -289,16 +298,16 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			t.Language = LangAuto
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangProg8:
 		default:
-			add(field+".language", "unknown language %q (auto, asm, basic, sbasic)", t.Language)
+			add(field+".language", "unknown language %q (auto, asm, basic, sbasic, prog8)", t.Language)
 		}
 		if t.Assembler == "" {
 			t.Assembler = "auto"
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangProg8) {
 			add(field+".assembler", "an assembler cannot be set for language %q", t.Language)
 		}
 
@@ -340,6 +349,19 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 					}
 				}
 				outputs[i] = t.Output
+			}
+		}
+
+		if t.Prog8c != "" {
+			if !strings.EqualFold(filepath.Ext(t.Prog8c), ".jar") {
+				add(field+".prog8c", "only a .jar inside the project can be named here; set the program in the user's settings")
+			} else if _, err := resolveIn(root, t.Prog8c, fold); err != nil {
+				add(field+".prog8c", "%v", err)
+			}
+		}
+		for j, a := range t.Prog8Args {
+			if !toolchain.Prog8SafeFlag(a) {
+				add(fmt.Sprintf("%s.prog8_args[%d]", field, j), "prog8c option %q is not allowed in a project file", a)
 			}
 		}
 

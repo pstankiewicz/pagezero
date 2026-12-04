@@ -10,6 +10,8 @@ func TestForPath(t *testing.T) {
 		`C:\src\GAME.SBAS`: "sbasic",
 		"game.sbas.bak":    "text",
 		"src/main.asm":     "asm",
+		"game.p8":          "prog8",
+		`C:\src\GAME.P8`:   "prog8",
 		"irq.S":            "asm",
 		"README":           "text",
 		"notes.txt":        "text",

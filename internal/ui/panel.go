@@ -30,6 +30,28 @@ const panelRows = 8
 type panelText struct {
 	Title, Counts, Empty, More string
 	Error, Warning, Info       string
+	// Message returns the text of a problem: translated when PageZero
+	// reported it itself (Key set), else the tool's own text.
+	Message func(problems.Problem) string
+}
+
+// problemMessage translates the problems PageZero reports about missing
+// tools. Each ID is written out so the locale check can see it is used.
+func (s *state) problemMessage(d problems.Problem) string {
+	args := map[string]any{"Value": d.Arg}
+	switch d.Key {
+	case "prog8_no_java":
+		return s.tr.T("prog8_no_java")
+	case "prog8_bad_java":
+		return s.tr.TF("prog8_bad_java", args)
+	case "prog8_no_prog8c":
+		return s.tr.T("prog8_no_prog8c")
+	case "prog8_no_64tass":
+		return s.tr.T("prog8_no_64tass")
+	case "prog8_bad_jar":
+		return s.tr.TF("prog8_bad_jar", args)
+	}
+	return d.Message
 }
 
 // problemsPanel is the bottom panel that lists the problems. It draws and
@@ -76,6 +98,7 @@ func (s *state) panelText() panelText {
 		Error:   s.tr.T("severity_error"),
 		Warning: s.tr.T("severity_warning"),
 		Info:    s.tr.T("severity_info"),
+		Message: s.problemMessage,
 	}
 }
 
@@ -205,13 +228,17 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 			sev, c = tx.Warning, st.Kinds[syntax.Label]
 		}
 		label(pad, y, sevW-pad, sev, c)
-		label(sevW, y, size.X-sevW-pad, rowText(d), st.Kinds[syntax.Plain])
+		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message), st.Kinds[syntax.Plain])
 	}
 	return layout.Dimensions{Size: size}
 }
 
 // rowText is "file:line:col  message  [tool]".
-func rowText(d problems.Problem) string {
+func rowText(d problems.Problem, message func(problems.Problem) string) string {
+	msg := d.Message
+	if message != nil {
+		msg = message(d)
+	}
 	loc := d.File
 	if d.Line > 0 {
 		loc += ":" + strconv.Itoa(d.Line)
@@ -226,5 +253,5 @@ func rowText(d problems.Problem) string {
 	if d.Tool != "" {
 		tool = "  [" + d.Tool + "]"
 	}
-	return loc + d.Message + tool
+	return loc + msg + tool
 }

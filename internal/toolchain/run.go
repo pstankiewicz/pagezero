@@ -103,6 +103,9 @@ func Run(ctx context.Context, plan Plan, opts RunOptions) (Result, error) {
 		out := &limitedBuffer{max: opts.MaxOutput}
 		cmd := exec.CommandContext(ctx, c.Path, c.Args...)
 		cmd.Dir = c.Dir
+		if len(c.Env) > 0 {
+			cmd.Env = append(os.Environ(), c.Env...)
+		}
 		cmd.Stdout, cmd.Stderr = out, out
 		cmd.WaitDelay = 2 * time.Second
 		err := cmd.Run()
