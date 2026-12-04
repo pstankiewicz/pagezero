@@ -28,6 +28,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/gitdiff"
 	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -65,6 +66,16 @@ type openDoc struct {
 	marks   map[int]ide.Breakpoint
 	markSeq uint64
 	markRel string
+
+	// Git change markers (see gitmarks.go).
+	git      *gitdiff.Handle
+	gitPath  string // the path git was made for
+	gitVer   uint64 // the buffer version last given to git
+	gitStale bool   // look at HEAD again when shown
+	cmpSrc   *openDoc
+	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
+	title    string        // tab title instead of the file name
+	onFree   func()
 }
 
 // shellTextSp is the size of the text of the window shell: menus, tabs,
@@ -155,6 +166,11 @@ type state struct {
 	gutProj *project.Project // the project the snapshot is for
 	gutDoc  string           // the file the last job was started for
 
+	// Git change markers in the gutter (see gitmarks.go).
+	gitMarks bool // the [editor] git_markers setting
+	git      *gitdiff.Service
+	cmpWant  *openDoc // a comparison with HEAD was asked for this document
+
 	closeWindow func()
 	arg         string // what discover was asked for
 	argExplicit bool   // the workspace was named by the user, not remembered
@@ -191,10 +207,13 @@ func newState(opts Options, wake func()) *state {
 	}
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.gut = gutter.New(wake)
+	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.git = gitdiff.New(wake, s.gitProgram)
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
+			s.gitMarks = set.Editor.GitMarkers
 		}
 	}
 	s.lsp.load = deps.LoadSettings
@@ -340,6 +359,7 @@ func (s *state) add(d *document.Document) *openDoc {
 	od := &openDoc{doc: d}
 	od.ed = s.newEditor(od)
 	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
+	od.onFree = func() { s.closeGit(od) }
 	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
 	s.docs = append(s.docs, od)
 	return od
@@ -393,6 +413,10 @@ func (s *state) setLanguage(od *openDoc) {
 // and the breakpoint listener stop following edits.
 func (od *openDoc) free() {
 	od.ed.Close()
+	if od.onFree != nil {
+		od.onFree()
+		od.onFree = nil
+	}
 	if od.unEdit != nil {
 		od.unEdit()
 		od.unEdit = nil
@@ -468,6 +492,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.previewSync()
 
 	s.gutterFrame()
+	s.gitFrame()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)

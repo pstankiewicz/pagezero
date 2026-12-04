@@ -43,6 +43,9 @@ const maxMergedChanges = 1 << 14
 // CRLF in text become LF. It returns the offset just after the inserted
 // text.
 func (b *Buffer) Edit(start, end int, text []byte, kind Kind) (int, error) {
+	if b.readOnly {
+		return 0, ErrReadOnly
+	}
 	if start < 0 || end < start || end > b.size {
 		return 0, ErrRange
 	}
@@ -184,6 +187,9 @@ func (b *Buffer) Restored() []Sel { return b.restored }
 // Undo reverts the last step. It returns the offset where the caret
 // belongs and false when there is nothing to undo.
 func (b *Buffer) Undo() (int, bool) {
+	if b.readOnly {
+		return 0, false
+	}
 	if len(b.undo) == 0 {
 		return 0, false
 	}
@@ -203,6 +209,9 @@ func (b *Buffer) Undo() (int, bool) {
 // Redo re-applies the last undone step. It returns the offset where the
 // caret belongs and false when there is nothing to redo.
 func (b *Buffer) Redo() (int, bool) {
+	if b.readOnly {
+		return 0, false
+	}
 	if len(b.redo) == 0 {
 		return 0, false
 	}

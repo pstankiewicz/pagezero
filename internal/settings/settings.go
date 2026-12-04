@@ -59,6 +59,9 @@ type Tools struct {
 	// Clangd is the clangd language server used for C completion and
 	// diagnostics; empty means "clangd" in PATH.
 	Clangd string `toml:"clangd"`
+	// Git is the git program that gives the text of a file at HEAD for the
+	// change markers of the gutter; empty means "git" in PATH.
+	Git string `toml:"git"`
 	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
 	// launcher; empty means "prog8c" in PATH.
 	Prog8c string `toml:"prog8c"`
@@ -127,6 +130,9 @@ type Editor struct {
 	// AsmInfo shows the address, cycles and byte count of each line in the
 	// gutter of assembler files (on by default).
 	AsmInfo bool `toml:"asm_info"`
+	// GitMarkers shows the change markers relative to git (added, modified,
+	// deleted lines) in the gutter; on by default.
+	GitMarkers bool `toml:"git_markers"`
 }
 
 // LSP holds how the C language server (clangd) is used. It is on whenever
@@ -170,7 +176,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Editor: Editor{AsmInfo: true}}
+	return Settings{Vice: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -265,7 +271,7 @@ func (s Settings) Validate() error {
 		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c,
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
-		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd,
+		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

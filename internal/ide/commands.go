@@ -111,6 +111,12 @@ const (
 	// CmdViewAsmInfo shows or hides the address, cycles and bytes columns
 	// of the gutter in assembler files.
 	CmdViewAsmInfo Command = "view.asmInfo"
+	// CmdViewGitMarkers shows or hides the change markers relative to git
+	// HEAD in the gutter.
+	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdGitCompare opens a read-only view of the file at HEAD beside the
+	// buffer, with the differences marked.
+	CmdGitCompare Command = "git.compare"
 
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
@@ -131,7 +137,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdGoQuickOpen, CmdGoLine, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
