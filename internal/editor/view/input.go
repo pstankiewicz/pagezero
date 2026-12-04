@@ -74,6 +74,7 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameReturn, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NameTab, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NameEscape},
+		key.Filter{Focus: e, Name: key.NameSpace, Required: key.ModCtrl},
 		key.Filter{Focus: e, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: "Y", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "C", Required: key.ModShortcut},
@@ -133,6 +134,7 @@ func (e *Editor) update(gtx layout.Context) {
 				kind = buffer.Other
 			}
 			e.typeText([]byte(ev.Text), kind)
+			e.afterTyped(ev.Text)
 		case transfer.DataEvent:
 			r := ev.Open()
 			data, err := io.ReadAll(io.LimitReader(r, maxPaste))
@@ -160,6 +162,7 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 			return
 		}
 		gtx.Execute(key.FocusCmd{Tag: e})
+		e.cmp = nil
 		if e.mm.w > 0 && pt.X >= e.size.X-e.mm.w {
 			e.drag = dragMinimap
 			e.mmScroll(pt.Y)
@@ -256,6 +259,13 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	alt := ev.Modifiers.Contain(key.ModAlt)
 	arrow := ev.Name == key.NameLeftArrow || ev.Name == key.NameRightArrow || ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow
 
+	if ev.Name == key.NameSpace && ev.Modifiers == key.ModCtrl {
+		e.events = append(e.events, CompleteEvent{})
+		return
+	}
+	if e.cmp != nil && e.completionKey(ev) {
+		return
+	}
 	if e.chord {
 		e.chord = false
 		if short {
