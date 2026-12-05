@@ -4,8 +4,9 @@ package basicload
 //
 //	PAGEZERO_VICE_TESTS=1 go test ./internal/vice/basicload -run Real -v
 //
-// The "loader" is a BASIC program of the test that stands for the loader PRG
-// of the disk version of TSB: it leaves a mark in RAM and ends at the prompt.
+// The "loader" is a BASIC program of the test that stands for the loader of
+// the disk version of TSB: it leaves a mark in RAM and ends at the prompt. It
+// is run as a PRG and as the first file of a .d64 built by internal/disk.
 
 import (
 	"context"
@@ -46,6 +47,22 @@ func peek(t *testing.T, ctx context.Context, c *binmon.Client, addr uint16) byte
 }
 
 func TestRealLoaderThenProgram(t *testing.T) {
+	loaderPRG := tokenize(t, "10 poke 49152,165\n20 print \"loaded\"\n")
+	t.Run("prg", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "loader.prg")
+		if err := os.WriteFile(p, loaderPRG, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		realLoaderFlow(t, p)
+	})
+	t.Run("d64", func(t *testing.T) {
+		// the loader is the first file; a second one must not matter
+		p := makeD64(t, t.TempDir(), map[string][]byte{"loader": loaderPRG, "other": {1, 8, 0, 0}}, []string{"loader", "other"})
+		realLoaderFlow(t, p)
+	})
+}
+
+func realLoaderFlow(t *testing.T, image string) {
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
 		t.Skip("set PAGEZERO_VICE_TESTS=1 to run tests against a real VICE")
 	}
@@ -54,23 +71,22 @@ func TestRealLoaderThenProgram(t *testing.T) {
 		t.Skipf("%s is not on PATH", vice.DefaultExeName())
 	}
 	exe, _ = filepath.Abs(exe)
-	loader := filepath.Join(t.TempDir(), "loader.prg")
-	loaderPRG := tokenize(t, "10 poke 49152,165\n20 print \"loaded\"\n")
-	if err := os.WriteFile(loader, loaderPRG, 0o600); err != nil {
+	loader, err := ReadLoader(image)
+	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
-	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: loader})
+	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: image})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Stop()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	c := s.Client()
 
 	// The loader runs by itself; wait for its end, not for the boot prompt.
-	if err := WaitLoader(ctx, c, loaderPRG); err != nil {
+	if err := WaitLoader(ctx, c, loader); err != nil {
 		t.Fatal(err)
 	}
 	if got := peek(t, ctx, c, 49152); got != 165 {

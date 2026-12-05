@@ -129,8 +129,9 @@ Magic Desk `.crt` from its author (see the TSB repository). A project file never
 names an image.
 
 **The disk version of TSB** is a PRG that installs the extension in RAM. Set
-the image to that `.prg` file (the extension `.prg` selects this way; the file
-must be a loader that ends at the BASIC prompt). Then, on Run: VICE autostarts
+the image to that `.prg` file, or to a `.d64` whose first program is the loader
+(VICE autostarts it; the extension selects this way, and the loader must end at
+the BASIC prompt). Then, on Run: VICE autostarts
 the loader; `internal/vice/basicload` waits through the monitor until VICE has
 put it in memory (VARTAB is the end of the loader) and the prompt is back
 (READY. on the screen, the keyboard buffer empty, and the PC in the KERNAL's

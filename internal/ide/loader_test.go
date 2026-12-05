@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"pagezero/internal/disk"
 )
 
 const tsbProject = "[[targets]]\nsources = [\"a.tsb\"]\n"
@@ -54,4 +56,35 @@ func TestDialectLoaderFailureStopsVICE(t *testing.T) {
 	if s.stops == 0 {
 		t.Error("VICE was left running")
 	}
+}
+
+// A .d64 works as the image too: VICE autostarts its first program.
+func TestDialectLoaderD64(t *testing.T) {
+	r := newRig(t, map[string]string{"a.tsb": "10 cls\n"}, tsbProject)
+	w, err := disk.New(disk.Options{Name: "TSB"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add("loader", disk.PRG, []byte{1, 8, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	img, err := w.Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tsb.d64")
+	if err := os.WriteFile(path, img, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.set.Dialects["tsb"] = path
+	r.start(true)
+	cfg := <-r.launches
+	prog := <-r.progs
+	if cfg.Cartridge.Path != "" || prog.Path != path {
+		t.Fatalf("cartridge %+v, program %+v", cfg.Cartridge, prog)
+	}
+	if got := <-r.loaded; got != "wait:"+path {
+		t.Fatalf("first %q", got)
+	}
+	r.wait("running", func(st Status) bool { return st.Kind == KindRunning })
 }

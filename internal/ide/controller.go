@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -98,7 +97,7 @@ func waitLoader(ctx context.Context, s Session, loader string) error {
 	if err != nil {
 		return err
 	}
-	prg, err := os.ReadFile(loader)
+	prg, err := basicload.ReadLoader(loader)
 	if err != nil {
 		return err
 	}
@@ -431,7 +430,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug}
-	loader := "" // the PRG that installs the extension, when it is not a cartridge
+	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
 	if res.Dialect != "" {
 		cart, loaderPath, miss := dialectCartridge(set, res.Dialect)
 		if miss != nil {
@@ -570,8 +569,8 @@ func dialectCartridge(set settings.Settings, id string) (vice.Cartridge, string,
 		}
 		return vice.Cartridge{}, "", &missingDialect{name: name, why: why}
 	}
-	if strings.EqualFold(filepath.Ext(path), ".prg") {
-		return vice.Cartridge{}, path, nil // a loader PRG (the disk version of TSB), not a cartridge
+	if basicload.IsLoader(path) {
+		return vice.Cartridge{}, path, nil // a loader PRG or disk (the disk version of TSB), not a cartridge
 	}
 	cart := vice.Cartridge{Path: path}
 	if id == basic.Simons.ID { // a raw 16 KiB dump of the cartridge is fine too
