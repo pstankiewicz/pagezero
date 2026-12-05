@@ -18,17 +18,17 @@ func regParamInfo(t *testing.T) *debuginfo.Info {
 	b := debuginfo.NewBuilder(debuginfo.Resolver{Root: "/proj"})
 	for _, l := range []debuginfo.Line{
 		{File: "/proj/main.c", Line: 5, Start: 0x900, End: 0x908},
-		{File: "/proj/main.c", Line: 9, Start: 0x910, End: 0x914},
+		{File: "/proj/main.c", Line: 9, Start: 0x910, End: 0x916},
 	} {
 		if !b.AddLine(l) {
 			t.Fatalf("line %+v dropped", l)
 		}
 	}
 	in := b.Info()
-	in.Functions = []debuginfo.Function{{Name: "f", Start: 0x900, End: 0x908}, {Name: "g", Start: 0x910, End: 0x914}}
+	in.Functions = []debuginfo.Function{{Name: "f", Start: 0x900, End: 0x908}, {Name: "g", Start: 0x910, End: 0x916}}
 	in.Locals = []debuginfo.Local{
-		{Name: "n", Func: "f", Class: "param", Addr: 0x0D, HasAddr: true, Size: 1, MaybeInA: true},
-		{Name: "m", Func: "g", Class: "param", Addr: 0x0D, HasAddr: true, Size: 1, MaybeInA: true},
+		{Name: "n", Func: "f", Class: "param", Addr: 0x0D, HasAddr: true, Size: 1, CellUnsure: true},
+		{Name: "m", Func: "g", Class: "param", Addr: 0x0D, HasAddr: true, Size: 1, CellUnsure: true},
 	}
 	return in
 }

@@ -25,7 +25,7 @@ func TestFetchCVarsFrameRegisterLocal(t *testing.T) {
 	d := newDebug(fake, &Breakpoints{}, in, false, nil)
 	d.start()
 	defer d.Close()
-	fake.StopAt(0x812, debugger.ReasonBreakpoint, "main.c", 5)
+	fake.StopAt(0x818, debugger.ReasonBreakpoint, "main.c", 6)
 	waitCond(t, "stopped", func() bool { return d.Status().Stopped() })
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

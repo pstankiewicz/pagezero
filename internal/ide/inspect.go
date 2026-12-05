@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"strings"
 
 	"pagezero/internal/c64/basicvars"
 	"pagezero/internal/c64/io"
@@ -392,26 +391,40 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 	if f, ok := d.info.FunctionAt(snap.Regs.PC); ok {
 		locals := d.info.LocalsOf(f.Name)
 		bases := d.frameBases(ctx, locals)
-		for _, l := range locals {
+		// Before the first line of the body has run (the line the function starts
+		// on holds its prologue) the frame register is the caller's.
+		inPrologue := false
+		if a, ok1 := d.info.LineAt(f.Start); ok1 {
+			if b, ok2 := d.info.LineAt(snap.Regs.PC); ok2 && a.File == b.File && a.Line == b.Line {
+				inPrologue = true
+			}
+		}
+		params := d.paramPlaces(ctx, f, locals, snap.Regs.PC)
+		for i, l := range locals {
 			switch {
-			case l.HasAddr && l.MaybeInA:
-				switch d.regParam(ctx, f, l) {
-				case paramInCell:
+			case l.HasAddr && l.CellUnsure:
+				switch shown := params[i]; shown {
+				case paramCells:
 					add(l.Name, f.Name, l.Addr, l.Size, true)
-				case paramInA:
+				case paramRegs, paramMissing:
 					if len(rows) >= debugger.MaxVariables {
 						break
 					}
 					row := CVarRow{Name: l.Name, Func: f.Name, Addr: l.Addr, Local: true, Unavailable: true}
-					if snap.Regs.PC == f.Start {
+					if shown == paramRegs {
 						row.Unavailable, row.Reg, row.Data = false, "A", []byte{snap.Regs.A}
+						if l.Size == 2 {
+							row.Reg, row.Data = "A,X", []byte{snap.Regs.A, snap.Regs.X}
+						}
 					}
 					rows, sizes = append(rows, row), append(sizes, 0)
 				}
-				// otherwise it is not known where the value is: no row
 			case l.HasAddr:
 				add(l.Name, f.Name, l.Addr, l.Size, true)
 			case l.HasOffset && l.HasFrameReg:
+				if inPrologue {
+					break // the frame register is not set up yet
+				}
 				if base, ok := bases[l.FrameReg]; ok {
 					add(l.Name, f.Name, uint16(int(base)+l.Offset), l.Size, true)
 				}
@@ -449,78 +462,38 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 	return true
 }
 
-// isFlow reports whether a mnemonic branches, jumps or calls.
-func isFlow(mn string) bool {
-	switch mn {
-	case "JSR", "JMP", "BCC", "BCS", "BEQ", "BNE", "BMI", "BPL", "BVC", "BVS":
-		return true
+// paramPlaces looks at the code of the function the stop is in and says, for
+// each of its locals (by index), whether a value of an oscar64 parameter can be
+// shown; the other locals are paramHidden.
+func (d *Debug) paramPlaces(ctx context.Context, f debuginfo.Function, locals []debuginfo.Local, pc uint16) []paramShown {
+	var idx []int
+	var cells []paramSlot
+	for i, l := range locals {
+		if l.HasAddr && l.CellUnsure {
+			idx = append(idx, i)
+			cells = append(cells, paramSlot{addr: int(l.Addr), size: max(l.Size, 1)})
+		}
 	}
-	return false
-}
-
-// Where a one-byte first parameter of an oscar64 function is.
-type paramPlace int
-
-const (
-	paramUnknown paramPlace = iota
-	paramInCell             // in the zero-page cell the debug file names
-	paramInA                // in the A register at the function's first instruction
-)
-
-// maxRegParamScan is how many bytes of a function are read to find out where
-// its first parameter is.
-const maxRegParamScan = 512
-
-// regParam decides, from the function's code in memory, where the first
-// one-byte parameter of an oscar64 function is. oscar64 passes it in the A
-// register when the callee's code takes it from there, and then never writes
-// the cell its debug file names. So:
-//
-//   - the code reads the cell (an instruction with that zero-page operand): the
-//     caller stored the value, the cell is valid;
-//   - else, when the first instruction that touches A reads it before the
-//     function branches, calls or returns (STA, ADC, CMP, TAX ...): the
-//     parameter came in A, and is known only at the first instruction;
-//   - else not known (paramUnknown): never a guess.
-func (d *Debug) regParam(ctx context.Context, f debuginfo.Function, l debuginfo.Local) paramPlace {
+	out := make([]paramShown, len(locals))
+	if len(idx) == 0 {
+		return out
+	}
 	end := int(f.End)
 	if f.End == 0 {
 		end = 0x10000
 	}
-	n := min(end-int(f.Start), maxRegParamScan)
-	if n <= 0 || l.Addr > 0xFF {
-		return paramUnknown
-	}
-	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, f.Start, n)
-	if err != nil || len(mv.Data) == 0 {
-		return paramUnknown
-	}
-	ins := m6502.Disassemble(mv.Data, f.Start, len(mv.Data), nil)
-	for _, in := range ins {
-		// a plain read or write of the cell: not indexed, not a pointer, not a
-		// branch or jump whose target happens to be the number
-		if !in.Data && in.HasTarget && in.Target == l.Addr && len(in.Text) > 3 && !strings.ContainsAny(in.Text, ",(") && !isFlow(in.Text[:3]) {
-			return paramInCell
+	n := min(end-int(f.Start), maxCodeScan)
+	var facts codeFacts
+	facts.unsure = true // the code could not be read: nothing is shown as a value
+	if n > 0 {
+		if mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, f.Start, n); err == nil && len(mv.Data) > 0 {
+			facts = analyzeCode(mv.Data, f.Start)
 		}
 	}
-	for _, in := range ins {
-		if in.Data || len(in.Text) < 3 {
-			return paramUnknown
-		}
-		switch mn := in.Text[:3]; mn {
-		case "STA", "ADC", "SBC", "AND", "ORA", "EOR", "CMP", "TAX", "TAY", "PHA", "BIT":
-			return paramInA
-		case "ASL", "LSR", "ROL", "ROR":
-			if in.Text == mn+" A" {
-				return paramInA
-			}
-		case "LDA", "TXA", "TYA", "PLA":
-			return paramUnknown // A is written before it is read
-		case "JSR", "JMP", "RTS", "RTI", "BRK", "BCC", "BCS", "BEQ", "BNE", "BMI", "BPL", "BVC", "BVS":
-			return paramUnknown
-		}
+	for k, shown := range placeParams(&facts, cells, pc == f.Start) {
+		out[idx[k]] = shown
 	}
-	return paramUnknown
+	return out
 }
 
 // frameBases reads the frame registers (16-bit values in zero page) the

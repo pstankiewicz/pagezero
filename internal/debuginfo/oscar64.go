@@ -258,6 +258,16 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		}
 	}
 
+	type fileLine struct {
+		file string
+		line int64
+	}
+	have := map[fileLine]bool{}
+	lineLists := []struct {
+		key  string
+		prio int
+	}{{"lines", 2}, {"origins", 1}}
+
 	funcs, _ := root["functions"].([]any)
 	for _, v := range funcs {
 		m := jsonMap(v)
@@ -277,15 +287,8 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		// of the call has no code. "origins" lists the call too: it is added,
 		// under the lines (priority 1, so it never owns an address), for the
 		// lines "lines" does not have.
-		type fileLine struct {
-			file string
-			line int64
-		}
-		have := map[fileLine]bool{}
-		for _, list := range []struct {
-			key  string
-			prio int
-		}{{"lines", 2}, {"origins", 1}} {
+		clear(have)
+		for _, list := range lineLists {
 			items, _ := m[list.key].([]any)
 			for _, lv := range items {
 				lm := jsonMap(lv)
@@ -306,7 +309,6 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		}
 
 		locals, _ := m["variables"].([]any)
-		nparams := 0
 		for _, lv := range locals {
 			lm := jsonMap(lv)
 			ln := jsonStr(lm, "name")
@@ -328,8 +330,7 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 				}
 			default: // a fast-call parameter lives in zero page registers
 				l.Class = "param"
-				l.MaybeInA = nparams == 0 && l.Size == 1
-				nparams++
+				l.CellUnsure = true
 				if ls >= 0 && ls <= 0xFFFF {
 					l.Addr, l.HasAddr = uint16(ls), true
 				}
