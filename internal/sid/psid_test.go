@@ -293,14 +293,13 @@ func TestParseRejects(t *testing.T) {
 		{"load address missing", func() []byte { f := okFile(); f.loadInData = true; f.data = nil; return f.bytes()[:headerSizeV2+1] }, ErrMalformed},
 		{"data over 64K", func() []byte { f := okFile(); f.load = 0x0200; f.data = make([]byte, 0x10001); return f.bytes() }, ErrMalformed},
 		{"file over the cap", func() []byte { return make([]byte, MaxFileSize+1) }, ErrMalformed},
-		{"MUS", func() []byte { f := okFile(); f.flags = 1; return f.bytes() }, ErrUnsupported},
-		{"RSID BASIC", func() []byte {
+		{"RSID MUS", func() []byte {
 			f := okFile()
 			f.magic = "RSID"
-			f.load, f.init, f.play = 0x0801, 0, 0
-			f.flags = 2
+			f.load, f.init, f.play = 0x0900, 0x0900, 0
+			f.flags = 1
 			return f.bytes()
-		}, ErrUnsupported},
+		}, ErrMalformed},
 		{"RSID low load", func() []byte {
 			f := okFile()
 			f.magic = "RSID"

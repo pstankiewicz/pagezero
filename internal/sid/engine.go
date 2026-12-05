@@ -406,6 +406,13 @@ func (e *Engine) Start(song int) error {
 	m.cia[0].cra = 0x01
 	m.cia[0].mask = ciaTA
 
+	// PlaySID's special I/O: a PSID tune that asks for the PlaySID
+	// environment, or has its init or play routine in $D000-$DFFF (where the
+	// only way to run it is with the I/O area banked out, $01 = $34, and it
+	// could not reach the SID otherwise), keeps write access to the SID
+	// registers in that mode.
+	inIO := func(a uint16) bool { return a >= 0xD000 && a < 0xE000 }
+	m.playsid = t.Format == FormatPSID && (t.PlaySID || inIO(t.InitAddr) || (t.PlayAddr != 0 && inIO(t.PlayAddr)))
 	if t.Format == FormatRSID {
 		// An RSID tune starts on a C64 that has just booted: the screen is
 		// on, so there are badlines (see vic.go) until the tune blanks it.

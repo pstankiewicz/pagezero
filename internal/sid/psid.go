@@ -100,6 +100,16 @@ type Tune struct {
 
 	Title, Author, Released string
 
+	// MUS: the data is a Compute!'s Sidplayer file (PSID flag bit 0): the
+	// engine installs its own music player, see mus.go.
+	MUS bool
+	// PlaySID: the tune asks for the PlaySID environment (PSID flag bit 1):
+	// the SID registers stay writable while the I/O area is banked out.
+	PlaySID bool
+	// BASIC: an RSID tune that is a BASIC program started with RUN (RSID
+	// flag bit 1); it needs the BASIC ROM, see basic.go.
+	BASIC bool
+
 	Clock  ClockSpeed
 	Models [3]ModelFlag // for the SID at $D400 and the extra ones
 
@@ -226,10 +236,17 @@ func Parse(b []byte) (*Tune, error) {
 	if t.Version >= 2 {
 		flags := be16(b[0x76:])
 		if flags&1 != 0 {
-			return nil, fmt.Errorf("%w: the file holds Compute!'s Sidplayer (MUS) data, which needs a separate player", ErrUnsupported)
+			if t.Format == FormatRSID {
+				return nil, malformed("an RSID file cannot hold Compute!'s Sidplayer (MUS) data")
+			}
+			t.MUS = true
 		}
-		if t.Format == FormatRSID && flags&2 != 0 {
-			return nil, fmt.Errorf("%w: a BASIC tune (RSID) needs the BASIC ROM", ErrUnsupported)
+		if flags&2 != 0 {
+			if t.Format == FormatRSID {
+				t.BASIC = true
+			} else {
+				t.PlaySID = true
+			}
 		}
 		t.Clock = ClockSpeed(flags >> 2 & 3)
 		t.Models[0] = ModelFlag(flags >> 4 & 3)

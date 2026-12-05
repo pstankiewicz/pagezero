@@ -121,6 +121,11 @@ type c64 struct {
 
 	sids []*sidDev
 
+	// playsid turns on PlaySID's special I/O mode: a write to a SID register
+	// reaches the chip even when the I/O area is banked out (the byte also
+	// goes to the RAM below, which the tune may use as data).
+	playsid bool
+
 	// vs is the VIC-II bus timing: badlines and sprite DMA (vic.go).
 	vs vicState
 
@@ -266,6 +271,12 @@ func (m *c64) Write(addr uint16, v byte) {
 		m.writeIO(addr, v)
 	default:
 		m.ram[addr] = v
+		if m.playsid && addr >= 0xD400 && addr < 0xE000 {
+			if d, reg := m.sidAt(addr); d != nil && (addr < 0xD800 || addr >= 0xDE00) {
+				d.sync(m.cpu.Cycles)
+				d.write(reg, v)
+			}
+		}
 	}
 }
 
