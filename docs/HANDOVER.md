@@ -6,14 +6,17 @@ file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 
 ## Where the code is
 
-The newest work is on the local branch **`f4-integration`**: `f3-gate` plus
-the finished F4 branches (`spec-memdoc`, `f4-ultimate`, `f4-crt`,
-`f4-java-real`, `f4-dialects`, `f4-mospeed`, `f4-sid-core`). `f3-gate` closes
+The newest work is on the local branch **`f4-integration2`**: `f4-integration`
+plus `f4-sid-engine2`, `f4-profiler`, `f4-c-real` and `f4-music`, merged with
+`--no-ff`, and the profiler link for tunes (see `docs/music.md`). Before it,
+**`f4-integration`** was `f3-gate` plus the finished F4 branches
+(`spec-memdoc`, `f4-ultimate`, `f4-crt`, `f4-java-real`, `f4-dialects`,
+`f4-mospeed`, `f4-sid-core`). `f3-gate` closes
 the F3 gate (`f3-wave3`, `f3-parity2`, `f3-cc65-msg`, `f3-trust`, `f3-cview`).
 `f3-integration` has everything up to wave 1 and the owner pushed
 `origin/f3-integration`. Branches `f3-parity` and `f3-zpasm-mem` are work in
-progress or merged leftovers. `f4-sid-engine2` and `f4-profiler` are still
-being worked on and are not in `f4-integration`.
+progress or merged leftovers. `f4-sid-ui` is still being worked on and is not
+in `f4-integration2`.
 
 Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
 are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
@@ -50,8 +53,9 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f4-mospeed` | MOSpeed compiler adapter |
 | `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
 | **`f4-integration`** | `f3-gate` + the seven F4 branches above |
-| `f4-sid-engine2`, `f4-profiler`, `f4-sid-ui` | F4 work in progress, from `f3-gate` or later; not merged here |
-| `f4-music` | `f4-integration` + `f4-sid-engine2` + music in the project, SFX editor, trackers, music debugging |
+| `f4-sid-engine2`, `f4-profiler`, `f4-c-real`, `f4-music` | merged into `f4-integration2` |
+| **`f4-integration2`** | `f4-integration` + the four branches above + the tunes-to-profiler link |
+| `f4-sid-ui` | F4 work in progress (player panel, HVSC browser, SID keyboard); not merged |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -213,9 +217,14 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     on three chips in VICE, sidreloc 1.0, gt2reloc 2.77 and CheeseCutter's
     ct2util 2.10 (built from source in a scratch folder, ct2util with LDC
     1.43.0). Not run: GoatTracker's and CheeseCutter's editors, SID-Wizard has
-    no command-line exporter, the profiler link (see below). VICE gets `-sidextra` and `-sid2address`... by itself from
+    no command-line exporter, the profiler link has its own tests only (no real VICE run with a tune in the profile). VICE gets `-sidextra` and `-sid2address`... by itself from
     the project's `sid_chips` and the tunes' headers (`docs/music.md`, "SID
     chips in a run").
+  - Profiler link (`f4-integration2`): `music.PlayerTunes`, `Debug.SetTunes`,
+    `profiler.Tune`; time in a tune's memory is attributed to the tune in the
+    profile and the raster timeline (`docs/music.md`, "The profiler link").
+    The dock tabs are Stack ... History, Profile, Timeline, SID.
+  - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
   - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
     SID keyboard).
   - Not started: the per-voice oscilloscope view, and the
@@ -291,7 +300,7 @@ The owner decided to keep measuring the lifetime peak.
   - `TestManyLinesAreLinear`;
   - `TestOscar64DebugPathological`.
 
-  `go test -race -p 1 ./...` passes on `f4-integration`.
+  `go test -race -p 1 ./...` passes on `f4-integration2`.
 - **Not verified with real tools:**
   - oscar64 1.32.273 (built from source) and llvm-mos SDK 23.4.0 were run
     for real on macOS arm64 (build, messages, debug files, preview, clangd,
