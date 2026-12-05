@@ -9,10 +9,11 @@ package debuginfo
 // function and object symbols of the ELF symbol table as labels.
 //
 // Not used: discontiguous functions (DW_AT_ranges), location lists, types
-// beyond their size, inlined-subroutine records. llvm-mos is not installed
-// where this was written, so the reader is tested on ELF files built by the
-// tests in the layout clang writes for this target (see dwarf_test.go), not on
-// the compiler's own files.
+// beyond their size, inlined-subroutine records. Checked against the files of
+// llvm-mos SDK 23.4.0 (testdata/llvm_real): DWARF 5, address size 4 in the
+// unit header, globals as DW_OP_addrx (via .debug_addr), locals as
+// DW_OP_fbreg from the frame base DW_OP_regx RS0 (the software stack
+// pointer in zero page).
 
 import (
 	"bytes"
@@ -62,12 +63,41 @@ func (b *Builder) ParseELFDwarf(data []byte) {
 		b.Warn("ELF DWARF: " + err.Error())
 		return
 	}
-	b.readDwarf(d)
+	var addrSec []byte
+	if sec := f.Section(".debug_addr"); sec != nil && sec.Size <= 1<<24 {
+		addrSec, _ = sec.Data()
+	}
+	b.readDwarf(d, addrSec)
+}
+
+// debugAddrLookup returns the reader of DW_OP_addrx operands for a unit whose
+// DW_AT_addr_base is base: llvm-mos (DWARF 5) writes the address of a global
+// into .debug_addr and names it by index. The header before base holds the
+// size of an address; the table is read as little endian.
+func debugAddrLookup(sec []byte, base uint64) func(idx uint64) (uint64, bool) {
+	return func(idx uint64) (uint64, bool) {
+		if base < 8 || base > uint64(len(sec)) {
+			return 0, false
+		}
+		size := uint64(sec[base-2])
+		if size < 1 || size > 8 || idx > 1<<20 {
+			return 0, false
+		}
+		off := base + idx*size
+		if off+size > uint64(len(sec)) {
+			return 0, false
+		}
+		var a uint64
+		for i := size; i > 0; i-- {
+			a = a<<8 | uint64(sec[off+i-1])
+		}
+		return a, true
+	}
 }
 
 // dwarfLocation decodes the two location expressions that matter: a fixed
 // address (DW_OP_addr) and an offset from the frame base (DW_OP_fbreg).
-func dwarfLocation(v any) (addr uint16, hasAddr bool, off int, hasOff bool) {
+func dwarfLocation(v any, addrx func(uint64) (uint64, bool)) (addr uint16, hasAddr bool, off int, hasOff bool) {
 	e, ok := v.([]byte)
 	if !ok || len(e) < 2 {
 		return
@@ -84,6 +114,22 @@ func dwarfLocation(v any) (addr uint16, hasAddr bool, off int, hasOff bool) {
 		}
 		if a <= 0xFFFF {
 			return uint16(a), true, 0, false
+		}
+	case 0xa1: // DW_OP_addrx, then an unsigned LEB128 index into .debug_addr
+		if addrx == nil {
+			return
+		}
+		var idx uint64
+		var shift uint
+		for i := 1; i < len(e) && shift < 28; i++ {
+			idx |= uint64(e[i]&0x7f) << shift
+			shift += 7
+			if e[i]&0x80 == 0 {
+				if a, ok := addrx(idx); ok && a <= 0xFFFF {
+					return uint16(a), true, 0, false
+				}
+				return
+			}
 		}
 	case 0x91: // DW_OP_fbreg, then a signed LEB128
 		var x int64
@@ -133,7 +179,8 @@ func dwarfRange(e *dwarf.Entry) (lo, hi uint64, ok bool) {
 	return lo, hi, hi > lo
 }
 
-func (b *Builder) readDwarf(d *dwarf.Data) {
+func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte) {
+	var addrx func(uint64) (uint64, bool)
 	rd := d.Reader()
 	depth := 0
 	funcDepth := 0 // depth of the children of the current subprogram, 0 outside one
@@ -164,6 +211,10 @@ func (b *Builder) readDwarf(d *dwarf.Data) {
 		switch e.Tag {
 		case dwarf.TagCompileUnit:
 			compDir, _ = e.Val(dwarf.AttrCompDir).(string)
+			addrx = nil
+			if base, ok := e.Val(dwarf.AttrAddrBase).(int64); ok && base > 0 && addrSec != nil {
+				addrx = debugAddrLookup(addrSec, uint64(base))
+			}
 			b.dwarfLines(d, e, compDir)
 		case dwarf.TagSubprogram:
 			name, _ := e.Val(dwarf.AttrName).(string)
@@ -177,7 +228,7 @@ func (b *Builder) readDwarf(d *dwarf.Data) {
 		case dwarf.TagLexDwarfBlock, dwarf.TagInlinedSubroutine, dwarf.TagNamespace:
 		case dwarf.TagVariable, dwarf.TagFormalParameter:
 			name, _ := e.Val(dwarf.AttrName).(string)
-			addr, hasAddr, off, hasOff := dwarfLocation(e.Val(dwarf.AttrLocation))
+			addr, hasAddr, off, hasOff := dwarfLocation(e.Val(dwarf.AttrLocation), addrx)
 			if name == "" || len(name) > maxName {
 				break
 			}

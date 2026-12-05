@@ -1,0 +1,72 @@
+{	"memory": [		{"name": "ZeroEnd", "xname": "ZeroEnd", "start": 247, "end": 247, "type": "END", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "ZeroStart", "xname": "ZeroStart", "start": 247, "end": 247, "type": "START", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "startup", "xname": "startup", "start": 2049, "end": 2131, "type": "NATIVE_CODE", "source": "/opt/oscar64/include/crt.c", "line": 69 },
+		{"name": "main", "xname": "main()->i16", "start": 2176, "end": 2219, "type": "NATIVE_CODE", "source": "/work/proj/src/main.c", "line": 6 },
+		{"name": "add", "xname": "add(i16,i16)->i16", "start": 2219, "end": 2239, "type": "NATIVE_CODE", "source": "/work/proj/inc/util.h", "line": 3 },
+		{"name": "spentry", "xname": "spentry", "start": 2239, "end": 2240, "type": "DATA", "source": "/opt/oscar64/include/crt.h", "line": 4 },
+		{"name": "counter", "xname": "counter", "start": 2240, "end": 2242, "type": "DATA", "source": "/work/proj/src/main.c", "line": 4 },
+		{"name": "BSSEnd", "xname": "BSSEnd", "start": 2242, "end": 2242, "type": "END", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "BSSStart", "xname": "BSSStart", "start": 2242, "end": 2242, "type": "START", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "StackEnd", "xname": "StackEnd", "start": 40956, "end": 40956, "type": "END", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "local", "xname": "local", "start": 40956, "end": 40958, "type": "BSS", "source": "/work/proj/src/main.c", "line": 6 },
+		{"name": "sum", "xname": "sum", "start": 40958, "end": 40960, "type": "BSS", "source": "/work/proj/inc/util.h", "line": 3 }],
+	"variables": [
+		{"name": "spentry", "start": 2239, "end": 2240, "typeid": 0, "references": [
+			{"source": "/opt/oscar64/include/crt.h", "line": 4, "column": 13}]},
+		{"name": "BSSStart", "start": 2242, "end": 2242, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 28}]},
+		{"name": "BSSEnd", "start": 2242, "end": 2242, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 38}]},
+		{"name": "ZeroStart", "start": 247, "end": 247, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 66}]},
+		{"name": "ZeroEnd", "start": 247, "end": 247, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 77}]},
+		{"name": "StackEnd", "start": 40956, "end": 40956, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 18}]},
+		{"name": "counter", "start": 2240, "end": 2242, "typeid": 2, "references": [
+			{"source": "/work/proj/src/main.c", "line": 4, "column": 5},
+			{"source": "/work/proj/src/main.c", "line": 8, "column": 18}]}	],
+	"functions": [
+		{"name": "main", "xname": "main()->i16", "start": 2176, "end": 2219, "typeid": 3, "source": "/work/proj/src/main.c", "line": 6, "lines": [
+			{"start": 2176, "end": 2207, "source": "/work/proj/src/main.c", "line": 8},
+			{"start": 2209, "end": 2216, "source": "/work/proj/src/main.c", "line": 11}], 
+			"origins":[
+			{"start": 2176, "end": 2207, "source": "/work/proj/src/main.c", "line": 8},
+			{"start": 2209, "end": 2216, "source": "/work/proj/src/main.c", "line": 11}], 
+			"variables":[
+		{"name": "local", "start": 40956, "end": 40958, "enter": 8, "leave": 14, "typeid": 4, "references": [
+			{"source": "/work/proj/src/main.c", "line": 8, "column": 6},
+			{"source": "/work/proj/src/main.c", "line": 8, "column": 6},
+			{"source": "/work/proj/src/main.c", "line": 9, "column": 21}]}], "references": [
+			{"source": "/work/proj/src/main.c", "line": 6, "column": 5}]}
+,
+		{"name": "add", "xname": "add(i16,i16)->i16", "start": 2219, "end": 2239, "typeid": 5, "source": "/work/proj/inc/util.h", "line": 3, "lines": [
+			{"start": 2219, "end": 2238, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 2238, "end": 2239, "source": "/work/proj/src/util.c", "line": 6}], 
+			"origins":[
+			{"start": 2219, "end": 2224, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 2224, "end": 2226, "source": "/work/proj/src/util.c", "line": 6},
+			{"start": 2226, "end": 2233, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 2233, "end": 2235, "source": "/work/proj/src/util.c", "line": 6},
+			{"start": 2235, "end": 2238, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 2238, "end": 2239, "source": "/work/proj/src/util.c", "line": 6}], 
+			"variables":[
+			{"name": "a", "start": 13, "end": 15, "typeid": 6},
+			{"name": "b", "start": 15, "end": 17, "typeid": 7},
+		{"name": "sum", "start": 40958, "end": 40960, "enter": 5, "leave": 7, "typeid": 8, "references": [
+			{"source": "/work/proj/src/util.c", "line": 5, "column": 6},
+			{"source": "/work/proj/src/util.c", "line": 5, "column": 6},
+			{"source": "/work/proj/src/util.c", "line": 6, "column": 9}]}], "references": [
+			{"source": "/work/proj/inc/util.h", "line": 3, "column": 5},
+			{"source": "/work/proj/src/main.c", "line": 8, "column": 14}]}
+	],
+	"types": [
+		{"name": "", "typeid": 0, "size": 1, "type": "uint"},
+		{"name": "", "typeid": 1, "size": 0},
+		{"name": "", "typeid": 2, "size": 2, "type": "int"},
+		{"name": "", "typeid": 3, "size": 0},
+		{"name": "", "typeid": 4, "size": 2, "type": "int"},
+		{"name": "", "typeid": 5, "size": 0},
+		{"name": "", "typeid": 6, "size": 2, "type": "int"},
+		{"name": "", "typeid": 7, "size": 2, "type": "int"},
+		{"name": "", "typeid": 8, "size": 2, "type": "int"}	]}
