@@ -307,6 +307,32 @@ func TestCompilerMessagesWithWindowsPaths(t *testing.T) {
 	}
 }
 
+// lld names the place of an undefined symbol as "base.c:4 (full path:4)"; the
+// full path is the one that counts, also with a drive letter and CRLF.
+func TestLLDReferencedByUsesFullPath(t *testing.T) {
+	for in, want := range map[string]string{
+		`link.c:4 (/work/proj/src/link.c:4)`:   `/work/proj/src/link.c:4`,
+		`link.c:4 (C:\work\proj\src\link.c:4)`: `C:\work\proj\src\link.c:4`,
+		`src/other.c:3`:                        `src/other.c:3`,
+		`a.c:1 (`:                              `a.c:1 (`,
+		`x.c:2 (/p/a (1).c:2)`:                 `/p/a (1).c:2`,
+		``:                                     ``,
+		`(`:                                    `(`,
+	} {
+		if got := lldPlace(in); got != want {
+			t.Errorf("lldPlace(%q) = %q, want %q", in, got, want)
+		}
+	}
+	root := t.TempDir()
+	m := NewMapper(root, root, true)
+	a, _ := CompilerByKind(LLVMMOS)
+	text := "ld.lld: error: undefined symbol: nolink\r\n>>> referenced by link.c:4 (" + filepath.Join(root, "src", "link.c") + ":4)\r\n>>>               out.prg.lto.o:(main)\r\n"
+	ds := a.Parse("llvm-mos", text, m)
+	if len(ds) != 1 || ds[0].File != "src/link.c" || ds[0].Line != 4 {
+		t.Errorf("diagnostics: %+v", ds)
+	}
+}
+
 func TestClassifySource(t *testing.T) {
 	for name, want := range map[string]SourceType{
 		"a.c": SrcC, "A.C": SrcC, "a.cpp": SrcCXX, "a.cc": SrcCXX, "a.s": SrcAsm, "a.asm": SrcAsm, "a.a65": SrcAsm,
