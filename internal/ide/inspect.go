@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/c64/io"
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/debugger"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/m6502"
 )
 
@@ -361,9 +362,12 @@ func (d *Debug) fetchSymbols(snap *Snapshot) {
 }
 
 // fetchCVars reads the C variables the debug information knows: the locals of
-// the current function that have an address (static storage; the ones on the
-// C stack have only an offset and are not shown), then the globals, at most
-// debugger.MaxVariables of them. It reports whether there was anything to
+// the current function that have an address (static storage) or an offset
+// from a frame register the debugger can read (llvm-mos: its software stack
+// pointer, in zero page), then the globals, at most debugger.MaxVariables of
+// them. A local that the compiler keeps in a register, or whose frame is not
+// set up yet (the first instructions of a function), has no row or a wrong
+// value; the debug file does not say where it is live. It reports whether there was anything to
 // show.
 func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 	if d.info == nil {
@@ -378,9 +382,16 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 		}
 	}
 	if f, ok := d.info.FunctionAt(snap.Regs.PC); ok {
-		for _, l := range d.info.LocalsOf(f.Name) {
-			if l.HasAddr {
+		locals := d.info.LocalsOf(f.Name)
+		bases := d.frameBases(ctx, locals)
+		for _, l := range locals {
+			switch {
+			case l.HasAddr:
 				add(l.Name, f.Name, l.Addr, l.Size, true)
+			case l.HasOffset && l.HasFrameReg:
+				if base, ok := bases[l.FrameReg]; ok {
+					add(l.Name, f.Name, uint16(int(base)+l.Offset), l.Size, true)
+				}
 			}
 		}
 	}
@@ -402,4 +413,33 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 	}
 	snap.CVars = rows
 	return true
+}
+
+// frameBases reads the frame registers (16-bit values in zero page) the
+// locals are relative to.
+func (d *Debug) frameBases(ctx context.Context, locals []debuginfo.Local) map[uint16]uint16 {
+	var regs []uint16
+	var specs []debugger.VarSpec
+	seen := map[uint16]bool{}
+	for _, l := range locals {
+		if l.HasOffset && l.HasFrameReg && !l.HasAddr && !seen[l.FrameReg] && len(regs) < 4 {
+			seen[l.FrameReg] = true
+			regs = append(regs, l.FrameReg)
+			specs = append(specs, debugger.VarSpec{Addr: l.FrameReg, Size: 2})
+		}
+	}
+	if len(specs) == 0 {
+		return nil
+	}
+	data, err := d.sess.ReadVariables(ctx, specs)
+	if err != nil {
+		return nil
+	}
+	out := map[uint16]uint16{}
+	for i, r := range regs {
+		if i < len(data) && len(data[i]) == 2 {
+			out[r] = uint16(data[i][0]) | uint16(data[i][1])<<8
+		}
+	}
+	return out
 }

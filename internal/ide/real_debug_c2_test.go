@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ static void bump(unsigned char n)
 
 int main(void)
 {
-    unsigned char i = 0;
+    volatile unsigned char i = 0;
     for (;;) {
         bump(i);
         *(volatile unsigned char *)0xd020 = counter;
@@ -61,9 +62,33 @@ func cCompilerTweak(t *testing.T, kind toolchain.Kind) func(*settings.Settings) 
 	}
 }
 
-func realDebugCLoop(t *testing.T, kind toolchain.Kind, compiler string) {
+// loopVar returns the value of the loop counter of cLoopSource at a stop: the
+// parameter n of bump when the stop is in it, else i of main. ok is false when
+// the debug information has no row for either.
+func loopVar(t *testing.T, r *realDebug, kind toolchain.Kind) (v int, name string, ok bool) {
+	t.Helper()
+	snap := r.ctl.Debug().Fetch(context.Background(), Request{Want: WantVars})
+	if len(snap.Errs) != 0 {
+		t.Fatalf("reading the variables failed: %v", snap.Errs)
+	}
+	for _, row := range snap.CVars {
+		// oscar64 passes the first byte argument in the A register: the zero
+		// page cell its debug file names for n is not where n is while bump runs
+		if row.Local && (row.Name == "n" && kind == toolchain.LLVMMOS || row.Name == "i") && len(row.Data) >= 1 {
+			return int(row.Data[0]), row.Name, true
+		}
+	}
+	return 0, "", false
+}
+
+// realDebugCLoop debugs cLoopSource built at an optimisation level. With
+// optimize "none" bump is a function and the steps go into and out of it;
+// when optimized the compiler inlines it, so only breakpoints, a step over
+// and the variables are checked. needVars says that the locals must show.
+func realDebugCLoop(t *testing.T, kind toolchain.Kind, compiler, optimize string, needVars bool) {
+	inlined := optimize != "none"
 	r := newRealDebug(t, map[string]string{"src/main.c": cLoopSource},
-		"[[targets]]\nlanguage = \"c\"\ncompiler = \""+compiler+"\"\noptimize = \"none\"\nsources = [\"src/main.c\"]\n",
+		"[[targets]]\nlanguage = \"c\"\ncompiler = \""+compiler+"\"\noptimize = \""+optimize+"\"\nsources = [\"src/main.c\"]\n",
 		cCompilerTweak(t, kind))
 	line := func(text string) int {
 		for i, l := range strings.Split(cLoopSource, "\n") {
@@ -90,6 +115,33 @@ func realDebugCLoop(t *testing.T, kind toolchain.Kind, compiler string) {
 		t.Fatalf("breakpoint %+v", bp)
 	}
 	d := r.ctl.Debug()
+
+	v1, name, ok := loopVar(t, r, kind)
+	if needVars && !ok {
+		t.Fatal("no row for the loop counter")
+	}
+	if inlined {
+		// The stop is on the line of the inlined body; a step over moves to
+		// another line of main.c, and the breakpoint is hit again with the
+		// counter one higher.
+		gen := st.Debug.Gen
+		d.StepOver()
+		st = r.waitStop("step over", gen)
+		if s := st.Debug.Stop; !s.HasLine || s.File != "src/main.c" {
+			t.Fatalf("step over: stopped at %s:%d (has line %v)", s.File, s.Line, s.HasLine)
+		}
+		gen = st.Debug.Gen
+		d.Continue()
+		st = r.waitStop("the breakpoint again", gen)
+		r.wantStop("second hit", st, "src/main.c", hit, debugger.ReasonBreakpoint)
+		if v2, _, ok := loopVar(t, r, kind); ok && (!needVars || name != "") && v2 != v1+1 {
+			t.Errorf("%s: %d at the first hit, %d at the second", name, v1, v2)
+		}
+		if !r.ctl.Stop() {
+			t.Fatal("nothing to stop")
+		}
+		return
+	}
 
 	// Step out of bump: back in main, on the call line (the rest of it) or on
 	// the line after it.
@@ -127,10 +179,29 @@ func realDebugCLoop(t *testing.T, kind toolchain.Kind, compiler string) {
 	d.Continue()
 	st = r.waitStop("the breakpoint again", gen)
 	r.wantStop("second hit", st, "src/main.c", hit, debugger.ReasonBreakpoint)
+	if v2, _, ok := loopVar(t, r, kind); ok && v2 != v1+1 {
+		t.Errorf("%s: %d at the first hit, %d at the second hit", name, v1, v2)
+	}
 	if !r.ctl.Stop() {
 		t.Fatal("nothing to stop")
 	}
 }
 
-func TestRealDebugCOscar64(t *testing.T) { realDebugCLoop(t, toolchain.Oscar64, "oscar64") }
-func TestRealDebugCLLVMMOS(t *testing.T) { realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos") }
+func TestRealDebugCOscar64(t *testing.T) {
+	realDebugCLoop(t, toolchain.Oscar64, "oscar64", "none", false)
+}
+func TestRealDebugCLLVMMOS(t *testing.T) {
+	realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos", "none", true)
+}
+
+// Optimized builds: "speed" is -O3 for oscar64 and llvm-mos, "default" -O1 and
+// -O2. The compilers inline bump into main.
+func TestRealDebugCOscar64Optimized(t *testing.T) {
+	realDebugCLoop(t, toolchain.Oscar64, "oscar64", "default", false)
+	realDebugCLoop(t, toolchain.Oscar64, "oscar64", "speed", false)
+}
+
+func TestRealDebugCLLVMMOSOptimized(t *testing.T) {
+	realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos", "default", true)
+	realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos", "speed", true)
+}
