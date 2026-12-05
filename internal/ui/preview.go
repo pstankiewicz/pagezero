@@ -141,6 +141,13 @@ func (s *state) previewTools() preview.ToolSource {
 			tools, problem := pzbuild.ResolveProg8(set, nil, &project.Target{})
 			return tools, problem
 		},
+		MoSpeed: func() (toolchain.MoSpeedTools, *toolchain.Diagnostic) {
+			set, ok := settingsNow()
+			if !ok {
+				return toolchain.MoSpeedTools{}, &toolchain.Diagnostic{Tool: "mospeed", Message: "no settings", Key: pzbuild.KeyMoSpeedNoJar}
+			}
+			return pzbuild.ResolveMoSpeed(set)
+		},
 	}
 }
 
@@ -182,7 +189,7 @@ func (s *state) previewSaved() {
 		return
 	}
 	entry := s.previewEntry(od)
-	if entry == "" || p.cmp || !p.svc.AutoBuilds(entry) {
+	if entry == "" || p.cmp || !p.svc.AutoBuildsOptions(entry, s.previewOptions(od, entry)) {
 		return
 	}
 	p.svc.Changed(s.previewRequest(od, entry))
@@ -277,7 +284,7 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 // switches. A project file never names a program, only these choices.
 func (s *state) previewOptions(od *openDoc, entry string) map[string]string {
 	ext := strings.ToLower(filepath.Ext(entry))
-	if ext != ".c" && ext != ".p8" {
+	if ext != ".c" && ext != ".p8" && ext != ".bas" {
 		return nil
 	}
 	opts := map[string]string{}
@@ -289,6 +296,16 @@ func (s *state) previewOptions(od *openDoc, entry string) map[string]string {
 				t = tt
 			}
 		}
+	}
+	if ext == ".bas" {
+		// Only a target that asks for MOSpeed gets the external provider;
+		// every other BASIC file keeps the built-in listing.
+		if t == nil || t.Compiler != project.CompilerMoSpeed {
+			return nil
+		}
+		opts["compiler"] = project.CompilerMoSpeed
+		opts["mospeed_options"] = strings.Join(t.MoSpeedOptions, "\n")
+		return opts
 	}
 	compiler := ""
 	if t != nil {
@@ -411,7 +428,7 @@ func (s *state) previewSync() {
 		}
 		p.seenDoc, p.seenVer = od, ver
 		req := s.previewRequest(od, entry)
-		auto := p.svc.AutoBuilds(entry)
+		auto := p.svc.AutoBuildsOptions(entry, req.Options)
 		switch {
 		case changedFile:
 			p.have, p.stale = false, false
@@ -674,7 +691,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 		labels = append(labels, previewBtn{id: id})
 		texts = append(texts, "["+label+"]")
 	}
-	if pr := p.svc.ProviderFor(entry); pr != nil && pr.External() {
+	if pr := p.svc.ProviderForOptions(entry, s.previewOptions(s.cur, entry)); pr != nil && pr.External() {
 		add(btnRefresh, s.tr.T("preview_btn_refresh"))
 	}
 	if previewIsC(entry) {
