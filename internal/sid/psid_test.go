@@ -276,7 +276,7 @@ func TestParseRejects(t *testing.T) {
 		{"short header", func() []byte { return okFile().bytes()[:0x50] }, ErrMalformed},
 		{"short v2 header", func() []byte { return okFile().bytes()[:0x78] }, ErrMalformed},
 		{"version 0", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[5] = 0 }; return f.bytes() }, ErrMalformed},
-		{"version 5", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[5] = 5 }; return f.bytes() }, ErrMalformed},
+		{"version 6", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[5] = 6 }; return f.bytes() }, ErrMalformed},
 		{"RSID v1", func() []byte { f := okFile(); f.version = 1; f.magic = "RSID"; return f.bytes() }, ErrMalformed},
 		{"offset below the header", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[7] = 0x20 }; return f.bytes() }, ErrMalformed},
 		{"offset past the file", func() []byte {

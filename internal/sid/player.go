@@ -75,14 +75,14 @@ type Player struct {
 	// the attach failed.
 	scopeMask atomic.Uint32
 	// Stereo placement requests: the Pan of each chip and the fold-down.
-	pan      [3]atomic.Uint32
+	pan      [MaxSIDs]atomic.Uint32
 	fold     atomic.Bool
 	scope    atomic.Pointer[ScopeFrame]
 	scopeErr atomic.Pointer[error]
 	frame    atomic.Int64
-	mute     [3]atomic.Uint32 // bit per voice, per chip
-	seek     atomic.Int64     // frame to seek to plus one; 0: none
-	loopTo   atomic.Int64     // frames; 0: no loop
+	mute     [MaxSIDs]atomic.Uint32 // bit per voice, per chip
+	seek     atomic.Int64           // frame to seek to plus one; 0: none
+	loopTo   atomic.Int64           // frames; 0: no loop
 	loopAt   atomic.Int64
 }
 
@@ -228,7 +228,7 @@ func (p *Player) VoiceMuted(sid, voice int) bool {
 }
 
 // ScopeAll asks SetScope for every SID of the tune.
-const ScopeAll uint8 = 7
+const ScopeAll uint16 = 1<<MaxSIDs - 1
 
 // SetScope turns the per-voice oscilloscope on for the SIDs in mask (bit i is
 // chip i; ScopeAll is all of them) and off for the others; 0 turns it off.
@@ -236,7 +236,7 @@ const ScopeAll uint8 = 7
 // voice (see Scope) at a small cost; while it
 // is off the player does no work for it. A failure to attach is reported by
 // ScopeErr (the player keeps playing without a scope).
-func (p *Player) SetScope(mask uint8) {
+func (p *Player) SetScope(mask uint16) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.scopeMask.Store(uint32(mask))
@@ -268,7 +268,7 @@ func (p *Player) Scope() ScopeFrame {
 // applyScope makes the engine's scope follow the request; only the goroutine
 // that owns the engine calls it.
 func (p *Player) applyScope() {
-	want := uint8(p.scopeMask.Load())
+	want := uint16(p.scopeMask.Load())
 	if want == 0 {
 		if p.eng.ScopeAttached() {
 			p.eng.DetachScope()
@@ -291,7 +291,7 @@ func (p *Player) applyScope() {
 // SetPan places chip 0..2 of a stereo player (see Engine.SetPan); PanDefault
 // goes back to the default. It is heard from the next frame.
 func (p *Player) SetPan(sid int, pan Pan) error {
-	if sid < 0 || sid > 2 || pan > PanRight {
+	if sid < 0 || sid >= MaxSIDs || pan > PanRight {
 		return fmt.Errorf("sid: no chip %d or pan %d", sid, pan)
 	}
 	p.mu.Lock()
@@ -326,7 +326,7 @@ func (p *Player) applyPan() {
 // applyMutes copies the mute bits to the engine; only the goroutine that owns
 // the engine calls it.
 func (p *Player) applyMutes() {
-	for s := 0; s < 3; s++ {
+	for s := 0; s < MaxSIDs; s++ {
 		bits := p.mute[s].Load()
 		for v := 0; v < 3; v++ {
 			if on := bits>>v&1 != 0; on != p.eng.VoiceMuted(s, v) {

@@ -44,7 +44,7 @@ type Config struct {
 	// interleaved left and right samples, see stereo.go).
 	Channels int
 	// Pan places the chips of a stereo engine; the zero value is the default.
-	Pan [3]Pan
+	Pan [MaxSIDs]Pan
 	// FoldDown makes a stereo engine mix every chip into both channels.
 	FoldDown bool
 	// ROMs are the BASIC and KERNAL images a BASIC tune needs (see LoadROMs);
@@ -119,9 +119,9 @@ type Engine struct {
 	// waitSkips counts the passes of the wait loop that were skipped.
 	waitSkips uint64
 
-	mute     [3][3]bool
+	mute     [MaxSIDs][3]bool
 	channels int
-	pan      [3]Pan
+	pan      [MaxSIDs]Pan
 	foldDown bool
 	scope    bool // the voice tap is on for some SID (see scope.go)
 	// MUS tunes are played by Go players, one per SID, once per jiffy.
@@ -216,8 +216,10 @@ func (e *Engine) modelFor(i int) Model {
 		}
 		return MOS6581, false
 	}
-	if m, ok := pick(e.tune.Models[i]); ok {
-		return m
+	if i < len(e.tune.Models) {
+		if m, ok := pick(e.tune.Models[i]); ok {
+			return m
+		}
 	}
 	// A chip with no flag of its own follows the first one.
 	if i > 0 {
@@ -267,10 +269,10 @@ func (e *Engine) Frame() int { return e.frame }
 // Cycle is the CPU cycle count.
 func (e *Engine) Cycle() uint64 { return e.m.cpu.Cycles }
 
-// SetVoiceMute mutes voice 0..2 of chip 0..2. It works before and after
+// SetVoiceMute mutes voice 0..2 of chip 0..14. It works before and after
 // Start and survives it.
 func (e *Engine) SetVoiceMute(sid, voice int, mute bool) {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return
 	}
 	e.mute[sid][voice] = mute
@@ -281,7 +283,7 @@ func (e *Engine) SetVoiceMute(sid, voice int, mute bool) {
 
 // VoiceMuted reports the mute state set by SetVoiceMute.
 func (e *Engine) VoiceMuted(sid, voice int) bool {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return false
 	}
 	return e.mute[sid][voice]

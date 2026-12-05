@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 )
 
 // Limits on what is read from a .sid file. A real file is a header of up to
@@ -82,7 +83,7 @@ const (
 // Tune is a parsed .sid file.
 type Tune struct {
 	Format  Format
-	Version int // header version, 1 to 4
+	Version int // header version, 1 to 5
 
 	// Addresses. LoadAddr is where Data goes. InitAddr is never 0 (the
 	// header's 0 means "the load address" and is already replaced). PlayAddr
@@ -106,6 +107,15 @@ type Tune struct {
 	// PlaySID: the tune asks for the PlaySID environment (PSID flag bit 1):
 	// the SID registers stay writable while the I/O area is banked out.
 	PlaySID bool
+	// Version 5 header fields. PanLayout and PanMode are the panning layout
+	// (0 standard, 1 L/C/R, 2 center first, 3 fully centered) and mode (0
+	// direct, 1 reverse, 2 group, 3 spread); both 0 for older versions.
+	// SongLengths is the table embedded in the file (one entry per song), nil if
+	// there is none. FMOPL says the tune needs an FM OPL chip (not emulated).
+	PanLayout, PanMode byte
+	SongLengths        []time.Duration
+	FMOPL              bool
+
 	// Data2 is the second MUS file of a stereo MUS tune (see ParseMUS).
 	Data2 []byte
 	// Comment holds the text lines of a MUS file (its credits).
@@ -189,7 +199,7 @@ func malformed(format string, args ...any) error {
 
 func be16(b []byte) uint16 { return uint16(b[0])<<8 | uint16(b[1]) }
 
-// Parse reads a PSID or RSID file (versions 1 to 4). It is strict about the
+// Parse reads a PSID or RSID file (versions 1 to 5). It is strict about the
 // structure: the magic, the version, the offsets, the song counts and that
 // the data fits in the C64's memory; it only warns about values that a
 // player can work around (see Tune.Warnings).
@@ -208,8 +218,8 @@ func Parse(b []byte) (*Tune, error) {
 		return nil, malformed("header of %d bytes is shorter than %d", len(b), headerSizeV1)
 	}
 	t.Version = int(be16(b[4:]))
-	if t.Version < 1 || t.Version > 4 {
-		return nil, malformed("version %d (1 to 4 are known)", t.Version)
+	if t.Version < 1 || t.Version > 5 {
+		return nil, malformed("version %d (1 to 5 are known)", t.Version)
 	}
 	if t.Format == FormatRSID && t.Version < 2 {
 		return nil, malformed("an RSID file must be version 2 or later, this is version %d", t.Version)
@@ -234,9 +244,13 @@ func Parse(b []byte) (*Tune, error) {
 	t.Songs = int(be16(b[0x0E:]))
 	t.StartSong = int(be16(b[0x10:]))
 	t.SpeedBits = uint32(b[0x12])<<24 | uint32(b[0x13])<<16 | uint32(b[0x14])<<8 | uint32(b[0x15])
-	t.Title = latin1String(b[0x16:0x36])
-	t.Author = latin1String(b[0x36:0x56])
-	t.Released = latin1String(b[0x56:0x76])
+	if t.Version >= 5 {
+		t.Title, t.Author, t.Released = v5Strings(b[0x16:0x76])
+	} else {
+		t.Title = latin1String(b[0x16:0x36])
+		t.Author = latin1String(b[0x36:0x56])
+		t.Released = latin1String(b[0x56:0x76])
+	}
 
 	if t.Songs < 1 || t.Songs > MaxSongs {
 		return nil, malformed("%d songs (1 to %d are valid)", t.Songs, MaxSongs)
@@ -246,6 +260,7 @@ func Parse(b []byte) (*Tune, error) {
 		t.StartSong = 1
 	}
 
+	embedded := false
 	if t.Version >= 2 {
 		flags := be16(b[0x76:])
 		if flags&1 != 0 {
@@ -263,25 +278,57 @@ func Parse(b []byte) (*Tune, error) {
 		}
 		t.Clock = ClockSpeed(flags >> 2 & 3)
 		t.Models[0] = ModelFlag(flags >> 4 & 3)
-		t.Models[1] = ModelFlag(flags >> 6 & 3)
-		t.Models[2] = ModelFlag(flags >> 8 & 3)
+		if t.Version < 5 {
+			t.Models[1] = ModelFlag(flags >> 6 & 3)
+			t.Models[2] = ModelFlag(flags >> 8 & 3)
+		} else {
+			// Version 5: every chip has the model of the first, and bits 6-9
+			// are the panning.
+			t.PanLayout = byte(flags >> 6 & 3)
+			t.PanMode = byte(flags >> 8 & 3)
+			t.FMOPL = flags&0x800 != 0
+			embedded = flags&0x400 != 0
+			if flags&0xF000 != 0 {
+				t.warnf("reserved flag bits $%04X set", flags&0xF000)
+			}
+		}
 		t.StartPage = b[0x78]
 		t.PageLength = b[0x79]
 		if t.StartPage != 0 && t.StartPage != 0xFF && int(t.StartPage)+int(t.PageLength) > 0x100 {
 			t.warnf("free pages $%02X+%d run past $FFFF; ignored", t.StartPage, t.PageLength)
 			t.StartPage, t.PageLength = 0, 0
 		}
-		if t.Version >= 3 {
+		switch {
+		case t.Version >= 5:
+			if err := t.parseMultiSIDv5(b[0x7A], b[0x7B], t.FMOPL); err != nil {
+				return nil, err
+			}
+		case t.Version >= 3:
 			t.addExtraSID(b[0x7A], "second")
-		}
-		if t.Version >= 4 {
-			t.addExtraSID(b[0x7B], "third")
+			if t.Version >= 4 {
+				t.addExtraSID(b[0x7B], "third")
+			}
 		}
 	}
 
 	// The program: the header's load address, or the first two data bytes
 	// (little endian) when the header says 0.
 	data := b[dataOffset:]
+	if embedded {
+		// The song length table is the last 4 bytes of each song of the file
+		// and not part of the program.
+		need := 4 * t.Songs
+		if len(data) <= need {
+			return nil, malformed("the file is too short for %d embedded song lengths", t.Songs)
+		}
+		lens, err := embeddedLengths(data[len(data)-need:], t.Songs)
+		if err != nil {
+			t.warnf("%v; the table is ignored", err)
+		} else {
+			t.SongLengths = lens
+		}
+		data = data[:len(data)-need]
+	}
 	if load == 0 {
 		if len(data) < 2 {
 			return nil, malformed("the data has no room for its load address")

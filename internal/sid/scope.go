@@ -39,8 +39,8 @@ var ErrScopeUnavailable = errors.New("sid: the engine is closed")
 func (e *Engine) ScopeAttached() bool { return e.scope }
 
 // ScopeMask returns the SIDs that have the scope on, bit i for chip i.
-func (e *Engine) ScopeMask() uint8 {
-	var m uint8
+func (e *Engine) ScopeMask() uint16 {
+	var m uint16
 	for i, d := range e.m.sids {
 		if d.scope {
 			m |= 1 << i
@@ -58,7 +58,7 @@ func (e *Engine) DetachScope() { _ = e.SetScope(0) }
 // SetScope turns the scope on for the SIDs in mask (bit i is chip i) and off
 // for the others. It can be called at any time between frames and is exact
 // from that moment. Bits beyond the chips of the tune are ignored.
-func (e *Engine) SetScope(mask uint8) error {
+func (e *Engine) SetScope(mask uint16) error {
 	if len(e.m.sids) == 0 {
 		return ErrScopeUnavailable
 	}

@@ -10,10 +10,12 @@ import "fmt"
 // A mono engine, and a stereo one with fold-down on, mix all chips into one
 // signal that goes to both channels.
 //
-// The default placement is the "standard" layout of the SID file format
-// document: one chip is in the centre; with several chips they alternate left
-// and right, starting with the left (two chips: left and right; three: left,
-// right, left). A chip in the centre is played on both channels at full level when
+// The default placement is the one the file asks for. A version 5 SID file
+// has a panning layout and mode in its header (see PanLayout); for the older
+// versions it is the "standard" layout of the SID file format document: one
+// chip is in the centre; with several chips they alternate left and right,
+// starting with the left (two chips: left and right; three: left, right,
+// left). A chip in the centre is played on both channels at full level when
 // every chip is in the centre (so a one-chip tune is as loud as in mono), and
 // 3 dB down on each channel when the others are panned (constant power, so it
 // does not stand out). Chips are added with saturation, as in mono.
@@ -52,7 +54,7 @@ const (
 // SetPan places a chip (0..2). PanDefault goes back to the default for the
 // number of chips of the tune. It takes effect with the next frame.
 func (e *Engine) SetPan(sid int, p Pan) error {
-	if sid < 0 || sid > 2 {
+	if sid < 0 || sid >= MaxSIDs {
 		return fmt.Errorf("sid: no chip %d", sid)
 	}
 	if p > PanRight {
@@ -64,16 +66,18 @@ func (e *Engine) SetPan(sid int, p Pan) error {
 
 // PanOf returns where chip sid is heard now, the default resolved.
 func (e *Engine) PanOf(sid int) Pan {
-	if sid < 0 || sid > 2 {
+	if sid < 0 || sid >= MaxSIDs {
 		return PanCentre
 	}
 	if e.pan[sid] != PanDefault {
 		return e.pan[sid]
 	}
-	if len(e.m.sids) == 1 {
-		return PanCentre
+	// The default is the layout of the header: the standard one, or the
+	// panning of a version 5 file.
+	if pans := e.tune.Pans(); sid < len(pans) && len(pans) == len(e.m.sids) {
+		return pans[sid]
 	}
-	return [3]Pan{PanLeft, PanRight, PanLeft}[sid]
+	return PanCentre
 }
 
 // SetFoldDown turns the mono fold-down of a stereo engine on or off: with it
@@ -87,7 +91,7 @@ func (e *Engine) FoldDown() bool { return e.foldDown }
 func (e *Engine) Channels() int { return e.channels }
 
 // gainsFor returns the left and right gain of every chip.
-func (e *Engine) gainsFor() (gl, gr [3]int32) {
+func (e *Engine) gainsFor() (gl, gr [MaxSIDs]int32) {
 	n := len(e.m.sids)
 	if e.foldDown {
 		for i := 0; i < n; i++ {

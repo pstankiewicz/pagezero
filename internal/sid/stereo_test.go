@@ -88,7 +88,7 @@ func TestStereoDefaults(t *testing.T) {
 		t.Errorf("three chips: %v, want 5000 2000", out[:4])
 	}
 	// A chip put in the centre with the others panned is 3 dB down.
-	out = oneFrame(t, threeChips(), Config{Channels: 2, Pan: [3]Pan{PanDefault, PanDefault, PanCentre}, NewChip: levelFactory(1000, 2000, 4000)})
+	out = oneFrame(t, threeChips(), Config{Channels: 2, Pan: [MaxSIDs]Pan{PanDefault, PanDefault, PanCentre}, NewChip: levelFactory(1000, 2000, 4000)})
 	c3 := int16(4000 * 23170 >> 15)
 	if !isLR(out, 1000+c3, 2000+c3) {
 		t.Errorf("three chips, the third centred: %v, want %d %d", out[:4], 1000+c3, 2000+c3)
@@ -104,10 +104,10 @@ func TestStereoExplicitPanAndFoldDown(t *testing.T) {
 		cfg  Config
 		l, r int16
 	}{
-		{"swapped", Config{Pan: [3]Pan{PanRight, PanLeft}}, 2000, 1000},
-		{"both left", Config{Pan: [3]Pan{PanLeft, PanLeft}}, 3000, 0},
-		{"both centre: full level, as in mono", Config{Pan: [3]Pan{PanCentre, PanCentre}}, 3000, 3000},
-		{"one centre, one left: the centre is 3 dB down", Config{Pan: [3]Pan{PanLeft, PanCentre}}, 1000 + 2000*23170>>15, 2000 * 23170 >> 15},
+		{"swapped", Config{Pan: [MaxSIDs]Pan{PanRight, PanLeft}}, 2000, 1000},
+		{"both left", Config{Pan: [MaxSIDs]Pan{PanLeft, PanLeft}}, 3000, 0},
+		{"both centre: full level, as in mono", Config{Pan: [MaxSIDs]Pan{PanCentre, PanCentre}}, 3000, 3000},
+		{"one centre, one left: the centre is 3 dB down", Config{Pan: [MaxSIDs]Pan{PanLeft, PanCentre}}, 1000 + 2000*23170>>15, 2000 * 23170 >> 15},
 		{"fold-down", Config{FoldDown: true}, 3000, 3000},
 	}
 	for _, tc := range cases {
@@ -119,7 +119,7 @@ func TestStereoExplicitPanAndFoldDown(t *testing.T) {
 		}
 	}
 	// Mono is the sum of all chips, with or without a pan.
-	out := oneFrame(t, f2, Config{NewChip: levelFactory(1000, 2000), Pan: [3]Pan{PanLeft, PanRight}})
+	out := oneFrame(t, f2, Config{NewChip: levelFactory(1000, 2000), Pan: [MaxSIDs]Pan{PanLeft, PanRight}})
 	for _, s := range out {
 		if s != 3000 {
 			t.Fatalf("mono sample %d, want 3000", s)
@@ -170,7 +170,7 @@ func TestStereoLiveChanges(t *testing.T) {
 	if !isLR(frame(), 1000, 2000) {
 		t.Error("back to the default")
 	}
-	if e.SetPan(3, PanLeft) == nil || e.SetPan(0, Pan(9)) == nil {
+	if e.SetPan(MaxSIDs, PanLeft) == nil || e.SetPan(0, Pan(9)) == nil {
 		t.Error("bad pan accepted")
 	}
 }
@@ -179,7 +179,7 @@ func TestStereoConfigErrors(t *testing.T) {
 	if _, err := NewEngine(mustParse(t, counterTune()), Config{Channels: 3, NewChip: newFake}); err == nil {
 		t.Error("3 channels accepted")
 	}
-	if _, err := NewEngine(mustParse(t, counterTune()), Config{Channels: 2, Pan: [3]Pan{9}, NewChip: newFake}); err == nil {
+	if _, err := NewEngine(mustParse(t, counterTune()), Config{Channels: 2, Pan: [MaxSIDs]Pan{9}, NewChip: newFake}); err == nil {
 		t.Error("pan 9 accepted")
 	}
 	if PanLeft.String() != "left" || PanCentre.String() != "centre" || PanRight.String() != "right" || PanDefault.String() != "default" {
@@ -222,7 +222,7 @@ func TestPlayerStereo(t *testing.T) {
 	if e.FoldDown() || e.PanOf(0) != PanRight {
 		t.Errorf("requests not applied: fold %v pan %v", e.FoldDown(), e.PanOf(0))
 	}
-	if p.SetPan(5, PanLeft) == nil {
+	if p.SetPan(MaxSIDs+5, PanLeft) == nil {
 		t.Error("bad chip accepted")
 	}
 	// A mono engine does not take a stereo output.

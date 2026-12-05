@@ -71,7 +71,7 @@ RAM and colour RAM, CIA 1 and 2 (timers A and B, the interrupt control
 register, the time of day clock, the ports read as "nothing pressed"; the
 serial register is not modelled), a VIC-II with its raster interrupt
 (`$D011`, `$D012`, `$D019`, `$D01A`) and its bus timing (below), and up to
-three SID chips at `$D400`, the addresses of the header (`$D420` to `$DFE0`),
+15 SID chips (`MaxSIDs`) at `$D400` and the addresses of the header (`$D420` to `$DFE0`),
 with the first chip mirrored every 32 bytes up to `$D7FF`. The CIAs are advanced
 lazily, in exact steps between underflows.
 
@@ -227,14 +227,34 @@ So a scope block has exactly the length of the audio of the frame
   or better at the best shift of the resampler's delay, 8580 with no filter); the
   voices sum to the mix; detached means no calls to the chip.
 
+## SID file format version 5 (`psid5.go`)
+
+`Parse` reads versions 1 to 5 of the HVSC SID file format document. Version 5:
+up to 15 SID chips with addresses generated from `multiSidConfig` and
+`sidAddressConfigStart` (7 configurations, steps past `$D7E0` go on at `$DE00`
+plus the rest of the step, a count the configuration cannot fit is rejected, as
+is a SID in `$DF00-$DFFF` when the FM OPL flag is set); the SID model of bits
+4-5 for every chip (bits 6-9 are the panning, not the models of chips 2 and 3);
+the panning layout and mode (`Tune.PanLayout`, `PanMode`, `Pans()`); variable
+length NUL-terminated Windows-1252 name, author and released strings with the
+fallback to three fixed fields; the embedded song length table
+(`Tune.SongLengths`, cut off the payload; an invalid table is ignored with a
+warning); the FM OPL flag (`Tune.FMOPL`: the chip is not emulated, the flag is
+only reported). Reserved flag bits and a count of 1 with other multi-SID fields
+give warnings. The engine, the mutes, the pans and the scope work on all 15
+chips (`Player.ScopeAll`, scope masks are 16 bits now); 15 chips cost 15 times
+the chip emulation of one.
+
 ## Stereo (`stereo.go`)
 
 `Config.Channels = 2` makes `RunFrame` return interleaved left and right
 samples; the `Player` takes a stereo `Output` then (the target of the ring is
 counted in samples of all channels). Each chip is placed left, centre or right
-(`SetPan`, `Player.SetPan`, live). Default: one chip centre, two chips left and
-right, three chips left, right, left (the "standard" layout of the HVSC SID
-file format document; its version 5 can ask for others, not read here). A centre chip is at full level on both
+(`SetPan`, `Player.SetPan`, live). The default is what the file asks for: the
+panning layout and mode of a version 5 header (`PanLayout`, all 240 entries of
+the document's tables are in the tests), and for older files the "standard"
+layout (one chip centre, otherwise left and right alternating from the left).
+A centre chip is at full level on both
 channels when every chip is centred (a one-chip tune is as loud as in mono) and 3
 dB down when others are panned. `SetFoldDown` (or a mono engine) mixes every chip
 into both channels at full level, the same samples as mono. The scope is mono.
@@ -291,9 +311,6 @@ thread, no hardware) or a fake `Output`. The real output is played only by
 - PlaySID's sample registers (`$D41D` and up) are not emulated, and no tune that
   needs more than the write mode of "special I/O" is known.
 - BASIC tunes: every `Start` boots again (40 ms).
-- SID file format version 5 (up to 15 SIDs, panning layouts and modes in the
-  header) is not read; the parser takes versions 1 to 4. The default panning is
-  the document's "standard" layout.
 - MUS: the numbers behind the effects and a few decodings are our interpretation
   (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the
