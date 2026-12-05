@@ -113,8 +113,11 @@ type Engine struct {
 	song    int
 	started bool
 	frame   int
-	base    uint64 // cycle where the current frame starts
-	idle    uint16 // address of the driver's idle loop
+	base    uint64   // cycle where the current frame starts
+	idle    uint16   // address of the driver's idle loop
+	wait    waitLoop // the KERNAL's wait for a key, found after a BASIC boot
+	// waitSkips counts the passes of the wait loop that were skipped.
+	waitSkips uint64
 
 	mute     [3][3]bool
 	channels int
@@ -453,7 +456,8 @@ func (e *Engine) Start(song int) error {
 		// An RSID tune starts on a C64 that has just booted: the screen is
 		// on, so there are badlines (see vic.go) until the tune blanks it.
 		// A PSID tune is played on a machine with the VIC at rest.
-		m.vic[0x11], m.vic[0x16], m.vic[0x18] = 0x1B, 0xC8, 0x15
+		// The SID file format document: a raster compare of $137, not enabled.
+		m.vic[0x11], m.vic[0x12], m.vic[0x16], m.vic[0x18] = 0x9B, 0x37, 0xC8, 0x15
 		m.vic[0x20], m.vic[0x21] = 0x0E, 0x06
 	}
 	copy(m.ram[t.LoadAddr:], t.Data)
@@ -510,6 +514,9 @@ func (e *Engine) RunFrame() ([]int16, error) {
 		if cpu.PC == e.idle && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() && e.skipIdle(end) {
 			continue
 		}
+		if e.wait.ok && e.tryWaitLoop(end) {
+			continue
+		}
 		cpu.Step()
 	}
 	for _, d := range m.sids {
@@ -535,6 +542,34 @@ func (e *Engine) skipIdle(end uint64) bool {
 	m := e.m
 	cpu := m.cpu
 	now := cpu.Cycles
+	t, stall := e.nextWake(end)
+	// Whole passes of the loop, also at the end of the frame, so that the
+	// phase of the loop stays what running it would give.
+	t = now + (t-now+2)/3*3
+	// Stop before the VIC takes the bus: rounded down to the loop's
+	// 3-cycle step, so that no read of a skipped pass is in a held span.
+	if stall < t {
+		// The skipped passes read in cycles now+1 .. t: all before stall.
+		if stall < now+4 {
+			return false
+		}
+		t = now + (stall-1-now)/3*3
+	}
+	if t <= now {
+		t = now + 1
+	}
+	cpu.Cycles = t
+	return true
+}
+
+// nextWake returns the first cycle after now at which the machine can need
+// the CPU: the end of the frame or the first cycle an interrupt can be
+// requested (CIA 1 and the VIC only if the I flag is clear, CIA 2 always),
+// and the first cycle at which the VIC may hold the bus (never if none).
+func (e *Engine) nextWake(end uint64) (wake, stall uint64) {
+	m := e.m
+	cpu := m.cpu
+	now := cpu.Cycles
 	t := end
 	if cpu.P&m6502.FlagI == 0 {
 		if n, ok := m.cia[0].nextIRQ(); ok && now+n < t {
@@ -549,23 +584,7 @@ func (e *Engine) skipIdle(end uint64) bool {
 	if n, ok := m.cia[1].nextIRQ(); ok && now+n < t {
 		t = now + n
 	}
-	// Whole passes of the loop, also at the end of the frame, so that the
-	// phase of the loop stays what running it would give.
-	t = now + (t-now+2)/3*3
-	// Stop before the VIC takes the bus: rounded down to the loop's
-	// 3-cycle step, so that no read of a skipped pass is in a held span.
-	if stall := m.vicNextStall(now); stall < t {
-		// The skipped passes read in cycles now+1 .. t: all before stall.
-		if stall < now+4 {
-			return false
-		}
-		t = now + (stall-1-now)/3*3
-	}
-	if t <= now {
-		t = now + 1
-	}
-	cpu.Cycles = t
-	return true
+	return t, m.vicNextStall(now)
 }
 
 // drain mixes the samples the chips made since the last frame: into one mono

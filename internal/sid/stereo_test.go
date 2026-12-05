@@ -81,11 +81,17 @@ func TestStereoDefaults(t *testing.T) {
 	if !isLR(out, 1000, 2000) {
 		t.Errorf("two chips: %v", out[:4])
 	}
-	// Three chips: left, right and the third in the centre, 3 dB down.
+	// Three chips: left, right, left (the standard layout of the SID file
+	// format document).
 	out = oneFrame(t, threeChips(), Config{Channels: 2, NewChip: levelFactory(1000, 2000, 4000)})
+	if !isLR(out, 1000+4000, 2000) {
+		t.Errorf("three chips: %v, want 5000 2000", out[:4])
+	}
+	// A chip put in the centre with the others panned is 3 dB down.
+	out = oneFrame(t, threeChips(), Config{Channels: 2, Pan: [3]Pan{PanDefault, PanDefault, PanCentre}, NewChip: levelFactory(1000, 2000, 4000)})
 	c3 := int16(4000 * 23170 >> 15)
 	if !isLR(out, 1000+c3, 2000+c3) {
-		t.Errorf("three chips: %v, want %d %d", out[:4], 1000+c3, 2000+c3)
+		t.Errorf("three chips, the third centred: %v, want %d %d", out[:4], 1000+c3, 2000+c3)
 	}
 	_ = centre
 }

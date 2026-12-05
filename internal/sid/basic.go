@@ -119,6 +119,11 @@ func (e *Engine) startBASIC(song int) error {
 	if !ready {
 		return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
 	}
+	// The CPU sits in the KERNAL's wait for a key: find the loop, so that it
+	// can be skipped (waitloop.go).
+	if err := e.learnWaitLoop(); err != nil {
+		return err
+	}
 	// Run on to the next frame boundary, so that frame 0 starts at raster
 	// line 0 with the program in memory.
 	start := (m.cpu.Cycles/m.frameCyc + 1) * m.frameCyc
@@ -139,7 +144,7 @@ func (e *Engine) startBASIC(song int) error {
 		d.last = m.cpu.Cycles
 		d.out = d.out[:0]
 	}
-	e.idle = 0xFFFF // no driver, no idle loop
+	e.idle = 0xFFFF // no driver, no idle loop; the wait loop is e.wait
 	e.song = song
 	e.frame = 0
 	e.base = start

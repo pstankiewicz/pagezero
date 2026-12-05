@@ -10,9 +10,10 @@ import "fmt"
 // A mono engine, and a stereo one with fold-down on, mix all chips into one
 // signal that goes to both channels.
 //
-// The default placement: one chip is in the centre; two chips are the first on
-// the left and the second on the right; three chips are left, right and
-// centre. A chip in the centre is played on both channels at full level when
+// The default placement is the "standard" layout of the SID file format
+// document: one chip is in the centre; with several chips they alternate left
+// and right, starting with the left (two chips: left and right; three: left,
+// right, left). A chip in the centre is played on both channels at full level when
 // every chip is in the centre (so a one-chip tune is as loud as in mono), and
 // 3 dB down on each channel when the others are panned (constant power, so it
 // does not stand out). Chips are added with saturation, as in mono.
@@ -72,7 +73,7 @@ func (e *Engine) PanOf(sid int) Pan {
 	if len(e.m.sids) == 1 {
 		return PanCentre
 	}
-	return [3]Pan{PanLeft, PanRight, PanCentre}[sid]
+	return [3]Pan{PanLeft, PanRight, PanLeft}[sid]
 }
 
 // SetFoldDown turns the mono fold-down of a stereo engine on or off: with it

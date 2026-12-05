@@ -110,6 +110,10 @@ type c64 struct {
 
 	sids []*sidDev
 
+	// changes counts the writes that changed a byte of RAM and ios the
+	// accesses to the I/O area; the wait loop skipping looks at them (waitloop.go).
+	changes, ios uint64
+
 	// playsid turns on PlaySID's special I/O mode: a write to a SID register
 	// reaches the chip even when the I/O area is banked out (the byte also
 	// goes to the RAM below, which the tune may use as data).
@@ -239,6 +243,7 @@ func (m *c64) Read(addr uint16) byte {
 		return m.ram[addr]
 	case addr < 0xE000:
 		if m.ioVisible() {
+			m.ios++
 			return m.readIO(addr)
 		}
 		if m.charVisible() {
@@ -260,14 +265,20 @@ func (m *c64) Write(addr uint16, v byte) {
 	}
 	switch {
 	case addr == 0:
+		m.changes++
 		m.ddr = v
 		m.ram[0] = v
 	case addr == 1:
+		m.changes++
 		m.port = v
 		m.ram[1] = v
 	case addr >= 0xD000 && addr < 0xE000 && m.ioVisible():
+		m.ios++
 		m.writeIO(addr, v)
 	default:
+		if m.ram[addr] != v {
+			m.changes++
+		}
 		m.ram[addr] = v
 		if m.playsid && addr >= 0xD400 && addr < 0xE000 {
 			if d, reg := m.sidAt(addr); d != nil && (addr < 0xD800 || addr >= 0xDE00) {

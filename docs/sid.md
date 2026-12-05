@@ -147,9 +147,21 @@ returns `ErrNoBASICROM` (`sid.ErrorText` gives the message in English or Polish)
 `Start` resets the machine, lets the real KERNAL boot to READY (2.2 million
 cycles, about 40 ms of host time; the SID is not clocked), runs to the next frame
 boundary, loads the program as LOAD does, types RUN and begins frame 0. The song
-number minus one is in `$030C`, the accumulator of SYS. While the program sits
-at READY the CPU runs the keyboard wait loop (about 2 % of a core for PAL real
-time); no idle skipping there. Tests with the real ROMs are opt-in
+number minus one is in `$030C`, which SYS loads into the accumulator; this is
+what the HVSC SID file format document says ("If the C64 BASIC flag is set, the
+value at $030C MUST be set with the song number to be played (0x00 for song 1)",
+section "For RSID Files").
+
+While the program sits at READY the CPU runs the KERNAL's wait for a key
+(`waitloop.go`). The loop is found by watching the CPU after the boot, not by an
+address: the first address reached twice with the same registers, the same cycle
+count between the visits, no changed byte of RAM and no I/O access (the
+machine counts both). A pass is skipped only when the last pass was identical;
+whole passes are skipped up to the first cycle an interrupt can be requested
+or the VIC may hold the bus and the rest runs for real, so the interrupts come at
+the same cycles as when the loop is run (tests compare the two, with synthetic
+images and with the real ROMs). A BASIC tune at READY costs next to nothing.
+Tests with the real ROMs are opt-in
 (`PAGEZERO_VICE_TESTS=1`, `x64sc` on the path); the others use synthetic images.
 
 ### MUS files (`mus.go`)
@@ -203,7 +215,8 @@ So a scope block has exactly the length of the audio of the frame
 samples; the `Player` takes a stereo `Output` then (the target of the ring is
 counted in samples of all channels). Each chip is placed left, centre or right
 (`SetPan`, `Player.SetPan`, live). Default: one chip centre, two chips left and
-right, three chips left, right and centre. A centre chip is at full level on both
+right, three chips left, right, left (the "standard" layout of the HVSC SID
+file format document; its version 5 can ask for others, not read here). A centre chip is at full level on both
 channels when every chip is centred (a one-chip tune is as loud as in mono) and 3
 dB down when others are panned. `SetFoldDown` (or a mono engine) mixes every chip
 into both channels at full level, the same samples as mono. The scope is mono.
@@ -254,8 +267,10 @@ thread, no hardware) or a fake `Output`. The real output is played only by
   match VICE in the cross test; other cases are from the description only.
 - PlaySID's sample registers (`$D41D` and up) are not emulated, and no tune that
   needs more than the write mode of "special I/O" is known.
-- BASIC tunes: the song number for tunes with subtunes is our guess (`$030C`);
-  every `Start` boots again (40 ms).
+- BASIC tunes: every `Start` boots again (40 ms).
+- SID file format version 5 (up to 15 SIDs, panning layouts and modes in the
+  header) is not read; the parser takes versions 1 to 4. The default panning is
+  the document's "standard" layout.
 - MUS: the effect rates, the defaults and the commands listed above are ours or
   ignored; a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the

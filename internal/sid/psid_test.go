@@ -213,6 +213,12 @@ func TestSongSpeed(t *testing.T) {
 	if tune.SongSpeed(0) != SpeedVBI {
 		t.Error("song 0")
 	}
+	// With the PlaySID flag, or in a version 1 file, the 32 bits repeat.
+	for _, tune := range []*Tune{{SpeedBits: 1 << 31, PlaySID: true, Version: 2}, {SpeedBits: 1 << 31, Version: 1}} {
+		if tune.SongSpeed(32) != SpeedCIA || tune.SongSpeed(64) != SpeedCIA || tune.SongSpeed(33) != SpeedVBI || tune.SongSpeed(65) != SpeedVBI {
+			t.Errorf("repeating speed bits: %+v", tune)
+		}
+	}
 }
 
 func TestParseStartSongAndStrings(t *testing.T) {

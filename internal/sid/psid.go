@@ -151,7 +151,9 @@ func (t *Tune) Pages() (first, last byte) {
 }
 
 // SongSpeed returns the speed of a song (1-based). The header has 32 speed
-// bits; the songs after the 32nd use the last one. RSID tunes set their own
+// bits. For a PSID version 1 file or one with the PlaySID flag the bits repeat
+// (song 33 uses bit 0); otherwise the songs after the 32nd use the last bit
+// (the HVSC SID file format document, "speed"). RSID tunes set their own
 // timers; their speed bits are ignored by the player.
 func (t *Tune) SongSpeed(song int) Speed {
 	if song < 1 {
@@ -159,7 +161,11 @@ func (t *Tune) SongSpeed(song int) Speed {
 	}
 	bit := song - 1
 	if bit > 31 {
-		bit = 31
+		if t.Version == 1 || t.PlaySID {
+			bit %= 32
+		} else {
+			bit = 31
+		}
 	}
 	if t.SpeedBits>>uint(bit)&1 == 1 {
 		return SpeedCIA

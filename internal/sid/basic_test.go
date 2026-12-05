@@ -27,24 +27,43 @@ func basicProgram(code []byte) sidFile {
 func fakeROMs() *ROMs {
 	k := make([]byte, 0x2000)
 	text := []byte{18, 5, 1, 4, 25, 46}
+	const textAt = 0x60
 	code := cat(
 		sei(), ldx(0xFF), []byte{0x9A}, // TXS
-		[]byte{0xA0, 0x00},       // LDY #0
-		[]byte{0xB9, 0x1E, 0xE0}, // LDA text,Y   (text is at $E01E)
-		[]byte{0x99, 0x00, 0x04}, // STA $0400,Y
-		[]byte{0xC8},             // INY
-		[]byte{0xC0, 0x06},       // CPY #6
-		[]byte{0xD0, 0xF5},       // BNE loop
-		ldaZP(0xC6),
-		[]byte{0xF0, 0xFC}, // BEQ wait
-		jmp(0x0810),
+		[]byte{0xA0, 0x00},               // LDY #0
+		[]byte{0xB9, byte(textAt), 0xE0}, // LDA text,Y
+		[]byte{0x99, 0x00, 0x04},         // STA $0400,Y
+		[]byte{0xC8},                     // INY
+		[]byte{0xC0, 0x06},               // CPY #6
+		[]byte{0xD0, 0xF5},               // BNE loop
+		ldaZP(0xC6), []byte{0xF0, 0xFC},  // wait: LDA $C6, BEQ wait
+		lda(0), staZP(0xC6), // a key: "RUN"
+		jsr(0x0810), jmp(0xE000+0x0F+0), // the program, then back to the wait
 	)
 	copy(k, code)
-	if len(code) > 0x1E {
+	// The wait loop is the two instructions after the copy loop; the JMP
+	// above goes to its first one.
+	waitAt := 0
+	for i := range code {
+		if code[i] == 0xA5 && code[i+1] == 0xC6 {
+			waitAt = i
+			break
+		}
+	}
+	k[len(code)-2], k[len(code)-1] = byte(0xE000+waitAt), byte((0xE000+waitAt)>>8)
+	if len(code) > textAt {
 		panic("fake KERNAL code overlaps its text")
 	}
-	copy(k[0x1E:], text)
+	copy(k[textAt:], text)
+	// An interrupt handler: count, write the counter to the SID, acknowledge
+	// CIA 1.
+	const irqAt = 0x80
+	copy(k[irqAt:], cat(
+		pha(), []byte{0xE6, 0x02}, ldaZP(0x02), sta(0xD400), ldaAbs(0xDC0D), pla(), rti(),
+	))
 	k[0x1FFC], k[0x1FFD] = 0x00, 0xE0
+	irq := uint16(0xE000 + irqAt)
+	k[0x1FFE], k[0x1FFF] = byte(irq), byte(irq>>8)
 	return &ROMs{Basic: make([]byte, 0x2000), Kernal: k}
 }
 
@@ -132,7 +151,7 @@ func TestBASICTuneStartsAfterTheBoot(t *testing.T) {
 func TestBASICBootFailures(t *testing.T) {
 	// A KERNAL that never shows READY.
 	r := fakeROMs()
-	r.Kernal[0x1E] = 0
+	r.Kernal[0x60] = 0
 	f := basicProgram(cat(rts()))
 	e, _ := newTestEngineROMs(t, f, r)
 	if err := e.Start(1); !errors.Is(err, ErrBASICStart) {
@@ -251,5 +270,120 @@ func TestRealROMsRunABASICTune(t *testing.T) {
 			t.Errorf("pal=%v: the KERNAL detected the wrong video standard", pal)
 		}
 		e.Close()
+	}
+}
+
+// A tune that starts CIA 1 timer A at 4 jiffies a frame and returns to the
+// wait for a key (the fake KERNAL's loop); its interrupt handler writes the
+// SID.
+func waitLoopTune() sidFile {
+	code := cat(
+		sei(),
+		lda(0x7F), sta(0xDC0D),
+		lda(0x00), sta(0xDC04), lda(0x10), sta(0xDC05), // 4096 cycles
+		lda(0x81), sta(0xDC0D),
+		lda(0x11), sta(0xDC0E),
+		cli(), rts(),
+	)
+	return basicProgram(code)
+}
+
+// The wait for a key is skipped, and the interrupts come at the very same
+// cycles as when the loop is run.
+func TestBASICWaitLoopSkipAgreesWithRunningIt(t *testing.T) {
+	run := func(skip bool) ([]fakeWrite, uint64) {
+		e, chips := newTestEngineROMs(t, waitLoopTune(), fakeROMs())
+		if err := e.Start(1); err != nil {
+			t.Fatal(err)
+		}
+		if !e.wait.ok {
+			t.Fatal("the wait loop was not found")
+		}
+		if !skip {
+			e.wait.ok = false
+		}
+		runFrames(t, e, 30)
+		return (*chips)[0].writesTo(0), e.waitSkips
+	}
+	a, skipped := run(true)
+	b, none := run(false)
+	if len(a) < 100 || len(a) != len(b) || none != 0 {
+		t.Fatalf("%d and %d interrupts, %d skipped passes without skipping", len(a), len(b), none)
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			t.Fatalf("interrupt %d: %+v with the skip, %+v without", i, a[i], b[i])
+		}
+	}
+	// 30 frames are about 590,000 cycles of 6-cycle passes.
+	if skipped < 50000 {
+		t.Errorf("%d passes skipped, expected most of them", skipped)
+	}
+}
+
+// The loop is found by looking at the CPU, not by an address of the ROM.
+func TestBASICWaitLoopIsLearnedFromBehaviour(t *testing.T) {
+	e, _ := newTestEngineROMs(t, waitLoopTune(), fakeROMs())
+	e.Start(1)
+	if e.wait.length != 6 || e.wait.head < 0xE000 {
+		t.Errorf("loop %+v, want a pass of 6 cycles in the fake KERNAL", e.wait)
+	}
+}
+
+// With the real ROMs a BASIC tune that hooks the KERNAL interrupt and returns
+// to READY costs next to nothing there, and the interrupts come at the same
+// cycles as when the wait loop is run.
+func TestRealROMsWaitLoopSkip(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") == "" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run with the ROMs of the local VICE")
+	}
+	exe, err := exec.LookPath("x64sc")
+	if err != nil {
+		t.Skip("VICE (x64sc) is not installed")
+	}
+	roms, err := LoadROMs(exe)
+	if err != nil {
+		t.Skip("ROMs:", err)
+	}
+	const handler = 0x0840
+	code := cat(
+		sei(), setVector(0x0314, handler), cli(), rts(),
+	)
+	for len(code) < handler-0x0810 {
+		code = append(code, 0xEA)
+	}
+	code = cat(code, incZP(0x02), ldaZP(0x02), sta(0xD400), jmp(0xEA31))
+	f := basicProgram(code)
+	run := func(skip bool) ([]fakeWrite, uint64) {
+		factory, chips := fakeFactory()
+		e, err := NewEngine(mustParse(t, f), Config{ROMs: roms, NewChip: factory})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer e.Close()
+		if err := e.Start(1); err != nil {
+			t.Fatal(err)
+		}
+		if !e.wait.ok {
+			t.Fatal("the wait loop was not found in the real KERNAL")
+		}
+		if !skip {
+			e.wait.ok = false
+		}
+		runFrames(t, e, 200)
+		return (*chips)[0].writesTo(0), e.waitSkips
+	}
+	a, skipped := run(true)
+	b, _ := run(false)
+	if len(a) < 100 || len(a) != len(b) {
+		t.Fatalf("%d and %d interrupts", len(a), len(b))
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			t.Fatalf("interrupt %d: %+v with the skip, %+v without", i, a[i], b[i])
+		}
+	}
+	if skipped == 0 {
+		t.Error("nothing skipped")
 	}
 }
