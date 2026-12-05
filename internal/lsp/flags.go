@@ -72,16 +72,19 @@ func (t Toolchain) Flags() []string {
 			"-Wno-main-return-type",
 			"-ferror-limit=0") // the errors that are hidden would otherwise stop clangd early
 	case Oscar64:
-		fl = append(fl, "-std=gnu11", "-nostdinc")
+		// oscar64's headers use a type name without its enum or struct tag
+		// (VicMode in c64/vic.h, div_t in stdlib.h), which only C++ allows.
+		fl = append(fl, "-x", "c++", "-std=gnu++17", "-nostdinc")
 		if inc := oscar64Include(t.Program); inc != "" {
 			fl = append(fl, "-isystem", inc)
 		}
 		fl = append(fl, "-D__OSCAR64__=1", "-D__C64__=1",
 			"-D__native=", "-D__interrupt=", "-D__hwinterrupt=", "-D__striped=")
 	case LLVMMOS:
-		// The driver itself tells clangd its target and header folders
-		// (see Manager's query-driver argument); only the language level.
-		fl = append(fl, "-std=gnu11")
+		// The driver itself tells clangd its header folders (see Manager's
+		// query-driver argument) but not its macros: the SDK's headers refuse
+		// to compile without __C64__.
+		fl = append(fl, "-std=gnu11", "-D__C64__=1", "-D__mos6502__=1", "-D__mos__=1")
 	}
 	return fl
 }
@@ -141,7 +144,11 @@ type Command struct {
 func (t Toolchain) CommandFor(file string) Command {
 	args := append([]string{t.Driver()}, t.Flags()...)
 	if strings.EqualFold(filepath.Ext(file), ".h") {
-		args = append(args, "-x", "c-header")
+		if t.Kind == Oscar64 {
+			args = append(args, "-x", "c++-header")
+		} else {
+			args = append(args, "-x", "c-header")
+		}
 	}
 	args = append(args, file)
 	return Command{Directory: filepath.Dir(file), File: file, Arguments: args}
