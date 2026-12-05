@@ -138,7 +138,12 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	} else {
 		e.timing, e.clockHz = machine.C64.NTSC, ClockNTSC
 	}
-	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine)
+	// The TOD pins follow the mains of the machine's country.
+	mains := uint64(50)
+	if !pal {
+		mains = 60
+	}
+	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine, uint64(e.clockHz), mains)
 
 	bases := append([]uint16{0xD400}, t.ExtraSIDs...)
 	for i, base := range bases {

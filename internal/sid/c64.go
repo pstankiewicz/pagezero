@@ -126,8 +126,13 @@ type c64 struct {
 	nmiLine bool
 }
 
-func newC64(frameCycles, lineCycles int) *c64 {
+// newC64 makes the machine. The time-of-day pins of the CIAs are driven at
+// mainsHz from a CPU clock of clockHz (whole Hz).
+func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 	m := &c64{frameCyc: uint64(frameCycles), cyclesLine: uint64(lineCycles)}
+	for i := range m.cia {
+		m.cia[i].tod.num, m.cia[i].tod.den = clockHz, mainsHz
+	}
 	m.cpu = m6502.New(m)
 	m.cpu.Cycles = 0
 	m.reset()
