@@ -86,6 +86,15 @@ type Chip interface {
 	VoiceMuted(voice int) bool
 	// EnableFilter turns the analog filter emulation on or off.
 	EnableFilter(on bool)
+	// SetScope turns the voice tap on or off. While it is on, Clock also
+	// records, for every sample it makes, the output of each of the three
+	// voices before the filter and the volume (a muted voice is silent).
+	// Turning it off drops what was recorded.
+	SetScope(on bool) error
+	// ScopeTake appends the voice samples recorded since the last call to the
+	// three slices and forgets them. There is one sample per audio sample
+	// Clock made, the same count for every voice.
+	ScopeTake(dst *[3][]int16)
 	// Clock runs the chip for the given number of cycles and appends the
 	// samples it makes to dst, returning the extended slice.
 	Clock(cycles int, dst []int16) ([]int16, error)

@@ -23,6 +23,7 @@
 #ifndef FILTER_H
 #define FILTER_H
 
+#include "VoiceTap.h" // PAGEZERO PATCH
 #include "FilterModelConfig.h"
 #include "Integrator.h"
 #include "Voice.h"
@@ -138,7 +139,18 @@ protected:
 
     virtual int32_t getNormalizedMixerVoice(float v, uint8_t env) const = 0;
 
+    // PAGEZERO PATCH: voice tap (see VoiceTap.h)
+    VoiceTap* tap = nullptr;
+    int32_t tapZero = 0;
+
 public:
+    // PAGEZERO PATCH: set or clear (nullptr) the voice tap
+    void setTap(VoiceTap* t)
+    {
+        tap = t;
+        tapZero = t ? getNormalizedMixerVoice(0.f, 0) : 0;
+    }
+
     Filter(const FilterModelConfig& fmc,
            const Integrator& hpIntegrator,
            const Integrator& bpIntegrator);
@@ -224,6 +236,15 @@ uint16_t Filter::clock(Voice& voice1, Voice& voice2, Voice& voice3)
     const uint8_t env1 = voice1.envelope()->output();
     const uint8_t env2 = voice2.envelope()->output();
     const uint8_t env3 = voice3.envelope()->output();
+
+    // PAGEZERO PATCH: tap the voices (the mixer input, minus its value for silence)
+    if (unlikely(tap != nullptr))
+    {
+        tap->sum[0] += getNormalizedMixerVoice(wav1, env1) - tapZero;
+        tap->sum[1] += getNormalizedMixerVoice(wav2, env2) - tapZero;
+        tap->sum[2] += getNormalizedMixerVoice(wav3, env3) - tapZero;
+        tap->count++;
+    }
 
     // Voltage summer for filter input
     int32_t Vsum = 0;

@@ -178,14 +178,18 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     - SID foundation, no user interface yet (`third_party/` with libresidfp
       1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
       `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
-      `Player`, `internal/audio`). Not done there: the PlaySID `$34` I/O
-      mode, TOD clocks and VIC badline stalls in the C64 model, BASIC-flag
-      RSID tunes (need the BASIC ROM);
+      `Player`, `internal/audio`);
     - project file problems, paths, disks and builds are localized through
       message IDs (`prj_*`, `path_*`, `disk_*`, `bld_*`, `crt_*`, see
       `internal/ui/prjmsg.go`); the MOSpeed and dialect problems use the
       same mechanism.
-  - In progress, not merged here: `f4-sid-engine2` (SID engine work) and
+  - SID engine gaps closed in `f4-sid-engine2` (merged): per-voice oscilloscope
+    data (`SetScope`, `Scope`), CIA TOD clocks, VIC badline and sprite DMA
+    stalls (checked against VICE), PlaySID special I/O, BASIC-flag RSID tunes
+    on the user's VICE ROMs (`internal/vicerom`, `sid.LoadROMs`), MUS files
+    with our own Go player, stereo with panning and fold-down; see
+    `docs/sid.md`.
+  - In progress, not merged here: `f4-profiler` (profiler).
     `f4-profiler` (profiler).
   - Not started: the SID user interface (player panel, per-voice
     oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,

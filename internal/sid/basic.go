@@ -1,0 +1,165 @@
+package sid
+
+import (
+	"errors"
+	"fmt"
+
+	"pagezero/internal/vicerom"
+)
+
+// BASIC tunes.
+//
+// An RSID tune with the BASIC flag is a BASIC program loaded at $0801 and
+// started with RUN, as on a C64 that has just been switched on. BASIC V2 is
+// split over two ROM chips: the interpreter is the BASIC ROM at $A000, but
+// SYS (which every such tune uses), the maths functions and the cold start
+// are in the KERNAL ROM chip. So a BASIC tune needs the user's BASIC and
+// KERNAL images; PageZero ships neither and reads them from the VICE
+// installation (internal/vicerom) when the engine is made.
+//
+// For such a tune the engine does not use its own stub KERNAL or driver. It
+// resets the machine, lets the real KERNAL boot to the READY prompt (about
+// 2.2 million cycles, a few milliseconds of host time; the SID is not clocked
+// during the boot), waits for the next frame boundary, then puts the program
+// in memory as LOAD would, types RUN into the keyboard buffer and begins
+// frame 0. The song number minus one is left in $030C, which SYS loads into
+// the accumulator.
+
+// ROMs holds the ROM images a BASIC tune needs.
+type ROMs struct {
+	Basic  []byte // 8192 bytes, $A000
+	Kernal []byte // 8192 bytes, $E000
+}
+
+// Errors of BASIC tunes.
+var (
+	// ErrNoBASICROM: the tune is a BASIC program and the BASIC and KERNAL ROM
+	// images of the user's VICE are not available.
+	ErrNoBASICROM = errors.New("sid: this BASIC tune needs the BASIC and KERNAL ROM images of a VICE installation")
+	// ErrBASICStart: the BASIC tune did not start.
+	ErrBASICStart = errors.New("sid: the BASIC tune did not start")
+)
+
+// LoadROMs reads the BASIC and KERNAL images from the VICE installation of
+// the emulator program exe. A missing or wrong-sized image gives an error
+// that matches ErrNoBASICROM.
+func LoadROMs(exe string) (*ROMs, error) {
+	b, err := vicerom.Find(exe, vicerom.Basic)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNoBASICROM, err)
+	}
+	k, err := vicerom.Find(exe, vicerom.Kernal)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNoBASICROM, err)
+	}
+	return &ROMs{Basic: b, Kernal: k}, nil
+}
+
+func (r *ROMs) valid() bool {
+	return r != nil && len(r.Basic) == vicerom.Basic.Size() && len(r.Kernal) == vicerom.Kernal.Size()
+}
+
+// Limits of the boot.
+const (
+	basicBootLimit = 8_000_000 // cycles; the boot takes about 2.2 million
+	basicBootChunk = 4000      // instructions between looks at the screen
+	basicTextStart = 0x0801
+)
+
+// screenShowsReady looks for READY. in the screen codes of the text screen.
+func (m *c64) screenShowsReady() bool {
+	pat := [...]byte{18, 5, 1, 4, 25, 46}
+	base := int(m.ram[0x0288]) << 8 // the KERNAL keeps the screen page here
+	if base < 0x0200 || base > 0xF800-1000 {
+		base = 0x0400
+	}
+	scr := m.ram[base : base+1000]
+	for i := 0; i+len(pat) <= len(scr); i++ {
+		if scr[i] == pat[0] && scr[i+1] == pat[1] && scr[i+2] == pat[2] && scr[i+3] == pat[3] && scr[i+4] == pat[4] && scr[i+5] == pat[5] {
+			return true
+		}
+	}
+	return false
+}
+
+// startBASIC boots the real ROMs and starts the tune's program. The chips
+// are already reset.
+func (e *Engine) startBASIC(song int) error {
+	t, m := e.tune, e.m
+	if t.LoadAddr != basicTextStart {
+		return fmt.Errorf("%w: the program must load at $0801, this one at $%04X", ErrBASICStart, t.LoadAddr)
+	}
+	for _, d := range m.sids {
+		d.skip = true // the boot makes no sound
+	}
+	defer func() {
+		for _, d := range m.sids {
+			d.skip = false
+		}
+	}()
+	step := func() error {
+		m.sync()
+		m.cpu.Step()
+		if m.cpu.Jammed {
+			return fmt.Errorf("%w: the CPU jammed at $%04X during the boot", ErrBASICStart, m.cpu.JamPC)
+		}
+		return nil
+	}
+	// The boot to READY is the same every time for one pair of ROM images and
+	// one video standard: do it once and restore the machine after that
+	// (bootcache.go).
+	key := e.bootKey()
+	if snap := bootCache.get(key); snap != nil {
+		e.restoreBoot(snap)
+	} else {
+		for _, d := range m.sids {
+			d.bootLog = d.bootLog[:0]
+		}
+		m.cpu.Reset()
+		m.cpu.Cycles = 0
+		ready := false
+		for m.cpu.Cycles < basicBootLimit && !ready {
+			for i := 0; i < basicBootChunk; i++ {
+				if err := step(); err != nil {
+					return err
+				}
+			}
+			ready = m.screenShowsReady()
+		}
+		if !ready {
+			return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
+		}
+		bootCache.put(key, e.takeBoot())
+	}
+	// The CPU sits in the KERNAL's wait for a key: find the loop, so that it
+	// can be skipped (waitloop.go).
+	if err := e.learnWaitLoop(); err != nil {
+		return err
+	}
+	// Run on to the next frame boundary, so that frame 0 starts at raster
+	// line 0 with the program in memory.
+	start := (m.cpu.Cycles/m.frameCyc + 1) * m.frameCyc
+	for m.cpu.Cycles < start {
+		if err := step(); err != nil {
+			return err
+		}
+	}
+	// What LOAD does: the program in memory and VARTAB after it.
+	copy(m.ram[t.LoadAddr:], t.Data)
+	end := t.EndAddr()
+	m.ram[0x2D], m.ram[0x2E] = byte(end), byte(end>>8)
+	m.ram[0x030C] = byte(song - 1) // the accumulator of SYS
+	// RUN, typed into the keyboard buffer.
+	copy(m.ram[0x0277:], "RUN\r")
+	m.ram[0x00C6] = 4
+	for _, d := range m.sids {
+		d.last = m.cpu.Cycles
+		d.out = d.out[:0]
+	}
+	e.idle = 0xFFFF // no driver, no idle loop; the wait loop is e.wait
+	e.song = song
+	e.frame = 0
+	e.base = start
+	e.started = true
+	return nil
+}

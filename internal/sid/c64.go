@@ -32,6 +32,34 @@ type sidDev struct {
 	regs [32]byte // last value written to each register
 	out  []int16  // samples made since the last drain
 	err  error    // first error from the chip
+	skip bool     // do not clock the chip: time passes without sound (the BASIC boot)
+	// bootLog holds the register writes of the BASIC boot, pairs of register
+	// and value.
+	bootLog []byte
+
+	// scope: the chip's voice tap is on (see scope.go); scopeOut holds the
+	// voice samples of the frame being run.
+	scope    bool
+	scopeOut [3][]int16
+}
+
+// clockChip runs a chip n cycles in steps the chip accepts and appends its
+// samples to out.
+func clockChip(chip Chip, n uint64, out []int16) ([]int16, error) {
+	var first error
+	for n > 0 {
+		step := n
+		if step > MaxClockCycles {
+			step = MaxClockCycles
+		}
+		var err error
+		out, err = chip.Clock(int(step), out)
+		if err != nil && first == nil {
+			first = err
+		}
+		n -= step
+	}
+	return out, first
 }
 
 // sync runs the chip to the given cycle.
@@ -41,17 +69,25 @@ func (d *sidDev) sync(now uint64) {
 	}
 	n := now - d.last
 	d.last = now
-	for n > 0 {
-		step := n
-		if step > MaxClockCycles {
-			step = MaxClockCycles
-		}
-		var err error
-		d.out, err = d.chip.Clock(int(step), d.out)
-		if err != nil && d.err == nil {
-			d.err = err
-		}
-		n -= step
+	if d.skip {
+		return
+	}
+	var err error
+	d.out, err = clockChip(d.chip, n, d.out)
+	if err != nil && d.err == nil {
+		d.err = err
+	}
+	if d.scope {
+		d.chip.ScopeTake(&d.scopeOut)
+	}
+}
+
+// write sends a register write to the chip.
+func (d *sidDev) write(reg, v byte) {
+	d.regs[reg] = v
+	d.chip.Write(reg, v)
+	if d.skip {
+		d.bootLog = append(d.bootLog, reg, v) // for the boot snapshot (bootcache.go)
 	}
 }
 
@@ -61,6 +97,10 @@ type c64 struct {
 	// colorRAM is the 1 KiB of 4-bit colour memory at $D800.
 	colorRAM [0x400]byte
 	kernal   [0x2000]byte // $E000-$FFFF as the CPU sees it with the KERNAL on
+	basic    [0x2000]byte // $A000-$BFFF with the BASIC ROM on (only if hasROM)
+	// hasROM: the user's BASIC and KERNAL ROM images are in place of the
+	// stub (see basic.go).
+	hasROM bool
 
 	// Processor port at $00/$01.
 	ddr, port byte
@@ -76,13 +116,30 @@ type c64 struct {
 
 	sids []*sidDev
 
+	// changes counts the writes that changed a byte of RAM and ios the
+	// accesses to the I/O area; the wait loop skipping looks at them (waitloop.go).
+	changes, ios uint64
+
+	// playsid turns on PlaySID's special I/O mode: a write to a SID register
+	// reaches the chip even when the I/O area is banked out (the byte also
+	// goes to the RAM below, which the tune may use as data).
+	playsid bool
+
+	// vs is the VIC-II bus timing: badlines and sprite DMA (vic.go).
+	vs vicState
+
 	// nmiLine is the last level of the CIA 2 interrupt line, for edge
 	// detection.
 	nmiLine bool
 }
 
-func newC64(frameCycles, lineCycles int) *c64 {
+// newC64 makes the machine. The time-of-day pins of the CIAs are driven at
+// mainsHz from a CPU clock of clockHz (whole Hz).
+func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 	m := &c64{frameCyc: uint64(frameCycles), cyclesLine: uint64(lineCycles)}
+	for i := range m.cia {
+		m.cia[i].tod.num, m.cia[i].tod.den = clockHz, mainsHz
+	}
 	m.cpu = m6502.New(m)
 	m.cpu.Cycles = 0
 	m.reset()
@@ -103,7 +160,10 @@ func (m *c64) reset() {
 	m.vicLast = m.cpu.Cycles
 	m.nmiLine = false
 	m.cpu.IRQ = false
-	m.installKernal()
+	m.vs.reset()
+	if !m.hasROM {
+		m.installKernal()
+	}
 }
 
 // installKernal writes the stub: an IRQ chain like the real one (save the
@@ -170,15 +230,26 @@ func (m *c64) kernalVisible() bool { return m.bank()&2 != 0 }
 
 // Read implements m6502.Bus.
 func (m *c64) Read(addr uint16) byte {
+	if m.cpu.Cycles >= m.vs.watch {
+		m.vicBus(true)
+	}
 	switch {
 	case addr == 0:
 		return m.ddr
 	case addr == 1:
 		return m.port&m.ddr | ^m.ddr
+	case addr < 0xA000:
+		return m.ram[addr]
+	case addr < 0xC000:
+		if m.hasROM && m.bank()&3 == 3 {
+			return m.basic[addr-0xA000]
+		}
+		return m.ram[addr]
 	case addr < 0xD000:
 		return m.ram[addr]
 	case addr < 0xE000:
 		if m.ioVisible() {
+			m.ios++
 			return m.readIO(addr)
 		}
 		if m.charVisible() {
@@ -195,17 +266,32 @@ func (m *c64) Read(addr uint16) byte {
 
 // Write implements m6502.Bus. Writes under a ROM area go to the RAM.
 func (m *c64) Write(addr uint16, v byte) {
+	if m.cpu.Cycles >= m.vs.watch {
+		m.vicBus(false)
+	}
 	switch {
 	case addr == 0:
+		m.changes++
 		m.ddr = v
 		m.ram[0] = v
 	case addr == 1:
+		m.changes++
 		m.port = v
 		m.ram[1] = v
 	case addr >= 0xD000 && addr < 0xE000 && m.ioVisible():
+		m.ios++
 		m.writeIO(addr, v)
 	default:
+		if m.ram[addr] != v {
+			m.changes++
+		}
 		m.ram[addr] = v
+		if m.playsid && addr >= 0xD400 && addr < 0xE000 {
+			if d, reg := m.sidAt(addr); d != nil && (addr < 0xD800 || addr >= 0xDE00) {
+				d.sync(m.cpu.Cycles)
+				d.write(reg, v)
+			}
+		}
 	}
 }
 
@@ -254,8 +340,7 @@ func (m *c64) writeIO(addr uint16, v byte) {
 	case addr < 0xD800 || addr >= 0xDE00:
 		if d, reg := m.sidAt(addr); d != nil {
 			d.sync(m.cpu.Cycles)
-			d.regs[reg] = v
-			d.chip.Write(reg, v)
+			d.write(reg, v)
 		}
 	case addr < 0xDC00:
 		m.colorRAM[addr-0xD800] = v & 0x0F
@@ -300,7 +385,10 @@ func (m *c64) sync() {
 
 // rasterLine returns the raster line at a cycle (frame 0 starts at cycle 0).
 func (m *c64) rasterLine(now uint64) int {
-	return int(now % m.frameCyc / m.cyclesLine)
+	if now == 0 {
+		return 0
+	}
+	return int((now - 1) % m.frameCyc / m.cyclesLine)
 }
 
 func (m *c64) rasterCompare() int {
@@ -368,5 +456,26 @@ func (m *c64) writeVIC(reg uint16, v byte) {
 	}
 	if reg < 0x2F {
 		m.vic[reg] = v
+	}
+	if reg == 0x11 {
+		m.vicD011Written()
+	}
+}
+
+// vicBus is the slow path of a bus access, taken when a VIC event is due or
+// a held span begins: the line events run, and a read that falls into a span
+// waits for its end (the CPU is held at its first read; writes go on).
+func (m *c64) vicBus(read bool) {
+	m.vicTick(m.cpu.Cycles)
+	if !read {
+		return
+	}
+	for {
+		end := m.vs.stallEnd(m.cpu.Cycles)
+		if end == m.cpu.Cycles {
+			return
+		}
+		m.cpu.Cycles = end
+		m.vicTick(end)
 	}
 }
