@@ -228,6 +228,25 @@ the public domain (Unlicense) or MIT No Attribution, at your choice; the text
 of both is at the end of `third_party/miniaudio/miniaudio.h` and in
 `third_party/miniaudio/LICENSE`. The file is unmodified.
 
+## Memory cell documentation (`internal/memdoc`)
+
+The texts in `internal/memdoc/data/c64/` are written for PageZero, in English
+and Polish. No text, table or listing was copied from a book, a ROM
+disassembly or another project. The data records facts about the machine,
+which are not subject to copyright: addresses, the names programmers use for
+them, bit positions, and what the hardware does. The names follow the
+conventions of "Mapping the Commodore 64" (Sheldon Leemon, COMPUTE! Books,
+1984), the Commodore 64 Programmer's Reference Guide (Commodore, 1982), and
+the labels of the widely circulated commented BASIC and KERNAL ROM listings;
+the names of the C64 Studio plugin's `c64map.py` (MIT, see above) were the
+starting point of the zero page list.
+
+The addresses of the ROM routines were checked by disassembling the ROM images
+of a VICE installation on the developer's machine (the 901226-01 BASIC and
+901227-03 KERNAL images), and the register map against VICE's `c64mem.sym`
+label file (GPL). The images and the label file were only read; nothing of
+them is part of this repository.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,

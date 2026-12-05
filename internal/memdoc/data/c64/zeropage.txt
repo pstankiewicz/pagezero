@@ -71,8 +71,8 @@ en BASIC: sign of the result of TAN, and the comparison flag of the relational o
 pl BASIC: znak wyniku TAN oraz znacznik porównania operatorów relacji.
 
 @ ram 0013 CHANNL var
-en The current I/O channel number: 0 is the keyboard and screen. Its value $40 also serves the INPUT prompt.
-pl Numer bieżącego kanału we/wy: 0 to klawiatura i ekran. Wartość $40 jest też używana przy znaku zachęty INPUT.
+en The current I/O channel number used by INPUT and PRINT#: 0 is the keyboard and screen. A non-zero value also suppresses the "?" prompt of INPUT.
+pl Numer bieżącego kanału we/wy używany przez INPUT i PRINT#: 0 to klawiatura i ekran. Wartość niezerowa wyłącza też znak zachęty "?" w INPUT.
 
 @ ram 0014-0015 LINNUM ptr
 en Integer work value of BASIC: a line number being read, or the 16-bit address argument of POKE, PEEK, WAIT and SYS. Low byte first.
@@ -258,7 +258,7 @@ pl Wejście CHRGET, które ponownie czyta znak wskazany przez TXTPTR, bez przesu
 en Pointer to the BASIC text being read. It is the operand of an instruction inside CHRGET, so a machine code routine called by SYS can read the rest of the line through it.
 pl Wskaźnik czytanego tekstu BASIC. Jest operandem rozkazu wewnątrz CHRGET, więc procedura w kodzie maszynowym wywołana przez SYS może przez niego czytać resztę wiersza.
 
-@ ram 007C-008A CHRGET code
+@ ram 007C-008A - code
 en The rest of the CHRGET routine: tests for a digit and returns.
 pl Reszta procedury CHRGET: sprawdza, czy znak jest cyfrą, i wraca.
 

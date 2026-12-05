@@ -1,0 +1,771 @@
+# Commodore 64: the BASIC ROM, $A000-$BFFF (layer basic).
+# An entry runs to the byte before the next one. The names are the labels of the commented BASIC ROM
+# listings and of "Mapping the Commodore 64"; the texts are our own.
+
+@ basic A000-A001 - vec
+en Cold start vector of BASIC: the address ($E394) that the KERNAL jumps to at reset when it finds the BASIC ROM. Two bytes, low first.
+pl Wektor zimnego startu BASIC-a: adres ($E394), pod który KERNAL skacze przy resecie. Dwa bajty, młodszy pierwszy.
+
+@ basic A002-A003 - vec
+en Warm start vector of BASIC: the address ($E37B) used after RUN/STOP with RESTORE and for BRK. Two bytes, low first.
+pl Wektor gorącego startu BASIC-a: adres ($E37B) używany po RUN/STOP z RESTORE i przy BRK. Dwa bajty, młodszy pierwszy.
+
+@ basic A004-A00B - data
+en The text CBMBASIC, the signature that the KERNAL looks for.
+pl Napis CBMBASIC, sygnatura, której szuka KERNAL.
+
+@ basic A00C-A051 STMDSP table
+en Statement dispatch table: the address minus one of the routine of each BASIC statement token ($80 END ... $A2 and so on), two bytes each. Hooking IGONE and this table is how statements are added.
+pl Tablica skoków instrukcji: adres minus jeden procedury każdego tokenu instrukcji BASIC ($80 END i dalej), po dwa bajty. Tak dodaje się instrukcje.
+
+@ basic A052-A07F FUNDSP table
+en Function dispatch table: the address of the routine of each BASIC function token (SGN, INT, ABS ...), two bytes each.
+pl Tablica skoków funkcji: adres procedury każdego tokenu funkcji BASIC (SGN, INT, ABS ...), po dwa bajty.
+
+@ basic A080-A09D OPTAB table
+en Operator table: for each operator its priority and the address of its routine minus one (+, -, *, /, ^, AND, OR, <, =, >).
+pl Tablica operatorów: dla każdego operatora priorytet i adres jego procedury minus jeden (+, -, *, /, ^, AND, OR, <, =, >).
+
+@ basic A09E-A128 RESLST table
+en The list of the BASIC keywords as text: every word with the last letter having bit 7 set. The order gives the token numbers from $80.
+pl Lista słów kluczowych BASIC-a jako tekst: każde słowo z ustawionym bitem 7 ostatniej litery. Kolejność daje numery tokenów od $80.
+
+@ basic A129-A13F MSCLST table
+en The keywords that are used inside statements and are not statements themselves: TO, FN, SPC(, THEN, NOT, STEP.
+pl Słowa kluczowe używane wewnątrz instrukcji, a nie jako instrukcje: TO, FN, SPC(, THEN, NOT, STEP.
+
+@ basic A140-A14C OPLIST table
+en The operator symbols as text: + - * / ^ AND OR > = <.
+pl Symbole operatorów jako tekst: + - * / ^ AND OR > = <.
+
+@ basic A14D-A19D FUNLST table
+en The names of the BASIC functions as text, from SGN to MID$ (tokens $B4 and up).
+pl Nazwy funkcji BASIC-a jako tekst, od SGN do MID$ (tokeny $B4 i wyższe).
+
+@ basic A19E-A327 ERRTAB table
+en The error message texts (TOO MANY FILES, FILE OPEN, ... ) with bit 7 set on the last character of each.
+pl Teksty komunikatów o błędach (TOO MANY FILES, FILE OPEN, ...) z ustawionym bitem 7 ostatniego znaku każdego.
+
+@ basic A328-A363 ERRPTR table
+en Table of the addresses of the error messages, two bytes for each of the 30 errors. The error number (the X register of the error routine) indexes it.
+pl Tablica adresów komunikatów o błędach, po dwa bajty dla każdego z 30 błędów. Indeksuje ją numer błędu (rejestr X procedury błędu).
+
+@ basic A364-A389 OKK data
+en The messages OK, ERROR, IN, READY. and BREAK (each starts with a carriage return where needed).
+pl Komunikaty OK, ERROR, IN, READY. i BREAK (te, które tego wymagają, zaczynają się od powrotu karetki).
+
+@ basic A38A-A3B7 FNDFOR code
+en Look for a FOR record on the stack for the variable in FORPNT; used by NEXT, RETURN and the FOR statement itself.
+pl Szukanie rekordu FOR na stosie dla zmiennej z FORPNT; używane przez NEXT, RETURN i samo FOR.
+
+@ basic A3B8-A3FA BLTU code
+en Move a block of memory up (the BASIC program and variables) to make room, for example when a line is inserted.
+pl Przesunięcie bloku pamięci w górę (program i zmienne BASIC), aby zrobić miejsce, na przykład przy wstawianiu wiersza.
+
+@ basic A3FB-A407 GETSTK code
+en Check that A times two bytes still fit on the stack; report OUT OF MEMORY if not.
+pl Sprawdzenie, czy A razy dwa bajty zmieści się jeszcze na stosie; w razie braku miejsca zgłasza OUT OF MEMORY.
+
+@ basic A408-A434 REASON code
+en Check that memory up to the address in A/Y is free (below the string area); do a garbage collection if needed, else report OUT OF MEMORY.
+pl Sprawdzenie, że pamięć do adresu w A/Y jest wolna (poniżej obszaru łańcuchów); w razie potrzeby odśmiecanie, w przeciwnym razie OUT OF MEMORY.
+
+@ basic A435-A436 OMERR code
+en Report the OUT OF MEMORY error (error number 16).
+pl Zgłoszenie błędu OUT OF MEMORY (błąd numer 16).
+
+@ basic A437-A468 ERROR code
+en The error exit: X is the error number. It jumps through IERROR ($0300), which by default prints the message and goes to READY.
+pl Wyjście błędu: X to numer błędu. Skacze przez IERROR ($0300), co domyślnie wypisuje komunikat i przechodzi do READY.
+
+@ basic A469-A473 ERRFIN code
+en The end of the error routine: prints IN and the line number in a running program.
+pl Koniec procedury błędu: w działającym programie wypisuje IN i numer wiersza.
+
+@ basic A474-A47F READY code
+en Print READY. and enter the main loop.
+pl Wypisanie READY. i wejście w pętlę główną.
+
+@ basic A480-A49B MAIN code
+en The main loop of BASIC: jump through IMAIN ($0302), read a line, and run it or store it.
+pl Pętla główna BASIC-a: skok przez IMAIN ($0302), wczytanie wiersza i jego wykonanie lub zapisanie.
+
+@ basic A49C-A4A1 MAIN1 code
+en Handle a typed line: a line number at the start means store it in the program.
+pl Obsługa wpisanego wiersza: numer wiersza na początku oznacza zapisanie go w programie.
+
+@ basic A4A2-A532 INSLIN code
+en Insert the typed line into the program, or delete the line when only the number was typed.
+pl Wstawienie wpisanego wiersza do programu lub usunięcie wiersza, gdy wpisano tylko numer.
+
+@ basic A533-A55F LINKPRG code
+en Rebuild the line links of the program after a change.
+pl Odbudowa powiązań między wierszami programu po zmianie.
+
+@ basic A560-A578 INLIN code
+en Read a line from the keyboard into the input buffer at $0200.
+pl Wczytanie wiersza z klawiatury do bufora wejściowego pod $0200.
+
+@ basic A579-A612 CRUNCH code
+en Crunch the line in the input buffer: replace keywords by their tokens. It jumps through ICRNCH ($0304).
+pl Zamiana wiersza z bufora wejściowego na tokeny: słowa kluczowe zastępowane są tokenami. Skacze przez ICRNCH ($0304).
+
+@ basic A613-A641 FNDLIN code
+en Find the BASIC line whose number is in $14/$15. Carry is set when it exists, and $5F/$60 point to it.
+pl Znalezienie wiersza BASIC o numerze z $14/$15. Przeniesienie jest ustawione, gdy wiersz istnieje, a $5F/$60 wskazują na niego.
+
+@ basic A642-A65D SCRTCH code
+en NEW: clear the program and all variables.
+pl NEW: kasuje program i wszystkie zmienne.
+
+@ basic A65E-A68D CLEAR code
+en CLR: clear all variables, arrays and strings; also closes the files (CLALL).
+pl CLR: kasuje wszystkie zmienne, tablice i łańcuchy; zamyka też pliki (CLALL).
+
+@ basic A68E-A69B STXPT code
+en Set the text pointer TXTPTR to the start of the program minus one.
+pl Ustawienie wskaźnika tekstu TXTPTR na początek programu minus jeden.
+
+@ basic A69C-A716 LIST code
+en LIST: list the program.
+pl LIST: wypisuje program.
+
+@ basic A717-A741 QPLOP code
+en List one token or character of a line; jumps through IQPLOP ($0306).
+pl Wypisanie jednego tokenu lub znaku wiersza; skacze przez IQPLOP ($0306).
+
+@ basic A742-A7AD FOR code
+en FOR: set up a loop and push its record on the stack.
+pl FOR: ustawia pętlę i odkłada jej rekord na stos.
+
+@ basic A7AE-A7C3 NEWSTT code
+en Go on with the next statement: the return point of every statement routine.
+pl Przejście do następnej instrukcji: punkt powrotu każdej procedury instrukcji.
+
+@ basic A7C4-A7E0 CKEOL code
+en Skip to the next line, or end the program when there is none.
+pl Przejście do następnego wiersza lub zakończenie programu, gdy go nie ma.
+
+@ basic A7E1-A7EC GONE code
+en Execute a statement: jump through IGONE ($0308).
+pl Wykonanie instrukcji: skok przez IGONE ($0308).
+
+@ basic A7ED-A81C GONE3 code
+en Dispatch a statement token through the table at $A00C.
+pl Skok do procedury instrukcji według tokenu przez tablicę z $A00C.
+
+@ basic A81D-A82B RESTOR code
+en RESTORE: set the DATA pointer to the start of the program.
+pl RESTORE: ustawia wskaźnik DATA na początek programu.
+
+@ basic A82C-A856 STOP code
+en STOP and END: stop the program (and print BREAK for STOP).
+pl STOP i END: zatrzymuje program (i wypisuje BREAK dla STOP).
+
+@ basic A857-A870 CONT code
+en CONT: continue a stopped program.
+pl CONT: wznawia zatrzymany program.
+
+@ basic A871-A882 RUN code
+en RUN: clear the variables and start the program (from an optional line number).
+pl RUN: kasuje zmienne i uruchamia program (od opcjonalnego numeru wiersza).
+
+@ basic A883-A89F GOSUB code
+en GOSUB: push a return record and jump to a line.
+pl GOSUB: odkłada rekord powrotu i skacze do wiersza.
+
+@ basic A8A0-A8D1 GOTO code
+en GOTO: continue at a line.
+pl GOTO: kontynuuje od wskazanego wiersza.
+
+@ basic A8D2-A8F7 RETURN code
+en RETURN: pop the GOSUB record and go back.
+pl RETURN: zdejmuje rekord GOSUB i wraca.
+
+@ basic A8F8-A905 DATA code
+en DATA: skip the statement, as it is data only.
+pl DATA: pomija instrukcję, bo zawiera tylko dane.
+
+@ basic A906-A927 DATAN code
+en Find the end of the statement: the next colon or the end of the line.
+pl Znalezienie końca instrukcji: następnego dwukropka lub końca wiersza.
+
+@ basic A928-A93A IF code
+en IF: evaluate the condition and run THEN or skip the line.
+pl IF: oblicza warunek i wykonuje THEN lub pomija wiersz.
+
+@ basic A93B-A94A REM code
+en REM: skip the rest of the line.
+pl REM: pomija resztę wiersza.
+
+@ basic A94B-A96A ONGOTO code
+en ON ... GOTO and ON ... GOSUB.
+pl ON ... GOTO i ON ... GOSUB.
+
+@ basic A96B-A9A4 LINGET code
+en Read a line number from the text into $14/$15 (0-63999).
+pl Odczyt numeru wiersza z tekstu do $14/$15 (0-63999).
+
+@ basic A9A5-A9C3 LET code
+en LET: assign a value to a variable.
+pl LET: przypisanie wartości zmiennej.
+
+@ basic A9C4-A9D5 PUTINT code
+en Store the value as an integer variable.
+pl Zapis wartości do zmiennej całkowitej.
+
+@ basic A9D6-A9D8 PTFLPT code
+en Store the value as a floating point variable.
+pl Zapis wartości do zmiennej zmiennoprzecinkowej.
+
+@ basic A9D9-A9E2 PUTSTR code
+en Store the value as a string variable.
+pl Zapis wartości do zmiennej łańcuchowej.
+
+@ basic A9E3-AA2B PUTTIM code
+en Assign to TI$: set the jiffy clock from the string.
+pl Przypisanie do TI$: ustawienie zegara jiffy z łańcucha.
+
+@ basic AA2C-AA7F GETSPT code
+en Copy the string value into string storage and set the descriptor.
+pl Skopiowanie łańcucha do obszaru łańcuchów i ustawienie deskryptora.
+
+@ basic AA80-AA85 PRINTN code
+en PRINT#: print to a file.
+pl PRINT#: wypisanie do pliku.
+
+@ basic AA86-AA99 CMD code
+en CMD: redirect the output to a file.
+pl CMD: przekierowanie wyjścia do pliku.
+
+@ basic AA9A-AA9F STRDON code
+en Part of PRINT: finish the item and look for the next one.
+pl Część PRINT: zakończenie elementu i szukanie następnego.
+
+@ basic AAA0-AAB7 PRINT code
+en PRINT: print the items of a list, with their separators.
+pl PRINT: wypisanie elementów listy wraz z separatorami.
+
+@ basic AAB8-AAD6 VAROP code
+en Part of PRINT: print the value of an expression, a number through FOUT or a string through STROUT.
+pl Część PRINT: wypisanie wartości wyrażenia, liczby przez FOUT lub łańcucha przez STROUT.
+
+@ basic AAD7-AAE7 CRDO code
+en Print a carriage return (and a line feed to a file).
+pl Wypisanie powrotu karetki (i przesunięcia wiersza do pliku).
+
+@ basic AAE8-AB1D COMPRT code
+en Handle the comma and TAB in PRINT: move to the next column.
+pl Obsługa przecinka i TAB w PRINT: przejście do następnej kolumny.
+
+@ basic AB1E-AB3A STROUT code
+en Print the string whose address is in A (low) and Y (high), ending at a zero byte or a quote.
+pl Wypisanie łańcucha o adresie w A (młodszy) i Y (starszy), kończącego się bajtem zero lub cudzysłowem.
+
+@ basic AB3B-AB4C OUTSPC code
+en Print a space.
+pl Wypisanie spacji.
+
+@ basic AB4D-AB7A DOAGIN code
+en INPUT and GET error handling: prints EXTRA IGNORED or REDO FROM START.
+pl Obsługa błędów INPUT i GET: wypisuje EXTRA IGNORED lub REDO FROM START.
+
+@ basic AB7B-ABA4 GET code
+en GET: read one character.
+pl GET: odczyt jednego znaku.
+
+@ basic ABA5-ABBE INPUTN code
+en INPUT#: read a line from a file.
+pl INPUT#: odczyt wiersza z pliku.
+
+@ basic ABBF-ABE9 INPUT code
+en INPUT: print the prompt and read values.
+pl INPUT: wypisanie zachęty i odczyt wartości.
+
+@ basic ABEA-ABF8 BUFFUL code
+en INPUT: handle an empty input buffer.
+pl INPUT: obsługa pustego bufora wejściowego.
+
+@ basic ABF9-AC05 QINLIN code
+en Print the question mark prompt and read an input line.
+pl Wypisanie znaku zachęty ? i odczyt wiersza.
+
+@ basic AC06-AC34 READ code
+en READ: read the next DATA item into a variable.
+pl READ: odczyt następnego elementu DATA do zmiennej.
+
+@ basic AC35-ACFB RGDET code
+en Read a character with GETIN into the input buffer (the GET and READ helper).
+pl Odczyt znaku przez GETIN do bufora wejściowego (pomocnik GET i READ).
+
+@ basic ACFC-AD1D EXINT data
+en The messages ?EXTRA IGNORED and ?REDO FROM START.
+pl Komunikaty ?EXTRA IGNORED i ?REDO FROM START.
+
+@ basic AD1E-AD60 NEXT code
+en NEXT: advance the loop variable and loop or leave.
+pl NEXT: zwiększa zmienną pętli i powtarza lub kończy pętlę.
+
+@ basic AD61-AD89 DONEXT code
+en NEXT: the loop is finished; remove the record.
+pl NEXT: pętla zakończona; usunięcie rekordu.
+
+@ basic AD8A-AD9D FRMNUM code
+en Evaluate an expression that must be numeric (TYPE MISMATCH otherwise); the result is in FAC1.
+pl Obliczenie wyrażenia, które musi być liczbowe (inaczej TYPE MISMATCH); wynik w FAC1.
+
+@ basic AD9E-AE82 FRMEVL code
+en Evaluate an expression; the result is in FAC1 or, for a string, in a descriptor.
+pl Obliczenie wyrażenia; wynik w FAC1 lub, dla łańcucha, w deskryptorze.
+
+@ basic AE83-AEA7 EVAL code
+en Evaluate one item of an expression; jumps through IEVAL ($030A).
+pl Obliczenie jednego elementu wyrażenia; skacze przez IEVAL ($030A).
+
+@ basic AEA8-AEAC PIVAL data
+en The constant pi as a five-byte floating point number.
+pl Stała pi jako pięciobajtowa liczba zmiennoprzecinkowa.
+
+@ basic AEAD-AEF0 QDOT code
+en Evaluate a number, a quote, NOT, a function or a parenthesis: the middle of EVAL.
+pl Obliczenie liczby, cudzysłowu, NOT, funkcji lub nawiasu: środek EVAL.
+
+@ basic AEF1-AEF6 OARCHK code
+en Evaluate an expression inside parentheses.
+pl Obliczenie wyrażenia w nawiasach.
+
+@ basic AEF7-AEF9 CHKCLOSE code
+en Require a closing parenthesis, else SYNTAX ERROR.
+pl Wymaganie nawiasu zamykającego, inaczej SYNTAX ERROR.
+
+@ basic AEFA-AEFC CHKOPEN code
+en Require an opening parenthesis, else SYNTAX ERROR.
+pl Wymaganie nawiasu otwierającego, inaczej SYNTAX ERROR.
+
+@ basic AEFD-AF07 CHKCOM code
+en Require a comma, else SYNTAX ERROR.
+pl Wymaganie przecinka, inaczej SYNTAX ERROR.
+
+@ basic AF08-AF0C SYNERR code
+en Report SYNTAX ERROR (error number 11).
+pl Zgłoszenie SYNTAX ERROR (błąd numer 11).
+
+@ basic AF0D-AF13 DOMIN code
+en The unary minus in an expression.
+pl Minus jednoargumentowy w wyrażeniu.
+
+@ basic AF14-AF27 RSVVAR code
+en Look up a variable in an expression.
+pl Wyszukanie zmiennej w wyrażeniu.
+
+@ basic AF28-AF47 ISVAR code
+en Fetch the value of a variable into FAC1 (or its string descriptor).
+pl Pobranie wartości zmiennej do FAC1 (lub jej deskryptora łańcucha).
+
+@ basic AF48-AFA6 TISASC code
+en The value of TI$: the jiffy clock as a string.
+pl Wartość TI$: zegar jiffy jako łańcuch.
+
+@ basic AFA7-AFB0 ISFUN code
+en Evaluate a function call.
+pl Obliczenie wywołania funkcji.
+
+@ basic AFB1-AFD0 STRFUN code
+en Evaluate a function that returns a string (LEFT$, MID$ ...).
+pl Obliczenie funkcji zwracającej łańcuch (LEFT$, MID$ ...).
+
+@ basic AFD1-AFE5 NUMFUN code
+en Evaluate a function that returns a number.
+pl Obliczenie funkcji zwracającej liczbę.
+
+@ basic AFE6-B015 OROP code
+en The AND and OR operators.
+pl Operatory AND i OR.
+
+@ basic B016-B01A DOREL code
+en The relational operators (<, =, >).
+pl Operatory relacji (<, =, >).
+
+@ basic B01B-B02D NUMREL code
+en Compare two numbers for the relational operators.
+pl Porównanie dwóch liczb dla operatorów relacji.
+
+@ basic B02E-B07D STRREL code
+en Compare two strings for the relational operators.
+pl Porównanie dwóch łańcuchów dla operatorów relacji.
+
+@ basic B07E-B08A DIM code
+en DIM: create an array.
+pl DIM: tworzy tablicę.
+
+@ basic B08B-B0E6 PTRGET code
+en Find a variable (creating it if needed) and return the address of its value.
+pl Znalezienie zmiennej (z jej utworzeniem w razie potrzeby) i zwrócenie adresu jej wartości.
+
+@ basic B0E7-B112 ORDVAR code
+en Create an ordinary variable that was not found.
+pl Utworzenie zwykłej zmiennej, której nie znaleziono.
+
+@ basic B113-B11C ISLETC code
+en Test whether A is a letter: carry is clear for a letter.
+pl Sprawdzenie, czy A to litera: przeniesienie wyzerowane dla litery.
+
+@ basic B11D-B127 NOTFNS code
+en Create a variable that was not found, with the value zero or the empty string.
+pl Utworzenie nieznalezionej zmiennej z wartością zero lub pustym łańcuchem.
+
+@ basic B128-B193 NOTEVL code
+en Handle the special variable names TI, TI$ and ST.
+pl Obsługa specjalnych nazw zmiennych TI, TI$ i ST.
+
+@ basic B194-B1A4 ARYGET code
+en Compute the size of an array element from its subscript count.
+pl Obliczenie rozmiaru elementu tablicy na podstawie liczby indeksów.
+
+@ basic B1A5-B1A9 N32768 data
+en The constant -32768 as a five-byte floating point number.
+pl Stała -32768 jako pięciobajtowa liczba zmiennoprzecinkowa.
+
+@ basic B1AA-B1B1 FACINX code
+en Convert FAC1 to a signed 16-bit integer in A (high) and Y (low).
+pl Zamiana FAC1 na 16-bitową liczbę ze znakiem w A (starszy) i Y (młodszy).
+
+@ basic B1B2-B1BE INTIDX code
+en Evaluate an integer expression for a subscript.
+pl Obliczenie wyrażenia całkowitego dla indeksu.
+
+@ basic B1BF-B1D0 AYINT code
+en Convert FAC1 to an integer in $64/$65; ILLEGAL QUANTITY when out of range.
+pl Zamiana FAC1 na liczbę całkowitą w $64/$65; poza zakresem ILLEGAL QUANTITY.
+
+@ basic B1D1-B217 ISARY code
+en Find the elements of an array variable.
+pl Znalezienie elementów zmiennej tablicowej.
+
+@ basic B218-B244 FNDARY code
+en Search the array area for an array.
+pl Przeszukanie obszaru tablic w poszukiwaniu tablicy.
+
+@ basic B245-B247 BSERR code
+en Report BAD SUBSCRIPT (error number 18).
+pl Zgłoszenie BAD SUBSCRIPT (błąd numer 18).
+
+@ basic B248-B24C IQERR code
+en Report ILLEGAL QUANTITY (error number 14).
+pl Zgłoszenie ILLEGAL QUANTITY (błąd numer 14).
+
+@ basic B24D-B260 RAERR code
+en Report REDIM'D ARRAY (error number 19) when an existing array is dimensioned again.
+pl Zgłoszenie REDIM'D ARRAY (błąd numer 19) przy ponownym wymiarowaniu istniejącej tablicy.
+
+@ basic B261-B30D NOTFDD code
+en Create a new array that was not found.
+pl Utworzenie nowej tablicy, której nie znaleziono.
+
+@ basic B30E-B34B INLPN2 code
+en Find the element of an array from its subscripts.
+pl Znalezienie elementu tablicy na podstawie jej indeksów.
+
+@ basic B34C-B37C UMULT code
+en Multiply two unsigned integers (array size computation).
+pl Mnożenie dwóch liczb całkowitych bez znaku (obliczanie rozmiaru tablicy).
+
+@ basic B37D-B390 FRE code
+en FRE: the number of free bytes.
+pl FRE: liczba wolnych bajtów.
+
+@ basic B391-B39D GIVAYF code
+en Convert the signed integer in A (high) and Y (low) to floating point in FAC1.
+pl Zamiana liczby całkowitej ze znakiem z A (starszy) i Y (młodszy) na zmiennoprzecinkową w FAC1.
+
+@ basic B39E-B3A5 POS code
+en POS: the cursor column.
+pl POS: kolumna kursora.
+
+@ basic B3A6-B3AD ERRDIR code
+en Report ILLEGAL DIRECT when the statement is run in direct mode.
+pl Zgłoszenie ILLEGAL DIRECT, gdy instrukcja jest wykonywana w trybie bezpośrednim.
+
+@ basic B3AE-B3E0 UFERR code
+en Report UNDEF'D FUNCTION (error number 27).
+pl Zgłoszenie UNDEF'D FUNCTION (błąd numer 27).
+
+@ basic B3E1-B3F3 GETFNM code
+en Read the name of a user function (DEF FN or FN) and find it.
+pl Odczyt nazwy funkcji użytkownika (DEF FN lub FN) i jej odnalezienie.
+
+@ basic B3F4-B464 FNDOER code
+en FN: call a user defined function.
+pl FN: wywołanie funkcji zdefiniowanej przez użytkownika.
+
+@ basic B465-B486 STRD code
+en STR$: convert a number to a string.
+pl STR$: zamiana liczby na łańcuch.
+
+@ basic B487-B4D4 STRLIT code
+en Scan a quoted string literal and make a descriptor for it.
+pl Skanowanie literału łańcuchowego w cudzysłowie i utworzenie jego deskryptora.
+
+@ basic B4D5-B4F3 PUTNW1 code
+en Put a new string descriptor on the temporary descriptor stack.
+pl Odłożenie nowego deskryptora łańcucha na stos tymczasowych deskryptorów.
+
+@ basic B4F4-B525 GETSPA code
+en Reserve space in string storage for a new string.
+pl Zarezerwowanie miejsca w obszarze łańcuchów dla nowego łańcucha.
+
+@ basic B526-B5BC GARBAG code
+en The garbage collector: pack the strings that are in use and free the rest.
+pl Odśmiecacz: upakowanie używanych łańcuchów i zwolnienie reszty.
+
+@ basic B5BD-B605 DVARS code
+en Garbage collection: look at the simple variables.
+pl Odśmiecanie: przegląd zmiennych prostych.
+
+@ basic B606-B63C GRBPAS code
+en Garbage collection: move one string up.
+pl Odśmiecanie: przesunięcie jednego łańcucha w górę.
+
+@ basic B63D-B679 CAT code
+en The + operator for strings: concatenation.
+pl Operator + dla łańcuchów: łączenie.
+
+@ basic B67A-B6A2 MOVINS code
+en Copy a string into string storage.
+pl Skopiowanie łańcucha do obszaru łańcuchów.
+
+@ basic B6A3-B6DA FRESTR code
+en Free the temporary string of an expression result and return its address and length.
+pl Zwolnienie tymczasowego łańcucha wyniku wyrażenia i zwrócenie jego adresu i długości.
+
+@ basic B6DB-B6EB FREFAC code
+en Free a temporary string that is the last on the descriptor stack.
+pl Zwolnienie tymczasowego łańcucha będącego ostatnim na stosie deskryptorów.
+
+@ basic B6EC-B6FF CHRD code
+en CHR$.
+pl CHR$.
+
+@ basic B700-B72B LEFTD code
+en LEFT$.
+pl LEFT$.
+
+@ basic B72C-B736 RIGHTD code
+en RIGHT$.
+pl RIGHT$.
+
+@ basic B737-B760 MIDD code
+en MID$.
+pl MID$.
+
+@ basic B761-B77B PREAM code
+en The common beginning of LEFT$, RIGHT$ and MID$: read the arguments.
+pl Wspólny początek LEFT$, RIGHT$ i MID$: odczyt argumentów.
+
+@ basic B77C-B781 LEN code
+en LEN.
+pl LEN.
+
+@ basic B782-B78A LEN1 code
+en Get the length of a string argument into Y.
+pl Pobranie długości argumentu łańcuchowego do Y.
+
+@ basic B78B-B79A ASC code
+en ASC.
+pl ASC.
+
+@ basic B79B-B7AC GTBYTC code
+en Read a byte expression into X (0-255), ILLEGAL QUANTITY otherwise.
+pl Odczyt wyrażenia bajtowego do X (0-255), inaczej ILLEGAL QUANTITY.
+
+@ basic B7AD-B7B4 VAL code
+en VAL.
+pl VAL.
+
+@ basic B7B5-B7EA STRVAL code
+en Convert a string to a number.
+pl Zamiana łańcucha na liczbę.
+
+@ basic B7EB-B7F6 GETNUM code
+en Read an address and a byte for POKE and WAIT: the address in $14/$15 and the byte in X.
+pl Odczyt adresu i bajtu dla POKE i WAIT: adres w $14/$15, bajt w X.
+
+@ basic B7F7-B80C GETADR code
+en Convert FAC1 to an unsigned 16-bit address in $14/$15.
+pl Zamiana FAC1 na 16-bitowy adres bez znaku w $14/$15.
+
+@ basic B80D-B823 PEEK code
+en PEEK: read a byte of memory.
+pl PEEK: odczyt bajtu pamięci.
+
+@ basic B824-B82C POKE code
+en POKE: write a byte to memory.
+pl POKE: zapis bajtu do pamięci.
+
+@ basic B82D-B848 WAIT code
+en WAIT: wait until the masked contents of an address have a value.
+pl WAIT: czekanie, aż zamaskowana zawartość adresu przyjmie wartość.
+
+@ basic B849-B84F FADDH code
+en Add 0.5 to FAC1.
+pl Dodanie 0,5 do FAC1.
+
+@ basic B850-B861 FSUB code
+en Floating point subtraction: the number at A/Y minus FAC1.
+pl Odejmowanie zmiennoprzecinkowe: liczba spod A/Y minus FAC1.
+
+@ basic B862-B866 FADD5 code
+en Add the shifted mantissa part (inner step of the addition).
+pl Dodanie przesuniętej części mantysy (wewnętrzny krok dodawania).
+
+@ basic B867-B946 FADD code
+en Floating point addition: FAC1 plus the number at A/Y.
+pl Dodawanie zmiennoprzecinkowe: FAC1 plus liczba spod A/Y.
+
+@ basic B947-B97D NEGFAC code
+en Negate the mantissa of FAC1 (two's complement).
+pl Zmiana znaku mantysy FAC1 (dopełnienie do dwóch).
+
+@ basic B97E-B982 OVERR code
+en Report OVERFLOW (error number 15).
+pl Zgłoszenie OVERFLOW (błąd numer 15).
+
+@ basic B983-B9BB MULSHF code
+en Shift step of the multiplication.
+pl Krok przesunięcia w mnożeniu.
+
+@ basic B9BC-B9E9 FPTABL data
+en Table of floating point constants used by the math routines (LOG, EXP, series of SIN and ATN).
+pl Tablica stałych zmiennoprzecinkowych używanych przez procedury matematyczne (LOG, EXP, szeregi SIN i ATN).
+
+@ basic B9EA-BA27 LOG code
+en LOG: the natural logarithm of FAC1.
+pl LOG: logarytm naturalny FAC1.
+
+@ basic BA28-BA58 FMULT code
+en Floating point multiplication: FAC1 times the number at A/Y.
+pl Mnożenie zmiennoprzecinkowe: FAC1 razy liczba spod A/Y.
+
+@ basic BA59-BA8B MULPLY code
+en Inner multiplication of one mantissa byte.
+pl Wewnętrzne mnożenie jednego bajtu mantysy.
+
+@ basic BA8C-BAB6 CONUPK code
+en Unpack the number at A/Y into FAC2 (ARG).
+pl Rozpakowanie liczby spod A/Y do FAC2 (ARG).
+
+@ basic BAB7-BAD3 MULDIV code
+en Check the exponents for a multiplication or division.
+pl Sprawdzenie wykładników przy mnożeniu lub dzieleniu.
+
+@ basic BAD4-BAE1 MLDVEX code
+en Exit of the multiply and divide checks (zero or overflow).
+pl Wyjście ze sprawdzeń mnożenia i dzielenia (zero lub przepełnienie).
+
+@ basic BAE2-BAF8 MUL10 code
+en Multiply FAC1 by ten.
+pl Pomnożenie FAC1 przez dziesięć.
+
+@ basic BAF9-BAFD TENC data
+en The constant ten as a five-byte floating point number.
+pl Stała dziesięć jako pięciobajtowa liczba zmiennoprzecinkowa.
+
+@ basic BAFE-BB06 DIV10 code
+en Divide FAC1 by ten.
+pl Podzielenie FAC1 przez dziesięć.
+
+@ basic BB07-BB0E FDIV code
+en Floating point division: the number at A/Y divided by FAC1.
+pl Dzielenie zmiennoprzecinkowe: liczba spod A/Y podzielona przez FAC1.
+
+@ basic BB0F-BBA1 FDIVT code
+en Floating point division: FAC2 divided by FAC1.
+pl Dzielenie zmiennoprzecinkowe: FAC2 podzielone przez FAC1.
+
+@ basic BBA2-BBC6 MOVFM code
+en Load FAC1 from memory: the five bytes at A (low) and Y (high).
+pl Wczytanie FAC1 z pamięci: pięć bajtów spod A (młodszy) i Y (starszy).
+
+@ basic BBC7-BBFB MOV2F code
+en Store FAC1 into memory: into $5C-$60 or $57-$5B (a temporary), or at the address in $49/$4A.
+pl Zapis FAC1 do pamięci: do $5C-$60 lub $57-$5B (bufor tymczasowy) albo pod adres z $49/$4A.
+
+@ basic BBFC-BC0B MOVFA code
+en Copy FAC2 (ARG) into FAC1.
+pl Skopiowanie FAC2 (ARG) do FAC1.
+
+@ basic BC0C-BC1A MOVAF code
+en Copy FAC1 into FAC2 (ARG), rounding it first.
+pl Skopiowanie FAC1 do FAC2 (ARG) po uprzednim zaokrągleniu.
+
+@ basic BC1B-BC2A ROUND code
+en Round FAC1 using the extra byte FACOV.
+pl Zaokrąglenie FAC1 z użyciem dodatkowego bajtu FACOV.
+
+@ basic BC2B-BC38 SIGN code
+en Return the sign of FAC1 in A: 0, 1 or $FF.
+pl Zwrócenie znaku FAC1 w A: 0, 1 lub $FF.
+
+@ basic BC39-BC57 SGN code
+en SGN.
+pl SGN.
+
+@ basic BC58-BC5A ABS code
+en ABS.
+pl ABS.
+
+@ basic BC5B-BC9A FCOMP code
+en Compare FAC1 with the number at A/Y: A is 0 when equal, 1 when FAC1 is greater, $FF when less.
+pl Porównanie FAC1 z liczbą spod A/Y: A to 0 przy równości, 1 gdy FAC1 jest większe, $FF gdy mniejsze.
+
+@ basic BC9B-BCCB QINT code
+en Convert FAC1 to a 32-bit integer (the mantissa bytes).
+pl Zamiana FAC1 na 32-bitową liczbę całkowitą (bajty mantysy).
+
+@ basic BCCC-BCF2 INT code
+en INT: the integer part (rounded down).
+pl INT: część całkowita (zaokrąglona w dół).
+
+@ basic BCF3-BDB2 FIN code
+en Convert the text at TXTPTR to a number in FAC1.
+pl Zamiana tekstu spod TXTPTR na liczbę w FAC1.
+
+@ basic BDB3-BDC1 N0999 data
+en Constants for the number-to-text conversion (99999999.9, 999999999.9, 1E9).
+pl Stałe do zamiany liczby na tekst (99999999,9, 999999999,9, 1E9).
+
+@ basic BDC2-BDDC INPRT code
+en Print IN and the line number.
+pl Wypisanie IN i numeru wiersza.
+
+@ basic BDDD-BE67 FOUT code
+en Convert FAC1 to text in the buffer at $0100; A (low) and Y (high) give its address.
+pl Zamiana FAC1 na tekst w buforze pod $0100; A (młodszy) i Y (starszy) dają jego adres.
+
+@ basic BE68-BF10 FOUTIM code
+en Convert the jiffy clock to a time string (TI$).
+pl Zamiana zegara jiffy na łańcuch czasu (TI$).
+
+@ basic BF11-BF70 FHALF data
+en The constant 0.5, and the constants of the SQR routine.
+pl Stała 0,5 oraz stałe procedury SQR.
+
+@ basic BF71-BF7A SQR code
+en SQR: the square root.
+pl SQR: pierwiastek kwadratowy.
+
+@ basic BF7B-BFB3 FPWRT code
+en The ^ operator: raise to a power.
+pl Operator ^: potęgowanie.
+
+@ basic BFB4-BFBE NEGOP code
+en The unary minus operator: negate FAC1.
+pl Operator minus jednoargumentowy: zmiana znaku FAC1.
+
+@ basic BFBF-BFEC LOGEB2 data
+en Constants for the EXP routine (1/ln 2 and the series coefficients).
+pl Stałe procedury EXP (1/ln 2 i współczynniki szeregu).
+
+@ basic BFED-BFFF EXP code
+en EXP: e raised to the power FAC1. The code continues at $E000.
+pl EXP: e do potęgi FAC1. Kod jest kontynuowany pod $E000.

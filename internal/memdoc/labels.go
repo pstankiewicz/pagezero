@@ -1,0 +1,82 @@
+package memdoc
+
+// layerLabel is the translated name of a layer. Every ID is written out so
+// that the locale check sees it is used.
+func (l Labels) layerLabel(x Layer) string {
+	switch x {
+	case LayerBASIC:
+		return l.T("memdoc_layer_basic")
+	case LayerKERNAL:
+		return l.T("memdoc_layer_kernal")
+	case LayerChar:
+		return l.T("memdoc_layer_char")
+	case LayerIO:
+		return l.T("memdoc_layer_io")
+	case LayerCart:
+		return l.T("memdoc_layer_cart")
+	}
+	return l.T("memdoc_layer_ram")
+}
+
+// kindLabel is the translated name of a kind of cell; "" for an unknown one.
+func (l Labels) kindLabel(k string) string {
+	switch k {
+	case "reg":
+		return l.T("memdoc_kind_reg")
+	case "ptr":
+		return l.T("memdoc_kind_ptr")
+	case "var":
+		return l.T("memdoc_kind_var")
+	case "vec":
+		return l.T("memdoc_kind_vec")
+	case "buf":
+		return l.T("memdoc_kind_buf")
+	case "stack":
+		return l.T("memdoc_kind_stack")
+	case "screen":
+		return l.T("memdoc_kind_screen")
+	case "color":
+		return l.T("memdoc_kind_color")
+	case "sprptr":
+		return l.T("memdoc_kind_sprptr")
+	case "free":
+		return l.T("memdoc_kind_free")
+	case "unused":
+		return l.T("memdoc_kind_unused")
+	case "sys":
+		return l.T("memdoc_kind_sys")
+	case "basic":
+		return l.T("memdoc_kind_basic")
+	case "code":
+		return l.T("memdoc_kind_code")
+	case "data":
+		return l.T("memdoc_kind_data")
+	case "table":
+		return l.T("memdoc_kind_table")
+	case "jmp":
+		return l.T("memdoc_kind_jmp")
+	case "exp":
+		return l.T("memdoc_kind_exp")
+	case "cart":
+		return l.T("memdoc_kind_cart")
+	case "chargen":
+		return l.T("memdoc_kind_chargen")
+	}
+	return ""
+}
+
+// accessLabel is the translated access mode of a register.
+func (l Labels) accessLabel(a Access) string {
+	switch a {
+	case ReadOnly:
+		return l.T("memdoc_access_ro")
+	case WriteOnly:
+		return l.T("memdoc_access_wo")
+	case ReadWrite:
+		return l.T("memdoc_access_rw")
+	}
+	return ""
+}
+
+// Kinds lists every kind of cell the data uses, for the tests.
+var Kinds = []string{"reg", "ptr", "var", "vec", "buf", "stack", "screen", "color", "sprptr", "free", "unused", "sys", "basic", "code", "data", "table", "jmp", "exp", "cart", "chargen"}

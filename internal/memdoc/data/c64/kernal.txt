@@ -1,0 +1,813 @@
+# Commodore 64: the KERNAL ROM chip, $E000-$FFFF (layer kernal). It holds the second half of BASIC
+# ($E000-$E4AB), the KERNAL proper, the jump table and the hardware vectors.
+# The names of the BASIC part are those of the commented BASIC ROM listings; the routines of the KERNAL
+# proper have no names besides those of the jump table. The texts are our own.
+# Addresses were checked against the ROM images of the VICE emulator (read, never copied).
+
+@ kernal E000-E042 - code
+en The end of the EXP routine and its series constants: BASIC ROM code that continues from $BFED.
+pl Koniec procedury EXP i jej stałych szeregu: kod ROM-u BASIC-a ciągnący się od $BFED.
+
+@ kernal E043-E08C POLYX code
+en Evaluate a polynomial: the series of SIN, ATN, EXP and LOG. The table of coefficients is at A (low) and Y (high).
+pl Obliczenie wielomianu: szeregi SIN, ATN, EXP i LOG. Tablica współczynników jest pod A (młodszy) i Y (starszy).
+
+@ kernal E08D-E096 RMULC data
+en The two constants of the RND generator: the multiplier and the addend, as floating point numbers.
+pl Dwie stałe generatora RND: mnożnik i składnik, jako liczby zmiennoprzecinkowe.
+
+@ kernal E097-E0F8 RND code
+en RND: a random number. A positive argument steps the generator, zero reads the CIA 1 timers, a negative one reseeds.
+pl RND: liczba losowa. Argument dodatni posuwa generator, zero czyta timery CIA 1, ujemny ustawia nowe ziarno.
+
+@ kernal E0F9-E10B BIOERR code
+en BASIC's handling of the error code that a KERNAL I/O call returned: it turns the code into a BASIC error.
+pl Obsługa przez BASIC kodu błędu zwróconego przez wywołanie we/wy KERNAL-a: zamienia kod na błąd BASIC-a.
+
+@ kernal E10C-E111 CHOUT code
+en BASIC's call of CHROUT ($FFD2) that goes to the error handler when the carry comes back set.
+pl Wywołanie CHROUT ($FFD2) przez BASIC z przejściem do obsługi błędu, gdy wróci ustawione przeniesienie.
+
+@ kernal E112-E117 CHIN code
+en BASIC's call of CHRIN ($FFCF) with the error check.
+pl Wywołanie CHRIN ($FFCF) przez BASIC ze sprawdzeniem błędu.
+
+@ kernal E118-E11D CKOUT code
+en BASIC's call of CHKOUT ($FFC9) with the error check.
+pl Wywołanie CHKOUT ($FFC9) przez BASIC ze sprawdzeniem błędu.
+
+@ kernal E11E-E123 CKIN code
+en BASIC's call of CHKIN ($FFC6) with the error check.
+pl Wywołanie CHKIN ($FFC6) przez BASIC ze sprawdzeniem błędu.
+
+@ kernal E124-E129 GETIN code
+en BASIC's call of GETIN ($FFE4) with the error check.
+pl Wywołanie GETIN ($FFE4) przez BASIC ze sprawdzeniem błędu.
+
+@ kernal E12A-E155 SYS code
+en SYS: call a machine code routine. The registers are loaded from $030C-$030F first and stored back after the RTS.
+pl SYS: wywołanie procedury w kodzie maszynowym. Rejestry są najpierw ładowane z $030C-$030F, a po RTS zapisywane z powrotem.
+
+@ kernal E156-E164 SAVET code
+en SAVE: the BASIC statement.
+pl SAVE: instrukcja BASIC-a.
+
+@ kernal E165-E167 VERFYT code
+en VERIFY: the BASIC statement; it sets the verify flag and falls into LOAD.
+pl VERIFY: instrukcja BASIC-a; ustawia znacznik weryfikacji i przechodzi do LOAD.
+
+@ kernal E168-E1BD - code
+en LOAD: the BASIC statement. After the load it relinks the program lines.
+pl LOAD: instrukcja BASIC-a. Po wczytaniu odbudowuje powiązania wierszy programu.
+
+@ kernal E1BE-E1C6 OPENT code
+en OPEN: the BASIC statement.
+pl OPEN: instrukcja BASIC-a.
+
+@ kernal E1C7-E1D3 CLOSET code
+en CLOSE: the BASIC statement.
+pl CLOSE: instrukcja BASIC-a.
+
+@ kernal E1D4-E1FF SLPARA code
+en Read the parameters of LOAD, SAVE and VERIFY: the file name, the device and the secondary address.
+pl Odczyt parametrów LOAD, SAVE i VERIFY: nazwy pliku, urządzenia i adresu wtórnego.
+
+@ kernal E200-E205 COMBYT code
+en Skip a comma and read a byte value into X.
+pl Pominięcie przecinka i odczyt wartości bajtowej do X.
+
+@ kernal E206-E20D DEFLT code
+en Test for the end of the statement, so that a parameter may be left out.
+pl Sprawdzenie końca instrukcji, aby można było pominąć parametr.
+
+@ kernal E20E-E218 CMMERR code
+en Require a comma, else SYNTAX ERROR.
+pl Wymaganie przecinka, inaczej SYNTAX ERROR.
+
+@ kernal E219-E263 OCPARA code
+en Read the parameters of OPEN and CLOSE.
+pl Odczyt parametrów OPEN i CLOSE.
+
+@ kernal E264-E26A COS code
+en COS: the cosine of FAC1 (it adds pi/2 and continues as SIN).
+pl COS: cosinus FAC1 (dodaje pi/2 i przechodzi do SIN).
+
+@ kernal E26B-E2B3 SIN code
+en SIN: the sine of FAC1.
+pl SIN: sinus FAC1.
+
+@ kernal E2B4-E2DF TAN code
+en TAN: the tangent of FAC1.
+pl TAN: tangens FAC1.
+
+@ kernal E2E0-E30D PI2 data
+en Constants of the trigonometric functions: pi/2, 2 pi, 0.25 and the series coefficients of SIN.
+pl Stałe funkcji trygonometrycznych: pi/2, 2 pi, 0,25 i współczynniki szeregu SIN.
+
+@ kernal E30E-E33D ATN code
+en ATN: the arc tangent of FAC1.
+pl ATN: arcus tangens FAC1.
+
+@ kernal E33E-E37A ATNCON data
+en The coefficients of the ATN series.
+pl Współczynniki szeregu ATN.
+
+@ kernal E37B-E393 - code
+en BASIC warm start (reached through the vector at $A002): reset the I/O channels, clear the stack and go to READY.
+pl Gorący start BASIC-a (przez wektor pod $A002): reset kanałów we/wy, wyczyszczenie stosu i przejście do READY.
+
+@ kernal E394-E3A1 - code
+en BASIC cold start (reached through the vector at $A000): initialise the vectors and the memory, print the start-up message and go to READY.
+pl Zimny start BASIC-a (przez wektor pod $A000): inicjalizacja wektorów i pamięci, wypisanie komunikatu startowego i przejście do READY.
+
+@ kernal E3A2-E3B9 - data
+en The CHRGET routine as it is stored in ROM; the start-up code copies it to $0073.
+pl Procedura CHRGET w postaci zapisanej w ROM; kod startowy kopiuje ją pod $0073.
+
+@ kernal E3BA-E3BE - data
+en The initial seed of RND, a five-byte floating point number copied to $008B.
+pl Początkowe ziarno RND, pięciobajtowa liczba zmiennoprzecinkowa kopiowana pod $008B.
+
+@ kernal E3BF-E421 - code
+en Initialise the BASIC work area: the CHRGET copy, the USR vector, the pointers of the program and string memory.
+pl Inicjalizacja obszaru roboczego BASIC-a: kopia CHRGET, wektor USR, wskaźniki pamięci programu i łańcuchów.
+
+@ kernal E422-E446 - code
+en Print the start-up message with the number of free bytes.
+pl Wypisanie komunikatu startowego z liczbą wolnych bajtów.
+
+@ kernal E447-E452 - table
+en The initial values of the BASIC vectors at $0300-$030B (six addresses).
+pl Początkowe wartości wektorów BASIC-a pod $0300-$030B (sześć adresów).
+
+@ kernal E453-E45E - code
+en Copy that table into the vectors at $0300.
+pl Skopiowanie tej tablicy do wektorów pod $0300.
+
+@ kernal E45F-E4AC - data
+en The text of the start-up message: clear screen, **** COMMODORE 64 BASIC V2 ****, 64K RAM SYSTEM and BASIC BYTES FREE.
+pl Tekst komunikatu startowego: czyszczenie ekranu, **** COMMODORE 64 BASIC V2 ****, 64K RAM SYSTEM i BASIC BYTES FREE.
+
+@ kernal E4AD-E4B6 - code
+en A short routine that calls CHKOUT ($FFC9) and keeps A (a patch of the ROM).
+pl Krótka procedura wywołująca CHKOUT ($FFC9) i zachowująca A (łatka ROM-u).
+
+@ kernal E4B7-E4D2 - unused
+en Filler bytes ($AA) that make the ROM image the right size.
+pl Bajty wypełniające ($AA) dopełniające obraz ROM-u.
+
+@ kernal E4D3-E4D9 - code
+en A small patch routine of the RS-232 code (it stores values in $A9 and $AB, the receiver's work bytes).
+pl Mała łatka kodu RS-232 (zapisuje wartości w $A9 i $AB, bajtach roboczych odbiornika).
+
+@ kernal E4DA-E4DF - code
+en Write the current text colour (COLOR, $0286) into the colour RAM cell the pointer USER ($F3) selects.
+pl Zapis bieżącego koloru tekstu (COLOR, $0286) do komórki pamięci kolorów wskazanej przez USER ($F3).
+
+@ kernal E4E0-E4EB - code
+en A delay: waits until the jiffy clock byte at $A1 reaches A plus 2, or the STOP key is pressed.
+pl Opóźnienie: czeka, aż bajt zegara jiffy pod $A1 osiągnie A plus 2 lub zostanie wciśnięty STOP.
+
+@ kernal E4EC-E4FF - table
+en The PAL table of the timer values of the RS-232 baud rates (ten rates, two bytes each); the NTSC table is at $FEC2.
+pl Tablica PAL wartości timera dla szybkości RS-232 (dziesięć szybkości po dwa bajty); tablica NTSC jest pod $FEC2.
+
+@ kernal E500-E504 - code
+en IOBASE: returns the base address of the CIA 1 ($DC00) in X (low) and Y (high). The jump table entry is at $FFF3.
+pl IOBASE: zwraca adres bazowy CIA 1 ($DC00) w X (młodszy) i Y (starszy). Pozycja tablicy skoków jest pod $FFF3.
+
+@ kernal E505-E509 - code
+en SCREEN: returns the screen size, 40 columns in X and 25 rows in Y. The jump table entry is at $FFED.
+pl SCREEN: zwraca rozmiar ekranu, 40 kolumn w X i 25 wierszy w Y. Pozycja tablicy skoków jest pod $FFED.
+
+@ kernal E50A-E517 - code
+en PLOT: carry set reads the cursor position (X row, Y column), carry clear sets it. The jump table entry is at $FFF0.
+pl PLOT: przeniesienie ustawione odczytuje pozycję kursora (X wiersz, Y kolumna), wyzerowane ustawia ją. Pozycja tablicy skoków jest pod $FFF0.
+
+@ kernal E518-E543 - code
+en Initialise the screen editor: the default devices, the VIC-II, the keyboard variables, then clear the screen. CINT does this.
+pl Inicjalizacja edytora ekranowego: urządzeń domyślnych, VIC-II, zmiennych klawiatury, potem czyszczenie ekranu. Robi to CINT.
+
+@ kernal E544-E565 - code
+en Clear the screen: fill the screen RAM with spaces and the colour RAM with the current colour, then home the cursor.
+pl Czyszczenie ekranu: wypełnienie pamięci ekranu spacjami i pamięci kolorów bieżącym kolorem, potem ustawienie kursora w lewym górnym rogu.
+
+@ kernal E566-E56B - code
+en Home the cursor to row 0, column 0.
+pl Ustawienie kursora w wierszu 0, kolumnie 0.
+
+@ kernal E56C-E59F - code
+en Set the line pointers (PNT and USER) from the cursor row and column.
+pl Ustawienie wskaźników wiersza (PNT i USER) z wiersza i kolumny kursora.
+
+@ kernal E5A0-E5B3 - code
+en Reset the input and output devices to the keyboard and the screen and the VIC-II registers to their start-up values.
+pl Przywrócenie klawiatury i ekranu jako urządzeń we/wy oraz rejestrów VIC-II do wartości startowych.
+
+@ kernal E5B4-E5C9 - code
+en Take the first character out of the keyboard buffer and return it in A.
+pl Pobranie pierwszego znaku z bufora klawiatury i zwrócenie go w A.
+
+@ kernal E5CA-E631 - code
+en The keyboard input loop of CHRIN: it waits for keys, prints them and, at RETURN, hands the typed line over.
+pl Pętla wejścia z klawiatury w CHRIN: czeka na klawisze, wypisuje je i po RETURN przekazuje wpisany wiersz.
+
+@ kernal E632-E683 - code
+en The screen input of CHRIN: read the characters of the logical line from the screen, one per call.
+pl Wejście z ekranu w CHRIN: odczyt znaków wiersza logicznego z ekranu, po jednym na wywołanie.
+
+@ kernal E684-E690 - code
+en Toggle quote mode when A is a quote character.
+pl Przełączenie trybu cudzysłowu, gdy A jest cudzysłowem.
+
+@ kernal E691-E6B5 - code
+en Adjust a screen code for printing: set bit 6 as the character set needs it and bit 7 when reverse video is on.
+pl Dostosowanie kodu ekranowego do wypisania: ustawienie bitu 6 zgodnie z zestawem znaków i bitu 7 przy włączonym negatywie.
+
+@ kernal E6B6-E6EC - code
+en Move the cursor one position forward, going to the next line at the end of the line and scrolling at the bottom.
+pl Przesunięcie kursora o jedną pozycję do przodu, z przejściem do następnego wiersza na końcu wiersza i przewinięciem na dole.
+
+@ kernal E6ED-E715 - code
+en Move the cursor one position back, going to the previous line at the start of the line.
+pl Przesunięcie kursora o jedną pozycję wstecz, z przejściem do poprzedniego wiersza na początku wiersza.
+
+@ kernal E716-E87B - code
+en Print the character in A to the screen: printable characters are stored, control characters (colours, cursor keys, clear, home, reverse, insert and delete) are carried out. CHROUT to the screen ends here.
+pl Wypisanie znaku z A na ekranie: znaki drukowalne są zapisywane, znaki sterujące (kolory, klawisze kursora, czyszczenie, home, negatyw, wstawianie i usuwanie) są wykonywane. Tu kończy się CHROUT na ekran.
+
+@ kernal E87C-E890 - code
+en Move the cursor to the next line, scrolling the screen when it is on the bottom line (used by RETURN and cursor down).
+pl Przesunięcie kursora do następnego wiersza z przewinięciem ekranu, gdy jest w dolnym wierszu (używane przez RETURN i kursor w dół).
+
+@ kernal E891-E8A0 - code
+en The RETURN control character: leave insert, reverse and quote mode and go to the start of the next line.
+pl Znak sterujący RETURN: wyjście z trybu wstawiania, negatywu i cudzysłowu oraz przejście na początek następnego wiersza.
+
+@ kernal E8A1-E8B2 - code
+en Step back to the end of the previous line when the cursor is at column 0.
+pl Cofnięcie na koniec poprzedniego wiersza, gdy kursor jest w kolumnie 0.
+
+@ kernal E8B3-E8CA - code
+en Step forward to the start of the next line when the cursor is at the last column.
+pl Przejście na początek następnego wiersza, gdy kursor jest w ostatniej kolumnie.
+
+@ kernal E8CB-E8D9 - code
+en If A is a colour control code, set the current text colour (COLOR).
+pl Jeśli A jest kodem sterującym koloru, ustawienie bieżącego koloru tekstu (COLOR).
+
+@ kernal E8DA-E8E9 - table
+en The 16 colour control codes of the keyboard, in colour order (black, white, red ...).
+pl 16 kodów sterujących kolorów z klawiatury, w kolejności kolorów (czarny, biały, czerwony ...).
+
+@ kernal E8EA-E964 - code
+en Scroll the screen up one line: move the lines and their colours, clear the bottom line.
+pl Przewinięcie ekranu o jeden wiersz w górę: przesunięcie wierszy i ich kolorów, wyczyszczenie dolnego wiersza.
+
+@ kernal E965-E9C7 - code
+en Open a blank line below the cursor row by scrolling the lines under it down.
+pl Otwarcie pustego wiersza pod wierszem kursora przez przewinięcie niższych wierszy w dół.
+
+@ kernal E9C8-E9EF - code
+en Helpers of the scroll routines: set the pointers for copying one screen line and its colours.
+pl Pomocnicy przewijania: ustawienie wskaźników do kopiowania jednego wiersza ekranu i jego kolorów.
+
+@ kernal E9F0-E9FE - code
+en Set the screen line pointer PNT and the flags of line X from the line address table.
+pl Ustawienie wskaźnika wiersza ekranu PNT i znaczników wiersza X na podstawie tablicy adresów wierszy.
+
+@ kernal E9FF-EA12 - code
+en Clear one screen line (the row in X) with spaces and the current colour.
+pl Wyczyszczenie jednego wiersza ekranu (wiersz w X) spacjami i bieżącym kolorem.
+
+@ kernal EA13-EA23 - code
+en Store the screen code in A at the cursor and its colour from X in the colour RAM.
+pl Zapis kodu ekranowego z A pod kursorem i jego koloru z X w pamięci kolorów.
+
+@ kernal EA24-EA30 - code
+en Set the colour RAM pointer USER ($F3) from the screen line pointer PNT.
+pl Ustawienie wskaźnika pamięci kolorów USER ($F3) na podstawie wskaźnika wiersza PNT.
+
+@ kernal EA31-EA86 - code
+en The default IRQ routine, run through the vector CINV ($0314) 60 times a second: it updates the jiffy clock, blinks the cursor, controls the cassette motor, scans the keyboard and acknowledges the CIA 1 interrupt. $EA81 is its exit (pull Y, X, A and RTI).
+pl Domyślna procedura IRQ, uruchamiana przez wektor CINV ($0314) 60 razy na sekundę: aktualizuje zegar jiffy, miga kursorem, steruje silnikiem magnetofonu, skanuje klawiaturę i potwierdza przerwanie CIA 1. $EA81 to jej wyjście (pobranie Y, X, A i RTI).
+
+@ kernal EA87-EB47 - code
+en SCNKEY: scan the keyboard and put the key in the keyboard buffer. The jump table entry is at $FF9F.
+pl SCNKEY: skanowanie klawiatury i odłożenie klawisza w buforze klawiatury. Pozycja tablicy skoków jest pod $FF9F.
+
+@ kernal EB48-EB78 - code
+en Choose the keyboard decode table from the shift state (the default of KEYLOG, $028F).
+pl Wybór tablicy dekodowania klawiatury na podstawie stanu klawiszy przełączających (domyślna wartość KEYLOG, $028F).
+
+@ kernal EB79-EB80 - table
+en The four addresses of the keyboard decode tables: unshifted, SHIFT, C= and CTRL.
+pl Cztery adresy tablic dekodowania klawiatury: bez przełączników, SHIFT, C= i CTRL.
+
+@ kernal EB81-EBC1 - table
+en Keyboard decode table without a shift key: the character for each of the 64 key matrix codes.
+pl Tablica dekodowania klawiatury bez klawisza przełączającego: znak dla każdego z 64 kodów macierzy.
+
+@ kernal EBC2-EC02 - table
+en Keyboard decode table with SHIFT.
+pl Tablica dekodowania klawiatury z SHIFT.
+
+@ kernal EC03-EC43 - table
+en Keyboard decode table with the C= (Commodore) key.
+pl Tablica dekodowania klawiatury z klawiszem C= (Commodore).
+
+@ kernal EC44-EC77 - code
+en Test for SHIFT with C= and switch the character set (when $0291 allows it).
+pl Sprawdzenie SHIFT z C= i przełączenie zestawu znaków (gdy $0291 na to pozwala).
+
+@ kernal EC78-ECB8 - table
+en Keyboard decode table with CTRL.
+pl Tablica dekodowania klawiatury z CTRL.
+
+@ kernal ECB9-ECE6 - table
+en The start-up values of the VIC-II registers, copied to $D000 and up by the screen editor initialisation.
+pl Wartości startowe rejestrów VIC-II, kopiowane pod $D000 i dalej przez inicjalizację edytora ekranowego.
+
+@ kernal ECE7-ECEF - data
+en The keys typed by SHIFT with RUN/STOP: LOAD, RETURN, RUN, RETURN.
+pl Klawisze wpisywane przez SHIFT z RUN/STOP: LOAD, RETURN, RUN, RETURN.
+
+@ kernal ECF0-ED08 - table
+en The low bytes of the screen line addresses, one for each of the 25 lines.
+pl Młodsze bajty adresów wierszy ekranu, po jednym dla każdego z 25 wierszy.
+
+@ kernal ED09-ED0B - code
+en TALK: command a device to talk (A = device number). The jump table entry is at $FFB4.
+pl TALK: polecenie nadawania dla urządzenia (A = numer urządzenia). Pozycja tablicy skoków jest pod $FFB4.
+
+@ kernal ED0C-ED3F - code
+en LISTEN: command a device to listen (A = device number). The jump table entry is at $FFB1. Also sends command bytes under ATN.
+pl LISTEN: polecenie nasłuchiwania dla urządzenia (A = numer urządzenia). Pozycja tablicy skoków jest pod $FFB1. Wysyła też bajty poleceń pod ATN.
+
+@ kernal ED40-EDAF - code
+en Send the byte in A on the serial bus (the byte-level handshake).
+pl Wysłanie bajtu z A magistralą szeregową (uzgadnianie na poziomie bajtu).
+
+@ kernal EDB0-EDB8 - code
+en Serial bus timeout: sets the status bits and gives up.
+pl Przekroczenie czasu magistrali szeregowej: ustawia bity stanu i rezygnuje.
+
+@ kernal EDB9-EDC6 - code
+en SECOND: send a secondary address after LISTEN. The jump table entry is at $FF93.
+pl SECOND: wysłanie adresu wtórnego po LISTEN. Pozycja tablicy skoków jest pod $FF93.
+
+@ kernal EDC7-EDDC - code
+en TKSA: send a secondary address after TALK. The jump table entry is at $FF96.
+pl TKSA: wysłanie adresu wtórnego po TALK. Pozycja tablicy skoków jest pod $FF96.
+
+@ kernal EDDD-EDEE - code
+en CIOUT: send a byte to the serial bus. The jump table entry is at $FFA8.
+pl CIOUT: wysłanie bajtu na magistralę szeregową. Pozycja tablicy skoków jest pod $FFA8.
+
+@ kernal EDEF-EDFD - code
+en UNTLK: tell the talker to stop. The jump table entry is at $FFAB.
+pl UNTLK: polecenie zakończenia nadawania. Pozycja tablicy skoków jest pod $FFAB.
+
+@ kernal EDFE-EE12 - code
+en UNLSN: tell the listeners to stop. The jump table entry is at $FFAE.
+pl UNLSN: polecenie zakończenia nasłuchiwania. Pozycja tablicy skoków jest pod $FFAE.
+
+@ kernal EE13-EE84 - code
+en ACPTR: read a byte from the serial bus into A. The jump table entry is at $FFA5.
+pl ACPTR: odczyt bajtu z magistrali szeregowej do A. Pozycja tablicy skoków jest pod $FFA5.
+
+@ kernal EE85-EEB2 - code
+en Small routines that set and read the CLOCK and DATA lines of the serial bus in CIA 2.
+pl Małe procedury ustawiające i odczytujące linie CLOCK i DATA magistrali szeregowej w CIA 2.
+
+@ kernal EEB3-EEBA - code
+en Wait about one millisecond (the X register is kept).
+pl Odczekanie około jednej milisekundy (rejestr X jest zachowany).
+
+@ kernal EEBB-F0A3 - code
+en RS-232 routines: sending and receiving bits and bytes, the timing from the CIA 2 timers, the buffers and the status. The NMI of the CIA 2 drives them.
+pl Procedury RS-232: wysyłanie i odbieranie bitów i bajtów, odmierzanie czasu timerami CIA 2, bufory i stan. Napędza je NMI z CIA 2.
+
+@ kernal F0A4-F0BC - code
+en Prepare the serial bus: wait for a running RS-232 transfer to end and switch off its interrupts.
+pl Przygotowanie magistrali szeregowej: czeka na koniec trwającej transmisji RS-232 i wyłącza jej przerwania.
+
+@ kernal F0BD-F12A - data
+en The KERNAL messages: I/O ERROR #, SEARCHING, FOR, PRESS PLAY ON TAPE, PRESS RECORD & PLAY ON TAPE, LOADING, SAVING, VERIFYING, FOUND and OK.
+pl Komunikaty KERNAL-a: I/O ERROR #, SEARCHING, FOR, PRESS PLAY ON TAPE, PRESS RECORD & PLAY ON TAPE, LOADING, SAVING, VERIFYING, FOUND i OK.
+
+@ kernal F12B-F13D - code
+en Print a KERNAL message: Y is the offset in the message table (printed only when the message flag allows it).
+pl Wypisanie komunikatu KERNAL-a: Y to przesunięcie w tablicy komunikatów (wypisywany tylko, gdy znacznik komunikatów na to pozwala).
+
+@ kernal F13E-F156 - code
+en GETIN: get a character from the keyboard buffer (or the input device) into A. Reached through the vector IGETIN ($032A).
+pl GETIN: pobranie znaku z bufora klawiatury (lub urządzenia wejściowego) do A. Wywoływane przez wektor IGETIN ($032A).
+
+@ kernal F157-F1C9 - code
+en CHRIN: read a character from the current input channel into A. Reached through the vector IBASIN ($0324).
+pl CHRIN: odczyt znaku z bieżącego kanału wejściowego do A. Wywoływane przez wektor IBASIN ($0324).
+
+@ kernal F1CA-F20D - code
+en CHROUT: send the character in A to the current output channel. Reached through the vector IBSOUT ($0326).
+pl CHROUT: wysłanie znaku z A do bieżącego kanału wyjściowego. Wywoływane przez wektor IBSOUT ($0326).
+
+@ kernal F20E-F24F - code
+en CHKIN: make the logical file in X the input channel. Reached through the vector ICHKIN ($031E).
+pl CHKIN: ustawienie pliku logicznego z X jako kanału wejściowego. Wywoływane przez wektor ICHKIN ($031E).
+
+@ kernal F250-F290 - code
+en CHKOUT: make the logical file in X the output channel. Reached through the vector ICKOUT ($0320).
+pl CHKOUT: ustawienie pliku logicznego z X jako kanału wyjściowego. Wywoływane przez wektor ICKOUT ($0320).
+
+@ kernal F291-F30E - code
+en CLOSE: close the logical file in A. Reached through the vector ICLOSE ($031C).
+pl CLOSE: zamknięcie pliku logicznego z A. Wywoływane przez wektor ICLOSE ($031C).
+
+@ kernal F30F-F31E - code
+en Find the logical file in X in the file tables; Z is set when it is not open.
+pl Znalezienie pliku logicznego z X w tablicach plików; Z ustawione, gdy nie jest otwarty.
+
+@ kernal F31F-F32E - code
+en Load the file parameters (logical file, device, secondary address) of table entry X into $B8-$BA.
+pl Załadowanie parametrów pliku (plik logiczny, urządzenie, adres wtórny) pozycji X tablicy do $B8-$BA.
+
+@ kernal F32F-F332 - code
+en CLALL: close all files and reset the channels. Reached through the vector ICLALL ($032C).
+pl CLALL: zamknięcie wszystkich plików i reset kanałów. Wywoływane przez wektor ICLALL ($032C).
+
+@ kernal F333-F349 - code
+en CLRCHN: back to the keyboard and screen. Reached through the vector ICLRCH ($0322).
+pl CLRCHN: powrót do klawiatury i ekranu. Wywoływane przez wektor ICLRCH ($0322).
+
+@ kernal F34A-F3D4 - code
+en OPEN: open a logical file after SETLFS and SETNAM. Reached through the vector IOPEN ($031A).
+pl OPEN: otwarcie pliku logicznego po SETLFS i SETNAM. Wywoływane przez wektor IOPEN ($031A).
+
+@ kernal F3D5-F408 - code
+en Open a file on the serial bus: send the file name to the device.
+pl Otwarcie pliku na magistrali szeregowej: wysłanie nazwy pliku do urządzenia.
+
+@ kernal F409-F49D - code
+en Open a file on the tape.
+pl Otwarcie pliku na taśmie.
+
+@ kernal F49E-F4A4 - code
+en LOAD: the KERNAL entry. It saves the start address in X and Y and jumps through the vector ILOAD ($0330). The jump table entry is at $FFD5.
+pl LOAD: wejście KERNAL-a. Zapamiętuje adres początkowy z X i Y i skacze przez wektor ILOAD ($0330). Pozycja tablicy skoków jest pod $FFD5.
+
+@ kernal F4A5-F5AE - code
+en The default LOAD routine (the target of ILOAD): load from the serial bus or the tape.
+pl Domyślna procedura LOAD (cel ILOAD): wczytanie z magistrali szeregowej lub taśmy.
+
+@ kernal F5AF-F5C0 - code
+en Print SEARCHING (and FOR and the file name).
+pl Wypisanie SEARCHING (oraz FOR i nazwy pliku).
+
+@ kernal F5C1-F5D1 - code
+en Print FOR and the file name.
+pl Wypisanie FOR i nazwy pliku.
+
+@ kernal F5D2-F5DC - code
+en Print LOADING or VERIFYING.
+pl Wypisanie LOADING lub VERIFYING.
+
+@ kernal F5DD-F5EC - code
+en SAVE: the KERNAL entry. It saves the end address and jumps through the vector ISAVE ($0332). The jump table entry is at $FFD8.
+pl SAVE: wejście KERNAL-a. Zapamiętuje adres końcowy i skacze przez wektor ISAVE ($0332). Pozycja tablicy skoków jest pod $FFD8.
+
+@ kernal F5ED-F69A - code
+en The default SAVE routine (the target of ISAVE): save to the serial bus or the tape, and print SAVING.
+pl Domyślna procedura SAVE (cel ISAVE): zapis na magistralę szeregową lub taśmę z wypisaniem SAVING.
+
+@ kernal F69B-F6DC - code
+en UDTIM: advance the jiffy clock by one and test the STOP key. Called from the IRQ routine. The jump table entry is at $FFEA.
+pl UDTIM: zwiększenie zegara jiffy o jeden i sprawdzenie klawisza STOP. Wywoływane z procedury IRQ. Pozycja tablicy skoków jest pod $FFEA.
+
+@ kernal F6DD-F6E3 - code
+en RDTIM: read the jiffy clock into A (high), X and Y (low). The jump table entry is at $FFDE.
+pl RDTIM: odczyt zegara jiffy do A (najstarszy), X i Y (najmłodszy). Pozycja tablicy skoków jest pod $FFDE.
+
+@ kernal F6E4-F6EC - code
+en SETTIM: set the jiffy clock from A (high), X and Y (low). The jump table entry is at $FFDB.
+pl SETTIM: ustawienie zegara jiffy z A (najstarszy), X i Y (najmłodszy). Pozycja tablicy skoków jest pod $FFDB.
+
+@ kernal F6ED-F6FA - code
+en STOP: test the STOP key flag; Z is set when STOP was pressed (and the channels are reset). Reached through the vector ISTOP ($0328).
+pl STOP: sprawdzenie znacznika klawisza STOP; Z ustawione, gdy STOP był wciśnięty (kanały są wtedy resetowane). Wywoływane przez wektor ISTOP ($0328).
+
+@ kernal F6FB-F72B - code
+en The error exits of the KERNAL: each entry loads the error number 1 to 9 (too many files, file open, file not open, file not found, device not present, not input file, not output file, missing file name, illegal device number) and returns with the carry set.
+pl Wyjścia błędów KERNAL-a: każde wejście ładuje numer błędu od 1 do 9 (za dużo plików, plik otwarty, plik nie jest otwarty, nie znaleziono pliku, brak urządzenia, nie plik wejściowy, nie plik wyjściowy, brak nazwy pliku, błędny numer urządzenia) i wraca z ustawionym przeniesieniem.
+
+@ kernal F72C-FB8D - code
+en The tape routines: find and read tape headers and data blocks, the tape IRQ that reads the bits ($F7D0 returns the tape buffer address, $F841 loads from tape, $F8D0 tests the STOP key during a tape operation, $FA60 reads a block).
+pl Procedury taśmy: odnajdywanie i odczyt nagłówków i bloków danych, przerwanie taśmy odczytujące bity ($F7D0 zwraca adres bufora taśmy, $F841 wczytuje z taśmy, $F8D0 sprawdza STOP w czasie operacji na taśmie, $FA60 czyta blok).
+
+@ kernal FB8E-FCC9 - code
+en The tape writing routines and the pointer helpers (copy the start address to the working pointer, write the header and data blocks and the sync).
+pl Procedury zapisu na taśmę i pomocnicy wskaźników (kopiowanie adresu początkowego do wskaźnika roboczego, zapis nagłówka i bloków danych oraz synchronizacji).
+
+@ kernal FCCA-FCD0 - code
+en Switch the cassette motor off.
+pl Wyłączenie silnika magnetofonu.
+
+@ kernal FCD1-FCDA - code
+en Compare the working pointer SAL ($AC) with the end address EAL ($AE): the carry is set when it has reached it.
+pl Porównanie wskaźnika roboczego SAL ($AC) z adresem końcowym EAL ($AE): przeniesienie ustawione, gdy go osiągnął.
+
+@ kernal FCDB-FCE1 - code
+en Add one to the working pointer SAL ($AC).
+pl Zwiększenie wskaźnika roboczego SAL ($AC) o jeden.
+
+@ kernal FCE2-FCEE - code
+en The RESET entry (the hardware reset vector at $FFFC points here): set up the stack, the interrupt flag and decimal mode, then run the initialisation.
+pl Wejście RESET (wskazuje je wektor sprzętowy pod $FFFC): ustawienie stosu, znacznika przerwań i trybu dziesiętnego, potem inicjalizacja.
+
+@ kernal FCEF-FD01 - code
+en The initialisation after a reset: I/O, RAM test, vectors, the screen editor, then the check for a cartridge and the start of BASIC.
+pl Inicjalizacja po resecie: we/wy, test RAM, wektory, edytor ekranowy, potem sprawdzenie cartridge'a i start BASIC-a.
+
+@ kernal FD02-FD0F - code
+en Look for the signature CBM80 at $8004: carry is clear when a cartridge with an autostart is present.
+pl Szukanie sygnatury CBM80 pod $8004: przeniesienie wyzerowane, gdy jest cartridge z autostartem.
+
+@ kernal FD10-FD14 - data
+en The autostart signature CBM80 ($C3 $C2 $CD $38 $30), compared with the text a cartridge has at $8004.
+pl Sygnatura autostartu CBM80 ($C3 $C2 $CD $38 $30), porównywana z tekstem, który cartridge ma pod $8004.
+
+@ kernal FD15-FD19 - code
+en RESTOR: copy the default I/O vectors to $0314-$0333. It is also the code of VECTOR with the carry clear. The jump table entry is at $FF8A.
+pl RESTOR: skopiowanie domyślnych wektorów we/wy do $0314-$0333. To także kod VECTOR przy wyzerowanym przeniesieniu. Pozycja tablicy skoków jest pod $FF8A.
+
+@ kernal FD1A-FD2F - code
+en VECTOR: carry set copies the 32 bytes of the vectors to the address in X and Y, carry clear copies them from there. The jump table entry is at $FF8D.
+pl VECTOR: przeniesienie ustawione kopiuje 32 bajty wektorów pod adres z X i Y, wyzerowane kopiuje je stamtąd. Pozycja tablicy skoków jest pod $FF8D.
+
+@ kernal FD30-FD4F - table
+en The default I/O vectors (16 addresses) that RESTOR copies to $0314: IRQ, BRK, NMI, OPEN, CLOSE, CHKIN, CHKOUT, CLRCHN, CHRIN, CHROUT, STOP, GETIN, CLALL, user, LOAD, SAVE.
+pl Domyślne wektory we/wy (16 adresów) kopiowane przez RESTOR pod $0314: IRQ, BRK, NMI, OPEN, CLOSE, CHKIN, CHKOUT, CLRCHN, CHRIN, CHROUT, STOP, GETIN, CLALL, użytkownika, LOAD, SAVE.
+
+@ kernal FD50-FD9A - code
+en RAMTAS: clear the zero page and $0200-$02FF, set the tape buffer, test the RAM to find its top and set the screen to $0400. The jump table entry is at $FF87.
+pl RAMTAS: wyczyszczenie strony zerowej i $0200-$02FF, ustawienie bufora taśmy, test RAM w celu znalezienia jego szczytu i ustawienie ekranu na $0400. Pozycja tablicy skoków jest pod $FF87.
+
+@ kernal FD9B-FDA2 - table
+en Constants of the I/O initialisation (timer values).
+pl Stałe inicjalizacji we/wy (wartości timerów).
+
+@ kernal FDA3-FDDC - code
+en IOINIT: initialise the CIAs, the SID and the IRQ timer. The jump table entry is at $FF84.
+pl IOINIT: inicjalizacja CIA, SID i timera IRQ. Pozycja tablicy skoków jest pod $FF84.
+
+@ kernal FDDD-FDF8 - code
+en Set the timer of the IRQ for the PAL or NTSC frame rate, from the flag TVSFLG ($02A6).
+pl Ustawienie timera IRQ dla częstotliwości ramek PAL lub NTSC na podstawie znacznika TVSFLG ($02A6).
+
+@ kernal FDF9-FDFF - code
+en SETNAM: set the file name: A length, X and Y the address. The jump table entry is at $FFBD.
+pl SETNAM: ustawienie nazwy pliku: A długość, X i Y adres. Pozycja tablicy skoków jest pod $FFBD.
+
+@ kernal FE00-FE06 - code
+en SETLFS: set the logical file (A), device (X) and secondary address (Y). The jump table entry is at $FFBA.
+pl SETLFS: ustawienie pliku logicznego (A), urządzenia (X) i adresu wtórnego (Y). Pozycja tablicy skoków jest pod $FFBA.
+
+@ kernal FE07-FE17 - code
+en READST: return the I/O status byte in A. The jump table entry is at $FFB7.
+pl READST: zwrócenie bajtu stanu we/wy w A. Pozycja tablicy skoków jest pod $FFB7.
+
+@ kernal FE18-FE1B - code
+en SETMSG: set the message flag from A (bit 7 control messages, bit 6 error messages). The jump table entry is at $FF90.
+pl SETMSG: ustawienie znacznika komunikatów z A (bit 7 komunikaty sterujące, bit 6 komunikaty o błędach). Pozycja tablicy skoków jest pod $FF90.
+
+@ kernal FE1C-FE20 - code
+en Set bits of the I/O status STATUS ($90) from A.
+pl Ustawienie bitów stanu we/wy STATUS ($90) według A.
+
+@ kernal FE21-FE24 - code
+en SETTMO: set the serial bus timeout flag from A. The jump table entry is at $FFA2.
+pl SETTMO: ustawienie znacznika przekroczenia czasu magistrali szeregowej z A. Pozycja tablicy skoków jest pod $FFA2.
+
+@ kernal FE25-FE33 - code
+en MEMTOP: carry set reads the top of memory into X and Y, carry clear sets it. The jump table entry is at $FF99.
+pl MEMTOP: przeniesienie ustawione odczytuje szczyt pamięci do X i Y, wyzerowane go ustawia. Pozycja tablicy skoków jest pod $FF99.
+
+@ kernal FE34-FE42 - code
+en MEMBOT: carry set reads the bottom of memory into X and Y, carry clear sets it. The jump table entry is at $FF9C.
+pl MEMBOT: przeniesienie ustawione odczytuje dół pamięci do X i Y, wyzerowane go ustawia. Pozycja tablicy skoków jest pod $FF9C.
+
+@ kernal FE43-FE65 - code
+en The NMI entry (the hardware NMI vector at $FFFA points here): it jumps through the vector NMINV ($0318); the default code handles the RESTORE key and the RS-232.
+pl Wejście NMI (wskazuje je wektor sprzętowy pod $FFFA): skacze przez wektor NMINV ($0318); domyślny kod obsługuje klawisz RESTORE i RS-232.
+
+@ kernal FE66-FE71 - code
+en The default BRK handler and the warm start: restore the vectors, initialise the I/O and the screen editor and jump through the warm start vector at $A002. RUN/STOP with RESTORE ends here.
+pl Domyślna obsługa BRK i gorący start: przywrócenie wektorów, inicjalizacja we/wy i edytora ekranowego oraz skok przez wektor gorącego startu pod $A002. Tu kończy się RUN/STOP z RESTORE.
+
+@ kernal FE72-FEBB - code
+en The RS-232 part of the NMI: receive a bit and start the next transmit bit.
+pl Część RS-232 przerwania NMI: odbiór bitu i rozpoczęcie wysyłania następnego bitu.
+
+@ kernal FEBC-FEC1 - code
+en The exit of the NMI routine: pull Y, X and A and RTI.
+pl Wyjście procedury NMI: pobranie Y, X i A oraz RTI.
+
+@ kernal FEC2-FED5 - table
+en The NTSC table of the timer values of the RS-232 baud rates (ten rates, two bytes each).
+pl Tablica NTSC wartości timera dla szybkości RS-232 (dziesięć szybkości po dwa bajty).
+
+@ kernal FED6-FF06 - code
+en RS-232 NMI: sample the receive line and set the timer for the next bit.
+pl NMI RS-232: próbkowanie linii odbiorczej i ustawienie timera na następny bit.
+
+@ kernal FF07-FF47 - code
+en RS-232: set the baud rate timers from the non-standard rate M51AJB ($0295).
+pl RS-232: ustawienie timerów szybkości z niestandardowej szybkości M51AJB ($0295).
+
+@ kernal FF48-FF5A - code
+en The IRQ and BRK entry (the hardware IRQ vector at $FFFE points here): save A, X and Y, tell BRK from IRQ and jump through CINV ($0314) or CBINV ($0316).
+pl Wejście IRQ i BRK (wskazuje je wektor sprzętowy pod $FFFE): zachowanie A, X i Y, rozróżnienie BRK od IRQ i skok przez CINV ($0314) lub CBINV ($0316).
+
+@ kernal FF5B-FF6D - code
+en CINT: initialise the screen editor and the VIC-II, wait for the raster and set the PAL or NTSC flag. The jump table entry is at $FF81.
+pl CINT: inicjalizacja edytora ekranowego i VIC-II, czekanie na raster i ustawienie znacznika PAL lub NTSC. Pozycja tablicy skoków jest pod $FF81.
+
+@ kernal FF6E-FF7F - code
+en Enable the timer A interrupt of the CIA 1 again (the IRQ source).
+pl Ponowne włączenie przerwania timera A układu CIA 1 (źródła IRQ).
+
+@ kernal FF80 - data
+en The KERNAL version byte: $03 in the common revision 3 ROM.
+pl Bajt wersji KERNAL-a: $03 w popularnym ROM-ie rewizji 3.
+
+@ kernal FF81-FF83 CINT jmp
+en Initialise the screen editor and the VIC-II registers; clears the screen. Implemented at $FF5B.
+pl Inicjalizacja edytora ekranowego i rejestrów VIC-II; czyści ekran. Zaimplementowane pod $FF5B.
+
+@ kernal FF84-FF86 IOINIT jmp
+en Initialise the I/O devices: the CIAs, the SID and the IRQ timer. Implemented at $FDA3.
+pl Inicjalizacja urządzeń we/wy: CIA, SID i timera IRQ. Zaimplementowane pod $FDA3.
+
+@ kernal FF87-FF89 RAMTAS jmp
+en Test the RAM, clear the zero page and $0200-$02FF, set the tape buffer and the screen. Implemented at $FD50.
+pl Test RAM, wyczyszczenie strony zerowej i $0200-$02FF, ustawienie bufora taśmy i ekranu. Zaimplementowane pod $FD50.
+
+@ kernal FF8A-FF8C RESTOR jmp
+en Restore the default I/O vectors ($0314-$0333). Implemented at $FD15.
+pl Przywrócenie domyślnych wektorów we/wy ($0314-$0333). Zaimplementowane pod $FD15.
+
+@ kernal FF8D-FF8F VECTOR jmp
+en Carry set: copy the vectors to the 32-byte area at X (low) and Y (high). Carry clear: set the vectors from there. Implemented at $FD1A.
+pl Przeniesienie ustawione: skopiowanie wektorów do 32-bajtowego obszaru pod X (młodszy) i Y (starszy). Wyzerowane: ustawienie wektorów stamtąd. Zaimplementowane pod $FD1A.
+
+@ kernal FF90-FF92 SETMSG jmp
+en Control the KERNAL messages: bit 7 of A enables the control messages (SEARCHING, LOADING ...), bit 6 the error messages. Implemented at $FE18.
+pl Sterowanie komunikatami KERNAL-a: bit 7 w A włącza komunikaty sterujące (SEARCHING, LOADING ...), bit 6 komunikaty o błędach. Zaimplementowane pod $FE18.
+
+@ kernal FF93-FF95 SECOND jmp
+en Send a secondary address (A) to a device that was told to listen. Implemented at $EDB9.
+pl Wysłanie adresu wtórnego (A) do urządzenia, które dostało polecenie nasłuchiwania. Zaimplementowane pod $EDB9.
+
+@ kernal FF96-FF98 TKSA jmp
+en Send a secondary address (A) to a device that was told to talk. Implemented at $EDC7.
+pl Wysłanie adresu wtórnego (A) do urządzenia, które dostało polecenie nadawania. Zaimplementowane pod $EDC7.
+
+@ kernal FF99-FF9B MEMTOP jmp
+en Carry set: read the top of memory into X (low) and Y (high). Carry clear: set it from them. Implemented at $FE25.
+pl Przeniesienie ustawione: odczyt szczytu pamięci do X (młodszy) i Y (starszy). Wyzerowane: ustawienie go z nich. Zaimplementowane pod $FE25.
+
+@ kernal FF9C-FF9E MEMBOT jmp
+en Carry set: read the bottom of memory into X and Y. Carry clear: set it from them. Implemented at $FE34.
+pl Przeniesienie ustawione: odczyt dołu pamięci do X i Y. Wyzerowane: ustawienie go z nich. Zaimplementowane pod $FE34.
+
+@ kernal FF9F-FFA1 SCNKEY jmp
+en Scan the keyboard and put the key found in the keyboard buffer. The IRQ routine calls it. Implemented at $EA87.
+pl Skanowanie klawiatury i odłożenie znalezionego klawisza w buforze klawiatury. Wywołuje je procedura IRQ. Zaimplementowane pod $EA87.
+
+@ kernal FFA2-FFA4 SETTMO jmp
+en Set the serial bus timeout flag from A (bit 7). Implemented at $FE21.
+pl Ustawienie znacznika przekroczenia czasu magistrali szeregowej z A (bit 7). Zaimplementowane pod $FE21.
+
+@ kernal FFA5-FFA7 ACPTR jmp
+en Read a byte from the serial bus into A. Implemented at $EE13.
+pl Odczyt bajtu z magistrali szeregowej do A. Zaimplementowane pod $EE13.
+
+@ kernal FFA8-FFAA CIOUT jmp
+en Send the byte in A to the serial bus. Implemented at $EDDD.
+pl Wysłanie bajtu z A na magistralę szeregową. Zaimplementowane pod $EDDD.
+
+@ kernal FFAB-FFAD UNTLK jmp
+en Tell the device that talks to stop. Implemented at $EDEF.
+pl Polecenie zakończenia nadawania dla urządzenia. Zaimplementowane pod $EDEF.
+
+@ kernal FFAE-FFB0 UNLSN jmp
+en Tell the devices that listen to stop. Implemented at $EDFE.
+pl Polecenie zakończenia nasłuchiwania dla urządzeń. Zaimplementowane pod $EDFE.
+
+@ kernal FFB1-FFB3 LISTEN jmp
+en Tell the device in A (the device number) to listen. Implemented at $ED0C.
+pl Polecenie nasłuchiwania dla urządzenia z A (numer urządzenia). Zaimplementowane pod $ED0C.
+
+@ kernal FFB4-FFB6 TALK jmp
+en Tell the device in A (the device number) to talk. Implemented at $ED09.
+pl Polecenie nadawania dla urządzenia z A (numer urządzenia). Zaimplementowane pod $ED09.
+
+@ kernal FFB7-FFB9 READST jmp
+en Return the I/O status byte in A. Implemented at $FE07.
+pl Zwrócenie bajtu stanu we/wy w A. Zaimplementowane pod $FE07.
+
+@ kernal FFBA-FFBC SETLFS jmp
+en Set the logical file number (A), the device number (X) and the secondary address (Y) for OPEN, LOAD and SAVE. Implemented at $FE00.
+pl Ustawienie numeru pliku logicznego (A), numeru urządzenia (X) i adresu wtórnego (Y) dla OPEN, LOAD i SAVE. Zaimplementowane pod $FE00.
+
+@ kernal FFBD-FFBF SETNAM jmp
+en Set the file name: A is the length, X (low) and Y (high) the address. Implemented at $FDF9.
+pl Ustawienie nazwy pliku: A to długość, X (młodszy) i Y (starszy) adres. Zaimplementowane pod $FDF9.
+
+@ kernal FFC0-FFC2 OPEN jmp
+en Open a logical file (after SETLFS and SETNAM). On an error the carry is set and A holds the error number. Jumps through the vector IOPEN ($031A).
+pl Otwarcie pliku logicznego (po SETLFS i SETNAM). Przy błędzie przeniesienie jest ustawione, a A zawiera numer błędu. Skacze przez wektor IOPEN ($031A).
+
+@ kernal FFC3-FFC5 CLOSE jmp
+en Close the logical file in A. Jumps through the vector ICLOSE ($031C).
+pl Zamknięcie pliku logicznego z A. Skacze przez wektor ICLOSE ($031C).
+
+@ kernal FFC6-FFC8 CHKIN jmp
+en Make the logical file in X the input channel. Jumps through the vector ICHKIN ($031E).
+pl Ustawienie pliku logicznego z X jako kanału wejściowego. Skacze przez wektor ICHKIN ($031E).
+
+@ kernal FFC9-FFCB CHKOUT jmp
+en Make the logical file in X the output channel. Jumps through the vector ICKOUT ($0320).
+pl Ustawienie pliku logicznego z X jako kanału wyjściowego. Skacze przez wektor ICKOUT ($0320).
+
+@ kernal FFCC-FFCE CLRCHN jmp
+en Reset the input and output channels to the keyboard and the screen. Jumps through the vector ICLRCH ($0322).
+pl Przywrócenie klawiatury i ekranu jako kanałów wejścia i wyjścia. Skacze przez wektor ICLRCH ($0322).
+
+@ kernal FFCF-FFD1 CHRIN jmp
+en Read a character from the input channel into A. Jumps through the vector IBASIN ($0324).
+pl Odczyt znaku z kanału wejściowego do A. Skacze przez wektor IBASIN ($0324).
+
+@ kernal FFD2-FFD4 CHROUT jmp
+en Write the character in A (a PETSCII code) to the output channel, normally the screen. Jumps through the vector IBSOUT ($0326). The registers are kept.
+pl Zapis znaku z A (kod PETSCII) do kanału wyjściowego, zwykle ekranu. Skacze przez wektor IBSOUT ($0326). Rejestry są zachowane.
+
+@ kernal FFD5-FFD7 LOAD jmp
+en Load a file: A = 0 loads, A = 1 verifies; X (low) and Y (high) give the load address when the secondary address is 0. On return X and Y hold the end address and the carry is set on an error. Implemented at $F49E.
+pl Wczytanie pliku: A = 0 wczytuje, A = 1 weryfikuje; X (młodszy) i Y (starszy) dają adres ładowania przy adresie wtórnym 0. Po powrocie X i Y zawierają adres końca, a przeniesienie jest ustawione przy błędzie. Zaimplementowane pod $F49E.
+
+@ kernal FFD8-FFDA SAVE jmp
+en Save memory to a file: A is the zero page address of a pointer to the start, X (low) and Y (high) the address after the last byte. Implemented at $F5DD.
+pl Zapis pamięci do pliku: A to adres w stronie zerowej wskaźnika początku, X (młodszy) i Y (starszy) adres za ostatnim bajtem. Zaimplementowane pod $F5DD.
+
+@ kernal FFDB-FFDD SETTIM jmp
+en Set the jiffy clock from A (high), X (middle) and Y (low). Implemented at $F6E4.
+pl Ustawienie zegara jiffy z A (najstarszy), X (środkowy) i Y (najmłodszy). Zaimplementowane pod $F6E4.
+
+@ kernal FFDE-FFE0 RDTIM jmp
+en Read the jiffy clock into A (high), X (middle) and Y (low). Implemented at $F6DD.
+pl Odczyt zegara jiffy do A (najstarszy), X (środkowy) i Y (najmłodszy). Zaimplementowane pod $F6DD.
+
+@ kernal FFE1-FFE3 STOP jmp
+en Test the STOP key: Z is set when it was pressed. Jumps through the vector ISTOP ($0328).
+pl Sprawdzenie klawisza STOP: Z ustawione, gdy był wciśnięty. Skacze przez wektor ISTOP ($0328).
+
+@ kernal FFE4-FFE6 GETIN jmp
+en Get a character from the keyboard buffer (or the input device) into A; 0 means none. Jumps through the vector IGETIN ($032A).
+pl Pobranie znaku z bufora klawiatury (lub urządzenia wejściowego) do A; 0 oznacza brak. Skacze przez wektor IGETIN ($032A).
+
+@ kernal FFE7-FFE9 CLALL jmp
+en Close all files and reset the channels. Jumps through the vector ICLALL ($032C).
+pl Zamknięcie wszystkich plików i reset kanałów. Skacze przez wektor ICLALL ($032C).
+
+@ kernal FFEA-FFEC UDTIM jmp
+en Advance the jiffy clock and test the STOP key; the IRQ routine calls it 60 times a second. Implemented at $F69B.
+pl Zwiększenie zegara jiffy i sprawdzenie klawisza STOP; procedura IRQ wywołuje je 60 razy na sekundę. Zaimplementowane pod $F69B.
+
+@ kernal FFED-FFEF SCREEN jmp
+en Return the screen size: X = 40 columns, Y = 25 rows. Implemented at $E505.
+pl Zwrócenie rozmiaru ekranu: X = 40 kolumn, Y = 25 wierszy. Zaimplementowane pod $E505.
+
+@ kernal FFF0-FFF2 PLOT jmp
+en Carry set: read the cursor position (X = row, Y = column). Carry clear: set it. Implemented at $E50A.
+pl Przeniesienie ustawione: odczyt pozycji kursora (X = wiersz, Y = kolumna). Wyzerowane: ustawienie jej. Zaimplementowane pod $E50A.
+
+@ kernal FFF3-FFF5 IOBASE jmp
+en Return the base address of the CIA 1 ($DC00) in X (low) and Y (high). Implemented at $E500.
+pl Zwrócenie adresu bazowego CIA 1 ($DC00) w X (młodszy) i Y (starszy). Zaimplementowane pod $E500.
+
+@ kernal FFF6-FFF9 - data
+en The four bytes RRBY, a signature.
+pl Cztery bajty RRBY, sygnatura.
+
+@ kernal FFFA-FFFB NMI vec
+en The hardware NMI vector. It points to the KERNAL's NMI routine at $FE43, which jumps through $0318.
+pl Sprzętowy wektor NMI. Wskazuje procedurę NMI KERNAL-a pod $FE43, która skacze przez $0318.
+
+@ kernal FFFC-FFFD RESET vec
+en The hardware RESET vector. It points to the KERNAL's reset routine at $FCE2.
+pl Sprzętowy wektor RESET. Wskazuje procedurę resetu KERNAL-a pod $FCE2.
+
+@ kernal FFFE-FFFF IRQ vec
+en The hardware IRQ and BRK vector. It points to the KERNAL's IRQ routine at $FF48, which jumps through $0314 (or $0316 for BRK).
+pl Sprzętowy wektor IRQ i BRK. Wskazuje procedurę IRQ KERNAL-a pod $FF48, która skacze przez $0314 (lub $0316 dla BRK).

@@ -176,9 +176,30 @@ func (s *Set) Mirrors() []Mirror { return s.mirrors }
 // ByName finds the entries that have the name, as one of their names. The
 // match ignores case. More than one is returned when the references use a
 // name for two cells (MEMSIZ is both a BASIC and a KERNAL cell).
+//
+// A name that a ROM routine shares with a documented cell of another kind
+// (BASIC's STOP routine and the KERNAL's STOP, RESTOR, GETIN, the DATA
+// variable) names the cell: the routines inside the ROM are reached by
+// address, the cells are what programs refer to by name.
 func (s *Set) ByName(name string) []NameHit {
-	return s.names[strings.ToUpper(name)]
+	hits := s.names[strings.ToUpper(name)]
+	if len(hits) < 2 {
+		return hits
+	}
+	var cells []NameHit
+	for _, h := range hits {
+		if !internalKind(h.Entry.Kind) {
+			cells = append(cells, h)
+		}
+	}
+	if len(cells) == 0 {
+		return hits
+	}
+	return cells
 }
+
+// internalKind says whether the kind is code or data inside a ROM.
+func internalKind(k string) bool { return k == "code" || k == "data" || k == "table" }
 
 // File is one data file.
 type File struct {
