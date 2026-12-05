@@ -152,10 +152,13 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     over an `Output`);
   - `internal/audio`: miniaudio with the ring buffer in C; opens the output at
     `Start`, closes it at `Stop`;
-  - not done yet: the player panel, the HVSC browser, the SFX editor, the
-    per-voice oscilloscope (the engine exposes OSC3/ENV3 and the register
-    snapshot only), the PlaySID `$34` I/O mode, TOD clocks and VIC badline
-    stalls in the C64 model, BASIC-flag RSID tunes (need the BASIC ROM).
+  - branch **`f4-sid-engine2`** (from `f4-sid-core`) closes the engine gaps, still no
+    user interface: per-voice oscilloscope data (`SetScope`, `Scope`), CIA TOD
+    clocks, VIC badline and sprite DMA stalls (checked against VICE), PlaySID
+    special I/O, BASIC-flag RSID tunes on the user's VICE ROMs (`internal/vicerom`,
+    `sid.LoadROMs`), MUS files with our own Go player, stereo with panning and
+    fold-down. See `docs/sid.md` (the design and what is left);
+  - not done yet: the player panel, the HVSC browser, the SFX editor.
 
 ## Release and packaging
 

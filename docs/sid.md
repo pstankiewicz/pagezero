@@ -11,7 +11,8 @@ caller makes one.
 | Package | What it is |
 | --- | --- |
 | `internal/m6502` (`cpu.go`) | Cycle-counted NMOS 6502/6510, all 256 opcodes. Every cycle is a bus access (dummy reads, the dummy write of read-modify-write), so a device sees a write in the right cycle of an instruction. |
-| `internal/sid` | `Chip` (reSIDfp), the PSID/RSID parser, `Engine` and `Player`. |
+| `internal/sid` | `Chip` (reSIDfp), the PSID/RSID and MUS parsers, `Engine` and `Player`. |
+| `internal/vicerom` | Finds the C64 ROM images (character, BASIC, KERNAL) in the user's VICE installation. |
 | `internal/audio` | `Device`: miniaudio output and a ring buffer in C. |
 | `third_party/` | Vendored libresidfp and miniaudio, see `third_party/README.md`. |
 
@@ -67,9 +68,9 @@ area reads as RAM and the character ROM as zeros.
 
 The C64 model (`c64.go`, `cia.go`) has the processor port banking, 64 KiB of
 RAM and colour RAM, CIA 1 and 2 (timers A and B, the interrupt control
-register, the ports read as "nothing pressed"; the time of day clock and the
-serial register are not modelled), a VIC-II that knows only its raster
-interrupt (`$D011`, `$D012`, `$D019`, `$D01A`; no badline stalls) and up to
+register, the time of day clock, the ports read as "nothing pressed"; the
+serial register is not modelled), a VIC-II with its raster interrupt
+(`$D011`, `$D012`, `$D019`, `$D01A`) and its bus timing (below), and up to
 three SID chips at `$D400`, the addresses of the header (`$D420` to `$DFE0`),
 with the first chip mirrored every 32 bytes up to `$D7FF`. The CIAs are advanced
 lazily, in exact steps between underflows.
@@ -83,7 +84,134 @@ is skipped to the next possible interrupt (a multiple of 3 cycles, the length of
 the loop's JMP, so the interrupt latency is as on the chip); a tune costs host
 time only for the code it really runs. Chips are mixed by saturating sum.
 
-`Snapshot` returns, per chip, the 32 registers as last written and OSC3/ENV3.
+### CIA time of day clocks (`tod.go`)
+
+Each CIA has its TOD clock: BCD tenths, seconds, minutes and hours with AM/PM,
+counting the pulses of the TOD pin. The pin is fed at 50 Hz (PAL) or 60 Hz
+(NTSC) and pulse k arrives at cycle `ceil(k * clock / mains)`, in integers, so the
+clock is exact over any span; bit 7 of control register A says whether 5 or 6
+pulses make a tenth, and a wrong setting runs fast or slow as on the chip.
+Modelled: the latch on reading the hours (released by reading the tenths), the
+halt on writing the hours (released by writing the tenths), writes to the alarm
+with bit 7 of control register B, the alarm flag (ICR bit 2) and its interrupt,
+and the 12 AM/PM write quirk. At power on the clock reads 01:00:00.0 and is
+stopped. A CIA timer also takes one cycle to start (`cia.go`); VICE agrees to the
+cycle (`vice_cross_test.go`).
+
+### VIC-II bus timing (`vic.go`)
+
+The VIC holds the CPU as the real one does, from the description of the chip
+by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
+
+- **Badlines.** A line from `$30` to `$F7` whose low three bits equal YSCROLL, when
+  DEN was set in line `$30`, holds BA low from cycle 12. A CPU read in cycles 12
+  to 54 waits and happens in cycle 55; writes go on for the first three cycles.
+  43 cycles are lost, 20 of 63 (PAL) are left. A YSCROLL write inside the line
+  that makes it a badline holds the CPU from the next cycle.
+- **Sprite DMA.** The DMA of a sprite starts when it is enabled and its Y matches
+  the line (checked in cycles 55 and 56), runs for 21 lines (42 with Y
+  expansion) and takes 2 cycles with BA low 3 cycles before: sprite n in cycles
+  58+2n (PAL) or 60+2n (NTSC), the last five in the next line. Spans that touch
+  join.
+- An RSID tune starts with the screen on (`$D011 = $1B`), so its raster-timed
+  code sees badlines unless it blanks the screen; a PSID tune runs with the VIC
+  at rest.
+- The idle loop of the driver is a loop of `JMP`s. Time is skipped in whole
+  passes of the loop (3 cycles), and never into a span where the VIC may hold the
+  bus: there the loop runs instruction by instruction, so the stall shifts its
+  phase as on the chip. A raster interrupt therefore arrives up to 2 cycles late,
+  by the phase of the loop, and the spacing of the plays of a VBI tune varies by
+  those 2 cycles around the exact frame length. `TestIdleSkipAgreesWith...`
+  checks skipping against running the loop.
+
+The model was compared with VICE 3.10 (`PAGEZERO_VICE_TESTS=1 go test
+./internal/sid -run VICECross`): the same program in both gives the same
+cycles for a delay without stalls, with two badlines (+86) and with a sprite
+(+55), on PAL and NTSC.
+
+### PlaySID special I/O
+
+A PSID tune that asks for the PlaySID environment (header flag bit 1), or has
+its init or play routine in `$D000-$DFFF`, runs with `$01 = $34` (RAM only, the
+I/O hidden) as `iomap` says. In that mode, as in PlaySID, a write to a SID
+register still reaches the chip and also goes to the RAM below. Reads stay RAM.
+This is our reading of PlaySID's "special I/O"; no tune that needs more is known.
+
+### BASIC tunes (`basic.go`)
+
+An RSID tune with the BASIC flag is a BASIC program loaded at `$0801`. BASIC V2
+is in two ROM chips (SYS and the maths functions are in the KERNAL chip), so the
+engine needs the user's BASIC and KERNAL images, read from VICE with
+`sid.LoadROMs(exe)` and passed in `Config.ROMs`; without them `NewEngine`
+returns `ErrNoBASICROM` (`sid.ErrorText` gives the message in English or Polish).
+`Start` resets the machine, lets the real KERNAL boot to READY (2.2 million
+cycles, about 40 ms of host time; the SID is not clocked), runs to the next frame
+boundary, loads the program as LOAD does, types RUN and begins frame 0. The song
+number minus one is in `$030C`, the accumulator of SYS. While the program sits
+at READY the CPU runs the keyboard wait loop (about 2 % of a core for PAL real
+time); no idle skipping there. Tests with the real ROMs are opt-in
+(`PAGEZERO_VICE_TESTS=1`, `x64sc` on the path); the others use synthetic images.
+
+### MUS files (`mus.go`)
+
+`ParseMUS(mus, str)` reads Compute!'s Sidplayer files (and a second file for
+the stereo tune, SID at `$D500`); a PSID file with the MUS flag works too. The
+player is our own, in Go, written from the published description of the file
+format (no 6502 code, no third-party binary: the original routine is
+Compute! Publications' code with no licence PageZero could rely on, so it is not
+used, nor is any disassembly or the copy in libsidplayfp). It runs once per jiffy
+(CIA 1 timer A at 60 Hz) and writes the SID registers through the engine.
+Implemented: notes (whole to 64th, dotted, double dotted, tied), rests, tempo,
+volume, ADSR, waveform, pulse width and sweep, sync, ring, filter (mode,
+resonance, routing, cutoff, sweep), transpose, relative transpose, detune,
+vibrato, portamento, repeats, phrases, point release, hold. The depths and
+rates of the effects are chosen by ear (the description gives none), and the
+defaults (pulse wave, sustain 15, tempo `$80`) are ours. Accepted and ignored: LFO
+and modulation commands, the utility jiffies, flag, aux, jiffy clock, voice 3 off.
+
+## Oscilloscope (`scope.go`)
+
+reSIDfp does not expose the voices, so a scope uses three more chips for each SID,
+each playing one voice (the other two muted with the voice mute mask, whose
+oscillators keep running). Every register write and clock step goes to them
+too, so scope chip v makes what voice v alone sounds like, through the filter, as
+a block of samples per frame (`Engine.Scope()`, `Player.Scope()`). They exist
+only while attached: `SetScope(mask)` (bit i is SID i) makes them, copying the
+state of the main chip with reSIDfp's own `saveState` and `restoreState`, so a
+scope can start in the middle of a song; detached, there are no chips and no work
+(a nil check per write). Seeking runs without them. The scope ignores the audio
+mutes.
+
+- Cost: about five times a frame of one SID while a SID is shown (`BenchmarkEngineFrameScope`
+  against `BenchmarkEngineFrame`: 6.5 ms and 1.1 ms on a loaded M2). A three-SID tune with
+  all nine voices shown is about 15 times; show the SIDs that are on screen.
+- A scope attached after frame 0 starts with what the filter and the output
+  stage still hold of the other voices; it fades over about half a second
+  (`ScopeFrame.Settling` is true for 30 frames). A scope attached at frame 0 is exactly
+  the solo render.
+- reSIDfp leaves its parameter block uninitialised until a setter is called and
+  the saved state carries it; `pz_sid_create` sets it to the library's own
+  defaults so that restoring a state changes nothing for other chips.
+
+## Stereo (`stereo.go`)
+
+`Config.Channels = 2` makes `RunFrame` return interleaved left and right
+samples; the `Player` takes a stereo `Output` then (the target of the ring is
+counted in samples of all channels). Each chip is placed left, centre or right
+(`SetPan`, `Player.SetPan`, live). Default: one chip centre, two chips left and
+right, three chips left, right and centre. A centre chip is at full level on both
+channels when every chip is centred (a one-chip tune is as loud as in mono) and 3
+dB down when others are panned. `SetFoldDown` (or a mono engine) mixes every chip
+into both channels at full level, the same samples as mono. The scope is mono.
+
+## Golden hashes
+
+`goldenChipHash`, `goldenEngineHash`, `goldenMUSHash` and `goldenStereoHash`
+were made on macOS arm64 (same build rules as before: no FMA, no fast-math).
+`goldenEngineHash` changed in this branch because the idle loop is now skipped in
+whole passes (see above). Linux and Windows were not run here.
+
+, the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode
 ends the run with a `JamError`.
 
@@ -114,10 +242,19 @@ thread, no hardware) or a fake `Output`. The real output is played only by
 
 ## Not done
 
-- The per-voice oscilloscope: the engine gives the register snapshot and
-  OSC3/ENV3; reSIDfp does not expose the other voices. The plan is three more
-  chips that each keep one voice (the mute mask), run only while a scope is on.
-- PlaySID's `$34` "special I/O" mode, the TOD clocks, VIC badline stalls and
-  sprite DMA, BASIC-flag RSID tunes (they need the BASIC ROM), Compute!'s MUS
-  files (rejected with `ErrUnsupported`).
+- Per-voice scope without the cost: a tap on the voice outputs inside reSIDfp
+  (pre-filter, nearly free, exact at any attach time) needs access to private
+  members of the library and a reimplementation of its clock loop; not done.
+- VIC: the DMA delay tricks (only the YSCROLL-write case is modelled), line 0's
+  IRQ one cycle later, the 64-cycle 6567R56A, the display state and anything
+  drawn; the sprite rule 7a (MxYE cleared in cycle 15). Badlines and sprite DMA
+  match VICE in the cross test; other cases are from the description only.
+- PlaySID's sample registers (`$D41D` and up) are not emulated, and no tune that
+  needs more than the write mode of "special I/O" is known.
+- BASIC tunes: the song number for tunes with subtunes is our guess (`$030C`);
+  every `Start` boots again (40 ms).
+- MUS: the effect rates, the defaults and the commands listed above are ours or
+  ignored; a MUS tune is not bit-exact with Compute!'s player.
+- The CIA serial register and ports, the VIC's drawing, the SID reads of the
+  paddles.
 - The player panel, the HVSC browser (Songlengths, STIL), the SFX editor.
