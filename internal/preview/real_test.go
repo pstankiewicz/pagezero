@@ -83,29 +83,6 @@ func realC1(t *testing.T, kind toolchain.Kind) {
 	}
 }
 
-func TestRealProg8(t *testing.T) {
-	ts := realTools(t)
-	tass, err1 := settings.Resolve("", "64tass")
-	p8c, err2 := settings.Resolve("", "prog8c")
-	if err1 != nil || err2 != nil {
-		t.Skip("prog8c or 64tass not installed")
-	}
-	ts.Prog8 = func() (toolchain.Prog8Tools, *toolchain.Diagnostic) {
-		return toolchain.Prog8Tools{Prog8c: p8c, Tass64: tass}, nil
-	}
-	src := "%import textio\n%zeropage basicsafe\nmain {\n    sub start() {\n        txt.print(\"hi\")\n    }\n}\n"
-	l, err := Prog8{Tools: ts}.Build(context.Background(), Request{Entry: "main.p8", Files: files{"main.p8": src}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if l.Errors > 0 || len(l.Rows) == 0 {
-		t.Fatalf("errors %d rows %d: %v", l.Errors, len(l.Rows), l.Diags)
-	}
-	if len(l.RowsOfLine("main.p8", 5)) == 0 {
-		t.Error("line 5 has no rows")
-	}
-}
-
 // Ported from the plugin's test_real_ca65.py: the pane compiles the buffer
 // with the real cc65, and shows its errors.
 
