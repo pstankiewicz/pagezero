@@ -125,9 +125,16 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   checks skipping against running the loop.
 
 The model was compared with VICE 3.10 (`PAGEZERO_VICE_TESTS=1 go test
-./internal/sid -run VICECross`): the same program in both gives the same
-cycles for a delay without stalls, with two badlines (+86) and with a sprite
-(+55), on PAL and NTSC.
+./internal/sid -run VICECross`, about 6 minutes): the same program runs in both
+and the CIA timer, which counts every cycle, tells how long a delay took with the
+CPU held. 20 variants on PAL and on NTSC give the same timer to the cycle: the
+screen off, two badlines, each of the 8 sprites alone, pairs and groups of
+sprites, all eight, Y expansion on all or some, eight sprites at different
+lines, sprites on badlines. The program waits for a raster line with a 9-cycle
+loop, so where it starts in the line depends on when VICE booted; the test picks
+for each variant a delay whose end is clear of every edge of a stall for all nine
+phases (an end exactly at the start of a span made a first run of the test
+disagree by one span, depending on the phase, not on the model).
 
 ### PlaySID special I/O
 

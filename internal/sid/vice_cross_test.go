@@ -1,7 +1,9 @@
 package sid
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,21 +27,35 @@ import (
 // stolen cycles. VICE brings its own ROMs and the program uses none of the
 // KERNAL beyond the BASIC stub that starts it.
 
-// crossProgram builds the PRG. d011 is the value written to $D011, sprite
-// tells whether sprite 0 is on (Y = $65). The delay is 14 raster lines of the
-// video standard.
-func crossProgram(d011 byte, sprite bool, lineLen int) []byte {
+// crossPad is the number of NOPs after the delay loop.
+var crossPad = 12
+
+// spriteCfg is the sprites of a variant: the enable mask, the Y expansion
+// mask and the Y of each sprite.
+type spriteCfg struct {
+	mask, yexp byte
+	y          [8]byte
+}
+
+// crossProgram builds the PRG. d011 is the value written to $D011. The delay
+// is 14 raster lines of the video standard and a little over, so that it ends
+// in the middle of a line (cycle 30 or so), clear of the sprite fetches at the
+// start of a line and from cycle 55 on.
+func crossProgram(d011 byte, sp spriteCfg, lineLen int) []byte {
 	var spr []byte
-	if sprite {
-		spr = cat(lda(0x65), sta(0xD001), lda(0x01), sta(0xD015))
+	for n := 0; n < 8; n++ {
+		if sp.mask>>n&1 != 0 {
+			spr = cat(spr, lda(sp.y[n]), sta(0xD001+uint16(2*n)))
+		}
 	}
+	spr = cat(spr, lda(sp.yexp), sta(0xD017), lda(sp.mask), sta(0xD015))
 	waitLine := func(line byte) []byte {
 		// loop: LDA $D012 : CMP #line : BNE loop
 		return []byte{0xAD, 0x12, 0xD0, 0xC9, line, 0xD0, 0xF9}
 	}
-	// DEX BNE is 5 cycles a pass: the delay is about 14 lines and ends in the
-	// first cycles of a line that is not a badline.
+	// DEX BNE is 5 cycles a pass.
 	iter := lineLen * 14 / 5
+	pad := bytes.Repeat([]byte{0xEA}, crossPad) // 2 cycles each
 	code := cat(
 		sei(),
 		lda(0x7F), sta(0xDC0D), sta(0xDD0D), ldaAbs(0xDC0D), ldaAbs(0xDD0D),
@@ -50,6 +66,7 @@ func crossProgram(d011 byte, sprite bool, lineLen int) []byte {
 		lda(0xFF), sta(0xDC04), sta(0xDC05),
 		lda(0x11), sta(0xDC0E), // start timer A, force load
 		ldx(byte(iter)), []byte{0xCA, 0xD0, 0xFD}, // DEX BNE
+		pad,
 		lda(0x00), sta(0xDC0E),
 		ldaAbs(0xDC04), sta(0xC000),
 		ldaAbs(0xDC05), sta(0xC001),
@@ -67,7 +84,7 @@ func crossProgram(d011 byte, sprite bool, lineLen int) []byte {
 
 // modelTimer runs the program in the model and returns the elapsed timer
 // count.
-func modelTimer(t *testing.T, prg []byte, pal bool) int {
+func modelTimer(t *testing.T, prg []byte, pal bool, shift uint64) int {
 	t.Helper()
 	tm, clock, mains := machine.C64.PAL, uint64(palClockHz), uint64(50)
 	if !pal {
@@ -76,7 +93,7 @@ func modelTimer(t *testing.T, prg []byte, pal bool) int {
 	m := newC64(tm.CyclesPerFrame(), tm.CyclesPerLine, clock, mains)
 	copy(m.ram[0x0801:], prg[2:])
 	m.cpu.PC = 0x0810
-	m.cpu.Cycles = 12345 // an arbitrary start inside a frame
+	m.cpu.Cycles = 12345 + shift // an arbitrary start inside a frame
 	for i := 0; i < 5_000_000 && m.ram[0xC002] != 0x55; i++ {
 		m.sync()
 		m.cpu.Step()
@@ -85,6 +102,31 @@ func modelTimer(t *testing.T, prg []byte, pal bool) int {
 		t.Fatal("the program did not finish in the model")
 	}
 	return 0xFFFF - (int(m.ram[0xC001])<<8 | int(m.ram[0xC000]))
+}
+
+// robustPad finds a delay whose end is clear of every edge of a stall for any
+// phase of the start: the program waits for a raster line with a 9-cycle loop,
+// so it leaves the loop 0 to 8 cycles after the start of the line, and where
+// exactly depends on when VICE booted. A pad is robust when the model gives
+// the same timer for all nine phases (otherwise the comparison with VICE would
+// depend on an accident).
+func robustPad(t *testing.T, d011 byte, sp spriteCfg, lineLen int, pal bool) int {
+	t.Helper()
+	defer func(old int) { crossPad = old }(crossPad)
+	for pad := 8; pad <= 20; pad++ {
+		crossPad = pad
+		prg := crossProgram(d011, sp, lineLen)
+		first := modelTimer(t, prg, pal, 0)
+		ok := true
+		for shift := uint64(1); shift < 9 && ok; shift++ {
+			ok = modelTimer(t, prg, pal, shift) == first
+		}
+		if ok {
+			return pad
+		}
+	}
+	t.Fatalf("no delay length ends clear of the stalls (sprites %+v)", sp)
+	return 0
 }
 
 func viceTimer(t *testing.T, cfg vice.Config, prg []byte) int {
@@ -132,29 +174,45 @@ func TestVICECrossBadlinesAndSprites(t *testing.T) {
 		t.Skipf("%s is not on PATH", vice.DefaultExeName())
 	}
 	exe, _ = filepath.Abs(exe)
+	same := func(y byte) [8]byte { return [8]byte{y, y, y, y, y, y, y, y} }
+	type variant struct {
+		name string
+		d011 byte
+		sp   spriteCfg
+	}
+	variants := []variant{
+		{"screen off", 0x0B, spriteCfg{}},
+		{"two badlines", 0x1B, spriteCfg{}},
+	}
+	for n := 0; n < 8; n++ {
+		variants = append(variants, variant{fmt.Sprintf("sprite %d", n), 0x0B, spriteCfg{mask: 1 << n, y: same(0x65)}})
+	}
+	variants = append(variants,
+		variant{"sprites 0 and 1", 0x0B, spriteCfg{mask: 0x03, y: same(0x65)}},
+		variant{"sprites 2 and 3", 0x0B, spriteCfg{mask: 0x0C, y: same(0x65)}},
+		variant{"sprites 0, 2, 4, 6", 0x0B, spriteCfg{mask: 0x55, y: same(0x65)}},
+		variant{"sprites 3 to 7", 0x0B, spriteCfg{mask: 0xF8, y: same(0x65)}},
+		variant{"all eight", 0x0B, spriteCfg{mask: 0xFF, y: same(0x65)}},
+		variant{"all eight, Y expanded", 0x0B, spriteCfg{mask: 0xFF, yexp: 0xFF, y: same(0x65)}},
+		variant{"sprites 0 and 5 expanded, others not", 0x0B, spriteCfg{mask: 0x21, yexp: 0x21, y: same(0x65)}},
+		variant{"eight sprites at different lines", 0x0B, spriteCfg{mask: 0xFF, y: [8]byte{0x61, 0x62, 0x64, 0x66, 0x67, 0x68, 0x6A, 0x6B}}},
+		variant{"all eight on badlines", 0x1B, spriteCfg{mask: 0xFF, y: same(0x62)}},
+		variant{"sprites 1 and 6 on a badline", 0x1B, spriteCfg{mask: 0x42, y: same(0x63)}},
+	)
 	for _, pal := range []bool{true, false} {
 		cfg := vice.Config{Exe: exe, SoundDevice: "dummy", WarpUntilStart: true, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
 		lineLen := 63
 		if !pal {
 			cfg.Video, lineLen = vice.NTSC, 65
 		}
-		// Variants: screen off; screen on (badlines $63 and $6B in the delay);
-		// screen on with sprite 0 (DMA from line $65).
-		off := crossProgram(0x0B, false, lineLen)
-		bad := crossProgram(0x1B, false, lineLen)
-		spr := crossProgram(0x1B, true, lineLen)
-		mOff, mBad, mSpr := modelTimer(t, off, pal), modelTimer(t, bad, pal), modelTimer(t, spr, pal)
-		vOff, vBad, vSpr := viceTimer(t, cfg, off), viceTimer(t, cfg, bad), viceTimer(t, cfg, spr)
-		t.Logf("pal=%v model: off %d badlines +%d sprite +%d; VICE: off %d badlines +%d sprite +%d",
-			pal, mOff, mBad-mOff, mSpr-mBad, vOff, vBad-vOff, vSpr-vBad)
-		if mOff != vOff {
-			t.Errorf("pal=%v: the delay loop without stalls takes %d cycles by the timer in the model, %d in VICE", pal, mOff, vOff)
-		}
-		if mBad-mOff != vBad-vOff {
-			t.Errorf("pal=%v: two badlines steal %d cycles in the model, %d in VICE", pal, mBad-mOff, vBad-vOff)
-		}
-		if mSpr-mBad != vSpr-vBad {
-			t.Errorf("pal=%v: a sprite steals %d cycles in the model, %d in VICE", pal, mSpr-mBad, vSpr-vBad)
+		for _, v := range variants {
+			crossPad = robustPad(t, v.d011, v.sp, lineLen, pal)
+			prg := crossProgram(v.d011, v.sp, lineLen)
+			m, vi := modelTimer(t, prg, pal, 0), viceTimer(t, cfg, prg)
+			t.Logf("pal=%-5v %-40s delay %2d NOPs: model %d VICE %d", pal, v.name, crossPad, m, vi)
+			if m != vi {
+				t.Errorf("pal=%v %s: the timer reads %d in the model and %d in VICE", pal, v.name, m, vi)
+			}
 		}
 	}
 }
