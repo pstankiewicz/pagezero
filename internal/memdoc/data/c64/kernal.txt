@@ -544,12 +544,12 @@ en RS-232 output set-up (CHKOUT for the RS-232 device): stores the device number
 pl Ustawienie wyjścia RS-232 (CHKOUT dla urządzenia RS-232): zapisuje numer urządzenia w DFLTO, a przy włączonym sprzętowym uzgadnianiu w M51CDR czeka, aż odbiornik skończy, podnosi linię żądania (bit 1 CI2PRB) i czeka na odpowiedź drugiej strony; brak linii DSR (bit 7) kończy w $F00D.
 
 @ kernal F00D-F013 - code
-en The signal DSR is missing: stores $40 in RSSTAT, clears the carry and returns.
-pl Brak sygnału DSR: zapisuje $40 w RSSTAT, zeruje przeniesienie i wraca.
+en Handshake failure on RS-232: the DSR line is missing. It stores $40 in RSSTAT (the RS-232 status, bit 6 set), clears the carry and returns. Used when a channel is opened or written while the modem does not signal that it is ready.
+pl Błąd potwierdzenia na RS-232: brak linii DSR. Zapisuje $40 w RSSTAT (status RS-232, ustawiony bit 6), zeruje carry i wraca. Używane przy otwieraniu lub zapisie kanału, gdy modem nie sygnalizuje gotowości.
 
 @ kernal F014-F016 - code
-en The transmit buffer is full: starts the transmitter ($F028) so that it empties it, and tries again.
-pl Bufor nadawczy jest pełny: uruchamia nadajnik ($F028), aby go opróżnił, i próbuje ponownie.
+en The RS-232 transmit buffer is full: it calls $F028, the transmitter start routine, so that a byte is sent and a place frees up, then the caller tries to store the character again.
+pl Bufor nadawczy RS-232 jest pełny: woła $F028, procedurę uruchamiającą nadajnik, żeby bajt został wysłany i zwolniło się miejsce, po czym wołający ponawia zapis znaku.
 
 @ kernal F017-F027 - code
 en RS-232 output of a character (CHROUT to the RS-232 device): puts the character, which CHROUT keeps in PTR1, in the transmit buffer ROBUF at index RODBE; when the buffer is full it waits at $F014. It runs on into $F028, which starts the transmitter.
@@ -568,152 +568,152 @@ en RS-232 input of a character (CHRIN from the RS-232 device): returns in A the 
 pl Wejście znaku z RS-232 (CHRIN z urządzenia RS-232): zwraca w A bajt z bufora odbiorczego RIBUF spod indeksu RIDBS i zeruje bit 3 RSSTAT. Przy pustym buforze (RIDBS równe RIDBE) ustawia bit 3 RSSTAT (bufor odbiorczy pusty) i zwraca 0.
 
 @ kernal F0A4-F0BC - code
-en Prepare the serial bus: wait for a running RS-232 transfer to end and switch off its interrupts.
-pl Przygotowanie magistrali szeregowej: czeka na koniec trwającej transmisji RS-232 i wyłącza jej przerwania.
+en Prepares the serial bus. It keeps A and then, if RS-232 interrupts are enabled (ENABL, $02A1), it waits until no transmission or reception is running, writes $10 to the CIA 2 interrupt register to stop the flag interrupt and clears ENABL. The RS-232 timing would disturb the bit timing of the serial bus. Called by LISTEN and by the tape start.
+pl Przygotowuje magistralę szeregową. Zachowuje A i, jeśli przerwania RS-232 są włączone (ENABL, $02A1), czeka, aż nie trwa nadawanie ani odbiór, zapisuje $10 w rejestrze przerwań CIA 2, by zatrzymać przerwanie od flagi, i zeruje ENABL. Taktowanie RS-232 zakłóciłoby taktowanie bitów magistrali szeregowej. Woła ją LISTEN i start taśmy.
 
 @ kernal F0BD-F12A - data
 en The KERNAL messages: I/O ERROR #, SEARCHING, FOR, PRESS PLAY ON TAPE, PRESS RECORD & PLAY ON TAPE, LOADING, SAVING, VERIFYING, FOUND and OK.
 pl Komunikaty KERNAL-a: I/O ERROR #, SEARCHING, FOR, PRESS PLAY ON TAPE, PRESS RECORD & PLAY ON TAPE, LOADING, SAVING, VERIFYING, FOUND i OK.
 
 @ kernal F12B-F12E - code
-en Print a KERNAL message: Y is the offset in the message table (printed only when the message flag allows it).
-pl Wypisanie komunikatu KERNAL-a: Y to przesunięcie w tablicy komunikatów (wypisywany tylko, gdy znacznik komunikatów na to pozwala).
+en Prints a KERNAL message when messages are enabled. In: Y = the offset of the message in the table at $F0BD. If bit 7 of MSGFLG (control messages) is clear it returns with carry clear at once; otherwise it falls into the printer at $F12F.
+pl Wypisuje komunikat KERNAL-a, gdy komunikaty są włączone. Wejście: Y = przesunięcie komunikatu w tablicy pod $F0BD. Jeśli bit 7 MSGFLG (komunikaty sterujące) jest zerowy, wraca od razu z carry wyzerowanym; w przeciwnym razie przechodzi w drukarkę w $F12F.
 
 @ kernal F12F-F13D - code
-en Internal routine of the KERNAL ROM chip, 15 bytes, after $F12B. Calls CHROUT. Reads $F0BD. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 15 bajtów, za $F12B. Wywołuje CHROUT. Czyta $F0BD. Wraca przez RTS.
+en The printer of the KERNAL messages. In: Y = the offset in the table at $F0BD. It prints the characters with CHROUT up to and including the one with bit 7 set (the bit is removed before printing). Out: carry clear, Y after the message. Called by the file open and load code and by the tape messages.
+pl Drukarka komunikatów KERNAL-a. Wejście: Y = przesunięcie w tablicy pod $F0BD. Wypisuje znaki przez CHROUT aż do znaku z ustawionym bitem 7 włącznie (bit jest zdejmowany przed wypisaniem). Wyjście: carry wyzerowany, Y za komunikatem. Woła ją kod otwierania plików i ładowania oraz komunikaty taśmy.
 
 @ kernal F13E-F14D - code
 en GETIN: get a character from the keyboard buffer (or the input device) into A. Reached through the vector IGETIN ($032A).
 pl GETIN: pobranie znaku z bufora klawiatury (lub urządzenia wejściowego) do A. Wywoływane przez wektor IGETIN ($032A).
 
 @ kernal F14E-F156 - code
-en Internal routine of the KERNAL ROM chip, 9 bytes, after $F13E. Calls $F086. Reads XSAV ($0097). Writes XSAV ($0097). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 9 bajtów, za $F13E. Wywołuje $F086. Czyta XSAV ($0097). Zapisuje XSAV ($0097). Wraca przez RTS.
+en Reads a byte from the RS-232 channel for GETIN and CHRIN: it saves Y in XSAV, calls the receiver routine at $F086 and restores Y. Out: A = the byte (zero if there is none), carry clear.
+pl Czyta bajt z kanału RS-232 dla GETIN i CHRIN: zachowuje Y w XSAV, woła procedurę odbiornika w $F086 i odtwarza Y. Wyjście: A = bajt (zero, gdy żadnego nie ma), carry wyzerowany.
 
 @ kernal F157-F198 - code
-en CHRIN: read a character from the current input channel into A. Reached through the vector IBASIN ($0324).
-pl CHRIN: odczyt znaku z bieżącego kanału wejściowego do A. Wywoływane przez wektor IBASIN ($0324).
+en CHRIN: reads a character from the current input channel. Out: A = the character, carry set on an error. By channel DFLTN: the keyboard (0) records the cursor position in LXSP and reads a line through the screen editor at $E632; the screen (3) reads the logical line from the screen the same way; the tape (1) and the RS-232 (2) are handled in $F199 and $F1B8; the serial bus (above 3) returns a carriage return when STATUS is not zero, else gets a byte from ACPTR. From tape it reads one byte ahead to set the end-of-file bit. Reached through the vector IBASIN ($0324), jump table entry $FFCF.
+pl CHRIN: czyta znak z bieżącego kanału wejścia. Wyjście: A = znak, carry ustawiony przy błędzie. Zależnie od kanału DFLTN: klawiatura (0) zapamiętuje pozycję kursora w LXSP i czyta wiersz przez edytor ekranu w $E632; ekran (3) czyta w ten sam sposób linię logiczną z ekranu; taśma (1) i RS-232 (2) są obsługiwane w $F199 i $F1B8; magistrala szeregowa (powyżej 3) zwraca powrót karetki, gdy STATUS nie jest zerem, a w przeciwnym razie pobiera bajt z ACPTR. Z taśmy czyta jeden bajt do przodu, by ustawić bit końca pliku. Dostępne przez wektor IBASIN ($0324), wpis tablicy skoków $FFCF.
 
 @ kernal F199-F1C9 - code
-en Internal routine of the KERNAL ROM chip, 49 bytes, after $F157. Calls $F80D, $F841, $F14E. Reads STATUS ($0090), RSSTAT. Writes BUFPNT ($00A6). Works through the pointers TAPE1 ($00B2). Returns with RTS. Jumps to $EE13.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 49 bajtów, za $F157. Wywołuje $F80D, $F841, $F14E. Czyta STATUS ($0090), RSSTAT. Zapisuje BUFPNT ($00A6). Pracuje przez wskaźniki TAPE1 ($00B2). Wraca przez RTS. Skacze do $EE13.
+en Gets the next byte of the tape buffer for CHRIN. It advances BUFPNT with $F80D; when the 192-byte buffer is used up it reads the next block with $F841 and starts again at offset 0. Out: A = the byte, carry clear. A tape error returns with carry set. The rest of the block (from $F1AD on) is the serial bus and RS-232 parts of CHRIN: the serial bus returns CR when STATUS is non-zero, else the byte from ACPTR; the RS-232 part waits for a byte and returns CR when the receiver reports an error.
+pl Pobiera następny bajt bufora taśmy dla CHRIN. Przesuwa BUFPNT przez $F80D; gdy 192-bajtowy bufor się wyczerpie, czyta następny blok przez $F841 i zaczyna od przesunięcia 0. Wyjście: A = bajt, carry wyzerowany. Błąd taśmy wraca z carry ustawionym. Reszta bloku (od $F1AD) to części CHRIN dla magistrali szeregowej i RS-232: magistrala zwraca CR, gdy STATUS nie jest zerem, a w przeciwnym razie bajt z ACPTR; część RS-232 czeka na bajt i zwraca CR, gdy odbiornik zgłasza błąd.
 
 @ kernal F1CA-F1DC - code
-en CHROUT: send the character in A to the current output channel. Reached through the vector IBSOUT ($0326).
-pl CHROUT: wysłanie znaku z A do bieżącego kanału wyjściowego. Wywoływane przez wektor IBSOUT ($0326).
+en CHROUT: writes the character in A to the current output channel and keeps the registers. By channel DFLTO: the screen (3) goes to the screen editor at $E716; the serial bus (above 3) to CIOUT at $EDDD; the tape (1) and the RS-232 (2) continue at $F1DD. Reached through the vector IBSOUT ($0326), jump table entry $FFD2.
+pl CHROUT: zapisuje znak z A do bieżącego kanału wyjścia i zachowuje rejestry. Zależnie od kanału DFLTO: ekran (3) idzie do edytora ekranu w $E716; magistrala szeregowa (powyżej 3) do CIOUT w $EDDD; taśma (1) i RS-232 (2) przechodzą do $F1DD. Dostępne przez wektor IBSOUT ($0326), wpis tablicy skoków $FFD2.
 
 @ kernal F1DD-F20D - code
-en Internal routine of the KERNAL ROM chip, 49 bytes, after $F1CA. Calls $F80D, $F864, $F017. Reads PTR1 ($009E). Writes PTR1 ($009E), BUFPNT ($00A6). Works through the pointers TAPE1 ($00B2). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 49 bajtów, za $F1CA. Wywołuje $F80D, $F864, $F017. Czyta PTR1 ($009E). Zapisuje PTR1 ($009E), BUFPNT ($00A6). Pracuje przez wskaźniki TAPE1 ($00B2). Wraca przez RTS.
+en Output of one character to the tape or the RS-232. In: A = the character, carry set for the tape and clear for the RS-232. The RS-232 goes through $F017. For the tape the byte is stored in the 192-byte buffer; when the buffer is full ($F80D) it is written as a block with $F864 and a new data block (type 2) is started. Out: carry clear and A = the character, or carry set and A = 0 if the block write failed.
+pl Wyjście jednego znaku na taśmę lub RS-232. Wejście: A = znak, carry ustawiony dla taśmy i wyzerowany dla RS-232. RS-232 idzie przez $F017. Dla taśmy bajt jest zapisywany w 192-bajtowym buforze; gdy bufor się zapełni ($F80D), jest zapisywany jako blok przez $F864 i zaczyna się nowy blok danych (typ 2). Wyjście: carry wyzerowany i A = znak albo carry ustawiony i A = 0, gdy zapis bloku się nie udał.
 
 @ kernal F20E-F24F - code
-en CHKIN: make the logical file in X the input channel. Reached through the vector ICHKIN ($031E).
-pl CHKIN: ustawienie pliku logicznego z X jako kanału wejściowego. Wywoływane przez wektor ICHKIN ($031E).
+en CHKIN: makes a logical file the input channel. In: X = the logical file number. A file that is not open raises FILE NOT OPEN (3). The device number of the file decides: keyboard and screen (0 and 3) just set DFLTN; the tape (1) needs a read file (SA = $60) or raises NOT INPUT FILE; RS-232 (2) goes to $F04D; the serial bus (above 3) sends TALK and the secondary address (TKSA or the turnaround) and raises DEVICE NOT PRESENT when the status shows no device. Reached through the vector ICHKIN ($031E), jump table entry $FFC6.
+pl CHKIN: czyni plik logiczny kanałem wejścia. Wejście: X = numer pliku logicznego. Plik, który nie jest otwarty, daje FILE NOT OPEN (3). O działaniu decyduje numer urządzenia pliku: klawiatura i ekran (0 i 3) tylko ustawiają DFLTN; taśma (1) wymaga pliku do odczytu (SA = $60) lub daje NOT INPUT FILE; RS-232 (2) idzie do $F04D; magistrala szeregowa (powyżej 3) wysyła TALK i adres wtórny (TKSA lub odwrócenie) i zgłasza DEVICE NOT PRESENT, gdy status wskazuje brak urządzenia. Dostępne przez wektor ICHKIN ($031E), wpis tablicy skoków $FFC6.
 
 @ kernal F250-F290 - code
-en CHKOUT: make the logical file in X the output channel. Reached through the vector ICKOUT ($0320).
-pl CHKOUT: ustawienie pliku logicznego z X jako kanału wyjściowego. Wywoływane przez wektor ICKOUT ($0320).
+en CHKOUT: makes a logical file the output channel. In: X = the logical file number. A file that is not open raises FILE NOT OPEN (3). The device number decides: the keyboard raises NOT OUTPUT FILE; the screen (3) sets DFLTO; the tape (1) needs a write file (SA other than $60) or raises NOT OUTPUT FILE; RS-232 (2) goes to $EFE1; the serial bus (above 3) sends LISTEN and the secondary address and raises DEVICE NOT PRESENT on a bad status. Reached through the vector ICKOUT ($0320), jump table entry $FFC9.
+pl CHKOUT: czyni plik logiczny kanałem wyjścia. Wejście: X = numer pliku logicznego. Plik, który nie jest otwarty, daje FILE NOT OPEN (3). Decyduje numer urządzenia: klawiatura daje NOT OUTPUT FILE; ekran (3) ustawia DFLTO; taśma (1) wymaga pliku do zapisu (SA inne niż $60) lub daje NOT OUTPUT FILE; RS-232 (2) idzie do $EFE1; magistrala szeregowa (powyżej 3) wysyła LISTEN i adres wtórny i zgłasza DEVICE NOT PRESENT przy złym statusie. Dostępne przez wektor ICKOUT ($0320), wpis tablicy skoków $FFC9.
 
 @ kernal F291-F2F1 - code
-en CLOSE: close the logical file in A. Reached through the vector ICLOSE ($031C).
-pl CLOSE: zamknięcie pliku logicznego z A. Wywoływane przez wektor ICLOSE ($031C).
+en CLOSE: closes a logical file. In: A = the logical file number. A file that is not open is ignored (carry clear). By device: keyboard and screen need nothing; RS-232 releases its buffers and gives the memory back with $F47D; the serial bus has the file closed on the device with $F642; the tape, for a write file, flushes the last block and, if the secondary address is $62, writes the end-of-tape header. The entry is then removed from the file tables by $F2F2. Carry set on an error. Reached through ICLOSE ($031C), jump table entry $FFC3.
+pl CLOSE: zamyka plik logiczny. Wejście: A = numer pliku logicznego. Plik, który nie jest otwarty, jest ignorowany (carry wyzerowany). Zależnie od urządzenia: klawiatura i ekran nie wymagają niczego; RS-232 zwalnia bufory i oddaje pamięć przez $F47D; magistrala szeregowa każe zamknąć plik na urządzeniu przez $F642; taśma dla pliku do zapisu zrzuca ostatni blok i, gdy adres wtórny to $62, zapisuje nagłówek końca taśmy. Wpis jest potem usuwany z tablic plików przez $F2F2. Carry ustawiony przy błędzie. Dostępne przez ICLOSE ($031C), wpis tablicy skoków $FFC3.
 
 @ kernal F2F2-F30E - code
-en Internal routine of the KERNAL ROM chip, 29 bytes, after $F291. Reads LDTND ($0098), LAT, FAT, SAT. Writes LDTND ($0098), LAT, FAT, SAT. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 29 bajtów, za $F291. Czyta LDTND ($0098), LAT, FAT, SAT. Zapisuje LDTND ($0098), LAT, FAT, SAT. Wraca przez RTS.
+en Removes an entry from the file tables. In: X = the index of the entry (found by $F314). It decreases the count LDTND and, unless the entry was the last one, copies the last entry of LAT, FAT and SAT into the freed place. Out: carry clear. Called at the end of CLOSE.
+pl Usuwa wpis z tablic plików. Wejście: X = indeks wpisu (znaleziony przez $F314). Zmniejsza licznik LDTND i, jeśli wpis nie był ostatni, kopiuje ostatni wpis LAT, FAT i SAT w zwolnione miejsce. Wyjście: carry wyzerowany. Wołana na końcu CLOSE.
 
 @ kernal F30F-F313 - code
 en Find the logical file in X in the file tables; Z is set when it is not open.
 pl Znalezienie pliku logicznego z X w tablicach plików; Z ustawione, gdy nie jest otwarty.
 
 @ kernal F314-F31E - code
-en Internal routine of the KERNAL ROM chip, 11 bytes, after $F30F. Reads LDTND ($0098), LAT. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 11 bajtów, za $F30F. Czyta LDTND ($0098), LAT. Wraca przez RTS.
+en Looks for a logical file number in the table LAT. In: A = the file number (from $F30F). Out: Z set and X = the table index when found; otherwise it returns through $F32E with Z clear. $F30F clears STATUS before it.
+pl Szuka numeru pliku logicznego w tablicy LAT. Wejście: A = numer pliku (z $F30F). Wyjście: Z ustawione i X = indeks w tablicy, gdy znaleziono; w przeciwnym razie wraca przez $F32E z Z wyzerowanym. $F30F zeruje przed tym STATUS.
 
 @ kernal F31F-F32E - code
-en Load the file parameters (logical file, device, secondary address) of table entry X into $B8-$BA.
-pl Załadowanie parametrów pliku (plik logiczny, urządzenie, adres wtórny) pozycji X tablicy do $B8-$BA.
+en Loads the parameters of a file from the tables into the working variables: the logical file number LAT,X into LA ($B8), the device number FAT,X into FA ($BA) and the secondary address SAT,X into SA ($B9). In: X = the index in the tables.
+pl Ładuje parametry pliku z tablic do zmiennych roboczych: numer pliku logicznego LAT,X do LA ($B8), numer urządzenia FAT,X do FA ($BA) i adres wtórny SAT,X do SA ($B9). Wejście: X = indeks w tablicach.
 
 @ kernal F32F-F332 - code
-en CLALL: close all files and reset the channels. Reached through the vector ICLALL ($032C).
-pl CLALL: zamknięcie wszystkich plików i reset kanałów. Wywoływane przez wektor ICLALL ($032C).
+en CLALL: forgets all open files. It sets the file count LDTND to zero (the files are not closed on the devices) and falls into CLRCHN. Reached through the vector ICLALL ($032C), jump table entry $FFE7.
+pl CLALL: zapomina wszystkie otwarte pliki. Zeruje licznik plików LDTND (pliki nie są zamykane na urządzeniach) i przechodzi w CLRCHN. Dostępne przez wektor ICLALL ($032C), wpis tablicy skoków $FFE7.
 
 @ kernal F333-F349 - code
-en CLRCHN: back to the keyboard and screen. Reached through the vector ICLRCH ($0322).
-pl CLRCHN: powrót do klawiatury i ekranu. Wywoływane przez wektor ICLRCH ($0322).
+en CLRCHN: returns the input and output to the keyboard and the screen. A serial bus output channel gets UNLISTEN and a serial bus input channel gets UNTALK; then DFLTO is set to 3 (the screen) and DFLTN to 0 (the keyboard). Reached through the vector ICLRCH ($0322), jump table entry $FFCC.
+pl CLRCHN: przywraca wejście i wyjście na klawiaturę i ekran. Kanał wyjścia na magistrali szeregowej dostaje UNLISTEN, a kanał wejścia UNTALK; potem DFLTO jest ustawiane na 3 (ekran), a DFLTN na 0 (klawiatura). Dostępne przez wektor ICLRCH ($0322), wpis tablicy skoków $FFCC.
 
 @ kernal F34A-F3D4 - code
-en OPEN: open a logical file after SETLFS and SETNAM. Reached through the vector IOPEN ($031A).
-pl OPEN: otwarcie pliku logicznego po SETLFS i SETNAM. Wywoływane przez wektor IOPEN ($031A).
+en OPEN: opens a logical file with the values of SETLFS and SETNAM. A file number of 0 raises NOT INPUT FILE, a number already in use FILE OPEN, more than ten files TOO MANY FILES. The entry is added to LAT, FAT and SAT (the secondary address gets $60 ORed in). By device: keyboard and screen are done; a serial bus device gets the file name through $F3D5; RS-232 goes to $F409; for the tape the file is searched (read) or the header written, with the PRESS PLAY or RECORD messages. Reached through the vector IOPEN ($031A), jump table entry $FFC0.
+pl OPEN: otwiera plik logiczny wartościami z SETLFS i SETNAM. Numer pliku 0 daje NOT INPUT FILE, numer już użyty FILE OPEN, więcej niż dziesięć plików TOO MANY FILES. Wpis jest dodawany do LAT, FAT i SAT (adres wtórny dostaje dodane przez OR $60). Zależnie od urządzenia: klawiatura i ekran są gotowe; urządzenie na magistrali szeregowej dostaje nazwę pliku przez $F3D5; RS-232 idzie do $F409; dla taśmy plik jest wyszukiwany (odczyt) lub zapisywany jest nagłówek, z komunikatami PRESS PLAY lub RECORD. Dostępne przez wektor IOPEN ($031A), wpis tablicy skoków $FFC0.
 
 @ kernal F3D5-F408 - code
-en Open a file on the serial bus: send the file name to the device.
-pl Otwarcie pliku na magistrali szeregowej: wysłanie nazwy pliku do urządzenia.
+en Opens a file on the serial bus by sending its name. It does nothing when the secondary address has bit 7 set or the name is empty. Otherwise it sends LISTEN for the device, the secondary address with $F0 ORed in (the open command), stops with DEVICE NOT PRESENT when the status shows no device, sends the characters of the name with CIOUT and ends through $F654 with UNLISTEN. Called by OPEN, LOAD and SAVE.
+pl Otwiera plik na magistrali szeregowej, wysyłając jego nazwę. Nie robi nic, gdy adres wtórny ma ustawiony bit 7 albo nazwa jest pusta. W przeciwnym razie wysyła LISTEN dla urządzenia, adres wtórny z dodanym przez OR $F0 (rozkaz otwarcia), kończy z DEVICE NOT PRESENT, gdy status wskazuje brak urządzenia, wysyła znaki nazwy przez CIOUT i kończy przez $F654 UNLISTEN-em. Wołają ją OPEN, LOAD i SAVE.
 
 @ kernal F409-F47C - code
-en Open a file on the tape.
-pl Otwarcie pliku na taśmie.
+en Opens the RS-232 channel (device 2). The first bytes of the file name (up to four) become the control register M51CTR, the command register, and the user baud rate M51AJB. It clears RSSTAT, takes the baud rate from the table (the PAL one at $E4EC or the NTSC one at $FEC2 by TVSFLG) and computes the bit time with $FF2E; with the handshake bit set it checks DSR (the CIA 2 port B) and fails with $F00D. Receiver and transmitter buffers of 256 bytes are taken from the top of memory with $FE27 unless they exist already, and the new top of memory is set through $F47D.
+pl Otwiera kanał RS-232 (urządzenie 2). Pierwsze bajty nazwy pliku (do czterech) stają się rejestrem sterującym M51CTR, rejestrem poleceń i użytkownikową prędkością M51AJB. Zeruje RSSTAT, bierze prędkość z tablicy (PAL spod $E4EC lub NTSC spod $FEC2 według TVSFLG) i liczy czas bitu przez $FF2E; przy ustawionym bicie potwierdzania sprawdza DSR (port B CIA 2) i kończy się błędem przez $F00D. Bufory odbiornika i nadajnika po 256 bajtów są brane ze szczytu pamięci przez $FE27, o ile już nie istnieją, a nowy szczyt pamięci ustawia $F47D.
 
 @ kernal F47D-F482 - code
-en Internal routine of the KERNAL ROM chip, 6 bytes, after $F409. Jumps to $FE2D.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 6 bajtów, za $F409. Skacze do $FE2D.
+en Gives the new top of memory to the system: it sets carry, loads A = $F0 and jumps to $FE2D, which stores X/Y in MEMSIZ. Used after the RS-232 buffers were taken or returned. BASIC learns about the change from the code $F0 in its error routine.
+pl Przekazuje systemowi nowy szczyt pamięci: ustawia carry, ładuje A = $F0 i skacze do $FE2D, które zapisuje X/Y w MEMSIZ. Używane po zabraniu lub zwróceniu buforów RS-232. BASIC dowiaduje się o zmianie z kodu $F0 w swojej procedurze błędów.
 
 @ kernal F483-F49D - code
-en Internal routine of the KERNAL ROM chip, 27 bytes, after $F409. Reads CI2PRA ($DD00). Writes CI2ICR ($DD0D), C2DDRB ($DD03), CI2PRB ($DD01), CI2PRA ($DD00), ENABL. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 27 bajtów, za $F409. Czyta CI2PRA ($DD00). Zapisuje CI2ICR ($DD0D), C2DDRB ($DD03), CI2PRB ($DD01), CI2PRA ($DD00), ENABL. Wraca przez RTS.
+en Sets up the CIA 2 for the RS-232: it disables all its interrupts, sets the data direction of port B to $06 (TXD and RTS as outputs) and the port B output to $06, sets bit 2 (TXD high) in port A and clears ENABL. Y = 0 on return. Called when an RS-232 file is opened and closed.
+pl Przygotowuje CIA 2 dla RS-232: wyłącza wszystkie jego przerwania, ustawia kierunek portu B na $06 (TXD i RTS jako wyjścia) i wyjście portu B na $06, ustawia bit 2 (TXD wysoko) w porcie A i zeruje ENABL. Przy powrocie Y = 0. Wołana przy otwieraniu i zamykaniu pliku RS-232.
 
 @ kernal F49E-F4A4 - code
 en LOAD: the KERNAL entry. It saves the start address in X and Y and jumps through the vector ILOAD ($0330). The jump table entry is at $FFD5.
 pl LOAD: wejście KERNAL-a. Zapamiętuje adres początkowy z X i Y i skacze przez wektor ILOAD ($0330). Pozycja tablicy skoków jest pod $FFD5.
 
 @ kernal F4A5-F5AE - code
-en The default LOAD routine (the target of ILOAD): load from the serial bus or the tape.
-pl Domyślna procedura LOAD (cel ILOAD): wczytanie z magistrali szeregowej lub taśmy.
+en The default LOAD, reached through the vector ILOAD ($0330); in: A = 0 load or 1 verify (VERCKK), X/Y = the load address, SA = the secondary address. Device 0 and 3 raise ILLEGAL DEVICE NUMBER. The serial bus needs a name (MISSING FILE NAME), prints SEARCHING, opens the file ($F3D5), TALK and TKSA, reads the two address bytes with ACPTR (to EAL; with SA = 0 the caller's address is used), prints LOADING or VERIFYING and reads the bytes until the end of file, storing or comparing each one (a mismatch sets status bit 4). The STOP key aborts. The tape part searches the header, takes the address from it and reads the block. Out: X/Y = the end address, carry set on an error.
+pl Domyślne LOAD, dostępne przez wektor ILOAD ($0330); wejście: A = 0 wczytanie lub 1 weryfikacja (VERCKK), X/Y = adres wczytania, SA = adres wtórny. Urządzenia 0 i 3 dają ILLEGAL DEVICE NUMBER. Magistrala szeregowa wymaga nazwy (MISSING FILE NAME), wypisuje SEARCHING, otwiera plik ($F3D5), TALK i TKSA, czyta dwa bajty adresu przez ACPTR (do EAL; przy SA = 0 używany jest adres wołającego), wypisuje LOADING lub VERIFYING i czyta bajty do końca pliku, zapisując lub porównując każdy (niezgodność ustawia bit 4 statusu). Klawisz STOP przerywa. Część taśmowa szuka nagłówka, bierze z niego adres i czyta blok. Wyjście: X/Y = adres końca, carry ustawiony przy błędzie.
 
 @ kernal F5AF-F5C0 - code
-en Print SEARCHING (and FOR and the file name).
-pl Wypisanie SEARCHING (oraz FOR i nazwy pliku).
+en Prints SEARCHING and, when the file has a name, FOR and the name. Skipped when bit 7 of MSGFLG (control messages) is clear. Called when a file is opened or loaded.
+pl Wypisuje SEARCHING oraz, gdy plik ma nazwę, FOR i nazwę. Pomijane, gdy bit 7 MSGFLG (komunikaty sterujące) jest wyzerowany. Wołane przy otwieraniu i wczytywaniu pliku.
 
 @ kernal F5C1-F5D1 - code
-en Print FOR and the file name.
-pl Wypisanie FOR i nazwy pliku.
+en Prints the file name: the FNLEN characters at FNADR are sent to CHROUT one by one. Nothing happens when the name is empty. Called after SEARCHING FOR and after SAVING.
+pl Wypisuje nazwę pliku: FNLEN znaków spod FNADR jest wysyłanych po kolei do CHROUT. Przy pustej nazwie nic się nie dzieje. Wołane po SEARCHING FOR i po SAVING.
 
 @ kernal F5D2-F5DC - code
-en Print LOADING or VERIFYING.
-pl Wypisanie LOADING lub VERIFYING.
+en Prints LOADING, or VERIFYING when the verify flag VERCKK is set, through the message printer at $F12B. Called by LOAD after the start address has been read.
+pl Wypisuje LOADING albo VERIFYING, gdy ustawiony jest znacznik weryfikacji VERCKK, przez drukarkę komunikatów w $F12B. Wołane przez LOAD po odczytaniu adresu początkowego.
 
 @ kernal F5DD-F5EC - code
 en SAVE: the KERNAL entry. It saves the end address and jumps through the vector ISAVE ($0332). The jump table entry is at $FFD8.
 pl SAVE: wejście KERNAL-a. Zapamiętuje adres końcowy i skacze przez wektor ISAVE ($0332). Pozycja tablicy skoków jest pod $FFD8.
 
 @ kernal F5ED-F632 - code
-en The default SAVE routine (the target of ISAVE): save to the serial bus or the tape, and print SAVING.
-pl Domyślna procedura SAVE (cel ISAVE): zapis na magistralę szeregową lub taśmę z wypisaniem SAVING.
+en The default SAVE, reached through the vector ISAVE ($0332); in: STAL = the start, EAL = the end address plus one, SA = the secondary address. Device 0 and 3 raise ILLEGAL DEVICE NUMBER. The serial bus needs a name (MISSING FILE NAME): it opens the file, prints SAVING and the name, sends LISTEN and the secondary address, then the start address and all bytes with CIOUT until SAL reaches EAL; the STOP key aborts at $F633. The tape part (from $F659) writes the header and then the data block. Carry set on an error.
+pl Domyślne SAVE, dostępne przez wektor ISAVE ($0332); wejście: STAL = początek, EAL = adres końca plus jeden, SA = adres wtórny. Urządzenia 0 i 3 dają ILLEGAL DEVICE NUMBER. Magistrala szeregowa wymaga nazwy (MISSING FILE NAME): otwiera plik, wypisuje SAVING i nazwę, wysyła LISTEN i adres wtórny, potem adres początkowy i wszystkie bajty przez CIOUT, aż SAL dojdzie do EAL; klawisz STOP przerywa w $F633. Część taśmowa (od $F659) zapisuje nagłówek, a potem blok danych. Carry ustawiony przy błędzie.
 
 @ kernal F633-F641 - code
-en Internal routine of the KERNAL ROM chip, 15 bytes, after $F5ED. Calls $F642, $FCDB, $EDFE. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 15 bajtów, za $F5ED. Wywołuje $F642, $FCDB, $EDFE. Wraca przez RTS.
+en The abort exit of SAVE (the STOP key): it closes the file on the device with $F642, loads A = 0 and returns with carry set. The label $F63A just after it is the loop step of SAVE, and $F63F sends UNLISTEN at the normal end.
+pl Wyjście przerwania SAVE (klawisz STOP): zamyka plik na urządzeniu przez $F642, ładuje A = 0 i wraca z carry ustawionym. Etykieta $F63A tuż za nią to krok pętli SAVE, a $F63F wysyła UNLISTEN przy normalnym końcu.
 
 @ kernal F642-F653 - code
-en Internal routine of the KERNAL ROM chip, 18 bytes, after $F5ED. Calls $ED0C, $EDB9. Reads SA ($00B9), FA ($00BA). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 18 bajtów, za $F5ED. Wywołuje $ED0C, $EDB9. Czyta SA ($00B9), FA ($00BA). Przechodzi dalej do następnej procedury.
+en Closes a file on the serial bus. When the secondary address has bit 7 set nothing is sent. Otherwise it sends LISTEN, the secondary address with the open bit cleared and $E0 added (the close command), and falls into $F654, which sends UNLISTEN. Called by CLOSE, LOAD and SAVE.
+pl Zamyka plik na magistrali szeregowej. Gdy adres wtórny ma ustawiony bit 7, nic nie jest wysyłane. W przeciwnym razie wysyła LISTEN, adres wtórny z wyzerowanym bitem otwarcia i dodanym $E0 (rozkaz zamknięcia) i przechodzi w $F654, które wysyła UNLISTEN. Wołają ją CLOSE, LOAD i SAVE.
 
 @ kernal F654-F68E - code
-en Internal routine of the KERNAL ROM chip, 59 bytes, after $F5ED. Calls $EDFE, $F7D0, $F838, $F68F, $F76A, $F867. Reads SA ($00B9), LASTPT ($0017). Returns with RTS. Jumps to $F713.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 59 bajtów, za $F5ED. Wywołuje $EDFE, $F7D0, $F838, $F68F, $F76A, $F867. Czyta SA ($00B9), LASTPT ($0017). Wraca przez RTS. Skacze do $F713.
+en Sends UNLISTEN and returns with carry clear (the end of a serial bus command sequence). The code from $F659 on is the tape part of SAVE: it requires the tape device (else ILLEGAL DEVICE NUMBER) and a tape buffer, waits for RECORD and PLAY ($F838), prints SAVING, writes a header of type 1 or 3 (by the secondary address bit 0) with $F76A, writes the program as a data block with $F867 and, if SA bit 1 is set, an end-of-tape header (type 5).
+pl Wysyła UNLISTEN i wraca z carry wyzerowanym (koniec sekwencji rozkazów magistrali szeregowej). Kod od $F659 to część taśmowa SAVE: wymaga urządzenia taśmowego (inaczej ILLEGAL DEVICE NUMBER) i bufora taśmy, czeka na RECORD i PLAY ($F838), wypisuje SAVING, zapisuje nagłówek typu 1 lub 3 (według bitu 0 adresu wtórnego) przez $F76A, zapisuje program jako blok danych przez $F867 i, jeśli bit 1 SA jest ustawiony, nagłówek końca taśmy (typ 5).
 
 @ kernal F68F-F69A - code
-en Internal routine of the KERNAL ROM chip, 12 bytes, after $F5ED. Calls $F12F. Reads MSGFLG ($009D). Jumps to $F5C1.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 12 bajtów, za $F5ED. Wywołuje $F12F. Czyta MSGFLG ($009D). Skacze do $F5C1.
+en Prints SAVING and the file name. Skipped when bit 7 of MSGFLG is clear; otherwise it prints the message at offset $51 with $F12F and goes on at $F5C1, which prints the name. Called by SAVE for the serial bus and the tape.
+pl Wypisuje SAVING i nazwę pliku. Pomijane, gdy bit 7 MSGFLG jest wyzerowany; w przeciwnym razie wypisuje komunikat spod przesunięcia $51 przez $F12F i idzie dalej w $F5C1, które wypisuje nazwę. Woła ją SAVE dla magistrali szeregowej i taśmy.
 
 @ kernal F69B-F6BB - code
-en UDTIM: advance the jiffy clock by one and test the STOP key. Called from the IRQ routine. The jump table entry is at $FFEA.
-pl UDTIM: zwiększenie zegara jiffy o jeden i sprawdzenie klawisza STOP. Wywoływane z procedury IRQ. Pozycja tablicy skoków jest pod $FFEA.
+en UDTIM: updates the jiffy clock. It adds one to the 24-bit counter TIME ($A0-$A2), which counts 1/60 of a second, and when it passes 24 hours (5184000 jiffies, $4F1A00) sets it back to zero. It falls on into the STOP key test at $F6BC. Called by the IRQ routine every interrupt. Jump table entry $FFEA.
+pl UDTIM: aktualizuje zegar jiffy. Dodaje jeden do 24-bitowego licznika TIME ($A0-$A2), który liczy 1/60 sekundy, a gdy przekroczy 24 godziny (5184000 jiffy, $4F1A00), zeruje go. Przechodzi dalej w test klawisza STOP w $F6BC. Woła ją procedura IRQ przy każdym przerwaniu. Wpis tablicy skoków $FFEA.
 
 @ kernal F6BC-F6DC - code
-en Internal routine of the KERNAL ROM chip, 33 bytes, after $F69B. Reads CIAPRB ($DC01). Writes CIAPRA ($DC00), STKEY ($0091). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 33 bajtów, za $F69B. Czyta CIAPRB ($DC01). Zapisuje CIAPRA ($DC00), STKEY ($0091). Wraca przez RTS.
+en Tests the STOP key and stores the result in STKEY ($91). It reads port B of CIA 1 with the keyboard column of RUN/STOP selected; if bit 7 is set the key is up and the value is stored. If it is down, the columns 1 and 6 (port A = $BD) are read, and only when none of their keys is down is the value stored, which guards against a false hit. $7F in STKEY means the key is down. Called by UDTIM and the NMI.
+pl Testuje klawisz STOP i zapisuje wynik w STKEY ($91). Czyta port B CIA 1 przy wybranej kolumnie klawiatury RUN/STOP; jeśli bit 7 jest ustawiony, klawisz jest puszczony i wartość jest zapisywana. Jeśli jest wciśnięty, czytane są kolumny 1 i 6 (port A = $BD) i tylko gdy żaden ich klawisz nie jest wciśnięty, wartość jest zapisywana, co chroni przed fałszywym trafieniem. $7F w STKEY oznacza wciśnięty klawisz. Woła ją UDTIM i NMI.
 
 @ kernal F6DD-F6E3 - code
 en RDTIM: read the jiffy clock into A (high), X and Y (low). The jump table entry is at $FFDE.
@@ -728,40 +728,40 @@ en STOP: test the STOP key flag; Z is set when STOP was pressed (and the channel
 pl STOP: sprawdzenie znacznika klawisza STOP; Z ustawione, gdy STOP był wciśnięty (kanały są wtedy resetowane). Wywoływane przez wektor ISTOP ($0328).
 
 @ kernal F6FB-F6FD - code
-en The error exits of the KERNAL: each entry loads the error number 1 to 9 (too many files, file open, file not open, file not found, device not present, not input file, not output file, missing file name, illegal device number) and returns with the carry set.
-pl Wyjścia błędów KERNAL-a: każde wejście ładuje numer błędu od 1 do 9 (za dużo plików, plik otwarty, plik nie jest otwarty, nie znaleziono pliku, brak urządzenia, nie plik wejściowy, nie plik wyjściowy, brak nazwy pliku, błędny numer urządzenia) i wraca z ustawionym przeniesieniem.
+en Error exit 1, TOO MANY FILES: it loads A = 1 and, through the BIT instruction that hides the next load, falls into the common error exit at $F713. The KERNAL error exits F6FB to F713 give the codes 1 to 9 for the I/O error messages of BASIC.
+pl Wyjście błędu 1, TOO MANY FILES: ładuje A = 1 i przez instrukcję BIT ukrywającą następny load przechodzi we wspólne wyjście błędu w $F713. Wyjścia błędów KERNAL-a od F6FB do F713 dają kody od 1 do 9 dla komunikatów błędów wejścia-wyjścia BASIC-a.
 
 @ kernal F6FE-F700 - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads TBUFFR. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta TBUFFR. Przechodzi dalej do następnej procedury.
+en Error exit 2, FILE OPEN: it loads A = 2 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised by OPEN when the file number is already in the table.
+pl Wyjście błędu 2, FILE OPEN: ładuje A = 2 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane przez OPEN, gdy numer pliku już jest w tablicy.
 
 @ kernal F701-F703 - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads VICSCN. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta VICSCN. Przechodzi dalej do następnej procedury.
+en Error exit 3, FILE NOT OPEN: it loads A = 3 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised by CHKIN and CHKOUT when the file number is not in the table.
+pl Wyjście błędu 3, FILE NOT OPEN: ładuje A = 3 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane przez CHKIN i CHKOUT, gdy numeru pliku nie ma w tablicy.
 
 @ kernal F704-F706 - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads VICSCN. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta VICSCN. Przechodzi dalej do następnej procedury.
+en Error exit 4, FILE NOT FOUND: it loads A = 4 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised by LOAD and OPEN when the device or the tape does not have the file.
+pl Wyjście błędu 4, FILE NOT FOUND: ładuje A = 4 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane przez LOAD i OPEN, gdy urządzenie lub taśma nie ma pliku.
 
 @ kernal F707-F709 - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads VICSCN. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta VICSCN. Przechodzi dalej do następnej procedury.
+en Error exit 5, DEVICE NOT PRESENT: it loads A = 5 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised when the serial bus shows no device after LISTEN or TALK.
+pl Wyjście błędu 5, DEVICE NOT PRESENT: ładuje A = 5 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane, gdy magistrala szeregowa nie wskazuje urządzenia po LISTEN lub TALK.
 
 @ kernal F70A-F70C - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads VICSCN. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta VICSCN. Przechodzi dalej do następnej procedury.
+en Error exit 6, NOT INPUT FILE: it loads A = 6 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised when a file that is not for reading is used as input, and by OPEN with file number 0.
+pl Wyjście błędu 6, NOT INPUT FILE: ładuje A = 6 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane, gdy plik nieprzeznaczony do odczytu jest użyty jako wejście, oraz przez OPEN z numerem pliku 0.
 
 @ kernal F70D-F70F - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads $08A9. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta $08A9. Przechodzi dalej do następnej procedury.
+en Error exit 7, NOT OUTPUT FILE: it loads A = 7 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised when a file that is not for writing is used as output.
+pl Wyjście błędu 7, NOT OUTPUT FILE: ładuje A = 7 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane, gdy plik nieprzeznaczony do zapisu jest użyty jako wyjście.
 
 @ kernal F710-F712 - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after $F6FB. Reads $09A9. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za $F6FB. Czyta $09A9. Przechodzi dalej do następnej procedury.
+en Error exit 8, MISSING FILE NAME: it loads A = 8 and falls on, through a BIT instruction that hides the next load, to the common error exit at $F713. Raised by LOAD and SAVE on the serial bus when the name is empty.
+pl Wyjście błędu 8, MISSING FILE NAME: ładuje A = 8 i przez instrukcję BIT ukrywającą następny load przechodzi dalej do wspólnego wyjścia błędu w $F713. Zgłaszane przez LOAD i SAVE na magistrali szeregowej, gdy nazwa jest pusta.
 
 @ kernal F713-F72B - code
-en Internal routine of the KERNAL ROM chip, 25 bytes, after $F6FB. Calls CLRCHN, $F12F, CHROUT. Reads MSGFLG ($009D). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 25 bajtów, za $F6FB. Wywołuje CLRCHN, $F12F, CHROUT. Czyta MSGFLG ($009D). Wraca przez RTS.
+en The common error exit of the KERNAL I/O, with A = 9 (ILLEGAL DEVICE NUMBER) when entered here. It keeps the code on the stack, calls CLRCHN, and when the error messages are enabled (MSGFLG bit 6) prints I/O ERROR # and the code as a digit. Out: A = the error code, carry set. The caller (BASIC) then raises the matching error.
+pl Wspólne wyjście błędu wejścia-wyjścia KERNAL-a, z A = 9 (ILLEGAL DEVICE NUMBER) przy wejściu tutaj. Zachowuje kod na stosie, woła CLRCHN, a gdy komunikaty błędów są włączone (bit 6 MSGFLG), wypisuje I/O ERROR # i kod jako cyfrę. Wyjście: A = kod błędu, carry ustawiony. Wołający (BASIC) zgłasza potem odpowiedni błąd.
 
 @ kernal F72C-F769 - code
 en Find the next header block on the tape. Reads blocks ($F841) until one is a header: type 1 (program, relocatable), 3 (program at its own address) or 4 (data file header); type 5 is the end of the tape and a read error or the STOP key ends it with the carry set. With the messages on it prints FOUND and the 16 characters of the file name from the tape buffer, and waits a moment ($E4E0).
@@ -836,8 +836,8 @@ en The tape read interrupt (the vector $F92C of CINV). Measures the pulse that e
 pl Przerwanie odczytu taśmy (wektor $F92C w CINV). Mierzy z timera B impuls, który zakończył się na wejściu FLAG, i klasyfikuje go jako krótki, średni lub długi. Z nich znajduje synchronizację (długi ciąg krótkich impulsów), potem bity (krótki i średni impuls to jedna wartość, średni i krótki druga), znaczniki bajtów i parzystość (PRTY). Gotowe bajty są składane w MYCH i obsługiwane w $FA60, gdzie blok nagłówka lub danych jest zapisywany, porównywany (VERIFY) lub liczony, niezgodność jest wpisywana do tablicy błędów pod $0100 w pierwszym przebiegu i poprawiana z niej w drugim, a suma kontrolna jest sprawdzana ($20 w STATUS przy błędzie). Na końcu przywraca zwykłe IRQ ($FC93).
 
 @ kernal FB8E-FB96 - code
-en Set the working pointer SAL ($AC) to the start address of the block, STAL ($C1).
-pl Ustawia wskaźnik roboczy SAL ($AC) na adres początku bloku, STAL ($C1).
+en Sets the working pointer SAL ($AC/$AD) to the start address of the block, STAL ($C1/$C2). Called before a block is written or read, and by SAVE for the serial bus before it sends the data.
+pl Ustawia wskaźnik roboczy SAL ($AC/$AD) na adres początku bloku, STAL ($C1/$C2). Wołane przed zapisem lub odczytem bloku oraz przez SAVE dla magistrali szeregowej przed wysłaniem danych.
 
 @ kernal FB97-FBA5 - code
 en Prepare the bit state of the tape interrupts: sets the bit counter TSFCNT to 8 and clears TBTCNT, BITC1, PRTY and RINONE.
@@ -852,8 +852,8 @@ en The same with the length $B0 (a long half-wave): the entry that the byte mark
 pl To samo z długością $B0 (długa połowa fali): wejście używane przez znacznik bajtu; ładuje A wartością $B0 i przechodzi do $FBAF.
 
 @ kernal FBAF-FBB0 - code
-en Load timer B of CIA 1 with A (low) and zero (high) and go on at $FBB1.
-pl Ładuje timer B układu CIA 1 wartością A (młodszy) i zerem (starszy) i przechodzi do $FBB1.
+en Loads timer B of CIA 1 with A as the low byte and zero as the high byte (X = 0), then falls into $FBB1, which starts it and toggles the cassette write line. Used by the tape write interrupt for the pulse lengths.
+pl Ładuje timer B CIA 1 z A jako młodszym bajtem i zerem jako starszym (X = 0), po czym przechodzi w $FBB1, które go uruchamia i przełącza linię zapisu kasety. Używane przez przerwanie zapisu taśmy do długości impulsów.
 
 @ kernal FBB1-FBCC - code
 en Load timer B of CIA 1 with A (low) and X (high), read CIAICR to clear a pending interrupt, start the timer and toggle bit 3 of R6510, the write line of the cassette. Z is set when the line is low afterwards.
@@ -876,16 +876,16 @@ en Set the IRQ vector CINV from the table of tape vectors at $FD9B; X, from 8 to
 pl Ustawia wektor IRQ CINV z tablicy wektorów taśmy pod $FD9B; X, od 8 do $0E, to przesunięcie wektora.
 
 @ kernal FCCA-FCD0 - code
-en Switch the cassette motor off.
-pl Wyłączenie silnika magnetofonu.
+en Switches the cassette motor off: it sets bit 5 of the processor port R6510 ($01), which turns the motor relay off. Called when a tape read or write ends and by the tape interrupt exits.
+pl Wyłącza silnik kasety: ustawia bit 5 portu procesora R6510 ($01), co wyłącza przekaźnik silnika. Wołane przy końcu odczytu lub zapisu taśmy i przez wyjścia przerwania taśmy.
 
 @ kernal FCD1-FCDA - code
 en Compare the working pointer SAL ($AC) with the end address EAL ($AE): the carry is set when it has reached it.
 pl Porównanie wskaźnika roboczego SAL ($AC) z adresem końcowym EAL ($AE): przeniesienie ustawione, gdy go osiągnął.
 
 @ kernal FCDB-FCE1 - code
-en Add one to the working pointer SAL ($AC).
-pl Zwiększenie wskaźnika roboczego SAL ($AC) o jeden.
+en Adds one to the working pointer SAL ($AC/$AD), carrying into the high byte. Called by SAVE and the tape routines to step to the next byte of a block.
+pl Dodaje jeden do wskaźnika roboczego SAL ($AC/$AD) z przeniesieniem do starszego bajtu. Wołane przez SAVE i procedury taśmy, by przejść do następnego bajtu bloku.
 
 @ kernal FCE2-FCEE - code
 en The RESET entry (the hardware reset vector at $FFFC points here): set up the stack, the interrupt flag and decimal mode, then run the initialisation.
@@ -924,8 +924,8 @@ en The four IRQ vectors of the tape: $FC6A (write the leader), $FBCD (write the 
 pl Cztery wektory IRQ magnetofonu: $FC6A (zapis sygnału wstępnego), $FBCD (zapis danych), $EA31 (znów zwykłe IRQ) i $F92C (odczyt). Procedura pod $FCBD kopiuje jeden z nich do CINV ($0314); wybiera go X, od 8 do $0E.
 
 @ kernal FDA3-FDDC - code
-en IOINIT: initialise the CIAs, the SID and the IRQ timer. The jump table entry is at $FF84.
-pl IOINIT: inicjalizacja CIA, SID i timera IRQ. Pozycja tablicy skoków jest pod $FF84.
+en IOINIT: initialises the input/output chips. It disables all interrupts of both CIAs, sets the CIA control registers, makes port B of both CIAs an input and port A of CIA 1 an output, sets the SID volume to zero, sets the serial bus lines and the memory configuration port (R6510 = $E7, direction $2F, the BASIC and KERNAL ROMs and the I/O area switched in), and falls into $FDDD which sets and starts the IRQ timer for the 50 or 60 Hz frame rate. Jump table entry $FF84.
+pl IOINIT: inicjuje układy wejścia-wyjścia. Wyłącza wszystkie przerwania obu CIA, ustawia rejestry sterujące CIA, czyni port B obu CIA wejściem, a port A CIA 1 wyjściem, ustawia głośność SID na zero, ustawia linie magistrali szeregowej i port konfiguracji pamięci (R6510 = $E7, kierunek $2F, włączone ROM-y BASIC i KERNAL oraz obszar I/O) i przechodzi w $FDDD, które ustawia i uruchamia timer IRQ dla częstotliwości 50 lub 60 Hz. Wpis tablicy skoków $FF84.
 
 @ kernal FDDD-FDF8 - code
 en Set the timer of the IRQ for the PAL or NTSC frame rate, from the flag TVSFLG ($02A6).
@@ -940,32 +940,32 @@ en SETLFS: set the logical file (A), device (X) and secondary address (Y). The j
 pl SETLFS: ustawienie pliku logicznego (A), urządzenia (X) i adresu wtórnego (Y). Pozycja tablicy skoków jest pod $FFBA.
 
 @ kernal FE07-FE17 - code
-en READST: return the I/O status byte in A. The jump table entry is at $FFB7.
-pl READST: zwrócenie bajtu stanu we/wy w A. Pozycja tablicy skoków jest pod $FFB7.
+en READST: returns the I/O status. Out: A = STATUS ($90) for the serial bus and the tape. For the RS-232 device (device 2) it returns RSSTAT ($0297) and clears it, so a status is seen only once. Jump table entry $FFB7.
+pl READST: zwraca status wejścia-wyjścia. Wyjście: A = STATUS ($90) dla magistrali szeregowej i taśmy. Dla urządzenia RS-232 (urządzenie 2) zwraca RSSTAT ($0297) i zeruje go, więc status jest widoczny tylko raz. Wpis tablicy skoków $FFB7.
 
 @ kernal FE18-FE1B - code
 en SETMSG: set the message flag from A (bit 7 control messages, bit 6 error messages). The jump table entry is at $FF90.
 pl SETMSG: ustawienie znacznika komunikatów z A (bit 7 komunikaty sterujące, bit 6 komunikaty o błędach). Pozycja tablicy skoków jest pod $FF90.
 
 @ kernal FE1C-FE20 - code
-en Set bits of the I/O status STATUS ($90) from A.
-pl Ustawienie bitów stanu we/wy STATUS ($90) według A.
+en Sets bits of the I/O status: ORs A into STATUS ($90). Called by the serial bus, tape and load routines to report time-outs, end of file, device errors and verify errors.
+pl Ustawia bity statusu wejścia-wyjścia: dodaje A przez OR do STATUS ($90). Wołane przez procedury magistrali szeregowej, taśmy i ładowania, by zgłosić przekroczenia czasu, koniec pliku, błędy urządzenia i błędy weryfikacji.
 
 @ kernal FE21-FE24 - code
-en SETTMO: set the serial bus timeout flag from A. The jump table entry is at $FFA2.
-pl SETTMO: ustawienie znacznika przekroczenia czasu magistrali szeregowej z A. Pozycja tablicy skoków jest pod $FFA2.
+en SETTMO: sets the serial bus timeout flag TIMOUT ($0285) from A; bit 7 disables the timeout. Intended for IEEE cards; the C64 serial routines do not look at it. Jump table entry $FFA2.
+pl SETTMO: ustawia znacznik przekroczenia czasu magistrali szeregowej TIMOUT ($0285) z A; bit 7 wyłącza przekroczenie czasu. Przeznaczone dla kart IEEE; procedury szeregowe C64 go nie sprawdzają. Wpis tablicy skoków $FFA2.
 
 @ kernal FE25-FE26 - code
 en MEMTOP: carry set reads the top of memory into X and Y, carry clear sets it. The jump table entry is at $FF99.
 pl MEMTOP: przeniesienie ustawione odczytuje szczyt pamięci do X i Y, wyzerowane go ustawia. Pozycja tablicy skoków jest pod $FF99.
 
 @ kernal FE27-FE2C - code
-en Internal routine of the KERNAL ROM chip, 6 bytes, after $FE25. Reads MEMSIZ. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 6 bajtów, za $FE25. Czyta MEMSIZ. Przechodzi dalej do następnej procedury.
+en Reads the top of memory: X/Y = MEMSIZ ($0283/$0284), low byte in X. It is the read half of MEMTOP and is also used when the RS-232 buffers are taken from the top of memory.
+pl Czyta szczyt pamięci: X/Y = MEMSIZ ($0283/$0284), młodszy bajt w X. To połowa MEMTOP do odczytu, używana też, gdy bufory RS-232 są brane ze szczytu pamięci.
 
 @ kernal FE2D-FE33 - code
-en Internal routine of the KERNAL ROM chip, 7 bytes, after $FE25. Writes MEMSIZ. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 7 bajtów, za $FE25. Zapisuje MEMSIZ. Wraca przez RTS.
+en Sets the top of memory: stores X/Y in MEMSIZ ($0283/$0284). It is the write half of MEMTOP (carry clear) and is called by RAMTAS and by the RS-232 buffer code through $F47D.
+pl Ustawia szczyt pamięci: zapisuje X/Y w MEMSIZ ($0283/$0284). To połowa MEMTOP do zapisu (carry wyzerowany), wołana przez RAMTAS i kod buforów RS-232 przez $F47D.
 
 @ kernal FE34-FE42 - code
 en MEMBOT: carry set reads the bottom of memory into X and Y, carry clear sets it. The jump table entry is at $FF9C.
@@ -976,40 +976,40 @@ en The NMI entry (the hardware NMI vector at $FFFA points here): it jumps throug
 pl Wejście NMI (wskazuje je wektor sprzętowy pod $FFFA): skacze przez wektor NMINV ($0318); domyślny kod obsługuje klawisz RESTORE i RS-232.
 
 @ kernal FE47-FE65 - code
-en Internal routine of the KERNAL ROM chip, 31 bytes, after $FE43. Calls $FD02, $F6BC, STOP. Reads CI2ICR ($DD0D). Writes CI2ICR ($DD0D). Jumps to ($8002).
-pl Procedura wewnętrzna układu ROM KERNAL-a, 31 bajtów, za $FE43. Wywołuje $FD02, $F6BC, STOP. Czyta CI2ICR ($DD0D). Zapisuje CI2ICR ($DD0D). Skacze do ($8002).
+en The default NMI handler (the vector NMINV, $0318, points here), entered for the RESTORE key and for RS-232 interrupts. It saves the registers, disables the CIA 2 interrupts and reads which fired. If the source is the CIA 2 (bit 7) it goes on to the RS-232 code at $FE72. Otherwise (RESTORE) it jumps through ($8002) when a cartridge signature CBM80 is present, else tests the STOP key; with STOP down it falls into $FE66, the warm start, and without STOP it goes to the RS-232 exit.
+pl Domyślna obsługa NMI (wektor NMINV, $0318, wskazuje tutaj), wchodzi przy klawiszu RESTORE i przerwaniach RS-232. Zachowuje rejestry, wyłącza przerwania CIA 2 i czyta, które zadziałało. Jeśli źródłem jest CIA 2 (bit 7), idzie do kodu RS-232 w $FE72. W przeciwnym razie (RESTORE) skacze przez ($8002), gdy jest sygnatura cartridge'a CBM80, a jeśli nie, testuje klawisz STOP; przy wciśniętym STOP przechodzi w $FE66, czyli gorący start, a bez STOP idzie do wyjścia RS-232.
 
 @ kernal FE66-FE71 - code
 en The default BRK handler and the warm start: restore the vectors, initialise the I/O and the screen editor and jump through the warm start vector at $A002. RUN/STOP with RESTORE ends here.
 pl Domyślna obsługa BRK i gorący start: przywrócenie wektorów, inicjalizacja we/wy i edytora ekranowego oraz skok przez wektor gorącego startu pod $A002. Tu kończy się RUN/STOP z RESTORE.
 
 @ kernal FE72-FEBB - code
-en The RS-232 part of the NMI: receive a bit and start the next transmit bit.
-pl Część RS-232 przerwania NMI: odbiór bitu i rozpoczęcie wysyłania następnego bitu.
+en The RS-232 part of the NMI. It looks at the CIA 2 interrupt flags masked with ENABL: the transmit timer (bit 0) sets the next TXD bit from NXTBIT, restores the interrupt mask and, if a receive source also fired, runs the receive handlers $FED6 (timer B, one bit) or $FF07 (start bit flag) and then the transmit routine at $EEBB; with no transmit event it runs only the receive handlers. At the end it sets CI2ICR from ENABL again and falls into the exit at $FEBC.
+pl Część RS-232 obsługi NMI. Patrzy na flagi przerwań CIA 2 zamaskowane przez ENABL: timer nadawczy (bit 0) ustawia następny bit TXD z NXTBIT, odtwarza maskę przerwań i, jeśli zadziałało też źródło odbioru, uruchamia procedury odbioru $FED6 (timer B, jeden bit) lub $FF07 (flaga bitu startu), a potem procedurę nadawania w $EEBB; bez zdarzenia nadawczego uruchamia tylko procedury odbioru. Na końcu znów ustawia CI2ICR z ENABL i przechodzi w wyjście w $FEBC.
 
 @ kernal FEBC-FEC1 - code
-en The exit of the NMI routine: pull Y, X and A and RTI.
-pl Wyjście procedury NMI: pobranie Y, X i A oraz RTI.
+en The common exit of the NMI and of the tape interrupt handlers: it pulls Y, X and A from the stack and returns with RTI.
+pl Wspólne wyjście obsługi NMI i procedur przerwań taśmy: zdejmuje ze stosu Y, X i A i wraca przez RTI.
 
 @ kernal FEC2-FED5 - table
-en The NTSC table of the timer values of the RS-232 baud rates (ten rates, two bytes each).
-pl Tablica NTSC wartości timera dla szybkości RS-232 (dziesięć szybkości po dwa bajty).
+en The NTSC table of the RS-232 baud rate timer values (the rates 1 to 10, two bytes each; the PAL table is at $E4EC): 50, 75, 110, 134.5, 150, 300, 600, 1200, 1800 and 2400 baud. Each value is about half the bit time in cycles, less a fixed correction. Indexed by the baud rate bits of the control register.
+pl Tablica NTSC wartości timera prędkości RS-232 (prędkości od 1 do 10, po dwa bajty; tablica PAL jest pod $E4EC): 50, 75, 110, 134,5, 150, 300, 600, 1200, 1800 i 2400 bodów. Każda wartość to około połowa czasu bitu w cyklach, pomniejszona o stałą korektę. Indeksowana bitami prędkości rejestru sterującego.
 
 @ kernal FED6-FF06 - code
-en RS-232 NMI: sample the receive line and set the timer for the next bit.
-pl NMI RS-232: próbkowanie linii odbiorczej i ustawienie timera na następny bit.
+en The RS-232 receive timer handler (timer B of CIA 2 ran out, one bit time has passed). It samples the receive line into INBIT, reloads timer B with the bit time (BAUDOF plus the time that remains, less the cycles of the routine), restarts it and jumps to $EF59, which shifts the bit into the received byte. Called from the NMI code.
+pl Obsługa timera odbioru RS-232 (timer B CIA 2 się skończył, minął czas jednego bitu). Próbkuje linię odbioru do INBIT, ładuje timer B ponownie czasem bitu (BAUDOF plus czas, który pozostał, minus cykle procedury), uruchamia go i skacze do $EF59, które wsuwa bit do odbieranego bajtu. Wołana z kodu NMI.
 
 @ kernal FF07-FF2D - code
-en RS-232: set the baud rate timers from the non-standard rate M51AJB ($0295).
-pl RS-232: ustawienie timerów szybkości z niestandardowej szybkości M51AJB ($0295).
+en The RS-232 start bit handler (the FLAG interrupt: the falling edge of the receive line). It loads timer B of CIA 2 with M51AJB, which is half a bit time, so that the first sample is taken in the middle of the start bit, starts it, switches the interrupt mask from the flag to timer B (ENABL XOR $12), parks the timer at $FFFF and sets the bit counter BITC1 from BITNUM.
+pl Obsługa bitu startu RS-232 (przerwanie FLAG: opadające zbocze linii odbioru). Ładuje timer B CIA 2 wartością M51AJB, czyli połową czasu bitu, żeby pierwsza próbka przypadła w środku bitu startu, uruchamia go, przełącza maskę przerwań z flagi na timer B (ENABL XOR $12), parkuje timer na $FFFF i ustawia licznik bitów BITC1 z BITNUM.
 
 @ kernal FF2E-FF42 - code
-en Internal routine of the KERNAL ROM chip, 21 bytes, after $FF07. Reads M51AJB. Writes BAUDOF. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 21 bajtów, za $FF07. Czyta M51AJB. Zapisuje BAUDOF. Wraca przez RTS.
+en Computes BAUDOF ($0299/$029A), the full bit time of the RS-232 for the receive handler. In: A = the low byte of the half bit time M51AJB doubled (the caller does ASL A). It doubles the high byte with the carry and adds 200 for the cycles lost in the interrupt, so BAUDOF = 2 * M51AJB + 200. Called when an RS-232 file is opened.
+pl Liczy BAUDOF ($0299/$029A), pełny czas bitu RS-232 dla obsługi odbioru. Wejście: A = młodszy bajt połowy czasu bitu M51AJB pomnożony przez dwa (wołający robi ASL A). Podwaja starszy bajt z przeniesieniem i dodaje 200 na cykle tracone w przerwaniu, więc BAUDOF = 2 * M51AJB + 200. Wołane przy otwieraniu pliku RS-232.
 
 @ kernal FF43-FF47 - code
-en Internal routine of the KERNAL ROM chip, 5 bytes, after $FF07. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 5 bajtów, za $FF07. Przechodzi dalej do następnej procedury.
+en Fakes an interrupt entry for the tape code: it copies the processor status, clears the break bit ($10) and pushes the result, so that the following IRQ entry at $FF48 sees an interrupt, not a BRK. Entered by a jump from the tape routine at $F8E2, which wants the interrupt vector to run as if an interrupt had happened.
+pl Udaje wejście w przerwanie dla kodu taśmy: kopiuje status procesora, zeruje bit break ($10) i odkłada wynik na stos, żeby następujące wejście IRQ w $FF48 widziało przerwanie, a nie BRK. Wchodzi się tu skokiem z procedury taśmy w $F8E2, która chce uruchomić wektor przerwania tak, jakby przerwanie nastąpiło.
 
 @ kernal FF48-FF5A - code
 en The IRQ and BRK entry (the hardware IRQ vector at $FFFE points here): save A, X and Y, tell BRK from IRQ and jump through CINV ($0314) or CBINV ($0316).
@@ -1020,28 +1020,28 @@ en CINT: initialise the screen editor and the VIC-II, wait for the raster and se
 pl CINT: inicjalizacja edytora ekranowego i VIC-II, czekanie na raster i ustawienie znacznika PAL lub NTSC. Pozycja tablicy skoków jest pod $FF81.
 
 @ kernal FF6E-FF7F - code
-en Enable the timer A interrupt of the CIA 1 again (the IRQ source).
-pl Ponowne włączenie przerwania timera A układu CIA 1 (źródła IRQ).
+en Restarts the timer A interrupt of CIA 1 that drives the IRQ: it enables the timer A interrupt (CIAICR = $81), starts the timer with a forced load keeping the 50/60 Hz bit of the control register, and goes on to $EE8E, which sets the serial bus CLK line low. Called at the end of $FDDD, that is by IOINIT.
+pl Ponownie uruchamia przerwanie timera A CIA 1, które napędza IRQ: włącza przerwanie timera A (CIAICR = $81), uruchamia timer z wymuszonym załadowaniem, zachowując bit 50/60 Hz rejestru sterującego, i idzie dalej do $EE8E, które ściąga linię CLK magistrali szeregowej. Wołane na końcu $FDDD, czyli przez IOINIT.
 
 @ kernal FF80 - data
-en The KERNAL version byte: $03 in the common revision 3 ROM.
-pl Bajt wersji KERNAL-a: $03 w popularnym ROM-ie rewizji 3.
+en The KERNAL version byte, $03 in the common revision 3 ROM (older ROMs have $00 or $03 as well, the byte is just a label). A program can read it to tell the ROM revisions apart. No code uses it.
+pl Bajt wersji KERNAL-a, $03 w popularnym ROM-ie rewizji 3 (starsze ROM-y mają $00 lub też $03, bajt jest tylko etykietą). Program może go odczytać, by odróżnić rewizje ROM-u. Żaden kod go nie używa.
 
 @ kernal FF81-FF83 CINT jmp
-en Initialise the screen editor and the VIC-II registers; clears the screen. Implemented at $FF5B.
-pl Inicjalizacja edytora ekranowego i rejestrów VIC-II; czyści ekran. Zaimplementowane pod $FF5B.
+en CINT: initialises the screen editor and the VIC-II registers and clears the screen. It detects PAL or NTSC from the raster counter and the VIC-II interrupt flag, stores it in TVSFLG, and sets the IRQ timer. Implemented at $FF5B. No input; all registers change. Called from the reset code.
+pl CINT: inicjuje edytor ekranu i rejestry VIC-II oraz czyści ekran. Rozpoznaje PAL lub NTSC z licznika rastra i flagi przerwania VIC-II, zapisuje to w TVSFLG oraz ustawia timer IRQ. Zaimplementowane w $FF5B. Brak wejścia; wszystkie rejestry się zmieniają. Wołane z kodu resetu.
 
 @ kernal FF84-FF86 IOINIT jmp
-en Initialise the I/O devices: the CIAs, the SID and the IRQ timer. Implemented at $FDA3.
-pl Inicjalizacja urządzeń we/wy: CIA, SID i timera IRQ. Zaimplementowane pod $FDA3.
+en IOINIT: initialises the I/O devices: both CIAs, the SID volume, the serial bus lines and the memory port, and starts the IRQ timer. Implemented at $FDA3. No input; all registers change. Called from the reset code and from the warm start.
+pl IOINIT: inicjuje urządzenia wejścia-wyjścia: oba CIA, głośność SID, linie magistrali szeregowej i port pamięci, oraz uruchamia timer IRQ. Zaimplementowane w $FDA3. Brak wejścia; wszystkie rejestry się zmieniają. Wołane z kodu resetu i z gorącego startu.
 
 @ kernal FF87-FF89 RAMTAS jmp
 en Test the RAM, clear the zero page and $0200-$02FF, set the tape buffer and the screen. Implemented at $FD50.
 pl Test RAM, wyczyszczenie strony zerowej i $0200-$02FF, ustawienie bufora taśmy i ekranu. Zaimplementowane pod $FD50.
 
 @ kernal FF8A-FF8C RESTOR jmp
-en Restore the default I/O vectors ($0314-$0333). Implemented at $FD15.
-pl Przywrócenie domyślnych wektorów we/wy ($0314-$0333). Zaimplementowane pod $FD15.
+en RESTOR: restores the default I/O vectors ($0314 to $0333, sixteen addresses) from the table at $FD30. It is VECTOR with the carry clear and X/Y pointing at that table. Implemented at $FD15. Registers X, Y and A change.
+pl RESTOR: przywraca domyślne wektory wejścia-wyjścia ($0314 do $0333, szesnaście adresów) z tablicy pod $FD30. To VECTOR z carry wyzerowanym i X/Y wskazującymi tę tablicę. Zaimplementowane w $FD15. Rejestry X, Y i A się zmieniają.
 
 @ kernal FF8D-FF8F VECTOR jmp
 en Carry set: copy the vectors to the 32-byte area at X (low) and Y (high). Carry clear: set the vectors from there. Implemented at $FD1A.
@@ -1052,12 +1052,12 @@ en Control the KERNAL messages: bit 7 of A enables the control messages (SEARCHI
 pl Sterowanie komunikatami KERNAL-a: bit 7 w A włącza komunikaty sterujące (SEARCHING, LOADING ...), bit 6 komunikaty o błędach. Zaimplementowane pod $FE18.
 
 @ kernal FF93-FF95 SECOND jmp
-en Send a secondary address (A) to a device that was told to listen. Implemented at $EDB9.
-pl Wysłanie adresu wtórnego (A) do urządzenia, które dostało polecenie nasłuchiwania. Zaimplementowane pod $EDB9.
+en SECOND: sends a secondary address to a device that was told to listen. In: A = the secondary address with $60 added. Call it after LISTEN. Implemented at $EDB9. On a bus error the status (READST) is set.
+pl SECOND: wysyła adres wtórny do urządzenia, które dostało rozkaz słuchania. Wejście: A = adres wtórny z dodanym $60. Wołać po LISTEN. Zaimplementowane w $EDB9. Przy błędzie magistrali ustawiany jest status (READST).
 
 @ kernal FF96-FF98 TKSA jmp
-en Send a secondary address (A) to a device that was told to talk. Implemented at $EDC7.
-pl Wysłanie adresu wtórnego (A) do urządzenia, które dostało polecenie nadawania. Zaimplementowane pod $EDC7.
+en TKSA: sends a secondary address to a device that was told to talk and turns the bus around. In: A = the secondary address with $60 added. Call it after TALK. Implemented at $EDC7. On a bus error the status (READST) is set.
+pl TKSA: wysyła adres wtórny do urządzenia, które dostało rozkaz mówienia, i odwraca kierunek magistrali. Wejście: A = adres wtórny z dodanym $60. Wołać po TALK. Zaimplementowane w $EDC7. Przy błędzie magistrali ustawiany jest status (READST).
 
 @ kernal FF99-FF9B MEMTOP jmp
 en Carry set: read the top of memory into X (low) and Y (high). Carry clear: set it from them. Implemented at $FE25.
@@ -1072,36 +1072,36 @@ en Scan the keyboard and put the key found in the keyboard buffer. The IRQ routi
 pl Skanowanie klawiatury i odłożenie znalezionego klawisza w buforze klawiatury. Wywołuje je procedura IRQ. Zaimplementowane pod $EA87.
 
 @ kernal FFA2-FFA4 SETTMO jmp
-en Set the serial bus timeout flag from A (bit 7). Implemented at $FE21.
-pl Ustawienie znacznika przekroczenia czasu magistrali szeregowej z A (bit 7). Zaimplementowane pod $FE21.
+en SETTMO: sets the serial bus timeout flag from A (bit 7 disables the timeout). It has no effect on the C64 serial routines, which use fixed timeouts. Implemented at $FE21.
+pl SETTMO: ustawia znacznik przekroczenia czasu magistrali szeregowej z A (bit 7 wyłącza przekroczenie czasu). Nie wpływa na procedury szeregowe C64, które używają stałych czasów. Zaimplementowane w $FE21.
 
 @ kernal FFA5-FFA7 ACPTR jmp
-en Read a byte from the serial bus into A. Implemented at $EE13.
-pl Odczyt bajtu z magistrali szeregowej do A. Zaimplementowane pod $EE13.
+en ACPTR: reads a byte from the serial bus after TALK and TKSA. Out: A = the byte; the status (READST) shows end of file (bit 6) or a timeout (bit 1). Interrupts are off during the transfer. Implemented at $EE13.
+pl ACPTR: czyta bajt z magistrali szeregowej po TALK i TKSA. Wyjście: A = bajt; status (READST) pokazuje koniec pliku (bit 6) lub przekroczenie czasu (bit 1). W trakcie transferu przerwania są wyłączone. Zaimplementowane w $EE13.
 
 @ kernal FFA8-FFAA CIOUT jmp
-en Send the byte in A to the serial bus. Implemented at $EDDD.
-pl Wysłanie bajtu z A na magistralę szeregową. Zaimplementowane pod $EDDD.
+en CIOUT: sends a byte to the serial bus after LISTEN and SECOND. In: A = the byte. The byte is buffered and sent with the next call or by UNLSN, so the last byte carries the end-of-file flag. Implemented at $EDDD.
+pl CIOUT: wysyła bajt na magistralę szeregową po LISTEN i SECOND. Wejście: A = bajt. Bajt jest buforowany i wysyłany przy następnym wywołaniu lub przez UNLSN, więc ostatni bajt niesie znacznik końca pliku. Zaimplementowane w $EDDD.
 
 @ kernal FFAB-FFAD UNTLK jmp
-en Tell the device that talks to stop. Implemented at $EDEF.
-pl Polecenie zakończenia nadawania dla urządzenia. Zaimplementowane pod $EDEF.
+en UNTLK: tells the device that is talking to stop, by sending $5F under ATN, and releases the bus. Call it after the last ACPTR. Implemented at $EDEF.
+pl UNTLK: każe mówiącemu urządzeniu przestać, wysyłając $5F przy ATN, i zwalnia magistralę. Wołać po ostatnim ACPTR. Zaimplementowane w $EDEF.
 
 @ kernal FFAE-FFB0 UNLSN jmp
-en Tell the devices that listen to stop. Implemented at $EDFE.
-pl Polecenie zakończenia nasłuchiwania dla urządzeń. Zaimplementowane pod $EDFE.
+en UNLSN: tells all listening devices to stop, by sending $3F under ATN after the last buffered byte (sent with the end-of-file flag), and releases the bus. Call it after the last CIOUT. Implemented at $EDFE.
+pl UNLSN: każe wszystkim słuchającym urządzeniom przestać, wysyłając $3F przy ATN po ostatnim zbuforowanym bajcie (wysyłanym ze znacznikiem końca pliku), i zwalnia magistralę. Wołać po ostatnim CIOUT. Zaimplementowane w $EDFE.
 
 @ kernal FFB1-FFB3 LISTEN jmp
-en Tell the device in A (the device number) to listen. Implemented at $ED0C.
-pl Polecenie nasłuchiwania dla urządzenia z A (numer urządzenia). Zaimplementowane pod $ED0C.
+en LISTEN: commands a device on the serial bus to listen. In: A = the device number (4 to 30; the routine adds $20 and sends it under ATN). Follow it with SECOND, then CIOUT for each byte and UNLSN. Implemented at $ED0C.
+pl LISTEN: rozkazuje urządzeniu na magistrali szeregowej słuchać. Wejście: A = numer urządzenia (4 do 30; procedura dodaje $20 i wysyła przy ATN). Potem SECOND, CIOUT dla każdego bajtu i UNLSN. Zaimplementowane w $ED0C.
 
 @ kernal FFB4-FFB6 TALK jmp
-en Tell the device in A (the device number) to talk. Implemented at $ED09.
-pl Polecenie nadawania dla urządzenia z A (numer urządzenia). Zaimplementowane pod $ED09.
+en TALK: commands a device on the serial bus to talk. In: A = the device number (4 to 30; the routine adds $40 and sends it under ATN). Follow it with TKSA, then ACPTR for each byte and UNTLK. Implemented at $ED09.
+pl TALK: rozkazuje urządzeniu na magistrali szeregowej mówić. Wejście: A = numer urządzenia (4 do 30; procedura dodaje $40 i wysyła przy ATN). Potem TKSA, ACPTR dla każdego bajtu i UNTLK. Zaimplementowane w $ED09.
 
 @ kernal FFB7-FFB9 READST jmp
-en Return the I/O status byte in A. Implemented at $FE07.
-pl Zwrócenie bajtu stanu we/wy w A. Zaimplementowane pod $FE07.
+en READST: returns the I/O status in A: bit 0 write timeout, bit 1 read timeout, bit 4 verify error, bit 6 end of file, bit 7 device not present (for the RS-232 device the RS-232 status instead, which is cleared by the read). Implemented at $FE07.
+pl READST: zwraca status wejścia-wyjścia w A: bit 0 przekroczenie czasu zapisu, bit 1 przekroczenie czasu odczytu, bit 4 błąd weryfikacji, bit 6 koniec pliku, bit 7 brak urządzenia (dla urządzenia RS-232 zamiast tego status RS-232, zerowany przy odczycie). Zaimplementowane w $FE07.
 
 @ kernal FFBA-FFBC SETLFS jmp
 en Set the logical file number (A), the device number (X) and the secondary address (Y) for OPEN, LOAD and SAVE. Implemented at $FE00.
@@ -1116,24 +1116,24 @@ en Open a logical file (after SETLFS and SETNAM). On an error the carry is set a
 pl Otwarcie pliku logicznego (po SETLFS i SETNAM). Przy błędzie przeniesienie jest ustawione, a A zawiera numer błędu. Skacze przez wektor IOPEN ($031A).
 
 @ kernal FFC3-FFC5 CLOSE jmp
-en Close the logical file in A. Jumps through the vector ICLOSE ($031C).
-pl Zamknięcie pliku logicznego z A. Skacze przez wektor ICLOSE ($031C).
+en CLOSE: closes a logical file. In: A = the logical file number. Carry set on an error. It removes the file from the tables and, depending on the device, finishes the file on it (UNLISTEN with the close command, the last tape block, the RS-232 buffers). Jumps through the vector ICLOSE ($031C).
+pl CLOSE: zamyka plik logiczny. Wejście: A = numer pliku logicznego. Carry ustawiony przy błędzie. Usuwa plik z tablic i, zależnie od urządzenia, kończy plik na nim (UNLISTEN z rozkazem zamknięcia, ostatni blok taśmy, bufory RS-232). Skacze przez wektor ICLOSE ($031C).
 
 @ kernal FFC6-FFC8 CHKIN jmp
-en Make the logical file in X the input channel. Jumps through the vector ICHKIN ($031E).
-pl Ustawienie pliku logicznego z X jako kanału wejściowego. Skacze przez wektor ICHKIN ($031E).
+en CHKIN: makes an open logical file the input channel for CHRIN and GETIN. In: X = the logical file number. Carry set and A = the error number when the file is not open or cannot be read. For a serial bus device it sends TALK and the secondary address. Jumps through the vector ICHKIN ($031E).
+pl CHKIN: czyni otwarty plik logiczny kanałem wejścia dla CHRIN i GETIN. Wejście: X = numer pliku logicznego. Carry ustawiony i A = numer błędu, gdy plik nie jest otwarty lub nie można go czytać. Dla urządzenia na magistrali szeregowej wysyła TALK i adres wtórny. Skacze przez wektor ICHKIN ($031E).
 
 @ kernal FFC9-FFCB CHKOUT jmp
-en Make the logical file in X the output channel. Jumps through the vector ICKOUT ($0320).
-pl Ustawienie pliku logicznego z X jako kanału wyjściowego. Skacze przez wektor ICKOUT ($0320).
+en CHKOUT: makes an open logical file the output channel for CHROUT. In: X = the logical file number. Carry set and A = the error number when the file is not open or cannot be written. For a serial bus device it sends LISTEN and the secondary address. Jumps through the vector ICKOUT ($0320).
+pl CHKOUT: czyni otwarty plik logiczny kanałem wyjścia dla CHROUT. Wejście: X = numer pliku logicznego. Carry ustawiony i A = numer błędu, gdy plik nie jest otwarty lub nie można do niego pisać. Dla urządzenia na magistrali szeregowej wysyła LISTEN i adres wtórny. Skacze przez wektor ICKOUT ($0320).
 
 @ kernal FFCC-FFCE CLRCHN jmp
 en Reset the input and output channels to the keyboard and the screen. Jumps through the vector ICLRCH ($0322).
 pl Przywrócenie klawiatury i ekranu jako kanałów wejścia i wyjścia. Skacze przez wektor ICLRCH ($0322).
 
 @ kernal FFCF-FFD1 CHRIN jmp
-en Read a character from the input channel into A. Jumps through the vector IBASIN ($0324).
-pl Odczyt znaku z kanału wejściowego do A. Skacze przez wektor IBASIN ($0324).
+en CHRIN: reads a character from the input channel. Out: A = the character (carry set on an error). From the keyboard it waits for a line ended with RETURN and returns it one character per call; from the screen it reads the line under the cursor. Jumps through the vector IBASIN ($0324).
+pl CHRIN: czyta znak z kanału wejścia. Wyjście: A = znak (carry ustawiony przy błędzie). Z klawiatury czeka na wiersz zakończony RETURN i zwraca go po jednym znaku na wywołanie; z ekranu czyta wiersz pod kursorem. Skacze przez wektor IBASIN ($0324).
 
 @ kernal FFD2-FFD4 CHROUT jmp
 en Write the character in A (a PETSCII code) to the output channel, normally the screen. Jumps through the vector IBSOUT ($0326). The registers are kept.
@@ -1148,32 +1148,32 @@ en Save memory to a file: A is the zero page address of a pointer to the start, 
 pl Zapis pamięci do pliku: A to adres w stronie zerowej wskaźnika początku, X (młodszy) i Y (starszy) adres za ostatnim bajtem. Zaimplementowane pod $F5DD.
 
 @ kernal FFDB-FFDD SETTIM jmp
-en Set the jiffy clock from A (high), X (middle) and Y (low). Implemented at $F6E4.
-pl Ustawienie zegara jiffy z A (najstarszy), X (środkowy) i Y (najmłodszy). Zaimplementowane pod $F6E4.
+en SETTIM: sets the jiffy clock (1/60 s counter, 24 hours long). In: A = the high byte, X = the middle and Y = the low byte of the count. Interrupts are disabled for the update. Implemented at $F6E4.
+pl SETTIM: ustawia zegar jiffy (licznik 1/60 s, długości 24 godzin). Wejście: A = starszy, X = środkowy, Y = młodszy bajt licznika. W trakcie zmiany przerwania są wyłączone. Zaimplementowane w $F6E4.
 
 @ kernal FFDE-FFE0 RDTIM jmp
-en Read the jiffy clock into A (high), X (middle) and Y (low). Implemented at $F6DD.
-pl Odczyt zegara jiffy do A (najstarszy), X (środkowy) i Y (najmłodszy). Zaimplementowane pod $F6DD.
+en RDTIM: reads the jiffy clock. Out: A = the high byte, X = the middle and Y = the low byte of the count of 1/60 s. Interrupts are disabled while it reads so that the three bytes are consistent. Implemented at $F6DD.
+pl RDTIM: czyta zegar jiffy. Wyjście: A = starszy, X = środkowy i Y = młodszy bajt licznika 1/60 s. Przy odczycie przerwania są wyłączone, więc trzy bajty są spójne. Zaimplementowane w $F6DD.
 
 @ kernal FFE1-FFE3 STOP jmp
-en Test the STOP key: Z is set when it was pressed. Jumps through the vector ISTOP ($0328).
-pl Sprawdzenie klawisza STOP: Z ustawione, gdy był wciśnięty. Skacze przez wektor ISTOP ($0328).
+en STOP: tests the STOP key. Out: Z set when RUN/STOP was pressed; in that case it resets the channels (CLRCHN) and empties the keyboard queue. Jumps through the vector ISTOP ($0328), which points to $F6ED.
+pl STOP: testuje klawisz STOP. Wyjście: Z ustawione, gdy wciśnięto RUN/STOP; wtedy resetuje kanały (CLRCHN) i opróżnia kolejkę klawiatury. Skacze przez wektor ISTOP ($0328), który wskazuje $F6ED.
 
 @ kernal FFE4-FFE6 GETIN jmp
 en Get a character from the keyboard buffer (or the input device) into A; 0 means none. Jumps through the vector IGETIN ($032A).
 pl Pobranie znaku z bufora klawiatury (lub urządzenia wejściowego) do A; 0 oznacza brak. Skacze przez wektor IGETIN ($032A).
 
 @ kernal FFE7-FFE9 CLALL jmp
-en Close all files and reset the channels. Jumps through the vector ICLALL ($032C).
-pl Zamknięcie wszystkich plików i reset kanałów. Skacze przez wektor ICLALL ($032C).
+en CLALL: forgets all open files and resets the channels to the keyboard and the screen (CLRCHN). The files are not closed on the devices. Jumps through the vector ICLALL ($032C).
+pl CLALL: zapomina wszystkie otwarte pliki i resetuje kanały na klawiaturę i ekran (CLRCHN). Pliki nie są zamykane na urządzeniach. Skacze przez wektor ICLALL ($032C).
 
 @ kernal FFEA-FFEC UDTIM jmp
 en Advance the jiffy clock and test the STOP key; the IRQ routine calls it 60 times a second. Implemented at $F69B.
 pl Zwiększenie zegara jiffy i sprawdzenie klawisza STOP; procedura IRQ wywołuje je 60 razy na sekundę. Zaimplementowane pod $F69B.
 
 @ kernal FFED-FFEF SCREEN jmp
-en Return the screen size: X = 40 columns, Y = 25 rows. Implemented at $E505.
-pl Zwrócenie rozmiaru ekranu: X = 40 kolumn, Y = 25 wierszy. Zaimplementowane pod $E505.
+en SCREEN: returns the size of the screen. Out: X = 40 (columns), Y = 25 (rows). It does not change the screen. Implemented at $E505.
+pl SCREEN: zwraca rozmiar ekranu. Wyjście: X = 40 (kolumny), Y = 25 (wiersze). Nie zmienia ekranu. Zaimplementowane w $E505.
 
 @ kernal FFF0-FFF2 PLOT jmp
 en Carry set: read the cursor position (X = row, Y = column). Carry clear: set it. Implemented at $E50A.
@@ -1184,16 +1184,16 @@ en Return the base address of the CIA 1 ($DC00) in X (low) and Y (high). Impleme
 pl Zwrócenie adresu bazowego CIA 1 ($DC00) w X (młodszy) i Y (starszy). Zaimplementowane pod $E500.
 
 @ kernal FFF6-FFF9 - data
-en The four bytes RRBY, a signature.
-pl Cztery bajty RRBY, sygnatura.
+en Four ASCII bytes, RRBY, between the end of the jump table and the hardware vectors. No code reads or runs them; they look like a signature or padding of the ROM image.
+pl Cztery bajty ASCII, RRBY, między końcem tablicy skoków a wektorami sprzętowymi. Żaden kod ich nie czyta ani nie wykonuje; wyglądają na sygnaturę lub wypełnienie obrazu ROM-u.
 
 @ kernal FFFA-FFFB NMI vec
-en The hardware NMI vector. It points to the KERNAL's NMI routine at $FE43, which jumps through $0318.
-pl Sprzętowy wektor NMI. Wskazuje procedurę NMI KERNAL-a pod $FE43, która skacze przez $0318.
+en The hardware NMI vector ($FE43). The processor jumps here on a non-maskable interrupt (the RESTORE key and the RS-232 CIA 2 interrupts). The code at $FE43 disables interrupts and jumps through the RAM vector NMINV ($0318), whose default is $FE47.
+pl Sprzętowy wektor NMI ($FE43). Procesor skacze tu przy przerwaniu niemaskowalnym (klawisz RESTORE i przerwania RS-232 z CIA 2). Kod pod $FE43 wyłącza przerwania i skacze przez wektor w RAM-ie NMINV ($0318), którego domyślna wartość to $FE47.
 
 @ kernal FFFC-FFFD RESET vec
-en The hardware RESET vector. It points to the KERNAL's reset routine at $FCE2.
-pl Sprzętowy wektor RESET. Wskazuje procedurę resetu KERNAL-a pod $FCE2.
+en The hardware RESET vector ($FCE2). The processor jumps here on power-up and on a reset. The code at $FCE2 sets the stack and decimal mode, checks for a cartridge with the CBM80 signature (and starts it through ($8000)) and otherwise initialises the system and starts BASIC.
+pl Sprzętowy wektor RESET ($FCE2). Procesor skacze tu po włączeniu zasilania i przy resecie. Kod pod $FCE2 ustawia stos i tryb dziesiętny, sprawdza, czy jest cartridge z sygnaturą CBM80 (i uruchamia go przez ($8000)), a w przeciwnym razie inicjuje system i uruchamia BASIC.
 
 @ kernal FFFE-FFFF IRQ vec
 en The hardware IRQ and BRK vector. It points to the KERNAL's IRQ routine at $FF48, which jumps through $0314 (or $0316 for BRK).

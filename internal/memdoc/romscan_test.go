@@ -253,19 +253,6 @@ func TestEntriesEndOnInstructions(t *testing.T) {
 	}
 }
 
-// pendingText lists the address ranges of the ROM layers whose descriptions
-// are not yet written as functional prose. It is empty when the work is done.
-var pendingText = [][2]int{{0xEEB7, 0xFFFF}}
-
-func pending(e *Entry) bool {
-	for _, r := range pendingText {
-		if int(e.Lo) >= r[0] && int(e.Lo) <= r[1] {
-			return true
-		}
-	}
-	return false
-}
-
 // TestROMEntriesHaveFunctionalText: every entry of the BASIC and KERNAL ROM
 // layers has a text, in each language, of a few sentences. A bare name, a
 // list of the cells a routine touches and the text of the first generator
@@ -274,13 +261,12 @@ func TestROMEntriesHaveFunctionalText(t *testing.T) {
 	s := c64(t)
 	for _, l := range []Layer{LayerBASIC, LayerKERNAL} {
 		for _, e := range s.layers[l] {
-			if pending(e) {
-				continue
-			}
 			for i, lang := range Languages {
 				txt := e.text[i]
-				if strings.HasPrefix(txt, "Internal routine of the ") || strings.HasPrefix(txt, "Procedura wewnętrzna ROM-u") {
-					t.Errorf("%s: the %s text is the old list of touched cells", describe(e), lang)
+				for _, bad := range []string{"Internal routine of the ", "Entry of the routine", "Procedura wewnętrzna ROM-u", "Works through the pointers", "Runs on into the next routine"} {
+					if strings.Contains(txt, bad) {
+						t.Errorf("%s: the %s text is the old list of touched cells (%q)", describe(e), lang, bad)
+					}
 				}
 				if n := len(strings.Fields(txt)); n < 9 {
 					t.Errorf("%s: the %s text has %d words, a functional text needs at least 9", describe(e), lang, n)
