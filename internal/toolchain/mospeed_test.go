@@ -195,3 +195,34 @@ func TestBasicLinesLinear(t *testing.T) {
 		t.Error("line 10 missing")
 	}
 }
+
+func TestMoSpeedBlocks(t *testing.T) {
+	dbg := "1\t.$818\tPROGRAMSTART:\n2\t.$818\tJSR START\n3\t.$81b\tLINE_0:\n4\t.$81b\tLINE_10:\n5\t.$81b\tLDA #$01\n" +
+		"6\t.$81d\tLINE_20: STA $D020\r\n7\t.$820\tLINE_30:\n8\t.$820\tFORLOOP0:\n9\t.$820\tJMP LINE_10\n10\t.$823\tJSR END\n11\t.$826\tRTS\n12\t.$827\tSTART:\n13\t.$827\tNOP\n"
+	got := MoSpeedBlocks(ParseMoSpeedDbg([]byte(dbg)))
+	want := []MoSpeedBlock{{10, 0x81b, 0x81d}, {20, 0x81d, 0x820}, {30, 0x820, 0x827}}
+	if len(got) != len(want) {
+		t.Fatalf("%+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("block %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	// No labels, no blocks; a listing that ends inside the last block still closes it.
+	if b := MoSpeedBlocks(ParseMoSpeedDbg([]byte("1\t.$800\tNOP\n"))); b != nil {
+		t.Errorf("%+v", b)
+	}
+	b := MoSpeedBlocks([]MoSpeedEntry{{Addr: 0x800, Text: "LINE_5:"}, {Addr: 0x800, Text: "NOP"}})
+	if len(b) != 1 || b[0].End != 0x801 {
+		t.Errorf("%+v", b)
+	}
+	// A huge run after the last label is bounded.
+	es := []MoSpeedEntry{{Addr: 0x800, Text: "LINE_5:"}}
+	for i := 0; i < 20000; i++ {
+		es = append(es, MoSpeedEntry{Addr: 0x801 + i%1000, Text: "NOP"})
+	}
+	if b := MoSpeedBlocks(es); len(b) > 1 {
+		t.Errorf("%d blocks", len(b))
+	}
+}

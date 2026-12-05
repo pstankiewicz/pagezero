@@ -217,7 +217,7 @@ func TestParseMoSpeedDbg(t *testing.T) {
 		strings.Repeat("9\t.$800\t", 1) + strings.Repeat("x", 5000) + "\n" + // too long
 		"6\t$81b\tLDA #1\n"
 	got := ParseMoSpeedDbg([]byte(in))
-	if len(got) != 3 || got[0] != (MoSpeedEntry{0x818, "JSR START"}) || got[1].Addr != 0xffff || got[2].Addr != 0x81b {
+	if len(got) != 3 || got[0] != (MoSpeedEntry{Addr: 0x818, Text: "JSR START"}) || got[1].Addr != 0xffff || got[2].Addr != 0x81b {
 		t.Fatalf("%+v", got)
 	}
 	// A huge file is capped.
@@ -230,8 +230,8 @@ func TestParseMoSpeedDbg(t *testing.T) {
 func TestMoSpeedRowsTailStops(t *testing.T) {
 	// The program part ends at a runtime label even without an RTS.
 	es := []MoSpeedEntry{
-		{0x800, "LINE_10:"}, {0x800, "LDA #$01"}, {0x802, "FORLOOP0:"}, {0x802, "NOP"},
-		{0x803, "BASICSTART:"}, {0x803, "NOP"},
+		{Addr: 0x800, Text: "LINE_10:"}, {Addr: 0x800, Text: "LDA #$01"}, {Addr: 0x802, Text: "FORLOOP0:"}, {Addr: 0x802, Text: "NOP"},
+		{Addr: 0x803, Text: "BASICSTART:"}, {Addr: 0x803, Text: "NOP"},
 	}
 	l := &Listing{}
 	mospeedRows(context.Background(), l, es, 0x800, []byte{0xA9, 1, 0xEA, 0xEA}, nil, "m.bas")
@@ -243,7 +243,7 @@ func TestMoSpeedRowsTailStops(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	// A directive and an unknown mnemonic keep their bytes but no cycles.
-	es = []MoSpeedEntry{{0x800, "LINE_10:"}, {0x800, ".byte 1,2"}, {0x802, "WEIRD"}, {0x803, "RTS"}}
+	es = []MoSpeedEntry{{Addr: 0x800, Text: "LINE_10:"}, {Addr: 0x800, Text: ".byte 1,2"}, {Addr: 0x802, Text: "WEIRD"}, {Addr: 0x803, Text: "RTS"}}
 	l = &Listing{}
 	mospeedRows(context.Background(), l, es, 0x800, []byte{1, 2, 0xA9, 0x60}, nil, "m.bas")
 	if len(l.Rows) != 4 || l.Rows[1].Kind != KindData || l.Rows[1].Size != 2 || l.Rows[2].Cycles != 0 || l.Rows[2].Size != 1 || l.Rows[3].Cycles != 6 {

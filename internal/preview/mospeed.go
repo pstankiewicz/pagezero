@@ -46,8 +46,6 @@ func (MoSpeed) Chooses(path string, opts map[string]string) bool {
 
 // Limits of the MOSpeed listing.
 const (
-	// maxMoSpeedEntries is the most ".dbg" lines read.
-	maxMoSpeedEntries = 400000
 	// maxTailEntries is the most lines kept after the last BASIC line label
 	// when no end of the program is found.
 	maxTailEntries = 4000
@@ -135,69 +133,14 @@ func readLimited(p string) ([]byte, bool) {
 }
 
 // MoSpeedEntry is one assembled line of MOSpeed's ".dbg" file.
-type MoSpeedEntry struct {
-	Addr int
-	Text string
-}
+type MoSpeedEntry = toolchain.MoSpeedEntry
 
-// ParseMoSpeedDbg reads the ".dbg" file MOSpeed writes with -generatesrc:
-// one line per assembled line, "<line number>\t.$<hex address>\t<text>". A
-// line that does not fit, or has an address over $FFFF, is skipped. LF and
-// CRLF both end lines; at most maxMoSpeedEntries are kept.
-func ParseMoSpeedDbg(data []byte) []MoSpeedEntry {
-	var out []MoSpeedEntry
-	s := string(data)
-	for len(s) > 0 && len(out) < maxMoSpeedEntries {
-		line := s
-		if i := strings.IndexByte(s, '\n'); i >= 0 {
-			line, s = s[:i], s[i+1:]
-		} else {
-			s = ""
-		}
-		line = strings.TrimRight(line, "\r")
-		if len(line) > 1024 {
-			continue
-		}
-		_, rest, ok := strings.Cut(line, "\t")
-		if !ok {
-			continue
-		}
-		addr, text, ok := strings.Cut(rest, "\t")
-		if !ok {
-			continue
-		}
-		addr = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(addr), "."), "$")
-		if addr == "" || len(addr) > 4 {
-			continue
-		}
-		n, err := strconv.ParseUint(addr, 16, 16)
-		if err != nil {
-			continue
-		}
-		if text = strings.TrimSpace(text); text != "" {
-			out = append(out, MoSpeedEntry{Addr: int(n), Text: text})
-		}
-	}
-	return out
-}
+// ParseMoSpeedDbg reads the ".dbg" file; see toolchain.ParseMoSpeedDbg.
+func ParseMoSpeedDbg(data []byte) []MoSpeedEntry { return toolchain.ParseMoSpeedDbg(data) }
 
-// lineLabel reads "LINE_<n>:" at the start of an assembled line and returns
-// the number and the rest of the line (an instruction on the same line).
-func lineLabel(text string) (n int, rest string, ok bool) {
-	t, ok := strings.CutPrefix(text, "LINE_")
-	if !ok {
-		return 0, "", false
-	}
-	i := 0
-	for i < len(t) && t[i] >= '0' && t[i] <= '9' && i < 9 {
-		n = n*10 + int(t[i]-'0')
-		i++
-	}
-	if i == 0 || i >= len(t) || t[i] != ':' {
-		return 0, "", false
-	}
-	return n, strings.TrimSpace(t[i+1:]), true
-}
+const maxMoSpeedEntries = toolchain.MaxMoSpeedEntries
+
+func lineLabel(text string) (n int, rest string, ok bool) { return toolchain.MoSpeedLineLabel(text) }
 
 // labelOnly reports whether the text is just a label ("FORLOOP0:").
 func labelOnly(text string) bool {

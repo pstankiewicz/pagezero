@@ -94,6 +94,19 @@ output; it does not run on the host. So the build is not gated on a trusted
 folder (like ACME, 64tass and the C compilers). The only options that start a
 program or reach the network are not in the whitelist.
 
+### Debug information
+
+A debug-profile build also passes `-generatesrc=true` and reads the `.dbg`
+file (next to the output, as `<output>.dbg`; the `.il`, `.nl` and `.asc` files
+land there too). Every `LINE_<n>:` label starts the code of BASIC line n up to
+the next label (`toolchain.MoSpeedBlocks`; the last block ends by the same
+end-of-program rule as the preview, an assumption). Line n is found in the
+source by its number, so each source line gets its address range
+(`Result.Debug`, `Loc.Basic` = n) and breakpoints on BASIC lines work. A
+source with labels instead of numbers gets a warning and no map. A release
+build asks for nothing extra and has no debug info. The addresses are what
+the `.dbg` says; the real file was never seen.
+
 ## 6502 preview
 
 The provider `mospeed` (`internal/preview/mospeed.go`) is chosen instead of
@@ -135,8 +148,7 @@ temporary folder but not read.
 Not done: the MOSpeed named-address table (`rom-c64.txt`, `memloc-c64.map`,
 `runtime.map` in the jar's resources) is not used; a ROM routine is named only
 where `internal/c64/memmap` knows it. The compiler comparison and the
-optimisation menu are for C only. Debug info for the debugger (BASIC line
-to address) is not produced for MOSpeed builds.
+optimisation menu are for C only.
 
 ## Tests
 

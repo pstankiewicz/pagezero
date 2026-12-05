@@ -224,7 +224,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 			if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 				return nil, fmt.Errorf("build: %w", err)
 			}
-			if err := buildMoSpeed(ctx, p, t, sources, output, opts, res); err != nil {
+			if err := buildMoSpeed(ctx, p, t, sources, output, debug, opts, res); err != nil {
 				return nil, err
 			}
 			break

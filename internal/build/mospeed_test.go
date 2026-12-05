@@ -37,7 +37,9 @@ mode=$(cat "$d/mode")
 for a; do case "$a" in -target=*) t=${a#-target=};; esac; src=$a; done
 echo "*** MOSpeed - a Commodore BASIC V2 cross compiler"
 case "$mode" in
-ok) echo "Compiling $src..."; printf '\001\010\000\000\000' > "$t"; exit 0;;
+ok) echo "Compiling $src..."; printf '\001\010\000\000\000' > "$t"
+  case " $* " in *" -generatesrc=true "*) cp "$d/dbg" "$t.dbg"; echo x > "$t.nl";; esac
+  exit 0;;
 err) printf '\n!!! Error compiling BASIC program: Error in line 30: Syntax error: 30 for i=1 to 3\r\n'; exit 10;;
 silentfail) exit 15;;
 slow) exec sleep 30;;
@@ -57,6 +59,11 @@ func fakeMoSpeed(t *testing.T) (toolchain.MoSpeedTools, func(mode string), strin
 	java := executable(t, dir, "java", fakeJavaScript)
 	jar := filepath.Join(dir, "basicv2.jar")
 	if err := os.WriteFile(jar, []byte("PK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dbg := "1\t.$818\tPROGRAMSTART:\n2\t.$818\tJSR START\n3\t.$81b\tLINE_0:\n4\t.$81b\tLINE_10:\n5\t.$81b\tLDA #$01\n" +
+		"6\t.$81d\tLINE_20:\n7\t.$81d\tSTA $D020\n8\t.$820\tLINE_30:\n9\t.$820\tJMP LINE_10\n10\t.$823\tRTS\n11\t.$824\tSTART:\n"
+	if err := os.WriteFile(filepath.Join(dir, "dbg"), []byte(dbg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	set := func(mode string) {
@@ -83,13 +90,79 @@ func TestBuildMoSpeedOK(t *testing.T) {
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "args.txt"))
 	want := "-Xmx768m -Djava.awt.headless=true -cp " + tools.Jar + " " + toolchain.MoSpeedMainClass +
-		" -nlangopt=false -target=main.prg " + filepath.Join(p.Root, "src", "main.bas")
+		" -nlangopt=false -generatesrc=true -target=main.prg " + filepath.Join(p.Root, "src", "main.bas")
 	if strings.TrimSpace(string(args)) != want {
 		t.Errorf("args:\n%s\nwant:\n%s", args, want)
 	}
 	cwd, _ := os.ReadFile(filepath.Join(dir, "cwd.txt"))
 	if got, _ := filepath.EvalSymlinks(strings.TrimSpace(string(cwd))); got != realPath(filepath.Join(p.Root, "build")) {
 		t.Errorf("cwd %q", got)
+	}
+}
+
+func TestBuildMoSpeedDebugInfo(t *testing.T) {
+	p := newProject(t, mospeedToml, copyFiles(mospeedFiles))
+	tools, _, dir := fakeMoSpeed(t)
+	res, err := Build(context.Background(), p, "main", Options{MoSpeedTools: &tools, Profile: project.ProfileDebug})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.OK || res.Debug == nil {
+		t.Fatalf("result: %+v", res)
+	}
+	if len(res.Debug.Warnings) != 0 {
+		t.Fatalf("warnings: %v", res.Debug.Warnings)
+	}
+	args, _ := os.ReadFile(filepath.Join(dir, "args.txt"))
+	if !strings.Contains(string(args), "-generatesrc=true") {
+		t.Errorf("a debug build did not ask for the assembly: %s", args)
+	}
+	if res.Artifacts.DebugInfo != filepath.Join(p.Root, "build", "main.prg.dbg") {
+		t.Errorf("artifact %q", res.Artifacts.DebugInfo)
+	}
+	for line, want := range map[int][2]uint32{1: {0x81b, 0x81d}, 2: {0x81d, 0x820}, 3: {0x820, 0x824}} {
+		r := res.Debug.AddrsOf("src/main.bas", line)
+		if len(r) != 1 || r[0].Start != want[0] || r[0].End != want[1] {
+			t.Errorf("source line %d: %+v, want %#x-%#x", line, r, want[0], want[1])
+		}
+	}
+	if l, ok := res.Debug.LineAt(0x81e); !ok || l.File != "src/main.bas" || l.Line != 2 || l.Basic != 20 {
+		t.Errorf("LineAt($81e) = %+v %v", l, ok)
+	}
+	if _, ok := res.Debug.LineAt(0x818); ok {
+		t.Error("the stub before line 10 has a source line")
+	}
+	// A release build writes no listing and gives no debug info.
+	res, err = Build(context.Background(), p, "main", Options{MoSpeedTools: &tools, Profile: project.ProfileRelease})
+	if err != nil || !res.OK || res.Debug != nil {
+		t.Fatalf("release: %v %+v", err, res)
+	}
+	args, _ = os.ReadFile(filepath.Join(dir, "args.txt"))
+	if strings.Contains(string(args), "generatesrc") {
+		t.Errorf("release asked for the assembly: %s", args)
+	}
+}
+
+func TestBuildMoSpeedDebugInfoLabelSource(t *testing.T) {
+	files := map[string]string{"src/main.bas": "start:\nprint \"x\"\ngoto start\n"}
+	p := newProject(t, mospeedToml, files)
+	tools, _, _ := fakeMoSpeed(t)
+	res, err := Build(context.Background(), p, "main", Options{MoSpeedTools: &tools, Profile: project.ProfileDebug})
+	if err != nil || !res.OK || res.Debug == nil || len(res.Debug.Warnings) != 1 {
+		t.Fatalf("%v %+v", err, res)
+	}
+}
+
+func TestBuildMoSpeedDebugInfoNoListing(t *testing.T) {
+	p := newProject(t, mospeedToml, copyFiles(mospeedFiles))
+	tools, _, dir := fakeMoSpeed(t)
+	if err := os.Remove(filepath.Join(dir, "dbg")); err != nil {
+		t.Fatal(err)
+	}
+	// The fake's cp fails, so no .dbg appears: a warning, the build still works.
+	res, err := Build(context.Background(), p, "main", Options{MoSpeedTools: &tools, Profile: project.ProfileDebug})
+	if err != nil || !res.OK || res.Debug == nil || len(res.Debug.Warnings) == 0 {
+		t.Fatalf("%v %+v", err, res)
 	}
 }
 
@@ -292,6 +365,18 @@ func TestBuildMoSpeedReal(t *testing.T) {
 		t.Errorf("load address %#x", res.LoadAddress)
 	}
 	runInVICE(t, res.Output)
+	// A debug build maps BASIC lines to addresses.
+	res, err = Build(context.Background(), p, "main", Options{Settings: s, Profile: project.ProfileDebug, Timeout: 2 * time.Minute})
+	if err != nil || !res.OK || res.Debug == nil {
+		t.Fatalf("debug build: %v %+v", err, res)
+	}
+	t.Logf("debug warnings: %v", res.Debug.Warnings)
+	for line := 1; line <= 4; line++ {
+		t.Logf("source line %d: %+v", line, res.Debug.AddrsOf("src/main.bas", line))
+	}
+	if len(res.Debug.AddrsOf("src/main.bas", 3)) == 0 {
+		t.Error("source line 3 has no address")
+	}
 	// A syntax error maps to its line.
 	files["src/main.bas"] = "10 print \"a\"\r\n20 poke 1,\r\n"
 	p = newProject(t, mospeedToml, files)

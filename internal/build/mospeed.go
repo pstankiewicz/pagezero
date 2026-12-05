@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -62,7 +63,7 @@ func ResolveMoSpeed(s settings.Settings) (toolchain.MoSpeedTools, *toolchain.Dia
 // start a program or reach the network are not in the project whitelist), so
 // the build is not gated on a trusted folder.
 func buildMoSpeed(ctx context.Context, p *project.Project, t *project.Target, sources []string, output string,
-	opts Options, res *Result) error {
+	debug bool, opts Options, res *Result) error {
 
 	res.Tool = string(toolchain.MoSpeed)
 	if len(sources) != 1 {
@@ -77,7 +78,12 @@ func buildMoSpeed(ctx context.Context, p *project.Project, t *project.Target, so
 		}
 		tools = &tl
 	}
-	plan, _, err := toolchain.PlanMoSpeed(toolchain.MoSpeedRequest{Source: sources[0], Output: output, Args: t.MoSpeedOptions}, *tools)
+	// A debug build also asks MOSpeed for its assembly and the address of
+	// every assembled line (-generatesrc), which gives the debugger the
+	// address of each BASIC line.
+	plan, files, err := toolchain.PlanMoSpeed(toolchain.MoSpeedRequest{
+		Source: sources[0], Output: output, Args: t.MoSpeedOptions, GenerateSrc: debug,
+	}, *tools)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrToolMissing, err)
 	}
@@ -87,6 +93,18 @@ func buildMoSpeed(ctx context.Context, p *project.Project, t *project.Target, so
 		}
 	}
 	res.Artifacts = plan.Artifacts
+	if debug {
+		res.Artifacts.DebugInfo = files.DBG
+		if err := confine(p, files.DBG); err != nil {
+			return fmt.Errorf("build: %w", err)
+		}
+		// A stale listing must not pass for this build's.
+		for _, f := range []string{files.DBG, files.NL, files.IL, files.ASC} {
+			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("build: cannot replace %q: %w", filepath.Base(f), err)
+			}
+		}
+	}
 
 	var lines *toolchain.BasicLines
 	if rel, ok := p.Rel(sources[0]); ok {
@@ -107,7 +125,50 @@ func buildMoSpeed(ctx context.Context, p *project.Project, t *project.Target, so
 		res.addError(failureText(run))
 	}
 	// A run that exits 0 but wrote no program is caught by finishOutput.
+	if debug && run.OK && !res.HasErrors() {
+		res.Debug = moSpeedDebugInfo(p, sources[0], files.DBG, lines)
+	}
 	return nil
+}
+
+// maxMoSpeedDbg is the largest ".dbg" file read for the debug information.
+const maxMoSpeedDbg = 8 << 20
+
+// moSpeedDebugInfo maps the addresses of the BASIC lines of a MOSpeed build
+// to the source lines: every BASIC line n owns the code between its
+// "LINE_<n>:" label and the next one in the generated ".dbg" file, and n is
+// found in the source by its number. A source that uses labels instead of
+// line numbers has no map (a warning says so). Problems are warnings in the
+// Info.
+func moSpeedDebugInfo(p *project.Project, source, dbg string, lines *toolchain.BasicLines) *debuginfo.Info {
+	b := debuginfo.NewBuilder(DebugResolver(p, p.Root))
+	st, err := os.Stat(dbg)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxMoSpeedDbg {
+		b.Warn("mospeed: no assembly listing was written, or it is too big: no source lines")
+		return b.Info()
+	}
+	data, err := os.ReadFile(dbg)
+	if err != nil {
+		b.Warn("mospeed: " + err.Error())
+		return b.Info()
+	}
+	rel, ok := p.Rel(source)
+	if !ok {
+		return b.Info()
+	}
+	blocks := toolchain.MoSpeedBlocks(toolchain.ParseMoSpeedDbg(data))
+	mapped := 0
+	for _, bl := range blocks {
+		if line, ok := lines.Line(bl.Line); ok {
+			if b.AddLine(debuginfo.Line{File: rel, Line: line, Start: uint32(bl.Start), End: uint32(bl.End), Basic: bl.Line}) {
+				mapped++
+			}
+		}
+	}
+	if mapped == 0 {
+		b.Warn("mospeed: no BASIC line could be placed in the program: no source lines (a source with labels instead of line numbers is renumbered by MOSpeed)")
+	}
+	return b.Info()
 }
 
 // rejectMoSpeed refuses compiler = "mospeed" on a target that is not BASIC.
