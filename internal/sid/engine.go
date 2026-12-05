@@ -40,6 +40,13 @@ type Config struct {
 	Model    ModelChoice
 	// NewChip makes the chips; nil means NewChip (reSIDfp).
 	NewChip ChipFactory
+	// Channels is 1 (mono, the default) or 2 (stereo: RunFrame returns
+	// interleaved left and right samples, see stereo.go).
+	Channels int
+	// Pan places the chips of a stereo engine; the zero value is the default.
+	Pan [3]Pan
+	// FoldDown makes a stereo engine mix every chip into both channels.
+	FoldDown bool
 	// ROMs are the BASIC and KERNAL images a BASIC tune needs (see LoadROMs);
 	// other tunes ignore them.
 	ROMs *ROMs
@@ -109,8 +116,11 @@ type Engine struct {
 	base    uint64 // cycle where the current frame starts
 	idle    uint16 // address of the driver's idle loop
 
-	mute  [3][3]bool
-	scope bool // the scope chips exist (see scope.go)
+	mute     [3][3]bool
+	channels int
+	pan      [3]Pan
+	foldDown bool
+	scope    bool // the scope chips exist (see scope.go)
 	// MUS tunes are played by Go players, one per SID, once per jiffy.
 	mus      []*musPlayer
 	musNext  uint64 // cycle of the next jiffy
@@ -134,13 +144,24 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	if cfg.SampleRate < 8000 || cfg.SampleRate > 192000 {
 		return nil, fmt.Errorf("sid: sample rate %d Hz is outside 8000..192000", cfg.SampleRate)
 	}
+	if cfg.Channels == 0 {
+		cfg.Channels = 1
+	}
+	if cfg.Channels < 1 || cfg.Channels > maxChannels {
+		return nil, fmt.Errorf("sid: %d channels (1 or 2)", cfg.Channels)
+	}
+	for _, p := range cfg.Pan {
+		if p > PanRight {
+			return nil, fmt.Errorf("sid: unknown pan %d", p)
+		}
+	}
 	if cfg.NewChip == nil {
 		cfg.NewChip = NewChip
 	}
 	if t.BASIC && !cfg.ROMs.valid() {
 		return nil, ErrNoBASICROM
 	}
-	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate}
+	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate, channels: cfg.Channels, pan: cfg.Pan, foldDown: cfg.FoldDown}
 
 	pal := cfg.Video == VideoPAL || (cfg.Video == VideoAuto && t.Clock != ClockOnlyNTSC)
 	if pal {
@@ -466,7 +487,8 @@ func (e *Engine) Start(song int) error {
 }
 
 // RunFrame runs the machine for one video frame and returns the audio of
-// that frame: mono, at the sample rate. The slice is reused by the next call.
+// that frame at the sample rate: mono samples, or with Config.Channels = 2
+// interleaved left and right samples. The slice is reused by the next call.
 func (e *Engine) RunFrame() ([]int16, error) {
 	if !e.started {
 		return nil, ErrNotStarted
@@ -553,9 +575,10 @@ func (e *Engine) skipIdle(end uint64) bool {
 	return true
 }
 
-// drain mixes the samples the chips made since the last frame into one
-// mono stream. The chips can differ by a sample in a frame; the mix takes
-// what all of them have and keeps the rest for the next frame.
+// drain mixes the samples the chips made since the last frame: into one mono
+// stream, or into interleaved stereo (see stereo.go). The chips can differ by
+// a sample in a frame; the mix takes what all of them have and keeps the rest
+// for the next frame.
 func (e *Engine) drain() []int16 {
 	sids := e.m.sids
 	n := len(sids[0].out)
@@ -563,6 +586,13 @@ func (e *Engine) drain() []int16 {
 		if len(d.out) < n {
 			n = len(d.out)
 		}
+	}
+	if e.channels == 2 {
+		e.drainStereo(n)
+		for _, d := range sids {
+			d.out = append(d.out[:0], d.out[n:]...)
+		}
+		return e.mix
 	}
 	e.mix = append(e.mix[:0], sids[0].out[:n]...)
 	for _, d := range sids[1:] {

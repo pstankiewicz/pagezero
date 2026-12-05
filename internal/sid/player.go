@@ -8,11 +8,13 @@ import (
 	"time"
 )
 
-// Output is where a Player sends audio: mono 16-bit samples at SampleRate.
+// Output is where a Player sends audio: 16-bit samples at SampleRate, mono or
+// interleaved stereo.
 // internal/audio.Device is one; the tests use a fake.
 type Output interface {
 	SampleRate() int
-	// Channels is the number of channels the output expects; a Player needs 1.
+	// Channels is the number of channels the output expects, 1 or 2; it must
+	// be the engine's. Write and Buffered count interleaved samples.
 	Channels() int
 	// Write takes as many samples as fit without blocking and returns the
 	// count.
@@ -59,7 +61,7 @@ const DefaultBufferMs = 20
 type Player struct {
 	eng    *Engine
 	out    Output
-	target int // samples to keep buffered in the output
+	target int // samples (all channels) to keep buffered in the output
 
 	mu    sync.Mutex // serializes the control methods
 	stop  chan struct{}
@@ -72,13 +74,16 @@ type Player struct {
 	// newest frame of blocks (a copy that nobody changes), scopeErr is why
 	// the attach failed.
 	scopeMask atomic.Uint32
-	scope     atomic.Pointer[ScopeFrame]
-	scopeErr  atomic.Pointer[error]
-	frame     atomic.Int64
-	mute      [3]atomic.Uint32 // bit per voice, per chip
-	seek      atomic.Int64     // frame to seek to plus one; 0: none
-	loopTo    atomic.Int64     // frames; 0: no loop
-	loopAt    atomic.Int64
+	// Stereo placement requests: the Pan of each chip and the fold-down.
+	pan      [3]atomic.Uint32
+	fold     atomic.Bool
+	scope    atomic.Pointer[ScopeFrame]
+	scopeErr atomic.Pointer[error]
+	frame    atomic.Int64
+	mute     [3]atomic.Uint32 // bit per voice, per chip
+	seek     atomic.Int64     // frame to seek to plus one; 0: none
+	loopTo   atomic.Int64     // frames; 0: no loop
+	loopAt   atomic.Int64
 }
 
 // NewPlayer connects an engine to an output. The engine's sample rate must be
@@ -87,13 +92,18 @@ func NewPlayer(e *Engine, out Output) (*Player, error) {
 	if e == nil || out == nil {
 		return nil, errors.New("sid: a player needs an engine and an output")
 	}
-	if out.Channels() != 1 {
-		return nil, fmt.Errorf("sid: the output has %d channels, the player makes mono", out.Channels())
+	if out.Channels() != e.Channels() {
+		return nil, fmt.Errorf("sid: the output has %d channels, the engine makes %d", out.Channels(), e.Channels())
 	}
 	if out.SampleRate() != e.SampleRate() {
 		return nil, fmt.Errorf("sid: the output runs at %d Hz, the engine at %d Hz", out.SampleRate(), e.SampleRate())
 	}
-	return &Player{eng: e, out: out, target: e.SampleRate() * DefaultBufferMs / 1000}, nil
+	p := &Player{eng: e, out: out, target: e.SampleRate() * DefaultBufferMs / 1000 * e.Channels()}
+	for i := range p.pan {
+		p.pan[i].Store(uint32(e.pan[i]))
+	}
+	p.fold.Store(e.foldDown)
+	return p, nil
 }
 
 // State returns what the player is doing.
@@ -278,6 +288,41 @@ func (p *Player) applyScope() {
 	p.scopeErr.Store(nil)
 }
 
+// SetPan places chip 0..2 of a stereo player (see Engine.SetPan); PanDefault
+// goes back to the default. It is heard from the next frame.
+func (p *Player) SetPan(sid int, pan Pan) error {
+	if sid < 0 || sid > 2 || pan > PanRight {
+		return fmt.Errorf("sid: no chip %d or pan %d", sid, pan)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.pan[sid].Store(uint32(pan))
+	if p.State() != Playing {
+		p.applyPan()
+	}
+	return nil
+}
+
+// SetFoldDown mixes every chip into both channels (the mono fold-down of a
+// stereo player); it is heard from the next frame.
+func (p *Player) SetFoldDown(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.fold.Store(on)
+	if p.State() != Playing {
+		p.applyPan()
+	}
+}
+
+// applyPan copies the stereo requests to the engine; only the goroutine that
+// owns the engine calls it.
+func (p *Player) applyPan() {
+	for i := range p.pan {
+		_ = p.eng.SetPan(i, Pan(p.pan[i].Load()))
+	}
+	p.eng.SetFoldDown(p.fold.Load())
+}
+
 // applyMutes copies the mute bits to the engine; only the goroutine that owns
 // the engine calls it.
 func (p *Player) applyMutes() {
@@ -370,6 +415,7 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 		default:
 		}
 		p.applyMutes()
+		p.applyPan()
 		p.applyScope()
 		if f := p.seek.Swap(0); f > 0 {
 			if err := p.eng.SeekFrame(int(f - 1)); err != nil {
