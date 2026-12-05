@@ -1,0 +1,1 @@
+error: In segment 'Default' the memoryblock 'Unnamed' ($1000-$1009) overlaps 'Unnamed' ($1005-$1005) [kickass]

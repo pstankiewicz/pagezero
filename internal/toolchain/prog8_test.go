@@ -147,7 +147,7 @@ func TestPlanProg8(t *testing.T) {
 	}
 	c := plan.Steps[0]
 	got := strings.Join(c.Args, " ")
-	want := "-jar " + tools.Prog8c + " -target c64 -out " + f.Dir + " -asmlist -noopt " + src
+	want := "-jar " + tools.Prog8c + " -target c64 -out " + f.Dir + " -asmlist -noopt " + filepath.Base(src)
 	if c.Path != tools.Java || got != want || c.Tool != "prog8c" {
 		t.Errorf("step 1: %s %s", c.Path, got)
 	}

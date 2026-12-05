@@ -15,7 +15,7 @@ const (
 	Tass64Listing                   // 64tass -L --line-numbers
 	VICELabels                      // VICE "al C:xxxx .name" (ACME, 64tass, KickAssembler, ld65 -Ln)
 	Ld65DbgFile                     // ld65 --dbgfile
-	KickDebugDump                   // KickAssembler -debugdump (unverified)
+	KickDebugDump                   // KickAssembler -debugdump
 	ZPAsmDebug                      // zpasm debug file (see zpasm.Result.DebugFile)
 	Oscar64Debug                    // oscar64 -g JSON debug file (.dbj; read from its source, not from a run)
 	ELFDwarf                        // linked ELF file with DWARF (llvm-mos; tested on built files only)

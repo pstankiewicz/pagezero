@@ -22,9 +22,13 @@ const maxXMLDepth = 16
 //	  </Segment>
 //	</C64debugger>
 //
-// Segments may hold <Block> elements with the same rows. UNVERIFIED: no
-// KickAssembler was available to compare with; the layout is written from
-// the documented format. The end address is read as inclusive, as in the
+// Segments hold <Block> elements with the same rows; each block is reported
+// as a segment under its own name. Verified against KickAssembler 5.25
+// (testdata/real/kick.dbg): the real file has "values" attributes on
+// <Sources>, a <Segment> of <Block>s (Basic, Code, Data, Default), the first
+// source is the virtual "KickAss.jar:/include/autoinclude.asm", and there are
+// <Labels>, <Breakpoints> and <Watchpoints> sections (not read: the labels
+// come from -vicesymbols). Lines and columns are 1-based. The end address is read as inclusive, as in the
 // C64Debugger files; a row whose fields are not numbers, or whose file index
 // is unknown, is dropped. Lines and columns are taken as 1-based.
 func (b *Builder) ParseKickDebugDump(data []byte) {
@@ -59,7 +63,9 @@ func (b *Builder) ParseKickDebugDump(data []byte) {
 				goto done
 			}
 			stack = append(stack, t.Name.Local)
-			if t.Name.Local == "Segment" {
+			if t.Name.Local == "Segment" || t.Name.Local == "Block" {
+				// A block is a named part of the memory map (Basic, Code, ...), so
+				// it becomes the segment; the enclosing "Default" is only its holder.
 				flushSeg()
 				for _, a := range t.Attr {
 					if a.Name.Local == "name" && len(a.Value) <= maxName {
@@ -68,7 +74,7 @@ func (b *Builder) ParseKickDebugDump(data []byte) {
 				}
 			}
 		case xml.EndElement:
-			if t.Name.Local == "Segment" {
+			if t.Name.Local == "Segment" || t.Name.Local == "Block" {
 				flushSeg()
 			}
 			if len(stack) > 0 {
@@ -106,7 +112,7 @@ func (b *Builder) ParseKickDebugDump(data []byte) {
 done:
 	for _, r := range rows {
 		name, ok := sources[r.file]
-		if !ok || r.start < 0 || r.end < r.start || r.start > 0xFFFF {
+		if !ok || bytes.Contains([]byte(name), []byte(".jar:/")) || r.start < 0 || r.end < r.start || r.start > 0xFFFF {
 			continue
 		}
 		b.AddLine(Line{File: name, Line: int(r.line), Col: int(r.col), Start: uint32(r.start), End: uint32(min(r.end+1, 0x10000))})

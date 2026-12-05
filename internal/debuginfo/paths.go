@@ -26,6 +26,10 @@ type Resolver struct {
 	// FoldCase compares names case-insensitively when finding Root in an
 	// absolute path (Windows and macOS file systems).
 	FoldCase bool
+	// RealRoot is Root with symbolic links resolved (optional). Some tools
+	// print canonical paths (KickAssembler: /private/var/... for /var/...), so
+	// an absolute name under RealRoot is accepted as well.
+	RealRoot string
 	// Skip lists project-relative folders whose files are left out, for
 	// example the folder of generated assembly.
 	Skip []string
@@ -50,6 +54,11 @@ func (r Resolver) Resolve(raw string) (string, bool) {
 		}
 	}
 	rel, ok := resolveLexical(root, dir, raw, r.FoldCase)
+	if !ok && r.RealRoot != "" {
+		if real := cleanAbs(slashed(r.RealRoot)); real != "" && real != root {
+			rel, ok = resolveLexical(real, real, raw, r.FoldCase)
+		}
+	}
 	if !ok {
 		return "", false
 	}

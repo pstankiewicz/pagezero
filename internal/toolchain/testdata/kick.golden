@@ -1,3 +1,5 @@
 src/main.asm:5:12: error: Unknown symbol 'border' [kickass]
 src/main.asm:9:3: warning: Branch is long [kickass]
+error: Orphan message without place [kickass]
 src/lib.asm:2:1: error: Another [kickass]
+error: Bad numbers [kickass]
