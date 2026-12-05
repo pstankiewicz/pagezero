@@ -13,25 +13,18 @@ import (
 // adapter: it runs the jar the user set in tools.mospeed_jar with the java of
 // tools.java and reads what it prints and writes.
 //
-// What is verified and what is assumed (from the MoSpeedCL source and the
-// "MOSPEED native compiler" document of release 1.0.7.3; MOSpeed itself was
-// not run here, no Java was installed):
-//
-//	verified in source   the main class com.sixtyfour.cbmnative.shell.MoSpeedCL
-//	                     (the dist scripts run it with -cp); options are
-//	                     "/name=value" or "-name=value", split at the first
-//	                     "="; the output is "++<source>.prg" unless -target is
-//	                     given (then exactly that name, resolved against the
-//	                     working directory); with -generatesrc=true it also
-//	                     writes <target>.il, .nl (6502 assembly with ";",
-//	                     "LINE_<n>:" and ";" lines before each BASIC line),
-//	                     .asc and .dbg ("<asm line>\t.$<hex addr>\t<text>"
-//	                     per assembled line); exit 0 on success, 10 for a
-//	                     BASIC error, 15 for a compile or assembler error, 6
-//	                     for an unreadable source, other codes for bad
-//	                     options and write failures; messages go to stdout
-//	assumed              the layout of the .nl and .dbg text beyond that (the
-//	                     parser accepts what it can read and skips the rest)
+// Verified against MOSpeed 1.0.7.3 (the MoSpeedCL source and real runs with
+// Temurin 21, see testdata/mospeed/README.md): the main class
+// com.sixtyfour.cbmnative.shell.MoSpeedCL (the dist scripts run it with -cp);
+// options are "/name=value" or "-name=value", split at the first "="; the
+// output is "++<source>.prg" unless -target is given (then exactly that name,
+// resolved against the working directory); with -generatesrc=true it also
+// writes <target>.il, .nl (6502 assembly with a "LINE_<n>:" label before each
+// BASIC line), .asc (only for a source with labels) and .dbg ("<asm line>\t.$<hex
+// addr>\t<text>" per assembled line); exit 0 on success, 10 for a BASIC error,
+// 15 for an assembler error, 6 for an unreadable source; messages go to
+// stdout. The error messages and the end of the program part are described in
+// MoSpeedParse and MoSpeedBlocks.
 
 // MoSpeed is the identifier of MOSpeed, in diagnostics and in a target's
 // compiler key.

@@ -294,4 +294,19 @@ func TestMoSpeedRealPreview(t *testing.T) {
 	if len(l.RowsOfLines("src/main.bas", 1, 3)) == 0 {
 		t.Error("no row is mapped to a source line")
 	}
+	// A source with labels.
+	l, err = p.Build(context.Background(), Request{Entry: "src/main.bas", Files: files{"src/main.bas": "start:\r\npoke 53280,5\r\nprint \"hi\"\r\ngoto start\r\n"}})
+	if err != nil || l.Errors != 0 {
+		t.Fatalf("labels: %v %+v", err, l)
+	}
+	for line := 2; line <= 4; line++ {
+		if len(l.RowsOfLine("src/main.bas", line)) == 0 {
+			t.Errorf("label source: line %d has no rows", line)
+		}
+	}
+	// A broken source gives its error at its line and no rows.
+	l, err = p.Build(context.Background(), Request{Entry: "src/main.bas", Files: files{"src/main.bas": "10 print 1\r\n20 foo bar\r\n"}})
+	if err != nil || l.Errors != 1 || len(l.Rows) != 0 || !strings.HasPrefix(l.Diags[0], "src/main.bas:2: ") {
+		t.Errorf("error: %v %+v", err, l)
+	}
 }

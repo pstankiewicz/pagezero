@@ -140,8 +140,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     tokens stored as source offsets. The live cap stays 256 KB.
 - **F4 Completeness**: started. Branch `f4-mospeed` (from `f3-gate`) has the
   MOSpeed adapter: `compiler = "mospeed"` for BASIC targets, the jar in
-  `tools.mospeed_jar`, the 6502 preview of its assembly. Never run against a
-  real MOSpeed (no Java here); see `docs/mospeed.md`. The rest of F4 is open.
+  `tools.mospeed_jar`, the 6502 preview of its assembly. Checked against a
+  real MOSpeed 1.0.7.3 and VICE by opt-in tests; see `docs/mospeed.md`. The rest of F4 is open.
 
 ## Release and packaging
 

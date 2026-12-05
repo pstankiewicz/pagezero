@@ -397,6 +397,40 @@ func TestBuildMoSpeedReal(t *testing.T) {
 		t.Fatalf("a broken program built: %+v", res)
 	}
 	t.Logf("diagnostics: %+v", res.Diagnostics)
+	if len(res.Diagnostics) != 1 || res.Diagnostics[0].File != "src/main.bas" || res.Diagnostics[0].Line != 2 {
+		t.Errorf("the error is not at src/main.bas:2: %+v", res.Diagnostics)
+	}
+	// A syntax error, and a jump to a line that is not there (an assembler
+	// error with no source line).
+	for src, want := range map[string]struct {
+		line int
+		text string
+	}{
+		"10 print \"a\"\r\n20 foo bar\r\n":     {2, "Syntax error"},
+		"10 print \"a\"\r\n20 goto 99\r\n":     {0, "Missing line number in BASIC program: 99"},
+		"start:\r\nprint \"a\"\r\nfoo bar\r\n": {3, "Syntax error"},
+	} {
+		p = newProject(t, mospeedToml, map[string]string{"src/main.bas": src})
+		res, err = Build(context.Background(), p, "main", Options{Settings: s, Timeout: 2 * time.Minute})
+		if err != nil || res.OK || len(res.Diagnostics) != 1 {
+			t.Errorf("%q: %v %+v", src, err, res)
+			continue
+		}
+		if d := res.Diagnostics[0]; d.Line != want.line || !strings.Contains(d.Message, want.text) {
+			t.Errorf("%q: %+v", src, d)
+		}
+	}
+	// A source with labels: the debug build maps the renumbered lines back.
+	p = newProject(t, mospeedToml, map[string]string{"src/main.bas": "start:\r\npoke 53280,5\r\nprint \"hi\"\r\ngoto start\r\n"})
+	res, err = Build(context.Background(), p, "main", Options{Settings: s, Profile: project.ProfileDebug, Timeout: 2 * time.Minute})
+	if err != nil || !res.OK || res.Debug == nil {
+		t.Fatalf("label build: %v %+v", err, res)
+	}
+	for line := 2; line <= 4; line++ {
+		if len(res.Debug.AddrsOf("src/main.bas", line)) == 0 {
+			t.Errorf("label source: line %d has no address (warnings %v)", line, res.Debug.Warnings)
+		}
+	}
 }
 
 // realVICE starts a real VICE with no program (PAGEZERO_VICE_TESTS=1, x64sc

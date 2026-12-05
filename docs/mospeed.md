@@ -6,11 +6,11 @@ written). PageZero does not compile BASIC itself here: it is an adapter that
 runs the jar the user set up, reads what it prints and writes, and shows the
 generated assembly in the 6502 panel.
 
-**Status: not verified against a real MOSpeed.** No Java was installed where
-this was written. The command line, the option names, the output files and the
-message formats come from the MoSpeedCL source and the "MOSPEED native
-compiler" document of the release. The tests use a fake `java`. The opt-in
-real tests (below) are written but were never run.
+**Status: verified against MOSpeed 1.0.7.3** (the `basicv2.jar` of that
+release, run with Eclipse Temurin 21 on macOS). The formats below were checked
+on real output of small programs; the fixtures are in
+`internal/toolchain/testdata/mospeed/`. The Windows and Linux behaviour of the
+adapter is untested, and other MOSpeed versions may print differently.
 
 ## Set up
 
@@ -49,6 +49,8 @@ whitelist (`toolchain.MoSpeedOption`), written `name=value`:
 - `compactlevel` (0 to 99), `forcedints` (variable names, `ALL!`, `AUTO!`),
   `memhole` (`start-end,...`, at most 8 ranges).
 
+Known MOSpeed quirk: `10 next` alone compiles without an error (exit 0).
+
 Never allowed: `target`, `specops` and `symboltable` (file names), `vice` (it
 starts a program), `deploy` (network), `platform`, `addressheader`,
 `multipart`, `compression` and `generatesrc` (they change what is written).
@@ -80,12 +82,22 @@ Error at: 20 goto 10
 WARNING: Compiled program's length exceeds memory limit: ...
 ```
 
-`toolchain.MoSpeedParse` reads them with a linear scanner (line length and
+(MOSpeed also prints the same error once more in capitals, `ERROR IN LINE 20:
+...`; that line is ignored. A Java exception of the compiler comes out as the
+message, for example `Cannot invoke "...Atom.isConstant()" because "left" is
+null` for `20 poke 1,`. An assembler error carries the position of the
+generated assembly in front, `Line 793\t.dc7\tMissing line number in BASIC
+program: 99`; it is dropped.) `toolchain.MoSpeedParse` reads them with a linear scanner (line length and
 count capped, at most 200 diagnostics, control characters replaced). The BASIC
 line number is turned into a source line by `toolchain.BasicLines` (a line
 that starts with its number; the first one wins). A program written with
-labels instead of numbers is renumbered by MOSpeed, so its errors cannot be
-mapped: the text then starts with "BASIC line N:". "Error at:" gives a line to
+labels instead of numbers (the first non-blank line does not start with a
+digit) is renumbered by MOSpeed from 100 in steps of 10 over the lines that
+are not empty and do not start with `!`; `BasicLines` applies the same rule,
+so these errors and the debug map reach the right line too. A jump to a line
+that does not exist is an assembler error with no source line ("Missing line
+number in BASIC program: 99", exit code 15). A number that is not in the
+source puts "BASIC line N:" in front of the text. "Error at:" gives a line to
 an error that had none; "Caused by:" is appended to the message.
 
 Does MOSpeed run code from the project? No: it only reads the source and
@@ -100,12 +112,18 @@ A debug-profile build also passes `-generatesrc=true` and reads the `.dbg`
 file (next to the output, as `<output>.dbg`; the `.il`, `.nl` and `.asc` files
 land there too). Every `LINE_<n>:` label starts the code of BASIC line n up to
 the next label (`toolchain.MoSpeedBlocks`; the last block ends by the same
-end-of-program rule as the preview, an assumption). Line n is found in the
+end-of-program rule as the preview; see below). Line n is found in the
 source by its number, so each source line gets its address range
 (`Result.Debug`, `Loc.Basic` = n) and breakpoints on BASIC lines work. A
-source with labels instead of numbers gets a warning and no map. A release
-build asks for nothing extra and has no debug info. The addresses are what
-the `.dbg` says; the real file was never seen.
+source whose lines MOSpeed does not number as expected gets a warning and no
+map. A release build asks for nothing extra and has no debug info. A real run
+checks it: with `PAGEZERO_VICE_TESTS=1` the test
+`TestMoSpeedRealBreakpointOnBasicLine` puts a breakpoint at the address of
+BASIC line 40, loads the program into VICE through the monitor and checks the
+stop and `LineAt`. (VICE does not start a program given by `-autostart` while
+the binary monitor is on here, so the test, like the debugger, autostarts
+through the monitor; a memory read of a running VICE can be stale, so the
+test pauses before it reads.)
 
 ## 6502 preview
 
@@ -135,15 +153,24 @@ Rows:
   <name>` (`memmap.Describe`, for example `ROM CHROUT`), or `ROM $xxxx` for
   an address with no name.
 
-What is not listed: the runtime library MOSpeed links after the program. The
-program part ends after the first `RTS` (or `JSR END` / `JMP END` with no `RTS`
-after it) following the last `LINE_<n>:` label, at the first label that is not
-a `FORLOOP...` one, or after 4000 lines. This end rule and the exact layout of
-the `.dbg` and `.nl` files (what `LINE_0` and the stub before it look like,
-whether the end code is `JSR END`) are assumptions; check them against a real
-run with the opt-in test and correct `mospeedRows` if they differ. The `.nl`
-file (the assembly text with comments) and the `.il` file are written to the
-temporary folder but not read.
+What is not listed: the runtime library MOSpeed links after the program. In
+the real output the program part ends with `JSR END` and `RTS` after the last
+`LINE_<n>:` label, and the runtime starts with labels written without a colon
+in front of an instruction (`END   LDX SP_SAVE`). The rule: the part ends after
+the first `RTS` (or a `JSR END` / `JMP END` with no `RTS` after it) after the
+last label, at the first line whose first word is not a mnemonic, a directive
+or a label with a colon (`MoSpeedRuntimeStart`), or after 4000 lines. Labels
+inside the program have a colon (`FORLOOP0:`, `RBEQ_0:`, `dcloop405_1:`) and
+stay in. `LINE_0:` (the artificial line 0) is a header row with no source line;
+a BASIC line with no code (a label line, which MOSpeed turns into a `rem`) has
+no rows. The `.nl` file (assembly with comments) and the `.il` file are written
+to the temporary folder but not read. `.dbg` addresses are those of the
+program in the PRG (checked with the debugger run above).
+
+MOSpeed's ROM names are in the assembly itself: the generated `.nl` defines
+`CHROUT = $FFD2` and the like, and the code calls them by name (`JSR CHROUT`),
+so the row text already names a ROM call; the `ROM <name>` note covers a
+`JSR $FFD2` written with the address.
 
 Not done: the MOSpeed named-address table (`rom-c64.txt`, `memloc-c64.map`,
 `runtime.map` in the jar's resources) is not used; a ROM routine is named only
@@ -159,10 +186,19 @@ optimisation menu are for C only.
   detection; skipped on Windows), `internal/preview/mospeed_test.go` (the test
   binary as `java` with `testdata/mospeed/main.dbg`), and
   `internal/ui/mospeed_opts_test.go`.
+- Fixtures from real output (always): `internal/toolchain/mospeed_real_test.go`
+  (errors of three failing programs, the blocks of a numbered and of a label
+  program, the label numbering against MOSpeed's own `.asc`) and
+  `internal/preview/mospeed_real_test.go` (rows with bytes, cycles and source
+  lines from the real `.prg` and `.dbg`).
 - Real MOSpeed (opt-in): `PAGEZERO_MOSPEED_TESTS=1
-  PAGEZERO_MOSPEED_JAR=/abs/path/basicv2.jar go test ./internal/build
-  ./internal/preview -run 'MoSpeedReal' -v`. The build test compiles a small
-  program, checks the load address and a mapped syntax error, and with
-  `PAGEZERO_VICE_TESTS=1` and `x64sc` on `PATH` also runs the program in VICE
-  (`-sounddev dummy`) and waits for the border colour at `$D020`. The preview
-  test logs the first rows to compare by eye.
+  PAGEZERO_MOSPEED_JAR=/abs/path/basicv2.jar` and a Java on `PATH` or in
+  `JAVA_HOME`, then `go test -p 1 ./internal/build ./internal/preview -run
+  'MoSpeedReal|RealBreakpoint' -v`. The build test compiles a program, checks
+  the load address, the debug map, a syntax error, a jump to a missing line, an
+  error in a label source and a debug build of a label source. With
+  `PAGEZERO_VICE_TESTS=1` and `x64sc` on `PATH` it also runs the program in
+  VICE (`-sounddev dummy`) and waits for the border colour, and the
+  breakpoint test runs. The preview test lists rows of a numbered, a label and
+  a broken source. All of it passed with MOSpeed 1.0.7.3, Temurin 21.0.13 and
+  VICE (x64sc) on macOS.
