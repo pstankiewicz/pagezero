@@ -44,6 +44,7 @@ type def struct {
 	toks      []token
 	line, col int  // where it is (0-based line)
 	num       int  // the BASIC line number of an assignment, 0 when there is none
+	cond      bool // the assignment is after an IF on its line: it may not run
 	cell      bool // the name stands for the cell at the value (a mapped variable)
 }
 
@@ -62,7 +63,9 @@ type Doc struct {
 	defs     map[string][]*def
 	labels   map[string]bool
 	vars     map[string]*bvar
-	includes bool // the file includes another source: names may be defined there
+	jumps    []jump      // BASIC: the jumps of the program
+	numIdx   map[int]int // BASIC: line number -> first source line
+	includes bool        // the file includes another source: names may be defined there
 	tooBig   bool
 }
 
@@ -264,6 +267,12 @@ func (e *ev) basicName(t token) (value, bool) {
 		if ds := e.doc.defs[t.text]; len(ds) > 0 {
 			return value{}, false // a const: the general code handles it
 		}
+		if e.doc.labels[t.text] {
+			return value{}, false
+		}
+		v := unknown(WhyVariable, "sbasic")
+		v.name, v.via = t.text, ViaSymbol
+		return v, true
 	}
 	if e.doc == nil {
 		return unknown(WhyVariable, t.text), true
@@ -289,6 +298,12 @@ func (e *ev) basicName(t token) (value, bool) {
 	df := bv.assigns[0]
 	if df.line > e.useLine || df.line == e.useLine && df.col >= e.useCol {
 		return fail("later")
+	}
+	if df.cond {
+		return fail("conditional")
+	}
+	if !e.doc.passesAssignment(df.line, e.useLine) {
+		return fail("runorder")
 	}
 	if e.guard["var:"+key] || e.depth >= maxDepth || !e.spend() {
 		return fail("cycle")

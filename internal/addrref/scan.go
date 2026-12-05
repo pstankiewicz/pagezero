@@ -13,7 +13,7 @@ import (
 // is not read.
 func Scan(lang string, d *basic.Dialect, t Text) *Doc {
 	doc := &Doc{lang: lang, r: rulesFor(lang), version: t.Version(),
-		defs: map[string][]*def{}, labels: map[string]bool{}, vars: map[string]*bvar{}}
+		defs: map[string][]*def{}, labels: map[string]bool{}, vars: map[string]*bvar{}, numIdx: map[int]int{}}
 	if t.Len() > MaxChars {
 		doc.tooBig = true
 		return doc
@@ -317,7 +317,9 @@ func (d *Doc) scanSBasic(n int, line []byte) {
 	if len(toks) >= 2 && toks[0].kind == tIdent && toks[1].isOp(":") && toks[0].s == 0 {
 		d.labels[toks[0].text] = true
 	}
-	d.scanBasicTokens(n, 0, markSBasic(toks))
+	// Only a const has a value known statically in structured BASIC: its
+	// IF, WHILE, SUB and labels make the order of running too free to follow.
+	_ = markSBasic(toks)
 }
 
 // sbCommentStart finds the ' or rem comment of a structured BASIC line.
@@ -413,6 +415,56 @@ func joinPrefixed(line []byte, toks []token) []token {
 func (d *Doc) scanBasic(n int, line []byte, dia *basic.Dialect) {
 	toks, number := basicTokens(line, dia)
 	d.scanBasicTokens(n, number, toks)
+	d.scanJumps(n, toks)
+	if number > 0 {
+		if _, dup := d.numIdx[number]; !dup {
+			d.numIdx[number] = n
+		}
+	}
+}
+
+// jumpWords are the keywords that are followed by line numbers.
+var jumpWords = map[string]bool{"GOTO": true, "GOSUB": true, "THEN": true, "RUN": true, "LIST": true}
+
+// scanJumps finds the jumps of a BASIC line (GOTO, GOSUB, THEN, RUN, LIST
+// and the lists of ON ... GOTO and GOSUB), for the check that an assignment is
+// passed before a use. It reads the tokens the editor shows, so it follows
+// what the editor takes for a keyword.
+func (d *Doc) scanJumps(n int, toks []token) {
+	for i, t := range toks {
+		if !(t.kind == tIdent && t.kw && jumpWords[t.text]) {
+			continue
+		}
+		for j := i + 1; j < len(toks) && toks[j].kind == tNum; j += 2 {
+			if len(d.jumps) < maxDefs && toks[j].num >= 0 && toks[j].num < 64000 {
+				d.jumps = append(d.jumps, jump{from: n, to: int(toks[j].num)})
+			}
+			if t.text == "THEN" || t.text == "RUN" || j+1 >= len(toks) || !toks[j+1].isOp(",") {
+				break
+			}
+		}
+	}
+}
+
+// jump is a jump from a source line to a BASIC line number.
+type jump struct{ from, to int }
+
+// passesAssignment reports whether every way to run the line use (a 0-based
+// source line) passes the assignment on the line asg before it: no jump from
+// outside the lines asg..use lands on a line after asg up to use. The
+// program is assumed to be started with RUN from its first line; a GOTO typed
+// in direct mode is not known.
+func (d *Doc) passesAssignment(asg, use int) bool {
+	for _, j := range d.jumps {
+		ti, ok := d.numIdx[j.to]
+		if !ok || ti <= asg || ti > use {
+			continue
+		}
+		if j.from < asg || j.from > use {
+			return false
+		}
+	}
+	return true
 }
 
 // statement starters: after these a new statement begins.
@@ -421,8 +473,12 @@ var stmtWords = map[string]bool{"THEN": true, "ELSE": true}
 // scanBasicTokens finds the assignments to variables in a line.
 func (d *Doc) scanBasicTokens(n, number int, toks []token) {
 	start := 0 // the first token of the current statement
+	ifSeen := false
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
+		if t.kind == tIdent && t.kw && t.text == "IF" {
+			ifSeen = true // what follows on the line runs only if the test passes
+		}
 		if t.isOp(":") || t.kind == tIdent && t.kw && stmtWords[t.text] {
 			start = i + 1
 			continue
@@ -450,7 +506,7 @@ func (d *Doc) scanBasicTokens(n, number int, toks []token) {
 			}
 			bv := d.bvar(varKey(t.text))
 			if i+2 < end && len(d.defs) < maxDefs {
-				df := &def{toks: toks[i+2 : end], line: n, col: t.s, num: number}
+				df := &def{toks: toks[i+2 : end], line: n, col: t.s, num: number, cond: ifSeen}
 				if len(df.toks) > maxDefTk {
 					df.toks = df.toks[:maxDefTk]
 				}

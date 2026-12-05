@@ -205,6 +205,12 @@ func (s *state) memWhy(r addrref.Ref) string {
 			return s.tr.TF("mem_why_var_later", d)
 		case "expression":
 			return s.tr.TF("mem_why_var_expr", d)
+		case "conditional":
+			return s.tr.TF("mem_why_var_conditional", d)
+		case "runorder":
+			return s.tr.TF("mem_why_var_runorder", d)
+		case "sbasic":
+			return s.tr.TF("mem_why_var_sbasic", d)
 		case "cycle":
 			return s.tr.TF("mem_why_cycle", d)
 		}

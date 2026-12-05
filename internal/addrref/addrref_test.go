@@ -261,7 +261,7 @@ func TestBasicVariables(t *testing.T) {
 	check(t, "chain", LangBasic, "10 V=53248\n20 B=V+32\n30 POKE |B,0\n", want{addr: 0xD020, via: ViaSymbol, strong: true})
 	check(t, "long name", LangBasic, "10 VIC=53248\n20 POKE V|I+32,0\n", want{addr: 0xD020, strong: true})
 	check(t, "let", LangBasic, "10 LET V=53248\n20 POKE |V,0\n", want{addr: 0xD000, strong: true})
-	check(t, "after then", LangBasic, "10 IF A THEN V=53248\n20 POKE |V,0\n", want{addr: 0xD000, strong: true})
+	check(t, "after then", LangBasic, "10 IF A THEN V=53248\n20 POKE |V,0\n", want{addr: -1, why: WhyVariable, strong: true})
 	check(t, "twice", LangBasic, "10 V=53248\n20 V=V+1\n30 POKE |V,0\n", want{addr: -1, why: WhyVariable, strong: true})
 	check(t, "input", LangBasic, "10 V=53248\n15 INPUT V\n20 POKE |V,0\n", want{addr: -1, why: WhyVariable, strong: true})
 	check(t, "for", LangBasic, "10 FOR V=1 TO 3\n20 POKE |V,0\n30 NEXT\n", want{addr: -1, why: WhyVariable, strong: true})
