@@ -240,12 +240,12 @@ func TestBasicLinesJumps(t *testing.T) {
 		"20 on x gosub 30, 40 ,50: if a then 60 else 70\r\n" +
 		"30 rem goto 99\r\n" +
 		"40 data 1,goto 99,3: run 10\r\n" +
-		"50 GOTO 10: gO tO 11: list 20\r\n" +
+		"50 GOTO 10: gO   tO 11: list 20: go to12\r\n" +
 		"60 THEN10\r\n" +
 		"70 x=a*5: y=run\r\n"
 	b := NewBasicLines("m.bas", []byte(src))
 	want := map[int][]int{
-		20: {1, 5}, 30: {2}, 40: {2}, 50: {2}, 60: {2}, 10: {4, 5, 6},
+		20: {1, 5}, 30: {2}, 40: {2}, 50: {2}, 60: {2}, 10: {4, 5, 6}, 11: {5}, 12: {5},
 	}
 	for n, lines := range want {
 		got := b.Jumps(n)
@@ -259,7 +259,7 @@ func TestBasicLinesJumps(t *testing.T) {
 			}
 		}
 	}
-	for _, n := range []int{99, 11, 70} {
+	for _, n := range []int{99, 70} {
 		if got := b.Jumps(n); len(got) != 0 {
 			t.Errorf("Jumps(%d) = %v", n, got)
 		}

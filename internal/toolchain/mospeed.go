@@ -346,6 +346,8 @@ func (b *BasicLines) scanJumps(text []byte, srcLine int) {
 			kw, list = 5, true
 		case low == 'g' && hasFold(text[i:], "goto"):
 			kw, list = 4, true
+		case low == 'g' && goToLen(text[i:]) > 0:
+			kw, list = goToLen(text[i:]), true
 		case low == 't' && hasFold(text[i:], "then"):
 			kw = 4
 		case low == 'r' && hasFold(text[i:], "run"):
@@ -384,6 +386,22 @@ func (b *BasicLines) scanJumps(text []byte, srcLine int) {
 		}
 		i = j - 1
 	}
+}
+
+// goToLen returns the length of "GO TO" (blanks between the words allowed,
+// any case) at the start of b, or 0.
+func goToLen(b []byte) int {
+	if !hasFold(b, "go") {
+		return 0
+	}
+	j := 2
+	for j < len(b) && b[j] == ' ' {
+		j++
+	}
+	if hasFold(b[j:], "to") {
+		return j + 2
+	}
+	return 0
 }
 
 // hasFold reports whether b starts with the lower-case word w, ignoring case.

@@ -99,7 +99,7 @@ that does not exist is an assembler error ("Missing line number in BASIC
 program: 99", exit code 15) that names only the target; the diagnostic goes to
 every source line that jumps there (`BasicLines.Jumps`: the numbers after
 GOTO, GOSUB, ON ... GOTO/GOSUB lists, THEN, RUN and LIST, outside strings, REM
-and DATA; at most 20 lines; `GO TO` written with a blank is not recognised). A number that is not in the
+and DATA; `GO TO` with blanks is recognised; at most 20 lines). A number that is not in the
 source puts "BASIC line N:" in front of the text. "Error at:" gives a line to
 an error that had none; "Caused by:" is appended to the message.
 
