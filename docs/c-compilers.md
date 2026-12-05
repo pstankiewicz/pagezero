@@ -139,9 +139,33 @@ Facts to know:
   replaced); PageZero always passes `.prg`.
 - oscar64 locals at `-O0` are fixed addresses (`enter`/`leave` give the scope,
   class `static`); parameters are zero page registers (class `param`).
-- llvm-mos locals are `DW_OP_fbreg` from the frame base `DW_OP_regx RS0` (the
-  software stack pointer in zero page). PageZero keeps the offset but does not
-  read `RS0`, so no value is shown for them (open).
+- llvm-mos locals are `DW_OP_fbreg` from the frame base `DW_OP_regx RS0`, the
+  software stack pointer. `RS0` is DWARF register `0x30000` and lives in the
+  zero-page pair `__rc0`/`__rc1` (`$02/$03`; the address is taken from the ELF
+  symbol `__rc0`). The loader records it as `Local.FrameReg`, and the variables
+  pane reads the register at the stop and shows the local at `RS0 + offset`
+  (`internal/ide/inspect.go`). Verified in x64sc at `-O0` and `-O2`: the
+  parameter of a function and a `volatile` local count up from hit to hit. A
+  variable the compiler keeps in a register has no location in `-O2` code and
+  no row; before the prologue of a function has run the value is the caller's.
+- oscar64 passes the first byte parameter in the A register, so the zero-page
+  cell its debug file names for it (`P0`) holds a stale value while the
+  function runs; the parameter's row can be wrong. Locals of main at `-O0` are
+  fixed addresses and show when the stop is in their function.
+- Variables of the runtime and of library headers (oscar64's `spentry` from
+  `crt.h`, anything declared in an SDK unit) are left out of the globals: an
+  oscar64 variable whose first reference is a file outside the project, a DWARF
+  variable of a compilation unit outside it.
+- Optimized builds (checked in x64sc: oscar64 `-O1` and `-O3`, llvm-mos `-O2`
+  and `-O3`; a project can not ask for oscar64 `-O2`): the compilers inline the
+  small function into its caller. A breakpoint on a line of the inlined body is
+  set at the inlined copy and hit on every pass, a step over moves to another
+  line of the file. What cannot be resolved: a step *into* or *out of* an
+  inlined call (there is no call), the line of an inlined call itself when the
+  compiler gives it no code of its own (oscar64 gives it the callee's line;
+  its `origins` list fills in the call line), locals the compiler moved into
+  registers, and lines whose code was removed or merged (a breakpoint on one
+  stays unresolved).
 - The SDK ships its own `clangd` and `clang`; the user's clangd is used.
 - Fixtures of real output: `internal/toolchain/testdata/{oscar64,llvm}_real.out`,
   `internal/debuginfo/testdata/{oscar64,llvm}_real/` (`.dbj` or `.elf`, and the

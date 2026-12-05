@@ -269,9 +269,9 @@ The owner decided to keep measuring the lifetime peak.
     for real on macOS arm64 (build, messages, debug files, preview, clangd,
     breakpoints and line steps in x64sc), see "Verified with the real C
     compilers" in `docs/c-compilers.md`. Not verified: their Windows and
-    Linux builds, `-O2`/`-O3` of oscar64, C++ sources, and reading the
-    llvm-mos locals (the soft-stack frame base `RS0` is not read, so the
-    variables pane has no value for them). Old note on the formats, kept:
+    Linux builds, C++ sources, and locals the compilers keep in registers (no
+    location in the debug file). Optimized builds were run in x64sc; inlined
+    calls cannot be stepped into (see the doc). Old note on the formats, kept:
     their formats came from their
     sources and docs, see `docs/c-compilers.md`. KickAssembler 5.25 and
     prog8c 12.3.5 were run for real (build, debug files, messages, preview,
