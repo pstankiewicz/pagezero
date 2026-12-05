@@ -450,7 +450,7 @@ func TestKickDebugDump(t *testing.T) {
 	if s, ok := in.SegmentAt(0x0818); !ok || s.Name != "Default" || s.Start != 0x0801 || s.Size != 0x18 {
 		t.Errorf("segment: %v", s)
 	}
-	if s, ok := in.SegmentAt(0xC0FF); !ok || s.Name != "Data" {
+	if s, ok := in.SegmentAt(0xC0FF); !ok || s.Name != "Tables" {
 		t.Errorf("segment: %v", s)
 	}
 	bad := parse(t, r, KickDebugDump, "<a><b></a>")
