@@ -49,6 +49,9 @@ type Style struct {
 	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
 	// change markers of the gutter.
 	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
+	// HeatCold and HeatHot are the ends of the colour scale of the profiler's
+	// heat map.
+	HeatCold, HeatHot color.NRGBA
 	Kinds                                      [syntax.NumKinds]color.NRGBA
 }
 
@@ -66,6 +69,8 @@ var DefaultStyle = func() Style {
 		ChangeAdded:    rgb(0x98c379),
 		ChangeModified: rgb(0x61afef),
 		ChangeDeleted:  rgb(0xe06c75),
+		HeatCold:       rgb(0xe5c07b),
+		HeatHot:        rgb(0xe06c75),
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       rgb(0xc8ccd4),
@@ -117,6 +122,11 @@ type Editor struct {
 	// 0-based line. It runs for the visible lines on every frame, so it must
 	// be cheap and must not block.
 	Change func(line int) ChangeMark
+	// Heat, when set, says how hot a 0-based line is, from 0 (not at all, the
+	// usual case) to 1: the profiler's heat map, drawn as a bar next to the
+	// line number and a tint over the line. It runs for the visible lines on
+	// every frame, so it must be cheap and must not block.
+	Heat func(line int) float32
 
 	// Squiggles, when set, appends the wavy underlines of a 0-based line to
 	// dst (diagnostics from a language server) and returns it.
@@ -473,6 +483,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		if e.Change != nil {
 			e.drawChange(gtx, e.Change(ln), y)
+		}
+		if e.Heat != nil {
+			e.drawHeat(gtx, e.Heat(ln), y, textW)
 		}
 		if curLine && ln+1 != e.Exec {
 			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
