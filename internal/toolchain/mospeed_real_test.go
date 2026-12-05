@@ -27,7 +27,7 @@ func TestMoSpeedRealErrors(t *testing.T) {
 	}{
 		{"err1", 2, ""}, // a Java exception: checked by its text below
 		{"err2", 2, "Syntax error: 20 foo bar"},
-		{"err3", 0, "Missing line number in BASIC program: 99"},
+		{"err3", 2, "Missing line number in BASIC program: 99"},
 	}
 	for _, c := range cases {
 		src := fx(t, c.name+".bas")
@@ -107,5 +107,20 @@ func TestMoSpeedRealLabelSource(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("block %d: %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+func TestMoSpeedRealConstants(t *testing.T) {
+	c := ParseMoSpeedConstants(fx(t, "loop.prg.nl"))
+	for name, want := range map[string]int{"CHROUT": 0xFFD2, "REALFAC": 0xBBA2, "FACSTR": 0xBDDF, "FACADD": 0xB867} {
+		if c[name] != want {
+			t.Errorf("%s = %#x, want %#x", name, c[name], want)
+		}
+	}
+	if _, ok := c["TMP_ZP"]; ok {
+		t.Error("a decimal constant was read")
+	}
+	if len(c) < 80 {
+		t.Errorf("%d constants", len(c))
 	}
 }

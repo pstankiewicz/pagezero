@@ -401,13 +401,13 @@ func TestBuildMoSpeedReal(t *testing.T) {
 		t.Errorf("the error is not at src/main.bas:2: %+v", res.Diagnostics)
 	}
 	// A syntax error, and a jump to a line that is not there (an assembler
-	// error with no source line).
+	// error, reported at the line that jumps).
 	for src, want := range map[string]struct {
 		line int
 		text string
 	}{
 		"10 print \"a\"\r\n20 foo bar\r\n":     {2, "Syntax error"},
-		"10 print \"a\"\r\n20 goto 99\r\n":     {0, "Missing line number in BASIC program: 99"},
+		"10 print \"a\"\r\n20 goto 99\r\n":     {2, "Missing line number in BASIC program: 99"},
 		"start:\r\nprint \"a\"\r\nfoo bar\r\n": {3, "Syntax error"},
 	} {
 		p = newProject(t, mospeedToml, map[string]string{"src/main.bas": src})
@@ -435,9 +435,11 @@ func TestBuildMoSpeedReal(t *testing.T) {
 
 // realVICE starts a real VICE with no program (PAGEZERO_VICE_TESTS=1, x64sc
 // on PATH, -sounddev dummy) and attaches the debugger; it returns nil when
-// VICE is not asked for. The command line -autostart does not start a program
-// here when the binary monitor is on, so the tests load the program through
-// the monitor, as the debugger does.
+// VICE is not asked for. The tests load the program through the monitor, as
+// the debugger does, and set breakpoints first. (A program given to
+// vice.Launch with -autostart loads too; it was only a read of the memory of a
+// running VICE that looked as if it did not: such a read can be stale, so the
+// tests pause before they read.)
 func realVICE(t *testing.T) (*vice.Session, *debugger.Session) {
 	t.Helper()
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {

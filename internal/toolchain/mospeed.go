@@ -235,6 +235,8 @@ type BasicLines struct {
 	File string // project-relative slash path of the source
 	byNo map[int]int
 	text map[int]string
+	// refs maps a BASIC line number to the source lines that jump to it.
+	refs map[int][]int
 }
 
 // maxBasicLines bounds the numbered lines one source contributes.
@@ -252,7 +254,7 @@ const maxBasicLines = 200000
 // index follows that numbering, so errors and the debug map of a label
 // source reach the right line.
 func NewBasicLines(file string, src []byte) *BasicLines {
-	b := &BasicLines{File: file, byNo: map[int]int{}, text: map[int]string{}}
+	b := &BasicLines{File: file, byNo: map[int]int{}, text: map[int]string{}, refs: map[int][]int{}}
 	type srcLine struct {
 		text []byte
 		no   int
@@ -298,9 +300,112 @@ func NewBasicLines(file string, src []byte) *BasicLines {
 				b.byNo[n] = l.no
 				b.text[n] = strings.TrimSpace(string(rest))
 			}
+			b.scanJumps(rest, l.no)
 		}
 	}
 	return b
+}
+
+// maxRefs bounds the jump references one source contributes.
+const maxRefs = 200000
+
+// scanJumps records the line numbers a statement text jumps to: the numbers
+// after GOTO, GOSUB (also in ON ... GOTO a,b,c), THEN, RUN and LIST, outside
+// strings, and nothing after REM. BASIC ignores blanks and tokenizes keywords
+// anywhere, so they are looked for without word boundaries. One pass, linear.
+func (b *BasicLines) scanJumps(text []byte, srcLine int) {
+	inStr := false
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c == '"' {
+			inStr = !inStr
+			continue
+		}
+		if inStr {
+			continue
+		}
+		low := c | 0x20
+		if low == 'r' && hasFold(text[i:], "rem") {
+			return
+		}
+		if low == 'd' && hasFold(text[i:], "data") {
+			// DATA holds text up to the next colon outside quotes.
+			q := false
+			for i < len(text) && (q || text[i] != ':') {
+				if text[i] == '"' {
+					q = !q
+				}
+				i++
+			}
+			continue
+		}
+		var kw int
+		list := false
+		switch {
+		case low == 'g' && hasFold(text[i:], "gosub"):
+			kw, list = 5, true
+		case low == 'g' && hasFold(text[i:], "goto"):
+			kw, list = 4, true
+		case low == 't' && hasFold(text[i:], "then"):
+			kw = 4
+		case low == 'r' && hasFold(text[i:], "run"):
+			kw = 3
+		case low == 'l' && hasFold(text[i:], "list"):
+			kw = 4
+		default:
+			continue
+		}
+		j := i + kw
+		for {
+			for j < len(text) && text[j] == ' ' {
+				j++
+			}
+			st := j
+			n := 0
+			for j < len(text) && text[j] >= '0' && text[j] <= '9' && j-st < 8 {
+				n = n*10 + int(text[j]-'0')
+				j++
+			}
+			if j == st {
+				break
+			}
+			if len(b.refs) < maxRefs {
+				if r := b.refs[n]; len(r) == 0 || r[len(r)-1] != srcLine {
+					b.refs[n] = append(r, srcLine)
+				}
+			}
+			for j < len(text) && text[j] == ' ' {
+				j++
+			}
+			if !list || j >= len(text) || text[j] != ',' {
+				break
+			}
+			j++
+		}
+		i = j - 1
+	}
+}
+
+// hasFold reports whether b starts with the lower-case word w, ignoring case.
+func hasFold(b []byte, w string) bool {
+	if len(b) < len(w) {
+		return false
+	}
+	for i := 0; i < len(w); i++ {
+		if b[i]|0x20 != w[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Jumps returns the source lines that jump to BASIC line n (GOTO, GOSUB, ON,
+// THEN, RUN, LIST), in order. It is empty for a source with labels.
+func (b *BasicLines) Jumps(n int) []int {
+	if b == nil {
+		return nil
+	}
+	return b.refs[n]
 }
 
 // The numbering MOSpeed gives a source that uses labels.
@@ -389,6 +494,20 @@ func MoSpeedParse(output string, lines *BasicLines) []Diagnostic {
 				rest = msg
 			}
 			rest = mospeedAssemblerText(rest)
+			if num, ok := strings.CutPrefix(rest, mospeedMissingLine); ok {
+				if n, ok := atoi(strings.TrimSpace(num)); ok {
+					if refs := lines.Jumps(n); len(refs) > 0 {
+						for _, l := range refs[:min(len(refs), maxMissingRefs)] {
+							if len(out) < maxDiagnostics {
+								out = append(out, Diagnostic{File: lines.File, Line: l, Severity: Error,
+									Message: cleanMessage(rest), Tool: "mospeed"})
+								last = len(out) - 1
+							}
+						}
+						continue
+					}
+				}
+			}
 			if n, msg, ok := mospeedErrorInLine(rest); ok {
 				add(Error, n, msg)
 			} else {
@@ -422,6 +541,14 @@ func MoSpeedParse(output string, lines *BasicLines) []Diagnostic {
 	}
 	return out
 }
+
+// mospeedMissingLine is the start of the assembler error for a jump to a line
+// that is not in the program; the diagnostic goes to each statement that
+// jumps there (at most maxMissingRefs).
+const (
+	mospeedMissingLine = "Missing line number in BASIC program: "
+	maxMissingRefs     = 20
+)
 
 // mospeedErrorInLine reads "Error in line N: text" ("N" may be "??").
 func mospeedErrorInLine(s string) (n int, msg string, ok bool) {
@@ -463,4 +590,38 @@ func mospeedAssemblerText(s string) string {
 		return s
 	}
 	return strings.TrimSpace(strings.Join(parts[2:], " "))
+}
+
+// ParseMoSpeedConstants reads the constants MOSpeed writes at the top of its
+// assembly (".nl"): "NAME = $B867". Only hexadecimal values of up to four
+// digits are kept (decimal ones are zero-page cells and buffers); a name is
+// kept once, the first value wins. At most 20000 are read.
+func ParseMoSpeedConstants(nl []byte) map[string]int {
+	out := map[string]int{}
+	s := string(nl)
+	for len(s) > 0 && len(out) < 20000 {
+		line := s
+		if i := strings.IndexByte(s, '\n'); i >= 0 {
+			line, s = s[:i], s[i+1:]
+		} else {
+			s = ""
+		}
+		if len(line) > 200 || line == "" || line[0] == ';' {
+			continue
+		}
+		name, val, ok := strings.Cut(line, "=")
+		name, val = strings.TrimSpace(name), strings.TrimSpace(val)
+		hex, ok2 := strings.CutPrefix(val, "$")
+		if !ok || !ok2 || !isIdent(name) || len(hex) == 0 || len(hex) > 4 {
+			continue
+		}
+		n, err := strconv.ParseUint(hex, 16, 16)
+		if err != nil {
+			continue
+		}
+		if _, dup := out[name]; !dup {
+			out[name] = int(n)
+		}
+	}
+	return out
 }

@@ -234,3 +234,59 @@ func TestMoSpeedBlocks(t *testing.T) {
 		t.Errorf("%d blocks", len(b))
 	}
 }
+
+func TestBasicLinesJumps(t *testing.T) {
+	src := "10 print \"goto 99\": goto 20\r\n" +
+		"20 on x gosub 30, 40 ,50: if a then 60 else 70\r\n" +
+		"30 rem goto 99\r\n" +
+		"40 data 1,goto 99,3: run 10\r\n" +
+		"50 GOTO 10: gO tO 11: list 20\r\n" +
+		"60 THEN10\r\n" +
+		"70 x=a*5: y=run\r\n"
+	b := NewBasicLines("m.bas", []byte(src))
+	want := map[int][]int{
+		20: {1, 5}, 30: {2}, 40: {2}, 50: {2}, 60: {2}, 10: {4, 5, 6},
+	}
+	for n, lines := range want {
+		got := b.Jumps(n)
+		if len(got) != len(lines) {
+			t.Errorf("Jumps(%d) = %v, want %v", n, got, lines)
+			continue
+		}
+		for i := range lines {
+			if got[i] != lines[i] {
+				t.Errorf("Jumps(%d) = %v, want %v", n, got, lines)
+			}
+		}
+	}
+	for _, n := range []int{99, 11, 70} {
+		if got := b.Jumps(n); len(got) != 0 {
+			t.Errorf("Jumps(%d) = %v", n, got)
+		}
+	}
+	var nilLines *BasicLines
+	if nilLines.Jumps(1) != nil {
+		t.Error("nil lines")
+	}
+}
+
+func TestMoSpeedMissingLineGoesToEveryJump(t *testing.T) {
+	src := "10 goto 99\n20 on a gosub 10,99\n30 print 99\n40 end\n"
+	lines := NewBasicLines("m.bas", []byte(src))
+	out := "!!! Error running assembler: Line 7\t.x\tMissing line number in BASIC program: 99\t\n"
+	ds := MoSpeedParse(out, lines)
+	if len(ds) != 2 || ds[0].Line != 1 || ds[1].Line != 2 || ds[0].File != "m.bas" ||
+		ds[0].Message != "Missing line number in BASIC program: 99" || ds[0].Severity != Error {
+		t.Fatalf("%+v", ds)
+	}
+	// Nobody jumps there: one diagnostic with no line.
+	ds = MoSpeedParse(out, NewBasicLines("m.bas", []byte("10 end\n")))
+	if len(ds) != 1 || ds[0].Line != 0 {
+		t.Fatalf("%+v", ds)
+	}
+	// Many jumps are bounded.
+	many := strings.Repeat("10 goto 99\n", 1000)
+	if ds := MoSpeedParse(out, NewBasicLines("m.bas", []byte(many))); len(ds) > maxMissingRefs {
+		t.Errorf("%d diagnostics", len(ds))
+	}
+}

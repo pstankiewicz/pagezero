@@ -234,7 +234,7 @@ func TestMoSpeedRowsTailStops(t *testing.T) {
 		{Addr: 0x803, Text: "BASICSTART LDA #0"}, {Addr: 0x805, Text: "NOP"},
 	}
 	l := &Listing{}
-	mospeedRows(context.Background(), l, es, 0x800, []byte{0xA9, 1, 0xEA, 0xEA}, nil, "m.bas")
+	mospeedRows(context.Background(), l, es, 0x800, []byte{0xA9, 1, 0xEA, 0xEA}, nil, "m.bas", nil)
 	var got []string
 	for _, r := range l.Rows {
 		got = append(got, r.Text)
@@ -245,7 +245,7 @@ func TestMoSpeedRowsTailStops(t *testing.T) {
 	// A directive and an unknown mnemonic keep their bytes but no cycles.
 	es = []MoSpeedEntry{{Addr: 0x800, Text: "LINE_10:"}, {Addr: 0x800, Text: ".byte 1,2"}, {Addr: 0x802, Text: "LDX #1"}, {Addr: 0x803, Text: "RTS"}}
 	l = &Listing{}
-	mospeedRows(context.Background(), l, es, 0x800, []byte{1, 2, 0xA9, 0x60}, nil, "m.bas")
+	mospeedRows(context.Background(), l, es, 0x800, []byte{1, 2, 0xA9, 0x60}, nil, "m.bas", nil)
 	if len(l.Rows) != 4 || l.Rows[1].Kind != KindData || l.Rows[1].Size != 2 || l.Rows[2].Cycles != 0 || l.Rows[2].Size != 1 || l.Rows[3].Cycles != 6 {
 		t.Errorf("%+v", l.Rows)
 	}
@@ -253,7 +253,7 @@ func TestMoSpeedRowsTailStops(t *testing.T) {
 
 func TestRomName(t *testing.T) {
 	for a, want := range map[int]string{0xFFD2: "ROM CHROUT", 0xC000: "", 0x0801: "", 0xD020: "", 0xA000: "ROM $A000"} {
-		if got := romName(a); got != want {
+		if got := romName(a, nil); got != want {
 			t.Errorf("romName(%#x) = %q, want %q", a, got, want)
 		}
 	}

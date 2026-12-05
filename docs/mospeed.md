@@ -95,8 +95,11 @@ labels instead of numbers (the first non-blank line does not start with a
 digit) is renumbered by MOSpeed from 100 in steps of 10 over the lines that
 are not empty and do not start with `!`; `BasicLines` applies the same rule,
 so these errors and the debug map reach the right line too. A jump to a line
-that does not exist is an assembler error with no source line ("Missing line
-number in BASIC program: 99", exit code 15). A number that is not in the
+that does not exist is an assembler error ("Missing line number in BASIC
+program: 99", exit code 15) that names only the target; the diagnostic goes to
+every source line that jumps there (`BasicLines.Jumps`: the numbers after
+GOTO, GOSUB, ON ... GOTO/GOSUB lists, THEN, RUN and LIST, outside strings, REM
+and DATA; at most 20 lines; `GO TO` written with a blank is not recognised). A number that is not in the
 source puts "BASIC line N:" in front of the text. "Error at:" gives a line to
 an error that had none; "Caused by:" is appended to the message.
 
@@ -120,10 +123,9 @@ map. A release build asks for nothing extra and has no debug info. A real run
 checks it: with `PAGEZERO_VICE_TESTS=1` the test
 `TestMoSpeedRealBreakpointOnBasicLine` puts a breakpoint at the address of
 BASIC line 40, loads the program into VICE through the monitor and checks the
-stop and `LineAt`. (VICE does not start a program given by `-autostart` while
-the binary monitor is on here, so the test, like the debugger, autostarts
-through the monitor; a memory read of a running VICE can be stale, so the
-test pauses before it reads.)
+stop and `LineAt`. (The test loads the program through the monitor, as the debugger does; a
+program given to `vice.Launch` with `-autostart` loads as well. A memory read
+of a running VICE can be stale, so the test pauses before it reads.)
 
 ## 6502 preview
 
@@ -167,10 +169,14 @@ no rows. The `.nl` file (assembly with comments) and the `.il` file are written
 to the temporary folder but not read. `.dbg` addresses are those of the
 program in the PRG (checked with the debugger run above).
 
-MOSpeed's ROM names are in the assembly itself: the generated `.nl` defines
-`CHROUT = $FFD2` and the like, and the code calls them by name (`JSR CHROUT`),
-so the row text already names a ROM call; the `ROM <name>` note covers a
-`JSR $FFD2` written with the address.
+MOSpeed's ROM names are in the assembly itself: the generated `.nl` starts
+with constants such as `CHROUT = $FFD2` and `REALFAC = $BBA2`
+(`toolchain.ParseMoSpeedConstants`), and the code calls them by name. The
+note of a `JSR` or `JMP` into ROM is decided from the bytes: the KERNAL
+routines by `memmap` (`ROM CHROUT`), the BASIC ROM ones by MOSpeed's own name
+for the address (`ROM REALFAC`), else the address (`ROM $BBA2`). The program
+part of a listing rarely calls ROM directly (it calls MOSpeed's runtime); the
+tests check the real runtime rows.
 
 Not done: the MOSpeed named-address table (`rom-c64.txt`, `memloc-c64.map`,
 `runtime.map` in the jar's resources) is not used; a ROM routine is named only

@@ -117,7 +117,11 @@ func (p MoSpeed) Build(ctx context.Context, req Request) (*Listing, error) {
 		l.Index()
 		return l, nil
 	}
-	mospeedRows(ctx, l, ParseMoSpeedDbg(dbg), load, mem, lines, req.Entry)
+	var roms map[int]string
+	if nl, ok := readLimited(files.NL); ok {
+		roms = romNames(toolchain.ParseMoSpeedConstants(nl))
+	}
+	mospeedRows(ctx, l, ParseMoSpeedDbg(dbg), load, mem, lines, req.Entry, roms)
 	l.Index()
 	return l, ctx.Err()
 }
@@ -161,7 +165,7 @@ func labelOnly(text string) bool {
 // the last "LINE_<n>:" label stop at the first RTS, at a JSR END or JMP END
 // with the RTS after it, at a label that is not the compiler's FORLOOP one
 // (the runtime library starts there), or after maxTailEntries.
-func mospeedRows(ctx context.Context, l *Listing, es []MoSpeedEntry, load int, mem []byte, lines *toolchain.BasicLines, entry string) {
+func mospeedRows(ctx context.Context, l *Listing, es []MoSpeedEntry, load int, mem []byte, lines *toolchain.BasicLines, entry string, roms map[int]string) {
 	lastLine := -1
 	for i, e := range es {
 		if _, _, ok := lineLabel(e.Text); ok {
@@ -201,7 +205,7 @@ func mospeedRows(ctx context.Context, l *Listing, es []MoSpeedEntry, load int, m
 			}
 			continue
 		}
-		r := moSpeedRow(es, i, text, load, mem)
+		r := moSpeedRow(es, i, text, load, mem, roms)
 		r.File, r.Line = file, line
 		if !l.Add(r) {
 			return
@@ -229,7 +233,7 @@ func endOfProgram(es []MoSpeedEntry, i int, text string) bool {
 // moSpeedRow makes the row of entry i with the instruction text: bytes from
 // the program, the size from the next address, cycles when the bytes at the
 // address are the mnemonic the text names.
-func moSpeedRow(es []MoSpeedEntry, i int, text string, load int, mem []byte) Row {
+func moSpeedRow(es []MoSpeedEntry, i int, text string, load int, mem []byte, roms map[int]string) Row {
 	e := es[i]
 	r := Row{Kind: KindInstr, Addr: e.Addr, Text: text}
 	next := -1
@@ -267,7 +271,7 @@ func moSpeedRow(es []MoSpeedEntry, i int, text string, load int, mem []byte) Row
 		r.Cycles, r.Extra = int(op.Cycles), op.Extra
 		if (op.Mnemonic == "JSR" || op.Mnemonic == "JMP") && op.Size == 3 {
 			t := int(mem[off+1]) | int(mem[off+2])<<8
-			if rom := romName(t); rom != "" {
+			if rom := romName(t, roms); rom != "" {
 				r.Note = rom
 			}
 		}
@@ -290,14 +294,35 @@ func mnemonicIs(text string, op m6502.Opcode) bool {
 	return strings.EqualFold(w, op.Mnemonic) || op.Alias != "" && strings.EqualFold(w, op.Alias)
 }
 
+// romNames turns the constants of MOSpeed's assembly into the names of ROM
+// addresses: MOSpeed names the BASIC and KERNAL routines it calls (REALFAC,
+// FACSTR, CHROUT, ...), which is more than internal/c64/memmap knows.
+func romNames(consts map[string]int) map[int]string {
+	out := map[int]string{}
+	for name, a := range consts {
+		if inROM(a) {
+			if old, ok := out[a]; !ok || name < old {
+				out[a] = name // the same name on every run
+			}
+		}
+	}
+	return out
+}
+
+func inROM(a int) bool { return a >= 0xA000 && a < 0xC000 || a >= 0xE000 && a <= 0xFFFF }
+
 // romName names a call target in the BASIC or KERNAL ROM ("" for any other
-// address): the KERNAL jump table and the known routines by name.
-func romName(a int) string {
-	if a < 0xA000 || a >= 0xC000 && a < 0xE000 || a > 0xFFFF {
+// address): the KERNAL routines by their memmap name, the others by the name
+// MOSpeed gives them (roms, may be nil), else by the address.
+func romName(a int, roms map[int]string) string {
+	if !inROM(a) {
 		return ""
 	}
 	name, _ := memmap.Describe(uint16(a))
 	if name == "" || strings.HasSuffix(name, "ROM") {
+		if n := roms[a]; n != "" {
+			return "ROM " + n
+		}
 		return "ROM " + hex4(a)
 	}
 	return "ROM " + name

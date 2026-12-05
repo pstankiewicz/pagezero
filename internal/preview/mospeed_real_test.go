@@ -27,7 +27,7 @@ func realRows(t *testing.T, prog, src string) *Listing {
 	load := int(prg[0]) | int(prg[1])<<8
 	lines := toolchain.NewBasicLines("src/"+prog+".bas", realFx(t, src))
 	l := &Listing{}
-	mospeedRows(context.Background(), l, ParseMoSpeedDbg(realFx(t, prog+".prg.dbg")), load, prg[2:], lines, "src/"+prog+".bas")
+	mospeedRows(context.Background(), l, ParseMoSpeedDbg(realFx(t, prog+".prg.dbg")), load, prg[2:], lines, "src/"+prog+".bas", nil)
 	l.Index()
 	return l
 }
@@ -98,5 +98,48 @@ func TestMoSpeedRealRowsOfALabelSource(t *testing.T) {
 	}
 	if got := strings.Join(texts, "|"); got != "130 goto start|JMP LINE_100|JSR END|RTS" {
 		t.Errorf("line 4: %q", got)
+	}
+}
+
+func TestMoSpeedRealROMNotes(t *testing.T) {
+	prg := realFx(t, "loop.prg")
+	load := int(prg[0]) | int(prg[1])<<8
+	mem := prg[2:]
+	roms := romNames(toolchain.ParseMoSpeedConstants(realFx(t, "loop.prg.nl")))
+	es := ParseMoSpeedDbg(realFx(t, "loop.prg.dbg"))
+	want := map[string]string{
+		"JSR CHROUT":  "ROM CHROUT",  // the KERNAL, named by memmap
+		"JSR REALFAC": "ROM REALFAC", // the BASIC ROM, named by MOSpeed
+		"JSR FACSTR":  "ROM FACSTR",
+		"JSR START":   "", // MOSpeed's own runtime
+	}
+	seen := map[string]bool{}
+	for i, e := range es {
+		w, ok := want[e.Text]
+		if !ok {
+			continue
+		}
+		r := moSpeedRow(es, i, e.Text, load, mem, roms)
+		if r.Note != w {
+			t.Errorf("%s at %#x: note %q, want %q", e.Text, e.Addr, r.Note, w)
+		}
+		if r.Size != 3 || r.Cycles != 6 {
+			t.Errorf("%s: %+v", e.Text, r)
+		}
+		seen[e.Text] = true
+	}
+	for text := range want {
+		if !seen[text] {
+			t.Errorf("%s is not in the real listing", text)
+		}
+	}
+	// Without MOSpeed's table a BASIC ROM call shows its address.
+	for i, e := range es {
+		if e.Text == "JSR REALFAC" {
+			if r := moSpeedRow(es, i, e.Text, load, mem, nil); r.Note != "ROM $BBA2" {
+				t.Errorf("without names: %q", r.Note)
+			}
+			break
+		}
 	}
 }
