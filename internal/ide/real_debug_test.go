@@ -40,7 +40,7 @@ type realDebug struct {
 	prj *project.Project
 }
 
-func newRealDebug(t *testing.T, files map[string]string, toml string) *realDebug {
+func newRealDebug(t *testing.T, files map[string]string, toml string, tweak ...func(*settings.Settings)) *realDebug {
 	t.Helper()
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
 		t.Skip("set PAGEZERO_VICE_TESTS=1 to run tests against a real VICE")
@@ -72,6 +72,9 @@ func newRealDebug(t *testing.T, files map[string]string, toml string) *realDebug
 	deps.LoadSettings = func() (settings.Settings, error) {
 		s := settings.Default()
 		s.Vice["c64"] = exe
+		for _, f := range tweak {
+			f(&s)
+		}
 		return s, nil
 	}
 	deps.Launch = func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
