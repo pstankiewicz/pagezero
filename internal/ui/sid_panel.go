@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"image"
 	"image/color"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"time"
@@ -20,6 +23,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
+	"pagezero/internal/hvsc"
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
 	"pagezero/internal/sidplay"
@@ -209,7 +213,7 @@ func (s *state) sidLoad(path string, song int) bool {
 		u.kbd.Stop()
 	}
 	if err := sess.Open(path); err != nil {
-		s.status = s.tr.TF("sid_open_failed", map[string]any{"Name": filepath.Base(path), "Err": sid.ErrorText(s.tr, err)})
+		s.status = s.tr.TF("sid_open_failed", map[string]any{"Name": filepath.Base(path), "Err": s.sidErrorText(err)})
 		u.note = s.status
 		u.visible = true
 		return false
@@ -222,10 +226,74 @@ func (s *state) sidLoad(path string, song int) bool {
 	}
 	u.note = ""
 	if err := sess.Play(song); err != nil {
-		u.note = sid.ErrorText(s.tr, err)
+		u.note = s.sidErrorText(err)
 		s.status = u.note
 	}
 	return true
+}
+
+// afterColon is the part of an error text after the text of its sentinel (the
+// path or the name the error wraps in).
+func afterColon(err, sentinel error) string {
+	return strings.TrimPrefix(err.Error(), sentinel.Error()+": ")
+}
+
+// sidErrorText is the text of an error of the player, the session or a file
+// in the language of the interface. An error it does not know is shown as it
+// is.
+func (s *state) sidErrorText(err error) string {
+	var pe *fs.PathError
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, sidplay.ErrNoTune):
+		return s.tr.T("sid_err_no_tune")
+	case errors.Is(err, sidplay.ErrTooLarge):
+		return s.tr.TF("sid_err_too_large", map[string]any{"Max": sid.MaxFileSize})
+	case errors.Is(err, sidplay.ErrOutput):
+		return s.tr.TF("sid_err_output", map[string]any{"Detail": afterColon(err, sidplay.ErrOutput)})
+	case errors.Is(err, fs.ErrNotExist):
+		return s.tr.TF("sid_err_not_found", map[string]any{"Name": pathErrName(err, &pe)})
+	case errors.Is(err, fs.ErrPermission):
+		return s.tr.TF("sid_err_denied", map[string]any{"Name": pathErrName(err, &pe)})
+	}
+	return sid.ErrorText(s.tr, err)
+}
+
+// pathErrName is the name of the file of a path error, or "".
+func pathErrName(err error, pe **fs.PathError) string {
+	if errors.As(err, pe) {
+		return filepath.Base((*pe).Path)
+	}
+	return ""
+}
+
+// hvscErrorText is the text of an error of the HVSC folder or index.
+func (s *state) hvscErrorText(err error) string {
+	var pe *fs.PathError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return s.tr.T("sid_hv_err_cancelled")
+	case errors.Is(err, hvsc.ErrNoFolder):
+		return s.tr.T("sid_hv_err_no_folder")
+	case errors.Is(err, hvsc.ErrNotFolder):
+		return s.tr.TF("sid_hv_err_not_folder", map[string]any{"Path": afterColon(err, hvsc.ErrNotFolder)})
+	case errors.Is(err, hvsc.ErrBadPath):
+		return s.tr.TF("sid_hv_err_bad_path", map[string]any{"Path": afterColon(err, hvsc.ErrBadPath)})
+	case errors.Is(err, fs.ErrNotExist):
+		p := ""
+		if errors.As(err, &pe) {
+			p = pe.Path
+		}
+		return s.tr.TF("sid_hv_err_missing", map[string]any{"Path": p})
+	case errors.Is(err, fs.ErrPermission):
+		p := ""
+		if errors.As(err, &pe) {
+			p = pe.Path
+		}
+		return s.tr.TF("sid_hv_err_denied", map[string]any{"Path": p})
+	}
+	return s.sidErrorText(err)
 }
 
 func (s *state) sidPlayPause() {
@@ -234,7 +302,7 @@ func (s *state) sidPlayPause() {
 		return
 	}
 	if err := u.sess.TogglePause(); err != nil {
-		u.note = sid.ErrorText(s.tr, err)
+		u.note = s.sidErrorText(err)
 	}
 }
 
@@ -271,7 +339,7 @@ func (s *state) sidFrame(gtx layout.Context) {
 			}
 		}
 		if sess.State() == sid.Stopped && sess.Err() != nil {
-			u.note = sid.ErrorText(s.tr, sess.Err())
+			u.note = s.sidErrorText(sess.Err())
 		}
 		playing = sess.State() == sid.Playing
 		mask := uint16(0)
@@ -286,7 +354,7 @@ func (s *state) sidFrame(gtx layout.Context) {
 			playing = true
 		}
 		if u.kbd.Err() != nil && u.tab == sidTabKeys {
-			u.note = sid.ErrorText(s.tr, u.kbd.Err())
+			u.note = s.sidErrorText(u.kbd.Err())
 		}
 	}
 	u.nextAt = time.Time{}

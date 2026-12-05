@@ -206,7 +206,7 @@ func (s *state) hvscPoll() {
 			if r.gen == h.gen && h.state == hvscBuilding {
 				switch {
 				case r.err != nil:
-					h.state, h.err = hvscFailed, r.err.Error()
+					h.state, h.err = hvscFailed, s.hvscErrorText(r.err)
 				default:
 					h.state, h.ix, h.cached = hvscReady, r.ix, r.cached
 					h.query = "\x00" // search again for the text of the field
@@ -312,7 +312,7 @@ func (s *state) hvscPlay() {
 	}
 	p, err := h.ix.FilePath(h.results[h.sel])
 	if err != nil {
-		s.sid.note = err.Error()
+		s.sid.note = s.hvscErrorText(err)
 		return
 	}
 	s.sidLoad(p, 0)
@@ -516,6 +516,9 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 			c = colDim
 		}
 		p.text(dx, rh+2+i*rh, W-dx, l, c)
+	}
+	if h.docsDone && (h.stil == nil || h.lens == nil) {
+		p.at(0, 15, 0, s.tr.T("sid_hv_docs_missing"), colDim)
 	}
 	p.at(0, 16, 0, s.tr.T("sid_hv_hint"), colDim)
 	if h.cached {

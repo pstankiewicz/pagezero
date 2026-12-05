@@ -441,6 +441,20 @@ editor. In the HVSC search field Escape and the arrow keys leave the field. The
 commands `sid.toggle`, `sid.playPause`, `sid.stop`, `sid.hvsc` and `sid.keyboard`
 are in the palette and the View > SID menu and can be given keys in `keymap.toml`.
 
+**Error messages.** The packages keep English error texts (for logs and tests)
+but give every error a sentinel that the interface can match: `sid.ErrNotSID`,
+`ErrMalformed` (a `*sid.FormatError` carries a `sid.Message`: an ID and its
+values), `ErrUnsupported`, `ErrNoSong`, `ErrNotStarted`, `ErrNoRoom`,
+`ErrFrameLimit`, `ErrPosition`, `ErrBadLoop`, `ErrNoBASICROM`, `ErrBASICStart`,
+`*JamError`, `ErrNoChip`; `sidplay.ErrNoTune`, `ErrTooLarge`, `ErrOutput`;
+`hvsc.ErrNoFolder`, `ErrNotFolder`, `ErrBadPath`. The parser's warnings are also
+kept as messages (`Tune.WarningMsgs`). `sid.ErrorText` and `sid.MessageText`
+turn them into text in the language of the interface (`sid_err_*` and
+`sid_m_*` in the locale files); the panel adds the file system errors and the
+HVSC ones (`sid_hv_err_*`). A test reads the source of the package and fails when
+a parser message has no ID, no text in a language, or the Polish text is the
+English one. A message the panel does not know is shown as the English text.
+
 **Tests.** `internal/ui/sid_test.go` drives the panel headless with a fake audio
 output and synthetic tunes (the HVSC tests build a fake tree and its documents;
 no real tune or HVSC file is in the repository): nothing at startup, throttling,

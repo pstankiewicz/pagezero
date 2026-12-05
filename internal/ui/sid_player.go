@@ -134,7 +134,11 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	case t.FMOPL:
 		p.text(0, 6*rh, left, s.tr.T("sid_warn_fmopl"), colError)
 	case len(t.Warnings) > 0:
-		p.text(0, 6*rh, left, t.Warnings[0], colDim)
+		msg := t.Warnings[0]
+		if len(t.WarningMsgs) > 0 {
+			msg = sid.MessageText(s.tr, t.WarningMsgs[0])
+		}
+		p.text(0, 6*rh, left, msg, colDim)
 	}
 	if t.SIDCount() > 1 {
 		addrs := []string{"$D400"}
@@ -355,7 +359,7 @@ func shortPath(p string, cols int) string {
 
 func (s *state) sidErr(err error) {
 	if err != nil {
-		s.sid.note = sid.ErrorText(s.tr, err)
+		s.sid.note = s.sidErrorText(err)
 	}
 }
 

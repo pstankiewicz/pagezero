@@ -123,12 +123,22 @@ func (ix *Index) FilePath(i int) (string, error) {
 	return JoinRoot(ix.Root, ix.PathAt(i))
 }
 
+// Errors for a user interface to translate.
+var (
+	// ErrNoFolder: no folder is set.
+	ErrNoFolder = errors.New("hvsc: no folder")
+	// ErrNotFolder: the path is not a folder.
+	ErrNotFolder = errors.New("hvsc: not a folder")
+	// ErrBadPath: a path of the index would leave the collection.
+	ErrBadPath = errors.New("hvsc: not a path inside the collection")
+)
+
 // JoinRoot joins a root folder and a relative path with slashes and refuses a
 // path that is absolute, has a drive letter, a backslash or a ".." element
 // (it would leave the root).
 func JoinRoot(root, rel string) (string, error) {
 	if !validRel(rel) {
-		return "", fmt.Errorf("hvsc: %q is not a path inside the collection", rel)
+		return "", fmt.Errorf("%w: %q", ErrBadPath, rel)
 	}
 	return filepath.Join(root, filepath.FromSlash(rel)), nil
 }
@@ -151,7 +161,7 @@ func validRel(rel string) bool {
 // archive, which unpacks to C64Music), else the folder.
 func ResolveRoot(dir string) (string, error) {
 	if dir == "" {
-		return "", errors.New("hvsc: no folder")
+		return "", ErrNoFolder
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -162,7 +172,7 @@ func ResolveRoot(dir string) (string, error) {
 		return "", err
 	}
 	if !st.IsDir() {
-		return "", fmt.Errorf("hvsc: %s is not a folder", abs)
+		return "", fmt.Errorf("%w: %s", ErrNotFolder, abs)
 	}
 	isRoot := func(p string) bool {
 		for _, n := range []string{"DOCUMENTS", "MUSICIANS"} {
@@ -196,7 +206,7 @@ func Build(ctx context.Context, root string, o Options, progress func(files int)
 		return nil, err
 	}
 	if !st.IsDir() {
-		return nil, fmt.Errorf("hvsc: %s is not a folder", root)
+		return nil, fmt.Errorf("%w: %s", ErrNotFolder, root)
 	}
 	ix.dirs = append(ix.dirs, dirStamp{"", st.ModTime().UnixNano()})
 	type frame struct {

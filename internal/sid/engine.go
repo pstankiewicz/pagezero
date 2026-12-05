@@ -67,6 +67,12 @@ var (
 	ErrNotStarted = errors.New("sid: the engine is not started")
 	// ErrNoRoom: no free page for the driver.
 	ErrNoRoom = errors.New("sid: no room in memory for the player driver")
+	// ErrFrameLimit: the tune ran for MaxFrames frames.
+	ErrFrameLimit = errors.New("sid: frame limit reached")
+	// ErrPosition: a position in the song is negative or too far.
+	ErrPosition = errors.New("sid: position is out of range")
+	// ErrBadLoop: the fragment to loop is empty, reversed or too far.
+	ErrBadLoop = errors.New("sid: bad loop fragment")
 )
 
 // JamError is returned by RunFrame when the tune's code hit a JAM opcode.

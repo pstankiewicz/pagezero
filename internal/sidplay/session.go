@@ -168,6 +168,16 @@ func (s *Session) Open(path string) error {
 	return nil
 }
 
+// Errors of the session, for a user interface to translate.
+var (
+	// ErrNoTune: there is no tune open.
+	ErrNoTune = errors.New("sidplay: no tune is open")
+	// ErrTooLarge: the file is larger than sid.MaxFileSize.
+	ErrTooLarge = errors.New("sidplay: file is too large")
+	// ErrOutput: the audio output could not be started.
+	ErrOutput = errors.New("sidplay: the audio output could not be started")
+)
+
 // readCapped reads a file of at most sid.MaxFileSize bytes.
 func readCapped(path string) ([]byte, error) {
 	f, err := os.Open(path)
@@ -180,7 +190,7 @@ func readCapped(path string) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) > sid.MaxFileSize {
-		return nil, fmt.Errorf("%s is larger than %d bytes", filepath.Base(path), sid.MaxFileSize)
+		return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrTooLarge, filepath.Base(path), sid.MaxFileSize)
 	}
 	return b, nil
 }
@@ -283,7 +293,7 @@ func (s *Session) Pans() []sid.Pan {
 // build makes the engine and the player for the settings now.
 func (s *Session) build() error {
 	if s.tune == nil {
-		return errors.New("sidplay: no tune is open")
+		return ErrNoTune
 	}
 	s.closeEngine()
 	cfg := sid.Config{
@@ -311,7 +321,7 @@ func (s *Session) build() error {
 		out, err := s.deps.output()
 		if err != nil {
 			eng.Close()
-			return err
+			return fmt.Errorf("%w: %v", ErrOutput, err)
 		}
 		s.out = out
 	}
@@ -364,10 +374,10 @@ func (s *Session) applyLoop() {
 // there is none, or when the settings changed since.
 func (s *Session) Play(song int) error {
 	if s.tune == nil {
-		return errors.New("sidplay: no tune is open")
+		return ErrNoTune
 	}
 	if song < 1 || song > s.tune.Songs {
-		return fmt.Errorf("sidplay: no song %d (the tune has %d)", song, s.tune.Songs)
+		return fmt.Errorf("%w: %d (the tune has %d)", sid.ErrNoSong, song, s.tune.Songs)
 	}
 	s.err = nil
 	s.song = song
@@ -602,7 +612,7 @@ func (s *Session) ScopeErr() error {
 // SetLoopPoints sets the fragment to loop (from < to); LoopOn turns it on.
 func (s *Session) SetLoopPoints(from, to time.Duration) error {
 	if from < 0 || to <= from {
-		return errors.New("sidplay: the loop must end after it starts")
+		return fmt.Errorf("%w: the loop must end after it starts", sid.ErrBadLoop)
 	}
 	s.loopA, s.loopB = from, to
 	s.applyLoop()
@@ -617,7 +627,7 @@ func (s *Session) LoopPoints() (from, to time.Duration, on bool) {
 // SetLoop turns the loop on or off; it needs points (SetLoopPoints).
 func (s *Session) SetLoop(on bool) error {
 	if on && s.loopB <= s.loopA {
-		return errors.New("sidplay: set the start and the end of the loop first")
+		return fmt.Errorf("%w: set the start and the end of the loop first", sid.ErrBadLoop)
 	}
 	s.loopOn = on
 	s.applyLoop()

@@ -483,11 +483,11 @@ func (p *Player) applyMutes() {
 // sound, so a late position takes as long as it takes to emulate.
 func (p *Player) Seek(to time.Duration) error {
 	if to < 0 {
-		return errors.New("sid: negative position")
+		return fmt.Errorf("%w: negative", ErrPosition)
 	}
 	f := p.frameOf(to)
 	if f > MaxFrames {
-		return errors.New("sid: position is too far")
+		return fmt.Errorf("%w: too far", ErrPosition)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -510,11 +510,11 @@ func (p *Player) Seek(to time.Duration) error {
 // late in the song makes a pause at each loop.
 func (p *Player) SetLoop(from, to time.Duration) error {
 	if from < 0 || to <= from {
-		return errors.New("sid: a loop needs 0 <= from < to")
+		return fmt.Errorf("%w: a loop needs 0 <= from < to", ErrBadLoop)
 	}
 	f, t := p.frameOf(from), p.frameOf(to)
 	if t <= f || t > MaxFrames {
-		return errors.New("sid: the loop is shorter than a frame or too far")
+		return fmt.Errorf("%w: the loop is shorter than a frame or too far", ErrBadLoop)
 	}
 	p.loopAt.Store(f)
 	p.loopTo.Store(t)
