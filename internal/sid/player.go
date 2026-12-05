@@ -83,11 +83,11 @@ type Player struct {
 	// that have the scope on, filled by the goroutine, read by ScopeHistory.
 	histMu sync.Mutex
 	hist   ScopeFrame
-	frame    atomic.Int64
-	mute     [MaxSIDs]atomic.Uint32 // bit per voice, per chip
-	seek     atomic.Int64           // frame to seek to plus one; 0: none
-	loopTo   atomic.Int64           // frames; 0: no loop
-	loopAt   atomic.Int64
+	frame  atomic.Int64
+	mute   [MaxSIDs]atomic.Uint32 // bit per voice, per chip
+	seek   atomic.Int64           // frame to seek to plus one; 0: none
+	loopTo atomic.Int64           // frames; 0: no loop
+	loopAt atomic.Int64
 	// Register writes asked for by the caller (WriteSID), applied between
 	// frames by the goroutine that owns the engine.
 	wrMu sync.Mutex

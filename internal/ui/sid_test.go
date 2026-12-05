@@ -377,9 +377,7 @@ func TestSIDKeyboardTab(t *testing.T) {
 		s := u.kbd.Snapshot()
 		return len(s.SIDs) == 1 && s.SIDs[0].Regs[1] != 0
 	})
-	if !r.out.running() && u.kbd.Playing() {
-		t.Error("audio")
-	}
+	r.waitSID("audio", r.out.running)
 	r.router.Queue(key.Event{Name: "Z", State: key.Release})
 	r.frame()
 	r.frame()
