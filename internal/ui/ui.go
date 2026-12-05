@@ -386,6 +386,7 @@ func (s *state) add(d *document.Document) *openDoc {
 // settings of the window.
 func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }

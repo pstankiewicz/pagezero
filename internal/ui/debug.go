@@ -27,6 +27,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
 	s.registerMeasureCommands()
+	s.registerProfileCommands()
 }
 
 // withDebug runs a command of the debug session; without one it does nothing.

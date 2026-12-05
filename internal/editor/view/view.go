@@ -52,7 +52,7 @@ type Style struct {
 	// HeatCold and HeatHot are the ends of the colour scale of the profiler's
 	// heat map.
 	HeatCold, HeatHot color.NRGBA
-	Kinds                                      [syntax.NumKinds]color.NRGBA
+	Kinds             [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.

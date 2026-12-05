@@ -38,6 +38,8 @@ const (
 	tabVars
 	tabPoints
 	tabHistory
+	tabProfile
+	tabTimeline
 	numTabs
 )
 
@@ -81,6 +83,15 @@ type debugUI struct {
 	rowH, cw int
 	metric   unit.Metric
 
+	// The profiler tabs: the sort of the hottest list, the frame the timeline
+	// shows (profiler.Merged for all), the pointer and what it is over.
+	profSort    profSort
+	profDesc    bool
+	tlFrame     int
+	tlView      *timelineView
+	tlHoverLine int
+	mouse       image.Point
+
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp
 }
@@ -96,7 +107,7 @@ type prompt struct {
 }
 
 func newDebugUI() *debugUI {
-	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800}
+	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800, profDesc: true, tlFrame: -1, tlHoverLine: -1}
 	d.prompt.ed.SingleLine = true
 	d.prompt.ed.Submit = true
 	return d
@@ -202,7 +213,7 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 func (d *debugUI) handle(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(
-			pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+			pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 		)
 		if !ok {
 			return
@@ -213,6 +224,12 @@ func (d *debugUI) handle(gtx layout.Context) {
 		}
 		pos := pe.Position.Round()
 		switch pe.Kind {
+		case pointer.Move:
+			d.mouse = pos
+			continue
+		case pointer.Leave:
+			d.mouse = image.Pt(-1, -1)
+			continue
 		case pointer.Press:
 			if pe.Buttons != pointer.ButtonPrimary {
 				continue
