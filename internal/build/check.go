@@ -66,7 +66,7 @@ func CheckC(ctx context.Context, file string, o CheckOptions) ([]toolchain.Diagn
 	}
 	opt, ok := toolchain.ParseOptimize(t.Optimize)
 	if !ok {
-		return nil, fmt.Errorf("build: unknown optimization %q", t.Optimize)
+		return nil, toolchain.NewKeyed("bld_optimize", fmt.Sprintf("%q", t.Optimize), "build: unknown optimization %q", t.Optimize)
 	}
 	var incs []string
 	var defines map[string]int64

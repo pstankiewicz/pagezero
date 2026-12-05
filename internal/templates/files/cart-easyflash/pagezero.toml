@@ -1,0 +1,29 @@
+name = "@NAME@"
+machine = "c64"
+
+# Build and Run use "cart": it builds "rom" and "boot" and writes an EasyFlash
+# image (build/cart.crt) with two banks. Bank 0 holds the program (ROML at
+# $8000) and the boot code (ROMH at $E000); bank 1 holds data.
+[[targets]]
+name = "cart"
+language = "cart"
+cart_type = "easyflash"
+chips = [
+  { target = "rom" },
+  { target = "boot" },
+  { bank = 1, path = "data/bank1.bin" },
+]
+
+[[targets]]
+name = "rom"
+language = "asm"
+assembler = "zpasm"
+output = "build/rom.prg"
+sources = ["src/rom.asm"]
+
+[[targets]]
+name = "boot"
+language = "asm"
+assembler = "zpasm"
+output = "build/boot.prg"
+sources = ["src/boot.asm"]

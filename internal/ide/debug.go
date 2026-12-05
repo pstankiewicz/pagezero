@@ -32,6 +32,9 @@ type DebugSession interface {
 	RunTo(ctx context.Context, addr uint16) error
 	RunToLine(ctx context.Context, file string, line int) error
 	Autostart(ctx context.Context, path string, opt debugger.AutostartOptions) error
+	// Reset resets the machine; a cartridge debug session starts its
+	// program this way, after the breakpoints are set.
+	Reset(ctx context.Context, hard bool) error
 	StopOnBasicError(ctx context.Context, on bool) error
 
 	Registers() (debugger.Registers, debugger.RegChanged, error)

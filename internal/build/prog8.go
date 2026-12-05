@@ -135,7 +135,7 @@ func buildProg8(ctx context.Context, p *project.Project, t *project.Target, sour
 
 	res.Tool = "prog8c"
 	if len(sources) != 1 {
-		return fmt.Errorf("build: Prog8 takes one main file; list only it and %%import the rest (target %q has %d)", t.Name, len(sources))
+		return oneSourceErr("Prog8", t.Name, len(sources))
 	}
 	tools := opts.Prog8Tools
 	if tools == nil {
@@ -159,7 +159,7 @@ func buildProg8(ctx context.Context, p *project.Project, t *project.Target, sour
 	// A stale file must not pass for this build's output.
 	for _, f := range []string{files.Asm, files.Prg, files.List, files.Vice} {
 		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("build: cannot replace %q: %w", filepath.Base(f), err)
+			return replaceErr(filepath.Base(f), err)
 		}
 	}
 

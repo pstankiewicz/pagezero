@@ -188,6 +188,9 @@ func (s *Session) RunToLine(_ context.Context, file string, line int) error {
 func (s *Session) Autostart(_ context.Context, path string, _ debugger.AutostartOptions) error {
 	return s.cmd("Autostart", false)
 }
+func (s *Session) Reset(_ context.Context, hard bool) error {
+	return s.cmd(fmt.Sprintf("Reset hard=%v", hard), false)
+}
 func (s *Session) StopOnBasicError(_ context.Context, on bool) error {
 	return s.cmd(fmt.Sprintf("StopOnBasicError %v", on), false)
 }

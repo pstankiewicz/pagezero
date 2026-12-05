@@ -1,0 +1,17 @@
+name = "@NAME@"
+machine = "c64"
+
+# Build and Run use "cart": it builds "rom" and puts the program in an 8K
+# cartridge image (build/cart.crt), which VICE attaches as a cartridge.
+[[targets]]
+name = "cart"
+language = "cart"
+cart_type = "8k"
+chips = [{ target = "rom" }]
+
+[[targets]]
+name = "rom"
+language = "asm"
+assembler = "zpasm"
+output = "build/rom.prg"
+sources = ["src/cart.asm"]

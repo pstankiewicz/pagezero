@@ -36,6 +36,12 @@ type Input struct {
 	// (a SID tune at its load address). They replace the part of a program
 	// segment they lie in, or are added when they lie elsewhere.
 	Media []Segment
+	// Cart are the inputs of a cartridge build, placed at the addresses the
+	// CPU sees them at. Only those of CartBank are shown: banks share
+	// addresses, so segments of two banks never collide with each other.
+	// Two inputs of one bank that overlap show as a collision.
+	Cart     []CartSegment
+	CartBank int
 	// Program is the output of the build, used when there is no debug
 	// information: its load address and size.
 	LoadAddress, Size uint32
@@ -85,6 +91,15 @@ func Build(in Input) *Map {
 		relocate = func(s *Segment) { locate(in.Info, s) }
 	}
 	segs := carve(base, blocks, relocate)
+	for _, c := range in.Cart {
+		if c.Bank != in.CartBank || c.Start >= size || c.End <= c.Start {
+			continue
+		}
+		s := c.Segment
+		s.End = min(s.End, size)
+		s.Cart = true
+		segs = append(segs, s)
+	}
 
 	port := p.Memory.DefaultPort
 	if in.HasPort {

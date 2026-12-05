@@ -56,6 +56,7 @@ var (
 	ErrDuplicate  = errors.New("duplicate file name")
 	ErrEmptyName  = errors.New("name is empty")
 	ErrNameLength = errors.New("name is longer than 16 characters")
+	ErrIDLength   = errors.New("disk ID: must be two characters")
 )
 
 // FileType is the type of a directory entry.
@@ -131,7 +132,7 @@ func PETSCII(s string, max int, forbidden string) ([]byte, error) {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if strings.IndexByte(forbidden, c) >= 0 {
-			return nil, fmt.Errorf("character %q is not allowed", c)
+			return nil, &charError{kind: charForbidden, c: c}
 		}
 		switch {
 		case c >= 'a' && c <= 'z':
@@ -143,9 +144,9 @@ func PETSCII(s string, max int, forbidden string) ([]byte, error) {
 			// arrow glyphs
 			out = append(out, c)
 		case c >= 0x80:
-			return nil, errors.New("only ASCII characters are supported in names")
+			return nil, &charError{kind: charNonASCII, c: c}
 		default:
-			return nil, fmt.Errorf("character %q has no PETSCII equivalent", c)
+			return nil, &charError{kind: charNoPETSCII, c: c}
 		}
 		if len(out) > max {
 			return nil, ErrNameLength

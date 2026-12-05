@@ -254,6 +254,9 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 		if mm.mach.Memory.VICBanks > 1 {
 			chip(s.tr.TF("memmap_vic", map[string]any{"Bank": m.VIC.Bank}), s.memmapStepBank)
 		}
+		if mm.res != nil && mm.res.Cart != nil {
+			chip(s.tr.TF("memmap_cart_bank", map[string]any{"Bank": mm.cartBank}), s.memmapStepCartBank)
+		}
 		lx := W - pad
 		kinds := memmap.Kinds()
 		for i := len(kinds) - 1; i >= 0; i-- {

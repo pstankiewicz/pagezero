@@ -147,7 +147,7 @@ func projectProblems(err error) []problems.Problem {
 	if errors.As(err, &ve) {
 		ps := make([]problems.Problem, len(ve.Issues))
 		for i, is := range ve.Issues {
-			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero"}
+			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero", Key: is.Key, Arg: is.Arg}
 		}
 		return ps
 	}
@@ -178,7 +178,7 @@ func (s *state) startJob(kind jobKind) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {
@@ -238,6 +238,13 @@ func (s *state) describe(st ide.Status) string {
 				return s.tr.TF("status_build_disk_warnings", data)
 			}
 			return s.tr.TF("status_build_disk", data)
+		}
+		if r.Language == project.LangCart {
+			data["Banks"] = r.Banks
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_crt_warnings", data)
+			}
+			return s.tr.TF("status_build_crt", data)
 		}
 		if st.Warnings > 0 {
 			return s.tr.TF("status_build_ok_warnings", data)

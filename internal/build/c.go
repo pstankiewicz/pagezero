@@ -35,12 +35,12 @@ func buildC(ctx context.Context, p *project.Project, t *project.Target, sources 
 	}
 	for _, s := range sources {
 		if toolchain.ClassifySource(s) == toolchain.SrcOther {
-			return fmt.Errorf("build: %q is not a C or assembly source (.c, .cc, .cpp, .cxx, .s, .asm, .a65); headers are found through #include, do not list them as sources", filepath.Base(s))
+			return toolchain.NewKeyed("bld_not_c_source", filepath.Base(s), "build: %q is not a C or assembly source (.c, .cc, .cpp, .cxx, .s, .asm, .a65); headers are found through #include, do not list them as sources", filepath.Base(s))
 		}
 	}
 	opt, ok := toolchain.ParseOptimize(t.Optimize)
 	if !ok {
-		return fmt.Errorf("build: unknown optimization %q", t.Optimize)
+		return toolchain.NewKeyed("bld_optimize", fmt.Sprintf("%q", t.Optimize), "build: unknown optimization %q", t.Optimize)
 	}
 	incs := make([]string, len(t.IncludeDirs))
 	for i, d := range t.IncludeDirs {
@@ -49,7 +49,7 @@ func buildC(ctx context.Context, p *project.Project, t *project.Target, sources 
 			return fmt.Errorf("build: include folder %q: %w", d, err)
 		}
 		if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-			return fmt.Errorf("build: include folder %q is not a folder", d)
+			return toolchain.NewKeyed("bld_include_dir", fmt.Sprintf("%q", d), "build: include folder %q is not a folder", d)
 		}
 		incs[i] = abs
 	}
@@ -107,7 +107,7 @@ func chooseCompiler(t *project.Target, s settings.Settings, p toolchain.Programs
 	if t.Compiler != "" && t.Compiler != "auto" {
 		k, ok := toolchain.ParseCompiler(t.Compiler)
 		if !ok {
-			return "", fmt.Errorf("build: unknown compiler %q", t.Compiler)
+			return "", toolchain.NewKeyed("bld_compiler", fmt.Sprintf("%q", t.Compiler), "build: unknown compiler %q", t.Compiler)
 		}
 		return k, nil
 	}
@@ -119,5 +119,5 @@ func chooseCompiler(t *project.Target, s settings.Settings, p toolchain.Programs
 	if av := toolchain.AvailableCompilers(p); len(av) > 0 {
 		return av[0], nil
 	}
-	return "", fmt.Errorf("%w: no C compiler found (set tools.cc65, tools.llvm_mos or tools.oscar64 in the settings)", ErrNoCompiler)
+	return "", &toolchain.Keyed{Key: "bld_no_c_compiler", Msg: fmt.Sprintf("%v: no C compiler found (set tools.cc65, tools.llvm_mos or tools.oscar64 in the settings)", ErrNoCompiler), Cause: ErrNoCompiler}
 }

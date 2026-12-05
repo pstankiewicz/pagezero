@@ -67,6 +67,8 @@ var all = []Template{
 	{ID: "c-llvm-mos", dir: "c", Needs: "llvm-mos", vars: map[string]string{"@COMPILER@": "llvm-mos"}},
 	{ID: "prog8", dir: "prog8", Needs: "prog8c"},
 	{ID: "intro", dir: "intro"},
+	{ID: "cart-8k", dir: "cart-8k"},
+	{ID: "cart-easyflash", dir: "cart-easyflash"},
 }
 
 // All lists the templates in the order the dialog shows them.

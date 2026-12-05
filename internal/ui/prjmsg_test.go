@@ -1,0 +1,67 @@
+package ui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"pagezero/internal/i18n"
+	"pagezero/internal/project"
+)
+
+// Every problem of the project file, of paths, disks and builds has a message
+// in both languages, distinct from each other.
+func TestProjectMessagesTranslated(t *testing.T) {
+	en, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl, err := i18n.New("pl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	se, sp := &state{tr: en}, &state{tr: pl}
+	check := func(what, key, arg string) {
+		t.Helper()
+		e, ok := se.keyedMessage(key, arg)
+		if !ok || e == key {
+			t.Errorf("%s: %s has no English message", what, key)
+			return
+		}
+		p, ok := sp.keyedMessage(key, arg)
+		if !ok || p == key || p == e {
+			t.Errorf("%s: %s: Polish %q, English %q", what, key, p, e)
+		}
+		if strings.Contains(e, "{{") || strings.Contains(p, "{{") {
+			t.Errorf("%s: %s: unexpanded template", what, key)
+		}
+	}
+	for _, k := range prjKeys {
+		check("table", k, "VALUE")
+	}
+	// The issues of every bad project of the project package's corpus carry a key.
+	files, err := filepath.Glob(filepath.Join("..", "project", "testdata", "errors", "*.toml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no corpus: %v", err)
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = project.Parse(data, t.TempDir())
+		var ve *project.ValidationError
+		if !errors.As(err, &ve) {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, is := range ve.Issues {
+			if is.Key == "" {
+				t.Errorf("%s: the issue %q has no message ID", filepath.Base(f), is)
+				continue
+			}
+			check(filepath.Base(f), is.Key, is.Arg)
+		}
+	}
+}

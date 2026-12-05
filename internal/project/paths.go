@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"unicode/utf8"
+
+	"pagezero/internal/toolchain"
 )
 
 // maxPathLen bounds one project path as written in pagezero.toml.
@@ -35,38 +37,38 @@ var reservedNames = map[string]bool{
 func CheckRelPath(p string) error {
 	switch {
 	case p == "":
-		return errors.New("path is empty")
+		return toolchain.NewKeyed("path_empty", "", "path is empty")
 	case len(p) > maxPathLen:
-		return errors.New("path is too long")
+		return toolchain.NewKeyed("path_long", "", "path is too long")
 	case !utf8.ValidString(p):
-		return errors.New("path is not valid UTF-8")
+		return toolchain.NewKeyed("path_utf8", "", "path is not valid UTF-8")
 	case strings.HasPrefix(p, "/"):
-		return errors.New("absolute paths are not allowed; use a path inside the project folder")
+		return toolchain.NewKeyed("path_absolute", "", "absolute paths are not allowed; use a path inside the project folder")
 	case strings.Contains(p, `\`):
-		return errors.New(`backslashes are not allowed; separate folders with "/"`)
+		return toolchain.NewKeyed("path_backslash", "", `backslashes are not allowed; separate folders with "/"`)
 	case strings.Contains(p, ":"):
-		return errors.New(`":" is not allowed (drive letters and UNC paths are outside the project)`)
+		return toolchain.NewKeyed("path_colon", "", `":" is not allowed (drive letters and UNC paths are outside the project)`)
 	}
 	for _, r := range p {
 		if r < 0x20 || r == 0x7f || strings.ContainsRune(`*?"<>|`, r) {
-			return fmt.Errorf("character %q is not allowed in a path", r)
+			return toolchain.NewKeyed("path_char", fmt.Sprintf("%q", r), "character %q is not allowed in a path", r)
 		}
 	}
 	for _, el := range strings.Split(p, "/") {
 		switch {
 		case el == "":
-			return errors.New("path has an empty element")
+			return toolchain.NewKeyed("path_empty_element", "", "path has an empty element")
 		case el == "." || el == "..":
-			return fmt.Errorf("%q elements are not allowed; the path must stay inside the project folder", el)
+			return toolchain.NewKeyed("path_dots", el, "%q elements are not allowed; the path must stay inside the project folder", el)
 		case strings.HasSuffix(el, ".") || strings.HasSuffix(el, " "):
-			return fmt.Errorf("element %q ends with a dot or space", el)
+			return toolchain.NewKeyed("path_trailing", el, "element %q ends with a dot or space", el)
 		}
 		base := el
 		if i := strings.IndexByte(base, '.'); i >= 0 {
 			base = base[:i]
 		}
 		if reservedNames[strings.ToLower(base)] {
-			return fmt.Errorf("element %q is a reserved device name", el)
+			return toolchain.NewKeyed("path_reserved", el, "element %q is a reserved device name", el)
 		}
 	}
 	return nil
@@ -122,14 +124,14 @@ func resolveIn(root, rel string, fold bool) (string, error) {
 	abs := filepath.Join(root, filepath.FromSlash(rel))
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return "", fmt.Errorf("project folder: %w", err)
+		return "", toolchain.NewKeyed("path_root", err.Error(), "project folder: %v", err)
 	}
 	real, err := realPath(abs)
 	if err != nil {
-		return "", fmt.Errorf("cannot resolve %q: %w", rel, err)
+		return "", toolchain.NewKeyed("path_resolve", rel+": "+err.Error(), "cannot resolve %q: %v", rel, err)
 	}
 	if !within(realRoot, real, fold) {
-		return "", fmt.Errorf("%q leads outside the project folder through a symbolic link", rel)
+		return "", toolchain.NewKeyed("path_symlink", rel, "%q leads outside the project folder through a symbolic link", rel)
 	}
 	return abs, nil
 }

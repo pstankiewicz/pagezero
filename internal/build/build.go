@@ -100,8 +100,11 @@ type Result struct {
 	LoadAddress uint16
 	Size        int // bytes of the PRG file (of the image for a disk target)
 	// Files and BlocksFree describe a disk target's image.
-	Files       int
-	BlocksFree  int
+	Files      int
+	BlocksFree int
+	// Banks and Cart describe a cartridge target's image.
+	Banks       int
+	Cart        *CartResult
 	OK          bool
 	Tool        string // assembler or compiler used
 	Diagnostics []toolchain.Diagnostic
@@ -162,7 +165,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	start := time.Now()
 	t, ok := p.Target(targetName)
 	if !ok {
-		return nil, fmt.Errorf("build: no target %q", targetName)
+		return nil, toolchain.NewKeyed("bld_no_target", fmt.Sprintf("%q", targetName), "build: no target %q", targetName)
 	}
 	prof := opts.Profile
 	if prof == "" {
@@ -170,11 +173,11 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	}
 	profile, ok := p.Profiles[prof]
 	if !ok {
-		return nil, fmt.Errorf("build: unknown profile %q", prof)
+		return nil, toolchain.NewKeyed("bld_profile", fmt.Sprintf("%q", prof), "build: unknown profile %q", prof)
 	}
 	mach, ok := machine.Get(p.Machine)
 	if !ok {
-		return nil, fmt.Errorf("build: unknown machine %q", p.Machine)
+		return nil, toolchain.NewKeyed("bld_machine", fmt.Sprintf("%q", p.Machine), "build: unknown machine %q", p.Machine)
 	}
 
 	sources := make([]string, len(t.Sources))
@@ -184,7 +187,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 			return nil, fmt.Errorf("build: source %q: %w", s, err)
 		}
 		if st, err := os.Stat(abs); err != nil || !st.Mode().IsRegular() {
-			return nil, fmt.Errorf("build: source %q is not a file", s)
+			return nil, toolchain.NewKeyed("bld_source_file", fmt.Sprintf("%q", s), "build: source %q is not a file", s)
 		}
 		sources[i] = abs
 	}
@@ -208,16 +211,24 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		return res, nil
 	}
 
+	if lang == project.LangCart {
+		if err := buildCart(ctx, p, t, output, opts, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
 	// Remove a stale output so that its presence proves this build wrote it.
 	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("build: cannot replace %q: %w", t.Output, err)
+		return nil, replaceErr(t.Output, err)
 	}
 
 	switch lang {
 	case project.LangBASIC, project.LangSBASIC:
 		c := opts.Compilers[lang]
 		if c == nil {
-			return nil, fmt.Errorf("%w: %s", ErrNoCompiler, lang)
+			return nil, &toolchain.Keyed{Key: "bld_no_compiler", Arg: string(lang), Msg: fmt.Sprintf("%v: %s", ErrNoCompiler, lang), Cause: ErrNoCompiler}
 		}
 		if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 			return nil, fmt.Errorf("build: %w", err)
@@ -291,12 +302,12 @@ func finishOutput(res *Result, output string) {
 	switch {
 	case err != nil || !st.Mode().IsRegular():
 		if res.OK {
-			res.addError("the build did not write " + filepath.Base(output))
+			res.addKeyed("bld_no_output", filepath.Base(output), "the build did not write "+filepath.Base(output))
 		}
 		res.OK = false
 		return
 	case st.Size() < 2 || st.Size() > maxPRG:
-		res.addError(fmt.Sprintf("the output is %d bytes, not a PRG file (2 to %d bytes)", st.Size(), maxPRG))
+		res.addKeyed("bld_output_size", fmt.Sprint(st.Size()), fmt.Sprintf("the output is %d bytes, not a PRG file (2 to %d bytes)", st.Size(), maxPRG))
 		res.OK = false
 		return
 	}
@@ -339,7 +350,7 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	}
 	adapter, _ := toolchain.ByKind(kind)
 	if len(sources) > 1 && kind != toolchain.CA65 {
-		return fmt.Errorf("build: %s takes one entry source; list only the main file and include the rest (target %q has %d)", adapter.Name(), t.Name, len(sources))
+		return oneSourceErr(adapter.Name(), t.Name, len(sources))
 	}
 	req := toolchain.Request{
 		Root: p.Root, Sources: sources, Output: output, Defines: defines,
@@ -381,7 +392,7 @@ func chooseAssembler(t *project.Target, entry string, s settings.Settings, p too
 	if t.Assembler != "auto" {
 		k, ok := toolchain.ParseKind(t.Assembler)
 		if !ok {
-			return "", fmt.Errorf("build: unknown assembler %q", t.Assembler)
+			return "", toolchain.NewKeyed("bld_assembler", fmt.Sprintf("%q", t.Assembler), "build: unknown assembler %q", t.Assembler)
 		}
 		return k, nil
 	}
@@ -429,7 +440,7 @@ func artifactPaths(a toolchain.Artifacts) []string {
 func confine(p *project.Project, abs string) error {
 	rel, ok := p.Rel(abs)
 	if !ok {
-		return fmt.Errorf("%q is outside the project folder", abs)
+		return toolchain.NewKeyed("bld_outside", abs, "%q is outside the project folder", abs)
 	}
 	// Side files are named after the output; only their location matters, so
 	// check the directory part with the project's own rules.

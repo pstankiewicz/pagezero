@@ -915,6 +915,12 @@ func bytesText(r *preview.Row) string {
 // compilerProblemText words a missing C compiler (or one of its parts) found
 // in err in the UI's language. ok is false when err holds none.
 func (s *state) compilerProblemText(err error) (string, bool) {
+	var kp *toolchain.Keyed
+	if errors.As(err, &kp) {
+		if txt, ok := s.keyedMessage(kp.Key, kp.Arg); ok {
+			return txt, true
+		}
+	}
 	var cp *toolchain.CompilerProblem
 	if !errors.As(err, &cp) {
 		return "", false

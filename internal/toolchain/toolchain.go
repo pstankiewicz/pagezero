@@ -317,3 +317,22 @@ func isIdent(s string) bool {
 	}
 	return true
 }
+
+// Keyed is an error that PageZero words itself (a bad project file, a failed
+// build step). Key is the ID of its localized message and Arg the one value
+// of that message ({{.Value}}); Msg is the English text, which Error returns.
+// The UI shows it in the user's language wherever it finds one in an error
+// chain (errors.As), so wrapping it with fmt.Errorf("...: %w", err) is fine.
+type Keyed struct {
+	Key, Arg, Msg string
+	// Cause is the error behind it, if any; errors.Is and As look through it.
+	Cause error
+}
+
+func (e *Keyed) Error() string { return e.Msg }
+func (e *Keyed) Unwrap() error { return e.Cause }
+
+// NewKeyed makes a Keyed error with the English text format and args.
+func NewKeyed(key, arg, format string, args ...any) *Keyed {
+	return &Keyed{Key: key, Arg: arg, Msg: fmt.Sprintf(format, args...)}
+}

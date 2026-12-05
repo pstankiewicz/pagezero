@@ -406,9 +406,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	var sess Session
 	for attempt := 0; ; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
-		if job.Debug {
+		if job.Debug && res.Language != project.LangCart {
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
 		}
+		// A cartridge is attached at launch (-cartcrt) and starts by itself;
+		// the debugger resets the machine once its points are set.
 		sess, err = c.deps.Launch(ctx, cfg, prog)
 		// The previous session may still be shutting down (its slot is
 		// freed when its process ends); wait for it instead of failing.
@@ -461,7 +463,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
-		err := l.dbg.sess.Autostart(actx, res.Output, startOptions(res))
+		var err error
+		if res.Language == project.LangCart {
+			err = l.dbg.sess.Reset(actx, true)
+		} else {
+			err = l.dbg.sess.Autostart(actx, res.Output, startOptions(res))
+		}
 		acancel()
 		if err != nil {
 			c.endSession()
