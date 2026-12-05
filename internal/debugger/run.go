@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
+	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -358,10 +360,18 @@ type AutostartOptions struct {
 	HasStartAddr bool
 	// StopAtStart stops at StartAddr (ReasonStart) instead of running on.
 	StopAtStart bool
+	// Inject puts the BASIC program of the file into memory through the
+	// monitor and types RUN, without resetting the machine, for a machine
+	// where a loader has installed a BASIC extension (the disk version of
+	// TSB). The machine must be at the BASIC prompt.
+	Inject bool
 }
 
 // Autostart makes VICE load and run a file, given by a path on VICE's side.
 func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptions) error {
+	if opt.Inject {
+		return s.startInjected(ctx, path)
+	}
 	body, err := binmon.AutostartBody(path, true, 0)
 	if err != nil {
 		return err
@@ -397,6 +407,35 @@ func (s *Session) Autostart(ctx context.Context, path string, opt AutostartOptio
 	}
 	cctx, cancel := s.callCtx(ctx)
 	_, err = c.Call(cctx, binmon.CmdAutostart, body)
+	cancel()
+	if err != nil {
+		release()
+		return err
+	}
+	s.afterResumingCommand(ctx)
+	return nil
+}
+
+// startInjected is Autostart for AutostartOptions.Inject: the program goes
+// into memory and RUN into the keyboard buffer while the CPU is held, then
+// the CPU is let go.
+func (s *Session) startInjected(ctx context.Context, path string) error {
+	prg, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	c, release, err := s.halted(ctx)
+	if err != nil {
+		release()
+		return err
+	}
+	cctx, cancel := s.callCtx(ctx)
+	err = basicload.Inject(cctx, c, prg)
+	if err == nil {
+		err = c.Resume(cctx)
+	}
 	cancel()
 	if err != nil {
 		release()
