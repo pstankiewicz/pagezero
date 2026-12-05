@@ -31,17 +31,20 @@ type TrackerInfo struct {
 // Trackers lists the trackers.
 //
 // GoatTracker 2 comes with gt2reloc, a command-line program that packs a song
-// and its player into a .sid file: "gt2reloc song.sng out.sid". SID-Wizard and
-// CheeseCutter are started with the song file; neither has an exporter of
-// which PageZero knows the command line, so for them the user exports from
-// the tracker, to the project's .sid file, and PageZero rebuilds when that
-// file has changed. The user can give any of them an exporter and its
-// arguments in the settings.
+// and its player into a .sid file: "gt2reloc song.sng out.sid" (the output
+// extension chooses the format; run with gt2reloc of GoatTracker 2.77).
+// CheeseCutter 2.10 comes with ct2util: "ct2util sid song.ct -o out.sid"
+// (from its manual page and source; not run). SID-Wizard has no command-line
+// exporter: its SID export is the C64 program SID-Maker, and its SWMconvert
+// does not make a .sid from a song; for it the user exports from the tracker
+// to the project's .sid file, and PageZero rebuilds when that file has
+// changed. The user can give any of them an exporter and its arguments in the
+// settings.
 func Trackers() []TrackerInfo {
 	return []TrackerInfo{
 		{ID: settings.TrackerGoatTracker, Name: "GoatTracker 2", SongExt: ".sng", ExportArgs: []string{"{song}", "{out}"}},
 		{ID: settings.TrackerSIDWizard, Name: "SID-Wizard", SongExt: ".swm"},
-		{ID: settings.TrackerCheeseCutter, Name: "CheeseCutter", SongExt: ".ct"},
+		{ID: settings.TrackerCheeseCutter, Name: "CheeseCutter", SongExt: ".ct", ExportArgs: []string{"sid", "{song}", "-o", "{out}"}},
 	}
 }
 
@@ -190,6 +193,19 @@ func expand(args []string, song, out string) []string {
 	return res
 }
 
+// shortPath is path relative to dir when that is shorter, written so that it
+// cannot be taken for an option.
+func shortPath(dir, path string) string {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || len(rel) >= len(path) {
+		return path
+	}
+	if strings.HasPrefix(rel, "-") {
+		rel = "." + string(filepath.Separator) + rel
+	}
+	return rel
+}
+
 // Export runs the tracker's own exporter on the song and writes the tune to
 // out (absolute paths). The exporter is started only on the user's explicit
 // command, or after a save in a folder the user trusts. The tune is made in a
@@ -227,7 +243,11 @@ func Export(ctx context.Context, s settings.Settings, id, song, out string) (str
 	// The exporter must make the file, not find an empty one.
 	_ = os.Remove(tmpName)
 
-	cmd := toolchain.Command{Path: exe, Tool: id, Dir: filepath.Dir(song), Args: expand(args, song, tmpName)}
+	// The exporter runs in the song's folder and gets short paths: gt2reloc of
+	// GoatTracker 2.77 copies its arguments into buffers of 60 bytes without a
+	// check and crashes on a long absolute path (found with the real program).
+	dir := filepath.Dir(song)
+	cmd := toolchain.Command{Path: exe, Tool: id, Dir: dir, Args: expand(args, shortPath(dir, song), shortPath(dir, tmpName))}
 	res, err := toolchain.Run(ctx, toolchain.Plan{Steps: []toolchain.Command{cmd}},
 		toolchain.RunOptions{Timeout: ExportTimeout, MaxOutput: 16 << 10})
 	text := strings.TrimSpace(res.Output())

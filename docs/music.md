@@ -70,8 +70,19 @@ Checked by tests (`go test ./internal/music`, with `PAGEZERO_REAL_TOOLS=1`):
 the output of zpasm in both dialects, real ACME, real 64tass, KickAssembler
 5.25 (with Java), ca65 and ld65 holds the tune bytes at the load address and
 the player at its place; the cc65 code compiles with `cl65 -t c64`; the Prog8
-code compiles with prog8c 12.3.5 and the tune is in the program. The player
-code was not run in VICE here.
+code compiles with prog8c 12.3.5 and the tune is in the program.
+
+The player code was also run in a real VICE 3.10 (`x64sc -sounddev dummy`,
+binary monitor on 127.0.0.1; opt-in, `PAGEZERO_VICE_TESTS=1 go test
+./internal/music -run RealVICE`, with `PAGEZERO_KICKASS_JAR`,
+`PAGEZERO_PROG8C_JAR` and Java for those two). For zpasm ACME, zpasm 64tass,
+real ACME, real 64tass, KickAssembler, ca65, cc65 C and Prog8 the program is
+autostarted, a breakpoint sits on the tune's play routine, and over eight
+stops the test checks that init got the song number minus one, that the SID
+register the test tune writes ($D401, read back through the monitor) grows by
+exactly one per stop (one play call per frame, as the model says), and that
+two stops are one PAL frame apart (19656 cycles, within 40, from the cycle
+counter of the text monitor). All eight pass.
 
 ## Relocation
 
@@ -82,9 +93,24 @@ whether the project should use the new file (the entry is changed in
 user settings, else `sidreloc` in PATH; if it is not found the panel says how
 to set it. The result must be a tune that loads at the page, or it is
 discarded; an existing file is never overwritten. The command line is
-`sidreloc -p <page in hex> in out` as the sidreloc documentation was
-remembered; **it was tested only with a fake program** because sidreloc is
-not installed here, so check it against your sidreloc.
+`sidreloc -p <page in hex> in out`.
+
+**Verified with the real sidreloc 1.0** (Linus Akesson, MIT; source from
+`hd0.linusakesson.net/files/sidreloc-1.0.tgz`, sha256
+`8ca55fb4886bda2a499f837e2f9ffd0a4b7217ee7bb1907ceed9e87ef6157bf6`, built
+with `make` on macOS arm64, no changes), against its manual page. `-p` takes
+the first page in hex, the arguments are `input.sid output.sid`. A synthetic
+tune with a table and a zero page counter was relocated from `$1000` to
+`$2000` and to `$4A00`, and the relocated tune was played in the engine for 64
+frames with the same register writes in every frame as the original. The
+exit status matters: 0 is success, 1 to 13 are failures (the manual lists
+them, PageZero shows the reason), and **32, 64 and 96 are successes with
+warnings** (writes outside the loading range, mismatching pitches or pulse
+widths). The first version treated any non-zero status as a failure; that was
+wrong and is fixed. A tune that writes to `$0340` is such a case: the output
+has "Warning: Write out of bounds at address $0340-$0341" and the file is
+good. Opt-in test: `PAGEZERO_SIDRELOC=/path/sidreloc go test ./internal/music
+-run RealSidreloc -v`.
 
 ## Trackers
 
@@ -97,9 +123,15 @@ export_args = ["{song}", "{out}"]       # optional for GoatTracker, see below
 
 | Tracker | Started as | Exporter |
 | --- | --- | --- |
-| GoatTracker 2 | `goattrk2 song.sng` | `gt2reloc song.sng out.sid` (its relocating packer; the default `export_args`) |
-| SID-Wizard | `sid-wizard song.swm` | none known: export from inside the tracker to the tune file |
-| CheeseCutter | `ccutter song.ct` | none known: set `exporter` and `export_args` if you have one, or export from inside the tracker |
+| GoatTracker 2 | `goattrk2 song.sng` (built as `goattrk2`, `goattracker` in some packages) | `gt2reloc song.sng out.sid` (its relocating packer; the default `export_args`: `{song} {out}`) |
+| SID-Wizard | none: see below | none: export from inside the tracker (SID-Maker) to the tune file |
+| CheeseCutter | `ccutter song.ct` | `ct2util sid song.ct -o out.sid` (the default `export_args`: `sid {song} -o {out}`; set `exporter` to `ct2util`) |
+
+The exporter runs in the song's folder and gets paths relative to it when
+that is shorter. This matters: gt2reloc 2.77 copies its two file name
+arguments into buffers of 60 bytes without a check and crashes on a long
+absolute path (found with the real program, exit status 133). Keep song file
+names under 60 characters.
 
 `T` starts the tracker of the selected tune with its song file. There is no
 file watcher library in the project and no polling: the song and the tune
@@ -112,12 +144,47 @@ The exporter writes into a temporary file that must be a valid tune before it
 replaces the tune file. The messages for a missing tracker, exporter or
 export arguments are localized.
 
-**Verification.** No tracker or exporter is installed here, so the code was
-tested with fake programs (the test binary and shell scripts) for starting,
-the save check, the trust rule, a failed or garbage export that leaves the old
-tune alone, and the localized "not set up" messages. The command lines above
-are from the programs' documentation as remembered, not run. Nothing was run
-against a real GoatTracker 2, SID-Wizard or CheeseCutter.
+**Verification.** Starting, the save check, the trust rule, a failed or
+garbage export that leaves the old tune alone and the localized "not set up"
+messages are tested with fake programs (the test binary and shell scripts).
+The real programs, from their official sources (downloaded into a scratch
+folder, nothing installed):
+
+- **GoatTracker 2.77** (SourceForge `GoatTracker_2.77.zip`): `gt2reloc` runs
+  as `gt2reloc song.sng out.sid` (its usage text and `readme.txt` section
+  4.4; the output extension chooses PRG, BIN or SID). The 2.77 source needs
+  SDL 1.2, which macOS here does not have (`SDL/SDL.h` not found; with SDL 2
+  `gsound.c` fails on `SDL_SetTimer`, `gconsole.c` on `SDL_WM_SetIcon`), so
+  the editor `goattrk2` was not built. `gt2reloc` links the whole user
+  interface but does not use it: it was built from the 2.77 source with the
+  objects that compile and a file of empty stubs for the interface functions.
+  Run through `Export` on the example song `unleash.sng`, it made a valid
+  PlaySID file (load `$1000`, init `$1000`, play `$1003`) that the engine
+  plays with 1246 SID writes in 100 frames. Opt-in:
+  `PAGEZERO_GT2RELOC=... PAGEZERO_GT_SONG=song.sng go test ./internal/music
+  -run RealGT2 -v`. The editor's command line (`goattrk2 [songname]
+  [options]`) is from its manual page, not run.
+- **SID-Wizard 1.7** (SourceForge `SID-Wizard-1.7.zip`): it is a C64 program
+  (`x64 SID-Wizard-1.7.prg` is its desktop file's command), so there is no
+  PC executable to start with a song. It has **no command-line exporter**:
+  the SID export is the C64 program SID-Maker, run inside VICE. Its
+  `SWMconvert <input> [output]` converts XM and MIDI files, .prg and .P00,
+  .S00 to .sid and .swm to .sws, not a song to a .sid, and it waits for a key
+  at the end, so it cannot run unattended; it builds on macOS only with
+  `-std=gnu89`. To use SID-Wizard from PageZero, set `program` to a wrapper
+  script of your own that starts VICE with the tracker, and export to the
+  tune file from SID-Maker; PageZero rebuilds when the file changes. This is
+  read from the README, the manual (section IV) and `SWMconvert.c`.
+- **CheeseCutter 2.10** (GitHub tag `v2.10`): the exporter is `ct2util`
+  (`ct2util sid song.ct -o out.sid`, also `prg`, `-r` relocation, `-d`
+  default subtune, `-s` single subtune, `-zp`), read from its manual page
+  `doc/ct2util.1` and `src/ct2util.d`; the tracker is `ccutter [OPTION]...
+  [FILE]` (`src/main.d`). It needs a D compiler (`ldc2`), which is not
+  installed here, so **it was not built or run**, and its default
+  `export_args` is verified from source only. The first version of PageZero
+  wrongly said CheeseCutter had no exporter. Opt-in test for when you have a
+  build: `PAGEZERO_CT2UTIL=... PAGEZERO_CT_SONG=song.ct go test
+  ./internal/music -run RealCT2 -v`.
 
 ## Sound effects
 
@@ -204,7 +271,15 @@ registers cannot be read from a real chip; VICE's monitor returns the value
 last written, which was checked against VICE 3.10
 (`PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealSID`). An extra
 chip needs VICE to be started with it (`-sidextra` and the address); PageZero
-does not add those options.
+does not add those options, and the settings have no place for extra VICE
+options yet (`vice.Config.ExtraArgs` is filled by nothing but tests), so a
+multi-SID tune shows its extra chips in the tab as whatever the I/O area
+holds there until that is added (open decision). With the options given, the
+tab reads every chip: a real VICE 3.10 started with `-sidextra 2 -sid2address
+0xd420 -sid3address 0xd440` and a program that writes different registers to
+`$D400`, `$D420` and `$D440` gives three chips with the right values through
+`Debug.Fetch` (`PAGEZERO_VICE_TESTS=1 go test ./internal/ide -run
+RealSIDChips`).
 
 The same tab has the player's time: click "Player: play $xxxx" and the
 cycle stopwatch's function measurement (`internal/ide/measure.go`) runs the

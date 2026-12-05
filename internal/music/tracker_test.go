@@ -121,6 +121,23 @@ func TestExportFailuresLeaveTheTuneAlone(t *testing.T) {
 	}
 }
 
+// gt2reloc 2.77 crashes on a path of 60 bytes or more, so the exporter gets
+// paths relative to the song's folder.
+func TestShortPath(t *testing.T) {
+	dir := filepath.Join(string(filepath.Separator), "very", "long", "project", "folder", "music")
+	cases := []struct{ path, want string }{
+		{filepath.Join(dir, "a.sng"), "a.sng"},
+		{filepath.Join(dir, ".export-1.sid"), ".export-1.sid"},
+		{filepath.Join(dir, "-x.sng"), "." + string(filepath.Separator) + "-x.sng"},
+		{filepath.Join(dir, "..", "out", "a.sid"), filepath.Join("..", "out", "a.sid")},
+	}
+	for _, c := range cases {
+		if got := shortPath(dir, c.path); got != c.want {
+			t.Errorf("shortPath(%q) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}
+
 func TestNotConfigured(t *testing.T) {
 	s := settings.Default()
 	var ns *NotSetError
@@ -132,8 +149,8 @@ func TestNotConfigured(t *testing.T) {
 	}
 	// An exporter without arguments for a tracker that has no default.
 	exe, _ := os.Executable()
-	s.Trackers[settings.TrackerCheeseCutter] = settings.Tracker{Exporter: exe}
-	if _, err := Export(context.Background(), s, settings.TrackerCheeseCutter, "/x/a.ct", "/x/a.sid"); !errors.Is(err, ErrNoExportArgs) {
+	s.Trackers[settings.TrackerSIDWizard] = settings.Tracker{Exporter: exe}
+	if _, err := Export(context.Background(), s, settings.TrackerSIDWizard, "/x/a.swm", "/x/a.sid"); !errors.Is(err, ErrNoExportArgs) {
 		t.Errorf("%v", err)
 	}
 	// A relative program path is refused, as everywhere.

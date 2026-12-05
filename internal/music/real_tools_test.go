@@ -14,8 +14,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"pagezero/internal/settings"
 	"pagezero/internal/sid"
 )
 
@@ -173,4 +175,89 @@ func TestRealSidreloc(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	t.Logf("bad file: %v, output %q", err, rf.Output)
+}
+
+// GoatTracker 2's gt2reloc (built from the 2.77 source without its user
+// interface), run through Export with the default arguments, and the tune
+// played in the engine:
+//
+//	PAGEZERO_GT2RELOC=/path/gt2reloc PAGEZERO_GT_SONG=/path/song.sng go test ./internal/music -run RealGT2 -v
+func TestRealGT2Reloc(t *testing.T) {
+	exe, song := os.Getenv("PAGEZERO_GT2RELOC"), os.Getenv("PAGEZERO_GT_SONG")
+	if exe == "" || song == "" {
+		t.Skip("set PAGEZERO_GT2RELOC and PAGEZERO_GT_SONG (a .sng file)")
+	}
+	s := settings.Default()
+	s.Trackers[settings.TrackerGoatTracker] = settings.Tracker{Exporter: exe}
+	out := filepath.Join(t.TempDir(), "song.sid")
+	text, err := Export(context.Background(), s, settings.TrackerGoatTracker, song, out)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	in, err := Read(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Play == 0 || in.Songs < 1 {
+		t.Errorf("%+v", in)
+	}
+	b, _ := os.ReadFile(out)
+	n := 0
+	for _, f := range playedWrites(t, b, 100) {
+		n += len(f)
+	}
+	if n < 100 {
+		t.Errorf("the tune made %d register writes in 100 frames", n)
+	}
+	t.Logf("%q: load $%04X, init $%04X, play $%04X, %d writes in 100 frames", in.Title, in.Load, in.Init, in.Play, n)
+}
+
+// CheeseCutter's ct2util needs a D compiler to build (none here); its command
+// line is from its manual page and source. This test runs it when it is built:
+//
+//	PAGEZERO_CT2UTIL=/path/ct2util PAGEZERO_CT_SONG=/path/song.ct go test ./internal/music -run RealCT2 -v
+func TestRealCT2Util(t *testing.T) {
+	exe, song := os.Getenv("PAGEZERO_CT2UTIL"), os.Getenv("PAGEZERO_CT_SONG")
+	if exe == "" || song == "" {
+		t.Skip("set PAGEZERO_CT2UTIL and PAGEZERO_CT_SONG (a .ct file)")
+	}
+	s := settings.Default()
+	s.Trackers[settings.TrackerCheeseCutter] = settings.Tracker{Exporter: exe}
+	out := filepath.Join(t.TempDir(), "song.sid")
+	text, err := Export(context.Background(), s, settings.TrackerCheeseCutter, song, out)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	b, _ := os.ReadFile(out)
+	n := 0
+	for _, f := range playedWrites(t, b, 100) {
+		n += len(f)
+	}
+	if n < 100 {
+		t.Errorf("the tune made %d register writes in 100 frames", n)
+	}
+}
+
+// The default arguments of the exporters, as the command line they make.
+func TestExporterCommandLines(t *testing.T) {
+	for id, want := range map[string]string{
+		"goattracker":  "/p/a.sng /p/a.sid",
+		"cheesecutter": "sid /p/a.ct -o /p/a.sid",
+	} {
+		info, ok := TrackerByID(id)
+		if !ok {
+			t.Fatal(id)
+		}
+		song := "/p/a.sng"
+		out := "/p/a.sid"
+		if id == "cheesecutter" {
+			song = "/p/a.ct"
+		}
+		if got := strings.Join(expand(info.ExportArgs, song, out), " "); got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
+		}
+	}
+	if sw, _ := TrackerByID("sidwizard"); len(sw.ExportArgs) != 0 {
+		t.Error("SID-Wizard has no command-line exporter")
+	}
 }
