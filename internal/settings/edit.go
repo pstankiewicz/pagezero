@@ -30,6 +30,37 @@ func SetEditorGitMarkers(path string, on bool) error {
 	return setEditorBool(path, "git_markers", on)
 }
 
+// SetSIDHVSCPath writes "hvsc_path" in the [sid] table of the settings file at
+// path (creating the file when there is none), touching only that line.
+func SetSIDHVSCPath(path, value string) error {
+	if err := checkValue(value); err != nil {
+		return fmt.Errorf("settings: sid.hvsc_path: %w", err)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "sid", "hvsc_path", tomlString(value)), nil
+	})
+}
+
+// tomlString quotes a value as a TOML basic string: backslashes (Windows
+// paths), quotes and control characters are escaped.
+func tomlString(v string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range v {
+		switch {
+		case r == '\\' || r == '"':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r < 0x20 || r == 0x7F:
+			fmt.Fprintf(&b, "\\u%04X", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
 func setEditorBool(path, key string, on bool) error {
 	return editSettingsText(path, func(text string) (string, error) {
 		return setTableKey(text, "editor", key, fmt.Sprint(on)), nil
