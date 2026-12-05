@@ -59,9 +59,9 @@ func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	for _, c := range snap.SID {
 		c := c
 		draw(func(row int) {
-			pp.cols(0, row, 0, s.tr.TF("sid_chip", map[string]any{"Addr": fmt.Sprintf("%04X", c.Addr)}), colAccent)
+			pp.text(0, row*d.rowH, 12*d.cw, s.tr.TF("sid_chip", map[string]any{"Addr": fmt.Sprintf("%04X", c.Addr)}), colAccent)
 			if c.Addr != 0xD400 {
-				pp.cols(0, row, 24, s.tr.T("sid_chip_note"), colDim)
+				pp.text(14*d.cw, row*d.rowH, r.Dx()-14*d.cw, s.tr.T("sid_chip_note"), colDim)
 			}
 		})
 		for v := range c.Voices {
@@ -76,7 +76,7 @@ func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 				if vc.Gate {
 					gate = "G"
 				}
-				line := fmt.Sprintf("V%d  $%04X %7.1fHz  PW %5.1f%%  %-22s %s  A%X D%X S%X R%X",
+				line := fmt.Sprintf("V%d  $%04X %7.1fHz  PW %5.1f%%  %-17s %s  AD $%X%X SR $%X%X",
 					v+1, vc.Freq, vc.Hz(clock), vc.PulseDuty(), vc.Waveform, gate, vc.Attack, vc.Decay, vc.Sustain, vc.Release)
 				if vc.Sync || vc.Ring || vc.Test {
 					var f []string
@@ -91,7 +91,7 @@ func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 					}
 					line += "  " + strings.Join(f, "+")
 				}
-				pp.cols(0, row, 0, line, col)
+				pp.text(0, row*d.rowH, r.Dx(), line, col)
 			})
 		}
 		draw(func(row int) {
@@ -117,7 +117,7 @@ func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 			if f.External {
 				routed = append(routed, "EXT")
 			}
-			pp.cols(0, row, 0, s.tr.TF("sid_filter", map[string]any{
+			pp.text(0, row*d.rowH, r.Dx(), s.tr.TF("sid_filter", map[string]any{
 				"Cutoff": f.Cutoff, "Res": f.Resonance, "Modes": strings.Join(modes, "+"),
 				"Routed": strings.Join(routed, "+"), "Vol": f.Volume,
 			}), colText)
@@ -128,17 +128,16 @@ func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	draw(func(row int) {
 		play, ok := s.playEntry()
 		if !ok {
-			pp.cols(0, row, 0, s.tr.T("sid_no_play"), colDim)
+			pp.text(0, row*d.rowH, r.Dx(), s.tr.T("sid_no_play"), colDim)
 			return
 		}
 		ds := s.dbgStatus
 		m := ds.Measure
 		text := s.tr.TF("sid_player_measure", map[string]any{"Addr": fmt.Sprintf("%04X", play)})
-		pp.cols(0, row, 0, text, colText)
 		w := (len([]rune(text)) + 2) * d.cw
+		pp.text(0, row*d.rowH, w, text, colText)
 		if m.Target.Entry == play && m.Done && m.Err == "" && len(m.Result.Samples) > 0 && !m.Cancelled {
 			c := m.Avg(ds.Timing)
-			pp.cols(0, row, 0, "", colText)
 			pp.text(w, row*d.rowH, 60*d.cw, s.tr.TF("sid_player_cost", costData(c)), colAccent)
 		} else if m.Running && m.Target.Entry == play {
 			pp.text(w, row*d.rowH, 60*d.cw, s.tr.T("sid_player_running"), colDim)

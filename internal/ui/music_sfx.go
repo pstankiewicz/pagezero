@@ -597,7 +597,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 	const visible = musicRows
 	f.top = min(max(f.top, f.row-visible+1), f.row)
 	f.top = min(max(f.top, 0), max(len(rows)-visible, 0))
-	leftW := 38 * m.cw
+	leftW := 46 * m.cw
 	for i := f.top; i < len(rows) && i < f.top+visible; i++ {
 		y := (i - f.top) * rh
 		row := rows[i]
@@ -606,8 +606,8 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		if i == f.row {
 			m.box(gtx, rr, colSel)
 		}
-		m.text(gtx, s.th, pad, y, 17*m.cw, row.label, colDim)
-		m.text(gtx, s.th, pad+17*m.cw, y, leftW-17*m.cw-pad, row.value, c)
+		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, colDim)
+		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
 		idx := i
 		m.zones = append(m.zones, zone{rr.Add(org), func() {
 			f.row = idx
