@@ -3,6 +3,7 @@ package ide
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"testing"
 
 	"pagezero/internal/debugger"
@@ -49,15 +50,30 @@ start   lda #$10
 loop    jmp loop
 `
 
+// The extra chips given to VICE by hand, through the launch hook, to see that
+// the SID registers view reads every chip.
 func TestRealSIDChips(t *testing.T) {
+	realSIDChips(t, map[string]string{"main.asm": sidChipsSource},
+		"[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n",
+		[]string{"-sidextra", "2", "-sid2address", "0xd420", "-sid3address", "0xd440"})
+}
+
+// The project gives them: sid_chips has the second chip and the tune's header
+// the third, and PageZero starts VICE with -sidextra and the addresses by
+// itself.
+func TestRealSIDChipsFromTheProject(t *testing.T) {
+	realSIDChips(t, map[string]string{"main.asm": sidChipsSource, "t.sid": string(psid4(0, 0x44))},
+		"sid_chips = [0xD420]\n[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n\n[[music]]\nfile = \"t.sid\"\n", nil)
+}
+
+func realSIDChips(t *testing.T, files map[string]string, toml string, extra []string) {
 	if _, err := exec.LookPath("acme"); err != nil {
 		t.Skip("acme is not on PATH")
 	}
-	r := newRealDebug(t, map[string]string{"main.asm": sidChipsSource},
-		"[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n")
+	r := newRealDebug(t, files, toml)
 	launch := r.ctl.deps.Launch
 	r.ctl.deps.Launch = func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
-		cfg.ExtraArgs = append(cfg.ExtraArgs, "-sidextra", "2", "-sid2address", "0xd420", "-sid3address", "0xd440")
+		cfg.ExtraArgs = append(cfg.ExtraArgs, extra...)
 		return launch(ctx, cfg, prog)
 	}
 	// "loop jmp loop" is line 30 of the source.
@@ -71,7 +87,15 @@ func TestRealSIDChips(t *testing.T) {
 	st := r.waitStop("the loop", 0)
 	r.wantStop("loop", st, "main.asm", loopLine, debugger.ReasonBreakpoint)
 
-	chips := []uint16{0xD400, 0xD420, 0xD440}
+	more, err := ProjectSIDChips(r.prj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chips := append([]uint16{0xD400}, more...)
+	if extra != nil {
+		chips = []uint16{0xD400, 0xD420, 0xD440}
+	}
+	slices.Sort(chips)
 	snap := r.ctl.Debug().Fetch(context.Background(), Request{Want: WantSID, SIDChips: chips})
 	if len(snap.Errs) != 0 {
 		t.Fatalf("reading the SIDs failed: %v", snap.Errs)

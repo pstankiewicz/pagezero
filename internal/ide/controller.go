@@ -191,6 +191,7 @@ const (
 	KindTesting             // checking the connection to the Ultimate
 	KindTestOK              // the Ultimate answered, Status.Version
 	KindNoDialect           // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
+	KindBadSIDChips         // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
 )
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
@@ -454,7 +455,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
-	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug}
+	chips, err := ProjectSIDChips(job.Project)
+	if err != nil {
+		return func(st *Status) {
+			st.Kind = KindBadSIDChips
+			st.Err = err
+		}
+	}
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
 	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
 	if res.Dialect != "" {
 		cart, loaderPath, miss := dialectCartridge(set, res.Dialect)
