@@ -1,0 +1,1122 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+	"pagezero/internal/memmap"
+	"pagezero/internal/music"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+)
+
+// The Music panel is a panel under the editor, like the memory map: the tunes
+// of the project and what to do with them, and the sound effects editor. While
+// it is hidden nothing is read, drawn or running; the external programs
+// (sidreloc, the trackers) are started only by the keys and commands of the
+// user and only from the paths in the user's settings.
+
+const (
+	musicRows = 12 // text rows of the body
+
+	musicTabTunes = 0
+	musicTabSFX   = 1
+)
+
+// tuneRow is a [[music]] entry of the project with what was read from its file.
+type tuneRow struct {
+	m         project.Music
+	info      *music.Info
+	err       error
+	conflicts []music.Conflict
+	under     []string
+	free      byte
+	hasFree   bool
+}
+
+// musicJob is an external program running in the background.
+type musicJob struct {
+	kind  string // "reloc" or "export"
+	name  string
+	done  chan musicResult
+	start time.Time
+}
+
+type musicResult struct {
+	out    string // the file made
+	output string // what the program printed
+	err    error
+	info   *music.Info
+	old    string // the tune file a relocation started from (project-relative)
+	rel    string // the new tune file (project-relative)
+}
+
+type musicUI struct {
+	visible  bool
+	tab      int
+	tag      hit
+	focusReq bool
+	rowH, cw int
+	metric   unit.Metric
+	zones    []zone
+	note     string
+
+	proj  *project.Project // the project the tunes were read for
+	tunes []tuneRow
+	sel   int
+
+	prompt prompt
+	job    *musicJob
+	sess   *music.Session
+	// sessTune and sessID say which tune the running tracker is for.
+	sessTune string
+	sessID   string
+
+	sfx sfxUI
+}
+
+func (s *state) registerMusicCommands() {
+	d := &s.disp
+	d.On(ide.CmdMusicToggle, func() { s.toggleMusic(musicTabTunes) })
+	d.On(ide.CmdSFXToggle, func() { s.toggleMusic(musicTabSFX) })
+	d.On(ide.CmdMusicAdd, func() { s.openMusic(musicTabTunes); s.musicAdd() })
+	d.On(ide.CmdMusicInclude, func() { s.musicInsert(false) })
+	d.On(ide.CmdMusicPlayer, func() { s.musicInsert(true) })
+	d.On(ide.CmdMusicReloc, func() { s.openMusic(musicTabTunes); s.musicReloc() })
+	d.On(ide.CmdMusicTracker, func() { s.openMusic(musicTabTunes); s.musicTracker() })
+	d.On(ide.CmdMusicExport, func() { s.openMusic(musicTabTunes); s.musicExport() })
+	d.On(ide.CmdSFXExport, func() { s.openMusic(musicTabSFX); s.sfxExport() })
+	s.mus.prompt.ed.SingleLine = true
+	s.mus.prompt.ed.Submit = true
+}
+
+func (s *state) toggleMusic(tab int) {
+	m := &s.mus
+	if m.visible && m.tab == tab {
+		s.closeMusic()
+		return
+	}
+	s.openMusic(tab)
+}
+
+func (s *state) openMusic(tab int) {
+	m := &s.mus
+	m.visible, m.tab, m.focusReq = true, tab, true
+	m.note = ""
+	m.proj = nil // read again
+	if tab == musicTabSFX {
+		s.sfxOpen()
+	}
+}
+
+func (s *state) closeMusic() {
+	m := &s.mus
+	m.visible = false
+	m.tunes, m.proj = nil, nil
+	m.prompt.active = false
+	s.sfxStopAudition()
+	s.focus = true
+}
+
+// ---- reading the project ----
+
+// musicLoad reads the tunes of the project's [[music]] entries when the
+// project changed since they were read.
+func (s *state) musicLoad(force bool) {
+	m := &s.mus
+	p := s.ws.Project
+	if !force && m.proj == p && m.tunes != nil {
+		return
+	}
+	m.proj = p
+	m.tunes = m.tunes[:0]
+	if p == nil {
+		return
+	}
+	var segs []memmap.Segment
+	if mm := s.mm.m; mm != nil {
+		for _, sg := range mm.Segments {
+			if sg.Kind != memmap.KindMusic {
+				segs = append(segs, sg)
+			}
+		}
+	}
+	for _, t := range p.Targets {
+		for _, sg := range t.Segments {
+			if sg.Size > 0 {
+				segs = append(segs, memmap.Segment{Name: sg.Name, Kind: memmap.KindData, Start: uint32(sg.Start), End: uint32(sg.Start + sg.Size)})
+			}
+		}
+	}
+	mach := s.machineProfile()
+	var infos []*music.Info
+	for _, e := range p.Music {
+		r := tuneRow{m: e}
+		abs, err := p.Resolve(e.File)
+		if err == nil {
+			r.info, err = music.Read(abs)
+		}
+		r.err = err
+		m.tunes = append(m.tunes, r)
+		infos = append(infos, r.info)
+	}
+	for i := range m.tunes {
+		r := &m.tunes[i]
+		if r.info == nil {
+			continue
+		}
+		others := append([]memmap.Segment(nil), segs...)
+		for j, o := range infos {
+			if j != i && o != nil {
+				sg := o.Segment()
+				sg.Name = m.tunes[j].m.Name
+				others = append(others, sg)
+			}
+		}
+		r.conflicts = r.info.Conflicts(others, mach)
+		r.under = r.info.UnderROM(mach)
+		r.free, r.hasFree = r.info.FreePage(others, mach)
+	}
+	m.sel = min(max(m.sel, 0), max(len(m.tunes)-1, 0))
+}
+
+// musicChips returns the SID chip addresses of the project's tunes for the
+// debugger's SID registers; $D400 alone when there are none.
+func (s *state) musicChips() []uint16 {
+	p := s.ws.Project
+	if p == nil {
+		return nil
+	}
+	var infos []*music.Info
+	for i, e := range p.Music {
+		if i >= maxDeclaredTunes {
+			break
+		}
+		if abs, err := p.Resolve(e.File); err == nil {
+			if in, err := music.Read(abs); err == nil {
+				infos = append(infos, in)
+			}
+		}
+	}
+	return music.ChipAddrs(infos)
+}
+
+func (s *state) reloadProject() {
+	p := s.ws.Project
+	if p == nil {
+		return
+	}
+	if np, err := project.Load(p.Root); err == nil {
+		s.ws.Project = np
+		s.mm.built = false
+	}
+	s.musicLoad(true)
+}
+
+// userSettings reads the user's settings file; an unreadable one gives the
+// defaults (nothing is set up).
+func (s *state) userSettings() settings.Settings {
+	if s.cfg == nil {
+		return settings.Default()
+	}
+	set, _, err := settings.Load(s.cfg.SettingsPath())
+	if err != nil {
+		return settings.Default()
+	}
+	return set
+}
+
+// ---- adding a tune ----
+
+// musicAdd adds the .sid selected in the explorer, or asks for a path.
+func (s *state) musicAdd() {
+	if s.ws.Project == nil || s.ws.Implicit {
+		s.mus.note = s.tr.T("music_no_project")
+		return
+	}
+	if n := s.exp.sel; n != nil && !n.dir && strings.EqualFold(filepath.Ext(n.path), ".sid") {
+		s.musicAddPath(n.path)
+		return
+	}
+	p := &s.mus.prompt
+	p.active, p.label, p.focus = true, s.tr.T("music_prompt_add"), true
+	p.commit = func(text string) { s.musicAddPath(strings.Trim(strings.TrimSpace(text), `"'`)) }
+	p.ed.SetText("")
+}
+
+// musicAddPath puts a .sid file in the project: a file inside the project
+// folder is listed as it is, any other is copied into music/ first. The
+// project file gets the entry.
+func (s *state) musicAddPath(from string) {
+	m := &s.mus
+	p := s.ws.Project
+	if from == "" || p == nil {
+		return
+	}
+	abs, err := filepath.Abs(from)
+	if err != nil {
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(f, music.MaxFile+1))
+	f.Close()
+	if err == nil {
+		_, err = music.Analyze(abs, data)
+	}
+	if err != nil {
+		m.note = s.musicErr(err)
+		return
+	}
+	rel, inside := p.Rel(abs)
+	if !inside {
+		rel, err = copyTune(p, abs, data)
+		if err != nil {
+			m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+			return
+		}
+	}
+	if !music.SafeRel(rel) {
+		m.note = s.tr.T("music_bad_name")
+		return
+	}
+	switch err := project.AddMusic(p.Root, project.Music{File: rel}); {
+	case errors.Is(err, project.ErrMusicExists):
+		m.note = s.tr.TF("music_exists", map[string]any{"File": rel})
+		return
+	case err != nil:
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	s.reloadProject()
+	for i, t := range m.tunes {
+		if t.m.File == rel {
+			m.sel = i
+		}
+	}
+	m.note = s.tr.TF("music_added", map[string]any{"File": rel})
+}
+
+// copyTune copies a tune from outside the project into music/ and returns its
+// project-relative path. It never overwrites a file.
+func copyTune(p *project.Project, abs string, data []byte) (string, error) {
+	base := strings.ReplaceAll(filepath.Base(abs), " ", "_")
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	if err := os.MkdirAll(filepath.Join(p.Root, "music"), 0o755); err != nil {
+		return "", err
+	}
+	for n := 1; n < 100; n++ {
+		name := stem + ext
+		if n > 1 {
+			name = fmt.Sprintf("%s-%d%s", stem, n, ext)
+		}
+		rel := "music/" + name
+		if err := project.CheckRelPath(rel); err != nil {
+			return "", err
+		}
+		dst, err := p.Resolve(rel)
+		if err != nil {
+			return "", err
+		}
+		w, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = w.Write(data)
+		if cerr := w.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			_ = os.Remove(dst)
+			return "", err
+		}
+		return rel, nil
+	}
+	return "", errors.New("too many files with this name")
+}
+
+// musicErr words the errors of music.Analyze.
+func (s *state) musicErr(err error) string {
+	switch {
+	case errors.Is(err, music.ErrBASIC):
+		return s.tr.T("music_err_basic")
+	case errors.Is(err, music.ErrMUS):
+		return s.tr.T("music_err_mus")
+	case errors.Is(err, music.ErrNotSID):
+		return s.tr.T("music_err_not_sid")
+	case errors.Is(err, music.ErrTooBig):
+		return s.tr.T("music_err_big")
+	}
+	return s.tr.TF("music_err_bad", map[string]any{"Err": err})
+}
+
+// ---- inserting code ----
+
+// musicDialect picks the language to write for the shown file: the
+// assembler of the target that builds it, or by its extension.
+func (s *state) musicDialect() (music.Dialect, bool) {
+	od := s.cur
+	if od == nil || od.doc.Path == "" {
+		return "", false
+	}
+	switch strings.ToLower(filepath.Ext(od.doc.Path)) {
+	case ".c", ".h":
+		return music.CC65, true
+	case ".p8":
+		return music.Prog8, true
+	}
+	asm := "auto"
+	if rel := s.relPath(od); rel != "" && s.ws.Project != nil {
+		for _, t := range s.ws.Project.Targets {
+			for _, src := range t.Sources {
+				if src == rel {
+					asm = t.Assembler
+				}
+			}
+		}
+	}
+	return music.DialectFor(asm)
+}
+
+// musicInsert writes the include lines (player false) or the player code at
+// the caret of the shown file.
+func (s *state) musicInsert(player bool) {
+	m := &s.mus
+	s.musicLoad(false)
+	if len(m.tunes) == 0 || m.tunes[m.sel].info == nil {
+		m.note = s.tr.T("music_none_to_use")
+		return
+	}
+	if s.cur == nil || s.cur.doc.Path == "" || s.ws.Project == nil {
+		m.note = s.tr.T("music_no_doc")
+		return
+	}
+	d, ok := s.musicDialect()
+	if !ok {
+		m.note = s.tr.T("music_no_dialect")
+		return
+	}
+	t := m.tunes[m.sel]
+	rel := music.RelPath(s.relPath(s.cur), t.m.File)
+	if !music.SafeRel(rel) {
+		m.note = s.tr.T("music_bad_name")
+		return
+	}
+	text := t.info.Include(d, rel)
+	if player {
+		text = t.info.Player(d, music.PlayerOptions{})
+	}
+	if eol := s.doc.Buf.EOL().String(); eol == "CRLF" {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+	s.ed.InsertText(text)
+	s.focus = true
+	if player {
+		m.note = s.tr.TF("music_inserted_player", map[string]any{"Dialect": string(d)})
+	} else {
+		m.note = s.tr.TF("music_inserted_include", map[string]any{"Dialect": string(d)})
+	}
+}
+
+// ---- relocation ----
+
+func (s *state) musicReloc() {
+	m := &s.mus
+	s.musicLoad(false)
+	if len(m.tunes) == 0 || m.tunes[m.sel].info == nil {
+		m.note = s.tr.T("music_none_to_use")
+		return
+	}
+	if m.job != nil {
+		m.note = s.tr.T("music_busy")
+		return
+	}
+	t := m.tunes[m.sel]
+	exe, err := music.Sidreloc(s.userSettings())
+	if err != nil {
+		m.note = s.tr.T("music_reloc_not_set")
+		return
+	}
+	if !t.hasFree {
+		m.note = s.tr.T("music_reloc_no_free")
+		return
+	}
+	p := s.ws.Project
+	in, err := p.Resolve(t.m.File)
+	if err != nil {
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	page := t.free
+	dir, base := filepath.Split(t.m.File)
+	rel := dir + music.RelocName(base, page)
+	out, err := p.Resolve(rel)
+	if err != nil {
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	job := &musicJob{kind: "reloc", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
+	m.job = job
+	m.note = s.tr.TF("music_reloc_running", map[string]any{"Addr": fmt.Sprintf("%02X00", page)})
+	wake, old := s.wake, t.m.File
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				job.done <- musicResult{err: fmt.Errorf("%v", r)}
+			}
+			wake()
+		}()
+		res, err := music.Relocate(context.Background(), exe, in, out, page)
+		r := musicResult{err: err, old: old, rel: rel}
+		if res != nil {
+			r.out, r.output, r.info = res.Out, res.Output, res.Info
+		}
+		var rf *music.RelocFailed
+		if errors.As(err, &rf) {
+			r.output = rf.Output
+		}
+		job.done <- r
+	}()
+}
+
+// ---- trackers ----
+
+// musicTunePaths returns the absolute paths of the selected tune's song and
+// tune files and its tracker.
+func (s *state) musicSong() (t tuneRow, song, tune string, ok bool) {
+	m := &s.mus
+	s.musicLoad(false)
+	if len(m.tunes) == 0 {
+		m.note = s.tr.T("music_none_to_use")
+		return
+	}
+	t = m.tunes[m.sel]
+	if t.m.Song == "" || t.m.Tracker == "" {
+		m.note = s.tr.T("music_no_song")
+		return
+	}
+	var err error
+	if song, err = s.ws.Project.Resolve(t.m.Song); err != nil {
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	if tune, err = s.ws.Project.Resolve(t.m.File); err != nil {
+		m.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+		return
+	}
+	return t, song, tune, true
+}
+
+func trackerName(id string) string {
+	if t, ok := music.TrackerByID(id); ok {
+		return t.Name
+	}
+	return id
+}
+
+// musicTrackerProblem words why a program of a tracker cannot be started.
+func (s *state) musicTrackerProblem(err error) string {
+	var ns *music.NotSetError
+	if errors.As(err, &ns) {
+		args := map[string]any{"Name": trackerName(ns.Tracker), "ID": ns.Tracker}
+		if ns.Program == "exporter" {
+			return s.tr.TF("music_exporter_not_set", args)
+		}
+		return s.tr.TF("music_tracker_not_set", args)
+	}
+	if errors.Is(err, music.ErrNoExportArgs) {
+		return s.tr.T("music_no_export_args")
+	}
+	return s.tr.TF("music_tracker_failed", map[string]any{"Err": err})
+}
+
+// musicTracker starts the tracker of the selected tune with its song.
+func (s *state) musicTracker() {
+	m := &s.mus
+	t, song, tune, ok := s.musicSong()
+	if !ok {
+		return
+	}
+	if m.sess != nil && m.sess.Running() {
+		m.note = s.tr.TF("music_tracker_running", map[string]any{"Name": trackerName(m.sessID)})
+		return
+	}
+	exe, err := music.ProgramFor(s.userSettings(), t.m.Tracker, "program")
+	if err != nil {
+		m.note = s.musicTrackerProblem(err)
+		return
+	}
+	sess, err := music.Start(exe, song, tune)
+	if err != nil {
+		m.note = s.musicTrackerProblem(err)
+		return
+	}
+	m.sess, m.sessTune, m.sessID = sess, t.m.File, t.m.Tracker
+	wake := s.wake
+	go func() { <-sess.Done; wake() }()
+	m.note = s.tr.TF("music_tracker_started", map[string]any{"Name": trackerName(t.m.Tracker)})
+}
+
+// musicExport runs the exporter of the selected tune's tracker.
+func (s *state) musicExport() {
+	m := &s.mus
+	t, song, tune, ok := s.musicSong()
+	if !ok {
+		return
+	}
+	if m.job != nil {
+		m.note = s.tr.T("music_busy")
+		return
+	}
+	set := s.userSettings()
+	if _, err := music.ProgramFor(set, t.m.Tracker, "exporter"); err != nil {
+		m.note = s.musicTrackerProblem(err)
+		return
+	}
+	job := &musicJob{kind: "export", name: t.m.Name, done: make(chan musicResult, 1), start: time.Now()}
+	m.job = job
+	m.note = s.tr.TF("music_exporting", map[string]any{"Name": trackerName(t.m.Tracker)})
+	wake, id, rel := s.wake, t.m.Tracker, t.m.File
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				job.done <- musicResult{err: fmt.Errorf("%v", r)}
+			}
+			wake()
+		}()
+		out, err := music.Export(context.Background(), set, id, song, tune)
+		job.done <- musicResult{output: out, err: err, rel: rel}
+	}()
+}
+
+// musicOnFocus is called when the window gets the focus: a tracker may have
+// saved its song or exported the tune meanwhile.
+func (s *state) musicOnFocus() {
+	m := &s.mus
+	if m.sess == nil {
+		return
+	}
+	tune := ""
+	if p := s.ws.Project; p != nil {
+		tune, _ = p.Resolve(m.sessTune)
+	}
+	if m.sess.TuneChanged(tune) {
+		m.sess.Mark(tune)
+		m.note = s.tr.T("music_tune_changed")
+		s.reloadProject()
+		s.startJob(jobBuild)
+		return
+	}
+	if !m.sess.SongChanged() {
+		return
+	}
+	m.sess.Mark(tune)
+	m.note = s.tr.TF("music_song_saved", map[string]any{"Name": trackerName(m.sessID)})
+	// Run the exporter by itself only in a folder the user trusts and when one
+	// is set up; elsewhere the user presses E.
+	if s.ws.Project == nil || s.trustedBy(s.ws.Project.Root) == "" {
+		m.note = s.tr.T("music_song_saved_untrusted")
+		return
+	}
+	if _, err := music.ProgramFor(s.userSettings(), m.sessID, "exporter"); err != nil {
+		m.note = s.tr.T("music_song_saved_no_exporter")
+		return
+	}
+	for i, t := range m.tunes {
+		if t.m.File == m.sessTune {
+			m.sel = i
+		}
+	}
+	s.musicExport()
+}
+
+// musicFrame runs once a frame, even while the panel is hidden: it takes in a
+// finished job and the end of a tracker.
+func (s *state) musicFrame() {
+	m := &s.mus
+	if m.sess != nil && !m.sess.Running() {
+		// The tracker is gone: a last look at its files.
+		s.musicOnFocus()
+		m.sess = nil
+	}
+	if m.job != nil {
+		select {
+		case r := <-m.job.done:
+			job := m.job
+			m.job = nil
+			s.musicJobDone(job, r)
+		default:
+		}
+	}
+	s.sfxFrame()
+}
+
+func (s *state) musicJobDone(job *musicJob, r musicResult) {
+	m := &s.mus
+	detail := ""
+	if r.output != "" {
+		detail = " " + outputLine(r.output)
+	}
+	switch job.kind {
+	case "reloc":
+		if r.err != nil {
+			var rf *music.RelocFailed
+			if errors.As(r.err, &rf) {
+				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": rf.Reason + detail})
+			} else {
+				m.note = s.tr.TF("music_reloc_failed", map[string]any{"Err": r.err})
+			}
+			return
+		}
+		m.note = s.tr.TF("music_reloc_done", map[string]any{"Addr": fmt.Sprintf("%04X", r.info.Load), "File": r.rel})
+		old, rel := r.old, r.rel
+		s.showModal(s.tr.T("music_reloc_title"), s.tr.TF("music_reloc_ask", map[string]any{"File": rel, "Addr": fmt.Sprintf("%04X", r.info.Load)}),
+			modalBtn{label: s.tr.T("music_reloc_use"), act: func() {
+				if err := project.SetMusicFile(s.ws.Project.Root, old, rel); err != nil {
+					s.mus.note = s.tr.TF("music_add_failed", map[string]any{"Err": err})
+					return
+				}
+				s.reloadProject()
+			}, def: true},
+			modalBtn{label: s.tr.T("music_reloc_keep"), cancel: true})
+	case "export":
+		if r.err != nil {
+			var ee *music.ExportError
+			reason := r.err.Error()
+			if errors.As(r.err, &ee) {
+				reason = ee.Reason + detail
+			} else if errors.Is(r.err, music.ErrNoExportArgs) {
+				reason = s.tr.T("music_no_export_args")
+			}
+			m.note = s.tr.TF("music_export_failed", map[string]any{"Err": reason})
+			return
+		}
+		m.note = s.tr.TF("music_exported", map[string]any{"File": r.rel})
+		if t := m.sess; t != nil {
+			if p := s.ws.Project; p != nil {
+				abs, _ := p.Resolve(r.rel)
+				t.Mark(abs)
+			}
+		}
+		s.reloadProject()
+		s.startJob(jobBuild)
+	}
+}
+
+func outputLine(t string) string {
+	if i := strings.IndexAny(t, "\r\n"); i >= 0 {
+		t = t[:i]
+	}
+	if len(t) > 120 {
+		t = t[:120]
+	}
+	return t
+}
+
+// ---- drawing ----
+
+func (m *musicUI) measure(gtx layout.Context, th *material.Theme) {
+	if m.cw != 0 && m.metric == gtx.Metric {
+		return
+	}
+	m.metric = gtx.Metric
+	m.rowH = gtx.Dp(18)
+	lb := material.Label(th, unit.Sp(12), "MMMMMMMMMM")
+	lb.Font = view.MonoFont
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	rec := op.Record(gtx.Ops)
+	d := lb.Layout(g)
+	rec.Stop()
+	m.cw = max(d.Size.X/10, 1)
+}
+
+func (m *musicUI) text(gtx layout.Context, th *material.Theme, x, y, w int, txt string, c color.NRGBA) {
+	if w <= 0 || txt == "" {
+		return
+	}
+	lb := material.Label(th, unit.Sp(12), txt)
+	lb.Color, lb.MaxLines = c, 1
+	lb.Font = view.MonoFont
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(w, m.rowH))
+	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
+	defer clip.Rect{Max: image.Pt(w, m.rowH)}.Push(gtx.Ops).Pop()
+	lb.Layout(g)
+}
+
+func (m *musicUI) box(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
+	if !r.Empty() {
+		paint.FillShape(gtx.Ops, c, clip.Rect(r).Op())
+	}
+}
+
+// chip draws a clickable label and returns its right edge.
+func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label string, on bool, act func()) int {
+	w := (len([]rune(label)) + 2) * m.cw
+	r := image.Rect(x, y, x+w, y+m.rowH)
+	c := colDim
+	if on {
+		m.box(gtx, r, colSel)
+		c = colText
+	}
+	m.text(gtx, th, x+m.cw, y, w, label, c)
+	m.zones = append(m.zones, zone{r, act})
+	return x + w + m.cw/2
+}
+
+// musicHeight is the height of the panel.
+func (m *musicUI) height() int { return m.rowH * (musicRows + 3) }
+
+func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
+	m := &s.mus
+	m.measure(gtx, s.th)
+	s.musicEvents(gtx)
+	m.zones = m.zones[:0]
+	W := gtx.Constraints.Max.X
+	size := image.Pt(W, m.height())
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	m.box(gtx, image.Rectangle{Max: size}, colBg)
+	event.Op(gtx.Ops, &m.tag)
+
+	rh, pad := m.rowH, gtx.Dp(8)
+	m.box(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), colBar)
+	x := pad
+	x = m.chip(gtx, s.th, x, 1, s.tr.T("music_tab_tunes"), m.tab == musicTabTunes, func() { s.musicTab(musicTabTunes) })
+	x = m.chip(gtx, s.th, x, 1, s.tr.T("music_tab_sfx"), m.tab == musicTabSFX, func() { s.musicTab(musicTabSFX) })
+	if m.job != nil {
+		m.text(gtx, s.th, x+m.cw, 1, W-x-pad, s.tr.T("music_working"), colAccent)
+	}
+
+	body := image.Rect(0, rh+gtx.Dp(4), W, size.Y-rh-gtx.Dp(2))
+	func() {
+		defer clip.Rect(body).Push(gtx.Ops).Pop()
+		defer op.Offset(body.Min).Push(gtx.Ops).Pop()
+		switch m.tab {
+		case musicTabSFX:
+			s.layoutSFX(gtx, image.Rectangle{Max: body.Size()}, body.Min)
+		default:
+			s.layoutTunes(gtx, image.Rectangle{Max: body.Size()}, body.Min)
+		}
+	}()
+
+	// The bottom row: the prompt, else the last message, else the keys.
+	py := size.Y - rh - 1
+	m.box(gtx, image.Rect(0, py-1, W, size.Y), colBar)
+	if m.prompt.active {
+		s.musicPrompt(gtx, py, W)
+	} else {
+		hint := s.tr.T("music_hint_tunes")
+		if m.tab == musicTabSFX {
+			hint = s.tr.T("music_hint_sfx")
+		}
+		msg, c := hint, colDim
+		if m.note != "" {
+			msg, c = m.note, colText
+		}
+		m.text(gtx, s.th, pad, py, W-2*pad, msg, c)
+	}
+	return layout.Dimensions{Size: size}
+}
+
+func (s *state) musicTab(tab int) {
+	m := &s.mus
+	m.tab, m.note = tab, ""
+	if tab == musicTabSFX {
+		s.sfxOpen()
+	}
+}
+
+func (s *state) musicPrompt(gtx layout.Context, y, width int) {
+	m := &s.mus
+	p := &m.prompt
+	for {
+		ev, ok := p.ed.Update(gtx)
+		if !ok {
+			break
+		}
+		if se, ok := ev.(widget.SubmitEvent); ok {
+			p.active = false
+			if p.commit != nil {
+				p.commit(se.Text)
+			}
+			m.focusReq = true
+		}
+	}
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &p.ed, Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+			p.active = false
+			m.focusReq = true
+		}
+	}
+	if !p.active {
+		return
+	}
+	if p.focus {
+		p.focus = false
+		gtx.Execute(key.FocusCmd{Tag: &p.ed})
+	}
+	lw := (len([]rune(p.label)) + 1) * m.cw
+	m.text(gtx, s.th, gtx.Dp(8), y, lw, p.label, colAccent)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), m.rowH))
+	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
+	ed := material.Editor(s.th, &p.ed, "")
+	ed.TextSize = 12
+	ed.Font = view.MonoFont
+	ed.Color = colText
+	ed.Layout(g)
+}
+
+// layoutTunes draws the tunes tab in r (the origin is at org in the panel).
+func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Point) {
+	m := &s.mus
+	s.musicLoad(false)
+	rh, pad := m.rowH, gtx.Dp(8)
+	W := r.Dx()
+	row := func(i int) int { return i * rh }
+	y := 0
+	if len(m.tunes) == 0 {
+		msg := s.tr.T("music_none")
+		if s.ws.Project == nil || s.ws.Implicit {
+			msg = s.tr.T("music_no_project")
+		}
+		m.text(gtx, s.th, pad, row(y), W-2*pad, msg, colDim)
+		y += 2
+	}
+	// The tunes, a window of four rows around the selection.
+	const listRows = 4
+	top := min(max(m.sel-listRows+1, 0), max(len(m.tunes)-listRows, 0))
+	for i := top; i < len(m.tunes) && i < top+listRows; i++ {
+		t := m.tunes[i]
+		ry := row(y)
+		rr := image.Rect(0, ry, W, ry+rh)
+		c := colText
+		if i == m.sel {
+			m.box(gtx, rr, colSel)
+		}
+		var line string
+		switch {
+		case t.info == nil:
+			line = s.tr.TF("music_row_bad", map[string]any{"Name": t.m.Name, "Err": s.musicErrShort(t.err)})
+			c = colError
+		case t.info.Play == 0:
+			line = s.tr.TF("music_row_noplay", s.rowArgs(t))
+		default:
+			line = s.tr.TF("music_row", s.rowArgs(t))
+		}
+		if t.info != nil && len(t.conflicts) > 0 {
+			c = colError
+		}
+		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
+		idx := i
+		m.zones = append(m.zones, zone{rr.Add(org), func() { m.sel = idx }})
+		y++
+	}
+	y = max(y, 1+min(len(m.tunes), listRows))
+	// What is known about the selected tune.
+	if m.sel < len(m.tunes) && m.tunes[m.sel].info != nil {
+		t := m.tunes[m.sel]
+		in := t.info
+		lines := []struct {
+			text string
+			c    color.NRGBA
+		}{}
+		add := func(c color.NRGBA, txt string) {
+			lines = append(lines, struct {
+				text string
+				c    color.NRGBA
+			}{txt, c})
+		}
+		add(colDim, s.tr.TF("music_info", map[string]any{"Title": in.Title, "Author": in.Author, "Released": in.Released}))
+		add(colDim, s.tr.TF("music_info2", map[string]any{"Pages": in.Pages(), "Songs": in.Songs, "Chips": len(in.SIDs), "Format": in.Format, "Size": in.Size}))
+		if in.CIA {
+			add(colError, s.tr.T("music_cia"))
+		}
+		for _, id := range t.under {
+			add(colError, s.tr.TF("memmap_under", map[string]any{"ROM": s.romName(id)}))
+		}
+		for _, c := range t.conflicts {
+			args := map[string]any{"With": c.With, "Start": fmt.Sprintf("%04X", c.Start), "End": fmt.Sprintf("%04X", c.End-1)}
+			if c.Reserved {
+				args["With"] = s.regionName(c.With)
+				add(colError, s.tr.TF("music_conflict_reserved", args))
+			} else {
+				add(colError, s.tr.TF("music_conflict", args))
+			}
+		}
+		switch {
+		case len(t.conflicts) == 0 && len(t.under) == 0:
+			add(colAccent, s.tr.T("music_ok"))
+		case t.hasFree:
+			add(colAccent, s.tr.TF("music_free", map[string]any{"Page": fmt.Sprintf("%02X", t.free)}))
+		}
+		if t.m.Song != "" {
+			add(colDim, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)}))
+		}
+		for _, w := range in.Warnings {
+			add(colDim, w)
+		}
+		for _, l := range lines {
+			if y >= musicRows-1 {
+				break
+			}
+			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
+			y++
+		}
+	}
+	// The actions.
+	x := pad
+	ay := row(musicRows - 1)
+	for _, a := range []struct {
+		label string
+		act   func()
+	}{
+		{s.tr.T("music_act_add"), s.musicAdd}, {s.tr.T("music_act_include"), func() { s.musicInsert(false) }},
+		{s.tr.T("music_act_player"), func() { s.musicInsert(true) }}, {s.tr.T("music_act_reloc"), s.musicReloc},
+		{s.tr.T("music_act_tracker"), s.musicTracker}, {s.tr.T("music_act_export"), s.musicExport},
+	} {
+		act := a.act
+		w := (len([]rune(a.label)) + 2) * m.cw
+		rr := image.Rect(x, ay, x+w, ay+rh)
+		m.box(gtx, rr, colSel)
+		m.text(gtx, s.th, x+m.cw, ay, w, a.label, colAccent)
+		m.zones = append(m.zones, zone{rr.Add(org), act})
+		x += w + m.cw/2
+	}
+}
+
+func (s *state) rowArgs(t tuneRow) map[string]any {
+	return map[string]any{
+		"Name": t.m.Name, "Start": fmt.Sprintf("%04X", t.info.Load), "End": fmt.Sprintf("%04X", t.info.End-1),
+		"Init": fmt.Sprintf("%04X", t.info.Init), "Play": fmt.Sprintf("%04X", t.info.Play),
+	}
+}
+
+func (s *state) musicErrShort(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, os.ErrNotExist):
+		return s.tr.T("music_err_missing")
+	case errors.Is(err, music.ErrBASIC), errors.Is(err, music.ErrMUS), errors.Is(err, music.ErrNotSID), errors.Is(err, music.ErrTooBig):
+		return s.musicErr(err)
+	}
+	return err.Error()
+}
+
+// ---- input ----
+
+var musicKeys = []string{"A", "I", "P", "R", "T", "E", "N", "D", "X", "S", "G", "[", "]", "-", "+", "="}
+
+func (s *state) musicEvents(gtx layout.Context) {
+	m := &s.mus
+	if m.focusReq && !m.prompt.active {
+		m.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &m.tag})
+	}
+	filters := []event.Filter{
+		key.FocusFilter{Target: &m.tag},
+		pointer.Filter{Target: &m.tag, Kinds: pointer.Press, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+	}
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow,
+		key.NameReturn, key.NameSpace, key.NameTab, key.NameDeleteForward, key.NameHome, key.NameEnd} {
+		filters = append(filters, key.Filter{Focus: &m.tag, Name: n, Optional: key.ModShift | key.ModCtrl})
+	}
+	for _, n := range musicKeys {
+		filters = append(filters, key.Filter{Focus: &m.tag, Name: key.Name(n), Optional: key.ModShift})
+	}
+	for {
+		ev, ok := gtx.Event(filters...)
+		if !ok {
+			return
+		}
+		switch ev := ev.(type) {
+		case pointer.Event:
+			if ev.Kind != pointer.Press || ev.Buttons != pointer.ButtonPrimary {
+				continue
+			}
+			gtx.Execute(key.FocusCmd{Tag: &m.tag})
+			pos := ev.Position.Round()
+			for i := len(m.zones) - 1; i >= 0; i-- {
+				if pos.In(m.zones[i].r) {
+					m.zones[i].act()
+					break
+				}
+			}
+		case key.Event:
+			if ev.State != key.Press {
+				continue
+			}
+			if ev.Name == key.NameEscape {
+				s.closeMusic()
+				return
+			}
+			if ev.Name == key.NameTab {
+				s.musicTab(1 - m.tab)
+				continue
+			}
+			if m.tab == musicTabSFX {
+				s.sfxKey(ev)
+			} else {
+				s.tunesKey(ev)
+			}
+		}
+	}
+}
+
+func (s *state) tunesKey(ev key.Event) {
+	m := &s.mus
+	switch ev.Name {
+	case key.NameUpArrow:
+		m.sel = max(m.sel-1, 0)
+	case key.NameDownArrow:
+		m.sel = min(m.sel+1, max(len(m.tunes)-1, 0))
+	case "A":
+		s.musicAdd()
+	case "I":
+		s.musicInsert(false)
+	case "P":
+		s.musicInsert(true)
+	case "R":
+		s.musicReloc()
+	case "T":
+		s.musicTracker()
+	case "E":
+		s.musicExport()
+	}
+}

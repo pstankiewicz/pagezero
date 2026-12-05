@@ -137,6 +137,7 @@ type state struct {
 	trust   trustState
 	lastJob jobKind  // the kind of the last build, run or debug asked for
 	mm      memmapUI // the memory map panel
+	mus     musicUI  // the music panel (music.go)
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -260,6 +261,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerMemmapCommands()
+	s.registerMusicCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
@@ -521,6 +523,7 @@ func (s *state) layout(gtx layout.Context) {
 	}
 	s.afterPanel(gtx)
 	s.afterPreview()
+	s.musicFrame()
 	s.flushSession()
 }
 

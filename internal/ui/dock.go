@@ -38,6 +38,7 @@ const (
 	tabVars
 	tabPoints
 	tabHistory
+	tabSID
 	numTabs
 )
 

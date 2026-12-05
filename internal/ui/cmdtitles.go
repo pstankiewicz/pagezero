@@ -163,5 +163,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 	case ide.CmdHelpKeymap:
 		return s.tr.T("cmd_help_keymap")
 	}
+	if t, ok := s.musicCmdTitle(c); ok {
+		return t
+	}
 	return string(c)
 }
