@@ -119,8 +119,21 @@ found by the file header, not its name), then the program is injected. When
 the setting is missing or the file is unusable (not absolute, unreadable, not
 a file, empty, over 4 MB) nothing is started and the status bar says which
 setting to set (`dialects.simons`). The TSB cartridge is available as a
-Magic Desk `.crt` from its author (see the TSB repository); the disk version
-is not supported. A project file never names an image.
+Magic Desk `.crt` from its author (see the TSB repository). A project file never
+names an image.
+
+**The disk version of TSB** is a PRG that installs the extension in RAM. Set
+the image to that `.prg` file (the extension `.prg` selects this way; the file
+must be a loader that ends at the BASIC prompt). Then, on Run: VICE autostarts
+the loader; `internal/vice/basicload` waits through the monitor until VICE has
+put it in memory (VARTAB is the end of the loader) and the prompt is back
+(READY. on the screen, the keyboard buffer empty, and the PC in the KERNAL's
+wait-for-key loop in most of 8 samples, twice in a row; bounded by 90 s, no
+fixed sleep); then the program is written into memory, the BASIC pointers are
+set and RUN is typed into the keyboard buffer. Nothing is reset, so the
+extension stays. Debugging does the same with the breakpoints set before the
+RUN (`AutostartOptions.Inject`). Note: every monitor command stops the CPU
+until a Resume, which the helpers do.
 
 ## Debugging
 
