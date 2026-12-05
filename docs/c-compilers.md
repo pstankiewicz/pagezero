@@ -148,10 +148,17 @@ Facts to know:
   parameter of a function and a `volatile` local count up from hit to hit. A
   variable the compiler keeps in a register has no location in `-O2` code and
   no row; before the prologue of a function has run the value is the caller's.
-- oscar64 passes the first byte parameter in the A register, so the zero-page
-  cell its debug file names for it (`P0`) holds a stale value while the
-  function runs; the parameter's row can be wrong. Locals of main at `-O0` are
-  fixed addresses and show when the stop is in their function.
+- oscar64 may pass the first parameter, when it is one byte, in the A register
+  and then never writes the zero-page cell its debug file names (`P0`); no rule
+  for this is written down (the native optimizer decides per function: checked
+  for `bump(unsigned char)` at `-O0`), so the function's code in memory tells
+  (`Debug.regParam`). If the code reads the cell, the cell is valid and shown.
+  Otherwise, if the first instruction that touches A reads it, the parameter
+  came in A: the Variables pane shows `A` and its value at the function's first
+  instruction, and "not available (passed in register)" (EN and PL) anywhere
+  else in the body. In any other case there is no row. The value is never taken
+  from a cell that may be stale. Locals of main at `-O0` are fixed addresses and
+  show when the stop is in their function.
 - Variables of the runtime and of library headers (oscar64's `spentry` from
   `crt.h`, anything declared in an SDK unit) are left out of the globals: an
   oscar64 variable whose first reference is a file outside the project, a DWARF

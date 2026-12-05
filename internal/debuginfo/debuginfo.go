@@ -96,7 +96,14 @@ type Local struct {
 	// cannot read.
 	FrameReg    uint16
 	HasFrameReg bool
-	Size        int // bytes, 0 when the tool does not say
+	// MaybeInA is set on the first parameter of an oscar64 function when it
+	// is one byte: the compiler may pass it in the A register and never write
+	// the zero-page cell the debug file names (Addr), so the cell is valid
+	// only if the function's code reads it. oscar64 has no rule written down
+	// for this (the native optimizer decides per function), so the code is
+	// what tells (see ide.Debug.fetchCVars).
+	MaybeInA bool
+	Size     int // bytes, 0 when the tool does not say
 }
 
 // Line is what a loader gives the Builder for one range of addresses.

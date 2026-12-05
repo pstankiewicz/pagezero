@@ -306,6 +306,7 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		}
 
 		locals, _ := m["variables"].([]any)
+		nparams := 0
 		for _, lv := range locals {
 			lm := jsonMap(lv)
 			ln := jsonStr(lm, "name")
@@ -327,6 +328,8 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 				}
 			default: // a fast-call parameter lives in zero page registers
 				l.Class = "param"
+				l.MaybeInA = nparams == 0 && l.Size == 1
+				nparams++
 				if ls >= 0 && ls <= 0xFFFF {
 					l.Addr, l.HasAddr = uint16(ls), true
 				}

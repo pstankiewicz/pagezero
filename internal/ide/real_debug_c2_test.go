@@ -72,13 +72,23 @@ func loopVar(t *testing.T, r *realDebug, kind toolchain.Kind) (v int, name strin
 		t.Fatalf("reading the variables failed: %v", snap.Errs)
 	}
 	for _, row := range snap.CVars {
-		// oscar64 passes the first byte argument in the A register: the zero
-		// page cell its debug file names for n is not where n is while bump runs
-		if row.Local && (row.Name == "n" && kind == toolchain.LLVMMOS || row.Name == "i") && len(row.Data) >= 1 {
+		if row.Local && (row.Name == "n" || row.Name == "i") && len(row.Data) >= 1 {
 			return int(row.Data[0]), row.Name, true
 		}
 	}
 	return 0, "", false
+}
+
+// cvarRow returns the row of a variable at the current stop, or nil.
+func cvarRow(t *testing.T, r *realDebug, name string) *CVarRow {
+	t.Helper()
+	snap := r.ctl.Debug().Fetch(context.Background(), Request{Want: WantRegs | WantVars})
+	for i := range snap.CVars {
+		if snap.CVars[i].Name == name {
+			return &snap.CVars[i]
+		}
+	}
+	return nil
 }
 
 // realDebugCLoop debugs cLoopSource built at an optimisation level. With
@@ -143,6 +153,23 @@ func realDebugCLoop(t *testing.T, kind toolchain.Kind, compiler, optimize string
 		return
 	}
 
+	if kind == toolchain.Oscar64 {
+		// oscar64 passes the byte argument in the A register and never writes
+		// the zero-page cell its debug file names: at the first instruction of
+		// bump the value is A, inside it there is no value (never the cell's).
+		row := cvarRow(t, r, "n")
+		if row == nil || row.Reg != "A" || row.Unavailable || len(row.Data) != 1 {
+			t.Fatalf("n at the entry of bump: %+v", row)
+		}
+		gen := st.Debug.Gen
+		d.StepOver()
+		st = r.waitStop("step over in bump", gen)
+		row = cvarRow(t, r, "n")
+		if row == nil || !row.Unavailable || len(row.Data) != 0 || row.Reg != "" {
+			t.Fatalf("n inside bump: %+v", row)
+		}
+	}
+
 	// Step out of bump: back in main, on the call line (the rest of it) or on
 	// the line after it.
 	gen := st.Debug.Gen
@@ -188,7 +215,7 @@ func realDebugCLoop(t *testing.T, kind toolchain.Kind, compiler, optimize string
 }
 
 func TestRealDebugCOscar64(t *testing.T) {
-	realDebugCLoop(t, toolchain.Oscar64, "oscar64", "none", false)
+	realDebugCLoop(t, toolchain.Oscar64, "oscar64", "none", true)
 }
 func TestRealDebugCLLVMMOS(t *testing.T) {
 	realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos", "none", true)
