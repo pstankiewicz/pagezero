@@ -289,6 +289,20 @@ func (e *Engine) VoiceMuted(sid, voice int) bool {
 	return e.mute[sid][voice]
 }
 
+// WriteSID writes a register (0..31) of chip sid between frames, at the cycle
+// the last frame ended, as a write of the tune would be. The register shows
+// in Snapshot like a write of the tune. The chip is not clocked by it. It is
+// for tools that play a chip by hand (the SID keyboard); it does nothing for
+// a chip the tune does not have.
+func (e *Engine) WriteSID(sid int, reg, v byte) {
+	if sid < 0 || sid >= len(e.m.sids) || reg > 31 {
+		return
+	}
+	d := e.m.sids[sid]
+	d.sync(e.m.cpu.Cycles)
+	d.write(reg, v)
+}
+
 // iomap is the value of the processor port a PSID player sets for code at
 // an address: with the code in RAM below $A000 everything stays on, in the
 // BASIC area BASIC goes off, and so on (the rules of libsidplayfp).
@@ -657,4 +671,17 @@ func (e *Engine) SeekFrame(frame int) error {
 		return e.SetScope(mask)
 	}
 	return nil
+}
+
+// SilentTune returns a tune whose init and play routines only return: an
+// engine for it makes no sound by itself, and the registers are written by
+// hand (Engine.WriteSID, Player.WriteSID). The SID keyboard plays on it.
+func SilentTune(clock ClockSpeed, model ModelFlag) *Tune {
+	return &Tune{
+		Format: FormatPSID, Version: 2,
+		LoadAddr: 0x1000, InitAddr: 0x1000, PlayAddr: 0x1001,
+		Songs: 1, StartSong: 1,
+		Data:  []byte{0x60, 0x60}, // RTS, RTS
+		Clock: clock, Models: [3]ModelFlag{model},
+	}
 }

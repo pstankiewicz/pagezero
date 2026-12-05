@@ -84,7 +84,14 @@ type Player struct {
 	seek     atomic.Int64           // frame to seek to plus one; 0: none
 	loopTo   atomic.Int64           // frames; 0: no loop
 	loopAt   atomic.Int64
+	// Register writes asked for by the caller (WriteSID), applied between
+	// frames by the goroutine that owns the engine.
+	wrMu sync.Mutex
+	wr   []sidWrite
 }
+
+// maxPendingWrites bounds the queue of WriteSID while no frame runs.
+const maxPendingWrites = 4096
 
 // NewPlayer connects an engine to an output. The engine's sample rate must be
 // the output's. The Player does not own either: Close them yourself.
@@ -154,6 +161,9 @@ func (p *Player) Play(song int) error {
 		return err
 	}
 	p.applyMutes()
+	p.wrMu.Lock()
+	p.wr = nil
+	p.wrMu.Unlock()
 	p.frame.Store(0)
 	p.seek.Store(0)
 	p.snap.Store(nil)
@@ -197,9 +207,9 @@ func (p *Player) Stop() {
 	p.state.Store(int32(Stopped))
 }
 
-// SetVoiceMute mutes or unmutes voice 0..2 of chip 0..2.
+// SetVoiceMute mutes or unmutes voice 0..2 of chip 0..MaxSIDs-1.
 func (p *Player) SetVoiceMute(sid, voice int, mute bool) {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return
 	}
 	p.mu.Lock()
@@ -221,7 +231,7 @@ func (p *Player) SetVoiceMute(sid, voice int, mute bool) {
 
 // VoiceMuted reports the mute state.
 func (p *Player) VoiceMuted(sid, voice int) bool {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return false
 	}
 	return p.mute[sid].Load()>>voice&1 != 0
@@ -288,7 +298,7 @@ func (p *Player) applyScope() {
 	p.scopeErr.Store(nil)
 }
 
-// SetPan places chip 0..2 of a stereo player (see Engine.SetPan); PanDefault
+// SetPan places chip 0..MaxSIDs-1 of a stereo player (see Engine.SetPan); PanDefault
 // goes back to the default. It is heard from the next frame.
 func (p *Player) SetPan(sid int, pan Pan) error {
 	if sid < 0 || sid >= MaxSIDs || pan > PanRight {
@@ -321,6 +331,46 @@ func (p *Player) applyPan() {
 		_ = p.eng.SetPan(i, Pan(p.pan[i].Load()))
 	}
 	p.eng.SetFoldDown(p.fold.Load())
+}
+
+// WriteSID writes a register of chip sid as the tune's own code would, at the
+// start of the next frame (while the player plays) or at once (while it does
+// not). It is for tools that play a chip by hand, such as the SID keyboard; a
+// tune that writes the same register overwrites the value. reg is 0..31.
+func (p *Player) WriteSID(sid int, reg, v byte) error {
+	if sid < 0 || sid >= p.eng.SIDCount() || reg > 31 {
+		return fmt.Errorf("sid: no register %d of chip %d", reg, sid)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.wrMu.Lock()
+	if len(p.wr) >= maxPendingWrites {
+		p.wrMu.Unlock()
+		return errors.New("sid: too many register writes waiting")
+	}
+	p.wr = append(p.wr, sidWrite{sid, reg, v})
+	p.wrMu.Unlock()
+	if p.State() != Playing {
+		p.applyWrites() // no worker runs: the engine is ours
+	}
+	return nil
+}
+
+type sidWrite struct {
+	sid      int
+	reg, val byte
+}
+
+// applyWrites hands the queued register writes to the engine; only the
+// goroutine that owns the engine calls it.
+func (p *Player) applyWrites() {
+	p.wrMu.Lock()
+	w := p.wr
+	p.wr = nil
+	p.wrMu.Unlock()
+	for _, x := range w {
+		p.eng.WriteSID(x.sid, x.reg, x.val)
+	}
 }
 
 // applyMutes copies the mute bits to the engine; only the goroutine that owns
@@ -417,6 +467,7 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 		p.applyMutes()
 		p.applyPan()
 		p.applyScope()
+		p.applyWrites()
 		if f := p.seek.Swap(0); f > 0 {
 			if err := p.eng.SeekFrame(int(f - 1)); err != nil {
 				p.fail(err)
