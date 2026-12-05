@@ -105,8 +105,8 @@ func buildMacOS(c *config) error {
 		out := filepath.Join(stage, "pagezero-"+arch.goarch)
 		env := []string{
 			"GOOS=darwin", "GOARCH=" + arch.goarch, "CGO_ENABLED=1",
-			"CC=clang -arch " + arch.clang,
-			"CGO_CFLAGS=" + minFlag, "CGO_LDFLAGS=" + minFlag,
+			"CC=clang -arch " + arch.clang, "CXX=clang++ -arch " + arch.clang,
+			"CGO_CFLAGS=" + minFlag, "CGO_CXXFLAGS=" + minFlag, "CGO_LDFLAGS=" + minFlag,
 		}
 		if err := run(c.root, env, "go", "build", "-trimpath", "-ldflags="+c.ldflags(), "-o", out, "./cmd/pagezero"); err != nil {
 			return fmt.Errorf("build %s: %w", arch.goarch, err)
