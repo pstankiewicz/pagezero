@@ -159,6 +159,15 @@ what the HVSC SID file format document says ("If the C64 BASIC flag is set, the
 value at $030C MUST be set with the song number to be played (0x00 for song 1)",
 section "For RSID Files").
 
+The boot is done once per pair of ROM images and video standard
+(`bootcache.go`): the machine at READY (RAM, colour RAM, port, CIAs, VIC state,
+CPU, and the writes the boot made to the SID, which was not clocked) is kept
+in a small shared cache, and every later `Start` (a new song, a seek, a loop,
+another engine) copies it back. A start takes about 0.6 ms instead of 40 to 110
+ms. Tests compare the machine after a restored start with a fresh boot, field by
+field, and the register writes and audio of the 60 frames after it, with
+synthetic images and with the real ROMs.
+
 While the program sits at READY the CPU runs the KERNAL's wait for a key
 (`waitloop.go`). The loop is found by watching the CPU after the boot, not by an
 address: the first address reached twice with the same registers, the same cycle
@@ -310,7 +319,6 @@ thread, no hardware) or a fake `Output`. The real output is played only by
   match VICE in the cross test; other cases are from the description only.
 - PlaySID's sample registers (`$D41D` and up) are not emulated, and no tune that
   needs more than the write mode of "special I/O" is known.
-- BASIC tunes: every `Start` boots again (40 ms).
 - MUS: the numbers behind the effects and a few decodings are our interpretation
   (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the

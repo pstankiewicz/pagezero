@@ -105,19 +105,31 @@ func (e *Engine) startBASIC(song int) error {
 		}
 		return nil
 	}
-	m.cpu.Reset()
-	m.cpu.Cycles = 0
-	ready := false
-	for m.cpu.Cycles < basicBootLimit && !ready {
-		for i := 0; i < basicBootChunk; i++ {
-			if err := step(); err != nil {
-				return err
-			}
+	// The boot to READY is the same every time for one pair of ROM images and
+	// one video standard: do it once and restore the machine after that
+	// (bootcache.go).
+	key := e.bootKey()
+	if snap := bootCache.get(key); snap != nil {
+		e.restoreBoot(snap)
+	} else {
+		for _, d := range m.sids {
+			d.bootLog = d.bootLog[:0]
 		}
-		ready = m.screenShowsReady()
-	}
-	if !ready {
-		return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
+		m.cpu.Reset()
+		m.cpu.Cycles = 0
+		ready := false
+		for m.cpu.Cycles < basicBootLimit && !ready {
+			for i := 0; i < basicBootChunk; i++ {
+				if err := step(); err != nil {
+					return err
+				}
+			}
+			ready = m.screenShowsReady()
+		}
+		if !ready {
+			return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
+		}
+		bootCache.put(key, e.takeBoot())
 	}
 	// The CPU sits in the KERNAL's wait for a key: find the loop, so that it
 	// can be skipped (waitloop.go).

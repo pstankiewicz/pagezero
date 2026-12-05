@@ -33,6 +33,9 @@ type sidDev struct {
 	out  []int16  // samples made since the last drain
 	err  error    // first error from the chip
 	skip bool     // do not clock the chip: time passes without sound (the BASIC boot)
+	// bootLog holds the register writes of the BASIC boot, pairs of register
+	// and value.
+	bootLog []byte
 
 	// scope: the chip's voice tap is on (see scope.go); scopeOut holds the
 	// voice samples of the frame being run.
@@ -83,6 +86,9 @@ func (d *sidDev) sync(now uint64) {
 func (d *sidDev) write(reg, v byte) {
 	d.regs[reg] = v
 	d.chip.Write(reg, v)
+	if d.skip {
+		d.bootLog = append(d.bootLog, reg, v) // for the boot snapshot (bootcache.go)
+	}
 }
 
 type c64 struct {
