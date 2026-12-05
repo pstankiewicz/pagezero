@@ -306,14 +306,13 @@ func (k *Keyboard) NoteOn(key string, now time.Time) (int, bool) {
 	}
 	// A voice that is free (gate off) and, among those, the oldest; else the
 	// oldest of all: a stolen voice just changes its pitch.
-	v := 0
-	best := -1
+	v, best := 0, 0
 	for i := range k.voices {
 		score := k.voices[i].since
 		if !k.voices[i].gate {
 			score -= 1 << 30
 		}
-		if best < 0 || score < best {
+		if i == 0 || score < best {
 			best, v = score, i
 		}
 	}
