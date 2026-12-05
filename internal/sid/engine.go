@@ -162,7 +162,7 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	}
 	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate, channels: cfg.Channels, pan: cfg.Pan, foldDown: cfg.FoldDown}
 
-	pal := cfg.Video == VideoPAL || (cfg.Video == VideoAuto && t.Clock != ClockOnlyNTSC)
+	pal := IsPAL(t, cfg.Video)
 	if pal {
 		e.timing, e.clockHz = machine.C64.PAL, ClockPAL
 	} else {
@@ -200,8 +200,27 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	return e, nil
 }
 
-func (e *Engine) modelFor(i int) Model {
-	switch e.cfg.Model {
+func (e *Engine) modelFor(i int) Model { return modelFor(e.tune, e.cfg.Model, i) }
+
+// ModelsFor returns the model of each chip of a tune for a model choice: the
+// choice when it forces one, else what the tune's flags ask for (a chip with no
+// flag of its own follows the first one, and the 6581 is the fallback).
+func ModelsFor(t *Tune, choice ModelChoice) []Model {
+	out := make([]Model, t.SIDCount())
+	for i := range out {
+		out[i] = modelFor(t, choice, i)
+	}
+	return out
+}
+
+// IsPAL says whether an engine for the tune and the video choice runs on PAL
+// timing: VideoAuto follows the tune's clock flag and falls back to PAL.
+func IsPAL(t *Tune, v VideoStandard) bool {
+	return v == VideoPAL || (v == VideoAuto && t.Clock != ClockOnlyNTSC)
+}
+
+func modelFor(t *Tune, choice ModelChoice, i int) Model {
+	switch choice {
 	case Force6581:
 		return MOS6581
 	case Force8580:
@@ -216,14 +235,14 @@ func (e *Engine) modelFor(i int) Model {
 		}
 		return MOS6581, false
 	}
-	if i < len(e.tune.Models) {
-		if m, ok := pick(e.tune.Models[i]); ok {
+	if i < len(t.Models) {
+		if m, ok := pick(t.Models[i]); ok {
 			return m
 		}
 	}
 	// A chip with no flag of its own follows the first one.
 	if i > 0 {
-		if m, ok := pick(e.tune.Models[0]); ok {
+		if m, ok := pick(t.Models[0]); ok {
 			return m
 		}
 	}
