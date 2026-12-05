@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 )
 
 // Limits on what is read from the text monitor.
@@ -78,7 +77,7 @@ type Row struct {
 // columns returns the [start, end) rune ranges of the runs of dashes in line,
 // which is the rule under the header of a table and says where the columns
 // are.
-func columns(line []rune) [][2]int {
+func columns(line []byte) [][2]int {
 	var out [][2]int
 	for i := 0; i < len(line); {
 		if line[i] != '-' {
@@ -95,26 +94,32 @@ func columns(line []rune) [][2]int {
 	return out
 }
 
-func isRule(line []rune) bool {
+func isRule(line []byte) bool {
 	return len(line) >= 3 && line[0] == '-' && line[1] == '-' && line[2] == '-'
 }
 
 // number reads the digits of line[a:b]: whatever the locale puts between
-// them (a no-break space, a comma, a point) is skipped. ok is false for no
-// digit, more than maxDigits digits, or anything else but those separators
-// and a percent sign.
-func number(line []rune, a, b int) (v uint64, ok bool) {
+// them (a no-break space, a comma, a point, an apostrophe) is skipped. ok is
+// false for no digit, more than maxDigits digits, or any other ASCII
+// character (a letter, a percent sign). The columns are counted in bytes: VICE
+// pads with printf, which does not know that a no-break space is two bytes
+// long, so the characters of a row shift left by one for each of them while
+// the rule under the header does not.
+func number(line []byte, a, b int) (v uint64, ok bool) {
 	a, b = max(a, 0), min(b, len(line))
+	if b < a {
+		return 0, false
+	}
 	n := 0
-	for _, r := range line[a:min(max(b, a), len(line))] {
+	for _, c := range line[a:b] {
 		switch {
-		case r >= '0' && r <= '9':
+		case c >= '0' && c <= '9':
 			n++
 			if n > maxDigits {
 				return 0, false
 			}
-			v = v*10 + uint64(r-'0')
-		case r == ' ' || r == ',' || r == '.' || r == ' ' || r == ' ' || r == ' ' || r == '\'' || r == '’':
+			v = v*10 + uint64(c-'0')
+		case c == ' ' || c == ',' || c == '.' || c == '\'' || c >= 0x80:
 		default:
 			return 0, false
 		}
@@ -122,13 +127,13 @@ func number(line []rune, a, b int) (v uint64, ok bool) {
 	return v, n > 0
 }
 
-// splitLines cuts the text into lines of runes, dropping carriage returns and
-// the monitor's prompt, and checks the limits.
-func splitLines(text []byte) ([][]rune, error) {
+// splitLines cuts the text into lines, dropping carriage returns, and checks
+// the limits.
+func splitLines(text []byte) ([][]byte, error) {
 	if len(text) > maxTextBytes {
 		return nil, badText("%d bytes of text", len(text))
 	}
-	var out [][]rune
+	var out [][]byte
 	for len(text) > 0 {
 		var l []byte
 		if i := bytes.IndexByte(text, '\n'); i >= 0 {
@@ -139,11 +144,7 @@ func splitLines(text []byte) ([][]rune, error) {
 		if len(l) > maxTextLine {
 			return nil, badText("a line of %d bytes", len(l))
 		}
-		l = bytes.TrimRight(l, "\r")
-		if !utf8.Valid(l) {
-			l = bytes.ToValidUTF8(l, []byte("?"))
-		}
-		out = append(out, []rune(string(l)))
+		out = append(out, bytes.TrimRight(l, "\r"))
 		if len(out) > maxTextLines {
 			return nil, badText("more than %d lines", maxTextLines)
 		}
@@ -198,7 +199,7 @@ func ParseFlat(text []byte) ([]FlatEntry, error) {
 			}
 			continue
 		}
-		if strings.TrimSpace(string(l)) == "" || isPrompt(l) {
+		if len(bytes.TrimSpace(l)) == 0 || isPrompt(l) {
 			continue
 		}
 		total, ok1 := number(l, cols[0][0], cols[0][1])
@@ -227,7 +228,7 @@ func ParseFlat(text []byte) ([]FlatEntry, error) {
 }
 
 // isPrompt reports whether the line is only the monitor's prompt "(C:$0842) ".
-func isPrompt(l []rune) bool {
+func isPrompt(l []byte) bool {
 	s := strings.TrimSpace(string(l))
 	return strings.HasPrefix(s, "(C:$") && strings.HasSuffix(s, ")")
 }
@@ -284,7 +285,7 @@ func ParseDisass(text []byte) (FuncDetail, error) {
 		if s == "" || isPrompt(l) || s == "..." {
 			continue
 		}
-		i := indexRunes(l, []rune(".C:"))
+		i := bytes.Index(l, []byte(".C:"))
 		if i < 0 || i+7 > len(l) {
 			continue // the interrupt entry, or another line without an address
 		}
@@ -313,24 +314,11 @@ func ParseDisass(text []byte) (FuncDetail, error) {
 // separators in it ("   1 240 828 cycles"): the number before the first
 // letter.
 func firstNumber(s string) uint64 {
-	r := []rune(s)
+	r := []byte(s)
 	end := 0
 	for end < len(r) && !(r[end] >= 'a' && r[end] <= 'z' || r[end] >= 'A' && r[end] <= 'Z') {
 		end++
 	}
 	v, _ := number(r, 0, end)
 	return v
-}
-
-func indexRunes(l, sub []rune) int {
-outer:
-	for i := 0; i+len(sub) <= len(l); i++ {
-		for j, c := range sub {
-			if l[i+j] != c {
-				continue outer
-			}
-		}
-		return i
-	}
-	return -1
 }
