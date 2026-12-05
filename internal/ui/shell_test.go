@@ -591,7 +591,7 @@ func TestEveryCommandIsInAMenu(t *testing.T) {
 func TestMenuMouseAndGreyedItems(t *testing.T) {
 	h := newHarness(t, "", nil)
 	s := h.s
-	if len(s.menu.titles) != 9 {
+	if len(s.menu.titles) != 10 {
 		t.Fatalf("titles %v", s.menu.titles)
 	}
 	// Click "Debug": no session, so stepping is greyed out.

@@ -429,6 +429,9 @@ func (s *state) drawTooltip(gtx layout.Context, panel image.Point) {
 		if sg.File != "" && sg.Line > 0 {
 			lines = append(lines, sg.File+":"+strconv.Itoa(sg.Line))
 		}
+		if sg.Tune {
+			lines = append(lines, s.tuneRoutines(sg))
+		}
 		for _, id := range sg.UnderROM {
 			lines = append(lines, s.tr.TF("memmap_under", map[string]any{"ROM": s.romName(id)}))
 		}

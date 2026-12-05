@@ -215,6 +215,11 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_tools"), func() []menuItem {
 			return cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG)
 		}},
+		{s.tr.T("menu_music"), func() []menuItem {
+			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
+				cmds(ide.CmdMusicAdd, ide.CmdMusicInclude, ide.CmdMusicPlayer, ide.CmdMusicReloc), sepItem,
+				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
+		}},
 		{s.tr.T("menu_help"), func() []menuItem { return cmds(ide.CmdHelpKeymap, ide.CmdHelpAbout) }},
 	}
 	m.titles = make([]string, len(m.tops))
@@ -646,7 +651,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 		}
 		ty := y + s.vcenter(gtx, menuTextSp, rowH)
 		if it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks ||
-			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible {
+			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX {
 			// A check box, drawn: the embedded fonts have no check mark glyph.
 			sz := gtx.Dp(6)
 			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, y+(rowH+sz)/2), c)

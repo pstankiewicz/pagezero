@@ -41,6 +41,7 @@ const (
 	tabHistory
 	tabProfile
 	tabTimeline
+	tabSID
 	numTabs
 )
 

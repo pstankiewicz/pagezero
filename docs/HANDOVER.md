@@ -50,7 +50,8 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f4-mospeed` | MOSpeed compiler adapter |
 | `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
 | **`f4-integration`** | `f3-gate` + the seven F4 branches above |
-| `f4-sid-engine2`, `f4-profiler` | F4 work in progress, from `f3-gate` or later; not merged |
+| `f4-sid-engine2`, `f4-profiler`, `f4-sid-ui` | F4 work in progress, from `f3-gate` or later; not merged here |
+| `f4-music` | `f4-integration` + `f4-sid-engine2` + music in the project, SFX editor, trackers, music debugging |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -179,7 +180,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     - SID foundation, no user interface yet (`third_party/` with libresidfp
       1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
       `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
-      `Player`, `internal/audio`);
+      `Player`, `internal/audio`); `f4-sid-engine2` adds per-voice scope
+      data, CIA TOD, VIC badline and sprite DMA stalls, PlaySID I/O,
+      BASIC-flag RSID tunes on the user's VICE ROMs, MUS files and stereo
+      (`docs/sid.md`);
     - project file problems, paths, disks and builds are localized through
       message IDs (`prj_*`, `path_*`, `disk_*`, `bld_*`, `crt_*`, see
       `internal/ui/prjmsg.go`); the MOSpeed and dialect problems use the
@@ -197,9 +201,24 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     `prof`, heat map in the editor gutter, two debug dock tabs, CSV copy.
     Real-VICE tests: `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run
     RealProfile`.
-  - Not started: the SID user interface (player panel, per-voice
-    oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,
-    music in the project and music debugging, and the
+  - Branch `f4-music` (from `f4-integration` plus `f4-sid-engine2`), see
+    `docs/music.md`: `[[music]]` entries in `pagezero.toml`, tunes in the
+    memory map with collision check, include lines and raster player code for
+    ACME, 64tass, KickAss, ca65, cc65 and Prog8, relocation by the user's
+    sidreloc, the sound effects editor (`internal/sfx`: text file, frame
+    renderer, audition, exports for asm, C and BASIC checked in the engine), trackers
+    started from the project with a safe exporter, the Music panel and menu
+    (`internal/ui/music*.go`), and the SID tab of the debug dock. Verified for real (see `docs/music.md`):
+    the player code of every assembler, cc65 C and Prog8 in VICE, the SID tab
+    on three chips in VICE, sidreloc 1.0, gt2reloc 2.77 and CheeseCutter's
+    ct2util 2.10 (built from source in a scratch folder, ct2util with LDC
+    1.43.0). Not run: GoatTracker's and CheeseCutter's editors, SID-Wizard has
+    no command-line exporter, the profiler link (see below). VICE gets `-sidextra` and `-sid2address`... by itself from
+    the project's `sid_chips` and the tunes' headers (`docs/music.md`, "SID
+    chips in a run").
+  - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
+    SID keyboard).
+  - Not started: the per-voice oscilloscope view, and the
     memory-cell documentation of the spec (built-in documentation of all
     65536 addresses with the `$01` configurations and register bits, in an
     editor context menu "Memory cell: $D020 ..." and on F1 / hover for every

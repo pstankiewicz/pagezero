@@ -457,5 +457,9 @@ func SIDRange(name string, data []byte) (Segment, error) {
 		return Segment{}, errors.New("memmap: SID data does not fit in memory")
 	}
 	base := path.Base(strings.ReplaceAll(name, `\`, "/"))
-	return Segment{Name: base, Kind: KindMusic, Start: load, End: load + uint32(n)}, nil
+	init, play := uint16(data[10])<<8|uint16(data[11]), uint16(data[12])<<8|uint16(data[13])
+	if init == 0 {
+		init = uint16(load)
+	}
+	return Segment{Name: base, Kind: KindMusic, Start: load, End: load + uint32(n), Tune: true, Init: init, Play: play}, nil
 }
