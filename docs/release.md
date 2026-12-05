@@ -28,9 +28,9 @@ development build sorts before the release.
 | System | Needs |
 | --- | --- |
 | all | Go (version of `go.mod`), a populated module cache (`go mod download` once) |
-| macOS package | macOS with the Xcode command line tools: `clang`, `lipo`, `codesign`, `hdiutil`, `ditto` |
-| Windows packages | nothing extra; Gio needs no cgo on Windows. Optional: `makensis` (installer), `osslsigncode` (signing) |
-| Linux packages | Docker with a running daemon. The image `golang:1.27.4-bookworm` and Debian packages are pulled by `docker build`; nothing else uses the network |
+| macOS package | macOS with the Xcode command line tools: `clang`, `clang++`, `lipo`, `codesign`, `hdiutil`, `ditto` |
+| Windows packages | Docker with a running daemon (the binary has C and C++ in it, so it is built with cgo in a container with a MinGW-w64 cross toolchain). Optional on the host: `makensis` (installer), `osslsigncode` (signing) |
+| Linux packages | Docker with a running daemon. The image `golang:1.27.4-bookworm` and Debian packages (`g++` among them) are pulled by `docker build`; nothing else uses the network |
 
 Install the optional tools with `brew install makensis osslsigncode`.
 
@@ -55,7 +55,7 @@ above.
 ### macOS
 
 Both slices are built natively on the Mac with cgo (`GOARCH=amd64` uses
-`clang -arch x86_64`, the Apple toolchain), joined with `lipo`, wrapped in
+`clang -arch x86_64` and `clang++ -arch x86_64`, the Apple toolchain), joined with `lipo`, wrapped in
 `PageZero.app` (bundle id `dev.pagezero.PageZero`, category developer-tools,
 high-resolution capable, minimum macOS 13.0: Gio 0.10.3 needs Metal, the Go
 1.27 toolchain needs 13), and signed.
@@ -81,14 +81,29 @@ about 24 MB against a 25 MB budget meant for one slice.
 
 ### Windows
 
-Built from macOS with `GOOS=windows CGO_ENABLED=0 -H windowsgui`. The icon
-and the version information come from a `.syso` COFF resource that the tool
-writes itself (`tools/release/winres.go`, no `windres`/`llvm-rc`): an icon
-group with the PNG images of `assets/icons/pagezero.ico`, and a
-`VS_VERSIONINFO` block. It is written to `cmd/pagezero/` for the build only
-(`*.syso` is git-ignored) and removed afterwards. A test builds Windows
+The binary contains C and C++ (reSIDfp, miniaudio; see `third_party/README.md`),
+so Windows is built with cgo, in a Linux container that runs on the host's own
+architecture (`tools/release/windows/Dockerfile`, golang image tag pinned to the
+Go version of `go.mod`). The container holds **llvm-mingw 20261202**
+(UCRT flavour, https://github.com/mstorsjo/llvm-mingw, the release tarball for
+the container's architecture, sha256 pinned in the Dockerfile and checked while
+the image is built): clang, lld, libc++ and winpthreads for both
+`x86_64-w64-mingw32` and `aarch64-w64-mingw32`, so one install builds the amd64
+and the arm64 binary, with no emulation. `windows/build.sh` copies the
+repository (read-only mount) and runs `go build` with `CGO_ENABLED=1`,
+`CC=<triple>-clang` and `CXX=<triple>-clang++`. The C and C++ runtime is linked
+statically (`-static` in `internal/sid/chip_cgo.go`), so `pagezero.exe` has no
+DLL beside the system ones. The container gets the host module cache
+(`GOPROXY=off`) and `dist/release/.stage/<v>` as `/stage`.
+
+Everything else stays on the host: the icon and the version information come
+from a `.syso` COFF resource that the tool writes itself
+(`tools/release/winres.go`, no `windres`/`llvm-rc`) into `cmd/pagezero/` for
+the build only (`*.syso` is git-ignored; it is removed afterwards, and the
+container sees it in the copy of the repository). A test builds Windows
 executables with it for both architectures and reads the resources back from
-the linked file.
+the linked file (that test uses `CGO_ENABLED=0` and a small program, so it needs
+no container).
 
 - `-win-cert FILE.pfx` signs `pagezero.exe` and the installer with
   `osslsigncode` (SHA-256, timestamp server `-win-timestamp`, default
@@ -97,6 +112,12 @@ the linked file.
   `-win-cert` is given and `osslsigncode` is missing.
 - Without `makensis` the installers are skipped. The script
   `installer.nsi` is still written to `dist/release/.stage/<v>/windows-<arch>/`.
+- Without a running Docker daemon the Windows packages are skipped and the exit
+  status is 1.
+- To check the Windows build with cgo without packaging: run the image with
+  `sh /src/tools/release/windows/build.sh amd64 vet` (and `arm64`), which runs
+  `go vet ./...` with the cross compilers. `GOOS=windows go vet ./...` on the
+  host (cgo off) works too and checks the build without cgo.
 
 ### Linux
 

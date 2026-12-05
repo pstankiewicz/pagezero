@@ -68,7 +68,9 @@ Run ./pagezero. To add it to the application menu, copy pagezero to a folder
 on your PATH, pagezero.desktop to ~/.local/share/applications and the
 contents of the icons folder to ~/.local/share/icons/hicolor.
 
-Needs X11 or Wayland, and OpenGL ES / EGL or Vulkan drivers.
+Needs X11 or Wayland, and OpenGL ES / EGL or Vulkan drivers. Sound (the SID
+player) needs the ALSA or PulseAudio library of the system, which PageZero
+loads when it opens an output (libasound2 or libpulse0 on Debian).
 
 PageZero is licensed under the GPL-3.0-or-later; see LICENSE,
 THIRD_PARTY_NOTICES.md and LICENSES-THIRD-PARTY.txt.
@@ -105,7 +107,7 @@ shl=$(cd "$work/shl" && dpkg-shlibdeps -O -e"$work/pagezero" 2>/dev/null) || shl
 depends=${shl#shlibs:Depends=}
 if [ -z "$depends" ]; then
   echo "dpkg-shlibdeps found nothing; using the fixed list" >&2
-  depends="libc6, libwayland-client0, libwayland-cursor0, libwayland-egl1, libx11-6, libx11-xcb1, libxkbcommon0, libxkbcommon-x11-0, libxcursor1, libxfixes3, libegl1"
+  depends="libc6, libwayland-client0, libwayland-cursor0, libwayland-egl1, libx11-6, libx11-xcb1, libxkbcommon0, libxkbcommon-x11-0, libxcursor1, libxfixes3, libegl1, libstdc++6"
 fi
 size=$(du -sk "$d/usr" | cut -f1)
 cat > "$d/DEBIAN/control" <<CONTROL
@@ -117,7 +119,7 @@ Architecture: $arch
 Maintainer: PageZero <piotr.stankiewicz@gmail.com>
 Installed-Size: $size
 Depends: $depends
-Recommends: libvulkan1, libgl1-mesa-dri
+Recommends: libvulkan1, libgl1-mesa-dri, libasound2 | libpulse0
 Suggests: vice
 Description: IDE for Commodore 64 development
  PageZero is a native IDE for the Commodore 64: editor, assemblers and

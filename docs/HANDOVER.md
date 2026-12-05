@@ -138,7 +138,24 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: not started. It is next.
+- **F4 Completeness**: started. Branch **`f4-sid-core`** (from `f3-gate`) is the
+  foundation of the SID work, no user interface yet:
+  - `third_party/` vendors libresidfp 1.3.0 (GPL-2.0-or-later) and miniaudio
+    0.11.26 (public domain / MIT-0), pinned with sha256 in
+    `third_party/README.md`; the C and C++ is built by cgo in every release
+    (macOS slices natively, Linux and, now, Windows in Docker);
+  - `internal/m6502/cpu.go`: cycle-counted NMOS 6502 with all 256 opcodes,
+    every cycle a bus access;
+  - `internal/sid`: `Chip` (reSIDfp behind `pzsid.h`, `ErrNoChip` without cgo),
+    the PSID/RSID parser, `Engine` (the C64 model with CIAs, raster interrupt,
+    a generated 6502 driver, idle skipping) and `Player` (real-time goroutine
+    over an `Output`);
+  - `internal/audio`: miniaudio with the ring buffer in C; opens the output at
+    `Start`, closes it at `Stop`;
+  - not done yet: the player panel, the HVSC browser, the SFX editor, the
+    per-voice oscilloscope (the engine exposes OSC3/ENV3 and the register
+    snapshot only), the PlaySID `$34` I/O mode, TOD clocks and VIC badline
+    stalls in the C64 model, BASIC-flag RSID tunes (need the BASIC ROM).
 
 ## Release and packaging
 

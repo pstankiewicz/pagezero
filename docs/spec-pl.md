@@ -62,7 +62,7 @@ Go + Gio. Go jest autorowi bliższy, kompiluje się w sekundy i daje jeden plik 
 | Bufor tekstu | własny piece table + własny widget edytora | wbudowany `widget.Editor` Gio jest za słaby na IDE |
 | Kolorowanie | ręczne leksery przyrostowe per język (jak w C64 Studio) | bez tree-sitter, żeby nie dokładać cgo; semantykę C daje clangd |
 | C: semantyka | klient LSP do clangd (opcjonalny) | completion i błędy bez własnego frontendu C |
-| Audio | oto v3 | Windows i macOS bez cgo, Linux przez ALSA (cgo) |
+| Audio | miniaudio (jeden plik C, domena publiczna / MIT-0) przez cgo, ring buforu w C | decyzja 2026-12-04; ta sama warstwa C++ co reSIDfp, więc Windows też buduje się z cgo (MinGW-w64 w Dockerze); systemowe biblioteki audio ładowane w czasie działania |
 | SID | reSIDfp przez cgo, za cienkim interfejsem C | najwierniejsza emulacja 6581/8580 |
 | VICE | proces zewnętrzny, monitor binarny po TCP 127.0.0.1 | sprawdzone w C64 Studio |
 | Konfiguracja | TOML: użytkownika + projektu | projekt bez prawa wyboru programów |
