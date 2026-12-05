@@ -81,7 +81,13 @@ func Relocate(ctx context.Context, exe, in, out string, page byte) (*RelocResult
 		return nil, &RelocFailed{Reason: err.Error(), Output: text}
 	}
 	if !res.OK {
-		return nil, &RelocFailed{Reason: "the program failed", Output: text}
+		code := -1
+		if n := len(res.Steps); n > 0 {
+			code = res.Steps[n-1].ExitCode
+		}
+		if !relocSucceeded(code) {
+			return nil, &RelocFailed{Reason: relocReason(code), Output: text}
+		}
 	}
 	info, err := Read(tmpName)
 	if err != nil {
@@ -112,6 +118,35 @@ func Relocate(ctx context.Context, exe, in, out string, page byte) (*RelocResult
 	}
 	info.Name = filepath.Base(out)
 	return &RelocResult{Out: out, Info: info, Output: text}, nil
+}
+
+// sidreloc 1.0 (its manual, "EXIT STATUS") exits with 0 on success, and adds
+// 32 when the tune writes outside its loading range and 64 when some pitches
+// or pulse widths differ, so 32, 64 and 96 are successes with warnings; the
+// warnings are in its output. 1 to 13 are failures.
+const (
+	relocWarnWrites  = 32
+	relocWarnPitches = 64
+)
+
+func relocSucceeded(code int) bool {
+	return code >= 0 && code&^(relocWarnWrites|relocWarnPitches) == 0
+}
+
+// relocReason is the failure of an exit status, in the words of the manual.
+func relocReason(code int) string {
+	reasons := map[int]string{
+		1: "not a valid SID file header", 2: "bad SID file: RSID requirements not fulfilled",
+		3: "MUS files are not supported", 4: "BASIC tunes are not supported",
+		5: "PSID extensions are not supported", 6: "bad command line parameters",
+		7: "input or output error", 8: "no solution found", 9: "the zero page is full",
+		10: "verification failed", 11: "could not determine the play routine address",
+		12: "invalid relocation range", 13: "a routine used too many clock cycles",
+	}
+	if r, ok := reasons[code&^(relocWarnWrites|relocWarnPitches)]; ok && code >= 0 {
+		return r
+	}
+	return fmt.Sprintf("the program failed (exit status %d)", code)
 }
 
 // RelocName returns the name of the relocated file for a tune file name and

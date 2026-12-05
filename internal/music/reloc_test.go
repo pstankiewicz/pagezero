@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"pagezero/internal/settings"
@@ -39,6 +40,18 @@ func TestMain(m *testing.M) {
 		case "fail":
 			os.Stderr.WriteString("cannot relocate this tune\n")
 			os.Exit(1)
+		case "warn":
+			// A success with warnings: the tune writes outside its range (32)
+			// and some pitches differ (64).
+			spec := goodTune()
+			spec.load = uint16(page) << 8
+			spec.init, spec.play = spec.load, spec.load+4
+			_ = os.WriteFile(args[3], spec.bytes(), 0o644)
+			os.Stderr.WriteString("Warning: writes outside the loading range\n")
+			os.Exit(96)
+		case "nosolution":
+			os.Stderr.WriteString("Relocation failed: No solution found.\n")
+			os.Exit(8 + 32)
 		}
 		os.Exit(0)
 	}
@@ -76,6 +89,27 @@ func TestRelocate(t *testing.T) {
 	}
 	if _, err := Relocate(context.Background(), exe, in, out, 0x20); err == nil {
 		t.Error("an existing file was overwritten")
+	}
+}
+
+// sidreloc exits with 32, 64 or 96 added to 0 when it succeeded with
+// warnings (its manual): the file is good and its warnings are shown.
+func TestRelocateWarningsAreNotFailures(t *testing.T) {
+	exe, in, out := relocSetup(t)
+	t.Setenv("PZ_FAKE_RELOC", "warn")
+	res, err := Relocate(context.Background(), exe, in, out, 0x20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Output, "outside the loading range") || res.Info.Load != 0x2000 {
+		t.Errorf("%+v", res)
+	}
+	os.Remove(out)
+	t.Setenv("PZ_FAKE_RELOC", "nosolution")
+	_, err = Relocate(context.Background(), exe, in, out, 0x20)
+	var rf *RelocFailed
+	if !errors.As(err, &rf) || !strings.Contains(rf.Reason, "no solution") {
+		t.Errorf("%v", err)
 	}
 }
 
