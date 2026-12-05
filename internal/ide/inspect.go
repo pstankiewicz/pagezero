@@ -40,6 +40,9 @@ type Request struct {
 	// History: how many instructions before the stop (default and maximum
 	// as in the settings). It is read once per stop, see [Debug.Fetch].
 	HistoryLen int
+	// SIDChips: the addresses of the SID chips to read for WantSID (see
+	// sidregs.go); none means the one at $D400.
+	SIDChips []uint16
 }
 
 // StackRow is one frame of the call stack, named.
@@ -103,7 +106,9 @@ type Snapshot struct {
 	// CVars are the C variables of the program, when the debug information
 	// has them: the locals with static storage of the function PC is in, then
 	// the globals.
-	CVars  []CVarRow
+	CVars []CVarRow
+	// SID holds the registers of the SID chips asked for with WantSID.
+	SID    []SIDRegs
 	Points []debugger.Point
 	// History is the execution history before the stop, newest first. It is
 	// empty with HistoryNone set when the debugger has no source for it (the
@@ -162,6 +167,9 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	}
 	if req.Want&WantIO != 0 {
 		d.fetchIO(ctx, &snap)
+	}
+	if req.Want&WantSID != 0 {
+		d.fetchSID(ctx, &snap, req.SIDChips)
 	}
 	if req.Want&WantScreen != 0 {
 		d.fetchScreen(ctx, &snap)
