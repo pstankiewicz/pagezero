@@ -14,7 +14,7 @@ func TestDialectHover(t *testing.T) {
 	b := buf(sbsProg)
 	p := For("basic", Env{Suffix: ".sbs"})
 	md := hoverOf(t, p, b, at(sbsProg, "hires", 1))
-	contains(t, md, "**HIRES**", "Simons' BASIC", "token $64 $01", "Switches to hi-res graphics")
+	contains(t, md, "**HIRES**", "Simons' BASIC", "token $64 $01", "Starts the high-resolution")
 	contains(t, hoverOf(t, p, b, at(sbsProg, "on error", 0)), "**ON ERROR**", "token $64 $43")
 	// V2 words still work, and the jump targets of the line.
 	contains(t, hoverOf(t, p, b, at(sbsProg, "goto 10", 0)), "**GOTO**")
@@ -27,7 +27,7 @@ func TestDialectHover(t *testing.T) {
 	// The #dialect directive decides in a .bas file.
 	src := "#dialect tsb\n10 cls\n"
 	pd := For("basic", Env{Suffix: ".bas"})
-	contains(t, hoverOf(t, pd, buf(src), at(src, "cls", 0)), "**CLS**", "TSB", "$64 $3C")
+	contains(t, hoverOf(t, pd, buf(src), at(src, "cls", 0)), "**CLS**", "TSB", "$64 $3C", "clears the screen")
 	// A .tsb file knows TSB without a directive.
 	pt := For("basic", Env{Suffix: ".tsb"})
 	contains(t, hoverOf(t, pt, buf("10 do\n"), 4), "**DO**")
@@ -39,7 +39,7 @@ func TestDialectHoverPolish(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := For("basic", Env{Suffix: ".sbs", Tr: l.TF})
-	contains(t, hoverOf(t, p, buf(sbsProg), 5), "Włącza grafikę hi-res")
+	contains(t, hoverOf(t, p, buf(sbsProg), 5), "Włącza ekran graficzny hi-res")
 }
 
 func TestDialectCompletion(t *testing.T) {
@@ -51,7 +51,7 @@ func TestDialectCompletion(t *testing.T) {
 	}
 	var found bool
 	for _, it := range c.Items {
-		if it.Label == "hires" && strings.Contains(it.Detail, "$64 01") && strings.Contains(it.Detail, "hi-res") {
+		if it.Label == "hires" && strings.Contains(it.Detail, "$64 01") && strings.Contains(it.Detail, "high-resolution") {
 			found = true
 		}
 	}

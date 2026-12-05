@@ -75,9 +75,23 @@ and `_bang`). Lint adds `keyword-in-name` for dialect words inside names
 (`TESTER` is `TEST ER`), and in a BASIC V2 program a warning `dialect-word`
 for a Simons' BASIC or TSB word used as a command (`HIRES 0,1`).
 
-The help texts for the graphics, sprite and procedure words are short and
-written from the dialects' documentation; the less common words (marked "see
-its manual") have no description yet.
+The help texts are written from these sources (fetched for reading only, nothing
+is copied into the repository beyond short paraphrases of what each word does):
+
+- Commodore, *Simons' BASIC User Guide* (the manual of the cartridge), as on
+  archive.org (`simons-basic-handbook-jane-g-reh-brady-communications-company-incm`,
+  file "Simons-Basic-114-Additional-Instructions_User-Guide"): the section of each
+  command (INKEY, LIN, OUT, ON ERROR, MEM, DETECT, RCOMP ...).
+- Jane G. Reh, *Commodore's Handbook of Simons' BASIC* (Brady, 1984), Appendix A,
+  "Simons' BASIC Command Reference Listing" (same archive.org item): the
+  syntax and the one-line description of every other command.
+- TSB-only words (DO, CLS, X!, MAP, D!, MOB), and TSBneo's MONITOR, MOBCOL,
+  COLOR and CENTER: the comments and code of https://github.com/godot64/TSB
+  (`befdo`, `befcls`, `befdpoke`, `befmobcol`, `befmonitor`, the table
+  comments, and the extension sources in `additions/`), and for SOUND and
+  GRAPHICS the TSB wiki page (https://www.c64-wiki.com/wiki/TSB).
+
+Where TSB differs from Simons' BASIC (SOUND, GRAPHICS) the text says both.
 
 ## Build and run
 
