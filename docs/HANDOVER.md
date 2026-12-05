@@ -50,6 +50,7 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f4-mospeed` | MOSpeed compiler adapter |
 | `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
 | **`f4-integration`** | `f3-gate` + the seven F4 branches above |
+| `f4-memdoc` | `f4-integration` + the documentation of every memory cell, context menu, F1, help panel |
 | `f4-sid-engine2`, `f4-profiler` | F4 work in progress, from `f3-gate` or later; not merged |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
@@ -114,7 +115,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     (`view.gitMarkers`, `[editor] git_markers`, on by default) and View >
     Compare with HEAD (`git.compare`): a read-only HEAD view in a split to
     the right with the changed lines marked. Gaps: no scroll sync between the
-    two views, no editor context menu to hold the command (there is none), a
+    two views, the command is not in the editor context menu yet (the menu
+    exists since `f4-memdoc`, add a provider), a
     file that is not in HEAD gets no markers (not "all added").
   - the visual memory map (`internal/memmap`, View > Toggle Memory Map):
     done, with ROM and VIC overlays, zoom, click and drag. Known gap: sources
@@ -189,11 +191,12 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     `f4-profiler` (profiler).
   - Not started: the SID user interface (player panel, per-voice
     oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,
-    music in the project and music debugging, the raster timeline, and the
-    memory-cell documentation of the spec (built-in documentation of all
-    65536 addresses with the `$01` configurations and register bits, in an
-    editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
-    reference to an address; the editor has no context menu yet).
+    music in the project and music debugging, and the raster timeline.
+  - Done on the branch `f4-memdoc` (from `f4-integration`, not merged): the
+    documentation of every memory cell (`internal/memdoc`, data for the C64 in
+    EN and PL, the resolver `internal/addrref`), the editor context menu
+    (right click, Shift+F10), F1, hover and the help panel. See
+    `docs/memdoc.md`.
 
 ## Release and packaging
 
