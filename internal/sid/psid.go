@@ -106,6 +106,13 @@ type Tune struct {
 	// PlaySID: the tune asks for the PlaySID environment (PSID flag bit 1):
 	// the SID registers stay writable while the I/O area is banked out.
 	PlaySID bool
+	// Data2 is the second MUS file of a stereo MUS tune (see ParseMUS).
+	Data2 []byte
+	// Comment holds the text lines of a MUS file (its credits).
+	Comment []string
+	// mus holds the voice streams of a MUS tune, one set per SID.
+	mus []musVoices
+
 	// BASIC: an RSID tune that is a BASIC program started with RUN (RSID
 	// flag bit 1); it needs the BASIC ROM, see basic.go.
 	BASIC bool
@@ -287,6 +294,11 @@ func Parse(b []byte) (*Tune, error) {
 	}
 	t.LoadAddr = load
 	t.Data = append([]byte(nil), data...)
+	if t.MUS {
+		if err := t.musFromPSID(); err != nil {
+			return nil, err
+		}
+	}
 
 	if t.InitAddr == 0 {
 		t.InitAddr = t.LoadAddr

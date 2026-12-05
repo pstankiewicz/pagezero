@@ -10,6 +10,7 @@ func TestParseFlagsMUSPlaySIDBASIC(t *testing.T) {
 		t.Errorf("PSID flag 2: %+v %v", tune, err)
 	}
 	f.flags = 1
+	f.data = []byte{0, 0x09, 2, 0, 2, 0, 2, 0, 1, 0x4F, 1, 0x4F, 1, 0x4F}[2:]
 	if tune, err = Parse(f.bytes()); err != nil || !tune.MUS || tune.PlaySID {
 		t.Errorf("PSID flag 1: %+v %v", tune, err)
 	}

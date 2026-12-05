@@ -111,6 +111,10 @@ type Engine struct {
 
 	mute  [3][3]bool
 	scope bool // the scope chips exist (see scope.go)
+	// MUS tunes are played by Go players, one per SID, once per jiffy.
+	mus      []*musPlayer
+	musNext  uint64 // cycle of the next jiffy
+	musCycle uint64 // cycle of the register write being made
 	// scopeSettleEnd is the frame at which a scope attached mid-song stops
 	// settling.
 	scopeSettleEnd int
@@ -409,6 +413,9 @@ func (e *Engine) Start(song int) error {
 	if t.BASIC {
 		return e.startBASIC(song)
 	}
+	if t.MUS {
+		return e.startMUS(song)
+	}
 	// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about 60 Hz.
 	latch := uint16(0x4025)
 	if e.timing.Name == "NTSC" {
@@ -476,7 +483,10 @@ func (e *Engine) RunFrame() ([]int16, error) {
 		e.resetScopeBlocks()
 	}
 	end := e.base + m.frameCyc
-	for cpu.Cycles < end {
+	if e.mus != nil {
+		e.musFrame(end)
+	}
+	for e.mus == nil && cpu.Cycles < end {
 		if cpu.Jammed {
 			e.err = &JamError{PC: cpu.JamPC, Frame: e.frame}
 			return nil, e.err
