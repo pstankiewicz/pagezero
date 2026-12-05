@@ -370,8 +370,15 @@ registers of the shown chip are decoded: frequency with the note name, cents and
 Hz, pulse width, waveform, gate, sync, ring and test, ADSR with the envelope times,
 filter cutoff, resonance, routing and mode, volume, OSC3 and ENV3, and the 25
 registers in hex. The oscilloscope shows the three voices of the shown chip, one
-scale for all, before the filter and the volume, for the last frame the player
-ran (20 ms). The scope tap is on only while the panel is shown on this tab with
+scale for all, before the filter and the volume. The player keeps the last
+100 ms of every voice of the chips that have the scope on (`Player.ScopeHistory`,
+a ring filled by the player goroutine; nothing is kept while the scope is off),
+and each voice is drawn from a rising crossing of its middle level over a whole
+number of periods, at most four (`sidregs.ScopeSpan`: the period is the median
+distance of the crossings, a crossing needs the wave to have been an eighth of
+its height below the middle, and silence, noise and a period over half the
+history are drawn untriggered), so a held note stands still and a low note shows
+whole periods. The scope tap is on only while the panel is shown on this tab with
 this chip on screen and a tune plays (`Session.SetScope`). When the right part is
 too narrow for the registers and the scope together (under about 75 characters
 beyond the left column) a button switches between them.
@@ -403,7 +410,14 @@ row above them for the sharps) and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P (an octave
 higher) play notes; Up and Down change the octave (C-0 to C-6 for the lower
 row's C). The frequency comes from the PAL or NTSC table of the chip's clock
 (`sidregs.FreqFor`; A-4 is 440 Hz). Three voices play, taking a free voice
-first, else the oldest. The sound is set on the screen: waveform bits and ring
+first, else the oldest. A stolen voice is still gated, and the envelope only
+restarts on a rising gate that the chip has seen low, so it gets the hard restart
+of trackers: the gate goes off with sustain 0 and release 0 at once (the level
+falls to zero in 6 ms), and one frame (20 ms) later the new pitch, the pulse
+width, the envelope and the gate on are written (`Player.WriteSIDAfter`: a write
+that waits whole frames after the writes before it; `CancelWrites` takes back a
+restart whose key was let go in between). The TEST-bit variant was not used: it
+needs the oscillator reset too, which would click. The sound is set on the screen: waveform bits and ring
 and sync, pulse width, the four envelope values, the filter (routing of the three
 voices, LP, BP, HP, cutoff, resonance) and the volume; these are written to
 registers `$D400-$D418` of a silent tune on a live engine (`Player.WriteSID`,

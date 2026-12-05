@@ -70,8 +70,11 @@ type Keyboard struct {
 	held   map[string]int // key -> voice
 	tick   int            // allocation counter
 	idleAt time.Time      // when to pause; zero while a key is down or paused
-	log    []Write
-	err    error
+	// wFrames and wTag make write wait that many frames and be cancellable
+	// (see Player.WriteSIDAfter); zero for an immediate write.
+	wFrames, wTag int
+	log           []Write
+	err           error
 }
 
 type kvoice struct {
@@ -203,7 +206,7 @@ func (k *Keyboard) write(reg, v byte) {
 	if k.pl == nil {
 		return
 	}
-	if err := k.pl.WriteSID(0, reg, v); err != nil {
+	if err := k.pl.WriteSIDAfter(0, reg, v, k.wFrames, k.wTag); err != nil {
 		k.err = err
 		return
 	}
@@ -276,6 +279,8 @@ func (k *Keyboard) SetInstrument(in Instrument) {
 	k.writeGlobals()
 	for v := range k.voices {
 		if k.voices[v].gate {
+			// A restart that is still waiting is dropped: the voice sounds now.
+			k.pl.CancelWrites(v + 1)
 			k.writeVoice(v, true)
 		}
 	}
@@ -305,7 +310,7 @@ func (k *Keyboard) NoteOn(key string, now time.Time) (int, bool) {
 		}
 	}
 	// A voice that is free (gate off) and, among those, the oldest; else the
-	// oldest of all: a stolen voice just changes its pitch.
+	// oldest of all, which is stolen (see the restart below).
 	v, best := 0, 0
 	for i := range k.voices {
 		score := k.voices[i].since
@@ -316,17 +321,27 @@ func (k *Keyboard) NoteOn(key string, now time.Time) (int, bool) {
 			best, v = score, i
 		}
 	}
+	k.pl.CancelWrites(v + 1) // a note of this voice that was still waiting to start
+	b := byte(7 * v)
 	if old := k.voices[v]; old.gate {
 		delete(k.held, old.key)
+		// A stolen voice is still gated. The envelope only restarts on a rising
+		// gate, and the gate must have been seen low by the chip, so this is the
+		// hard restart of trackers: now the gate goes off with sustain 0 and
+		// release 0 (the level falls to zero in 6 ms), and one frame later
+		// (20 ms) the new note is written and the gate goes on.
+		k.write(b+sidregs.RegSR, 0)
+		k.write(b+sidregs.RegControl, k.ctl(false))
+		k.wFrames, k.wTag = 1, v+1
 	}
 	k.tick++
 	k.voices[v] = kvoice{key: key, midi: midi, gate: true, since: k.tick}
 	k.held[key] = v
 	f := sidregs.FreqFor(midi, k.Clock())
-	b := byte(7 * v)
 	k.write(b+sidregs.RegFreqLo, byte(f))
 	k.write(b+sidregs.RegFreqHi, byte(f>>8))
 	k.writeVoice(v, true)
+	k.wFrames, k.wTag = 0, 0
 	k.idleAt = time.Time{}
 	if k.pl.State() == sid.Paused {
 		if err := k.pl.Resume(); err != nil {
@@ -345,6 +360,7 @@ func (k *Keyboard) NoteOff(key string, now time.Time) {
 	}
 	delete(k.held, key)
 	k.voices[v].gate = false
+	k.pl.CancelWrites(v + 1) // a restart that has not happened yet does not happen
 	k.write(byte(7*v)+sidregs.RegControl, k.ctl(false))
 	if len(k.held) == 0 {
 		k.idleAt = now.Add(IdleAfter)

@@ -92,6 +92,7 @@ type Player struct {
 	// frames by the goroutine that owns the engine.
 	wrMu sync.Mutex
 	wr   []sidWrite
+	runs int64 // frames run since Play, for the delayed writes
 }
 
 // maxPendingWrites bounds the queue of WriteSID while no frame runs.
@@ -166,7 +167,7 @@ func (p *Player) Play(song int) error {
 	}
 	p.applyMutes()
 	p.wrMu.Lock()
-	p.wr = nil
+	p.wr, p.runs = nil, 0
 	p.wrMu.Unlock()
 	p.frame.Store(0)
 	p.seek.Store(0)
@@ -391,7 +392,16 @@ func (p *Player) applyPan() {
 // not). It is for tools that play a chip by hand, such as the SID keyboard; a
 // tune that writes the same register overwrites the value. reg is 0..31.
 func (p *Player) WriteSID(sid int, reg, v byte) error {
-	if sid < 0 || sid >= p.eng.SIDCount() || reg > 31 {
+	return p.WriteSIDAfter(sid, reg, v, 0, 0)
+}
+
+// WriteSIDAfter is WriteSID that waits frames whole frames after the write
+// that was queued before it is applied, so a gate that goes off and on again
+// gives the envelope a frame to restart in. A write with the same tag can be
+// taken back by CancelWrites. While the player does not play, every write is
+// applied at once.
+func (p *Player) WriteSIDAfter(sid int, reg, v byte, frames, tag int) error {
+	if sid < 0 || sid >= p.eng.SIDCount() || reg > 31 || frames < 0 || frames > 100 {
 		return fmt.Errorf("sid: no register %d of chip %d", reg, sid)
 	}
 	p.mu.Lock()
@@ -401,27 +411,57 @@ func (p *Player) WriteSID(sid int, reg, v byte) error {
 		p.wrMu.Unlock()
 		return errors.New("sid: too many register writes waiting")
 	}
-	p.wr = append(p.wr, sidWrite{sid, reg, v})
+	p.wr = append(p.wr, sidWrite{sid: sid, reg: reg, val: v, delay: frames, tag: tag})
 	p.wrMu.Unlock()
 	if p.State() != Playing {
-		p.applyWrites() // no worker runs: the engine is ours
+		p.applyWrites(true) // no worker runs: the engine is ours
 	}
 	return nil
+}
+
+// CancelWrites drops the writes of a tag that are still waiting.
+func (p *Player) CancelWrites(tag int) {
+	p.wrMu.Lock()
+	defer p.wrMu.Unlock()
+	keep := p.wr[:0]
+	for _, w := range p.wr {
+		if w.tag != tag || tag == 0 {
+			keep = append(keep, w)
+		}
+	}
+	p.wr = keep
 }
 
 type sidWrite struct {
 	sid      int
 	reg, val byte
+	delay    int   // frames to wait from the first look at it
+	tag      int   // for CancelWrites; 0 is none
+	seen     bool  // the goroutine has looked at it
+	due      int64 // the frame count it is applied at, once seen
 }
 
-// applyWrites hands the queued register writes to the engine; only the
-// goroutine that owns the engine calls it.
-func (p *Player) applyWrites() {
+// applyWrites hands the queued register writes that are due to the engine, in
+// order; only the goroutine that owns the engine calls it. A write with a delay
+// is due that many frames after the first time it is looked at, which is the
+// moment the writes before it are applied. all applies everything (the player
+// is not running).
+func (p *Player) applyWrites(all bool) {
 	p.wrMu.Lock()
-	w := p.wr
-	p.wr = nil
+	var due, keep []sidWrite
+	for _, w := range p.wr {
+		if w.delay > 0 && !w.seen {
+			w.seen, w.due = true, p.runs+int64(w.delay)
+		}
+		if all || w.delay == 0 || p.runs >= w.due {
+			due = append(due, w)
+		} else {
+			keep = append(keep, w)
+		}
+	}
+	p.wr = keep
 	p.wrMu.Unlock()
-	for _, x := range w {
+	for _, x := range due {
 		p.eng.WriteSID(x.sid, x.reg, x.val)
 	}
 }
@@ -520,7 +560,7 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 		p.applyMutes()
 		p.applyPan()
 		p.applyScope()
-		p.applyWrites()
+		p.applyWrites(false)
 		if f := p.seek.Swap(0); f > 0 {
 			if err := p.eng.SeekFrame(int(f - 1)); err != nil {
 				p.fail(err)
@@ -539,6 +579,9 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 				p.fail(err)
 				return
 			}
+			p.wrMu.Lock()
+			p.runs++
+			p.wrMu.Unlock()
 			pend = append(pend[:0], samples...)
 			s := p.eng.Snapshot()
 			p.snap.Store(&s)
