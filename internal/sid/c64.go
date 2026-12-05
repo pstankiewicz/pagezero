@@ -32,26 +32,71 @@ type sidDev struct {
 	regs [32]byte // last value written to each register
 	out  []int16  // samples made since the last drain
 	err  error    // first error from the chip
+
+	// scope holds the chips of the per-voice oscilloscope: chip v plays only
+	// voice v of this SID. It is nil while no scope is attached, so a
+	// detached scope costs one nil check per register write and per sync.
+	scope *[3]scopeChip
 }
 
-// sync runs the chip to the given cycle.
-func (d *sidDev) sync(now uint64) {
-	if now <= d.last {
-		return
-	}
-	n := now - d.last
-	d.last = now
+// scopeChip is one chip of the oscilloscope and the samples it made in the
+// frame being run.
+type scopeChip struct {
+	chip Chip
+	out  []int16
+}
+
+// clockChip runs a chip n cycles in steps the chip accepts and appends its
+// samples to out.
+func clockChip(chip Chip, n uint64, out []int16) ([]int16, error) {
+	var first error
 	for n > 0 {
 		step := n
 		if step > MaxClockCycles {
 			step = MaxClockCycles
 		}
 		var err error
-		d.out, err = d.chip.Clock(int(step), d.out)
-		if err != nil && d.err == nil {
-			d.err = err
+		out, err = chip.Clock(int(step), out)
+		if err != nil && first == nil {
+			first = err
 		}
 		n -= step
+	}
+	return out, first
+}
+
+// sync runs the chip, and the scope chips if there are any, to the given
+// cycle.
+func (d *sidDev) sync(now uint64) {
+	if now <= d.last {
+		return
+	}
+	n := now - d.last
+	d.last = now
+	var err error
+	d.out, err = clockChip(d.chip, n, d.out)
+	if err != nil && d.err == nil {
+		d.err = err
+	}
+	if d.scope != nil {
+		for i := range d.scope {
+			sc := &d.scope[i]
+			sc.out, err = clockChip(sc.chip, n, sc.out)
+			if err != nil && d.err == nil {
+				d.err = err
+			}
+		}
+	}
+}
+
+// write sends a register write to the chip and to the scope chips.
+func (d *sidDev) write(reg, v byte) {
+	d.regs[reg] = v
+	d.chip.Write(reg, v)
+	if d.scope != nil {
+		for i := range d.scope {
+			d.scope[i].chip.Write(reg, v)
+		}
 	}
 }
 
@@ -254,8 +299,7 @@ func (m *c64) writeIO(addr uint16, v byte) {
 	case addr < 0xD800 || addr >= 0xDE00:
 		if d, reg := m.sidAt(addr); d != nil {
 			d.sync(m.cpu.Cycles)
-			d.regs[reg] = v
-			d.chip.Write(reg, v)
+			d.write(reg, v)
 		}
 	case addr < 0xDC00:
 		m.colorRAM[addr-0xD800] = v & 0x0F

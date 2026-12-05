@@ -106,9 +106,13 @@ type Engine struct {
 	base    uint64 // cycle where the current frame starts
 	idle    uint16 // address of the driver's idle loop
 
-	mute [3][3]bool
-	mix  []int16
-	err  error
+	mute  [3][3]bool
+	scope bool // the scope chips exist (see scope.go)
+	// scopeSettleEnd is the frame at which a scope attached mid-song stops
+	// settling.
+	scopeSettleEnd int
+	mix            []int16
+	err            error
 }
 
 // NewEngine makes an engine for a tune. It creates the chips, so it is the
@@ -185,12 +189,16 @@ func (e *Engine) modelFor(i int) Model {
 
 // Close frees the chips. The engine is unusable afterwards.
 func (e *Engine) Close() {
+	e.dropScope()
 	for _, d := range e.m.sids {
 		d.chip.Close()
 	}
 	e.m.sids = nil
 	e.started = false
 }
+
+// SIDCount is the number of SID chips of the tune.
+func (e *Engine) SIDCount() int { return len(e.m.sids) }
 
 // Tune returns the tune the engine plays.
 func (e *Engine) Tune() *Tune { return e.tune }
@@ -374,6 +382,12 @@ func (e *Engine) Start(song int) error {
 		for v := 0; v < 3; v++ {
 			d.chip.SetVoiceMute(v, e.mute[i][v])
 		}
+		if d.scope != nil {
+			for v := range d.scope {
+				d.scope[v].chip.Reset()
+				d.scope[v].out = d.scope[v].out[:0]
+			}
+		}
 	}
 	// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about 60 Hz.
 	latch := uint16(0x4025)
@@ -424,6 +438,9 @@ func (e *Engine) RunFrame() ([]int16, error) {
 	}
 	m := e.m
 	cpu := m.cpu
+	if e.scope {
+		e.resetScopeBlocks()
+	}
 	end := e.base + m.frameCyc
 	for cpu.Cycles < end {
 		if cpu.Jammed {
@@ -526,6 +543,10 @@ func (e *Engine) SeekFrame(frame int) error {
 	if frame < 0 || frame > MaxFrames {
 		return fmt.Errorf("sid: frame %d is out of range", frame)
 	}
+	// The scope chips would cost three more chips per SID for frames nobody
+	// sees: run without them and attach them again at the end.
+	mask := e.ScopeMask()
+	e.dropScope()
 	if err := e.Start(e.song); err != nil {
 		return err
 	}
@@ -533,6 +554,9 @@ func (e *Engine) SeekFrame(frame int) error {
 		if _, err := e.RunFrame(); err != nil {
 			return err
 		}
+	}
+	if mask != 0 {
+		return e.SetScope(mask)
 	}
 	return nil
 }

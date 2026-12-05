@@ -86,6 +86,11 @@ type Chip interface {
 	VoiceMuted(voice int) bool
 	// EnableFilter turns the analog filter emulation on or off.
 	EnableFilter(on bool)
+	// CopyStateFrom makes this chip continue exactly where src is: the
+	// registers, the oscillators, the envelopes, the filters, the
+	// resampler and the mute mask. Both chips must have the same sampling
+	// and be of the same implementation.
+	CopyStateFrom(src Chip) error
 	// Clock runs the chip for the given number of cycles and appends the
 	// samples it makes to dst, returning the extended slice.
 	Clock(cycles int, dst []int16) ([]int16, error)

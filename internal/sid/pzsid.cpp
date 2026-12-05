@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+#include <vector>
 
 #include "residfp/residfp.h"
 #include "siddefs-fp.h"
@@ -50,6 +51,16 @@ pz_sid *pz_sid_create(int model) {
             delete s;
             return nullptr;
         }
+        // reSIDfp leaves its parameter block (the filter curves, range and
+        // caps type) uninitialised until a setter is called, and the saved
+        // state carries that block: restoring garbage would reconfigure the
+        // filters of every chip, because they share one model. Set the
+        // block to the values the library already uses, in a way that
+        // changes nothing (the range 19/39 is uCox 20e-6).
+        s->chip.setFilter6581Curve(0.5);
+        s->chip.setFilter8580Curve(0.5);
+        s->chip.setFilter6581Range(19.0 / 39.0);
+        s->chip.set6581caps(CAPS470);
         s->chip.reset();
         return s;
     } catch (...) {
@@ -162,6 +173,23 @@ int pz_sid_clock(pz_sid *s, unsigned cycles, short *buf, int cap) {
     } catch (...) {
         return -1;
     }
+}
+
+int pz_sid_copy_state(pz_sid *dst, const pz_sid *src) {
+    if (!dst || !src || dst == src || !dst->sampled || !src->sampled) return 0;
+    if (dst->method != src->method || dst->clockHz != src->clockHz || dst->rateHz != src->rateHz) return 0;
+    try {
+        const int n = src->chip.stateSize();
+        if (n <= 0 || n > (1 << 20)) return 0;
+        std::vector<char> buf(static_cast<size_t>(n));
+        if (src->chip.saveState(buf.data(), n) != n) return 0;
+        dst->chip.restoreState(buf.data(), n);
+    } catch (...) {
+        return 0;
+    }
+    std::memcpy(dst->control, src->control, sizeof dst->control);
+    for (int i = 0; i < 3; i++) dst->muted[i] = src->muted[i];
+    return 1;
 }
 
 }  // extern "C"

@@ -154,6 +154,20 @@ func (c *cgoChip) Clock(cycles int, dst []int16) ([]int16, error) {
 	return dst[:len(dst)+n], nil
 }
 
+func (c *cgoChip) CopyStateFrom(src Chip) error {
+	s, ok := src.(*cgoChip)
+	if !ok || s == nil {
+		return errors.New("sid: the state can only be copied between reSIDfp chips")
+	}
+	if c.p == nil || s.p == nil {
+		return errClosed
+	}
+	if C.pz_sid_copy_state(c.p, s.p) == 0 {
+		return errors.New("sid: copying the chip state failed (different sampling?)")
+	}
+	return nil
+}
+
 func (c *cgoChip) Close() {
 	if c.p != nil {
 		C.pz_sid_destroy(c.p)

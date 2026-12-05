@@ -1,6 +1,7 @@
 package sid
 
 import (
+	"errors"
 	"sync"
 )
 
@@ -85,6 +86,16 @@ func (c *fakeChip) Clock(cycles int, dst []int16) ([]int16, error) {
 	return dst, nil
 }
 func (c *fakeChip) Close() { c.closed = true }
+
+func (c *fakeChip) CopyStateFrom(src Chip) error {
+	s, ok := src.(*fakeChip)
+	if !ok {
+		return errors.New("fake: not a fake chip")
+	}
+	c.regs, c.mute, c.frac = s.regs, s.mute, s.frac
+	c.cycle = s.cycle
+	return nil
+}
 
 // writesTo returns the writes to a register.
 func (c *fakeChip) writesTo(reg uint8) []fakeWrite {

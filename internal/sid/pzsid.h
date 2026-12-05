@@ -74,6 +74,12 @@ void pz_sid_enable_filter(pz_sid *s, int on);
 int pz_sid_clock(pz_sid *s, unsigned cycles, short *buf, int cap);
 int pz_sid_max_samples(const pz_sid *s, unsigned cycles);
 
+/* Copies the whole state of src (registers, oscillators, envelopes, filters,
+ * resampler) to dst, so that dst goes on exactly as src would. Both chips must
+ * have the same sampling set. The mute mask is copied too. Returns 1 on
+ * success, 0 when the chips differ in sampling or the copy failed. */
+int pz_sid_copy_state(pz_sid *dst, const pz_sid *src);
+
 #ifdef __cplusplus
 }
 #endif
