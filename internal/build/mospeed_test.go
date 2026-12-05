@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/debugger"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
@@ -340,10 +341,10 @@ func TestResolveMoSpeed(t *testing.T) {
 	}
 }
 
-// TestBuildMoSpeedReal compiles a small program with the real MOSpeed. It
-// runs only with PAGEZERO_MOSPEED_TESTS=1 and tools.mospeed_jar set in the
-// environment (PAGEZERO_MOSPEED_JAR), and a working Java.
-func TestBuildMoSpeedReal(t *testing.T) {
+// realMoSpeedSettings returns settings with the jar of the environment, or
+// skips the test.
+func realMoSpeedSettings(t *testing.T) settings.Settings {
+	t.Helper()
 	if os.Getenv("PAGEZERO_MOSPEED_TESTS") != "1" {
 		t.Skip("set PAGEZERO_MOSPEED_TESTS=1 and PAGEZERO_MOSPEED_JAR to run")
 	}
@@ -352,7 +353,15 @@ func TestBuildMoSpeedReal(t *testing.T) {
 	if _, d := ResolveMoSpeed(s); d != nil {
 		t.Skipf("MOSpeed not available: %s", d.Message)
 	}
-	files := map[string]string{"src/main.bas": "10 poke 53280,5\r\n20 poke 53281,6\r\n30 print \"hello\"\r\n40 goto 40\r\n"}
+	return s
+}
+
+// TestBuildMoSpeedReal compiles a small program with the real MOSpeed. It
+// runs only with PAGEZERO_MOSPEED_TESTS=1 and tools.mospeed_jar set in the
+// environment (PAGEZERO_MOSPEED_JAR), and a working Java.
+func TestBuildMoSpeedReal(t *testing.T) {
+	s := realMoSpeedSettings(t)
+	files := map[string]string{"src/main.bas": "10 poke 53280,5\r\n20 poke 53281,6\r\n30 print \"hello\"\r\n40 goto 30\r\n"}
 	p := newProject(t, mospeedToml, files)
 	res, err := Build(context.Background(), p, "main", Options{Settings: s, Timeout: 2 * time.Minute})
 	if err != nil {
@@ -390,38 +399,127 @@ func TestBuildMoSpeedReal(t *testing.T) {
 	t.Logf("diagnostics: %+v", res.Diagnostics)
 }
 
-// runInVICE starts the program in a real VICE (PAGEZERO_VICE_TESTS=1, x64sc
-// on PATH, -sounddev dummy) and waits for the border colour the program
-// pokes (5) to show up at $D020. It skips when VICE is not asked for.
-func runInVICE(t *testing.T, prg string) {
+// realVICE starts a real VICE with no program (PAGEZERO_VICE_TESTS=1, x64sc
+// on PATH, -sounddev dummy) and attaches the debugger; it returns nil when
+// VICE is not asked for. The command line -autostart does not start a program
+// here when the binary monitor is on, so the tests load the program through
+// the monitor, as the debugger does.
+func realVICE(t *testing.T) (*vice.Session, *debugger.Session) {
 	t.Helper()
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
-		t.Log("PAGEZERO_VICE_TESTS is not 1: the program was not run in VICE")
-		return
+		t.Log("PAGEZERO_VICE_TESTS is not 1: the program is not run in VICE")
+		return nil, nil
 	}
 	exe, err := exec.LookPath(vice.DefaultExeName())
 	if err != nil {
-		t.Logf("%s is not on PATH: the program was not run in VICE", vice.DefaultExeName())
-		return
+		t.Logf("%s is not on PATH: the program is not run in VICE", vice.DefaultExeName())
+		return nil, nil
 	}
 	exe, _ = filepath.Abs(exe)
 	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
-	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: prg})
+	vs, err := vice.Launch(context.Background(), cfg, vice.Program{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Stop()
-	deadline := time.Now().Add(20 * time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	dbg, err := debugger.Attach(ctx, vs.Client(), debugger.Options{})
+	if err != nil {
+		vs.Stop()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		dbg.Close()
+		vs.Stop()
+	})
+	return vs, dbg
+}
+
+// runInVICE loads the program in a real VICE and waits for the border colour
+// the program pokes (5) to show up at $D020.
+func runInVICE(t *testing.T, prg string) {
+	t.Helper()
+	vs, dbg := realVICE(t)
+	if vs == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := dbg.Autostart(ctx, prg, debugger.AutostartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		mem, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Start: 0xD020, End: 0xD020})
-		cancel()
+		time.Sleep(time.Second)
+		// A running emulator answers memory reads from the monitor's own view
+		// of the machine; pause it for a read that shows what the CPU sees.
+		if err := dbg.Pause(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dbg.WaitStopped(ctx); err != nil {
+			t.Fatal(err)
+		}
+		c, cc := context.WithTimeout(context.Background(), 5*time.Second)
+		mem, err := vs.Client().MemoryGet(c, binmon.MemoryRange{Start: 0xD020, End: 0xD020})
+		cc()
+		t.Logf("border %x %v", mem, err)
 		if err == nil && len(mem) == 1 && mem[0]&0x0f == 5 {
 			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("border colour at $D020 did not become 5 (last read %v, err %v)", mem, err)
 		}
-		time.Sleep(200 * time.Millisecond)
+		if err := dbg.Continue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestMoSpeedRealBreakpointOnBasicLine builds a program with MOSpeed in the
+// debug profile, puts a breakpoint at the address the debug info gives for a
+// BASIC line, runs the program in a real VICE and checks that it stops there
+// and that the stop maps back to the source line. Gated like
+// TestBuildMoSpeedReal, and by PAGEZERO_VICE_TESTS=1.
+func TestMoSpeedRealBreakpointOnBasicLine(t *testing.T) {
+	s := realMoSpeedSettings(t)
+	files := map[string]string{"src/main.bas": "10 poke 53280,5\r\n20 poke 53281,6\r\n30 for i=1 to 3\r\n40 print \"hello\"\r\n50 next i\r\n60 goto 60\r\n"}
+	p := newProject(t, mospeedToml, files)
+	res, err := Build(context.Background(), p, "main", Options{Settings: s, Profile: project.ProfileDebug, Timeout: 2 * time.Minute})
+	if err != nil || !res.OK || res.Debug == nil {
+		t.Fatalf("debug build: %v %+v", err, res)
+	}
+	vs, dbg := realVICE(t)
+	if vs == nil {
+		return
+	}
+	// Source line 4 is BASIC line 40, inside the loop: the breakpoint is hit
+	// again and again.
+	ranges := res.Debug.AddrsOf("src/main.bas", 4)
+	if len(ranges) == 0 {
+		t.Fatalf("source line 4 has no address (warnings %v)", res.Debug.Warnings)
+	}
+	addr := uint16(ranges[0].Start)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := dbg.AddBreakpoint(ctx, debugger.BreakpointSpec{Addr: addr}); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbg.Autostart(ctx, res.Output, debugger.AutostartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := dbg.WaitStopped(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.PC != addr || st.Reason != debugger.ReasonBreakpoint {
+		t.Fatalf("stopped at %#04x for %v, want %#04x for a breakpoint", st.PC, st.Reason, addr)
+	}
+	if l, ok := res.Debug.LineAt(st.PC); !ok || l.File != "src/main.bas" || l.Line != 4 || l.Basic != 40 {
+		t.Errorf("LineAt(%#04x) = %+v %v", st.PC, l, ok)
+	}
+	// The border was set by the lines before the breakpoint.
+	mem, err := vs.Client().MemoryGet(ctx, binmon.MemoryRange{Start: 0xD020, End: 0xD020})
+	if err != nil || mem[0]&0x0f != 5 {
+		t.Errorf("border %v, %v", mem, err)
 	}
 }
