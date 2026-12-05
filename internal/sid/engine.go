@@ -120,16 +120,13 @@ type Engine struct {
 	channels int
 	pan      [3]Pan
 	foldDown bool
-	scope    bool // the scope chips exist (see scope.go)
+	scope    bool // the voice tap is on for some SID (see scope.go)
 	// MUS tunes are played by Go players, one per SID, once per jiffy.
 	mus      []*musPlayer
 	musNext  uint64 // cycle of the next jiffy
 	musCycle uint64 // cycle of the register write being made
-	// scopeSettleEnd is the frame at which a scope attached mid-song stops
-	// settling.
-	scopeSettleEnd int
-	mix            []int16
-	err            error
+	mix      []int16
+	err      error
 }
 
 // NewEngine makes an engine for a tune. It creates the chips, so it is the
@@ -231,7 +228,6 @@ func (e *Engine) modelFor(i int) Model {
 
 // Close frees the chips. The engine is unusable afterwards.
 func (e *Engine) Close() {
-	e.dropScope()
 	for _, d := range e.m.sids {
 		d.chip.Close()
 	}
@@ -424,11 +420,8 @@ func (e *Engine) Start(song int) error {
 		for v := 0; v < 3; v++ {
 			d.chip.SetVoiceMute(v, e.mute[i][v])
 		}
-		if d.scope != nil {
-			for v := range d.scope {
-				d.scope[v].chip.Reset()
-				d.scope[v].out = d.scope[v].out[:0]
-			}
+		for v := range d.scopeOut {
+			d.scopeOut[v] = d.scopeOut[v][:0]
 		}
 	}
 	if t.BASIC {
@@ -629,10 +622,9 @@ func (e *Engine) SeekFrame(frame int) error {
 	if frame < 0 || frame > MaxFrames {
 		return fmt.Errorf("sid: frame %d is out of range", frame)
 	}
-	// The scope chips would cost three more chips per SID for frames nobody
-	// sees: run without them and attach them again at the end.
+	// Nobody sees the frames of a seek: run without the tap.
 	mask := e.ScopeMask()
-	e.dropScope()
+	_ = e.SetScope(0)
 	if err := e.Start(e.song); err != nil {
 		return err
 	}

@@ -36,6 +36,7 @@ namespace reSIDfp
 {
 
 class SID;
+struct VoiceTap; // PAGEZERO PATCH
 
 /**
  * Cycle exact SID emulation
@@ -312,6 +313,11 @@ public:
      * @since 1.2
      */
     void setDCBRes(double res);
+
+    /**
+     * PAGEZERO PATCH: set or clear (nullptr) the voice tap, see VoiceTap.h.
+     */
+    void setVoiceTap(VoiceTap* tap);
 
     /**
      * Set caps for 6581 model.

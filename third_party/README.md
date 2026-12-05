@@ -5,8 +5,8 @@ copy is pinned to an exact release; only the files the build needs are here.
 The notices and licence texts are also in `THIRD_PARTY_NOTICES.md` (and in
 `LICENSES-THIRD-PARTY.txt` of every release package).
 
-Files are not edited; the only files that are not verbatim copies are the two
-generated headers named below. To update a
+Files are not edited, with these exceptions: the two generated headers named
+below, and the voice-tap patch of libresidfp described below. To update a
 library, replace the files from the new release tarball, update this table
 and `THIRD_PARTY_NOTICES.md`, and rerun the tests in `internal/sid` and
 `internal/audio`.
@@ -46,6 +46,29 @@ dispatch (the compiler vectorizes with the baseline of the target), no
 `#pragma STDC FP_CONTRACT OFF` so the output does not depend on fused
 multiply-add. reSIDfp builds its filter tables with `std::thread`, so the
 Windows build needs a toolchain with threads (`tools/release/windows/`).
+
+### The voice tap patch (a modification of libresidfp)
+
+reSIDfp does not expose the three voices, which the oscilloscope needs. The
+copy here has a small patch, kept as a diff against the pristine 1.3.0 files in
+`third_party/patches/libresidfp-voice-tap.patch` (apply it from
+`third_party/libresidfp` with `patch -p1`; the paths are relative to it). Every
+hunk in the sources is marked `PAGEZERO PATCH`. It adds:
+
+- `src/VoiceTap.h` (new): a struct with three running sums and an output buffer;
+- `Filter.h`: when a tap is set, the filter adds the voice values it computes
+  anyway (`getNormalizedMixerVoice`, minus the value of silence) to the sums;
+- `SID.h`, `SID.cpp`: `setVoiceTap`; the clock loops call `tap->emit()` after each
+  audio sample, which stores the mean of each voice over the cycles of that
+  sample;
+- `residfp/residfp.h`, `residfp.cpp`: the same call through the public class.
+
+With no tap set the cost is one pointer test per cycle and nothing changes in
+the output (the golden hashes of `internal/sid` did not change with the patch).
+The tap sees the voices before the filter and the master volume. The patch is
+under the licence of the library (GPL-2.0-or-later). When libresidfp is updated,
+apply the patch again (or redo the few hunks) and run the tests in
+`internal/sid`.
 
 ## miniaudio
 

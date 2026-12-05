@@ -233,7 +233,7 @@ const ScopeAll uint8 = 7
 // SetScope turns the per-voice oscilloscope on for the SIDs in mask (bit i is
 // chip i; ScopeAll is all of them) and off for the others; 0 turns it off.
 // While it is on, every frame the player runs leaves blocks of samples per
-// voice (see Scope) at the cost of three more chips per SID shown; while it
+// voice (see Scope) at a small cost; while it
 // is off the player does no work for it. A failure to attach is reported by
 // ScopeErr (the player keeps playing without a scope).
 func (p *Player) SetScope(mask uint8) {

@@ -74,11 +74,15 @@ void pz_sid_enable_filter(pz_sid *s, int on);
 int pz_sid_clock(pz_sid *s, unsigned cycles, short *buf, int cap);
 int pz_sid_max_samples(const pz_sid *s, unsigned cycles);
 
-/* Copies the whole state of src (registers, oscillators, envelopes, filters,
- * resampler) to dst, so that dst goes on exactly as src would. Both chips must
- * have the same sampling set. The mute mask is copied too. Returns 1 on
- * success, 0 when the chips differ in sampling or the copy failed. */
-int pz_sid_copy_state(pz_sid *dst, const pz_sid *src);
+/* The voice scope: while it is on, pz_sid_clock also records the output of the
+ * three voices (before the filter and the volume) for every audio sample, as
+ * the mean over the cycles of that sample. It needs the PageZero patch of
+ * reSIDfp (third_party/README.md). pz_sid_scope_enable returns 1 on success.
+ * pz_sid_scope_take copies the recorded samples, three int16 values (voice 1,
+ * 2, 3) per sample, to dst (room for cap samples), drops them from the chip and
+ * returns how many it copied; the rest stay for the next call. */
+int pz_sid_scope_enable(pz_sid *s, int on);
+int pz_sid_scope_take(pz_sid *s, short *dst, int cap);
 
 #ifdef __cplusplus
 }

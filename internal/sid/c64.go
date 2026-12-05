@@ -34,17 +34,10 @@ type sidDev struct {
 	err  error    // first error from the chip
 	skip bool     // do not clock the chip: time passes without sound (the BASIC boot)
 
-	// scope holds the chips of the per-voice oscilloscope: chip v plays only
-	// voice v of this SID. It is nil while no scope is attached, so a
-	// detached scope costs one nil check per register write and per sync.
-	scope *[3]scopeChip
-}
-
-// scopeChip is one chip of the oscilloscope and the samples it made in the
-// frame being run.
-type scopeChip struct {
-	chip Chip
-	out  []int16
+	// scope: the chip's voice tap is on (see scope.go); scopeOut holds the
+	// voice samples of the frame being run.
+	scope    bool
+	scopeOut [3][]int16
 }
 
 // clockChip runs a chip n cycles in steps the chip accepts and appends its
@@ -66,8 +59,7 @@ func clockChip(chip Chip, n uint64, out []int16) ([]int16, error) {
 	return out, first
 }
 
-// sync runs the chip, and the scope chips if there are any, to the given
-// cycle.
+// sync runs the chip to the given cycle.
 func (d *sidDev) sync(now uint64) {
 	if now <= d.last {
 		return
@@ -82,26 +74,15 @@ func (d *sidDev) sync(now uint64) {
 	if err != nil && d.err == nil {
 		d.err = err
 	}
-	if d.scope != nil {
-		for i := range d.scope {
-			sc := &d.scope[i]
-			sc.out, err = clockChip(sc.chip, n, sc.out)
-			if err != nil && d.err == nil {
-				d.err = err
-			}
-		}
+	if d.scope {
+		d.chip.ScopeTake(&d.scopeOut)
 	}
 }
 
-// write sends a register write to the chip and to the scope chips.
+// write sends a register write to the chip.
 func (d *sidDev) write(reg, v byte) {
 	d.regs[reg] = v
 	d.chip.Write(reg, v)
-	if d.scope != nil {
-		for i := range d.scope {
-			d.scope[i].chip.Write(reg, v)
-		}
-	}
 }
 
 type c64 struct {

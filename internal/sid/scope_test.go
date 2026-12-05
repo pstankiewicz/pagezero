@@ -1,21 +1,20 @@
 package sid
 
 import (
+	"errors"
 	"math"
 	"testing"
 	"time"
 )
 
-// threeVoiceTune plays three different voices through the low-pass filter
-// (voice 1 filtered, the others direct); the play routine sweeps the pulse
-// width of voice 2 so there is always something new to write.
-func threeVoiceTune() sidFile { return threeVoiceTuneVol(0x1F) }
-
-// threeVoiceTuneVol is threeVoiceTune with the given $D418 value.
-func threeVoiceTuneVol(mode byte) sidFile {
+// threeVoiceTune plays three different voices; the play routine sweeps the
+// pulse width of voice 2 so there is always something new to write. mode is
+// the value of $D418 and route the one of $D417 (which voices go through the
+// filter).
+func threeVoiceTuneRoute(mode, route byte) sidFile {
 	init := cat(
-		lda(mode), sta(0xD418), // low-pass, volume
-		lda(0x01), sta(0xD417), // voice 1 through the filter
+		lda(mode), sta(0xD418),
+		lda(route), sta(0xD417),
 		lda(0x40), sta(0xD416), // cutoff
 		// voice 1: saw, about 220 Hz
 		lda(0xA2), sta(0xD400), lda(0x0E), sta(0xD401),
@@ -37,6 +36,11 @@ func threeVoiceTuneVol(mode byte) sidFile {
 	return sidFile{load: 0x1000, init: 0x1000, play: play, data: code}
 }
 
+func threeVoiceTune() sidFile { return threeVoiceTuneRoute(0x1F, 0x01) }
+
+// threeVoiceTuneVol routes voice 1 through the filter, with the given $D418.
+func threeVoiceTuneVol(mode byte) sidFile { return threeVoiceTuneRoute(mode, 0x01) }
+
 func scopeEngine(t *testing.T, f sidFile, cfg Config) *Engine {
 	t.Helper()
 	e, err := NewEngine(mustParse(t, f), cfg)
@@ -47,8 +51,8 @@ func scopeEngine(t *testing.T, f sidFile, cfg Config) *Engine {
 	return e
 }
 
-// While no scope is attached the engine makes no extra chip and does no extra
-// work; attaching makes three chips per SID, detaching closes them.
+// While no scope is on the chips are not asked for it, and no chip is added
+// when it is on.
 func TestScopeCostsNothingWhileDetached(t *testing.T) {
 	f := threeVoiceTune()
 	f.version, f.second = 3, 0x42
@@ -59,25 +63,22 @@ func TestScopeCostsNothingWhileDetached(t *testing.T) {
 	}
 	runFrames(t, e, 3)
 	if len(*chips) != 2 {
-		t.Fatalf("%d chips made without a scope, want 2", len(*chips))
+		t.Fatalf("%d chips, want 2", len(*chips))
 	}
 	if e.ScopeAttached() || len(e.Scope().SIDs) != 0 {
 		t.Error("a scope exists before AttachScope")
 	}
-	for _, c := range *chips {
-		if c.cycle != uint64(3*palFrame) {
-			t.Errorf("chip at cycle %d", c.cycle)
+	for i, c := range *chips {
+		if c.scopeSets != 0 || c.scopeTakes != 0 || c.scopeOn {
+			t.Errorf("chip %d was asked for scope data while detached: %+v", i, c)
 		}
 	}
 
 	if err := e.AttachScope(); err != nil {
 		t.Fatal(err)
 	}
-	if len(*chips) != 2+6 {
-		t.Fatalf("%d chips after attach, want 8", len(*chips))
-	}
-	if err := e.AttachScope(); err != nil || len(*chips) != 8 {
-		t.Fatalf("a second attach changed something: %v, %d chips", err, len(*chips))
+	if len(*chips) != 2 {
+		t.Fatalf("attaching made chips: %d", len(*chips))
 	}
 	runFrames(t, e, 2)
 	sc := e.Scope()
@@ -89,51 +90,60 @@ func TestScopeCostsNothingWhileDetached(t *testing.T) {
 			if n := len(blk); n < 900 || n > 1000 {
 				t.Errorf("SID %d voice %d: %d samples in a frame, want about 960", i, v, n)
 			}
-		}
-	}
-	// Every scope chip saw the same writes as its main chip, one voice only
-	// unmuted.
-	for i := 0; i < 2; i++ {
-		main := (*chips)[i]
-		for v := 0; v < 3; v++ {
-			sc := (*chips)[2+i*3+v]
-			if sc.cycle != main.cycle {
-				t.Errorf("scope chip %d/%d at cycle %d, main at %d", i, v, sc.cycle, main.cycle)
-			}
-			for j := 0; j < 3; j++ {
-				if sc.mute[j] != (j != v) {
-					t.Errorf("scope chip %d/%d: voice %d mute %v", i, v, j, sc.mute[j])
-				}
+			if blk[10] != int16(100*(v+1)) {
+				t.Errorf("SID %d voice %d: sample %d", i, v, blk[10])
 			}
 		}
 	}
-	main := (*chips)[0]
-	for v := 0; v < 3; v++ {
-		sc := (*chips)[2+v]
-		// Count only the writes since the attach: the scope chip copies the
-		// state, it does not see the earlier ones.
-		if got, want := len(sc.writesTo(0x0A)), len(main.writesTo(0x0A)); got != 2 || want != 5 {
-			t.Errorf("voice %d scope chip got %d pulse writes, main %d", v, got, want)
-		}
+	// A second attach changes nothing.
+	sets := (*chips)[0].scopeSets
+	if err := e.AttachScope(); err != nil || (*chips)[0].scopeSets != sets {
+		t.Errorf("a second attach called the chip again (%d to %d): %v", sets, (*chips)[0].scopeSets, err)
 	}
 
 	e.DetachScope()
 	if e.ScopeAttached() || len(e.Scope().SIDs) != 0 {
-		t.Error("scope still attached")
+		t.Error("scope still on")
 	}
-	for i, c := range (*chips)[2:] {
-		if !c.closed {
-			t.Errorf("scope chip %d not closed", i)
+	var takes [2]int
+	for i, c := range *chips {
+		takes[i] = c.scopeTakes
+	}
+	runFrames(t, e, 3)
+	for i, c := range *chips {
+		if c.scopeOn || c.scopeTakes != takes[i] {
+			t.Errorf("chip %d: tap on %v, takes %d (was %d) after the detach", i, c.scopeOn, c.scopeTakes, takes[i])
 		}
 	}
-	if (*chips)[0].closed || (*chips)[1].closed {
-		t.Error("a main chip was closed")
+}
+
+func TestScopeMaskPicksTheSIDs(t *testing.T) {
+	f := threeVoiceTune()
+	f.version, f.second = 3, 0x42
+	factory, chips := fakeFactory()
+	e := scopeEngine(t, f, Config{NewChip: factory})
+	e.Start(1)
+	if err := e.SetScope(2); err != nil { // the second SID only
+		t.Fatal(err)
 	}
-	runFrames(t, e, 1)
-	for _, c := range (*chips)[2:] {
-		if c.cycle != 5*palFrame {
-			t.Fatalf("a detached scope chip was clocked to %d", c.cycle)
-		}
+	if e.ScopeMask() != 2 || (*chips)[0].scopeOn || !(*chips)[1].scopeOn {
+		t.Fatalf("mask %b", e.ScopeMask())
+	}
+	runFrames(t, e, 2)
+	sc := e.Scope()
+	if len(sc.SIDs) != 2 || len(sc.SIDs[0][0]) != 0 || len(sc.SIDs[1][0]) < 900 {
+		t.Errorf("blocks: %d SIDs, %d and %d samples", len(sc.SIDs), len(sc.SIDs[0][0]), len(sc.SIDs[1][0]))
+	}
+	// Bits of SIDs the tune lacks are ignored.
+	if err := e.SetScope(0xFF); err != nil || e.ScopeMask() != 3 {
+		t.Fatalf("mask %b, err %v", e.ScopeMask(), err)
+	}
+	if err := e.SetScope(1); err != nil || e.ScopeMask() != 1 || (*chips)[1].scopeOn {
+		t.Fatalf("mask %b", e.ScopeMask())
+	}
+	e.SetScope(0)
+	if e.ScopeAttached() {
+		t.Error("still on")
 	}
 }
 
@@ -147,30 +157,20 @@ func TestScopeSurvivesRestartAndSeek(t *testing.T) {
 	if !e.ScopeAttached() {
 		t.Fatal("Start dropped the scope")
 	}
-	for i, c := range (*chips)[1:] {
-		if c.cycle != 0 {
-			t.Errorf("scope chip %d not reset (cycle %d)", i, c.cycle)
-		}
-	}
 	runFrames(t, e, 2)
-	if got := len(e.Scope().SIDs[0][1]); got < 900 {
-		t.Errorf("%d samples after restart", got)
+	if got := len(e.Scope().SIDs[0][1]); got < 900 || got > 1000 {
+		t.Errorf("%d samples in a block after the restart (stale data kept?)", got)
 	}
-	n := len(*chips)
+	sets := (*chips)[0].scopeSets
 	if err := e.SeekFrame(10); err != nil {
 		t.Fatal(err)
 	}
 	if !e.ScopeAttached() || e.Frame() != 10 {
 		t.Fatal("seek lost the scope or the position")
 	}
-	// The seek ran without scope chips (they were closed and made again).
-	if len(*chips) != n+3 {
-		t.Errorf("%d chips after the seek, want %d", len(*chips), n+3)
-	}
-	for _, c := range (*chips)[1:n] {
-		if !c.closed || c.cycle > 5*palFrame {
-			t.Errorf("an old scope chip was kept running by the seek (cycle %d, closed %v)", c.cycle, c.closed)
-		}
+	// The seek ran with the tap off: off, then on again.
+	if (*chips)[0].scopeSets != sets+2 {
+		t.Errorf("the seek called SetScope %d times, want 2", (*chips)[0].scopeSets-sets)
 	}
 	runFrames(t, e, 1)
 	if e.Scope().Frame != 11 || len(e.Scope().SIDs[0][0]) < 900 {
@@ -178,27 +178,18 @@ func TestScopeSurvivesRestartAndSeek(t *testing.T) {
 	}
 }
 
-type failingFactory struct {
-	made, failAt int
-}
+type scopeFailChip struct{ fakeChip }
 
-func (f *failingFactory) make(m Model) (Chip, error) {
-	f.made++
-	if f.made == f.failAt {
-		return nil, ErrNoChip
-	}
-	return newFake(m)
-}
+func (c *scopeFailChip) SetScope(bool) error { return errors.New("no tap") }
 
-func TestScopeAttachFailureLeavesTheEngineIntact(t *testing.T) {
-	ff := &failingFactory{failAt: 3}
-	e := scopeEngine(t, threeVoiceTune(), Config{NewChip: ff.make})
+func TestScopeFailureLeavesTheEngineIntact(t *testing.T) {
+	e := scopeEngine(t, threeVoiceTune(), Config{NewChip: func(m Model) (Chip, error) { return &scopeFailChip{fakeChip{model: m}}, nil }})
 	e.Start(1)
 	if err := e.AttachScope(); err == nil {
-		t.Fatal("no error from a failing chip")
+		t.Fatal("no error from a chip without a tap")
 	}
 	if e.ScopeAttached() {
-		t.Error("scope reported attached after a failure")
+		t.Error("scope reported on after a failure")
 	}
 	runFrames(t, e, 2)
 }
@@ -219,165 +210,186 @@ func TestScopeDoesNotChangeTheAudio(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if n := len(e.Scope().SIDs[0][0]); n != len(out) {
+			t.Fatalf("frame %d: %d scope samples for %d audio samples", i, n, len(out))
+		}
 		got = append(got, out...)
 	}
 	if hashOf(got) != hashOf(ref) {
-		t.Error("the audio changed with the scope attached")
+		t.Error("the audio changed with the scope on")
 	}
 }
 
-// Each scope chip makes exactly what the voice alone sounds like: the same
-// samples as an engine whose other two voices are muted.
-func TestScopeChipEqualsTheSoloVoiceRender(t *testing.T) {
+// A scope switched on in the middle of the song gives the same samples as one
+// that was on from the start: the tap reads the running chip.
+func TestScopeAttachedLateIsExact(t *testing.T) {
 	needChip(t)
-	f := threeVoiceTune()
-	const frames = 40
-	e := scopeEngine(t, f, Config{})
+	for _, model := range []ModelChoice{Force6581, Force8580} {
+		f := threeVoiceTune()
+		early := scopeEngine(t, f, Config{Model: model})
+		early.Start(1)
+		early.AttachScope()
+		late := scopeEngine(t, f, Config{Model: model})
+		late.Start(1)
+		for i := 0; i < 50; i++ {
+			if i == 20 {
+				if err := late.AttachScope(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			early.RunFrame()
+			late.RunFrame()
+			if i < 20 {
+				continue
+			}
+			a, b := early.Scope(), late.Scope()
+			for v := 0; v < 3; v++ {
+				// The first sample after the switch-on is a mean over part of its
+				// cycles only; every other sample is the same.
+				x, y := a.SIDs[0][v], b.SIDs[0][v]
+				if i == 20 {
+					x, y = x[1:], y[1:]
+				}
+				if hashOf(x) != hashOf(y) || len(x) < 900 {
+					t.Fatalf("model %v frame %d voice %d: the late scope differs", model, i, v)
+				}
+			}
+		}
+	}
+}
+
+func rms(s []int16) float64 {
+	var sum float64
+	for _, v := range s {
+		sum += float64(v) * float64(v)
+	}
+	return math.Sqrt(sum / float64(len(s)))
+}
+
+// highpass removes the slow drift of the output stage (a one-pole filter at
+// about 80 Hz); the same filter applied to two signals keeps a linear relation
+// between them.
+func highpass(s []int16) []float64 {
+	out := make([]float64, len(s))
+	var prevIn, prevOut float64
+	for i, v := range s {
+		x := float64(v)
+		prevOut = x - prevIn + 0.99*prevOut
+		prevIn = x
+		out[i] = prevOut
+	}
+	return out
+}
+
+// correlation of two equally long signals after the drift is taken away, at
+// the best shift of up to 64 samples: the sinc resampler of the audio path
+// delays its output by some samples, the tap does not.
+func correlation(a, b []int16) float64 {
+	x, y := highpass(a), highpass(b)
+	best := -1.0
+	for lag := -64; lag <= 64; lag++ {
+		var xy, xx, yy float64
+		for i := 200; i < len(x)-200; i++ {
+			p, q := x[i], y[i+lag]
+			xy += p * q
+			xx += p * p
+			yy += q * q
+		}
+		if r := xy / math.Sqrt(xx*yy); r > best {
+			best = r
+		}
+	}
+	return best
+}
+
+// Each voice of the tap follows what the voice alone sounds like. With no
+// filter in the way (8580, nothing routed, a low volume against the soft
+// clipper), the solo render is the tap voice scaled and offset.
+func TestScopeVoiceFollowsTheSoloRender(t *testing.T) {
+	needChip(t)
+	f := threeVoiceTuneRoute(0x03, 0x00) // volume 3, no filter
+	const frames = 60
+	e := scopeEngine(t, f, Config{Model: Force8580})
 	e.Start(1)
-	if err := e.AttachScope(); err != nil {
-		t.Fatal(err)
-	}
-	var blocks [3][]int16
+	e.AttachScope()
+	var taps [3][]int16
 	for i := 0; i < frames; i++ {
-		if _, err := e.RunFrame(); err != nil {
-			t.Fatal(err)
-		}
+		e.RunFrame()
 		for v, b := range e.Scope().SIDs[0] {
-			blocks[v] = append(blocks[v], b...)
+			if i >= 20 {
+				taps[v] = append(taps[v], b...)
+			}
 		}
 	}
-	var energy [3]float64
 	for v := 0; v < 3; v++ {
-		solo := scopeEngine(t, f, Config{})
+		solo := scopeEngine(t, f, Config{Model: Force8580})
 		for j := 0; j < 3; j++ {
 			solo.SetVoiceMute(0, j, j != v)
 		}
 		solo.Start(1)
 		var ref []int16
 		for i := 0; i < frames; i++ {
-			out, err := solo.RunFrame()
-			if err != nil {
-				t.Fatal(err)
+			out, _ := solo.RunFrame()
+			if i >= 20 {
+				ref = append(ref, out...)
 			}
-			ref = append(ref, out...)
 		}
-		// The main chip makes one sample more or less per frame than a
-		// chip clocked in one piece would; both sides here are clocked
-		// the same way, so they are equal.
-		if len(blocks[v]) != len(ref) || hashOf(blocks[v]) != hashOf(ref) {
-			t.Errorf("voice %d: scope (%d samples) differs from the solo render (%d samples)", v, len(blocks[v]), len(ref))
+		if len(ref) != len(taps[v]) {
+			t.Fatalf("voice %d: %d solo samples, %d tap samples", v, len(ref), len(taps[v]))
 		}
-		for _, s := range blocks[v][4800:] {
-			energy[v] += float64(s) * float64(s)
+		if r := correlation(ref, taps[v]); r < 0.99 {
+			t.Errorf("voice %d: the tap correlates %.4f with the solo render", v, r)
 		}
-	}
-	for v, en := range energy {
-		if rms := math.Sqrt(en / float64(len(blocks[v])-4800)); rms < 300 {
-			t.Errorf("voice %d: RMS %.0f, expected a signal", v, rms)
+		if rms(taps[v]) < 100 {
+			t.Errorf("voice %d: RMS %.0f, expected a signal", v, rms(taps[v]))
 		}
 	}
 }
 
-// A scope attached in the middle of a song starts from the state of the main
-// chip: after the filters settle it agrees with a scope that was there from
-// the start.
-func TestScopeAttachedLateConverges(t *testing.T) {
-	needChip(t)
-	f := threeVoiceTune()
-	early := scopeEngine(t, f, Config{})
-	early.Start(1)
-	early.AttachScope()
-	late := scopeEngine(t, f, Config{})
-	late.Start(1)
-	var diff, sig [3]float64
-	for i := 0; i < 80; i++ {
-		if i == 20 {
-			if err := late.AttachScope(); err != nil {
-				t.Fatal(err)
-			}
-		}
-		early.RunFrame()
-		late.RunFrame()
-		if i < 20 {
-			continue
-		}
-		a, b := early.Scope(), late.Scope()
-		if settling := i+1 < 20+ScopeSettleFrames; b.Settling != settling || a.Settling {
-			t.Fatalf("frame %d: Settling is %v (early %v), want %v", i, b.Settling, a.Settling, settling)
-		}
-		if i < 20+ScopeSettleFrames+10 {
-			continue
-		}
-		for v := 0; v < 3; v++ {
-			x, y := a.SIDs[0][v], b.SIDs[0][v]
-			if len(x) != len(y) {
-				t.Fatalf("frame %d voice %d: %d and %d samples", i, v, len(x), len(y))
-			}
-			for k := range x {
-				d := float64(x[k]) - float64(y[k])
-				diff[v] += d * d
-				sig[v] += float64(x[k]) * float64(x[k])
-			}
-		}
-	}
-	// The filtered voice 0 is nearly silent; judge every voice against the
-	// loudest one.
-	loud := math.Max(sig[0], math.Max(sig[1], sig[2]))
-	for v := 0; v < 3; v++ {
-		if diff[v] > loud/10000 {
-			t.Errorf("voice %d: error energy %.3g against a signal of %.3g", v, diff[v], loud)
-		}
-	}
-}
-
-// The three voices of a chip are what the main chip mixes: with the filter
-// off and nothing else on, the sum of the solo voices is the mix (up to the
-// non-linear parts of the chip, so the sum is checked by correlation).
+// The voices of the tap add up to the mix when nothing is routed through the
+// filter (8580 is linear).
 func TestScopeVoicesAddUpToTheMix(t *testing.T) {
 	needChip(t)
-	// A low volume keeps the soft clipper of the output stage out of it.
-	e := scopeEngine(t, threeVoiceTuneVol(0x13), Config{Model: Force8580})
+	e := scopeEngine(t, threeVoiceTuneRoute(0x03, 0x00), Config{Model: Force8580})
 	e.Start(1)
 	e.AttachScope()
-	var mix, sum []float64
-	for i := 0; i < 60; i++ {
+	var mix, sum []int16
+	for i := 0; i < 80; i++ {
 		out, err := e.RunFrame()
 		if err != nil {
 			t.Fatal(err)
 		}
 		sc := e.Scope().SIDs[0]
-		n := len(out)
-		for k := 0; k < n; k++ {
-			s := 0.0
-			for v := 0; v < 3; v++ {
-				if k < len(sc[v]) {
-					s += float64(sc[v][k])
-				}
-			}
-			if i >= 30 { // after the start-up offsets of the idle voices are gone
-				mix = append(mix, float64(out[k]))
-				sum = append(sum, s)
+		if i >= 40 {
+			for k := range out {
+				mix = append(mix, out[k])
+				sum = append(sum, sc[0][k]+sc[1][k]+sc[2][k])
 			}
 		}
 	}
-	// Each chip has its own offset, so correlate what is left after the
-	// mean is taken away.
-	var mx, my float64
-	for i := range mix {
-		mx += mix[i]
-		my += sum[i]
+	if r := correlation(mix, sum); r < 0.99 {
+		t.Errorf("correlation of the mix with the sum of the voices is %.4f", r)
 	}
-	mx /= float64(len(mix))
-	my /= float64(len(mix))
-	var xy, xx, yy float64
-	for i := range mix {
-		a, b := mix[i]-mx, sum[i]-my
-		xy += a * b
-		xx += a * a
-		yy += b * b
+}
+
+// The tap follows the voice mute of the audio: a muted voice is silent.
+func TestScopeOfAMutedVoiceIsSilent(t *testing.T) {
+	needChip(t)
+	e := scopeEngine(t, threeVoiceTune(), Config{Model: Force8580})
+	e.SetVoiceMute(0, 1, true)
+	e.Start(1)
+	e.AttachScope()
+	var loud, quiet []int16
+	for i := 0; i < 20; i++ {
+		e.RunFrame()
+		sc := e.Scope().SIDs[0]
+		if i >= 5 {
+			loud = append(loud, sc[0]...)
+			quiet = append(quiet, sc[1]...)
+		}
 	}
-	if r := xy / math.Sqrt(xx*yy); r < 0.98 {
-		t.Errorf("correlation of the mix with the sum of the voices is %.3f", r)
+	if rms(quiet)*50 > rms(loud) {
+		t.Errorf("muted voice RMS %.0f, voice 1 RMS %.0f", rms(quiet), rms(loud))
 	}
 }
 
@@ -390,9 +402,6 @@ func TestPlayerScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFrames(t, p, out, 5)
-	if n := len(*chips); n != 1 {
-		t.Fatalf("%d chips while playing without a scope", n)
-	}
 	if f := p.Scope(); len(f.SIDs) != 0 {
 		t.Error("scope data with the scope off")
 	}
@@ -406,11 +415,11 @@ func TestPlayerScope(t *testing.T) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	if len(f.SIDs) != 1 || len((*chips)) != 4 {
-		t.Fatalf("scope %d SIDs, %d chips", len(f.SIDs), len(*chips))
+	if len(f.SIDs) != 1 || len(f.SIDs[0][2]) < 900 {
+		t.Fatalf("scope %d SIDs", len(f.SIDs))
 	}
-	if len(f.SIDs[0][2]) < 900 {
-		t.Errorf("%d samples in a block", len(f.SIDs[0][2]))
+	if len(*chips) != 1 {
+		t.Errorf("%d chips", len(*chips))
 	}
 	if err := p.ScopeErr(); err != nil {
 		t.Error(err)
@@ -424,17 +433,16 @@ func TestPlayerScope(t *testing.T) {
 	// Off while stopped: the request is applied at once.
 	p.SetScope(ScopeAll)
 	if !p.eng.ScopeAttached() {
-		t.Error("scope not attached on a stopped player")
+		t.Error("scope not on for a stopped player")
 	}
 	p.SetScope(0)
 	if p.eng.ScopeAttached() {
-		t.Error("scope not detached on a stopped player")
+		t.Error("scope not off for a stopped player")
 	}
 }
 
 func TestPlayerScopeFailureIsReported(t *testing.T) {
-	ff := &failingFactory{failAt: 2}
-	e := scopeEngine(t, threeVoiceTune(), Config{NewChip: ff.make})
+	e := scopeEngine(t, threeVoiceTune(), Config{NewChip: func(m Model) (Chip, error) { return &scopeFailChip{fakeChip{model: m}}, nil }})
 	out := newFakeOut()
 	p, err := NewPlayer(e, out)
 	if err != nil {
@@ -445,46 +453,6 @@ func TestPlayerScopeFailureIsReported(t *testing.T) {
 		t.Error("no error reported")
 	}
 	if p.eng.ScopeAttached() {
-		t.Error("attached")
-	}
-}
-
-func TestScopeMaskPicksTheSIDs(t *testing.T) {
-	f := threeVoiceTune()
-	f.version, f.second = 3, 0x42
-	factory, chips := fakeFactory()
-	e := scopeEngine(t, f, Config{NewChip: factory})
-	e.Start(1)
-	if err := e.SetScope(2); err != nil { // the second SID only
-		t.Fatal(err)
-	}
-	if len(*chips) != 2+3 || e.ScopeMask() != 2 {
-		t.Fatalf("%d chips, mask %b", len(*chips), e.ScopeMask())
-	}
-	runFrames(t, e, 2)
-	sc := e.Scope()
-	if len(sc.SIDs) != 2 || len(sc.SIDs[0][0]) != 0 || len(sc.SIDs[1][0]) < 900 {
-		t.Errorf("blocks: %d SIDs, %d and %d samples", len(sc.SIDs), len(sc.SIDs[0][0]), len(sc.SIDs[1][0]))
-	}
-	// Chip 0 now too; bits of SIDs the tune lacks are ignored.
-	if err := e.SetScope(0xFF); err != nil || e.ScopeMask() != 3 || len(*chips) != 2+6 {
-		t.Fatalf("mask %b, %d chips, err %v", e.ScopeMask(), len(*chips), err)
-	}
-	// Dropping SID 1 closes its chips and keeps the others.
-	if err := e.SetScope(1); err != nil || e.ScopeMask() != 1 {
-		t.Fatal(err)
-	}
-	closed := 0
-	for _, c := range (*chips)[2:] {
-		if c.closed {
-			closed++
-		}
-	}
-	if closed != 3 {
-		t.Errorf("%d scope chips closed, want 3", closed)
-	}
-	e.SetScope(0)
-	if e.ScopeAttached() {
-		t.Error("still attached")
+		t.Error("on")
 	}
 }

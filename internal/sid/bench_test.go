@@ -35,7 +35,7 @@ func BenchmarkEngineFrame(b *testing.B) {
 }
 
 // BenchmarkEngineFrameScope is BenchmarkEngineFrame with the oscilloscope
-// attached: the cost of the three extra chips per SID.
+// attached: the cost of the voice tap.
 func BenchmarkEngineFrameScope(b *testing.B) {
 	if !Available() {
 		b.Skip("built without cgo")

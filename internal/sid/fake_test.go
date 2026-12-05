@@ -1,7 +1,6 @@
 package sid
 
 import (
-	"errors"
 	"sync"
 )
 
@@ -29,6 +28,11 @@ type fakeChip struct {
 	closed  bool
 	resets  int
 	osc, en byte
+
+	scopeOn    bool
+	scopeBuf   [3][]int16
+	scopeSets  int // calls of SetScope
+	scopeTakes int // calls of ScopeTake
 }
 
 func newFake(m Model) (Chip, error) { return &fakeChip{model: m}, nil }
@@ -82,19 +86,37 @@ func (c *fakeChip) Clock(cycles int, dst []int16) ([]int16, error) {
 	c.frac -= float64(n)
 	for i := 0; i < n; i++ {
 		dst = append(dst, 0)
+		if c.scopeOn {
+			for v := 0; v < 3; v++ {
+				x := int16(100 * (v + 1))
+				if c.mute[v] {
+					x = 0
+				}
+				c.scopeBuf[v] = append(c.scopeBuf[v], x)
+			}
+		}
 	}
 	return dst, nil
 }
 func (c *fakeChip) Close() { c.closed = true }
 
-func (c *fakeChip) CopyStateFrom(src Chip) error {
-	s, ok := src.(*fakeChip)
-	if !ok {
-		return errors.New("fake: not a fake chip")
+// SetScope and ScopeTake: the fake tap makes one sample per voice per audio
+// sample, 100, 200 and 300, zero for a muted voice.
+func (c *fakeChip) SetScope(on bool) error {
+	c.scopeOn = on
+	c.scopeSets++
+	if !on {
+		c.scopeBuf = [3][]int16{}
 	}
-	c.regs, c.mute, c.frac = s.regs, s.mute, s.frac
-	c.cycle = s.cycle
 	return nil
+}
+
+func (c *fakeChip) ScopeTake(dst *[3][]int16) {
+	c.scopeTakes++
+	for v := range dst {
+		dst[v] = append(dst[v], c.scopeBuf[v]...)
+		c.scopeBuf[v] = c.scopeBuf[v][:0]
+	}
 }
 
 // writesTo returns the writes to a register.

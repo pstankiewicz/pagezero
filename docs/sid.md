@@ -171,27 +171,31 @@ and modulation commands, the utility jiffies, flag, aux, jiffy clock, voice 3 of
 
 ## Oscilloscope (`scope.go`)
 
-reSIDfp does not expose the voices, so a scope uses three more chips for each SID,
-each playing one voice (the other two muted with the voice mute mask, whose
-oscillators keep running). Every register write and clock step goes to them
-too, so scope chip v makes what voice v alone sounds like, through the filter, as
-a block of samples per frame (`Engine.Scope()`, `Player.Scope()`). They exist
-only while attached: `SetScope(mask)` (bit i is SID i) makes them, copying the
-state of the main chip with reSIDfp's own `saveState` and `restoreState`, so a
-scope can start in the middle of a song; detached, there are no chips and no work
-(a nil check per write). Seeking runs without them. The scope ignores the audio
-mutes.
+reSIDfp does not expose the voices, so the vendored copy has a small patch, the
+voice tap (`third_party/README.md`, `third_party/patches/`; GPL-2.0-or-later,
+listed in `THIRD_PARTY_NOTICES.md` as a modification). While the tap is on for a
+SID, the filter adds the three voice values it computes for every cycle anyway to
+running sums, and the chip stores their mean next to every audio sample it makes.
+So a scope block has exactly the length of the audio of the frame
+(`Engine.Scope()`, `Player.Scope()`; `SetScope(mask)`, bit i is SID i).
 
-- Cost: about five times a frame of one SID while a SID is shown (`BenchmarkEngineFrameScope`
-  against `BenchmarkEngineFrame`: 6.5 ms and 1.1 ms on a loaded M2). A three-SID tune with
-  all nine voices shown is about 15 times; show the SIDs that are on screen.
-- A scope attached after frame 0 starts with what the filter and the output
-  stage still hold of the other voices; it fades over about half a second
-  (`ScopeFrame.Settling` is true for 30 frames). A scope attached at frame 0 is exactly
-  the solo render.
-- reSIDfp leaves its parameter block uninitialised until a setter is called and
-  the saved state carries it; `pz_sid_create` sets it to the library's own
-  defaults so that restoring a state changes nothing for other chips.
+- **What it shows:** the voice as the mixer receives it (waveform times
+  envelope with the chip's DAC nonlinearities), **before the filter and the master
+  volume**, with the level of silence removed, at the sample rate of the engine. A
+  voice muted for the audio is silent in the scope too (the mute works on the
+  chip's registers).
+- **Exact at any time:** the tap reads the running chip; nothing is copied or
+  replayed. Switched on mid-song it gives the same samples as one that was on from
+  the start, except the first sample, which is a mean over part of its cycles.
+- **Cost:** detached, one pointer test per cycle inside the library and nothing
+  in the engine (no chips, no calls); the golden hashes did not change. Attached,
+  about 5 to 25 % more than a frame (`BenchmarkEngineFrameScope` against
+  `BenchmarkEngineFrame`, noisy on a loaded machine; the three-extra-chips design
+  this replaced cost six times a frame). Seeking runs with the tap off.
+- **Tests:** the audio hash is unchanged with the scope on; a late attach equals an
+  early one; each voice follows the solo render of that voice (correlation of 0.99
+  or better at the best shift of the resampler's delay, 8580 with no filter); the
+  voices sum to the mix; detached means no calls to the chip.
 
 ## Stereo (`stereo.go`)
 
@@ -242,9 +246,8 @@ thread, no hardware) or a fake `Output`. The real output is played only by
 
 ## Not done
 
-- Per-voice scope without the cost: a tap on the voice outputs inside reSIDfp
-  (pre-filter, nearly free, exact at any attach time) needs access to private
-  members of the library and a reimplementation of its clock loop; not done.
+- The scope shows the voices before the filter; the post-filter solo sound of one
+  voice is not available (it needed extra chips).
 - VIC: the DMA delay tricks (only the YSCROLL-write case is modelled), line 0's
   IRQ one cycle later, the 64-cycle 6567R56A, the display state and anything
   drawn; the sprite rule 7a (MxYE cleared in cycle 15). Badlines and sprite DMA
