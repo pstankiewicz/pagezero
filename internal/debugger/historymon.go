@@ -116,6 +116,23 @@ func (m *TextMonitor) ReadClock(ctx context.Context) (ClockReading, error) {
 	return r, err
 }
 
+// Sync reads the stopwatch if the connection is open and drops what VICE
+// wrote unasked (the stop banner); with no connection it does nothing. The
+// program must be stopped. It never opens the connection: opening one while
+// the program runs would be a read at the wrong time.
+func (m *TextMonitor) Sync(ctx context.Context) error {
+	m.mu.Lock()
+	open := m.conn != nil
+	m.mu.Unlock()
+	if !open {
+		return nil
+	}
+	return m.with(ctx, func(conn net.Conn) error {
+		_, err := stopwatchAt(conn)
+		return err
+	})
+}
+
 // ResetClock zeroes the stopwatch ("stopwatch reset") and returns what it
 // reads afterwards. The program must be stopped.
 func (m *TextMonitor) ResetClock(ctx context.Context) (uint64, error) {

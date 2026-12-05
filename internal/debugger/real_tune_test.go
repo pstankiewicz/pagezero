@@ -158,3 +158,29 @@ func TestRealProfileTuneTimeline(t *testing.T) {
 		t.Fatalf("player time %v cycles %.1f", ok, cycles)
 	}
 }
+
+// A profile and then a raster timeline capture in one session, then the
+// emulator must quit in time: the cleanup of startReal fails the test when
+// vice.Session.Stop had to kill VICE (ErrKilled). Before the text monitor was
+// synced in every hold, the last hold's unread stop banner made VICE ignore
+// the quit (see Session.syncText).
+func TestRealProfileThenTimelineQuitsCleanly(t *testing.T) {
+	e, _, p := startProfReal(t)
+	ctx := e.ctx()
+	e.must(e.dbg.ProfileStart(ctx))
+	time.Sleep(2 * time.Second)
+	_, err := e.dbg.ProfileCollect(ctx, true)
+	e.must(err)
+	if _, err := e.dbg.PrepareHistory(ctx, MinHistory); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	tl := profiler.NewTimeline(machine.C64.PAL)
+	src := profiler.NewInfoSource(p.info, nil)
+	for i := 0; i < 2; i++ {
+		hc, err := e.dbg.CaptureHistory(ctx, MinHistory)
+		e.must(err)
+		_, err = tl.Add(hc.Entries, hc.Stop, src)
+		e.must(err)
+	}
+}

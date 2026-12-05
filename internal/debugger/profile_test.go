@@ -80,6 +80,38 @@ func TestProfileStartAndCollect(t *testing.T) {
 	}
 }
 
+// A hold that does not use the text monitor still reads the stop banner that
+// VICE wrote to the open connection (a real VICE whose profiler was used does
+// not quit in time otherwise), and never opens a connection for it.
+func TestHoldSyncsAnOpenTextMonitor(t *testing.T) {
+	s, f, m := profSession(t)
+	ctx := ctxT(t, 10*time.Second)
+	if _, err := s.ReadMemory(ctx, BankCPU, 0x0314, 2); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the program runs", f.isRunning)
+	if m.conns != 0 || len(m.commands()) != 0 {
+		t.Fatalf("a connection was opened: %d, %v", m.conns, m.commands())
+	}
+	if err := s.ProfileStart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the program runs", f.isRunning)
+	m.mu.Lock()
+	m.cmds = nil
+	m.mu.Unlock()
+	if _, err := s.ReadMemory(ctx, BankCPU, 0x0314, 2); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the program runs", f.isRunning)
+	if got := m.commands(); len(got) != 1 || got[0] != "stopwatch" {
+		t.Fatalf("commands %v", got)
+	}
+	if m.conns != 1 {
+		t.Errorf("%d connections", m.conns)
+	}
+}
+
 func TestProfileWhileStoppedStaysStopped(t *testing.T) {
 	s, f, _ := profSession(t)
 	ctx := ctxT(t, 10*time.Second)

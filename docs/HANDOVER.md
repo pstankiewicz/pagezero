@@ -233,8 +233,11 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     1007 cycles each, 15.98 raster lines of player time), `internal/music`,
     `internal/ide`. The bench was not run on this branch (machine loaded by
     other agents); run `go run ./tools/bench -bin <stripped binary>` on a
-    quiet machine. A profile and a history capture in one VICE session made
-    VICE not quit in time at teardown, so the tune tests use one session each.
+    quiet machine. A profile followed by a timeline capture in one VICE session used to make
+    VICE ignore the quit (killed after the timeout): the stop banner that VICE
+    writes to the open text monitor connection stayed unread in the last
+    hold. Every hold now syncs an open text connection (`Session.syncText`,
+    `TextMonitor.Sync`); `TestRealProfileThenTimelineQuitsCleanly` covers it.
   - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
   - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
     SID keyboard).
