@@ -60,21 +60,27 @@ var probeFlights = map[string][]byte{
 func probeAbs(op byte, a uint16) []byte { return []byte{op, byte(a), byte(a >> 8)} }
 
 // probeProgram builds the PRG for the variants.
-func probeProgram(vs []probeVariant) (prg []byte, flights []uint16) {
+func probeProgram(vs []probeVariant, irq bool) (prg []byte, flights []uint16) {
 	nmiAt := uint16(probeNMI)
 	for pass := 0; pass < 2; pass++ {
-		prg, flights = probeBuild(vs, nmiAt)
+		prg, flights = probeBuild(vs, nmiAt, irq)
 		nmiAt = uint16(0x0801 + len(prg) - 2 - probeNMILen)
 	}
 	return prg, flights
 }
 
-func probeBuild(vs []probeVariant, nmiAt uint16) ([]byte, []uint16) {
+// In IRQ mode the chip under test is CIA 1 (the interrupt is taken through
+// $FFFE with the I flag clear) and the free-running timer is the one of CIA 2.
+func probeBuild(vs []probeVariant, nmiAt uint16, irq bool) ([]byte, []uint16) {
 	var flights []uint16
+	tc, fc, vec := uint16(0xDD00), uint16(0xDC00), uint16(0xFFFA)
+	if irq {
+		tc, fc, vec = 0xDC00, 0xDD00, 0xFFFE
+	}
 	// The NMI routine.
 	nmi := cat(
 		[]byte{0x85, 0xFB},             // STA $FB
-		probeAbs(0xAD, 0xDC04),         // LDA $DC04
+		probeAbs(0xAD, fc+4),           // LDA free timer
 		probeAbs(0x8D, probeCur+2),     // STA timer
 		[]byte{0x86, 0xFC},             // STX $FC
 		[]byte{0xBA},                   // TSX
@@ -83,7 +89,7 @@ func probeBuild(vs []probeVariant, nmiAt uint16) ([]byte, []uint16) {
 		probeAbs(0xBD, 0x0103),         // LDA $0103,X  (PCH)
 		probeAbs(0x8D, probeCur+1),     //
 		probeAbs(0xEE, probeCur+3),     // INC count
-		probeAbs(0xAD, 0xDD0D),         // acknowledge
+		probeAbs(0xAD, tc+0x0D),        // acknowledge
 		[]byte{0xA6, 0xFC, 0xA5, 0xFB}, // LDX $FC, LDA $FB
 		rti(),
 	)
@@ -100,25 +106,34 @@ func probeBuild(vs []probeVariant, nmiAt uint16) ([]byte, []uint16) {
 		// measurement. Without this a probe sometimes read 43 cycles more in
 		// VICE: the stall of one badline.
 		[]byte{0xA0, 40}, ldx(0), []byte{0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xF8},
-		lda(byte(nmiAt&0xFF)), sta(0xFFFA), lda(byte(nmiAt>>8)), sta(0xFFFB),
-		lda(0xFF), sta(0xDC04), sta(0xDC05),
-		lda(0x11), sta(0xDC0E), // CIA 1 timer A free running
+		lda(byte(nmiAt&0xFF)), sta(vec), lda(byte(nmiAt>>8)), sta(vec+1),
+		lda(0xFF), sta(fc+4), sta(fc+5),
+		lda(0x11), sta(fc+0x0E), // timer A of the other chip free running
 		ldx(0),
+		cli(),
 	)
 	for i, v := range vs {
 		code = cat(code,
 			lda(0), sta(probeCur), sta(probeCur+1), sta(probeCur+2), sta(probeCur+3), sta(probeCur+5),
-			lda(0x7F), sta(0xDD0D), ldaAbs(0xDD0D),
-			lda(v.latch), sta(0xDD04), lda(0), sta(0xDD05),
-			ldx(0x19), ldaAbs(0xDC04), sta(probeCur+5), lda(0x81),
-			stx(0xDD0E),
+			lda(0x7F), sta(tc+0x0D), ldaAbs(tc+0x0D),
+			lda(v.latch), sta(tc+4), lda(0), sta(tc+5),
+			ldx(0x19), ldaAbs(fc+4), sta(probeCur+5), lda(0x81),
+			stx(tc+0x0E),
 		)
 		for g := 0; g < v.gap; g++ {
 			code = cat(code, nop())
 		}
-		code = cat(code, sta(0xDD0D))
+		code = cat(code, sta(tc+0x0D))
 		flights = append(flights, uint16(0x0810+len(code)))
-		code = cat(code, probeFlights[v.flight])
+		fl := append([]byte(nil), probeFlights[v.flight]...)
+		if irq {
+			for k := range fl {
+				if fl[k] == 0xDD { // only ever the high byte of a CIA 2 address
+					fl[k] = 0xDC
+				}
+			}
+		}
+		code = cat(code, fl)
 		for k := 0; k < 12; k++ {
 			code = cat(code, nop())
 		}
@@ -223,14 +238,19 @@ func TestProbeModel(t *testing.T) {
 		t.Skip("PZ_PROBE_DUMP is not set")
 	}
 	vs := probeVariants()
-	prg, flights := probeProgram(vs)
+	prg, flights := probeProgram(vs, os.Getenv("PZ_PROBE_IRQ") != "")
 	m := modelProbe(t, prg, len(vs), true)
 	for i, pv := range vs {
 		t.Logf("latch %2d gap %d %-8s: model %s", pv.latch, pv.gap, pv.flight, probeText(m[6*i:6*i+6], flights[i]))
 	}
 }
 
-func TestVICECrossNMI(t *testing.T) {
+func TestVICECrossNMI(t *testing.T) { crossProbe(t, false) }
+
+// TestVICECrossIRQ is the same probe for the IRQ of CIA 1.
+func TestVICECrossIRQ(t *testing.T) { crossProbe(t, true) }
+
+func crossProbe(t *testing.T, irq bool) {
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
 		t.Skip("set PAGEZERO_VICE_TESTS=1 to compare with a real VICE")
 	}
@@ -252,7 +272,7 @@ func TestVICECrossNMI(t *testing.T) {
 		diff := 0
 		for from := 0; from < len(all); from += batch {
 			vs := all[from:min(from+batch, len(all))]
-			prg, flights := probeProgram(vs)
+			prg, flights := probeProgram(vs, irq)
 			m := modelProbe(t, prg, len(vs), pal)
 			v := viceProbe(t, cfg, prg, len(vs))
 			for i, pv := range vs {
@@ -260,7 +280,7 @@ func TestVICECrossNMI(t *testing.T) {
 				if a != b {
 					diff++
 					if diff <= 60 {
-						t.Errorf("pal=%v latch %d gap %d %s: model %s VICE %s", pal, pv.latch, pv.gap, pv.flight, a, b)
+						t.Errorf("irq=%v pal=%v latch %d gap %d %s: model %s VICE %s", irq, pal, pv.latch, pv.gap, pv.flight, a, b)
 					}
 				}
 				if os.Getenv("PZ_PROBE_DUMP") != "" {
@@ -268,7 +288,7 @@ func TestVICECrossNMI(t *testing.T) {
 				}
 			}
 		}
-		t.Logf("pal=%v: %d variants, %d differ", pal, len(all), diff)
+		t.Logf("irq=%v pal=%v: %d variants, %d differ", irq, pal, len(all), diff)
 	}
 }
 
