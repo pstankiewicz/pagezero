@@ -10,7 +10,8 @@ package m6502
 //
 // Not modelled: the exact cycle at which an interrupt line is sampled (it is
 // looked at between instructions, with the one-instruction delay of CLI, SEI
-// and PLP), bus conflicts with the VIC (badlines, sprite DMA), and the analog
+// and PLP), the VIC holding the bus (a Bus implementation can model that by
+// advancing Cycles inside Read, as internal/sid/vic.go does), and the analog
 // behaviour of the unstable opcodes (ANE and LXA use the usual $EE constant).
 
 // Bus is the memory the CPU sees. Read may have side effects (I/O); the CPU

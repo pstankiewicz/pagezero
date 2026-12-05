@@ -121,6 +121,9 @@ type c64 struct {
 
 	sids []*sidDev
 
+	// vs is the VIC-II bus timing: badlines and sprite DMA (vic.go).
+	vs vicState
+
 	// nmiLine is the last level of the CIA 2 interrupt line, for edge
 	// detection.
 	nmiLine bool
@@ -153,6 +156,7 @@ func (m *c64) reset() {
 	m.vicLast = m.cpu.Cycles
 	m.nmiLine = false
 	m.cpu.IRQ = false
+	m.vs.reset()
 	m.installKernal()
 }
 
@@ -220,6 +224,9 @@ func (m *c64) kernalVisible() bool { return m.bank()&2 != 0 }
 
 // Read implements m6502.Bus.
 func (m *c64) Read(addr uint16) byte {
+	if m.cpu.Cycles >= m.vs.watch {
+		m.vicBus(true)
+	}
 	switch {
 	case addr == 0:
 		return m.ddr
@@ -245,6 +252,9 @@ func (m *c64) Read(addr uint16) byte {
 
 // Write implements m6502.Bus. Writes under a ROM area go to the RAM.
 func (m *c64) Write(addr uint16, v byte) {
+	if m.cpu.Cycles >= m.vs.watch {
+		m.vicBus(false)
+	}
 	switch {
 	case addr == 0:
 		m.ddr = v
@@ -349,7 +359,10 @@ func (m *c64) sync() {
 
 // rasterLine returns the raster line at a cycle (frame 0 starts at cycle 0).
 func (m *c64) rasterLine(now uint64) int {
-	return int(now % m.frameCyc / m.cyclesLine)
+	if now == 0 {
+		return 0
+	}
+	return int((now - 1) % m.frameCyc / m.cyclesLine)
 }
 
 func (m *c64) rasterCompare() int {
@@ -417,5 +430,26 @@ func (m *c64) writeVIC(reg uint16, v byte) {
 	}
 	if reg < 0x2F {
 		m.vic[reg] = v
+	}
+	if reg == 0x11 {
+		m.vicD011Written()
+	}
+}
+
+// vicBus is the slow path of a bus access, taken when a VIC event is due or
+// a held span begins: the line events run, and a read that falls into a span
+// waits for its end (the CPU is held at its first read; writes go on).
+func (m *c64) vicBus(read bool) {
+	m.vicTick(m.cpu.Cycles)
+	if !read {
+		return
+	}
+	for {
+		end := m.vs.stallEnd(m.cpu.Cycles)
+		if end == m.cpu.Cycles {
+			return
+		}
+		m.cpu.Cycles = end
+		m.vicTick(end)
 	}
 }

@@ -406,6 +406,13 @@ func (e *Engine) Start(song int) error {
 	m.cia[0].cra = 0x01
 	m.cia[0].mask = ciaTA
 
+	if t.Format == FormatRSID {
+		// An RSID tune starts on a C64 that has just booted: the screen is
+		// on, so there are badlines (see vic.go) until the tune blanks it.
+		// A PSID tune is played on a machine with the VIC at rest.
+		m.vic[0x11], m.vic[0x16], m.vic[0x18] = 0x1B, 0xC8, 0x15
+		m.vic[0x20], m.vic[0x21] = 0x0E, 0x06
+	}
 	copy(m.ram[t.LoadAddr:], t.Data)
 	page, err := e.freePage()
 	if err != nil {
@@ -453,8 +460,7 @@ func (e *Engine) RunFrame() ([]int16, error) {
 			return nil, e.err
 		}
 		m.sync()
-		if cpu.PC == e.idle && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() {
-			e.skipIdle(end)
+		if cpu.PC == e.idle && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() && e.skipIdle(end) {
 			continue
 		}
 		cpu.Step()
@@ -474,8 +480,11 @@ func (e *Engine) RunFrame() ([]int16, error) {
 // skipIdle moves time forward while the CPU sits in the driver's idle loop,
 // to the next moment an interrupt can be taken or to the end of the frame.
 // The loop is one JMP of 3 cycles, so an interrupt is taken at the next
-// multiple of 3 cycles.
-func (e *Engine) skipIdle(end uint64) {
+// multiple of 3 cycles. It stops short of the moment the VIC may hold the bus,
+// so that the loop runs through it as the real one does (the stall shifts the
+// phase of the loop). It returns false when it cannot move time, and the
+// caller runs an instruction instead.
+func (e *Engine) skipIdle(end uint64) bool {
 	m := e.m
 	cpu := m.cpu
 	now := cpu.Cycles
@@ -493,13 +502,23 @@ func (e *Engine) skipIdle(end uint64) {
 	if n, ok := m.cia[1].nextIRQ(); ok && now+n < t {
 		t = now + n
 	}
-	if t < end {
-		t = now + (t-now+2)/3*3
+	// Whole passes of the loop, also at the end of the frame, so that the
+	// phase of the loop stays what running it would give.
+	t = now + (t-now+2)/3*3
+	// Stop before the VIC takes the bus: rounded down to the loop's
+	// 3-cycle step, so that no read of a skipped pass is in a held span.
+	if stall := m.vicNextStall(now); stall < t {
+		// The skipped passes read in cycles now+1 .. t: all before stall.
+		if stall < now+4 {
+			return false
+		}
+		t = now + (stall-1-now)/3*3
 	}
 	if t <= now {
 		t = now + 1
 	}
 	cpu.Cycles = t
+	return true
 }
 
 // drain mixes the samples the chips made since the last frame into one
