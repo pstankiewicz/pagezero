@@ -207,6 +207,22 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_not_c_source", args), true
 	case "bld_include_dir":
 		return s.tr.TF("bld_include_dir", args), true
+	case "prj_music_many":
+		return s.tr.TF("prj_music_many", args), true
+	case "prj_music_name":
+		return s.tr.TF("prj_music_name", args), true
+	case "prj_music_dup":
+		return s.tr.TF("prj_music_dup", args), true
+	case "prj_music_file":
+		return s.tr.TF("prj_music_file", args), true
+	case "prj_music_tracker":
+		return s.tr.TF("prj_music_tracker", args), true
+	case "prj_music_song":
+		return s.tr.T("prj_music_song"), true
+	case "prj_music_song_ext":
+		return s.tr.TF("prj_music_song_ext", args), true
+	case "prj_music_no_song":
+		return s.tr.T("prj_music_no_song"), true
 	}
 	return "", false
 }
@@ -280,6 +296,14 @@ var prjKeys = []string{
 	"prj_disk_target_required",
 	"prj_disk_self",
 	"prj_disk_type",
+	"prj_music_many",
+	"prj_music_name",
+	"prj_music_dup",
+	"prj_music_file",
+	"prj_music_tracker",
+	"prj_music_song",
+	"prj_music_song_ext",
+	"prj_music_no_song",
 	"disk_tracks",
 	"disk_name_empty",
 	"disk_name_long",

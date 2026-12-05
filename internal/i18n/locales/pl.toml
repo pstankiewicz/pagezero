@@ -1090,3 +1090,12 @@ sid_err_no_chip = "Ta wersja PageZero nie ma emulacji SID (zbudowana bez cgo)."
 # Muzyka: mapa pamięci
 memmap_tune_routines = "init ${{.Init}}, play ${{.Play}}"
 memmap_tune_noplay = "init ${{.Init}}, brak procedury play"
+
+prj_music_many = "Za dużo wpisów [[music]] (limit {{.Value}})."
+prj_music_name = "Nieprawidłowa nazwa utworu {{.Value}}."
+prj_music_dup = "Utwór lub nazwa {{.Value}} występuje dwa razy."
+prj_music_file = "Utwór musi być plikiem .sid wewnątrz projektu {{.Value}}"
+prj_music_tracker = "Plik utworu wymaga znanego trackera (goattracker, sidwizard, cheesecutter) {{.Value}}"
+prj_music_song = "Plik utworu trackera i plik .sid to ten sam plik."
+prj_music_song_ext = "Plik utworu tego trackera kończy się na {{.Value}}."
+prj_music_no_song = "Tracker wymaga pliku utworu, który edytuje."
