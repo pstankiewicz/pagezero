@@ -220,28 +220,30 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		return
 	}
 	// Column headers; a click sorts.
+	// The numbers are right aligned: end is the column after the last character.
 	heads := []struct {
-		col  int
-		text string
-		sort profSort
-	}{{0, s.tr.T("prof_head_name"), sortName}, {26, s.tr.T("prof_head_cycles"), sortCycles}, {38, s.tr.T("prof_head_pct"), sortCycles},
-		{46, s.tr.T("prof_head_calls"), sortCalls}, {55, s.tr.T("prof_head_where"), sortAddr}}
+		col, end int // end 0: left aligned, starting at col
+		text     string
+		sort     profSort
+		arrow    bool
+	}{{0, 0, s.tr.T("prof_head_name"), sortName, true}, {27, 37, s.tr.T("prof_head_cycles"), sortCycles, true}, {38, 45, s.tr.T("prof_head_pct"), sortCycles, false},
+		{46, 55, s.tr.T("prof_head_calls"), sortCalls, true}, {57, 0, s.tr.T("prof_head_where"), sortAddr, true}}
 	for _, h := range heads {
 		t := h.text
-		if h.sort == d.profSort && h.col != 38 {
+		if h.sort == d.profSort && h.arrow {
 			if d.profDesc {
 				t += " v"
 			} else {
 				t += " ^"
 			}
 		}
-		pp.cols(0, 1, h.col, t, colAccent)
-		w := 9
-		if h.col == 0 || h.col == 55 {
-			w = 25
+		from, to := h.col, h.col+max(len([]rune(t)), 10)
+		if h.end > 0 {
+			from, to = h.end-len([]rune(t)), h.end
 		}
+		pp.cols(0, 1, from, t, colAccent)
 		sc := h.sort
-		pp.zone(image.Rect(h.col*d.cw, d.rowH, (h.col+w)*d.cw, 2*d.rowH), func() { d.sortBy(sc) })
+		pp.zone(image.Rect(from*d.cw, d.rowH, to*d.cw, 2*d.rowH), func() { d.sortBy(sc) })
 	}
 	rows := sortedHot(a.Hot, d.profSort, d.profDesc)
 	visible := dockRows - 2
@@ -260,13 +262,14 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			nc = colDim
 		}
 		pp.cols(0, row, 0, clipRunes(name, 25), nc)
-		pp.cols(0, row, 26, strconv.FormatUint(h.Cycles, 10), colText)
-		pp.cols(0, row, 38, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", colText)
+		right := func(end int, t string, c color.NRGBA) { pp.cols(0, row, end-len(t), t, c) }
+		right(37, strconv.FormatUint(h.Cycles, 10), colText)
+		right(45, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", colText)
 		if h.Project {
-			pp.cols(0, row, 46, strconv.FormatUint(h.Calls, 10), colDim)
+			right(55, strconv.FormatUint(h.Calls, 10), colDim)
 		}
 		if h.HasLine {
-			pp.cols(0, row, 55, h.File+":"+strconv.Itoa(h.Line), colDim)
+			pp.cols(0, row, 57, h.File+":"+strconv.Itoa(h.Line), colDim)
 		}
 		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
 		if h.HasLine {
@@ -430,10 +433,10 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		pp.fill(image.Rect(x0, row*d.rowH+3, x0+d.cw, (row+1)*d.rowH-3), routineColor(st.Routine, st.Index))
 		pp.cols(0, row, 3, clipRunes(st.Name, 24), colText)
 		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), colText)
-		pp.cols(0, row, 42, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), colDim)
-		pp.cols(0, row, 58, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), colDim)
+		pp.cols(0, row, 44, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), colDim)
+		pp.cols(0, row, 62, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), colDim)
 		if st.HasLine {
-			pp.cols(0, row, 68, st.File+":"+strconv.Itoa(st.Line), colDim)
+			pp.cols(0, row, 72, st.File+":"+strconv.Itoa(st.Line), colDim)
 		}
 		rt := st.Routine
 		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showRoutine(rt) })

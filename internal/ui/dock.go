@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"strings"
 	"sync"
 
 	"gioui.org/f32"
@@ -183,7 +184,7 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 
 // cols draws s at character column col of row y.
 func (p *dockPainter) cols(x0, row, col int, s string, c color.NRGBA) {
-	p.text(x0+col*p.d.cw, row*p.d.rowH, (len(s)+1)*p.d.cw, s, c)
+	p.text(x0+col*p.d.cw, row*p.d.rowH, (len([]rune(s))+2)*p.d.cw, s, c)
 }
 
 // zone makes the rectangle clickable.
@@ -202,14 +203,14 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 	}
 	d.metric = gtx.Metric
 	d.rowH = gtx.Dp(18)
-	lb := material.Label(th, size, "MMMMMMMMMM")
+	lb := material.Label(th, size, strings.Repeat("M", 100))
 	lb.Font = view.MonoFont
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	m := op.Record(gtx.Ops)
 	dims := lb.Layout(g)
 	m.Stop()
-	d.cw = max(dims.Size.X/10, 1)
+	d.cw = max((dims.Size.X+50)/100, 1) // 100 glyphs: the width of one is known to a hundredth of a pixel
 }
 
 // handle processes the pointer input of the last frame.
