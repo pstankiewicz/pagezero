@@ -70,14 +70,12 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	k := s.sidKeyboard()
 	cw, rh := u.cw, u.rowH
 
-	p.at(0, 0, 0, s.tr.T("sid_kbd_help"), colDim)
-
 	// The two rows of keys: the upper row is an octave above the lower one.
 	held := map[int]bool{}
 	for _, m := range k.Held() {
 		held[m] = true
 	}
-	keyW := 3 * cw
+	keyW := 4 * cw
 	for row, keys := range [][17]string{sidregs.PianoUpper, sidregs.PianoLower} {
 		y := (1 + 3*row) * rh
 		for i, kn := range keys {
@@ -142,7 +140,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	p.button("wsync", x, y, "SYNC", in.Sync, set(func(n *sidplay.Instrument) { n.Sync = !n.Sync }))
 
 	// The sliders of the voice at the left, of the filter at the right.
-	bw := 25 * cw
+	bw := 33 * cw
 	bar := func(id string, col, row int, label string, val, lo, hi int, apply func(*sidplay.Instrument, int)) {
 		r := image.Rect(col*cw, row*rh+2, col*cw+bw, (row+1)*rh-1)
 		p.bar(id, r, fmt.Sprintf("%s %d", label, val), val, lo, hi, func(v int) {
@@ -157,7 +155,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	bar("sus", 0, 12, s.tr.T("sid_kbd_sustain"), int(in.Sustain), 0, 15, func(n *sidplay.Instrument, v int) { n.Sustain = byte(v) })
 	bar("rel", 0, 13, s.tr.T("sid_kbd_release"), int(in.Release), 0, 15, func(n *sidplay.Instrument, v int) { n.Release = byte(v) })
 
-	fx := 27 * cw
+	fx := 35 * cw
 	y = 9 * rh
 	x = fx
 	x = p.button("filt", x, y, s.tr.T("sid_filter"), in.Filter, set(func(n *sidplay.Instrument) { n.Filter = !n.Filter }))
@@ -192,11 +190,16 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	case k.Active():
 		status = s.tr.T("sid_kbd_paused")
 	}
-	p.at(0, 15, 0, status+"   "+strings.Join(names, " "), colText)
+	p.text(0, 0, 70*cw, status+"   "+strings.Join(names, " "), colText)
+	for i, l := range wrapText(s.tr.T("sid_kbd_help"), 68) {
+		if i < 2 {
+			p.text(0, (15+i)*rh, 72*cw, l, colDim)
+		}
+	}
 
 	// The registers: decoded, and what was written last.
-	rx := 54 * cw
-	if area.Dx()-rx < 30*cw {
+	rx := 72 * cw
+	if area.Dx()-rx < (sidRegCols+1)*cw {
 		return
 	}
 	snap := k.Snapshot()

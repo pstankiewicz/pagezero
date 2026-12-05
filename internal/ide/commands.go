@@ -43,7 +43,7 @@ const (
 	CmdSIDStop      Command = "sid.stop"
 	CmdSIDHVSC      Command = "sid.hvsc"
 	CmdSIDKeyboard  Command = "sid.keyboard"
-	CmdPrevProblem     Command = "problems.prev"
+	CmdPrevProblem  Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the

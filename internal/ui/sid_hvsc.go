@@ -388,7 +388,7 @@ func (s *state) hvscDetail(cols int) []string {
 					if ls, ok := h.lens.LookupTune(data, t); ok {
 						var parts []string
 						for n, l := range ls {
-							parts = append(parts, fmt.Sprintf("%d:%s", n+1, fmtDur(l)))
+							parts = append(parts, fmt.Sprintf("#%d %s", n+1, fmtDur(l)))
 							if n >= 11 {
 								parts = append(parts, "…")
 								break
@@ -430,7 +430,7 @@ func (s *state) sidHVSCTab(p *sidPainter, area image.Rectangle) {
 	switch h.state {
 	case hvscNoPath, hvscIdle:
 		p.at(0, 0, 0, s.tr.T("sid_hv_no_path"), colText)
-		for i, l := range wrapText(s.tr.T("sid_hv_no_path_help"), max(W/cw-2, 20)) {
+		for i, l := range wrapText(s.tr.T("sid_hv_no_path_help"), max(W/cw-6, 20)) {
 			p.at(0, 2+i, 0, l, colDim)
 		}
 		p.button("choose", 0, 7*rh, s.tr.T("sid_hv_choose"), false, s.hvscChoose)

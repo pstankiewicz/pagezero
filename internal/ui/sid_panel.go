@@ -170,8 +170,8 @@ func (s *state) sidSession() *sidplay.Session {
 func (s *state) sidDeps() sidplay.Deps {
 	return sidplay.Deps{
 		NewOutput: s.sid.newOutput,
-		LoadROMs: s.ctl.BASICROMs,
-		Lengths:  func(file []byte, t *sid.Tune) ([]time.Duration, bool) { return s.sid.hv.lens.LookupTune(file, t) },
+		LoadROMs:  s.ctl.BASICROMs,
+		Lengths:   func(file []byte, t *sid.Tune) ([]time.Duration, bool) { return s.sid.hv.lens.LookupTune(file, t) },
 	}
 }
 
@@ -301,14 +301,16 @@ func (u *sidUI) measure(gtx layout.Context, th *material.Theme) {
 	}
 	u.metric = gtx.Metric
 	u.rowH = gtx.Dp(18)
-	lb := material.Label(th, 12, "MMMMMMMMMM")
+	// The width of a character, rounded up: a text is given a box of its
+	// length in characters and must not be cut short.
+	lb := material.Label(th, 12, strings.Repeat("M", 40))
 	lb.Font = view.MonoFont
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	m := op.Record(gtx.Ops)
 	dims := lb.Layout(g)
 	m.Stop()
-	u.cw = max(dims.Size.X/10, 1)
+	u.cw = max((dims.Size.X+39)/40, 1)
 }
 
 // sidPainter draws the panel on a grid of characters and collects the controls.
@@ -334,7 +336,7 @@ func (p *sidPainter) text(x, y, w int, s string, c color.NRGBA) {
 
 // at draws s at column col of row row.
 func (p *sidPainter) at(x0, row, col int, s string, c color.NRGBA) {
-	p.text(x0+col*p.u.cw, row*p.u.rowH, (utf8.RuneCountInString(s)+1)*p.u.cw, s, c)
+	p.text(x0+col*p.u.cw, row*p.u.rowH, (utf8.RuneCountInString(s)+3)*p.u.cw, s, c)
 }
 
 func (p *sidPainter) fill(r image.Rectangle, c color.NRGBA) {

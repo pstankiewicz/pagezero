@@ -521,7 +521,7 @@ func TestSIDHVSCIndexSearchAndPlay(t *testing.T) {
 	h.detailFor = -1
 	r.frame()
 	detail := strings.Join(r.s.hvscDetail(60), "\n")
-	for _, want := range []string{"Commando", "Rob Hubbard", "Synthetic comment", "#2 TITLE: Second tune", "1:1:30", "2:0:20"} {
+	for _, want := range []string{"Commando", "Rob Hubbard", "Synthetic comment", "#2 TITLE: Second tune", "#1 1:30", "#2 0:20"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("detail lacks %q:\n%s", want, detail)
 		}

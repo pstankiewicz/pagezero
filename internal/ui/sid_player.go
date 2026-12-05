@@ -31,6 +31,15 @@ func fmtDur(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
 }
 
+// fmtDurTenths is a time as m:ss.t.
+func fmtDurTenths(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	t := int(d / (100 * time.Millisecond))
+	return fmt.Sprintf("%d:%02d.%d", t/600, t/10%60, t%10)
+}
+
 func (s *state) sidClockName(pal bool) string {
 	if pal {
 		return s.tr.T("sid_clock_pal")
@@ -193,13 +202,13 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	x = p.button("loopB", x, y, s.tr.T("sid_loop_b"), false, func() { s.sidLoopMark(false) })
 	x = p.button("loop", x, y, s.tr.T("sid_loop"), on, func() { s.sidLoopToggle() })
 	if to > from {
-		p.text(x, y, left-x, fmtDur(from)+" - "+fmtDur(to), colText)
+		p.text(x, y, left-x, fmtDurTenths(from)+" - "+fmtDurTenths(to), colText)
 	}
 
 	// PAL, NTSC and the SID model.
 	y = 12 * rh
-	p.text(0, y, 8*cw, s.tr.T("sid_clock"), colDim)
-	x = 8 * cw
+	p.text(0, y, 10*cw, s.tr.T("sid_clock"), colDim)
+	x = 10 * cw
 	for _, o := range []struct {
 		id, label string
 		v         sid.VideoStandard
@@ -208,8 +217,8 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 		x = p.button(o.id, x, y, o.label, sess.Video == v, func() { s.sidErr(sess.SetVideo(v)) })
 	}
 	y = 13 * rh
-	p.text(0, y, 8*cw, s.tr.T("sid_model"), colDim)
-	x = 8 * cw
+	p.text(0, y, 10*cw, s.tr.T("sid_model"), colDim)
+	x = 10 * cw
 	for _, o := range []struct {
 		id, label string
 		m         sid.ModelChoice
@@ -245,8 +254,8 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	p.text(x, y, left-x, s.tr.T("sid_mute_hint"), colDim)
 
 	y = 15 * rh
-	p.text(0, y, 8*cw, s.tr.T("sid_pan"), colDim)
-	x = 8 * cw
+	p.text(0, y, 10*cw, s.tr.T("sid_pan"), colDim)
+	x = 10 * cw
 	for _, o := range []struct {
 		id, label string
 		pan       sid.Pan
@@ -331,8 +340,13 @@ func (p *sidPainter) ctlAdjust(id string, adj func(dir int, big bool)) {
 	}
 }
 
+// shortPath is the last two elements of a path (the folder and the file), cut
+// from the left to fit cols characters.
 func shortPath(p string, cols int) string {
 	p = filepath.ToSlash(p)
+	if parts := strings.Split(p, "/"); len(parts) > 2 {
+		p = strings.Join(parts[len(parts)-2:], "/")
+	}
 	if r := []rune(p); len(r) > cols {
 		return "…" + string(r[len(r)-cols+1:])
 	}
@@ -448,7 +462,7 @@ func (s *state) sidDrawRegs(p *sidPainter, x0, y0 int, regs [32]byte, osc3, env3
 			vc.Attack, vc.Decay, vc.Sustain, vc.Release, sidregs.AttackMs(vc.Attack), sidregs.DecayMs(vc.Release))
 		p.text(x0, y0+row*rh, width, line, colDim)
 		if muted != nil && muted(v) {
-			p.text(x0+(sidRegCols-8)*u.cw, y0+(row-1)*rh, 8*u.cw, s.tr.T("sid_muted"), colError)
+			p.text(x0+38*u.cw, y0+row*rh, 12*u.cw, s.tr.T("sid_muted"), colError)
 		}
 		row++
 	}
