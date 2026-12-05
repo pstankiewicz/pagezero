@@ -94,7 +94,7 @@ func (p Prog8) Build(ctx context.Context, req Request) (*Listing, error) {
 		return l, nil
 	}
 
-	b := newBuilder(w, files.Dir, nil)
+	b := newBuilder(w, filepath.Dir(src), nil)
 	if asm, list := readCapped(b, files.Asm), readCapped(b, files.List); asm != nil && list != nil {
 		b.ParseProg8(asm, list)
 	}

@@ -131,7 +131,10 @@ func PlanProg8(r Prog8Request, t Prog8Tools) (Plan, Prog8Files, error) {
 	}
 	args = append(args, "-target", "c64", "-out", f.Dir, "-asmlist")
 	args = append(args, r.Args...)
-	args = append(args, r.Source)
+	// The base name: prog8c writes source paths relative to its working
+	// directory (srcDir), and a path it relativises itself is wrong when a
+	// folder is reached through a symbolic link (macOS /var).
+	args = append(args, filepath.Base(r.Source))
 	sep := string(os.PathListSeparator)
 	env := []string{"PATH=" + filepath.Dir(t.Tass64) + sep + os.Getenv("PATH")}
 	srcDir := filepath.Dir(r.Source)

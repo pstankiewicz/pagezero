@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Prog8 line mapping.
@@ -20,6 +21,10 @@ import (
 // line, so the two files together give the addresses of each .p8 line.
 
 const prog8Marker = "; source: "
+
+// prog8Library starts the source names of prog8c's built-in library modules
+// ("library:/prog8lib/c64/syslib.p8"), which are not files of the project.
+const prog8Library = "library:"
 
 // Prog8Map is the table of "; source:" comments of one generated assembly
 // file: which .p8 line each assembly line belongs to.
@@ -113,7 +118,8 @@ func (m *Prog8Map) At(asmLine int) (file string, line int, ok bool) {
 // range of every .p8 line to the Builder. Only code is mapped: data bytes
 // (variables, strings) would be wrongly given to the last source line before
 // them. Code before the first source comment (the BASIC stub, the entry
-// point) and code of files outside the project is not mapped.
+// point), code of prog8c's library modules ("library:/...") and code of
+// files outside the project is not mapped.
 func (b *Builder) ParseProg8(asm, listing []byte) {
 	m := ParseProg8Asm(asm)
 	if m.Len() == 0 {
@@ -152,7 +158,7 @@ func (b *Builder) ParseProg8(asm, listing []byte) {
 			return true
 		}
 		file, pl, ok := m.At(ln)
-		if !ok {
+		if !ok || strings.HasPrefix(file, prog8Library) {
 			return true
 		}
 		if p >= 0 && file == prevFile && pl == prevLine && b.ents[p].end == addr {
