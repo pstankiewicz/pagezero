@@ -92,8 +92,12 @@ type sidUI struct {
 	size     image.Point
 	// scopeOn says the last frame drew a scope, so the player runs the tap.
 	scopeOn bool
-	// frames counts the frames the panel asked for, for tests.
+	// frames counts the frames the panel asked for and nextAt is the time of
+	// the last request (zero when none is pending); for tests.
 	frames int
+	nextAt time.Time
+	// newOutput replaces the audio device; tests set it.
+	newOutput func(rate, channels int) (sidplay.Output, error)
 
 	hv hvscUI
 	kb kbdUI
@@ -165,6 +169,7 @@ func (s *state) sidSession() *sidplay.Session {
 
 func (s *state) sidDeps() sidplay.Deps {
 	return sidplay.Deps{
+		NewOutput: s.sid.newOutput,
 		LoadROMs: s.ctl.BASICROMs,
 		Lengths:  func(file []byte, t *sid.Tune) ([]time.Duration, bool) { return s.sid.hv.lens.LookupTune(file, t) },
 	}
@@ -275,13 +280,15 @@ func (s *state) sidFrame(gtx layout.Context) {
 			u.note = sid.ErrorText(s.tr, u.kbd.Err())
 		}
 	}
+	u.nextAt = time.Time{}
 	if playing {
 		every := sidHiddenEvery
 		if u.visible {
 			every = sidFrameEvery
 		}
 		u.frames++
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(every)})
+		u.nextAt = gtx.Now.Add(every)
+		gtx.Execute(op.InvalidateCmd{At: u.nextAt})
 	}
 	u.scopeOn = false
 }
@@ -379,7 +386,7 @@ func (p *sidPainter) bar(id string, r image.Rectangle, label string, val, lo, hi
 		id: id, r: r,
 		drag: func(x, w int) {
 			if w > 0 {
-				set(lo + (hi-lo)*min(max(x, 0), w)/w)
+				set(lo + ((hi-lo)*min(max(x, 0), w)+w/2)/w)
 			}
 		},
 		adj: func(dir int, big bool) {
