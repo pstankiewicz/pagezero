@@ -111,3 +111,33 @@ func TestV2HelpPolishAndEnglish(t *testing.T) {
 	l, _ := i18n.New("pl")
 	contains(t, hoverOf(t, For("basic", Env{Tr: l.TF}), buf(bas), at(bas, "poke", 0)), "zapisuje bajt")
 }
+
+// Every control code that has help has it in both languages, and the English
+// text is the one of basic.ControlHelp.
+func TestControlCodesHaveHelp(t *testing.T) {
+	for _, tag := range []string{"en", "pl"} {
+		l, err := i18n.New(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &basicProv{env: Env{Tr: l.TF}}
+		n := 0
+		for code := 0; code < 256; code++ {
+			want := basic.ControlHelp(byte(code))
+			if want == "" {
+				continue
+			}
+			n++
+			got := p.ctlHelp(byte(code))
+			if got == "" || tag == "en" && got != want {
+				t.Errorf("%s: code $%02x: %q, want %q", tag, code, got, want)
+			}
+		}
+		if n < 30 {
+			t.Errorf("only %d codes have help", n)
+		}
+	}
+	l, _ := i18n.New("pl")
+	md := hoverOf(t, For("basic", Env{Tr: l.TF}), buf(bas), at(bas, "{clr}", 1))
+	contains(t, md, "Czyść ekran")
+}

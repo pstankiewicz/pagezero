@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/sbasic"
@@ -204,8 +206,8 @@ func (p *basicProv) keywordMarkdown(d *basic.Dialect, token int, written string)
 
 func (p *basicProv) controlMarkdown(written string, code byte) string {
 	md := p.env.TF("lang_hover_petscii", map[string]any{"Written": written, "Hex": hex2(int(code)), "Dec": int(code)})
-	if h := basic.ControlHelp(code); h != "" {
-		md += "\n\n" + strings.ToUpper(h[:1]) + h[1:]
+	if h := p.ctlHelp(code); h != "" {
+		md += "\n\n" + upperFirst(h)
 	}
 	if c, ok := basic.TextColour(code); ok {
 		md += "\n\n" + p.env.TF("lang_hover_text_colour", map[string]any{"N": c, "Name": colourName(c)})
@@ -447,7 +449,7 @@ func (p *basicProv) controlItems() []Item {
 		if n, ok := basic.ControlName(c.Code); !ok || n != c.Name {
 			continue // the canonical name of each code
 		}
-		help := basic.ControlHelp(c.Code)
+		help := p.ctlHelp(c.Code)
 		it := Item{Label: c.Name, Detail: strings.TrimSpace("$" + hex2(int(c.Code)) + " " + help), Insert: c.Name + "}"}
 		if help != "" {
 			withHelp = append(withHelp, it)
@@ -662,4 +664,23 @@ func (p *basicProv) v2Help(word string) string {
 		return ""
 	}
 	return h
+}
+
+// ctlHelp is the help text of a control code ("clear screen"), in the
+// window's language; "" when the code has none.
+func (p *basicProv) ctlHelp(code byte) string {
+	if basic.ControlHelp(code) == "" {
+		return ""
+	}
+	id := strings.ToLower("basic_ctl_" + hex2(int(code)))
+	h := p.env.TF(id, nil)
+	if h == id {
+		return ""
+	}
+	return h
+}
+
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }

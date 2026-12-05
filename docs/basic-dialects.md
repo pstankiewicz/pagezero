@@ -85,8 +85,8 @@ for a Simons' BASIC or TSB word used as a command (`HIRES 0,1`).
 The help of the BASIC V2 keywords is localized the same way (messages
 `basic_v2_<keyword>`, with `input#`, `str$`, `tab(` and the operators spelled
 `input_hash`, `str_dollar`, `tab_paren`, `plus` ...); `basic.Describe` keeps the English
-text, and a test checks that the two agree. The control code help is still
-English only.
+text, and a test checks that the two agree. The help of the control codes
+(`{clr}`) is localized too (`basic_ctl_<hex code>`), with the same kind of test.
 
 The help texts of the dialect words are written from these sources (fetched for reading only, nothing
 is copied into the repository beyond short paraphrases of what each word does):
