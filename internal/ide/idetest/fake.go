@@ -87,8 +87,8 @@ func (s *Session) StopAt(pc uint16, reason debugger.Reason, file string, line in
 	s.regs.PC = pc
 	st := &debugger.Stop{Seq: s.seq, Reason: reason, PC: pc, Registers: s.regs, File: file, Line: line, HasLine: file != ""}
 	s.last, s.state = st, debugger.Stopped
+	s.sendLocked(debugger.Event{Kind: debugger.EventStopped, State: debugger.Stopped, Stop: st})
 	s.mu.Unlock()
-	s.events <- debugger.Event{Kind: debugger.EventStopped, State: debugger.Stopped, Stop: st}
 }
 
 // StopCycles makes the program stop at pc with a cycle count: cycles is the
@@ -102,8 +102,8 @@ func (s *Session) StopCycles(pc uint16, cycles, since uint64) {
 		Cycles: cycles, HasCycles: true, CyclesSince: since, HasSince: since != 0,
 	}
 	s.last, s.state = st, debugger.Stopped
+	s.sendLocked(debugger.Event{Kind: debugger.EventStopped, State: debugger.Stopped, Stop: st})
 	s.mu.Unlock()
-	s.events <- debugger.Event{Kind: debugger.EventStopped, State: debugger.Stopped, Stop: st}
 }
 
 // SetRegs sets the registers served at the next stop.
@@ -116,8 +116,22 @@ func (s *Session) SetRegs(r debugger.Registers) {
 func (s *Session) resume() {
 	s.mu.Lock()
 	s.state = debugger.Running
+	s.sendLocked(debugger.Event{Kind: debugger.EventResumed, State: debugger.Running})
 	s.mu.Unlock()
-	s.events <- debugger.Event{Kind: debugger.EventResumed, State: debugger.Running}
+}
+
+// sendLocked queues an event in the order of the state changes. The caller
+// holds s.mu, which Close also takes, so an event is never sent on the closed
+// channel; after Close it is dropped. The channel is large enough that a
+// test cannot fill it, and a full one drops rather than block with the lock.
+func (s *Session) sendLocked(ev debugger.Event) {
+	if s.closed {
+		return
+	}
+	select {
+	case s.events <- ev:
+	default:
+	}
 }
 
 // Events implements ide.DebugSession.
