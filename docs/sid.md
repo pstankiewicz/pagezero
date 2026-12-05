@@ -115,12 +115,19 @@ x64sc (PAL and NTSC agree):
   at cycle k cancels edges with `e >= k + 1`. This is why a tune that does
   `BIT $DD0D` right after enabling a latch-4 timer still gets its NMI (and a
   latch-5 timer does not).
-- The CIA 1 IRQ path still decides at instruction start (`irq()`); it is not
-  cycle exact.
+- The CIA 1 IRQ follows the same rule (`irq()` at the boundary b needs
+  `b >= e + 2`), with two differences found in VICE: a read or a mask write
+  that takes the line away in the last cycle of an instruction is too late (the
+  IRQ still comes, the CPU polled one cycle before), and a mask cleared one
+  cycle after the line went active still lets the IRQ come, but one instruction
+  later. The NMI is not like that.
 
-`TestVICECrossNMI` (`nmi_probe_test.go`, `PAGEZERO_VICE_TESTS=1`) builds 585
-probe programs (latch, start and mask order, ICR reads, instruction in flight)
-and runs each on the model and on VICE; all agree for PAL and NTSC.
+`TestVICECrossNMI` and `TestVICECrossIRQ` (`nmi_probe_test.go`,
+`PAGEZERO_VICE_TESTS=1`) build 585 probe programs each (latch, start and mask
+order, ICR reads, instruction in flight; the screen is off and the probe waits
+two frames first, or a badline stall of 43 cycles shows up in VICE now and
+then) and run them on the model and on VICE; all agree for PAL and NTSC.
+`TestIRQTimingRowsOfVICE` keeps nine rows of that as plain expectations.
 `TestNMIFromCIA2` asserts the exact boundary for every NMI of a 123-cycle
 interrupt train. The distance between two NMIs can be 126 cycles rather than
 123 only because an IRQ routine's instruction in flight (a 4 cycle PLA, for

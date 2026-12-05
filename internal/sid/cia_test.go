@@ -28,11 +28,21 @@ func TestCIATimerStartsOneCycleLate(t *testing.T) {
 		t.Error("the flag is visible in the cycle of the underflow; VICE shows it one cycle later")
 	}
 	c.advance(1)
+	if c.irq() || c.data&ciaTA == 0 {
+		t.Errorf("one cycle after the underflow the flag is set (%v) but the CPU does not see the line yet (%v)", c.data&ciaTA != 0, c.irq())
+	}
+	c.advance(1)
+	if c.irq() {
+		t.Error("the CPU sees the line two cycles after the underflow; it needs three")
+	}
+	c.advance(1)
 	if !c.irq() {
-		t.Error("no flag one cycle after the underflow, 1 + 4 + 1 cycles after the start")
+		t.Error("the CPU does not see the line two cycles after it went active (three cycles after the underflow)")
 	}
 	// A running timer that is written again does not lose a cycle.
 	c.read(0x0D)
+	c.write(0x0E, 0x11) // start again from the latch, in the middle of a run
+	c.advance(2)
 	c.write(0x0E, 0x01)
 	before := c.ta
 	c.advance(1)

@@ -76,3 +76,39 @@ func TestNMITrickLatch5IsReadAwayByTheBIT(t *testing.T) {
 		t.Errorf("marker %02x: an NMI came (or the code did not run), but the BIT read the flag before it could cause one", got)
 	}
 }
+
+// The IRQ of CIA 1 follows the same cycle rule as the NMI of CIA 2, with
+// rows taken from VICE (x64sc, PAL and NTSC agree; TestVICECrossIRQ compares
+// all 585 variants with a real one): the CPU sees the line two cycles after it
+// went active, a read that takes it away in the last cycle of the
+// instruction is too late, and a mask cleared one cycle after the line went
+// active still lets the IRQ come, one instruction later.
+func TestIRQTimingRowsOfVICE(t *testing.T) {
+	rows := []struct {
+		v    probeVariant
+		want string
+	}{
+		{probeVariant{2, 0, "bit"}, "n=1 ret=+3 cycles=32"},
+		{probeVariant{4, 0, "bit"}, "n=0"},
+		{probeVariant{4, 0, "rd"}, "n=0"},
+		{probeVariant{4, 0, "nop2"}, "n=1 ret=+3 cycles=34"},
+		{probeVariant{6, 0, "bit"}, "n=1 ret=+5 cycles=36"},
+		{probeVariant{6, 0, "dis"}, "n=1 ret=+6 cycles=36"},
+		{probeVariant{8, 0, "dis"}, "n=0"},
+		{probeVariant{8, 0, "nop+dis"}, "n=1 ret=+7 cycles=38"},
+		{probeVariant{8, 1, "dis"}, "n=1 ret=+6 cycles=38"},
+	}
+	vs := make([]probeVariant, len(rows))
+	for i, r := range rows {
+		vs[i] = r.v
+	}
+	prg, flights := probeProgram(vs, true)
+	for _, pal := range []bool{true, false} {
+		got := modelProbe(t, prg, len(vs), pal)
+		for i, r := range rows {
+			if g := probeText(got[6*i:6*i+6], flights[i]); g != r.want {
+				t.Errorf("pal=%v latch %d gap %d %s: %s, VICE has %s", pal, r.v.latch, r.v.gap, r.v.flight, g, r.want)
+			}
+		}
+	}
+}

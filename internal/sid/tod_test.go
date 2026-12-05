@@ -221,6 +221,7 @@ func TestTODAlarm(t *testing.T) {
 	if got := c.read(0x0D); got != 0x84 {
 		t.Errorf("ICR %02X, want 84 (alarm and the summary bit)", got)
 	}
+	c.advance(2) // the CPU polls the line a little later than the read
 	if c.irq() {
 		t.Error("the flag stayed after the ICR read")
 	}

@@ -49,9 +49,18 @@ type cia struct {
 	// edge of the line the CPU has not taken yet (only kept when nmi is
 	// set: CIA 2 is wired to the NMI input).
 	level  bool
-	nmi    bool
-	edgeAt uint64
-	edgeOK bool
+	lineAt uint64 // cycle e at which level went active
+	fellAt uint64 // cycle in which it went inactive again (a read or write)
+	fell   bool
+	// keep: the mask was cleared one cycle after the line became active; the
+	// IRQ still comes, but only from the second instruction boundary after
+	// the write (keepFrom; VICE, "dis" rows of the probe; the NMI is not
+	// like that).
+	keep     bool
+	keepFrom uint64
+	nmi      bool
+	edgeAt   uint64
+	edgeOK   bool
 }
 
 const (
@@ -72,8 +81,11 @@ func (c *cia) reset() {
 // e: the first time they do, the line makes an edge.
 func (c *cia) raise(e uint64) {
 	on := c.data&c.mask&0x1F != 0
-	if on && !c.level && c.nmi && !c.edgeOK {
-		c.edgeAt, c.edgeOK = e, true
+	if on && !c.level {
+		c.lineAt, c.fell, c.keep = e, false, false
+		if c.nmi && !c.edgeOK {
+			c.edgeAt, c.edgeOK = e, true
+		}
 	}
 	c.level = on
 }
@@ -107,8 +119,30 @@ func (c *cia) clearEdge(from uint64) {
 	}
 }
 
-// irq reports the state of the IRQ line of the chip.
-func (c *cia) irq() bool { return c.data&c.mask&0x1F != 0 }
+// irq reports whether the CPU, polling at the instruction boundary c.t, sees
+// the IRQ line of the chip active: the line has been active since e, and the
+// CPU polls in the second last cycle of the instruction that ends at c.t, so
+// it needs c.t >= e+2 (the same rule as for the NMI edge; checked against
+// VICE in TestVICECrossIRQ).
+//
+// An access that takes the line away in the last cycle of an instruction
+// (BIT $DC0D, say) is too late: the CPU has polled in the cycle before.
+func (c *cia) irq() bool {
+	if c.data&c.mask&0x1F != 0 {
+		return c.t >= c.lineAt+2
+	}
+	if c.keep && c.data&0x1F != 0 {
+		return c.t >= c.keepFrom
+	}
+	return c.fell && c.t >= c.lineAt+2 && c.t <= c.fellAt+1
+}
+
+// drop notes that the line went inactive in the cycle of this access.
+func (c *cia) drop() {
+	if c.level {
+		c.level, c.fell, c.fellAt = false, true, c.t
+	}
+}
 
 func (c *cia) aRunning() bool { return c.cra&0x01 != 0 && c.cra&0x20 == 0 }
 
@@ -218,11 +252,8 @@ func (c *cia) nextIRQ() (uint64, bool) {
 		}
 	}
 	// A flag that will be visible, or an edge the CPU has not taken, is
-	// answered a little later for the NMI (two cycles for the CPU's poll).
-	var late uint64
-	if c.nmi {
-		late = 2
-	}
+	// answered a little later (two cycles for the CPU's poll).
+	const late = 2
 	at := func(t uint64) uint64 {
 		if t+late <= c.t {
 			return 1
@@ -236,6 +267,9 @@ func (c *cia) nextIRQ() (uint64, bool) {
 	}
 	if c.edgeOK {
 		consider(at(c.edgeAt))
+	}
+	if !c.nmi && c.data&c.mask&0x1F != 0 && c.t < c.lineAt+2 {
+		consider(at(c.lineAt))
 	}
 	if c.mask&ciaALM != 0 {
 		// The alarm can only match when the clock counts; ask again at
@@ -284,7 +318,8 @@ func (c *cia) read(reg byte) byte {
 			v |= 0x80
 		}
 		c.data = 0
-		c.level = false
+		c.keep = false
+		c.drop()
 		c.clearEdge(c.t)
 		return v
 	case 0x0E:
@@ -327,8 +362,12 @@ func (c *cia) write(reg, v byte) {
 			c.raise(c.t + 1)
 		} else {
 			c.mask &^= v & 0x1F
-			c.level = c.data&c.mask&0x1F != 0
-			if !c.level {
+			if c.data&c.mask&0x1F == 0 {
+				if !c.nmi && c.level && c.lineAt+1 == c.t {
+					c.keep, c.keepFrom, c.level = true, c.t+2, false
+				} else {
+					c.drop()
+				}
 				c.clearEdge(c.t + 1)
 			}
 		}
