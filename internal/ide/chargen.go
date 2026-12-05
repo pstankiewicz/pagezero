@@ -3,11 +3,9 @@ package ide
 import (
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 
 	"pagezero/internal/machine"
+	"pagezero/internal/vicerom"
 )
 
 // CharROMSize is the size of the character ROM image: two sets of 256
@@ -19,52 +17,13 @@ const CharROMSize = 4096
 // be found.
 var ErrNoCharROM = errors.New("the character ROM of VICE was not found")
 
-// charROMNames are the file names VICE has used for the C64 character ROM.
-var charROMNames = []string{"chargen-901225-01.bin", "chargen-906143-02.bin", "chargen"}
-
-// charROMRoots are the places, relative to the folder of the emulator
-// program, where VICE keeps its data directory (the one with the C64
-// folder): a Unix install (bin and share/vice), a macOS application bundle,
-// and the Windows archives (the program in bin, or next to the data).
-var charROMRoots = []string{
-	"../share/vice", "../lib/vice", "../Resources/share/vice", "../Resources",
-	"../data", "..", "share/vice", "data", ".",
-}
-
 // FindCharROM reads the C64 character ROM from the data directory of the
 // VICE installation that exe belongs to. PageZero never ships ROM data: the
 // ROM is the user's own copy, read when a text screen is edited or imported.
 func FindCharROM(exe string) ([]byte, error) {
-	if exe == "" {
+	b, err := vicerom.Find(exe, vicerom.Chargen)
+	if err != nil {
 		return nil, ErrNoCharROM
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
-	}
-	dir := filepath.Dir(exe)
-	for _, root := range charROMRoots {
-		for _, name := range charROMNames {
-			p := filepath.Join(dir, filepath.FromSlash(root), "C64", name)
-			if b, err := readROM(p); err == nil {
-				return b, nil
-			}
-		}
-	}
-	return nil, ErrNoCharROM
-}
-
-func readROM(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, CharROMSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) != CharROMSize {
-		return nil, fmt.Errorf("%s: %d bytes, not %d", path, len(b), CharROMSize)
 	}
 	return b, nil
 }

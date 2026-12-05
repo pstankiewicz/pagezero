@@ -213,6 +213,12 @@ func TestSongSpeed(t *testing.T) {
 	if tune.SongSpeed(0) != SpeedVBI {
 		t.Error("song 0")
 	}
+	// With the PlaySID flag, or in a version 1 file, the 32 bits repeat.
+	for _, tune := range []*Tune{{SpeedBits: 1 << 31, PlaySID: true, Version: 2}, {SpeedBits: 1 << 31, Version: 1}} {
+		if tune.SongSpeed(32) != SpeedCIA || tune.SongSpeed(64) != SpeedCIA || tune.SongSpeed(33) != SpeedVBI || tune.SongSpeed(65) != SpeedVBI {
+			t.Errorf("repeating speed bits: %+v", tune)
+		}
+	}
 }
 
 func TestParseStartSongAndStrings(t *testing.T) {
@@ -270,7 +276,7 @@ func TestParseRejects(t *testing.T) {
 		{"short header", func() []byte { return okFile().bytes()[:0x50] }, ErrMalformed},
 		{"short v2 header", func() []byte { return okFile().bytes()[:0x78] }, ErrMalformed},
 		{"version 0", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[5] = 0 }; return f.bytes() }, ErrMalformed},
-		{"version 5", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[5] = 5 }; return f.bytes() }, ErrMalformed},
+		{"version 6", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[5] = 6 }; return f.bytes() }, ErrMalformed},
 		{"RSID v1", func() []byte { f := okFile(); f.version = 1; f.magic = "RSID"; return f.bytes() }, ErrMalformed},
 		{"offset below the header", func() []byte { f := okFile(); f.rawHeader = func(h []byte) { h[7] = 0x20 }; return f.bytes() }, ErrMalformed},
 		{"offset past the file", func() []byte {
@@ -293,14 +299,13 @@ func TestParseRejects(t *testing.T) {
 		{"load address missing", func() []byte { f := okFile(); f.loadInData = true; f.data = nil; return f.bytes()[:headerSizeV2+1] }, ErrMalformed},
 		{"data over 64K", func() []byte { f := okFile(); f.load = 0x0200; f.data = make([]byte, 0x10001); return f.bytes() }, ErrMalformed},
 		{"file over the cap", func() []byte { return make([]byte, MaxFileSize+1) }, ErrMalformed},
-		{"MUS", func() []byte { f := okFile(); f.flags = 1; return f.bytes() }, ErrUnsupported},
-		{"RSID BASIC", func() []byte {
+		{"RSID MUS", func() []byte {
 			f := okFile()
 			f.magic = "RSID"
-			f.load, f.init, f.play = 0x0801, 0, 0
-			f.flags = 2
+			f.load, f.init, f.play = 0x0900, 0x0900, 0
+			f.flags = 1
 			return f.bytes()
-		}, ErrUnsupported},
+		}, ErrMalformed},
 		{"RSID low load", func() []byte {
 			f := okFile()
 			f.magic = "RSID"

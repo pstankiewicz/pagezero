@@ -185,6 +185,11 @@ void residfp::setDacLeakage(double level)
     sid.setDacLeakage(level);
 }
 
+void residfp::setVoiceTap(VoiceTap* tap) // PAGEZERO PATCH
+{
+    sid.setVoiceTap(tap);
+}
+
 void residfp::setDCBRes(double res)
 {
     sid.setDCBRes(res);

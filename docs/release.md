@@ -148,7 +148,7 @@ stack like the other packages. The oldest supported system is Debian 12
 | --- | --- | --- |
 | macOS | build of both slices with cgo (C and C++), codesign, lipo, `-version` (both slices), DMG checksum, budget bench from the bundle | launching the GUI after the DMG is mounted from a quarantined download; Developer ID signing and notarization (no identity) |
 | Windows | build of both architectures with cgo in the llvm-mingw container (PE headers, `.rsrc` section present, imports only `KERNEL32` and the UCRT `api-ms-win-crt-*` DLLs), `go vet ./...` with the cross compilers, zip contents and checksums, generated NSIS script text, installers built by `makensis` | running the exe or the installer, the audio output on Windows (no Windows here); signing (`osslsigncode` not installed) |
-| Linux | image builds, `go test ./...` in the arm64 container (the SID and audio tests included, on the null audio backend), tarball and `.deb` for both architectures (`dpkg-shlibdeps` adds `libstdc++6`), checksums; the SID golden hashes are the same on arm64 and amd64 | the AppImage (no `appimagetool` supplied); a real sound output on Linux; running on a desktop |
+| Linux | image builds, `go test ./...` in the arm64 container (the SID and audio tests included, on the null audio backend), tarball and `.deb` for both architectures (`dpkg-shlibdeps` adds `libstdc++6`), checksums; the SID golden hashes are the same on arm64 and amd64 (checked again on `f4-sid-engine2`) | the AppImage (no `appimagetool` supplied); a real sound output on Linux; running on a desktop |
 
 Last full run: macOS, Windows and Linux (arm64 and amd64) all built from the
 `f4-sid-core` branch on an Apple-silicon Mac with Docker Desktop.
