@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"debug/dwarf"
 	"debug/elf"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -43,8 +44,12 @@ func (b *Builder) ParseELFDwarf(data []byte) {
 	defer f.Close()
 
 	rc0 := uint16(0)
+	rc := map[int]uint16{} // the imaginary registers: __rcN is a zero-page cell
 	if syms, err := f.Symbols(); err == nil {
 		for _, s := range syms {
+			if n, ok := rcIndex(s.Name); ok && s.Value < 0x100 && len(rc) < maxLocRC {
+				rc[n] = uint16(s.Value)
+			}
 			if s.Name == "__rc0" && s.Value > 0 && s.Value < 0x100 {
 				rc0 = uint16(s.Value) // where llvm-mos puts its imaginary registers
 			}
@@ -71,7 +76,86 @@ func (b *Builder) ParseELFDwarf(data []byte) {
 	if sec := f.Section(".debug_addr"); sec != nil && sec.Size <= 1<<24 {
 		addrSec, _ = sec.Data()
 	}
-	b.readDwarf(d, addrSec, rc0)
+	secs := dwarfSections{}
+	for _, name := range []string{".debug_loclists", ".debug_loc"} {
+		if sec := f.Section(name); sec != nil && sec.Size <= 1<<24 {
+			data, _ := sec.Data()
+			if name == ".debug_loc" {
+				secs.loc = data
+			} else {
+				secs.loclists = data
+			}
+		}
+	}
+	secs.addrSize = 4
+	if f.Class == elf.ELFCLASS64 {
+		secs.addrSize = 8
+	}
+	secs.rc = rc
+	b.readDwarf(d, addrSec, rc0, secs)
+}
+
+// dwarfSections is what the reader takes from the ELF file besides the DWARF
+// that Go decodes: the location lists and the imaginary register cells.
+type dwarfSections struct {
+	loclists, loc []byte
+	addrSize      int
+	rc            map[int]uint16
+}
+
+// rcIndex reads N from "__rcN".
+func rcIndex(name string) (int, bool) {
+	if len(name) < 5 || len(name) > 8 || name[:4] != "__rc" {
+		return 0, false
+	}
+	n := 0
+	for _, c := range []byte(name[4:]) {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n, true
+}
+
+// readLocation decodes the DW_AT_location (or DW_AT_const_value) of a variable
+// entry that the plain fixed-address and frame-offset forms do not cover.
+func readLocation(e *dwarf.Entry, size int, cuLow uint64, loclistsBase int64, addrx func(uint64) (uint64, bool), secs dwarfSections) []LocRange {
+	env := &locEnv{addrx: addrx, rc: secs.rc, addrSize: secs.addrSize}
+	whole := func(ps []LocPiece) []LocRange { return []LocRange{{Lo: 0, Hi: 0x10000, Pieces: ps}} }
+	if fl := e.AttrField(dwarf.AttrLocation); fl != nil {
+		switch v := fl.Val.(type) {
+		case []byte:
+			if ps, ok := evalLoc(v, size, env); ok {
+				return whole(ps)
+			}
+			return whole([]LocPiece{{Kind: PieceNone, Size: max(size, 1)}})
+		case uint64: // DW_FORM_loclistx: an index into the unit's offsets
+			base := uint64(loclistsBase)
+			at := base + v*4
+			if loclistsBase <= 0 || v > 1<<20 || at+4 > uint64(len(secs.loclists)) {
+				return nil
+			}
+			off := base + uint64(binary.LittleEndian.Uint32(secs.loclists[at:]))
+			return parseLocList(secs.loclists, off, cuLow, size, env)
+		case int64: // DW_FORM_sec_offset
+			if v < 0 {
+				return nil
+			}
+			if secs.loclists != nil {
+				return parseLocList(secs.loclists, uint64(v), cuLow, size, env)
+			}
+			return parseLocListV4(secs.loc, uint64(v), cuLow, size, env)
+		}
+		return nil
+	}
+	switch v := e.Val(dwarf.AttrConstValue).(type) {
+	case int64:
+		return whole([]LocPiece{{Kind: PieceConst, Size: max(size, 1), Const: uint64(v)}})
+	case uint64:
+		return whole([]LocPiece{{Kind: PieceConst, Size: max(size, 1), Const: v}})
+	}
+	return nil
 }
 
 // dwarfRS0 is the DWARF number llvm-mos gives its imaginary 16-bit register
@@ -211,7 +295,9 @@ func dwarfRange(e *dwarf.Entry) (lo, hi uint64, ok bool) {
 	return lo, hi, hi > lo
 }
 
-func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte, rc0 uint16) {
+func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte, rc0 uint16, secs dwarfSections) {
+	cuLow := uint64(0)
+	loclistsBase := int64(0)
 	var addrx func(uint64) (uint64, bool)
 	var frameReg uint16
 	hasFrameReg := false
@@ -247,6 +333,8 @@ func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte, rc0 uint16) {
 		case dwarf.TagCompileUnit:
 			compDir, _ = e.Val(dwarf.AttrCompDir).(string)
 			inProject = true
+			cuLow, _ = e.Val(dwarf.AttrLowpc).(uint64)
+			loclistsBase, _ = e.Val(0x8c).(int64) // DW_AT_loclists_base
 			if name, _ := e.Val(dwarf.AttrName).(string); name != "" {
 				if compDir != "" && !isAbsName(name) {
 					name = path.Join(slashed(compDir), slashed(name))
@@ -284,8 +372,15 @@ func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte, rc0 uint16) {
 				} else if hasAddr {
 					class = "static"
 				}
-				b.locals = append(b.locals, Local{Name: name, Func: curFunc, Class: class, Offset: off, HasOffset: hasOff, Addr: addr, HasAddr: hasAddr, Size: size,
-					FrameReg: frameReg, HasFrameReg: hasOff && hasFrameReg})
+				l := Local{Name: name, Func: curFunc, Class: class, Offset: off, HasOffset: hasOff, Addr: addr, HasAddr: hasAddr, Size: size,
+					FrameReg: frameReg, HasFrameReg: hasOff && hasFrameReg}
+				if !hasAddr && !hasOff {
+					if rs := readLocation(e, size, cuLow, loclistsBase, addrx, secs); len(rs) > 0 {
+						l.Loc = &Location{Ranges: rs}
+					}
+					l.FrameReg, l.HasFrameReg = frameReg, hasFrameReg
+				}
+				b.locals = append(b.locals, l)
 			case curFunc == "" && inProject && hasAddr && addr != 0 && size > 0 && len(b.vars) < maxVariables:
 				b.vars = append(b.vars, Variable{Name: name, Addr: addr, Size: size})
 			}

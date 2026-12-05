@@ -103,8 +103,17 @@ type Local struct {
 	// function), so the function's code is what tells where a value is (see
 	// the ide package, cparams.go).
 	CellUnsure bool
-	Size       int // bytes, 0 when the tool does not say
+	// Loc is the location of the variable by code address, from DWARF location
+	// lists and expressions the older fields can not say (registers, pieces,
+	// constants). When it is set it is the answer: an address with no range
+	// has no value. Addr and Offset are not set then.
+	Loc  *Location
+	Size int // bytes, 0 when the tool does not say
 }
+
+// Location is where a variable is, by code address (a pointer in Local keeps
+// Local comparable).
+type Location struct{ Ranges []LocRange }
 
 // Line is what a loader gives the Builder for one range of addresses.
 type Line struct {
