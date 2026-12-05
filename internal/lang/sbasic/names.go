@@ -17,6 +17,13 @@ var twoLetterKeywords = func() map[string]bool {
 func isAlnum(c byte) bool { return isLetter(c) || isDigit(c) }
 
 func usable(code string, taken map[string]bool) bool {
+	return usableIn(nil, code, taken)
+}
+
+func usableIn(dw *dialectInfo, code string, taken map[string]bool) bool {
+	if dw != nil && dw.two[code] {
+		return false
+	}
 	if taken[code] || twoLetterKeywords[code] || systemNames[code] || code == "" || !isLetter(code[0]) {
 		return false
 	}
@@ -36,11 +43,11 @@ const alnums = letters + "0123456789"
 // their spelling; long ones take their first letter and the next letter
 // that is free, else any free pair. The second result lists names that
 // found no code (BASIC V2 has about 900).
-func mapNames(names []string) (map[string]string, []string) {
+func mapNames(names []string, dw *dialectInfo) (map[string]string, []string) {
 	out := make(map[string]string, len(names))
 	taken := map[string]bool{}
 	for _, s := range names {
-		if len(s) <= 2 && (systemNames[s] || usable(s, nil)) {
+		if len(s) <= 2 && (systemNames[s] || usableIn(dw, s, nil)) {
 			out[s] = s
 			taken[s] = true
 		}
@@ -62,7 +69,7 @@ func mapNames(names []string) (map[string]string, []string) {
 		}
 		code := ""
 		try := func(o string) bool {
-			if usable(o, taken) {
+			if usableIn(dw, o, taken) {
 				code = o
 				return true
 			}
@@ -111,7 +118,7 @@ func (c *compiler) mapNames() {
 			firstTok = append(firstTok, t)
 		}
 	}
-	m, failed := mapNames(names)
+	m, failed := mapNames(names, c.dw)
 	c.names = m
 	if len(failed) > 0 {
 		for i, s := range names {

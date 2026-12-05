@@ -45,23 +45,27 @@ const MaxLineChars = 4000
 
 // Crunch reads one line of BASIC text (without its line break). It reads at
 // most MaxLineChars bytes; the rest of a longer line is ignored.
-func Crunch(text []byte) Line {
+func Crunch(text []byte) Line { return CrunchDialect(text, nil) }
+
+// CrunchDialect is Crunch for a dialect (nil is BASIC V2). The value of a
+// dialect keyword is its token as $64 in the high byte: $6401 is HIRES.
+func CrunchDialect(text []byte, d *Dialect) Line {
 	if len(text) > MaxLineChars {
 		text = text[:MaxLineChars]
 	}
 	var l Line
 	num, ok, rest := parseLineNumber(text)
 	l.Number, l.HasNumber = num, ok
-	toks, _ := Lexer{}.Lex(text, 0, nil)
+	toks, _ := Lexer{Dialect: d}.Lex(text, 0, nil)
 	for _, t := range toks {
 		p := Piece{Start: t.Start, End: t.End}
 		switch t.Kind {
 		case syntax.Keyword:
-			k, found := MatchKeyword(text[t.Start:t.End])
-			if !found {
+			k, ok := matchKeywordIn(d, text[t.Start:t.End])
+			if !ok {
 				continue
 			}
-			p.Kind, p.Value = PieceKeyword, int(k.Token)
+			p.Kind, p.Value = PieceKeyword, int(k.tok)
 		case syntax.ControlCode:
 			if t.End-t.Start < 3 {
 				continue
@@ -87,7 +91,7 @@ func Crunch(text []byte) Line {
 	if ok {
 		var ld lineDiags
 		var raw []target
-		tokenizeBody(nil, rest, len(text)-len(rest), &ld, collectTargets(text, &raw))
+		tokenizeBody(d, nil, rest, len(text)-len(rest), &ld, collectTargets(text, &raw))
 		for _, t := range raw {
 			l.Targets = append(l.Targets, Target{Start: t.start, End: t.end, Number: t.number})
 		}
@@ -160,7 +164,12 @@ type Program struct {
 }
 
 // Analyse reads a whole source. The caller bounds its size.
-func Analyse(src []byte) *Program {
+func Analyse(src []byte) *Program { return AnalyseDialect(src, nil) }
+
+// AnalyseDialect is Analyse for a program in a dialect (nil is BASIC V2); a
+// #dialect directive in src overrides def.
+func AnalyseDialect(src []byte, def *Dialect) *Program {
+	d := ResolveDialect(src, def)
 	p := &Program{Numbered: map[int]int{}, Uses: map[int][]Use{}}
 	idx := 0
 	for pos := 0; pos <= len(src); idx++ {
@@ -170,7 +179,7 @@ func Analyse(src []byte) *Program {
 		}
 		text := src[pos:end]
 		if len(text) > 0 && !isBlank(text) {
-			l := Crunch(text)
+			l := CrunchDialect(text, d)
 			if l.HasNumber {
 				if _, dup := p.Numbered[l.Number]; !dup {
 					p.Numbered[l.Number] = idx

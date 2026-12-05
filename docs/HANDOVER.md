@@ -138,7 +138,6 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-<<<<<<< HEAD
 - **F4 Completeness**: started. Done so far, on branch `f4-ultimate`
   (from `f3-gate`): Ultimate 64 / U2+ as a second run target
   (`internal/ultimate`, `[ultimate]` in the user settings, Build > Build and
@@ -147,14 +146,16 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   settings password is plain text. Not done: SID, SFX, HVSC, Simons' BASIC,
   TSB, profiler, raster timeline, MOSpeed, `.crt` as a project target (the
   Ultimate client already runs a `.crt`).
-=======
 - **F4 Completeness**: started. Done so far: built-in `.crt` writer and reader
   (`internal/cart`, branch `f4-crt` from `f3-gate`), `.crt` targets, run in
   VICE with `-cartcrt`, memory map banks, 8K and EasyFlash templates; see
   `docs/cartridges.md`. Not done: the EasyFlash
   API (EAPI), other hardware types. The rest of F4 (SID, SFX and HVSC, Simons'
   BASIC and TSB, profiler, MOSpeed, Ultimate 64) has not started.
->>>>>>> f4-crt
+- **F4 Completeness**: started. Branch `f4-dialects` (on `f3-gate`): Simons' BASIC,
+  TSB and TSBneo (`.sbs`, `.tsb`, `#dialect`), see `docs/basic-dialects.md`.
+  Running needs the user's own extension image (`[dialects]` in the settings);
+  not run against a real image here. The rest of F4 is not started.
 
 ## Release and packaging
 

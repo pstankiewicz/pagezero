@@ -197,6 +197,15 @@ VICE itself is not part of PageZero. It is a separate program that the user
 installs and names in the user settings; PageZero starts it as a separate
 process.
 
+## TSB (Tuned Simons' BASIC)
+
+The token tables of TSB and TSBneo in
+`internal/lang/basic/dialect_tables.go` are the command tables (`tabbef`) of
+the sources at https://github.com/godot64/TSB, MIT License, Copyright (c)
+2021 Arndt Dettke. Only the keyword lists and their order were taken (a fact
+the $64 tokens depend on), no program code. The table of Simons' BASIC comes
+from the output of `petcat -ksimon` (VICE 3.10), see above.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,

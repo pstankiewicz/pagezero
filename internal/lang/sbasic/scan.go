@@ -105,7 +105,7 @@ func wordAt(src string, i int, w string) bool {
 // scanLine splits one source line into tokens, appending to dst. data says
 // that the line starts inside DATA items (a continued DATA line); the
 // returned value says the same for the next line.
-func scanLine(dst []tok, src string, file, line int, data bool) ([]tok, bool) {
+func scanLine(dst []tok, src string, file, line int, data bool, dw *dialectInfo) ([]tok, bool) {
 	n := len(src)
 	i := 0
 	add := func(k kind, text string, a, b int) {
@@ -194,11 +194,25 @@ func scanLine(dst []tok, src string, file, line int, data bool) ([]tok, bool) {
 			if j < n {
 				next = src[j]
 			}
+			var multi string
+			var multiEnd int
+			if dw != nil {
+				multi, multiEnd = dw.multiWord(src, low, j)
+			}
 			switch {
+			case multi != "":
+				add(kKw, multi, i, multiEnd)
+				i = multiEnd
+			case dw != nil && next == '!' && dw.single[low+"!"]:
+				add(kKw, low+"!", i, j+1)
+				i = j + 1
+			case dw != nil && next == '(' && dw.single[low+"("]:
+				add(kKw, low+"(", i, j+1)
+				i = j + 1
 			case (next == '$' || next == '(' || next == '#') && keywords[low+string(next)]:
 				add(kKw, low+string(next), i, j+1)
 				i = j + 1
-			case keywords[low]:
+			case keywords[low] || dw != nil && dw.single[low]:
 				add(kKw, low, i, j)
 				i = j
 				switch low {

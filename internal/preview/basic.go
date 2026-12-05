@@ -33,7 +33,7 @@ func (Basic) Build(ctx context.Context, req Request) (*Listing, error) {
 		return nil, err
 	}
 	load := int(req.machine().BasicStart)
-	prg, infos, diags := basic.Tokenize(data, basic.Options{LoadAddress: uint16(load)})
+	prg, infos, diags := basic.Tokenize(data, basic.Options{LoadAddress: uint16(load), Dialect: basic.DialectForPath(req.Entry)})
 	l := &Listing{}
 	for _, d := range diags {
 		l.AddDiag(diagText(req.Entry, d.Line+1, d.Message), d.Severity == basic.Error)
@@ -86,7 +86,7 @@ func (SBasic) Build(ctx context.Context, req Request) (*Listing, error) {
 	}
 	// A program with errors is not safe to run; show nothing of it.
 	if !sbasic.HasErrors(sdiags) {
-		prg, infos, tdiags := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: uint16(load)})
+		prg, infos, tdiags := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: uint16(load), Dialect: res.Dialect})
 		for _, d := range tdiags {
 			l.AddDiag(d.Message, d.Severity == basic.Error)
 		}

@@ -51,11 +51,13 @@ type rig struct {
 	set      settings.Settings
 	setErr   error
 	launches chan vice.Config
+	progs    chan vice.Program // what each launch was asked to start
+	loaderFn func(ctx context.Context, s Session, loader string) error
+	loaded   chan string // "wait:<loader>" and "run:<prg>", in order
 	sessions chan *fakeSession
 	launchFn func(ctx context.Context) (Session, error) // overrides the default fake launch
 	buildFn  func(ctx context.Context) error            // runs before the real build
 	attachFn func(opt debugger.Options) (DebugSession, error)
-	progs    chan vice.Program // what each launch was asked to run
 }
 
 func newRig(t *testing.T, files map[string]string, toml string) *rig {
@@ -75,7 +77,7 @@ func newRig(t *testing.T, files map[string]string, toml string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, proj: p, set: settings.Default(), launches: make(chan vice.Config, 8), progs: make(chan vice.Program, 8), sessions: make(chan *fakeSession, 8)}
+	r := &rig{t: t, proj: p, set: settings.Default(), launches: make(chan vice.Config, 8), progs: make(chan vice.Program, 8), loaded: make(chan string, 8), sessions: make(chan *fakeSession, 8)}
 	exe := filepath.Join(t.TempDir(), "x64sc.exe")
 	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -110,6 +112,17 @@ func newRig(t *testing.T, files map[string]string, toml string) *rig {
 		},
 		Shutdown:  func() error { return nil },
 		Compilers: builtin.Compilers(),
+		WaitLoader: func(ctx context.Context, s Session, loader string) error {
+			r.loaded <- "wait:" + loader
+			if r.loaderFn != nil {
+				return r.loaderFn(ctx, s, loader)
+			}
+			return nil
+		},
+		RunLoaded: func(ctx context.Context, s Session, prg string) error {
+			r.loaded <- "run:" + prg
+			return nil
+		},
 	}
 	r.ctl = NewController(deps, nil)
 	return r

@@ -570,7 +570,7 @@ func fileChip(name string) chip {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".asm", ".s", ".a65", ".a", ".inc", ".tas", ".src", ".dasm":
 		return chipAsm
-	case ".bas", ".sbas", ".pet":
+	case ".bas", ".sbs", ".tsb", ".sbas", ".pet":
 		return chipBasic
 	case ".c", ".h", ".cc", ".cpp", ".prg8":
 		return chipC

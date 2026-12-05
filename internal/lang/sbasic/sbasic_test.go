@@ -174,7 +174,7 @@ func TestManyNamesStayUnique(t *testing.T) {
 	for k := range names {
 		names[k] = "value" + itoa(k)
 	}
-	m, failed := mapNames(names)
+	m, failed := mapNames(names, nil)
 	if len(failed) != 0 {
 		t.Fatal("failed")
 	}
@@ -416,7 +416,7 @@ func TestRestoreLabel(t *testing.T) {
 	}
 	// 2-byte link + 2-byte number + text + 0 for line 10; the address is stored minus one
 	body := strings.TrimPrefix(l[0], "10 ")
-	tl, _ := measure(body)
+	tl, _ := measure(nil, body)
 	want := 0x0801 + 5 + tl - 1
 	lo, hi := want&0xFF, want>>8
 	if !strings.Contains(l[0], "poke 65,"+itoa(lo)+":poke 66,"+itoa(hi)+":") {

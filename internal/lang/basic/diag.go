@@ -35,6 +35,7 @@ const (
 	CodeNul          = "nul"          // NUL byte: petcat drops the rest of the line
 	CodeProgramSize  = "program-size" // program does not fit in BASIC memory
 	CodeRenumber     = "renumber"     // reference to a missing line
+	CodeDialect      = "dialect"      // a #dialect directive that is unknown or in the wrong place
 )
 
 // Diagnostic is a problem found in BASIC source. Line and Col are 0-based
@@ -58,4 +59,12 @@ func HasErrors(ds []Diagnostic) bool {
 		}
 	}
 	return false
+}
+
+// directiveDiags reports what is wrong with a #dialect directive.
+func directiveDiags(dir Directive) []Diagnostic {
+	if sev, msg, bad := dir.Problem(); bad {
+		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: sev, Code: CodeDialect, Message: msg}}
+	}
+	return nil
 }

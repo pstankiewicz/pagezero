@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"pagezero/internal/lang/asm"
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/syntax"
 )
 
@@ -16,23 +17,51 @@ const (
 // Lexer colours structured BASIC. It shares its scanner with the
 // compiler, so the colours show what the compiler sees. Lines inside an
 // asm block are coloured as 6502 assembly.
-type Lexer struct{}
+//
+// With Dialect set the words of that BASIC dialect are keywords too. A
+// #dialect line sets the dialect of the lines below it: the state carries the
+// dialect's number (see basic.Dialects) above the asm bit.
+type Lexer struct {
+	Dialect *basic.Dialect
+}
 
 // Lex implements syntax.Lexer.
-func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Token, syntax.State) {
+func (lx Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Token, syntax.State) {
 	s := string(line)
-	if in == stateAsm {
+	dstate := in &^ 1 // the dialect, kept through asm blocks
+	d := lx.Dialect
+	if dstate > 0 && int(dstate>>1) <= len(basic.Dialects()) {
+		d = basic.Dialects()[dstate>>1-1]
+	}
+	if in&1 == stateAsm {
 		if isEndAsm(s) {
-			return lexWords(s, dst, 2), stateCode
+			return lexWords(s, dst, 2), dstate
 		}
 		dst, _ = asm.Lexer{}.Lex(line, 0, dst)
-		return dst, stateAsm
+		return dst, in
 	}
 	trim := strings.TrimLeft(s, " \t")
-	if wordAt(trim, 0, "asm") && asmHeadOK(trim[3:]) {
-		return lexWords(s, dst, 1), stateAsm
+	if name, ok := basic.ParseDirective([]byte(s)); ok {
+		i := strings.Index(strings.ToLower(s), "#dialect")
+		dst = append(dst, syntax.Token{Start: i, End: i + len("#dialect"), Kind: syntax.Keyword})
+		if nd, known := basic.DialectByID(name); known && name != "" {
+			if e := strings.LastIndex(s, name); e >= 0 {
+				dst = append(dst, syntax.Token{Start: e, End: e + len(name), Kind: syntax.String})
+			}
+			if dstate == 0 {
+				for k, x := range basic.Dialects() {
+					if x == nd {
+						return dst, syntax.State((k + 1) << 1)
+					}
+				}
+			}
+		}
+		return dst, in
 	}
-	toks, _ := scanLine(nil, s, 0, 0, false)
+	if wordAt(trim, 0, "asm") && asmHeadOK(trim[3:]) {
+		return lexWords(s, dst, 1), dstate | stateAsm
+	}
+	toks, _ := scanLine(nil, s, 0, 0, false, infoFor(d))
 	for i, t := range toks {
 		k := syntax.Plain
 		end := t.end
@@ -73,7 +102,7 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 			dst = append(dst, syntax.Token{Start: t.col, End: end, Kind: k})
 		}
 	}
-	return dst, stateCode
+	return dst, in
 }
 
 // lexWords colours the words ASM / END ASM (n words) at the start of a

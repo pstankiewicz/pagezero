@@ -86,6 +86,7 @@ import (
 
 	"pagezero/internal/cart"
 	"pagezero/internal/disk"
+	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
@@ -155,6 +156,10 @@ type Target struct {
 	// Prog8Args are extra prog8c switches; only those of
 	// toolchain.Prog8SafeFlag are accepted.
 	Prog8Args []string `toml:"prog8_args"`
+	// Dialect is the BASIC dialect of a "basic" target: "v2", "simons", "tsb"
+	// or "tsbneo"; empty takes it from the source (a #dialect directive or
+	// the .sbs and .tsb extensions). A #dialect directive in the source wins.
+	Dialect string `toml:"dialect"`
 	// The next five apply to disk targets (language "disk").
 	DiskName string        `toml:"disk_name"` // default: the target name
 	DiskID   string        `toml:"disk_id"`   // default "01"
@@ -444,6 +449,13 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk, LangCart:
 		default:
 			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, disk, cart)", t.Language)
+		}
+		if t.Dialect != "" {
+			if _, ok := basic.DialectByID(t.Dialect); !ok {
+				add(field+".dialect", "prj_dialect", fmt.Sprintf("%q", t.Dialect), "unknown BASIC dialect %q (v2, simons, tsb, tsbneo)", t.Dialect)
+			} else if t.Language != LangBASIC && t.Language != LangAuto {
+				add(field+".dialect", "prj_dialect_lang", "", "a dialect applies to language \"basic\" only")
+			}
 		}
 		if t.Assembler == "" {
 			t.Assembler = "auto"

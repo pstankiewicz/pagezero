@@ -2,6 +2,8 @@ package sbasic
 
 import (
 	"strings"
+
+	"pagezero/internal/lang/basic"
 )
 
 const (
@@ -66,6 +68,17 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 		trim := strings.TrimLeft(text, " \t")
 		off := len(text) - len(trim)
 		switch {
+		case isDirective(trim):
+			// a #dialect line is no program text; the main file's are checked
+			if dir, ok := c.dirs[i]; ok && fi == 0 {
+				if sev, msg, bad := dir.Problem(); bad {
+					s := Warning
+					if sev == basic.Error {
+						s = Error
+					}
+					c.diag(fi, i, dir.Col, dir.End, s, CodeDialect, msg)
+				}
+			}
 		case wordAt(trim, 0, "include"):
 			c.include(fi, i, off, trim, depth, stack)
 		case wordAt(trim, 0, "asm") && asmHeadOK(trim[3:]):
@@ -100,6 +113,11 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 			c.units = append(c.units, unit{parts: parts})
 		}
 	}
+}
+
+func isDirective(trim string) bool {
+	_, ok := basic.ParseDirective([]byte(trim))
+	return ok
 }
 
 // asmHeadOK tells whether the text after the word ASM is empty, a number

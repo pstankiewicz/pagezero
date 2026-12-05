@@ -2,15 +2,42 @@ package basic
 
 import "pagezero/internal/syntax"
 
-// Lexer colours BASIC V2 in petcat text format. Every line stands alone,
-// so the state is always 0.
-type Lexer struct{}
+// Lexer colours BASIC V2 in petcat text format, with the words of a dialect
+// when Dialect is set. Every line stands alone, except that a #dialect line
+// sets the dialect of the lines below it: the state it returns is the
+// dialect's number (1 for the first dialect after V2, see Dialects), 0 means
+// the Lexer's own Dialect.
+type Lexer struct {
+	Dialect *Dialect
+}
 
 // Lex implements syntax.Lexer. Keywords are found the way the ROM
 // tokenizer finds them: anywhere outside strings, REM and DATA, even
 // inside a variable name ("fortune" holds FOR), so the colours show what
 // the C64 will see.
-func (Lexer) Lex(line []byte, _ syntax.State, dst []syntax.Token) ([]syntax.Token, syntax.State) {
+func (lx Lexer) Lex(line []byte, state syntax.State, dst []syntax.Token) ([]syntax.Token, syntax.State) {
+	d := lx.Dialect.orV2()
+	if state > 0 && int(state) <= len(Dialects()) {
+		d = Dialects()[state-1]
+	}
+	if name, c, e, ok := parseDirective(line); ok {
+		dst = append(dst, syntax.Token{Start: c, End: c + len(directiveWord), Kind: syntax.Keyword})
+		if e > c+len(directiveWord) {
+			kind := syntax.String
+			if _, known := DialectByID(name); !known {
+				kind = syntax.Plain
+			}
+			dst = append(dst, syntax.Token{Start: e - len(name), End: e, Kind: kind})
+		}
+		if nd, known := DialectByID(name); known && state == 0 {
+			for i, x := range Dialects() {
+				if x == nd {
+					return dst, syntax.State(i + 1)
+				}
+			}
+		}
+		return dst, state
+	}
 	i := 0
 	for i < len(line) && line[i] == ' ' {
 		i++
@@ -32,20 +59,20 @@ func (Lexer) Lex(line []byte, _ syntax.State, dst []syntax.Token) ([]syntax.Toke
 			dst = append(dst, syntax.Token{Start: i, End: i + 1, Kind: syntax.Operator})
 			i++
 		default:
-			if k, ok := MatchKeyword(line[i:]); ok {
+			if k, ok := matchKeywordIn(d, line[i:]); ok {
 				kind := syntax.Keyword
-				if !syntax.IsIdentStart(k.Text[0]) {
+				if !syntax.IsIdentStart(k.text[0]) {
 					kind = syntax.Operator
 				}
-				end := i + len(k.Text)
+				end := i + len(k.text)
 				dst = append(dst, syntax.Token{Start: i, End: end, Kind: kind})
 				i = end
-				switch k.Token {
+				switch k.tok {
 				case tokenRem:
 					if i < len(line) {
 						dst = append(dst, syntax.Token{Start: i, End: len(line), Kind: syntax.Comment})
 					}
-					return dst, 0
+					return dst, state
 				case tokenData:
 					dst, i = lexData(line, i, dst)
 				}
@@ -58,7 +85,7 @@ func (Lexer) Lex(line []byte, _ syntax.State, dst []syntax.Token) ([]syntax.Toke
 				// A variable: letters and digits up to the next keyword.
 				s := i
 				for i < len(line) && (syntax.IsIdentStart(line[i]) || syntax.IsDigit(line[i])) {
-					if _, ok := MatchKeyword(line[i:]); ok && i > s {
+					if _, ok := matchKeywordIn(d, line[i:]); ok && i > s {
 						break
 					}
 					i++
@@ -73,7 +100,7 @@ func (Lexer) Lex(line []byte, _ syntax.State, dst []syntax.Token) ([]syntax.Toke
 			}
 		}
 	}
-	return dst, 0
+	return dst, state
 }
 
 // lexString colours a string from the quote at i, with {…} control codes.
@@ -148,4 +175,22 @@ func lexNumber(line []byte, i int, dst []syntax.Token) ([]syntax.Token, int) {
 		}
 	}
 	return append(dst, syntax.Token{Start: s, End: i, Kind: syntax.Number}), i
+}
+
+// found is a keyword of BASIC V2 or of a dialect found in text.
+type found struct {
+	text string
+	tok  uint16 // the byte of BASIC V2, or $64 and the second byte of a dialect
+}
+
+// matchKeywordIn is MatchKeyword for a dialect: its words come first, as
+// they do in the tokenizers of Simons' BASIC and TSB.
+func matchKeywordIn(d *Dialect, s []byte) (found, bool) {
+	if w, ok := d.matchWord(s, true); ok {
+		return found{w.Text, PrefixToken<<8 | uint16(w.Sub)}, true
+	}
+	if k, ok := MatchKeyword(s); ok {
+		return found{k.Text, uint16(k.Token)}, true
+	}
+	return found{}, false
 }

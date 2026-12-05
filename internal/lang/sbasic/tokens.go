@@ -1,5 +1,7 @@
 package sbasic
 
+import "pagezero/internal/lang/basic"
+
 // TokenKind is the class of a Token.
 type TokenKind uint8
 
@@ -29,11 +31,15 @@ const maxScanLine = 4000
 
 // ScanLine splits one source line into tokens the way the compiler sees it.
 // It reads at most 4000 bytes of the line.
-func ScanLine(line string) []Token {
+func ScanLine(line string) []Token { return ScanLineDialect(line, nil) }
+
+// ScanLineDialect is ScanLine for a program in a BASIC dialect (nil is BASIC
+// V2): the words of the dialect are keywords too.
+func ScanLineDialect(line string, d *basic.Dialect) []Token {
 	if len(line) > maxScanLine {
 		line = line[:maxScanLine]
 	}
-	toks, _ := scanLine(nil, line, 0, 0, false)
+	toks, _ := scanLine(nil, line, 0, 0, false, infoFor(d))
 	out := make([]Token, 0, len(toks))
 	for _, t := range toks {
 		k := TokError

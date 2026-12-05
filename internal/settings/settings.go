@@ -198,11 +198,16 @@ type Settings struct {
 	Trust Trust `toml:"trust"`
 	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
 	Vice map[string]string `toml:"vice"`
+	// Dialects maps a BASIC dialect ID ("simons", "tsb", "tsbneo") to the
+	// image of its extension (a .crt, or a raw 16 KiB Simons' BASIC image),
+	// which VICE loads to run a program in that dialect. The user supplies
+	// the file; it is never part of PageZero or of a project.
+	Dialects map[string]string `toml:"dialects"`
 }
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -259,6 +264,9 @@ func Parse(data []byte) (Settings, []string, error) {
 	if s.Vice == nil {
 		s.Vice = map[string]string{}
 	}
+	if s.Dialects == nil {
+		s.Dialects = map[string]string{}
+	}
 	if err := s.Validate(); err != nil {
 		return Default(), unknown, err
 	}
@@ -295,6 +303,9 @@ func (s Settings) Validate() error {
 		return err
 	}
 	if err := s.Trust.validate(); err != nil {
+		return err
+	}
+	if err := s.validateDialects(); err != nil {
 		return err
 	}
 	for name, v := range map[string]string{

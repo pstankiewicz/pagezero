@@ -109,6 +109,8 @@ func TestBuiltInTemplatesBuild(t *testing.T) {
 	}{
 		{"basic-game", "basic"},
 		{"sbasic-asm", "sbasic"},
+		{"simons-basic", "basic"},
+		{"tsb", "basic"},
 		{"asm-irq", "zpasm"},
 		{"intro", "zpasm"},
 	} {

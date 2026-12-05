@@ -69,6 +69,10 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_assembler", args), true
 	case "prj_assembler_lang":
 		return s.tr.TF("prj_assembler_lang", args), true
+	case "prj_dialect":
+		return s.tr.TF("prj_dialect", args), true
+	case "prj_dialect_lang":
+		return s.tr.T("prj_dialect_lang"), true
 	case "prj_compiler":
 		return s.tr.TF("prj_compiler", args), true
 	case "prj_compiler_lang":
@@ -234,6 +238,8 @@ var prjKeys = []string{
 	"prj_language",
 	"prj_assembler",
 	"prj_assembler_lang",
+	"prj_dialect",
+	"prj_dialect_lang",
 	"prj_compiler",
 	"prj_compiler_lang",
 	"prj_optimize",

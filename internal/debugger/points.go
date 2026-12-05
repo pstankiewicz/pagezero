@@ -109,9 +109,15 @@ type cpOwner struct {
 const (
 	basicLineHook  = 0xA7D8
 	basicErrorHook = 0xA437
-	basicCurLin    = 0x39
-	maxIgnore      = 0xFFFF
-	maxPoints      = 512
+	// With Options.BasicByCurLin: the high byte of CURLIN is stored once per
+	// line (NEWSTT, and RETURN restoring it), and $E38B is the KERNAL's
+	// error message routine, where IERROR ($0300) points by default; X holds
+	// the error number there too.
+	basicCurLinHi    = 0x3A
+	basicErrorKernal = 0xE38B
+	basicCurLin      = 0x39
+	maxIgnore        = 0xFFFF
+	maxPoints        = 512
 )
 
 func (s *Session) lines() Lines { return s.opt.Lines }
@@ -248,6 +254,13 @@ func (p *point) snapshot() Point {
 	return out
 }
 
+// basicStoreCond is the condition of a store to $3A: the low byte is in
+// place, and the byte being stored is still in A, so it does not matter
+// whether VICE tests the condition before or after the write.
+func basicStoreCond(line int) string {
+	return fmt.Sprintf("(@cpu:$%02x == $%02x) && (A == $%02x)", basicCurLin, line&0xFF, line>>8)
+}
+
 func basicCond(line int) string {
 	return fmt.Sprintf("(@cpu:$%02x == $%02x) && (@cpu:$%02x == $%02x)", basicCurLin, line&0xFF, basicCurLin+1, line>>8)
 }
@@ -294,7 +307,12 @@ func (s *Session) install(ctx context.Context, c *binmon.Client, p *point) error
 			return fail(err)
 		}
 	case PointBasicLine:
-		if err = set(basicLineHook, basicLineHook, binmon.OpExec, basicCond(p.BasicLine)); err != nil {
+		if s.opt.BasicByCurLin {
+			err = set(basicCurLinHi, basicCurLinHi, binmon.OpStore, basicStoreCond(p.BasicLine))
+		} else {
+			err = set(basicLineHook, basicLineHook, binmon.OpExec, basicCond(p.BasicLine))
+		}
+		if err != nil {
 			return fail(err)
 		}
 	}

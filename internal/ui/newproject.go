@@ -124,6 +124,10 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_basic_game_title")
 	case "sbasic-asm":
 		return s.tr.T("template_sbasic_asm_title")
+	case "simons-basic":
+		return s.tr.T("template_simons_basic_title")
+	case "tsb":
+		return s.tr.T("template_tsb_title")
 	case "asm-irq":
 		return s.tr.T("template_asm_irq_title")
 	case "c-cc65":
@@ -150,6 +154,10 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_basic_game_desc")
 	case "sbasic-asm":
 		return s.tr.T("template_sbasic_asm_desc")
+	case "simons-basic":
+		return s.tr.T("template_simons_basic_desc")
+	case "tsb":
+		return s.tr.T("template_tsb_desc")
 	case "asm-irq":
 		return s.tr.T("template_asm_irq_desc")
 	case "c-cc65":

@@ -129,7 +129,7 @@ Every language has the same level of support: highlighting, diagnostics, one-key
 | --- | --- | --- | --- | --- |
 | BASIC V2 | `.bas` (petcat text) | own tokenizer (byte for byte identical to `petcat -w2`), detokenizer, renumber | yes | BASIC lines, variables, errors (`?SYNTAX ERROR`) |
 | Structured BASIC | `.sbas` | own compiler → numbered BASIC V2 | yes | source line ↔ BASIC line, long names ↔ 2-letter names |
-| Simons' BASIC, TSB | `.sbs`, `.tsb` or the `#dialect` directive | own tokenizer with the dialect's token table ($64 xx for Simons') | yes | like BASIC V2 + dialect words in help |
+| Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` or the `#dialect` directive | own tokenizer with the dialect's token table ($64 xx for Simons') | yes | like BASIC V2 + dialect words in help |
 | BASIC 3.5 / 7.0 (words) | `#dialect` directive | only as syntax for porting C16/C128 code | yes | no (target: C64) |
 | 6502 assembler | `.asm`, `.s`, `.a`, `.tas` | built-in **zpasm** (ACME and 64tass syntax), external: ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm | lines, labels, macros expanded in the preview |
 | C | `.c`, `.h` | cc65 (C89+), llvm-mos (C99/C23, C++), oscar64 (C99, strong C64-specific optimizations) | no | lines, globals; locals where the compiler provides DWARF/dbg |

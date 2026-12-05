@@ -22,6 +22,7 @@ import (
 	"pagezero/internal/toolchain"
 	"pagezero/internal/ultimate"
 	"pagezero/internal/vice"
+	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -53,6 +54,12 @@ type Deps struct {
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
 	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// WaitLoader waits until the loader PRG that VICE autostarted (the disk
+	// version of a BASIC extension) has finished and the BASIC prompt is up.
+	WaitLoader func(ctx context.Context, s Session, loader string) error
+	// RunLoaded puts the BASIC program into the machine that a loader has
+	// prepared and runs it, without a reset.
+	RunLoaded func(ctx context.Context, s Session, prg string) error
 }
 
 // DefaultDeps returns the real settings, build, compilers and VICE.
@@ -71,10 +78,54 @@ func DefaultDeps() Deps {
 			}
 			return s, nil
 		},
-		Attach:    attachVICE,
-		Shutdown:  vice.Shutdown,
-		Compilers: builtin.Compilers(),
+		Attach:     attachVICE,
+		Shutdown:   vice.Shutdown,
+		Compilers:  builtin.Compilers(),
+		WaitLoader: waitLoader,
+		RunLoaded:  runLoaded,
 	}
+}
+
+// loaderWait bounds the wait for a loader to finish.
+const loaderWait = 90 * time.Second
+
+func monitorOf(s Session) (*binmon.Client, error) {
+	m, ok := s.(interface{ Client() *binmon.Client })
+	if !ok {
+		return nil, errors.New("ide: the emulator session has no monitor connection")
+	}
+	return m.Client(), nil
+}
+
+func waitLoader(ctx context.Context, s Session, loader string) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	prg, err := basicload.ReadLoader(loader)
+	if err != nil {
+		return err
+	}
+	wctx, cancel := context.WithTimeout(ctx, loaderWait)
+	defer cancel()
+	return basicload.WaitLoader(wctx, c, prg)
+}
+
+func runLoaded(ctx context.Context, s Session, path string) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	prg, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	if err := basicload.Inject(cctx, c, prg); err != nil {
+		return err
+	}
+	return c.Resume(cctx)
 }
 
 // attachVICE attaches the debugger to the monitor of a *vice.Session.
@@ -139,6 +190,7 @@ const (
 	KindNoUltimate          // ultimate.host is not set
 	KindTesting             // checking the connection to the Ultimate
 	KindTestOK              // the Ultimate answered, Status.Version
+	KindNoDialect           // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 )
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
@@ -171,6 +223,11 @@ type Status struct {
 	// For KindSent: what was sent. For KindTestOK: the API version.
 	Sent    ultimate.Kind
 	Version string
+
+	// For KindNoDialect: the dialect's name, and the reason when the image
+	// is set but unusable ("" when it is not set). SettingsKey and
+	// SettingsPath say where to set it ("dialects.simons").
+	DialectName, DialectWhy string
 }
 
 // live is the running emulator and who ended it.
@@ -398,6 +455,20 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug}
+	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
+	if res.Dialect != "" {
+		cart, loaderPath, miss := dialectCartridge(set, res.Dialect)
+		if miss != nil {
+			path, _ := c.deps.SettingsPath()
+			return func(st *Status) {
+				st.Kind = KindNoDialect
+				st.SettingsKey = settings.DialectImageKey(res.Dialect)
+				st.SettingsPath = path
+				st.DialectName, st.DialectWhy = miss.name, miss.why
+			}
+		}
+		cfg.Cartridge, loader = cart, loaderPath
+	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
@@ -406,7 +477,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	var sess Session
 	for attempt := 0; ; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
-		if job.Debug && res.Language != project.LangCart {
+		switch {
+		case loader != "":
+			prog = vice.Program{Path: loader} // the program follows once the loader is done
+		case job.Debug && res.Language != project.LangCart:
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
@@ -427,6 +501,31 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return cancelled
 		}
 		return c.crashed(err, err.Error())
+	}
+	if loader != "" {
+		wait := c.deps.WaitLoader
+		if wait == nil {
+			wait = func(context.Context, Session, string) error {
+				return errors.New("ide: loading an extension from a PRG is not available")
+			}
+		}
+		err := wait(ctx, sess, loader)
+		if err == nil && !job.Debug {
+			run := c.deps.RunLoaded
+			if run == nil {
+				run = func(context.Context, Session, string) error {
+					return errors.New("ide: loading an extension from a PRG is not available")
+				}
+			}
+			err = run(ctx, sess, res.Output)
+		}
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
 	}
 	l := &live{sess: sess}
 	if job.Debug {
@@ -463,11 +562,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
+		so := startOptions(res)
+		so.Inject = loader != ""
 		var err error
 		if res.Language == project.LangCart {
 			err = l.dbg.sess.Reset(actx, true)
 		} else {
-			err = l.dbg.sess.Autostart(actx, res.Output, startOptions(res))
+			err = l.dbg.sess.Autostart(actx, res.Output, so)
 		}
 		acancel()
 		if err != nil {
@@ -479,6 +580,35 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	return nil
+}
+
+// missingDialect says why a program's BASIC extension cannot be loaded.
+type missingDialect struct{ name, why string }
+
+// dialectCartridge returns the cartridge VICE needs for a program in a BASIC
+// dialect, from the image named in the user's settings.
+func dialectCartridge(set settings.Settings, id string) (vice.Cartridge, string, *missingDialect) {
+	name := id
+	if d, ok := basic.DialectByID(id); ok {
+		name = d.Name
+	}
+	path, err := set.DialectImage(id)
+	if err != nil {
+		var de *settings.DialectImageError
+		why := ""
+		if errors.As(err, &de) && de.Err == settings.ErrDialectImageBad {
+			why = de.Why
+		}
+		return vice.Cartridge{}, "", &missingDialect{name: name, why: why}
+	}
+	if basicload.IsLoader(path) {
+		return vice.Cartridge{}, path, nil // a loader PRG or disk (the disk version of TSB), not a cartridge
+	}
+	cart := vice.Cartridge{Path: path}
+	if id == basic.Simons.ID { // a raw 16 KiB dump of the cartridge is fine too
+		cart.RawOption, cart.RawSize = "-cartsimon", 16384
+	}
+	return cart, "", nil
 }
 
 // startOptions tells the debugger where a machine code program begins (the
@@ -551,6 +681,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		}
 		if basic {
 			opt.BasicLines = NewBasicLines(res.Debug)
+			opt.BasicByCurLin = res.Dialect != ""
 		}
 	}
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)

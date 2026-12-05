@@ -26,7 +26,12 @@ const maxListedLines = 1 << 14
 // cyclic chain cannot make it loop or read outside prg. When the data ends
 // inside a line the lines decoded so far are returned together with
 // ErrTruncated; Detokenize never panics.
-func Detokenize(prg []byte) ([]byte, error) {
+func Detokenize(prg []byte) ([]byte, error) { return DetokenizeDialect(prg, nil) }
+
+// DetokenizeDialect is Detokenize for a program in a dialect (nil is BASIC
+// V2): the two byte tokens $64 n are listed as the dialect's words. A $64
+// that is not followed by a word of the dialect is listed as in BASIC V2.
+func DetokenizeDialect(prg []byte, d *Dialect) ([]byte, error) {
 	if len(prg) < 2 {
 		return nil, ErrTooShort
 	}
@@ -47,7 +52,7 @@ func Detokenize(prg []byte) ([]byte, error) {
 		}
 		num := int(prg[pos+2]) | int(prg[pos+3])<<8
 		var complete bool
-		out, pos, complete = appendLine(out, num, prg, pos+4)
+		out, pos, complete = appendLine(d, out, num, prg, pos+4)
 		if !complete {
 			return out, ErrTruncated
 		}
@@ -58,7 +63,7 @@ func Detokenize(prg []byte) ([]byte, error) {
 // appendLine lists the line text that starts at prg[pos]. It returns the new
 // output, the position after the line's terminator, and false when prg ends
 // before the terminator.
-func appendLine(out []byte, num int, prg []byte, pos int) ([]byte, int, bool) {
+func appendLine(d *Dialect, out []byte, num int, prg []byte, pos int) ([]byte, int, bool) {
 	s := strconv.Itoa(num)
 	for i := len(s); i < 5; i++ {
 		out = append(out, ' ')
@@ -74,6 +79,10 @@ func appendLine(out []byte, num int, prg []byte, pos int) ([]byte, int, bool) {
 		case b == '"':
 			quote = !quote
 			out = append(out, '"')
+		case b == PrefixToken && !quote && pos+1 < len(prg) && dialectHas(d, prg[pos+1]):
+			w, _ := d.WordFor(prg[pos+1])
+			out = append(out, w...)
+			pos++
 		case b == 0x64 && !quote:
 			// petcat treats this byte as the start of a two byte token it
 			// does not know: it prints ($64) and then the next byte, even
@@ -140,4 +149,9 @@ func appendName(out []byte, b byte) []byte {
 		return append(out, '}')
 	}
 	return appendHex(out, b)
+}
+
+func dialectHas(d *Dialect, sub byte) bool {
+	_, ok := d.WordFor(sub)
+	return ok
 }
