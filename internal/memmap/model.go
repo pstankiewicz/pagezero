@@ -75,6 +75,10 @@ type Segment struct {
 	// last byte in the same file, 0 when that is unknown or in another file.
 	File          string
 	Line, EndLine int
+	// Tune is set for a tune of the project: Init and Play are its routines
+	// (Play is 0 when it has none). The UI words them.
+	Tune       bool
+	Init, Play uint16
 
 	// Collides is set when another segment covers some of its addresses.
 	Collides bool
