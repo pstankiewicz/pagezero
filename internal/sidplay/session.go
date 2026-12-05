@@ -235,6 +235,28 @@ func (s *Session) Models() []sid.Model {
 // PAL says whether the tune plays on PAL timing with the settings now.
 func (s *Session) PAL() bool { return s.tune == nil || sid.IsPAL(s.tune, s.Video) }
 
+// PanChoice is what the user chose for a chip: sid.PanDefault means the
+// tune's own placement.
+func (s *Session) PanChoice(chip int) sid.Pan {
+	if chip < 0 || chip >= sid.MaxSIDs {
+		return sid.PanDefault
+	}
+	return s.pans[chip]
+}
+
+// Choose makes a song (1-based) the one Play starts next, without starting
+// it; while something plays or is paused it plays that song instead.
+func (s *Session) Choose(song int) error {
+	if s.tune == nil || song < 1 || song > s.tune.Songs {
+		return fmt.Errorf("sidplay: no song %d", song)
+	}
+	if s.State() != sid.Stopped {
+		return s.Play(song)
+	}
+	s.song = song
+	return nil
+}
+
 // Pans returns where each chip is heard now: the choice, or the default of
 // the tune.
 func (s *Session) Pans() []sid.Pan {

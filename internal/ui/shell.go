@@ -275,11 +275,18 @@ func (s *state) layoutShell(gtx layout.Context) {
 		g := gtx
 		g.Constraints = layout.Exact(size)
 		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
+		if s.sid.visible && s.sid.zoom {
+			// The SID panel takes the whole column; the editor waits.
+			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
+		}
 		if s.gfx.ask != nil {
 			children = append(children, layout.Rigid(s.layoutAsk))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, layout.Rigid(s.layoutDock))
+		}
+		if s.sid.visible && !s.sid.zoom {
+			children = append(children, layout.Rigid(s.layoutSID))
 		}
 		if s.prev.visible {
 			children = append(children, layout.Rigid(s.layoutPreview))

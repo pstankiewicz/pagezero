@@ -137,6 +137,7 @@ type state struct {
 	trust   trustState
 	lastJob jobKind  // the kind of the last build, run or debug asked for
 	mm      memmapUI // the memory map panel
+	sid     sidUI    // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -260,6 +261,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerMemmapCommands()
+	s.registerSIDCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
@@ -283,6 +285,7 @@ func Run(w *app.Window, opts Options) error {
 	// Stop VICE and any build when the process exits, however it exits.
 	AtExit(s.ctl.Shutdown)
 	AtExit(s.lspShutdown)
+	AtExit(s.sidShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -490,6 +493,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.csPoll()
 	s.expPoll()
 	s.pollDialogs()
+	s.sidFrame(gtx)
 	s.handleKeys(gtx)
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
