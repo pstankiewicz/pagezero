@@ -90,8 +90,8 @@ func TestOscar64RealO0(t *testing.T) {
 				t.Errorf("%+v: file %q", v, f)
 			}
 		}
-		// spentry is a variable of the runtime (crt.h)
-		if len(in.Variables) != 2 || in.Variables[1] != (Variable{Name: "counter", Addr: 0x8C0, Size: 2}) {
+		// spentry (crt.h) is a variable of the runtime: left out
+		if len(in.Variables) != 1 || in.Variables[0] != (Variable{Name: "counter", Addr: 0x8C0, Size: 2}) {
 			t.Errorf("%+v: variables %+v", v, in.Variables)
 		}
 		l := in.LocalsOf("main")
@@ -188,6 +188,15 @@ func TestLLVMRealO0(t *testing.T) {
 	l = in.LocalsOf("add")
 	if len(l) != 3 || l[0].Class != "param" || !l[0].HasOffset || l[2].Name != "sum" {
 		t.Errorf("locals of add %+v", l)
+	}
+	// the frame base is RS0, the software stack pointer in __rc0/__rc1 ($02/$03)
+	for _, x := range append(in.LocalsOf("main"), l...) {
+		if !x.HasFrameReg || x.FrameReg != 2 {
+			t.Errorf("%s: frame register %+v", x.Name, x)
+		}
+	}
+	if s, ok := in.Lookup("__rc0"); ok && s.Addr != 2 {
+		t.Errorf("__rc0 at %#x", s.Addr)
 	}
 }
 

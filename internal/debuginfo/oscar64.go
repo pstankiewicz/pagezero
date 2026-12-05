@@ -234,6 +234,15 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		if m == nil || !ok1 || !ok2 || end <= int64(start) || name == "" || len(name) > maxName || !room(len(b.vars)) {
 			continue
 		}
+		// A variable of the runtime (spentry in crt.h) or of a library header
+		// is declared in a file outside the project.
+		if refs, _ := m["references"].([]any); len(refs) > 0 {
+			if src := jsonStr(jsonMap(refs[0]), "source"); src != "" {
+				if _, ok := b.res.Resolve(src); !ok {
+					continue
+				}
+			}
+		}
 		b.vars = append(b.vars, Variable{Name: name, Addr: uint16(start), Size: int(min(end-int64(start), 0x10000))})
 	}
 

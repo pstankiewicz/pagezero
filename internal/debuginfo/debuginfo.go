@@ -89,7 +89,14 @@ type Local struct {
 	// Addr is the address of a variable with static storage. Valid when HasAddr.
 	Addr    uint16
 	HasAddr bool
-	Size    int // bytes, 0 when the tool does not say
+	// FrameReg is the zero-page address of the 16-bit register (low byte
+	// first) that holds the frame base the Offset is added to: llvm-mos
+	// keeps its software stack pointer (RS0) in zero page. Valid when
+	// HasFrameReg; without it Offset is relative to something the debugger
+	// cannot read.
+	FrameReg    uint16
+	HasFrameReg bool
+	Size        int // bytes, 0 when the tool does not say
 }
 
 // Line is what a loader gives the Builder for one range of addresses.

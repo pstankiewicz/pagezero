@@ -42,8 +42,12 @@ func (b *Builder) ParseELFDwarf(data []byte) {
 	}
 	defer f.Close()
 
+	rc0 := uint16(0)
 	if syms, err := f.Symbols(); err == nil {
 		for _, s := range syms {
+			if s.Name == "__rc0" && s.Value > 0 && s.Value < 0x100 {
+				rc0 = uint16(s.Value) // where llvm-mos puts its imaginary registers
+			}
 			switch elf.ST_TYPE(s.Info) {
 			case elf.STT_FUNC, elf.STT_OBJECT, elf.STT_NOTYPE:
 			default:
@@ -67,7 +71,35 @@ func (b *Builder) ParseELFDwarf(data []byte) {
 	if sec := f.Section(".debug_addr"); sec != nil && sec.Size <= 1<<24 {
 		addrSec, _ = sec.Data()
 	}
-	b.readDwarf(d, addrSec)
+	b.readDwarf(d, addrSec, rc0)
+}
+
+// dwarfRS0 is the DWARF number llvm-mos gives its imaginary 16-bit register
+// RS0 (the software stack pointer); RS1 and up follow it. RSn is the pair of
+// bytes __rc(2n), __rc(2n+1) in zero page. Checked on llvm-mos SDK 23.4.0,
+// where every function has the frame base DW_OP_regx RS0.
+const dwarfRS0 = 0x30000
+
+// dwarfFrameReg decodes a frame base of the form DW_OP_regx RSn and returns
+// the zero-page address of the register, given the address of __rc0.
+func dwarfFrameReg(v any, rc0 uint16) (uint16, bool) {
+	e, ok := v.([]byte)
+	if !ok || len(e) < 2 || e[0] != 0x90 || rc0 == 0 { // DW_OP_regx
+		return 0, false
+	}
+	var n uint64
+	var shift uint
+	for i := 1; i < len(e) && shift < 28; i++ {
+		n |= uint64(e[i]&0x7f) << shift
+		shift += 7
+		if e[i]&0x80 == 0 {
+			if n < dwarfRS0 || n >= dwarfRS0+120 {
+				return 0, false
+			}
+			return rc0 + uint16(n-dwarfRS0)*2, true
+		}
+	}
+	return 0, false
 }
 
 // debugAddrLookup returns the reader of DW_OP_addrx operands for a unit whose
@@ -179,13 +211,16 @@ func dwarfRange(e *dwarf.Entry) (lo, hi uint64, ok bool) {
 	return lo, hi, hi > lo
 }
 
-func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte) {
+func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte, rc0 uint16) {
 	var addrx func(uint64) (uint64, bool)
+	var frameReg uint16
+	hasFrameReg := false
 	rd := d.Reader()
 	depth := 0
 	funcDepth := 0 // depth of the children of the current subprogram, 0 outside one
 	curFunc := ""
 	compDir := ""
+	inProject := true // the unit's source file is a project file
 	n := 0
 	for {
 		e, err := rd.Next()
@@ -211,6 +246,13 @@ func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte) {
 		switch e.Tag {
 		case dwarf.TagCompileUnit:
 			compDir, _ = e.Val(dwarf.AttrCompDir).(string)
+			inProject = true
+			if name, _ := e.Val(dwarf.AttrName).(string); name != "" {
+				if compDir != "" && !isAbsName(name) {
+					name = path.Join(slashed(compDir), slashed(name))
+				}
+				_, inProject = b.res.Resolve(name)
+			}
 			addrx = nil
 			if base, ok := e.Val(dwarf.AttrAddrBase).(int64); ok && base > 0 && addrSec != nil {
 				addrx = debugAddrLookup(addrSec, uint64(base))
@@ -223,6 +265,7 @@ func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte) {
 				b.funcs = append(b.funcs, Function{Name: name, Start: uint16(lo), End: uint16(min(hi, 0x10000))})
 				if e.Children {
 					funcDepth, curFunc = depth+1, name
+					frameReg, hasFrameReg = dwarfFrameReg(e.Val(dwarf.AttrFrameBase), rc0)
 				}
 			}
 		case dwarf.TagLexDwarfBlock, dwarf.TagInlinedSubroutine, dwarf.TagNamespace:
@@ -241,8 +284,9 @@ func (b *Builder) readDwarf(d *dwarf.Data, addrSec []byte) {
 				} else if hasAddr {
 					class = "static"
 				}
-				b.locals = append(b.locals, Local{Name: name, Func: curFunc, Class: class, Offset: off, HasOffset: hasOff, Addr: addr, HasAddr: hasAddr, Size: size})
-			case curFunc == "" && hasAddr && addr != 0 && size > 0 && len(b.vars) < maxVariables:
+				b.locals = append(b.locals, Local{Name: name, Func: curFunc, Class: class, Offset: off, HasOffset: hasOff, Addr: addr, HasAddr: hasAddr, Size: size,
+					FrameReg: frameReg, HasFrameReg: hasOff && hasFrameReg})
+			case curFunc == "" && inProject && hasAddr && addr != 0 && size > 0 && len(b.vars) < maxVariables:
 				b.vars = append(b.vars, Variable{Name: name, Addr: addr, Size: size})
 			}
 		default:
