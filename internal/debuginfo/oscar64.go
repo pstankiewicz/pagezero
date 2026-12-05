@@ -237,6 +237,18 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		b.vars = append(b.vars, Variable{Name: name, Addr: uint16(start), Size: int(min(end-int64(start), 0x10000))})
 	}
 
+	// A function that was inlined everywhere is listed with the range 0 to its
+	// size, though it was never placed (real oscar64 1.32.273 at -O1); the
+	// "memory" list has only what the linker placed.
+	placed := map[uint32]bool{}
+	for _, v := range mem {
+		if m := jsonMap(v); jsonStr(m, "type") == "NATIVE_CODE" {
+			if start, ok := jsonAddr(m, "start"); ok {
+				placed[start] = true
+			}
+		}
+	}
+
 	funcs, _ := root["functions"].([]any)
 	for _, v := range funcs {
 		m := jsonMap(v)
@@ -246,18 +258,42 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		if m == nil || !ok1 || !ok2 || end <= int64(start) || name == "" || len(name) > maxName || !room(len(b.funcs)) {
 			continue
 		}
+		if len(placed) > 0 && !placed[start] {
+			continue
+		}
 		b.funcs = append(b.funcs, Function{Name: name, Start: uint16(start), End: uint16(min(end, 0x10000))})
 
-		lines, _ := m["lines"].([]any)
-		for _, lv := range lines {
-			lm := jsonMap(lv)
-			ls, ok1 := jsonAddr(lm, "start")
-			le, ok2 := jsonInt(lm, "end")
-			ln, ok3 := jsonInt(lm, "line")
-			if lm == nil || !ok1 || !ok2 || !ok3 || le <= int64(ls) || ln < 1 {
-				continue
+		// "lines" names the innermost source line of every stretch, so the
+		// call of an inlined function belongs to the callee's file and the line
+		// of the call has no code. "origins" lists the call too: it is added,
+		// under the lines (priority 1, so it never owns an address), for the
+		// lines "lines" does not have.
+		type fileLine struct {
+			file string
+			line int64
+		}
+		have := map[fileLine]bool{}
+		for _, list := range []struct {
+			key  string
+			prio int
+		}{{"lines", 2}, {"origins", 1}} {
+			items, _ := m[list.key].([]any)
+			for _, lv := range items {
+				lm := jsonMap(lv)
+				ls, ok1 := jsonAddr(lm, "start")
+				le, ok2 := jsonInt(lm, "end")
+				ln, ok3 := jsonInt(lm, "line")
+				if lm == nil || !ok1 || !ok2 || !ok3 || le <= int64(ls) || ln < 1 {
+					continue
+				}
+				fl := fileLine{jsonStr(lm, "source"), ln}
+				if list.prio == 2 {
+					have[fl] = true
+				} else if have[fl] {
+					continue
+				}
+				b.AddLine(Line{File: fl.file, Line: int(min(ln, 1<<30)), Start: ls, End: uint32(min(le, 0x10000)), Prio: list.prio})
 			}
-			b.AddLine(Line{File: jsonStr(lm, "source"), Line: int(min(ln, 1<<30)), Start: ls, End: uint32(min(le, 0x10000)), Prio: 2})
 		}
 
 		locals, _ := m["variables"].([]any)
