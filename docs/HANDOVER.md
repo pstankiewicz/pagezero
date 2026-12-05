@@ -237,7 +237,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     VICE ignore the quit (killed after the timeout): the stop banner that VICE
     writes to the open text monitor connection stayed unread in the last
     hold. Every hold now syncs an open text connection (`Session.syncText`,
-    `TextMonitor.Sync`); `TestRealProfileThenTimelineQuitsCleanly` covers it.
+    `TextMonitor.Sync`); `TestRealProfileTune` (profile then timeline in one session) covers it.
   - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
   - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
     SID keyboard).

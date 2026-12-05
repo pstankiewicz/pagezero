@@ -104,6 +104,12 @@ func tuneRig(t *testing.T) (profProgram, *profiler.InfoSource) {
 	return p, src
 }
 
+// The whole path of a user: a profile, then a raster timeline in the same
+// VICE session, then the emulator must quit in time (the cleanup of startReal
+// fails the test when vice.Session.Stop had to kill VICE, which it had to
+// before the text monitor was synced in every hold, see Session.syncText).
+// The play routine of the tune is the player: about 1007 cycles per frame,
+// 16 raster lines.
 func TestRealProfileTune(t *testing.T) {
 	const code = 0x1000
 	p, src := tuneRig(t)
@@ -131,14 +137,8 @@ func TestRealProfileTune(t *testing.T) {
 	if d := int64(song.Cycles) - int64(playCycles)*int64(song.Calls); d < -playCycles || d > playCycles {
 		t.Fatalf("play took %d cycles in %d calls (want %d each)", song.Cycles, song.Calls, playCycles)
 	}
-}
 
-// The raster timeline: the play routine is the player, about 1007 cycles per
-// frame, 16 raster lines.
-func TestRealProfileTuneTimeline(t *testing.T) {
-	p, src := tuneRig(t)
-	e, _, _ := startProfRealFrom(t, p)
-	ctx := e.ctx()
+	// Then the raster timeline.
 	timing := machine.C64.PAL
 	if _, err := e.dbg.PrepareHistory(ctx, MinHistory); err != nil {
 		t.Fatal(err)
@@ -156,31 +156,5 @@ func TestRealProfileTuneTimeline(t *testing.T) {
 	t.Logf("player time %v: %.1f cycles, %.2f lines", ok, cycles, lines)
 	if !ok || cycles < 0.8*playCycles || cycles > 1.2*playCycles {
 		t.Fatalf("player time %v cycles %.1f", ok, cycles)
-	}
-}
-
-// A profile and then a raster timeline capture in one session, then the
-// emulator must quit in time: the cleanup of startReal fails the test when
-// vice.Session.Stop had to kill VICE (ErrKilled). Before the text monitor was
-// synced in every hold, the last hold's unread stop banner made VICE ignore
-// the quit (see Session.syncText).
-func TestRealProfileThenTimelineQuitsCleanly(t *testing.T) {
-	e, _, p := startProfReal(t)
-	ctx := e.ctx()
-	e.must(e.dbg.ProfileStart(ctx))
-	time.Sleep(2 * time.Second)
-	_, err := e.dbg.ProfileCollect(ctx, true)
-	e.must(err)
-	if _, err := e.dbg.PrepareHistory(ctx, MinHistory); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(500 * time.Millisecond)
-	tl := profiler.NewTimeline(machine.C64.PAL)
-	src := profiler.NewInfoSource(p.info, nil)
-	for i := 0; i < 2; i++ {
-		hc, err := e.dbg.CaptureHistory(ctx, MinHistory)
-		e.must(err)
-		_, err = tl.Add(hc.Entries, hc.Stop, src)
-		e.must(err)
 	}
 }
