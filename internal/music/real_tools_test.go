@@ -228,6 +228,10 @@ func TestRealCT2Util(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, text)
 	}
+	in, err := Read(out)
+	if err != nil {
+		t.Fatal(err)
+	}
 	b, _ := os.ReadFile(out)
 	n := 0
 	for _, f := range playedWrites(t, b, 100) {
@@ -236,6 +240,7 @@ func TestRealCT2Util(t *testing.T) {
 	if n < 100 {
 		t.Errorf("the tune made %d register writes in 100 frames", n)
 	}
+	t.Logf("%q: load $%04X, init $%04X, play $%04X, %d songs, %d writes in 100 frames", in.Title, in.Load, in.Init, in.Play, in.Songs, n)
 }
 
 // The default arguments of the exporters, as the command line they make.

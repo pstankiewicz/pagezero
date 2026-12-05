@@ -175,16 +175,24 @@ folder, nothing installed):
   script of your own that starts VICE with the tracker, and export to the
   tune file from SID-Maker; PageZero rebuilds when the file changes. This is
   read from the README, the manual (section IV) and `SWMconvert.c`.
-- **CheeseCutter 2.10** (GitHub tag `v2.10`): the exporter is `ct2util`
-  (`ct2util sid song.ct -o out.sid`, also `prg`, `-r` relocation, `-d`
-  default subtune, `-s` single subtune, `-zp`), read from its manual page
-  `doc/ct2util.1` and `src/ct2util.d`; the tracker is `ccutter [OPTION]...
-  [FILE]` (`src/main.d`). It needs a D compiler (`ldc2`), which is not
-  installed here, so **it was not built or run**, and its default
-  `export_args` is verified from source only. The first version of PageZero
-  wrongly said CheeseCutter had no exporter. Opt-in test for when you have a
-  build: `PAGEZERO_CT2UTIL=... PAGEZERO_CT_SONG=song.ct go test
-  ./internal/music -run RealCT2 -v`.
+- **CheeseCutter 2.10** (GitHub tag `v2.10`, source archive): the exporter is
+  `ct2util` (`ct2util sid song.ct -o out.sid`, also `prg`, `-r` relocation,
+  `-d` default subtune, `-s` single subtune, `-zp`), from `doc/ct2util.1` and
+  `src/ct2util.d`; the tracker is `ccutter [OPTION]... [FILE]` (`src/main.d`,
+  not built: it needs SDL 2 and was not needed). **`ct2util` was built and
+  run for real.** The D compiler is LDC 1.43.0 (the official ldc-developers
+  release `ldc2-1.43.0-osx-arm64.tar.xz`, sha256
+  `5e332349c784d4e0b1c4622284803880f89d97ef1ef97c6b25aa4d6b094c5fed`, which
+  is the digest GitHub publishes for the asset), unpacked in a scratch folder,
+  not installed; `make DC=<path>/ldc2 ct2util` builds it on macOS arm64 with no
+  changes. Run through `Export` with the default arguments on three songs of
+  the distribution's `tunes/` folder, it made valid PSID files that our
+  engine plays: "cheesecat's groove" (load `$1000`, init `$1000`, play
+  `$1003`, 2354 SID writes in 100 frames), "swingcat" (4791) and "Future
+  Cowboy" (2157). So the default `export_args` `sid {song} -o {out}` is
+  verified. The first version of PageZero wrongly said CheeseCutter had no
+  exporter. Opt-in test: `PAGEZERO_CT2UTIL=<path>/ct2util
+  PAGEZERO_CT_SONG=<song.ct> go test ./internal/music -run RealCT2 -v`.
 
 ## Sound effects
 

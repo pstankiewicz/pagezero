@@ -196,10 +196,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     started from the project with a safe exporter, the Music panel and menu
     (`internal/ui/music*.go`), and the SID tab of the debug dock. Verified for real (see `docs/music.md`):
     the player code of every assembler, cc65 C and Prog8 in VICE, the SID tab
-    on three chips in VICE, sidreloc 1.0 and gt2reloc 2.77 (built from source
-    in a scratch folder). Not run: CheeseCutter's `ct2util` (needs a D
-    compiler; the command line is from its source), SID-Wizard has no
-    command-line exporter, the profiler link (call
+    on three chips in VICE, sidreloc 1.0, gt2reloc 2.77 and CheeseCutter's
+    ct2util 2.10 (built from source in a scratch folder, ct2util with LDC
+    1.43.0). Not run: GoatTracker's and CheeseCutter's editors, SID-Wizard has
+    no command-line exporter, the profiler link (call
     `Debug.SetPlayerRanges(music.PlayerRanges(...))` after merging
     `f4-profiler`). VICE gets `-sidextra` and `-sid2address`... by itself from
     the project's `sid_chips` and the tunes' headers (`docs/music.md`, "SID
