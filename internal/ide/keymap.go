@@ -152,8 +152,10 @@ var jetbrainsBindings = []Binding{
 	{CmdGoDefinition, "B", mod, false},
 	{CmdGoReferences, key.NameF7, alt, false},
 	{CmdViewMenu, key.NameF10, 0, false},
-	// Shift+F10 runs in this preset, so the context menu has no key here: it
-	// is the right click, or the command in the palette.
+	// Shift+F10 runs in this preset, so the context menu takes Ctrl+Shift+F10
+	// (the real Ctrl key, like the other F-key chords here); PageZero binds
+	// nothing else to it.
+	{CmdEditContextMenu, key.NameF10, ctrl | shift, false},
 	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
