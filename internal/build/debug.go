@@ -14,8 +14,10 @@ import (
 // inside the project, and must be regular files there (symbolic links
 // resolved), which leaves out library modules named in a debug file.
 func DebugResolver(p *project.Project, dir string) debuginfo.Resolver {
+	real, _ := filepath.EvalSymlinks(p.Root)
 	return debuginfo.Resolver{
 		Root:     p.Root,
+		RealRoot: real,
 		Dir:      dir,
 		FoldCase: project.FoldCase(),
 		Exists: func(rel string) bool {
