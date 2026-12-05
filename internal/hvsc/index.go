@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // Limits of the index. A full HVSC has about 60 thousand tunes in about 3
@@ -214,7 +216,6 @@ func Build(ctx context.Context, root string, o Options, progress func(files int)
 		depth int
 	}
 	stack := []frame{{"", 0}}
-	var hdr [headerLen]byte
 	for len(stack) > 0 {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -229,6 +230,7 @@ func Build(ctx context.Context, root string, o Options, progress func(files int)
 		// Subfolders are walked after the files of this one, in name order:
 		// push them in reverse.
 		var subs []frame
+		var cands []candidate
 		for _, de := range entries {
 			name := de.Name()
 			rel := name
@@ -250,21 +252,19 @@ func Build(ctx context.Context, root string, o Options, progress func(files int)
 				if ext != ".sid" && ext != ".mus" || !validRel(rel) {
 					continue
 				}
-				if len(ix.songs) >= maxFiles || len(ix.arena) > maxArena {
+				if len(ix.songs)+len(cands) >= maxFiles || len(ix.arena) > maxArena {
 					ix.Truncated = true
 					continue
 				}
-				if err := ctx.Err(); err != nil {
-					return nil, err
-				}
-				if !ix.addFile(root, rel, ext == ".mus", hdr[:]) {
-					ix.Skipped++
-					continue
-				}
-				if progress != nil && len(ix.songs)%500 == 0 {
-					progress(len(ix.songs))
-				}
+				cands = append(cands, candidate{rel: rel, mus: ext == ".mus"})
 			}
+		}
+		before := len(ix.songs)
+		if err := ix.addFiles(ctx, root, cands); err != nil {
+			return nil, err
+		}
+		if progress != nil && len(ix.songs)/500 != before/500 {
+			progress(len(ix.songs))
 		}
 		for i := len(subs) - 1; i >= 0; i-- {
 			stack = append(stack, subs[i])
@@ -276,25 +276,94 @@ func Build(ctx context.Context, root string, o Options, progress func(files int)
 	return ix, nil
 }
 
-// addFile reads the header of a file and appends its record.
-func (ix *Index) addFile(root, rel string, mus bool, hdr []byte) bool {
-	var title, author, released string
-	songs := 1
-	if mus {
-		title = strings.TrimSuffix(path.Base(rel), path.Ext(rel))
-	} else {
-		f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil {
-			return false
+// candidate is a file of a folder to be indexed.
+type candidate struct {
+	rel string
+	mus bool
+}
+
+// header is what is read from a candidate.
+type header struct {
+	title, author, released string
+	songs                   int
+	ok                      bool
+}
+
+const (
+	// headerWorkers reads the headers of the files of a folder at once: the
+	// cost of a full collection is the opening of tens of thousands of
+	// small files, which a few readers in parallel do much faster than one.
+	headerWorkers = 8
+	// parallelMin is the number of files in a folder from which they are read in
+	// parallel.
+	parallelMin = 16
+)
+
+// readHeader reads the header of a candidate.
+func readHeader(root string, c candidate, buf []byte) header {
+	if c.mus {
+		return header{title: strings.TrimSuffix(path.Base(c.rel), path.Ext(c.rel)), songs: 1, ok: true}
+	}
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(c.rel)))
+	if err != nil {
+		return header{}
+	}
+	n, _ := io.ReadFull(f, buf)
+	f.Close()
+	var h header
+	h.title, h.author, h.released, h.songs, h.ok = parseHeader(buf[:n])
+	return h
+}
+
+// addFiles reads the headers of the candidates of one folder (in parallel when
+// there are many) and appends the records of those that are tunes, in order.
+func (ix *Index) addFiles(ctx context.Context, root string, cands []candidate) error {
+	if len(cands) == 0 {
+		return nil
+	}
+	hs := make([]header, len(cands))
+	if len(cands) < parallelMin {
+		var buf [headerLen]byte
+		for i, c := range cands {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			hs[i] = readHeader(root, c, buf[:])
 		}
-		n, _ := io.ReadFull(f, hdr)
-		f.Close()
-		var ok bool
-		title, author, released, songs, ok = parseHeader(hdr[:n])
-		if !ok {
-			return false
+	} else {
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for w := 0; w < headerWorkers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				var buf [headerLen]byte
+				for ctx.Err() == nil {
+					i := int(next.Add(1)) - 1
+					if i >= len(cands) {
+						return
+					}
+					hs[i] = readHeader(root, cands[i], buf[:])
+				}
+			}()
+		}
+		wg.Wait()
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 	}
+	for i, c := range cands {
+		if !hs[i].ok {
+			ix.Skipped++
+			continue
+		}
+		ix.addRecord(c.rel, hs[i].title, hs[i].author, hs[i].released, hs[i].songs)
+	}
+	return nil
+}
+
+// addRecord appends the record of a tune.
+func (ix *Index) addRecord(rel, title, author, released string, songs int) {
 	ix.arena = append(ix.arena, rel...)
 	ix.arena = append(ix.arena, 0)
 	ix.arena = append(ix.arena, title...)
@@ -305,7 +374,6 @@ func (ix *Index) addFile(root, rel string, mus bool, hdr []byte) bool {
 	ix.arena = append(ix.arena, 0)
 	ix.off = append(ix.off, uint32(len(ix.arena)))
 	ix.songs = append(ix.songs, uint16(songs))
-	return true
 }
 
 // parseHeader reads the fixed part of a PSID or RSID header: the number of

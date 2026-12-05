@@ -245,7 +245,7 @@ const stilSample = "#\n# STIL header\n#\n\n" +
 	"COMMENT: Whole file comment that goes\n" +
 	"         over two lines.\n" +
 	"(#2)\n" +
-	"   TITLE: ignored: three spaces\n" +
+	"    TITLE: ignored: four spaces\n" +
 	"COMMENT: Subtune two.\n" +
 	"  AUTHOR: Somebody\n" +
 	" ARTIST: Someone Else\n" +
