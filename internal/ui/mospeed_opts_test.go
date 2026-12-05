@@ -23,11 +23,7 @@ func basicHarness(t *testing.T, toml string) *harness {
 	opts := Options{Tr: tr, Path: root, Deps: &deps, Config: &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}}
 	h := &harness{t: t, size: image.Pt(1100, 640)}
 	h.s = newState(opts, func() {})
-	h.frame()
-	h.frame()
-	if !strings.HasSuffix(h.s.doc.Path, "main.bas") {
-		t.Fatalf("shown %q", h.s.doc.Path)
-	}
+	h.waitFor("main.bas", func() bool { return strings.HasSuffix(h.s.doc.Path, "main.bas") })
 	return h
 }
 
