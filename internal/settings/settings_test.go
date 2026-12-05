@@ -231,3 +231,20 @@ func TestEditorMinimap(t *testing.T) {
 		t.Fatal("the minimap is on by default")
 	}
 }
+
+func TestProfilerTimelineCaptures(t *testing.T) {
+	if s, _, err := Parse([]byte("")); err != nil || s.Profiler.Captures() != DefaultTimelineCaptures {
+		t.Fatalf("default: %d, %v", s.Profiler.Captures(), err)
+	}
+	if s, _, err := Parse([]byte("[profiler]\ntimeline_captures = 9\n")); err != nil || s.Profiler.Captures() != 9 {
+		t.Fatalf("9: %d, %v", s.Profiler.Captures(), err)
+	}
+	if s, _, err := Parse([]byte("[profiler]\ntimeline_captures = 0\n")); err != nil || s.Profiler.Captures() != DefaultTimelineCaptures {
+		t.Fatalf("0: %d, %v", s.Profiler.Captures(), err)
+	}
+	for _, src := range []string{"[profiler]\ntimeline_captures = 17\n", "[profiler]\ntimeline_captures = -1\n"} {
+		if _, _, err := Parse([]byte(src)); err == nil {
+			t.Errorf("accepted %q", src)
+		}
+	}
+}

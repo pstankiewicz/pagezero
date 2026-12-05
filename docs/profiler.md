@@ -126,6 +126,18 @@ interrupt on line 100 and a handler that runs 1010 cycles:
   lines 101-116 PAL and 101-115 NTSC (the dominant-owner rule gives the first
   line to the KERNAL's entry code); the phase is 0 on both.
 
+## Settings
+
+`settings.toml`:
+
+```toml
+[profiler]
+timeline_captures = 4   # reads of the CPU history per timeline; 0 = 4, at most 16
+```
+
+A value outside 0 to 16 makes the settings file invalid (the usual error
+message names the key). It is read when a debug session starts.
+
 ## Limits
 
 - A debug session is needed (the text monitor is only started for those).

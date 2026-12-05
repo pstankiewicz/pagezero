@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/machine"
 	"pagezero/internal/profiler"
+	"pagezero/internal/settings"
 )
 
 // The profiler and the raster timeline as the UI sees them. The measuring is
@@ -59,8 +60,8 @@ type TimelineState struct {
 const (
 	// DefaultTimelineCaptures is how many reads of the CPU history one
 	// timeline takes.
-	DefaultTimelineCaptures = 4
-	MaxTimelineCaptures     = 16
+	DefaultTimelineCaptures = settings.DefaultTimelineCaptures
+	MaxTimelineCaptures     = settings.MaxTimelineCaptures
 	// sampleWindow is the instructions of one history window of the sampling
 	// fallback, sampleEvery the time between two reads (the program runs in
 	// between), captureGap the time between the reads of a timeline.

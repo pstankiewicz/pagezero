@@ -541,6 +541,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
 	d.SetHistoryLength(set.Debug.History())
 	d.SetMeasureCalls(set.Debug.Calls())
+	d.SetTimelineCaptures(set.Profiler.Captures())
 	d.timing = mach.PAL
 	if set.Emulator.NTSC() {
 		d.timing = mach.NTSC

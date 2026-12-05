@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/ide/idetest"
 	"pagezero/internal/profiler"
 )
 
@@ -133,4 +134,24 @@ func TestTimelineCapture(t *testing.T) {
 		t.Fatal("nothing to cancel")
 	}
 	waitDebug(t, d, "idle", func(s DebugStatus) bool { return !s.Timeline.Busy })
+}
+
+func TestTimelineCapturesComeFromTheSettings(t *testing.T) {
+	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
+	r.set.Profiler.TimelineCaptures = 7
+	fake := idetest.New()
+	fake.Capture = debugger.HistoryCapture{Entries: loopEntries(19656*3, 14000)}
+	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
+	r.startDebug()
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	defer r.ctl.Shutdown()
+	d := r.ctl.Debug()
+	d.TimelineCapture()
+	st := waitDebug(t, d, "a timeline", func(s DebugStatus) bool { return s.Timeline.Timeline != nil && !s.Timeline.Busy })
+	if st.Timeline.Total != 7 || fake.Count("CaptureHistory") != 7 {
+		t.Fatalf("total %d, %d reads", st.Timeline.Total, fake.Count("CaptureHistory"))
+	}
+	if clampCaptures(99) != MaxTimelineCaptures || clampCaptures(0) != DefaultTimelineCaptures {
+		t.Fatal("clamp")
+	}
 }

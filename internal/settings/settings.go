@@ -122,6 +122,29 @@ func (d Debug) History() int {
 	return min(d.HistoryLength, MaxHistoryLength)
 }
 
+// Limits of Profiler.TimelineCaptures.
+const (
+	DefaultTimelineCaptures = 4
+	MaxTimelineCaptures     = 16
+)
+
+// Profiler holds how the profiler and the raster timeline behave.
+type Profiler struct {
+	// TimelineCaptures is how many times the raster timeline reads the CPU
+	// history of the running program (the program stops for a moment for each
+	// read; one read holds one to three frames): 0 for the default
+	// ([DefaultTimelineCaptures]), at most [MaxTimelineCaptures].
+	TimelineCaptures int `toml:"timeline_captures"`
+}
+
+// Captures returns the number of history reads of one timeline.
+func (p Profiler) Captures() int {
+	if p.TimelineCaptures <= 0 {
+		return DefaultTimelineCaptures
+	}
+	return min(p.TimelineCaptures, MaxTimelineCaptures)
+}
+
 // Editor holds text editor settings.
 type Editor struct {
 	// Minimap shows the overview strip at the right edge of the editor
@@ -172,6 +195,7 @@ type Settings struct {
 	Tools    Tools    `toml:"tools"`
 	Emulator Emulator `toml:"emulator"`
 	Debug    Debug    `toml:"debug"`
+	Profiler Profiler `toml:"profiler"`
 	Editor   Editor   `toml:"editor"`
 	LSP      LSP      `toml:"lsp"`
 	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
@@ -271,6 +295,9 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
+	}
+	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
+		return fmt.Errorf("settings: profiler.timeline_captures %d must be between 0 and %d", n, MaxTimelineCaptures)
 	}
 	if err := s.Trust.validate(); err != nil {
 		return err
