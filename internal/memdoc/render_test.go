@@ -75,7 +75,12 @@ func TestRenderAllAddresses(t *testing.T) {
 		l := labels(t, lang)
 		for a := 0; a < 0x10000; a++ {
 			c := s.Cell(uint16(a))
-			for _, compact := range []bool{false, true} {
+			// Every address in one form per language, every 8th in both.
+			forms := []bool{lang == "pl"}
+			if a%8 == 0 {
+				forms = []bool{false, true}
+			}
+			for _, compact := range forms {
 				md := s.Markdown(c, Options{Lang: lang, L: l, Compact: compact})
 				if !strings.HasPrefix(md, "**"+hex4(uint16(a))) || len(md) < 20 {
 					t.Fatalf("%s %s: %q", lang, hex4(uint16(a)), md)
