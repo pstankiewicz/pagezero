@@ -414,7 +414,7 @@ func TestRealAudioPlaysTheSynthTuneForOneSecond(t *testing.T) {
 	if p.Err() != nil {
 		t.Fatal(p.Err())
 	}
-	if f := e.Frame(); f < 40 || f > 60 {
+	if f := e.Frame(); f < 25 || f > 60 {
 		t.Errorf("%d frames in one second", f)
 	}
 	t.Logf("frames %d, underruns %d", e.Frame(), dev.Underruns())

@@ -110,7 +110,7 @@ decoding, encoding and the engine; the system libraries are loaded with
 
 Tests never open a real device: they use `audio.BackendNull` (a real callback
 thread, no hardware) or a fake `Output`. The real output is played only by
-`PAGEZERO_AUDIO_TESTS=1 go test ./internal/audio ./internal/sid -run Real`.
+`PAGEZERO_AUDIO_TESTS=1 go test -p 1 ./internal/audio ./internal/sid -run Real` (one at a time: two devices at once starve each other).
 
 ## Not done
 
