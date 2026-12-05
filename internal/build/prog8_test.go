@@ -316,6 +316,7 @@ func TestResolveProg8ProjectJar(t *testing.T) {
 // only where Java, prog8c and 64tass are installed (never in CI here).
 func TestBuildProg8Real(t *testing.T) {
 	s := settings.Default()
+	s.Tools.Prog8c = os.Getenv("PAGEZERO_PROG8C") // a jar; empty: prog8c from PATH
 	if _, d := ResolveProg8(s, &project.Project{Root: t.TempDir()}, &project.Target{}); d != nil {
 		t.Skipf("Prog8 toolchain not available: %s", d.Message)
 	}

@@ -25,6 +25,9 @@ func TestGoldenParsers(t *testing.T) {
 		tool string
 	}{
 		{"acme", ACME, "acme"}, {"tass", Tass64, "64tass"}, {"kick", KickAss, "kickass"},
+		// Written by the real KickAssembler 5.25 (see docs/c-compilers.md).
+		{"kick_real_multi", KickAss, "kickass"}, {"kick_real_one", KickAss, "kickass"},
+		{"kick_real_overlap", KickAss, "kickass"}, {"kick_real_nofile", KickAss, "kickass"},
 		{"ca65", CA65, "ca65"}, {"dasm", DASM, "dasm"},
 		{"cc65", CC65, "cc65"}, {"llvm", LLVMMOS, "llvm-mos"}, {"oscar64", Oscar64, "oscar64"},
 	}

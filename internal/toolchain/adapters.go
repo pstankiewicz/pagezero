@@ -203,12 +203,16 @@ func (kickAdapter) Plan(r Request, p Programs) (Plan, error) {
 	}
 	outDir := filepath.Dir(r.Output)
 	stem := strings.TrimSuffix(filepath.Base(r.Sources[0]), filepath.Ext(r.Sources[0]))
-	// KickAssembler names its symbol file after the source, in -odir.
+	// Verified with KickAssembler 5.25: with an absolute -o and the same
+	// folder as -odir, the program is written to -o, the debug dump next to it
+	// named after the program (-o stem + ".dbg"), and the VICE symbols and the
+	// ".sym" file in -odir named after the first source (stem + ".vs"). A
+	// relative -o or a different -odir leaves files in the working directory.
 	a := Artifacts{PRG: r.Output, Labels: filepath.Join(outDir, stem+".vs")}
-	args := []string{"-jar", p.KickAssJar, r.Sources[0], "-odir", outDir, "-o", filepath.Base(r.Output), "-vicesymbols"}
+	args := []string{"-jar", p.KickAssJar, r.Sources[0], "-odir", outDir, "-o", r.Output, "-vicesymbols"}
 	if r.DebugInfo {
 		args = append(args, "-debugdump")
-		a.DebugInfo = filepath.Join(outDir, stem+".dbg")
+		a.DebugInfo = base(r.Output) + ".dbg"
 	}
 	for _, d := range defs {
 		args = append(args, ":"+d.name+"="+strconv.FormatInt(d.value, 10))
@@ -216,39 +220,107 @@ func (kickAdapter) Plan(r Request, p Programs) (Plan, error) {
 	return newPlan(KickAss, r, a, Command{Path: p.Java, Args: args, Dir: r.dir(), Tool: "kickass"}), nil
 }
 
-// Parse reads blocks such as
+// Parse reads the two shapes KickAssembler 5.25 prints on stdout (verified
+// with the real tool). The first error of a run is printed as a block, and
+// that is the only shape when a run has one error:
 //
-//	Error: Unknown symbol
-//	at line 5, column 12 in /path/main.asm
+//	Error: Unknown symbol 'far'
+//	at line 6, column 7 in e.asm
+//
+// A run with several errors first prints a summary, then the block of the
+// first one again:
+//
+//	Got 2 errors and 0 warnings while executing:
+//	  (/path/main.asm 4:7) Error: Unknown symbol 'nowhere'
+//	  (/path/lib.asm 2:8) Error: Syntax error
+//	  ...
+//
+// The summary lists the first five. When it is present it is used and the
+// block is skipped (it repeats the first line). An error without a position
+// ("Error: Inputfile 'x' doesn't exist.") is kept with no file.
 func (kickAdapter) Parse(tool, output string, m Mapper) []Diagnostic {
 	c := collector{m: m, tool: "kickass"}
 	lines := splitLines(output)
+	for _, raw := range lines {
+		if c.full() {
+			break
+		}
+		if file, line, col, sev, text, ok := kickSummary(raw); ok {
+			c.add(file, line, col, sev, text)
+		}
+	}
+	if len(c.out) > 0 {
+		return c.out
+	}
 	for i, raw := range lines {
 		if c.full() {
 			break
 		}
-		t := strings.TrimLeft(raw, " \t")
-		var sev Severity
-		var text string
-		switch {
-		case strings.HasPrefix(t, "Error: "):
-			sev, text = Error, t[len("Error: "):]
-		case strings.HasPrefix(t, "Warning: "):
-			sev, text = Warning, t[len("Warning: "):]
-		default:
+		sev, text, ok := kickHead(raw)
+		if !ok {
 			continue
 		}
+		placed := false
 		for j := i + 1; j < len(lines) && j <= i+3; j++ {
-			if nt := strings.TrimLeft(lines[j], " \t"); strings.HasPrefix(nt, "Error: ") || strings.HasPrefix(nt, "Warning: ") {
+			if _, _, ok := kickHead(lines[j]); ok {
 				break // the next message: this one has no place
 			}
 			if line, col, file, ok := kickAt(lines[j]); ok {
 				c.add(file, line, col, sev, text)
+				placed = true
 				break
 			}
 		}
+		if !placed {
+			c.add("", 0, 0, sev, text)
+		}
 	}
 	return c.out
+}
+
+// kickHead recognises "Error: text" and "Warning: text".
+func kickHead(raw string) (Severity, string, bool) {
+	t := strings.TrimLeft(raw, " \t")
+	if s, ok := strings.CutPrefix(t, "Error: "); ok {
+		return Error, s, true
+	}
+	if s, ok := strings.CutPrefix(t, "Warning: "); ok {
+		return Warning, s, true
+	}
+	return 0, "", false
+}
+
+// kickSummary parses "  (FILE LINE:COL) Error: text". FILE may hold spaces
+// and, on Windows, a drive letter; the position is after its last space.
+func kickSummary(raw string) (file string, line, col int, sev Severity, text string, ok bool) {
+	t, found := strings.CutPrefix(strings.TrimLeft(raw, " \t"), "(")
+	if !found {
+		return
+	}
+	i, j := strings.Index(t, ") Error: "), strings.Index(t, ") Warning: ")
+	word, at := "Error", i
+	if i < 0 || j >= 0 && j < i {
+		word, at = "Warning", j
+	}
+	if at < 0 {
+		return
+	}
+	text = t[at+len(") "+word+": "):]
+	loc := t[:at]
+	sp := strings.LastIndexByte(loc, ' ')
+	if sp < 1 {
+		return
+	}
+	ls, cs, found := strings.Cut(loc[sp+1:], ":")
+	if !found {
+		return
+	}
+	l, ok1 := atoi(ls)
+	cl, ok2 := atoi(cs)
+	if !ok1 || !ok2 {
+		return
+	}
+	return strings.TrimSpace(loc[:sp]), l, cl, severityOf(strings.ToLower(word)), text, true
 }
 
 // kickAt parses "at line N, column M in FILE".
