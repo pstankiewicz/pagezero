@@ -139,9 +139,17 @@ const (
 	CmdTabNext      Command = "tab.next"
 	CmdTabPrev      Command = "tab.prev"
 
-	// The Help menu.
+	// The Help menu. CmdHelpSymbol (F1) opens the documentation of what is
+	// at the caret in the help panel: the memory cell of an address, else the
+	// language's own help; CmdToggleHelp shows or hides that panel.
 	CmdHelpAbout  Command = "help.about"
 	CmdHelpKeymap Command = "help.keymap"
+	CmdHelpSymbol Command = "help.symbol"
+	CmdToggleHelp Command = "help.toggle"
+
+	// CmdEditContextMenu opens the editor's context menu at the caret (the
+	// keyboard way to a right click).
+	CmdEditContextMenu Command = "edit.contextMenu"
 )
 
 // AllCommands lists every command in the order the palette shows them when
@@ -158,6 +166,7 @@ var AllCommands = []Command{
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
+	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

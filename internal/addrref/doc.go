@@ -276,13 +276,13 @@ func (e *ev) basicName(t token) (value, bool) {
 		return v, true
 	}
 	switch {
+	case bv != nil && bv.written:
+		return fail("changed")
 	case bv == nil || len(bv.assigns) == 0:
 		if e.lang == LangSBasic && e.doc.labels[t.text] {
 			return value{}, false
 		}
 		return fail("never")
-	case bv.written:
-		return fail("changed")
 	case len(bv.assigns) != 1:
 		return fail("several")
 	}

@@ -99,6 +99,8 @@ var vscodeBindings = []Binding{
 	{CmdGoDefinition, key.NameF12, 0, false},
 	{CmdGoReferences, key.NameF12, shift, false},
 	{CmdViewMenu, key.NameF10, alt, false},
+	{CmdHelpSymbol, key.NameF1, 0, false},
+	{CmdEditContextMenu, key.NameF10, shift, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
 }
@@ -150,6 +152,9 @@ var jetbrainsBindings = []Binding{
 	{CmdGoDefinition, "B", mod, false},
 	{CmdGoReferences, key.NameF7, alt, false},
 	{CmdViewMenu, key.NameF10, 0, false},
+	// Shift+F10 runs in this preset, so the context menu has no key here: it
+	// is the right click, or the command in the palette.
+	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
 }

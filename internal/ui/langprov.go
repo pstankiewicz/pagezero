@@ -109,6 +109,9 @@ type cDirInfo struct {
 // assembly) when the document has one, else the C path (clangd, then the
 // header index).
 func (s *state) hover(od *openDoc, ed *view.Editor, off int) {
+	if s.memHover(od, ed, off) {
+		return
+	}
 	if !s.langHover(od, ed, off) {
 		s.csHover(od, ed, off)
 	}

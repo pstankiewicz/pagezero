@@ -37,7 +37,7 @@ func Hex4(v uint16) string { return hex4(v) }
 
 // Title is the one-line name of a cell: "$D020 EXTCOL", or just the address
 // when the cell has no code name.
-func (c *Cell) Title() string {
+func (c Cell) Title() string {
 	if n := c.Name(); n != "" {
 		return hex4(c.Addr) + " " + n
 	}
