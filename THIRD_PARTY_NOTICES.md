@@ -228,6 +228,20 @@ the public domain (Unlicense) or MIT No Attribution, at your choice; the text
 of both is at the end of `third_party/miniaudio/miniaudio.h` and in
 `third_party/miniaudio/LICENSE`. The file is unmodified.
 
+## llvm-mos SDK (test fixtures)
+
+`internal/debuginfo/testdata/llvm_real/*.elf` and `*.prg` are the output of
+the llvm-mos SDK 23.4.0 (clang 24.0.0git, https://github.com/llvm-mos/llvm-mos-sdk)
+for a small synthetic program. The linked files contain code of the SDK's
+C library and C64 runtime, and the compiler's DWARF information. llvm-mos and
+its SDK are licensed under the Apache License 2.0 with LLVM Exceptions
+(some SDK parts under MIT or similar permissive terms), which is compatible
+with GPL-3.0. The files are used only by the tests of the debug information
+reader; the compiler is not part of PageZero and not distributed with it.
+The `testdata/oscar64_real` files are the output of oscar64 1.32.273
+(https://github.com/drmortalwombat/oscar64, GPL-3.0) for the same program;
+they hold addresses, names and line numbers, and the program's own code.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
