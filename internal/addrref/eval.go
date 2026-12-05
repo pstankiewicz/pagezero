@@ -60,7 +60,7 @@ type Env struct {
 	Symbol func(name string) (SymInfo, bool)
 	// CodeName gives the addresses of a built-in code name (EXTCOL, CHROUT);
 	// more than one means the name is ambiguous.
-	CodeName func(name string) []int
+	CodeName func(name string, fold bool) []int
 	// Field gives the address of a member of a register block: base "VIC",
 	// path "bordercolor" (cc65).
 	Field func(base, path string) (int64, bool)

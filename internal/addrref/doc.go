@@ -66,6 +66,7 @@ type Doc struct {
 	jumps    []jump      // BASIC: the jumps of the program
 	numIdx   map[int]int // BASIC: line number -> first source line
 	includes bool        // the file includes another source: names may be defined there
+	fold     bool        // names are case-insensitive (see key)
 	tooBig   bool
 }
 
@@ -77,6 +78,30 @@ func (d *Doc) Version() uint64 {
 	return d.version
 }
 
+// key is the map key of a name: folded to lower case where the language
+// ignores case (structured BASIC, and ca65 after ".case -"), else as written.
+func (d *Doc) key(name string) string {
+	if d != nil && d.fold {
+		return strings.ToLower(name)
+	}
+	return name
+}
+
+// foldAll makes the names of the document case-insensitive after the fact: a
+// directive that says so may come after the first names.
+func (d *Doc) foldAll() {
+	d.fold = true
+	defs := make(map[string][]*def, len(d.defs))
+	for k, v := range d.defs {
+		defs[strings.ToLower(k)] = append(defs[strings.ToLower(k)], v...)
+	}
+	labels := make(map[string]bool, len(d.labels))
+	for k := range d.labels {
+		labels[strings.ToLower(k)] = true
+	}
+	d.defs, d.labels = defs, labels
+}
+
 func (d *Doc) addDef(name string, df *def) {
 	if len(d.defs) >= maxDefs {
 		return
@@ -84,7 +109,8 @@ func (d *Doc) addDef(name string, df *def) {
 	if len(df.toks) > maxDefTk {
 		df.toks = df.toks[:maxDefTk]
 	}
-	d.defs[name] = append(d.defs[name], df)
+	k := d.key(name)
+	d.defs[k] = append(d.defs[k], df)
 }
 
 // varKey is the name BASIC tells a variable by: the first two characters
@@ -121,7 +147,7 @@ func (e *ev) name(t token) value {
 			return v
 		}
 	}
-	if e.doc != nil && e.doc.labels[n] {
+	if e.doc != nil && e.doc.labels[e.doc.key(n)] {
 		v := unknown(WhyLabel, n)
 		v.name, v.via, v.label = n, ViaSymbol, true
 		return v
@@ -156,12 +182,13 @@ func (e *ev) name(t token) value {
 	return v
 }
 
-// codeNameOK resolves a built-in code name written in capitals.
+// codeNameOK resolves a built-in code name written as the table spells it
+// (capitals), or in any case when the file's assembler ignores case.
 func (e *ev) codeNameOK(n string) (value, bool) {
-	if e.env == nil || e.env.CodeName == nil || n != strings.ToUpper(n) {
+	if e.env == nil || e.env.CodeName == nil {
 		return value{}, false
 	}
-	if len(e.env.CodeName(n)) == 0 {
+	if len(e.env.CodeName(n, e.doc != nil && e.doc.fold)) == 0 {
 		return value{}, false
 	}
 	return e.codeName(n, n), true
@@ -173,7 +200,7 @@ func (e *ev) codeName(n, written string) value {
 		v.name = written
 		return v
 	}
-	addrs := e.env.CodeName(n)
+	addrs := e.env.CodeName(n, e.doc != nil && e.doc.fold)
 	switch len(addrs) {
 	case 0:
 		v := unknown(WhyUndefined, written)
@@ -194,7 +221,7 @@ func (e *ev) docDef(n string) (value, bool) {
 	if e.doc == nil {
 		return value{}, false
 	}
-	ds := e.doc.defs[n]
+	ds := e.doc.defs[e.doc.key(n)]
 	if len(ds) == 0 {
 		return value{}, false
 	}
@@ -264,10 +291,10 @@ func (e *ev) sub() *ev {
 // it that is certain.
 func (e *ev) basicName(t token) (value, bool) {
 	if e.lang == LangSBasic {
-		if ds := e.doc.defs[t.text]; len(ds) > 0 {
+		if ds := e.doc.defs[e.doc.key(t.text)]; len(ds) > 0 {
 			return value{}, false // a const: the general code handles it
 		}
-		if e.doc.labels[t.text] {
+		if e.doc.labels[e.doc.key(t.text)] {
 			return value{}, false
 		}
 		v := unknown(WhyVariable, "sbasic")
@@ -288,7 +315,7 @@ func (e *ev) basicName(t token) (value, bool) {
 	case bv != nil && bv.written:
 		return fail("changed")
 	case bv == nil || len(bv.assigns) == 0:
-		if e.lang == LangSBasic && e.doc.labels[t.text] {
+		if e.lang == LangSBasic && e.doc.labels[e.doc.key(t.text)] {
 			return value{}, false
 		}
 		return fail("never")

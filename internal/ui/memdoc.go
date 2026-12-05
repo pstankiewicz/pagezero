@@ -74,8 +74,11 @@ func (s *state) memScan(od *openDoc) (*addrref.Doc, *basic.Dialect) {
 func (s *state) memEnv() addrref.Env {
 	set := s.memSet()
 	env := addrref.Env{
-		CodeName: func(name string) []int {
-			hits := set.ByName(name)
+		CodeName: func(name string, fold bool) []int {
+			hits := set.ByNameExact(name)
+			if fold {
+				hits = set.ByName(name)
+			}
 			out := make([]int, 0, len(hits))
 			for _, h := range hits {
 				out = append(out, int(h.Addr()))

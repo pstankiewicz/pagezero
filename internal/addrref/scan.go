@@ -18,6 +18,9 @@ func Scan(lang string, d *basic.Dialect, t Text) *Doc {
 		doc.tooBig = true
 		return doc
 	}
+	// Structured BASIC folds the case of every name; the assemblers, C and
+	// Prog8 compare names exactly (ca65 may change that, see scanAsm).
+	doc.fold = lang == LangSBasic
 	var buf []byte
 	for i := 0; i < t.Lines(); i++ {
 		buf = t.Line(i, buf[:0])
@@ -161,8 +164,16 @@ func (d *Doc) scanAsm(n int, line []byte) {
 	if len(l.toks) == 0 {
 		return
 	}
-	if l.op >= 0 && includeWords[strings.ToLower(l.toks[l.op].text)] {
-		d.includes = true
+	if l.op >= 0 {
+		w := strings.ToLower(l.toks[l.op].text)
+		if includeWords[w] {
+			d.includes = true
+		}
+		// ca65: ".case -" and ".feature ignore_case" make names case-insensitive.
+		if !d.fold && (w == ".case" && l.op+1 < len(l.toks) && (l.toks[l.op+1].isOp("-") || strings.EqualFold(l.toks[l.op+1].text, "off")) ||
+			w == ".feature" && hasWord(l.toks[l.op+1:], "ignore_case")) {
+			d.foldAll()
+		}
 	}
 	if l.assign {
 		nm := l.toks[l.nameTok]
@@ -172,8 +183,17 @@ func (d *Doc) scanAsm(n int, line []byte) {
 		return
 	}
 	if l.label >= 0 {
-		d.labels[strings.TrimSuffix(l.toks[l.label].text, ":")] = true
+		d.labels[d.key(strings.TrimSuffix(l.toks[l.label].text, ":"))] = true
 	}
+}
+
+func hasWord(toks []token, w string) bool {
+	for _, t := range toks {
+		if t.kind == tIdent && strings.EqualFold(t.text, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- C ----
@@ -315,7 +335,7 @@ func (d *Doc) scanSBasic(n int, line []byte) {
 	}
 	// A label: "name:" at the start of a line.
 	if len(toks) >= 2 && toks[0].kind == tIdent && toks[1].isOp(":") && toks[0].s == 0 {
-		d.labels[toks[0].text] = true
+		d.labels[d.key(toks[0].text)] = true
 	}
 	// Only a const has a value known statically in structured BASIC: its
 	// IF, WHILE, SUB and labels make the order of running too free to follow.

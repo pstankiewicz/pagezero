@@ -198,6 +198,18 @@ func (s *Set) ByName(name string) []NameHit {
 	return cells
 }
 
+// ByNameExact is ByName for a language that compares names exactly: only the
+// entries that spell the name the way it is written are found.
+func (s *Set) ByNameExact(name string) []NameHit {
+	var out []NameHit
+	for _, h := range s.ByName(name) {
+		if h.Name == name {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // internalKind says whether the kind is code or data inside a ROM.
 func internalKind(k string) bool { return k == "code" || k == "data" || k == "table" }
 

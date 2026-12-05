@@ -48,9 +48,13 @@ func (t *strText) Line(i int, dst []byte) []byte { return append(dst, t.lines[i]
 func testEnv() Env {
 	set := memdoc.Default()
 	return Env{
-		CodeName: func(name string) []int {
+		CodeName: func(name string, fold bool) []int {
 			var out []int
-			for _, h := range set.ByName(name) {
+			hits := set.ByNameExact(name)
+			if fold {
+				hits = set.ByName(name)
+			}
+			for _, h := range hits {
 				out = append(out, int(h.Addr()))
 			}
 			return out
