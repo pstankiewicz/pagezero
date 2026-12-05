@@ -215,8 +215,13 @@ compatible with the GPL-3.0-or-later of PageZero; the licence text is
 `third_party/libresidfp/COPYING`. Copyright 2011-2026 Leandro Nini, 2007-2011
 Antti S. Lankila, 1999-2004 Dag Lem (see `third_party/libresidfp/AUTHORS`).
 The files are unmodified except for two headers generated from their
-templates (see `third_party/README.md`). It is called through the thin C
-interface of `internal/sid/pzsid.h`.
+templates and one **modification by PageZero**: a small patch that adds a
+"voice tap" (a new `VoiceTap.h` and marked hunks, each marked `PAGEZERO PATCH`,
+in `Filter.h`, `SID.h`, `SID.cpp`, `residfp/residfp.h` and `residfp/residfp.cpp`)
+so that the output of the three voices can be read for the oscilloscope. The
+patch is under the same GPL-2.0-or-later and is kept as a diff in
+`third_party/patches/libresidfp-voice-tap.patch` (see `third_party/README.md`).
+It is called through the thin C interface of `internal/sid/pzsid.h`.
 
 ## miniaudio
 

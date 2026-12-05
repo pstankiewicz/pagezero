@@ -154,6 +154,38 @@ func (c *cgoChip) Clock(cycles int, dst []int16) ([]int16, error) {
 	return dst[:len(dst)+n], nil
 }
 
+func (c *cgoChip) SetScope(on bool) error {
+	if c.p == nil {
+		return errClosed
+	}
+	var v C.int
+	if on {
+		v = 1
+	}
+	if C.pz_sid_scope_enable(c.p, v) == 0 {
+		return errors.New("sid: the voice tap could not be set")
+	}
+	return nil
+}
+
+func (c *cgoChip) ScopeTake(dst *[3][]int16) {
+	if c.p == nil {
+		return
+	}
+	var buf [3 * 512]int16
+	for {
+		n := int(C.pz_sid_scope_take(c.p, (*C.short)(&buf[0]), 512))
+		for i := 0; i < n; i++ {
+			dst[0] = append(dst[0], buf[3*i])
+			dst[1] = append(dst[1], buf[3*i+1])
+			dst[2] = append(dst[2], buf[3*i+2])
+		}
+		if n < 512 {
+			return
+		}
+	}
+}
+
 func (c *cgoChip) Close() {
 	if c.p != nil {
 		C.pz_sid_destroy(c.p)

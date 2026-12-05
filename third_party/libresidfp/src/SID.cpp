@@ -633,6 +633,14 @@ void SID::setOffset6581(double offset)
     setChipModel(model);
 }
 
+void SID::setVoiceTap(VoiceTap* t) // PAGEZERO PATCH
+{
+    tap = t;
+    tapOn = t != nullptr;
+    filter6581->setTap(t);
+    filter8580->setTap(t);
+}
+
 void SID::setDCBRes(double res)
 {
     externalFilter.setExtResistance(clamp<double, 0, 1>(res));

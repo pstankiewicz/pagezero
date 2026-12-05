@@ -194,6 +194,11 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     65536 addresses with the `$01` configurations and register bits, in an
     editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
     reference to an address; the editor has no context menu yet).
+  - SID engine (merged from `f4-sid-engine2`): `third_party/` vendors
+    libresidfp 1.3.0 and miniaudio 0.11.26 (cgo, sha256 in
+    `third_party/README.md`), `internal/m6502`, `internal/sid` (`Chip`,
+    PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
+    the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
 
 ## Release and packaging
 

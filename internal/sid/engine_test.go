@@ -74,9 +74,17 @@ func TestVBIPlayCalledOncePerFrame(t *testing.T) {
 		if off < 57 || off > 60 {
 			t.Errorf("write %d is %d cycles into its frame, want 57..60", i, off)
 		}
-		if i > 1 && x.Cycle-w[i-1].Cycle != palFrame {
-			t.Errorf("write %d is %d cycles after the previous, want %d", i, x.Cycle-w[i-1].Cycle, palFrame)
+		// The interrupt waits for the end of the idle loop's JMP, whose phase
+		// follows from the length of the handler, so the spacing varies by
+		// up to two cycles as it does on the chip (the average is exact).
+		if i > 1 {
+			if d := int(x.Cycle) - int(w[i-1].Cycle); d < palFrame-3 || d > palFrame+3 {
+				t.Errorf("write %d is %d cycles after the previous, want %d", i, d, palFrame)
+			}
 		}
+	}
+	if span := int(w[len(w)-1].Cycle - w[0].Cycle); span < (len(w)-1)*palFrame-3 || span > (len(w)-1)*palFrame+3 {
+		t.Errorf("%d frames took %d cycles, want %d", len(w)-1, span, (len(w)-1)*palFrame)
 	}
 	if v := c.writesTo(0x18); len(v) != 1 || v[0].Val != 0x0F {
 		t.Errorf("volume writes %+v", v)
@@ -100,8 +108,8 @@ func TestNTSCFrameLength(t *testing.T) {
 	e.Start(1)
 	runFrames(t, e, 10)
 	w := (*chips)[0].writesTo(0)
-	if len(w) != 9 || w[5].Cycle-w[4].Cycle != ntscFrame {
-		t.Fatalf("%d writes, spacing %d, want %d", len(w), w[5].Cycle-w[4].Cycle, ntscFrame)
+	if d := int(w[5].Cycle) - int(w[4].Cycle); len(w) != 9 || d < ntscFrame-3 || d > ntscFrame+3 {
+		t.Fatalf("%d writes, spacing %d, want %d", len(w), d, ntscFrame)
 	}
 	// A forced standard wins over the file.
 	e2, _ := newTestEngine(t, f, Config{Video: VideoPAL})
@@ -175,11 +183,20 @@ func TestOwnIRQHandler(t *testing.T) {
 		if len(w) < 70 || len(w) > 72 {
 			t.Errorf("%s: %d interrupts in 60 frames, want about 71", magic, len(w))
 		}
+		// An RSID tune runs with the screen on, so the interrupt can be held
+		// off by a badline (up to 43 cycles) while the idle loop is stalled.
+		slack := 4
+		if magic == "RSID" {
+			slack = 4 + 43
+		}
 		for i := 1; i < len(w); i++ {
-			if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-4 || d > 16422+4 {
+			if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-slack || d > 16422+slack {
 				t.Errorf("%s: interrupt %d came %d cycles after the previous, want 16422", magic, i, d)
 				break
 			}
+		}
+		if span := int(w[len(w)-1].Cycle - w[0].Cycle); span < (len(w)-1)*16422-slack || span > (len(w)-1)*16422+slack {
+			t.Errorf("%s: %d periods took %d cycles, want %d", magic, len(w)-1, span, (len(w)-1)*16422)
 		}
 	}
 }

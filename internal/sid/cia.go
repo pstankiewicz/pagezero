@@ -1,8 +1,8 @@
 package sid
 
 // cia is the part of a MOS 6526 that SID tunes use: the two 16-bit timers
-// and the interrupt control register. The ports read as "nothing pressed",
-// the time-of-day clock and the serial register are not modelled.
+// the interrupt control register and the time-of-day clock. The ports read
+// as "nothing pressed"; the serial register is not modelled.
 //
 // The state is advanced lazily: advance(n) moves it forward by n CPU cycles,
 // splitting the span at every underflow, so reads, writes and "when is the
@@ -21,14 +21,30 @@ type cia struct {
 	// created; the player uses it to see ticks that happened while it was
 	// busy.
 	aUnderflows uint64
+
+	// cyc counts the cycles the chip has been advanced since reset; the
+	// time-of-day pin is driven from it.
+	cyc uint64
+	tod tod
+
+	// delay is the number of cycles after a timer is started before it
+	// counts: the chip takes one cycle to start (checked against VICE).
+	delay uint64
 }
 
 const (
-	ciaTA = 1 << iota // ICR bit: timer A
-	ciaTB             // ICR bit: timer B
+	ciaTA  = 1 << iota // ICR bit: timer A
+	ciaTB              // ICR bit: timer B
+	ciaALM             // ICR bit: time-of-day alarm
 )
 
-func (c *cia) reset() { *c = cia{ta: 0xFFFF, tb: 0xFFFF, latchA: 0xFFFF, latchB: 0xFFFF} }
+// reset puts the chip in its power-on state; the time-of-day clock rate,
+// which belongs to the machine, stays.
+func (c *cia) reset() {
+	num, den := c.tod.num, c.tod.den
+	*c = cia{ta: 0xFFFF, tb: 0xFFFF, latchA: 0xFFFF, latchB: 0xFFFF}
+	c.tod.reset(num, den)
+}
 
 // irq reports the state of the IRQ line of the chip.
 func (c *cia) irq() bool { return c.data&c.mask&0x1F != 0 }
@@ -48,6 +64,20 @@ func (c *cia) bRunning() bool {
 
 // advance moves the timers n cycles forward.
 func (c *cia) advance(n uint64) {
+	c.advanceTimers(n)
+	c.cyc += n
+	c.todAdvance()
+}
+
+func (c *cia) advanceTimers(n uint64) {
+	if c.delay > 0 {
+		d := c.delay
+		if d > n {
+			d = n
+		}
+		c.delay -= d
+		n -= d
+	}
 	for n > 0 {
 		step := n
 		aRun, bRun := c.aRunning(), c.bRunning()
@@ -103,7 +133,7 @@ func (c *cia) nextA() (uint64, bool) {
 	if !c.aRunning() {
 		return 0, false
 	}
-	return uint64(c.ta) + 1, true
+	return uint64(c.ta) + 1 + c.delay, true
 }
 
 // nextIRQ returns the number of cycles until the chip next asserts its IRQ
@@ -121,10 +151,17 @@ func (c *cia) nextIRQ() (uint64, bool) {
 			consider(n)
 		}
 	}
+	if c.mask&ciaALM != 0 {
+		// The alarm can only match when the clock counts; ask again at
+		// the next pin pulse.
+		if n, ok := c.todNextPulse(); ok {
+			consider(n)
+		}
+	}
 	if c.mask&ciaTB != 0 && c.bRunning() {
 		switch c.bMode() {
 		case 0:
-			consider(uint64(c.tb) + 1)
+			consider(uint64(c.tb) + 1 + c.delay)
 		case 2:
 			// B counts A underflows: tb+1 of them. A period is latchA+1.
 			if n, run := c.nextA(); run {
@@ -153,6 +190,8 @@ func (c *cia) read(reg byte) byte {
 		return byte(c.tb)
 	case 0x07:
 		return byte(c.tb >> 8)
+	case 0x08, 0x09, 0x0A, 0x0B:
+		return c.todRead(reg & 3)
 	case 0x0D:
 		v := c.data & 0x1F
 		if v&c.mask != 0 {
@@ -192,6 +231,8 @@ func (c *cia) write(reg, v byte) {
 		if c.crb&0x01 == 0 {
 			c.tb = c.latchB
 		}
+	case 0x08, 0x09, 0x0A, 0x0B:
+		c.todWrite(reg&3, v)
 	case 0x0D:
 		if v&0x80 != 0 {
 			c.mask |= v & 0x1F
@@ -202,10 +243,16 @@ func (c *cia) write(reg, v byte) {
 		if v&0x10 != 0 {
 			c.ta = c.latchA
 		}
+		if v&1 != 0 && (c.cra&1 == 0 || v&0x10 != 0) {
+			c.delay = 1
+		}
 		c.cra = v &^ 0x10
 	case 0x0F:
 		if v&0x10 != 0 {
 			c.tb = c.latchB
+		}
+		if v&1 != 0 && (c.crb&1 == 0 || v&0x10 != 0) {
+			c.delay = 1
 		}
 		c.crb = v &^ 0x10
 	}

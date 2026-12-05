@@ -140,6 +140,10 @@ private:
     /// Parameters for save state
     Params* p;
 
+    /// PAGEZERO PATCH: the voice tap (see VoiceTap.h), if set
+    VoiceTap* tap = nullptr;
+    bool tapOn = false;
+
 private:
     /**
      * Age the bus value and zero it if it's TTL has expired.
@@ -386,6 +390,9 @@ public:
      */
     void setDCBRes(double res);
 
+    /// PAGEZERO PATCH: set or clear (nullptr) the voice tap.
+    void setVoiceTap(VoiceTap* t);
+
     /**
      * Set caps for 6581 model.
      */
@@ -451,6 +458,7 @@ int SID::clock(unsigned int cycles, int16_t* buf)
                 if (unlikely(resampler->input(output)))
                 {
                     buf[s++] = getOutput();
+                    if (unlikely(tapOn)) tap->emit(); // PAGEZERO PATCH
                 }
             }
 
@@ -492,6 +500,7 @@ int SID::clock(int16_t* buf, int bufSize)
                 if (unlikely(resampler->input(output)))
                 {
                     buf[s++] = getOutput();
+                    if (unlikely(tapOn)) tap->emit(); // PAGEZERO PATCH
                     if (unlikely(s == bufSize))
                     {
                         break;

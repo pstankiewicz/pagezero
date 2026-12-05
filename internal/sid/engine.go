@@ -40,6 +40,16 @@ type Config struct {
 	Model    ModelChoice
 	// NewChip makes the chips; nil means NewChip (reSIDfp).
 	NewChip ChipFactory
+	// Channels is 1 (mono, the default) or 2 (stereo: RunFrame returns
+	// interleaved left and right samples, see stereo.go).
+	Channels int
+	// Pan places the chips of a stereo engine; the zero value is the default.
+	Pan [MaxSIDs]Pan
+	// FoldDown makes a stereo engine mix every chip into both channels.
+	FoldDown bool
+	// ROMs are the BASIC and KERNAL images a BASIC tune needs (see LoadROMs);
+	// other tunes ignore them.
+	ROMs *ROMs
 }
 
 // DefaultSampleRate is the rate used when Config.SampleRate is 0.
@@ -103,12 +113,22 @@ type Engine struct {
 	song    int
 	started bool
 	frame   int
-	base    uint64 // cycle where the current frame starts
-	idle    uint16 // address of the driver's idle loop
+	base    uint64   // cycle where the current frame starts
+	idle    uint16   // address of the driver's idle loop
+	wait    waitLoop // the KERNAL's wait for a key, found after a BASIC boot
+	// waitSkips counts the passes of the wait loop that were skipped.
+	waitSkips uint64
 
-	mute [3][3]bool
-	mix  []int16
-	err  error
+	mute     [MaxSIDs][3]bool
+	channels int
+	pan      [MaxSIDs]Pan
+	foldDown bool
+	scope    bool // the voice tap is on for some SID (see scope.go)
+	// MUS tunes are played by Go players, one per SID, once per jiffy.
+	mus      []*musPlayer
+	musCycle uint64 // cycle of the register write being made
+	mix      []int16
+	err      error
 }
 
 // NewEngine makes an engine for a tune. It creates the chips, so it is the
@@ -123,10 +143,24 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	if cfg.SampleRate < 8000 || cfg.SampleRate > 192000 {
 		return nil, fmt.Errorf("sid: sample rate %d Hz is outside 8000..192000", cfg.SampleRate)
 	}
+	if cfg.Channels == 0 {
+		cfg.Channels = 1
+	}
+	if cfg.Channels < 1 || cfg.Channels > maxChannels {
+		return nil, fmt.Errorf("sid: %d channels (1 or 2)", cfg.Channels)
+	}
+	for _, p := range cfg.Pan {
+		if p > PanRight {
+			return nil, fmt.Errorf("sid: unknown pan %d", p)
+		}
+	}
 	if cfg.NewChip == nil {
 		cfg.NewChip = NewChip
 	}
-	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate}
+	if t.BASIC && !cfg.ROMs.valid() {
+		return nil, ErrNoBASICROM
+	}
+	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate, channels: cfg.Channels, pan: cfg.Pan, foldDown: cfg.FoldDown}
 
 	pal := cfg.Video == VideoPAL || (cfg.Video == VideoAuto && t.Clock != ClockOnlyNTSC)
 	if pal {
@@ -134,7 +168,18 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	} else {
 		e.timing, e.clockHz = machine.C64.NTSC, ClockNTSC
 	}
-	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine)
+	// The TOD pins follow the mains of the machine's country.
+	mains := uint64(50)
+	if !pal {
+		mains = 60
+	}
+	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine, uint64(e.clockHz), mains)
+	if t.BASIC {
+		copy(e.m.basic[:], cfg.ROMs.Basic)
+		copy(e.m.kernal[:], cfg.ROMs.Kernal)
+		e.m.hasROM = true
+		e.m.reset() // the stub KERNAL made by newC64 is gone with the images
+	}
 
 	bases := append([]uint16{0xD400}, t.ExtraSIDs...)
 	for i, base := range bases {
@@ -171,8 +216,10 @@ func (e *Engine) modelFor(i int) Model {
 		}
 		return MOS6581, false
 	}
-	if m, ok := pick(e.tune.Models[i]); ok {
-		return m
+	if i < len(e.tune.Models) {
+		if m, ok := pick(e.tune.Models[i]); ok {
+			return m
+		}
 	}
 	// A chip with no flag of its own follows the first one.
 	if i > 0 {
@@ -191,6 +238,9 @@ func (e *Engine) Close() {
 	e.m.sids = nil
 	e.started = false
 }
+
+// SIDCount is the number of SID chips of the tune.
+func (e *Engine) SIDCount() int { return len(e.m.sids) }
 
 // Tune returns the tune the engine plays.
 func (e *Engine) Tune() *Tune { return e.tune }
@@ -219,10 +269,10 @@ func (e *Engine) Frame() int { return e.frame }
 // Cycle is the CPU cycle count.
 func (e *Engine) Cycle() uint64 { return e.m.cpu.Cycles }
 
-// SetVoiceMute mutes voice 0..2 of chip 0..2. It works before and after
+// SetVoiceMute mutes voice 0..2 of chip 0..14. It works before and after
 // Start and survives it.
 func (e *Engine) SetVoiceMute(sid, voice int, mute bool) {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return
 	}
 	e.mute[sid][voice] = mute
@@ -233,7 +283,7 @@ func (e *Engine) SetVoiceMute(sid, voice int, mute bool) {
 
 // VoiceMuted reports the mute state set by SetVoiceMute.
 func (e *Engine) VoiceMuted(sid, voice int) bool {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return false
 	}
 	return e.mute[sid][voice]
@@ -374,6 +424,15 @@ func (e *Engine) Start(song int) error {
 		for v := 0; v < 3; v++ {
 			d.chip.SetVoiceMute(v, e.mute[i][v])
 		}
+		for v := range d.scopeOut {
+			d.scopeOut[v] = d.scopeOut[v][:0]
+		}
+	}
+	if t.BASIC {
+		return e.startBASIC(song)
+	}
+	if t.MUS {
+		return e.startMUS(song)
 	}
 	// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about 60 Hz.
 	latch := uint16(0x4025)
@@ -387,6 +446,21 @@ func (e *Engine) Start(song int) error {
 	m.cia[0].cra = 0x01
 	m.cia[0].mask = ciaTA
 
+	// PlaySID's special I/O: a PSID tune that asks for the PlaySID
+	// environment, or has its init or play routine in $D000-$DFFF (where the
+	// only way to run it is with the I/O area banked out, $01 = $34, and it
+	// could not reach the SID otherwise), keeps write access to the SID
+	// registers in that mode.
+	inIO := func(a uint16) bool { return a >= 0xD000 && a < 0xE000 }
+	m.playsid = t.Format == FormatPSID && (t.PlaySID || inIO(t.InitAddr) || (t.PlayAddr != 0 && inIO(t.PlayAddr)))
+	if t.Format == FormatRSID {
+		// An RSID tune starts on a C64 that has just booted: the screen is
+		// on, so there are badlines (see vic.go) until the tune blanks it.
+		// A PSID tune is played on a machine with the VIC at rest.
+		// The SID file format document: a raster compare of $137, not enabled.
+		m.vic[0x11], m.vic[0x12], m.vic[0x16], m.vic[0x18] = 0x9B, 0x37, 0xC8, 0x15
+		m.vic[0x20], m.vic[0x21] = 0x0E, 0x06
+	}
 	copy(m.ram[t.LoadAddr:], t.Data)
 	page, err := e.freePage()
 	if err != nil {
@@ -411,7 +485,8 @@ func (e *Engine) Start(song int) error {
 }
 
 // RunFrame runs the machine for one video frame and returns the audio of
-// that frame: mono, at the sample rate. The slice is reused by the next call.
+// that frame at the sample rate: mono samples, or with Config.Channels = 2
+// interleaved left and right samples. The slice is reused by the next call.
 func (e *Engine) RunFrame() ([]int16, error) {
 	if !e.started {
 		return nil, ErrNotStarted
@@ -424,15 +499,23 @@ func (e *Engine) RunFrame() ([]int16, error) {
 	}
 	m := e.m
 	cpu := m.cpu
+	if e.scope {
+		e.resetScopeBlocks()
+	}
 	end := e.base + m.frameCyc
-	for cpu.Cycles < end {
+	if e.mus != nil {
+		e.musFrame(end)
+	}
+	for e.mus == nil && cpu.Cycles < end {
 		if cpu.Jammed {
 			e.err = &JamError{PC: cpu.JamPC, Frame: e.frame}
 			return nil, e.err
 		}
 		m.sync()
-		if cpu.PC == e.idle && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() {
-			e.skipIdle(end)
+		if cpu.PC == e.idle && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() && e.skipIdle(end) {
+			continue
+		}
+		if e.wait.ok && e.tryWaitLoop(end) {
 			continue
 		}
 		cpu.Step()
@@ -452,8 +535,39 @@ func (e *Engine) RunFrame() ([]int16, error) {
 // skipIdle moves time forward while the CPU sits in the driver's idle loop,
 // to the next moment an interrupt can be taken or to the end of the frame.
 // The loop is one JMP of 3 cycles, so an interrupt is taken at the next
-// multiple of 3 cycles.
-func (e *Engine) skipIdle(end uint64) {
+// multiple of 3 cycles. It stops short of the moment the VIC may hold the bus,
+// so that the loop runs through it as the real one does (the stall shifts the
+// phase of the loop). It returns false when it cannot move time, and the
+// caller runs an instruction instead.
+func (e *Engine) skipIdle(end uint64) bool {
+	m := e.m
+	cpu := m.cpu
+	now := cpu.Cycles
+	t, stall := e.nextWake(end)
+	// Whole passes of the loop, also at the end of the frame, so that the
+	// phase of the loop stays what running it would give.
+	t = now + (t-now+2)/3*3
+	// Stop before the VIC takes the bus: rounded down to the loop's
+	// 3-cycle step, so that no read of a skipped pass is in a held span.
+	if stall < t {
+		// The skipped passes read in cycles now+1 .. t: all before stall.
+		if stall < now+4 {
+			return false
+		}
+		t = now + (stall-1-now)/3*3
+	}
+	if t <= now {
+		t = now + 1
+	}
+	cpu.Cycles = t
+	return true
+}
+
+// nextWake returns the first cycle after now at which the machine can need
+// the CPU: the end of the frame or the first cycle an interrupt can be
+// requested (CIA 1 and the VIC only if the I flag is clear, CIA 2 always),
+// and the first cycle at which the VIC may hold the bus (never if none).
+func (e *Engine) nextWake(end uint64) (wake, stall uint64) {
 	m := e.m
 	cpu := m.cpu
 	now := cpu.Cycles
@@ -471,18 +585,13 @@ func (e *Engine) skipIdle(end uint64) {
 	if n, ok := m.cia[1].nextIRQ(); ok && now+n < t {
 		t = now + n
 	}
-	if t < end {
-		t = now + (t-now+2)/3*3
-	}
-	if t <= now {
-		t = now + 1
-	}
-	cpu.Cycles = t
+	return t, m.vicNextStall(now)
 }
 
-// drain mixes the samples the chips made since the last frame into one
-// mono stream. The chips can differ by a sample in a frame; the mix takes
-// what all of them have and keeps the rest for the next frame.
+// drain mixes the samples the chips made since the last frame: into one mono
+// stream, or into interleaved stereo (see stereo.go). The chips can differ by
+// a sample in a frame; the mix takes what all of them have and keeps the rest
+// for the next frame.
 func (e *Engine) drain() []int16 {
 	sids := e.m.sids
 	n := len(sids[0].out)
@@ -490,6 +599,13 @@ func (e *Engine) drain() []int16 {
 		if len(d.out) < n {
 			n = len(d.out)
 		}
+	}
+	if e.channels == 2 {
+		e.drainStereo(n)
+		for _, d := range sids {
+			d.out = append(d.out[:0], d.out[n:]...)
+		}
+		return e.mix
 	}
 	e.mix = append(e.mix[:0], sids[0].out[:n]...)
 	for _, d := range sids[1:] {
@@ -526,6 +642,9 @@ func (e *Engine) SeekFrame(frame int) error {
 	if frame < 0 || frame > MaxFrames {
 		return fmt.Errorf("sid: frame %d is out of range", frame)
 	}
+	// Nobody sees the frames of a seek: run without the tap.
+	mask := e.ScopeMask()
+	_ = e.SetScope(0)
 	if err := e.Start(e.song); err != nil {
 		return err
 	}
@@ -533,6 +652,9 @@ func (e *Engine) SeekFrame(frame int) error {
 		if _, err := e.RunFrame(); err != nil {
 			return err
 		}
+	}
+	if mask != 0 {
+		return e.SetScope(mask)
 	}
 	return nil
 }
