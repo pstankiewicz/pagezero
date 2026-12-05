@@ -77,6 +77,14 @@
 //	  { bank = 1, path = "data/y.bin", address = 0x8100 },
 //	]
 //
+// A tune of the project (see Music) is listed with its tracker song, if any;
+// a tracker is named by ID and its programs are in the user's settings:
+//
+//	[[music]]
+//	file = "music/title.sid"
+//	song = "music/title.sng"
+//	tracker = "goattracker"
+//
 //	[profiles.debug]
 //	defines = { DEBUG = 1 }
 //
@@ -256,6 +264,7 @@ type Project struct {
 	Machine        string `toml:"machine"`
 	DefaultProfile string `toml:"default_profile"`
 	Targets        []Target
+	Music          []Music
 	Profiles       map[string]Profile `toml:"profiles"`
 }
 
@@ -265,6 +274,7 @@ type rawProject struct {
 	Machine        string             `toml:"machine"`
 	DefaultProfile string             `toml:"default_profile"`
 	Targets        []Target           `toml:"targets"`
+	Music          []Music            `toml:"music"`
 	Profiles       map[string]Profile `toml:"profiles"`
 }
 
@@ -364,7 +374,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 
 	p := &Project{
 		Root: root, Name: raw.Name, Machine: raw.Machine, DefaultProfile: raw.DefaultProfile,
-		Targets: raw.Targets, Profiles: raw.Profiles,
+		Targets: raw.Targets, Music: raw.Music, Profiles: raw.Profiles,
 	}
 	add := func(field, key, arg, format string, args ...any) {
 		issues = append(issues, newIssue(field, key, arg, format, args...))
@@ -631,6 +641,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			}
 		}
 	}
+	checkMusic(p.Music, root, fold, add, addErr)
 	for i := range p.Targets {
 		t := &p.Targets[i]
 		for j, pr := range t.Programs {

@@ -1086,3 +1086,7 @@ sid_err_no_basic_rom = "Ten utwór to program w BASIC-u. Potrzebuje obrazów ROM
 sid_err_basic_start = "Utwór w BASIC-u nie wystartował: {{.Detail}}"
 sid_err_jam = "Utwór zatrzymał procesor pod adresem ${{.PC}} w ramce {{.Frame}}."
 sid_err_no_chip = "Ta wersja PageZero nie ma emulacji SID (zbudowana bez cgo)."
+
+# Muzyka: mapa pamięci
+memmap_tune_routines = "init ${{.Init}}, play ${{.Play}}"
+memmap_tune_noplay = "init ${{.Init}}, brak procedury play"

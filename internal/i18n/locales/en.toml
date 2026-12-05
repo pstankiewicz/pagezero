@@ -1086,3 +1086,7 @@ sid_err_no_basic_rom = "This tune is a BASIC program. It needs the BASIC and KER
 sid_err_basic_start = "The BASIC tune did not start: {{.Detail}}"
 sid_err_jam = "The tune stopped the processor at ${{.PC}} in frame {{.Frame}}."
 sid_err_no_chip = "This build of PageZero has no SID emulation (built without cgo)."
+
+# Music: memory map
+memmap_tune_routines = "init ${{.Init}}, play ${{.Play}}"
+memmap_tune_noplay = "init ${{.Init}}, no play routine"
