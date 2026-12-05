@@ -51,10 +51,12 @@ What is in it:
   system area `$0200-$03FF` (buffers, file tables, keyboard variables, RS-232,
   the RAM vectors `$0300-$0333`, the cassette buffer); the screen matrix and
   the sprite pointers; the BASIC area, free RAM, the RAM under ROM and I/O;
-- the BASIC ROM (tables, messages and about 190 routines with the labels of
-  the commented ROM listings), the KERNAL ROM chip (the second half of BASIC,
-  the screen editor, keyboard tables, serial bus, RS-232, tape, the jump table
-  `$FF81-$FFF5` with registers in and out, the hardware vectors);
+- the BASIC ROM (tables, messages and 323 entries: the routines with the
+  labels of the commented ROM listings and every internal routine) and the
+  KERNAL ROM chip (304 entries: the second half of BASIC, the screen editor,
+  keyboard tables, serial bus, RS-232, tape, the jump table `$FF81-$FFF5` with
+  registers in and out, the hardware vectors). Every cell of a ROM belongs to
+  the routine or table it is in;
 - the I/O area: every register of the VIC-II (47), SID (29) and both CIAs
   (16 each), with all eight bits of each documented, the mirrors, colour RAM,
   the two expansion areas (a REU block is named);
@@ -69,9 +71,31 @@ that a ROM routine shares with a cell of another kind (BASIC's `STOP`
 routine and the KERNAL's) names the cell.
 
 The texts are written for PageZero. The addresses and names are facts about
-the machine; the ROM routine addresses were checked against the ROM images of
-a VICE installation (read, never copied or committed). See
-`THIRD_PARTY_NOTICES.md`.
+the machine. Published commented disassemblies were looked at for their
+licences and none is usable (the `mist64/c64ref` repository is BSD-2-Clause
+for its scripts but collects listings of other authors with their own terms),
+so the descriptions come from reading the ROM images of a VICE installation,
+which are never copied or committed. See `THIRD_PARTY_NOTICES.md`.
+
+**The ROM routines.** The well-known entry points have prose written by hand.
+The routines between them were found by following the code of the ROM
+(`internal/memdoc/romscan_test.go`, from the entries, the vectors, the
+dispatch tables and the tape IRQ vectors; a routine is the target of a `JSR`,
+of a table, or of a jump from another routine) and each is an entry of its own.
+A routine found that way is described by what the code does: the cells it
+reads and writes, the routines it calls, how it ends, with the names of this
+data ("Internal routine of the BASIC ROM, 60 bytes, after BLTU ($A3B8). Reads
+TEMPF1, INDEX. Writes INDEX. Returns with RTS."). The RS-232 routines
+(`$EEBB-$F0A3`) and the tape routines (`$F72C-$FCCA`) have prose, written
+from the disassembly, for every routine. To write the files again:
+
+```
+PAGEZERO_ROM_GEN=1 go test ./internal/memdoc -run TestGenerateRoutines
+```
+
+Without the ROM images the tests that read them are skipped; with them they
+check that every `code` entry starts at an instruction the ROM runs, that no
+routine lacks an entry, and that each generated text is what the ROM gives.
 
 Tests (`internal/memdoc`): every address has an entry in RAM and in each layer
 the memory model can show there; every register has its eight bits covered
@@ -99,10 +123,20 @@ C casts to pointers, a deref of such a cast. BASIC `^` is a power.
 | Language | Where a reference is found | Symbols |
 | --- | --- | --- |
 | assembly (ACME, 64tass, KickAssembler, ca65, DASM, zpasm) | operands of instructions (not `#` immediates unless `<` or `>`), `.word`-like directives, `* =`/`.org`, `<`/`>` items of `.byte`, `name = expr`, `.equ`, `.const`, `.label`, `.define`, `!addr`, `!set` | constants of the file, labels and constants of the last zpasm assembly (gutter snapshot), labels of the last build and of the debug session, the built-in code names (capitals only; a note when the file includes others) |
-| BASIC V2, Simons' BASIC, TSB, MOSpeed `.bas` | the address argument of `PEEK(`, `POKE`, `SYS`, `WAIT`; weak: other numbers of 256 and up | a variable assigned once, before the use, with a constant, and not changed by `INPUT`, `READ`, `GET`, `FOR` |
-| structured BASIC `.sbas` | the same, with the keywords as words | `const NAME = value`, the same variable rule |
+| BASIC V2, Simons' BASIC, TSB, MOSpeed `.bas` | the address argument of `PEEK(`, `POKE`, `SYS`, `WAIT`; weak: other numbers of 256 and up | a variable that is assigned once, with a constant, not under an `IF`, not changed by `INPUT`, `READ`, `GET`, `FOR`, and that every way of running the use passes (see below) |
+| structured BASIC `.sbas` | the same, with the keywords as words | `const NAME = value` only: the variables of structured BASIC are never trusted |
 | C (cc65, llvm-mos, oscar64) | the first argument of `POKE(`/`PEEK(`/`pokew(` ..., numbers after a cast to a pointer, a deref; weak: other numbers of 256 and up | `#define`, `const` of the file, macros with values from the header index, `VIC.bordercolor` style members and block names (`VIC`) from the header index |
 | Prog8 | `poke(`, `peek(`, `@(`, `&type name = address` | `c64.EXTCOL` style names, `const`, mapped variables |
+
+**Case.** Names follow the rules of the language. ACME, 64tass, KickAssembler,
+ca65, DASM, C and Prog8 compare names exactly: `border` and `BORDER` are two
+names, and a built-in code name has to be written as the table spells it
+(`EXTCOL`, not `extcol`). ca65 after `.case -` or `.feature ignore_case`
+ignores case, and so does everything then. BASIC (keywords, variables) and
+structured BASIC (consts, labels) ignore case. In C, names come only from what
+the file and the headers define (`#define`, `const`, the macros and structs of
+the cc65 headers: `VIC.bordercolor`, `COLOR_RAM`, `CIA1.pra`); the built-in
+table is not used there. In Prog8 the table is reached as `c64.EXTCOL`.
 
 A reference is **strong** when the context makes it an address (the hover
 shows only strong ones) and **weak** when it merely could be. A value that
@@ -115,14 +149,13 @@ and never guesses.
 ## Window
 
 - **Context menu**: right click in the text (the caret moves to the click
-  unless it is inside a selection) or Shift+F10 (command `edit.contextMenu`,
-  also in the Edit menu and the palette; in the JetBrains keymap Shift+F10
-  runs the program, so there it has no key). Gio does not report the context
-  menu key of the keyboard. The menu is built from providers
+  unless it is inside a selection), Ctrl+click on macOS, or Shift+F10
+  (command `edit.contextMenu`, also in the Edit menu and the palette; Ctrl+Shift+F10
+  in the JetBrains keymap, where Shift+F10 runs the program). The menu is built from providers
   (`editorMenuProviders` in `internal/ui/memdoc.go`): the memory cell items
   ("Memory cell: $D020 EXTCOL", at most three, an unknown one says "... is not
   known statically"), go to definition and references, and the editing
-  commands. A new command of the editor is a new provider. The popup is the
+  commands, and Compare with HEAD (git). A new command of the editor is a new provider. The popup is the
   shell's menu: arrows, Enter and Esc work.
 - **F1** (`help.symbol`): the full documentation of the cell at the caret in
   the help panel; failing that the language's help of the word (keyword,
@@ -142,10 +175,11 @@ Everything the window says is in `en.toml` and `pl.toml` (`memdoc_*`,
 
 ## Limits and open points
 
-- The ROM routine list is the well-known entry points only; between two
-  entries the cells belong to the earlier one (the text of an entry says what
-  it is). A `kernal` entry of an internal routine has no name: only the BASIC
-  labels and the jump table names exist.
+- The internal routines of the ROMs have no names (only the labels of the
+  commented listings that the BASIC routines carry and the jump table names
+  exist), and most of them are described by what they touch, not by what they
+  are for; the RS-232 and tape routines are the exception. A cell between
+  two routines belongs to the earlier one only inside a table or text.
 - Only the C64 has data. C128, VIC-20 and Plus/4 add a profile and their own
   files; the resolver and the window need no change.
 - KickAssembler, ACME and 64tass values of constants come from the text of the
@@ -153,7 +187,14 @@ Everything the window says is in `en.toml` and `pl.toml` (`memdoc_*`,
   editor has not assembled is not read, so a name defined only there is
   reported as undefined, or, written in capitals and matching a built-in name,
   resolved with a note that an included file may define it differently.
-- The window checks BASIC variables with the text order of the file, not the
-  run order: a variable assigned once before the use in the text but run
-  after it (a `GOTO` loop jumping over it) would read as 0 at run time.
-- Gio gives no key for the keyboard context menu key.
+- **Run order of BASIC variables.** A value is used only when the assignment
+  is before the use in the text and no jump (`GOTO`, `GOSUB`, `THEN n`, `ON ...
+  GOTO/GOSUB`, `RUN n`) from a line outside the lines between them lands on a
+  line after the assignment, up to the use, and the assignment is not behind
+  an `IF` on its line. Otherwise the answer is "not known statically" with that
+  reason. The program is assumed to be started with `RUN`; a `GOTO` typed in
+  direct mode, `LOAD`, `SYS` that changes variables, and `POKE`s into the
+  variable space are not known.
+- Gio gives no key name for the keyboard context menu key (Menu, Apps): see
+  `docs/notes/gio-menu-key.md`. Shift+F10 (VS Code keymap), Ctrl+Shift+F10
+  (JetBrains keymap), Ctrl+click on macOS and the right click work.

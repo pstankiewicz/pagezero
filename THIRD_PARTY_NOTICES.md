@@ -247,6 +247,21 @@ of a VICE installation on the developer's machine (the 901226-01 BASIC and
 label file (GPL). The images and the label file were only read; nothing of
 them is part of this repository.
 
+The routines between the well-known entry points (about 200 in the BASIC ROM
+and 160 in the KERNAL chip) were found and described by reading the same ROM
+images with the disassembler of `internal/m6502`
+(`internal/memdoc/romscan_test.go`): each description lists what the code
+reads, writes and calls, with the names of this data, and the RS-232 and tape
+routines have prose written from the disassembly. The commented disassemblies
+that are published were looked at for their licences and not used: the
+`mist64/c64ref` repository is BSD-2-Clause for its own scripts, but it collects
+listings by Commodore, Microsoft, Lee Davison, Bob Sander-Cederlof, Marko
+Makela and others, whose terms differ or are not stated, so none of their text
+was copied. Running the opt-in test `PAGEZERO_ROM_GEN=1 go test
+./internal/memdoc -run TestGenerateRoutines` with the ROM images of a VICE
+installation writes the data files again; the tests check that the data is
+what the images give.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
