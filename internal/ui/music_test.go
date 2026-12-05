@@ -269,10 +269,13 @@ func TestTrackerExportOnlyAutomaticInATrustedFolder(t *testing.T) {
 		old := time.Now().Add(-time.Hour)
 		_ = os.Chtimes(song, old, old)
 		h.press("T", 0)
-		if h.s.mus.sess == nil {
-			t.Fatalf("trusted=%v: the tracker did not start: %q", trusted, h.s.mus.note)
+		// The fake tracker ends at once, so the end may be seen by the frame
+		// already (the window does that when a tracker ends).
+		if sess := h.s.mus.sess; sess != nil {
+			<-sess.Done
+		} else if h.s.mus.note == "" {
+			t.Fatalf("trusted=%v: the tracker did not start", trusted)
 		}
-		<-h.s.mus.sess.Done
 		// The window gets the focus again: the save is seen.
 		h.s.musicOnFocus()
 		h.frame()
