@@ -19,7 +19,8 @@ const (
 	kernalIRQEntry = 0xFF48 // the hardware IRQ vector points here
 	kernalIRQExit  = 0xEA81 // pull Y, X, A and RTI
 	kernalIRQAck   = 0xEA31 // the default $0314 target: acknowledge CIA 1, then exit
-	kernalNMIEntry = 0xFE43
+	kernalNMIEntry = 0xFE43 // SEI, JMP ($0318): the registers are not saved here
+	kernalNMIAck   = 0xFE47 // the default $0318 target: save the registers, acknowledge CIA 2, exit
 	kernalNMIExit  = 0xFEBC
 	kernalBRKVec   = 0xFE66
 )
@@ -191,8 +192,14 @@ func (m *c64) installKernal() {
 	put(kernalIRQAck, 0xAD, 0x0D, 0xDC, 0x4C, kernalIRQExit&0xFF, kernalIRQExit>>8)
 	// Exit: PLA TAY PLA TAX PLA RTI
 	put(kernalIRQExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
-	// NMI entry: SEI, PHA TXA PHA TYA PHA, JMP ($0318)
-	put(kernalNMIEntry, 0x78, 0x48, 0x8A, 0x48, 0x98, 0x48, 0x6C, 0x18, 0x03)
+	// NMI entry, as the real one: SEI, JMP ($0318). It saves nothing: a tune's
+	// own NMI routine ends with PLA and RTI for what it pushed itself (the
+	// default routine below saves the registers).
+	put(kernalNMIEntry, 0x78, 0x6C, 0x18, 0x03)
+	// Default NMI routine: PHA TXA PHA TYA PHA, LDA $DD0D (acknowledge CIA 2),
+	// JMP exit.
+	put(kernalNMIAck, 0x48, 0x8A, 0x48, 0x98, 0x48, 0xAD, 0x0D, 0xDD,
+		0x4C, kernalNMIExit&0xFF, kernalNMIExit>>8)
 	// NMI exit: PLA TAY PLA TAX PLA RTI
 	put(kernalNMIExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
 	// BRK default: the same exit as the IRQ.
@@ -207,7 +214,7 @@ func (m *c64) installKernal() {
 	copy(m.ram[0x0314:], []byte{
 		kernalIRQAck & 0xFF, kernalIRQAck >> 8,
 		kernalBRKVec & 0xFF, kernalBRKVec >> 8,
-		kernalNMIExit & 0xFF, kernalNMIExit >> 8,
+		kernalNMIAck & 0xFF, kernalNMIAck >> 8,
 	})
 }
 

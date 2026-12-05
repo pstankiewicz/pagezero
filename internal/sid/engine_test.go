@@ -248,7 +248,9 @@ func TestNMIFromCIA2(t *testing.T) {
 	for len(init) < 0x30 {
 		init = append(init, 0xEA)
 	}
-	h := cat(incZP(0x02), ldaZP(0x02), sta(0xD418), ldaAbs(0xDD0D), jmp(kernalNMIExit))
+	// A routine of the tune's own: the NMI entry saves nothing (as the
+	// real one), so the routine saves A and ends with RTI.
+	h := cat(pha(), incZP(0x02), ldaZP(0x02), sta(0xD418), ldaAbs(0xDD0D), pla(), rti())
 	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, data: cat(init, h)}, Config{})
 	e.Start(1)
 	runFrames(t, e, 10)
@@ -258,7 +260,10 @@ func TestNMIFromCIA2(t *testing.T) {
 		t.Fatalf("%d NMI writes in 10 frames, want about %d", len(w), want)
 	}
 	for i := 5; i < len(w); i++ {
-		if d := int(w[i].Cycle - w[i-1].Cycle); d < 121 || d > 125 {
+		// The latency of an NMI is the rest of the instruction it interrupts (the
+		// JMP of the idle loop, or a longer one when the VIC holds the bus), so the
+		// spacing varies by a few cycles.
+		if d := int(w[i].Cycle - w[i-1].Cycle); d < 119 || d > 127 {
 			t.Fatalf("NMI %d came %d cycles after the previous, want 123", i, d)
 		}
 	}

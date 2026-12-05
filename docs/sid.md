@@ -61,7 +61,9 @@ driver does what a PSID host does, as ordinary code on the model:
 
 A tune with play address 0 and every RSID tune keep the KERNAL IRQ chain: the
 IRQ vector goes to a stub in the fake KERNAL that saves the registers and
-jumps through `$0314`, the NMI vector through `$0318`, BRK through `$0316`.
+jumps through `$0314`, BRK through `$0316`; the NMI vector goes to SEI and a jump
+through `$0318` and saves nothing, as the real one (the default routine at
+`$FE47` saves the registers and acknowledges CIA 2).
 There is no ROM data: the stub is a few bytes of code made in
 `installKernal` (`c64.go`), the rest of the KERNAL area reads as RTS, the BASIC
 area reads as RAM and the character ROM as zeros.
@@ -364,8 +366,8 @@ shown (`<` and `>`), a mute button for each of its three voices, its panning (L,
 R, or the tune's own) and Mono (every chip into both channels). The length of the
 song is the table of a version 5 file, else the entry of Songlengths.md5 when the
 HVSC folder is set (looked up by the MD5 of the file, and by the older "classic"
-hash of the data, addresses, song count and speeds; neither was checked against a
-real database here, see below), else unknown (the song then does not end). The
+hash of the data, addresses, song count and speeds; the real HVSC uses the first,
+see below), else unknown (the song then does not end). The
 registers of the shown chip are decoded: frequency with the note name, cents and
 Hz, pulse width, waveform, gate, sync, ring and test, ADSR with the envelope times,
 filter cutoff, resonance, routing and mode, volume, OSC3 and ENV3, and the 25
@@ -467,8 +469,40 @@ Go fuzz tests (`go test -fuzz FuzzParseSTIL ./internal/hvsc`, also
 every tab with synthetic data: `PZ_SHOTS=<dir> go test -run TestSIDScreenshots
 ./internal/ui`.
 
-**Not verified.** The MD5 key of Songlengths.md5 (whole file or the classic
-hash) and the exact layout of STIL.txt are written from the published
-descriptions; no real HVSC copy was available, so both were tested only with
-data made by the tests. The classic hash follows libsidplayfp's `createMD5`
-as remembered, with 60 for a CIA speed byte.
+**Checked against the real HVSC 85** (the complete archive from hvsc.c64.org,
+June 2026, 61157 tunes, 18898 STIL entries; read in a scratch folder, nothing of
+it is in the repository). `PZ_HVSC_REAL=<C64Music> go test -run TestRealHVSC
+./internal/hvsc` and `go test -run TestRealHVSCPlayback ./internal/sid` repeat
+the check on a copy of the collection (both skip without the variable).
+
+- `DOCUMENTS/Songlengths.md5` is keyed by the MD5 of the whole file, as the
+  "Songlengths.faq" in HVSC says (only this new format has been in HVSC since
+  #71). All 61157 tunes are found by the whole-file hash, the number of lengths
+  equals the number of songs for every one, and each hash line equals the MD5 of
+  the file named in the comment above it. The classic hash is no longer needed by
+  HVSC itself; it stays for older databases from other sources. The file has CRLF
+  line ends; lengths are `m:ss` or `m:ss.mmm`.
+- `DOCUMENTS/STIL.txt` is CRLF and Latin-1 text with a few Windows-1252
+  characters, and its keywords are right-aligned to eight columns, so `NAME:` has
+  three spaces before it (the first version of the parser took two and lost
+  these entries; it also showed the Latin-1 bytes as damaged text). Now all 18898
+  entries (248 of folders) and 50991 fields are read, and every file path in it is
+  a tune of the index.
+- Index: 61157 tunes in 6.0 s from a cold walk (it was 10.6 to 14.9 s with one
+  reader; the headers of a folder are read by 8 workers), 16 to 41 ms from the
+  cache (5.5 MiB file), 7 MiB of heap, no cap reached
+  (the caps are 300000 tunes, 24 levels). Search over all tunes takes 7 to 9 ms.
+- Playback: 53 tunes, chosen evenly in classes by their header (PSID, RSID, 2SID,
+  3SID, BASIC with the ROM images of a Homebrew VICE, CIA speed, NTSC), were run
+  for 6 s of tune time each at the engine, at 0.3 to 1.3 s of real time (4 to 20
+  times faster than real time; 3 SID tunes are the slowest). HVSC 85 has no
+  4-chip tune, no MUS file and no tune with the PlaySID flag, so those stay
+  tested with synthetic data only. The check found a bug: the NMI entry of the
+  fake KERNAL saved the registers before jumping through `$0318`, so a tune's own
+  NMI routine (a digi, for example) that saves what it uses and ends with RTI
+  returned to the wrong place. The entry is now the real one (SEI, JMP ($0318));
+  the default routine saves the registers and acknowledges CIA 2.
+- Open: `MUSICIANS/L/LMan/Deep_Kiss.sid` (RSID) jams at `$EA3A` in frame 43 after
+  waiting for the raster and running with the stack pointer at `$00`; the cause
+  is not found (it needs a cycle-level comparison with VICE). Of the 14 RSID
+  tunes tried, it is the only one.
