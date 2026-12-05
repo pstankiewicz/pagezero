@@ -102,7 +102,11 @@ type sidRig struct {
 	cfg   string
 }
 
-func newSIDRig(t *testing.T) *sidRig {
+func newSIDRig(t *testing.T) *sidRig { return newSIDRigCfg(t, nil) }
+
+// newSIDRigCfg is newSIDRig with a user config folder (the session is kept
+// there), or none.
+func newSIDRigCfg(t *testing.T, cfgDir *ide.UserConfig) *sidRig {
 	t.Helper()
 	if _, err := sid.NewChip(sid.MOS6581); errors.Is(err, sid.ErrNoChip) {
 		t.Skip("built without cgo")
@@ -122,7 +126,7 @@ func newSIDRig(t *testing.T) *sidRig {
 	}
 	r := &sidRig{out: &uiOut{}, hvsc: hv, cache: t.TempDir(), cfg: cfg}
 	r.harness = &harness{t: t, size: image.Pt(1280, 800)}
-	r.s = newState(Options{Tr: tr, Deps: &deps}, func() {})
+	r.s = newState(Options{Tr: tr, Deps: &deps, Config: cfgDir}, func() {})
 	r.s.sid.newOutput = func(int, int) (sidplay.Output, error) { return r.out, nil }
 	r.s.sid.hv.cacheDir = r.cache
 	r.frame()

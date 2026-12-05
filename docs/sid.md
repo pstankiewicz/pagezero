@@ -427,6 +427,12 @@ plays in the player is stopped), pause 3 seconds after the last key is let go
 (the next key resumes), and stop when the tab is left or the panel is hidden; the
 notes are released when the panel loses the keys. PAL or NTSC and 6581 or 8580 restart the engine.
 
+**Height.** A bar of 5 dp at the top of the panel is a splitter: drag it, or
+focus it with Tab and press Up and Down (a row; with Shift four rows). The
+height is kept in the session file (`sid_panel_height`, in dp, 100 to 4000)
+like the other splits and limited to 80 % of the column and at least six rows.
+Zoom still gives the panel the whole column.
+
 **Keyboard access.** The panel takes the keys when it is focused (View > SID,
 a click, or opening a tune). Tab and Shift+Tab move over every control (tabs,
 buttons, bars, the list), Space or Enter activates, Left and Right change a bar,

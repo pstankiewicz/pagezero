@@ -391,6 +391,7 @@ func (s *state) saveSession() {
 	}
 	s.sess.SidebarWidth = s.exp.width
 	s.sess.SidebarHidden = !s.exp.visible
+	s.sess.SIDPanelHeight = s.sid.heightDp
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root
 		s.sess.SetWorkspace(root, s.snapshot())

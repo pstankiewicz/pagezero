@@ -329,7 +329,7 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 		if both {
 			sx = rx + (sidRegCols+1)*cw
 		}
-		s.sidDrawScope(p, image.Rect(sx, 0, area.Dx(), 16*rh), sess, chip)
+		s.sidDrawScope(p, image.Rect(sx, 0, area.Dx(), max(area.Dy(), 16*rh)), sess, chip)
 	}
 }
 

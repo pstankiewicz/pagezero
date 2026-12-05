@@ -254,6 +254,7 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()

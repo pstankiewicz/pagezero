@@ -51,6 +51,8 @@ const (
 	sidFrameEvery = 33 * time.Millisecond
 	// sidHiddenEvery is how often a hidden panel looks at a playing song.
 	sidHiddenEvery = time.Second
+	// sidSplitDp is the height of the splitter at the top of the panel.
+	sidSplitDp = 5
 )
 
 // sidCtl is a control of the panel in the last frame: a button, a slider or a
@@ -65,6 +67,8 @@ type sidCtl struct {
 	// drag is called while the pointer is pressed on a bar or slider, with
 	// the x of the pointer relative to the control, 0 to its width.
 	drag func(x, w int)
+	// vert: Up and Down call adj (the splitter at the top of the panel).
+	vert bool
 }
 
 type sidUI struct {
@@ -98,6 +102,11 @@ type sidUI struct {
 	nextAt time.Time
 	// newOutput replaces the audio device; tests set it.
 	newOutput func(rate, channels int) (sidplay.Output, error)
+
+	// The splitter at the top of the panel and the height it sets, in dp (0:
+	// the default); it is kept in the session.
+	bar      splitter
+	heightDp int
 
 	hv hvscUI
 	kb kbdUI
@@ -416,9 +425,12 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	u.ctls = u.ctls[:0]
 
 	h := u.height()
-	if u.zoom {
+	switch {
+	case u.zoom:
 		h = gtx.Constraints.Max.Y
-	} else {
+	case u.heightDp > 0:
+		h = min(max(gtx.Dp(unit.Dp(u.heightDp)), u.rowH*6), max(gtx.Constraints.Max.Y*4/5, u.rowH*6))
+	default:
 		h = min(h, max(gtx.Constraints.Max.Y*3/5, u.rowH*6))
 	}
 	size := image.Pt(gtx.Constraints.Max.X, h)
@@ -428,27 +440,54 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	p.fill(image.Rectangle{Max: size}, colBg)
 	event.Op(gtx.Ops, &u.tag)
 
+	// The splitter on top: drag it, or focus it and press Up and Down.
+	top := 0
+	if !u.zoom {
+		top = gtx.Dp(sidSplitDp)
+		bar := image.Rect(0, 0, size.X, top)
+		p.fill(bar, colBorder)
+		if d, ended := u.bar.drag(gtx, bar, false); d != 0 || ended {
+			if d != 0 {
+				u.heightDp = max(int(float32(h-d)/gtx.Metric.PxPerDp), 1)
+			}
+			if ended {
+				s.touch()
+			}
+		}
+		if u.hasFocus && u.focusID == "split" {
+			p.fill(image.Rect(size.X/2-gtx.Dp(30), 0, size.X/2+gtx.Dp(30), top), colAccent)
+		}
+		u.ctls = append(u.ctls, sidCtl{id: "split", r: bar, vert: true, adj: func(dir int, big bool) {
+			step := u.rowH
+			if big {
+				step *= 4
+			}
+			u.heightDp = max(int(float32(h+dir*step)/gtx.Metric.PxPerDp), 1)
+			s.touch()
+		}})
+	}
+
 	// The tab strip.
 	stripH := u.rowH + gtx.Dp(2)
-	p.fill(image.Rect(0, 0, size.X, stripH), colBar)
+	p.fill(image.Rect(0, top, size.X, top+stripH), colBar)
 	x := gtx.Dp(6)
 	for i, name := range []string{s.tr.T("sid_tab_player"), s.tr.T("sid_tab_hvsc"), s.tr.T("sid_tab_keys")} {
 		t := sidTab(i)
-		x = p.button("tab"+string(rune('0'+i)), x, 0, name, u.tab == t, func() { s.sidSetTab(t) })
+		x = p.button("tab"+string(rune('0'+i)), x, top, name, u.tab == t, func() { s.sidSetTab(t) })
 	}
 	rx := size.X - gtx.Dp(6)
 	closeLbl := s.tr.T("sid_close")
 	rx -= (utf8.RuneCountInString(closeLbl) + 2) * u.cw
-	p.button("close", rx, 0, closeLbl, false, s.sidHide)
+	p.button("close", rx, top, closeLbl, false, s.sidHide)
 	zoomLbl := s.tr.T("sid_zoom")
 	rx -= (utf8.RuneCountInString(zoomLbl)+2)*u.cw + u.cw
-	p.button("zoom", rx, 0, zoomLbl, u.zoom, func() { u.zoom = !u.zoom })
+	p.button("zoom", rx, top, zoomLbl, u.zoom, func() { u.zoom = !u.zoom })
 	if u.note != "" {
 		nx := x + u.cw
-		p.text(nx, 1, max(rx-nx-u.cw, 0), u.note, colError)
+		p.text(nx, top+1, max(rx-nx-u.cw, 0), u.note, colError)
 	}
 
-	body := image.Rect(gtx.Dp(8), stripH+gtx.Dp(2), size.X-gtx.Dp(8), size.Y)
+	body := image.Rect(gtx.Dp(8), top+stripH+gtx.Dp(2), size.X-gtx.Dp(8), size.Y)
 	func() {
 		defer clip.Rect(body).Push(gtx.Ops).Pop()
 		defer op.Offset(body.Min).Push(gtx.Ops).Pop()
@@ -622,6 +661,16 @@ func (s *state) sidKey(gtx layout.Context, e key.Event) {
 	case key.NameEscape:
 		s.sidHide()
 		return
+	}
+	if c := u.ctlByID(u.focusID); c != nil && c.vert && c.adj != nil {
+		switch e.Name {
+		case key.NameUpArrow:
+			c.adj(1, big)
+			return
+		case key.NameDownArrow:
+			c.adj(-1, big)
+			return
+		}
 	}
 	if u.tab == sidTabHVSC && s.hvscKey(gtx, e) {
 		return
