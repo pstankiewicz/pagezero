@@ -26,6 +26,10 @@ type cia struct {
 	// time-of-day pin is driven from it.
 	cyc uint64
 	tod tod
+
+	// delay is the number of cycles after a timer is started before it
+	// counts: the chip takes one cycle to start (checked against VICE).
+	delay uint64
 }
 
 const (
@@ -66,6 +70,14 @@ func (c *cia) advance(n uint64) {
 }
 
 func (c *cia) advanceTimers(n uint64) {
+	if c.delay > 0 {
+		d := c.delay
+		if d > n {
+			d = n
+		}
+		c.delay -= d
+		n -= d
+	}
 	for n > 0 {
 		step := n
 		aRun, bRun := c.aRunning(), c.bRunning()
@@ -121,7 +133,7 @@ func (c *cia) nextA() (uint64, bool) {
 	if !c.aRunning() {
 		return 0, false
 	}
-	return uint64(c.ta) + 1, true
+	return uint64(c.ta) + 1 + c.delay, true
 }
 
 // nextIRQ returns the number of cycles until the chip next asserts its IRQ
@@ -149,7 +161,7 @@ func (c *cia) nextIRQ() (uint64, bool) {
 	if c.mask&ciaTB != 0 && c.bRunning() {
 		switch c.bMode() {
 		case 0:
-			consider(uint64(c.tb) + 1)
+			consider(uint64(c.tb) + 1 + c.delay)
 		case 2:
 			// B counts A underflows: tb+1 of them. A period is latchA+1.
 			if n, run := c.nextA(); run {
@@ -231,10 +243,16 @@ func (c *cia) write(reg, v byte) {
 		if v&0x10 != 0 {
 			c.ta = c.latchA
 		}
+		if v&1 != 0 && (c.cra&1 == 0 || v&0x10 != 0) {
+			c.delay = 1
+		}
 		c.cra = v &^ 0x10
 	case 0x0F:
 		if v&0x10 != 0 {
 			c.tb = c.latchB
+		}
+		if v&1 != 0 && (c.crb&1 == 0 || v&0x10 != 0) {
+			c.delay = 1
 		}
 		c.crb = v &^ 0x10
 	}
