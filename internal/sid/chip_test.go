@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"math"
+	"runtime"
 	"testing"
 )
 
@@ -111,7 +112,28 @@ func TestChipIsDeterministic(t *testing.T) {
 	if c := hashOf(render(t, CSG8580, ResampleSinc, false)); c == a {
 		t.Error("6581 and 8580 gave the same samples")
 	}
-	t.Logf("6581 sinc hash %s", a)
+	checkGolden(t, "chip 6581 sinc, saw 440 Hz, 50 PAL frames", a, goldenChipHash)
+}
+
+// The golden hashes were produced on macOS arm64 and are the same on Linux
+// arm64 and amd64 (checked in Docker): the build has no fused multiply-add
+// and no fast-math flags. They are not checked on Windows, where the
+// toolchain (llvm-mingw) has not been compared; a mismatch there is logged.
+const (
+	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
+	goldenEngineHash = "d5b51c1420a7bd387778355bc83e99c21026f403f7aa8dfc80e2393475cf92e8"
+)
+
+func checkGolden(t *testing.T, what, got, want string) {
+	t.Helper()
+	if got == want {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		t.Logf("%s: hash %s differs from the golden one (not enforced on Windows)", what, got)
+		return
+	}
+	t.Errorf("%s: hash %s, want %s (a new reSIDfp or other build flags change the audio: update the golden hash on purpose)", what, got, want)
 }
 
 func TestVoiceMute(t *testing.T) {

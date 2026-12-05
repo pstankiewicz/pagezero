@@ -72,7 +72,7 @@ func TestEngineWithReSIDfp(t *testing.T) {
 	if hashOf(c) == hashOf(a) {
 		t.Error("6581 and 8580 gave the same audio")
 	}
-	t.Logf("engine hash (6581, sinc, 50 frames): %s", hashOf(a))
+	checkGolden(t, "engine, tone tune, 6581 sinc, 50 frames", hashOf(a), goldenEngineHash)
 }
 
 // A tune that programs the same voice on two chips mixes to a signal about
