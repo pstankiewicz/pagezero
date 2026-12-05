@@ -1,0 +1,119 @@
+package build
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
+)
+
+// Message keys of the problems PageZero reports itself for MOSpeed; the UI
+// translates them (see Diagnostic.Key).
+const (
+	KeyMoSpeedNoJar   = "mospeed_no_jar"
+	KeyMoSpeedBadJar  = "mospeed_bad_jar"
+	KeyMoSpeedNoJava  = "mospeed_no_java"
+	KeyMoSpeedBadJava = "mospeed_bad_java"
+)
+
+// maxBasicSource is the largest BASIC source read to map error lines.
+const maxBasicSource = 4 << 20
+
+func mospeedProblem(key, msg, arg string) *toolchain.Diagnostic {
+	return &toolchain.Diagnostic{Severity: toolchain.Error, Tool: "mospeed", Message: msg, Key: key, Arg: arg}
+}
+
+// ResolveMoSpeed finds the programs of a MOSpeed build: the jar of
+// tools.mospeed_jar (an absolute path) and a working Java. They come from the
+// user's settings only, never from the project. When something is missing it
+// returns the problem to show instead; Java is looked for only here.
+func ResolveMoSpeed(s settings.Settings) (toolchain.MoSpeedTools, *toolchain.Diagnostic) {
+	var tools toolchain.MoSpeedTools
+	jar := s.Tools.MoSpeedJar
+	switch {
+	case jar == "":
+		return tools, mospeedProblem(KeyMoSpeedNoJar,
+			"MOSpeed is not set up: set tools.mospeed_jar in the settings to the path of basicv2.jar", "")
+	case !filepath.IsAbs(jar) || !isFile(jar):
+		return tools, mospeedProblem(KeyMoSpeedBadJar,
+			fmt.Sprintf("tools.mospeed_jar %q is not an existing file (use an absolute path)", jar), jar)
+	}
+	tools.Jar = jar
+	j, bad := findJava(s.Tools.Java)
+	switch {
+	case j != "":
+		tools.Java = j
+	case bad:
+		return tools, mospeedProblem(KeyMoSpeedBadJava, fmt.Sprintf("tools.java %q is not a working Java runtime", s.Tools.Java), s.Tools.Java)
+	default:
+		return tools, mospeedProblem(KeyMoSpeedNoJava,
+			"MOSpeed needs Java, and no working Java runtime was found: set tools.java in the settings, set JAVA_HOME or put java in PATH", "")
+	}
+	return tools, nil
+}
+
+// buildMoSpeed compiles a BASIC target with MOSpeed. MOSpeed only reads the
+// source and writes the program; it starts nothing (the options that would
+// start a program or reach the network are not in the project whitelist), so
+// the build is not gated on a trusted folder.
+func buildMoSpeed(ctx context.Context, p *project.Project, t *project.Target, sources []string, output string,
+	opts Options, res *Result) error {
+
+	res.Tool = string(toolchain.MoSpeed)
+	if len(sources) != 1 {
+		return fmt.Errorf("build: MOSpeed takes one BASIC file (target %q has %d sources)", t.Name, len(sources))
+	}
+	tools := opts.MoSpeedTools
+	if tools == nil {
+		tl, problem := ResolveMoSpeed(opts.Settings)
+		if problem != nil {
+			res.Diagnostics = []toolchain.Diagnostic{*problem}
+			return nil
+		}
+		tools = &tl
+	}
+	plan, _, err := toolchain.PlanMoSpeed(toolchain.MoSpeedRequest{Source: sources[0], Output: output, Args: t.MoSpeedOptions}, *tools)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrToolMissing, err)
+	}
+	for _, f := range append(artifactPaths(plan.Artifacts), plan.Dirs...) {
+		if err := confine(p, f); err != nil {
+			return fmt.Errorf("build: %w", err)
+		}
+	}
+	res.Artifacts = plan.Artifacts
+
+	var lines *toolchain.BasicLines
+	if rel, ok := p.Rel(sources[0]); ok {
+		if f, err := os.Open(sources[0]); err == nil {
+			data, _ := io.ReadAll(io.LimitReader(f, maxBasicSource))
+			f.Close()
+			lines = toolchain.NewBasicLines(rel, data)
+		}
+	}
+
+	run, runErr := toolchain.Run(ctx, plan, toolchain.RunOptions{Timeout: opts.Timeout})
+	res.ToolOutput = run.Output()
+	res.Diagnostics = toolchain.MoSpeedParse(run.Output(), lines)
+	if runErr != nil {
+		return fmt.Errorf("build: %w", runErr)
+	}
+	if !run.OK && !res.HasErrors() {
+		res.addError(failureText(run))
+	}
+	// A run that exits 0 but wrote no program is caught by finishOutput.
+	return nil
+}
+
+// rejectMoSpeed refuses compiler = "mospeed" on a target that is not BASIC.
+func rejectMoSpeed(t *project.Target, lang project.Language) error {
+	if t.Compiler == project.CompilerMoSpeed && lang != project.LangBASIC {
+		return fmt.Errorf("build: compiler %q builds BASIC (.bas) targets only, not %q", t.Compiler, lang)
+	}
+	return nil
+}
