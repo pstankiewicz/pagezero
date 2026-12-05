@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/profiler"
 )
 
 // Session implements ide.DebugSession without a VICE.
@@ -37,6 +38,14 @@ type Session struct {
 	MeasureRes   debugger.MeasureResult
 	MeasureErr   error
 	MeasureBlock chan struct{}
+	// Prof is what ProfileCollect returns and ProfErr what the profiler
+	// commands fail with (debugger.ErrUnsupported makes the IDE fall back to
+	// sampling the CPU history). Capture is what CaptureHistory returns
+	// (the same value every time) and CaptureErr what it fails with.
+	Prof       *profiler.Profile
+	ProfErr    error
+	Capture    debugger.HistoryCapture
+	CaptureErr error
 	// LineStep makes CanStepLine true: the program is on a line of a language
 	// with a line map.
 	LineStep bool
@@ -281,6 +290,36 @@ func (s *Session) MeasureFunction(ctx context.Context, spec debugger.MeasureSpec
 		}
 	}
 	return res, err
+}
+
+// ProfileStart implements ide.DebugSession.
+func (s *Session) ProfileStart(context.Context) error {
+	s.record("ProfileStart")
+	return s.ProfErr
+}
+
+// ProfileCollect implements ide.DebugSession.
+func (s *Session) ProfileCollect(_ context.Context, stop bool) (*profiler.Profile, error) {
+	s.record("ProfileCollect stop=%v", stop)
+	if s.ProfErr != nil {
+		return nil, s.ProfErr
+	}
+	return s.Prof, nil
+}
+
+// PrepareHistory implements ide.DebugSession.
+func (s *Session) PrepareHistory(_ context.Context, want int) (int, error) {
+	s.record("PrepareHistory %d", want)
+	return want, nil
+}
+
+// CaptureHistory implements ide.DebugSession.
+func (s *Session) CaptureHistory(_ context.Context, n int) (debugger.HistoryCapture, error) {
+	s.record("CaptureHistory %d", n)
+	if s.CaptureErr != nil {
+		return debugger.HistoryCapture{}, s.CaptureErr
+	}
+	return s.Capture, nil
 }
 
 // AddBreakpoint implements ide.DebugSession.

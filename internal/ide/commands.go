@@ -52,6 +52,18 @@ const (
 	CmdMeasureFunction Command = "measure.function"
 	CmdMeasureCancel   Command = "measure.cancel"
 
+	// The profiler: start and stop it (the stop shows the heat map and the
+	// hottest routines), read what it found so far, drop the result, and
+	// record the raster timeline. They work on the running debug session and
+	// have no default key.
+	CmdProfileStart    Command = "profile.start"
+	CmdProfileStop     Command = "profile.stop"
+	CmdProfileSnapshot Command = "profile.snapshot"
+	CmdProfileClear    Command = "profile.clear"
+	CmdProfileCopyCSV  Command = "profile.copyCSV"
+	CmdTimelineCapture Command = "timeline.capture"
+	CmdTimelineCancel  Command = "timeline.cancel"
+
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
 	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
@@ -153,6 +165,7 @@ var AllCommands = []Command{
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
+	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
 	CmdHelpAbout, CmdHelpKeymap,
 }

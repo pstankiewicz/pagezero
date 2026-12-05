@@ -1,0 +1,450 @@
+package ide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/machine"
+	"pagezero/internal/profiler"
+)
+
+// The profiler and the raster timeline as the UI sees them. The measuring is
+// VICE's (see package profiler and docs/profiler.md); this file runs it in the
+// background, keeps its outcome in [DebugStatus] and ties it to the source.
+// Nothing here runs, and nothing is read from VICE, until the user asks.
+
+// ProfileMode says what the profiler is doing.
+type ProfileMode int
+
+const (
+	// ProfileIdle: not measuring.
+	ProfileIdle ProfileMode = iota
+	// ProfileCounting: VICE's profiler counts every cycle of the program.
+	ProfileCounting
+	// ProfileSampling: this VICE has no profiler; windows of its CPU history
+	// are read while the program runs.
+	ProfileSampling
+)
+
+// ProfileState is the state of the profiler, part of [DebugStatus].
+type ProfileState struct {
+	Mode ProfileMode
+	// Busy is set while a start or a read of the results is under way.
+	Busy bool
+	// Analysis is the last result, or nil. It is never changed after it was
+	// published; Gen grows with every new one (or when it is dropped).
+	Analysis *profiler.Analysis
+	Gen      uint64
+	// Windows is the number of history windows read so far when sampling.
+	Windows int
+	Err     string
+}
+
+// TimelineState is the state of the raster timeline, part of [DebugStatus].
+type TimelineState struct {
+	Busy bool
+	// Done and Total count the captures of the run under way.
+	Done, Total int
+	// Timeline is the last result, or nil; it is never changed after it was
+	// published, and Gen grows with every new one.
+	Timeline *profiler.Timeline
+	Gen      uint64
+	Err      string
+}
+
+// Settings of the measurements.
+const (
+	// DefaultTimelineCaptures is how many reads of the CPU history one
+	// timeline takes.
+	DefaultTimelineCaptures = 4
+	MaxTimelineCaptures     = 16
+	// sampleWindow is the instructions of one history window of the sampling
+	// fallback, sampleEvery the time between two reads (the program runs in
+	// between), captureGap the time between the reads of a timeline.
+	sampleWindow = 4096
+	sampleEvery  = 250 * time.Millisecond
+	captureGap   = 60 * time.Millisecond
+	// emptyRetries and emptyWait: the history is empty right after its size
+	// changed and fills while the program runs.
+	emptyRetries = 30
+	emptyWait    = 100 * time.Millisecond
+)
+
+type profState struct {
+	mode     ProfileMode
+	busy     bool
+	cancel   context.CancelFunc
+	done     chan struct{} // closed when the sampling goroutine ended
+	sampler  *profiler.Sampler
+	analysis *profiler.Analysis
+	gen      uint64
+	windows  int
+	err      string
+	players  []profiler.AddrRange
+}
+
+type timelineState struct {
+	busy        bool
+	cancel      context.CancelFunc
+	done, total int
+	tl          *profiler.Timeline
+	gen         uint64
+	err         string
+	captures    int
+}
+
+func (d *Debug) profileStateLocked() ProfileState {
+	p := &d.prof
+	return ProfileState{Mode: p.mode, Busy: p.busy, Analysis: p.analysis, Gen: p.gen, Windows: p.windows, Err: p.err}
+}
+
+func (d *Debug) timelineStateLocked() TimelineState {
+	t := &d.tline
+	return TimelineState{Busy: t.busy, Done: t.done, Total: t.total, Timeline: t.tl, Gen: t.gen, Err: t.err}
+}
+
+// SetPlayerRanges tells the profiler which addresses hold the music player
+// (the music segments of the memory map); routines there are marked as the
+// player whatever they are called.
+func (d *Debug) SetPlayerRanges(r []profiler.AddrRange) {
+	d.mu.Lock()
+	d.prof.players = append([]profiler.AddrRange(nil), r...)
+	d.mu.Unlock()
+}
+
+// SetTimelineCaptures sets how many reads of the CPU history one timeline
+// takes (the setting debug.timeline_captures); 0 means the default.
+func (d *Debug) SetTimelineCaptures(n int) {
+	d.mu.Lock()
+	d.tline.captures = n
+	d.mu.Unlock()
+}
+
+func clampCaptures(n int) int {
+	if n <= 0 {
+		return DefaultTimelineCaptures
+	}
+	return min(n, MaxTimelineCaptures)
+}
+
+func (d *Debug) source() profiler.Source {
+	d.mu.Lock()
+	players := d.prof.players
+	d.mu.Unlock()
+	return profiler.NewInfoSource(d.info, players)
+}
+
+func profileMessage(err error) string {
+	switch {
+	case errors.Is(err, debugger.ErrNoTextMonitor):
+		return "the emulator was started without its text monitor: no profiler"
+	case errors.Is(err, debugger.ErrUnsupported):
+		return "this VICE can not do that (too old)"
+	}
+	return clip(err.Error())
+}
+
+// ProfileStart starts the profiler: VICE's own when it has one (every cycle
+// is counted from now on), else sampling of the CPU history. The program
+// keeps running. It does nothing while the profiler is on.
+func (d *Debug) ProfileStart() {
+	d.mu.Lock()
+	if d.closed || d.prof.busy || d.prof.mode != ProfileIdle {
+		d.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d.prof.busy, d.prof.cancel, d.prof.err = true, cancel, ""
+	d.wg.Add(1)
+	d.mu.Unlock()
+	d.notify()
+	go func() {
+		defer d.wg.Done()
+		var err error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("internal error: %v", r)
+				}
+			}()
+			cctx, ccancel := context.WithTimeout(ctx, callTimeout)
+			err = d.sess.ProfileStart(cctx)
+			ccancel()
+		}()
+		if errors.Is(err, debugger.ErrUnsupported) {
+			d.startSampling(ctx, cancel)
+			return
+		}
+		d.mu.Lock()
+		d.prof.busy = false
+		if err != nil {
+			d.prof.err = profileMessage(err)
+			d.prof.cancel = nil
+		} else {
+			d.prof.mode = ProfileCounting
+		}
+		d.mu.Unlock()
+		d.notify()
+	}()
+}
+
+// startSampling is the fallback for a VICE without a profiler: it reads
+// windows of the CPU history at a bounded rate until ctx ends.
+func (d *Debug) startSampling(ctx context.Context, cancel context.CancelFunc) {
+	d.mu.Lock()
+	d.prof.mode, d.prof.busy = ProfileSampling, false
+	d.prof.sampler = profiler.NewSampler()
+	d.prof.windows = 0
+	done := make(chan struct{})
+	d.prof.done = done
+	smp := d.prof.sampler
+	d.mu.Unlock()
+	d.notify()
+	defer close(done)
+	fail := func(err error) {
+		d.mu.Lock()
+		d.prof.err = profileMessage(err)
+		d.mu.Unlock()
+		d.notify()
+	}
+	pctx, pcancel := context.WithTimeout(ctx, callTimeout)
+	_, err := d.sess.PrepareHistory(pctx, debugger.MinHistory)
+	pcancel()
+	if err != nil {
+		fail(err)
+		cancel()
+		return
+	}
+	t := time.NewTimer(sampleEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		cctx, ccancel := context.WithTimeout(ctx, callTimeout)
+		hc, err := d.sess.CaptureHistory(cctx, sampleWindow)
+		ccancel()
+		switch {
+		case err == nil:
+			d.mu.Lock()
+			smp.Add(hc.Entries)
+			d.prof.windows = smp.Windows()
+			d.mu.Unlock()
+			d.notify()
+		case ctx.Err() != nil:
+			return
+		case errors.Is(err, debugger.ErrHistoryEmpty):
+		default:
+			fail(err)
+			cancel()
+			return
+		}
+		t.Reset(sampleEvery)
+	}
+}
+
+// ProfileStop ends the profiler and shows what it found: the heat map and
+// the hottest routines. Without a running profiler it does nothing.
+func (d *Debug) ProfileStop() { d.profileRead(true) }
+
+// ProfileSnapshot shows what the profiler found so far and lets it go on.
+// It works with VICE's profiler only (sampling just keeps sampling).
+func (d *Debug) ProfileSnapshot() { d.profileRead(false) }
+
+func (d *Debug) profileRead(stop bool) {
+	d.mu.Lock()
+	if d.closed || d.prof.busy || d.prof.mode == ProfileIdle {
+		d.mu.Unlock()
+		return
+	}
+	mode := d.prof.mode
+	d.prof.busy, d.prof.err = true, ""
+	cancel, done, smp := d.prof.cancel, d.prof.done, d.prof.sampler
+	d.wg.Add(1)
+	d.mu.Unlock()
+	d.notify()
+	go func() {
+		defer d.wg.Done()
+		var p *profiler.Profile
+		var err error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("internal error: %v", r)
+				}
+			}()
+			switch {
+			case mode == ProfileSampling && stop:
+				if cancel != nil {
+					cancel()
+				}
+				if done != nil {
+					<-done
+				}
+				d.mu.Lock()
+				p = smp.Profile()
+				d.mu.Unlock()
+			case mode == ProfileSampling:
+				d.mu.Lock()
+				p = smp.Profile()
+				d.mu.Unlock()
+			default:
+				ctx, c := context.WithTimeout(context.Background(), 4*callTimeout)
+				defer c()
+				p, err = d.sess.ProfileCollect(ctx, stop)
+			}
+		}()
+		var a *profiler.Analysis
+		if err == nil && p != nil {
+			a = profiler.Analyze(p, d.source())
+		}
+		d.mu.Lock()
+		d.prof.busy = false
+		if err != nil {
+			d.prof.err = profileMessage(err)
+		}
+		if a != nil {
+			d.prof.analysis = a
+			d.prof.gen++
+		}
+		if stop && (err == nil || mode == ProfileCounting) {
+			d.prof.mode, d.prof.cancel, d.prof.done, d.prof.sampler = ProfileIdle, nil, nil, nil
+		}
+		d.mu.Unlock()
+		d.notify()
+	}()
+}
+
+// ProfileClear drops the last result: the heat map goes away.
+func (d *Debug) ProfileClear() {
+	d.mu.Lock()
+	if d.prof.analysis != nil {
+		d.prof.analysis = nil
+		d.prof.gen++
+	}
+	d.mu.Unlock()
+	d.notify()
+}
+
+// cancelProfiling ends the background work of the profiler and the timeline;
+// the session is closing.
+func (d *Debug) cancelProfiling() {
+	d.mu.Lock()
+	pc, tc := d.prof.cancel, d.tline.cancel
+	d.mu.Unlock()
+	if pc != nil {
+		pc()
+	}
+	if tc != nil {
+		tc()
+	}
+}
+
+// TimelineCapture records the raster timeline: it reads the CPU history of
+// the running program a few times (the program is stopped for a moment for
+// each read) and places every instruction on its raster line. It does nothing
+// while one is under way.
+func (d *Debug) TimelineCapture() {
+	d.mu.Lock()
+	if d.closed || d.tline.busy {
+		d.mu.Unlock()
+		return
+	}
+	total := clampCaptures(d.tline.captures)
+	ctx, cancel := context.WithCancel(context.Background())
+	d.tline.busy, d.tline.cancel, d.tline.err, d.tline.done, d.tline.total = true, cancel, "", 0, total
+	timing := d.timing
+	d.wg.Add(1)
+	d.mu.Unlock()
+	d.notify()
+	go func() {
+		defer d.wg.Done()
+		defer cancel()
+		var tl *profiler.Timeline
+		var err error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("internal error: %v", r)
+				}
+			}()
+			tl, err = d.captureTimeline(ctx, timing, total)
+		}()
+		d.mu.Lock()
+		d.tline.busy, d.tline.cancel = false, nil
+		if tl != nil && len(tl.Frames) > 0 {
+			d.tline.tl = tl
+			d.tline.gen++
+		}
+		if err != nil && ctx.Err() == nil {
+			d.tline.err = profileMessage(err)
+		}
+		d.mu.Unlock()
+		d.notify()
+	}()
+}
+
+func (d *Debug) captureTimeline(ctx context.Context, timing machine.Timing, total int) (*profiler.Timeline, error) {
+	src := d.source()
+	tl := profiler.NewTimeline(timing)
+	pctx, pcancel := context.WithTimeout(ctx, callTimeout)
+	_, err := d.sess.PrepareHistory(pctx, debugger.MinHistory)
+	pcancel()
+	if err != nil {
+		return nil, err
+	}
+	for i := 0; i < total; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return tl, nil
+			case <-time.After(captureGap):
+			}
+		}
+		var hc debugger.HistoryCapture
+		for try := 0; ; try++ {
+			cctx, ccancel := context.WithTimeout(ctx, callTimeout)
+			hc, err = d.sess.CaptureHistory(cctx, debugger.MinHistory)
+			ccancel()
+			if !errors.Is(err, debugger.ErrHistoryEmpty) || try >= emptyRetries {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return tl, nil
+			case <-time.After(emptyWait):
+			}
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return tl, nil
+			}
+			return tl, err
+		}
+		if _, err := tl.Add(hc.Entries, hc.Stop, src); err != nil {
+			return tl, err
+		}
+		d.mu.Lock()
+		d.tline.done = i + 1
+		d.mu.Unlock()
+		d.notify()
+	}
+	return tl, nil
+}
+
+// CancelTimeline ends a capture under way; what was captured so far is kept.
+func (d *Debug) CancelTimeline() bool {
+	d.mu.Lock()
+	cancel := d.tline.cancel
+	d.mu.Unlock()
+	if cancel == nil {
+		return false
+	}
+	cancel()
+	return true
+}
