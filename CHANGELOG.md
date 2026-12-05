@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- SID playback core (no user interface yet): PSID/RSID files (versions 1 to 4)
+  run on a built-in 6502 and C64 model and sound through reSIDfp (6581 and
+  8580) and the system audio output, with subtunes, PAL/NTSC, voice muting,
+  a loop of a fragment and a register snapshot per frame.
 - Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with
   `output = "build/game.d64"` lists the targets and data files to put on the
   disk (35 or 40 tracks, disk name and ID, PRG/SEQ/USR/DEL files).

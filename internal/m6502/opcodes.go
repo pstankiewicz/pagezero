@@ -253,6 +253,7 @@ func init() {
 		}
 		Opcodes[code] = o
 	}
+	buildDecodeTable()
 }
 
 // splitSpec splits a matrix entry on single spaces.

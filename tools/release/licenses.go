@@ -61,7 +61,45 @@ func thirdPartyLicenses(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return renderLicenses(mods, goroot)
+	text, err := renderLicenses(mods, goroot)
+	if err != nil {
+		return "", err
+	}
+	vendored, err := vendoredLicenses(root)
+	if err != nil {
+		return "", err
+	}
+	return text + vendored, nil
+}
+
+// vendoredLibs lists the C and C++ libraries in third_party that are compiled
+// into the binary, with the license files to include.
+var vendoredLibs = []struct {
+	title string
+	dir   string
+	files []string
+}{
+	{"libresidfp 1.3.0 (reSIDfp, GPL-2.0-or-later)", "third_party/libresidfp", []string{"AUTHORS", "COPYING"}},
+	{"miniaudio 0.11.26 (public domain or MIT-0)", "third_party/miniaudio", []string{"LICENSE"}},
+}
+
+// vendoredLicenses formats the licenses of the code vendored in third_party.
+func vendoredLicenses(root string) (string, error) {
+	var b strings.Builder
+	b.WriteString("\n")
+	header(&b, "Vendored C and C++ libraries (third_party)")
+	b.WriteString("Compiled into PageZero through cgo; see THIRD_PARTY_NOTICES.md.\n\n")
+	for _, lib := range vendoredLibs {
+		header(&b, lib.title)
+		for _, name := range lib.files {
+			data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(lib.dir), name))
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(&b, "--- %s ---\n%s\n\n", name, strings.TrimRight(string(data), "\n"))
+		}
+	}
+	return b.String(), nil
 }
 
 // renderLicenses formats the licenses file for mods.

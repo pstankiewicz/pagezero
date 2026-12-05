@@ -12,8 +12,10 @@ import (
 
 	"gioui.org/app"
 
+	"pagezero/internal/audio"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/sid"
 	"pagezero/internal/ui"
 	"pagezero/internal/vice"
 )
@@ -32,6 +34,7 @@ func main() {
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	showLibs := flag.Bool("version-libs", false, "print the versions of the bundled SID emulation and audio libraries and exit")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
@@ -40,6 +43,12 @@ func main() {
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("pagezero", version)
+		return
+	}
+	if *showLibs {
+		// Naming the libraries here also keeps them linked, which the budget
+		// bench needs to measure; nothing of them runs at startup.
+		fmt.Printf("reSIDfp %s, miniaudio %s\n", orNone(sid.Version()), orNone(audio.Version()))
 		return
 	}
 	if flag.NArg() > 1 {
@@ -129,4 +138,12 @@ func main() {
 		ui.Exit(0)
 	}()
 	app.Main()
+}
+
+// orNone names a library that is not in this build (built without cgo).
+func orNone(v string) string {
+	if v == "" {
+		return "none"
+	}
+	return v
 }

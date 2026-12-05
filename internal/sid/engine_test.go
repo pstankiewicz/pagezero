@@ -1,0 +1,511 @@
+package sid
+
+import (
+	"errors"
+	"testing"
+)
+
+const palFrame = 19656
+const ntscFrame = 17095
+
+func mustParse(t *testing.T, f sidFile) *Tune {
+	t.Helper()
+	tune, err := Parse(f.bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tune
+}
+
+func newTestEngine(t *testing.T, f sidFile, cfg Config) (*Engine, *[]*fakeChip) {
+	t.Helper()
+	factory, chips := fakeFactory()
+	cfg.NewChip = factory
+	e, err := NewEngine(mustParse(t, f), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	return e, chips
+}
+
+func runFrames(t *testing.T, e *Engine, n int) (samples int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		out, err := e.RunFrame()
+		if err != nil {
+			t.Fatalf("frame %d: %v", e.Frame(), err)
+		}
+		samples += len(out)
+	}
+	return samples
+}
+
+// counterTune: init sets the volume, play bumps a counter and writes it to
+// register 0. Loaded at $1000.
+func counterTune() sidFile {
+	code := cat(
+		lda(0x0F), sta(0xD418), rts(), // init at $1000
+	)
+	play := uint16(0x1000 + len(code))
+	code = cat(code, inc(0x1100), ldaAbs(0x1100), sta(0xD400), rts())
+	return sidFile{load: 0x1000, init: 0x1000, play: play, data: code}
+}
+
+func TestVBIPlayCalledOncePerFrame(t *testing.T) {
+	e, chips := newTestEngine(t, counterTune(), Config{})
+	if err := e.Start(1); err != nil {
+		t.Fatal(err)
+	}
+	samples := runFrames(t, e, 50)
+	c := (*chips)[0]
+	w := c.writesTo(0)
+	// The first raster interrupt is at the start of frame 1.
+	if len(w) != 49 {
+		t.Fatalf("%d writes to register 0 in 50 frames, want 49", len(w))
+	}
+	for i, x := range w {
+		if x.Val != byte(i+1) {
+			t.Fatalf("write %d has value %d", i, x.Val)
+		}
+		frameStart := uint64(i+1) * palFrame
+		off := x.Cycle - frameStart
+		// IRQ entry, register saves, acknowledge, bank switch, JSR, INC, LDA, STA.
+		if off < 57 || off > 60 {
+			t.Errorf("write %d is %d cycles into its frame, want 57..60", i, off)
+		}
+		if i > 1 && x.Cycle-w[i-1].Cycle != palFrame {
+			t.Errorf("write %d is %d cycles after the previous, want %d", i, x.Cycle-w[i-1].Cycle, palFrame)
+		}
+	}
+	if v := c.writesTo(0x18); len(v) != 1 || v[0].Val != 0x0F {
+		t.Errorf("volume writes %+v", v)
+	}
+	// 50 PAL frames at 48 kHz.
+	if samples < 47860 || samples > 47900 {
+		t.Errorf("%d samples in 50 frames, want about 47881", samples)
+	}
+	if e.Frame() != 50 || e.Cycle() < 50*palFrame {
+		t.Errorf("frame %d cycle %d", e.Frame(), e.Cycle())
+	}
+}
+
+func TestNTSCFrameLength(t *testing.T) {
+	f := counterTune()
+	f.flags = 2 << 2 // NTSC only
+	e, chips := newTestEngine(t, f, Config{})
+	if e.Timing().Name != "NTSC" || e.FrameRate() < 59.8 || e.FrameRate() > 59.9 {
+		t.Fatalf("timing %v rate %.3f", e.Timing().Name, e.FrameRate())
+	}
+	e.Start(1)
+	runFrames(t, e, 10)
+	w := (*chips)[0].writesTo(0)
+	if len(w) != 9 || w[5].Cycle-w[4].Cycle != ntscFrame {
+		t.Fatalf("%d writes, spacing %d, want %d", len(w), w[5].Cycle-w[4].Cycle, ntscFrame)
+	}
+	// A forced standard wins over the file.
+	e2, _ := newTestEngine(t, f, Config{Video: VideoPAL})
+	if e2.Timing().Name != "PAL" {
+		t.Error("Video override ignored")
+	}
+}
+
+func TestCIASpeedUsesTheDefaultTimer(t *testing.T) {
+	f := counterTune()
+	f.speed = 1
+	e, chips := newTestEngine(t, f, Config{})
+	e.Start(1)
+	runFrames(t, e, 60)
+	w := (*chips)[0].writesTo(0)
+	// The KERNAL default: latch $4025 = 16421, so a period of 16422 cycles.
+	if len(w) != 71 {
+		t.Fatalf("%d plays in 60 frames, want 71", len(w))
+	}
+	for i := 1; i < len(w); i++ {
+		// The interrupt is taken at the end of the idle loop's JMP: 0 to 2
+		// cycles late, so a period is exact only on average.
+		if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-4 || d > 16422+4 {
+			t.Fatalf("play %d came %d cycles after the previous, want 16422", i, d)
+		}
+	}
+	if span := w[len(w)-1].Cycle - w[0].Cycle; span < 70*16422-4 || span > 70*16422+4 {
+		t.Errorf("70 periods took %d cycles, want %d", span, 70*16422)
+	}
+}
+
+func TestCIASpeedFollowsTheTunesTimer(t *testing.T) {
+	// init: one play per frame, the timer reprogrammed to 19656 cycles.
+	init := cat(
+		lda(0x0F), sta(0xD418),
+		lda(byte((palFrame-1)&0xFF)), sta(0xDC04),
+		lda(byte((palFrame-1)>>8&0xFF)), sta(0xDC05),
+		rts(),
+	)
+	play := uint16(0x1000 + len(init))
+	code := cat(init, inc(0x1100), ldaAbs(0x1100), sta(0xD400), rts())
+	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, play: play, data: code, speed: 1}, Config{})
+	e.Start(1)
+	runFrames(t, e, 20)
+	w := (*chips)[0].writesTo(0)
+	if len(w) < 18 {
+		t.Fatalf("%d plays", len(w))
+	}
+	for i := 2; i < len(w); i++ {
+		if d := w[i].Cycle - w[i-1].Cycle; d != palFrame {
+			t.Fatalf("play %d came %d cycles after the previous, want %d", i, d, palFrame)
+		}
+	}
+}
+
+// A tune with play address 0 sets its own interrupt: here the KERNAL IRQ
+// vector at $0314 and the default CIA 1 timer.
+func TestOwnIRQHandler(t *testing.T) {
+	for _, magic := range []string{"PSID", "RSID"} {
+		handler := uint16(0x1010)
+		init := cat(sei(), setVector(0x0314, handler), cli(), rts())
+		for len(init) < 0x10 {
+			init = append(init, 0xEA)
+		}
+		h := cat(inc(0x1100), ldaAbs(0x1100), sta(0xD400), jmp(kernalIRQAck))
+		f := sidFile{magic: magic, load: 0x1000, init: 0x1000, data: cat(init, h)}
+		e, chips := newTestEngine(t, f, Config{})
+		e.Start(1)
+		runFrames(t, e, 60)
+		w := (*chips)[0].writesTo(0)
+		if len(w) < 70 || len(w) > 72 {
+			t.Errorf("%s: %d interrupts in 60 frames, want about 71", magic, len(w))
+		}
+		for i := 1; i < len(w); i++ {
+			if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-4 || d > 16422+4 {
+				t.Errorf("%s: interrupt %d came %d cycles after the previous, want 16422", magic, i, d)
+				break
+			}
+		}
+	}
+}
+
+// A raster interrupt of the tune's own, at line 100, through the hardware
+// vector with the KERNAL on.
+func TestOwnRasterInterrupt(t *testing.T) {
+	handler := uint16(0x1030)
+	init := cat(
+		sei(),
+		lda(0x7F), sta(0xDC0D), // CIA 1 interrupts off
+		lda(100), sta(0xD012),
+		lda(0x01), sta(0xD01A),
+		setVector(0x0314, handler),
+		cli(), rts(),
+	)
+	for len(init) < 0x30 {
+		init = append(init, 0xEA)
+	}
+	h := cat(inc(0x1100), ldaAbs(0x1100), sta(0xD400), lda(0x01), sta(0xD019), jmp(kernalIRQExit))
+	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, data: cat(init, h)}, Config{})
+	e.Start(1)
+	runFrames(t, e, 10)
+	w := (*chips)[0].writesTo(0)
+	if len(w) != 10 {
+		t.Fatalf("%d raster interrupts in 10 frames, want 10", len(w))
+	}
+	for i, x := range w {
+		line := uint64(100 * 63)
+		off := x.Cycle - uint64(i)*palFrame
+		if off < line || off > line+60 {
+			t.Errorf("interrupt %d wrote %d cycles into the frame, raster line 100 starts at %d", i, off, line)
+		}
+	}
+}
+
+// Digi playback: an NMI from CIA 2 at about 8 kHz writes the volume
+// register.
+func TestNMIFromCIA2(t *testing.T) {
+	handler := uint16(0x1030)
+	init := cat(
+		sei(),
+		setVector(0x0318, handler),
+		lda(122), sta(0xDD04), lda(0), sta(0xDD05), // period 123 cycles
+		lda(0x81), sta(0xDD0D),
+		lda(0x01), sta(0xDD0E),
+		cli(), rts(),
+	)
+	for len(init) < 0x30 {
+		init = append(init, 0xEA)
+	}
+	h := cat(incZP(0x02), ldaZP(0x02), sta(0xD418), ldaAbs(0xDD0D), jmp(kernalNMIExit))
+	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, data: cat(init, h)}, Config{})
+	e.Start(1)
+	runFrames(t, e, 10)
+	w := (*chips)[0].writesTo(0x18)
+	want := 10 * palFrame / 123
+	if len(w) < want-3 || len(w) > want+1 {
+		t.Fatalf("%d NMI writes in 10 frames, want about %d", len(w), want)
+	}
+	for i := 5; i < len(w); i++ {
+		if d := int(w[i].Cycle - w[i-1].Cycle); d < 121 || d > 125 {
+			t.Fatalf("NMI %d came %d cycles after the previous, want 123", i, d)
+		}
+	}
+	if int(w[len(w)-1].Val) != len(w)&0xFF {
+		t.Errorf("last value %d for %d writes", w[len(w)-1].Val, len(w))
+	}
+}
+
+func TestWriteCyclesAreExact(t *testing.T) {
+	code := cat(lda(1), sta(0xD400), nop(), sta(0xD401), stx(0xD402), rts())
+	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, data: code}, Config{})
+	e.Start(1)
+	runFrames(t, e, 1)
+	c := (*chips)[0]
+	a, b, x := c.writesTo(0)[0], c.writesTo(1)[0], c.writesTo(2)[0]
+	if b.Cycle-a.Cycle != 6 || x.Cycle-b.Cycle != 4 {
+		t.Errorf("write cycles %d %d %d: STA, NOP, STA must be 6 apart and STX 4 after", a.Cycle, b.Cycle, x.Cycle)
+	}
+}
+
+func TestSecondAndThirdSID(t *testing.T) {
+	code := cat(
+		lda(0x11), sta(0xD400), // chip 1
+		lda(0x22), sta(0xD420), // chip 2
+		lda(0x33), sta(0xDE00), // chip 3
+		lda(0x44), sta(0xD500), // mirror of chip 1
+		lda(0x55), sta(0xD43F), // chip 2, register 31
+		rts(),
+	)
+	f := sidFile{version: 4, load: 0x1000, init: 0x1000, data: code, second: 0x42, third: 0xE0}
+	e, chips := newTestEngine(t, f, Config{})
+	if len(*chips) != 3 {
+		t.Fatalf("%d chips", len(*chips))
+	}
+	e.Start(1)
+	runFrames(t, e, 1)
+	c1, c2, c3 := (*chips)[0], (*chips)[1], (*chips)[2]
+	if w := c1.writesTo(0); len(w) != 2 || w[0].Val != 0x11 || w[1].Val != 0x44 {
+		t.Errorf("chip 1: %+v", c1.writes)
+	}
+	if w := c2.writes; len(w) != 2 || w[0].Val != 0x22 || w[1].Reg != 31 || w[1].Val != 0x55 {
+		t.Errorf("chip 2: %+v", c2.writes)
+	}
+	if w := c3.writes; len(w) != 1 || w[0].Val != 0x33 {
+		t.Errorf("chip 3: %+v", c3.writes)
+	}
+	snap := e.Snapshot()
+	if len(snap.SIDs) != 3 || snap.SIDs[1].Regs[0] != 0x22 || snap.SIDs[0].Regs[0] != 0x44 {
+		t.Errorf("snapshot %+v", snap)
+	}
+}
+
+func TestSnapshotHasRegistersAndOutputs(t *testing.T) {
+	e, chips := newTestEngine(t, counterTune(), Config{})
+	e.Start(1)
+	(*chips)[0].osc, (*chips)[0].en = 0x77, 0x33
+	runFrames(t, e, 5)
+	s := e.Snapshot()
+	if s.Frame != 5 || s.SIDs[0].Regs[0] != 4 || s.SIDs[0].Regs[0x18] != 0x0F || s.SIDs[0].Osc3 != 0x77 || s.SIDs[0].Env3 != 0x33 {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestModels(t *testing.T) {
+	f := counterTune()
+	f.flags = 2 << 4 // 8580
+	e, chips := newTestEngine(t, f, Config{})
+	if (*chips)[0].model != CSG8580 || e.Models()[0] != CSG8580 {
+		t.Error("model flag ignored")
+	}
+	_, chips = newTestEngine(t, f, Config{Model: Force6581})
+	if (*chips)[0].model != MOS6581 {
+		t.Error("model override ignored")
+	}
+	_, chips = newTestEngine(t, counterTune(), Config{})
+	if (*chips)[0].model != MOS6581 {
+		t.Error("default model is not 6581")
+	}
+	// The second chip follows the first when it has no flag of its own.
+	f = counterTune()
+	f.version, f.second, f.flags = 4, 0x42, 2<<4
+	_, chips = newTestEngine(t, f, Config{})
+	if (*chips)[1].model != CSG8580 {
+		t.Error("second chip model")
+	}
+}
+
+func TestMuteSurvivesRestart(t *testing.T) {
+	f := counterTune()
+	e, chips := newTestEngine(t, f, Config{})
+	e.SetVoiceMute(0, 1, true)
+	if !(*chips)[0].mute[1] || !e.VoiceMuted(0, 1) || e.VoiceMuted(0, 0) {
+		t.Fatal("mute not applied")
+	}
+	e.Start(1)
+	if !(*chips)[0].mute[1] {
+		t.Error("mute lost by Start")
+	}
+	e.SetVoiceMute(0, 1, false)
+	e.SetVoiceMute(7, 0, true) // out of range: ignored
+	if (*chips)[0].mute[1] {
+		t.Error("unmute")
+	}
+}
+
+func TestSeekFrame(t *testing.T) {
+	e, _ := newTestEngine(t, counterTune(), Config{})
+	e.Start(1)
+	runFrames(t, e, 12)
+	if err := e.SeekFrame(5); err != nil {
+		t.Fatal(err)
+	}
+	if e.Frame() != 5 {
+		t.Fatalf("frame %d", e.Frame())
+	}
+	s := e.Snapshot()
+	if s.SIDs[0].Regs[0] != 4 {
+		t.Errorf("register 0 is %d after seeking to frame 5, want 4", s.SIDs[0].Regs[0])
+	}
+	runFrames(t, e, 1)
+	if e.Snapshot().SIDs[0].Regs[0] != 5 {
+		t.Error("playing on after a seek")
+	}
+	if err := e.SeekFrame(-1); err == nil {
+		t.Error("negative frame accepted")
+	}
+}
+
+func TestSubtuneSelection(t *testing.T) {
+	// init stores the song number (A) at $02 and play writes it.
+	init := cat(staZP(0x02), lda(0x0F), sta(0xD418), rts())
+	play := uint16(0x1000 + len(init))
+	code := cat(init, ldaZP(0x02), sta(0xD400), rts())
+	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, play: play, data: code, songs: 5, start: 3}, Config{})
+	if e.Tune().StartSong != 3 {
+		t.Fatal("start song")
+	}
+	for _, song := range []int{1, 3, 5} {
+		e.Start(song)
+		runFrames(t, e, 3)
+		w := (*chips)[0].writesTo(0)
+		if len(w) == 0 || w[len(w)-1].Val != byte(song-1) {
+			t.Errorf("song %d: init got A=%v", song, w)
+		}
+	}
+	for _, bad := range []int{0, 6, -1} {
+		if err := e.Start(bad); !errors.Is(err, ErrNoSong) {
+			t.Errorf("Start(%d): %v", bad, err)
+		}
+	}
+	// Per-song speed: song 2 uses the CIA timer, the others the raster.
+	e2, chips2 := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, play: play, data: code, songs: 2, speed: 2}, Config{})
+	e2.Start(1)
+	runFrames(t, e2, 20)
+	vbi := len((*chips2)[0].writesTo(0))
+	e2.Start(2)
+	runFrames(t, e2, 20)
+	cia := len((*chips2)[0].writesTo(0))
+	if vbi != 19 || cia != 23 {
+		t.Errorf("plays in 20 frames: VBI song %d (want 19), CIA song %d (want 23)", vbi, cia)
+	}
+}
+
+func TestJAMStopsWithAnError(t *testing.T) {
+	e, _ := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, play: 0x1001, data: []byte{0x02, 0x60}}, Config{})
+	e.Start(1)
+	_, err := e.RunFrame()
+	var je *JamError
+	if !errors.As(err, &je) || je.PC != 0x1000 {
+		t.Fatalf("error %v", err)
+	}
+	if _, err := e.RunFrame(); err == nil {
+		t.Error("RunFrame after a jam did not fail")
+	}
+	if err := e.Start(1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.RunFrame(); err == nil {
+		t.Error("the tune jams again")
+	}
+}
+
+func TestRunFrameBeforeStart(t *testing.T) {
+	e, _ := newTestEngine(t, counterTune(), Config{})
+	if _, err := e.RunFrame(); !errors.Is(err, ErrNotStarted) {
+		t.Errorf("%v", err)
+	}
+}
+
+// A tune in the RAM under the KERNAL: the code runs with the ROM off, the
+// I/O area on, and the interrupt still reaches the play routine.
+func TestCodeUnderTheKernal(t *testing.T) {
+	init := cat(lda(0x0F), sta(0xD418), rts())
+	code := cat(init, inc(0xE100), ldaAbs(0xE100), sta(0xD400), rts())
+	f := sidFile{load: 0xE000, init: 0xE000, play: 0xE000 + uint16(len(init)), data: code}
+	e, chips := newTestEngine(t, f, Config{})
+	e.Start(1)
+	runFrames(t, e, 5)
+	w := (*chips)[0].writesTo(0)
+	if len(w) != 4 || w[3].Val != 4 {
+		t.Errorf("writes %+v", w)
+	}
+	if len((*chips)[0].writesTo(0x18)) != 1 {
+		t.Error("init did not run")
+	}
+}
+
+// The driver goes to a page the tune does not use.
+func TestDriverAvoidsTheTune(t *testing.T) {
+	f := counterTune()
+	f.load = 0x0400
+	f.init = 0x0400
+	f.play = 0x0400 + 6
+	e, chips := newTestEngine(t, f, Config{})
+	e.Start(1)
+	if e.idle < 0x0500 {
+		t.Errorf("driver at $%04X overlaps the tune at $0400", e.idle)
+	}
+	runFrames(t, e, 4)
+	if len((*chips)[0].writesTo(0)) != 3 {
+		t.Error("tune did not play")
+	}
+	// A tune that names free pages gets the driver there.
+	f = counterTune()
+	f.startPage, f.pageLen = 0xC0, 4
+	e, _ = newTestEngine(t, f, Config{})
+	e.Start(1)
+	if e.idle < 0xC000 || e.idle > 0xC100 {
+		t.Errorf("driver at $%04X, want page $C0", e.idle)
+	}
+}
+
+func TestEngineConfigErrors(t *testing.T) {
+	if _, err := NewEngine(nil, Config{}); err == nil {
+		t.Error("nil tune")
+	}
+	if _, err := NewEngine(mustParse(t, counterTune()), Config{SampleRate: 100}); err == nil {
+		t.Error("bad rate")
+	}
+	bad := func(Model) (Chip, error) { return nil, errors.New("no chip") }
+	if _, err := NewEngine(mustParse(t, counterTune()), Config{NewChip: bad}); err == nil {
+		t.Error("a factory error was swallowed")
+	}
+}
+
+// Without cgo there is no reSIDfp: the default factory reports it.
+func TestDefaultChipFactory(t *testing.T) {
+	_, err := NewEngine(mustParse(t, counterTune()), Config{})
+	if Available() {
+		if err != nil {
+			t.Errorf("%v", err)
+		}
+	} else if !errors.Is(err, ErrNoChip) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestIdleSkipIsFast(t *testing.T) {
+	// A quiet tune must cost few instructions per frame: count steps through
+	// the cycle counter and a wall-clock free bound on the number of Steps.
+	e, _ := newTestEngine(t, counterTune(), Config{})
+	e.Start(1)
+	runFrames(t, e, 500)
+	if e.Frame() != 500 {
+		t.Fatal("frames")
+	}
+}

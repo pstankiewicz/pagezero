@@ -42,7 +42,10 @@ func winVersionInfo(version string) versionInfo {
 }
 
 // buildWindows builds one zip per architecture and, when makensis exists, an
-// installer. Gio uses no cgo on Windows, so building from macOS is fine.
+// installer. The binary has C and C++ in it (reSIDfp, miniaudio), so it is
+// built with cgo in a Linux container that holds a MinGW-w64 cross toolchain
+// (tools/release/windows); the resources, packaging and signing stay on the
+// host.
 func buildWindows(c *config) error {
 	ico, err := os.ReadFile(filepath.Join(c.root, "assets", "icons", "pagezero.ico"))
 	if err != nil {
@@ -50,6 +53,10 @@ func buildWindows(c *config) error {
 	}
 	if c.winCert != "" && !have("osslsigncode") {
 		return fmt.Errorf("-win-cert needs osslsigncode (brew install osslsigncode)")
+	}
+	if err := dockerReady(); err != nil {
+		fmt.Println("Windows packages skipped:", err)
+		return fmt.Errorf("skipped: %v", err)
 	}
 	haveNSIS := have("makensis")
 	if !haveNSIS {
@@ -85,8 +92,7 @@ func buildWindowsArch(c *config, arch string, ico []byte, haveNSIS bool) error {
 		return err
 	}
 	exe := filepath.Join(stage, "pagezero.exe")
-	buildErr := run(c.root, []string{"GOOS=windows", "GOARCH=" + arch, "CGO_ENABLED=0"},
-		"go", "build", "-trimpath", "-ldflags="+c.ldflags("-H", "windowsgui"), "-o", exe, "./cmd/pagezero")
+	buildErr := buildWindowsExe(c, arch)
 	_ = os.Remove(sysoPath)
 	if buildErr != nil {
 		return buildErr
@@ -140,6 +146,42 @@ func buildWindowsArch(c *config, arch string, ico []byte, haveNSIS bool) error {
 	}
 	fmt.Println("windows installer:", filepath.Join(c.outDir, setup))
 	return nil
+}
+
+// windowsImage builds (or reuses) the container image with the cross
+// toolchain.
+func windowsImage(c *config) (string, error) {
+	image := "pagezero-release-windows"
+	dir := filepath.Join(c.root, "tools", "release", "windows")
+	if err := run(c.root, nil, "docker", "build", "-t", image, dir); err != nil {
+		return "", err
+	}
+	return image, nil
+}
+
+// buildWindowsExe runs the cgo build of pagezero.exe in the container. The
+// result is /stage/windows-<arch>/pagezero.exe, that is c.stageDir on the host.
+func buildWindowsExe(c *config, arch string) error {
+	image, err := windowsImage(c)
+	if err != nil {
+		return err
+	}
+	modCache, err := capture(c.root, "go", "env", "GOMODCACHE")
+	if err != nil {
+		return err
+	}
+	args := []string{
+		"run", "--rm",
+		"-e", "VERSION=" + c.version,
+		// Modules come from the host's module cache; no network inside.
+		"-e", "GOPROXY=off",
+		"-v", c.root + ":/src:ro",
+		"-v", c.stageDir + ":/stage",
+		"-v", modCache + ":/go/pkg/mod",
+		"-v", "pagezero-release-gocache-windows-" + arch + ":/root/.cache/go-build",
+		image, "sh", "/src/tools/release/windows/build.sh", arch,
+	}
+	return run(c.root, nil, "docker", args...)
 }
 
 // signWindows signs an .exe in place with osslsigncode when -win-cert is set.

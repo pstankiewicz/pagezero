@@ -1,0 +1,344 @@
+package sid
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Output is where a Player sends audio: mono 16-bit samples at SampleRate.
+// internal/audio.Device is one; the tests use a fake.
+type Output interface {
+	SampleRate() int
+	// Channels is the number of channels the output expects; a Player needs 1.
+	Channels() int
+	// Write takes as many samples as fit without blocking and returns the
+	// count.
+	Write(samples []int16) int
+	// Buffered is the number of samples waiting to be played.
+	Buffered() int
+	// Clear drops the waiting samples.
+	Clear()
+	// Start makes the output pull samples, opening it if needed. Pause stops
+	// pulling and keeps it open. Stop closes it: nothing runs after.
+	Start() error
+	Pause()
+	Stop()
+}
+
+// State is what a Player is doing.
+type State int32
+
+// Player states.
+const (
+	Stopped State = iota
+	Playing
+	Paused
+)
+
+func (s State) String() string {
+	switch s {
+	case Playing:
+		return "playing"
+	case Paused:
+		return "paused"
+	}
+	return "stopped"
+}
+
+// DefaultBufferMs is how much audio a Player keeps ready in the output. With
+// the output's own buffer of 30 ms the delay stays within 20 to 40 ms of
+// what the tune does.
+const DefaultBufferMs = 20
+
+// Player runs an Engine in a goroutine in real time and feeds an Output. It
+// is safe for concurrent use. While the Player is stopped or paused no
+// goroutine of it runs, and Stop closes the output.
+type Player struct {
+	eng    *Engine
+	out    Output
+	target int // samples to keep buffered in the output
+
+	mu     sync.Mutex // serializes the control methods
+	stop   chan struct{}
+	done   chan struct{}
+	state  atomic.Int32
+	errMu  sync.Mutex
+	err    error
+	snap   atomic.Pointer[Snapshot]
+	frame  atomic.Int64
+	mute   [3]atomic.Uint32 // bit per voice, per chip
+	seek   atomic.Int64     // frame to seek to plus one; 0: none
+	loopTo atomic.Int64     // frames; 0: no loop
+	loopAt atomic.Int64
+}
+
+// NewPlayer connects an engine to an output. The engine's sample rate must be
+// the output's. The Player does not own either: Close them yourself.
+func NewPlayer(e *Engine, out Output) (*Player, error) {
+	if e == nil || out == nil {
+		return nil, errors.New("sid: a player needs an engine and an output")
+	}
+	if out.Channels() != 1 {
+		return nil, fmt.Errorf("sid: the output has %d channels, the player makes mono", out.Channels())
+	}
+	if out.SampleRate() != e.SampleRate() {
+		return nil, fmt.Errorf("sid: the output runs at %d Hz, the engine at %d Hz", out.SampleRate(), e.SampleRate())
+	}
+	return &Player{eng: e, out: out, target: e.SampleRate() * DefaultBufferMs / 1000}, nil
+}
+
+// State returns what the player is doing.
+func (p *Player) State() State { return State(p.state.Load()) }
+
+// Err returns the error that stopped the player, if one did (a JAM in the
+// tune, a chip failure, an output that would not start). Play clears it.
+func (p *Player) Err() error {
+	p.errMu.Lock()
+	defer p.errMu.Unlock()
+	return p.err
+}
+
+func (p *Player) setErr(err error) {
+	p.errMu.Lock()
+	p.err = err
+	p.errMu.Unlock()
+}
+
+// Snapshot returns the registers as of the last frame played.
+func (p *Player) Snapshot() Snapshot {
+	if s := p.snap.Load(); s != nil {
+		return *s
+	}
+	return Snapshot{}
+}
+
+// Position is the time played in the song (the frames run, not what has
+// reached the speakers).
+func (p *Player) Position() time.Duration {
+	return time.Duration(float64(p.frame.Load()) / p.eng.FrameRate() * float64(time.Second))
+}
+
+func (p *Player) frameOf(d time.Duration) int64 {
+	return int64(d.Seconds() * p.eng.FrameRate())
+}
+
+// Play starts a song (1-based) from the beginning.
+func (p *Player) Play(song int) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stopWorker()
+	p.out.Stop()
+	p.out.Clear()
+	p.setErr(nil)
+	if err := p.eng.Start(song); err != nil {
+		p.state.Store(int32(Stopped))
+		return err
+	}
+	p.applyMutes()
+	p.frame.Store(0)
+	p.seek.Store(0)
+	p.snap.Store(nil)
+	p.startWorker()
+	return nil
+}
+
+// Pause stops the output and the goroutine; Resume carries on from the same
+// place. The output stays open.
+func (p *Player) Pause() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.State() != Playing {
+		return
+	}
+	p.stopWorker()
+	p.out.Pause()
+	p.state.Store(int32(Paused))
+}
+
+// Resume continues a paused song.
+func (p *Player) Resume() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.State() != Paused {
+		return nil
+	}
+	p.startWorker()
+	return nil
+}
+
+// Stop ends playback and closes the output: nothing runs afterwards.
+func (p *Player) Stop() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stopWorker()
+	p.out.Stop()
+	p.out.Clear()
+	p.state.Store(int32(Stopped))
+}
+
+// SetVoiceMute mutes or unmutes voice 0..2 of chip 0..2.
+func (p *Player) SetVoiceMute(sid, voice int, mute bool) {
+	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for {
+		old := p.mute[sid].Load()
+		n := old &^ (1 << voice)
+		if mute {
+			n |= 1 << voice
+		}
+		if p.mute[sid].CompareAndSwap(old, n) {
+			break
+		}
+	}
+	if p.State() != Playing {
+		p.applyMutes() // no worker runs: the engine is ours
+	}
+}
+
+// VoiceMuted reports the mute state.
+func (p *Player) VoiceMuted(sid, voice int) bool {
+	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+		return false
+	}
+	return p.mute[sid].Load()>>voice&1 != 0
+}
+
+// applyMutes copies the mute bits to the engine; only the goroutine that owns
+// the engine calls it.
+func (p *Player) applyMutes() {
+	for s := 0; s < 3; s++ {
+		bits := p.mute[s].Load()
+		for v := 0; v < 3; v++ {
+			if on := bits>>v&1 != 0; on != p.eng.VoiceMuted(s, v) {
+				p.eng.SetVoiceMute(s, v, on)
+			}
+		}
+	}
+}
+
+// Seek moves to a time in the song by running it from the start without
+// sound, so a late position takes as long as it takes to emulate.
+func (p *Player) Seek(to time.Duration) error {
+	if to < 0 {
+		return errors.New("sid: negative position")
+	}
+	f := p.frameOf(to)
+	if f > MaxFrames {
+		return errors.New("sid: position is too far")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.State() == Playing {
+		p.seek.Store(f + 1)
+		return nil
+	}
+	if p.eng.Song() == 0 {
+		return ErrNotStarted
+	}
+	if err := p.eng.SeekFrame(int(f)); err != nil {
+		return err
+	}
+	p.frame.Store(f)
+	return nil
+}
+
+// SetLoop makes playback jump from the end of the fragment back to its start.
+// The jump re-runs the song silently to the start, so a fragment that starts
+// late in the song makes a pause at each loop.
+func (p *Player) SetLoop(from, to time.Duration) error {
+	if from < 0 || to <= from {
+		return errors.New("sid: a loop needs 0 <= from < to")
+	}
+	f, t := p.frameOf(from), p.frameOf(to)
+	if t <= f || t > MaxFrames {
+		return errors.New("sid: the loop is shorter than a frame or too far")
+	}
+	p.loopAt.Store(f)
+	p.loopTo.Store(t)
+	return nil
+}
+
+// ClearLoop turns the loop off.
+func (p *Player) ClearLoop() { p.loopTo.Store(0) }
+
+func (p *Player) startWorker() {
+	p.stop = make(chan struct{})
+	p.done = make(chan struct{})
+	p.state.Store(int32(Playing))
+	go p.run(p.stop, p.done)
+}
+
+func (p *Player) stopWorker() {
+	if p.stop == nil {
+		return
+	}
+	close(p.stop)
+	<-p.done
+	p.stop, p.done = nil, nil
+}
+
+func (p *Player) fail(err error) {
+	p.setErr(err)
+	p.out.Stop()
+	p.state.Store(int32(Stopped))
+}
+
+// run is the goroutine: keep the output about target samples ahead.
+func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
+	var pend []int16
+	started := false
+	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		p.applyMutes()
+		if f := p.seek.Swap(0); f > 0 {
+			if err := p.eng.SeekFrame(int(f - 1)); err != nil {
+				p.fail(err)
+				return
+			}
+			p.frame.Store(f - 1)
+			p.out.Clear()
+			pend = pend[:0]
+		}
+		if len(pend) > 0 {
+			pend = pend[p.out.Write(pend):]
+		}
+		if len(pend) == 0 && p.out.Buffered() < p.target {
+			samples, err := p.eng.RunFrame()
+			if err != nil {
+				p.fail(err)
+				return
+			}
+			pend = append(pend[:0], samples...)
+			s := p.eng.Snapshot()
+			p.snap.Store(&s)
+			p.frame.Store(int64(p.eng.Frame()))
+			if to := p.loopTo.Load(); to > 0 && int64(p.eng.Frame()) >= to {
+				if err := p.eng.SeekFrame(int(p.loopAt.Load())); err != nil {
+					p.fail(err)
+					return
+				}
+				p.frame.Store(int64(p.eng.Frame()))
+			}
+			continue
+		}
+		if !started && p.out.Buffered() >= p.target {
+			if err := p.out.Start(); err != nil {
+				p.fail(err)
+				return
+			}
+			started = true
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}

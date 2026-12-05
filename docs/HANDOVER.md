@@ -1,16 +1,19 @@
 # Handover
 
-State of PageZero as of 2026-12-04, for whoever continues the work. Read this
+State of PageZero as of 2026-12-05, for whoever continues the work. Read this
 file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 `docs/spec-pl.md`) before anything else.
 
 ## Where the code is
 
-The newest work is on the local branch **`f3-gate`**: `f3-wave3`, then
-`f3-parity2`, then this integration of `f3-cc65-msg`, `f3-trust` and
-`f3-cview`. It closes the F3 gate. `f3-integration` has everything up to
-wave 1 and the owner pushed `origin/f3-integration`. Branches `f3-parity`
-and `f3-zpasm-mem` are work in progress or merged leftovers.
+The newest work is on the local branch **`f4-integration`**: `f3-gate` plus
+the finished F4 branches (`spec-memdoc`, `f4-ultimate`, `f4-crt`,
+`f4-java-real`, `f4-dialects`, `f4-mospeed`, `f4-sid-core`). `f3-gate` closes
+the F3 gate (`f3-wave3`, `f3-parity2`, `f3-cc65-msg`, `f3-trust`, `f3-cview`).
+`f3-integration` has everything up to wave 1 and the owner pushed
+`origin/f3-integration`. Branches `f3-parity` and `f3-zpasm-mem` are work in
+progress or merged leftovers. `f4-sid-engine2` and `f4-profiler` are still
+being worked on and are not in `f4-integration`.
 
 Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
 are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
@@ -38,7 +41,16 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f3-cc65-msg` | Localized, specific "tool missing" messages for cc65, Prog8 and assemblers |
 | `f3-trust` | Trusted folders (settings only) and what depends on them |
 | `f3-cview` | 6502 panel: runtime routine help, hover band, optimisation menu |
-| **`f3-gate`** | `f3-parity2` + `f3-cc65-msg` + `f3-trust` + `f3-cview` |
+| `f3-gate` | `f3-parity2` + `f3-cc65-msg` + `f3-trust` + `f3-cview` |
+| `spec-memdoc` | Spec bullet: documentation of every memory cell (EN and PL) |
+| `f4-ultimate` | Ultimate 64 / U2+ run target |
+| `f4-crt` | `.crt` writer, reader and targets; localized project, path, disk and build problems |
+| `f4-java-real` | KickAssembler and prog8c verified with the real tools |
+| `f4-dialects` | Simons' BASIC, TSB, TSBneo |
+| `f4-mospeed` | MOSpeed compiler adapter |
+| `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
+| **`f4-integration`** | `f3-gate` + the seven F4 branches above |
+| `f4-sid-engine2`, `f4-profiler` | F4 work in progress, from `f3-gate` or later; not merged |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -138,28 +150,50 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: started. Done so far, on branch `f4-ultimate`
-  (from `f3-gate`): Ultimate 64 / U2+ as a second run target
-  (`internal/ultimate`, `[ultimate]` in the user settings, Build > Build and
-  Run on Ultimate and Test Ultimate Connection, `docs/ultimate.md`). The
-  endpoints were checked only against a fake server, never on a device; the
-  settings password is plain text. Not done: SID, SFX, HVSC, Simons' BASIC,
-  TSB, profiler, raster timeline, MOSpeed, `.crt` as a project target (the
-  Ultimate client already runs a `.crt`).
-- **F4 Completeness**: started. Done so far: built-in `.crt` writer and reader
-  (`internal/cart`, branch `f4-crt` from `f3-gate`), `.crt` targets, run in
-  VICE with `-cartcrt`, memory map banks, 8K and EasyFlash templates; see
-  `docs/cartridges.md`. Not done: the EasyFlash
-  API (EAPI), other hardware types. The rest of F4 (SID, SFX and HVSC, Simons'
-  BASIC and TSB, profiler, MOSpeed, Ultimate 64) has not started.
-- **F4 Completeness**: started. Branch `f4-dialects` (on `f3-gate`): Simons' BASIC,
-  TSB and TSBneo (`.sbs`, `.tsb`, `#dialect`), see `docs/basic-dialects.md`.
-  Running needs the user's own extension image (`[dialects]` in the settings);
-  not run against a real image here. The rest of F4 is not started.
-- **F4 Completeness**: started. Branch `f4-mospeed` (from `f3-gate`) has the
-  MOSpeed adapter: `compiler = "mospeed"` for BASIC targets, the jar in
-  `tools.mospeed_jar`, the 6502 preview of its assembly. Checked against a
-  real MOSpeed 1.0.7.3 and VICE by opt-in tests; see `docs/mospeed.md`. The rest of F4 is open.
+- **F4 Completeness**: in progress. Everything below is merged in
+  `f4-integration` (from `f3-gate`, each branch with `--no-ff`).
+  - Done:
+    - Ultimate 64 / U2+ as a second run target (`internal/ultimate`,
+      `[ultimate]` in the user settings, Build > Build and Run on Ultimate
+      and Test Ultimate Connection, `docs/ultimate.md`). The endpoints were
+      checked only against a fake server, never on a device; the settings
+      password is plain text;
+    - built-in `.crt` writer and reader (`internal/cart`), `.crt` targets
+      (`cart_type`, `cart_name`, `chips`), run in VICE with `-cartcrt`,
+      memory map banks, 8K and EasyFlash templates, `docs/cartridges.md`.
+      Not done: the EasyFlash API (EAPI) and other hardware types. A
+      debugged cartridge is started by a reset after the points are set;
+    - Simons' BASIC, TSB and TSBneo (`.sbs`, `.tsb`, `#dialect`, `dialect`
+      in a target), `docs/basic-dialects.md`. Running needs the user's own
+      extension image (`[dialects]` in the settings; the disk loader path
+      goes through `Deps.WaitLoader` and `Deps.RunLoaded`); not run against
+      a real image here;
+    - MOSpeed adapter: `compiler = "mospeed"` and `mospeed_options` for
+      BASIC targets, the jar in `tools.mospeed_jar`, the 6502 preview of its
+      assembly. Checked against a real MOSpeed 1.0.7.3 and VICE by opt-in
+      tests; see `docs/mospeed.md`;
+    - real KickAssembler 5.25 and prog8c 12.3.5 (build, debug files,
+      messages, preview, breakpoints in x64sc), see "Verified with the Java
+      tools" in `docs/c-compilers.md`;
+    - SID foundation, no user interface yet (`third_party/` with libresidfp
+      1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
+      `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
+      `Player`, `internal/audio`). Not done there: the PlaySID `$34` I/O
+      mode, TOD clocks and VIC badline stalls in the C64 model, BASIC-flag
+      RSID tunes (need the BASIC ROM);
+    - project file problems, paths, disks and builds are localized through
+      message IDs (`prj_*`, `path_*`, `disk_*`, `bld_*`, `crt_*`, see
+      `internal/ui/prjmsg.go`); the MOSpeed and dialect problems use the
+      same mechanism.
+  - In progress, not merged here: `f4-sid-engine2` (SID engine work) and
+    `f4-profiler` (profiler).
+  - Not started: the SID user interface (player panel, per-voice
+    oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,
+    music in the project and music debugging, the raster timeline, and the
+    memory-cell documentation of the spec (built-in documentation of all
+    65536 addresses with the `$01` configurations and register bits, in an
+    editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
+    reference to an address; the editor has no context menu yet).
 
 ## Release and packaging
 

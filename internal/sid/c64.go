@@ -1,0 +1,372 @@
+package sid
+
+import (
+	"pagezero/internal/m6502"
+)
+
+// The C64 model: 64 KiB of RAM with the processor port banking, the I/O area
+// with the SID chips, two CIAs and a VIC-II that only knows its raster
+// interrupt, and a small stub where the KERNAL ROM would be. No ROM data is
+// used or needed: the stub is a few bytes of 6502 code made here.
+//
+// Memory reads of the BASIC ROM area return RAM, the character ROM area
+// reads as zeros, and the rest of the KERNAL area is filled with RTS so a
+// tune that calls a KERNAL routine it expects to return, returns.
+
+// The fake KERNAL: addresses of the entry points the IRQ chain uses, the
+// same as the real ones.
+const (
+	kernalIRQEntry = 0xFF48 // the hardware IRQ vector points here
+	kernalIRQExit  = 0xEA81 // pull Y, X, A and RTI
+	kernalIRQAck   = 0xEA31 // the default $0314 target: acknowledge CIA 1, then exit
+	kernalNMIEntry = 0xFE43
+	kernalNMIExit  = 0xFEBC
+	kernalBRKVec   = 0xFE66
+)
+
+// sidDev is one SID chip mapped into the I/O area.
+type sidDev struct {
+	base uint16 // $D400, $D420, ... $DE00
+	chip Chip
+	last uint64   // the cycle the chip has run to
+	regs [32]byte // last value written to each register
+	out  []int16  // samples made since the last drain
+	err  error    // first error from the chip
+}
+
+// sync runs the chip to the given cycle.
+func (d *sidDev) sync(now uint64) {
+	if now <= d.last {
+		return
+	}
+	n := now - d.last
+	d.last = now
+	for n > 0 {
+		step := n
+		if step > MaxClockCycles {
+			step = MaxClockCycles
+		}
+		var err error
+		d.out, err = d.chip.Clock(int(step), d.out)
+		if err != nil && d.err == nil {
+			d.err = err
+		}
+		n -= step
+	}
+}
+
+type c64 struct {
+	cpu *m6502.CPU
+	ram [0x10000]byte
+	// colorRAM is the 1 KiB of 4-bit colour memory at $D800.
+	colorRAM [0x400]byte
+	kernal   [0x2000]byte // $E000-$FFFF as the CPU sees it with the KERNAL on
+
+	// Processor port at $00/$01.
+	ddr, port byte
+
+	cia  [2]cia
+	last [2]uint64 // cycle each CIA has been advanced to
+
+	vic        [0x40]byte
+	vicFlags   byte   // $D019 interrupt flags (bit 0 raster)
+	vicLast    uint64 // cycle the raster interrupt was checked up to
+	cyclesLine uint64
+	frameCyc   uint64
+
+	sids []*sidDev
+
+	// nmiLine is the last level of the CIA 2 interrupt line, for edge
+	// detection.
+	nmiLine bool
+}
+
+func newC64(frameCycles, lineCycles int) *c64 {
+	m := &c64{frameCyc: uint64(frameCycles), cyclesLine: uint64(lineCycles)}
+	m.cpu = m6502.New(m)
+	m.cpu.Cycles = 0
+	m.reset()
+	return m
+}
+
+// reset clears RAM and the devices to the state after the power is on, and
+// installs the KERNAL stub. The SID chips stay mapped.
+func (m *c64) reset() {
+	m.ram = [0x10000]byte{}
+	m.colorRAM = [0x400]byte{}
+	m.ddr, m.port = 0x2F, 0x37
+	m.cia[0].reset()
+	m.cia[1].reset()
+	m.last = [2]uint64{m.cpu.Cycles, m.cpu.Cycles}
+	m.vic = [0x40]byte{}
+	m.vicFlags = 0
+	m.vicLast = m.cpu.Cycles
+	m.nmiLine = false
+	m.cpu.IRQ = false
+	m.installKernal()
+}
+
+// installKernal writes the stub: an IRQ chain like the real one (save the
+// registers, jump through the vector at $0314, which points at the routine
+// that acknowledges CIA 1 and returns), the NMI chain through $0318, the BRK
+// vector at $0316, and the three hardware vectors. The vectors also go to the
+// RAM under the KERNAL so a tune that switches the ROM off and leaves them
+// alone still has a working IRQ.
+func (m *c64) installKernal() {
+	for i := range m.kernal {
+		m.kernal[i] = 0x60 // RTS
+	}
+	// Each piece goes to the ROM stub and to the RAM under it (the filler
+	// RTS bytes do not: tunes may expect free RAM there to be zero).
+	put := func(addr uint16, code ...byte) {
+		copy(m.kernal[addr-0xE000:], code)
+		copy(m.ram[addr:], code)
+	}
+	// Hardware IRQ entry: PHA TXA PHA TYA PHA TSX LDA $0104,X AND #$10 BEQ +3
+	// JMP ($0316) JMP ($0314)
+	put(kernalIRQEntry,
+		0x48, 0x8A, 0x48, 0x98, 0x48, 0xBA, 0xBD, 0x04, 0x01, 0x29, 0x10,
+		0xF0, 0x03, 0x6C, 0x16, 0x03, 0x6C, 0x14, 0x03)
+	// Acknowledge CIA 1 by reading its ICR, then fall into the exit.
+	put(kernalIRQAck, 0xAD, 0x0D, 0xDC, 0x4C, kernalIRQExit&0xFF, kernalIRQExit>>8)
+	// Exit: PLA TAY PLA TAX PLA RTI
+	put(kernalIRQExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
+	// NMI entry: SEI, PHA TXA PHA TYA PHA, JMP ($0318)
+	put(kernalNMIEntry, 0x78, 0x48, 0x8A, 0x48, 0x98, 0x48, 0x6C, 0x18, 0x03)
+	// NMI exit: PLA TAY PLA TAX PLA RTI
+	put(kernalNMIExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
+	// BRK default: the same exit as the IRQ.
+	put(kernalBRKVec, 0x4C, kernalIRQExit&0xFF, kernalIRQExit>>8)
+	vectors := []byte{
+		kernalNMIEntry & 0xFF, kernalNMIEntry >> 8, // $FFFA NMI
+		0x00, 0xE0, // $FFFC reset: unused
+		kernalIRQEntry & 0xFF, kernalIRQEntry >> 8, // $FFFE IRQ
+	}
+	put(0xFFFA, vectors...)
+	// The RAM vectors of the KERNAL.
+	copy(m.ram[0x0314:], []byte{
+		kernalIRQAck & 0xFF, kernalIRQAck >> 8,
+		kernalBRKVec & 0xFF, kernalBRKVec >> 8,
+		kernalNMIExit & 0xFF, kernalNMIExit >> 8,
+	})
+}
+
+// bank returns the effective processor port bits: LORAM, HIRAM and CHAREN.
+// Input bits read high (pull-ups).
+func (m *c64) bank() byte { return (m.port&m.ddr | ^m.ddr) & 7 }
+
+// ioVisible and kernalVisible follow the PLA table of the C64.
+func (m *c64) ioVisible() bool {
+	b := m.bank()
+	return b&3 != 0 && b&4 != 0
+}
+
+func (m *c64) charVisible() bool {
+	b := m.bank()
+	return b&3 != 0 && b&4 == 0
+}
+
+func (m *c64) kernalVisible() bool { return m.bank()&2 != 0 }
+
+// Read implements m6502.Bus.
+func (m *c64) Read(addr uint16) byte {
+	switch {
+	case addr == 0:
+		return m.ddr
+	case addr == 1:
+		return m.port&m.ddr | ^m.ddr
+	case addr < 0xD000:
+		return m.ram[addr]
+	case addr < 0xE000:
+		if m.ioVisible() {
+			return m.readIO(addr)
+		}
+		if m.charVisible() {
+			return 0 // no character ROM here
+		}
+		return m.ram[addr]
+	default:
+		if m.kernalVisible() {
+			return m.kernal[addr-0xE000]
+		}
+		return m.ram[addr]
+	}
+}
+
+// Write implements m6502.Bus. Writes under a ROM area go to the RAM.
+func (m *c64) Write(addr uint16, v byte) {
+	switch {
+	case addr == 0:
+		m.ddr = v
+		m.ram[0] = v
+	case addr == 1:
+		m.port = v
+		m.ram[1] = v
+	case addr >= 0xD000 && addr < 0xE000 && m.ioVisible():
+		m.writeIO(addr, v)
+	default:
+		m.ram[addr] = v
+	}
+}
+
+// sidAt finds the chip that answers at an I/O address. The chip at $D400
+// also answers at every 32 bytes up to $D7FF, where no other chip is.
+func (m *c64) sidAt(addr uint16) (*sidDev, byte) {
+	for _, d := range m.sids {
+		if addr >= d.base && addr < d.base+0x20 {
+			return d, byte(addr - d.base)
+		}
+	}
+	if addr >= 0xD400 && addr < 0xD800 && len(m.sids) > 0 {
+		return m.sids[0], byte(addr & 0x1F)
+	}
+	return nil, 0
+}
+
+func (m *c64) readIO(addr uint16) byte {
+	switch {
+	case addr < 0xD400:
+		m.syncVIC()
+		return m.readVIC(addr & 0x3F)
+	case addr < 0xD800 || addr >= 0xDE00:
+		if d, reg := m.sidAt(addr); d != nil {
+			d.sync(m.cpu.Cycles)
+			return d.chip.Read(reg)
+		}
+		return 0xFF
+	case addr < 0xDC00:
+		return m.colorRAM[addr-0xD800] | 0xF0
+	case addr < 0xDE00:
+		i := int(addr >> 8 & 1)
+		m.syncCIA()
+		v := m.cia[i].read(byte(addr))
+		m.updateLines()
+		return v
+	}
+	return 0xFF
+}
+
+func (m *c64) writeIO(addr uint16, v byte) {
+	switch {
+	case addr < 0xD400:
+		m.syncVIC()
+		m.writeVIC(addr&0x3F, v)
+	case addr < 0xD800 || addr >= 0xDE00:
+		if d, reg := m.sidAt(addr); d != nil {
+			d.sync(m.cpu.Cycles)
+			d.regs[reg] = v
+			d.chip.Write(reg, v)
+		}
+	case addr < 0xDC00:
+		m.colorRAM[addr-0xD800] = v & 0x0F
+	case addr < 0xDE00:
+		i := int(addr >> 8 & 1)
+		m.syncCIA()
+		m.cia[i].write(byte(addr), v)
+		m.updateLines()
+	}
+}
+
+// syncCIA brings both CIAs up to the current cycle.
+func (m *c64) syncCIA() {
+	now := m.cpu.Cycles
+	for i := range m.cia {
+		if now > m.last[i] {
+			m.cia[i].advance(now - m.last[i])
+			m.last[i] = now
+		}
+	}
+}
+
+// updateLines sets the CPU's IRQ line from CIA 1 and the VIC, and records a
+// falling edge of the NMI line (CIA 2).
+func (m *c64) updateLines() {
+	m.cpu.IRQ = m.cia[0].irq() || m.vicFlags&m.vic[0x1A]&0x0F != 0
+	nmi := m.cia[1].irq()
+	if nmi && !m.nmiLine {
+		m.cpu.TriggerNMI()
+	}
+	m.nmiLine = nmi
+}
+
+// sync brings the timers and the raster interrupt up to date and sets the
+// interrupt lines. The interrupt-driven mode calls it before each
+// instruction.
+func (m *c64) sync() {
+	m.syncCIA()
+	m.syncVIC()
+	m.updateLines()
+}
+
+// rasterLine returns the raster line at a cycle (frame 0 starts at cycle 0).
+func (m *c64) rasterLine(now uint64) int {
+	return int(now % m.frameCyc / m.cyclesLine)
+}
+
+func (m *c64) rasterCompare() int {
+	return int(m.vic[0x12]) | int(m.vic[0x11]&0x80)<<1
+}
+
+// nextRasterCycle returns the first cycle after t at which the raster
+// reaches the compare line.
+func (m *c64) nextRasterCycle(t uint64) uint64 {
+	line := uint64(m.rasterCompare())
+	frameStart := t - t%m.frameCyc
+	c := frameStart + line*m.cyclesLine
+	for c <= t {
+		c += m.frameCyc
+	}
+	return c
+}
+
+// syncVIC sets the raster interrupt flag for every compare match since the
+// last call.
+func (m *c64) syncVIC() {
+	now := m.cpu.Cycles
+	if now <= m.vicLast {
+		return
+	}
+	if m.rasterCompare() < int(m.frameCyc/m.cyclesLine) {
+		if next := m.nextRasterCycle(m.vicLast); next <= now {
+			m.vicFlags |= 1
+		}
+	}
+	m.vicLast = now
+}
+
+func (m *c64) readVIC(reg uint16) byte {
+	switch reg {
+	case 0x11:
+		return m.vic[0x11]&0x7F | byte(m.rasterLine(m.cpu.Cycles)>>1)&0x80
+	case 0x12:
+		return byte(m.rasterLine(m.cpu.Cycles))
+	case 0x19:
+		v := m.vicFlags&0x0F | 0x70
+		if m.vicFlags&m.vic[0x1A]&0x0F != 0 {
+			v |= 0x80
+		}
+		return v
+	case 0x1A:
+		return m.vic[0x1A] | 0xF0
+	}
+	if reg >= 0x2F {
+		return 0xFF
+	}
+	return m.vic[reg]
+}
+
+func (m *c64) writeVIC(reg uint16, v byte) {
+	switch reg {
+	case 0x19:
+		m.vicFlags &^= v & 0x0F // writing a 1 acknowledges
+		m.updateLines()
+		return
+	case 0x1A:
+		m.vic[reg] = v & 0x0F
+		m.updateLines()
+		return
+	}
+	if reg < 0x2F {
+		m.vic[reg] = v
+	}
+}
