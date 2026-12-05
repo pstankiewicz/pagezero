@@ -169,6 +169,12 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		e.HideHover()
 	case pointer.Press:
 		e.HideHover()
+		if ev.Buttons == pointer.ButtonSecondary && pt.X >= e.gutterW && pt.X < e.size.X-e.mm.w {
+			gtx.Execute(key.FocusCmd{Tag: e})
+			e.cmp = nil
+			e.pressContext(pt)
+			return
+		}
 		if ev.Buttons != pointer.ButtonPrimary {
 			return
 		}
