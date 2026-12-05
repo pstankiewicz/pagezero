@@ -247,8 +247,8 @@ of a VICE installation on the developer's machine (the 901226-01 BASIC and
 label file (GPL). The images and the label file were only read; nothing of
 them is part of this repository.
 
-The routines between the well-known entry points (about 200 in the BASIC ROM
-and 160 in the KERNAL chip) were found and described by reading the same ROM
+The routines between the well-known entry points (about 130 in the BASIC ROM
+and 100 in the KERNAL chip) were found and described by reading the same ROM
 images with the disassembler of `internal/m6502`
 (`internal/memdoc/romscan_test.go`): each description lists what the code
 reads, writes and calls, with the names of this data, and the RS-232 and tape
