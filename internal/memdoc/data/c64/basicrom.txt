@@ -919,321 +919,321 @@ en WAIT: wait until the masked contents of an address have a value.
 pl WAIT: czekanie, aż zamaskowana zawartość adresu przyjmie wartość.
 
 @ basic B849-B84F FADDH code
-en Add 0.5 to FAC1.
-pl Dodanie 0,5 do FAC1.
+en Adds 0.5 to FAC1: loads the constant at $BF11 and jumps into FADD. In: FAC1. Out: FAC1 plus 0.5. Used to round up in the number-to-text conversion (FOUT at $BDDF) and by SIN to fold the angle into a quadrant ($E290).
+pl Dodaje 0,5 do FAC1: ładuje stałą spod $BF11 i skacze do FADD. Wejście: FAC1. Wyjście: FAC1 plus 0,5. Służy do zaokrąglania w górę przy zamianie liczby na tekst (FOUT, $BDDF) i w SIN do złożenia kąta do ćwiartki ($E290).
 
 @ basic B850-B852 FSUB code
-en Floating point subtraction: the number at A/Y minus FAC1.
-pl Odejmowanie zmiennoprzecinkowe: liczba spod A/Y minus FAC1.
+en Subtraction: FAC1 becomes (the packed number at A low / Y high) minus FAC1. It unpacks that number into FAC2 with CONUPK and goes on at $B853, which flips the sign of FAC1 and adds. Called by LOG, SIN and ATN; the minus operator enters at $B853 instead, with FAC2 already loaded.
+pl Odejmowanie: FAC1 staje się (liczbą spakowaną spod adresu A młodszy / Y starszy) minus FAC1. Rozpakowuje tę liczbę do FAC2 przez CONUPK i idzie dalej od $B853, które odwraca znak FAC1 i dodaje. Wołają je LOG, SIN i ATN; operator minus wchodzi od razu w $B853, z FAC2 już załadowanym.
 
 @ basic B853-B861 - code
-en Internal routine of the BASIC ROM, 15 bytes, after FSUB ($B850). Reads FACSGN ($0066), ARGSGN ($006E), FACEXP ($0061). Writes FACSGN ($0066), ARISGN ($006F). Jumps to $B86A.
-pl Procedura wewnętrzna ROM-u BASIC-a, 15 bajtów, za FSUB ($B850). Czyta FACSGN ($0066), ARGSGN ($006E), FACEXP ($0061). Zapisuje FACSGN ($0066), ARISGN ($006F). Skacze do $B86A.
+en The minus operator and the second half of FSUB: it inverts the sign byte of FAC1, recomputes the sign of the sum from the sign bytes of FAC1 and FAC2 (ARISGN), loads the exponent of FAC1 into A and continues at $B86A, so that subtraction is addition of the negated number. In: FAC2 and FAC1 unpacked. Out: FAC1 = FAC2 minus the old FAC1. Entered through the operator table OPTAB and from the EXP code.
+pl Operator minus i druga połowa FSUB: odwraca bajt znaku FAC1, wylicza znak sumy z bajtów znaku FAC1 i FAC2 (ARISGN), ładuje wykładnik FAC1 do A i idzie dalej od $B86A, więc odejmowanie jest dodawaniem liczby przeciwnej. Wejście: FAC2 i FAC1 rozpakowane. Wyjście: FAC1 = FAC2 minus stare FAC1. Wchodzi się tu przez tablicę operatorów OPTAB i z kodu EXP.
 
 @ basic B862-B866 FADD5 code
-en Add the shifted mantissa part (inner step of the addition).
-pl Dodanie przesuniętej części mantysy (wewnętrzny krok dodawania).
+en Part of the addition: reached when the exponents of the two numbers differ by more than seven bits. It shifts the mantissa of the smaller number right a whole number of bytes with the shifter at $B999, and then goes on to the add or subtract step at $B8A3.
+pl Fragment dodawania: wchodzi się tu, gdy wykładniki obu liczb różnią się o więcej niż siedem bitów. Przesuwa mantysę mniejszej liczby w prawo o całkowitą liczbę bajtów przesuwnikiem z $B999 i przechodzi do kroku dodawania lub odejmowania od $B8A3.
 
 @ basic B867-B869 FADD code
-en Floating point addition: FAC1 plus the number at A/Y.
-pl Dodawanie zmiennoprzecinkowe: FAC1 plus liczba spod A/Y.
+en Addition: FAC1 becomes FAC1 plus the packed number at A low / Y high. It unpacks that number into FAC2 with CONUPK and falls into $B86A. Called by the expression evaluator, LOG, EXP, SIN, the polynomial code and FADDH; the plus operator enters at $B86A.
+pl Dodawanie: FAC1 staje się FAC1 plus liczba spakowana spod adresu A młodszy / Y starszy. Rozpakowuje ją do FAC2 przez CONUPK i przechodzi w $B86A. Wołają je ewaluator wyrażeń, LOG, EXP, SIN, kod wielomianów i FADDH; operator plus wchodzi od $B86A.
 
 @ basic B86A-B876 - code
-en Internal routine of the BASIC ROM, 13 bytes, after FADD ($B867). Reads FACOV ($0070), ARGEXP ($0069). Writes JMPER ($0054). Jumps to MOVFA.
-pl Procedura wewnętrzna ROM-u BASIC-a, 13 bajtów, za FADD ($B867). Czyta FACOV ($0070), ARGEXP ($0069). Zapisuje JMPER ($0054). Skacze do MOVFA.
+en The common addition code for the plus operator, FADD and FSUB, with FAC2 already unpacked and A the exponent of FAC1. If FAC1 is zero the sum is FAC2, which MOVFA copies into FAC1. Otherwise it saves the rounding byte FACOV in $0056 and goes on to the alignment at $B877.
+pl Wspólny kod dodawania dla operatora plus, FADD i FSUB, gdy FAC2 jest już rozpakowane, a A zawiera wykładnik FAC1. Jeśli FAC1 jest zerem, suma to FAC2, które MOVFA kopiuje do FAC1. W przeciwnym razie zachowuje bajt zaokrąglenia FACOV w $0056 i przechodzi do wyrównywania w $B877.
 
 @ basic B877-B8D1 - code
-en Internal routine of the BASIC ROM, 91 bytes, after FADD ($B867). Calls $B9B0. Reads FACEXP ($0061), ARGSGN ($006E), FACOV ($0070), R6510 ($0001), ARISGN ($006F), JMPER ($0054), ADRAY1 ($0003), $0002. Writes FACEXP ($0061), FACSGN ($0066), JMPER ($0054), FACOV ($0070), R6510 ($0001), FACHO ($0062). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 91 bajtów, za FADD ($B867). Wywołuje $B9B0. Czyta FACEXP ($0061), ARGSGN ($006E), FACOV ($0070), R6510 ($0001), ARISGN ($006F), JMPER ($0054), ADRAY1 ($0003), $0002. Zapisuje FACEXP ($0061), FACSGN ($0066), JMPER ($0054), FACOV ($0070), R6510 ($0001), FACHO ($0062). Przechodzi dalej do następnej procedury.
+en Aligns and adds the two mantissas. If FAC2 is zero nothing is added. It finds the difference of the exponents, shifts the mantissa of the number with the smaller exponent to the right until the exponents agree (up to seven bits here, more at $B862), and then adds the mantissas when the signs agree or subtracts the smaller from the larger when they differ, keeping the overflow byte FACOV for rounding. A negative difference result goes to NEGFAC at $B8D2 and the sum is normalised at $B8D7.
+pl Wyrównuje i dodaje dwie mantysy. Jeśli FAC2 jest zerem, nic się nie dodaje. Wyznacza różnicę wykładników, przesuwa w prawo mantysę liczby o mniejszym wykładniku, aż wykładniki się zgodzą (tu do siedmiu bitów, większe przesunięcia obsługuje $B862), po czym dodaje mantysy przy równych znakach albo odejmuje mniejszą od większej przy różnych, zachowując bajt nadmiaru FACOV do zaokrąglenia. Ujemny wynik różnicy trafia do NEGFAC w $B8D2, a sumę normalizuje $B8D7.
 
 @ basic B8D2-B8D6 - code
-en Internal routine of the BASIC ROM, 5 bytes, after FADD ($B867). Calls NEGFAC. Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 5 bajtów, za FADD ($B867). Wywołuje NEGFAC. Przechodzi dalej do następnej procedury.
+en Step after a subtraction of mantissas: if the carry shows that the result came out negative the mantissa is negated with NEGFAC ($B947), then the result is normalised at $B8D7. Entered from the addition code, from INT and from the integer-to-float conversions.
+pl Krok po odejmowaniu mantys: jeśli przeniesienie pokazuje, że wynik wyszedł ujemny, mantysa jest negowana przez NEGFAC ($B947), po czym wynik normalizuje $B8D7. Wchodzi się tu z kodu dodawania, z INT i z konwersji liczb całkowitych na zmiennoprzecinkowe.
 
 @ basic B8D7-B8F6 - code
-en Internal routine of the BASIC ROM, 32 bytes, after FADD ($B867). Reads FACHO ($0062), FACOV ($0070). Writes FACHO ($0062), FACOV ($0070). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 32 bajtów, za FADD ($B867). Czyta FACHO ($0062), FACOV ($0070). Zapisuje FACHO ($0062), FACOV ($0070). Przechodzi dalej do następnej procedury.
+en Normalisation of FAC1: it shifts the mantissa left until the top bit is set and lowers the exponent by the number of places shifted. It first moves whole zero bytes (eight places each, using the rounding byte as the lowest) and gives up after four of them, when the result is zero; then it goes bit by bit at $B91D. Used after every addition, multiplication, division and integer conversion.
+pl Normalizacja FAC1: przesuwa mantysę w lewo, aż najwyższy bit będzie ustawiony, i zmniejsza wykładnik o liczbę przesunięć. Najpierw przesuwa całe zerowe bajty (po osiem pozycji, najmłodszym jest bajt zaokrąglenia) i po czterech poddaje się, gdy wynik to zero; potem idzie bit po bicie od $B91D. Używana po każdym dodawaniu, mnożeniu, dzieleniu i konwersji liczby całkowitej.
 
 @ basic B8F7-B8F8 - code
-en Internal routine of the BASIC ROM, 2 bytes, after FADD ($B867). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 2 bajtów, za FADD ($B867). Przechodzi dalej do następnej procedury.
+en Sets FAC1 to zero: A is cleared and the code falls into $B8F9, which stores it as the exponent. Reached when a result underflows to zero, when normalisation finds a zero mantissa, and from the multiply and divide exit code.
+pl Zeruje FAC1: A jest zerowane, a kod przechodzi w $B8F9, które zapisuje je jako wykładnik. Wchodzi się tu, gdy wynik zanika do zera, gdy normalizacja znajdzie zerową mantysę i z kodu wyjścia mnożenia i dzielenia.
 
 @ basic B8F9-B8FA - code
-en Internal routine of the BASIC ROM, 2 bytes, after FADD ($B867). Writes FACEXP ($0061). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 2 bajtów, za FADD ($B867). Zapisuje FACEXP ($0061). Przechodzi dalej do następnej procedury.
+en Stores A as the exponent of FAC1 (FACEXP) and falls into $B8FB. With A = 0 it makes FAC1 zero. Also called by the power operator when the base is zero.
+pl Zapisuje A jako wykładnik FAC1 (FACEXP) i przechodzi w $B8FB. Przy A = 0 daje FAC1 równe zeru. Woła je też operator potęgi, gdy podstawa jest zerem.
 
 @ basic B8FB-B937 - code
-en Internal routine of the BASIC ROM, 61 bytes, after FADD ($B867). Reads JMPER ($0054), FACHO ($0062), ARGHO ($006A), FACOV ($0070), FACEXP ($0061). Writes FACSGN ($0066), FACOV ($0070), FACHO ($0062), FACEXP ($0061). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 61 bajtów, za FADD ($B867). Czyta JMPER ($0054), FACHO ($0062), ARGHO ($006A), FACOV ($0070), FACEXP ($0061). Zapisuje FACSGN ($0066), FACOV ($0070), FACHO ($0062), FACEXP ($0061). Wraca przez RTS.
+en Tail of the addition and normalisation code. First it stores A as the sign of FAC1 and returns (the end of the zeroing chain above). Then, at $B8FE, the case of two numbers with equal signs: the aligned mantissas and the overflow bytes are added; a carry out of the top shifts the sum one place right and raises the exponent ($B938). At $B91D the bit-by-bit normalisation loop doubles the mantissa until bit 7 is set, counting the shifts, and then lowers the exponent by that number (zero result if it would go below zero).
+pl Końcówka kodu dodawania i normalizacji. Najpierw zapisuje A jako znak FAC1 i wraca (koniec łańcucha zerowania powyżej). Dalej, od $B8FE, przypadek dwóch liczb o równych znakach: wyrównane mantysy i bajty nadmiaru są dodawane; przeniesienie z góry przesuwa sumę o jedno miejsce w prawo i zwiększa wykładnik ($B938). Od $B91D pętla normalizacji bit po bicie podwaja mantysę, aż bit 7 będzie ustawiony, licząc przesunięcia, po czym zmniejsza o nie wykładnik (wynik zero, gdy spadłby poniżej zera).
 
 @ basic B938-B946 - code
-en Internal routine of the BASIC ROM, 15 bytes, after FADD ($B867). Reads FACEXP ($0061), FACHO ($0062), FACOV ($0070). Writes FACEXP ($0061), FACHO ($0062), FACOV ($0070). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 15 bajtów, za FADD ($B867). Czyta FACEXP ($0061), FACHO ($0062), FACOV ($0070). Zapisuje FACEXP ($0061), FACHO ($0062), FACOV ($0070). Wraca przez RTS.
+en Carry out of the top of the mantissa: it raises the exponent by one (OVERFLOW ERROR if it wraps to zero) and rotates the carry back in at the top of the mantissa and the rounding byte, so that the sum stays a normalised number. Returns with RTS.
+pl Przeniesienie z góry mantysy: zwiększa wykładnik o jeden (OVERFLOW ERROR, gdy się przekręci na zero) i wsuwa przeniesienie z powrotem na górę mantysy i bajtu zaokrąglenia, żeby suma pozostała liczbą znormalizowaną. Wraca przez RTS.
 
 @ basic B947-B94C NEGFAC code
-en Negate the mantissa of FAC1 (two's complement).
-pl Zmiana znaku mantysy FAC1 (dopełnienie do dwóch).
+en Negation after a subtraction: it inverts the sign byte of FAC1 and falls into the routine at $B94D, which negates the mantissa. Called by the add code when the mantissa of the difference came out negative.
+pl Negowanie po odejmowaniu: odwraca bajt znaku FAC1 i przechodzi do procedury w $B94D, która neguje mantysę. Woła je kod dodawania, gdy mantysa różnicy wyszła ujemna.
 
 @ basic B94D-B96E - code
-en Internal routine of the BASIC ROM, 34 bytes, after NEGFAC ($B947). Reads FACHO ($0062), FACOV ($0070). Writes FACHO ($0062), FACOV ($0070). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 34 bajtów, za NEGFAC ($B947). Czyta FACHO ($0062), FACOV ($0070). Zapisuje FACHO ($0062), FACOV ($0070). Przechodzi dalej do następnej procedury.
+en Negates the mantissa of FAC1 in two's complement: all four mantissa bytes and the rounding byte FACOV are inverted and one is added to the lowest (the increment carries upward through $B96F). The sign byte is not touched. Also called by QINT for negative numbers.
+pl Neguje mantysę FAC1 w kodzie uzupełnień do dwóch: wszystkie cztery bajty mantysy i bajt zaokrąglenia FACOV są odwracane, a do najmłodszego dodawana jest jedynka (przeniesienie biegnie w górę przez $B96F). Bajtu znaku nie rusza. Woła je też QINT dla liczb ujemnych.
 
 @ basic B96F-B97D - code
-en Internal routine of the BASIC ROM, 15 bytes, after NEGFAC ($B947). Reads FACHO ($0062). Writes FACHO ($0062). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 15 bajtów, za NEGFAC ($B947). Czyta FACHO ($0062). Zapisuje FACHO ($0062). Wraca przez RTS.
+en Adds one to the mantissa of FAC1 from the lowest byte upward, stopping at the first byte that does not wrap. When the Z flag is set on return, the whole mantissa wrapped to zero (a carry out of the top). Used by the negation and by ROUND to round up.
+pl Dodaje jeden do mantysy FAC1 od najmłodszego bajtu w górę, zatrzymując się na pierwszym bajcie, który się nie przekręca. Flaga Z ustawiona po powrocie oznacza, że cała mantysa przeszła w zero (przeniesienie z góry). Używana przez negowanie i przez ROUND do zaokrąglenia w górę.
 
 @ basic B97E-B982 OVERR code
-en Report OVERFLOW (error number 15).
-pl Zgłoszenie OVERFLOW (błąd numer 15).
+en Raises the error OVERFLOW (error number 15) by loading X with $0F and jumping to ERROR. Reached when an exponent leaves the range of the number format in addition, multiplication, division and ten-fold scaling.
+pl Zgłasza błąd OVERFLOW (numer 15): ładuje X wartością $0F i skacze do ERROR. Wchodzi się tu, gdy wykładnik wychodzi poza zakres formatu liczby przy dodawaniu, mnożeniu, dzieleniu i skalowaniu przez dziesięć.
 
 @ basic B983-B998 MULSHF code
-en Shift step of the multiplication.
-pl Krok przesunięcia w mnożeniu.
+en Shifts the five-byte value made of the partial product $0026-$0029 and the byte at FACOV right by eight places, whole bytes at a time: FACOV receives $0029, each byte moves up, and zero enters at the top. The multiplication uses it when a byte of the multiplier is zero, instead of eight shift steps; it then falls into the shifter at $B999.
+pl Przesuwa o osiem pozycji w prawo, całymi bajtami, pięciobajtową wartość złożoną z iloczynu częściowego $0026-$0029 i bajtu FACOV: FACOV dostaje $0029, każdy bajt przesuwa się w górę, a na górę wchodzi zero. Mnożenie używa tego, gdy bajt mnożnika jest zerem, zamiast ośmiu kroków przesunięcia; potem przechodzi w przesuwnik od $B999.
 
 @ basic B999-B9AF - code
-en Internal routine of the BASIC ROM, 23 bytes, after MULSHF ($B983). Reads FACOV ($0070), R6510 ($0001). Writes R6510 ($0001). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 23 bajtów, za MULSHF ($B983). Czyta FACOV ($0070), R6510 ($0001). Zapisuje R6510 ($0001). Przechodzi dalej do następnej procedury.
+en The shifter of the floating point code. In: X = zero-page offset of the number to shift ($61 for FAC1, $69 for FAC2, $25 for the product of a multiplication), A = minus the number of places. While eight or more places remain it moves whole bytes by way of $B985, then shifts the rest bit by bit at $B9A6; the top byte is shifted arithmetically, so a negative number keeps its sign (QINT depends on this). Bits shifted out of the lowest byte collect in FACOV. Returns with carry clear. Used by the addition to align exponents and by QINT.
+pl Przesuwnik kodu zmiennoprzecinkowego. Wejście: X = przesunięcie w stronie zerowej liczby do przesunięcia ($61 dla FAC1, $69 dla FAC2, $25 dla iloczynu mnożenia), A = minus liczba pozycji. Dopóki zostaje osiem lub więcej pozycji, przesuwa całe bajty przez $B985, potem resztę bit po bicie w $B9A6; najwyższy bajt przesuwa się arytmetycznie, więc liczba ujemna zachowuje znak (korzysta z tego QINT). Bity wypchnięte z najmłodszego bajtu zbierają się w FACOV. Wraca z wyzerowanym przeniesieniem. Używa go dodawanie do wyrównania wykładników oraz QINT.
 
 @ basic B9B0-B9BB - code
-en Internal routine of the BASIC ROM, 12 bytes, after MULSHF ($B983). Reads $0002, ADRAY1 ($0003). Writes $0002, ADRAY1 ($0003). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 12 bajtów, za MULSHF ($B983). Czyta $0002, ADRAY1 ($0003). Zapisuje $0002, ADRAY1 ($0003). Wraca przez RTS.
+en The inner loop of the shifter: it rotates the bytes of the number at offset X right one place (the top byte at $B9A6 arithmetically), taking the lowest byte through A and out into the rounding byte, and repeats until the count in Y reaches zero. Returns with carry clear. Also entered directly by the addition after it has shifted the top byte once.
+pl Wewnętrzna pętla przesuwnika: obraca w prawo o jedno miejsce bajty liczby spod przesunięcia X (najwyższy bajt w $B9A6 arytmetycznie), przepuszczając najmłodszy przez A do bajtu zaokrąglenia, i powtarza, aż licznik w Y dojdzie do zera. Wraca z wyzerowanym przeniesieniem. Wchodzi się tu też bezpośrednio z dodawania, po jednokrotnym przesunięciu najwyższego bajtu.
 
 @ basic B9BC-B9E9 FPTABL data
-en Table of floating point constants used by the math routines (LOG, EXP, series of SIN and ATN).
-pl Tablica stałych zmiennoprzecinkowych używanych przez procedury matematyczne (LOG, EXP, szeregi SIN i ATN).
+en Constants of the LOG routine, in the five-byte packed format: 1.0 at $B9BC, then a count byte (3) and the four coefficients of its series from $B9C2, then the square root of 2 divided by two at $B9D6, the square root of 2 at $B9DB, minus 0.5 at $B9E0 and LOG(2) at $B9E5.
+pl Stałe procedury LOG w pięciobajtowym formacie spakowanym: 1,0 pod $B9BC, potem bajt liczby (3) i cztery współczynniki jej szeregu od $B9C2, następnie pierwiastek z 2 podzielony przez dwa pod $B9D6, pierwiastek z 2 pod $B9DB, minus 0,5 pod $B9E0 i LOG(2) pod $B9E5.
 
 @ basic B9EA-BA27 LOG code
-en LOG: the natural logarithm of FAC1.
-pl LOG: logarytm naturalny FAC1.
+en LOG: the natural logarithm of FAC1. A zero or negative argument gives ILLEGAL QUANTITY ERROR. It takes the exponent out of the number, brings the mantissa to a range around one with the square root of 2 constants, evaluates the series from the table at $B9C1 with the polynomial code (POLYX), adds the exponent back with the small integer routine at $BD7E and ends by falling into FMULT, which multiplies by LOG(2). Also used by the power operator.
+pl LOG: logarytm naturalny z FAC1. Argument zerowy lub ujemny daje ILLEGAL QUANTITY ERROR. Wyciąga wykładnik z liczby, sprowadza mantysę do zakresu wokół jedności za pomocą stałych z pierwiastkiem z 2, liczy szereg z tablicy $B9C1 kodem wielomianów (POLYX), dodaje wykładnik z powrotem procedurą małych liczb całkowitych z $BD7E i kończy, przechodząc w FMULT, które mnoży przez LOG(2). Używa go też operator potęgi.
 
 @ basic BA28-BA2A FMULT code
-en Floating point multiplication: FAC1 times the number at A/Y.
-pl Mnożenie zmiennoprzecinkowe: FAC1 razy liczba spod A/Y.
+en Multiplication: FAC1 becomes FAC1 times the packed number at A low / Y high. This part unpacks that number into FAC2 (CONUPK) and falls into the multiplier at $BA2B. Called by FOUT, the power operator, EXP and the polynomial code.
+pl Mnożenie: FAC1 staje się FAC1 razy liczba spakowana spod adresu A młodszy / Y starszy. Ta część rozpakowuje liczbę do FAC2 (CONUPK) i przechodzi w mnożnik od $BA2B. Wołają ją FOUT, operator potęgi, EXP i kod wielomianów.
 
 @ basic BA2B-BA58 - code
-en Entry of the routine at BA2B, to be described.
-pl Wejście procedury pod adresem BA2B, do opisania.
+en The multiplier proper, and the entry of the multiply operator with FAC2 already unpacked and A the exponent of FAC1. A zero FAC1 leaves the product zero. Otherwise it adds the exponents (MULDIV), clears the partial product $0026-$0029 and multiplies by each mantissa byte of FAC1 from the lowest (the rounding byte FACOV first) with MULPLY, the top byte directly at $BA5E, and then jumps to $BB8F, which moves the product into FAC1 and normalises.
+pl Właściwy mnożnik oraz wejście operatora mnożenia, gdy FAC2 jest już rozpakowane, a A zawiera wykładnik FAC1. Zerowe FAC1 zostawia iloczyn równy zeru. W przeciwnym razie dodaje wykładniki (MULDIV), zeruje iloczyn częściowy $0026-$0029 i mnoży przez kolejne bajty mantysy FAC1 od najmłodszego (najpierw bajt zaokrąglenia FACOV) przez MULPLY, najwyższy bezpośrednio w $BA5E, po czym skacze do $BB8F, które przenosi iloczyn do FAC1 i normalizuje.
 
 @ basic BA59-BA5D MULPLY code
-en Inner multiplication of one mantissa byte.
-pl Wewnętrzne mnożenie jednego bajtu mantysy.
+en Multiplies the mantissa of FAC2 by the byte in A and adds the result to the partial product. A zero byte costs only a shift of the partial product by eight places (MULSHF); any other byte goes to the shift-and-add loop at $BA5E.
+pl Mnoży mantysę FAC2 przez bajt w A i dodaje wynik do iloczynu częściowego. Bajt zerowy kosztuje tylko przesunięcie iloczynu częściowego o osiem pozycji (MULSHF); każdy inny bajt idzie do pętli przesuń-i-dodaj w $BA5E.
 
 @ basic BA5E-BA8A - code
-en Internal routine of the BASIC ROM, 45 bytes, after MULPLY ($BA59). Reads RESHO ($0026), ARGHO ($006A), FACOV ($0070). Writes RESHO ($0026), FACOV ($0070). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 45 bajtów, za MULPLY ($BA59). Czyta RESHO ($0026), ARGHO ($006A), FACOV ($0070). Zapisuje RESHO ($0026), FACOV ($0070). Przechodzi dalej do następnej procedury.
+en The shift-and-add loop of the multiplication: it takes the bits of the multiplier byte in A from the lowest with a marker bit above them, adds the mantissa of FAC2 to the partial product ($0026-$0029) for every set bit, shifts the partial product and the rounding byte right one place after each step, and stops after eight steps when the marker comes out.
+pl Pętla przesuń-i-dodaj mnożenia: bierze bity bajtu mnożnika z A od najmłodszego, z bitem znacznikiem nad nimi, dla każdego ustawionego bitu dodaje mantysę FAC2 do iloczynu częściowego ($0026-$0029), po każdym kroku przesuwa iloczyn częściowy i bajt zaokrąglenia o jedno miejsce w prawo, a po ośmiu krokach, gdy wypadnie znacznik, kończy.
 
 @ basic BA8B - code
-en Internal routine of the BASIC ROM, 1 bytes, after MULPLY ($BA59). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 1 bajtów, za MULPLY ($BA59). Wraca przez RTS.
+en A bare RTS: the exit of the multiplication when FAC1 is zero (the product is then already zero in FAC1).
+pl Samo RTS: wyjście z mnożenia, gdy FAC1 jest zerem (iloczyn jest wtedy już zerem w FAC1).
 
 @ basic BA8C-BAB6 CONUPK code
-en Unpack the number at A/Y into FAC2 (ARG).
-pl Rozpakowanie liczby spod A/Y do FAC2 (ARG).
+en Unpacks a five-byte number into FAC2: A low / Y high point to its exponent, sign-and-mantissa bytes. It sets FAC2 (ARGEXP $69, mantissa $6A-$6D with the hidden top bit restored, sign $6E), computes the combined sign ARISGN = sign of FAC2 EOR sign of FAC1 for multiplication and division, and returns the exponent of FAC1 in A with the Z flag showing whether FAC1 is zero. The first step of FADD, FSUB, FMULT and FDIVT.
+pl Rozpakowuje pięciobajtową liczbę do FAC2: A młodszy / Y starszy wskazują jej wykładnik i bajty znaku z mantysą. Ustawia FAC2 (ARGEXP $69, mantysa $6A-$6D z odtworzonym ukrytym najwyższym bitem, znak $6E), liczy wspólny znak ARISGN = znak FAC2 EOR znak FAC1 dla mnożenia i dzielenia i zwraca w A wykładnik FAC1, a flaga Z mówi, czy FAC1 jest zerem. Pierwszy krok FADD, FSUB, FMULT i FDIVT.
 
 @ basic BAB7-BAB8 MULDIV code
-en Check the exponents for a multiplication or division.
-pl Sprawdzenie wykładników przy mnożeniu lub dzieleniu.
+en Start of the exponent step of multiplication and division: it loads the exponent of FAC2 into A and falls into $BAB9 (two bytes only).
+pl Początek kroku wykładników mnożenia i dzielenia: ładuje wykładnik FAC2 do A i przechodzi w $BAB9 (tylko dwa bajty).
 
 @ basic BAB9-BAD3 - code
-en Internal routine of the BASIC ROM, 27 bytes, after MULDIV ($BAB7). Reads FACEXP ($0061), $1410, ARISGN ($006F). Writes FACEXP ($0061), FACSGN ($0066). Returns with RTS. Jumps to $B8FB.
-pl Procedura wewnętrzna ROM-u BASIC-a, 27 bajtów, za MULDIV ($BAB7). Czyta FACEXP ($0061), $1410, ARISGN ($006F). Zapisuje FACEXP ($0061), FACSGN ($0066). Wraca przez RTS. Skacze do $B8FB.
+en Finishes the exponent step: with a zero exponent in A the result is zero (it jumps to the exit code at $BADA). Otherwise it adds the exponent of FAC1, checks for overflow and underflow of the sum with the bias of $80 (the error exit is MLDVEX), stores the exponent in FAC1 and copies the combined sign ARISGN into FACSGN. Used by multiplication, division, and by EXP to scale by a power of two.
+pl Kończy krok wykładników: przy zerowym wykładniku w A wynik jest zerem (skok do kodu wyjścia w $BADA). W przeciwnym razie dodaje wykładnik FAC1, sprawdza przepełnienie i niedopełnienie sumy z przesunięciem $80 (wyjście błędu to MLDVEX), zapisuje wykładnik w FAC1 i kopiuje wspólny znak ARISGN do FACSGN. Używają go mnożenie, dzielenie i EXP do skalowania potęgą dwójki.
 
 @ basic BAD4-BAE1 MLDVEX code
-en Exit of the multiply and divide checks (zero or overflow).
-pl Wyjście ze sprawdzeń mnożenia i dzielenia (zero lub przepełnienie).
+en Exit of the exponent step when the sum is out of range. If the sign byte of FAC1 is clear it is an overflow and goes to OVERR. Otherwise it is an underflow: the two return addresses of the caller and its caller are dropped, FAC1 is set to zero ($B8F7) and the operation ends. EXP uses it too for arguments that are far too large or too small.
+pl Wyjście z kroku wykładników, gdy suma wychodzi poza zakres. Jeśli bajt znaku FAC1 jest wyzerowany, to przepełnienie i skok do OVERR. W przeciwnym razie to niedopełnienie: dwa adresy powrotu wywołującego i jego wywołującego są zrzucane, FAC1 dostaje zero ($B8F7) i operacja się kończy. Używa go także EXP dla argumentów zbyt dużych lub zbyt małych.
 
 @ basic BAE2-BAEC MUL10 code
-en Multiply FAC1 by ten.
-pl Pomnożenie FAC1 przez dziesięć.
+en Multiplies FAC1 by ten: FAC1 is copied into FAC2 (MOVAF, rounded), the exponent is raised by two (times four), FAC2 is added ($B877, times five) and the exponent is raised by one more (times ten). OVERFLOW ERROR on exponent overflow. Used by FIN and FOUT to scale by powers of ten and by the TI$ assignment.
+pl Mnoży FAC1 przez dziesięć: FAC1 jest kopiowane do FAC2 (MOVAF, z zaokrągleniem), wykładnik rośnie o dwa (razy cztery), dodaje się FAC2 ($B877, razy pięć) i wykładnik rośnie o jeszcze jeden (razy dziesięć). OVERFLOW ERROR przy przepełnieniu wykładnika. Używają go FIN i FOUT do skalowania potęgami dziesięciu oraz przypisanie TI$.
 
 @ basic BAED-BAF8 - code
-en Internal routine of the BASIC ROM, 12 bytes, after MUL10 ($BAE2). Calls $B877. Reads FACEXP ($0061). Writes ARISGN ($006F), FACEXP ($0061). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 12 bajtów, za MUL10 ($BAE2). Wywołuje $B877. Czyta FACEXP ($0061). Zapisuje ARISGN ($006F), FACEXP ($0061). Wraca przez RTS.
+en Second half of the multiply-by-ten: it clears the combined sign, adds FAC2 to FAC1 with the add code at $B877 (so the value is five times the original) and raises the exponent by one. Branches to OVERFLOW ERROR if the exponent wraps. Also called by the TI$ assignment.
+pl Druga połowa mnożenia przez dziesięć: zeruje wspólny znak, dodaje FAC2 do FAC1 kodem dodawania z $B877 (wartość jest pięciokrotnością pierwotnej) i zwiększa wykładnik o jeden. Przy przekręceniu wykładnika skacze do OVERFLOW ERROR. Woła je też przypisanie TI$.
 
 @ basic BAF9-BAFD TENC data
-en The constant ten as a five-byte floating point number.
-pl Stała dziesięć jako pięciobajtowa liczba zmiennoprzecinkowa.
+en The constant ten in the five-byte packed format ($84 $20 $00 $00 $00). Divide-by-ten uses it as divisor.
+pl Stała dziesięć w pięciobajtowym formacie spakowanym ($84 $20 $00 $00 $00). Dzielenie przez dziesięć używa jej jako dzielnika.
 
 @ basic BAFE-BB06 DIV10 code
-en Divide FAC1 by ten.
-pl Podzielenie FAC1 przez dziesięć.
+en Divides FAC1 by ten: FAC1 is copied into FAC2 (MOVAF), the constant ten from $BAF9 is loaded into FAC1, the result sign is set positive (X = 0) and the code falls into FDIV. Used by FIN and FOUT to scale by powers of ten.
+pl Dzieli FAC1 przez dziesięć: FAC1 jest kopiowane do FAC2 (MOVAF), do FAC1 ładowana jest stała dziesięć z $BAF9, znak wyniku ustawiany na dodatni (X = 0) i kod przechodzi w FDIV. Używają go FIN i FOUT do skalowania potęgami dziesięciu.
 
 @ basic BB07-BB0E FDIV code
-en Floating point division: the number at A/Y divided by FAC1.
-pl Dzielenie zmiennoprzecinkowe: liczba spod A/Y podzielona przez FAC1.
+en Division: FAC1 becomes FAC2 divided by the packed number at A low / Y high. In: FAC2 = the dividend, A/Y = the divisor, X = the sign byte of the result. It stores X as the combined sign, loads the divisor into FAC1 with MOVFM and goes on at $BB12. SIN divides the angle by two pi through it.
+pl Dzielenie: FAC1 staje się FAC2 podzielonym przez liczbę spakowaną spod adresu A młodszy / Y starszy. Wejście: FAC2 = dzielna, A/Y = dzielnik, X = bajt znaku wyniku. Zapisuje X jako wspólny znak, ładuje dzielnik do FAC1 przez MOVFM i idzie dalej od $BB12. Przez nie SIN dzieli kąt przez dwa pi.
 
 @ basic BB0F-BB11 FDIVT code
-en Floating point division: FAC2 divided by FAC1.
-pl Dzielenie zmiennoprzecinkowe: FAC2 podzielone przez FAC1.
+en Division: FAC1 becomes the packed number at A low / Y high divided by FAC1. It unpacks that number into FAC2 (CONUPK) and falls into the divider at $BB12. Called by LOG, TAN and ATN, and the divide operator comes in at $BB12 with FAC2 ready.
+pl Dzielenie: FAC1 staje się liczbą spakowaną spod adresu A młodszy / Y starszy podzieloną przez FAC1. Rozpakowuje tę liczbę do FAC2 (CONUPK) i przechodzi w dzielnik od $BB12. Wołają je LOG, TAN i ATN, a operator dzielenia wchodzi w $BB12 z gotowym FAC2.
 
 @ basic BB12-BB8E - code
-en Internal routine of the BASIC ROM, 125 bytes, after FDIVT ($BB0F). Calls ROUND, MULDIV. Reads FACEXP ($0061), ARGHO ($006A), FACHO ($0062). Writes FACEXP ($0061), RESHO ($0026), ARGHO ($006A), FACOV ($0070). Jumps to $BB8F, ERROR.
-pl Procedura wewnętrzna ROM-u BASIC-a, 125 bajtów, za FDIVT ($BB0F). Wywołuje ROUND, MULDIV. Czyta FACEXP ($0061), ARGHO ($006A), FACHO ($0062). Zapisuje FACEXP ($0061), RESHO ($0026), ARGHO ($006A), FACOV ($0070). Skacze do $BB8F, ERROR.
+en The divider: FAC1 becomes FAC2 divided by FAC1. A zero divisor gives DIVISION BY ZERO ERROR (number 20). It rounds FAC1, negates its exponent and combines the exponents, then does a long division of the two mantissas bit by bit, subtracting the divisor when it fits and collecting 32 quotient bits and a rounding byte in $0026-$0029, which $BB8F then moves into FAC1 and normalises. Entered through the operator table for the divide operator.
+pl Dzielnik: FAC1 staje się FAC2 podzielonym przez FAC1. Zerowy dzielnik daje DIVISION BY ZERO ERROR (numer 20). Zaokrągla FAC1, neguje jego wykładnik i łączy wykładniki, po czym dzieli pisemnie mantysy bit po bicie, odejmując dzielnik, gdy się mieści, i zbiera 32 bity ilorazu oraz bajt zaokrąglenia w $0026-$0029, które $BB8F przenosi do FAC1 i normalizuje. Operator dzielenia wchodzi tu przez tablicę operatorów.
 
 @ basic BB8F-BBA1 - code
-en Internal routine of the BASIC ROM, 19 bytes, after FDIVT ($BB0F). Reads RESHO ($0026). Writes FACHO ($0062). Jumps to $B8D7.
-pl Procedura wewnętrzna ROM-u BASIC-a, 19 bajtów, za FDIVT ($BB0F). Czyta RESHO ($0026). Zapisuje FACHO ($0062). Skacze do $B8D7.
+en Finishes a multiplication or division: it copies the four result bytes from $0026-$0029 into the mantissa of FAC1 and jumps to the normalisation at $B8D7.
+pl Kończy mnożenie lub dzielenie: kopiuje cztery bajty wyniku z $0026-$0029 do mantysy FAC1 i skacze do normalizacji w $B8D7.
 
 @ basic BBA2-BBC6 MOVFM code
-en Load FAC1 from memory: the five bytes at A (low) and Y (high).
-pl Wczytanie FAC1 z pamięci: pięć bajtów spod A (młodszy) i Y (starszy).
+en Loads FAC1 from memory: A low / Y high point to a packed number of five bytes, which is unpacked (the sign is taken from bit 7 of the second byte, the hidden top bit of the mantissa is restored, FACOV is cleared). Called by FOR, the expression evaluator, SQR, RND, TAN and the divider.
+pl Ładuje FAC1 z pamięci: A młodszy / Y starszy wskazują liczbę spakowaną z pięciu bajtów, która jest rozpakowywana (znak z bitu 7 drugiego bajtu, odtworzony ukryty najwyższy bit mantysy, FACOV wyzerowany). Wołają ją FOR, ewaluator wyrażeń, SQR, RND, TAN i dzielnik.
 
 @ basic BBC7-BBC9 MOV2F code
-en Store FAC1 into memory: into $5C-$60 or $57-$5B (a temporary), or at the address in $49/$4A.
-pl Zapis FAC1 do pamięci: do $5C-$60 lub $57-$5B (bufor tymczasowy) albo pod adres z $49/$4A.
+en Stores FAC1, packed, into the temporary at $005C-$0060 (TEMPF2). It loads X with $5C and skips the next instruction with a BIT, so that the store routine at $BBD4 runs with X = $5C and Y = 0. Used by the polynomial code.
+pl Zapisuje FAC1, w postaci spakowanej, do zmiennej tymczasowej $005C-$0060 (TEMPF2). Ładuje X wartością $5C i pomija następną instrukcję przez BIT, by procedura zapisu z $BBD4 działała z X = $5C i Y = 0. Używa go kod wielomianów.
 
 @ basic BBCA-BBCF - code
-en Internal routine of the BASIC ROM, 6 bytes, after MOV2F ($BBC7). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 6 bajtów, za MOV2F ($BBC7). Przechodzi dalej do następnej procedury.
+en Stores FAC1, packed, into the temporary at $0057-$005B (TEMPF1): X = $57, Y = 0, then the store routine at $BBD4. Used by TAN and by the polynomial code.
+pl Zapisuje FAC1, w postaci spakowanej, do zmiennej tymczasowej $0057-$005B (TEMPF1): X = $57, Y = 0, potem procedura zapisu z $BBD4. Używają go TAN i kod wielomianów.
 
 @ basic BBD0-BBD3 - code
-en Internal routine of the BASIC ROM, 4 bytes, after MOV2F ($BBC7). Reads FORPNT ($0049). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 4 bajtów, za MOV2F ($BBC7). Czyta FORPNT ($0049). Przechodzi dalej do następnej procedury.
+en Stores FAC1, packed, at the address in FORPNT ($0049/$004A), which is where a floating point variable lives. Used when a numeric value is assigned and by the FOR statement.
+pl Zapisuje FAC1, w postaci spakowanej, pod adresem z FORPNT ($0049/$004A), czyli tam, gdzie mieszka zmienna zmiennoprzecinkowa. Używane przy przypisaniu wartości liczbowej i przez instrukcję FOR.
 
 @ basic BBD4-BBFB - code
-en Internal routine of the BASIC ROM, 40 bytes, after MOV2F ($BBC7). Calls ROUND. Reads FACHO ($0062), FACSGN ($0066), FACEXP ($0061). Writes INDEX ($0022), FACOV ($0070). Works through the pointers INDEX ($0022). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 40 bajtów, za MOV2F ($BBC7). Wywołuje ROUND. Czyta FACHO ($0062), FACSGN ($0066), FACEXP ($0061). Zapisuje INDEX ($0022), FACOV ($0070). Pracuje przez wskaźniki INDEX ($0022). Wraca przez RTS.
+en Stores FAC1 as a five-byte packed number at the address in X low / Y high. It rounds FAC1 first, then writes the exponent, the three lower mantissa bytes and the top mantissa byte with bit 7 replaced by the sign, and clears FACOV. The common end of the three store entries above; also called by the power operator and the variable code.
+pl Zapisuje FAC1 jako pięciobajtową liczbę spakowaną pod adresem X młodszy / Y starszy. Najpierw zaokrągla FAC1, potem zapisuje wykładnik, trzy niższe bajty mantysy i najwyższy bajt mantysy z bitem 7 zastąpionym znakiem, i zeruje FACOV. Wspólny koniec trzech wejść zapisu powyżej; woła go też operator potęgi i kod zmiennych.
 
 @ basic BBFC-BBFD MOVFA code
-en Copy FAC2 (ARG) into FAC1.
-pl Skopiowanie FAC2 (ARG) do FAC1.
+en Copies FAC2 into FAC1: A is loaded with the sign of FAC2 and the code falls into $BBFE. Used by the OR operator and by the addition when FAC1 is zero.
+pl Kopiuje FAC2 do FAC1: A dostaje znak FAC2 i kod przechodzi w $BBFE. Używają go operator OR i dodawanie, gdy FAC1 jest zerem.
 
 @ basic BBFE-BC0B - code
-en Internal routine of the BASIC ROM, 14 bytes, after MOVFA ($BBFC). Reads BITS ($0068). Writes FACSGN ($0066), TEMPF2 ($005C), FACOV ($0070). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 14 bajtów, za MOVFA ($BBFC). Czyta BITS ($0068). Zapisuje FACSGN ($0066), TEMPF2 ($005C), FACOV ($0070). Wraca przez RTS.
+en Copy loop of MOVFA: stores A as the sign of FAC1, copies the exponent and the four mantissa bytes of FAC2 ($69-$6D) into FAC1 ($61-$65) and clears the rounding byte FACOV. Returns with the exponent in A. The power operator calls it directly.
+pl Pętla kopiująca MOVFA: zapisuje A jako znak FAC1, kopiuje wykładnik i cztery bajty mantysy FAC2 ($69-$6D) do FAC1 ($61-$65) i zeruje bajt zaokrąglenia FACOV. Wraca z wykładnikiem w A. Operator potęgi woła ją bezpośrednio.
 
 @ basic BC0C-BC0E MOVAF code
-en Copy FAC1 into FAC2 (ARG), rounding it first.
-pl Skopiowanie FAC1 do FAC2 (ARG) po uprzednim zaokrągleniu.
+en Copies FAC1 into FAC2: FAC1 is rounded first (ROUND) and then moved by the loop at $BC0F. In: FAC1. Out: FAC1 and FAC2 equal, A = the exponent. Called by the multiply-by-ten and divide-by-ten routines, SQR, SIN and the TI$ code before an arithmetic step needs the value twice.
+pl Kopiuje FAC1 do FAC2: FAC1 jest najpierw zaokrąglane (ROUND), potem przenoszone pętlą w $BC0F. Wejście: FAC1. Wyjście: FAC1 i FAC2 równe, A = wykładnik. Wołają je procedury mnożenia i dzielenia przez dziesięć, SQR, SIN i kod TI$, gdy krok arytmetyczny potrzebuje wartości dwa razy.
 
 @ basic BC0F-BC1A - code
-en Internal routine of the BASIC ROM, 12 bytes, after MOVAF ($BC0C). Reads TEMPF2 ($005C). Writes BITS ($0068), FACOV ($0070). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 12 bajtów, za MOVAF ($BC0C). Czyta TEMPF2 ($005C). Zapisuje BITS ($0068), FACOV ($0070). Wraca przez RTS.
+en Copy loop of MOVAF: moves the sign and the exponent and mantissa of FAC1 ($61-$66) into FAC2 ($69-$6E) and clears FACOV. The code of EXP calls it directly, to copy without rounding.
+pl Pętla kopiująca MOVAF: przenosi wykładnik, mantysę i znak FAC1 ($61-$66) do FAC2 ($69-$6E) i zeruje FACOV. Kod EXP woła ją bezpośrednio, żeby kopiować bez zaokrąglania.
 
 @ basic BC1B-BC22 ROUND code
-en Round FAC1 using the extra byte FACOV.
-pl Zaokrąglenie FAC1 z użyciem dodatkowego bajtu FACOV.
+en Rounds FAC1 to the four mantissa bytes using the rounding byte FACOV: if FAC1 is zero or bit 7 of FACOV is clear nothing happens; otherwise one is added to the mantissa ($BC23) and a carry out of the top raises the exponent. FACOV is cleared afterwards. Called before a number is stored or copied.
+pl Zaokrągla FAC1 do czterech bajtów mantysy według bajtu zaokrąglenia FACOV: jeśli FAC1 jest zerem lub bit 7 FACOV jest wyzerowany, nic się nie dzieje; w przeciwnym razie do mantysy dodaje się jeden ($BC23), a przeniesienie z góry zwiększa wykładnik. Potem FACOV jest zerowany. Woła się ją przed zapisem lub skopiowaniem liczby.
 
 @ basic BC23-BC2A - code
-en Internal routine of the BASIC ROM, 8 bytes, after ROUND ($BC1B). Calls $B96F. Jumps to $B938.
-pl Procedura wewnętrzna ROM-u BASIC-a, 8 bajtów, za ROUND ($BC1B). Wywołuje $B96F. Skacze do $B938.
+en Rounding step of ROUND: adds one to the mantissa of FAC1 ($B96F). If the mantissa wrapped to zero it goes to $B938 to raise the exponent and set the top bit again, otherwise it ends through $BC1A. Also used at the end of EXP.
+pl Krok zaokrąglania w ROUND: dodaje jeden do mantysy FAC1 ($B96F). Jeśli mantysa przeszła w zero, skacze do $B938, żeby zwiększyć wykładnik i ustawić najwyższy bit, w przeciwnym razie kończy przez $BC1A. Używane także na końcu EXP.
 
 @ basic BC2B-BC30 SIGN code
-en Return the sign of FAC1 in A: 0, 1 or $FF.
-pl Zwrócenie znaku FAC1 w A: 0, 1 lub $FF.
+en Returns the sign of FAC1 in A: $00 if FAC1 is zero, $01 if positive, $FF if negative, with the flags set to match. Called by FOR, LOG, SGN, RND and the comparison routine.
+pl Zwraca w A znak FAC1: $00, gdy FAC1 jest zerem, $01, gdy dodatnie, $FF, gdy ujemne, z odpowiednio ustawionymi flagami. Wołają je FOR, LOG, SGN, RND i procedura porównania.
 
 @ basic BC31-BC38 - code
-en Internal routine of the BASIC ROM, 8 bytes, after SIGN ($BC2B). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 8 bajtów, za SIGN ($BC2B). Wraca przez RTS.
+en Second half of SIGN: turns the sign byte (bit 7 into the carry) into $FF for a negative and $01 for a positive number and returns. The comparison routine also jumps here to turn its result into 0, 1 or $FF.
+pl Druga połowa SIGN: zamienia bajt znaku (bit 7 do przeniesienia) na $FF dla liczby ujemnej i $01 dla dodatniej i wraca. Skacze tu też procedura porównania, żeby zamienić wynik na 0, 1 lub $FF.
 
 @ basic BC39-BC3B SGN code
-en SGN.
-pl SGN.
+en SGN: the sign of FAC1 as a number: -1, 0 or 1. It calls SIGN and falls into the routine at $BC3C, which turns the signed byte in A into a floating point number.
+pl SGN: znak FAC1 jako liczba: -1, 0 lub 1. Woła SIGN i przechodzi do procedury w $BC3C, która zamienia bajt ze znakiem z A na liczbę zmiennoprzecinkową.
 
 @ basic BC3C-BC43 - code
-en Internal routine of the BASIC ROM, 8 bytes, after SGN ($BC39). Writes FACHO ($0062). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 8 bajtów, za SGN ($BC39). Zapisuje FACHO ($0062). Przechodzi dalej do następnej procedury.
+en Converts the signed byte in A into FAC1: A becomes the top mantissa byte, the next byte is cleared and the exponent is set to $88, then the code goes on at $BC44 to take the sign. Used by SGN and by the routine at $BD7E that adds a decimal digit to FAC1.
+pl Zamienia bajt ze znakiem z A na FAC1: A staje się najwyższym bajtem mantysy, następny bajt jest zerowany, a wykładnik ustawiony na $88, po czym kod idzie dalej od $BC44, żeby wziąć znak. Używają go SGN i procedura z $BD7E, która dodaje cyfrę dziesiętną do FAC1.
 
 @ basic BC44-BC48 - code
-en Internal routine of the BASIC ROM, 5 bytes, after SGN ($BC39). Reads FACHO ($0062). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 5 bajtów, za SGN ($BC39). Czyta FACHO ($0062). Przechodzi dalej do następnej procedury.
+en Takes the sign of an integer that is already in the two top mantissa bytes of FAC1 (the high byte first) and has its exponent in X ($90 for 16 bits, $88 for a byte): the carry is made from the inverted sign bit, so that a negative number is negated later, and the code falls into $BC49. Entered from GIVAYF and from the byte-to-float routine at $BC3C.
+pl Bierze znak liczby całkowitej, która jest już w dwóch najwyższych bajtach mantysy FAC1 (starszy bajt pierwszy) i ma wykładnik w X ($90 dla 16 bitów, $88 dla bajtu): przeniesienie powstaje z odwróconego bitu znaku, dzięki czemu liczba ujemna zostanie później zanegowana, i kod przechodzi w $BC49. Wchodzi się tu z GIVAYF i z procedury bajt-na-liczbę z $BC3C.
 
 @ basic BC49-BC4E - code
-en Internal routine of the BASIC ROM, 6 bytes, after SGN ($BC39). Writes FACHO ($0062). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 6 bajtów, za SGN ($BC39). Zapisuje FACHO ($0062). Przechodzi dalej do następnej procedury.
+en Clears the two low mantissa bytes of FAC1 and falls into $BC4F. With the exponent in X and the carry set for a positive number it is the entry for unsigned 16-bit integers, as in the line number printing routine at $BDCD (X = $90, carry set).
+pl Zeruje dwa niższe bajty mantysy FAC1 i przechodzi w $BC4F. Z wykładnikiem w X i przeniesieniem ustawionym dla liczby dodatniej jest wejściem dla 16-bitowych liczb całkowitych bez znaku, jak w procedurze drukowania numeru linii z $BDCD (X = $90, przeniesienie ustawione).
 
 @ basic BC4F-BC57 - code
-en Internal routine of the BASIC ROM, 9 bytes, after SGN ($BC39). Writes FACEXP ($0061), FACOV ($0070), FACSGN ($0066). Jumps to $B8D2.
-pl Procedura wewnętrzna ROM-u BASIC-a, 9 bajtów, za SGN ($BC39). Zapisuje FACEXP ($0061), FACOV ($0070), FACSGN ($0066). Skacze do $B8D2.
+en Final step of an integer-to-float conversion: it stores X as the exponent of FAC1, clears the rounding byte and the sign and then normalises through $B8D2, which negates a mantissa first if the carry says the number was negative. Also entered from the TI conversion code.
+pl Ostatni krok zamiany liczby całkowitej na zmiennoprzecinkową: zapisuje X jako wykładnik FAC1, zeruje bajt zaokrąglenia i znak, po czym normalizuje przez $B8D2, które najpierw neguje mantysę, jeśli przeniesienie mówi, że liczba była ujemna. Wchodzi się tu też z kodu konwersji TI.
 
 @ basic BC58-BC5A ABS code
-en ABS.
-pl ABS.
+en ABS: the absolute value of FAC1. It shifts the sign byte right so that bit 7 is clear, which makes the number positive. The next byte is the tail of the same instruction.
+pl ABS: wartość bezwzględna FAC1. Przesuwa bajt znaku w prawo, żeby bit 7 był wyzerowany, co czyni liczbę dodatnią. Następny bajt to końcówka tej samej instrukcji.
 
 @ basic BC5B-BC5C FCOMP code
-en Compare FAC1 with the number at A/Y: A is 0 when equal, 1 when FAC1 is greater, $FF when less.
-pl Porównanie FAC1 z liczbą spod A/Y: A to 0 przy równości, 1 gdy FAC1 jest większe, $FF gdy mniejsze.
+en Compares FAC1 with the packed number at A low / Y high. Out: A = $00 if they are equal, $01 if FAC1 is the larger, $FF if it is smaller, with the flags to match. A zero number is compared by sign; otherwise the signs, the exponents and then the mantissa bytes decide. Used by the relational operators, NEXT and the number-to-text conversion.
+pl Porównuje FAC1 z liczbą spakowaną spod adresu A młodszy / Y starszy. Wyjście: A = $00, gdy są równe, $01, gdy FAC1 jest większe, $FF, gdy mniejsze, z odpowiednimi flagami. Liczba zerowa jest porównywana po znaku; w przeciwnym razie decydują znaki, wykładniki i bajty mantysy. Używają jej operatory relacji, NEXT i zamiana liczby na tekst.
 
 @ basic BC5D-BC9A - code
-en Internal routine of the BASIC ROM, 62 bytes, after FCOMP ($BC5B). Reads FACSGN ($0066), FACEXP ($0061), FACHO ($0062), FACOV ($0070). Writes INDEX2 ($0024). Works through the pointers INDEX2 ($0024). Jumps to $BC31.
-pl Procedura wewnętrzna ROM-u BASIC-a, 62 bajtów, za FCOMP ($BC5B). Czyta FACSGN ($0066), FACEXP ($0061), FACHO ($0062), FACOV ($0070). Zapisuje INDEX2 ($0024). Pracuje przez wskaźniki INDEX2 ($0024). Skacze do $BC31.
+en The body of the comparison: it compares the exponent, then the mantissa bytes and the rounding byte of FAC1 with those at the pointer in $0024/$0025. Equal numbers return A = 0; a difference sets A through $BC31 according to which is larger and the sign. The NEXT statement jumps in here after setting the pointer itself.
+pl Treść porównania: porównuje wykładnik, potem bajty mantysy i bajt zaokrąglenia FAC1 z tymi pod wskaźnikiem z $0024/$0025. Równe liczby dają A = 0; różnica ustawia A przez $BC31 zależnie od tego, która jest większa, i od znaku. Instrukcja NEXT wskakuje tu po samodzielnym ustawieniu wskaźnika.
 
 @ basic BC9B-BCCB QINT code
-en Convert FAC1 to a 32-bit integer (the mantissa bytes).
-pl Zamiana FAC1 na 32-bitową liczbę całkowitą (bajty mantysy).
+en QINT: converts FAC1 to a 32-bit two's complement integer in the four mantissa bytes ($62-$65), most significant first. A zero exponent gives zero. The mantissa is shifted right by the difference of the exponent from 32 (a negative number is complemented first, shifted with its sign kept and the sign byte is left in BITS), so the fraction is dropped and negative numbers round toward minus infinity. Called by INT, the number-to-text conversion, the integer-to-address conversion and the TI$ assignment.
+pl QINT: zamienia FAC1 na 32-bitową liczbę całkowitą w kodzie uzupełnień do dwóch w czterech bajtach mantysy ($62-$65), najstarszy pierwszy. Zerowy wykładnik daje zero. Mantysa jest przesuwana w prawo o różnicę wykładnika od 32 (liczba ujemna jest najpierw dopełniana, przesuwana z zachowaniem znaku, a bajt znaku zostaje w BITS), więc ułamek jest odrzucany, a liczby ujemne zaokrąglają się w stronę minus nieskończoności. Wołają ją INT, zamiana liczby na tekst, zamiana liczby na adres i przypisanie TI$.
 
 @ basic BCCC-BCF2 INT code
-en INT: the integer part (rounded down).
-pl INT: część całkowita (zaokrąglona w dół).
+en INT: the integer part of FAC1, rounded toward minus infinity (INT(-1.5) is -2). A number whose exponent is already $A0 or more has no fraction and is left alone. Otherwise it converts with QINT, restores the sign, sets the exponent to $A0 and normalises. The low byte of the result is also left in the work cell at $0007 (CHARAC), which EXP and the power operator use. At $BCE9 the shared code that clears the mantissa and returns with A = 0.
+pl INT: część całkowita FAC1, zaokrąglona w stronę minus nieskończoności (INT(-1,5) to -2). Liczba, której wykładnik wynosi już $A0 lub więcej, nie ma ułamka i zostaje bez zmian. W przeciwnym razie zamienia przez QINT, przywraca znak, ustawia wykładnik $A0 i normalizuje. Najmłodszy bajt wyniku zostaje też w komórce roboczej $0007 (CHARAC), której używają EXP i operator potęgi. W $BCE9 wspólny kod, który zeruje mantysę i wraca z A = 0.
 
 @ basic BCF3-BD09 FIN code
-en Convert the text at TXTPTR to a number in FAC1.
-pl Zamiana tekstu spod TXTPTR na liczbę w FAC1.
+en FIN: reads a number from the text at TXTPTR into FAC1. In: A = the first character (the carry clear when it is a digit), which CHRGET has just delivered. It clears the work area $005D-$0067 (digit count, exponent, flags and the sign), accepts a leading minus or plus and continues with the digit loop at $BD0A. Out: FAC1 = the number, TXTPTR after it, A = the next character. Called by the expression evaluator for numeric constants, by READ, INPUT and GET through RGDET, and by VAL.
+pl FIN: czyta liczbę z tekstu pod TXTPTR do FAC1. Wejście: A = pierwszy znak (przeniesienie wyzerowane, gdy to cyfra), właśnie dostarczony przez CHRGET. Zeruje obszar roboczy $005D-$0067 (liczba cyfr, wykładnik, flagi i znak), przyjmuje poprzedzający minus lub plus i przechodzi do pętli cyfr w $BD0A. Wyjście: FAC1 = liczba, TXTPTR za nią, A = następny znak. Wołają ją ewaluator wyrażeń dla stałych liczbowych, READ, INPUT i GET przez RGDET oraz VAL.
 
 @ basic BD0A-BD2F - code
-en Internal routine of the BASIC ROM, 38 bytes, after FIN ($BCF3). Calls CHRGET ($0073). Reads TEMPF2 ($005C). Writes TEMPF2 ($005C). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 38 bajtów, za FIN ($BCF3). Wywołuje CHRGET ($0073). Czyta TEMPF2 ($005C). Zapisuje TEMPF2 ($005C). Przechodzi dalej do następnej procedury.
+en The digit loop of FIN: it fetches the next character; a digit goes to $BD6A, which multiplies FAC1 by ten and adds the digit; a decimal point is noted once (and the count of digits after it begins); the letter E starts the exponent and takes an optional plus or minus (the BASIC tokens for the signs are accepted too). At the end it goes on to the scaling at $BD30.
+pl Pętla cyfr FIN: pobiera następny znak; cyfra idzie do $BD6A, które mnoży FAC1 przez dziesięć i dodaje cyfrę; kropka dziesiętna jest odnotowywana raz (i zaczyna się liczenie cyfr po niej); litera E zaczyna wykładnik i przyjmuje opcjonalny plus lub minus (przyjmowane są też tokeny BASIC-a dla tych znaków). Na końcu przechodzi do skalowania w $BD30.
 
 @ basic BD30-BD7D - code
-en Internal routine of the BASIC ROM, 78 bytes, after FIN ($BCF3). Calls CHRGET ($0073), DIV10, MUL10, $BD7E. Reads TEMPF2 ($005C), SGNFLG ($0067). Writes TEMPF2 ($005C). Returns with RTS. Jumps to NEGOP, $BD0A.
-pl Procedura wewnętrzna ROM-u BASIC-a, 78 bajtów, za FIN ($BCF3). Wywołuje CHRGET ($0073), DIV10, MUL10, $BD7E. Czyta TEMPF2 ($005C), SGNFLG ($0067). Zapisuje TEMPF2 ($005C). Wraca przez RTS. Skacze do NEGOP, $BD0A.
+en Second half of FIN. It reads the digits of the exponent after the letter E ($BD33 and $BD91, a positive exponent of more than two digits gives OVERFLOW ERROR, a negative one counts as 100) and then scales: the decimal exponent minus the number of digits after the point decides how many times FAC1 is multiplied or divided by ten (MUL10, DIV10). If the number was negative it finishes by negating FAC1 through NEGOP. At $BD6A it also holds the code that handles one digit: multiply by ten, add the digit with $BD7E and loop back to $BD0A.
+pl Druga połowa FIN. Czyta cyfry wykładnika po literze E ($BD33 i $BD91, dodatni wykładnik o więcej niż dwóch cyfrach daje OVERFLOW ERROR, ujemny liczy się jako 100), a potem skaluje: dziesiętny wykładnik minus liczba cyfr po kropce decyduje, ile razy FAC1 jest mnożone lub dzielone przez dziesięć (MUL10, DIV10). Jeśli liczba była ujemna, kończy negacją FAC1 przez NEGOP. W $BD6A mieści też kod obsługi jednej cyfry: mnoży przez dziesięć, dodaje cyfrę przez $BD7E i wraca do $BD0A.
 
 @ basic BD7E-BDB2 - code
-en Internal routine of the BASIC ROM, 53 bytes, after FIN ($BCF3). Calls MOVAF, $BC3C. Reads ARGSGN ($006E), FACSGN ($0066), FACEXP ($0061), TEMPF2 ($005C). Writes ARISGN ($006F), TEMPF2 ($005C). Works through the pointers TXTPTR ($007A). Jumps to $B86A, OVERR, $BD30.
-pl Procedura wewnętrzna ROM-u BASIC-a, 53 bajtów, za FIN ($BCF3). Wywołuje MOVAF, $BC3C. Czyta ARGSGN ($006E), FACSGN ($0066), FACEXP ($0061), TEMPF2 ($005C). Zapisuje ARISGN ($006F), TEMPF2 ($005C). Pracuje przez wskaźniki TXTPTR ($007A). Skacze do $B86A, OVERR, $BD30.
+en Adds a small integer to FAC1: A = a digit from 0 to 9. In: FAC1, A. Out: FAC1 plus A. It saves A, copies FAC1 into FAC2, turns A into a floating point number with $BC3C and adds with the add code at $B86A. Called by FIN for every digit and by LOG to add the binary exponent.
+pl Dodaje do FAC1 małą liczbę całkowitą: A = cyfra od 0 do 9. Wejście: FAC1, A. Wyjście: FAC1 plus A. Zachowuje A, kopiuje FAC1 do FAC2, zamienia A na liczbę zmiennoprzecinkową przez $BC3C i dodaje kodem dodawania z $B86A. Woła ją FIN dla każdej cyfry i LOG do dodania wykładnika dwójkowego.
 
 @ basic BDB3-BDC1 N0999 data
-en Constants for the number-to-text conversion (99999999.9, 999999999.9, 1E9).
-pl Stałe do zamiany liczby na tekst (99999999,9, 999999999,9, 1E9).
+en Three constants of the number-to-text conversion, as packed numbers: 99999999.9 at $BDB3, 999999999.9 at $BDB8 and 1E9 at $BDBD. The conversion compares the number with the first two to find its decimal exponent and multiplies a number below one by the last.
+pl Trzy stałe zamiany liczby na tekst jako liczby spakowane: 99999999,9 pod $BDB3, 999999999,9 pod $BDB8 i 1E9 pod $BDBD. Zamiana porównuje liczbę z dwiema pierwszymi, by wyznaczyć jej dziesiętny wykładnik, a liczbę mniejszą od jedności mnoży przez ostatnią.
 
 @ basic BDC2-BDCC INPRT code
-en Print IN and the line number.
-pl Wypisanie IN i numeru wiersza.
+en Prints the text IN followed by the current line number: it points A/Y at the message IN ($A371), prints it with $BDDA and loads the line number CURLIN into A and X, then falls into the printing of an unsigned integer. Called by the error message code when a program is running.
+pl Drukuje tekst IN i bieżący numer linii: kieruje A/Y na komunikat IN ($A371), drukuje go przez $BDDA i ładuje numer linii CURLIN do A i X, po czym przechodzi w drukowanie liczby całkowitej bez znaku. Woła ją kod komunikatu błędu, gdy działa program.
 
 @ basic BDCD-BDD9 - code
-en Internal routine of the BASIC ROM, 13 bytes, after INPRT ($BDC2). Calls $BC49, $BDDF. Writes FACHO ($0062). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 13 bajtów, za INPRT ($BDC2). Wywołuje $BC49, $BDDF. Zapisuje FACHO ($0062). Przechodzi dalej do następnej procedury.
+en Prints an unsigned 16-bit integer in decimal: A = the high byte, X = the low byte. It builds FAC1 from them ($90 exponent, carry set), converts to text with FOUT and prints the string. Used for line numbers by LIST and by the error messages.
+pl Drukuje 16-bitową liczbę całkowitą bez znaku dziesiętnie: A = starszy bajt, X = młodszy bajt. Buduje z nich FAC1 (wykładnik $90, przeniesienie ustawione), zamienia na tekst przez FOUT i drukuje napis. Używane do numerów linii przez LIST i przez komunikaty błędów.
 
 @ basic BDDA-BDDC - code
-en Internal routine of the BASIC ROM, 3 bytes, after INPRT ($BDC2). Jumps to STROUT.
-pl Procedura wewnętrzna ROM-u BASIC-a, 3 bajtów, za INPRT ($BDC2). Skacze do STROUT.
+en Prints the zero-terminated string at A low / Y high: a jump into STROUT. Called by the line number printing code.
+pl Drukuje napis zakończony zerem spod adresu A młodszy / Y starszy: skok w STROUT. Woła je kod drukowania numeru linii.
 
 @ basic BDDD-BDDE FOUT code
-en Convert FAC1 to text in the buffer at $0100; A (low) and Y (high) give its address.
-pl Zamiana FAC1 na tekst w buforze pod $0100; A (młodszy) i Y (starszy) dają jego adres.
+en FOUT: converts FAC1 to text. The result is a zero-terminated string in the buffer at $0100 and A low / Y high ($00 / $01) point to it on return. This entry starts the text at index 1 of the buffer; the routine at $BDDF does the work. Called by PRINT, STR$ and the line number printing.
+pl FOUT: zamienia FAC1 na tekst. Wynikiem jest napis zakończony zerem w buforze od $0100, a A młodszy / Y starszy ($00 / $01) wskazują go po powrocie. To wejście zaczyna tekst od indeksu 1 bufora; pracę wykonuje procedura od $BDDF. Wołają je PRINT, STR$ i drukowanie numerów linii.
 
 @ basic BDDF-BE67 - code
-en Internal routine of the BASIC ROM, 137 bytes, after FOUT ($BDDD). Calls FMULT, FCOMP, MUL10, DIV10, FADDH, QINT. Reads FACSGN ($0066), FACEXP ($0061), TEMPF2 ($005C), FBUFPT ($0071). Writes BASZPT ($00FF), FACSGN ($0066), FBUFPT ($0071), TEMPF2 ($005C). Jumps to $BF04.
-pl Procedura wewnętrzna ROM-u BASIC-a, 137 bajtów, za FOUT ($BDDD). Wywołuje FMULT, FCOMP, MUL10, DIV10, FADDH, QINT. Czyta FACSGN ($0066), FACEXP ($0061), TEMPF2 ($005C), FBUFPT ($0071). Zapisuje BASZPT ($00FF), FACSGN ($0066), FBUFPT ($0071), TEMPF2 ($005C). Skacze do $BF04.
+en The number-to-text conversion proper, with Y the buffer index at which the text starts. It writes a space or a minus for the sign, gives a zero number the single digit 0 ($BF04), and otherwise finds the decimal exponent by comparing FAC1 with 99999999.9 and 999999999.9 and multiplying or dividing by ten, rounds by adding 0.5 (FADDH), converts to an integer with QINT and then takes the digits one by one with the loop at $BE68. Numbers from 0.01 to 999999999 are written in plain notation, anything else with an exponent (E+nn).
+pl Właściwa zamiana liczby na tekst, gdzie Y jest indeksem bufora, od którego zaczyna się tekst. Zapisuje spację lub minus jako znak, liczbie zerowej daje jedną cyfrę 0 ($BF04), a w innym przypadku wyznacza dziesiętny wykładnik, porównując FAC1 z 99999999,9 i 999999999,9 i mnożąc albo dzieląc przez dziesięć, zaokrągla dodając 0,5 (FADDH), zamienia na liczbę całkowitą przez QINT i bierze cyfry jedna po drugiej pętlą od $BE68. Liczby od 0,01 do 999999999 są zapisywane zwykle, wszystko inne z wykładnikiem (E+nn).
 
 @ basic BE68-BF03 FOUTIM code
-en Convert the jiffy clock to a time string (TI$).
-pl Zamiana zegara jiffy na łańcuch czasu (TI$).
+en The digit loop of the number-to-text conversion. Y = the offset into the table of four-byte constants at $BF16 (0 for the powers of ten, $24 for the jiffy clock units of TI$). For each digit it adds the constant, whose sign alternates, to the integer in FAC1 until the sign of the result changes, which counts the digit; it writes the digit into the buffer, puts a decimal point at the right place, and stops at the end of the table. It then removes trailing zeros and appends the exponent E+nn or E-nn when one is needed. Also used by the TI$ read to make HHMMSS.
+pl Pętla cyfr zamiany liczby na tekst. Y = przesunięcie w tablicy czterobajtowych stałych od $BF16 (0 dla potęg dziesięciu, $24 dla jednostek zegara TI$). Dla każdej cyfry dodaje stałą o naprzemiennym znaku do liczby całkowitej w FAC1, aż zmieni się znak wyniku, co liczy cyfrę; zapisuje cyfrę w buforze, wstawia kropkę dziesiętną we właściwym miejscu i kończy na końcu tablicy. Potem usuwa końcowe zera i dopisuje wykładnik E+nn lub E-nn, gdy jest potrzebny. Używa jej też odczyt TI$, by zrobić GGMMSS.
 
 @ basic BF04-BF10 - code
-en Internal routine of the BASIC ROM, 13 bytes, after FOUTIM ($BE68). Writes BASZPT ($00FF), FBUFFR. Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 13 bajtów, za FOUTIM ($BE68). Zapisuje BASZPT ($00FF), FBUFFR. Wraca przez RTS.
+en Ends the text in the buffer: it stores A at the current index (for a zero number this is the character 0), writes the terminating zero byte after it and returns A = $00, Y = $01, the address of the buffer $0100. Also entered at $BF07 from the exponent code.
+pl Kończy tekst w buforze: zapisuje A pod bieżącym indeksem (dla liczby zerowej to znak 0), zapisuje za nim kończący bajt zero i wraca z A = $00, Y = $01, czyli adresem bufora $0100. Wchodzi się tu też w $BF07 z kodu wykładnika.
 
 @ basic BF11-BF70 FHALF data
-en The constant 0.5, and the constants of the SQR routine.
-pl Stała 0,5 oraz stałe procedury SQR.
+en Constants of the number-to-text conversion and of SQR. $BF11: the number 0.5 in packed form (five bytes). $BF16-$BF39: nine four-byte two's complement integers, alternating in sign, -100000000, 10000000, -1000000, 100000, -10000, 1000, -100, 10 and -1, from which the digits of a number are taken (table offset 0). $BF3A-$BF51: the same for the jiffy clock, in jiffies of 1/60 second: -2160000 (ten hours), 216000, -36000, 3600, -600 and 60 (table offset $24). $BF52-$BF70 are unused filler bytes.
+pl Stałe zamiany liczby na tekst i SQR. $BF11: liczba 0,5 w postaci spakowanej (pięć bajtów). $BF16-$BF39: dziewięć czterobajtowych liczb całkowitych w kodzie uzupełnień do dwóch, o naprzemiennych znakach, -100000000, 10000000, -1000000, 100000, -10000, 1000, -100, 10 i -1, z których bierze się cyfry liczby (przesunięcie tablicy 0). $BF3A-$BF51: to samo dla zegara jiffy, w jiffach po 1/60 sekundy: -2160000 (dziesięć godzin), 216000, -36000, 3600, -600 i 60 (przesunięcie tablicy $24). $BF52-$BF70 to nieużywane bajty wypełnienia.
 
 @ basic BF71-BF7A SQR code
-en SQR: the square root.
-pl SQR: pierwiastek kwadratowy.
+en SQR: the square root of FAC1, computed as FAC1 to the power 0.5. It copies FAC1 into FAC2 (MOVAF), loads the constant 0.5 from $BF11 into FAC1 and falls into the power operator. A negative argument ends in ILLEGAL QUANTITY ERROR in the logarithm.
+pl SQR: pierwiastek kwadratowy z FAC1, liczony jako FAC1 do potęgi 0,5. Kopiuje FAC1 do FAC2 (MOVAF), ładuje do FAC1 stałą 0,5 z $BF11 i przechodzi w operator potęgi. Argument ujemny kończy się ILLEGAL QUANTITY ERROR w logarytmie.
 
 @ basic BF7B-BFB3 FPWRT code
-en The ^ operator: raise to a power.
-pl Operator ^: potęgowanie.
+en The power operator ^: FAC1 becomes FAC2 raised to the power FAC1. An exponent of zero goes to EXP and gives 1; a base of zero gives 0. The exponent is saved at $004E, and a negative base is allowed only when the exponent is a whole number (otherwise the logarithm raises ILLEGAL QUANTITY ERROR); the sign of the result is then taken from the lowest bit of the exponent. The value is EXP(exponent times LOG(base)).
+pl Operator potęgi ^: FAC1 staje się FAC2 podniesionym do potęgi FAC1. Wykładnik zero idzie do EXP i daje 1; podstawa zero daje 0. Wykładnik jest zachowywany w $004E, a podstawa ujemna jest dozwolona tylko przy wykładniku całkowitym (w przeciwnym razie logarytm zgłasza ILLEGAL QUANTITY ERROR); znak wyniku wynika wtedy z najmłodszego bitu wykładnika. Wartość to EXP(wykładnik razy LOG(podstawa)).
 
 @ basic BFB4-BFBE NEGOP code
-en The unary minus operator: negate FAC1.
-pl Operator minus jednoargumentowy: zmiana znaku FAC1.
+en Negates FAC1: the sign byte is inverted unless FAC1 is zero. This is the unary minus operator, and it is called by the power operator, the number reader, SIN and ATN.
+pl Neguje FAC1: bajt znaku jest odwracany, chyba że FAC1 jest zerem. To jednoargumentowy operator minus, wołają go operator potęgi, czytnik liczb, SIN i ATN.
 
 @ basic BFBF-BFEC LOGEB2 data
-en Constants for the EXP routine (1/ln 2 and the series coefficients).
-pl Stałe procedury EXP (1/ln 2 i współczynniki szeregu).
+en Constants of EXP: 1 divided by LOG(2), which is 1.442695041 (the first five bytes), then the table for the polynomial code at $BFC4: a count byte (7) and eight coefficients of the series for two to the power of a fraction.
+pl Stałe EXP: 1 podzielone przez LOG(2), czyli 1,442695041 (pierwsze pięć bajtów), potem tablica dla kodu wielomianów od $BFC4: bajt liczby (7) i osiem współczynników szeregu dla dwójki podniesionej do ułamka.
 
 @ basic BFED-BFFF EXP code
-en EXP: e raised to the power FAC1. The code continues at $E000.
-pl EXP: e do potęgi FAC1. Kod jest kontynuowany pod $E000.
+en EXP: e raised to the power FAC1. It multiplies FAC1 by 1/LOG(2), rounds with the low byte and continues at $E000 in the second ROM chip, where the result is split into the integer part n and the fraction f, 2^f is found with the series at $BFC4 and the exponent of the result is set to n. Called by the power operator.
+pl EXP: e podniesione do potęgi FAC1. Mnoży FAC1 przez 1/LOG(2), zaokrągla najmłodszym bajtem i idzie dalej od $E000 w drugim układzie ROM, gdzie wynik jest rozdzielany na część całkowitą n i ułamek f, 2^f wyznacza szereg z $BFC4, a wykładnik wyniku ustawiany jest na n. Woła go operator potęgi.

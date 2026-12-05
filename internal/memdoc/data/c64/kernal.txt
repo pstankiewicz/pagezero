@@ -4,32 +4,32 @@
 # (internal/memdoc/romscan_test.go); see docs/memdoc.md. The texts are our own.
 
 @ kernal E000-E042 - code
-en The end of the EXP routine and its series constants: BASIC ROM code that continues from $BFED.
-pl Koniec procedury EXP i jej stałych szeregu: kod ROM-u BASIC-a ciągnący się od $BFED.
+en The second half of EXP, continuing from $BFFD. It copies FAC1 to FAC2 and takes the integer part n with INT; an argument of 128 or more in size, or n of 127 or more, goes to MLDVEX (OVERFLOW ERROR for a positive argument, zero for a negative one). It subtracts n from the argument to leave the fraction, evaluates the series for 2 to the fraction with the table at $BFC4 (the Horner routine at $E059) and adds n to the exponent of the result with the exponent routine at $BAB9.
+pl Druga połowa EXP, ciąg dalszy od $BFFD. Kopiuje FAC1 do FAC2 i bierze część całkowitą n przez INT; argument o wartości bezwzględnej 128 lub więcej albo n równe 127 lub więcej idzie do MLDVEX (OVERFLOW ERROR dla argumentu dodatniego, zero dla ujemnego). Odejmuje n od argumentu, by został ułamek, liczy szereg dla 2 do potęgi ułamka z tablicą od $BFC4 (procedura Hornera od $E059) i dodaje n do wykładnika wyniku procedurą wykładników z $BAB9.
 
 @ kernal E043-E058 POLYX code
-en Evaluate a polynomial: the series of SIN, ATN, EXP and LOG. The table of coefficients is at A (low) and Y (high).
-pl Obliczenie wielomianu: szeregi SIN, ATN, EXP i LOG. Tablica współczynników jest pod A (młodszy) i Y (starszy).
+en POLYX: evaluates an odd polynomial in FAC1, which is the series of SIN, ATN and LOG. A (low) / Y (high) = the table: a count byte n followed by n+1 five-byte coefficients, highest power first. It saves x, multiplies FAC1 by itself to get x squared, runs the Horner loop at $E05D on that and finally multiplies by x again. Out: the sum of the coefficients times x, x cubed and so on.
+pl POLYX: liczy wielomian nieparzysty od FAC1, czyli szereg SIN, ATN i LOG. A (młodszy) / Y (starszy) = tablica: bajt liczby n i n+1 pięciobajtowych współczynników, od najwyższej potęgi. Zachowuje x, mnoży FAC1 przez siebie, by dostać x do kwadratu, wykonuje na tym pętlę Hornera od $E05D i na końcu mnoży jeszcze raz przez x. Wyjście: suma współczynników razy x, x do trzeciej i tak dalej.
 
 @ kernal E059-E05C - code
-en Internal routine of the KERNAL ROM chip, 4 bytes, after POLYX ($E043). Writes FBUFPT ($0071). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 4 bajtów, za POLYX ($E043). Zapisuje FBUFPT ($0071). Przechodzi dalej do następnej procedury.
+en Sets the pointer FBUFPT ($0071/$0072) to the table of coefficients at A low / Y high and falls into the Horner routine at $E05D. It is the entry for a plain polynomial in FAC1, used by EXP.
+pl Ustawia wskaźnik FBUFPT ($0071/$0072) na tablicę współczynników pod adresem A młodszy / Y starszy i przechodzi w procedurę Hornera od $E05D. To wejście dla zwykłego wielomianu od FAC1, używane przez EXP.
 
 @ kernal E05D-E08C - code
-en Internal routine of the KERNAL ROM chip, 48 bytes, after POLYX ($E043). Calls MOV2F, FMULT, FADD. Reads FBUFPT ($0071), SGNFLG ($0067). Writes SGNFLG ($0067), FBUFPT ($0071). Works through the pointers FBUFPT ($0071). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 48 bajtów, za POLYX ($E043). Wywołuje MOV2F, FMULT, FADD. Czyta FBUFPT ($0071), SGNFLG ($0067). Zapisuje SGNFLG ($0067), FBUFPT ($0071). Pracuje przez wskaźniki FBUFPT ($0071). Wraca przez RTS.
+en The Horner loop. It stores FAC1 (x) in $005C, reads the count n from the table at FBUFPT, then repeats n times: multiply the running value by x and add the next coefficient. In: the table pointer in FBUFPT, x in FAC1. Out: the polynomial value in FAC1. The loop starts with the first coefficient as the running value.
+pl Pętla Hornera. Zapisuje FAC1 (x) w $005C, czyta liczbę n z tablicy pod FBUFPT, po czym powtarza n razy: pomnóż bieżącą wartość przez x i dodaj następny współczynnik. Wejście: wskaźnik tablicy w FBUFPT, x w FAC1. Wyjście: wartość wielomianu w FAC1. Pętla zaczyna od pierwszego współczynnika jako wartości bieżącej.
 
 @ kernal E08D-E096 RMULC data
-en The two constants of the RND generator: the multiplier and the addend, as floating point numbers.
-pl Dwie stałe generatora RND: mnożnik i składnik, jako liczby zmiennoprzecinkowe.
+en The two constants of the RND generator in packed form: the multiplier 11879546 ($98 $35 $44 $7A $00) and the addend 3.9276777E-8 ($68 $28 $B1 $46 $00).
+pl Dwie stałe generatora RND w postaci spakowanej: mnożnik 11879546 ($98 $35 $44 $7A $00) i składnik 3,9276777E-8 ($68 $28 $B1 $46 $00).
 
 @ kernal E097-E0F5 RND code
-en RND: a random number. A positive argument steps the generator, zero reads the CIA 1 timers, a negative one reseeds.
-pl RND: liczba losowa. Argument dodatni posuwa generator, zero czyta timery CIA 1, ujemny ustawia nowe ziarno.
+en RND: a random number from 0 up to but not including 1. The sign of the argument chooses the mode: a positive argument gives the next number of the sequence (the seed in $008B-$008F is multiplied by the first constant at $E08D, the second is added, the bytes are swapped and the exponent is forced into range); a negative argument uses FAC1 itself as the new seed; zero reads the two CIA 1 timers and the time-of-day tenths and seconds as the seed. The result is stored as the seed again.
+pl RND: liczba losowa od 0 do 1 bez jedynki. Znak argumentu wybiera tryb: argument dodatni daje następną liczbę ciągu (ziarno w $008B-$008F jest mnożone przez pierwszą stałą z $E08D, dodawana jest druga, bajty są zamieniane miejscami, a wykładnik wymuszany do zakresu); argument ujemny używa samego FAC1 jako nowego ziarna; zero czyta dwa zegary CIA 1 oraz dziesiąte części i sekundy zegara czasu dnia jako ziarno. Wynik jest znów zapisywany jako ziarno.
 
 @ kernal E0F6-E0F8 - code
-en Internal routine of the KERNAL ROM chip, 3 bytes, after RND ($E097). Jumps to $BBD4.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 3 bajtów, za RND ($E097). Skacze do $BBD4.
+en Stores FAC1, packed, at the address in X low / Y high: a jump to the store routine at $BBD4. RND ends with it for the seed; TAN calls it to save the sine.
+pl Zapisuje FAC1, w postaci spakowanej, pod adresem X młodszy / Y starszy: skok do procedury zapisu z $BBD4. Kończy nią RND dla ziarna; TAN woła ją, by zachować sinus.
 
 @ kernal E0F9-E10B BIOERR code
 en BASIC's handling of the error code that a KERNAL I/O call returned: it turns the code into a BASIC error.
@@ -108,36 +108,36 @@ en Internal routine of the KERNAL ROM chip, 13 bytes, after OCPARA ($E219). Call
 pl Procedura wewnętrzna układu ROM KERNAL-a, 13 bajtów, za OCPARA ($E219). Wywołuje FRMEVL, FRESTR. Czyta INDEX ($0022). Skacze do SETNAM.
 
 @ kernal E264-E26A COS code
-en COS: the cosine of FAC1 (it adds pi/2 and continues as SIN).
-pl COS: cosinus FAC1 (dodaje pi/2 i przechodzi do SIN).
+en COS: the cosine of FAC1 (in radians). It adds pi/2 from the constant at $E2E0 and falls into SIN, since the cosine is a sine shifted by a quarter turn.
+pl COS: cosinus FAC1 (w radianach). Dodaje pi/2 ze stałej z $E2E0 i przechodzi w SIN, bo cosinus to sinus przesunięty o ćwierć obrotu.
 
 @ kernal E26B-E29C SIN code
-en SIN: the sine of FAC1.
-pl SIN: sinus FAC1.
+en SIN: the sine of FAC1 (in radians). It divides the angle by two pi (constant $E2E5) and keeps the fraction of a full turn, subtracts 0.25 and uses the symmetries of the sine to bring the fraction into one quadrant, remembering the sign changes in $0012 (for TAN) and on the stack. Then POLYX evaluates the six-term series from the table at $E2EF. A very large angle loses its precision in the division.
+pl SIN: sinus FAC1 (w radianach). Dzieli kąt przez dwa pi (stała $E2E5) i zachowuje ułamek pełnego obrotu, odejmuje 0,25 i wykorzystuje symetrie sinusa, by sprowadzić ułamek do jednej ćwiartki, pamiętając zmiany znaku w $0012 (dla TAN) i na stosie. Potem POLYX liczy sześcioczłonowy szereg z tablicy od $E2EF. Bardzo duży kąt traci dokładność przy dzieleniu.
 
 @ kernal E29D-E2B3 - code
-en Internal routine of the KERNAL ROM chip, 23 bytes, after SIN ($E26B). Calls NEGOP, FADD. Jumps to POLYX.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 23 bajtów, za SIN ($E26B). Wywołuje NEGOP, FADD. Skacze do POLYX.
+en The end of SIN: after the quadrant is chosen, negates FAC1 where needed, adds 0.25 back (constant $E2EA), negates again by the saved sign and evaluates the series with POLYX and the table at $E2EF. TAN reaches it through $E2DC to get the cosine.
+pl Koniec SIN: gdy ćwiartka jest wybrana, neguje FAC1 tam, gdzie trzeba, dodaje z powrotem 0,25 (stała $E2EA), neguje ponownie według zachowanego znaku i liczy szereg przez POLYX z tablicą od $E2EF. TAN dochodzi tu przez $E2DC, by dostać cosinus.
 
 @ kernal E2B4-E2DB TAN code
-en TAN: the tangent of FAC1.
-pl TAN: tangens FAC1.
+en TAN: the tangent of FAC1 (in radians), computed as the sine divided by the cosine. It stores the argument at $0057, clears the sign flag $0012, calls SIN and saves the sine at $004E, reloads the argument, finishes the cosine through the end of SIN and divides with FDIVT.
+pl TAN: tangens FAC1 (w radianach), liczony jako sinus podzielony przez cosinus. Zachowuje argument w $0057, zeruje flagę znaku $0012, woła SIN i zachowuje sinus w $004E, wczytuje argument ponownie, kończy cosinus przez koniec SIN i dzieli przez FDIVT.
 
 @ kernal E2DC-E2DF - code
-en Internal routine of the KERNAL ROM chip, 4 bytes, after TAN ($E2B4). Jumps to $E29D.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 4 bajtów, za TAN ($E2B4). Skacze do $E29D.
+en Pushes A, the sign flag of TAN, and jumps into the end of SIN at $E29D, so that the cosine is finished as a sine with the sign taken from the stack.
+pl Odkłada A, flagę znaku TAN, na stos i skacze w koniec SIN w $E29D, żeby cosinus został dokończony jak sinus ze znakiem ze stosu.
 
 @ kernal E2E0-E30D PI2 data
-en Constants of the trigonometric functions: pi/2, 2 pi, 0.25 and the series coefficients of SIN.
-pl Stałe funkcji trygonometrycznych: pi/2, 2 pi, 0,25 i współczynniki szeregu SIN.
+en Constants of the trigonometric functions in packed form: pi/2 at $E2E0, two pi at $E2E5, 0.25 at $E2EA, then at $E2EF the series of SIN: a count byte (5) and six coefficients, the last of them two pi again.
+pl Stałe funkcji trygonometrycznych w postaci spakowanej: pi/2 pod $E2E0, dwa pi pod $E2E5, 0,25 pod $E2EA, potem pod $E2EF szereg SIN: bajt liczby (5) i sześć współczynników, ostatni to znów dwa pi.
 
 @ kernal E30E-E33D ATN code
-en ATN: the arc tangent of FAC1.
-pl ATN: arcus tangens FAC1.
+en ATN: the arc tangent of FAC1, in radians. It saves the sign and works with the absolute value; a value of one or more is replaced by its reciprocal (1 divided by it, from the constant one at $B9BC), then POLYX evaluates the series from the table at $E33E. For a reciprocal the result is subtracted from pi/2 and the original sign is put back.
+pl ATN: arcus tangens FAC1, w radianach. Zachowuje znak i pracuje na wartości bezwzględnej; wartość równa jeden lub większa jest zastępowana odwrotnością (1 podzielone przez nią, ze stałej jeden z $B9BC), potem POLYX liczy szereg z tablicy od $E33E. Dla odwrotności wynik jest odejmowany od pi/2, a pierwotny znak wraca na miejsce.
 
 @ kernal E33E-E37A ATNCON data
-en The coefficients of the ATN series.
-pl Współczynniki szeregu ATN.
+en The series of ATN: a count byte (11) and twelve five-byte coefficients for the polynomial code.
+pl Szereg ATN: bajt liczby (11) i dwanaście pięciobajtowych współczynników dla kodu wielomianów.
 
 @ kernal E37B-E385 - code
 en BASIC warm start (reached through the vector at $A002): reset the I/O channels, clear the stack and go to READY.
