@@ -359,7 +359,7 @@ Applicable tests: 340; covered: 340 (340 of 340); missing: 0.
 | `test_the_plugin_needs_few_highlight_slots` | not applicable | Untitled 3000 highlight slots |
 | `test_a_debug_session` | ported | `internal/ide/debug_test.go`, `internal/debugger/session_test.go` |
 | `test_stops_before_the_program_starts_are_ignored` | ported | `internal/debugger/session_test.go:TestAttachDiscardsStartupEvents` |
-| `test_kickassembler_cannot_debug` | differs by design | `internal/debuginfo/formats_test.go:TestKickDebugDump`. PageZero reads KickAssembler's debug dump (unverified against the real tool) |
+| `test_kickassembler_cannot_debug` | differs by design | `internal/debuginfo/formats_test.go:TestKickDebugDump`. PageZero reads KickAssembler's debug dump (verified against KickAssembler 5.25) |
 | `test_sprite_editor_round_trip` | ported | `internal/gfx/models_test.go:TestSpritePlugin`, `internal/ui/gfx_test.go` |
 | `test_build_disk` | ported now | `internal/build/disk_test.go:TestBuildDisk`. The built-in writer builds the programs of a `.d64` target and writes the image; the status line is `status_build_disk` |
 | `test_the_monitor_port` | ported | `internal/vice/session_test.go (freePort, TestLaunchAndStop)`. PageZero always takes a free port |

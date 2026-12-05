@@ -13,19 +13,16 @@ import (
 // assembly, which prog8c then assembles by running "64tass" from PATH. Java is
 // needed only for this language and only when prog8c is a jar.
 //
-// What is verified and what is assumed (from Prog8's sources on GitHub,
-// master, versions 11 and 12; prog8c itself was not run here):
-//
-//	verified in source   options -target, -out, -asmlist, -nosourcelines, -quiet;
-//	                     the 64tass command line prog8c uses; "; source: file:line"
-//	                     comments in the assembly (on by default, off with
-//	                     -nosourcelines); message prefixes "ERROR ", "WARN  ",
-//	                     "INFO  " followed by "<file URI or path>:<line>:<col>: text";
-//	                     errors go to stderr, warnings and infos to stdout
-//	assumed              the generated files are named <module>.asm and
-//	                     <module>.prg inside -out (module = the source file's
-//	                     name without ".p8"); the URI for a Windows path is
-//	                     file:///C:/dir/x.p8:line:col:
+// Verified by running prog8c 12.3.5 (Temurin 21, 64tass 1.60.3243; see
+// docs/c-compilers.md): the options -target, -out, -asmlist; the generated
+// files <module>.asm and <module>.prg (module = the source file's name
+// without ".p8") inside -out; "; source: <file>:<line>   <text>" comments in
+// the assembly, with the file relative to prog8c's working directory (hence
+// the source is passed by base name and prog8c runs in its folder) and
+// "library:/prog8lib/..." for the library; message prefixes "ERROR ", "WARN  ",
+// "INFO  " with colour codes and "file:///abs/x.p8:line:col: text"; errors on
+// stderr, warnings and infos on stdout. Still assumed: the URI for a Windows
+// path is file:///C:/dir/x.p8:line:col:
 
 // Prog8 is the identifier of the Prog8 toolchain (diagnostic tool names use
 // "prog8c" and "64tass").

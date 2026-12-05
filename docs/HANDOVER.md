@@ -82,7 +82,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     functions, mapped to lines by the debug files (the `-S` text is not
     parsed). Only cc65 was run for real
     (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`);
-    llvm-mos, oscar64 and prog8c are tested with fakes and synthetic fixtures
+    llvm-mos and oscar64 are tested with fakes and synthetic fixtures (prog8c: also run for real)
     (`internal/preview/testdata/README.md`). It shares the gutter's live cap
     (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
     view" over it;
@@ -209,9 +209,11 @@ The owner decided to keep measuring the lifetime peak.
 
   `go test -race -p 1 ./...` passes on `f3-gate`.
 - **Not verified with real tools:**
-  - oscar64, llvm-mos and prog8c (not installed): their formats come from
-    their sources and docs, see `docs/c-compilers.md` and the Prog8 notes in
-    `internal/toolchain/prog8.go`;
+  - oscar64 and llvm-mos (not installed): their formats come from their
+    sources and docs, see `docs/c-compilers.md`. KickAssembler 5.25 and
+    prog8c 12.3.5 were run for real (build, debug files, messages, preview,
+    breakpoints in x64sc), see "Verified with the Java tools" there; only
+    the Windows path shapes and KickAssembler warnings are unverified;
   - the Windows and Linux runtime behaviour: only cross-vetted, and the
     installers were never run;
   - real keyboard and mouse input in the window: tests drive Gio headless.
@@ -230,7 +232,6 @@ The owner decided to keep measuring the lifetime peak.
 - **Other follow-ups:**
   - breakpoints live only in memory, they are not saved;
   - DASM has no debuginfo loader;
-  - the KickAssembler formats are unverified;
   - the PETSCII glyph table is approximate;
   - the Gio macOS scale bug note has not been filed upstream;
   - real-window visual checks of the debugger and the graphics editors have

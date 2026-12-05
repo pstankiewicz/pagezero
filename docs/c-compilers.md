@@ -84,6 +84,66 @@ a C line resolves to the code of that line.
   (`DW_OP_fbreg`) or a fixed address (`DW_OP_addr`) is decoded; other
   location expressions leave the local without a position.
 
+## Verified with the Java tools (KickAssembler and Prog8)
+
+Run for real on macOS arm64 with Temurin 21.0.13.1, **KickAssembler 5.25**
+(theweb.dk), **prog8c 12.3.5** (github.com/irmen/prog8 release `v12.3.5`) and
+64tass 1.60.3243. Opt-in tests (the jars are never committed):
+
+```sh
+export JAVA_HOME=/path/to/jdk PAGEZERO_KICKASS_JAR=/path/KickAss.jar PAGEZERO_PROG8C=/path/prog8c-12.3.5-all.jar
+go test ./internal/build -run RealJava -v                                   # build, debug info, messages
+PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run TestRealProg8 -v   # the 6502 rows of a .p8 buffer
+PAGEZERO_VICE_TESTS=1 go test ./internal/ide -run RealDebugJava -v          # breakpoint and step in x64sc
+```
+
+KickAssembler:
+
+- With an absolute `-o` and `-odir` set to the same folder the program is
+  written to `-o`, the debug dump next to it as `<program stem>.dbg`, and the
+  VICE symbols as `<first source stem>.vs` in `-odir`. A relative `-o` leaves
+  files in the working directory; the plan used to assume the dump was named
+  after the source.
+- The dump (`-debugdump`) has `<Sources values=...>` (the first entry is the
+  virtual `KickAss.jar:/include/autoinclude.asm`, dropped), one `<Segment
+  name="Default">` holding `<Block name="Basic|Code|Data|...">` rows
+  `$start,$end,file,line1,col1,line2,col2` (end inclusive, 1-based), and
+  `<Labels>`, `<Breakpoints>`, `<Watchpoints>` sections. Each block is a
+  segment in PageZero. File names are canonical paths (`/private/var/...` for
+  `/var/...` on macOS); the debug resolver accepts the real project folder
+  too.
+- `-vicesymbols` writes `al C:818 .loop` (hex without leading zeros).
+- Messages go to stdout. One error: a block `Error: text` / `at line N, column
+  M in <file relative to the main source's folder>`. Several errors: first
+  `Got N errors and M warnings while executing:` and up to five lines `
+  (<absolute file> L:C) Error: text`, then `...`, then the block of the first
+  error. Errors without a position exist (`Inputfile ... doesn't exist`,
+  segment overlap). Real warnings were not seen in 5.25 (`.warning` is not a
+  directive there), so the `Warning:` shapes remain a guess.
+- Fixtures: `internal/toolchain/testdata/kick_real_*.out`,
+  `internal/debuginfo/testdata/real/kick*`.
+
+Prog8:
+
+- `-target c64 -out <dir> -asmlist` writes `<module>.asm`, `<module>.prg`,
+  `<module>.list` and `<module>.vice-mon-list` into `<dir>`, as assumed.
+  prog8c runs 64tass from `PATH` itself.
+- Messages: `ERROR`/`WARN `/`INFO ` + colour codes + `file:///abs/x.p8:L:C:
+  text`; errors on stderr, warnings and infos on stdout, ending with
+  `There are N errors, ...`. As assumed.
+- The `; source: <file>:<line>   <text>` comments are as assumed, with two
+  corrections: the path is relative to prog8c's working directory when the
+  source is below it (and `../..` from the real directory when it is reached
+  through a symbolic link, so PageZero now passes the source by base name and
+  runs prog8c in its folder), and library code is named
+  `library:/prog8lib/c64/syslib.p8` (ignored).
+- Fixtures: `internal/debuginfo/testdata/prog8_real/` (assembly, the listing
+  with line numbers, labels, program) and the message test in
+  `internal/toolchain/prog8_real_test.go`.
+- Line mapping was checked against the program bytes, the preview rows
+  (`LDA #$05`, `STA $d020` for `@($d020) = 5`) and a breakpoint plus step in
+  x64sc.
+
 The build path of llvm-mos and oscar64 (command lines, artifacts, message
 mapping, debug loading) is tested with the test binary standing in for the
 compiler (`internal/build/fakec_test.go`).
