@@ -2,9 +2,9 @@
 
 Foundation of the SID work (spec, "Music and SID"): parse `.sid` files, run
 the tune on a built-in 6502 and C64 model, make the sound with reSIDfp and send
-it to the audio output. No user interface yet. Nothing here is loaded or started
-at startup: a chip, an engine, a player or an audio device exists only after the
-caller makes one.
+it to the audio output. Nothing here is loaded or started at startup: a chip, an
+engine, a player or an audio device exists only after the caller makes one. The
+user interface (the SID panel) is described at the end, "User interface".
 
 ## Packages
 
@@ -323,4 +323,118 @@ thread, no hardware) or a fake `Output`. The real output is played only by
   (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the
   paddles.
-- The player panel, the HVSC browser (Songlengths, STIL), the SFX editor.
+- The SFX editor, music in the project and music debugging (another branch).
+- Drag and drop of files onto the window: Gio 0.10 has no event for it, so
+  tunes are opened through File > Open, the explorer, the recent list, the
+  command palette (quick open) and the HVSC browser.
+
+## User interface
+
+The SID panel is a panel under the editor (View > SID, `sid.toggle`), with three
+tabs: the player, the HVSC browser and the keyboard. It lives in
+`internal/ui/sid_*.go`; the logic that needs no window is in `internal/sidplay`
+(`Session`, `Keyboard`), `internal/hvsc` (index, search, STIL, Songlengths) and
+`internal/sidregs` (register decoding, note names, note tables, piano layout);
+`sid.Player.WriteSID`, `sid.SilentTune`, `sid.ModelsFor` and `sid.IsPAL` are the
+small additions to the engine for them.
+
+**Cost when unused.** `sidUI` is zero values until a tune is opened or a tab is
+shown: no session, chip, engine, audio device, goroutine, timer or frame request.
+Startup, RAM and idle CPU are those of the window without it (bench). While a
+tune plays the panel asks for a frame 30 times a second when it is shown and once
+a second when it is hidden (to notice the end of the song); stopped, it asks for
+none. Stop closes the audio output and drops the engine, so a stopped player holds
+no chip. Hiding the panel does not stop a tune; it does stop the keyboard and let
+go of the HVSC index.
+
+**Player tab.** File > Open, the explorer and the recent list open a `.sid` or
+`.mus` here (a MUS file takes a `.str` file of the same name beside it as its
+second, stereo file) and start it. The header shows title, author, released,
+format and version, SID model per chip (with the override), clock, number of SIDs
+and their addresses, songs, speed, load, init and play addresses, the BASIC, MUS
+and PlaySID flags, the warnings of the parser and a warning when the file needs
+an FM OPL chip (not emulated). Controls: play and pause, stop, previous and next
+song (a song that ends goes on to the next one when Next is on, else the player
+stops), a seek bar (click, drag, Left and Right: 5 s, with Shift 30 s; a seek runs
+the song silently from the start, so a late position takes time), a loop of a
+fragment (A and B take the position now, Loop turns it on; with no fragment it
+loops the whole song), the clock (Auto, PAL, NTSC) and the SID model (Auto, 6581,
+8580) for every chip (a change restarts the player at the same place), the chip
+shown (`<` and `>`), a mute button for each of its three voices, its panning (L, C,
+R, or the tune's own) and Mono (every chip into both channels). The length of the
+song is the table of a version 5 file, else the entry of Songlengths.md5 when the
+HVSC folder is set (looked up by the MD5 of the file, and by the older "classic"
+hash of the data, addresses, song count and speeds; neither was checked against a
+real database here, see below), else unknown (the song then does not end). The
+registers of the shown chip are decoded: frequency with the note name, cents and
+Hz, pulse width, waveform, gate, sync, ring and test, ADSR with the envelope times,
+filter cutoff, resonance, routing and mode, volume, OSC3 and ENV3, and the 25
+registers in hex. The oscilloscope shows the three voices of the shown chip, one
+scale for all, before the filter and the volume, for the last frame the player
+ran (20 ms). The scope tap is on only while the panel is shown on this tab with
+this chip on screen and a tune plays (`Session.SetScope`). When the right part is
+too narrow for the registers and the scope together (under about 75 characters
+beyond the left column) a button switches between them.
+
+**HVSC tab.** The folder is the user setting `[sid] hvsc_path` (settings file
+only; a project cannot name it). The button "Choose folder" writes it with the
+system dialog. With no folder the tab explains how to set it; nothing is
+downloaded. The folder may be the one with `DOCUMENTS` and `MUSICIANS`, or its
+parent (the archive unpacks to `C64Music`). The first time the tab is shown a
+worker indexes the tree (`hvsc.Load`: `.sid` and `.mus` files, the title, author
+and released text from each header; symbolic links are not followed; capped at
+300000 tunes, 24 levels and 200000 folders; cancelled when the panel is hidden or
+the folder changes) and the index is cached in the user cache folder
+(`hvsc-<hash of the folder>.idx`), valid while the modification time of every
+folder of the collection is what it was. The cache is read as untrusted data.
+Search is one linear pass: every word of the query must be in the path, title,
+author or released text, ignoring case and diacritics (Latin-1 and Latin
+Extended-A letters, so "Lukasz" finds "Łukasz"). The list shows up to 5000
+matches. Enter or a double click plays; the detail shows the title, author,
+released, the song lengths from Songlengths.md5 and the STIL comments (a
+subtune's marked `#n`). STIL.txt and Songlengths.md5 (`DOCUMENTS/`) are read in a
+second worker the first time a tune is opened or the tab is shown; both parsers
+are one pass, skip what they do not understand and are capped (lines 4 KiB, 64 MiB
+per file, 200000 STIL entries and 500000 lengths) and fuzzed. Hiding the panel
+lets go of the index and the STIL; the lengths stay.
+
+**Keyboard tab.** The keys Z S X D C V G B H N J M , L . ; / (lower row, with the
+row above them for the sharps) and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P (an octave
+higher) play notes; Up and Down change the octave (C-0 to C-6 for the lower
+row's C). The frequency comes from the PAL or NTSC table of the chip's clock
+(`sidregs.FreqFor`; A-4 is 440 Hz). Three voices play, taking a free voice
+first, else the oldest. The sound is set on the screen: waveform bits and ring
+and sync, pulse width, the four envelope values, the filter (routing of the three
+voices, LP, BP, HP, cutoff, resonance) and the volume; these are written to
+registers `$D400-$D418` of a silent tune on a live engine (`Player.WriteSID`,
+applied between frames), and the registers as the engine has them and the last
+writes are shown. The engine and the audio start with the first key (a tune that
+plays in the player is stopped), pause 3 seconds after the last key is let go
+(the next key resumes), and stop when the tab is left, the panel is hidden or the
+window loses the keys. PAL or NTSC and 6581 or 8580 restart the engine.
+
+**Keyboard access.** The panel takes the keys when it is focused (View > SID,
+a click, or opening a tune). Tab and Shift+Tab move over every control (tabs,
+buttons, bars, the list), Space or Enter activates, Left and Right change a bar,
+Up and Down move in the list, Escape hides the panel and gives the keys back to the
+editor. In the HVSC search field Escape and the arrow keys leave the field. The
+commands `sid.toggle`, `sid.playPause`, `sid.stop`, `sid.hvsc` and `sid.keyboard`
+are in the palette and the View > SID menu and can be given keys in `keymap.toml`.
+
+**Tests.** `internal/ui/sid_test.go` drives the panel headless with a fake audio
+output and synthetic tunes (the HVSC tests build a fake tree and its documents;
+no real tune or HVSC file is in the repository): nothing at startup, throttling,
+real mouse clicks and keyboard focus, scope only for the chip on screen,
+the keyboard tab, the HVSC index with its cache, cancellation, search and
+playback, and the missing folder. `internal/hvsc` tests the index, the cache
+(also cut and corrupted files), the search, the caps and the two parsers, with
+Go fuzz tests (`go test -fuzz FuzzParseSTIL ./internal/hvsc`, also
+`FuzzParseSonglengths`, `FuzzParseLength`, `FuzzFoldAndSearch`). Screenshots of
+every tab with synthetic data: `PZ_SHOTS=<dir> go test -run TestSIDScreenshots
+./internal/ui`.
+
+**Not verified.** The MD5 key of Songlengths.md5 (whole file or the classic
+hash) and the exact layout of STIL.txt are written from the published
+descriptions; no real HVSC copy was available, so both were tested only with
+data made by the tests. The classic hash follows libsidplayfp's `createMD5`
+as remembered, with 60 for a CIA speed byte.

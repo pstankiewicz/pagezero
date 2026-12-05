@@ -175,7 +175,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     - real KickAssembler 5.25 and prog8c 12.3.5 (build, debug files,
       messages, preview, breakpoints in x64sc), see "Verified with the Java
       tools" in `docs/c-compilers.md`;
-    - SID foundation, no user interface yet (`third_party/` with libresidfp
+    - SID foundation (`third_party/` with libresidfp
       1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
       `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
       `Player`, `internal/audio`). Not done there: the PlaySID `$34` I/O
@@ -187,8 +187,13 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
       same mechanism.
   - In progress, not merged here: `f4-sid-engine2` (SID engine work) and
     `f4-profiler` (profiler).
-  - Not started: the SID user interface (player panel, per-voice
-    oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,
+  - SID user interface (branch `f4-sid-ui`, from `f4-integration` plus
+    `f4-sid-engine2`): the SID panel with the player (header, subtunes, seek,
+    A-B loop, PAL/NTSC and model override, per-chip panning and mutes, decoded
+    registers, per-voice scope), the HVSC browser (lazy cached index, search,
+    STIL, Songlengths; folder in `[sid] hvsc_path`) and the SID keyboard; see
+    "User interface" in `docs/sid.md`;
+  - Not started: the SFX editor, trackers,
     music in the project and music debugging, the raster timeline, and the
     memory-cell documentation of the spec (built-in documentation of all
     65536 addresses with the `$01` configurations and register bits, in an
