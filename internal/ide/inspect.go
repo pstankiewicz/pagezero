@@ -396,12 +396,7 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 	if f, ok := d.info.FunctionAt(snap.Regs.PC); ok {
 		locals := d.info.LocalsOf(f.Name)
 		bases := d.frameBases(ctx, locals)
-		// The line the function starts on holds its prologue: the frame register
-		// is the caller's there. llvm-mos stores the arguments into their stack
-		// slots in the code of the first body line (checked: a 4-byte argument is
-		// written byte by byte after the line table's prologue_end), so a
-		// parameter read there can be half written.
-		inPrologue, inFirstLine := d.prologueLines(f, snap.Regs.PC)
+		frame := d.frameReadiness(ctx, f, locals)
 		callsKnown, calls := false, true
 		params := d.paramPlaces(ctx, f, locals, snap.Regs.PC)
 		for i, l := range locals {
@@ -410,7 +405,7 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 				if len(rows) >= debugger.MaxVariables {
 					break
 				}
-				hide := inPrologue || inFirstLine && l.Class == "param"
+				hide := !frame.ready(l, snap.Regs.PC)
 				if !callsKnown {
 					callsKnown, calls = true, d.functionCalls(ctx, f)
 				}
@@ -435,8 +430,14 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 			case l.HasAddr:
 				add(l.Name, f.Name, l.Addr, l.Size, true)
 			case l.HasOffset && l.HasFrameReg:
-				if inPrologue || inFirstLine && l.Class == "param" {
-					break // the frame register is not set up, or the argument not stored yet
+				if !frame.ready(l, snap.Regs.PC) {
+					// the frame register is not set up, or the argument not stored
+					// into its slot yet
+					if len(rows) < debugger.MaxVariables {
+						rows = append(rows, CVarRow{Name: l.Name, Func: f.Name, Local: true, Unavailable: true, Gone: true})
+						sizes = append(sizes, 0)
+					}
+					break
 				}
 				if base, ok := bases[l.FrameReg]; ok {
 					add(l.Name, f.Name, uint16(int(base)+l.Offset), l.Size, true)
@@ -509,37 +510,75 @@ func (d *Debug) paramPlaces(ctx context.Context, f debuginfo.Function, locals []
 	return out
 }
 
-// maxPrologueScan is how many addresses of a function are looked at to find
-// its first body line.
-const maxPrologueScan = 2048
+// frameState says from which address on the frame-relative variables of a
+// function can be read.
+type frameState struct {
+	known      bool
+	locals     uint16 // the frame register is set up from here on
+	params     uint16 // and the arguments are stored in their slots from here on
+	paramsKnow bool   // the stores of all arguments were found
+}
 
-// prologueLines says whether pc is on the line a function starts on (its
-// prologue), and whether it is on the first line after that (the first
-// statement).
-func (d *Debug) prologueLines(f debuginfo.Function, pc uint16) (prologue, first bool) {
-	decl, ok := d.info.LineAt(f.Start)
-	if !ok {
-		return false, false
+// ready reports whether a frame-relative local can be read at pc.
+func (f frameState) ready(l debuginfo.Local, pc uint16) bool {
+	if !f.known || !(l.HasFrameReg) {
+		return false
 	}
-	cur, ok := d.info.LineAt(pc)
-	if !ok || cur.File != decl.File {
-		return false, false
+	if l.Class == "param" {
+		return f.paramsKnow && pc >= f.params
 	}
-	if cur.Line == decl.Line {
-		return true, false
+	return pc >= f.locals
+}
+
+// frameReadiness reads the code of a function whose locals are relative to a
+// frame register in zero page (llvm-mos at -O0) and finds when its prologue
+// is done: the last write of the register before the first branch or call, and
+// the stores through a zero-page pointer that write the arguments into their
+// slots (as many bytes of stores as the parameters have bytes: checked on
+// real code, where a 4-byte argument is written byte by byte after the line
+// table's prologue_end). Before those addresses the slots hold the caller's
+// data, so nothing is shown from them.
+func (d *Debug) frameReadiness(ctx context.Context, f debuginfo.Function, locals []debuginfo.Local) frameState {
+	var reg uint16
+	haveReg := false
+	nbytes := 0
+	for _, l := range locals {
+		if l.HasFrameReg && (l.HasOffset || l.Loc.UsesFrame()) {
+			reg, haveReg = l.FrameReg, true
+			if l.Class == "param" {
+				nbytes += max(l.Size, 1)
+			}
+		}
+	}
+	if !haveReg || reg >= 0xFF {
+		return frameState{}
 	}
 	end := int(f.End)
 	if f.End == 0 {
 		end = 0x10000
 	}
-	for a := int(f.Start) + 1; a < end && a < int(f.Start)+maxPrologueScan; a++ {
-		l, ok := d.info.LineAt(uint16(a))
-		if !ok || l.File != decl.File || l.Line == decl.Line {
-			continue
-		}
-		return false, l.Line == cur.Line
+	n := min(end-int(f.Start), maxCodeScan)
+	if n <= 0 {
+		return frameState{}
 	}
-	return false, false
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, f.Start, n)
+	if err != nil || len(mv.Data) == 0 {
+		return frameState{}
+	}
+	facts := analyzeCode(mv.Data, f.Start)
+	st := frameState{known: true, locals: max(facts.writeEnd[reg], facts.writeEnd[reg+1]), paramsKnow: true}
+	if st.locals == 0 {
+		return frameState{} // no write of the frame register found: nothing is proved
+	}
+	st.params = st.locals
+	if nbytes > 0 {
+		if len(facts.indStores) < nbytes {
+			st.paramsKnow = false
+		} else {
+			st.params = max(st.params, facts.indStores[nbytes-1])
+		}
+	}
+	return st
 }
 
 // frameBases reads the frame registers (16-bit values in zero page) the

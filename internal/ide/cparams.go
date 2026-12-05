@@ -47,6 +47,15 @@ type codeFacts struct {
 	calls   bool            // a JSR (or a JMP out of the function) is in it
 	reg     [3]firstTouch   // A, X, Y until the first branch or call
 	unsure  bool            // the scan met data or stopped early
+	// writeEnd is, for each zero-page cell, the address after the first
+	// instruction that writes it, if that is before the first branch, call or
+	// return (0 when none does): where a prologue has set a register up (the
+	// epilogue writes it again).
+	writeEnd [256]uint16
+	// indStores are the addresses after each store through a zero-page pointer
+	// (STA, STX or STY (zp),Y) before the first branch, call or return, in
+	// order: llvm-mos writes the arguments into their stack slots this way.
+	indStores []uint16
 }
 
 const (
@@ -149,12 +158,18 @@ func analyzeCode(code []byte, start uint16) codeFacts {
 				f.cell[c] = touchRead
 			}
 			if wr {
+				if regOpen && f.writeEnd[c] == 0 {
+					f.writeEnd[c] = in.Addr + uint16(in.Size)
+				}
 				if f.cell[c] == touchNone {
 					f.cell[c] = touchWrite
 				}
 				f.written[c] = true
 			}
 		} else if strings.HasPrefix(operand, "(") && in.HasTarget && in.Target < 0x100 {
+			if regOpen && (mn == "STA" || mn == "STX" || mn == "STY") && strings.HasSuffix(operand, "),Y") && len(f.indStores) < 64 {
+				f.indStores = append(f.indStores, in.Addr+uint16(in.Size))
+			}
 			// a pointer in zero page: its two cells are read
 			for c := in.Target; c <= in.Target+1 && c < 0x100; c++ {
 				if f.cell[c] == touchNone {

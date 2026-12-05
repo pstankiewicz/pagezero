@@ -188,10 +188,16 @@ Facts to know:
   Real findings that shaped the rules: a register value in a function that calls
   anything is only right at the first instruction (the lists keep a value in Y
   or in RC4 across a call that clobbers it), and a single whole-function register
-  location likewise; the first line of a `-O0` function is hidden because the
-  arguments are stored by its code (a 4-byte one byte by byte, after the line
-  table's `prologue_end`); the location lists do not say when that spill is
-  done. The DWARF size of a pointer is the unit's address size (4), the 6502's
+  location likewise. At `-O0` the arguments are stored into their stack slots
+  by the function's own code, a 4-byte one byte by byte after the line table's
+  `prologue_end`, and the location lists do not say when that is done. So the
+  code is read (`Debug.frameReadiness`): the frame register (`RS0`) is set up
+  after its first write, and the arguments are in their slots after as many
+  `STA (zp),Y` stores as the parameters have bytes, counted from the start up
+  to the first branch, call or return. A frame-relative local is shown from the
+  first address, a parameter from the second; before that, or when the stores
+  cannot be counted (a struct argument stored after a branch), the row says
+  "not available". The DWARF size of a pointer is the unit's address size (4), the 6502's
   is 2: pointers are sized 2. Checked by `TestRealParamsLLVMMOS` (constant and
   volatile-read arguments, `-O0`, `-O2`, `-O3`): no wrong value; at `-O2`/`-O3`
   the constants all show and the register values show in functions that do not
