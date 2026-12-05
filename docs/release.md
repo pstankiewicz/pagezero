@@ -77,7 +77,9 @@ verify`, and the budget bench from inside the bundle
 dist/release/<v>/verify/bench-macos-<arch>.json`; switch off with
 `-mac-bench=false`). A bench over budget is reported but does not fail the
 build: the numbers are noisy on a busy machine, and the universal binary is
-about 24 MB against a 25 MB budget meant for one slice.
+about 29.6 MB (two slices of 14 to 15 MB, with the SID core) against a 25 MB
+budget meant for one slice. The bench needs an active display: with the
+screen asleep or locked the app waits for one and the bench times out.
 
 ### Windows
 
@@ -144,13 +146,12 @@ stack like the other packages. The oldest supported system is Debian 12
 
 | | Verified by the tool or its tests | Not verified |
 | --- | --- | --- |
-| macOS | build of both slices, codesign, lipo, `-version` (both slices), DMG checksum, budget bench from the bundle | launching the GUI after the DMG is mounted from a quarantined download; Developer ID signing and notarization (no identity) |
-| Windows | builds for both architectures, resource section parsed back from a linked exe (icons, version strings), zip contents, generated NSIS script text | running the exe or the installer (no Windows here); compiling the NSIS script and signing (`makensis`, `osslsigncode` not installed) |
-| Linux | nothing yet on a machine without a running Docker daemon: the script is checked with `sh -n` only | everything else: image build, `go test`, tarball, `.deb` (`dpkg-deb --info`), `dpkg-shlibdeps` result, AppImage |
+| macOS | build of both slices with cgo (C and C++), codesign, lipo, `-version` (both slices), DMG checksum, budget bench from the bundle | launching the GUI after the DMG is mounted from a quarantined download; Developer ID signing and notarization (no identity) |
+| Windows | build of both architectures with cgo in the llvm-mingw container (PE headers, `.rsrc` section present, imports only `KERNEL32` and the UCRT `api-ms-win-crt-*` DLLs), `go vet ./...` with the cross compilers, zip contents and checksums, generated NSIS script text, installers built by `makensis` | running the exe or the installer, the audio output on Windows (no Windows here); signing (`osslsigncode` not installed) |
+| Linux | image builds, `go test ./...` in the arm64 container (the SID and audio tests included, on the null audio backend), tarball and `.deb` for both architectures (`dpkg-shlibdeps` adds `libstdc++6`), checksums; the SID golden hashes are the same on arm64 and amd64 | the AppImage (no `appimagetool` supplied); a real sound output on Linux; running on a desktop |
 
-On the last run on the development Mac the Docker daemon was not running, so
-the Linux part was skipped. Run `go run ./tools/release -os linux` with
-Docker Desktop started and fix what the first real run shows.
+Last full run: macOS, Windows and Linux (arm64 and amd64) all built from the
+`f4-sid-core` branch on an Apple-silicon Mac with Docker Desktop.
 
 ## Publishing a release
 
