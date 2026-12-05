@@ -196,7 +196,7 @@ func (p *basicProv) keywordMarkdown(d *basic.Dialect, token int, written string)
 	if !strings.EqualFold(written, kw.Text) {
 		md += p.env.TF("lang_hover_keyword_written", map[string]any{"Word": written})
 	}
-	if d := basic.Describe(kw.Text); d != "" {
+	if d := p.v2Help(kw.Text); d != "" {
 		md += "\n\n" + d
 	}
 	return md
@@ -424,7 +424,7 @@ func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
 		if kw.Text[0] < 'a' || kw.Text[0] > 'z' {
 			continue
 		}
-		items = append(items, Item{Label: kw.Text, Detail: "$" + hex2(int(kw.Token)) + "  " + basic.Describe(kw.Text), Insert: kw.Text})
+		items = append(items, Item{Label: kw.Text, Detail: "$" + hex2(int(kw.Token)) + "  " + p.v2Help(kw.Text), Insert: kw.Text})
 	}
 	if p.sbas {
 		for _, w := range []string{"do", "loop", "while", "wend", "until", "exit do", "else", "elseif", "end if", "const", "sub", "end sub", "call", "include"} {
@@ -644,6 +644,21 @@ func (p *basicProv) wordHelp(word string) string {
 	id := "basic_kw_" + strings.NewReplacer(" ", "_", "(", "_paren", "!", "_bang").Replace(word)
 	h := p.env.TF(id, nil)
 	if h == id { // no message
+		return ""
+	}
+	return h
+}
+
+// v2Help is the help text of a BASIC V2 keyword, in the window's language;
+// "" when there is none.
+func (p *basicProv) v2Help(word string) string {
+	slug := map[string]string{"+": "plus", "-": "minus", "*": "star", "/": "slash", "^": "caret", ">": "gt", "=": "eq", "<": "lt"}[word]
+	if slug == "" {
+		slug = strings.NewReplacer("#", "_hash", "$", "_dollar", "(", "_paren").Replace(word)
+	}
+	id := "basic_v2_" + slug
+	h := p.env.TF(id, nil)
+	if h == id {
 		return ""
 	}
 	return h

@@ -85,3 +85,29 @@ func TestDialectWordsHaveHelp(t *testing.T) {
 		}
 	}
 }
+
+// Every BASIC V2 keyword has its help in both languages.
+func TestV2WordsHaveHelp(t *testing.T) {
+	for _, tag := range []string{"en", "pl"} {
+		l, err := i18n.New(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &basicProv{env: Env{Tr: l.TF}}
+		for _, k := range basic.Keywords {
+			if p.v2Help(k.Text) == "" {
+				t.Errorf("%s: no help for %q", tag, k.Text)
+			}
+			if tag == "en" && p.v2Help(k.Text) != basic.Describe(k.Text) {
+				t.Errorf("the English help of %q differs from basic.Describe", k.Text)
+			}
+		}
+	}
+}
+
+func TestV2HelpPolishAndEnglish(t *testing.T) {
+	b := buf(bas)
+	contains(t, hoverOf(t, For("basic", Env{}), b, at(bas, "poke", 0)), "writes a byte")
+	l, _ := i18n.New("pl")
+	contains(t, hoverOf(t, For("basic", Env{Tr: l.TF}), buf(bas), at(bas, "poke", 0)), "zapisuje bajt")
+}

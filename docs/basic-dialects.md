@@ -82,7 +82,13 @@ and `_bang`). Lint adds `keyword-in-name` for dialect words inside names
 (`TESTER` is `TEST ER`), and in a BASIC V2 program a warning `dialect-word`
 for a Simons' BASIC or TSB word used as a command (`HIRES 0,1`).
 
-The help texts are written from these sources (fetched for reading only, nothing
+The help of the BASIC V2 keywords is localized the same way (messages
+`basic_v2_<keyword>`, with `input#`, `str$`, `tab(` and the operators spelled
+`input_hash`, `str_dollar`, `tab_paren`, `plus` ...); `basic.Describe` keeps the English
+text, and a test checks that the two agree. The control code help is still
+English only.
+
+The help texts of the dialect words are written from these sources (fetched for reading only, nothing
 is copied into the repository beyond short paraphrases of what each word does):
 
 - Commodore, *Simons' BASIC User Guide* (the manual of the cartridge), as on

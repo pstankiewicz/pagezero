@@ -103,8 +103,8 @@ func TestMessagesUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range diff(base, used) {
-		if strings.HasPrefix(id, "basic_kw_") {
-			continue // looked up by the word of a BASIC dialect (langedit); langedit's tests check each word
+		if strings.HasPrefix(id, "basic_kw_") || strings.HasPrefix(id, "basic_v2_") {
+			continue // looked up by the keyword (langedit); langedit's tests check each word
 		}
 		t.Errorf("message %q is never used", id)
 	}
