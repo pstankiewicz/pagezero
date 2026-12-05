@@ -317,6 +317,22 @@ func dwarfSize(d *dwarf.Data, e *dwarf.Entry) (size int) {
 	if err != nil || t == nil {
 		return 0
 	}
+	// The unit header says the address size is 4 (llvm-mos), so Go sizes a
+	// pointer at 4 bytes; the 6502 has 2-byte pointers. Look through typedefs
+	// and qualifiers (const, volatile) to the pointer.
+	for u := t; u != nil; {
+		switch x := u.(type) {
+		case *dwarf.TypedefType:
+			u = x.Type
+			continue
+		case *dwarf.QualType:
+			u = x.Type
+			continue
+		case *dwarf.PtrType:
+			return 2
+		}
+		break
+	}
 	if s := t.Size(); s > 0 && s <= 0x10000 {
 		return int(s)
 	}

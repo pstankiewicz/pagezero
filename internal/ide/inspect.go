@@ -391,14 +391,12 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 	if f, ok := d.info.FunctionAt(snap.Regs.PC); ok {
 		locals := d.info.LocalsOf(f.Name)
 		bases := d.frameBases(ctx, locals)
-		// Before the first line of the body has run (the line the function starts
-		// on holds its prologue) the frame register is the caller's.
-		inPrologue := false
-		if a, ok1 := d.info.LineAt(f.Start); ok1 {
-			if b, ok2 := d.info.LineAt(snap.Regs.PC); ok2 && a.File == b.File && a.Line == b.Line {
-				inPrologue = true
-			}
-		}
+		// The line the function starts on holds its prologue: the frame register
+		// is the caller's there. llvm-mos stores the arguments into their stack
+		// slots in the code of the first body line (checked: a 4-byte argument is
+		// written byte by byte after the line table's prologue_end), so a
+		// parameter read there can be half written.
+		inPrologue, inFirstLine := d.prologueLines(f, snap.Regs.PC)
 		params := d.paramPlaces(ctx, f, locals, snap.Regs.PC)
 		for i, l := range locals {
 			switch {
@@ -422,8 +420,8 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 			case l.HasAddr:
 				add(l.Name, f.Name, l.Addr, l.Size, true)
 			case l.HasOffset && l.HasFrameReg:
-				if inPrologue {
-					break // the frame register is not set up yet
+				if inPrologue || inFirstLine && l.Class == "param" {
+					break // the frame register is not set up, or the argument not stored yet
 				}
 				if base, ok := bases[l.FrameReg]; ok {
 					add(l.Name, f.Name, uint16(int(base)+l.Offset), l.Size, true)
@@ -494,6 +492,39 @@ func (d *Debug) paramPlaces(ctx context.Context, f debuginfo.Function, locals []
 		out[idx[k]] = shown
 	}
 	return out
+}
+
+// maxPrologueScan is how many addresses of a function are looked at to find
+// its first body line.
+const maxPrologueScan = 2048
+
+// prologueLines says whether pc is on the line a function starts on (its
+// prologue), and whether it is on the first line after that (the first
+// statement).
+func (d *Debug) prologueLines(f debuginfo.Function, pc uint16) (prologue, first bool) {
+	decl, ok := d.info.LineAt(f.Start)
+	if !ok {
+		return false, false
+	}
+	cur, ok := d.info.LineAt(pc)
+	if !ok || cur.File != decl.File {
+		return false, false
+	}
+	if cur.Line == decl.Line {
+		return true, false
+	}
+	end := int(f.End)
+	if f.End == 0 {
+		end = 0x10000
+	}
+	for a := int(f.Start) + 1; a < end && a < int(f.Start)+maxPrologueScan; a++ {
+		l, ok := d.info.LineAt(uint16(a))
+		if !ok || l.File != decl.File || l.Line == decl.Line {
+			continue
+		}
+		return false, l.Line == cur.Line
+	}
+	return false, false
 }
 
 // frameBases reads the frame registers (16-bit values in zero page) the

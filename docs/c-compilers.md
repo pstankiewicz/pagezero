@@ -144,21 +144,40 @@ Facts to know:
   zero-page pair `__rc0`/`__rc1` (`$02/$03`; the address is taken from the ELF
   symbol `__rc0`). The loader records it as `Local.FrameReg`, and the variables
   pane reads the register at the stop and shows the local at `RS0 + offset`
-  (`internal/ide/inspect.go`). Verified in x64sc at `-O0` and `-O2`: the
-  parameter of a function and a `volatile` local count up from hit to hit. A
+  (`internal/ide/inspect.go`). Verified in x64sc at `-O0` and `-O2`: a
+  `volatile` local counts up from hit to hit (parameters: see below). A
   variable the compiler keeps in a register has no location in `-O2` code and
   no row; before the prologue of a function has run the value is the caller's.
-- oscar64 may pass the first parameter, when it is one byte, in the A register
-  and then never writes the zero-page cell its debug file names (`P0`); no rule
-  for this is written down (the native optimizer decides per function: checked
-  for `bump(unsigned char)` at `-O0`), so the function's code in memory tells
-  (`Debug.regParam`). If the code reads the cell, the cell is valid and shown.
-  Otherwise, if the first instruction that touches A reads it, the parameter
-  came in A: the Variables pane shows `A` and its value at the function's first
-  instruction, and "not available (passed in register)" (EN and PL) anywhere
-  else in the body. In any other case there is no row. The value is never taken
-  from a cell that may be stale. Locals of main at `-O0` are fixed addresses and
-  show when the stop is in their function.
+- oscar64 parameters: the debug file names a zero-page cell for every
+  parameter (`P0` = `$0D` and up), but the compiler does not always pass them
+  there: a lone byte or word parameter can come in A (and X) with its cell never
+  written, an unused parameter is left out of the file or has an untouched cell,
+  and in non-leaf functions a call can reuse the cells. oscar64 documents no
+  rule, so the function's code in memory tells (`internal/ide/cparams.go`): for
+  the cells and the registers A, X and Y it finds what the code touches first
+  (read or write, in address order), what it writes anywhere, and whether it
+  calls anything. A value is shown only when: at the function's first
+  instruction the code reads every byte of the parameter's cells before writing
+  it (the caller stored it); further in, the code also never writes those cells
+  and calls nothing; or the parameter is the only one whose cells are not read
+  and the code reads exactly A (one byte) or A and X (two bytes) first, at the
+  first instruction only (shown as `A` or `A,X` instead of an address). Anything
+  else is a row "not available (passed in register)" (EN and PL). The rule is
+  conservative: a parameter that is fine but cannot be proved is not shown.
+  Checked against the real compiler by a generated program of 22 functions
+  (`TestRealParams*`: char, int, long, pointer and struct parameters in
+  different positions, used and unused, leaf and non-leaf, each called with
+  known distinct values, stopped at every statement). Locals of main at `-O0`
+  are fixed addresses and show when the stop is in their function.
+- llvm-mos parameters have DWARF locations only at `-O0` (`DW_OP_fbreg`); at
+  `-O2`/`-O3` they have location lists, which are not read, so there is no row.
+  At `-O0` the arguments are stored into their stack slots by the code of the
+  first line of the body, and a 4-byte one byte by byte after the line table's
+  `prologue_end` (real: the first statement of a function taking an
+  `unsigned long` showed half-written bytes), so parameters are not shown while
+  the stop is on the line the function starts on or on its first body line;
+  they are right from the second line on. The DWARF size of a pointer is the
+  unit's address size (4), the 6502's is 2: pointers are sized 2.
 - Variables of the runtime and of library headers (oscar64's `spentry` from
   `crt.h`, anything declared in an SDK unit) are left out of the globals: an
   oscar64 variable whose first reference is a file outside the project, a DWARF

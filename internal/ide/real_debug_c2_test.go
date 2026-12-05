@@ -218,7 +218,7 @@ func TestRealDebugCOscar64(t *testing.T) {
 	realDebugCLoop(t, toolchain.Oscar64, "oscar64", "none", true)
 }
 func TestRealDebugCLLVMMOS(t *testing.T) {
-	realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos", "none", true)
+	realDebugCLoop(t, toolchain.LLVMMOS, "llvm-mos", "none", false)
 }
 
 // Optimized builds: "speed" is -O3 for oscar64 and llvm-mos, "default" -O1 and
