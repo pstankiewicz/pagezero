@@ -244,7 +244,12 @@ into both channels at full level, the same samples as mono. The scope is mono.
 `goldenChipHash`, `goldenEngineHash`, `goldenMUSHash` and `goldenStereoHash`
 were made on macOS arm64 (same build rules as before: no FMA, no fast-math).
 `goldenEngineHash` changed in this branch because the idle loop is now skipped in
-whole passes (see above). Linux and Windows were not run here.
+whole passes (see above). After the engine changes of this branch (including the voice tap patch)
+`go test ./internal/sid ./internal/m6502 ./internal/audio ./internal/vicerom` was
+run in the release images `pagezero-release-arm64` (native) and
+`pagezero-release-amd64` (emulated) with Go 1.27.4: all four golden hashes
+match the macOS ones, so the cross-architecture stability is as before. Windows
+was not run here.
 
 , the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode
