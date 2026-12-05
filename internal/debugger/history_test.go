@@ -115,6 +115,9 @@ type fakeTextMonitor struct {
 	onChis func()
 	// onCmd runs for every command, before it is answered.
 	onCmd func(line string)
+	// answers are canned answers to other commands (the profiler's "prof"
+	// commands), before the prompt.
+	answers map[string]string
 	// mode: "" ok, "silent" (never answers chis), "garbage", "moves" (the
 	// second stopwatch differs), "huge" (endless output)
 	mode string
@@ -221,6 +224,13 @@ func (m *fakeTextMonitor) serve(c net.Conn) {
 				fmt.Fprintf(c, "%s%s", hist, fakePrompt)
 			}
 		default:
+			m.mu.Lock()
+			ans, ok := m.answers[line]
+			m.mu.Unlock()
+			if ok {
+				fmt.Fprintf(c, "%s%s", ans, fakePrompt)
+				continue
+			}
 			fmt.Fprintf(c, "ERROR -- Unknown command\n%s", fakePrompt)
 		}
 	}

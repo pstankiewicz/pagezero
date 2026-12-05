@@ -87,6 +87,10 @@ type Options struct {
 	// History reads the CPU history while stopped (see [Session.History]);
 	// optional. The session closes it when it is closed.
 	History HistorySource
+	// Text sends the profiler's commands to the text monitor (see
+	// [Session.ProfileStart]); optional. It is not closed by the session: it
+	// is normally the same [TextMonitor] as History, which is.
+	Text TextCommander
 	// RasterLine is the line "step one frame" runs to; default 0.
 	RasterLine int
 	// CallTimeout bounds each command to VICE; default 5 s.
