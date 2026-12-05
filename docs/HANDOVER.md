@@ -92,9 +92,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     table (Compare button, `preview.Differ`) and the badlines toggle. The rows
     are the disassembly of the linked program restricted to the file's
     functions, mapped to lines by the debug files (the `-S` text is not
-    parsed). Only cc65 was run for real
-    (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`);
-    llvm-mos and oscar64 are tested with fakes and synthetic fixtures (prog8c: also run for real)
+    parsed). cc65, oscar64 1.32.273 and
+    llvm-mos SDK 23.4.0 were run for real
+    (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`), prog8c too;
+    the rest is tested with fakes and synthetic fixtures
     (`internal/preview/testdata/README.md`). It shares the gutter's live cap
     (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
     view" over it;
@@ -121,9 +122,9 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     are read from the project and open buffers only up to its own caps
     (512 files, 4 MB each);
   - clangd/LSP for C (`internal/lsp`, see `docs/c-compilers.md`): done, with
-    completion and wavy diagnostics. Only the generic flag path was run
-    against a real clangd; the cc65, oscar64 and llvm-mos flag sets are
-    unchecked on a machine that has those compilers. Branch `f3-csupport`
+    completion and wavy diagnostics. The cc65, oscar64 and llvm-mos flag
+    sets were run against a real clangd 21 with those compilers' headers
+    (`PAGEZERO_CLANGD_TESTS=1`, see `docs/c-compilers.md`). Branch `f3-csupport`
     adds the C header index (`internal/cheaders`), the editor hover popup
     (`view.HoverEvent`, `ShowHover`), hover through clangd and the index,
     completion that falls back to the index, and the cc65 check on save
@@ -264,7 +265,14 @@ The owner decided to keep measuring the lifetime peak.
 
   `go test -race -p 1 ./...` passes on `f4-integration`.
 - **Not verified with real tools:**
-  - oscar64 and llvm-mos (not installed): their formats come from their
+  - oscar64 1.32.273 (built from source) and llvm-mos SDK 23.4.0 were run
+    for real on macOS arm64 (build, messages, debug files, preview, clangd,
+    breakpoints and line steps in x64sc), see "Verified with the real C
+    compilers" in `docs/c-compilers.md`. Not verified: their Windows and
+    Linux builds, `-O2`/`-O3` of oscar64, C++ sources, and reading the
+    llvm-mos locals (the soft-stack frame base `RS0` is not read, so the
+    variables pane has no value for them). Old note on the formats, kept:
+    their formats came from their
     sources and docs, see `docs/c-compilers.md`. KickAssembler 5.25 and
     prog8c 12.3.5 were run for real (build, debug files, messages, preview,
     breakpoints in x64sc), see "Verified with the Java tools" there; only
