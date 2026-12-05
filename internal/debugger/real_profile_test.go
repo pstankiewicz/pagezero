@@ -78,11 +78,35 @@ type profProgram struct {
 	logRow int // the line of "bne .loop"
 }
 
-func buildProfProgram(t *testing.T) profProgram {
+func buildProfProgram(t *testing.T) profProgram { return buildProfProgramFrom(t, profSrc, profSrc) }
+
+// buildProfProgramFrom assembles prgSrc into the PRG and takes the debug
+// information from infoSrc (the same program without the code that the build
+// is not to know, a tune loaded as binary data).
+func buildProfProgramFrom(t *testing.T, prgSrc, infoSrc string) profProgram {
 	t.Helper()
-	res := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "main.asm", Files: zpasm.MapSource{"main.asm": profSrc}})
+	res := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "main.asm", Files: zpasm.MapSource{"main.asm": prgSrc}})
 	if !res.OK() {
 		t.Fatalf("assembling: %v", res.Diagnostics)
+	}
+	if infoSrc != prgSrc {
+		res2 := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "main.asm", Files: zpasm.MapSource{"main.asm": infoSrc}})
+		if !res2.OK() {
+			t.Fatalf("assembling: %v", res2.Diagnostics)
+		}
+		dir := t.TempDir()
+		prg := filepath.Join(dir, "prof.prg")
+		if err := os.WriteFile(prg, res.PRG(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b := debuginfo.NewBuilder(debuginfo.Resolver{Root: dir})
+		b.ParseZPAsmDebug(res2.DebugFile())
+		for _, l := range res2.Labels {
+			if l.Addr && !l.Local {
+				b.AddSymbol(debuginfo.Symbol{Name: l.Name, Addr: uint16(l.Value)})
+			}
+		}
+		return profProgram{prg: prg, info: b.Info()}
 	}
 	dir := t.TempDir()
 	prg := filepath.Join(dir, "prof.prg")
@@ -113,6 +137,11 @@ func buildProfProgram(t *testing.T) profProgram {
 
 func startProfReal(t *testing.T, extra ...string) (*realEnv, *TextMonitor, profProgram) {
 	t.Helper()
+	return startProfRealFrom(t, buildProfProgram(t), extra...)
+}
+
+func startProfRealFrom(t *testing.T, p profProgram, extra ...string) (*realEnv, *TextMonitor, profProgram) {
+	t.Helper()
 	addr := freeAddr(t)
 	tm, err := NewTextMonitor(addr)
 	if err != nil {
@@ -120,7 +149,6 @@ func startProfReal(t *testing.T, extra ...string) (*realEnv, *TextMonitor, profP
 	}
 	args := append([]string{"-remotemonitor", "-remotemonitoraddress", "ip4://" + addr}, extra...)
 	e := startReal(t, Options{Clock: tm, History: tm, Text: tm}, args...)
-	p := buildProfProgram(t)
 	e.prg = p.prg
 	ctx := e.ctx()
 	e.must(e.dbg.Autostart(ctx, e.prg, AutostartOptions{StartAddr: 0x080D, HasStartAddr: true}))
