@@ -29,13 +29,36 @@ import (
 // What the player does: notes with their durations (whole to 64th, dotted,
 // double dotted, tied), rests, the tempo, the volume, the envelope, the
 // waveform, pulse width and its sweep, sync and ring modulation, the filter
-// (mode, resonance, routing, cutoff and its sweep), transpose, relative
-// transpose, detune, vibrato, portamento, repeats (HED/TAL), phrases
-// (DEF/CALL/END), point release and hold time. The rates and depths of the
-// effects (vibrato, portamento, sweeps) are not given in the description, so
-// ours are chosen by ear and are only approximately those of the original; the
-// modulation commands (LFO, SRC, DST, SCA, MAX), the utility jiffies, the
-// flag and the jiffy clock command are accepted and ignored.
+// (mode, resonance, routing, cutoff and its sweep, auto filter), transpose,
+// relative transpose, detune, vibrato, portamento, repeats (HED/TAL), phrases
+// (DEF/CALL/END), point release, hold time, voice 3 off, the modulation
+// commands (LFO, its rate, SRC, DST, SCA, MAX) and the jiffy clock (JIF).
+// The utility jiffies, the flag, AUX and the measure number have no sound; they
+// are kept for the program that plays the file (MUSStatus).
+//
+// The description gives the bit layout of every command and a word or two of
+// meaning, but no rates, depths or scales. Where the behaviour is ours, it is
+// chosen by ear and listed here; these are interpretations, not the original's
+// numbers:
+//
+//   - vibrato: a triangle of the rate given, deviating the note by up to 6 %
+//     at depth 127; portamento: a slide of the given number of register units
+//     per jiffy; pulse sweep: the given value times 4 per jiffy; filter sweep:
+//     the given value per jiffy in 1/16 of a cutoff step;
+//   - modulation: the source (LFO, OSC3 or ENV3, as -127..127) is scaled by
+//     MAX/255 and by the scale (-7 to 7) and goes to the destination: the note
+//     frequency (1/8192 of it per unit, up to 11 %), the pulse width (4 per
+//     unit) or the filter cutoff (1/4 per unit; the cutoff is shared, so the
+//     voices that modulate it add up). The LFO is a triangle or a pulse wave
+//     whose phase moves by its rate (0 to 31) of 256 per jiffy; RUP sets the
+//     rate, RDN sets it running backwards;
+//   - JIF: the timer value is the option byte as the high byte and the two bits
+//     of the command byte as the top of the low byte (steps of 64 cycles);
+//   - auto filter: at each note the cutoff is set to twice the note number plus
+//     the value, so the filter follows the pitch;
+//   - 3-O is the command with the high nibble 2 of the option; BMP is the
+//     other ones with the low bits 011 that no named command uses; P&V
+//     switches vibrato and portamento off and on for all voices.
 
 // MUS limits.
 const (
@@ -268,6 +291,19 @@ type musVoice struct {
 	curMidi   int
 	pwPhase   int
 	releaseAt int // gate off when left drops to this (0: with the note)
+
+	// modulation
+	modSrc, modDst int  // source 0 LFO, 1 OSC3, 2 ENV3; destination 0 off, 1 frequency, 2 pulse width, 3 cutoff
+	modScale       int  // -7..7
+	modMax         int  // 0..255
+	lfoPulse       bool // the LFO is a pulse wave, else a triangle
+	lfoRate        int  // phase step per jiffy, -31..31
+	lfoPhase       int
+	freqMod, pwMod int // what vibrato and modulation add now
+	autoFilter     bool
+	autoOffset     int
+	utility        int // the utility jiffy of the voice, counts down
+	measure        int
 }
 
 // musPlayer plays one MUS file on one SID.
@@ -283,6 +319,13 @@ type musPlayer struct {
 	sweep  int
 	route  byte // bits 0-2 per voice, bit 3 external
 	voice3 bool
+	pvOff  bool // vibrato and portamento off (P&V)
+	cutMod int  // what the modulations add to the cutoff this jiffy
+	flag   byte
+	aux    byte
+	util   int // the utility jiffy of all voices, counts down
+	next   uint64
+	read   func(reg byte) byte // reads a SID register (OSC3 and ENV3), may be nil
 
 	regs  [25]byte
 	valid [25]bool
@@ -298,6 +341,7 @@ func newMUSPlayer(v musVoices, clock uint64, period uint64, write func(reg, val 
 		x.wave = 4 // pulse
 		x.pw = 0x800
 		x.sus = 15
+		x.modMax = 255
 		x.phrase = [musPhrases]int{}
 		for j := range x.phrase {
 			x.phrase[j] = -1
@@ -322,7 +366,14 @@ func (p *musPlayer) halted() bool {
 
 // tick runs one jiffy.
 func (p *musPlayer) tick() {
+	p.cutMod = 0
+	if p.util > 0 {
+		p.util--
+	}
 	for i := range p.v {
+		if p.v[i].utility > 0 {
+			p.v[i].utility--
+		}
 		p.tickVoice(i)
 	}
 	p.sweepFilter()
@@ -343,7 +394,14 @@ func (p *musPlayer) sweepFilter() {
 
 func (p *musPlayer) setGlobals() {
 	p.set(0x15, 0)
-	p.set(0x16, byte(p.cutoff>>8))
+	cut := p.cutoff>>8 + p.cutMod
+	if cut < 0 {
+		cut = 0
+	}
+	if cut > 255 {
+		cut = 255
+	}
+	p.set(0x16, byte(cut))
 	p.set(0x17, p.res<<4|p.route&0x0F)
 	m := p.vol&0x0F | p.mode&7<<4
 	if p.voice3 {
@@ -373,14 +431,14 @@ func (p *musPlayer) control(i int) byte {
 func (p *musPlayer) writeVoice(i int) {
 	v := &p.v[i]
 	b := 7 * i
-	f := v.freq + v.detune
+	f := v.freq + v.detune + v.freqMod
 	if f < 0 {
 		f = 0
 	}
 	if f > 0xFFFF {
 		f = 0xFFFF
 	}
-	pw := v.pw
+	pw := v.pw + v.pwMod
 	if v.pwVibDepth > 0 {
 		pw += musTri(v.pwPhase) * v.pwVibDepth / 8
 	}
@@ -480,7 +538,7 @@ func (p *musPlayer) startNote(i int, c, o byte) {
 	v.prevMidi = midi
 	v.curMidi = midi
 	target := musFreq(midi, p.clock)
-	if v.porta > 0 && v.started && v.freq != 0 {
+	if v.porta > 0 && !p.pvOff && v.started && v.freq != 0 {
 		v.target = target // the frequency glides there
 	} else {
 		v.freq, v.target = target, target
@@ -495,6 +553,17 @@ func (p *musPlayer) startNote(i int, c, o byte) {
 		v.gate = true
 	}
 	v.started = true
+	if v.autoFilter {
+		c := midi*2 + v.autoOffset
+		if c < 0 {
+			c = 0
+		}
+		if c > 255 {
+			c = 255
+		}
+		p.cutoff = c << 8
+	}
+	p.modulate(i, false)
 	if v.hold > 0 && v.hold < n {
 		v.releaseAt = n - v.hold // the gate stays on for hold jiffies
 	} else if v.point > 0 && v.point < n {
@@ -512,7 +581,7 @@ func (p *musPlayer) effects(i int) {
 	if v.gate && v.releaseAt > 0 && v.left <= v.releaseAt {
 		v.gate = false
 	}
-	if v.porta > 0 && v.freq != v.target {
+	if v.porta > 0 && !p.pvOff && v.freq != v.target {
 		if v.freq < v.target {
 			v.freq += v.porta
 			if v.freq > v.target {
@@ -535,16 +604,51 @@ func (p *musPlayer) effects(i int) {
 		}
 	}
 	v.pwPhase += v.pwVibRate + 1
-	if v.vibDepth > 0 {
-		v.vibPhase += v.vibRate + 1
-		dev := v.target * v.vibDepth * musTri(v.vibPhase) / (127 * 127 * 16)
-		saved := v.freq
-		v.freq += dev
-		p.writeVoice(i)
-		v.freq = saved
+	v.lfoPhase += v.lfoRate
+	p.modulate(i, true)
+	p.writeVoice(i)
+}
+
+// modulate works out what vibrato and the modulation commands add to the
+// frequency, the pulse width and the cutoff of voice i now.
+func (p *musPlayer) modulate(i int, advance bool) {
+	v := &p.v[i]
+	v.freqMod, v.pwMod = 0, 0
+	if v.vibDepth > 0 && !p.pvOff {
+		if advance {
+			v.vibPhase += v.vibRate + 1
+		}
+		v.freqMod = v.target * v.vibDepth * musTri(v.vibPhase) / (127 * 127 * 16)
+	}
+	if v.modDst == 0 || v.modScale == 0 {
 		return
 	}
-	p.writeVoice(i)
+	var s int
+	switch v.modSrc {
+	case 0:
+		if v.lfoPulse {
+			s = 127
+			if v.lfoPhase&0xFF >= 128 {
+				s = -127
+			}
+		} else {
+			s = musTri(v.lfoPhase)
+		}
+	case 1, 2:
+		s = 0
+		if p.read != nil {
+			s = int(p.read(byte(0x1A+v.modSrc))) - 128
+		}
+	}
+	m := s * v.modMax / 255 * v.modScale
+	switch v.modDst {
+	case 1:
+		v.freqMod += v.target * m / 8192
+	case 2:
+		v.pwMod = m * 4
+	case 3:
+		p.cutMod += m / 4
+	}
 }
 
 func (p *musPlayer) command(i int, c, o byte) {
@@ -584,6 +688,10 @@ func (p *musPlayer) commandGroupA(i int, c, o byte) {
 			if len(v.loops) < musMaxDepth {
 				v.loops = append(v.loops, musLoop{pos: v.pos, count: int(o)})
 			}
+		case 0x1: // UTL
+			p.util = int(o)
+		case 0x4: // FLG
+			p.flag = o
 		case 0x5: // P-S
 			v.pwSweep = int(int8(o))
 		case 0x6: // F-S
@@ -594,12 +702,19 @@ func (p *musPlayer) commandGroupA(i int, c, o byte) {
 			v.vibRate = int(o & 0x7F)
 		case 0xA: // TPS
 			v.transpose = int(int8(o))
+		case 0x9: // AUT
+			v.autoFilter, v.autoOffset = true, int(int8(o))
+		case 0xB: // AUX
+			p.aux = o
 		case 0xC: // PVD
 			v.pwVibDepth = int(o & 0x7F)
 		case 0xD: // PVR
 			v.pwVibRate = int(o & 0x7F)
+		case 0xE: // MAX
+			v.modMax = int(o)
+		case 0xF: // UTV
+			v.utility = int(o)
 		}
-		// UTL, FLG, AUT, AUX, MAX, UTV: accepted and ignored
 	case 0xE:
 		switch c >> 4 & 3 {
 		case 0: // F-C (hi nibble 0), HLD (4)
@@ -608,13 +723,29 @@ func (p *musPlayer) commandGroupA(i int, c, o byte) {
 			} else if c>>4 == 4 {
 				v.hold = int(o)
 			}
-		case 2: // RTP (hi nibble 2), SCA (6) ignored
+		case 2: // RTP (high nibble 2), SCA (6)
 			if c>>4 == 2 {
 				v.relTranspose = int(int8(o))
 				v.hasRel = true
+			} else if c>>4 == 6 {
+				s := int(int8(o))
+				if s < -7 {
+					s = -7
+				}
+				if s > 7 {
+					s = 7
+				}
+				v.modScale = s
 			}
+		case 1: // MS#: the measure number, 10 bits
+			v.measure = int(c>>6)<<8 | int(o)
+		case 3: // JIF: the timer of the jiffy clock
+			t := uint64(o)<<8 | uint64(c>>6)<<6
+			if t < 1000 {
+				t = 1000
+			}
+			p.period = t + 1
 		}
-		// MS# and JIF are ignored
 	}
 }
 
@@ -677,22 +808,35 @@ func (p *musPlayer) commandGroupB(i int, c, o byte) {
 			}
 		case 0x5: // RNG
 			v.ring = on
-		case 0x0: // BMP: volume up (c=0) or down
+		case 0x2: // 3-O: voice 3 off
+			p.voice3 = on
+		case 0x6: // LFO: pulse wave (c=1) or triangle
+			v.lfoPulse = on
+		case 0x7: // P&V: vibrato and portamento off (c=1) or on
+			p.pvOff = on
+		default: // BMP: volume up (c=0) or down
 			if on && p.vol > 0 {
 				p.vol--
 			} else if !on && p.vol < 15 {
 				p.vol++
 			}
 		}
-		// LFO, P&V and the rest: ignored
+	case 1: // RUP: the LFO rate
+		v.lfoRate = int(o >> 3)
+	case 5: // RDN: the LFO rate, running backwards
+		v.lfoRate = -int(o >> 3)
 	case 7:
 		switch {
 		case o&0x1F == 0x07: // WAV
 			v.wave = o >> 5
 		case o&0x1F == 0x17: // F-M
 			p.mode = o >> 5 & 7
-		case o&0x1F == 0x1F: // SRC: ignored
-		case o&0x80 != 0 && o&0x10 == 0: // DST: ignored
+		case o&0x1F == 0x1F: // SRC
+			if s := int(o >> 5); s <= 2 {
+				v.modSrc = s
+			}
+		case o&0x80 != 0 && o&0x10 == 0: // DST
+			v.modDst = int(o >> 5 & 3)
 		default:
 			switch o {
 			case 0x0F: // TAL
@@ -707,7 +851,6 @@ func (p *musPlayer) commandGroupB(i int, c, o byte) {
 			}
 		}
 	}
-	// RUP and RDN (o&7 == 1, 5): ignored
 }
 
 // skipToEnd moves the stream past the END of the phrase being defined.

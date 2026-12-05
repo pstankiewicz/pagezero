@@ -126,7 +126,6 @@ type Engine struct {
 	scope    bool // the voice tap is on for some SID (see scope.go)
 	// MUS tunes are played by Go players, one per SID, once per jiffy.
 	mus      []*musPlayer
-	musNext  uint64 // cycle of the next jiffy
 	musCycle uint64 // cycle of the register write being made
 	mix      []int16
 	err      error

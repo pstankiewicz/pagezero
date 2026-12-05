@@ -58,6 +58,32 @@ func (s musStream) call(n byte) musStream      { return s.cmd(0x01, n<<4|0x02) }
 func (s musStream) transpose(v int8) musStream { return s.cmd(0xA6, byte(v)) }
 func (s musStream) detune(v int) musStream     { return s.cmd(byte(v>>8&0xF)<<4|0x0A, byte(v)) }
 func (s musStream) hlt() musStream             { return s.cmd(0x01, 0x4F) }
+func (s musStream) lfo(pulse bool) musStream   { return s.cmd(0x01, 0x63|b2b(pulse)<<3) }
+func (s musStream) rup(a byte) musStream       { return s.cmd(0x01, a<<3|1) }
+func (s musStream) rdn(a byte) musStream       { return s.cmd(0x01, a<<3|5) }
+func (s musStream) src(a byte) musStream       { return s.cmd(0x01, a<<5|0x1F) }
+func (s musStream) dst(a byte) musStream       { return s.cmd(0x01, 0x80|a<<5|0x0F) }
+func (s musStream) sca(v int8) musStream       { return s.cmd(0x6E, byte(v)) }
+func (s musStream) max(v byte) musStream       { return s.cmd(0xE6, v) }
+func (s musStream) jif(timer int) musStream {
+	return s.cmd(byte(timer&0xC0)|0x3E, byte(timer>>8))
+}
+func (s musStream) utl(v byte) musStream        { return s.cmd(0x16, v) }
+func (s musStream) utv(v byte) musStream        { return s.cmd(0xF6, v) }
+func (s musStream) flg(v byte) musStream        { return s.cmd(0x46, v) }
+func (s musStream) aux(v byte) musStream        { return s.cmd(0xB6, v) }
+func (s musStream) aut(v int8) musStream        { return s.cmd(0x96, byte(v)) }
+func (s musStream) ms(n int) musStream          { return s.cmd(byte(n>>8)<<6|0x1E, byte(n)) }
+func (s musStream) voice3Off(on bool) musStream { return s.cmd(0x01, 0x23|b2b(on)<<3) }
+func (s musStream) pvOff(off bool) musStream    { return s.cmd(0x01, 0x73|b2b(off)<<3) }
+func (s musStream) bmp(down bool) musStream     { return s.cmd(0x01, b2b(down)<<3|3) }
+
+func b2b(b bool) byte {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 // mus builds a whole MUS file from three streams (each is ended with HLT if
 // it is not already) and credits.

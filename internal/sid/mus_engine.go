@@ -24,13 +24,18 @@ func (e *Engine) startMUS(song int) error {
 			break
 		}
 		d := m.sids[i]
-		e.mus = append(e.mus, newMUSPlayer(t.mus[i], uint64(e.clockHz), period, func(reg, val byte) {
+		p := newMUSPlayer(t.mus[i], uint64(e.clockHz), period, func(reg, val byte) {
 			d.sync(e.musCycle)
 			d.write(reg, val)
 			e.musCycle += 6 // the time of an LDA #, STA abs
-		}))
+		})
+		p.read = func(reg byte) byte { // OSC3 and ENV3
+			d.sync(e.musCycle)
+			return d.chip.Peek(reg)
+		}
+		p.next = period
+		e.mus = append(e.mus, p)
 	}
-	e.musNext = period
 	e.idle = 0xFFFF
 	e.song = song
 	e.frame = 0
@@ -41,12 +46,52 @@ func (e *Engine) startMUS(song int) error {
 
 // musFrame runs the jiffies that fall before the end of the frame.
 func (e *Engine) musFrame(end uint64) {
-	for e.musNext < end {
+	for {
+		// The player whose jiffy comes first (each has its own clock: a JIF
+		// command changes it).
+		var first *musPlayer
 		for _, p := range e.mus {
-			e.musCycle = e.musNext
-			p.tick()
+			if p.next < end && (first == nil || p.next < first.next) {
+				first = p
+			}
 		}
-		e.musNext += e.mus[0].period
+		if first == nil {
+			break
+		}
+		e.musCycle = first.next
+		first.tick()
+		first.next += first.period
 	}
 	e.m.cpu.Cycles = end
+}
+
+// MUSStatus is what a MUS tune leaves for the program that plays it: the
+// values of the commands that make no sound.
+type MUSStatus struct {
+	// Flag and Aux are the last FLG and AUX values.
+	Flag, Aux byte
+	// Utility is the utility jiffy of all voices (UTL), UtilityVoice those of
+	// the voices (UTV); they count down to 0 each jiffy.
+	Utility      int
+	UtilityVoice [3]int
+	// Measure is the measure number of each voice (MS#).
+	Measure [3]int
+	// Halted tells which voices have reached their HLT.
+	Halted [3]bool
+}
+
+// MUSStatus returns the status of the player of SID chip sid, false if the
+// tune is not a MUS tune or has no such chip.
+func (e *Engine) MUSStatus(sid int) (MUSStatus, bool) {
+	if sid < 0 || sid >= len(e.mus) {
+		return MUSStatus{}, false
+	}
+	p := e.mus[sid]
+	s := MUSStatus{Flag: p.flag, Aux: p.aux, Utility: p.util}
+	for i := range p.v {
+		s.UtilityVoice[i] = p.v[i].utility
+		s.Measure[i] = p.v[i].measure
+		s.Halted[i] = p.v[i].halted
+	}
+	return s, true
 }

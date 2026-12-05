@@ -173,13 +173,24 @@ format (no 6502 code, no third-party binary: the original routine is
 Compute! Publications' code with no licence PageZero could rely on, so it is not
 used, nor is any disassembly or the copy in libsidplayfp). It runs once per jiffy
 (CIA 1 timer A at 60 Hz) and writes the SID registers through the engine.
-Implemented: notes (whole to 64th, dotted, double dotted, tied), rests, tempo,
-volume, ADSR, waveform, pulse width and sweep, sync, ring, filter (mode,
-resonance, routing, cutoff, sweep), transpose, relative transpose, detune,
-vibrato, portamento, repeats, phrases, point release, hold. The depths and
-rates of the effects are chosen by ear (the description gives none), and the
-defaults (pulse wave, sustain 15, tempo `$80`) are ours. Accepted and ignored: LFO
-and modulation commands, the utility jiffies, flag, aux, jiffy clock, voice 3 off.
+Implemented: every command of the format description. Notes (whole to 64th,
+dotted, double dotted, tied), rests, tempo, volume and its bump, ADSR, waveform,
+pulse width, sweep and vibrato, sync, ring, filter (mode, resonance, routing,
+cutoff, sweep, auto filter), transpose, relative transpose, detune, vibrato,
+portamento, repeats, phrases, point release, hold, voice 3 off, the modulation
+group (LFO and its rate, source LFO/OSC3/ENV3, destination frequency/pulse
+width/cutoff, scale, max), P&V and the jiffy clock (JIF, which changes the period
+of the player). The utility jiffies, the flag, AUX and the measure number have no
+sound; `Engine.MUSStatus` gives their values to the program that plays the file.
+
+The description gives the bit layout and a word or two of meaning, but no rates,
+depths or scales, and two commands (BMP and 3-O) share their bits. So the numbers
+and these decodings are our interpretation, listed in the comment at the top
+of `mus.go`: vibrato and sweep rates, the modulation scale (frequency 1/8192 per
+unit, pulse width 4, cutoff 1/4), the LFO phase step (RUP forwards, RDN
+backwards), the JIF timer layout, auto filter as twice the note number plus the
+value, 3-O as the option high nibble 2, and the defaults (pulse wave, sustain 15,
+tempo `$80`). A MUS tune is therefore not bit-exact with Compute!'s player.
 
 ## Oscilloscope (`scope.go`)
 
@@ -271,8 +282,8 @@ thread, no hardware) or a fake `Output`. The real output is played only by
 - SID file format version 5 (up to 15 SIDs, panning layouts and modes in the
   header) is not read; the parser takes versions 1 to 4. The default panning is
   the document's "standard" layout.
-- MUS: the effect rates, the defaults and the commands listed above are ours or
-  ignored; a MUS tune is not bit-exact with Compute!'s player.
+- MUS: the numbers behind the effects and a few decodings are our interpretation
+  (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the
   paddles.
 - The player panel, the HVSC browser (Songlengths, STIL), the SFX editor.
