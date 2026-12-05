@@ -22,7 +22,7 @@ const (
 // characters LIST shows for it (keywords spelled out, a {control code} as
 // one). It follows the ROM tokenizer: keywords outside strings, REM text
 // and DATA items stay as written.
-func measure(text string) (tokenized, listed int) {
+func measure(d *basic.Dialect, text string) (tokenized, listed int) {
 	b := []byte(text)
 	quote := false
 	mode := 0 // 0 code, 1 REM text, 2 DATA items
@@ -44,11 +44,11 @@ func measure(text string) (tokenized, listed int) {
 		case mode == 2 && c == ':' && !quote:
 			mode = 0
 		case mode == 0 && !quote:
-			if k, ok := basic.MatchKeyword(b[i:]); ok {
-				tokenized++
-				listed += len(k.Text)
-				i += len(k.Text)
-				switch k.Text {
+			if text, size, ok := basic.MatchWord(d, b[i:]); ok {
+				tokenized += size
+				listed += len(text)
+				i += len(text)
+				switch text {
 				case "rem":
 					mode = 1
 				case "data":
@@ -127,7 +127,7 @@ func (c *compiler) number() {
 	var groups []group
 	size := 0
 	for k, it := range c.items {
-		_, length := measure(c.render(it.toks, nil, nil))
+		_, length := measure(c.dialect, c.render(it.toks, nil, nil))
 		newLine := len(groups) == 0 || c.opts.NoPack
 		if !newLine {
 			last := c.items[groups[len(groups)-1].items[len(groups[len(groups)-1].items)-1]]
@@ -187,7 +187,7 @@ func (c *compiler) number() {
 				bodies[gi] = append(bodies[gi], c.render(c.items[k].toks, numbers, addrs))
 			}
 			texts[gi] = strings.Join(bodies[gi], ":")
-			tl, _ := measure(texts[gi])
+			tl, _ := measure(c.dialect, texts[gi])
 			starts[gi+1] = starts[gi] + 5 + tl
 		}
 		settled = true
@@ -275,7 +275,7 @@ func (c *compiler) number() {
 }
 
 func (c *compiler) lengthChecks(l Line, first item) {
-	tl, listed := measure(l.Text)
+	tl, listed := measure(c.dialect, l.Text)
 	listed += len(itoa(l.Number)) + 1
 	switch {
 	case tl > maxLineBytes:
@@ -299,13 +299,22 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 	if opts.LoadAddress <= 0 {
 		opts.LoadAddress = defaultLoad
 	}
+	main := []byte(strings.TrimPrefix(string(src), "\xef\xbb\xbf"))
+	dialect := basic.ResolveDialect(main, opts.Dialect)
 	c := &compiler{
 		opts:     opts,
+		dialect:  dialect,
+		dw:       infoFor(dialect),
+		dirs:     map[int]basic.Directive{},
 		used:     map[string]bool{},
 		labelTok: map[string]tok{},
 		consts:   map[string]string{},
 		subs:     map[string]*subDef{},
 	}
+	for _, dir := range basic.Directives(main) {
+		c.dirs[dir.Line] = dir
+	}
+	c.res.Dialect = dialect
 	c.loadFile(NormalizePath(opts.Path), src, 0, nil)
 	if opts.Start > maxLineNumber {
 		c.diag(0, 0, 0, 1, Error, CodeLineNumber, "the first line number is over 63999")

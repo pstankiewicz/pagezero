@@ -1,6 +1,7 @@
 package basic
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -264,7 +265,8 @@ func Directives(src []byte) []Directive {
 			out = append(out, dir)
 			continue
 		}
-		if len(text) > 0 && text[0] != ';' && !isBlank(text) {
+		// ';' is a comment in petcat text, "'" in structured BASIC (.sbas)
+		if len(text) > 0 && text[0] != ';' && text[0] != '\'' && !isBlank(text) {
 			program = true
 		}
 	}
@@ -286,4 +288,37 @@ func ResolveDialect(src []byte, def *Dialect) *Dialect {
 func isDirectiveLine(text []byte) bool {
 	_, _, _, ok := parseDirective(text)
 	return ok
+}
+
+// MatchWord finds the keyword of the dialect or of BASIC V2 at the start of s
+// (ASCII case ignored), a word of the dialect first. tokenBytes is what it
+// takes tokenized: 2 for a dialect word, 1 for BASIC V2.
+func MatchWord(d *Dialect, s []byte) (text string, tokenBytes int, ok bool) {
+	if w, found := d.matchWord(s, true); found {
+		return w.Text, 2, true
+	}
+	if k, found := MatchKeyword(s); found {
+		return k.Text, 1, true
+	}
+	return "", 0, false
+}
+
+// ParseDirective reads a "#dialect name" line (without its line break).
+func ParseDirective(text []byte) (name string, ok bool) {
+	name, _, _, ok = parseDirective(text)
+	return name, ok
+}
+
+// Problem says what is wrong with the directive: an unknown name, or a place
+// where it does not count.
+func (dir Directive) Problem() (Severity, string, bool) {
+	switch {
+	case dir.Name == "":
+		return Error, "#dialect needs a name: v2, simons, tsb or tsbneo", true
+	case dir.Dialect == nil:
+		return Error, fmt.Sprintf("unknown dialect %q: use v2, simons, tsb or tsbneo", dir.Name), true
+	case !dir.Effect:
+		return Warning, "#dialect is ignored here: only the first one, before the first program line, counts", true
+	}
+	return 0, "", false
 }

@@ -63,16 +63,8 @@ func HasErrors(ds []Diagnostic) bool {
 
 // directiveDiags reports what is wrong with a #dialect directive.
 func directiveDiags(dir Directive) []Diagnostic {
-	switch {
-	case dir.Name == "":
-		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: Error, Code: CodeDialect,
-			Message: "#dialect needs a name: v2, simons, tsb or tsbneo"}}
-	case dir.Dialect == nil:
-		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: Error, Code: CodeDialect,
-			Message: fmt.Sprintf("unknown dialect %q: use v2, simons, tsb or tsbneo", dir.Name)}}
-	case !dir.Effect:
-		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: Warning, Code: CodeDialect,
-			Message: "#dialect is ignored here: only the first one, before the first program line, counts"}}
+	if sev, msg, bad := dir.Problem(); bad {
+		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: sev, Code: CodeDialect, Message: msg}}
 	}
 	return nil
 }

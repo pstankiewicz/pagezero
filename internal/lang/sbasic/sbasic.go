@@ -42,6 +42,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"pagezero/internal/lang/basic"
 )
 
 // Severity of a diagnostic.
@@ -94,6 +96,7 @@ const (
 	CodeConst       = "const"
 	CodeSub         = "sub"
 	CodeInclude     = "include"
+	CodeDialect     = "dialect" // an unknown or misplaced #dialect line
 	CodeAsm         = "asm"
 	CodeLineNumber  = "line-number" // output needs a number over 63999
 	CodeLong        = "long"        // tokenized line over 250 bytes
@@ -144,6 +147,9 @@ type Options struct {
 	AsmOrigin       int       // where the first asm block lives, default $C000
 	Assemble        Assembler // assembler for asm blocks that are not hex bytes
 	MaxIncludeDepth int       // default 16
+	// Dialect is the BASIC dialect to compile for (Simons' BASIC, TSB); nil
+	// is BASIC V2. A #dialect line at the top of the main file overrides it.
+	Dialect *basic.Dialect
 }
 
 // Part says which source line a stretch of a BASIC line came from. Start
@@ -188,6 +194,9 @@ type Result struct {
 	Consts   map[string]string // const name -> value as put in the listing
 	Subs     map[string]Sub
 	Refs     []Ref // every use of a label, for go to definition
+	// Dialect is the dialect the listing is in: tokenize it with
+	// basic.Options{Dialect: ...}. Never nil.
+	Dialect *basic.Dialect
 
 	byNumber map[int]int // line number -> index in Lines
 	bySource []srcEntry  // sorted by file, line

@@ -1,6 +1,7 @@
 package sbasic
 
 import (
+	"pagezero/internal/lang/basic"
 	"strconv"
 	"strings"
 )
@@ -42,11 +43,14 @@ type subDef struct {
 }
 
 type compiler struct {
-	opts  Options
-	files []string
-	diags []Diagnostic
-	units []unit
-	total int
+	opts    Options
+	dialect *basic.Dialect          // never nil
+	dw      *dialectInfo            // nil for BASIC V2
+	dirs    map[int]basic.Directive // #dialect lines of the main file by 0-based line
+	files   []string
+	diags   []Diagnostic
+	units   []unit
+	total   int
 
 	lines    [][]tok // parallel to units; nil for asm
 	items    []item
@@ -146,7 +150,7 @@ func (c *compiler) lexUnits() {
 		data := false
 		for _, p := range u.parts {
 			start := len(toks)
-			toks, data = scanLine(toks, p.text, p.file, p.line, data)
+			toks, data = scanLine(toks, p.text, p.file, p.line, data, c.dw)
 			for _, t := range toks[start:] {
 				if t.kind == kErr {
 					c.problem(t, Error, CodeSyntax, "'"+t.text+"' cannot be used here")

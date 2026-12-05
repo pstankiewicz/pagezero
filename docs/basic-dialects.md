@@ -30,9 +30,16 @@ In this order, the first that applies:
 3. The file extension: `.sbs` is Simons' BASIC, `.tsb` is TSB.
 4. BASIC V2.
 
-Structured BASIC (`.sbas`) does not target a dialect: its compiler renames
-variables to two letters and would have to know which words are keywords,
-including the two word ones (`on error`, `end proc`). Not done.
+Structured BASIC (`.sbas`) targets a dialect the same way: a `#dialect name`
+line at the top (blank lines and `'` comments may come before it) or the
+target's `dialect` key. The compiler (`internal/lang/sbasic/dialect.go`) then
+reads the dialect's words as keywords, including the ones of two words
+(`on error`, `end proc`, `hi col`), counts them as two bytes when it packs
+lines, never uses a two letter dialect word as a variable name, and gives
+`Result.Dialect` for the tokenizer. The words that structured BASIC owns (`do`,
+`loop`, `until`, `exit`, `else`, `call`, `end loop`) stay structured BASIC's:
+Simons' own LOOP, EXIT, ELSE and CALL, and TSB's DO, cannot be written in a
+`.sbas` file (use a `.sbs` file for them). Hover and completion follow.
 
 ## Tokenizer
 

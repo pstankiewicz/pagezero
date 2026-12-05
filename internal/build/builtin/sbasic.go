@@ -54,7 +54,12 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 	}
 	p := req.Project
 
+	var dialect *basic.Dialect // the target's dialect; a #dialect line in the source wins
+	if id := req.Target.Dialect; id != "" {
+		dialect, _ = basic.DialectByID(id)
+	}
 	out, sdiags := sbasic.Compile(data, sbasic.Options{
+		Dialect:     dialect,
 		Path:        src,
 		FS:          projectFS{p},
 		LoadAddress: int(req.Machine.BasicStart),
@@ -80,7 +85,10 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		return res, err
 	}
 
-	prg, lines, tdiags := basic.Tokenize([]byte(out.Text), basic.Options{LoadAddress: req.Machine.BasicStart})
+	if !out.Dialect.IsV2() {
+		res.Dialect = out.Dialect.ID
+	}
+	prg, lines, tdiags := basic.Tokenize([]byte(out.Text), basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: out.Dialect})
 	reported := map[string]bool{} // "file:line" of messages sbasic gave about line length
 	for _, d := range sdiags {
 		if d.Code == sbasic.CodeLong || d.Code == sbasic.CodeScreen {

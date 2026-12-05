@@ -58,9 +58,6 @@ const maxDirectiveLines = 64
 // dialectOf is the dialect of the document: a #dialect directive in its
 // leading lines, else the one of the file name. Read once for each version.
 func (p *basicProv) dialectOf(t Text) *basic.Dialect {
-	if p.sbas {
-		return basic.V2
-	}
 	if p.dhave && p.dver == t.Version() {
 		return p.dcur
 	}
@@ -91,7 +88,7 @@ func (p *basicProv) analyse(t Text) bool {
 	p.ver, p.have = t.Version(), true
 	p.prog, p.res, p.vars, p.scan = nil, nil, nil, nil
 	if p.sbas {
-		r, _ := sbasic.Compile(src, sbasic.Options{Path: "main.sbas"})
+		r, _ := sbasic.Compile(src, sbasic.Options{Path: "main.sbas", Dialect: p.dialectOf(t)})
 		p.res = &r
 		return true
 	}
@@ -290,7 +287,8 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 		return Hover{}, false
 	}
 	src := string(text)
-	toks := sbasic.ScanLine(src)
+	d := p.dialectOf(t)
+	toks := sbasic.ScanLineDialect(src, d)
 	k := -1
 	for i, tk := range toks {
 		if tk.Col <= col && col < max(tk.End, tk.Col+1) {
@@ -311,6 +309,10 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 	}
 	switch tk.Kind {
 	case sbasic.TokKeyword:
+		if w, ok := d.Lookup(tk.Text); ok {
+			h.Markdown = p.keywordMarkdown(d, int(basic.PrefixToken)<<8|int(w.Sub), tk.Text)
+			return h, true
+		}
 		for _, kw := range basic.Keywords {
 			if kw.Text == tk.Text {
 				h.Markdown = p.keywordMarkdown(basic.V2, int(kw.Token), tk.Text)
@@ -413,6 +415,9 @@ func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
 	}
 	var items []Item
 	for _, w := range p.dialectOf(t).Words() {
+		if p.sbas && !sbasic.DialectWordUsable(w.Text) {
+			continue // the word is one of structured BASIC (loop, until, exit ...)
+		}
 		items = append(items, Item{Label: w.Text, Detail: d2(w.Sub) + "  " + p.wordHelp(w.Text), Insert: w.Text})
 	}
 	for _, kw := range basic.Keywords {
@@ -536,7 +541,7 @@ func (p *basicProv) Definition(t Text, off int) (Location, Reason) {
 	var found int
 	if p.sbas {
 		var name string
-		for _, tk := range sbasic.ScanLine(string(text)) {
+		for _, tk := range sbasic.ScanLineDialect(string(text), p.dialectOf(t)) {
 			if tk.Kind == sbasic.TokName && tk.Col <= col && col <= tk.End {
 				name = tk.Text
 				break
@@ -585,7 +590,7 @@ func (p *basicProv) References(t Text, off int) ([]Ref, string, Reason) {
 	what := ""
 	if p.sbas {
 		name := ""
-		for _, tk := range sbasic.ScanLine(string(text)) {
+		for _, tk := range sbasic.ScanLineDialect(string(text), p.dialectOf(t)) {
 			if tk.Kind == sbasic.TokName && tk.Col <= col && col <= tk.End {
 				name = tk.Text
 				break
