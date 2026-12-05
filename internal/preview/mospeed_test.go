@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -255,5 +256,42 @@ func TestRomName(t *testing.T) {
 		if got := romName(a); got != want {
 			t.Errorf("romName(%#x) = %q, want %q", a, got, want)
 		}
+	}
+}
+
+// TestMoSpeedRealPreview runs the real MOSpeed (PAGEZERO_MOSPEED_TESTS=1,
+// PAGEZERO_MOSPEED_JAR=<absolute path of basicv2.jar>, java on PATH). The
+// layout of its .dbg file was never seen when the provider was written, so
+// this checks only that rows come out, and logs them to compare by eye.
+func TestMoSpeedRealPreview(t *testing.T) {
+	jar := os.Getenv("PAGEZERO_MOSPEED_JAR")
+	if os.Getenv("PAGEZERO_MOSPEED_TESTS") != "1" || jar == "" {
+		t.Skip("set PAGEZERO_MOSPEED_TESTS=1 and PAGEZERO_MOSPEED_JAR to run")
+	}
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java is not on PATH")
+	}
+	p := MoSpeed{Tools: ToolSource{
+		MoSpeed: func() (toolchain.MoSpeedTools, *toolchain.Diagnostic) {
+			return toolchain.MoSpeedTools{Jar: jar, Java: java}, nil
+		},
+		Timeout: 2 * time.Minute,
+	}}
+	src := "10 poke 53280,5\r\n20 print \"hello\"\r\n30 goto 20\r\n"
+	l, err := p.Build(context.Background(), Request{Entry: "src/main.bas", Files: files{"src/main.bas": src}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Errors != 0 || len(l.Rows) == 0 {
+		t.Fatalf("diags %v, %d rows", l.Diags, len(l.Rows))
+	}
+	for i, r := range l.Rows {
+		if i < 60 {
+			t.Logf("%04X %-6d %s:%d  %s  %s", r.Addr, r.Size, r.File, r.Line, r.Text, r.Note)
+		}
+	}
+	if len(l.RowsOfLines("src/main.bas", 1, 3)) == 0 {
+		t.Error("no row is mapped to a source line")
 	}
 }

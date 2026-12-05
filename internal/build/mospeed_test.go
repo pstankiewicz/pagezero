@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -18,6 +19,8 @@ import (
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/vice"
+	"pagezero/internal/vice/binmon"
 )
 
 const mospeedToml = "[[targets]]\nname = \"main\"\nlanguage = \"basic\"\ncompiler = \"mospeed\"\nsources = [\"src/main.bas\"]\nmospeed_options = [\"nlangopt=false\"]\n"
@@ -288,6 +291,7 @@ func TestBuildMoSpeedReal(t *testing.T) {
 	if res.LoadAddress != 0x0801 {
 		t.Errorf("load address %#x", res.LoadAddress)
 	}
+	runInVICE(t, res.Output)
 	// A syntax error maps to its line.
 	files["src/main.bas"] = "10 print \"a\"\r\n20 poke 1,\r\n"
 	p = newProject(t, mospeedToml, files)
@@ -299,4 +303,40 @@ func TestBuildMoSpeedReal(t *testing.T) {
 		t.Fatalf("a broken program built: %+v", res)
 	}
 	t.Logf("diagnostics: %+v", res.Diagnostics)
+}
+
+// runInVICE starts the program in a real VICE (PAGEZERO_VICE_TESTS=1, x64sc
+// on PATH, -sounddev dummy) and waits for the border colour the program
+// pokes (5) to show up at $D020. It skips when VICE is not asked for.
+func runInVICE(t *testing.T, prg string) {
+	t.Helper()
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Log("PAGEZERO_VICE_TESTS is not 1: the program was not run in VICE")
+		return
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Logf("%s is not on PATH: the program was not run in VICE", vice.DefaultExeName())
+		return
+	}
+	exe, _ = filepath.Abs(exe)
+	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
+	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: prg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		mem, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Start: 0xD020, End: 0xD020})
+		cancel()
+		if err == nil && len(mem) == 1 && mem[0]&0x0f == 5 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("border colour at $D020 did not become 5 (last read %v, err %v)", mem, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
