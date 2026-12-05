@@ -16,6 +16,7 @@ import (
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/ultimate"
 )
 
 func (s *state) registerCommands() {
@@ -23,6 +24,8 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
 	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
 	s.disp.On(ide.CmdStop, s.stop)
+	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
+	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
@@ -158,6 +161,7 @@ const (
 	jobBuild jobKind = iota
 	jobRun
 	jobDebug
+	jobUltimate
 )
 
 // startJob saves the open files and starts a build, a build and run, or a
@@ -174,7 +178,7 @@ func (s *state) startJob(kind jobKind) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug,
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {
@@ -201,6 +205,15 @@ func (s *state) saveAll() bool {
 		}
 	}
 	return true
+}
+
+// testUltimate checks the connection to the Ultimate of the settings.
+func (s *state) testUltimate() {
+	if err := s.ctl.TestUltimate(); err != nil {
+		s.status = s.tr.T("status_build_busy")
+		return
+	}
+	s.poll()
 }
 
 func (s *state) stop() {
@@ -249,6 +262,28 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.T("status_vice_exited")
 	case ide.KindCrashed:
 		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
+	case ide.KindSending:
+		return s.tr.T("status_ultimate_sending")
+	case ide.KindSent:
+		switch st.Sent {
+		case ultimate.KindCRT:
+			return s.tr.T("status_ultimate_sent_crt")
+		case ultimate.KindDisk:
+			return s.tr.T("status_ultimate_sent_disk")
+		}
+		return s.tr.T("status_ultimate_sent")
+	case ide.KindUltimateFailed:
+		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)})
+	case ide.KindTesting:
+		return s.tr.T("status_ultimate_testing")
+	case ide.KindTestOK:
+		return s.tr.TF("status_ultimate_ok", map[string]any{"Version": st.Version})
+	case ide.KindNoUltimate:
+		path := st.SettingsPath
+		if path == "" {
+			path = "settings.toml"
+		}
+		return s.tr.TF("status_no_ultimate", map[string]any{"Key": st.SettingsKey, "Path": path})
 	case ide.KindNoVice:
 		path := st.SettingsPath
 		if path == "" {
@@ -257,6 +292,32 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
 	}
 	return ""
+}
+
+// ultimateErr is the reason an Ultimate call failed, in the UI's language
+// where the error is one of the known ones.
+func (s *state) ultimateErr(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ultimate.ErrUnauth):
+		return s.tr.T("ultimate_err_password")
+	case errors.Is(err, ultimate.ErrTimeout):
+		return s.tr.T("ultimate_err_timeout")
+	case errors.Is(err, ultimate.ErrTooLarge):
+		return s.tr.T("ultimate_err_too_large")
+	case errors.Is(err, ultimate.ErrBadFile):
+		return s.tr.T("ultimate_err_bad_file")
+	case errors.Is(err, ultimate.ErrRedirected):
+		return s.tr.T("ultimate_err_redirect")
+	case errors.Is(err, ultimate.ErrBigAnswer):
+		return s.tr.T("ultimate_err_big_answer")
+	case errors.Is(err, ultimate.ErrNoPrompt):
+		return s.tr.T("ultimate_err_no_prompt")
+	case errors.Is(err, ultimate.ErrNoAddress):
+		return s.tr.T("ultimate_err_no_address")
+	}
+	return firstLine(err)
 }
 
 // firstLine is the first line of an error, bounded: errors from tools can be

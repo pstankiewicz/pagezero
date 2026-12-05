@@ -20,6 +20,7 @@ import (
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/ultimate"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -48,6 +49,10 @@ type Deps struct {
 	// Shutdown stops the emulator of the whole process (vice.Shutdown).
 	Shutdown  func() error
 	Compilers map[project.Language]build.Compiler
+	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
+	// connection. Nil means the real client.
+	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
+	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
 }
 
 // DefaultDeps returns the real settings, build, compilers and VICE.
@@ -106,6 +111,9 @@ type Job struct {
 	// Trusted says that the user trusts the project folder; a KickAssembler
 	// build is refused without it (build.ErrNeedsTrust).
 	Trusted bool
+	// Ultimate sends the built file to the Ultimate set in the user settings
+	// instead of starting VICE. It cannot be combined with Debug.
+	Ultimate bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -113,18 +121,24 @@ type Job struct {
 type Kind int
 
 const (
-	KindNone        Kind = iota
-	KindBuilding         // Status.Target is being built
-	KindBuilt            // build succeeded, Status.Result
-	KindBuildFailed      // build ran and has errors, Status.Result
-	KindCancelled        // a build or launch was cancelled
-	KindError            // the build could not be attempted, Status.Err
-	KindLaunching        // starting VICE
-	KindRunning          // VICE is running the program
-	KindStopped          // the user stopped VICE
-	KindExited           // VICE ended by itself, cleanly
-	KindCrashed          // VICE failed to start or ended abnormally
-	KindNoVice           // the emulator program is not set
+	KindNone           Kind = iota
+	KindBuilding            // Status.Target is being built
+	KindBuilt               // build succeeded, Status.Result
+	KindBuildFailed         // build ran and has errors, Status.Result
+	KindCancelled           // a build or launch was cancelled
+	KindError               // the build could not be attempted, Status.Err
+	KindLaunching           // starting VICE
+	KindRunning             // VICE is running the program
+	KindStopped             // the user stopped VICE
+	KindExited              // VICE ended by itself, cleanly
+	KindCrashed             // VICE failed to start or ended abnormally
+	KindNoVice              // the emulator program is not set
+	KindSending             // sending the build to the Ultimate
+	KindSent                // the Ultimate has the program (Status.Sent says what it was)
+	KindUltimateFailed      // sending failed, Status.Err
+	KindNoUltimate          // ultimate.host is not set
+	KindTesting             // checking the connection to the Ultimate
+	KindTestOK              // the Ultimate answered, Status.Version
 )
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
@@ -153,6 +167,10 @@ type Status struct {
 
 	// For KindNoVice: the settings key ("vice.c64") and the settings file.
 	SettingsKey, SettingsPath string
+
+	// For KindSent: what was sent. For KindTestOK: the API version.
+	Sent    ultimate.Kind
+	Version string
 }
 
 // live is the running emulator and who ended it.
@@ -318,7 +336,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	cancelled := func(st *Status) { st.Kind = KindCancelled }
 
 	if job.Debug {
-		job.Run = true
+		job.Run, job.Ultimate = true, false
+	}
+	if job.Ultimate {
+		job.Run = false
 	}
 	if job.Run {
 		c.endSession() // a second run replaces the first
@@ -352,6 +373,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		st.Diagnostics = res.Diagnostics
 		st.DiagSeq++
 		st.Errors, st.Warnings = errs, warns
+	}
+	if job.Ultimate && res.OK {
+		c.publish(built, false)
+		return c.sendUltimate(ctx, set, res)
 	}
 	if !job.Run || !res.OK {
 		return built
@@ -673,4 +698,129 @@ func cleanLine(l string) string {
 		}
 	}
 	return l
+}
+
+// maxUltimateRead bounds what is read for sending.
+const maxUltimateRead = ultimate.MaxFileSize
+
+// sendUltimate sends the output of a build to the Ultimate of the settings.
+func (c *Controller) sendUltimate(ctx context.Context, set settings.Settings, res *build.Result) func(*Status) {
+	if set.Ultimate.Host == "" {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoUltimate
+			st.SettingsKey = "ultimate.host"
+			st.SettingsPath = path
+		}
+	}
+	fail := func(err error) func(*Status) {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
+	}
+	data, err := readCapped(res.Output, maxUltimateRead)
+	if err != nil {
+		return fail(err)
+	}
+	c.publish(func(st *Status) { st.Kind = KindSending }, false)
+	run := c.deps.UltimateRun
+	if run == nil {
+		run = realUltimateRun
+	}
+	k, err := run(ctx, set.Ultimate.Config(), res.Output, data)
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return fail(err)
+	}
+	return func(st *Status) { st.Kind = KindSent; st.Sent = k }
+}
+
+func realUltimateRun(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error) {
+	cl, err := ultimate.New(cfg)
+	if err != nil {
+		return 0, err
+	}
+	return cl.Run(ctx, name, data)
+}
+
+func realUltimateVersion(ctx context.Context, cfg ultimate.Config) (string, error) {
+	cl, err := ultimate.New(cfg)
+	if err != nil {
+		return "", err
+	}
+	return cl.Version(ctx)
+}
+
+// readCapped reads a file of at most max bytes.
+func readCapped(path string, max int) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > max {
+		return nil, ultimate.ErrTooLarge
+	}
+	return data, nil
+}
+
+// TestUltimate checks the connection to the Ultimate of the settings in the
+// background; the result is KindTestOK or KindUltimateFailed. It returns
+// ErrBusy while a job is running. Stop cancels it.
+func (c *Controller) TestUltimate() error {
+	c.mu.Lock()
+	if c.busy || c.shut {
+		c.mu.Unlock()
+		return ErrBusy
+	}
+	c.busy = true
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+	c.mu.Unlock()
+	c.publish(func(st *Status) { st.Kind = KindTesting }, false)
+	go func() {
+		var final func(*Status)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					final = func(st *Status) { st.Kind = KindUltimateFailed; st.Err = fmt.Errorf("internal error: %v", r) }
+				}
+			}()
+			final = c.testUltimate(ctx)
+		}()
+		cancel()
+		c.publish(final, true)
+	}()
+	return nil
+}
+
+func (c *Controller) testUltimate(ctx context.Context) func(*Status) {
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
+	}
+	if set.Ultimate.Host == "" {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoUltimate
+			st.SettingsKey = "ultimate.host"
+			st.SettingsPath = path
+		}
+	}
+	ver := c.deps.UltimateVersion
+	if ver == nil {
+		ver = realUltimateVersion
+	}
+	v, err := ver(ctx, set.Ultimate.Config())
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
+	}
+	return func(st *Status) { st.Kind = KindTestOK; st.Version = v }
 }

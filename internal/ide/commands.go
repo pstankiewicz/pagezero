@@ -20,9 +20,13 @@ func (c Command) TitleKey() string {
 
 // The commands of the IDE shell.
 const (
-	CmdBuild          Command = "build"
-	CmdRun            Command = "run"
-	CmdStop           Command = "stop"
+	CmdBuild Command = "build"
+	CmdRun   Command = "run"
+	CmdStop  Command = "stop"
+	// CmdRunUltimate builds and sends the program to the Ultimate of the
+	// settings; CmdTestUltimate only checks the connection.
+	CmdRunUltimate    Command = "run.ultimate"
+	CmdTestUltimate   Command = "ultimate.test"
 	CmdToggleProblems Command = "problems.toggle"
 	CmdTogglePreview  Command = "preview.toggle"
 	// CmdPreviewOptimize opens the menu of optimisation levels of the 6502
@@ -150,7 +154,7 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRun, CmdStop,
+	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,

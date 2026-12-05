@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/ultimate"
 )
 
 const (
@@ -91,6 +93,21 @@ const (
 	DefaultHistoryLength = 64
 	MaxHistoryLength     = 1024
 )
+
+// MaxUltimateTimeout is the longest ultimate.timeout_seconds.
+const MaxUltimateTimeout = 120
+
+// Ultimate says where an Ultimate 64 or 1541 Ultimate II+ is, for running a
+// program on real hardware. It is a user setting only: a project file never
+// names a host. The password is stored as plain text in the settings file.
+type Ultimate struct {
+	// Host is "host" or "host:port" on the local network.
+	Host string `toml:"host"`
+	// Password is sent as the X-Password header when not empty.
+	Password string `toml:"password"`
+	// TimeoutSeconds bounds one request; 0 means the default (10 s).
+	TimeoutSeconds int `toml:"timeout_seconds"`
+}
 
 // Debug holds how debugging behaves.
 type Debug struct {
@@ -174,6 +191,8 @@ type Settings struct {
 	Debug    Debug    `toml:"debug"`
 	Editor   Editor   `toml:"editor"`
 	LSP      LSP      `toml:"lsp"`
+	// Ultimate is the real hardware to run on (user settings only).
+	Ultimate Ultimate `toml:"ultimate"`
 	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
 	// a user setting only: a project file cannot name it.
 	Trust Trust `toml:"trust"`
@@ -272,6 +291,9 @@ func (s Settings) Validate() error {
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
 	}
+	if err := s.Ultimate.validate(); err != nil {
+		return err
+	}
 	if err := s.Trust.validate(); err != nil {
 		return err
 	}
@@ -293,6 +315,29 @@ func (s Settings) Validate() error {
 		}
 	}
 	return nil
+}
+
+func (u Ultimate) validate() error {
+	if u.Host != "" {
+		if err := checkValue(u.Host); err != nil {
+			return fmt.Errorf("settings: ultimate.host: %w", err)
+		}
+		if _, err := ultimate.ParseAddress(u.Host); err != nil {
+			return fmt.Errorf("settings: ultimate.host: %w", err)
+		}
+	}
+	if len(u.Password) > 256 || strings.ContainsAny(u.Password, "\x00\r\n") {
+		return errors.New("settings: ultimate.password is too long or has a control character")
+	}
+	if n := u.TimeoutSeconds; n < 0 || n > MaxUltimateTimeout {
+		return fmt.Errorf("settings: ultimate.timeout_seconds %d must be between 0 and %d", n, MaxUltimateTimeout)
+	}
+	return nil
+}
+
+// Config returns the client configuration.
+func (u Ultimate) Config() ultimate.Config {
+	return ultimate.Config{Host: u.Host, Password: u.Password, Timeout: time.Duration(u.TimeoutSeconds) * time.Second}
 }
 
 func checkValue(v string) error {
