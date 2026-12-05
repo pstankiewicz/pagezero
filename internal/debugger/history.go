@@ -14,7 +14,10 @@ import (
 
 // Execution history: the last instructions the CPU ran before the stop.
 //
-// VICE's binary monitor has no command for it; the text monitor does (chis).
+// This history is read from the text monitor (chis), up to MaxHistory lines with
+// parsing. VICE 3.10's binary monitor also has a history command (0x86, see
+// binmon.CPUHistory and profile.go) that the raster timeline uses; this one
+// stays for the History tab, which shows the mnemonics.
 // What VICE 3.10 does when both monitors are on, measured:
 //
 //   - A text monitor client that connects and sends commands (r, chis,

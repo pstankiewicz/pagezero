@@ -138,7 +138,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: not started. It is next.
+- **F4 Completeness**: started with the profiler and the raster timeline (branch `f4-profiler`, from `f3-gate`; see `docs/profiler.md`): VICE's `prof` through the text monitor (every cycle, per instruction), the binary monitor's CPU history (command 0x86, new in 3.10) for the timeline and for a sampling fallback on a VICE without `prof`, heat map in the editor gutter, two debug dock tabs, CSV copy. Real-VICE tests: `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealProfile`. The rest of F4 is not started.
 
 ## Release and packaging
 
