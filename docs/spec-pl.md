@@ -204,7 +204,7 @@ PageZero odtwarza `.sid` natywnie (reSIDfp, 6581 i 8580), wstawia muzykę do pro
 - **Muzyka w projekcie**: przeciągnij `.sid` do projektu → wpis w mapie pamięci, `!binary`/`.incbin` z pominięciem nagłówka, szablon wywołania init/play w przerwaniu rastra. Relokacja przez sidreloc (zewnętrzny), gdy adres koliduje.
 - **Edytor efektów (SFX)**: fala, ADSR, puls z modulacją, filtr, arpeggio i slide na osi ramek; odsłuch od razu; eksport jako dane + mały player w asm/C/BASIC (POKE).
 - **Klawiatura SID**: granie nut na klawiaturze komputera do testowania instrumentów i wartości rejestrów.
-- **Trackery zewnętrzne**: GoatTracker 2, SID-Wizard, CheeseCutter uruchamiane z pliku projektu; po zapisie automatyczny eksport `.sid`/`.bin` i przebudowa.
+- **Trackery zewnętrzne**: GoatTracker 2, SID-Wizard, CheeseCutter uruchamiane z pliku projektu; po zapisie automatyczny eksport `.sid`/`.bin` i przebudowa. Programy trackerów są tylko w ustawieniach użytkownika, uruchamiane na jego polecenie; eksport po zapisie rusza sam wyłącznie w zaufanym folderze (gdzie indziej: polecenie ręczne). Zapis wykrywany przy aktywacji okna i po zakończeniu trackera, bez odpytywania.
 - **Debug muzyki w VICE**: podgląd rejestrów SID w zatrzymanym programie, czas playera w liniach rastra (profiler).
 
 ## VICE i debugger

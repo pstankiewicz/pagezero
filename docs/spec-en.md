@@ -204,7 +204,7 @@ PageZero plays `.sid` natively (reSIDfp, 6581 and 8580), inserts music into the 
 - **Music in the project**: drag a `.sid` into the project → an entry in the memory map, `!binary`/`.incbin` skipping the header, a template for calling init/play in a raster interrupt. Relocation via sidreloc (external) when the address collides.
 - **Sound effects editor (SFX)**: waveform, ADSR, pulse with modulation, filter, arpeggio and slide on a frame axis; instant audition; export as data + a small player in asm/C/BASIC (POKE).
 - **SID keyboard**: playing notes on the computer keyboard to test instruments and register values.
-- **External trackers**: GoatTracker 2, SID-Wizard, CheeseCutter launched from the project file; after saving, automatic `.sid`/`.bin` export and rebuild.
+- **External trackers**: GoatTracker 2, SID-Wizard, CheeseCutter launched from the project file; after saving, automatic `.sid`/`.bin` export and rebuild. The tracker programs are in the user settings only and start on the user's command; the export after a save starts by itself only in a trusted folder (elsewhere it is a manual command). A save is noticed when the window is activated and when the tracker ends, with no polling.
 - **Music debugging in VICE**: view of SID registers in a stopped program, player time in raster lines (profiler).
 
 ## VICE and debugger

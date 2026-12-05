@@ -50,7 +50,8 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f4-mospeed` | MOSpeed compiler adapter |
 | `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
 | **`f4-integration`** | `f3-gate` + the seven F4 branches above |
-| `f4-sid-engine2`, `f4-profiler` | F4 work in progress, from `f3-gate` or later; not merged |
+| `f4-sid-engine2`, `f4-profiler`, `f4-sid-ui` | F4 work in progress, from `f3-gate` or later; not merged here |
+| `f4-music` | `f4-integration` + `f4-sid-engine2` + music in the project, SFX editor, trackers, music debugging |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -186,12 +187,20 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
       message IDs (`prj_*`, `path_*`, `disk_*`, `bld_*`, `crt_*`, see
       `internal/ui/prjmsg.go`); the MOSpeed and dialect problems use the
       same mechanism.
-  - In progress, not merged here: `f4-profiler` (profiler), `f4-sid-ui`
-    (player panel, HVSC browser, SID keyboard) and `f4-music` (music in the
-    project, SFX editor, trackers, music debugging).
-  - Not started: the SID user interface (player panel, per-voice
-    oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,
-    music in the project and music debugging, the raster timeline, and the
+  - Branch `f4-music` (from `f4-integration` plus `f4-sid-engine2`), see
+    `docs/music.md`: `[[music]]` entries in `pagezero.toml`, tunes in the
+    memory map with collision check, include lines and raster player code for
+    ACME, 64tass, KickAss, ca65, cc65 and Prog8, relocation by the user's
+    sidreloc, the sound effects editor (`internal/sfx`: text file, frame
+    renderer, audition, exports for asm, C and BASIC checked in the engine), trackers
+    started from the project with a safe exporter, the Music panel and menu
+    (`internal/ui/music*.go`), and the SID tab of the debug dock. Not verified: sidreloc and the three trackers
+    (only fake programs; the command lines are from memory), the profiler link
+    (call `Debug.SetPlayerRanges(music.PlayerRanges(...))` after merging
+    `f4-profiler`), extra SID chips in VICE (needs `-sidextra`).
+  - In progress, not merged here: `f4-profiler` (profiler) and `f4-sid-ui`
+    (player panel, HVSC browser, SID keyboard).
+  - Not started: the per-voice oscilloscope view, the raster timeline, and the
     memory-cell documentation of the spec (built-in documentation of all
     65536 addresses with the `$01` configurations and register bits, in an
     editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
