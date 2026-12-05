@@ -59,6 +59,14 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 		return s.tr.T("prog8_no_64tass"), true
 	case "prog8_bad_jar":
 		return s.tr.TF("prog8_bad_jar", args), true
+	case "mospeed_no_jar":
+		return s.tr.T("mospeed_no_jar"), true
+	case "mospeed_bad_jar":
+		return s.tr.TF("mospeed_bad_jar", args), true
+	case "mospeed_no_java":
+		return s.tr.T("mospeed_no_java"), true
+	case "mospeed_bad_java":
+		return s.tr.TF("mospeed_bad_java", args), true
 	}
 	if txt, ok := s.crtMessage(key, arg); ok {
 		return txt, true

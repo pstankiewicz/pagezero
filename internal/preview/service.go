@@ -77,6 +77,22 @@ func NewService(c Config) *Service {
 
 // ProviderFor returns the provider for a file, or nil.
 func (s *Service) ProviderFor(path string) Provider {
+	return s.ProviderForOptions(path, nil)
+}
+
+// ProviderForOptions is ProviderFor for a request with these options: a
+// provider that is a Chooser for them goes first.
+func (s *Service) ProviderForOptions(path string, opts map[string]string) Provider {
+	for _, p := range s.providers {
+		if c, ok := p.(Chooser); ok && c.Chooses(path, opts) {
+			return p
+		}
+	}
+	for _, p := range s.providers {
+		if _, ok := p.(Chooser); !ok && p.Handles(path) {
+			return p
+		}
+	}
 	for _, p := range s.providers {
 		if p.Handles(path) {
 			return p
@@ -89,8 +105,11 @@ func (s *Service) ProviderFor(path string) Provider {
 // true for the built-in providers (and for a file nobody handles, which
 // gets its "no preview" outcome at once), and for an external provider only
 // in a trusted folder. Otherwise the owner waits for Refresh.
-func (s *Service) AutoBuilds(path string) bool {
-	p := s.ProviderFor(path)
+func (s *Service) AutoBuilds(path string) bool { return s.AutoBuildsOptions(path, nil) }
+
+// AutoBuildsOptions is AutoBuilds for a request with these options.
+func (s *Service) AutoBuildsOptions(path string, opts map[string]string) bool {
+	p := s.ProviderForOptions(path, opts)
 	if p == nil || !p.External() {
 		return true
 	}
@@ -164,7 +183,7 @@ func (s *Service) Changed(req Request) {
 	if !s.visible || s.closed {
 		return
 	}
-	if p := s.ProviderFor(req.Entry); p != nil && p.External() && !s.trusted {
+	if p := s.ProviderForOptions(req.Entry, req.Options); p != nil && p.External() && !s.trusted {
 		return
 	}
 	if s.timer != nil {
@@ -222,7 +241,7 @@ func (s *Service) startLocked(req Request) {
 	}
 	s.seq++
 	seq := s.seq
-	p := s.ProviderFor(req.Entry)
+	p := s.ProviderForOptions(req.Entry, req.Options)
 	if p == nil {
 		s.out = &Outcome{Seq: seq, Entry: req.Entry, Err: ErrNoProvider}
 		s.wakeLater()

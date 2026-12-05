@@ -35,6 +35,17 @@
 //	start = 0x0810
 //	size = 0x2000                  # optional
 //
+// A BASIC target can be built with MOSpeed (the Java BASIC compiler, set up in
+// the user's settings) instead of the built-in tokenizer; only whitelisted
+// options can be given:
+//
+//	[[targets]]
+//	name = "fast"
+//	language = "basic"
+//	compiler = "mospeed"
+//	mospeed_options = ["nlangopt=true", "compactlevel=4"]
+//	sources = ["src/main.bas"]
+//
 // A disk target (language "disk", or an output that ends in .d64) writes a
 // .d64 image with the built-in disk writer. It lists the targets whose PRG goes
 // on the disk and the data files, and needs no sources:
@@ -119,6 +130,10 @@ var Assemblers = []string{"auto", "zpasm", "zpasm-acme", "zpasm-64tass", "acme",
 // else the first one installed.
 var Compilers = []string{"auto", "cc65", "oscar64", "llvm-mos"}
 
+// CompilerMoSpeed is the compiler a BASIC target may name to build with
+// MOSpeed instead of the built-in tokenizer.
+const CompilerMoSpeed = "mospeed"
+
 // Optimizations a C target may ask for. Each compiler maps them to its own
 // flags; a project can never pass raw flags.
 var Optimizations = []string{"default", "none", "size", "speed"}
@@ -160,6 +175,10 @@ type Target struct {
 	// or "tsbneo"; empty takes it from the source (a #dialect directive or
 	// the .sbs and .tsb extensions). A #dialect directive in the source wins.
 	Dialect string `toml:"dialect"`
+	// MoSpeedOptions are MOSpeed options ("nlangopt=false") for a BASIC
+	// target whose compiler is "mospeed"; only those of
+	// toolchain.MoSpeedOption are accepted.
+	MoSpeedOptions []string `toml:"mospeed_options"`
 	// The next five apply to disk targets (language "disk").
 	DiskName string        `toml:"disk_name"` // default: the target name
 	DiskID   string        `toml:"disk_id"`   // default "01"
@@ -471,7 +490,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		if t.Optimize == "" {
 			t.Optimize = "default"
 		}
-		if !contains(Compilers, t.Compiler) {
+		mospeed := t.Compiler == CompilerMoSpeed && (t.Language == LangBASIC || t.Language == LangAuto)
+		if !contains(Compilers, t.Compiler) && !mospeed {
 			add(field+".compiler", "prj_compiler", fmt.Sprintf("%q (%s)", t.Compiler, strings.Join(Compilers, ", ")), "unknown compiler %q (%s)", t.Compiler, strings.Join(Compilers, ", "))
 		}
 		if !contains(Optimizations, t.Optimize) {
@@ -479,7 +499,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if t.Language != LangC && t.Language != LangAuto {
 			switch {
-			case t.Compiler != "auto":
+			case t.Compiler != "auto" && !mospeed:
 				add(field+".compiler", "prj_compiler_lang", fmt.Sprintf("%q", t.Language), "a compiler cannot be set for language %q", t.Language)
 			case t.Optimize != "default":
 				add(field+".optimize", "prj_optimize_lang", "", "optimize applies to language \"c\" only")
@@ -567,6 +587,18 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(field+".prog8c", "prj_prog8c", "", "only a .jar inside the project can be named here; set the program in the user's settings")
 			} else if _, err := resolveIn(root, t.Prog8c, fold); err != nil {
 				addErr(field+".prog8c", err)
+			}
+		}
+		if len(t.MoSpeedOptions) > 0 && !mospeed {
+			add(field+".mospeed_options", "prj_mospeed_lang", CompilerMoSpeed, "mospeed_options apply to a BASIC target with compiler = %q only", CompilerMoSpeed)
+		}
+		if len(t.MoSpeedOptions) > 64 {
+			add(field+".mospeed_options", "prj_mospeed_many", "64", "too many options (limit 64)")
+			t.MoSpeedOptions = t.MoSpeedOptions[:64]
+		}
+		for j, a := range t.MoSpeedOptions {
+			if _, ok := toolchain.MoSpeedOption(a); !ok {
+				add(fmt.Sprintf("%s.mospeed_options[%d]", field, j), "prj_mospeed_option", fmt.Sprintf("%q", a), "MOSpeed option %q is not allowed in a project file", a)
 			}
 		}
 		for j, a := range t.Prog8Args {

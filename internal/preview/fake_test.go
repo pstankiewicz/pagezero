@@ -116,6 +116,9 @@ func common(tool string) (code int, done bool) {
 		switch tool {
 		case "oscar64":
 			os.Stderr.WriteString("main.c(3, 5) : error 3002: Undefined identifier 'foo'\n")
+		case "java":
+			os.Stdout.WriteString("\n!!! Error compiling BASIC program: Error in line 20: Syntax error: 20 print\r\n")
+			return 10, true
 		case "mos-c64-clang":
 			os.Stderr.WriteString("main.c:3:5: error: use of undeclared identifier 'foo'\n")
 		default:
@@ -191,6 +194,8 @@ func runFake(tool string, args []string) int {
 		mod := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
 		writeOut(filepath.Join(dir, mod+".asm"), []byte(asm))
 		writeOut(filepath.Join(dir, mod+".prg"), prg(p8Image()))
+	case "java":
+		return runFakeJava(args)
 	case "64tass":
 		for _, a := range args {
 			if v, ok := strings.CutPrefix(a, "--list="); ok {
@@ -236,4 +241,71 @@ func fakeTools(t *testing.T) (toolchain.Programs, toolchain.Prog8Tools) {
 		Oscar64: link("oscar64"), LLVMMOS: link("mos-c64-clang"),
 	}
 	return p, toolchain.Prog8Tools{Prog8c: link("prog8c"), Tass64: link("64tass")}
+}
+
+// mospeedImage is the program of the fake MOSpeed, as testdata/mospeed/main.dbg
+// says: stub at $0818, BASIC lines 10, 20 and 30, the end, then "runtime".
+func mospeedImage() []byte {
+	mem := make([]byte, 0x0840-imageBase)
+	put := func(addr int, b ...byte) { copy(mem[addr-imageBase:], b) }
+	put(0x0818, 0x20, 0x2C, 0x08)
+	put(0x081b, 0xA9, 0x01, 0x8D, 0x20, 0xD0)
+	put(0x0820, 0xA9, 0x41, 0x20, 0xD2, 0xFF)
+	put(0x0825, 0x4C, 0x1B, 0x08, 0x20, 0x30, 0x08, 0x60)
+	put(0x082c, 0xA9, 0x00, 0x60)
+	return append([]byte{imageBase & 0xFF, imageBase >> 8}, mem...)
+}
+
+// runFakeJava stands in for "java -cp jar MoSpeedCL ...": it writes the
+// -target file in the working directory and, with -generatesrc=true, the
+// ".dbg" next to it. FAKE_ARGS_LOG logs the arguments, FAKE_NODBG leaves the
+// listing out.
+func runFakeJava(args []string) int {
+	if f := os.Getenv("FAKE_ARGS_LOG"); f != "" {
+		writeOut(f, []byte(strings.Join(args, "\n")+"\n"))
+	}
+	var target string
+	gen := false
+	for _, a := range args {
+		if v, ok := strings.CutPrefix(a, "-target="); ok {
+			target = v
+		}
+		if a == "-generatesrc=true" {
+			gen = true
+		}
+	}
+	if target == "" {
+		return 6
+	}
+	writeOut(target, prg(mospeedImage()))
+	if gen && os.Getenv("FAKE_NODBG") == "" {
+		writeOut(target+".dbg", fixture("mospeed/main.dbg"))
+		writeOut(target+".nl", []byte("PROGRAMSTART:\n"))
+	}
+	os.Stdout.WriteString("*** MOSpeed - a Commodore BASIC V2 cross compiler\n")
+	return 0
+}
+
+// fakeMoSpeedTools links the test binary as "java" and returns the tools.
+func fakeMoSpeedTools(t *testing.T) toolchain.MoSpeedTools {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake tools are symbolic links")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	java := filepath.Join(dir, "java")
+	if err := os.Symlink(exe, java); err != nil {
+		t.Skipf("cannot link: %v", err)
+	}
+	fx, err := filepath.Abs("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(fakeEnv, "1")
+	t.Setenv("FAKE_FIXTURES", fx)
+	return toolchain.MoSpeedTools{Jar: filepath.Join(dir, "basicv2.jar"), Java: java}
 }

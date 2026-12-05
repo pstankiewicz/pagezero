@@ -156,6 +156,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   TSB and TSBneo (`.sbs`, `.tsb`, `#dialect`), see `docs/basic-dialects.md`.
   Running needs the user's own extension image (`[dialects]` in the settings);
   not run against a real image here. The rest of F4 is not started.
+- **F4 Completeness**: started. Branch `f4-mospeed` (from `f3-gate`) has the
+  MOSpeed adapter: `compiler = "mospeed"` for BASIC targets, the jar in
+  `tools.mospeed_jar`, the 6502 preview of its assembly. Checked against a
+  real MOSpeed 1.0.7.3 and VICE by opt-in tests; see `docs/mospeed.md`. The rest of F4 is open.
 
 ## Release and packaging
 

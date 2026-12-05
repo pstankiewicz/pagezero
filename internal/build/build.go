@@ -90,6 +90,8 @@ type Options struct {
 	Programs *toolchain.Programs
 	// Prog8Tools overrides the programs of a Prog8 build (for tests).
 	Prog8Tools *toolchain.Prog8Tools
+	// MoSpeedTools overrides the programs of a MOSpeed build (for tests).
+	MoSpeedTools *toolchain.MoSpeedTools
 }
 
 // Result describes a finished build.
@@ -209,6 +211,9 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		lang = languageOf(sources[0])
 	}
 	res.Language = lang
+	if err := rejectMoSpeed(t, lang); err != nil {
+		return nil, err
+	}
 	debug := prof == project.ProfileDebug
 	if lang == project.LangDisk {
 		if err := buildDisk(ctx, p, t, output, opts, res); err != nil {
@@ -233,6 +238,15 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 
 	switch lang {
 	case project.LangBASIC, project.LangSBASIC:
+		if lang == project.LangBASIC && t.Compiler == project.CompilerMoSpeed {
+			if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+				return nil, fmt.Errorf("build: %w", err)
+			}
+			if err := buildMoSpeed(ctx, p, t, sources, output, debug, opts, res); err != nil {
+				return nil, err
+			}
+			break
+		}
 		c := opts.Compilers[lang]
 		if c == nil {
 			return nil, &toolchain.Keyed{Key: "bld_no_compiler", Arg: string(lang), Msg: fmt.Sprintf("%v: %s", ErrNoCompiler, lang), Cause: ErrNoCompiler}
