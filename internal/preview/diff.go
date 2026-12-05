@@ -13,7 +13,7 @@ import (
 // the user's settings. The service builds them on demand (Refresh), or on
 // every edit once the folder is trusted.
 func External(t ToolSource) []Provider {
-	return []Provider{C{Tools: t}, Prog8{Tools: t}}
+	return []Provider{C{Tools: t}, Prog8{Tools: t}, MoSpeed{Tools: t}}
 }
 
 // CompilerResult is what one compiler made of the file.

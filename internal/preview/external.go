@@ -72,6 +72,9 @@ type ToolSource struct {
 	// Prog8 returns the resolved Prog8 tools, or the problem (with its i18n Key
 	// and Arg) that says why they are missing.
 	Prog8 func() (toolchain.Prog8Tools, *toolchain.Diagnostic)
+	// MoSpeed returns the resolved MOSpeed tools (jar and java), or the
+	// problem that says why they are missing.
+	MoSpeed func() (toolchain.MoSpeedTools, *toolchain.Diagnostic)
 	// Timeout and MaxOutput bound one run; zero means the defaults above.
 	Timeout   time.Duration
 	MaxOutput int

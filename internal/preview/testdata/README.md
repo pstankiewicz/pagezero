@@ -12,6 +12,7 @@ machine code that matches).
 | `oscar64/main.dbj` | the JSON file `oscar64 -g` writes (`memory`, `functions` with `lines`) | `internal/debuginfo/oscar64.go`, `docs/c-compilers.md` |
 | `prog8/main.asm` | the 64tass source prog8c generates, with its `; source: file:line` comments (`@SRC@` stands for the folder of the entry) | `internal/debuginfo/prog8.go` |
 | `prog8/main.lines.lst` | the 64tass listing with `--line-numbers` | `internal/debuginfo/tass.go` |
+| `mospeed/main.dbg` | the file `MoSpeedCL -generatesrc=true` writes next to the program (`<n>\t.$<hex addr>\t<assembly>`, with `LINE_<n>:` labels); the program is `mospeedImage` in `fake_test.go`, for the BASIC source of `mospeed_test.go` | `internal/toolchain/mospeed.go` |
 
 llvm-mos has no file here: its ELF file with DWARF is built by
 `internal/debuginfo/elftest`.

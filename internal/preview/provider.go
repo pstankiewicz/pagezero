@@ -78,6 +78,15 @@ var (
 	ErrNoProvider = errors.New("preview: no preview for this kind of file")
 )
 
+// Chooser is implemented by a provider that handles files another provider
+// handles as well, and takes them only when the request asks for it: the
+// MOSpeed provider takes a .bas file when the target names MOSpeed. The
+// Service asks the choosers first and falls back to the first provider whose
+// Handles is true.
+type Chooser interface {
+	Chooses(path string, opts map[string]string) bool
+}
+
 // Builtin returns the providers that run inside PageZero.
 func Builtin() []Provider {
 	return []Provider{Asm{}, SBasic{}, Basic{}}
