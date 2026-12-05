@@ -107,6 +107,7 @@ func (s *state) registerMusicCommands() {
 	d.On(ide.CmdMusicReloc, func() { s.openMusic(musicTabTunes); s.musicReloc() })
 	d.On(ide.CmdMusicTracker, func() { s.openMusic(musicTabTunes); s.musicTracker() })
 	d.On(ide.CmdMusicExport, func() { s.openMusic(musicTabTunes); s.musicExport() })
+	d.On(ide.CmdMusicSIDChips, func() { s.openMusic(musicTabTunes); s.musicSIDChips() })
 	d.On(ide.CmdSFXExport, func() { s.openMusic(musicTabSFX); s.sfxExport() })
 	s.mus.prompt.ed.SingleLine = true
 	s.mus.prompt.ed.Submit = true
@@ -220,7 +221,7 @@ func (s *state) musicChips() []uint16 {
 			}
 		}
 	}
-	return music.ChipAddrs(infos)
+	return music.ChipAddrs(infos, p.SIDChipAddrs()...)
 }
 
 func (s *state) reloadProject() {
@@ -992,12 +993,16 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 			add(colDim, w)
 		}
 		for _, l := range lines {
-			if y >= musicRows-1 {
+			if y >= musicRows-2 {
 				break
 			}
 			m.text(gtx, s.th, pad, row(y), W-2*pad, l.text, l.c)
 			y++
 		}
+	}
+	// The SID chips VICE gets, above the actions.
+	if txt, c := s.musicChipsRow(); txt != "" {
+		m.text(gtx, s.th, pad, row(musicRows-2), W-2*pad, txt, c)
 	}
 	// The actions.
 	x := pad
@@ -1009,6 +1014,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		{s.tr.T("music_act_add"), s.musicAdd}, {s.tr.T("music_act_include"), func() { s.musicInsert(false) }},
 		{s.tr.T("music_act_player"), func() { s.musicInsert(true) }}, {s.tr.T("music_act_reloc"), s.musicReloc},
 		{s.tr.T("music_act_tracker"), s.musicTracker}, {s.tr.T("music_act_export"), s.musicExport},
+		{s.tr.T("music_act_chips"), s.musicSIDChips},
 	} {
 		act := a.act
 		w := (len([]rune(a.label)) + 2) * m.cw
@@ -1041,7 +1047,7 @@ func (s *state) musicErrShort(err error) string {
 
 // ---- input ----
 
-var musicKeys = []string{"A", "I", "P", "R", "T", "E", "N", "D", "X", "S", "G", "[", "]", "-", "+", "="}
+var musicKeys = []string{"A", "I", "P", "R", "T", "E", "V", "N", "D", "X", "S", "G", "[", "]", "-", "+", "="}
 
 func (s *state) musicEvents(gtx layout.Context) {
 	m := &s.mus
@@ -1118,5 +1124,7 @@ func (s *state) tunesKey(ev key.Event) {
 		s.musicTracker()
 	case "E":
 		s.musicExport()
+	case "V":
+		s.musicSIDChips()
 	}
 }

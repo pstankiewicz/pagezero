@@ -298,6 +298,8 @@ func (s *state) describe(st ide.Status) string {
 			path = "settings.toml"
 		}
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
+	case ide.KindBadSIDChips:
+		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
 	case ide.KindNoDialect:
 		path := st.SettingsPath
 		if path == "" {

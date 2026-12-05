@@ -207,6 +207,12 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_not_c_source", args), true
 	case "bld_include_dir":
 		return s.tr.TF("bld_include_dir", args), true
+	case "prj_sid_chips_many":
+		return s.tr.TF("prj_sid_chips_many", args), true
+	case "prj_sid_chip":
+		return s.tr.TF("prj_sid_chip", args), true
+	case "prj_sid_chip_dup":
+		return s.tr.TF("prj_sid_chip_dup", args), true
 	case "prj_music_many":
 		return s.tr.TF("prj_music_many", args), true
 	case "prj_music_name":
@@ -296,6 +302,9 @@ var prjKeys = []string{
 	"prj_disk_target_required",
 	"prj_disk_self",
 	"prj_disk_type",
+	"prj_sid_chips_many",
+	"prj_sid_chip",
+	"prj_sid_chip_dup",
 	"prj_music_many",
 	"prj_music_name",
 	"prj_music_dup",

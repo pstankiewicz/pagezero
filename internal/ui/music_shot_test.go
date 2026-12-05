@@ -46,7 +46,7 @@ func TestMusicScreenshots(t *testing.T) {
 	if dir == "" {
 		t.Skip("set PZ_SHOTS=<dir> to write screenshots")
 	}
-	toml := musicToml + "\n[[music]]\nname = \"title\"\nfile = \"music/title.sid\"\nsong = \"music/title.sng\"\ntracker = \"goattracker\"\n" +
+	toml := "sid_chips = [0xD420]\n" + musicToml + "\n[[music]]\nname = \"title\"\nfile = \"music/title.sid\"\nsong = \"music/title.sng\"\ntracker = \"goattracker\"\n" +
 		"\n[[music]]\nname = \"ingame\"\nfile = \"music/ingame.sid\"\n"
 	h := musicRig(t, map[string]string{
 		"pagezero.toml":     toml,

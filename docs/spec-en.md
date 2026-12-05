@@ -206,6 +206,7 @@ PageZero plays `.sid` natively (reSIDfp, 6581 and 8580), inserts music into the 
 - **SID keyboard**: playing notes on the computer keyboard to test instruments and register values.
 - **External trackers**: GoatTracker 2, SID-Wizard, CheeseCutter launched from the project file; after saving, automatic `.sid`/`.bin` export and rebuild. The tracker programs are in the user settings only and start on the user's command; the export after a save starts by itself only in a trusted folder (elsewhere it is a manual command). A save is noticed when the window is activated and when the tracker ends, with no polling.
 - **Music debugging in VICE**: view of SID registers in a stopped program, player time in raster lines (profiler).
+- **More than one SID chip**: when the project's tunes name extra chips in their headers, or the project file lists them (`sid_chips`, addresses only), PageZero starts VICE with `-sidextra` and `-sid2address`... by itself. At most 3 extra chips, each a multiple of `$20` from `$D420` to `$D7E0` or from `$DE00` to `$DFE0` (the addresses VICE takes); anything else is refused with a message and nothing is started. The list is edited in the Music panel and is never a program or an option.
 
 ## VICE and debugger
 

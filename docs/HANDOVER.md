@@ -201,7 +201,9 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     compiler; the command line is from its source), SID-Wizard has no
     command-line exporter, the profiler link (call
     `Debug.SetPlayerRanges(music.PlayerRanges(...))` after merging
-    `f4-profiler`). Open: PageZero does not pass `-sidextra` to VICE.
+    `f4-profiler`). VICE gets `-sidextra` and `-sid2address`... by itself from
+    the project's `sid_chips` and the tunes' headers (`docs/music.md`, "SID
+    chips in a run").
   - In progress, not merged here: `f4-profiler` (profiler) and `f4-sid-ui`
     (player panel, HVSC browser, SID keyboard).
   - Not started: the per-voice oscilloscope view, the raster timeline, and the

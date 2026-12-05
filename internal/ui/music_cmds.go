@@ -21,6 +21,8 @@ func (s *state) musicCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_music_tracker"), true
 	case ide.CmdMusicExport:
 		return s.tr.T("cmd_music_export"), true
+	case ide.CmdMusicSIDChips:
+		return s.tr.T("cmd_music_sidchips"), true
 	case ide.CmdSFXExport:
 		return s.tr.T("cmd_sfx_export"), true
 	}

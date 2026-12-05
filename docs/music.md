@@ -269,17 +269,69 @@ test, ADSR, filter cutoff, resonance, routing, mode, volume, with the
 registers that changed since the last stop in the accent colour. The SID
 registers cannot be read from a real chip; VICE's monitor returns the value
 last written, which was checked against VICE 3.10
-(`PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealSID`). An extra
-chip needs VICE to be started with it (`-sidextra` and the address); PageZero
-does not add those options, and the settings have no place for extra VICE
-options yet (`vice.Config.ExtraArgs` is filled by nothing but tests), so a
-multi-SID tune shows its extra chips in the tab as whatever the I/O area
-holds there until that is added (open decision). With the options given, the
-tab reads every chip: a real VICE 3.10 started with `-sidextra 2 -sid2address
-0xd420 -sid3address 0xd440` and a program that writes different registers to
-`$D400`, `$D420` and `$D440` gives three chips with the right values through
-`Debug.Fetch` (`PAGEZERO_VICE_TESTS=1 go test ./internal/ide -run
-RealSIDChips`).
+(`PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealSID`). Extra
+chips need VICE to be started with them; PageZero does that itself, see
+"SID chips in a run" below. A real VICE 3.10 started with `-sidextra 2
+-sid2address 0xd420 -sid3address 0xd440` and a program that writes different
+registers to `$D400`, `$D420` and `$D440` gives three chips with the right
+values through `Debug.Fetch` (`PAGEZERO_VICE_TESTS=1 go test ./internal/ide
+-run RealSIDChips`).
+
+## SID chips in a run
+
+Every run and debug session starts VICE (`x64sc`) with the SID chips the
+project needs: `-sidextra N -sid2address 0x... -sid3address 0x...`. They come
+from two places, in this order, each address once:
+
+1. `sid_chips` in `pagezero.toml`, a list of addresses at the top of the file
+   (before the first table), for programs that drive more than one chip
+   themselves:
+
+   ```toml
+   sid_chips = [0xD420, 0xDE00]
+   ```
+
+2. The extra chips in the headers of the project's `[[music]]` tunes (PSID
+   version 3 and later: second and third chip, version 5: up to 15). A tune
+   file that does not exist yet adds none.
+
+The project holds addresses only; a `sid_chips` entry that is not a number
+is a project error, and keys such as `sid_args` do not exist (a project
+cannot pass options or programs to VICE, as everywhere).
+
+The rules are VICE's own, taken from the output of `x64sc -help` for VICE 3.10
+(a test compares them with the installed `x64sc` when
+`PAGEZERO_VICE_TESTS=1`): at most 3 extra chips (`-sidextra <amount>
+(0..3)`), each a multiple of `$20` from `$D420` to `$D7E0` or from `$DE00` to
+`$DFE0`; `$D400` is the first chip and is not listed. `-help` also names
+`-sid5address` to `-sid8address`, but `-sidextra` stops at 3, so 4 chips is the
+limit. A project file with an address VICE does not take, a chip listed twice
+or more than 3 chips is refused when it is loaded, with a message in the
+language of the interface (Problems panel). A run whose tunes together need
+more than 3 extra chips is not started: the status line says "Not started"
+and why (`status_sid_chips`, with `sid_chips_many` or `sid_chips_addr`).
+Header addresses are always multiples of `$20` (the byte must be even), so
+in practice only the number can be a problem there.
+
+The Tunes tab of the Music panel shows the chips VICE will get in the row
+above the actions, and **V** (Music > Set SID Chips for VICE..., a command
+for the palette and the menu too) opens a prompt with the project's list
+(`$D420 $DE00`, hex with or without `$` or `0x`, separated by spaces, commas
+or semicolons; empty removes the key). The text is checked against the rules
+above, nothing is written for a refused one, and the new line is put in
+`pagezero.toml` after the other top-level keys, with the rest of the file and
+its comments kept. The SID tab of the debug dock reads the chips of the
+tunes and of `sid_chips`, so it follows what VICE was given.
+
+Tests: `internal/vice` (addresses, options, the check of the list against the
+real `-help`), `internal/project` (parsing, the editing of the file),
+`internal/music` (`ExtraChips`), `internal/ide` (a run's `vice.Config` has the
+chips of the setting and the tune, a run with too many is refused), `internal/ui`
+(the prompt, the refusals in English and Polish, the status line). The
+opt-in test `PAGEZERO_VICE_TESTS=1 go test ./internal/ide -run
+RealSIDChipsFromTheProject` runs a project whose `sid_chips` and tune header
+name two extra chips through the controller, with no option typed by hand, and
+the SID tab's read finds the right values in all three chips of the real VICE.
 
 The same tab has the player's time: click "Player: play $xxxx" and the
 cycle stopwatch's function measurement (`internal/ide/measure.go`) runs the

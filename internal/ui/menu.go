@@ -210,7 +210,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,
 				cmds(ide.CmdMusicAdd, ide.CmdMusicInclude, ide.CmdMusicPlayer, ide.CmdMusicReloc), sepItem,
-				cmds(ide.CmdMusicTracker, ide.CmdMusicExport), sepItem, cmds(ide.CmdSFXExport))
+				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
 		{s.tr.T("menu_help"), func() []menuItem { return cmds(ide.CmdHelpKeymap, ide.CmdHelpAbout) }},
 	}
