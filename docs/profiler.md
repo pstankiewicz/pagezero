@@ -123,6 +123,16 @@ two cycles and the tab says so).
   digits and case changes, so `display` does not match), if it is called
   `play`, or if it lies in a music segment of the memory map. The tab shows its
   lines per frame in the player colour.
+- **Tunes**: the tunes of the project (`[[music]]` entries, and the tune segments
+  of the memory map) are given to the profiler (`Debug.SetTunes`,
+  `profiler.Tune`, `InfoSource.WithTunes`; `docs/music.md`, "The profiler
+  link"). Code in the memory of a tune is the music player and is attributed to
+  the tune: where the build has no code there, the whole range is one routine
+  named after the tune (not part of the project, but not counted as "outside"
+  either), with the play address (else init) as its entry; where the build has
+  code, the routine keeps its name and `Routine.Tune` names the tune (the
+  table shows `name (tune)`). The init and play code of a tune share one
+  memory range, so they are one routine.
 
 ## Accuracy achieved
 

@@ -37,6 +37,19 @@ func loopEntries(from uint64, n int) []profiler.Entry {
 	return out
 }
 
+func TestSetTunesReachTheSource(t *testing.T) {
+	d := &Debug{}
+	d.SetTunes([]profiler.Tune{{Name: "Song", Start: 0x0840, End: 0x0850, Play: 0x0841}})
+	r, ok := d.source().RoutineAt(0x0842)
+	if !ok || r.Name != "Song" || !r.Player || r.Tune != "Song" {
+		t.Fatalf("%+v %v", r, ok)
+	}
+	d.SetTunes(nil)
+	if _, ok := d.source().RoutineAt(0x0842); ok {
+		t.Fatal("the tune is still there")
+	}
+}
+
 func TestProfileCountingFlow(t *testing.T) {
 	r, fake, d := debugWithFake(t)
 	defer r.ctl.Shutdown()

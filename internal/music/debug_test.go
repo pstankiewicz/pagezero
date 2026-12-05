@@ -61,6 +61,20 @@ func TestExtraChips(t *testing.T) {
 	}
 }
 
+func TestPlayerTunes(t *testing.T) {
+	in, _ := Analyze("a.sid", goodTune().bytes())
+	got := PlayerTunes([]*Info{in, nil, {Load: 5, End: 5}, in}, []string{"Intro"})
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if got[0].Name != "Intro" || got[0].Range.Start != in.Load || got[0].Range.End != in.End || got[0].Init != in.Init || got[0].Play != in.Play {
+		t.Errorf("%+v", got[0])
+	}
+	if got[1].Name != "a.sid" { // no name given: the file name
+		t.Errorf("%+v", got[1])
+	}
+}
+
 func TestPlayerRanges(t *testing.T) {
 	in, _ := Analyze("a.sid", goodTune().bytes())
 	r := PlayerRanges([]*Info{in, nil, {Load: 5, End: 5}})

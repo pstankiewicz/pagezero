@@ -11,8 +11,10 @@ import (
 
 	"gioui.org/io/clipboard"
 
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
 	"pagezero/internal/memmap"
+	"pagezero/internal/music"
 	"pagezero/internal/profiler"
 )
 
@@ -46,15 +48,15 @@ func (s *state) withProfiler(f func(*ide.Debug)) func() {
 }
 
 // profileStart and timelineCapture tell the session where the music player is
-// (the music segments of the memory map) and start.
+// (the music segments of the memory map and the project's tunes) and start.
 func (s *state) profileStart(d *ide.Debug) {
-	d.SetPlayerRanges(s.musicRanges(d))
+	s.setPlayers(d)
 	s.keep.a = nil // a new profile replaces the last one
 	d.ProfileStart()
 }
 
 func (s *state) timelineCapture(d *ide.Debug) {
-	d.SetPlayerRanges(s.musicRanges(d))
+	s.setPlayers(d)
 	d.TimelineCapture()
 }
 
@@ -84,6 +86,58 @@ func (s *state) copyProfileCSV() {
 	}
 	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(b.String()))})
 	s.status = s.tr.T("status_profile_csv_copied")
+}
+
+// setPlayers gives the session the player ranges and the tunes.
+func (s *state) setPlayers(d *ide.Debug) {
+	d.SetPlayerRanges(s.musicRanges(d))
+	d.SetTunes(s.musicTunes(d))
+}
+
+// musicTunes are the tunes of the project: the [[music]] entries, and the
+// tune segments of the memory map that no entry covers (a tune a source
+// includes by its file). Time in their memory is attributed to them.
+func (s *state) musicTunes(d *ide.Debug) []profiler.Tune {
+	var out []profiler.Tune
+	if p := s.ws.Project; p != nil {
+		var infos []*music.Info
+		var names []string
+		for i, e := range p.Music {
+			if i >= maxDeclaredTunes {
+				break
+			}
+			abs, err := p.Resolve(e.File)
+			if err != nil {
+				continue
+			}
+			in, err := music.Read(abs)
+			if err != nil {
+				continue
+			}
+			infos, names = append(infos, in), append(names, e.Name)
+		}
+		for _, t := range music.PlayerTunes(infos, names) {
+			out = append(out, profiler.Tune{Name: t.Name, Start: t.Range.Start, End: t.Range.End, Init: t.Init, Play: t.Play})
+		}
+	}
+	if info := debugInfo(d); info != nil {
+		for _, seg := range memmap.Build(memmap.Input{Info: info}).Segments {
+			if seg.Kind != memmap.KindMusic || !seg.Tune || seg.End <= seg.Start {
+				continue
+			}
+			dup := false
+			for _, t := range out {
+				if t.Start == seg.Start && t.End == seg.End {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				out = append(out, profiler.Tune{Name: seg.Name, Start: seg.Start, End: seg.End, Init: seg.Init, Play: seg.Play})
+			}
+		}
+	}
+	return out
 }
 
 // musicRanges are the addresses of the music segments of the project's
@@ -258,6 +312,9 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		case h.Player:
 			nc = colLabel
 			name += " (" + s.tr.T("prof_player") + ")"
+			if h.Tune != "" && h.Tune != h.Name {
+				name = h.Name + " (" + h.Tune + ")"
+			}
 		case !h.Project:
 			nc = colDim
 		}
@@ -477,4 +534,12 @@ func (s *state) showRoutine(r profiler.Routine) {
 		return
 	}
 	s.gotoDisasm(r.Addr)
+}
+
+// debugInfo is the debug information of a session; nil without one.
+func debugInfo(d *ide.Debug) *debuginfo.Info {
+	if d == nil {
+		return nil
+	}
+	return d.Info()
 }

@@ -24,6 +24,9 @@ type Routine struct {
 	Project bool
 	// Player marks the routine that plays music (see [IsPlayerName]).
 	Player bool
+	// Tune names the tune whose memory holds the routine ("" when none): the
+	// time of code in a tune's range is attributed to that tune.
+	Tune string
 }
 
 // Source ties addresses to the project's source. [NewInfoSource] builds the
@@ -45,6 +48,46 @@ type AddrRange struct{ Start, End uint32 }
 type InfoSource struct {
 	Info   *debuginfo.Info
 	Player []AddrRange
+	// Tunes are the music tunes of the project. Code in the range of a tune
+	// is the player and is attributed to that tune, also where the build has
+	// no code (a tune loaded as binary data).
+	Tunes []Tune
+}
+
+// Tune is the memory and the entry points of a music tune: the time in
+// [Start, End) is the time of the tune's init and play code.
+type Tune struct {
+	Name       string
+	Start, End uint32 // [Start, End)
+	Init, Play uint16 // entry points; Play is 0 when the tune has its own interrupt
+}
+
+// entry is the address a tune's routine is known by: play, else init, else
+// the first byte.
+func (t Tune) entry() uint16 {
+	switch {
+	case t.Play != 0:
+		return t.Play
+	case t.Init != 0:
+		return t.Init
+	}
+	return uint16(t.Start)
+}
+
+// WithTunes sets the tunes and returns the source.
+func (s *InfoSource) WithTunes(t []Tune) *InfoSource {
+	s.Tunes = t
+	return s
+}
+
+// tuneAt returns the tune whose memory holds a.
+func (s *InfoSource) tuneAt(a uint16) (Tune, bool) {
+	for _, t := range s.Tunes {
+		if uint32(a) >= t.Start && uint32(a) < t.End {
+			return t, true
+		}
+	}
+	return Tune{}, false
 }
 
 // NewInfoSource returns a source over info; either argument may be nil.
@@ -69,7 +112,25 @@ const maxSymbolWalk = 256
 // RoutineAt implements [Source]: the C function that holds addr, else the
 // nearest global label at or before it, provided the build has code there.
 func (s *InfoSource) RoutineAt(addr uint16) (Routine, bool) {
-	if s == nil || s.Info == nil {
+	if s == nil {
+		return Routine{}, false
+	}
+	r, ok := s.buildRoutineAt(addr)
+	t, in := s.tuneAt(addr)
+	if !in {
+		return r, ok
+	}
+	if !ok {
+		// A tune that the build does not hold: its own routine, not part of
+		// the project.
+		return Routine{Name: t.Name, Addr: t.entry(), Player: true, Tune: t.Name}, true
+	}
+	r.Player, r.Tune = true, t.Name
+	return r, true
+}
+
+func (s *InfoSource) buildRoutineAt(addr uint16) (Routine, bool) {
+	if s.Info == nil {
 		return Routine{}, false
 	}
 	var r Routine

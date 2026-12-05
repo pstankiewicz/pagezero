@@ -85,6 +85,7 @@ type profState struct {
 	windows  int
 	err      string
 	players  []profiler.AddrRange
+	tunes    []profiler.Tune
 }
 
 type timelineState struct {
@@ -116,6 +117,15 @@ func (d *Debug) SetPlayerRanges(r []profiler.AddrRange) {
 	d.mu.Unlock()
 }
 
+// SetTunes tells the profiler which music tunes the project has: time in a
+// tune's memory is attributed to the tune, in the profile and in the raster
+// timeline.
+func (d *Debug) SetTunes(t []profiler.Tune) {
+	d.mu.Lock()
+	d.prof.tunes = append([]profiler.Tune(nil), t...)
+	d.mu.Unlock()
+}
+
 // SetTimelineCaptures sets how many reads of the CPU history one timeline
 // takes (the setting debug.timeline_captures); 0 means the default.
 func (d *Debug) SetTimelineCaptures(n int) {
@@ -133,9 +143,9 @@ func clampCaptures(n int) int {
 
 func (d *Debug) source() profiler.Source {
 	d.mu.Lock()
-	players := d.prof.players
+	players, tunes := d.prof.players, d.prof.tunes
 	d.mu.Unlock()
-	return profiler.NewInfoSource(d.info, players)
+	return profiler.NewInfoSource(d.info, players).WithTunes(tunes)
 }
 
 func profileMessage(err error) string {

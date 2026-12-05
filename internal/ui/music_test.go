@@ -53,6 +53,29 @@ func musicRig(t *testing.T, extra map[string]string) *harness {
 	return h
 }
 
+// The tunes of the project reach the profiler with the names of their
+// [[music]] entries, so that time in a tune's memory is the tune's.
+func TestMusicTunesFeedTheProfiler(t *testing.T) {
+	h := musicRig(t, nil)
+	if got := h.s.musicTunes(nil); len(got) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	ext := filepath.Join(t.TempDir(), "Title.sid")
+	if err := os.WriteFile(ext, tunePSID(0x2000, 0x100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.toggleMusic(musicTabTunes)
+	h.s.musicAddPath(ext)
+	got := h.s.musicTunes(nil)
+	if len(got) != 1 {
+		t.Fatalf("%+v (%s)", got, h.s.mus.note)
+	}
+	g := got[0]
+	if g.Name != h.s.ws.Project.Music[0].Name || g.Start != 0x2000 || g.End != 0x2100 || g.Init != 0x2000 || g.Play != 0x2003 {
+		t.Errorf("%+v", g)
+	}
+}
+
 func TestMusicPanelHiddenReadsNothing(t *testing.T) {
 	h := musicRig(t, map[string]string{"music/a.sid": string(tunePSID(0x2000, 300)), "pagezero.toml": musicToml + "\n[[music]]\nfile = \"music/a.sid\"\n"})
 	h.frame()

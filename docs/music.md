@@ -344,12 +344,27 @@ the SID tab's read finds the right values in all three chips of the real VICE.
 The same tab has the player's time: click "Player: play $xxxx" and the
 cycle stopwatch's function measurement (`internal/ide/measure.go`) runs the
 play routine of the first tune, and shows raster lines, cycles and frames per
-call. `music.PlayerRanges` gives the memory of the tunes; the profiler
-(branch `f4-profiler`, `profiler.NewInfoSource`) takes such ranges as the
-music player, so its player time in raster lines and the raster timeline mark
-the tunes' code once `Debug.SetPlayerRanges(music.PlayerRanges(...))` is
-called with them; that call is not made here because the profiler is not on
-this branch.
+call.
+
+### The profiler link
+
+The profiler and the raster timeline (`docs/profiler.md`) know the tunes of
+the project. When a profile or a timeline capture starts, `internal/ui`
+(`setPlayers`) gives the debug session:
+
+- `music.PlayerRanges`-style ranges: the music segments of the memory map, and
+- the tunes (`music.PlayerTunes`, `Debug.SetTunes`): every `[[music]]` entry
+  read from its file (name, memory `[Load, End)`, init and play addresses),
+  plus the tune segments of the memory map that no entry covers.
+
+Time in a tune's memory is attributed to the tune: its init and play code
+count as one routine named after the entry, marked as the music player, with
+the tune's play address as its entry (init if there is none), so "calls" in
+the profile are calls of play. This works where the build has no code there (a
+tune loaded as binary data, which the profiler would otherwise only know as
+"$xxxx" outside the project) and where it has (the routine keeps its name, and
+the tab shows it as `name (tune)`). The player time per frame in raster lines
+of the timeline uses the same marking.
 
 ## Limits and not done
 

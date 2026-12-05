@@ -59,6 +59,34 @@ func PlayerRanges(infos []*Info) []Range {
 	return out
 }
 
+// PlayerTune is a tune as the profiler sees it: its memory and its entry
+// points, under the name the project gives it.
+type PlayerTune struct {
+	Name       string
+	Range      Range
+	Init, Play uint16
+}
+
+// PlayerTunes returns the tunes for the profiler and the raster timeline:
+// time spent in a tune's memory is attributed to the tune. names[i] names
+// infos[i] (the project's name of the entry); an empty or missing name falls
+// back to the tune's file name. Nil tunes and tunes with no memory are
+// skipped.
+func PlayerTunes(infos []*Info, names []string) []PlayerTune {
+	var out []PlayerTune
+	for i, in := range infos {
+		if in == nil || in.End <= in.Load {
+			continue
+		}
+		name := in.Name
+		if i < len(names) && names[i] != "" {
+			name = names[i]
+		}
+		out = append(out, PlayerTune{Name: name, Range: Range{in.Load, in.End}, Init: in.Init, Play: in.Play})
+	}
+	return out
+}
+
 // PlayEntry returns the address of the tune's play routine, the one to
 // measure for the player's time in raster lines; false when the tune has none.
 func (i *Info) PlayEntry() (uint16, bool) { return i.Play, i.Play != 0 }
