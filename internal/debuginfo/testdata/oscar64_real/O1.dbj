@@ -1,0 +1,59 @@
+{	"memory": [		{"name": "ZeroStart", "xname": "ZeroStart", "start": 247, "end": 247, "type": "START", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "ZeroEnd", "xname": "ZeroEnd", "start": 247, "end": 247, "type": "END", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "startup", "xname": "startup", "start": 2049, "end": 2131, "type": "NATIVE_CODE", "source": "/opt/oscar64/include/crt.c", "line": 69 },
+		{"name": "main", "xname": "main()->i16", "start": 2176, "end": 2194, "type": "NATIVE_CODE", "source": "/work/proj/src/main.c", "line": 6 },
+		{"name": "spentry", "xname": "spentry", "start": 2194, "end": 2195, "type": "DATA", "source": "/opt/oscar64/include/crt.h", "line": 4 },
+		{"name": "counter", "xname": "counter", "start": 2195, "end": 2197, "type": "DATA", "source": "/work/proj/src/main.c", "line": 4 },
+		{"name": "BSSEnd", "xname": "BSSEnd", "start": 2197, "end": 2197, "type": "END", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "BSSStart", "xname": "BSSStart", "start": 2197, "end": 2197, "type": "START", "source": "/opt/oscar64/include/crt.c", "line": 21 },
+		{"name": "StackEnd", "xname": "StackEnd", "start": 40960, "end": 40960, "type": "END", "source": "/opt/oscar64/include/crt.c", "line": 21 }],
+	"variables": [
+		{"name": "spentry", "start": 2194, "end": 2195, "typeid": 0, "references": [
+			{"source": "/opt/oscar64/include/crt.h", "line": 4, "column": 13}]},
+		{"name": "BSSStart", "start": 2197, "end": 2197, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 28}]},
+		{"name": "BSSEnd", "start": 2197, "end": 2197, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 38}]},
+		{"name": "ZeroStart", "start": 247, "end": 247, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 66}]},
+		{"name": "ZeroEnd", "start": 247, "end": 247, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 77}]},
+		{"name": "StackEnd", "start": 40960, "end": 40960, "typeid": 1, "references": [
+			{"source": "/opt/oscar64/include/crt.c", "line": 21, "column": 18}]},
+		{"name": "counter", "start": 2195, "end": 2197, "typeid": 2, "references": [
+			{"source": "/work/proj/src/main.c", "line": 4, "column": 5},
+			{"source": "/work/proj/src/main.c", "line": 8, "column": 18}]}	],
+	"functions": [
+		{"name": "main", "xname": "main()->i16", "start": 2176, "end": 2194, "typeid": 3, "source": "/work/proj/src/main.c", "line": 6, "lines": [
+			{"start": 2176, "end": 2182, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 2182, "end": 2191, "source": "/work/proj/src/main.c", "line": 11}], 
+			"origins":[
+			{"start": 2176, "end": 2180, "source": "/work/proj/src/main.c", "line": 8},
+			{"start": 2180, "end": 2182, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 2180, "end": 2182, "source": "/work/proj/src/main.c", "line": 8},
+			{"start": 2182, "end": 2191, "source": "/work/proj/src/main.c", "line": 11}], 
+			"variables":[
+], "references": [
+			{"source": "/work/proj/src/main.c", "line": 6, "column": 5}]}
+,
+		{"name": "add", "xname": "add(i16,i16)->i16", "start": 0, "end": 14, "typeid": 4, "source": "/work/proj/inc/util.h", "line": 3, "lines": [
+			{"start": 0, "end": 14, "source": "/work/proj/src/util.c", "line": 6}], 
+			"origins":[
+			{"start": 0, "end": 5, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 5, "end": 7, "source": "/work/proj/src/util.c", "line": 6},
+			{"start": 7, "end": 11, "source": "/work/proj/src/util.c", "line": 5},
+			{"start": 11, "end": 14, "source": "/work/proj/src/util.c", "line": 6}], 
+			"variables":[
+			{"name": "a", "start": 13, "end": 15, "typeid": 5},
+			{"name": "b", "start": 15, "end": 17, "typeid": 6}], "references": [
+			{"source": "/work/proj/inc/util.h", "line": 3, "column": 5},
+			{"source": "/work/proj/src/main.c", "line": 8, "column": 14}]}
+	],
+	"types": [
+		{"name": "", "typeid": 0, "size": 1, "type": "uint"},
+		{"name": "", "typeid": 1, "size": 0},
+		{"name": "", "typeid": 2, "size": 2, "type": "int"},
+		{"name": "", "typeid": 3, "size": 0},
+		{"name": "", "typeid": 4, "size": 0},
+		{"name": "", "typeid": 5, "size": 2, "type": "int"},
+		{"name": "", "typeid": 6, "size": 2, "type": "int"}	]}

@@ -89,7 +89,45 @@ type Local struct {
 	// Addr is the address of a variable with static storage. Valid when HasAddr.
 	Addr    uint16
 	HasAddr bool
-	Size    int // bytes, 0 when the tool does not say
+	// FrameReg is the zero-page address of the 16-bit register (low byte
+	// first) that holds the frame base the Offset is added to: llvm-mos
+	// keeps its software stack pointer (RS0) in zero page. Valid when
+	// HasFrameReg; without it Offset is relative to something the debugger
+	// cannot read.
+	FrameReg    uint16
+	HasFrameReg bool
+	// CellUnsure is set on the parameters of an oscar64 function: the compiler
+	// may pass one in the A and X registers and never write the zero-page
+	// cell the debug file names (Addr), or leave an unused one out. oscar64 has
+	// no rule written down for this (the native optimizer decides per
+	// function), so the function's code is what tells where a value is (see
+	// the ide package, cparams.go).
+	CellUnsure bool
+	// Loc is the location of the variable by code address, from DWARF location
+	// lists and expressions the older fields can not say (registers, pieces,
+	// constants). When it is set it is the answer: an address with no range
+	// has no value. Addr and Offset are not set then.
+	Loc  *Location
+	Size int // bytes, 0 when the tool does not say
+}
+
+// Location is where a variable is, by code address (a pointer in Local keeps
+// Local comparable).
+type Location struct{ Ranges []LocRange }
+
+// UsesFrame reports whether a piece is relative to the frame register.
+func (l *Location) UsesFrame() bool {
+	if l == nil {
+		return false
+	}
+	for _, r := range l.Ranges {
+		for _, p := range r.Pieces {
+			if p.Kind == PieceFrame {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Line is what a loader gives the Builder for one range of addresses.

@@ -1,0 +1,23 @@
+src/bad.c:2:10: fatal error: 'nothere.h' file not found
+    2 | #include "nothere.h"
+      |          ^~~~~~~~~~~
+1 error generated.
+src/warn.c:7:2: error: call to undeclared function 'foo2'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    7 |         foo2();
+      |         ^
+src/warn.c:5:6: warning: unused variable 'y' [-Wunused-variable]
+    5 |         int y;
+      |             ^
+src/warn.c:6:7: warning: unused variable 'c' [-Wunused-variable]
+    6 |         char c = 300;
+      |              ^
+src/warn.c:6:11: warning: implicit conversion from 'int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+    6 |         char c = 300;
+      |              ~   ^~~
+3 warnings and 1 error generated.
+ld.lld: error: undefined symbol: nolink
+>>> referenced by link.c:4 ({ROOT}/src/link.c:4)
+>>>               out.prg.lto.o:(main)
+mos-c64-clang: error: ld.lld command failed with exit code 1 (use -v to see invocation)
+mos-c64-clang: error: no such file or directory: 'src/missing.c'
+mos-c64-clang: error: no input files

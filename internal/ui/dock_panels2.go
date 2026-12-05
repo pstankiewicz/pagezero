@@ -168,7 +168,20 @@ func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
 			c = colAccent
 		}
 		pp.cols(0, i, 0, fmt.Sprintf("%-14s", v.Name), c)
-		pp.cols(0, i, 15, fmt.Sprintf("$%04X", v.Addr), colDim)
+		if v.Unavailable {
+			pp.cols(0, i, 15, "  --", colDim)
+			text := s.tr.T("dbg_var_in_reg")
+			if v.Gone {
+				text = s.tr.T("dbg_var_gone")
+			}
+			pp.cols(0, i, 22, text, colDim)
+			continue
+		}
+		addr := fmt.Sprintf("$%04X", v.Addr)
+		if v.Reg != "" {
+			addr = fmt.Sprintf("%6.6s", v.Reg) // registers or a constant, not an address
+		}
+		pp.cols(0, i, 15, addr, colDim)
 		pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), colText)
 	}
 }
