@@ -79,6 +79,10 @@ type Player struct {
 	fold     atomic.Bool
 	scope    atomic.Pointer[ScopeFrame]
 	scopeErr atomic.Pointer[error]
+	// The scope history: the last ScopeHistoryMs of every voice of the chips
+	// that have the scope on, filled by the goroutine, read by ScopeHistory.
+	histMu sync.Mutex
+	hist   ScopeFrame
 	frame    atomic.Int64
 	mute     [MaxSIDs]atomic.Uint32 // bit per voice, per chip
 	seek     atomic.Int64           // frame to seek to plus one; 0: none
@@ -168,6 +172,7 @@ func (p *Player) Play(song int) error {
 	p.seek.Store(0)
 	p.snap.Store(nil)
 	p.scope.Store(nil)
+	p.clearHistory()
 	p.applyScope()
 	p.startWorker()
 	return nil
@@ -237,6 +242,53 @@ func (p *Player) VoiceMuted(sid, voice int) bool {
 	return p.mute[sid].Load()>>voice&1 != 0
 }
 
+// ScopeHistoryMs is how much of each voice ScopeHistory keeps.
+const ScopeHistoryMs = 100
+
+// ScopeHistory returns the last ScopeHistoryMs of the voices of the chips that
+// have the scope on (fewer samples just after the scope was turned on or the
+// song started), oldest first: the samples of the frames the player ran, joined,
+// so a slow wave shows whole periods. Frame is the newest frame in it. The
+// blocks are a copy. While the scope is off nothing is kept and the frame is
+// empty.
+func (p *Player) ScopeHistory() ScopeFrame {
+	p.histMu.Lock()
+	defer p.histMu.Unlock()
+	return p.hist.Clone()
+}
+
+func (p *Player) clearHistory() {
+	p.histMu.Lock()
+	p.hist = ScopeFrame{}
+	p.histMu.Unlock()
+}
+
+// pushHistory appends the blocks of a frame to the history and drops what is
+// older than ScopeHistoryMs.
+func (p *Player) pushHistory(f ScopeFrame) {
+	keep := p.eng.SampleRate() * ScopeHistoryMs / 1000
+	p.histMu.Lock()
+	defer p.histMu.Unlock()
+	if len(p.hist.SIDs) != len(f.SIDs) {
+		p.hist.SIDs = make([][3][]int16, len(f.SIDs))
+	}
+	p.hist.Frame = f.Frame
+	for i := range f.SIDs {
+		if len(f.SIDs[i][0]) == 0 {
+			// This chip has no scope: what was kept of it is old.
+			p.hist.SIDs[i] = [3][]int16{}
+			continue
+		}
+		for v := 0; v < 3; v++ {
+			h := append(p.hist.SIDs[i][v], f.SIDs[i][v]...)
+			if len(h) > keep {
+				h = append(h[:0], h[len(h)-keep:]...)
+			}
+			p.hist.SIDs[i][v] = h
+		}
+	}
+}
+
 // ScopeAll asks SetScope for every SID of the tune.
 const ScopeAll uint16 = 1<<MaxSIDs - 1
 
@@ -283,6 +335,7 @@ func (p *Player) applyScope() {
 		if p.eng.ScopeAttached() {
 			p.eng.DetachScope()
 			p.scope.Store(nil)
+			p.clearHistory()
 		}
 		return
 	}
@@ -492,6 +545,7 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 			if p.eng.ScopeAttached() {
 				f := p.eng.Scope().Clone()
 				p.scope.Store(&f)
+				p.pushHistory(f)
 			}
 			p.frame.Store(int64(p.eng.Frame()))
 			if to := p.loopTo.Load(); to > 0 && int64(p.eng.Frame()) >= to {

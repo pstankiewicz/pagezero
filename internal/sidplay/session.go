@@ -582,6 +582,15 @@ func (s *Session) SetScope(mask uint16) {
 	}
 }
 
+// ScopeHistory returns the last 100 ms of the voices of the chips that have the
+// scope on (see sid.Player.ScopeHistory); empty while the scope is off.
+func (s *Session) ScopeHistory() sid.ScopeFrame {
+	if s.pl == nil {
+		return sid.ScopeFrame{}
+	}
+	return s.pl.ScopeHistory()
+}
+
 // ScopeErr is why the scope could not be turned on, if it could not.
 func (s *Session) ScopeErr() error {
 	if s.pl == nil {

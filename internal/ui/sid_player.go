@@ -504,10 +504,16 @@ func (s *state) sidDrawScope(p *sidPainter, r image.Rectangle, sess *sidplay.Ses
 	if boxH < 8 {
 		return
 	}
-	fr := sess.Scope()
+	fr := sess.ScopeHistory()
 	var blocks [3][]int16
 	if chip < len(fr.SIDs) {
 		blocks = fr.SIDs[chip]
+	}
+	// Each voice is drawn from a rising crossing over whole periods, so a held
+	// note stands still (sidregs.ScopeSpan).
+	for v := range blocks {
+		a, b := sidregs.ScopeSpan(blocks[v], 4)
+		blocks[v] = blocks[v][a:b]
 	}
 	// One scale for the three voices, so their levels compare.
 	peak := 2000
