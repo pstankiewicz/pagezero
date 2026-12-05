@@ -29,6 +29,9 @@ func (s *state) selectTab(t dockTab) {
 
 // dbgMessage is the text at the bottom of the dock when no prompt is open.
 func (s *state) dbgMessage() string {
+	if s.dbg.retained {
+		return s.tr.T("dbg_retained")
+	}
 	if s.dbg.note != "" {
 		return s.dbg.note
 	}

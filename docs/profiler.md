@@ -73,7 +73,18 @@ Things to know:
   cycle is exact, but the windows cover only part of the run, so the result
   says "Sampled" and shows the percentages of the sample. A VICE with neither
   `prof` nor the history command gets an "too old" message.
-- The result stays when the profiler is stopped and goes with the debug session.
+- **The last results outlive the debug session.** The window keeps the last
+  profile and the last timeline when the session ends: the heat map stays in
+  the editor, and the dock stays with its two profiler tabs only (no registers,
+  no session tabs), the status saying "from the last debug session". They go
+  away when the user clears them (Clear in the tab, or the commands Clear
+  Profile and Clear Raster Timeline), when a new profile is started (the
+  timeline is replaced by the next capture), or when the session is started
+  again and replaces them. After a build the line map of the new build is
+  compared with the one the result was measured on (`ide.SameLayout`: the same
+  source lines at the same addresses). A rebuild of the same code changes
+  nothing; if the code moved, the heat map is switched off and the lists say
+  "from an older build". Copy as CSV works without a session.
 
 Heat map: a bar next to the line number and a faint tint over the line, scaled
 by the square root of the share of the hottest line; colours are

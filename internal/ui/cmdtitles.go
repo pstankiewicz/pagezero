@@ -154,6 +154,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_profile_copyCSV")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
+	case ide.CmdTimelineClear:
+		return s.tr.T("cmd_timeline_clear")
 	case ide.CmdTimelineCancel:
 		return s.tr.T("cmd_timeline_cancel")
 	case ide.CmdGfxEditAtCaret:

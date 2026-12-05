@@ -145,6 +145,11 @@ type state struct {
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
 	dbgStatus ide.DebugStatus
+	// keep is the last profile and timeline, which outlive the session;
+	// sessionN counts the debug sessions of this window.
+	keep      keptResults
+	sessionN  int
+	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
 	marks     map[int]ide.Breakpoint
 	markFile  string

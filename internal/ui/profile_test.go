@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"os"
 	"strings"
 	"testing"
 
@@ -69,6 +70,7 @@ func TestProfileHeatMapAndHottestList(t *testing.T) {
 	}
 	r.s.disp.Do(ide.CmdProfileStop)
 	r.waitFor("a result", func() bool { return r.s.dbgStatus.Profile.Analysis != nil })
+	r.frame()
 	if h := r.s.heatAt(r.s.cur, line-1); h != 1 {
 		t.Fatalf("heat of the hot line %v", h)
 	}
@@ -98,6 +100,7 @@ func TestProfileHeatMapAndHottestList(t *testing.T) {
 	r.s.disp.Do(ide.CmdProfileCopyCSV)
 	r.s.disp.Do(ide.CmdProfileClear)
 	r.waitFor("cleared", func() bool { return r.s.dbgStatus.Profile.Analysis == nil })
+	r.frame()
 	if h := r.s.heatAt(r.s.cur, line-1); h != 0 {
 		t.Fatalf("heat after clearing %v", h)
 	}
@@ -138,7 +141,11 @@ func TestTimelineTabChartAndHover(t *testing.T) {
 	r.fake.Capture = debugger.HistoryCapture{Entries: es}
 	r.s.disp.Do(ide.CmdTimelineCapture)
 	r.waitFor("a timeline", func() bool { return r.s.dbgStatus.Timeline.Timeline != nil && !r.s.dbgStatus.Timeline.Busy })
-	tl := r.s.dbgStatus.Timeline.Timeline
+	r.frame()
+	tl := r.s.keep.tl
+	if tl == nil || tl != r.s.dbgStatus.Timeline.Timeline {
+		t.Fatal("the window did not take the timeline in")
+	}
 	if tl.Timing.Lines != 312 {
 		t.Fatalf("timing %+v", tl.Timing)
 	}
@@ -162,10 +169,10 @@ func TestTimelineTabChartAndHover(t *testing.T) {
 	if d.tlHoverLine < 108 || d.tlHoverLine > 111 {
 		t.Fatalf("hover line %d", d.tlHoverLine)
 	}
-	if got := d.timelineFor(tl, r.s.dbgStatus.Timeline.Gen); len(got.spans) != 3 {
+	if got := d.timelineFor(tl, r.s.keep.tlGen); len(got.spans) != 3 {
 		t.Fatalf("spans %+v", got.spans)
 	}
-	text, ok := r.s.hoverText(tl, d.timelineFor(tl, r.s.dbgStatus.Timeline.Gen), 110)
+	text, ok := r.s.hoverText(tl, d.timelineFor(tl, r.s.keep.tlGen), 110)
 	if !ok || !strings.Contains(text, "KERNAL") || !strings.Contains(text, "100-119") {
 		t.Fatalf("%q", text)
 	}
@@ -185,4 +192,144 @@ func TestTimelineTabChartAndHover(t *testing.T) {
 		t.Fatalf("frame %d", d.tlFrame)
 	}
 	r.frame()
+}
+
+// profiledSession runs a debug session of a.bas with a profile and a timeline
+// and returns the hot line (1-based).
+func profiledSession(t *testing.T, r *debugRig) int {
+	t.Helper()
+	r.startDebugging()
+	r.stopAt(1)
+	addr, line := basicLineAddr(t, r)
+	r.fake.Prof = &profiler.Profile{Total: 1000, Instrs: []profiler.InstrStat{{Addr: addr, Cycles: 1000, Count: 10, Func: addr}}}
+	var es []profiler.Entry
+	for c := uint64(19656 * 5); c < 19656*7; c += 2 {
+		es = append(es, profiler.Entry{PC: addr, Clock: c, Opcode: 0xEA})
+	}
+	r.fake.Capture = debugger.HistoryCapture{Entries: es}
+	r.s.disp.Do(ide.CmdProfileStart)
+	r.waitFor("counting", func() bool { return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting })
+	r.s.disp.Do(ide.CmdProfileStop)
+	r.waitFor("a result", func() bool { return r.s.dbgStatus.Profile.Analysis != nil })
+	r.s.disp.Do(ide.CmdTimelineCapture)
+	r.waitFor("a timeline", func() bool { return r.s.dbgStatus.Timeline.Timeline != nil && !r.s.dbgStatus.Timeline.Busy })
+	r.frame()
+	return line
+}
+
+func endSession(t *testing.T, r *debugRig) {
+	t.Helper()
+	r.s.disp.Do(ide.CmdStop)
+	r.waitFor("the session to end", func() bool { r.frame(); return !r.s.dbgStatus.Active })
+}
+
+func TestResultsOutliveTheSession(t *testing.T) {
+	r := newDebugRig(t)
+	line := profiledSession(t, r)
+	if r.s.fromEarlier(r.s.keep.aSess) {
+		t.Fatal("a result of the running session is marked as an old one")
+	}
+	endSession(t, r)
+	// The dock stays with the two profiler tabs, the heat map stays.
+	if r.s.dbg == nil || !r.s.dbg.retained {
+		t.Fatalf("dock %+v", r.s.dbg)
+	}
+	if !r.s.fromEarlier(r.s.keep.aSess) || r.s.keep.a == nil || r.s.keep.tl == nil {
+		t.Fatalf("%+v", r.s.keep)
+	}
+	if h := r.s.heatAt(r.s.cur, line-1); h != 1 {
+		t.Fatalf("heat after the session %v", h)
+	}
+	if r.s.cmdEnabled(ide.CmdProfileStart) || r.s.cmdEnabled(ide.CmdTimelineCapture) {
+		t.Fatal("measuring enabled without a session")
+	}
+	if !r.s.cmdEnabled(ide.CmdProfileClear) || !r.s.cmdEnabled(ide.CmdProfileCopyCSV) || !r.s.cmdEnabled(ide.CmdTimelineClear) {
+		t.Fatal("results cannot be cleared or copied")
+	}
+	for _, tab := range []dockTab{tabProfile, tabTimeline} {
+		r.s.dbg.tab = tab
+		r.frame()
+	}
+	if len(r.s.dbg.zones) == 0 {
+		t.Fatal("the retained dock draws nothing clickable")
+	}
+	if r.s.dbgMessage() != r.s.tr.T("dbg_retained") {
+		t.Fatalf("%q", r.s.dbgMessage())
+	}
+	// A new session keeps them as the last session's until a new profile starts.
+	r.s.disp.Do(ide.CmdDebug)
+	r.waitFor("a new session", func() bool { r.frame(); return r.s.dbgStatus.Active && r.s.dbg != nil && !r.s.dbg.retained })
+	if r.s.keep.a == nil || !r.s.fromEarlier(r.s.keep.aSess) || r.s.heatAt(r.s.cur, line-1) != 1 {
+		t.Fatal("the last result went with the new session")
+	}
+	r.s.disp.Do(ide.CmdProfileStart)
+	if r.s.keep.a != nil || r.s.heatAt(r.s.cur, line-1) != 0 {
+		t.Fatal("a new profile did not replace the old one")
+	}
+	endSession(t, r)
+	// The timeline is still there; clearing it ends the retained dock.
+	if r.s.dbg == nil || r.s.keep.tl == nil {
+		t.Fatalf("dock %v keep %+v", r.s.dbg, r.s.keep)
+	}
+	r.s.disp.Do(ide.CmdTimelineClear)
+	r.frame()
+	if r.s.dbg != nil || r.s.keep.any() {
+		t.Fatalf("dock %v keep %+v", r.s.dbg, r.s.keep)
+	}
+}
+
+func TestClearingTheLastResultsEndsTheRetainedDock(t *testing.T) {
+	r := newDebugRig(t)
+	line := profiledSession(t, r)
+	endSession(t, r)
+	r.s.disp.Do(ide.CmdProfileClear)
+	r.s.disp.Do(ide.CmdTimelineClear)
+	r.frame()
+	if r.s.dbg != nil {
+		t.Fatal("the dock stayed with nothing to show")
+	}
+	if r.s.heatAt(r.s.cur, line-1) != 0 {
+		t.Fatal("heat after clearing")
+	}
+}
+
+func rebuild(t *testing.T, r *debugRig) {
+	t.Helper()
+	before := r.s.ctl.Status().Result
+	r.s.disp.Do(ide.CmdBuild)
+	r.waitFor("a build", func() bool {
+		r.frame()
+		st := r.s.ctl.Status()
+		return !st.Busy && st.Result != nil && st.Result != before
+	})
+	r.frame()
+}
+
+func TestARebuildThatMovesTheCodeDropsTheHeat(t *testing.T) {
+	r := newDebugRig(t)
+	line := profiledSession(t, r)
+	endSession(t, r)
+	if h := r.s.heatAt(r.s.cur, line-1); h != 1 {
+		t.Fatalf("heat %v", h)
+	}
+	// A build of the same program changes nothing.
+	rebuild(t, r)
+	if r.s.keep.aStale || r.s.keep.tlStale || r.s.heatAt(r.s.cur, line-1) != 1 {
+		t.Fatalf("a rebuild of the same code marked the results stale: %+v", r.s.keep)
+	}
+	// A program with other lines moves the code.
+	if err := os.WriteFile(r.s.cur.doc.Path, []byte("5 rem moved\n"+basicSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rebuild(t, r)
+	if !r.s.keep.aStale || !r.s.keep.tlStale {
+		t.Fatalf("not stale: %+v", r.s.keep)
+	}
+	if h := r.s.heatAt(r.s.cur, line-1); h != 0 {
+		t.Fatalf("heat of a stale result %v", h)
+	}
+	// The lists stay.
+	if r.s.keep.a == nil || r.s.keep.tl == nil {
+		t.Fatal("stale results were dropped")
+	}
 }

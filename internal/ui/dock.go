@@ -55,7 +55,10 @@ type zone struct {
 // debugUI is the state of the debug dock.
 type debugUI struct {
 	hidden bool // the user hid the dock
-	tab    dockTab
+	// retained: the debug session has ended and the dock only keeps the
+	// profiler tabs with the last results.
+	retained bool
+	tab      dockTab
 
 	gen   uint64 // Gen of the status last seen
 	state int    // debugger state last seen
@@ -291,33 +294,42 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	x := gtx.Dp(8)
 	tabNames := s.dockTabNames()
 	for i, name := range tabNames {
+		tab := dockTab(i)
+		if d.retained && tab != tabProfile && tab != tabTimeline {
+			continue // without a session only the profiler tabs have anything to show
+		}
 		w := (len([]rune(name)) + 2) * d.cw
 		r := image.Rect(x, 0, x+w, stripH)
 		c := colDim
-		if dockTab(i) == d.tab {
+		if tab == d.tab {
 			pp.fill(r, colSel)
 			c = colText
 		}
 		pp.text(x+d.cw, 1, w, name, c)
-		tab := dockTab(i)
 		pp.zone(r, func() { s.selectTab(tab) })
 		x += w + d.cw/2
 	}
 
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
+	// The profiler tabs are wide and have no use for the registers.
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline {
+		regW = -gtx.Dp(6)
+	}
 	top := stripH
 	bodyH := dims.Y - stripH - d.rowH // the prompt row is at the bottom
 	if bodyH < d.rowH {
 		bodyH = d.rowH
 	}
-	pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
-	func() {
-		left := image.Rect(0, top, regW, top+bodyH)
-		defer clip.Rect(left).Push(gtx.Ops).Pop()
-		s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
-	}()
-	right := image.Rect(regW+gtx.Dp(6), top, dims.X, top+bodyH)
+	if regW > 0 {
+		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
+		func() {
+			left := image.Rect(0, top, regW, top+bodyH)
+			defer clip.Rect(left).Push(gtx.Ops).Pop()
+			s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
+		}()
+	}
+	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8)), top, dims.X, top+bodyH)
 	func() {
 		defer clip.Rect(right).Push(gtx.Ops).Pop()
 		s.layoutTab(pp.at(right.Min), image.Rectangle{Max: right.Size()})

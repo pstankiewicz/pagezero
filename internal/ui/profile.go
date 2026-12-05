@@ -25,10 +25,11 @@ func (s *state) registerProfileCommands() {
 	s.disp.On(ide.CmdProfileStart, s.withProfiler(s.profileStart))
 	s.disp.On(ide.CmdProfileStop, s.withProfiler((*ide.Debug).ProfileStop))
 	s.disp.On(ide.CmdProfileSnapshot, s.withProfiler((*ide.Debug).ProfileSnapshot))
-	s.disp.On(ide.CmdProfileClear, s.withProfiler((*ide.Debug).ProfileClear))
+	s.disp.On(ide.CmdProfileClear, s.profileClear)
 	s.disp.On(ide.CmdProfileCopyCSV, s.copyProfileCSV)
 	s.disp.On(ide.CmdTimelineCapture, s.withProfiler(s.timelineCapture))
 	s.disp.On(ide.CmdTimelineCancel, s.withProfiler(func(d *ide.Debug) { d.CancelTimeline() }))
+	s.disp.On(ide.CmdTimelineClear, s.timelineClear)
 }
 
 // withProfiler runs a profiler command on the debug session and shows the
@@ -48,6 +49,7 @@ func (s *state) withProfiler(f func(*ide.Debug)) func() {
 // (the music segments of the memory map) and start.
 func (s *state) profileStart(d *ide.Debug) {
 	d.SetPlayerRanges(s.musicRanges(d))
+	s.keep.a = nil // a new profile replaces the last one
 	d.ProfileStart()
 }
 
@@ -59,9 +61,9 @@ func (s *state) timelineCapture(d *ide.Debug) {
 // heatAt is the heat of a 0-based line of a document: 0 unless a profile is
 // shown and has cycles on the line.
 func (s *state) heatAt(od *openDoc, line int) float32 {
-	a := s.dbgStatus.Profile.Analysis
-	if a == nil || a.MaxLine == 0 || s.dbg == nil {
-		return 0
+	a := s.keep.a
+	if a == nil || a.MaxLine == 0 || s.keep.aStale {
+		return 0 // no result, or the code has moved since: the lines would be wrong
 	}
 	rel := s.relPath(od)
 	if rel == "" {
@@ -71,7 +73,7 @@ func (s *state) heatAt(od *openDoc, line int) float32 {
 }
 
 func (s *state) copyProfileCSV() {
-	a := s.dbgStatus.Profile.Analysis
+	a := s.keep.a
 	if a == nil {
 		s.status = s.tr.T("status_profile_none")
 		return
@@ -170,17 +172,23 @@ func (s *state) button(pp *dockPainter, row, col int, label string, enabled bool
 
 func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
-	dbg := s.ctl.Debug()
+	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
 	ps := s.dbgStatus.Profile
-	if dbg == nil {
-		return
-	}
+	a := s.keep.a
+	live := dbg != nil
 	idle := ps.Mode == ide.ProfileIdle
-	col := s.button(pp, 0, 0, s.tr.T("prof_btn_start"), idle && !ps.Busy, func() { s.profileStart(dbg) })
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_stop"), !idle && !ps.Busy, dbg.ProfileStop)
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), ps.Mode == ide.ProfileCounting && !ps.Busy, dbg.ProfileSnapshot)
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), ps.Analysis != nil, dbg.ProfileClear)
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_csv"), ps.Analysis != nil, s.copyProfileCSV)
+	call := func(f func(*ide.Debug)) func() {
+		return func() {
+			if dbg != nil {
+				f(dbg)
+			}
+		}
+	}
+	col := s.button(pp, 0, 0, s.tr.T("prof_btn_start"), live && idle && !ps.Busy, func() { s.profileStart(dbg) })
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_stop"), live && !idle && !ps.Busy, call((*ide.Debug).ProfileStop))
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, call((*ide.Debug).ProfileSnapshot))
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), a != nil, s.profileClear)
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_csv"), a != nil, s.copyProfileCSV)
 	status, c := "", colDim
 	switch {
 	case ps.Err != "":
@@ -191,17 +199,22 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		status, c = s.tr.T("prof_mode_counting"), colChanged
 	case ps.Mode == ide.ProfileSampling:
 		status, c = s.tr.TF("prof_mode_sampling", map[string]any{"N": ps.Windows}), colChanged
-	case ps.Analysis != nil:
-		data := map[string]any{"Cycles": ps.Analysis.Total, "N": ps.Analysis.Windows}
-		if ps.Analysis.Sampled {
+	case a != nil:
+		data := map[string]any{"Cycles": a.Total, "N": a.Windows}
+		if a.Sampled {
 			status = s.tr.TF("prof_total_sampled", data)
 		} else {
 			status = s.tr.TF("prof_total", data)
 		}
+		switch {
+		case s.keep.aStale:
+			status, c = status+" "+s.tr.T("prof_stale"), colError
+		case s.fromEarlier(s.keep.aSess):
+			status += " " + s.tr.T("prof_prior")
+		}
 	}
 	pp.cols(0, 0, col+1, status, c)
 
-	a := ps.Analysis
 	if a == nil {
 		pp.text(0, d.rowH, r.Dx(), s.tr.T("prof_none"), colDim)
 		return
@@ -323,14 +336,13 @@ func (d *debugUI) timelineFor(tl *profiler.Timeline, gen uint64) *timelineView {
 
 func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
-	dbg := s.ctl.Debug()
+	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
 	ts := s.dbgStatus.Timeline
-	if dbg == nil {
-		return
-	}
-	col := s.button(pp, 0, 0, s.tr.T("tl_btn_capture"), !ts.Busy, func() { s.timelineCapture(dbg) })
-	col = s.button(pp, 0, col, s.tr.T("tl_btn_cancel"), ts.Busy, func() { dbg.CancelTimeline() })
-	tl := ts.Timeline
+	live := dbg != nil
+	col := s.button(pp, 0, 0, s.tr.T("tl_btn_capture"), live && !ts.Busy, func() { s.timelineCapture(dbg) })
+	col = s.button(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, func() { dbg.CancelTimeline() })
+	tl := s.keep.tl
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.timelineClear)
 	if tl != nil {
 		col = s.button(pp, 0, col, "<", true, func() { d.tlStep(-1, len(tl.Frames)) })
 		col = s.button(pp, 0, col, ">", true, func() { d.tlStep(1, len(tl.Frames)) })
@@ -348,13 +360,19 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		if !tl.Calibrated {
 			label += "  " + s.tr.T("tl_estimated")
 		}
+		switch {
+		case s.keep.tlStale:
+			label += "  " + s.tr.T("tl_stale")
+		case s.fromEarlier(s.keep.tlSess):
+			label += "  " + s.tr.T("tl_prior")
+		}
 		pp.cols(0, 0, col+1, label, colDim)
 	}
 	if tl == nil {
 		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), colDim)
 		return
 	}
-	v := d.timelineFor(tl, ts.Gen)
+	v := d.timelineFor(tl, s.keep.tlGen)
 
 	// The chart: one column of pixels per raster line, rows 1 to 3.
 	lines := tl.Timing.Lines

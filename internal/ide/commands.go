@@ -63,6 +63,7 @@ const (
 	CmdProfileCopyCSV  Command = "profile.copyCSV"
 	CmdTimelineCapture Command = "timeline.capture"
 	CmdTimelineCancel  Command = "timeline.cancel"
+	CmdTimelineClear   Command = "timeline.clear"
 
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
@@ -165,7 +166,7 @@ var AllCommands = []Command{
 	CmdBuild, CmdRun, CmdStop,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
-	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel,
+	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
 	CmdHelpAbout, CmdHelpKeymap,
 }
