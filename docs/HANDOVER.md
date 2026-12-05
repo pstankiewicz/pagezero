@@ -262,7 +262,7 @@ The owner decided to keep measuring the lifetime peak.
   - `TestManyLinesAreLinear`;
   - `TestOscar64DebugPathological`.
 
-  `go test -race -p 1 ./...` passes on `f3-gate`.
+  `go test -race -p 1 ./...` passes on `f4-integration`.
 - **Not verified with real tools:**
   - oscar64 and llvm-mos (not installed): their formats come from their
     sources and docs, see `docs/c-compilers.md`. KickAssembler 5.25 and
