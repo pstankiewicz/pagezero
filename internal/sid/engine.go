@@ -40,6 +40,9 @@ type Config struct {
 	Model    ModelChoice
 	// NewChip makes the chips; nil means NewChip (reSIDfp).
 	NewChip ChipFactory
+	// ROMs are the BASIC and KERNAL images a BASIC tune needs (see LoadROMs);
+	// other tunes ignore them.
+	ROMs *ROMs
 }
 
 // DefaultSampleRate is the rate used when Config.SampleRate is 0.
@@ -130,6 +133,9 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	if cfg.NewChip == nil {
 		cfg.NewChip = NewChip
 	}
+	if t.BASIC && !cfg.ROMs.valid() {
+		return nil, ErrNoBASICROM
+	}
 	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate}
 
 	pal := cfg.Video == VideoPAL || (cfg.Video == VideoAuto && t.Clock != ClockOnlyNTSC)
@@ -144,6 +150,12 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 		mains = 60
 	}
 	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine, uint64(e.clockHz), mains)
+	if t.BASIC {
+		copy(e.m.basic[:], cfg.ROMs.Basic)
+		copy(e.m.kernal[:], cfg.ROMs.Kernal)
+		e.m.hasROM = true
+		e.m.reset() // the stub KERNAL made by newC64 is gone with the images
+	}
 
 	bases := append([]uint16{0xD400}, t.ExtraSIDs...)
 	for i, base := range bases {
@@ -393,6 +405,9 @@ func (e *Engine) Start(song int) error {
 				d.scope[v].out = d.scope[v].out[:0]
 			}
 		}
+	}
+	if t.BASIC {
+		return e.startBASIC(song)
 	}
 	// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about 60 Hz.
 	latch := uint16(0x4025)

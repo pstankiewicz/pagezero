@@ -32,6 +32,7 @@ type sidDev struct {
 	regs [32]byte // last value written to each register
 	out  []int16  // samples made since the last drain
 	err  error    // first error from the chip
+	skip bool     // do not clock the chip: time passes without sound (the BASIC boot)
 
 	// scope holds the chips of the per-voice oscilloscope: chip v plays only
 	// voice v of this SID. It is nil while no scope is attached, so a
@@ -73,6 +74,9 @@ func (d *sidDev) sync(now uint64) {
 	}
 	n := now - d.last
 	d.last = now
+	if d.skip {
+		return
+	}
 	var err error
 	d.out, err = clockChip(d.chip, n, d.out)
 	if err != nil && d.err == nil {
@@ -106,6 +110,10 @@ type c64 struct {
 	// colorRAM is the 1 KiB of 4-bit colour memory at $D800.
 	colorRAM [0x400]byte
 	kernal   [0x2000]byte // $E000-$FFFF as the CPU sees it with the KERNAL on
+	basic    [0x2000]byte // $A000-$BFFF with the BASIC ROM on (only if hasROM)
+	// hasROM: the user's BASIC and KERNAL ROM images are in place of the
+	// stub (see basic.go).
+	hasROM bool
 
 	// Processor port at $00/$01.
 	ddr, port byte
@@ -162,7 +170,9 @@ func (m *c64) reset() {
 	m.nmiLine = false
 	m.cpu.IRQ = false
 	m.vs.reset()
-	m.installKernal()
+	if !m.hasROM {
+		m.installKernal()
+	}
 }
 
 // installKernal writes the stub: an IRQ chain like the real one (save the
@@ -237,6 +247,13 @@ func (m *c64) Read(addr uint16) byte {
 		return m.ddr
 	case addr == 1:
 		return m.port&m.ddr | ^m.ddr
+	case addr < 0xA000:
+		return m.ram[addr]
+	case addr < 0xC000:
+		if m.hasROM && m.bank()&3 == 3 {
+			return m.basic[addr-0xA000]
+		}
+		return m.ram[addr]
 	case addr < 0xD000:
 		return m.ram[addr]
 	case addr < 0xE000:
