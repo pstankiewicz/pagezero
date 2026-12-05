@@ -82,20 +82,16 @@ The routines between them were found by following the code of the ROM
 (`internal/memdoc/romscan_test.go`, from the entries, the vectors, the
 dispatch tables and the tape IRQ vectors; a routine is the target of a `JSR`,
 of a table, or of a jump from another routine) and each is an entry of its own.
-A routine found that way is described by what the code does: the cells it
-reads and writes, the routines it calls, how it ends, with the names of this
-data ("Internal routine of the BASIC ROM, 60 bytes, after BLTU ($A3B8). Reads
-TEMPF1, INDEX. Writes INDEX. Returns with RTS."). The RS-232 routines
-(`$EEBB-$F0A3`) and the tape routines (`$F72C-$FCCA`) have prose, written
-from the disassembly, for every routine. To write the files again:
-
-```
-PAGEZERO_ROM_GEN=1 go test ./internal/memdoc -run TestGenerateRoutines
-```
-
-Without the ROM images the tests that read them are skipped; with them they
-check that every `code` entry starts at an instruction the ROM runs, that no
-routine lacks an entry, and that each generated text is what the ROM gives.
+Every routine and table of the BASIC and KERNAL ROM has a description written
+by hand, from a reading of the disassembly only: what it is for, its inputs and
+outputs, its side effects and its notable callers, in English and Polish. No
+text of the published commented listings is used (see
+`THIRD_PARTY_NOTICES.md`). Without the ROM images the tests that read them are
+skipped; with them they check that every `code` entry starts at an instruction
+the ROM runs, that no entry ends inside an instruction and that no routine
+lacks an entry. In every run `TestROMEntriesHaveFunctionalText` fails when an
+entry has fewer than nine words in a language, keeps the old generated list of
+touched cells, or has the same text in both languages.
 
 Tests (`internal/memdoc`): every address has an entry in RAM and in each layer
 the memory model can show there; every register has its eight bits covered
@@ -188,13 +184,26 @@ Everything the window says is in `en.toml` and `pl.toml` (`memdoc_*`,
   reported as undefined, or, written in capitals and matching a built-in name,
   resolved with a note that an included file may define it differently.
 - **Run order of BASIC variables.** A value is used only when the assignment
-  is before the use in the text and no jump (`GOTO`, `GOSUB`, `THEN n`, `ON ...
-  GOTO/GOSUB`, `RUN n`) from a line outside the lines between them lands on a
-  line after the assignment, up to the use, and the assignment is not behind
-  an `IF` on its line. Otherwise the answer is "not known statically" with that
-  reason. The program is assumed to be started with `RUN`; a `GOTO` typed in
-  direct mode, `LOAD`, `SYS` that changes variables, and `POKE`s into the
-  variable space are not known.
+  is before the use in the text and nothing between them can skip or disturb
+  it. Otherwise the answer is "not known statically", with the reason:
+  - a jump (`GOTO`, `GOSUB`, `THEN n`, `ON ... GOTO/GOSUB`, `RUN n`) from a
+    line outside the lines between them lands on a line after the assignment,
+    up to the use ("run order");
+  - a jump of that kind stands on a line without a number, which is a command
+    typed in direct mode and not part of the run, so it can land anywhere
+    ("direct mode");
+  - a `LOAD` runs between them, in the text between them or in a routine that
+    a jump from there reaches: it replaces the program and the longer program
+    may overwrite the variables ("LOAD");
+  - a `POKE` runs between them (same rule) whose address is not known
+    statically, or lies in $0801-$9FFF (program, variables, arrays, strings) or
+    in the BASIC memory pointers $002B-$0038 ("POKE");
+  - the assignment is behind an `IF` on its line.
+
+  The statement that holds the use is not counted (a `POKE` reads its address
+  before it writes). The program is assumed to be started with `RUN`: what a
+  user types while it is stopped (a `GOTO`, a changed variable) cannot be seen
+  in the text. A `SYS` that changes variables is not modelled either.
 - Gio gives no key name for the keyboard context menu key (Menu, Apps): see
   `docs/notes/gio-menu-key.md`. Shift+F10 (VS Code keymap), Ctrl+Shift+F10
   (JetBrains keymap), Ctrl+click on macOS and the right click work.

@@ -435,7 +435,8 @@ func joinPrefixed(line []byte, toks []token) []token {
 func (d *Doc) scanBasic(n int, line []byte, dia *basic.Dialect) {
 	toks, number := basicTokens(line, dia)
 	d.scanBasicTokens(n, number, toks)
-	d.scanJumps(n, toks)
+	d.scanJumps(n, number, toks)
+	d.scanEvents(n, number, toks)
 	if number > 0 {
 		if _, dup := d.numIdx[number]; !dup {
 			d.numIdx[number] = n
@@ -449,15 +450,21 @@ var jumpWords = map[string]bool{"GOTO": true, "GOSUB": true, "THEN": true, "RUN"
 // scanJumps finds the jumps of a BASIC line (GOTO, GOSUB, THEN, RUN, LIST
 // and the lists of ON ... GOTO and GOSUB), for the check that an assignment is
 // passed before a use. It reads the tokens the editor shows, so it follows
-// what the editor takes for a keyword.
-func (d *Doc) scanJumps(n int, toks []token) {
+// what the editor takes for a keyword. A line without a number is a command
+// typed in direct mode: it is not part of the run of the program, so its jumps
+// come from outside every range of lines (from is -1).
+func (d *Doc) scanJumps(n, number int, toks []token) {
+	from := n
+	if number == 0 {
+		from = -1
+	}
 	for i, t := range toks {
 		if !(t.kind == tIdent && t.kw && jumpWords[t.text]) {
 			continue
 		}
 		for j := i + 1; j < len(toks) && toks[j].kind == tNum; j += 2 {
 			if len(d.jumps) < maxDefs && toks[j].num >= 0 && toks[j].num < 64000 {
-				d.jumps = append(d.jumps, jump{from: n, to: int(toks[j].num)})
+				d.jumps = append(d.jumps, jump{from: from, to: int(toks[j].num)})
 			}
 			if t.text == "THEN" || t.text == "RUN" || j+1 >= len(toks) || !toks[j+1].isOp(",") {
 				break
@@ -466,25 +473,100 @@ func (d *Doc) scanJumps(n int, toks []token) {
 	}
 }
 
-// jump is a jump from a source line to a BASIC line number.
+// jump is a jump from a source line to a BASIC line number; from is -1 for a
+// jump typed in direct mode.
 type jump struct{ from, to int }
 
-// passesAssignment reports whether every way to run the line use (a 0-based
-// source line) passes the assignment on the line asg before it: no jump from
-// outside the lines asg..use lands on a line after asg up to use. The
-// program is assumed to be started with RUN from its first line; a GOTO typed
-// in direct mode is not known.
-func (d *Doc) passesAssignment(asg, use int) bool {
+// event is a statement that can change a variable without assigning it: a
+// LOAD replaces the program, a POKE may write into the memory the variables
+// live in. line and col are where the keyword is, end is where the statement
+// ends on the line, and toks is the address expression of a POKE.
+type event struct {
+	line, col, end int
+	load           bool
+	toks           []token
+}
+
+// scanEvents records the LOAD and POKE statements of a numbered BASIC line.
+// A line without a number is typed in direct mode: it does not run inside the
+// program, so it is not an event of the run.
+func (d *Doc) scanEvents(n, number int, toks []token) {
+	if number == 0 {
+		return
+	}
+	start := 0
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
+		if t.isOp(":") || t.kind == tIdent && t.kw && stmtWords[t.text] {
+			start = i + 1
+			continue
+		}
+		if i != start || t.kind != tIdent || !t.kw || (t.text != "LOAD" && t.text != "POKE") || len(d.events) >= maxDefs {
+			continue
+		}
+		end := i + 1
+		for end < len(toks) && !toks[end].isOp(":") && !(toks[end].kw && stmtWords[toks[end].text]) {
+			end++
+		}
+		ev := event{line: n, col: t.s, end: toks[end-1].e, load: t.text == "LOAD"}
+		if !ev.load {
+			// The address is the first argument: up to the comma that is not
+			// inside brackets.
+			depth, a := 0, i+1
+			for a < end {
+				if toks[a].isOp("(") {
+					depth++
+				} else if toks[a].isOp(")") {
+					depth--
+				} else if toks[a].isOp(",") && depth <= 0 {
+					break
+				}
+				a++
+			}
+			ev.toks = toks[i+1 : a]
+			if len(ev.toks) > maxDefTk {
+				ev.toks = ev.toks[:maxDefTk]
+			}
+		}
+		d.events = append(d.events, ev)
+		i = end - 1
+	}
+}
+
+// runOrder says why a use on source line use may run without the assignment
+// on line asg having run before it, "" when it cannot: no jump from a line
+// outside the lines asg..use lands on a line after asg up to the use. A jump
+// typed in direct mode (a line without a number) counts as one from outside
+// ("direct"); the program is assumed to be started with RUN from its first
+// line, and what the user types while it is stopped is not known.
+func (d *Doc) runOrder(asg, use int) string {
+	why := ""
 	for _, j := range d.jumps {
 		ti, ok := d.numIdx[j.to]
 		if !ok || ti <= asg || ti > use {
 			continue
 		}
-		if j.from < asg || j.from > use {
-			return false
+		if j.from < 0 {
+			why = "direct"
+		} else if j.from < asg || j.from > use {
+			return "runorder"
 		}
 	}
-	return true
+	return why
+}
+
+// outsideJump reports whether a jump leaves the lines asg..use: the code it
+// reaches may run between the assignment and the use.
+func (d *Doc) outsideJump(asg, use int) bool {
+	for _, j := range d.jumps {
+		if j.from < asg || j.from > use {
+			continue
+		}
+		if ti, ok := d.numIdx[j.to]; ok && (ti < asg || ti > use) {
+			return true
+		}
+	}
+	return false
 }
 
 // statement starters: after these a new statement begins.

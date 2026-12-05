@@ -64,6 +64,7 @@ type Doc struct {
 	labels   map[string]bool
 	vars     map[string]*bvar
 	jumps    []jump      // BASIC: the jumps of the program
+	events   []event     // BASIC: the LOAD and POKE statements of the program, in text order
 	numIdx   map[int]int // BASIC: line number -> first source line
 	includes bool        // the file includes another source: names may be defined there
 	fold     bool        // names are case-insensitive (see key)
@@ -329,8 +330,11 @@ func (e *ev) basicName(t token) (value, bool) {
 	if df.cond {
 		return fail("conditional")
 	}
-	if !e.doc.passesAssignment(df.line, e.useLine) {
-		return fail("runorder")
+	if why := e.doc.runOrder(df.line, e.useLine); why != "" {
+		return fail(why)
+	}
+	if why := e.disturbedBy(df); why != "" {
+		return fail(why)
 	}
 	if e.guard["var:"+key] || e.depth >= maxDepth || !e.spend() {
 		return fail("cycle")

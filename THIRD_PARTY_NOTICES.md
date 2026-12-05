@@ -248,19 +248,19 @@ label file (GPL). The images and the label file were only read; nothing of
 them is part of this repository.
 
 The routines between the well-known entry points (about 130 in the BASIC ROM
-and 100 in the KERNAL chip) were found and described by reading the same ROM
-images with the disassembler of `internal/m6502`
-(`internal/memdoc/romscan_test.go`): each description lists what the code
-reads, writes and calls, with the names of this data, and the RS-232 and tape
-routines have prose written from the disassembly. The commented disassemblies
-that are published were looked at for their licences and not used: the
-`mist64/c64ref` repository is BSD-2-Clause for its own scripts, but it collects
-listings by Commodore, Microsoft, Lee Davison, Bob Sander-Cederlof, Marko
-Makela and others, whose terms differ or are not stated, so none of their text
-was copied. Running the opt-in test `PAGEZERO_ROM_GEN=1 go test
-./internal/memdoc -run TestGenerateRoutines` with the ROM images of a VICE
-installation writes the data files again; the tests check that the data is
-what the images give.
+and 100 in the KERNAL chip) were found by reading the same ROM images with the
+disassembler of `internal/m6502` (`internal/memdoc/romscan_test.go`), and every
+BASIC and KERNAL entry has a description in prose, in English and Polish, that
+was written by hand from that disassembly: what the routine is for, its
+inputs and outputs, its side effects and its notable callers. The commented
+disassemblies that are published were looked at for their licences and not
+used: the `mist64/c64ref` repository is BSD-2-Clause for its own scripts, but
+it collects listings by Commodore, Microsoft, Lee Davison, Bob Sander-Cederlof,
+Marko Makela and others, whose terms differ or are not stated, so none of
+their text was copied. The tests check the structure (every entry starts at an
+instruction, none ends inside one, no routine lacks an entry) when the ROM
+images of a VICE installation are present, and in every run that every entry
+has a text of its own in both languages.
 
 ## Go modules and embedded fonts
 
