@@ -145,7 +145,7 @@ func exportAsm(b *Bank, streams [][]byte, o Options) string {
 	w("; Sound effects, made by PageZero.")
 	w("; sfx_init stops every effect, sfx_play starts effect X, sfx_tick runs once a frame.")
 	w("; The player uses the zero page bytes SFX_ZP and SFX_ZP+1 and writes the SID at $D400.")
-	if o.Org > 0 {
+	if o.Org > 0 && o.Target != TargetCA65 {
 		w("%s", d.org(o.Org))
 	}
 	w("%s", d.constant("SFX_ZP", zp))
@@ -388,7 +388,7 @@ func exportBASIC(b *Bank, streams [][]byte, o Options) (string, error) {
 	w("900 P=E%%(X):F=B%%(P):S=B%%(P+1):P=P+2")
 	w("910 FOR T=1 TO F")
 	w("920 WAIT 53265,128,128:WAIT 53265,128")
-	w("930 N=B%%(P):P=P+1")
+	w("930 N=B%%(P):P=P+1:IF N=0 THEN 970")
 	w("940 FOR K=1 TO N:C=B%%(P):V=B%%(P+1):P=P+2")
 	w("950 A=C+S*7:IF C>127 THEN A=C-107")
 	w("960 POKE 54272+A,V:NEXT K")
@@ -412,5 +412,7 @@ func exportBASIC(b *Bank, streams [][]byte, o Options) (string, error) {
 		w("%d DATA %s", line, strings.Join(row, ","))
 		line += 10
 	}
-	return s.String(), nil
+	// Lower case, as the built-in tokenizer and petcat read keywords; typed
+	// on a C64 it is the same program.
+	return strings.ToLower(s.String()), nil
 }
