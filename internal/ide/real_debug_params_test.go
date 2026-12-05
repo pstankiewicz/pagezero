@@ -75,7 +75,7 @@ func genFuncs() []*genFunc {
 
 // genSource writes the program and fills in the lines and expected values of
 // the functions.
-func genSource(fs []*genFunc, llvm bool) string {
+func genSource(fs []*genFunc, llvm, dynamic bool) string {
 	var sb strings.Builder
 	line := 1
 	w := func(format string, a ...any) {
@@ -145,10 +145,11 @@ func genSource(fs []*genFunc, llvm bool) string {
 		}
 		w("}")
 	}
-	w("int main(void)")
-	w("{")
-	w("    struct S s;")
-	w("    for (;;) {")
+	// The arguments are constants, or (dynamic) reads of volatile globals, so
+	// that the compiler can not fold them into the callee.
+	type argInit struct{ decl, set string }
+	var inits []argInit
+	var calls []string
 	for _, f := range fs {
 		var args []string
 		for _, pr := range f.params {
@@ -157,21 +158,56 @@ func genSource(fs []*genFunc, llvm bool) string {
 			for i := len(b) - 1; i >= 0; i-- {
 				v = v<<8 | uint64(b[i])
 			}
+			g := fmt.Sprintf("in_%s_%s", f.name, pr.name)
+			var lit string
 			switch pr.typ {
 			case "u8":
-				args = append(args, fmt.Sprintf("0x%02X", v))
+				lit = fmt.Sprintf("0x%02X", v)
+				inits = append(inits, argInit{fmt.Sprintf("volatile unsigned char %s;", g), fmt.Sprintf("%s = %s;", g, lit)})
 			case "u16":
-				args = append(args, fmt.Sprintf("0x%04X", v))
+				lit = fmt.Sprintf("0x%04X", v)
+				inits = append(inits, argInit{fmt.Sprintf("volatile unsigned %s;", g), fmt.Sprintf("%s = %s;", g, lit)})
 			case "u32":
-				args = append(args, fmt.Sprintf("0x%08XUL", v))
+				lit = fmt.Sprintf("0x%08XUL", v)
+				inits = append(inits, argInit{fmt.Sprintf("volatile unsigned long %s;", g), fmt.Sprintf("%s = %s;", g, lit)})
 			case "ptr":
-				args = append(args, fmt.Sprintf("(unsigned char *)0x%04X", v))
+				lit = fmt.Sprintf("(unsigned char *)0x%04X", v)
+				inits = append(inits, argInit{fmt.Sprintf("unsigned char *volatile %s;", g), fmt.Sprintf("%s = %s;", g, lit)})
 			case "struct":
-				w("        s.a = 0x%02X; s.b = 0x%04X;", v&0xFF, v>>8)
+				inits = append(inits, argInit{fmt.Sprintf("volatile unsigned char %s_a;\nvolatile unsigned %s_b;", g, g),
+					fmt.Sprintf("%s_a = 0x%02X; %s_b = 0x%04X;", g, v&0xFF, g, v>>8)})
+			}
+			switch {
+			case pr.typ == "struct" && dynamic:
+				calls = append(calls, fmt.Sprintf("s.a = %s_a; s.b = %s_b;", g, g))
 				args = append(args, "s")
+			case pr.typ == "struct":
+				calls = append(calls, fmt.Sprintf("s.a = 0x%02X; s.b = 0x%04X;", v&0xFF, v>>8))
+				args = append(args, "s")
+			case dynamic:
+				args = append(args, g)
+			default:
+				args = append(args, lit)
 			}
 		}
-		w("        %s(%s);", f.name, strings.Join(args, ", "))
+		calls = append(calls, fmt.Sprintf("%s(%s);", f.name, strings.Join(args, ", ")))
+	}
+	if dynamic {
+		for _, in := range inits {
+			w("%s", in.decl)
+		}
+	}
+	w("int main(void)")
+	w("{")
+	w("    struct S s;")
+	if dynamic {
+		for _, in := range inits {
+			w("    %s", in.set)
+		}
+	}
+	w("    for (;;) {")
+	for _, c := range calls {
+		w("        %s", c)
 	}
 	w("        *(volatile unsigned char *)0xd020 = sinkz;")
 	w("    }")
@@ -182,9 +218,9 @@ func genSource(fs []*genFunc, llvm bool) string {
 
 type paramCount struct{ shown, unavailable, absent int }
 
-func realParams(t *testing.T, kind toolchain.Kind, compiler, optimize string, needShown bool) paramCount {
+func realParams(t *testing.T, kind toolchain.Kind, compiler, optimize string, dynamic, needShown bool) paramCount {
 	fs := genFuncs()
-	src := genSource(fs, kind == toolchain.LLVMMOS)
+	src := genSource(fs, kind == toolchain.LLVMMOS, dynamic)
 	r := newRealDebug(t, map[string]string{"src/main.c": src},
 		"[[targets]]\nlanguage = \"c\"\ncompiler = \""+compiler+"\"\noptimize = \""+optimize+"\"\nsources = [\"src/main.c\"]\n",
 		cCompilerTweak(t, kind))
@@ -270,7 +306,7 @@ func realParams(t *testing.T, kind toolchain.Kind, compiler, optimize string, ne
 		}
 	}
 	r.ctl.Stop()
-	t.Logf("%s %s: %d values shown and right, %d marked not available, %d without a row", compiler, optimize, cnt.shown, cnt.unavailable, cnt.absent)
+	t.Logf("%s %s dynamic=%v: %d values shown and right, %d marked not available, %d without a row", compiler, optimize, dynamic, cnt.shown, cnt.unavailable, cnt.absent)
 	if needShown && cnt.shown == 0 {
 		t.Errorf("%s %s: no parameter value was shown at all", compiler, optimize)
 	}
@@ -279,7 +315,9 @@ func realParams(t *testing.T, kind toolchain.Kind, compiler, optimize string, ne
 
 func TestRealParamsOscar64(t *testing.T) {
 	for _, o := range []string{"none", "default", "speed"} {
-		realParams(t, toolchain.Oscar64, "oscar64", o, o != "speed")
+		for _, dyn := range []bool{false, true} {
+			realParams(t, toolchain.Oscar64, "oscar64", o, dyn, o != "speed")
+		}
 	}
 }
 
@@ -287,6 +325,8 @@ func TestRealParamsLLVMMOS(t *testing.T) {
 	// Optimized llvm-mos code keeps parameters in registers and describes them
 	// with location lists, which are not read: no row there is right.
 	for _, o := range []string{"none", "default", "speed"} {
-		realParams(t, toolchain.LLVMMOS, "llvm-mos", o, o == "none")
+		for _, dyn := range []bool{false, true} {
+			realParams(t, toolchain.LLVMMOS, "llvm-mos", o, dyn, o == "none")
+		}
 	}
 }

@@ -169,15 +169,33 @@ Facts to know:
   different positions, used and unused, leaf and non-leaf, each called with
   known distinct values, stopped at every statement). Locals of main at `-O0`
   are fixed addresses and show when the stop is in their function.
-- llvm-mos parameters have DWARF locations only at `-O0` (`DW_OP_fbreg`); at
-  `-O2`/`-O3` they have location lists, which are not read, so there is no row.
-  At `-O0` the arguments are stored into their stack slots by the code of the
-  first line of the body, and a 4-byte one byte by byte after the line table's
-  `prologue_end` (real: the first statement of a function taking an
-  `unsigned long` showed half-written bytes), so parameters are not shown while
-  the stop is on the line the function starts on or on its first body line;
-  they are right from the second line on. The DWARF size of a pointer is the
-  unit's address size (4), the 6502's is 2: pointers are sized 2.
+- llvm-mos parameters and locals (`internal/debuginfo/dwarfloc.go`). At `-O0`
+  they are `DW_OP_fbreg` slots (above). Optimized code (`-O2`, `-O3`) describes
+  them with DWARF 5 location lists (`.debug_loclists`, `DW_FORM_loclistx`; a
+  DWARF 4 `.debug_loc` is read too), single register locations, and
+  `DW_AT_const_value` for parameters the compiler folded to a constant. The
+  decoder understands `DW_OP_reg0..2` (the CPU registers A, X, Y),
+  `DW_OP_regx` of the imaginary registers (`0x2000n` is RCn, `0x3000n` RSn =
+  RC2n/RC2n+1, at the zero-page addresses of the ELF symbols `__rcN`),
+  `fbreg`, `addr`, `addrx`, constants with `stack_value`, `implicit_value` and
+  `piece`; a piece with no location is optimized out. Entry values,
+  arithmetic, dereferences, bit pieces and other registers make that range "not
+  available": never a guess. The Variables pane evaluates the range that covers
+  the stop's address: registers from the CPU, imaginary registers and memory
+  from the machine. A variable with a location list but no covering range, or
+  with bytes that have no location (llvm-mos locates only the low byte of an
+  `unsigned` that is known to fit), shows "not available" (EN and PL).
+  Real findings that shaped the rules: a register value in a function that calls
+  anything is only right at the first instruction (the lists keep a value in Y
+  or in RC4 across a call that clobbers it), and a single whole-function register
+  location likewise; the first line of a `-O0` function is hidden because the
+  arguments are stored by its code (a 4-byte one byte by byte, after the line
+  table's `prologue_end`); the location lists do not say when that spill is
+  done. The DWARF size of a pointer is the unit's address size (4), the 6502's
+  is 2: pointers are sized 2. Checked by `TestRealParamsLLVMMOS` (constant and
+  volatile-read arguments, `-O0`, `-O2`, `-O3`): no wrong value; at `-O2`/`-O3`
+  the constants all show and the register values show in functions that do not
+  call.
 - Variables of the runtime and of library headers (oscar64's `spentry` from
   `crt.h`, anything declared in an SDK unit) are left out of the globals: an
   oscar64 variable whose first reference is a file outside the project, a DWARF

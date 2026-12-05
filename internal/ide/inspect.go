@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"strings"
 
 	"pagezero/internal/c64/basicvars"
 	"pagezero/internal/c64/io"
@@ -92,6 +93,10 @@ type CVarRow struct {
 	// Unavailable is set for a variable that is not in memory at this stop
 	// (a parameter passed in a register, inside the function); Data is empty.
 	Unavailable bool
+	// Gone is set with Unavailable for a variable the debug file has a location
+	// list for, but none that covers this stop, or one that can not be read
+	// safely (optimized out, an entry value, ...).
+	Gone bool
 }
 
 // Snapshot is what the panels show for one stop. A part is nil when it was
@@ -397,9 +402,19 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 		// written byte by byte after the line table's prologue_end), so a
 		// parameter read there can be half written.
 		inPrologue, inFirstLine := d.prologueLines(f, snap.Regs.PC)
+		callsKnown, calls := false, true
 		params := d.paramPlaces(ctx, f, locals, snap.Regs.PC)
 		for i, l := range locals {
 			switch {
+			case l.Loc != nil:
+				if len(rows) >= debugger.MaxVariables {
+					break
+				}
+				hide := inPrologue || inFirstLine && l.Class == "param"
+				if !callsKnown {
+					callsKnown, calls = true, d.functionCalls(ctx, f)
+				}
+				rows, sizes = append(rows, d.locRow(ctx, snap, f, l, bases, hide, calls)), append(sizes, 0)
 			case l.HasAddr && l.CellUnsure:
 				switch shown := params[i]; shown {
 				case paramCells:
@@ -534,7 +549,7 @@ func (d *Debug) frameBases(ctx context.Context, locals []debuginfo.Local) map[ui
 	var specs []debugger.VarSpec
 	seen := map[uint16]bool{}
 	for _, l := range locals {
-		if l.HasOffset && l.HasFrameReg && !l.HasAddr && !seen[l.FrameReg] && len(regs) < 4 {
+		if (l.HasOffset || l.Loc.UsesFrame()) && l.HasFrameReg && !l.HasAddr && !seen[l.FrameReg] && len(regs) < 4 {
 			seen[l.FrameReg] = true
 			regs = append(regs, l.FrameReg)
 			specs = append(specs, debugger.VarSpec{Addr: l.FrameReg, Size: 2})
@@ -554,4 +569,121 @@ func (d *Debug) frameBases(ctx context.Context, locals []debuginfo.Local) map[ui
 		}
 	}
 	return out
+}
+
+// locRow evaluates a location from the DWARF location lists at this stop. The
+// value is shown only when a range covers the stop's address and every piece
+// of the variable can be read; otherwise the row says it is not available.
+// hide leaves frame-relative pieces out (the frame is not set up yet). f is the
+// function the stop is in.
+func (d *Debug) locRow(ctx context.Context, snap *Snapshot, f debuginfo.Function, l debuginfo.Local, bases map[uint16]uint16, hide, calls bool) CVarRow {
+	row := CVarRow{Name: l.Name, Func: l.Func, Local: true, Unavailable: true, Gone: true}
+	var pieces []debuginfo.LocPiece
+	for _, r := range l.Loc.Ranges {
+		if uint32(snap.Regs.PC) >= r.Lo && uint32(snap.Regs.PC) < r.Hi {
+			pieces = r.Pieces
+			// The registers: the lists of llvm-mos keep a value in a register or
+			// an imaginary register across a call, which clobbers it (real: a
+			// parameter "in Y" and one in RC4 after a call to another function),
+			// and a single location for the whole function holds at its first
+			// instruction only. So a function that calls anything shows its
+			// register values at the first instruction only, and one with a
+			// single whole-function location too.
+			whole := r.Lo == 0 && r.Hi == 0x10000
+			if snap.Regs.PC != f.Start && (calls || whole) {
+				for _, p := range pieces {
+					if p.Kind == debuginfo.PieceCPU || p.Kind == debuginfo.PieceZP {
+						return row
+					}
+				}
+			}
+			break
+		}
+	}
+	if len(pieces) == 0 {
+		return row
+	}
+	var data []byte
+	var kinds []string
+	for _, p := range pieces {
+		n := p.Size
+		if n < 1 || n > 64 || len(data)+n > 64 {
+			return row
+		}
+		switch p.Kind {
+		case debuginfo.PieceCPU:
+			switch p.Reg {
+			case 0:
+				data = append(data, snap.Regs.A)
+			case 1:
+				data = append(data, snap.Regs.X)
+			case 2:
+				data = append(data, snap.Regs.Y)
+			default:
+				return row
+			}
+			kinds = append(kinds, [...]string{"A", "X", "Y"}[p.Reg])
+		case debuginfo.PieceConst:
+			for i := 0; i < n; i++ {
+				data = append(data, byte(p.Const>>(8*uint(min(i, 7)))))
+				if i >= 8 {
+					data[len(data)-1] = byte(int64(p.Const) >> 63) // sign extension of a long constant
+				}
+			}
+			kinds = append(kinds, "const")
+		case debuginfo.PieceZP, debuginfo.PieceMem, debuginfo.PieceFrame:
+			addr := int(p.Addr)
+			if p.Kind == debuginfo.PieceFrame {
+				base, ok := bases[l.FrameReg]
+				if hide || !ok {
+					return row
+				}
+				addr = int(base) + p.Off
+			}
+			if addr < 0 || addr+n > 0x10000 {
+				return row
+			}
+			got, err := d.sess.ReadVariables(ctx, []debugger.VarSpec{{Addr: uint16(addr), Size: n}})
+			if err != nil || len(got) != 1 || len(got[0]) != n {
+				return row
+			}
+			data = append(data, got[0]...)
+			if p.Kind == debuginfo.PieceZP {
+				kinds = append(kinds, "reg")
+			} else if len(pieces) == 1 {
+				row.Addr = uint16(addr)
+			} else {
+				kinds = append(kinds, "mem")
+			}
+		default: // optimized out
+			return row
+		}
+	}
+	if l.Size > 0 && len(data) != l.Size {
+		return row // some bytes have no location
+	}
+	row.Unavailable, row.Gone, row.Data = false, false, data
+	if len(kinds) > 0 {
+		row.Reg = strings.Join(kinds, ",")
+	}
+	return row
+}
+
+// functionCalls reports whether the code of a function calls (JSR) or jumps out
+// (JMP); true when the code can not be read.
+func (d *Debug) functionCalls(ctx context.Context, f debuginfo.Function) bool {
+	end := int(f.End)
+	if f.End == 0 {
+		end = 0x10000
+	}
+	n := min(end-int(f.Start), maxCodeScan)
+	if n <= 0 {
+		return true
+	}
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, f.Start, n)
+	if err != nil || len(mv.Data) == 0 {
+		return true
+	}
+	facts := analyzeCode(mv.Data, f.Start)
+	return facts.calls || facts.unsure
 }

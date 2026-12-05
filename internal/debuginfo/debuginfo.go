@@ -115,6 +115,21 @@ type Local struct {
 // Local comparable).
 type Location struct{ Ranges []LocRange }
 
+// UsesFrame reports whether a piece is relative to the frame register.
+func (l *Location) UsesFrame() bool {
+	if l == nil {
+		return false
+	}
+	for _, r := range l.Ranges {
+		for _, p := range r.Pieces {
+			if p.Kind == PieceFrame {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Line is what a loader gives the Builder for one range of addresses.
 type Line struct {
 	File       string // as the tool printed it; resolved by the Builder's Resolver
