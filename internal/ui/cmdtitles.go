@@ -146,6 +146,22 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_measure_function")
 	case ide.CmdMeasureCancel:
 		return s.tr.T("cmd_measure_cancel")
+	case ide.CmdProfileStart:
+		return s.tr.T("cmd_profile_start")
+	case ide.CmdProfileStop:
+		return s.tr.T("cmd_profile_stop")
+	case ide.CmdProfileSnapshot:
+		return s.tr.T("cmd_profile_snapshot")
+	case ide.CmdProfileClear:
+		return s.tr.T("cmd_profile_clear")
+	case ide.CmdProfileCopyCSV:
+		return s.tr.T("cmd_profile_copyCSV")
+	case ide.CmdTimelineCapture:
+		return s.tr.T("cmd_timeline_capture")
+	case ide.CmdTimelineClear:
+		return s.tr.T("cmd_timeline_clear")
+	case ide.CmdTimelineCancel:
+		return s.tr.T("cmd_timeline_cancel")
 	case ide.CmdGfxEditAtCaret:
 		return s.tr.T("cmd_gfx_editAtCaret")
 	case ide.CmdGfxImport:

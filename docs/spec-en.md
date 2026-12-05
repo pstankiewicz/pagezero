@@ -239,8 +239,8 @@ The debugger works on the source of every language and talks to VICE through the
 **Measurement**
 
 - Cycle stopwatch between stops; "how many cycles/raster lines does this function take" in one click (breakpoint at entry and RTS).
-- **Profiler**: PC sampling or the VICE profiler, if the version has one; the result as a heat map on the source and a list of the hottest functions.
-- **Raster timeline**: for one frame, which routines (IRQ, music player, logic) occupy which lines — a chart of 312 PAL lines.
+- **Profiler**: the VICE profiler (`prof` of the text monitor, VICE 3.8 and later: every cycle counted); on an older VICE, sampling of the CPU history. The result is a heat map on the source and a list of the hottest functions. See `docs/profiler.md`.
+- **Raster timeline**: for one frame, which routines (IRQ, music player, logic) occupy which lines — a chart of 312 PAL (263 NTSC) lines, built from the CPU history of the binary monitor, cycle exact; the time of the music player routine is shown in raster lines.
 
 ## Project, build, media
 

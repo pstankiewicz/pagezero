@@ -78,7 +78,7 @@ func (m *menuState) active() bool { return m.pop != nil || m.hot >= 0 }
 func (s *state) cmdEnabled(c ide.Command) bool {
 	code := s.fgroup().cur() != nil && s.fgroup().cur().od != nil
 	gfxTab := s.gfx.cur != nil
-	session := s.dbg != nil
+	session := s.dbgStatus.Active
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	switch c {
 	case ide.CmdBuild, ide.CmdRun, ide.CmdRunUltimate:
@@ -86,8 +86,14 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdStop:
 		return s.ctl.Status().Busy || s.ctl.SessionRunning()
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
-		ide.CmdRunToCursor, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset:
+		ide.CmdRunToCursor, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
+		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot,
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel:
 		return session
+	case ide.CmdProfileClear, ide.CmdProfileCopyCSV:
+		return s.keep.a != nil
+	case ide.CmdTimelineClear:
+		return s.keep.tl != nil
 	case ide.CmdToggleBreakpoint, ide.CmdGfxEditAtCaret:
 		return code && s.gfx.imp == nil
 	case ide.CmdToggleDebugDock:
@@ -202,7 +208,9 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor), sepItem,
 				cmds(ide.CmdToggleBreakpoint), sepItem,
-				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel))
+				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
+				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
+				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
 			return cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG)

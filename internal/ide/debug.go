@@ -10,6 +10,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/machine"
+	"pagezero/internal/profiler"
 )
 
 // DebugSession is what the IDE needs from a debugger session;
@@ -45,6 +46,10 @@ type DebugSession interface {
 	History(ctx context.Context, n int) (debugger.History, error)
 	ResetStopwatch(ctx context.Context) error
 	MeasureFunction(ctx context.Context, spec debugger.MeasureSpec) (debugger.MeasureResult, error)
+	ProfileStart(ctx context.Context) error
+	ProfileCollect(ctx context.Context, stop bool) (*profiler.Profile, error)
+	PrepareHistory(ctx context.Context, want int) (int, error)
+	CaptureHistory(ctx context.Context, n int) (debugger.HistoryCapture, error)
 
 	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
 	AddWatchpoint(ctx context.Context, spec debugger.WatchSpec) (debugger.Point, error)
@@ -81,6 +86,9 @@ type DebugStatus struct {
 	Timing machine.Timing
 	// Measure is the function measurement: running, or the last result.
 	Measure MeasureState
+	// Profile and Timeline are the profiler and the raster timeline.
+	Profile  ProfileState
+	Timeline TimelineState
 }
 
 // Stopped reports whether the program is stopped and can be inspected.
@@ -112,6 +120,8 @@ type Debug struct {
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc
+	prof       profState
+	tline      timelineState
 
 	syncMu  sync.Mutex
 	applied map[int]*applied // store id → what the session holds
@@ -151,6 +161,7 @@ func (d *Debug) Status() DebugStatus {
 	ds := DebugStatus{
 		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs),
 		Timing: d.timing, Measure: d.meas,
+		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(),
 	}
 	// A result is fresh while the stop it ended at is the current one.
 	ds.Measure.Fresh = ds.Measure.Done && d.stop != nil && d.stop.Seq == ds.Measure.Seq
@@ -233,6 +244,7 @@ func (d *Debug) Close() {
 	d.closed = true
 	d.mu.Unlock()
 	d.CancelMeasure()
+	d.cancelProfiling()
 	d.sess.Close()
 	d.wg.Wait()
 }

@@ -239,8 +239,8 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 **Pomiar**
 
 - Stoper cykli między zatrzymaniami; „ile cykli/linii rastra zajmuje ta funkcja” jednym kliknięciem (breakpoint na wejściu i RTS).
-- **Profiler**: próbkowanie PC lub profiler VICE, jeśli wersja go ma; wynik jako mapa ciepła na źródle i lista najgorętszych funkcji.
-- **Oś rastra**: dla jednej ramki, które procedury (IRQ, player muzyki, logika) zajmują które linie — wykres 312 linii PAL.
+- **Profiler**: profiler VICE (`prof` monitora tekstowego, VICE 3.8 i nowszy: liczy każdy cykl); w starszym VICE próbkowanie historii CPU. Wynik jako mapa ciepła na źródle i lista najgorętszych funkcji. Zob. `docs/profiler.md`.
+- **Oś rastra**: dla jednej ramki, które procedury (IRQ, player muzyki, logika) zajmują które linie — wykres 312 linii PAL (263 NTSC), zbudowany z historii CPU monitora binarnego, co do cyklu; czas procedury odtwarzacza muzyki pokazany w liniach rastra.
 
 ## Projekt, build, nośniki
 

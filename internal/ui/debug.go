@@ -27,6 +27,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
 	s.registerMeasureCommands()
+	s.registerProfileCommands()
 }
 
 // withDebug runs a command of the debug session; without one it does nothing.
@@ -174,10 +175,25 @@ func (s *state) pollDebug() {
 	st := s.ctl.Status()
 	ds := st.Debug
 	s.dbgStatus = ds
+	if ds.Active && !s.wasActive {
+		s.wasActive = true
+		s.sessionN++
+		s.dbg = nil // a new session gets a new dock
+	}
+	s.keepSync(ds, st.Result)
 	if !ds.Active {
+		s.wasActive = false
 		if s.dbg != nil {
-			s.dbg = nil
 			s.clearExec()
+			if !s.keep.any() {
+				s.dbg = nil
+			} else if !s.dbg.retained {
+				// The profiler results stay in a dock of their own.
+				s.dbg.retained = true
+				if s.dbg.tab != tabProfile && s.dbg.tab != tabTimeline {
+					s.dbg.tab = tabProfile
+				}
+			}
 		}
 		return
 	}

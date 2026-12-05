@@ -18,6 +18,7 @@ func (s *state) dockTabNames() []string {
 	return []string{
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
 		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
+		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"),
 	}
 }
 
@@ -28,6 +29,9 @@ func (s *state) selectTab(t dockTab) {
 
 // dbgMessage is the text at the bottom of the dock when no prompt is open.
 func (s *state) dbgMessage() string {
+	if s.dbg.retained {
+		return s.tr.T("dbg_retained")
+	}
 	if s.dbg.note != "" {
 		return s.dbg.note
 	}
@@ -97,6 +101,15 @@ func (s *state) refreshDebug() {
 // layoutTab draws the active tab in r (the painter's origin is r's top left).
 func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
+	// The profiler tabs work while the program runs.
+	switch d.tab {
+	case tabProfile:
+		s.layoutProfile(pp, r)
+		return
+	case tabTimeline:
+		s.layoutTimeline(pp, r)
+		return
+	}
 	if !s.dbgStatus.Stopped() {
 		pp.text(0, 0, r.Dx(), s.tr.T("dbg_running"), colDim)
 		return

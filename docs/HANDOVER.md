@@ -189,11 +189,16 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     on the user's VICE ROMs (`internal/vicerom`, `sid.LoadROMs`), MUS files
     with our own Go player, stereo with panning and fold-down; see
     `docs/sid.md`.
-  - In progress, not merged here: `f4-profiler` (profiler).
-    `f4-profiler` (profiler).
+  - Profiler and raster timeline (`f4-profiler`, merged; see
+    `docs/profiler.md`): VICE's `prof` through the text monitor (every cycle,
+    per instruction), the binary monitor's CPU history (command 0x86, new in
+    VICE 3.10) for the timeline and for a sampling fallback on a VICE without
+    `prof`, heat map in the editor gutter, two debug dock tabs, CSV copy.
+    Real-VICE tests: `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run
+    RealProfile`.
   - Not started: the SID user interface (player panel, per-voice
     oscilloscope), the HVSC browser, the SFX editor, SID keyboard, trackers,
-    music in the project and music debugging, the raster timeline, and the
+    music in the project and music debugging, and the
     memory-cell documentation of the spec (built-in documentation of all
     65536 addresses with the `$01` configurations and register bits, in an
     editor context menu "Memory cell: $D020 ..." and on F1 / hover for every

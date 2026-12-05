@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"strings"
 	"sync"
 
 	"gioui.org/f32"
@@ -38,6 +39,8 @@ const (
 	tabVars
 	tabPoints
 	tabHistory
+	tabProfile
+	tabTimeline
 	numTabs
 )
 
@@ -53,7 +56,10 @@ type zone struct {
 // debugUI is the state of the debug dock.
 type debugUI struct {
 	hidden bool // the user hid the dock
-	tab    dockTab
+	// retained: the debug session has ended and the dock only keeps the
+	// profiler tabs with the last results.
+	retained bool
+	tab      dockTab
 
 	gen   uint64 // Gen of the status last seen
 	state int    // debugger state last seen
@@ -81,6 +87,15 @@ type debugUI struct {
 	rowH, cw int
 	metric   unit.Metric
 
+	// The profiler tabs: the sort of the hottest list, the frame the timeline
+	// shows (profiler.Merged for all), the pointer and what it is over.
+	profSort    profSort
+	profDesc    bool
+	tlFrame     int
+	tlView      *timelineView
+	tlHoverLine int
+	mouse       image.Point
+
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp
 }
@@ -96,7 +111,7 @@ type prompt struct {
 }
 
 func newDebugUI() *debugUI {
-	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800}
+	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800, profDesc: true, tlFrame: -1, tlHoverLine: -1}
 	d.prompt.ed.SingleLine = true
 	d.prompt.ed.Submit = true
 	return d
@@ -169,7 +184,7 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 
 // cols draws s at character column col of row y.
 func (p *dockPainter) cols(x0, row, col int, s string, c color.NRGBA) {
-	p.text(x0+col*p.d.cw, row*p.d.rowH, (len(s)+1)*p.d.cw, s, c)
+	p.text(x0+col*p.d.cw, row*p.d.rowH, (len([]rune(s))+2)*p.d.cw, s, c)
 }
 
 // zone makes the rectangle clickable.
@@ -188,21 +203,21 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 	}
 	d.metric = gtx.Metric
 	d.rowH = gtx.Dp(18)
-	lb := material.Label(th, size, "MMMMMMMMMM")
+	lb := material.Label(th, size, strings.Repeat("M", 100))
 	lb.Font = view.MonoFont
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	m := op.Record(gtx.Ops)
 	dims := lb.Layout(g)
 	m.Stop()
-	d.cw = max(dims.Size.X/10, 1)
+	d.cw = max((dims.Size.X+50)/100, 1) // 100 glyphs: the width of one is known to a hundredth of a pixel
 }
 
 // handle processes the pointer input of the last frame.
 func (d *debugUI) handle(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(
-			pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+			pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 		)
 		if !ok {
 			return
@@ -213,6 +228,12 @@ func (d *debugUI) handle(gtx layout.Context) {
 		}
 		pos := pe.Position.Round()
 		switch pe.Kind {
+		case pointer.Move:
+			d.mouse = pos
+			continue
+		case pointer.Leave:
+			d.mouse = image.Pt(-1, -1)
+			continue
 		case pointer.Press:
 			if pe.Buttons != pointer.ButtonPrimary {
 				continue
@@ -274,33 +295,42 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	x := gtx.Dp(8)
 	tabNames := s.dockTabNames()
 	for i, name := range tabNames {
+		tab := dockTab(i)
+		if d.retained && tab != tabProfile && tab != tabTimeline {
+			continue // without a session only the profiler tabs have anything to show
+		}
 		w := (len([]rune(name)) + 2) * d.cw
 		r := image.Rect(x, 0, x+w, stripH)
 		c := colDim
-		if dockTab(i) == d.tab {
+		if tab == d.tab {
 			pp.fill(r, colSel)
 			c = colText
 		}
 		pp.text(x+d.cw, 1, w, name, c)
-		tab := dockTab(i)
 		pp.zone(r, func() { s.selectTab(tab) })
 		x += w + d.cw/2
 	}
 
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
+	// The profiler tabs are wide and have no use for the registers.
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline {
+		regW = -gtx.Dp(6)
+	}
 	top := stripH
 	bodyH := dims.Y - stripH - d.rowH // the prompt row is at the bottom
 	if bodyH < d.rowH {
 		bodyH = d.rowH
 	}
-	pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
-	func() {
-		left := image.Rect(0, top, regW, top+bodyH)
-		defer clip.Rect(left).Push(gtx.Ops).Pop()
-		s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
-	}()
-	right := image.Rect(regW+gtx.Dp(6), top, dims.X, top+bodyH)
+	if regW > 0 {
+		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
+		func() {
+			left := image.Rect(0, top, regW, top+bodyH)
+			defer clip.Rect(left).Push(gtx.Ops).Pop()
+			s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
+		}()
+	}
+	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8)), top, dims.X, top+bodyH)
 	func() {
 		defer clip.Rect(right).Push(gtx.Ops).Pop()
 		s.layoutTab(pp.at(right.Min), image.Rectangle{Max: right.Size()})

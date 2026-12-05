@@ -139,6 +139,9 @@ func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSess
 		// One connection serves both: closing it would let VICE run the CPU.
 		if tm, err := debugger.NewTextMonitor(t.TextAddr()); err == nil {
 			opt.History = tm
+			if opt.Text == nil {
+				opt.Text = tm
+			}
 			if opt.Clock == nil {
 				opt.Clock = tm
 			}
@@ -701,6 +704,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
 	d.SetHistoryLength(set.Debug.History())
 	d.SetMeasureCalls(set.Debug.Calls())
+	d.SetTimelineCaptures(set.Profiler.Captures())
 	d.timing = mach.PAL
 	if set.Emulator.NTSC() {
 		d.timing = mach.NTSC

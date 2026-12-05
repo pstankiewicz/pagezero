@@ -145,6 +145,11 @@ type state struct {
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
 	dbgStatus ide.DebugStatus
+	// keep is the last profile and timeline, which outlive the session;
+	// sessionN counts the debug sessions of this window.
+	keep      keptResults
+	sessionN  int
+	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
 	marks     map[int]ide.Breakpoint
 	markFile  string
@@ -386,6 +391,7 @@ func (s *state) add(d *document.Document) *openDoc {
 // settings of the window.
 func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
