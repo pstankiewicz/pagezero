@@ -2,6 +2,7 @@ package sid
 
 import (
 	"errors"
+	"pagezero/internal/m6502"
 	"testing"
 )
 
@@ -234,7 +235,14 @@ func TestOwnRasterInterrupt(t *testing.T) {
 }
 
 // Digi playback: an NMI from CIA 2 at about 8 kHz writes the volume
-// register.
+// register. The cycle of every NMI is checked exactly against the rule that
+// was measured in VICE (nmi_probe_test.go): timer A of CIA 2, started in the
+// cycle w of the write to $DD0E with a latch of 122, underflows in
+// w+1+123 and then every 123 cycles; the flag shows one cycle later (the edge
+// e), and the CPU takes the NMI at the first instruction boundary b with
+// b >= e+2 (it polls in the second last cycle of the instruction before it).
+// Whatever runs at that time (the idle loop's JMP, or the play routine of
+// the driver with its 6 cycle RTI) only changes how late b is.
 func TestNMIFromCIA2(t *testing.T) {
 	handler := uint16(0x1030)
 	init := cat(
@@ -245,6 +253,7 @@ func TestNMIFromCIA2(t *testing.T) {
 		lda(0x01), sta(0xDD0E),
 		cli(), rts(),
 	)
+	const staStart = 0x1000 + 28 // the STA $DD0E
 	for len(init) < 0x30 {
 		init = append(init, 0xEA)
 	}
@@ -253,22 +262,46 @@ func TestNMIFromCIA2(t *testing.T) {
 	h := cat(pha(), incZP(0x02), ldaZP(0x02), sta(0xD418), ldaAbs(0xDD0D), pla(), rti())
 	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, data: cat(init, h)}, Config{})
 	e.Start(1)
-	runFrames(t, e, 10)
-	w := (*chips)[0].writesTo(0x18)
-	want := 10 * palFrame / 123
-	if len(w) < want-3 || len(w) > want+1 {
-		t.Fatalf("%d NMI writes in 10 frames, want about %d", len(w), want)
+	var w, last, prev uint64
+	var taken, late int
+	e.trace = func(c *m6502.CPU) {
+		switch c.PC {
+		case staStart:
+			w = c.Cycles + 4 // the write is the last of the 4 cycles
+		case 0xFE43: // the first instruction of the NMI entry
+			// The call before this one was for the boundary b where the
+			// NMI was taken instead of the next instruction; the one
+			// before that, for the boundary the instruction before began.
+			b := last
+			edge := w + 1 + 123 + 1 + 123*uint64(taken)
+			if b < edge+2 || prev >= edge+2 {
+				t.Errorf("NMI %d taken at boundary %d, the edge is at %d: the first boundary from %d is wanted, the one before was %d", taken, b, edge, edge+2, prev)
+			}
+			late = max(late, int(b-(edge+2)))
+			taken++
+		}
+		prev, last = last, c.Cycles
 	}
-	for i := 5; i < len(w); i++ {
-		// The latency of an NMI is the rest of the instruction it interrupts (the
-		// JMP of the idle loop, or a longer one when the VIC holds the bus), so the
-		// spacing varies by a few cycles.
-		if d := int(w[i].Cycle - w[i-1].Cycle); d < 119 || d > 127 {
-			t.Fatalf("NMI %d came %d cycles after the previous, want 123", i, d)
+	runFrames(t, e, 10)
+	want := 10 * palFrame / 123
+	if taken < want-3 || taken > want+1 {
+		t.Fatalf("%d NMIs in 10 frames, want about %d", taken, want)
+	}
+	ws := (*chips)[0].writesTo(0x18)
+	if len(ws) < taken-1 || len(ws) > taken {
+		t.Errorf("%d volume writes for %d NMIs", len(ws), taken)
+	}
+	for i := 1; i < len(ws); i++ {
+		// 123 cycles apart, give or take the lateness of the two NMIs.
+		if d := int(ws[i].Cycle - ws[i-1].Cycle); d < 123-late || d > 123+late {
+			t.Fatalf("NMI %d came %d cycles after the previous (lateness up to %d)", i, d, late)
 		}
 	}
-	if int(w[len(w)-1].Val) != len(w)&0xFF {
-		t.Errorf("last value %d for %d writes", w[len(w)-1].Val, len(w))
+	if late > 6 {
+		t.Errorf("an NMI was taken %d cycles after the earliest boundary; the longest instruction in the way is 7 cycles", late)
+	}
+	if int(ws[len(ws)-1].Val) != len(ws)&0xFF {
+		t.Errorf("last value %d for %d writes", ws[len(ws)-1].Val, len(ws))
 	}
 }
 

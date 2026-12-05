@@ -23,9 +23,13 @@ func TestCIATimerStartsOneCycleLate(t *testing.T) {
 	if c.irq() {
 		t.Error("underflow one cycle early")
 	}
+	c.advance(1) // the underflow
+	if c.irq() {
+		t.Error("the flag is visible in the cycle of the underflow; VICE shows it one cycle later")
+	}
 	c.advance(1)
 	if !c.irq() {
-		t.Error("no underflow after 1 + 4 cycles")
+		t.Error("no flag one cycle after the underflow, 1 + 4 + 1 cycles after the start")
 	}
 	// A running timer that is written again does not lose a cycle.
 	c.read(0x0D)

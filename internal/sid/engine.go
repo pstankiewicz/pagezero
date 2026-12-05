@@ -107,6 +107,9 @@ type Snapshot struct {
 // deterministic and does no I/O; the caller decides how fast frames are run.
 // An Engine is not safe for concurrent use.
 type Engine struct {
+	// trace, when set (tests only), is called before every instruction.
+	trace func(*m6502.CPU)
+
 	tune *Tune
 	cfg  Config
 
@@ -556,6 +559,9 @@ func (e *Engine) RunFrame() ([]int16, error) {
 		}
 		if e.wait.ok && e.tryWaitLoop(end) {
 			continue
+		}
+		if e.trace != nil {
+			e.trace(cpu)
 		}
 		cpu.Step()
 	}

@@ -30,6 +30,28 @@ type cia struct {
 	// delay is the number of cycles after a timer is started before it
 	// counts: the chip takes one cycle to start (checked against VICE).
 	delay uint64
+
+	// t is the cycle the chip has been advanced to (the CPU's cycle
+	// counter, see syncCIA).
+	t uint64
+
+	// The interrupt timing was measured against VICE (x64sc), see
+	// nmi_probe_test.go. A timer that underflows in cycle u shows its flag
+	// to reads from cycle u+1 on: pend holds that cycle for the flags of
+	// timer A and B (0: none). The line of the chip goes active when the
+	// flag and the mask are both set at the end of a cycle e: for a flag,
+	// e = u+1; for a mask write in cycle k, e = k+1. The CPU takes an NMI
+	// after an instruction whose second last cycle p has p > e. A read of
+	// the ICR or a write that disables the interrupt in a cycle up to e
+	// takes the edge back.
+	pend [2]uint64
+	// level is data&mask at the last change; edgeAt is the cycle e of an
+	// edge of the line the CPU has not taken yet (only kept when nmi is
+	// set: CIA 2 is wired to the NMI input).
+	level  bool
+	nmi    bool
+	edgeAt uint64
+	edgeOK bool
 }
 
 const (
@@ -41,9 +63,48 @@ const (
 // reset puts the chip in its power-on state; the time-of-day clock rate,
 // which belongs to the machine, stays.
 func (c *cia) reset() {
-	num, den := c.tod.num, c.tod.den
-	*c = cia{ta: 0xFFFF, tb: 0xFFFF, latchA: 0xFFFF, latchB: 0xFFFF}
+	num, den, nmi := c.tod.num, c.tod.den, c.nmi
+	*c = cia{ta: 0xFFFF, tb: 0xFFFF, latchA: 0xFFFF, latchB: 0xFFFF, nmi: nmi}
 	c.tod.reset(num, den)
+}
+
+// raise notes that data and mask may have become active at the end of cycle
+// e: the first time they do, the line makes an edge.
+func (c *cia) raise(e uint64) {
+	on := c.data&c.mask&0x1F != 0
+	if on && !c.level && c.nmi && !c.edgeOK {
+		c.edgeAt, c.edgeOK = e, true
+	}
+	c.level = on
+}
+
+// promote makes the flags of underflows visible whose cycle is up to limit.
+func (c *cia) promote(limit uint64) {
+	for i := range c.pend {
+		if at := c.pend[i]; at != 0 && at <= limit {
+			c.pend[i] = 0
+			c.data |= 1 << i
+			c.raise(at)
+		}
+	}
+}
+
+// flag records an underflow of a timer in cycle u.
+func (c *cia) flag(bit byte, u uint64) {
+	i := 0
+	if bit == ciaTB {
+		i = 1
+	}
+	c.promote(u)
+	c.pend[i] = u + 1
+}
+
+// clearEdge takes back an edge that is at cycle from or later (the flag or
+// the mask went away before the CPU could see it).
+func (c *cia) clearEdge(from uint64) {
+	if c.edgeOK && c.edgeAt >= from {
+		c.edgeOK = false
+	}
 }
 
 // irq reports the state of the IRQ line of the chip.
@@ -66,10 +127,13 @@ func (c *cia) bRunning() bool {
 func (c *cia) advance(n uint64) {
 	c.advanceTimers(n)
 	c.cyc += n
+	c.t += n
 	c.todAdvance()
+	c.promote(c.t)
 }
 
 func (c *cia) advanceTimers(n uint64) {
+	var pos uint64 // cycles done since c.t
 	if c.delay > 0 {
 		d := c.delay
 		if d > n {
@@ -77,6 +141,7 @@ func (c *cia) advanceTimers(n uint64) {
 		}
 		c.delay -= d
 		n -= d
+		pos += d
 	}
 	for n > 0 {
 		step := n
@@ -89,12 +154,13 @@ func (c *cia) advanceTimers(n uint64) {
 			step = uint64(c.tb) + 1
 		}
 		n -= step
+		pos += step
 		aUnder := false
 		if aRun {
 			if uint64(c.ta)+1 == step {
 				aUnder = true
 				c.ta = c.latchA
-				c.data |= ciaTA
+				c.flag(ciaTA, c.t+pos)
 				c.aUnderflows++
 				if c.cra&0x08 != 0 { // one shot
 					c.cra &^= 0x01
@@ -105,13 +171,13 @@ func (c *cia) advanceTimers(n uint64) {
 		}
 		if bCycles {
 			if uint64(c.tb)+1 == step {
-				c.underflowB()
+				c.underflowB(c.t + pos)
 			} else {
 				c.tb -= uint16(step)
 			}
 		} else if bRun && aUnder { // counts underflows of timer A
 			if c.tb == 0 {
-				c.underflowB()
+				c.underflowB(c.t + pos)
 			} else {
 				c.tb--
 			}
@@ -119,9 +185,9 @@ func (c *cia) advanceTimers(n uint64) {
 	}
 }
 
-func (c *cia) underflowB() {
+func (c *cia) underflowB(u uint64) {
 	c.tb = c.latchB
-	c.data |= ciaTB
+	c.flag(ciaTB, u)
 	if c.crb&0x08 != 0 {
 		c.crb &^= 0x01
 	}
@@ -150,6 +216,26 @@ func (c *cia) nextIRQ() (uint64, bool) {
 		if n, run := c.nextA(); run {
 			consider(n)
 		}
+	}
+	// A flag that will be visible, or an edge the CPU has not taken, is
+	// answered a little later for the NMI (two cycles for the CPU's poll).
+	var late uint64
+	if c.nmi {
+		late = 2
+	}
+	at := func(t uint64) uint64 {
+		if t+late <= c.t {
+			return 1
+		}
+		return t + late - c.t
+	}
+	for i, p := range c.pend {
+		if p != 0 && c.mask&(1<<i) != 0 {
+			consider(at(p))
+		}
+	}
+	if c.edgeOK {
+		consider(at(c.edgeAt))
 	}
 	if c.mask&ciaALM != 0 {
 		// The alarm can only match when the clock counts; ask again at
@@ -198,6 +284,8 @@ func (c *cia) read(reg byte) byte {
 			v |= 0x80
 		}
 		c.data = 0
+		c.level = false
+		c.clearEdge(c.t)
 		return v
 	case 0x0E:
 		return c.cra &^ 0x10
@@ -236,8 +324,13 @@ func (c *cia) write(reg, v byte) {
 	case 0x0D:
 		if v&0x80 != 0 {
 			c.mask |= v & 0x1F
+			c.raise(c.t + 1)
 		} else {
 			c.mask &^= v & 0x1F
+			c.level = c.data&c.mask&0x1F != 0
+			if !c.level {
+				c.clearEdge(c.t + 1)
+			}
 		}
 	case 0x0E:
 		if v&0x10 != 0 {

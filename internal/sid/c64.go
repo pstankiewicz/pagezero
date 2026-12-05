@@ -128,10 +128,6 @@ type c64 struct {
 
 	// vs is the VIC-II bus timing: badlines and sprite DMA (vic.go).
 	vs vicState
-
-	// nmiLine is the last level of the CIA 2 interrupt line, for edge
-	// detection.
-	nmiLine bool
 }
 
 // newC64 makes the machine. The time-of-day pins of the CIAs are driven at
@@ -141,6 +137,7 @@ func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 	for i := range m.cia {
 		m.cia[i].tod.num, m.cia[i].tod.den = clockHz, mainsHz
 	}
+	m.cia[1].nmi = true
 	m.cpu = m6502.New(m)
 	m.cpu.Cycles = 0
 	m.reset()
@@ -155,11 +152,11 @@ func (m *c64) reset() {
 	m.ddr, m.port = 0x2F, 0x37
 	m.cia[0].reset()
 	m.cia[1].reset()
+	m.cia[0].t, m.cia[1].t = m.cpu.Cycles, m.cpu.Cycles
 	m.last = [2]uint64{m.cpu.Cycles, m.cpu.Cycles}
 	m.vic = [0x40]byte{}
 	m.vicFlags = 0
 	m.vicLast = m.cpu.Cycles
-	m.nmiLine = false
 	m.cpu.IRQ = false
 	m.vs.reset()
 	if !m.hasROM {
@@ -374,11 +371,18 @@ func (m *c64) syncCIA() {
 // falling edge of the NMI line (CIA 2).
 func (m *c64) updateLines() {
 	m.cpu.IRQ = m.cia[0].irq() || m.vicFlags&m.vic[0x1A]&0x0F != 0
-	nmi := m.cia[1].irq()
-	if nmi && !m.nmiLine {
+}
+
+// pollNMI hands the CPU the NMI edge of CIA 2, as the CPU would have seen it:
+// it polls in the second last cycle of an instruction, so an edge in a cycle
+// up to two before the end of the one that has just run is taken now. It is
+// called at an instruction boundary.
+func (m *c64) pollNMI() {
+	c := &m.cia[1]
+	if c.edgeOK && c.edgeAt+2 <= m.cpu.Cycles {
+		c.edgeOK = false
 		m.cpu.TriggerNMI()
 	}
-	m.nmiLine = nmi
 }
 
 // sync brings the timers and the raster interrupt up to date and sets the
@@ -388,6 +392,7 @@ func (m *c64) sync() {
 	m.syncCIA()
 	m.syncVIC()
 	m.updateLines()
+	m.pollNMI()
 }
 
 // rasterLine returns the raster line at a cycle (frame 0 starts at cycle 0).

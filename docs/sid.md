@@ -100,6 +100,32 @@ and the 12 AM/PM write quirk. At power on the clock reads 01:00:00.0 and is
 stopped. A CIA timer also takes one cycle to start (`cia.go`); VICE agrees to the
 cycle (`vice_cross_test.go`).
 
+### CIA interrupt timing (`cia.go`, `c64.go`)
+
+The CIA is advanced lazily, and the interrupt line is cycle exact. Measured on
+x64sc (PAL and NTSC agree):
+
+- A timer written at cycle w underflows at `u = w + 1 + latch + 1` (start delay
+  of one cycle). The ICR flag is visible to a bus read from `u + 1`.
+- The line edge is `e = u + 1` for a flag. Writing the mask to enable a pending
+  flag at cycle k makes the edge `k + 1`.
+- The CPU polls in the second last cycle of an instruction, so the NMI is taken
+  at the first instruction boundary `b >= e + 2`.
+- Reading the ICR at cycle r cancels an edge with `e >= r`; disabling the mask
+  at cycle k cancels edges with `e >= k + 1`. This is why a tune that does
+  `BIT $DD0D` right after enabling a latch-4 timer still gets its NMI (and a
+  latch-5 timer does not).
+- The CIA 1 IRQ path still decides at instruction start (`irq()`); it is not
+  cycle exact.
+
+`TestVICECrossNMI` (`nmi_probe_test.go`, `PAGEZERO_VICE_TESTS=1`) builds 585
+probe programs (latch, start and mask order, ICR reads, instruction in flight)
+and runs each on the model and on VICE; all agree for PAL and NTSC.
+`TestNMIFromCIA2` asserts the exact boundary for every NMI of a 123-cycle
+interrupt train. The distance between two NMIs can be 126 cycles rather than
+123 only because an IRQ routine's instruction in flight (a 4 cycle PLA, for
+example) delays the boundary by up to three cycles.
+
 ### VIC-II bus timing (`vic.go`)
 
 The VIC holds the CPU as the real one does, from the description of the chip
@@ -502,7 +528,7 @@ the check on a copy of the collection (both skip without the variable).
   NMI routine (a digi, for example) that saves what it uses and ends with RTI
   returned to the wrong place. The entry is now the real one (SEI, JMP ($0318));
   the default routine saves the registers and acknowledges CIA 2.
-- Open: `MUSICIANS/L/LMan/Deep_Kiss.sid` (RSID) jams at `$EA3A` in frame 43 after
-  waiting for the raster and running with the stack pointer at `$00`; the cause
-  is not found (it needs a cycle-level comparison with VICE). Of the 14 RSID
-  tunes tried, it is the only one.
+- `MUSICIANS/L/LMan/Deep_Kiss.sid` (RSID) jammed at `$EA3A` in frame 43. Cause:
+  the model took the CIA 2 NMI at instruction granularity and lost it when
+  `BIT $DD0D` read the ICR before the lazy CIA sync had raised the line (see
+  "CIA interrupt timing" below). Fixed; it plays now.

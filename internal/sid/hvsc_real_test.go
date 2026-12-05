@@ -87,13 +87,6 @@ func TestRealHVSCPlayback(t *testing.T) {
 		t.Logf("no BASIC ROMs (%v): BASIC tunes are skipped", err)
 	}
 
-	// Tunes of the collection that the engine does not play yet (open
-	// problems, reported rather than hidden).
-	knownJams := map[string]bool{
-		// Waits for the raster, then runs with the stack pointer at $00 and
-		// derails; the cause is not found.
-		"MUSICIANS/L/LMan/Deep_Kiss.sid": true,
-	}
 	seen := map[string]bool{}
 	var played, silent int
 	var worst time.Duration
@@ -155,11 +148,7 @@ func TestRealHVSCPlayback(t *testing.T) {
 			sids := e.SIDCount()
 			e.Close()
 			if runErr != nil {
-				if knownJams[rel] {
-					t.Logf("KNOWN PROBLEM %s [%s]: %v", rel, c.name, runErr)
-				} else {
-					t.Errorf("%s [%s]: %v", rel, c.name, runErr)
-				}
+				t.Errorf("%s [%s]: %v", rel, c.name, runErr)
 				continue
 			}
 			played++
