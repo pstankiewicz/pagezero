@@ -132,7 +132,7 @@ two cycles and the tab says so).
   either), with the play address (else init) as its entry; where the build has
   code, the routine keeps its name and `Routine.Tune` names the tune (the
   table shows `name (tune)`). The init and play code of a tune share one
-  memory range, so they are one routine.
+  memory range, so they are one routine. Real-VICE test: `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealProfileTune`.
 
 ## Accuracy achieved
 

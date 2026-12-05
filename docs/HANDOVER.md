@@ -217,13 +217,24 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     on three chips in VICE, sidreloc 1.0, gt2reloc 2.77 and CheeseCutter's
     ct2util 2.10 (built from source in a scratch folder, ct2util with LDC
     1.43.0). Not run: GoatTracker's and CheeseCutter's editors, SID-Wizard has
-    no command-line exporter, the profiler link has its own tests only (no real VICE run with a tune in the profile). VICE gets `-sidextra` and `-sid2address`... by itself from
+    no command-line exporter, the profiler link is covered by `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealProfileTune`. VICE gets `-sidextra` and `-sid2address`... by itself from
     the project's `sid_chips` and the tunes' headers (`docs/music.md`, "SID
     chips in a run").
   - Profiler link (`f4-integration2`): `music.PlayerTunes`, `Debug.SetTunes`,
     `profiler.Tune`; time in a tune's memory is attributed to the tune in the
     profile and the raster timeline (`docs/music.md`, "The profiler link").
     The dock tabs are Stack ... History, Profile, Timeline, SID.
+  - Verified on `f4-integration2` (macOS, loaded machine): gofmt, `go vet`
+    (host and `GOOS=windows`), `go test -p 1 ./...` and `go test -race -p 1
+    ./...` pass. Under load 50 the timing tests `TestAsmInfoKeyPath` (p99 97 ms
+    against 30 ms) and `TestLSPDiagnosticsSquigglesAndCompletion` failed once;
+    alone they pass (p99 3.8 ms and 7.2 ms; LSP 0.02 s). Opt-in VICE tests
+    pass: `internal/debugger` RealProfile* (tune test: 151 calls of play at
+    1007 cycles each, 15.98 raster lines of player time), `internal/music`,
+    `internal/ide`. The bench was not run on this branch (machine loaded by
+    other agents); run `go run ./tools/bench -bin <stripped binary>` on a
+    quiet machine. A profile and a history capture in one VICE session made
+    VICE not quit in time at teardown, so the tune tests use one session each.
   - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
   - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
     SID keyboard).
