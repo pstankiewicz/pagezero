@@ -514,9 +514,13 @@ pl Stała pi jako pięciobajtowa liczba zmiennoprzecinkowa.
 en Evaluate a number, a quote, NOT, a function or a parenthesis: the middle of EVAL.
 pl Obliczenie liczby, cudzysłowu, NOT, funkcji lub nawiasu: środek EVAL.
 
-@ basic AEBD-AEF0 - code
+@ basic AEBD-AED3 - code
 en Internal routine of the BASIC ROM, 52 bytes, after QDOT ($AEAD). Calls STRLIT, AYINT. Reads TXTPTR ($007A), FACHO ($0062). Jumps to $B7E2, GIVAYF, FNDOER, ISFUN.
 pl Procedura wewnętrzna ROM-u BASIC-a, 52 bajtów, za QDOT ($AEAD). Wywołuje STRLIT, AYINT. Czyta TXTPTR ($007A), FACHO ($0062). Skacze do $B7E2, GIVAYF, FNDOER, ISFUN.
+
+@ basic AED4-AEF0 - code
+en Entry of the routine at AED4, to be described.
+pl Wejście procedury pod adresem AED4, do opisania.
 
 @ basic AEF1-AEF6 OARCHK code
 en Evaluate an expression inside parentheses.
@@ -578,9 +582,13 @@ pl Obliczenie funkcji zwracającej liczbę.
 en Internal routine of the BASIC ROM, 16 bytes, after NUMFUN ($AFD1). Calls JMPER ($0054). Reads $9FEA, $9FEB. Writes JMPER ($0054). Jumps to $AD8D.
 pl Procedura wewnętrzna ROM-u BASIC-a, 16 bajtów, za NUMFUN ($AFD1). Wywołuje JMPER ($0054). Czyta $9FEA, $9FEB. Zapisuje JMPER ($0054). Skacze do $AD8D.
 
-@ basic AFE6-B015 OROP code
+@ basic AFE6-AFE8 OROP code
 en The AND and OR operators.
 pl Operatory AND i OR.
+
+@ basic AFE9-B015 - code
+en Entry of the routine at AFE9, to be described.
+pl Wejście procedury pod adresem AFE9, do opisania.
 
 @ basic B016-B01A DOREL code
 en The relational operators (<, =, >).
@@ -698,25 +706,17 @@ pl Mnożenie dwóch liczb całkowitych bez znaku (obliczanie rozmiaru tablicy).
 en Internal routine of the BASIC ROM, 40 bytes, after UMULT ($B34C). Reads FBUFPT ($0071), RESHO ($0026), TEMPF2 ($005C). Writes RESHO ($0026), TEMPF2 ($005C), FBUFPT ($0071). Returns with RTS.
 pl Procedura wewnętrzna ROM-u BASIC-a, 40 bajtów, za UMULT ($B34C). Czyta FBUFPT ($0071), RESHO ($0026), TEMPF2 ($005C). Zapisuje RESHO ($0026), TEMPF2 ($005C), FBUFPT ($0071). Wraca przez RTS.
 
-@ basic B37D FRE code
+@ basic B37D-B390 FRE code
 en FRE: the number of free bytes.
 pl FRE: liczba wolnych bajtów.
-
-@ basic B37E-B390 - code
-en Internal routine of the BASIC ROM, 19 bytes, after FRE ($B37D). Calls $B6A6, GARBAG. Reads TBUFFR, FRETOP ($0033), STREND ($0031). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 19 bajtów, za FRE ($B37D). Wywołuje $B6A6, GARBAG. Czyta TBUFFR, FRETOP ($0033), STREND ($0031). Przechodzi dalej do następnej procedury.
 
 @ basic B391-B39D GIVAYF code
 en Convert the signed integer in A (high) and Y (low) to floating point in FAC1.
 pl Zamiana liczby całkowitej ze znakiem z A (starszy) i Y (młodszy) na zmiennoprzecinkową w FAC1.
 
-@ basic B39E POS code
+@ basic B39E-B3A1 POS code
 en POS: the cursor column.
 pl POS: kolumna kursora.
-
-@ basic B39F-B3A1 - code
-en Internal routine of the BASIC ROM, 3 bytes, after POS ($B39E). Calls PLOT. Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 3 bajtów, za POS ($B39E). Wywołuje PLOT. Przechodzi dalej do następnej procedury.
 
 @ basic B3A2-B3A5 - code
 en Internal routine of the BASIC ROM, 4 bytes, after POS ($B39E). Runs on into the next routine.
@@ -746,13 +746,9 @@ pl FN: wywołanie funkcji zdefiniowanej przez użytkownika.
 en Internal routine of the BASIC ROM, 22 bytes, after FNDOER ($B3F4). Works through the pointers DEFPNT ($004E). Returns with RTS.
 pl Procedura wewnętrzna ROM-u BASIC-a, 22 bajtów, za FNDOER ($B3F4). Pracuje przez wskaźniki DEFPNT ($004E). Wraca przez RTS.
 
-@ basic B465 STRD code
+@ basic B465-B46E STRD code
 en STR$: convert a number to a string.
 pl STR$: zamiana liczby na łańcuch.
-
-@ basic B466-B46E - code
-en Internal routine of the BASIC ROM, 9 bytes, after STRD ($B465). Calls $BDDF. Writes RESLST. Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 9 bajtów, za STRD ($B465). Wywołuje $BDDF. Zapisuje RESLST. Przechodzi dalej do następnej procedury.
 
 @ basic B46F-B474 - code
 en Internal routine of the BASIC ROM, 6 bytes, after STRD ($B465). Runs on into the next routine.
@@ -838,65 +834,41 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 49 bajtów, za FRESTR ($B6A3). Wywołuje
 en Free a temporary string that is the last on the descriptor stack.
 pl Zwolnienie tymczasowego łańcucha będącego ostatnim na stosie deskryptorów.
 
-@ basic B6EC CHRD code
+@ basic B6EC-B6FF CHRD code
 en CHR$.
 pl CHR$.
 
-@ basic B6ED-B6FF - code
-en Internal routine of the BASIC ROM, 19 bytes, after CHRD ($B6EC). Calls $B47D. Works through the pointers FNLEN ($00B7), FACHO ($0062). Jumps to $B4CA.
-pl Procedura wewnętrzna ROM-u BASIC-a, 19 bajtów, za CHRD ($B6EC). Wywołuje $B47D. Pracuje przez wskaźniki FNLEN ($00B7), FACHO ($0062). Skacze do $B4CA.
-
-@ basic B700 LEFTD code
+@ basic B700-B705 LEFTD code
 en LEFT$.
 pl LEFT$.
-
-@ basic B701-B705 - code
-en Internal routine of the BASIC ROM, 5 bytes, after LEFTD ($B700). Works through the pointers FNLEN ($00B7), DSCPNT ($0050). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 5 bajtów, za LEFTD ($B700). Pracuje przez wskaźniki FNLEN ($00B7), DSCPNT ($0050). Przechodzi dalej do następnej procedury.
 
 @ basic B706-B72B - code
 en Internal routine of the BASIC ROM, 38 bytes, after LEFTD ($B700). Calls $B47D, $B6AA, $B68C. Reads DSCPNT ($0050), INDEX ($0022). Writes INDEX ($0022). Works through the pointers DSCPNT ($0050). Jumps to $B4CA.
 pl Procedura wewnętrzna ROM-u BASIC-a, 38 bajtów, za LEFTD ($B700). Wywołuje $B47D, $B6AA, $B68C. Czyta DSCPNT ($0050), INDEX ($0022). Zapisuje INDEX ($0022). Pracuje przez wskaźniki DSCPNT ($0050). Skacze do $B4CA.
 
-@ basic B72C RIGHTD code
+@ basic B72C-B736 RIGHTD code
 en RIGHT$.
 pl RIGHT$.
 
-@ basic B72D-B736 - code
-en Internal routine of the BASIC ROM, 10 bytes, after RIGHTD ($B72C). Works through the pointers FNLEN ($00B7), DSCPNT ($0050). Jumps to $B706.
-pl Procedura wewnętrzna ROM-u BASIC-a, 10 bajtów, za RIGHTD ($B72C). Pracuje przez wskaźniki FNLEN ($00B7), DSCPNT ($0050). Skacze do $B706.
-
-@ basic B737 MIDD code
+@ basic B737-B760 MIDD code
 en MID$.
 pl MID$.
-
-@ basic B738-B760 - code
-en Internal routine of the BASIC ROM, 41 bytes, after MIDD ($B737). Calls CHRGOT ($0079), CHKCOM, $B79E, PREAM. Reads FACHO ($0062). Writes FACHO ($0062). Works through the pointers DSCPNT ($0050). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 41 bajtów, za MIDD ($B737). Wywołuje CHRGOT ($0079), CHKCOM, $B79E, PREAM. Czyta FACHO ($0062). Zapisuje FACHO ($0062). Pracuje przez wskaźniki DSCPNT ($0050). Przechodzi dalej do następnej procedury.
 
 @ basic B761-B77B PREAM code
 en The common beginning of LEFT$, RIGHT$ and MID$: read the arguments.
 pl Wspólny początek LEFT$, RIGHT$ i MID$: odczyt argumentów.
 
-@ basic B77C LEN code
+@ basic B77C-B781 LEN code
 en LEN.
 pl LEN.
-
-@ basic B77D-B781 - code
-en Internal routine of the BASIC ROM, 5 bytes, after LEN ($B77C). Jumps to $B3A2.
-pl Procedura wewnętrzna ROM-u BASIC-a, 5 bajtów, za LEN ($B77C). Skacze do $B3A2.
 
 @ basic B782-B78A LEN1 code
 en Get the length of a string argument into Y.
 pl Pobranie długości argumentu łańcuchowego do Y.
 
-@ basic B78B ASC code
+@ basic B78B-B79A ASC code
 en ASC.
 pl ASC.
-
-@ basic B78C-B79A - code
-en Internal routine of the BASIC ROM, 15 bytes, after ASC ($B78B). Works through the pointers INDEX ($0022). Jumps to $B3A2, IQERR.
-pl Procedura wewnętrzna ROM-u BASIC-a, 15 bajtów, za ASC ($B78B). Pracuje przez wskaźniki INDEX ($0022). Skacze do $B3A2, IQERR.
 
 @ basic B79B-B79D GTBYTC code
 en Read a byte expression into X (0-255), ILLEGAL QUANTITY otherwise.
@@ -910,13 +882,9 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 3 bajtów, za GTBYTC ($B79B). Wywołuje 
 en Internal routine of the BASIC ROM, 12 bytes, after GTBYTC ($B79B). Calls $B1B8. Reads FACHO ($0062). Jumps to CHRGOT ($0079).
 pl Procedura wewnętrzna ROM-u BASIC-a, 12 bajtów, za GTBYTC ($B79B). Wywołuje $B1B8. Czyta FACHO ($0062). Skacze do CHRGOT ($0079).
 
-@ basic B7AD VAL code
+@ basic B7AD-B7B4 VAL code
 en VAL.
 pl VAL.
-
-@ basic B7AE-B7B4 - code
-en Internal routine of the BASIC ROM, 7 bytes, after VAL ($B7AD). Jumps to $B8F7.
-pl Procedura wewnętrzna ROM-u BASIC-a, 7 bajtów, za VAL ($B7AD). Skacze do $B8F7.
 
 @ basic B7B5-B7E1 STRVAL code
 en Convert a string to a number.
@@ -938,13 +906,9 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 6 bajtów, za GETNUM ($B7EB). Wywołuje 
 en Convert FAC1 to an unsigned 16-bit address in $14/$15.
 pl Zamiana FAC1 na 16-bitowy adres bez znaku w $14/$15.
 
-@ basic B80D PEEK code
+@ basic B80D-B823 PEEK code
 en PEEK: read a byte of memory.
 pl PEEK: odczyt bajtu pamięci.
-
-@ basic B80E-B823 - code
-en Internal routine of the BASIC ROM, 22 bytes, after PEEK ($B80D). Calls GETADR. Reads VARPNT ($0047), LINNUM ($0014). Writes LINNUM ($0014). Works through the pointers LINNUM ($0014). Jumps to $B3A2.
-pl Procedura wewnętrzna ROM-u BASIC-a, 22 bajtów, za PEEK ($B80D). Wywołuje GETADR. Czyta VARPNT ($0047), LINNUM ($0014). Zapisuje LINNUM ($0014). Pracuje przez wskaźniki LINNUM ($0014). Skacze do $B3A2.
 
 @ basic B824-B82C POKE code
 en POKE: write a byte to memory.
@@ -1038,17 +1002,17 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 12 bajtów, za MULSHF ($B983). Czyta $00
 en Table of floating point constants used by the math routines (LOG, EXP, series of SIN and ATN).
 pl Tablica stałych zmiennoprzecinkowych używanych przez procedury matematyczne (LOG, EXP, szeregi SIN i ATN).
 
-@ basic B9EA LOG code
+@ basic B9EA-BA27 LOG code
 en LOG: the natural logarithm of FAC1.
 pl LOG: logarytm naturalny FAC1.
 
-@ basic B9EB-BA27 - code
-en Internal routine of the BASIC ROM, 61 bytes, after LOG ($B9EA). Calls FADD, FDIVT, FSUB, POLYX, $BD7E. Reads FACEXP ($0061). Writes FACEXP ($0061). Jumps to IQERR.
-pl Procedura wewnętrzna ROM-u BASIC-a, 61 bajtów, za LOG ($B9EA). Wywołuje FADD, FDIVT, FSUB, POLYX, $BD7E. Czyta FACEXP ($0061). Zapisuje FACEXP ($0061). Skacze do IQERR.
-
-@ basic BA28-BA58 FMULT code
+@ basic BA28-BA2A FMULT code
 en Floating point multiplication: FAC1 times the number at A/Y.
 pl Mnożenie zmiennoprzecinkowe: FAC1 razy liczba spod A/Y.
+
+@ basic BA2B-BA58 - code
+en Entry of the routine at BA2B, to be described.
+pl Wejście procedury pod adresem BA2B, do opisania.
 
 @ basic BA59-BA5D MULPLY code
 en Inner multiplication of one mantissa byte.
@@ -1162,13 +1126,9 @@ pl Zwrócenie znaku FAC1 w A: 0, 1 lub $FF.
 en Internal routine of the BASIC ROM, 8 bytes, after SIGN ($BC2B). Returns with RTS.
 pl Procedura wewnętrzna ROM-u BASIC-a, 8 bajtów, za SIGN ($BC2B). Wraca przez RTS.
 
-@ basic BC39 SGN code
+@ basic BC39-BC3B SGN code
 en SGN.
 pl SGN.
-
-@ basic BC3A-BC3B - code
-en Internal routine of the BASIC ROM, 2 bytes, after SGN ($BC39). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 2 bajtów, za SGN ($BC39). Przechodzi dalej do następnej procedury.
 
 @ basic BC3C-BC43 - code
 en Internal routine of the BASIC ROM, 8 bytes, after SGN ($BC39). Writes FACHO ($0062). Runs on into the next routine.
@@ -1186,13 +1146,9 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 6 bajtów, za SGN ($BC39). Zapisuje FACH
 en Internal routine of the BASIC ROM, 9 bytes, after SGN ($BC39). Writes FACEXP ($0061), FACOV ($0070), FACSGN ($0066). Jumps to $B8D2.
 pl Procedura wewnętrzna ROM-u BASIC-a, 9 bajtów, za SGN ($BC39). Zapisuje FACEXP ($0061), FACOV ($0070), FACSGN ($0066). Skacze do $B8D2.
 
-@ basic BC58 ABS code
+@ basic BC58-BC5A ABS code
 en ABS.
 pl ABS.
-
-@ basic BC59-BC5A - code
-en Internal routine of the BASIC ROM, 2 bytes, after ABS ($BC58). Reads TEMPF2 ($005C). Writes TEMPF2 ($005C). Returns with RTS.
-pl Procedura wewnętrzna ROM-u BASIC-a, 2 bajtów, za ABS ($BC58). Czyta TEMPF2 ($005C). Zapisuje TEMPF2 ($005C). Wraca przez RTS.
 
 @ basic BC5B-BC5C FCOMP code
 en Compare FAC1 with the number at A/Y: A is 0 when equal, 1 when FAC1 is greater, $FF when less.
@@ -1206,13 +1162,9 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 62 bajtów, za FCOMP ($BC5B). Czyta FACS
 en Convert FAC1 to a 32-bit integer (the mantissa bytes).
 pl Zamiana FAC1 na 32-bitową liczbę całkowitą (bajty mantysy).
 
-@ basic BCCC INT code
+@ basic BCCC-BCF2 INT code
 en INT: the integer part (rounded down).
 pl INT: część całkowita (zaokrąglona w dół).
-
-@ basic BCCD-BCF2 - code
-en Internal routine of the BASIC ROM, 38 bytes, after INT ($BCCC). Calls $9B20, QINT. Reads $7084, FACSGN ($0066), FACHO ($0062). Writes FACOV ($0070), FACSGN ($0066), FACEXP ($0061), CHARAC ($0007), FACHO ($0062). Works through the pointers LXSP ($00C9). Returns with RTS. Jumps to $B8D2.
-pl Procedura wewnętrzna ROM-u BASIC-a, 38 bajtów, za INT ($BCCC). Wywołuje $9B20, QINT. Czyta $7084, FACSGN ($0066), FACHO ($0062). Zapisuje FACOV ($0070), FACSGN ($0066), FACEXP ($0061), CHARAC ($0007), FACHO ($0062). Pracuje przez wskaźniki LXSP ($00C9). Wraca przez RTS. Skacze do $B8D2.
 
 @ basic BCF3-BD09 FIN code
 en Convert the text at TXTPTR to a number in FAC1.
@@ -1266,13 +1218,9 @@ pl Procedura wewnętrzna ROM-u BASIC-a, 13 bajtów, za FOUTIM ($BE68). Zapisuje 
 en The constant 0.5, and the constants of the SQR routine.
 pl Stała 0,5 oraz stałe procedury SQR.
 
-@ basic BF71 SQR code
+@ basic BF71-BF7A SQR code
 en SQR: the square root.
 pl SQR: pierwiastek kwadratowy.
-
-@ basic BF72-BF7A - code
-en Internal routine of the BASIC ROM, 9 bytes, after SQR ($BF71). Calls MOVFM. Works through the pointers TIME ($00A0). Runs on into the next routine.
-pl Procedura wewnętrzna ROM-u BASIC-a, 9 bajtów, za SQR ($BF71). Wywołuje MOVFM. Pracuje przez wskaźniki TIME ($00A0). Przechodzi dalej do następnej procedury.
 
 @ basic BF7B-BFB3 FPWRT code
 en The ^ operator: raise to a power.
@@ -1286,10 +1234,6 @@ pl Operator minus jednoargumentowy: zmiana znaku FAC1.
 en Constants for the EXP routine (1/ln 2 and the series coefficients).
 pl Stałe procedury EXP (1/ln 2 i współczynniki szeregu).
 
-@ basic BFED EXP code
+@ basic BFED-BFFF EXP code
 en EXP: e raised to the power FAC1. The code continues at $E000.
 pl EXP: e do potęgi FAC1. Kod jest kontynuowany pod $E000.
-
-@ basic BFEE-BFFF - code
-en Internal routine of the BASIC ROM, 18 bytes, after EXP ($BFED). Calls FMULT, $BC23. Reads FACOV ($0070). Jumps to $E000.
-pl Procedura wewnętrzna ROM-u BASIC-a, 18 bajtów, za EXP ($BFED). Wywołuje FMULT, $BC23. Czyta FACOV ($0070). Skacze do $E000.

@@ -23,13 +23,9 @@ pl Procedura wewnętrzna układu ROM KERNAL-a, 48 bajtów, za POLYX ($E043). Wyw
 en The two constants of the RND generator: the multiplier and the addend, as floating point numbers.
 pl Dwie stałe generatora RND: mnożnik i składnik, jako liczby zmiennoprzecinkowe.
 
-@ kernal E097 RND code
+@ kernal E097-E0F5 RND code
 en RND: a random number. A positive argument steps the generator, zero reads the CIA 1 timers, a negative one reseeds.
 pl RND: liczba losowa. Argument dodatni posuwa generator, zero czyta timery CIA 1, ujemny ustawia nowe ziarno.
-
-@ kernal E098-E0F5 - code
-en Internal routine of the KERNAL ROM chip, 94 bytes, after RND ($E097). Calls IOBASE, MOVFM, FMULT, FADD, $B8D7. Reads FACHO ($0062), FACEXP ($0061). Writes INDEX ($0022), FACHO ($0062), FACSGN ($0066), FACOV ($0070), FACEXP ($0061). Works through the pointers INDEX ($0022). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 94 bajtów, za RND ($E097). Wywołuje IOBASE, MOVFM, FMULT, FADD, $B8D7. Czyta FACHO ($0062), FACEXP ($0061). Zapisuje INDEX ($0022), FACHO ($0062), FACSGN ($0066), FACOV ($0070), FACEXP ($0061). Pracuje przez wskaźniki INDEX ($0022). Przechodzi dalej do następnej procedury.
 
 @ kernal E0F6-E0F8 - code
 en Internal routine of the KERNAL ROM chip, 3 bytes, after RND ($E097). Jumps to $BBD4.
@@ -111,33 +107,21 @@ pl Odczyt parametrów OPEN i CLOSE.
 en Internal routine of the KERNAL ROM chip, 13 bytes, after OCPARA ($E219). Calls FRMEVL, FRESTR. Reads INDEX ($0022). Jumps to SETNAM.
 pl Procedura wewnętrzna układu ROM KERNAL-a, 13 bajtów, za OCPARA ($E219). Wywołuje FRMEVL, FRESTR. Czyta INDEX ($0022). Skacze do SETNAM.
 
-@ kernal E264 COS code
+@ kernal E264-E26A COS code
 en COS: the cosine of FAC1 (it adds pi/2 and continues as SIN).
 pl COS: cosinus FAC1 (dodaje pi/2 i przechodzi do SIN).
 
-@ kernal E265-E26A - code
-en Internal routine of the KERNAL ROM chip, 6 bytes, after COS ($E264). Calls FADD. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 6 bajtów, za COS ($E264). Wywołuje FADD. Przechodzi dalej do następnej procedury.
-
-@ kernal E26B SIN code
+@ kernal E26B-E29C SIN code
 en SIN: the sine of FAC1.
 pl SIN: sinus FAC1.
-
-@ kernal E26C-E29C - code
-en Internal routine of the KERNAL ROM chip, 49 bytes, after SIN ($E26B). Calls FDIV, MOVAF, INT, $B853, FSUB, FADDH. Reads TIME ($00A0), ARGSGN ($006E), VICSCN, $CC20, RINONE ($00A9), FACSGN ($0066), TANSGN ($0012). Writes VICSCN, ARISGN ($006F), TANSGN ($0012). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 49 bajtów, za SIN ($E26B). Wywołuje FDIV, MOVAF, INT, $B853, FSUB, FADDH. Czyta TIME ($00A0), ARGSGN ($006E), VICSCN, $CC20, RINONE ($00A9), FACSGN ($0066), TANSGN ($0012). Zapisuje VICSCN, ARISGN ($006F), TANSGN ($0012). Przechodzi dalej do następnej procedury.
 
 @ kernal E29D-E2B3 - code
 en Internal routine of the KERNAL ROM chip, 23 bytes, after SIN ($E26B). Calls NEGOP, FADD. Jumps to POLYX.
 pl Procedura wewnętrzna układu ROM KERNAL-a, 23 bajtów, za SIN ($E26B). Wywołuje NEGOP, FADD. Skacze do POLYX.
 
-@ kernal E2B4 TAN code
+@ kernal E2B4-E2DB TAN code
 en TAN: the tangent of FAC1.
 pl TAN: tangens FAC1.
-
-@ kernal E2B5-E2DB - code
-en Internal routine of the KERNAL ROM chip, 39 bytes, after TAN ($E2B4). Calls SIN, $E0F6, MOVFM, $E2DC. Reads TANSGN ($0012). Writes TANSGN ($0012), FACSGN ($0066). Jumps to FDIVT.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 39 bajtów, za TAN ($E2B4). Wywołuje SIN, $E0F6, MOVFM, $E2DC. Czyta TANSGN ($0012). Zapisuje TANSGN ($0012), FACSGN ($0066). Skacze do FDIVT.
 
 @ kernal E2DC-E2DF - code
 en Internal routine of the KERNAL ROM chip, 4 bytes, after TAN ($E2B4). Jumps to $E29D.
@@ -147,13 +131,9 @@ pl Procedura wewnętrzna układu ROM KERNAL-a, 4 bajtów, za TAN ($E2B4). Skacze
 en Constants of the trigonometric functions: pi/2, 2 pi, 0.25 and the series coefficients of SIN.
 pl Stałe funkcji trygonometrycznych: pi/2, 2 pi, 0,25 i współczynniki szeregu SIN.
 
-@ kernal E30E ATN code
+@ kernal E30E-E33D ATN code
 en ATN: the arc tangent of FAC1.
 pl ATN: arcus tangens FAC1.
-
-@ kernal E30F-E33D - code
-en Internal routine of the KERNAL ROM chip, 47 bytes, after ATN ($E30E). Calls NEGOP, FDIVT, POLYX, FSUB. Reads VARPNT ($0047), FACEXP ($0061). Writes VARPNT ($0047). Returns with RTS. Jumps to NEGOP.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 47 bajtów, za ATN ($E30E). Wywołuje NEGOP, FDIVT, POLYX, FSUB. Czyta VARPNT ($0047), FACEXP ($0061). Zapisuje VARPNT ($0047). Wraca przez RTS. Skacze do NEGOP.
 
 @ kernal E33E-E37A ATNCON data
 en The coefficients of the ATN series.
