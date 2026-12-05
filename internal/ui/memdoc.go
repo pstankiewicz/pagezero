@@ -331,7 +331,16 @@ type menuCtx struct {
 // order; a group with no items is left out and the groups are separated.
 // A new command of the editor is a new provider here.
 func (s *state) editorMenuProviders() []func(*menuCtx) []menuItem {
-	return []func(*menuCtx) []menuItem{s.memMenuItems, s.navMenuItems, s.editMenuItems}
+	return []func(*menuCtx) []menuItem{s.memMenuItems, s.navMenuItems, s.gitMenuItems, s.editMenuItems}
+}
+
+// gitMenuItems are the commands about the file's state in git: the
+// comparison with HEAD, for a file that has a path.
+func (s *state) gitMenuItems(c *menuCtx) []menuItem {
+	if c.od.doc.Path == "" {
+		return nil
+	}
+	return cmds(ide.CmdGitCompare)
 }
 
 const maxMemItems = 3

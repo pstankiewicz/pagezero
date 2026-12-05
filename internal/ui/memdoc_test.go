@@ -115,7 +115,7 @@ func TestContextMenuHasTheMemoryCell(t *testing.T) {
 			cmdsSeen = append(cmdsSeen, it.cmd)
 		}
 	}
-	for _, want := range []ide.Command{ide.CmdGoDefinition, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll} {
+	for _, want := range []ide.Command{ide.CmdGoDefinition, ide.CmdGitCompare, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll} {
 		found := false
 		for _, c := range cmdsSeen {
 			found = found || c == want
