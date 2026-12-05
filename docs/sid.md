@@ -410,8 +410,8 @@ registers `$D400-$D418` of a silent tune on a live engine (`Player.WriteSID`,
 applied between frames), and the registers as the engine has them and the last
 writes are shown. The engine and the audio start with the first key (a tune that
 plays in the player is stopped), pause 3 seconds after the last key is let go
-(the next key resumes), and stop when the tab is left, the panel is hidden or the
-window loses the keys. PAL or NTSC and 6581 or 8580 restart the engine.
+(the next key resumes), and stop when the tab is left or the panel is hidden; the
+notes are released when the panel loses the keys. PAL or NTSC and 6581 or 8580 restart the engine.
 
 **Keyboard access.** The panel takes the keys when it is focused (View > SID,
 a click, or opening a tune). Tab and Shift+Tab move over every control (tabs,
