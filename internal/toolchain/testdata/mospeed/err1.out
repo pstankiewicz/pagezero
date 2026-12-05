@@ -1,0 +1,15 @@
+*** MOSpeed - a Commodore BASIC V2 cross compiler
+(w) by EgonOlsen - https://github.com/EgonOlsen71
+-------------------------------------------------
+type /? for more information
+
+
+Compiling err1.bas...
+Loading source file...
+Checking source file...
+No forced integers specified in configuration
+ERROR IN LINE 20: CANNOT INVOKE "COM.SIXTYFOUR.PARSER.ATOM.ISCONSTANT()" BECAUSE "LEFT" IS NULL
+
+!!! Error compiling BASIC program: Error in line 20: Cannot invoke "com.sixtyfour.parser.Atom.isConstant()" because "left" is null
+
+READY.

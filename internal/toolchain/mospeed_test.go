@@ -119,8 +119,16 @@ func TestBasicLines(t *testing.T) {
 	if _, ok := nilLines.Line(1); ok {
 		t.Error("nil lines found a line")
 	}
-	if l := NewBasicLines("x", []byte("loop:\n print 1\n")); len(l.byNo) != 0 {
-		t.Error("label source has numbered lines")
+	// A label source is numbered by MOSpeed from 100 in steps of 10, over the
+	// lines that are not empty and do not start with "!".
+	l := NewBasicLines("x", []byte("loop:\n\n! note\n print 1\r\ngoto loop"))
+	for n, want := range map[int]int{100: 1, 110: 4, 120: 5} {
+		if got, ok := l.Line(n); !ok || got != want {
+			t.Errorf("label source: Line(%d) = %d, %v; want %d", n, got, ok, want)
+		}
+	}
+	if _, ok := l.Line(10); ok {
+		t.Error("label source has line 10")
 	}
 }
 

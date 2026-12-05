@@ -231,7 +231,7 @@ func TestMoSpeedRowsTailStops(t *testing.T) {
 	// The program part ends at a runtime label even without an RTS.
 	es := []MoSpeedEntry{
 		{Addr: 0x800, Text: "LINE_10:"}, {Addr: 0x800, Text: "LDA #$01"}, {Addr: 0x802, Text: "FORLOOP0:"}, {Addr: 0x802, Text: "NOP"},
-		{Addr: 0x803, Text: "BASICSTART:"}, {Addr: 0x803, Text: "NOP"},
+		{Addr: 0x803, Text: "BASICSTART LDA #0"}, {Addr: 0x805, Text: "NOP"},
 	}
 	l := &Listing{}
 	mospeedRows(context.Background(), l, es, 0x800, []byte{0xA9, 1, 0xEA, 0xEA}, nil, "m.bas")
@@ -243,7 +243,7 @@ func TestMoSpeedRowsTailStops(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	// A directive and an unknown mnemonic keep their bytes but no cycles.
-	es = []MoSpeedEntry{{Addr: 0x800, Text: "LINE_10:"}, {Addr: 0x800, Text: ".byte 1,2"}, {Addr: 0x802, Text: "WEIRD"}, {Addr: 0x803, Text: "RTS"}}
+	es = []MoSpeedEntry{{Addr: 0x800, Text: "LINE_10:"}, {Addr: 0x800, Text: ".byte 1,2"}, {Addr: 0x802, Text: "LDX #1"}, {Addr: 0x803, Text: "RTS"}}
 	l = &Listing{}
 	mospeedRows(context.Background(), l, es, 0x800, []byte{1, 2, 0xA9, 0x60}, nil, "m.bas")
 	if len(l.Rows) != 4 || l.Rows[1].Kind != KindData || l.Rows[1].Size != 2 || l.Rows[2].Cycles != 0 || l.Rows[2].Size != 1 || l.Rows[3].Cycles != 6 {

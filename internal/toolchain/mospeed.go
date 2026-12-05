@@ -249,30 +249,72 @@ const maxBasicLines = 200000
 
 // NewBasicLines indexes the numbered lines of a BASIC text: a line starts
 // with its number, after optional blanks. The first line with a number wins.
-// A source that uses labels instead of numbers has an empty index. LF, CRLF
-// and CR end lines.
+// LF, CRLF and CR end lines.
+//
+// A source that uses labels instead of numbers (MOSpeed decides by the first
+// line that is not blank: it does not start with a digit) is renumbered by
+// MOSpeed: every line that is not empty and does not start with "!" (after
+// blanks) becomes line 100, 110, 120 and so on, in order (verified against
+// MOSpeed 1.0.7.3, whose Preprocessor numbers from 100 in steps of 10). The
+// index follows that numbering, so errors and the debug map of a label
+// source reach the right line.
 func NewBasicLines(file string, src []byte) *BasicLines {
 	b := &BasicLines{File: file, byNo: map[int]int{}, text: map[int]string{}}
+	type srcLine struct {
+		text []byte
+		no   int
+	}
+	var all []srcLine
 	line := 1
-	for i := 0; i < len(src); {
+	for i := 0; i < len(src) && len(all) < 4*maxBasicLines; {
 		j := i
 		for j < len(src) && src[j] != '\n' && src[j] != '\r' {
 			j++
 		}
-		if n, rest, ok := leadingNumber(src[i:j]); ok && len(b.byNo) < maxBasicLines {
-			if _, dup := b.byNo[n]; !dup {
-				b.byNo[n] = line
-				b.text[n] = strings.TrimSpace(string(rest))
-			}
-		}
+		all = append(all, srcLine{src[i:j], line})
 		line++
 		if j+1 < len(src) && src[j] == '\r' && src[j+1] == '\n' {
 			j++
 		}
 		i = j + 1
 	}
+	labels := false
+	for _, l := range all {
+		if t := strings.TrimSpace(string(l.text)); t != "" {
+			labels = len(l.text) == 0 || l.text[0] < '0' || l.text[0] > '9'
+			break
+		}
+	}
+	if labels {
+		n := mospeedFirstLine
+		for _, l := range all {
+			if len(l.text) == 0 || strings.HasPrefix(strings.TrimSpace(string(l.text)), "!") {
+				continue
+			}
+			if len(b.byNo) < maxBasicLines {
+				b.byNo[n] = l.no
+				b.text[n] = strings.TrimSpace(string(l.text))
+			}
+			n += mospeedLineStep
+		}
+		return b
+	}
+	for _, l := range all {
+		if n, rest, ok := leadingNumber(l.text); ok && len(b.byNo) < maxBasicLines {
+			if _, dup := b.byNo[n]; !dup {
+				b.byNo[n] = l.no
+				b.text[n] = strings.TrimSpace(string(rest))
+			}
+		}
+	}
 	return b
 }
+
+// The numbering MOSpeed gives a source that uses labels.
+const (
+	mospeedFirstLine = 100
+	mospeedLineStep  = 10
+)
 
 // leadingNumber reads blanks and a decimal number (at most 7 digits) from
 // the start of a line.
@@ -353,6 +395,7 @@ func MoSpeedParse(output string, lines *BasicLines) []Diagnostic {
 			if _, msg, ok := strings.Cut(rest, ": "); ok {
 				rest = msg
 			}
+			rest = mospeedAssemblerText(rest)
 			if n, msg, ok := mospeedErrorInLine(rest); ok {
 				add(Error, n, msg)
 			} else {
@@ -413,4 +456,18 @@ func mospeedFatalPrefix(s string) bool {
 		}
 	}
 	return false
+}
+
+// mospeedAssemblerText drops the position MOSpeed puts before an assembler
+// error ("Line 793\t.dc7\tMissing line number in BASIC program: 99\t"): it
+// is a line of the generated assembly, of no use in the source.
+func mospeedAssemblerText(s string) string {
+	if !strings.HasPrefix(s, "Line ") || !strings.Contains(s, "\t") {
+		return s
+	}
+	parts := strings.Split(s, "\t")
+	if len(parts) < 3 {
+		return s
+	}
+	return strings.TrimSpace(strings.Join(parts[2:], " "))
 }

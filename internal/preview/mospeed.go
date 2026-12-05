@@ -191,7 +191,7 @@ func mospeedRows(ctx context.Context, l *Listing, es []MoSpeedEntry, load int, m
 			text = rest
 		} else if lastLine >= 0 && i > lastLine {
 			tail++
-			if tail > maxTailEntries || labelOnly(text) && !strings.HasPrefix(text, "FORLOOP") {
+			if tail > maxTailEntries || toolchain.MoSpeedRuntimeStart(text) {
 				return
 			}
 		}

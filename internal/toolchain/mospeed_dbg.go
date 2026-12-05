@@ -3,6 +3,8 @@ package toolchain
 import (
 	"strconv"
 	"strings"
+
+	"pagezero/internal/m6502"
 )
 
 // MaxMoSpeedEntries is the most ".dbg" lines read.
@@ -123,7 +125,7 @@ func MoSpeedBlocks(es []MoSpeedEntry) []MoSpeedBlock {
 			continue
 		}
 		// After the last label: find the end of the program.
-		if i-last > maxMoSpeedTail || moSpeedLabelOnly(e.Text) && !strings.HasPrefix(e.Text, "FORLOOP") {
+		if i-last > maxMoSpeedTail || MoSpeedRuntimeStart(e.Text) {
 			closeAt(e.Addr)
 			break
 		}
@@ -156,16 +158,18 @@ func MoSpeedBlocks(es []MoSpeedEntry) []MoSpeedBlock {
 	return kept
 }
 
-// moSpeedLabelOnly reports whether the text is just a label ("FORLOOP0:").
-func moSpeedLabelOnly(text string) bool {
-	if !strings.HasSuffix(text, ":") || len(text) < 2 {
+// MoSpeedRuntimeStart reports whether an assembled line after the last BASIC
+// line is where the runtime library begins. The generated program has only
+// instructions, directives and labels with a colon ("FORLOOP0:", "RBEQ_0:");
+// the runtime has its labels without one, in front of an instruction
+// ("END   LDX SP_SAVE"; seen in MOSpeed 1.0.7.3), which is what this tests.
+func MoSpeedRuntimeStart(text string) bool {
+	w := text
+	if i := strings.IndexAny(text, " \t"); i >= 0 {
+		w = text[:i]
+	}
+	if w == "" || strings.HasSuffix(w, ":") || strings.HasPrefix(w, ".") || strings.HasPrefix(w, "*") {
 		return false
 	}
-	for i := 0; i < len(text)-1; i++ {
-		c := text[i]
-		if !(c == '_' || c == '.' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
-			return false
-		}
-	}
-	return true
+	return !m6502.IsMnemonic(strings.ToLower(w))
 }
