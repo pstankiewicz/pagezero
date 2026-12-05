@@ -138,7 +138,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
-- **F4 Completeness**: not started. It is next.
+- **F4 Completeness**: started. Branch `f4-mospeed` (from `f3-gate`) has the
+  MOSpeed adapter: `compiler = "mospeed"` for BASIC targets, the jar in
+  `tools.mospeed_jar`, the 6502 preview of its assembly. Never run against a
+  real MOSpeed (no Java here); see `docs/mospeed.md`. The rest of F4 is open.
 
 ## Release and packaging
 
