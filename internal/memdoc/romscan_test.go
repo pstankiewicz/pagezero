@@ -255,7 +255,7 @@ func TestEntriesEndOnInstructions(t *testing.T) {
 
 // pendingText lists the address ranges of the ROM layers whose descriptions
 // are not yet written as functional prose. It is empty when the work is done.
-var pendingText = [][2]int{{0xE0F9, 0xE263}, {0xE37B, 0xFFFF}}
+var pendingText = [][2]int{{0xEEB7, 0xFFFF}}
 
 func pending(e *Entry) bool {
 	for _, r := range pendingText {

@@ -32,80 +32,80 @@ en Stores FAC1, packed, at the address in X low / Y high: a jump to the store ro
 pl Zapisuje FAC1, w postaci spakowanej, pod adresem X młodszy / Y starszy: skok do procedury zapisu z $BBD4. Kończy nią RND dla ziarna; TAN woła ją, by zachować sinus.
 
 @ kernal E0F9-E10B BIOERR code
-en BASIC's handling of the error code that a KERNAL I/O call returned: it turns the code into a BASIC error.
-pl Obsługa przez BASIC kodu błędu zwróconego przez wywołanie we/wy KERNAL-a: zamienia kod na błąd BASIC-a.
+en BIOERR: BASIC's handling of an error code returned by a KERNAL I/O call (carry set). In: A = the code, X/Y = a new top of memory when A = $F0. Code $F0 (an RS-232 open has taken memory from the top) stores X/Y in MEMSIZ and clears the variables through $A663. Code 0 (the STOP key) becomes error number 30, BREAK. Any other code is used as the BASIC error number directly (1 TOO MANY FILES ... 9 ILLEGAL DEVICE NUMBER) and the routine ends in the error handler at $A437, so it does not return.
+pl BIOERR: obsługa przez BASIC kodu błędu zwróconego przez wywołanie wejścia-wyjścia KERNAL-a (ustawiony carry). Wejście: A = kod, X/Y = nowy szczyt pamięci, gdy A = $F0. Kod $F0 (otwarcie RS-232 zabrało pamięć z góry) zapisuje X/Y w MEMSIZ i czyści zmienne przez $A663. Kod 0 (klawisz STOP) staje się błędem numer 30, BREAK. Każdy inny kod jest używany wprost jako numer błędu BASIC-a (1 TOO MANY FILES ... 9 ILLEGAL DEVICE NUMBER), a procedura kończy się w obsłudze błędów pod $A437, więc nie wraca.
 
 @ kernal E10C-E111 CHOUT code
-en BASIC's call of CHROUT ($FFD2) that goes to the error handler when the carry comes back set.
-pl Wywołanie CHROUT ($FFD2) przez BASIC z przejściem do obsługi błędu, gdy wróci ustawione przeniesienie.
+en CHOUT: BASIC's checked call of CHROUT ($FFD2). In: A = the character to print to the current output device. If the KERNAL returns carry set, the code in A goes to BIOERR; otherwise it returns normally. Called by the character printer of BASIC at $AB47, so every PRINT and LIST goes through it.
+pl CHOUT: sprawdzane wywołanie CHROUT ($FFD2) przez BASIC. Wejście: A = znak do wypisania na bieżące urządzenie wyjścia. Jeśli KERNAL zwróci carry ustawiony, kod w A trafia do BIOERR; w przeciwnym razie procedura wraca normalnie. Woła ją drukarka znaków BASIC-a spod $AB47, więc przechodzi przez nią każde PRINT i LIST.
 
 @ kernal E112-E117 CHIN code
-en BASIC's call of CHRIN ($FFCF) with the error check.
-pl Wywołanie CHRIN ($FFCF) przez BASIC ze sprawdzeniem błędu.
+en CHIN: BASIC's checked call of CHRIN ($FFCF). Out: A = the next character from the current input device. If the KERNAL returns carry set, BIOERR raises the matching error. Called by INLIN, the line input of the direct mode and INPUT.
+pl CHIN: sprawdzane wywołanie CHRIN ($FFCF) przez BASIC. Wyjście: A = następny znak z bieżącego urządzenia wejścia. Jeśli KERNAL zwróci carry ustawiony, BIOERR zgłasza odpowiedni błąd. Woła ją INLIN, czyli wczytywanie wiersza w trybie bezpośrednim i INPUT.
 
 @ kernal E118-E11D CKOUT code
-en BASIC's call of CHKOUT ($FFC9) with the error check.
-pl Wywołanie CHKOUT ($FFC9) przez BASIC ze sprawdzeniem błędu.
+en CKOUT: BASIC's checked call that selects an output device, through the patch routine at $E4AD that calls CHKOUT ($FFC9) and keeps A. In: X = the logical file number. On error (carry set) the code goes to BIOERR. Called by CMD and by PRINT# and the other statements that take a file number.
+pl CKOUT: sprawdzane wywołanie BASIC-a wybierające urządzenie wyjścia, przez łatkę pod $E4AD, która woła CHKOUT ($FFC9) i zachowuje A. Wejście: X = numer pliku logicznego. Przy błędzie (carry ustawiony) kod trafia do BIOERR. Woła je CMD oraz PRINT# i inne instrukcje biorące numer pliku.
 
 @ kernal E11E-E123 CKIN code
-en BASIC's call of CHKIN ($FFC6) with the error check.
-pl Wywołanie CHKIN ($FFC6) przez BASIC ze sprawdzeniem błędu.
+en CKIN: BASIC's checked call of CHKIN ($FFC6), which selects the input device. In: X = the logical file number. On error (carry set) the code goes to BIOERR. Called by GET#, INPUT# and the other statements that read from a file.
+pl CKIN: sprawdzane wywołanie CHKIN ($FFC6) przez BASIC, wybierające urządzenie wejścia. Wejście: X = numer pliku logicznego. Przy błędzie (carry ustawiony) kod trafia do BIOERR. Wołają je GET#, INPUT# i inne instrukcje czytające z pliku.
 
 @ kernal E124-E129 GETIN code
-en BASIC's call of GETIN ($FFE4) with the error check.
-pl Wywołanie GETIN ($FFE4) przez BASIC ze sprawdzeniem błędu.
+en GETIN: BASIC's checked call of GETIN ($FFE4). Out: A = one character from the keyboard queue or from the current input device, zero when none is waiting. On error (carry set) the code goes to BIOERR. Called by the GET statement.
+pl GETIN: sprawdzane wywołanie GETIN ($FFE4) przez BASIC. Wyjście: A = jeden znak z kolejki klawiatury lub bieżącego urządzenia wejścia, zero gdy żaden nie czeka. Przy błędzie (carry ustawiony) kod trafia do BIOERR. Woła je instrukcja GET.
 
 @ kernal E12A-E155 SYS code
-en SYS: call a machine code routine. The registers are loaded from $030C-$030F first and stored back after the RTS.
-pl SYS: wywołanie procedury w kodzie maszynowym. Rejestry są najpierw ładowane z $030C-$030F, a po RTS zapisywane z powrotem.
+en SYS: calls a machine code routine, SYS address. The address is evaluated and converted by GETADR into LINNUM. The return address $E147 minus one is pushed first, then A, X, Y and the status are loaded from $030C-$030F (SAREG, SXREG, SYREG, SPREG) and the routine is entered with JMP (LINNUM). When it returns with RTS the code at $E147 stores A, X, Y and the status back into $030C-$030F, so a routine can pass values in both directions. The routine must keep the stack balanced.
+pl SYS: wywołuje procedurę w kodzie maszynowym, SYS adres. Adres jest wyliczany i zamieniany przez GETADR w LINNUM. Najpierw na stos trafia adres powrotu $E147 minus jeden, potem A, X, Y i status są ładowane z $030C-$030F (SAREG, SXREG, SYREG, SPREG), a procedura jest wywoływana przez JMP (LINNUM). Gdy wróci przez RTS, kod pod $E147 zapisuje A, X, Y i status z powrotem w $030C-$030F, więc procedura może przekazywać wartości w obu kierunkach. Procedura musi zostawić stos zrównoważony.
 
 @ kernal E156-E164 SAVET code
-en SAVE: the BASIC statement.
-pl SAVE: instrukcja BASIC-a.
+en SAVE, the BASIC statement. SLPARA reads the file name, device and secondary address; X/Y are loaded from VARTAB, the end of the program, and A = $2B, the zero page address of TXTTAB that holds the start, then the KERNAL SAVE ($FFD8) writes the program. On error (carry set) the code goes to BIOERR.
+pl SAVE, instrukcja BASIC-a. SLPARA czyta nazwę pliku, urządzenie i adres wtórny; X/Y są ładowane z VARTAB, końca programu, a A = $2B, adres na stronie zerowej TXTTAB, w którym jest początek, po czym KERNAL SAVE ($FFD8) zapisuje program. Przy błędzie (carry ustawiony) kod trafia do BIOERR.
 
 @ kernal E165-E167 VERFYT code
-en VERIFY: the BASIC statement; it sets the verify flag and falls into LOAD.
-pl VERIFY: instrukcja BASIC-a; ustawia znacznik weryfikacji i przechodzi do LOAD.
+en VERIFY, the BASIC statement. It loads A = 1 and uses BIT $00A9 to skip the next two bytes (LDA #$00 of LOAD), so that LOAD stores 1 in VERCK and the KERNAL compares instead of loading. Execution then continues in LOAD at $E16A.
+pl VERIFY, instrukcja BASIC-a. Ładuje A = 1 i używa BIT $00A9, żeby pominąć następne dwa bajty (LDA #$00 z LOAD), dzięki czemu LOAD zapisuje 1 w VERCK, a KERNAL porównuje zamiast wczytywać. Wykonanie idzie dalej w LOAD od $E16A.
 
 @ kernal E168-E1BD - code
-en LOAD: the BASIC statement. After the load it relinks the program lines.
-pl LOAD: instrukcja BASIC-a. Po wczytaniu odbudowuje powiązania wierszy programu.
+en LOAD, the BASIC statement (also the body of VERIFY). VERCK is set to 0 for LOAD or 1 for VERIFY, SLPARA reads the parameters, and the KERNAL LOAD ($FFD5) is called with A = the verify flag and X/Y = TXTTAB, the start of the program. On error the code goes to BIOERR. After VERIFY the status bit $10 gives VERIFY ERROR (28), otherwise the text OK is printed ($A364) unless the low byte of TXTPTR is 2. After LOAD the status other than end-of-file gives LOAD ERROR (29). Then, in direct mode (TXTPTR high byte 2), VARTAB is set to the end address in X/Y, READY. is printed and the program is relinked and cleared through $A52A; from a running program it relinks with STXPT and LINKPRG and starts the new program at $A677.
+pl LOAD, instrukcja BASIC-a (także treść VERIFY). VERCK jest ustawiane na 0 dla LOAD lub 1 dla VERIFY, SLPARA czyta parametry, a KERNAL LOAD ($FFD5) jest wołany z A = znacznik weryfikacji i X/Y = TXTTAB, początek programu. Przy błędzie kod trafia do BIOERR. Po VERIFY bit $10 statusu daje VERIFY ERROR (28), w przeciwnym razie wypisywany jest tekst OK ($A364), chyba że młodszy bajt TXTPTR wynosi 2. Po LOAD status inny niż koniec pliku daje LOAD ERROR (29). Potem w trybie bezpośrednim (starszy bajt TXTPTR równy 2) VARTAB dostaje adres końca z X/Y, wypisywane jest READY., a program jest przelinkowany i wyczyszczony przez $A52A; z działającego programu przelinkowuje przez STXPT i LINKPRG i startuje nowy program od $A677.
 
 @ kernal E1BE-E1C6 OPENT code
-en OPEN: the BASIC statement.
-pl OPEN: instrukcja BASIC-a.
+en OPEN, the BASIC statement, OPEN lfn[,device[,secondary[,"name"]]]. OCPARA reads the parameters and sets name and file numbers, then the KERNAL OPEN ($FFC0) is called. On error (carry set) the code goes to BIOERR through $E1D1.
+pl OPEN, instrukcja BASIC-a, OPEN lfn[,urządzenie[,wtórny[,"nazwa"]]]. OCPARA czyta parametry i ustawia nazwę i numery pliku, po czym wołany jest KERNAL OPEN ($FFC0). Przy błędzie (carry ustawiony) kod trafia do BIOERR przez $E1D1.
 
 @ kernal E1C7-E1D3 CLOSET code
-en CLOSE: the BASIC statement.
-pl CLOSE: instrukcja BASIC-a.
+en CLOSE, the BASIC statement, CLOSE lfn. OCPARA reads the parameters, A = the logical file number from FORPNT is passed to the KERNAL CLOSE ($FFC3). Carry clear returns; carry set jumps to BIOERR at $E1D1, which OPEN and LOAD also use.
+pl CLOSE, instrukcja BASIC-a, CLOSE lfn. OCPARA czyta parametry, a A = numer pliku logicznego z FORPNT jest przekazywany do KERNAL CLOSE ($FFC3). Carry wyzerowany powoduje powrót; carry ustawiony skacze do BIOERR pod $E1D1, z którego korzystają też OPEN i LOAD.
 
 @ kernal E1D4-E1FF SLPARA code
-en Read the parameters of LOAD, SAVE and VERIFY: the file name, the device and the secondary address.
-pl Odczyt parametrów LOAD, SAVE i VERIFY: nazwy pliku, urządzenia i adresu wtórnego.
+en SLPARA: reads the parameters of LOAD, SAVE and VERIFY: ["name"[,device[,secondary]]]. It first sets an empty name and the defaults (file 0, device 1 the tape, secondary 0), then each optional part is read with DEFLT, which returns to the caller of SLPARA when the statement ends: the name through $E257, the device and the secondary address with COMBYT, each time SETLFS is called again with the values so far.
+pl SLPARA: czyta parametry LOAD, SAVE i VERIFY: ["nazwa"[,urządzenie[,wtórny]]]. Najpierw ustawia pustą nazwę i wartości domyślne (plik 0, urządzenie 1 czyli taśma, wtórny 0), potem każda opcjonalna część jest czytana przez DEFLT, który wraca do wywołującego SLPARA, gdy instrukcja się skończy: nazwa przez $E257, urządzenie i adres wtórny przez COMBYT, za każdym razem z ponownym wywołaniem SETLFS z dotychczasowymi wartościami.
 
 @ kernal E200-E205 COMBYT code
-en Skip a comma and read a byte value into X.
-pl Pominięcie przecinka i odczyt wartości bajtowej do X.
+en COMBYT: requires a comma and reads a byte with GETBYT. Out: X = the value. A comma followed by nothing is a SYNTAX ERROR (through CMMERR). Used for the device number and the secondary address of the file statements.
+pl COMBYT: wymaga przecinka i czyta bajt przez GETBYT. Wyjście: X = wartość. Przecinek bez niczego po nim to SYNTAX ERROR (przez CMMERR). Używane dla numeru urządzenia i adresu wtórnego w instrukcjach plikowych.
 
 @ kernal E206-E20D DEFLT code
-en Test for the end of the statement, so that a parameter may be left out.
-pl Sprawdzenie końca instrukcji, aby można było pominąć parametr.
+en DEFLT: tests whether the statement has ended, so that a trailing parameter may be left out. If the next character is not an end of statement it returns normally. If it is (a colon or the end of the line) it drops its own return address with two PLA and returns to the caller of the calling routine, which stops reading parameters and keeps the defaults.
+pl DEFLT: sprawdza, czy instrukcja się skończyła, żeby końcowy parametr dało się pominąć. Jeśli następny znak nie jest końcem instrukcji, wraca normalnie. Jeśli jest (dwukropek lub koniec wiersza), zdejmuje własny adres powrotu dwoma PLA i wraca do wywołującego procedurę, która go użyła, a ta przestaje czytać parametry i zostawia wartości domyślne.
 
 @ kernal E20E-E210 CMMERR code
-en Require a comma, else SYNTAX ERROR.
-pl Wymaganie przecinka, inaczej SYNTAX ERROR.
+en CMMERR: requires a comma (CHKCOM, SYNTAX ERROR otherwise) and falls into $E211, which makes it an error also when nothing follows the comma. Used where a parameter is mandatory after a comma.
+pl CMMERR: wymaga przecinka (CHKCOM, w przeciwnym razie SYNTAX ERROR) i przechodzi w $E211, co czyni błędem także brak czegokolwiek po przecinku. Używane tam, gdzie po przecinku parametr jest obowiązkowy.
 
 @ kernal E211-E218 - code
-en Internal routine of the KERNAL ROM chip, 8 bytes, after CMMERR ($E20E). Calls CHRGOT ($0079). Jumps to SYNERR.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 8 bajtów, za CMMERR ($E20E). Wywołuje CHRGOT ($0079). Skacze do SYNERR.
+en Requires that the statement has not ended: CHRGOT returns to the caller when a character is present and the routine ends in SYNTAX ERROR otherwise. OCPARA calls it to insist on the logical file number; CMMERR falls into it.
+pl Wymaga, żeby instrukcja się nie skończyła: gdy jest znak, CHRGOT wraca do wywołującego, w przeciwnym razie procedura kończy się SYNTAX ERROR. OCPARA woła ją, by wymusić numer pliku logicznego; CMMERR w nią wpada.
 
 @ kernal E219-E256 OCPARA code
-en Read the parameters of OPEN and CLOSE.
-pl Odczyt parametrów OPEN i CLOSE.
+en OCPARA: reads the parameters of OPEN and CLOSE: lfn[,device[,secondary[,"name"]]]. The file number is mandatory and is read as a byte; it is passed to SETLFS with the default device 1 and no secondary address. Device and secondary are optional, each read with DEFLT and COMBYT, the secondary defaults to $FF (none) for devices 3 and above and to 0 below. The file name follows a comma through CMMERR and $E257. The values stay in the KERNAL file variables and in FORPNT.
+pl OCPARA: czyta parametry OPEN i CLOSE: lfn[,urządzenie[,wtórny[,"nazwa"]]]. Numer pliku jest obowiązkowy i czytany jako bajt; przekazywany do SETLFS z domyślnym urządzeniem 1 i bez adresu wtórnego. Urządzenie i adres wtórny są opcjonalne, każdy czytany przez DEFLT i COMBYT; wtórny domyślnie wynosi $FF (brak) dla urządzeń od 3 wzwyż i 0 poniżej. Nazwa pliku następuje po przecinku przez CMMERR i $E257. Wartości zostają w zmiennych plikowych KERNAL-a i w FORPNT.
 
 @ kernal E257-E263 - code
-en Internal routine of the KERNAL ROM chip, 13 bytes, after OCPARA ($E219). Calls FRMEVL, FRESTR. Reads INDEX ($0022). Jumps to SETNAM.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 13 bajtów, za OCPARA ($E219). Wywołuje FRMEVL, FRESTR. Czyta INDEX ($0022). Skacze do SETNAM.
+en Reads the file name of OPEN, LOAD, SAVE and VERIFY: it evaluates an expression with FRMEVL, requires a string, frees it with FRESTR and passes its length in A and its address in X/Y to SETNAM ($FFBD), which ends the routine. A non-string is a TYPE MISMATCH ERROR.
+pl Czyta nazwę pliku dla OPEN, LOAD, SAVE i VERIFY: wylicza wyrażenie przez FRMEVL, wymaga napisu, zwalnia go przez FRESTR i przekazuje jego długość w A i adres w X/Y do SETNAM ($FFBD), którym kończy się procedura. Nie-napis to TYPE MISMATCH ERROR.
 
 @ kernal E264-E26A COS code
 en COS: the cosine of FAC1 (in radians). It adds pi/2 from the constant at $E2E0 and falls into SIN, since the cosine is a sine shifted by a quarter turn.
@@ -140,56 +140,56 @@ en The series of ATN: a count byte (11) and twelve five-byte coefficients for th
 pl Szereg ATN: bajt liczby (11) i dwanaście pięciobajtowych współczynników dla kodu wielomianów.
 
 @ kernal E37B-E385 - code
-en BASIC warm start (reached through the vector at $A002): reset the I/O channels, clear the stack and go to READY.
-pl Gorący start BASIC-a (przez wektor pod $A002): reset kanałów we/wy, wyczyszczenie stosu i przejście do READY.
+en BASIC warm start, reached through the vector at $A002 (after RUN/STOP with RESTORE and for BRK). CLRCHN returns the I/O to the keyboard and the screen, CHANNL is zeroed, $A67A resets the stack, the temporary string stack and the continue flag (the program and the variables are kept), interrupts are enabled with CLI and execution falls into $E386, which enters READY through the error vector.
+pl Gorący start BASIC-a, osiągany przez wektor pod $A002 (po RUN/STOP z RESTORE i przy BRK). CLRCHN przywraca wejście-wyjście na klawiaturę i ekran, CHANNL jest zerowane, $A67A resetuje stos, stos napisów tymczasowych i znacznik continue (program i zmienne zostają), przerwania są włączane przez CLI, a wykonanie przechodzi w $E386, które wchodzi w READY przez wektor błędów.
 
 @ kernal E386-E38A - code
-en Internal routine of the KERNAL ROM chip, 5 bytes, after $E37B. Jumps to (IERROR).
-pl Procedura wewnętrzna układu ROM KERNAL-a, 5 bajtów, za $E37B. Skacze do (IERROR).
+en Enters the error vector with X = $80 (no error): LDX #$80 and JMP (IERROR). The default handler at $E38B treats a negative X as READY, so this is how the warm and cold starts reach the main loop. LIST also jumps here when it reaches the end of the program.
+pl Wchodzi w wektor błędów z X = $80 (brak błędu): LDX #$80 i JMP (IERROR). Domyślna obsługa pod $E38B traktuje ujemne X jako READY, więc tędy zimny i gorący start docierają do pętli głównej. Skacze tu także LIST, gdy dojdzie do końca programu.
 
 @ kernal E38B-E393 - code
-en Internal routine of the KERNAL ROM chip, 9 bytes, after $E37B. Jumps to $A43A, READY.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 9 bajtów, za $E37B. Skacze do $A43A, READY.
+en The default error handler, the target of the vector IERROR ($0300). In: X = the error number, or $80 or more for READY. A negative X jumps to READY at $A474 (the main loop), any other value to the error printer at $A43A, which prints the message and returns to READY. A program can replace the vector to catch errors.
+pl Domyślna obsługa błędów, cel wektora IERROR ($0300). Wejście: X = numer błędu, albo $80 i więcej dla READY. Ujemne X skacze do READY pod $A474 (pętla główna), każda inna wartość do drukarki błędów pod $A43A, która wypisuje komunikat i wraca do READY. Program może podmienić wektor, żeby przechwytywać błędy.
 
 @ kernal E394-E3A1 - code
-en BASIC cold start (reached through the vector at $A000): initialise the vectors and the memory, print the start-up message and go to READY.
-pl Zimny start BASIC-a (przez wektor pod $A000): inicjalizacja wektorów i pamięci, wypisanie komunikatu startowego i przejście do READY.
+en BASIC cold start, reached through the vector at $A000 from the KERNAL reset. It copies the default vectors with $E453, initialises the work area with $E3BF, prints the start-up message and clears memory with $E422, sets the stack pointer to $FB and falls through $E386 into READY. Nothing of an earlier program or of the variables survives.
+pl Zimny start BASIC-a, osiągany przez wektor pod $A000 z resetu KERNAL-a. Kopiuje domyślne wektory przez $E453, inicjuje obszar roboczy przez $E3BF, wypisuje komunikat startowy i czyści pamięć przez $E422, ustawia wskaźnik stosu na $FB i przechodzi przez $E386 w READY. Nic z poprzedniego programu ani ze zmiennych nie przetrwa.
 
 @ kernal E3A2-E3B9 - data
-en The CHRGET routine as it is stored in ROM; the start-up code copies it to $0073.
-pl Procedura CHRGET w postaci zapisanej w ROM; kod startowy kopiuje ją pod $0073.
+en The master copy of CHRGET, CHRGOT and the RND seed (the next 29 bytes up to $E3BE are copied together). It is copied to $0073 at start-up because it modifies itself: the operand of the LDA in the middle is the text pointer TXTPTR, which is incremented by the first instructions. It returns the next character of the program in A with carry clear for a digit and set for any other character (zero flag set at a colon or the end of a line), and skips spaces. Entry at $0079 (CHRGOT) re-reads the current one.
+pl Wzorcowa kopia CHRGET, CHRGOT i ziarna RND (kolejne 29 bajtów do $E3BE kopiuje się razem). Przy starcie jest kopiowana pod $0073, bo modyfikuje samą siebie: operandem LDA w środku jest wskaźnik tekstu TXTPTR, zwiększany przez pierwsze rozkazy. Zwraca następny znak programu w A z carry wyzerowanym dla cyfry i ustawionym dla każdego innego znaku (znacznik zera ustawiony przy dwukropku lub końcu wiersza) i pomija spacje. Wejście pod $0079 (CHRGOT) czyta ponownie bieżący.
 
 @ kernal E3BA-E3BE - data
-en The initial seed of RND, a five-byte floating point number copied to $008B.
-pl Początkowe ziarno RND, pięciobajtowa liczba zmiennoprzecinkowa kopiowana pod $008B.
+en The initial seed of RND, a five-byte packed number (about 0.8116) that the start-up code copies to $008B together with CHRGET. RND(0) and RND with a positive argument continue from it, so a program that has not seeded it gets the same sequence after every reset.
+pl Początkowe ziarno RND, pięciobajtowa liczba spakowana (około 0,8116), którą kod startowy kopiuje pod $008B razem z CHRGET. RND(0) i RND z dodatnim argumentem ciągną od niej, więc program, który jej nie zasiał, dostaje po każdym resecie ten sam ciąg.
 
 @ kernal E3BF-E421 - code
-en Initialise the BASIC work area: the CHRGET copy, the USR vector, the pointers of the program and string memory.
-pl Inicjalizacja obszaru roboczego BASIC-a: kopia CHRGET, wektor USR, wskaźniki pamięci programu i łańcuchów.
+en Initialises the BASIC work area at cold start. It stores the JMP opcode $4C into $0054 (JMPER, used for functions) and $0310 (the USR jump), points the USR address at $B248 (ILLEGAL QUANTITY ERROR) and the two conversion vectors ADRAY1 and ADRAY2 at $B1AA and $B391, copies the 29 bytes of CHRGET and the RND seed to $0073, clears BITS, CHANNL and LASTPT+1, sets the first temporary descriptor at $19 (TEMPPT) and the two stack bytes at $01FC and $01FD to 1. MEMBOT gives the start of the program TXTTAB, MEMTOP the top MEMSIZ and FRETOP, and a zero byte is stored before the program, as every program starts with one.
+pl Inicjuje obszar roboczy BASIC-a przy zimnym starcie. Zapisuje rozkaz JMP $4C w $0054 (JMPER, używane przez funkcje) i $0310 (skok USR), kieruje adres USR na $B248 (ILLEGAL QUANTITY ERROR), a dwa wektory konwersji ADRAY1 i ADRAY2 na $B1AA i $B391, kopiuje 29 bajtów CHRGET i ziarno RND pod $0073, zeruje BITS, CHANNL i LASTPT+1, ustawia pierwszy deskryptor tymczasowy na $19 (TEMPPT) oraz dwa bajty stosu pod $01FC i $01FD na 1. MEMBOT daje początek programu TXTTAB, MEMTOP szczyt MEMSIZ i FRETOP, a przed programem zapisywany jest bajt zero, bo każdy program od niego zaczyna.
 
 @ kernal E422-E446 - code
-en Print the start-up message with the number of free bytes.
-pl Wypisanie komunikatu startowego z liczbą wolnych bajtów.
+en Prints the start-up screen at cold start. It checks with REASON that memory exists above the start of the program, prints the title text ($E473, which clears the screen), computes the free bytes as MEMSIZ minus TXTTAB, prints the number with $BDCD and the text BASIC BYTES FREE ($E460), then ends in $A644, the part of NEW that clears the program and the variables.
+pl Wypisuje ekran startowy przy zimnym starcie. Sprawdza przez REASON, że nad początkiem programu jest pamięć, wypisuje tekst tytułowy ($E473, który czyści ekran), liczy wolne bajty jako MEMSIZ minus TXTTAB, wypisuje liczbę przez $BDCD i tekst BASIC BYTES FREE ($E460), po czym kończy w $A644, części NEW czyszczącej program i zmienne.
 
 @ kernal E447-E452 - table
-en The initial values of the BASIC vectors at $0300-$030B (six addresses).
-pl Początkowe wartości wektorów BASIC-a pod $0300-$030B (sześć adresów).
+en The default values of the six BASIC vectors at $0300-$030B, twelve bytes: IERROR $E38B, IMAIN $A483, ICRNCH $A57C, IQPLOP $A71A, IGONE $A7E4 and IEVAL $AE86. The cold start copies them with $E453.
+pl Domyślne wartości sześciu wektorów BASIC-a pod $0300-$030B, dwanaście bajtów: IERROR $E38B, IMAIN $A483, ICRNCH $A57C, IQPLOP $A71A, IGONE $A7E4 i IEVAL $AE86. Zimny start kopiuje je przez $E453.
 
 @ kernal E453-E45E - code
-en Copy that table into the vectors at $0300.
-pl Skopiowanie tej tablicy do wektorów pod $0300.
+en Copies the twelve bytes of the default vector table at $E447 to $0300-$030B. Called at cold start, which restores BASIC's own error, main loop, tokenizer, token printer, statement and expression vectors.
+pl Kopiuje dwanaście bajtów domyślnej tablicy wektorów spod $E447 na $0300-$030B. Wołana przy zimnym starcie, który przywraca własne wektory BASIC-a dla błędów, pętli głównej, tokenizera, drukarki tokenów, instrukcji i wyrażeń.
 
 @ kernal E45F-E4AC - data
-en The text of the start-up message: clear screen, **** COMMODORE 64 BASIC V2 ****, 64K RAM SYSTEM and BASIC BYTES FREE.
-pl Tekst komunikatu startowego: czyszczenie ekranu, **** COMMODORE 64 BASIC V2 ****, 64K RAM SYSTEM i BASIC BYTES FREE.
+en The text of the start-up screen as zero-terminated strings: a zero byte, then BASIC BYTES FREE ending with a carriage return, then a clear-screen code, a carriage return and four spaces followed by **** COMMODORE 64 BASIC V2 ****, two carriage returns and 64K RAM SYSTEM and two spaces, and one stray byte at the end. Printed by $E422 through the string printer.
+pl Tekst ekranu startowego jako napisy zakończone zerem: bajt zero, potem BASIC BYTES FREE zakończone powrotem karetki, potem kod czyszczenia ekranu, powrót karetki i cztery spacje, a po nich **** COMMODORE 64 BASIC V2 ****, dwa powroty karetki oraz 64K RAM SYSTEM i dwie spacje oraz jeden zbłąkany bajt na końcu. Wypisywany przez $E422 przez drukarkę napisów.
 
 @ kernal E4AD-E4B6 - code
-en A short routine that calls CHKOUT ($FFC9) and keeps A (a patch of the ROM).
-pl Krótka procedura wywołująca CHKOUT ($FFC9) i zachowująca A (łatka ROM-u).
+en Selects an output device and keeps A: it saves A, calls CHKOUT ($FFC9) with X = the logical file number and restores A when it worked. On failure (carry set) A holds the error code from CHKOUT instead, so the caller can pass it on. Used by BASIC's CKOUT wrapper at $E118.
+pl Wybiera urządzenie wyjścia i zachowuje A: odkłada A, wywołuje CHKOUT ($FFC9) z X = numer pliku logicznego i odtwarza A, gdy się udało. Przy porażce (carry ustawiony) A zawiera kod błędu z CHKOUT, więc wołający może go przekazać dalej. Używane przez opakowanie CKOUT BASIC-a pod $E118.
 
 @ kernal E4B7-E4D2 - unused
-en Filler bytes ($AA) that make the ROM image the right size.
-pl Bajty wypełniające ($AA) dopełniające obraz ROM-u.
+en Unused filler bytes ($AA) between the screen editor start-up code and the next routine. Nothing reads or executes them.
+pl Nieużywane bajty wypełniające ($AA) między kodem startowym edytora ekranu a następną procedurą. Nic ich nie czyta ani nie wykonuje.
 
 @ kernal E4D3-E4D9 - code
 en A small patch routine of the RS-232 code (it stores values in $A9 and $AB, the receiver's work bytes).
@@ -228,24 +228,24 @@ en Clear the screen: fill the screen RAM with spaces and the colour RAM with the
 pl Czyszczenie ekranu: wypełnienie pamięci ekranu spacjami i pamięci kolorów bieżącym kolorem, potem ustawienie kursora w lewym górnym rogu.
 
 @ kernal E566-E56B - code
-en Home the cursor to row 0, column 0.
-pl Ustawienie kursora w wierszu 0, kolumnie 0.
+en HOME: puts the cursor at the top left corner. PNTR (the column, counted along the logical line) and TBLX (the row) are set to zero, then execution falls into $E56C, which recomputes the line pointers. Called by the clear screen routine and by the HOME control character ($13).
+pl HOME: ustawia kursor w lewym górnym rogu. PNTR (kolumna, liczona wzdłuż linii logicznej) i TBLX (wiersz) są zerowane, po czym wykonanie przechodzi w $E56C, które przelicza wskaźniki linii. Wołane przez czyszczenie ekranu i znak sterujący HOME ($13).
 
 @ kernal E56C-E590 - code
-en Set the line pointers (PNT and USER) from the cursor row and column.
-pl Ustawienie wskaźników wiersza (PNT i USER) z wiersza i kolumny kursora.
+en Recomputes the screen line pointers for the cursor row TBLX. A logical line is one or two screen rows linked in the table LDTB1 (bit 7 set marks the first row of a logical line). The routine walks up to the first row, adding 40 to PNTR for each row it passes, so that PNTR becomes the offset inside the logical line; it sets PNT ($D1) to the first row through $E9F0, walks down to find the last row and stores the last valid column (39 or 79) in LNMX, and sets the colour RAM pointer USER through $EA24.
+pl Przelicza wskaźniki linii ekranu dla wiersza kursora TBLX. Linia logiczna to jeden lub dwa wiersze ekranu powiązane w tablicy LDTB1 (ustawiony bit 7 oznacza pierwszy wiersz linii logicznej). Procedura idzie w górę do pierwszego wiersza, dodając 40 do PNTR za każdy miniony wiersz, więc PNTR staje się przesunięciem wewnątrz linii logicznej; ustawia PNT ($D1) na pierwszy wiersz przez $E9F0, idzie w dół, by znaleźć ostatni wiersz, i zapisuje ostatnią ważną kolumnę (39 lub 79) w LNMX oraz ustawia wskaźnik pamięci kolorów USER przez $EA24.
 
 @ kernal E591-E59F - code
-en Internal routine of the KERNAL ROM chip, 15 bytes, after $E56C. Reads LXSP ($00C9). Returns with RTS. Jumps to $E6ED.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 15 bajtów, za $E56C. Czyta LXSP ($00C9). Wraca przez RTS. Skacze do $E6ED.
+en A step of the RETURN handling in the input loop. In: X = a screen row. If X equals the row where the input started (LXSP) it returns; otherwise it goes on at $E6ED, which moves PNT to the first row of the logical line. The bytes after the RTS ($E599 on: NOP, JSR $E5A0, JMP $E566) are a leftover that nothing in the ROM calls.
+pl Krok obsługi RETURN w pętli wejścia. Wejście: X = wiersz ekranu. Jeśli X jest równy wierszowi, w którym zaczęło się wprowadzanie (LXSP), wraca; w przeciwnym razie idzie dalej w $E6ED, które przesuwa PNT na pierwszy wiersz linii logicznej. Bajty za RTS ($E599 i dalej: NOP, JSR $E5A0, JMP $E566) to pozostałość, której nic w ROM-ie nie woła.
 
 @ kernal E5A0-E5B3 - code
 en Reset the input and output devices to the keyboard and the screen and the VIC-II registers to their start-up values.
 pl Przywrócenie klawiatury i ekranu jako urządzeń we/wy oraz rejestrów VIC-II do wartości startowych.
 
 @ kernal E5B4-E5C9 - code
-en Take the first character out of the keyboard buffer and return it in A.
-pl Pobranie pierwszego znaku z bufora klawiatury i zwrócenie go w A.
+en Takes the oldest key from the keyboard queue. Out: A = the key code, carry clear, the other queue entries moved down by one and the count NDX decreased; interrupts are enabled (CLI). It does not wait: the caller checks NDX first. Called by the input loop and by GETIN.
+pl Zdejmuje najstarszy klawisz z kolejki klawiatury. Wyjście: A = kod klawisza, carry wyzerowany, pozostałe wpisy kolejki przesunięte o jeden w dół, a licznik NDX zmniejszony; przerwania są włączane (CLI). Nie czeka: wołający sprawdza wcześniej NDX. Woła ją pętla wejścia i GETIN.
 
 @ kernal E5CA-E631 - code
 en The keyboard input loop of CHRIN: it waits for keys, prints them and, at RETURN, hands the typed line over.
@@ -256,40 +256,40 @@ en The screen input of CHRIN: read the characters of the logical line from the s
 pl Wejście z ekranu w CHRIN: odczyt znaków wiersza logicznego z ekranu, po jednym na wywołanie.
 
 @ kernal E684-E690 - code
-en Toggle quote mode when A is a quote character.
-pl Przełączenie trybu cudzysłowu, gdy A jest cudzysłowem.
+en Quote mode: if A is the quote character (34) it toggles the flag QTSW ($D4) and returns A = 34, otherwise it returns A unchanged. While the flag is set the control characters are shown as reverse symbols instead of being carried out. Called when a character is printed and when a line is read back from the screen.
+pl Tryb cudzysłowu: jeśli A jest znakiem cudzysłowu (34), przełącza znacznik QTSW ($D4) i zwraca A = 34, w przeciwnym razie zwraca A bez zmian. Gdy znacznik jest ustawiony, znaki sterujące są pokazywane jako symbole rewersu zamiast być wykonywane. Wołana przy wypisywaniu znaku i przy odczycie linii z ekranu.
 
 @ kernal E691-E692 - code
 en Adjust a screen code for printing: set bit 6 as the character set needs it and bit 7 when reverse video is on.
 pl Dostosowanie kodu ekranowego do wypisania: ustawienie bitu 6 zgodnie z zestawem znaków i bitu 7 przy włączonym negatywie.
 
 @ kernal E693-E696 - code
-en Internal routine of the KERNAL ROM chip, 4 bytes, after $E691. Reads RVS ($00C7). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 4 bajtów, za $E691. Czyta RVS ($00C7). Przechodzi dalej do następnej procedury.
+en Printing a character, step 2: if reverse video is on (RVS, $C7 nonzero) it falls on to $E697, otherwise it skips the ORA #$80 and goes to $E699. In: A = the screen code. Called by the character output for printable codes after the quote check.
+pl Wypisywanie znaku, krok 2: jeśli rewers jest włączony (RVS, $C7 niezerowe), przechodzi do $E697, w przeciwnym razie pomija ORA #$80 i idzie do $E699. Wejście: A = kod ekranowy. Woła ją wyjście znaków dla kodów drukowalnych po sprawdzeniu cudzysłowu.
 
 @ kernal E697-E6A7 - code
-en Internal routine of the KERNAL ROM chip, 17 bytes, after $E691. Calls $EA13, $E6B6. Reads INSRT ($00D8), COLOR. Writes INSRT ($00D8). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 17 bajtów, za $E691. Wywołuje $EA13, $E6B6. Czyta INSRT ($00D8), COLOR. Zapisuje INSRT ($00D8). Przechodzi dalej do następnej procedury.
+en Stores a printable character at the cursor. A = the screen code; the entry sets bit 7 (reverse video) first. If inserted spaces are still pending (INSRT, $D8) the count is decreased, the character is written with the current colour COLOR by $EA13, the cursor advances through $E6B6 and execution falls into the common exit at $E6A8. Also used for control characters shown in quote mode and insert mode.
+pl Zapisuje drukowalny znak w miejscu kursora. A = kod ekranowy; wejście najpierw ustawia bit 7 (rewers). Jeśli wciąż oczekują wstawione spacje (INSRT, $D8), licznik jest zmniejszany, znak jest zapisywany z bieżącym kolorem COLOR przez $EA13, kursor przesuwa się przez $E6B6, a wykonanie wpada we wspólne wyjście w $E6A8. Używane także dla znaków sterujących pokazywanych w trybie cudzysłowu i wstawiania.
 
 @ kernal E6A8-E6B5 - code
-en Internal routine of the KERNAL ROM chip, 14 bytes, after $E691. Reads INSRT ($00D8), QTSW ($00D4). Writes QTSW ($00D4). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 14 bajtów, za $E691. Czyta INSRT ($00D8), QTSW ($00D4). Zapisuje QTSW ($00D4). Wraca przez RTS.
+en The common exit of the screen character output: it pulls Y, X and A that $E716 pushed, clears the quote flag when inserted spaces are pending (INSRT nonzero), clears carry, enables interrupts with CLI and returns. All the cursor and control character routines end here.
+pl Wspólne wyjście wyjścia znaków na ekran: zdejmuje ze stosu Y, X i A, które odłożyło $E716, zeruje znacznik cudzysłowu, gdy czekają wstawione spacje (INSRT niezerowe), zeruje carry, włącza przerwania przez CLI i wraca. Kończą się tu wszystkie procedury kursora i znaków sterujących.
 
 @ kernal E6B6-E6D9 - code
 en Move the cursor one position forward, going to the next line at the end of the line and scrolling at the bottom.
 pl Przesunięcie kursora o jedną pozycję do przodu, z przejściem do następnego wiersza na końcu wiersza i przewinięciem na dole.
 
 @ kernal E6DA-E6EC - code
-en Internal routine of the KERNAL ROM chip, 19 bytes, after $E6B6. Reads LDTB1 ($00D9), LNMX ($00D5). Writes LDTB1 ($00D9), LNMX ($00D5). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 19 bajtów, za $E6B6. Czyta LDTB1 ($00D9), LNMX ($00D5). Zapisuje LDTB1 ($00D9), LNMX ($00D5). Przechodzi dalej do następnej procedury.
+en Extends the logical line by one screen row. In: X = the new row (the cursor has just passed the last column). Bit 7 of the link entry of row X is cleared (it continues the line above), bit 7 of the next row is set (it starts a line), and LNMX grows by 40. It then falls into $E6ED. Called when a line wraps and by the insert line routine.
+pl Wydłuża linię logiczną o jeden wiersz ekranu. Wejście: X = nowy wiersz (kursor właśnie minął ostatnią kolumnę). Bit 7 wpisu łącza wiersza X jest zerowany (kontynuuje linię powyżej), bit 7 następnego wiersza jest ustawiany (zaczyna linię), a LNMX rośnie o 40. Potem przechodzi w $E6ED. Wołana przy zawinięciu linii i przez procedurę wstawiania linii.
 
 @ kernal E6ED-E700 - code
-en Move the cursor one position back, going to the previous line at the start of the line.
-pl Przesunięcie kursora o jedną pozycję wstecz, z przejściem do poprzedniego wiersza na początku wiersza.
+en Finds the first row of the logical line that contains row X: it walks X down toward zero until a link entry has bit 7 set, then jumps to $E9F0, which sets PNT for that row. Out: X = the first row, PNT = its address.
+pl Znajduje pierwszy wiersz linii logicznej zawierającej wiersz X: schodzi X w stronę zera, aż wpis łącza ma ustawiony bit 7, po czym skacze do $E9F0, które ustawia PNT dla tego wiersza. Wyjście: X = pierwszy wiersz, PNT = jego adres.
 
 @ kernal E701-E715 - code
-en Internal routine of the KERNAL ROM chip, 21 bytes, after $E6ED. Calls $E56C. Reads TBLX ($00D6), LNMX ($00D5). Writes PNTR ($00D3), TBLX ($00D6). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 21 bajtów, za $E6ED. Wywołuje $E56C. Czyta TBLX ($00D6), LNMX ($00D5). Zapisuje PNTR ($00D3), TBLX ($00D6). Wraca przez RTS.
+en Moves the cursor back to the end of the previous screen line. At row 0 it sets PNTR to 0, drops its own return address and ends the character output through $E6A8. Otherwise it decreases TBLX, recomputes the pointers with $E56C and sets PNTR to LNMX, the last column. Called by DEL and cursor left at the start of a line.
+pl Cofa kursor na koniec poprzedniego wiersza ekranu. W wierszu 0 ustawia PNTR na 0, odrzuca własny adres powrotu i kończy wyjście znaku przez $E6A8. W przeciwnym razie zmniejsza TBLX, przelicza wskaźniki przez $E56C i ustawia PNTR na LNMX, ostatnią kolumnę. Wołana przez DEL i kursor w lewo na początku linii.
 
 @ kernal E716-E87B - code
 en Print the character in A to the screen: printable characters are stored, control characters (colours, cursor keys, clear, home, reverse, insert and delete) are carried out. CHROUT to the screen ends here.
@@ -304,48 +304,48 @@ en The RETURN control character: leave insert, reverse and quote mode and go to 
 pl Znak sterujący RETURN: wyjście z trybu wstawiania, negatywu i cudzysłowu oraz przejście na początek następnego wiersza.
 
 @ kernal E8A1-E8B2 - code
-en Step back to the end of the previous line when the cursor is at column 0.
-pl Cofnięcie na koniec poprzedniego wiersza, gdy kursor jest w kolumnie 0.
+en Keeps TBLX in step when the cursor moves left: if PNTR is at the start of a screen row of the logical line (0 or 40) TBLX is decreased by one, otherwise nothing changes. Called by DEL and cursor left before PNTR is decremented.
+pl Utrzymuje TBLX w zgodzie przy ruchu kursora w lewo: jeśli PNTR stoi na początku wiersza ekranu linii logicznej (0 lub 40), TBLX jest zmniejszane o jeden, w przeciwnym razie nic się nie zmienia. Wołana przez DEL i kursor w lewo przed zmniejszeniem PNTR.
 
 @ kernal E8B3-E8CA - code
-en Step forward to the start of the next line when the cursor is at the last column.
-pl Przejście na początek następnego wiersza, gdy kursor jest w ostatniej kolumnie.
+en Keeps TBLX in step when the cursor moves right: if PNTR is at the last column of a screen row of the logical line (39 or 79) TBLX is increased by one, unless it is already 25. Called when a character is printed and by cursor right.
+pl Utrzymuje TBLX w zgodzie przy ruchu kursora w prawo: jeśli PNTR stoi w ostatniej kolumnie wiersza ekranu linii logicznej (39 lub 79), TBLX jest zwiększane o jeden, chyba że wynosi już 25. Wołana przy wypisywaniu znaku i przez kursor w prawo.
 
 @ kernal E8CB-E8D9 - code
-en If A is a colour control code, set the current text colour (COLOR).
-pl Jeśli A jest kodem sterującym koloru, ustawienie bieżącego koloru tekstu (COLOR).
+en Colour control codes: if A is one of the 16 codes in the table at $E8DA, the index of the code (the colour number 0 to 15) is stored in COLOR ($0286), the colour of the text that is printed next. Any other code leaves COLOR unchanged. Called by the output of control characters.
+pl Kody sterujące kolorów: jeśli A jest jednym z 16 kodów z tablicy pod $E8DA, indeks kodu (numer koloru 0 do 15) jest zapisywany w COLOR ($0286), kolorze następnie wypisywanego tekstu. Każdy inny kod zostawia COLOR bez zmian. Wołana przy wyjściu znaków sterujących.
 
 @ kernal E8DA-E8E9 - table
-en The 16 colour control codes of the keyboard, in colour order (black, white, red ...).
-pl 16 kodów sterujących kolorów z klawiatury, w kolejności kolorów (czarny, biały, czerwony ...).
+en The 16 control codes that select a text colour, in the order of the VIC-II colours: black $90, white $05, red $1C, cyan $9F, purple $9C, green $1E, blue $1F, yellow $9E, orange $81, brown $95, light red $96, dark grey $97, medium grey $98, light green $99, light blue $9A, light grey $9B. The index of a code is its colour number.
+pl 16 znaków sterujących wybierających kolor tekstu, w kolejności kolorów VIC-II: czarny $90, biały $05, czerwony $1C, cyjan $9F, purpurowy $9C, zielony $1E, niebieski $1F, żółty $9E, pomarańczowy $81, brązowy $95, jasnoczerwony $96, ciemnoszary $97, szary $98, jasnozielony $99, jasnoniebieski $9A, jasnoszary $9B. Indeks kodu jest numerem koloru.
 
 @ kernal E8EA-E957 - code
-en Scroll the screen up one line: move the lines and their colours, clear the bottom line.
-pl Przewinięcie ekranu o jeden wiersz w górę: przesunięcie wierszy i ich kolorów, wyczyszczenie dolnego wiersza.
+en Scrolls the screen up by one row. It saves the work pointers SAL and EAL, copies each of the 24 lower rows and their colours onto the row above with $E9C8, clears the bottom row with $E9FF, moves the link flags of LDTB1 up, and repeats when the top row has become the continuation of a line. The cursor row TBLX, the input start row LXSP and TLNIDX move up with the text. While the CTRL key is held the routine waits (a delay loop) and empties the keyboard queue, which is how CTRL slows a listing.
+pl Przewija ekran o jeden wiersz w górę. Zachowuje wskaźniki robocze SAL i EAL, kopiuje każdy z 24 niższych wierszy wraz z kolorami na wiersz wyżej przez $E9C8, czyści dolny wiersz przez $E9FF, przesuwa znaczniki łączy LDTB1 w górę i powtarza, gdy górny wiersz stał się kontynuacją linii. Wiersz kursora TBLX, wiersz początku wprowadzania LXSP i TLNIDX przesuwają się w górę razem z tekstem. Gdy trzymany jest klawisz CTRL, procedura czeka (pętla opóźniająca) i opróżnia kolejkę klawiatury, w ten sposób CTRL spowalnia listing.
 
 @ kernal E958-E964 - code
-en Internal routine of the KERNAL ROM chip, 13 bytes, after $E8EA. Writes EAL ($00AE), SAL ($00AC). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 13 bajtów, za $E8EA. Zapisuje EAL ($00AE), SAL ($00AC). Wraca przez RTS.
+en The common end of the scroll routines: it pulls EAL and SAL (the high bytes first) back from the stack, where they were saved at the start, and returns.
+pl Wspólne zakończenie procedur przewijania: zdejmuje ze stosu EAL i SAL (starsze bajty pierwsze), gdzie zachowano je na początku, i wraca.
 
 @ kernal E965-E966 - code
-en Open a blank line below the cursor row by scrolling the lines under it down.
-pl Otwarcie pustego wiersza pod wierszem kursora przez przewinięcie niższych wierszy w dół.
+en Opens a blank row below the cursor row for INSERT at the end of a full line: it loads X = TBLX and falls into $E967, which moves the rows below down by one.
+pl Otwiera pusty wiersz pod wierszem kursora dla INSERT na końcu pełnej linii: ładuje X = TBLX i przechodzi w $E967, które przesuwa niższe wiersze o jeden w dół.
 
 @ kernal E967-E9C7 - code
-en Internal routine of the KERNAL ROM chip, 97 bytes, after $E965. Calls $E8EA, $E9F0, $E9C8, $E9FF, $E6DA. Reads LDTB1 ($00D9), TLNIDX, TBLX ($00D6), SAL ($00AC), EAL ($00AE), $ECEF, INSRT ($00D8). Writes TLNIDX, TBLX ($00D6), SAL ($00AC), LDTB1 ($00D9). Jumps to $E6DA, $E958.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 97 bajtów, za $E965. Wywołuje $E8EA, $E9F0, $E9C8, $E9FF, $E6DA. Czyta LDTB1 ($00D9), TLNIDX, TBLX ($00D6), SAL ($00AC), EAL ($00AE), $ECEF, INSRT ($00D8). Zapisuje TLNIDX, TBLX ($00D6), SAL ($00AC), LDTB1 ($00D9). Skacze do $E6DA, $E958.
+en Inserts a blank screen row in the logical line. It finds the first row after the current logical line (TLNIDX); when there is no room at the bottom of the screen it scrolls the whole screen up with $E8EA and the cursor row moves up by one. Otherwise it saves SAL and EAL, copies the rows from the bottom up to TLNIDX one row down with $E9C8, clears the freed row with $E9FF, moves the link flags down, marks the row as a continuation with $E6DA and restores the pointers through $E958. Called when a line grows past its row while the input loop is waiting, and by the insert key.
+pl Wstawia pusty wiersz ekranu w linii logicznej. Znajduje pierwszy wiersz po bieżącej linii logicznej (TLNIDX); gdy na dole ekranu brak miejsca, przewija cały ekran przez $E8EA, a wiersz kursora przesuwa się o jeden w górę. W przeciwnym razie zachowuje SAL i EAL, kopiuje wiersze od dołu do TLNIDX o jeden w dół przez $E9C8, czyści zwolniony wiersz przez $E9FF, przesuwa znaczniki łączy w dół, oznacza wiersz jako kontynuację przez $E6DA i odtwarza wskaźniki przez $E958. Wołana, gdy linia rośnie poza swój wiersz podczas oczekiwania pętli wejścia, oraz przez klawisz INSERT.
 
 @ kernal E9C8-E9DF - code
-en Helpers of the scroll routines: set the pointers for copying one screen line and its colours.
-pl Pomocnicy przewijania: ustawienie wskaźników do kopiowania jednego wiersza ekranu i jego kolorów.
+en Copies one screen row and its colours. In: A = the link entry of the source row (the low two bits give its page), SAL = the low byte of its address, PNT = the destination row. It builds the source screen pointer in SAL, sets the colour pointers with $E9E0 and copies 40 bytes of characters to (PNT) and 40 bytes of colours to (USER). It returns with N set (Y wrapped to $FF), which the callers test with BMI to loop.
+pl Kopiuje jeden wiersz ekranu wraz z kolorami. Wejście: A = wpis łącza wiersza źródłowego (dwa młodsze bity dają stronę), SAL = młodszy bajt jego adresu, PNT = wiersz docelowy. Buduje wskaźnik źródła ekranu w SAL, ustawia wskaźniki kolorów przez $E9E0 i kopiuje 40 bajtów znaków pod (PNT) i 40 bajtów kolorów pod (USER). Wraca z ustawionym N (Y zawinięte do $FF), co wołający testują przez BMI, by się pętlić.
 
 @ kernal E9E0-E9EF - code
-en Internal routine of the KERNAL ROM chip, 16 bytes, after $E9C8. Calls $EA24. Reads SAL ($00AC). Writes EAL ($00AE). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 16 bajtów, za $E9C8. Wywołuje $EA24. Czyta SAL ($00AC). Zapisuje EAL ($00AE). Wraca przez RTS.
+en Sets both colour pointers for a row copy: USER from PNT through $EA24, and EAL, the source of the colours, from SAL with its high byte placed in the colour RAM page at $D800-$DBFF.
+pl Ustawia oba wskaźniki kolorów dla kopiowania wiersza: USER z PNT przez $EA24 oraz EAL, źródło kolorów, z SAL z jego starszym bajtem umieszczonym na stronie pamięci kolorów $D800-$DBFF.
 
 @ kernal E9F0-E9FE - code
-en Set the screen line pointer PNT and the flags of line X from the line address table.
-pl Ustawienie wskaźnika wiersza ekranu PNT i znaczników wiersza X na podstawie tablicy adresów wierszy.
+en Points PNT at screen row X. In: X = the row 0 to 24. The low byte comes from the table of the row addresses at $ECF0 and the high byte from the screen base HIBASE ($0288) plus the page bits of the link entry LDTB1,X. USER is not changed.
+pl Ustawia PNT na wiersz ekranu X. Wejście: X = wiersz 0 do 24. Młodszy bajt pochodzi z tablicy adresów wierszy pod $ECF0, a starszy z bazy ekranu HIBASE ($0288) plus bity strony wpisu łącza LDTB1,X. USER nie jest zmieniany.
 
 @ kernal E9FF-EA12 - code
 en Clear one screen line (the row in X) with spaces and the current colour.
@@ -356,8 +356,8 @@ en Store the screen code in A at the cursor and its colour from X in the colour 
 pl Zapis kodu ekranowego z A pod kursorem i jego koloru z X w pamięci kolorów.
 
 @ kernal EA1C-EA23 - code
-en Internal routine of the KERNAL ROM chip, 8 bytes, after $EA13. Reads PNTR ($00D3). Works through the pointers PNT ($00D1), USER ($00F3). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 8 bajtów, za $EA13. Czyta PNTR ($00D3). Pracuje przez wskaźniki PNT ($00D1), USER ($00F3). Wraca przez RTS.
+en Stores a character and its colour at the cursor: A = the screen code goes to (PNT) and X = the colour to (USER), both indexed by the column PNTR. Called by the cursor blink in the interrupt and falls out of $EA13.
+pl Zapisuje znak i jego kolor w miejscu kursora: A = kod ekranowy trafia pod (PNT), a X = kolor pod (USER), oba indeksowane kolumną PNTR. Woła ją miganie kursora w przerwaniu i wpada w nią $EA13.
 
 @ kernal EA24-EA30 - code
 en Set the colour RAM pointer USER ($F3) from the screen line pointer PNT.
@@ -372,44 +372,44 @@ en SCNKEY: scan the keyboard and put the key in the keyboard buffer. The jump ta
 pl SCNKEY: skanowanie klawiatury i odłożenie klawisza w buforze klawiatury. Pozycja tablicy skoków jest pod $FF9F.
 
 @ kernal EAE0-EB47 - code
-en Internal routine of the KERNAL ROM chip, 104 bytes, after $EA87. Reads SFDX ($00CB), LSTX ($00C5), RPTFLG, DELAY, KOUNT, NDX ($00C6), SHFLAG, XMAX. Writes DELAY, KOUNT, LSTX ($00C5), LSTSHF, KEYD, NDX ($00C6), CIAPRA ($DC00). Works through the pointers KEYTAB ($00F5). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 104 bajtów, za $EA87. Czyta SFDX ($00CB), LSTX ($00C5), RPTFLG, DELAY, KOUNT, NDX ($00C6), SHFLAG, XMAX. Zapisuje DELAY, KOUNT, LSTX ($00C5), LSTSHF, KEYD, NDX ($00C6), CIAPRA ($DC00). Pracuje przez wskaźniki KEYTAB ($00F5). Wraca przez RTS.
+en The second half of the keyboard scan: it turns the key found by SCNKEY (SFDX) into a character with the table KEYTAB and decides whether to queue it. A new key sets the repeat delay DELAY to 16 and is queued. The same key held down is repeated only when RPTFLG allows: all keys, none, or the default of the cursor keys, space and DEL. The first repeat waits for DELAY, then every KOUNT (4) interrupts, and only when the queue is empty. The code is stored in KEYD when NDX is below XMAX; the key and shift state are remembered in LSTX and LSTSHF. It ends by setting CIAPRA to $7F.
+pl Druga połowa skanowania klawiatury: zamienia klawisz znaleziony przez SCNKEY (SFDX) na znak za pomocą tablicy KEYTAB i decyduje, czy go zakolejkować. Nowy klawisz ustawia opóźnienie powtarzania DELAY na 16 i jest kolejkowany. Ten sam klawisz trzymany dalej jest powtarzany tylko gdy pozwala na to RPTFLG: wszystkie klawisze, żaden albo domyślnie klawisze kursora, spacja i DEL. Pierwsze powtórzenie czeka DELAY, potem co KOUNT (4) przerwania, i tylko gdy kolejka jest pusta. Kod jest zapisywany w KEYD, gdy NDX jest poniżej XMAX; klawisz i stan shiftów zapamiętuje się w LSTX i LSTSHF. Na koniec ustawia CIAPRA na $7F.
 
 @ kernal EB48-EB78 - code
-en Choose the keyboard decode table from the shift state (the default of KEYLOG, $028F).
-pl Wybór tablicy dekodowania klawiatury na podstawie stanu klawiszy przełączających (domyślna wartość KEYLOG, $028F).
+en The default keyboard decode vector (KEYLOG, $028F, points here): it picks the decode table for the shift state SHFLAG ($028D: bit 0 SHIFT, bit 1 C=, bit 2 CTRL) and then jumps to the decoder at $EAE0. SHIFT with C= together (value 3) toggles the character set through bit 1 of VMCSB ($D018) unless it is the same as last time or MODE bit 7 blocks it. Other states index the four table addresses at $EB79 (anything above 3 uses the CTRL table) and store the address in KEYTAB ($F5/$F6). A program can replace the vector to use its own key layout.
+pl Domyślny wektor dekodowania klawiatury (KEYLOG, $028F, wskazuje tutaj): wybiera tablicę dekodowania według stanu shiftów SHFLAG ($028D: bit 0 SHIFT, bit 1 C=, bit 2 CTRL), po czym skacze do dekodera w $EAE0. SHIFT razem z C= (wartość 3) przełącza zestaw znaków przez bit 1 VMCSB ($D018), chyba że to ten sam stan co poprzednio lub MODE bit 7 to blokuje. Pozostałe stany indeksują cztery adresy tablic spod $EB79 (wszystko powyżej 3 używa tablicy CTRL), a adres trafia do KEYTAB ($F5/$F6). Program może podmienić wektor, by użyć własnego układu klawiszy.
 
 @ kernal EB79-EB80 - table
-en The four addresses of the keyboard decode tables: unshifted, SHIFT, C= and CTRL.
-pl Cztery adresy tablic dekodowania klawiatury: bez przełączników, SHIFT, C= i CTRL.
+en The addresses of the four keyboard decode tables, low byte first: $EB81 plain keys, $EBC2 with SHIFT, $EC03 with the C= key and $EC78 with CTRL. Indexed by the shift state by the routine at $EB48.
+pl Adresy czterech tablic dekodowania klawiatury, młodszy bajt pierwszy: $EB81 klawisze zwykłe, $EBC2 z SHIFT, $EC03 z klawiszem C= i $EC78 z CTRL. Indeksuje je według stanu shiftów procedura w $EB48.
 
 @ kernal EB81-EBC1 - table
-en Keyboard decode table without a shift key: the character for each of the 64 key matrix codes.
-pl Tablica dekodowania klawiatury bez klawisza przełączającego: znak dla każdego z 64 kodów macierzy.
+en The decode table for keys without a shift: 65 bytes indexed by the key number, which is 8 times the keyboard column plus the row, with $FF for no key at index 64. Each byte is the PETSCII code (the cursor keys, DEL and the function keys have their control codes); the codes 1, 2, 3 and 4 mark SHIFT, C=, RUN/STOP and CTRL, which the scan treats as modifier keys.
+pl Tablica dekodowania klawiszy bez shiftu: 65 bajtów indeksowanych numerem klawisza, czyli 8 razy kolumna klawiatury plus wiersz, z $FF jako brakiem klawisza pod indeksem 64. Każdy bajt to kod PETSCII (klawisze kursora, DEL i klawisze funkcyjne mają swoje kody sterujące); kody 1, 2, 3 i 4 oznaczają SHIFT, C=, RUN/STOP i CTRL, które skanowanie traktuje jako klawisze modyfikujące.
 
 @ kernal EBC2-EC02 - table
-en Keyboard decode table with SHIFT.
-pl Tablica dekodowania klawiatury z SHIFT.
+en The decode table for keys pressed with SHIFT: 65 bytes indexed by the key number, in the same layout as the plain table. It gives the shifted symbols and graphics, the cursor left and up and INST, and function keys F2, F4, F6 and F8.
+pl Tablica dekodowania klawiszy z SHIFT: 65 bajtów indeksowanych numerem klawisza, w tym samym układzie co tablica zwykła. Daje symbole i grafiki po shifcie, kursor w lewo i w górę oraz INST, a także klawisze funkcyjne F2, F4, F6 i F8.
 
 @ kernal EC03-EC43 - table
-en Keyboard decode table with the C= (Commodore) key.
-pl Tablica dekodowania klawiatury z klawiszem C= (Commodore).
+en The decode table for keys pressed with the C= (Commodore) key: 65 bytes indexed by the key number. It gives the graphics characters printed on the front of the keys, and the colour codes (orange to light grey) for the number keys 1 to 8.
+pl Tablica dekodowania klawiszy z klawiszem C= (Commodore): 65 bajtów indeksowanych numerem klawisza. Daje znaki graficzne nadrukowane na przodzie klawiszy oraz kody kolorów (pomarańczowy do jasnoszarego) dla klawiszy cyfr od 1 do 8.
 
 @ kernal EC44-EC4E - code
-en Test for SHIFT with C= and switch the character set (when $0291 allows it).
-pl Sprawdzenie SHIFT z C= i przełączenie zestawu znaków (gdy $0291 na to pozwala).
+en Control characters that select the character set, part 1: for code $0E (lowercase) it sets bit 1 of VMCSB ($D018), which switches the VIC-II to the lowercase character set, and ends through $E6A8. Any other code goes on to $EC4F.
+pl Znaki sterujące wybierające zestaw znaków, część 1: dla kodu $0E (małe litery) ustawia bit 1 VMCSB ($D018), co przełącza VIC-II na zestaw z małymi literami, i kończy przez $E6A8. Każdy inny kod idzie dalej do $EC4F.
 
 @ kernal EC4F-EC77 - code
-en Internal routine of the KERNAL ROM chip, 41 bytes, after $EC44. Reads VMCSB ($D018), MODE. Writes VMCSB ($D018), MODE. Jumps to $E6A8.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 41 bajtów, za $EC44. Czyta VMCSB ($D018), MODE. Zapisuje VMCSB ($D018), MODE. Skacze do $E6A8.
+en Control characters that select the character set, part 2: $8E (uppercase) clears bit 1 of VMCSB ($D018); $08 sets bit 7 of MODE ($0291), which disables the switching with SHIFT and C=; $09 clears it, which enables it again. Every other code ends the output at $E6A8.
+pl Znaki sterujące wybierające zestaw znaków, część 2: $8E (wielkie litery) zeruje bit 1 VMCSB ($D018); $08 ustawia bit 7 MODE ($0291), co wyłącza przełączanie przez SHIFT i C=; $09 zeruje go, co znów je włącza. Każdy inny kod kończy wyjście w $E6A8.
 
 @ kernal EC78-ECB8 - table
-en Keyboard decode table with CTRL.
-pl Tablica dekodowania klawiatury z CTRL.
+en The decode table for keys pressed with CTRL: 65 bytes indexed by the key number. The number keys give the colour codes (black, white, red, cyan, purple, green, blue, yellow), the letters give control codes such as reverse on and off (the 9 and 0 keys) and most other keys give $FF, no character.
+pl Tablica dekodowania klawiszy z CTRL: 65 bajtów indeksowanych numerem klawisza. Klawisze cyfr dają kody kolorów (czarny, biały, czerwony, cyjan, purpurowy, zielony, niebieski, żółty), litery dają kody sterujące, a klawisze 9 i 0 włączają i wyłączają rewers; większość pozostałych klawiszy daje $FF, czyli brak znaku.
 
 @ kernal ECB9-ECE6 - table
-en The start-up values of the VIC-II registers, copied to $D000 and up by the screen editor initialisation.
-pl Wartości startowe rejestrów VIC-II, kopiowane pod $D000 i dalej przez inicjalizację edytora ekranowego.
+en The start-up values of the VIC-II registers $D000 upward, copied by the routine at $E5A0 (47 values; the last one is the first byte of the next entry). The sprite positions are zero, $D011 is $9B (display on, 25 rows, text mode), $D016 is $08 (40 columns), $D018 is $14 (screen at $0400, the character ROM), the raster interrupt is off, the border is light blue (14), the background is blue (6) and the other background and sprite colours get distinct values.
+pl Wartości początkowe rejestrów VIC-II od $D000 w górę, kopiowane przez procedurę w $E5A0 (47 wartości; ostatnia to pierwszy bajt następnego wpisu). Pozycje sprite'ów są zerowe, $D011 ma $9B (ekran włączony, 25 wierszy, tryb tekstowy), $D016 ma $08 (40 kolumn), $D018 ma $14 (ekran pod $0400, generator znaków w ROM-ie), przerwanie rastra jest wyłączone, ramka jest jasnoniebieska (14), tło niebieskie (6), a pozostałe kolory tła i sprite'ów dostają różne wartości.
 
 @ kernal ECE7-ECEF - data
 en The keys typed by SHIFT with RUN/STOP: LOAD, RETURN, RUN, RETURN.
@@ -420,92 +420,92 @@ en The low bytes of the screen line addresses, one for each of the 25 lines.
 pl Młodsze bajty adresów wierszy ekranu, po jednym dla każdego z 25 wierszy.
 
 @ kernal ED09-ED0B - code
-en TALK: command a device to talk (A = device number). The jump table entry is at $FFB4.
-pl TALK: polecenie nadawania dla urządzenia (A = numer urządzenia). Pozycja tablicy skoków jest pod $FFB4.
+en TALK: commands a device on the serial bus to talk. In: A = the device number (0 to 30). The code ORs in $40; the BIT $2009 that follows hides the ORA #$20 of LISTEN, so execution continues in the common part of LISTEN at $ED0E, which sends the byte under ATN through $ED11. The talker becomes active after the secondary address is sent with TKSA. Jump table entry $FFB4.
+pl TALK: rozkazuje urządzeniu na magistrali szeregowej mówić. Wejście: A = numer urządzenia (0 do 30). Kod dodaje $40 przez OR; następujące BIT $2009 ukrywa ORA #$20 z LISTEN, więc wykonanie idzie dalej we wspólnej części LISTEN w $ED0E, która wysyła bajt przy ATN przez $ED11. Mówiący staje się aktywny po wysłaniu adresu wtórnego przez TKSA. Wpis tablicy skoków $FFB4.
 
 @ kernal ED0C-ED10 - code
-en LISTEN: command a device to listen (A = device number). The jump table entry is at $FFB1. Also sends command bytes under ATN.
-pl LISTEN: polecenie nasłuchiwania dla urządzenia (A = numer urządzenia). Pozycja tablicy skoków jest pod $FFB1. Wysyła też bajty poleceń pod ATN.
+en LISTEN: commands a device on the serial bus to listen. In: A = the device number (0 to 30). The code ORs in $20, calls $F0A4 (which turns off the RS-232 interrupts that would disturb the timing) and sends the byte with ATN asserted through $ED11. A byte that CIOUT still holds is sent first. Jump table entry $FFB1.
+pl LISTEN: rozkazuje urządzeniu na magistrali szeregowej słuchać. Wejście: A = numer urządzenia (0 do 30). Kod dodaje $20 przez OR, woła $F0A4 (które wyłącza przerwania RS-232 zakłócające taktowanie) i wysyła bajt przy ustawionym ATN przez $ED11. Bajt, który CIOUT wciąż trzyma, jest wysyłany najpierw. Wpis tablicy skoków $FFB1.
 
 @ kernal ED11-ED35 - code
-en Internal routine of the KERNAL ROM chip, 37 bytes, after $ED0C. Calls $ED40, $EE97, $EE85. Reads C3PO ($0094), TSFCNT ($00A3), CI2PRA ($DD00). Writes TSFCNT ($00A3), C3PO ($0094), BSOUR ($0095), CI2PRA ($DD00). Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 37 bajtów, za $ED0C. Wywołuje $ED40, $EE97, $EE85. Czyta C3PO ($0094), TSFCNT ($00A3), CI2PRA ($DD00). Zapisuje TSFCNT ($00A3), C3PO ($0094), BSOUR ($0095), CI2PRA ($DD00). Przechodzi dalej do następnej procedury.
+en Sends a command byte under ATN. In: A = the byte (a LISTEN, TALK, UNLISTEN or UNTALK code). If CIOUT has a byte buffered (C3PO bit 7) it is sent first with the end-of-file flag, then A is stored in BSOUR. Interrupts are disabled, DATA is released, and for UNLISTEN ($3F) CLK is released too. ATN is asserted (bit 3 of $DD00) and execution falls into $ED36.
+pl Wysyła bajt rozkazu przy ATN. Wejście: A = bajt (kod LISTEN, TALK, UNLISTEN lub UNTALK). Jeśli CIOUT ma zbuforowany bajt (C3PO bit 7), jest on wysyłany najpierw ze znacznikiem końca pliku, potem A trafia do BSOUR. Przerwania są wyłączane, DATA zwalniane, a dla UNLISTEN ($3F) także CLK. ATN jest ustawiane (bit 3 w $DD00) i wykonanie przechodzi w $ED36.
 
 @ kernal ED36-ED3F - code
-en Internal routine of the KERNAL ROM chip, 10 bytes, after $ED0C. Calls $EE8E, $EE97, $EEB3. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 10 bajtów, za $ED0C. Wywołuje $EE8E, $EE97, $EEB3. Przechodzi dalej do następnej procedury.
+en Starts the transmission of BSOUR as a command: it disables interrupts, pulls CLK low, releases DATA, waits about one millisecond with $EEB3 and falls into the byte sender at $ED40. Called by SECOND and TKSA and falls out of the ATN setup at $ED11.
+pl Rozpoczyna transmisję BSOUR jako rozkazu: wyłącza przerwania, ściąga CLK, zwalnia DATA, czeka około milisekundy przez $EEB3 i przechodzi w nadajnik bajtu w $ED40. Wołana przez SECOND i TKSA oraz wpada w nią ustawienie ATN z $ED11.
 
 @ kernal ED40-EDAF - code
-en Send the byte in A on the serial bus (the byte-level handshake).
-pl Wysłanie bajtu z A magistralą szeregową (uzgadnianie na poziomie bajtu).
+en Sends the byte in BSOUR on the serial bus, least significant bit first, with the full handshake. It releases DATA and checks that a device holds it low; if DATA is high the device is not present and the status is set to $80. It releases CLK, optionally signals the end of file (when TSFCNT bit 7 is set) by waiting for the listener to react, then sends the eight bits, each with a CLK pulse and data valid, and waits up to about 1 ms for the listener to acknowledge. A timeout sets the status to 3 through $EDB0. Called by CIOUT, UNLSN and TKSA.
+pl Wysyła bajt z BSOUR na magistralę szeregową, najmłodszym bitem naprzód, z pełnym potwierdzeniem. Zwalnia DATA i sprawdza, czy urządzenie trzyma ją nisko; jeśli DATA jest wysoko, urządzenia nie ma, a status ustawiany jest na $80. Zwalnia CLK, opcjonalnie sygnalizuje koniec pliku (gdy ustawiony jest bit 7 TSFCNT), czekając na reakcję odbiorcy, potem wysyła osiem bitów, każdy z impulsem CLK i ważnymi danymi, i czeka do około 1 ms na potwierdzenie odbiorcy. Przekroczenie czasu ustawia status na 3 przez $EDB0. Wołają go CIOUT, UNLSN i TKSA.
 
 @ kernal EDB0-EDB1 - code
-en Serial bus timeout: sets the status bits and gives up.
-pl Przekroczenie czasu magistrali szeregowej: ustawia bity stanu i rezygnuje.
+en The timeout exit of the byte sender: it loads A = 3 (the write timeout bits of the status) and falls into $EDB2.
+pl Wyjście z przekroczenia czasu nadajnika bajtu: ładuje A = 3 (bity przekroczenia czasu zapisu w statusie) i przechodzi w $EDB2.
 
 @ kernal EDB2-EDB8 - code
-en Internal routine of the KERNAL ROM chip, 7 bytes, after $EDB0. Calls $FE1C. Runs on into the next routine.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 7 bajtów, za $EDB0. Wywołuje $FE1C. Przechodzi dalej do następnej procedury.
+en Reports a serial bus error: it ORs A into the status variable STATUS through $FE1C, enables interrupts, clears carry and goes to $EE03, which releases ATN and the bus lines. ACPTR enters here with A = 2 for a read timeout.
+pl Zgłasza błąd magistrali szeregowej: dodaje A przez OR do zmiennej statusu STATUS przez $FE1C, włącza przerwania, zeruje carry i idzie do $EE03, które zwalnia ATN i linie magistrali. ACPTR wchodzi tu z A = 2 przy przekroczeniu czasu odczytu.
 
 @ kernal EDB9-EDBD - code
-en SECOND: send a secondary address after LISTEN. The jump table entry is at $FF93.
-pl SECOND: wysłanie adresu wtórnego po LISTEN. Pozycja tablicy skoków jest pod $FF93.
+en SECOND: sends a secondary address to a listener after LISTEN. In: A = the secondary address with $60 added. It stores A in BSOUR, sends it under ATN through $ED36, and falls into $EDBE, which releases ATN. Jump table entry $FF93.
+pl SECOND: wysyła adres wtórny do słuchacza po LISTEN. Wejście: A = adres wtórny z dodanym $60. Zapisuje A w BSOUR, wysyła go przy ATN przez $ED36 i przechodzi w $EDBE, które zwalnia ATN. Wpis tablicy skoków $FF93.
 
 @ kernal EDBE-EDC6 - code
-en Internal routine of the KERNAL ROM chip, 9 bytes, after $EDB9. Reads CI2PRA ($DD00). Writes CI2PRA ($DD00). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 9 bajtów, za $EDB9. Czyta CI2PRA ($DD00). Zapisuje CI2PRA ($DD00). Wraca przez RTS.
+en Releases ATN: it clears bit 3 of $DD00 and returns. Called after a command byte was sent, by SECOND, by UNLSN and by TKSA.
+pl Zwalnia ATN: zeruje bit 3 w $DD00 i wraca. Wołana po wysłaniu bajtu rozkazu, przez SECOND, UNLSN i TKSA.
 
 @ kernal EDC7-EDCB - code
-en TKSA: send a secondary address after TALK. The jump table entry is at $FF96.
-pl TKSA: wysłanie adresu wtórnego po TALK. Pozycja tablicy skoków jest pod $FF96.
+en TKSA: sends a secondary address to a talker after TALK, and turns the bus around. In: A = the secondary address with $60 added. It sends the byte under ATN through $ED36 and falls into $EDCC. Jump table entry $FF96.
+pl TKSA: wysyła adres wtórny do mówiącego po TALK i odwraca kierunek magistrali. Wejście: A = adres wtórny z dodanym $60. Wysyła bajt przy ATN przez $ED36 i przechodzi w $EDCC. Wpis tablicy skoków $FF96.
 
 @ kernal EDCC-EDDC - code
-en Internal routine of the KERNAL ROM chip, 17 bytes, after $EDC7. Calls $EEA0, $EDBE, $EE85, $EEA9. Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 17 bajtów, za $EDC7. Wywołuje $EEA0, $EDBE, $EE85, $EEA9. Wraca przez RTS.
+en The bus turnaround after TKSA: it pulls DATA low, releases ATN, releases CLK, and waits until the talker pulls CLK low, which starts the transfer. Then the computer is the listener and ACPTR can read bytes. Interrupts are enabled again on return.
+pl Odwrócenie magistrali po TKSA: ściąga DATA, zwalnia ATN, zwalnia CLK i czeka, aż mówiący ściągnie CLK, co rozpoczyna transfer. Wtedy komputer jest słuchaczem i ACPTR może czytać bajty. Przy powrocie przerwania są znów włączone.
 
 @ kernal EDDD-EDEE - code
-en CIOUT: send a byte to the serial bus. The jump table entry is at $FFA8.
-pl CIOUT: wysłanie bajtu na magistralę szeregową. Pozycja tablicy skoków jest pod $FFA8.
+en CIOUT: sends a byte to the serial bus. In: A = the byte. The KERNAL keeps one byte buffered in BSOUR: this call sends the byte that was buffered before (through $ED40, without the end-of-file flag) and then buffers A, so the last byte can still go out with the flag when UNLSN is called. The first call after LISTEN only buffers. Out: carry clear. Jump table entry $FFA8.
+pl CIOUT: wysyła bajt na magistralę szeregową. Wejście: A = bajt. KERNAL trzyma jeden bajt w buforze BSOUR: to wywołanie wysyła bajt zbuforowany wcześniej (przez $ED40, bez znacznika końca pliku), a potem buforuje A, więc ostatni bajt może jeszcze wyjść ze znacznikiem przy wywołaniu UNLSN. Pierwsze wywołanie po LISTEN tylko buforuje. Wyjście: carry wyzerowany. Wpis tablicy skoków $FFA8.
 
 @ kernal EDEF-EDFD - code
-en UNTLK: tell the talker to stop. The jump table entry is at $FFAB.
-pl UNTLK: polecenie zakończenia nadawania. Pozycja tablicy skoków jest pod $FFAB.
+en UNTLK: tells the talker to stop. It disables interrupts, pulls CLK low, asserts ATN and sends the byte $5F, then releases ATN and the bus lines. Jump table entry $FFAB.
+pl UNTLK: rozkazuje mówiącemu przestać. Wyłącza przerwania, ściąga CLK, ustawia ATN i wysyła bajt $5F, po czym zwalnia ATN i linie magistrali. Wpis tablicy skoków $FFAB.
 
 @ kernal EDFE-EE05 - code
-en UNLSN: tell the listeners to stop. The jump table entry is at $FFAE.
-pl UNLSN: polecenie zakończenia nasłuchiwania. Pozycja tablicy skoków jest pod $FFAE.
+en UNLSN: tells all listeners to stop. It sends the byte $3F under ATN through $ED11 (a byte that CIOUT still buffers goes out first, with the end-of-file flag), releases ATN with $EDBE and then falls into $EE06, which releases the bus lines. UNTLK shares the tail. Jump table entry $FFAE.
+pl UNLSN: rozkazuje wszystkim słuchaczom przestać. Wysyła bajt $3F przy ATN przez $ED11 (bajt, który CIOUT jeszcze buforuje, wychodzi pierwszy, ze znacznikiem końca pliku), zwalnia ATN przez $EDBE i przechodzi w $EE06, które zwalnia linie magistrali. UNTLK dzieli końcówkę. Wpis tablicy skoków $FFAE.
 
 @ kernal EE06-EE12 - code
-en Internal routine of the KERNAL ROM chip, 13 bytes, after $EDFE. Calls $EE85. Jumps to $EE97.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 13 bajtów, za $EDFE. Wywołuje $EE85. Skacze do $EE97.
+en Releases the bus at the end of a command: it waits about 50 microseconds with a short loop, releases CLK ($EE85) and falls into $EE97, which releases DATA.
+pl Zwalnia magistralę na końcu rozkazu: czeka około 50 mikrosekund krótką pętlą, zwalnia CLK ($EE85) i przechodzi w $EE97, które zwalnia DATA.
 
 @ kernal EE13-EE84 - code
-en ACPTR: read a byte from the serial bus into A. The jump table entry is at $FFA5.
-pl ACPTR: odczyt bajtu z magistrali szeregowej do A. Pozycja tablicy skoków jest pod $FFA5.
+en ACPTR: reads a byte from the serial bus. Out: A = the byte, carry clear. The routine waits for the talker's clock; a wait of over about 256 microseconds the first time signals end of file (it pulls DATA low briefly and sets STATUS bit 6), a second one sets the read timeout (STATUS bit 1). It then reads eight bits (least significant first), each sampled when CLK goes high, acknowledges by pulling DATA low and, when end of file was flagged, releases the bus. Interrupts are disabled while it runs. Jump table entry $FFA5.
+pl ACPTR: czyta bajt z magistrali szeregowej. Wyjście: A = bajt, carry wyzerowany. Procedura czeka na zegar nadawcy; oczekiwanie dłuższe niż około 256 mikrosekund za pierwszym razem sygnalizuje koniec pliku (na krótko ściąga DATA i ustawia bit 6 STATUS), kolejne ustawia przekroczenie czasu odczytu (bit 1 STATUS). Potem czyta osiem bitów (najmłodszy pierwszy), każdy próbkowany, gdy CLK przechodzi w stan wysoki, potwierdza ściągnięciem DATA i, gdy zgłoszono koniec pliku, zwalnia magistralę. W trakcie działania przerwania są wyłączone. Wpis tablicy skoków $FFA5.
 
 @ kernal EE85-EE8D - code
-en Small routines that set and read the CLOCK and DATA lines of the serial bus in CIA 2.
-pl Małe procedury ustawiające i odczytujące linie CLOCK i DATA magistrali szeregowej w CIA 2.
+en CLKHI: releases the serial CLK output (clears bit 4 of $DD00), so that the line can go high. Part of the bus handshakes.
+pl CLKHI: zwalnia wyjście CLK magistrali szeregowej (zeruje bit 4 w $DD00), więc linia może przejść w stan wysoki. Część potwierdzeń magistrali.
 
 @ kernal EE8E-EE96 - code
-en Internal routine of the KERNAL ROM chip, 9 bytes, after $EE85. Reads CI2PRA ($DD00). Writes CI2PRA ($DD00). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 9 bajtów, za $EE85. Czyta CI2PRA ($DD00). Zapisuje CI2PRA ($DD00). Wraca przez RTS.
+en CLKLO: pulls the serial CLK output low (sets bit 4 of $DD00). Part of the bus handshakes.
+pl CLKLO: ściąga wyjście CLK magistrali szeregowej (ustawia bit 4 w $DD00). Część potwierdzeń magistrali.
 
 @ kernal EE97-EE9F - code
-en Internal routine of the KERNAL ROM chip, 9 bytes, after $EE85. Reads CI2PRA ($DD00). Writes CI2PRA ($DD00). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 9 bajtów, za $EE85. Czyta CI2PRA ($DD00). Zapisuje CI2PRA ($DD00). Wraca przez RTS.
+en DATAHI: releases the serial DATA output (clears bit 5 of $DD00), so that the line can go high. Part of the bus handshakes.
+pl DATAHI: zwalnia wyjście DATA magistrali szeregowej (zeruje bit 5 w $DD00), więc linia może przejść w stan wysoki. Część potwierdzeń magistrali.
 
 @ kernal EEA0-EEA8 - code
-en Internal routine of the KERNAL ROM chip, 9 bytes, after $EE85. Reads CI2PRA ($DD00). Writes CI2PRA ($DD00). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 9 bajtów, za $EE85. Czyta CI2PRA ($DD00). Zapisuje CI2PRA ($DD00). Wraca przez RTS.
+en DATALO: pulls the serial DATA output low (sets bit 5 of $DD00). Used to acknowledge a received byte and to answer the talker.
+pl DATALO: ściąga wyjście DATA magistrali szeregowej (ustawia bit 5 w $DD00). Używane do potwierdzenia odebranego bajtu i do odpowiedzi nadawcy.
 
 @ kernal EEA9-EEB2 - code
-en Internal routine of the KERNAL ROM chip, 10 bytes, after $EE85. Reads CI2PRA ($DD00). Returns with RTS.
-pl Procedura wewnętrzna układu ROM KERNAL-a, 10 bajtów, za $EE85. Czyta CI2PRA ($DD00). Wraca przez RTS.
+en Reads the serial bus lines with a debounce (it repeats until two reads of $DD00 agree). Out: carry = the DATA input (bit 7), N = the CLK input (bit 6). Called by every handshake that waits for the other side.
+pl Czyta linie magistrali szeregowej z eliminacją drgań (powtarza, aż dwa odczyty $DD00 się zgadzają). Wyjście: carry = wejście DATA (bit 7), N = wejście CLK (bit 6). Woła ją każde potwierdzenie czekające na drugą stronę.
 
 @ kernal EEB3-EEBA - code
-en Wait about one millisecond (the X register is kept).
-pl Odczekanie około jednej milisekundy (rejestr X jest zachowany).
+en A delay of about one millisecond: it keeps the value of X in A, counts X down from $B8 and restores X. Used before the first byte of a command so that the devices have time to react to ATN.
+pl Opóźnienie około jednej milisekundy: zachowuje wartość X w A, odlicza X od $B8 w dół i odtwarza X. Używane przed pierwszym bajtem rozkazu, by urządzenia miały czas zareagować na ATN.
 
 @ kernal EEBB-EED6 - code
 en RS-232 transmitter, the data bits. Called for every bit time of the transmit interrupt: it takes the next bit of the character in RODATA (low bit first), keeps the parity in ROPRTY, counts the bits left in BITTS and leaves the level of the transmit line (bit 2, for CI2PRA) in NXTBIT. When the bits are used up it goes on at $EED7 for the parity and stop bits.
