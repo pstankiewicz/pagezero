@@ -185,6 +185,26 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	const ram = 1 // the bank of the RAM: also the RAM under the ROMs and the I/O
+	defer func() {
+		// PZ_TRACE_PEEK="addr:length,..." (hex address, decimal length) logs
+		// the RAM of VICE when the trace ends.
+		if os.Getenv("PZ_TRACE_PEEK") != "" {
+			regs, err := c.Registers(ctx, binmon.MemMain)
+			t.Logf("VICE registers (3 PC, 0 A, 1 X, 2 Y, 4 SP, 5 FL, 56 port): %v (%v)", regs, err)
+			d, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 3, Start: 0xD010, End: 0xD01A})
+			t.Logf("VICE VIC regs from D010: % x (%v)", d, err)
+			d, err = c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 3, Start: 0xDC00, End: 0xDC0F})
+			t.Logf("VICE CIA1: % x (%v)", d, err)
+		}
+		for _, spec := range strings.Split(os.Getenv("PZ_TRACE_PEEK"), ",") {
+			var a, n int
+			if _, err := fmt.Sscanf(spec, "%x:%d", &a, &n); err != nil || n < 1 || a+n > 0x10000 {
+				continue
+			}
+			b, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: ram, Start: uint16(a), End: uint16(a + n - 1)})
+			t.Logf("VICE RAM %04X: % x (%v)", a, b, err)
+		}
+	}()
 	set := func(addr uint16, b []byte) {
 		t.Helper()
 		if len(b) == 0 {
@@ -236,6 +256,7 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 	var cur traceWrite
 	var have bool
 	deadline := time.After(timeout)
+events:
 	for len(out) < max {
 		select {
 		case m := <-c.Events():
@@ -279,12 +300,42 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 				}
 			}
 		case <-deadline:
-			return out, -1
+			break events
 		case <-time.After(10 * time.Second):
+			break events
+		}
+	}
+	// The writes asked for are all there; a jam of VICE's CPU after them (the
+	// engine's jam comes after its last write too) is still to come.
+	for end := time.After(3 * time.Second); ; {
+		select {
+		case m := <-c.Events():
+			if ev, err := binmon.DecodeEvent(m); err == nil {
+				if j, ok := ev.(binmon.Jam); ok {
+					return out, int(j.PC)
+				}
+			}
+		case <-end:
+			// VICE may not report the jam as an event: look at the opcode
+			// the CPU stands at.
+			regs, err := c.Registers(ctx, binmon.MemMain)
+			if err != nil {
+				t.Logf("registers at the end: %v", err)
+				return out, -1
+			}
+			for _, r := range regs {
+				if r.ID != 3 {
+					continue
+				}
+				b, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: r.Value, End: r.Value})
+				t.Logf("VICE ends at PC=%04X opcode % x (%v)", r.Value, b, err)
+				if err == nil && len(b) == 1 && b[0]&0x0F == 0x02 && b[0] != 0x82 && b[0] != 0xC2 && b[0] != 0xE2 && b[0] != 0xA2 && (b[0] < 0x80 || b[0] == 0x92 || b[0] == 0xB2 || b[0] == 0xD2 || b[0] == 0xF2) {
+					return out, int(r.Value)
+				}
+			}
 			return out, -1
 		}
 	}
-	return out, -1
 }
 
 // diffTraces returns "" when the first n writes of a and b are the same
@@ -428,6 +479,16 @@ func TestVICEJam(t *testing.T) {
 	}
 	e, eng, runErr := engineTraceErr(t, raw, song, frames, roms)
 	t.Logf("engine: %d writes, then %v", len(eng), runErr)
+	for _, spec := range strings.Split(os.Getenv("PZ_TRACE_PEEK"), ",") {
+		var a, n int
+		if _, err := fmt.Sscanf(spec, "%x:%d", &a, &n); err == nil && n >= 1 && a+n <= 0x10000 {
+			t.Logf("engine RAM %04X: % x", a, e.m.ram[a:a+n])
+		}
+	}
+	if os.Getenv("PZ_TRACE_PEEK") != "" {
+		x := &e.m.cia[0]
+		t.Logf("engine CIA1: ta=%d tb=%d latchA=%d latchB=%d cra=%02X crb=%02X mask=%02X data=%02X", x.ta, x.tb, x.latchA, x.latchB, x.cra, x.crb, x.mask, x.data)
+	}
 	img := viceImageOf(e)
 	got, jam := viceTraceJam(t, exe, img, len(eng)+1000, 60*time.Second, e.timing.Name == "NTSC")
 	t.Logf("VICE: %d writes, jam at %d (-1: none)", len(got), jam)
