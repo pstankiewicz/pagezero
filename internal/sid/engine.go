@@ -506,6 +506,16 @@ func (e *Engine) Start(song int) error {
 		m.cia[0].latchA, m.cia[0].ta = latch, latch
 		m.cia[0].cra = 0x01
 		m.cia[0].mask = ciaTA
+		if t.Format == FormatPSID && e.cfg.ROMs.valid() {
+			// The zero page, the stack page and page 2 of a booted machine
+			// (bootedLowRAM); $00/$01 are the port, and page 3 keeps the
+			// stub's vectors.
+			low, err := e.bootedLowRAM()
+			if err != nil {
+				return err
+			}
+			copy(m.ram[2:len(low)], low[2:])
+		}
 	}
 
 	// PlaySID's special I/O: a PSID tune that asks for the PlaySID

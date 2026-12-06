@@ -566,7 +566,7 @@ func TestVICEWriteTrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var roms *ROMs
-	if tn, err := Parse(raw); err == nil && tn.Format == FormatRSID {
+	if tn, err := Parse(raw); err == nil && !tn.MUS {
 		if roms, err = LoadROMs(exe); err != nil {
 			t.Skip(err)
 		}
@@ -608,7 +608,7 @@ func TestVICEJam(t *testing.T) {
 		t.Fatal(err)
 	}
 	var roms *ROMs
-	if tn, err := Parse(raw); err == nil && tn.Format == FormatRSID {
+	if tn, err := Parse(raw); err == nil && !tn.MUS {
 		if roms, err = LoadROMs(exe); err != nil {
 			t.Skip(err)
 		}

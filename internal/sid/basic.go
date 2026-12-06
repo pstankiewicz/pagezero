@@ -1,9 +1,12 @@
 package sid
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"sync"
 
+	"pagezero/internal/m6502"
 	"pagezero/internal/vicerom"
 )
 
@@ -104,17 +107,7 @@ func (e *Engine) bootROMs(waitLoop bool) (uint64, error) {
 			d.skip = false
 		}
 	}()
-	step := func() error {
-		m.sync()
-		if e.trace != nil {
-			e.trace(m.cpu)
-		}
-		m.cpu.Step()
-		if m.cpu.Jammed {
-			return fmt.Errorf("%w: the CPU jammed at $%04X during the boot", ErrBASICStart, m.cpu.JamPC)
-		}
-		return nil
-	}
+	step := func() error { return m.bootStep(e.trace) }
 	// The boot to READY is the same every time for one pair of ROM images and
 	// one video standard: do it once and restore the machine after that
 	// (bootcache.go).
@@ -125,21 +118,8 @@ func (e *Engine) bootROMs(waitLoop bool) (uint64, error) {
 		for _, d := range m.sids {
 			d.bootLog = d.bootLog[:0]
 		}
-		m.cpu.Reset()
-		// The reset sequence of the CPU takes resetCycles before the first
-		// opcode is fetched; the CIAs and the VIC run meanwhile.
-		m.cpu.Cycles = resetCycles
-		ready := false
-		for m.cpu.Cycles < basicBootLimit && !ready {
-			for i := 0; i < basicBootChunk; i++ {
-				if err := step(); err != nil {
-					return 0, err
-				}
-			}
-			ready = m.screenShowsReady()
-		}
-		if !ready {
-			return 0, fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
+		if err := m.bootToReady(e.trace); err != nil {
+			return 0, err
 		}
 		bootCache.put(key, e.takeBoot())
 	}
@@ -159,6 +139,94 @@ func (e *Engine) bootROMs(waitLoop bool) (uint64, error) {
 		}
 	}
 	return start, nil
+}
+
+// bootStep runs one instruction of the boot.
+func (m *c64) bootStep(trace func(*m6502.CPU)) error {
+	m.sync()
+	if trace != nil {
+		trace(m.cpu)
+	}
+	m.cpu.Step()
+	if m.cpu.Jammed {
+		return fmt.Errorf("%w: the CPU jammed at $%04X during the boot", ErrBASICStart, m.cpu.JamPC)
+	}
+	return nil
+}
+
+// bootToReady resets the CPU of a machine that has the ROMs and runs the boot
+// until the screen shows READY.
+func (m *c64) bootToReady(trace func(*m6502.CPU)) error {
+	m.cpu.Reset()
+	// The reset sequence of the CPU takes resetCycles before the first
+	// opcode is fetched; the CIAs and the VIC run meanwhile.
+	m.cpu.Cycles = resetCycles
+	for m.cpu.Cycles < basicBootLimit {
+		for i := 0; i < basicBootChunk; i++ {
+			if err := m.bootStep(trace); err != nil {
+				return err
+			}
+		}
+		if m.screenShowsReady() {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
+}
+
+// bootedLowRAM is $0000-$02FF of a machine that the ROMs booted to READY:
+// the zero page, the stack page and the KERNAL's variables, as BASIC and the
+// KERNAL leave them. A PSID tune starts on the stub KERNAL, but the bytes it
+// reads there without writing them first are those of a booted machine, as
+// in every real player (Prohibition reads $FF, which the boot leaves at $20:
+// the sign of the "BYTES FREE" number). The values come from a boot of the
+// user's ROMs at run time, once per ROM set and video standard.
+type lowRAM [0x300]byte
+
+type lowRAMKey struct {
+	roms [sha256.Size]byte
+	pal  bool
+}
+
+var lowRAMCache struct {
+	mu   sync.Mutex
+	vals map[lowRAMKey]*lowRAM
+}
+
+// bootedLowRAM returns the low RAM of the booted machine for the engine's
+// ROMs and video standard: from the boot cache when an RSID or BASIC tune
+// booted already, from a boot of a scratch machine otherwise.
+func (e *Engine) bootedLowRAM() (*lowRAM, error) {
+	bk := e.bootKey()
+	if snap := bootCache.get(bk); snap != nil {
+		var r lowRAM
+		copy(r[:], snap.ram[:len(r)])
+		return &r, nil
+	}
+	k := lowRAMKey{roms: bk.roms, pal: bk.pal}
+	lowRAMCache.mu.Lock()
+	r := lowRAMCache.vals[k]
+	lowRAMCache.mu.Unlock()
+	if r != nil {
+		return r, nil
+	}
+	m := newC64(int(e.m.frameCyc), int(e.m.cyclesLine), e.m.cia[0].tod.num, e.m.cia[0].tod.den)
+	copy(m.basic[:], e.cfg.ROMs.Basic)
+	copy(m.kernal[:], e.cfg.ROMs.Kernal)
+	m.hasROM = true
+	m.reset()
+	if err := m.bootToReady(nil); err != nil {
+		return nil, err
+	}
+	r = new(lowRAM)
+	copy(r[:], m.ram[:len(r)])
+	lowRAMCache.mu.Lock()
+	if lowRAMCache.vals == nil || len(lowRAMCache.vals) >= bootCacheMax {
+		lowRAMCache.vals = map[lowRAMKey]*lowRAM{}
+	}
+	lowRAMCache.vals[k] = r
+	lowRAMCache.mu.Unlock()
+	return r, nil
 }
 
 // startBASIC boots the real ROMs and starts the tune's program. The chips
