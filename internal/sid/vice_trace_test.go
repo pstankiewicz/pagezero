@@ -55,6 +55,16 @@ func (w traceWrite) String() string {
 // engineTrace plays frames frames of a song on the engine and returns the
 // writes to the first SID.
 func engineTrace(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*Engine, []traceWrite) {
+	e, out, err := engineTraceErr(t, raw, song, frames, roms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, out
+}
+
+// engineTraceErr is engineTrace for a tune that may stop with an error (a
+// jam): the writes up to the error and the error are returned.
+func engineTraceErr(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*Engine, []traceWrite, error) {
 	t.Helper()
 	tune, err := Parse(raw)
 	if err != nil {
@@ -72,16 +82,17 @@ func engineTrace(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*Engin
 	if err := e.Start(song); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < frames; i++ {
-		if _, err := e.RunFrame(); err != nil {
-			t.Fatalf("frame %d: %v", i, err)
-		}
+	// The writes of the boot (the KERNAL clears the chip) are not the tune's.
+	boot := len((*chips)[0].writes)
+	var runErr error
+	for i := 0; i < frames && runErr == nil; i++ {
+		_, runErr = e.RunFrame()
 	}
 	var out []traceWrite
-	for _, w := range (*chips)[0].writes {
+	for _, w := range (*chips)[0].writes[boot:] {
 		out = append(out, traceWrite{reg: w.Reg, val: w.Val, cycle: w.Cycle})
 	}
-	return e, out
+	return e, out, runErr
 }
 
 // viceImage is what goes into the RAM of VICE.
@@ -148,6 +159,13 @@ func viceExe(t *testing.T) string {
 // viceTrace runs the image in VICE and returns up to max writes (or those of
 // timeout of real time).
 func viceTrace(t *testing.T, exe string, img viceImage, max int, timeout time.Duration, ntsc bool) []traceWrite {
+	out, _ := viceTraceJam(t, exe, img, max, timeout, ntsc)
+	return out
+}
+
+// viceTraceJam is viceTrace that also reports a jam of VICE's CPU: the address
+// of the jam, or -1.
+func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time.Duration, ntsc bool) ([]traceWrite, int) {
 	t.Helper()
 	cfg := vice.Config{
 		Exe: exe, SoundDevice: "dummy", WarpUntilStart: true,
@@ -249,6 +267,8 @@ func viceTrace(t *testing.T, exe string, img viceImage, max int, timeout time.Du
 				if os.Getenv("PZ_TRACE_DEBUG") != "" && len(out) < 12 {
 					t.Logf("hit %v: registers %v", cur, e.Registers)
 				}
+			case binmon.Jam:
+				return out, int(e.PC)
 			case binmon.Stopped:
 				if hit != 0 && have {
 					out = append(out, cur)
@@ -259,12 +279,12 @@ func viceTrace(t *testing.T, exe string, img viceImage, max int, timeout time.Du
 				}
 			}
 		case <-deadline:
-			return out
+			return out, -1
 		case <-time.After(10 * time.Second):
-			return out
+			return out, -1
 		}
 	}
-	return out
+	return out, -1
 }
 
 // diffTraces returns "" when the first n writes of a and b are the same
@@ -376,5 +396,42 @@ func TestVICEWriteTrace(t *testing.T) {
 		t.Error(d)
 	} else if len(got) < len(eng) {
 		t.Errorf("VICE made %d writes, the engine %d", len(got), len(eng))
+	}
+}
+
+// TestVICEJam plays a tune (PZ_TRACE_TUNE) that stops the engine with a jam,
+// in VICE, and says what VICE does: it jams too (a bug of the tune) or runs
+// the same writes on (a bug of the engine). PZ_TRACE_FRAMES (default 600) is
+// the limit of the engine; the tune may have none.
+func TestVICEJam(t *testing.T) {
+	exe := viceExe(t)
+	path := os.Getenv("PZ_TRACE_TUNE")
+	if path == "" {
+		t.Skip("PZ_TRACE_TUNE is not set")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roms *ROMs
+	if tn, err := Parse(raw); err == nil && tn.Format == FormatRSID {
+		if roms, err = LoadROMs(exe); err != nil {
+			t.Skip(err)
+		}
+	}
+	song, frames := 0, 600
+	if v, err := strconv.Atoi(os.Getenv("PZ_TRACE_SONG")); err == nil {
+		song = v
+	}
+	if v, err := strconv.Atoi(os.Getenv("PZ_TRACE_FRAMES")); err == nil && v > 0 {
+		frames = v
+	}
+	e, eng, runErr := engineTraceErr(t, raw, song, frames, roms)
+	t.Logf("engine: %d writes, then %v", len(eng), runErr)
+	img := viceImageOf(e)
+	got, jam := viceTraceJam(t, exe, img, len(eng)+1000, 60*time.Second, e.timing.Name == "NTSC")
+	t.Logf("VICE: %d writes, jam at %d (-1: none)", len(got), jam)
+	if d := diffTraces(eng, got); d != "" {
+		t.Error(d)
 	}
 }
