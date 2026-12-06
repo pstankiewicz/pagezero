@@ -75,6 +75,9 @@ type Diagnostic struct {
 	// that comes from a tool.
 	Key string
 	Arg string
+	// Where is the file the message is about when it lies outside the project
+	// (File is empty then); the UI puts it in front of the translated text.
+	Where string
 }
 
 // ArgSep separates the values in Arg of a message with several (see PackArgs).

@@ -67,14 +67,15 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 	// A diagnostic's file is the main source or an included one.
 	fileDiag := func(name string, line, col int, sev toolchain.Severity, msg, tool, key string, args []string) toolchain.Diagnostic {
 		rel, ok := p.Rel(filepath.FromSlash(name))
+		where := ""
 		if !ok {
 			rel = ""
 			if name != "" {
 				msg = name + ": " + msg
-				key, args = "", nil // the file name is part of the text
+				where = name // the UI words it again, in front of the translated text
 			}
 		}
-		return toolchain.Diagnostic{File: rel, Line: line, Col: col, Severity: sev, Message: msg, Tool: tool, Key: key, Arg: toolchain.PackArgs(args)}
+		return toolchain.Diagnostic{File: rel, Line: line, Col: col, Severity: sev, Message: msg, Tool: tool, Key: key, Arg: toolchain.PackArgs(args), Where: where}
 	}
 	for _, d := range sdiags {
 		res.Diagnostics = append(res.Diagnostics, fileDiag(d.File, d.Line, d.Col, sbasicSeverity(d.Severity), d.Message, tool, d.Key, d.Args))

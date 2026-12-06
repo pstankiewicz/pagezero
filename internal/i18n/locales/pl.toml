@@ -1776,3 +1776,6 @@ cmd_gfx_exportPointers = "Eksportuj wskaźniki duszków"
 gfx_pointers_prompt = "Bloki duszków pod adresem i plik na wskaźniki (.bin, .c, .h lub asembler):"
 gfx_pointers_usage = "Wpisz adres i nazwę pliku, na przykład: $2000 pointers.s"
 gfx_pointers_not_sprites = "Tylko zestaw duszków ma tablicę wskaźników."
+
+# A message about a file outside the project (internal/ui/panel.go).
+diag_in_file = "{{.File}}: {{.Text}}"

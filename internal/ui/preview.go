@@ -878,7 +878,7 @@ func (s *state) previewStatus() (string, color.NRGBA) {
 	}
 	l := p.out.Listing
 	if l.Errors > 0 {
-		return s.tr.TF("preview_diags", map[string]any{"N": len(l.Diags), "First": pvLine(l.Diags[0])}), errc
+		return s.tr.TF("preview_diags", map[string]any{"N": len(l.Diags), "First": pvLine(s.firstDiagText(l))}), errc
 	}
 	if len(l.Rows) == 0 {
 		return s.tr.T("preview_empty"), dim
@@ -943,6 +943,18 @@ func (s *state) compilerProblemText(err error) (string, bool) {
 		return "", false
 	}
 	return s.missingToolText(&preview.MissingTool{Tool: string(cp.Kind), Part: cp.Part, Hint: cp.Msg}), true
+}
+
+// firstDiagText is the first diagnostic of a listing, translated when
+// PageZero worded it itself.
+func (s *state) firstDiagText(l *preview.Listing) string {
+	if len(l.DiagKeys) > 0 && l.DiagKeys[0].Key != "" {
+		k := l.DiagKeys[0]
+		if txt, ok := s.diagMessage(k.Key, k.Args); ok {
+			return k.Loc + txt
+		}
+	}
+	return l.Diags[0]
 }
 
 // compilerErrText is the text of err, localized when it is a missing C
