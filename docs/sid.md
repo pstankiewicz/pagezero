@@ -133,6 +133,17 @@ interrupt train. The distance between two NMIs can be 126 cycles rather than
 123 only because an IRQ routine's instruction in flight (a 4 cycle PLA, for
 example) delays the boundary by up to three cycles.
 
+### CIA serial data register
+
+Register `$0C` of a CIA keeps what was written and gives it back (the shift
+register itself is not modelled). A tune can rely on that: "Artillery
+(credits)" and "The Tuneful Eight (tune 4)" of HVSC 85 write `$40` to `$DD0C` and
+end their digi interrupt with `JMP $DD0C`, so that the CPU executes an RTI out of
+the chip. With a register that read 0 the jump was a BRK that entered the tune's
+IRQ routine at every sample, and the music stood still (only `$D418` was written,
+with a constant value, which looked like a silent tune). Tests:
+`cia_sdr_test.go`.
+
 ### VIC-II bus timing (`vic.go`)
 
 The VIC holds the CPU as the real one does, from the description of the chip

@@ -27,6 +27,13 @@ type cia struct {
 	cyc uint64
 	tod tod
 
+	// sdr is the serial data register ($0C). The shift register is not
+	// modelled (no tune is known that uses the serial port as a port); the
+	// register keeps what was written and gives it back, which is what a
+	// 6526 in input mode does and what tunes rely on: a write of $40 makes
+	// $DD0C an RTI opcode that JMP $DD0C executes.
+	sdr byte
+
 	// delay is the number of cycles after a timer is started before it
 	// counts: the chip takes one cycle to start (checked against VICE).
 	delay uint64
@@ -312,6 +319,8 @@ func (c *cia) read(reg byte) byte {
 		return byte(c.tb >> 8)
 	case 0x08, 0x09, 0x0A, 0x0B:
 		return c.todRead(reg & 3)
+	case 0x0C:
+		return c.sdr
 	case 0x0D:
 		v := c.data & 0x1F
 		if v&c.mask != 0 {
@@ -356,6 +365,8 @@ func (c *cia) write(reg, v byte) {
 		}
 	case 0x08, 0x09, 0x0A, 0x0B:
 		c.todWrite(reg&3, v)
+	case 0x0C:
+		c.sdr = v
 	case 0x0D:
 		if v&0x80 != 0 {
 			c.mask |= v & 0x1F
