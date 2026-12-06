@@ -619,6 +619,8 @@ func TestVICEJam(t *testing.T) {
 		got = alignStart(eng, got)
 	}
 	t.Logf("VICE: %d writes, jam at %d (-1: none)", len(got), jam)
+	// Only the writes both have are compared: 0 means nothing was compared.
+	t.Logf("compared %d writes", min(len(eng), len(got)))
 	if os.Getenv("PZ_TRACE_LIST") != "" { // PZ_TRACE_LIST=first,count
 		var from, n int
 		fmt.Sscanf(os.Getenv("PZ_TRACE_LIST"), "%d,%d", &from, &n)
