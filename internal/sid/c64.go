@@ -146,10 +146,24 @@ func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 	return m
 }
 
-// reset clears RAM and the devices to the state after the power is on, and
-// installs the KERNAL stub. The SID chips stay mapped.
+// powerOnRAM is the RAM pattern VICE (x64sc) leaves at power-on: runs of four
+// $FF bytes and four $00 bytes, the first run ending at $0001. VICE adds a few
+// random single-bit flips on top; those are not modelled. Verified against a
+// real x64sc on untouched RAM at $4000, $6000 and $C000. The KERNAL RAMTAS
+// only clears $0000-$0101 and $0200-$03FF, so the rest stays as it is.
+var powerOnRAM = func() (r [0x10000]byte) {
+	for a := range r {
+		if (a+2)>>2&1 == 0 {
+			r[a] = 0xFF
+		}
+	}
+	return
+}()
+
+// reset sets RAM to the power-on pattern and the devices to the state after
+// the power is on, and installs the KERNAL stub. The SID chips stay mapped.
 func (m *c64) reset() {
-	m.ram = [0x10000]byte{}
+	m.ram = powerOnRAM
 	m.colorRAM = [0x400]byte{}
 	m.ddr, m.port = 0x2F, 0x37
 	m.cia[0].reset()
