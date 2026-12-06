@@ -214,6 +214,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_open")
 	case ide.CmdGfxExportPNG:
 		return s.tr.T("cmd_gfx_exportPNG")
+	case ide.CmdGfxExportPointers:
+		return s.tr.T("cmd_gfx_exportPointers")
 	case ide.CmdGfxNextTab:
 		return s.tr.T("cmd_gfx_nextTab")
 	case ide.CmdGfxCloseTab:

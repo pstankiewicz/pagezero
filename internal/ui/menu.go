@@ -14,6 +14,7 @@ import (
 
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
+	"pagezero/internal/ui/gfxed"
 )
 
 // The menu bar and the pop-up menus (the menus of the bar, and the context
@@ -103,6 +104,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
 	case ide.CmdGfxExportPNG:
 		return gfxTab
+	case ide.CmdGfxExportPointers:
+		return gfxTab && s.gfx.cur.ed.Kind == gfxed.KindSprites
 	case ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
@@ -230,7 +233,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
-			return cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG)
+			return cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG, ide.CmdGfxExportPointers)
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,

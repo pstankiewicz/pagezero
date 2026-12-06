@@ -2,6 +2,10 @@ package gfxed
 
 import "pagezero/internal/gfx"
 
+// RuleText is the text of a VIC-II rule an edit or export would break, in the
+// UI's language.
+func (e *Editor) RuleText(ce *gfx.ConstraintError) string { return e.ruleText(ce) }
+
 // ruleText is the text of a VIC-II rule the edit would break, in the UI's
 // language. Each ID is written out so the locale check can see it is used.
 func (e *Editor) ruleText(ce *gfx.ConstraintError) string {

@@ -1769,3 +1769,9 @@ cmd_stop_on_brk = "Zatrzymaj na BRK"
 cmd_stop_on_irq = "Zatrzymaj na IRQ"
 cmd_stop_on_nmi = "Zatrzymaj na NMI"
 dbg_prompt_raster = "Uruchom do linii rastra (0-511, dozwolone $hex):"
+
+# Sprite pointer table export.
+cmd_gfx_exportPointers = "Eksportuj wskaźniki duszków"
+gfx_pointers_prompt = "Bloki duszków pod adresem i plik na wskaźniki (.bin, .c, .h lub asembler):"
+gfx_pointers_usage = "Wpisz adres i nazwę pliku, na przykład: $2000 pointers.s"
+gfx_pointers_not_sprites = "Tylko zestaw duszków ma tablicę wskaźników."

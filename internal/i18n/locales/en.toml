@@ -1769,3 +1769,9 @@ cmd_stop_on_brk = "Stop on BRK"
 cmd_stop_on_irq = "Stop on IRQ"
 cmd_stop_on_nmi = "Stop on NMI"
 dbg_prompt_raster = "Run to raster line (0-511, $hex allowed):"
+
+# Sprite pointer table export.
+cmd_gfx_exportPointers = "Export Sprite Pointers"
+gfx_pointers_prompt = "Sprite blocks at address and file for the pointers (.bin, .c, .h or assembler):"
+gfx_pointers_usage = "Type an address and a file name, for example: $2000 pointers.s"
+gfx_pointers_not_sprites = "Only a sprite set has a pointer table."

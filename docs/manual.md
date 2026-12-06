@@ -929,6 +929,13 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
+- **Export sprite pointers** (`Tools > Export Sprite Pointers`, for a sprite
+  set): type the address where the sprite blocks will be stored (a multiple of
+  64, all in one 16 KB VIC bank) and a file, for example `$2000 pointers.s`.
+  The pointer of a sprite is its address inside the bank divided by 64. A
+  `.bin` file gets the raw bytes, `.c` and `.h` a C array, and any other name
+  assembler `.byte` lines. A block that is not aligned or crosses a bank is
+  refused.
 
 ## 15. Music and SID
 

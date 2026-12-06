@@ -92,7 +92,9 @@ const (
 	CmdGfxOpen        Command = "gfx.open"
 	CmdGfxNextTab     Command = "gfx.nextTab"
 	CmdGfxExportPNG   Command = "gfx.exportPNG"
-	CmdGfxCloseTab    Command = "gfx.closeTab"
+	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
+	CmdGfxExportPointers Command = "gfx.exportPointers"
+	CmdGfxCloseTab       Command = "gfx.closeTab"
 
 	// The File menu.
 	CmdFileNew        Command = "file.new"
@@ -211,7 +213,7 @@ var AllCommands = []Command{
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }
