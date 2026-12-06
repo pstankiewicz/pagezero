@@ -71,9 +71,10 @@ func TestVBIPlayCalledOncePerFrame(t *testing.T) {
 		}
 		frameStart := uint64(i+1) * palFrame
 		off := x.Cycle - frameStart
-		// IRQ entry, register saves, acknowledge, bank switch, JSR, INC, LDA, STA.
-		if off < 59 || off > 63 {
-			t.Errorf("write %d is %d cycles into its frame, want 59..63", i, off)
+		// IRQ entry, the KERNAL's entry (register saves, the BRK test, the
+		// jump through $0314), acknowledge, bank switch, JSR, INC, LDA, STA.
+		if off < 75 || off > 79 {
+			t.Errorf("write %d is %d cycles into its frame, want 75..79", i, off)
 		}
 		// The interrupt waits for the end of the idle loop's JMP, whose phase
 		// follows from the length of the handler, so the spacing varies by
@@ -159,10 +160,15 @@ func TestCIASpeedFollowsTheTunesTimer(t *testing.T) {
 	if len(w) < 18 {
 		t.Fatalf("%d plays", len(w))
 	}
+	// The interrupt is taken at the end of the idle loop's JMP, whose phase
+	// moves with the length of the handler: a period is exact on average.
 	for i := 2; i < len(w); i++ {
-		if d := w[i].Cycle - w[i-1].Cycle; d != palFrame {
+		if d := int(w[i].Cycle - w[i-1].Cycle); d < palFrame-2 || d > palFrame+2 {
 			t.Fatalf("play %d came %d cycles after the previous, want %d", i, d, palFrame)
 		}
+	}
+	if span := int(w[len(w)-1].Cycle - w[1].Cycle); span < (len(w)-2)*palFrame-2 || span > (len(w)-2)*palFrame+2 {
+		t.Errorf("%d periods took %d cycles, want %d", len(w)-2, span, (len(w)-2)*palFrame)
 	}
 }
 

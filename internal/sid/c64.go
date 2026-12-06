@@ -298,7 +298,8 @@ func (m *c64) Read(addr uint16) byte {
 			return m.readIO(addr)
 		}
 		if m.charVisible() {
-			return 0 // no character ROM here
+			// The user's character ROM (zeros without it).
+			return m.chargen[addr-0xD000]
 		}
 		return m.ram[addr]
 	default:

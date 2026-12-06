@@ -103,15 +103,20 @@ func engineTraceErr(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*En
 	return e, out, runErr
 }
 
+// underROM is code for the RAM under a ROM.
+type underROM struct {
+	addr uint16
+	data []byte
+}
+
 // viceImage is what goes into the RAM of VICE.
 type viceImage struct {
-	load      uint16
-	data      []byte
-	page      uint16 // the driver, which the CPU starts at
-	driver    []byte
-	irq       uint16 // the interrupt handler of the driver (0: no play routine)
-	irqKERNAL uint16 // the same for the KERNAL's interrupt entry (vector $0314)
-	kernal    []byte // its code
+	load    uint16
+	data    []byte
+	page    uint16 // the driver, which the CPU starts at
+	driver  []byte
+	vec0314 uint16     // the driver's interrupt handler, for $0314 (0: no play routine)
+	under   []underROM // the stub's code in the RAM under the KERNAL
 	// prg, when set (PZ_TRACE_AUTOSTART=1, a tune with a load address), makes
 	// VICE load it as a program and run it, the way a real machine starts an
 	// RSID tune that is a BASIC program with a SYS line; nothing of the driver
@@ -120,10 +125,8 @@ type viceImage struct {
 }
 
 // viceImageOf takes the image from a started engine. The driver is the one of
-// the engine; for the interrupt the KERNAL of VICE is in the way (the engine
-// jumps to the handler from the hardware vector), so a second handler is
-// added for the KERNAL's vector: it has no register pushes of its own and
-// leaves by the KERNAL's own exit at $EA81.
+// the engine, and its interrupt handler is reached through the KERNAL's
+// vector at $0314 in VICE as in the engine.
 func viceImageOf(e *Engine) viceImage {
 	t := e.tune
 	page, err := e.freePage()
@@ -136,22 +139,13 @@ func viceImageOf(e *Engine) viceImage {
 	}
 	img.driver = append([]byte(nil), e.m.ram[img.page:img.page+0x80]...)
 	if t.PlayAddr != 0 {
-		img.irq = uint16(e.m.ram[0xFFFE]) | uint16(e.m.ram[0xFFFF])<<8
-		var d driver
-		if t.SongSpeed(e.song) == SpeedCIA {
-			d.ldaAbs(0xDC0D)
-		} else {
-			d.lda(0x01)
-			d.sta(0xD019)
+		// The driver's handler is a KERNAL IRQ routine ($0314, left by the
+		// KERNAL's exit at $EA81). With the KERNAL banked out the engine's
+		// RAM under it has the stub's entry and exit, which VICE gets too.
+		img.vec0314 = uint16(e.m.ram[0x0314]) | uint16(e.m.ram[0x0315])<<8
+		for _, r := range [][2]uint16{{kernalIRQEntry, 19}, {kernalIRQExit, 6}, {kernalBRKVec, 3}, {0xFFFA, 6}} {
+			img.under = append(img.under, underROM{r[0], append([]byte(nil), e.m.ram[int(r[0]):int(r[0])+int(r[1])]...)})
 		}
-		d.emit(0xA5, 0x01, 0x48) // LDA $01 PHA
-		d.lda(iomap(t.PlayAddr, false))
-		d.emit(0x85, 0x01)
-		d.jsr(t.PlayAddr)
-		d.emit(0x68, 0x85, 0x01) // PLA STA $01
-		d.jmp(0xEA81)
-		img.irqKERNAL = 0x03C0 // the end of the cassette buffer
-		img.kernal = d.b
 	}
 	return img
 }
@@ -281,10 +275,11 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 		set(img.load, img.data)
 		set(img.page, img.driver)
 	}
-	if img.irq != 0 && len(img.prg) == 0 {
-		set(0xFFFE, []byte{byte(img.irq), byte(img.irq >> 8)})
-		set(img.irqKERNAL, img.kernal)
-		set(0x0314, []byte{byte(img.irqKERNAL), byte(img.irqKERNAL >> 8)})
+	if img.vec0314 != 0 && len(img.prg) == 0 {
+		for _, u := range img.under {
+			set(u.addr, u.data)
+		}
+		set(0x0314, []byte{byte(img.vec0314), byte(img.vec0314 >> 8)})
 	}
 	// PZ_TRACE_POKE="addr=value,..." (hex) sets bytes of the RAM of VICE before
 	// the start: to show that a difference comes from a byte the tune reads and

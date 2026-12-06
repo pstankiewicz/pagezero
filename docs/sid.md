@@ -56,17 +56,27 @@ driver does what a PSID host does, as ordinary code on the model:
    reprograms it);
 2. sets `$01` as libsidplayfp's `iomap` does for the init address, calls init
    with the song number minus 1 in A, enables interrupts and idles;
-3. the interrupt handler (the hardware IRQ vector points at it) acknowledges
-   the source, sets `$01` for the play address and calls play.
+3. the interrupt handler is a KERNAL IRQ routine: `$0314` points at it, as
+   libsidplayfp's and VICE's drivers set it before init. It acknowledges the
+   source, sets `$01` for the play address, calls play and leaves through the
+   KERNAL's exit at `$EA81`. A tune whose init points `$0314` at its own routine
+   plays through that routine and its play address is not called, as with
+   those drivers. (Until December 2026 the hardware vector went straight to the
+   handler; Blood_n_Guts, whose play address leads to such a routine that ends
+   with RTI, jammed. The KERNAL's entry makes every play start 16 cycles
+   later than then.)
 
-A tune with play address 0 and every RSID tune keep the KERNAL IRQ chain: the
-IRQ vector goes to a stub in the fake KERNAL that saves the registers and
-jumps through `$0314`, BRK through `$0316`; the NMI vector goes to SEI and a jump
-through `$0318` and saves nothing, as the real one (the default routine at
-`$FE47` saves the registers and acknowledges CIA 2).
+Every tune keeps the KERNAL IRQ chain: the IRQ vector goes to a stub in the
+fake KERNAL that saves the registers and jumps through `$0314`, BRK through
+`$0316`; the NMI vector goes to SEI and a jump through `$0318` and saves
+nothing, as the real one (the default routine at `$FE47` saves the registers
+and acknowledges CIA 2). The stub is in the RAM under the KERNAL too, so the
+chain works with the KERNAL banked out.
 There is no ROM data: the stub is a few bytes of code made in
 `installKernal` (`c64.go`), the rest of the KERNAL area reads as RTS, the BASIC
-area reads as RAM and the character ROM as zeros.
+area reads as RAM and the character ROM is the user's image from VICE when the
+ROMs were found (`ROMs.Chargen`), zeros otherwise. (It read zeros always until
+Blood_n_Guts read `$DC0D` with CHAREN low and got 0 where VICE gives `$99`.)
 
 The C64 model (`c64.go`, `cia.go`) has the processor port banking, 64 KiB of
 RAM and colour RAM, CIA 1 and 2 (timers A and B, the interrupt control
@@ -967,10 +977,17 @@ the check on a copy of the collection (both skip without the variable).
     89 writes, through a `BRK` at `$BE71` (the power-on RAM above its data). It
     did not jam with a zero page of zeros; with the booted zero page it takes
     another path. VICE does not jam in the same time (1089 writes), but VICE
-    and the model differ from write 44 with either zero page (a pulse width
-    read from a table that the tune's player builds; the PSID start in VICE is
-    not synced, and the tune's data runs to `$B808`, under the BASIC ROM). Not
-    understood; not a known tune bug.
+    and the model differ from write 44 with either zero page. Resolved after
+    the run, with the synced PSID start: the differences were the model's
+    (the raster interrupt of line 0, the idle skip's interrupt poll, the
+    processor port, the character ROM reads, the compare in every cycle); with
+    those fixed, VICE on the engine's machine jammed exactly as the model, at
+    `$3531` after 149 writes, while VICE's own player (`vsid`) plays the tune.
+    The cause was the driver: the tune's init points `$0314` at its own IRQ
+    routine, and its play address leads into that routine, which ends with
+    RTI; called with JSR it returned into the driver's code. With the handler
+    on `$0314` (above, "Engine") the model and VICE agree for all 6886 writes
+    of 1500 frames, in values and cycles.
   - The 7 tunes that VICE jams on at `$0008` play on (as in the third run).
 - NTSC tunes with sprite DMA: of the 3097 NTSC tunes, one enables sprites in
   its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with

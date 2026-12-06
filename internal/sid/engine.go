@@ -410,8 +410,9 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 	d.jmp(idle)
 
 	if t.PlayAddr != 0 {
+		// The handler is the KERNAL's IRQ routine ($0314): the entry at
+		// $FF48 has saved the registers, the exit at $EA81 restores them.
 		irq = page + uint16(len(d.b))
-		d.emit(0x48, 0x8A, 0x48, 0x98, 0x48) // PHA TXA PHA TYA PHA
 		if t.SongSpeed(song) == SpeedCIA {
 			d.ldaAbs(0xDC0D) // acknowledge CIA 1
 		} else {
@@ -422,8 +423,8 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 		d.lda(iomap(t.PlayAddr, false))
 		d.emit(0x85, 0x01) // STA $01
 		d.jsr(t.PlayAddr)
-		d.emit(0x68, 0x85, 0x01)                   // PLA STA $01
-		d.emit(0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40) // PLA TAY PLA TAX PLA RTI
+		d.emit(0x68, 0x85, 0x01) // PLA STA $01
+		d.jmp(kernalIRQExit)
 	}
 	copy(e.m.ram[page:], d.b)
 	return idle, irq
@@ -544,10 +545,12 @@ func (e *Engine) Start(song int) error {
 	idle, irq := e.buildDriver(page, song)
 	e.idle = idle
 	if irq != 0 {
-		// The hardware IRQ vector goes straight to the play handler, in the
-		// RAM under the ROM and in the ROM stub.
-		m.ram[0xFFFE], m.ram[0xFFFF] = byte(irq), byte(irq>>8)
-		m.kernal[0x1FFE], m.kernal[0x1FFF] = byte(irq), byte(irq>>8)
+		// The play handler is reached through the KERNAL's IRQ vector at
+		// $0314, as libsidplayfp's and VICE's PSID drivers do: a tune whose
+		// init points it at its own routine plays through that routine
+		// (Blood_n_Guts: its play address leads to such a routine, which
+		// leaves with RTI, and jammed when the driver called it).
+		m.ram[0x0314], m.ram[0x0315] = byte(irq), byte(irq>>8)
 	}
 	if m.hasROM {
 		// The CPU goes on from the boot: only the driver is new.
