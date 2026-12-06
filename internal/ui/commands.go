@@ -109,6 +109,9 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.sess.Last = root
 		s.recordRecent(root, true)
 	}
+	if rs != nil {
+		s.ctl.Breakpoints.Restore(rs.Breakpoints)
+	}
 	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
 	if ws.Err != nil {
 		s.status = s.tr.TF("error_project", map[string]any{"Dir": ws.Root})

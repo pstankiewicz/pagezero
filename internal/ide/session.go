@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -19,6 +20,9 @@ const (
 	maxSessionTabs     = 64
 	maxSessionFolds    = 2000 // per tab
 	maxSessionExpanded = 1000
+	maxSessionBreaks   = 2000 // breakpoints per workspace
+	maxBreakText       = 1000 // bytes of a condition or a log message
+	maxBreakIgnore     = 1 << 24
 	maxWorkspaces      = 24
 	MaxRecent          = 12
 
@@ -99,6 +103,47 @@ type WorkspaceState struct {
 	// Expanded lists the open folders of the explorer, as slash paths
 	// relative to the workspace root.
 	Expanded []string `json:"expanded,omitempty"`
+	// Breakpoints are the breakpoints of the project, with their conditions,
+	// ignore counts and log messages.
+	Breakpoints []BreakpointState `json:"breakpoints,omitempty"`
+}
+
+// BreakpointState is one saved breakpoint: what the user set, not what the
+// last build or the debugger said about it.
+type BreakpointState struct {
+	File      string `json:"file"` // project-relative, slash separated
+	Line      int    `json:"line"` // 1-based
+	Condition string `json:"condition,omitempty"`
+	Ignore    int    `json:"ignore,omitempty"`
+	Log       string `json:"log,omitempty"`
+	Disabled  bool   `json:"disabled,omitempty"`
+}
+
+// cleanBreakpoints keeps the valid saved breakpoints: a relative path that
+// stays inside the project, a positive line, texts of a sane length, and at
+// most maxSessionBreaks of them.
+func cleanBreakpoints(in []BreakpointState) []BreakpointState {
+	var out []BreakpointState
+	for _, b := range in {
+		f := strings.ReplaceAll(b.File, `\`, "/")
+		if len(out) >= maxSessionBreaks || f == "" || b.Line < 1 || len(f) > 4096 ||
+			strings.HasPrefix(f, "/") || filepath.IsAbs(f) || (len(f) > 1 && f[1] == ':') {
+			continue
+		}
+		escapes := false
+		for _, el := range strings.Split(f, "/") {
+			if el == ".." {
+				escapes = true
+			}
+		}
+		if escapes || len(b.Condition) > maxBreakText || len(b.Log) > maxBreakText {
+			continue
+		}
+		b.File = f
+		b.Ignore = min(max(b.Ignore, 0), maxBreakIgnore)
+		out = append(out, b)
+	}
+	return out
 }
 
 // SavedSession is the whole file.
@@ -310,6 +355,7 @@ func (w *WorkspaceState) validate() {
 	}
 	sort.Strings(ex)
 	w.Expanded = ex
+	w.Breakpoints = cleanBreakpoints(w.Breakpoints)
 }
 
 // SaveSession writes the session atomically: a temporary file in the same

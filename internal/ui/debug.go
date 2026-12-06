@@ -117,6 +117,9 @@ func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) {
 func (s *state) refreshMarks() {
 	seq := s.ctl.Breakpoints.Seq()
 	rel := s.relPath(s.cur)
+	if seq != s.markSeq && s.wsLoaded {
+		s.touch() // the breakpoints are part of the session
+	}
 	if rel != s.markFile || seq != s.markSeq {
 		s.markFile, s.markSeq = rel, seq
 		s.marks = s.ctl.Breakpoints.InFile(rel, s.marks)

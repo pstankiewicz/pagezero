@@ -138,6 +138,38 @@ func (s *Breakpoints) UpdateID(id int, f func(*Breakpoint)) bool {
 	return false
 }
 
+// Export returns what the user set, to be saved in the session.
+func (s *Breakpoints) Export() []BreakpointState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []BreakpointState
+	for _, b := range s.items {
+		out = append(out, BreakpointState{File: b.File, Line: b.Line, Condition: b.Condition,
+			Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled})
+	}
+	return out
+}
+
+// Restore replaces all breakpoints with saved ones (nil clears them). They
+// are not resolved: the next build does that.
+func (s *Breakpoints) Restore(saved []BreakpointState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.items = nil
+	s.seq++
+	for _, st := range saved {
+		file := norm(st.File)
+		if st.Line < 1 || s.find(file, st.Line) >= 0 {
+			continue
+		}
+		s.next++
+		b := &Breakpoint{ID: s.next, File: file, Line: st.Line, Condition: st.Condition,
+			Ignore: st.Ignore, Log: st.Log, Disabled: st.Disabled}
+		b.Resolved = s.lines == nil || len(s.lines.AddrsOf(file, st.Line)) > 0
+		s.insert(b)
+	}
+}
+
 // Remove deletes the breakpoint on a line.
 func (s *Breakpoints) Remove(file string, line int) {
 	file = norm(file)

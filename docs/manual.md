@@ -790,8 +790,9 @@ stops at your breakpoints; F5 continues a stopped program. Ctrl+F5 runs without
 the debugger. Shift+F5 stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
-**Breakpoints** (F9 or a click in the gutter). They live in memory only; they
-are not saved when you close PageZero. The Breakpoints tab of the debug dock
+**Breakpoints** (F9 or a click in the gutter). They are saved with the
+project in the session (conditions, ignore counts and log messages too) and
+come back when you open the project again. The Breakpoints tab of the debug dock
 lists them and lets you give each:
 
 - a condition in VICE monitor syntax (`A == 5`, registers `A X Y PC SP`),
@@ -1297,7 +1298,6 @@ These items of the design are not implemented in this version:
   design's tool list, and the 6502 performance lint.
 - Disk images: writing to a 1581 partition, REL files, and decoding turbo tape
   formats (they show as unknown blocks); tapes are read only.
-- Saved breakpoints (they are kept only while PageZero runs).
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
   the window.
 - Other machines than the C64 (C128, VIC-20, Plus/4).
