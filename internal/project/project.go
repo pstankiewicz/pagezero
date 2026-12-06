@@ -187,6 +187,18 @@ type Target struct {
 	// target whose compiler is "mospeed"; only those of
 	// toolchain.MoSpeedOption are accepted.
 	MoSpeedOptions []string `toml:"mospeed_options"`
+	// Pack names the packer that packs the PRG after the build: "exomizer"
+	// or the ID of a packer of the user's settings ([packers.<id>]). Only
+	// the name is here; the program and its command line are never in a
+	// project file. Disk and cartridge targets cannot be packed (pack their
+	// programs instead).
+	Pack string `toml:"pack"`
+	// PackStart is the address the packed program starts at (exomizer sfx);
+	// 0 means it is not given: exomizer follows the SYS line of the program.
+	PackStart int `toml:"pack_start"`
+	// PackOptions are exomizer options; only those of
+	// toolchain.ExomizerOption are accepted, and only with pack = "exomizer".
+	PackOptions []string `toml:"pack_options"`
 	// The next five apply to disk targets (language "disk").
 	DiskName string        `toml:"disk_name"` // default: the target name
 	DiskID   string        `toml:"disk_id"`   // default "01"
@@ -615,6 +627,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				add(fmt.Sprintf("%s.mospeed_options[%d]", field, j), "prj_mospeed_option", fmt.Sprintf("%q", a), "MOSpeed option %q is not allowed in a project file", a)
 			}
 		}
+		checkPack(t, field, add)
 		for j, a := range t.Prog8Args {
 			if !toolchain.Prog8SafeFlag(a) {
 				add(fmt.Sprintf("%s.prog8_args[%d]", field, j), "prj_prog8_arg", fmt.Sprintf("%q", a), "prog8c option %q is not allowed in a project file", a)

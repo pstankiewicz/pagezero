@@ -250,7 +250,21 @@ func (s *state) describe(st ide.Status) string {
 			}
 			return s.tr.TF("status_build_crt", data)
 		}
-		if st.Warnings > 0 {
+		if r.PackedFrom > 0 {
+			data["From"], data["To"] = r.PackedFrom, r.PackedTo
+			data["Percent"] = packPercent(r.PackedFrom, r.PackedTo)
+			switch {
+			case r.Skipped:
+				return s.tr.TF("status_build_uptodate_packed", data)
+			case st.Warnings > 0:
+				return s.tr.TF("status_build_packed_warnings", data)
+			}
+			return s.tr.TF("status_build_packed", data)
+		}
+		switch {
+		case r.Skipped:
+			return s.tr.TF("status_build_uptodate", data)
+		case st.Warnings > 0:
 			return s.tr.TF("status_build_ok_warnings", data)
 		}
 		return s.tr.TF("status_build_ok", data)
@@ -315,6 +329,15 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_no_dialect", data)
 	}
 	return ""
+}
+
+// packPercent is the size after packing as a share of the size before, rounded
+// to a whole percent ("62" for 1000 packed to 620 bytes).
+func packPercent(from, to int) int {
+	if from <= 0 {
+		return 0
+	}
+	return (to*100 + from/2) / from
 }
 
 // ultimateErr is the reason an Ultimate call failed, in the UI's language

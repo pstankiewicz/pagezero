@@ -74,6 +74,10 @@ type Tools struct {
 	// means "sidreloc" in PATH. It runs only when the user asks for a
 	// relocation.
 	Sidreloc string `toml:"sidreloc"`
+	// Exomizer is the exomizer program that packs a PRG (a target with
+	// pack = "exomizer"); empty means "exomizer" in PATH. Other packers are
+	// set up in Settings.Packers.
+	Exomizer string `toml:"exomizer"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -247,11 +251,15 @@ type Settings struct {
 	// Trackers maps a tracker ID (see TrackerIDs) to its programs. They are
 	// started only when the user asks; a project names a tracker by ID only.
 	Trackers map[string]Tracker `toml:"trackers"`
+	// Packers maps a packer ID to a packer other than exomizer (see Packer).
+	// A project names a packer by ID only (pack = "myid"); the program and
+	// its arguments are here, never in the project.
+	Packers map[string]Packer `toml:"packers"`
 }
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -314,6 +322,9 @@ func Parse(data []byte) (Settings, []string, error) {
 	if s.Trackers == nil {
 		s.Trackers = map[string]Tracker{}
 	}
+	if s.Packers == nil {
+		s.Packers = map[string]Packer{}
+	}
 	if err := s.Validate(); err != nil {
 		return Default(), unknown, err
 	}
@@ -364,6 +375,9 @@ func (s Settings) Validate() error {
 	if err := s.validateTrackers(); err != nil {
 		return err
 	}
+	if err := s.validatePackers(); err != nil {
+		return err
+	}
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
 		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
@@ -371,7 +385,7 @@ func (s Settings) Validate() error {
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
-		"tools.sidreloc": s.Tools.Sidreloc,
+		"tools.sidreloc": s.Tools.Sidreloc, "tools.exomizer": s.Tools.Exomizer,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

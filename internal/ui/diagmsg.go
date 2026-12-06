@@ -55,6 +55,8 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bas_keyword_name", data), true
 	case "bas_capitals":
 		return s.tr.TF("bas_capitals", data), true
+	case "bld_pack_bigger":
+		return s.tr.TF("bld_pack_bigger", data), true
 	case "bas_dialect_word":
 		return s.tr.TF("bas_dialect_word", data), true
 	case "bas_no_number":

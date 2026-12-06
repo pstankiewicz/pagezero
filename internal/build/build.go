@@ -108,6 +108,15 @@ type Result struct {
 	Output      string // absolute path of the PRG; set when OK
 	LoadAddress uint16
 	Size        int // bytes of the PRG file (of the image for a disk target)
+	// PackTool is the packer that packed the PRG ("" when none ran);
+	// PackedFrom and PackedTo are the sizes of the PRG before and after
+	// (Size equals PackedTo).
+	PackTool   string
+	PackedFrom int
+	PackedTo   int
+	// Skipped says the target was up to date: nothing was run and the files
+	// of the earlier build were reused (see Options.Incremental).
+	Skipped bool
 	// Files and BlocksFree describe a disk target's image.
 	Files      int
 	BlocksFree int
@@ -281,6 +290,11 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	}
 
 	finishOutput(res, output)
+	if res.OK && t.Pack != "" {
+		if err := packStep(ctx, p, t, lang, output, opts, res); err != nil {
+			return nil, err
+		}
+	}
 	if res.OK && lang == project.LangProg8 {
 		res.Debug = prog8DebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
 	} else if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {

@@ -39,6 +39,8 @@ func writeFake(path string, data []byte) {
 
 func runFakeC(mode string, args []string) int {
 	switch mode {
+	case "pack":
+		return runFakePack(args)
 	case "cc65":
 		// cc65 on one C file: the messages name the file as given, and a header.
 		var out string
