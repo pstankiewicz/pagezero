@@ -467,7 +467,7 @@ preset = "vscode"
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
 # edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
-# edit.findWord, edit.findRegex, edit.findInSelection, edit.findInFiles,
+# edit.findWord, edit.findRegex, edit.findInSelection, edit.findPreserveCase, edit.findInFiles,
 # edit.replaceInFiles, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap
 `

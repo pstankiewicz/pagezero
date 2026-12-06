@@ -60,6 +60,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_findRegex")
 	case ide.CmdEditFindInSelection:
 		return s.tr.T("cmd_edit_findInSelection")
+	case ide.CmdEditFindPreserveCase:
+		return s.tr.T("cmd_edit_findPreserveCase")
 	case ide.CmdEditFindInFiles:
 		return s.tr.T("cmd_edit_findInFiles")
 	case ide.CmdEditReplaceInFiles:

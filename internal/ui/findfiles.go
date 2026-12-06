@@ -58,6 +58,12 @@ func (s *state) startFiles() {
 	f := &b.ff
 	s.findChanged()
 	s.stopFiles()
+	globs, err := search.ParseGlobs(b.glob.Text())
+	b.globBad = err != nil
+	if err != nil {
+		b.errMsg = s.tr.TF("findfiles_bad_glob", map[string]any{"Max": search.MaxGlobSpec})
+		return
+	}
 	root := s.exp.rootPath()
 	if b.m == nil || root == "" {
 		return
@@ -68,7 +74,7 @@ func (s *state) startFiles() {
 	}
 	f.root, f.m, f.rtext = root, b.m, b.rtext
 	f.files, f.st, f.rows, f.sel, f.top, f.seq = nil, search.Stats{}, nil, 0, 0, -1
-	f.run = search.Start(b.m, search.FilesOptions{Root: root, Skip: s.exp.dimDirs, Template: tpl}, s.wake)
+	f.run = search.Start(b.m, search.FilesOptions{Root: root, Skip: s.exp.dimDirs, Template: tpl, Globs: globs}, s.wake)
 }
 
 func (s *state) stopFiles() {

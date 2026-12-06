@@ -224,7 +224,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && !isFindCommand(c) {
 			continue
 		}
 		// A key runs the handler even when the menu would grey the item out:

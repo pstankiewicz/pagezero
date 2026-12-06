@@ -64,9 +64,12 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   (Go RE2, linear time), in selection, match count ("3 of 17"), highlight of
   all matches on screen and in the minimap, next and previous (Enter, F3),
   select all matches as carets, replace and replace all (one undo step) with
-  `$1` groups.
-- Find in files (Mod+Shift+F) with a results list grouped by file, and replace
-  in files with a preview and a confirmation. It stays inside the project
+  `$1` groups, preserve-case replace, and whole word checked with Unicode
+  letters for plain text and regular expressions alike. The find keys work from
+  the find bar and the results list and close open popups first.
+- Find in files (Mod+Shift+F) with a results list grouped by file, a file name
+  filter (`*.asm, !build/**`), and replace in files with a preview and a
+  confirmation. It stays inside the project
   folder, skips binary and large files and links, and keeps CRLF.
 
 **Earlier work now in this release**

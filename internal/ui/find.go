@@ -39,6 +39,8 @@ type findBar struct {
 	inSel bool
 
 	find, rep widget.Editor
+	glob      widget.Editor // the file name filter of find in files
+	preserve  bool          // replacements keep the case of what they replace
 	inited    bool
 	opts      search.Options
 	focusFind bool
@@ -54,9 +56,10 @@ type findBar struct {
 	ed     *view.Editor
 	note   string // "search wrapped", "3 replaced"
 
-	cnt  findCount
-	ff   filesState
-	list hit // the keyboard focus tag of the results list
+	globBad bool // the file filter cannot be used
+	cnt     findCount
+	ff      filesState
+	list    hit // the keyboard focus tag of the results list
 }
 
 // findCount is the count of matches, computed off the UI goroutine.
@@ -85,6 +88,7 @@ func (b *findBar) init() {
 	b.inited = true
 	b.find.SingleLine, b.find.Submit = true, true
 	b.rep.SingleLine, b.rep.Submit = true, true
+	b.glob.SingleLine, b.glob.Submit = true, true
 	for i := range b.hits {
 		b.hits[i] = new(hit)
 	}
@@ -99,6 +103,30 @@ func (s *state) findEditor() *view.Editor {
 	return nil
 }
 
+// closePopups closes what is open on top of the editor without being modal: the
+// palette, menus, the completion list and the hover. A find command pressed
+// while one of them is open works at once.
+func (s *state) closePopups() (hadPalette bool) {
+	s.closeMenus()
+	hadPalette, s.pal.open = s.pal.open, false
+	if ed := s.findEditor(); ed != nil {
+		ed.CloseCompletion()
+		ed.HideHover()
+	}
+	return hadPalette
+}
+
+// isFindCommand tells the commands that work from the find bar, the results
+// list and the palette alike.
+func isFindCommand(c ide.Command) bool {
+	switch c {
+	case ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
+		ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
+		return true
+	}
+	return false
+}
+
 // openFind shows the bar; replace adds the replace row, files searches the
 // project. It starts from the selection or the word under the caret.
 func (s *state) openFind(replace, files bool) {
@@ -108,6 +136,7 @@ func (s *state) openFind(replace, files bool) {
 	if ed == nil && !files {
 		return
 	}
+	s.closePopups()
 	if files && s.exp.rootPath() == "" {
 		s.status = s.tr.T("findfiles_no_root")
 		return
@@ -185,7 +214,7 @@ func (s *state) findChanged() {
 		b.errMsg = s.tr.TF("find_bad_pattern", map[string]any{"Err": errText(err)})
 	}
 	if b.m != nil {
-		t, err := b.m.Template(b.rtext)
+		t, err := b.m.Template(b.rtext, b.preserve)
 		if err != nil {
 			b.errMsg = s.tr.TF("find_bad_replacement", map[string]any{"Max": search.MaxReplacement})
 		} else {
@@ -235,6 +264,9 @@ func (s *state) findStep(next bool) {
 	ed := s.findEditor()
 	if ed == nil {
 		return
+	}
+	if s.closePopups() {
+		s.focus = true
 	}
 	if b.files {
 		s.filesStep(next)
@@ -331,6 +363,16 @@ func (s *state) toggleOpt(which int) {
 		s.findChanged()
 	} else {
 		b.m = nil
+	}
+}
+
+// togglePreserve switches replacing with the case of the old text.
+func (s *state) togglePreserve() {
+	b := &s.fb
+	b.init()
+	b.preserve = !b.preserve
+	if b.open {
+		s.findChanged()
 	}
 }
 
@@ -494,9 +536,12 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	b := &s.fb
 	b.init()
 	rowH := gtx.Dp(findRowDp)
-	rows := 1
+	rows, replRow := 1, 1
+	if b.files {
+		rows, replRow = 2, 2 // the file filter is the second row
+	}
 	if b.repl {
-		rows = 2
+		rows++
 	}
 	h := rows * rowH
 	if b.files {
@@ -556,7 +601,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	changed := false
-	for _, ed := range []*widget.Editor{&b.find, &b.rep} {
+	for _, ed := range []*widget.Editor{&b.find, &b.rep, &b.glob} {
 		for {
 			ev, ok := ed.Update(gtx)
 			if !ok {
@@ -564,7 +609,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			}
 			switch ev.(type) {
 			case widget.ChangeEvent:
-				changed = true
+				changed = ed != &b.glob
 			case widget.SubmitEvent:
 				switch {
 				case ed == &b.rep && !b.files:
@@ -660,8 +705,12 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		}
 	}
 
+	if b.files {
+		y1 := rowH + gtx.Dp(3)
+		s.barInput(gtx, &b.glob, image.Rect(pad, y1, pad+inW, y1+btnH), s.tr.T("findfiles_glob_hint"), b.globBad)
+	}
 	if b.repl {
-		y2 := rowH + gtx.Dp(3)
+		y2 := replRow*rowH + gtx.Dp(3)
 		rx := pad
 		rin := image.Rect(rx, y2, rx+inW, y2+btnH)
 		s.barInput(gtx, &b.rep, rin, s.tr.T("find_replace_hint"), false)
@@ -671,6 +720,12 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			r := image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
 			if s.barButton(gtx, b.hits[8], r, lbl, false, s.filesCanReplace()) {
 				s.askReplaceInFiles()
+			}
+			rx = r.Max.X + gap
+			lbl = s.tr.T("find_opt_preserve")
+			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
+			if s.barButton(gtx, b.hits[10], r, lbl, b.preserve, true) {
+				s.togglePreserve()
 			}
 		} else {
 			lbl := s.tr.T("find_btn_replace")
@@ -683,6 +738,12 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
 			if s.barButton(gtx, b.hits[9], r, lbl, false, b.tpl != nil) {
 				s.findReplaceAll()
+			}
+			rx = r.Max.X + gap
+			lbl = s.tr.T("find_opt_preserve")
+			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
+			if s.barButton(gtx, b.hits[10], r, lbl, b.preserve, true) {
+				s.togglePreserve()
 			}
 		}
 	}
@@ -709,6 +770,7 @@ func (s *state) registerFindCommands() {
 	d.On(ide.CmdEditFindWord, func() { s.toggleOpt(1) })
 	d.On(ide.CmdEditFindRegex, func() { s.toggleOpt(2) })
 	d.On(ide.CmdEditFindInSelection, s.toggleInSelection)
+	d.On(ide.CmdEditFindPreserveCase, s.togglePreserve)
 	d.On(ide.CmdEditFindInFiles, func() { s.openFind(false, true) })
 	d.On(ide.CmdEditReplaceInFiles, func() { s.openFind(true, true) })
 }

@@ -696,24 +696,43 @@ are more than 10000). All matches on screen are highlighted, and the minimap
   runs in linear time, so no pattern can hang the editor. `^` and `$` match at
   every line. In regular expression mode the replacement may use `$1`, `${1}`
   and `${name}` for groups, `$$` for a dollar sign and `\n`, `\t` and `\\`.
-  In plain mode the replacement is literal. Whole word mode with a regular
-  expression uses RE2's `\b`, which knows ASCII word characters only; with
-  plain text it understands any letters. The pattern is limited to 1000 bytes.
+  In plain mode the replacement is literal. Whole word mode checks the ends
+  of every match by hand, for plain text and regular expressions alike, with
+  Unicode letters and digits (so `żółć` is a word): where a match begins or ends
+  with a letter, digit or `_`, the next character outside it must not be one.
+  A match that begins or ends with a symbol (`$d020`) needs no boundary there.
+  If the first alternative of `foo|foobar` is refused as part of a longer word,
+  the longest match at that place is tried. A search that keeps refusing
+  matches (`a+` over a very long run of letters) stops after reading the text
+  16 times over. The pattern is limited to 1000 bytes.
 - **Replace:** Mod+H (Cmd+Alt+F on a Mac) adds the replace row. Enter in the
   replace field, or `Replace`, replaces the selected match and selects the next
   one (the first press only selects). `Replace All` replaces every match as one
-  undo step.
+  undo step. `Keep case` (`Edit > Replace: Preserve Case`) makes the
+  replacement follow what it replaces: `Color` becomes `Colour`, `COLOR`
+  becomes `COLOUR`, `color` becomes `colour`; a mixed form such as `cOLor`
+  takes the replacement as typed.
 - **In selection:** with several lines selected when you open the bar, the
   search stays inside that part (the part follows your edits). The `In
   selection` button turns it on or off.
 - **Carets:** `All` or Alt+Enter in the bar (`Selection > Select All Matches`)
   puts a caret on every match, so you can type over all of them.
-- Esc closes the bar and removes the highlight.
+- Esc closes the bar and removes the highlight. The find keys (Mod+F, Mod+H,
+  F3, Shift+F3, Mod+Shift+F) work wherever the keyboard is, also in the find
+  fields and in the results list, and they first close a menu, the command
+  palette, a completion list or a hover that is open.
 
 **Find in files.** Mod+Shift+F (`Edit > Find in Files`) opens the bar in files
 mode: type a pattern, press Enter, and the matches of the project folder are
 listed by file below it. Click a match, or move with Up and Down (press Down in
-the field) and Enter, to open the file at it. The same options apply. The search
+the field) and Enter, to open the file at it. The same options apply. A second
+field filters file names: patterns separated by commas or semicolons,
+`*.asm, *.inc` to search only those, `!build/**` or `!**/old` to leave places
+out. `*` is any characters except `/`, `**` any characters including `/`, `?`
+one character. A pattern without a slash is matched against the name at any
+depth (`*.asm`), one with a slash against the path from the project folder
+(`src/**/*.asm`); `\` is accepted for `/`, so Windows spellings work. Names are
+compared without regard to case where the file system does. The search
 runs in the background and the list is cut at 5000 matches. It skips `.git`
 and other version-control folders, `node_modules`, the build output folder,
 symbolic links (so nothing outside the project is read), binary files, and
@@ -1272,8 +1291,7 @@ These items of the design are not implemented in this version:
 
 - A settings dialog (edit `settings.toml`), and picking the language from the
   settings (use `-lang`).
-- Vim mode and the command-line `:` commands. Find and replace has no file name
-  filter for find in files and no preserve-case replace.
+- Vim mode and the command-line `:` commands.
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.

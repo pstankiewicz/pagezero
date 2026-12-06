@@ -273,3 +273,135 @@ func TestReplaceInFilesWithConfirmation(t *testing.T) {
 	}
 	h.s.stopFiles()
 }
+
+// ---- keys from inside the bar, popups, the filter, preserve case ----
+
+func TestFindKeysWorkFromTheBarAndTheResults(t *testing.T) {
+	h := findHarness(t, map[string]string{"irq.asm": "jmp start\n"})
+	h.s.ed.SetCaret(1)
+	h.pressCmd(ide.CmdEditFind)
+	b := &h.s.fb
+	// Focus is in the find field: F3 still steps.
+	h.pressCmd(ide.CmdEditFindNext)
+	h.waitFor("2 of 3", func() bool { return h.s.countText() == "2 of 3" })
+	h.pressCmd(ide.CmdEditFindPrev)
+	h.waitFor("1 of 3", func() bool { return h.s.countText() == "1 of 3" })
+	// Find in files from the find field, then keys from the results list.
+	h.pressCmd(ide.CmdEditFindInFiles)
+	if !b.files {
+		t.Fatal("Find in Files from the find field did not switch modes")
+	}
+	h.press(key.NameReturn, 0)
+	h.waitFor("the search", func() bool { return b.ff.run != nil && b.ff.st.Done })
+	h.press(key.NameDownArrow, 0) // the field hands the keyboard to the list
+	row := b.ff.sel
+	h.pressCmd(ide.CmdEditFindNext)
+	if b.ff.sel == row {
+		t.Fatal("F3 did not step in the results")
+	}
+	h.pressCmd(ide.CmdEditFind) // back to the file mode, field focused
+	if b.files || !b.open {
+		t.Fatalf("Find from the results: files=%v open=%v", b.files, b.open)
+	}
+}
+
+func TestFindClosesPopupsFirst(t *testing.T) {
+	h := findHarness(t, nil)
+	h.s.openPalette(false)
+	h.frame()
+	if !h.s.pal.open {
+		t.Fatal("the palette did not open")
+	}
+	h.pressCmd(ide.CmdEditFind)
+	if h.s.pal.open || !h.s.fb.open {
+		t.Fatalf("palette open=%v, bar open=%v", h.s.pal.open, h.s.fb.open)
+	}
+	h.press(key.NameEscape, 0)
+	// A menu.
+	h.s.openTopMenu(1, false)
+	h.frame()
+	if !h.s.menu.active() {
+		t.Fatal("the menu did not open")
+	}
+	h.pressCmd(ide.CmdEditFind)
+	if h.s.menu.active() {
+		t.Fatal("the menu stayed open")
+	}
+	// The hover and F3 with the palette open.
+	h.s.ed.ShowHoverText("tip", 0, 3)
+	h.s.openPalette(false)
+	h.frame()
+	h.pressCmd(ide.CmdEditFindNext)
+	if h.s.pal.open || h.s.ed.HoverShown() {
+		t.Fatalf("palette %v hover %v after F3", h.s.pal.open, h.s.ed.HoverShown())
+	}
+}
+
+func TestFindInFilesFilter(t *testing.T) {
+	h := findHarness(t, map[string]string{
+		"irq.inc":     "jmp start\n",
+		"build/b.asm": "jmp start\n",
+		"lib/u.asm":   "jmp start\n",
+	})
+	h.s.openFind(false, true)
+	h.frame()
+	h.frame()
+	b := &h.s.fb
+	b.find.SetText("start")
+	run := func(filter string) string {
+		b.glob.SetText(filter)
+		h.s.startFiles()
+		h.waitFor("the search", func() bool { return b.ff.run != nil && b.ff.st.Done })
+		var out []string
+		for _, f := range b.ff.files {
+			out = append(out, f.Rel)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := run("*.inc"); got != "irq.inc" {
+		t.Errorf("include: %q", got)
+	}
+	if got := run("*.asm, !build/**"); got != "lib/u.asm main.asm" {
+		t.Errorf("exclude: %q", got)
+	}
+	if got := run(`!lib\**`); got != "irq.inc main.asm" {
+		t.Errorf("windows separators: %q", got)
+	}
+	b.glob.SetText(strings.Repeat("a,", 300))
+	h.s.startFiles()
+	if !b.globBad || b.errMsg == "" {
+		t.Error("a bad filter was not reported")
+	}
+	h.s.stopFiles()
+}
+
+func TestPreserveCaseInTheBar(t *testing.T) {
+	h := findHarness(t, map[string]string{"main.asm": "Start START start\n"})
+	h.s.openFind(true, false)
+	h.frame()
+	h.frame()
+	b := &h.s.fb
+	b.find.SetText("start")
+	b.rep.SetText("begin")
+	h.s.togglePreserve()
+	h.s.findReplaceAll()
+	if got := string(h.s.doc.Buf.Bytes()); got != "Begin BEGIN begin\n" {
+		t.Fatalf("got %q", got)
+	}
+	h.s.runCommand(ide.CmdEditFindPreserveCase)
+	if b.preserve {
+		t.Fatal("the command did not toggle the option")
+	}
+}
+
+func TestRegexWholeWordWithPolishLetters(t *testing.T) {
+	h := findHarness(t, map[string]string{"main.asm": "żółć żółćx łżółć\n"})
+	h.s.openFind(false, false)
+	h.frame()
+	h.frame()
+	b := &h.s.fb
+	b.opts.Regex, b.opts.Word = true, true
+	b.find.SetText(`ż\p{L}+ć`)
+	h.s.findChanged()
+	h.waitFor("the count", func() bool { return h.s.countText() == "1 of 1" })
+}
