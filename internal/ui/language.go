@@ -17,19 +17,47 @@ func (s *state) langIs(base string) bool {
 // applyLanguage swaps the translator and rebuilds what caches texts (the menu
 // bar, the open command palette). Everything else asks s.tr on each frame.
 func (s *state) applyLanguage(tr *i18n.Localizer) {
+	old := s.tr
 	s.tr = tr
 	s.initMenu()
-	// Texts worded when they were made: drop them or word them again.
-	s.status = ""
-	s.modal = nil
-	s.menu.pop = nil
-	s.gfx.ask = nil
-	s.mus.prompt.active = false
+	// Texts worded when they were made are worded again in the new language
+	// (a text that is not one of ours, such as a tool's output, stays).
+	rw := func(p *string) { *p = old.Reword(*p, tr) }
+	rw(&s.status)
+	if m := s.modal; m != nil {
+		rw(&m.title)
+		rw(&m.msg)
+		for i := range m.btns {
+			rw(&m.btns[i].label)
+		}
+	}
+	for p := s.menu.pop; p != nil; p = p.child {
+		for i := range p.items {
+			rw(&p.items[i].label)
+		}
+	}
+	if a := s.gfx.ask; a != nil {
+		rw(&a.label)
+		for i := range a.buttons {
+			rw(&a.buttons[i].label)
+		}
+	}
+	if d := s.gfx.imp; d != nil {
+		rw(&d.note)
+	}
+	rw(&s.mus.note)
+	rw(&s.mus.prompt.label)
+	rw(&s.mus.sfx.problem)
+	rw(&s.mm.note)
+	rw(&s.sid.note)
 	if s.dbg != nil {
-		s.dbg.prompt.active = false
+		rw(&s.dbg.note)
+		rw(&s.dbg.prompt.label)
 	}
 	for _, t := range s.gfx.tabs {
+		msg := old.Reword(t.ed.Status(), tr)
 		t.ed.SetTranslator(tr)
+		t.ed.SetStatus(msg)
 	}
 	for _, od := range s.docs {
 		if od.cmpSrc != nil {

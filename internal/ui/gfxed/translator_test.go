@@ -36,7 +36,7 @@ func TestSetTranslatorRewordsEditor(t *testing.T) {
 	if label() != pl.T("gfx_undo") || label() == en.T("gfx_undo") {
 		t.Fatalf("label after switch %q", label())
 	}
-	if ed.Status() != "" {
-		t.Fatalf("message kept: %q", ed.Status())
+	if ed.Status() != "old message" {
+		t.Fatalf("message changed: %q", ed.Status())
 	}
 }

@@ -46,10 +46,6 @@ func TestLanguageSwitchRewordsOpenPanels(t *testing.T) {
 	}
 	s.addGfx(ed)
 	s.gfx.cur = nil
-	// A pending status text, a prompt and an open menu are dropped.
-	s.status = "old text"
-	s.dbg.prompt.active = true
-	s.menu.pop = &popup{}
 
 	en, pl := s.tr, mustTr(t, "pl")
 	keys := []string{"dbg_tab_stack", "sid_tab_player", "problems_title", "explorer_title"}
@@ -75,8 +71,5 @@ func TestLanguageSwitchRewordsOpenPanels(t *testing.T) {
 		if after[word(en, k)] {
 			t.Errorf("after: old text %q (%s) still drawn", word(en, k), k)
 		}
-	}
-	if s.status != "" || s.dbg.prompt.active || s.menu.pop != nil {
-		t.Errorf("stale state kept: %q %v %v", s.status, s.dbg.prompt.active, s.menu.pop)
 	}
 }

@@ -193,8 +193,8 @@ func (e *Editor) Bytes(p gfx.Part) []byte { return e.h.Bytes(p) }
 func (e *Editor) Status() string { return e.msg }
 
 // SetTranslator switches the language of the editor's texts. The last
-// message (worded in the old language) is dropped.
-func (e *Editor) SetTranslator(tr Translator) { e.tr, e.msg = tr, "" }
+// message stays as it is; the caller words it again with SetStatus.
+func (e *Editor) SetTranslator(tr Translator) { e.tr = tr }
 
 // SetStatus sets the message shown in the status bar.
 func (e *Editor) SetStatus(s string) { e.msg = s }
