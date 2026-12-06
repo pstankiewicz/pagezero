@@ -82,13 +82,12 @@ func (m *c64) screenShowsReady() bool {
 	return false
 }
 
-// startBASIC boots the real ROMs and starts the tune's program. The chips
-// are already reset.
-func (e *Engine) startBASIC(song int) error {
-	t, m := e.tune, e.m
-	if t.LoadAddr != basicTextStart {
-		return fmt.Errorf("%w: the program must load at $0801, this one at $%04X", ErrBASICStart, t.LoadAddr)
-	}
+// bootROMs boots the real ROMs to the READY prompt (from the boot cache when
+// it has the boot) and runs on to the next frame boundary, which it returns:
+// frame 0 starts there. With waitLoop it also learns the KERNAL's wait for a
+// key, so that it can be skipped. The chips are already reset.
+func (e *Engine) bootROMs(waitLoop bool) (uint64, error) {
+	m := e.m
 	for _, d := range m.sids {
 		d.skip = true // the boot makes no sound
 	}
@@ -121,28 +120,44 @@ func (e *Engine) startBASIC(song int) error {
 		for m.cpu.Cycles < basicBootLimit && !ready {
 			for i := 0; i < basicBootChunk; i++ {
 				if err := step(); err != nil {
-					return err
+					return 0, err
 				}
 			}
 			ready = m.screenShowsReady()
 		}
 		if !ready {
-			return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
+			return 0, fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
 		}
 		bootCache.put(key, e.takeBoot())
 	}
-	// The CPU sits in the KERNAL's wait for a key: find the loop, so that it
-	// can be skipped (waitloop.go).
-	if err := e.learnWaitLoop(); err != nil {
-		return err
+	if waitLoop {
+		// The CPU sits in the KERNAL's wait for a key: find the loop, so that
+		// it can be skipped (waitloop.go).
+		if err := e.learnWaitLoop(); err != nil {
+			return 0, err
+		}
 	}
 	// Run on to the next frame boundary, so that frame 0 starts at raster
-	// line 0 with the program in memory.
+	// line 0.
 	start := (m.cpu.Cycles/m.frameCyc + 1) * m.frameCyc
 	for m.cpu.Cycles < start {
 		if err := step(); err != nil {
-			return err
+			return 0, err
 		}
+	}
+	return start, nil
+}
+
+// startBASIC boots the real ROMs and starts the tune's program. The chips
+// are already reset.
+func (e *Engine) startBASIC(song int) error {
+	t, m := e.tune, e.m
+	if t.LoadAddr != basicTextStart {
+		return fmt.Errorf("%w: the program must load at $0801, this one at $%04X", ErrBASICStart, t.LoadAddr)
+	}
+	start, err := e.bootROMs(true)
+	if err != nil {
+		return err
 	}
 	// What LOAD does: the program in memory and VARTAB after it.
 	copy(m.ram[t.LoadAddr:], t.Data)

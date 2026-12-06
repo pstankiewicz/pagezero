@@ -312,6 +312,15 @@ func (s *Session) build() error {
 			s.roms = r
 		}
 		cfg.ROMs = s.roms
+	} else if s.tune.Format == sid.FormatRSID && !s.tune.MUS && s.deps.LoadROMs != nil {
+		// An RSID tune runs on a booted machine when the ROM images of the
+		// user's VICE are there, and on the stand-in KERNAL when they are not.
+		if s.roms == nil {
+			if r, err := s.deps.LoadROMs(); err == nil {
+				s.roms = r
+			}
+		}
+		cfg.ROMs = s.roms
 	}
 	eng, err := sid.NewEngine(s.tune, cfg)
 	if err != nil {

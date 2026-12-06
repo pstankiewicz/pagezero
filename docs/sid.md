@@ -226,6 +226,22 @@ images and with the real ROMs). A BASIC tune at READY costs next to nothing.
 Tests with the real ROMs are opt-in
 (`PAGEZERO_VICE_TESTS=1`, `x64sc` on the path); the others use synthetic images.
 
+### RSID tunes with the real ROMs
+
+An RSID tune expects a machine that has booted: the KERNAL's interrupt routine,
+its vectors, the screen, the jiffy clock. When `Config.ROMs` holds valid images,
+an RSID tune that is not a MUS file starts on the same booted machine as a BASIC
+tune: `Start` calls `bootROMs` (the boot of the previous section, with the same
+boot cache), then runs the init routine of the tune from the READY state instead
+of from the stand-in KERNAL. The driver page prefers `$0334` (the cassette
+buffer, free after a boot) and the VIC override of the stand-in is not applied,
+because the real KERNAL has set the VIC itself. A PSID tune never uses the ROMs.
+
+`sidplay` loads the images for every RSID tune it plays (`deps.LoadROMs`, from the
+user's VICE). If they are not there, the error is ignored and the tune runs on the
+stand-in KERNAL (`installKernal`), which has the entries and the IRQ and NMI tails
+that tunes are known to use. The tests with the real ROMs are opt-in as above.
+
 ### MUS files (`mus.go`)
 
 `ParseMUS(mus, str)` reads Compute!'s Sidplayer files (and a second file for

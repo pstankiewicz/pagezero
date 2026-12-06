@@ -47,8 +47,10 @@ type Config struct {
 	Pan [MaxSIDs]Pan
 	// FoldDown makes a stereo engine mix every chip into both channels.
 	FoldDown bool
-	// ROMs are the BASIC and KERNAL images a BASIC tune needs (see LoadROMs);
-	// other tunes ignore them.
+	// ROMs are the BASIC and KERNAL images (see LoadROMs). A BASIC tune needs
+	// them. An RSID tune uses them when they are valid: it starts on a machine
+	// that has booted them, as the format promises, and without them it runs on
+	// a small stand-in KERNAL. A PSID tune ignores them.
 	ROMs *ROMs
 }
 
@@ -183,7 +185,7 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 		mains = 60
 	}
 	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine, uint64(e.clockHz), mains)
-	if t.BASIC {
+	if t.BASIC || t.Format == FormatRSID && !t.MUS && cfg.ROMs.valid() {
 		copy(e.m.basic[:], cfg.ROMs.Basic)
 		copy(e.m.kernal[:], cfg.ROMs.Kernal)
 		e.m.hasROM = true
@@ -433,6 +435,11 @@ func (e *Engine) freePage() (uint16, error) {
 		return uint16(t.StartPage) << 8, nil
 	}
 	lo, hi := uint32(t.LoadAddr), t.EndAddr()
+	if e.m.hasROM && (0x0334+size <= lo || 0x0334 >= hi) {
+		// The KERNAL's screen editor writes into the screen RAM from $0400
+		// (the cursor), and the cassette buffer is free.
+		return 0x0334, nil
+	}
 	for page := uint32(0x04); page < 0xD0; page++ {
 		start := page << 8
 		if start+size <= lo || start >= hi {
@@ -476,17 +483,29 @@ func (e *Engine) Start(song int) error {
 	if t.MUS {
 		return e.startMUS(song)
 	}
-	// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about 60 Hz.
-	latch := uint16(0x4025)
-	if e.timing.Name == "NTSC" {
-		latch = 0x4295
-		m.ram[0x02A6] = 0
+	// With the real ROMs an RSID tune starts on the machine as the KERNAL
+	// leaves it after the boot (the boot cache has it after the first time):
+	// the KERNAL's timer interrupt, the screen and the vectors are all there.
+	var bootStart uint64
+	if m.hasROM {
+		var err error
+		if bootStart, err = e.bootROMs(false); err != nil {
+			return err
+		}
 	} else {
-		m.ram[0x02A6] = 1
+		// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about
+		// 60 Hz.
+		latch := uint16(0x4025)
+		if e.timing.Name == "NTSC" {
+			latch = 0x4295
+			m.ram[0x02A6] = 0
+		} else {
+			m.ram[0x02A6] = 1
+		}
+		m.cia[0].latchA, m.cia[0].ta = latch, latch
+		m.cia[0].cra = 0x01
+		m.cia[0].mask = ciaTA
 	}
-	m.cia[0].latchA, m.cia[0].ta = latch, latch
-	m.cia[0].cra = 0x01
-	m.cia[0].mask = ciaTA
 
 	// PlaySID's special I/O: a PSID tune that asks for the PlaySID
 	// environment, or has its init or play routine in $D000-$DFFF (where the
@@ -495,7 +514,7 @@ func (e *Engine) Start(song int) error {
 	// registers in that mode.
 	inIO := func(a uint16) bool { return a >= 0xD000 && a < 0xE000 }
 	m.playsid = t.Format == FormatPSID && (t.PlaySID || inIO(t.InitAddr) || (t.PlayAddr != 0 && inIO(t.PlayAddr)))
-	if t.Format == FormatRSID {
+	if t.Format == FormatRSID && !m.hasROM {
 		// An RSID tune starts on a C64 that has just booted: the screen is
 		// on, so there are badlines (see vic.go) until the tune blanks it.
 		// A PSID tune is played on a machine with the VIC at rest.
@@ -515,6 +534,20 @@ func (e *Engine) Start(song int) error {
 		// RAM under the ROM and in the ROM stub.
 		m.ram[0xFFFE], m.ram[0xFFFF] = byte(irq), byte(irq>>8)
 		m.kernal[0x1FFE], m.kernal[0x1FFF] = byte(irq), byte(irq>>8)
+	}
+	if m.hasROM {
+		// The CPU goes on from the boot: only the driver is new.
+		m.cpu.PC = page
+		m.cpu.SP = 0xFF
+		for _, d := range m.sids {
+			d.last = m.cpu.Cycles
+			d.out = d.out[:0]
+		}
+		e.song = song
+		e.frame = 0
+		e.base = bootStart
+		e.started = true
+		return nil
 	}
 	m.cpu.Reset()
 	m.cpu.PC = page
