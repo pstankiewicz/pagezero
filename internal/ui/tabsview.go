@@ -157,6 +157,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				// Esc with a single caret closes what is open on top of the
 				// editor: the palette, then a menu.
 				switch {
+				case s.look.pick.open:
+					s.look.pick.open = false
 				case s.pal.open:
 					s.closePalette()
 				case s.menu.active():

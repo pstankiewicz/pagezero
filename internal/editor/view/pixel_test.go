@@ -1,11 +1,15 @@
 package view
 
 import (
+	"strings"
 	"testing"
+
+	"gioui.org/op"
 
 	"gioui.org/io/key"
 
 	"pagezero/internal/c64/pettext"
+	"pagezero/internal/c64/pixfont"
 )
 
 func TestPixelFontGrid(t *testing.T) {
@@ -116,3 +120,52 @@ func TestInsertPetsciiByLanguage(t *testing.T) {
 		t.Fatal("a language without PETSCII must refuse")
 	}
 }
+
+func TestGlyphPathsAreCached(t *testing.T) {
+	var ops op.Ops
+	r, _ := pixfontGlyph('A')
+	if _, ok := glyphPath(&ops, r, 3); !ok {
+		t.Fatal("no path for A")
+	}
+	pathCache.Lock()
+	n := len(pathCache.paths)
+	pathCache.Unlock()
+	for i := 0; i < 10; i++ {
+		glyphPath(&ops, r, 3)
+	}
+	pathCache.Lock()
+	m := len(pathCache.paths)
+	pathCache.Unlock()
+	if n != m {
+		t.Fatalf("cache grew from %d to %d on repeated use", n, m)
+	}
+	if _, ok := glyphPath(&ops, pixfontBlank(), 3); ok {
+		t.Fatal("an empty glyph has no path")
+	}
+}
+
+// BenchmarkPixelFrame lays out a full window of text with the pixel font
+// (glyph paths cached) and with Go Mono for comparison.
+func BenchmarkPixelFrame(b *testing.B) {
+	line := "start   lda     #$01            ; set the border colour of the screen\n"
+	src := strings.Repeat(line, 60)
+	for _, pix := range []bool{false, true} {
+		name := "gomono"
+		if pix {
+			name = "pixel"
+		}
+		b.Run(name, func(b *testing.B) {
+			h := newHarness(b, src)
+			h.size.X, h.size.Y = 1400, 900
+			h.ed.SetPixelFont(pix)
+			h.frame()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				h.frame()
+			}
+		})
+	}
+}
+
+func pixfontGlyph(r rune) (pixfont.Bitmap, bool) { return pixfont.Glyph(r) }
+func pixfontBlank() pixfont.Bitmap               { return pixfont.Bitmap{} }

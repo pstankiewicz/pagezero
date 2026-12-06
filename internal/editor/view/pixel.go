@@ -2,6 +2,7 @@ package view
 
 import (
 	"image"
+	"sync"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -175,11 +176,57 @@ func (e *Editor) drawFallback(gtx layout.Context, l widget.Label, s string, x fl
 	t.Pop()
 }
 
-// drawBitmap paints a glyph with its top left corner at (x, y); u is the
-// size of one font pixel.
-func drawBitmap(gtx layout.Context, bm pixfont.Bitmap, u, x, y int, mat op.CallOp) {
+// pathKey identifies the outline of one glyph at one pixel size.
+type pathKey struct {
+	bm uint64
+	u  int
+}
+
+// pathCache keeps the outlines of glyphs, recorded once in their own Ops
+// (never reset, so frames may refer to them), so drawing a glyph costs one
+// call op instead of building its path again. It stops growing at
+// maxCachedPaths; glyphs beyond that are built every time.
+var pathCache = struct {
+	sync.Mutex
+	ops   op.Ops
+	paths map[pathKey]clip.PathSpec
+	empty map[pathKey]bool
+}{paths: map[pathKey]clip.PathSpec{}, empty: map[pathKey]bool{}}
+
+const maxCachedPaths = 8192
+
+// glyphPath returns the outline of a glyph; ok is false for an empty one.
+func glyphPath(ops *op.Ops, bm pixfont.Bitmap, u int) (spec clip.PathSpec, ok bool) {
+	k := pathKey{bm.Key(), u}
+	pathCache.Lock()
+	defer pathCache.Unlock()
+	if pathCache.empty[k] {
+		return clip.PathSpec{}, false
+	}
+	if sp, hit := pathCache.paths[k]; hit {
+		return sp, true
+	}
+	target := ops
+	cache := len(pathCache.paths)+len(pathCache.empty) < maxCachedPaths
+	if cache {
+		target = &pathCache.ops
+	}
+	spec, ok = buildPath(target, bm, u)
+	if cache {
+		if ok {
+			pathCache.paths[k] = spec
+		} else {
+			pathCache.empty[k] = true
+		}
+	}
+	return spec, ok
+}
+
+// buildPath records the outline of a glyph: one rectangle per run of set
+// pixels in a row, so nothing is drawn between whole pixels.
+func buildPath(ops *op.Ops, bm pixfont.Bitmap, u int) (clip.PathSpec, bool) {
 	var p clip.Path
-	p.Begin(gtx.Ops)
+	p.Begin(ops)
 	drew := false
 	for row := 0; row < pixfont.Cell; row++ {
 		bits := bm[row]
@@ -202,8 +249,14 @@ func drawBitmap(gtx layout.Context, bm pixfont.Bitmap, u, x, y int, mat op.CallO
 			drew = true
 		}
 	}
-	spec := p.End()
-	if !drew {
+	return p.End(), drew
+}
+
+// drawBitmap paints a glyph with its top left corner at (x, y); u is the
+// size of one font pixel.
+func drawBitmap(gtx layout.Context, bm pixfont.Bitmap, u, x, y int, mat op.CallOp) {
+	spec, ok := glyphPath(gtx.Ops, bm, u)
+	if !ok {
 		return
 	}
 	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()

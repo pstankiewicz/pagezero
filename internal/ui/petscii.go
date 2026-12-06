@@ -4,8 +4,6 @@ import (
 	"image"
 	"strings"
 
-	"gioui.org/io/event"
-	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -216,22 +214,9 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 			return
 		}
 	}
-	if p.focus {
-		p.focus = false
-		gtx.Execute(key.FocusCmd{Tag: &p.tag})
-	}
-	fs := []event.Filter{key.Filter{Focus: &p.tag, Name: key.NameEscape}, key.FocusFilter{Target: &p.tag}}
-	for {
-		ev, ok := gtx.Event(fs...)
-		if !ok {
-			break
-		}
-		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && ke.Name == key.NameEscape {
-			p.open = false
-			s.refocus()
-			return
-		}
-	}
+	// Esc reaches the picker as the editor's EscapeEvent (see tabsview.go):
+	// the editor keeps the keyboard focus, so typing and the C64 keys still
+	// work while the picker is open.
 	entries := pettext.Entries(s.look.petsciiLower)
 	cell := gtx.Dp(petCellDp)
 	rows := (len(entries) + petCols - 1) / petCols

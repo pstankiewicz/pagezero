@@ -30,9 +30,12 @@ func (o AsmOptions) norm() AsmOptions {
 	if o.Mnemonic <= 0 {
 		o.Mnemonic = DefaultAsm.Mnemonic
 	}
+	if o.Operand <= 0 {
+		o.Operand = o.Mnemonic + DefaultAsm.Operand - DefaultAsm.Mnemonic
+	}
 	o.Operand = max(o.Operand, o.Mnemonic+1)
-	if o.Operand <= DefaultAsm.Mnemonic {
-		o.Operand = o.Mnemonic + 8
+	if o.Comment <= 0 {
+		o.Comment = o.Operand + DefaultAsm.Comment - DefaultAsm.Operand
 	}
 	o.Comment = max(o.Comment, o.Operand+1)
 	return o

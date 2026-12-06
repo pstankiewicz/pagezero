@@ -194,6 +194,8 @@ var jetbrainsBindings = []Binding{
 	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
+	// Reformat Code of the JetBrains IDEs.
+	{CmdEditFormat, "L", mod | alt, false},
 	{CmdEditFind, "F", mod, false},
 	{CmdEditReplace, "R", mod, false},
 	{CmdEditFindNext, key.NameF3, 0, false},
