@@ -121,7 +121,7 @@ func TestChipIsDeterministic(t *testing.T) {
 // toolchain (llvm-mingw) has not been compared; a mismatch there is logged.
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "f99539b9e1cfd5a35c5392110b025e432dc930481d0919529278ba02cc4dabc7"
+	goldenEngineHash = "d99f2cd4fcccf958267fc105b370fb4a3dc9b2aec8c7f62a8478e03907ce0e9f"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {

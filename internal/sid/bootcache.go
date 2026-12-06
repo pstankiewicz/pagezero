@@ -38,6 +38,7 @@ type bootSnap struct {
 	vic          [0x40]byte
 	vicFlags     byte
 	vicLast      uint64
+	vicAt        uint64
 	vs           vicState
 	changes, ios uint64
 	cpu          m6502.CPU
@@ -102,7 +103,7 @@ func (e *Engine) takeBoot() *bootSnap {
 	m := e.m
 	s := &bootSnap{
 		ram: m.ram, colorRAM: m.colorRAM, ddr: m.ddr, port: m.port,
-		cia: m.cia, last: m.last, vic: m.vic, vicFlags: m.vicFlags, vicLast: m.vicLast,
+		cia: m.cia, last: m.last, vic: m.vic, vicFlags: m.vicFlags, vicLast: m.vicLast, vicAt: m.vicAt,
 		vs: m.vs, changes: m.changes, ios: m.ios, cpu: *m.cpu,
 	}
 	s.vs.win = append([]baWin(nil), m.vs.win...)
@@ -117,7 +118,7 @@ func (e *Engine) restoreBoot(s *bootSnap) {
 	m := e.m
 	m.ram, m.colorRAM, m.ddr, m.port = s.ram, s.colorRAM, s.ddr, s.port
 	m.cia, m.last = s.cia, s.last
-	m.vic, m.vicFlags, m.vicLast = s.vic, s.vicFlags, s.vicLast
+	m.vic, m.vicFlags, m.vicLast, m.vicAt = s.vic, s.vicFlags, s.vicLast, s.vicAt
 	m.vs = s.vs
 	m.vs.win = append([]baWin(nil), s.vs.win...)
 	m.changes, m.ios = s.changes, s.ios

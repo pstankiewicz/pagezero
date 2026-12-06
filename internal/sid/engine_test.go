@@ -72,8 +72,8 @@ func TestVBIPlayCalledOncePerFrame(t *testing.T) {
 		frameStart := uint64(i+1) * palFrame
 		off := x.Cycle - frameStart
 		// IRQ entry, register saves, acknowledge, bank switch, JSR, INC, LDA, STA.
-		if off < 57 || off > 60 {
-			t.Errorf("write %d is %d cycles into its frame, want 57..60", i, off)
+		if off < 59 || off > 63 {
+			t.Errorf("write %d is %d cycles into its frame, want 59..63", i, off)
 		}
 		// The interrupt waits for the end of the idle loop's JMP, whose phase
 		// follows from the length of the handler, so the spacing varies by

@@ -180,6 +180,21 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   those 2 cycles around the exact frame length. `TestIdleSkipAgreesWith...`
   checks skipping against running the loop.
 
+The raster interrupt reaches the CPU two cycles after the compare, like a CIA
+interrupt (`vicAt`, `updateLines`): measured on x64sc by catching the first
+instruction of the handler with an execution checkpoint and reading the raster
+line and the cycle from the monitor (LIN and CYC are valid at such a stop, but
+not at the stops of the store checkpoints of the register trace). For four kinds
+of main loop (NOPs, `JMP *`, `LDA #0; BEQ`, three zero page instructions and a
+`JMP`) and the lines 40, 100 and 200, the handler began in VICE in the cycles
+9, 10 and 11 (up to 13 for the longer loop), with the same counts per cycle as
+the model, which gives the cycles one higher in its numbering; before the
+change it was two cycles too early. `TestRasterIRQComesTwoCyclesAfterTheCompare`
+keeps the sets. Tunes that stabilise the raster (a second interrupt on the next
+line, jitter removed by `LDA $D012` compares) depend on this; some of the
+jams of the collection did. `goldenEngineHash` changed with it, since a play
+routine now starts two cycles later.
+
 The model was compared with VICE 3.10 (`PAGEZERO_VICE_TESTS=1 go test
 ./internal/sid -run VICECross`, about 6 minutes): the same program runs in both
 and the CIA timer, which counts every cycle, tells how long a delay took with the
@@ -363,7 +378,9 @@ whole passes (see above). After the engine changes of this branch (including the
 run in the release images `pagezero-release-arm64` (native) and
 `pagezero-release-amd64` (emulated) with Go 1.27.4: all four golden hashes
 match the macOS ones, so the cross-architecture stability is as before. Windows
-was not run here.
+was not run here. `goldenEngineHash` changed once more with the two cycles of the
+raster interrupt (see VIC-II bus timing) and was made on macOS arm64 only; the
+release images were not run again.
 
 , the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode

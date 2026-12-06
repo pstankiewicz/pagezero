@@ -113,6 +113,7 @@ type c64 struct {
 	vic        [0x40]byte
 	vicFlags   byte   // $D019 interrupt flags (bit 0 raster)
 	vicLast    uint64 // cycle the raster interrupt was checked up to
+	vicAt      uint64 // cycle of the raster compare that set the flag
 	cyclesLine uint64
 	frameCyc   uint64
 
@@ -158,6 +159,7 @@ func (m *c64) reset() {
 	m.vic = [0x40]byte{}
 	m.vicFlags = 0
 	m.vicLast = m.cpu.Cycles
+	m.vicAt = 0
 	m.cpu.IRQ = false
 	m.vs.reset()
 	if !m.hasROM {
@@ -375,7 +377,10 @@ func (m *c64) syncCIA() {
 // updateLines sets the CPU's IRQ line from CIA 1 and the VIC, and records a
 // falling edge of the NMI line (CIA 2).
 func (m *c64) updateLines() {
-	m.cpu.IRQ = m.cia[0].irq(m.pollEarly()) || m.vicFlags&m.vic[0x1A]&0x0F != 0
+	early := m.pollEarly()
+	// The CPU sees the VIC's line two cycles after the compare, like the CIA's.
+	m.cpu.IRQ = m.cia[0].irq(early) ||
+		m.vicFlags&m.vic[0x1A]&0x0F != 0 && m.cpu.Cycles-early >= m.vicAt+2
 }
 
 // pollEarly is 1 after a taken branch that stayed in its page, whose interrupt
@@ -444,6 +449,7 @@ func (m *c64) syncVIC() {
 	if m.rasterCompare() < int(m.frameCyc/m.cyclesLine) {
 		if next := m.nextRasterCycle(m.vicLast); next <= now {
 			m.vicFlags |= 1
+			m.vicAt = next
 		}
 	}
 	m.vicLast = now

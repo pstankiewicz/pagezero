@@ -659,6 +659,11 @@ func (e *Engine) nextWake(end uint64) (wake, stall uint64) {
 				t = c
 			}
 		}
+		if m.vicFlags&m.vic[0x1A]&1 != 0 && now < m.vicAt+3 {
+			// The flag is set but the CPU does not see the line yet (two
+			// cycles, three after a taken branch): look again at once.
+			t = now + 1
+		}
 	}
 	if n, ok := m.cia[1].nextIRQ(); ok && now+n < t {
 		t = now + n
