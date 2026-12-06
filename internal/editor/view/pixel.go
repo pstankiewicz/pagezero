@@ -109,10 +109,6 @@ func pixUnit(textPx, lineH int) int {
 	return max(u, 1)
 }
 
-// cellUnit is the size of a font pixel for PETSCII cells drawn in a grid of
-// another font: what fits the width of one cell.
-func cellUnit(advance int) int { return max(advance/pixfont.Cell, 1) }
-
 // hasCells reports whether s holds a cell rune (UTF-8 U+E000..U+E1FF starts
 // with 0xEE).
 func hasCells(s string) bool {
@@ -136,11 +132,12 @@ func (e *Editor) pixText(gtx layout.Context, l widget.Label, s string, x float32
 		if r != ' ' {
 			if bm, ok := e.runeBitmap(r); ok {
 				u := e.pixelUnit(gtx)
-				if !e.PixelFont {
-					u = cellUnit(int(adv))
+				span := adv
+				if !e.PixelFont && pettext.IsCell(r) {
+					span = adv * float32(max(e.cellCols, 1))
 				}
 				w := u * pixfont.Cell
-				cx := int(px + (adv-float32(w))/2 + 0.5)
+				cx := int(px + (span-float32(w))/2 + 0.5)
 				cy := y + (e.lineH-w)/2
 				drawBitmap(gtx, bm, u, cx, cy, mat)
 			} else {

@@ -45,7 +45,7 @@ func (e *Editor) infoW() int {
 	if e.Info == nil {
 		return 0
 	}
-	return infoWidthCh * int(e.advance) / 64
+	return infoWidthCh * int(e.gutAdv) / 64
 }
 
 // drawInfo paints the info columns of a line at pixel row y. The columns lie
@@ -55,7 +55,7 @@ func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp
 	if !c.OK {
 		return
 	}
-	ch := int(e.advance)
+	ch := int(e.gutAdv)
 	var buf [16]byte
 	// Address: lower case hex, at least four digits.
 	a := min(max(c.Addr, 0), maxInfoAddr)
@@ -71,7 +71,7 @@ func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp
 	}
 	x0 := xEnd - infoWidthCh*ch/64
 	if !c.NoAddr {
-		e.drawText(tgtx, label, string(b), float32(x0), y, mat)
+		e.drawGutterText(tgtx, label, string(b), float32(x0), y, mat)
 	}
 
 	// Cycles, right aligned in their column.
@@ -81,12 +81,12 @@ func (e *Editor) drawInfo(tgtx layout.Context, label widget.Label, mat op.CallOp
 			cb = append(cb, '+')
 		}
 		x := x0 + (infoAddrCh+1+infoCycCh)*ch/64 - len(cb)*ch/64
-		e.drawText(tgtx, label, string(cb), float32(x), y, mat)
+		e.drawGutterText(tgtx, label, string(cb), float32(x), y, mat)
 	}
 	// Bytes, right aligned in their column.
 	if c.Bytes > 0 {
 		bb := strconv.AppendInt(buf[:0], int64(c.Bytes), 10)
 		x := x0 + (infoAddrCh+1+infoCycCh+1+infoBytesCh)*ch/64 - len(bb)*ch/64
-		e.drawText(tgtx, label, string(bb), float32(x), y, mat)
+		e.drawGutterText(tgtx, label, string(bb), float32(x), y, mat)
 	}
 }

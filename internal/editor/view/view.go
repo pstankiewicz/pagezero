@@ -171,6 +171,8 @@ type Editor struct {
 	// Set by the last layout.
 	lineH, gutterW, markW, visLines, visCols int
 	advance                                  fixed.Int26_6
+	gutAdv                                   fixed.Int26_6 // the text font's advance, for the gutter
+	cellCols                                 int           // columns of a PETSCII cell
 	metricsFor                               unit.Metric
 	size                                     image.Point
 	focused                                  bool
@@ -304,10 +306,7 @@ func (e *Editor) metrics(gtx layout.Context) {
 	}
 	e.metricsFor = gtx.Metric
 	e.lineH = gtx.Sp(e.TextSize * 1.45)
-	if e.PixelFont {
-		e.advance = fixed.I(pixUnit(gtx.Sp(e.TextSize), e.lineH) * 8)
-		return
-	}
+	e.cellCols = 1
 	e.Shaper.LayoutString(text.Parameters{
 		Font:     MonoFont,
 		PxPerEm:  fixed.I(gtx.Sp(e.TextSize)),
@@ -319,6 +318,19 @@ func (e *Editor) metrics(gtx layout.Context) {
 	}
 	if e.advance <= 0 {
 		e.advance = fixed.I(gtx.Sp(e.TextSize) * 6 / 10)
+	}
+	// The gutter keeps the spacing of the text font; so does the grid unless
+	// the pixel font sets its own cell.
+	e.gutAdv = e.advance
+	u := pixUnit(gtx.Sp(e.TextSize), e.lineH)
+	if e.PixelFont {
+		e.advance = fixed.I(u * 8)
+		return
+	}
+	// A PETSCII cell is drawn at the pixel scale that fits the line and takes
+	// as many columns of the text font as it needs.
+	if adv := int(e.advance) / 64; adv > 0 {
+		e.cellCols = max((u*8+adv-1)/adv, 1)
 	}
 }
 
@@ -348,6 +360,10 @@ func (e *Editor) layoutLine(line []byte) {
 			}
 			e.disp = utf8.AppendRune(e.disp, sp.R)
 			col++
+			for k := 1; k < e.cellCols; k++ { // room for a larger cell
+				e.disp = append(e.disp, ' ')
+				col++
+			}
 			i = sp.End
 			continue
 		}
@@ -460,7 +476,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	foldW := e.foldColW()
 	infoW := e.infoW()
-	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8) + foldW + infoW
+	e.gutterW = e.markW + (digits+2)*int(e.gutAdv)/64 + gtx.Dp(8) + foldW + infoW
 	e.mmSetup(gtx)
 	textW := e.size.X - e.mm.w
 	e.visLines = max(e.size.Y/e.lineH, 1)
@@ -565,8 +581,8 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 
 		// Line number and fold marker.
 		num := itoa(ln + 1)
-		nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.advance)/64 - int(e.advance)/64
-		e.drawText(tgtx, label, num, float32(nx), y, gutterMat)
+		nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
+		e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
 		if e.Info != nil {
 			e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
 		}
@@ -648,6 +664,12 @@ func (e *Editor) drawText(gtx layout.Context, l widget.Label, s string, x float3
 		e.pixText(gtx, l, s, x, y, mat)
 		return
 	}
+	e.drawGutterText(gtx, l, s, x, y, mat)
+}
+
+// drawGutterText draws s with the text font, whatever the editor's font: the
+// gutter keeps its normal spacing with the pixel font on.
+func (e *Editor) drawGutterText(gtx layout.Context, l widget.Label, s string, x float32, y int, mat op.CallOp) {
 	// Center the text vertically in the line.
 	dy := (e.lineH - gtx.Sp(e.TextSize)*13/10) / 2
 	t := op.Affine(f32.AffineId().Offset(f32.Pt(x, float32(y+dy)))).Push(gtx.Ops)

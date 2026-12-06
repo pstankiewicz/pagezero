@@ -30,15 +30,19 @@ func TestPetsciiCellsTakeOneColumn(t *testing.T) {
 	h := newHarness(t, `10 print "{clr}{red}a"`+"\n")
 	h.ed.SetPetscii(pettext.Basic, "", true, true)
 	h.frame()
+	w := h.ed.cellCols
+	if w < 1 {
+		t.Fatal("cell width unknown")
+	}
 	// 10 print " = 10 bytes, then {clr} is bytes 10..15.
 	if got := h.ed.displayCol(10); got != 10 {
 		t.Fatalf("col of the first escape = %d", got)
 	}
-	if got := h.ed.displayCol(15); got != 11 {
-		t.Fatalf("col after {clr} = %d, want 11", got)
+	if got := h.ed.displayCol(15); got != 10+w {
+		t.Fatalf("col after {clr} = %d, want %d", got, 10+w)
 	}
-	if got := h.ed.displayCol(20); got != 12 {
-		t.Fatalf("col after {red} = %d, want 12", got)
+	if got := h.ed.displayCol(20); got != 10+2*w {
+		t.Fatalf("col after {red} = %d, want %d", got, 10+2*w)
 	}
 	// Off: the escape is plain text again.
 	h.ed.SetPetscii(pettext.Basic, "", false, true)
