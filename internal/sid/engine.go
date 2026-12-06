@@ -427,7 +427,10 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 }
 
 // freePage picks the page for the driver: the one the tune names, or the
-// first one from $0400 up that the tune does not touch.
+// first one from $0400 up that the tune does not touch and that is not under
+// the BASIC ROM, as libsidplayfp does. Pages $00-$03 belong to the tune (a
+// tune with start page 0 may use them; Barbie_Girl and others keep their
+// variables in the cassette buffer and crashed on a driver there).
 func (e *Engine) freePage() (uint16, error) {
 	t := e.tune
 	const size = 0x80
@@ -435,13 +438,11 @@ func (e *Engine) freePage() (uint16, error) {
 		return uint16(t.StartPage) << 8, nil
 	}
 	lo, hi := uint32(t.LoadAddr), t.EndAddr()
-	if e.m.hasROM && (0x0334+size <= lo || 0x0334 >= hi) {
-		// The KERNAL's screen editor writes into the screen RAM from $0400
-		// (the cursor), and the cassette buffer is free.
-		return 0x0334, nil
-	}
 	for page := uint32(0x04); page < 0xD0; page++ {
 		start := page << 8
+		if e.m.hasROM && page >= 0xA0 && page <= 0xBF {
+			continue // the BASIC ROM is on
+		}
 		if start+size <= lo || start >= hi {
 			return uint16(start), nil
 		}
