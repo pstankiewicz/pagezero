@@ -163,7 +163,11 @@ func TestRealHVSCAll(t *testing.T) {
 
 // knownTuneBugs names tunes of the collection that fail in the same way in
 // VICE (the evidence is in docs/sid.md).
-var knownTuneBugs = map[string]bool{}
+var knownTuneBugs = map[string]bool{
+	// VICE (x64sc, TestVICEJam) jams in the same place, $3E3A, after the same
+	// 48 SID writes.
+	"MUSICIANS/B/Brandt_Georg/Street_Gang.sid": true,
+}
 
 // legalOpcodes are the 151 documented opcodes.
 var legalOpcodes = func() (set [256]bool) {

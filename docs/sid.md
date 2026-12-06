@@ -233,6 +233,35 @@ with a page crossing (the high byte of the target is replaced by the stored
 value) included. VICE has no setting for the magic constant that depends on the
 chip model; the same value is used for the 6581 and the 8580.
 
+### VICE write trace (`vice_trace_test.go`)
+
+`TestVICEWriteTrace` and `TestVICEJam` (`PAGEZERO_VICE_TESTS=1`, one tune from
+`PZ_TRACE_TUNE=<file.sid>`, slow on purpose) compare every write of a tune to
+`$D400-$D41C` with x64sc. VICE gets what the player gives the CPU: the tune in
+RAM, the driver page (`buildDriver`: init, then the play call or the idle loop)
+and the interrupt vectors, set up through the binary monitor (memory set, then
+the PC set to the driver), and one store checkpoint per register. Every hit is a
+stop; the harness reads the register back, resumes, and goes on until the engine's
+number of writes (plus 1000) is there. VICE runs with `-warp -sounddev dummy`.
+RSID tunes run on the real KERNAL in both. The two lists are compared write by
+write (register and value); the engine's list starts after the boot, and the
+cycle of an engine write is shown for orientation (VICE's is not measured).
+`TestVICEJam` also reports whether VICE's own CPU jammed (it does not say so in
+an event: the harness looks at the opcode at the PC that VICE stops at).
+
+- `PZ_TRACE_SONG`, `PZ_TRACE_FRAMES` (engine frames, default 600),
+  `PZ_TRACE_LIST=first,count` (print the two lists side by side),
+  `PZ_TRACE_PEEK=addr:len,...` (RAM of both sides and the CIA registers at the
+  end), `PZ_TRACE_DEBUG` (registers of the first hits and those around the 45th).
+- The limit is the round trip of a stop and a resume (a few milliseconds): a tune
+  with a digi at 8 kHz or more (hundreds of writes per frame) needs a short run
+  (`PZ_TRACE_FRAMES=8`), and a tune that writes nothing costs the 10 s wait for
+  the first event.
+- BASIC tunes are not supported (the harness starts at the driver, there is no
+  `RUN`); `TestVICEWriteTraceInvented` runs invented PSID and RSID tunes
+  (voices, a raster IRQ, a CIA timer IRQ, an NMI digi) as the part that is always
+  checked.
+
 ### PlaySID special I/O
 
 A PSID tune that asks for the PlaySID environment (header flag bit 1), or has
