@@ -175,6 +175,7 @@ type state struct {
 	exp     projectTree
 	menu    menuState
 	pal     palette
+	sym     symState
 	fb      findBar
 	modal   *modalState
 	np      newProject

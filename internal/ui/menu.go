@@ -214,7 +214,7 @@ func (s *state) initMenu() {
 				}}}, sepItem, cmds(ide.CmdViewMenu))
 		}},
 		{s.tr.T("menu_go"), func() []menuItem {
-			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
+			return join(cmds(ide.CmdGoQuickOpen, ide.CmdGoSymbol, ide.CmdGoLine, ide.CmdGoAddress, ide.CmdGoBasicLine, ide.CmdGoDefinition, ide.CmdGoReferences), sepItem, cmds(ide.CmdTabNext, ide.CmdTabPrev), sepItem,
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {

@@ -142,6 +142,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_line")
 	case ide.CmdGoAddress:
 		return s.tr.T("cmd_go_address")
+	case ide.CmdGoSymbol:
+		return s.tr.T("cmd_go_symbol")
 	case ide.CmdGoBasicLine:
 		return s.tr.T("cmd_go_basicLine")
 	case ide.CmdGoDefinition:

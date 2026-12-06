@@ -98,6 +98,7 @@ var vscodeBindings = []Binding{
 	{CmdGoLine, "G", ctrl, false},
 	{CmdGoAddress, "G", ctrl | shift, false},
 	{CmdGoBasicLine, "J", ctrl | shift, false},
+	{CmdGoSymbol, "T", mod, false},
 	{CmdGoDefinition, key.NameF12, 0, false},
 	{CmdGoReferences, key.NameF12, shift, false},
 	{CmdViewMenu, key.NameF10, alt, false},
@@ -186,6 +187,7 @@ var jetbrainsBindings = []Binding{
 	{CmdGoLine, "G", mod, false},
 	{CmdGoAddress, "G", ctrl | shift, false},
 	{CmdGoBasicLine, "J", ctrl | shift, false},
+	{CmdGoSymbol, "T", mod, false},
 	{CmdGoDefinition, "B", mod, false},
 	{CmdGoReferences, key.NameF7, alt, false},
 	{CmdViewMenu, key.NameF10, 0, false},
@@ -472,7 +474,7 @@ preset = "vscode"
 # edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
 # edit.findWord, edit.findRegex, edit.findInSelection, edit.findPreserveCase, edit.findInFiles,
-# edit.replaceInFiles, go.quickOpen, go.line, go.address, go.basicLine, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
+# edit.replaceInFiles, go.quickOpen, go.symbol, go.line, go.address, go.basicLine, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap
 `
 

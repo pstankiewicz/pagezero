@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pagezero/internal/ide"
+	"pagezero/internal/symidx"
 )
 
 // Go to address and go to BASIC line, in the Go menu. The address goes
@@ -92,7 +93,27 @@ func (s *state) gotoBasicLine(text string) {
 		s.status = s.tr.TF("goto_basic_none", map[string]any{"N": n})
 		return
 	}
-	s.status = s.tr.TF("goto_basic_nofile", map[string]any{"N": n})
+	// Not in a BASIC file: the BASIC files of the project.
+	var hits []ide.SymHit
+	if x := s.symReady(); x != nil {
+		for _, h := range x.Lookup(strconv.Itoa(n)) {
+			if h.Kind == symidx.KindLine && h.Lang == symidx.LangBasic {
+				hits = append(hits, h)
+			}
+		}
+	}
+	switch len(hits) {
+	case 0:
+		s.status = s.tr.TF("goto_basic_nofile", map[string]any{"N": n})
+	case 1:
+		s.openFileLine(hits[0].File, hits[0].Line+1, 0)
+	default:
+		items := make([]palItem, len(hits))
+		for i, h := range hits {
+			items[i] = palItem{title: h.File, shortcut: s.tr.TF("lang_detail_line", map[string]any{"N": h.Line + 1}), enabled: true, line: h.Line, file: h.File}
+		}
+		s.openRefs(s.tr.TF("goto_basic_several", map[string]any{"N": n}), items)
+	}
 }
 
 // cutText cuts a string to n bytes for a message (at a rune boundary).

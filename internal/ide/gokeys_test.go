@@ -15,7 +15,7 @@ func TestPresetKeysDoNotClash(t *testing.T) {
 			seen[k] = b.Command
 		}
 		km := newKeymap(binds)
-		for _, c := range []Command{CmdGoAddress, CmdGoBasicLine, CmdGoLine} {
+		for _, c := range []Command{CmdGoAddress, CmdGoBasicLine, CmdGoSymbol, CmdGoLine} {
 			if km.Shortcut(c) == "" {
 				t.Errorf("%s: %s has no key", name, c)
 			}
