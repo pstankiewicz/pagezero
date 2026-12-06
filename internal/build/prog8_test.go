@@ -336,3 +336,26 @@ func TestBuildProg8Real(t *testing.T) {
 		t.Fatalf("line 5 has no address (warnings %v)", res.Debug.Warnings)
 	}
 }
+
+func TestCappedWriter(t *testing.T) {
+	w := &cappedWriter{max: 10}
+	for i := 0; i < 100; i++ {
+		if n, err := w.Write([]byte("0123456789")); n != 10 || err != nil {
+			t.Fatalf("Write = %d, %v", n, err)
+		}
+	}
+	if string(w.buf) != "0123456789" {
+		t.Fatalf("buf %q", w.buf)
+	}
+}
+
+func TestProbeJavaCapsOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses shell scripts as programs")
+	}
+	// Prints a version, then far more than the cap.
+	noisy := executable(t, t.TempDir(), "noisy", "#!/bin/sh\necho 'openjdk version \"21\"' >&2\ni=0\nwhile [ $i -lt 2000 ]; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done\n")
+	if !probeJava(noisy) {
+		t.Fatal("probeJava rejected a program with long output")
+	}
+}

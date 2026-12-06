@@ -28,6 +28,28 @@ const (
 // javaProbe says whether a java program works. It is a variable for tests.
 var javaProbe = probeJava
 
+// javaProbeMax caps how much output of "java -version" is kept.
+const javaProbeMax = 4096
+
+// cappedWriter keeps the first max bytes written and drops the rest, so a
+// program that prints without end cannot use up memory. Write is safe for the
+// two copies exec makes (stdout and stderr share one writer, exec serialises
+// them when the writers are equal).
+type cappedWriter struct {
+	max int
+	buf []byte
+}
+
+func (w *cappedWriter) Write(p []byte) (int, error) {
+	if room := w.max - len(w.buf); room > 0 {
+		if len(p) < room {
+			room = len(p)
+		}
+		w.buf = append(w.buf, p[:room]...)
+	}
+	return len(p), nil
+}
+
 // probeJava runs "java -version". On macOS /usr/bin/java is a stub when no
 // Java is installed: it exits with an error and prints that no Java runtime
 // is present, so a program that does not run, or does not say it is a Java
@@ -37,14 +59,12 @@ func probeJava(path string) bool {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "-version")
 	cmd.WaitDelay = time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil {
+	out := &cappedWriter{max: javaProbeMax}
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Run(); err != nil {
 		return false
 	}
-	if len(out) > 4096 {
-		out = out[:4096]
-	}
-	low := strings.ToLower(string(out))
+	low := strings.ToLower(string(out.buf))
 	if strings.Contains(low, "no java runtime") || strings.Contains(low, "unable to locate a java runtime") {
 		return false
 	}
