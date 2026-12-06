@@ -220,12 +220,18 @@ func (c *Client) Push(ctx context.Context, branch string, hasUpstream bool) erro
 	return err
 }
 
-// Init makes a repository in dir (an existing folder).
+// Init makes a repository in dir (an existing folder). It needs no trusted
+// folder: git reads no configuration of the folder to do it.
 func Init(ctx context.Context, prog, dir string) error {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return &Error{Op: "init", Kind: KindUsage, Code: -1, Reason: "name", Msg: "the folder does not exist"}
 	}
-	_, err := Runner{Prog: prog, Dir: dir}.Run(ctx, RunOpts{}, "init", "-q")
+	// Run from a neutral folder: no repository around dir is looked at, so
+	// no configuration of one is read.
+	_, err := Runner{Prog: prog, Dir: os.TempDir()}.Run(ctx, RunOpts{}, "init", "-q", "--", dir)
 	return err
 }
 
@@ -241,11 +247,14 @@ func Clone(ctx context.Context, prog, url, parent, name string) (string, error) 
 	if st, err := os.Stat(parent); err != nil || !st.IsDir() {
 		return "", &Error{Op: "clone", Kind: KindUsage, Code: -1, Reason: "name", Msg: "the parent folder does not exist"}
 	}
+	if abs, err := filepath.Abs(parent); err == nil {
+		parent = abs
+	}
 	dest := filepath.Join(parent, name)
 	if _, err := os.Lstat(dest); err == nil {
 		return "", &Error{Op: "clone", Kind: KindUsage, Code: -1, Reason: "exists", Msg: "the folder exists already"}
 	}
-	_, err := Runner{Prog: prog, Dir: parent}.Run(ctx, RunOpts{Timeout: CloneTimeout}, "clone", "--", url, name)
+	_, err := Runner{Prog: prog, Dir: os.TempDir()}.Run(ctx, RunOpts{Timeout: CloneTimeout}, "clone", "--", url, dest)
 	if err != nil {
 		return "", err
 	}
