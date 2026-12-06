@@ -60,6 +60,11 @@ type cia struct {
 	// the ICR or a write that disables the interrupt in a cycle up to e
 	// takes the edge back.
 	pend [2]uint64
+	// ir is bit 7 of the ICR: set when an enabled flag is set (or a flag is
+	// enabled), cleared by a read of the ICR. Clearing the mask does not clear
+	// it (VICE, Power_at_Sea: STA $DD0D #$7F, LDA $DD0D in the NMI routine
+	// reads $81).
+	ir bool
 	// level is data&mask at the last change; edgeAt is the cycle e of an
 	// edge of the line the CPU has not taken yet (only kept when nmi is
 	// set: CIA 2 is wired to the NMI input).
@@ -102,6 +107,9 @@ func (c *cia) reset() {
 // e: the first time they do, the line makes an edge.
 func (c *cia) raise(e uint64) {
 	on := c.data&c.mask&0x1F != 0
+	if on {
+		c.ir = true
+	}
 	if on && !c.level {
 		c.lineAt, c.fell, c.keep = e, false, false
 		if c.nmi && !c.edgeOK {
@@ -405,9 +413,10 @@ func (c *cia) read(reg byte) byte {
 		return c.sdr
 	case 0x0D:
 		v := c.data & 0x1F
-		if v&c.mask != 0 {
+		if v&c.mask != 0 || c.ir {
 			v |= 0x80
 		}
+		c.ir = false
 		c.data = 0
 		c.keep = false
 		c.drop()

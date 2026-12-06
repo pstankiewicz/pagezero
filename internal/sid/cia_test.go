@@ -108,3 +108,27 @@ func TestCIAReadLagsTwoCycles(t *testing.T) {
 		t.Errorf("reads of a timer with the latch 3: %v, want %v", got, want)
 	}
 }
+
+// Bit 7 of the ICR stays set when the mask is cleared after the interrupt
+// happened, until the register is read (VICE: the NMI routine of Power_at_Sea
+// writes $7F to $DD0D and reads $81 back).
+func TestCIAICRBit7SurvivesMaskClear(t *testing.T) {
+	c := newTODCIA(palClockHz, 50)
+	c.write(0x04, 3)
+	c.write(0x05, 0)
+	c.write(0x0D, 0x81)
+	c.write(0x0E, 0x11)
+	c.advance(10)
+	c.write(0x0D, 0x7F)
+	if v := c.read(0x0D); v != 0x81 {
+		t.Errorf("ICR after the mask was cleared: $%02X, want $81", v)
+	}
+	if v := c.read(0x0D); v != 0 {
+		t.Errorf("second read of the ICR: $%02X, want 0", v)
+	}
+	// A flag that was never enabled does not set bit 7.
+	c.advance(10000)
+	if v := c.read(0x0D); v != 0x01 {
+		t.Errorf("ICR with the flag set and the mask clear: $%02X, want $01", v)
+	}
+}
