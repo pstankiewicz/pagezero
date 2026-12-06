@@ -59,6 +59,14 @@ func (r *ROMs) valid() bool {
 	return r != nil && len(r.Basic) == vicerom.Basic.Size() && len(r.Kernal) == vicerom.Kernal.Size()
 }
 
+// resetCycles is the length of the CPU's reset sequence in x64sc: the
+// stopwatch, which VICE zeroes at a reset, reads 10 after LDX #$FF and SEI at
+// $FCE2, and with these cycles the boot of the model meets VICE's to the cycle,
+// with the same raster position and CIA counters (TestVICEBootAgrees). Without
+// them the KERNAL's wait for raster line 0 in CINT absorbed the difference for
+// the CPU, but on NTSC the CIA 1 timer ran 4 cycles off VICE's.
+const resetCycles = 6
+
 // Limits of the boot.
 const (
 	basicBootLimit = 8_000_000 // cycles; the boot takes about 2.2 million
@@ -115,7 +123,9 @@ func (e *Engine) bootROMs(waitLoop bool) (uint64, error) {
 			d.bootLog = d.bootLog[:0]
 		}
 		m.cpu.Reset()
-		m.cpu.Cycles = 0
+		// The reset sequence of the CPU takes resetCycles before the first
+		// opcode is fetched; the CIAs and the VIC run meanwhile.
+		m.cpu.Cycles = resetCycles
 		ready := false
 		for m.cpu.Cycles < basicBootLimit && !ready {
 			for i := 0; i < basicBootChunk; i++ {

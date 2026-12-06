@@ -285,31 +285,8 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 	// the start: to show that a difference comes from a byte the tune reads and
 	// never wrote (the booted BASIC leaves values in the zero page that the
 	// engine's stub KERNAL does not).
-	for _, spec := range strings.Split(os.Getenv("PZ_TRACE_POKE"), ",") {
-		var a, v int
-		if _, err := fmt.Sscanf(strings.Replace(spec, "=", " ", 1), "%x %x", &a, &v); err == nil && a >= 0 && a < 0x10000 && v >= 0 && v < 0x100 {
-			set(uint16(a), []byte{byte(v)})
-		}
-	}
-	bySlot := map[uint32]byte{}
-	for r := byte(0); r <= 0x1C; r++ {
-		cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{
-			Start: 0xD400 + uint16(r), End: 0xD400 + uint16(r), Op: binmon.OpStore, Stop: true, Enabled: true,
-		})
-		if err != nil {
-			t.Fatalf("checkpoint on $D4%02X: %v", r, err)
-		}
-		bySlot[cp.Number] = r
-	}
-	// Events of the commands above (the machine stopped and went on) are old.
-	// The CPU may run from the next command on, so nothing is dropped after it.
-	for drained := false; !drained; {
-		select {
-		case <-c.Events():
-		case <-time.After(300 * time.Millisecond):
-			drained = true
-		}
-	}
+	pokeVICE(t, c, ctx)
+	bySlot := sidCheckpoints(t, c, ctx)
 	var regs []binmon.RegisterValue
 	if len(img.prg) > 0 {
 		// The program goes into the RAM and BASIC's pointers to its end
@@ -341,6 +318,41 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 			t.Logf("resume: %v", err)
 		}
 	}
+	return collectWrites(t, c, ctx, bySlot, max, timeout, nil)
+}
+
+// sidCheckpoints sets a store checkpoint on each register $D400-$D41C and
+// returns the register of each checkpoint number. The events of the commands
+// (the machine stopped and went on) are dropped; the CPU may run from the
+// next command on.
+func sidCheckpoints(t *testing.T, c *binmon.Client, ctx context.Context) map[uint32]byte {
+	t.Helper()
+	bySlot := map[uint32]byte{}
+	for r := byte(0); r <= 0x1C; r++ {
+		cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{
+			Start: 0xD400 + uint16(r), End: 0xD400 + uint16(r), Op: binmon.OpStore, Stop: true, Enabled: true,
+		})
+		if err != nil {
+			t.Fatalf("checkpoint on $D4%02X: %v", r, err)
+		}
+		bySlot[cp.Number] = r
+	}
+	for drained := false; !drained; {
+		select {
+		case <-c.Events():
+		case <-time.After(300 * time.Millisecond):
+			drained = true
+		}
+	}
+	return bySlot
+}
+
+// collectWrites follows the stops of the store checkpoints of a running VICE
+// and returns up to max writes (or those of timeout of real time), and the
+// address of a jam of VICE's CPU (-1: none). With clk, each write gets the
+// cycle VICE stopped at.
+func collectWrites(t *testing.T, c *binmon.Client, ctx context.Context, bySlot map[uint32]byte, max int, timeout time.Duration, clk func() uint64) ([]traceWrite, int) {
+	t.Helper()
 	var out []traceWrite
 	var hit uint32
 	var cur traceWrite
@@ -374,6 +386,9 @@ events:
 					t.Fatalf("peek: %v", err)
 				}
 				cur.val = b[0]
+				if clk != nil {
+					cur.cycle = clk()
+				}
 				have = true
 				if os.Getenv("PZ_TRACE_DEBUG") != "" && (len(out) < 12 || len(out) >= 44 && len(out) < 60) {
 					t.Logf("hit %v: registers %v", cur, e.Registers)
@@ -613,12 +628,46 @@ func TestVICEJam(t *testing.T) {
 		x = &e.m.cia[1]
 		t.Logf("engine CIA2: ta=%d tb=%d latchA=%d latchB=%d cra=%02X crb=%02X mask=%02X data=%02X", x.ta, x.tb, x.latchA, x.latchB, x.cra, x.crb, x.mask, x.data)
 	}
-	img := viceImageOf(e)
-	got, jam := viceTraceJam(t, exe, img, len(eng)+1000, 60*time.Second, e.timing.Name == "NTSC")
-	if len(img.prg) > 0 {
-		got = alignStart(eng, got)
+	var got []traceWrite
+	var jam int
+	cycles := false
+	if e.m.hasROM && os.Getenv("PZ_TRACE_UNSYNCED") == "" {
+		// The deterministic start (vice_sync_test.go): VICE starts the tune at
+		// the engine's cycle, on the same machine.
+		cycles = os.Getenv("PZ_TRACE_CYCLES") != ""
+		var b *viceBox
+		var start uint64
+		b, start, got, jam = viceTraceSynced(t, exe, e, len(eng)+envInt("PZ_TRACE_EXTRA", 1000),
+			time.Duration(envInt("PZ_TRACE_SECONDS", 60))*time.Second, cycles)
+		if cycles {
+			eng = engineAbs(eng, start)
+		}
+		if n := envInt("PZ_TRACE_CHIS", 0); n > 0 {
+			t.Logf("VICE at %d, CPU history:\n%s", b.clock(), b.history(n))
+		}
+		for _, spec := range splitList(os.Getenv("PZ_TRACE_PEEK")) {
+			var a, n int
+			if _, err := fmt.Sscanf(spec, "%x:%d", &a, &n); err == nil && n >= 1 && a+n <= 0x10000 {
+				d, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 1, Start: uint16(a), End: uint16(a + n - 1)})
+				t.Logf("VICE RAM %04X: % x (%v)", a, d, err)
+			}
+		}
+	} else {
+		img := viceImageOf(e)
+		got, jam = viceTraceJam(t, exe, img, len(eng)+1000, 60*time.Second, e.timing.Name == "NTSC")
+		if len(img.prg) > 0 {
+			got = alignStart(eng, got)
+		}
 	}
 	t.Logf("VICE: %d writes, jam at %d (-1: none)", len(got), jam)
+	if cycles && len(eng) > 0 && len(got) > 0 {
+		off := int64(got[0].cycle) - int64(eng[0].cycle)
+		if i := diffCycles(eng, got, off); i >= 0 {
+			t.Logf("the cycles agree (VICE %+d) up to write %d: engine %v, VICE %v", off, i, eng[i], got[i])
+		} else {
+			t.Logf("the cycles of all %d writes agree (VICE %+d)", min(len(eng), len(got)), off)
+		}
+	}
 	// Only the writes both have are compared: 0 means nothing was compared.
 	t.Logf("compared %d writes", min(len(eng), len(got)))
 	if os.Getenv("PZ_TRACE_LIST") != "" { // PZ_TRACE_LIST=first,count
@@ -671,3 +720,12 @@ func TestCollapseLoops(t *testing.T) {
 		t.Error("a changed value was not found")
 	}
 }
+
+func splitList(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
+}
+
+func replaceOnce(s, old, new string) string { return strings.Replace(s, old, new, 1) }
