@@ -380,6 +380,16 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 		d.emit(0x78) // SEI
 	}
 	d.emit(0xA2, 0xFF, 0x9A) // LDX #$FF TXS
+	if !rsid {
+		// libsidplayfp's psiddrv, and VICE's vsid, for every PSID tune (the
+		// compatibility raster): the screen on, so there are badlines, and
+		// the raster compare at line 0 (TestVsidPSIDVIC: vsid's init reads
+		// $D011 = $1B).
+		d.lda(0x1B)
+		d.sta(0xD011)
+		d.lda(0x00)
+		d.sta(0xD012)
+	}
 	if t.PlayAddr != 0 {
 		if t.SongSpeed(song) == SpeedCIA {
 			d.lda(0x00)
@@ -389,11 +399,13 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 		} else {
 			d.lda(0x7F)
 			d.sta(0xDC0D) // CIA 1 interrupts off
-			d.lda(0x00)
-			d.sta(0xD012) // raster line 0 ...
-			d.ldaAbs(0xD011)
-			d.emit(0x29, 0x7F) // AND #$7F: ... of the 9-bit compare value
-			d.sta(0xD011)
+			if rsid {
+				d.lda(0x00)
+				d.sta(0xD012) // raster line 0 ...
+				d.ldaAbs(0xD011)
+				d.emit(0x29, 0x7F) // AND #$7F: ... of the 9-bit compare value
+				d.sta(0xD011)
+			}
 			d.lda(0x01)
 			d.sta(0xD019) // acknowledge
 			d.sta(0xD01A) // raster interrupt on
@@ -532,8 +544,10 @@ func (e *Engine) Start(song int) error {
 	if t.Format == FormatRSID && !m.hasROM {
 		// An RSID tune starts on a C64 that has just booted: the screen is
 		// on, so there are badlines (see vic.go) until the tune blanks it.
-		// A PSID tune is played on a machine with the VIC at rest.
 		// The SID file format document: a raster compare of $137, not enabled.
+		// A PSID tune starts with the VIC at rest, as in libsidplayfp and
+		// VICE's vsid (their reset goes straight to the driver), and the
+		// driver turns the screen on (buildDriver).
 		m.vic[0x11], m.vic[0x12], m.vic[0x16], m.vic[0x18] = 0x9B, 0x37, 0xC8, 0x15
 		m.vic[0x20], m.vic[0x21] = 0x0E, 0x06
 	}

@@ -605,6 +605,11 @@ func ramDiff(t *testing.T, b *viceBox, e *Engine, cycle uint64) {
 func stepCompare(t *testing.T, b *viceBox, e *Engine, cycle uint64, n int, off uint64) {
 	t.Helper()
 	factory, _ := fakeFactory()
+	if os.Getenv("PZ_TRACE_REALCHIP") != "" {
+		// The tune may read OSC3 or ENV3 (chipSettle is as engineTraceErr
+		// set it).
+		factory, _ = realFakeFactory()
+	}
 	e2, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
 	if err != nil {
 		t.Fatal(err)
@@ -652,6 +657,11 @@ func stepCompare(t *testing.T, b *viceBox, e *Engine, cycle uint64, n int, off u
 func engineAt(t *testing.T, e *Engine, cycle uint64) (uint16, uint64) {
 	t.Helper()
 	factory, _ := fakeFactory()
+	if os.Getenv("PZ_TRACE_REALCHIP") != "" {
+		// The tune may read OSC3 or ENV3 (chipSettle is as engineTraceErr
+		// set it).
+		factory, _ = realFakeFactory()
+	}
 	e2, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
 	if err != nil {
 		t.Fatal(err)
@@ -748,24 +758,31 @@ func TestSkipAgreesWithStepping(t *testing.T) {
 // than the engine's (TestVICEPSIDSyncedStart).
 const psidStartLag = 1
 
-// psidSettleLag is how many cycles past its frame VICE's chip has run since
-// its reset at the start of a synced PSID start (the machine's reset clears
-// the clock and resets the chip): with chipSettle at frame+psidSettleLag the
-// rate counters of the engine's chip have the phase of VICE's (ENV3 in
-// TestVICEOSC3 agrees with 1 or 2 (mod 9, the rate counter's period after
-// the reset), PAL and NTSC; with 0 PAL fails, with 3 both).
-const psidSettleLag = 1
+// viceSettleLag is how many cycles more than the engine's cycle VICE's chip
+// has run since its reset (the machine's reset clears the clock and resets
+// the chip): with chipSettle at the cycle of the start (the frame for a
+// synced PSID start, the end of the boot for a start on the ROMs) plus
+// viceSettleLag the rate counters of the engine's chip have the phase of
+// VICE's. ENV3 in TestVICEOSC3 agrees on PAL and NTSC with 2 only, of 0 to
+// 8 (the rate counter's period after the reset is 9 cycles); before the PSID
+// driver turned the screen on, which moved the probe's reads, 1 agreed too.
+const viceSettleLag = 2
 
-// psidSettle sets chipSettle for a synced PSID start (viceTracePSIDSynced)
-// until the test ends.
+// setSettle sets chipSettle to VICE's cycles since its reset at the engine's
+// start (start: the engine's cycle there) until the test ends.
+func setSettle(t *testing.T, start int) {
+	old := chipSettle
+	chipSettle = start + viceSettleLag
+	t.Cleanup(func() { chipSettle = old })
+}
+
+// psidSettle sets chipSettle for a synced PSID start (viceTracePSIDSynced).
 func psidSettle(t *testing.T, ntsc bool) {
 	tm := machine.C64.PAL
 	if ntsc {
 		tm = machine.C64.NTSC
 	}
-	old := chipSettle
-	chipSettle = tm.CyclesPerFrame() + psidSettleLag
-	t.Cleanup(func() { chipSettle = old })
+	setSettle(t, tm.CyclesPerFrame())
 }
 
 func viceTracePSIDSynced(t *testing.T, exe string, e *Engine, max int, timeout time.Duration, cycles bool) (*viceBox, uint64, []traceWrite, int) {

@@ -87,6 +87,14 @@ func engineTraceErr(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*En
 	if err := e.Start(song); err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("PZ_TRACE_REALCHIP") != "" && e.m.hasROM {
+		// A start on the ROMs (viceTraceSynced): the chip does not run
+		// through the boot, VICE's does; the settle makes up for it.
+		setSettle(t, int(e.base))
+		if err := e.Start(song); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// The writes of the boot (the KERNAL clears the chip) are not the tune's.
 	boot := len((*chips)[0].writes)
 	var runErr error

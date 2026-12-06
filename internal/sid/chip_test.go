@@ -127,10 +127,11 @@ func TestChipIsDeterministic(t *testing.T) {
 // play routine came to be called through the KERNAL's vector at $0314. The
 // engine, MUS and stereo hashes changed when the chips started to settle after
 // a reset (chipSettle: the envelopes at 0, not $AA), and again when the settle
-// came to run the digital part only.
+// came to run the digital part only. The engine and stereo hashes changed when
+// the PSID driver came to turn the screen on ($D011 = $1B, badlines).
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "b2b7bdb8e81d23f2acdcd12661d3102dd33ecd009c65fbc3adc7443b9a28812e"
+	goldenEngineHash = "618a5673f87bfe08988c876987adc0b5f4ce33e758a28e4178b376a3c4eff4a4"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {
@@ -299,6 +300,39 @@ func TestChipSettle(t *testing.T) {
 	c.Reset()
 	if v := c.Peek(0x1C); v == 0 {
 		t.Error("ENV3 reached 0 in 6700 cycles from $FF: the bound is wrong")
+	}
+}
+
+// The resamplers give a little more samples than the exact ratio (their
+// period is truncated to 1/1024 cycle): a long Clock must still fit the
+// buffer the wrapper reserves (pz_sid_max_samples). A fresh chip gave 10184
+// samples for 216892 NTSC cycles at 48 kHz with linear interpolation, where
+// the old bound was 10182, and reSIDfp wrote past the buffer.
+func TestClockSampleBound(t *testing.T) {
+	needChip(t)
+	for _, method := range []Resample{ResampleLinear, ResampleSinc} {
+		for _, clock := range []float64{ClockPAL, ClockNTSC} {
+			for _, rate := range []float64{44100, 48000} {
+				c, err := NewChip(MOS6581)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.SetSampling(clock, method, rate); err != nil {
+					t.Fatal(err)
+				}
+				for _, cycles := range []int{216892, 1 << 20, 19656, 1} {
+					out, err := c.Clock(cycles, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					want := float64(cycles) * rate / clock
+					if n := float64(len(out)); n < want-2 || n > want*1.01+8 {
+						t.Errorf("method %v, %.0f Hz, %.0f Hz, %d cycles: %d samples, %.1f by the ratio", method, clock, rate, cycles, len(out), want)
+					}
+				}
+				c.Close()
+			}
+		}
 	}
 }
 

@@ -131,14 +131,16 @@ func TestCIASpeedUsesTheDefaultTimer(t *testing.T) {
 	if len(w) != 71 {
 		t.Fatalf("%d plays in 60 frames, want 71", len(w))
 	}
+	// The interrupt is taken at the end of the idle loop's JMP: 0 to 2
+	// cycles late, so a period is exact only on average; the screen is on
+	// (as in libsidplayfp), so a badline can hold it off by up to 43 cycles.
+	const slack = 4 + 43
 	for i := 1; i < len(w); i++ {
-		// The interrupt is taken at the end of the idle loop's JMP: 0 to 2
-		// cycles late, so a period is exact only on average.
-		if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-4 || d > 16422+4 {
+		if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-slack || d > 16422+slack {
 			t.Fatalf("play %d came %d cycles after the previous, want 16422", i, d)
 		}
 	}
-	if span := w[len(w)-1].Cycle - w[0].Cycle; span < 70*16422-4 || span > 70*16422+4 {
+	if span := w[len(w)-1].Cycle - w[0].Cycle; span < 70*16422-slack || span > 70*16422+slack {
 		t.Errorf("70 periods took %d cycles, want %d", span, 70*16422)
 	}
 }
@@ -190,12 +192,10 @@ func TestOwnIRQHandler(t *testing.T) {
 		if len(w) < 70 || len(w) > 72 {
 			t.Errorf("%s: %d interrupts in 60 frames, want about 71", magic, len(w))
 		}
-		// An RSID tune runs with the screen on, so the interrupt can be held
-		// off by a badline (up to 43 cycles) while the idle loop is stalled.
-		slack := 4
-		if magic == "RSID" {
-			slack = 4 + 43
-		}
+		// A tune runs with the screen on (a PSID tune as in libsidplayfp),
+		// so the interrupt can be held off by a badline (up to 43 cycles)
+		// while the idle loop is stalled.
+		const slack = 4 + 43
 		for i := 1; i < len(w); i++ {
 			if d := int(w[i].Cycle - w[i-1].Cycle); d < 16422-slack || d > 16422+slack {
 				t.Errorf("%s: interrupt %d came %d cycles after the previous, want 16422", magic, i, d)
@@ -256,13 +256,14 @@ func TestNMIFromCIA2(t *testing.T) {
 	handler := uint16(0x1030)
 	init := cat(
 		sei(), lda(0), staZP(0x02),
+		lda(0x0B), sta(0xD011), // the screen off: no badlines in the way
 		setVector(0x0318, handler),
 		lda(122), sta(0xDD04), lda(0), sta(0xDD05), // period 123 cycles
 		lda(0x81), sta(0xDD0D),
 		lda(0x01), sta(0xDD0E),
 		cli(), rts(),
 	)
-	const staStart = 0x1000 + 32 // the STA $DD0E
+	const staStart = 0x1000 + 37 // the STA $DD0E
 	for len(init) < 0x30 {
 		init = append(init, 0xEA)
 	}

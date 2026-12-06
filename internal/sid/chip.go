@@ -124,5 +124,5 @@ const MaxClockCycles = 1 << 22
 // up from there after a gate (TestVICEOSC3).
 // The settle also sets the phase of the rate counters at the start, which
 // is random on a C64; the VICE comparisons set it to VICE's cycles since
-// its reset (psidSettle), so that ENV3 steps at the same cycles.
+// its reset (setSettle), so that ENV3 steps at the same cycles.
 var chipSettle = 0x2000

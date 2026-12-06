@@ -38,7 +38,26 @@ or negative.
   the mute changes;
 - `pz_sid_clock(cycles, buf, cap)`: runs the chip and writes the samples; it
   refuses (returns -1) when `cap` may be too small for the cycles;
+- `pz_sid_clock_digital(cycles)`: runs only the oscillators and the envelope
+  generators (reSIDfp's `clockDigital`), without the filter, the output or the
+  sampling;
 - `pz_sid_enable_filter`, `pz_sid_reset`, `pz_sid_version`.
+
+`Chip.Reset` resets the chip and then runs its digital part for `chipSettle`
+(`$2000`) cycles. reSIDfp (and reSID in VICE) powers up with the envelope
+counters at `$AA` and a reset keeps them; on a C64 that has been on, and in
+VICE at a tune's start, they are 0, so ENV3 starts at 0 and an attack counts up
+from 0. The reset restarts the rate counter, so from `$FF` the release of the
+reset reaches 0 in 756 steps of 9 cycles, 6804 cycles (`TestChipSettle` checks
+the bound, and that 6700 cycles are not enough). A `Start` of the one-chip test
+tune costs 168 us with the settle (0.008 ms without it; a run of the whole chip
+with sinc resampling took 3.8 ms). `TestVICEOSC3` reads OSC3 and ENV3 of voice 3
+through a sawtooth, triangle, pulse, noise and a gate-off release, 12 reads each,
+in the engine and in VICE (reSID, `-sounddev dump` and no warp: with the dummy
+device or in warp VICE does not clock its chip and the readouts stand still):
+they agree on PAL and NTSC. ENV3 depends on the phase of the rate counter,
+which is random on a C64; the test sets `chipSettle` to VICE's cycles since its
+reset (the frame plus 2; of 0 to 8 only 2 agrees on PAL and NTSC).
 
 The library files are not edited. `internal/sid/residfp_*.cpp` are one-line
 `#include`s of the vendored `.cpp` files, so cgo compiles them in the package
@@ -51,9 +70,11 @@ and writes a small 6502 **driver** into a free page (the one the tune names in
 its header, otherwise the first page from `$0400` the tune does not touch). The
 driver does what a PSID host does, as ordinary code on the model:
 
-1. sets the interrupt source for the song: raster line 0 for a VBI song, CIA 1
-   timer A for a CIA song (the KERNAL default, 60 Hz, unless the tune
-   reprograms it);
+1. for a PSID tune, turns the screen on and sets the raster compare to line
+   0 (`$D011 = $1B`, `$D012 = 0`), as libsidplayfp's psiddrv and VICE's vsid do
+   for every PSID tune; then sets the interrupt source for the song: raster
+   line 0 for a VBI song, CIA 1 timer A for a CIA song (the KERNAL default,
+   60 Hz, unless the tune reprograms it);
 2. sets `$01` as libsidplayfp's `iomap` does for the init address, calls init
    with the song number minus 1 in A, enables interrupts and idles;
 3. the interrupt handler is a KERNAL IRQ routine: `$0314` points at it, as
@@ -250,9 +271,19 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   samples differ on PAL and on NTSC. Before, the model gave `$F0`; the KERNAL
   keeps such a read in `$0287`, which was `$FE` after the boot and is `$0E` as in
   VICE now.
-- An RSID tune starts with the screen on (`$D011 = $1B`), so its raster-timed
-  code sees badlines unless it blanks the screen; a PSID tune runs with the VIC
-  at rest.
+- An RSID tune starts with the screen on (`$D011 = $9B`, as the KERNAL leaves
+  it), so its raster-timed code sees badlines unless it blanks the screen. A
+  PSID tune starts with the VIC at rest, as in libsidplayfp and vsid (their
+  reset goes straight to the driver, not through the KERNAL), and the driver
+  turns the screen on (`$D011 = $1B`), so it sees badlines too. Until December
+  2026 a PSID tune ran with the screen off. `TestVsidPSIDVIC` plays a tune in
+  vsid (its dump sound device records the writes) and in the engine: init
+  stores what it reads of `$D011`, `$D016`, `$D018`, `$D020`, `$D021`, `$D01A`,
+  `$01` and `$D015` (the same in both; `$D011` reads `$1B`) and then a 13-cycle
+  loop stores `$D012`: the loop stalls by 40 to 43 cycles before the same raster
+  lines in both, every line `$33`, `$3B`, ... `$F3`, on PAL and NTSC. One
+  difference remains: vsid's driver leaves CIA 1 timer A stopped for a VBI song
+  (`$DC0E` reads 0), the model's runs (`$01`, the KERNAL's power-on state).
 - The idle loop of the driver is a loop of `JMP`s. Time is skipped in whole
   passes of the loop (3 cycles), and never into a span where the VIC may hold the
   bus: there the loop runs instruction by instruction, so the stall shifts its

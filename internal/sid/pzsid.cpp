@@ -155,7 +155,12 @@ void pz_sid_enable_filter(pz_sid *s, int on) {
 int pz_sid_max_samples(const pz_sid *s, unsigned cycles) {
     if (!s || !s->sampled) return -1;
     if (s->method == PZ_RESAMPLE_NONE) return static_cast<int>(cycles);
-    double n = std::ceil(static_cast<double>(cycles) * s->rateHz / s->clockHz) + 2.0;
+    // The resamplers step by the cycles per sample in 1/1024 truncated to an
+    // integer (and the sinc one in two such stages, the intermediate rate
+    // above the output rate), so they give up to about 0.2 % more samples
+    // than the exact ratio: 1 % and 8 samples of margin (a fresh chip gave
+    // 10184 samples for 216892 NTSC cycles at 48 kHz, 10180 by the ratio).
+    double n = std::ceil(static_cast<double>(cycles) * s->rateHz / s->clockHz * 1.01) + 8.0;
     if (n > 2147483000.0) return -1;
     return static_cast<int>(n);
 }
