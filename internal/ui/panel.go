@@ -213,6 +213,9 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	event.Op(gtx.Ops, p)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
+		if textSpy != nil {
+			textSpy(txt)
+		}
 		lb := material.Label(th, unit.Sp(12), txt)
 		lb.Color, lb.MaxLines = c, 1
 		cgtx := gtx

@@ -173,6 +173,9 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 	if w <= 0 || s == "" {
 		return
 	}
+	if textSpy != nil {
+		textSpy(s)
+	}
 	lb := material.Label(p.th, p.size, s)
 	lb.Color, lb.MaxLines = c, 1
 	lb.Font = view.MonoFont

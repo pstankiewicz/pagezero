@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"path/filepath"
+
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
@@ -17,6 +19,23 @@ func (s *state) langIs(base string) bool {
 func (s *state) applyLanguage(tr *i18n.Localizer) {
 	s.tr = tr
 	s.initMenu()
+	// Texts worded when they were made: drop them or word them again.
+	s.status = ""
+	s.modal = nil
+	s.menu.pop = nil
+	s.gfx.ask = nil
+	s.mus.prompt.active = false
+	if s.dbg != nil {
+		s.dbg.prompt.active = false
+	}
+	for _, t := range s.gfx.tabs {
+		t.ed.SetTranslator(tr)
+	}
+	for _, od := range s.docs {
+		if od.cmpSrc != nil {
+			od.title = tr.TF("git_head_title", map[string]any{"Name": filepath.Base(od.cmpSrc.doc.Path)})
+		}
+	}
 	if s.pal.open && !s.pal.files {
 		s.pal.titles = s.pal.titles[:0]
 		for _, c := range ide.AllCommands {
