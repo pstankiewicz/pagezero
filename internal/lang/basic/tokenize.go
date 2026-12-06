@@ -1,6 +1,9 @@
 package basic
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 // Limits of the BASIC V2 memory model.
 const (
@@ -107,8 +110,7 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 		}
 		auto = (num + 2) & 0xffff
 		if !numbered {
-			diags = append(diags, Diagnostic{Line: srcLine, Col: 0, End: len(text), Severity: Warning,
-				Code: CodeNoNumber, Message: fmt.Sprintf("line without a number, numbered %d", num)})
+			diags = append(diags, newDiag(srcLine, 0, len(text), Warning, CodeNoNumber, "bas_no_number", strconv.Itoa(num)))
 		}
 		diags = append(diags, checkLine(dialect, srcLine, text, num, numbered, rest, start, body, seen, &last)...)
 		size := len(body) + 5
@@ -120,8 +122,8 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 	}
 	out = append(out, 0, 0)
 	if addr+2 > MemoryEnd {
-		diags = append(diags, Diagnostic{Severity: Error, Code: CodeProgramSize,
-			Message: fmt.Sprintf("program ends at $%04X, above BASIC memory ($%04X)", addr+2, MemoryEnd)})
+		diags = append(diags, newDiag(0, 0, 0, Error, CodeProgramSize, "bas_program_size",
+			fmt.Sprintf("%04X", addr+2), fmt.Sprintf("%04X", MemoryEnd)))
 	}
 	if fatal {
 		return nil, lines, diags
@@ -166,8 +168,8 @@ type lineDiags struct {
 	list []Diagnostic
 }
 
-func (l *lineDiags) add(col, end int, sev Severity, code, msg string) {
-	l.list = append(l.list, Diagnostic{Line: l.line, Col: col, End: end, Severity: sev, Code: code, Message: msg})
+func (l *lineDiags) add(col, end int, sev Severity, code, key string, args ...string) {
+	l.list = append(l.list, newDiag(l.line, col, end, sev, code, key, args...))
 }
 
 // checkLine reports what makes a line unfit for a C64.
@@ -184,18 +186,14 @@ func checkLine(d *Dialect, line int, text []byte, num int, numbered bool, rest [
 		}
 		switch first, dup := seen[num]; {
 		case num > MaxLineNumber:
-			ds = append(ds, Diagnostic{Line: line, Col: numCol, End: numEnd, Severity: Error, Code: CodeLineNumber,
-				Message: fmt.Sprintf("line number %d is above %d", num, MaxLineNumber)})
+			ds = append(ds, newDiag(line, numCol, numEnd, Error, CodeLineNumber, "bas_line_high", strconv.Itoa(num), strconv.Itoa(MaxLineNumber)))
 		case dup:
-			ds = append(ds, Diagnostic{Line: line, Col: numCol, End: numEnd, Severity: Error, Code: CodeDuplicate,
-				Message: fmt.Sprintf("line %d again (first on line %d)", num, first+1)})
+			ds = append(ds, newDiag(line, numCol, numEnd, Error, CodeDuplicate, "bas_line_dup", strconv.Itoa(num), strconv.Itoa(first+1)))
 		case *last >= 0 && num < *last:
-			ds = append(ds, Diagnostic{Line: line, Col: numCol, End: numEnd, Severity: Error, Code: CodeOrder,
-				Message: fmt.Sprintf("line %d after line %d: numbers must go up", num, *last)})
+			ds = append(ds, newDiag(line, numCol, numEnd, Error, CodeOrder, "bas_line_order", strconv.Itoa(num), strconv.Itoa(*last)))
 		}
 	} else if num > MaxLineNumber {
-		ds = append(ds, Diagnostic{Line: line, Col: 0, End: len(text), Severity: Error, Code: CodeLineNumber,
-			Message: fmt.Sprintf("line number %d is above %d", num, MaxLineNumber)})
+		ds = append(ds, newDiag(line, 0, len(text), Error, CodeLineNumber, "bas_line_high", strconv.Itoa(num), strconv.Itoa(MaxLineNumber)))
 	}
 	if _, ok := seen[num]; !ok {
 		seen[num] = line
@@ -204,11 +202,9 @@ func checkLine(d *Dialect, line int, text []byte, num int, numbered bool, rest [
 		*last = num
 	}
 	if len(body) > MaxLineBytes {
-		ds = append(ds, Diagnostic{Line: line, Col: 0, End: len(text), Severity: Warning, Code: CodeLongLine,
-			Message: fmt.Sprintf("%d bytes tokenized: a BASIC line holds at most %d", len(body), MaxLineBytes)})
+		ds = append(ds, newDiag(line, 0, len(text), Warning, CodeLongLine, "bas_long_line", strconv.Itoa(len(body)), strconv.Itoa(MaxLineBytes)))
 	} else if n := listLength(d, num, body); n > ScreenLineChars {
-		ds = append(ds, Diagnostic{Line: line, Col: 0, End: len(text), Severity: Info, Code: CodeScreenLine,
-			Message: fmt.Sprintf("LIST shows %d characters: it runs, but the C64 screen editor takes %d", n, ScreenLineChars)})
+		ds = append(ds, newDiag(line, 0, len(text), Info, CodeScreenLine, "bas_screen_line", strconv.Itoa(n), strconv.Itoa(ScreenLineChars)))
 	}
 	return ds
 }
@@ -261,7 +257,7 @@ func tokenizeBody(d *Dialect, out, text []byte, base int, ld *lineDiags, hook fu
 	for i := 0; i < len(text); {
 		c := text[i]
 		if c == 0 {
-			ld.add(base+i, base+len(text), Warning, CodeNul, "NUL byte: the rest of the line is dropped, as petcat does")
+			ld.add(base+i, base+len(text), Warning, CodeNul, "bas_nul")
 			break
 		}
 		if quote || m != modeCode {
@@ -276,7 +272,7 @@ func tokenizeBody(d *Dialect, out, text []byte, base int, ld *lineDiags, hook fu
 					noClose = end < 0
 				}
 				if end < 0 {
-					ld.add(base+i, base+len(text), Error, CodeUnterminated, "{ without }: control codes end with }")
+					ld.add(base+i, base+len(text), Error, CodeUnterminated, "bas_unterminated")
 					fatal = true
 					out = append(out, textByte(c))
 					i++
@@ -284,15 +280,17 @@ func tokenizeBody(d *Dialect, out, text []byte, base int, ld *lineDiags, hook fu
 				}
 				codes, why := ParseControlCode(text[i+1 : end])
 				if why != "" {
-					ld.add(base+i, base+end+1, Error, CodeControlCode,
-						fmt.Sprintf("%s {%s}", why, text[i+1:end]))
+					key := "bas_cc_unknown"
+					if why == "repeat count out of range" {
+						key = "bas_cc_repeat"
+					}
+					ld.add(base+i, base+end+1, Error, CodeControlCode, key, string(text[i+1:end]))
 					fatal = true
 				}
 				if why == "" && len(codes) > 0 && codes[0] == 0 {
 					// petcat writes the zero, which ends the line early and
 					// leaves a program that does not load.
-					ld.add(base+i, base+end+1, Error, CodeControlCode,
-						fmt.Sprintf("{%s} is a zero byte, which would end the BASIC line", text[i+1:end]))
+					ld.add(base+i, base+end+1, Error, CodeControlCode, "bas_cc_zero", string(text[i+1:end]))
 					fatal = true
 				}
 				out = append(out, codes...)
