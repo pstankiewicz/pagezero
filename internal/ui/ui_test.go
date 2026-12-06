@@ -43,6 +43,7 @@ func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
 	h.s = newState(Options{Tr: tr, Path: path, Deps: deps}, func() {})
 	h.frame()
 	h.frame()
+	h.waitLoaded()
 	return h
 }
 
@@ -77,6 +78,14 @@ func (h *harness) waitFor(what string, cond func() bool) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	h.t.Fatalf("timed out waiting for %s; status %q", what, h.s.status)
+}
+
+// waitLoaded runs frames until the project the window was started with has
+// been looked up and shown: that happens off the UI goroutine, so a fixed
+// number of frames is not enough on a loaded machine.
+func (h *harness) waitLoaded() {
+	h.t.Helper()
+	h.waitFor("the project", func() bool { return h.s.wsLoaded && (h.s.arg == "" || h.s.wsCh == nil) })
 }
 
 func (h *harness) idle() bool { return !h.s.ctl.Status().Busy }

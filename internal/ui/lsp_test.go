@@ -154,6 +154,7 @@ func lspHarness(t *testing.T, root string, srv *fakeServer) *harness {
 	t.Cleanup(h.s.lspShutdown)
 	h.frame()
 	h.frame()
+	h.waitLoaded()
 	return h
 }
 

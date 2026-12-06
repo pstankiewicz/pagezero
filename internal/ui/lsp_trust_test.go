@@ -45,6 +45,7 @@ func lspTrustWindow(t *testing.T, root string) (*harness, *atomic.Int32, *ide.Us
 	t.Cleanup(h.s.lspShutdown)
 	h.frame()
 	h.frame()
+	h.waitLoaded()
 	return h, starts, cfg
 }
 
