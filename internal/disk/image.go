@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/bits"
+	"strconv"
 )
 
 // Image is a disk image (.d64, .d71 or .d81) that can be read and edited in
@@ -991,7 +992,11 @@ func Create(f Format, o Options) (*Image, error) {
 		o.Tracks = f.DefaultTracks()
 	}
 	if !f.ValidTracks(o.Tracks) {
-		return nil, ErrBadTracks
+		if f == D64 {
+			return nil, ErrBadTracks
+		}
+		n := strconv.Itoa(f.DefaultTracks())
+		return nil, &nameError{name: n, msg: fmt.Sprintf("tracks must be %s for a %s image", n, f.Ext()), err: ErrBadTracks}
 	}
 	name, err := DiskName(o.Name)
 	if err != nil {

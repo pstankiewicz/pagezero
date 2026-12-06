@@ -143,6 +143,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_disk_type", args), true
 	case "disk_tracks":
 		return s.tr.T("disk_tracks"), true
+	case "disk_tracks_fixed":
+		return s.tr.TF("disk_tracks_fixed", args), true
 	case "disk_name_empty":
 		return s.tr.TF("disk_name_empty", args), true
 	case "disk_name_long":
@@ -314,6 +316,7 @@ var prjKeys = []string{
 	"prj_music_song_ext",
 	"prj_music_no_song",
 	"disk_tracks",
+	"disk_tracks_fixed",
 	"disk_name_empty",
 	"disk_name_long",
 	"disk_id_length",

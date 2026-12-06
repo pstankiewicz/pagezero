@@ -16,7 +16,7 @@ import (
 // maxDiskInput bounds one data file read for a disk: more than any disk holds.
 const maxDiskInput = 40 * 768 * 256
 
-// buildDisk builds the programs of a disk target, then writes the .d64 image
+// buildDisk builds the programs of a disk target, then writes the .d64, .d71 or .d81 image
 // with the built-in writer. A program that fails to build leaves its
 // diagnostics in res and no image behind. The image is written to a temporary
 // file next to the output and renamed over it; an output that is a symbolic
@@ -31,7 +31,7 @@ func buildDisk(ctx context.Context, p *project.Project, t *project.Target, outpu
 		return replaceErr(t.Output, err)
 	}
 
-	w, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks})
+	w, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks, Format: t.DiskFormat(), ErrorInfo: t.ErrorInfo})
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
 	}

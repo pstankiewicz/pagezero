@@ -46,8 +46,9 @@
 //	mospeed_options = ["nlangopt=true", "compactlevel=4"]
 //	sources = ["src/main.bas"]
 //
-// A disk target (language "disk", or an output that ends in .d64) writes a
-// .d64 image with the built-in disk writer. It lists the targets whose PRG goes
+// A disk target (language "disk", or an output that ends in .d64, .d71 or
+// .d81) writes a disk image with the built-in disk writer; the extension of
+// the output chooses the format. It lists the targets whose PRG goes
 // on the disk and the data files, and needs no sources:
 //
 //	[[targets]]
@@ -55,7 +56,8 @@
 //	output = "build/game.d64"
 //	disk_name = "my game"          # default: the target name; up to 16 characters
 //	disk_id = "01"                 # two characters
-//	tracks = 35                    # 35 (default) or 40
+//	tracks = 35                    # .d64: 35 (default) or 40; .d71: 70; .d81: 80
+//	error_info = false             # append the error bytes (all "no error")
 //	programs = [{ target = "main", name = "game" }]   # name is optional
 //	files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]
 //
@@ -187,12 +189,13 @@ type Target struct {
 	// target whose compiler is "mospeed"; only those of
 	// toolchain.MoSpeedOption are accepted.
 	MoSpeedOptions []string `toml:"mospeed_options"`
-	// The next five apply to disk targets (language "disk").
-	DiskName string        `toml:"disk_name"` // default: the target name
-	DiskID   string        `toml:"disk_id"`   // default "01"
-	Tracks   int           `toml:"tracks"`    // 35 (default) or 40
-	Programs []DiskProgram `toml:"programs"`  // PRG outputs of other targets
-	Files    []DiskFile    `toml:"files"`     // data files of the project
+	// The next six apply to disk targets (language "disk").
+	DiskName  string        `toml:"disk_name"`  // default: the target name
+	DiskID    string        `toml:"disk_id"`    // default "01"
+	Tracks    int           `toml:"tracks"`     // .d64: 35 (default) or 40; .d71: 70; .d81: 80
+	ErrorInfo bool          `toml:"error_info"` // append the error bytes to the image
+	Programs  []DiskProgram `toml:"programs"`   // PRG outputs of other targets
+	Files     []DiskFile    `toml:"files"`      // data files of the project
 	// The next three apply to cartridge targets (language "cart").
 	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
 	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
@@ -248,7 +251,19 @@ type DiskFile struct {
 	Type string `toml:"type"` // prg, seq, usr or del; default prg for .prg files, else seq
 }
 
-// MaxDiskFiles bounds the files of one disk target.
+// DiskFormat is the image format of a disk target: the extension of its
+// output (.d64 when there is none or it is not a disk extension).
+func (t *Target) DiskFormat() disk.Format {
+	if f, ok := disk.FormatForPath(t.Output); ok {
+		return f
+	}
+	return disk.D64
+}
+
+func isDiskExt(ext string) bool { _, ok := disk.FormatForExt(ext); return ok }
+
+// MaxDiskFiles bounds the files of one disk target (of the .d64 and .d71
+// formats; a .d81 holds more).
 const MaxDiskFiles = disk.MaxEntries
 
 // Profile holds build settings that differ between debug and release.
@@ -463,7 +478,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		if t.Language == "" {
 			t.Language = LangAuto
 		}
-		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".d64") {
+		if _, isDisk := disk.FormatForExt(filepath.Ext(t.Output)); t.Language == LangAuto && isDisk {
 			t.Language = LangDisk
 		}
 		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".crt") {
@@ -538,8 +553,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				t.Sources = nil
 			}
 			checkDisk(t, field, root, fold, add, addErr)
-		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || len(t.Programs) > 0 || len(t.Files) > 0 {
-			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, programs and files apply to language \"disk\" only")
+		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || len(t.Programs) > 0 || len(t.Files) > 0 {
+			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, programs and files apply to language \"disk\" only")
 		}
 		if t.Language == LangCart {
 			if len(t.Sources) > 0 {
@@ -575,12 +590,12 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				addErr(field+".output", err)
 			} else {
 				switch ext := strings.ToLower(filepath.Ext(t.Output)); {
-				case t.Language == LangDisk && ext != ".d64":
-					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64 file")
+				case t.Language == LangDisk && !isDiskExt(ext):
+					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64, .d71 or .d81 file")
 				case t.Language == LangCart && ext != ".crt":
 					add(field+".output", "prj_output_cart", "", "a cartridge target writes a .crt file")
 				case t.Language != LangDisk && t.Language != LangCart && ext != ".prg":
-					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64 for disk targets, .crt for cartridge targets) are supported")
+					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71 or .d81 for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {
 					if samePath(s, t.Output, fold) {
@@ -750,10 +765,11 @@ func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr fun
 	if t.DiskID == "" {
 		t.DiskID = "01"
 	}
+	format := t.DiskFormat()
 	if t.Tracks == 0 {
-		t.Tracks = disk.Tracks35
+		t.Tracks = format.DefaultTracks()
 	}
-	if _, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks}); err != nil {
+	if _, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks, Format: format}); err != nil {
 		switch {
 		case errors.Is(err, disk.ErrBadTracks):
 			addErr(field+".tracks", disk.Problem(err))
@@ -766,8 +782,8 @@ func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr fun
 	if len(t.Programs)+len(t.Files) == 0 {
 		add(field, "prj_disk_empty", "", "a disk target needs at least one entry in programs or files")
 	}
-	if len(t.Programs)+len(t.Files) > MaxDiskFiles {
-		add(field, "prj_disk_many", fmt.Sprint(MaxDiskFiles), "too many files on a disk (limit %d)", MaxDiskFiles)
+	if max := disk.MaxFiles(format); len(t.Programs)+len(t.Files) > max {
+		add(field, "prj_disk_many", fmt.Sprint(max), "too many files on a disk (limit %d)", max)
 		return
 	}
 	names := map[string]string{}

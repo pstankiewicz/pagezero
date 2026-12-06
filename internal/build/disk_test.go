@@ -243,3 +243,33 @@ func mustRead(t *testing.T, path string) []byte {
 	}
 	return b
 }
+
+func TestBuildDiskD71AndD81(t *testing.T) {
+	for _, c := range []struct {
+		ext    string
+		fmt    disk.Format
+		size   int
+		free   int
+		extra  string
+		sizeEI int
+	}{
+		{".d71", disk.D71, disk.SizeD71, 1328 - 1 - 3 - 1, "", disk.SizeD71},
+		{".d81", disk.D81, disk.SizeD81, 3160 - 1 - 3 - 1, "", disk.SizeD81},
+		{".d81", disk.D81, disk.SizeD81 + 3200, 3160 - 1 - 3 - 1, "error_info = true\n", 0},
+		{".d71", disk.D71, disk.SizeD71 + 1366, 1328 - 1 - 3 - 1, "error_info = true\n", 0},
+	} {
+		toml := strings.Replace(diskProject, `output = "build/game.d64"`, `output = "build/game`+c.ext+"\"\n"+c.extra, 1)
+		p := newProject(t, toml, diskFiles())
+		res, err := Build(context.Background(), p, "game", diskOpts())
+		if err != nil || !res.OK {
+			t.Fatalf("%s: %v %+v", c.ext, err, res)
+		}
+		if filepath.Ext(res.Output) != c.ext || res.Size != c.size || res.Files != 3 || res.BlocksFree != c.free {
+			t.Errorf("%s: %+v", c.ext, res)
+		}
+		d, err := disk.Read(mustRead(t, res.Output))
+		if err != nil || d.Format != c.fmt || len(d.Entries) != 3 || string(d.Entries[1].Data) != strings.Repeat("L", 700) {
+			t.Errorf("%s: %v %+v", c.ext, err, d)
+		}
+	}
+}

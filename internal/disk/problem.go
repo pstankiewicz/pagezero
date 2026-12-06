@@ -10,6 +10,7 @@ import (
 // Message IDs of the problems of the writer, for Problem.
 const (
 	KeyTracks     = "disk_tracks"
+	KeyTracksFix  = "disk_tracks_fixed"
 	KeyNameEmpty  = "disk_name_empty"
 	KeyNameLong   = "disk_name_long"
 	KeyIDLength   = "disk_id_length"
@@ -75,6 +76,9 @@ func Problem(err error) *toolchain.Keyed {
 		}
 		return &toolchain.Keyed{Key: KeyNoPETSCII, Arg: fmt.Sprintf("%q", ce.c), Msg: err.Error()}
 	case errors.Is(err, ErrBadTracks):
+		if arg != "" { // a .d71 or .d81: one track count only
+			return &toolchain.Keyed{Key: KeyTracksFix, Arg: arg, Msg: err.Error()}
+		}
 		return &toolchain.Keyed{Key: KeyTracks, Msg: err.Error()}
 	case errors.Is(err, ErrEmptyName):
 		return &toolchain.Keyed{Key: KeyNameEmpty, Arg: arg, Msg: err.Error()}

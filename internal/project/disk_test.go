@@ -1,6 +1,11 @@
 package project
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"pagezero/internal/disk"
+)
 
 func TestParseDiskTarget(t *testing.T) {
 	const src = `
@@ -45,5 +50,45 @@ files = [{ path = "a.bin" }]
 	}
 	if p.Targets[0].Language != LangAuto {
 		t.Fatalf("main: %+v", p.Targets[0])
+	}
+}
+
+func TestParseDiskFormats(t *testing.T) {
+	const src = `
+[[targets]]
+name = "a"
+output = "build/a.d71"
+files = [{ path = "a.bin" }]
+
+[[targets]]
+name = "b"
+output = "build/b.D81"
+error_info = true
+files = [{ path = "a.bin" }]
+
+[[targets]]
+name = "c"
+output = "build/c.d71"
+tracks = 35
+files = [{ path = "a.bin" }]
+
+[[targets]]
+name = "d"
+output = "build/d.d81"
+tracks = 40
+files = [{ path = "a.bin" }]
+`
+	_, err := parse([]byte(src), t.TempDir(), false)
+	ve, ok := err.(*ValidationError)
+	if !ok || len(ve.Issues) != 2 || ve.Issues[0].Key != "disk_tracks_fixed" || ve.Issues[1].Key != "disk_tracks_fixed" {
+		t.Fatalf("%v", err)
+	}
+	p, err := parse([]byte(strings.Replace(strings.Replace(src, "tracks = 35\n", "", 1), "tracks = 40\n", "", 1)), t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := p.Targets[0], p.Targets[1]
+	if a.Language != LangDisk || a.Tracks != 70 || a.DiskFormat() != disk.D71 || b.Tracks != 80 || b.DiskFormat() != disk.D81 || !b.ErrorInfo {
+		t.Fatalf("%+v %+v", a, b)
 	}
 }
