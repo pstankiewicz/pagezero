@@ -132,7 +132,12 @@ func InlayAsm(row string, env InlayEnv) string {
 	if ln.Directive != nil && ln.Mnemonic == nil {
 		d := strings.ToLower(strings.TrimLeft(ln.Directive.Text, ".!"))
 		if dataWords[d] {
-			if _, n, ok := env.cell(); ok && n > 0 {
+			_, n, ok := env.cell()
+			if !ok || n <= 0 {
+				// No assembly yet: count the items of the line itself.
+				n, ok = dataSizeOf(d, ln.Args, env)
+			}
+			if ok && n > 0 {
 				if n == 1 {
 					parts = append(parts, env.tr("inlay_byte", nil))
 				} else {
@@ -212,4 +217,64 @@ func cutComment(s string) string {
 		s = s[:i]
 	}
 	return strings.TrimSpace(s)
+}
+
+// dataSizeOf estimates the bytes of a data line from its text: the items of
+// .byte/.text (a string is its length), two bytes for each .word item, and the
+// count of .fill/.res/ds. ok is false when it cannot tell.
+func dataSizeOf(dir, args string, env InlayEnv) (int, bool) {
+	items := splitItems(args)
+	if len(items) == 0 {
+		return 0, false
+	}
+	switch dir {
+	case "byte", "db", "dc.b", "text", "pet", "scr", "hex", "8", "char", "null", "ptext", "lbyte", "hbyte":
+		n := 0
+		for _, it := range items {
+			if l := len(it); l >= 2 && it[0] == '"' && it[l-1] == '"' {
+				n += l - 2
+			} else {
+				n++
+			}
+		}
+		if dir == "null" || dir == "ptext" {
+			n++
+		}
+		return n, true
+	case "word", "dw", "dc.w", "addr", "dbyt", "rta", "16":
+		return 2 * len(items), true
+	case "fill", "ds", "res":
+		if v, ok := evalExpr(items[0], env); ok && v > 0 && v <= 0x10000 {
+			return int(v), true
+		}
+	}
+	return 0, false
+}
+
+// splitItems splits a directive's arguments at the commas outside quotes and
+// cuts a trailing comment.
+func splitItems(args string) []string {
+	var out []string
+	start := 0
+	var quote byte
+	for i := 0; i < len(args); i++ {
+		c := args[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == ';':
+			args = args[:i]
+		case c == ',':
+			out = append(out, strings.TrimSpace(args[start:i]))
+			start = i + 1
+		}
+	}
+	if last := strings.TrimSpace(args[start:]); last != "" {
+		out = append(out, last)
+	}
+	return out
 }

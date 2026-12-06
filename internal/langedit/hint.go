@@ -44,6 +44,23 @@ func (p *basicProv) Hint(t Text, line int) string {
 	l := basic.CrunchDialect(b, d)
 	var out []string
 	seen := map[string]bool{}
+	// A keyword hidden in a name (SCORE is SC OR E) is the pitfall of BASIC V2:
+	// say how the C64 reads it. The lint also reports it as a warning.
+	for _, dg := range basic.LintDialect(b, d) {
+		if dg.Code != basic.CodeKeywordName || dg.Line != 0 || dg.Col < 0 || dg.End > len(b) || dg.Col >= dg.End {
+			continue
+		}
+		var parts []string
+		for _, pc := range l.Pieces {
+			if pc.Start >= dg.Col && pc.End <= dg.End {
+				parts = append(parts, strings.ToUpper(string(b[pc.Start:pc.End])))
+			}
+		}
+		if len(parts) > 1 {
+			out = append(out, p.env.TF("lang_hint_tokenized", map[string]any{"Name": string(b[dg.Col:dg.End]), "Parts": strings.Join(parts, " ")}))
+			seen[strings.ToLower(string(b[dg.Col:dg.End]))] = true
+		}
+	}
 	for i, pc := range l.Pieces {
 		switch pc.Kind {
 		case basic.PieceVariable:

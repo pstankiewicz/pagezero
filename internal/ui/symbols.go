@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"pagezero/internal/editor/view"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -164,4 +165,74 @@ func (s *state) symKind(k symidx.Kind) string {
 		return s.tr.T("sym_kind_type")
 	}
 	return ""
+}
+
+// indexComplete offers the symbols of the project for a C or Prog8 file: the
+// functions, variables, constants and macros of the file and of the files it
+// includes or imports. After "block." in Prog8 it offers the members of the
+// block. It is the completion of Prog8 and the fallback of C when clangd and
+// the header index have nothing. It reports whether a popup was opened.
+func (s *state) indexComplete(od *openDoc, ed *view.Editor, auto bool) bool {
+	lang := symidx.LangOf(od.doc.Path)
+	if lang != symidx.LangC && lang != symidx.LangProg8 {
+		return false
+	}
+	x := s.symIndex()
+	rel := s.symRel(od.doc.Path)
+	if x == nil || rel == "" {
+		return false
+	}
+	if done, _ := x.Done(); !done {
+		return false
+	}
+	buf := od.doc.Buf
+	caret := ed.CaretOffset()
+	anchor := ed.WordStart(caret)
+	prefix := string(buf.Slice(anchor, caret, nil))
+	var items []view.CompletionItem
+	add := func(h ide.SymHit) {
+		detail := s.symKind(h.Kind) + " · " + h.File
+		if h.Detail != "" && h.Detail != "declaration" && h.Kind != symidx.KindFunc && h.Kind != symidx.KindVar {
+			detail = h.Detail + " · " + h.File
+		}
+		items = append(items, view.CompletionItem{Label: h.Name, Detail: detail, Insert: h.Name})
+	}
+	if lang == symidx.LangProg8 && anchor > 0 && buf.ByteAt(anchor-1) == '.' {
+		line, col := buf.LineOf(anchor - 1)
+		text := buf.Line(line, nil)
+		j := min(col, len(text))
+		i := j
+		for i > 0 && (text[i-1] == '_' || text[i-1] >= '0' && text[i-1] <= '9' || text[i-1] >= 'a' && text[i-1] <= 'z' || text[i-1] >= 'A' && text[i-1] <= 'Z') {
+			i--
+		}
+		block := string(text[i:j])
+		for _, h := range x.Symbols() {
+			if h.Lang == symidx.LangProg8 && h.Detail == block && (h.Kind == symidx.KindFunc || h.Kind == symidx.KindVar) {
+				add(h)
+			}
+		}
+	} else if prefix != "" && (!auto || len(prefix) >= 2) {
+		seen := map[string]bool{}
+		for _, h := range append(x.FileSymbols(rel), x.Completions(rel, lang)...) {
+			if h.Kind == symidx.KindLine || seen[h.Name] {
+				continue
+			}
+			seen[h.Name] = true
+			add(h)
+		}
+		if lang == symidx.LangProg8 {
+			// the blocks are names too
+			for _, h := range x.Symbols() {
+				if h.Lang == symidx.LangProg8 && h.Kind == symidx.KindBlock && !seen[h.Name] {
+					seen[h.Name] = true
+					add(h)
+				}
+			}
+		}
+	}
+	if len(items) == 0 {
+		return false
+	}
+	ed.ShowCompletion(items, anchor)
+	return ed.CompletionOpen()
 }

@@ -51,3 +51,13 @@ func TestStructuredBasicHintShowsMappedNames(t *testing.T) {
 		t.Error("a line past the end has a hint")
 	}
 }
+
+func TestBasicHintShowsKeywordInName(t *testing.T) {
+	got := hintOf(t, "basic", "10 score=1\n", 0)
+	if !strings.Contains(got, "score is tokenized as SC OR E") {
+		t.Errorf("hint %q", got)
+	}
+	if got := hintOf(t, "basic", "10 total=1\n", 0); !strings.Contains(got, "TO") {
+		t.Errorf("total: %q", got)
+	}
+}

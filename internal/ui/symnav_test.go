@@ -76,6 +76,30 @@ func TestReferencesAcrossFiles(t *testing.T) {
 	}
 }
 
+func TestIndexCompletionForProg8AndC(t *testing.T) {
+	h := navProject(t)
+	h.waitSymbols()
+	root := h.s.ws.Project.Root
+
+	h.s.openPath(root + "/game.c")
+	h.frame()
+	h.s.ed.SetCaret(h.s.doc.Buf.Len())
+	h.typeText("hel")
+	h.frame()
+	if !h.s.indexComplete(h.s.cur, h.s.ed, false) {
+		t.Fatal("C: the project's function is not offered")
+	}
+
+	h.s.openPath(root + "/prog.p8")
+	h.frame()
+	h.s.ed.SetCaret(h.s.doc.Buf.Len())
+	h.typeText("other.g")
+	h.frame()
+	if !h.s.indexComplete(h.s.cur, h.s.ed, false) || !h.s.ed.CompletionOpen() {
+		t.Fatal("Prog8: the members of the block are not offered")
+	}
+}
+
 func TestCompletionOffersSymbolsOfIncludedFiles(t *testing.T) {
 	h := navProject(t)
 	h.waitSymbols()

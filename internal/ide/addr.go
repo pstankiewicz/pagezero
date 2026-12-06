@@ -56,7 +56,9 @@ func allDigits(s string) bool {
 }
 
 // ParseWatch reads the text of a watchpoint: an optional access (r, w, x or a
-// mix such as rw; default rw) and an address, a range or a label:
+// mix such as rw; default rw) and an address, a range or a label. Every address
+// goes through ParseAddr, the one resolver (any notation, labels); the forms
+// "a..b", "a-b" (a range) and "a+n" (n bytes) are the watch syntax around it:
 //
 //	w $d020
 //	rw $d800-$d81f

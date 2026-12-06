@@ -79,3 +79,24 @@ func TestInlayCAndProg8(t *testing.T) {
 		}
 	}
 }
+
+func TestInlayDataSizeWithoutAssembly(t *testing.T) {
+	env := InlayEnv{Tr: func(id string, d map[string]any) string {
+		if id == "inlay_bytes" {
+			return itoa(d["N"].(int)) + " bytes"
+		}
+		return id
+	}}
+	for row, want := range map[string]string{
+		"tbl\t!byte 1,2,3 ; three": "3 bytes",
+		"\t.byte $01, \"ab,c\", 7": "6 bytes",
+		"\t.word $c000, $d000":     "4 bytes",
+		"\t!fill 16, 0":            "16 bytes",
+		"\t.text \"hello\"":        "5 bytes",
+		"\t.byte":                  "",
+	} {
+		if got := InlayAsm(row, env); got != want {
+			t.Errorf("%q: got %q, want %q", row, got, want)
+		}
+	}
+}

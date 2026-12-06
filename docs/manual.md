@@ -668,13 +668,18 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   control codes and variables. **Completion** for assembler, BASIC and
   structured BASIC, and clangd for C; assembler and structured BASIC
   completion also offers the symbols of the files the file includes and of the
-  rest of its program. **Go to definition** (F12) and **find references**
+  rest of its program; Prog8 completion (and C completion without clangd) comes
+  from the project index, with `block.` giving the members of a Prog8 block. **Go to definition** (F12) and **find references**
   (Shift+F12) work in the whole project for assembler, structured BASIC, C and
   Prog8 (see "Navigation" below); **Go to line** (Ctrl+G).
 - **Inlay hints:** a dimmed text after the line: the address of a label
   (`$C000`), the value of a constant, `#define` or Prog8 `const`
   (`= $D020 · 53280`), the size of a data line (`3 bytes`), the BASIC name of a
-  long variable (`score → SC`) and the colour a `POKE 53280,5` sets. They are
+  long variable (`score → SC`; in BASIC V2 a name with a keyword inside,
+  such as `score`, shows how the C64 reads it: `score is tokenized as SC OR E`,
+  next to the warning of the live diagnostics), and the colour a
+  `POKE 53280,5` sets. Data lines show their size from the assembly, or counted
+  from the line when there is none. They are
   worked out for the visible lines only. `View > Inlay Hints` turns them off
   (`inlay_hints` in `[editor]`).
 - **Gutter:** line numbers, breakpoints (a dot; click it or press F9), the
@@ -784,7 +789,9 @@ large files, are left alone and counted.
 build. It works for targets built with zpasm, ACME and 64tass sources. For
 KickAssembler, ca65 and DASM targets the cycles and bytes come from the text
 and the address from the last build (KickAssembler debug dump, ld65 debug file,
-DASM listing), shown while the file is not edited since. C and Prog8 files show
+DASM listing), shown while the file is unchanged since the build (the build
+records the size and time of every source file; an edited buffer or a file
+changed on disk shows no address). C and Prog8 files show
 the address and size of each line that has code, from the debug information of
 the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
 have no cycle column. Above 256 KB of source the live assembly stays empty.

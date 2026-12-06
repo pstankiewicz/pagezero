@@ -76,3 +76,26 @@ func TestFindAddrLine(t *testing.T) {
 		t.Error("nil info found a line")
 	}
 }
+
+func TestParseWatchReadsEveryNotation(t *testing.T) {
+	for text, want := range map[string]uint16{
+		"%1100000000000000": 0xC000,
+		"&HC000":            0xC000,
+		"w 49152":           0xC000,
+		"rw 0xc000":         0xC000,
+		"x $c000":           0xC000,
+	} {
+		w, err := ParseWatch(nil, text)
+		if err != nil || w.Addr != want || w.Len != 1 {
+			t.Errorf("%q: %+v, %v", text, w, err)
+		}
+	}
+	w, err := ParseWatch(nil, "w $c000..%1100000000000111")
+	if err != nil || w.Addr != 0xC000 || w.Len != 8 {
+		t.Errorf("range: %+v, %v", w, err)
+	}
+	w, err = ParseWatch(nil, "&HC000+16")
+	if err != nil || w.Addr != 0xC000 || w.Len != 16 {
+		t.Errorf("length: %+v, %v", w, err)
+	}
+}

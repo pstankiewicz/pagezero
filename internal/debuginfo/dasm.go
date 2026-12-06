@@ -2,50 +2,69 @@ package debuginfo
 
 import "bytes"
 
-// ParseDASMListing reads the listing DASM writes with -l. The file names come
-// from the section lines
+// DASM listing and symbol files.
 //
-//	------- FILE main.asm LEVEL 1 PASS 2
+// The formats are those of DASM 2.20 (github.com/dasm-assembler/dasm,
+// src/main.c): outlistfile writes each listing line, sftos formats an
+// address with its flags and tabit turns runs of blanks into tabs at 8
+// column stops. A listing line is
 //
-// and the code from lines made of the source line number, the address, the
-// bytes and the source text
+//	"%7ld %c" line number, 'U' in a BSS segment else ' '
+//	"%04lx "  the program counter of the line
+//	"???? " or 5 blanks (the value is not known yet)
+//	"str " or 4 blanks, "eqm " or 4 blanks
+//	"(" or " ", "R" or " ", "S" or " ", ")" or " "   (symbol flags)
+//	"%02x " for each of the first 4 bytes, blanks for the missing ones
+//	one flag column: ' ', '-' (a line of a false IF) or '*' (more than 4
+//	bytes: the listing shows the first four only), then the label, the
+//	mnemonic and the operand
 //
-//	4  1000 a9 00        start     lda #0
-//	5  1002 8d 20 d0               sta $d020
+// so the fields are at fixed columns once the tabs are expanded: the line
+// number in 0-6, the address in 9-12, the bytes from column 31 in groups of
+// three. The listing is written in the last pass only (unless -p asks for
+// all). The file a line belongs to comes from the lines
 //
-// Fields are separated by blanks or tabs. A line with no bytes (a directive,
-// a label alone) produced nothing and is skipped, as is a line whose address
-// is not four hex digits. At most eight bytes are read from a line (DASM
-// continues a longer one on the next line, which has no line number and is
-// added to the previous line).
+//	------- FILE name LEVEL n PASS m   (an include is opened)
+//	------- FILE name                   (back in an including file)
 //
-// The format follows the DASM 2.20 documentation; it has been tested on
-// listings written to that description, not on a DASM binary.
+// The symbol file (-s) has the lines "--- Symbol List ..." and then, for each
+// symbol, "%-24s " followed by the address and flags in the same sftos form.
+
+// Column positions of a DASM listing line (see the format above).
+const (
+	dasmAddrCol  = 9
+	dasmBytesCol = 31
+	dasmMaxBytes = 4
+	dasmWidth    = dasmBytesCol + 3*dasmMaxBytes
+)
+
+// ParseDASMListing reads the listing DASM writes with -l into the Builder:
+// the bytes of each source line, by file. A line that shows more than four
+// bytes ends where the next line of code starts. Lines without bytes (a
+// directive, a label alone) produced nothing and are skipped.
 func (b *Builder) ParseDASMListing(data []byte) {
 	cur := ""
 	have := false
-	prev := -1
+	prev := -1    // the entry of the last line added, to close a "*" line
+	open := false // the last line had more than four bytes
 	skipped := eachLine(data, func(_ int, line []byte) bool {
 		if name, ok := dasmFile(line); ok {
-			cur, have, prev = name, true, -1
+			cur, have = name, true
 			return true
 		}
 		if !have {
 			return true
 		}
-		ln, addr, size, ok := dasmLine(line)
+		ln, addr, size, more, ok := dasmLine(line)
 		if !ok {
 			return true
 		}
-		if ln == 0 { // more bytes of the previous line
-			if prev >= 0 && b.ents[prev].end == addr {
-				b.ents[prev].end = min(addr+size, 0x10000)
-			}
-			return true
+		if open && prev >= 0 && addr > b.ents[prev].start && addr <= 0x10000 {
+			b.ents[prev].end = addr
 		}
-		prev = -1
+		prev, open = -1, false
 		if b.AddLine(Line{File: cur, Line: ln, Start: addr, End: min(addr+size, 0x10000)}) {
-			prev = len(b.ents) - 1
+			prev, open = len(b.ents)-1, more
 		}
 		return true
 	})
@@ -54,10 +73,13 @@ func (b *Builder) ParseDASMListing(data []byte) {
 	}
 }
 
-// dasmFile recognizes "------- FILE name LEVEL n PASS m".
+// dasmFile recognizes "------- FILE name [LEVEL n PASS m]".
 func dasmFile(line []byte) (string, bool) {
+	if len(line) == 0 || line[0] != '-' {
+		return "", false
+	}
 	rest, ok := bytes.CutPrefix(bytes.TrimLeft(line, "-"), []byte(" FILE "))
-	if !ok || len(line) == 0 || line[0] != '-' {
+	if !ok {
 		return "", false
 	}
 	rest = trimSpace(rest)
@@ -67,64 +89,78 @@ func dasmFile(line []byte) (string, bool) {
 	return string(rest), len(rest) > 0 && len(rest) <= maxName
 }
 
-// dasmLine parses a listing line with bytes: the line number (0 for a
-// continuation), the address and the number of bytes.
-func dasmLine(line []byte) (ln int, addr, size uint32, ok bool) {
-	f, rest := nextField(line)
-	if len(f) == 0 {
+// expandTabs returns the first dasmWidth+1 columns of a line with tabs
+// replaced by blanks up to the next multiple of 8.
+func expandTabs(line []byte) []byte {
+	out := make([]byte, 0, dasmWidth+8)
+	for _, c := range line {
+		if len(out) > dasmWidth {
+			break
+		}
+		if c == '\t' {
+			out = append(out, ' ')
+			for len(out)%8 != 0 {
+				out = append(out, ' ')
+			}
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// dasmLine reads a listing line that has bytes: the source line number, the
+// address and the number of bytes shown; more says the line has more than the
+// four shown.
+func dasmLine(line []byte) (ln int, addr, size uint32, more, ok bool) {
+	l := expandTabs(line)
+	if len(l) < dasmBytesCol+2 || l[7] != ' ' {
 		return
 	}
-	if n, isDec := parseDec(f); isDec && dasmHasAddr(rest) {
-		ln = n
-		f, rest = nextField(rest)
-	}
-	if len(f) != 4 {
+	n, good := parseDec(trimSpace(l[:7]))
+	if !good || n < 1 {
 		return
 	}
-	a, good := parseHex(f)
-	if !good {
+	a, good := parseHex(l[dasmAddrCol : dasmAddrCol+4])
+	if !good || l[dasmAddrCol+4] != ' ' {
 		return
 	}
-	addr = a
-	for size < 8 {
-		var t []byte
-		t, rest = nextField(rest)
-		if len(t) != 2 || hexVal(t[0]) < 0 || hexVal(t[1]) < 0 {
+	for k := 0; k < dasmMaxBytes; k++ {
+		at := dasmBytesCol + 3*k
+		if at+1 >= len(l) || hexVal(l[at]) < 0 || hexVal(l[at+1]) < 0 {
+			break
+		}
+		// The byte is followed by a blank, or by the flag column of the last.
+		if at+2 < len(l) && l[at+2] != ' ' && !(k == dasmMaxBytes-1 && (l[at+2] == '*' || l[at+2] == '-')) {
 			break
 		}
 		size++
+		if k == dasmMaxBytes-1 && at+2 < len(l) && l[at+2] == '*' {
+			more = true
+		}
 	}
 	if size == 0 {
 		return
 	}
-	return ln, addr, size, true
-}
-
-// dasmHasAddr says the text starts with a four digit hex field.
-func dasmHasAddr(rest []byte) bool {
-	f, _ := nextField(rest)
-	if len(f) != 4 {
-		return false
-	}
-	_, ok := parseHex(f)
-	return ok
+	return n, a, size, more, true
 }
 
 // ParseDASMSymbols reads the symbol file DASM writes with -s: one symbol per
-// line, the name and its value in hex, such as
+// line, the name and then its value in hex (see the format above), such as
 //
 //	start                    1000
 //	border                   d020 (R )
 //
-// Values over $FFFF and lines of any other shape are skipped.
+// Macros and strings, values over $FFFF and lines of any other shape are
+// skipped.
 func (b *Builder) ParseDASMSymbols(data []byte) {
 	skipped := eachLine(data, func(_ int, line []byte) bool {
 		name, rest := nextField(line)
-		val, _ := nextField(rest)
+		val, flags := nextField(rest)
 		if len(name) == 0 || len(name) > maxName || len(val) == 0 || len(val) > 5 {
 			return true
 		}
-		if name[0] == '-' || name[0] == '#' || name[0] == ';' {
+		if name[0] == '-' || bytes.Contains(flags, []byte("eqm")) || bytes.Contains(flags, []byte("str")) {
 			return true
 		}
 		v, ok := parseHex(val)
