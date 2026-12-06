@@ -31,6 +31,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStopOnNMI, func() { s.toggleStopOn(ide.InterruptNMI) })
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
+	s.registerViceCommands()
 	s.registerMeasureCommands()
 	s.registerProfileCommands()
 }

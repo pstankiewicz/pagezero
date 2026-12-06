@@ -42,6 +42,7 @@ const (
 	tabProfile
 	tabTimeline
 	tabSID
+	tabSnapshots
 	numTabs
 )
 
@@ -315,7 +316,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
 	// The profiler tabs are wide and have no use for the registers.
-	if d.retained || d.tab == tabProfile || d.tab == tabTimeline {
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots {
 		regW = -gtx.Dp(6)
 	}
 	top := stripH

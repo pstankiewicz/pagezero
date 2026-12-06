@@ -90,8 +90,10 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot,
-		ide.CmdTimelineCapture, ide.CmdTimelineCancel:
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdHotReloadJump, ide.CmdSnapshotList:
 		return session
+	case ide.CmdHotReload, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
+		return s.ctl.SessionRunning()
 	case ide.CmdProfileClear, ide.CmdProfileCopyCSV:
 		return s.keep.a != nil
 	case ide.CmdTimelineClear:
@@ -228,6 +230,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster), sepItem,
 				cmds(ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI), sepItem,
 				cmds(ide.CmdToggleBreakpoint), sepItem,
+				cmds(ide.CmdHotReload, ide.CmdHotReloadJump), sepItem,
+				cmds(ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList), sepItem,
 				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
 				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
