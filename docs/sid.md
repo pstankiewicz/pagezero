@@ -105,8 +105,21 @@ cycle (`vice_cross_test.go`).
 The CIA is advanced lazily, and the interrupt line is cycle exact. Measured on
 x64sc (PAL and NTSC agree):
 
-- A timer written at cycle w underflows at `u = w + 1 + latch + 1` (start delay
-  of one cycle). The ICR flag is visible to a bus read from `u + 1`.
+- A timer started with a force load (CRA $11, $19) in cycle w underflows at
+  `u = w + 1 + latch + 1` (start delay of one cycle); a start without it
+  (CRA $01, $09, latch already in the counter) takes one cycle less, `u = w +
+  latch + 1`. The two timers start independently (`delayA`, `delayB`). The ICR
+  flag is visible to a bus read from `u + 1`.
+- A read of a counter register does not give the counter but the value it had
+  two cycles earlier (three for timer B counting the underflows of timer A),
+  and the value 0 shows as the latch (the sequence of a free running timer with
+  the latch 3 reads 3, 2, 1, 3, 3, 2, 1, 3). The flag is not delayed like this.
+  `TestVICECIAReads` (`cia_read_probe_test.go`, 4032 bytes of reads at
+  different distances from the start, for starts with and without force load,
+  one-shot, timer B in all modes) agrees byte for byte. Before this the model
+  was off by one or two on every counter read, and the tunes that execute the
+  bytes of the counters as code (the NMI vector pointing at $DC04, JMP ($DD06))
+  jammed on 14 of 16 tunes, see the HVSC scan below.
 - The line edge is `e = u + 1` for a flag. Writing the mask to enable a pending
   flag at cycle k makes the edge `k + 1`.
 - The CPU polls in the second last cycle of an instruction, so the NMI is taken

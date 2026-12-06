@@ -34,9 +34,17 @@ type cia struct {
 	// $DD0C an RTI opcode that JMP $DD0C executes.
 	sdr byte
 
-	// delay is the number of cycles after a timer is started before it
-	// counts: the chip takes one cycle to start (checked against VICE).
-	delay uint64
+	// delayA and delayB are the number of cycles after a timer is started
+	// before it counts: a start with a force load takes one cycle more than
+	// the start of a timer that holds its latch (checked against VICE, see
+	// TestVICECIAReads).
+	delayA, delayB uint64
+
+	// old holds the counters (and whether they counted) as they were one and
+	// two cycles ago: a read of a timer register gives the value of two cycles
+	// ago, and the value 0 shows as the latch (VICE, same probe). The flag of
+	// an underflow is not delayed like that.
+	old [3]ciaCount
 
 	// t is the cycle the chip has been advanced to (the CPU's cycle
 	// counter, see syncCIA).
@@ -68,6 +76,12 @@ type cia struct {
 	nmi      bool
 	edgeAt   uint64
 	edgeOK   bool
+}
+
+// ciaCount is a snapshot of the two counters.
+type ciaCount struct {
+	ta, tb     uint16
+	aRun, bRun bool
 }
 
 const (
@@ -167,27 +181,87 @@ func (c *cia) bRunning() bool {
 
 // advance moves the timers n cycles forward.
 func (c *cia) advance(n uint64) {
-	c.advanceTimers(n)
+	t := c.t
+	switch {
+	case n == 0:
+	case n == 1:
+		c.old[2], c.old[1], c.old[0] = c.old[1], c.old[0], c.count()
+		c.step(1)
+	case n == 2:
+		c.old[2] = c.old[0]
+		c.old[1] = c.count()
+		c.step(1)
+		c.old[0] = c.count()
+		c.step(1)
+	default:
+		if n > 3 {
+			c.step(n - 3)
+		}
+		c.old[2] = c.count()
+		c.step(1)
+		c.old[1] = c.count()
+		c.step(1)
+		c.old[0] = c.count()
+		c.step(1)
+	}
 	c.cyc += n
-	c.t += n
+	c.t = t + n
 	c.todAdvance()
 	c.promote(c.t)
 }
 
+// step moves the timers k cycles forward and the base cycle with them.
+func (c *cia) step(k uint64) {
+	c.advanceTimers(k)
+	c.t += k
+}
+
+// count takes a snapshot of the counters.
+func (c *cia) count() ciaCount {
+	return ciaCount{c.ta, c.tb, c.aRunning() && c.delayA == 0, c.bRunning() && c.delayB == 0}
+}
+
+// loaded notes that a write changed the counters: what the reads show for the
+// two cycles before it is the new value.
+func (c *cia) loaded() {
+	c.old[0], c.old[1], c.old[2] = c.count(), c.count(), c.count()
+}
+
+// shownA and shownB are the values a read of the counter gives.
+func (c *cia) shownA() uint16 {
+	if o := c.old[1]; o.ta == 0 && o.aRun {
+		return c.latchA
+	}
+	return c.old[1].ta
+}
+
+func (c *cia) shownB() uint16 {
+	if c.bMode() != 0 {
+		// Counting the underflows of A: one cycle later, and a counter at 0
+		// shows as the latch only in the cycle before it reloads.
+		if c.old[2].tb == 0 && c.old[1].tb != 0 {
+			return c.latchB
+		}
+		return c.old[2].tb
+	}
+	if o := c.old[1]; o.tb == 0 && o.bRun {
+		return c.latchB
+	}
+	return c.old[1].tb
+}
+
 func (c *cia) advanceTimers(n uint64) {
 	var pos uint64 // cycles done since c.t
-	if c.delay > 0 {
-		d := c.delay
-		if d > n {
-			d = n
-		}
-		c.delay -= d
-		n -= d
-		pos += d
-	}
 	for n > 0 {
 		step := n
-		aRun, bRun := c.aRunning(), c.bRunning()
+		aWait, bWait := c.delayA > 0, c.delayB > 0
+		if aWait && c.delayA < step {
+			step = c.delayA
+		}
+		if bWait && c.delayB < step {
+			step = c.delayB
+		}
+		aRun, bRun := c.aRunning() && !aWait, c.bRunning() && !bWait
 		bCycles := bRun && c.bMode() == 0
 		if aRun && uint64(c.ta)+1 < step {
 			step = uint64(c.ta) + 1
@@ -197,6 +271,12 @@ func (c *cia) advanceTimers(n uint64) {
 		}
 		n -= step
 		pos += step
+		if aWait {
+			c.delayA -= step
+		}
+		if bWait {
+			c.delayB -= step
+		}
 		aUnder := false
 		if aRun {
 			if uint64(c.ta)+1 == step {
@@ -241,7 +321,7 @@ func (c *cia) nextA() (uint64, bool) {
 	if !c.aRunning() {
 		return 0, false
 	}
-	return uint64(c.ta) + 1 + c.delay, true
+	return uint64(c.ta) + 1 + c.delayA, true
 }
 
 // nextIRQ returns the number of cycles until the chip next asserts its IRQ
@@ -290,7 +370,7 @@ func (c *cia) nextIRQ() (uint64, bool) {
 	if c.mask&ciaTB != 0 && c.bRunning() {
 		switch c.bMode() {
 		case 0:
-			consider(uint64(c.tb) + 1 + c.delay)
+			consider(uint64(c.tb) + 1 + c.delayB)
 		case 2:
 			// B counts A underflows: tb+1 of them. A period is latchA+1.
 			if n, run := c.nextA(); run {
@@ -312,13 +392,13 @@ func (c *cia) read(reg byte) byte {
 	case 0x03:
 		return c.ddrb
 	case 0x04:
-		return byte(c.ta)
+		return byte(c.shownA())
 	case 0x05:
-		return byte(c.ta >> 8)
+		return byte(c.shownA() >> 8)
 	case 0x06:
-		return byte(c.tb)
+		return byte(c.shownB())
 	case 0x07:
-		return byte(c.tb >> 8)
+		return byte(c.shownB() >> 8)
 	case 0x08, 0x09, 0x0A, 0x0B:
 		return c.todRead(reg & 3)
 	case 0x0C:
@@ -357,6 +437,7 @@ func (c *cia) write(reg, v byte) {
 		c.latchA = c.latchA&0x00FF | uint16(v)<<8
 		if c.cra&0x01 == 0 {
 			c.ta = c.latchA
+			c.loaded()
 		}
 	case 0x06:
 		c.latchB = c.latchB&0xFF00 | uint16(v)
@@ -364,6 +445,7 @@ func (c *cia) write(reg, v byte) {
 		c.latchB = c.latchB&0x00FF | uint16(v)<<8
 		if c.crb&0x01 == 0 {
 			c.tb = c.latchB
+			c.loaded()
 		}
 	case 0x08, 0x09, 0x0A, 0x0B:
 		c.todWrite(reg&3, v)
@@ -387,17 +469,19 @@ func (c *cia) write(reg, v byte) {
 	case 0x0E:
 		if v&0x10 != 0 {
 			c.ta = c.latchA
+			c.loaded()
 		}
 		if v&1 != 0 && (c.cra&1 == 0 || v&0x10 != 0) {
-			c.delay = 1
+			c.delayA = uint64(v >> 4 & 1)
 		}
 		c.cra = v &^ 0x10
 	case 0x0F:
 		if v&0x10 != 0 {
 			c.tb = c.latchB
+			c.loaded()
 		}
 		if v&1 != 0 && (c.crb&1 == 0 || v&0x10 != 0) {
-			c.delay = 1
+			c.delayB = uint64(v >> 4 & 1)
 		}
 		c.crb = v &^ 0x10
 	}

@@ -50,3 +50,61 @@ func TestCIATimerStartsOneCycleLate(t *testing.T) {
 		t.Errorf("a rewrite of the running timer delayed it: %d to %d", before, c.ta)
 	}
 }
+
+// A start without a force load takes one cycle less than one with it, and the
+// two timers start independently (measured in VICE, TestVICECIAReads).
+func TestCIAStartDelays(t *testing.T) {
+	c := newTODCIA(palClockHz, 50)
+	c.write(0x04, 3)
+	c.write(0x05, 0)
+	c.write(0x0E, 0x01)
+	if n, ok := c.nextA(); !ok || n != 4 {
+		t.Errorf("a start without a force load: underflow in %d cycles, want 4", n)
+	}
+	c.write(0x0E, 0x00)
+	c.write(0x0E, 0x11)
+	if n, ok := c.nextA(); !ok || n != 5 {
+		t.Errorf("a start with a force load: underflow in %d cycles, want 5", n)
+	}
+
+	// Starting timer B does not stall the running timer A.
+	c = newTODCIA(palClockHz, 50)
+	c.write(0x04, 100)
+	c.write(0x05, 0)
+	c.write(0x0E, 0x01)
+	c.advance(5)
+	before := c.ta
+	c.write(0x06, 50)
+	c.write(0x07, 0)
+	c.write(0x0F, 0x11)
+	c.advance(1)
+	if c.ta != before-1 {
+		t.Errorf("timer A moved from %d to %d in a cycle while B started, want %d", before, c.ta, before-1)
+	}
+	if c.tb != 50 {
+		t.Errorf("timer B counted in the cycle it takes to start: %d", c.tb)
+	}
+	c.advance(1)
+	if c.tb != 49 {
+		t.Errorf("timer B after its start cycle: %d, want 49", c.tb)
+	}
+}
+
+// A read of a counter gives the value of two cycles ago, and a counter that
+// is at 0 reads as the latch (VICE: the sequence 3, 2, 1, 3, 3, 2, 1, 3 of a
+// timer with the latch 3).
+func TestCIAReadLagsTwoCycles(t *testing.T) {
+	c := newTODCIA(palClockHz, 50)
+	c.write(0x04, 3)
+	c.write(0x05, 0)
+	c.write(0x0E, 0x01) // starts to count at once
+	var got []byte
+	for i := 0; i < 10; i++ {
+		c.advance(1)
+		got = append(got, c.read(0x04))
+	}
+	want := []byte{3, 3, 2, 1, 3, 3, 2, 1, 3, 3}
+	if string(got) != string(want) {
+		t.Errorf("reads of a timer with the latch 3: %v, want %v", got, want)
+	}
+}

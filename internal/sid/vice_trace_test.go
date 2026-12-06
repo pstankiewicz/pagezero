@@ -195,6 +195,8 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 			t.Logf("VICE VIC regs from D010: % x (%v)", d, err)
 			d, err = c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 3, Start: 0xDC00, End: 0xDC0F})
 			t.Logf("VICE CIA1: % x (%v)", d, err)
+			d, err = c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 3, Start: 0xDD00, End: 0xDD0F})
+			t.Logf("VICE CIA2: % x (%v)", d, err)
 		}
 		for _, spec := range strings.Split(os.Getenv("PZ_TRACE_PEEK"), ",") {
 			var a, n int
@@ -285,7 +287,7 @@ events:
 				}
 				cur.val = b[0]
 				have = true
-				if os.Getenv("PZ_TRACE_DEBUG") != "" && len(out) < 12 {
+				if os.Getenv("PZ_TRACE_DEBUG") != "" && (len(out) < 12 || len(out) >= 44 && len(out) < 60) {
 					t.Logf("hit %v: registers %v", cur, e.Registers)
 				}
 			case binmon.Jam:
@@ -488,10 +490,26 @@ func TestVICEJam(t *testing.T) {
 	if os.Getenv("PZ_TRACE_PEEK") != "" {
 		x := &e.m.cia[0]
 		t.Logf("engine CIA1: ta=%d tb=%d latchA=%d latchB=%d cra=%02X crb=%02X mask=%02X data=%02X", x.ta, x.tb, x.latchA, x.latchB, x.cra, x.crb, x.mask, x.data)
+		x = &e.m.cia[1]
+		t.Logf("engine CIA2: ta=%d tb=%d latchA=%d latchB=%d cra=%02X crb=%02X mask=%02X data=%02X", x.ta, x.tb, x.latchA, x.latchB, x.cra, x.crb, x.mask, x.data)
 	}
 	img := viceImageOf(e)
 	got, jam := viceTraceJam(t, exe, img, len(eng)+1000, 60*time.Second, e.timing.Name == "NTSC")
 	t.Logf("VICE: %d writes, jam at %d (-1: none)", len(got), jam)
+	if os.Getenv("PZ_TRACE_LIST") != "" { // PZ_TRACE_LIST=first,count
+		var from, n int
+		fmt.Sscanf(os.Getenv("PZ_TRACE_LIST"), "%d,%d", &from, &n)
+		for i := from; i < from+n; i++ {
+			var x, y traceWrite
+			if i < len(eng) {
+				x = eng[i]
+			}
+			if i < len(got) {
+				y = got[i]
+			}
+			t.Logf("%5d engine %-30v VICE %v", i, x, y)
+		}
+	}
 	if d := diffTraces(eng, got); d != "" {
 		t.Error(d)
 	}

@@ -237,8 +237,9 @@ func TestOwnRasterInterrupt(t *testing.T) {
 // Digi playback: an NMI from CIA 2 at about 8 kHz writes the volume
 // register. The cycle of every NMI is checked exactly against the rule that
 // was measured in VICE (nmi_probe_test.go): timer A of CIA 2, started in the
-// cycle w of the write to $DD0E with a latch of 122, underflows in
-// w+1+123 and then every 123 cycles; the flag shows one cycle later (the edge
+// cycle w of the write to $DD0E with a latch of 122 (no force load: the
+// start takes one cycle less than with it, TestVICECIAReads), underflows in
+// w+123 and then every 123 cycles; the flag shows one cycle later (the edge
 // e), and the CPU takes the NMI at the first instruction boundary b with
 // b >= e+2 (it polls in the second last cycle of the instruction before it).
 // Whatever runs at that time (the idle loop's JMP, or the play routine of
@@ -273,7 +274,7 @@ func TestNMIFromCIA2(t *testing.T) {
 			// NMI was taken instead of the next instruction; the one
 			// before that, for the boundary the instruction before began.
 			b := last
-			edge := w + 1 + 123 + 1 + 123*uint64(taken)
+			edge := w + 123 + 1 + 123*uint64(taken)
 			if b < edge+2 || prev >= edge+2 {
 				t.Errorf("NMI %d taken at boundary %d, the edge is at %d: the first boundary from %d is wanted, the one before was %d", taken, b, edge, edge+2, prev)
 			}
