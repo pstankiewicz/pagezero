@@ -225,7 +225,7 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 	t.Helper()
 	cfg := vice.Config{
 		Exe: exe, SoundDevice: "dummy", WarpUntilStart: true,
-		ExtraArgs:    []string{"-warp"},
+		ExtraArgs:    []string{"-warp", "-raminitrandomchance", "0"}, // the power-on RAM without bit flips
 		StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second,
 	}
 	if ntsc {

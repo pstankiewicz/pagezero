@@ -899,8 +899,37 @@ the check on a copy of the collection (both skip without the variable).
   - Prohibition agrees for 22545 writes (300 frames), with the booted zero page
     and also with VICE's `$FF` poked to 0: the earlier difference at write 14 no
     longer comes, and the tune does not read `$FF` in that time.
-  - HBFS and Hitech: not re-compared with the synced start yet (a digi run of
-    HBFS was still going when this was written).
+  - HBFS agrees for all 4226 writes VICE made in a 10-frame run (it differed
+    at write 1827 before); Hitech agrees for 2218 writes of 20 frames (it
+    differed at write 10). Neither needed a change of its own: the synced start
+    and the fixes above. (A 60-frame Hitech run and a 100-frame one ended in a
+    timeout of the monitor connection while the collection scan loaded the
+    machine, with no differing write.)
   - Constant-level tunes that were not compared with VICE: 93 of the 105 BASIC
-    tunes (12 were sampled, 5 of those without a result) and the 4 RSID tunes with
-    no BASIC stub above.
+    tunes (12 were sampled, 5 of those without a result); the 4 RSID tunes with
+    no BASIC stub are compared now (above).
+- Fourth run of all 61157 tunes (63 minutes with 6 workers, `PZ_HVSC_ROMS=1`, so
+  PSID tunes get the booted zero page and every tune the colour RAM bus, the
+  cascaded timer B, the raster register of line 0 and the NTSC sprite cycles):
+  no error, no panic, 61155 played to the end of 3 s, 954 used stable
+  undocumented opcodes, 43 unstable, 367 with a constant level after the first
+  second. 2 jams:
+  - Street_Gang (`knownTuneBugs`, as before);
+  - Blood_n_Guts (Haard_Lars, PSID), new: it jams at `$7AF2` in frame 1 after
+    89 writes, through a `BRK` at `$BE71` (the power-on RAM above its data). It
+    did not jam with a zero page of zeros; with the booted zero page it takes
+    another path. VICE does not jam in the same time (1089 writes), but VICE
+    and the model differ from write 44 with either zero page (a pulse width
+    read from a table that the tune's player builds; the PSID start in VICE is
+    not synced, and the tune's data runs to `$B808`, under the BASIC ROM). Not
+    understood; not a known tune bug.
+  - The 7 tunes that VICE jams on at `$0008` play on (as in the third run).
+- NTSC tunes with sprite DMA: of the 3097 NTSC tunes, one enables sprites in
+  its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with
+  VICE for 31 writes, including the sprite set-up; write 32 is a frequency that
+  the BASIC program computes from `PEEK(54299)` (`$D41B`, the output of voice
+  3), which the harness's stand-in chip does not give as reSID does, so the
+  rest cannot be compared. The NTSC sprite timing rests on `TestVICEColorRAM`
+  (8 sprites with DMA, the CIA timer at every sample, 0 of 1792 differ).
+- The harness starts VICE with `-raminitrandomchance 0` for the unsynced (PSID)
+  start too, so its power-on RAM is the model's.
