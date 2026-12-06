@@ -2,6 +2,7 @@ package sid
 
 import (
 	"errors"
+	"pagezero/internal/m6502"
 	"testing"
 )
 
@@ -45,7 +46,7 @@ func runFrames(t *testing.T, e *Engine, n int) (samples int) {
 // register 0. Loaded at $1000.
 func counterTune() sidFile {
 	code := cat(
-		lda(0x0F), sta(0xD418), rts(), // init at $1000
+		lda(0x0F), sta(0xD418), lda(0), sta(0x1100), rts(), // init at $1000
 	)
 	play := uint16(0x1000 + len(code))
 	code = cat(code, inc(0x1100), ldaAbs(0x1100), sta(0xD400), rts())
@@ -71,8 +72,8 @@ func TestVBIPlayCalledOncePerFrame(t *testing.T) {
 		frameStart := uint64(i+1) * palFrame
 		off := x.Cycle - frameStart
 		// IRQ entry, register saves, acknowledge, bank switch, JSR, INC, LDA, STA.
-		if off < 57 || off > 60 {
-			t.Errorf("write %d is %d cycles into its frame, want 57..60", i, off)
+		if off < 59 || off > 63 {
+			t.Errorf("write %d is %d cycles into its frame, want 59..63", i, off)
 		}
 		// The interrupt waits for the end of the idle loop's JMP, whose phase
 		// follows from the length of the handler, so the spacing varies by
@@ -144,7 +145,7 @@ func TestCIASpeedUsesTheDefaultTimer(t *testing.T) {
 func TestCIASpeedFollowsTheTunesTimer(t *testing.T) {
 	// init: one play per frame, the timer reprogrammed to 19656 cycles.
 	init := cat(
-		lda(0x0F), sta(0xD418),
+		lda(0x0F), sta(0xD418), lda(0), sta(0x1100),
 		lda(byte((palFrame-1)&0xFF)), sta(0xDC04),
 		lda(byte((palFrame-1)>>8&0xFF)), sta(0xDC05),
 		rts(),
@@ -169,9 +170,9 @@ func TestCIASpeedFollowsTheTunesTimer(t *testing.T) {
 // vector at $0314 and the default CIA 1 timer.
 func TestOwnIRQHandler(t *testing.T) {
 	for _, magic := range []string{"PSID", "RSID"} {
-		handler := uint16(0x1010)
-		init := cat(sei(), setVector(0x0314, handler), cli(), rts())
-		for len(init) < 0x10 {
+		handler := uint16(0x1020)
+		init := cat(lda(0), sta(0x1100), sei(), setVector(0x0314, handler), cli(), rts())
+		for len(init) < 0x20 {
 			init = append(init, 0xEA)
 		}
 		h := cat(inc(0x1100), ldaAbs(0x1100), sta(0xD400), jmp(kernalIRQAck))
@@ -206,6 +207,7 @@ func TestOwnIRQHandler(t *testing.T) {
 func TestOwnRasterInterrupt(t *testing.T) {
 	handler := uint16(0x1030)
 	init := cat(
+		lda(0), sta(0x1100),
 		sei(),
 		lda(0x7F), sta(0xDC0D), // CIA 1 interrupts off
 		lda(100), sta(0xD012),
@@ -234,36 +236,74 @@ func TestOwnRasterInterrupt(t *testing.T) {
 }
 
 // Digi playback: an NMI from CIA 2 at about 8 kHz writes the volume
-// register.
+// register. The cycle of every NMI is checked exactly against the rule that
+// was measured in VICE (nmi_probe_test.go): timer A of CIA 2, started in the
+// cycle w of the write to $DD0E with a latch of 122 (no force load: the
+// start takes one cycle less than with it, TestVICECIAReads), underflows in
+// w+123 and then every 123 cycles; the flag shows one cycle later (the edge
+// e), and the CPU takes the NMI at the first instruction boundary b with
+// b >= e+2 (it polls in the second last cycle of the instruction before it).
+// Whatever runs at that time (the idle loop's JMP, or the play routine of
+// the driver with its 6 cycle RTI) only changes how late b is.
 func TestNMIFromCIA2(t *testing.T) {
 	handler := uint16(0x1030)
 	init := cat(
-		sei(),
+		sei(), lda(0), staZP(0x02),
 		setVector(0x0318, handler),
 		lda(122), sta(0xDD04), lda(0), sta(0xDD05), // period 123 cycles
 		lda(0x81), sta(0xDD0D),
 		lda(0x01), sta(0xDD0E),
 		cli(), rts(),
 	)
+	const staStart = 0x1000 + 32 // the STA $DD0E
 	for len(init) < 0x30 {
 		init = append(init, 0xEA)
 	}
-	h := cat(incZP(0x02), ldaZP(0x02), sta(0xD418), ldaAbs(0xDD0D), jmp(kernalNMIExit))
+	// A routine of the tune's own: the NMI entry saves nothing (as the
+	// real one), so the routine saves A and ends with RTI.
+	h := cat(pha(), incZP(0x02), ldaZP(0x02), sta(0xD418), ldaAbs(0xDD0D), pla(), rti())
 	e, chips := newTestEngine(t, sidFile{load: 0x1000, init: 0x1000, data: cat(init, h)}, Config{})
 	e.Start(1)
-	runFrames(t, e, 10)
-	w := (*chips)[0].writesTo(0x18)
-	want := 10 * palFrame / 123
-	if len(w) < want-3 || len(w) > want+1 {
-		t.Fatalf("%d NMI writes in 10 frames, want about %d", len(w), want)
+	var w, last, prev uint64
+	var taken, late int
+	e.trace = func(c *m6502.CPU) {
+		switch c.PC {
+		case staStart:
+			w = c.Cycles + 4 // the write is the last of the 4 cycles
+		case 0xFE43: // the first instruction of the NMI entry
+			// The call before this one was for the boundary b where the
+			// NMI was taken instead of the next instruction; the one
+			// before that, for the boundary the instruction before began.
+			b := last
+			edge := w + 123 + 1 + 123*uint64(taken)
+			if b < edge+2 || prev >= edge+2 {
+				t.Errorf("NMI %d taken at boundary %d, the edge is at %d: the first boundary from %d is wanted, the one before was %d", taken, b, edge, edge+2, prev)
+			}
+			late = max(late, int(b-(edge+2)))
+			taken++
+		}
+		prev, last = last, c.Cycles
 	}
-	for i := 5; i < len(w); i++ {
-		if d := int(w[i].Cycle - w[i-1].Cycle); d < 121 || d > 125 {
-			t.Fatalf("NMI %d came %d cycles after the previous, want 123", i, d)
+	runFrames(t, e, 10)
+	want := 10 * palFrame / 123
+	if taken < want-3 || taken > want+1 {
+		t.Fatalf("%d NMIs in 10 frames, want about %d", taken, want)
+	}
+	ws := (*chips)[0].writesTo(0x18)
+	if len(ws) < taken-1 || len(ws) > taken {
+		t.Errorf("%d volume writes for %d NMIs", len(ws), taken)
+	}
+	for i := 1; i < len(ws); i++ {
+		// 123 cycles apart, give or take the lateness of the two NMIs.
+		if d := int(ws[i].Cycle - ws[i-1].Cycle); d < 123-late || d > 123+late {
+			t.Fatalf("NMI %d came %d cycles after the previous (lateness up to %d)", i, d, late)
 		}
 	}
-	if int(w[len(w)-1].Val) != len(w)&0xFF {
-		t.Errorf("last value %d for %d writes", w[len(w)-1].Val, len(w))
+	if late > 6 {
+		t.Errorf("an NMI was taken %d cycles after the earliest boundary; the longest instruction in the way is 7 cycles", late)
+	}
+	if int(ws[len(ws)-1].Val) != len(ws)&0xFF {
+		t.Errorf("last value %d for %d writes", ws[len(ws)-1].Val, len(ws))
 	}
 }
 
@@ -451,7 +491,7 @@ func TestRunFrameBeforeStart(t *testing.T) {
 // A tune in the RAM under the KERNAL: the code runs with the ROM off, the
 // I/O area on, and the interrupt still reaches the play routine.
 func TestCodeUnderTheKernal(t *testing.T) {
-	init := cat(lda(0x0F), sta(0xD418), rts())
+	init := cat(lda(0x0F), sta(0xD418), lda(0), sta(0xE100), rts())
 	code := cat(init, inc(0xE100), ldaAbs(0xE100), sta(0xD400), rts())
 	f := sidFile{load: 0xE000, init: 0xE000, play: 0xE000 + uint16(len(init)), data: code}
 	e, chips := newTestEngine(t, f, Config{})
@@ -471,7 +511,7 @@ func TestDriverAvoidsTheTune(t *testing.T) {
 	f := counterTune()
 	f.load = 0x0400
 	f.init = 0x0400
-	f.play = 0x0400 + 6
+	f.play = 0x0400 + 11 // after the init: LDA #, STA, LDA #, STA, RTS
 	e, chips := newTestEngine(t, f, Config{})
 	e.Start(1)
 	if e.idle < 0x0500 {

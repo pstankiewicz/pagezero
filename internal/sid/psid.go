@@ -144,9 +144,12 @@ type Tune struct {
 
 	// Warnings lists what was odd but accepted, in plain English.
 	Warnings []string
+	// WarningMsgs are the same warnings as messages a user interface can
+	// translate (see MessageText), one for each entry of Warnings.
+	WarningMsgs []Message
 }
 
-// SIDCount is the number of SID chips the tune uses (1 to 3).
+// SIDCount is the number of SID chips the tune uses (1 to 15: the first chip and up to 14 more).
 func (t *Tune) SIDCount() int { return 1 + len(t.ExtraSIDs) }
 
 // EndAddr is the address after the last byte of Data.
@@ -193,9 +196,16 @@ var (
 	ErrUnsupported = errors.New("sid: unsupported file")
 )
 
-func malformed(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrMalformed, fmt.Sprintf(format, args...))
+// malformed makes an error that matches ErrMalformed. id names the message the
+// user interface shows in its language (see MessageText); format and args are
+// the English text, and args are what the translated text puts in. Addresses
+// are passed as hex strings (hex4).
+func malformed(id, format string, args ...any) error {
+	return &FormatError{Msg: Message{ID: id, Args: args, Text: fmt.Sprintf(format, args...)}}
 }
+
+// hex4 is an address or word as four hex digits.
+func hex4(v int) string { return fmt.Sprintf("%04X", v) }
 
 func be16(b []byte) uint16 { return uint16(b[0])<<8 | uint16(b[1]) }
 
@@ -205,7 +215,7 @@ func be16(b []byte) uint16 { return uint16(b[0])<<8 | uint16(b[1]) }
 // player can work around (see Tune.Warnings).
 func Parse(b []byte) (*Tune, error) {
 	if len(b) > MaxFileSize {
-		return nil, malformed("file of %d bytes is over the limit of %d", len(b), MaxFileSize)
+		return nil, malformed("file_limit", "file of %d bytes is over the limit of %d", len(b), MaxFileSize)
 	}
 	if len(b) < 4 || (string(b[:4]) != "PSID" && string(b[:4]) != "RSID") {
 		return nil, ErrNotSID
@@ -215,28 +225,28 @@ func Parse(b []byte) (*Tune, error) {
 		t.Format = FormatRSID
 	}
 	if len(b) < headerSizeV1 {
-		return nil, malformed("header of %d bytes is shorter than %d", len(b), headerSizeV1)
+		return nil, malformed("short_header", "header of %d bytes is shorter than %d", len(b), headerSizeV1)
 	}
 	t.Version = int(be16(b[4:]))
 	if t.Version < 1 || t.Version > 5 {
-		return nil, malformed("version %d (1 to 5 are known)", t.Version)
+		return nil, malformed("version", "version %d (1 to 5 are known)", t.Version)
 	}
 	if t.Format == FormatRSID && t.Version < 2 {
-		return nil, malformed("an RSID file must be version 2 or later, this is version %d", t.Version)
+		return nil, malformed("rsid_version", "an RSID file must be version 2 or later, this is version %d", t.Version)
 	}
 	minHeader := headerSizeV1
 	if t.Version >= 2 {
 		minHeader = headerSizeV2
 	}
 	if len(b) < minHeader {
-		return nil, malformed("header of %d bytes is shorter than the %d of a version %d file", len(b), minHeader, t.Version)
+		return nil, malformed("short_header_v", "header of %d bytes is shorter than the %d of a version %d file", len(b), minHeader, t.Version)
 	}
 	dataOffset := int(be16(b[6:]))
 	if dataOffset < minHeader || dataOffset >= len(b) {
-		return nil, malformed("data offset %d (header %d bytes, file %d bytes)", dataOffset, minHeader, len(b))
+		return nil, malformed("data_offset", "data offset %d (header %d bytes, file %d bytes)", dataOffset, minHeader, len(b))
 	}
 	if dataOffset != minHeader {
-		t.warnf("data offset %d, expected %d", dataOffset, minHeader)
+		t.warnf("w_offset", "data offset %d, expected %d", dataOffset, minHeader)
 	}
 	load := be16(b[8:])
 	t.InitAddr = be16(b[0x0A:])
@@ -253,10 +263,10 @@ func Parse(b []byte) (*Tune, error) {
 	}
 
 	if t.Songs < 1 || t.Songs > MaxSongs {
-		return nil, malformed("%d songs (1 to %d are valid)", t.Songs, MaxSongs)
+		return nil, malformed("songs", "%d songs (1 to %d are valid)", t.Songs, MaxSongs)
 	}
 	if t.StartSong < 1 || t.StartSong > t.Songs {
-		t.warnf("start song %d is outside 1..%d, using 1", t.StartSong, t.Songs)
+		t.warnf("w_start", "start song %d is outside 1..%d, using 1", t.StartSong, t.Songs)
 		t.StartSong = 1
 	}
 
@@ -265,7 +275,7 @@ func Parse(b []byte) (*Tune, error) {
 		flags := be16(b[0x76:])
 		if flags&1 != 0 {
 			if t.Format == FormatRSID {
-				return nil, malformed("an RSID file cannot hold Compute!'s Sidplayer (MUS) data")
+				return nil, malformed("rsid_mus", "an RSID file cannot hold Compute!'s Sidplayer (MUS) data")
 			}
 			t.MUS = true
 		}
@@ -289,13 +299,13 @@ func Parse(b []byte) (*Tune, error) {
 			t.FMOPL = flags&0x800 != 0
 			embedded = flags&0x400 != 0
 			if flags&0xF000 != 0 {
-				t.warnf("reserved flag bits $%04X set", flags&0xF000)
+				t.warnf("w_flags", "reserved flag bits $%s set", hex4(int(flags&0xF000)))
 			}
 		}
 		t.StartPage = b[0x78]
 		t.PageLength = b[0x79]
 		if t.StartPage != 0 && t.StartPage != 0xFF && int(t.StartPage)+int(t.PageLength) > 0x100 {
-			t.warnf("free pages $%02X+%d run past $FFFF; ignored", t.StartPage, t.PageLength)
+			t.warnf("w_pages", "free pages $%s+%d run past $FFFF; ignored", hex4(int(t.StartPage))[2:], t.PageLength)
 			t.StartPage, t.PageLength = 0, 0
 		}
 		switch {
@@ -304,9 +314,9 @@ func Parse(b []byte) (*Tune, error) {
 				return nil, err
 			}
 		case t.Version >= 3:
-			t.addExtraSID(b[0x7A], "second")
+			t.addExtraSID(b[0x7A], 2)
 			if t.Version >= 4 {
-				t.addExtraSID(b[0x7B], "third")
+				t.addExtraSID(b[0x7B], 3)
 			}
 		}
 	}
@@ -319,11 +329,11 @@ func Parse(b []byte) (*Tune, error) {
 		// and not part of the program.
 		need := 4 * t.Songs
 		if len(data) <= need {
-			return nil, malformed("the file is too short for %d embedded song lengths", t.Songs)
+			return nil, malformed("short_lengths", "the file is too short for %d embedded song lengths", t.Songs)
 		}
 		lens, err := embeddedLengths(data[len(data)-need:], t.Songs)
 		if err != nil {
-			t.warnf("%v; the table is ignored", err)
+			t.warnf("w_lengths", "%v; the table is ignored", err)
 		} else {
 			t.SongLengths = lens
 		}
@@ -331,19 +341,19 @@ func Parse(b []byte) (*Tune, error) {
 	}
 	if load == 0 {
 		if len(data) < 2 {
-			return nil, malformed("the data has no room for its load address")
+			return nil, malformed("no_load", "the data has no room for its load address")
 		}
 		load = uint16(data[0]) | uint16(data[1])<<8
 		data = data[2:]
 	}
 	if len(data) == 0 {
-		return nil, malformed("the file has no program data")
+		return nil, malformed("no_data", "the file has no program data")
 	}
 	if len(data) > MaxData {
-		return nil, malformed("%d bytes of data (at most %d)", len(data), MaxData)
+		return nil, malformed("data_size", "%d bytes of data (at most %d)", len(data), MaxData)
 	}
 	if int(load)+len(data) > MaxData {
-		return nil, malformed("data of %d bytes at $%04X runs past $FFFF", len(data), load)
+		return nil, malformed("data_end", "data of %d bytes at $%s runs past $FFFF", len(data), hex4(int(load)))
 	}
 	t.LoadAddr = load
 	t.Data = append([]byte(nil), data...)
@@ -358,40 +368,42 @@ func Parse(b []byte) (*Tune, error) {
 	}
 	if t.Format == FormatRSID {
 		if t.LoadAddr < 0x07E8 {
-			return nil, malformed("an RSID tune must load at $07E8 or higher, this one at $%04X", t.LoadAddr)
+			return nil, malformed("rsid_load", "an RSID tune must load at $07E8 or higher, this one at $%s", hex4(int(t.LoadAddr)))
 		}
 		if t.InitAddr < 0x07E8 {
-			return nil, malformed("an RSID tune must start at $07E8 or higher, this one at $%04X", t.InitAddr)
+			return nil, malformed("rsid_init", "an RSID tune must start at $07E8 or higher, this one at $%s", hex4(int(t.InitAddr)))
 		}
 		if t.PlayAddr != 0 {
-			t.warnf("RSID play address $%04X ignored (RSID tunes set up their own interrupts)", t.PlayAddr)
+			t.warnf("w_rsid_play", "RSID play address $%s ignored (RSID tunes set up their own interrupts)", hex4(int(t.PlayAddr)))
 			t.PlayAddr = 0
 		}
 	}
 	return t, nil
 }
 
-func (t *Tune) warnf(format string, args ...any) {
+func (t *Tune) warnf(id, format string, args ...any) {
 	if len(t.Warnings) < 16 {
-		t.Warnings = append(t.Warnings, fmt.Sprintf(format, args...))
+		m := Message{ID: id, Args: args, Text: fmt.Sprintf(format, args...)}
+		t.Warnings = append(t.Warnings, m.Text)
+		t.WarningMsgs = append(t.WarningMsgs, m)
 	}
 }
 
 // addExtraSID adds the SID at $D000 + 16*v when v is a valid page of the
 // I/O area: $42 to $7F or $E0 to $FE, even. Anything else but 0 is ignored
 // with a warning, as the PSID specification asks.
-func (t *Tune) addExtraSID(v byte, which string) {
+func (t *Tune) addExtraSID(v byte, which int) {
 	if v == 0 {
 		return
 	}
 	if v&1 != 0 || !(v >= 0x42 && v <= 0x7F || v >= 0xE0 && v <= 0xFE) {
-		t.warnf("%s SID address byte $%02X is not valid; ignored", which, v)
+		t.warnf("w_sid_byte", "SID %d address byte $%02X is not valid; ignored", which, v)
 		return
 	}
 	addr := 0xD000 + uint16(v)*16
 	for _, a := range t.ExtraSIDs {
 		if a == addr {
-			t.warnf("%s SID address $%04X repeats another SID; ignored", which, addr)
+			t.warnf("w_sid_repeat", "SID %d address $%s repeats another SID; ignored", which, hex4(int(addr)))
 			return
 		}
 	}

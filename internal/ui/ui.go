@@ -145,6 +145,7 @@ type state struct {
 	mus     musicUI  // the music panel (music.go)
 
 	help helpUI // the help panel
+	sid  sidUI  // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -266,6 +267,7 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()
@@ -274,6 +276,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerGfxCommands()
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
+	s.registerSIDCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
@@ -297,6 +300,7 @@ func Run(w *app.Window, opts Options) error {
 	// Stop VICE and any build when the process exits, however it exits.
 	AtExit(s.ctl.Shutdown)
 	AtExit(s.lspShutdown)
+	AtExit(s.sidShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -505,6 +509,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.csPoll()
 	s.expPoll()
 	s.pollDialogs()
+	s.sidFrame(gtx)
 	s.handleKeys(gtx)
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]

@@ -2,9 +2,9 @@
 
 Foundation of the SID work (spec, "Music and SID"): parse `.sid` files, run
 the tune on a built-in 6502 and C64 model, make the sound with reSIDfp and send
-it to the audio output. No user interface yet. Nothing here is loaded or started
-at startup: a chip, an engine, a player or an audio device exists only after the
-caller makes one.
+it to the audio output. Nothing here is loaded or started at startup: a chip, an
+engine, a player or an audio device exists only after the caller makes one. The
+user interface (the SID panel) is described at the end, "User interface".
 
 ## Packages
 
@@ -61,7 +61,9 @@ driver does what a PSID host does, as ordinary code on the model:
 
 A tune with play address 0 and every RSID tune keep the KERNAL IRQ chain: the
 IRQ vector goes to a stub in the fake KERNAL that saves the registers and
-jumps through `$0314`, the NMI vector through `$0318`, BRK through `$0316`.
+jumps through `$0314`, BRK through `$0316`; the NMI vector goes to SEI and a jump
+through `$0318` and saves nothing, as the real one (the default routine at
+`$FE47` saves the registers and acknowledges CIA 2).
 There is no ROM data: the stub is a few bytes of code made in
 `installKernal` (`c64.go`), the rest of the KERNAL area reads as RTS, the BASIC
 area reads as RAM and the character ROM as zeros.
@@ -98,6 +100,79 @@ and the 12 AM/PM write quirk. At power on the clock reads 01:00:00.0 and is
 stopped. A CIA timer also takes one cycle to start (`cia.go`); VICE agrees to the
 cycle (`vice_cross_test.go`).
 
+### CIA interrupt timing (`cia.go`, `c64.go`)
+
+The CIA is advanced lazily, and the interrupt line is cycle exact. Measured on
+x64sc (PAL and NTSC agree):
+
+- A timer started with a force load (CRA $11, $19) in cycle w underflows at
+  `u = w + 1 + latch + 1` (start delay of one cycle); a start without it
+  (CRA $01, $09, latch already in the counter) takes one cycle less, `u = w +
+  latch + 1`. The two timers start independently (`delayA`, `delayB`). The ICR
+  flag is visible to a bus read from `u + 1`.
+- A read of a counter register does not give the counter but the value it had
+  two cycles earlier (three for timer B counting the underflows of timer A),
+  and the value 0 shows as the latch (the sequence of a free running timer with
+  the latch 3 reads 3, 2, 1, 3, 3, 2, 1, 3). The flag is not delayed like this.
+  `TestVICECIAReads` (`cia_read_probe_test.go`, 4032 bytes of reads at
+  different distances from the start, for starts with and without force load,
+  one-shot, timer B in all modes) agrees byte for byte. Before this the model
+  was off by one or two on every counter read, and the tunes that execute the
+  bytes of the counters as code (the NMI vector pointing at $DC04, JMP ($DD06))
+  jammed on 14 of 16 tunes, see the HVSC scan below.
+- The line edge is `e = u + 1` for a flag. Writing the mask to enable a pending
+  flag at cycle k makes the edge `k + 1`.
+- The CPU polls in the second last cycle of an instruction, so the NMI is taken
+  at the first instruction boundary `b >= e + 2`.
+- Reading the ICR at cycle r cancels an edge with `e >= r`; disabling the mask
+  at cycle k cancels edges with `e >= k + 1`. This is why a tune that does
+  `BIT $DD0D` right after enabling a latch-4 timer still gets its NMI (and a
+  latch-5 timer does not).
+- The CIA 1 IRQ follows the same rule (`irq()` at the boundary b needs
+  `b >= e + 2`), with two differences found in VICE: a read or a mask write
+  that takes the line away in the last cycle of an instruction is too late (the
+  IRQ still comes, the CPU polled one cycle before), and a mask cleared one
+  cycle after the line went active still lets the IRQ come, but one instruction
+  later. The NMI is not like that.
+- A taken branch that stays in its page polls one cycle earlier (before its
+  third cycle), so a line that becomes visible in its last cycle is taken only
+  after the next instruction, for the NMI and the IRQ alike. The CPU says so in
+  `m6502.CPU.BranchEarly`, the machine shifts the boundary by one cycle for that
+  instruction (`pollEarly`). A tune that waits for a raster or timer interrupt
+  in a loop closed by a branch needs this: without it 67 of 180 probes with
+  branches differed from VICE (the interrupt came one instruction early), now
+  none does. The skip of the wait loop wakes one cycle earlier for this reason
+  (`nextIRQ`).
+
+`TestVICECrossNMI` and `TestVICECrossIRQ` (`nmi_probe_test.go`,
+`PAGEZERO_VICE_TESTS=1`) build 765 probe programs each (latch, start and mask
+order, ICR reads, instruction in flight; the screen is off and the probe waits
+two frames first, or a badline stall of 43 cycles shows up in VICE now and
+then) and run them on the model and on VICE; all agree for PAL and NTSC.
+`TestIRQTimingRowsOfVICE` and `TestIRQAfterATakenBranch` keep rows of that as
+plain expectations.
+Two more rules of the ICR, found with the CPU history of VICE (`chis`, the text
+monitor) on Power_at_Sea and Eternal: bit 7 of the ICR (IR) is set when an
+enabled flag is set and stays set until the ICR is read, also when the mask is
+cleared (`TestCIAICRBit7SurvivesMaskClear`), and an IRQ that has been active for
+more than a cycle stays active when the mask is cleared, until the ICR is read
+(`TestCIAIRQStaysAfterMaskClear`; the NMI is an edge, the edge is already there).
+`TestNMIFromCIA2` asserts the exact boundary for every NMI of a 123-cycle
+interrupt train. The distance between two NMIs can be 126 cycles rather than
+123 only because an IRQ routine's instruction in flight (a 4 cycle PLA, for
+example) delays the boundary by up to three cycles.
+
+### CIA serial data register
+
+Register `$0C` of a CIA keeps what was written and gives it back (the shift
+register itself is not modelled). A tune can rely on that: "Artillery
+(credits)" and "The Tuneful Eight (tune 4)" of HVSC 85 write `$40` to `$DD0C` and
+end their digi interrupt with `JMP $DD0C`, so that the CPU executes an RTI out of
+the chip. With a register that read 0 the jump was a BRK that entered the tune's
+IRQ routine at every sample, and the music stood still (only `$D418` was written,
+with a constant value, which looked like a silent tune). Tests:
+`cia_sdr_test.go`.
+
 ### VIC-II bus timing (`vic.go`)
 
 The VIC holds the CPU as the real one does, from the description of the chip
@@ -124,6 +199,21 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   those 2 cycles around the exact frame length. `TestIdleSkipAgreesWith...`
   checks skipping against running the loop.
 
+The raster interrupt reaches the CPU two cycles after the compare, like a CIA
+interrupt (`vicAt`, `updateLines`): measured on x64sc by catching the first
+instruction of the handler with an execution checkpoint and reading the raster
+line and the cycle from the monitor (LIN and CYC are valid at such a stop, but
+not at the stops of the store checkpoints of the register trace). For four kinds
+of main loop (NOPs, `JMP *`, `LDA #0; BEQ`, three zero page instructions and a
+`JMP`) and the lines 40, 100 and 200, the handler began in VICE in the cycles
+9, 10 and 11 (up to 13 for the longer loop), with the same counts per cycle as
+the model, which gives the cycles one higher in its numbering; before the
+change it was two cycles too early. `TestRasterIRQComesTwoCyclesAfterTheCompare`
+keeps the sets. Tunes that stabilise the raster (a second interrupt on the next
+line, jitter removed by `LDA $D012` compares) depend on this; some of the
+jams of the collection did. `goldenEngineHash` changed with it, since a play
+routine now starts two cycles later.
+
 The model was compared with VICE 3.10 (`PAGEZERO_VICE_TESTS=1 go test
 ./internal/sid -run VICECross`, about 6 minutes): the same program runs in both
 and the CIA timer, which counts every cycle, tells how long a delay took with the
@@ -135,6 +225,64 @@ loop, so where it starts in the line depends on when VICE booted; the test picks
 for each variant a delay whose end is clear of every edge of a stall for all nine
 phases (an end exactly at the start of a span made a first run of the test
 disagree by one span, depending on the phase, not on the model).
+
+### Unstable opcodes (`m6502`)
+
+`TestVICEUnstable` (`unstable_probe_test.go`, `PAGEZERO_VICE_TESTS=1`) runs 728
+cases on the model and on x64sc and compares the results, the flags, the stack
+pointer and every byte of a RAM sandbox: ANE $8B (216 combinations of A, X and
+the operand), LXA $AB (128), and SHA $9F and $93, SHX $9E, SHY $9C, TAS $9B and
+LAS $BB (384, each with and without a page crossing and at two base addresses).
+The model first differed in one place: ANE (XAA) ORs $EF into A in VICE, not
+$EE as the model did (LXA does use $EE). With that changed all agree, the stores
+with a page crossing (the high byte of the target is replaced by the stored
+value) included. VICE has no setting for the magic constant that depends on the
+chip model; the same value is used for the 6581 and the 8580.
+
+### VICE write trace (`vice_trace_test.go`)
+
+`TestVICEWriteTrace` and `TestVICEJam` (`PAGEZERO_VICE_TESTS=1`, one tune from
+`PZ_TRACE_TUNE=<file.sid>`, slow on purpose) compare every write of a tune to
+`$D400-$D41C` with x64sc. VICE gets what the player gives the CPU: the tune in
+RAM, the driver page (`buildDriver`: init, then the play call or the idle loop)
+and the interrupt vectors, set up through the binary monitor (memory set, then
+the PC set to the driver), and one store checkpoint per register. Every hit is a
+stop; the harness reads the register back, resumes, and goes on until the engine's
+number of writes (plus 1000) is there. VICE runs with `-warp -sounddev dummy`.
+RSID tunes run on the real KERNAL in both. The two lists are compared write by
+write (register and value); the engine's list starts after the boot, and the
+cycle of an engine write is shown for orientation (VICE's is not measured).
+`TestVICEJam` also reports whether VICE's own CPU jammed (it does not say so in
+an event: the harness looks at the opcode at the PC that VICE stops at).
+
+- `PZ_TRACE_SONG`, `PZ_TRACE_FRAMES` (engine frames, default 600),
+  `PZ_TRACE_LIST=first,count` (print the two lists side by side),
+  `PZ_TRACE_PEEK=addr:len,...` (RAM of both sides and the CIA registers at the
+  end), `PZ_TRACE_DEBUG` (registers of the first hits and those around the 45th).
+- The limit is the round trip of a stop and a resume (a few milliseconds): a tune
+  with a digi at 8 kHz or more (hundreds of writes per frame) needs a short run
+  (`PZ_TRACE_FRAMES=8`), and a tune that writes nothing costs the 10 s wait for
+  the first event.
+- `PZ_TRACE_AUTOSTART=1`: an RSID tune loaded at `$0800` or `$0801` (BASIC tunes,
+  and RSID tunes with a SYS line) is not started through the driver: the program
+  is put in the RAM, BASIC's pointers (`$2D`, `$2F`, `$31`) are set to the end of
+  its text, `RUN` is typed, and the 29 writes of the boot that some tunes show
+  first are dropped (`alignStart`). Where the BASIC link at `$0801` is 0 there is
+  no program and `RUN` does nothing: those tunes go through the driver.
+- `PZ_TRACE_LOOSE=1`: a run of identical writes, or of two alternating writes,
+  counts once after its fourth (`collapseLoops`), for a wait loop that goes round a
+  different number of times because VICE starts the tune at another phase of its
+  timers; the test logs both differences when the loose one remains.
+- `PZ_TRACE_POKE=addr=value,...` (hex) sets bytes of the RAM of VICE before the
+  start (a proof that a difference comes from a byte the tune reads and never
+  wrote). The test logs how many writes it compared: when VICE made fewer writes
+  than the engine only those are compared, and 0 means nothing was.
+- VICE's RAM is not the same on every start (it has single bit flips) and the
+  CIA and jiffy phases at the start are arbitrary, so a tune that reads RAM it never
+  wrote, or waits for a timer in a loop that writes, can differ from run to run.
+- `TestVICEWriteTraceInvented` runs invented PSID and RSID tunes
+  (voices, a raster IRQ, a CIA timer IRQ, an NMI digi) as the part that is always
+  checked.
 
 ### PlaySID special I/O
 
@@ -179,6 +327,22 @@ the same cycles as when the loop is run (tests compare the two, with synthetic
 images and with the real ROMs). A BASIC tune at READY costs next to nothing.
 Tests with the real ROMs are opt-in
 (`PAGEZERO_VICE_TESTS=1`, `x64sc` on the path); the others use synthetic images.
+
+### RSID tunes with the real ROMs
+
+An RSID tune expects a machine that has booted: the KERNAL's interrupt routine,
+its vectors, the screen, the jiffy clock. When `Config.ROMs` holds valid images,
+an RSID tune that is not a MUS file starts on the same booted machine as a BASIC
+tune: `Start` calls `bootROMs` (the boot of the previous section, with the same
+boot cache), then runs the init routine of the tune from the READY state instead
+of from the stand-in KERNAL. The driver page prefers `$0334` (the cassette
+buffer, free after a boot) and the VIC override of the stand-in is not applied,
+because the real KERNAL has set the VIC itself. A PSID tune never uses the ROMs.
+
+`sidplay` loads the images for every RSID tune it plays (`deps.LoadROMs`, from the
+user's VICE). If they are not there, the error is ignored and the tune runs on the
+stand-in KERNAL (`installKernal`), which has the entries and the IRQ and NMI tails
+that tunes are known to use. The tests with the real ROMs are opt-in as above.
 
 ### MUS files (`mus.go`)
 
@@ -278,7 +442,11 @@ whole passes (see above). After the engine changes of this branch (including the
 run in the release images `pagezero-release-arm64` (native) and
 `pagezero-release-amd64` (emulated) with Go 1.27.4: all four golden hashes
 match the macOS ones, so the cross-architecture stability is as before. Windows
-was not run here.
+was not run here. `goldenEngineHash` changed once more with the two cycles of the
+raster interrupt (see VIC-II bus timing) and once more when the RAM started with the
+power-on pattern of x64sc (the test tune now clears its counter in `init`, which
+moves its play routine); both were made on macOS arm64 only, the release images
+were not run again.
 
 , the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode
@@ -323,4 +491,349 @@ thread, no hardware) or a fake `Output`. The real output is played only by
   (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the
   paddles.
-- The player panel, the HVSC browser (Songlengths, STIL), the SFX editor.
+- The SFX editor, music in the project and music debugging (another branch).
+- Drag and drop of files onto the window: Gio 0.10 has no event for it, so
+  tunes are opened through File > Open, the explorer, the recent list, the
+  command palette (quick open) and the HVSC browser.
+
+## User interface
+
+The SID panel is a panel under the editor (View > SID, `sid.toggle`), with three
+tabs: the player, the HVSC browser and the keyboard. It lives in
+`internal/ui/sid_*.go`; the logic that needs no window is in `internal/sidplay`
+(`Session`, `Keyboard`), `internal/hvsc` (index, search, STIL, Songlengths) and
+`internal/sidregs` (register decoding, note names, note tables, piano layout);
+`sid.Player.WriteSID`, `sid.SilentTune`, `sid.ModelsFor` and `sid.IsPAL` are the
+small additions to the engine for them.
+
+**Cost when unused.** `sidUI` is zero values until a tune is opened or a tab is
+shown: no session, chip, engine, audio device, goroutine, timer or frame request.
+Startup, RAM and idle CPU are those of the window without it (bench). While a
+tune plays the panel asks for a frame 30 times a second when it is shown and once
+a second when it is hidden (to notice the end of the song); stopped, it asks for
+none. Stop closes the audio output and drops the engine, so a stopped player holds
+no chip. Hiding the panel does not stop a tune; it does stop the keyboard and let
+go of the HVSC index.
+
+**Player tab.** File > Open, the explorer and the recent list open a `.sid` or
+`.mus` here (a MUS file takes a `.str` file of the same name beside it as its
+second, stereo file) and start it. The header shows title, author, released,
+format and version, SID model per chip (with the override), clock, number of SIDs
+and their addresses, songs, speed, load, init and play addresses, the BASIC, MUS
+and PlaySID flags, the warnings of the parser and a warning when the file needs
+an FM OPL chip (not emulated). Controls: play and pause, stop, previous and next
+song (a song that ends goes on to the next one when Next is on, else the player
+stops), a seek bar (click, drag, Left and Right: 5 s, with Shift 30 s; a seek runs
+the song silently from the start, so a late position takes time), a loop of a
+fragment (A and B take the position now, Loop turns it on; with no fragment it
+loops the whole song), the clock (Auto, PAL, NTSC) and the SID model (Auto, 6581,
+8580) for every chip (a change restarts the player at the same place), the chip
+shown (`<` and `>`), a mute button for each of its three voices, its panning (L, C,
+R, or the tune's own) and Mono (every chip into both channels). The length of the
+song is the table of a version 5 file, else the entry of Songlengths.md5 when the
+HVSC folder is set (looked up by the MD5 of the file, and by the older "classic"
+hash of the data, addresses, song count and speeds; the real HVSC uses the first,
+see below), else unknown (the song then does not end). The
+registers of the shown chip are decoded: frequency with the note name, cents and
+Hz, pulse width, waveform, gate, sync, ring and test, ADSR with the envelope times,
+filter cutoff, resonance, routing and mode, volume, OSC3 and ENV3, and the 25
+registers in hex. The oscilloscope shows the three voices of the shown chip, one
+scale for all, before the filter and the volume. The player keeps the last
+100 ms of every voice of the chips that have the scope on (`Player.ScopeHistory`,
+a ring filled by the player goroutine; nothing is kept while the scope is off),
+and each voice is drawn from a rising crossing of its middle level over a whole
+number of periods, at most four (`sidregs.ScopeSpan`: the period is the median
+distance of the crossings, a crossing needs the wave to have been an eighth of
+its height below the middle, and silence, noise and a period over half the
+history are drawn untriggered), so a held note stands still and a low note shows
+whole periods. The scope tap is on only while the panel is shown on this tab with
+this chip on screen and a tune plays (`Session.SetScope`). When the right part is
+too narrow for the registers and the scope together (under about 75 characters
+beyond the left column) a button switches between them.
+
+**HVSC tab.** The folder is the user setting `[sid] hvsc_path` (settings file
+only; a project cannot name it). The button "Choose folder" writes it with the
+system dialog. With no folder the tab explains how to set it; nothing is
+downloaded. The folder may be the one with `DOCUMENTS` and `MUSICIANS`, or its
+parent (the archive unpacks to `C64Music`). The first time the tab is shown a
+worker indexes the tree (`hvsc.Load`: `.sid` and `.mus` files, the title, author
+and released text from each header; symbolic links are not followed; capped at
+300000 tunes, 24 levels and 200000 folders; cancelled when the panel is hidden or
+the folder changes) and the index is cached in the user cache folder
+(`hvsc-<hash of the folder>.idx`), valid while the modification time of every
+folder of the collection is what it was. The cache is read as untrusted data.
+Search is one linear pass: every word of the query must be in the path, title,
+author or released text, ignoring case and diacritics (Latin-1 and Latin
+Extended-A letters, so "Lukasz" finds "Łukasz"). The list shows up to 5000
+matches. Enter or a double click plays; the detail shows the title, author,
+released, the song lengths from Songlengths.md5 and the STIL comments (a
+subtune's marked `#n`). STIL.txt and Songlengths.md5 (`DOCUMENTS/`) are read in a
+second worker the first time a tune is opened or the tab is shown; both parsers
+are one pass, skip what they do not understand and are capped (lines 4 KiB, 64 MiB
+per file, 200000 STIL entries and 500000 lengths) and fuzzed. Hiding the panel
+lets go of the index and the STIL; the lengths stay.
+
+**Keyboard tab.** The keys Z S X D C V G B H N J M , L . ; / (lower row, with the
+row above them for the sharps) and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P (an octave
+higher) play notes; Up and Down change the octave (C-0 to C-6 for the lower
+row's C). The frequency comes from the PAL or NTSC table of the chip's clock
+(`sidregs.FreqFor`; A-4 is 440 Hz). Three voices play, taking a free voice
+first, else the oldest. A stolen voice is still gated, and the envelope only
+restarts on a rising gate that the chip has seen low, so it gets the hard restart
+of trackers: the gate goes off with sustain 0 and release 0 at once (the level
+falls to zero in 6 ms), and one frame (20 ms) later the new pitch, the pulse
+width, the envelope and the gate on are written (`Player.WriteSIDAfter`: a write
+that waits whole frames after the writes before it; `CancelWrites` takes back a
+restart whose key was let go in between). The TEST-bit variant was not used: it
+needs the oscillator reset too, which would click. The sound is set on the screen: waveform bits and ring
+and sync, pulse width, the four envelope values, the filter (routing of the three
+voices, LP, BP, HP, cutoff, resonance) and the volume; these are written to
+registers `$D400-$D418` of a silent tune on a live engine (`Player.WriteSID`,
+applied between frames), and the registers as the engine has them and the last
+writes are shown. The engine and the audio start with the first key (a tune that
+plays in the player is stopped), pause 3 seconds after the last key is let go
+(the next key resumes), and stop when the tab is left or the panel is hidden; the
+notes are released when the panel loses the keys. PAL or NTSC and 6581 or 8580 restart the engine.
+
+**Height.** A bar of 5 dp at the top of the panel is a splitter: drag it, or
+focus it with Tab and press Up and Down (a row; with Shift four rows). The
+height is kept in the session file (`sid_panel_height`, in dp, 100 to 4000)
+like the other splits and limited to 80 % of the column and at least six rows.
+Zoom still gives the panel the whole column.
+
+**Keyboard access.** The panel takes the keys when it is focused (View > SID,
+a click, or opening a tune). Tab and Shift+Tab move over every control (tabs,
+buttons, bars, the list), Space or Enter activates, Left and Right change a bar,
+Up and Down move in the list, Escape hides the panel and gives the keys back to the
+editor. In the HVSC search field Escape and the arrow keys leave the field. The
+commands `sid.toggle`, `sid.playPause`, `sid.stop`, `sid.hvsc` and `sid.keyboard`
+are in the palette and the View > SID menu and can be given keys in `keymap.toml`.
+
+**Error messages.** The packages keep English error texts (for logs and tests)
+but give every error a sentinel that the interface can match: `sid.ErrNotSID`,
+`ErrMalformed` (a `*sid.FormatError` carries a `sid.Message`: an ID and its
+values), `ErrUnsupported`, `ErrNoSong`, `ErrNotStarted`, `ErrNoRoom`,
+`ErrFrameLimit`, `ErrPosition`, `ErrBadLoop`, `ErrNoBASICROM`, `ErrBASICStart`,
+`*JamError`, `ErrNoChip`; `sidplay.ErrNoTune`, `ErrTooLarge`, `ErrOutput`;
+`hvsc.ErrNoFolder`, `ErrNotFolder`, `ErrBadPath`. The parser's warnings are also
+kept as messages (`Tune.WarningMsgs`). `sid.ErrorText` and `sid.MessageText`
+turn them into text in the language of the interface (`sid_err_*` and
+`sid_m_*` in the locale files); the panel adds the file system errors and the
+HVSC ones (`sid_hv_err_*`). A test reads the source of the package and fails when
+a parser message has no ID, no text in a language, or the Polish text is the
+English one. A message the panel does not know is shown as the English text.
+
+**Tests.** `internal/ui/sid_test.go` drives the panel headless with a fake audio
+output and synthetic tunes (the HVSC tests build a fake tree and its documents;
+no real tune or HVSC file is in the repository): nothing at startup, throttling,
+real mouse clicks and keyboard focus, scope only for the chip on screen,
+the keyboard tab, the HVSC index with its cache, cancellation, search and
+playback, and the missing folder. `internal/hvsc` tests the index, the cache
+(also cut and corrupted files), the search, the caps and the two parsers, with
+Go fuzz tests (`go test -fuzz FuzzParseSTIL ./internal/hvsc`, also
+`FuzzParseSonglengths`, `FuzzParseLength`, `FuzzFoldAndSearch`). Screenshots of
+every tab with synthetic data: `PZ_SHOTS=<dir> go test -run TestSIDScreenshots
+./internal/ui`.
+
+**Checked against the real HVSC 85** (the complete archive from hvsc.c64.org,
+June 2026, 61157 tunes, 18898 STIL entries; read in a scratch folder, nothing of
+it is in the repository). `PZ_HVSC_REAL=<C64Music> go test -run TestRealHVSC
+./internal/hvsc` and `go test -run TestRealHVSCPlayback ./internal/sid` repeat
+the check on a copy of the collection (both skip without the variable).
+
+- `DOCUMENTS/Songlengths.md5` is keyed by the MD5 of the whole file, as the
+  "Songlengths.faq" in HVSC says (only this new format has been in HVSC since
+  #71). All 61157 tunes are found by the whole-file hash, the number of lengths
+  equals the number of songs for every one, and each hash line equals the MD5 of
+  the file named in the comment above it. The classic hash is no longer needed by
+  HVSC itself; it stays for older databases from other sources. The file has CRLF
+  line ends; lengths are `m:ss` or `m:ss.mmm`.
+- `DOCUMENTS/STIL.txt` is CRLF and Latin-1 text with a few Windows-1252
+  characters, and its keywords are right-aligned to eight columns, so `NAME:` has
+  three spaces before it (the first version of the parser took two and lost
+  these entries; it also showed the Latin-1 bytes as damaged text). Now all 18898
+  entries (248 of folders) and 50991 fields are read, and every file path in it is
+  a tune of the index.
+- Index: 61157 tunes in 6.0 s from a cold walk (it was 10.6 to 14.9 s with one
+  reader; the headers of a folder are read by 8 workers), 16 to 41 ms from the
+  cache (5.5 MiB file), 7 MiB of heap, no cap reached
+  (the caps are 300000 tunes, 24 levels). Search over all tunes takes 7 to 9 ms.
+- Playback: 53 tunes, chosen evenly in classes by their header (PSID, RSID, 2SID,
+  3SID, BASIC with the ROM images of a Homebrew VICE, CIA speed, NTSC), were run
+  for 6 s of tune time each at the engine, at 0.3 to 1.3 s of real time (4 to 20
+  times faster than real time; 3 SID tunes are the slowest). HVSC 85 has no
+  4-chip tune, no MUS file and no tune with the PlaySID flag, so those stay
+  tested with synthetic data only. The check found a bug: the NMI entry of the
+  fake KERNAL saved the registers before jumping through `$0318`, so a tune's own
+  NMI routine (a digi, for example) that saves what it uses and ends with RTI
+  returned to the wrong place. The entry is now the real one (SEI, JMP ($0318));
+  the default routine saves the registers and acknowledges CIA 2.
+- `MUSICIANS/L/LMan/Deep_Kiss.sid` (RSID) jammed at `$EA3A` in frame 43. Cause:
+  the model took the CIA 2 NMI at instruction granularity and lost it when
+  `BIT $DD0D` read the ICR before the lazy CIA sync had raised the line (see
+  "CIA interrupt timing" below). Fixed; it plays now.
+- Every tune, default song, 3 s of tune time (`PZ_HVSC_REAL=<C64Music>
+  PZ_HVSC_ALL=1 go test -run TestRealHVSCAll -timeout 0 ./internal/sid`; 7 workers
+  on 8 cores, about 4 hours; `PZ_HVSC_LIST` plays a list of paths, `PZ_HVSC_REPORT`
+  writes the findings, `PZ_HVSC_ROMS=1` gives every tune the ROM images). First
+  run, 61157 tunes: no error, no panic, no frame limit, 60987 played to the end;
+  170 jams, 167 with an unstable undocumented opcode, 655 with a constant level
+  after the first second. Two engine causes were found in the findings and fixed:
+  - the serial data register of the CIA read 0 (see "CIA serial data register"):
+    "Artillery (credits)", "The Tuneful Eight (tune 4)" and others played nothing;
+  - the fake KERNAL had nothing at `$EA7B`, where the tail of the real IRQ routine
+    is: more than 150 RSID tunes (one player, `$9FD0` init, `$CBxx` handler) leave
+    their IRQ handler with `JMP $EA7B`; the zeros there were BRKs that climbed the
+    stack until the CPU jammed on `$01xx`. The stub has the three bytes of the scan
+    (NOPs), the read of the ICR and the exit.
+  The 866 tunes that had any finding were played again with both fixes (the others
+  cannot be touched by them): 16 jams, 363 constant level, 42 unstable opcodes.
+- Second run of all 61157 tunes, with the CIA counter reads and start delays of
+  `TestVICECIAReads` (see "CIA interrupt timing"; 77 minutes with 6 workers, ROMs
+  for every tune): no error, no panic, 15 jams, 355 constant level, 49 unstable
+  opcodes. The 16 jams of the first rerun:
+  - 14 were the model's CIA: a counter read gave the counter of the current cycle
+    instead of two cycles ago, and a timer started without a force load counted one
+    cycle late. The tunes that execute the bytes of the counters (the NMI vector
+    pointing at `$DC04`, `JMP ($DD06)`, a branch on `CPY $DC06`) ran into data.
+    Boys_without_Dicks_Unite, Clawfinger, Night_Falls_over_Amygdala, Turska,
+    Im_Telling_Ya, Boing_Boom_Tschak, Channels, Concert_Logo_Commofalco,
+    Dedication, Synthmeld, Fanta_in_Space and Flat_Beat_25_Years_Flat_Eric play
+    now and agree with VICE write for write (`TestVICEJam`: 5000 to 24000 writes
+    each, `PZ_TRACE_FRAMES=40`; Fanta and Flat_Beat start through `RUN`,
+    `PZ_TRACE_AUTOSTART=1`); Still_Floateeng agrees for 4689 writes, then one
+    value of `$D40F` differs (`$00` and `$FF`) and the rest follows the same
+    path. HBFS plays; with `RUN` it agrees for 1827 writes and then differs in one
+    bit of `$D412` (`$10`, VICE `$11`); it is not the unstable opcode (see the
+    third run below).
+  - Street_Gang is a tune bug: VICE jams at `$3E3A` too, after the same 48 writes
+    (`knownTuneBugs`).
+  - Power_at_Sea did not jam, but it was not right: the first 48 writes agreed
+    with VICE, then VICE ran the NMI routine of a digi (`$5777`, writes `$D418`
+    with samples) that the model did not. Fixed in the third run (below).
+  - The cost of the fix: 7 tunes that played before jam now, and VICE jams at
+    `$0008` for all seven (the interrupt routine returns by RTI into the zero
+    page): Might_tune_1, Evil_Garden_ingame_1-2 and 3-6, Amiga_Works_II parts 1 to
+    4 (`knownTuneBugs`; VICE makes 2 to 96 writes before the jam, the
+    model 99 to 109, so the last instructions before the jam differ a little).
+    Six more jam on the model (Hava_Nagila, Barbie_Girl, Stella_2600_by_Starlight,
+    Tie_Tycoon, Happy_Yummy_Bear, Contact_Demo_tune_1), and VICE does not play them
+    either: the trace has one write, the `$D418` of the KERNAL's reset (the tune
+    ends in a reset or a return to BASIC in VICE), but the failure is not the same
+    one, and they are not in `knownTuneBugs`. They played with the old start delay.
+  - 355 have a constant level after the first second (it was 363; 18 of those play
+    now, 10 are new): 103 write no voice or filter register (volume only, or
+    nothing), 121 write 1 to 48 voice registers (the setup), 131 keep writing
+    voices with the level still constant (a pause, a silent subtune, or a volume at
+    0); 105 of the 355 are BASIC tunes. 36 of them (12 of each kind, no BASIC) were
+    compared with VICE (`TestVICEJam`, 300 frames): 26 agree for every write the
+    model makes (so VICE is silent in the same way), 5 cannot be compared (an RSID
+    tune with no BASIC stub, VICE does not start it: Bakakaj, Polly_Rock, My_C64,
+    Vicious_SID_part_2, Storebror), 5 differ: Song_Writer-Follow_Me (write 2075;
+    agrees when the model's RAM starts with the x64sc power-on pattern, see below),
+    Song_Writer-Life (1853), Eternal (1, VICE plays voices, the model idles in
+    `JMP $2012` with its NMI in the first stage), Prohibition (14) and Lucifer (7,
+    first play call; both PSID: the VICE RAM is not zero). Only the first two
+    kinds of finding are silent for sure; the five are not understood.
+  - The RAM of the model was zero at this point; the third run below has the
+    x64sc power-on pattern.
+  - 49 execute an unstable undocumented opcode (it was 42; 7 are new), whose
+    result on a real chip depends on analog state. They were compared with x64sc,
+    see "Unstable opcodes" below.
+  - "Happy Birthday (BASIC)" is silent for the first 55 s on purpose: the BASIC
+    program copies the character set with a FOR loop (about 17000 cycles per round,
+    2048 rounds) and shows "HANG ON WHILE I SET UP", then plays for 25.2 s; the
+    HVSC length of the tune is 0:25.
+- Third run of all 61157 tunes (47 minutes with 6 workers, ROMs for every tune),
+  after the changes below: no error, no panic, 7 jams (Street_Gang, a tune bug,
+  and the 6 listed under "Known issues"), 350 constant level, 50 unstable opcodes
+  (HBFS, Hitech, GBK-Test, Das_Omen, Funny_Fresh, Smooth_Wings, Africa_Corps and the
+  43 of before). What changed:
+  - The RAM starts with the x64sc power-on pattern for every tune, PSID too. A dump
+    of the whole RAM of a booted VICE (`MemoryGet` of bank
+    1) agrees with it everywhere the KERNAL has not written, except for single bit
+    flips (about one byte in 117, different on every start of VICE, not
+    modelled): runs of four `$FF` and four `$00` bytes, `$FF` at `$4000-$4001`
+    and `$00` at `$4002-$4005`, the whole pattern inverted in the blocks of 16 KB
+    at `$0000` and `$8000`. Without ROMs the stub boot also does what the real
+    KERNAL boot does to the RAM: RAMTAS clears `$02-$FF` and `$0200-$03FF`, and the
+    screen is filled with spaces. Effect on the tunes that read RAM they never
+    wrote: Lucifer now agrees with VICE for 1542 writes (it was write 7);
+    Song_Writer-Follow_Me and Song_Writer-Life get further (write 2075 to 6155, 1853
+    to 4357, see "Known issues"); Prohibition goes from write 7 to 14, and with
+    `PZ_TRACE_POKE=ff=0` (the zero page `$FF` that the booted BASIC leaves at `$20`)
+    it agrees with VICE for 8800 writes, so what is left is a byte of the booted
+    KERNAL's zero page that the stub does not have, not the model. The 7 tunes that
+    jammed at `$0008` (VICE jams there too, `knownTuneBugs`) no longer jam in the
+    model: their RTI goes into RAM that holds the pattern, which runs on as
+    garbage instead of jamming. VICE makes 42 to 104 writes before its jam (it is
+    different on every run, the RAM flips), the model agrees with every one of them
+    (`TestVICEJam`).
+  - Power_at_Sea (found with the CPU history of VICE, `chis` through the text
+    monitor, from the setup of CIA 2): in the NMI routine the tune writes `$7F` to
+    `$DD0D` and reads `$DD0D` back to see whether the interrupt is its own; bit 7
+    of that read (IR) is still set in VICE, the model had cleared it with the mask.
+    IR stays set until the ICR is read. Power_at_Sea agrees with VICE for 7987
+    writes (`TestCIAICRBit7SurvivesMaskClear`).
+  - Eternal (same method): the tune leaves the KERNAL's timer interrupt pending
+    behind SEI, clears the mask, and takes the interrupt at its CLI; VICE keeps the
+    IRQ line active when the mask is cleared more than a cycle after the line went
+    active (until the ICR is read), the model dropped it, so the tune's frame
+    routine never ran and its NMI chain stayed in its first stage
+    (`TestCIAIRQStaysAfterMaskClear`; `TestVICECrossIRQ`, `TestVICECrossNMI` and
+    `TestVICECIAReads` still agree with VICE). Eternal plays now (48377 writes),
+    see "Known issues" for where it differs from VICE.
+  - The VICE harness (`PZ_TRACE_LOOSE=1`: a wait loop that goes round a different
+    number of times counts once; `PZ_TRACE_POKE=addr=value`: bytes of the VICE RAM
+    before the start; the test logs how many writes it compared).
+- VICE comparisons of the third run (`TestVICEJam`, x64sc):
+  - Power_at_Sea 7987 writes, Lucifer 1542, Vicious_SID_part_2 44782: agree.
+  - 12 BASIC constant-level tunes (every 9th of the 105, through `RUN`): 7 agree
+    for every write both make (25 to 89 writes: Arrival_of_the_Queen_of_Sheba,
+    Jingle_Bells, Boccia, Lead_De-tuned, Taking_Steps, Fibich_Poem, Hackers_Rap),
+    5 are not compared (VICE makes no write in the time of the test:
+    El-Shaddai, Teddys_Song, Medley, Ragtime, Trucking_USA).
+  - The RSID tunes with no BASIC stub (Bakakaj, Polly_Rock, My_C64, Storebror) and
+    Das_Omen, Funny_Fresh, Smooth_Wings, Africa_Corps cannot be compared: started
+    like the engine starts them (the driver, `PC` set through the monitor after
+    the KERNAL boot) VICE makes no write, or one, or jams at an address of the
+    tune's own (Polly_Rock `$202C`, My_C64 `$1E3C`, Storebror `$0408`), while the
+    model plays 28 to 186814 writes. The start of VICE is the open question, not
+    the model.
+  - Unstable opcodes: HBFS differs at write 1827 in bit 0 of `$D412` (`$10`, VICE
+    `$11`; the next one `$00` and `$01`), but the writes are `STA`, `SAX` and `STX`
+    at `$003C-$0042` of a zero page routine that loads an operand which the tune
+    copied from `$D8`, not an unstable opcode; GBK-Test and Hitech cannot be
+    compared (VICE jams at `$0340` and writes a different value of `$D418` at write
+    10); the four `$8B` tunes cannot be compared (above).
+- Known issues, each with its evidence:
+  - Hava_Nagila, Barbie_Girl, Stella_2600_by_Starlight, Tie_Tycoon,
+    Happy_Yummy_Bear and Contact_Demo_tune_1 jam in the model (`$0370`, `$039C`,
+    `$0393`, `$039C`, `$0392`, `$FECF`, frame 0 or 1) after 38 to 449 writes; in
+    Hava_Nagila the NMI routine ends with RTI to `$036E`, in the cassette buffer
+    (`$0334-$03FB`), which holds no code. In VICE, started with the
+    driver, the machine is reset before the tune's first write (the only write is
+    the `$D418` of the KERNAL's reset, and the CPU stands in the BASIC input loop
+    `$E5D4` afterwards), so the two do not get to the same place. Not understood.
+  - Song_Writer-Follow_Me and Song_Writer-Life wait for the jiffy clock (`LDA $A2,
+    CMP #$02, BNE` at `$0B20`) while a raster routine writes the chip; VICE starts
+    the tune at an arbitrary moment of the booted KERNAL, so the wait goes round a
+    different number of times and the writes of the two interleave differently.
+    With the wait loops counted once Follow_Me still differs (write 1699, two
+    writes in the other order), Life differs at write 4357 in the same way; the
+    phase is the likely cause, it is not proven.
+  - Eternal differs from write 16: VICE writes the voice registers (`$04`, `$03`,
+    the frame routine) where the model makes the `$D418` write of the tune's
+    `JSR $1000`; so the frame routine runs once more, or earlier, in VICE. NTSC
+    VICE takes its first interrupt from the CIA 1 flag the KERNAL left pending (the
+    VIC compare line 311 does not exist on 263 lines); what raises the next one is
+    not found.
+  - Still_Floateeng: `$D40F` is `$FF` in VICE and `$00` in the model at write 4689
+    (a sample taken from `$EE99`); the producer of the buffer (`LDX $E000,Y; ADC
+    $EF00,X`) uses the `A` that the NMI routine leaves, so the result depends on
+    where in the main loop the NMI comes; the CIA 2 phase of VICE at the start is
+    arbitrary. Likely phase, not proven.
+  - Prohibition (above): the zero page of the booted KERNAL (`$FF` is `$20`).
+  - Constant-level tunes that were not compared with VICE: 93 of the 105 BASIC
+    tunes (12 were sampled, 5 of those without a result) and the 4 RSID tunes with
+    no BASIC stub above.

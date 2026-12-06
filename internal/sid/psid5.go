@@ -1,7 +1,6 @@
 package sid
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -63,20 +62,20 @@ func (t *Tune) parseMultiSIDv5(cfgByte, startByte byte, fm bool) error {
 	cfg := int(cfgByte >> 4)
 	if count <= 1 {
 		if cfgByte != 0 || startByte != 0 {
-			t.warnf("multi-SID fields $%02X $%02X with a single SID; ignored", cfgByte, startByte)
+			t.warnf("w_multi", "multi-SID fields $%02X $%02X with a single SID; ignored", cfgByte, startByte)
 		}
 		return nil
 	}
 	if cfg > 6 {
-		return malformed("SID address configuration %d is reserved", cfg)
+		return malformed("cfg_reserved", "SID address configuration %d is reserved", cfg)
 	}
 	addrs, ok := v5Addresses(count, cfg, startByte)
 	if !ok {
-		return malformed("%d SID chips do not fit the address configuration %d", count, cfg)
+		return malformed("cfg_fit", "%d SID chips do not fit the address configuration %d", count, cfg)
 	}
 	for _, a := range addrs {
 		if fm && a >= 0xDF00 {
-			return malformed("SID at $%04X overlaps the FM OPL registers", a)
+			return malformed("fm_overlap", "SID at $%s overlaps the FM OPL registers", hex4(int(a)))
 		}
 	}
 	t.ExtraSIDs = addrs
@@ -301,7 +300,7 @@ func embeddedLengths(b []byte, songs int) ([]time.Duration, error) {
 		sec, ok2 := bcd(e[1])
 		ms1, ok3 := bcd(e[3])
 		if !(ok1 && ok2 && ok3) || sec > 59 || e[2]&0xF0 != 0 || e[2]&0x0F > 9 {
-			return nil, fmt.Errorf("song length %d is not valid BCD", i+1)
+			return nil, malformed("bcd", "song length %d is not valid BCD", i+1)
 		}
 		ms := int(e[2]&0x0F)*100 + ms1
 		out[i] = time.Duration(min)*time.Minute + time.Duration(sec)*time.Second + time.Duration(ms)*time.Millisecond

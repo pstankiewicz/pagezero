@@ -82,17 +82,17 @@ type musVoices [3][]byte
 func splitMUS(b []byte) (musVoices, []byte, error) {
 	var v musVoices
 	if len(b) < 6 {
-		return v, nil, malformed("a MUS file needs the three voice sizes, this one has %d bytes", len(b))
+		return v, nil, malformed("mus_sizes", "a MUS file needs the three voice sizes, this one has %d bytes", len(b))
 	}
 	pos := 6
 	for i := 0; i < 3; i++ {
 		n := int(b[2*i]) | int(b[2*i+1])<<8
 		if n < 2 || n%2 != 0 || pos+n > len(b) {
-			return v, nil, malformed("MUS voice %d has a size of %d bytes (file has %d after the header)", i+1, n, len(b)-pos)
+			return v, nil, malformed("mus_voice_size", "MUS voice %d has a size of %d bytes (file has %d after the header)", i+1, n, len(b)-pos)
 		}
 		v[i] = b[pos : pos+n]
 		if v[i][n-2] != musHLT[0] || v[i][n-1] != musHLT[1] {
-			return v, nil, malformed("MUS voice %d does not end with the HLT command", i+1)
+			return v, nil, malformed("mus_voice_end", "MUS voice %d does not end with the HLT command", i+1)
 		}
 		pos += n
 	}
@@ -149,10 +149,10 @@ func musCredits(b []byte) []string {
 // address. A tune has one song, played at the jiffy rate.
 func ParseMUS(mus, str []byte) (*Tune, error) {
 	if len(mus) > MaxFileSize || len(str) > MaxFileSize {
-		return nil, malformed("MUS file over the limit of %d bytes", MaxFileSize)
+		return nil, malformed("mus_limit", "MUS file over the limit of %d bytes", MaxFileSize)
 	}
 	if len(mus) < 2+6 {
-		return nil, malformed("a MUS file has at least %d bytes, this one %d", 2+6, len(mus))
+		return nil, malformed("mus_short", "a MUS file has at least %d bytes, this one %d", 2+6, len(mus))
 	}
 	v1, credits, err := splitMUS(mus[2:])
 	if err != nil {
@@ -164,7 +164,7 @@ func ParseMUS(mus, str []byte) (*Tune, error) {
 	t.Comment = musCredits(credits)
 	if len(str) > 0 {
 		if len(str) < 2+6 {
-			return nil, malformed("the second MUS file is too short")
+			return nil, malformed("mus_second_short", "the second MUS file is too short")
 		}
 		v2, credits2, err := splitMUS(str[2:])
 		if err != nil {

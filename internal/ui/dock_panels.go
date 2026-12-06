@@ -143,7 +143,7 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	case tabHistory:
 		s.layoutHistory(pp, r, snap)
 	case tabSID:
-		s.layoutSID(pp, r, snap)
+		s.layoutSIDTab(pp, r, snap)
 	}
 }
 

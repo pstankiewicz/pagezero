@@ -34,7 +34,16 @@ const (
 	CmdPreviewOptimize Command = "preview.optimize"
 	CmdNextProblem     Command = "problems.next"
 	CmdToggleMemMap    Command = "memmap.toggle"
-	CmdPrevProblem     Command = "problems.prev"
+
+	// The SID panel: show or hide it, play or pause the tune, stop it, and
+	// show it on the HVSC browser or the SID keyboard. They have no default
+	// key.
+	CmdToggleSID    Command = "sid.toggle"
+	CmdSIDPlayPause Command = "sid.playPause"
+	CmdSIDStop      Command = "sid.stop"
+	CmdSIDHVSC      Command = "sid.hvsc"
+	CmdSIDKeyboard  Command = "sid.keyboard"
+	CmdPrevProblem  Command = "problems.prev"
 
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the
@@ -174,6 +183,7 @@ var AllCommands = []Command{
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,

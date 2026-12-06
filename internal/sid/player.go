@@ -79,12 +79,24 @@ type Player struct {
 	fold     atomic.Bool
 	scope    atomic.Pointer[ScopeFrame]
 	scopeErr atomic.Pointer[error]
-	frame    atomic.Int64
-	mute     [MaxSIDs]atomic.Uint32 // bit per voice, per chip
-	seek     atomic.Int64           // frame to seek to plus one; 0: none
-	loopTo   atomic.Int64           // frames; 0: no loop
-	loopAt   atomic.Int64
+	// The scope history: the last ScopeHistoryMs of every voice of the chips
+	// that have the scope on, filled by the goroutine, read by ScopeHistory.
+	histMu sync.Mutex
+	hist   ScopeFrame
+	frame  atomic.Int64
+	mute   [MaxSIDs]atomic.Uint32 // bit per voice, per chip
+	seek   atomic.Int64           // frame to seek to plus one; 0: none
+	loopTo atomic.Int64           // frames; 0: no loop
+	loopAt atomic.Int64
+	// Register writes asked for by the caller (WriteSID), applied between
+	// frames by the goroutine that owns the engine.
+	wrMu sync.Mutex
+	wr   []sidWrite
+	runs int64 // frames run since Play, for the delayed writes
 }
+
+// maxPendingWrites bounds the queue of WriteSID while no frame runs.
+const maxPendingWrites = 4096
 
 // NewPlayer connects an engine to an output. The engine's sample rate must be
 // the output's. The Player does not own either: Close them yourself.
@@ -154,10 +166,14 @@ func (p *Player) Play(song int) error {
 		return err
 	}
 	p.applyMutes()
+	p.wrMu.Lock()
+	p.wr, p.runs = nil, 0
+	p.wrMu.Unlock()
 	p.frame.Store(0)
 	p.seek.Store(0)
 	p.snap.Store(nil)
 	p.scope.Store(nil)
+	p.clearHistory()
 	p.applyScope()
 	p.startWorker()
 	return nil
@@ -197,9 +213,9 @@ func (p *Player) Stop() {
 	p.state.Store(int32(Stopped))
 }
 
-// SetVoiceMute mutes or unmutes voice 0..2 of chip 0..2.
+// SetVoiceMute mutes or unmutes voice 0..2 of chip 0..MaxSIDs-1.
 func (p *Player) SetVoiceMute(sid, voice int, mute bool) {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return
 	}
 	p.mu.Lock()
@@ -221,10 +237,57 @@ func (p *Player) SetVoiceMute(sid, voice int, mute bool) {
 
 // VoiceMuted reports the mute state.
 func (p *Player) VoiceMuted(sid, voice int) bool {
-	if sid < 0 || sid > 2 || voice < 0 || voice > 2 {
+	if sid < 0 || sid >= MaxSIDs || voice < 0 || voice > 2 {
 		return false
 	}
 	return p.mute[sid].Load()>>voice&1 != 0
+}
+
+// ScopeHistoryMs is how much of each voice ScopeHistory keeps.
+const ScopeHistoryMs = 100
+
+// ScopeHistory returns the last ScopeHistoryMs of the voices of the chips that
+// have the scope on (fewer samples just after the scope was turned on or the
+// song started), oldest first: the samples of the frames the player ran, joined,
+// so a slow wave shows whole periods. Frame is the newest frame in it. The
+// blocks are a copy. While the scope is off nothing is kept and the frame is
+// empty.
+func (p *Player) ScopeHistory() ScopeFrame {
+	p.histMu.Lock()
+	defer p.histMu.Unlock()
+	return p.hist.Clone()
+}
+
+func (p *Player) clearHistory() {
+	p.histMu.Lock()
+	p.hist = ScopeFrame{}
+	p.histMu.Unlock()
+}
+
+// pushHistory appends the blocks of a frame to the history and drops what is
+// older than ScopeHistoryMs.
+func (p *Player) pushHistory(f ScopeFrame) {
+	keep := p.eng.SampleRate() * ScopeHistoryMs / 1000
+	p.histMu.Lock()
+	defer p.histMu.Unlock()
+	if len(p.hist.SIDs) != len(f.SIDs) {
+		p.hist.SIDs = make([][3][]int16, len(f.SIDs))
+	}
+	p.hist.Frame = f.Frame
+	for i := range f.SIDs {
+		if len(f.SIDs[i][0]) == 0 {
+			// This chip has no scope: what was kept of it is old.
+			p.hist.SIDs[i] = [3][]int16{}
+			continue
+		}
+		for v := 0; v < 3; v++ {
+			h := append(p.hist.SIDs[i][v], f.SIDs[i][v]...)
+			if len(h) > keep {
+				h = append(h[:0], h[len(h)-keep:]...)
+			}
+			p.hist.SIDs[i][v] = h
+		}
+	}
 }
 
 // ScopeAll asks SetScope for every SID of the tune.
@@ -273,6 +336,7 @@ func (p *Player) applyScope() {
 		if p.eng.ScopeAttached() {
 			p.eng.DetachScope()
 			p.scope.Store(nil)
+			p.clearHistory()
 		}
 		return
 	}
@@ -288,7 +352,7 @@ func (p *Player) applyScope() {
 	p.scopeErr.Store(nil)
 }
 
-// SetPan places chip 0..2 of a stereo player (see Engine.SetPan); PanDefault
+// SetPan places chip 0..MaxSIDs-1 of a stereo player (see Engine.SetPan); PanDefault
 // goes back to the default. It is heard from the next frame.
 func (p *Player) SetPan(sid int, pan Pan) error {
 	if sid < 0 || sid >= MaxSIDs || pan > PanRight {
@@ -323,6 +387,85 @@ func (p *Player) applyPan() {
 	p.eng.SetFoldDown(p.fold.Load())
 }
 
+// WriteSID writes a register of chip sid as the tune's own code would, at the
+// start of the next frame (while the player plays) or at once (while it does
+// not). It is for tools that play a chip by hand, such as the SID keyboard; a
+// tune that writes the same register overwrites the value. reg is 0..31.
+func (p *Player) WriteSID(sid int, reg, v byte) error {
+	return p.WriteSIDAfter(sid, reg, v, 0, 0)
+}
+
+// WriteSIDAfter is WriteSID that waits frames whole frames after the write
+// that was queued before it is applied, so a gate that goes off and on again
+// gives the envelope a frame to restart in. A write with the same tag can be
+// taken back by CancelWrites. While the player does not play, every write is
+// applied at once.
+func (p *Player) WriteSIDAfter(sid int, reg, v byte, frames, tag int) error {
+	if sid < 0 || sid >= p.eng.SIDCount() || reg > 31 || frames < 0 || frames > 100 {
+		return fmt.Errorf("sid: no register %d of chip %d", reg, sid)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.wrMu.Lock()
+	if len(p.wr) >= maxPendingWrites {
+		p.wrMu.Unlock()
+		return errors.New("sid: too many register writes waiting")
+	}
+	p.wr = append(p.wr, sidWrite{sid: sid, reg: reg, val: v, delay: frames, tag: tag})
+	p.wrMu.Unlock()
+	if p.State() != Playing {
+		p.applyWrites(true) // no worker runs: the engine is ours
+	}
+	return nil
+}
+
+// CancelWrites drops the writes of a tag that are still waiting.
+func (p *Player) CancelWrites(tag int) {
+	p.wrMu.Lock()
+	defer p.wrMu.Unlock()
+	keep := p.wr[:0]
+	for _, w := range p.wr {
+		if w.tag != tag || tag == 0 {
+			keep = append(keep, w)
+		}
+	}
+	p.wr = keep
+}
+
+type sidWrite struct {
+	sid      int
+	reg, val byte
+	delay    int   // frames to wait from the first look at it
+	tag      int   // for CancelWrites; 0 is none
+	seen     bool  // the goroutine has looked at it
+	due      int64 // the frame count it is applied at, once seen
+}
+
+// applyWrites hands the queued register writes that are due to the engine, in
+// order; only the goroutine that owns the engine calls it. A write with a delay
+// is due that many frames after the first time it is looked at, which is the
+// moment the writes before it are applied. all applies everything (the player
+// is not running).
+func (p *Player) applyWrites(all bool) {
+	p.wrMu.Lock()
+	var due, keep []sidWrite
+	for _, w := range p.wr {
+		if w.delay > 0 && !w.seen {
+			w.seen, w.due = true, p.runs+int64(w.delay)
+		}
+		if all || w.delay == 0 || p.runs >= w.due {
+			due = append(due, w)
+		} else {
+			keep = append(keep, w)
+		}
+	}
+	p.wr = keep
+	p.wrMu.Unlock()
+	for _, x := range due {
+		p.eng.WriteSID(x.sid, x.reg, x.val)
+	}
+}
+
 // applyMutes copies the mute bits to the engine; only the goroutine that owns
 // the engine calls it.
 func (p *Player) applyMutes() {
@@ -340,11 +483,11 @@ func (p *Player) applyMutes() {
 // sound, so a late position takes as long as it takes to emulate.
 func (p *Player) Seek(to time.Duration) error {
 	if to < 0 {
-		return errors.New("sid: negative position")
+		return fmt.Errorf("%w: negative", ErrPosition)
 	}
 	f := p.frameOf(to)
 	if f > MaxFrames {
-		return errors.New("sid: position is too far")
+		return fmt.Errorf("%w: too far", ErrPosition)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -367,11 +510,11 @@ func (p *Player) Seek(to time.Duration) error {
 // late in the song makes a pause at each loop.
 func (p *Player) SetLoop(from, to time.Duration) error {
 	if from < 0 || to <= from {
-		return errors.New("sid: a loop needs 0 <= from < to")
+		return fmt.Errorf("%w: a loop needs 0 <= from < to", ErrBadLoop)
 	}
 	f, t := p.frameOf(from), p.frameOf(to)
 	if t <= f || t > MaxFrames {
-		return errors.New("sid: the loop is shorter than a frame or too far")
+		return fmt.Errorf("%w: the loop is shorter than a frame or too far", ErrBadLoop)
 	}
 	p.loopAt.Store(f)
 	p.loopTo.Store(t)
@@ -417,6 +560,7 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 		p.applyMutes()
 		p.applyPan()
 		p.applyScope()
+		p.applyWrites(false)
 		if f := p.seek.Swap(0); f > 0 {
 			if err := p.eng.SeekFrame(int(f - 1)); err != nil {
 				p.fail(err)
@@ -435,12 +579,16 @@ func (p *Player) run(stop <-chan struct{}, done chan<- struct{}) {
 				p.fail(err)
 				return
 			}
+			p.wrMu.Lock()
+			p.runs++
+			p.wrMu.Unlock()
 			pend = append(pend[:0], samples...)
 			s := p.eng.Snapshot()
 			p.snap.Store(&s)
 			if p.eng.ScopeAttached() {
 				f := p.eng.Scope().Clone()
 				p.scope.Store(&f)
+				p.pushHistory(f)
 			}
 			p.frame.Store(int64(p.eng.Frame()))
 			if to := p.loopTo.Load(); to > 0 && int64(p.eng.Frame()) >= to {

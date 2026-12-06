@@ -40,7 +40,7 @@ func (s *state) playEntry() (uint16, bool) {
 	return 0, false
 }
 
-func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+func (s *state) layoutSIDTab(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	clock := io.ClockPAL
 	if s.dbgStatus.Timing.Name == "NTSC" {
@@ -117,7 +117,7 @@ func (s *state) layoutSID(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 			if f.External {
 				routed = append(routed, "EXT")
 			}
-			pp.text(0, row*d.rowH, r.Dx(), s.tr.TF("sid_filter", map[string]any{
+			pp.text(0, row*d.rowH, r.Dx(), s.tr.TF("sid_filter_regs", map[string]any{
 				"Cutoff": f.Cutoff, "Res": f.Resonance, "Modes": strings.Join(modes, "+"),
 				"Routed": strings.Join(routed, "+"), "Vol": f.Volume,
 			}), colText)

@@ -22,9 +22,11 @@ const (
 	maxWorkspaces      = 24
 	MaxRecent          = 12
 
-	MinSidebarWidth = 120
-	MaxSidebarWidth = 900
-	sessionVersion  = 1
+	MinSIDPanelHeight = 100
+	MaxSIDPanelHeight = 4000
+	MinSidebarWidth   = 120
+	MaxSidebarWidth   = 900
+	sessionVersion    = 1
 )
 
 // UserConfig is the folder of the user's PageZero files: settings.toml, the
@@ -101,13 +103,16 @@ type WorkspaceState struct {
 
 // SavedSession is the whole file.
 type SavedSession struct {
-	Version       int                        `json:"version"`
-	SidebarWidth  int                        `json:"sidebar_width,omitempty"`
-	SidebarHidden bool                       `json:"sidebar_hidden,omitempty"`
-	Last          string                     `json:"last,omitempty"` // the workspace of the previous run
-	RecentFiles   []string                   `json:"recent_files,omitempty"`
-	RecentFolders []string                   `json:"recent_folders,omitempty"`
-	Workspaces    map[string]*WorkspaceState `json:"workspaces,omitempty"`
+	Version       int  `json:"version"`
+	SidebarWidth  int  `json:"sidebar_width,omitempty"`
+	SidebarHidden bool `json:"sidebar_hidden,omitempty"`
+	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
+	// default.
+	SIDPanelHeight int                        `json:"sid_panel_height,omitempty"`
+	Last           string                     `json:"last,omitempty"` // the workspace of the previous run
+	RecentFiles    []string                   `json:"recent_files,omitempty"`
+	RecentFolders  []string                   `json:"recent_folders,omitempty"`
+	Workspaces     map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
 
 // NewSession returns an empty session.
@@ -200,6 +205,9 @@ func (s *SavedSession) validate() {
 	}
 	if s.SidebarWidth != 0 {
 		s.SidebarWidth = min(max(s.SidebarWidth, MinSidebarWidth), MaxSidebarWidth)
+	}
+	if s.SIDPanelHeight != 0 {
+		s.SIDPanelHeight = min(max(s.SIDPanelHeight, MinSIDPanelHeight), MaxSIDPanelHeight)
 	}
 	if !filepath.IsAbs(s.Last) {
 		s.Last = ""

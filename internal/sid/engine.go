@@ -47,8 +47,10 @@ type Config struct {
 	Pan [MaxSIDs]Pan
 	// FoldDown makes a stereo engine mix every chip into both channels.
 	FoldDown bool
-	// ROMs are the BASIC and KERNAL images a BASIC tune needs (see LoadROMs);
-	// other tunes ignore them.
+	// ROMs are the BASIC and KERNAL images (see LoadROMs). A BASIC tune needs
+	// them. An RSID tune uses them when they are valid: it starts on a machine
+	// that has booted them, as the format promises, and without them it runs on
+	// a small stand-in KERNAL. A PSID tune ignores them.
 	ROMs *ROMs
 }
 
@@ -67,6 +69,12 @@ var (
 	ErrNotStarted = errors.New("sid: the engine is not started")
 	// ErrNoRoom: no free page for the driver.
 	ErrNoRoom = errors.New("sid: no room in memory for the player driver")
+	// ErrFrameLimit: the tune ran for MaxFrames frames.
+	ErrFrameLimit = errors.New("sid: frame limit reached")
+	// ErrPosition: a position in the song is negative or too far.
+	ErrPosition = errors.New("sid: position is out of range")
+	// ErrBadLoop: the fragment to loop is empty, reversed or too far.
+	ErrBadLoop = errors.New("sid: bad loop fragment")
 )
 
 // JamError is returned by RunFrame when the tune's code hit a JAM opcode.
@@ -101,6 +109,9 @@ type Snapshot struct {
 // deterministic and does no I/O; the caller decides how fast frames are run.
 // An Engine is not safe for concurrent use.
 type Engine struct {
+	// trace, when set (tests only), is called before every instruction.
+	trace func(*m6502.CPU)
+
 	tune *Tune
 	cfg  Config
 
@@ -162,7 +173,7 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	}
 	e := &Engine{tune: t, cfg: cfg, rate: cfg.SampleRate, channels: cfg.Channels, pan: cfg.Pan, foldDown: cfg.FoldDown}
 
-	pal := cfg.Video == VideoPAL || (cfg.Video == VideoAuto && t.Clock != ClockOnlyNTSC)
+	pal := IsPAL(t, cfg.Video)
 	if pal {
 		e.timing, e.clockHz = machine.C64.PAL, ClockPAL
 	} else {
@@ -174,7 +185,7 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 		mains = 60
 	}
 	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine, uint64(e.clockHz), mains)
-	if t.BASIC {
+	if t.BASIC || t.Format == FormatRSID && !t.MUS && cfg.ROMs.valid() {
 		copy(e.m.basic[:], cfg.ROMs.Basic)
 		copy(e.m.kernal[:], cfg.ROMs.Kernal)
 		e.m.hasROM = true
@@ -200,8 +211,27 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 	return e, nil
 }
 
-func (e *Engine) modelFor(i int) Model {
-	switch e.cfg.Model {
+func (e *Engine) modelFor(i int) Model { return modelFor(e.tune, e.cfg.Model, i) }
+
+// ModelsFor returns the model of each chip of a tune for a model choice: the
+// choice when it forces one, else what the tune's flags ask for (a chip with no
+// flag of its own follows the first one, and the 6581 is the fallback).
+func ModelsFor(t *Tune, choice ModelChoice) []Model {
+	out := make([]Model, t.SIDCount())
+	for i := range out {
+		out[i] = modelFor(t, choice, i)
+	}
+	return out
+}
+
+// IsPAL says whether an engine for the tune and the video choice runs on PAL
+// timing: VideoAuto follows the tune's clock flag and falls back to PAL.
+func IsPAL(t *Tune, v VideoStandard) bool {
+	return v == VideoPAL || (v == VideoAuto && t.Clock != ClockOnlyNTSC)
+}
+
+func modelFor(t *Tune, choice ModelChoice, i int) Model {
+	switch choice {
 	case Force6581:
 		return MOS6581
 	case Force8580:
@@ -216,14 +246,14 @@ func (e *Engine) modelFor(i int) Model {
 		}
 		return MOS6581, false
 	}
-	if i < len(e.tune.Models) {
-		if m, ok := pick(e.tune.Models[i]); ok {
+	if i < len(t.Models) {
+		if m, ok := pick(t.Models[i]); ok {
 			return m
 		}
 	}
 	// A chip with no flag of its own follows the first one.
 	if i > 0 {
-		if m, ok := pick(e.tune.Models[0]); ok {
+		if m, ok := pick(t.Models[0]); ok {
 			return m
 		}
 	}
@@ -287,6 +317,20 @@ func (e *Engine) VoiceMuted(sid, voice int) bool {
 		return false
 	}
 	return e.mute[sid][voice]
+}
+
+// WriteSID writes a register (0..31) of chip sid between frames, at the cycle
+// the last frame ended, as a write of the tune would be. The register shows
+// in Snapshot like a write of the tune. The chip is not clocked by it. It is
+// for tools that play a chip by hand (the SID keyboard); it does nothing for
+// a chip the tune does not have.
+func (e *Engine) WriteSID(sid int, reg, v byte) {
+	if sid < 0 || sid >= len(e.m.sids) || reg > 31 {
+		return
+	}
+	d := e.m.sids[sid]
+	d.sync(e.m.cpu.Cycles)
+	d.write(reg, v)
 }
 
 // iomap is the value of the processor port a PSID player sets for code at
@@ -391,6 +435,11 @@ func (e *Engine) freePage() (uint16, error) {
 		return uint16(t.StartPage) << 8, nil
 	}
 	lo, hi := uint32(t.LoadAddr), t.EndAddr()
+	if e.m.hasROM && (0x0334+size <= lo || 0x0334 >= hi) {
+		// The KERNAL's screen editor writes into the screen RAM from $0400
+		// (the cursor), and the cassette buffer is free.
+		return 0x0334, nil
+	}
 	for page := uint32(0x04); page < 0xD0; page++ {
 		start := page << 8
 		if start+size <= lo || start >= hi {
@@ -434,17 +483,29 @@ func (e *Engine) Start(song int) error {
 	if t.MUS {
 		return e.startMUS(song)
 	}
-	// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about 60 Hz.
-	latch := uint16(0x4025)
-	if e.timing.Name == "NTSC" {
-		latch = 0x4295
-		m.ram[0x02A6] = 0
+	// With the real ROMs an RSID tune starts on the machine as the KERNAL
+	// leaves it after the boot (the boot cache has it after the first time):
+	// the KERNAL's timer interrupt, the screen and the vectors are all there.
+	var bootStart uint64
+	if m.hasROM {
+		var err error
+		if bootStart, err = e.bootROMs(false); err != nil {
+			return err
+		}
 	} else {
-		m.ram[0x02A6] = 1
+		// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about
+		// 60 Hz.
+		latch := uint16(0x4025)
+		if e.timing.Name == "NTSC" {
+			latch = 0x4295
+			m.ram[0x02A6] = 0
+		} else {
+			m.ram[0x02A6] = 1
+		}
+		m.cia[0].latchA, m.cia[0].ta = latch, latch
+		m.cia[0].cra = 0x01
+		m.cia[0].mask = ciaTA
 	}
-	m.cia[0].latchA, m.cia[0].ta = latch, latch
-	m.cia[0].cra = 0x01
-	m.cia[0].mask = ciaTA
 
 	// PlaySID's special I/O: a PSID tune that asks for the PlaySID
 	// environment, or has its init or play routine in $D000-$DFFF (where the
@@ -453,7 +514,7 @@ func (e *Engine) Start(song int) error {
 	// registers in that mode.
 	inIO := func(a uint16) bool { return a >= 0xD000 && a < 0xE000 }
 	m.playsid = t.Format == FormatPSID && (t.PlaySID || inIO(t.InitAddr) || (t.PlayAddr != 0 && inIO(t.PlayAddr)))
-	if t.Format == FormatRSID {
+	if t.Format == FormatRSID && !m.hasROM {
 		// An RSID tune starts on a C64 that has just booted: the screen is
 		// on, so there are badlines (see vic.go) until the tune blanks it.
 		// A PSID tune is played on a machine with the VIC at rest.
@@ -473,6 +534,20 @@ func (e *Engine) Start(song int) error {
 		// RAM under the ROM and in the ROM stub.
 		m.ram[0xFFFE], m.ram[0xFFFF] = byte(irq), byte(irq>>8)
 		m.kernal[0x1FFE], m.kernal[0x1FFF] = byte(irq), byte(irq>>8)
+	}
+	if m.hasROM {
+		// The CPU goes on from the boot: only the driver is new.
+		m.cpu.PC = page
+		m.cpu.SP = 0xFF
+		for _, d := range m.sids {
+			d.last = m.cpu.Cycles
+			d.out = d.out[:0]
+		}
+		e.song = song
+		e.frame = 0
+		e.base = bootStart
+		e.started = true
+		return nil
 	}
 	m.cpu.Reset()
 	m.cpu.PC = page
@@ -517,6 +592,9 @@ func (e *Engine) RunFrame() ([]int16, error) {
 		}
 		if e.wait.ok && e.tryWaitLoop(end) {
 			continue
+		}
+		if e.trace != nil {
+			e.trace(cpu)
 		}
 		cpu.Step()
 	}
@@ -580,6 +658,11 @@ func (e *Engine) nextWake(end uint64) (wake, stall uint64) {
 			if c := m.nextRasterCycle(now); c < t {
 				t = c
 			}
+		}
+		if m.vicFlags&m.vic[0x1A]&1 != 0 && now < m.vicAt+3 {
+			// The flag is set but the CPU does not see the line yet (two
+			// cycles, three after a taken branch): look again at once.
+			t = now + 1
 		}
 	}
 	if n, ok := m.cia[1].nextIRQ(); ok && now+n < t {
@@ -657,4 +740,17 @@ func (e *Engine) SeekFrame(frame int) error {
 		return e.SetScope(mask)
 	}
 	return nil
+}
+
+// SilentTune returns a tune whose init and play routines only return: an
+// engine for it makes no sound by itself, and the registers are written by
+// hand (Engine.WriteSID, Player.WriteSID). The SID keyboard plays on it.
+func SilentTune(clock ClockSpeed, model ModelFlag) *Tune {
+	return &Tune{
+		Format: FormatPSID, Version: 2,
+		LoadAddr: 0x1000, InitAddr: 0x1000, PlayAddr: 0x1001,
+		Songs: 1, StartSong: 1,
+		Data:  []byte{0x60, 0x60}, // RTS, RTS
+		Clock: clock, Models: [3]ModelFlag{model},
+	}
 }

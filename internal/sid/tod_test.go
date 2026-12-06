@@ -211,23 +211,24 @@ func TestTODAlarm(t *testing.T) {
 	c.setTime(0x01, 0, 0, 0)
 	want := ceilMul(15, palClockHz, 50)
 	c.stepCycles(want+50, func(cycle uint64) {
-		if cycle < want && c.irq() {
+		if cycle < want && c.irq(0) {
 			t.Fatalf("alarm at cycle %d, before %d", cycle, want)
 		}
 	})
-	if !c.irq() {
+	if !c.irq(0) {
 		t.Fatal("no alarm")
 	}
 	if got := c.read(0x0D); got != 0x84 {
 		t.Errorf("ICR %02X, want 84 (alarm and the summary bit)", got)
 	}
-	if c.irq() {
+	c.advance(2) // the CPU polls the line a little later than the read
+	if c.irq(0) {
 		t.Error("the flag stayed after the ICR read")
 	}
 	// A masked alarm sets the flag but not the line.
 	c.write(0x0D, ciaALM)
 	c.advance(ceilMul(100, palClockHz, 50))
-	if c.irq() {
+	if c.irq(0) {
 		t.Error("the line is up with the alarm masked")
 	}
 	if c.data&ciaALM == 0 {

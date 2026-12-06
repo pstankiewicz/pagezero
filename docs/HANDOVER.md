@@ -186,7 +186,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     - real KickAssembler 5.25 and prog8c 12.3.5 (build, debug files,
       messages, preview, breakpoints in x64sc), see "Verified with the Java
       tools" in `docs/c-compilers.md`;
-    - SID foundation, no user interface yet (`third_party/` with libresidfp
+    - SID foundation (`third_party/` with libresidfp
       1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
       `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
       `Player`, `internal/audio`); `f4-sid-engine2` adds per-voice scope
@@ -244,14 +244,28 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     hold. Every hold now syncs an open text connection (`Session.syncText`,
     `TextMonitor.Sync`); `TestRealProfileTune` (profile then timeline in one session) covers it.
   - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
-  - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
-    SID keyboard). Not started: the per-voice oscilloscope view.
   - Memory-cell documentation (`f4-memdoc-fix`, merged into `f4-integration3`):
     `internal/memdoc` (C64 data in EN and PL), the resolver `internal/addrref`,
     the editor context menu (right click, Shift+F10), F1, hover and the help
     panel (a dock below the memory map and the music panel). See
     `docs/memdoc.md`. Symbols from music exports and C code resolve through
     the same path (tests in `internal/ui`).
+  - SID user interface (branch `f4-sid-ui`, merged into `f4-integration4`): the SID panel with the player (header, subtunes, seek,
+    A-B loop, PAL/NTSC and model override, per-chip panning and mutes, decoded
+    registers, per-voice scope), the HVSC browser (lazy cached index, search,
+    STIL, Songlengths; folder in `[sid] hvsc_path`) and the SID keyboard; see
+    "User interface" in `docs/sid.md`;
+  - Not started: the SFX editor, trackers,
+    music in the project and music debugging, the raster timeline, and the
+    memory-cell documentation of the spec (built-in documentation of all
+    65536 addresses with the `$01` configurations and register bits, in an
+    editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
+    reference to an address; the editor has no context menu yet).
+  - SID engine (merged from `f4-sid-engine2`): `third_party/` vendors
+    libresidfp 1.3.0 and miniaudio 0.11.26 (cgo, sha256 in
+    `third_party/README.md`), `internal/m6502`, `internal/sid` (`Chip`,
+    PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
+    the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
 
 ## Release and packaging
 

@@ -12,7 +12,9 @@ package m6502
 // looked at between instructions, with the one-instruction delay of CLI, SEI
 // and PLP), the VIC holding the bus (a Bus implementation can model that by
 // advancing Cycles inside Read, as internal/sid/vic.go does), and the analog
-// behaviour of the unstable opcodes (ANE and LXA use the usual $EE constant).
+// behaviour of the unstable opcodes (measured on x64sc: LXA ORs $EE into A, ANE
+// $EF; the stores SHA, SHX, SHY and TAS and LAS agree with it, see
+// internal/sid/unstable_probe_test.go).
 
 // Bus is the memory the CPU sees. Read may have side effects (I/O); the CPU
 // calls it for dummy reads too, as the hardware does.
@@ -203,6 +205,13 @@ type CPU struct {
 	baseHi  byte
 	crossed bool
 
+	// BranchEarly is set when the last instruction was a taken branch that
+	// stayed in its page. The chip polls the interrupt lines one cycle earlier
+	// in it (before its third cycle), so a line that goes active in its last
+	// cycle is taken only after the next instruction. A host that models the
+	// poll reads it at the instruction boundary.
+	BranchEarly bool
+
 	// Jammed is set when a JAM opcode was executed; the CPU does nothing
 	// more (Step returns 0 cycles) until Reset.
 	Jammed bool
@@ -319,6 +328,7 @@ func (c *CPU) Step() int {
 		return int(c.Cycles - start)
 	}
 	pc := c.PC
+	c.BranchEarly = false
 	code := c.fetch()
 	d := decodeTable[code]
 	iBefore := c.flag(FlagI)
@@ -517,6 +527,8 @@ func (c *CPU) branch(op operation) {
 	target := uint16(int32(c.PC) + int32(off))
 	if target&0xFF00 != c.PC&0xFF00 {
 		c.rd(c.PC&0xFF00 | target&0x00FF)
+	} else {
+		c.BranchEarly = true
 	}
 	c.PC = target
 }
@@ -746,7 +758,7 @@ func (c *CPU) readOp(op operation, v byte) {
 	case opARR:
 		c.arr(v)
 	case opANE:
-		c.A = (c.A | 0xEE) & c.X & v
+		c.A = (c.A | 0xEF) & c.X & v
 		c.setNZ(c.A)
 	case opLXA:
 		c.A = (c.A | 0xEE) & v

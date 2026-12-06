@@ -213,6 +213,15 @@ func (l LSP) Idle() time.Duration {
 	return time.Duration(min(l.IdleSeconds, MaxLSPIdleSeconds)) * time.Second
 }
 
+// SID holds the SID player settings.
+type SID struct {
+	// HVSCPath is the folder of the user's local copy of the High Voltage SID
+	// Collection (the folder that holds DOCUMENTS and MUSICIANS, or its parent).
+	// It is a user setting only: a project file cannot name it. Nothing is
+	// downloaded; empty means the HVSC browser is off.
+	HVSCPath string `toml:"hvsc_path"`
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
@@ -221,6 +230,7 @@ type Settings struct {
 	Debug    Debug    `toml:"debug"`
 	Profiler Profiler `toml:"profiler"`
 	Editor   Editor   `toml:"editor"`
+	SID      SID      `toml:"sid"`
 	LSP      LSP      `toml:"lsp"`
 	// Ultimate is the real hardware to run on (user settings only).
 	Ultimate Ultimate `toml:"ultimate"`
@@ -335,6 +345,9 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
+	}
+	if err := checkValue(s.SID.HVSCPath); err != nil {
+		return fmt.Errorf("settings: sid.hvsc_path: %w", err)
 	}
 	if err := s.Ultimate.validate(); err != nil {
 		return err

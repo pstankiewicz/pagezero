@@ -112,6 +112,7 @@ func (c *cia) todTenth() {
 	}
 	if t.clock == t.alarm {
 		c.data |= ciaALM
+		c.raise(c.t)
 	}
 }
 

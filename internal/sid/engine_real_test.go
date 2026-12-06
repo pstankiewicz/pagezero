@@ -10,7 +10,7 @@ import (
 // sweeps the pulse width a little each frame so the writes keep coming.
 func toneTune() sidFile {
 	init := cat(
-		lda(0x0F), sta(0xD418),
+		lda(0x0F), sta(0xD418), lda(0), sta(0x1100),
 		lda(0x45), sta(0xD400), lda(0x1D), sta(0xD401),
 		lda(0x00), sta(0xD402), lda(0x08), sta(0xD403),
 		lda(0x00), sta(0xD405), lda(0xF0), sta(0xD406),

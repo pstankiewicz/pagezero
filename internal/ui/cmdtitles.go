@@ -102,6 +102,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_panels_toggle")
 	case ide.CmdToggleMemMap:
 		return s.tr.T("cmd_memmap_toggle")
+	case ide.CmdToggleSID:
+		return s.tr.T("cmd_sid_toggle")
+	case ide.CmdSIDPlayPause:
+		return s.tr.T("cmd_sid_playPause")
+	case ide.CmdSIDStop:
+		return s.tr.T("cmd_sid_stop")
+	case ide.CmdSIDHVSC:
+		return s.tr.T("cmd_sid_hvsc")
+	case ide.CmdSIDKeyboard:
+		return s.tr.T("cmd_sid_keyboard")
 	case ide.CmdGoQuickOpen:
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:

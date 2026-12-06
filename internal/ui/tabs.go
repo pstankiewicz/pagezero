@@ -740,6 +740,14 @@ func (s *state) openPath(path string) bool {
 		s.openGfxFile(path)
 		return true
 	}
+	if isSIDFile(path) {
+		// A tune is played, not edited: the SID panel takes it.
+		if s.sidOpen(path, 0) {
+			s.recordRecent(path, false)
+			return true
+		}
+		return false
+	}
 	od, err := s.openFile(path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})

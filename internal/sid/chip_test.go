@@ -119,9 +119,12 @@ func TestChipIsDeterministic(t *testing.T) {
 // arm64 and amd64 (checked in Docker): the build has no fused multiply-add
 // and no fast-math flags. They are not checked on Windows, where the
 // toolchain (llvm-mingw) has not been compared; a mismatch there is logged.
+// The engine hash changed when RAM started with the VICE power-on pattern: the
+// test tune now clears its counter in init, which moves its play routine. The
+// new value was produced on macOS arm64 only.
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "f99539b9e1cfd5a35c5392110b025e432dc930481d0919529278ba02cc4dabc7"
+	goldenEngineHash = "0188b272b5f2268710121fbdccfda053de36bd8bbc0a67b66013d6d38821b8a7"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {

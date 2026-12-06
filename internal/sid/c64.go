@@ -17,9 +17,11 @@ import (
 // same as the real ones.
 const (
 	kernalIRQEntry = 0xFF48 // the hardware IRQ vector points here
+	kernalIRQTail  = 0xEA7B // keyboard scan, acknowledge CIA 1, falls into the exit
 	kernalIRQExit  = 0xEA81 // pull Y, X, A and RTI
 	kernalIRQAck   = 0xEA31 // the default $0314 target: acknowledge CIA 1, then exit
-	kernalNMIEntry = 0xFE43
+	kernalNMIEntry = 0xFE43 // SEI, JMP ($0318): the registers are not saved here
+	kernalNMIAck   = 0xFE47 // the default $0318 target: save the registers, acknowledge CIA 2, exit
 	kernalNMIExit  = 0xFEBC
 	kernalBRKVec   = 0xFE66
 )
@@ -111,6 +113,7 @@ type c64 struct {
 	vic        [0x40]byte
 	vicFlags   byte   // $D019 interrupt flags (bit 0 raster)
 	vicLast    uint64 // cycle the raster interrupt was checked up to
+	vicAt      uint64 // cycle of the raster compare that set the flag
 	cyclesLine uint64
 	frameCyc   uint64
 
@@ -127,10 +130,6 @@ type c64 struct {
 
 	// vs is the VIC-II bus timing: badlines and sprite DMA (vic.go).
 	vs vicState
-
-	// nmiLine is the last level of the CIA 2 interrupt line, for edge
-	// detection.
-	nmiLine bool
 }
 
 // newC64 makes the machine. The time-of-day pins of the CIAs are driven at
@@ -140,28 +139,59 @@ func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 	for i := range m.cia {
 		m.cia[i].tod.num, m.cia[i].tod.den = clockHz, mainsHz
 	}
+	m.cia[1].nmi = true
 	m.cpu = m6502.New(m)
 	m.cpu.Cycles = 0
 	m.reset()
 	return m
 }
 
-// reset clears RAM and the devices to the state after the power is on, and
-// installs the KERNAL stub. The SID chips stay mapped.
+// powerOnRAM is the RAM pattern VICE (x64sc) leaves at power-on: runs of four
+// $FF bytes and four $00 bytes, the first run of $FF ending at $0001, and the
+// whole pattern inverted in the blocks of 16 KB that start at $0000 and $8000
+// ($4000 and $C000 hold it as it is). A dump of the whole RAM of a booted VICE
+// agrees with this everywhere the KERNAL has not written. VICE also flips about
+// one bit in 128 bytes at random, differently on every start; that is not
+// modelled. The KERNAL RAMTAS only clears $0000-$0101 and $0200-$03FF, so the
+// rest stays as it is.
+var powerOnRAM = func() (r [0x10000]byte) {
+	for a := range r {
+		if ((a+2)>>2^a>>14^1)&1 == 0 {
+			r[a] = 0xFF
+		}
+	}
+	return
+}()
+
+// reset sets RAM to the power-on pattern and the devices to the state after
+// the power is on, and installs the KERNAL stub. The SID chips stay mapped.
 func (m *c64) reset() {
-	m.ram = [0x10000]byte{}
+	m.ram = powerOnRAM
 	m.colorRAM = [0x400]byte{}
 	m.ddr, m.port = 0x2F, 0x37
 	m.cia[0].reset()
 	m.cia[1].reset()
+	m.cia[0].t, m.cia[1].t = m.cpu.Cycles, m.cpu.Cycles
 	m.last = [2]uint64{m.cpu.Cycles, m.cpu.Cycles}
 	m.vic = [0x40]byte{}
 	m.vicFlags = 0
 	m.vicLast = m.cpu.Cycles
-	m.nmiLine = false
+	m.vicAt = 0
 	m.cpu.IRQ = false
 	m.vs.reset()
 	if !m.hasROM {
+		// What the KERNAL's boot does to the RAM before a tune starts: RAMTAS
+		// clears the zero page (but the port) and $0200-$03FF, the screen
+		// clear fills the screen with spaces and the colour RAM with light
+		// blue. The rest stays as the power-on pattern left it.
+		clear(m.ram[0x02:0x100])
+		clear(m.ram[0x0200:0x0400])
+		for i := 0x0400; i < 0x07E8; i++ {
+			m.ram[i] = 0x20
+		}
+		for i := range m.colorRAM {
+			m.colorRAM[i] = 0x0E
+		}
 		m.installKernal()
 	}
 }
@@ -189,10 +219,20 @@ func (m *c64) installKernal() {
 		0xF0, 0x03, 0x6C, 0x16, 0x03, 0x6C, 0x14, 0x03)
 	// Acknowledge CIA 1 by reading its ICR, then fall into the exit.
 	put(kernalIRQAck, 0xAD, 0x0D, 0xDC, 0x4C, kernalIRQExit&0xFF, kernalIRQExit>>8)
+	// The tail of the real IRQ routine, which tunes jump to as a way out of
+	// their own handler: $EA7B is the keyboard scan (JSR $EA87; not in the
+	// stub: three NOPs), $EA7E reads the ICR of CIA 1, and $EA81 is the exit.
+	put(kernalIRQTail, 0xEA, 0xEA, 0xEA, 0xAD, 0x0D, 0xDC)
 	// Exit: PLA TAY PLA TAX PLA RTI
 	put(kernalIRQExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
-	// NMI entry: SEI, PHA TXA PHA TYA PHA, JMP ($0318)
-	put(kernalNMIEntry, 0x78, 0x48, 0x8A, 0x48, 0x98, 0x48, 0x6C, 0x18, 0x03)
+	// NMI entry, as the real one: SEI, JMP ($0318). It saves nothing: a tune's
+	// own NMI routine ends with PLA and RTI for what it pushed itself (the
+	// default routine below saves the registers).
+	put(kernalNMIEntry, 0x78, 0x6C, 0x18, 0x03)
+	// Default NMI routine: PHA TXA PHA TYA PHA, LDA $DD0D (acknowledge CIA 2),
+	// JMP exit.
+	put(kernalNMIAck, 0x48, 0x8A, 0x48, 0x98, 0x48, 0xAD, 0x0D, 0xDD,
+		0x4C, kernalNMIExit&0xFF, kernalNMIExit>>8)
 	// NMI exit: PLA TAY PLA TAX PLA RTI
 	put(kernalNMIExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
 	// BRK default: the same exit as the IRQ.
@@ -207,7 +247,7 @@ func (m *c64) installKernal() {
 	copy(m.ram[0x0314:], []byte{
 		kernalIRQAck & 0xFF, kernalIRQAck >> 8,
 		kernalBRKVec & 0xFF, kernalBRKVec >> 8,
-		kernalNMIExit & 0xFF, kernalNMIExit >> 8,
+		kernalNMIAck & 0xFF, kernalNMIAck >> 8,
 	})
 }
 
@@ -366,12 +406,32 @@ func (m *c64) syncCIA() {
 // updateLines sets the CPU's IRQ line from CIA 1 and the VIC, and records a
 // falling edge of the NMI line (CIA 2).
 func (m *c64) updateLines() {
-	m.cpu.IRQ = m.cia[0].irq() || m.vicFlags&m.vic[0x1A]&0x0F != 0
-	nmi := m.cia[1].irq()
-	if nmi && !m.nmiLine {
+	early := m.pollEarly()
+	// The CPU sees the VIC's line two cycles after the compare, like the CIA's.
+	m.cpu.IRQ = m.cia[0].irq(early) ||
+		m.vicFlags&m.vic[0x1A]&0x0F != 0 && m.cpu.Cycles-early >= m.vicAt+2
+}
+
+// pollEarly is 1 after a taken branch that stayed in its page, whose interrupt
+// poll comes a cycle before the end of the instruction (see
+// m6502.CPU.BranchEarly), and 0 after any other instruction.
+func (m *c64) pollEarly() uint64 {
+	if m.cpu.BranchEarly {
+		return 1
+	}
+	return 0
+}
+
+// pollNMI hands the CPU the NMI edge of CIA 2, as the CPU would have seen it:
+// it polls in the second last cycle of an instruction, so an edge in a cycle
+// up to two before the end of the one that has just run is taken now. It is
+// called at an instruction boundary.
+func (m *c64) pollNMI() {
+	c := &m.cia[1]
+	if c.edgeOK && c.edgeAt+2+m.pollEarly() <= m.cpu.Cycles {
+		c.edgeOK = false
 		m.cpu.TriggerNMI()
 	}
-	m.nmiLine = nmi
 }
 
 // sync brings the timers and the raster interrupt up to date and sets the
@@ -381,6 +441,7 @@ func (m *c64) sync() {
 	m.syncCIA()
 	m.syncVIC()
 	m.updateLines()
+	m.pollNMI()
 }
 
 // rasterLine returns the raster line at a cycle (frame 0 starts at cycle 0).
@@ -417,6 +478,7 @@ func (m *c64) syncVIC() {
 	if m.rasterCompare() < int(m.frameCyc/m.cyclesLine) {
 		if next := m.nextRasterCycle(m.vicLast); next <= now {
 			m.vicFlags |= 1
+			m.vicAt = next
 		}
 	}
 	m.vicLast = now
