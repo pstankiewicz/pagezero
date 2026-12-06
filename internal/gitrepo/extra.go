@@ -1,0 +1,226 @@
+package gitrepo
+
+import (
+	"bytes"
+	"context"
+	"strconv"
+	"strings"
+)
+
+// Merge joins the branch name into the current one (a merge commit when it is
+// not a fast-forward). A conflict is an error; the repository is then in the
+// middle of a merge (Status.Operation) and Abort or Continue finish it.
+func (c *Client) Merge(ctx context.Context, name string) error {
+	if err := ValidRef(name); err != nil {
+		return err
+	}
+	_, err := c.Run(ctx, RunOpts{}, "merge", "--no-edit", name)
+	return err
+}
+
+// ---- tags ----
+
+// MaxTags bounds the tags listed.
+const MaxTags = 2000
+
+// Tag is a tag of the repository.
+type Tag struct {
+	Name      string
+	Annotated bool
+	Hash      string // the commit or tag object, abbreviated
+	Subject   string // the message of an annotated tag, the commit subject of a lightweight one
+}
+
+const tagFormat = "%(refname:short)%1f%(objecttype)%1f%(objectname:short)%1f%(contents:subject)"
+
+// ParseTags parses for-each-ref output made with tagFormat.
+func ParseTags(data []byte) []Tag {
+	var out []Tag
+	for len(data) > 0 && len(out) < MaxTags {
+		var line []byte
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			line, data = data[:i], data[i+1:]
+		} else {
+			line, data = data, nil
+		}
+		f := strings.Split(string(line), "\x1f")
+		if len(f) != 4 || ValidRef(f[0]) != nil {
+			continue
+		}
+		out = append(out, Tag{Name: f[0], Annotated: f[1] == "tag", Hash: Printable(f[2]), Subject: Printable(f[3])})
+	}
+	return out
+}
+
+// Tags lists the tags, the newest first.
+func (c *Client) Tags(ctx context.Context) ([]Tag, error) {
+	res, err := c.Run(ctx, RunOpts{Limit: 2 << 20, ReadOnly: true},
+		"for-each-ref", "--sort=-creatordate", "--format="+tagFormat, "refs/tags")
+	if err != nil {
+		return nil, err
+	}
+	return ParseTags(res.Stdout), nil
+}
+
+// CreateTag makes a tag at the current commit: an annotated one when message
+// is not empty, else a lightweight one.
+func (c *Client) CreateTag(ctx context.Context, name, message string) error {
+	if err := ValidRef(name); err != nil {
+		return err
+	}
+	if strings.TrimSpace(message) == "" {
+		_, err := c.Run(ctx, RunOpts{}, "tag", name)
+		return err
+	}
+	if err := ValidMessage(message); err != nil {
+		return err
+	}
+	_, err := c.Run(ctx, RunOpts{Stdin: message}, "tag", "-a", "-F", "-", name)
+	return err
+}
+
+// DeleteTag deletes a local tag.
+func (c *Client) DeleteTag(ctx context.Context, name string) error {
+	if err := ValidRef(name); err != nil {
+		return err
+	}
+	_, err := c.Run(ctx, RunOpts{}, "tag", "-d", name)
+	return err
+}
+
+// PushTags sends all tags to "origin" (else the only or first remote).
+func (c *Client) PushTags(ctx context.Context) error {
+	rs, err := c.Remotes(ctx)
+	if err != nil {
+		return err
+	}
+	if len(rs) == 0 {
+		return noRemote("push")
+	}
+	remote := rs[0]
+	for _, r := range rs {
+		if r == "origin" {
+			remote = r
+		}
+	}
+	_, err = c.Run(ctx, RunOpts{Timeout: NetworkTimeout}, "push", remote, "--tags")
+	return err
+}
+
+// ---- stash ----
+
+// MaxStashes bounds the stash entries listed.
+const MaxStashes = 500
+
+// Stash is one entry of the stash.
+type Stash struct {
+	Index   int
+	Message string // "WIP on main: abc1234 subject" or the message given
+}
+
+// ParseStashes parses `git stash list --format=%gd%x1f%s`.
+func ParseStashes(data []byte) []Stash {
+	var out []Stash
+	for _, line := range strings.Split(string(data), "\n") {
+		if len(out) >= MaxStashes {
+			break
+		}
+		ref, msg, ok := strings.Cut(line, "\x1f")
+		if !ok || !strings.HasPrefix(ref, "stash@{") || !strings.HasSuffix(ref, "}") {
+			continue
+		}
+		n, err := strconv.Atoi(ref[len("stash@{") : len(ref)-1])
+		if err != nil || n < 0 || n >= MaxStashes {
+			continue
+		}
+		out = append(out, Stash{Index: n, Message: Printable(msg)})
+	}
+	return out
+}
+
+// Stashes lists the stash, the newest first.
+func (c *Client) Stashes(ctx context.Context) ([]Stash, error) {
+	res, err := c.Run(ctx, RunOpts{Limit: 1 << 20, ReadOnly: true}, "stash", "list", "--format=%gd%x1f%s")
+	if err != nil {
+		return nil, err
+	}
+	return ParseStashes(res.Stdout), nil
+}
+
+// StashPush puts the changes away. Untracked files go with it when
+// untracked is set. The message may be empty.
+func (c *Client) StashPush(ctx context.Context, message string, untracked bool) error {
+	args := []string{"stash", "push"}
+	if untracked {
+		args = append(args, "--include-untracked")
+	}
+	if m := strings.TrimSpace(message); m != "" {
+		if len(m) > 500 || strings.ContainsAny(m, "\x00\r\n") {
+			return usage("commit", "the message is not valid")
+		}
+		args = append(args, "-m", m)
+	}
+	_, err := c.Run(ctx, RunOpts{}, args...)
+	return err
+}
+
+func stashRef(op string, i int) (string, error) {
+	if i < 0 || i >= MaxStashes {
+		return "", usage(op, "no such stash entry")
+	}
+	return "stash@{" + strconv.Itoa(i) + "}", nil
+}
+
+// StashApply applies an entry and keeps it.
+func (c *Client) StashApply(ctx context.Context, i int) error { return c.stashOp(ctx, "apply", i) }
+
+// StashPop applies an entry and drops it.
+func (c *Client) StashPop(ctx context.Context, i int) error { return c.stashOp(ctx, "pop", i) }
+
+// StashDrop deletes an entry.
+func (c *Client) StashDrop(ctx context.Context, i int) error { return c.stashOp(ctx, "drop", i) }
+
+func (c *Client) stashOp(ctx context.Context, op string, i int) error {
+	ref, err := stashRef(op, i)
+	if err != nil {
+		return err
+	}
+	_, err = c.Run(ctx, RunOpts{}, "stash", op, ref)
+	return err
+}
+
+// ---- patches ----
+
+// PatchMode says where ApplyPatch puts a patch.
+type PatchMode uint8
+
+const (
+	// PatchStage applies it to the index (stages the hunk).
+	PatchStage PatchMode = iota
+	// PatchUnstage applies it backwards to the index.
+	PatchUnstage
+	// PatchDiscard applies it backwards to the work tree.
+	PatchDiscard
+)
+
+// MaxPatchBytes bounds a patch given to git apply.
+const MaxPatchBytes = 1 << 20
+
+// ApplyPatch applies a unified diff made by Patch.
+func (c *Client) ApplyPatch(ctx context.Context, patch string, mode PatchMode) error {
+	if patch == "" || len(patch) > MaxPatchBytes || strings.IndexByte(patch, 0) >= 0 {
+		return usage("apply", "the patch is empty or too big")
+	}
+	args := []string{"apply", "--recount", "--whitespace=nowarn"}
+	switch mode {
+	case PatchStage:
+		args = append(args, "--cached")
+	case PatchUnstage:
+		args = append(args, "--cached", "-R")
+	case PatchDiscard:
+		args = append(args, "-R")
+	}
+	args = append(args, "-")
+	_, err := c.Run(ctx, RunOpts{Stdin: patch}, args...)
+	return err
+}

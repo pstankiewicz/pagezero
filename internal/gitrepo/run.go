@@ -109,6 +109,8 @@ type RunOpts struct {
 	Limit int
 	// Timeout bounds the call; 0 means LocalTimeout.
 	Timeout time.Duration
+	// Literal makes git read the paths of the command line literally.
+	Literal bool
 	// ReadOnly keeps git from taking optional locks (status must not fight
 	// with the user's own git).
 	ReadOnly bool
@@ -135,7 +137,7 @@ var dropEnv = []string{
 // agent, proxies and the config of the user all work through it) with the
 // variables that would redirect git removed, and the ones that make it
 // non-interactive added.
-func environ(readOnly bool) []string {
+func environ(readOnly, literal bool) []string {
 	var env []string
 next:
 	for _, kv := range os.Environ() {
@@ -149,11 +151,16 @@ next:
 	env = append(env,
 		"GIT_TERMINAL_PROMPT=0", // never wait for a password on a terminal
 		"GIT_PAGER=cat", "GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true", "GIT_MERGE_AUTOEDIT=no",
-		"GIT_LITERAL_PATHSPECS=1", // a path is a path, never a glob or a magic pathspec
 		"LC_ALL=C",
 	)
 	if readOnly {
 		env = append(env, "GIT_OPTIONAL_LOCKS=0")
+	}
+	if literal {
+		// A path is a path, never a glob or a magic pathspec. Only for the
+		// commands that are given paths: git runs its own pathspecs (stash,
+		// clean) through the same variable.
+		env = append(env, "GIT_LITERAL_PATHSPECS=1")
 	}
 	return env
 }
@@ -191,7 +198,7 @@ func (r Runner) Run(ctx context.Context, o RunOpts, args ...string) (Result, err
 	full = append(full, args...)
 
 	cmd := exec.CommandContext(ctx, r.Prog, full...)
-	cmd.Env = environ(o.ReadOnly)
+	cmd.Env = environ(o.ReadOnly, o.Literal)
 	if o.Stdin != "" {
 		cmd.Stdin = strings.NewReader(o.Stdin)
 	}

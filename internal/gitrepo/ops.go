@@ -69,7 +69,7 @@ func (c *Client) withPaths(ctx context.Context, paths []string, head ...string) 
 	}
 	for _, b := range bs {
 		args := append(append(append([]string{}, head...), "--"), b...)
-		if _, err := c.Run(ctx, RunOpts{}, args...); err != nil {
+		if _, err := c.Run(ctx, RunOpts{Literal: true}, args...); err != nil {
 			return err
 		}
 	}
@@ -286,7 +286,7 @@ func (c *Client) Diff(ctx context.Context, paths []string, staged bool) (string,
 	}
 	args = append(args, "--")
 	args = append(args, paths...)
-	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true}, args...)
+	res, err := c.Run(ctx, RunOpts{Limit: MaxDiffBytes, ReadOnly: true, Literal: true}, args...)
 	if err != nil {
 		return "", false, err
 	}

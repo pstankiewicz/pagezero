@@ -1,0 +1,275 @@
+package gitrepo
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestParseTagsAndStashes(t *testing.T) {
+	tags := ParseTags([]byte("v2\x1ftag\x1fabc1234\x1fRelease two\nv1\x1fcommit\x1fdef5678\x1fFirst\n-bad\x1fcommit\x1fa\x1fb\njunk\n"))
+	if len(tags) != 2 || !tags[0].Annotated || tags[0].Name != "v2" || tags[1].Annotated || tags[1].Subject != "First" {
+		t.Fatalf("tags %+v", tags)
+	}
+	st := ParseStashes([]byte("stash@{0}\x1fOn main: wip\nstash@{1}\x1fWIP on main: abc first\nstash@{x}\x1fbad\nstash@{-1}\x1fbad\nnope\n"))
+	if len(st) != 2 || st[0].Index != 0 || st[1].Index != 1 || st[0].Message != "On main: wip" {
+		t.Fatalf("stashes %+v", st)
+	}
+}
+
+const sampleDiff = `diff --git a/f.asm b/f.asm
+index 111..222 100644
+--- a/f.asm
++++ b/f.asm
+@@ -1,4 +1,5 @@
+ a
+-b
++B
++B2
+ c
+ d
+@@ -10,3 +11,3 @@
+ j
+-k
++K
+ l
+\ No newline at end of file
+`
+
+func TestParseDiffAndPatch(t *testing.T) {
+	d, err := ParseDiff(sampleDiff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Hunks) != 2 || d.HeaderEnd != 4 || d.HunkAt(0) != -1 || d.HunkAt(5) != 0 || d.HunkAt(11) != 1 {
+		t.Fatalf("diff %+v", d)
+	}
+	whole, err := d.Patch(1, nil, false)
+	if err != nil || !strings.Contains(whole, "@@ -10,3 +10,3 @@") && !strings.Contains(whole, "@@ -10,3 +11,3 @@") || !strings.Contains(whole, "-k\n+K\n l\n\\ No newline") {
+		t.Fatalf("hunk 1:\n%s\n%v", whole, err)
+	}
+	// Only the line "+B" of hunk 0: "-b" becomes context, "+B2" is dropped.
+	part, err := d.Patch(0, map[int]bool{7: true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(part, "@@ -1,4 +1,5 @@\n a\n b\n+B\n c\n d\n") && !strings.Contains(part, " a\n b\n+B\n c\n d\n") {
+		t.Fatalf("partial:\n%s", part)
+	}
+	if !strings.Contains(part, "@@ -1,4 +1,5 @@") {
+		t.Fatalf("counts:\n%s", part)
+	}
+	// Reversed: an unselected "+" stays as context, an unselected "-" goes.
+	rev, err := d.Patch(0, map[int]bool{6: true}, true) // only "-b"
+	if err != nil || !strings.Contains(rev, "-b\n B\n B2\n") {
+		t.Fatalf("reverse:\n%s\n%v", rev, err)
+	}
+	if _, err := d.Patch(0, map[int]bool{5: true}, false); err == nil { // a context line only
+		t.Fatal("a patch without a change")
+	}
+	for _, bad := range []string{"", "diff --git a/x b/x\nBinary files a/x and b/x differ\n", "diff --git a/x b/x\n--- a/x\n+++ b/x\n",
+		sampleDiff + "diff --git a/g b/g\n--- a/g\n+++ b/g\n@@ -1 +1 @@\n-a\n+b\n", "@@ -1 +1 @@\n-a\n+b\n"} {
+		if _, err := ParseDiff(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func FuzzParseDiffPatch(f *testing.F) {
+	f.Add(sampleDiff)
+	f.Fuzz(func(t *testing.T, s string) {
+		d, err := ParseDiff(s)
+		if err != nil {
+			return
+		}
+		for h := range d.Hunks {
+			for _, rev := range []bool{false, true} {
+				if p, err := d.Patch(h, nil, rev); err == nil && !strings.Contains(p, "@@ -") {
+					t.Fatalf("patch without a hunk header: %q", p)
+				}
+			}
+		}
+	})
+}
+
+func TestMergeTagsStashAndHunks(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+
+	// Merge: a fast-forward and a conflict.
+	must(t, c.CreateBranch(ctx, "side"))
+	write(t, c.Root, "side.asm", "s\n")
+	must(t, c.StageAll(ctx))
+	must(t, c.Commit(ctx, "side work", false))
+	must(t, c.SwitchBranch(ctx, "main", false))
+	must(t, c.Merge(ctx, "side"))
+	if _, err := os.Stat(filepath.Join(c.Root, "side.asm")); err != nil {
+		t.Fatal("the merge did not bring the file")
+	}
+	if err := c.Merge(ctx, "-x"); !IsKind(err, KindUsage) {
+		t.Fatalf("option-like merge: %v", err)
+	}
+	must(t, c.CreateBranch(ctx, "c1"))
+	write(t, c.Root, "main.asm", "one\n")
+	must(t, c.StageAll(ctx))
+	must(t, c.Commit(ctx, "c1", false))
+	must(t, c.SwitchBranch(ctx, "main", false))
+	write(t, c.Root, "main.asm", "two\n")
+	must(t, c.StageAll(ctx))
+	must(t, c.Commit(ctx, "main two", false))
+	if err := c.Merge(ctx, "c1"); err == nil {
+		t.Fatal("no conflict")
+	}
+	if st, _ := c.Status(ctx); st.Operation != "merge" || len(st.Conflicted) != 1 {
+		t.Fatalf("status %+v", st)
+	}
+	must(t, c.Abort(ctx, "merge"))
+
+	// Tags.
+	must(t, c.CreateTag(ctx, "v1", ""))
+	must(t, c.CreateTag(ctx, "v2", "Release two\n\nnotes"))
+	if err := c.CreateTag(ctx, "-d", ""); !IsKind(err, KindUsage) {
+		t.Fatalf("option-like tag: %v", err)
+	}
+	tags, err := c.Tags(ctx)
+	must(t, err)
+	if len(tags) != 2 {
+		t.Fatalf("tags %+v", tags)
+	}
+	byName := map[string]Tag{}
+	for _, tg := range tags {
+		byName[tg.Name] = tg
+	}
+	if byName["v1"].Annotated || !byName["v2"].Annotated || byName["v2"].Subject != "Release two" {
+		t.Fatalf("tags %+v", byName)
+	}
+	bare := bareRemote(t, prog)
+	if _, err := c.Run(ctx, RunOpts{}, "remote", "add", "origin", bare); err != nil {
+		t.Fatal(err)
+	}
+	must(t, c.PushTags(ctx))
+	out, _ := (Runner{Prog: prog, Dir: strings.TrimPrefix(bare, "file://")}).Run(ctx, RunOpts{}, "tag", "--list")
+	if !strings.Contains(string(out.Stdout), "v2") {
+		t.Fatalf("remote tags %q", out.Stdout)
+	}
+	must(t, c.DeleteTag(ctx, "v1"))
+	if tags, _ = c.Tags(ctx); len(tags) != 1 {
+		t.Fatalf("after delete %+v", tags)
+	}
+
+	// Stash.
+	write(t, c.Root, "main.asm", "stashed\n")
+	write(t, c.Root, "untracked.asm", "u\n")
+	must(t, c.StashPush(ctx, "my work", true))
+	if st, _ := c.Status(ctx); !st.Clean() {
+		t.Fatalf("not clean after stash: %+v", st)
+	}
+	list, err := c.Stashes(ctx)
+	must(t, err)
+	if len(list) != 1 || !strings.Contains(list[0].Message, "my work") {
+		t.Fatalf("stashes %+v", list)
+	}
+	must(t, c.StashApply(ctx, 0))
+	if b, _ := os.ReadFile(filepath.Join(c.Root, "main.asm")); string(b) != "stashed\n" {
+		t.Fatalf("apply left %q", b)
+	}
+	if list, _ = c.Stashes(ctx); len(list) != 1 {
+		t.Fatal("apply dropped the entry")
+	}
+	must(t, c.Discard(ctx, []string{"main.asm"}))
+	must(t, c.DiscardUntracked(ctx, []string{"untracked.asm"}))
+	must(t, c.StashPop(ctx, 0))
+	if list, _ = c.Stashes(ctx); len(list) != 0 {
+		t.Fatal("pop kept the entry")
+	}
+	must(t, c.StashPush(ctx, "", false))
+	must(t, c.StashDrop(ctx, 0))
+	if list, _ = c.Stashes(ctx); len(list) != 0 {
+		t.Fatal("drop kept the entry")
+	}
+	if err := c.StashPop(ctx, -1); !IsKind(err, KindUsage) {
+		t.Fatalf("bad index: %v", err)
+	}
+	must(t, c.DiscardUntracked(ctx, []string{"untracked.asm"}))
+	must(t, c.Discard(ctx, []string{"main.asm"}))
+
+	// Hunks and lines.
+	var lines []string
+	for i := 1; i <= 30; i++ {
+		lines = append(lines, "line"+string(rune('a'+i%26)))
+	}
+	write(t, c.Root, "big.asm", strings.Join(lines, "\n")+"\n")
+	must(t, c.StageAll(ctx))
+	must(t, c.Commit(ctx, "big", false))
+	lines[1], lines[2] = "CHANGED1", "CHANGED2"
+	lines[25] = "CHANGED26"
+	write(t, c.Root, "big.asm", strings.Join(lines, "\n")+"\n")
+	text, _, err := c.Diff(ctx, []string{"big.asm"}, false)
+	must(t, err)
+	d, err := ParseDiff(text)
+	must(t, err)
+	if len(d.Hunks) != 2 {
+		t.Fatalf("%d hunks:\n%s", len(d.Hunks), text)
+	}
+	// Stage the second hunk only.
+	p, err := d.Patch(1, nil, false)
+	must(t, err)
+	must(t, c.ApplyPatch(ctx, p, PatchStage))
+	st, _ := c.Status(ctx)
+	if len(st.Staged) != 1 || len(st.Unstaged) != 1 {
+		t.Fatalf("after staging a hunk: %+v", st)
+	}
+	staged, _, _ := c.Diff(ctx, []string{"big.asm"}, true)
+	if !strings.Contains(staged, "+CHANGED26") || strings.Contains(staged, "CHANGED1") {
+		t.Fatalf("staged diff:\n%s", staged)
+	}
+	// Unstage it again with the staged diff.
+	sd, err := ParseDiff(staged)
+	must(t, err)
+	p, err = sd.Patch(0, nil, true)
+	must(t, err)
+	must(t, c.ApplyPatch(ctx, p, PatchUnstage))
+	if st, _ = c.Status(ctx); len(st.Staged) != 0 {
+		t.Fatalf("after unstaging: %+v", st)
+	}
+	// Stage one line of the first hunk: the "+CHANGED1" line only.
+	text, _, _ = c.Diff(ctx, []string{"big.asm"}, false)
+	d, _ = ParseDiff(text)
+	sel := map[int]bool{}
+	for i, l := range d.Lines {
+		if l == "+CHANGED1" {
+			sel[i] = true
+		}
+	}
+	p, err = d.Patch(d.HunkAt(firstKey(sel)), sel, false)
+	must(t, err)
+	must(t, c.ApplyPatch(ctx, p, PatchStage))
+	staged, _, _ = c.Diff(ctx, []string{"big.asm"}, true)
+	if !strings.Contains(staged, "+CHANGED1\n") || strings.Contains(staged, "CHANGED2") {
+		t.Fatalf("one-line stage:\n%s", staged)
+	}
+	// Discard the second hunk in the work tree.
+	text, _, _ = c.Diff(ctx, []string{"big.asm"}, false)
+	d, _ = ParseDiff(text)
+	last := len(d.Hunks) - 1
+	p, err = d.Patch(last, nil, true)
+	must(t, err)
+	must(t, c.ApplyPatch(ctx, p, PatchDiscard))
+	b, _ := os.ReadFile(filepath.Join(c.Root, "big.asm"))
+	if strings.Contains(string(b), "CHANGED26") || !strings.Contains(string(b), "CHANGED2") {
+		t.Fatalf("after discarding a hunk:\n%s", b)
+	}
+	if err := c.ApplyPatch(ctx, "", PatchStage); !IsKind(err, KindUsage) {
+		t.Fatalf("empty patch: %v", err)
+	}
+}
+
+func firstKey(m map[int]bool) int {
+	for k := range m {
+		return k
+	}
+	return -1
+}

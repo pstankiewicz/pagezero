@@ -561,7 +561,7 @@ func TestEnvironment(t *testing.T) {
 	t.Setenv("GIT_DIR", "/nonexistent")
 	t.Setenv("GIT_TERMINAL_PROMPT", "1")
 	t.Setenv("GIT_EDITOR", "vim")
-	env := environ(true)
+	env := environ(true, true)
 	has := map[string]bool{}
 	for _, kv := range env {
 		has[kv] = true
@@ -583,7 +583,7 @@ func TestEnvironment(t *testing.T) {
 	if last["GIT_TERMINAL_PROMPT"] != "0" || last["GIT_EDITOR"] != "true" {
 		t.Errorf("effective: %q %q", last["GIT_TERMINAL_PROMPT"], last["GIT_EDITOR"])
 	}
-	if has["GIT_OPTIONAL_LOCKS=0"] == false || len(environ(false)) >= len(env) {
+	if has["GIT_OPTIONAL_LOCKS=0"] == false || len(environ(false, true)) >= len(env) {
 		t.Error("optional locks only for read-only calls")
 	}
 }
