@@ -982,23 +982,44 @@ routine in raster lines.
 
 ## 16. Disk images and cartridges
 
-### 16.1 Disk images (`.d64`)
+### 16.1 Disk images (`.d64`, `.d71`, `.d81`) and tapes (`.t64`, `.tap`)
 
-PageZero writes and reads `.d64` itself (no `c1541`). A disk target:
+PageZero writes and reads disk images itself (no `c1541`). A disk target; the
+extension of `output` chooses the format:
 
 ```toml
 [[targets]]
 name = "game"
-output = "build/game.d64"       # or language = "disk"
+output = "build/game.d64"       # .d64, .d71 or .d81; or language = "disk"
 disk_name = "my game"           # up to 16 characters; default: the target name
 disk_id = "01"                  # two characters
-tracks = 35                     # 35 (default) or 40
+tracks = 35                     # .d64: 35 (default) or 40; .d71: 70; .d81: 80
+error_info = false              # true appends the error bytes (all "no error")
 programs = [{ target = "main", name = "game" }]          # PRGs of other targets
 files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]  # prg, seq, usr, del
 ```
 
-The `.d64` is not opened as a folder in the explorer yet, and `.d71`, `.d81`,
-`.t64` and `.tap` are not written (section 24).
+| Format | Tracks | Blocks free when empty | Notes |
+|---|---|---|---|
+| `.d64` | 35 or 40 | 664 (749 with 40 tracks) | BAM and directory on track 18 |
+| `.d71` | 70 | 1328 | two sides; BAM on 18/0 and track 53 |
+| `.d81` | 80 of 40 sectors | 3160 | header 40/0, BAM 40/1-2, directory from 40/3, up to 296 entries |
+
+Every image is checked when it is read: links out of range, loops and
+cross-linked chains are reported as errors and never hang the program.
+
+Library level (package `internal/disk`): images are created, edited in place
+(import and export of files, rename, delete, reorder, separator lines made of
+closed `DEL` entries, disk name and ID), and their BAM is read per sector with
+the owner of every used block. PETSCII names are typed as ASCII with `{$xx}`
+for any other byte. A `.d81` partition (a CBM entry) can be listed and read,
+not changed. `.t64` and `.tap` are read only: the `.t64` reader copes with
+the common broken headers (entry count 0, wrong end address, cut-off data) as
+VICE does; the `.tap` reader takes versions 0, 1 and 2 and decodes KERNAL
+(ROM loader) files, listing anything else (turbo loaders) as unknown blocks.
+
+The explorer does not open an image as a folder yet, and there is no directory
+editor or BAM view in the window (section 24).
 
 ### 16.2 Cartridges (`.crt`)
 
@@ -1228,8 +1249,9 @@ These items of the design are not implemented in this version:
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
-- Disk images: `.d71`, `.d81`, `.t64`, `.tap`, a directory editor and opening a
-  `.d64` as a folder. Only writing `.d64` targets is done.
+- Disk images: opening an image as a folder in the explorer, the directory
+  editor and the BAM view in the window. The formats themselves (`.d64`,
+  `.d71`, `.d81`, `.t64`, `.tap`) and disk targets are done (section 16.1).
 - Saved breakpoints (they are kept only while PageZero runs).
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
   the window.

@@ -19,6 +19,18 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 
 ### Added
 
+**Disk images (F5)**
+
+- `.d71` and `.d81` images next to `.d64`: creation, in-place editing of the
+  directory (rename, delete, reorder, separators), file import and export, BAM
+  with block owners, `.d81` partitions listed and read, optional error bytes.
+- `.t64` and `.tap` read-only readers (broken `.t64` headers tolerated; KERNAL
+  files of a `.tap` decoded, other blocks listed as unknown).
+- Disk targets write `.d71` and `.d81` by the extension of `output`; new key
+  `error_info`.
+- Damaged images (loops, bad links, cross-links) are reported, never hang;
+  fuzz targets and opt-in comparisons with `c1541`.
+
 **Languages (F3)**
 
 - Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
