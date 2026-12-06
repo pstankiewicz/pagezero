@@ -37,6 +37,7 @@ type findState struct {
 
 	snap    []byte // the text at snapVer, for stepping
 	snapVer uint64
+	snapBuf *buffer.Buffer
 	hasSnap bool
 
 	hl struct { // the highlight of the visible lines
@@ -117,8 +118,8 @@ func (e *Editor) shiftFind(ed buffer.Edit) {
 // text returns the text as it is now, copied once per version.
 func (e *Editor) text() []byte {
 	f := &e.find
-	if !f.hasSnap || f.snapVer != e.Buf.Version() {
-		f.snap, f.snapVer, f.hasSnap = e.Buf.Bytes(), e.Buf.Version(), true
+	if !f.hasSnap || f.snapVer != e.Buf.Version() || f.snapBuf != e.Buf {
+		f.snap, f.snapVer, f.snapBuf, f.hasSnap = e.Buf.Bytes(), e.Buf.Version(), e.Buf, true
 	}
 	return f.snap
 }
