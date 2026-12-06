@@ -90,6 +90,9 @@ func engineTraceErr(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*En
 	}
 	var out []traceWrite
 	for _, w := range (*chips)[0].writes[boot:] {
+		if w.Reg > 0x1C { // the registers $1D-$1F do nothing; VICE has no checkpoint there
+			continue
+		}
 		out = append(out, traceWrite{reg: w.Reg, val: w.Val, cycle: w.Cycle})
 	}
 	return e, out, runErr

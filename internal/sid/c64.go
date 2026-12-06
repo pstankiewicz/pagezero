@@ -150,6 +150,13 @@ func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 // installs the KERNAL stub. The SID chips stay mapped.
 func (m *c64) reset() {
 	m.ram = [0x10000]byte{}
+	if m.hasROM {
+		for a := range m.ram {
+			if (a+2)>>2&1 == 0 {
+				m.ram[a] = 0xFF
+			}
+		}
+	}
 	m.colorRAM = [0x400]byte{}
 	m.ddr, m.port = 0x2F, 0x37
 	m.cia[0].reset()
