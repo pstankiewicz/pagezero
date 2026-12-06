@@ -431,7 +431,7 @@ preset = "vscode"
 # gfx.open, gfx.exportPNG, help.keymap, git.toggle, git.refresh, git.commit,
 # git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
 # git.newBranch, git.merge, git.history, git.tags, git.newTag, git.pushTags,
-# git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
+# git.rebase, git.submodules, git.submodulesUpdate, git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
 # git.continue, git.abort, git.init, git.clone
 `
 

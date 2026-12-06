@@ -23,6 +23,12 @@ func (s *state) registerGitCommands() {
 		s.showGitTab(gitTabBranches)
 		s.gitNeedPanel(s.gitMergeSelected)
 	})
+	d.On(ide.CmdGitRebase, func() {
+		s.showGitTab(gitTabBranches)
+		s.gitNeedPanel(s.gitRebaseSelected)
+	})
+	d.On(ide.CmdGitSubmodules, func() { s.showGitTab(gitTabModules) })
+	d.On(ide.CmdGitSubmodulesUpdate, func() { s.gitNeedPanel(func() { s.gitSubmodules(true) }) })
 	d.On(ide.CmdGitTags, func() { s.showGitTab(gitTabTags) })
 	d.On(ide.CmdGitNewTag, func() { s.gitNeedPanel(s.gitNewTag) })
 	d.On(ide.CmdGitPushTags, func() { s.gitNeedPanel(s.gitPushTags) })
@@ -75,6 +81,12 @@ func (s *state) gitCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_git_history"), true
 	case ide.CmdGitMerge:
 		return s.tr.T("cmd_git_merge"), true
+	case ide.CmdGitRebase:
+		return s.tr.T("cmd_git_rebase"), true
+	case ide.CmdGitSubmodules:
+		return s.tr.T("cmd_git_submodules"), true
+	case ide.CmdGitSubmodulesUpdate:
+		return s.tr.T("cmd_git_submodulesUpdate"), true
 	case ide.CmdGitTags:
 		return s.tr.T("cmd_git_tags"), true
 	case ide.CmdGitNewTag:

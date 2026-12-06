@@ -88,10 +88,15 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   and refreshes on show, save, focus, trust change and after operations (no
   timers; nothing runs while it is hidden). Tests: `internal/gitrepo` (real
   git in temp repos, a bare `file://` remote, an HTTP 401 server for the
-  no-prompt check) and `internal/ui/gitpanel_test.go`. Not done: staging of
-  single hunks or lines, stash, tags, rebase onto a chosen branch, merge of a
-  chosen branch (only through pull), submodules, a commit message editor
-  with Ctrl+Enter, ssh `known_hosts` prompts (they fail with git's message).
+  no-prompt check) and `internal/ui/gitpanel_test.go`. Also done: Ctrl/Cmd+Enter
+  commit, hunk and selected-line stage/unstage/discard from a diff tab
+  (`gitrepo/patch.go`, `git apply --cached`), stash, tags, merge and rebase of
+  a chosen branch, submodules (`gitrepo/submodule.go`: status list, `update
+  --init [--recursive]` under git's protocol defaults, no `ext::`), `KindHostKey`
+  for ssh host key failures with a translated hint, a screenshot test
+  (`PZ_SHOTS`). No accessibility semantics: no panel exposes any, so the Git
+  panel is keyboard-only like the rest. Not done: adding or removing
+  submodules, cherry-pick, interactive rebase.
   Every template gets `templates.GitIgnore`; `Initialize repository` writes it
   when missing.
 - **F3 Languages**: done, gate closed: parity with the C64 Studio plugin has

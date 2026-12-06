@@ -43,6 +43,12 @@ const (
 	CmdGitContinue Command = "git.continue"
 	CmdGitAbort    Command = "git.abort"
 	CmdGitClone    Command = "git.clone"
+	// CmdGitRebase rebases the current branch onto the branch selected in
+	// the panel. CmdGitSubmodules shows the submodules, CmdGitSubmodulesUpdate
+	// initialises and updates them (all levels).
+	CmdGitRebase           Command = "git.rebase"
+	CmdGitSubmodules       Command = "git.submodules"
+	CmdGitSubmodulesUpdate Command = "git.submodulesUpdate"
 )
 
 // GitCommands lists them in menu order.
@@ -53,6 +59,7 @@ var GitCommands = []Command{
 	CmdGitTags, CmdGitNewTag, CmdGitPushTags, CmdGitStash, CmdGitStashes,
 	CmdGitStageHunk, CmdGitUnstageHunk, CmdGitDiscardHunk,
 	CmdGitContinue, CmdGitAbort, CmdGitInit, CmdGitClone,
+	CmdGitRebase, CmdGitSubmodules, CmdGitSubmodulesUpdate,
 }
 
 func init() { AllCommands = append(AllCommands, GitCommands...) }

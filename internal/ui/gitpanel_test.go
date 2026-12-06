@@ -817,3 +817,80 @@ func TestGitPanelStagesHunksAndLines(t *testing.T) {
 		return !strings.Contains(got, "+X2\n") && strings.Contains(got, "+X25")
 	}, "the unstage")
 }
+
+func TestGitPanelRebaseSubmodulesAndHostKey(t *testing.T) {
+	prog := gitEnvUI(t)
+	// git's default forbids file:// submodules; the test allows it for the
+	// local library, PageZero adds no such setting.
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_1", "protocol.file.allow")
+	t.Setenv("GIT_CONFIG_VALUE_1", "always")
+	root := gitProject(t)
+	lib := gitProject(t)
+
+	// A branch with its own commit, and main moved on.
+	cli(t, prog, root, "switch", "-q", "-c", "feature")
+	if err := os.WriteFile(filepath.Join(root, "f.asm"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "feature")
+	cli(t, prog, root, "switch", "-q", "main")
+	if err := os.WriteFile(filepath.Join(root, "m.asm"), []byte("m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "main moved")
+	cli(t, prog, root, "submodule", "add", "-q", "file://"+filepath.ToSlash(lib), "lib/sid")
+	cli(t, prog, root, "commit", "-qm", "library")
+	cli(t, prog, root, "switch", "-q", "feature")
+
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	// Rebase the current branch (feature) onto main, after a question.
+	s.disp.Do(ide.CmdGitBranches)
+	h.gitReady(func() bool { return len(gp.branches) == 2 }, "branches")
+	for i, b := range gp.branches {
+		if b.Current {
+			gp.bsel = i
+		}
+	}
+	s.gitRebaseSelected()
+	if s.modal != nil || !strings.Contains(gp.note, "another branch") {
+		t.Fatalf("note %q", gp.note)
+	}
+	for i, b := range gp.branches {
+		if b.Name == "main" {
+			gp.bsel = i
+		}
+	}
+	s.gitRebaseSelected()
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "main") {
+		t.Fatal("no question")
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool { _, err := os.Stat(filepath.Join(root, "m.asm")); return err == nil && h.gitIdle() }, "the rebase")
+	if !strings.Contains(cli(t, prog, root, "log", "--format=%s", "-2"), "feature") {
+		t.Error("the feature commit is not on top")
+	}
+
+	// The submodule is listed as not checked out, then updated.
+	cli(t, prog, root, "submodule", "deinit", "-q", "-f", "lib/sid")
+	s.disp.Do(ide.CmdGitSubmodules)
+	h.gitReady(func() bool { return len(gp.mods) == 1 && gp.mods[0].State == "uninit" }, "the submodule list")
+	h.frame()
+	s.disp.Do(ide.CmdGitSubmodulesUpdate)
+	h.gitReady(func() bool { return h.gitIdle() && len(gp.mods) == 1 && gp.mods[0].State == "ok" }, "the update")
+
+	// ssh's host key failure gets the translated hint, not just git's text.
+	msg := s.gitErrText(&gitrepo.Error{Op: "fetch", Kind: gitrepo.KindHostKey, Msg: "Host key verification failed."})
+	for _, want := range []string{"Host key verification failed.", "ssh-keyscan", "known_hosts"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("hint lacks %q: %q", want, msg)
+		}
+	}
+}

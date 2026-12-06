@@ -32,6 +32,7 @@ const (
 	gitTabHistory
 	gitTabTags
 	gitTabStash
+	gitTabModules
 	gitTabCount
 )
 
@@ -91,6 +92,8 @@ type gitPanel struct {
 	tsel, ttop   int
 	stashes      []gitrepo.Stash
 	ssel, stop   int
+	mods         []gitrepo.Submodule
+	msel, mtop   int
 	msg          widget.Editor
 	amend        bool
 	commitFocus  bool
@@ -115,6 +118,7 @@ type gitData struct {
 	more     bool
 	tags     []gitrepo.Tag
 	stashes  []gitrepo.Stash
+	mods     []gitrepo.Submodule
 	err      string
 }
 
@@ -178,6 +182,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.branches, gp.commits, gp.moreCommits, gp.tags, gp.stashes = nil, nil, false, nil, nil
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
+	gp.mods, gp.msel, gp.mtop = nil, 0, 0
 	gp.note, gp.errText = "", ""
 }
 
@@ -266,6 +271,10 @@ func (s *state) gitRefresh() {
 			if d.stashes, err = c.Stashes(ctx); err != nil {
 				return nil, err
 			}
+		case gitTabModules:
+			if d.mods, err = c.Submodules(ctx); err != nil {
+				return nil, err
+			}
 		}
 		return d, nil
 	}, Done: func(v any, err error) { s.gitApplyRefresh(gen, tab, v, err) }})
@@ -311,6 +320,10 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	if tab == gitTabStash {
 		gp.stashes = d.stashes
 		gp.ssel = min(gp.ssel, max(len(gp.stashes)-1, 0))
+	}
+	if tab == gitTabModules {
+		gp.mods = d.mods
+		gp.msel = min(gp.msel, max(len(gp.mods)-1, 0))
 	}
 }
 
@@ -365,6 +378,8 @@ func (s *state) gitErrText(err error) string {
 	switch ge.Kind {
 	case gitrepo.KindAuth:
 		return s.tr.TF("git_err_auth", map[string]any{"Msg": ge.Msg})
+	case gitrepo.KindHostKey:
+		return s.tr.TF("git_err_hostkey", map[string]any{"Msg": ge.Msg})
 	case gitrepo.KindTimeout:
 		return s.tr.T("git_err_timeout")
 	case gitrepo.KindCanceled:

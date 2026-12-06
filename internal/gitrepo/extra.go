@@ -224,3 +224,14 @@ func (c *Client) ApplyPatch(ctx context.Context, patch string, mode PatchMode) e
 	_, err := c.Run(ctx, RunOpts{Stdin: patch}, args...)
 	return err
 }
+
+// Rebase replays the commits of the current branch on top of the branch
+// onto. A conflict is an error; the repository is then in the middle of a
+// rebase (Status.Operation) and Continue or Abort finish it.
+func (c *Client) Rebase(ctx context.Context, onto string) error {
+	if err := ValidRef(onto); err != nil {
+		return err
+	}
+	_, err := c.Run(ctx, RunOpts{}, "rebase", onto)
+	return err
+}

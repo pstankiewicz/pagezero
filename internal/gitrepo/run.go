@@ -59,6 +59,9 @@ const (
 	KindNoGit
 	// KindNotRepo: the folder is not in a repository.
 	KindNotRepo
+	// KindHostKey: ssh does not know the host of the remote (or its key
+	// changed) and cannot ask, as there is no terminal.
+	KindHostKey
 	// KindUsage: the input was refused before git ran (a path, a ref name,
 	// an empty message).
 	KindUsage
@@ -266,6 +269,9 @@ func ctxError(ctx context.Context, op, stderr string) error {
 // credential. The strings are the ones of git, curl and ssh with LC_ALL=C.
 func classify(stderr string) Kind {
 	l := strings.ToLower(stderr)
+	if strings.Contains(l, "host key verification failed") {
+		return KindHostKey
+	}
 	for _, s := range authMarks {
 		if strings.Contains(l, s) {
 			return KindAuth
@@ -281,7 +287,6 @@ var authMarks = []string{
 	"authentication failed",
 	"invalid username or password",
 	"permission denied (publickey",
-	"host key verification failed",
 	"no anonymous write access",
 	"http basic: access denied",
 	"the requested url returned error: 401",

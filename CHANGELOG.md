@@ -37,8 +37,11 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   unstaged, untracked and conflicted files, stage, unstage and discard, diffs,
   commit and amend, pull (fast-forward only by default, `[git] pull` for
   rebase or merge), push with set-upstream, fetch with cancel, branches
-  (create, switch, delete), history with the diff of a commit, merge and
-  rebase continue and abort, initialise and clone. It uses the installed git
+  (create, switch, delete, merge, rebase onto a branch), history with the diff
+  of a commit, tags, stash, submodules (list, init and update, recursive),
+  staging, unstaging and discarding of single hunks and selected lines from a
+  diff, Ctrl/Cmd+Enter to commit, merge and rebase continue and abort, a hint
+  for ssh host key failures, initialise and clone. It uses the installed git
   and its own credentials, never asks for a password, and runs only in a
   trusted folder. Every project template has a default `.gitignore`.
 - IDE shell: explorer, menu bar, tabs, 2 by 2 split, command palette, quick

@@ -45,6 +45,13 @@ func TestGitPanelScreenshots(t *testing.T) {
 	cli(t, prog, root, "commit", "-qm", "Add the raster interrupt and the music player")
 	cli(t, prog, root, "branch", "feature/sprites")
 	cli(t, prog, root, "tag", "-a", "-m", "First playable demo", "v0.1")
+	// A submodule (git's default forbids file:// ones; the test allows it).
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_1", "protocol.file.allow")
+	t.Setenv("GIT_CONFIG_VALUE_1", "always")
+	lib := gitProject(t)
+	cli(t, prog, root, "submodule", "add", "-q", "file://"+filepath.ToSlash(lib), "lib/sid")
+	cli(t, prog, root, "commit", "-qm", "Add the SID library")
 	put("main.asm", "\t* = $0801\nstart\tlda #$01\n\tsta $d020\n\tjmp start\n")
 	put("src/irq.asm", "irq\tinc $d021\n\trti\n")
 	cli(t, prog, root, "add", "src/irq.asm")
@@ -99,7 +106,7 @@ func TestGitPanelScreenshots(t *testing.T) {
 	shot("git-changes.png")
 	for name, c := range map[string]ide.Command{
 		"git-branches.png": ide.CmdGitBranches, "git-history.png": ide.CmdGitHistory,
-		"git-tags.png": ide.CmdGitTags, "git-stash.png": ide.CmdGitStashes,
+		"git-tags.png": ide.CmdGitTags, "git-stash.png": ide.CmdGitStashes, "git-submodules.png": ide.CmdGitSubmodules,
 	} {
 		s.disp.Do(c)
 		h.refresh()

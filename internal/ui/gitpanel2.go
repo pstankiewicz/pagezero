@@ -248,3 +248,39 @@ func (s *state) gitSetDocText(od *openDoc, text string) {
 	buf.MarkSaved()
 	buf.SetReadOnly(true)
 }
+
+// ---- rebase ----
+
+// gitRebaseSelected rebases the current branch onto the branch selected in
+// the Branches tab, after a question. A conflict leaves the rebase under
+// way, and the panel continues as for a pull with conflicts.
+func (s *state) gitRebaseSelected() {
+	gp := &s.gp
+	if gp.state != gpsOK || gp.st == nil || gp.bsel >= len(gp.branches) {
+		s.gitNote(s.tr.T("git_not_ready"), true)
+		return
+	}
+	b := gp.branches[gp.bsel]
+	if b.Current || gp.st.Detached {
+		s.gitNote(s.tr.T("git_rebase_what"), true)
+		return
+	}
+	onto := gp.st.Branch
+	s.showModal(s.tr.T("git_rebase_title"), s.tr.TF("git_rebase_message", map[string]any{"Name": b.Name, "Into": onto}),
+		modalBtn{label: s.tr.T("git_rebase_yes"), act: func() {
+			s.gitJob("rebase", s.tr.TF("git_ok_rebase", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				return noValue(c.Rebase(ctx, b.Name))
+			}, func(any) { s.gitReloadOpen("") })
+		}, def: true},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+}
+
+// ---- submodules ----
+
+// gitSubmodules initialises and updates the submodules (all levels when
+// recursive). It fetches over the network, so it can be cancelled.
+func (s *state) gitSubmodules(recursive bool) {
+	s.gitJob("submodule", s.tr.T("git_ok_submodules"), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		return noValue(c.SubmoduleUpdate(ctx, recursive))
+	}, func(any) { s.gitReloadOpen("") })
+}

@@ -723,6 +723,39 @@ branch is not merged. Names starting with `-` are refused.
 for the next ones); Enter shows the message and the diff of a commit in a
 tab.
 
+**Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
+commits.
+
+**Hunks and lines.** A diff opened from the Changes tab is a normal tab with
+red and green marks in the gutter. With the caret in a hunk, `Git > Stage
+Hunk or Selected Lines`, `Unstage Hunk or Selected Lines` or `Discard Hunk or
+Selected Lines` (commands `git.stageHunk`, `git.unstageHunk`,
+`git.discardHunk`) act on that hunk. With a selection they act only on the
+selected changed lines. Discard asks first.
+
+**Merge and rebase a branch.** On the Branches tab, `Merge...` merges the
+chosen branch into the current one, and `Rebase...` replays the commits of the
+current branch on top of the chosen one. Both ask first. Rebasing a branch that
+was pushed already means the next push needs a force, which PageZero never
+does. A conflict leaves the merge or rebase in progress (see below).
+
+**Tags.** The Tags tab lists tags. Create a lightweight tag or an annotated one
+(with a message), delete a tag (after a confirmation), or push all tags to the
+remote.
+
+**Stash.** The Stash tab lists stashes. `Stash...` puts the changes away with a
+message (untracked files too, if you choose), then apply, pop or drop one
+(drop asks first).
+
+**Submodules.** The Submodules tab lists the submodules of the repository, with
+nested ones, each as `ok`, `not checked out`, `other commit` or `conflict`.
+`Update` runs `git submodule update --init` and `Update all levels` adds
+`--recursive`; `Git > Update Submodules (All Levels)` is the same. The
+addresses come from `.gitmodules` and git's own protocol rules apply:
+`ext::` addresses are always refused, and `file://` follows git's default
+(`protocol.file.allow`), so PageZero never loosens it. After a fresh clone of
+a project with submodules, run the update once.
+
 **Merge and rebase in progress.** After a pull with conflicts the panel lists
 the files under Conflicts and shows `merge in progress` or `rebase in
 progress`. Edit the files, stage them (Space), then `Git > Continue Merge or
@@ -747,6 +780,11 @@ fails at once with its own message and the panel adds a hint. To make it work:
 - SSH: use a key without a passphrase, or load it into `ssh-agent` (or the
   macOS keychain with `ssh-add --apple-use-keychain`) first. Add the host
   once in a terminal (`ssh -T git@github.com`) so that its host key is known.
+  Without it git fails with `Host key verification failed` and the panel says
+  how to add the host: connect once from a terminal and accept the key, or run
+  `ssh-keyscan -H host >> ~/.ssh/known_hosts` (on Windows the file is
+  `%USERPROFILE%\.ssh\known_hosts`). Check the fingerprint with the owner of
+  the host first.
 
 Other limits: file names with a backslash, a control character or `.`/`..`
 elements cannot be staged from the panel (on Windows also a colon); the list
@@ -1364,8 +1402,8 @@ These items of the design are not implemented in this version:
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
   the window.
 - Other machines than the C64 (C128, VIC-20, Plus/4).
-- In the Git panel: staging single hunks or lines, stash, tags, submodules,
-  and merging a chosen branch (other than through pull).
+- In the Git panel: adding, removing or moving submodules (listing and
+  updating them is done), cherry-pick and revert, interactive rebase.
 - Apple notarization and Windows code signing.
 
 ## 25. What was and was not verified
