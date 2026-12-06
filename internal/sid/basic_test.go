@@ -30,7 +30,6 @@ func fakeROMs() *ROMs {
 	const textAt = 0x60
 	code := cat(
 		sei(), ldx(0xFF), []byte{0x9A}, // TXS
-		lda(0), staZP(0xC6), // the real KERNAL clears the key count; the RAM of a power-on is not zero
 		[]byte{0xA0, 0x00},               // LDY #0
 		[]byte{0xB9, byte(textAt), 0xE0}, // LDA text,Y
 		[]byte{0x99, 0x00, 0x04},         // STA $0400,Y
