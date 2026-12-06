@@ -152,6 +152,7 @@ func (s *state) gitFrame() {
 	if s.cmpWant != nil {
 		s.gitCompareWanted()
 	}
+	s.gitPanelFrame()
 	for _, h := range s.git.TakeDue() {
 		for _, od := range s.docs {
 			if od.git == h {
@@ -164,6 +165,7 @@ func (s *state) gitFrame() {
 // gitOnFocus marks every document: its HEAD is looked at again when it is
 // shown (cheap unless HEAD moved).
 func (s *state) gitOnFocus() {
+	s.gitDirty()
 	for _, od := range s.docs {
 		od.gitStale = true
 	}
@@ -172,6 +174,7 @@ func (s *state) gitOnFocus() {
 // gitSaved is called after a document was saved: the user may have committed
 // outside the window, and HEAD is looked at again.
 func (s *state) gitSaved(od *openDoc) {
+	s.gitDirty()
 	od.gitStale = true
 }
 

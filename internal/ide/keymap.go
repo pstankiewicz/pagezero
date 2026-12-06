@@ -54,6 +54,7 @@ const (
 var vscodeBindings = []Binding{
 	{CmdBuild, "B", mod | shift, false},
 	{CmdToggleProblems, "M", mod | shift, false},
+	{CmdGitToggle, "G", mod | shift, false},
 	{CmdRun, key.NameF5, ctrl, false},
 	{CmdStop, key.NameF5, shift, false},
 	{CmdDebug, key.NameF5, 0, false},
@@ -427,7 +428,9 @@ preset = "vscode"
 # view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
 # edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
-# gfx.open, gfx.exportPNG, help.keymap
+# gfx.open, gfx.exportPNG, help.keymap, git.toggle, git.refresh, git.commit,
+# git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
+# git.newBranch, git.history, git.continue, git.abort, git.init, git.clone
 `
 
 // ParseKeymap builds a keymap from the text of keymap.toml. An entry it

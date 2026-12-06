@@ -205,6 +205,7 @@ type state struct {
 	gitMarks bool // the [editor] git_markers setting
 	git      *gitdiff.Service
 	cmpWant  *openDoc // a comparison with HEAD was asked for this document
+	gp       gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
 	arg         string // what discover was asked for
@@ -283,6 +284,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
 	s.registerSIDCommands()
+	s.registerGitCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
@@ -307,6 +309,7 @@ func Run(w *app.Window, opts Options) error {
 	AtExit(s.ctl.Shutdown)
 	AtExit(s.lspShutdown)
 	AtExit(s.sidShutdown)
+	AtExit(s.gitPanelShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}

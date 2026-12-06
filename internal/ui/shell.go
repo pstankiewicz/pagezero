@@ -318,6 +318,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 				return d
 			}))
 		}
+		if s.gp.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutGit(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
 		if s.panel.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.panel.layout(gtx, s.th, s.panelText(), s.probs)

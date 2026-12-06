@@ -136,6 +136,12 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code
 	case ide.CmdNextProblem, ide.CmdPrevProblem:
 		return s.probs.Len() > 0
+	case ide.CmdGitContinue, ide.CmdGitAbort:
+		return s.gp.st != nil && s.gp.st.Operation != ""
+	case ide.CmdGitInit:
+		return s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != ""
+	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
+		return s.gp.state == gpsOK || !s.gp.visible
 	case ide.CmdSIDPlayPause:
 		return s.sid.sess != nil && s.sid.sess.Tune() != nil
 	case ide.CmdSIDStop:
@@ -200,7 +206,6 @@ func (s *state) initMenu() {
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers), sepItem,
 				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
-				cmds(ide.CmdGitCompare), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
 				}}}, sepItem,
@@ -222,6 +227,15 @@ func (s *state) initMenu() {
 				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
 				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
+		}},
+		{s.tr.T("menu_git"), func() []menuItem {
+			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,
+				cmds(ide.CmdGitCommit, ide.CmdGitStageAll, ide.CmdGitUnstageAll), sepItem,
+				cmds(ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush), sepItem,
+				cmds(ide.CmdGitBranches, ide.CmdGitNewBranch, ide.CmdGitHistory), sepItem,
+				cmds(ide.CmdGitContinue, ide.CmdGitAbort), sepItem,
+				cmds(ide.CmdGitCompare), sepItem,
+				cmds(ide.CmdGitInit, ide.CmdGitClone))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
 			return cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG)
@@ -662,7 +676,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 		}
 		ty := y + s.vcenter(gtx, menuTextSp, rowH)
 		if it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks || it.cmd == ide.CmdViewLanguageEn && s.langIs("en") || it.cmd == ide.CmdViewLanguagePl && s.langIs("pl") ||
-			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX || it.cmd == ide.CmdToggleHelp && s.help.visible || it.cmd == ide.CmdToggleSID && s.sid.visible {
+			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX || it.cmd == ide.CmdToggleHelp && s.help.visible || it.cmd == ide.CmdGitToggle && s.gp.visible || it.cmd == ide.CmdToggleSID && s.sid.visible {
 			// A check box, drawn: the embedded fonts have no check mark glyph.
 			sz := gtx.Dp(6)
 			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, y+(rowH+sz)/2), c)

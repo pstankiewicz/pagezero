@@ -253,6 +253,7 @@ func (s *state) applyTrust(dir string, on bool) {
 // it is shown).
 func (s *state) trustChanged() {
 	s.reloadTrust()
+	s.gitDirty()
 	p := &s.prev
 	if p.visible && p.svc != nil {
 		p.seenDoc = nil // the next frame decides again: build, or wait

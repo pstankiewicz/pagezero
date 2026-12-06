@@ -1,0 +1,42 @@
+package ide
+
+// The commands of the Git panel (CmdGitCompare, the comparison of a file
+// with HEAD, is older and lives with the View commands). They work with the
+// user's own git program, only in a trusted folder, and ask for no password:
+// git uses its own credential helpers.
+const (
+	// CmdGitToggle shows or hides the Git panel.
+	CmdGitToggle  Command = "git.toggle"
+	CmdGitRefresh Command = "git.refresh"
+	// CmdGitCommit moves to the commit message of the panel (the commit
+	// itself is the button, or this command again with a message typed).
+	CmdGitCommit     Command = "git.commit"
+	CmdGitStageAll   Command = "git.stageAll"
+	CmdGitUnstageAll Command = "git.unstageAll"
+	CmdGitFetch      Command = "git.fetch"
+	CmdGitPull       Command = "git.pull"
+	CmdGitPush       Command = "git.push"
+	// CmdGitBranches and CmdGitHistory show those tabs of the panel;
+	// CmdGitNewBranch asks for a name and switches to the new branch.
+	CmdGitBranches  Command = "git.branches"
+	CmdGitNewBranch Command = "git.newBranch"
+	CmdGitHistory   Command = "git.history"
+	// CmdGitInit makes a repository of the project folder, CmdGitClone
+	// copies a repository by its address and opens it as a project.
+	CmdGitInit Command = "git.init"
+	// CmdGitContinue and CmdGitAbort finish or give up the merge, rebase,
+	// cherry-pick or revert that is half done.
+	CmdGitContinue Command = "git.continue"
+	CmdGitAbort    Command = "git.abort"
+	CmdGitClone    Command = "git.clone"
+)
+
+// GitCommands lists them in menu order.
+var GitCommands = []Command{
+	CmdGitToggle, CmdGitRefresh, CmdGitCommit, CmdGitStageAll, CmdGitUnstageAll,
+	CmdGitFetch, CmdGitPull, CmdGitPush,
+	CmdGitBranches, CmdGitNewBranch, CmdGitHistory,
+	CmdGitContinue, CmdGitAbort, CmdGitInit, CmdGitClone,
+}
+
+func init() { AllCommands = append(AllCommands, GitCommands...) }
