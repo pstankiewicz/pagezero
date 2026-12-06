@@ -203,6 +203,13 @@ type CPU struct {
 	baseHi  byte
 	crossed bool
 
+	// BranchEarly is set when the last instruction was a taken branch that
+	// stayed in its page. The chip polls the interrupt lines one cycle earlier
+	// in it (before its third cycle), so a line that goes active in its last
+	// cycle is taken only after the next instruction. A host that models the
+	// poll reads it at the instruction boundary.
+	BranchEarly bool
+
 	// Jammed is set when a JAM opcode was executed; the CPU does nothing
 	// more (Step returns 0 cycles) until Reset.
 	Jammed bool
@@ -319,6 +326,7 @@ func (c *CPU) Step() int {
 		return int(c.Cycles - start)
 	}
 	pc := c.PC
+	c.BranchEarly = false
 	code := c.fetch()
 	d := decodeTable[code]
 	iBefore := c.flag(FlagI)
@@ -517,6 +525,8 @@ func (c *CPU) branch(op operation) {
 	target := uint16(int32(c.PC) + int32(off))
 	if target&0xFF00 != c.PC&0xFF00 {
 		c.rd(c.PC&0xFF00 | target&0x00FF)
+	} else {
+		c.BranchEarly = true
 	}
 	c.PC = target
 }

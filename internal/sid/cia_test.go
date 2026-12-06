@@ -20,23 +20,23 @@ func TestCIATimerStartsOneCycleLate(t *testing.T) {
 		t.Errorf("nextIRQ = %d, %v, want 4 (the counter is 3: four cycles to the underflow)", n, ok)
 	}
 	c.advance(3)
-	if c.irq() {
+	if c.irq(0) {
 		t.Error("underflow one cycle early")
 	}
 	c.advance(1) // the underflow
-	if c.irq() {
+	if c.irq(0) {
 		t.Error("the flag is visible in the cycle of the underflow; VICE shows it one cycle later")
 	}
 	c.advance(1)
-	if c.irq() || c.data&ciaTA == 0 {
-		t.Errorf("one cycle after the underflow the flag is set (%v) but the CPU does not see the line yet (%v)", c.data&ciaTA != 0, c.irq())
+	if c.irq(0) || c.data&ciaTA == 0 {
+		t.Errorf("one cycle after the underflow the flag is set (%v) but the CPU does not see the line yet (%v)", c.data&ciaTA != 0, c.irq(0))
 	}
 	c.advance(1)
-	if c.irq() {
+	if c.irq(0) {
 		t.Error("the CPU sees the line two cycles after the underflow; it needs three")
 	}
 	c.advance(1)
-	if !c.irq() {
+	if !c.irq(0) {
 		t.Error("the CPU does not see the line two cycles after it went active (three cycles after the underflow)")
 	}
 	// A running timer that is written again does not lose a cycle.

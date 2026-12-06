@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +56,12 @@ var probeFlights = map[string][]byte{
 	"nop+dis": {0xEA, 0xA9, 0x01, 0x8D, 0x0D, 0xDD},
 	"rd":      {0xAD, 0x0D, 0xDD}, // read the ICR
 	"nop+rd":  {0xEA, 0xAD, 0x0D, 0xDD},
+	// A taken branch that stays in its page (3 cycles) and one that is not
+	// taken (2 cycles). The flags are those of LDA #$81: N set, Z clear.
+	"bne":     {0xD0, 0x00},
+	"bne2":    {0xD0, 0x00, 0xD0, 0x00},
+	"nop+bne": {0xEA, 0xD0, 0x00},
+	"beq":     {0xF0, 0x00},
 }
 
 func probeAbs(op byte, a uint16) []byte { return []byte{op, byte(a), byte(a >> 8)} }
@@ -159,7 +166,10 @@ func probeVariants() []probeVariant {
 	var vs []probeVariant
 	for _, l := range []byte{0, 1, 2, 3, 4, 5, 6, 8, 12} {
 		for g := 0; g < 5; g++ {
-			for _, f := range []string{"bit", "bit-dec", "nop2", "inc", "lda", "incx", "zp", "lda3", "nop+l3", "dis", "nop+dis", "rd", "nop+rd"} {
+			for _, f := range []string{"bit", "bit-dec", "nop2", "inc", "lda", "incx", "zp", "lda3", "nop+l3", "dis", "nop+dis", "rd", "nop+rd", "bne", "bne2", "nop+bne", "beq"} {
+				if only := os.Getenv("PZ_PROBE_ONLY"); only != "" && !strings.Contains(","+only+",", ","+f+",") {
+					continue
+				}
 				vs = append(vs, probeVariant{l, g, f})
 			}
 		}

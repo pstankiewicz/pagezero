@@ -121,13 +121,23 @@ x64sc (PAL and NTSC agree):
   IRQ still comes, the CPU polled one cycle before), and a mask cleared one
   cycle after the line went active still lets the IRQ come, but one instruction
   later. The NMI is not like that.
+- A taken branch that stays in its page polls one cycle earlier (before its
+  third cycle), so a line that becomes visible in its last cycle is taken only
+  after the next instruction, for the NMI and the IRQ alike. The CPU says so in
+  `m6502.CPU.BranchEarly`, the machine shifts the boundary by one cycle for that
+  instruction (`pollEarly`). A tune that waits for a raster or timer interrupt
+  in a loop closed by a branch needs this: without it 67 of 180 probes with
+  branches differed from VICE (the interrupt came one instruction early), now
+  none does. The skip of the wait loop wakes one cycle earlier for this reason
+  (`nextIRQ`).
 
 `TestVICECrossNMI` and `TestVICECrossIRQ` (`nmi_probe_test.go`,
-`PAGEZERO_VICE_TESTS=1`) build 585 probe programs each (latch, start and mask
+`PAGEZERO_VICE_TESTS=1`) build 765 probe programs each (latch, start and mask
 order, ICR reads, instruction in flight; the screen is off and the probe waits
 two frames first, or a badline stall of 43 cycles shows up in VICE now and
 then) and run them on the model and on VICE; all agree for PAL and NTSC.
-`TestIRQTimingRowsOfVICE` keeps nine rows of that as plain expectations.
+`TestIRQTimingRowsOfVICE` and `TestIRQAfterATakenBranch` keep rows of that as
+plain expectations.
 `TestNMIFromCIA2` asserts the exact boundary for every NMI of a 123-cycle
 interrupt train. The distance between two NMIs can be 126 cycles rather than
 123 only because an IRQ routine's instruction in flight (a 4 cycle PLA, for

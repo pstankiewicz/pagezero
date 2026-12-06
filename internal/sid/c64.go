@@ -375,7 +375,17 @@ func (m *c64) syncCIA() {
 // updateLines sets the CPU's IRQ line from CIA 1 and the VIC, and records a
 // falling edge of the NMI line (CIA 2).
 func (m *c64) updateLines() {
-	m.cpu.IRQ = m.cia[0].irq() || m.vicFlags&m.vic[0x1A]&0x0F != 0
+	m.cpu.IRQ = m.cia[0].irq(m.pollEarly()) || m.vicFlags&m.vic[0x1A]&0x0F != 0
+}
+
+// pollEarly is 1 after a taken branch that stayed in its page, whose interrupt
+// poll comes a cycle before the end of the instruction (see
+// m6502.CPU.BranchEarly), and 0 after any other instruction.
+func (m *c64) pollEarly() uint64 {
+	if m.cpu.BranchEarly {
+		return 1
+	}
+	return 0
 }
 
 // pollNMI hands the CPU the NMI edge of CIA 2, as the CPU would have seen it:
@@ -384,7 +394,7 @@ func (m *c64) updateLines() {
 // called at an instruction boundary.
 func (m *c64) pollNMI() {
 	c := &m.cia[1]
-	if c.edgeOK && c.edgeAt+2 <= m.cpu.Cycles {
+	if c.edgeOK && c.edgeAt+2+m.pollEarly() <= m.cpu.Cycles {
 		c.edgeOK = false
 		m.cpu.TriggerNMI()
 	}

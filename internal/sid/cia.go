@@ -134,14 +134,15 @@ func (c *cia) clearEdge(from uint64) {
 //
 // An access that takes the line away in the last cycle of an instruction
 // (BIT $DC0D, say) is too late: the CPU has polled in the cycle before.
-func (c *cia) irq() bool {
+func (c *cia) irq(early uint64) bool {
+	t := c.t - early
 	if c.data&c.mask&0x1F != 0 {
-		return c.t >= c.lineAt+2
+		return t >= c.lineAt+2
 	}
 	if c.keep && c.data&0x1F != 0 {
-		return c.t >= c.keepFrom
+		return t >= c.keepFrom
 	}
-	return c.fell && c.t >= c.lineAt+2 && c.t <= c.fellAt+1
+	return c.fell && t >= c.lineAt+2 && t <= c.fellAt+1
 }
 
 // drop notes that the line went inactive in the cycle of this access.
@@ -275,7 +276,8 @@ func (c *cia) nextIRQ() (uint64, bool) {
 	if c.edgeOK {
 		consider(at(c.edgeAt))
 	}
-	if !c.nmi && c.data&c.mask&0x1F != 0 && c.t < c.lineAt+2 {
+	// (three after a taken branch, which polls a cycle early)
+	if !c.nmi && c.data&c.mask&0x1F != 0 && c.t < c.lineAt+3 {
 		consider(at(c.lineAt))
 	}
 	if c.mask&ciaALM != 0 {
