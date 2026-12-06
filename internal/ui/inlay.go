@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"os"
 	"strings"
+	"time"
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/gutter"
@@ -87,7 +89,7 @@ func (s *state) lineCell(od *openDoc, line int) (addr, bytes int, ok bool) {
 	if c := s.gut.Latest().Cell(rel, line); c.OK {
 		return c.Addr, c.Bytes, true
 	}
-	if od.doc.Buf.Modified() {
+	if !s.mapFresh(od, rel) {
 		return 0, 0, false
 	}
 	return infoCell(s.buildInfo(), rel, line)
@@ -108,6 +110,50 @@ func infoCell(info *debuginfo.Info, rel string, line int) (addr, bytes int, ok b
 		}
 	}
 	return int(rs[0].Start), min(bytes, 0xFFFF), rs[0].Start < 0x10000
+}
+
+// freshTTL is how long the answer of mapFileFresh is kept: a stat of the file
+// per second at most.
+const freshTTL = time.Second
+
+type freshEntry struct {
+	info *debuginfo.Info
+	at   time.Time
+	ok   bool
+}
+
+// mapFresh says the address map of the last build still describes a document:
+// its buffer is not edited and the file on disk is the one the build read.
+func (s *state) mapFresh(od *openDoc, rel string) bool {
+	return !od.doc.Buf.Modified() && s.mapFileFresh(rel)
+}
+
+// mapFileFresh compares a project file with the size and time the build
+// recorded (debuginfo.Info.Stamps). A map without a stamp for the file is
+// taken as fresh: nothing says otherwise.
+func (s *state) mapFileFresh(rel string) bool {
+	info := s.buildInfo()
+	if info == nil {
+		return true
+	}
+	st, ok := info.Stamps[rel]
+	if !ok || s.ws.Project == nil {
+		return true
+	}
+	if e, ok := s.fresh[rel]; ok && e.info == info && time.Since(e.at) < freshTTL {
+		return e.ok
+	}
+	fresh := false
+	if abs, err := s.ws.Project.Resolve(rel); err == nil {
+		if fi, err := os.Stat(abs); err == nil {
+			fresh = fi.Size() == st.Size && fi.ModTime().UnixNano() == st.ModTime
+		}
+	}
+	if s.fresh == nil || len(s.fresh) > 1024 {
+		s.fresh = map[string]freshEntry{}
+	}
+	s.fresh[rel] = freshEntry{info, time.Now(), fresh}
+	return fresh
 }
 
 // inlayFor returns the hint function of a document's view.

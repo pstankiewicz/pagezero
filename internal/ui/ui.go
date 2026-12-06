@@ -184,6 +184,7 @@ type state struct {
 	refJob *refJob
 	// infoOverride replaces the build's address map in tests.
 	infoOverride *debuginfo.Info
+	fresh        map[string]freshEntry
 	fb           findBar
 	modal        *modalState
 	np           newProject

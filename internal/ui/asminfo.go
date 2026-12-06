@@ -68,7 +68,7 @@ func (s *state) infoFor(od *openDoc) func(line int) view.InfoCell {
 // read from the text (base). The map belongs to the file as it was built: a
 // buffer that was edited since shows no address, as the lines may have moved.
 func (s *state) buildCell(od *openDoc, rel string, line int, base view.InfoCell) view.InfoCell {
-	if od.doc.Buf.Modified() {
+	if !s.mapFresh(od, rel) {
 		return base
 	}
 	addr, n, ok := infoCell(s.buildInfo(), rel, line)

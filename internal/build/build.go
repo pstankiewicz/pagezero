@@ -296,6 +296,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if !res.OK {
 		res.Debug = nil
 	}
+	stampSources(p, res.Debug)
 	res.Duration = time.Since(start)
 	return res, nil
 }

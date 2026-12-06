@@ -36,6 +36,9 @@ func (s *state) gotoAddress(text string) {
 	if loc, ok := ide.FindAddrLine(s.buildInfo(), addr); ok {
 		if s.openFileLine(loc.File, loc.Line, max(loc.Col-1, 0)) {
 			s.status = s.tr.TF("goto_addr_done", map[string]any{"Addr": name, "File": loc.File, "Line": loc.Line})
+			if !s.mapFileFresh(loc.File) {
+				s.status += " " + s.tr.T("goto_addr_stale")
+			}
 		}
 		return
 	}

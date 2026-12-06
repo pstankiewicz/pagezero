@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -86,5 +87,39 @@ func TestInlayHintLabelAddressFromTheBuild(t *testing.T) {
 	h.frame()
 	if got := h.s.ed.Inlay(0); got != "$C000" {
 		t.Errorf("hint %q", got)
+	}
+}
+
+func TestGutterHidesAddressesOfAFileChangedSinceTheBuild(t *testing.T) {
+	h := memProject(t, "en", map[string]string{
+		"main.asm": "start\n\tlda #1\n",
+		"game.c":   "int main(void)\n{ return 0; }\n",
+	}, "main.asm")
+	info := builtInfo(t, h.s.ws.Project.Root)
+	path := h.s.ws.Project.Root + "/game.c"
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info.Stamps = map[string]debuginfo.Stamp{"game.c": {Size: fi.Size(), ModTime: fi.ModTime().UnixNano()}}
+	h.s.infoOverride = info
+	h.s.openPath(path)
+	h.frame()
+	ed := h.s.fgroup().cur().ed
+	if c := ed.Info(1); !c.OK {
+		t.Fatalf("a file as built shows nothing: %+v", c)
+	}
+	// Another process changes the file: the stamp no longer fits.
+	if err := os.WriteFile(path, []byte("int main(void)\n{ return 1; } /* edited */\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.s.fresh = nil
+	if c := ed.Info(1); c.OK {
+		t.Errorf("a file changed since the build still shows %+v", c)
+	}
+	h.s.status = ""
+	h.s.gotoAddress("$c100")
+	if !strings.Contains(h.s.status, "changed since the build") {
+		t.Errorf("go to address does not warn: %q", h.s.status)
 	}
 }
