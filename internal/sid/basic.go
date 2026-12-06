@@ -106,6 +106,9 @@ func (e *Engine) bootROMs(waitLoop bool) (uint64, error) {
 	}()
 	step := func() error {
 		m.sync()
+		if e.trace != nil {
+			e.trace(m.cpu)
+		}
 		m.cpu.Step()
 		if m.cpu.Jammed {
 			return fmt.Errorf("%w: the CPU jammed at $%04X during the boot", ErrBASICStart, m.cpu.JamPC)

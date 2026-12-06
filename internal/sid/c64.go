@@ -498,9 +498,20 @@ func (m *c64) readVIC(reg uint16) byte {
 		return v
 	case 0x1A:
 		return m.vic[0x1A] | 0xF0
+	case 0x13, 0x14, 0x1E, 0x1F:
+		// The light pen latches (no light pen) and the collision registers
+		// (collisions are not modelled) read 0; they cannot be written.
+		return 0
+	case 0x16:
+		return m.vic[reg] | 0xC0
+	case 0x18:
+		return m.vic[reg] | 0x01
 	}
 	if reg >= 0x2F {
 		return 0xFF
+	}
+	if reg >= 0x20 {
+		return m.vic[reg] | 0xF0 // the colours have four bits
 	}
 	return m.vic[reg]
 }

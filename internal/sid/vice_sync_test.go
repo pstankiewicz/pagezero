@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/m6502"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -213,6 +214,12 @@ type startPoint struct {
 	startKernal [0x2000]byte
 	startPC     uint16
 	startSP     byte
+	// The instruction boundary before the start: VICE stops there and
+	// steps one instruction (an execution checkpoint at the start itself is
+	// not hit when the CPU takes an interrupt there).
+	prevPC     uint16
+	prevCycle  uint64
+	a, x, y, p byte // the other registers at the start
 }
 
 // engineStart boots a second engine for the tune and stops where the first
@@ -235,11 +242,15 @@ func engineStart(t *testing.T, e *Engine) startPoint {
 	defer e2.Close()
 	e2.m.cpu.Cycles = 0
 	e2.m.reset()
+	var prevPC uint16
+	var prevCycle uint64
+	e2.trace = func(c *m6502.CPU) { prevPC, prevCycle = c.PC, c.Cycles }
 	if _, err := e2.bootROMs(e.tune.BASIC); err != nil {
 		t.Fatal(err)
 	}
 	m := e2.m
-	sp := startPoint{cycle: m.cpu.Cycles, pc: m.cpu.PC, sp: m.cpu.SP, ram: m.ram}
+	sp := startPoint{cycle: m.cpu.Cycles, pc: m.cpu.PC, sp: m.cpu.SP, ram: m.ram, prevPC: prevPC, prevCycle: prevCycle,
+		a: m.cpu.A, x: m.cpu.X, y: m.cpu.Y, p: byte(m.cpu.P)}
 	e3 := mk()
 	defer e3.Close()
 	if err := e3.Start(e.song); err != nil {
@@ -337,7 +348,23 @@ func viceTraceSynced(t *testing.T, exe string, e *Engine, max int, timeout time.
 	sp := engineStart(t, e)
 	b := launchBox(t, exe, e.timing.Name == "NTSC")
 	b.reset()
-	b.runTo(sp.pc, sp.cycle, e.m.frameCyc, e.m.cyclesLine)
+	b.runTo(sp.prevPC, sp.prevCycle, e.m.frameCyc, e.m.cyclesLine)
+	b.drain()
+	if err := b.c.Advance(b.ctx, false, 1); err != nil {
+		t.Fatal(err)
+	}
+	b.drain()
+	r := b.regs()
+	if clk := b.clock(); clk != sp.cycle || r[3] != sp.pc {
+		t.Fatalf("VICE stepped from $%04X (cycle %d) to $%04X at cycle %d; the engine starts at $%04X, cycle %d",
+			sp.prevPC, sp.prevCycle, r[3], clk, sp.pc, sp.cycle)
+	}
+	// The registers too (B and the unused bit are not flags of the chip).
+	const real = 0xCF
+	if byte(r[5])&real != sp.p&real || byte(r[0]) != sp.a || byte(r[1]) != sp.x || byte(r[2]) != sp.y || byte(r[4]) != sp.sp {
+		t.Fatalf("the registers differ at the start: VICE A %02X X %02X Y %02X SP %02X P %02X, engine A %02X X %02X Y %02X SP %02X P %02X",
+			r[0], r[1], r[2], r[4], r[5], sp.a, sp.x, sp.y, sp.sp, sp.p)
+	}
 	b.startLike(e, sp)
 	pokeVICE(t, b.c, b.ctx)
 	bySlot := sidCheckpoints(t, b.c, b.ctx)
@@ -363,12 +390,15 @@ func engineAbs(w []traceWrite, start uint64) []traceWrite {
 }
 
 // diffCycles returns the first write whose cycle differs (the engine's is the
-// cycle of the store, VICE's the stopwatch after the instruction; off is the
-// distance of the two that agrees with the start), or -1.
+// cycle of the store, VICE's the stopwatch at the stop after the instruction;
+// off is the distance of the two that agrees with the start), or -1. When the
+// CPU takes an interrupt right after the store, VICE stops after the 7 cycles
+// of the interrupt sequence (its history shows the store at the engine's
+// cycle), so off+7 agrees too.
 func diffCycles(eng, got []traceWrite, off int64) int {
 	n := min(len(eng), len(got))
 	for i := 0; i < n; i++ {
-		if int64(got[i].cycle)-int64(eng[i].cycle) != off {
+		if d := int64(got[i].cycle) - int64(eng[i].cycle); d != off && d != off+7 {
 			return i
 		}
 	}
@@ -453,4 +483,79 @@ func envInt(name string, def int) int {
 		return v
 	}
 	return def
+}
+
+// ramDiff starts the tune again on a fresh engine, runs it to the instruction
+// boundary at or after cycle and logs where its RAM, CPU and CIAs differ from
+// VICE's (stopped at that cycle).
+func ramDiff(t *testing.T, b *viceBox, e *Engine, cycle uint64) {
+	t.Helper()
+	factory, _ := fakeFactory()
+	e2, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2.Close()
+	if err := e2.Start(e.song); err != nil {
+		t.Fatal(err)
+	}
+	m := e2.m
+	hist := make([]string, envInt("PZ_TRACE_CHIS", 0))
+	k := 0
+	for m.cpu.Cycles < cycle && !m.cpu.Jammed {
+		m.sync()
+		if len(hist) > 0 {
+			c := m.cpu
+			op := ""
+			if c.NMIPending() {
+				op = " (NMI)"
+			} else if c.IRQ && c.P&m6502.FlagI == 0 {
+				op = " (IRQ?)"
+			}
+			hist[k%len(hist)] = fmt.Sprintf("%04X  A:%02X X:%02X Y:%02X SP:%02X P:%02X  %d%s", c.PC, c.A, c.X, c.Y, c.SP, byte(c.P), c.Cycles, op)
+			k++
+		}
+		m.cpu.Step()
+	}
+	m.sync()
+	if len(hist) > 0 {
+		var sb []byte
+		for i := 0; i < len(hist); i++ {
+			if h := hist[(k+i)%len(hist)]; h != "" {
+				sb = append(sb, h+"\n"...)
+			}
+		}
+		t.Logf("engine history (PC and registers before each step, cycle):\n%s", sb)
+	}
+	lo, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 1, Start: 0, End: 0x7FFF})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hi, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 1, Start: 0x8000, End: 0xFFFF})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vr := append(lo, hi...)
+	n := 0
+	for a := 2; a < len(vr); a++ {
+		if vr[a] != m.ram[a] && (a < 0x0100 || a > 0x01FF || a > 0x0100+int(m.cpu.SP)) {
+			if n < 64 {
+				t.Logf("RAM $%04X: VICE %02X engine %02X", a, vr[a], m.ram[a])
+			}
+			n++
+		}
+	}
+	r := b.regs()
+	t.Logf("%d bytes differ (the free stack not counted); engine at cycle %d PC $%04X A %02X X %02X Y %02X SP %02X P %02X; VICE PC $%04X A %02X X %02X Y %02X SP %02X P %02X",
+		n, m.cpu.Cycles, m.cpu.PC, m.cpu.A, m.cpu.X, m.cpu.Y, m.cpu.SP, byte(m.cpu.P), r[3], r[0], r[1], r[2], r[4], r[5])
+	io, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 3, Start: 0xDC00, End: 0xDD0F})
+	if err == nil {
+		t.Logf("VICE CIA1 % x", io[:16])
+		t.Logf("VICE CIA2 % x", io[0x100:0x110])
+	}
+	for i := range m.cia {
+		x := &m.cia[i]
+		t.Logf("engine CIA%d: ta %04X (a cycle ago %04X) tb %04X (%04X) latches %04X %04X cra %02X crb %02X mask %02X data %02X",
+			i+1, x.ta, x.old[0].ta, x.tb, x.old[0].tb, x.latchA, x.latchB, x.cra, x.crb, x.mask, x.data)
+	}
 }

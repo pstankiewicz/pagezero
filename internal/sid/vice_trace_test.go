@@ -400,6 +400,9 @@ events:
 					out = append(out, cur)
 				}
 				hit, have = 0, false
+				if len(out) >= max && os.Getenv("PZ_TRACE_HOLD") != "" {
+					return out, -1 // stopped at the last write, for a look at VICE
+				}
 				if err := c.Resume(ctx); err != nil {
 					t.Fatalf("resume: %v", err)
 				}
@@ -637,10 +640,20 @@ func TestVICEJam(t *testing.T) {
 		cycles = os.Getenv("PZ_TRACE_CYCLES") != ""
 		var b *viceBox
 		var start uint64
-		b, start, got, jam = viceTraceSynced(t, exe, e, len(eng)+envInt("PZ_TRACE_EXTRA", 1000),
+		max := len(eng) + envInt("PZ_TRACE_EXTRA", 1000)
+		if n := envInt("PZ_TRACE_MAX", 0); n > 0 {
+			// PZ_TRACE_MAX=n PZ_TRACE_HOLD=1: VICE stops at its n-th write;
+			// PZ_TRACE_RAMDIFF=1 then compares its RAM with the engine's at
+			// the same cycle.
+			max = n
+		}
+		b, start, got, jam = viceTraceSynced(t, exe, e, max,
 			time.Duration(envInt("PZ_TRACE_SECONDS", 60))*time.Second, cycles)
 		if cycles {
 			eng = engineAbs(eng, start)
+		}
+		if os.Getenv("PZ_TRACE_RAMDIFF") != "" && len(got) > 0 {
+			ramDiff(t, b, e, b.clock())
 		}
 		if n := envInt("PZ_TRACE_CHIS", 0); n > 0 {
 			t.Logf("VICE at %d, CPU history:\n%s", b.clock(), b.history(n))
