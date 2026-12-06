@@ -1,0 +1,37 @@
+# Plan to release 1.0
+
+The owner decided (2026-12-06) that 1.0 ships only after every requirement of
+`docs/spec-pl.md` is implemented. The first audit pass
+(`docs/audit/audit-1.0-pass1.md`, 183 requirements: 119 done, 27 partial,
+30 missing, 6 deviate) lists the gaps. A final audit pass on the release
+branch comes before the release, and the owner reads it before publishing.
+
+## Work packages (one agent and one branch each, at most 3 at a time)
+
+| # | Branch | Content | Status |
+| --- | --- | --- | --- |
+| 0 | f4-sid-vice | SID engine against VICE (synced harness, jams, scan) | in progress |
+| 1 | f5-find-replace | find/replace, find in files | done |
+| 2 | f5-disk-images | d64/d71/d81/t64/tap, disk tab, explorer as folder | done |
+| 3 | f5-git | Git panel, `.gitignore` in templates (new owner requirement) | in progress |
+| 4 | f5-fixes | audit rule violations (uncapped java output, English-only messages, `err.Error()` in UI), `.prg8` icon, TestLinear race factor, flaky TestStepLineLetsTheProgramRun, manual §24/§25 fixes, breakpoints saved in the session, C lexer, debugger UI for stop on BRK/IRQ/NMI, run to raster, step frame, sprite pointer export in the UI, 6502 panel breakpoint on the address | queued |
+| 5 | f5-nav | go to address / BASIC line, Ctrl+T symbols, project-wide definition/references/completion, inlay hints, gutter columns for KickAss/ca65/DASM/C/Prog8 | queued |
+| 6 | f5-editor | built-in C64 font, PETSCII glyphs and typing, asm column alignment, structured BASIC formatter | queued |
+| 7 | f5-vim | Vim mode (spec section "Vim mode") | queued |
+| 8 | f5-vice | hot reload, snapshots (command, key, list in the project), live-preview measurement | queued |
+| 9 | f5-build | exomizer and packers, `.prg` inspector, incremental build with a dependency graph | queued |
+| 10 | f5-tools | table generator, raster bars, scroller/PETSCII converter, calculator, hex editor, `.prg` disassembler, 6502 performance lint | queued |
+| 11 | f5-gfx | FLI/AFLI/IFLI/NUFLI, tiles and maps with CharPad `.ctm`, multiplexer preview, runnable `.prg` export, text screen `.c` export, `.ctm`/`.prg`/`.bin` editors, graphics tabs in a split | queued |
+| 12 | f5-debug | memory heat map and memory as graphics, watch expressions, BASIC variable watchpoint, data marking in the disassembler, C locals | queued |
+| 13 | f5-help | F1 help with examples, BASIC abbreviations and common errors, opcode pitfalls, Polish opcode titles, directives, oscar64 and Prog8 help | queued |
+| 14 | f5-dialects | BASIC 3.5 / 7.0 words via `#dialect` | queued |
+| 15 | f5-machine | machine profile owns I/O registers, graphics modes, BASIC tokens, memory docs | queued |
+| 16 | f5-project | single-file project package (`.pzproj`), portability check, settings dialog, `.sid` drag and drop, 1581 partition writing, REL files | queued |
+| 17 | f5-bench | RAM with a 50-file project, installer size in the bench | queued |
+| 18 | release | integration of all branches, final audit, bench on a quiet machine, release 1.0 | last |
+
+## Owner actions (agents cannot do these)
+
+- Name check (trademarks, domains, GitHub module path).
+- Run the packages once on real Windows and Linux desktops.
+- Decision kept: no CI (Actions minutes used up), no notarization (no Apple Developer ID).
