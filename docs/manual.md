@@ -20,7 +20,7 @@ Contents:
 6. [Settings](#6-settings)
 7. [Languages and tools](#7-languages-and-tools)
 8. [Projects (`pagezero.toml`)](#8-projects-pagezerotoml)
-9. [The window and the editor](#9-the-window-and-the-editor)
+9. [The window and the editor](#9-the-window-and-the-editor) (9.1 [The Git panel](#91-the-git-panel))
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
 11. [Debugger](#11-debugger)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
@@ -370,7 +370,7 @@ prog8c = ""                   # path of the prog8c jar (needs Java), or of a lau
 mospeed_jar = ""              # absolute path of MOSpeed's basicv2.jar (needs Java)
 sidreloc = ""                 # for relocating a tune
 clangd = ""                   # C completion and diagnostics (optional)
-git = ""                      # for the change markers in the gutter
+git = ""                      # the git program of the gutter markers and the Git panel
 default_assembler = ""        # "auto" or an assembler ID, used when a source gives no hint
 default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 
@@ -378,6 +378,9 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 minimap = false
 asm_info = true               # address, cycles and bytes in the gutter of assembler files
 git_markers = true            # added, modified, deleted lines in the gutter
+
+[git]                         # the Git panel (section 9.1)
+pull = "ff-only"              # "ff-only" (default), "rebase" or "merge"
 
 [lsp]                         # clangd for C
 disabled = false
@@ -533,7 +536,7 @@ or TSB image (section 25).
 
 - `tools.sidreloc`: relocates a tune (section 15.5).
 - Trackers in `[trackers.*]` (section 15.6) and their exporters.
-- `tools.git`: `git` for the change markers in the gutter (section 9).
+- `tools.git`: the `git` program of the change markers in the gutter and the Git panel (sections 9 and 9.1); `[git] pull` chooses how a pull joins the upstream.
 
 ## 8. Projects (`pagezero.toml`)
 
@@ -672,12 +675,81 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   address, 6502 cycles (`4`, `4+`) and bytes of assembler lines (section 10),
   a heat bar after profiling (section 12), and git change markers: added,
   modified and deleted lines compared with HEAD, using your `git` program
-  (`View > Show Git Changes in Gutter`). `View > Compare with HEAD` opens a
+  (`View > Show Git Changes in Gutter`). `Git > Compare with HEAD` opens a
   read-only HEAD version in a split to the right.
 - **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
 - **Tools menu:** graphics editors (section 14).
+- **Git menu and panel:** section 9.1.
+
+### 9.1 The Git panel
+
+`Git > Toggle Git Panel` (Ctrl/Cmd+Shift+G) opens a panel under the editor
+with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
+program of `tools.git` (or `git` in PATH) and nothing else: there is no git
+library in PageZero.
+
+**Trusted folders only.** A repository can name programs in its own
+configuration, so the panel runs git only in a folder you trust (section 18).
+In another folder it says so and offers `Trust folder...`. Initialising and
+cloning need no trust, since git reads no configuration of the folder for
+them. Git never runs from a path named in a project file.
+
+**Changes.** The files are grouped as Conflicts, Staged, Changes and
+Untracked. Click the box at the left of a file, or press Space, to stage or
+unstage it; the group button stages or unstages the group, `Git > Stage All
+Changes` everything. Enter shows the diff of the file in a read-only tab, `O`
+opens the file and compares it with HEAD, Delete discards the change of a
+file after a confirmation (an untracked file is deleted; this cannot be
+undone). Type a message at the right and press `Commit`; `Amend` replaces the
+last commit (with an empty message it keeps the old one). The header shows the
+branch, the upstream and how far ahead or behind you are.
+
+**Fetch, Pull, Push.** Pull is `git pull --ff-only` by default: it only moves
+the branch forward and refuses when the histories diverged. Set `[git] pull =
+"rebase"` or `"merge"` in `settings.toml` to join them. Push sends the
+current branch; a branch without an upstream is pushed to `origin` (or the
+only remote) and set to track it. A running network operation shows a
+`Cancel` button and stops by itself after two minutes.
+
+**Branches.** The list shows local branches, then remote ones. Enter or
+`Switch` checks one out (a remote branch gets a tracking local branch);
+`New branch...` asks for a name; `Delete...` asks, and asks again when the
+branch is not merged. Names starting with `-` are refused.
+
+**History** lists the commits of the current branch (100 at a time, `More`
+for the next ones); Enter shows the message and the diff of a commit in a
+tab.
+
+**Merge and rebase in progress.** After a pull with conflicts the panel lists
+the files under Conflicts and shows `merge in progress` or `rebase in
+progress`. Edit the files, stage them (Space), then `Git > Continue Merge or
+Rebase`, or `Abort` (after a confirmation) to go back.
+
+**No repository.** In a folder that is not a repository the panel offers
+`Initialize repository` (it also writes a default `.gitignore` when there is
+none) and `Clone...`: type an address (`https://`, `ssh://`, `git@host:path`,
+`file://` or a local path), choose the folder to clone into, and the clone
+opens as the project. Every new project already has a `.gitignore` with the
+`build/` folder, OS junk and editor temporary files.
+
+**Passwords.** PageZero never asks for or stores a password. Git runs without
+a terminal and with `GIT_TERMINAL_PROMPT=0`, so when it needs a login it
+fails at once with its own message and the panel adds a hint. To make it work:
+
+- HTTPS: install a credential helper, for example Git Credential Manager
+  (included with Git for Windows), `git config --global credential.helper
+  osxkeychain` on a Mac, or `libsecret` / `cache` on Linux; or sign in with
+  the GitHub CLI (`gh auth login`, `gh auth setup-git`). Do one `git fetch`
+  in a terminal once so that the helper stores the login.
+- SSH: use a key without a passphrase, or load it into `ssh-agent` (or the
+  macOS keychain with `ssh-add --apple-use-keychain`) first. Add the host
+  once in a terminal (`ssh -T git@github.com`) so that its host key is known.
+
+Other limits: file names with a backslash, a control character or `.`/`..`
+elements cannot be staged from the panel (on Windows also a colon); the list
+of changes is cut at 5000 files; a diff is cut at 2 MB.
 
 ## 10. The 6502 panel, memory map and gutter
 
@@ -1056,6 +1128,9 @@ project's `.clangd`, and the automatic tracker export. They work freely only in
 a folder you have trusted. Others, such as ACME, 64tass, cc65 builds and
 zpasm, run no project code and need no trust.
 
+The Git panel (section 9.1) also needs a trusted folder: a repository can name
+programs in its own configuration.
+
 `File > Trust Project Folder...` (after a confirmation) adds the folder to
 `[trust] folders` in your settings; a folder is trusted with everything below
 it. `Stop Trusting Project Folder` removes it. A project file can never trust
@@ -1078,6 +1153,7 @@ Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
+| Mod+Shift+G | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -1102,7 +1178,7 @@ Windows treats it as AltGr (Polish letters).
 | Alt+F10 | Focus Menu Bar |
 
 The commands without a key (SID, music, profiler, Ultimate, trust, 6502
-panel, memory map, help panel) are in the menus and the palette.
+panel, memory map, help panel, the other Git commands) are in the menus and the palette.
 
 **Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
 `keymap.toml` (next to `settings.toml`). Choose the JetBrains preset and/or
@@ -1234,6 +1310,8 @@ These items of the design are not implemented in this version:
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
   the window.
 - Other machines than the C64 (C128, VIC-20, Plus/4).
+- In the Git panel: staging single hunks or lines, stash, tags, submodules,
+  and merging a chosen branch (other than through pull).
 - Apple notarization and Windows code signing.
 
 ## 25. What was and was not verified
@@ -1253,6 +1331,10 @@ Honest status of the 1.0 build, taken from `docs/HANDOVER.md` and
   MOSpeed 1.0.7.3, sidreloc 1.0, gt2reloc 2.77, ct2util 2.10, the full HVSC
   collection. The tools' Windows and Linux builds, C++ sources and locals the
   compilers keep in registers were not tested.
+- The **Git panel** was tested with git 2.55 on macOS against temporary
+  repositories and a local bare repository (`file://`), including a server that
+  asks for a login. Real GitHub or ssh logins, credential helpers and Git for
+  Windows were not tried.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
