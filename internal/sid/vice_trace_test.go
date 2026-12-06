@@ -104,6 +104,11 @@ type viceImage struct {
 	irq       uint16 // the interrupt handler of the driver (0: no play routine)
 	irqKERNAL uint16 // the same for the KERNAL's interrupt entry (vector $0314)
 	kernal    []byte // its code
+	// prg, when set (PZ_TRACE_AUTOSTART=1, a tune with a load address), makes
+	// VICE load it as a program and run it, the way a real machine starts an
+	// RSID tune that is a BASIC program with a SYS line; nothing of the driver
+	// is used then. The writes of the reset come first in the trace.
+	prg []byte
 }
 
 // viceImageOf takes the image from a started engine. The driver is the one of
@@ -118,6 +123,9 @@ func viceImageOf(e *Engine) viceImage {
 		panic(err)
 	}
 	img := viceImage{load: t.LoadAddr, data: t.Data, page: page}
+	if os.Getenv("PZ_TRACE_AUTOSTART") != "" && t.Format == FormatRSID && (t.LoadAddr == 0x0801 || t.LoadAddr == 0x0800) {
+		img.prg = append([]byte{byte(t.LoadAddr), byte(t.LoadAddr >> 8)}, t.Data...)
+	}
 	img.driver = append([]byte(nil), e.m.ram[img.page:img.page+0x80]...)
 	if t.PlayAddr != 0 {
 		img.irq = uint16(e.m.ram[0xFFFE]) | uint16(e.m.ram[0xFFFF])<<8
@@ -163,6 +171,51 @@ func viceTrace(t *testing.T, exe string, img viceImage, max int, timeout time.Du
 	return out
 }
 
+// basicEnd is the address after the last line of the BASIC text at the start of
+// a program loaded at load (the two zero bytes of the last link), or $080D.
+func basicEnd(load uint16, data []byte) uint16 {
+	p := int(0x0801) - int(load) // the text starts at $0801 whatever the load address
+	if p < 0 {
+		return 0x080D
+	}
+	for i := 0; i < 64 && p+2 <= len(data); i++ {
+		link := int(data[p]) | int(data[p+1])<<8
+		if link == 0 {
+			return load + uint16(p) + 2
+		}
+		next := link - int(load)
+		if next <= p || next >= len(data) {
+			break
+		}
+		p = next
+	}
+	return 0x080D
+}
+
+// alignStart drops the writes that VICE made before the tune's first one when a
+// program was typed in and run (img.prg): some tunes make 29 more writes than
+// the engine shows, the same number as the clear of the chip by the boot. It
+// does so only when the lists start differently and the shifted one agrees
+// with the engine's first writes.
+func alignStart(eng, got []traceWrite) []traceWrite {
+	const boot, n = 29, 6
+	same := func(g []traceWrite) bool {
+		if len(g) < n || len(eng) < n {
+			return false
+		}
+		for i := 0; i < n; i++ {
+			if g[i].reg != eng[i].reg || g[i].val != eng[i].val {
+				return false
+			}
+		}
+		return true
+	}
+	if !same(got) && len(got) > boot && same(got[boot:]) {
+		return got[boot:]
+	}
+	return got
+}
+
 // viceTraceJam is viceTrace that also reports a jam of VICE's CPU: the address
 // of the jam, or -1.
 func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time.Duration, ntsc bool) ([]traceWrite, int) {
@@ -182,7 +235,7 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 	defer s.Stop()
 	time.Sleep(5 * time.Second) // the boot of the KERNAL
 	c := s.Client()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout+30*time.Second)
 	defer cancel()
 	const ram = 1 // the bank of the RAM: also the RAM under the ROMs and the I/O
 	defer func() {
@@ -216,9 +269,11 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 			t.Fatalf("memory set %04X: %v", addr, err)
 		}
 	}
-	set(img.load, img.data)
-	set(img.page, img.driver)
-	if img.irq != 0 {
+	if len(img.prg) == 0 {
+		set(img.load, img.data)
+		set(img.page, img.driver)
+	}
+	if img.irq != 0 && len(img.prg) == 0 {
 		set(0xFFFE, []byte{byte(img.irq), byte(img.irq >> 8)})
 		set(img.irqKERNAL, img.kernal)
 		set(0x0314, []byte{byte(img.irqKERNAL), byte(img.irqKERNAL >> 8)})
@@ -242,16 +297,36 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 			drained = true
 		}
 	}
-	regs, err := c.RegistersSet(ctx, binmon.MemMain, []binmon.RegisterValue{{ID: 3, Value: img.page}})
-	if err != nil {
-		t.Fatal(err)
+	var regs []binmon.RegisterValue
+	if len(img.prg) > 0 {
+		// The program goes into the RAM and BASIC's pointers to its end
+		// ($2D, $2F, $31) are set, then RUN is typed: what a load does.
+		// (the end of the BASIC text, not of the file: a program that fills the
+		// RAM up to $A000 or above is out of memory for BASIC otherwise)
+		end := basicEnd(img.load, img.prg[2:])
+		set(img.load, img.prg[2:])
+		set(0x2D, []byte{byte(end), byte(end >> 8), byte(end), byte(end >> 8), byte(end), byte(end >> 8)})
+		if err := c.KeyboardFeed(ctx, "RUN\r"); err != nil {
+			t.Fatalf("keyboard: %v", err)
+		}
+		if err := c.Resume(ctx); err != nil {
+			t.Logf("resume: %v", err)
+		}
+	} else {
+		var err error
+		regs, err = c.RegistersSet(ctx, binmon.MemMain, []binmon.RegisterValue{{ID: 3, Value: img.page}})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	if os.Getenv("PZ_TRACE_DEBUG") != "" {
+	if os.Getenv("PZ_TRACE_DEBUG") != "" && len(img.prg) == 0 {
 		b, _ := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: img.page, End: img.page + 15})
 		t.Logf("registers after set %v; memory at the driver % x; driver % x", regs, b, img.driver[:16])
 	}
-	if err := c.Resume(ctx); err != nil {
-		t.Logf("resume: %v", err)
+	if len(img.prg) == 0 {
+		if err := c.Resume(ctx); err != nil {
+			t.Logf("resume: %v", err)
+		}
 	}
 	var out []traceWrite
 	var hit uint32
@@ -495,6 +570,9 @@ func TestVICEJam(t *testing.T) {
 	}
 	img := viceImageOf(e)
 	got, jam := viceTraceJam(t, exe, img, len(eng)+1000, 60*time.Second, e.timing.Name == "NTSC")
+	if len(img.prg) > 0 {
+		got = alignStart(eng, got)
+	}
 	t.Logf("VICE: %d writes, jam at %d (-1: none)", len(got), jam)
 	if os.Getenv("PZ_TRACE_LIST") != "" { // PZ_TRACE_LIST=first,count
 		var from, n int
