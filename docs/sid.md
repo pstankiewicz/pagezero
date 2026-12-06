@@ -37,7 +37,12 @@ or negative.
   voice (the technique of libsidplayfp) and re-writes the control register when
   the mute changes;
 - `pz_sid_clock(cycles, buf, cap)`: runs the chip and writes the samples; it
-  refuses (returns -1) when `cap` may be too small for the cycles;
+  refuses (returns -1) when `cap` may be too small for the cycles. The bound
+  (`pz_sid_max_samples`) is the exact ratio plus 1 % and 8 samples: the
+  resamplers step by a period truncated to 1/1024 cycle and give a little more
+  (10184 samples for 216892 NTSC cycles at 48 kHz, 10180 by the ratio; the
+  earlier bound of the ratio plus 2 let reSIDfp write past the buffer on such a
+  long call, `TestClockSampleBound`);
 - `pz_sid_clock_digital(cycles)`: runs only the oscillators and the envelope
   generators (reSIDfp's `clockDigital`), without the filter, the output or the
   sampling;
@@ -189,7 +194,13 @@ x64sc (PAL and NTSC agree):
   in a loop closed by a branch needs this: without it 67 of 180 probes with
   branches differed from VICE (the interrupt came one instruction early), now
   none does. The skip of the wait loop wakes one cycle earlier for this reason
-  (`nextIRQ`).
+  (`nextIRQ`). When the VIC holds the bus in the branch's third cycle (a
+  badline or sprite DMA), the poll is still before that cycle, so before the
+  stall: `m6502.CPU.BranchPoll` is its cycle and `pollEarly` is the distance
+  to the end of the branch (1 plus the stall). Cliffhanger_BASIC needed this:
+  CIA 1's interrupt came during a 9-cycle stall of a `BEQ`, VICE took it after
+  the next instruction, the model at once (writes 292 and 293 came 6 and 1
+  cycles early); now all 445 writes agree in cycle.
 
 `TestVICECrossNMI` and `TestVICECrossIRQ` (`nmi_probe_test.go`,
 `PAGEZERO_VICE_TESTS=1`) build 765 probe programs each (latch, start and mask
@@ -1024,8 +1035,13 @@ the check on a copy of the collection (both skip without the variable).
   its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with
   VICE for 31 writes, including the sprite set-up; write 32 is a frequency that
   the BASIC program computes from `PEEK(54299)` (`$D41B`, the output of voice
-  3), which the harness's stand-in chip does not give as reSID does, so the
-  rest cannot be compared. The NTSC sprite timing rests on `TestVICEColorRAM`
-  (8 sprites with DMA, the CIA timer at every sample, 0 of 1792 differ).
+  3), which the harness's stand-in chip did not give as reSID does. With
+  `PZ_TRACE_REALCHIP=1` the harness reads OSC3 and ENV3 from reSIDfp, VICE runs
+  its reSID (see `TestVICEOSC3`) and the chip settles to VICE's cycles since
+  its reset: all 445 writes of 600 frames agree in value and in cycle (after
+  the fix of the branch poll in a stall, see the interrupt poll above). The
+  NTSC sprite timing rests on
+  `TestVICEColorRAM` (8 sprites with DMA, the CIA timer at every sample, 0 of
+  1792 differ).
 - The harness starts VICE with `-raminitrandomchance 0` for the unsynced (PSID)
   start too, so its power-on RAM is the model's.

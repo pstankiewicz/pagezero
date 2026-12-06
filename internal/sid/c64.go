@@ -423,10 +423,13 @@ func (m *c64) updateLines() {
 
 // pollEarly is 1 after a taken branch that stayed in its page, whose interrupt
 // poll comes a cycle before the end of the instruction (see
-// m6502.CPU.BranchEarly), and 0 after any other instruction.
+// m6502.CPU.BranchEarly), and 0 after any other instruction. When the VIC
+// held the bus in the branch's third cycle, the poll was before the stall
+// (Cliffhanger_BASIC: VICE took the CIA's interrupt that came during such a
+// stall only after the next instruction).
 func (m *c64) pollEarly() uint64 {
 	if m.cpu.BranchEarly {
-		return 1
+		return m.cpu.Cycles - m.cpu.BranchPoll
 	}
 	return 0
 }

@@ -28,3 +28,33 @@ func TestBranchEarly(t *testing.T) {
 		}
 	}
 }
+
+// stallBus holds the CPU for n cycles at its read in cycle at, as the VIC
+// does with BA.
+type stallBus struct {
+	testBus
+	at, n uint64
+}
+
+func (b *stallBus) Read(a uint16) byte {
+	if b.cpu.Cycles == b.at {
+		b.cpu.Cycles += b.n
+	}
+	return b.mem[a]
+}
+
+// The poll of a taken branch that stays in its page comes before its third
+// cycle, so before a stall in that cycle: BranchPoll is the cycle before it.
+func TestBranchPollBeforeStall(t *testing.T) {
+	for _, n := range []uint64{0, 9} {
+		b := &stallBus{at: 3, n: n}
+		c := New(b)
+		b.cpu = c
+		copy(b.mem[0x0200:], []byte{0xD0, 0x00}) // BNE *+2, taken
+		c.PC, c.P = 0x0200, flagU
+		c.Step()
+		if !c.BranchEarly || c.BranchPoll != 2 || c.Cycles != 3+n {
+			t.Errorf("stall %d: BranchEarly %v, poll at %d, end %d; want true, 2, %d", n, c.BranchEarly, c.BranchPoll, c.Cycles, 3+n)
+		}
+	}
+}

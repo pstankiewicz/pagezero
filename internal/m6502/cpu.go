@@ -211,6 +211,10 @@ type CPU struct {
 	// cycle is taken only after the next instruction. A host that models the
 	// poll reads it at the instruction boundary.
 	BranchEarly bool
+	// BranchPoll is the cycle of that poll (before the branch's third cycle,
+	// so before a stall of the bus in it: an interrupt that comes during
+	// the stall is taken only after the next instruction).
+	BranchPoll uint64
 
 	// Jammed is set when a JAM opcode was executed; the CPU does nothing
 	// more (Step returns 0 cycles) until Reset.
@@ -533,12 +537,14 @@ func (c *CPU) branch(op operation) {
 	if !take {
 		return
 	}
+	poll := c.Cycles
 	c.rd(c.PC)
 	target := uint16(int32(c.PC) + int32(off))
 	if target&0xFF00 != c.PC&0xFF00 {
 		c.rd(c.PC&0xFF00 | target&0x00FF)
 	} else {
 		c.BranchEarly = true
+		c.BranchPoll = poll
 	}
 	c.PC = target
 }
