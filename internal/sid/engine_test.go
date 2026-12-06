@@ -211,7 +211,8 @@ func TestOwnRasterInterrupt(t *testing.T) {
 		sei(),
 		lda(0x7F), sta(0xDC0D), // CIA 1 interrupts off
 		lda(100), sta(0xD012),
-		lda(0x01), sta(0xD01A),
+		// The compare of line 0 at the start set the flag: acknowledged.
+		lda(0x01), sta(0xD019), sta(0xD01A),
 		setVector(0x0314, handler),
 		cli(), rts(),
 	)
@@ -224,7 +225,7 @@ func TestOwnRasterInterrupt(t *testing.T) {
 	runFrames(t, e, 10)
 	w := (*chips)[0].writesTo(0)
 	if len(w) != 10 {
-		t.Fatalf("%d raster interrupts in 10 frames, want 10", len(w))
+		t.Fatalf("%d raster interrupts in 10 frames, want 10: %v", len(w), w)
 	}
 	for i, x := range w {
 		line := uint64(100 * 63)

@@ -660,7 +660,13 @@ func (e *Engine) skipIdle(end uint64) bool {
 	if t <= now {
 		t = now + 1
 	}
-	cpu.Cycles = t
+	// The skipped passes poll the I flag as it is: a CLI right before the
+	// loop takes effect for the poll after its first pass, not at once.
+	if t >= now+3 {
+		cpu.Idle(t)
+	} else {
+		cpu.Cycles = t
+	}
 	return true
 }
 

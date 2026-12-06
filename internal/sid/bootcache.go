@@ -33,6 +33,7 @@ type bootSnap struct {
 	ram          [0x10000]byte
 	colorRAM     [0x400]byte
 	ddr, port    byte
+	pp           portState
 	cia          [2]cia
 	last         [2]uint64
 	vic          [0x40]byte
@@ -103,7 +104,7 @@ func (e *Engine) bootKey() bootKey {
 func (e *Engine) takeBoot() *bootSnap {
 	m := e.m
 	s := &bootSnap{
-		ram: m.ram, colorRAM: m.colorRAM, ddr: m.ddr, port: m.port,
+		ram: m.ram, colorRAM: m.colorRAM, ddr: m.ddr, port: m.port, pp: m.pp,
 		cia: m.cia, last: m.last, vic: m.vic, vicFlags: m.vicFlags, vicLast: m.vicLast, vicAt: m.vicAt,
 		vs: m.vs, changes: m.changes, ios: m.ios, cpu: *m.cpu,
 	}
@@ -117,7 +118,7 @@ func (e *Engine) takeBoot() *bootSnap {
 // restoreBoot puts the machine back to a snapshot. The chips must be reset.
 func (e *Engine) restoreBoot(s *bootSnap) {
 	m := e.m
-	m.ram, m.colorRAM, m.ddr, m.port = s.ram, s.colorRAM, s.ddr, s.port
+	m.ram, m.colorRAM, m.ddr, m.port, m.pp = s.ram, s.colorRAM, s.ddr, s.port, s.pp
 	m.cia, m.last = s.cia, s.last
 	m.vic, m.vicFlags, m.vicLast, m.vicAt = s.vic, s.vicFlags, s.vicLast, s.vicAt
 	m.vs = s.vs

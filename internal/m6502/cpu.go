@@ -234,6 +234,16 @@ func (c *CPU) Reset() {
 	c.PC = uint16(c.Bus.Read(VectorReset)) | uint16(c.Bus.Read(VectorReset+1))<<8
 }
 
+// Idle moves the cycle counter to t, as if the CPU had run instructions up to
+// it that change no register and touch nothing (a host's JMP to itself): the
+// interrupt poll after them sees the I flag as it is now, and the last
+// instruction was no branch.
+func (c *CPU) Idle(t uint64) {
+	c.Cycles = t
+	c.pollI = c.flag(FlagI)
+	c.BranchEarly = false
+}
+
 // TriggerNMI records a falling edge of the NMI line; the CPU takes it at the
 // next instruction boundary.
 func (c *CPU) TriggerNMI() { c.nmi = true }

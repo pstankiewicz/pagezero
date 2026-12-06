@@ -637,7 +637,7 @@ func TestVICEJam(t *testing.T) {
 	var got []traceWrite
 	var jam int
 	cycles := false
-	if e.m.hasROM && os.Getenv("PZ_TRACE_UNSYNCED") == "" {
+	if os.Getenv("PZ_TRACE_UNSYNCED") == "" && (e.m.hasROM || !e.tune.MUS) {
 		// The deterministic start (vice_sync_test.go): VICE starts the tune at
 		// the engine's cycle, on the same machine.
 		cycles = os.Getenv("PZ_TRACE_CYCLES") != ""
@@ -650,8 +650,13 @@ func TestVICEJam(t *testing.T) {
 			// the same cycle.
 			max = n
 		}
-		b, start, got, jam = viceTraceSynced(t, exe, e, max,
-			time.Duration(envInt("PZ_TRACE_SECONDS", 60))*time.Second, cycles)
+		if e.m.hasROM {
+			b, start, got, jam = viceTraceSynced(t, exe, e, max,
+				time.Duration(envInt("PZ_TRACE_SECONDS", 60))*time.Second, cycles)
+		} else {
+			b, start, got, jam = viceTracePSIDSynced(t, exe, e, max,
+				time.Duration(envInt("PZ_TRACE_SECONDS", 60))*time.Second, cycles)
+		}
 		if cycles {
 			eng = engineAbs(eng, start)
 		}

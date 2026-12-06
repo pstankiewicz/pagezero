@@ -121,10 +121,12 @@ func TestChipIsDeterministic(t *testing.T) {
 // toolchain (llvm-mingw) has not been compared; a mismatch there is logged.
 // The engine hash changed when RAM started with the VICE power-on pattern: the
 // test tune now clears its counter in init, which moves its play routine. The
-// new value was produced on macOS arm64 only.
+// new value was produced on macOS arm64 only. It changed again when the
+// raster interrupt of line 0 moved a cycle later and the driver's idle loop
+// polled the I flag as a running loop does (macOS arm64 only).
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "0188b272b5f2268710121fbdccfda053de36bd8bbc0a67b66013d6d38821b8a7"
+	goldenEngineHash = "b062c52641dca1e992569bc24e57e93fd625949d41455d9a947a652f20c85ea8"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {

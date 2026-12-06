@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -376,7 +377,7 @@ func viceTraceSynced(t *testing.T, exe string, e *Engine, max int, timeout time.
 		// PZ_TRACE_STEPS=n: then n single steps, each compared with the
 		// engine's next instruction boundary.
 		if n := envInt("PZ_TRACE_STEPS", 0); n > 0 {
-			stepCompare(t, b, e, cycle, n)
+			stepCompare(t, b, e, cycle, n, 0)
 		}
 		return b, sp.cycle, nil, -1
 	}
@@ -588,7 +589,7 @@ func ramDiff(t *testing.T, b *viceBox, e *Engine, cycle uint64) {
 // stepCompare steps VICE (stopped at the engine's boundary at cycle) n
 // instructions and the engine with it, and logs the first place where the
 // address, the cycle or a register differs.
-func stepCompare(t *testing.T, b *viceBox, e *Engine, cycle uint64, n int) {
+func stepCompare(t *testing.T, b *viceBox, e *Engine, cycle uint64, n int, off uint64) {
 	t.Helper()
 	factory, _ := fakeFactory()
 	e2, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
@@ -613,8 +614,15 @@ func stepCompare(t *testing.T, b *viceBox, e *Engine, cycle uint64, n int) {
 		m.sync()
 		m.cpu.Step()
 		m.sync()
+		if m.cpu.NMIPending() || m.cpu.IRQ && m.cpu.P&m6502.FlagI == 0 {
+			// VICE's step takes the interrupt sequence with the instruction
+			// before it; the engine's is a step of its own. (The I flag here
+			// is the one the next poll uses, except after CLI, SEI or PLP.)
+			m.cpu.Step()
+			m.sync()
+		}
 		r := b.regs()
-		clk := b.clock()
+		clk := b.clock() - off
 		c := m.cpu
 		got := fmt.Sprintf("PC %04X A %02X X %02X Y %02X SP %02X P %02X cycle %d", r[3], r[0], r[1], r[2], r[4], byte(r[5])&0xCF, clk)
 		want := fmt.Sprintf("PC %04X A %02X X %02X Y %02X SP %02X P %02X cycle %d", c.PC, c.A, c.X, c.Y, c.SP, byte(c.P)&0xCF, c.Cycles)
@@ -709,4 +717,170 @@ func TestSkipAgreesWithStepping(t *testing.T) {
 		}
 	}
 	t.Logf("%d instructions agree", n)
+}
+
+// viceTracePSIDSynced starts a tune that runs on the stub KERNAL (a PSID tune)
+// in VICE on the engine's machine, at a frame boundary. VICE runs with the
+// engine's stub as its KERNAL image and the engine's RAM at $A000-$BFFF as its
+// BASIC image (the engine has no BASIC for such a tune; the monitor cannot
+// write a ROM), both written to temporary files; the reset vector of VICE's
+// copy goes to LDX #$FF, SEI at $FCE2 as in the real KERNAL, so the reset
+// stops at $FCE5 at cycle 10. VICE then runs a sled of NOPs to the end of its
+// first frame (the VIC and the CIAs are as at power-on, so the sled takes the
+// same cycles every time), and gets the engine's start: the RAM, the colour
+// RAM, the port, the VIC and CIA registers, and the CPU's registers. The
+// engine's cycle c is VICE's cycle frame+c. It returns that offset, the
+// writes and a jam of VICE (-1: none).
+// psidStartLag is how much later a timer started through the monitor counts
+// than the engine's (TestVICEPSIDSyncedStart).
+const psidStartLag = 1
+
+func viceTracePSIDSynced(t *testing.T, exe string, e *Engine, max int, timeout time.Duration, cycles bool) (*viceBox, uint64, []traceWrite, int) {
+	t.Helper()
+	factory, _ := fakeFactory()
+	e3, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e3.Close()
+	if err := e3.Start(e.song); err != nil {
+		t.Fatal(err)
+	}
+	m := e3.m
+	if m.cpu.Cycles != 0 {
+		t.Fatalf("the engine starts at cycle %d, not 0", m.cpu.Cycles)
+	}
+	dir := t.TempDir()
+	kernal := m.kernal
+	copy(kernal[0xFCE2-0xE000:], []byte{0xA2, 0xFF, 0x78, 0x4C, 0xE5, 0xFC}) // LDX #$FF SEI JMP *
+	kernal[0x1FFC], kernal[0x1FFD] = 0xE2, 0xFC
+	kpath, bpath := filepath.Join(dir, "kernal.bin"), filepath.Join(dir, "basic.bin")
+	if err := os.WriteFile(kpath, kernal[:], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bpath, m.ram[0xA000:0xC000], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := launchBox(t, exe, e.timing.Name == "NTSC", "-kernal", kpath, "-basic", bpath)
+	b.reset()
+	const ram, io = 1, 3
+	at := b.clock()
+	frame := m.frameCyc
+	// The sled: NOPs (2 cycles) and one LDA zp (3) when the count is odd,
+	// then JMP * at the boundary that begins the second frame.
+	left := frame - at
+	var sled []byte
+	if left%2 == 1 {
+		sled = append(sled, 0xA5, 0x00)
+		left -= 3
+	}
+	for ; left > 0; left -= 2 {
+		sled = append(sled, 0xEA)
+	}
+	const sledAt = 0x1000
+	end := uint16(sledAt + len(sled))
+	sled = append(sled, 0x4C, byte(end), byte(end>>8))
+	for i := 0; i < len(sled); i += 0x4000 {
+		if err := b.c.MemorySet(b.ctx, binmon.MemMain, ram, uint16(sledAt+i), sled[i:min(i+0x4000, len(sled))], false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cp := b.exec(end)
+	if _, err := b.c.RegistersSet(b.ctx, binmon.MemMain, []binmon.RegisterValue{{ID: 3, Value: sledAt}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.c.Resume(b.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.waitAt(end, 60*time.Second); !ok {
+		t.Fatal("VICE did not reach the end of the sled")
+	}
+	b.c.CheckpointDelete(b.ctx, cp)
+	if clk := b.clock(); clk != frame {
+		t.Fatalf("the sled ended at cycle %d, want %d", clk, frame)
+	}
+	set := func(bank, addr uint16, data []byte, side bool) {
+		t.Helper()
+		for i := 0; i < len(data); i += 0x4000 {
+			if err := b.c.MemorySet(b.ctx, binmon.MemMain, bank, addr+uint16(i), data[i:min(i+0x4000, len(data))], side); err != nil {
+				t.Fatalf("memory set %d:%04X: %v", bank, int(addr)+i, err)
+			}
+		}
+	}
+	set(ram, 2, m.ram[2:], false)
+	set(io, 0xD800, m.colorRAM[:], true)
+	set(0, 0, []byte{m.ddr, m.port}, true)
+	// The VIC: its registers, then the flags acknowledged.
+	set(io, 0xD000, m.vic[:0x2F], true)
+	set(io, 0xD019, []byte{0x0F}, true)
+	// The CIAs: stopped, interrupts off and acknowledged, the latches written
+	// (the write of a high byte loads a stopped timer: at the start the
+	// engine's counters hold their latches), then the ports, the mask and the
+	// control registers as the engine has them.
+	for i, base := range []uint16{0xDC00, 0xDD00} {
+		c := &m.cia[i]
+		if c.ta != c.latchA || c.tb != c.latchB {
+			t.Fatalf("CIA %d: the counters are not their latches at the start", i+1)
+		}
+		set(io, base+0x0E, []byte{0, 0}, true)
+		set(io, base+0x0D, []byte{0x7F}, true)
+		if _, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: io, Start: base + 0x0D, End: base + 0x0D, SideEffects: true}); err != nil {
+			t.Fatal(err)
+		}
+		// A timer started through the monitor counts from a later cycle than
+		// the engine's, which counts from cycle 1: its counter starts lower by
+		// psidStartLag, and the latch is written again once it runs.
+		ta, tb := c.latchA, c.latchB
+		if c.cra&1 != 0 {
+			ta -= psidStartLag
+		}
+		if c.crb&1 != 0 && c.crb&0x60 == 0 {
+			tb -= psidStartLag
+		}
+		set(io, base+4, []byte{byte(ta), byte(ta >> 8), byte(tb), byte(tb >> 8)}, true)
+		set(io, base, []byte{c.pra, c.prb, c.ddra, c.ddrb}, true)
+		if c.mask != 0 {
+			set(io, base+0x0D, []byte{0x80 | c.mask}, true)
+		}
+		set(io, base+0x0E, []byte{c.cra, c.crb}, true)
+		set(io, base+4, []byte{byte(c.latchA), byte(c.latchA >> 8), byte(c.latchB), byte(c.latchB >> 8)}, true)
+	}
+	if _, err := b.c.RegistersSet(b.ctx, binmon.MemMain, []binmon.RegisterValue{
+		{ID: 0, Value: uint16(m.cpu.A)}, {ID: 1, Value: uint16(m.cpu.X)}, {ID: 2, Value: uint16(m.cpu.Y)},
+		{ID: 4, Value: uint16(m.cpu.SP)}, {ID: 5, Value: uint16(m.cpu.P)}, {ID: 3, Value: m.cpu.PC},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("VICE synced for a stub start at cycle %d: PC $%04X", frame, m.cpu.PC)
+	if os.Getenv("PZ_TRACE_DEBUG") != "" {
+		for _, base := range []uint16{0xDC00, 0xDD00} {
+			d, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: io, Start: base, End: base + 0x0F})
+			t.Logf("VICE CIA at $%04X: % x (%v)", base, d, err)
+		}
+		d, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: io, Start: 0xD000, End: 0xD02F})
+		t.Logf("VICE VIC: % x (%v)", d, err)
+		for _, bk := range []uint16{0, ram, 2} {
+			d, err = b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: bk, Start: 0xFFF8, End: 0xFFFF})
+			t.Logf("VICE bank %d $FFF8: % x (%v); engine kernal % x ram % x", bk, d, err, m.kernal[0x1FF8:], m.ram[0xFFF8:])
+		}
+	}
+	pokeVICE(t, b.c, b.ctx)
+	if at := uint64(envInt("PZ_TRACE_AT", 0)); at > 0 {
+		pc, cycle := engineAt(t, e, at)
+		b.runTo(pc, cycle+frame, frame, m.cyclesLine)
+		if n := envInt("PZ_TRACE_STEPS", 0); n > 0 {
+			stepCompare(t, b, e, cycle, n, frame)
+		}
+		return b, frame, nil, -1
+	}
+	bySlot := sidCheckpoints(t, b.c, b.ctx)
+	if err := b.c.Resume(b.ctx); err != nil {
+		t.Fatal(err)
+	}
+	var clk func() uint64
+	if cycles {
+		clk = b.clock
+	}
+	out, jam := collectWrites(t, b.c, b.ctx, bySlot, max, timeout, clk)
+	return b, frame, out, jam
 }

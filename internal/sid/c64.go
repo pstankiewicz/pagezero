@@ -108,8 +108,9 @@ type c64 struct {
 	// nibble of colour RAM reads depends on it (colorbus.go).
 	chargen [0x1000]byte
 
-	// Processor port at $00/$01.
+	// Processor port at $00/$01 (port.go).
 	ddr, port byte
+	pp        portState
 
 	cia  [2]cia
 	last [2]uint64 // cycle each CIA has been advanced to
@@ -172,7 +173,7 @@ var powerOnRAM = func() (r [0x10000]byte) {
 func (m *c64) reset() {
 	m.ram = powerOnRAM
 	m.colorRAM = [0x400]byte{}
-	m.ddr, m.port = 0x2F, 0x37
+	m.resetPort()
 	m.cia[0].reset()
 	m.cia[1].reset()
 	m.cia[0].t, m.cia[1].t = m.cpu.Cycles, m.cpu.Cycles
@@ -281,7 +282,7 @@ func (m *c64) Read(addr uint16) byte {
 	case addr == 0:
 		return m.ddr
 	case addr == 1:
-		return m.port&m.ddr | ^m.ddr
+		return m.readPortData()
 	case addr < 0xA000:
 		return m.ram[addr]
 	case addr < 0xC000:
@@ -316,11 +317,11 @@ func (m *c64) Write(addr uint16, v byte) {
 	switch {
 	case addr == 0:
 		m.changes++
-		m.ddr = v
+		m.writeDDR(v)
 		m.ram[0] = v
 	case addr == 1:
 		m.changes++
-		m.port = v
+		m.writePortData(v)
 		m.ram[1] = v
 	case addr >= 0xD000 && addr < 0xE000 && m.ioVisible():
 		m.ios++
@@ -475,11 +476,16 @@ func (m *c64) rasterCompare() int {
 }
 
 // nextRasterCycle returns the first cycle after t at which the raster
-// reaches the compare line.
+// reaches the compare line. The compare of line 0 comes a cycle later than
+// that of the others, when the counter shows 0 (see rasterReg; x64sc,
+// TestVICERasterIRQCycle).
 func (m *c64) nextRasterCycle(t uint64) uint64 {
 	line := uint64(m.rasterCompare())
 	frameStart := t - t%m.frameCyc
 	c := frameStart + line*m.cyclesLine
+	if line == 0 {
+		c++
+	}
 	for c <= t {
 		c += m.frameCyc
 	}
