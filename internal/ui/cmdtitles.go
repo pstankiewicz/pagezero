@@ -42,6 +42,28 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_paste")
 	case ide.CmdEditSelectAll:
 		return s.tr.T("cmd_edit_selectAll")
+	case ide.CmdEditFind:
+		return s.tr.T("cmd_edit_find")
+	case ide.CmdEditReplace:
+		return s.tr.T("cmd_edit_replace")
+	case ide.CmdEditFindNext:
+		return s.tr.T("cmd_edit_findNext")
+	case ide.CmdEditFindPrev:
+		return s.tr.T("cmd_edit_findPrev")
+	case ide.CmdEditFindSelectAll:
+		return s.tr.T("cmd_edit_findSelectAll")
+	case ide.CmdEditFindCase:
+		return s.tr.T("cmd_edit_findCase")
+	case ide.CmdEditFindWord:
+		return s.tr.T("cmd_edit_findWord")
+	case ide.CmdEditFindRegex:
+		return s.tr.T("cmd_edit_findRegex")
+	case ide.CmdEditFindInSelection:
+		return s.tr.T("cmd_edit_findInSelection")
+	case ide.CmdEditFindInFiles:
+		return s.tr.T("cmd_edit_findInFiles")
+	case ide.CmdEditReplaceInFiles:
+		return s.tr.T("cmd_edit_replaceInFiles")
 	case ide.CmdEditAddNextOccurrence:
 		return s.tr.T("cmd_edit_addNextOccurrence")
 	case ide.CmdEditSelectAllOccurrences:

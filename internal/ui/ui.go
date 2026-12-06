@@ -175,6 +175,7 @@ type state struct {
 	exp     projectTree
 	menu    menuState
 	pal     palette
+	fb      findBar
 	modal   *modalState
 	np      newProject
 	dlg     dialogs
@@ -278,6 +279,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerMusicCommands()
 	s.registerSIDCommands()
 	s.registerShellCommands()
+	s.registerFindCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -529,6 +531,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.refreshMarks()
 	s.previewSync()
 
+	s.findFrame()
 	s.gutterFrame()
 	s.gitFrame()
 	s.layoutShell(gtx)

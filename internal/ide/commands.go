@@ -122,6 +122,20 @@ const (
 	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
 	CmdEditCollapseCarets       Command = "edit.collapseCarets"
 
+	// Find and replace. The find bar works on the shown editor; the two "in
+	// files" commands search the project folder.
+	CmdEditFind            Command = "edit.find"
+	CmdEditReplace         Command = "edit.replace"
+	CmdEditFindNext        Command = "edit.findNext"
+	CmdEditFindPrev        Command = "edit.findPrev"
+	CmdEditFindSelectAll   Command = "edit.findSelectAll"
+	CmdEditFindCase        Command = "edit.findCase"
+	CmdEditFindWord        Command = "edit.findWord"
+	CmdEditFindRegex       Command = "edit.findRegex"
+	CmdEditFindInSelection Command = "edit.findInSelection"
+	CmdEditFindInFiles     Command = "edit.findInFiles"
+	CmdEditReplaceInFiles  Command = "edit.replaceInFiles"
+
 	// The View menu.
 	CmdViewExplorer   Command = "view.explorer"
 	CmdViewPalette    Command = "view.palette"
@@ -179,6 +193,8 @@ const (
 var AllCommands = []Command{
 	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
+	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
+	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,

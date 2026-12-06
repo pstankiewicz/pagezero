@@ -161,6 +161,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 					s.closePalette()
 				case s.menu.active():
 					s.closeMenus()
+				case s.fb.open:
+					s.closeFind()
 				}
 			}
 		}
