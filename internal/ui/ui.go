@@ -26,6 +26,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/addrref"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
@@ -172,22 +173,24 @@ type state struct {
 	gfx gfxState
 
 	// The window shell.
-	cfg     *ide.UserConfig
-	keymap  *ide.Keymap
-	sess    *ide.SavedSession
-	grid    grid
-	exp     projectTree
-	menu    menuState
-	pal     palette
-	sym     symState
-	refJob  *refJob
-	fb      findBar
-	modal   *modalState
-	np      newProject
-	dlg     dialogs
-	version string
-	wcache  map[textKey]int
-	mainOrg image.Point // window position of the editor area
+	cfg    *ide.UserConfig
+	keymap *ide.Keymap
+	sess   *ide.SavedSession
+	grid   grid
+	exp    projectTree
+	menu   menuState
+	pal    palette
+	sym    symState
+	refJob *refJob
+	// infoOverride replaces the build's address map in tests.
+	infoOverride *debuginfo.Info
+	fb           findBar
+	modal        *modalState
+	np           newProject
+	dlg          dialogs
+	version      string
+	wcache       map[textKey]int
+	mainOrg      image.Point // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()

@@ -25,6 +25,15 @@ type inlayKey struct {
 	info *debuginfo.Info
 }
 
+// buildInfo is the address map of the last build (or of the debug session).
+// A test may set infoOverride to stand in for it.
+func (s *state) buildInfo() *debuginfo.Info {
+	if s.infoOverride != nil {
+		return s.infoOverride
+	}
+	return s.ctl.DebugInfo()
+}
+
 // setInlay shows or hides the hints; save writes the choice to the settings
 // file.
 func (s *state) setInlay(on, save bool) {
@@ -59,7 +68,7 @@ func (s *state) symbolValue(name string) (int64, bool) {
 	if sym, ok := s.gut.Latest().Symbol(name); ok {
 		return sym.Value, true
 	}
-	if info := s.ctl.DebugInfo(); info != nil {
+	if info := s.buildInfo(); info != nil {
 		if sym, ok := info.Lookup(name); ok {
 			return int64(sym.Addr), true
 		}
@@ -81,7 +90,7 @@ func (s *state) lineCell(od *openDoc, line int) (addr, bytes int, ok bool) {
 	if od.doc.Buf.Modified() {
 		return 0, 0, false
 	}
-	return infoCell(s.ctl.DebugInfo(), rel, line)
+	return infoCell(s.buildInfo(), rel, line)
 }
 
 // infoCell reads the address and size of a 0-based line from an address map.
@@ -104,7 +113,7 @@ func infoCell(info *debuginfo.Info, rel string, line int) (addr, bytes int, ok b
 // inlayFor returns the hint function of a document's view.
 func (s *state) inlayFor(od *openDoc) func(line int) string {
 	return func(line int) string {
-		key := inlayKey{ver: od.doc.Buf.Version(), snap: s.gut.Latest(), info: s.ctl.DebugInfo()}
+		key := inlayKey{ver: od.doc.Buf.Version(), snap: s.gut.Latest(), info: s.buildInfo()}
 		if od.inlayCache == nil || od.inlayKey != key || len(od.inlayCache) > 4096 {
 			od.inlayKey, od.inlayCache = key, map[int]string{}
 		}

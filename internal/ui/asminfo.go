@@ -4,6 +4,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/gutter"
 	"pagezero/internal/settings"
+	"pagezero/internal/symidx"
 )
 
 // The assembler info columns of the gutter (address, cycles, bytes).
@@ -24,18 +25,61 @@ func (s *state) infoEligible(od *openDoc) bool {
 	return s.asmInfo && isAsm(od) && s.relPath(od) != ""
 }
 
+// isHighLevel reports whether a document is C or Prog8 source: its gutter
+// shows the address and size of each line from the address map of the last
+// build (there are no cycles to read from the text).
+func isHighLevel(od *openDoc) bool {
+	if od == nil {
+		return false
+	}
+	switch symidx.LangOf(od.doc.Path) {
+	case symidx.LangC, symidx.LangProg8:
+		return true
+	}
+	return od.doc.Lang.ID == "prog8"
+}
+
+// infoColumns reports whether the view of a document has the info columns:
+// assembler files (zpasm assembles them live, the other assemblers give their
+// addresses after a build) and C and Prog8 files after a build.
+func (s *state) infoColumns(od *openDoc) bool {
+	return s.asmInfo && (isAsm(od) || isHighLevel(od)) && s.relPath(od) != ""
+}
+
 // infoFor returns the view's Info function of a document.
 func (s *state) infoFor(od *openDoc) func(line int) view.InfoCell {
 	return func(line int) view.InfoCell {
 		rel := s.relPath(od)
+		if isHighLevel(od) {
+			return s.buildCell(od, rel, line, view.InfoCell{})
+		}
 		sn := s.gut.Latest()
 		c := sn.Cell(rel, line)
 		if !c.OK && !sn.Has(rel) {
-			// Not assembled by zpasm (ca65, KickAssembler, DASM): cycles from the text.
-			return s.cyclesCell(od, line)
+			// Not assembled by zpasm (ca65, KickAssembler, DASM): the cycles
+			// from the text, the address from the last build.
+			return s.buildCell(od, rel, line, s.cyclesCell(od, line))
 		}
 		return view.InfoCell{OK: c.OK, Addr: c.Addr, Bytes: c.Bytes, Cycles: c.Cycles, Plus: c.Plus}
 	}
+}
+
+// buildCell adds the address and size the last build gave a line to the cell
+// read from the text (base). The map belongs to the file as it was built: a
+// buffer that was edited since shows no address, as the lines may have moved.
+func (s *state) buildCell(od *openDoc, rel string, line int, base view.InfoCell) view.InfoCell {
+	if od.doc.Buf.Modified() {
+		return base
+	}
+	addr, n, ok := infoCell(s.buildInfo(), rel, line)
+	if !ok {
+		return base
+	}
+	base.OK, base.NoAddr, base.Addr = true, false, addr
+	if n > 0 {
+		base.Bytes = n
+	}
+	return base
 }
 
 // setAsmInfo shows or hides the columns; save writes the choice to the
@@ -71,7 +115,7 @@ func (s *state) gutterFrame() {
 					t.ed.Inlay = nil
 				}
 			}
-			if want := s.infoEligible(t.od); want != (t.ed.Info != nil) {
+			if want := s.infoColumns(t.od); want != (t.ed.Info != nil) {
 				if want {
 					t.ed.Info = s.infoFor(t.od)
 				} else {

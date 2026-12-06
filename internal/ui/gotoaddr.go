@@ -33,7 +33,7 @@ func (s *state) gotoAddress(text string) {
 		return
 	}
 	name := fmt.Sprintf("$%04X", addr)
-	if loc, ok := ide.FindAddrLine(s.ctl.DebugInfo(), addr); ok {
+	if loc, ok := ide.FindAddrLine(s.buildInfo(), addr); ok {
 		if s.openFileLine(loc.File, loc.Line, max(loc.Col-1, 0)) {
 			s.status = s.tr.TF("goto_addr_done", map[string]any{"Addr": name, "File": loc.File, "Line": loc.Line})
 		}
@@ -45,7 +45,7 @@ func (s *state) gotoAddress(text string) {
 		}
 		return
 	}
-	if s.ctl.DebugInfo() == nil {
+	if s.buildInfo() == nil {
 		s.status = s.tr.TF("goto_addr_nobuild", map[string]any{"Addr": name})
 		return
 	}
