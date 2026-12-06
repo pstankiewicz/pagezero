@@ -161,6 +161,9 @@ var jetbrainsBindings = []Binding{
 	{CmdPrevProblem, key.NameF2, shift, false},
 	{CmdGfxEditAtCaret, key.NameF4, 0, false},
 	{CmdGfxImport, key.NameF4, shift, false},
+	{CmdHotReload, key.NameF5, alt, false},
+	{CmdSnapshotSave, key.NameF6, alt, false},
+	{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
 
 	{CmdFileNew, "N", mod, false},
 	{CmdFileOpen, "O", mod | shift, false},
