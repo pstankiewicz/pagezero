@@ -78,9 +78,14 @@ type cia struct {
 	// like that).
 	keep     bool
 	keepFrom uint64
-	nmi      bool
-	edgeAt   uint64
-	edgeOK   bool
+	// held: the mask was cleared when the IRQ line had been active for more
+	// than a cycle: the line stays active until the ICR is read (VICE; the
+	// flag of the KERNAL's timer interrupt that a tune leaves pending behind
+	// SEI and masks off, Eternal, is taken at its CLI).
+	held   bool
+	nmi    bool
+	edgeAt uint64
+	edgeOK bool
 }
 
 // ciaCount is a snapshot of the two counters.
@@ -159,6 +164,9 @@ func (c *cia) clearEdge(from uint64) {
 func (c *cia) irq(early uint64) bool {
 	t := c.t - early
 	if c.data&c.mask&0x1F != 0 {
+		return t >= c.lineAt+2
+	}
+	if c.held {
 		return t >= c.lineAt+2
 	}
 	if c.keep && c.data&0x1F != 0 {
@@ -418,7 +426,7 @@ func (c *cia) read(reg byte) byte {
 		}
 		c.ir = false
 		c.data = 0
-		c.keep = false
+		c.keep, c.held = false, false
 		c.drop()
 		c.clearEdge(c.t)
 		return v
@@ -469,6 +477,8 @@ func (c *cia) write(reg, v byte) {
 			if c.data&c.mask&0x1F == 0 {
 				if !c.nmi && c.level && c.lineAt+1 == c.t {
 					c.keep, c.keepFrom, c.level = true, c.t+2, false
+				} else if !c.nmi && c.level && c.t > c.lineAt+1 {
+					c.held = true
 				} else {
 					c.drop()
 				}

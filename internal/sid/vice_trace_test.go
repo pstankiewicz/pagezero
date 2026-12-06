@@ -281,6 +281,16 @@ func viceTraceJam(t *testing.T, exe string, img viceImage, max int, timeout time
 		set(img.irqKERNAL, img.kernal)
 		set(0x0314, []byte{byte(img.irqKERNAL), byte(img.irqKERNAL >> 8)})
 	}
+	// PZ_TRACE_POKE="addr=value,..." (hex) sets bytes of the RAM of VICE before
+	// the start: to show that a difference comes from a byte the tune reads and
+	// never wrote (the booted BASIC leaves values in the zero page that the
+	// engine's stub KERNAL does not).
+	for _, spec := range strings.Split(os.Getenv("PZ_TRACE_POKE"), ",") {
+		var a, v int
+		if _, err := fmt.Sscanf(strings.Replace(spec, "=", " ", 1), "%x %x", &a, &v); err == nil && a >= 0 && a < 0x10000 && v >= 0 && v < 0x100 {
+			set(uint16(a), []byte{byte(v)})
+		}
+	}
 	bySlot := map[uint32]byte{}
 	for r := byte(0); r <= 0x1C; r++ {
 		cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{

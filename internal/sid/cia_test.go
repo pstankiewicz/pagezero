@@ -132,3 +132,30 @@ func TestCIAICRBit7SurvivesMaskClear(t *testing.T) {
 		t.Errorf("ICR with the flag set and the mask clear: $%02X, want $01", v)
 	}
 }
+
+// An IRQ that has been active for a while stays active when the mask is cleared,
+// until the ICR is read (VICE; Eternal leaves the KERNAL timer interrupt pending
+// behind SEI, clears the mask and takes the interrupt at its CLI).
+func TestCIAIRQStaysAfterMaskClear(t *testing.T) {
+	c := newTODCIA(palClockHz, 50)
+	c.write(0x04, 3)
+	c.write(0x05, 0)
+	c.write(0x0D, 0x81)
+	c.write(0x0E, 0x11)
+	c.advance(100)
+	if !c.irq(0) {
+		t.Fatal("the interrupt is not active")
+	}
+	c.write(0x0D, 0x7F)
+	if !c.irq(0) {
+		t.Error("the interrupt went away with the mask")
+	}
+	c.advance(1000)
+	if !c.irq(0) {
+		t.Error("the interrupt went away later")
+	}
+	c.read(0x0D)
+	if c.irq(0) {
+		t.Error("the interrupt stays after the ICR was read")
+	}
+}
