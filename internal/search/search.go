@@ -442,3 +442,6 @@ func (l MatchList) IndexOf(start int) (int, bool) {
 	}
 	return lo, false
 }
+
+// Matcher returns the matcher the template belongs to.
+func (t *Template) Matcher() *Matcher { return t.m }
