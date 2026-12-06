@@ -128,3 +128,24 @@ func TestParseDASMSymbols(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDASMListingMacros(t *testing.T) {
+	data := dasmListing(
+		"------- FILE main.asm LEVEL 1 PASS 1",
+		dasmRow(7, 0x1000, false, ' ', []byte{0xa9, 0}, "start lda #0"),
+		dasmRow(0, 0x1002, false, ' ', nil, "border 5"),
+		dasmRow(1, 0x1002, false, ' ', []byte{0xa9, 5}, "lda #5"),
+		dasmRow(0, 0x1004, false, ' ', nil, "inner"),
+		dasmRow(1, 0x1004, false, ' ', []byte{0xea}, "nop"),
+		dasmRow(2, 0x1005, false, ' ', []byte{0x8d, 0x20, 0xd0}, "sta $d020"),
+		dasmRow(9, 0x1008, false, ' ', []byte{0x60}, "rts"),
+	)
+	b := NewBuilder(Resolver{Root: t.TempDir()})
+	b.ParseDASMListing(data)
+	in := b.Info()
+	for addr, line := range map[uint16]int{0x1000: 7, 0x1002: 8, 0x1003: 8, 0x1004: 8, 0x1005: 8, 0x1007: 8, 0x1008: 9} {
+		if loc, ok := in.LineAt(addr); !ok || loc.Line != line {
+			t.Errorf("$%04X: %+v %v, want line %d", addr, loc, ok, line)
+		}
+	}
+}

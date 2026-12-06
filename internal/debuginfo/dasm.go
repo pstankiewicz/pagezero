@@ -19,6 +19,8 @@ import "bytes"
 //	bytes: the listing shows the first four only), then the label, the
 //	mnemonic and the operand
 //
+// The loader is checked against DASM 2.20.18 built from source (real_dasm_test.go).
+//
 // so the fields are at fixed columns once the tabs are expanded: the line
 // number in 0-6, the address in 9-12, the bytes from column 31 in groups of
 // three. The listing is written in the last pass only (unless -p asks for
@@ -42,11 +44,22 @@ const (
 // the bytes of each source line, by file. A line that shows more than four
 // bytes ends where the next line of code starts. Lines without bytes (a
 // directive, a label alone) produced nothing and are skipped.
+//
+// A macro call is listed with the line number 0 and the lines of the macro
+// body after it, numbered 1, 2, 3 ... within the macro (DASM opens the macro
+// as an include of its own). The code of the body is given to the line of the
+// call, which is the line after the last numbered line of the file. Macros
+// may nest; the numbers of each level count up on their own.
 func (b *Builder) ParseDASMListing(data []byte) {
-	cur := ""
-	have := false
-	prev := -1    // the entry of the last line added, to close a "*" line
-	open := false // the last line had more than four bytes
+	type frame struct{ call, next int }
+	var (
+		cur   string
+		have  bool
+		prev  = -1 // the entry of the last line added, to close a "*" line
+		open  bool // the last line had more than four bytes
+		last  = map[string]int{}
+		stack []frame
+	)
 	skipped := eachLine(data, func(_ int, line []byte) bool {
 		if name, ok := dasmFile(line); ok {
 			cur, have = name, true
@@ -59,11 +72,39 @@ func (b *Builder) ParseDASMListing(data []byte) {
 		if !ok {
 			return true
 		}
+		// Which source line is this?
+		src := ln
+		switch {
+		case ln == 0:
+			call := last[cur] + 1
+			if len(stack) > 0 {
+				call = stack[len(stack)-1].call
+			}
+			stack = append(stack, frame{call, 1})
+			src = call
+		default:
+			matched := false
+			for i := len(stack) - 1; i >= 0; i-- {
+				if stack[i].next == ln {
+					stack = stack[:i+1]
+					stack[i].next++
+					src, matched = stack[i].call, true
+					break
+				}
+			}
+			if !matched {
+				stack = stack[:0]
+				last[cur] = ln
+			}
+		}
+		if size == 0 || src < 1 {
+			return true
+		}
 		if open && prev >= 0 && addr > b.ents[prev].start && addr <= 0x10000 {
 			b.ents[prev].end = addr
 		}
 		prev, open = -1, false
-		if b.AddLine(Line{File: cur, Line: ln, Start: addr, End: min(addr+size, 0x10000)}) {
+		if b.AddLine(Line{File: cur, Line: src, Start: addr, End: min(addr+size, 0x10000)}) {
 			prev, open = len(b.ents)-1, more
 		}
 		return true
@@ -109,16 +150,17 @@ func expandTabs(line []byte) []byte {
 	return out
 }
 
-// dasmLine reads a listing line that has bytes: the source line number, the
-// address and the number of bytes shown; more says the line has more than the
-// four shown.
+// dasmLine reads a listing line: the source line number (0 for the call of a
+// macro), the address and the number of bytes shown, which may be none; more
+// says the line has more than the four shown. ok is false for a line that is
+// not a listing line.
 func dasmLine(line []byte) (ln int, addr, size uint32, more, ok bool) {
 	l := expandTabs(line)
-	if len(l) < dasmBytesCol+2 || l[7] != ' ' {
+	if len(l) < dasmAddrCol+5 || l[7] != ' ' {
 		return
 	}
 	n, good := parseDec(trimSpace(l[:7]))
-	if !good || n < 1 {
+	if !good {
 		return
 	}
 	a, good := parseHex(l[dasmAddrCol : dasmAddrCol+4])
@@ -138,9 +180,6 @@ func dasmLine(line []byte) (ln int, addr, size uint32, more, ok bool) {
 		if k == dasmMaxBytes-1 && at+2 < len(l) && l[at+2] == '*' {
 			more = true
 		}
-	}
-	if size == 0 {
-		return
 	}
 	return n, a, size, more, true
 }
