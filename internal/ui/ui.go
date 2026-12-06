@@ -86,6 +86,10 @@ type openDoc struct {
 	// (see memdoc.go); read again when the text changes.
 	memDoc  *addrref.Doc
 	memLang string
+	// The inlay hints of the visible lines, valid for one state of the text
+	// and of the symbols (see inlay.go).
+	inlayKey   inlayKey
+	inlayCache map[int]string
 	// prevOpt is the optimisation level this tab's 6502 panel was given by
 	// the user; empty follows the target (see preview_opt.go).
 	prevOpt string
@@ -201,6 +205,7 @@ type state struct {
 
 	// Git change markers in the gutter (see gitmarks.go).
 	gitMarks bool // the [editor] git_markers setting
+	inlay    bool // the [editor] inlay_hints setting
 	git      *gitdiff.Service
 	cmpWant  *openDoc // a comparison with HEAD was asked for this document
 
@@ -241,12 +246,14 @@ func newState(opts Options, wake func()) *state {
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.gut = gutter.New(wake)
 	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.inlay = settings.Default().Editor.InlayHints
 	s.git = gitdiff.New(wake, s.gitProgram)
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.inlay = set.Editor.InlayHints
 		}
 	}
 	s.lsp.load = deps.LoadSettings

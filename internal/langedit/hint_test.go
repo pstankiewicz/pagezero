@@ -1,0 +1,53 @@
+package langedit
+
+import (
+	"strings"
+	"testing"
+)
+
+func hintOf(t *testing.T, lang, src string, line int) string {
+	t.Helper()
+	h, ok := For(lang, Env{Suffix: map[string]string{"basic": ".bas", "sbasic": ".sbas"}[lang]}).(Hinter)
+	if !ok {
+		t.Fatalf("%s has no hints", lang)
+	}
+	return h.Hint(buf(src), line)
+}
+
+func TestBasicHintShowsShortNames(t *testing.T) {
+	got := hintOf(t, "basic", "10 hero=lives+1:a$=name$\n", 0)
+	for _, w := range []string{"hero → HE", "lives → LI", "name$ → NA$"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("hint %q lacks %q", got, w)
+		}
+	}
+	if strings.Contains(got, "a$") {
+		t.Errorf("a short name has a hint: %q", got)
+	}
+	if hintOf(t, "basic", "10 print \"hero\":rem hero\n", 0) != "" {
+		t.Error("a word in a string or a comment got a hint")
+	}
+}
+
+func TestBasicHintNamesPokedColours(t *testing.T) {
+	if got := hintOf(t, "basic", "10 poke 53280,5\n", 0); !strings.Contains(got, "green") {
+		t.Errorf("border hint %q", got)
+	}
+	if got := hintOf(t, "basic", "10 poke 53281, 0 : poke 646,1\n", 0); !strings.Contains(got, "black") || !strings.Contains(got, "white") {
+		t.Errorf("background and text hint %q", got)
+	}
+	if got := hintOf(t, "basic", "10 poke 1024,1\n", 0); got != "" {
+		t.Errorf("a plain poke has the hint %q", got)
+	}
+}
+
+func TestStructuredBasicHintShowsMappedNames(t *testing.T) {
+	src := "score = 1\nlives = score + 1\nprint lives\n"
+	got := hintOf(t, "sbasic", src, 1)
+	if !strings.Contains(strings.ToLower(got), "score → sc") || !strings.Contains(strings.ToLower(got), "lives → li") {
+		t.Errorf("hint %q", got)
+	}
+	if hintOf(t, "sbasic", src, 99) != "" {
+		t.Error("a line past the end has a hint")
+	}
+}

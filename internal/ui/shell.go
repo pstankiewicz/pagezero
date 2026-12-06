@@ -78,6 +78,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
+	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
 

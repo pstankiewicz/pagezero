@@ -24,6 +24,11 @@ func SetEditorAsmInfo(path string, on bool) error {
 	return setEditorBool(path, "asm_info", on)
 }
 
+// SetEditorInlayHints writes "inlay_hints = on" in the [editor] table.
+func SetEditorInlayHints(path string, on bool) error {
+	return setEditorBool(path, "inlay_hints", on)
+}
+
 // SetEditorGitMarkers writes "git_markers = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorGitMarkers(path string, on bool) error {

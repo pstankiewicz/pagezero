@@ -180,6 +180,9 @@ type Editor struct {
 	// GitMarkers shows the change markers relative to git (added, modified,
 	// deleted lines) in the gutter; on by default.
 	GitMarkers bool `toml:"git_markers"`
+	// InlayHints shows short hints after a line (the address of a label, the
+	// value of a constant, the BASIC name of a variable); on by default.
+	InlayHints bool `toml:"inlay_hints"`
 }
 
 // LSP holds how the C language server (clangd) is used. It is on whenever
@@ -251,7 +254,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}}
 }
 
 // Path returns the location of the settings file for this OS.

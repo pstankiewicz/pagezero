@@ -64,6 +64,13 @@ func (s *state) gutterFrame() {
 			if t.od == nil || t.ed == nil {
 				continue
 			}
+			if want := s.inlayEligible(t.od); want != (t.ed.Inlay != nil) {
+				if want {
+					t.ed.Inlay = s.inlayFor(t.od)
+				} else {
+					t.ed.Inlay = nil
+				}
+			}
 			if want := s.infoEligible(t.od); want != (t.ed.Info != nil) {
 				if want {
 					t.ed.Info = s.infoFor(t.od)

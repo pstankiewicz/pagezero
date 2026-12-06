@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -44,6 +45,8 @@ type basicProv struct {
 	vars []string       // .bas: the variables used, lower case
 	subs map[string]int // .sbas: sub names found by a quick scan
 	scan map[string]int // .sbas: labels found by a quick scan (completion)
+
+	hintAt time.Time // .sbas: when the hints last compiled
 }
 
 func newBasic(env Env, sbas bool) *basicProv {

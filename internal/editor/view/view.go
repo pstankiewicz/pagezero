@@ -137,6 +137,11 @@ type Editor struct {
 	// every frame, so it must be cheap and must not block.
 	Heat func(line int) float32
 
+	// Inlay, when set, gives the inlay hint of a 0-based line: a short text
+	// drawn dimmed after the end of the line ("" for none). It runs for the
+	// visible lines on every frame, so it must be cheap and must not block.
+	Inlay func(line int) string
+
 	// Squiggles, when set, appends the wavy underlines of a 0-based line to
 	// dst (diagnostics from a language server) and returns it.
 	Squiggles func(line int, dst []Squiggle) []Squiggle
@@ -565,6 +570,12 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		draw(pos, len(e.line), syntax.Plain)
 		if e.Squiggles != nil {
 			e.drawSquiggles(gtx, ln, y, textW)
+		}
+		if e.Inlay != nil && !folded {
+			if hint := e.Inlay(ln); hint != "" {
+				x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
+				e.drawText(tgtx, label, hint, x, y, gutterMat)
+			}
 		}
 
 		// A collapsed fold shows a marker after the header text.
