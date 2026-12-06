@@ -77,6 +77,17 @@ serial register is not modelled), a VIC-II with its raster interrupt
 with the first chip mirrored every 32 bytes up to `$D7FF`. The CIAs are advanced
 lazily, in exact steps between underflows.
 
+**The processor port** (`port.go`) reads as in x64sc (VICE 3.10 `c64pla.c`,
+`c64mem.c`): a line set to input reads 1 on P0-P2 and P4 (pull-ups, no
+cassette button), its last driven level on P3 and 0 on P5; bits 6 and 7, which
+have no line, read as inputs the charge they had when they were switched from
+output to input, until it falls off. x64sc lets it fall off 350000 cycles plus a
+random 0 to 70000 after the switch, so its runs differ; the model takes 385000.
+Before, `$01` read `$F7` where VICE reads `$37`. `TestVICEProcessorPort` reads
+`$00`/`$01` in VICE for every kind of line and measures the fall-off of each bit
+at six phases of a wait loop (the static reads agree exactly, the 24 fall-offs
+lie within VICE's random span of the model's).
+
 **Timing.** The CPU cycle counter is the clock of everything. Before every SID
 access the chip is run to that cycle (`Chip.Clock`), then written, so the chip
 sees each write at the cycle of the instruction. A frame is 19656 PAL or 17095
@@ -196,7 +207,24 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   (NTSC: four) in the next line. Spans that touch join.
 - **The raster register.** `$D011`/`$D012` show the last line of the frame in
   the first cycle of line 0 (the counter goes to 0 a cycle late in x64sc; a wait
-  for bit 7 of `$D011` to clear left its loop a round later in VICE).
+  for bit 7 of `$D011` to clear left its loop a round later in VICE). The
+  compare of line 0 comes a cycle late with it: its interrupt reaches the CPU a
+  cycle later than that of any other line (`TestVICERasterIRQCycle`: eight
+  lines, line 0 among them, at every phase of the idle loop, PAL and NTSC).
+- **The compare in every cycle.** x64sc compares the raster line with
+  `$D011`/`$D012` in every cycle and sets the flag when no match becomes a match.
+  So a write that makes the compare value equal to the line the raster is in
+  sets the flag at once (from the cycle after the write), and a write that
+  takes a match away before the line starts keeps it from being set. A VIC
+  register access in cycle c sees the compare of cycle c (VICE runs the VIC's
+  cycle before the CPU's access): `$D019` read in the first cycle of the
+  compare line shows the flag, the cycle before does not.
+  `TestVICERasterCompareWriteCycles` puts the write at each of the 13 cycles
+  around a line start for seven cases (`$FE` to 5 at the start and at the end of
+  line 5, 6 to `$FE`, bit 8 cleared through `$D011`, `$FE` to 0 at the start and
+  end of line 0, 0 to `$FE`) and reads `$D019` after it; `TestVICERasterCompareWrite`
+  lets the CPU take the interrupt. Both agree with VICE on PAL and NTSC; before,
+  a compare write never interrupted.
 - **Colour RAM reads** (`colorbus.go`). The high nibble of a read at
   `$D800-$DBFF` is the data bus, which in x64sc holds what the VIC fetched in the
   first half of the cycle: a sprite pointer (`$3F8+n` of the video matrix) or
@@ -221,7 +249,11 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   phase as on the chip. A raster interrupt therefore arrives up to 2 cycles late,
   by the phase of the loop, and the spacing of the plays of a VBI tune varies by
   those 2 cycles around the exact frame length. `TestIdleSkipAgreesWith...`
-  checks skipping against running the loop.
+  checks skipping against running the loop. A skip leaves the CPU's interrupt
+  poll as the passes of the loop would (`m6502.CPU.Idle`): the CLI before the
+  loop takes effect after its first pass, and a skip from right after the CLI
+  had kept the old I flag, so the first interrupt came a pass (3 cycles) late
+  (`TestIdleSkipTakesInterruptAsStepping`).
 
 The raster interrupt reaches the CPU two cycles after the compare, like a CIA
 interrupt (`vicAt`, `updateLines`): measured on x64sc by catching the first
@@ -329,6 +361,22 @@ VICE's stop by the 7 cycles of the sequence, which is accepted).
 from a cycle and report the first instruction that differs),
 `TestSkipAgreesWithStepping` (the frame runner against plain stepping on a real
 tune).
+
+A PSID tune (the stub KERNAL) is started in VICE on the engine's machine too
+(`viceTracePSIDSynced`). VICE is launched with the engine's stub as its KERNAL
+image and the engine's `$A000-$BFFF` as its BASIC image (temporary files; the
+monitor cannot write a ROM), its reset vector pointing at `LDX #$FF; SEI` as in
+the real KERNAL, so the hard reset stops at `$FCE5` at cycle 10. A sled of NOPs
+runs it to the end of its first frame; there it gets the engine's RAM, colour
+RAM, port, VIC registers, CIA registers and counters and CPU registers, and the
+engine's cycle c is VICE's frame + c. A timer started through the monitor counts
+one cycle later than the engine's (`psidStartLag`), so its counter is set one
+lower. `TestVICEPSIDSyncedStart` reads the CIA 1 counters, the raster and the
+port in the init and play routines of a tune and wants the same values at the
+same cycles; the probes `TestVICERasterIRQCycle`, `TestVICERasterCompareWrite`,
+`TestVICERasterCompareWriteCycles` and `TestVICEProcessorPort` run on it.
+`stepCompare` takes an interrupt sequence of the engine with the instruction
+before it, as a VICE step does.
 
 Fixes the synced start found, each with a test:
 

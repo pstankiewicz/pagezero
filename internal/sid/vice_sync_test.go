@@ -69,6 +69,12 @@ func launchBox(t *testing.T, exe string, ntsc bool, extra ...string) *viceBox {
 	return &viceBox{t: t, s: s, c: s.Client(), tm: tm, ctx: ctx}
 }
 
+// sidModelArgs gives VICE (reSID, its only engine) the model of the engine's
+// first chip.
+func sidModelArgs(e *Engine) []string {
+	return []string{"-sidmodel", strconv.Itoa(int(e.models[0]))}
+}
+
 // drain drops the events that are there.
 func (b *viceBox) drain() {
 	for {
@@ -347,7 +353,7 @@ func (b *viceBox) startLike(e *Engine, sp startPoint) {
 func viceTraceSynced(t *testing.T, exe string, e *Engine, max int, timeout time.Duration, cycles bool) (*viceBox, uint64, []traceWrite, int) {
 	t.Helper()
 	sp := engineStart(t, e)
-	b := launchBox(t, exe, e.timing.Name == "NTSC")
+	b := launchBox(t, exe, e.timing.Name == "NTSC", sidModelArgs(e)...)
 	b.reset()
 	b.runTo(sp.prevPC, sp.prevCycle, e.m.frameCyc, e.m.cyclesLine)
 	b.drain()
@@ -761,7 +767,7 @@ func viceTracePSIDSynced(t *testing.T, exe string, e *Engine, max int, timeout t
 	if err := os.WriteFile(bpath, m.ram[0xA000:0xC000], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b := launchBox(t, exe, e.timing.Name == "NTSC", "-kernal", kpath, "-basic", bpath)
+	b := launchBox(t, exe, e.timing.Name == "NTSC", append(sidModelArgs(e), "-kernal", kpath, "-basic", bpath)...)
 	b.reset()
 	const ram, io = 1, 3
 	at := b.clock()

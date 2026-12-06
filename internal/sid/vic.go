@@ -29,8 +29,8 @@ package sid
 // Not modelled: the VIC's display state and its effect on what is on the
 // screen (nothing is drawn), the "DMA delay" tricks (a badline made by a
 // YSCROLL write inside the line holds the CPU from the next cycle, which is
-// right for the common cases), the exact raster IRQ cycle of line 0 and the
-// per-chip differences of the 6567R56A (64 cycles per line).
+// right for the common cases) and the per-chip differences of the 6567R56A
+// (64 cycles per line).
 
 // Events of a raster line, as 1-based cycle numbers. A cycle is a bus access
 // of the CPU and the cycle counter says which: access number ls+c is cycle c

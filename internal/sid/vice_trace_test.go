@@ -71,6 +71,11 @@ func engineTraceErr(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*En
 		t.Fatal(err)
 	}
 	factory, chips := fakeFactory()
+	if os.Getenv("PZ_TRACE_REALCHIP") != "" {
+		// OSC3 and ENV3 from the real chip, to compare with VICE's reSID
+		// (the harness gives VICE the engine's chip model).
+		factory, chips = realFakeFactory()
+	}
 	e, err := NewEngine(tune, Config{NewChip: factory, ROMs: roms})
 	if err != nil {
 		t.Fatal(err)
@@ -661,7 +666,11 @@ func TestVICEJam(t *testing.T) {
 			eng = engineAbs(eng, start)
 		}
 		if os.Getenv("PZ_TRACE_RAMDIFF") != "" && (len(got) > 0 || os.Getenv("PZ_TRACE_AT") != "") {
-			ramDiff(t, b, e, b.clock())
+			clk := b.clock()
+			if !e.m.hasROM {
+				clk -= start // the PSID start: the engine's cycle c is VICE's start+c
+			}
+			ramDiff(t, b, e, clk)
 		}
 		if n := envInt("PZ_TRACE_CHIS", 0); n > 0 {
 			t.Logf("VICE at %d, CPU history:\n%s", b.clock(), b.history(n))

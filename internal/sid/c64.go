@@ -357,7 +357,9 @@ func (m *c64) sidAt(addr uint16) (*sidDev, byte) {
 func (m *c64) readIO(addr uint16) byte {
 	switch {
 	case addr < 0xD400:
-		m.syncVIC()
+		// An access in cycle c sees the compare of cycle c (x64sc runs the
+		// VIC's cycle first; TestVICERasterCompareWriteCycles).
+		m.syncVICTo(m.cpu.Cycles - 1)
 		return m.readVIC(addr & 0x3F)
 	case addr < 0xD800 || addr >= 0xDE00:
 		if d, reg := m.sidAt(addr); d != nil {
@@ -381,7 +383,7 @@ func (m *c64) readIO(addr uint16) byte {
 func (m *c64) writeIO(addr uint16, v byte) {
 	switch {
 	case addr < 0xD400:
-		m.syncVIC()
+		m.syncVICTo(m.cpu.Cycles - 1) // as in readIO
 		m.writeVIC(addr&0x3F, v)
 	case addr < 0xD800 || addr >= 0xDE00:
 		if d, reg := m.sidAt(addr); d != nil {
@@ -494,8 +496,11 @@ func (m *c64) nextRasterCycle(t uint64) uint64 {
 
 // syncVIC sets the raster interrupt flag for every compare match since the
 // last call.
-func (m *c64) syncVIC() {
-	now := m.cpu.Cycles
+func (m *c64) syncVIC() { m.syncVICTo(m.cpu.Cycles) }
+
+// syncVICTo is syncVIC up to the compare at cycle now (the compare of cycle
+// c+1 has vicAt c).
+func (m *c64) syncVICTo(now uint64) {
 	if now <= m.vicLast {
 		return
 	}
@@ -551,12 +556,38 @@ func (m *c64) writeVIC(reg uint16, v byte) {
 		m.updateLines()
 		return
 	}
+	if reg == 0x11 || reg == 0x12 {
+		// The compares up to the cycle of the write (writeIO brought the flag
+		// up to it) use the old value; x64sc compares the new one from the
+		// next cycle on.
+		old := m.rasterCompare()
+		m.vic[reg] = v
+		if reg == 0x11 {
+			m.vicD011Written()
+		}
+		m.compareWritten(old)
+		return
+	}
 	if reg < 0x2F {
 		m.vic[reg] = v
 	}
-	if reg == 0x11 {
-		m.vicD011Written()
+}
+
+// compareWritten interrupts when a write of $D011 or $D012 made the raster
+// compare value equal to the line the raster is in during the next cycle,
+// and the old value did not match it: x64sc compares in every cycle, from the
+// one after the write, and interrupts when no match becomes a match
+// (TestVICERasterCompareWrite). A new line that starts in the next cycle is
+// syncVIC's (its compare has the new value too).
+func (m *c64) compareWritten(old int) {
+	now := m.cpu.Cycles
+	line := m.rasterReg(now + 1)
+	if c := m.rasterCompare(); c == old || c != line || old == line {
+		return
 	}
+	m.vicFlags |= 1
+	m.vicAt = now
+	m.updateLines()
 }
 
 // vicBus is the slow path of a bus access, taken when a VIC event is due or

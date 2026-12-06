@@ -28,6 +28,10 @@ type fakeChip struct {
 	closed  bool
 	resets  int
 	osc, en byte
+	// real, when set, is a chip that gets every write and clock too and
+	// answers the reads of OSC3 and ENV3 (realFakeFactory).
+	real    Chip
+	realBuf []int16
 
 	scopeOn    bool
 	scopeBuf   [3][]int16
@@ -47,22 +51,55 @@ func fakeFactory() (ChipFactory, *[]*fakeChip) {
 	}, &chips
 }
 
-func (c *fakeChip) SetModel(m Model) error { c.model = m; return nil }
-func (c *fakeChip) SetSampling(clock float64, _ Resample, rate float64) error {
+// realFakeFactory is fakeFactory with a real chip (NewChip) behind each fake
+// chip, for OSC3 and ENV3.
+func realFakeFactory() (ChipFactory, *[]*fakeChip) {
+	var chips []*fakeChip
+	return func(m Model) (Chip, error) {
+		r, err := NewChip(m)
+		if err != nil {
+			return nil, err
+		}
+		c := &fakeChip{model: m, real: r}
+		chips = append(chips, c)
+		return c, nil
+	}, &chips
+}
+
+func (c *fakeChip) SetModel(m Model) error {
+	c.model = m
+	if c.real != nil {
+		return c.real.SetModel(m)
+	}
+	return nil
+}
+func (c *fakeChip) SetSampling(clock float64, method Resample, rate float64) error {
 	c.clock, c.rate = clock, rate
+	if c.real != nil {
+		return c.real.SetSampling(clock, method, rate)
+	}
 	return nil
 }
 func (c *fakeChip) Reset() {
+	if c.real != nil {
+		c.real.Reset()
+	}
 	c.cycle, c.frac = 0, 0
 	c.writes = nil
 	c.regs = [32]byte{}
 	c.resets++
 }
 func (c *fakeChip) Write(reg, v uint8) {
+	if c.real != nil {
+		c.real.Write(reg, v)
+	}
 	c.writes = append(c.writes, fakeWrite{c.cycle, reg & 31, v})
 	c.regs[reg&31] = v
 }
 func (c *fakeChip) Read(reg uint8) uint8 {
+	if c.real != nil && (reg == 0x1B || reg == 0x1C) {
+		return c.real.Read(reg)
+	}
 	switch reg {
 	case 0x1B:
 		return c.osc
@@ -80,6 +117,12 @@ func (c *fakeChip) SetVoiceMute(v int, m bool) {
 func (c *fakeChip) VoiceMuted(v int) bool { return v >= 0 && v < 3 && c.mute[v] }
 func (c *fakeChip) EnableFilter(bool)     {}
 func (c *fakeChip) Clock(cycles int, dst []int16) ([]int16, error) {
+	if c.real != nil {
+		var err error
+		if c.realBuf, err = c.real.Clock(cycles, c.realBuf[:0]); err != nil {
+			return dst, err
+		}
+	}
 	c.cycle += uint64(cycles)
 	c.frac += float64(cycles) * c.rate / c.clock
 	n := int(c.frac)
@@ -98,7 +141,12 @@ func (c *fakeChip) Clock(cycles int, dst []int16) ([]int16, error) {
 	}
 	return dst, nil
 }
-func (c *fakeChip) Close() { c.closed = true }
+func (c *fakeChip) Close() {
+	if c.real != nil && !c.closed {
+		c.real.Close()
+	}
+	c.closed = true
+}
 
 // SetScope and ScopeTake: the fake tap makes one sample per voice per audio
 // sample, 100, 200 and 300, zero for a muted voice.
