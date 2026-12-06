@@ -192,6 +192,19 @@ for each variant a delay whose end is clear of every edge of a stall for all nin
 phases (an end exactly at the start of a span made a first run of the test
 disagree by one span, depending on the phase, not on the model).
 
+### Unstable opcodes (`m6502`)
+
+`TestVICEUnstable` (`unstable_probe_test.go`, `PAGEZERO_VICE_TESTS=1`) runs 728
+cases on the model and on x64sc and compares the results, the flags, the stack
+pointer and every byte of a RAM sandbox: ANE $8B (216 combinations of A, X and
+the operand), LXA $AB (128), and SHA $9F and $93, SHX $9E, SHY $9C, TAS $9B and
+LAS $BB (384, each with and without a page crossing and at two base addresses).
+The model first differed in one place: ANE (XAA) ORs $EF into A in VICE, not
+$EE as the model did (LXA does use $EE). With that changed all agree, the stores
+with a page crossing (the high byte of the target is replaced by the stored
+value) included. VICE has no setting for the magic constant that depends on the
+chip model; the same value is used for the 6581 and the 8580.
+
 ### PlaySID special I/O
 
 A PSID tune that asks for the PlaySID environment (header flag bit 1), or has
@@ -605,7 +618,7 @@ the check on a copy of the collection (both skip without the variable).
     silent subtune, or a volume at 0). They are not looked at one by one.
   - 42 execute an unstable undocumented opcode (`$AB` LXA in 32, `$9F` SHA in 5,
     `$9E` SHX in 4, `$8B` XAA in 1), whose result on a real chip depends on analog
-    state; the model's choice of the "magic" constant is not compared with VICE.
+    state. They were then compared with x64sc, see "Unstable opcodes" below.
   - "Happy Birthday (BASIC)" is silent for the first 55 s on purpose: the BASIC
     program copies the character set with a FOR loop (about 17000 cycles per round,
     2048 rounds) and shows "HANG ON WHILE I SET UP", then plays for 25.2 s; the

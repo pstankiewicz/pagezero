@@ -12,7 +12,9 @@ package m6502
 // looked at between instructions, with the one-instruction delay of CLI, SEI
 // and PLP), the VIC holding the bus (a Bus implementation can model that by
 // advancing Cycles inside Read, as internal/sid/vic.go does), and the analog
-// behaviour of the unstable opcodes (ANE and LXA use the usual $EE constant).
+// behaviour of the unstable opcodes (measured on x64sc: LXA ORs $EE into A, ANE
+// $EF; the stores SHA, SHX, SHY and TAS and LAS agree with it, see
+// internal/sid/unstable_probe_test.go).
 
 // Bus is the memory the CPU sees. Read may have side effects (I/O); the CPU
 // calls it for dummy reads too, as the hardware does.
@@ -756,7 +758,7 @@ func (c *CPU) readOp(op operation, v byte) {
 	case opARR:
 		c.arr(v)
 	case opANE:
-		c.A = (c.A | 0xEE) & c.X & v
+		c.A = (c.A | 0xEF) & c.X & v
 		c.setNZ(c.A)
 	case opLXA:
 		c.A = (c.A | 0xEE) & v
