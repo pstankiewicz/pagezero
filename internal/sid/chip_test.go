@@ -128,10 +128,12 @@ func TestChipIsDeterministic(t *testing.T) {
 // engine, MUS and stereo hashes changed when the chips started to settle after
 // a reset (chipSettle: the envelopes at 0, not $AA), and again when the settle
 // came to run the digital part only. The engine and stereo hashes changed when
-// the PSID driver came to turn the screen on ($D011 = $1B, badlines).
+// the PSID driver came to turn the screen on ($D011 = $1B, badlines), and the
+// engine hash when the driver came to idle with $01 = $37 and leave its
+// handler itself.
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "618a5673f87bfe08988c876987adc0b5f4ce33e758a28e4178b376a3c4eff4a4"
+	goldenEngineHash = "7f6c122050c2f6473cf8753bf6986d75c8446bffc37151bd48e835cba5897faa"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {

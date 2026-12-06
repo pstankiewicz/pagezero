@@ -42,3 +42,28 @@ func TestPSIDInitOwnsTheIRQVector(t *testing.T) {
 		t.Errorf("the play address ran %d times in 10 frames, want 9", n)
 	}
 }
+
+// A PSID tune loaded under the KERNAL, with init and play there ($01 = $35
+// for both), and its own bytes at the KERNAL's IRQ exit $EA81: the driver
+// idles with $01 = $37 and leaves its handler itself, as psiddrv does
+// (Commodorella_Eduskuntaan and 593 others jammed at $EA81 and around when
+// the handler left through $EA81, which was the tune's RAM).
+func TestPSIDUnderTheKERNAL(t *testing.T) {
+	code := cat(rts(), lda(0x01), sta(0xD400), rts()) // init $E000, play $E001
+	data := make([]byte, 0x0B00)
+	for i := range data {
+		data[i] = 0x02 // JAM
+	}
+	copy(data, code)
+	for _, speed := range []uint32{0, 1} {
+		f := sidFile{load: 0xE000, init: 0xE000, play: 0xE001, speed: speed, data: data}
+		e, chips := newTestEngine(t, f, Config{})
+		if err := e.Start(1); err != nil {
+			t.Fatal(err)
+		}
+		runFrames(t, e, 10)
+		if n := len((*chips)[0].writesTo(0)); n < 9 {
+			t.Errorf("speed %d: play ran %d times in 10 frames", speed, n)
+		}
+	}
+}

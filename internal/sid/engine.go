@@ -416,6 +416,12 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 	d.lda(byte(song - 1))
 	d.emit(0xA2, 0x00, 0xA0, 0x00) // LDX #0 LDY #0
 	d.jsr(t.InitAddr)
+	if !rsid && t.PlayAddr != 0 {
+		// psiddrv: the idle loop runs with the ROMs on, so the interrupt
+		// goes through the KERNAL's entry even for a tune under it.
+		d.lda(0x37)
+		d.emit(0x85, 0x01) // STA $01
+	}
 	d.emit(0x58) // CLI
 	idleOff := len(d.b)
 	idle = page + uint16(idleOff)
@@ -423,7 +429,10 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 
 	if t.PlayAddr != 0 {
 		// The handler is the KERNAL's IRQ routine ($0314): the entry at
-		// $FF48 has saved the registers, the exit at $EA81 restores them.
+		// $FF48 has saved the registers. It restores them itself, as
+		// psiddrv does, not through the KERNAL's exit at $EA81, which is
+		// RAM (a tune loaded under the KERNAL has its own bytes there)
+		// when the idle loop runs with a $01 of the tune's.
 		irq = page + uint16(len(d.b))
 		if t.SongSpeed(song) == SpeedCIA {
 			d.ldaAbs(0xDC0D) // acknowledge CIA 1
@@ -435,8 +444,9 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 		d.lda(iomap(t.PlayAddr, false))
 		d.emit(0x85, 0x01) // STA $01
 		d.jsr(t.PlayAddr)
-		d.emit(0x68, 0x85, 0x01) // PLA STA $01
-		d.jmp(kernalIRQExit)
+		d.emit(0x68, 0x85, 0x01)             // PLA STA $01
+		d.emit(0x68, 0xA8, 0x68, 0xAA, 0x68) // PLA TAY PLA TAX PLA
+		d.emit(0x40)                         // RTI
 	}
 	copy(e.m.ram[page:], d.b)
 	return idle, irq

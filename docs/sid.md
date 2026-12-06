@@ -81,11 +81,16 @@ driver does what a PSID host does, as ordinary code on the model:
    line 0 for a VBI song, CIA 1 timer A for a CIA song (the KERNAL default,
    60 Hz, unless the tune reprograms it);
 2. sets `$01` as libsidplayfp's `iomap` does for the init address, calls init
-   with the song number minus 1 in A, enables interrupts and idles;
+   with the song number minus 1 in A, sets `$01 = $37` for a PSID tune with a
+   play address (as psiddrv does), enables interrupts and idles;
 3. the interrupt handler is a KERNAL IRQ routine: `$0314` points at it, as
    libsidplayfp's and VICE's drivers set it before init. It acknowledges the
-   source, sets `$01` for the play address, calls play and leaves through the
-   KERNAL's exit at `$EA81`. A tune whose init points `$0314` at its own routine
+   source, sets `$01` for the play address, calls play, restores `$01` and
+   pulls the registers and returns itself (`PLA TAY PLA TAX PLA RTI`, as
+   psiddrv; for a while in December 2026 it left through the KERNAL's exit at
+   `$EA81`, and the idle loop kept the init's `$01`: 594 tunes loaded under the
+   KERNAL, Commodorella_Eduskuntaan and others, then ran into their own bytes
+   at `$EA81` and jammed; `TestPSIDUnderTheKERNAL`). A tune whose init points `$0314` at its own routine
    plays through that routine and its play address is not called, as with
    those drivers. (Until December 2026 the hardware vector went straight to the
    handler; Blood_n_Guts, whose play address leads to such a routine that ends
