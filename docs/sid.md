@@ -750,7 +750,7 @@ the check on a copy of the collection (both skip without the variable).
   (HBFS, Hitech, GBK-Test, Das_Omen, Funny_Fresh, Smooth_Wings, Africa_Corps and the
   43 of before). What changed:
   - The RAM starts with the x64sc power-on pattern for every tune, PSID too. A dump
-    of the whole RAM of a booted VICE (`TestZZFullRAM` style: `MemoryGet` of bank
+    of the whole RAM of a booted VICE (`MemoryGet` of bank
     1) agrees with it everywhere the KERNAL has not written, except for single bit
     flips (about one byte in 117, different on every start of VICE, not
     modelled): runs of four `$FF` and four `$00` bytes, `$FF` at `$4000-$4001`
