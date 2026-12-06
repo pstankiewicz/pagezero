@@ -40,6 +40,9 @@ type probeVariant struct {
 	latch  byte
 	gap    int
 	flight string
+	// tb: the interrupt comes from timer B, which counts the underflows of
+	// timer A from 0 (latch 0), so it underflows with the first of them.
+	tb bool
 }
 
 var probeFlights = map[string][]byte{
@@ -124,7 +127,17 @@ func probeBuild(vs []probeVariant, nmiAt uint16, irq bool) ([]byte, []uint16) {
 			lda(0), sta(probeCur), sta(probeCur+1), sta(probeCur+2), sta(probeCur+3), sta(probeCur+5),
 			lda(0x7F), sta(tc+0x0D), ldaAbs(tc+0x0D),
 			lda(v.latch), sta(tc+4), lda(0), sta(tc+5),
-			ldx(0x19), ldaAbs(fc+4), sta(probeCur+5), lda(0x81),
+		)
+		enable := byte(0x81)
+		if v.tb {
+			enable = 0x82
+			code = cat(code,
+				lda(0), sta(tc+0x0F), sta(tc+6), sta(tc+7), // B stopped, loaded with 0
+				lda(0x41), sta(tc+0x0F), // B counts the underflows of A
+			)
+		}
+		code = cat(code,
+			ldx(0x19), ldaAbs(fc+4), sta(probeCur+5), lda(enable),
 			stx(tc+0x0E),
 		)
 		for g := 0; g < v.gap; g++ {
@@ -170,7 +183,17 @@ func probeVariants() []probeVariant {
 				if only := os.Getenv("PZ_PROBE_ONLY"); only != "" && !strings.Contains(","+only+",", ","+f+",") {
 					continue
 				}
-				vs = append(vs, probeVariant{l, g, f})
+				vs = append(vs, probeVariant{l, g, f, false})
+			}
+		}
+	}
+	for _, l := range []byte{0, 1, 2, 3, 4, 5, 6} {
+		for g := 0; g < 5; g++ {
+			for _, f := range []string{"bit", "nop2", "inc", "lda", "lda3", "rd", "nop+rd", "bne"} {
+				if only := os.Getenv("PZ_PROBE_ONLY"); only != "" && !strings.Contains(","+only+",", ","+f+",") {
+					continue
+				}
+				vs = append(vs, probeVariant{l, g, f, true})
 			}
 		}
 	}
@@ -290,7 +313,7 @@ func crossProbe(t *testing.T, irq bool) {
 				if a != b {
 					diff++
 					if diff <= 60 {
-						t.Errorf("irq=%v pal=%v latch %d gap %d %s: model %s VICE %s", irq, pal, pv.latch, pv.gap, pv.flight, a, b)
+						t.Errorf("irq=%v pal=%v tb=%v latch %d gap %d %s: model %s VICE %s", irq, pal, pv.tb, pv.latch, pv.gap, pv.flight, a, b)
 					}
 				}
 				if os.Getenv("PZ_PROBE_DUMP") != "" {

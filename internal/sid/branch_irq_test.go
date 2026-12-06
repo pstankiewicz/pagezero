@@ -13,11 +13,11 @@ func TestIRQAfterATakenBranch(t *testing.T) {
 		v    probeVariant
 		want string
 	}{
-		{probeVariant{3, 1, "bne"}, "n=1 ret=+3 cycles=35"},
-		{probeVariant{3, 1, "bne2"}, "n=1 ret=+4 cycles=36"},
-		{probeVariant{4, 0, "nop+bne"}, "n=1 ret=+4 cycles=35"},
-		{probeVariant{4, 4, "bne"}, "n=1 ret=+3 cycles=41"},
-		{probeVariant{2, 3, "bne2"}, "n=1 ret=+4 cycles=40"},
+		{probeVariant{3, 1, "bne", false}, "n=1 ret=+3 cycles=35"},
+		{probeVariant{3, 1, "bne2", false}, "n=1 ret=+4 cycles=36"},
+		{probeVariant{4, 0, "nop+bne", false}, "n=1 ret=+4 cycles=35"},
+		{probeVariant{4, 4, "bne", false}, "n=1 ret=+3 cycles=41"},
+		{probeVariant{2, 3, "bne2", false}, "n=1 ret=+4 cycles=40"},
 	}
 	for _, r := range rows {
 		prg, flights := probeProgram([]probeVariant{r.v}, true)

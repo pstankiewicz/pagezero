@@ -88,15 +88,15 @@ func TestIRQTimingRowsOfVICE(t *testing.T) {
 		v    probeVariant
 		want string
 	}{
-		{probeVariant{2, 0, "bit"}, "n=1 ret=+3 cycles=32"},
-		{probeVariant{4, 0, "bit"}, "n=0"},
-		{probeVariant{4, 0, "rd"}, "n=0"},
-		{probeVariant{4, 0, "nop2"}, "n=1 ret=+3 cycles=34"},
-		{probeVariant{6, 0, "bit"}, "n=1 ret=+5 cycles=36"},
-		{probeVariant{6, 0, "dis"}, "n=1 ret=+6 cycles=36"},
-		{probeVariant{8, 0, "dis"}, "n=0"},
-		{probeVariant{8, 0, "nop+dis"}, "n=1 ret=+7 cycles=38"},
-		{probeVariant{8, 1, "dis"}, "n=1 ret=+6 cycles=38"},
+		{probeVariant{2, 0, "bit", false}, "n=1 ret=+3 cycles=32"},
+		{probeVariant{4, 0, "bit", false}, "n=0"},
+		{probeVariant{4, 0, "rd", false}, "n=0"},
+		{probeVariant{4, 0, "nop2", false}, "n=1 ret=+3 cycles=34"},
+		{probeVariant{6, 0, "bit", false}, "n=1 ret=+5 cycles=36"},
+		{probeVariant{6, 0, "dis", false}, "n=1 ret=+6 cycles=36"},
+		{probeVariant{8, 0, "dis", false}, "n=0"},
+		{probeVariant{8, 0, "nop+dis", false}, "n=1 ret=+7 cycles=38"},
+		{probeVariant{8, 1, "dis", false}, "n=1 ret=+6 cycles=38"},
 	}
 	vs := make([]probeVariant, len(rows))
 	for i, r := range rows {

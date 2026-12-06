@@ -40,6 +40,12 @@ type cia struct {
 	// TestVICECIAReads).
 	delayA, delayB uint64
 
+	// bCount: timer A underflowed in the last cycle advanced, and timer B,
+	// counting those underflows, counts it in the next cycle (VICE: the NMI
+	// of a timer B at 0 that counts A comes a cycle after A's would;
+	// TestVICECrossNMI, tb rows; Hava_Nagila).
+	bCount bool
+
 	// old holds the counters (and whether they counted) as they were one and
 	// two cycles ago: a read of a timer register gives the value of two cycles
 	// ago, and the value 0 shows as the latch (VICE, same probe). The flag of
@@ -253,12 +259,13 @@ func (c *cia) shownA() uint16 {
 
 func (c *cia) shownB() uint16 {
 	if c.bMode() != 0 {
-		// Counting the underflows of A: one cycle later, and a counter at 0
-		// shows as the latch only in the cycle before it reloads.
-		if c.old[2].tb == 0 && c.old[1].tb != 0 {
+		// Counting the underflows of A (a cycle after them, see bCount): a
+		// counter at 0 shows as the latch only in the cycle before it
+		// reloads.
+		if c.old[1].tb == 0 && c.old[0].tb != 0 {
 			return c.latchB
 		}
-		return c.old[2].tb
+		return c.old[1].tb
 	}
 	if o := c.old[1]; o.tb == 0 && o.bRun {
 		return c.latchB
@@ -269,6 +276,16 @@ func (c *cia) shownB() uint16 {
 func (c *cia) advanceTimers(n uint64) {
 	var pos uint64 // cycles done since c.t
 	for n > 0 {
+		if c.bCount {
+			c.bCount = false
+			if c.bRunning() && c.delayB == 0 && c.bMode() == 2 {
+				if c.tb == 0 {
+					c.underflowB(c.t + pos + 1)
+				} else {
+					c.tb--
+				}
+			}
+		}
 		step := n
 		aWait, bWait := c.delayA > 0, c.delayB > 0
 		if aWait && c.delayA < step {
@@ -313,12 +330,8 @@ func (c *cia) advanceTimers(n uint64) {
 			} else {
 				c.tb -= uint16(step)
 			}
-		} else if bRun && aUnder { // counts underflows of timer A
-			if c.tb == 0 {
-				c.underflowB(c.t + pos)
-			} else {
-				c.tb--
-			}
+		} else if aUnder {
+			c.bCount = true // counted in the next cycle, see bCount
 		}
 	}
 }
@@ -388,9 +401,16 @@ func (c *cia) nextIRQ() (uint64, bool) {
 		case 0:
 			consider(uint64(c.tb) + 1 + c.delayB)
 		case 2:
-			// B counts A underflows: tb+1 of them. A period is latchA+1.
-			if n, run := c.nextA(); run {
-				consider(n + uint64(c.tb)*(uint64(c.latchA)+1))
+			// B counts A underflows: tb+1 of them, each a cycle after
+			// it (bCount). A period is latchA+1.
+			if c.bCount && c.tb == 0 {
+				consider(1)
+			} else if n, run := c.nextA(); run {
+				tb := uint64(c.tb)
+				if c.bCount {
+					tb--
+				}
+				consider(n + 1 + tb*(uint64(c.latchA)+1))
 			}
 		}
 	}
