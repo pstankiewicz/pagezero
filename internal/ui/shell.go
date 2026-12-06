@@ -79,6 +79,8 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
+	d.On(ide.CmdViewLanguageEn, func() { s.setUILanguage("en", true) })
+	d.On(ide.CmdViewLanguagePl, func() { s.setUILanguage("pl", true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
@@ -602,6 +604,7 @@ func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
 // have changed meanwhile.
 func (s *state) onFocus() {
 	s.trustRecheck()
+	s.languageRecheck()
 	s.expRefresh()
 	s.gitOnFocus()
 	s.musicOnFocus()

@@ -424,7 +424,7 @@ preset = "vscode"
 # file.saveAs, file.saveAll, file.close, file.closeAll, view.explorer,
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
-# view.asmInfo, view.gitMarkers, git.compare,
+# view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
 # edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap

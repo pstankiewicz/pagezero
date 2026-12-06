@@ -49,6 +49,9 @@ type Options struct {
 	// nil keeps all of it off, as the tests do.
 	Config  *ide.UserConfig
 	Version string // shown in Help > About
+	// LangPinned is set when -lang was given: the settings file then does not
+	// change the language while the app runs.
+	LangPinned bool
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -109,8 +112,10 @@ const (
 type state struct {
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
 
-	tr *i18n.Localizer
-	th *material.Theme
+	tr         *i18n.Localizer
+	langPinned bool
+	langSig    fileSig // the settings file as last read for the language
+	th         *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is
@@ -227,7 +232,7 @@ func newState(opts Options, wake func()) *state {
 		deps = *opts.Deps
 	}
 	s := &state{
-		tr: opts.Tr, th: th, focus: true, wake: wake,
+		tr: opts.Tr, langPinned: opts.LangPinned, th: th, focus: true, wake: wake,
 		probs:   problems.New(),
 		ctl:     ide.NewController(deps, wake),
 		cfg:     opts.Config,
@@ -271,6 +276,7 @@ func newState(opts Options, wake func()) *state {
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()
+	s.langSig = s.settingsSig()
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()

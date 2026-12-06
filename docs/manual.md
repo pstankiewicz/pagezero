@@ -1137,7 +1137,12 @@ in both.
       [ui]
       language = "pl"
 
-  The change applies the next time PageZero starts.
+  An edit made while PageZero runs applies as soon as you come back to the
+  window (it gets the focus). Unless you started with `-lang`, which then
+  keeps its language for the whole run.
+- To switch at once, use `View > Language: English` or `View > Language:
+  Polski` (also in the command palette). The menus and texts change
+  immediately and the choice is written to `[ui] language`.
 - To choose it for one run, start the program with `-lang`:
 
       pagezero -lang pl

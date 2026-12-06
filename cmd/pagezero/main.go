@@ -122,7 +122,7 @@ func main() {
 	// signal still ends the process through the handler above).
 	ui.WaitForDisplay(os.Stderr)
 
-	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version}
+	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version, LangPinned: *lang != ""}
 	if !bench {
 		opts.Config = ide.DefaultUserConfig()
 	}

@@ -42,7 +42,7 @@ func standardDirs(root, goos string) []string {
 			if err != nil {
 				continue
 			}
-			sort.Sort(sort.Reverse(sort.StringSlice(m))) // reverse name order, so a later version tends to win
+			sort.SliceStable(m, func(i, j int) bool { return versionLess(m[j], m[i]) }) // newest version first
 			dirs = append(dirs, m...)
 		}
 	}
@@ -72,4 +72,45 @@ func SetExtraDirs(f func() []string) (restore func()) {
 	old := extraDirs
 	extraDirs = f
 	return func() { extraDirs = old }
+}
+
+// versionLess orders two names so that numbers inside compare by value
+// ("vice-3.9" < "vice-3.10"). One pass, no pattern matching.
+func versionLess(a, b string) bool {
+	for a != "" && b != "" {
+		da, db := isDigit(a[0]), isDigit(b[0])
+		if da && db {
+			na, ra := digitRun(a)
+			nb, rb := digitRun(b)
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			a, b = ra, rb
+			continue
+		}
+		if a[0] != b[0] {
+			return a[0] < b[0]
+		}
+		a, b = a[1:], b[1:]
+	}
+	return len(a) < len(b)
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// digitRun splits the leading digits off s and returns them without leading
+// zeros (so a longer run is a bigger number) and the rest.
+func digitRun(s string) (num string, rest string) {
+	i := 0
+	for i < len(s) && isDigit(s[i]) {
+		i++
+	}
+	n := s[:i]
+	for len(n) > 1 && n[0] == '0' {
+		n = n[1:]
+	}
+	return n, s[i:]
 }

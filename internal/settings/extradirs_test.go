@@ -28,8 +28,8 @@ func TestStandardDirsDarwin(t *testing.T) {
 		filepath.Join(root, "opt/homebrew/bin"),
 		filepath.Join(root, "usr/local/bin"),
 		filepath.Join(root, "opt/local/bin"),
-		filepath.Join(root, "Applications/vice-arm64-gtk3-3.9/bin"),
 		filepath.Join(root, "Applications/vice-arm64-gtk3-3.10/bin"),
+		filepath.Join(root, "Applications/vice-arm64-gtk3-3.9/bin"),
 		filepath.Join(root, "Applications/VICE.app/Contents/MacOS"),
 	}
 	if len(got) != len(want) {
