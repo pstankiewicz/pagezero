@@ -169,4 +169,3 @@ func viceRunProgram(t *testing.T, exe string, ntsc bool, prg []byte, pc, done, t
 	t.Fatalf("the program did not finish in VICE: registers %v\n%s", b.regs(), b.history(20))
 	return nil
 }
-

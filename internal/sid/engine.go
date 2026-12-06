@@ -587,7 +587,7 @@ func (e *Engine) RunFrame() ([]int16, error) {
 			return nil, e.err
 		}
 		m.sync()
-		if cpu.PC == e.idle && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() && e.skipIdle(end) {
+		if cpu.PC == e.idle && e.idleIntact() && !(cpu.IRQ && cpu.P&m6502.FlagI == 0) && !cpu.NMIPending() && e.skipIdle(end) {
 			continue
 		}
 		if e.wait.ok && e.tryWaitLoop(end) {
@@ -617,6 +617,15 @@ func (e *Engine) RunFrame() ([]int16, error) {
 // so that the loop runs through it as the real one does (the stall shifts the
 // phase of the loop). It returns false when it cannot move time, and the
 // caller runs an instruction instead.
+// idleIntact says whether the driver's idle loop is still a JMP to itself: a
+// tune may overwrite the driver's page (Das Omen of Hugenroth turns it into a
+// JMP $0300, into a BRK, and the KERNAL's warm start runs), and then the CPU
+// must run what is there (found with the deterministic VICE start).
+func (e *Engine) idleIntact() bool {
+	r := &e.m.ram
+	return r[e.idle] == 0x4C && r[e.idle+1] == byte(e.idle) && r[e.idle+2] == byte(e.idle>>8)
+}
+
 func (e *Engine) skipIdle(end uint64) bool {
 	m := e.m
 	cpu := m.cpu

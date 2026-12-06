@@ -376,7 +376,10 @@ events:
 					continue // a stop that is not ours
 				}
 				reg, ok := bySlot[hit]
-				if !ok {
+				if !ok || !ioVisibleAt(e.Registers) {
+					// The checkpoint is on the CPU's address: a store with
+					// the I/O banked out goes to the RAM and is no write
+					// to the chip.
 					hit = 0
 					continue
 				}
@@ -742,3 +745,23 @@ func splitList(s string) []string {
 }
 
 func replaceOnce(s, old, new string) string { return strings.Replace(s, old, new, 1) }
+
+// ioVisibleAt says whether the I/O area is banked in for the registers of a
+// stop of VICE ($00 is register 55, $01 register 56). Without them it says
+// yes.
+func ioVisibleAt(regs []binmon.RegisterValue) bool {
+	ddr, port, have := byte(0), byte(0), 0
+	for _, r := range regs {
+		switch r.ID {
+		case 55:
+			ddr, have = byte(r.Value), have+1
+		case 56:
+			port, have = byte(r.Value), have+1
+		}
+	}
+	if have < 2 {
+		return true
+	}
+	b := (port&ddr | ^ddr) & 7
+	return b&3 != 0 && b&4 != 0
+}

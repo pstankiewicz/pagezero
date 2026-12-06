@@ -566,3 +566,42 @@ func TestIdleSkipIsFast(t *testing.T) {
 		t.Fatal("frames")
 	}
 }
+
+// A tune that overwrites the driver's idle loop runs what it put there: the
+// skip of the idle loop must not assume the loop (Das Omen of Hugenroth turns
+// it into JMP $0300, VICE runs into a BRK and the KERNAL's warm start).
+func TestIdleLoopOverwrittenByTheTune(t *testing.T) {
+	const base = 0x1000
+	target := uint16(base + 0x40)
+	// init: the idle JMP is two bytes after the return address of the JSR
+	// (CLI, JMP idle); its operand goes to target. Without the check of the
+	// loop the skip ran to the end of every frame and target never ran.
+	initCode := cat(
+		lda(0x7F), sta(0xDC0D), // no interrupt: nothing wakes the idle loop
+		[]byte{0xBA},             // TSX
+		[]byte{0xBD, 0x01, 0x01}, // LDA $0101,X: return address, low
+		[]byte{0x18, 0x69, 0x03}, // CLC ADC #3: the operand of the JMP
+		staZP(0xFB),
+		[]byte{0xBD, 0x02, 0x01, 0x69, 0x00}, // LDA $0102,X ADC #0
+		staZP(0xFC),
+		[]byte{0xA0, 0x00}, lda(byte(target)), []byte{0x91, 0xFB}, // STA ($FB),Y
+		[]byte{0xC8}, lda(byte(target>>8)), []byte{0x91, 0xFB},
+		rts(),
+	)
+	loop := cat(lda(0x0F), sta(0xD418), jmp(target+5))
+	data := make([]byte, 0x40+len(loop))
+	copy(data, initCode)
+	copy(data[0x40:], loop)
+	e, chips := newTestEngine(t, sidFile{load: base, init: base, data: data}, Config{})
+	if err := e.Start(1); err != nil {
+		t.Fatal(err)
+	}
+	runFrames(t, e, 2)
+	found := false
+	for _, w := range (*chips)[0].writes {
+		found = found || w.Reg == 0x18 && w.Val == 0x0F
+	}
+	if !found {
+		t.Fatal("the code the tune put in place of the idle loop did not run")
+	}
+}
