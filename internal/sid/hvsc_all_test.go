@@ -167,6 +167,16 @@ var knownTuneBugs = map[string]bool{
 	// VICE (x64sc, TestVICEJam) jams in the same place, $3E3A, after the same
 	// 48 SID writes.
 	"MUSICIANS/B/Brandt_Georg/Street_Gang.sid": true,
+	// VICE (x64sc, TestVICEJam) jams at $0008 too: the interrupt routine of
+	// these tunes returns by RTI to the zero page. They played only on a model
+	// whose CIA started a timer one cycle late (before TestVICECIAReads).
+	"DEMOS/UNKNOWN/Might_tune_1.sid":                         true,
+	"MUSICIANS/S/Sarratou_Pierre/Evil_Garden_ingame_1-2.sid": true,
+	"MUSICIANS/S/Sarratou_Pierre/Evil_Garden_ingame_3-6.sid": true,
+	"MUSICIANS/W/Walt/Amiga_Works_II_part_1.sid":             true,
+	"MUSICIANS/W/Walt/Amiga_Works_II_part_2.sid":             true,
+	"MUSICIANS/W/Walt/Amiga_Works_II_part_3.sid":             true,
+	"MUSICIANS/W/Walt/Amiga_Works_II_part_4.sid":             true,
 }
 
 // legalOpcodes are the 151 documented opcodes.

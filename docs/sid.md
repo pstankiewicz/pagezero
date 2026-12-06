@@ -664,20 +664,62 @@ the check on a copy of the collection (both skip without the variable).
     (NOPs), the read of the ICR and the exit.
   The 866 tunes that had any finding were played again with both fixes (the others
   cannot be touched by them): 16 jams, 363 constant level, 42 unstable opcodes.
-  - 16 jams are not explained yet: Street_Gang, Fanta_in_Space, Power_at_Sea,
+- Second run of all 61157 tunes, with the CIA counter reads and start delays of
+  `TestVICECIAReads` (see "CIA interrupt timing"; 77 minutes with 6 workers, ROMs
+  for every tune): no error, no panic, 15 jams, 355 constant level, 49 unstable
+  opcodes. The 16 jams of the first rerun:
+  - 14 were the model's CIA: a counter read gave the counter of the current cycle
+    instead of two cycles ago, and a timer started without a force load counted one
+    cycle late. The tunes that execute the bytes of the counters (the NMI vector
+    pointing at `$DC04`, `JMP ($DD06)`, a branch on `CPY $DC06`) ran into data.
     Boys_without_Dicks_Unite, Clawfinger, Night_Falls_over_Amygdala, Turska,
-    Im_Telling_Ya, Still_Floateeng, Boing_Boom_Tschak, Channels,
-    Concert_Logo_Commofalco, Dedication, Synthmeld, Flat_Beat_25_Years_Flat_Eric
-    and HBFS (the first of them jams at `$3E3A`, `$1209`, `$A115`, `$EA3C` or in
-    the stack, zero page or system area). Fanta_in_Space and Turska fetch an
-    opcode from `$EA81` with the KERNAL banked out.
-  - 363 have a constant level after the first second: 103 write no voice or
-    filter register (volume only, or nothing), 85 write only the 24 registers of
-    their setup, 175 keep writing voices with the level still constant (a pause, a
-    silent subtune, or a volume at 0). They are not looked at one by one.
-  - 42 execute an unstable undocumented opcode (`$AB` LXA in 32, `$9F` SHA in 5,
-    `$9E` SHX in 4, `$8B` XAA in 1), whose result on a real chip depends on analog
-    state. They were then compared with x64sc, see "Unstable opcodes" below.
+    Im_Telling_Ya, Boing_Boom_Tschak, Channels, Concert_Logo_Commofalco,
+    Dedication, Synthmeld, Fanta_in_Space and Flat_Beat_25_Years_Flat_Eric play
+    now and agree with VICE write for write (`TestVICEJam`: 5000 to 24000 writes
+    each, `PZ_TRACE_FRAMES=40`; Fanta and Flat_Beat start through `RUN`,
+    `PZ_TRACE_AUTOSTART=1`); Still_Floateeng agrees for 4689 writes, then one
+    value of `$D40F` differs (`$00` and `$FF`) and the rest follows the same
+    path. HBFS plays; with `RUN` it agrees for 1827 writes and then differs in one
+    bit of `$D412` (`$10`, VICE `$11`), at an unstable opcode (`$9C` SHY).
+  - Street_Gang is a tune bug: VICE jams at `$3E3A` too, after the same 48 writes
+    (`knownTuneBugs`).
+  - Power_at_Sea does not jam now, but it is not right: the first 48 writes agree
+    with VICE, then VICE runs the NMI routine of a digi (`$5777`, writes `$D418`
+    with samples) that the model never starts (CIA 2 timer A stopped in the model,
+    running in VICE); not found.
+  - The cost of the fix: 7 tunes that played before jam now, and VICE jams at
+    `$0008` for all seven (the interrupt routine returns by RTI into the zero
+    page): Might_tune_1, Evil_Garden_ingame_1-2 and 3-6, Amiga_Works_II parts 1 to
+    4 (`knownTuneBugs`; VICE makes 2 to 96 writes before the jam, the
+    model 99 to 109, so the last instructions before the jam differ a little).
+    Six more jam on the model (Hava_Nagila, Barbie_Girl, Stella_2600_by_Starlight,
+    Tie_Tycoon, Happy_Yummy_Bear, Contact_Demo_tune_1), and VICE does not play them
+    either: the trace has one write, the `$D418` of the KERNAL's reset (the tune
+    ends in a reset or a return to BASIC in VICE), but the failure is not the same
+    one, and they are not in `knownTuneBugs`. They played with the old start delay.
+  - 355 have a constant level after the first second (it was 363; 18 of those play
+    now, 10 are new): 103 write no voice or filter register (volume only, or
+    nothing), 121 write 1 to 48 voice registers (the setup), 131 keep writing
+    voices with the level still constant (a pause, a silent subtune, or a volume at
+    0); 105 of the 355 are BASIC tunes. 36 of them (12 of each kind, no BASIC) were
+    compared with VICE (`TestVICEJam`, 300 frames): 26 agree for every write the
+    model makes (so VICE is silent in the same way), 5 cannot be compared (an RSID
+    tune with no BASIC stub, VICE does not start it: Bakakaj, Polly_Rock, My_C64,
+    Vicious_SID_part_2, Storebror), 5 differ: Song_Writer-Follow_Me (write 2075;
+    agrees when the model's RAM starts with the x64sc power-on pattern, see below),
+    Song_Writer-Life (1853), Eternal (1, VICE plays voices, the model idles in
+    `JMP $2012` with its NMI in the first stage), Prohibition (14) and Lucifer (7,
+    first play call; both PSID: the VICE RAM is not zero). Only the first two
+    kinds of finding are silent for sure; the five are not understood.
+  - The x64sc power-on RAM is runs of four `$FF` and four `$00` bytes (`$FF` at
+    `$4000-$4001`, `$00` at `$4002-$4005`, and so on, single bit flips here and
+    there). The model's is zero. Making the model's RAM like VICE's with the real
+    ROMs fixed Song_Writer-Follow_Me but made six RSID tunes jam that VICE
+    cannot be asked about, so it is not in (it was tried and backed out); a
+    tune that reads RAM it never wrote plays differently on a real C64 too.
+  - 49 execute an unstable undocumented opcode (it was 42; 7 are new), whose
+    result on a real chip depends on analog state. They were compared with x64sc,
+    see "Unstable opcodes" below.
   - "Happy Birthday (BASIC)" is silent for the first 55 s on purpose: the BASIC
     program copies the character set with a FOR loop (about 17000 cycles per round,
     2048 rounds) and shows "HANG ON WHILE I SET UP", then plays for 25.2 s; the
