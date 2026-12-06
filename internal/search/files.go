@@ -1,0 +1,469 @@
+package search
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"pagezero/internal/project"
+)
+
+// Limits of find in files.
+const (
+	MaxFileSize    = 2 << 20 // larger files are skipped
+	MaxFiles       = 20000   // files looked at
+	MaxDepth       = 16      // folder depth below the root
+	MaxFileMatches = 1000    // matches listed per file
+	MaxTotalHits   = 5000    // matches listed in all
+	maxLineText    = 240     // bytes of the line shown for a match
+	binaryProbe    = 8000    // bytes looked at to tell a binary file
+	maxFileSpans   = 20000   // matches counted per file
+)
+
+// skippedTree names folders find in files does not enter.
+var skippedTree = map[string]bool{
+	".git": true, ".hg": true, ".svn": true, "node_modules": true, "__pycache__": true,
+}
+
+// EOL is the line ending style of a file.
+type EOL uint8
+
+const (
+	LF EOL = iota
+	CRLF
+	CR
+	Mixed // more than one style; such a file is searched but never rewritten
+)
+
+// Hit is one match in a file.
+type Hit struct {
+	Line  int // 1-based
+	Col   int // 1-based byte column in the LF-normalised line
+	Start int // offsets in the LF-normalised text
+	End   int
+	// Text is the line (cut when very long) and Lo, Hi the match in it.
+	Text   string
+	Lo, Hi int
+	// Preview is Text with the match replaced, when a replacement was given.
+	Preview string
+}
+
+// FileResult is the matches of one file.
+type FileResult struct {
+	Rel   string // slash path relative to the root
+	Path  string // absolute path
+	Hits  []Hit
+	Total int // matches in the file, also those beyond MaxFileMatches
+	// Capped says there are more matches than Total counts.
+	Capped bool
+	EOL    EOL
+}
+
+// Stats says what a search looked at.
+type Stats struct {
+	Files          int  // files read
+	Matches        int  // matches listed
+	SkippedBinary  int  // binary files left out
+	SkippedLarge   int  // files over MaxFileSize left out
+	SkippedUnread  int  // files that could not be read
+	Truncated      bool // a limit stopped the search
+	Done           bool
+	Err            error
+	MixedEOLInList int // listed files that mix line endings (not rewritten)
+}
+
+// FilesOptions are the arguments of Start.
+type FilesOptions struct {
+	Root string
+	// Skip lists absolute folders that are not entered (the build output).
+	Skip map[string]bool
+	// Template, when set, adds a preview of the replacement to each hit.
+	Template *Template
+}
+
+// Run is a search in progress. It runs in its own goroutine and can be read
+// at any time.
+type Run struct {
+	mu     sync.Mutex
+	files  []FileResult
+	stats  Stats
+	cancel context.CancelFunc
+	seq    int
+}
+
+// Start searches the files below opts.Root for the matcher. It returns at once;
+// wake is called (from another goroutine) when results were added and when the
+// search is done. Folders are walked breadth-first without following symbolic
+// links, so no path leaves the root.
+func Start(m *Matcher, opts FilesOptions, wake func()) *Run {
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &Run{cancel: cancel}
+	go func() {
+		defer func() {
+			_ = recover() // a bug here must not take the IDE down
+			r.mu.Lock()
+			r.stats.Done = true
+			r.mu.Unlock()
+			cancel()
+			if wake != nil {
+				wake()
+			}
+		}()
+		r.walk(ctx, m, opts, wake)
+	}()
+	return r
+}
+
+// Cancel stops the search. Results found so far stay readable.
+func (r *Run) Cancel() { r.cancel() }
+
+// Snapshot returns the results so far (the slice must not be changed) and a
+// number that changes when they do.
+func (r *Run) Snapshot() (files []FileResult, st Stats, seq int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.files, r.stats, r.seq
+}
+
+func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func()) {
+	type item struct {
+		dir   string
+		depth int
+	}
+	root := filepath.Clean(opts.Root)
+	queue := []item{{root, 0}}
+	seen := 0
+	for len(queue) > 0 {
+		if ctx.Err() != nil {
+			return
+		}
+		it := queue[0]
+		queue = queue[1:]
+		des, err := os.ReadDir(it.dir)
+		if err != nil {
+			continue
+		}
+		for _, de := range des {
+			if ctx.Err() != nil {
+				return
+			}
+			name := de.Name()
+			p := filepath.Join(it.dir, name)
+			switch {
+			case de.Type()&fs.ModeSymlink != 0:
+				continue // a link may lead out of the root
+			case de.IsDir():
+				if skippedTree[name] || opts.Skip[p] || it.depth+1 > MaxDepth {
+					continue
+				}
+				queue = append(queue, item{p, it.depth + 1})
+			case !de.Type().IsRegular():
+				continue
+			default:
+				seen++
+				if seen > MaxFiles {
+					r.mu.Lock()
+					r.stats.Truncated = true
+					r.mu.Unlock()
+					return
+				}
+				if !r.file(ctx, m, opts, root, p) {
+					return
+				}
+				if wake != nil && seen%64 == 0 {
+					wake()
+				}
+			}
+		}
+	}
+}
+
+// file searches one file; false stops the search (a limit was reached).
+func (r *Run) file(ctx context.Context, m *Matcher, opts FilesOptions, root, p string) bool {
+	data, status := readText(p)
+	r.mu.Lock()
+	switch status {
+	case readBinary:
+		r.stats.SkippedBinary++
+	case readLarge:
+		r.stats.SkippedLarge++
+	case readFailed:
+		r.stats.SkippedUnread++
+	default:
+		r.stats.Files++
+	}
+	r.mu.Unlock()
+	if status != readOK {
+		return true
+	}
+	text, eol := Normalize(data)
+	spans, more := m.FindAll(text, maxFileSpans)
+	if len(spans) == 0 {
+		return true
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return true
+	}
+	fr := FileResult{Rel: filepath.ToSlash(rel), Path: p, Total: len(spans), Capped: more, EOL: eol}
+	line, lineAt := 1, 0 // the line of lineAt: newlines before it
+	for i, sp := range spans {
+		if i >= MaxFileMatches {
+			break
+		}
+		line += bytes.Count(text[lineAt:sp.Start], []byte{'\n'})
+		lineAt = sp.Start
+		fr.Hits = append(fr.Hits, makeHit(text, sp, line, opts.Template))
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if left := MaxTotalHits - r.stats.Matches; len(fr.Hits) > left {
+		fr.Hits = fr.Hits[:left]
+		r.stats.Truncated = true
+	}
+	// Keep the list sorted by path (the walk is breadth-first). Snapshots
+	// share the slice, so it is copied.
+	key := strings.ToLower(fr.Rel)
+	i := sort.Search(len(r.files), func(i int) bool { return strings.ToLower(r.files[i].Rel) > key })
+	files := make([]FileResult, 0, len(r.files)+1)
+	files = append(append(append(files, r.files[:i]...), fr), r.files[i:]...)
+	r.files = files
+	r.stats.Matches += len(fr.Hits)
+	if eol == Mixed {
+		r.stats.MixedEOLInList++
+	}
+	r.seq++
+	if r.stats.Matches >= MaxTotalHits {
+		r.stats.Truncated = true
+		return false
+	}
+	return ctx.Err() == nil
+}
+
+// makeHit describes the match sp, which is on the given line, for the list.
+func makeHit(text []byte, sp Span, line int, t *Template) Hit {
+	ls := bytes.LastIndexByte(text[:sp.Start], '\n') + 1
+	le := len(text)
+	if i := bytes.IndexByte(text[sp.Start:], '\n'); i >= 0 {
+		le = sp.Start + i
+	}
+	h := Hit{Line: line, Col: sp.Start - ls + 1, Start: sp.Start, End: sp.End}
+	// A long line is cut around the match.
+	from, to := ls, le
+	if to-from > maxLineText {
+		from = max(ls, sp.Start-maxLineText/3)
+		to = min(le, from+maxLineText)
+		for from < sp.Start && !utf8.RuneStart(text[from]) {
+			from++
+		}
+		for to < le && !utf8.RuneStart(text[to]) {
+			to--
+		}
+	}
+	mEnd := min(sp.End, le)
+	h.Text = string(text[from:to])
+	h.Lo = min(sp.Start-from, len(h.Text))
+	h.Hi = min(max(mEnd-from, h.Lo), len(h.Text))
+	if t != nil {
+		if repl, ok := t.ReplaceAt(text, sp.Start, sp.End); ok {
+			if i := bytes.IndexByte(repl, '\n'); i >= 0 {
+				repl = append(repl[:i:i], "…"...)
+			}
+			h.Preview = string(text[from:sp.Start]) + string(repl) + string(text[mEnd:to])
+		}
+	}
+	return h
+}
+
+// ---- reading files ----
+
+type readStatus int
+
+const (
+	readOK readStatus = iota
+	readBinary
+	readLarge
+	readFailed
+)
+
+// readText reads a regular file up to MaxFileSize. A file with a NUL byte near
+// the start is binary.
+func readText(p string) ([]byte, readStatus) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, readFailed
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, readFailed
+	}
+	if st.Size() > MaxFileSize {
+		return nil, readLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if err != nil {
+		return nil, readFailed
+	}
+	if len(data) > MaxFileSize {
+		return nil, readLarge
+	}
+	if bytes.IndexByte(data[:min(len(data), binaryProbe)], 0) >= 0 {
+		return nil, readBinary
+	}
+	return data, readOK
+}
+
+// Normalize converts CRLF and lone CR to LF and says which style the file
+// used (Mixed for more than one). Text without CR is returned as it is.
+func Normalize(data []byte) ([]byte, EOL) {
+	if bytes.IndexByte(data, '\r') < 0 {
+		return data, LF
+	}
+	out := make([]byte, 0, len(data))
+	var nLF, nCRLF, nCR int
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		switch {
+		case c == '\r' && i+1 < len(data) && data[i+1] == '\n':
+			nCRLF++
+			i++
+			out = append(out, '\n')
+		case c == '\r':
+			nCR++
+			out = append(out, '\n')
+		case c == '\n':
+			nLF++
+			out = append(out, '\n')
+		default:
+			out = append(out, c)
+		}
+	}
+	kinds := 0
+	for _, n := range []int{nLF, nCRLF, nCR} {
+		if n > 0 {
+			kinds++
+		}
+	}
+	switch {
+	case kinds > 1:
+		return out, Mixed
+	case nCRLF > 0:
+		return out, CRLF
+	case nCR > 0:
+		return out, CR
+	}
+	return out, LF
+}
+
+// Denormalize writes LF text in the given style.
+func Denormalize(text []byte, eol EOL) []byte {
+	switch eol {
+	case CRLF:
+		return bytes.ReplaceAll(text, []byte{'\n'}, []byte("\r\n"))
+	case CR:
+		return bytes.ReplaceAll(text, []byte{'\n'}, []byte{'\r'})
+	}
+	return text
+}
+
+// ---- replace in files ----
+
+// Outcome is what replacing did to one file.
+type Outcome struct {
+	Rel      string
+	Replaced int   // matches replaced
+	Skipped  error // why the file was left alone, if it was
+}
+
+// Errors of ReplaceInFiles for a file left alone.
+var (
+	ErrMixedEOL   = errors.New("mixed line endings")
+	ErrNotText    = errors.New("not a text file or too large")
+	ErrOutside    = errors.New("outside the project folder")
+	ErrNotRegular = errors.New("not a regular file")
+)
+
+// ReplaceInFiles replaces every match of the template's matcher in the files
+// named by rels (slash paths relative to root), writing each file back in its
+// own line-ending style. The file is read again, so what is replaced is what is
+// on disk now, not what an earlier search saw. A path that leaves the root, a
+// link, a binary or large file, and a file that mixes line endings are left
+// alone and reported. ctx stops it between files.
+func ReplaceInFiles(ctx context.Context, root string, t *Template, rels []string) []Outcome {
+	out := make([]Outcome, 0, len(rels))
+	for _, rel := range rels {
+		if ctx.Err() != nil {
+			break
+		}
+		n, err := replaceFile(root, t, rel)
+		out = append(out, Outcome{Rel: rel, Replaced: n, Skipped: err})
+	}
+	return out
+}
+
+func replaceFile(root string, t *Template, rel string) (int, error) {
+	if err := project.CheckRelPath(rel); err != nil {
+		return 0, fmt.Errorf("%w: %v", ErrOutside, err)
+	}
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if !project.Inside(root, p) {
+		return 0, ErrOutside
+	}
+	st, err := os.Lstat(p)
+	if err != nil {
+		return 0, err
+	}
+	if !st.Mode().IsRegular() { // a link, even one that stays inside, is not rewritten
+		return 0, ErrNotRegular
+	}
+	data, status := readText(p)
+	if status != readOK {
+		return 0, ErrNotText
+	}
+	text, eol := Normalize(data)
+	if eol == Mixed {
+		return 0, ErrMixedEOL
+	}
+	rs, _ := t.ReplaceAll(text)
+	if len(rs) == 0 {
+		return 0, nil
+	}
+	if err := writeAtomic(p, Denormalize(Apply(text, rs), eol), st.Mode().Perm()); err != nil {
+		return 0, err
+	}
+	return len(rs), nil
+}
+
+// writeAtomic writes data to a temporary file next to p and renames it over p,
+// so a failure never leaves half a file.
+func writeAtomic(p string, data []byte, perm os.FileMode) error {
+	f, err := os.CreateTemp(filepath.Dir(p), ".pagezero-replace-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp, perm)
+	}
+	if err == nil {
+		err = os.Rename(tmp, p)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
+}
