@@ -767,7 +767,9 @@ Common features: sums of cycles and bytes of the selection, the raster budget
 (a loop's iteration count against the raster lines of a PAL or NTSC frame,
 with a badline toggle), a click on the address of a row sets a breakpoint on that
 instruction address (not on the source line; it is listed as `$C002` in the
-Breakpoints tab and saved with the others), a click on a row
+Breakpoints tab and saved with the others). After a rebuild it follows its
+source line to the new address; when that line has no code any more the
+breakpoint stays where it was and is dimmed, a click on a row
 moves the caret, hover on a row shows its cycles and, for the cc65 runtime,
 the routine's description, a Compare button for the same function built by
 different C compilers, and for C a per-tab optimisation level (`View > 6502
