@@ -296,38 +296,44 @@ func TestBadlineAndSpriteSpansJoin(t *testing.T) {
 // Skipping the idle loop must give the same cycles as running it: the loop
 // stops before a stall and runs through it.
 func TestIdleSkipAgreesWithRunningTheLoopThroughStalls(t *testing.T) {
-	handler := uint16(0x1030)
-	init := cat(
-		sei(),
-		setVector(0x0314, handler),
-		lda(0x1B), sta(0xD011), // screen on: badlines
-		lda(0x07), sta(0xD015), // three sprites
-		lda(50), sta(0xD001), lda(60), sta(0xD003), lda(70), sta(0xD005),
-		lda(0x00), sta(0xD017),
-		cli(), rts(),
-	)
-	for len(init) < 0x30 {
-		init = append(init, 0xEA)
-	}
-	h := cat(inc(0x1100), ldaAbs(0x1100), sta(0xD400), jmp(kernalIRQAck))
-	f := sidFile{magic: "RSID", load: 0x1000, init: 0x1000, data: cat(init, h)}
-
-	run := func(skip bool) []fakeWrite {
-		e, chips := newTestEngine(t, f, Config{})
-		e.Start(1)
-		if !skip {
-			e.idle = 0xFFFF // never matches: every instruction is run
+	// The CIA 1 latch moves the interrupts against the badlines, so that
+	// some of them come right at the start of a held span (a skip that ended
+	// on the first held cycle took Barbie_Girl's interrupt a cycle early).
+	for latch := uint16(0x4025); latch < 0x4025+24; latch++ {
+		handler := uint16(0x1040)
+		init := cat(
+			sei(),
+			setVector(0x0314, handler),
+			lda(0x1B), sta(0xD011), // screen on: badlines
+			lda(0x07), sta(0xD015), // three sprites
+			lda(50), sta(0xD001), lda(60), sta(0xD003), lda(70), sta(0xD005),
+			lda(0x00), sta(0xD017),
+			lda(byte(latch)), sta(0xDC04), lda(byte(latch>>8)), sta(0xDC05),
+			cli(), rts(),
+		)
+		for len(init) < 0x40 {
+			init = append(init, 0xEA)
 		}
-		runFrames(t, e, 12)
-		return (*chips)[0].writesTo(0)
-	}
-	a, b := run(true), run(false)
-	if len(a) != len(b) || len(a) < 10 {
-		t.Fatalf("%d and %d interrupts", len(a), len(b))
-	}
-	for i := range a {
-		if a[i].Cycle != b[i].Cycle {
-			t.Fatalf("interrupt %d at cycle %d with the skip, %d without", i, a[i].Cycle, b[i].Cycle)
+		h := cat(inc(0x1100), ldaAbs(0x1100), sta(0xD400), jmp(kernalIRQAck))
+		f := sidFile{magic: "RSID", load: 0x1000, init: 0x1000, data: cat(init, h)}
+
+		run := func(skip bool) []fakeWrite {
+			e, chips := newTestEngine(t, f, Config{})
+			e.Start(1)
+			if !skip {
+				e.idle = 0xFFFF // never matches: every instruction is run
+			}
+			runFrames(t, e, 12)
+			return (*chips)[0].writesTo(0)
+		}
+		a, b := run(true), run(false)
+		if len(a) != len(b) || len(a) < 10 {
+			t.Fatalf("latch %04X: %d and %d interrupts", latch, len(a), len(b))
+		}
+		for i := range a {
+			if a[i].Cycle != b[i].Cycle {
+				t.Fatalf("latch %04X: interrupt %d at cycle %d with the skip, %d without", latch, i, a[i].Cycle, b[i].Cycle)
+			}
 		}
 	}
 }

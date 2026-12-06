@@ -637,7 +637,7 @@ func (e *Engine) skipIdle(end uint64) bool {
 	t = now + (t-now+2)/3*3
 	// Stop before the VIC takes the bus: rounded down to the loop's
 	// 3-cycle step, so that no read of a skipped pass is in a held span.
-	if stall < t {
+	if stall <= t { // a read in the cycle stall itself is held too
 		// The skipped passes read in cycles now+1 .. t: all before stall.
 		if stall < now+4 {
 			return false
