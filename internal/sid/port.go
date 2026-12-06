@@ -1,6 +1,7 @@
 package sid
 
-// The processor port at $00/$01 as x64sc reads it (TestVICEProcessorPort).
+// The processor port at $00/$01 as x64sc reads it (VICE 3.10 c64pla.c and
+// c64mem.c; TestVICEProcessorPort).
 // The 6510 has six port lines, P0-P5; a line set to input reads what drives
 // it from outside:
 //
@@ -15,8 +16,11 @@ package sid
 // portFallOff cycles after that switch.
 
 // portFallOff is the time after which a bit 6 or 7 switched to input loses
-// its charge (x64sc: C64_CPU6510_DATA_PORT_FALL_OFF_CYCLES).
-const portFallOff = 350000
+// its charge. x64sc takes C64_CPU6510_DATA_PORT_FALL_OFF_CYCLES (350000) plus
+// a random 0 to 70000 (FALLOFF_RANDOM) for each switch, so no two of its runs
+// agree; the model takes the middle (TestVICEProcessorPort measures VICE
+// within 35000 cycles of it).
+const portFallOff = 350000 + 35000
 
 // portCharge is the charge of bit 6 or 7.
 type portCharge struct {

@@ -6,11 +6,19 @@ import (
 )
 
 // psidProbe plays a PSID tune made of init and play code (at $1000 and
-// $1040, the play routine called by the driver's raster interrupt at line 0)
+// $1040, or the next multiple of $40 after a longer init; the play routine
+// is called by the driver's raster interrupt at line 0)
 // for frames frames, PAL and NTSC, in the engine and in VICE on the synced
 // PSID start (viceTracePSIDSynced), and wants the same SID writes at the same
 // cycles.
 func psidProbe(t *testing.T, initCode, play []byte, frames int) {
+	t.Helper()
+	psidProbeTol(t, initCode, play, frames, nil)
+}
+
+// psidProbeTol is psidProbe where the time to write i since write i-1 may
+// differ by up to tol(i) cycles (VICE has random timings).
+func psidProbeTol(t *testing.T, initCode, play []byte, frames int, tol func(i int) int64) {
 	t.Helper()
 	exe := viceExe(t)
 	roms, err := LoadROMs(exe)
@@ -18,9 +26,13 @@ func psidProbe(t *testing.T, initCode, play []byte, frames int) {
 		t.Skip(err)
 	}
 	const base = 0x1000
-	data := make([]byte, 0x40+len(play))
+	playOff := 0x40
+	for playOff < len(initCode) {
+		playOff += 0x40
+	}
+	data := make([]byte, playOff+len(play))
 	copy(data, initCode)
-	copy(data[0x40:], play)
+	copy(data[playOff:], play)
 	for _, ntsc := range []bool{false, true} {
 		name := "PAL"
 		var flags uint16 = 1 << 2 // PAL
@@ -28,7 +40,7 @@ func psidProbe(t *testing.T, initCode, play []byte, frames int) {
 			name, flags = "NTSC", 2<<2
 		}
 		t.Run(name, func(t *testing.T) {
-			f := sidFile{magic: "PSID", version: 2, load: base, init: base, play: base + 0x40, flags: flags, data: data}
+			f := sidFile{magic: "PSID", version: 2, load: base, init: base, play: base + uint16(playOff), flags: flags, data: data}
 			e, eng, runErr := engineTraceErr(t, f.bytes(), 1, frames, roms)
 			if runErr != nil {
 				t.Fatal(runErr)
@@ -50,8 +62,20 @@ func psidProbe(t *testing.T, initCode, play []byte, frames int) {
 			if off < 0 || off > 1 {
 				t.Errorf("the first write: engine %v, VICE %v", eng[0], got[0])
 			}
-			if i := diffCycles(eng, got, off); i >= 0 {
-				t.Errorf("the cycles differ at write %d: engine %v, VICE %v", i, eng[i], got[i])
+			shift := int64(0)
+			for i := range min(len(eng), len(got)) {
+				d := int64(got[i].cycle) - int64(eng[i].cycle) - off - shift
+				lim := int64(0)
+				if tol != nil {
+					lim = tol(i)
+				}
+				if d < -lim || d > lim {
+					t.Fatalf("the cycles differ at write %d by %d (allowed %d): engine %v, VICE %v", i, d, lim, eng[i], got[i])
+				}
+				if d != 0 {
+					t.Logf("write %d: VICE %+d cycles (allowed %d)", i, d, lim)
+				}
+				shift += d
 			}
 		})
 	}
@@ -109,4 +133,79 @@ func TestVICERasterIRQCycle(t *testing.T) {
 	copy(full, play)
 	copy(full[lines-0x1040:], table)
 	psidProbe(t, cat(lda(0), []byte{0x85, cnt}, rts()), full, 36)
+}
+
+// TestVICEProcessorPort measures how the processor port reads in x64sc: the
+// level of each line set to input (the pull-ups, P3 and P5), and the charge
+// that bits 6 and 7 keep after a switch from output to input, to the cycle it
+// falls off (a wait for each bit at six phases of the 6-cycle loop). The init
+// routine does it all with the interrupts off and never returns.
+func TestVICEProcessorPort(t *testing.T) {
+	var code []byte
+	reg := uint16(0)
+	store := func() {
+		code = cat(code, sta(0xD400+reg%0x19))
+		reg++
+	}
+	ddr := func(v byte) { code = cat(code, lda(v), []byte{0x85, 0x00}) }
+	data := func(v byte) { code = cat(code, lda(v), []byte{0x85, 0x01}) }
+	read := func() {
+		code = cat(code, ldaZP(0x01))
+		store()
+		code = cat(code, ldaZP(0x00))
+		store()
+	}
+	// The banking lines stay at 1 (I/O visible) whenever they are outputs.
+	read()
+	ddr(0x00)
+	read() // all lines inputs
+	ddr(0x08)
+	data(0x07)
+	ddr(0x00)
+	read() // P3 driven 0, then an input
+	ddr(0x08)
+	data(0x0F)
+	ddr(0x00)
+	read() // P3 driven 1, then an input
+	data(0x00)
+	read() // a write while P3 is an input
+	ddr(0x3F)
+	data(0x07)
+	read() // P4 and P5 driven 0
+	ddr(0x0F)
+	read() // P4 and P5 inputs
+	ddr(0xFF)
+	data(0xC7)
+	read() // bits 6 and 7 outputs at 1
+	data(0x07)
+	read() // at 0
+	ddr(0x2F)
+	data(0xC7)
+	read() // a write to bits 6 and 7 as inputs charges nothing
+	// The fall-off: bit 7, then bit 6, charged alone, switched to input,
+	// then a wait (BIT $01, BMI/BVS back: 6 cycles a pass) after a delay of
+	// 0 to 5 cycles (mod 6).
+	delays := [][]byte{nil, {0xEA, 0xEA, 0xA5, 0x02}, {0xEA}, {0xA5, 0x02}, {0xEA, 0xEA}, {0xEA, 0xA5, 0x02}}
+	for _, bit := range []byte{0x80, 0x40} {
+		branch := byte(0x30) // BMI
+		if bit == 0x40 {
+			branch = 0x70 // BVS
+		}
+		for _, d := range delays {
+			ddr(0xEF)
+			data(0x07 | bit)
+			ddr(0x2F)
+			code = cat(code, d, []byte{0x24, 0x01, branch, 0xFC})
+			code = cat(code, lda(bit))
+			store()
+		}
+	}
+	code = cat(code, jmp(0x1000+uint16(len(code))))
+	waits := int(reg) - 12
+	psidProbeTol(t, code, rts(), 12*(portFallOff+35000)/17095+20, func(i int) int64 {
+		if i >= waits {
+			return 35000 + 6 // VICE's random part, and a pass of the wait
+		}
+		return 0
+	})
 }
