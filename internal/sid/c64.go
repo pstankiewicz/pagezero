@@ -147,13 +147,16 @@ func newC64(frameCycles, lineCycles int, clockHz, mainsHz uint64) *c64 {
 }
 
 // powerOnRAM is the RAM pattern VICE (x64sc) leaves at power-on: runs of four
-// $FF bytes and four $00 bytes, the first run ending at $0001. VICE adds a few
-// random single-bit flips on top; those are not modelled. Verified against a
-// real x64sc on untouched RAM at $4000, $6000 and $C000. The KERNAL RAMTAS
-// only clears $0000-$0101 and $0200-$03FF, so the rest stays as it is.
+// $FF bytes and four $00 bytes, the first run of $FF ending at $0001, and the
+// whole pattern inverted in the blocks of 16 KB that start at $0000 and $8000
+// ($4000 and $C000 hold it as it is). A dump of the whole RAM of a booted VICE
+// agrees with this everywhere the KERNAL has not written. VICE also flips about
+// one bit in 128 bytes at random, differently on every start; that is not
+// modelled. The KERNAL RAMTAS only clears $0000-$0101 and $0200-$03FF, so the
+// rest stays as it is.
 var powerOnRAM = func() (r [0x10000]byte) {
 	for a := range r {
-		if (a+2)>>2&1 == 0 {
+		if ((a+2)>>2^a>>14^1)&1 == 0 {
 			r[a] = 0xFF
 		}
 	}
@@ -177,6 +180,18 @@ func (m *c64) reset() {
 	m.cpu.IRQ = false
 	m.vs.reset()
 	if !m.hasROM {
+		// What the KERNAL's boot does to the RAM before a tune starts: RAMTAS
+		// clears the zero page (but the port) and $0200-$03FF, the screen
+		// clear fills the screen with spaces and the colour RAM with light
+		// blue. The rest stays as the power-on pattern left it.
+		clear(m.ram[0x02:0x100])
+		clear(m.ram[0x0200:0x0400])
+		for i := 0x0400; i < 0x07E8; i++ {
+			m.ram[i] = 0x20
+		}
+		for i := range m.colorRAM {
+			m.colorRAM[i] = 0x0E
+		}
 		m.installKernal()
 	}
 }

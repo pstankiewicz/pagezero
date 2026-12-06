@@ -248,14 +248,14 @@ func TestOwnRasterInterrupt(t *testing.T) {
 func TestNMIFromCIA2(t *testing.T) {
 	handler := uint16(0x1030)
 	init := cat(
-		sei(),
+		sei(), lda(0), staZP(0x02),
 		setVector(0x0318, handler),
 		lda(122), sta(0xDD04), lda(0), sta(0xDD05), // period 123 cycles
 		lda(0x81), sta(0xDD0D),
 		lda(0x01), sta(0xDD0E),
 		cli(), rts(),
 	)
-	const staStart = 0x1000 + 28 // the STA $DD0E
+	const staStart = 0x1000 + 32 // the STA $DD0E
 	for len(init) < 0x30 {
 		init = append(init, 0xEA)
 	}
