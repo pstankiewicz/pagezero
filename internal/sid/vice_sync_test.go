@@ -367,6 +367,19 @@ func viceTraceSynced(t *testing.T, exe string, e *Engine, max int, timeout time.
 	}
 	b.startLike(e, sp)
 	pokeVICE(t, b.c, b.ctx)
+	if at := uint64(envInt("PZ_TRACE_AT", 0)); at > 0 {
+		// PZ_TRACE_AT=cycle: no trace; VICE runs to the instruction the
+		// engine begins at or after that cycle and stops there (for
+		// PZ_TRACE_RAMDIFF and PZ_TRACE_CHIS).
+		pc, cycle := engineAt(t, e, at)
+		b.runTo(pc, cycle, e.m.frameCyc, e.m.cyclesLine)
+		// PZ_TRACE_STEPS=n: then n single steps, each compared with the
+		// engine's next instruction boundary.
+		if n := envInt("PZ_TRACE_STEPS", 0); n > 0 {
+			stepCompare(t, b, e, cycle, n)
+		}
+		return b, sp.cycle, nil, -1
+	}
 	bySlot := sidCheckpoints(t, b.c, b.ctx)
 	if err := b.c.Resume(b.ctx); err != nil {
 		t.Fatal(err)
@@ -558,4 +571,130 @@ func ramDiff(t *testing.T, b *viceBox, e *Engine, cycle uint64) {
 		t.Logf("engine CIA%d: ta %04X (a cycle ago %04X) tb %04X (%04X) latches %04X %04X cra %02X crb %02X mask %02X data %02X",
 			i+1, x.ta, x.old[0].ta, x.tb, x.old[0].tb, x.latchA, x.latchB, x.cra, x.crb, x.mask, x.data)
 	}
+}
+
+// stepCompare steps VICE (stopped at the engine's boundary at cycle) n
+// instructions and the engine with it, and logs the first place where the
+// address, the cycle or a register differs.
+func stepCompare(t *testing.T, b *viceBox, e *Engine, cycle uint64, n int) {
+	t.Helper()
+	factory, _ := fakeFactory()
+	e2, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2.Close()
+	if err := e2.Start(e.song); err != nil {
+		t.Fatal(err)
+	}
+	m := e2.m
+	for m.cpu.Cycles < cycle {
+		m.sync()
+		m.cpu.Step()
+	}
+	for i := 0; i < n; i++ {
+		b.drain()
+		if err := b.c.Advance(b.ctx, false, 1); err != nil {
+			t.Fatal(err)
+		}
+		b.drain()
+		m.sync()
+		m.cpu.Step()
+		m.sync()
+		r := b.regs()
+		clk := b.clock()
+		c := m.cpu
+		got := fmt.Sprintf("PC %04X A %02X X %02X Y %02X SP %02X P %02X cycle %d", r[3], r[0], r[1], r[2], r[4], byte(r[5])&0xCF, clk)
+		want := fmt.Sprintf("PC %04X A %02X X %02X Y %02X SP %02X P %02X cycle %d", c.PC, c.A, c.X, c.Y, c.SP, byte(c.P)&0xCF, c.Cycles)
+		if got != want {
+			t.Logf("step %d differs:\n  VICE   %s\n  engine %s\n%s", i, got, want, b.history(12))
+			return
+		}
+	}
+	t.Logf("%d steps agree", n)
+}
+
+// engineAt runs the song on a fresh engine to the first instruction boundary
+// at or after cycle and returns the address and the cycle there.
+func engineAt(t *testing.T, e *Engine, cycle uint64) (uint16, uint64) {
+	t.Helper()
+	factory, _ := fakeFactory()
+	e2, err := NewEngine(e.tune, Config{NewChip: factory, ROMs: e.cfg.ROMs, Video: e.cfg.Video})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e2.Close()
+	if err := e2.Start(e.song); err != nil {
+		t.Fatal(err)
+	}
+	m := e2.m
+	for m.cpu.Cycles < cycle && !m.cpu.Jammed {
+		m.sync()
+		m.cpu.Step()
+	}
+	return m.cpu.PC, m.cpu.Cycles
+}
+
+// TestSkipAgreesWithStepping plays a tune (PZ_TRACE_TUNE, PZ_TRACE_FRAMES,
+// default 300) with RunFrame, which skips the idle loops, and by running every
+// instruction, and reports the first instruction (other than a pass of the
+// idle loop) that differs in address or cycle. The ROMs come from VICE.
+func TestSkipAgreesWithStepping(t *testing.T) {
+	exe := viceExe(t)
+	raw, err := os.ReadFile(os.Getenv("PZ_TRACE_TUNE"))
+	if err != nil {
+		t.Skip("PZ_TRACE_TUNE is not set")
+	}
+	roms, err := LoadROMs(exe)
+	if err != nil {
+		t.Skip(err)
+	}
+	tune, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type at struct {
+		pc    uint16
+		cycle uint64
+	}
+	var runs [2][]at
+	var idle uint16
+	for i := range runs {
+		factory, _ := fakeFactory()
+		e, err := NewEngine(tune, Config{NewChip: factory, ROMs: roms})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Start(tune.StartSong); err != nil {
+			t.Fatal(err)
+		}
+		idle = e.idle
+		e.trace = func(c *m6502.CPU) {
+			if c.PC != idle {
+				runs[i] = append(runs[i], at{c.PC, c.Cycles})
+			}
+		}
+		end := e.m.cpu.Cycles + uint64(envInt("PZ_TRACE_FRAMES", 300))*e.m.frameCyc
+		for e.m.cpu.Cycles < end && !e.m.cpu.Jammed {
+			if i == 0 {
+				if _, err := e.RunFrame(); err != nil {
+					break
+				}
+				continue
+			}
+			e.m.sync()
+			e.trace(e.m.cpu)
+			e.m.cpu.Step()
+		}
+		e.Close()
+	}
+	n := min(len(runs[0]), len(runs[1]))
+	for i := 0; i < n; i++ {
+		if runs[0][i] != runs[1][i] {
+			lo := max(0, i-6)
+			t.Errorf("instruction %d differs (idle loop at $%04X)\nRunFrame: %x\nstepping: %x", i, idle, runs[0][lo:min(n, i+3)], runs[1][lo:min(n, i+3)])
+			return
+		}
+	}
+	t.Logf("%d instructions agree", n)
 }

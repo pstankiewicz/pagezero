@@ -655,7 +655,7 @@ func TestVICEJam(t *testing.T) {
 		if cycles {
 			eng = engineAbs(eng, start)
 		}
-		if os.Getenv("PZ_TRACE_RAMDIFF") != "" && len(got) > 0 {
+		if os.Getenv("PZ_TRACE_RAMDIFF") != "" && (len(got) > 0 || os.Getenv("PZ_TRACE_AT") != "") {
 			ramDiff(t, b, e, b.clock())
 		}
 		if n := envInt("PZ_TRACE_CHIS", 0); n > 0 {
