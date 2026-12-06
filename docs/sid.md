@@ -120,6 +120,11 @@ x64sc (PAL and NTSC agree):
   was off by one or two on every counter read, and the tunes that execute the
   bytes of the counters as code (the NMI vector pointing at $DC04, JMP ($DD06))
   jammed on 14 of 16 tunes, see the HVSC scan below.
+- Timer B counting the underflows of timer A counts each one in the cycle after
+  it (`bCount`): its own underflow, flag and NMI come a cycle after A's. The NMI
+  probe has 280 timer B rows per standard (B at 0 with the latch 0, counting a
+  one-shot A); 13 differed before, by one instruction boundary, and Hava_Nagila
+  took its NMI 3 cycles early after a badline.
 - The line edge is `e = u + 1` for a flag. Writing the mask to enable a pending
   flag at cycle k makes the edge `k + 1`.
 - The CPU polls in the second last cycle of an instruction, so the NMI is taken
@@ -186,8 +191,27 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
 - **Sprite DMA.** The DMA of a sprite starts when it is enabled and its Y matches
   the line (checked in cycles 55 and 56), runs for 21 lines (42 with Y
   expansion) and takes 2 cycles with BA low 3 cycles before: sprite n in cycles
-  58+2n (PAL) or 60+2n (NTSC), the last five in the next line. Spans that touch
-  join.
+  58+2n (PAL) or 59+2n (NTSC; it was 60+2n until `TestVICEColorRAM` showed the
+  CPU timing and the sprite pointers of x64sc one cycle earlier), the last five
+  (NTSC: four) in the next line. Spans that touch join.
+- **The raster register.** `$D011`/`$D012` show the last line of the frame in
+  the first cycle of line 0 (the counter goes to 0 a cycle late in x64sc; a wait
+  for bit 7 of `$D011` to clear left its loop a round later in VICE).
+- **Colour RAM reads** (`colorbus.go`). The high nibble of a read at
+  `$D800-$DBFF` is the data bus, which in x64sc holds what the VIC fetched in the
+  first half of the cycle: a sprite pointer (`$3F8+n` of the video matrix) or
+  the middle byte of its data (an idle fetch without DMA), a DRAM refresh at
+  `$3F00` plus a counter that is `$FF` at line 0 and counts down per refresh
+  (cycles 11 to 15), the graphics fetch of the display state (character ROM,
+  bitmap, ECM) in cycles 16 to 55, and `$3FFF` (`$39FF` with ECM) otherwise, in
+  the VIC bank that CIA 2 selects. It is computed when a tune reads, not every
+  cycle. The character ROM comes from the user's VICE (`ROMs.Chargen`,
+  optional; zero without it). `TestVICEColorRAM` reads `$D800` every 25 cycles
+  in seven set-ups (text, the frame end, screen off, bitmap, ECM, VIC bank 1,
+  eight sprites with DMA), with the CIA 1 timer kept at each read: 0 of 1792
+  samples differ on PAL and on NTSC. Before, the model gave `$F0`; the KERNAL
+  keeps such a read in `$0287`, which was `$FE` after the boot and is `$0E` as in
+  VICE now.
 - An RSID tune starts with the screen on (`$D011 = $1B`), so its raster-timed
   code sees badlines unless it blanks the screen; a PSID tune runs with the VIC
   at rest.
@@ -284,6 +308,48 @@ an event: the harness looks at the opcode at the PC that VICE stops at).
   (voices, a raster IRQ, a CIA timer IRQ, an NMI digi) as the part that is always
   checked.
 
+#### Synced start (`vice_sync_test.go`)
+
+An RSID tune with the ROMs is compared from the same cycle in both. x64sc runs
+with `-raminitrandomchance 0` (no bit flips in the power-on RAM) and is reset
+hard through the monitor; its stopwatch, zeroed at the reset, then counts the
+same cycles as the model's `cpu.Cycles`. The CPU's reset sequence takes 6 cycles
+before the first opcode fetch (`resetCycles`): with it the boot of the model
+meets VICE's to the cycle, the first `$E5CD` at cycle 2141788 (PAL) and 2133250
+(NTSC), with the same raster position, registers, CIA counters and RAM
+(`TestVICEBootAgrees`). The harness runs VICE to the instruction boundary before
+the engine's start (an exec checkpoint with a raster condition), steps one
+instruction, checks clock, PC and registers, copies the engine's RAM and KERNAL
+differences in (it logs them; more than 8 differing bytes fail), and then
+compares every write with its cycle (an interrupt right after a store moves
+VICE's stop by the 7 cycles of the sequence, which is accepted).
+`PZ_TRACE_UNSYNCED=1` gives the old start. Tools: `PZ_TRACE_CYCLES`,
+`PZ_TRACE_CHIS` (the CPU history of both around a write), `PZ_TRACE_RAMDIFF`,
+`PZ_TRACE_AT=cycle` with `PZ_TRACE_STEPS=n` (single-step VICE and the engine
+from a cycle and report the first instruction that differs),
+`TestSkipAgreesWithStepping` (the frame runner against plain stepping on a real
+tune).
+
+Fixes the synced start found, each with a test:
+
+- VIC registers read as in x64sc: `$D013`/`$D014` (light pen) and
+  `$D01E`/`$D01F` (collisions) read 0 and cannot be written, `$D016` reads with
+  `$C0`, `$D018` with `$01`, the colours with `$F0`, `$D02F` and up read `$FF`
+  (`TestVICEVICRegisters`). Still_Floateeng counts with `DEC $D013`; it agrees
+  with VICE for all 121874 writes of 200 frames, in values and cycles.
+- The idle loop of the driver is only skipped while it is still the driver's
+  `JMP` (`idleIntact`): tunes that write their own code over it (Bakakaj,
+  Polly_Rock, My_C64, Storebror, Das_Omen, Funny_Fresh, Smooth_Wings,
+  Africa_Corps, GBK-Test) ran the driver's loop instead of theirs; all nine
+  agree with VICE now (28 to 186814 writes).
+- The skip of the idle loop stops before a read that falls into the first held
+  cycle of a stall, not only inside it (`TestIdleSkipAgreesWith...`, a sweep of
+  24 timer latches). Barbie_Girl, Tie_Tycoon and Contact_Demo_tune_1 agree
+  fully.
+- The driver page (above, "RSID tunes with the real ROMs"), the cascaded timer B
+  (above, "CIA interrupt timing"), the zero page of PSID tunes, the colour RAM
+  bus, the raster register in line 0 and the NTSC sprite cycles (above).
+
 ### PlaySID special I/O
 
 A PSID tune that asks for the PlaySID environment (header flag bit 1), or has
@@ -335,11 +401,21 @@ its vectors, the screen, the jiffy clock. When `Config.ROMs` holds valid images,
 an RSID tune that is not a MUS file starts on the same booted machine as a BASIC
 tune: `Start` calls `bootROMs` (the boot of the previous section, with the same
 boot cache), then runs the init routine of the tune from the READY state instead
-of from the stand-in KERNAL. The driver page prefers `$0334` (the cassette
-buffer, free after a boot) and the VIC override of the stand-in is not applied,
-because the real KERNAL has set the VIC itself. A PSID tune never uses the ROMs.
+of from the stand-in KERNAL. The driver page is the first free page from `$04`
+up, skipping `$A0-$BF` (the BASIC ROM), as libsidplayfp does: pages `$00-$03`
+belong to the tune (it was `$0334`, the cassette buffer, where Barbie_Girl,
+Tie_Tycoon, Stella_2600_by_Starlight, Happy_Yummy_Bear and Hava_Nagila keep
+variables at `$0392-$03A6`; VICE jammed exactly like the model with the driver
+there). The VIC override of the stand-in is not applied, because the real KERNAL
+has set the VIC itself.
 
-`sidplay` loads the images for every RSID tune it plays (`deps.LoadROMs`, from the
+A PSID tune runs on the stand-in KERNAL. With the images, `$0002-$02FF` (zero
+page, stack page, page 2) are those of a machine the ROMs booted to READY
+(`bootedLowRAM`, a boot of a scratch machine at run time, once per ROM set and
+standard; no ROM bytes are in the code): `$FF` is `$20`, the sign of the
+"BYTES FREE" number, which Prohibition reads. Page 3 keeps the stub's vectors.
+
+`sidplay` loads the images for every tune it plays that is not a MUS file (`deps.LoadROMs`, from the
 user's VICE). If they are not there, the error is ignored and the tune runs on the
 stand-in KERNAL (`installKernal`), which has the entries and the IRQ and NMI tails
 that tunes are known to use. The tests with the real ROMs are opt-in as above.
@@ -482,8 +558,8 @@ thread, no hardware) or a fake `Output`. The real output is played only by
 - The scope shows the voices before the filter; the post-filter solo sound of one
   voice is not available (it needed extra chips).
 - VIC: the DMA delay tricks (only the YSCROLL-write case is modelled), line 0's
-  IRQ one cycle later, the 64-cycle 6567R56A, the display state and anything
-  drawn; the sprite rule 7a (MxYE cleared in cycle 15). Badlines and sprite DMA
+  IRQ one cycle later (the register read is modelled), the 64-cycle 6567R56A,
+  anything drawn (the display state is only used for the colour RAM bus); the sprite rule 7a (MxYE cleared in cycle 15). Badlines and sprite DMA
   match VICE in the cross test; other cases are from the description only.
 - PlaySID's sample registers (`$D41D` and up) are not emulated, and no tune that
   needs more than the write mode of "special I/O" is known.
