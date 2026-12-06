@@ -10,12 +10,56 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.0.0] - unreleased
+
+First stable release: a standalone IDE for the Commodore 64 in one native
+program for macOS, Windows and Linux. It builds on 0.3.0 (foundation,
+debugger and graphics) with the language, SID and hardware work of phases F3
+and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
+
 ### Added
 
-- SID playback core (no user interface yet): PSID/RSID files (versions 1 to 4)
-  run on a built-in 6502 and C64 model and sound through reSIDfp (6581 and
-  8580) and the system audio output, with subtunes, PAL/NTSC, voice muting,
-  a loop of a fragment and a register snapshot per frame.
+**Languages (F3)**
+
+- Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
+  output, VICE labels, a debug file, illegal opcodes.
+- C with cc65, oscar64 and llvm-mos, and Prog8 with prog8c; KickAssembler and
+  prog8c checked with the real tools. Breakpoints and stepping by source line,
+  C globals in the Variables tab.
+- clangd for C completion, hover and live diagnostics, a cc65 check on save,
+  and an index of the cc65 headers.
+- Trusted folders (`[trust] folders`, File > Trust Project Folder): compilers
+  that run project code start without asking only there.
+- 6502 panel for assembler, BASIC, structured BASIC, C and Prog8: cycles, bytes,
+  raster budget, compiler comparison, optimisation level, cc65 runtime help.
+- Git change markers in the gutter and Compare with HEAD.
+- IDE shell: explorer, menu bar, tabs, 2 by 2 split, command palette, quick
+  open, session restore, VS Code and JetBrains keymaps, multiple carets,
+  column selection, folding and a minimap.
+- Parity with the C64 Studio plugin: its ported tests pass.
+
+**Completeness (F4)**
+
+- SID: reSIDfp emulation (6581, 8580) of PSID and RSID files with several
+  chips, BASIC tunes, MUS files and stereo; a player panel with subtunes,
+  seek, loop, PAL and NTSC, per-voice scope and decoded registers; an HVSC
+  browser (search, STIL, Songlengths); a SID keyboard.
+- Music in the project: `[[music]]` tunes, include lines and raster player
+  code for ACME, 64tass, KickAssembler, ca65, cc65 and Prog8, relocation with
+  sidreloc, external trackers (GoatTracker, SID-Wizard, CheeseCutter), a sound
+  effects editor with exports for assembler, C and BASIC, and `sid_chips` for
+  extra SID chips in VICE.
+- Profiler (VICE `prof`, with a sampling fallback), heat map in the gutter,
+  raster timeline and the music player's time in raster lines.
+- Documentation of every memory cell: context menu, F1, hover and a help
+  panel, in English and Polish.
+- Simons' BASIC, TSB and TSBneo, and the MOSpeed BASIC compiler.
+- Ultimate 64 and 1541 Ultimate II+ as a run target.
+- Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
+  Ocean).
+
+**Earlier work now in this release**
+
 - Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with
   `output = "build/game.d64"` lists the targets and data files to put on the
   disk (35 or 40 tracks, disk name and ID, PRG/SEQ/USR/DEL files).

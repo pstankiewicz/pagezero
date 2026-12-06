@@ -59,23 +59,62 @@ func infoPlist(version string) string {
 const macReadme = `PageZero for macOS
 ==================
 
-Drag PageZero.app to the Applications folder.
+Needs macOS 13 or later (Apple silicon or Intel). Drag PageZero.app to the
+Applications folder, then eject this disk image.
 
-This build is not signed by an Apple Developer ID and not notarized
-(unless you got it from someone who signed it with their own identity).
-It carries an ad-hoc signature only, so Gatekeeper blocks the first launch
-with a message that the app cannot be verified.
+This build is ad-hoc signed and not notarized (no Apple Developer ID), so
+Gatekeeper blocks the first start with a message that Apple cannot check the
+app. That is expected. Do this once for each new version you download.
 
-To open it anyway, use one of:
+macOS 15 Sequoia and later (right-click > Open no longer works)
+---------------------------------------------------------------
+  1. In Finder open Applications and double-click PageZero.app. Click Done
+     (or OK) in the message. Do not move the app to the Bin.
+  2. Open Apple menu > System Settings > Privacy & Security.
+  3. Scroll to the Security section, where PageZero is listed as blocked,
+     and click "Open Anyway". (The button is there for about an hour after
+     the attempt; if it is gone, try to open the app again.)
+  4. Confirm with your password or Touch ID.
+  5. Click "Open Anyway" (or Open) in the last dialog. PageZero starts, and
+     from then on it opens with a double-click.
 
-  1. In Finder, right-click (or Control-click) PageZero.app, choose Open,
-     then Open again in the dialog.
-  2. Or remove the quarantine flag in Terminal:
+macOS 13 Ventura and 14 Sonoma
+------------------------------
+  In Finder, right-click (or Control-click) PageZero.app, choose Open, then
+  Open again in the dialog. If that is refused, use the steps above.
 
-       xattr -d com.apple.quarantine /Applications/PageZero.app
+Any macOS version, in Terminal
+------------------------------
+  Remove the quarantine mark, then open the app normally:
 
-On recent macOS versions the first attempt may be refused: open
-System Settings > Privacy & Security and choose "Open Anyway".
+    xattr -dr com.apple.quarantine /Applications/PageZero.app
+
+  If macOS says the app is "damaged", this is the fix.
+
+Checking (nothing here changes the app)
+---------------------------------------
+    codesign -dv /Applications/PageZero.app     (shows Signature=adhoc)
+    spctl -a -vv /Applications/PageZero.app     (shows "rejected": expected
+                                                 for an ad-hoc, not notarized app)
+    xattr /Applications/PageZero.app            (com.apple.quarantine until removed)
+
+After each update
+-----------------
+  Every new download is quarantined again: replace the app in Applications
+  and repeat the steps above. Settings and projects are kept.
+
+VICE
+----
+  PageZero runs programs in the VICE emulator and ships no ROMs. Install VICE
+  (3.10 or later, for example "brew install vice") and, when you start
+  PageZero from Finder, set the full path of x64sc in
+  ~/Library/Application Support/pagezero/settings.toml:
+
+    [vice]
+    c64 = "/opt/homebrew/bin/x64sc"
+
+The full user manual is MANUAL.md on this disk image (and inside the app, in
+Contents/Resources).
 
 PageZero is licensed under the GPL-3.0-or-later; see LICENSE,
 THIRD_PARTY_NOTICES.md and LICENSES-THIRD-PARTY.txt.
