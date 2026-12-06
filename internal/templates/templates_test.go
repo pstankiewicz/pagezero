@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -309,6 +310,51 @@ func TestNoProgramsInTemplates(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: no %s", tpl.ID, project.FileName)
+		}
+	}
+}
+
+// TestEveryTemplateHasAGitIgnore checks that the build output is ignored and
+// the sources and assets of the template are not, with the real git when it
+// is installed.
+func TestEveryTemplateHasAGitIgnore(t *testing.T) {
+	prog, lookErr := exec.LookPath("git")
+	for _, tpl := range templates.All() {
+		dir, err := templates.Create(tpl.ID, "Demo", t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
+		if err != nil || string(data) != templates.GitIgnore {
+			t.Fatalf("%s: .gitignore: %v", tpl.ID, err)
+		}
+		if lookErr != nil {
+			continue
+		}
+		run := func(args ...string) (string, error) {
+			cmd := exec.Command(prog, append([]string{"-C", dir}, args...)...)
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+			out, err := cmd.CombinedOutput()
+			return string(out), err
+		}
+		if out, err := run("init", "-q"); err != nil {
+			t.Fatalf("%s: init: %v %s", tpl.ID, err, out)
+		}
+		for _, p := range []string{"build/main.prg", "build/x/y.d64", ".DS_Store", "src/.DS_Store", "Thumbs.db", "a.asm~", ".a.asm.swp", ".pagezero-x.tmp"} {
+			if _, err := run("check-ignore", "-q", "--", p); err != nil {
+				t.Errorf("%s: %s is not ignored", tpl.ID, p)
+			}
+		}
+		fl, _ := tpl.Files("x")
+		for _, f := range fl {
+			if _, err := run("check-ignore", "-q", "--", f.Path); err == nil {
+				t.Errorf("%s: the asset %s is ignored", tpl.ID, f.Path)
+			}
+		}
+		for _, p := range []string{"src/main.asm", "data/logo.koa", "music/tune.sid", "disk/game.d64", "pagezero.toml", "gfx/sprites.spd", "notes.md"} {
+			if _, err := run("check-ignore", "-q", "--", p); err == nil {
+				t.Errorf("%s: %s is ignored", tpl.ID, p)
+			}
 		}
 	}
 }

@@ -61,8 +61,8 @@ type Tools struct {
 	// Clangd is the clangd language server used for C completion and
 	// diagnostics; empty means "clangd" in PATH.
 	Clangd string `toml:"clangd"`
-	// Git is the git program that gives the text of a file at HEAD for the
-	// change markers of the gutter; empty means "git" in PATH.
+	// Git is the git program of the change markers in the gutter and of the
+	// Git panel; empty means "git" in PATH.
 	Git string `toml:"git"`
 	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
 	// launcher; empty means "prog8c" in PATH.
@@ -222,6 +222,13 @@ type SID struct {
 	HVSCPath string `toml:"hvsc_path"`
 }
 
+// Git holds how the Git panel behaves. The program itself is Tools.Git.
+type Git struct {
+	// Pull is how a pull joins the upstream: "ff-only" (the default when
+	// empty: only fast-forward, never a surprise merge), "rebase" or "merge".
+	Pull string `toml:"pull"`
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
@@ -231,6 +238,7 @@ type Settings struct {
 	Profiler Profiler `toml:"profiler"`
 	Editor   Editor   `toml:"editor"`
 	SID      SID      `toml:"sid"`
+	Git      Git      `toml:"git"`
 	LSP      LSP      `toml:"lsp"`
 	// Ultimate is the real hardware to run on (user settings only).
 	Ultimate Ultimate `toml:"ultimate"`
@@ -345,6 +353,11 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
+	}
+	switch strings.ToLower(s.Git.Pull) {
+	case "", "ff-only", "rebase", "merge":
+	default:
+		return fmt.Errorf("settings: git.pull %q must be \"ff-only\", \"rebase\" or \"merge\"", s.Git.Pull)
 	}
 	if err := checkValue(s.SID.HVSCPath); err != nil {
 		return fmt.Errorf("settings: sid.hvsc_path: %w", err)
