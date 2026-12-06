@@ -95,6 +95,7 @@ type gitPanel struct {
 	rowH, cw     int
 	body         int // rows of the list at the last frame
 	msgSubmitReq bool
+	refreshes    int // refreshes taken in so far (tests wait on it)
 }
 
 // gitData is what a refresh job brings.
@@ -257,6 +258,7 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	if gen != gp.gen {
 		return
 	}
+	gp.refreshes++
 	if err != nil {
 		gp.state, gp.errText = gpsError, gitrepo.Clean(err.Error())
 		var ge *gitrepo.Error
