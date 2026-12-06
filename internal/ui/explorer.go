@@ -83,6 +83,11 @@ type projectTree struct {
 	root    *node
 	dimDirs map[string]bool
 	drag    dragState
+	// multi is the selection of several rows (Shift or Ctrl/Cmd click); it is
+	// empty for a single selected row, which is sel. anchor is where a Shift
+	// click starts its range.
+	multi   map[*node]bool
+	anchor  *node
 	org     image.Point // window position of the sidebar, as last drawn
 	rows    []row
 	dirty   bool
@@ -401,7 +406,7 @@ func (s *state) expMove(delta int) {
 	} else {
 		i = min(max(i+delta, 0), len(e.rows)-1)
 	}
-	e.sel = e.rows[i].n
+	e.sel, e.multi = e.rows[i].n, nil
 	e.ensureVisible()
 }
 
@@ -711,7 +716,10 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			d := e.drag
 			e.drag = dragState{}
 			if d.active && pe.Kind == pointer.Release {
-				s.expDrop(d.src, d.over)
+				s.expDropMany(s.expDragSources(d.src), d.over)
+			} else if d.collapse != nil && pe.Kind == pointer.Release {
+				e.sel, e.multi, e.anchor = d.collapse, nil, d.collapse
+				s.expActivate(d.collapse)
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		case pointer.Scroll:
@@ -727,16 +735,29 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 				break
 			}
 			n := e.rows[i].n
-			e.sel = n
+			inMulti := len(e.multi) > 1 && e.multi[n]
+			prev := e.sel
+			if !inMulti || pe.Buttons == pointer.ButtonSecondary && !inMulti {
+				e.sel = n
+			}
 			if pe.Buttons == pointer.ButtonPrimary && n != e.root && (!n.dir && !n.cont || n.virt) {
 				e.drag = dragState{src: n, start: pe.Position}
 			}
-			if pe.Buttons == pointer.ButtonSecondary {
+			switch {
+			case pe.Buttons == pointer.ButtonSecondary:
 				s.expMenu(n, org.Add(image.Pt(int(pe.Position.X), hh+int(pe.Position.Y))))
-			} else if pe.Buttons == pointer.ButtonPrimary {
-				if pe.Modifiers == 0 {
-					s.expActivate(n)
-				}
+			case pe.Buttons != pointer.ButtonPrimary:
+			case pe.Modifiers&key.ModShift != 0:
+				s.expSelectRange(n, prev)
+			case pe.Modifiers&key.ModShortcut != 0:
+				s.expSelectToggle(n, prev)
+			case inMulti:
+				// A press inside the selection may start a drag of all of it;
+				// without a drag the release collapses it to this row.
+				e.drag.collapse = n
+			default:
+				e.multi, e.anchor = nil, n
+				s.expActivate(n)
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		}
@@ -749,7 +770,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		rw := e.rows[i]
 		y := hh + (i-e.top)*rowH
 		r := image.Rect(0, y, size.X, y+rowH)
-		if rw.n == e.sel {
+		if rw.n == e.sel || e.multi[rw.n] {
 			c := colHover
 			if focused {
 				c = colSel

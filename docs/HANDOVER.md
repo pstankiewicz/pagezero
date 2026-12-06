@@ -267,6 +267,33 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
     the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
 
+- **F5 disk images** (branch `f5-disk-images`, from `f4-startup-fixes`):
+  - `internal/disk` handles `.d64`, `.d71` and `.d81` (`Image`: create, edit
+    in place, BAM and block owners, `Check`; 1581 partitions are listed and
+    read), and reads `.t64` (`Tape`) and `.tap` (`Tap`: KERNAL files, other
+    blocks as unknown). Every chain walk uses a visited set; four fuzz targets
+    (`FuzzImage`, `FuzzOpen`, `FuzzTap`, `FuzzT64`), a synthetic tape encoder
+    and opt-in comparisons with `c1541` (`PAGEZERO_VICE_TESTS=1`) are in the
+    tests. `Volume` and `Load` are the common interface. Names: `ParseName`
+    and `FormatName` use `{$xx}` for any PETSCII byte.
+  - Disk targets: the extension of `output` chooses d64, d71 or d81;
+    `error_info = true` appends error bytes (`project.Target.DiskFormat`).
+  - UI: a disk image or tape is a third tab kind (`tab.dt`, a `diskTab` view
+    of a shared `diskModel`; `internal/ui/disktab.go`, `diskview.go`,
+    `diskcmd.go`). Edits are sector deltas with undo and redo, Save writes
+    through a temporary file; tapes and partitions are read only. A split shows
+    the same image in the new group as a second view. The explorer shows an
+    image as a folder (`explorer_disk.go`): virtual nodes, context menus,
+    multi-selection (Shift, Ctrl/Cmd click) and in-app drag between images and
+    folders; one drop is one undo step. `basicload.ReadLoader` reads all three
+    formats.
+  - Not done: writing to partitions, REL files, turbo tape formats, trimming
+    the padding of sequential files read from a tape (the tape does not say
+    where the data ends). Graphics tabs still cannot be shown in two groups
+    (only the disk and code tabs can).
+  - Screenshots: `PZ_SHOTS=<dir> go test ./internal/ui -run
+    TestDiskScreenshots` (synthetic image).
+
 ## Release and packaging
 
 - `go run ./tools/release [-os darwin|windows|linux]` builds into

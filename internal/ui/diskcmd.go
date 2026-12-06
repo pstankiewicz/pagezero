@@ -12,8 +12,8 @@ import (
 
 // diskState is what the window keeps about disk tabs.
 type diskState struct {
-	tabs     []*diskTab // every open disk tab
-	cur      *diskTab   // the one shown in the focused group, or nil
+	models   []*diskModel // every open image
+	cur      *diskTab     // the view shown in the focused group, or nil
 	focusReq bool
 	// origin is the window position of the body of the group a disk tab was
 	// drawn in, for the menus opened from it.
@@ -73,12 +73,11 @@ func (s *state) openDisk(path string) bool {
 		s.disk.focusReq = true
 		return true
 	}
-	d, err := newDiskTab(path)
+	d, err := s.newDiskView(path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.diskErr(err)})
 		return false
 	}
-	s.disk.tabs = append(s.disk.tabs, d)
 	s.insertTab(s.fgroup(), &tab{dt: d})
 	s.disk.focusReq = true
 	s.recordRecent(path, false)
@@ -97,28 +96,46 @@ func (s *state) diskTabFor(path string) *diskTab {
 	return d
 }
 
-// dropDisk forgets a tab that is closed.
+// newDiskView makes a view of an image: of the open model when there is one,
+// else of a model read from the file.
+func (s *state) newDiskView(path string) (*diskTab, error) {
+	key := ide.PathKey(path)
+	for _, m := range s.disk.models {
+		if ide.PathKey(m.path) == key {
+			return m.newView(), nil
+		}
+	}
+	d, err := newDiskTab(path)
+	if err != nil {
+		return nil, err
+	}
+	s.disk.models = append(s.disk.models, d.diskModel)
+	return d, nil
+}
+
+// dropDisk forgets a view that is closed, and the image with its last view.
 func (s *state) dropDisk(d *diskTab) {
-	for _, g := range s.groups() {
-		for _, t := range g.tabs {
-			if t.dt == d {
-				return
-			}
-		}
-	}
-	for i, x := range s.disk.tabs {
-		if x == d {
-			s.disk.tabs = append(s.disk.tabs[:i:i], s.disk.tabs[i+1:]...)
-			break
-		}
-	}
 	if s.disk.cur == d {
 		s.disk.cur = nil
+	}
+	if !d.dropView(d) {
+		return
+	}
+	for i, x := range s.disk.models {
+		if x == d.diskModel {
+			s.disk.models = append(s.disk.models[:i:i], s.disk.models[i+1:]...)
+			break
+		}
 	}
 	s.expDiskGone(d.path)
 }
 
-func (s *state) saveDiskTab(d *diskTab) bool {
+// diskViews is the number of views of the image of a tab.
+func (d *diskTab) viewCount() int { return len(d.views) }
+
+func (s *state) saveDiskTab(d *diskTab) bool { return s.saveDiskModel(d.diskModel) }
+
+func (s *state) saveDiskModel(d *diskModel) bool {
 	if d.img == nil {
 		s.status = s.tr.T("disk_err_readonly")
 		return false
@@ -137,6 +154,7 @@ func (s *state) saveDiskTab(d *diskTab) bool {
 // diskChanged tells the explorer the directory of an image changed.
 func (s *state) diskChanged(d *diskTab) {
 	s.expDiskChanged(d)
+	d.refreshAll()
 	s.touch()
 }
 
@@ -328,18 +346,41 @@ func (s *state) diskImportDialog(t *diskTab) {
 		s.diskFail(disk.ErrReadOnly)
 		return
 	}
-	s.ask1(s.dlg.chooseFile, func(p string) { s.diskImport(t, p) })
+	s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.diskImportMany(t, ps) })
+}
+
+// diskImportMany puts host files on the disk as one change.
+func (s *state) diskImportMany(t *diskTab, paths []string) bool {
+	added, first := t.importFiles(paths)
+	ok := s.diskImported(t, added, first, len(paths))
+	if ok && len(paths) == 1 {
+		s.status = s.tr.TF("disk_imported", map[string]any{"Name": filepath.Base(paths[0])})
+	}
+	return ok
+}
+
+// diskImported reports the result of an import of want files.
+func (s *state) diskImported(t *diskTab, added int, first error, want int) bool {
+	switch {
+	case added == 0:
+		if first != nil {
+			s.diskFail(first)
+		}
+		return false
+	case added < want:
+		s.status = s.tr.TF("disk_imported_some", map[string]any{"N": added, "Of": want, "Err": s.diskErr(first)})
+	case want == 1:
+		s.status = s.tr.TF("disk_imported", map[string]any{"Name": "1"})
+	default:
+		s.status = s.tr.TF("disk_imported_n", map[string]any{"N": added})
+	}
+	s.diskChanged(t)
+	return added == want
 }
 
 // diskImport puts a host file on the disk.
 func (s *state) diskImport(t *diskTab, path string) bool {
-	if _, err := t.importFile(path); err != nil {
-		s.diskFail(err)
-		return false
-	}
-	s.status = s.tr.TF("disk_imported", map[string]any{"Name": filepath.Base(path)})
-	s.diskChanged(t)
-	return true
+	return s.diskImportMany(t, []string{path})
 }
 
 // diskExportDialog asks for a folder and writes the selected file there.

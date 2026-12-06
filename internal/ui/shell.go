@@ -512,11 +512,10 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 		if !isDiskPath(ts.Path) {
 			return nil
 		}
-		d, err := newDiskTab(ts.Path)
+		d, err := s.newDiskView(ts.Path)
 		if err != nil {
 			return nil
 		}
-		s.disk.tabs = append(s.disk.tabs, d)
 		return &tab{dt: d}
 	}
 	if ts.Gfx {
@@ -546,7 +545,7 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 // isPristine is true while nothing the user did is open: one empty Untitled
 // document, or the single file of the command line, unchanged.
 func (s *state) isPristine() bool {
-	if s.totalTabs() != 1 || s.gfx.active() || len(s.disk.tabs) > 0 {
+	if s.totalTabs() != 1 || s.gfx.active() || len(s.disk.models) > 0 {
 		return false
 	}
 	d := s.fgroup().cur()
@@ -588,7 +587,7 @@ func (s *state) resetTabs() {
 	}
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
-	s.disk.tabs, s.disk.cur = nil, nil
+	s.disk.models, s.disk.cur = nil, nil
 	s.docs, s.execDoc, s.cur = nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())

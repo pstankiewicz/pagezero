@@ -33,11 +33,22 @@ type diskPart struct {
 	old, new []byte
 }
 
-// diskTab is the state of one open image.
-type diskTab struct {
+// diskModel is an open image: the bytes, the undo history and the views that
+// show it. Two groups can show one image, each with a diskTab of its own
+// (selection, scroll, partition entered) over the same model.
+type diskModel struct {
 	path string
 	vol  disk.Volume // the container as opened
 	img  *disk.Image // the image being edited (nil for a tape)
+
+	undo, redo []diskDelta
+	savedPos   int // len(undo) when saved; -1: no state of the undo list is the saved one
+	views      []*diskTab
+}
+
+// diskTab is one view of an open image.
+type diskTab struct {
+	*diskModel
 
 	// trail is the partitions entered: the view shows the last one, which is
 	// read only. view is what the lists show.
@@ -47,9 +58,7 @@ type diskTab struct {
 	ents   []disk.Entry
 	entErr error
 
-	sel        int // selected entry or -1
-	undo, redo []diskDelta
-	savedPos   int // len(undo) when saved; -1: no state of the undo list is the saved one
+	sel int // selected entry or -1
 
 	// What the view keeps between frames.
 	scroll    int
@@ -93,16 +102,40 @@ func diskTabFrom(path string, data []byte) (*diskTab, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &diskTab{path: path, vol: v, view: v, sel: -1, btns: map[string]*hit{}, bamSel: [2]int{-1, -1}}
+	m := &diskModel{path: path, vol: v}
 	if im, ok := v.(*disk.Image); ok {
-		d.img = im
+		m.img = im
 	}
+	return m.newView(), nil
+}
+
+// newView makes a view of the model.
+func (m *diskModel) newView() *diskTab {
+	d := &diskTab{diskModel: m, view: m.vol, sel: -1, btns: map[string]*hit{}, bamSel: [2]int{-1, -1}}
 	d.refresh()
-	d.savedPos = 0
 	if len(d.ents) > 0 {
 		d.sel = 0
 	}
-	return d, nil
+	m.views = append(m.views, d)
+	return d
+}
+
+// refreshAll reads the directory again in every view.
+func (m *diskModel) refreshAll() {
+	for _, v := range m.views {
+		v.refresh()
+	}
+}
+
+// dropView forgets a view; it reports whether the model has none left.
+func (m *diskModel) dropView(d *diskTab) bool {
+	for i, v := range m.views {
+		if v == d {
+			m.views = append(m.views[:i:i], m.views[i+1:]...)
+			break
+		}
+	}
+	return len(m.views) == 0
 }
 
 func (d *diskTab) title() string {
@@ -113,7 +146,7 @@ func (d *diskTab) title() string {
 	return n
 }
 
-func (d *diskTab) modified() bool { return d.img != nil && d.savedPos != len(d.undo) }
+func (d *diskModel) modified() bool { return d.img != nil && d.savedPos != len(d.undo) }
 
 // writable tells whether the directory shown can be edited.
 func (d *diskTab) writable() bool { return d.img != nil && len(d.trail) == 0 }
@@ -216,11 +249,11 @@ func (d *diskTab) edit(f func(im *disk.Image) error) error {
 		}
 	}
 	d.redo = nil
-	d.refresh()
+	d.refreshAll()
 	return nil
 }
 
-func (d *diskTab) apply(dl diskDelta, forward bool) {
+func (d *diskModel) apply(dl diskDelta, forward bool) {
 	data := d.img.Bytes()
 	for _, p := range dl.parts {
 		if forward {
@@ -229,7 +262,7 @@ func (d *diskTab) apply(dl diskDelta, forward bool) {
 			copy(data[p.off:], p.old)
 		}
 	}
-	d.refresh()
+	d.refreshAll()
 }
 
 func (d *diskTab) doUndo() bool {
@@ -285,6 +318,103 @@ func (d *diskTab) importFile(path string) (int, error) {
 	}
 	name, typ := disk.FromHostName(filepath.Base(path))
 	return d.importData(name, typ, data)
+}
+
+// importFiles puts several host files on the disk as one change (one undo
+// step). A file that cannot be added is skipped; the first error is returned
+// with the number added. When nothing could be added the image is unchanged.
+func (d *diskTab) importFiles(paths []string) (added int, first error) {
+	type item struct {
+		name []byte
+		typ  disk.FileType
+		data []byte
+	}
+	var items []item
+	for _, p := range paths {
+		name, typ := disk.FromHostName(filepath.Base(p))
+		data, err := readImportFile(p)
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		items = append(items, item{name, typ, data})
+	}
+	if len(items) == 0 {
+		return 0, first
+	}
+	at := -1
+	err := d.edit(func(im *disk.Image) error {
+		for _, it := range items {
+			i, err := im.AddFile(it.name, it.typ, it.data)
+			if err != nil {
+				if first == nil {
+					first = err
+				}
+				continue
+			}
+			added++
+			at = i
+		}
+		if added == 0 {
+			return first
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if at >= 0 {
+		d.sel = at
+	}
+	return added, first
+}
+
+// readImportFile reads a host file, limited in size.
+func readImportFile(path string) ([]byte, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > maxImportSize {
+		return nil, disk.ErrTooBig
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, maxImportSize+1))
+}
+
+// importEntries puts the files of other images on this disk as one change.
+func (d *diskTab) importEntries(names [][]byte, types []disk.FileType, datas [][]byte) (added int, first error) {
+	at := -1
+	err := d.edit(func(im *disk.Image) error {
+		for i := range names {
+			j, err := im.AddFile(names[i], types[i], datas[i])
+			if err != nil {
+				if first == nil {
+					first = err
+				}
+				continue
+			}
+			added++
+			at = j
+		}
+		if added == 0 {
+			return first
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if at >= 0 {
+		d.sel = at
+	}
+	return added, first
 }
 
 func (d *diskTab) importData(name []byte, typ disk.FileType, data []byte) (int, error) {
@@ -358,7 +488,7 @@ func writeNew(dir, name string, data []byte) (string, error) {
 }
 
 // save writes the image to its file, atomically.
-func (d *diskTab) save() error {
+func (d *diskModel) save() error {
 	if d.img == nil {
 		return disk.ErrReadOnly
 	}
@@ -370,4 +500,4 @@ func (d *diskTab) save() error {
 }
 
 // kindOf tells the line under the title.
-func (d *diskTab) kindLabel() string { return strings.ToUpper(d.vol.Kind()) }
+func (d *diskModel) kindLabel() string { return strings.ToUpper(d.vol.Kind()) }

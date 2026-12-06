@@ -155,3 +155,19 @@ func FromHostName(host string) (name []byte, typ FileType) {
 	}
 	return name, typ
 }
+
+// Display is ASCII for showing a name: the horizontal line characters of
+// PETSCII ($60, $C0), which separators are made of, become "─"; anything else
+// that is not printable is still "?".
+func Display(p []byte) string {
+	var sb strings.Builder
+	for _, c := range p {
+		switch c {
+		case 0x60, 0xC0:
+			sb.WriteString("─")
+		default:
+			sb.WriteString(ASCII([]byte{c}))
+		}
+	}
+	return sb.String()
+}

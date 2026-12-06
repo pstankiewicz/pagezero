@@ -259,7 +259,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		}
 		blocks := fmt.Sprint(e.Blocks)
 		s.drawText(gtx, image.Pt(r.Min.X+pad+blocksW-s.textW(gtx, blocks, shellTextSp), ty), blocks, shellTextSp, colDim, 0)
-		name := "\"" + disk.ASCII(e.Name) + "\""
+		name := "\"" + disk.Display(e.Name) + "\""
 		if e.IsSeparator() {
 			fg = colDim
 		}

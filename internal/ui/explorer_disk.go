@@ -149,8 +149,9 @@ func (s *state) expApplyDisk(n *node, kind string, ents []disk.Entry, err error)
 			k = &node{parent: n}
 		}
 		label := disk.HostName(en.Name, en.Type)
+		k.dim = false
 		if en.IsSeparator() || en.Note != "" {
-			label = "\"" + disk.ASCII(en.Name) + "\""
+			label = "\"" + disk.Display(en.Name) + "\""
 			k.dim = true
 		}
 		k.name, k.path = label, n.img+"#"+strconv.Itoa(len(part))+"/"+strconv.Itoa(en.Index)
@@ -253,14 +254,41 @@ func (s *state) expDiskImport(n *node, paths ...string) bool {
 	if d == nil {
 		return false
 	}
-	ok := true
-	for _, p := range paths {
-		if !s.diskImport(d, p) {
-			ok = false
-			break
+	return s.diskImportMany(d, paths)
+}
+
+// expDiskCopyMany copies files of images into an image as one change.
+func (s *state) expDiskCopyMany(srcs []*node, dst *node) bool {
+	var names [][]byte
+	var types []disk.FileType
+	var datas [][]byte
+	for _, src := range srcs {
+		sd := s.diskTabFor(src.img)
+		if sd == nil {
+			return false
 		}
+		v, err := resolveVolume(sd.vol, src.part)
+		if err != nil {
+			s.diskFail(err)
+			return false
+		}
+		data, err := v.Export(src.eidx)
+		if err != nil {
+			s.diskFail(err)
+			return false
+		}
+		typ := src.ent.Type
+		if typ > disk.USR {
+			typ = disk.PRG
+		}
+		names, types, datas = append(names, src.ent.Name), append(types, typ), append(datas, data)
 	}
-	return ok
+	dd := s.diskTabFor(dst.containerOf().img)
+	if dd == nil {
+		return false
+	}
+	added, first := dd.importEntries(names, types, datas)
+	return s.diskImported(dd, added, first, len(srcs))
 }
 
 // expDiskCopy copies a file of one image into another (or the same).
@@ -296,29 +324,115 @@ func (s *state) expDiskCopy(src, dst *node) bool {
 	return true
 }
 
-// expDrop finishes an in-app drag from src onto over.
-func (s *state) expDrop(src, over *node) {
-	if src == nil || over == nil || src == over {
+// expDrop finishes an in-app drag of one node onto another.
+func (s *state) expDrop(src, over *node) { s.expDropMany([]*node{src}, over) }
+
+// expSelectToggle adds a row to the selection or takes it out (Ctrl/Cmd click).
+func (s *state) expSelectToggle(n, prev *node) {
+	e := &s.exp
+	if e.multi == nil {
+		e.multi = map[*node]bool{}
+		if prev != nil && prev != n {
+			e.multi[prev] = true
+		}
+	}
+	if e.multi[n] {
+		delete(e.multi, n)
+	} else {
+		e.multi[n] = true
+	}
+	e.sel, e.anchor = n, n
+}
+
+// expSelectRange selects the rows between the anchor and n (Shift click).
+func (s *state) expSelectRange(n, prev *node) {
+	e := &s.exp
+	if e.dirty {
+		e.flatten()
+	}
+	if e.anchor == nil || e.indexOf(e.anchor) < 0 {
+		e.anchor = prev
+	}
+	a, b := e.indexOf(e.anchor), e.indexOf(n)
+	if a < 0 || b < 0 {
 		return
 	}
-	switch {
-	case src.virt && !src.dir && !src.ent.IsSeparator() && src.ent.Note == "":
-		if over.inImage() {
-			if over.dir && over.writable() {
-				s.expDiskCopy(src, over)
-			} else if !over.dir && over.virt && over.containerOf() != nil && over.parent != nil && over.parent.writable() {
-				s.expDiskCopy(src, over.parent)
-			}
-			return
+	if a > b {
+		a, b = b, a
+	}
+	e.multi = map[*node]bool{}
+	for _, r := range e.rows[a : b+1] {
+		e.multi[r.n] = true
+	}
+	e.sel = n
+}
+
+// expDragSources are the nodes a drag that started on src carries: the whole
+// selection when src is in it.
+func (s *state) expDragSources(src *node) []*node {
+	e := &s.exp
+	if src == nil {
+		return nil
+	}
+	if !e.multi[src] {
+		return []*node{src}
+	}
+	if e.dirty {
+		e.flatten()
+	}
+	var out []*node
+	for _, r := range e.rows {
+		if e.multi[r.n] && r.n != e.root {
+			out = append(out, r.n)
 		}
-		s.expDiskExport(src, over.realDir())
-	case !src.inImage() && !src.dir:
+	}
+	return out
+}
+
+// isDiskFile tells an entry of an image that holds a file.
+func (n *node) isDiskFile() bool {
+	return n.virt && !n.dir && !n.ent.IsSeparator() && n.ent.Note == ""
+}
+
+// expDropMany finishes an in-app drag of nodes onto over. Everything put into
+// one image is one change of it (one undo step).
+func (s *state) expDropMany(srcs []*node, over *node) {
+	if over == nil {
+		return
+	}
+	var entries []*node
+	var files []string
+	for _, n := range srcs {
 		switch {
-		case over.inImage() && over.dir:
-			s.expDiskImport(over, src.path)
-		case over.virt && over.parent != nil:
-			s.expDiskImport(over.parent, src.path)
+		case n == over:
+			return
+		case n.isDiskFile():
+			entries = append(entries, n)
+		case !n.inImage() && !n.dir:
+			files = append(files, n.path)
 		}
+	}
+	target := over
+	if over.virt && !over.dir && over.parent != nil {
+		target = over.parent
+	}
+	if !over.inImage() {
+		for _, n := range entries {
+			s.expDiskExport(n, over.realDir())
+		}
+		return
+	}
+	if !target.inImage() || !target.dir || !target.writable() {
+		if len(entries)+len(files) > 0 {
+			s.diskFail(disk.ErrReadOnly)
+		}
+		return
+	}
+	if len(files) > 0 {
+		s.expDiskImport(target, files...)
+	}
+	if len(entries) > 0 {
+		s.expDiskCopyMany(entries, target)
 	}
 }
 
@@ -330,7 +444,7 @@ func (s *state) expDiskMenu(n *node, at image.Point) {
 		items = append(items,
 			menuItem{label: s.tr.T("explorer_open_disk"), act: func() { s.openDisk(n.img) }},
 			menuItem{label: s.tr.T("disk_btn_import"), disabled: !n.writable(), act: func() {
-				s.ask1(s.dlg.chooseFile, func(p string) { s.expDiskImport(n, p) })
+				s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.expDiskImport(n, ps...) })
 			}},
 			menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
@@ -352,7 +466,7 @@ func (s *state) expDiskMenu(n *node, at image.Point) {
 			}})
 		if n.dir {
 			items = append(items, menuItem{label: s.tr.T("disk_btn_import"), disabled: !n.writable(), act: func() {
-				s.ask1(s.dlg.chooseFile, func(p string) { s.expDiskImport(n, p) })
+				s.askFiles(s.dlg.chooseFiles, func(ps []string) { s.expDiskImport(n, ps...) })
 			}})
 		}
 		w := n.parent != nil && n.parent.writable()
@@ -396,10 +510,11 @@ func diskEntryChip(e disk.Entry) chip {
 
 // dragState is an in-app drag in the explorer.
 type dragState struct {
-	src    *node
-	start  f32.Point
-	active bool
-	over   *node
+	collapse *node // a press inside a multiple selection; see the press handler
+	src      *node
+	start    f32.Point
+	active   bool
+	over     *node
 }
 
 // dragThreshold is the distance in pixels after which a press becomes a drag.

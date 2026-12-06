@@ -110,9 +110,9 @@ func (g *group) indexOfDoc(od *openDoc) int {
 	return -1
 }
 
-func (g *group) indexOfDisk(dt *diskTab) int {
+func (g *group) indexOfDisk(m *diskModel) int {
 	for i, t := range g.tabs {
-		if t.dt == dt {
+		if t.dt != nil && t.dt.diskModel == m {
 			return i
 		}
 	}
@@ -321,7 +321,7 @@ func (s *state) tabsOf(od *openDoc) int {
 // needsSave is true when closing the tab would lose work.
 func (s *state) needsSave(t *tab) bool {
 	if t.dt != nil {
-		return t.dt.modified()
+		return t.dt.modified() && t.dt.viewCount() == 1
 	}
 	if t.gt != nil {
 		return t.modified()
@@ -573,7 +573,7 @@ func (s *state) closeAllTabs() {
 		}
 		s.closeLinks()
 		s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
-		s.disk.tabs, s.disk.cur = nil, nil
+		s.disk.models, s.disk.cur = nil, nil
 		s.docs = nil
 		s.execDoc = nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
@@ -601,7 +601,7 @@ func (s *state) unsavedNames() []string {
 			out = append(out, g.ed.Name)
 		}
 	}
-	for _, d := range s.disk.tabs {
+	for _, d := range s.disk.models {
 		if d.modified() {
 			out = append(out, filepath.Base(d.path))
 		}
@@ -662,7 +662,11 @@ func (s *state) splitWith(right bool, od *openDoc, keepFocus bool) bool {
 		}
 	}
 	ng := &group{}
-	ng.tabs = []*tab{{od: od, ed: s.viewFor(od)}}
+	if t := g.cur(); t != nil && t.dt != nil {
+		ng.tabs = []*tab{{dt: t.dt.diskModel.newView()}}
+	} else {
+		ng.tabs = []*tab{{od: od, ed: s.viewFor(od)}}
+	}
 	if right {
 		row := s.grid.rows[s.grid.fr]
 		s.grid.rows[s.grid.fr] = append(row[:s.grid.fc+1:s.grid.fc+1], append([]*group{ng}, row[s.grid.fc+1:]...)...)
@@ -728,11 +732,14 @@ func (s *state) closeGroup() {
 		case t.gt != nil:
 			dup = target.indexOfGfx(t.gt) >= 0
 		case t.dt != nil:
-			dup = target.indexOfDisk(t.dt) >= 0
+			dup = target.indexOfDisk(t.dt.diskModel) >= 0
 		}
 		if dup {
-			if t.od != nil {
+			switch {
+			case t.od != nil:
 				s.dropDocView(t)
+			case t.dt != nil:
+				s.dropDisk(t.dt)
 			}
 			continue
 		}

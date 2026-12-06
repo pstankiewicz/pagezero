@@ -65,8 +65,8 @@ func TestDiskTabOpensAndEdits(t *testing.T) {
 	}
 	// Opening again shows the same tab.
 	h.s.openPath(img)
-	if len(h.s.disk.tabs) != 1 || h.s.totalTabs() != 1 && len(h.s.fgroup().tabs) != 2 {
-		t.Errorf("second open: %d disk tabs, %d tabs", len(h.s.disk.tabs), len(h.s.fgroup().tabs))
+	if len(h.s.disk.models) != 1 || len(h.s.disk.models[0].views) != 1 {
+		t.Errorf("second open: %d images", len(h.s.disk.models))
 	}
 	// Keys: down, then move the entry up and down with Alt.
 	h.press(key.NameDownArrow, 0)
@@ -154,14 +154,14 @@ func TestDiskTabOpensAndEdits(t *testing.T) {
 		t.Fatal("closing a modified image did not ask")
 	}
 	h.s.modal = nil
-	if len(h.s.disk.tabs) != 1 {
+	if len(h.s.disk.models) != 1 {
 		t.Error("the tab went away on cancel")
 	}
 	if names := h.s.unsavedNames(); len(names) != 1 || names[0] != "game.d64" {
 		t.Errorf("unsaved %v", names)
 	}
 	h.s.dropTab(g, g.active)
-	if len(h.s.disk.tabs) != 0 || h.s.disk.cur != nil {
+	if len(h.s.disk.models) != 0 || h.s.disk.cur != nil {
 		t.Error("tab not forgotten")
 	}
 }
@@ -174,7 +174,7 @@ func TestDiskImportExportDialogs(t *testing.T) {
 	h.frame()
 	d := h.s.disk.cur
 	src := filepath.Join(root, "data", "x.bin")
-	h.s.dlg.chooseFile = func() (string, error) { return src, nil }
+	h.s.dlg.chooseFiles = func() ([]string, error) { return []string{src}, nil }
 	h.s.diskImportDialog(d)
 	h.waitFor("import", func() bool { return len(d.ents) == 4 })
 	if disk.ASCII(d.ents[3].Name) != "x" {
@@ -355,15 +355,43 @@ func TestDiskSessionRestoreAndSplit(t *testing.T) {
 	img := filepath.Join(root, "game.d64")
 	h.s.openPath(img)
 	h.frame()
-	// A split shows code next to the image; closing the group keeps the tab.
+	// A split shows the same image in the new group, as a second view.
+	first := h.s.fgroup().cur().dt
 	if !h.s.splitFocused(true) {
 		t.Fatal("no split")
 	}
 	h.frame()
-	if h.s.disk.cur != nil && h.s.fgroup().cur().dt == nil {
-		t.Error("the disk tab is current in a group that shows code")
+	second := h.s.fgroup().cur().dt
+	if second == nil || second == first || second.diskModel != first.diskModel || len(first.views) != 2 {
+		t.Fatalf("the split does not show a second view: %v", second)
 	}
+	if len(h.s.disk.models) != 1 {
+		t.Fatalf("%d models", len(h.s.disk.models))
+	}
+	// An edit in one view shows in the other; the selections are separate.
+	first.sel, second.sel = 0, 2
+	h.s.diskMove(second, -1)
+	if got := h.diskNames(first); got != "alpha,gamma,beta" || first.sel != 0 || second.sel != 1 {
+		t.Fatalf("views: %q sel %d %d", got, first.sel, second.sel)
+	}
+	// Closing one view of a changed image does not ask; the last one does.
+	g2 := h.s.fgroup()
+	h.s.closeTab(g2, g2.active)
+	if h.s.modal != nil {
+		t.Fatal("closing one of two views asked")
+	}
+	if len(first.views) != 1 {
+		t.Fatalf("%d views left", len(first.views))
+	}
+	// Two groups again; closing the group merges the views into one.
+	h.s.splitFocused(false)
+	h.frame()
 	h.s.closeGroup()
+	h.frame()
+	if len(h.s.disk.models) != 1 || len(h.s.disk.models[0].views) != 1 {
+		t.Errorf("after closing the group: %d views", len(h.s.disk.models[0].views))
+	}
+	h.s.diskUndo(h.s.disk.models[0].views[0])
 	h.frame()
 	found := false
 	for _, g := range h.s.groups() {
@@ -397,7 +425,7 @@ func TestDiskSessionRestoreAndSplit(t *testing.T) {
 		t.Error("restore failed")
 	}
 	// A changed tab can be saved with Save All.
-	d := h.s.disk.tabs[0]
+	d := h.s.disk.models[0].views[0]
 	d.sel = 0
 	h.s.diskMove(d, 1)
 	if !h.s.saveAll() || d.modified() {
@@ -444,5 +472,112 @@ func TestDiskDragWithThePointer(t *testing.T) {
 	}
 	if h.s.exp.drag.src != nil {
 		t.Error("drag state not cleared")
+	}
+}
+
+func TestDiskMultiImportIsOneUndoStep(t *testing.T) {
+	root, _ := diskFixture(t)
+	for _, n := range []string{"a1.prg", "a2.seq", "a3.bin"} {
+		if err := os.WriteFile(filepath.Join(root, "data", n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := newHarness(t, root, nil)
+	h.s.openPath(filepath.Join(root, "game.d64"))
+	h.frame()
+	d := h.s.disk.cur
+	var paths []string
+	for _, n := range []string{"a1.prg", "a2.seq", "a3.bin", "missing.prg"} {
+		paths = append(paths, filepath.Join(root, "data", n))
+	}
+	h.s.dlg.chooseFiles = func() ([]string, error) { return paths, nil }
+	h.s.diskImportDialog(d)
+	h.waitFor("import", func() bool { return len(d.ents) == 6 })
+	if len(d.undo) != 1 || !strings.Contains(h.s.status, "3 of 4") {
+		t.Errorf("%d undo steps, status %q", len(d.undo), h.s.status)
+	}
+	if d.ents[4].Type != disk.SEQ {
+		t.Errorf("a2.seq is %v", d.ents[4].Type)
+	}
+	h.s.diskUndo(d)
+	if len(d.ents) != 3 || d.modified() {
+		t.Errorf("one undo left %d entries", len(d.ents))
+	}
+	// Nothing importable: the image stays as it is.
+	paths = []string{filepath.Join(root, "nope")}
+	h.s.diskImportDialog(d)
+	h.waitFor("failed import", func() bool { return strings.Contains(h.s.status, "Disk:") })
+	if len(d.undo) != 0 {
+		t.Error("a failed import made an undo step")
+	}
+}
+
+func TestExplorerMultiSelectAndDrag(t *testing.T) {
+	root, files := diskFixture(t)
+	for _, n := range []string{"b1.prg", "b2.prg"} {
+		if err := os.WriteFile(filepath.Join(root, "data", n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := newHarness(t, root, nil)
+	img := filepath.Join(root, "game.d64")
+	h.waitFor("the folder", func() bool { return h.s.expFind(img) != nil })
+	n := h.s.expFind(img)
+	h.s.expToggle(n)
+	h.waitFor("entries", func() bool { return n.loaded && len(n.kids) == 3 })
+	data := h.s.expFind(filepath.Join(root, "data"))
+	h.s.expToggle(data)
+	h.waitFor("data", func() bool { return data.loaded && len(data.kids) >= 3 })
+	h.frame()
+	e := &h.s.exp
+	click := func(node *node, mods key.Modifiers) {
+		p := h.rowPos(node)
+		h.router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Modifiers: mods, Position: f32.Pt(float32(p.X), float32(p.Y))})
+		h.frame()
+		h.router.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Modifiers: mods, Position: f32.Pt(float32(p.X), float32(p.Y))})
+		h.frame()
+		h.frame()
+	}
+	// Ctrl or Cmd click adds, Shift click takes a range.
+	b1, b2 := h.s.expFind(filepath.Join(root, "data", "b1.prg")), h.s.expFind(filepath.Join(root, "data", "b2.prg"))
+	click(b1, 0)
+	click(b2, key.ModShortcut)
+	if len(e.multi) != 2 || !e.multi[b1] || !e.multi[b2] {
+		t.Fatalf("selection %v", e.multi)
+	}
+	// Drag the two onto the image: one undo step.
+	from, to := h.rowPos(b2), h.rowPos(n)
+	h.pointerAt(pointer.Press, from)
+	h.pointerAt(pointer.Move, to)
+	h.pointerAt(pointer.Release, to)
+	d, _, _ := h.s.findDiskTab(img)
+	if d == nil || len(d.ents) != 5 || len(d.undo) != 1 {
+		t.Fatalf("after the drop: %+v", d)
+	}
+	// Shift click selects the range of entries; dragging them to a folder
+	// exports all.
+	click(n.kids[0], 0)
+	click(n.kids[2], key.ModShift)
+	if len(e.multi) != 3 {
+		t.Fatalf("range selection %d", len(e.multi))
+	}
+	out := h.s.expFind(filepath.Join(root, "data"))
+	from, to = h.rowPos(n.kids[1]), h.rowPos(out)
+	h.pointerAt(pointer.Press, from)
+	h.pointerAt(pointer.Move, to)
+	h.pointerAt(pointer.Release, to)
+	for _, name := range []string{"alpha.prg", "beta.prg", "gamma.prg"} {
+		if _, err := os.Stat(filepath.Join(root, "data", name)); err != nil {
+			t.Errorf("%s was not exported", name)
+		}
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "data", "alpha.prg"))
+	if !bytes.Equal(got, files["alpha"]) {
+		t.Error("exported data differs")
+	}
+	// A plain click collapses the selection.
+	click(b1, 0)
+	if len(e.multi) != 0 || e.sel != b1 {
+		t.Errorf("plain click: %d selected", len(e.multi))
 	}
 }

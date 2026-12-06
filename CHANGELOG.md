@@ -36,6 +36,8 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - The explorer shows an image as a folder with its entries; export, import,
   rename and delete from the context menu and by dragging between images and
   project folders.
+- Import takes several files (one undo step); the explorer selects several
+  rows and drags them as a batch; a split shows an image in both groups.
 - The extension loader (`ReadLoader`) reads `.d71` and `.d81` as well.
 - Damaged images (loops, bad links, cross-links) are reported, never hang;
   fuzz targets and opt-in comparisons with `c1541`.

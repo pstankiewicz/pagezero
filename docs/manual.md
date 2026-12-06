@@ -1013,8 +1013,8 @@ File > Open, quick open) shows it in a disk tab: the directory on the left,
 the BAM on the right (every sector coloured by the file that owns it; red is a
 block used by no file; click a sector to select its file), and a toolbar.
 
-- Import adds a host file (name and type come from the file name: `.prg`,
-  `.seq`, `.usr`, `.del`), Export writes the selected file into a folder
+- Import adds one or more host files in one step (name and type come from the
+  file name: `.prg`, `.seq`, `.usr`, `.del`; one Undo takes them all back), Export writes the selected file into a folder
   (`name.prg`; an existing file is never overwritten, a number is added).
 - Rename takes PETSCII names typed as ASCII; write `{$xx}` for any other byte
   (graphic characters, a shifted space). Type cycles prg, seq, usr, del; Lock
@@ -1039,8 +1039,10 @@ block used by no file; click a sector to select its file), and a toolbar.
 listed under it (a 1581 partition is a folder), with the type as the file
 extension. Right click an image or an entry for Open in disk editor, Import,
 Export (into a folder you choose, or next to the image), Rename and Delete.
-Drag an entry onto a folder of the project to export it there, drag a project
-file onto an image to import it, and drag an entry onto an image to copy it.
+Select several rows with Shift or Ctrl/Cmd click. Drag entries onto a folder
+of the project to export them there, drag project files onto an image to
+import them, and drag entries onto an image to copy them; one drop is one
+undo step. A split shows the same image in both groups.
 Changes made this way go to the disk tab of the image (opened if needed), so
 they are undoable and are written when you save.
 
