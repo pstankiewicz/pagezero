@@ -117,6 +117,9 @@ type BreakpointState struct {
 	Ignore    int    `json:"ignore,omitempty"`
 	Log       string `json:"log,omitempty"`
 	Disabled  bool   `json:"disabled,omitempty"`
+	// Addr marks a breakpoint on an instruction address: File is empty and
+	// Line is the address.
+	Addr bool `json:"addr,omitempty"`
 }
 
 // cleanBreakpoints keeps the valid saved breakpoints: a relative path that
@@ -125,6 +128,14 @@ type BreakpointState struct {
 func cleanBreakpoints(in []BreakpointState) []BreakpointState {
 	var out []BreakpointState
 	for _, b := range in {
+		if b.Addr {
+			if b.Line >= 0 && b.Line <= 0xFFFF && len(b.Condition) <= maxBreakText && len(b.Log) <= maxBreakText && len(out) < maxSessionBreaks {
+				b.File = ""
+				b.Ignore = min(max(b.Ignore, 0), maxBreakIgnore)
+				out = append(out, b)
+			}
+			continue
+		}
 		f := strings.ReplaceAll(b.File, `\`, "/")
 		if len(out) >= maxSessionBreaks || f == "" || b.Line < 1 || len(f) > 4096 ||
 			strings.HasPrefix(f, "/") || filepath.IsAbs(f) || (len(f) > 1 && f[1] == ':') {

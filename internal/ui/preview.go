@@ -504,13 +504,13 @@ func (s *state) afterPreview() {
 	}
 	r := l.Rows[p.clickRow]
 	if p.clickAddr {
-		// A breakpoint belongs to a source line, not to an address (see
-		// ide.Breakpoint): the line of the row, which the next build maps to
-		// this very address.
-		if r.Line > 0 && r.File != "" && s.ws.Project != nil {
-			s.ctl.ToggleBreakpoint(r.File, r.Line)
+		// The breakpoint sits on the address of the instruction, as the
+		// design says; it stays where it is when the source is edited, and
+		// the next build may move the code (the breakpoint list shows it).
+		if r.Kind == preview.KindInstr && r.Addr >= 0 && r.Addr <= 0xFFFF {
+			s.ctl.ToggleBreakpointAddr(uint16(r.Addr))
 		} else {
-			s.status = s.tr.T("status_bp_no_file")
+			s.status = s.tr.T("status_bp_no_addr")
 		}
 		return
 	}
@@ -805,8 +805,8 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 			c.A /= 2
 			paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
 		}
-		if r.Line > 0 && r.File != "" {
-			if _, ok := s.ctl.Breakpoints.Get(r.File, r.Line); ok {
+		if r.Kind == preview.KindInstr && r.Addr >= 0 && r.Addr <= 0xFFFF {
+			if _, ok := s.ctl.Breakpoints.GetAddr(uint16(r.Addr)); ok {
 				d := p.rowH / 2
 				paint.FillShape(gtx.Ops, errc, clip.Ellipse{Min: image.Pt(pad/2, y+(p.rowH-d)/2), Max: image.Pt(pad/2+d, y+(p.rowH+d)/2)}.Op(gtx.Ops))
 			}

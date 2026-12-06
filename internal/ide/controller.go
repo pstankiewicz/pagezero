@@ -668,6 +668,13 @@ func (c *Controller) ToggleBreakpoint(file string, line int) bool {
 	return on
 }
 
+// ToggleBreakpointAddr is ToggleBreakpoint for an instruction address.
+func (c *Controller) ToggleBreakpointAddr(addr uint16) bool {
+	on := c.Breakpoints.ToggleAddr(addr)
+	c.BreakpointsChanged()
+	return on
+}
+
 // BreakpointsChanged must be called after the store was changed by other
 // means (an edit of a condition, a shift): it syncs the running session.
 func (c *Controller) BreakpointsChanged() {

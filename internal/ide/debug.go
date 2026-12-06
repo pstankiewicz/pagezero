@@ -463,10 +463,14 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 			if !b.Resolved || b.Err != "" {
 				continue
 			}
-			p, err := d.sess.AddBreakpoint(ctx, debugger.BreakpointSpec{
+			spec := debugger.BreakpointSpec{
 				File: b.File, Line: b.Line, Basic: d.basic,
 				Condition: b.Condition, Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled,
-			})
+			}
+			if b.ByAddr { // an instruction address: no file, no line
+				spec = debugger.BreakpointSpec{Addr: uint16(b.Line), Condition: b.Condition, Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled}
+			}
+			p, err := d.sess.AddBreakpoint(ctx, spec)
 			if err != nil {
 				msg := clip(err.Error())
 				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })

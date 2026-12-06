@@ -22,10 +22,17 @@ type Breakpoint struct {
 	Log       string // logpoint template; non-empty makes it a logpoint
 	Disabled  bool
 
+	// ByAddr marks a breakpoint on an instruction address (set by a click on
+	// a row of the 6502 panel). File is empty and Line holds the address.
+	ByAddr bool
+
 	// Set by the last build and the debugger; not part of what the user set.
 	Resolved bool   // the line has code in the last build
 	Err      string // the debugger refused it
 }
+
+// Address is the address of a breakpoint set by address.
+func (b Breakpoint) Address() (uint16, bool) { return uint16(b.Line), b.ByAddr }
 
 // Conditional reports whether the mark is a diamond: a condition, an ignore
 // count or a log message.
@@ -87,6 +94,9 @@ func (s *Breakpoints) insert(b *Breakpoint) {
 // reports whether there is one now.
 func (s *Breakpoints) Toggle(file string, line int) bool {
 	file = norm(file)
+	if file == "" {
+		return false // an empty file is the key of the address breakpoints
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seq++
@@ -99,6 +109,31 @@ func (s *Breakpoints) Toggle(file string, line int) bool {
 	b.Resolved = s.lines == nil || len(s.lines.AddrsOf(file, line)) > 0
 	s.insert(b)
 	return true
+}
+
+// ToggleAddr adds a breakpoint on an instruction address or removes the one
+// that is there. It reports whether there is one now.
+func (s *Breakpoints) ToggleAddr(addr uint16) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	if i := s.find("", int(addr)); i >= 0 {
+		s.items = append(s.items[:i], s.items[i+1:]...)
+		return false
+	}
+	s.next++
+	s.insert(&Breakpoint{ID: s.next, Line: int(addr), ByAddr: true, Resolved: true})
+	return true
+}
+
+// GetAddr returns the breakpoint on an instruction address.
+func (s *Breakpoints) GetAddr(addr uint16) (Breakpoint, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.find("", int(addr)); i >= 0 {
+		return *s.items[i], true
+	}
+	return Breakpoint{}, false
 }
 
 // Get returns the breakpoint on a line.
@@ -145,7 +180,7 @@ func (s *Breakpoints) Export() []BreakpointState {
 	var out []BreakpointState
 	for _, b := range s.items {
 		out = append(out, BreakpointState{File: b.File, Line: b.Line, Condition: b.Condition,
-			Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled})
+			Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled, Addr: b.ByAddr})
 	}
 	return out
 }
@@ -159,13 +194,16 @@ func (s *Breakpoints) Restore(saved []BreakpointState) {
 	s.seq++
 	for _, st := range saved {
 		file := norm(st.File)
-		if st.Line < 1 || s.find(file, st.Line) >= 0 {
+		if st.Addr {
+			file = ""
+		}
+		if st.Line < 1 && !st.Addr || s.find(file, st.Line) >= 0 {
 			continue
 		}
 		s.next++
 		b := &Breakpoint{ID: s.next, File: file, Line: st.Line, Condition: st.Condition,
-			Ignore: st.Ignore, Log: st.Log, Disabled: st.Disabled}
-		b.Resolved = s.lines == nil || len(s.lines.AddrsOf(file, st.Line)) > 0
+			Ignore: st.Ignore, Log: st.Log, Disabled: st.Disabled, ByAddr: st.Addr}
+		b.Resolved = st.Addr || s.lines == nil || len(s.lines.AddrsOf(file, st.Line)) > 0
 		s.insert(b)
 	}
 }
@@ -212,7 +250,9 @@ func (s *Breakpoints) InFile(file string, dst map[int]Breakpoint) map[int]Breakp
 	clear(dst)
 	i := sort.Search(len(s.items), func(i int) bool { return s.items[i].File >= file })
 	for ; i < len(s.items) && s.items[i].File == file; i++ {
-		dst[s.items[i].Line] = *s.items[i]
+		if !s.items[i].ByAddr {
+			dst[s.items[i].Line] = *s.items[i]
+		}
 	}
 	return dst
 }
@@ -271,7 +311,7 @@ func (s *Breakpoints) Resolve(lines Lines) {
 	defer s.mu.Unlock()
 	s.lines = lines
 	for _, b := range s.items {
-		b.Resolved = lines == nil || len(lines.AddrsOf(b.File, b.Line)) > 0
+		b.Resolved = b.ByAddr || lines == nil || len(lines.AddrsOf(b.File, b.Line)) > 0
 		b.Err = ""
 	}
 	s.seq++
