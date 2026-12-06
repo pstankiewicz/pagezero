@@ -197,6 +197,7 @@ func TestResolveProg8MissingTools(t *testing.T) {
 	p := newProject(t, prog8Toml, copyFiles(prog8Files))
 	tgt := &p.Targets[0]
 	t.Setenv("PATH", bin)
+	t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
 	t.Setenv("JAVA_HOME", "")
 	s := settings.Default()
 
@@ -256,6 +257,7 @@ func TestFindJavaOrder(t *testing.T) {
 	onPath := executable(t, pathDir, "java", "#!/bin/sh\n")
 	inHome := executable(t, filepath.Join(home, "bin"), "java", "#!/bin/sh\n")
 	t.Setenv("PATH", pathDir)
+	t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
 	withJavaProbe(t, func(string) bool { return true })
 
 	t.Setenv("JAVA_HOME", "")

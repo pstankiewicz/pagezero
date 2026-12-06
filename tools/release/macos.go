@@ -106,12 +106,13 @@ After each update
 VICE
 ----
   PageZero runs programs in the VICE emulator and ships no ROMs. Install VICE
-  (3.10 or later, for example "brew install vice") and, when you start
-  PageZero from Finder, set the full path of x64sc in
-  ~/Library/Application Support/pagezero/settings.toml:
+  (3.10 or later, for example "brew install vice"). PageZero finds x64sc in
+  your PATH and in /opt/homebrew/bin, /usr/local/bin, /opt/local/bin and the
+  official VICE folders in /Applications. For another place, set the full path
+  in ~/Library/Application Support/pagezero/settings.toml:
 
     [vice]
-    c64 = "/opt/homebrew/bin/x64sc"
+    c64 = "/path/to/x64sc"
 
 The full user manual is MANUAL.md on this disk image (and inside the app, in
 Contents/Resources).

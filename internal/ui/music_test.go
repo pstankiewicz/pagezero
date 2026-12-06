@@ -170,6 +170,7 @@ func TestMusicMessagesWhenNotSetUp(t *testing.T) {
 		h.s.tr = tr
 		h.s.cfg = &ide.UserConfig{Dir: t.TempDir()} // an empty settings file
 		t.Setenv("PATH", t.TempDir())               // nothing to find by name
+		t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
 		h.s.toggleMusic(musicTabTunes)
 		h.frame()
 		want := map[string][3]string{

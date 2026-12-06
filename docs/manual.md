@@ -265,20 +265,27 @@ for everything.
 - Linux: `sudo apt install vice` (Debian, Ubuntu), or your distribution's
   package, or build it from source. The program is `x64sc`.
 
-**How PageZero finds VICE.** PageZero never guesses folders. It uses
+**How PageZero finds VICE.** It uses
 
 1. the setting `vice.c64` in `settings.toml` (section 6), when set: an absolute
    path of the emulator program, or
-2. the plain name `x64sc` (`x64sc.exe` on Windows) looked up in your `PATH`.
+2. the plain name `x64sc` (`x64sc.exe` on Windows) looked up in your `PATH`,
+   and when that finds nothing, on macOS and Linux in the usual install
+   folders: `/opt/homebrew/bin`, `/usr/local/bin`, `/opt/local/bin`, and on
+   macOS the official VICE folders `/Applications/vice-*/bin`,
+   `/Applications/vice-*/x64sc.app/Contents/MacOS` and
+   `/Applications/VICE*.app/Contents/MacOS` (Linux also looks in
+   `/home/linuxbrew/.linuxbrew/bin` and `/snap/bin`).
 
-**Set the full path on macOS when you start PageZero from Finder or the Dock.**
-Such a program does not get your shell's `PATH` (Homebrew's
-`/opt/homebrew/bin` is not in it), so `x64sc` is not found. Put the full path
+A program started from Finder or the Dock gets only a minimal `PATH`, but the
+folders above are searched anyway, so Homebrew's `x64sc` is found. The same
+holds for the other tools (`java`, `acme`, `64tass`, `cc65` and so on). No
+login shell is started. If VICE or a tool is somewhere else, put its full path
 into the settings:
 
 ```toml
 [vice]
-c64 = "/opt/homebrew/bin/x64sc"
+c64 = "/path/to/x64sc"
 ```
 
 Windows example: `c64 = 'C:\Tools\GTK3VICE-3.10\bin\x64sc.exe'` (use single
@@ -338,7 +345,7 @@ Full list of keys:
 
 ```toml
 [ui]
-language = ""                 # accepted but not used to pick the language yet, see section 20
+language = ""                 # "en" or "pl"; empty means the system language (section 20)
 
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
@@ -1120,24 +1127,25 @@ The interface, messages and the built-in help exist in English and Polish.
 Names of commands and settings stay English so that shortcuts and files work
 in both.
 
-- The language is taken from the system: `LC_ALL`, `LC_MESSAGES` or `LANG` on
-  Linux, and the user's locale on Windows.
-- To choose it by hand, start the program with `-lang`:
+- The language is chosen in this order: the `-lang` option, then `language`
+  in the `[ui]` section of `settings.toml`, then the system language.
+- The system language is `LC_ALL`, `LC_MESSAGES` or `LANG` on Linux, the
+  user's locale on Windows, and the first preferred language of System
+  Settings on macOS (this works for an app started from Finder or the Dock).
+- To choose it in the settings, edit `settings.toml` (section 6):
+
+      [ui]
+      language = "pl"
+
+  The change applies the next time PageZero starts.
+- To choose it for one run, start the program with `-lang`:
 
       pagezero -lang pl
       pagezero -lang en
 
   Windows: add ` -lang pl` after `pagezero.exe` in the target of a shortcut
-  (right-click the shortcut > Properties).
-- **macOS:** an app started from Finder or the Dock has no `LANG` and no
-  system lookup is done yet, so it starts in English. For Polish start it
-  from the Terminal:
-
-      /Applications/PageZero.app/Contents/MacOS/pagezero -lang pl
-
-  or `LANG=pl_PL.UTF-8 /Applications/PageZero.app/Contents/MacOS/pagezero`.
-- The `[ui] language` key exists in the settings file and is checked, but this
-  version does not yet read it to choose the language. Use `-lang`.
+  (right-click the shortcut > Properties). macOS:
+  `/Applications/PageZero.app/Contents/MacOS/pagezero -lang pl`.
 - An unknown language falls back to English.
 
 ## 21. Where files live
@@ -1163,7 +1171,8 @@ start-up errors there (on Windows there is no console window).
 - **Windows: "Windows protected your PC".** `More info`, `Run anyway`
   (section 3.2).
 - **"The VICE emulator is not set."** Section 5: set `vice.c64`. On a Mac,
-  use the full path (a program started from Finder has no Homebrew `PATH`).
+  VICE is not in `PATH` or the usual folders listed there; install it or give
+  its full path.
 - **A tool is "not found" (assembler, cc65, Java ...).** A message names the
   missing piece in the Problems panel, the build or the 6502 panel. Set its
   path in `[tools]` (absolute path, or a plain name that is in `PATH`). For

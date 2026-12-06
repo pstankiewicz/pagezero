@@ -311,6 +311,7 @@ func TestResolveMoSpeed(t *testing.T) {
 	}
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
+	t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
 	t.Setenv("JAVA_HOME", "")
 	s := settings.Default()
 	if _, d := ResolveMoSpeed(s); d == nil || d.Key != KeyMoSpeedNoJar || d.Message == "" || d.Severity != toolchain.Error {

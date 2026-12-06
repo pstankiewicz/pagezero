@@ -1,0 +1,75 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+)
+
+// extraDirs lists the folders searched after PATH. A program started from
+// Finder or the Dock gets a minimal PATH without Homebrew, so the usual
+// install places are tried too. It is a variable so tests can point it at a
+// fake tree.
+var extraDirs = func() []string { return standardDirs("", runtime.GOOS) }
+
+// standardDirs returns the fixed install folders for goos, below root (empty
+// for the real file system). Patterns are globbed, never run through a shell.
+// Windows has none: its PATH is the user's own.
+func standardDirs(root, goos string) []string {
+	if goos != "darwin" && goos != "linux" {
+		return nil
+	}
+	fixed := []string{"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"}
+	if goos == "linux" {
+		fixed = append(fixed, "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
+	}
+	var dirs []string
+	for _, d := range fixed {
+		dirs = append(dirs, filepath.Join(root, d))
+	}
+	if goos == "darwin" {
+		// The official VICE macOS builds: vice-*/bin/x64sc, plus the x64sc.app
+		// bundles inside that folder or a VICE*.app bundle.
+		for _, pat := range []string{
+			"/Applications/vice-*/bin",
+			"/Applications/vice-*/x64sc.app/Contents/MacOS",
+			"/Applications/VICE*.app/Contents/MacOS",
+			"/Applications/VICE*/bin",
+			"/Applications/VICE*/x64sc.app/Contents/MacOS",
+		} {
+			m, err := filepath.Glob(filepath.Join(root, pat))
+			if err != nil {
+				continue
+			}
+			sort.Sort(sort.Reverse(sort.StringSlice(m))) // reverse name order, so a later version tends to win
+			dirs = append(dirs, m...)
+		}
+	}
+	return dirs
+}
+
+// findInDirs returns the first executable regular file called name in dirs.
+func findInDirs(dirs []string, name string) (string, bool) {
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		st, err := os.Stat(p)
+		if err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		if runtime.GOOS != "windows" && st.Mode().Perm()&0o111 == 0 {
+			continue
+		}
+		return p, true
+	}
+	return "", false
+}
+
+// SetExtraDirs replaces the folders searched after PATH and returns a
+// function that restores the old list. Tests that want an empty or fake
+// program environment use it; production code does not.
+func SetExtraDirs(f func() []string) (restore func()) {
+	old := extraDirs
+	extraDirs = f
+	return func() { extraDirs = old }
+}

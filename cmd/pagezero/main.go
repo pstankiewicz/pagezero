@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/audio"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/settings"
 	"pagezero/internal/sid"
 	"pagezero/internal/ui"
 	"pagezero/internal/vice"
@@ -35,7 +36,7 @@ func main() {
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	showLibs := flag.Bool("version-libs", false, "print the versions of the bundled SID emulation and audio libraries and exit")
-	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: from the system")
+	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: [ui] language in settings.toml, else the system")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
 		flag.PrintDefaults()
@@ -86,10 +87,16 @@ func main() {
 		ui.AtExit(func() { pprof.StopCPUProfile(); f.Close() })
 	}
 
-	tag := *lang
-	if tag == "" {
-		tag = i18n.Detect()
+	// Precedence: -lang flag, then [ui] language in settings.toml, then the
+	// system. A bad settings file is reported by the IDE later; here it only
+	// means no setting. Bench runs ignore the user's settings.
+	settingLang := ""
+	if !bench {
+		if s, _, err := settings.LoadDefault(); err == nil {
+			settingLang = s.UI.Language
+		}
 	}
+	tag := i18n.Choose(*lang, settingLang)
 	tr, err := i18n.New(tag)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "pagezero:", err)

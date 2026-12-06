@@ -20,7 +20,9 @@ var ErrNotFound = errors.New("program not found")
 // part) is looked up in PATH. A relative path with a directory part is
 // refused because it would depend on the current directory. When explicit is
 // empty, name is looked up in PATH. Only absolute PATH entries are honoured
-// (exec.LookPath refuses the current directory). On Windows ".exe" is added
+// (exec.LookPath refuses the current directory). When PATH has no match, on
+// macOS and Linux the standard install folders are searched too (see
+// standardDirs). On Windows ".exe" is added
 // when the name has no extension.
 func Resolve(explicit, name string) (string, error) {
 	want := explicit
@@ -44,7 +46,13 @@ func Resolve(explicit, name string) (string, error) {
 	}
 	p, err := exec.LookPath(want)
 	if err != nil {
-		return "", fmt.Errorf("%w: %s", ErrNotFound, want)
+		// Not in PATH: try the usual install folders (Homebrew, MacPorts,
+		// the official VICE bundle), which a Finder-started app lacks.
+		q, ok := findInDirs(extraDirs(), want)
+		if !ok {
+			return "", fmt.Errorf("%w: %s", ErrNotFound, want)
+		}
+		return q, nil
 	}
 	if !filepath.IsAbs(p) {
 		if p, err = filepath.Abs(p); err != nil {
