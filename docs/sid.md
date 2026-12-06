@@ -882,34 +882,25 @@ the check on a copy of the collection (both skip without the variable).
     copied from `$D8`, not an unstable opcode; GBK-Test and Hitech cannot be
     compared (VICE jams at `$0340` and writes a different value of `$D418` at write
     10); the four `$8B` tunes cannot be compared (above).
-- Known issues, each with its evidence:
+- Known issues of the third run, and what the synced start (section "Synced
+  start") showed (`TestVICEJam`, x64sc, values and cycles of every write):
   - Hava_Nagila, Barbie_Girl, Stella_2600_by_Starlight, Tie_Tycoon,
-    Happy_Yummy_Bear and Contact_Demo_tune_1 jam in the model (`$0370`, `$039C`,
-    `$0393`, `$039C`, `$0392`, `$FECF`, frame 0 or 1) after 38 to 449 writes; in
-    Hava_Nagila the NMI routine ends with RTI to `$036E`, in the cassette buffer
-    (`$0334-$03FB`), which holds no code. In VICE, started with the
-    driver, the machine is reset before the tune's first write (the only write is
-    the `$D418` of the KERNAL's reset, and the CPU stands in the BASIC input loop
-    `$E5D4` afterwards), so the two do not get to the same place. Not understood.
-  - Song_Writer-Follow_Me and Song_Writer-Life wait for the jiffy clock (`LDA $A2,
-    CMP #$02, BNE` at `$0B20`) while a raster routine writes the chip; VICE starts
-    the tune at an arbitrary moment of the booted KERNAL, so the wait goes round a
-    different number of times and the writes of the two interleave differently.
-    With the wait loops counted once Follow_Me still differs (write 1699, two
-    writes in the other order), Life differs at write 4357 in the same way; the
-    phase is the likely cause, it is not proven.
-  - Eternal differs from write 16: VICE writes the voice registers (`$04`, `$03`,
-    the frame routine) where the model makes the `$D418` write of the tune's
-    `JSR $1000`; so the frame routine runs once more, or earlier, in VICE. NTSC
-    VICE takes its first interrupt from the CIA 1 flag the KERNAL left pending (the
-    VIC compare line 311 does not exist on 263 lines); what raises the next one is
-    not found.
-  - Still_Floateeng: `$D40F` is `$FF` in VICE and `$00` in the model at write 4689
-    (a sample taken from `$EE99`); the producer of the buffer (`LDX $E000,Y; ADC
-    $EF00,X`) uses the `A` that the NMI routine leaves, so the result depends on
-    where in the main loop the NMI comes; the CIA 2 phase of VICE at the start is
-    arbitrary. Likely phase, not proven.
-  - Prohibition (above): the zero page of the booted KERNAL (`$FF` is `$20`).
+    Happy_Yummy_Bear and Contact_Demo_tune_1 jammed: the driver was in the
+    cassette buffer, where they keep variables (VICE jammed the same way with
+    the driver there). With the driver from page `$04` up all six play;
+    Barbie_Girl (3638 writes), Tie_Tycoon (3691), Contact_Demo_tune_1 (39737),
+    Stella (3028), Happy_Yummy_Bear (3029) and Hava_Nagila (4204, after the
+    timer B fix) agree with VICE. None is a tune bug.
+  - Song_Writer-Follow_Me (50580 writes over 200 frames) and Song_Writer-Life
+    (15625) agree: the difference was the start phase.
+  - Eternal (Deathlok, NTSC RSID) agrees for all 2346 writes of 40 frames: the
+    difference at write 16 was the arbitrary start of VICE.
+  - Still_Floateeng agrees for 121874 writes (the `DEC $D013` read).
+  - Prohibition agrees for 22545 writes (300 frames), with the booted zero page
+    and also with VICE's `$FF` poked to 0: the earlier difference at write 14 no
+    longer comes, and the tune does not read `$FF` in that time.
+  - HBFS and Hitech: not re-compared with the synced start yet (a digi run of
+    HBFS was still going when this was written).
   - Constant-level tunes that were not compared with VICE: 93 of the 105 BASIC
     tunes (12 were sampled, 5 of those without a result) and the 4 RSID tunes with
     no BASIC stub above.
