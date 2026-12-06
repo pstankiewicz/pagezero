@@ -122,6 +122,9 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	case t == nil:
 	case focused && s.gfx.imp != nil:
 		s.layoutImport(gtx)
+	case t.dt != nil:
+		s.disk.origin = g.orgPx.Add(image.Pt(0, g.bodyDy))
+		s.layoutDiskTab(gtx, t.dt, focused)
 	case t.gt != nil:
 		s.layoutGfxTab(gtx, t.gt, focused)
 	default:

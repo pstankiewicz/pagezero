@@ -1008,18 +1008,48 @@ files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]  # prg, se
 Every image is checked when it is read: links out of range, loops and
 cross-linked chains are reported as errors and never hang the program.
 
-Library level (package `internal/disk`): images are created, edited in place
-(import and export of files, rename, delete, reorder, separator lines made of
-closed `DEL` entries, disk name and ID), and their BAM is read per sector with
-the owner of every used block. PETSCII names are typed as ASCII with `{$xx}`
-for any other byte. A `.d81` partition (a CBM entry) can be listed and read,
-not changed. `.t64` and `.tap` are read only: the `.t64` reader copes with
-the common broken headers (entry count 0, wrong end address, cut-off data) as
-VICE does; the `.tap` reader takes versions 0, 1 and 2 and decodes KERNAL
-(ROM loader) files, listing anything else (turbo loaders) as unknown blocks.
+**Disk tab.** Opening a `.d64`, `.d71`, `.d81`, `.t64` or `.tap` (explorer,
+File > Open, quick open) shows it in a disk tab: the directory on the left,
+the BAM on the right (every sector coloured by the file that owns it; red is a
+block used by no file; click a sector to select its file), and a toolbar.
 
-The explorer does not open an image as a folder yet, and there is no directory
-editor or BAM view in the window (section 24).
+- Import adds a host file (name and type come from the file name: `.prg`,
+  `.seq`, `.usr`, `.del`), Export writes the selected file into a folder
+  (`name.prg`; an existing file is never overwritten, a number is added).
+- Rename takes PETSCII names typed as ASCII; write `{$xx}` for any other byte
+  (graphic characters, a shifted space). Type cycles prg, seq, usr, del; Lock
+  sets the lock flag; Move up and Move down (Alt+Up, Alt+Down) reorder the
+  directory; Separator adds a line made of a closed `DEL` entry without blocks
+  (dashes, a graphic line or a name of your own); Delete frees the blocks.
+- Disk name and ID change the header.
+- Every change is made in memory, can be undone and redone (Ctrl+Z,
+  Ctrl+Shift+Z or the buttons), and is written by Save (Ctrl+S, Save All)
+  through a temporary file and a rename. Closing a changed image asks first.
+- Keys in the list: Up, Down, Home, End, Page Up, Page Down, F2 rename,
+  Delete delete, Enter or a double click enters a 1581 partition, Backspace
+  goes back.
+- Tapes (`.t64`, `.tap`) and partitions are read only: you can look at them
+  and export files, not change them. A `.tap` lists the files of the standard
+  KERNAL loader and shows anything else as an "unknown block"; a damaged
+  file (bad checksum in both copies) is marked. Exporting a sequential file
+  from a tape gives the whole last block: the tape does not say where the data
+  ends, so its zero padding stays.
+
+**In the explorer** an image has a chevron like a folder. Its entries are
+listed under it (a 1581 partition is a folder), with the type as the file
+extension. Right click an image or an entry for Open in disk editor, Import,
+Export (into a folder you choose, or next to the image), Rename and Delete.
+Drag an entry onto a folder of the project to export it there, drag a project
+file onto an image to import it, and drag an entry onto an image to copy it.
+Changes made this way go to the disk tab of the image (opened if needed), so
+they are undoable and are written when you save.
+
+The library (package `internal/disk`) does the same without the window:
+images are created, edited in place, and their BAM is read per sector with the
+owner of every used block. A `.d81` partition (a CBM entry) can be listed and
+read, not changed. The `.t64` reader copes with the common broken headers
+(entry count 0, wrong end address, cut-off data) as VICE does; the `.tap`
+reader takes versions 0, 1 and 2 and decodes KERNAL (ROM loader) files.
 
 ### 16.2 Cartridges (`.crt`)
 
@@ -1249,9 +1279,8 @@ These items of the design are not implemented in this version:
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
-- Disk images: opening an image as a folder in the explorer, the directory
-  editor and the BAM view in the window. The formats themselves (`.d64`,
-  `.d71`, `.d81`, `.t64`, `.tap`) and disk targets are done (section 16.1).
+- Disk images: writing to a 1581 partition, REL files, and decoding turbo
+  tape formats (they show as unknown blocks); tapes are read only.
 - Saved breakpoints (they are kept only while PageZero runs).
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
   the window.

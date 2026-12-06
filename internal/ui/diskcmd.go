@@ -1,0 +1,387 @@
+package ui
+
+import (
+	"errors"
+	"image"
+	"path/filepath"
+	"strings"
+
+	"pagezero/internal/disk"
+	"pagezero/internal/ide"
+)
+
+// diskState is what the window keeps about disk tabs.
+type diskState struct {
+	tabs     []*diskTab // every open disk tab
+	cur      *diskTab   // the one shown in the focused group, or nil
+	focusReq bool
+	// origin is the window position of the body of the group a disk tab was
+	// drawn in, for the menus opened from it.
+	origin image.Point
+}
+
+func isDiskPath(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".d64", ".d71", ".d81", ".t64", ".tap":
+		return true
+	}
+	return false
+}
+
+// diskErr words an error of the disk code.
+func (s *state) diskErr(err error) string {
+	switch {
+	case errors.Is(err, disk.ErrReadOnly), errors.Is(err, disk.ErrPartition):
+		return s.tr.T("disk_err_readonly")
+	case errors.Is(err, disk.ErrNotExportable):
+		return s.tr.T("disk_err_not_exportable")
+	case errors.Is(err, disk.ErrNoEntry):
+		return s.tr.T("disk_err_no_entry")
+	case errors.Is(err, disk.ErrDamaged), errors.Is(err, disk.ErrBadImage), errors.Is(err, disk.ErrTooBig):
+		return s.tr.TF("disk_damaged", map[string]any{"Err": err})
+	}
+	if k := disk.Problem(err); k != nil && k.Key != disk.KeyOtherProbl {
+		if txt, ok := s.keyedMessage(k.Key, k.Arg); ok {
+			return txt
+		}
+	}
+	return err.Error()
+}
+
+func (s *state) diskFail(err error) {
+	s.status = s.tr.TF("disk_error", map[string]any{"Err": s.diskErr(err)})
+}
+
+// findDiskTab returns the open tab of an image file and where it is.
+func (s *state) findDiskTab(path string) (*diskTab, *group, int) {
+	key := ide.PathKey(path)
+	for _, g := range s.groups() {
+		for i, t := range g.tabs {
+			if t.dt != nil && ide.PathKey(t.dt.path) == key {
+				return t.dt, g, i
+			}
+		}
+	}
+	return nil, nil, -1
+}
+
+// openDisk shows an image or a tape in a tab, the existing one when open.
+func (s *state) openDisk(path string) bool {
+	path = filepath.Clean(path)
+	if _, g, i := s.findDiskTab(path); g != nil {
+		s.activate(g, i)
+		s.disk.focusReq = true
+		return true
+	}
+	d, err := newDiskTab(path)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": s.diskErr(err)})
+		return false
+	}
+	s.disk.tabs = append(s.disk.tabs, d)
+	s.insertTab(s.fgroup(), &tab{dt: d})
+	s.disk.focusReq = true
+	s.recordRecent(path, false)
+	return true
+}
+
+// diskTabFor returns the tab of an image, opening one when there is none.
+func (s *state) diskTabFor(path string) *diskTab {
+	if d, _, _ := s.findDiskTab(path); d != nil {
+		return d
+	}
+	if !s.openDisk(path) {
+		return nil
+	}
+	d, _, _ := s.findDiskTab(path)
+	return d
+}
+
+// dropDisk forgets a tab that is closed.
+func (s *state) dropDisk(d *diskTab) {
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.dt == d {
+				return
+			}
+		}
+	}
+	for i, x := range s.disk.tabs {
+		if x == d {
+			s.disk.tabs = append(s.disk.tabs[:i:i], s.disk.tabs[i+1:]...)
+			break
+		}
+	}
+	if s.disk.cur == d {
+		s.disk.cur = nil
+	}
+	s.expDiskGone(d.path)
+}
+
+func (s *state) saveDiskTab(d *diskTab) bool {
+	if d.img == nil {
+		s.status = s.tr.T("disk_err_readonly")
+		return false
+	}
+	if !d.modified() {
+		return true
+	}
+	if err := d.save(); err != nil {
+		s.status = s.tr.TF("error_save", map[string]any{"Name": filepath.Base(d.path), "Err": err})
+		return false
+	}
+	s.status = s.tr.TF("disk_saved", map[string]any{"Name": filepath.Base(d.path)})
+	return true
+}
+
+// diskChanged tells the explorer the directory of an image changed.
+func (s *state) diskChanged(d *diskTab) {
+	s.expDiskChanged(d)
+	s.touch()
+}
+
+// ---- the commands of the toolbar ----
+
+func (s *state) diskEnter(t *diskTab, i int) {
+	if err := t.enter(i); err != nil {
+		s.diskFail(err)
+		return
+	}
+	s.touch()
+}
+
+func (s *state) diskUndo(t *diskTab) {
+	if t.doUndo() {
+		s.diskChanged(t)
+	}
+}
+
+func (s *state) diskRedo(t *diskTab) {
+	if t.doRedo() {
+		s.diskChanged(t)
+	}
+}
+
+func (s *state) selEntry(t *diskTab) (disk.Entry, bool) {
+	if t.sel < 0 || t.sel >= len(t.ents) {
+		return disk.Entry{}, false
+	}
+	return t.ents[t.sel], true
+}
+
+func (s *state) diskRename(t *diskTab) {
+	e, ok := s.selEntry(t)
+	if !ok || !t.writable() {
+		return
+	}
+	s.ask(s.tr.T("disk_prompt_rename"), disk.FormatName(e.Name), nil, func(text string) {
+		name, err := disk.ParseName(text)
+		if err == nil {
+			err = t.edit(func(im *disk.Image) error { return im.Rename(e.Index, name) })
+		}
+		if err != nil {
+			s.diskFail(err)
+			return
+		}
+		s.diskChanged(t)
+	})
+}
+
+func (s *state) diskRenameDisk(t *diskTab) {
+	if !t.writable() {
+		return
+	}
+	s.ask(s.tr.T("disk_prompt_diskname"), disk.FormatName(t.img.Name()), nil, func(text string) {
+		name, err := disk.ParseName(text)
+		if err == nil {
+			err = t.edit(func(im *disk.Image) error { return im.SetName(name) })
+		}
+		if err != nil {
+			s.diskFail(err)
+			return
+		}
+		s.diskChanged(t)
+	})
+}
+
+func (s *state) diskSetID(t *diskTab) {
+	if !t.writable() {
+		return
+	}
+	s.ask(s.tr.T("disk_prompt_id"), disk.FormatName(t.img.ID()), nil, func(text string) {
+		id, err := disk.ParseName(text)
+		if err == nil {
+			err = t.edit(func(im *disk.Image) error { return im.SetID(id) })
+		}
+		if err != nil {
+			s.diskFail(err)
+			return
+		}
+		s.diskChanged(t)
+	})
+}
+
+func (s *state) diskCycleType(t *diskTab) {
+	e, ok := s.selEntry(t)
+	if !ok || !t.writable() || e.Type > disk.USR {
+		return
+	}
+	next := map[disk.FileType]disk.FileType{disk.PRG: disk.SEQ, disk.SEQ: disk.USR, disk.USR: disk.DEL, disk.DEL: disk.PRG}[e.Type]
+	if err := t.edit(func(im *disk.Image) error { return im.SetType(e.Index, next) }); err != nil {
+		s.diskFail(err)
+		return
+	}
+	s.diskChanged(t)
+}
+
+func (s *state) diskToggleLock(t *diskTab) {
+	e, ok := s.selEntry(t)
+	if !ok || !t.writable() {
+		return
+	}
+	if err := t.edit(func(im *disk.Image) error { return im.SetLocked(e.Index, !e.Locked) }); err != nil {
+		s.diskFail(err)
+		return
+	}
+	s.diskChanged(t)
+}
+
+func (s *state) diskMove(t *diskTab, delta int) {
+	e, ok := s.selEntry(t)
+	if !ok || !t.writable() {
+		return
+	}
+	to := e.Index + delta
+	if to < 0 || to >= len(t.ents) {
+		return
+	}
+	if err := t.edit(func(im *disk.Image) error { return im.Move(e.Index, to) }); err != nil {
+		s.diskFail(err)
+		return
+	}
+	t.sel = to
+	s.diskChanged(t)
+}
+
+func (s *state) diskDelete(t *diskTab) {
+	e, ok := s.selEntry(t)
+	if !ok || !t.writable() {
+		return
+	}
+	if err := t.edit(func(im *disk.Image) error { return im.Delete(e.Index) }); err != nil {
+		s.diskFail(err)
+		return
+	}
+	s.status = s.tr.TF("disk_deleted", map[string]any{"Name": disk.ASCII(e.Name)})
+	s.diskChanged(t)
+}
+
+// diskSeparator adds a separator line after the selected entry.
+func (s *state) diskSeparator(t *diskTab) {
+	if !t.writable() {
+		return
+	}
+	add := func(name []byte) {
+		at := t.sel + 1
+		err := t.edit(func(im *disk.Image) error {
+			i, err := im.AddSeparator(name)
+			if err != nil {
+				return err
+			}
+			if at > 0 && at < i {
+				return im.Move(i, at)
+			}
+			at = i
+			return nil
+		})
+		if err != nil {
+			s.diskFail(err)
+			return
+		}
+		t.sel = at
+		s.diskChanged(t)
+	}
+	line := make([]byte, disk.MaxNameLen)
+	dashes := make([]byte, disk.MaxNameLen)
+	for i := range line {
+		line[i], dashes[i] = 0xC0, '-'
+	}
+	s.ask(s.tr.T("disk_sep_choose"), "", []askButton{
+		{label: s.tr.T("disk_sep_dashes"), act: func() { add(dashes) }},
+		{label: s.tr.T("disk_sep_line"), act: func() { add(line) }},
+		{label: s.tr.T("disk_sep_custom"), act: func() {
+			s.ask(s.tr.T("disk_prompt_rename"), "", nil, func(text string) {
+				name, err := disk.ParseName(text)
+				if err != nil {
+					s.diskFail(err)
+					return
+				}
+				add(name)
+			})
+		}},
+	}, nil)
+}
+
+// diskImportDialog asks for a file and puts it on the disk.
+func (s *state) diskImportDialog(t *diskTab) {
+	if !t.writable() {
+		s.diskFail(disk.ErrReadOnly)
+		return
+	}
+	s.ask1(s.dlg.chooseFile, func(p string) { s.diskImport(t, p) })
+}
+
+// diskImport puts a host file on the disk.
+func (s *state) diskImport(t *diskTab, path string) bool {
+	if _, err := t.importFile(path); err != nil {
+		s.diskFail(err)
+		return false
+	}
+	s.status = s.tr.TF("disk_imported", map[string]any{"Name": filepath.Base(path)})
+	s.diskChanged(t)
+	return true
+}
+
+// diskExportDialog asks for a folder and writes the selected file there.
+func (s *state) diskExportDialog(t *diskTab) {
+	if _, ok := s.selEntry(t); !ok {
+		return
+	}
+	i := t.sel
+	s.ask1(s.dlg.chooseFolder, func(dir string) { s.diskExport(t, i, dir) })
+}
+
+func (s *state) diskExport(t *diskTab, i int, dir string) bool {
+	p, err := t.exportTo(i, dir)
+	if err != nil {
+		s.diskFail(err)
+		return false
+	}
+	s.status = s.tr.TF("disk_exported", map[string]any{"Name": filepath.Base(p), "Dir": dir})
+	s.expReload(dir)
+	return true
+}
+
+// diskMenu is the context menu of an entry.
+func (s *state) diskMenu(t *diskTab, i int, at image.Point) {
+	t.sel = i
+	e := t.ents[i]
+	w := t.writable()
+	items := []menuItem{}
+	if e.Type == disk.CBM {
+		items = append(items, menuItem{label: s.tr.T("disk_btn_open"), act: func() { s.diskEnter(t, i) }}, menuItem{sep: true})
+	}
+	items = append(items,
+		menuItem{label: s.tr.T("disk_btn_export"), disabled: e.IsSeparator() || e.Type == disk.CBM, act: func() { s.diskExportDialog(t) }},
+		menuItem{label: s.tr.T("disk_btn_import"), disabled: !w, act: func() { s.diskImportDialog(t) }},
+		menuItem{sep: true},
+		menuItem{label: s.tr.T("disk_btn_rename"), disabled: !w, act: func() { s.diskRename(t) }},
+		menuItem{label: s.tr.T("disk_btn_type"), disabled: !w || e.Type > disk.USR || e.IsSeparator(), act: func() { s.diskCycleType(t) }},
+		menuItem{label: s.tr.T("disk_btn_lock"), disabled: !w, act: func() { s.diskToggleLock(t) }},
+		menuItem{label: s.tr.T("disk_btn_up"), disabled: !w || i == 0, act: func() { s.diskMove(t, -1) }},
+		menuItem{label: s.tr.T("disk_btn_down"), disabled: !w || i == len(t.ents)-1, act: func() { s.diskMove(t, 1) }},
+		menuItem{label: s.tr.T("disk_btn_sep"), disabled: !w, act: func() { s.diskSeparator(t) }},
+		menuItem{sep: true},
+		menuItem{label: s.tr.T("disk_btn_delete"), disabled: !w, act: func() { s.diskDelete(t) }})
+	s.openContext(items, at)
+}

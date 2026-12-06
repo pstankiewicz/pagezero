@@ -196,6 +196,11 @@ func (s *state) startJob(kind jobKind) {
 // saveAll writes every changed document that has a file: a build reads the
 // files from disk, and an include may be open in the background.
 func (s *state) saveAll() bool {
+	for _, d := range s.disk.tabs {
+		if !s.saveDiskTab(d) {
+			return false
+		}
+	}
 	for _, d := range s.docs {
 		if d.doc.Path == "" || !d.doc.Buf.Modified() {
 			continue

@@ -237,6 +237,9 @@ func (s *state) saveDoc(od *openDoc) bool {
 
 // saveTab saves what a tab holds. It reports whether that is done now.
 func (s *state) saveTab(t *tab) bool {
+	if t.dt != nil {
+		return s.saveDiskTab(t.dt)
+	}
 	if t.gt != nil {
 		s.saveGfx(t.gt)
 		return !t.modified()

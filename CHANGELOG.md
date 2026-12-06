@@ -28,6 +28,15 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   files of a `.tap` decoded, other blocks listed as unknown).
 - Disk targets write `.d71` and `.d81` by the extension of `output`; new key
   `error_info`.
+- Disk tab for `.d64`, `.d71`, `.d81`, `.t64` and `.tap`: directory editor
+  (PETSCII names with `{$xx}`, type, lock, reorder, separators, delete,
+  import, export, disk name and ID), BAM view, undo and redo, atomic Save,
+  read-only tapes and partitions; part of the session and of the unsaved
+  prompts.
+- The explorer shows an image as a folder with its entries; export, import,
+  rename and delete from the context menu and by dragging between images and
+  project folders.
+- The extension loader (`ReadLoader`) reads `.d71` and `.d81` as well.
 - Damaged images (loops, bad links, cross-links) are reported, never hang;
   fuzz targets and opt-in comparisons with `c1541`.
 

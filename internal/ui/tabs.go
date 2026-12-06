@@ -22,9 +22,13 @@ type tab struct {
 	od *openDoc     // a code tab
 	ed *view.Editor // its view of od
 	gt *gfxTab      // a graphics tab (od is nil)
+	dt *diskTab     // a disk image or tape (od is nil)
 }
 
 func (t *tab) modified() bool {
+	if t.dt != nil {
+		return t.dt.modified()
+	}
 	if t.gt != nil {
 		return t.gt.link == nil && t.gt.bin == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
 	}
@@ -32,6 +36,9 @@ func (t *tab) modified() bool {
 }
 
 func (s *state) tabTitle(t *tab) string {
+	if t.dt != nil {
+		return filepath.Base(t.dt.path)
+	}
 	if t.gt != nil {
 		n := t.gt.ed.Name
 		if n == "" {
@@ -51,6 +58,9 @@ func (s *state) tabTitle(t *tab) string {
 
 // path is the file of the tab, or "".
 func (t *tab) path() string {
+	if t.dt != nil {
+		return t.dt.path
+	}
 	if t.gt != nil {
 		if t.gt.link == nil && t.gt.bin == nil {
 			return t.gt.ed.File.Path
@@ -94,6 +104,15 @@ func (g *group) cur() *tab {
 func (g *group) indexOfDoc(od *openDoc) int {
 	for i, t := range g.tabs {
 		if t.od == od {
+			return i
+		}
+	}
+	return -1
+}
+
+func (g *group) indexOfDisk(dt *diskTab) int {
+	for i, t := range g.tabs {
+		if t.dt == dt {
 			return i
 		}
 	}
@@ -175,6 +194,13 @@ func (s *state) syncCur() {
 	if t == nil {
 		return
 	}
+	if t.dt != nil {
+		s.disk.cur = t.dt
+		s.gfx.cur = nil
+		s.disk.focusReq = true
+		return
+	}
+	s.disk.cur = nil
 	if t.gt != nil {
 		s.gfx.cur = t.gt
 		s.gfx.focusReq = true
@@ -294,6 +320,9 @@ func (s *state) tabsOf(od *openDoc) int {
 
 // needsSave is true when closing the tab would lose work.
 func (s *state) needsSave(t *tab) bool {
+	if t.dt != nil {
+		return t.dt.modified()
+	}
 	if t.gt != nil {
 		return t.modified()
 	}
@@ -352,9 +381,12 @@ func (s *state) dropTab(g *group, i int) {
 		g.active--
 	}
 	g.active = max(g.active, 0)
-	if t.gt != nil {
+	switch {
+	case t.dt != nil:
+		s.dropDisk(t.dt)
+	case t.gt != nil:
 		s.dropGfx(t.gt)
-	} else {
+	default:
 		s.dropDocView(t)
 	}
 	s.afterTabsChanged(g)
@@ -541,6 +573,7 @@ func (s *state) closeAllTabs() {
 		}
 		s.closeLinks()
 		s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+		s.disk.tabs, s.disk.cur = nil, nil
 		s.docs = nil
 		s.execDoc = nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
@@ -566,6 +599,11 @@ func (s *state) unsavedNames() []string {
 	for _, g := range s.gfx.tabs {
 		if g.link == nil && g.bin == nil && (g.ed.Modified() || g.ed.File.Path == "") {
 			out = append(out, g.ed.Name)
+		}
+	}
+	for _, d := range s.disk.tabs {
+		if d.modified() {
+			out = append(out, filepath.Base(d.path))
 		}
 	}
 	return out
@@ -684,10 +722,13 @@ func (s *state) closeGroup() {
 	g.tabs = nil
 	for _, t := range tabs {
 		dup := false
-		if t.od != nil {
+		switch {
+		case t.od != nil:
 			dup = target.indexOfDoc(t.od) >= 0
-		} else {
+		case t.gt != nil:
 			dup = target.indexOfGfx(t.gt) >= 0
+		case t.dt != nil:
+			dup = target.indexOfDisk(t.dt) >= 0
 		}
 		if dup {
 			if t.od != nil {
@@ -715,6 +756,10 @@ func (s *state) focusNth(n int) {
 
 // refocus asks for the keyboard focus to go back to the editor.
 func (s *state) refocus() {
+	if t := s.fgroup().cur(); t != nil && t.dt != nil {
+		s.disk.focusReq = true
+		return
+	}
 	if t := s.fgroup().cur(); t != nil && t.gt != nil {
 		s.gfx.focusReq = true
 		return
@@ -735,6 +780,9 @@ func (s *state) openPath(path string) bool {
 	}
 	if st.IsDir() {
 		return false
+	}
+	if isDiskPath(path) {
+		return s.openDisk(path)
 	}
 	if s.isGfxArg(path) {
 		s.openGfxFile(path)

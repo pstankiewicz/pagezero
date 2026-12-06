@@ -70,7 +70,8 @@ func (c *UserConfig) SessionPath() string {
 // TabState is one open tab.
 type TabState struct {
 	Path string `json:"path"`
-	Gfx  bool   `json:"gfx,omitempty"` // a graphics editor, not a text tab
+	Gfx  bool   `json:"gfx,omitempty"`  // a graphics editor, not a text tab
+	Disk bool   `json:"disk,omitempty"` // a disk image or tape, not a text tab
 	// Folds are the header lines (0-based) of the collapsed regions of a
 	// text tab. A line that no longer starts a region is ignored when the
 	// tab is restored.
@@ -280,7 +281,7 @@ func (w *WorkspaceState) validate() {
 			var ts []TabState
 			for _, t := range g.Tabs {
 				if filepath.IsAbs(t.Path) && tabs < maxSessionTabs {
-					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx, Folds: cleanFolds(t.Folds)})
+					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx, Disk: t.Disk, Folds: cleanFolds(t.Folds)})
 					tabs++
 				}
 			}

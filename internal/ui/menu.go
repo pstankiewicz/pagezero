@@ -103,7 +103,17 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
 	case ide.CmdGfxExportPNG:
 		return gfxTab
-	case ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
+	case ide.CmdEditUndo:
+		if t := s.fgroup().cur(); t != nil && t.dt != nil {
+			return t.dt.writable() && len(t.dt.undo) > 0
+		}
+		return code
+	case ide.CmdEditRedo:
+		if t := s.fgroup().cur(); t != nil && t.dt != nil {
+			return t.dt.writable() && len(t.dt.redo) > 0
+		}
+		return code
+	case ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll:
 		return code

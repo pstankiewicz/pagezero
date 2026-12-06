@@ -170,7 +170,8 @@ type state struct {
 	markSeq   uint64
 
 	// The graphics editors; a few nil fields until one is opened.
-	gfx gfxState
+	gfx  gfxState
+	disk diskState
 
 	// The window shell.
 	cfg     *ide.UserConfig
@@ -481,6 +482,13 @@ func (s *state) closeViews() {
 }
 
 func (s *state) windowTitle() string {
+	if t := s.disk.cur; t != nil {
+		title := t.title()
+		if s.ws.Project != nil && !s.ws.Implicit {
+			title += " — " + s.ws.Project.Name
+		}
+		return title + " — " + s.tr.T("window_title")
+	}
 	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
 		mark := ""
 		if t.title() != t.ed.Name {
@@ -522,7 +530,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
-	if s.focus && s.gfx.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
+	if s.focus && s.gfx.cur == nil && s.disk.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
 		s.ed.Focus(gtx)
 		s.focus = false
 		s.panel.focusReq = false
@@ -562,7 +570,15 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 
 	var right []string
 	msg := s.status
-	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+	if t := s.disk.cur; t != nil {
+		right = []string{t.kindLabel()}
+		switch {
+		case t.img == nil || len(t.trail) > 0:
+			right = append(right, s.tr.T("status_read_only"))
+		case t.modified():
+			right = append(right, s.tr.T("status_modified"))
+		}
+	} else if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
 		// The editor's own message (why an edit was refused) wins.
 		if m := t.ed.Status(); m != "" {
 			msg = m

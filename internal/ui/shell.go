@@ -112,6 +112,14 @@ func (s *state) editorDo(name key.Name, mods key.Modifiers) {
 		return
 	}
 	t := s.fgroup().cur()
+	if t != nil && t.dt != nil && name == "Z" && mods&key.ModShortcut != 0 {
+		if mods&key.ModShift != 0 {
+			s.diskRedo(t.dt)
+		} else {
+			s.diskUndo(t.dt)
+		}
+		return
+	}
 	if t == nil || t.od == nil {
 		return
 	}
@@ -387,7 +395,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if i == g.active {
 					active = len(gs.Tabs)
 				}
-				ts := ide.TabState{Path: p, Gfx: t.gt != nil}
+				ts := ide.TabState{Path: p, Gfx: t.gt != nil, Disk: t.dt != nil}
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
 				}
@@ -500,6 +508,17 @@ func (s *state) restoreTabs(w *ide.WorkspaceState) bool {
 
 // restoreTab opens one remembered tab, or returns nil.
 func (s *state) restoreTab(ts ide.TabState) *tab {
+	if ts.Disk {
+		if !isDiskPath(ts.Path) {
+			return nil
+		}
+		d, err := newDiskTab(ts.Path)
+		if err != nil {
+			return nil
+		}
+		s.disk.tabs = append(s.disk.tabs, d)
+		return &tab{dt: d}
+	}
 	if ts.Gfx {
 		if !s.isGfxArg(ts.Path) {
 			return nil
@@ -527,7 +546,7 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 // isPristine is true while nothing the user did is open: one empty Untitled
 // document, or the single file of the command line, unchanged.
 func (s *state) isPristine() bool {
-	if s.totalTabs() != 1 || s.gfx.active() {
+	if s.totalTabs() != 1 || s.gfx.active() || len(s.disk.tabs) > 0 {
 		return false
 	}
 	d := s.fgroup().cur()
@@ -569,6 +588,7 @@ func (s *state) resetTabs() {
 	}
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+	s.disk.tabs, s.disk.cur = nil, nil
 	s.docs, s.execDoc, s.cur = nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())
