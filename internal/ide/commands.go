@@ -169,6 +169,12 @@ const (
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
 	CmdGoLine      Command = "go.line"
+	// CmdGoAddress asks for an address ($c000, any notation) and goes to the
+	// source line that produced it; CmdGoBasicLine asks for a BASIC line
+	// number and goes to it; CmdGoSymbol (Ctrl+T) lists the symbols of the
+	// file and the project.
+	CmdGoAddress   Command = "go.address"
+	CmdGoBasicLine Command = "go.basicLine"
 	// CmdGoDefinition goes to the definition of the line number, label or name
 	// at the caret; CmdGoReferences lists where it is used.
 	CmdGoDefinition Command = "go.definition"
@@ -201,7 +207,7 @@ var AllCommands = []Command{
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
-	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
