@@ -111,6 +111,9 @@ type Options struct {
 // Session is a debugging session on one VICE instance.
 type Session struct {
 	opt Options
+	// dset is the source information: Options.Lines, BasicLines and
+	// LineTable at first, replaced by SetDebugInfo after a hot reload.
+	dset atomic.Pointer[debugSet]
 
 	opMu sync.Mutex // serialises operations that talk to VICE
 
@@ -187,6 +190,7 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		nextID:   1,
 		cache:    memCache{pages: map[cacheKey][]byte{}},
 	}
+	s.dset.Store(&debugSet{lines: opt.Lines, basic: opt.BasicLines, table: opt.LineTable})
 	b, err := s.bind(ctx, c, opt.Halted)
 	if err != nil {
 		return nil, err
@@ -653,4 +657,22 @@ func (p *pump) run() {
 			return
 		}
 	}
+}
+
+// debugSet is the source information of the program being debugged.
+type debugSet struct {
+	lines, basic Lines
+	table        *LineTable
+}
+
+func (s *Session) srcLines() Lines       { return s.dset.Load().lines }
+func (s *Session) basicSrcLines() Lines  { return s.dset.Load().basic }
+func (s *Session) lineTable() *LineTable { return s.dset.Load().table }
+
+// SetDebugInfo replaces the source information (see Options.Lines,
+// Options.BasicLines and Options.LineTable) after the program in memory was
+// replaced by a hot reload. Points keep the addresses they have: the caller
+// removes and adds again the ones whose line moved.
+func (s *Session) SetDebugInfo(lines, basic Lines, table *LineTable) {
+	s.dset.Store(&debugSet{lines: lines, basic: basic, table: table})
 }

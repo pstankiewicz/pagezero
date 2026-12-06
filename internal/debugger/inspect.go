@@ -171,7 +171,7 @@ func (s *Session) SetRegister(ctx context.Context, name string, value uint16) er
 	cp.PC = regs.PC
 	cp.HasLine = false
 	cp.File, cp.Line = "", 0
-	if l := s.opt.Lines; l != nil {
+	if l := s.srcLines(); l != nil {
 		if f, n, ok := l.LineAt(regs.PC); ok {
 			cp.File, cp.Line, cp.HasLine = f, n, true
 		}
@@ -471,7 +471,7 @@ func (s *Session) CallStack(ctx context.Context) ([]Frame, error) {
 		}
 		frames = append(frames, fr)
 	}
-	if l := s.opt.Lines; l != nil {
+	if l := s.srcLines(); l != nil {
 		for i := range frames {
 			a := frames[i].CallSite
 			if i == 0 {
@@ -487,10 +487,10 @@ func (s *Session) CallStack(ctx context.Context) ([]Frame, error) {
 
 // LineAt maps an address to a source line through the session's Lines.
 func (s *Session) LineAt(addr uint16) (file string, line int, ok bool) {
-	if s.opt.Lines == nil {
+	if s.srcLines() == nil {
 		return "", 0, false
 	}
-	return s.opt.Lines.LineAt(addr)
+	return s.srcLines().LineAt(addr)
 }
 
 // ---- the instruction a watchpoint stopped after ----

@@ -33,8 +33,8 @@ func (c *Controller) SessionRunning() bool {
 func (c *Controller) DebugInfo() *debuginfo.Info {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.sess != nil && c.sess.dbg != nil && c.sess.dbg.info != nil {
-		return c.sess.dbg.info
+	if c.sess != nil && c.sess.dbg != nil && c.sess.dbg.dinfo() != nil {
+		return c.sess.dbg.dinfo()
 	}
 	if c.st.Result != nil && c.st.Result.Debug != nil {
 		return c.st.Result.Debug

@@ -120,7 +120,7 @@ const (
 	maxPoints        = 512
 )
 
-func (s *Session) lines() Lines { return s.opt.Lines }
+func (s *Session) lines() Lines { return s.srcLines() }
 
 // AddBreakpoint adds a breakpoint, logpoint or BASIC line breakpoint. The
 // program may be running (it is paused for the command). A source line
@@ -141,19 +141,19 @@ func (s *Session) AddBreakpoint(ctx context.Context, spec BreakpointSpec) (Point
 	p := &point{Point: Point{Kind: PointBreak, Condition: cond, Ignore: spec.Ignore, Log: spec.Log, Enabled: !spec.Disabled}}
 	switch {
 	case spec.File != "" && spec.Basic:
-		if s.opt.BasicLines == nil {
+		if s.basicSrcLines() == nil {
 			return Point{}, ErrNoLines
 		}
-		addrs := s.opt.BasicLines.AddrsOf(spec.File, spec.Line)
+		addrs := s.basicSrcLines().AddrsOf(spec.File, spec.Line)
 		if len(addrs) == 0 {
 			return Point{}, ErrNoCode
 		}
 		p.Kind, p.BasicLine, p.File, p.Line = PointBasicLine, int(addrs[0]), spec.File, spec.Line
 	case spec.File != "":
-		if s.opt.Lines == nil {
+		if s.srcLines() == nil {
 			return Point{}, ErrNoLines
 		}
-		addrs := dedupe(s.opt.Lines.AddrsOf(spec.File, spec.Line))
+		addrs := dedupe(s.srcLines().AddrsOf(spec.File, spec.Line))
 		if len(addrs) == 0 {
 			return Point{}, ErrNoCode
 		}

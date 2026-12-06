@@ -5,6 +5,8 @@ package idetest
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"pagezero/internal/debugger"
@@ -24,6 +26,7 @@ type Session struct {
 	seq    uint64
 	closed bool
 
+	snaps map[string][0x10000]byte
 	// Mem is the memory every read serves (all banks).
 	Mem [0x10000]byte
 	// Fail, when set, is returned by the commands that talk to VICE.
@@ -270,6 +273,47 @@ func (s *Session) WriteMemory(_ context.Context, bank string, addr uint16, data 
 	}
 	s.mu.Lock()
 	copy(s.Mem[addr:], data)
+	s.mu.Unlock()
+	return nil
+}
+
+// SetDebugInfo implements ide.DebugSession.
+func (s *Session) SetDebugInfo(lines, basic debugger.Lines, _ *debugger.LineTable) {
+	s.record("SetDebugInfo lines=%t basic=%t", lines != nil, basic != nil)
+}
+
+// SaveSnapshot implements ide.DebugSession: it writes a small file, so that
+// the snapshot store has something to list, and keeps a copy of Mem under
+// the path for LoadSnapshot.
+func (s *Session) SaveSnapshot(_ context.Context, path string) error {
+	s.record("SaveSnapshot %s", filepath.Base(path))
+	if s.Fail != nil {
+		return s.Fail
+	}
+	s.mu.Lock()
+	mem := s.Mem
+	if s.snaps == nil {
+		s.snaps = map[string][0x10000]byte{}
+	}
+	s.snaps[path] = mem
+	s.mu.Unlock()
+	return os.WriteFile(path, []byte("VICE Snapshot File\x1a"), 0o600)
+}
+
+// LoadSnapshot implements ide.DebugSession: Mem is what it was when the
+// snapshot was saved.
+func (s *Session) LoadSnapshot(_ context.Context, path string) error {
+	s.record("LoadSnapshot %s", filepath.Base(path))
+	if s.Fail != nil {
+		return s.Fail
+	}
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if m, ok := s.snaps[path]; ok {
+		s.Mem = m
+	}
 	s.mu.Unlock()
 	return nil
 }

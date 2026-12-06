@@ -145,7 +145,7 @@ func (d *Debug) source() profiler.Source {
 	d.mu.Lock()
 	players, tunes := d.prof.players, d.prof.tunes
 	d.mu.Unlock()
-	return profiler.NewInfoSource(d.info, players).WithTunes(tunes)
+	return profiler.NewInfoSource(d.dinfo(), players).WithTunes(tunes)
 }
 
 func profileMessage(err error) string {

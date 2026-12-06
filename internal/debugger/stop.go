@@ -348,12 +348,12 @@ func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d d
 		st.BasicError = d.basicErr
 		st.BasicText = d.basicText
 	}
-	if l := s.opt.Lines; l != nil {
+	if l := s.srcLines(); l != nil {
 		if f, n, ok := l.LineAt(regs.PC); ok {
 			st.File, st.Line, st.HasLine = f, n, true
 		}
 	}
-	if bl := s.opt.BasicLines; bl != nil && st.BasicLine >= 0 && st.BasicLine <= 0xFFFF {
+	if bl := s.basicSrcLines(); bl != nil && st.BasicLine >= 0 && st.BasicLine <= 0xFFFF {
 		if f, n, ok := bl.LineAt(uint16(st.BasicLine)); ok {
 			st.File, st.Line, st.HasLine = f, n, true
 		}

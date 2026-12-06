@@ -285,10 +285,10 @@ func (s *Session) RunTo(ctx context.Context, addr uint16) error {
 
 // RunToLine runs to the first address of a source line (through Lines).
 func (s *Session) RunToLine(ctx context.Context, file string, line int) error {
-	if s.opt.Lines == nil {
+	if s.srcLines() == nil {
 		return ErrNoLines
 	}
-	addrs := dedupe(s.opt.Lines.AddrsOf(file, line))
+	addrs := dedupe(s.srcLines().AddrsOf(file, line))
 	if len(addrs) == 0 {
 		return ErrNoCode
 	}

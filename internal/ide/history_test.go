@@ -122,7 +122,7 @@ func TestFetchHistoryNamesAndSources(t *testing.T) {
 	b.AddLine(debuginfo.Line{File: "main.asm", Line: 7, Start: 0x080F, End: 0x0812})
 	b.AddSymbol(debuginfo.Symbol{Name: "loop", Addr: 0x080F})
 	b.AddSymbol(debuginfo.Symbol{Name: "sub", Addr: 0x081A})
-	d.info = b.Info()
+	d.infoP.Store(b.Info())
 	fake.Hist = []debugger.HistoryEntry{
 		entry(0x080F, "JSR $081A", 102, 0x20, 0x1A, 0x08),
 		entry(0x081A, "INX", 108, 0xE8),

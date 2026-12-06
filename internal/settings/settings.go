@@ -90,6 +90,10 @@ type Emulator struct {
 	// WarpUntilStart runs the emulator at full speed while it boots and
 	// loads the program.
 	WarpUntilStart bool `toml:"warp_until_start"`
+	// HotReloadJump is where a hot reload makes the program continue: an
+	// address ($0810) or a label of the program. Empty means the program
+	// goes on where it was. It is a user setting only.
+	HotReloadJump string `toml:"hot_reload_jump"`
 }
 
 // NTSC reports whether the video standard is NTSC.
@@ -336,6 +340,9 @@ func (s Settings) Validate() error {
 	case "", "pal", "ntsc":
 	default:
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
+	}
+	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
+		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
 	}
 	if n := s.LSP.IdleSeconds; n < 0 || n > MaxLSPIdleSeconds {
 		return fmt.Errorf("settings: lsp.idle_seconds %d must be between 0 and %d", n, MaxLSPIdleSeconds)

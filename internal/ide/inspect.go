@@ -207,16 +207,16 @@ func (d *Debug) fetchStack(ctx context.Context, snap *Snapshot) {
 
 // nameOf names an address by its function or label, "name+off".
 func (d *Debug) nameOf(addr uint16) string {
-	if d.info == nil {
+	if d.dinfo() == nil {
 		return ""
 	}
-	if f, ok := d.info.FunctionAt(addr); ok {
+	if f, ok := d.dinfo().FunctionAt(addr); ok {
 		if off := int(addr) - int(f.Start); off > 0 {
 			return fmt.Sprintf("%s+%d", f.Name, off)
 		}
 		return f.Name
 	}
-	if s, off, ok := d.info.Symbol(addr); ok && off < 0x100 {
+	if s, off, ok := d.dinfo().Symbol(addr); ok && off < 0x100 {
 		if off > 0 {
 			return fmt.Sprintf("%s+%d", s.Name, off)
 		}
@@ -237,15 +237,15 @@ func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int) {
 		return
 	}
 	var labels func(uint16) (string, bool)
-	if d.info != nil {
-		labels = d.info.LabelAt
+	if d.dinfo() != nil {
+		labels = d.dinfo().LabelAt
 	}
 	ins := m6502.Disassemble(mv.Data, pc, rows, labels)
 	snap.Disasm = make([]DisasmRow, len(ins))
 	for i, in := range ins {
 		r := DisasmRow{Instr: in, Current: in.Addr == pc}
-		if d.info != nil {
-			if loc, ok := d.info.LineAt(in.Addr); ok {
+		if d.dinfo() != nil {
+			if loc, ok := d.dinfo().LineAt(in.Addr); ok {
 				r.File, r.Line, r.HasLine = loc.File, loc.Line, true
 			}
 		}
@@ -353,11 +353,11 @@ func (d *Debug) fetchVars(ctx context.Context, snap *Snapshot) {
 // fetchSymbols lists the symbols around PC: the ones before it (the routine
 // it is in) and after it.
 func (d *Debug) fetchSymbols(snap *Snapshot) {
-	if d.info == nil {
+	if d.dinfo() == nil {
 		return
 	}
 	pc := snap.Regs.PC
-	syms := d.info.Symbols()
+	syms := d.dinfo().Symbols()
 	lo, hi := 0, len(syms)
 	for lo < hi { // first symbol above PC
 		m := (lo + hi) / 2
@@ -372,7 +372,7 @@ func (d *Debug) fetchSymbols(snap *Snapshot) {
 	for _, s := range syms[from:to] {
 		snap.Syms = append(snap.Syms, SymRow{Name: s.Name, Addr: s.Addr, Offset: 0})
 	}
-	if s, off, ok := d.info.Symbol(pc); ok {
+	if s, off, ok := d.dinfo().Symbol(pc); ok {
 		for i := range snap.Syms {
 			if snap.Syms[i].Addr == s.Addr && snap.Syms[i].Name == s.Name {
 				snap.Syms[i].Offset = off
@@ -390,7 +390,7 @@ func (d *Debug) fetchSymbols(snap *Snapshot) {
 // value; the debug file does not say where it is live. It reports whether there was anything to
 // show.
 func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
-	if d.info == nil {
+	if d.dinfo() == nil {
 		return false
 	}
 	var rows []CVarRow
@@ -401,8 +401,8 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 			sizes = append(sizes, max(size, 1))
 		}
 	}
-	if f, ok := d.info.FunctionAt(snap.Regs.PC); ok {
-		locals := d.info.LocalsOf(f.Name)
+	if f, ok := d.dinfo().FunctionAt(snap.Regs.PC); ok {
+		locals := d.dinfo().LocalsOf(f.Name)
 		bases := d.frameBases(ctx, locals)
 		frame := d.frameReadiness(ctx, f, locals)
 		callsKnown, calls := false, true
@@ -453,7 +453,7 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 			}
 		}
 	}
-	for _, v := range d.info.Variables {
+	for _, v := range d.dinfo().Variables {
 		add(v.Name, "", v.Addr, v.Size, false)
 	}
 	if len(rows) == 0 {
