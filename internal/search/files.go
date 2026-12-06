@@ -88,6 +88,8 @@ type FilesOptions struct {
 	Skip map[string]bool
 	// Template, when set, adds a preview of the replacement to each hit.
 	Template *Template
+	// Globs limits which files are searched (see ParseGlobs); nil for all.
+	Globs *Globs
 }
 
 // Run is a search in progress. It runs in its own goroutine and can be read
@@ -165,10 +167,18 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 				if skippedTree[name] || opts.Skip[p] || it.depth+1 > MaxDepth {
 					continue
 				}
+				if rel, err := filepath.Rel(root, p); err == nil && opts.Globs.SkipDir(filepath.ToSlash(rel)) {
+					continue
+				}
 				queue = append(queue, item{p, it.depth + 1})
 			case !de.Type().IsRegular():
 				continue
 			default:
+				if !opts.Globs.Empty() {
+					if rel, err := filepath.Rel(root, p); err != nil || !opts.Globs.MatchFile(filepath.ToSlash(rel)) {
+						continue
+					}
+				}
 				seen++
 				if seen > MaxFiles {
 					r.mu.Lock()

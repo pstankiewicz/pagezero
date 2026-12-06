@@ -55,6 +55,14 @@ type Matcher struct {
 	// word: a literal pattern that must be a whole word; wordL and wordR say
 	// which ends of the pattern are word characters and so need a boundary.
 	word, wordL, wordR bool
+	// wordRe: a regular expression whose matches must be whole words. Each
+	// match is checked by hand (see wordEdges), so the test is Unicode-aware
+	// and the same as for plain text.
+	wordRe bool
+	// reLong is the same expression with leftmost-longest matching: when the
+	// first alternative of foo|foobar is refused as part of a longer word,
+	// the longest match at the same place may still be a whole word.
+	reLong *regexp.Regexp
 }
 
 // Compile prepares a pattern. In regular expression mode the pattern is RE2
@@ -75,8 +83,9 @@ func Compile(pattern string, o Options) (*Matcher, error) {
 	m := &Matcher{opts: o, pattern: pattern, context: o.Regex || o.Word}
 	switch {
 	case o.Word && o.Regex:
-		// RE2's \b knows ASCII word characters only.
-		expr = `\b(?:` + expr + `)\b`
+		// RE2's \b knows ASCII word characters only, so the boundaries of
+		// each match are checked by hand.
+		m.wordRe = true
 	case o.Word:
 		// A literal is checked by hand, with Unicode letters and digits.
 		f, _ := utf8.DecodeRuneInString(pattern)
@@ -93,6 +102,12 @@ func Compile(pattern string, o Options) (*Matcher, error) {
 		return nil, err
 	}
 	m.re = re
+	if m.wordRe {
+		m.reLong, _ = regexp.Compile(flags + expr)
+		if m.reLong != nil {
+			m.reLong.Longest()
+		}
+	}
 	return m, nil
 }
 
@@ -132,13 +147,25 @@ func (m *Matcher) Find(data []byte, from int) (start, end int, ok bool) {
 // indexes when asked for), at most n of them (all when n < 0). Empty matches
 // are included, as Regexp does.
 func (m *Matcher) all(data []byte, n int, groups bool) [][]int {
+	if m.wordRe {
+		return m.allWordRe(data, n, groups)
+	}
+	return m.scan(data, n, groups)
+}
+
+// scan is all without the whole word check of regular expressions.
+func (m *Matcher) scan(data []byte, n int, groups bool) [][]int {
+	return m.scanRe(m.re, data, n, groups)
+}
+
+func (m *Matcher) scanRe(re *regexp.Regexp, data []byte, n int, groups bool) [][]int {
 	switch {
 	case m.word:
 		return m.allWord(data, n)
 	case groups:
-		return m.re.FindAllSubmatchIndex(data, n)
+		return re.FindAllSubmatchIndex(data, n)
 	}
-	pairs := m.re.FindAllIndex(data, n)
+	pairs := re.FindAllIndex(data, n)
 	out := make([][]int, len(pairs))
 	for i, p := range pairs {
 		out[i] = p
@@ -194,8 +221,84 @@ func shifted(loc []int, base int) []int {
 	return out
 }
 
+// wordEdges reports whether data[s:e] is a whole word the way a person means
+// it: where the match begins with a word character, the character before it is
+// not one, and likewise at its end. A match that begins or ends with a symbol
+// needs no boundary there.
+func wordEdges(data []byte, s, e int) bool {
+	if s >= e {
+		return false
+	}
+	if f, _ := utf8.DecodeRune(data[s:e]); isWordRune(f) && s > 0 {
+		if r, _ := utf8.DecodeLastRune(data[:s]); isWordRune(r) {
+			return false
+		}
+	}
+	if l, _ := utf8.DecodeLastRune(data[s:e]); isWordRune(l) && e < len(data) {
+		if r, _ := utf8.DecodeRune(data[e:]); isWordRune(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// wordReBudget bounds the text a whole word regular expression search may
+// read again after refusing matches (a refused match is retried one character
+// on, which a pattern such as a+ could make quadratic): 16 times the text.
+func wordReBudget(data []byte) int { return 16*len(data) + 1<<16 }
+
+// nextWordRe returns the first non-empty match at or after from that is a
+// whole word, spending from budget.
+func (m *Matcher) nextWordRe(data []byte, from int, groups bool, budget *int) []int {
+	for from <= len(data) && *budget > 0 {
+		loc := m.findLocScan(data, from, groups)
+		if loc == nil {
+			return nil
+		}
+		*budget -= loc[1] - lineStart(data, from)
+		if wordEdges(data, loc[0], loc[1]) {
+			return loc
+		}
+		if m.reLong != nil {
+			if l := m.findLocRe(m.reLong, data, loc[0], groups); l != nil && l[0] == loc[0] && l[1] != loc[1] && wordEdges(data, l[0], l[1]) {
+				return l
+			}
+		}
+		_, w := utf8.DecodeRune(data[loc[0]:])
+		from = loc[0] + max(w, 1)
+	}
+	return nil
+}
+
+func (m *Matcher) allWordRe(data []byte, n int, groups bool) [][]int {
+	var out [][]int
+	budget := wordReBudget(data)
+	for from := 0; n < 0 || len(out) < n; {
+		loc := m.nextWordRe(data, from, groups, &budget)
+		if loc == nil {
+			break
+		}
+		out = append(out, loc)
+		from = loc[1]
+	}
+	return out
+}
+
 // findLoc is Find that can also return the submatch indexes (for replacing).
 func (m *Matcher) findLoc(data []byte, from int, groups bool) []int {
+	if m.wordRe {
+		budget := wordReBudget(data)
+		return m.nextWordRe(data, from, groups, &budget)
+	}
+	return m.findLocScan(data, from, groups)
+}
+
+// findLocScan is findLoc without the whole word check of regular expressions.
+func (m *Matcher) findLocScan(data []byte, from int, groups bool) []int {
+	return m.findLocRe(m.re, data, from, groups)
+}
+
+func (m *Matcher) findLocRe(re *regexp.Regexp, data []byte, from int, groups bool) []int {
 	if from < 0 {
 		from = 0
 	}
@@ -211,7 +314,7 @@ func (m *Matcher) findLoc(data []byte, from int, groups bool) []int {
 	// first one at or after from.
 	n := 2*(from-base) + 8
 	for {
-		locs := m.all(data[base:], n, groups)
+		locs := m.scanRe(re, data[base:], n, groups)
 		for _, l := range locs {
 			if base+l[0] >= from && l[1] > l[0] {
 				return shifted(l, base)
@@ -315,16 +418,20 @@ type Replacement struct {
 // ${1} and ${name} for groups, $$ for a dollar sign, and \n, \t and \\;
 // otherwise it is literal.
 type Template struct {
-	m    *Matcher
-	text string
+	m        *Matcher
+	text     string
+	preserve bool
 }
 
-// Template prepares a replacement text for the matcher.
-func (m *Matcher) Template(text string) (*Template, error) {
+// Template prepares a replacement text for the matcher. With preserve, the
+// replacement takes the case of what it replaces: all capitals give capitals,
+// all small letters give small letters, and a capital first letter gives a
+// capital first letter; any other mix leaves the replacement as it is.
+func (m *Matcher) Template(text string, preserve bool) (*Template, error) {
 	if len(text) > MaxReplacement {
 		return nil, ErrTooLong
 	}
-	t := &Template{m: m, text: text}
+	t := &Template{m: m, text: text, preserve: preserve}
 	if m.opts.Regex {
 		t.text = unescape(text)
 	}
@@ -379,10 +486,57 @@ func unescape(s string) string {
 // Expand returns the replacement for the match loc (submatch indexes of data,
 // as returned by At).
 func (t *Template) Expand(data []byte, loc []int) []byte {
-	if !t.m.opts.Regex {
-		return []byte(t.text)
+	var out []byte
+	if t.m.opts.Regex {
+		out = t.m.re.Expand(nil, []byte(t.text), data, loc)
+	} else {
+		out = []byte(t.text)
 	}
-	return t.m.re.Expand(nil, []byte(t.text), data, loc)
+	if t.preserve {
+		out = PreserveCase(data[loc[0]:loc[1]], out)
+	}
+	return out
+}
+
+// PreserveCase gives repl the case pattern of old: capitals for capitals, small
+// letters for small letters, a capital first letter for a capitalised word.
+func PreserveCase(old, repl []byte) []byte {
+	var upper, lower int
+	for _, r := range string(old) {
+		switch {
+		case unicode.IsUpper(r):
+			upper++
+		case unicode.IsLower(r):
+			lower++
+		}
+	}
+	switch {
+	case upper == 0 && lower == 0:
+		return repl
+	case lower == 0 && upper > 1:
+		return []byte(strings.ToUpper(string(repl)))
+	case upper == 0:
+		return []byte(strings.ToLower(string(repl)))
+	}
+	// A capitalised word: a capital first letter, the rest small.
+	first := true
+	for _, r := range string(old) {
+		if !unicode.IsLetter(r) {
+			continue
+		}
+		if first && !unicode.IsUpper(r) || !first && unicode.IsUpper(r) {
+			return repl
+		}
+		first = false
+	}
+	for i, r := range string(repl) {
+		if unicode.IsLetter(r) {
+			b := append([]byte(nil), repl[:i]...)
+			b = utf8.AppendRune(b, unicode.ToUpper(r))
+			return append(b, repl[i+utf8.RuneLen(r):]...)
+		}
+	}
+	return repl
 }
 
 // ReplaceAt is the replacement for the match data[start:end]; ok is false when

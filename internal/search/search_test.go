@@ -62,7 +62,7 @@ func TestRegexLineAnchorsAndGroups(t *testing.T) {
 	if strings.Join(got, "|") != "foo bar|baz  qux" {
 		t.Fatalf("got %q", got)
 	}
-	tpl, err := m.Template("$2 $1")
+	tpl, err := m.Template("$2 $1", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,19 +75,19 @@ func TestRegexLineAnchorsAndGroups(t *testing.T) {
 
 func TestTemplateEscapes(t *testing.T) {
 	m := compile(t, `(a)(b)`, Options{Regex: true})
-	tpl, _ := m.Template(`${2}x$1\n\t\\ $$ \$`)
+	tpl, _ := m.Template(`${2}x$1\n\t\\ $$ \$`, false)
 	rs, _ := tpl.ReplaceAll([]byte("ab"))
 	if got := string(rs[0].Text); got != "bxa\n\t\\ $ $" {
 		t.Fatalf("got %q", got)
 	}
 	// $1x is group 1 and an x, as in other editors.
-	tpl, _ = m.Template(`$1x$2y`)
+	tpl, _ = m.Template(`$1x$2y`, false)
 	if rs, _ = tpl.ReplaceAll([]byte("ab")); string(rs[0].Text) != "axby" {
 		t.Fatalf("$1x: got %q", rs[0].Text)
 	}
 	// Plain mode keeps the replacement literal.
 	p := compile(t, "ab", Options{})
-	ptpl, _ := p.Template(`$1\n`)
+	ptpl, _ := p.Template(`$1\n`, false)
 	rs, _ = ptpl.ReplaceAll([]byte("ab"))
 	if got := string(rs[0].Text); got != `$1\n` {
 		t.Fatalf("plain: got %q", got)
@@ -226,5 +226,81 @@ func TestSameAs(t *testing.T) {
 	c := compile(t, "x", Options{})
 	if !a.SameAs(b) || a.SameAs(c) || a.SameAs(nil) {
 		t.Fatal("SameAs")
+	}
+}
+
+func TestRegexWholeWordIsUnicode(t *testing.T) {
+	m := compile(t, `żó\p{L}ć|żółć`, Options{Regex: true, Word: true})
+	got := spans(m, "żółćx żółć łżółć żółć_ ŻÓŁĆ")
+	if strings.Join(got, "|") != "żółć|ŻÓŁĆ" {
+		t.Fatalf("got %q", got)
+	}
+	// A match that begins with a symbol needs no boundary there.
+	s := compile(t, `\$d0\d+`, Options{Regex: true, Word: true})
+	if got := spans(s, "a$d020 $d020 $d020x"); strings.Join(got, "|") != "$d020|$d020" {
+		t.Fatalf("symbol edge: %q", got)
+	}
+	// The longest alternative is tried when the first is part of a longer word.
+	a := compile(t, `foo|foobar`, Options{Regex: true, Word: true})
+	if got := spans(a, "foobar foo foobarx"); strings.Join(got, "|") != "foobar|foo" {
+		t.Fatalf("alternatives: %q", got)
+	}
+	// Groups survive the check, for replacing.
+	r := compile(t, `(\p{L}+)-(\p{L}+)`, Options{Regex: true, Word: true})
+	tpl, _ := r.Template("$2-$1", false)
+	text := []byte("ab-cd x-yż ń-q")
+	rs, _ := tpl.ReplaceAll(text)
+	if out := string(Apply(text, rs)); out != "cd-ab yż-x q-ń" {
+		t.Fatalf("got %q", out)
+	}
+	if _, _, ok := r.Find([]byte("xab-cd"), 1); ok {
+		t.Fatal("found a match inside a word")
+	}
+}
+
+func TestRegexWholeWordStaysLinear(t *testing.T) {
+	text := []byte(strings.Repeat("a", 200000) + "b")
+	start := time.Now()
+	m := compile(t, `a+`, Options{Regex: true, Word: true})
+	if got, _ := m.FindAll(text, 0); len(got) != 0 {
+		t.Fatalf("%d matches", len(got))
+	}
+	m.Find(text, 0)
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("took %v", time.Since(start))
+	}
+}
+
+func TestPreserveCase(t *testing.T) {
+	m := compile(t, "color", Options{})
+	tpl, _ := m.Template("colour", true)
+	text := []byte("color COLOR Color cOLor")
+	rs, _ := tpl.ReplaceAll(text)
+	if got := string(Apply(text, rs)); got != "colour COLOUR Colour colour" {
+		t.Fatalf("got %q", got)
+	}
+	u := compile(t, "żółć", Options{})
+	tu, _ := u.Template("łódź", true)
+	text = []byte("żółć ŻÓŁĆ Żółć")
+	rs, _ = tu.ReplaceAll(text)
+	if got := string(Apply(text, rs)); got != "łódź ŁÓDŹ Łódź" {
+		t.Fatalf("unicode: %q", got)
+	}
+	off, _ := m.Template("colour", false)
+	rs, _ = off.ReplaceAll([]byte("COLOR"))
+	if string(rs[0].Text) != "colour" {
+		t.Fatalf("off: %q", rs[0].Text)
+	}
+	d := compile(t, "1", Options{})
+	td, _ := d.Template("one", true)
+	rs, _ = td.ReplaceAll([]byte("1"))
+	if string(rs[0].Text) != "one" {
+		t.Fatalf("digits: %q", rs[0].Text)
+	}
+	one := compile(t, "A", Options{Case: true})
+	to, _ := one.Template("xyz", true)
+	rs, _ = to.ReplaceAll([]byte("A"))
+	if string(rs[0].Text) != "Xyz" {
+		t.Fatalf("single capital: %q", rs[0].Text)
 	}
 }

@@ -20,7 +20,7 @@ func matcher(t *testing.T, p string, o search.Options) *search.Matcher {
 
 func template(t *testing.T, m *search.Matcher, r string) *search.Template {
 	t.Helper()
-	tp, err := m.Template(r)
+	tp, err := m.Template(r, false)
 	if err != nil {
 		t.Fatal(err)
 	}

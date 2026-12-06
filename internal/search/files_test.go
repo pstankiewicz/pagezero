@@ -62,7 +62,7 @@ func TestFindInFiles(t *testing.T) {
 		"żółć/ł.txt":        "start ż\n",
 	})
 	m := compile(t, "start", Options{Case: true})
-	tpl, _ := m.Template("go")
+	tpl, _ := m.Template("go", false)
 	files, st := runSearch(t, m, FilesOptions{
 		Root: root, Template: tpl, Skip: map[string]bool{filepath.Join(root, "build"): true},
 	})
@@ -162,7 +162,7 @@ func TestReplaceInFiles(t *testing.T) {
 		}
 	}
 	m := compile(t, `foo (\d)`, Options{Regex: true})
-	tpl, _ := m.Template("<$1>")
+	tpl, _ := m.Template("<$1>", false)
 	out := ReplaceInFiles(context.Background(), root, tpl, []string{"a.txt", "none.txt"})
 	if out[0].Replaced != 2 || out[0].Skipped != nil || out[1].Replaced != 0 {
 		t.Fatalf("outcomes %+v", out)
@@ -177,7 +177,7 @@ func TestReplaceInFiles(t *testing.T) {
 	}
 	// The line endings survive; a file that mixes them is left alone.
 	f := compile(t, "foo", Options{})
-	ftpl, _ := f.Template("X")
+	ftpl, _ := f.Template("X", false)
 	out = ReplaceInFiles(context.Background(), root, ftpl, []string{"crlf.txt", "mixed.txt", "b.bin"})
 	if out[0].Replaced != 2 || !errors.Is(out[1].Skipped, ErrMixedEOL) || !errors.Is(out[2].Skipped, ErrNotText) {
 		t.Fatalf("outcomes %+v", out)
@@ -203,7 +203,7 @@ func TestReplaceInFilesRefusesPathsOutsideTheRoot(t *testing.T) {
 	writeTree(t, parent, map[string]string{"outside.txt": "foo\n"})
 	writeTree(t, root, map[string]string{"in.txt": "foo\n"})
 	m := compile(t, "foo", Options{})
-	tpl, _ := m.Template("bar")
+	tpl, _ := m.Template("bar", false)
 	attempts := []string{"../outside.txt", "..", "/etc/passwd", `..\outside.txt`, "sub/../../outside.txt", "C:/Windows/x", `\\server\share\x`}
 	if err := os.Symlink(filepath.Join(parent, "outside.txt"), filepath.Join(root, "link.txt")); err == nil {
 		attempts = append(attempts, "link.txt")
