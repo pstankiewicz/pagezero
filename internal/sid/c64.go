@@ -17,6 +17,7 @@ import (
 // same as the real ones.
 const (
 	kernalIRQEntry = 0xFF48 // the hardware IRQ vector points here
+	kernalIRQTail  = 0xEA7B // keyboard scan, acknowledge CIA 1, falls into the exit
 	kernalIRQExit  = 0xEA81 // pull Y, X, A and RTI
 	kernalIRQAck   = 0xEA31 // the default $0314 target: acknowledge CIA 1, then exit
 	kernalNMIEntry = 0xFE43 // SEI, JMP ($0318): the registers are not saved here
@@ -187,6 +188,10 @@ func (m *c64) installKernal() {
 		0xF0, 0x03, 0x6C, 0x16, 0x03, 0x6C, 0x14, 0x03)
 	// Acknowledge CIA 1 by reading its ICR, then fall into the exit.
 	put(kernalIRQAck, 0xAD, 0x0D, 0xDC, 0x4C, kernalIRQExit&0xFF, kernalIRQExit>>8)
+	// The tail of the real IRQ routine, which tunes jump to as a way out of
+	// their own handler: $EA7B is the keyboard scan (JSR $EA87; not in the
+	// stub: three NOPs), $EA7E reads the ICR of CIA 1, and $EA81 is the exit.
+	put(kernalIRQTail, 0xEA, 0xEA, 0xEA, 0xAD, 0x0D, 0xDC)
 	// Exit: PLA TAY PLA TAX PLA RTI
 	put(kernalIRQExit, 0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40)
 	// NMI entry, as the real one: SEI, JMP ($0318). It saves nothing: a tune's

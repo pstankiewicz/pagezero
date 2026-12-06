@@ -236,7 +236,20 @@ func playOneOfAll(p, rel string, roms *ROMs, seconds float64, add func(class, re
 	}
 	var seenUnstable [256]int
 	var usedUndoc bool
+	emptyROM := uint16(0)
 	e.trace = func(c *m6502.CPU) {
+		if c.PC >= 0xA000 && c.PC < 0xC000 || c.PC >= 0xE000 {
+			// The stub KERNAL has nothing at most ROM addresses, and the
+			// BASIC area is RAM: an opcode 0 fetched there means the tune
+			// called a routine of the real ROMs.
+			op := e.m.ram[c.PC]
+			if c.PC >= 0xE000 && e.m.bank()&2 != 0 {
+				op = e.m.kernal[c.PC-0xE000]
+			}
+			if op == 0 && emptyROM == 0 && !e.m.hasROM {
+				emptyROM = c.PC
+			}
+		}
 		if c.PC >= 0xA000 && c.PC < 0xC000 || c.PC >= 0xD000 {
 			return // may be a ROM or I/O: the RAM under it is not the code
 		}
@@ -269,7 +282,11 @@ func playOneOfAll(p, rel string, roms *ROMs, seconds float64, add func(class, re
 		var je *JamError
 		switch {
 		case errors.As(runErr, &je):
-			add("jam", rel, fmt.Sprintf("$%04X in frame %d", je.PC, je.Frame))
+			d := fmt.Sprintf("$%04X in frame %d", je.PC, je.Frame)
+			if emptyROM != 0 {
+				d += fmt.Sprintf("; first fetch of an empty ROM address $%04X", emptyROM)
+			}
+			add("jam", rel, d)
 		default:
 			add("error", rel, runErr.Error())
 		}
