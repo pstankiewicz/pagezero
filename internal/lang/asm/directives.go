@@ -73,3 +73,7 @@ func Directives(dialect string) []string {
 	}
 	return directiveLists[DialectDefault]
 }
+
+// IsDirective reports whether word is a "." or "!" directive of one of the
+// supported assemblers.
+func IsDirective(word string) bool { return isDirectiveWord(word) }
