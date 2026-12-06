@@ -58,6 +58,20 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
   Ocean).
 
+**Editor: font, PETSCII and formatting**
+
+- A built-in C64-style pixel font (`View > Use C64-Style Font`), drawn from
+  glyphs of our own, never from the Commodore ROM; loaded only when used.
+- PETSCII in strings: `{clr}`, `{red}`, `{cbm-a}` and similar escapes (and, in
+  the upper case set, the letters) of BASIC, structured BASIC and 64tass
+  strings are shown as C64 characters; the cursor treats an escape as one
+  character. A C64 keyboard mode (Ctrl+1..8 colours, Alt and Alt+Shift
+  graphics) and a palette of every PETSCII code type them in the form each
+  language reads.
+- `Edit > Format Document` (Alt+Shift+F): assembler column alignment with
+  configurable columns, an indenting structured BASIC formatter and a
+  minimal BASIC V2 tidy. All are idempotent and never change meaning.
+
 **Find and replace**
 
 - Find bar in the editor (Mod+F): match case, whole word, regular expression

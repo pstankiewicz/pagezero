@@ -169,6 +169,18 @@ const (
 	// CmdViewGitMarkers shows or hides the change markers relative to git
 	// HEAD in the gutter.
 	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdViewPixelFont draws the editor text with the built-in C64-style
+	// font; CmdViewPetsciiGlyphs shows PETSCII escapes and letters in strings
+	// as C64 characters.
+	CmdViewPixelFont     Command = "view.pixelFont"
+	CmdViewPetsciiGlyphs Command = "view.petsciiGlyphs"
+	// CmdEditPetsciiKeys turns the C64 keyboard on (Ctrl+1..8 colours,
+	// Alt+letter CBM graphics, Alt+Shift+letter shifted graphics);
+	// CmdEditPetsciiPicker opens the palette of every PETSCII code;
+	// CmdEditFormat formats the file (assembler columns, BASIC).
+	CmdEditPetsciiKeys   Command = "edit.petsciiKeys"
+	CmdEditPetsciiPicker Command = "edit.petsciiPicker"
+	CmdEditFormat        Command = "edit.format"
 	// CmdGitCompare opens a read-only view of the file at HEAD beside the
 	// buffer, with the differences marked.
 	CmdGitCompare Command = "git.compare"
@@ -206,7 +218,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,

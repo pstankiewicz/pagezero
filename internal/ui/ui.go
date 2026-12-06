@@ -190,6 +190,9 @@ type state struct {
 	// minimap is the [editor] minimap setting: every view shows the minimap.
 	minimap bool
 
+	// look holds the font, PETSCII and format settings (see petscii.go).
+	look editorLook
+
 	// The assembler info columns of the gutter (see asminfo.go).
 	asmInfo bool // the [editor] asm_info setting
 	gut     *gutter.Service
@@ -237,6 +240,7 @@ func newState(opts Options, wake func()) *state {
 		sess:    ide.NewSession(),
 	}
 	s.asmInfo = settings.Default().Editor.AsmInfo
+	s.loadLook(settings.Default())
 	s.gut = gutter.New(wake)
 	s.gitMarks = settings.Default().Editor.GitMarkers
 	s.git = gitdiff.New(wake, s.gitProgram)
@@ -245,6 +249,7 @@ func newState(opts Options, wake func()) *state {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.loadLook(set)
 		}
 	}
 	s.lsp.load = deps.LoadSettings
@@ -409,6 +414,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
+	s.styleEditor(e, od)
 	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
 	return e
 }
@@ -438,6 +444,7 @@ func (s *state) setMinimap(on, save bool) {
 // setLanguage tells every view of a document its language (after Save As).
 func (s *state) setLanguage(od *openDoc) {
 	od.ed.SetLanguage(od.doc.Lang.ID)
+	s.styleEditor(od.ed, od)
 	for _, g := range s.groups() {
 		for _, t := range g.tabs {
 			if t.od == od {
@@ -537,6 +544,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
+	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {

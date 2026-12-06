@@ -378,6 +378,16 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 minimap = false
 asm_info = true               # address, cycles and bytes in the gutter of assembler files
 git_markers = true            # added, modified, deleted lines in the gutter
+pixel_font = false            # the built-in C64-style font
+petscii_glyphs = true         # {clr} and friends in strings as C64 characters
+petscii_charset = "lower"     # "lower" or "upper"
+
+[format]                      # Edit > Format Document
+asm_mnemonic = 8              # columns, 0-based
+asm_operand = 16
+asm_comment = 32
+basic_indent = 2
+basic_keyword_case = "lower"  # "lower", "upper" or "keep"
 
 [lsp]                         # clangd for C
 disabled = false
@@ -679,6 +689,48 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   commands, compare with HEAD.
 - **Find and replace** (below).
 - **Tools menu:** graphics editors (section 14).
+- **C64 font, PETSCII and formatting** (below).
+
+**C64 font, PETSCII and formatting.**
+
+- `View > Use C64-Style Font` draws the editor with a built-in 8 x 8 pixel
+  font in the C64 style. It is drawn by PageZero from glyphs of its own, not
+  from the Commodore character ROM, and is only loaded when you switch it on.
+  Setting: `[editor] pixel_font = true`.
+- `View > Show PETSCII in Strings as Characters` (on by default,
+  `[editor] petscii_glyphs`) shows what a string holds as a C64 would: in BASIC
+  and structured BASIC an escape such as `{clr}`, `{red}`, `{cbm-a}` or `{$93}`
+  becomes one character cell (graphics as themselves, control codes reversed,
+  as in quote mode). The arrow keys and Delete treat an escape as one
+  character; the file keeps the text. `[editor] petscii_charset = "upper"`
+  shows letters of strings as the C64's power-on set (capitals and graphics,
+  as petcat reads them); the default `"lower"` keeps them as typed. In
+  assembler files the same escapes are shown for 64tass, where you define them
+  with `.edef`; the other assemblers have no escape, so nothing is shown.
+- `Edit > C64 Keyboard (PETSCII Keys)` types PETSCII like the C64 keyboard:
+  Ctrl+1..8 colours, Ctrl+9 and Ctrl+0 reverse on and off, Alt+1..8 the second
+  row of colours, Alt+letter the Commodore graphic and Alt+Shift+letter the
+  shifted graphic. `Edit > Insert PETSCII Character...` opens a palette of
+  every code; click one to type it. In BASIC the code is written as `{name}`.
+  In assembler, 64tass gets `{name}`; ACME, ca65 and DASM get the string split
+  around the number (`"a",$93,"b"`); KickAssembler's `.text` takes no list of
+  values, so there the editor says so and the code is typed only outside a
+  string.
+- `Edit > Format Document` (Alt+Shift+F) formats the shown file in one undo
+  step. **Assembler:** labels stay in column 0, instructions and directives
+  move to the mnemonic column, operands and `;` comments to their columns
+  (`[format] asm_mnemonic = 8`, `asm_operand = 16`, `asm_comment = 32`). Text
+  of operands and comments is never changed; comment-only lines, assignments,
+  `*=` lines, block comments and lines it cannot read safely stay as they
+  are. **Structured BASIC:** blocks (`if`/`elseif`/`else`/`end if`, `do`/`while`/
+  `loop`/`wend`, `for`/`next`, `sub`/`end sub`) are indented (`[format]
+  basic_indent = 2`), runs of blanks between tokens become one space and
+  keywords get a case (`basic_keyword_case = "lower"`, `"upper"` or `"keep"`);
+  strings, comments, REM, DATA and `asm` blocks are untouched. **BASIC V2
+  (.bas):** the line number is followed by one space and trailing blanks go;
+  nothing else changes, because in petcat text spaces, case and quotes become
+  part of the program. Running the command twice gives the same text.
+  Formatting on save is not offered.
 
 **Find and replace in the editor.** Mod+F opens the find bar under the editors.
 It starts with the selection (one line) or the word at the caret, selects the

@@ -80,6 +80,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
+	s.registerLookCommands()
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
 	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
