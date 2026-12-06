@@ -272,6 +272,11 @@ func (p *asmProv) Complete(t Text, off int) (Completion, bool) {
 		}
 		items = append(items, Item{Label: n, Detail: detail, Insert: n})
 	}
+	own := make(map[string]bool, len(names))
+	for _, n := range names {
+		own[n] = true
+	}
+	items = appendExtra(items, p.env, own)
 	items = append(items, registerItems()...)
 	return Completion{Anchor: off - (col - k), Items: items, Keep: "!.@"}, true
 }

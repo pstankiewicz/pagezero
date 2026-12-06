@@ -176,6 +176,7 @@ type state struct {
 	menu    menuState
 	pal     palette
 	sym     symState
+	refJob  *refJob
 	fb      findBar
 	modal   *modalState
 	np      newProject
@@ -534,6 +535,7 @@ func (s *state) layout(gtx layout.Context) {
 
 	s.findFrame()
 	s.gutterFrame()
+	s.refsFrame()
 	s.gitFrame()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
