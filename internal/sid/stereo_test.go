@@ -276,4 +276,4 @@ func TestStereoWithReSIDfp(t *testing.T) {
 	checkGolden(t, "stereo, two chips (one playing), 6581 sinc, 30 frames", hashOf(st), goldenStereoHash)
 }
 
-const goldenStereoHash = "610741c89dc95993b99a4a0e39ea2a6293fee4e67517bf91933183fb5f4641b1"
+const goldenStereoHash = "89fd03029a1b7dfc9e6a7f0319d38e50b56087e46e38f6b78c78b3e267c68234"

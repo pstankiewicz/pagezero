@@ -54,9 +54,8 @@ func TestEngineWithReSIDfp(t *testing.T) {
 		t.Error("two runs of the same tune differ")
 	}
 	// The RMS of the second half without its mean: the click of the volume
-	// write in init decays slowly through the external filter, from the
-	// level the chip settled at after its reset (chipSettle), and leaves a
-	// small offset.
+	// write in init decays slowly through the external filter and leaves a
+	// small offset, which is not the tone.
 	rms := func(s []int16) float64 {
 		s = s[len(s)/2:]
 		var mean float64

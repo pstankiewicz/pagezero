@@ -113,14 +113,16 @@ type ChipFactory func(Model) (Chip, error)
 // the wrapper reserves small.
 const MaxClockCycles = 1 << 22
 
-// chipSettle is how long a chip runs after Reset with its output dropped.
+// chipSettle is how long a chip runs after Reset with its output dropped
+// (its digital part only: the oscillators and the envelope generators).
 // The envelope counters come up at $AA (reSIDfp, and reSID in VICE) and a
-// reset keeps them; in the release of the reset they run down to 0 in at most
-// 756 steps of 9 cycles (with the exponential divider), after up to 32768
-// cycles of the rate counter's first wrap. On a C64 that has been on for a
-// while they are 0: VICE's ENV3 reads 0 at the start of a tune, where a fresh
-// chip read $AA and counted up from there after a gate (TestVICEOSC3).
+// reset keeps them; in the release of the reset (rate 0, and the reset
+// restarts the rate counter) they run down to 0 in at most 756 steps of 9
+// cycles (with the exponential divider) from $FF, 6804 cycles
+// (TestChipSettle). On a C64 that has been on for a while they are 0: VICE's
+// ENV3 reads 0 at the start of a tune, where a fresh chip read $AA and counted
+// up from there after a gate (TestVICEOSC3).
 // The settle also sets the phase of the rate counters at the start, which
 // is random on a C64; the VICE comparisons set it to VICE's cycles since
 // its reset (psidSettle), so that ENV3 steps at the same cycles.
-var chipSettle = 0x10000
+var chipSettle = 0x2000

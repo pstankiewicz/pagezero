@@ -26,8 +26,7 @@ func Version() string { return C.GoString(C.pz_sid_version()) }
 func Available() bool { return true }
 
 type cgoChip struct {
-	p      *C.pz_sid
-	settle []int16 // the dropped output of the run after a reset
+	p *C.pz_sid
 }
 
 // NewChip makes a reSIDfp chip of the given model. The sampling must be set
@@ -79,14 +78,9 @@ func (c *cgoChip) SetSampling(clockHz float64, method Resample, rateHz float64) 
 func (c *cgoChip) Reset() {
 	if c.p != nil {
 		C.pz_sid_reset(c.p)
-		// Run the envelopes down (see chipSettle); without the sampling set
-		// the chip cannot run yet and stays as it is.
-		for n := 0; n < chipSettle; n += 0x1000 {
-			var err error
-			if c.settle, err = c.Clock(min(0x1000, chipSettle-n), c.settle[:0]); err != nil {
-				break
-			}
-		}
+		// Run the envelopes down (see chipSettle): the oscillators and the
+		// envelope generators only, without the filter and the output.
+		C.pz_sid_clock_digital(c.p, C.uint(chipSettle))
 	}
 }
 

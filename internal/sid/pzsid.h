@@ -74,6 +74,11 @@ void pz_sid_enable_filter(pz_sid *s, int on);
 int pz_sid_clock(pz_sid *s, unsigned cycles, short *buf, int cap);
 int pz_sid_max_samples(const pz_sid *s, unsigned cycles);
 
+/* Runs only the digital part of the chip (the oscillators and the envelope
+ * generators) for the given number of cycles: no filter, no output, no
+ * sampling needed. The analog part keeps its state. */
+void pz_sid_clock_digital(pz_sid *s, unsigned cycles);
+
 /* The voice scope: while it is on, pz_sid_clock also records the output of the
  * three voices (before the filter and the volume) for every audio sample, as
  * the mean over the cycles of that sample. It needs the PageZero patch of

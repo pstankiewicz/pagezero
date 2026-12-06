@@ -160,6 +160,14 @@ int pz_sid_max_samples(const pz_sid *s, unsigned cycles) {
     return static_cast<int>(n);
 }
 
+void pz_sid_clock_digital(pz_sid *s, unsigned cycles) {
+    if (!s) return;
+    try {
+        s->chip.clockDigital(cycles);
+    } catch (...) {
+    }
+}
+
 int pz_sid_clock(pz_sid *s, unsigned cycles, short *buf, int cap) {
     if (!s || !s->sampled || (!buf && cycles > 0)) return -1;
     if (cycles == 0) return 0;

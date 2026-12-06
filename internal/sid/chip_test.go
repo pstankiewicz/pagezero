@@ -126,10 +126,11 @@ func TestChipIsDeterministic(t *testing.T) {
 // polled the I flag as a running loop does (macOS arm64 only), and when the
 // play routine came to be called through the KERNAL's vector at $0314. The
 // engine, MUS and stereo hashes changed when the chips started to settle after
-// a reset (chipSettle: the envelopes at 0, not $AA).
+// a reset (chipSettle: the envelopes at 0, not $AA), and again when the settle
+// came to run the digital part only.
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "8db78f1e564d73139635873425812d5cb9df67ec5c1e592dd2ec3c14042a6527"
+	goldenEngineHash = "b2b7bdb8e81d23f2acdcd12661d3102dd33ecd009c65fbc3adc7443b9a28812e"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {
@@ -247,6 +248,57 @@ func TestOsc3AndEnv3(t *testing.T) {
 	}
 	if c.Peek(0x1C) == 0 {
 		t.Error("ENV3 is 0 with the gate on")
+	}
+}
+
+// A reset runs the envelopes down to 0 (chipSettle): from $AA at power-on
+// and from $FF, the longest release (756 steps of 9 cycles, 6804 cycles).
+func TestChipSettle(t *testing.T) {
+	needChip(t)
+	c, err := NewChip(MOS6581)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.SetSampling(ClockPAL, ResampleLinear, 48000); err != nil {
+		t.Fatal(err)
+	}
+	// ENV3 shows the counter from the first cycle on.
+	if _, err := c.Clock(1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v := c.Peek(0x1C); v != 0xAA {
+		t.Errorf("ENV3 at power-on is $%02X, want $AA", v)
+	}
+	c.Reset()
+	if v := c.Peek(0x1C); v != 0 {
+		t.Errorf("ENV3 after the reset of a fresh chip is $%02X, want 0", v)
+	}
+	full := func() {
+		t.Helper()
+		c.Write(0x13, 0x00)
+		c.Write(0x14, 0xF0)
+		c.Write(0x12, 0x01)
+		if _, err := c.Clock(5000, nil); err != nil {
+			t.Fatal(err)
+		}
+		if v := c.Peek(0x1C); v != 0xFF {
+			t.Fatalf("ENV3 after the attack is $%02X, want $FF", v)
+		}
+	}
+	full()
+	c.Reset()
+	if v := c.Peek(0x1C); v != 0 {
+		t.Errorf("ENV3 after a reset from $FF is $%02X, want 0", v)
+	}
+	// The bound is close: 6700 cycles are not enough.
+	old := chipSettle
+	defer func() { chipSettle = old }()
+	full()
+	chipSettle = 6700
+	c.Reset()
+	if v := c.Peek(0x1C); v == 0 {
+		t.Error("ENV3 reached 0 in 6700 cycles from $FF: the bound is wrong")
 	}
 }
 
