@@ -445,6 +445,38 @@ func diffTraces(a, b []traceWrite) string {
 	return ""
 }
 
+// collapseLoops removes the repeats of a run of identical writes, or of two
+// alternating writes, after its fourth write: a loop that writes the chip while
+// it waits (for the jiffy clock of the KERNAL, say) goes round a number of times
+// that depends on where in a tick of the timer the tune started, and VICE
+// starts the tune at an arbitrary moment of the boot. The other writes keep
+// their order and their values.
+func collapseLoops(w []traceWrite) []traceWrite {
+	var out []traceWrite
+	var cycle []traceWrite
+	pos := 0
+	same := func(a, b traceWrite) bool { return a.reg == b.reg && a.val == b.val }
+	for _, x := range w {
+		if cycle != nil {
+			if same(x, cycle[pos%len(cycle)]) {
+				pos++
+				continue
+			}
+			cycle = nil
+		}
+		out = append(out, x)
+		if n := len(out); n >= 4 {
+			switch {
+			case same(out[n-1], out[n-2]) && same(out[n-1], out[n-3]) && same(out[n-1], out[n-4]):
+				cycle, pos = []traceWrite{out[n-1]}, 0
+			case same(out[n-1], out[n-3]) && same(out[n-2], out[n-4]):
+				cycle, pos = []traceWrite{out[n-2], out[n-1]}, 0
+			}
+		}
+	}
+	return out
+}
+
 // An invented PSID tune that writes every few frames: a raster interrupt tune
 // whose play routine steps through a sequence of registers and values, with
 // a store through each addressing mode that tunes use. The writes of the
@@ -592,6 +624,38 @@ func TestVICEJam(t *testing.T) {
 		}
 	}
 	if d := diffTraces(eng, got); d != "" {
+		// PZ_TRACE_LOOSE=1: a difference in the number of rounds of a wait
+		// loop is not one (see collapseLoops).
+		if os.Getenv("PZ_TRACE_LOOSE") != "" {
+			if l := diffTraces(collapseLoops(eng), collapseLoops(got)); l == "" {
+				t.Logf("differs only in the number of rounds of a wait loop:\n%s", d)
+				return
+			} else {
+				t.Logf("differs when the wait loops are counted once, too:\n%s", l)
+			}
+		}
 		t.Error(d)
+	}
+}
+
+func TestCollapseLoops(t *testing.T) {
+	w := func(pairs ...byte) (out []traceWrite) {
+		for i := 0; i < len(pairs); i += 2 {
+			out = append(out, traceWrite{reg: pairs[i], val: pairs[i+1]})
+		}
+		return
+	}
+	// Runs of one write and of two alternating writes count once; the rest of
+	// the writes stay.
+	a := w(9, 9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4)
+	want := w(9, 9, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4)
+	if got := collapseLoops(a); diffTraces(got, want) != "" || len(got) != len(want) {
+		t.Errorf("a: %v", got)
+	}
+	// A different value is still a difference.
+	c := w(9, 9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 4)
+	d := w(9, 9, 1, 1, 1, 1, 1, 1, 3, 3)
+	if diffTraces(collapseLoops(c), collapseLoops(d)) == "" {
+		t.Error("a changed value was not found")
 	}
 }
