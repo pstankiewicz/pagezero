@@ -24,6 +24,7 @@ import (
 	"golang.org/x/image/font/gofont/gomono"
 	"golang.org/x/image/math/fixed"
 
+	"pagezero/internal/c64/pettext"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/fold"
 	"pagezero/internal/syntax"
@@ -105,6 +106,18 @@ type Editor struct {
 	// reports it as a primary press with Ctrl held. On by default there.
 	CtrlClickMenu bool
 
+	// PixelFont draws the text with the built-in C64-style font (see
+	// SetPixelFont). Petscii says which strings show PETSCII escapes and
+	// letters as C64 characters (see SetPetscii).
+	PixelFont bool
+	Petscii   pettext.Options
+	// PetsciiLang says how strings of the file carry PETSCII, PetsciiDialect
+	// is the assembler of an assembly file and PetsciiKeys the C64 keyboard
+	// mode (see SetPetscii and SetPetsciiKeys).
+	PetsciiLang    pettext.Mode
+	PetsciiDialect string
+	PetsciiKeys    bool
+
 	Buf      *buffer.Buffer
 	HL       *syntax.Highlighter // nil for plain text
 	Shaper   *text.Shaper
@@ -183,6 +196,9 @@ type Editor struct {
 	dispOf []int
 	colOf  []int
 	toks   []syntax.Token
+	spans  []pettext.Span
+	// dropEdit drops the text a key press typed after a PETSCII key took it.
+	dropEdit bool
 }
 
 // dragMode says what a pointer drag does.
@@ -288,6 +304,10 @@ func (e *Editor) metrics(gtx layout.Context) {
 	}
 	e.metricsFor = gtx.Metric
 	e.lineH = gtx.Sp(e.TextSize * 1.45)
+	if e.PixelFont {
+		e.advance = fixed.I(pixUnit(gtx.Sp(e.TextSize), e.lineH) * 8)
+		return
+	}
 	e.Shaper.LayoutString(text.Parameters{
 		Font:     MonoFont,
 		PxPerEm:  fixed.I(gtx.Sp(e.TextSize)),
@@ -315,7 +335,22 @@ func (e *Editor) colX(col int) float32 {
 func (e *Editor) layoutLine(line []byte) {
 	e.disp, e.dispOf, e.colOf = e.disp[:0], e.dispOf[:0], e.colOf[:0]
 	col := 0
+	e.spans = pettext.Scan(line, e.Petscii, e.spans[:0])
+	si := 0
 	for i := 0; i < len(line); {
+		if si < len(e.spans) && e.spans[si].Start == i {
+			// A PETSCII escape or letter: one cell for all its bytes.
+			sp := e.spans[si]
+			si++
+			for k := sp.Start; k < sp.End; k++ {
+				e.dispOf = append(e.dispOf, len(e.disp))
+				e.colOf = append(e.colOf, col)
+			}
+			e.disp = utf8.AppendRune(e.disp, sp.R)
+			col++
+			i = sp.End
+			continue
+		}
 		r, n := utf8.DecodeRune(line[i:])
 		for k := 0; k < n; k++ {
 			e.dispOf = append(e.dispOf, len(e.disp))
@@ -609,6 +644,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 }
 
 func (e *Editor) drawText(gtx layout.Context, l widget.Label, s string, x float32, y int, mat op.CallOp) {
+	if e.PixelFont || hasCells(s) {
+		e.pixText(gtx, l, s, x, y, mat)
+		return
+	}
 	// Center the text vertically in the line.
 	dy := (e.lineH - gtx.Sp(e.TextSize)*13/10) / 2
 	t := op.Affine(f32.AffineId().Offset(f32.Pt(x, float32(y+dy)))).Push(gtx.Ops)

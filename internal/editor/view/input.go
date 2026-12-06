@@ -17,6 +17,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 
+	"pagezero/internal/c64/pettext"
 	"pagezero/internal/editor/buffer"
 )
 
@@ -99,6 +100,15 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NamePageDown, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NamePageUp, Optional: key.ModShift},
 	}
+	if e.PetsciiKeys {
+		for c := '0'; c <= '9'; c++ {
+			fs = append(fs, key.Filter{Focus: e, Name: key.Name(c), Required: key.ModCtrl})
+			fs = append(fs, key.Filter{Focus: e, Name: key.Name(c), Required: key.ModAlt, Optional: key.ModShift})
+		}
+		for c := 'A'; c <= 'Z'; c++ {
+			fs = append(fs, key.Filter{Focus: e, Name: key.Name(c), Required: key.ModAlt, Optional: key.ModShift})
+		}
+	}
 	for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow} {
 		fs = append(fs,
 			key.Filter{Focus: e, Name: n, Optional: nav},
@@ -125,9 +135,16 @@ func (e *Editor) update(gtx layout.Context) {
 		case key.Event:
 			e.hoverKey(ev)
 			if ev.State == key.Press {
+				if e.petsciiKey(ev) {
+					e.dropEdit = true
+					continue
+				}
 				e.command(gtx, ev)
 			}
 		case key.EditEvent:
+			if e.dropEdit {
+				continue
+			}
 			// IME composition is not supported yet: the text replaces the
 			// selections, whatever range the event names.
 			e.box = nil
@@ -149,6 +166,7 @@ func (e *Editor) update(gtx layout.Context) {
 			e.pointer(gtx, ev)
 		}
 	}
+	e.dropEdit = false
 }
 
 // colAt returns the display column under x, rounded to the nearest column
@@ -480,9 +498,33 @@ func (e *Editor) moveLines(n int, extend bool) {
 	})
 }
 
+// cellAt returns the PETSCII cell that off lies in or at the edge of: its
+// span in buffer offsets. It reports false when PETSCII cells are off or off
+// is not at or in a cell.
+func (e *Editor) cellAt(off int) (lo, hi int, ok bool) {
+	if e.Petscii.Mode == pettext.None || off < 0 || off > e.Buf.Len() {
+		return 0, 0, false
+	}
+	line, _ := e.Buf.LineOf(off)
+	start := e.Buf.LineStart(line)
+	text := e.Buf.Line(line, nil)
+	if len(text) > 4000 {
+		return 0, 0, false
+	}
+	for _, sp := range pettext.Scan(text, e.Petscii, nil) {
+		if sp.End-sp.Start > 1 && off >= start+sp.Start && off <= start+sp.End {
+			return start + sp.Start, start + sp.End, true
+		}
+	}
+	return 0, 0, false
+}
+
 func (e *Editor) runeLeft(off int) int {
 	if off <= 0 {
 		return 0
+	}
+	if lo, hi, ok := e.cellAt(off); ok && off > lo && off <= hi {
+		return lo
 	}
 	var buf [utf8.UTFMax]byte
 	from := max(off-utf8.UTFMax, 0)
@@ -494,6 +536,9 @@ func (e *Editor) runeLeft(off int) int {
 func (e *Editor) runeRight(off int) int {
 	if off >= e.Buf.Len() {
 		return e.Buf.Len()
+	}
+	if lo, hi, ok := e.cellAt(off); ok && off >= lo && off < hi {
+		return hi
 	}
 	var buf [utf8.UTFMax]byte
 	s := e.Buf.Slice(off, off+utf8.UTFMax, buf[:0])
