@@ -30,6 +30,9 @@ const (
 	gitTabChanges gitTab = iota
 	gitTabBranches
 	gitTabHistory
+	gitTabTags
+	gitTabStash
+	gitTabCount
 )
 
 // gitPState is what the panel can say about the folder.
@@ -84,6 +87,10 @@ type gitPanel struct {
 	commits      []gitrepo.Commit
 	csel, ctop   int
 	moreCommits  bool
+	tags         []gitrepo.Tag
+	tsel, ttop   int
+	stashes      []gitrepo.Stash
+	ssel, stop   int
 	msg          widget.Editor
 	amend        bool
 	commitFocus  bool
@@ -106,6 +113,8 @@ type gitData struct {
 	branches []gitrepo.Branch
 	commits  []gitrepo.Commit
 	more     bool
+	tags     []gitrepo.Tag
+	stashes  []gitrepo.Stash
 	err      string
 }
 
@@ -166,8 +175,9 @@ func (s *state) gitPanelFrame() {
 func (gp *gitPanel) reset(root string) {
 	gp.gen++
 	gp.root, gp.state, gp.client, gp.st, gp.rows = root, gpsUnknown, nil, nil, nil
-	gp.branches, gp.commits, gp.moreCommits = nil, nil, false
+	gp.branches, gp.commits, gp.moreCommits, gp.tags, gp.stashes = nil, nil, false, nil, nil
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
+	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.note, gp.errText = "", ""
 }
 
@@ -248,6 +258,14 @@ func (s *state) gitRefresh() {
 				}
 			}
 			d.more = len(d.commits) >= keep && len(d.commits) < gitrepo.MaxCommits
+		case gitTabTags:
+			if d.tags, err = c.Tags(ctx); err != nil {
+				return nil, err
+			}
+		case gitTabStash:
+			if d.stashes, err = c.Stashes(ctx); err != nil {
+				return nil, err
+			}
 		}
 		return d, nil
 	}, Done: func(v any, err error) { s.gitApplyRefresh(gen, tab, v, err) }})
@@ -285,6 +303,14 @@ func (s *state) gitApplyRefresh(gen uint64, tab gitTab, v any, err error) {
 	if tab == gitTabHistory {
 		gp.commits, gp.moreCommits = d.commits, d.more
 		gp.csel = min(gp.csel, max(len(gp.commits)-1, 0))
+	}
+	if tab == gitTabTags {
+		gp.tags = d.tags
+		gp.tsel = min(gp.tsel, max(len(gp.tags)-1, 0))
+	}
+	if tab == gitTabStash {
+		gp.stashes = d.stashes
+		gp.ssel = min(gp.ssel, max(len(gp.stashes)-1, 0))
 	}
 }
 
@@ -519,7 +545,10 @@ func (s *state) gitOpenDiff(r gitRow) {
 			if strings.TrimSpace(t) == "" {
 				t = s.tr.T("git_diff_empty")
 			}
-			s.gitOpenText(title, t)
+			od := s.gitOpenText(title, t)
+			if grp != ggUntracked && grp != ggConflict {
+				od.gitDiff = &gitDiffInfo{path: e.Path, staged: grp == ggStaged}
+			}
 		}
 	})
 }
@@ -532,13 +561,14 @@ func gitTrunc(t string, trunc bool) string {
 }
 
 // gitOpenText opens a read-only tab with a text.
-func (s *state) gitOpenText(title, text string) {
+func (s *state) gitOpenText(title, text string) *openDoc {
 	doc := document.New()
 	doc.Buf = buffer.New([]byte(text))
 	doc.Buf.SetReadOnly(true)
 	od := s.add(doc)
 	od.title = title
 	s.insertTab(s.fgroup(), &tab{od: od, ed: od.ed})
+	return od
 }
 
 // gitOpenFile opens the file and compares it with HEAD.

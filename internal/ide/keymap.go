@@ -430,7 +430,9 @@ preset = "vscode"
 # edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap, git.toggle, git.refresh, git.commit,
 # git.stageAll, git.unstageAll, git.fetch, git.pull, git.push, git.branches,
-# git.newBranch, git.history, git.continue, git.abort, git.init, git.clone
+# git.newBranch, git.merge, git.history, git.tags, git.newTag, git.pushTags,
+# git.stash, git.stashes, git.stageHunk, git.unstageHunk, git.discardHunk,
+# git.continue, git.abort, git.init, git.clone
 `
 
 // ParseKeymap builds a keymap from the text of keymap.toml. An entry it

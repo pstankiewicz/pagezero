@@ -79,6 +79,7 @@ type openDoc struct {
 	gitStale bool   // look at HEAD again when shown
 	cmpSrc   *openDoc
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
+	gitDiff  *gitDiffInfo  // set on a tab that shows the diff of a file (gitpanel.go)
 	title    string        // tab title instead of the file name
 	onFree   func()
 	// The language features of the document (see langprov.go).

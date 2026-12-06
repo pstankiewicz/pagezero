@@ -1,0 +1,250 @@
+package ui
+
+import (
+	"context"
+	"strings"
+
+	"pagezero/internal/editor/buffer"
+	"pagezero/internal/gitrepo"
+)
+
+// Merge, tags, stash and staging by hunk or line.
+
+// gitDiffInfo marks a tab that shows the diff of one file, so hunks and
+// selected lines of it can be staged, unstaged or discarded.
+type gitDiffInfo struct {
+	path   string
+	staged bool // the diff of the index against HEAD
+}
+
+// ---- merge ----
+
+// gitMergeSelected merges the branch selected in the Branches tab into the
+// current one, after a question. A conflict leaves the merge under way, and
+// the panel continues as for a pull with conflicts.
+func (s *state) gitMergeSelected() {
+	gp := &s.gp
+	if gp.state != gpsOK || gp.st == nil || gp.bsel >= len(gp.branches) {
+		s.gitNote(s.tr.T("git_not_ready"), true)
+		return
+	}
+	b := gp.branches[gp.bsel]
+	if b.Current || gp.st.Detached {
+		s.gitNote(s.tr.T("git_merge_what"), true)
+		return
+	}
+	into := gp.st.Branch
+	s.showModal(s.tr.T("git_merge_title"), s.tr.TF("git_merge_message", map[string]any{"Name": b.Name, "Into": into}),
+		modalBtn{label: s.tr.T("git_merge_yes"), act: func() {
+			s.gitJob("merge", s.tr.TF("git_ok_merge", map[string]any{"Name": b.Name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				return noValue(c.Merge(ctx, b.Name))
+			}, func(any) { s.gitReloadOpen("") })
+		}, def: true},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+}
+
+// ---- tags ----
+
+func (s *state) gitNewTag() {
+	s.showGitTab(gitTabTags)
+	s.ask(s.tr.T("git_new_tag_prompt"), "", nil, func(name string) {
+		if err := gitrepo.ValidRef(name); err != nil {
+			s.gitNote(s.gitErrText(err), true)
+			return
+		}
+		create := func(msg string) {
+			s.gitJob("tag", s.tr.TF("git_ok_tag", map[string]any{"Name": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				return noValue(c.CreateTag(ctx, name, msg))
+			}, nil)
+		}
+		s.ask(s.tr.TF("git_tag_kind", map[string]any{"Name": name}), "", []askButton{
+			{label: s.tr.T("git_tag_light"), act: func() { create("") }},
+			{label: s.tr.T("git_tag_annotated"), act: func() {
+				s.ask(s.tr.T("git_tag_message_prompt"), "", nil, create)
+			}},
+		}, nil)
+	})
+}
+
+func (s *state) gitDeleteTag() {
+	gp := &s.gp
+	if gp.tsel >= len(gp.tags) {
+		return
+	}
+	name := gp.tags[gp.tsel].Name
+	s.showModal(s.tr.T("git_tag_delete_title"), s.tr.TF("git_tag_delete_message", map[string]any{"Name": name}),
+		modalBtn{label: s.tr.T("git_delete_yes"), act: func() {
+			s.gitJob("tag", s.tr.TF("git_ok_tag_delete", map[string]any{"Name": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				return noValue(c.DeleteTag(ctx, name))
+			}, nil)
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
+
+func (s *state) gitPushTags() {
+	s.gitJob("push", s.tr.T("git_ok_push_tags"), true, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+		return noValue(c.PushTags(ctx))
+	}, nil)
+}
+
+// ---- stash ----
+
+// gitStashNew asks what to put away and under which name.
+func (s *state) gitStashNew() {
+	s.showGitTab(gitTabStash)
+	ask := func(untracked bool) {
+		s.ask(s.tr.T("git_stash_prompt"), "WIP", nil, func(msg string) {
+			s.gitJob("stash", s.tr.T("git_ok_stash"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+				return noValue(c.StashPush(ctx, msg, untracked))
+			}, func(any) { s.gitReloadOpen("") })
+		})
+	}
+	s.ask(s.tr.T("git_stash_kind"), "", []askButton{
+		{label: s.tr.T("git_stash_tracked"), act: func() { ask(false) }},
+		{label: s.tr.T("git_stash_untracked"), act: func() { ask(true) }},
+	}, nil)
+}
+
+func (s *state) gitStashOp(op string) {
+	gp := &s.gp
+	if gp.ssel >= len(gp.stashes) {
+		return
+	}
+	idx := gp.stashes[gp.ssel].Index
+	ok := s.tr.T("git_ok_stash_drop")
+	switch op {
+	case "apply":
+		ok = s.tr.T("git_ok_stash_apply")
+	case "pop":
+		ok = s.tr.T("git_ok_stash_pop")
+	}
+	run := func() {
+		s.gitJob("stash", ok, false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			switch op {
+			case "apply":
+				return noValue(c.StashApply(ctx, idx))
+			case "pop":
+				return noValue(c.StashPop(ctx, idx))
+			}
+			return noValue(c.StashDrop(ctx, idx))
+		}, func(any) { s.gitReloadOpen("") })
+	}
+	if op != "drop" {
+		run()
+		return
+	}
+	s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": gp.stashes[gp.ssel].Message}),
+		modalBtn{label: s.tr.T("git_delete_yes"), act: run},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
+
+// ---- hunks and lines ----
+
+// gitHunkAction stages, unstages or discards the hunk at the caret of a diff
+// tab, or only the changed lines of the selection.
+func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil || t.od.gitDiff == nil {
+		s.gitNote(s.tr.T("git_hunk_no_diff"), true)
+		return
+	}
+	info := t.od.gitDiff
+	if (mode == gitrepo.PatchUnstage) != info.staged {
+		s.gitNote(s.tr.T("git_hunk_wrong_diff"), true)
+		return
+	}
+	text := string(t.od.doc.Buf.Bytes())
+	d, err := gitrepo.ParseDiff(text)
+	if err != nil {
+		s.gitNote(s.tr.T("git_hunk_unsupported"), true)
+		return
+	}
+	buf := t.od.doc.Buf
+	lo, hi := t.ed.Selection()
+	var patches []string
+	reverse := mode != gitrepo.PatchStage
+	if lo == hi {
+		line, _ := t.ed.Caret()
+		h := d.HunkAt(line)
+		if h < 0 {
+			s.gitNote(s.tr.T("git_hunk_header"), true)
+			return
+		}
+		p, err := d.Patch(h, nil, reverse)
+		if err != nil {
+			s.gitNote(s.tr.T("git_hunk_nothing"), true)
+			return
+		}
+		patches = append(patches, p)
+	} else {
+		first, _ := buf.LineOf(lo)
+		last, col := buf.LineOf(hi)
+		if col == 0 && last > first {
+			last-- // a selection that ends at the start of a line does not take it
+		}
+		sel := map[int][]int{}
+		var order []int
+		for i := first; i <= last; i++ {
+			if h := d.HunkAt(i); h >= 0 && i > d.Hunks[h] {
+				if _, ok := sel[h]; !ok {
+					order = append(order, h)
+				}
+				sel[h] = append(sel[h], i)
+			}
+		}
+		for _, h := range order {
+			m := map[int]bool{}
+			for _, i := range sel[h] {
+				m[i] = true
+			}
+			p, err := d.Patch(h, m, reverse)
+			if err != nil {
+				continue // a hunk with only context in the selection
+			}
+			patches = append(patches, p)
+		}
+		if len(patches) == 0 {
+			s.gitNote(s.tr.T("git_hunk_nothing"), true)
+			return
+		}
+	}
+	path, staged := info.path, info.staged
+	od := t.od
+	run := func() {
+		s.gitJob("apply", s.tr.T("git_ok_hunk"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
+			for _, p := range patches {
+				if err := c.ApplyPatch(ctx, p, mode); err != nil {
+					return nil, err
+				}
+			}
+			txt, _, err := c.Diff(ctx, []string{path}, staged)
+			return txt, err
+		}, func(v any) {
+			txt, _ := v.(string)
+			if strings.TrimSpace(txt) == "" {
+				txt = s.tr.T("git_diff_empty")
+			}
+			s.gitSetDocText(od, txt)
+			s.gitReloadOpen(path)
+		})
+	}
+	if mode != gitrepo.PatchDiscard {
+		run()
+		return
+	}
+	s.showModal(s.tr.T("git_discard_title"), s.tr.T("git_hunk_discard_message"),
+		modalBtn{label: s.tr.T("git_discard_yes"), act: run},
+		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+}
+
+// gitSetDocText replaces the text of a read-only document.
+func (s *state) gitSetDocText(od *openDoc, text string) {
+	if !s.hasDocument(od) {
+		return
+	}
+	buf := od.doc.Buf
+	buf.SetReadOnly(false)
+	_, _ = buf.Edit(0, buf.Len(), []byte(text), buffer.Other)
+	buf.MarkSaved()
+	buf.SetReadOnly(true)
+}

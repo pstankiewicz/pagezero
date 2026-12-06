@@ -13,6 +13,8 @@ import (
 
 	"gioui.org/io/key"
 
+	"pagezero/internal/editor/buffer"
+
 	"pagezero/internal/gitrepo"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
@@ -583,4 +585,235 @@ func TestGitPanelDrawsEveryTabAndState(t *testing.T) {
 	if !found {
 		t.Error("no Git menu")
 	}
+}
+
+func TestGitPanelCtrlEnterCommits(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+	if err := os.WriteFile(filepath.Join(root, "n.asm"), []byte("n\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	s.gitStageAll()
+	h.gitReady(func() bool { return gp.st != nil && len(gp.st.Staged) == 1 && h.gitIdle() }, "staged")
+	gp.msg.SetText("by shortcut")
+	gp.commitFocus = true
+	h.frame()
+	h.frame()
+	h.router.Queue(key.Event{Name: key.NameReturn, Modifiers: key.ModShortcut, State: key.Press})
+	h.frame()
+	h.frame()
+	h.gitReady(func() bool { return gp.st != nil && gp.st.Clean() && h.gitIdle() }, "the commit")
+	if got := cli(t, prog, root, "log", "--format=%s", "-n", "1"); got != "by shortcut\n" {
+		t.Fatalf("log %q", got)
+	}
+	if strings.Contains(gp.msg.Text(), "\n") {
+		t.Errorf("the message box got a newline: %q", gp.msg.Text())
+	}
+}
+
+func TestGitPanelMergeTagsAndStash(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	cli(t, prog, root, "switch", "-q", "-c", "side")
+	if err := os.WriteFile(filepath.Join(root, "side.asm"), []byte("s\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "side")
+	cli(t, prog, root, "switch", "-q", "main")
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+
+	// Merge the selected branch after a question.
+	s.disp.Do(ide.CmdGitBranches)
+	h.gitReady(func() bool { return len(gp.branches) == 2 }, "branches")
+	gp.bsel = 0 // main: the current branch cannot be merged into itself
+	s.gitMergeSelected()
+	if s.modal != nil || !strings.Contains(gp.note, "another branch") {
+		t.Fatalf("note %q", gp.note)
+	}
+	gp.bsel = 1
+	s.gitMergeSelected()
+	h.frame()
+	if s.modal == nil || !strings.Contains(s.modal.msg, "side") {
+		t.Fatal("no question")
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool { _, err := os.Stat(filepath.Join(root, "side.asm")); return err == nil && h.gitIdle() }, "the merge")
+
+	// Tags: a lightweight and an annotated one, then delete with a question.
+	s.disp.Do(ide.CmdGitNewTag)
+	h.frame()
+	if s.gfx.ask == nil {
+		t.Fatal("no question for the tag name")
+	}
+	s.gfx.ask.submit("-d")
+	if !gp.noteBad {
+		t.Fatalf("an option-like tag name was taken: %q", gp.note)
+	}
+	s.gfx.ask.submit("v1")
+	h.frame()
+	if s.gfx.ask == nil || len(s.gfx.ask.buttons) != 2 {
+		t.Fatal("no choice of tag kind")
+	}
+	s.gfx.ask.buttons[1].act() // annotated
+	h.frame()
+	s.gfx.ask.submit("first release")
+	h.gitReady(func() bool { return len(gp.tags) == 1 && h.gitIdle() }, "the tag")
+	if !gp.tags[0].Annotated || gp.tags[0].Subject != "first release" {
+		t.Fatalf("tags %+v", gp.tags)
+	}
+	s.gitDeleteTag()
+	h.frame()
+	if s.modal == nil {
+		t.Fatal("no question for the tag delete")
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool { return len(gp.tags) == 0 && h.gitIdle() }, "the tag deleted")
+
+	// Stash: put away a change, list it, pop it back.
+	if err := os.WriteFile(filepath.Join(root, "main.asm"), []byte("away\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.disp.Do(ide.CmdGitStash)
+	h.frame()
+	if s.gfx.ask == nil || len(s.gfx.ask.buttons) != 2 {
+		t.Fatal("no choice for the stash")
+	}
+	s.gfx.ask.buttons[0].act()
+	h.frame()
+	s.gfx.ask.submit("my stash")
+	h.gitReady(func() bool { return len(gp.stashes) == 1 && h.gitIdle() }, "the stash")
+	if !strings.Contains(gp.stashes[0].Message, "my stash") {
+		t.Fatalf("stashes %+v", gp.stashes)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "main.asm")); string(b) == "away\n" {
+		t.Fatal("the change is still in the work tree")
+	}
+	s.gitStashOp("pop")
+	h.gitReady(func() bool { return len(gp.stashes) == 0 && h.gitIdle() }, "the pop")
+	if b, _ := os.ReadFile(filepath.Join(root, "main.asm")); string(b) != "away\n" {
+		t.Fatalf("pop gave %q", b)
+	}
+	// Drop asks first.
+	s.gitStashNew()
+	h.frame()
+	s.gfx.ask.buttons[0].act()
+	h.frame()
+	s.gfx.ask.submit("again")
+	h.gitReady(func() bool { return len(gp.stashes) == 1 && h.gitIdle() }, "the second stash")
+	s.gitStashOp("drop")
+	h.frame()
+	if s.modal == nil {
+		t.Fatal("no question for the drop")
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool { return len(gp.stashes) == 0 && h.gitIdle() }, "the drop")
+}
+
+func TestGitPanelStagesHunksAndLines(t *testing.T) {
+	prog := gitEnvUI(t)
+	root := gitProject(t)
+	var lines []string
+	for i := 0; i < 30; i++ {
+		lines = append(lines, "l"+itoa(i))
+	}
+	write := func() {
+		if err := os.WriteFile(filepath.Join(root, "big.asm"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	cli(t, prog, root, "add", "-A")
+	cli(t, prog, root, "commit", "-qm", "big")
+	lines[2], lines[3] = "X2", "X3"
+	lines[25] = "X25"
+	write()
+	h, cfg := gitWindow(t, root)
+	s := h.s
+	h.showGit(cfg, root)
+	gp := &s.gp
+	for i, r := range gp.rows {
+		if !r.header && r.e.Path == "big.asm" {
+			gp.sel = i
+		}
+	}
+	s.gitOpenDiff(gp.rows[gp.sel])
+	h.gitReady(func() bool { return s.cur != nil && s.cur.gitDiff != nil }, "the diff tab")
+	od := s.cur
+	if s.cmdEnabled(ide.CmdGitUnstageHunk) || !s.cmdEnabled(ide.CmdGitStageHunk) {
+		t.Fatal("command states on an unstaged diff")
+	}
+	text := func() string { return string(od.doc.Buf.Bytes()) }
+	lineOf := func(sub string) int {
+		for i, l := range strings.Split(text(), "\n") {
+			if l == sub {
+				return i
+			}
+		}
+		t.Fatalf("no line %q in\n%s", sub, text())
+		return -1
+	}
+	// On the header nothing happens.
+	s.ed.SetCaret(0)
+	s.disp.Do(ide.CmdGitStageHunk)
+	if !gp.noteBad {
+		t.Fatalf("note %q", gp.note)
+	}
+	// Stage the hunk with +X25 by the caret.
+	s.ed.SetCaret(od.doc.Buf.LineStart(lineOf("+X25")))
+	s.disp.Do(ide.CmdGitStageHunk)
+	h.gitReady(func() bool { return gp.st != nil && len(gp.st.Staged) == 1 && h.gitIdle() }, "the hunk staged")
+	if got := cli(t, prog, root, "diff", "--cached", "--unified=0"); !strings.Contains(got, "+X25") || strings.Contains(got, "X2") && !strings.Contains(got, "X25") {
+		t.Fatalf("staged:\n%s", got)
+	}
+	h.waitFor("the diff refreshed", func() bool { h.frame(); return !strings.Contains(text(), "X25") })
+	// Stage only the line +X2 by a selection.
+	a := od.doc.Buf.LineStart(lineOf("+X2"))
+	s.ed.SetCarets([]buffer.Sel{{Anchor: a, Head: a + len("+X2\n")}})
+	s.disp.Do(ide.CmdGitStageHunk)
+	h.gitReady(func() bool { return strings.Contains(cli(t, prog, root, "diff", "--cached"), "+X2\n") }, "the line staged")
+	if got := cli(t, prog, root, "diff", "--cached"); strings.Contains(got, "+X3") {
+		t.Fatalf("the unselected line was staged:\n%s", got)
+	}
+	// A discard asks first, then removes the rest of the change.
+	h.waitFor("the diff refreshed", func() bool { h.frame(); return strings.Contains(text(), "+X3") && !strings.Contains(text(), "+X2\n") })
+	s.ed.SetCaret(od.doc.Buf.LineStart(lineOf("+X3")))
+	s.disp.Do(ide.CmdGitDiscardHunk)
+	h.frame()
+	if s.modal == nil {
+		t.Fatal("no question")
+	}
+	s.answerModal(0)
+	h.gitReady(func() bool {
+		b, _ := os.ReadFile(filepath.Join(root, "big.asm"))
+		return !strings.Contains(string(b), "X3") && h.gitIdle()
+	}, "the discard")
+	// The staged part is untouched and can be unstaged from the staged diff.
+	cli(t, prog, root, "diff", "--cached")
+	h.refresh()
+	for i, r := range gp.rows {
+		if !r.header && r.group == ggStaged {
+			gp.sel = i
+		}
+	}
+	s.gitOpenDiff(gp.rows[gp.sel])
+	h.gitReady(func() bool { return s.cur != nil && s.cur.gitDiff != nil && s.cur.gitDiff.staged }, "the staged diff")
+	od = s.cur
+	if !s.cmdEnabled(ide.CmdGitUnstageHunk) || s.cmdEnabled(ide.CmdGitStageHunk) {
+		t.Fatal("command states on a staged diff")
+	}
+	s.ed.SetCaret(od.doc.Buf.LineStart(lineOf("+X2")))
+	s.disp.Do(ide.CmdGitUnstageHunk)
+	h.gitReady(func() bool {
+		got := cli(t, prog, root, "diff", "--cached")
+		return !strings.Contains(got, "+X2\n") && strings.Contains(got, "+X25")
+	}, "the unstage")
 }

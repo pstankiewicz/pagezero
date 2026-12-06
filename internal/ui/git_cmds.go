@@ -1,6 +1,9 @@
 package ui
 
-import "pagezero/internal/ide"
+import (
+	"pagezero/internal/gitrepo"
+	"pagezero/internal/ide"
+)
 
 // registerGitCommands binds the commands of the Git panel.
 func (s *state) registerGitCommands() {
@@ -16,6 +19,18 @@ func (s *state) registerGitCommands() {
 	d.On(ide.CmdGitBranches, func() { s.showGitTab(gitTabBranches) })
 	d.On(ide.CmdGitNewBranch, func() { s.gitNeedPanel(s.gitNewBranch) })
 	d.On(ide.CmdGitHistory, func() { s.showGitTab(gitTabHistory) })
+	d.On(ide.CmdGitMerge, func() {
+		s.showGitTab(gitTabBranches)
+		s.gitNeedPanel(s.gitMergeSelected)
+	})
+	d.On(ide.CmdGitTags, func() { s.showGitTab(gitTabTags) })
+	d.On(ide.CmdGitNewTag, func() { s.gitNeedPanel(s.gitNewTag) })
+	d.On(ide.CmdGitPushTags, func() { s.gitNeedPanel(s.gitPushTags) })
+	d.On(ide.CmdGitStash, func() { s.gitNeedPanel(s.gitStashNew) })
+	d.On(ide.CmdGitStashes, func() { s.showGitTab(gitTabStash) })
+	d.On(ide.CmdGitStageHunk, func() { s.gitHunkAction(gitrepo.PatchStage) })
+	d.On(ide.CmdGitUnstageHunk, func() { s.gitHunkAction(gitrepo.PatchUnstage) })
+	d.On(ide.CmdGitDiscardHunk, func() { s.gitHunkAction(gitrepo.PatchDiscard) })
 	d.On(ide.CmdGitContinue, func() { s.gitNeedPanel(s.gitContinue) })
 	d.On(ide.CmdGitAbort, func() { s.gitNeedPanel(s.gitAbort) })
 	d.On(ide.CmdGitInit, func() { s.showGitTab(s.gp.tab); s.gitInit() })
@@ -58,6 +73,24 @@ func (s *state) gitCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_git_newBranch"), true
 	case ide.CmdGitHistory:
 		return s.tr.T("cmd_git_history"), true
+	case ide.CmdGitMerge:
+		return s.tr.T("cmd_git_merge"), true
+	case ide.CmdGitTags:
+		return s.tr.T("cmd_git_tags"), true
+	case ide.CmdGitNewTag:
+		return s.tr.T("cmd_git_newTag"), true
+	case ide.CmdGitPushTags:
+		return s.tr.T("cmd_git_pushTags"), true
+	case ide.CmdGitStash:
+		return s.tr.T("cmd_git_stash"), true
+	case ide.CmdGitStashes:
+		return s.tr.T("cmd_git_stashes"), true
+	case ide.CmdGitStageHunk:
+		return s.tr.T("cmd_git_stageHunk"), true
+	case ide.CmdGitUnstageHunk:
+		return s.tr.T("cmd_git_unstageHunk"), true
+	case ide.CmdGitDiscardHunk:
+		return s.tr.T("cmd_git_discardHunk"), true
 	case ide.CmdGitContinue:
 		return s.tr.T("cmd_git_continue"), true
 	case ide.CmdGitAbort:

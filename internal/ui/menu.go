@@ -138,6 +138,12 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.probs.Len() > 0
 	case ide.CmdGitContinue, ide.CmdGitAbort:
 		return s.gp.st != nil && s.gp.st.Operation != ""
+	case ide.CmdGitStageHunk, ide.CmdGitDiscardHunk:
+		t := s.fgroup().cur()
+		return t != nil && t.od != nil && t.od.gitDiff != nil && !t.od.gitDiff.staged
+	case ide.CmdGitUnstageHunk:
+		t := s.fgroup().cur()
+		return t != nil && t.od != nil && t.od.gitDiff != nil && t.od.gitDiff.staged
 	case ide.CmdGitInit:
 		return s.gp.state == gpsNotRepo || s.gp.state == gpsUnknown && s.trustTarget() != ""
 	case ide.CmdGitStageAll, ide.CmdGitUnstageAll, ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush, ide.CmdGitNewBranch:
@@ -232,7 +238,10 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,
 				cmds(ide.CmdGitCommit, ide.CmdGitStageAll, ide.CmdGitUnstageAll), sepItem,
 				cmds(ide.CmdGitFetch, ide.CmdGitPull, ide.CmdGitPush), sepItem,
-				cmds(ide.CmdGitBranches, ide.CmdGitNewBranch, ide.CmdGitHistory), sepItem,
+				cmds(ide.CmdGitBranches, ide.CmdGitNewBranch, ide.CmdGitMerge, ide.CmdGitHistory), sepItem,
+				cmds(ide.CmdGitTags, ide.CmdGitNewTag, ide.CmdGitPushTags), sepItem,
+				cmds(ide.CmdGitStash, ide.CmdGitStashes), sepItem,
+				cmds(ide.CmdGitStageHunk, ide.CmdGitUnstageHunk, ide.CmdGitDiscardHunk), sepItem,
 				cmds(ide.CmdGitContinue, ide.CmdGitAbort), sepItem,
 				cmds(ide.CmdGitCompare), sepItem,
 				cmds(ide.CmdGitInit, ide.CmdGitClone))

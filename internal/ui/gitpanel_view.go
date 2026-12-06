@@ -44,6 +44,10 @@ func (gp *gitPanel) listLen() int {
 		return len(gp.branches)
 	case gitTabHistory:
 		return len(gp.commits)
+	case gitTabTags:
+		return len(gp.tags)
+	case gitTabStash:
+		return len(gp.stashes)
 	}
 	return len(gp.rows)
 }
@@ -54,6 +58,10 @@ func (gp *gitPanel) selp() (sel, top *int) {
 		return &gp.bsel, &gp.btop
 	case gitTabHistory:
 		return &gp.csel, &gp.ctop
+	case gitTabTags:
+		return &gp.tsel, &gp.ttop
+	case gitTabStash:
+		return &gp.ssel, &gp.stop
 	}
 	return &gp.sel, &gp.top
 }
@@ -155,9 +163,9 @@ func (s *state) gitKey(ev key.Event) {
 	case key.NameEnd:
 		gp.move(1 << 20)
 	case key.NameLeftArrow:
-		gp.setTab(gitTab((int(gp.tab) + 2) % 3))
+		gp.setTab(gitTab((int(gp.tab) + int(gitTabCount) - 1) % int(gitTabCount)))
 	case key.NameRightArrow:
-		gp.setTab(gitTab((int(gp.tab) + 1) % 3))
+		gp.setTab(gitTab((int(gp.tab) + 1) % int(gitTabCount)))
 	case key.NameEscape:
 		s.focus = true
 	case key.NameTab:
@@ -167,7 +175,14 @@ func (s *state) gitKey(ev key.Event) {
 	case "R":
 		gp.dirty = true
 	case "N":
-		s.gitNewBranch()
+		switch gp.tab {
+		case gitTabTags:
+			s.gitNewTag()
+		case gitTabStash:
+			s.gitStashNew()
+		default:
+			s.gitNewBranch()
+		}
 	case key.NameReturn, key.NameEnter:
 		s.gitActivate()
 	case key.NameSpace:
@@ -184,6 +199,10 @@ func (s *state) gitKey(ev key.Event) {
 			if gp.bsel < len(gp.branches) {
 				s.gitDeleteBranch(gp.branches[gp.bsel])
 			}
+		case gitTabTags:
+			s.gitDeleteTag()
+		case gitTabStash:
+			s.gitStashOp("drop")
 		}
 	case "O":
 		if gp.tab == gitTabChanges && gp.sel < len(gp.rows) {
@@ -246,6 +265,8 @@ func (s *state) gitActivate() {
 		if gp.csel < len(gp.commits) {
 			s.gitShowCommit(gp.commits[gp.csel])
 		}
+	case gitTabStash:
+		s.gitStashOp("apply")
 	}
 }
 
@@ -275,6 +296,18 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: &gp.msg})
 	}
 	s.gitHandle(gtx)
+	// Ctrl/Cmd+Enter in the message box commits.
+	for {
+		ev, ok := gtx.Event(
+			key.Filter{Focus: &gp.msg, Name: key.NameReturn, Required: key.ModShortcut},
+			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut})
+		if !ok {
+			break
+		}
+		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && gp.state == gpsOK {
+			s.gitCommit()
+		}
+	}
 	gp.zones = gp.zones[:0]
 
 	headH := rowH + gtx.Dp(2)
@@ -314,7 +347,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	// The header: tabs at the left, operations at the right.
 	x := pad
 	if ok {
-		names := []string{s.tr.T("git_tab_changes"), s.tr.T("git_tab_branches"), s.tr.T("git_tab_history")}
+		names := []string{s.tr.T("git_tab_changes"), s.tr.T("git_tab_branches"), s.tr.T("git_tab_history"), s.tr.T("git_tab_tags"), s.tr.T("git_tab_stash")}
 		if gp.st != nil && gp.st.Total() > 0 {
 			names[0] = s.tr.TF("git_tab_changes_n", map[string]any{"N": gp.st.Total()})
 		}
@@ -387,6 +420,10 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			s.gitLayoutChanges(gtx, top, size.X, text, button, zone)
 		case gitTabBranches:
 			s.gitLayoutBranches(gtx, top, size.X, text, button, zone)
+		case gitTabTags:
+			s.gitLayoutTags(gtx, top, size.X, text, button, zone)
+		case gitTabStash:
+			s.gitLayoutStash(gtx, top, size.X, text, button, zone)
 		default:
 			s.gitLayoutHistory(gtx, top, size.X, text, button, zone)
 		}
@@ -626,6 +663,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	has := gp.bsel < len(gp.branches)
 	x = button(x, by, s.tr.T("git_btn_switch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, func() { s.gitActivate() })
 	x = button(x, by, s.tr.T("git_btn_new_branch"), true, s.gitNewBranch)
+	x = button(x, by, s.tr.T("git_btn_merge"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitMergeSelected)
 	button(x, by, s.tr.T("git_btn_delete_branch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Remote, func() {
 		if gp.bsel < len(gp.branches) {
 			s.gitDeleteBranch(gp.branches[gp.bsel])
@@ -694,4 +732,68 @@ func itoa(n int) string {
 		d[i] = '-'
 	}
 	return string(d[i:])
+}
+
+// gitLayoutTags draws the tags.
+func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.ttop = min(max(gp.ttop, 0), max(len(gp.tags)-vis, 0))
+	if len(gp.tags) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_tags"), colDim)
+	}
+	for i := 0; i < vis && gp.ttop+i < len(gp.tags); i++ {
+		idx := gp.ttop + i
+		tg := gp.tags[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.tsel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.tsel = idx })
+		kind := s.tr.T("git_tag_light")
+		if tg.Annotated {
+			kind = s.tr.T("git_tag_annotated_short")
+		}
+		text(pad, y, w/4, tg.Name, colText)
+		text(pad+w/4, y, gtx.Dp(90), kind, colDim)
+		text(pad+w/4+gtx.Dp(96), y, gtx.Dp(70), tg.Hash, colLabel)
+		text(pad+w/4+gtx.Dp(172), y, w-w/4-gtx.Dp(180)-pad, tg.Subject, colText)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	x := button(pad, by, s.tr.T("git_btn_new_tag"), true, s.gitNewTag)
+	x = button(x, by, s.tr.T("git_btn_delete_branch"), len(gp.tags) > 0, s.gitDeleteTag)
+	button(x, by, s.tr.T("git_btn_push_tags"), true, s.gitPushTags)
+}
+
+// gitLayoutStash draws the stash.
+func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.stop = min(max(gp.stop, 0), max(len(gp.stashes)-vis, 0))
+	if len(gp.stashes) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_stashes"), colDim)
+	}
+	for i := 0; i < vis && gp.stop+i < len(gp.stashes); i++ {
+		idx := gp.stop + i
+		st := gp.stashes[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.ssel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.ssel = idx })
+		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", colLabel)
+		text(pad+gtx.Dp(86), y, w-gtx.Dp(94)-pad, st.Message, colText)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	has := len(gp.stashes) > 0
+	x := button(pad, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
+	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
+	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
+	button(x, by, s.tr.T("git_btn_delete_branch"), has, func() { s.gitStashOp("drop") })
 }

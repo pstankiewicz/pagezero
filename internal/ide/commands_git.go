@@ -21,6 +21,20 @@ const (
 	CmdGitBranches  Command = "git.branches"
 	CmdGitNewBranch Command = "git.newBranch"
 	CmdGitHistory   Command = "git.history"
+	// CmdGitMerge merges the branch selected in the panel into the current
+	// one. CmdGitTags and CmdGitStashes show those tabs, CmdGitNewTag and
+	// CmdGitStash ask for what they need, CmdGitPushTags sends all tags.
+	CmdGitMerge    Command = "git.merge"
+	CmdGitTags     Command = "git.tags"
+	CmdGitNewTag   Command = "git.newTag"
+	CmdGitPushTags Command = "git.pushTags"
+	CmdGitStash    Command = "git.stash"
+	CmdGitStashes  Command = "git.stashes"
+	// The hunk commands work on a tab that shows the diff of a file: the
+	// hunk at the caret, or the changed lines of the selection.
+	CmdGitStageHunk   Command = "git.stageHunk"
+	CmdGitUnstageHunk Command = "git.unstageHunk"
+	CmdGitDiscardHunk Command = "git.discardHunk"
 	// CmdGitInit makes a repository of the project folder, CmdGitClone
 	// copies a repository by its address and opens it as a project.
 	CmdGitInit Command = "git.init"
@@ -35,7 +49,9 @@ const (
 var GitCommands = []Command{
 	CmdGitToggle, CmdGitRefresh, CmdGitCommit, CmdGitStageAll, CmdGitUnstageAll,
 	CmdGitFetch, CmdGitPull, CmdGitPush,
-	CmdGitBranches, CmdGitNewBranch, CmdGitHistory,
+	CmdGitBranches, CmdGitNewBranch, CmdGitMerge, CmdGitHistory,
+	CmdGitTags, CmdGitNewTag, CmdGitPushTags, CmdGitStash, CmdGitStashes,
+	CmdGitStageHunk, CmdGitUnstageHunk, CmdGitDiscardHunk,
 	CmdGitContinue, CmdGitAbort, CmdGitInit, CmdGitClone,
 }
 
