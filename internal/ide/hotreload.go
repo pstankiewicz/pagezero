@@ -319,6 +319,8 @@ func (c *Controller) upload(ctx context.Context, l *live, chunks []ReloadChunk) 
 	if err != nil {
 		return err
 	}
+	// A command stops the CPU in the monitor; Resume lets it go on.
+	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	banks, err := cl.BanksAvailable(ctx)
 	if err != nil {
 		return err
@@ -350,6 +352,7 @@ func (c *Controller) jump(ctx context.Context, l *live, addr uint16) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	return setPC(ctx, cl, addr)
 }
 

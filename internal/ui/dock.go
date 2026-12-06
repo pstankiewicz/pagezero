@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"strings"
 	"sync"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -84,7 +85,12 @@ type debugUI struct {
 	memMoved bool
 	ioOpen   map[uint16]bool // expanded I/O registers
 
-	prompt   prompt
+	prompt prompt
+	// The live preview: reads per second (0: off), when the last read was
+	// asked for, and whether the last snapshot is a live one.
+	liveHz   int
+	liveAt   time.Time
+	liveSnap bool
 	note     string // the last problem with what the user typed
 	rowH, cw int
 	metric   unit.Metric
@@ -342,6 +348,10 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	py := dims.Y - d.rowH
 	pp.fill(image.Rect(0, py, dims.X, dims.Y), colBar)
 	s.layoutPrompt(pp, gtx, py, dims.X)
+	if s.liveOn() {
+		// The next live read: no frames are asked for otherwise.
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(d.liveHz))})
+	}
 	return layout.Dimensions{Size: dims}
 }
 

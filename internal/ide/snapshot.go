@@ -99,6 +99,7 @@ func dump(ctx context.Context, l *live, path string) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	return cl.Dump(ctx, path, false, true)
 }
 
@@ -115,5 +116,6 @@ func undump(ctx context.Context, l *live, path string) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	return cl.Undump(ctx, path)
 }

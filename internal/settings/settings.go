@@ -129,6 +129,31 @@ type Debug struct {
 	// MeasureCalls is how many calls "measure function" runs: 0 for one, at
 	// most [MaxMeasureCalls].
 	MeasureCalls int `toml:"measure_calls"`
+	// LivePreview shows the memory and the screen tabs of the debug dock
+	// while the program runs (every read stops the emulator for about a
+	// frame, see the manual). Off by default. LivePreviewHz is the number of
+	// reads per second: 0 for the default ([DefaultLiveHz]), at most
+	// [MaxLiveHz].
+	LivePreview   bool `toml:"live_preview"`
+	LivePreviewHz int  `toml:"live_preview_hz"`
+}
+
+// Limits of Debug.LivePreviewHz.
+const (
+	DefaultLiveHz = 5
+	MaxLiveHz     = 25
+)
+
+// LiveHz returns the number of live preview reads per second, 0 when the
+// preview is off.
+func (d Debug) LiveHz() int {
+	if !d.LivePreview {
+		return 0
+	}
+	if d.LivePreviewHz <= 0 {
+		return DefaultLiveHz
+	}
+	return min(d.LivePreviewHz, MaxLiveHz)
 }
 
 // MaxMeasureCalls is the most calls one measurement takes.
@@ -349,6 +374,9 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Debug.MeasureCalls; n < 0 || n > MaxMeasureCalls {
 		return fmt.Errorf("settings: debug.measure_calls %d must be between 0 and %d", n, MaxMeasureCalls)
+	}
+	if n := s.Debug.LivePreviewHz; n < 0 || n > MaxLiveHz {
+		return fmt.Errorf("settings: debug.live_preview_hz %d must be between 0 and %d", n, MaxLiveHz)
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)

@@ -45,6 +45,10 @@ type Request struct {
 	// SIDChips: the addresses of the SID chips to read for WantSID (see
 	// sidregs.go); none means the one at $D400.
 	SIDChips []uint16
+	// Live asks for the memory and screen parts of a running program (the
+	// live preview): every read stops the program for a moment, so the UI
+	// asks only at the rate of the user's setting.
+	Live bool
 }
 
 // StackRow is one frame of the call stack, named.
@@ -105,8 +109,11 @@ type CVarRow struct {
 // Snapshot is what the panels show for one stop. A part is nil when it was
 // not asked for; Errs holds what failed, by part.
 type Snapshot struct {
-	Gen    uint64
-	Stop   *debugger.Stop
+	Gen  uint64
+	Stop *debugger.Stop
+	// Live is set on a snapshot read while the program ran (only Mem and
+	// Screen are filled).
+	Live   bool
 	Regs   debugger.Registers
 	Change debugger.RegChanged
 	Stack  []StackRow
@@ -149,6 +156,11 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	defer cancel()
 	st := d.Status()
 	snap := Snapshot{Gen: st.Gen, Stop: st.Stop}
+	if req.Live && st.Active && st.State == debugger.Running && !st.Measure.Running {
+		snap.Live = true
+		d.fetchLive(ctx, req, &snap)
+		return snap
+	}
 	if !st.Stopped() {
 		return snap
 	}
@@ -169,15 +181,7 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	if req.Want&WantHistory != 0 {
 		d.fetchHistory(ctx, &snap, req.HistoryLen)
 	}
-	if req.Want&WantMemory != 0 && req.MemLen > 0 {
-		n := min(req.MemLen, 0x10000-int(req.MemAddr))
-		mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, req.MemAddr, n)
-		if err != nil {
-			snap.fail(WantMemory, err)
-		} else {
-			snap.Mem = MemSnap{Addr: req.MemAddr, Data: mv.Data, Changed: mv.Changed}
-		}
-	}
+	d.fetchMemory(ctx, req, &snap)
 	if req.Want&WantIO != 0 {
 		d.fetchIO(ctx, &snap)
 	}
@@ -191,6 +195,27 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 		d.fetchVars(ctx, &snap)
 	}
 	return snap
+}
+
+func (d *Debug) fetchMemory(ctx context.Context, req Request, snap *Snapshot) {
+	if req.Want&WantMemory == 0 || req.MemLen <= 0 {
+		return
+	}
+	n := min(req.MemLen, 0x10000-int(req.MemAddr))
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, req.MemAddr, n)
+	if err != nil {
+		snap.fail(WantMemory, err)
+		return
+	}
+	snap.Mem = MemSnap{Addr: req.MemAddr, Data: mv.Data, Changed: mv.Changed}
+}
+
+// fetchLive reads the parts that make sense while the program runs.
+func (d *Debug) fetchLive(ctx context.Context, req Request, snap *Snapshot) {
+	d.fetchMemory(ctx, req, snap)
+	if req.Want&WantScreen != 0 {
+		d.fetchScreen(ctx, snap)
+	}
 }
 
 func (d *Debug) fetchStack(ctx context.Context, snap *Snapshot) {

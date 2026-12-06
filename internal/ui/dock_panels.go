@@ -116,7 +116,7 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutSnapshots(pp, r)
 		return
 	}
-	if !s.dbgStatus.Stopped() {
+	if !s.dbgStatus.Stopped() && !(d.have && d.liveSnap && s.liveTab()) {
 		pp.text(0, 0, r.Dx(), s.tr.T("dbg_running"), colDim)
 		return
 	}
