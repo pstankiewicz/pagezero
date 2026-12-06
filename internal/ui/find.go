@@ -130,8 +130,14 @@ func (s *state) openFind(replace, files bool) {
 		if seed != "" {
 			b.find.SetText(seed)
 		}
-		lo, _ := ed.Selection()
+		lo, hi := ed.Selection()
 		b.origin = lo
+		if lo == hi {
+			// Seeded from the word: start at the word, so it is found itself.
+			if ws, _, ok := ed.WordAt(lo); ok {
+				b.origin = ws
+			}
+		}
 	}
 	n := utf8.RuneCountInString(b.find.Text())
 	b.find.SetCaret(0, n)

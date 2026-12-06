@@ -80,6 +80,11 @@ func TestTemplateEscapes(t *testing.T) {
 	if got := string(rs[0].Text); got != "bxa\n\t\\ $ $" {
 		t.Fatalf("got %q", got)
 	}
+	// $1x is group 1 and an x, as in other editors.
+	tpl, _ = m.Template(`$1x$2y`)
+	if rs, _ = tpl.ReplaceAll([]byte("ab")); string(rs[0].Text) != "axby" {
+		t.Fatalf("$1x: got %q", rs[0].Text)
+	}
 	// Plain mode keeps the replacement literal.
 	p := compile(t, "ab", Options{})
 	ptpl, _ := p.Template(`$1\n`)

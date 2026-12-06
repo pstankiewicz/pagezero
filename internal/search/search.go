@@ -334,12 +334,26 @@ func (m *Matcher) Template(text string) (*Template, error) {
 // unescape turns \n, \t and \\ into the characters and \$ into $$, so that
 // what remains is a template for Regexp.Expand.
 func unescape(s string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		c := s[i]
+		if c == '$' && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9' {
+			// $1x is group 1 followed by x (Regexp would read a group named 1x).
+			j := i + 1
+			for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+				j++
+			}
+			b.WriteString("${" + s[i+1:j] + "}")
+			i = j - 1
+			continue
+		}
+		if c == '$' && i+1 < len(s) && (s[i+1] == '$' || s[i+1] == '{') {
+			// $$ and ${...} are Regexp's own: copy them whole.
+			b.WriteByte(c)
+			b.WriteByte(s[i+1])
+			i++
+			continue
+		}
 		if c != '\\' || i+1 == len(s) {
 			b.WriteByte(c)
 			continue
