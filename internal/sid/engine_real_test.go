@@ -53,12 +53,22 @@ func TestEngineWithReSIDfp(t *testing.T) {
 	if hashOf(a) != hashOf(b) {
 		t.Error("two runs of the same tune differ")
 	}
+	// The RMS of the second half without its mean: the click of the volume
+	// write in init decays slowly through the external filter, from the
+	// level the chip settled at after its reset (chipSettle), and leaves a
+	// small offset.
 	rms := func(s []int16) float64 {
-		var sum float64
-		for _, v := range s[4800:] {
-			sum += float64(v) * float64(v)
+		s = s[len(s)/2:]
+		var mean float64
+		for _, v := range s {
+			mean += float64(v)
 		}
-		return math.Sqrt(sum / float64(len(s)-4800))
+		mean /= float64(len(s))
+		var sum float64
+		for _, v := range s {
+			sum += (float64(v) - mean) * (float64(v) - mean)
+		}
+		return math.Sqrt(sum / float64(len(s)))
 	}
 	m := renderTune(t, toneTune(), Config{}, 50, true)
 	if rms(a) < 1000 || rms(m) > rms(a)/10 {

@@ -1,6 +1,7 @@
 package sid
 
 import (
+	"os"
 	"testing"
 	"time"
 )
@@ -56,6 +57,7 @@ func psidProbeBuild(t *testing.T, build func(t *testing.T, ntsc bool, roms *ROMs
 		}
 		t.Run(name, func(t *testing.T) {
 			initCode, play := build(t, ntsc, roms)
+			psidSettle(t, ntsc)
 			e, eng, runErr := engineTraceErr(t, psidProbeImage(initCode, play, ntsc), 1, frames, roms)
 			if runErr != nil {
 				t.Fatal(runErr)
@@ -66,6 +68,11 @@ func psidProbeBuild(t *testing.T, build func(t *testing.T, ntsc bool, roms *ROMs
 			_, start, got, jam := viceTracePSIDSynced(t, exe, e, len(eng), 90*time.Second, true)
 			if jam >= 0 {
 				t.Fatalf("VICE jammed at %d", jam)
+			}
+			if os.Getenv("PZ_PROBE_LIST") != "" {
+				for i := range min(len(eng), len(got)) {
+					t.Logf("%4d engine %v VICE %v", i, eng[i], got[i])
+				}
 			}
 			if d := diffTraces(eng, got); d != "" {
 				t.Fatal(d)

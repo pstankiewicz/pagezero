@@ -69,7 +69,9 @@ type Chip interface {
 	// SetSampling sets the CPU clock in Hz, the method and the output rate
 	// in Hz. It must be called before the first Clock.
 	SetSampling(clockHz float64, method Resample, rateHz float64) error
-	// Reset puts the chip in its power-on state (the voice mutes stay).
+	// Reset resets the chip (the voice mutes stay) and runs it chipSettle
+	// cycles with the output dropped, so that it is as on a C64 that has been
+	// on for a while (the envelope counters have run down to 0).
 	Reset()
 	// Write writes register reg (0..31) at the current time.
 	Write(reg uint8, v uint8)
@@ -110,3 +112,15 @@ type ChipFactory func(Model) (Chip, error)
 // longer run is the caller's job to split; the limit keeps the sample buffer
 // the wrapper reserves small.
 const MaxClockCycles = 1 << 22
+
+// chipSettle is how long a chip runs after Reset with its output dropped.
+// The envelope counters come up at $AA (reSIDfp, and reSID in VICE) and a
+// reset keeps them; in the release of the reset they run down to 0 in at most
+// 756 steps of 9 cycles (with the exponential divider), after up to 32768
+// cycles of the rate counter's first wrap. On a C64 that has been on for a
+// while they are 0: VICE's ENV3 reads 0 at the start of a tune, where a fresh
+// chip read $AA and counted up from there after a gate (TestVICEOSC3).
+// The settle also sets the phase of the rate counters at the start, which
+// is random on a C64; the VICE comparisons set it to VICE's cycles since
+// its reset (psidSettle), so that ENV3 steps at the same cycles.
+var chipSettle = 0x10000

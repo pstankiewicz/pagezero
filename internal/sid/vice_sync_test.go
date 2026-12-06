@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/m6502"
+	"pagezero/internal/machine"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -70,9 +71,15 @@ func launchBox(t *testing.T, exe string, ntsc bool, extra ...string) *viceBox {
 }
 
 // sidModelArgs gives VICE (reSID, its only engine) the model of the engine's
-// first chip.
-func sidModelArgs(e *Engine) []string {
-	return []string{"-sidmodel", strconv.Itoa(int(e.models[0]))}
+// first chip. With PZ_TRACE_REALCHIP (OSC3 and ENV3 compared) VICE runs
+// without warp and with the dump sound device (into a file of the test's
+// own): in warp, or with the dummy device, its chip stands still.
+func sidModelArgs(t *testing.T, e *Engine) []string {
+	a := []string{"-sidmodel", strconv.Itoa(int(e.models[0]))}
+	if os.Getenv("PZ_TRACE_REALCHIP") != "" {
+		a = append(a, "+warp", "-sounddev", "dump", "-soundarg", filepath.Join(t.TempDir(), "sid.dump"))
+	}
+	return a
 }
 
 // drain drops the events that are there.
@@ -353,7 +360,7 @@ func (b *viceBox) startLike(e *Engine, sp startPoint) {
 func viceTraceSynced(t *testing.T, exe string, e *Engine, max int, timeout time.Duration, cycles bool) (*viceBox, uint64, []traceWrite, int) {
 	t.Helper()
 	sp := engineStart(t, e)
-	b := launchBox(t, exe, e.timing.Name == "NTSC", sidModelArgs(e)...)
+	b := launchBox(t, exe, e.timing.Name == "NTSC", sidModelArgs(t, e)...)
 	b.reset()
 	b.runTo(sp.prevPC, sp.prevCycle, e.m.frameCyc, e.m.cyclesLine)
 	b.drain()
@@ -741,6 +748,26 @@ func TestSkipAgreesWithStepping(t *testing.T) {
 // than the engine's (TestVICEPSIDSyncedStart).
 const psidStartLag = 1
 
+// psidSettleLag is how many cycles past its frame VICE's chip has run since
+// its reset at the start of a synced PSID start (the machine's reset clears
+// the clock and resets the chip): with chipSettle at frame+psidSettleLag the
+// rate counters of the engine's chip have the phase of VICE's (ENV3 in
+// TestVICEOSC3 agrees with 1 or 2 (mod 9, the rate counter's period after
+// the reset), PAL and NTSC; with 0 PAL fails, with 3 both).
+const psidSettleLag = 1
+
+// psidSettle sets chipSettle for a synced PSID start (viceTracePSIDSynced)
+// until the test ends.
+func psidSettle(t *testing.T, ntsc bool) {
+	tm := machine.C64.PAL
+	if ntsc {
+		tm = machine.C64.NTSC
+	}
+	old := chipSettle
+	chipSettle = tm.CyclesPerFrame() + psidSettleLag
+	t.Cleanup(func() { chipSettle = old })
+}
+
 func viceTracePSIDSynced(t *testing.T, exe string, e *Engine, max int, timeout time.Duration, cycles bool) (*viceBox, uint64, []traceWrite, int) {
 	t.Helper()
 	factory, _ := fakeFactory()
@@ -767,7 +794,7 @@ func viceTracePSIDSynced(t *testing.T, exe string, e *Engine, max int, timeout t
 	if err := os.WriteFile(bpath, m.ram[0xA000:0xC000], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b := launchBox(t, exe, e.timing.Name == "NTSC", append(sidModelArgs(e), "-kernal", kpath, "-basic", bpath)...)
+	b := launchBox(t, exe, e.timing.Name == "NTSC", append(sidModelArgs(t, e), "-kernal", kpath, "-basic", bpath)...)
 	b.reset()
 	const ram, io = 1, 3
 	at := b.clock()

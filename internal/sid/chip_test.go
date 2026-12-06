@@ -124,10 +124,12 @@ func TestChipIsDeterministic(t *testing.T) {
 // new value was produced on macOS arm64 only. It changed again when the
 // raster interrupt of line 0 moved a cycle later and the driver's idle loop
 // polled the I flag as a running loop does (macOS arm64 only), and when the
-// play routine came to be called through the KERNAL's vector at $0314.
+// play routine came to be called through the KERNAL's vector at $0314. The
+// engine, MUS and stereo hashes changed when the chips started to settle after
+// a reset (chipSettle: the envelopes at 0, not $AA).
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "737743da1e619f754b8658e5b88b31e7f25047f5b3c4f29495035d36bed1d8ae"
+	goldenEngineHash = "8db78f1e564d73139635873425812d5cb9df67ec5c1e592dd2ec3c14042a6527"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {

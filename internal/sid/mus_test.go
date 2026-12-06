@@ -639,4 +639,4 @@ func TestMUSWithReSIDfp(t *testing.T) {
 	checkGolden(t, "MUS tune, 6581 sinc, 100 frames", hashOf(a), goldenMUSHash)
 }
 
-const goldenMUSHash = "41807bdba28ad4a4d94b44986c11d2ba3f9ff07fd9f4141cc4799441c4cd700b"
+const goldenMUSHash = "eddf94b233583c1ad343019c0c1527ac2314f6ae483c741c276f8ccc073ddf98"
