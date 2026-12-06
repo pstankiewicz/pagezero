@@ -37,6 +37,9 @@ func trustWindow(t *testing.T, project map[string]string) (*harness, string) {
 	}
 	h := &harness{t: t, size: image.Pt(1100, 640)}
 	h.s = newState(Options{Tr: tr, Path: root, Deps: &deps, Config: cfg}, func() {})
+	// The git worker reads the settings file on its own goroutine; these
+	// tests count the reads, so it must not run.
+	h.s.gitMarks = false
 	h.frame()
 	h.frame()
 	return h, cfg.SettingsPath()

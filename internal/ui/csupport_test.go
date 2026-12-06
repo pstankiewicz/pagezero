@@ -66,9 +66,8 @@ func noClangdIn(t *testing.T, text string, set settings.Settings, trusted bool) 
 	}
 	h.frame()
 	h.frame()
-	if !strings.HasSuffix(h.s.doc.Path, "main.c") {
-		t.Fatalf("shown %q", h.s.doc.Path)
-	}
+	// The project loads in the background; wait for it.
+	h.waitFor("main.c shown", func() bool { return strings.HasSuffix(h.s.doc.Path, "main.c") })
 	h.s.cSettings()
 	// The real headers may be being read; let that end before the test index replaces them.
 	h.waitFor("the header read", func() bool { return !h.s.cs.loading })

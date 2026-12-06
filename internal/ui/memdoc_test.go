@@ -38,9 +38,8 @@ func memProject(t *testing.T, lang string, files map[string]string, main string)
 	h.s = newState(Options{Tr: tr, Path: root}, func() {})
 	h.frame()
 	h.frame()
-	if !strings.HasSuffix(h.s.doc.Path, main) {
-		t.Fatalf("shown %q, want %s", h.s.doc.Path, main)
-	}
+	// The project loads in the background; wait for it.
+	h.waitFor(main+" shown", func() bool { return strings.HasSuffix(h.s.doc.Path, main) })
 	return h
 }
 
