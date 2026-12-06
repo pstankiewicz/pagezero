@@ -550,3 +550,37 @@ the check on a copy of the collection (both skip without the variable).
   the model took the CIA 2 NMI at instruction granularity and lost it when
   `BIT $DD0D` read the ICR before the lazy CIA sync had raised the line (see
   "CIA interrupt timing" below). Fixed; it plays now.
+- Every tune, default song, 3 s of tune time (`PZ_HVSC_REAL=<C64Music>
+  PZ_HVSC_ALL=1 go test -run TestRealHVSCAll -timeout 0 ./internal/sid`; 7 workers
+  on 8 cores, about 4 hours; `PZ_HVSC_LIST` plays a list of paths, `PZ_HVSC_REPORT`
+  writes the findings, `PZ_HVSC_ROMS=1` gives every tune the ROM images). First
+  run, 61157 tunes: no error, no panic, no frame limit, 60987 played to the end;
+  170 jams, 167 with an unstable undocumented opcode, 655 with a constant level
+  after the first second. Two engine causes were found in the findings and fixed:
+  - the serial data register of the CIA read 0 (see "CIA serial data register"):
+    "Artillery (credits)", "The Tuneful Eight (tune 4)" and others played nothing;
+  - the fake KERNAL had nothing at `$EA7B`, where the tail of the real IRQ routine
+    is: more than 150 RSID tunes (one player, `$9FD0` init, `$CBxx` handler) leave
+    their IRQ handler with `JMP $EA7B`; the zeros there were BRKs that climbed the
+    stack until the CPU jammed on `$01xx`. The stub has the three bytes of the scan
+    (NOPs), the read of the ICR and the exit.
+  The 866 tunes that had any finding were played again with both fixes (the others
+  cannot be touched by them): 16 jams, 363 constant level, 42 unstable opcodes.
+  - 16 jams are not explained yet: Street_Gang, Fanta_in_Space, Power_at_Sea,
+    Boys_without_Dicks_Unite, Clawfinger, Night_Falls_over_Amygdala, Turska,
+    Im_Telling_Ya, Still_Floateeng, Boing_Boom_Tschak, Channels,
+    Concert_Logo_Commofalco, Dedication, Synthmeld, Flat_Beat_25_Years_Flat_Eric
+    and HBFS (the first of them jams at `$3E3A`, `$1209`, `$A115`, `$EA3C` or in
+    the stack, zero page or system area). Fanta_in_Space and Turska fetch an
+    opcode from `$EA81` with the KERNAL banked out.
+  - 363 have a constant level after the first second: 103 write no voice or
+    filter register (volume only, or nothing), 85 write only the 24 registers of
+    their setup, 175 keep writing voices with the level still constant (a pause, a
+    silent subtune, or a volume at 0). They are not looked at one by one.
+  - 42 execute an unstable undocumented opcode (`$AB` LXA in 32, `$9F` SHA in 5,
+    `$9E` SHX in 4, `$8B` XAA in 1), whose result on a real chip depends on analog
+    state; the model's choice of the "magic" constant is not compared with VICE.
+  - "Happy Birthday (BASIC)" is silent for the first 55 s on purpose: the BASIC
+    program copies the character set with a FOR loop (about 17000 cycles per round,
+    2048 rounds) and shows "HANG ON WHILE I SET UP", then plays for 25.2 s; the
+    HVSC length of the tune is 0:25.

@@ -234,6 +234,12 @@ func playOneOfAll(p, rel string, roms *ROMs, seconds float64, add func(class, re
 		add("error", rel, "start: "+err.Error())
 		return
 	}
+	// Count what the tune writes to the chips: a silent tune that never
+	// writes a voice register is a different case from one that does.
+	var writes, voiceWrites atomic.Int64
+	for _, d := range e.m.sids {
+		d.chip = &countChip{Chip: d.chip, writes: &writes, voice: &voiceWrites}
+	}
 	var seenUnstable [256]int
 	var usedUndoc bool
 	emptyROM := uint16(0)
@@ -306,6 +312,21 @@ func playOneOfAll(p, rel string, roms *ROMs, seconds float64, add func(class, re
 		add("unstable", rel, strings.Join(un, " "))
 	}
 	if hi-lo < 200 {
-		add("silent", rel, fmt.Sprintf("level range %d", hi-lo))
+		add("silent", rel, fmt.Sprintf("level range %d; %d register writes, %d to voices and filter", hi-lo, writes.Load(), voiceWrites.Load()))
 	}
+}
+
+// countChip counts the register writes a tune makes ($D400-$D417 are the
+// voices and the filter, $D418 the volume).
+type countChip struct {
+	Chip
+	writes, voice *atomic.Int64
+}
+
+func (c *countChip) Write(reg, v uint8) {
+	c.writes.Add(1)
+	if reg < 0x18 {
+		c.voice.Add(1)
+	}
+	c.Chip.Write(reg, v)
 }
