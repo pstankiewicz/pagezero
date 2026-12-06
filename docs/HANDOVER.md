@@ -6,7 +6,10 @@ file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 
 ## Where the code is
 
-The newest work is on the local branch **`f4-integration2`**: `f4-integration`
+The newest work is on the local branch **`f4-integration3`**:
+`f4-integration2` plus `f4-memdoc-fix` (memory-cell documentation, `addrref`,
+the editor context menu, F1 and the help panel, stable UI tests; merged with
+`--no-ff`). **`f4-integration2`** is `f4-integration`
 plus `f4-sid-engine2`, `f4-profiler`, `f4-c-real` and `f4-music`, merged with
 `--no-ff`, and the profiler link for tunes (see `docs/music.md`). Before it,
 **`f4-integration`** was `f3-gate` plus the finished F4 branches
@@ -16,7 +19,7 @@ the F3 gate (`f3-wave3`, `f3-parity2`, `f3-cc65-msg`, `f3-trust`, `f3-cview`).
 `f3-integration` has everything up to wave 1 and the owner pushed
 `origin/f3-integration`. Branches `f3-parity` and `f3-zpasm-mem` are work in
 progress or merged leftovers. `f4-sid-ui` is still being worked on and is not
-in `f4-integration2`.
+in `f4-integration3`.
 
 Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
 are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
@@ -55,6 +58,8 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | **`f4-integration`** | `f3-gate` + the seven F4 branches above |
 | `f4-sid-engine2`, `f4-profiler`, `f4-c-real`, `f4-music` | merged into `f4-integration2` |
 | **`f4-integration2`** | `f4-integration` + the four branches above + the tunes-to-profiler link |
+| `f4-memdoc`, `f4-memdoc-fix` | documentation of every memory cell, context menu, F1, help panel; merged into `f4-integration3` |
+| **`f4-integration3`** | `f4-integration2` + `f4-memdoc-fix` |
 | `f4-sid-ui` | F4 work in progress (player panel, HVSC browser, SID keyboard); not merged |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
@@ -120,7 +125,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     (`view.gitMarkers`, `[editor] git_markers`, on by default) and View >
     Compare with HEAD (`git.compare`): a read-only HEAD view in a split to
     the right with the changed lines marked. Gaps: no scroll sync between the
-    two views, no editor context menu to hold the command (there is none), a
+    two views, the command is in the editor context menu, a
     file that is not in HEAD gets no markers (not "all added").
   - the visual memory map (`internal/memmap`, View > Toggle Memory Map):
     done, with ROM and VIC overlays, zoom, click and drag. Known gap: sources
@@ -240,12 +245,13 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     `TextMonitor.Sync`); `TestRealProfileTune` (profile then timeline in one session) covers it.
   - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
   - In progress, not merged here: `f4-sid-ui` (player panel, HVSC browser,
-    SID keyboard).
-  - Not started: the per-voice oscilloscope view, and the
-    memory-cell documentation of the spec (built-in documentation of all
-    65536 addresses with the `$01` configurations and register bits, in an
-    editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
-    reference to an address; the editor has no context menu yet).
+    SID keyboard). Not started: the per-voice oscilloscope view.
+  - Memory-cell documentation (`f4-memdoc-fix`, merged into `f4-integration3`):
+    `internal/memdoc` (C64 data in EN and PL), the resolver `internal/addrref`,
+    the editor context menu (right click, Shift+F10), F1, hover and the help
+    panel (a dock below the memory map and the music panel). See
+    `docs/memdoc.md`. Symbols from music exports and C code resolve through
+    the same path (tests in `internal/ui`).
 
 ## Release and packaging
 

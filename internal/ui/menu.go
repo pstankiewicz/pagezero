@@ -131,7 +131,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.groupCount() >= 4
 	case ide.CmdTabNext, ide.CmdTabPrev:
 		return len(s.fgroup().tabs) > 1
-	case ide.CmdGoLine, ide.CmdGoDefinition, ide.CmdGoReferences:
+	case ide.CmdGoLine, ide.CmdGoDefinition, ide.CmdGoReferences, ide.CmdHelpSymbol, ide.CmdEditContextMenu:
 		return code
 	case ide.CmdNextProblem, ide.CmdPrevProblem:
 		return s.probs.Len() > 0
@@ -181,7 +181,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem, cmds(ide.CmdFileExit))
 		}},
 		{s.tr.T("menu_edit"), func() []menuItem {
-			return cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste)
+			return join(cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste), sepItem,
+				cmds(ide.CmdEditContextMenu))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {
 			return join(cmds(ide.CmdEditSelectAll), sepItem,
@@ -189,7 +190,7 @@ func (s *state) initMenu() {
 					ide.CmdEditAddCaretBelow, ide.CmdEditCollapseCarets))
 		}},
 		{s.tr.T("menu_view"), func() []menuItem {
-			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap), sepItem,
+			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers), sepItem,
 				cmds(ide.CmdGitCompare), sepItem,
@@ -220,7 +221,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdMusicAdd, ide.CmdMusicInclude, ide.CmdMusicPlayer, ide.CmdMusicReloc), sepItem,
 				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
-		{s.tr.T("menu_help"), func() []menuItem { return cmds(ide.CmdHelpKeymap, ide.CmdHelpAbout) }},
+		{s.tr.T("menu_help"), func() []menuItem { return cmds(ide.CmdHelpSymbol, ide.CmdHelpKeymap, ide.CmdHelpAbout) }},
 	}
 	m.titles = make([]string, len(m.tops))
 	for i, t := range m.tops {
@@ -651,7 +652,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 		}
 		ty := y + s.vcenter(gtx, menuTextSp, rowH)
 		if it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks ||
-			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX {
+			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX || it.cmd == ide.CmdToggleHelp && s.help.visible {
 			// A check box, drawn: the embedded fonts have no check mark glyph.
 			sz := gtx.Dp(6)
 			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, y+(rowH+sz)/2), c)

@@ -1,0 +1,543 @@
+# Commodore 64: the zero page, $0000-$00FF, as RAM.
+# Kinds: ptr (16-bit pointer, low byte first), var (variable or flag), vec
+# (vector), buf (buffer or table), free, unused.
+
+@ ram 0000 D6510 var
+en Data direction register of the 6510's built-in I/O port: a 1 bit makes that line of the port at $01 an output, a 0 an input. The power-on value is $2F.
+pl Rejestr kierunku wbudowanego portu we/wy procesora 6510: bit 1 ustawia odpowiednią linię portu z adresu $01 jako wyjście, bit 0 jako wejście. Wartość po włączeniu to $2F.
+
+@ ram 0001 R6510 var
+en The 6510's I/O port. Bits 0-2 (LORAM, HIRAM, CHAREN) choose what the CPU sees at $A000, $D000 and $E000; bits 3-5 drive the cassette lines. The power-on value is $37. Every bit only counts while its line is an output in $00.
+pl Port we/wy procesora 6510. Bity 0-2 (LORAM, HIRAM, CHAREN) wybierają to, co CPU widzi pod $A000, $D000 i $E000; bity 3-5 sterują liniami magnetofonu. Wartość po włączeniu to $37. Bit działa tylko wtedy, gdy jego linia jest wyjściem w $00.
+
+@ ram 0002 - unused
+en Not used by BASIC or the KERNAL. Programs may use it freely.
+pl Nieużywany przez BASIC ani KERNAL. Programy mogą go swobodnie używać.
+
+@ ram 0003-0004 ADRAY1 vec
+en Vector to the routine that converts a floating point number to an integer; the default is $B1AA. USR-style calls use it internally.
+pl Wektor do procedury zamieniającej liczbę zmiennoprzecinkową na całkowitą; domyślnie $B1AA. Używany wewnętrznie przez BASIC.
+
+@ ram 0005-0006 ADRAY2 vec
+en Vector to the routine that converts an integer to a floating point number; the default is $B391.
+pl Wektor do procedury zamieniającej liczbę całkowitą na zmiennoprzecinkową; domyślnie $B391.
+
+@ ram 0007 CHARAC var INTEGR
+en BASIC: the search character while a text is scanned (a quote or a colon); also a temporary for integer work.
+pl BASIC: znak szukany podczas skanowania tekstu (cudzysłów lub dwukropek); także bufor tymczasowy w obliczeniach całkowitych.
+
+@ ram 0008 ENDCHR var
+en BASIC: the second search character of a text scan (often a quote or a colon).
+pl BASIC: drugi znak szukany podczas skanowania tekstu (zwykle cudzysłów lub dwukropek).
+
+@ ram 0009 TRMPOS var
+en BASIC: the screen column after the last TAB or SPC, used by the print routines.
+pl BASIC: kolumna ekranu po ostatnim TAB lub SPC, używana przez procedury wypisywania.
+
+@ ram 000A VERCK var
+en Flag for LOAD and VERIFY: 0 means LOAD, 1 means VERIFY. BASIC sets it before calling the KERNAL.
+pl Znacznik dla LOAD i VERIFY: 0 oznacza LOAD, 1 oznacza VERIFY. BASIC ustawia go przed wywołaniem KERNAL-a.
+
+@ ram 000B COUNT var
+en BASIC: an index into the input buffer while a line is crunched into tokens, and the number of subscripts of an array.
+pl BASIC: indeks w buforze wejściowym podczas zamiany wiersza na tokeny oraz liczba indeksów tablicy.
+
+@ ram 000C DIMFLG var
+en BASIC: flag for DIM and for array look-up, used while variables are found or created.
+pl BASIC: znacznik dla DIM i wyszukiwania tablic, używany przy znajdowaniu i tworzeniu zmiennych.
+
+@ ram 000D VALTYP var
+en BASIC: type of the last value evaluated: $00 numeric, $FF string.
+pl BASIC: typ ostatnio obliczonej wartości: $00 liczba, $FF łańcuch.
+
+@ ram 000E INTFLG var
+en BASIC: numeric type of the last value: $80 integer, $00 floating point.
+pl BASIC: typ liczbowy ostatniej wartości: $80 całkowita, $00 zmiennoprzecinkowa.
+
+@ ram 000F GARBFL var
+en BASIC: shared flag. LIST uses it for quote mode, the DATA scanner and the garbage collector for their own state.
+pl BASIC: wspólny znacznik. LIST używa go dla trybu cudzysłowu, skaner DATA i odśmiecanie łańcuchów dla własnego stanu.
+
+@ ram 0010 SUBFLG var
+en BASIC: flag that tells a subscripted variable (or the FN function name) from a plain one.
+pl BASIC: znacznik odróżniający zmienną z indeksem (lub nazwę funkcji FN) od zwykłej zmiennej.
+
+@ ram 0011 INPFLG var
+en BASIC: what the current input statement is: $00 INPUT, $40 GET, $98 READ.
+pl BASIC: rodzaj bieżącej instrukcji wejścia: $00 INPUT, $40 GET, $98 READ.
+
+@ ram 0012 TANSGN var
+en BASIC: sign of the result of TAN, and the comparison flag of the relational operators.
+pl BASIC: znak wyniku TAN oraz znacznik porównania operatorów relacji.
+
+@ ram 0013 CHANNL var
+en The current I/O channel number used by INPUT and PRINT#: 0 is the keyboard and screen. A non-zero value also suppresses the "?" prompt of INPUT.
+pl Numer bieżącego kanału we/wy używany przez INPUT i PRINT#: 0 to klawiatura i ekran. Wartość niezerowa wyłącza też znak zachęty "?" w INPUT.
+
+@ ram 0014-0015 LINNUM ptr
+en Integer work value of BASIC: a line number being read, or the 16-bit address argument of POKE, PEEK, WAIT and SYS. Low byte first.
+pl Całkowita wartość robocza BASIC-a: odczytywany numer wiersza lub 16-bitowy argument adresowy POKE, PEEK, WAIT i SYS. Najpierw młodszy bajt.
+
+@ ram 0016 TEMPPT var
+en BASIC: index of the next free slot of the temporary string descriptor stack ($19-$21).
+pl BASIC: indeks następnego wolnego miejsca stosu tymczasowych deskryptorów łańcuchów ($19-$21).
+
+@ ram 0017-0018 LASTPT ptr
+en BASIC: pointer to the last used temporary string descriptor.
+pl BASIC: wskaźnik ostatnio użytego tymczasowego deskryptora łańcucha.
+
+@ ram 0019-0021 TEMPST buf
+en BASIC: stack of three temporary string descriptors, 3 bytes each (length, address low, address high).
+pl BASIC: stos trzech tymczasowych deskryptorów łańcuchów po 3 bajty (długość, adres młodszy, adres starszy).
+
+@ ram 0022-0023 INDEX ptr INDEX1
+en BASIC: a general scratch pointer used by the string, array and memory move routines.
+pl BASIC: ogólny wskaźnik roboczy używany przez procedury łańcuchów, tablic i przesuwania pamięci.
+
+@ ram 0024-0025 INDEX2 ptr
+en BASIC: a second general scratch pointer, used with INDEX by the memory move routines.
+pl BASIC: drugi ogólny wskaźnik roboczy, używany razem z INDEX przez procedury przesuwania pamięci.
+
+@ ram 0026-002A RESHO var
+en BASIC: five-byte work area that holds the result of floating point multiplication and division.
+pl BASIC: pięciobajtowy obszar roboczy z wynikiem mnożenia i dzielenia zmiennoprzecinkowego.
+
+@ ram 002B-002C TXTTAB ptr
+en Pointer to the start of the BASIC program text. Normally $0801. Change it (and put a 0 byte in front) to keep a program somewhere else.
+pl Wskaźnik początku tekstu programu BASIC. Zwykle $0801. Zmiana (i zero bajtu przed programem) pozwala trzymać program gdzie indziej.
+
+@ ram 002D-002E VARTAB ptr
+en Pointer to the start of the simple variables, which is the end of the BASIC program plus two zero bytes.
+pl Wskaźnik początku zmiennych prostych, czyli końca programu BASIC powiększonego o dwa zerowe bajty.
+
+@ ram 002F-0030 ARYTAB ptr
+en Pointer to the start of the BASIC arrays, which is the end of the simple variables.
+pl Wskaźnik początku tablic BASIC, czyli końca zmiennych prostych.
+
+@ ram 0031-0032 STREND ptr
+en Pointer to the end of the BASIC arrays plus one: the start of free memory.
+pl Wskaźnik końca tablic BASIC plus jeden: początku wolnej pamięci.
+
+@ ram 0033-0034 FRETOP ptr
+en Pointer to the bottom of the string storage. Strings grow downwards from MEMSIZ toward this address.
+pl Wskaźnik dna obszaru łańcuchów. Łańcuchy rosną w dół od MEMSIZ w stronę tego adresu.
+
+@ ram 0035-0036 FRESPC ptr
+en BASIC: utility pointer to the string being stored.
+pl BASIC: pomocniczy wskaźnik zapisywanego łańcucha.
+
+@ ram 0037-0038 MEMSIZ ptr
+en Pointer to the top of BASIC memory: the end of the string storage. Normally $A000. Lower it to reserve memory for machine code.
+pl Wskaźnik szczytu pamięci BASIC-a: końca obszaru łańcuchów. Zwykle $A000. Obniżenie go rezerwuje pamięć dla kodu maszynowego.
+
+@ ram 0039-003A CURLIN ptr
+en The number of the BASIC line being run. A high byte of $FF means direct mode.
+pl Numer wykonywanego wiersza BASIC. Starszy bajt $FF oznacza tryb bezpośredni.
+
+@ ram 003B-003C OLDLIN ptr
+en The line number where the program stopped (STOP, END, break), for CONT.
+pl Numer wiersza, w którym program się zatrzymał (STOP, END, przerwanie), dla CONT.
+
+@ ram 003D-003E OLDTXT ptr
+en Pointer to the statement CONT continues with.
+pl Wskaźnik instrukcji, od której CONT wznawia program.
+
+@ ram 003F-0040 DATLIN ptr
+en The line number of the DATA statement READ is working on, used in error messages.
+pl Numer wiersza z instrukcją DATA, którą czyta READ; używany w komunikatach o błędach.
+
+@ ram 0041-0042 DATPTR ptr
+en Pointer to the DATA item READ takes next.
+pl Wskaźnik następnego elementu DATA odczytywanego przez READ.
+
+@ ram 0043-0044 INPPTR ptr
+en Pointer to where INPUT, GET or READ takes its text from.
+pl Wskaźnik miejsca, z którego INPUT, GET lub READ biorą tekst.
+
+@ ram 0045-0046 VARNAM ptr
+en The two characters of the name of the variable being looked up, with the type flags in bit 7.
+pl Dwa znaki nazwy wyszukiwanej zmiennej wraz ze znacznikami typu w bicie 7.
+
+@ ram 0047-0048 VARPNT ptr
+en Pointer to the value of the variable that was just found.
+pl Wskaźnik wartości właśnie znalezionej zmiennej.
+
+@ ram 0049-004A FORPNT ptr
+en Pointer to the FOR loop variable, and a scratch pointer of other statements.
+pl Wskaźnik zmiennej pętli FOR oraz wskaźnik roboczy innych instrukcji.
+
+@ ram 004B-004C OPPTR ptr VARTXT
+en BASIC: pointer used while operators are evaluated, and a temporary for text positions.
+pl BASIC: wskaźnik używany przy obliczaniu operatorów oraz tymczasowy zapis pozycji w tekście.
+
+@ ram 004D OPMASK var
+en BASIC: mask of the relational operators found (bit 0 greater, bit 1 equal, bit 2 less).
+pl BASIC: maska znalezionych operatorów relacji (bit 0 większy, bit 1 równy, bit 2 mniejszy).
+
+@ ram 004E-004F DEFPNT ptr TEMPF3
+en BASIC: pointer to the FN function being defined or called. The bytes $4E-$52 also serve as the floating point work area TEMPF3.
+pl BASIC: wskaźnik definiowanej lub wywoływanej funkcji FN. Bajty $4E-$52 służą też jako obszar roboczy TEMPF3 liczb zmiennoprzecinkowych.
+
+@ ram 0050-0051 DSCPNT ptr
+en BASIC: pointer to a string descriptor.
+pl BASIC: wskaźnik deskryptora łańcucha.
+
+@ ram 0052 - var
+en BASIC: the fifth byte of the work area $4E-$52 (TEMPF3), also used as a work byte by the string routines.
+pl BASIC: piąty bajt obszaru roboczego $4E-$52 (TEMPF3), używany także jako bajt roboczy przez procedury łańcuchowe.
+
+@ ram 0053 FOUR6 var
+en BASIC: work byte of the string garbage collector.
+pl BASIC: bajt roboczy odśmiecacza łańcuchów.
+
+@ ram 0054-0056 JMPER vec
+en BASIC: a JMP instruction ($4C and an address) that is built here to call the routine of a function.
+pl BASIC: rozkaz JMP ($4C i adres) budowany tutaj, aby wywołać procedurę funkcji.
+
+@ ram 0057-005B TEMPF1 var NUMWRK
+en BASIC: floating point work area 1 (5 bytes).
+pl BASIC: obszar roboczy 1 liczb zmiennoprzecinkowych (5 bajtów).
+
+@ ram 005C-0060 TEMPF2 var
+en BASIC: floating point work area 2 (5 bytes).
+pl BASIC: obszar roboczy 2 liczb zmiennoprzecinkowych (5 bajtów).
+
+@ ram 0061 FACEXP var FAC1
+en Floating point accumulator 1 (FAC1): the exponent, biased by $80. Zero means the value 0.
+pl Akumulator zmiennoprzecinkowy 1 (FAC1): wykładnik z przesunięciem $80. Zero oznacza wartość 0.
+
+@ ram 0062-0065 FACHO var
+en FAC1: the four mantissa bytes, most significant first. Bit 7 of the first byte is always 1 while the sign is kept apart.
+pl FAC1: cztery bajty mantysy, najstarszy pierwszy. Bit 7 pierwszego bajtu jest zawsze 1, bo znak jest przechowywany osobno.
+
+@ ram 0066 FACSGN var
+en FAC1: the sign, $00 positive or $FF negative.
+pl FAC1: znak, $00 dodatnia lub $FF ujemna.
+
+@ ram 0067 SGNFLG var
+en BASIC: counter of the series evaluation (SIN, COS, ATN, LOG, EXP), and the sign of the result of some functions.
+pl BASIC: licznik obliczania szeregów (SIN, COS, ATN, LOG, EXP) i znak wyniku niektórych funkcji.
+
+@ ram 0068 BITS var
+en BASIC: the overflow byte of the floating point shifts.
+pl BASIC: bajt przepełnienia przy przesunięciach zmiennoprzecinkowych.
+
+@ ram 0069 ARGEXP var FAC2 ARG
+en Floating point accumulator 2 (FAC2, ARG): the exponent.
+pl Akumulator zmiennoprzecinkowy 2 (FAC2, ARG): wykładnik.
+
+@ ram 006A-006D ARGHO var
+en FAC2: the four mantissa bytes, most significant first.
+pl FAC2: cztery bajty mantysy, najstarszy pierwszy.
+
+@ ram 006E ARGSGN var
+en FAC2: the sign, $00 positive or $FF negative.
+pl FAC2: znak, $00 dodatnia lub $FF ujemna.
+
+@ ram 006F ARISGN var
+en BASIC: result of comparing the signs of FAC1 and FAC2.
+pl BASIC: wynik porównania znaków FAC1 i FAC2.
+
+@ ram 0070 FACOV var
+en FAC1: an extra low-order byte that holds the rounding of the last operation.
+pl FAC1: dodatkowy najmłodszy bajt z zaokrągleniem ostatniej operacji.
+
+@ ram 0071-0072 FBUFPT ptr
+en BASIC: pointer into the buffer that holds a number being turned into text, or text into a number.
+pl BASIC: wskaźnik w buforze, w którym liczba jest zamieniana na tekst lub tekst na liczbę.
+
+@ ram 0073-0078 CHRGET code
+en The CHRGET routine, copied here from ROM at power-on so that it can keep the text pointer in its own operand. It steps TXTPTR forward and returns the next character in A, skipping spaces. Entry CHRGOT at $0079 re-reads the current character.
+pl Procedura CHRGET skopiowana z ROM przy włączeniu, aby mogła trzymać wskaźnik tekstu we własnym operandzie. Przesuwa TXTPTR i zwraca następny znak w A, pomijając spacje. Wejście CHRGOT pod $0079 czyta ponownie bieżący znak.
+
+@ ram 0079 CHRGOT code
+en Entry of CHRGET that re-reads the character TXTPTR points to, without moving on. Flags: C is set for a non-digit, Z for a colon or the end of a line.
+pl Wejście CHRGET, które ponownie czyta znak wskazany przez TXTPTR, bez przesuwania. Znaczniki: C ustawione dla nie-cyfry, Z dla dwukropka lub końca wiersza.
+
+@ ram 007A-007B TXTPTR ptr
+en Pointer to the BASIC text being read. It is the operand of an instruction inside CHRGET, so a machine code routine called by SYS can read the rest of the line through it.
+pl Wskaźnik czytanego tekstu BASIC. Jest operandem rozkazu wewnątrz CHRGET, więc procedura w kodzie maszynowym wywołana przez SYS może przez niego czytać resztę wiersza.
+
+@ ram 007C-008A - code
+en The rest of the CHRGET routine: tests for a digit and returns.
+pl Reszta procedury CHRGET: sprawdza, czy znak jest cyfrą, i wraca.
+
+@ ram 008B-008F RNDX var
+en The current random number of RND, as a floating point number. Store a value here to change the seed.
+pl Bieżąca liczba losowa RND jako liczba zmiennoprzecinkowa. Zapis tutaj zmienia ziarno.
+
+@ ram 0090 STATUS var
+en The KERNAL I/O status word (BASIC's ST). Bit 7 device not present or end of tape, bit 6 end of file, bit 4 verify or checksum error, bit 3 long block, bit 2 short block, bit 1 timeout on read, bit 0 timeout on write.
+pl Słowo stanu we/wy KERNAL-a (ST w BASIC-u). Bit 7 brak urządzenia lub koniec taśmy, bit 6 koniec pliku, bit 4 błąd weryfikacji lub sumy, bit 3 za długi blok, bit 2 za krótki blok, bit 1 przekroczenie czasu przy odczycie, bit 0 przy zapisie.
+
+@ ram 0091 STKEY var
+en The STOP key flag: $7F while the STOP key is pressed, $FF otherwise. The KERNAL tests it in STOP at $FFE1.
+pl Znacznik klawisza STOP: $7F przy wciśniętym STOP, w przeciwnym razie $FF. KERNAL sprawdza go w procedurze STOP pod $FFE1.
+
+@ ram 0092 SVXT var
+en KERNAL: tape timing constant.
+pl KERNAL: stała czasowa magnetofonu.
+
+@ ram 0093 VERCKK var
+en KERNAL: the LOAD or VERIFY flag the LOAD routine works with (0 load, 1 verify).
+pl KERNAL: znacznik LOAD lub VERIFY, z którym pracuje procedura LOAD (0 wczytanie, 1 weryfikacja).
+
+@ ram 0094 C3PO var
+en KERNAL: flag that a byte is waiting in BSOUR to be sent on the serial bus.
+pl KERNAL: znacznik, że w BSOUR czeka bajt do wysłania magistralą szeregową.
+
+@ ram 0095 BSOUR var
+en KERNAL: the byte buffered for the serial bus (the next one to send).
+pl KERNAL: bajt buforowany dla magistrali szeregowej (następny do wysłania).
+
+@ ram 0096 SYNO var
+en KERNAL: the EOT flag of the tape, and the bit counter of the serial bus.
+pl KERNAL: znacznik EOT magnetofonu oraz licznik bitów magistrali szeregowej.
+
+@ ram 0097 XSAV var TEMPX
+en KERNAL: a temporary to save the X register.
+pl KERNAL: miejsce tymczasowe na zapis rejestru X.
+
+@ ram 0098 LDTND var
+en KERNAL: the number of open files (0-10). It is the index of the next free slot of the file tables at $0259, $0263 and $026D.
+pl KERNAL: liczba otwartych plików (0-10). To indeks następnego wolnego miejsca w tablicach plików pod $0259, $0263 i $026D.
+
+@ ram 0099 DFLTN var
+en KERNAL: the current input device number. 0 is the keyboard, 3 the screen, 8 the first disk drive.
+pl KERNAL: numer bieżącego urządzenia wejściowego. 0 to klawiatura, 3 ekran, 8 pierwsza stacja dysków.
+
+@ ram 009A DFLTO var
+en KERNAL: the current output device number. 3 is the screen (the default), 0 the keyboard, 8 the first disk drive.
+pl KERNAL: numer bieżącego urządzenia wyjściowego. 3 to ekran (domyślnie), 0 klawiatura, 8 pierwsza stacja dysków.
+
+@ ram 009B PRTY var
+en KERNAL: parity of the tape byte being written or read.
+pl KERNAL: parzystość zapisywanego lub odczytywanego bajtu taśmy.
+
+@ ram 009C DPSW var
+en KERNAL: flag that a tape byte has been received.
+pl KERNAL: znacznik odebrania bajtu z taśmy.
+
+@ ram 009D MSGFLG var NSGFLG
+en KERNAL: message mode. Bit 7 set shows control messages (SEARCHING, LOADING), bit 6 set shows error messages. Direct mode sets $C0, a running program $00.
+pl KERNAL: tryb komunikatów. Bit 7 włącza komunikaty sterujące (SEARCHING, LOADING), bit 6 komunikaty o błędach. Tryb bezpośredni ustawia $C0, działający program $00.
+
+@ ram 009E PTR1 var
+en KERNAL: index of the tape error log, first pass.
+pl KERNAL: indeks rejestru błędów taśmy, pierwszy przebieg.
+
+@ ram 009F PTR2 var
+en KERNAL: index of the tape error log, second pass.
+pl KERNAL: indeks rejestru błędów taśmy, drugi przebieg.
+
+@ ram 00A0-00A2 TIME var
+en The jiffy clock (BASIC's TI), a 24-bit counter of 1/60 s ticks, most significant byte first. The IRQ routine adds one every frame. It wraps at 24 hours; the value is only right while the KERNAL IRQ runs.
+pl Zegar jiffy (TI w BASIC-u), 24-bitowy licznik tyknięć 1/60 s, najstarszy bajt pierwszy. Procedura IRQ dodaje jeden co ramkę. Zawija się po 24 godzinach; wartość jest poprawna tylko gdy działa IRQ KERNAL-a.
+
+@ ram 00A3 TSFCNT var
+en KERNAL: bit count of the byte on the serial bus, and the end-of-byte flag of the tape.
+pl KERNAL: licznik bitów bajtu na magistrali szeregowej oraz znacznik końca bajtu taśmy.
+
+@ ram 00A4 TBTCNT var
+en KERNAL: the countdown of the serial bus, and the bit counter of the tape.
+pl KERNAL: odliczanie magistrali szeregowej i licznik bitów taśmy.
+
+@ ram 00A5 CNTDN var
+en KERNAL: the countdown of the tape sync, and of the serial bus.
+pl KERNAL: odliczanie synchronizacji taśmy i magistrali szeregowej.
+
+@ ram 00A6 BUFPNT var
+en KERNAL: the index into the tape buffer.
+pl KERNAL: indeks w buforze taśmy.
+
+@ ram 00A7 INBIT var
+en KERNAL: RS-232 receiver: the bit being received. The tape routines share it.
+pl KERNAL: odbiornik RS-232: odbierany bit. Współdzielony z procedurami taśmy.
+
+@ ram 00A8 BITC1 var
+en KERNAL: RS-232 receiver: the count of bits received. The tape routines share it.
+pl KERNAL: odbiornik RS-232: liczba odebranych bitów. Współdzielony z procedurami taśmy.
+
+@ ram 00A9 RINONE var
+en KERNAL: RS-232 receiver: flag for the start bit check.
+pl KERNAL: odbiornik RS-232: znacznik sprawdzania bitu startu.
+
+@ ram 00AA RIDATA var
+en KERNAL: RS-232 receiver: the byte being assembled.
+pl KERNAL: odbiornik RS-232: składany bajt.
+
+@ ram 00AB RIPRTY var
+en KERNAL: RS-232 receiver: running parity of the byte.
+pl KERNAL: odbiornik RS-232: bieżąca parzystość bajtu.
+
+@ ram 00AC-00AD SAL ptr
+en KERNAL: pointer to the start of the data of a LOAD, SAVE or tape operation, and a running pointer used while the tape is read or written. The screen scroll routine borrows it too.
+pl KERNAL: wskaźnik początku danych operacji LOAD, SAVE lub taśmy oraz bieżący wskaźnik przy odczycie i zapisie taśmy. Pożycza go też procedura przewijania ekranu.
+
+@ ram 00AE-00AF EAL ptr
+en KERNAL: pointer to the end address of a LOAD or SAVE. After a LOAD it points just past the last byte loaded.
+pl KERNAL: wskaźnik adresu końca operacji LOAD lub SAVE. Po LOAD wskazuje tuż za ostatnim wczytanym bajtem.
+
+@ ram 00B0-00B1 CMP0 ptr
+en KERNAL: tape timing constants.
+pl KERNAL: stałe czasowe magnetofonu.
+
+@ ram 00B2-00B3 TAPE1 ptr
+en KERNAL: pointer to the start of the tape buffer, normally $033C.
+pl KERNAL: wskaźnik początku bufora taśmy, zwykle $033C.
+
+@ ram 00B4 BITTS var
+en KERNAL: RS-232 transmitter: the bit count. The tape routines share it.
+pl KERNAL: nadajnik RS-232: licznik bitów. Współdzielony z procedurami taśmy.
+
+@ ram 00B5 NXTBIT var
+en KERNAL: RS-232 transmitter: the next bit to send.
+pl KERNAL: nadajnik RS-232: następny bit do wysłania.
+
+@ ram 00B6 RODATA var
+en KERNAL: RS-232 transmitter: the byte being sent.
+pl KERNAL: nadajnik RS-232: wysyłany bajt.
+
+@ ram 00B7 FNLEN var
+en The length of the current file name, set by SETNAM.
+pl Długość bieżącej nazwy pliku, ustawiana przez SETNAM.
+
+@ ram 00B8 LA var
+en The current logical file number, set by SETLFS.
+pl Bieżący numer pliku logicznego, ustawiany przez SETLFS.
+
+@ ram 00B9 SA var
+en The current secondary address (the channel), set by SETLFS.
+pl Bieżący adres wtórny (kanał), ustawiany przez SETLFS.
+
+@ ram 00BA FA var
+en The current device number, set by SETLFS: 1 tape, 8-11 disk drives. Its value after a boot is the device the program was loaded from.
+pl Bieżący numer urządzenia, ustawiany przez SETLFS: 1 magnetofon, 8-11 stacje dysków. Po starcie z dysku zawiera urządzenie, z którego załadowano program.
+
+@ ram 00BB-00BC FNADR ptr
+en Pointer to the current file name, set by SETNAM.
+pl Wskaźnik bieżącej nazwy pliku, ustawiany przez SETNAM.
+
+@ ram 00BD ROPRTY var
+en KERNAL: RS-232 output parity, and the byte of the tape being written or read.
+pl KERNAL: parzystość wyjścia RS-232 oraz bajt zapisywany lub odczytywany z taśmy.
+
+@ ram 00BE FSBLK var
+en KERNAL: the count of tape blocks still to read or write.
+pl KERNAL: liczba bloków taśmy pozostałych do odczytu lub zapisu.
+
+@ ram 00BF MYCH var
+en KERNAL: the word being assembled while the tape is read.
+pl KERNAL: słowo składane podczas odczytu taśmy.
+
+@ ram 00C0 CAS1 var
+en KERNAL: the tape motor interlock. Non-zero means the motor is held on.
+pl KERNAL: blokada silnika magnetofonu. Wartość niezerowa oznacza, że silnik jest podtrzymywany.
+
+@ ram 00C1-00C2 STAL ptr
+en KERNAL: pointer to the start address of the data of a LOAD, SAVE or tape header, and a general work pointer.
+pl KERNAL: wskaźnik adresu początku danych operacji LOAD, SAVE lub nagłówka taśmy oraz ogólny wskaźnik roboczy.
+
+@ ram 00C3-00C4 MEMUSS ptr
+en KERNAL: the load address of a tape file or the program being loaded, used when the secondary address asks for the file's own address.
+pl KERNAL: adres ładowania pliku taśmy lub ładowanego programu, używany gdy adres wtórny żąda adresu zapisanego w pliku.
+
+@ ram 00C5 LSTX var
+en The matrix code of the key that was down at the last keyboard scan. $40 means none.
+pl Kod macierzowy klawisza wciśniętego przy ostatnim skanowaniu klawiatury. $40 oznacza brak klawisza.
+
+@ ram 00C6 NDX var
+en The number of characters waiting in the keyboard buffer at $0277. Set it to 0 to clear the buffer.
+pl Liczba znaków oczekujących w buforze klawiatury pod $0277. Wpisanie 0 czyści bufor.
+
+@ ram 00C7 RVS var
+en Reverse video flag of the screen editor: non-zero prints the next characters in reverse.
+pl Znacznik negatywu edytora ekranowego: wartość niezerowa wypisuje kolejne znaki w negatywie.
+
+@ ram 00C8 INDX var
+en The column of the end of the logical line, used by INPUT to know where the typed text stops.
+pl Kolumna końca wiersza logicznego, używana przez INPUT do ustalenia, gdzie kończy się wpisany tekst.
+
+@ ram 00C9-00CA LXSP ptr
+en The cursor position (row, then column) when INPUT or GET started reading a line from the screen.
+pl Pozycja kursora (wiersz, potem kolumna) w chwili, gdy INPUT lub GET zaczęły czytać wiersz z ekranu.
+
+@ ram 00CB SFDX var
+en The matrix code of the key now pressed, from the last keyboard scan. $40 means none. This is the value to read for a quick "which key" test.
+pl Kod macierzowy aktualnie wciśniętego klawisza z ostatniego skanowania. $40 oznacza brak klawisza. To wartość do odczytu w szybkim teście, który klawisz jest wciśnięty.
+
+@ ram 00CC BLNSW var
+en Cursor blink switch: 0 lets the cursor blink, non-zero turns blinking off. Write non-zero to stop the cursor in your own program.
+pl Przełącznik migania kursora: 0 pozwala mu migać, wartość niezerowa wyłącza miganie. Wpisz niezerową, aby zatrzymać kursor we własnym programie.
+
+@ ram 00CD BLNCT var
+en Countdown to the next cursor blink phase change (in jiffies).
+pl Odliczanie do następnej zmiany fazy migania kursora (w jiffy).
+
+@ ram 00CE GDBLN var
+en The character code (screen code) under the cursor, saved while the cursor shows.
+pl Kod znaku (kod ekranowy) pod kursorem, zachowany w czasie wyświetlania kursora.
+
+@ ram 00CF BLNON var
+en Cursor phase: non-zero while the cursor is drawn in reverse, 0 while the normal character shows.
+pl Faza kursora: wartość niezerowa, gdy kursor jest narysowany w negatywie, 0 gdy widać zwykły znak.
+
+@ ram 00D0 CRSW var
+en Input source flag: 0 reads from the keyboard, non-zero reads from the screen (INPUT or GET after RETURN).
+pl Znacznik źródła wejścia: 0 czyta z klawiatury, wartość niezerowa z ekranu (INPUT lub GET po RETURN).
+
+@ ram 00D1-00D2 PNT ptr
+en Pointer to the screen RAM address of the start of the line the cursor is on.
+pl Wskaźnik adresu w pamięci ekranu początku wiersza, w którym jest kursor.
+
+@ ram 00D3 PNTR var
+en The cursor column inside the logical line (0-79 for a two-line logical line, otherwise 0-39).
+pl Kolumna kursora w wierszu logicznym (0-79 dla wiersza złożonego z dwóch, w przeciwnym razie 0-39).
+
+@ ram 00D4 QTSW var
+en Quote mode: non-zero while an odd number of quotes has been typed, so that control characters print as symbols.
+pl Tryb cudzysłowu: wartość niezerowa przy nieparzystej liczbie wpisanych cudzysłowów, wtedy znaki sterujące drukują się jako symbole.
+
+@ ram 00D5 LNMX var
+en The maximum length of a logical line: 39 for one screen line, 79 for two.
+pl Maksymalna długość wiersza logicznego: 39 dla jednego wiersza ekranu, 79 dla dwóch.
+
+@ ram 00D6 TBLX var
+en The cursor row, 0-24.
+pl Wiersz kursora, 0-24.
+
+@ ram 00D7 DATA var SCHAR
+en The last character printed, as a screen code, kept for the screen editor.
+pl Ostatnio wypisany znak jako kod ekranowy, zachowany dla edytora ekranowego.
+
+@ ram 00D8 INSRT var
+en The number of inserts still pending (characters typed after INST).
+pl Liczba oczekujących wstawień (znaków wpisanych po INST).
+
+@ ram 00D9-00F2 LDTB1 buf
+en The screen line link table: one byte per screen line, whose bit 7 says whether the line is the start of a logical line and whose low bits hold the high byte of the line's screen address.
+pl Tablica powiązań wierszy ekranu: jeden bajt na wiersz, którego bit 7 mówi, czy wiersz zaczyna wiersz logiczny, a młodsze bity zawierają starszy bajt adresu wiersza na ekranie.
+
+@ ram 00F3-00F4 USER ptr
+en Pointer to the colour RAM address of the start of the line the cursor is on.
+pl Wskaźnik adresu w pamięci kolorów początku wiersza, w którym jest kursor.
+
+@ ram 00F5-00F6 KEYTAB ptr
+en Pointer to the table the keyboard scan uses to turn matrix codes into characters. The KEYLOG vector at $028F sets it according to SHIFT, C= and CTRL.
+pl Wskaźnik tablicy, według której skanowanie klawiatury zamienia kody macierzowe na znaki. Wektor KEYLOG pod $028F ustawia go zależnie od SHIFT, C= i CTRL.
+
+@ ram 00F7-00F8 RIBUF ptr
+en KERNAL: pointer to the RS-232 receive buffer (256 bytes).
+pl KERNAL: wskaźnik bufora odbiorczego RS-232 (256 bajtów).
+
+@ ram 00F9-00FA ROBUF ptr
+en KERNAL: pointer to the RS-232 transmit buffer (256 bytes).
+pl KERNAL: wskaźnik bufora nadawczego RS-232 (256 bajtów).
+
+@ ram 00FB-00FE - free FREKZP
+en Free for programs. BASIC and the KERNAL do not touch these four bytes, so they are the classic place for pointers of machine code routines.
+pl Wolne dla programów. BASIC i KERNAL nie dotykają tych czterech bajtów, więc to klasyczne miejsce na wskaźniki procedur w kodzie maszynowym.
+
+@ ram 00FF BASZPT var ASCWRK
+en BASIC: the first byte of the buffer that holds a number while it is converted to text (it continues at $0100).
+pl BASIC: pierwszy bajt bufora, w którym liczba jest zamieniana na tekst (ciąg dalszy pod $0100).

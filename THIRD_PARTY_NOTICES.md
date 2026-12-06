@@ -247,6 +247,40 @@ The `testdata/oscar64_real` files are the output of oscar64 1.32.273
 (https://github.com/drmortalwombat/oscar64, GPL-3.0) for the same program;
 they hold addresses, names and line numbers, and the program's own code.
 
+## Memory cell documentation (`internal/memdoc`)
+
+The texts in `internal/memdoc/data/c64/` are written for PageZero, in English
+and Polish. No text, table or listing was copied from a book, a ROM
+disassembly or another project. The data records facts about the machine,
+which are not subject to copyright: addresses, the names programmers use for
+them, bit positions, and what the hardware does. The names follow the
+conventions of "Mapping the Commodore 64" (Sheldon Leemon, COMPUTE! Books,
+1984), the Commodore 64 Programmer's Reference Guide (Commodore, 1982), and
+the labels of the widely circulated commented BASIC and KERNAL ROM listings;
+the names of the C64 Studio plugin's `c64map.py` (MIT, see above) were the
+starting point of the zero page list.
+
+The addresses of the ROM routines were checked by disassembling the ROM images
+of a VICE installation on the developer's machine (the 901226-01 BASIC and
+901227-03 KERNAL images), and the register map against VICE's `c64mem.sym`
+label file (GPL). The images and the label file were only read; nothing of
+them is part of this repository.
+
+The routines between the well-known entry points (about 130 in the BASIC ROM
+and 100 in the KERNAL chip) were found by reading the same ROM images with the
+disassembler of `internal/m6502` (`internal/memdoc/romscan_test.go`), and every
+BASIC and KERNAL entry has a description in prose, in English and Polish, that
+was written by hand from that disassembly: what the routine is for, its
+inputs and outputs, its side effects and its notable callers. The commented
+disassemblies that are published were looked at for their licences and not
+used: the `mist64/c64ref` repository is BSD-2-Clause for its own scripts, but
+it collects listings by Commodore, Microsoft, Lee Davison, Bob Sander-Cederlof,
+Marko Makela and others, whose terms differ or are not stated, so none of
+their text was copied. The tests check the structure (every entry starts at an
+instruction, none ends inside one, no routine lacks an entry) when the ROM
+images of a VICE installation are present, and in every run that every entry
+has a text of its own in both languages.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,

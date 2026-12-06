@@ -1,0 +1,43 @@
+# Commodore 64: the character ROM (layer char) and the cartridge areas (layer cart).
+# The character ROM shows to the CPU at $D000-$DFFF when CHAREN is 0 and the I/O area is off;
+# the VIC-II sees it at $1000-$1FFF of banks 0 and 2.
+
+@ char D000-D3FF - chargen
+en Character ROM, character set 1 (upper case and graphics), the 128 normal characters: 8 bytes per character, one byte per pixel row, the top row first, bit 7 the leftmost pixel. The glyph of screen code n starts at $D000 plus 8 n. The CPU sees this ROM only when $01 selects it; the VIC-II reads it by itself in banks 0 and 2.
+pl ROM znaków, zestaw 1 (wielkie litery i grafika), 128 znaków zwykłych: 8 bajtów na znak, jeden bajt na wiersz pikseli, od góry, bit 7 to piksel najbardziej na lewo. Kształt znaku o kodzie ekranowym n zaczyna się pod $D000 plus 8 n. Procesor widzi ten ROM tylko, gdy wybiera go $01; VIC-II czyta go sam w bankach 0 i 2.
+
+@ char D400-D7FF - chargen
+en Character ROM, character set 1, the 128 reversed characters (screen codes 128-255): the same shapes with every pixel inverted. 8 bytes per character.
+pl ROM znaków, zestaw 1, 128 znaków w negatywie (kody ekranowe 128-255): te same kształty z odwróconymi pikselami. 8 bajtów na znak.
+
+@ char D800-DBFF - chargen
+en Character ROM, character set 2 (lower case and upper case), the 128 normal characters: 8 bytes per character. The VIC-II shows this set when $D018 selects the character base $1800.
+pl ROM znaków, zestaw 2 (małe i wielkie litery), 128 znaków zwykłych: 8 bajtów na znak. VIC-II pokazuje ten zestaw, gdy $D018 wybiera bazę znaków $1800.
+
+@ char DC00-DFFF - chargen
+en Character ROM, character set 2, the 128 reversed characters: the same shapes with every pixel inverted. 8 bytes per character.
+pl ROM znaków, zestaw 2, 128 znaków w negatywie: te same kształty z odwróconymi pikselami. 8 bajtów na znak.
+
+@ cart 8000-8001 - cart
+en Cartridge ROML: the cold start vector of an autostart cartridge. At reset the KERNAL jumps through it when the signature CBM80 follows at $8004. Two bytes, low first.
+pl ROML cartridge'a: wektor zimnego startu cartridge'a z autostartem. Przy resecie KERNAL skacze przez niego, gdy pod $8004 jest sygnatura CBM80. Dwa bajty, młodszy pierwszy.
+
+@ cart 8002-8003 - cart
+en Cartridge ROML: the warm start vector of an autostart cartridge, used for the RESTORE NMI. Two bytes, low first.
+pl ROML cartridge'a: wektor gorącego startu cartridge'a z autostartem, używany przez NMI klawisza RESTORE. Dwa bajty, młodszy pierwszy.
+
+@ cart 8004-8008 - cart
+en Cartridge ROML: the autostart signature, the text CBM80 as $C3 $C2 $CD $38 $30. A cartridge that has it at $8004 is started at reset.
+pl ROML cartridge'a: sygnatura autostartu, tekst CBM80 jako $C3 $C2 $CD $38 $30. Cartridge z nią pod $8004 jest uruchamiany przy resecie.
+
+@ cart 8009-9FFF - cart
+en Cartridge ROML: the low 8 KB of a cartridge ROM (the line EXROM low maps it in). For the CPU it replaces the RAM at $8000-$9FFF.
+pl ROML cartridge'a: dolne 8 KB ROM-u cartridge'a (włącza je niski stan linii EXROM). Dla procesora zastępuje RAM pod $8000-$9FFF.
+
+@ cart A000-BFFF - cart
+en Cartridge ROMH in the 16 KB configuration (EXROM and GAME both low): the high 8 KB of a cartridge ROM replaces the BASIC ROM here. A cartridge with 8 KB uses only $8000.
+pl ROMH cartridge'a w konfiguracji 16 KB (EXROM i GAME w stanie niskim): górne 8 KB ROM-u cartridge'a zastępuje tutaj ROM BASIC-a. Cartridge 8 KB używa tylko $8000.
+
+@ cart E000-FFFF - cart
+en Cartridge ROMH in the Ultimax configuration (GAME low, EXROM high): the cartridge ROM replaces the KERNAL here and provides the reset, NMI and IRQ vectors at $FFFA-$FFFF. Most of the RAM is switched off in this mode.
+pl ROMH cartridge'a w konfiguracji Ultimax (GAME w stanie niskim, EXROM wysokim): ROM cartridge'a zastępuje tutaj KERNAL i dostarcza wektory reset, NMI i IRQ pod $FFFA-$FFFF. W tym trybie większość RAM-u jest wyłączona.

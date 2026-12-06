@@ -28,6 +28,7 @@ func newHarnessOpts(t *testing.T, opts Options) *harness {
 	h.s = newState(opts, func() {})
 	h.frame()
 	h.frame()
+	h.waitLoaded()
 	return h
 }
 

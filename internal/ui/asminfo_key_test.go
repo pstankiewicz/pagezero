@@ -44,6 +44,8 @@ func TestAsmInfoKeyPath(t *testing.T) {
 			})
 			h := newHarnessOpts(t, Options{Path: root})
 			h.s.gut.SetDebounce(5 * time.Millisecond)
+			// The project loads in the background; keys need a document.
+			h.waitFor("the file", func() bool { return h.s.doc.Path != "" })
 			h.press(key.NameEnd, key.ModShortcut)
 			var times []float64
 			for i := 0; i < 300; i++ {

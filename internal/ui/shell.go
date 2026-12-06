@@ -96,6 +96,9 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
+	d.On(ide.CmdHelpSymbol, s.helpSymbol)
+	d.On(ide.CmdToggleHelp, s.toggleHelp)
+	d.On(ide.CmdEditContextMenu, s.editorContextMenu)
 	d.On(ide.CmdHelpAbout, s.showAbout)
 	d.On(ide.CmdHelpKeymap, s.openKeymapFile)
 }
@@ -295,6 +298,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.mus.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutMusic(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.help.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutHelp(gtx)
 				below += d.Size.Y
 				return d
 			}))

@@ -65,6 +65,11 @@ type group struct {
 	tabs   []*tab
 	active int
 
+	// Where the body of the group was drawn: the window position of the group
+	// and the height of its tab strip, for menus opened from the editor.
+	orgPx  image.Point
+	bodyDy int
+
 	// For the tab strip.
 	hits     []*hit
 	closeAt  []int // x of the close button of each tab, in strip coordinates

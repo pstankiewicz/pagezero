@@ -176,6 +176,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_closeTab")
 	case ide.CmdHelpAbout:
 		return s.tr.T("cmd_help_about")
+	case ide.CmdHelpSymbol:
+		return s.tr.T("cmd_help_symbol")
+	case ide.CmdToggleHelp:
+		return s.tr.T("cmd_help_toggle")
+	case ide.CmdEditContextMenu:
+		return s.tr.T("cmd_edit_contextMenu")
 	case ide.CmdHelpKeymap:
 		return s.tr.T("cmd_help_keymap")
 	}

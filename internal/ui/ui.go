@@ -25,6 +25,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/addrref"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
@@ -81,6 +82,10 @@ type openDoc struct {
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
 	lpPath string // the path it was made for
+	// The names the document defines, for the memory cell documentation
+	// (see memdoc.go); read again when the text changes.
+	memDoc  *addrref.Doc
+	memLang string
 	// prevOpt is the optimisation level this tab's 6502 panel was given by
 	// the user; empty follows the target (see preview_opt.go).
 	prevOpt string
@@ -138,6 +143,8 @@ type state struct {
 	lastJob jobKind  // the kind of the last build, run or debug asked for
 	mm      memmapUI // the memory map panel
 	mus     musicUI  // the music panel (music.go)
+
+	help helpUI // the help panel
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -528,6 +535,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.status = ""
 	}
 	s.afterPanel(gtx)
+	s.afterHelp(gtx)
 	s.afterPreview()
 	s.musicFrame()
 	s.flushSession()

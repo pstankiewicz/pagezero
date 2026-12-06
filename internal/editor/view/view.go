@@ -7,6 +7,7 @@ package view
 import (
 	"image"
 	"image/color"
+	"runtime"
 	"sort"
 	"unicode/utf8"
 
@@ -96,6 +97,10 @@ func rgb(c uint32) color.NRGBA {
 
 // Editor is the state of one editor view on a buffer.
 type Editor struct {
+	// CtrlClickMenu makes Ctrl+click a right click, as on macOS, where Gio
+	// reports it as a primary press with Ctrl held. On by default there.
+	CtrlClickMenu bool
+
 	Buf      *buffer.Buffer
 	HL       *syntax.Highlighter // nil for plain text
 	Shaper   *text.Shaper
@@ -191,7 +196,8 @@ func New(buf *buffer.Buffer, hl *syntax.Highlighter, shaper *text.Shaper) *Edito
 	e := &Editor{
 		Buf: buf, HL: hl, Shaper: shaper,
 		Style: DefaultStyle, TextSize: 14, TabWidth: 8,
-		carets: []cursor{{pref: -1, prim: true}},
+		carets:        []cursor{{pref: -1, prim: true}},
+		CtrlClickMenu: runtime.GOOS == "darwin",
 	}
 	e.folds.rules = fold.RulesFor("")
 	e.unlisten = buf.AddOnChange(e.onChange)
