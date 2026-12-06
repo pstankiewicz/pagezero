@@ -66,6 +66,17 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
   Ocean).
 
+**Find and replace**
+
+- Find bar in the editor (Mod+F): match case, whole word, regular expression
+  (Go RE2, linear time), in selection, match count ("3 of 17"), highlight of
+  all matches on screen and in the minimap, next and previous (Enter, F3),
+  select all matches as carets, replace and replace all (one undo step) with
+  `$1` groups.
+- Find in files (Mod+Shift+F) with a results list grouped by file, and replace
+  in files with a preview and a confirmation. It stays inside the project
+  folder, skips binary and large files and links, and keeps CRLF.
+
 **Earlier work now in this release**
 
 - Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with

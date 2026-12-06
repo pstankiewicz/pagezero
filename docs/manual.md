@@ -680,6 +680,7 @@ The window is drawn by PageZero, so it looks the same on all three systems.
 - **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
+- **Find and replace** (below).
 - **Tools menu:** graphics editors (section 14).
 - **Git menu and panel:** section 9.1.
 
@@ -750,6 +751,51 @@ fails at once with its own message and the panel adds a hint. To make it work:
 Other limits: file names with a backslash, a control character or `.`/`..`
 elements cannot be staged from the panel (on Windows also a colon); the list
 of changes is cut at 5000 files; a diff is cut at 2 MB.
+
+**Find and replace in the editor.** Mod+F opens the find bar under the editors.
+It starts with the selection (one line) or the word at the caret, selects the
+first match as you type, and shows the match count ("3 of 17", "17+" when there
+are more than 10000). All matches on screen are highlighted, and the minimap
+(if shown) gets a tick for every line with a match.
+
+- **Next, previous:** Enter and Shift+Enter in the bar, F3 and Shift+F3 (also
+  with the bar closed; Cmd+G and Cmd+Shift+G on a Mac). The search wraps round
+  the end of the file and says so.
+- **Options:** `Aa` match case, `W` whole word, `.*` regular expression, and
+  `In selection` (see below). They are also commands (`Find: Match Case` and so
+  on) in the palette.
+- **Regular expressions** are Go's RE2 syntax, which has no backreferences and
+  runs in linear time, so no pattern can hang the editor. `^` and `$` match at
+  every line. In regular expression mode the replacement may use `$1`, `${1}`
+  and `${name}` for groups, `$$` for a dollar sign and `\n`, `\t` and `\\`.
+  In plain mode the replacement is literal. Whole word mode with a regular
+  expression uses RE2's `\b`, which knows ASCII word characters only; with
+  plain text it understands any letters. The pattern is limited to 1000 bytes.
+- **Replace:** Mod+H (Cmd+Alt+F on a Mac) adds the replace row. Enter in the
+  replace field, or `Replace`, replaces the selected match and selects the next
+  one (the first press only selects). `Replace All` replaces every match as one
+  undo step.
+- **In selection:** with several lines selected when you open the bar, the
+  search stays inside that part (the part follows your edits). The `In
+  selection` button turns it on or off.
+- **Carets:** `All` or Alt+Enter in the bar (`Selection > Select All Matches`)
+  puts a caret on every match, so you can type over all of them.
+- Esc closes the bar and removes the highlight.
+
+**Find in files.** Mod+Shift+F (`Edit > Find in Files`) opens the bar in files
+mode: type a pattern, press Enter, and the matches of the project folder are
+listed by file below it. Click a match, or move with Up and Down (press Down in
+the field) and Enter, to open the file at it. The same options apply. The search
+runs in the background and the list is cut at 5000 matches. It skips `.git`
+and other version-control folders, `node_modules`, the build output folder,
+symbolic links (so nothing outside the project is read), binary files, and
+files over 2 MB; it reads CRLF files as lines. With the replace row
+(`Edit > Replace in Files`, Mod+Shift+F then Mod+H, or Mod+Shift+R in the
+JetBrains keymap) each match shows the line as it will be after `->`. `Replace
+All...` asks first. Files open in the editor are changed in the editor (one undo
+step each, not saved); the other files are rewritten on disk with their own
+line endings and cannot be undone. Files that mix line endings, and binary or
+large files, are left alone and counted.
 
 ## 10. The 6502 panel, memory map and gutter
 
@@ -1163,6 +1209,13 @@ Windows treats it as AltGr (Polish letters).
 | Mod+Z, Mod+Shift+Z | Undo, Redo |
 | Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
 | Mod+D, Mod+Shift+L | Add Next Occurrence, Select All Occurrences |
+| Mod+F | Find |
+| Mod+H (Cmd+Alt+F on a Mac) | Replace |
+| Enter, Shift+Enter in the find bar | Next, Previous Match |
+| F3, Shift+F3 (Cmd+G, Cmd+Shift+G on a Mac) | Find Next, Find Previous |
+| Alt+Enter in the find bar | Select All Matches |
+| Mod+Shift+F | Find in Files |
+| Esc | Close the find bar |
 | Ctrl+Alt+Up, Ctrl+Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
@@ -1300,7 +1353,8 @@ These items of the design are not implemented in this version:
 
 - A settings dialog (edit `settings.toml`), and picking the language from the
   settings (use `-lang`).
-- Vim mode; find and replace in the editor; the command-line `:` commands.
+- Vim mode and the command-line `:` commands. Find and replace has no file name
+  filter for find in files and no preserve-case replace.
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.

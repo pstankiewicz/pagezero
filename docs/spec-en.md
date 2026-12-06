@@ -83,7 +83,7 @@ Processes: the IDE (UI + core, work in goroutines), VICE (a separate process), o
 
 A single editor core handles every language; languages add only a lexer, analysis and actions. No limit of 8 highlight slots as in Untitled 3000: decorations are our own and unlimited.
 
-- **Basics**: multiple carets, column selection, unlimited undo with grouping, find/replace with regex (safe engine: Go's `regexp`, RE2, linear), block folding, minimap, 2×2 split view, tabs, session restored after restart.
+- **Basics**: multiple carets, column selection, unlimited undo with grouping, find/replace with regex (safe engine: Go's `regexp`, RE2, linear; also across the project files), block folding, minimap, 2×2 split view, tabs, session restored after restart.
 - **Gutter** with columns: line number, 6502 cycles (`4`, `4+`, `2+`), bytes, address from the listing, breakpoint (dot; diamond when conditional), change marker relative to git.
 - **Inlay hints**: address under a label, size of a data block, colour name at `poke 53280,`, value of a constant, short name of a BASIC variable (`score` → `SC`).
 - **Hover** as in C64 Studio: opcode with all addressing modes and flags, number in hex/dec/bin with the C64 memory map, BASIC keyword with its token, PETSCII control code.
