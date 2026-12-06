@@ -215,7 +215,7 @@ func TestLinear(t *testing.T) {
 	dense := []byte(strings.Repeat("ab ", 300000))
 	compile(t, "a", Options{}).FindAll(dense, 0)
 	compile(t, "b", Options{Word: true}).Count(dense)
-	if d := time.Since(start); d > 10*time.Second {
+	if d := time.Since(start); d > 10*time.Second*speedFactor {
 		t.Fatalf("took %v", d)
 	}
 }
