@@ -1289,14 +1289,14 @@ Your projects are never touched.
 
 These items of the design are not implemented in this version:
 
-- A settings dialog (edit `settings.toml`), and picking the language from the
-  settings (use `-lang`).
+- A settings dialog (edit `settings.toml`; the language is chosen in
+  `View > Language`, see section 20).
 - Vim mode and the command-line `:` commands.
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
-- Disk images: `.d71`, `.d81`, `.t64`, `.tap`, a directory editor and opening a
-  `.d64` as a folder. Only writing `.d64` targets is done.
+- Disk images: writing to a 1581 partition, REL files, and decoding turbo tape
+  formats (they show as unknown blocks); tapes are read only.
 - Saved breakpoints (they are kept only while PageZero runs).
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
   the window.
@@ -1323,7 +1323,9 @@ Honest status of the 1.0 build, taken from `docs/HANDOVER.md` and
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
-- Real keyboard and mouse input in the window was driven by tests, not only by
-  hand.
+- Real keyboard and mouse input in the window was driven only by headless
+  tests that send synthetic events. No one has tried it by hand on a real
+  desktop, so expect input details (shortcuts the system keeps for itself,
+  input methods, touchpad gestures) to differ.
 
 Report problems with the version, the system and the message text.
