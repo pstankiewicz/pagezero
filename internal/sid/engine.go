@@ -185,6 +185,9 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 		mains = 60
 	}
 	e.m = newC64(e.timing.CyclesPerFrame(), e.timing.CyclesPerLine, uint64(e.clockHz), mains)
+	if cfg.ROMs != nil {
+		e.m.setChargen(cfg.ROMs.Chargen)
+	}
 	if t.BASIC || t.Format == FormatRSID && !t.MUS && cfg.ROMs.valid() {
 		copy(e.m.basic[:], cfg.ROMs.Basic)
 		copy(e.m.kernal[:], cfg.ROMs.Kernal)

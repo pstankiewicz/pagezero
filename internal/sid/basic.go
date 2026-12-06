@@ -32,6 +32,20 @@ import (
 type ROMs struct {
 	Basic  []byte // 8192 bytes, $A000
 	Kernal []byte // 8192 bytes, $E000
+	// Chargen is the character ROM (4096 bytes), optional: the VIC fetches
+	// from it, and only the high nibble of colour RAM reads shows that
+	// (colorbus.go).
+	Chargen []byte
+}
+
+// setChargen puts the character ROM image in place (zero when it is not
+// there).
+func (m *c64) setChargen(b []byte) {
+	if len(b) == len(m.chargen) {
+		copy(m.chargen[:], b)
+	} else {
+		m.chargen = [0x1000]byte{}
+	}
 }
 
 // Errors of BASIC tunes.
@@ -55,7 +69,11 @@ func LoadROMs(exe string) (*ROMs, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNoBASICROM, err)
 	}
-	return &ROMs{Basic: b, Kernal: k}, nil
+	r := &ROMs{Basic: b, Kernal: k}
+	if c, err := vicerom.Find(exe, vicerom.Chargen); err == nil {
+		r.Chargen = c
+	}
+	return r, nil
 }
 
 func (r *ROMs) valid() bool {
@@ -213,6 +231,7 @@ func (e *Engine) bootedLowRAM() (*lowRAM, error) {
 	m := newC64(int(e.m.frameCyc), int(e.m.cyclesLine), e.m.cia[0].tod.num, e.m.cia[0].tod.den)
 	copy(m.basic[:], e.cfg.ROMs.Basic)
 	copy(m.kernal[:], e.cfg.ROMs.Kernal)
+	m.setChargen(e.cfg.ROMs.Chargen)
 	m.hasROM = true
 	m.reset()
 	if err := m.bootToReady(nil); err != nil {

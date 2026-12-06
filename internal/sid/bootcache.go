@@ -90,6 +90,7 @@ func (e *Engine) bootKey() bootKey {
 	h := sha256.New()
 	h.Write(e.cfg.ROMs.Basic)
 	h.Write(e.cfg.ROMs.Kernal)
+	h.Write(e.cfg.ROMs.Chargen) // the boot reads the colour RAM (colorbus.go)
 	k := bootKey{pal: e.timing.Name == "PAL"}
 	copy(k.roms[:], h.Sum(nil))
 	for _, d := range e.m.sids {

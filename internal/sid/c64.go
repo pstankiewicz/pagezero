@@ -103,6 +103,10 @@ type c64 struct {
 	// hasROM: the user's BASIC and KERNAL ROM images are in place of the
 	// stub (see basic.go).
 	hasROM bool
+	// chargen is the character ROM as the VIC sees it at $1000-$1FFF of
+	// banks 0 and 2 (the user's image; zero without it). Only the high
+	// nibble of colour RAM reads depends on it (colorbus.go).
+	chargen [0x1000]byte
 
 	// Processor port at $00/$01.
 	ddr, port byte
@@ -361,7 +365,8 @@ func (m *c64) readIO(addr uint16) byte {
 		}
 		return 0xFF
 	case addr < 0xDC00:
-		return m.colorRAM[addr-0xD800] | 0xF0
+		// The high nibble is the VIC's fetch of this cycle (colorbus.go).
+		return m.colorRAM[addr-0xD800] | m.vicPhi1(m.cpu.Cycles)&0xF0
 	case addr < 0xDE00:
 		i := int(addr >> 8 & 1)
 		m.syncCIA()
@@ -452,6 +457,19 @@ func (m *c64) rasterLine(now uint64) int {
 	return int((now - 1) % m.frameCyc / m.cyclesLine)
 }
 
+// rasterReg is the raster line that $D011/$D012 show at a cycle: the line,
+// except in the first cycle of line 0, where the register still holds the
+// last line of the frame (the counter goes to 0 a cycle late; x64sc,
+// TestVICEColorRAM: a wait for bit 7 of $D011 to clear left the loop one
+// round later in VICE than in the model).
+func (m *c64) rasterReg(now uint64) int {
+	l := m.rasterLine(now)
+	if l == 0 && now > 0 && (now-1)%m.cyclesLine == 0 {
+		return int(m.frameCyc/m.cyclesLine) - 1
+	}
+	return l
+}
+
 func (m *c64) rasterCompare() int {
 	return int(m.vic[0x12]) | int(m.vic[0x11]&0x80)<<1
 }
@@ -487,9 +505,9 @@ func (m *c64) syncVIC() {
 func (m *c64) readVIC(reg uint16) byte {
 	switch reg {
 	case 0x11:
-		return m.vic[0x11]&0x7F | byte(m.rasterLine(m.cpu.Cycles)>>1)&0x80
+		return m.vic[0x11]&0x7F | byte(m.rasterReg(m.cpu.Cycles)>>1)&0x80
 	case 0x12:
-		return byte(m.rasterLine(m.cpu.Cycles))
+		return byte(m.rasterReg(m.cpu.Cycles))
 	case 0x19:
 		v := m.vicFlags&0x0F | 0x70
 		if m.vicFlags&m.vic[0x1A]&0x0F != 0 {

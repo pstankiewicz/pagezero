@@ -16,9 +16,10 @@ package sid
 //     cycle 55. A line therefore leaves the CPU 20 of its 63 (PAL) cycles.
 //   - A sprite with DMA on takes two cycles for its data (and a pointer fetch
 //     that costs nothing), with BA low three cycles before. Sprite n's data
-//     is fetched in cycles 58+2n and 59+2n on a PAL line, 60+2n and 61+2n on
-//     an NTSC line; sprites 3 to 7 fall in the first ten cycles of the next
-//     line. Whether a sprite has DMA is decided in cycles 55 and 56 by the
+//     is fetched in cycles 58+2n and 59+2n on a PAL line, 59+2n and 60+2n on
+//     an NTSC line (x64sc, the CPU timing and the sprite pointers that
+//     TestVICEColorRAM sees; it was 60+2n); sprites 3 to 7 (NTSC: 4 to 7)
+//     fall in the first ten cycles of the next line. Whether a sprite has DMA is decided in cycles 55 and 56 by the
 //     enable bit and the Y coordinate, and DMA ends when its data counter
 //     reaches 63 (21 lines, 42 with Y expansion).
 //
@@ -256,7 +257,7 @@ func (m *c64) vicSpriteCheck() {
 func (m *c64) spriteCycle(n int) uint64 {
 	first := uint64(58)
 	if m.cyclesLine > 63 {
-		first = 60
+		first = 59
 	}
 	return first + 2*uint64(n)
 }

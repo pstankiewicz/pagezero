@@ -214,14 +214,14 @@ func TestBadlineFromAYScrollWriteInsideTheLine(t *testing.T) {
 }
 
 // A sprite takes 2 cycles of its own and BA goes low 3 cycles before. Sprite
-// n is read in cycles 58+2n and 59+2n (PAL) or 60+2n and 61+2n (NTSC), the
-// last five in the next line.
+// n is read in cycles 58+2n and 59+2n (PAL) or 59+2n and 60+2n (NTSC, as
+// x64sc: TestVICEColorRAM), the last five (NTSC: four) in the next line.
 func TestSpriteDMAStalls(t *testing.T) {
 	for _, pal := range []bool{true, false} {
 		m, b, tm := vicMachine(pal)
 		first := 58
 		if !pal {
-			first = 60
+			first = 59
 		}
 		m.vic[0x11] = 0x00 // no badlines
 		m.vic[0x15] = 0x01 // sprite 0

@@ -450,6 +450,7 @@ func TestVICEBootAgrees(t *testing.T) {
 		// VICE's monitor shows a counter as it was a cycle before the stop.
 		want := fmt.Sprintf("cycle %d line %d cycle %d A=%02X X=%02X Y=%02X SP=%02X CIA1 A %04X CIA2 A %04X",
 			c, ln, cy, m.cpu.A, m.cpu.X, m.cpu.Y, m.cpu.SP, m.cia[0].old[0].ta, m.cia[1].old[0].ta)
+		low := append([]byte(nil), m.ram[:0x800]...)
 		e.Close()
 
 		b := launchBox(t, exe, ntsc)
@@ -473,6 +474,17 @@ func TestVICEBootAgrees(t *testing.T) {
 		t.Logf("ntsc=%v VICE  %s", ntsc, got)
 		if got != want {
 			t.Errorf("the boots differ")
+		}
+		// The RAM the KERNAL and BASIC use, and the screen: $0287, the colour
+		// under the cursor, comes from a colour RAM read (colorbus.go).
+		vr, err := b.c.MemoryGet(b.ctx, binmon.MemoryRange{Space: binmon.MemMain, Bank: 1, Start: 0, End: 0x7FF})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for a := 2; a < len(low) && a < len(vr); a++ {
+			if low[a] != vr[a] {
+				t.Errorf("ntsc=%v RAM $%04X: model %02X, VICE %02X", ntsc, a, low[a], vr[a])
+			}
 		}
 		b.s.Stop()
 	}
