@@ -151,6 +151,12 @@ two frames first, or a badline stall of 43 cycles shows up in VICE now and
 then) and run them on the model and on VICE; all agree for PAL and NTSC.
 `TestIRQTimingRowsOfVICE` and `TestIRQAfterATakenBranch` keep rows of that as
 plain expectations.
+Two more rules of the ICR, found with the CPU history of VICE (`chis`, the text
+monitor) on Power_at_Sea and Eternal: bit 7 of the ICR (IR) is set when an
+enabled flag is set and stays set until the ICR is read, also when the mask is
+cleared (`TestCIAICRBit7SurvivesMaskClear`), and an IRQ that has been active for
+more than a cycle stays active when the mask is cleared, until the ICR is read
+(`TestCIAIRQStaysAfterMaskClear`; the NMI is an edge, the edge is already there).
 `TestNMIFromCIA2` asserts the exact boundary for every NMI of a 123-cycle
 interrupt train. The distance between two NMIs can be 126 cycles rather than
 123 only because an IRQ routine's instruction in flight (a 4 cycle PLA, for
@@ -257,8 +263,24 @@ an event: the harness looks at the opcode at the PC that VICE stops at).
   with a digi at 8 kHz or more (hundreds of writes per frame) needs a short run
   (`PZ_TRACE_FRAMES=8`), and a tune that writes nothing costs the 10 s wait for
   the first event.
-- BASIC tunes are not supported (the harness starts at the driver, there is no
-  `RUN`); `TestVICEWriteTraceInvented` runs invented PSID and RSID tunes
+- `PZ_TRACE_AUTOSTART=1`: an RSID tune loaded at `$0800` or `$0801` (BASIC tunes,
+  and RSID tunes with a SYS line) is not started through the driver: the program
+  is put in the RAM, BASIC's pointers (`$2D`, `$2F`, `$31`) are set to the end of
+  its text, `RUN` is typed, and the 29 writes of the boot that some tunes show
+  first are dropped (`alignStart`). Where the BASIC link at `$0801` is 0 there is
+  no program and `RUN` does nothing: those tunes go through the driver.
+- `PZ_TRACE_LOOSE=1`: a run of identical writes, or of two alternating writes,
+  counts once after its fourth (`collapseLoops`), for a wait loop that goes round a
+  different number of times because VICE starts the tune at another phase of its
+  timers; the test logs both differences when the loose one remains.
+- `PZ_TRACE_POKE=addr=value,...` (hex) sets bytes of the RAM of VICE before the
+  start (a proof that a difference comes from a byte the tune reads and never
+  wrote). The test logs how many writes it compared: when VICE made fewer writes
+  than the engine only those are compared, and 0 means nothing was.
+- VICE's RAM is not the same on every start (it has single bit flips) and the
+  CIA and jiffy phases at the start are arbitrary, so a tune that reads RAM it never
+  wrote, or waits for a timer in a loop that writes, can differ from run to run.
+- `TestVICEWriteTraceInvented` runs invented PSID and RSID tunes
   (voices, a raster IRQ, a CIA timer IRQ, an NMI digi) as the part that is always
   checked.
 
@@ -421,8 +443,10 @@ run in the release images `pagezero-release-arm64` (native) and
 `pagezero-release-amd64` (emulated) with Go 1.27.4: all four golden hashes
 match the macOS ones, so the cross-architecture stability is as before. Windows
 was not run here. `goldenEngineHash` changed once more with the two cycles of the
-raster interrupt (see VIC-II bus timing) and was made on macOS arm64 only; the
-release images were not run again.
+raster interrupt (see VIC-II bus timing) and once more when the RAM started with the
+power-on pattern of x64sc (the test tune now clears its counter in `init`, which
+moves its play routine); both were made on macOS arm64 only, the release images
+were not run again.
 
 , the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode
@@ -680,13 +704,13 @@ the check on a copy of the collection (both skip without the variable).
     `PZ_TRACE_AUTOSTART=1`); Still_Floateeng agrees for 4689 writes, then one
     value of `$D40F` differs (`$00` and `$FF`) and the rest follows the same
     path. HBFS plays; with `RUN` it agrees for 1827 writes and then differs in one
-    bit of `$D412` (`$10`, VICE `$11`), at an unstable opcode (`$9C` SHY).
+    bit of `$D412` (`$10`, VICE `$11`); it is not the unstable opcode (see the
+    third run below).
   - Street_Gang is a tune bug: VICE jams at `$3E3A` too, after the same 48 writes
     (`knownTuneBugs`).
-  - Power_at_Sea does not jam now, but it is not right: the first 48 writes agree
-    with VICE, then VICE runs the NMI routine of a digi (`$5777`, writes `$D418`
-    with samples) that the model never starts (CIA 2 timer A stopped in the model,
-    running in VICE); not found.
+  - Power_at_Sea did not jam, but it was not right: the first 48 writes agreed
+    with VICE, then VICE ran the NMI routine of a digi (`$5777`, writes `$D418`
+    with samples) that the model did not. Fixed in the third run (below).
   - The cost of the fix: 7 tunes that played before jam now, and VICE jams at
     `$0008` for all seven (the interrupt routine returns by RTI into the zero
     page): Might_tune_1, Evil_Garden_ingame_1-2 and 3-6, Amiga_Works_II parts 1 to
@@ -711,12 +735,8 @@ the check on a copy of the collection (both skip without the variable).
     `JMP $2012` with its NMI in the first stage), Prohibition (14) and Lucifer (7,
     first play call; both PSID: the VICE RAM is not zero). Only the first two
     kinds of finding are silent for sure; the five are not understood.
-  - The x64sc power-on RAM is runs of four `$FF` and four `$00` bytes (`$FF` at
-    `$4000-$4001`, `$00` at `$4002-$4005`, and so on, single bit flips here and
-    there). The model's is zero. Making the model's RAM like VICE's with the real
-    ROMs fixed Song_Writer-Follow_Me but made six RSID tunes jam that VICE
-    cannot be asked about, so it is not in (it was tried and backed out); a
-    tune that reads RAM it never wrote plays differently on a real C64 too.
+  - The RAM of the model was zero at this point; the third run below has the
+    x64sc power-on pattern.
   - 49 execute an unstable undocumented opcode (it was 42; 7 are new), whose
     result on a real chip depends on analog state. They were compared with x64sc,
     see "Unstable opcodes" below.
@@ -724,3 +744,96 @@ the check on a copy of the collection (both skip without the variable).
     program copies the character set with a FOR loop (about 17000 cycles per round,
     2048 rounds) and shows "HANG ON WHILE I SET UP", then plays for 25.2 s; the
     HVSC length of the tune is 0:25.
+- Third run of all 61157 tunes (47 minutes with 6 workers, ROMs for every tune),
+  after the changes below: no error, no panic, 7 jams (Street_Gang, a tune bug,
+  and the 6 listed under "Known issues"), 350 constant level, 50 unstable opcodes
+  (HBFS, Hitech, GBK-Test, Das_Omen, Funny_Fresh, Smooth_Wings, Africa_Corps and the
+  43 of before). What changed:
+  - The RAM starts with the x64sc power-on pattern for every tune, PSID too. A dump
+    of the whole RAM of a booted VICE (`TestZZFullRAM` style: `MemoryGet` of bank
+    1) agrees with it everywhere the KERNAL has not written, except for single bit
+    flips (about one byte in 117, different on every start of VICE, not
+    modelled): runs of four `$FF` and four `$00` bytes, `$FF` at `$4000-$4001`
+    and `$00` at `$4002-$4005`, the whole pattern inverted in the blocks of 16 KB
+    at `$0000` and `$8000`. Without ROMs the stub boot also does what the real
+    KERNAL boot does to the RAM: RAMTAS clears `$02-$FF` and `$0200-$03FF`, and the
+    screen is filled with spaces. Effect on the tunes that read RAM they never
+    wrote: Lucifer now agrees with VICE for 1542 writes (it was write 7);
+    Song_Writer-Follow_Me and Song_Writer-Life get further (write 2075 to 6155, 1853
+    to 4357, see "Known issues"); Prohibition goes from write 7 to 14, and with
+    `PZ_TRACE_POKE=ff=0` (the zero page `$FF` that the booted BASIC leaves at `$20`)
+    it agrees with VICE for 8800 writes, so what is left is a byte of the booted
+    KERNAL's zero page that the stub does not have, not the model. The 7 tunes that
+    jammed at `$0008` (VICE jams there too, `knownTuneBugs`) no longer jam in the
+    model: their RTI goes into RAM that holds the pattern, which runs on as
+    garbage instead of jamming. VICE makes 42 to 104 writes before its jam (it is
+    different on every run, the RAM flips), the model agrees with every one of them
+    (`TestVICEJam`).
+  - Power_at_Sea (found with the CPU history of VICE, `chis` through the text
+    monitor, from the setup of CIA 2): in the NMI routine the tune writes `$7F` to
+    `$DD0D` and reads `$DD0D` back to see whether the interrupt is its own; bit 7
+    of that read (IR) is still set in VICE, the model had cleared it with the mask.
+    IR stays set until the ICR is read. Power_at_Sea agrees with VICE for 7987
+    writes (`TestCIAICRBit7SurvivesMaskClear`).
+  - Eternal (same method): the tune leaves the KERNAL's timer interrupt pending
+    behind SEI, clears the mask, and takes the interrupt at its CLI; VICE keeps the
+    IRQ line active when the mask is cleared more than a cycle after the line went
+    active (until the ICR is read), the model dropped it, so the tune's frame
+    routine never ran and its NMI chain stayed in its first stage
+    (`TestCIAIRQStaysAfterMaskClear`; `TestVICECrossIRQ`, `TestVICECrossNMI` and
+    `TestVICECIAReads` still agree with VICE). Eternal plays now (48377 writes),
+    see "Known issues" for where it differs from VICE.
+  - The VICE harness (`PZ_TRACE_LOOSE=1`: a wait loop that goes round a different
+    number of times counts once; `PZ_TRACE_POKE=addr=value`: bytes of the VICE RAM
+    before the start; the test logs how many writes it compared).
+- VICE comparisons of the third run (`TestVICEJam`, x64sc):
+  - Power_at_Sea 7987 writes, Lucifer 1542, Vicious_SID_part_2 44782: agree.
+  - 12 BASIC constant-level tunes (every 9th of the 105, through `RUN`): 7 agree
+    for every write both make (25 to 89 writes: Arrival_of_the_Queen_of_Sheba,
+    Jingle_Bells, Boccia, Lead_De-tuned, Taking_Steps, Fibich_Poem, Hackers_Rap),
+    5 are not compared (VICE makes no write in the time of the test:
+    El-Shaddai, Teddys_Song, Medley, Ragtime, Trucking_USA).
+  - The RSID tunes with no BASIC stub (Bakakaj, Polly_Rock, My_C64, Storebror) and
+    Das_Omen, Funny_Fresh, Smooth_Wings, Africa_Corps cannot be compared: started
+    like the engine starts them (the driver, `PC` set through the monitor after
+    the KERNAL boot) VICE makes no write, or one, or jams at an address of the
+    tune's own (Polly_Rock `$202C`, My_C64 `$1E3C`, Storebror `$0408`), while the
+    model plays 28 to 186814 writes. The start of VICE is the open question, not
+    the model.
+  - Unstable opcodes: HBFS differs at write 1827 in bit 0 of `$D412` (`$10`, VICE
+    `$11`; the next one `$00` and `$01`), but the writes are `STA`, `SAX` and `STX`
+    at `$003C-$0042` of a zero page routine that loads an operand which the tune
+    copied from `$D8`, not an unstable opcode; GBK-Test and Hitech cannot be
+    compared (VICE jams at `$0340` and writes a different value of `$D418` at write
+    10); the four `$8B` tunes cannot be compared (above).
+- Known issues, each with its evidence:
+  - Hava_Nagila, Barbie_Girl, Stella_2600_by_Starlight, Tie_Tycoon,
+    Happy_Yummy_Bear and Contact_Demo_tune_1 jam in the model (`$0370`, `$039C`,
+    `$0393`, `$039C`, `$0392`, `$FECF`, frame 0 or 1) after 38 to 449 writes; in
+    Hava_Nagila the NMI routine ends with RTI to `$036E`, in the cassette buffer
+    (`$0334-$03FB`), which holds no code. In VICE, started with the
+    driver, the machine is reset before the tune's first write (the only write is
+    the `$D418` of the KERNAL's reset, and the CPU stands in the BASIC input loop
+    `$E5D4` afterwards), so the two do not get to the same place. Not understood.
+  - Song_Writer-Follow_Me and Song_Writer-Life wait for the jiffy clock (`LDA $A2,
+    CMP #$02, BNE` at `$0B20`) while a raster routine writes the chip; VICE starts
+    the tune at an arbitrary moment of the booted KERNAL, so the wait goes round a
+    different number of times and the writes of the two interleave differently.
+    With the wait loops counted once Follow_Me still differs (write 1699, two
+    writes in the other order), Life differs at write 4357 in the same way; the
+    phase is the likely cause, it is not proven.
+  - Eternal differs from write 16: VICE writes the voice registers (`$04`, `$03`,
+    the frame routine) where the model makes the `$D418` write of the tune's
+    `JSR $1000`; so the frame routine runs once more, or earlier, in VICE. NTSC
+    VICE takes its first interrupt from the CIA 1 flag the KERNAL left pending (the
+    VIC compare line 311 does not exist on 263 lines); what raises the next one is
+    not found.
+  - Still_Floateeng: `$D40F` is `$FF` in VICE and `$00` in the model at write 4689
+    (a sample taken from `$EE99`); the producer of the buffer (`LDX $E000,Y; ADC
+    $EF00,X`) uses the `A` that the NMI routine leaves, so the result depends on
+    where in the main loop the NMI comes; the CIA 2 phase of VICE at the start is
+    arbitrary. Likely phase, not proven.
+  - Prohibition (above): the zero page of the booted KERNAL (`$FF` is `$20`).
+  - Constant-level tunes that were not compared with VICE: 93 of the 105 BASIC
+    tunes (12 were sampled, 5 of those without a result) and the 4 RSID tunes with
+    no BASIC stub above.

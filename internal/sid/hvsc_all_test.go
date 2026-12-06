@@ -169,7 +169,10 @@ var knownTuneBugs = map[string]bool{
 	"MUSICIANS/B/Brandt_Georg/Street_Gang.sid": true,
 	// VICE (x64sc, TestVICEJam) jams at $0008 too: the interrupt routine of
 	// these tunes returns by RTI to the zero page. They played only on a model
-	// whose CIA started a timer one cycle late (before TestVICECIAReads).
+	// whose CIA started a timer one cycle late (before TestVICECIAReads). With
+	// the RAM power-on pattern the model no longer jams (the garbage that the RTI
+	// runs into does not end in a JAM), but it agrees with VICE for every write
+	// VICE makes before its jam, so the entries stay.
 	"DEMOS/UNKNOWN/Might_tune_1.sid":                         true,
 	"MUSICIANS/S/Sarratou_Pierre/Evil_Garden_ingame_1-2.sid": true,
 	"MUSICIANS/S/Sarratou_Pierre/Evil_Garden_ingame_3-6.sid": true,
