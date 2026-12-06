@@ -69,9 +69,10 @@ const (
 	PRG FileType = 2
 	USR FileType = 3
 	REL FileType = 4 // read only
+	CBM FileType = 5 // 1581 partition (a sub-directory), read only
 )
 
-var typeNames = [...]string{"del", "seq", "prg", "usr", "rel"}
+var typeNames = [...]string{"del", "seq", "prg", "usr", "rel", "cbm"}
 
 func (t FileType) String() string {
 	if int(t) < len(typeNames) {

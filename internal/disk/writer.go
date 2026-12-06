@@ -7,9 +7,11 @@ import (
 
 // Options describes a new disk.
 type Options struct {
-	Name   string // disk name, up to 16 characters
-	ID     string // two characters; empty means "00"
-	Tracks int    // 35 (default) or 40
+	Name      string // disk name, up to 16 characters
+	ID        string // two characters; empty means "00"
+	Tracks    int    // 35 (default) or 40 for a .d64; 70 for a .d71; 80 for a .d81
+	Format    Format // D64 (default), D71 or D81
+	ErrorInfo bool   // append the error bytes (all "no error")
 }
 
 type file struct {
@@ -20,15 +22,41 @@ type file struct {
 
 // Writer collects files and lays them out on a disk image.
 type Writer struct {
-	tracks int
-	name   []byte
-	id     []byte
-	files  []file
+	format  Format
+	errInfo bool
+	opts    Options
+	tracks  int
+	name    []byte
+	id      []byte
+	files   []file
 }
 
-// New starts a disk.
+// New starts a disk. The format is Options.Format (a .d64 when empty).
 func New(o Options) (*Writer, error) {
-	w := &Writer{tracks: o.Tracks}
+	if o.Format == 0 {
+		o.Format = D64
+	}
+	if o.Format != D64 {
+		if o.Tracks == 0 {
+			o.Tracks = o.Format.DefaultTracks()
+		}
+		im, err := Create(o.Format, o) // validates tracks, name and ID
+		if err != nil {
+			return nil, err
+		}
+		return &Writer{format: o.Format, errInfo: o.ErrorInfo, opts: o, tracks: o.Tracks, name: im.Name(), id: im.ID()}, nil
+	}
+	w, err := newWriter(o)
+	if err != nil {
+		return nil, err
+	}
+	w.errInfo = o.ErrorInfo
+	return w, nil
+}
+
+// newWriter is the writer of a .d64.
+func newWriter(o Options) (*Writer, error) {
+	w := &Writer{format: D64, tracks: o.Tracks}
 	if w.tracks == 0 {
 		w.tracks = Tracks35
 	}
@@ -55,6 +83,12 @@ func New(o Options) (*Writer, error) {
 // Capacity returns the number of blocks available to files (track 18 is not
 // used for file data).
 func (w *Writer) Capacity() int {
+	if w.format != D64 {
+		if im, err := Create(w.format, w.opts); err == nil {
+			return im.Capacity()
+		}
+		return 0
+	}
 	n := 0
 	for t := 1; t <= w.tracks; t++ {
 		if t != dirTrack {
@@ -82,7 +116,7 @@ func (w *Writer) Add(name string, typ FileType, data []byte) error {
 	if typ > USR {
 		return fmt.Errorf("file type %v cannot be written", typ)
 	}
-	if len(w.files) >= MaxEntries {
+	if len(w.files) >= MaxFiles(w.format) {
 		return ErrDirFull
 	}
 	for _, f := range w.files {
@@ -197,8 +231,45 @@ func (l *layout) nextFree(t, s int) (nt, ns int, ok bool) {
 	return 0, 0, false
 }
 
+// MaxFiles is the number of files a directory of the format holds.
+func MaxFiles(f Format) int {
+	if f == D81 {
+		return 37 * 8
+	}
+	return MaxEntries
+}
+
 // Image lays the files out and returns the image bytes.
 func (w *Writer) Image() ([]byte, error) {
+	if w.format != D64 {
+		im, err := Create(w.format, w.opts)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range w.files {
+			if _, err := im.AddFile(f.name, f.typ, f.data); err != nil {
+				return nil, err
+			}
+		}
+		return im.Bytes(), nil
+	}
+	img, err := w.image()
+	if err != nil || !w.errInfo {
+		return img, err
+	}
+	return appendErrorInfo(img, trackStart[w.tracks+1]), nil
+}
+
+// appendErrorInfo adds one "no error" byte per sector.
+func appendErrorInfo(img []byte, sectors int) []byte {
+	for i := 0; i < sectors; i++ {
+		img = append(img, 1)
+	}
+	return img
+}
+
+// image lays out a .d64 without error bytes.
+func (w *Writer) image() ([]byte, error) {
 	l := newLayout(w.tracks)
 	// Track 18 is reserved for the BAM and the directory.
 	l.take(dirTrack, 0)
