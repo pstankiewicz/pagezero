@@ -83,7 +83,7 @@ func (c *compiler) asmUnit(b *asmBlock) {
 	if r := strings.TrimSpace(stripAsmComment(b.rest)); r != "" {
 		v, ok := parseNumber(r)
 		if !ok || v > 0xFFFF {
-			c.problem(at, Error, CodeAsm, "asm takes an origin address, e.g. asm $c000")
+			c.problem(at, Error, CodeAsm, "sb_asm_origin")
 			return
 		}
 		origin = v
@@ -91,7 +91,7 @@ func (c *compiler) asmUnit(b *asmBlock) {
 	code, ok := hexBytes(b.lines)
 	if !ok {
 		if c.opts.Assemble == nil {
-			c.problem(at, Error, CodeAsm, "asm holds assembly, but no assembler is available: write hex bytes (a9 00 60)")
+			c.problem(at, Error, CodeAsm, "sb_asm_noasm")
 			return
 		}
 		var sb strings.Builder
@@ -101,16 +101,16 @@ func (c *compiler) asmUnit(b *asmBlock) {
 		}
 		var err error
 		if code, err = c.opts.Assemble([]byte(sb.String()), origin); err != nil {
-			c.problem(at, Error, CodeAsm, "asm: "+err.Error())
+			c.problem(at, Error, CodeAsm, "sb_asm_err", err.Error())
 			return
 		}
 	}
 	switch {
 	case len(code) == 0:
-		c.problem(at, Error, CodeAsm, "the asm block is empty")
+		c.problem(at, Error, CodeAsm, "sb_asm_empty")
 		return
 	case origin+len(code) > 0x10000:
-		c.problem(at, Error, CodeAsm, "the asm block does not fit below $10000")
+		c.problem(at, Error, CodeAsm, "sb_asm_fit")
 		return
 	}
 	c.asmNext = origin + len(code)

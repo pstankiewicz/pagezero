@@ -79,7 +79,10 @@ type Diagnostic struct {
 	EndCol   int // column after the last byte of the problem, 0 when unknown
 	Severity Severity
 	Code     string // stable identifier, see the Code* constants
-	Message  string
+	Message  string // English
+	// Key and Args name the message for translation (see messages.go).
+	Key  string
+	Args []string
 }
 
 func (d Diagnostic) String() string {

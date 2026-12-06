@@ -1,0 +1,59 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"pagezero/internal/i18n"
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/sbasic"
+)
+
+// TestBuildDiagnosticsAreTranslated runs real BASIC and structured BASIC
+// sources that give problems and checks that every one of them has a key that
+// reads in Polish and in English with its values filled in.
+func TestBuildDiagnosticsAreTranslated(t *testing.T) {
+	type diag struct {
+		key, msg string
+		args     []string
+	}
+	var all []diag
+	src := "10 goto 99\n10 print \"{bogus}\"\n5 print \"{\n70000 print\nfortune=1\nPRINT\n"
+	bd := tokDiags(src)
+	for _, d := range append(bd, basic.Lint([]byte(src))...) {
+		all = append(all, diag{d.Key, d.Message, d.Args})
+	}
+	ss := "x = 1\ngoto nowhere\nif x then\nelse\nelse\nend sub\nconst a\ncall foo(1)\ninclude \"a\nwhile\n"
+	_, sd := sbasic.Compile([]byte(ss), sbasic.Options{Path: "main.sbas"})
+	for _, d := range sd {
+		all = append(all, diag{d.Key, d.Message, d.Args})
+	}
+	if len(all) < 8 {
+		t.Fatalf("only %d diagnostics: the sources do not give enough problems", len(all))
+	}
+	for _, tag := range []string{"en", "pl"} {
+		tr, err := i18n.New(tag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, d := range all {
+			if d.key == "" {
+				t.Errorf("%s: no key for %q", tag, d.msg)
+				continue
+			}
+			got, ok := s.diagMessage(d.key, d.args)
+			if !ok || got == d.key || strings.Contains(got, "{{") || strings.Contains(got, "<no value>") {
+				t.Errorf("%s: %s gives %q", tag, d.key, got)
+			}
+			if tag == "en" && got != d.msg {
+				t.Errorf("en: %s: %q differs from the fallback %q", d.key, got, d.msg)
+			}
+		}
+	}
+}
+
+func tokDiags(src string) []basic.Diagnostic {
+	_, _, d := basic.Tokenize([]byte(src), basic.Options{LoadAddress: 0x801})
+	return d
+}
