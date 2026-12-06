@@ -548,7 +548,7 @@ func (s *state) openFolderPath(dir string) {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New("not a folder")})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
 		return
 	}
 	s.askUnsaved(func() {

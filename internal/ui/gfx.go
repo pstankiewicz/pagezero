@@ -139,6 +139,9 @@ func (s *state) wireGfx(t *gfxTab) {
 	ed.Push = s.pushMemory
 	ed.ResolveAddr = func(text string) (int, error) {
 		a, err := ide.ParseAddr(s.ctl.DebugInfo(), text)
+		if err != nil {
+			err = errors.New(s.errText(err)) // the editor shows it in the UI's language
+		}
 		return int(a), err
 	}
 	ed.FontsFn = s.fonts

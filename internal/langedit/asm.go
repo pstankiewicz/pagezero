@@ -205,7 +205,7 @@ func (p *asmProv) instructionMarkdown(in *asm.Instr, ln *asm.Line) string {
 		flags = strings.Join(strings.Split(flags, ""), " ")
 	}
 	var b strings.Builder
-	b.WriteString("**" + in.Name + "** — " + in.Title + "\n\n")
+	b.WriteString("**" + in.Name + "** — " + p.title(in) + "\n\n")
 	b.WriteString(p.env.TF("lang_hover_flags", map[string]any{"Flags": flags}) + "\n\n")
 	b.WriteString("| " + p.env.TF("lang_hover_col_mode", nil) + " | " + p.env.TF("lang_hover_col_syntax", nil) + " | " +
 		p.env.TF("lang_hover_col_opcode", nil) + " | " + p.env.TF("lang_hover_col_bytes", nil) + " | " + p.env.TF("lang_hover_col_cycles", nil) + " |\n|---|---|---|---|---|\n")
@@ -252,7 +252,7 @@ func (p *asmProv) Complete(t Text, off int) (Completion, bool) {
 	for _, name := range asm.Mnemonics() {
 		in, _ := asm.Lookup(name)
 		low := strings.ToLower(name)
-		items = append(items, Item{Label: low, Detail: in.Title, Insert: low})
+		items = append(items, Item{Label: low, Detail: p.title(in), Insert: low})
 	}
 	dial := p.dialect(t)
 	for _, d := range asm.Directives(dial) {
@@ -460,4 +460,14 @@ func (p *asmProv) Cycles(t Text, line int) (Tip, bool) {
 		syntax = ln.Mode.Syntax()
 	}
 	return Tip{Name: ln.Mnemonic.Text, Syntax: syntax, Span: span, Size: c.Size, Kind: c.Kind, Text: c.Text(), Low: c.Low, Plus: c.High > c.Low}, true
+}
+
+// title is what the instruction does, in the window's language (English when
+// there is no translation).
+func (p *asmProv) title(in *asm.Instr) string {
+	id := "opcode_title_" + strings.ToLower(in.Name)
+	if h := p.env.TF(id, nil); h != id {
+		return h
+	}
+	return in.Title
 }

@@ -422,7 +422,7 @@ func (s *state) sfxExportErr(err error) string {
 	case errors.As(err, &pe) && len(pe.Problems) > 0:
 		return s.sfxProblemText(pe.Problems[0])
 	}
-	return err.Error()
+	return s.tr.TF("sfx_export_failed", map[string]any{"Err": err})
 }
 
 // ---- audition ----

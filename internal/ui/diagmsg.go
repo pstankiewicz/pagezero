@@ -1,5 +1,42 @@
 package ui
 
+import (
+	"errors"
+
+	"pagezero/internal/ide"
+)
+
+// errText is the text of an address or watchpoint error in the UI's language;
+// any other error shows its own text. Each ID is written out so the locale
+// check can see it is used.
+func (s *state) errText(err error) string {
+	var me *ide.MsgError
+	if !errors.As(err, &me) {
+		return err.Error()
+	}
+	data := map[string]any{}
+	for i, a := range me.Args {
+		data["Arg"+string(rune('1'+i))] = a
+	}
+	switch me.Key {
+	case "addr_empty":
+		return s.tr.TF("addr_empty", data)
+	case "addr_range":
+		return s.tr.TF("addr_range", data)
+	case "addr_unknown":
+		return s.tr.TF("addr_unknown", data)
+	case "watch_access":
+		return s.tr.TF("watch_access", data)
+	case "watch_syntax":
+		return s.tr.TF("watch_syntax", data)
+	case "watch_length":
+		return s.tr.TF("watch_length", data)
+	case "watch_range_order":
+		return s.tr.TF("watch_range_order", data)
+	}
+	return me.Text
+}
+
 // diagMessage translates the problems of the BASIC and structured BASIC
 // builds (keys bas_*, sb_*, bld_*). args are the values of the message, shown
 // as {{.Arg1}}, {{.Arg2}} and so on. Each ID is written out so the locale

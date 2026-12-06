@@ -387,7 +387,7 @@ func (s *state) askWatch() {
 			return
 		}
 		if err := dbg.AddWatch(t); err != nil {
-			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": err.Error()})
+			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": s.errText(err)})
 			return
 		}
 		s.dbg.note = ""

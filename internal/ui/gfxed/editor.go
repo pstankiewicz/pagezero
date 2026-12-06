@@ -415,13 +415,13 @@ func (e *Editor) refuse(err error) {
 			"Count": len(c.Colours), "Limit": c.Limit, "Colours": names,
 		})
 	case errors.As(err, &ce):
-		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": ce.Msg})
+		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": e.ruleText(ce)})
 	case errors.Is(err, gfx.ErrClipType):
 		e.msg = e.tr.T("gfx_clip_type")
 	case errors.Is(err, gfx.ErrRange):
 		e.msg = e.tr.T("gfx_out_of_range")
 	default:
-		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": err.Error()})
+		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": e.tr.T("gfx_refused_other")})
 	}
 }
 

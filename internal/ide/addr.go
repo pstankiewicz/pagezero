@@ -1,7 +1,6 @@
 package ide
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -11,13 +10,28 @@ import (
 	"pagezero/internal/vice/binmon"
 )
 
+// MsgError is an error the UI can show in its own language: Key is the ID of
+// the message and Args its values ({{.Arg1}}, {{.Arg2}}); Error is the English
+// text.
+type MsgError struct {
+	Key  string
+	Args []string
+	Text string
+}
+
+func (e *MsgError) Error() string { return e.Text }
+
+func msgErr(key, text string, args ...string) error {
+	return &MsgError{Key: key, Args: args, Text: text}
+}
+
 // ParseAddr reads an address the user typed: $c000 or 0xc000 (hex), plain
 // digits (decimal), or the name of a label of the build (in) when it is not
 // a number. in may be nil.
 func ParseAddr(in *debuginfo.Info, s string) (uint16, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, errors.New("empty address")
+		return 0, msgErr("addr_empty", "empty address")
 	}
 	var digits string
 	base := 10
@@ -32,7 +46,7 @@ func ParseAddr(in *debuginfo.Info, s string) (uint16, error) {
 	if digits != "" {
 		v, err := strconv.ParseUint(digits, base, 32)
 		if err != nil || v > 0xFFFF {
-			return 0, fmt.Errorf("%q is not an address between 0 and $FFFF", s)
+			return 0, msgErr("addr_range", fmt.Sprintf("%q is not an address between 0 and $FFFF", s), s)
 		}
 		return uint16(v), nil
 	}
@@ -45,7 +59,7 @@ func ParseAddr(in *debuginfo.Info, s string) (uint16, error) {
 	if v, err := strconv.ParseUint(s, 16, 32); err == nil && v <= 0xFFFF {
 		return uint16(v), nil
 	}
-	return 0, fmt.Errorf("%q is not an address or a known label", s)
+	return 0, msgErr("addr_unknown", fmt.Sprintf("%q is not an address or a known label", s), s)
 }
 
 func allDigits(s string) bool {
@@ -70,13 +84,13 @@ func ParseWatch(in *debuginfo.Info, text string) (debugger.WatchSpec, error) {
 	if len(f) == 2 {
 		mode, ok := parseMode(f[0])
 		if !ok {
-			return spec, fmt.Errorf("%q: access must be r, w, x or a mix of them", f[0])
+			return spec, msgErr("watch_access", fmt.Sprintf("%q: access must be r, w, x or a mix of them", f[0]), f[0])
 		}
 		spec.Mode = mode
 		f = f[1:]
 	}
 	if len(f) != 1 {
-		return spec, errors.New("expected: [r|w|x] address, range (a-b) or label")
+		return spec, msgErr("watch_syntax", "expected: [r|w|x] address, range (a-b) or label")
 	}
 	target := f[0]
 	switch {
@@ -91,7 +105,7 @@ func ParseWatch(in *debuginfo.Info, text string) (debugger.WatchSpec, error) {
 		}
 		length, err := strconv.Atoi(n)
 		if err != nil || length < 1 || int(start)+length > 0x10000 {
-			return spec, fmt.Errorf("%q is not a length that fits", n)
+			return spec, msgErr("watch_length", fmt.Sprintf("%q is not a length that fits", n), n)
 		}
 		spec.Addr, spec.Len = start, length
 		return spec, nil
@@ -120,7 +134,7 @@ func rangeSpec(in *debuginfo.Info, spec debugger.WatchSpec, a, b string) (debugg
 		return spec, err
 	}
 	if end < start {
-		return spec, fmt.Errorf("the range ends before it starts: %s", strings.TrimSpace(a+".."+b))
+		return spec, msgErr("watch_range_order", "the range ends before it starts: "+strings.TrimSpace(a+".."+b), strings.TrimSpace(a+".."+b))
 	}
 	spec.Addr, spec.Len = start, int(end)-int(start)+1
 	return spec, nil
