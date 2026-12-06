@@ -1,6 +1,7 @@
 package gitrepo
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -198,7 +199,12 @@ func FuzzParseBranches(f *testing.F) {
 
 func TestValidators(t *testing.T) {
 	okPaths := []string{"a.asm", "src/main.asm", "dir with space/x y.bin", "ünï/ç.s"}
-	badPaths := []string{"", "/etc/passwd", "../x", "a/../b", "a//b", "a/./b", "C:/x", "a\\b", "x\ny", "a\x00b", ".git/config", "a/.GIT/x", "\xff", "a/"}
+	badPaths := []string{"", "/etc/passwd", "../x", "a/../b", "a//b", "a/./b", "a\\b", "x\ny", "a\x00b", ".git/config", "a/.GIT/x", "\xff", "a/"}
+	if runtime.GOOS == "windows" {
+		badPaths = append(badPaths, "C:/x", "a:b")
+	} else {
+		okPaths = append(okPaths, "a:b", "C:/x")
+	}
 	for _, p := range okPaths {
 		if err := ValidPath(p); err != nil {
 			t.Errorf("path %q: %v", p, err)

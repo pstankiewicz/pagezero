@@ -109,11 +109,18 @@ func (w *Worker) Cancel() {
 	c := w.cancel
 	// The running job stays queue[0] until it ends; the rest go.
 	if len(w.queue) > 1 {
+		for _, j := range w.queue[1:] {
+			w.done = append(w.done, Finished{Job: j, Err: &Error{Op: j.Name, Kind: KindCanceled, Code: -1}})
+		}
 		w.queue = w.queue[:1]
 	}
+
 	w.mu.Unlock()
 	if c != nil {
 		c()
+	}
+	if w.wake != nil {
+		w.wake()
 	}
 }
 

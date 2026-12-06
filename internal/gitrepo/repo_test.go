@@ -276,12 +276,70 @@ func TestConflictIsListed(t *testing.T) {
 	if len(st.Conflicted) != 1 || st.Conflicted[0].Path != "main.asm" || st.Conflicted[0].Code != 'U' {
 		t.Fatalf("conflicted: %+v", st)
 	}
+	if st.Operation != "merge" {
+		t.Fatalf("operation %q", st.Operation)
+	}
+	// Abort returns to the state before the merge.
+	must(t, c.Abort(ctx, "merge"))
+	st, _ = c.Status(ctx)
+	if st.Operation != "" || !st.Clean() {
+		t.Fatalf("after abort: %+v", st)
+	}
+	if _, err := c.Run(ctx, RunOpts{}, "merge", "other"); err == nil {
+		t.Fatal("the merge did not conflict")
+	}
 	// Resolving and staging the file clears the conflict.
 	write(t, c.Root, "main.asm", "lda #4\n")
 	must(t, c.Stage(ctx, []string{"main.asm"}))
 	st, _ = c.Status(ctx)
 	if len(st.Conflicted) != 0 || len(st.Staged) != 1 {
 		t.Fatalf("resolved: %+v", st)
+	}
+	must(t, c.Continue(ctx, "merge"))
+	st, _ = c.Status(ctx)
+	if st.Operation != "" || !st.Clean() {
+		t.Fatalf("after continue: %+v", st)
+	}
+	log, _ := c.Log(ctx, 0, 5)
+	if len(log) != 4 || !strings.HasPrefix(log[0].Subject, "Merge") {
+		t.Fatalf("log after the merge: %+v", log)
+	}
+}
+
+func TestRebaseConflictAbortAndContinue(t *testing.T) {
+	prog := gitEnv(t)
+	ctx := context.Background()
+	c := newRepo(t, prog)
+	must(t, c.CreateBranch(ctx, "other"))
+	write(t, c.Root, "main.asm", "lda #2\n")
+	must(t, c.StageAll(ctx))
+	must(t, c.Commit(ctx, "other side", false))
+	must(t, c.SwitchBranch(ctx, "main", false))
+	write(t, c.Root, "main.asm", "lda #3\n")
+	must(t, c.StageAll(ctx))
+	must(t, c.Commit(ctx, "main side", false))
+	if _, err := c.Run(ctx, RunOpts{}, "rebase", "other"); err == nil {
+		t.Fatal("the rebase did not conflict")
+	}
+	st, _ := c.Status(ctx)
+	if st.Operation != "rebase" || len(st.Conflicted) != 1 {
+		t.Fatalf("%+v", st)
+	}
+	must(t, c.Abort(ctx, "rebase"))
+	if st, _ = c.Status(ctx); st.Operation != "" || st.Branch != "main" {
+		t.Fatalf("after abort: %+v", st)
+	}
+	if _, err := c.Run(ctx, RunOpts{}, "rebase", "other"); err == nil {
+		t.Fatal("the rebase did not conflict")
+	}
+	write(t, c.Root, "main.asm", "lda #5\n")
+	must(t, c.Stage(ctx, []string{"main.asm"}))
+	must(t, c.Continue(ctx, "rebase"))
+	if st, _ = c.Status(ctx); st.Operation != "" || !st.Clean() {
+		t.Fatalf("after continue: %+v", st)
+	}
+	if IsKind(c.Abort(ctx, "bogus"), KindUsage) == false {
+		t.Fatal("bogus abort")
 	}
 }
 
@@ -586,7 +644,7 @@ func TestWorker(t *testing.T) {
 	w.Cancel()
 	deadline = time.After(5 * time.Second)
 	var fin []Finished
-	for len(fin) < 1 {
+	for len(fin) < 2 {
 		select {
 		case <-woke:
 		case <-deadline:
@@ -594,8 +652,13 @@ func TestWorker(t *testing.T) {
 		}
 		fin = append(fin, w.Poll()...)
 	}
-	if !IsKind(fin[0].Err, KindCanceled) {
-		t.Fatalf("error %v", fin[0].Err)
+	for _, f := range fin {
+		if !IsKind(f.Err, KindCanceled) {
+			t.Fatalf("%s: error %v", f.Job.Name, f.Err)
+		}
+	}
+	if fin[0].Job.Name != "never" && fin[1].Job.Name != "never" {
+		t.Fatalf("the dropped job got no result: %v", fin)
 	}
 	time.Sleep(20 * time.Millisecond)
 	mu.Lock()

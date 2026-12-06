@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -52,6 +53,9 @@ type Status struct {
 	Conflicted []Entry
 	// Truncated says there were more than MaxEntries changed files.
 	Truncated bool
+	// Operation is what is half done in the repository: "merge", "rebase",
+	// "cherry-pick" or "revert"; "" for none.
+	Operation string
 }
 
 // Clean reports whether nothing is changed.
@@ -251,6 +255,8 @@ type Client struct {
 	Runner
 	// Root is the top of the work tree.
 	Root string
+	// GitDir is the git folder of the work tree ("" when unknown).
+	GitDir string
 }
 
 // Open finds the work tree that holds dir. It returns a *Error of KindNotRepo
@@ -273,7 +279,13 @@ func Open(ctx context.Context, prog, dir string) (*Client, error) {
 	if !filepath.IsAbs(top) {
 		return nil, &Error{Op: "rev-parse", Kind: KindOther, Code: -1, Msg: "git gave a relative top folder"}
 	}
-	return &Client{Runner: Runner{Prog: prog, Dir: top}, Root: top}, nil
+	c := &Client{Runner: Runner{Prog: prog, Dir: top}, Root: top}
+	if res, err := c.Run(ctx, RunOpts{Limit: 16 << 10, ReadOnly: true}, "rev-parse", "--absolute-git-dir"); err == nil {
+		if g := filepath.Clean(filepath.FromSlash(strings.TrimRight(string(res.Stdout), "\r\n"))); filepath.IsAbs(g) {
+			c.GitDir = g
+		}
+	}
+	return c, nil
 }
 
 // Status reads the state of the work tree.
@@ -290,5 +302,46 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 	if err != nil {
 		return nil, &Error{Op: "status", Code: -1, Msg: "git printed a status PageZero cannot read"}
 	}
+	st.Operation = c.operation()
 	return st, nil
+}
+
+// operation tells from the marker files in the git folder what is half done.
+func (c *Client) operation() string {
+	if c.GitDir == "" {
+		return ""
+	}
+	for _, m := range []struct{ file, op string }{
+		{"rebase-merge", "rebase"}, {"rebase-apply", "rebase"}, {"MERGE_HEAD", "merge"},
+		{"CHERRY_PICK_HEAD", "cherry-pick"}, {"REVERT_HEAD", "revert"},
+	} {
+		if _, err := os.Stat(filepath.Join(c.GitDir, m.file)); err == nil {
+			return m.op
+		}
+	}
+	return ""
+}
+
+// Abort gives up the merge, rebase, cherry-pick or revert that is under way.
+func (c *Client) Abort(ctx context.Context, op string) error {
+	switch op {
+	case "merge", "rebase", "cherry-pick", "revert":
+		_, err := c.Run(ctx, RunOpts{}, op, "--abort")
+		return err
+	}
+	return usage("abort", "nothing to abort")
+}
+
+// Continue finishes the operation under way once the conflicts are resolved
+// and staged (the message of a merge is kept).
+func (c *Client) Continue(ctx context.Context, op string) error {
+	switch op {
+	case "merge":
+		_, err := c.Run(ctx, RunOpts{}, "commit", "--no-edit")
+		return err
+	case "rebase", "cherry-pick", "revert":
+		_, err := c.Run(ctx, RunOpts{}, op, "--continue")
+		return err
+	}
+	return usage("continue", "nothing to continue")
 }

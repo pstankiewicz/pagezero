@@ -1,6 +1,7 @@
 package gitrepo
 
 import (
+	"runtime"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,7 +30,7 @@ func ValidPath(p string) error {
 		return usage("path", "the path is absolute")
 	case strings.Contains(p, "\\"):
 		return usage("path", "the path has a backslash")
-	case strings.Contains(p, ":"):
+	case runtime.GOOS == "windows" && strings.Contains(p, ":"):
 		return usage("path", "the path has a colon")
 	}
 	for i := 0; i < len(p); i++ {
