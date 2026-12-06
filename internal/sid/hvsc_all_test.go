@@ -34,7 +34,8 @@ import (
 // PZ_HVSC_WORKERS sets the number of workers (default: the CPU count),
 // PZ_HVSC_REPORT names a file for the lines "class<TAB>path<TAB>detail",
 // PZ_HVSC_LIST names a file with paths (relative to the folder) to play
-// instead of the whole collection, and PZ_HVSC_SECONDS changes the 3 s. Run it
+// instead of the whole collection, PZ_HVSC_SECONDS changes the 3 s, and PZ_HVSC_ROMS=1 gives every tune the ROM
+// images (a tune of the RSID kind may call into them). Run it
 // with
 //
 //	PZ_HVSC_REAL=/path/to/C64Music PZ_HVSC_ALL=1 go test -run TestRealHVSCAll -timeout 0 -v ./internal/sid
@@ -220,6 +221,8 @@ func playOneOfAll(p, rel string, roms *ROMs, seconds float64, add func(class, re
 			return
 		}
 		cfg.ROMs = roms
+	} else if os.Getenv("PZ_HVSC_ROMS") == "1" && roms != nil {
+		cfg.ROMs = roms // the real BASIC and KERNAL for tunes that call them
 	}
 	e, err := NewEngine(tune, cfg)
 	if err != nil {
