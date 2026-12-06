@@ -1761,3 +1761,11 @@ opcode_title_tsx = "Przepisz wskaźnik stosu do X"
 opcode_title_txa = "Przepisz X do A"
 opcode_title_txs = "Przepisz X do wskaźnika stosu"
 opcode_title_tya = "Przepisz Y do A"
+
+# Debugger: stop on interrupts, run to raster, step one frame.
+cmd_step_frame = "Krok o jedną klatkę"
+cmd_run_to_raster = "Uruchom do linii rastra..."
+cmd_stop_on_brk = "Zatrzymaj na BRK"
+cmd_stop_on_irq = "Zatrzymaj na IRQ"
+cmd_stop_on_nmi = "Zatrzymaj na NMI"
+dbg_prompt_raster = "Uruchom do linii rastra (0-511, dozwolone $hex):"

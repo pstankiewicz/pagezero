@@ -63,6 +63,7 @@ var vscodeBindings = []Binding{
 	{CmdRunToCursor, key.NameF10, ctrl, false},
 	{CmdStepInto, key.NameF11, 0, false},
 	{CmdStepOut, key.NameF11, shift, false},
+	{CmdStepFrame, key.NameF7, 0, false},
 	{CmdNextProblem, key.NameF8, 0, false},
 	{CmdPrevProblem, key.NameF8, shift, false},
 	{CmdGfxEditAtCaret, key.NameF4, 0, false},

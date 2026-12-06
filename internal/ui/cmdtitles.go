@@ -172,6 +172,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_stepOut")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
+	case ide.CmdStepFrame:
+		return s.tr.T("cmd_step_frame")
+	case ide.CmdRunToRaster:
+		return s.tr.T("cmd_run_to_raster")
+	case ide.CmdStopOnBRK:
+		return s.tr.T("cmd_stop_on_brk")
+	case ide.CmdStopOnIRQ:
+		return s.tr.T("cmd_stop_on_irq")
+	case ide.CmdStopOnNMI:
+		return s.tr.T("cmd_stop_on_nmi")
 	case ide.CmdToggleBreakpoint:
 		return s.tr.T("cmd_breakpoint_toggle")
 	case ide.CmdStopwatchReset:

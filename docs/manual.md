@@ -790,6 +790,15 @@ stops at your breakpoints; F5 continues a stopped program. Ctrl+F5 runs without
 the debugger. Shift+F5 stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
+**Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
+until the raster comes round to its line again and stops there.
+`Debug > Run to Raster Line...` asks for a line (0 to 511, `$` for hex) and
+runs until the beam reaches it. `Debug > Stop on BRK`, `Stop on IRQ` and
+`Stop on NMI` (checked while on) stop the program when it enters that
+interrupt; stopping on IRQ stops 50 or 60 times a second when the raster
+interrupt is on. They work while a debug session runs, and the interrupt
+settings are forgotten when it ends.
+
 **Breakpoints** (F9 or a click in the gutter). They are saved with the
 project in the session (conditions, ignore counts and log messages too) and
 come back when you open the project again. The Breakpoints tab of the debug dock
@@ -1141,6 +1150,7 @@ Windows treats it as AltGr (Polish letters).
 | Shift+F5 | Stop |
 | F5 | Start Debugging / Continue |
 | F6 | Pause |
+| F7 | Step One Frame |
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |

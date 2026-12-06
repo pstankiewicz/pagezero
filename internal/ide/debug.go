@@ -37,6 +37,12 @@ type DebugSession interface {
 	// program this way, after the breakpoints are set.
 	Reset(ctx context.Context, hard bool) error
 	StopOnBasicError(ctx context.Context, on bool) error
+	// StopOnInterrupts picks the interrupt entries (BRK, IRQ, NMI) that stop
+	// the program; RunToRaster runs until the raster reaches a line and
+	// StepFrame until the next frame.
+	StopOnInterrupts(ctx context.Context, want debugger.InterruptStops) error
+	RunToRaster(ctx context.Context, line int) error
+	StepFrame(ctx context.Context) error
 
 	Registers() (debugger.Registers, debugger.RegChanged, error)
 	SetRegister(ctx context.Context, name string, value uint16) error
@@ -82,6 +88,8 @@ type DebugStatus struct {
 	Basic bool   // a BASIC program: stepping goes by BASIC line
 	Err   string // the last problem a command ran into, for the status bar
 	Logs  int    // number of logpoint lines so far
+	// Stops are the interrupt entries the program stops at.
+	Stops debugger.InterruptStops
 	// Timing is the video timing the cycle counts are converted with.
 	Timing machine.Timing
 	// Measure is the function measurement: running, or the last result.
@@ -115,7 +123,9 @@ type Debug struct {
 	charROM    []byte
 	histN      int          // instructions of history to read; 0: the default
 	hist       historyCache // the history read for the current stop
-	temp       int          // id of the one-shot breakpoint of a BASIC run to cursor, or 0
+	stops      debugger.InterruptStops
+	stopMu     sync.Mutex // serialises ToggleStopOn
+	temp       int        // id of the one-shot breakpoint of a BASIC run to cursor, or 0
 	timing     machine.Timing
 	meas       MeasureState
 	measN      int
@@ -159,7 +169,7 @@ func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ds := DebugStatus{
-		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs),
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
 		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(),
 	}
@@ -345,6 +355,53 @@ func (d *Debug) RunToLine(file string, line int) {
 		d.temp = p.ID
 		d.mu.Unlock()
 		return d.sess.Continue(ctx)
+	})
+}
+
+// StepFrame runs the program until the next frame (the raster comes round to
+// its line again) and stops there.
+func (d *Debug) StepFrame() { d.do(d.sess.StepFrame) }
+
+// RunToRaster runs until the raster beam reaches a line (0 to 511).
+func (d *Debug) RunToRaster(line int) {
+	d.do(func(ctx context.Context) error { return d.sess.RunToRaster(ctx, line) })
+}
+
+// InterruptKind names an interrupt entry the program can stop at.
+type InterruptKind int
+
+// The interrupt entries.
+const (
+	InterruptBRK InterruptKind = iota
+	InterruptIRQ
+	InterruptNMI
+)
+
+// ToggleStopOn turns the stop at an interrupt entry on or off. The setting
+// changes only when the debugger took it.
+func (d *Debug) ToggleStopOn(k InterruptKind) {
+	d.do(func(ctx context.Context) error {
+		d.stopMu.Lock() // one change at a time: each starts from the last one
+		defer d.stopMu.Unlock()
+		d.mu.Lock()
+		want := d.stops
+		d.mu.Unlock()
+		switch k {
+		case InterruptBRK:
+			want.BRK = !want.BRK
+		case InterruptIRQ:
+			want.IRQ = !want.IRQ
+		case InterruptNMI:
+			want.NMI = !want.NMI
+		}
+		if err := d.sess.StopOnInterrupts(ctx, want); err != nil {
+			return err
+		}
+		d.mu.Lock()
+		d.stops = want
+		d.mu.Unlock()
+		d.notify()
+		return nil
 	})
 }
 

@@ -1761,3 +1761,11 @@ opcode_title_tsx = "Transfer stack pointer to X"
 opcode_title_txa = "Transfer X to A"
 opcode_title_txs = "Transfer X to stack pointer"
 opcode_title_tya = "Transfer Y to A"
+
+# Debugger: stop on interrupts, run to raster, step one frame.
+cmd_step_frame = "Step One Frame"
+cmd_run_to_raster = "Run to Raster Line..."
+cmd_stop_on_brk = "Stop on BRK"
+cmd_stop_on_irq = "Stop on IRQ"
+cmd_stop_on_nmi = "Stop on NMI"
+dbg_prompt_raster = "Run to raster line (0-511, $hex allowed):"

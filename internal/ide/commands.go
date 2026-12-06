@@ -55,6 +55,11 @@ const (
 	CmdStepInto         Command = "stepInto"
 	CmdStepOut          Command = "stepOut"
 	CmdRunToCursor      Command = "runToCursor"
+	CmdStepFrame        Command = "stepFrame"
+	CmdRunToRaster      Command = "runToRaster"
+	CmdStopOnBRK        Command = "stopOn.brk"
+	CmdStopOnIRQ        Command = "stopOn.irq"
+	CmdStopOnNMI        Command = "stopOn.nmi"
 	CmdToggleBreakpoint Command = "breakpoint.toggle"
 	CmdToggleDebugDock  Command = "debug.panels.toggle"
 
@@ -203,7 +208,7 @@ var AllCommands = []Command{
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,

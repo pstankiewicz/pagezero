@@ -182,6 +182,19 @@ func (s *Session) StepLine(_ context.Context, mode debugger.StepMode) error {
 	return s.cmd("StepLine "+string(mode), true)
 }
 
+// StopOnInterrupts implements ide.DebugSession.
+func (s *Session) StopOnInterrupts(_ context.Context, want debugger.InterruptStops) error {
+	return s.cmd(fmt.Sprintf("StopOnInterrupts brk=%t irq=%t nmi=%t", want.BRK, want.IRQ, want.NMI), false)
+}
+
+// RunToRaster implements ide.DebugSession.
+func (s *Session) RunToRaster(_ context.Context, line int) error {
+	return s.cmd(fmt.Sprintf("RunToRaster %d", line), true)
+}
+
+// StepFrame implements ide.DebugSession.
+func (s *Session) StepFrame(context.Context) error { return s.cmd("StepFrame", true) }
+
 // CanStepLine implements ide.DebugSession.
 func (s *Session) CanStepLine() bool { return s.LineStep }
 
