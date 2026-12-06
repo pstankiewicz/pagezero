@@ -1,0 +1,380 @@
+package sid
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"pagezero/internal/vice"
+	"pagezero/internal/vice/binmon"
+)
+
+// A trace of the SID register writes of a tune in a real VICE, to compare with
+// the writes of our engine one by one.
+//
+// VICE cannot play a .sid file from the command line in a way that gives the
+// writes (autostart does not run the tune, the sound dump device records
+// nothing), so the tune is loaded as our player does: the bytes of the tune and
+// the driver that the engine builds (init, then the play routine from an
+// interrupt) are put in the RAM of a booted x64sc through the binary monitor,
+// the CPU is pointed at the driver, and a store checkpoint sits on each of the
+// registers $D400-$D41C. Every hit stops the machine; the value is read back
+// from the chip (VICE's peek returns what was written), then the machine runs
+// on. The monitor's LIN and CYC registers do not follow the stops of the
+// checkpoints (they show the same values for many hits), so there is no
+// timing from VICE, only the order and the values. It is slow (two round
+// trips to the monitor per write) and opt-in:
+//
+//	PAGEZERO_VICE_TESTS=1 PZ_TRACE_TUNE=file.sid [PZ_TRACE_SONG=n] [PZ_TRACE_FRAMES=n] \
+//	  go test -run TestVICEWriteTrace ./internal/sid
+//
+// What is compared is the order and the values of the writes. The cycles
+// differ: our machine starts at reset, VICE's at an arbitrary moment of the
+// booted KERNAL, so the first frame, the phase of the CIA timers and the
+// contents of the RAM that the tune did not set may differ.
+
+// traceWrite is one write to a SID register.
+type traceWrite struct {
+	reg, val byte
+	cycle    uint64 // the engine: CPU cycles since the start of the song (VICE: 0)
+}
+
+func (w traceWrite) String() string {
+	if w.cycle == 0 {
+		return fmt.Sprintf("$%02X=%02X", w.reg, w.val)
+	}
+	return fmt.Sprintf("$%02X=%02X (cycle %d)", w.reg, w.val, w.cycle)
+}
+
+// engineTrace plays frames frames of a song on the engine and returns the
+// writes to the first SID.
+func engineTrace(t *testing.T, raw []byte, song, frames int, roms *ROMs) (*Engine, []traceWrite) {
+	t.Helper()
+	tune, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	factory, chips := fakeFactory()
+	e, err := NewEngine(tune, Config{NewChip: factory, ROMs: roms})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	if song == 0 {
+		song = tune.StartSong
+	}
+	if err := e.Start(song); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < frames; i++ {
+		if _, err := e.RunFrame(); err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+	}
+	var out []traceWrite
+	for _, w := range (*chips)[0].writes {
+		out = append(out, traceWrite{reg: w.Reg, val: w.Val, cycle: w.Cycle})
+	}
+	return e, out
+}
+
+// viceImage is what goes into the RAM of VICE.
+type viceImage struct {
+	load      uint16
+	data      []byte
+	page      uint16 // the driver, which the CPU starts at
+	driver    []byte
+	irq       uint16 // the interrupt handler of the driver (0: no play routine)
+	irqKERNAL uint16 // the same for the KERNAL's interrupt entry (vector $0314)
+	kernal    []byte // its code
+}
+
+// viceImageOf takes the image from a started engine. The driver is the one of
+// the engine; for the interrupt the KERNAL of VICE is in the way (the engine
+// jumps to the handler from the hardware vector), so a second handler is
+// added for the KERNAL's vector: it has no register pushes of its own and
+// leaves by the KERNAL's own exit at $EA81.
+func viceImageOf(e *Engine) viceImage {
+	t := e.tune
+	page, err := e.freePage()
+	if err != nil {
+		panic(err)
+	}
+	img := viceImage{load: t.LoadAddr, data: t.Data, page: page}
+	img.driver = append([]byte(nil), e.m.ram[img.page:img.page+0x80]...)
+	if t.PlayAddr != 0 {
+		img.irq = uint16(e.m.ram[0xFFFE]) | uint16(e.m.ram[0xFFFF])<<8
+		var d driver
+		if t.SongSpeed(e.song) == SpeedCIA {
+			d.ldaAbs(0xDC0D)
+		} else {
+			d.lda(0x01)
+			d.sta(0xD019)
+		}
+		d.emit(0xA5, 0x01, 0x48) // LDA $01 PHA
+		d.lda(iomap(t.PlayAddr, false))
+		d.emit(0x85, 0x01)
+		d.jsr(t.PlayAddr)
+		d.emit(0x68, 0x85, 0x01) // PLA STA $01
+		d.jmp(0xEA81)
+		img.irqKERNAL = 0x03C0 // the end of the cassette buffer
+		img.kernal = d.b
+	}
+	return img
+}
+
+func viceExe(t *testing.T) string {
+	t.Helper()
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	exe, err = filepath.Abs(exe)
+	if err != nil {
+		t.Skip(err)
+	}
+	return exe
+}
+
+// viceTrace runs the image in VICE and returns up to max writes (or those of
+// timeout of real time).
+func viceTrace(t *testing.T, exe string, img viceImage, max int, timeout time.Duration, ntsc bool) []traceWrite {
+	t.Helper()
+	cfg := vice.Config{
+		Exe: exe, SoundDevice: "dummy", WarpUntilStart: true,
+		ExtraArgs:    []string{"-warp"},
+		StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second,
+	}
+	if ntsc {
+		cfg.Video = vice.NTSC
+	}
+	s, err := vice.Launch(context.Background(), cfg, vice.Program{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop()
+	time.Sleep(5 * time.Second) // the boot of the KERNAL
+	c := s.Client()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	const ram = 1 // the bank of the RAM: also the RAM under the ROMs and the I/O
+	set := func(addr uint16, b []byte) {
+		t.Helper()
+		if len(b) == 0 {
+			return
+		}
+		if err := c.MemorySet(ctx, binmon.MemMain, ram, addr, b, false); err != nil {
+			t.Fatalf("memory set %04X: %v", addr, err)
+		}
+	}
+	set(img.load, img.data)
+	set(img.page, img.driver)
+	if img.irq != 0 {
+		set(0xFFFE, []byte{byte(img.irq), byte(img.irq >> 8)})
+		set(img.irqKERNAL, img.kernal)
+		set(0x0314, []byte{byte(img.irqKERNAL), byte(img.irqKERNAL >> 8)})
+	}
+	bySlot := map[uint32]byte{}
+	for r := byte(0); r <= 0x1C; r++ {
+		cp, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{
+			Start: 0xD400 + uint16(r), End: 0xD400 + uint16(r), Op: binmon.OpStore, Stop: true, Enabled: true,
+		})
+		if err != nil {
+			t.Fatalf("checkpoint on $D4%02X: %v", r, err)
+		}
+		bySlot[cp.Number] = r
+	}
+	// Events of the commands above (the machine stopped and went on) are old.
+	// The CPU may run from the next command on, so nothing is dropped after it.
+	for drained := false; !drained; {
+		select {
+		case <-c.Events():
+		case <-time.After(300 * time.Millisecond):
+			drained = true
+		}
+	}
+	regs, err := c.RegistersSet(ctx, binmon.MemMain, []binmon.RegisterValue{{ID: 3, Value: img.page}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("PZ_TRACE_DEBUG") != "" {
+		b, _ := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: img.page, End: img.page + 15})
+		t.Logf("registers after set %v; memory at the driver % x; driver % x", regs, b, img.driver[:16])
+	}
+	if err := c.Resume(ctx); err != nil {
+		t.Logf("resume: %v", err)
+	}
+	var out []traceWrite
+	var hit uint32
+	var cur traceWrite
+	var have bool
+	deadline := time.After(timeout)
+	for len(out) < max {
+		select {
+		case m := <-c.Events():
+			ev, err := binmon.DecodeEvent(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch e := ev.(type) {
+			case binmon.CheckpointHit:
+				if e.Checkpoint.Hit {
+					hit = e.Checkpoint.Number
+				}
+			case binmon.RegistersEvent:
+				if hit == 0 {
+					continue // a stop that is not ours
+				}
+				reg, ok := bySlot[hit]
+				if !ok {
+					hit = 0
+					continue
+				}
+				cur = traceWrite{reg: reg}
+				b, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xD400 + uint16(reg), End: 0xD400 + uint16(reg)})
+				if err != nil || len(b) != 1 {
+					t.Fatalf("peek: %v", err)
+				}
+				cur.val = b[0]
+				have = true
+				if os.Getenv("PZ_TRACE_DEBUG") != "" && len(out) < 12 {
+					t.Logf("hit %v: registers %v", cur, e.Registers)
+				}
+			case binmon.Stopped:
+				if hit != 0 && have {
+					out = append(out, cur)
+				}
+				hit, have = 0, false
+				if err := c.Resume(ctx); err != nil {
+					t.Fatalf("resume: %v", err)
+				}
+			}
+		case <-deadline:
+			return out
+		case <-time.After(10 * time.Second):
+			return out
+		}
+	}
+	return out
+}
+
+// diffTraces returns "" when the first n writes of a and b are the same
+// (n is the shorter length), or a description of the first difference.
+func diffTraces(a, b []traceWrite) string {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	for i := 0; i < n; i++ {
+		if a[i].reg != b[i].reg || a[i].val != b[i].val {
+			var sb strings.Builder
+			fmt.Fprintf(&sb, "write %d differs\n", i)
+			for j := i - 3; j < i+4; j++ {
+				if j < 0 || j >= n {
+					continue
+				}
+				mark := "  "
+				if j == i {
+					mark = "> "
+				}
+				fmt.Fprintf(&sb, "%s%5d engine %-30v VICE %v\n", mark, j, a[j], b[j])
+			}
+			return sb.String()
+		}
+	}
+	return ""
+}
+
+// An invented PSID tune that writes every few frames: a raster interrupt tune
+// whose play routine steps through a sequence of registers and values, with
+// a store through each addressing mode that tunes use. The writes of the
+// engine and of VICE must be the same, in the same order.
+func TestVICEWriteTraceInvented(t *testing.T) {
+	exe := viceExe(t)
+	const base = 0x1000
+	// init: volume 15, X=0 in the counter; play: the counter indexes a table
+	// of (register, value) pairs, stores through STA abs,X and STA (zp),Y and
+	// STX/STY.
+	table := base + 0x80
+	var pairs []byte
+	for i := 0; i < 24; i++ {
+		pairs = append(pairs, byte(i%0x19), byte(0x11*i+3))
+	}
+	play := cat(
+		[]byte{0xAE}, []byte{0x00, 0x03}, // LDX $0300
+		[]byte{0xBD, byte(table), byte(table >> 8)}, // LDA table,X
+		[]byte{0xA8}, // TAY
+		[]byte{0xBD, byte(table + 1), byte((table + 1) >> 8)}, // LDA table+1,X
+		[]byte{0x99, 0x00, 0xD4},                              // STA $D400,Y
+		inc(0x0300), inc(0x0300),
+		[]byte{0xAD, 0x00, 0x03, 0xC9, 48, 0x90, 0x05, 0xA9, 0, 0x8D, 0x00, 0x03}, // wrap
+		rts(),
+	)
+	initCode := cat(lda(15), sta(0xD418), lda(0), sta(0x0300), rts())
+	data := make([]byte, 0x80+len(pairs))
+	copy(data, initCode)
+	copy(data[0x20:], play)
+	copy(data[0x80:], pairs)
+	f := sidFile{magic: "PSID", load: base, init: base, play: base + 0x20, data: data}
+	raw := f.bytes()
+	e, eng := engineTrace(t, raw, 1, 40, nil)
+	if len(eng) < 20 {
+		t.Fatalf("the engine made %d writes", len(eng))
+	}
+	img := viceImageOf(e)
+	got := viceTrace(t, exe, img, len(eng), 90*time.Second, false)
+	if len(got) < 20 {
+		t.Fatalf("VICE made %d writes", len(got))
+	}
+	if d := diffTraces(eng, got); d != "" {
+		t.Error(d)
+	}
+}
+
+// TestVICEWriteTrace compares a real tune (PZ_TRACE_TUNE) with VICE.
+func TestVICEWriteTrace(t *testing.T) {
+	exe := viceExe(t)
+	path := os.Getenv("PZ_TRACE_TUNE")
+	if path == "" {
+		t.Skip("PZ_TRACE_TUNE is not set")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var roms *ROMs
+	if tn, err := Parse(raw); err == nil && tn.Format == FormatRSID {
+		if roms, err = LoadROMs(exe); err != nil {
+			t.Skip(err)
+		}
+	}
+	song, frames := 0, 250
+	if v, err := strconv.Atoi(os.Getenv("PZ_TRACE_SONG")); err == nil {
+		song = v
+	}
+	if v, err := strconv.Atoi(os.Getenv("PZ_TRACE_FRAMES")); err == nil && v > 0 {
+		frames = v
+	}
+	e, eng := engineTrace(t, raw, song, frames, roms)
+	t.Logf("engine: %d writes in %d frames", len(eng), frames)
+	if len(eng) == 0 {
+		t.Skip("the engine makes no writes: nothing to compare")
+	}
+	img := viceImageOf(e)
+	got := viceTrace(t, exe, img, len(eng), 5*time.Minute, e.timing.Name == "NTSC")
+	t.Logf("VICE: %d writes", len(got))
+	if d := diffTraces(eng, got); d != "" {
+		t.Error(d)
+	} else if len(got) < len(eng) {
+		t.Errorf("VICE made %d writes, the engine %d", len(got), len(eng))
+	}
+}
