@@ -604,6 +604,8 @@ func (s *state) layout(gtx layout.Context) {
 	s.gutterFrame()
 	s.refsFrame()
 	s.gitFrame()
+	// The menu keys go first: the bar, drawn next, shows what they did.
+	s.menuKeys(gtx)
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)

@@ -10,6 +10,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Menus follow the pointer on the next frame. A frame used to paint a row
+  before it handled the pointer entering a later row, and then waited for
+  the next input, so moving down a menu left several rows highlighted. Leaving
+  a row (onto a separator, a greyed out row or out of the menu) now clears it,
+  and the arrow keys and the pointer share one highlight. The menu bar shows
+  the arrow keys' title in the same frame.
+- Moving the pointer along the menu bar with a menu open switches menus at
+  once, also when the open menu (View, Debug, Git) is taller than the window:
+  such a menu used to be moved up over the bar and swallowed the pointer
+  there. Long menus now stay below the bar and scroll.
+
 ## [1.0.0] - 2026-12-07
 
 First stable release: a standalone IDE for the Commodore 64 in one native

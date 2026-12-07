@@ -948,7 +948,10 @@ The window is drawn by PageZero, so it looks the same on all three systems.
 - **Menu bar:** File, Edit, Selection, View, Go, Build, Debug, Tools, Music,
   Help. Alt or F10 focuses it; arrows, Enter and Esc work. Menu items that
   cannot run now are greyed out. Every item is a command that is also in the
-  command palette.
+  command palette. While a menu is open, pointing at another title opens its
+  menu; the row under the pointer and the row chosen with the arrow keys are
+  one highlight. A menu taller than the window scrolls (mouse wheel, or the
+  arrow keys; small arrows show there is more).
 - **Command palette:** Ctrl/Cmd+Shift+P, fuzzy search of every command with its
   shortcut. **Go to File:** Ctrl/Cmd+P opens a project file by name.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
