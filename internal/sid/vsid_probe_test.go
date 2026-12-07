@@ -123,10 +123,6 @@ func TestVsidPSIDVIC(t *testing.T) {
 				switch {
 				case !ok1 || !ok2:
 					t.Fatalf("$%04X: no store (vsid %v, engine %v)", a, ok1, ok2)
-				case a == 0xDC0E && v != e:
-					// The engine's CIA 1 timer runs for a VBI tune; vsid's
-					// driver leaves it stopped.
-					t.Logf("$DC0E: vsid $%02X, engine $%02X (known difference)", v, e)
 				case v != e:
 					t.Errorf("$%04X: vsid $%02X, engine $%02X", a, v, e)
 				}

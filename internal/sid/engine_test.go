@@ -175,7 +175,8 @@ func TestCIASpeedFollowsTheTunesTimer(t *testing.T) {
 }
 
 // A tune with play address 0 sets its own interrupt: here the KERNAL IRQ
-// vector at $0314 and the default CIA 1 timer.
+// vector at $0314 and the default CIA 1 timer (which vsid runs for a PSID
+// tune without a play address whatever its speed, TestVsidPSIDNoPlay).
 func TestOwnIRQHandler(t *testing.T) {
 	for _, magic := range []string{"PSID", "RSID"} {
 		handler := uint16(0x1020)

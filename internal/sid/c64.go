@@ -133,6 +133,12 @@ type c64 struct {
 	// goes to the RAM below, which the tune may use as data).
 	playsid bool
 
+	// noSerial makes the clock and data lines of the serial bus (bits 6 and
+	// 7 of $DD00) read 0, as in VICE's vsid, which has no serial bus: a
+	// PSID tune (TestVsidCIA2PortA). Otherwise they read 1 when they are
+	// inputs, as before.
+	noSerial bool
+
 	// vs is the VIC-II bus timing: badlines and sprite DMA (vic.go).
 	vs vicState
 }
@@ -376,6 +382,9 @@ func (m *c64) readIO(addr uint16) byte {
 		m.syncCIA()
 		v := m.cia[i].read(byte(addr))
 		m.updateLines()
+		if i == 1 && addr&0x0F == 0 && m.noSerial {
+			v &= 0x3F
+		}
 		return v
 	}
 	return 0xFF

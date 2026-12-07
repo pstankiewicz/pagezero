@@ -1,10 +1,8 @@
 package sid
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"sync"
 
 	"pagezero/internal/m6502"
 	"pagezero/internal/vicerom"
@@ -190,62 +188,6 @@ func (m *c64) bootToReady(trace func(*m6502.CPU)) error {
 		}
 	}
 	return fmt.Errorf("%w: BASIC did not reach READY within %d cycles", ErrBASICStart, basicBootLimit)
-}
-
-// bootedLowRAM is $0000-$02FF of a machine that the ROMs booted to READY:
-// the zero page, the stack page and the KERNAL's variables, as BASIC and the
-// KERNAL leave them. A PSID tune starts on the stub KERNAL, but the bytes it
-// reads there without writing them first are those of a booted machine, as
-// in every real player (Prohibition reads $FF, which the boot leaves at $20:
-// the sign of the "BYTES FREE" number). The values come from a boot of the
-// user's ROMs at run time, once per ROM set and video standard.
-type lowRAM [0x300]byte
-
-type lowRAMKey struct {
-	roms [sha256.Size]byte
-	pal  bool
-}
-
-var lowRAMCache struct {
-	mu   sync.Mutex
-	vals map[lowRAMKey]*lowRAM
-}
-
-// bootedLowRAM returns the low RAM of the booted machine for the engine's
-// ROMs and video standard: from the boot cache when an RSID or BASIC tune
-// booted already, from a boot of a scratch machine otherwise.
-func (e *Engine) bootedLowRAM() (*lowRAM, error) {
-	bk := e.bootKey()
-	if snap := bootCache.get(bk); snap != nil {
-		var r lowRAM
-		copy(r[:], snap.ram[:len(r)])
-		return &r, nil
-	}
-	k := lowRAMKey{roms: bk.roms, pal: bk.pal}
-	lowRAMCache.mu.Lock()
-	r := lowRAMCache.vals[k]
-	lowRAMCache.mu.Unlock()
-	if r != nil {
-		return r, nil
-	}
-	m := newC64(int(e.m.frameCyc), int(e.m.cyclesLine), e.m.cia[0].tod.num, e.m.cia[0].tod.den)
-	copy(m.basic[:], e.cfg.ROMs.Basic)
-	copy(m.kernal[:], e.cfg.ROMs.Kernal)
-	m.setChargen(e.cfg.ROMs.Chargen)
-	m.hasROM = true
-	m.reset()
-	if err := m.bootToReady(nil); err != nil {
-		return nil, err
-	}
-	r = new(lowRAM)
-	copy(r[:], m.ram[:len(r)])
-	lowRAMCache.mu.Lock()
-	if lowRAMCache.vals == nil || len(lowRAMCache.vals) >= bootCacheMax {
-		lowRAMCache.vals = map[lowRAMKey]*lowRAM{}
-	}
-	lowRAMCache.vals[k] = r
-	lowRAMCache.mu.Unlock()
-	return r, nil
 }
 
 // startBASIC boots the real ROMs and starts the tune's program. The chips

@@ -396,6 +396,10 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 			d.sta(0xD01A) // raster interrupt off
 			d.lda(0x81)
 			d.sta(0xDC0D) // CIA 1 timer A interrupt on
+			if !rsid {
+				d.lda(0x01)
+				d.sta(0xDC0E) // the timer runs (a PSID tune starts with it stopped)
+			}
 		} else {
 			d.lda(0x7F)
 			d.sta(0xDC0D) // CIA 1 interrupts off
@@ -520,27 +524,38 @@ func (e *Engine) Start(song int) error {
 			return err
 		}
 	} else {
-		// Power-on state of the KERNAL's interrupt: CIA 1 timer A at about
-		// 60 Hz.
+		// CIA 1 timer A at about 60 Hz, the KERNAL's interrupt.
 		latch := uint16(0x4025)
 		if e.timing.Name == "NTSC" {
 			latch = 0x4295
+		}
+		if t.Format == FormatPSID {
+			// As libsidplayfp's psiddrv and VICE's vsid leave the machine
+			// (TestVsidPSIDStart): $0002-$03FF zero but for the PAL flag
+			// at $02A6 and the vectors at $0314-$0319 (the stub's).
+			var vec [6]byte
+			copy(vec[:], m.ram[0x0314:])
+			clear(m.ram[2:0x0400])
+			copy(m.ram[0x0314:], vec[:])
+			m.cia[0].latchA, m.cia[0].ta = latch, latch
+			if t.PlayAddr == 0 {
+				// vsid runs the timer, with its interrupt, for a tune
+				// without a play address, whatever the song's speed
+				// (TestVsidPSIDNoPlay); for one with a play address it is
+				// stopped, and the driver starts it for a CIA song.
+				m.cia[0].cra = 0x01
+				m.cia[0].mask = ciaTA
+			}
+		} else {
+			// Power-on state of the KERNAL's interrupt.
+			m.cia[0].latchA, m.cia[0].ta = latch, latch
+			m.cia[0].cra = 0x01
+			m.cia[0].mask = ciaTA
+		}
+		if e.timing.Name == "NTSC" {
 			m.ram[0x02A6] = 0
 		} else {
 			m.ram[0x02A6] = 1
-		}
-		m.cia[0].latchA, m.cia[0].ta = latch, latch
-		m.cia[0].cra = 0x01
-		m.cia[0].mask = ciaTA
-		if t.Format == FormatPSID && e.cfg.ROMs.valid() {
-			// The zero page, the stack page and page 2 of a booted machine
-			// (bootedLowRAM); $00/$01 are the port, and page 3 keeps the
-			// stub's vectors.
-			low, err := e.bootedLowRAM()
-			if err != nil {
-				return err
-			}
-			copy(m.ram[2:len(low)], low[2:])
 		}
 	}
 
@@ -550,6 +565,7 @@ func (e *Engine) Start(song int) error {
 	// could not reach the SID otherwise), keeps write access to the SID
 	// registers in that mode.
 	inIO := func(a uint16) bool { return a >= 0xD000 && a < 0xE000 }
+	m.noSerial = t.Format == FormatPSID
 	m.playsid = t.Format == FormatPSID && (t.PlaySID || inIO(t.InitAddr) || (t.PlayAddr != 0 && inIO(t.PlayAddr)))
 	if t.Format == FormatRSID && !m.hasROM {
 		// An RSID tune starts on a C64 that has just booted: the screen is
