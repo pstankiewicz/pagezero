@@ -24,6 +24,7 @@ import (
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/ide"
 	"pagezero/internal/tools"
+	"pagezero/internal/ui/gfxed"
 )
 
 // The tool dialogs: a small form (text fields and choices), a preview of the
@@ -55,7 +56,14 @@ type toolDlg struct {
 	text   string   // what Insert and Copy use
 	note   string   // translated message, an error when err is set
 	err    bool
+	fonts  []gfxed.Font
 	swatch []int // colours to show as bars
+	// The scroller preview: screen codes of the text, the font it is drawn
+	// with (2048 bytes) and the position of the scroll in pixels.
+	codes  []byte
+	font   []byte
+	scroll int
+	speed  int
 
 	scrim, box, bIns, bCopy, bClose hit
 }
@@ -99,6 +107,7 @@ func (s *state) registerToolCommands() {
 	s.disp.On(ide.CmdToolTable, func() { s.openTool("table") })
 	s.disp.On(ide.CmdToolGradient, func() { s.openTool("gradient") })
 	s.disp.On(ide.CmdToolText, func() { s.openTool("text") })
+	s.disp.On(ide.CmdToolScroller, func() { s.openTool("scroller") })
 	s.disp.On(ide.CmdToolCalc, func() { s.openTool("calc") })
 	s.disp.On(ide.CmdToolHex, func() { s.askHexOpen(false) })
 	s.disp.On(ide.CmdToolDisasm, func() { s.askHexOpen(true) })
@@ -186,6 +195,26 @@ func (s *state) openTool(kind string) {
 			s.syntaxField(),
 		}
 		td.compute = s.computeText
+	case "scroller":
+		td.title = s.tr.T("cmd_tools_scroller")
+		fonts := s.fonts()
+		names := []string{s.tr.T("scr_no_font")}
+		for _, f := range fonts {
+			names = append(names, f.Name)
+		}
+		td.fonts = fonts
+		td.fields = []*tdField{
+			s.textField(s.tr.T("scr_text"), "HELLO WORLD - THIS IS A SCROLLER"),
+			s.choiceField(s.tr.T("txt_set"), 0, s.tr.T("txt_upper"), s.tr.T("txt_lower")),
+			s.choiceField(s.tr.T("scr_font"), min(1, len(names)-1), names...),
+			s.textField(s.tr.T("txt_pad_start"), "40"),
+			s.textField(s.tr.T("txt_pad_end"), "40"),
+			s.choiceField(s.tr.T("txt_term"), 1, s.tr.T("txt_term_none"), "$00", "$FF", s.tr.T("txt_term_bit7")),
+			s.textField(s.tr.T("scr_speed"), "2"),
+			s.textField(s.tr.T("tool_name"), "scrolltext"),
+			s.syntaxField(),
+		}
+		td.compute = s.computeScroller
 	case "calc":
 		td.title = s.tr.T("cmd_tools_calc")
 		td.fields = []*tdField{
@@ -505,6 +534,9 @@ func (s *state) layoutTool(gtx layout.Context) {
 	if len(td.swatch) > 0 {
 		fixed += gtx.Dp(24) + gap
 	}
+	if td.kind == "scroller" {
+		fixed += gtx.Dp(36) + gap
+	}
 	nOut := max(min((win.Y-fixed-gtx.Dp(24))/lineH, len(td.out)), 0)
 	boxH := fixed + nOut*lineH
 	y0 := max((win.Y-boxH)/4, 0)
@@ -580,6 +612,10 @@ func (s *state) layoutTool(gtx layout.Context) {
 			fill(gtx, image.Rect(x0+i*w, y, x0+(i+1)*w, y+gtx.Dp(24)), paletteColour(pal, c))
 		}
 		y += gtx.Dp(24) + gap
+	}
+	if td.kind == "scroller" {
+		s.drawScroller(gtx, td, image.Rect(x0, y, x0+innerW, y+gtx.Dp(36)))
+		y += gtx.Dp(36) + gap
 	}
 	for i := 0; i < nOut; i++ {
 		s.monoText(gtx, image.Pt(x0, y), td.out[i], monoSp, colText, innerW)

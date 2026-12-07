@@ -102,7 +102,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return session
 	case ide.CmdPreviewOptimize:
 		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
-	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolCalc, ide.CmdToolGradient:
+	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient:
 		return true
 	case ide.CmdToolLint:
 		return code
@@ -239,7 +239,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
-			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolCalc), sepItem,
+			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG, ide.CmdGfxExportPointers))

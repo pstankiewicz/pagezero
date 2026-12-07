@@ -144,6 +144,38 @@ func TestLintCommandFillsProblems(t *testing.T) {
 	}
 }
 
+func TestScrollerToolPreviewsWithAFont(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.runCommand(ide.CmdToolScroller)
+	h.frame()
+	td := s.td
+	if td == nil || td.err || !strings.Contains(td.text, "!byte") {
+		t.Fatalf("dialog %+v", td)
+	}
+	// 40 spaces on each side by default, the terminator $00 at the end.
+	if n := len(td.codes); n != 40+len("HELLO WORLD - THIS IS A SCROLLER")+40 {
+		t.Fatalf("preview codes %d", n)
+	}
+	// With a font (a fake one: every character is a full block) the preview runs.
+	td.font = make([]byte, 2048)
+	for i := range td.font {
+		td.font[i] = 0xFF
+	}
+	td.dirty = false
+	before := td.scroll
+	h.frame()
+	h.frame()
+	if td.scroll == before {
+		t.Fatal("the scroll does not move")
+	}
+	td.fields[6].ed.SetText("9")
+	h.frame()
+	if !td.err {
+		t.Fatal("speed 9 accepted")
+	}
+}
+
 func TestHexTabPicturePane(t *testing.T) {
 	h := newHarness(t, "", nil)
 	s := h.s

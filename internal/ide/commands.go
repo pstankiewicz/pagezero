@@ -103,6 +103,7 @@ const (
 	CmdToolTable     Command = "tools.table"
 	CmdToolGradient  Command = "tools.gradient"
 	CmdToolText      Command = "tools.text"
+	CmdToolScroller  Command = "tools.scroller"
 	CmdToolCalc      Command = "tools.calc"
 	CmdToolHex       Command = "tools.hex"
 	CmdToolDisasm    Command = "tools.disasm"
@@ -227,7 +228,7 @@ var AllCommands = []Command{
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
-	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
+	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }
