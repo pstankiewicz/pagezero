@@ -39,7 +39,12 @@ func soakCycles(t *testing.T, n int) int {
 		return v // a longer run by hand
 	}
 	if raceEnabled {
-		return max(n/4, 3) // the race detector makes every cycle about 10x slower
+		// The race detector makes a cycle several times slower, but with
+		// only 3 to 5 cycles the trend is a line through two or three
+		// points and a single GC or cache step moves it past the limit.
+		// Ten cycles give seven or eight points; the limits stay as they
+		// are.
+		return max(n/2, 10)
 	}
 	return n
 }
