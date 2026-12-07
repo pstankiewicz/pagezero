@@ -58,6 +58,21 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
   Ocean).
 
+**Programmer's tools**
+
+- Table generator (sine, cosine, expression, linear tables; 8 and 16 bit,
+  signed or not, `_lo`/`_hi` split), raster bar and colour gradient designer,
+  text to PETSCII and screen code converter with scroller options, and a
+  programmer's calculator (8/16 bit, signed view, VIC bank, `$D018`, CIA
+  timer, SID note registers). Results go into the code at the caret in the
+  syntax of the file (ACME, 64tass, KickAssembler, ca65, DASM, C, BASIC).
+- Hex editor tab for any file (load address of `.prg` shown, undo, go to
+  address, find, files over 8 MB read-only) and a `.prg` disassembly view with
+  code/data marks, exported as source that assembles to the same bytes.
+- 6502 performance lint in the Problems panel: page crossing in branches and
+  indexed loads in loops and raster code, slow addressing modes, `JSR`+`RTS`
+  and routines worth inlining, with cycle counts.
+
 **Find and replace**
 
 - Find bar in the editor (Mod+F): match case, whole word, regular expression

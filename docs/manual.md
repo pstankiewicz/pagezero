@@ -678,7 +678,7 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
 - **Find and replace** (below).
-- **Tools menu:** graphics editors (section 14).
+- **Tools menu:** graphics editors (section 14) and the programmer's tools (section 14b).
 
 **Find and replace in the editor.** Mod+F opens the find bar under the editors.
 It starts with the selection (one line) or the word at the caret, selects the
@@ -940,6 +940,73 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   `.bin` file gets the raw bytes, `.c` and `.h` a C array, and any other name
   assembler `.byte` lines. A block that is not aligned or crosses a bank is
   refused.
+
+## 14b. Programmer's tools
+
+The `Tools` menu has seven small tools. They are built in and need nothing
+installed. The first four open a dialog: move between the fields with Tab or
+the arrow keys, press Space or the left and right arrows (or click) on a
+choice, and watch the preview change as you type. Enter or `Insert at caret`
+puts the result into the code at the caret, as one undo step, in the syntax
+of the file you are editing (ACME, 64tass, KickAssembler, ca65, DASM, C or
+BASIC `DATA` lines; the `Syntax` field can pick another one). `Copy` puts it on
+the clipboard and Esc closes the dialog. Numbers in the fields can be
+expressions: `$d018`, `40*25`, `0x10 << 2`.
+
+- **Table Generator** (`Tools > Table Generator...`): sine, cosine, an
+  expression of `x` (the index), `n` (the size) and `t` (`x/n`) such as
+  `sin(t*tau)*40+50`, or a linear table (offset plus amplitude times `x`,
+  which gives multiplication tables and the addresses of the screen lines:
+  offset `$0400`, step 40, 16-bit words). Choose the size (1 to 8192),
+  amplitude, offset, periods, and unsigned or signed bytes or words. 16-bit
+  tables can be split into `name_lo` and `name_hi`. A text chart shows the
+  curve; values outside the range are limited and counted.
+- **Raster Bars / Colour Gradient** (`Tools > Raster Bars / Colour Gradient...`):
+  list colours by number, `$hex` or name, a ramp as `black-white` (walks the
+  colours by brightness) or a preset (`grey`, `blue`, `red`, `green`,
+  `purple`). Set how many lines each colour lasts, mirror the run and cut or
+  fill it to a length. The bars are shown in the C64 palette and the result is
+  a table of colour numbers.
+- **Text to PETSCII / Screen Codes** (`Tools > Text to PETSCII / Screen Codes...`):
+  converts text to PETSCII or to screen codes for the upper case or the lower
+  case character set. With `{name} codes` on, `{clr}`, `{red}`, `{rvs on}` or
+  `{$0d}` give control codes and `{{` a literal brace. For a scroller add
+  spaces before and after and an end byte (`$00`, `$FF`) or set bit 7 of the
+  last byte. `text from PETSCII bytes` goes the other way.
+- **Programmer's Calculator** (`Tools > Programmer's Calculator...`): hex,
+  decimal, signed decimal and binary of an expression in 8 or 16 bits, with
+  the VIC bank and offset of the value as an address, the sprite pointer, and
+  what it means as a `$D018` value. The expression language has `+ - * / %`,
+  `**`, shifts, `& | ^ ~`, `<` and `>` for the low and high byte, `sin`, `sqrt`
+  and friends. `cia(50)` is the CIA timer latch for 50 Hz, `sid(a4)` the SID
+  frequency register of a note (note names like `c#3` and `eb2` are pitches in
+  Hz; PAL or NTSC clock is a choice).
+- **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. A `.prg`
+  file also opens here when you open it from the explorer; its first two
+  bytes are the load address, shown in the header, and the address column
+  shows C64 addresses. Type hex digits to overwrite bytes; arrows, Page Up
+  and Down, Home and End move; Ctrl+Z and Ctrl+Y undo and redo; Ctrl+G goes to
+  an address (or an offset); Ctrl+F finds bytes (`A9 00`), F3 finds the next;
+  Ctrl+S saves. Files over 8 MB are shown read-only, first 8 MB only.
+- **`.prg` disassembler** (`Tools > Open .prg as Disassembly...`, or Tab in the
+  hex view of a `.prg`): 6502 instructions with labels at jump and branch
+  targets. A BASIC stub at `$0801` is shown as data. Select lines (Shift+arrows)
+  and press `D` to mark them as data or `C` as code. Ctrl+E exports the
+  source for ACME, 64tass, KickAssembler, ca65 or DASM. The export assembles
+  to the same bytes (this is tested with the built-in assembler for ACME and
+  64tass): undocumented opcodes become `!byte`/`.byte` lines with the
+  instruction in a comment, and an absolute operand below `$100` is written so
+  that the assembler keeps the absolute form.
+- **6502 performance lint** (`Tools > Check 6502 Performance`): assembles the
+  file (the built-in assembler, ACME and 64tass syntax) and lists hints in
+  the Problems panel: inside loops and raster interrupt code (from the label
+  before the `$D019` acknowledge up to `RTI`) a branch across a page (4 cycles
+  instead of 3), an indexed load from a table that is not page aligned (one
+  more cycle when the index crosses), `(zp,X)` and `(zp),Y` and indexed
+  read-modify-write instructions, and `JSR` to a routine so short that
+  inlining pays; anywhere, `JSR` followed by `RTS`, which `JMP` replaces. The
+  hints are warnings and infos with the cycle counts. `Clear Performance
+  Hints` removes them.
 
 ## 15. Music and SID
 
@@ -1315,8 +1382,8 @@ These items of the design are not implemented in this version:
   `View > Language`, see section 20).
 - Vim mode and the command-line `:` commands.
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
-  table generator, calculator, hex editor and the other small tools of the
-  design's tool list, and the 6502 performance lint.
+  scroller font editor, the graphics preview of the hex editor and the unused
+  label lint.
 - Disk images: writing to a 1581 partition, REL files, and decoding turbo tape
   formats (they show as unknown blocks); tapes are read only.
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
