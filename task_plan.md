@@ -17,10 +17,10 @@ branch comes before the release, and the owner reads it before publishing.
 | 4 | f5-fixes | audit rule violations (uncapped java output, English-only messages, `err.Error()` in UI), `.prg8` icon, TestLinear race factor, flaky TestStepLineLetsTheProgramRun, manual §24/§25 fixes, breakpoints saved in the session, C lexer, debugger UI for stop on BRK/IRQ/NMI, run to raster, step frame, sprite pointer export in the UI, 6502 panel breakpoint on the address | done |
 | 5 | f5-nav | go to address / BASIC line, Ctrl+T symbols, project-wide definition/references/completion, inlay hints, gutter columns for KickAss/ca65/DASM/C/Prog8 | done |
 | 6 | f5-editor | built-in C64 font, PETSCII glyphs and typing, asm column alignment, structured BASIC formatter | done |
-| 7 | f5-vim | Vim mode (spec section "Vim mode") | in progress |
+| 7 | f5-vim | Vim mode (spec section "Vim mode") | done (c6c447a) |
 | 8 | f5-vice | hot reload, snapshots (command, key, list in the project), live-preview measurement | done |
 | 9 | f5-build | exomizer and packers, `.prg` inspector, incremental build with a dependency graph | done |
-| 10 | f5-tools | table generator, raster bars, scroller/PETSCII converter, calculator, hex editor, `.prg` disassembler, 6502 performance lint | queued |
+| 10 | f5-tools | table generator, raster bars, scroller/PETSCII converter, calculator, hex editor, `.prg` disassembler, 6502 performance lint | in progress |
 | 11 | f5-gfx | FLI/AFLI/IFLI/NUFLI, tiles and maps with CharPad `.ctm`, multiplexer preview, runnable `.prg` export, text screen `.c` export, `.ctm`/`.prg`/`.bin` editors, graphics tabs in a split | queued |
 | 12 | f5-debug | memory heat map and memory as graphics, watch expressions, BASIC variable watchpoint, data marking in the disassembler, C locals | queued |
 | 13 | f5-help | F1 help with examples, BASIC abbreviations and common errors, opcode pitfalls, Polish opcode titles, directives, oscar64 and Prog8 help | queued |
