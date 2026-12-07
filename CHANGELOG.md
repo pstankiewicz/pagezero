@@ -86,6 +86,44 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   confirmation. It stays inside the project
   folder, skips binary and large files and links, and keeps CRLF.
 
+**Vim mode (F5)**
+
+- An optional Vim mode, PageZero's own implementation without a Neovim
+  process. Turn it on with `[editor] vim`, `Edit > Vim Mode` or `:set vim`.
+  It costs no start-up time while it is off.
+- Supported Vim features:
+  - normal, insert, replace, visual (character, line, block), command-line and
+    operator-pending modes, shown in the status bar and by the caret shape;
+  - motions, operators, counts, text objects and dot repeat;
+  - registers, with `"+` and `"*` as the clipboard;
+  - marks, the jump and change lists, macros, and undo in the editor's
+    history.
+- Search and substitute:
+  - `/ ? n N * #`, `:s` and `:%s` with `g c i` and more, `:g` and `:v`;
+  - Vim patterns run on the RE2 engine in linear time, and a message names
+    what RE2 cannot do.
+  - `:g`, `:s`, `:normal`, macros and dot repeat scale linearly with the
+    file.
+- Ex commands of the IDE: `:w :q :e :sp :vs :bn :ls`, `:build`, `:run`,
+  `:debug`, `:renumber`, `:dis $c000`, and every palette command as `:name`.
+- C64 items:
+  - `il`/`al` (a BASIC line);
+  - `ib`/`ab` (a data block);
+  - `]l`/`[l` (labels);
+  - `gd` and `K`;
+  - `Ctrl-A`/`Ctrl-X` on `$hex` and `%bin` numbers.
+- Relative line numbers next to the cycles column, and `hjkl` in the graphics
+  editors and the memory view.
+- Works with multiple carets, folding, split groups, the find bar and the
+  completion popup.
+- Configuration:
+  - `vim.toml` (next to `settings.toml`, or `~/.config/pagezero/vim.toml`)
+    with `set`, the map commands and a leader;
+  - an optional `.vimrc` subset (options and mappings only);
+  - its problems are reported in English or Polish.
+- Hundreds of key-to-buffer test cases, and fuzz tests of the key and ex
+  parsers.
+
 **Debugging, editing and graphics fixes**
 
 - Breakpoints are saved in the session with their conditions, ignore counts

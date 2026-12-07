@@ -267,6 +267,25 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
     the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
 
+- **F5 Vim mode** (branch `f5-vim`, from `f5-editor`): done. Engine in
+  `internal/editor/vim`, view glue in `internal/editor/view/vim.go`, window
+  glue in `internal/ui/vim.go` and `internal/ui/vimmsg.go`; user docs in the
+  manual, section 9 "Vim mode".
+  - The engine reads the text through a 4 KB window of the buffer
+    (`text.go`). A command costs what it reads, and the input queue is
+    reversed. `scale_test.go` checks that `:g`, `:s`, `:normal`, macros and
+    dot repeat stay linear: time for 20k lines against 10k, ratio at most 3,
+    skipped with `-short` and `-race`. A search still reads the whole text
+    once (`Bytes()`).
+  - Messages are ids with arguments (`vim.Msg`); the window translates them.
+    Configuration problems are `vim.ConfigProblem`.
+  - Open points:
+    - On Windows and Linux, Vim takes Ctrl+letter keys from the IDE (listed
+      in the manual).
+    - `!` filters, `gq`, `gw`, `zf` and Vimscript expressions are not
+      supported.
+    - hjkl in the memory view needs a click on the dock first.
+
 ## Release and packaging
 
 - `go run ./tools/release [-os darwin|windows|linux]` builds into
