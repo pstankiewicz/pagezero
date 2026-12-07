@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,6 +67,9 @@ type Deps struct {
 	// command line and nothing is watched.
 	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
 	StartProgram func(ctx context.Context, s Session, path string) error
+	// WatchMachine does the same for an assembler or C program (run time
+	// errors of the CPU); StartProgram starts it.
+	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
 }
 
 // BasicWatcher is a running watch of a BASIC program (*debugger.BasicWatch).
@@ -93,6 +97,7 @@ func DefaultDeps() Deps {
 		WaitLoader:   waitLoader,
 		RunLoaded:    runLoaded,
 		WatchBasic:   watchBasic,
+		WatchMachine: watchMachine,
 		StartProgram: startProgram,
 	}
 }
@@ -103,6 +108,14 @@ func watchBasic(ctx context.Context, s Session, opt debugger.BasicWatchOptions) 
 		return nil, err
 	}
 	return debugger.WatchBasic(ctx, c, opt)
+}
+
+func watchMachine(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error) {
+	c, err := monitorOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return debugger.WatchMachine(ctx, c, opt)
 }
 
 func startProgram(ctx context.Context, s Session, path string) error {
@@ -533,6 +546,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.
 	watched := job.Run && !job.Debug && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
+	watchedMC := job.Run && !job.Debug && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
+		strings.EqualFold(filepath.Ext(res.Output), ".prg")
+	cfg.JamMonitor = watchedMC
 
 	var sess Session
 	var watch BasicWatcher
@@ -543,7 +559,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			prog = vice.Program{Path: loader} // the program follows once the loader is done
 		case job.Debug && res.Language != project.LangCart:
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
-		case watched:
+		case watched, watchedMC:
 			prog = vice.Program{} // the watch sets its checkpoints first
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
@@ -604,6 +620,22 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				return cancelled
 			}
 			return c.crashed(err, err.Error())
+		}
+	}
+	if watchedMC {
+		mwatch := c.startMachineWatch(ctx, sess, res)
+		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+			if mwatch != nil {
+				mwatch.Close()
+			}
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+		if mwatch != nil {
+			watch = mwatch
 		}
 	}
 	l := &live{sess: sess, watch: watch}

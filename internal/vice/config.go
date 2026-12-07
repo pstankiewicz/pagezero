@@ -57,6 +57,9 @@ type Config struct {
 	// the options set here, so they win (VICE takes the last of a repeated
 	// option). The project file never supplies these.
 	ExtraArgs []string
+	// JamMonitor makes a JAM opcode stop the CPU and report it through the
+	// monitor (-jamaction 2), instead of VICE's dialog.
+	JamMonitor bool
 
 	// SIDChips are the base addresses of the SID chips besides the one at
 	// $D400, for -sidextra and -sid2address... (see SIDArgs). They are
@@ -248,6 +251,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if sid, err := SIDArgs(c.SIDChips); err == nil {
 		a = append(a, sid...)
+	}
+	if c.JamMonitor {
+		a = append(a, "-jamaction", "2")
 	}
 	a = append(a, c.ExtraArgs...)
 	if p.Kind == KindCart && p.Path != "" {

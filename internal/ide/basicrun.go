@@ -34,6 +34,10 @@ type RuntimeEvent struct {
 	// Structured is set for a structured BASIC program (BasicLine is a
 	// line of the compiled listing).
 	Structured bool
+	// Machine is set for an error of a machine code program (Kind, Err and
+	// BasicLine mean nothing then); File and Line are the source line of
+	// the program counter, or of the call that led there.
+	Machine *debugger.MachineEvent
 }
 
 // isBasic reports whether a build is a BASIC program the watch understands.
