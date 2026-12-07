@@ -378,6 +378,7 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 minimap = false
 asm_info = true               # address, cycles and bytes in the gutter of assembler files
 git_markers = true            # added, modified, deleted lines in the gutter
+inlay_hints = true            # hints after the lines: addresses, values, BASIC names
 
 [lsp]                         # clangd for C
 disabled = false
@@ -665,9 +666,22 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   addressing modes, cycles and flags; a number in hex, decimal and binary with
   the C64 memory at that address; for BASIC the keyword with its token,
   control codes and variables. **Completion** for assembler, BASIC and
-  structured BASIC, and clangd for C. **Go to definition** (F12) and **find
-  references** (Shift+F12) for assembler and BASIC labels; **Go to line**
-  (Ctrl+G).
+  structured BASIC, and clangd for C; assembler and structured BASIC
+  completion also offers the symbols of the files the file includes and of the
+  rest of its program; Prog8 completion (and C completion without clangd) comes
+  from the project index, with `block.` giving the members of a Prog8 block. **Go to definition** (F12) and **find references**
+  (Shift+F12) work in the whole project for assembler, structured BASIC, C and
+  Prog8 (see "Navigation" below); **Go to line** (Ctrl+G).
+- **Inlay hints:** a dimmed text after the line: the address of a label
+  (`$C000`), the value of a constant, `#define` or Prog8 `const`
+  (`= $D020 · 53280`), the size of a data line (`3 bytes`), the BASIC name of a
+  long variable (`score → SC`; in BASIC V2 a name with a keyword inside,
+  such as `score`, shows how the C64 reads it: `score is tokenized as SC OR E`,
+  next to the warning of the live diagnostics), and the colour a
+  `POKE 53280,5` sets. Data lines show their size from the assembly, or counted
+  from the line when there is none. They are
+  worked out for the visible lines only. `View > Inlay Hints` turns them off
+  (`inlay_hints` in `[editor]`).
 - **Gutter:** line numbers, breakpoints (a dot; click it or press F9), the
   address, 6502 cycles (`4`, `4+`) and bytes of assembler lines (section 10),
   a heat bar after profiling (section 12), and git change markers: added,
@@ -677,8 +691,32 @@ The window is drawn by PageZero, so it looks the same on all three systems.
 - **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
+- **Navigation** (Go menu):
+  - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) lists the labels,
+    constants, macros, functions, BASIC line numbers, C functions, `#define`s and
+    Prog8 blocks and subs of the project, filtered as you type like the command
+    palette. An empty box lists the symbols of the shown file; start the text
+    with `@` to keep to it. The list is built in the background the first time
+    you ask for it (never at startup), covers up to 5000 source files of at most
+    512 KB each, and one file is read again when you save it.
+  - **Go to Definition** (F12) looks in the file first, then in the files the
+    file includes (`.include`, `!source`, `#import`, C `#include "..."`, Prog8
+    `%import`, structured BASIC `include`), then in the rest of its program, then
+    anywhere in the project; several answers open a list. Names are resolved
+    inside the project folder only: an include that leaves it is ignored.
+  - **Find References** (Shift+F12) searches the file and every file connected
+    to it by includes, comments and strings left out, with the text of unsaved
+    buffers; it stops at 2000 uses.
+  - **Go to Address** (Ctrl+Shift+G) asks for an address in any notation the
+    memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
+    `&HC000`, `$c000+3`, a label) and jumps to the source line that produced it,
+    from the address map of the last build (every language and assembler that
+    writes one) or from the live zpasm assembly. The same input is read by the
+    address prompts of the debugger and the memory view.
+  - **Go to BASIC Line** (Ctrl+Shift+J) jumps to a line number in the shown
+    BASIC file, or in the BASIC files of the project.
 - **Find and replace** (below).
-- **Tools menu:** graphics editors (section 14).
+- **Tools menu:** graphics editors (section 14) and the programmer's tools (section 14b).
 
 **Find and replace in the editor.** Mod+F opens the find bar under the editors.
 It starts with the selection (one line) or the word at the caret, selects the
@@ -748,8 +786,15 @@ large files, are left alone and counted.
 
 **Assembler gutter.** In assembler files the gutter shows each line's address,
 6502 cycles and byte count, updated about 150 ms after you stop typing, with no
-build. It works for targets built with zpasm, ACME and 64tass sources; not for
-KickAssembler, ca65 or DASM targets. Above 256 KB of source it stays empty.
+build. It works for targets built with zpasm, ACME and 64tass sources. For
+KickAssembler, ca65 and DASM targets the cycles and bytes come from the text
+and the address from the last build (KickAssembler debug dump, ld65 debug file,
+DASM listing), shown while the file is unchanged since the build (the build
+records the size and time of every source file; an edited buffer or a file
+changed on disk shows no address). C and Prog8 files show
+the address and size of each line that has code, from the debug information of
+the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
+have no cycle column. Above 256 KB of source the live assembly stays empty.
 `View > Show Assembler Info in Gutter` turns it off.
 
 **6502 panel** (`View > Toggle 6502 Preview`): a panel next to the editor with
@@ -940,6 +985,93 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   `.bin` file gets the raw bytes, `.c` and `.h` a C array, and any other name
   assembler `.byte` lines. A block that is not aligned or crosses a bank is
   refused.
+
+## 14b. Programmer's tools
+
+The `Tools` menu has eight small tools. They are built in and need nothing
+installed. The first five open a dialog: move between the fields with Tab or
+the arrow keys, press Space or the left and right arrows (or click) on a
+choice, and watch the preview change as you type. Enter or `Insert at caret`
+puts the result into the code at the caret, as one undo step, in the syntax
+of the file you are editing (ACME, 64tass, KickAssembler, ca65, DASM, C or
+BASIC `DATA` lines; the `Syntax` field can pick another one). `Copy` puts it on
+the clipboard and Esc closes the dialog. Numbers in the fields can be
+expressions: `$d018`, `40*25`, `0x10 << 2`.
+
+- **Table Generator** (`Tools > Table Generator...`): sine, cosine, an
+  expression of `x` (the index), `n` (the size) and `t` (`x/n`) such as
+  `sin(t*tau)*40+50`, or a linear table (offset plus amplitude times `x`,
+  which gives multiplication tables and the addresses of the screen lines:
+  offset `$0400`, step 40, 16-bit words). Choose the size (1 to 8192),
+  amplitude, offset, periods, and unsigned or signed bytes or words. 16-bit
+  tables can be split into `name_lo` and `name_hi`. A text chart shows the
+  curve; values outside the range are limited and counted.
+- **Raster Bars / Colour Gradient** (`Tools > Raster Bars / Colour Gradient...`):
+  list colours by number, `$hex` or name, a ramp as `black-white` (walks the
+  colours by brightness) or a preset (`grey`, `blue`, `red`, `green`,
+  `purple`). Set how many lines each colour lasts, mirror the run and cut or
+  fill it to a length. The bars are shown in the C64 palette and the result is
+  a table of colour numbers.
+- **Text to PETSCII / Screen Codes** (`Tools > Text to PETSCII / Screen Codes...`):
+  converts text to PETSCII or to screen codes for the upper case or the lower
+  case character set. With `{name} codes` on, `{clr}`, `{red}`, `{rvs on}` or
+  `{$0d}` give control codes and `{{` a literal brace. For a scroller add
+  spaces before and after and an end byte (`$00`, `$FF`) or set bit 7 of the
+  last byte. `text from PETSCII bytes` goes the other way.
+- **Scroller Text and Font** (`Tools > Scroller Text and Font...`): the text of a
+  scroller as screen codes (spaces before and after, end byte or bit 7), with
+  a live preview that scrolls it, speed 1 to 8 pixels per frame, in a font you
+  choose: a character set of your VICE ROM or any charset open in a graphics
+  editor tab. Edit the font in its charset tab and watch the scroller change.
+  The preview needs a font; PageZero never ships the ROM, so without VICE and
+  without an open charset it only gives the data.
+- **Programmer's Calculator** (`Tools > Programmer's Calculator...`): hex,
+  decimal, signed decimal and binary of an expression in 8 or 16 bits, with
+  the VIC bank and offset of the value as an address, the sprite pointer, and
+  what it means as a `$D018` value. The expression language has `+ - * / %`,
+  `**`, shifts, `& | ^ ~`, `<` and `>` for the low and high byte, `sin`, `sqrt`
+  and friends. `cia(50)` is the CIA timer latch for 50 Hz, `sid(a4)` the SID
+  frequency register of a note (note names like `c#3` and `eb2` are pitches in
+  Hz; PAL or NTSC clock is a choice).
+- **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. A `.prg`
+  file also opens here when you open it from the explorer; its first two
+  bytes are the load address, shown in the header, and the address column
+  shows C64 addresses. Type hex digits to overwrite bytes; arrows, Page Up
+  and Down, Home and End move; Ctrl+Z and Ctrl+Y undo and redo; Ctrl+G goes to
+  an address (or an offset); Ctrl+F finds bytes (`A9 00`), F3 finds the next;
+  Ctrl+S saves. F2 shows the bytes from the first visible row as a picture
+  beside the hex rows and cycles through characters, multicolour characters,
+  sprites, multicolour sprites, a bitmap and a multicolour bitmap, so a binary
+  can be searched for graphics. Files over 8 MB are shown read-only, first 8 MB
+  only. Opening a `.bin` file asks what the data is; `Hex editor` is one of
+  the answers.
+- **`.prg` disassembler** (`Tools > Open .prg as Disassembly...`, or Tab in the
+  hex view of a `.prg`): 6502 instructions with labels at jump and branch
+  targets. A BASIC stub at `$0801` is shown as data. Select lines (Shift+arrows)
+  and press `D` to mark them as data or `C` as code. Ctrl+E exports the
+  source for ACME, 64tass, KickAssembler, ca65 or DASM. The export assembles
+  to the same bytes (this is tested with the built-in assembler for ACME and
+  64tass): undocumented opcodes become `!byte`/`.byte` lines with the
+  instruction in a comment, and an absolute operand below `$100` is written so
+  that the assembler keeps the absolute form.
+  The same export was also checked with the real ACME, 64tass and ca65
+  (`PAGEZERO_REAL_TOOLS=1 go test ./internal/tools -run Real`); the KickAssembler
+  and DASM syntax is written for their documentation and was not run against
+  the real tools (set `PAGEZERO_KICKASS_JAR` or `PAGEZERO_DASM` to run it).
+- **6502 performance lint** (`Tools > Check 6502 Performance`): assembles the
+  file (the built-in assembler, ACME and 64tass syntax) and lists hints in
+  the Problems panel: inside loops and raster interrupt code (from the label
+  before the `$D019` acknowledge up to `RTI`) a branch across a page (4 cycles
+  instead of 3), an indexed load from a table that is not page aligned (one
+  more cycle when the index crosses), `(zp,X)` and `(zp),Y` and indexed
+  read-modify-write instructions, and `JSR` to a routine so short that
+  inlining pays; anywhere, `JSR` followed by `RTS`, which `JMP` replaces, and
+  labels that nothing refers to. The hints are warnings and infos with the
+  cycle counts. A project of KickAssembler, ca65 or DASM (or one the built-in
+  assembler cannot read) is checked from its last build: build it first, and
+  the check reads the program and the address map the real assembler wrote.
+  Unused labels are found in the sources whatever the assembler is. `Clear Performance
+  Hints` removes them.
 
 ## 15. Music and SID
 
@@ -1187,7 +1319,9 @@ Windows treats it as AltGr (Polish letters).
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |
 | Mod+P | Go to File |
+| Mod+T | Go to Symbol in Project |
 | Ctrl+G | Go to Line |
+| Ctrl+Shift+G, Ctrl+Shift+J | Go to Address, Go to BASIC Line |
 | F12, Shift+F12 | Go to Definition, Find References |
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |
@@ -1314,9 +1448,7 @@ These items of the design are not implemented in this version:
 - A settings dialog (edit `settings.toml`; the language is chosen in
   `View > Language`, see section 20).
 - Vim mode and the command-line `:` commands.
-- Hot reload of a running program, VICE snapshots, packers (exomizer), the
-  table generator, calculator, hex editor and the other small tools of the
-  design's tool list, and the 6502 performance lint.
+- Hot reload of a running program, VICE snapshots and packers (exomizer).
 - Disk images: writing to a 1581 partition, REL files, and decoding turbo tape
   formats (they show as unknown blocks); tapes are read only.
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto

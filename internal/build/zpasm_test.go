@@ -68,6 +68,13 @@ func TestBuildZPAsm(t *testing.T) {
 	if d == nil || len(d.Warnings) != 0 {
 		t.Fatalf("debug info: %+v", d)
 	}
+	// The build records the state of every source file of the map.
+	if st, ok := d.Stamps["src/main.asm"]; !ok || st.Size <= 0 || st.ModTime == 0 {
+		t.Fatalf("stamps = %+v", d.Stamps)
+	}
+	if _, ok := d.Stamps["src/inc/lib.asm"]; !ok {
+		t.Fatalf("no stamp for the include: %+v", d.Stamps)
+	}
 	loc, ok := d.LineAt(0x0806)
 	if !ok || loc.File != "src/main.asm" || loc.Line != 2 || !strings.Contains(loc.Via, "macro border") {
 		t.Fatalf("LineAt = %+v %v", loc, ok)

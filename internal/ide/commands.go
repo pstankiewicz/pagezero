@@ -96,6 +96,20 @@ const (
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
 
+	// The built-in tools of the Tools menu. The first four open a dialog;
+	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
+	// view; CmdToolLint checks the shown assembler file for slow code and
+	// CmdToolLintClear removes its findings from the Problems panel.
+	CmdToolTable     Command = "tools.table"
+	CmdToolGradient  Command = "tools.gradient"
+	CmdToolText      Command = "tools.text"
+	CmdToolScroller  Command = "tools.scroller"
+	CmdToolCalc      Command = "tools.calc"
+	CmdToolHex       Command = "tools.hex"
+	CmdToolDisasm    Command = "tools.disasm"
+	CmdToolLint      Command = "tools.lint"
+	CmdToolLintClear Command = "tools.lintClear"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
@@ -169,6 +183,8 @@ const (
 	// CmdViewGitMarkers shows or hides the change markers relative to git
 	// HEAD in the gutter.
 	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdViewInlayHints shows or hides the inlay hints after the lines.
+	CmdViewInlayHints Command = "view.inlayHints"
 	// CmdGitCompare opens a read-only view of the file at HEAD beside the
 	// buffer, with the differences marked.
 	CmdGitCompare Command = "git.compare"
@@ -176,6 +192,13 @@ const (
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
 	CmdGoLine      Command = "go.line"
+	// CmdGoAddress asks for an address ($c000, any notation) and goes to the
+	// source line that produced it; CmdGoBasicLine asks for a BASIC line
+	// number and goes to it; CmdGoSymbol (Ctrl+T) lists the symbols of the
+	// file and the project.
+	CmdGoAddress   Command = "go.address"
+	CmdGoBasicLine Command = "go.basicLine"
+	CmdGoSymbol    Command = "go.symbol"
 	// CmdGoDefinition goes to the definition of the line number, label or name
 	// at the caret; CmdGoReferences lists where it is used.
 	CmdGoDefinition Command = "go.definition"
@@ -206,14 +229,15 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
-	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }

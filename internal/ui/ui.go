@@ -26,6 +26,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/addrref"
+	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
@@ -86,6 +87,10 @@ type openDoc struct {
 	// (see memdoc.go); read again when the text changes.
 	memDoc  *addrref.Doc
 	memLang string
+	// The inlay hints of the visible lines, valid for one state of the text
+	// and of the symbols (see inlay.go).
+	inlayKey   inlayKey
+	inlayCache map[int]string
 	// prevOpt is the optimisation level this tab's 6502 panel was given by
 	// the user; empty follows the target (see preview_opt.go).
 	prevOpt string
@@ -168,20 +173,28 @@ type state struct {
 	gfx gfxState
 
 	// The window shell.
-	cfg     *ide.UserConfig
-	keymap  *ide.Keymap
-	sess    *ide.SavedSession
-	grid    grid
-	exp     projectTree
-	menu    menuState
-	pal     palette
-	fb      findBar
-	modal   *modalState
-	np      newProject
-	dlg     dialogs
-	version string
-	wcache  map[textKey]int
-	mainOrg image.Point // window position of the editor area
+	cfg    *ide.UserConfig
+	keymap *ide.Keymap
+	sess   *ide.SavedSession
+	grid   grid
+	exp    projectTree
+	menu   menuState
+	pal    palette
+	binReq bool               // the hex tab takes the keyboard on the next frame
+	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
+	lint   []problems.Problem // findings of the 6502 performance lint
+	sym    symState
+	refJob *refJob
+	// infoOverride replaces the build's address map in tests.
+	infoOverride *debuginfo.Info
+	fresh        map[string]freshEntry
+	fb           findBar
+	modal        *modalState
+	np           newProject
+	dlg          dialogs
+	version      string
+	wcache       map[textKey]int
+	mainOrg      image.Point // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()
@@ -199,6 +212,7 @@ type state struct {
 
 	// Git change markers in the gutter (see gitmarks.go).
 	gitMarks bool // the [editor] git_markers setting
+	inlay    bool // the [editor] inlay_hints setting
 	git      *gitdiff.Service
 	cmpWant  *openDoc // a comparison with HEAD was asked for this document
 
@@ -239,12 +253,14 @@ func newState(opts Options, wake func()) *state {
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.gut = gutter.New(wake)
 	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.inlay = settings.Default().Editor.InlayHints
 	s.git = gitdiff.New(wake, s.gitProgram)
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.inlay = set.Editor.InlayHints
 		}
 	}
 	s.lsp.load = deps.LoadSettings
@@ -275,6 +291,7 @@ func newState(opts Options, wake func()) *state {
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()
+	s.registerToolCommands()
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
 	s.registerSIDCommands()
@@ -533,11 +550,13 @@ func (s *state) layout(gtx layout.Context) {
 
 	s.findFrame()
 	s.gutterFrame()
+	s.refsFrame()
 	s.gitFrame()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutNewProject(gtx)
+	s.layoutTool(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""

@@ -19,6 +19,24 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 
 ### Added
 
+**Navigation**
+
+- Go to Address (`$c000`, any notation of the memory documentation, a label)
+  jumps to the source line that produced the address; Go to BASIC Line. The
+  debugger and memory view address prompts share the same resolver (they now
+  read `%` binary numbers, `&H` and expressions too).
+- Go to Symbol in Project (Ctrl+T): labels, constants, macros, functions, BASIC
+  line numbers, C functions and Prog8 blocks and subs, built lazily in the
+  background and updated on save.
+- Go to definition, find references and completion across the project for
+  assembler, structured BASIC, C and Prog8, following includes inside the
+  project folder.
+- Inlay hints (label addresses, constant values, data sizes, BASIC short names,
+  POKE colours), toggled in the View menu.
+- Gutter address columns for KickAssembler, ca65 and DASM targets and for C and
+  Prog8 files, from the address map of the last build; a DASM listing and symbol
+  loader.
+
 **Languages (F3)**
 
 - Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
@@ -57,6 +75,24 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Ultimate 64 and 1541 Ultimate II+ as a run target.
 - Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
   Ocean).
+
+**Programmer's tools**
+
+- Table generator (sine, cosine, expression, linear tables; 8 and 16 bit,
+  signed or not, `_lo`/`_hi` split), raster bar and colour gradient designer,
+  text to PETSCII and screen code converter with scroller options, and a
+  programmer's calculator (8/16 bit, signed view, VIC bank, `$D018`, CIA
+  timer, SID note registers), and a scroller text tool with a scrolling preview
+  in a ROM or charset-tab font. Results go into the code at the caret in the
+  syntax of the file (ACME, 64tass, KickAssembler, ca65, DASM, C, BASIC).
+- Hex editor tab for any file (load address of `.prg` shown, undo, go to
+  address, find, a picture view of the bytes as characters, sprites or bitmap,
+  files over 8 MB read-only) and a `.prg` disassembly view with
+  code/data marks, exported as source that assembles to the same bytes.
+- 6502 performance lint in the Problems panel: page crossing in branches and
+  indexed loads in loops and raster code, slow addressing modes, `JSR`+`RTS`
+  and routines worth inlining, with cycle counts, and unused labels; projects of
+  KickAssembler, ca65 and DASM are checked from the last build.
 
 **Find and replace**
 

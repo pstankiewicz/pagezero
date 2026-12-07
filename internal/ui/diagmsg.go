@@ -47,6 +47,20 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		data["Arg"+string(rune('1'+i))] = a
 	}
 	switch key {
+	case "lint_unused_label":
+		return s.tr.TF("lint_unused_label", data), true
+	case "lint_branch_page":
+		return s.tr.TF("lint_branch_page", data), true
+	case "lint_index_page":
+		return s.tr.TF("lint_index_page", data), true
+	case "lint_slow_mode":
+		return s.tr.TF("lint_slow_mode", data), true
+	case "lint_rmw_indexed":
+		return s.tr.TF("lint_rmw_indexed", data), true
+	case "lint_tail_call":
+		return s.tr.TF("lint_tail_call", data), true
+	case "lint_inline":
+		return s.tr.TF("lint_inline", data), true
 	case "bas_no_line":
 		return s.tr.TF("bas_no_line", data), true
 	case "bas_same_var":

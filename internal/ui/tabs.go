@@ -22,9 +22,13 @@ type tab struct {
 	od *openDoc     // a code tab
 	ed *view.Editor // its view of od
 	gt *gfxTab      // a graphics tab (od is nil)
+	bt *binTab      // a hex or disassembly tab (od is nil)
 }
 
 func (t *tab) modified() bool {
+	if t.bt != nil {
+		return t.bt.doc.Modified()
+	}
 	if t.gt != nil {
 		return t.gt.link == nil && t.gt.bin == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
 	}
@@ -32,6 +36,9 @@ func (t *tab) modified() bool {
 }
 
 func (s *state) tabTitle(t *tab) string {
+	if t.bt != nil {
+		return t.bt.title()
+	}
 	if t.gt != nil {
 		n := t.gt.ed.Name
 		if n == "" {
@@ -51,6 +58,9 @@ func (s *state) tabTitle(t *tab) string {
 
 // path is the file of the tab, or "".
 func (t *tab) path() string {
+	if t.bt != nil {
+		return t.bt.doc.Path
+	}
 	if t.gt != nil {
 		if t.gt.link == nil && t.gt.bin == nil {
 			return t.gt.ed.File.Path
@@ -180,6 +190,11 @@ func (s *state) syncCur() {
 		s.gfx.focusReq = true
 		return
 	}
+	if t.bt != nil {
+		s.gfx.cur = nil
+		s.binReq = true
+		return
+	}
 	s.gfx.cur = nil
 	s.cur, s.doc, s.ed = t.od, t.od.doc, t.ed
 	s.focus = true
@@ -294,6 +309,9 @@ func (s *state) tabsOf(od *openDoc) int {
 
 // needsSave is true when closing the tab would lose work.
 func (s *state) needsSave(t *tab) bool {
+	if t.bt != nil {
+		return t.bt.doc.Modified()
+	}
 	if t.gt != nil {
 		return t.modified()
 	}
@@ -352,7 +370,9 @@ func (s *state) dropTab(g *group, i int) {
 		g.active--
 	}
 	g.active = max(g.active, 0)
-	if t.gt != nil {
+	if t.bt != nil {
+		// nothing to release: the bytes go with the tab
+	} else if t.gt != nil {
 		s.dropGfx(t.gt)
 	} else {
 		s.dropDocView(t)
@@ -684,7 +704,9 @@ func (s *state) closeGroup() {
 	g.tabs = nil
 	for _, t := range tabs {
 		dup := false
-		if t.od != nil {
+		if t.bt != nil {
+			dup = false
+		} else if t.od != nil {
 			dup = target.indexOfDoc(t.od) >= 0
 		} else {
 			dup = target.indexOfGfx(t.gt) >= 0
@@ -719,6 +741,10 @@ func (s *state) refocus() {
 		s.gfx.focusReq = true
 		return
 	}
+	if t := s.fgroup().cur(); t != nil && t.bt != nil {
+		s.binReq = true
+		return
+	}
 	s.focus = true
 }
 
@@ -735,6 +761,9 @@ func (s *state) openPath(path string) bool {
 	}
 	if st.IsDir() {
 		return false
+	}
+	if strings.EqualFold(filepath.Ext(path), ".prg") {
+		return s.openBin(path, false)
 	}
 	if s.isGfxArg(path) {
 		s.openGfxFile(path)

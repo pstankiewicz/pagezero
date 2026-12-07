@@ -287,3 +287,39 @@ func (o *overlay) ReadString(name string) (string, error) {
 }
 
 var errTooBig = errors.New("too much source for the gutter")
+
+// Assemble assembles the job's document once, in the caller's goroutine, the
+// way the gutter does (the entry that includes it, unsaved buffers first),
+// and returns the assembler's result. It is nil when the project has nothing
+// that can be assembled with the built-in assembler or the sources are over
+// MaxSourceBytes.
+func Assemble(job Job) *zpasm.Result {
+	if job.Project == nil || job.TooBig {
+		return nil
+	}
+	src := &overlay{buf: make(map[string]string, len(job.Buffers)), disk: build.ProjectSource(job.Project)}
+	for name, text := range job.Buffers {
+		src.buf[key(name)] = text
+	}
+	var defines map[string]int64
+	if prof, ok := job.Project.Profiles[job.Project.DefaultProfile]; ok {
+		defines = prof.Defines
+	}
+	cands := Candidates(job.Project, job.Doc, "")
+	for i, c := range cands {
+		head, _ := src.ReadFile(c.Entry)
+		if len(head) > 32*1024 {
+			head = head[:32*1024]
+		}
+		src.total = 0
+		dialect := build.ZPAsmDialect(c.Kind, string(head), strings.ToLower(filepath.Ext(c.Entry)))
+		r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines})
+		if src.over {
+			return nil
+		}
+		if i == len(cands)-1 || covers(r, job.Doc) {
+			return r
+		}
+	}
+	return nil
+}

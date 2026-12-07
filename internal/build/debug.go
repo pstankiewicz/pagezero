@@ -33,7 +33,7 @@ func DebugResolver(p *project.Project, dir string) debuginfo.Resolver {
 
 // debugInfoFor reads the listing, label and debug files the assembler left
 // next to the output into one debuginfo.Info. It returns nil for an
-// assembler that writes none the loaders know (DASM). Files that are missing
+// assembler that writes none the loaders know. Files that are missing
 // or unreadable become warnings in the Info.
 func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts, dir string) *debuginfo.Info {
 	type load struct {
@@ -60,6 +60,8 @@ func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts
 		} else {
 			loads = []load{{debuginfo.VICELabels, a.Labels}}
 		}
+	case toolchain.DASM:
+		loads = []load{{debuginfo.DASMListing, a.Listing}, {debuginfo.DASMSymbols, a.Symbols}}
 	case toolchain.LLVMMOS:
 		loads = []load{{debuginfo.ELFDwarf, a.ELF}}
 	default:

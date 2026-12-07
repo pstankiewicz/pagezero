@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -44,6 +45,8 @@ type basicProv struct {
 	vars []string       // .bas: the variables used, lower case
 	subs map[string]int // .sbas: sub names found by a quick scan
 	scan map[string]int // .sbas: labels found by a quick scan (completion)
+
+	hintAt time.Time // .sbas: when the hints last compiled
 }
 
 func newBasic(env Env, sbas bool) *basicProv {
@@ -432,9 +435,12 @@ func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
 		for _, w := range []string{"do", "loop", "while", "wend", "until", "exit do", "else", "elseif", "end if", "const", "sub", "end sub", "call", "include"} {
 			items = append(items, Item{Label: w, Detail: p.env.TF("lang_detail_structured", nil), Insert: w})
 		}
+		own := map[string]bool{}
 		for _, name := range p.quickLabels(t) {
+			own[name] = true
 			items = append(items, Item{Label: name, Detail: p.env.TF("lang_detail_label", nil), Insert: name})
 		}
+		items = appendExtra(items, p.env, own)
 	} else if t.Len() <= MaxLiveChars/4 && p.analyse(t) {
 		for _, v := range p.vars {
 			items = append(items, Item{Label: v, Detail: p.env.TF("lang_detail_variable", nil), Insert: v})
