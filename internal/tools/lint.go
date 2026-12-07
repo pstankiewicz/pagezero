@@ -43,8 +43,7 @@ type Finding struct {
 }
 
 type lintCtx struct {
-	r      *zpasm.Result
-	items  []zpasm.Item
+	items  []litem
 	byAddr map[int]int // address -> index of the first instruction there
 	labels map[int]string
 	hot    []bool
@@ -60,23 +59,37 @@ type lintCtx struct {
 // very short routines called with JSR that could be inlined. Everywhere it
 // reports JSR followed by RTS, which a JMP does in a fraction of the time.
 func Lint(r *zpasm.Result) []Finding {
-	c := &lintCtx{r: r, byAddr: map[int]int{}, labels: map[int]string{}, seen: map[string]bool{}}
+	var items []litem
 	for _, it := range r.Items {
-		if it.Kind == zpasm.ItemInstr && len(it.Bytes) > 0 && int(it.Opcode) < 256 {
-			c.items = append(c.items, it)
+		if it.Kind == zpasm.ItemInstr && len(it.Bytes) > 0 {
+			items = append(items, litem{File: it.File, Line: it.Line, Col: it.Col, Addr: it.Addr, Bytes: it.Bytes, Opcode: it.Opcode})
 		}
 	}
+	labels := map[int]string{}
+	for _, l := range r.Labels {
+		if l.Addr && !l.Local {
+			if _, ok := labels[int(l.Value)]; !ok {
+				labels[int(l.Value)] = l.Name
+			}
+		}
+	}
+	return lintItems(items, labels)
+}
+
+// litem is an instruction with its place in the source, whatever tool made it.
+type litem struct {
+	File      string
+	Line, Col int
+	Addr      int
+	Bytes     []byte
+	Opcode    byte
+}
+
+func lintItems(items []litem, labels map[int]string) []Finding {
+	c := &lintCtx{items: items, byAddr: map[int]int{}, labels: labels, seen: map[string]bool{}}
 	for i, it := range c.items {
 		if _, ok := c.byAddr[it.Addr]; !ok {
 			c.byAddr[it.Addr] = i
-		}
-	}
-	for _, l := range r.Labels {
-		if !l.Addr {
-			continue
-		}
-		if _, ok := c.labels[int(l.Value)]; !ok && !l.Local {
-			c.labels[int(l.Value)] = l.Name
 		}
 	}
 	c.markHot()
@@ -97,7 +110,7 @@ func (c *lintCtx) name(addr int) string {
 }
 
 // jumpTarget returns where a branch or JMP goes.
-func jumpTarget(it zpasm.Item) (int, bool) {
+func jumpTarget(it litem) (int, bool) {
 	op := m6502.Opcodes[it.Opcode]
 	switch {
 	case op.Mode == m6502.Relative && len(it.Bytes) == 2:
@@ -147,21 +160,21 @@ func (c *lintCtx) markHot() {
 }
 
 // acksRaster: a write of $D019 (the VIC interrupt flags).
-func acksRaster(it zpasm.Item) bool {
+func acksRaster(it litem) bool {
 	if len(it.Bytes) != 3 {
 		return false
 	}
 	if int(it.Bytes[1])|int(it.Bytes[2])<<8 != 0xD019 {
 		return false
 	}
-	switch it.Mnemonic {
+	switch m6502.Opcodes[it.Opcode].Mnemonic {
 	case "STA", "STX", "STY", "INC", "DEC", "LSR", "ASL", "ROL", "ROR":
 		return true
 	}
 	return false
 }
 
-func (c *lintCtx) add(it zpasm.Item, warn bool, code, text string, args ...string) {
+func (c *lintCtx) add(it litem, warn bool, code, text string, args ...string) {
 	key := it.File + ":" + strconv.Itoa(it.Line) + ":" + code
 	if c.seen[key] || len(c.out) >= MaxFindings {
 		return
@@ -170,7 +183,7 @@ func (c *lintCtx) add(it zpasm.Item, warn bool, code, text string, args ...strin
 	c.out = append(c.out, Finding{File: it.File, Line: it.Line, Col: it.Col, Warning: warn, Code: code, Args: args, Text: text})
 }
 
-func (c *lintCtx) instr(it zpasm.Item) string {
+func (c *lintCtx) instr(it litem) string {
 	op := m6502.Opcodes[it.Opcode]
 	s := op.Mnemonic
 	switch len(it.Bytes) {
