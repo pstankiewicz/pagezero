@@ -455,7 +455,8 @@ The full steps are in `MANUAL.md` (in every package) and `docs/manual.md`.
 ### Fixed
 
 - Windows and Linux: the C64 keyboard mode (Ctrl+1..8 colours) works again;
-  the editor-group shortcuts Ctrl+1..4 took the keys first. The VS Code keymap
+  the window shortcuts (Ctrl+1..4 editor groups, Alt+Shift+F Format) took
+  the keys first; in the mode its keys now win. The VS Code keymap
   no longer binds F3 and Shift+F3 twice.
 - In a BASIC 3.5 or 7.0 program an address such as `53280` is no longer
   described as a C64 register in the hover and the memory cell menu.

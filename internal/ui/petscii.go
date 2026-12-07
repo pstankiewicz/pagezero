@@ -266,12 +266,13 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	}
 }
 
-// petsciiForward gives the focused editor the digit keys of the C64 keyboard
-// mode that a shortcut of the window would take: on Windows and Linux Ctrl+1..4
-// are the editor groups, while the mode types colours on Ctrl+1..8. The mode
-// wins where it applies (a BASIC or assembler file with the mode on).
+// petsciiForward gives the focused editor the keys of the C64 keyboard mode
+// that a shortcut of the window would take: Ctrl+1..4 are the editor groups
+// on Windows and Linux, Alt+Shift+F is Format, and so on. The editor's own
+// key table (pettext.KeyCode) decides which keys the mode uses; the mode wins
+// where it applies (a BASIC or assembler file with the mode on).
 func (s *state) petsciiForward(gtx layout.Context, ke key.Event) bool {
-	if !s.look.petsciiKeys || len(ke.Name) != 1 || ke.Name[0] < '0' || ke.Name[0] > '9' {
+	if !s.look.petsciiKeys || len(ke.Name) != 1 {
 		return false
 	}
 	t := s.fgroup().cur()

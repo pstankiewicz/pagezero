@@ -198,3 +198,33 @@ func TestPetsciiScreenshots(t *testing.T) {
 	h.size = image.Pt(1000, 640)
 	h.shot(t, dir, "pz-petscii-picker.png")
 }
+
+// Alt+Shift+F is Format; in the C64 keyboard mode it types the shifted
+// graphic instead, and with the mode off Format runs from the key.
+func TestPetsciiModeKeysBeatShortcuts(t *testing.T) {
+	h, bas, asmf := petHarness(t)
+	s := h.s
+	s.openPath(bas)
+	h.frame()
+	s.runCommand(ide.CmdEditPetsciiKeys)
+	h.frame()
+	ed := s.fgroup().cur().ed
+	ed.SetCaret(strings.Index(string(s.fgroup().cur().od.doc.Buf.Bytes()), "20 print \"") + 10)
+	h.frame()
+	h.press("F", key.ModAlt|key.ModShift)
+	h.frame()
+	if got := string(s.fgroup().cur().od.doc.Buf.Bytes()); !strings.Contains(got, "{SHIFT-F}") {
+		t.Fatalf("Alt+Shift+F in the mode: %q", got)
+	}
+	// The mode off: the key is Format again.
+	s.runCommand(ide.CmdEditPetsciiKeys)
+	s.openPath(asmf)
+	h.frame()
+	h.frame()
+	h.press("F", key.ModAlt|key.ModShift)
+	h.frame()
+	want := "start   lda     #$01            ; set\n        sta     $d020           ;border\n        jmp     start\n"
+	if got := string(s.fgroup().cur().od.doc.Buf.Bytes()); got != want {
+		t.Fatalf("Alt+Shift+F with the mode off: %q", got)
+	}
+}

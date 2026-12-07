@@ -1068,11 +1068,13 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   assembler files the same escapes are shown for 64tass, where you define them
   with `.edef`; the other assemblers have no escape, so nothing is shown.
 - `Edit > C64 Keyboard (PETSCII Keys)` types PETSCII like the C64 keyboard:
-  Ctrl+1..8 colours (on Windows and Linux they win over Ctrl+1..4, the editor
-  groups, while the mode is on in such a file), Ctrl+9 and Ctrl+0 reverse on
+  Ctrl+1..8 colours, Ctrl+9 and Ctrl+0 reverse on
   and off, Alt+1..8 the second
   row of colours, Alt+letter the Commodore graphic and Alt+Shift+letter the
-  shifted graphic. `Edit > Insert PETSCII Character...` opens a palette of
+  shifted graphic. While the mode is on in such a file and the editor has the
+  keyboard, these keys win over the shortcuts of the window (Ctrl+1..4, the
+  editor groups, and Alt+Shift+F, Format Document); use the menu for those.
+  `Edit > Insert PETSCII Character...` opens a palette of
   every code; click one to type it. In BASIC the code is written as `{name}`.
   In assembler, 64tass gets `{name}`; ACME, ca65 and DASM get the string split
   around the number (`"a",$93,"b"`); KickAssembler's `.text` takes no list of
