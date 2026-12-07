@@ -9,7 +9,7 @@ ex:
           processor 6502
           org $c000
           rts
-= org
+= org, *=
 syn: org address
 en: Sets the program counter: the code that follows is assembled for that address. DASM writes the .prg with its load address when you use -f1 on the command line.
 pl: Ustawia licznik programu: kod, który następuje, jest asemblowany pod ten adres. DASM zapisuje .prg z adresem ładowania, gdy w wierszu poleceń użyjesz -f1.

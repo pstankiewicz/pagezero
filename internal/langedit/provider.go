@@ -114,6 +114,8 @@ type Env struct {
 	// includes, the other files of its program) for completion; it may be nil
 	// or give nothing while the project index is being built.
 	Extra func() []Item
+	// Lang is the language of the window ("en" or "pl"); nil gives English.
+	Lang func() string
 	// Tr translates a message with {{.Name}} placeholders; nil gives English.
 	Tr func(id string, data map[string]any) string
 }
@@ -201,4 +203,12 @@ func trimSpace(s string) string {
 		j--
 	}
 	return s[i:j]
+}
+
+// lang is the language of the reference pages.
+func (e Env) lang() string {
+	if e.Lang != nil {
+		return e.Lang()
+	}
+	return "en"
 }

@@ -41,6 +41,7 @@ func (s *state) langProvider(od *openDoc) langedit.Provider {
 		CFolder:   func() bool { return s.cFolder(filepath.Dir(od.doc.Path)) },
 		Labels:    s.labelsAt,
 		Extra:     func() []langedit.Item { return s.projectItems(od) },
+		Lang:      func() string { return s.tr.Language().String() },
 		Tr:        func(id string, data map[string]any) string { return s.tr.TF(id, data) },
 	}
 	od.lp = langedit.For(id, env)
