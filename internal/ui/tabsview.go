@@ -139,9 +139,12 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		if od.doc.Lang.ID == "asm" {
 			t.ed.CompleteTriggers = "!"
 		}
+		t.ed.FilePath = od.doc.Path
 		t.ed.Layout(gtx)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
+			case view.VimCommandEvent:
+				s.vimCommand(g, t, ev.Cmd)
 			case view.SaveEvent:
 				s.saveDoc(od)
 			case view.CompleteEvent:
@@ -160,6 +163,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				// Esc with a single caret closes what is open on top of the
 				// editor: the palette, then a menu.
 				switch {
+				case s.look.pick.open:
+					s.look.pick.open = false
 				case s.pal.open:
 					s.closePalette()
 				case s.menu.active():
@@ -169,6 +174,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				}
 			}
 		}
+		s.vimAfterEvents(t.ed)
 	}
 }
 

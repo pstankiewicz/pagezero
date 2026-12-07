@@ -213,6 +213,31 @@ type Editor struct {
 	// GitMarkers shows the change markers relative to git (added, modified,
 	// deleted lines) in the gutter; on by default.
 	GitMarkers bool `toml:"git_markers"`
+	// PixelFont draws the editor text with the built-in C64-style font.
+	PixelFont bool `toml:"pixel_font"`
+	// PetsciiGlyphs shows {clr}-style escapes and the letters of strings as
+	// C64 characters in BASIC (and 64tass) strings; on by default.
+	PetsciiGlyphs bool `toml:"petscii_glyphs"`
+	// PetsciiCharset is "lower" (the default: letters look as typed) or
+	// "upper" (the C64's power-on set: letters show as capitals and
+	// graphics) for those characters.
+	PetsciiCharset string `toml:"petscii_charset"`
+	// Vim turns the Vim mode of the editor on (off by default); vim.toml
+	// next to this file configures it.
+	Vim bool `toml:"vim"`
+}
+
+// Format holds the settings of the Format Document command.
+type Format struct {
+	// AsmMnemonic, AsmOperand and AsmComment are the 0-based columns of the
+	// assembler alignment; 0 means 8, 16 and 32.
+	AsmMnemonic int `toml:"asm_mnemonic"`
+	AsmOperand  int `toml:"asm_operand"`
+	AsmComment  int `toml:"asm_comment"`
+	// BasicIndent is the width of one block level of structured BASIC (0: 2).
+	BasicIndent int `toml:"basic_indent"`
+	// BasicKeywordCase is "lower" (the default), "upper" or "keep".
+	BasicKeywordCase string `toml:"basic_keyword_case"`
 }
 
 // LSP holds how the C language server (clangd) is used. It is on whenever
@@ -270,6 +295,7 @@ type Settings struct {
 	Debug    Debug    `toml:"debug"`
 	Profiler Profiler `toml:"profiler"`
 	Editor   Editor   `toml:"editor"`
+	Format   Format   `toml:"format"`
 	SID      SID      `toml:"sid"`
 	Git      Git      `toml:"git"`
 	LSP      LSP      `toml:"lsp"`
@@ -296,7 +322,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true}, LSP: LSP{CheckOnSave: true}}
 }
 
 // Path returns the location of the settings file for this OS.

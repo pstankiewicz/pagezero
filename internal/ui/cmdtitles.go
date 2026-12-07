@@ -94,6 +94,18 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_languageEn")
 	case ide.CmdViewLanguagePl:
 		return s.tr.T("cmd_view_languagePl")
+	case ide.CmdViewPixelFont:
+		return s.tr.T("cmd_view_pixelFont")
+	case ide.CmdViewPetsciiGlyphs:
+		return s.tr.T("cmd_view_petsciiGlyphs")
+	case ide.CmdEditPetsciiKeys:
+		return s.tr.T("cmd_edit_petsciiKeys")
+	case ide.CmdEditPetsciiPicker:
+		return s.tr.T("cmd_edit_petsciiPicker")
+	case ide.CmdEditFormat:
+		return s.tr.T("cmd_edit_format")
+	case ide.CmdEditVim:
+		return s.tr.T("cmd_edit_vim")
 	case ide.CmdGitCompare:
 		return s.tr.T("cmd_git_compare")
 	case ide.CmdViewExplorer:

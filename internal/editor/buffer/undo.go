@@ -227,3 +227,56 @@ func (b *Buffer) Redo() (int, bool) {
 	b.undo = append(b.undo, g)
 	return caret, true
 }
+
+// UndoLen returns the number of steps that Undo can revert. With JoinSince it
+// makes several edits, made over several calls, one step (an insert session
+// of the Vim mode, for example).
+func (b *Buffer) UndoLen() int { return len(b.undo) }
+
+// JoinSince joins every step recorded after the first n (see UndoLen) into
+// one, which Undo reverts at once. The joined step never merges with later
+// typing. The selections stored with the steps are kept: those before the
+// first and those after the last. A saved state inside the joined steps
+// becomes unreachable, one at their end stays the saved state.
+func (b *Buffer) JoinSince(n int) {
+	if n < 0 {
+		n = 0
+	}
+	if n >= len(b.undo) {
+		return
+	}
+	last := len(b.undo) - 1
+	if n < last {
+		g := &b.undo[n]
+		for i := n + 1; i <= last; i++ {
+			h := b.undo[i]
+			g.changes = append(g.changes, h.changes...)
+			g.last = h.last
+			if h.multi {
+				if !g.multi {
+					g.before = nil
+				}
+				g.multi = true
+			}
+			g.after = h.after
+		}
+		if !b.undo[last].multi {
+			g.after = nil
+		}
+		switch {
+		case b.clean == len(b.undo):
+			b.clean = n + 1
+		case b.clean > n:
+			b.clean = -1
+		}
+		b.undo = b.undo[:n+1]
+	}
+	b.undo[n].kind = Other
+}
+
+// Seal keeps the last step from merging with the edits that follow it.
+func (b *Buffer) Seal() {
+	if len(b.undo) > 0 {
+		b.undo[len(b.undo)-1].kind = Other
+	}
+}

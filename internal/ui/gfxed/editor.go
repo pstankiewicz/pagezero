@@ -89,6 +89,10 @@ type Editor struct {
 	// build, when there is one.
 	LabelAddr func() (int, bool)
 
+	// HJKL moves with h, j, k and l (the Vim mode's gfxhjkl option): the
+	// character of a sheet, the sprite, or the view of a bitmap.
+	HJKL bool
+
 	// Live editing: Live is the toggle; LiveAddr is the address of the
 	// asset's data (a text screen: of its screen RAM), -1 when unknown;
 	// ScreenAddr is the screen RAM of a bitmap.

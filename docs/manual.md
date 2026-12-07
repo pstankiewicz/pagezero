@@ -320,8 +320,8 @@ used ones (see 6.1); everything else you edit in the file with any text
 editor (it can be opened inside PageZero with `File > Open File`). Restart
 PageZero after you change the file (the debugger and profiler options are
 read when a debug session starts). A few commands write to the file themselves: `File >
-Trust Project Folder`, `View > Show Git Changes in Gutter`, `Music > Set SID
-Chips for VICE` (that one writes to the project file) and the HVSC folder
+Trust Project Folder`, `View > Show Git Changes in Gutter`, `Edit > Vim Mode`
+(and `:set vim`), `Music > Set SID Chips for VICE` (that one writes to the project file) and the HVSC folder
 chooser.
 
 Location of `settings.toml`:
@@ -380,6 +380,17 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 minimap = false
 asm_info = true               # address, cycles and bytes in the gutter of assembler files
 git_markers = true            # added, modified, deleted lines in the gutter
+pixel_font = false            # the built-in C64-style font
+petscii_glyphs = true         # {clr} and friends in strings as C64 characters
+petscii_charset = "lower"     # "lower" or "upper"
+vim = false                   # the Vim mode, see "Vim mode" in section 9
+
+[format]                      # Edit > Format Document
+asm_mnemonic = 8              # columns, 0-based
+asm_operand = 16
+asm_comment = 32
+basic_indent = 2
+basic_keyword_case = "lower"  # "lower", "upper" or "keep"
 
 [git]                         # the Git panel (section 9.1)
 pull = "ff-only"              # "ff-only" (default), "rebase" or "merge"
@@ -424,6 +435,8 @@ args = ["{in}", "{out}"]
 ```
 
 `keymap.toml` (same folder) changes keyboard shortcuts (section 19).
+`vim.toml` (same folder, or `~/.config/pagezero/vim.toml`) configures the Vim
+mode ("Vim mode" in section 9).
 
 ### 6.1 The settings dialog (`File > Settings`)
 
@@ -816,6 +829,48 @@ The window is drawn by PageZero, so it looks the same on all three systems.
 - **Find and replace** (below).
 - **Tools menu:** graphics editors (section 14).
 - **Git menu and panel:** section 9.1.
+- **C64 font, PETSCII and formatting** (below).
+
+**C64 font, PETSCII and formatting.**
+
+- `View > Use C64-Style Font` draws the editor with a built-in 8 x 8 pixel
+  font in the C64 style. It is drawn by PageZero from glyphs of its own, not
+  from the Commodore character ROM, and is only loaded when you switch it on.
+  Setting: `[editor] pixel_font = true`.
+- `View > Show PETSCII in Strings as Characters` (on by default,
+  `[editor] petscii_glyphs`) shows what a string holds as a C64 would: in BASIC
+  and structured BASIC an escape such as `{clr}`, `{red}`, `{cbm-a}` or `{$93}`
+  becomes one character cell (graphics as themselves, control codes reversed,
+  as in quote mode). The arrow keys and Delete treat an escape as one
+  character; the file keeps the text. `[editor] petscii_charset = "upper"`
+  shows letters of strings as the C64's power-on set (capitals and graphics,
+  as petcat reads them); the default `"lower"` keeps them as typed. In
+  assembler files the same escapes are shown for 64tass, where you define them
+  with `.edef`; the other assemblers have no escape, so nothing is shown.
+- `Edit > C64 Keyboard (PETSCII Keys)` types PETSCII like the C64 keyboard:
+  Ctrl+1..8 colours, Ctrl+9 and Ctrl+0 reverse on and off, Alt+1..8 the second
+  row of colours, Alt+letter the Commodore graphic and Alt+Shift+letter the
+  shifted graphic. `Edit > Insert PETSCII Character...` opens a palette of
+  every code; click one to type it. In BASIC the code is written as `{name}`.
+  In assembler, 64tass gets `{name}`; ACME, ca65 and DASM get the string split
+  around the number (`"a",$93,"b"`); KickAssembler's `.text` takes no list of
+  values, so there the editor says so and the code is typed only outside a
+  string.
+- `Edit > Format Document` (Alt+Shift+F) formats the shown file in one undo
+  step. **Assembler:** labels stay in column 0, instructions and directives
+  move to the mnemonic column, operands and `;` comments to their columns
+  (`[format] asm_mnemonic = 8`, `asm_operand = 16`, `asm_comment = 32`). Text
+  of operands and comments is never changed; comment-only lines, assignments,
+  `*=` lines, block comments and lines it cannot read safely stay as they
+  are. **Structured BASIC:** blocks (`if`/`elseif`/`else`/`end if`, `do`/`while`/
+  `loop`/`wend`, `for`/`next`, `sub`/`end sub`) are indented (`[format]
+  basic_indent = 2`), runs of blanks between tokens become one space and
+  keywords get a case (`basic_keyword_case = "lower"`, `"upper"` or `"keep"`);
+  strings, comments, REM, DATA and `asm` blocks are untouched. **BASIC V2
+  (.bas):** the line number is followed by one space and trailing blanks go;
+  nothing else changes, because in petcat text spaces, case and quotes become
+  part of the program. Running the command twice gives the same text.
+  Formatting on save is not offered.
 
 **Find and replace in the editor.** Mod+F opens the find bar under the editors.
 It starts with the selection (one line) or the word at the caret, selects the
@@ -880,6 +935,230 @@ All...` asks first. Files open in the editor are changed in the editor (one undo
 step each, not saved); the other files are rewritten on disk with their own
 line endings and cannot be undone. Files that mix line endings, and binary or
 large files, are left alone and counted.
+
+**Vim mode.** The editor can work like Vim. PageZero has its own Vim
+implementation, so no Neovim or other program runs in the background. The mode
+is off by default. Turn it on or off in one of these ways:
+
+- `Edit > Vim Mode`, or "Vim Mode" in the command palette.
+- `vim = true` in the `[editor]` section of `settings.toml`.
+- `:set vim` and `:set novim` on Vim's command line.
+
+The menu, the palette and `:set` write the choice to `settings.toml`. When
+the mode is off, nothing of it is loaded.
+
+- **Modes:** normal, insert, replace, visual, visual line, visual block,
+  command line and operator-pending.
+  - The status bar shows the mode (`NORMAL`, `-- INSERT --` ...), the keys of
+    the command being typed, and `recording @q` while a macro is recorded.
+  - The caret is a block in normal and visual mode, a bar in insert mode, and
+    an underline in replace and operator-pending mode.
+- **Motions and text objects:**
+  - `h j k l w b e W B E ge 0 ^ $ f t F T ; , % gg G { } ( ) H M L * # n N`
+    and counts.
+  - The operators `d c y > < = g~ gu gU g?`, and `.` to repeat. In
+    assembler files `=` aligns the lines in the columns of Format Document.
+    `!`, `gq`, `gw` and `zf` give a message.
+  - The text objects `iw aw iW aW is as ip ap i" a" i' a' i` a` i( a( ib
+    ab i[ a[ i{ a{ iB aB i< a< it at` (see below for `ib`).
+- **Registers, macros, marks:**
+  - Named, numbered, small-delete, last-inserted, last-command, black-hole and
+    search registers.
+  - `"+` and `"*` are the system clipboard; `set clipboard=unnamed` (or
+    `unnamedplus`) makes every yank use it.
+  - Macros `q` and `@`, marks `m`, `'` and `` ` `` (capital letters across
+    files), the jump list (`Ctrl-O`, `Ctrl-I`), the change list (`g;`, `g,`).
+  - `u`, `Ctrl-R` and `U` use the editor's undo, so a change made in Vim mode
+    and one made with the mouse are in the same history.
+- **Search and substitute:**
+  - `/`, `?`, `n`, `N`, `*` and `#` with search offsets, history,
+    incremental search and highlighting.
+  - `:s` and `:%s` with the flags `g c i I n e &`, and `:g` and `:v`.
+  - The patterns are Vim's, translated to the editor's regular expressions
+    (Go RE2, linear time). What RE2 cannot do (back references such as `\1` in
+    a pattern, look-ahead and look-behind) gives a message that says so.
+- **Command line:** ranges (`.`, `$`, `%`, `'<,'>`, marks, `/pattern/`,
+  `+n`), history (Up, Down), Tab completion of commands and options, and
+  `Ctrl-R` to insert a register. These commands work:
+  - Editing: `:d :y :pu :m :t :co :j :> :< :norm :sort :retab :undo :redo`.
+  - Information: `:reg :marks :jumps :changes :set :let mapleader`.
+  - Mappings: `:map`, `:noremap` and the `n v x o i c` variants, `:unmap`
+    and `:mapclear`.
+- **Ex commands of the IDE:**
+  - Saving and closing:
+    - `:w` saves.
+    - `:w name` writes a copy and the tab keeps its own file; a file that
+      exists needs `:w! name`.
+    - `:sav name` is Save As. `:up` saves when there are changes.
+    - `:wq` and `:x` save and close the tab.
+    - `:q` closes the tab, and refuses when there are unsaved changes (E37).
+      `:q!` closes it and the changes are lost.
+    - `:wa`, `:qa` and `:qa!` work on all tabs. `:wqa` saves all, then
+      closes all tabs.
+  - Files and tabs:
+    - `:e name` opens a file and `:e!` reloads the file from disk.
+    - `:enew` opens a new file.
+    - `:bn`, `:bp`, `:bfirst` and `:blast` move between the tabs of the
+      group. `:b N` and `:b name` pick one; `:ls` lists them; `:bd` closes
+      one.
+  - Split groups: `:sp`, `:vs`, `:new`, `:vnew`, `:only`, `:close`, and
+    `Ctrl-W` with `w W h j k l s v c q o n`.
+  - The IDE's actions:
+    - `:build` (also `:make`), `:run` and `:debug`.
+    - `:renumber [start [step]]` renumbers a BASIC file; the default is 10
+      10.
+    - `:dis $c000` (or a label) shows the address in the memory view of a
+      debug session.
+    - `:help` (and `K`) is the help of the word at the caret. `gd` goes to
+      the definition.
+  - Every palette command is also `:name`, with its identifier from section
+    19 (for example `:view.minimap`, `:git.compare`).
+  - A relative file name is looked up in the project folder, and without a
+    project next to the current file.
+- **C64 objects:**
+  - `il` and `al` are a BASIC line without and with its line number.
+  - `ib` and `ab` are a block of data lines (`!byte`, `.byte`, `!text`,
+    `.word`, BASIC `DATA` ...) around the caret; `ab` adds the empty lines
+    after it. In Vim `ib` means `i(`; in PageZero it is the data block, so use
+    `i(` or `i)` for parentheses.
+  - `]l` and `[l` go to the next and previous label.
+  - `Ctrl-A` and `Ctrl-X` count `$hex`, `%bin`, `0x`, `0b` and decimal
+    numbers up and down, and keep the number of digits.
+- **With the rest of the IDE:**
+  - Multiple carets, folding (`zo zc za zR zM zv`), the split groups, the
+    find bar and the completion popup work. In insert mode `Ctrl-N` and
+    `Ctrl-P` move in the popup.
+  - Visual block `I` and `A` type at every line.
+  - `:set rnu` shows relative line numbers next to the address and cycles
+    columns.
+  - With the option `gfxhjkl` (on by default), `h j k l` also move in the
+    graphics editors and in the memory view of the debugger:
+    - character sheet: by one character or one row;
+    - sprite list: by one sprite;
+    - bitmap: the view by one character cell;
+    - memory view: by one byte or one row of 16. Click the memory view
+      first, so that it has the keyboard.
+- **Options** (`:set`, `vim.toml`):
+  - `ignorecase smartcase wrapscan incsearch hlsearch expandtab shiftround
+    autoindent number relativenumber joinspaces gdefault tildeop startofline
+    timeout gfxhjkl`.
+  - `shiftwidth tabstop softtabstop timeoutlen clipboard iskeyword`.
+  - Other Vim options give a message.
+
+**Keys Vim takes from the IDE.** On a Mac the IDE's shortcuts are on Cmd, so
+Vim takes nothing from them. On Windows and Linux, while an editor in Vim mode
+has the keyboard:
+
+- Ctrl+letter and `Ctrl+[ ] \ ^ _ @` are Vim's. For example, Ctrl+C is Esc,
+  Ctrl+V starts visual block mode and Ctrl+R is redo.
+- These keys stay the IDE's:
+  - `Ctrl+S` (save) and `Ctrl+Space` (completion);
+  - Ctrl with Alt, because Ctrl+Alt is AltGr on Windows and types Polish
+    letters;
+  - Ctrl with a digit, and the function keys (`Ctrl+Tab`, `Ctrl+F5`, F5,
+    F9 ...).
+- **Ctrl+Shift+letter runs the IDE command of Ctrl+letter.** This works
+  without any setup. In the VS Code keymap:
+
+| Without Vim | In Vim mode | Command | What Ctrl+letter does in Vim |
+| --- | --- | --- | --- |
+| Ctrl+C, Ctrl+V, Ctrl+X | Ctrl+Shift+C, V, X | Copy, Paste, Cut | Esc, visual block, subtract |
+| Ctrl+A | Ctrl+Shift+A | Select All | add |
+| Ctrl+N, Ctrl+O | Ctrl+Shift+N, O | New File, Open File | down, older jump |
+| Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
+| Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
+| Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
+| Ctrl+G | Ctrl+Shift+G | Go to Line | file information |
+
+A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
+command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,
+a Vim command, or `:name` with the command's identifier. A command line that
+starts with `:` runs it. With the VS Code keymap:
+
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
+| --- | --- | --- | --- |
+| Ctrl+B | Toggle Explorer | Build | `View > Explorer`, `:view.explorer` |
+| Ctrl+F | Find | Find in Files | `/` (Vim search), `Edit > Find`, `:edit.find` |
+| Ctrl+P | Go to File | Command Palette | `:go.quickOpen`, the palette |
+| Ctrl+Z | Undo | Redo | `u` (Vim undo), `Edit > Undo` |
+
+With the JetBrains keymap, Ctrl+Shift+letter likewise runs the command of
+Ctrl+letter (Copy, Paste, Cut, Go to Line, Go to Definition on Ctrl+Shift+B
+...). These keys keep their own commands:
+
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
+| --- | --- | --- | --- |
+| Ctrl+A | Select All | Command Palette | `ggVG`, `Edit > Select All`, `:edit.selectAll` |
+| Ctrl+F | Find | Find in Files | `/`, `Edit > Find`, `:edit.find` |
+| Ctrl+N | New File | Go to File | `:enew`, `File > New File` |
+| Ctrl+R | Replace | Replace in Files | `:s`, `Edit > Replace`, `:edit.replace` |
+| Ctrl+Z | Undo | Redo | `u`, `Edit > Undo` |
+
+In both keymaps:
+
+- Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
+- Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+  `zR`.
+- A Ctrl+Shift+letter with no command in either form goes to Vim as
+  Ctrl+letter.
+
+**Your keymap.toml always wins** (section 19):
+
+- A Ctrl+Shift+letter you bind runs your command, also in Vim mode.
+- A Ctrl+Shift+letter you free (`"Ctrl+Shift+W" = ""`) does no IDE command;
+  it goes to Vim as Ctrl+letter.
+- A Ctrl+letter you rebind is what Ctrl+Shift+letter runs in Vim mode.
+
+For example, with the VS Code keymap:
+
+```toml
+[keys]
+"Ctrl+Shift+F" = "edit.find"   # Find on Ctrl+Shift+F, also in Vim mode
+"F2" = "edit.findInFiles"      # and Find in Files on F2
+"Shift+F2" = "go.quickOpen"
+```
+
+You can also map a Vim key to a command in `vim.toml`:
+
+```toml
+nnoremap = ["<C-p> :go.quickOpen<CR>", "<C-b> :view.explorer<CR>"]
+```
+
+**`vim.toml`.** The configuration of the Vim mode is read the first time the
+mode is turned on. PageZero uses the first file that exists:
+
+1. `vim.toml` in the folder of `settings.toml` (section 21);
+2. `~/.config/pagezero/vim.toml`, on every system.
+
+```toml
+leader = ","                      # what <Leader> stands for (default \)
+set = ["ignorecase", "smartcase", "shiftwidth=4", "relativenumber"]
+nnoremap = ["<Leader>b :build<CR>", "Y y$"]
+inoremap = ["jk <Esc>"]
+vimrc = "~/.vimrc"                # optional, read first; vim.toml wins
+```
+
+- The mapping keys are `map`, `noremap`, `nmap`, `nnoremap`, `vmap`,
+  `vnoremap`, `xmap`, `xnoremap`, `omap`, `onoremap`, `imap`, `inoremap`,
+  `cmap` and `cnoremap`. Each is a list of `"lhs rhs"` in Vim's key notation
+  (`<C-x>`, `<Leader>`, `<CR>`, `<Esc>`, `<Space>`, `<lt>`, `<Bar>`,
+  `<Nop>`).
+- From the `.vimrc`, only `set`, the map commands, `let mapleader` and
+  `let maplocalleader` are read. Functions, `if`, autocommands, plugins and
+  other Vimscript are skipped.
+- Problems (an unknown option, a key PageZero does not know, a bad mapping)
+  are shown in the status bar with the line or key where they are. The rest
+  of the file still applies.
+
+**Differences from Vim.**
+
+- `ib` is the data block (see above).
+- `\n` in a `:s` replacement breaks the line, as `\r` does.
+- `:g` inside `:g`, and `:s///c` inside `:g`, are refused.
+- `<buffer>` mappings apply to all files.
+- `Ctrl+S` saves and `Ctrl+Space` completes even in Vim mode.
+- `!` filters, `:r`, `:terminal`, folds by marker, spelling, Vimscript
+  expressions (`\=`) and plugins are not supported.
 
 ### 9.1 The Git panel
 
@@ -1576,6 +1855,10 @@ Windows treats it as AltGr (Polish letters).
 The commands without a key (SID, music, profiler, Ultimate, trust, 6502
 panel, memory map, help panel, the other Git commands) are in the menus and the palette.
 
+In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
+has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;
+see "Keys Vim takes from the IDE" in section 9.
+
 **Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
 `keymap.toml` (next to `settings.toml`). Choose the JetBrains preset and/or
 change single keys:
@@ -1629,7 +1912,7 @@ in both.
 
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Settings, `keymap.toml`, `session.json` | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
+| Settings, `keymap.toml`, `vim.toml`, `session.json` | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
 | Cache (HVSC index, clangd flags) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
 | The program | `/Applications/PageZero.app` | where you unzipped it, or `%LOCALAPPDATA%\Programs\PageZero` | `/usr/bin/pagezero` (deb) or where you put it |
 
@@ -1697,7 +1980,6 @@ These items of the design are not implemented in this version:
 - A settings dialog for every setting (the common ones are in `File >
   Settings`; the rest is edited in `settings.toml`; the language is also
   chosen in `View > Language`, see section 20).
-- Vim mode and the command-line `:` commands.
 - The table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
 - Disk images: decoding turbo tape formats (they show as unknown blocks);

@@ -108,6 +108,7 @@ var vscodeBindings = []Binding{
 	{CmdEditContextMenu, key.NameF10, shift, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
+	{CmdEditFormat, "F", alt | shift, false},
 	{CmdEditFind, "F", mod, false},
 	{CmdEditFindNext, key.NameF3, 0, false},
 	{CmdEditFindPrev, key.NameF3, shift, false},
@@ -209,6 +210,8 @@ var jetbrainsBindings = []Binding{
 	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
+	// Reformat Code of the JetBrains IDEs.
+	{CmdEditFormat, "L", mod | alt, false},
 	{CmdEditFind, "F", mod, false},
 	{CmdEditReplace, "R", mod, false},
 	{CmdEditFindNext, key.NameF3, 0, false},
@@ -238,6 +241,9 @@ var chordHints = map[Command]key.Name{
 type Keymap struct {
 	binds []Binding
 	byKey map[chord]Command
+	// freed are the keys keymap.toml frees ("Key" = ""): they stay free,
+	// even of the Vim mode's Ctrl+Shift keys (VimShift).
+	freed map[chord]bool
 }
 
 type chord struct {
@@ -260,6 +266,7 @@ func (k *Keymap) Set(b Binding) {
 		k.byKey = map[chord]Command{}
 	}
 	k.byKey[chord{b.Name, b.Modifiers}] = b.Command
+	delete(k.freed, chord{b.Name, b.Modifiers})
 	for i, e := range k.binds {
 		if e.Name == b.Name && e.Modifiers == b.Modifiers {
 			k.binds[i] = b
@@ -320,6 +327,45 @@ func (k *Keymap) Match(ev key.Event) (Command, bool) {
 	}
 	c, ok := k.byKey[chord{ev.Name, ev.Modifiers}]
 	return c, ok
+}
+
+// VimShift returns the command of Shift with a shortcut letter while the
+// Vim mode has the keyboard: on Windows and Linux Vim takes Ctrl+letter, and
+// Ctrl+Shift+letter gives the IDE's command back. mods is the platform's
+// shortcut key with Shift. A key with a binding of its own keeps it, a key
+// the user's keymap.toml freed stays free, and any other runs the command of
+// the same key without Shift.
+func (k *Keymap) VimShift(name key.Name, mods key.Modifiers) (Command, bool) {
+	if len(name) != 1 || name[0] < 'A' || name[0] > 'Z' || !mods.Contain(key.ModShift) {
+		return "", false
+	}
+	if c, ok := k.byKey[chord{name, mods}]; ok {
+		return c, true
+	}
+	if k.freed[chord{name, mods}] {
+		return "", false
+	}
+	c, ok := k.byKey[chord{name, mods &^ key.ModShift}]
+	return c, ok
+}
+
+// VimShadowed lists the shortcut+letter bindings that VimShift cannot give
+// back, because shortcut+Shift+letter runs another command of its own.
+// Ctrl+S is not among them: the Vim mode leaves it to the IDE.
+func (k *Keymap) VimShadowed() []Binding {
+	var out []Binding
+	for c := byte('A'); c <= 'Z'; c++ {
+		if c == 'S' {
+			continue
+		}
+		name := key.Name(string(c))
+		shifted, ok := k.byKey[chord{name, key.ModShortcut | key.ModShift}]
+		plain, ok2 := k.byKey[chord{name, key.ModShortcut}]
+		if ok && ok2 && shifted != plain {
+			out = append(out, Binding{Command: plain, Name: name, Modifiers: key.ModShortcut})
+		}
+	}
+	return out
 }
 
 // Keys returns the bindings of a command, global ones before local ones.
@@ -480,7 +526,9 @@ preset = "vscode"
 # file.saveAs, file.saveAll, file.close, file.closeAll, view.explorer,
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
-# view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl, git.compare,
+# view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl,
+# view.pixelFont, view.petsciiGlyphs,
+# edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
 # edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
@@ -526,6 +574,10 @@ func ParseKeymap(data []byte) (*Keymap, []string, error) {
 		cmd := Command(strings.TrimSpace(f.Keys[s]))
 		if cmd == "" {
 			k.Unbind(name, mods)
+			if k.freed == nil {
+				k.freed = map[chord]bool{}
+			}
+			k.freed[chord{name, mods}] = true
 			continue
 		}
 		if !known[cmd] {

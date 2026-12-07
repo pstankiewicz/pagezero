@@ -82,6 +82,9 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	gfxTab := s.gfx.cur != nil
 	session := s.dbgStatus.Active
 	hasProject := s.wsLoaded && s.ws.Project != nil
+	if en, ok := s.petsciiCmdEnabled(c); ok {
+		return en
+	}
 	switch c {
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		return hasProject
@@ -234,6 +237,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
+				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {
@@ -244,7 +248,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_view"), func() []menuItem {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers), sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
 				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
@@ -724,7 +728,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 		}
 		ty := y + s.vcenter(gtx, menuTextSp, rowH)
 		if it.cmd == ide.CmdStopOnBRK && s.dbgStatus.Stops.BRK || it.cmd == ide.CmdStopOnIRQ && s.dbgStatus.Stops.IRQ || it.cmd == ide.CmdStopOnNMI && s.dbgStatus.Stops.NMI ||
-			it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks || it.cmd == ide.CmdViewLanguageEn && s.langIs("en") || it.cmd == ide.CmdViewLanguagePl && s.langIs("pl") ||
+			it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks || it.cmd == ide.CmdViewLanguageEn && s.langIs("en") || it.cmd == ide.CmdViewLanguagePl && s.langIs("pl") || it.cmd == ide.CmdViewPixelFont && s.look.pixelFont || it.cmd == ide.CmdViewPetsciiGlyphs && s.look.petsciiGlyphs || it.cmd == ide.CmdEditPetsciiKeys && s.look.petsciiKeys || it.cmd == ide.CmdEditVim && s.vim.on ||
 			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX || it.cmd == ide.CmdToggleHelp && s.help.visible || it.cmd == ide.CmdGitToggle && s.gp.visible || it.cmd == ide.CmdToggleSID && s.sid.visible {
 			// A check box, drawn: the embedded fonts have no check mark glyph.
 			sz := gtx.Dp(6)

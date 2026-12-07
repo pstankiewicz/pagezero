@@ -51,7 +51,7 @@ func (e *Editor) SaveRequested() bool {
 func (e *Editor) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: e}) }
 
 func (e *Editor) filters() []event.Filter {
-	return []event.Filter{
+	fs := []event.Filter{
 		key.FocusFilter{Target: e},
 		key.Filter{Focus: e, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: "Y", Required: key.ModShortcut},
@@ -61,6 +61,47 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameDeleteBackward},
 		key.Filter{Focus: e, Name: key.NameDeleteForward},
 		key.Filter{Focus: e, Name: key.NameEscape},
+	}
+	if e.HJKL {
+		for _, n := range []key.Name{"H", "J", "K", "L"} {
+			fs = append(fs, key.Filter{Focus: e, Name: n})
+		}
+	}
+	return fs
+}
+
+// moveHJKL is h, j, k or l of the Vim mode: the character of the sheet, the
+// sprite, or (a bitmap) the view by a character cell.
+func (e *Editor) moveHJKL(n key.Name) {
+	dx, dy := 0, 0
+	switch n {
+	case "H":
+		dx = -1
+	case "L":
+		dx = 1
+	case "K":
+		dy = -1
+	case "J":
+		dy = 1
+	}
+	switch e.Kind {
+	case KindCharset, KindScreen:
+		cur := e.curChar
+		if e.Kind == KindScreen {
+			cur = e.chr
+		}
+		last := 255
+		if e.Kind == KindScreen && e.ts.Mode() == gfx.TextECM {
+			last = 63
+		}
+		e.SetChar(min(max(cur+dx+16*dy, 0), last))
+	case KindSprites:
+		e.SetSprite(e.curSprite + dx + dy)
+	default:
+		step := 8 * e.Zoom()
+		// The layout clamps the pan to the image.
+		e.panX = max(e.panX+dx*step, 0)
+		e.panY = max(e.panY+dy*step, 0)
 	}
 }
 
@@ -75,6 +116,9 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			continue
 		}
 		switch ke.Name {
+		case "H", "J", "K", "L":
+			e.moveHJKL(ke.Name)
+			gtx.Execute(op.InvalidateCmd{})
 		case "Z":
 			if ke.Modifiers.Contain(key.ModShift) {
 				e.Redo()

@@ -59,6 +59,7 @@ type zone struct {
 // debugUI is the state of the debug dock.
 type debugUI struct {
 	hidden bool // the user hid the dock
+	hjkl   bool // h, j, k and l move (the Vim mode's gfxhjkl)
 	// retained: the debug session has ended and the dock only keeps the
 	// profiler tabs with the last results.
 	retained bool
@@ -224,18 +225,36 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 	d.cw = max((dims.Size.X+50)/100, 1) // 100 glyphs: the width of one is known to a hundredth of a pixel
 }
 
-// handle processes the pointer input of the last frame.
+// handle processes the pointer input of the last frame, and h, j, k and l
+// of the Vim mode.
 func (d *debugUI) handle(gtx layout.Context) {
+	fs := []event.Filter{
+		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+	}
+	if d.hjkl {
+		fs = append(fs, key.FocusFilter{Target: &d.tag})
+		for _, n := range []key.Name{"H", "J", "K", "L"} {
+			fs = append(fs, key.Filter{Focus: &d.tag, Name: n})
+		}
+	}
 	for {
-		ev, ok := gtx.Event(
-			pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
-		)
+		ev, ok := gtx.Event(fs...)
 		if !ok {
 			return
+		}
+		if ke, ok := ev.(key.Event); ok {
+			if ke.State == key.Press {
+				d.moveHJKL(ke.Name)
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			continue
 		}
 		pe, ok := ev.(pointer.Event)
 		if !ok {
 			continue
+		}
+		if pe.Kind == pointer.Press && d.hjkl {
+			gtx.Execute(key.FocusCmd{Tag: &d.tag})
 		}
 		pos := pe.Position.Round()
 		switch pe.Kind {
@@ -258,6 +277,30 @@ func (d *debugUI) handle(gtx layout.Context) {
 		case pointer.Scroll:
 			d.scroll(pe.Scroll.Y)
 		}
+	}
+}
+
+// moveHJKL is h, j, k or l of the Vim mode in the dock: in the memory view
+// a byte (h, l) or a row (j, k), elsewhere a row of the list.
+func (d *debugUI) moveHJKL(n key.Name) {
+	step := 0
+	switch n {
+	case "H":
+		step = -1
+	case "L":
+		step = 1
+	case "K":
+		step = -16
+	case "J":
+		step = 16
+	}
+	if d.tab == tabMemory {
+		d.memAddr = uint16(int(d.memAddr) + step)
+		d.memMoved = true
+		return
+	}
+	if n == "J" || n == "K" {
+		d.top[d.tab] = max(d.top[d.tab]+step/16, 0)
 	}
 }
 
@@ -290,6 +333,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	th := s.th
 	size := unit.Sp(12)
 	d.measure(gtx, th, size)
+	d.hjkl = s.vimHJKL()
 	d.handle(gtx)
 	d.zones = d.zones[:0]
 

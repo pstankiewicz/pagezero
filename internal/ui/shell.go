@@ -82,6 +82,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdViewLanguageEn, func() { s.setUILanguage("en", true) })
 	d.On(ide.CmdViewLanguagePl, func() { s.setUILanguage("pl", true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
+	s.registerLookCommands()
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
 	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
@@ -215,6 +216,9 @@ func (s *state) handleKeys(gtx layout.Context) {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
 	}
+	if s.vimShiftActive(gtx) {
+		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -228,6 +232,9 @@ func (s *state) handleKeys(gtx layout.Context) {
 			continue
 		}
 		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || ke.State != key.Press {
+			continue
+		}
+		if s.vimShift(gtx, ke) || s.vimForward(gtx, ke) {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)

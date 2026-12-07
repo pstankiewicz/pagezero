@@ -124,6 +124,19 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   with content hashes, tool and packer fingerprints; unchanged targets are
   skipped and dependents rebuild. `Build > Rebuild Target` and `Build > Rebuild All` force. The cache is
   `.pagezero/build-cache.json` (the folder ignores itself in git).
+**Editor: font, PETSCII and formatting**
+
+- A built-in C64-style pixel font (`View > Use C64-Style Font`), drawn from
+  glyphs of our own, never from the Commodore ROM; loaded only when used.
+- PETSCII in strings: `{clr}`, `{red}`, `{cbm-a}` and similar escapes (and, in
+  the upper case set, the letters) of BASIC, structured BASIC and 64tass
+  strings are shown as C64 characters; the cursor treats an escape as one
+  character. A C64 keyboard mode (Ctrl+1..8 colours, Alt and Alt+Shift
+  graphics) and a palette of every PETSCII code type them in the form each
+  language reads.
+- `Edit > Format Document` (Alt+Shift+F): assembler column alignment with
+  configurable columns, an indenting structured BASIC formatter and a
+  minimal BASIC V2 tidy. All are idempotent and never change meaning.
 
 **Find and replace**
 
@@ -155,6 +168,47 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Fixed: after a command of the binary monitor in a plain run (Ctrl+F5), such as
   a live edit from a graphics editor, VICE stayed stopped; it is resumed now.
   Restoring a snapshot under the debugger no longer leaves the session stuck.
+**Vim mode (F5)**
+
+- An optional Vim mode, PageZero's own implementation without a Neovim
+  process. Turn it on with `[editor] vim`, `Edit > Vim Mode` or `:set vim`.
+  It costs no start-up time while it is off.
+- Supported Vim features:
+  - normal, insert, replace, visual (character, line, block), command-line and
+    operator-pending modes, shown in the status bar and by the caret shape;
+  - motions, operators, counts, text objects and dot repeat;
+  - registers, with `"+` and `"*` as the clipboard;
+  - marks, the jump and change lists, macros, and undo in the editor's
+    history.
+- Search and substitute:
+  - `/ ? n N * #`, `:s` and `:%s` with `g c i` and more, `:g` and `:v`;
+  - Vim patterns run on the RE2 engine in linear time, and a message names
+    what RE2 cannot do.
+  - `:g`, `:s`, `:normal`, macros and dot repeat scale linearly with the
+    file.
+- Ex commands of the IDE: `:w :q :e :sp :vs :bn :ls`, `:build`, `:run`,
+  `:debug`, `:renumber`, `:dis $c000`, and every palette command as `:name`.
+- C64 items:
+  - `il`/`al` (a BASIC line);
+  - `ib`/`ab` (a data block);
+  - `]l`/`[l` (labels);
+  - `gd` and `K`;
+  - `Ctrl-A`/`Ctrl-X` on `$hex` and `%bin` numbers.
+- On Windows and Linux, Vim takes Ctrl+letter, and Ctrl+Shift+letter runs the
+  IDE command of Ctrl+letter (Ctrl+Shift+C copy, Ctrl+Shift+V paste,
+  Ctrl+Shift+W close tab ...). This works in both keymaps. A Ctrl+Shift key
+  that is bound already keeps its command, and keymap.toml always wins.
+- Relative line numbers next to the cycles column, and `hjkl` in the graphics
+  editors and the memory view.
+- Works with multiple carets, folding, split groups, the find bar and the
+  completion popup.
+- Configuration:
+  - `vim.toml` (next to `settings.toml`, or `~/.config/pagezero/vim.toml`)
+    with `set`, the map commands and a leader;
+  - an optional `.vimrc` subset (options and mappings only);
+  - its problems are reported in English or Polish.
+- Hundreds of key-to-buffer test cases, and fuzz tests of the key and ex
+  parsers.
 
 **Debugging, editing and graphics fixes**
 
