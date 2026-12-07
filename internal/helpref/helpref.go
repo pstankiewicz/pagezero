@@ -186,25 +186,11 @@ func hex2(v int) string {
 	return s
 }
 
-// abbreviations is the table of the C64's BASIC: the letters typed, the
-// last one with Shift (written in upper case, "pO" is P and Shift+O). A
-// keyword that is not in the table has no abbreviation and is typed whole.
-var abbreviations = map[string]string{
-	"end": "eN", "for": "fO", "next": "nE", "data": "dA", "input#": "iN", "dim": "dI",
-	"read": "rE", "let": "lE", "goto": "gO", "run": "rU", "restore": "reS", "gosub": "goS",
-	"return": "reT", "stop": "sT", "wait": "wA", "load": "lO", "save": "sA", "verify": "vE",
-	"def": "dE", "poke": "pO", "print#": "pR", "print": "?", "cont": "cO", "list": "lI",
-	"clr": "cL", "cmd": "cM", "sys": "sY", "open": "oP", "close": "clO", "get": "gE",
-	"spc(": "sP", "then": "tH", "not": "nO", "step": "stE", "and": "aN", "sgn": "sG",
-	"abs": "aB", "usr": "uS", "fre": "fR", "sqr": "sQ", "rnd": "rN", "exp": "eX",
-	"sin": "sI", "atn": "aT", "peek": "pE", "str$": "stR", "val": "vA", "asc": "aS",
-	"chr$": "cH", "left$": "leF", "right$": "rI", "mid$": "mI",
-}
-
 // Abbreviation returns the way to type a keyword with a shifted letter
-// ("pO" for poke, "?" for print), or "" when it has none.
+// ("pO" for poke, "?" for print), or "" when it has none. The tokenizer
+// gives it, so the page and the tokenizer cannot disagree.
 func Abbreviation(keyword string) string {
-	return abbreviations[strings.ToLower(keyword)]
+	return basic.Abbreviation(keyword)
 }
 
 // ---- opcodes ----
