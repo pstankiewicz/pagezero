@@ -20,14 +20,9 @@ func TestNewNUFLI(t *testing.T) {
 					if x >= 312 {
 						continue // no sprite under the last cell
 					}
-					if x < 24 && y&6 != 0 {
-						// Ink is the hires sprite here: under needs it
-						// cleared and the multicolour sprite set, two
-						// sprite edits, which Set does not try.
-						continue
-					}
 					// A sprite bit covers two pixels: the other one must
-					// be ink, which the bitmap keeps.
+					// be ink, which the bitmap (or over the bug cells the
+					// hires sprite) keeps.
 					if err := n.Set(x^1, y, ink); err != nil {
 						t.Fatal(err)
 					}

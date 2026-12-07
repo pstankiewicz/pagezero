@@ -156,6 +156,86 @@ func TestFLIFormatLimits(t *testing.T) {
 	}
 }
 
+// FLI Designer files of 17409 bytes are told apart by the load address;
+// Hires FLI Designer files by their length.
+func TestFLIDesigner2AndHiresFLIDetection(t *testing.T) {
+	file := func(n int, load uint16) []byte {
+		b := make([]byte, n)
+		b[0], b[1] = byte(load), byte(load>>8)
+		return b
+	}
+	for _, tc := range []struct {
+		name string
+		b    []byte
+		want FLIFormat
+	}{
+		{"x.fli", file(17409, 0x3C00), FLIDesigner},
+		{"x.fli", file(17409, 0x3FF0), FLIDesigner2},
+		{"x.prg", file(17409, 0x3FF0), FLIDesigner2},
+		{"x.fli", file(17409, 0x1234), FLIDesigner},
+		{"x.fli", file(17474, 0x3FF0), FLIGraph},
+		{"x.fd2", file(17218, 0x3C00), FLIDesignerShort},
+		{`C:\pics\X.HFC`, file(16386, 0x4000), HiresFLI},
+		{"x.hfd", file(16386, 0x4000), HiresFLI},
+		{"x", file(16386, 0x4000), HiresFLI},
+		{"x.afl", file(16385, 0x4000), AFLIEditor},
+	} {
+		if got, ok := DetectFLI(tc.name, tc.b); !ok || got != tc.want {
+			t.Errorf("%s, %d bytes from $%02X%02X: %v %v, want %v", tc.name, len(tc.b), tc.b[1], tc.b[0], got, ok, tc.want)
+		}
+	}
+}
+
+func TestHiresFLILayout(t *testing.T) {
+	m := gfx.NewFLI(gfx.AFLI)
+	if err := m.Set(24, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Set(24, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	b, err := WriteFLIFile(m, HiresFLI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) != 16386 || b[0] != 0 || b[1] != 0x40 {
+		t.Fatalf("%d bytes from $%02X%02X", len(b), b[1], b[0])
+	}
+	// Screen s holds the colours of line s, at $6000+s*$400.
+	for s := 0; s < 2; s++ {
+		v := b[0x2002+s*0x400+3]
+		if v>>4 != byte(s+1) && v&15 != byte(s+1) {
+			t.Errorf("line %d colours $%02X not in screen %d", s, v, s)
+		}
+	}
+	// The sprite that covers the FLI bug, as the editor saves it.
+	for s := 0; s < 8; s++ {
+		for k := 0; k < 8; k++ {
+			if b[0x2002+s*0x400+0x3F8+k] != 0x7F {
+				t.Fatalf("screen %d sprite pointer %d", s, k)
+			}
+		}
+	}
+	for k := 0; k < 64; k++ {
+		if b[0x1FC2+k] != 0xFF {
+			t.Fatal("sprite data at $5FC0")
+		}
+	}
+	// An AFLI-editor file of the same picture holds the same data.
+	a, err := WriteFLIFile(m, AFLIEditor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a[0x2002:0x2002+8000], b[2:2+8000]) {
+		t.Error("the bitmaps differ")
+	}
+	for s := 0; s < 8; s++ {
+		if !bytes.Equal(a[2+s*0x400:2+s*0x400+1000], b[0x2002+s*0x400:0x2002+s*0x400+1000]) {
+			t.Errorf("screen %d differs", s)
+		}
+	}
+}
+
 // funpaintPack packs an unpacked Funpaint image the way the reader expects.
 func funpaintPack(img []byte, esc byte) []byte {
 	out := append([]byte(nil), img[:funpaintHeader]...)

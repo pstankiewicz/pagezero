@@ -140,14 +140,18 @@ type Editor struct {
 	spriteScroll int
 
 	// The stroke or shape being drawn.
-	drawing   bool
-	button    int // 0 primary, 1 secondary
-	last      image.Point
-	pressPt   image.Point // the pixel the last press was on
-	start     image.Point
-	cur       image.Point
-	depth0    int
-	refusedAt string
+	drawing bool
+	// hover is the pixel the pencil would change under the pointer, and
+	// hoverRefused tells that the status shows why it would not.
+	hover        *image.Point
+	hoverRefused bool
+	button       int // 0 primary, 1 secondary
+	last         image.Point
+	pressPt      image.Point // the pixel the last press was on
+	start        image.Point
+	cur          image.Point
+	depth0       int
+	refusedAt    string
 
 	cache  imgCache
 	hits   map[string]*hit

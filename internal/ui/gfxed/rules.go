@@ -51,6 +51,16 @@ func (e *Editor) ruleText(ce *gfx.ConstraintError) string {
 		return e.tr.T("gfx_rule_tm_material")
 	case "gfx_rule_tm_ecm":
 		return e.tr.T("gfx_rule_tm_ecm")
+	case "gfx_rule_nufli_colour":
+		return e.tr.TF("gfx_rule_nufli_colour", data)
+	case "gfx_rule_nufli_pair":
+		return e.tr.T("gfx_rule_nufli_pair")
+	case "gfx_rule_nufli_shared":
+		return e.tr.TF("gfx_rule_nufli_shared", data)
+	case "gfx_rule_nufli_cell":
+		return e.tr.TF("gfx_rule_nufli_cell", data)
+	case "gfx_rule_nufli_fixed":
+		return e.tr.T("gfx_rule_nufli_fixed")
 	}
 	return e.tr.T("gfx_refused_other")
 }

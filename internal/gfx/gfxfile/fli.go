@@ -47,6 +47,16 @@ const (
 	// at $63FA. The background is black. A packed file is RLE: the escape
 	// byte, a count and a value repeat the value.
 	Funpaint
+	// FLIDesigner2 is the FLI Designer 2 file that loads at $3FF0 (.fli):
+	// the layout of FLIDesigner from another load address, which tells the
+	// two apart.
+	FLIDesigner2
+	// HiresFLI is Crest's Hires FLI Designer (.hfc, .hfd): 16386 bytes from
+	// $4000: bitmap at 2, screens at $2002. Its displayer covers the FLI bug
+	// with a sprite: every screen points sprites at $5FC0, which holds $FF.
+	// RECOIL shows its pictures 112 lines high; the file holds 200 lines and
+	// PageZero keeps them all.
+	HiresFLI
 	numFLIFormats
 )
 
@@ -71,7 +81,16 @@ var fliLayouts = [numFLIFormats]fliLayout{
 	AFLIEditor:       {"AFLI-editor", []string{".afl"}, gfx.AFLI, []int{16385}, 0x4000, [2]int{2}, [2]int{0x2002}, -1, false, "", 0},
 	Gunpaint:         {"Gunpaint", []string{".gun", ".ifl"}, gfx.IFLI, []int{33603, 33602}, 0x4000, [2]int{2, 0x4402}, [2]int{0x2002, 0x6402}, 0x4002, true, "GUNPAINT (JZ)   ", 0x3EA},
 	Funpaint:         {"Funpaint", []string{".fun", ".fp2"}, gfx.IFLI, []int{funpaintLen}, 0x3FF0, [2]int{0x12, 0x43FA}, [2]int{0x2012, 0x63FA}, 0x4012, false, "FUNPAINT (MT) ", 2},
+	FLIDesigner2:     {"FLI Designer 2", []string{".fli"}, gfx.FLIMulti, []int{17409}, 0x3FF0, [2]int{0x402}, [2]int{0x2402}, 2, false, "", 0},
+	HiresFLI:         {"Hires FLI Designer", []string{".hfc", ".hfd"}, gfx.AFLI, []int{16386}, 0x4000, [2]int{0x2002}, [2]int{2}, -1, false, "", 0},
 }
+
+// hiresFLISprite is where a Hires FLI Designer file keeps the sprite that
+// covers the FLI bug, and hiresFLIPointer the screens' pointer to it.
+const (
+	hiresFLISprite  = 0x1FC2
+	hiresFLIPointer = 0x7F
+)
 
 const (
 	funpaintLen    = 33694
@@ -133,6 +152,21 @@ func DetectFLI(name string, b []byte) (FLIFormat, bool) {
 			}
 		}
 	}
+	if len(hit) > 1 && len(b) >= 2 {
+		// FLI Designer files of one length differ in the load address.
+		load := uint16(b[0]) | uint16(b[1])<<8
+		var same []FLIFormat
+		for _, f := range hit {
+			if fliLayouts[f].load == load {
+				same = append(same, f)
+			}
+		}
+		if len(same) > 0 {
+			hit = same
+		} else {
+			hit = without(hit, FLIDesigner2)
+		}
+	}
 	for _, f := range hit {
 		for _, e := range fliLayouts[f].ext {
 			if e == ext {
@@ -147,6 +181,16 @@ func DetectFLI(name string, b []byte) (FLIFormat, bool) {
 		return FLIGraph, true // packed
 	}
 	return 0, false
+}
+
+func without(fs []FLIFormat, x FLIFormat) []FLIFormat {
+	var out []FLIFormat
+	for _, f := range fs {
+		if f != x {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // ReadFLIFile reads a file of the given format.
@@ -230,6 +274,16 @@ func WriteFLIFile(m *gfx.FLI, format FLIFormat) ([]byte, error) {
 		img = make([]byte, l.size[0])
 		img[0], img[1] = byte(l.load), byte(l.load>>8)
 		copy(img[l.sigAt:], l.sig)
+		if format == HiresFLI {
+			for s := 0; s < gfx.FLIScreens; s++ {
+				for k := 0; k < 8; k++ {
+					img[l.screens[0]+s*0x400+0x3F8+k] = hiresFLIPointer
+				}
+			}
+			for k := 0; k < 64; k++ {
+				img[hiresFLISprite+k] = 0xFF
+			}
+		}
 	}
 	scr, bmp, col := m.Bytes(gfx.PartScreen), m.Bytes(gfx.PartData), m.Bytes(gfx.PartColour)
 	for fr := 0; fr < l.mode.Frames(); fr++ {

@@ -993,10 +993,14 @@ writes the files of the original editors:
 
 | Mode | Files |
 | --- | --- |
-| AFLI (hires, 2 colours per 8x1 pixels) | AFLI-editor `.afl` |
-| FLI (multicolour) | FLI Designer `.fli`, `.fd2`; FLI Graph `.bml` (and `.fli`, also packed), with a background colour per line |
+| AFLI (hires, 2 colours per 8x1 pixels) | AFLI-editor `.afl`; Crest's Hires FLI Designer `.hfc`, `.hfd` |
+| FLI (multicolour) | FLI Designer `.fli`, `.fd2` (`.fli` files load at $3C00 or, from FLI Designer 2, at $3FF0); FLI Graph `.bml` (and `.fli`, also packed), with a background colour per line |
 | IFLI (two multicolour frames shown alternately) | Gunpaint `.gun`, `.ifl` (background per line); Funpaint 2 `.fun`, `.fp2` (also packed) |
 | NUFLI (hires with sprites under and over the picture) | NUFLI Editor `.nuf`, `.nup` |
+
+Hires FLI Designer pictures are 112 lines high (as RECOIL shows them), and
+the files point a sprite over the FLI bug; PageZero reads and writes all
+200 lines the file holds and shows the bug as the C64 does without it.
 
 A file that was not changed is saved exactly as it was read; spare bytes in
 the files are kept. FLI Designer, AFLI-editor and Funpaint files have a black
@@ -1015,13 +1019,20 @@ Rules the editor enforces, because the C64 works so:
 - The second frame of an IFLI picture is shown one pixel to the right, so the
   mixed picture is finer than 160 pixels; the preview averages the two
   frames.
-- NUFLI: the colours (screens and sprite colour tables) are those of the
-  file; drawing sets or clears bitmap and sprite bits, and a colour is
-  accepted only when it can appear at that pixel without changing any other.
-  The underlay sprites are two pixels wide per bit, so their colour can be
-  painted only next to a pixel the bitmap keeps. A new NUFLI picture starts
-  with three colours you choose: ink and paper for the bitmap, and the
-  underlay colour.
+- NUFLI: painting a pixel changes the fewest bitmap and sprite bits, and if
+  that is not enough one colour of the pixel's 8x2 cell, so that the pixel
+  gets the colour and every other pixel keeps its own. The sprite colour
+  tables stay as they are. A sprite bit covers two pixels side by side (the
+  underlay sprites are two pixels wide per bit, the sprite over the FLI bug
+  cells has two-pixel multicolour pixels), so the pixel beside the one you
+  paint keeps its colour only through its own bitmap bit, or a cell colour
+  that no other pixel uses. When nothing works the editor refuses and names
+  the reason: the colour is not one the cell or its sprites have, the pixel
+  beside would change, another line would change, or both cell colours are
+  in use. Filling or pasting an area paints such pixel pairs together, so
+  an area can take the underlay colour where a single pixel cannot. A new
+  NUFLI picture starts with three colours you choose: ink and paper for the
+  bitmap, and the underlay colour.
 - NUFLI uses all 200 lines, including the last three: its picture starts
   three raster lines higher than other pictures, so every line pair gets its
   own colours, and its displayer opens the top and bottom borders for that.

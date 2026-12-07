@@ -250,8 +250,8 @@ they hold addresses, names and line numbers, and the program's own code.
 ## RECOIL (FLI file layouts and the NUFLI decoder)
 
 The file layouts of the FLI family in `internal/gfx/gfxfile/fli.go` and
-`nufli.go` (FLI Designer, FLI Graph, AFLI-editor, Gunpaint, Funpaint and the
-NUFLI Editor: offsets, sizes, the Gunpaint line backgrounds, the Funpaint
+`nufli.go` (FLI Designer, FLI Graph, AFLI-editor, Hires FLI Designer,
+Gunpaint, Funpaint and the NUFLI Editor: offsets, sizes, the Gunpaint line backgrounds, the Funpaint
 RLE) and the NUFLI decoding in `internal/gfx/nufli.go` (screen and sprite
 addressing, the sprite colour tables) are derived from RECOIL by Piotr Fusik
 (https://github.com/pfusik/recoil, `recoil.fu`), which is licensed under the

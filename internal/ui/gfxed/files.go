@@ -65,7 +65,7 @@ func FormatOfPath(path string) Format {
 		return FormatSPD
 	case ".ctm":
 		return FormatCTM
-	case ".fli", ".bml", ".fd2", ".afl", ".gun", ".ifl", ".fun", ".fp2":
+	case ".fli", ".bml", ".fd2", ".afl", ".gun", ".ifl", ".fun", ".fp2", ".hfc", ".hfd":
 		return FormatFLI
 	case ".nuf", ".nup":
 		return FormatNUFLI
@@ -466,6 +466,8 @@ func (e *Editor) fliFormatFor(m *gfx.FLI, path string) (gfxfile.FLIFormat, error
 		f = gfxfile.AFLIEditor
 	case ".gun", ".ifl":
 		f = gfxfile.Gunpaint
+	case ".hfc", ".hfd":
+		f = gfxfile.HiresFLI
 	case ".fun", ".fp2":
 		f = gfxfile.Funpaint
 	default:

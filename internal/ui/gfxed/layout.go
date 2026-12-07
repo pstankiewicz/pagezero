@@ -664,6 +664,32 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	if e.drawing {
 		e.drawPreview(gtx, px, py, cu, cv, cw, ch)
 	}
+	if h := e.hover; h != nil {
+		fill(gtx, image.Rect(px(h.X), py(h.Y), px(h.X+1), py(h.Y+1)), colPreview)
+	}
+}
+
+// hoverAt shows what the pencil would do at a pixel of a picture whose model
+// paints (FLI, NUFLI): the pixel is lit when the change exists, and the
+// reason is said when it does not. Nothing is changed.
+func (e *Editor) hoverAt(pt image.Point, inside bool) {
+	if e.hoverRefused {
+		e.conflict, e.msg, e.hoverRefused = nil, "", false
+	}
+	e.hover = nil
+	if !inside || e.drawing || e.tool != ToolPencil || e.previewOnly() {
+		return
+	}
+	p, ok := e.canvas().(gfx.Painter)
+	if !ok {
+		return
+	}
+	if _, err := p.PaintPreview(pt.X, pt.Y, e.inkValue()); err != nil {
+		e.refuse(err)
+		e.hoverRefused = true
+		return
+	}
+	e.hover = &pt
 }
 
 func (e *Editor) drawLines(gtx layout.Context, r image.Rectangle, g gfx.Overlay, px, py func(int) int, ox, oy, iw, ih int, c color.NRGBA) {
@@ -721,7 +747,10 @@ func (e *Editor) canvasEvent(gtx layout.Context, ev pointer.Event, r image.Recta
 	inside := pt.X >= 0 && pt.Y >= 0 && pt.X < cw && pt.Y < ch
 	clamp := image.Pt(min(max(pt.X, 0), cw-1), min(max(pt.Y, 0), ch-1))
 	switch ev.Kind {
+	case pointer.Move:
+		e.hoverAt(pt, inside)
 	case pointer.Press:
+		e.hover = nil
 		gtx.Execute(key.FocusCmd{Tag: e})
 		if ev.Buttons&(pointer.ButtonPrimary|pointer.ButtonSecondary) == 0 || !inside {
 			return
@@ -785,8 +814,17 @@ func (e *Editor) pressAt(pt image.Point, secondary bool) {
 func (e *Editor) pencil(a, b image.Point) {
 	c := e.canvas()
 	v := e.valueFor(e.button)
+	pt, painter := c.(gfx.Painter)
 	for _, p := range gfx.LinePoints(a.X, a.Y, b.X, b.Y) {
-		if err := c.Set(p[0], p[1], v); err != nil {
+		var err error
+		if painter {
+			// The model chooses the fewest changes that give the pixel its
+			// colour and leave the others alone.
+			_, err = pt.Paint(p[0], p[1], v)
+		} else {
+			err = c.Set(p[0], p[1], v)
+		}
+		if err != nil {
 			e.refuse(err)
 		}
 	}
