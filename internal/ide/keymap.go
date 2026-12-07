@@ -102,6 +102,7 @@ var vscodeBindings = []Binding{
 	{CmdViewMenu, key.NameF10, alt, false},
 	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdEditContextMenu, key.NameF10, shift, false},
+	{CmdQuickFix, ".", mod, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
 	{CmdEditFind, "F", mod, false},
@@ -190,6 +191,7 @@ var jetbrainsBindings = []Binding{
 	// (the real Ctrl key, like the other F-key chords here); PageZero binds
 	// nothing else to it.
 	{CmdEditContextMenu, key.NameF10, ctrl | shift, false},
+	{CmdQuickFix, key.NameReturn, alt, false},
 	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},

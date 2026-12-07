@@ -265,6 +265,7 @@ func (s *state) lspRefreshDiags() {
 		all = append(all, d.probs...)
 	}
 	all = s.csProblems(all)
+	all = s.assistProblems(all)
 	sort.SliceStable(all, func(i, j int) bool { return all[i].File < all[j].File })
 	s.probs.SetExtra(all)
 	s.panel.top = min(s.panel.top, max(s.probs.Len()-panelRows, 0))
@@ -275,7 +276,8 @@ func (s *state) lspSquiggles(od *openDoc, line int, dst []view.Squiggle) []view.
 	if d := s.lsp.docs[od]; d != nil {
 		dst = append(dst, d.lines[line]...)
 	}
-	return s.csSquiggles(od, line, dst)
+	dst = s.csSquiggles(od, line, dst)
+	return s.assistSquiggles(od, line, dst)
 }
 
 // lspPollStatus turns a change of the server's state into a message.

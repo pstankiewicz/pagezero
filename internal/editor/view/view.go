@@ -56,7 +56,9 @@ type Style struct {
 	// FindMatch is the background of the matches of find (see SetFind); it is
 	// translucent, so the selection and the current line show through.
 	FindMatch color.NRGBA
-	Kinds     [syntax.NumKinds]color.NRGBA
+	// Bulb is the colour of the lightbulb of a line with quick fixes.
+	Bulb  color.NRGBA
+	Kinds [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
@@ -68,6 +70,7 @@ var DefaultStyle = func() Style {
 		CurrentLine:    rgb(0x252830),
 		Selection:      rgb(0x3a4a6b),
 		Caret:          rgb(0xe5c07b),
+		Bulb:           rgb(0xf2c94c),
 		Breakpoint:     rgb(0xe06c75),
 		Exec:           rgb(0x3b4a2e),
 		ChangeAdded:    rgb(0x98c379),
@@ -137,6 +140,12 @@ type Editor struct {
 	// every frame, so it must be cheap and must not block.
 	Heat func(line int) float32
 
+	// Bulb, when set, adds a column to the gutter, after the breakpoint
+	// column, and says whether a 0-based line has quick fixes: such a line
+	// shows a lightbulb there, and a click on it is reported as a BulbClick.
+	// It runs for the visible lines on every frame, so it must be cheap.
+	Bulb func(line int) bool
+
 	// Squiggles, when set, appends the wavy underlines of a 0-based line to
 	// dst (diagnostics from a language server) and returns it.
 	Squiggles func(line int, dst []Squiggle) []Squiggle
@@ -156,12 +165,12 @@ type Editor struct {
 	own      int // >0 while this editor changes the buffer itself
 
 	// Set by the last layout.
-	lineH, gutterW, markW, visLines, visCols int
-	advance                                  fixed.Int26_6
-	metricsFor                               unit.Metric
-	size                                     image.Point
-	focused                                  bool
-	reveal                                   bool // scroll to the caret at the next layout
+	lineH, gutterW, markW, bulbW, visLines, visCols int
+	advance                                         fixed.Int26_6
+	metricsFor                                      unit.Metric
+	size                                            image.Point
+	focused                                         bool
+	reveal                                          bool // scroll to the caret at the next layout
 
 	events []any
 
@@ -423,9 +432,13 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	if e.Marks != nil {
 		e.markW = e.lineH
 	}
+	e.bulbW = 0
+	if e.Bulb != nil {
+		e.bulbW = e.lineH * 3 / 4
+	}
 	foldW := e.foldColW()
 	infoW := e.infoW()
-	e.gutterW = e.markW + (digits+2)*int(e.advance)/64 + gtx.Dp(8) + foldW + infoW
+	e.gutterW = e.markW + e.bulbW + (digits+2)*int(e.advance)/64 + gtx.Dp(8) + foldW + infoW
 	e.mmSetup(gtx)
 	textW := e.size.X - e.mm.w
 	e.visLines = max(e.size.Y/e.lineH, 1)
@@ -495,6 +508,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		if e.Marks != nil {
 			e.drawMark(gtx, e.Marks(ln), ln+1 == e.Exec, y)
+		}
+		if e.Bulb != nil && e.Bulb(ln) {
+			e.drawBulb(gtx, y)
 		}
 		if e.Change != nil {
 			e.drawChange(gtx, e.Change(ln), y)

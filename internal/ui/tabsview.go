@@ -136,6 +136,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		if od.doc.Lang.ID == "asm" {
 			t.ed.CompleteTriggers = "!"
 		}
+		s.assistBulb(od, t.ed)
 		t.ed.Layout(gtx)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
@@ -153,6 +154,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.openEditorMenu(g, od, t.ed, ev)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
+			case view.BulbClick:
+				s.openQuickFix(g, od, t.ed, ev.Line, -1, ev.At)
 			case view.EscapeEvent:
 				// Esc with a single caret closes what is open on top of the
 				// editor: the palette, then a menu.

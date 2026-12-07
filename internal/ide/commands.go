@@ -194,6 +194,9 @@ const (
 	// CmdEditContextMenu opens the editor's context menu at the caret (the
 	// keyboard way to a right click).
 	CmdEditContextMenu Command = "edit.contextMenu"
+	// CmdQuickFix opens the quick fixes of the problem at the caret (the
+	// BASIC assistant's), like a click on the lightbulb of the line.
+	CmdQuickFix Command = "edit.quickFix"
 )
 
 // AllCommands lists every command in the order the palette shows them when
@@ -214,7 +217,7 @@ var AllCommands = []Command{
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
-	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
+	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 
