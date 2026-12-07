@@ -11,7 +11,7 @@ text = """Plik src/main.asm jest otwarty. Jego pierwsze linie to zalążek w BAS
 loop    inc $d020
         jmp loop
 
-Instrukcje pisz z wcięciem, a etykiety w pierwszej kolumnie. Naciśnij F1 na INC, by o nim poczytać."""
+Instrukcje pisz z wcięciem, a etykiety w pierwszej kolumnie. Naciśnij {key:help.symbol} na INC, by o nim poczytać."""
 solution = """loop    inc $d020
         jmp loop
 """
@@ -289,7 +289,7 @@ text = "Program zatrzymał się na twoim punkcie przerwania"
 
 [[step]]
 title = "Krok i podgląd"
-text = "Wykonaj krok (F10) lub wejdź (F11) raz: w rejestrach X rośnie o jeden. Zatrzymaj sesję, gdy skończysz. Przeszedłeś cały cykl: pisz, buduj, uruchom, debuguj."
+text = "Wykonaj krok ({key:stepOver}) lub wejdź ({key:stepInto}) raz: w rejestrach X rośnie o jeden. Zatrzymaj sesję, gdy skończysz. Przeszedłeś cały cykl: pisz, buduj, uruchom, debuguj."
 [step.goal]
 kind = "read"
 text = "Wybierz Dalej, by zakończyć"
