@@ -184,6 +184,8 @@ not run it (`KindNotC64`). There is no xplus4 or x128 run path (the machine
 profiles of the spec's later phase would add it).
 
 Package `internal/lang/basic` (`machine.go`, tables in `machine_tables.go`).
+The machine facts (load address, end of BASIC RAM, screen line, VICE program
+and model) come from the Plus/4 and C128 syntax profiles of `internal/machine`.
 A machine dialect is not V2 plus a prefix: it has its own table, whose first
 76 entries are BASIC V2's.
 

@@ -5,20 +5,15 @@ import (
 	"strconv"
 )
 
-// Limits of the BASIC V2 memory model.
+// Limits of BASIC lines. The load address, the end of BASIC RAM and the
+// screen line length belong to the machine: Dialect.LoadAddress, MemoryEnd
+// and ScreenLine read them from its profile (package machine).
 const (
-	// DefaultLoadAddress is where the C64 puts a BASIC program ($0801).
-	DefaultLoadAddress = 0x0801
 	// MaxLineNumber is the highest line number BASIC accepts when typing.
 	MaxLineNumber = 63999
 	// MaxLineBytes is the most tokenized bytes (after the line number) a
 	// line may hold: the BASIC input line is 255 bytes with its header.
 	MaxLineBytes = 250
-	// ScreenLineChars is what the screen editor takes for one program line:
-	// two screen lines of 40 characters.
-	ScreenLineChars = 80
-	// MemoryEnd is the first address above BASIC RAM.
-	MemoryEnd = 0xa000
 )
 
 // Options tune Tokenize.

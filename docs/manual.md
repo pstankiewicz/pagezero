@@ -566,7 +566,10 @@ The build writes the program with the load address of its machine ($1001 for
 know these words, and PageZero has no run or debug path for the other
 machines. Hover, completion, colours, F1 pages (token and abbreviation
 included) and the assistant (line numbers, jump targets, values) work as for
-the other dialects.
+the other dialects. Addresses are the exception: a `POKE 53280` in such a
+program means the memory of a Plus/4 or a C128, which PageZero does not
+document, so its hover shows the number only (no C64 register) and the
+"Memory cell" entry is not offered.
 
 Running such a program needs the extension itself, which PageZero does not
 include. Put your own image in the settings (absolute paths):
@@ -734,7 +737,7 @@ message says that programs are set in your user settings.
 
 ```toml
 name = "demo"                 # default: the folder name
-machine = "c64"               # the only machine with data in this version
+machine = "c64"               # the only machine a project builds and runs for
 default_profile = "debug"     # "debug" or "release"
 sid_chips = [0xD420, 0xDE00]  # extra SID chips for VICE, addresses only (section 15.7)
 

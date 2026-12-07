@@ -13,7 +13,10 @@
 // is another implementation of the same questions and can be put behind it.
 package langedit
 
-import "pagezero/internal/i18n"
+import (
+	"pagezero/internal/i18n"
+	"pagezero/internal/machine"
+)
 
 const (
 	// MaxLiveChars is the largest document the providers analyse.
@@ -118,6 +121,18 @@ type Env struct {
 	Lang func() string
 	// Tr translates a message with {{.Name}} placeholders; nil gives English.
 	Tr func(id string, data map[string]any) string
+	// Machine is the project's machine: its memory map names the addresses
+	// of a hover and its I/O registers are completed by name. nil gives the
+	// default machine.
+	Machine func() machine.Profile
+}
+
+// machine is the project's machine profile.
+func (e Env) machine() machine.Profile {
+	if e.Machine != nil {
+		return e.Machine()
+	}
+	return machine.Default()
 }
 
 // For returns the provider of a language ("basic", "sbasic", "asm"), or nil

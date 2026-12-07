@@ -569,7 +569,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.publish(built, false)
 
-	mach, ok := machine.Get(job.Project.Machine)
+	mach, ok := machine.Target(job.Project.Machine)
 	if !ok {
 		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
 	}
@@ -902,10 +902,8 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	d.SetHistoryLength(set.Debug.History())
 	d.SetMeasureCalls(set.Debug.Calls())
 	d.SetTimelineCaptures(set.Profiler.Captures())
-	d.timing = mach.PAL
-	if set.Emulator.NTSC() {
-		d.timing = mach.NTSC
-	}
+	d.mach = mach
+	d.timing = mach.Timing(set.Emulator.NTSC())
 	d.start()
 	d.autoProfile()
 	if basic {

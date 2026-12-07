@@ -1,0 +1,4 @@
+machine = "plus4"
+
+[[targets]]
+sources = ["a.bas"]

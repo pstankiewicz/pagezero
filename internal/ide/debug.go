@@ -137,6 +137,7 @@ type Debug struct {
 	stopMu     sync.Mutex // serialises ToggleStopOn
 	temp       int        // id of the one-shot breakpoint of a BASIC run to cursor, or 0
 	timing     machine.Timing
+	mach       machine.Profile // the project's machine: its I/O chips for the I/O panel
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc
@@ -166,7 +167,7 @@ func newDebug(sess DebugSession, bps *Breakpoints, info *debuginfo.Info, basic b
 	if notify == nil {
 		notify = func() {}
 	}
-	d := &Debug{sess: sess, bps: bps, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.C64.PAL}
+	d := &Debug{sess: sess, bps: bps, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.Default().PAL, mach: machine.Default()}
 	d.infoP.Store(info)
 	d.stop = sess.LastStop()
 	return d

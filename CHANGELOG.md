@@ -51,8 +51,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   `-bench-project` app mode, `-project-runs`) and the size of each release
   package against 25 MB (`-packages`; formats not built are skipped).
 
+### Changed
+
+- One machine profile (`internal/machine`) owns the per-machine facts: the
+  BASIC text area, dialect and screen line, the VICE program and `-model`,
+  the video timing, the memory model, the I/O registers, the hover memory map
+  and the Graphics tab modes. The Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0)
+  have syntax profiles: `machine = "plus4"` or `"c128"` in a project gets its
+  own message (use a `dialect` instead), and nothing is run for them. The C64
+  behaves as before.
+
 ### Fixed
 
+- In a BASIC 3.5 or 7.0 program an address such as `53280` is no longer
+  described as a C64 register in the hover and the memory cell menu.
 - A debug session and a plain run that is watched for run time errors start
   a `.prg` by injecting it into RAM, as a plain run always did, instead of
   loading it from the emulated drive at real speed (an 8 KB program took about

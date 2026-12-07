@@ -12,7 +12,8 @@ import (
 // dialect of a BASIC document (nil is BASIC V2). A document over MaxChars
 // is not read.
 func Scan(lang string, d *basic.Dialect, t Text) *Doc {
-	doc := &Doc{lang: lang, r: rulesFor(lang), version: t.Version(),
+	m := d.Machine()
+	doc := &Doc{lang: lang, mach: &m, r: rulesFor(lang), version: t.Version(),
 		defs: map[string][]*def{}, labels: map[string]bool{}, vars: map[string]*bvar{}, numIdx: map[int]int{}}
 	if t.Len() > MaxChars {
 		doc.tooBig = true

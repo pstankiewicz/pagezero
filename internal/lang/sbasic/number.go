@@ -8,14 +8,20 @@ import (
 )
 
 const (
-	refWidth       = 5  // digits a line number may take: packing measures references so
-	addrWidth      = 3  // digits of a POKEd address byte
-	screenLine     = 80 // what the C64's screen editor takes per BASIC line
+	refWidth       = 5 // digits a line number may take: packing measures references so
+	addrWidth      = 3 // digits of a POKEd address byte
 	maxLineNumber  = 63999
 	maxLineBytes   = 250 // tokenized text of a BASIC line, as the plugin warns
 	maxBrace       = 24
 	settleAttempts = 8
-	defaultLoad    = 0x0801
+)
+
+// Structured BASIC compiles to BASIC V2 for the C64, so the machine facts
+// come from the C64's profile through basic.V2: the load address and what
+// the screen editor takes per BASIC line.
+var (
+	screenLine  = basic.V2.ScreenLine()
+	defaultLoad = int(basic.V2.LoadAddress())
 )
 
 // measure returns the bytes a line's text takes tokenized and the

@@ -428,7 +428,11 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	if p.Machine == "" {
 		p.Machine = machine.Default().ID
 	}
-	if _, ok := machine.Get(p.Machine); !ok {
+	if m, ok := machine.Get(p.Machine); ok && !m.Runs {
+		// The Plus/4 and the C128 are syntax for porting (BASIC 3.5, 7.0
+		// through a dialect); nothing is built or run for them.
+		add("machine", "prj_machine_syntax", fmt.Sprintf("%q", p.Machine), "machine %q is syntax only: projects build for %s; select its BASIC with a dialect", p.Machine, strings.Join(machine.IDs(), ", "))
+	} else if !ok {
 		add("machine", "prj_machine", fmt.Sprintf("%q (%s)", p.Machine, strings.Join(machine.IDs(), ", ")), "unknown machine %q (known: %s)", p.Machine, strings.Join(machine.IDs(), ", "))
 	}
 	if p.DefaultProfile == "" {

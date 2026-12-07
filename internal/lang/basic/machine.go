@@ -1,5 +1,7 @@
 package basic
 
+import "pagezero/internal/machine"
+
 // BASIC 3.5 (C16, C116, Plus/4) and BASIC 7.0 (C128) as dialects. The spec
 // takes them as syntax for moving code between the machines: the programs
 // are tokenized, listed, coloured and checked here, but a C64 does not run
@@ -171,46 +173,31 @@ var (
 	table7  = newMachineTable(singleWords(tail7), []extGroup{{0xce, ext7CE}, {0xfe, ext7FE}})
 )
 
-// A Machine says what is particular to a machine that has its own BASIC.
-type Machine struct {
-	// ID is the machine as the project settings name it ("plus4", "c128").
-	ID string
-	// LoadAddress is where BASIC text starts: $1001 on the Plus/4 and $1C01
-	// on the C128 (bank 0, with no graphics area reserved).
-	LoadAddress uint16
-	// MemoryEnd is the first address above the text area.
-	MemoryEnd uint16
-	// ScreenLineChars is the longest line the screen editor takes, as LIST
-	// shows it (the number, a space and the text).
-	ScreenLineChars int
-	// ViceExe is the VICE emulator of the machine and ViceModel its -model
-	// value. They are for tests and for tools that find a machine's emulator;
-	// the spec does not run these programs.
-	ViceExe, ViceModel string
-}
-
-// The machines.
-var (
-	machinePlus4 = &Machine{ID: "plus4", LoadAddress: 0x1001, MemoryEnd: 0xfd00, ScreenLineChars: 88, ViceExe: "xplus4", ViceModel: "plus4"}
-	machineC128  = &Machine{ID: "c128", LoadAddress: 0x1c01, MemoryEnd: 0xff00, ScreenLineChars: 160, ViceExe: "x128", ViceModel: "c128"}
-)
-
-// DetectDialect guesses the dialect of a BASIC .prg from its load address:
-// $1001 is BASIC 3.5, $1C01 and $4001 (a program saved after GRAPHIC took
-// the bitmap area) are BASIC 7.0. Any other address, $0801 included, gives
-// nil: BASIC V2, for which the caller's own choice (Simons' BASIC, TSB)
-// stands. A short file gives nil.
+// DetectDialect guesses the dialect of a BASIC .prg from its load address,
+// through the machine profiles (machine.ForBasicStart): $1001 is BASIC 3.5,
+// $1C01 and $4001 (a program saved after GRAPHIC took the bitmap area) are
+// BASIC 7.0. Any other address, $0801 included, gives nil: BASIC V2, for
+// which the caller's own choice (Simons' BASIC, TSB) stands. A short file
+// gives nil.
 func DetectDialect(prg []byte) *Dialect {
 	if len(prg) < 2 {
 		return nil
 	}
-	switch uint16(prg[0]) | uint16(prg[1])<<8 {
-	case 0x1001:
-		return BASIC35
-	case 0x1c01, 0x4001:
-		return BASIC7
+	if p, ok := machine.ForBasicStart(uint16(prg[0]) | uint16(prg[1])<<8); ok {
+		if d, ok := DialectByID(p.BasicDialect); ok && d.IsMachine() {
+			return d
+		}
 	}
 	return nil
+}
+
+// DialectFor returns the BASIC of a machine profile: BASIC V2 for the C64,
+// BASIC 3.5 for the Plus/4 and BASIC 7.0 for the C128.
+func DialectFor(p machine.Profile) *Dialect {
+	if d, ok := DialectByID(p.BasicDialect); ok {
+		return d
+	}
+	return V2
 }
 
 // DetokenizeAuto lists a BASIC .prg in the dialect its load address says

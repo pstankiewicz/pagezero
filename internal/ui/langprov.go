@@ -43,6 +43,7 @@ func (s *state) langProvider(od *openDoc) langedit.Provider {
 		Extra:     func() []langedit.Item { return s.projectItems(od) },
 		Lang:      func() string { return s.tr.Language().String() },
 		Tr:        func(id string, data map[string]any) string { return s.tr.TF(id, data) },
+		Machine:   s.machineProfile,
 	}
 	od.lp = langedit.For(id, env)
 	return od.lp

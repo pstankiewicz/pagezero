@@ -8,6 +8,7 @@ import (
 
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/m6502"
+	"pagezero/internal/machine"
 )
 
 // MaxPRG is the largest program the disassembler reads: the C64's memory.
@@ -129,7 +130,7 @@ func Disassemble(prg []byte, marks *Marks) (*Listing, error) {
 	n := len(l.Mem)
 	data := make([]bool, n)
 	auto := make([]bool, n)
-	if l.Load == 0x0801 {
+	if l.Load == int(machine.Default().BasicStart) { // a BASIC stub (SYS) in front of the code
 		for i := range basicEnd(l.Mem) {
 			data[i], auto[i] = true, true
 		}

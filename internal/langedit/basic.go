@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/helpref"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/sbasic"
+	"pagezero/internal/machine"
 )
 
 // BASIC tokens whose number argument is a memory address.
@@ -161,7 +162,7 @@ func (p *basicProv) Hover(t Text, off int) (Hover, bool) {
 		if !ok || !memoryKeyword(kw) {
 			return Hover{}, false
 		}
-		h.Markdown = p.addressMarkdown(word, word, kw)
+		h.Markdown = p.addressMarkdown(p.machineOf(d), word, word, kw)
 	case basic.PieceLineNo:
 		if !l.HasNumber || !p.analyse(t) {
 			h.Markdown = p.env.TF("lang_hover_line", map[string]any{"N": l.Number})
@@ -271,14 +272,25 @@ func (p *basicProv) targetMarkdown(t Text, number int) string {
 	return p.env.TF("lang_hover_line_target", map[string]any{"N": number, "Src": src + 1, "Text": lineText(t, src)})
 }
 
-// addressMarkdown is the hover of a number that is a memory address: word is
-// as written, value the text to work out ("$d020", "%101", "53280").
-func (p *basicProv) addressMarkdown(word, value string, kw int) string {
+// machineOf is the machine whose memory a program in dialect d addresses:
+// the Plus/4 or the C128 for BASIC 3.5 and 7.0 (syntax profiles, with no
+// memory map), else the project's machine.
+func (p *basicProv) machineOf(d *basic.Dialect) machine.Profile {
+	if d.IsMachine() {
+		return d.Machine()
+	}
+	return p.env.machine()
+}
+
+// addressMarkdown is the hover of a number that is a memory address in the
+// memory of m: word is as written, value the text to work out ("$d020",
+// "%101", "53280").
+func (p *basicProv) addressMarkdown(m machine.Profile, word, value string, kw int) string {
 	v, ok := basicNumber(value)
 	if !ok {
 		return word
 	}
-	md := numberMarkdown(p.env, word, v)
+	md := numberMarkdown(p.env, m, word, v)
 	if kw == tokSys && p.env.Labels != nil {
 		if names := p.env.Labels(v); len(names) > 0 {
 			md += "\n\n" + p.env.TF("lang_hover_asm_labels", map[string]any{"Names": strings.Join(names, ", ")})
@@ -374,7 +386,7 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 		for _, kw := range basic.Keywords {
 			if kw.Text == toks[prev].Text && memoryKeyword(int(kw.Token)) {
 				word := src[tk.Col:tk.End]
-				h.Markdown = p.addressMarkdown(word, tk.Text, int(kw.Token))
+				h.Markdown = p.addressMarkdown(p.env.machine(), word, tk.Text, int(kw.Token))
 				return h, true
 			}
 		}

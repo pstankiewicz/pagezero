@@ -327,30 +327,27 @@ func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int, at bo
 	}
 }
 
-// ioBlocks are the I/O areas read for the I/O panel.
-var ioBlocks = []struct {
-	chip func() *io.Chip
-	base uint16
-	n    int
-}{
-	{func() *io.Chip { return io.VIC }, 0xD000, 0x2F},
-	{func() *io.Chip { return io.SID }, 0xD400, 0x1D},
-	{func() *io.Chip { return io.CIA1 }, 0xDC00, 0x10},
-	{func() *io.Chip { return io.CIA2 }, 0xDD00, 0x10},
-}
-
+// fetchIO reads the I/O chips of the machine's profile for the I/O panel:
+// the processor port from the CPU registers, every other chip's registers
+// (one block, mirrors left out) from the I/O bank.
 func (d *Debug) fetchIO(ctx context.Context, snap *Snapshot) {
-	port := []byte{snap.Regs.Port0, snap.Regs.Port1}
-	snap.IO = append(snap.IO, IOChip{Chip: io.Port, Data: port})
-	for _, b := range ioBlocks {
-		mv, err := d.sess.ReadMemory(ctx, debugger.BankIO, b.base, b.n)
+	for _, c := range d.mach.IO {
+		if isCPUPort(c) {
+			snap.IO = append(snap.IO, IOChip{Chip: c, Data: []byte{snap.Regs.Port0, snap.Regs.Port1}})
+			continue
+		}
+		mv, err := d.sess.ReadMemory(ctx, debugger.BankIO, c.Base, len(c.Regs))
 		if err != nil {
 			snap.fail(WantIO, err)
 			return
 		}
-		snap.IO = append(snap.IO, IOChip{Chip: b.chip(), Data: mv.Data})
+		snap.IO = append(snap.IO, IOChip{Chip: c, Data: mv.Data})
 	}
 }
+
+// isCPUPort reports whether c is the 6510's processor port ($00/$01), which
+// the monitor gives with the registers.
+func isCPUPort(c *io.Chip) bool { return c.Base == 0 && c.Last == 1 }
 
 func (d *Debug) fetchScreen(ctx context.Context, snap *Snapshot) {
 	vic, err := d.sess.ReadMemory(ctx, debugger.BankIO, 0xD000, 0x2F)

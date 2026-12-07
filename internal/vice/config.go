@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pagezero/internal/machine"
 )
 
 // Video is the video standard of the emulated machine.
@@ -123,13 +125,18 @@ const (
 	defaultStopTimeout  = 3 * time.Second
 )
 
-// DefaultExeName is the file name of the emulator on this OS. Use it when
-// scanning a folder the user chose, not to search PATH.
-func DefaultExeName() string {
+// DefaultExeName is the file name of the default machine's emulator on this
+// OS (x64sc, x64sc.exe). Use it when scanning a folder the user chose, not to
+// search PATH.
+func DefaultExeName() string { return ExeName(machine.Default().ViceBinary) }
+
+// ExeName is the file name of a VICE program (a profile's ViceBinary) on
+// this OS: with .exe on Windows.
+func ExeName(binary string) string {
 	if runtime.GOOS == "windows" {
-		return "x64sc.exe"
+		return binary + ".exe"
 	}
-	return "x64sc"
+	return binary
 }
 
 func (c *Config) validate() error {
@@ -248,10 +255,8 @@ func (c Config) args(port, textPort int, p Program) []string {
 	if c.SoundDevice != "" {
 		a = append(a, "-sounddev", c.SoundDevice)
 	}
-	model := "c64"
-	if c.Video == NTSC {
-		model = "ntsc"
-	}
+	// The default machine's model for the video standard (x64sc: c64, ntsc).
+	model := machine.Default().ViceModelFor(c.Video == NTSC)
 	if c.Model != "" {
 		model = c.Model
 	}

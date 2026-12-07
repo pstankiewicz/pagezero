@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"pagezero/internal/c64/memmap"
+	"pagezero/internal/machine"
 )
 
 // hex2 is v in at least two upper case hex digits.
@@ -24,8 +25,9 @@ func colourName(n int) string {
 }
 
 // numberMarkdown is the hover of a number: its value in hex, decimal and
-// binary, what the C64 keeps at that address, and the colour it names.
-func numberMarkdown(env Env, token string, v int) string {
+// binary, what the machine m keeps at that address (from its profile's
+// memory map; a syntax profile has none), and the colour it names.
+func numberMarkdown(env Env, m machine.Profile, token string, v int) string {
 	md := "**" + token + "** = $" + strings.ToUpper(strconv.FormatInt(int64(v), 16)) + " · " + strconv.Itoa(v)
 	if v >= 0 && v <= 0xFFFF {
 		width := 16
@@ -34,14 +36,14 @@ func numberMarkdown(env Env, token string, v int) string {
 		}
 		b := strconv.FormatInt(int64(v), 2)
 		md += " · %" + strings.Repeat("0", width-len(b)) + b
-		if name, desc := memmap.Describe(uint16(v)); name != "" || desc != "" {
+		if name, desc := m.DescribeAddr(uint16(v)); name != "" || desc != "" {
 			what := desc
 			if name != "" && desc != "" {
 				what = name + " · " + desc
 			} else if name != "" {
 				what = name
 			}
-			md += "\n\n" + env.TF("lang_hover_c64", map[string]any{"What": what})
+			md += "\n\n" + env.TF("lang_hover_c64", map[string]any{"Machine": m.ShortName, "What": what})
 		}
 	}
 	if v >= 0 && v <= 15 {
