@@ -439,8 +439,16 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 The owner decided to keep measuring the lifetime peak. On 2026-12-07 the
 owner raised the no-project budget from 60 MB to 70 MB: usability beats a
 tight number, and the two-Metal-drawable mode plus the system frameworks
-left no margin at 60 MB. Memory leaks are not allowed; the soak tests
-(`internal/ui/soak_test.go` and the VICE soak) guard that.
+left no margin at 60 MB. Memory leaks are not allowed; soak tests guard
+that: `internal/ui/soak_test.go` (50-file project, 1 MB file with splits,
+Vim and find/replace, Git panel, settings, help, tutorials) and the opt-in
+`internal/ide/soak_vice_test.go` (run and debug sessions with a real VICE).
+They use `internal/leakcheck` (live heap after GC with a per-cycle trend,
+goroutines, open files, child processes); `PAGEZERO_SOAK_CYCLES=n` runs
+them longer. The packages that start goroutines also fail when their tests
+leave one running (`leakcheck.VerifyTestMain`). First full bench with the
+70 MB budget (`f5-leaks`, machine not quiet): no project 58.34 MB, 50-file
+project 87.9-101.6 MB, cold start median 290.5 ms, all within budget.
 
 The project RAM scenario (`tools/bench/project.go`, `-project-runs`, default
 3, the highest counts): the bench writes a synthetic 50-file project into a
