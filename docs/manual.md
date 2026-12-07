@@ -969,6 +969,16 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   occurrences, Ctrl+Alt+Up/Down add a caret above or below, Esc goes back to
   one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
+- Long lines scroll sideways (there is no wrapping): swipe sideways on a
+  trackpad, or hold Shift and turn the wheel. The caret is always kept in
+  view, with a few columns of margin (typing, arrows, Home and End, search,
+  go to line, jump to an error). The line numbers and the other gutter
+  columns stay in place. Dragging a selection past the left or right edge
+  scrolls on as long as the pointer is held there. Every split view has its
+  own position, and a tab keeps it while you look at another tab. You can
+  scroll as far right as the widest line seen so far (the lines on screen and
+  the caret's line); scroll down to bring a wider line into range. The
+  position is not saved with the session.
 - Syntax colouring for BASIC V2 and dialects, structured BASIC, assembler and
   Prog8. C is coloured too, and its meaning comes from clangd.
 - **Hover** (rest the pointer on a word): for assembler, an opcode with its

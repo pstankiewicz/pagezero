@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The code editor scrolls sideways: trackpad swipe and Shift+wheel, and a
+  drag-selection past the left or right edge keeps scrolling. The caret is kept
+  in view with a margin, the gutter stays fixed, and every split view has its
+  own offset.
 - Graphics, disk image and hex tabs follow a rename or move of their file
   or parent folder in the explorer (they used to keep the old path).
 - The tab strip of an editor group scrolls when the tabs do not fit: mouse
