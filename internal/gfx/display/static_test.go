@@ -99,6 +99,45 @@ func synthSprites(t *testing.T) (*gfx.SpriteSet, []gfx.SpritePlacement) {
 	return set, pl
 }
 
+// synthOverlaySprites is 3 multicolour sprites with hires overlays (one of
+// them expanded) and 2 plain sprites: 8 hardware sprites.
+func synthOverlaySprites(t *testing.T) (*gfx.SpriteSet, []gfx.SpritePlacement) {
+	t.Helper()
+	r := rng(55)
+	set, err := gfx.NewSpriteSetFrom(r.bytes(8 * gfx.SpriteBlock))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.SetColours(6, 3, 12); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 2, 4} {
+		if err := set.Sprite(i).SetMulti(true); err != nil {
+			t.Fatal(err)
+		}
+		if err := set.Sprite(i).SetColour(uint8(2 + i)); err != nil {
+			t.Fatal(err)
+		}
+		if err := set.Sprite(i + 1).SetOverlay(true); err != nil {
+			t.Fatal(err)
+		}
+		if err := set.Sprite(i + 1).SetColour(uint8(9 + i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set.Sprite(2).SetExpand(true, true)
+	set.Sprite(6).SetExpand(false, true)
+	_ = set.Sprite(7).SetColour(13)
+	pl := []gfx.SpritePlacement{
+		{Sprite: 0, X: 60, Y: 80},
+		{Sprite: 2, X: 120, Y: 90},
+		{Sprite: 4, X: 200, Y: 100},
+		{Sprite: 6, X: 190, Y: 110}, // a plain sprite over the third pair
+		{Sprite: 7, X: 70, Y: 90},
+	}
+	return set, pl
+}
+
 // showStatic runs a static displayer and compares the screen.
 func showStatic(t *testing.T, cfg vice.Config, prg []byte, labels map[string]int, want []uint8) {
 	t.Helper()
@@ -143,6 +182,14 @@ func TestRealStatic(t *testing.T) {
 	}
 	t.Run("sprites", func(t *testing.T) {
 		set, pl := synthSprites(t)
+		prg, labels, err := spritesProgram(set, pl, 14, 6)
+		if err != nil {
+			t.Fatal(err)
+		}
+		showStatic(t, cfg, prg, labels, gfx.RenderSprites(set, pl, 6))
+	})
+	t.Run("sprites-overlay", func(t *testing.T) {
+		set, pl := synthOverlaySprites(t)
 		prg, labels, err := spritesProgram(set, pl, 14, 6)
 		if err != nil {
 			t.Fatal(err)

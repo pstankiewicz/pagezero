@@ -78,72 +78,114 @@ const (
 	HWSprites     = 8
 )
 
-// SpritePlacement puts sprite Sprite of a set at a VIC-II position. The
-// hardware sprite number is its index in the list of placements; sprite 0 is
-// in front. Multicolour, expansion and colour come from the set.
+// SpritePlacement puts sprite Sprite of a set at a VIC-II position. Its
+// multicolour mode, expansion and colour come from the set. A sprite that
+// is followed by a hires overlay sprite (see Sprite.IsOverlay) is shown
+// with it: the overlay takes a hardware sprite of its own at the same
+// position, in front of the base, as the VIC-II needs it. A placement of an
+// overlay sprite itself shows it as a plain sprite.
 type SpritePlacement struct {
 	Sprite int
 	X, Y   int
 }
 
-// CheckPlacements reports whether the placements can be shown.
-func (s *SpriteSet) CheckPlacements(pl []SpritePlacement) error {
-	if len(pl) > HWSprites {
-		return ErrRange
+// HWSprite is a hardware sprite: what the displayer writes to the VIC-II
+// registers of one of the 8 sprites. Sprite 0 is in front.
+type HWSprite struct {
+	Sprite           int
+	X, Y             int
+	Colour           uint8
+	Multi            bool
+	ExpandX, ExpandY bool
+}
+
+// hardware expands the placements to hardware sprites, overlays in front of
+// their base. The placements must be valid.
+func (s *SpriteSet) hardware(pl []SpritePlacement) []HWSprite {
+	var out []HWSprite
+	for _, p := range pl {
+		sp := s.Sprite(p.Sprite)
+		if sp == nil {
+			continue
+		}
+		if ov := s.Sprite(p.Sprite + 1); ov != nil && ov.IsOverlay() && !sp.IsOverlay() {
+			out = append(out, HWSprite{Sprite: p.Sprite + 1, X: p.X, Y: p.Y, Colour: ov.Colour(),
+				ExpandX: sp.ExpandX(), ExpandY: sp.ExpandY()})
+		}
+		out = append(out, HWSprite{Sprite: p.Sprite, X: p.X, Y: p.Y, Colour: sp.Colour(), Multi: sp.Multi(),
+			ExpandX: sp.ExpandX(), ExpandY: sp.ExpandY()})
+	}
+	return out
+}
+
+// HardwareSprites returns the hardware sprites that show the placements,
+// or ErrRange when a placement is not valid or they need more than 8.
+func (s *SpriteSet) HardwareSprites(pl []SpritePlacement) ([]HWSprite, error) {
+	if len(pl) > HWSprites*2 {
+		return nil, ErrRange
 	}
 	for _, p := range pl {
 		if p.Sprite < 0 || p.Sprite >= s.Len() || p.X < 0 || p.X > MaxSpriteX || p.Y < 0 || p.Y > MaxSpriteY {
-			return ErrRange
+			return nil, ErrRange
 		}
 	}
-	return nil
+	hw := s.hardware(pl)
+	if len(hw) > HWSprites {
+		return nil, ErrRange
+	}
+	return hw, nil
+}
+
+// CheckPlacements reports whether the placements can be shown.
+func (s *SpriteSet) CheckPlacements(pl []SpritePlacement) error {
+	_, err := s.HardwareSprites(pl)
+	return err
 }
 
 // RenderSprites is the picture of the sprites over a plain background: the
-// part of the 320x200 area they cover. Sprites do not collide with
-// anything, the first placement is in front (priority register 0).
+// part of the 320x200 area they cover, as the hardware shows it: overlays in
+// front of their base, the first hardware sprite in front of the others
+// (priority register 0).
 func RenderSprites(s *SpriteSet, pl []SpritePlacement, bg uint8) []uint8 {
 	out := make([]uint8, PicW*PicH)
 	for i := range out {
 		out[i] = bg & 15
 	}
 	_, mc1, mc2 := s.Colours()
-	for n := len(pl) - 1; n >= 0; n-- { // the last is drawn first
-		p := pl[n]
-		sp := s.Sprite(p.Sprite)
-		if sp == nil {
-			continue
-		}
+	hw := s.hardware(pl)
+	for n := len(hw) - 1; n >= 0; n-- { // the last is drawn first
+		h := hw[n]
+		sp := s.Sprite(h.Sprite)
 		sx, sy := 1, 1
-		if sp.ExpandX() {
+		if h.ExpandX {
 			sx = 2
 		}
-		if sp.ExpandY() {
+		if h.ExpandY {
 			sy = 2
 		}
 		for y := 0; y < SpriteH*sy; y++ {
-			py := p.Y - SpriteOriginY + y
+			py := h.Y - SpriteOriginY + y
 			if py < 0 || py >= PicH {
 				continue
 			}
 			for x := 0; x < SpriteW*sx; x++ {
-				px := p.X - SpriteOriginX + x
+				px := h.X - SpriteOriginX + x
 				if px < 0 || px >= PicW {
 					continue
 				}
 				bx, by := x/sx, y/sy
 				c := -1
-				if sp.Multi() {
+				if h.Multi {
 					switch sp.At(bx/2, by) {
 					case 1:
 						c = int(mc1)
 					case 2:
-						c = int(sp.Colour())
+						c = int(h.Colour)
 					case 3:
 						c = int(mc2)
 					}
 				} else if sp.At(bx, by) == 1 {
-					c = int(sp.Colour())
+					c = int(h.Colour)
 				}
 				if c >= 0 {
 					out[py*PicW+px] = uint8(c) & 15

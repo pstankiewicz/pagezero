@@ -239,7 +239,9 @@ func tileMapProgram(t *gfx.TileMap, cx, cy int) ([]byte, map[string]int, error) 
 // Sprites returns the displayer of up to 8 sprites as a .prg: the sprites
 // at the VIC-II positions of the placements (the first is in front), over
 // an empty screen of colour bg, with the multicolour, expansion and colours
-// of the set. Hires overlay sprites are shown as sprites of their own.
+// of the set. A sprite followed by a hires overlay sprite is shown with it:
+// the overlay takes a hardware sprite of its own in front of the base, so
+// the 8 hardware sprites must be enough for the bases and their overlays.
 func Sprites(set *gfx.SpriteSet, pl []gfx.SpritePlacement, border, bg uint8) ([]byte, error) {
 	p, _, err := spritesProgram(set, pl, border, bg)
 	return p, err
@@ -249,17 +251,18 @@ func spritesProgram(set *gfx.SpriteSet, pl []gfx.SpritePlacement, border, bg uin
 	if set == nil {
 		return nil, nil, errors.New("display: no sprites")
 	}
-	if err := set.CheckPlacements(pl); err != nil {
+	hw, err := set.HardwareSprites(pl)
+	if err != nil {
 		return nil, nil, fmt.Errorf("display: the sprite placements are not valid: %w", err)
 	}
 	mem := newMemory()
 	// Every sprite used gets a block, in order of first use.
 	block := map[int]int{}
 	var order []int
-	for _, p := range pl {
-		if _, ok := block[p.Sprite]; !ok {
-			block[p.Sprite] = len(order)
-			order = append(order, p.Sprite)
+	for _, h := range hw {
+		if _, ok := block[h.Sprite]; !ok {
+			block[h.Sprite] = len(order)
+			order = append(order, h.Sprite)
 		}
 	}
 	data := set.Bytes(gfx.PartData)
@@ -271,8 +274,8 @@ func spritesProgram(set *gfx.SpriteSet, pl []gfx.SpritePlacement, border, bg uin
 	// The screen: only the pointers at its end matter, because the
 	// characters are all empty.
 	ptr := make([]byte, 8)
-	for i, p := range pl {
-		ptr[i] = byte((staticSprites + block[p.Sprite]*gfx.SpriteBlock - staticBank) / gfx.SpriteBlock)
+	for i, h := range hw {
+		ptr[i] = byte((staticSprites + block[h.Sprite]*gfx.SpriteBlock - staticBank) / gfx.SpriteBlock)
 	}
 	if err := mem.put(staticScreen, make([]byte, 1000)); err != nil {
 		return nil, nil, err
@@ -286,9 +289,8 @@ func spritesProgram(set *gfx.SpriteSet, pl []gfx.SpritePlacement, border, bg uin
 	sp := staticParams{d011: 0x1b, d016: 0x08, d018: 0x02, border: border}
 	sp.bg[0] = bg
 	_, sp.mc1, sp.mc2 = set.Colours()
-	for _, p := range pl {
-		s := set.Sprite(p.Sprite)
-		sp.sprites = append(sp.sprites, spriteRegs{x: p.X, y: p.Y, colour: s.Colour(), multi: s.Multi(), exX: s.ExpandX(), exY: s.ExpandY()})
+	for _, h := range hw {
+		sp.sprites = append(sp.sprites, spriteRegs{x: h.X, y: h.Y, colour: h.Colour, multi: h.Multi, exX: h.ExpandX, exY: h.ExpandY})
 	}
 	return staticProgram(mem, sp)
 }

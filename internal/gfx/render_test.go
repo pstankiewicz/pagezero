@@ -91,6 +91,54 @@ func TestRenderSprites(t *testing.T) {
 	}
 }
 
+func TestRenderSpritesOverlay(t *testing.T) {
+	data := make([]byte, 3*SpriteBlock)
+	for i := range data {
+		data[i] = byte(i*37 + 11)
+	}
+	set, err := NewSpriteSetFrom(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = set.SetColours(6, 3, 12)
+	_ = set.Sprite(0).SetMulti(true)
+	_ = set.Sprite(0).SetColour(5)
+	if err := set.Sprite(1).SetOverlay(true); err != nil {
+		t.Fatal(err)
+	}
+	_ = set.Sprite(1).SetColour(10)
+	pl := []SpritePlacement{{0, SpriteOriginX + 40, SpriteOriginY + 30}}
+	hw, err := set.HardwareSprites(pl)
+	if err != nil || len(hw) != 2 || hw[0].Sprite != 1 || hw[1].Sprite != 0 {
+		t.Fatalf("hardware sprites %+v: %v", hw, err)
+	}
+	// The picture is what Sprite.Render merges.
+	want := set.Sprite(0).Render()
+	px := RenderSprites(set, pl, 6)
+	for y := 0; y < SpriteH; y++ {
+		for x := 0; x < SpriteW; x++ {
+			w := uint8(6)
+			if c := want[y*SpriteW+x]; c >= 0 {
+				w = uint8(c)
+			}
+			if got := px[(30+y)*PicW+40+x]; got != w {
+				t.Fatalf("(%d,%d): %d, want %d", x, y, got, w)
+			}
+		}
+	}
+	// The overlay needs a hardware sprite: 5 bases with overlays do not fit.
+	if err := set.CheckPlacements(make([]SpritePlacement, 5)); err == nil {
+		t.Error("5 bases with overlays accepted")
+	}
+	if err := set.CheckPlacements(make([]SpritePlacement, 4)); err != nil {
+		t.Error(err)
+	}
+	// An overlay placed itself is a plain sprite.
+	if hw, _ := set.HardwareSprites([]SpritePlacement{{1, 0, 0}}); len(hw) != 1 {
+		t.Errorf("%d hardware sprites for a lone overlay", len(hw))
+	}
+}
+
 func TestTileMapScreenAt(t *testing.T) {
 	tm, err := NewTileMap(TileHires, 2, 2, 30, 20)
 	if err != nil {
