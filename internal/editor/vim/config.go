@@ -1,0 +1,339 @@
+package vim
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// The configuration of the Vim mode: vim.toml next to settings.toml, and
+// optionally a .vimrc it names, of which only options, mappings and the
+// leader are read (no Vimscript runs).
+//
+//	leader = ","
+//	set = ["ignorecase", "smartcase", "shiftwidth=4", "relativenumber"]
+//	nnoremap = ["<Leader>b :build<CR>", "Y y$"]
+//	inoremap = ["jk <Esc>"]
+//	vimrc = "~/.vimrc"
+
+// Config is vim.toml.
+type Config struct {
+	Leader string   `toml:"leader"`
+	Set    []string `toml:"set"`
+	// The mappings, one "lhs rhs" per entry, by the command that makes them.
+	Map      []string `toml:"map"`
+	Noremap  []string `toml:"noremap"`
+	Nmap     []string `toml:"nmap"`
+	Nnoremap []string `toml:"nnoremap"`
+	Vmap     []string `toml:"vmap"`
+	Vnoremap []string `toml:"vnoremap"`
+	Xmap     []string `toml:"xmap"`
+	Xnoremap []string `toml:"xnoremap"`
+	Omap     []string `toml:"omap"`
+	Onoremap []string `toml:"onoremap"`
+	Imap     []string `toml:"imap"`
+	Inoremap []string `toml:"inoremap"`
+	Cmap     []string `toml:"cmap"`
+	Cnoremap []string `toml:"cnoremap"`
+	// Vimrc is a .vimrc to read options and mappings from ("~/" is the home
+	// directory). It is read before the rest of this file, which wins.
+	Vimrc string `toml:"vimrc"`
+}
+
+const (
+	configName = "vim.toml"
+	// MaxConfigSize bounds vim.toml and the .vimrc read.
+	MaxConfigSize = 1 << 20
+	// maxConfigLines bounds the lines of a .vimrc and the entries of vim.toml.
+	maxConfigLines = 20000
+	// maxConfigLine bounds one line.
+	maxConfigLine = 8192
+)
+
+// ConfigPath returns where vim.toml is: next to settings.toml.
+func ConfigPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("vim: no user config directory: %w", err)
+	}
+	return filepath.Join(dir, "pagezero", configName), nil
+}
+
+// readCapped reads a file of at most MaxConfigSize bytes.
+func readCapped(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxConfigSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxConfigSize {
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, MaxConfigSize)
+	}
+	return data, nil
+}
+
+// ParseConfig decodes vim.toml. Unknown keys are problems, not errors.
+func ParseConfig(data []byte) (Config, []string, error) {
+	var c Config
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&c)
+	if err != nil {
+		return Config{}, nil, fmt.Errorf("vim.toml: %w", err)
+	}
+	var problems []string
+	for _, k := range md.Undecoded() {
+		problems = append(problems, "unknown key "+clip(k.String(), 60))
+	}
+	return c, problems, nil
+}
+
+// LoadConfig reads vim.toml at path (none: the defaults) and applies it,
+// with the .vimrc it names, to sh. It returns the problems found; an error
+// means the file could not be read or parsed at all.
+func (sh *Shared) LoadConfig(path string) ([]string, error) {
+	data, err := readCapped(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("vim: %w", err)
+	}
+	c, problems, err := ParseConfig(data)
+	if err != nil {
+		return nil, err
+	}
+	if c.Vimrc != "" {
+		p := expandHome(c.Vimrc)
+		rc, err := readCapped(p)
+		if err != nil {
+			problems = append(problems, "vimrc: "+clip(err.Error(), 120))
+		} else {
+			problems = append(problems, sh.SourceVimrc(rc)...)
+		}
+	}
+	return append(problems, sh.ApplyConfig(c)...), nil
+}
+
+// expandHome turns a leading "~/" (or "~\") into the home directory.
+func expandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[min(len(p), 2):])
+		}
+	}
+	return p
+}
+
+// ApplyConfig applies the settings of vim.toml (not the .vimrc it names).
+func (sh *Shared) ApplyConfig(c Config) []string {
+	var problems []string
+	add := func(what, item string, id MsgID, arg string) {
+		if len(problems) < maxConfigLines {
+			problems = append(problems, what+" "+clip(item, 80)+": "+msgName(id)+" "+clip(arg, 40))
+		}
+	}
+	if c.Leader != "" {
+		if len(c.Leader) > 16 {
+			add("leader", c.Leader, MsgInvalidArgument, "")
+		} else {
+			sh.Opt.Leader = c.Leader
+		}
+	}
+	n := 0
+	for _, s := range c.Set {
+		if n++; n > maxConfigLines {
+			break
+		}
+		for _, a := range setArgs(clip(s, maxConfigLine)) {
+			if _, err := sh.Opt.set(a); err != nil {
+				add("set", s, err.id, err.arg)
+			}
+		}
+	}
+	for _, mc := range []struct {
+		name string
+		list []string
+	}{
+		{"map", c.Map}, {"noremap", c.Noremap}, {"nmap", c.Nmap}, {"nnoremap", c.Nnoremap},
+		{"vmap", c.Vmap}, {"vnoremap", c.Vnoremap}, {"xmap", c.Xmap}, {"xnoremap", c.Xnoremap},
+		{"omap", c.Omap}, {"onoremap", c.Onoremap}, {"imap", c.Imap}, {"inoremap", c.Inoremap},
+		{"cmap", c.Cmap}, {"cnoremap", c.Cnoremap},
+	} {
+		for _, s := range mc.list {
+			if n++; n > maxConfigLines {
+				break
+			}
+			s = strings.TrimSpace(clip(s, maxConfigLine))
+			if lhs, rhs := splitMapArg(s); lhs == "" || rhs == "" {
+				add(mc.name, s, MsgArgRequired, "")
+				continue
+			}
+			if _, _, err := sh.mapCmd(mc.name, false, s); err != nil {
+				add(mc.name, s, err.id, err.arg)
+			}
+		}
+	}
+	return problems
+}
+
+// SourceVimrc reads the options, mappings and leader of a .vimrc. Every
+// other command (Vimscript, autocommands, plugins ...) is skipped, with the
+// blocks of if, function, for, while, try and augroup. Options Vim has and
+// PageZero does not are ignored. It is linear in the text.
+func (sh *Shared) SourceVimrc(data []byte) []string {
+	if len(data) > MaxConfigSize {
+		data = data[:MaxConfigSize]
+	}
+	var problems []string
+	depth := 0
+	var lines []string
+	for i, raw := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		if i >= maxConfigLines {
+			problems = append(problems, "vimrc: too many lines")
+			break
+		}
+		l := strings.TrimSpace(raw)
+		// A line starting with a backslash continues the one before.
+		if strings.HasPrefix(l, `\`) && len(lines) > 0 {
+			if len(lines[len(lines)-1])+len(l) <= maxConfigLine {
+				lines[len(lines)-1] += l[1:]
+			}
+			continue
+		}
+		lines = append(lines, clip(l, maxConfigLine))
+	}
+	for n, l := range lines {
+		if l == "" || l[0] == '"' {
+			continue
+		}
+		name := l
+		if i := strings.IndexAny(l, " \t!|"); i >= 0 {
+			name = l[:i]
+		}
+		name = strings.TrimLeft(name, ":")
+		switch name {
+		case "if", "fu", "fun", "func", "function", "for", "wh", "while", "try":
+			depth++
+			continue
+		case "en", "endif", "endf", "endfu", "endfun", "endfunc", "endfunction", "endfo", "endfor",
+			"endw", "endwhile", "endt", "endtry":
+			depth = max(depth-1, 0)
+			continue
+		case "aug", "augroup":
+			if strings.EqualFold(strings.TrimSpace(l[len(name):]), "END") {
+				depth = max(depth-1, 0)
+			} else {
+				depth++
+			}
+			continue
+		}
+		if depth > 0 {
+			continue
+		}
+		for _, p := range sh.sourceLine(l) {
+			problems = append(problems, fmt.Sprintf("vimrc line %d: %s", n+1, p))
+		}
+	}
+	return problems
+}
+
+// sourceLine runs the commands of one .vimrc line that PageZero reads.
+func (sh *Shared) sourceLine(l string) []string {
+	var problems []string
+	for l != "" {
+		l = strings.TrimLeft(l, " \t:")
+		if l == "" || l[0] == '"' {
+			break
+		}
+		i := 0
+		for i < len(l) && (l[i] >= 'a' && l[i] <= 'z' || l[i] >= 'A' && l[i] <= 'Z') {
+			i++
+		}
+		typed := l[:i]
+		rest := l[i:]
+		bang := false
+		if strings.HasPrefix(rest, "!") {
+			bang, rest = true, rest[1:]
+		}
+		arg, next := splitBar(rest)
+		l = next
+		name, ok := lookupEx(typed)
+		if !ok {
+			continue
+		}
+		switch {
+		case name == "set" || name == "setlocal" || name == "setglobal":
+			for _, a := range setArgs(arg) {
+				if _, err := sh.Opt.set(a); err != nil && err.id != MsgUnknownOption {
+					problems = append(problems, "set "+clip(a, 40)+": "+msgName(err.id))
+				}
+			}
+		case name == "let":
+			k, v, found := strings.Cut(arg, "=")
+			k = strings.TrimSpace(k)
+			if !found || k != "mapleader" && k != "g:mapleader" {
+				continue
+			}
+			if s, ok := vimString(strings.TrimSpace(v)); ok && s != "" && len(s) <= 16 {
+				sh.Opt.Leader = s
+			} else {
+				problems = append(problems, "let "+clip(k, 20)+": "+msgName(MsgInvalidArgument))
+			}
+		default:
+			if _, ok := mapCmds[name]; !ok {
+				continue
+			}
+			arg = strings.TrimSpace(arg)
+			if lhs, rhs := splitMapArg(arg); lhs == "" || rhs == "" {
+				continue // a listing
+			}
+			if _, _, err := sh.mapCmd(name, bang, arg); err != nil && err.id != MsgNotSupported {
+				problems = append(problems, typed+" "+clip(arg, 40)+": "+msgName(err.id))
+			}
+		}
+	}
+	return problems
+}
+
+// splitBar splits a command line at the first "|" that is not escaped.
+func splitBar(s string) (arg, rest string) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\\', 0x16:
+			i++
+		case '|':
+			return s[:i], s[i+1:]
+		}
+	}
+	return s, ""
+}
+
+// msgName is the Vim error a message stands for, for configuration
+// problems (which name the file and line, in English like the file).
+func msgName(id MsgID) string {
+	switch id {
+	case MsgUnknownOption:
+		return "unknown option"
+	case MsgInvalidArgument:
+		return "invalid argument"
+	case MsgTrailing:
+		return "trailing characters"
+	case MsgArgRequired:
+		return "argument required"
+	case MsgNoMapping:
+		return "no such mapping"
+	case MsgNotSupported:
+		return "not supported"
+	}
+	return "error"
+}
