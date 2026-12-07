@@ -431,6 +431,7 @@ named in the table; set its path in `[tools]` or put it on your `PATH`.
 | BASIC V2 | `.bas` (petcat-style text) | own tokenizer, byte for byte the same as `petcat` | yes |
 | Structured BASIC | `.sbas` | own compiler to numbered BASIC V2 | yes |
 | Simons' BASIC, TSB, TSBneo | `.sbs`, `.tsb`, or `#dialect` | own tokenizer | yes (needs your extension image to run) |
+| BASIC 3.5, BASIC 7.0 | `#dialect basic35`, `#dialect basic7` | own tokenizer, for porting (not run on a C64) | yes |
 | 6502 assembly | `.asm`, `.s`, `.a`, `.tas`, `.inc`, `.a65`, `.65s` | zpasm; or ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm |
 | C | `.c`, `.h` | cc65, oscar64, llvm-mos | no |
 | Prog8 | `.p8` | prog8c (Java), which runs 64tass | no |
@@ -515,6 +516,18 @@ line, then the target's `dialect` key, then the file extension (`.sbs` is
 Simons' BASIC, `.tsb` is TSB), then BASIC V2. Structured BASIC (`.sbas`)
 accepts the same `#dialect` line. Hover, completion and lint know the
 dialect's words, with help in English and Polish.
+
+`#dialect basic35` (also `3.5`, `c16`, `plus4`) and `#dialect basic7` (also
+`7.0`, `c128`) are for moving code to or from the C16/Plus/4 and the C128.
+They do not extend BASIC V2: they are the BASIC of those machines, with its
+own token table (BASIC 7.0 also has the two byte tokens `$CE n` and `$FE n`)
+and its own abbreviations (in 7.0 `pO` is POT and POKE is `poK`; `?` is PRINT).
+The build writes the program with the load address of its machine ($1001 for
+3.5, $1C01 for 7.0) and says so, but Run does not start it: a C64 does not
+know these words, and PageZero has no run or debug path for the other
+machines. Hover, completion, colours, F1 pages (token and abbreviation
+included) and the assistant (line numbers, jump targets, values) work as for
+the other dialects.
 
 Running such a program needs the extension itself, which PageZero does not
 include. Put your own image in the settings (absolute paths):
@@ -717,7 +730,7 @@ Other keys of a target:
 | `optimize` | C | `default`, `none`, `size`, `speed` |
 | `include_dirs` | C | project folders searched for headers |
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
-| `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo` |
+| `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | section 16.1 |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | section 16.2 |

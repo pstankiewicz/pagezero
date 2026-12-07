@@ -43,6 +43,15 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 
 ### Added
 
+**BASIC 3.5 and 7.0 as dialects**
+
+- `#dialect basic35` (C16/Plus/4) and `#dialect basic7` (C128): own token
+  tables with the two byte `$CE` and `$FE` tokens of 7.0, abbreviations in ROM
+  order (in 7.0 `pO` is POT), tokenizer and detokenizer, the load addresses
+  `$1001` and `$1C01`, colours, hover, completion and F1 pages in English and
+  Polish. Checked against xplus4 and x128 and against petcat. They are syntax
+  for porting: a build writes the program, Run says a C64 does not run it.
+
 **BASIC assistant**
 
 - Checks BASIC, the dialects and structured BASIC while typing: name

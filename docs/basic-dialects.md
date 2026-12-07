@@ -172,3 +172,54 @@ real Simons' BASIC or TSB images (see Tests).
 `TestRealVICEDialectImages` needs `PAGEZERO_VICE_TESTS=1` and your own images
 in `PAGEZERO_SIMONS_IMAGE` and `PAGEZERO_TSB_IMAGE`; it is skipped without
 them. It checks that `HIRES 0,1` switches the VIC-II to bitmap mode.
+
+## BASIC 3.5 and BASIC 7.0
+
+`#dialect basic35` (aliases `3.5`, `basic3.5`, `c16`, `plus4`) and
+`#dialect basic7` (`7`, `7.0`, `basic7.0`, `c128`) select the BASIC of the
+C16/C116/Plus/4 and of the C128. The spec takes them as syntax for porting
+code: PageZero tokenizes, lists, colours and checks them, a build writes the
+`.prg` with the load address of the machine, and Run says that a C64 does
+not run it (`KindNotC64`). There is no xplus4 or x128 run path (the machine
+profiles of the spec's later phase would add it).
+
+Package `internal/lang/basic` (`machine.go`, tables in `machine_tables.go`).
+A machine dialect is not V2 plus a prefix: it has its own table, whose first
+76 entries are BASIC V2's.
+
+| ID | Tokens | Load address | Longest screen line |
+| --- | --- | --- | --- |
+| `basic35` | one byte, `$80`-`$FD` (`$CC` RGR ... `$FD` WHILE) | `$1001` | 88 |
+| `basic7` | one byte `$80`-`$FD` (`$CE` is a prefix), `$CE n` (POT, BUMP, PEN, RSPPOS, RSPRITE, RSPCOLOR, XOR, RWINDOW, POINTER), `$FE n` (BANK ... SLOW) | `$1C01` | 160 |
+
+Line links are absolute addresses from the load address, as on the C64
+(`LineInfo.Address`). The text area ends at `$FD00` (3.5) and `$FF00` (7.0).
+BASIC 7.0 with the graphics area allocated starts at `$4001`; give
+`Options.LoadAddress` for that.
+
+Checked against VICE 3.10 (`PAGEZERO_VICE_TESTS=1 go test
+./internal/lang/basic -run RealVICEMachine`, xplus4 and x128, keys put into
+the keyboard queue, the program read back from memory): every word and
+every abbreviation (761 inputs) gives the bytes of the tokenizer, and a typed program has the
+same load address and links. What the ROM does, and the tokenizer copies:
+
+- The first word in table order that fits wins, whole or abbreviated.
+- In BASIC 7.0 the `$CE` and `$FE` tables are searched before the main table.
+  So DOPEN is `$FE $0D` (not DO PEN), `pO` is POT (POKE is `poK`), `sT` is
+  STASH (STOP is `stO`), `rE` is RECORD, `cO` is CONCAT. In BASIC 3.5 `sT` is
+  STOP and DOPEN is DO followed by PEN.
+- `?` is PRINT; REM and DATA text is not tokenized.
+
+`petcat -w3`, `-w70`, `-3` and `-70` agree with the tokenizer and the
+detokenizer on every whole word (tests `TestMachineWordsMatchPetcat` and
+`TestMachineListMatchesPetcat`). Where petcat differs from the ROM, as for BASIC V2: abbreviations (petcat takes the last
+word of its table). A number behind `$CE` or `$FE` that has no word is listed
+as `($fe99)`, an unused one as nothing, as petcat does; a prefix at the end of
+a line is listed as `($ce)` (petcat reads on into the next line).
+
+Help: F1 pages of every word in `internal/helpref/data/cbm.txt` (English and
+Polish, our own words), shown with the token (`$FE $0D`) and the abbreviation of
+that BASIC; hover and completion take the first paragraph. Not done: flow
+checks of the assistant (loops, GOSUB) for these dialects as for the others;
+structured BASIC treats the words as BASIC V2 does not know them; no warning
+for a word of 3.5 or 7.0 in a V2 program.

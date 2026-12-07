@@ -130,7 +130,7 @@ Każdy język ma ten sam poziom wsparcia: kolorowanie, diagnostyka, build jednym
 | BASIC V2 | `.bas` (tekst petcat) | własny tokenizer (jak `petcat -w2` poza miejscami, w których ROM C64 działa inaczej: skrót bierze pierwsze słowo tablicy ROM, więc `pO` to POKE, a `?` to PRINT; sprawdzone w VICE), detokenizer, renumber | tak | linie BASIC, zmienne, błędy (`?SYNTAX ERROR`) |
 | Strukturalny BASIC | `.sbas` | własny kompilator → numerowany BASIC V2 | tak | linia źródła ↔ linia BASIC, długie nazwy ↔ 2-literowe |
 | Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` lub dyrektywa `#dialect` | własny tokenizer z tabelą tokenów dialektu ($64 xx dla Simons') | tak | jak BASIC V2 + słowa dialektu w helpie |
-| BASIC 3.5 / 7.0 (słowa) | dyrektywa `#dialect` | tylko jako składnia do przenoszenia kodu C16/C128 | tak | nie (cel: C64) |
+| BASIC 3.5 / 7.0 (słowa) | dyrektywa `#dialect` (`basic35`, `basic7`) | tylko jako składnia do przenoszenia kodu C16/C128: własny tokenizer z tabelą maszyny (3.5: $80-$FD; 7.0 także dwubajtowe $CE i $FE), adres ładowania $1001 / $1C01; program nie jest uruchamiany na C64 | tak | nie (cel: C64) |
 | Asembler 6502 | `.asm`, `.s`, `.a`, `.tas` | wbudowany **zpasm** (składnia ACME i 64tass), zewnętrzne: ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm | linie, etykiety, makra rozwinięte w podglądzie |
 | C | `.c`, `.h` | cc65 (C89+), llvm-mos (C99/C23, C++), oscar64 (C99, mocne optymalizacje pod C64) | nie | linie, globalne; lokalne tam, gdzie kompilator daje DWARF/dbg |
 | Prog8 | `.p8` | prog8c (Java) → 64tass | nie | linie Prog8 przez listing 64tass |

@@ -130,7 +130,7 @@ Every language has the same level of support: highlighting, diagnostics, one-key
 | BASIC V2 | `.bas` (petcat text) | own tokenizer (identical to `petcat -w2` except where the C64 ROM differs: an abbreviation takes the first keyword of the ROM table, so `pO` is POKE, and `?` is PRINT; confirmed against VICE), detokenizer, renumber | yes | BASIC lines, variables, errors (`?SYNTAX ERROR`) |
 | Structured BASIC | `.sbas` | own compiler → numbered BASIC V2 | yes | source line ↔ BASIC line, long names ↔ 2-letter names |
 | Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` or the `#dialect` directive | own tokenizer with the dialect's token table ($64 xx for Simons') | yes | like BASIC V2 + dialect words in help |
-| BASIC 3.5 / 7.0 (words) | `#dialect` directive | only as syntax for porting C16/C128 code | yes | no (target: C64) |
+| BASIC 3.5 / 7.0 (words) | `#dialect` directive (`basic35`, `basic7`) | only as syntax for porting C16/C128 code: own tokenizer with the machine's table (3.5: $80-$FD; 7.0 also the two byte $CE and $FE), load address $1001 / $1C01; the program is not run on a C64 | yes | no (target: C64) |
 | 6502 assembler | `.asm`, `.s`, `.a`, `.tas` | built-in **zpasm** (ACME and 64tass syntax), external: ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm | lines, labels, macros expanded in the preview |
 | C | `.c`, `.h` | cc65 (C89+), llvm-mos (C99/C23, C++), oscar64 (C99, strong C64-specific optimizations) | no | lines, globals; locals where the compiler provides DWARF/dbg |
 | Prog8 | `.p8` | prog8c (Java) → 64tass | no | Prog8 lines via the 64tass listing |
