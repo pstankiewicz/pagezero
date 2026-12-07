@@ -64,6 +64,17 @@ func TestGraphicsScreenshots(t *testing.T) {
 	h.frame()
 	h.shot(t, dir, "gfx-tiles.png")
 
+	// The map tools: a selection with the rectangle tool, a copied area.
+	ed.SetMapTool(gfxed.MapSelect)
+	ed.SelectMapCells(image.Rect(2, 2, 8, 6))
+	ed.CopyMap()
+	ed.SetTileTag(3)
+	ed.SetTileName("brick")
+	ed.SetMapZoom(3)
+	h.frame()
+	h.frame()
+	h.shot(t, dir, "gfx-tiles-tools.png")
+
 	// IFLI picture with coloured bands, the blend view.
 	h.s.disp.Do(ide.CmdGfxNewFLI)
 	answer(t, h, "ifli")
@@ -84,6 +95,35 @@ func TestGraphicsScreenshots(t *testing.T) {
 	h.frame()
 	h.frame()
 	h.shot(t, dir, "gfx-ifli.png")
+
+	// The same picture converted to FLI: a new tab with the marked cells.
+	h.s.disp.Do(ide.CmdGfxConvertFLI)
+	answer(t, h, "nufli")
+	h.s.closeAsk()
+	h.frame()
+	h.frame()
+	h.shot(t, dir, "gfx-convert.png")
+
+	// The import dialog with its ten targets, converting to IFLI.
+	pic := filepath.Join(root, "stripes.png")
+	writeStripes(t, pic)
+	h.s.startImport()
+	d := h.s.gfx.imp
+	d.target = 8
+	h.s.loadImage(pic)
+	h.waitFor("picture", func() bool {
+		h.s.pollImport(d)
+		return d.img != nil
+	})
+	h.s.runImport()
+	h.waitFor("conversion", func() bool {
+		h.s.pollImport(d)
+		return d.res != nil && !d.busy
+	})
+	h.frame()
+	h.frame()
+	h.shot(t, dir, "gfx-import.png")
+	h.s.cancelImport()
 
 	// NUFLI.
 	h.s.disp.Do(ide.CmdGfxNewFLI)
