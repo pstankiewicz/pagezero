@@ -337,8 +337,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     formats.
   - Not done: writing to partitions, REL files, turbo tape formats, trimming
     the padding of sequential files read from a tape (the tape does not say
-    where the data ends). Graphics tabs still cannot be shown in two groups
-    (only the disk and code tabs can).
+    where the data ends). Since f5-gfx-ui, graphics tabs can be shown in
+    two groups as well (manual section 14.6).
   - Screenshots: `PZ_SHOTS=<dir> go test ./internal/ui -run
     TestDiskScreenshots` (synthetic image).
 - **F5 Vim mode** (branch `f5-vim`, from `f5-editor`): done. Engine in
