@@ -271,7 +271,7 @@ func TestRealSamples(t *testing.T) {
 			continue
 		}
 		name := e.Name()
-		if strings.EqualFold(filepath.Ext(name), ".nuf") {
+		if e := strings.ToLower(filepath.Ext(name)); e == ".nuf" || e == ".nup" {
 			t.Run(name, func(t *testing.T) {
 				n, err := gfxfile.ReadNUFLI(b)
 				if err != nil {

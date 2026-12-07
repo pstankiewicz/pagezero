@@ -34,7 +34,7 @@ func TestFLISamples(t *testing.T) {
 			return err
 		}
 		name := filepath.Base(path)
-		if strings.EqualFold(filepath.Ext(name), ".nuf") {
+		if e := strings.ToLower(filepath.Ext(name)); e == ".nuf" || e == ".nup" {
 			m, err := ReadNUFLI(b)
 			if err != nil {
 				t.Errorf("%s: %v", name, err)

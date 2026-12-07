@@ -21,6 +21,9 @@ type NUFLI struct {
 	cols  [200][10]uint8 // sprite colours of each line
 	users map[int][]int32
 	fixed map[int]bool // bytes that hold colours and pointers: never edited
+
+	// Origin is opaque data a file reader keeps for its writer.
+	Origin any
 }
 
 // NUFLIImageLen is the size of the NUFLI memory image, NUFLILoad onwards.

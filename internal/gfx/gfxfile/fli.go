@@ -67,7 +67,7 @@ type fliLayout struct {
 var fliLayouts = [numFLIFormats]fliLayout{
 	FLIDesigner:      {"FLI Designer", []string{".fli"}, gfx.FLIMulti, []int{17409}, 0x3C00, [2]int{0x402}, [2]int{0x2402}, 2, false, "", 0},
 	FLIDesignerShort: {"FLI Designer", []string{".fd2"}, gfx.FLIMulti, []int{17218}, 0x3C00, [2]int{0x402}, [2]int{0x2402}, 2, false, "", 0},
-	FLIGraph:         {"FLI Graph", []string{".bml", ".fli"}, gfx.FLIMulti, []int{17474}, 0x3B00, [2]int{0x502}, [2]int{0x2502}, 0x102, true, "", 0},
+	FLIGraph:         {"FLI Graph", []string{".bml", ".fli"}, gfx.FLIMulti, []int{17474, 17665, 17666}, 0x3B00, [2]int{0x502}, [2]int{0x2502}, 0x102, true, "", 0},
 	AFLIEditor:       {"AFLI-editor", []string{".afl"}, gfx.AFLI, []int{16385}, 0x4000, [2]int{2}, [2]int{0x2002}, -1, false, "", 0},
 	Gunpaint:         {"Gunpaint", []string{".gun", ".ifl"}, gfx.IFLI, []int{33603, 33602}, 0x4000, [2]int{2, 0x4402}, [2]int{0x2002, 0x6402}, 0x4002, true, "GUNPAINT (JZ)   ", 0x3EA},
 	Funpaint:         {"Funpaint", []string{".fun", ".fp2"}, gfx.IFLI, []int{funpaintLen}, 0x3FF0, [2]int{0x12, 0x43FA}, [2]int{0x2012, 0x63FA}, 0x4012, false, "FUNPAINT (MT) ", 2},
@@ -143,6 +143,9 @@ func DetectFLI(name string, b []byte) (FLIFormat, bool) {
 	if len(hit) == 1 {
 		return hit[0], true
 	}
+	if ext == ".bml" && len(b) >= 5 && len(b) < fliLayouts[FLIGraph].size[0] {
+		return FLIGraph, true // packed
+	}
 	return 0, false
 }
 
@@ -159,6 +162,11 @@ func ReadFLIFile(b []byte, format FLIFormat) (*gfx.FLI, error) {
 	if format == Funpaint {
 		var err error
 		if img, err = funpaintUnpack(b); err != nil {
+			return nil, err
+		}
+	} else if format == FLIGraph && len(b) < l.size[0] {
+		var err error
+		if img, err = fliGraphUnpack(b); err != nil {
 			return nil, err
 		}
 	} else if err := checkLen(l.name, b, l.size...); err != nil {
@@ -289,6 +297,60 @@ func funpaintUnpack(b []byte) ([]byte, error) {
 	}
 	if i != len(b) {
 		return nil, bad(name, "%d bytes after the packed picture", len(b)-i)
+	}
+	return out, nil
+}
+
+// uifUnpack undoes the RLE that FLI Graph and the NUFLI Editor pack with:
+// the stream is read backwards from the end of the file down to its third
+// byte, the escape byte followed by a count (0: 256) and a value repeats
+// the value, and the output is filled from out's end back to out[0]. It
+// reads no more than the file and writes no more than out.
+func uifUnpack(name string, b []byte, esc byte, out []byte) error {
+	in := len(b)
+	next := func() (byte, bool) {
+		if in <= 2 {
+			return 0, false
+		}
+		in--
+		return b[in], true
+	}
+	for o := len(out) - 1; o >= 0; {
+		v, ok := next()
+		if !ok {
+			return bad(name, "packed data ends early")
+		}
+		n := 1
+		if v == esc {
+			c, ok1 := next()
+			v, ok = next()
+			if !ok1 || !ok {
+				return bad(name, "packed data ends inside a run")
+			}
+			n = int(c)
+			if n == 0 {
+				n = 256
+			}
+		}
+		for ; n > 0 && o >= 0; n-- {
+			out[o] = v
+			o--
+		}
+	}
+	return nil
+}
+
+// fliGraphUnpack returns the unpacked image of a packed FLI Graph file
+// (the escape byte in the third byte), with the load address $3B00.
+func fliGraphUnpack(b []byte) ([]byte, error) {
+	const name = "FLI Graph"
+	if len(b) < 5 {
+		return nil, bad(name, "packed file of %d bytes", len(b))
+	}
+	out := make([]byte, fliLayouts[FLIGraph].size[0])
+	out[0], out[1] = 0x00, 0x3B
+	if err := uifUnpack(name, b, b[2], out[2:]); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
