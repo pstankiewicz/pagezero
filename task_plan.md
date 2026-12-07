@@ -22,7 +22,7 @@ branch comes before the release, and the owner reads it before publishing.
 | 9 | f5-build | exomizer and packers, `.prg` inspector, incremental build with a dependency graph | done |
 | 10 | f5-tools | table generator, raster bars, scroller/PETSCII converter, calculator, hex editor, `.prg` disassembler, 6502 performance lint | done (4df3274) |
 | 11 | f5-gfx | FLI/AFLI/IFLI/NUFLI, tiles and maps with CharPad `.ctm`, multiplexer preview, runnable `.prg` export, text screen `.c` export, `.ctm`/`.prg`/`.bin` editors, graphics tabs in a split | in progress |
-| 12 | f5-debug | memory heat map and memory as graphics, watch expressions, BASIC variable watchpoint, data marking in the disassembler, C locals | in progress |
+| 12 | f5-debug | memory heat map and memory as graphics, watch expressions, BASIC variable watchpoint, data marking in the disassembler, C locals | done (1594f78) |
 | 13 | f5-help | F1 help with examples, BASIC abbreviations and common errors, opcode pitfalls, Polish opcode titles, directives, oscar64 and Prog8 help | merged into 21 |
 | 14 | f5-dialects | BASIC 3.5 / 7.0 words via `#dialect` | queued |
 | 15 | f5-machine | machine profile owns I/O registers, graphics modes, BASIC tokens, memory docs | queued |
