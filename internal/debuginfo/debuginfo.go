@@ -304,6 +304,13 @@ func (b *Builder) AddSegment(s Segment) bool {
 	return true
 }
 
+// Stamp identifies the state of a source file: its size and modification time
+// in nanoseconds since the Unix epoch.
+type Stamp struct {
+	Size    int64
+	ModTime int64
+}
+
 // Info is the debug information of one build. It is immutable after Info
 // returns it, so it is safe for concurrent reads.
 type Info struct {
@@ -316,6 +323,10 @@ type Info struct {
 	// Locals are the parameters and local variables of the C functions, in
 	// the order the tool listed them (only debug files that know them).
 	Locals []Local
+	// Stamps says what each source file was like when the build read it, set
+	// by the build (not by the loaders): the editor shows no address for a
+	// file that has changed since. Nil when not recorded.
+	Stamps map[string]Stamp
 
 	files   []string
 	fileIdx map[string]int

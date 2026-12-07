@@ -306,6 +306,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if (lang == project.LangASM || lang == project.LangC) && res.OK && ctx.Err() == nil {
 		res.Diagnostics = append(res.Diagnostics, machineDiagnostics(p, t, lang, sources)...)
 	}
+	stampSources(p, res.Debug)
 	res.Duration = time.Since(start)
 	return res, nil
 }

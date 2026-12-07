@@ -184,6 +184,9 @@ type Editor struct {
 	// GitMarkers shows the change markers relative to git (added, modified,
 	// deleted lines) in the gutter; on by default.
 	GitMarkers bool `toml:"git_markers"`
+	// InlayHints shows short hints after a line (the address of a label, the
+	// value of a constant, the BASIC name of a variable); on by default.
+	InlayHints bool `toml:"inlay_hints"`
 }
 
 // Guide holds the hint strip of the editor (next steps and hints after
@@ -262,7 +265,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}}
 }
 
 // Path returns the location of the settings file for this OS.

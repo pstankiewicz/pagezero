@@ -161,6 +161,27 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
+- **Programmer's tools** (branch `f5-tools`, spec section "Narzędzia"):
+  all eight are done. The logic is in `internal/tools` (expression
+  evaluator, tables, gradients, text converter, calculator, hex document,
+  picture tiles, disassembler and source export, lint); the dialogs, the hex
+  and disassembly tab and the lint command are `internal/ui/tooldlg.go`,
+  `toolscroll.go`, `binview.go`, `binpane.go` and `toollint.go`.
+  - The disassembly export is tested to re-assemble byte-identically with
+    zpasm (ACME and 64tass), and with the real ACME, 64tass and ca65 in
+    `internal/tools/real_test.go` (`PAGEZERO_REAL_TOOLS=1`). KickAssembler
+    (`PAGEZERO_KICKASS_JAR`) and DASM (`PAGEZERO_DASM`) are covered by the
+    same tests but they were never run: neither tool was installed where
+    the work was done.
+  - The lint assembles with zpasm when it can. For any other assembler it
+    reads the program file of the last build and the address-to-source map
+    of `internal/debuginfo` (listing, labels or debug file of the tool), so
+    it has no per-assembler listing parser. That path is tested with a map
+    made from zpasm's output, not with the real KickAssembler or DASM files.
+  - Unused labels are found by a text scan of the sources (any assembler).
+  - The hex editor tab (`tab.bt`) is a third kind of tab next to code and
+    graphics tabs; sessions remember it (`ide.TabState.Bin`).
+
 - **F4 Completeness**: in progress. Everything below is merged in
   `f4-integration` (from `f3-gate`, each branch with `--no-ff`).
   - Done:

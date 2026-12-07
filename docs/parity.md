@@ -345,7 +345,7 @@ Applicable tests: 340; covered: 340 (340 of 340); missing: 0.
 | `test_labels` | ported | `internal/debuginfo/formats_test.go:TestVICELabels` |
 | `test_loose_lookups_use_an_index` | ported | `internal/debuginfo/debuginfo_test.go:TestSymbols`. PageZero looks names up in a map built once |
 | `test_a_replaced_name_is_found` | not applicable | the plugin's mutable symbol dict; PageZero's Info is immutable |
-| `test_expressions (param)` | differs by design | `internal/ide/parity_test.go:TestParityWatchExpressions`. label+N is a length, labels have no sizes, no binary numbers |
+| `test_expressions (param)` | differs by design | `internal/ide/parity_test.go:TestParityWatchExpressions`. label+N is a length, labels have no sizes; binary numbers are read (one resolver for every address prompt) |
 | `test_bad_expressions (param)` | ported now | `internal/ide/parity_test.go:TestParityBadWatchExpressions` |
 | `test_ops` | differs by design | `internal/ide/parity_test.go:TestParityWatchOps`. case is folded and repeats are accepted |
 | `test_sys_address` | ported now | `internal/lang/basic/sys_test.go:TestSysAddress`. new basic.SysAddress; the controller passes it to Autostart (it passed nothing before) |

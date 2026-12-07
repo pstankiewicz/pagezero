@@ -210,6 +210,7 @@ func (s *state) saveAll() bool {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err})
 			return false
 		}
+		s.symSaved(d)
 	}
 	return true
 }

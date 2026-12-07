@@ -18,6 +18,7 @@ import (
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/tools"
 )
 
 // registerShellCommands binds the commands of the window shell: files, tabs,
@@ -78,6 +79,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
+	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
 
@@ -92,6 +94,9 @@ func (s *state) registerShellCommands() {
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
 	d.On(ide.CmdGoLine, s.askGoToLine)
+	d.On(ide.CmdGoAddress, s.askGoToAddress)
+	d.On(ide.CmdGoSymbol, s.openSymbols)
+	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
@@ -222,14 +227,14 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && !isFindCommand(c) {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && !isFindCommand(c) {
 			continue
 		}
 		// A key runs the handler even when the menu would grey the item out:
@@ -360,7 +365,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----
@@ -406,7 +411,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if i == g.active {
 					active = len(gs.Tabs)
 				}
-				ts := ide.TabState{Path: p, Gfx: t.gt != nil}
+				ts := ide.TabState{Path: p, Gfx: t.gt != nil, Bin: t.bt != nil}
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
 				}
@@ -520,6 +525,15 @@ func (s *state) restoreTabs(w *ide.WorkspaceState) bool {
 
 // restoreTab opens one remembered tab, or returns nil.
 func (s *state) restoreTab(ts ide.TabState) *tab {
+	if ts.Bin {
+		doc, err := tools.OpenHex(ts.Path)
+		if err != nil {
+			return nil
+		}
+		bt := &binTab{doc: doc}
+		bt.setMode(false)
+		return &tab{bt: bt}
+	}
 	if ts.Gfx {
 		if !s.isGfxArg(ts.Path) {
 			return nil

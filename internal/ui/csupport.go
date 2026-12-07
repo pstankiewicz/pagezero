@@ -301,6 +301,16 @@ func inCommentOrString(line []byte, col int) bool {
 // register block after "VIC.", else the functions and macros starting with the
 // word. It reports whether a popup was opened.
 func (s *state) csComplete(od *openDoc, ed *view.Editor, auto bool) bool {
+	if s.csCompleteHeaders(od, ed, auto) {
+		return true
+	}
+	// No language server and nothing from the headers: the project's own
+	// functions, variables and macros (see indexComplete).
+	return s.indexComplete(od, ed, auto)
+}
+
+// csCompleteHeaders is csComplete for the names of the header index only.
+func (s *state) csCompleteHeaders(od *openDoc, ed *view.Editor, auto bool) bool {
 	x := s.cs.idx
 	if x == nil || od.doc.Path == "" || !ide.IsCFile(od.doc.Path) {
 		return false
