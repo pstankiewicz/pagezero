@@ -11,7 +11,6 @@ import (
 	"time"
 
 	pzbuild "pagezero/internal/build"
-	"pagezero/internal/c64/memmap"
 	"pagezero/internal/cheaders"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
@@ -251,8 +250,9 @@ func (s *state) csHeaderHover(req *hoverReq) {
 	}
 	t := h.Text
 	if h.HasAddr && h.Addr >= 0 && h.Addr <= 0xFFFF {
-		if name, desc := memmap.Describe(uint16(h.Addr)); desc != "" {
-			t += "\n\n" + s.tr.TF("c_hover_c64", map[string]any{"Name": name, "Desc": desc})
+		m := s.machineProfile()
+		if name, desc := m.DescribeAddr(uint16(h.Addr)); desc != "" {
+			t += "\n\n" + s.tr.TF("c_hover_c64", map[string]any{"Machine": m.ShortName, "Name": name, "Desc": desc})
 		}
 	}
 	req.ed.ShowHoverText(t, req.start, req.end)

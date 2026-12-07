@@ -10,10 +10,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
-	c64io "pagezero/internal/c64/io"
 	"pagezero/internal/helpref"
 	"pagezero/internal/lang/asm"
+	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
 
@@ -200,7 +201,7 @@ func (p *asmProv) Hover(t Text, off int) (Hover, bool) {
 		}
 	}
 	if v, ok := asm.Value(token, p.prog.Symbols); ok {
-		md := numberMarkdown(p.env, token, v)
+		md := numberMarkdown(p.env, p.env.machine(), token, v)
 		if n, def := p.prog.Defined[token]; def {
 			md += "\n\n" + p.env.TF("lang_hover_defined", map[string]any{"N": n + 1})
 		}
@@ -304,19 +305,25 @@ func (p *asmProv) Complete(t Text, off int) (Completion, bool) {
 		own[n] = true
 	}
 	items = appendExtra(items, p.env, own)
-	items = append(items, registerItems()...)
+	items = append(items, registerItems(p.env.machine())...)
 	return Completion{Anchor: off - (col - k), Items: items, Keep: "!.@"}, true
 }
 
-var regItems []Item
+var (
+	regMu    sync.Mutex
+	regItems = map[string][]Item{} // by machine ID
+)
 
-// registerItems names the I/O registers as CHIP_NAME and inserts their
-// address: VIC_EXTCOL for $D020.
-func registerItems() []Item {
-	if regItems != nil {
-		return regItems
+// registerItems names the I/O registers of the machine m as CHIP_NAME and
+// inserts their address: VIC_EXTCOL for $D020 on the C64.
+func registerItems(m machine.Profile) []Item {
+	regMu.Lock()
+	defer regMu.Unlock()
+	if items, ok := regItems[m.ID]; ok {
+		return items
 	}
-	for _, c := range c64io.Chips() {
+	items := []Item{}
+	for _, c := range m.IO {
 		prefix := strings.ToUpper(c.Name)
 		if i := strings.IndexAny(prefix, "- "); i > 0 {
 			prefix = prefix[:i]
@@ -326,13 +333,11 @@ func registerItems() []Item {
 				continue
 			}
 			addr := "$" + strings.ToUpper(strconv.FormatInt(int64(r.Addr), 16))
-			regItems = append(regItems, Item{Label: prefix + "_" + r.Name, Detail: addr + " " + r.Desc, Insert: addr})
+			items = append(items, Item{Label: prefix + "_" + r.Name, Detail: addr + " " + r.Desc, Insert: addr})
 		}
 	}
-	if regItems == nil {
-		regItems = []Item{}
-	}
-	return regItems
+	regItems[m.ID] = items
+	return items
 }
 
 // ---- go to label ----

@@ -902,10 +902,8 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	d.SetHistoryLength(set.Debug.History())
 	d.SetMeasureCalls(set.Debug.Calls())
 	d.SetTimelineCaptures(set.Profiler.Captures())
-	d.timing = mach.PAL
-	if set.Emulator.NTSC() {
-		d.timing = mach.NTSC
-	}
+	d.mach = mach
+	d.timing = mach.Timing(set.Emulator.NTSC())
 	d.start()
 	d.autoProfile()
 	if basic {

@@ -128,6 +128,13 @@ func (s *state) memRefs(od *openDoc, off int) []addrref.Ref {
 	if doc == nil {
 		return nil
 	}
+	if dia.IsMachine() {
+		// BASIC 3.5 and 7.0 address the memory of a Plus/4 or a C128, which
+		// the project machine's documentation does not describe.
+		if _, ok := memdoc.For(dia.Machine().ID); !ok {
+			return nil
+		}
+	}
 	return doc.Resolve(od.doc.Buf, off, s.memEnv(), dia)
 }
 

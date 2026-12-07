@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"pagezero/internal/c64/memmap"
 	"pagezero/internal/m6502"
+	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
 
@@ -318,7 +318,7 @@ func romName(a int, roms map[int]string) string {
 	if !inROM(a) {
 		return ""
 	}
-	name, _ := memmap.Describe(uint16(a))
+	name, _ := machine.C64.DescribeAddr(uint16(a)) // MOSpeed compiles for the C64
 	if name == "" || strings.HasSuffix(name, "ROM") {
 		if n := roms[a]; n != "" {
 			return "ROM " + n
