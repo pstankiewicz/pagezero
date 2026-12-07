@@ -66,8 +66,8 @@ func toSet(names ...string) map[string]bool {
 // keyName returns the name of a key in commands.
 func keyNameOf(k Key) string {
 	k = k.Normal()
-	if k.Mod == 0 && k.R == ' ' {
-		return " "
+	if k.Mod == 0 && !k.special() {
+		return string(k.R)
 	}
 	return k.String()
 }
@@ -102,7 +102,7 @@ func parseNormal(ks []Key, visual, tildeOp, recording bool) (c ncmd, st pstate, 
 	c.core = append(c.core, ks[i:j]...)
 	i = j
 	if name == "<Esc>" || name == "<C-c>" {
-		if visual {
+		if visual || len(ks) == 1 {
 			c.name = name
 			c.count = n1
 			return c, parseDone, false

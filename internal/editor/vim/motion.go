@@ -47,10 +47,7 @@ func (m *Machine) fwdWord(d []byte, p int, big, eol bool) (int, bool) {
 				p = nextRune(d, p)
 			}
 			if eol && (p == len(d) || d[p] == '\n') {
-				if p < len(d) {
-					p++ // to the start of the next line: the operator stops before it
-				}
-				return p, true
+				return p, true // an operator stops at the end of the line
 			}
 		}
 	}

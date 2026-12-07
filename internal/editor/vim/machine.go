@@ -231,7 +231,9 @@ type Machine struct {
 	snapVer uint64
 	snapOK  bool
 
-	lastComp *compiled // the last pattern compiled
+	lastComp  *compiled // the last pattern compiled
+	lastMacro byte      // the register @@ runs
+	visOp     bool      // an operator works on what visual mode selected
 }
 
 // dotCmd is the last change, for ".": its keys without register and count,
@@ -552,7 +554,9 @@ func (m *Machine) onChange(ed buffer.Edit) {
 		m.lastVis.cur = shiftOff(m.lastVis.cur, ed)
 	}
 	if m.mode == Insert || m.mode == Replace {
-		m.ins.start = shiftOff(m.ins.start, ed)
+		if !(ed.Deleted == 0 && ed.Start == m.ins.start) {
+			m.ins.start = shiftOff(m.ins.start, ed) // typing at the start leaves it there
+		}
 	}
 }
 

@@ -94,15 +94,20 @@ func TestMarksAndJumps(t *testing.T) {
 	for _, k := range ParseKeys("G<C-o>", "") {
 		m.Feed(k)
 	}
-	// Ctrl-O is not wired in this slice; the jump list is.
 	if len(m.jumps) == 0 {
 		t.Fatal("G did not record a jump")
 	}
+	if m.cur() != 0 {
+		t.Fatalf("G<C-o>: cur %d", m.cur())
+	}
+	for _, k := range ParseKeys("<Tab>", "") {
+		m.Feed(k)
+	}
+	if m.lineOf(m.cur()) != 3 {
+		t.Fatalf("<Tab>: cur %d", m.cur())
+	}
 	if !m.jumpOlder(1) || m.cur() != 0 {
 		t.Fatalf("jumpOlder: cur %d", m.cur())
-	}
-	if !m.jumpOlder(-1) || m.lineOf(m.cur()) != 3 {
-		t.Fatalf("jump forward: cur %d", m.cur())
 	}
 }
 
