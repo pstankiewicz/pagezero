@@ -1,0 +1,370 @@
+id = "first"
+kind = "asm"
+order = 1
+title = "Twój pierwszy projekt: duszek, melodia i debugger"
+summary = "Cały mały projekt od zera we wbudowanym asemblerze: narysuj duszka, dołącz go do kodu, zagraj melodię z przerwania rastra, uruchom w VICE, zdebuguj, zmień piksel na żywo i zapisz projekt jako jeden plik. Potrzebny jest tylko VICE."
+
+[[file]]
+path = "src/music.asm"
+text = """; "First Steps": krótka, oryginalna melodia do tego samouczka (obowiązuje
+; licencja Twojego projektu). Dwa głosy: głos 1 gra melodię, głos 2 bas.
+; music_init przygotowuje układ. music_play trzeba wołać raz na ramkę.
+; Licznik kroków leży pod $C000, żeby PageZero mógł zobaczyć, że gra.
+
+MUS_STEP  = $c000       ; która nuta melodii jest następna
+MUS_TIMER = $c001       ; ile ramek do następnej nuty
+TEMPO     = 12          ; ramek na nutę
+
+music_init
+        lda #$0f
+        sta $d418       ; głośność 15
+        lda #$00
+        sta $d402       ; głos 1: szerokość impulsu $0800
+        lda #$08
+        sta $d403
+        lda #$09
+        sta $d405       ; głos 1: attack 0, decay 9
+        lda #$00
+        sta $d406       ; sustain 0, release 0
+        lda #$0a
+        sta $d40c       ; głos 2: attack 0, decay 10
+        lda #$a0
+        sta $d40d       ; sustain 10, release 0
+        lda #$00
+        sta MUS_STEP
+        lda #$01
+        sta MUS_TIMER
+        rts
+
+music_play
+        dec MUS_TIMER
+        beq mus_next
+        lda MUS_TIMER
+        cmp #$03
+        bne mus_done
+        lda #$40
+        sta $d404       ; bramka zamknięta kilka ramek wcześniej: nuta zacznie od nowa
+        lda #$10
+        sta $d40b
+mus_done
+        rts
+mus_next
+        lda #TEMPO
+        sta MUS_TIMER
+        lda MUS_STEP
+        and #$0f        ; 16 nut, potem od początku
+        tax
+        lda mus_melody,x
+        tay
+        lda mus_lo,y
+        sta $d400
+        lda mus_hi,y
+        sta $d401
+        lda #$41        ; fala prostokątna, bramka otwarta
+        sta $d404
+        txa
+        and #$03
+        bne mus_end     ; nowy bas co czwarty krok
+        txa
+        lsr
+        lsr
+        tax
+        lda mus_bass,x
+        tay
+        lda mus_lo,y
+        sta $d407
+        lda mus_hi,y
+        sta $d408
+        lda #$11        ; fala trójkątna, bramka otwarta
+        sta $d40b
+mus_end
+        inc MUS_STEP
+        rts
+
+; Nuty: 0 C3, 1 F3, 2 G3, 3 A3, 4 C4, 5 D4, 6 E4, 7 G4, 8 A4, 9 C5 (PAL).
+mus_lo  !byte $b4, $9d, $09, $a2, $67, $89, $ed, $13, $45, $ce
+mus_hi  !byte $08, $0b, $0d, $0e, $11, $13, $15, $1a, $1d, $22
+mus_melody
+        !byte 4, 6, 7, 6, 8, 7, 6, 5
+        !byte 4, 6, 7, 9, 8, 7, 6, 4
+mus_bass
+        !byte 0, 3, 1, 2
+"""
+
+[[file]]
+path = "src/sprite.bin"
+zeros = 64
+
+[[step]]
+chapter = "1. Projekt"
+title = "Co jest w projekcie"
+text = """PageZero zrobił dla Ciebie mały projekt. Zajrzyj do eksploratora po lewej: src/main.asm jest otwarty (to zalążek w BASIC-u, który uruchamia program przez SYS 2061), src/music.asm to krótka melodia z odtwarzaczem, a src/sprite.bin to pusty duszek: 64 bajty zer, które czekają na Twój rysunek.
+
+Projekt używa wbudowanego asemblera, więc poza VICE nic nie jest potrzebne. Zbuduj go raz (Ctrl+Shift+B albo Build > Build), żeby zobaczyć, że zalążek się składa."""
+[step.goal]
+kind = "build"
+text = "Budowanie się udaje"
+
+[[step]]
+chapter = "2. Duszek"
+title = "Włącz duszka"
+text = """Duszek (sprite) to obrazek 24 na 21, który układ VIC rysuje nad ekranem. Jest ich osiem; użyjesz duszka 0. Jego obrazek będzie pod $2000, a wskaźnik pod $07F8 mówi, gdzie: $2000 / 64 = 128 = $80. Wpisz ustawienia na końcu src/main.asm:
+
+start   lda #$80        ; dane duszka pod $2000
+        sta $07f8
+        lda #7
+        sta $d027       ; kolor: żółty
+        lda #60
+        sta $d000       ; pozycja X
+        lda #100
+        sta $d001       ; pozycja Y
+        lda #1
+        sta $d015       ; włącz duszka 0
+loop    jmp loop
+
+Ostatni wiersz czeka w nieskończoność, żeby program żył. F1 na LDA lub STA otwiera ich opis."""
+solution = """start   lda #$80
+        sta $07f8
+        lda #7
+        sta $d027
+        lda #60
+        sta $d000
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+loop    jmp loop
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+match = "#$80*sta$07f8*sta$d015*jmp"
+text = "Wskaźnik $07F8 jest ustawiony, a duszek 0 włączony w src/main.asm"
+
+[[step]]
+title = "Dołącz plik duszka"
+text = """Obrazek ma trafić do programu pod $2000. Adres duszka musi być wielokrotnością 64: tu 128 * 64 = $2000. Dopisz na końcu pliku:
+
+        * = $2000       ; 128 * 64
+sprite  !binary "sprite.bin"
+
+!binary wkłada do programu bajty pliku. F1 na !binary otwiera jego opis."""
+solution = """
+        * = $2000
+sprite  !binary "sprite.bin"
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+match = "=$2000*!binary\"sprite.bin\""
+text = "src/main.asm wkłada sprite.bin pod $2000 przez !binary"
+
+[[step]]
+title = "Narysuj duszka"
+text = """Ustaw kursor w wierszu z !binary i naciśnij F4 (Tools > Edit Data at Caret in Graphics Editor). Edytor duszków otworzy sprite.bin. Klikaj kwadraty, żeby rysować, na przykład kulkę albo buźkę. Każda zmiana od razu zapisuje się w pliku.
+
+Zamknij kartę edytora, gdy rysunek Ci się podoba."""
+[step.goal]
+kind = "file"
+file = "src/sprite.bin"
+min = 64
+nonzero = true
+text = "W src/sprite.bin są narysowane piksele"
+
+[[step]]
+title = "Zbuduj"
+text = "Zbuduj program. Plik zostaje dołączony jeszcze raz, już z Twoim rysunkiem."
+[step.goal]
+kind = "build"
+text = "Budowanie się udaje"
+
+[[step]]
+title = "Uruchom w VICE"
+text = "Uruchom przez Ctrl+F5 (Build > Build and Run). VICE startuje, a Twój duszek stoi na ekranie."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Czy duszek jest włączony?"
+text = "PageZero czyta $D015 z działającej maszyny. Jedynka oznacza, że duszek 0 jest włączony."
+[step.goal]
+kind = "mem"
+addr = 53269
+value = 1
+text = "Pamięć $D015 ma wartość 1 w działającej maszynie"
+
+[[step]]
+chapter = "3. Muzyka"
+title = "Melodia"
+text = """Otwórz src/music.asm z eksploratora i przeczytaj. To melodia zrobiona na ten samouczek i dwie procedury: music_init przygotowuje układ SID, a music_play trzeba wołać raz na ramkę (50 razy na sekundę): sama gra następną nutę, gdy przyjdzie czas. Obejmuje ją licencja Twojego projektu.
+
+Inna melodia? Przeciągnij plik .sid do PageZero albo użyj Music > Add Tune to Project, potem Music > Insert Player Code at Caret: wpisze wywołania init i play pod adresami tej melodii. Tutaj używamy melodii z projektu.
+
+Wybierz Next, gdy przeczytasz."""
+[step.goal]
+kind = "read"
+text = "Wybierz Next, gdy obejrzysz melodię"
+
+[[step]]
+title = "Graj z przerwania rastra"
+text = """Wołaj music_play raz na ramkę z przerwania rastra, tak jak robi to C64: VIC woła Twoją procedurę, gdy promień dojdzie do wybranej linii. Zastąp swój kod pod zalążkiem całym programem (duszek zostaje):
+
+start   sei
+        lda #$80        ; dane duszka pod $2000
+        sta $07f8
+        lda #7
+        sta $d027
+        lda #60
+        sta $d000
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+        jsr music_init
+        lda #$7f
+        sta $dc0d       ; bez przerwań zegarów
+        lda $dc0d
+        lda #$01
+        sta $d01a       ; przerwania rastra włączone
+        lda #250
+        sta $d012       ; w linii 250
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        cli
+loop    jmp loop
+
+irq     lda #$01
+        sta $d019       ; potwierdź
+        jsr music_play
+        inc $d000       ; rusz duszka
+        jmp $ea81
+
+        !source "music.asm"
+
+        * = $2000
+sprite  !binary "sprite.bin"
+
+Przerwanie gra melodię i przesuwa duszka o piksel na ramkę. Możesz użyć Insert solution."""
+replace = true
+solution = """start   sei
+        lda #$80
+        sta $07f8
+        lda #7
+        sta $d027
+        lda #60
+        sta $d000
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+        jsr music_init
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #$01
+        sta $d01a
+        lda #250
+        sta $d012
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        cli
+loop    jmp loop
+
+irq     lda #$01
+        sta $d019
+        jsr music_play
+        inc $d000
+        jmp $ea81
+
+        !source "music.asm"
+
+        * = $2000
+sprite  !binary "sprite.bin"
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
+text = "Przerwanie woła music_play, music.asm jest dołączony, a plik duszka nadal jest"
+
+[[step]]
+title = "Zbuduj i uruchom"
+text = "Zbuduj i uruchom (Ctrl+F5). Duszek się porusza i gra melodia; dźwięk idzie z VICE, więc podgłośnij trochę."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Czy melodia gra?"
+text = "Odtwarzacz trzyma licznik nut pod $C000. PageZero czyta go z VICE dwa razy na sekundę: gdy się zmienia, przerwanie woła odtwarzacz."
+[step.goal]
+kind = "memchange"
+addr = 49152
+text = "Licznik nut pod $C000 zmienia się w działającej maszynie"
+
+[[step]]
+chapter = "4. Debugger"
+title = "Pułapka w przerwaniu"
+text = """Kliknij w rynnie obok wiersza jsr music_play albo ustaw na nim kursor i naciśnij F9. Czerwona kropka oznacza wiersz: program zatrzyma się tu przy każdym przerwaniu."""
+[step.goal]
+kind = "breakpoints"
+text = "Pułapka (breakpoint) jest ustawiona"
+
+[[step]]
+title = "Uruchom debugger"
+text = "Uruchom debugger przez F5 (Debug > Start Debugging). VICE startuje na nowo z programem, a pod edytorem otwiera się panel debuggera."
+[step.goal]
+kind = "debug"
+text = "Sesja debugowania wystartowała"
+
+[[step]]
+title = "Program staje"
+text = "W ciągu ramki przerwanie dochodzi do wiersza i program staje: wiersz jest podświetlony, a panel pokazuje rejestry i kod. Gdy stoi, nic się nie rusza."
+[step.goal]
+kind = "breakpoint"
+text = "Program zatrzymał się na Twojej pułapce"
+
+[[step]]
+title = "Rejestry duszka"
+text = """Kliknij kartę I/O w panelu. Wiersze VIC-II to rejestry układu graficznego: $D000 i $D001 to pozycja duszka 0, $D015 włącza duszki, $D027 to kolor. Kliknij wiersz z plusem, żeby zobaczyć jego bity. F1 na adresie rejestru w kodzie otwiera jego opis."""
+[step.goal]
+kind = "panel"
+match = "io"
+text = "Karta I/O panelu jest pokazana"
+
+[[step]]
+title = "Krok"
+text = "Krok nad (F10) raz: program wykona JSR i stanie w następnym wierszu. Krok w (F11) na JSR wchodzi do music_play."
+[step.goal]
+kind = "step"
+text = "Zrobiłeś jeden krok"
+
+[[step]]
+title = "Zmień piksel w biegu"
+text = """Usuń pułapkę (F9 w jej wierszu) i wybierz Continue, żeby program znów biegł. Potem ustaw kursor w wierszu z !binary, naciśnij F4, włącz Live in VICE i wpisz sprite jako adres (etykieta Twojego duszka). Kliknij piksel w lewym górnym rogu: duszek na C64 zmienia się w trakcie ruchu."""
+[step.goal]
+kind = "memchange"
+addr = 8192
+text = "Pierwszy bajt duszka pod $2000 zmienia się w działającej maszynie"
+
+[[step]]
+chapter = "5. Zapis projektu"
+title = "Jeden plik na cały projekt"
+text = """Zatrzymaj debugger (Shift+F5). Potem wybierz File > Export Project Package (.pzproj) i zapisz plik. Cały projekt jest w jednym pliku zip, który możesz wysłać lub skopiować na inny komputer, a File > Import Project Package otwiera go z powrotem."""
+[step.goal]
+kind = "export"
+text = "Paczka .pzproj została zapisana"
+
+[[step]]
+title = "Gotowe"
+text = """Zrobiłeś projekt z niczego: duszek, którego narysowałeś, melodię, przerwanie, sesję debuggera i paczkę. Co dalej: czytaj dżojstik z $DC00 w przerwaniu i ruszaj nim duszka (bit 0 góra, 1 dół, 2 lewo, 3 prawo, 0 znaczy wciśnięty), narysuj więcej duszków albo zrób własny dźwięk w edytorze efektów dźwiękowych.
+
+Wybierz Next, żeby skończyć."""
+[step.goal]
+kind = "read"
+text = "Wybierz Next, żeby skończyć"

@@ -56,7 +56,8 @@ func TestEveryTutorialLoadsInBothLanguages(t *testing.T) {
 		for i := range en.Steps {
 			a, b := en.Steps[i], pl.Steps[i]
 			if a.Goal.Kind != b.Goal.Kind || a.Goal.Match != b.Goal.Match || a.Goal.Addr != b.Goal.Addr ||
-				a.Goal.Value != b.Goal.Value || a.Goal.Mask != b.Goal.Mask || a.Replace != b.Replace || a.Solution != b.Solution {
+				a.Goal.Value != b.Goal.Value || a.Goal.Mask != b.Goal.Mask || a.Replace != b.Replace || a.Solution != b.Solution ||
+				a.Goal.File != b.Goal.File || a.Goal.Min != b.Goal.Min || a.Goal.NonZero != b.Goal.NonZero {
 				t.Errorf("%s step %d: the languages differ in what is checked", id, i+1)
 			}
 			for _, s := range []Step{a, b} {
@@ -71,6 +72,22 @@ func TestEveryTutorialLoadsInBothLanguages(t *testing.T) {
 	}
 }
 
+// fakeProject is the window of a tutorial in memory: the files of the
+// scratch project, and the facts the window would give about them.
+type fakeProject struct {
+	files map[string]string
+	main  string
+}
+
+func (p *fakeProject) facts(f Facts) Facts {
+	f.Text = p.files[p.main]
+	f.File = func(path string) ([]byte, bool) {
+		s, ok := p.files[path]
+		return []byte(s), ok
+	}
+	return f
+}
+
 // solve plays a tutorial the way a user would: it types the solution of each
 // text step and checks the goals with the facts the window would give.
 func TestSolutionsReachTheEnd(t *testing.T) {
@@ -79,12 +96,16 @@ func TestSolutionsReachTheEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sc := Scaffold(tu.Kind, "x")
-		head := sc[1].Data
+		p := &fakeProject{files: map[string]string{}, main: tu.MainPath()}
+		for _, f := range tu.Files("x") {
+			p.files[f.Path] = f.Data
+		}
+		head := p.files[p.main]
 		body, dirty := "", false
-		f := Facts{Text: head, MemActive: true}
-		f.Mem = func(a int) (int, bool) { return 1, true }
-		r := Start(tu, f)
+		memVal := 1
+		f := Facts{MemActive: true}
+		f.Mem = func(a int) (int, bool) { return memVal, true }
+		r := Start(tu, p.facts(f))
 		for !r.Done() {
 			st := r.Cur()
 			switch st.Goal.Kind {
@@ -92,18 +113,18 @@ func TestSolutionsReachTheEnd(t *testing.T) {
 				if st.Solution == "" {
 					t.Fatalf("%s: text step %q has no solution", id, st.Title)
 				}
-				if r.Met(f) {
+				if r.Met(p.facts(f)) {
 					t.Errorf("%s: step %q is met before the user does anything", id, st.Title)
 				}
 				if st.Replace && dirty {
-					checkCode(t, id, tu.Kind, f.Text) // a chapter is finished
+					checkCode(t, id, tu, p.files) // a chapter is finished
 				}
 				if st.Replace {
 					body = st.Solution
 				} else {
 					body += st.Solution + "\n"
 				}
-				f.Text = head + body
+				p.files[p.main] = head + body
 				dirty = true
 			case GoalBuild:
 				f.Builds++
@@ -113,23 +134,44 @@ func TestSolutionsReachTheEnd(t *testing.T) {
 				f.Debugs++
 			case GoalBreakpoint:
 				f.BPHits++
+			case GoalStep:
+				f.Steps++
+			case GoalExport:
+				f.Exports++
+			case GoalBreakpoints:
+				f.Breakpoints = 1
+			case GoalPanel:
+				f.Panel = st.Goal.Match
+			case GoalFile:
+				if r.Met(p.facts(f)) {
+					t.Errorf("%s: step %q is met before the user does anything", id, st.Title)
+				}
+				p.files[st.Goal.File] = strings.Repeat("\xff", max(st.Goal.Min, 1))
+			case GoalMemChange:
+				// The first look is the starting value; a change completes it.
+				if r.Update(p.facts(f)) {
+					t.Fatalf("%s: step %q is met by the first look", id, st.Title)
+				}
+				memVal++
 			case GoalRead:
-				r.Next(f)
+				r.Next(p.facts(f))
 				continue
 			}
-			if !r.Update(f) {
+			if !r.Update(p.facts(f)) {
 				t.Fatalf("%s: step %d %q (%s) does not complete", id, r.Step+1, st.Title, st.Goal.Kind)
 			}
 		}
 		if dirty {
-			checkCode(t, id, tu.Kind, f.Text)
+			checkCode(t, id, tu, p.files)
 		}
 	}
 }
 
-func checkCode(t *testing.T, id, kind, text string) {
+// checkCode assembles or tokenizes the program a tutorial has built so far.
+func checkCode(t *testing.T, id string, tu *Tutorial, files map[string]string) {
 	t.Helper()
-	switch kind {
+	text := files[tu.MainPath()]
+	switch tu.Kind {
 	case KindBasic:
 		_, _, diags := basic.Tokenize([]byte(text), basic.Options{})
 		for _, d := range diags {
@@ -138,12 +180,190 @@ func checkCode(t *testing.T, id, kind, text string) {
 			}
 		}
 	case KindAsm:
-		r := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "a.asm", Files: zpasm.MapSource{"a.asm": text}})
+		r := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: tu.MainPath(), Files: zpasm.MapSource(files)})
 		for _, d := range r.Diagnostics {
 			if d.Severity == zpasm.SevError {
 				t.Errorf("%s: %v\n%s", id, d, text)
 			}
 		}
+	}
+}
+
+// The tutorial "first" ends in a program that shows the sprite pointer, the
+// sprite data at $2000 (a multiple of 64) and the player's calls.
+func TestFirstTutorialProgram(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tu, err := Load("first", lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{}
+		for _, f := range tu.Files("x") {
+			files[f.Path] = f.Data
+		}
+		if len(files["src/sprite.bin"]) != 64 || strings.Trim(files["src/sprite.bin"], "\x00") != "" {
+			t.Fatalf("%s: the sprite file is not 64 zero bytes", lang)
+		}
+		files["src/sprite.bin"] = "\x80" + strings.Repeat("\x00", 62) + "\x01" // pixels in two corners
+		var last Step
+		for _, st := range tu.Steps {
+			if st.Replace {
+				last = st
+			}
+		}
+		files["src/main.asm"] += last.Solution
+		r := zpasm.Assemble(zpasm.Options{Dialect: zpasm.ACME, Entry: "src/main.asm", Files: zpasm.MapSource(files)})
+		if !r.OK() {
+			t.Fatalf("%s: %v", lang, r.Diagnostics)
+		}
+		prg := r.PRG()
+		at := func(addr int) int { return int(prg[addr-0x0801+2]) }
+		if at(0x2000) != 0x80 || at(0x203F) != 0x01 {
+			t.Errorf("%s: the sprite is not at $2000", lang)
+		}
+		labels := map[string]int{}
+		for _, l := range r.Labels {
+			labels[l.Name] = int(l.Value)
+		}
+		for _, n := range []string{"start", "irq", "music_init", "music_play", "sprite"} {
+			if _, ok := labels[n]; !ok {
+				t.Errorf("%s: no label %q", lang, n)
+			}
+		}
+		if labels["sprite"] != 0x2000 || labels["sprite"]%64 != 0 {
+			t.Errorf("%s: sprite at %#x", lang, labels["sprite"])
+		}
+		if labels["start"] != 0x080D {
+			t.Errorf("%s: start at %#x, the SYS line says 2061", lang, labels["start"])
+		}
+	}
+}
+
+func TestFileAndStepGoals(t *testing.T) {
+	data := map[string]string{"src/sprite.bin": strings.Repeat("\x00", 64)}
+	f := Facts{File: func(p string) ([]byte, bool) { s, ok := data[p]; return []byte(s), ok }}
+	tu := &Tutorial{ID: "x", Kind: KindAsm, Title: "x", Steps: []Step{
+		{Goal: Goal{Kind: GoalFile, File: "src/sprite.bin", Min: 64, NonZero: true}},
+		{Goal: Goal{Kind: GoalText, File: "src/main.asm", Match: "lda*sta"}},
+		{Goal: Goal{Kind: GoalBreakpoints}},
+		{Goal: Goal{Kind: GoalStep}},
+		{Goal: Goal{Kind: GoalPanel, Match: "io"}},
+		{Goal: Goal{Kind: GoalExport}},
+	}}
+	r := Start(tu, f)
+	if r.Update(f) {
+		t.Fatal("an empty sprite counted as drawn")
+	}
+	data["src/sprite.bin"] = strings.Repeat("\x00", 63) // too short, no pixels
+	if r.Update(f) {
+		t.Fatal("a short empty file counted")
+	}
+	data["src/sprite.bin"] = strings.Repeat("\x00", 10) + "\x18" + strings.Repeat("\x00", 53)
+	if !r.Update(f) || r.Step != 1 {
+		t.Fatalf("a drawn sprite: step %d", r.Step)
+	}
+	// A text goal with a file ignores the buffer being edited.
+	f.Text = "lda #1\nsta $d020"
+	if r.Update(f) {
+		t.Fatal("the text of another file counted")
+	}
+	data["src/main.asm"] = "\tlda #1\n\tsta $d020\n"
+	if !r.Update(f) || r.Step != 2 {
+		t.Fatalf("file text: step %d", r.Step)
+	}
+	if r.Update(f) {
+		t.Fatal("no breakpoint set")
+	}
+	f.Breakpoints = 2
+	if !r.Update(f) || r.Step != 3 {
+		t.Fatalf("breakpoints: step %d", r.Step)
+	}
+	if r.Update(f) {
+		t.Fatal("no step taken")
+	}
+	f.Steps++
+	if !r.Update(f) || r.Step != 4 {
+		t.Fatalf("step: step %d", r.Step)
+	}
+	f.Panel = "memory"
+	if r.Update(f) {
+		t.Fatal("another panel counted")
+	}
+	f.Panel = "io"
+	if !r.Update(f) || r.Step != 5 {
+		t.Fatalf("panel: step %d", r.Step)
+	}
+	if r.Update(f) {
+		t.Fatal("nothing exported")
+	}
+	f.Exports++
+	if !r.Update(f) || !r.Done() {
+		t.Fatal("export")
+	}
+	// Without a project there is no file to look at.
+	r = Start(tu, Facts{})
+	if r.Update(Facts{}) {
+		t.Fatal("a file goal was met without a project")
+	}
+}
+
+func TestMemChangeNeedsAFirstLookAndAChange(t *testing.T) {
+	tu := &Tutorial{ID: "x", Kind: KindAsm, Title: "x", Steps: []Step{
+		{Goal: Goal{Kind: GoalMemChange, Addr: 0xC000}}, {Goal: Goal{Kind: GoalMemChange, Addr: 0xC000}}}}
+	v := 5
+	f := Facts{MemActive: true, Mem: func(a int) (int, bool) { return v, true }}
+	r := Start(tu, f)
+	if !r.Wants() {
+		t.Fatal("a memchange goal must ask for the machine's memory")
+	}
+	if r.Update(f) || r.Update(f) {
+		t.Fatal("the first looks counted as a change")
+	}
+	v = 6
+	if !r.Update(f) || r.Step != 1 {
+		t.Fatalf("change: step %d", r.Step)
+	}
+	// The next step starts from a new first look, not from the old value.
+	if r.Update(f) {
+		t.Fatal("the next step used the old base")
+	}
+	v = 7
+	if !r.Update(f) || !r.Done() {
+		t.Fatal("second change")
+	}
+	f.MemActive = false
+	r = Start(tu, f)
+	if r.Update(f) {
+		t.Fatal("answered without a machine")
+	}
+}
+
+func TestListOrderAndExtraFiles(t *testing.T) {
+	l := List("en")
+	if len(l) < 3 || l[0].ID != "first" {
+		t.Fatalf("the list: %+v", l)
+	}
+	for _, src := range []string{
+		"id='x'\nkind='asm'\ntitle='t'\n[[file]]\npath='../x'\n[[step]]\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[file]]\npath='/x'\n[[step]]\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[file]]\npath='a/b'\nzeros=999999\n[[step]]\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[step]]\n[step.goal]\nkind='file'\nfile='a\\\\b'\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[step]]\n[step.goal]\nkind='file'\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[step]]\n[step.goal]\nkind='text'\nmatch='a'\nfile='..'\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[step]]\n[step.goal]\nkind='panel'\n",
+		"id='x'\nkind='asm'\ntitle='t'\n[[step]]\n[step.goal]\nkind='memchange'\naddr=-1\n",
+	} {
+		if _, err := parse([]byte(src)); err == nil {
+			t.Errorf("accepted %q", src)
+		}
+	}
+	tu, err := Load("first", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := tu.Files("n")
+	if len(fs) != 4 || fs[0].Path != "pagezero.toml" || fs[1].Path != "src/main.asm" {
+		t.Errorf("files: %+v", fs)
 	}
 }
 

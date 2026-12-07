@@ -1,0 +1,370 @@
+id = "first"
+kind = "asm"
+order = 1
+title = "Your first project: a sprite, a tune and the debugger"
+summary = "A whole small project from scratch with the built-in assembler: draw a sprite, include it, play a tune from a raster interrupt, run it in VICE, debug it, change a pixel live and save the project as one file. Needs only VICE."
+
+[[file]]
+path = "src/music.asm"
+text = """; "First Steps": a short original tune for this tutorial (your project's own
+; licence applies). Two voices: voice 1 plays the melody, voice 2 the bass.
+; music_init sets the chip up. music_play must be called once per frame.
+; The step counter lives at $C000 so that PageZero can watch it run.
+
+MUS_STEP  = $c000       ; which note of the melody is next
+MUS_TIMER = $c001       ; frames left until the next note
+TEMPO     = 12          ; frames per note
+
+music_init
+        lda #$0f
+        sta $d418       ; volume 15
+        lda #$00
+        sta $d402       ; voice 1 pulse width $0800
+        lda #$08
+        sta $d403
+        lda #$09
+        sta $d405       ; voice 1: attack 0, decay 9
+        lda #$00
+        sta $d406       ; sustain 0, release 0
+        lda #$0a
+        sta $d40c       ; voice 2: attack 0, decay 10
+        lda #$a0
+        sta $d40d       ; sustain 10, release 0
+        lda #$00
+        sta MUS_STEP
+        lda #$01
+        sta MUS_TIMER
+        rts
+
+music_play
+        dec MUS_TIMER
+        beq mus_next
+        lda MUS_TIMER
+        cmp #$03
+        bne mus_done
+        lda #$40
+        sta $d404       ; gate off a few frames early: the next note restarts
+        lda #$10
+        sta $d40b
+mus_done
+        rts
+mus_next
+        lda #TEMPO
+        sta MUS_TIMER
+        lda MUS_STEP
+        and #$0f        ; 16 notes, then round again
+        tax
+        lda mus_melody,x
+        tay
+        lda mus_lo,y
+        sta $d400
+        lda mus_hi,y
+        sta $d401
+        lda #$41        ; pulse wave, gate on
+        sta $d404
+        txa
+        and #$03
+        bne mus_end     ; a new bass note every fourth step
+        txa
+        lsr
+        lsr
+        tax
+        lda mus_bass,x
+        tay
+        lda mus_lo,y
+        sta $d407
+        lda mus_hi,y
+        sta $d408
+        lda #$11        ; triangle wave, gate on
+        sta $d40b
+mus_end
+        inc MUS_STEP
+        rts
+
+; Notes: 0 C3, 1 F3, 2 G3, 3 A3, 4 C4, 5 D4, 6 E4, 7 G4, 8 A4, 9 C5 (PAL).
+mus_lo  !byte $b4, $9d, $09, $a2, $67, $89, $ed, $13, $45, $ce
+mus_hi  !byte $08, $0b, $0d, $0e, $11, $13, $15, $1a, $1d, $22
+mus_melody
+        !byte 4, 6, 7, 6, 8, 7, 6, 5
+        !byte 4, 6, 7, 9, 8, 7, 6, 4
+mus_bass
+        !byte 0, 3, 1, 2
+"""
+
+[[file]]
+path = "src/sprite.bin"
+zeros = 64
+
+[[step]]
+chapter = "1. The project"
+title = "What is in the project"
+text = """PageZero made a small project for you. Look at the explorer on the left: src/main.asm is open (a BASIC stub that starts your program with SYS 2061), src/music.asm holds a short tune and its player, and src/sprite.bin is an empty sprite: 64 bytes of zeros, waiting for your drawing.
+
+The project uses the built-in assembler, so nothing but VICE is needed. Build it once (Ctrl+Shift+B, or Build > Build) to see that the stub assembles."""
+[step.goal]
+kind = "build"
+text = "The build succeeds"
+
+[[step]]
+chapter = "2. A sprite"
+title = "Switch a sprite on"
+text = """A sprite is a 24 by 21 picture that the VIC chip draws on top of the screen. Eight sprites exist; you use sprite 0. Its picture will be at $2000, and the pointer at $07F8 says where: $2000 / 64 = 128 = $80. Type the set-up at the end of src/main.asm:
+
+start   lda #$80        ; sprite data at $2000
+        sta $07f8
+        lda #7
+        sta $d027       ; colour: yellow
+        lda #60
+        sta $d000       ; X position
+        lda #100
+        sta $d001       ; Y position
+        lda #1
+        sta $d015       ; switch sprite 0 on
+loop    jmp loop
+
+The last line waits forever so the program stays alive. Press F1 on LDA or STA to read about them."""
+solution = """start   lda #$80
+        sta $07f8
+        lda #7
+        sta $d027
+        lda #60
+        sta $d000
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+loop    jmp loop
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+match = "#$80*sta$07f8*sta$d015*jmp"
+text = "The pointer $07F8 is set and sprite 0 is switched on in src/main.asm"
+
+[[step]]
+title = "Include the sprite file"
+text = """The picture must be in the program at $2000. A sprite needs an address that is a multiple of 64: here 128 * 64 = $2000. Add at the end of the file:
+
+        * = $2000       ; 128 * 64
+sprite  !binary "sprite.bin"
+
+!binary puts the bytes of a file into the program. Press F1 on !binary for its page."""
+solution = """
+        * = $2000
+sprite  !binary "sprite.bin"
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+match = "=$2000*!binary\"sprite.bin\""
+text = "src/main.asm puts sprite.bin at $2000 with !binary"
+
+[[step]]
+title = "Draw the sprite"
+text = """Put the caret on the !binary line and press F4 (Tools > Edit Data at Caret in Graphics Editor). The sprite editor opens on sprite.bin. Click squares to draw, for example a ball or a face. Every change is saved to the file at once.
+
+Close the editor tab when you are happy with it."""
+[step.goal]
+kind = "file"
+file = "src/sprite.bin"
+min = 64
+nonzero = true
+text = "src/sprite.bin has pixels drawn in it"
+
+[[step]]
+title = "Build"
+text = "Build the program. The file is included again with your drawing."
+[step.goal]
+kind = "build"
+text = "The build succeeds"
+
+[[step]]
+title = "Run in VICE"
+text = "Run it with Ctrl+F5 (Build > Build and Run). VICE starts and your sprite sits on the screen."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Is the sprite on?"
+text = "PageZero reads $D015 from the running machine. A 1 there means sprite 0 is switched on."
+[step.goal]
+kind = "mem"
+addr = 53269
+value = 1
+text = "Memory $D015 holds 1 in the running machine"
+
+[[step]]
+chapter = "3. Music"
+title = "The tune"
+text = """Open src/music.asm from the explorer and read it. It is a tune made for this tutorial and two routines: music_init sets the SID chip up, music_play must run once per frame (50 times a second) and plays the next note when it is time. Your project's licence covers it.
+
+Another tune? Drag a .sid file into PageZero, or use Music > Add Tune to Project, then Music > Insert Player Code at Caret: it writes the init and play calls for the tune's own addresses. Here we use the tune in the project.
+
+Choose Next when you have read it."""
+[step.goal]
+kind = "read"
+text = "Choose Next when you have looked at the tune"
+
+[[step]]
+title = "Play it from a raster interrupt"
+text = """Call music_play once per frame from a raster interrupt, the way the C64 does it: the VIC calls your routine when the beam reaches a raster line. Replace your code below the stub with the whole program (the sprite stays):
+
+start   sei
+        lda #$80        ; sprite data at $2000
+        sta $07f8
+        lda #7
+        sta $d027
+        lda #60
+        sta $d000
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+        jsr music_init
+        lda #$7f
+        sta $dc0d       ; no timer interrupts
+        lda $dc0d
+        lda #$01
+        sta $d01a       ; raster interrupts on
+        lda #250
+        sta $d012       ; at line 250
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        cli
+loop    jmp loop
+
+irq     lda #$01
+        sta $d019       ; acknowledge
+        jsr music_play
+        inc $d000       ; move the sprite
+        jmp $ea81
+
+        !source "music.asm"
+
+        * = $2000
+sprite  !binary "sprite.bin"
+
+The interrupt plays the tune and moves the sprite one pixel each frame. Use Insert solution if you like."""
+replace = true
+solution = """start   sei
+        lda #$80
+        sta $07f8
+        lda #7
+        sta $d027
+        lda #60
+        sta $d000
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+        jsr music_init
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #$01
+        sta $d01a
+        lda #250
+        sta $d012
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        cli
+loop    jmp loop
+
+irq     lda #$01
+        sta $d019
+        jsr music_play
+        inc $d000
+        jmp $ea81
+
+        !source "music.asm"
+
+        * = $2000
+sprite  !binary "sprite.bin"
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
+text = "The interrupt calls music_play, music.asm is included and the sprite file is still there"
+
+[[step]]
+title = "Build and run"
+text = "Build and run (Ctrl+F5). The sprite moves and the tune plays; the sound goes to VICE, so turn your volume up a little."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Is the tune running?"
+text = "The player keeps its note counter at $C000. PageZero reads it from VICE twice a second: when it changes, the interrupt calls the player."
+[step.goal]
+kind = "memchange"
+addr = 49152
+text = "The note counter at $C000 changes in the running machine"
+
+[[step]]
+chapter = "4. The debugger"
+title = "A breakpoint in the interrupt"
+text = """Click in the gutter next to the jsr music_play line, or put the caret on it and press F9. A red dot marks the line: the program will stop there each time the interrupt runs."""
+[step.goal]
+kind = "breakpoints"
+text = "A breakpoint is set"
+
+[[step]]
+title = "Start debugging"
+text = "Start the debugger with F5 (Debug > Start Debugging). VICE restarts with the program and the debug dock opens under the editor."
+[step.goal]
+kind = "debug"
+text = "A debug session was started"
+
+[[step]]
+title = "The program stops"
+text = "Within a frame the interrupt reaches the line and the program stops: the line is highlighted and the dock shows the registers and the code. Nothing moves while it is stopped."
+[step.goal]
+kind = "breakpoint"
+text = "The program stopped at your breakpoint"
+
+[[step]]
+title = "Look at the sprite registers"
+text = """Click the I/O tab of the dock. The VIC-II rows list the registers of the video chip: $D000 and $D001 are the position of sprite 0, $D015 switches the sprites on, $D027 is the colour. Click a row with a + to see its bits. Press F1 on a register address in the code for its page."""
+[step.goal]
+kind = "panel"
+match = "io"
+text = "The I/O tab of the dock is shown"
+
+[[step]]
+title = "Step"
+text = "Step over (F10) once: the program runs the JSR and stops at the next line. Step into (F11) on the JSR enters music_play."
+[step.goal]
+kind = "step"
+text = "You stepped once"
+
+[[step]]
+title = "Change a pixel while it runs"
+text = """Remove the breakpoint (F9 on its line) and choose Continue so the program runs again. Then put the caret on the !binary line, press F4, switch Live in VICE on and type sprite as the address (the label of your sprite). Click a pixel in the top left corner: the sprite on the C64 changes while it moves."""
+[step.goal]
+kind = "memchange"
+addr = 8192
+text = "The first byte of the sprite at $2000 changes in the running machine"
+
+[[step]]
+chapter = "5. Save the project"
+title = "One file for the whole project"
+text = """Stop the debugger (Shift+F5). Then choose File > Export Project Package (.pzproj) and save the file. It holds the whole project in one zip file that you can mail or copy to another computer, and File > Import Project Package opens it again."""
+[step.goal]
+kind = "export"
+text = "A .pzproj package was written"
+
+[[step]]
+title = "Well done"
+text = """You made a project from nothing: a sprite you drew, a tune, an interrupt, a debugger session and a package. Ideas to go on: read the joystick at $DC00 in the interrupt to move the sprite (bit 0 up, 1 down, 2 left, 3 right, 0 means pressed), draw more sprites, or write your own tune in the Sound Effects editor.
+
+Choose Next to finish."""
+[step.goal]
+kind = "read"
+text = "Choose Next to finish"

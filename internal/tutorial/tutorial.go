@@ -32,13 +32,19 @@ const (
 
 // Goal kinds.
 const (
-	GoalText       = "text"       // the buffer matches Match
-	GoalBuild      = "build"      // a build succeeded since the step began
-	GoalRun        = "run"        // the program was run since the step began
-	GoalDebug      = "debug"      // a debug session started since the step began
-	GoalBreakpoint = "breakpoint" // the program stopped at a breakpoint since the step began
-	GoalMem        = "mem"        // the byte at Addr in the running machine is Value
-	GoalRead       = "read"       // nothing to do: the user goes on by choice (Next)
+	GoalText        = "text"        // the buffer matches Match
+	GoalBuild       = "build"       // a build succeeded since the step began
+	GoalRun         = "run"         // the program was run since the step began
+	GoalDebug       = "debug"       // a debug session started since the step began
+	GoalBreakpoint  = "breakpoint"  // the program stopped at a breakpoint since the step began
+	GoalMem         = "mem"         // the byte at Addr in the running machine is Value
+	GoalMemChange   = "memchange"   // the byte at Addr in the running machine differs from what it was when the step began
+	GoalFile        = "file"        // the project file File exists (with Min bytes, with a non-zero byte if NonZero)
+	GoalBreakpoints = "breakpoints" // at least one breakpoint is set
+	GoalStep        = "step"        // the debugger stepped since the step began
+	GoalPanel       = "panel"       // the debug dock shows the panel named in Match
+	GoalExport      = "export"      // a project package (.pzproj) was written since the step began
+	GoalRead        = "read"        // nothing to do: the user goes on by choice (Next)
 )
 
 // Project kinds a tutorial starts in.
@@ -54,7 +60,12 @@ type Goal struct {
 	Addr  int    `toml:"addr"`  // for GoalMem
 	Value int    `toml:"value"` // for GoalMem
 	Mask  int    `toml:"mask"`  // for GoalMem: the bits that are compared; 0 means all eight (a register with unused bits that read as 1 needs one)
-	Text  string `toml:"text"`  // the goal in words, shown with its check mark
+	// File is a project path with slashes. A GoalText looks at that file
+	// instead of the one being edited; a GoalFile needs it.
+	File    string `toml:"file"`
+	Min     int    `toml:"min"`     // for GoalFile: the least size in bytes
+	NonZero bool   `toml:"nonzero"` // for GoalFile: some byte is not zero (a drawn sprite)
+	Text    string `toml:"text"`    // the goal in words, shown with its check mark
 }
 
 // mask is the bits of a memory goal that are compared.
@@ -83,12 +94,32 @@ type Tutorial struct {
 	Kind    string `toml:"kind"` // KindBasic or KindAsm: the project it starts in
 	Title   string `toml:"title"`
 	Summary string `toml:"summary"`
-	Steps   []Step `toml:"step"`
+	// Order sorts the list of tutorials (smaller first; 0 means 100).
+	Order int `toml:"order"`
+	// Extra holds the files the tutorial adds to the scratch project (or
+	// replaces: the same path wins).
+	Extra []ExtraFile `toml:"file"`
+	Steps []Step      `toml:"step"`
 }
+
+// ExtraFile is a file a tutorial adds to its project: the Text, then Zeros
+// zero bytes.
+type ExtraFile struct {
+	Path  string `toml:"path"`
+	Text  string `toml:"text"`
+	Zeros int    `toml:"zeros"`
+}
+
+// Limits on the extra files.
+const (
+	MaxExtraFiles = 16
+	MaxExtraSize  = 16 << 10
+)
 
 // Info is a line of the list of tutorials.
 type Info struct {
 	ID, Kind, Title, Summary string
+	Order                    int
 }
 
 var (
@@ -117,9 +148,14 @@ func List(lang string) []Info {
 	var out []Info
 	for _, id := range IDs() {
 		if t, err := Load(id, lang); err == nil {
-			out = append(out, Info{t.ID, t.Kind, t.Title, t.Summary})
+			o := t.Order
+			if o == 0 {
+				o = 100
+			}
+			out = append(out, Info{t.ID, t.Kind, t.Title, t.Summary, o})
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Order < out[j].Order })
 	return out
 }
 
@@ -172,6 +208,9 @@ func parse(b []byte) (*Tutorial, error) {
 			if g.Match == "" || len(g.Match) > MaxMatch {
 				return nil, fmt.Errorf("step %d: a text goal needs a match of up to %d bytes", i+1, MaxMatch)
 			}
+			if g.File != "" && !SafePath(g.File) {
+				return nil, fmt.Errorf("step %d: %q is not a project path", i+1, g.File)
+			}
 		case GoalMem:
 			if g.Addr < 0 || g.Addr > 0xFFFF || g.Value < 0 || g.Value > 0xFF || g.Mask < 0 || g.Mask > 0xFF {
 				return nil, fmt.Errorf("step %d: address, value or mask out of range", i+1)
@@ -179,12 +218,46 @@ func parse(b []byte) (*Tutorial, error) {
 			if g.Value&^g.mask() != 0 {
 				return nil, fmt.Errorf("step %d: the value has bits outside the mask", i+1)
 			}
-		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalRead:
+		case GoalMemChange:
+			if g.Addr < 0 || g.Addr > 0xFFFF {
+				return nil, fmt.Errorf("step %d: address out of range", i+1)
+			}
+		case GoalFile:
+			if !SafePath(g.File) || g.Min < 0 || g.Min > MaxExtraSize {
+				return nil, fmt.Errorf("step %d: a file goal needs a project path and a small size", i+1)
+			}
+		case GoalPanel:
+			if g.Match == "" || len(g.Match) > MaxMatch {
+				return nil, fmt.Errorf("step %d: a panel goal needs a panel name", i+1)
+			}
+		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalBreakpoints, GoalStep, GoalExport, GoalRead:
 		default:
 			return nil, fmt.Errorf("step %d: unknown goal %q", i+1, g.Kind)
 		}
 	}
+	if len(t.Extra) > MaxExtraFiles {
+		return nil, fmt.Errorf("a tutorial adds up to %d files", MaxExtraFiles)
+	}
+	for _, f := range t.Extra {
+		if !SafePath(f.Path) || f.Zeros < 0 || len(f.Text)+f.Zeros > MaxExtraSize {
+			return nil, fmt.Errorf("file %q: not a project path, or too big", f.Path)
+		}
+	}
 	return &t, nil
+}
+
+// SafePath reports whether p is a project path of the kind a tutorial may
+// name: relative, with slashes, with no "." or ".." part and no drive.
+func SafePath(p string) bool {
+	if p == "" || len(p) > MaxMatch || strings.ContainsAny(p, "\\:\x00") || strings.HasPrefix(p, "/") {
+		return false
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // ---- the matcher ----
@@ -237,11 +310,21 @@ func squash(s string) string {
 // Facts is what the window knows. The counters only grow; a step looks at
 // how much they grew since it began.
 type Facts struct {
-	Text      string // the buffer of the file being edited
-	Builds    uint64 // successful builds
-	Runs      uint64 // runs started
-	Debugs    uint64 // debug sessions started
-	BPHits    uint64 // stops at a breakpoint
+	Text    string // the buffer of the file being edited
+	Builds  uint64 // successful builds
+	Runs    uint64 // runs started
+	Debugs  uint64 // debug sessions started
+	BPHits  uint64 // stops at a breakpoint
+	Steps   uint64 // stops after a step
+	Exports uint64 // project packages written
+	// Breakpoints is how many breakpoints are set now; Panel names the panel
+	// of the debug dock that is shown ("" when there is none).
+	Breakpoints int
+	Panel       string
+	// File reads a project file by its path with slashes: the text of an
+	// open tab, else the file (at most MaxBuffer bytes). It is nil when
+	// there is no project.
+	File      func(path string) (data []byte, ok bool)
 	Mem       func(addr int) (value int, ok bool)
 	MemActive bool // an emulator runs, so Mem can answer
 }
@@ -251,11 +334,36 @@ type Run struct {
 	T    *Tutorial
 	Step int   // the current step; len(Steps) when finished
 	base Facts // the counters when the step began
+	// memBase is the byte a memchange goal saw first.
+	memBase   int
+	memBaseOK bool
 }
 
 // Start begins a tutorial at its first step.
 func Start(t *Tutorial, f Facts) *Run {
 	return &Run{T: t, base: f}
+}
+
+// MainPath is the file the solutions are typed into.
+func (t *Tutorial) MainPath() string { return Scaffold(t.Kind, "x")[1].Path }
+
+// Files returns the files of the scratch project: the scaffold of the kind
+// with the tutorial's own files added (or replacing one of the same path).
+func (t *Tutorial) Files(name string) []File {
+	out := Scaffold(t.Kind, name)
+	for _, e := range t.Extra {
+		f := File{Path: e.Path, Data: e.Text + strings.Repeat("\x00", e.Zeros)}
+		replaced := false
+		for i := range out {
+			if out[i].Path == f.Path {
+				out[i], replaced = f, true
+			}
+		}
+		if !replaced {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Done reports whether every step is finished.
@@ -273,7 +381,52 @@ func (r *Run) Cur() *Step {
 func (r *Run) met(g Goal, f Facts) bool {
 	switch g.Kind {
 	case GoalText:
+		if g.File != "" {
+			if f.File == nil {
+				return false
+			}
+			data, ok := f.File(g.File)
+			return ok && Match(g.Match, string(data))
+		}
 		return Match(g.Match, f.Text)
+	case GoalFile:
+		if f.File == nil {
+			return false
+		}
+		data, ok := f.File(g.File)
+		if !ok || len(data) < g.Min {
+			return false
+		}
+		if g.NonZero {
+			for _, b := range data {
+				if b != 0 {
+					return true
+				}
+			}
+			return false
+		}
+		return true
+	case GoalBreakpoints:
+		return f.Breakpoints > 0
+	case GoalStep:
+		return f.Steps > r.base.Steps
+	case GoalExport:
+		return f.Exports > r.base.Exports
+	case GoalPanel:
+		return f.Panel != "" && f.Panel == g.Match
+	case GoalMemChange:
+		if f.Mem == nil || !f.MemActive {
+			return false
+		}
+		v, ok := f.Mem(g.Addr)
+		if !ok {
+			return false
+		}
+		if !r.memBaseOK {
+			r.memBase, r.memBaseOK = v, true
+			return false
+		}
+		return v != r.memBase
 	case GoalBuild:
 		return f.Builds > r.base.Builds
 	case GoalRun:
@@ -296,7 +449,7 @@ func (r *Run) met(g Goal, f Facts) bool {
 // the emulator's memory only when a step asks for it.
 func (r *Run) Wants() (mem bool) {
 	s := r.Cur()
-	return s != nil && s.Goal.Kind == GoalMem
+	return s != nil && (s.Goal.Kind == GoalMem || s.Goal.Kind == GoalMemChange)
 }
 
 // Update checks the goal of the current step and moves on while goals hold.
@@ -304,8 +457,7 @@ func (r *Run) Wants() (mem bool) {
 func (r *Run) Update(f Facts) bool {
 	moved := false
 	for !r.Done() && r.met(r.Cur().Goal, f) {
-		r.Step++
-		r.base = f
+		r.advance(1, f)
 		moved = true
 	}
 	if !moved {
@@ -321,17 +473,22 @@ func (r *Run) Met(f Facts) bool { return !r.Done() && r.met(r.Cur().Goal, f) }
 // step that cannot be checked).
 func (r *Run) Next(f Facts) {
 	if !r.Done() {
-		r.Step++
-		r.base = f
+		r.advance(1, f)
 	}
 }
 
 // Back goes to the previous step.
 func (r *Run) Back(f Facts) {
 	if r.Step > 0 {
-		r.Step--
-		r.base = f
+		r.advance(-1, f)
 	}
+}
+
+// advance moves by d steps and starts counting from f.
+func (r *Run) advance(d int, f Facts) {
+	r.Step += d
+	r.base = f
+	r.memBaseOK = false
 }
 
 // Scaffold is the file a tutorial project starts with: a project file and a
