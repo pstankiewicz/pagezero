@@ -169,7 +169,24 @@ case "$appimage_arch" in
   x86_64) tool_sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
   aarch64) tool_sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
 esac
+# The AppImage runtime (type2-runtime, tagged release 20251108), pinned the
+# same way and handed to appimagetool with --runtime-file, so the build does
+# not download it.
+runtime=$tools/runtime-$appimage_arch
+case "$appimage_arch" in
+  x86_64) runtime_sha=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d ;;
+  aarch64) runtime_sha=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444 ;;
+esac
 if [ -f "$tool" ]; then
+  if [ ! -f "$runtime" ]; then
+    echo "$runtime not found (type2-runtime 20251108, see docs/release.md)" >&2
+    exit 1
+  fi
+  got=$(sha256sum "$runtime" | cut -d' ' -f1)
+  if [ "$got" != "$runtime_sha" ]; then
+    echo "$runtime: sha256 $got, expected $runtime_sha" >&2
+    exit 1
+  fi
   got=$(sha256sum "$tool" | cut -d' ' -f1)
   if [ "$got" != "$tool_sha" ]; then
     echo "$tool: sha256 $got, expected $tool_sha" >&2
@@ -182,7 +199,7 @@ if [ -f "$tool" ]; then
   chmod +x "$tcopy"
   image="$out/PageZero-$VERSION-$appimage_arch.AppImage"
   export ARCH=$appimage_arch APPIMAGE_EXTRACT_AND_RUN=1
-  if ! "$tcopy" "$appdir" "$image"; then
+  if ! "$tcopy" --runtime-file "$runtime" "$appdir" "$image"; then
     # Under an emulator the AppImage type-2 magic ("AI\002" at ELF offset
     # 8) can make exec fail with "Exec format error": zero those 3 bytes
     # in the copy and retry.
@@ -190,7 +207,7 @@ if [ -f "$tool" ]; then
     cp "$tool" "$tcopy"
     dd if=/dev/zero of="$tcopy" bs=1 seek=8 count=3 conv=notrunc 2>/dev/null
     chmod +x "$tcopy"
-    "$tcopy" "$appdir" "$image"
+    "$tcopy" --runtime-file "$runtime" "$appdir" "$image"
   fi
   file "$image"
   # Smoke test: extract the image like a user without FUSE would and run the
