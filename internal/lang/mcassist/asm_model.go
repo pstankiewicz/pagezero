@@ -64,6 +64,13 @@ type AsmOptions struct {
 	// defined in it, so one that is not is undefined. A file that others
 	// include is not complete.
 	Complete bool
+	// External are the names the other files of the target define; nil when
+	// they are not known. With them the include directives do not make a file
+	// opaque: a name is undefined when neither the file nor External has it.
+	External map[string]bool
+	// IllegalOK says that another file of the target switches undocumented
+	// opcodes on.
+	IllegalOK bool
 }
 
 // MaxSniffLines bounds the lines Detect reads.

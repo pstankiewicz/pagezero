@@ -41,7 +41,9 @@ func TestIllegalOpcodeDefaultsMatchTheAssemblers(t *testing.T) {
 	jar := os.Getenv("PAGEZERO_KICKASS_JAR")
 	tools := []tool{
 		{name: "acme", dialect: ACME, file: "a.asm", plain: "*=$0801\n" + body, allowed: "!cpu 6510\n*=$0801\n" + body, refused: true,
-			prog: func(d, f string) *exec.Cmd { return exec.Command("acme", "-f", "cbm", "-o", filepath.Join(d, "o.prg"), f) }},
+			prog: func(d, f string) *exec.Cmd {
+				return exec.Command("acme", "-f", "cbm", "-o", filepath.Join(d, "o.prg"), f)
+			}},
 		{name: "64tass", dialect: Tass64, file: "a.asm", plain: "* = $0801\n" + body, allowed: ".cpu \"6502i\"\n* = $0801\n" + body, refused: true,
 			prog: func(d, f string) *exec.Cmd { return exec.Command("64tass", "-a", f, "-o", filepath.Join(d, "o.prg")) }},
 		{name: "ca65", dialect: CA65, file: "a.s", plain: ".org $0801\n" + body, allowed: ".setcpu \"6502X\"\n.org $0801\n" + body, refused: true,
@@ -55,7 +57,9 @@ func TestIllegalOpcodeDefaultsMatchTheAssemblers(t *testing.T) {
 	if java != "" && jar != "" {
 		tools = append(tools, tool{name: "kickass", dialect: KickAss, file: "a.asm", plain: "*=$0801\n" + body,
 			allowed: ".cpu _6502NoIllegals\n*=$0801\n" + body, flipped: true,
-			prog: func(d, f string) *exec.Cmd { return exec.Command(java, "-jar", jar, f, "-o", filepath.Join(d, "o.prg")) }})
+			prog: func(d, f string) *exec.Cmd {
+				return exec.Command(java, "-jar", jar, f, "-o", filepath.Join(d, "o.prg"))
+			}})
 	}
 	for _, tl := range tools {
 		if tl.name != "dasm" && tl.name != "kickass" {

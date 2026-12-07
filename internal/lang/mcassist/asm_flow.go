@@ -250,17 +250,30 @@ var opaqueDirs = map[string]bool{
 func (u *unit) hasOpaqueNames() bool {
 	for i := range u.lines {
 		s := &u.lines[i]
-		if s.l.Directive != nil && opaqueDirs[dirName(s.l.Directive.Text)] {
+		if s.l.Directive != nil && opaqueDirs[dirName(s.l.Directive.Text)] && !u.followed(s) {
 			return true
 		}
-		if s.kind == kUnknown || s.macro {
+		if s.kind == kUnknown && !u.followed(s) || s.macro {
 			return true // macro calls and bodies bring names the reader does not see
 		}
-		if w := strings.ToLower(firstWordAfterLabel(s)); w == "include" || w == "incbin" {
+		if w := strings.ToLower(firstWordAfterLabel(s)); (w == "include" || w == "incbin") && !u.followed(s) {
 			return true
 		}
 	}
 	return false
+}
+
+// followed reports an include of a source or a data file the target-wide
+// scan covers (the names of the included sources are in opt.External).
+func (u *unit) followed(s *sline) bool {
+	if u.opt.External == nil {
+		return false
+	}
+	if includeOf(s) != "" {
+		return true
+	}
+	w := dirName(firstWordAfterLabel(s))
+	return w == "incbin" || w == "binclude" || w == "incdir"
 }
 
 // known reports a name the assembler or the file defines.
@@ -271,7 +284,7 @@ func (u *unit) known(name string) bool {
 	if _, ok := u.prog.Symbols[name]; ok {
 		return true
 	}
-	return false
+	return u.opt.External[name]
 }
 
 // forEachName calls fn for each name in an operand that stands for a label
@@ -813,7 +826,7 @@ func (u *unit) checkSegments() {
 // checkIllegal finds undocumented opcodes the assembler does not take in its
 // default mode.
 func (u *unit) checkIllegal() {
-	if !u.opt.Complete {
+	if !u.opt.Complete || u.opt.IllegalOK {
 		return
 	}
 	directive := ""
