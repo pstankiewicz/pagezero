@@ -1,0 +1,188 @@
+// Package builtin holds the compilers PageZero ships for its own languages:
+// BASIC V2 (the petcat-exact tokenizer) and structured BASIC (.sbas). They
+// plug into the build package through its Compiler interface and need no
+// external program.
+//
+// Both write the PRG file only when there is no error diagnostic, so a failed
+// build never leaves a half-written output behind.
+package builtin
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"pagezero/internal/build"
+	"pagezero/internal/debuginfo"
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
+)
+
+// MaxSourceSize bounds one source file read by the compilers.
+const MaxSourceSize = 4 << 20
+
+// Compilers returns the built-in compilers by language, ready for
+// build.Options.Compilers.
+func Compilers() map[project.Language]build.Compiler {
+	return map[project.Language]build.Compiler{
+		project.LangBASIC:  BASIC{},
+		project.LangSBASIC: SBASIC{},
+	}
+}
+
+// readSource reads a source file, refusing one over MaxSourceSize.
+func readSource(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxSourceSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > MaxSourceSize {
+		return nil, fmt.Errorf("%s is larger than %d MB", filepath.Base(path), MaxSourceSize>>20)
+	}
+	return data, nil
+}
+
+// writeFile writes data to path through a temporary file in the same folder,
+// so the output appears complete or not at all.
+func writeFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".pagezero-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return err
+	}
+	return nil
+}
+
+// oneSource returns the only source of a request, or an error diagnostic.
+func oneSource(req build.CompileRequest, tool string) (string, *toolchain.Diagnostic) {
+	if len(req.Sources) != 1 {
+		return "", &toolchain.Diagnostic{
+			Severity: toolchain.Error, Tool: tool,
+			Message: fmt.Sprintf("target %q has %d sources; a %s target takes exactly one (use include for the rest)", req.Target.Name, len(req.Sources), req.Language),
+		}
+	}
+	return req.Sources[0], nil
+}
+
+// BASIC builds a .bas file (petcat text) with the built-in tokenizer.
+type BASIC struct{}
+
+// Compile implements build.Compiler.
+func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.CompileResult, error) {
+	const tool = "basic"
+	var res build.CompileResult
+	src, bad := oneSource(req, tool)
+	if bad != nil {
+		res.Diagnostics = []toolchain.Diagnostic{*bad}
+		return res, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	data, err := readSource(src)
+	if err != nil {
+		return res, err
+	}
+	rel, _ := req.Project.Rel(src)
+
+	dialect := basic.DialectForPath(src)
+	if id := req.Target.Dialect; id != "" {
+		if d, ok := basic.DialectByID(id); ok {
+			dialect = d
+		}
+	}
+	dialect = basic.ResolveDialect(data, dialect) // a #dialect directive wins
+	if !dialect.IsV2() {
+		res.Dialect = dialect.ID
+	}
+	load := req.Machine.BasicStart
+	if dialect.IsMachine() {
+		load = 0 // the program starts where its own machine's BASIC does
+	}
+	if req.Target.BasicStart != 0 { // the target says (BASIC 7.0 after GRAPHIC: $4001)
+		load = uint16(req.Target.BasicStart)
+	}
+	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: load, Dialect: dialect})
+	// The checks beyond petcat's (a GOTO into the void, names BASIC V2 reads
+	// as one variable, keywords inside names and in capitals) and those of
+	// the assistant (run time errors the text shows). The C64 takes all of
+	// these programs in, so they are warnings at most and never stop a
+	// build.
+	all := append([]basic.Diagnostic(nil), diags...)
+	for _, f := range basic.Assist(data, dialect) {
+		d := f.Diagnostic
+		if d.Severity == basic.Error {
+			d.Severity = basic.Warning
+		}
+		all = append(all, d)
+	}
+	for _, d := range all {
+		td := toolchain.Diagnostic{
+			File: rel, Line: d.Line + 1, Col: d.Col + 1,
+			Severity: basicSeverity(d.Severity), Message: d.Message, Tool: tool,
+			Key: d.Key, Arg: toolchain.PackArgs(d.Args),
+		}
+		if d.Code == basic.CodeProgramSize { // about the whole program
+			td.Line, td.Col = 0, 0
+		}
+		res.Diagnostics = append(res.Diagnostics, td)
+	}
+	if dialect.IsMachine() {
+		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
+			File: rel, Line: 1, Col: 1, Severity: toolchain.Info, Tool: tool, Key: "bld_machine_dialect",
+			Message: dialect.Name + " is for another machine: the program is written with its load address, but a C64 does not run it.",
+			Arg:     toolchain.PackArgs([]string{dialect.Name}),
+		})
+	}
+	if basic.HasErrors(diags) {
+		return res, nil
+	}
+	if prg == nil { // cannot happen without an error diagnostic; be safe
+		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
+			File: rel, Severity: toolchain.Error, Message: "the program could not be converted", Tool: tool, Key: "bld_not_converted",
+		})
+		return res, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
+	if err := writeFile(req.Output, prg); err != nil {
+		return res, err
+	}
+	res.Artifacts.PRG = req.Output
+	b := debuginfo.NewBuilder(build.DebugResolver(req.Project, filepath.Dir(src)))
+	b.AddBasic(src, lines)
+	res.Debug = b.Info()
+	return res, nil
+}
+
+func basicSeverity(s basic.Severity) toolchain.Severity {
+	switch s {
+	case basic.Error:
+		return toolchain.Error
+	case basic.Warning:
+		return toolchain.Warning
+	}
+	return toolchain.Info
+}

@@ -1,0 +1,20 @@
+{	"memory": [		{"name": "startup", "xname": "startup", "start": 2049, "end": 2061, "type": "NATIVE_CODE", "source": "(null)", "line": 0 },
+		{"name": "main", "xname": "main", "start": 2061, "end": 2100, "type": "NATIVE_CODE", "source": "main.c", "line": 9 },
+		{"name": "bump", "xname": "bump", "start": 2100, "end": 2120, "type": "NATIVE_CODE", "source": "main.c", "line": 4 }],
+	"variables": [],
+	"functions": [
+		{"name": "main", "xname": "main", "start": 2061, "end": 2100, "typeid": 0, "source": "main.c", "line": 9, "lines": [
+			{"start": 2061, "end": 2070, "source": "main.c", "line": 10},
+			{"start": 2070, "end": 2085, "source": "main.c", "line": 11},
+			{"start": 2085, "end": 2100, "source": "main.c", "line": 12}],
+			"origins":[],
+			"variables":[], "references": []},
+		{"name": "bump", "xname": "bump", "start": 2100, "end": 2120, "typeid": 0, "source": "main.c", "line": 4, "lines": [
+			{"start": 2100, "end": 2110, "source": "main.c", "line": 5},
+			{"start": 2110, "end": 2120, "source": "main.c", "line": 6}],
+			"origins":[],
+			"variables":[], "references": []}
+	],
+	"types": [
+		{"name": "", "typeid": 0, "size": 0}
+	]}

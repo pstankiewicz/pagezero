@@ -1,0 +1,913 @@
+# 6502 opcodes. Modes, bytes, cycles and flags are read from internal/m6502.
+# The title of a documented mnemonic is in the locales (opcode_title_*).
+= adc
+syn: ADC operand
+en: Adds the operand and the carry flag to A. The result lands in A and sets carry, overflow, zero and negative.
+pl: Dodaje argument i flagę przeniesienia do A. Wynik trafia do A i ustawia flagi C, V, Z i N.
+err.en: Carry is added too, so clear it with CLC before the first addition of a multi-byte sum. With the decimal flag set (SED) the result is BCD, and forgetting CLD afterwards breaks later maths. Overflow (V) is for signed numbers, carry (C) for unsigned.
+err.pl: Dodawane jest też przeniesienie, więc przed pierwszym dodawaniem sumy wielobajtowej wyczyść je przez CLC. Z flagą dziesiętną (SED) wynik jest BCD, a brak CLD potem psuje dalsze obliczenia. V dotyczy liczb ze znakiem, C – bez znaku.
+ex:
+          clc
+          lda lo
+          adc #$01
+          sta lo
+          lda hi
+          adc #$00
+          sta hi
+          rts
+  lo {byte} 0
+  hi {byte} 0
+= and
+syn: AND operand
+en: Bitwise AND of A and the operand; the result stays in A. Use it to clear bits or to test a group of bits.
+pl: Iloczyn bitowy A i argumentu; wynik zostaje w A. Służy do zerowania bitów lub sprawdzania grupy bitów.
+err.en: AND #$0F keeps the low nibble; AND #$F0 the high one. Only N and Z change, so carry is left as it was.
+err.pl: AND #$0F zostawia dolne cztery bity, AND #$F0 górne. Zmieniają się tylko N i Z, przeniesienie zostaje bez zmian.
+ex:
+          lda $d012
+          and #$07
+          sta $d020
+          rts
+= asl
+syn: ASL [operand]
+en: Shifts every bit one place to the left; bit 7 goes to the carry flag and bit 0 becomes 0. It doubles an unsigned number.
+pl: Przesuwa wszystkie bity o jedno miejsce w lewo; bit 7 trafia do flagi C, a bit 0 staje się 0. Podwaja liczbę bez znaku.
+err.en: Without an operand (ASL or ASL A) it works on A. On memory it is a read-modify-write instruction: it writes the old value back first, which matters for hardware registers. A 16-bit shift is ASL lo then ROL hi.
+err.pl: Bez argumentu (ASL lub ASL A) działa na A. Na pamięci to instrukcja odczyt-modyfikacja-zapis: najpierw zapisuje starą wartość, co ma znaczenie dla rejestrów sprzętowych. Przesunięcie 16-bitowe to ASL lo i ROL hi.
+ex:
+          lda value
+          asl
+          asl
+          sta value
+          rts
+  value {byte} 3
+= bcc
+syn: BCC label
+en: Branches when the carry flag is clear. After CMP it means the register was lower than the operand (unsigned).
+pl: Skacze, gdy flaga przeniesienia jest wyczyszczona. Po CMP oznacza, że rejestr był mniejszy od argumentu (bez znaku).
+err.en: A branch reaches only -128 to +127 bytes; farther targets are an assembler error (use the opposite branch over a JMP). It takes 3 cycles when taken, 4 when it crosses a page.
+err.pl: Skok sięga tylko -128 do +127 bajtów; dalszy cel to błąd asemblera (użyj przeciwnego skoku nad JMP). Wykonany zajmuje 3 cykle, 4 przy przejściu strony.
+ex:
+          lda $d012
+          cmp #$80
+          bcc upper
+          lda #1
+          rts
+  upper lda #0
+          rts
+= bcs
+syn: BCS label
+en: Branches when the carry flag is set. After CMP it means the register was equal or higher (unsigned).
+pl: Skacze, gdy flaga przeniesienia jest ustawiona. Po CMP oznacza, że rejestr był równy lub większy (bez znaku).
+err.en: Same range as every branch: -128 to +127. After SEC and SBC, carry set means no borrow happened.
+err.pl: Taki sam zasięg jak każdy skok warunkowy: -128 do +127. Po SEC i SBC ustawione C oznacza, że nie wystąpiło pożyczenie.
+ex:
+          lda $d012
+          cmp #$80
+          bcs lower
+          rts
+  lower inc $d020
+          rts
+= beq
+syn: BEQ label
+en: Branches when the zero flag is set: the last result was zero, or a compared pair was equal.
+pl: Skacze, gdy flaga zera jest ustawiona: ostatni wynik wynosił zero albo porównywane wartości były równe.
+err.en: Only the instructions that change Z set it: LDA, AND, CMP, INX, DEC and so on, but not STA or JMP. Branch range -128 to +127.
+err.pl: Z ustawiają tylko instrukcje, które ją zmieniają: LDA, AND, CMP, INX, DEC itd., ale nie STA ani JMP. Zasięg -128 do +127.
+ex:
+          ldx #5
+  loop dex
+          bne loop
+          rts
+= bit
+syn: BIT operand
+en: Tests bits of memory against A without changing A: Z is set when A AND the byte is zero, and bits 7 and 6 of the byte are copied to N and V.
+pl: Testuje bity pamięci względem A bez zmiany A: Z ustawia się, gdy A AND bajt daje zero, a bity 7 i 6 bajtu trafiają do N i V.
+err.en: There is no immediate form on the 6502 (BIT #$80 does not exist). Reading a hardware register with BIT can have side effects, for example a read of $DC0D clears the pending flags.
+err.pl: Na 6502 nie ma trybu natychmiastowego (BIT #$80 nie istnieje). Odczyt rejestru sprzętowego przez BIT może mieć skutki uboczne, np. odczyt $DC0D zeruje flagi przerwań.
+ex:
+  wait bit $d011
+          bpl wait
+          rts
+= bmi
+syn: BMI label
+en: Branches when the negative flag is set: bit 7 of the last result is 1 (a negative number in two's complement).
+pl: Skacze, gdy flaga ujemna jest ustawiona: bit 7 ostatniego wyniku to 1 (liczba ujemna w kodzie uzupełnień do dwóch).
+err.en: Use it after LDA, BIT or a calculation. Range -128 to +127.
+err.pl: Używaj po LDA, BIT lub obliczeniu. Zasięg -128 do +127.
+ex:
+          lda value
+          bmi negative
+          rts
+  negative lda #0
+          sta value
+          rts
+  value {byte} $ff
+= bne
+syn: BNE label
+en: Branches when the zero flag is clear: the last result was not zero, or the compared values differed.
+pl: Skacze, gdy flaga zera jest wyczyszczona: ostatni wynik nie był zerem albo porównywane wartości się różniły.
+err.en: The usual loop end: DEX then BNE. A loop that counts from 0 down with DEX runs 256 times. Range -128 to +127.
+err.pl: Zwykłe zakończenie pętli: DEX i BNE. Pętla liczona od 0 w dół przez DEX wykonuje się 256 razy. Zasięg -128 do +127.
+ex:
+          ldx #$00
+  loop inc $0400,x
+          dex
+          bne loop
+          rts
+= bpl
+syn: BPL label
+en: Branches when the negative flag is clear: bit 7 of the last result is 0.
+pl: Skacze, gdy flaga ujemna jest wyczyszczona: bit 7 ostatniego wyniku to 0.
+err.en: A counter loop that has to include 0 can use DEX then BPL, which stops at 128 or more. Range -128 to +127.
+err.pl: Pętla licząca z zerem włącznie może użyć DEX i BPL, która kończy się przy 128 i więcej. Zasięg -128 do +127.
+ex:
+          ldx #9
+  loop lda text,x
+          sta $0400,x
+          dex
+          bpl loop
+          rts
+  text {byte} 1,2,3,4,5,6,7,8,9,10
+= brk
+syn: BRK
+en: Software interrupt: pushes the address of BRK plus 2 and the status with the B flag, then jumps through the vector at $FFFE. It is two bytes long, the second one is skipped.
+pl: Przerwanie programowe: odkłada na stos adres BRK plus 2 i status z flagą B, po czym skacze przez wektor z $FFFE. Zajmuje dwa bajty, drugi jest pomijany.
+err.en: Zeroed memory is full of $00, which is BRK: a program that runs into empty memory ends in the BRK handler. On the C64 with the KERNAL on, the vector leads to the monitor-less BASIC warm start.
+err.pl: Wyzerowana pamięć jest pełna $00, czyli BRK: program wpadający w pustą pamięć kończy w obsłudze BRK. Na C64 z włączonym KERNAL-em wektor prowadzi do ciepłego startu BASIC-a.
+ex:
+          lda #$00
+          brk
+          nop
+= bvc
+syn: BVC label
+en: Branches when the overflow flag is clear.
+pl: Skacze, gdy flaga przepełnienia jest wyczyszczona.
+err.en: V is set by ADC, SBC, BIT and CLV/the SO pin. It is rarely used; the V flag after BIT is bit 6 of the memory byte. Range -128 to +127.
+err.pl: V ustawiają ADC, SBC, BIT oraz CLV/wejście SO. Rzadko używane; po BIT flaga V to bit 6 bajtu z pamięci. Zasięg -128 do +127.
+ex:
+  wait bit $dc0d
+          bvc wait
+          rts
+= bvs
+syn: BVS label
+en: Branches when the overflow flag is set; after a signed addition or subtraction that means the result does not fit.
+pl: Skacze, gdy flaga przepełnienia jest ustawiona; po dodawaniu lub odejmowaniu liczb ze znakiem oznacza, że wynik się nie mieści.
+err.en: Check it right after the ADC or SBC, before any other instruction changes it. Range -128 to +127.
+err.pl: Sprawdź ją zaraz po ADC lub SBC, zanim inna instrukcja ją zmieni. Zasięg -128 do +127.
+ex:
+          clc
+          lda #$70
+          adc #$70
+          bvs overflow
+          rts
+  overflow lda #$7f
+          rts
+= clc
+syn: CLC
+en: Clears the carry flag. Do it before the first ADC of a sum.
+pl: Zeruje flagę przeniesienia. Rób to przed pierwszym ADC sumy.
+err.en: The carry also takes part in the rotates ROL and ROR. Forgetting CLC gives a result that is one too high.
+err.pl: Przeniesienie bierze też udział w rotacjach ROL i ROR. Brak CLC daje wynik o jeden za duży.
+ex:
+          clc
+          lda #5
+          adc #3
+          rts
+= cld
+syn: CLD
+en: Clears the decimal flag, so ADC and SBC work in binary again.
+pl: Zeruje flagę dziesiętną, więc ADC i SBC znów liczą binarnie.
+err.en: The C64 does not clear D at start. Put CLD at the top of code that does maths, or after any SED.
+err.pl: C64 nie zeruje D przy starcie. Wstaw CLD na początku kodu liczącego albo po każdym SED.
+ex:
+          cld
+          lda #$09
+          clc
+          adc #$01
+          rts
+= cli
+syn: CLI
+en: Clears the interrupt disable flag, so IRQ interrupts are allowed again.
+pl: Zeruje flagę blokady przerwań, więc przerwania IRQ są znów dozwolone.
+err.en: Finish setting up the IRQ vector and the interrupt source before CLI, or an interrupt can arrive half set up. An IRQ handler that never acknowledges its source fires again at once.
+err.pl: Dokończ ustawianie wektora IRQ i źródła przerwania przed CLI, bo przerwanie może przyjść w połowie konfiguracji. Obsługa IRQ, która nie potwierdza źródła, wywoła się znowu natychmiast.
+ex:
+          sei
+          lda #<irq
+          sta $0314
+          lda #>irq
+          sta $0315
+          cli
+          rts
+  irq jmp $ea31
+= clv
+syn: CLV
+en: Clears the overflow flag. There is no instruction to set it.
+pl: Zeruje flagę przepełnienia. Nie ma instrukcji, która ją ustawia.
+err.en: It is the only way to clear V from code; BIT or a calculation can set it again.
+err.pl: To jedyny sposób na wyczyszczenie V z kodu; BIT lub obliczenie mogą ją znów ustawić.
+ex:
+          clv
+          bvc done
+  done rts
+= cmp
+syn: CMP operand
+en: Compares A with the operand by subtracting it without storing the result. Z is set for equal; C is set when A is greater or equal (unsigned).
+pl: Porównuje A z argumentem, odejmując go bez zapisu wyniku. Z ustawia się przy równości; C, gdy A jest większe lub równe (bez znaku).
+err.en: A is not changed. Carry is not an input, so no SEC is needed. For signed numbers CMP is not enough; check N and V as well.
+err.pl: A się nie zmienia. Przeniesienie nie jest wejściem, więc SEC nie jest potrzebne. Dla liczb ze znakiem CMP nie wystarcza; sprawdź też N i V.
+ex:
+          lda $d012
+          cmp #100
+          bne no
+          inc $d020
+  no rts
+= cpx
+syn: CPX operand
+en: Compares X with the operand like CMP does for A. It has immediate, zero page and absolute modes only.
+pl: Porównuje X z argumentem tak jak CMP dla A. Ma tylko tryby natychmiastowy, zeropage i absolutny.
+err.en: No indexed modes, so there is no CPX table,x; load A and use CMP.
+err.pl: Brak trybów indeksowanych, więc nie ma CPX tablica,x; załaduj A i użyj CMP.
+ex:
+          ldx #0
+  loop inx
+          cpx #10
+          bne loop
+          rts
+= cpy
+syn: CPY operand
+en: Compares Y with the operand like CMP does for A.
+pl: Porównuje Y z argumentem tak jak CMP dla A.
+err.en: Same limits as CPX: immediate, zero page and absolute only.
+err.pl: Takie same ograniczenia jak CPX: tylko natychmiastowy, zeropage i absolutny.
+ex:
+          ldy #0
+  loop iny
+          cpy #40
+          bne loop
+          rts
+= dec
+syn: DEC address
+en: Subtracts one from a memory byte. It changes N and Z but not carry.
+pl: Odejmuje jeden od bajtu w pamięci. Zmienia N i Z, ale nie przeniesienie.
+err.en: There is no DEC A on the NMOS 6502: use SEC, SBC #1, or work with X or Y (DEX, DEY). It is a read-modify-write instruction, so it writes the old value back first.
+err.pl: Na NMOS 6502 nie ma DEC A: użyj SEC i SBC #1 albo pracuj na X lub Y (DEX, DEY). To instrukcja odczyt-modyfikacja-zapis, więc najpierw zapisuje starą wartość.
+ex:
+          dec counter
+          bne again
+  again rts
+  counter {byte} 3
+= dex
+syn: DEX
+en: Subtracts one from X. Going from 0 wraps to $FF.
+pl: Odejmuje jeden od X. Z 0 przechodzi na $FF.
+err.en: Z is set when X reaches 0, which makes DEX followed by BNE the shortest loop. Carry is not changed.
+err.pl: Z ustawia się, gdy X dojdzie do 0, więc DEX i BNE to najkrótsza pętla. Przeniesienie się nie zmienia.
+ex:
+          ldx #8
+  loop dex
+          bne loop
+          rts
+= dey
+syn: DEY
+en: Subtracts one from Y. Going from 0 wraps to $FF.
+pl: Odejmuje jeden od Y. Z 0 przechodzi na $FF.
+err.en: Used for loops over (zp),Y tables: DEY then BPL or BNE.
+err.pl: Używane w pętlach po tablicach (zp),Y: DEY i BPL lub BNE.
+ex:
+          ldy #7
+  loop lda #0
+          sta $0400,y
+          dey
+          bpl loop
+          rts
+= eor
+syn: EOR operand
+en: Exclusive OR of A and the operand: bits that are 1 in the operand are flipped in A.
+pl: Alternatywa wykluczająca A i argumentu: bity równe 1 w argumencie są odwracane w A.
+err.en: EOR #$FF flips every bit (a one's complement); add 1 for two's complement. Only N and Z change.
+err.pl: EOR #$FF odwraca wszystkie bity (uzupełnienie do jedności); dodaj 1, by dostać uzupełnienie do dwóch. Zmieniają się tylko N i Z.
+ex:
+          lda $d020
+          eor #$0f
+          sta $d020
+          rts
+= inc
+syn: INC address
+en: Adds one to a memory byte. It changes N and Z but not carry.
+pl: Dodaje jeden do bajtu w pamięci. Zmienia N i Z, ale nie przeniesienie.
+err.en: No INC A on the NMOS 6502. It is a read-modify-write instruction. A 16-bit increment is INC lo, BNE skip, INC hi.
+err.pl: Na NMOS 6502 nie ma INC A. To instrukcja odczyt-modyfikacja-zapis. Inkrementacja 16-bitowa to INC lo, BNE skip, INC hi.
+ex:
+          inc lo
+          bne skip
+          inc hi
+  skip rts
+  lo {byte} 0
+  hi {byte} 0
+= inx
+syn: INX
+en: Adds one to X. From $FF it wraps to 0.
+pl: Dodaje jeden do X. Z $FF przechodzi na 0.
+err.en: Carry is not changed, so INX cannot be used to add with carry.
+err.pl: Przeniesienie się nie zmienia, więc INX nie służy do dodawania z przeniesieniem.
+ex:
+          ldx #0
+  loop txa
+          sta $0400,x
+          inx
+          cpx #40
+          bne loop
+          rts
+= iny
+syn: INY
+en: Adds one to Y. From $FF it wraps to 0.
+pl: Dodaje jeden do Y. Z $FF przechodzi na 0.
+err.en: Walking a page with (zp),Y: when Y wraps from $FF to 0, increase the high byte of the pointer.
+err.pl: Przy chodzeniu po stronie przez (zp),Y: gdy Y przejdzie z $FF na 0, zwiększ starszy bajt wskaźnika.
+ex:
+          ldy #0
+  loop lda #1
+          sta $0400,y
+          iny
+          bne loop
+          rts
+= jmp
+syn: JMP address | JMP (address)
+en: Continues at a new address. The indirect form reads the target from a pointer in memory.
+pl: Kontynuuje od nowego adresu. Postać pośrednia czyta cel ze wskaźnika w pamięci.
+err.en: JMP ($xxFF) has a famous bug: the high byte of the target is read from $xx00, not from the next page, so a pointer at the end of a page jumps to a wrong place. Keep the pointer away from $xxFF. JMP does not push anything, so an RTS afterwards returns to the caller of the caller.
+err.pl: JMP ($xxFF) ma słynny błąd: starszy bajt celu jest czytany z $xx00, a nie z następnej strony, więc wskaźnik na końcu strony skacze w złe miejsce. Trzymaj wskaźnik z dala od $xxFF. JMP niczego nie odkłada na stos, więc późniejsze RTS wraca do wywołującego wywołującego.
+ex:
+          jmp (vector)
+  vector {word} start
+  start rts
+= jsr
+syn: JSR address
+en: Calls a subroutine: pushes the return address minus one and jumps. RTS comes back to the instruction after the JSR.
+pl: Wywołuje podprogram: odkłada na stos adres powrotu pomniejszony o jeden i skacze. RTS wraca do instrukcji po JSR.
+err.en: A subroutine without RTS never returns. Every JSR uses 2 bytes of the 256-byte stack, so deep recursion overflows it. JSR followed by RTS can be replaced by one JMP (a tail call).
+err.pl: Podprogram bez RTS nigdy nie wraca. Każdy JSR zajmuje 2 bajty 256-bajtowego stosu, więc głęboka rekurencja go przepełni. JSR i RTS po nim można zastąpić jednym JMP.
+ex:
+          jsr border
+          rts
+  border inc $d020
+          rts
+= lda
+syn: LDA operand
+en: Loads A with a value: a constant (LDA #5), a byte from memory (LDA $D012) or an indexed byte (LDA table,X).
+pl: Ładuje A wartością: stałą (LDA #5), bajtem z pamięci (LDA $D012) lub bajtem indeksowanym (LDA tablica,X).
+err.en: LDA 5 reads address 5; LDA #5 loads the number 5 (forgetting # is the most common mistake). N and Z follow the loaded value. LDA table,X or ,Y takes 1 cycle more when the index crosses a page.
+err.pl: LDA 5 czyta adres 5; LDA #5 ładuje liczbę 5 (brak # to najczęstszy błąd). N i Z odpowiadają wczytanej wartości. LDA tablica,X lub ,Y trwa o 1 cykl dłużej, gdy indeks przekroczy granicę strony.
+ex:
+          lda #$00
+          sta $d020
+          lda $d012
+          rts
+= ldx
+syn: LDX operand
+en: Loads X. It indexes with Y (LDX table,Y) because X has no X-indexed mode.
+pl: Ładuje X. Indeksuje przez Y (LDX tablica,Y), bo X nie ma trybu indeksowanego przez X.
+err.en: LDX #5 is a constant, LDX 5 reads address 5. Zero page has ,Y only. A page crossing with absolute,Y costs a cycle.
+err.pl: LDX #5 to stała, LDX 5 czyta adres 5. Zeropage ma tylko ,Y. Przejście strony przy absolute,Y kosztuje cykl.
+ex:
+          ldx #$ff
+          txs
+          rts
+= ldy
+syn: LDY operand
+en: Loads Y. Indexed modes use X (LDY table,X).
+pl: Ładuje Y. Tryby indeksowane używają X (LDY tablica,X).
+err.en: Y is the register for (zp),Y; remember to set Y to 0 for the first byte.
+err.pl: Y to rejestr dla (zp),Y; pamiętaj o ustawieniu Y na 0 dla pierwszego bajtu.
+ex:
+          ldy #0
+          lda ($fb),y
+          rts
+= lsr
+syn: LSR [operand]
+en: Shifts every bit one place to the right; bit 0 goes to the carry flag and bit 7 becomes 0. It halves an unsigned number.
+pl: Przesuwa wszystkie bity o jedno miejsce w prawo; bit 0 trafia do C, a bit 7 staje się 0. Dzieli liczbę bez znaku na pół.
+err.en: N is always cleared. It does not divide signed numbers correctly. On memory it writes the old value back first, like every read-modify-write instruction.
+err.pl: N jest zawsze zerowane. Nie dzieli poprawnie liczb ze znakiem. Na pamięci najpierw zapisuje starą wartość, jak każda instrukcja odczyt-modyfikacja-zapis.
+ex:
+          lda $d012
+          lsr
+          lsr
+          lsr
+          sta $d020
+          rts
+= nop
+syn: NOP
+en: Does nothing for 2 cycles. It is used to pad code, for exact timing and to blank out an instruction.
+pl: Nie robi nic przez 2 cykle. Służy do wyrównania kodu, dokładnego taktowania i wygaszania instrukcji.
+err.en: The undocumented NOPs (marked * in the table) take operands and skip bytes; they are handy for timing, but not every assembler takes them under the name NOP.
+err.pl: Nieudokumentowane NOP-y (oznaczone * w tabeli) mają argumenty i pomijają bajty; przydają się do taktowania, ale nie każdy asembler przyjmuje je pod nazwą NOP.
+ex:
+          nop
+          nop
+          rts
+= ora
+syn: ORA operand
+en: Bitwise OR of A and the operand: it sets the bits that are 1 in the operand.
+pl: Suma bitowa A i argumentu: ustawia bity równe 1 w argumencie.
+err.en: Used to switch bits on: LDA $D015, ORA #1, STA $D015 enables sprite 0. Only N and Z change.
+err.pl: Służy do włączania bitów: LDA $D015, ORA #1, STA $D015 włącza duszka 0. Zmieniają się tylko N i Z.
+ex:
+          lda $d015
+          ora #$01
+          sta $d015
+          rts
+= pha
+syn: PHA
+en: Pushes A on the stack (page 1, $0100-$01FF) and lowers the stack pointer.
+pl: Odkłada A na stos (strona 1, $0100-$01FF) i zmniejsza wskaźnik stosu.
+err.en: Every PHA needs a PLA, in the reverse order, or the next RTS returns to a wrong address. The stack holds 256 bytes only. Flags are not changed.
+err.pl: Każde PHA potrzebuje PLA, w odwrotnej kolejności, inaczej następne RTS wróci pod zły adres. Stos ma tylko 256 bajtów. Flagi się nie zmieniają.
+ex:
+          pha
+          lda #0
+          sta $d020
+          pla
+          rts
+= php
+syn: PHP
+en: Pushes the status register on the stack, with the B and bit 5 set in the pushed copy.
+pl: Odkłada rejestr statusu na stos, z ustawionymi B i bitem 5 w odłożonej kopii.
+err.en: Pair it with PLP. In an interrupt handler the saved status is pushed by the CPU already.
+err.pl: Używaj w parze z PLP. W obsłudze przerwania status odkłada już sam procesor.
+ex:
+          php
+          sei
+          inc $d020
+          plp
+          rts
+= pla
+syn: PLA
+en: Pulls the top byte of the stack into A; N and Z follow the value.
+pl: Zdejmuje wierzchni bajt stosu do A; N i Z odpowiadają wartości.
+err.en: PLA without a PHA takes a byte of a return address. To save X, use TXA, PHA and later PLA, TAX.
+err.pl: PLA bez PHA zabiera bajt adresu powrotu. Aby zachować X, użyj TXA, PHA, a później PLA, TAX.
+ex:
+          pha
+          pla
+          rts
+= plp
+syn: PLP
+en: Pulls the status register from the stack, so all flags, including the interrupt disable flag, take the stored values.
+pl: Zdejmuje rejestr statusu ze stosu, więc wszystkie flagi, także blokada przerwań, przyjmują zapisane wartości.
+err.en: PLP may switch interrupts on or off, depending on what was pushed.
+err.pl: PLP może włączyć lub wyłączyć przerwania, zależnie od tego, co odłożono.
+ex:
+          php
+          plp
+          rts
+= rol
+syn: ROL [operand]
+en: Rotates the bits one place left through the carry: the old carry becomes bit 0 and bit 7 becomes the new carry.
+pl: Obraca bity o jedno miejsce w lewo przez przeniesienie: stare C staje się bitem 0, a bit 7 nowym C.
+err.en: Clear or set the carry before the first rotate, or its old value moves in. ASL lo then ROL hi is a 16-bit shift left.
+err.pl: Wyczyść lub ustaw przeniesienie przed pierwszą rotacją, inaczej wsunie się jego stara wartość. ASL lo i ROL hi to przesunięcie 16-bitowe w lewo.
+ex:
+          asl lo
+          rol hi
+          rts
+  lo {byte} $80
+  hi {byte} 0
+= ror
+syn: ROR [operand]
+en: Rotates the bits one place right through the carry: the old carry becomes bit 7 and bit 0 becomes the new carry.
+pl: Obraca bity o jedno miejsce w prawo przez przeniesienie: stare C staje się bitem 7, a bit 0 nowym C.
+err.en: LSR hi then ROR lo is a 16-bit shift right. The very first 6502 chips (1975) had no ROR; the C64's has it.
+err.pl: LSR hi i ROR lo to przesunięcie 16-bitowe w prawo. Pierwsze układy 6502 (1975) nie miały ROR; ten w C64 go ma.
+ex:
+          lsr hi
+          ror lo
+          rts
+  lo {byte} 1
+  hi {byte} 1
+= rti
+syn: RTI
+en: Returns from an interrupt: pulls the status and then the return address (the exact one, not minus one).
+pl: Wraca z przerwania: zdejmuje status, a potem adres powrotu (dokładny, nie pomniejszony o jeden).
+err.en: Do not use RTS to leave a handler that the CPU called, and do not use RTI after a JSR. The handler has to restore A, X and Y it changed. When your handler is a KERNAL IRQ hook, end it with JMP $EA31 instead.
+err.pl: Nie używaj RTS do wyjścia z obsługi wywołanej przez procesor ani RTI po JSR. Obsługa musi przywrócić A, X i Y, które zmieniła. Gdy to haczyk IRQ KERNAL-a, zakończ go przez JMP $EA31.
+ex:
+  nmi pha
+          lda $dd0d
+          pla
+          rti
+= rts
+syn: RTS
+en: Returns from a subroutine: pulls the return address, adds one and continues there.
+pl: Wraca z podprogramu: zdejmuje adres powrotu, dodaje jeden i kontynuuje stamtąd.
+err.en: Unbalanced PHA/PLA inside the subroutine makes RTS return to a wrong place. A program started by SYS ends with RTS to get back to BASIC.
+err.pl: Niezbilansowane PHA/PLA w podprogramie sprawia, że RTS wraca w złe miejsce. Program uruchomiony przez SYS kończy się RTS, aby wrócić do BASIC-a.
+ex:
+          jsr sub
+          rts
+  sub lda #1
+          rts
+= sbc
+syn: SBC operand
+en: Subtracts the operand and the inverted carry (the borrow) from A. The carry must be set for a normal subtraction.
+pl: Odejmuje od A argument i odwrócone przeniesienie (pożyczkę). Dla zwykłego odejmowania przeniesienie musi być ustawione.
+err.en: Always SEC before the first SBC of a calculation. After it carry set means no borrow, so BCS branches when A was greater or equal. The opcode $EB is an undocumented copy of SBC #imm.
+err.pl: Zawsze SEC przed pierwszym SBC obliczenia. Po nim ustawione C oznacza brak pożyczki, więc BCS skacze, gdy A było większe lub równe. Opcode $EB to nieudokumentowana kopia SBC #imm.
+ex:
+          sec
+          lda lo
+          sbc #1
+          sta lo
+          lda hi
+          sbc #0
+          sta hi
+          rts
+  lo {byte} 0
+  hi {byte} 1
+= sec
+syn: SEC
+en: Sets the carry flag. Do it before the first SBC of a subtraction.
+pl: Ustawia flagę przeniesienia. Rób to przed pierwszym SBC odejmowania.
+err.en: SEC also marks "greater or equal" for the shifts and compare tricks. Forgetting it makes the result one too small.
+err.pl: SEC służy też do znakowania "większe lub równe" w trikach z przesunięciami i porównaniami. Brak go daje wynik o jeden za mały.
+ex:
+          sec
+          lda #10
+          sbc #3
+          rts
+= sed
+syn: SED
+en: Sets the decimal flag: ADC and SBC now work on packed decimal numbers (two digits per byte).
+pl: Ustawia flagę dziesiętną: ADC i SBC liczą teraz na liczbach dziesiętnych pakowanych (dwie cyfry w bajcie).
+err.en: Always CLD again afterwards, or every later calculation, including those of the KERNAL IRQ, will be wrong. Interrupt handlers must not assume D is clear.
+err.pl: Zawsze potem CLD, inaczej każde późniejsze obliczenie, także w IRQ KERNAL-a, będzie błędne. Obsługa przerwania nie może zakładać, że D jest wyczyszczone.
+ex:
+          sed
+          clc
+          lda #$19
+          adc #$01
+          cld
+          rts
+= sei
+syn: SEI
+en: Sets the interrupt disable flag, so the CPU ignores IRQ interrupts until CLI. NMI still comes through.
+pl: Ustawia flagę blokady przerwań, więc procesor ignoruje przerwania IRQ do czasu CLI. NMI nadal przechodzi.
+err.en: Used while changing the IRQ vector. Do not leave it set for long: the keyboard, the clock and the cursor of the KERNAL depend on the IRQ.
+err.pl: Używane przy zmianie wektora IRQ. Nie zostawiaj jej długo ustawionej: klawiatura, zegar i kursor KERNAL-a zależą od IRQ.
+ex:
+          sei
+          lda #$35
+          sta $01
+          cli
+          rts
+= sta
+syn: STA operand
+en: Stores A in memory. No flags change.
+pl: Zapisuje A w pamięci. Żadne flagi się nie zmieniają.
+err.en: There is no immediate form (STA #5 is nonsense). Stores to ROM areas are lost, and writes to $D000-$DFFF go to the I/O chips only when they are switched in. An indexed store always takes the extra cycle, page crossing or not.
+err.pl: Nie ma trybu natychmiastowego (STA #5 to bzdura). Zapisy do obszarów ROM przepadają, a zapisy w $D000-$DFFF trafiają do układów I/O tylko gdy są włączone. Zapis indeksowany zawsze trwa o cykl dłużej, niezależnie od strony.
+ex:
+          lda #14
+          sta $d020
+          lda #6
+          sta $d021
+          rts
+= stx
+syn: STX operand
+en: Stores X in memory. It has zero page,Y and absolute modes but no X-indexed one.
+pl: Zapisuje X w pamięci. Ma tryby zeropage,Y i absolutny, ale nie indeksowany przez X.
+err.en: No flags change. For a table indexed by X, use STA.
+err.pl: Żadne flagi się nie zmieniają. Do tablicy indeksowanej przez X użyj STA.
+ex:
+          ldx #$ff
+          stx $d015
+          rts
+= sty
+syn: STY operand
+en: Stores Y in memory. It has zero page,X and absolute modes but no Y-indexed one.
+pl: Zapisuje Y w pamięci. Ma tryby zeropage,X i absolutny, ale nie indeksowany przez Y.
+err.en: No flags change.
+err.pl: Żadne flagi się nie zmieniają.
+ex:
+          ldy #7
+          sty $d020
+          rts
+= tax
+syn: TAX
+en: Copies A to X; N and Z follow the value.
+pl: Kopiuje A do X; N i Z odpowiadają wartości.
+err.en: The copy does not move the value; both registers have it afterwards.
+err.pl: Kopia nie przenosi wartości; po niej oba rejestry ją mają.
+ex:
+          lda #3
+          tax
+          rts
+= tay
+syn: TAY
+en: Copies A to Y; N and Z follow the value.
+pl: Kopiuje A do Y; N i Z odpowiadają wartości.
+err.en: To copy X to Y go through A: TXA then TAY.
+err.pl: Aby skopiować X do Y, użyj A: TXA i TAY.
+ex:
+          lda #3
+          tay
+          rts
+= tsx
+syn: TSX
+en: Copies the stack pointer to X; N and Z follow the value.
+pl: Kopiuje wskaźnik stosu do X; N i Z odpowiadają wartości.
+err.en: The stack pointer is the low byte of the next free stack address in page 1.
+err.pl: Wskaźnik stosu to młodszy bajt następnego wolnego adresu stosu na stronie 1.
+ex:
+          tsx
+          stx $0400
+          rts
+= txa
+syn: TXA
+en: Copies X to A; N and Z follow the value.
+pl: Kopiuje X do A; N i Z odpowiadają wartości.
+err.en: Used to move X through A to the stack: TXA, PHA.
+err.pl: Służy do przeniesienia X przez A na stos: TXA, PHA.
+ex:
+          ldx #3
+          txa
+          rts
+= txs
+syn: TXS
+en: Copies X to the stack pointer. It does not change any flag.
+pl: Kopiuje X do wskaźnika stosu. Nie zmienia żadnej flagi.
+err.en: LDX #$FF then TXS resets the stack to empty; do it only at the start of a program that never returns, since the return address is lost.
+err.pl: LDX #$FF i TXS resetują stos do pustego; rób to tylko na początku programu, który nie wraca, bo adres powrotu przepada.
+ex:
+          ldx #$ff
+          txs
+          rts
+= tya
+syn: TYA
+en: Copies Y to A; N and Z follow the value.
+pl: Kopiuje Y do A; N i Z odpowiadają wartości.
+err.en: To save Y on the stack: TYA, PHA.
+err.pl: Aby zachować Y na stosie: TYA, PHA.
+ex:
+          ldy #3
+          tya
+          rts
+# ---- undocumented opcodes ----
+= alr, asr
+title.en: AND then shift right (LSR)
+title.pl: AND, potem przesunięcie w prawo (LSR)
+syn: ALR #value
+en: Does AND with the value and then LSR on A in one instruction. Stable on all chips.
+pl: Wykonuje AND z wartością, a potem LSR na A w jednej instrukcji. Stabilny na wszystkich układach.
+err.en: Immediate only. ACME and DASM know it only as ASR, ca65 only as ALR; 64tass and KickAssembler take both.
+err.pl: Tylko natychmiastowy. ACME i DASM znają go tylko jako ASR, ca65 tylko jako ALR; 64tass i KickAssembler przyjmują oba.
+ex:
+          lda #$ff
+          alr #$0f
+          rts
+= anc, anc2
+title.en: AND, then copy bit 7 to carry
+title.pl: AND, potem kopia bitu 7 do przeniesienia
+syn: ANC #value
+en: Does AND with the value and copies the negative flag into the carry flag, as if the result were rotated.
+pl: Wykonuje AND z wartością i kopiuje flagę ujemną do przeniesienia, jakby wynik został obrócony.
+err.en: Two opcodes ($0B and $2B) do the same. Immediate only; stable.
+err.pl: Dwa kody ($0B i $2B) robią to samo. Tylko natychmiastowy; stabilny.
+ex:
+          lda #$80
+          anc #$ff
+          rts
+= ane, xaa
+title.en: Unstable: (A or magic) and X and value
+title.pl: Niestabilny: (A or stała) and X and wartość
+syn: ANE #value
+en: Combines A, X and the value with a "magic" constant that depends on the chip, the temperature and the VIC.
+pl: Łączy A, X i wartość ze "stałą magiczną", która zależy od układu, temperatury i VIC-a.
+err.en: Unstable: do not use it in a program that has to run on real machines. Other names: XAA.
+err.pl: Niestabilny: nie używaj w programie, który ma działać na prawdziwych maszynach. Inna nazwa: XAA.
+ex:
+          lda #$ff
+          ldx #$0f
+          ane #$f0
+          rts
+= arr
+title.en: AND, then rotate right with odd flags
+title.pl: AND, potem obrót w prawo z nietypowymi flagami
+syn: ARR #value
+en: Does AND with the value and rotates A right through the carry. The flags C and V come from bits 6 and 5 of the result, not from the usual rules.
+pl: Wykonuje AND z wartością i obraca A w prawo przez przeniesienie. Flagi C i V pochodzą z bitów 6 i 5 wyniku, a nie ze zwykłych reguł.
+err.en: In decimal mode it behaves differently again. Immediate only.
+err.pl: W trybie dziesiętnym zachowuje się jeszcze inaczej. Tylko natychmiastowy.
+ex:
+          lda #$ff
+          clc
+          arr #$7f
+          rts
+= dcp, dcm
+title.en: Decrement memory, then compare with A
+title.pl: Zmniejsz pamięć, potem porównaj z A
+syn: DCP operand
+en: DEC on a memory byte followed by CMP with A, in one instruction.
+pl: DEC na bajcie pamięci, a po nim CMP z A, w jednej instrukcji.
+err.en: A read-modify-write instruction, so it takes 5 to 8 cycles and writes the old value back first. Stable. Also written DCM.
+err.pl: Instrukcja odczyt-modyfikacja-zapis, więc trwa 5 do 8 cykli i najpierw zapisuje starą wartość. Stabilna. Zapisywana też jako DCM.
+ex:
+          lda #5
+          dcp value
+          rts
+  value {byte} 6
+= isc, isb, ins
+title.en: Increment memory, then subtract it from A
+title.pl: Zwiększ pamięć, potem odejmij od A
+syn: ISC operand
+en: INC on a memory byte followed by SBC from A, in one instruction.
+pl: INC na bajcie pamięci, a po nim SBC od A, w jednej instrukcji.
+err.en: Set the carry first (SEC) like before SBC. Known as ISC, ISB or INS. Read-modify-write, 5 to 8 cycles. DASM accepts only ISB.
+err.pl: Najpierw ustaw przeniesienie (SEC) jak przed SBC. Znany jako ISC, ISB lub INS. Odczyt-modyfikacja-zapis, 5 do 8 cykli. DASM przyjmuje tylko ISB.
+ex:
+          sec
+          lda #9
+          isc value
+          rts
+  value {byte} 3
+= jam, kil, hlt
+title.en: Freezes the CPU
+title.pl: Zawiesza procesor
+syn: JAM
+en: Twelve opcodes that halt the CPU for good. Only a reset brings it back; interrupts do not.
+pl: Dwanaście kodów, które zatrzymują procesor na stałe. Wraca dopiero po resecie; przerwania nie pomagają.
+err.en: Code that ran into data often hits a JAM; PageZero stops a run in VICE at such an opcode and tells you. Other names: KIL, HLT. KickAssembler and DASM have no name for it, so their example writes the byte $02.
+err.pl: Kod, który wpadł w dane, często trafia na JAM; PageZero zatrzymuje uruchomienie w VICE na takim kodzie i mówi o tym. Inne nazwy: KIL, HLT. KickAssembler i DASM nie mają dla niego nazwy, więc ich przykład zapisuje bajt $02.
+ex:
+          jam
+= las, lae
+title.en: Memory and stack pointer to A, X and SP
+title.pl: Pamięć i wskaźnik stosu do A, X i SP
+syn: LAS address,Y
+en: ANDs a memory byte with the stack pointer and puts the result in A, X and the stack pointer.
+pl: Wykonuje AND bajtu z pamięci i wskaźnika stosu, a wynik wkłada do A, X i wskaźnika stosu.
+err.en: Only absolute,Y. It changes the stack pointer, which can wreck the return addresses.
+err.pl: Tylko absolute,Y. Zmienia wskaźnik stosu, co może zniszczyć adresy powrotu.
+ex:
+          ldy #0
+          las $c000,y
+          rts
+= lax
+title.en: Load A and X together
+title.pl: Załaduj A i X naraz
+syn: LAX operand
+en: Loads the same memory byte into A and X in one instruction; faster than LDA then TAX.
+pl: Ładuje ten sam bajt z pamięci do A i X w jednej instrukcji; szybsze niż LDA i TAX.
+err.en: There is no immediate form (that one is the unstable LXA). Zero page,Y and absolute,Y are available. Stable.
+err.pl: Nie ma trybu natychmiastowego (ten to niestabilny LXA). Dostępne są zeropage,Y i absolute,Y. Stabilny.
+ex:
+          lax value
+          rts
+  value {byte} 42
+= lxa, oal, atx
+title.en: Unstable: load A and X with a constant
+title.pl: Niestabilny: załaduj A i X stałą
+syn: LXA #value
+en: Combines A with the value and a chip dependent constant and puts it in A and X.
+pl: Łączy A z wartością i stałą zależną od układu, a wynik wkłada do A i X.
+err.en: Unstable, like ANE. Do not rely on it. Other names: OAL, ATX. ca65 has no name for it, so its example writes the bytes $AB, $FF.
+err.pl: Niestabilny, jak ANE. Nie polegaj na nim. Inne nazwy: OAL, ATX. ca65 nie ma dla niego nazwy, więc jego przykład zapisuje bajty $AB, $FF.
+ex:
+          lxa #$ff
+          rts
+= rla
+title.en: Rotate memory left, then AND with A
+title.pl: Obróć pamięć w lewo, potem AND z A
+syn: RLA operand
+en: ROL on a memory byte followed by AND of the result with A.
+pl: ROL na bajcie pamięci, a po nim AND wyniku z A.
+err.en: Read-modify-write, 5 to 8 cycles; the old value is written back first. Stable.
+err.pl: Odczyt-modyfikacja-zapis, 5 do 8 cykli; stara wartość jest najpierw zapisywana z powrotem. Stabilny.
+ex:
+          lda #$ff
+          clc
+          rla value
+          rts
+  value {byte} $41
+= rra
+title.en: Rotate memory right, then add to A
+title.pl: Obróć pamięć w prawo, potem dodaj do A
+syn: RRA operand
+en: ROR on a memory byte followed by ADC of the result into A.
+pl: ROR na bajcie pamięci, a po nim ADC wyniku do A.
+err.en: The carry from the rotate is used by the addition; clear it first if you do not want it. Read-modify-write, stable.
+err.pl: Przeniesienie z rotacji jest użyte w dodawaniu; wyczyść je wcześniej, jeśli go nie chcesz. Odczyt-modyfikacja-zapis, stabilny.
+ex:
+          clc
+          lda #1
+          rra value
+          rts
+  value {byte} 4
+= sax, aax
+title.en: Store A and X (A AND X)
+title.pl: Zapisz A i X (A AND X)
+syn: SAX operand
+en: Writes A AND X to memory, without changing any register or flag.
+pl: Zapisuje A AND X w pamięci, bez zmiany rejestrów i flag.
+err.en: Has no immediate mode; zero page, zero page,Y, absolute and (zp,X). Stable. Also called AAX.
+err.pl: Nie ma trybu natychmiastowego; zeropage, zeropage,Y, absolutny i (zp,X). Stabilny. Nazywany też AAX.
+ex:
+          lda #$ff
+          ldx #$0f
+          sax $02
+          rts
+= sbx, axs
+title.en: (A and X) minus value, into X
+title.pl: (A and X) minus wartość, do X
+syn: SBX #value
+en: Subtracts the value from A AND X and stores the result in X. The carry is ignored on input and set like in a compare.
+pl: Odejmuje wartość od A AND X i zapisuje wynik w X. Przeniesienie jest ignorowane na wejściu, a ustawiane jak przy porównaniu.
+err.en: Immediate only; stable. Also called AXS (ca65 knows only AXS). Handy for loops that step X down by more than one.
+err.pl: Tylko natychmiastowy; stabilny. Nazywany też AXS (ca65 zna tylko AXS). Przydatny w pętlach, które zmniejszają X o więcej niż jeden.
+ex:
+          lda #$ff
+          ldx #$20
+          sbx #$08
+          rts
+= sha, ahx, axa
+title.en: Store A and X and the high byte plus 1
+title.pl: Zapisz A i X oraz starszy bajt plus 1
+syn: SHA address,Y | SHA (zp),Y
+en: Writes A AND X AND (high byte of the address + 1) to memory.
+pl: Zapisuje A AND X AND (starszy bajt adresu + 1) w pamięci.
+err.en: Unstable across a page boundary: the value or the target can change. Also named AHX or AXA.
+err.pl: Niestabilny przy przekroczeniu granicy strony: zmienić się może wartość lub cel. Nazywany też AHX lub AXA.
+ex:
+          lda #$ff
+          ldx #$ff
+          ldy #0
+          sha $c000,y
+          rts
+= shx, sxa
+title.en: Store X and the high byte plus 1
+title.pl: Zapisz X i starszy bajt plus 1
+syn: SHX address,Y
+en: Writes X AND (high byte of the address + 1) to memory.
+pl: Zapisuje X AND (starszy bajt adresu + 1) w pamięci.
+err.en: Unstable across a page boundary. Also named SXA.
+err.pl: Niestabilny przy przekroczeniu granicy strony. Nazywany też SXA.
+ex:
+          ldx #$ff
+          ldy #0
+          shx $c000,y
+          rts
+= shy, sya
+title.en: Store Y and the high byte plus 1
+title.pl: Zapisz Y i starszy bajt plus 1
+syn: SHY address,X
+en: Writes Y AND (high byte of the address + 1) to memory.
+pl: Zapisuje Y AND (starszy bajt adresu + 1) w pamięci.
+err.en: Unstable across a page boundary. Also named SYA.
+err.pl: Niestabilny przy przekroczeniu granicy strony. Nazywany też SYA.
+ex:
+          ldy #$ff
+          ldx #0
+          shy $c000,x
+          rts
+= slo, aso
+title.en: Shift memory left, then OR with A
+title.pl: Przesuń pamięć w lewo, potem OR z A
+syn: SLO operand
+en: ASL on a memory byte followed by ORA of the result into A.
+pl: ASL na bajcie pamięci, a po nim ORA wyniku do A.
+err.en: Read-modify-write, 5 to 8 cycles. Stable. Also named ASO.
+err.pl: Odczyt-modyfikacja-zapis, 5 do 8 cykli. Stabilny. Nazywany też ASO.
+ex:
+          lda #$01
+          slo value
+          rts
+  value {byte} $41
+= sre, lse
+title.en: Shift memory right, then EOR with A
+title.pl: Przesuń pamięć w prawo, potem EOR z A
+syn: SRE operand
+en: LSR on a memory byte followed by EOR of the result into A.
+pl: LSR na bajcie pamięci, a po nim EOR wyniku do A.
+err.en: Read-modify-write, 5 to 8 cycles. Stable. Also named LSE.
+err.pl: Odczyt-modyfikacja-zapis, 5 do 8 cykli. Stabilny. Nazywany też LSE.
+ex:
+          lda #$ff
+          sre value
+          rts
+  value {byte} $82
+= tas, shs
+title.en: A and X to the stack pointer, then store
+title.pl: A and X do wskaźnika stosu, potem zapis
+syn: TAS address,Y
+en: Puts A AND X in the stack pointer, then stores that value ANDed with the high byte plus 1.
+pl: Wkłada A AND X do wskaźnika stosu, po czym zapisuje tę wartość z AND ze starszym bajtem plus 1.
+err.en: It changes the stack pointer; unstable on some chips. Also named SHS (DASM knows only SHS).
+err.pl: Zmienia wskaźnik stosu; na niektórych układach niestabilny. Nazywany też SHS (DASM zna tylko SHS).
+ex:
+          lda #$ff
+          ldx #$ff
+          ldy #0
+          tas $c000,y
+          rts

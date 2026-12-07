@@ -1,8 +1,10 @@
+Tłumaczenie angielskie: docs/spec-en.md. Przy zmianach aktualizuj oba pliki.
+
 # PageZero — IDE dla Commodore 64
 
 Wersja końcowa 1.0 · 2026-12-03 · źródło: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
 
-PageZero to samodzielne IDE wyłącznie pod C64: jeden natywny plik wykonywalny, start poniżej 300 ms, a w środku wszystko od BASIC V2 po C, grafikę, SID i debugger na VICE. Specyfikacja bazuje na tym, co już działa w pluginie C64 Studio (c64\_asm) dla Untitled 3000, i opisuje docelowy produkt bez edytora-gospodarza. To wersja końcowa 1.0: wszystkie decyzje są zamknięte poza dwoma punktami na końcu dokumentu (sprawdzenie nazwy, koszt podglądu pamięci na żywo).
+PageZero to samodzielne IDE wyłącznie pod C64: jeden natywny plik wykonywalny, start poniżej 300 ms, a w środku wszystko od BASIC V2 po C, grafikę, SID i debugger na VICE. Specyfikacja bazuje na tym, co już działa w pluginie C64 Studio (c64\_asm) dla Untitled 3000, i opisuje docelowy produkt bez edytora-gospodarza. To wersja końcowa 1.0: wszystkie decyzje są zamknięte poza jednym punktem na końcu dokumentu (sprawdzenie nazwy).
 
 ## Nazwa i założenia
 
@@ -15,7 +17,7 @@ Twarde budżety lekkości (mierzone w CI na każdym commicie, regres = czerwony 
 | Miara | Budżet |
 | --- | --- |
 | Zimny start do edytowalnego okna | < 300 ms |
-| RAM bez projektu / z projektem 50 plików | < 60 MB / < 120 MB |
+| RAM bez projektu / z projektem 50 plików | < 70 MB / < 120 MB |
 | Rozmiar instalki (bez VICE i kompilatorów) | < 25 MB |
 | Opóźnienie klawisz → piksel | < 8 ms (1 klatka 120 Hz) |
 | Otwarcie pliku 1 MB (wygenerowane dane) | < 100 ms, pełne kolorowanie |
@@ -60,7 +62,7 @@ Go + Gio. Go jest autorowi bliższy, kompiluje się w sekundy i daje jeden plik 
 | Bufor tekstu | własny piece table + własny widget edytora | wbudowany `widget.Editor` Gio jest za słaby na IDE |
 | Kolorowanie | ręczne leksery przyrostowe per język (jak w C64 Studio) | bez tree-sitter, żeby nie dokładać cgo; semantykę C daje clangd |
 | C: semantyka | klient LSP do clangd (opcjonalny) | completion i błędy bez własnego frontendu C |
-| Audio | oto v3 | Windows i macOS bez cgo, Linux przez ALSA (cgo) |
+| Audio | miniaudio (jeden plik C, domena publiczna / MIT-0) przez cgo, ring buforu w C | decyzja 2026-12-04; ta sama warstwa C++ co reSIDfp, więc Windows też buduje się z cgo (MinGW-w64 w Dockerze); systemowe biblioteki audio ładowane w czasie działania |
 | SID | reSIDfp przez cgo, za cienkim interfejsem C | najwierniejsza emulacja 6581/8580 |
 | VICE | proces zewnętrzny, monitor binarny po TCP 127.0.0.1 | sprawdzone w C64 Studio |
 | Konfiguracja | TOML: użytkownika + projektu | projekt bez prawa wyboru programów |
@@ -92,6 +94,19 @@ Jeden rdzeń edytora obsługuje każdy język; języki dokładają tylko lekser,
 - **Formatowanie**: auto-wcięcia, wyrównanie kolumn asemblera (etykieta / instrukcja / operand / komentarz), formatter strukturalnego BASIC.
 - **Paleta komend** (Ctrl+Shift+P) i w pełni przemapowywalne skróty; preset klawiszy VS Code / JetBrains.
 
+### Okno IDE
+
+Powłoka okna jest rysowana przez Gio, więc wygląda i działa tak samo na trzech systemach.
+
+- **Eksplorator projektu**: drzewo folderu projektu na lewym pasku (przełączane Ctrl+B), z przeciąganym separatorem. Foldery najpierw, nazwy bez rozróżniania wielkości liter, zawartość folderu wczytywana dopiero przy rozwinięciu (start nie przegląda całego drzewa). Foldery ukryte i wyjściowe (`.git`, katalog `build`) wyszarzone lub pominięte. Strzałki, Enter, Left/Right; menu kontekstne: nowy plik, nowy folder, zmiana nazwy, usunięcie (do kosza systemowego, a gdy się nie da, po potwierdzeniu), pokaż w Finderze/Eksploratorze. Odświeżanie przy odzyskaniu fokusu i po buildzie, bez odpytywania w pętli. Ścieżki nigdy nie wychodzą poza folder projektu.
+- **Pasek menu** w oknie, rysowany przez Gio na wszystkich systemach: Plik, Edycja, Zaznaczenie, Widok, Idź, Build, Debug, Narzędzia, Pomoc. Każda pozycja to komenda z rejestru komend, ze skrótem z aktywnej mapy klawiszy; pozycje niedostępne są wyszarzone. Obsługa myszą i klawiaturą (Alt lub F10, strzałki, Enter, Esc).
+- **Natywne okna wyboru** pliku i folderu (Otwórz plik, Otwórz folder, Zapisz jako); ostatnio otwarte pliki i foldery w podmenu Plik.
+- **Zakładki**: po jednej na dokument (z zachowaną historią undo), ze znacznikiem zmian, przyciskiem zamknięcia, zamykaniem środkowym przyciskiem myszy, Ctrl+Tab i Ctrl+Shift+Tab, zamykaniem z pytaniem o zapis. Edytory grafiki są zakładkami jak pliki.
+- **Podział 2×2**: do czterech grup, każda z własnymi zakładkami; ten sam dokument może być w dwóch grupach (wspólny bufor, osobny widok i kursor).
+- **Paleta komend** (Ctrl+Shift+P): wyszukiwanie rozmyte po wszystkich komendach ze skrótami; Ctrl+P otwiera plik projektu po nazwie (indeks budowany leniwie, poza wątkiem UI).
+- **Sesja** (otwarte zakładki, aktywna, podział, szerokość i widoczność paska, rozwinięte foldery) zapisywana w katalogu konfiguracji użytkownika i przywracana po starcie; brakujące pliki są pomijane.
+- **Mapy klawiszy**: domyślnie VS Code, preset JetBrains, własne zmiany w pliku `keymap.toml` obok ustawień.
+
 ### Tryb Vim
 
 Domyślnie edytor działa jak współczesne IDE (skróty w stylu VS Code). Tryb Vim to opcja dla tych, którzy wolą pracować w Vimie: włączana jednym ustawieniem albo `:set vim`, pełnoprawna, a nie zestaw paru skrótów.
@@ -112,20 +127,28 @@ Każdy język ma ten sam poziom wsparcia: kolorowanie, diagnostyka, build jednym
 
 | Język | Pliki | Toolchain | Wbudowane | Debug na poziomie źródła |
 | --- | --- | --- | --- | --- |
-| BASIC V2 | `.bas` (tekst petcat) | własny tokenizer (bajt w bajt z `petcat -w2`), detokenizer, renumber | tak | linie BASIC, zmienne, błędy (`?SYNTAX ERROR`) |
+| BASIC V2 | `.bas` (tekst petcat) | własny tokenizer (jak `petcat -w2` poza miejscami, w których ROM C64 działa inaczej: skrót bierze pierwsze słowo tablicy ROM, więc `pO` to POKE, a `?` to PRINT; sprawdzone w VICE), detokenizer, renumber | tak | linie BASIC, zmienne, błędy (`?SYNTAX ERROR`) |
 | Strukturalny BASIC | `.sbas` | własny kompilator → numerowany BASIC V2 | tak | linia źródła ↔ linia BASIC, długie nazwy ↔ 2-literowe |
-| Simons' BASIC, TSB | `.sbs`, `.tsb` lub dyrektywa `#dialect` | własny tokenizer z tabelą tokenów dialektu ($64 xx dla Simons') | tak | jak BASIC V2 + słowa dialektu w helpie |
-| BASIC 3.5 / 7.0 (słowa) | dyrektywa `#dialect` | tylko jako składnia do przenoszenia kodu C16/C128 | tak | nie (cel: C64) |
+| Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` lub dyrektywa `#dialect` | własny tokenizer z tabelą tokenów dialektu ($64 xx dla Simons') | tak | jak BASIC V2 + słowa dialektu w helpie |
+| BASIC 3.5 / 7.0 (słowa) | dyrektywa `#dialect` (`basic35`, `basic7`) | tylko jako składnia do przenoszenia kodu C16/C128: własny tokenizer z tabelą maszyny (3.5: $80-$FD; 7.0 także dwubajtowe $CE i $FE), adres ładowania $1001 / $1C01; program nie jest uruchamiany na C64 | tak | nie (cel: C64) |
 | Asembler 6502 | `.asm`, `.s`, `.a`, `.tas` | wbudowany **zpasm** (składnia ACME i 64tass), zewnętrzne: ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm | linie, etykiety, makra rozwinięte w podglądzie |
 | C | `.c`, `.h` | cc65 (C89+), llvm-mos (C99/C23, C++), oscar64 (C99, mocne optymalizacje pod C64) | nie | linie, globalne; lokalne tam, gdzie kompilator daje DWARF/dbg |
 | Prog8 | `.p8` | prog8c (Java) → 64tass | nie | linie Prog8 przez listing 64tass |
 | Dane | `.bin`, `.prg`, `.koa`, `.spd`, `.ctm`, `.sid` | edytory wbudowane | tak | podgląd w pamięci VICE |
 
-Wybór kompilatora: z ustawień użytkownika albo wykrycie po treści pliku (jak w C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` z dyrektywami ca65 → ca65).
+Wybór kompilatora: z ustawień użytkownika albo wykrycie po treści pliku (jak w C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` z dyrektywami ca65 → ca65). KickAssembler może uruchamiać wtyczki Javy wskazane w źródle, więc build KickAssemblerem rusza tylko w zaufanym folderze: gdzie indziej PageZero pyta, czy zaufać folderowi i zbudować, czy anulować. Pozostałe asemblery i kompilatory nie uruchamiają kodu projektu i budują w każdym folderze. Sprawdzanie cc65 przy zapisie też działa tylko w zaufanym folderze.
 
 **zpasm** — własny asembler, bo daje to, czego zewnętrzne nie dają: przyrostowa asemblacja przy każdym naciśnięciu klawisza (adresy i cykle w rynnie bez buildu), dokładna mapa adres ↔ linia dla debuggera, rozwinięcia makr widoczne w edytorze, nielegalne opkody, wyjście `.prg`, `.bin`, etykiety VICE i plik debug. Zgodność potwierdzana testami: te same źródła przez ACME/64tass i zpasm dają identyczne bajty.
 
 **Strukturalny BASIC** (rozszerzenie tego z C64 Studio): etykiety zamiast numerów, wcięcia, `if … then … else … end if`, `do … loop until`, `while … wend`, `for` z blokiem, `sub name(…)` → `GOSUB` z przekazywaniem przez zmienne, `const`, długie nazwy mapowane na unikalne 2-literowe, `include`, `asm … end asm` (wstawka maszynowa z SYS), `data` z etykietą i `restore label` (emulowane przez wskaźnik DATA). Wynik to zwykły numerowany BASIC V2, który można wkleić na prawdziwe C64.
+
+**Asystent BASIC** (BASIC V2, dialekty i strukturalny BASIC przez skompilowany listing): podczas pisania sprawdza program i każde znalezisko podaje z przetłumaczonym komunikatem, jednym zdaniem „dlaczego” i — gdzie się da — szybką poprawką (Ctrl/Cmd+. „Quick Fix” albo żarówka na marginesie; poprawka to jeden krok cofania). Reguły: kolizje nazw zmiennych (liczą się 2 pierwsze znaki i przyrostek; poprawka: zmiana nazwy), słowo kluczowe w nazwie, NEXT bez FOR, NEXT nie do swojej pętli, ponad 10 zagnieżdżonych FOR, rekurencja GOSUB, RETURN bez GOSUB, wpadanie do podprogramu (poprawka: wstaw END), linie nieosiągalne, indeks tablicy > 10 bez DIM (poprawka: dodaj DIM), DIM dwa razy, DIM po użyciu, FN bez DEF FN, skoki do nieistniejących linii (poprawki: najbliższa linia, utwórz linię), stałe poza zakresem (POKE/PEEK/SYS/WAIT/CHR$), tekst > 255 znaków, przepełnienie, zakres liczb całkowitych, dzielenie przez stałe zero, liczba READ wobec DATA, niezgodność typów. Analiza jest liniowa i ograniczona; gdy czegoś nie da się rozstrzygnąć statycznie, komunikat mówi „może”. Te same znaleziska trafiają do panelu Problemy po buildzie jako ostrzeżenia lub informacje (nigdy nie blokują buildu) i nie dublują się z warstwą na żywo. W panelu są pogrupowane (nazwy, wartości, tablice, funkcje, pętle, DATA, przebieg programu, uruchomienie), a wybranie jednego pokazuje w panelu pomocy wyjaśnienie, poprawki, pomoc F1 słowa kluczowego i dokumentację komórki pamięci, której dotyczy.
+
+**Błędy wykonania z VICE**: każde zwykłe uruchomienie programu BASIC jest obserwowane przez monitor VICE (tylko 127.0.0.1): punkt kontrolny na obsłudze błędu interpretera ($A437; $E38B dla dialektów) i na END/STOP odczytuje numer błędu, bieżącą linię ($39/$3A) i — z limitami — zmienne. Program bez przerwy dochodzi do READY albo, jeśli tak ustawiono (`[debug] basic_error_stop`), zatrzymuje się. Błąd pokazujemy przy linii źródła: czerwone podkreślenie, przetłumaczone wyjaśnienie (np. „?BAD SUBSCRIPT ERROR IN 120: tablica A ma 11 elementów (od 0 do 10), a indeks wynosił 15”), wartości zmiennych z tej linii, proponowana poprawka jako szybka poprawka oraz „…, potem uruchom ponownie” jednym kliknięciem. BREAK i END są informacjami. Obserwacja nie spowalnia programu: punkty kontrolne trafiają tylko przy błędzie i na końcu.
+
+**Asystent kodu maszynowego** (asembler: ACME, KickAssembler, ca65, DASM, 64tass i zpasm; C: oscar64, llvm-mos, cc65): to samo prowadzenie co dla BASIC-a (komunikaty, zdanie „dlaczego”, szybkie poprawki, grupy w panelu Problemy, panel pomocy) dla asemblera i C. Kontrole asemblera, liniowe i ograniczone: skok warunkowy poza zasięgiem (poprawka: odwróć skok i dodaj `jmp`), pomyłki strona zerowa/absolutny (wskaźnik na $FF, `jmp ($xxFF)`, operand absolutny dla adresu strony zerowej), natychmiastowa wartość 16-bitowa (poprawka: `#<` albo `#>`), brak `#`, zapisy do rejestrów tylko do odczytu, do nieużywanych adresów I/O i do ROM, podprogram wołany przez `jsr` bez `rts` (poprawka: dodaj `rts`), niezrównoważony stos, duplikaty i niezdefiniowane etykiety (poprawka: najbliższa nazwa), kod nieosiągalny, procedury przerwań, które nie zachowują rejestrów, nie potwierdzają $D019 ani $DC0D (poprawka: `asl $d019`) albo kończą się `rts` zamiast `rti`, kod samomodyfikujący, który celuje w adres tylko do odczytu lub nie-kod, segmenty nad BASIC-iem, I/O i KERNAL-em oraz nieudokumentowane rozkazy, gdy tryb asemblera ich nie przyjmuje (poprawka: dyrektywa CPU). Kontrole C: wskaźnik na $D000-$DFFF bez `volatile` (poprawka: dodaj), duże lokalne tablice (poprawka: `static`) i liczniki pętli `int`, które mogłyby być `unsigned char` (informacja). Cel asemblera jest sprawdzany jako całość: nazwy definiowane w pozostałych plikach (także włączanych) i dyrektywa CPU w którymkolwiek z nich liczą się dla każdego pliku, więc niezdefiniowane etykiety i nieudokumentowane rozkazy są zgłaszane w pliku, który ich używa; cel z nieznalezionym include jest sprawdzany tylko po tekście samego pliku. Build wypisuje te same znaleziska jako ostrzeżenia lub informacje (nigdy nie blokują), raz wraz z tymi na żywo.
+
+**Błędy wykonania programów w kodzie maszynowym**: każde zwykłe uruchomienie programu w asemblerze lub C (`.prg`, bez loadera, nie debug) jest obserwowane przez monitor VICE (tylko 127.0.0.1; VICE startuje z `-jamaction 2`). Obserwacja zgłasza rozkaz JAM/KIL, nieoczekiwane BRK, przepełnienie i niedopełnienie stosu, skok lub JSR do pamięci, której program nie załadował (RAM poniżej $A000 i $C000-$CFFF), RTS lub RTI pod taki adres oraz wykonanie w przestrzeni I/O. Każdy błąd jest pokazany w linii źródła, którą dają informacje debugowe dla licznika programu (przy skoku w nicość: w linii rozkazu, który skoczył, z historii CPU VICE, a w razie braku w linii wywołania), z przyczyną, rejestrami, flagami i szczytem stosu, poprawką tam, gdzie istnieje (np. brakujące `rts`), oraz „popraw i uruchom ponownie”. Zdarzenia są zgłaszane raz na miejsce, najwyżej 16 na uruchomienie. Zdarzenie stosu jest pokazywane przy rozkazie, który odłożył lub zdjął bajt.
 
 ## Podgląd 6502
 
@@ -145,8 +168,10 @@ Wspólne funkcje panelu:
 - suma cykli i bajtów zaznaczenia (`Σ 13–16 cykli · 9 B`), także zaznaczenia w źródle wysokiego poziomu;
 - **budżet rastra**: zaznacz pętlę, podaj liczbę przebiegów, panel pokazuje linie rastra (63 cykle PAL, 65 NTSC, minus badlines);
 - diff między dwiema wersjami lub dwoma kompilatorami (cc65 vs oscar64 vs llvm-mos: rozmiar i cykle funkcji obok siebie);
-- kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie;
-- kliknięcie instrukcji ustawia breakpoint na jej adresie.
+- kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie. Wbudowani dostawcy (zpasm, BASIC) zawsze kompilują na żywo; ci, którzy uruchamiają kompilator (C, Prog8), robią to przy edycji i zapisie tylko w folderze, któremu użytkownik zaufał, a poza nim tylko po naciśnięciu Odśwież. Zaufane foldery to lista w własnych ustawieniach użytkownika (`[trust] folders`), ustawiana poleceniem Plik > Zaufaj folderowi projektu po potwierdzeniu; zaufanie obejmuje folder ze wszystkim pod nim, a plik projektu nigdy nie może sam sobie zaufać;
+- kliknięcie instrukcji ustawia breakpoint na jej adresie;
+- wskazanie wiersza podświetla jego linię źródła w edytorze, a kliknięcie wiersza przenosi tam kursor; wiersz instrukcji ma podpowiedź z cyklami i bajtami, a dla wywołania biblioteki uruchomieniowej cc65 (`jsr pushax`, `jmp incsp2` ...) także nazwę i opis procedury;
+- dla C poziom optymalizacji (default, none, size, speed) można zmienić w panelu; startuje od `optimize` celu, każda karta pamięta własny wybór i nigdy nie zmienia projektu.
 
 ## Grafika
 
@@ -174,6 +199,7 @@ Kluczowe funkcje:
 - **Edycja na żywo w VICE**: przy działającym programie zmiana piksela trafia od razu do pamięci emulatora (binarny monitor, zapis pamięci), bez przebudowy.
 - **Animacje sprite'ów**: oś czasu klatek, ping-pong, podgląd z prędkością w klatkach PAL, eksport tabeli wskaźników.
 - **Podgląd multipleksera**: sprite'y na ekranie z liczeniem ile wypada na linię rastra (limit 8) i ostrzeżeniem.
+- **Ten sam zasób w dwóch grupach**: karta grafiki lub pliku przeciągnięta do drugiej grupy otwiera ten sam zasób z osobnym widokiem (narzędzie, zoom, zaznaczenie) i osobnym wejściem nad wspólnym modelem.
 - **Eksport z displayerem**: obrazek + gotowy kod wyświetlający jako `.prg` do uruchomienia jednym klawiszem.
 - **ROM tylko z instalacji VICE użytkownika**, nigdy w repo ani w paczce.
 
@@ -187,8 +213,9 @@ PageZero odtwarza `.sid` natywnie (reSIDfp, 6581 i 8580), wstawia muzykę do pro
 - **Muzyka w projekcie**: przeciągnij `.sid` do projektu → wpis w mapie pamięci, `!binary`/`.incbin` z pominięciem nagłówka, szablon wywołania init/play w przerwaniu rastra. Relokacja przez sidreloc (zewnętrzny), gdy adres koliduje.
 - **Edytor efektów (SFX)**: fala, ADSR, puls z modulacją, filtr, arpeggio i slide na osi ramek; odsłuch od razu; eksport jako dane + mały player w asm/C/BASIC (POKE).
 - **Klawiatura SID**: granie nut na klawiaturze komputera do testowania instrumentów i wartości rejestrów.
-- **Trackery zewnętrzne**: GoatTracker 2, SID-Wizard, CheeseCutter uruchamiane z pliku projektu; po zapisie automatyczny eksport `.sid`/`.bin` i przebudowa.
+- **Trackery zewnętrzne**: GoatTracker 2, SID-Wizard, CheeseCutter uruchamiane z pliku projektu; po zapisie automatyczny eksport `.sid`/`.bin` i przebudowa. Programy trackerów są tylko w ustawieniach użytkownika, uruchamiane na jego polecenie; eksport po zapisie rusza sam wyłącznie w zaufanym folderze (gdzie indziej: polecenie ręczne). Zapis wykrywany przy aktywacji okna i po zakończeniu trackera, bez odpytywania.
 - **Debug muzyki w VICE**: podgląd rejestrów SID w zatrzymanym programie, czas playera w liniach rastra (profiler).
+- **Więcej niż jeden układ SID**: gdy utwory projektu wymieniają w nagłówkach dodatkowe układy albo wymienia je plik projektu (`sid_chips`, tylko adresy), PageZero sam uruchamia VICE z `-sidextra` i `-sid2address`... Najwyżej 3 dodatkowe układy, każdy pod adresem będącym wielokrotnością `$20` od `$D420` do `$D7E0` lub od `$DE00` do `$DFE0` (tylko takie adresy przyjmuje VICE); inne są odrzucane komunikatem i nic się nie uruchamia. Listę edytuje się w panelu Muzyka; nigdy nie jest to program ani opcja.
 
 ## VICE i debugger
 
@@ -206,7 +233,7 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 - Breakpointy na liniach asm, C, Prog8, BASIC i `.sbas`; warunki w gramatyce monitora VICE (`A X Y PC SP`, `RL` linia rastra, `CY`, `@io:` pamięć), licznik ignorowanych trafień, logpointy (wypisz wyrażenie i jedź dalej).
 - Watchpointy r/w/x na adresie, zakresie, etykiecie, globalnej C, zmiennej BASIC; wskazanie instrukcji, która zrobiła dostęp, i jej linii źródła.
 - Zatrzymanie na: `BRK`, wejściu w IRQ/NMI, linii rastra, błędzie BASIC (`?SYNTAX ERROR`), nielegalnym opkodzie (KIL/JAM).
-- Krokowanie: into, over (JSR jako całość), out (do RTS), do kursora, linia BASIC po linii, krok jednej ramki (do następnego VBlank).
+- Krokowanie: into, over (JSR jako całość), out (do RTS), do kursora, linia BASIC po linii, over/into/out po linii źródła w C i Prog8 (gdy informacje debugowe mają mapę linii; poza tym po instrukcji), krok jednej ramki (do następnego VBlank).
 
 **Podgląd po zatrzymaniu**
 
@@ -222,8 +249,8 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 **Pomiar**
 
 - Stoper cykli między zatrzymaniami; „ile cykli/linii rastra zajmuje ta funkcja” jednym kliknięciem (breakpoint na wejściu i RTS).
-- **Profiler**: próbkowanie PC lub profiler VICE, jeśli wersja go ma; wynik jako mapa ciepła na źródle i lista najgorętszych funkcji.
-- **Oś rastra**: dla jednej ramki, które procedury (IRQ, player muzyki, logika) zajmują które linie — wykres 312 linii PAL.
+- **Profiler**: profiler VICE (`prof` monitora tekstowego, VICE 3.8 i nowszy: liczy każdy cykl); w starszym VICE próbkowanie historii CPU. Wynik jako mapa ciepła na źródle i lista najgorętszych funkcji. Zob. `docs/profiler.md`.
+- **Oś rastra**: dla jednej ramki, które procedury (IRQ, player muzyki, logika) zajmują które linie — wykres 312 linii PAL (263 NTSC), zbudowany z historii CPU monitora binarnego, co do cyklu; czas procedury odtwarzacza muzyki pokazany w liniach rastra.
 
 ## Projekt, build, nośniki
 
@@ -232,12 +259,14 @@ Projekt to folder z plikiem `pagezero.toml`; jeden build składa kod we wszystki
 - **Plik projektu**: cele (`main.prg`, `game.d64`, `game.crt`), segmenty, kolejność linkowania, profile debug/release. Projekt nie może wskazać programu, jego argumentów ani miejsca zapisu poza folderem — to tylko ustawienia użytkownika.
 - **Mapa pamięci (wizualna)**: 64 KB jako pasek z segmentami kodu, danych, grafiki, muzyki, ekranu, zestawów znaków; banki VIC i konfiguracja `$01` (gdzie widać ROM, gdzie RAM pod spodem); kolizje na czerwono; przeciągnięcie segmentu zmienia jego adres w źródle.
 - **Build przyrostowy**: graf zależności plików (`include`, `!binary`, `#include`), przebudowa tylko tego, co się zmieniło; błędy wszystkich narzędzi w jednym panelu Problems.
-- **Obrazy dysków wbudowane** (bez c1541): `.d64`, `.d71`, `.d81` — tworzenie, edycja katalogu (nazwy z PETSCII, separatory, kolejność), import/eksport plików, podgląd BAM; `.t64`, `.tap` tylko odczyt.
+- **Obrazy dysków wbudowane** (bez c1541): `.d64`, `.d71`, `.d81` — tworzenie, edycja katalogu (nazwy z PETSCII, separatory, kolejność), import/eksport plików, podgląd BAM, partycje 1581 i pliki REL; `.t64`, `.tap` tylko odczyt.
 - **Cartridge**: `.crt` dla 8K, 16K, Ultimax, Magic Desk, EasyFlash (z bankami), Ocean; szablony startowe.
 - **Pakery i crunchery**: exomizer (sfx z adresem startu), opcjonalnie inne z ustawień; rozmiar przed/po w statusie.
 - **Szablony projektów**: gra w BASIC, strukturalny BASIC + wstawki asm, demo asm z IRQ rastra, C (cc65 / oscar64 / llvm-mos), Prog8, intro z muzyką i logo.
 - **Inspektor plików**: otwarcie dowolnego `.prg` pokazuje adres ładowania, BASIC-owy SYS, detokenizację lub disassembler; `.d64` otwiera się jak folder.
-- **Git**: znaczniki zmian w rynnie i diff obok; reszta w zewnętrznym kliencie (bez wbudowanego klienta git).
+- **Git**: znaczniki zmian w rynnie i diff obok (Porównaj z HEAD) oraz **panel Git** (panel pod edytorem, menu Git, Ctrl+Shift+G, także na Macu, gdzie Cmd+Shift+G to Znajdź poprzednie). Panel korzysta wyłącznie z zainstalowanego gita użytkownika (`tools.git`) i jego własnych poświadczeń (credential helper, gh, SSH, pęk kluczy): PageZero nigdy nie pyta o hasło ani go nie zapisuje, a gdy git potrzebuje interaktywnego logowania, pokazuje komunikat gita z podpowiedzią, jak skonfigurować credential helper lub SSH (`GIT_TERMINAL_PROMPT=0`, brak terminala sterującego). Zakres: stan repozytorium (gałąź, przed/za upstreamem, merge/rebase w toku), pliki pogrupowane na w poczekalni / zmienione / nieśledzone / w konflikcie, dodawanie i zdejmowanie z poczekalni (plik lub wszystko), odrzucanie zmian z potwierdzeniem, diff pliku, commit i amend, pull (domyślnie tylko fast-forward; `[git] pull` pozwala wybrać rebase lub merge), push (z ustawieniem upstreamu dla nowej gałęzi), fetch, lista gałęzi (utwórz, przełącz, usuń z potwierdzeniem), historia bieżącej gałęzi z diffem commita, merge i rebase wybranej gałęzi, tagi (lista, utworzenie lekkiego lub z adnotacją, usunięcie z potwierdzeniem, push), stash (zapis z komunikatem, lista, apply, pop, drop z potwierdzeniem), podmoduły (lista stanu, init i update, rekurencyjnie; zasady protokołów gita zostają: `ext::` odrzucane, `file://` jak w domyślnej konfiguracji gita), dodawanie, zdejmowanie i odrzucanie pojedynczych hunków i zaznaczonych linii z diffa, Ctrl/Cmd+Enter zatwierdza commit, podpowiedź przy błędzie klucza hosta ssh (połącz się raz z terminala albo `ssh-keyscan`), kontynuacja i przerwanie merge/rebase, utworzenie repozytorium w folderze projektu oraz klonowanie adresu do folderu i otwarcie go jako projektu. Bezpieczeństwo: git uruchamiany z listą argumentów (bez powłoki), z `--` przed ścieżkami i z `GIT_LITERAL_PATHSPECS`, ścieżki sprawdzane względem korzenia repozytorium, nazwy gałęzi zaczynające się od `-` odrzucane, adresy `ext::` i opcje zamiast adresu odrzucane; panel działa tylko w zaufanym folderze (jak kompilatory, patrz „Zaufane foldery”) i nigdy z ścieżki podanej w plikach projektu; limity czasu i anulowanie dla operacji sieciowych, ograniczony i walidowany wynik (porcelain v2 `-z`); git działa poza wątkiem UI, a stan odświeża się przy zapisie, fokusie i po operacjach, bez pętli odpytywania. Każdy szablon projektu ma domyślny `.gitignore` (katalog `build/`, śmieci systemów, pliki tymczasowe edytorów; zasoby projektu nie są ignorowane).
+- **Projekt na wielu komputerach**: projekt łączy kod, muzykę, grafikę, zestawy znaków i obrazy dysków; leży w repozytorium GitHub albo w jednym pliku `.pzproj` (zip z manifestem: wersja formatu, nazwa, lista plików z rozmiarami i SHA-256; bez ścieżek bezwzględnych, z poszanowaniem `.gitignore` i katalogu `build/`). Import rozpakowuje do pustego folderu i sprawdza każdy wpis (ścieżki, linki, limity, hashe). **Kontrola przenośności** (przed eksportem i na żądanie) zgłasza w panelu Problems ścieżki bezwzględne, litery dysków, foldery domowe, ścieżki programów, ścieżki wychodzące poza projekt, kolizje wielkości liter, nazwy niedozwolone w Windows i pułapki końców wierszy, z szybką poprawką tam, gdzie jest oczywista.
+- **Ustawienia (okno)**: ścieżki narzędzi (VICE, Java/KickAss, ca65, DASM, oscar64, llvm-mos, Prog8, exomizer, sidreloc…) z przyciskiem „Wykryj”, opcje VICE i język; zapisywane do pliku ustawień użytkownika, nigdy do projektu.
 
 ## Pomoc i narzędzia
 
@@ -248,9 +277,16 @@ Cała dokumentacja jest wbudowana i działa offline: F1 na dowolnym słowie otwi
 - Słowa kluczowe BASIC V2 i dialektów: składnia, skrót (`pO`), token, przykład, typowe błędy.
 - Opkody 6502 (z nielegalnymi): tryby, bajty, cykle, flagi, pułapki (np. `JMP ($xxFF)`).
 - Mapa pamięci C64: każdy rejestr VIC-II/SID/CIA z bitami, wektory, zero page używana przez BASIC i KERNAL.
+- **Każda komórka pamięci, wszędzie**: wbudowana dokumentacja każdego z 65536 adresów (RAM, zero page, stos, wektory, pamięć ekranu i kolorów, ROM BASIC i KERNAL, I/O), z rolą komórki w każdej konfiguracji `$01` i, dla rejestrów, znaczeniem każdego bitu. Dostępna z menu kontekstowego („Komórka pamięci: $D020 …”) oraz pod F1 / hover przy każdym odwołaniu do adresu, niezależnie od języka i kontekstu: liczba w dowolnym zapisie (`$D020`, `53280`, `0xD020`, `%1101…`, `&HD020`), wyrażenie adresowe (`$D000+32`, `VIC+$20`), nazwa kodowa komórki (`EXTCOL`, `BORDER`), stała, etykieta, makro lub `#define`, które się na nią rozwiązuje (własne w projekcie oraz z nagłówków i bibliotek: cc65 `VIC.bordercolor`, Prog8 `c64.EXTCOL`, symbole KickAssemblera/ACME/64tass), a także argumenty `PEEK`/`POKE`/`SYS`/`WAIT` w BASIC. Rozwiązywanie korzysta z tych samych informacji o symbolach co completion i podgląd 6502; gdy wartości symbolu nie da się ustalić statycznie, menu mówi to wprost zamiast zgadywać.
 - KERNAL i BASIC ROM: procedury (`CHROUT` `$FFD2` …), wejście/wyjście w rejestrach.
 - Dyrektywy każdego asemblera, biblioteki cc65/oscar64, Prog8.
 - Treść pisana własnymi słowami lub z licencją pozwalającą na dołączenie; źródła podane.
+- **Strona pomocy z przykładem**: F1 na słowie kluczowym BASIC-a, rozkazie 6502 (także nielegalnym), dyrektywie (ACME, 64tass, KickAssembler, ca65, DASM), słowie biblioteki oscar64 lub Prog8 otwiera stronę z opisem, składnią, typowymi błędami i przykładem; przycisk „Wstaw przykład” wkleja go w miejscu kursora w dialekcie pliku. Słowa Simons' BASIC i TSB też mają strony (oraz `$`, `%` i `@`), `* =` otwiera stronę początku programu, a najechanie na dyrektywę pokazuje jej stronę. Teksty po angielsku i po polsku; dane wczytywane leniwie.
+
+**Prowadzenie programisty**
+
+- **Pasek podpowiedzi**: jeden cichy wiersz pod edytorem z następnym krokiem (nowy projekt, kod, build, uruchomienie, debugger) oraz podpowiedziami po zdarzeniach: pierwszy błąd buildu, błąd w czasie działania, przerwanie rastra bez potwierdzenia, wolna pętla wskazana przez lint wydajności. Każda podpowiedź ma „Nie pokazuj więcej” i zamknięcie; ustawienie `[guide] enabled` (Pomoc > Pokazuj podpowiedzi) wyłącza całość. Bez okien, które zabierają fokus i bez timerów w spoczynku.
+- **Interaktywne samouczki** (BASIC: powitanie, kolory ramki, pętle, duszek; asembler: migająca ramka, pasek rastra, ruch duszka, debugger): dane (TOML) w panelu bocznym, każdy krok ma cel sprawdzany automatycznie (tekst w buforze, udany build, uruchomienie, start debuggera, trafienie w punkt przerwania, wartość pamięci odczytana z działającego VICE). Samouczek zakłada projekt w nowym lub pustym folderze (domyślnie tymczasowym, albo wskazanym) i nigdy nie dotyka istniejących projektów.
 
 **Narzędzia**
 
@@ -293,7 +329,7 @@ _Roadmapa (diagram w dokumencie źródłowym):_
 4. **F3 Języki**: wbudowany zpasm, C (cc65, oscar64, llvm-mos), Prog8, panel 6502, mapa pamięci. Bramka: parytet z C64 Studio.
 5. **F4 Pełnia**: SID, SFX i HVSC, Simons' BASIC i TSB, profiler i oś rastra, MOSpeed (BASIC → 6502), Ultimate 64, `.crt`. Bramka: wydanie 1.0.
 
-Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnować 300 ms i 60 MB od początku, niż odchudzać gotowe IDE. Parytet = przechodzą przeniesione testy C64 Studio.
+Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnować 300 ms i 70 MB od początku, niż odchudzać gotowe IDE. Parytet = przechodzą przeniesione testy C64 Studio.
 
 ## Otwarte pytania
 
@@ -302,5 +338,5 @@ Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnow
 - [x] **Własny emulator?** Zdecydowane: nie, VICE zostaje jedynym emulatorem (dobry, stabilny, działa). Mały rdzeń 6502 do testów jednostkowych procedur asm (wejście → wyjście → cykle) to osobny pomysł na fazę 4, nie emulator.
 - [x] **Kompilator BASIC → 6502 (zpbc)**: zdecydowane — najpierw MOSpeed, bo tak jest szybciej. To gotowy kompilator, więc piszemy tylko adapter: uruchomienie, błędy, podgląd wygenerowanego asemblera i mapowanie linii (o ile da się je odczytać z jego wyjścia). Własny zpbc dopiero, jeśli MOSpeed nie wystarczy.
 - [x] **Java jako zależność** (KickAssembler, Prog8, MOSpeed): zdecydowane — tylko opcjonalna, wykrywana z ustawień użytkownika.
-- [ ] **Na żywo podczas działania programu**: monitor binarny VICE zatrzymuje emulację na czas komendy, więc podgląd pamięci/ekranu w trakcie biegu będzie poklatkowy. Koszt nieznany: mierzymy go prototypem na początku fazy 1 (jak długo VICE stoi przy odczycie 1 KB i 64 KB, przy 10–25 odczytach na sekundę). Dopiero wynik decyduje, czy podgląd na żywo wchodzi do zakresu.
+- [x] **Na żywo podczas działania programu**: zmierzone (VICE 3.x, x64sc, PAL, program zliczający pętle; `PAGEZERO_VICE_TESTS=1 go test ./internal/vice -run RealLiveReadCost -v`). Jeden odczyt razem z następującym po nim wznowieniem trwa 11-13 ms niezależnie od rozmiaru (średnio; 95. percentyl 20-26 ms, najgorszy 37 ms): kosztem jest uścisk dłoni stop-i-ruszaj monitora, nie kopiowanie. Utracona emulacja: 1 KB przy 10 odczytach/s ok. 0-1,4 %, 1 KB przy 25/s 2,4 %, 64 KB przy 10/s 1,9 %, 64 KB przy 25/s 4,7 % (szum ok. 1,5 %). Czyli tanio: zdecydowane, podgląd na żywo kart Pamięć i Ekran wchodzi, domyślnie wyłączony (`[debug] live_preview`, `live_preview_hz` 1-25, domyślnie 5; karta Ekran robi cztery odczyty na odświeżenie). Czyta tylko gdy program działa, dok jest widoczny i wybrana jest jedna z tych kart.
 - [x] **C128 / VIC-20 / Plus/4**: zdecydowane — poza zakresem MVP, ale docelowo tak. Dlatego wszystko, co zależy od maszyny (mapa pamięci i help, tryby grafiki, tokeny BASIC 3.5/7.0, emulator VICE: x64sc / x128 / xvic / xplus4), siedzi w profilu maszyny, a nie jest wpisane na sztywno w rdzeń.

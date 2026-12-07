@@ -1,0 +1,217 @@
+# KickAssembler directives. Keys are written without the ".".
+= *=, pc
+syn: *=address
+en: Sets the program counter: the code that follows is assembled for that address and loaded there. A name in quotes after it names the memory block in the listing.
+pl: Ustawia licznik programu: kod, który następuje, jest asemblowany pod ten adres i tam ładowany. Nazwa w cudzysłowie po nim nazywa blok pamięci na listingu.
+err.en: Two blocks that overlap are an error ("Overlapping memory blocks"). KickAssembler writes a .prg with the load address in front for you.
+err.pl: Dwa nakładające się bloki to błąd ("Overlapping memory blocks"). KickAssembler sam zapisuje .prg z adresem ładowania z przodu.
+ex:
+  *=$c000
+          inc $d020
+          rts
+= basicupstart2
+syn: BasicUpstart2(address)
+en: Writes a BASIC line "SYS address" at $0801, so the program starts with RUN. It is a function of the assembler, not a directive, and lives in the standard library.
+pl: Zapisuje linię BASIC-a "SYS adres" pod $0801, więc program startuje przez RUN. To funkcja asemblera, nie dyrektywa, z biblioteki standardowej.
+err.en: Put it first, before any "*=": it sets the counter to $0801 itself; your own code goes after it, at $0810 or at a label.
+err.pl: Wstaw na początku, przed każdym "*=": sam ustawia licznik na $0801; twój kod idzie po nim, od $0810 lub od etykiety.
+ex:
+  BasicUpstart2(main)
+  *=$0810
+  main:   inc $d020
+          rts
+= byte
+syn: .byte value[, value...]
+en: Writes bytes into the program. Values may be numbers, characters or expressions; for the halves of an address use <label and >label.
+pl: Zapisuje bajty w programie. Wartościami mogą być liczby, znaki lub wyrażenia; dla połówek adresu użyj <etykieta i >etykieta.
+err.en: A value that does not fit a byte is an error. .by and .byte do the same.
+err.pl: Wartość, która nie mieści się w bajcie, to błąd. .by i .byte robią to samo.
+ex:
+  *=$c000
+  table:  .byte 1, 2, 3, <table, >table
+= word
+syn: .word value[, value...]
+en: Writes 16-bit values, low byte first.
+pl: Zapisuje wartości 16-bitowe, najpierw młodszy bajt.
+err.en: Use .dword for 32-bit values. A word that holds a label works as a jump table.
+err.pl: Dla wartości 32-bitowych użyj .dword. Słowo z etykietą służy jako tablica skoków.
+ex:
+  *=$c000
+  vectors: .word start, start+3
+  start:  rts
+= text
+syn: .text "string"
+en: Writes the characters of a string using the active encoding (set with .encoding); the default is PETSCII mixed case, "screencode_upper" gives screen codes.
+pl: Zapisuje znaki tekstu w aktywnym kodowaniu (ustawianym przez .encoding); domyślnie PETSCII, a "screencode_upper" daje kody ekranu.
+err.en: Text written to the screen memory must use a screencode encoding. Add a 0 byte yourself when a loop has to stop.
+err.pl: Tekst zapisywany do pamięci ekranu musi mieć kodowanie screencode. Zero dodaj sam, gdy pętla ma się na nim zatrzymać.
+ex:
+  .encoding "screencode_upper"
+  msg:    .text "hello"
+          .byte 0
+= fill
+syn: .fill count, value
+en: Writes the same value count times. The value may be an expression of the loop counter i.
+pl: Zapisuje tę samą wartość count razy. Wartość może być wyrażeniem licznika i.
+err.en: ".fill 256, i*2" gives a table: the counter is named i.
+err.pl: ".fill 256, i*2" daje tabelę: licznik nazywa się i.
+ex:
+  table:  .fill 16, i * 4
+  buffer: .fill 256, 0
+= align
+syn: .align boundary
+en: Moves the program counter up to the next multiple of the boundary: ".align $100" starts a page.
+pl: Przesuwa licznik programu do następnej wielokrotności granicy: ".align $100" zaczyna stronę.
+err.en: The skipped bytes are zeros and are part of the file.
+err.pl: Pominięte bajty to zera i wchodzą do pliku.
+ex:
+  *=$c000
+  .align $100
+  table:  .byte 1,2,3
+= import
+syn: .import source "file" | .import binary "file"[, offset, length] | .import c64 "file"
+en: Reads another source file at this place, or includes the bytes of a file; ".import c64" takes a .prg without its two address bytes.
+pl: Wczytuje inny plik źródłowy w tym miejscu albo włącza bajty pliku; ".import c64" bierze .prg bez jego dwóch bajtów adresu.
+err.en: The older "#import" works too. Paths are relative to the file (and to the library paths of KickAssembler).
+err.pl: Starsze "#import" też działa. Ścieżki są względne do pliku (i do ścieżek bibliotek KickAssemblera).
+ex:
+  .import source "macros.asm"
+  *=$2000
+  sprites: .import binary "sprites.bin"
+= const
+syn: .const name = value
+en: Defines a constant that cannot change. An expression can use constants of any type: numbers, strings, lists.
+pl: Definiuje stałą, której nie można zmienić. Wyrażenie może używać stałych dowolnego typu: liczb, tekstów, list.
+err.en: A constant defined twice is an error; use .var for a value that changes.
+err.pl: Stała zdefiniowana dwa razy to błąd; dla wartości, która się zmienia, użyj .var.
+ex:
+  .const BORDER = $d020
+  *=$c000
+          lda #0
+          sta BORDER
+          rts
+= var
+syn: .var name = value
+en: Defines a variable that you can change later with "name = newvalue" while assembling.
+pl: Definiuje zmienną, którą możesz później zmienić przez "nazwa = nowa" podczas asemblacji.
+err.en: It lives at assembly time only; the 6502 program never sees it. Use it for counters inside loops and macros.
+err.pl: Istnieje tylko podczas asemblacji; program 6502 jej nie widzi. Używaj jej do liczników w pętlach i makrach.
+ex:
+  .var n = 0
+  .byte n
+  .eval n = n + 1
+  .byte n
+= label
+syn: .label name = value
+en: Defines a label with a fixed value, such as the address of a register. It shows up in the symbol list for the debugger.
+pl: Definiuje etykietę o stałej wartości, np. adres rejestru. Pojawia się na liście symboli dla debuggera.
+err.en: A .const does not appear in the symbol file; a .label does.
+err.pl: .const nie pojawia się w pliku symboli; .label tak.
+ex:
+  .label border = $d020
+  *=$c000
+          inc border
+          rts
+= macro
+syn: .macro name(arg, ...) { ... }
+en: Defines a macro. It is called with a colon in front: ":name(1, 2)". The body is assembled at each call with the arguments filled in.
+pl: Definiuje makro. Wywołuje się je z dwukropkiem z przodu: ":nazwa(1, 2)". Treść jest asemblowana przy każdym wywołaniu z podstawionymi argumentami.
+err.en: Labels inside a macro are local to one call, so the same macro can be used many times. Define the macro before you call it.
+err.pl: Etykiety w makrze są lokalne dla jednego wywołania, więc to samo makro można użyć wiele razy. Zdefiniuj makro przed wywołaniem.
+ex:
+  .macro border(c) {
+          lda #c
+          sta $d020
+  }
+  *=$c000
+          :border(2)
+          rts
+= function
+syn: .function name(arg, ...) { .return value }
+en: Defines a function that works at assembly time and returns a value, for example to compute a table entry.
+pl: Definiuje funkcję działającą podczas asemblacji i zwracającą wartość, np. do obliczania pozycji tabeli.
+err.en: It cannot produce code, only values. Use a macro for code.
+err.pl: Nie może wytwarzać kodu, tylko wartości. Do kodu użyj makra.
+ex:
+  .function double(x) {
+          .return x * 2
+  }
+  .byte double(21)
+= for
+syn: .for (var i = 0; i < n; i++) { ... }
+en: Repeats a block at assembly time, with a counter you can use in expressions, for example to build a table.
+pl: Powtarza blok podczas asemblacji, z licznikiem używanym w wyrażeniach, np. do budowy tabeli.
+err.en: The loop is unrolled, so a big count gives big code. The syntax is the one of C.
+err.pl: Pętla jest rozwijana, więc duża liczba daje duży kod. Składnia jest taka jak w C.
+ex:
+  table:
+  .for (var i = 0; i < 8; i++) {
+          .byte i * 8
+  }
+= if
+syn: .if (condition) { ... } else { ... }
+en: Assembles a block only when the condition is true.
+pl: Asembluje blok tylko wtedy, gdy warunek jest prawdziwy.
+err.en: The condition is worked out while assembling. The round brackets around it are required.
+err.pl: Warunek jest liczony podczas asemblacji. Nawiasy okrągłe wokół niego są wymagane.
+ex:
+  .const DEBUG = true
+  *=$c000
+  .if (DEBUG) {
+          inc $d020
+  }
+          rts
+= print
+syn: .print "message"
+en: Prints a text or a value while assembling. Good for showing an address or a size.
+pl: Wypisuje tekst lub wartość podczas asemblacji. Dobre do pokazania adresu lub rozmiaru.
+err.en: It prints at the time of assembly; it is not part of the program. .printnow prints at once, even when the build fails later.
+err.pl: Wypisuje w czasie asemblacji; nie jest częścią programu. .printnow wypisuje od razu, nawet gdy budowanie potem się nie uda.
+ex:
+  *=$c000
+  start:  rts
+  .print "start = $" + toHexString(start)
+= encoding
+syn: .encoding "name"
+en: Chooses how .text turns characters into bytes: "ascii", "petscii_mixed", "petscii_upper", "screencode_mixed" or "screencode_upper".
+pl: Wybiera, jak .text zamienia znaki na bajty: "ascii", "petscii_mixed", "petscii_upper", "screencode_mixed" lub "screencode_upper".
+err.en: It stays on until the next .encoding.
+err.pl: Obowiązuje do następnego .encoding.
+ex:
+  .encoding "petscii_upper"
+  msg:    .text "HELLO"
+= namespace
+syn: .namespace name { ... }
+en: Puts the labels inside the braces in a separate namespace, so names can be used again elsewhere.
+pl: Umieszcza etykiety w nawiasach klamrowych w osobnej przestrzeni nazw, więc nazwy można użyć ponownie gdzie indziej.
+err.en: Reach a label of another namespace by writing namespace.label.
+err.pl: Do etykiety z innej przestrzeni sięgasz przez nazwa.etykieta.
+ex:
+  .namespace music {
+  init:   rts
+  }
+  *=$c000
+          jsr music.init
+          rts
+= pseudopc
+syn: .pseudopc address { ... }
+en: Assembles a block as if it lived at another address, but stores it where the counter really is. For code that is copied before it runs.
+pl: Asembluje blok tak, jakby leżał pod innym adresem, ale przechowuje go tam, gdzie naprawdę jest licznik. Dla kodu kopiowanego przed uruchomieniem.
+err.en: The copy is your job; branches out of the block go to the wrong place.
+err.pl: Kopiowanie to twoje zadanie; skoki poza blok trafiają w złe miejsce.
+ex:
+  *=$0810
+  .pseudopc $c000 {
+  routine: inc $d020
+          rts
+  }
+= assert
+syn: .assert "text", expression, expected
+en: Checks a condition while assembling and stops with a message when it fails. ".errorif condition, message" is the shorter form.
+pl: Sprawdza warunek podczas asemblacji i zatrzymuje się z komunikatem, gdy zawiedzie. Krótsza forma to ".errorif warunek, komunikat".
+err.en: A way to stop a build when code grows into an area it must not touch.
+err.pl: Sposób na zatrzymanie budowania, gdy kod wchodzi w obszar, którego nie wolno ruszać.
+ex:
+  *=$c000
+  start:  rts
+  .errorif start > $cfff, "code is too long"

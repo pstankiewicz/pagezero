@@ -1,0 +1,792 @@
+# Words of BASIC 3.5 (C16, C116, Plus/4) and BASIC 7.0 (C128). The token and the abbreviation come from the tables of the tokenizer; the facts were checked against a real VICE (xplus4, x128) and the machine manuals; the texts are our own. Words marked BASIC 7.0 or BASIC 3.5 exist in that one only.
+= rgr
+syn: RGR(n)
+en: Gives the current graphics mode of the machine as a number.
+pl: Podaje bieżący tryb grafiki maszyny jako liczbę.
+err.en: The argument is ignored by the machine but must be there.
+err.pl: Maszyna ignoruje argument, ale musi on być.
+ex:
+  10 print rgr(0)
+= rclr
+syn: RCLR(n)
+en: Gives the colour number (1 to 16) now set for a colour source: 0 background, 1 foreground, 2 and 3 multicolour, 4 border.
+pl: Podaje numer koloru (1 do 16) ustawionego dla źródła koloru: 0 tło, 1 pierwszy plan, 2 i 3 wielokolor, 4 ramka.
+err.en: The source must be 0 to 4 (0 to 6 on the C128), otherwise ?ILLEGAL QUANTITY.
+err.pl: Źródło musi być 0 do 4 (0 do 6 na C128), inaczej ?ILLEGAL QUANTITY.
+ex:
+  10 print rclr(4)
+= rlum
+syn: RLUM(n)
+en: BASIC 3.5 only: the luminance (0 to 7) of a colour source, as RCLR gives its colour.
+pl: Tylko BASIC 3.5: jasność (0 do 7) źródła koloru, tak jak RCLR podaje jego kolor.
+err.en: BASIC 7.0 has no RLUM; the C128 has no luminance setting.
+err.pl: BASIC 7.0 nie ma RLUM; C128 nie ma ustawienia jasności.
+ex:
+  10 print rlum(4)
+= joy
+syn: JOY(port)
+en: Reads a joystick port (1 or 2): 0 for nothing, 1 to 8 for the direction, with 128 added when the fire button is pressed.
+pl: Czyta port joysticka (1 lub 2): 0 gdy nic, 1 do 8 to kierunek, z dodanym 128 przy wciśniętym ogniu.
+err.en: On the C64 the same job is done by PEEK of $DC00 and $DC01.
+err.pl: Na C64 to samo robi PEEK z $DC00 i $DC01.
+ex:
+  10 j=joy(1)
+  20 if j and 128 then print "fire"
+= rdot
+syn: RDOT(n)
+en: Reads the graphics cursor: 0 gives its X, 1 its Y and 2 the colour source of the dot under it.
+pl: Czyta kursor grafiki: 0 daje jego X, 1 jego Y, a 2 źródło koloru punktu pod nim.
+err.en: n must be 0 to 2.
+err.pl: n musi być 0 do 2.
+ex:
+  10 draw 1,50,50
+  20 print rdot(0);rdot(1)
+= dec
+syn: DEC("hex")
+en: Turns a hexadecimal string into a number: DEC("FF") is 255.
+pl: Zamienia łańcuch szesnastkowy na liczbę: DEC("FF") to 255.
+err.en: A character that is not 0-9 or A-F gives ?ILLEGAL QUANTITY.
+err.pl: Znak spoza 0-9 i A-F daje ?ILLEGAL QUANTITY.
+ex:
+  10 print dec("D020")
+= hex$
+syn: HEX$(n)
+en: A number from 0 to 65535 as four hexadecimal digits.
+pl: Liczba od 0 do 65535 jako cztery cyfry szesnastkowe.
+err.en: A number outside 0 to 65535 gives ?ILLEGAL QUANTITY.
+err.pl: Liczba spoza 0 do 65535 daje ?ILLEGAL QUANTITY.
+ex:
+  10 print hex$(53280)
+= err$
+syn: ERR$(n)
+en: The text of error number n, as the machine prints it (ERR$(ER) after a TRAP).
+pl: Tekst błędu o numerze n, tak jak drukuje go maszyna (ERR$(ER) po TRAP).
+err.en: Use it with the variables ER and EL that a TRAP fills in.
+err.pl: Używaj z zmiennymi ER i EL, które wypełnia TRAP.
+ex:
+  10 trap 100
+  20 open 1,8,15
+  100 print err$(er);" IN ";el
+= instr
+syn: INSTR(a$, b$[, start])
+en: The position of b$ inside a$ (1 for the first character), or 0 when it is not there; the search can start at a given position.
+pl: Pozycja b$ w a$ (1 to pierwszy znak) albo 0, gdy go tam nie ma; szukanie może zacząć się od podanej pozycji.
+err.en: Both arguments must be strings.
+err.pl: Oba argumenty muszą być łańcuchami.
+ex:
+  10 print instr("COMMODORE","MOD")
+= else
+syn: IF cond THEN a ELSE b
+en: The part of an IF line that runs when the condition is false.
+pl: Część linii IF wykonywana, gdy warunek jest fałszywy.
+err.en: ELSE must be on the same line as its IF.
+err.pl: ELSE musi być w tej samej linii co IF.
+ex:
+  10 if a=1 then print "one" else print "other"
+= resume
+syn: RESUME [line | NEXT]
+en: Leaves an error handler set by TRAP: RESUME repeats the failed statement, RESUME NEXT goes on after it, RESUME line jumps.
+pl: Wychodzi z obsługi błędu ustawionej przez TRAP: RESUME powtarza instrukcję z błędem, RESUME NEXT idzie dalej, RESUME numer skacze.
+err.en: Without a TRAP in force it gives ?CAN'T RESUME.
+err.pl: Bez aktywnego TRAP daje ?CAN'T RESUME.
+ex:
+  10 trap 100
+  20 print 1/0
+  30 end
+  100 resume next
+= trap
+syn: TRAP [line]
+en: Sends the program to a line when an error happens, instead of stopping. TRAP alone switches it off.
+pl: Wysyła program do linii przy błędzie zamiast go zatrzymać. Samo TRAP wyłącza obsługę.
+err.en: The handler line should end with RESUME or END.
+err.pl: Linia obsługi powinna kończyć się RESUME lub END.
+ex:
+  10 trap 100
+  20 print 1/0
+  100 print er;el:end
+= tron
+syn: TRON
+en: Switches line tracing on: each line number is printed in brackets as the line starts.
+pl: Włącza śledzenie linii: numer każdej linii jest drukowany w nawiasach przy jej starcie.
+err.en: TROFF switches it off.
+err.pl: TROFF je wyłącza.
+ex:
+  10 tron
+  20 print "A"
+  30 troff
+= troff
+syn: TROFF
+en: Switches line tracing off.
+pl: Wyłącza śledzenie linii.
+err.en: It does nothing when tracing is not on.
+err.pl: Nic nie robi, gdy śledzenie nie jest włączone.
+ex:
+  10 tron:print 1:troff
+= sound
+syn: SOUND voice, freq, duration
+en: Plays a tone: voice 1 to 3, a frequency 0 to 1023 and a length in 1/60 s (0 to 65535).
+pl: Gra dźwięk: głos 1 do 3, częstotliwość 0 do 1023 i długość w 1/60 s (0 do 65535).
+err.en: Set the volume with VOL first, or nothing is heard. On the C128 the voice range and the SID differ from the Plus/4.
+err.pl: Najpierw ustaw głośność przez VOL, inaczej nic nie słychać. Na C128 zakresy głosów i układ SID różnią się od Plus/4.
+ex:
+  10 vol 8
+  20 sound 1,600,60
+= vol
+syn: VOL n
+en: Sets the sound volume, 0 to 8 on the Plus/4 and 0 to 15 on the C128.
+pl: Ustawia głośność, 0 do 8 na Plus/4 i 0 do 15 na C128.
+err.en: A value above the range gives ?ILLEGAL QUANTITY.
+err.pl: Wartość ponad zakres daje ?ILLEGAL QUANTITY.
+ex:
+  10 vol 5
+= auto
+syn: AUTO [step]
+en: Numbers new lines for you while you type them, in steps of step. AUTO alone switches it off.
+pl: Numeruje za ciebie wpisywane linie, co step. Samo AUTO wyłącza numerowanie.
+err.en: It works in direct mode only.
+err.pl: Działa tylko w trybie bezpośrednim.
+ex:
+  AUTO 10
+= pudef
+syn: PUDEF "abcd"
+en: Changes the four characters that PRINT USING uses for filler, comma, decimal point and dollar sign.
+pl: Zmienia cztery znaki, których PRINT USING używa jako wypełnienie, przecinek, kropkę dziesiętną i znak dolara.
+err.en: A string longer than four characters is cut.
+err.pl: Łańcuch dłuższy niż cztery znaki jest obcinany.
+ex:
+  10 pudef " ,.$"
+= graphic
+syn: GRAPHIC mode[, clear[, split]]
+en: Chooses the screen: 0 text, 1 hires, 2 hires with text below, 3 multicolour, 4 multicolour with text below; the C128 adds 5 (hires, 80 columns). A 1 for clear erases the bitmap. GRAPHIC CLR frees the bitmap memory.
+pl: Wybiera ekran: 0 tekst, 1 hires, 2 hires z tekstem na dole, 3 wielokolor, 4 wielokolor z tekstem na dole; C128 dodaje 5 (hires, 80 kolumn). Jedynka w clear czyści bitmapę. GRAPHIC CLR zwalnia pamięć bitmapy.
+err.en: The bitmap takes memory from BASIC; on the C128 it moves the start of the program text.
+err.pl: Bitmapa zabiera pamięć BASIC-owi; na C128 przesuwa początek tekstu programu.
+ex:
+  10 graphic 1,1
+  20 draw 1,10,10 to 100,100
+  30 get a$:if a$="" then 30
+  40 graphic 0
+= paint
+syn: PAINT [source], x, y[, mode]
+en: Fills the area around a point with a colour source; mode 1 fills up to the colour of the border pixels.
+pl: Wypełnia obszar wokół punktu kolorem ze źródła; tryb 1 wypełnia do koloru pikseli granicznych.
+err.en: It needs a graphic mode to be on.
+err.pl: Wymaga włączonego trybu grafiki.
+ex:
+  10 graphic 1,1
+  20 circle 1,160,100,40
+  30 paint 1,160,100
+= char
+syn: CHAR source, column, row, text$[, reverse]
+en: Prints text at a character position, on a text or a graphic screen.
+pl: Drukuje tekst w pozycji znakowej, na ekranie tekstowym lub graficznym.
+err.en: Column and row are character cells, not pixels.
+err.pl: Kolumna i wiersz to komórki znakowe, nie piksele.
+ex:
+  10 graphic 1,1
+  20 char 1,10,10,"HELLO"
+= box
+syn: BOX source, x1,y1[, x2,y2[, angle[, paint]]]
+en: Draws a rectangle (rotated by angle degrees; paint 1 fills it).
+pl: Rysuje prostokąt (obrócony o angle stopni; paint 1 wypełnia go).
+err.en: Needs a graphic mode.
+err.pl: Wymaga trybu grafiki.
+ex:
+  10 graphic 1,1
+  20 box 1,20,20,120,80
+= circle
+syn: CIRCLE source, x, y, xr[, yr[, start, end[, angle[, step]]]]
+en: Draws a circle, an ellipse, an arc or (with a big step) a polygon around a centre.
+pl: Rysuje okrąg, elipsę, łuk lub (przy dużym kroku) wielokąt wokół środka.
+err.en: Needs a graphic mode.
+err.pl: Wymaga trybu grafiki.
+ex:
+  10 graphic 1,1
+  20 circle 1,160,100,50,30
+= gshape
+syn: GSHAPE string$, x, y[, mode]
+en: Puts a shape saved by SSHAPE back on the graphic screen at a position.
+pl: Umieszcza kształt zapisany przez SSHAPE z powrotem na ekranie graficznym.
+err.en: The string must be one that SSHAPE made.
+err.pl: Łańcuch musi pochodzić z SSHAPE.
+ex:
+  10 gshape a$,100,100
+= sshape
+syn: SSHAPE string$, x1,y1[, x2,y2]
+en: Saves a rectangle of the graphic screen into a string, for GSHAPE.
+pl: Zapisuje prostokąt ekranu graficznego w łańcuchu, dla GSHAPE.
+err.en: A string holds 255 characters at most, which limits the size of the rectangle.
+err.pl: Łańcuch ma najwyżej 255 znaków, co ogranicza rozmiar prostokąta.
+ex:
+  10 sshape a$,0,0,23,20
+= draw
+syn: DRAW [source][, x1,y1][ TO x2,y2] ...
+en: Draws a dot or a line, or a chain of lines with more TO parts.
+pl: Rysuje punkt lub linię albo łańcuch linii przy kilku częściach TO.
+err.en: Needs a graphic mode.
+err.pl: Wymaga trybu grafiki.
+ex:
+  10 graphic 1,1
+  20 draw 1,10,10 to 150,90
+= locate
+syn: LOCATE x, y
+en: Moves the graphics cursor to a pixel position without drawing.
+pl: Przesuwa kursor grafiki na pozycję piksela bez rysowania.
+err.en: RDOT reads the position back.
+err.pl: RDOT odczytuje pozycję.
+ex:
+  10 locate 100,50
+= color
+syn: COLOR source, colour[, luminance]
+en: Sets the colour of a colour source: 0 background, 1 foreground, 2 and 3 multicolour, 4 border (the C128 adds 5 and 6 for the 80 column screen). Colours are 1 to 16; the Plus/4 takes a luminance 0 to 7 as a third number.
+pl: Ustawia kolor źródła koloru: 0 tło, 1 pierwszy plan, 2 i 3 wielokolor, 4 ramka (C128 dodaje 5 i 6 dla ekranu 80 kolumn). Kolory to 1 do 16; Plus/4 przyjmuje jasność 0 do 7 jako trzecią liczbę.
+err.en: The colour numbers start at 1 and differ from the C64's 0 to 15, which matters when code is moved from or to the C64.
+err.pl: Numery kolorów zaczynają się od 1 i różnią się od 0 do 15 na C64, co ma znaczenie przy przenoszeniu kodu.
+ex:
+  10 color 0,1
+  20 color 4,2
+= scnclr
+syn: SCNCLR
+en: Clears the screen (text or graphic).
+pl: Czyści ekran (tekstowy lub graficzny).
+err.en: On the C64 PRINT CHR$(147) does it.
+err.pl: Na C64 robi to PRINT CHR$(147).
+ex:
+  10 scnclr
+= scale
+syn: SCALE n[, xmax, ymax]
+en: SCALE 1 changes the graphic coordinates to 0 to 1023 in both directions (or to the limits given); SCALE 0 goes back to pixels.
+pl: SCALE 1 zmienia współrzędne grafiki na 0 do 1023 w obu kierunkach (lub na podane granice); SCALE 0 wraca do pikseli.
+err.en: Coordinates in a program must match the scale that is set.
+err.pl: Współrzędne w programie muszą pasować do ustawionej skali.
+ex:
+  10 scale 1,1000,1000
+= help
+syn: HELP
+en: After an error, lists the line that failed, with the faulty part in reverse (or flashing) video.
+pl: Po błędzie listuje linię z błędem, z uszkodzoną częścią w negatywie (lub migającą).
+err.en: It only works after an error.
+err.pl: Działa tylko po błędzie.
+ex:
+  HELP
+= do
+syn: DO [WHILE cond | UNTIL cond] ... LOOP
+en: Starts a loop that repeats until a LOOP, WHILE or UNTIL (at the top or the bottom) or EXIT ends it.
+pl: Zaczyna pętlę powtarzaną, aż zakończy ją LOOP, WHILE, UNTIL (na początku lub końcu) albo EXIT.
+err.en: Every DO needs a LOOP, or ?LOOP WITHOUT DO / ?DO WITHOUT LOOP follows.
+err.pl: Każde DO potrzebuje LOOP, inaczej wystąpi błąd ?LOOP WITHOUT DO lub ?DO WITHOUT LOOP.
+ex:
+  10 do until a>9
+  20 a=a+1
+  30 loop
+= loop
+syn: LOOP [WHILE cond | UNTIL cond]
+en: Ends a DO loop; with WHILE or UNTIL the test is made here.
+pl: Kończy pętlę DO; z WHILE lub UNTIL test jest robiony tutaj.
+err.en: LOOP without a DO gives ?LOOP WITHOUT DO.
+err.pl: LOOP bez DO daje ?LOOP WITHOUT DO.
+ex:
+  10 do
+  20 a=a+1
+  30 loop while a<10
+= exit
+syn: EXIT
+en: Leaves the innermost DO loop at once and goes on after its LOOP.
+pl: Opuszcza najbardziej wewnętrzną pętlę DO i idzie dalej za jej LOOP.
+err.en: Outside a DO loop it is an error.
+err.pl: Poza pętlą DO to błąd.
+ex:
+  10 do
+  20 get a$:if a$<>"" then exit
+  30 loop
+= directory
+syn: DIRECTORY ["pattern"][, Ddrive][, Udevice]
+en: Shows the directory of a disk without touching the program in memory.
+pl: Pokazuje katalog dysku bez ruszania programu w pamięci.
+err.en: The default device is 8.
+err.pl: Domyślnym urządzeniem jest 8.
+ex:
+  DIRECTORY
+= dsave
+syn: DSAVE "name"[, Ddrive][, Udevice]
+en: Saves the program to disk.
+pl: Zapisuje program na dysk.
+err.en: A name that is already on the disk is not replaced unless it starts with @:.
+err.pl: Istniejącej nazwy nie zastąpisz, chyba że zaczyna się od @:.
+ex:
+  DSAVE "GAME"
+= dload
+syn: DLOAD "name"[, Ddrive][, Udevice]
+en: Loads a program from disk.
+pl: Wczytuje program z dysku.
+err.en: ?FILE NOT FOUND when the name is wrong.
+err.pl: ?FILE NOT FOUND, gdy nazwa jest zła.
+ex:
+  DLOAD "GAME"
+= header
+syn: HEADER "name"[, Iid][, Ddrive][, Udevice]
+en: Formats a disk. With an id the whole disk is formatted, without it only the directory is cleared.
+pl: Formatuje dysk. Z identyfikatorem formatuje cały dysk, bez niego tylko czyści katalog.
+err.en: It erases the disk. BASIC asks ARE YOU SURE? first.
+err.pl: Kasuje dysk. BASIC najpierw pyta ARE YOU SURE?.
+ex:
+  HEADER "WORK",I01
+= scratch
+syn: SCRATCH "name"[, Ddrive][, Udevice]
+en: Deletes a file from the disk.
+pl: Kasuje plik z dysku.
+err.en: BASIC asks ARE YOU SURE? first; the file is gone for good.
+err.pl: BASIC najpierw pyta ARE YOU SURE?; plik znika na dobre.
+ex:
+  SCRATCH "OLD"
+= collect
+syn: COLLECT [Ddrive][, Udevice]
+en: Validates the disk: frees blocks that no file uses.
+pl: Waliduje dysk: zwalnia bloki, których nie używa żaden plik.
+err.en: Do not use it on a disk with files open.
+err.pl: Nie używaj go na dysku z otwartymi plikami.
+ex:
+  COLLECT
+= copy
+syn: COPY [Ddrive,] "from" TO [Ddrive,] "to"
+en: Copies a file on the disk, or all files from one drive to another.
+pl: Kopiuje plik na dysku lub wszystkie pliki z jednej stacji na drugą.
+err.en: The target name must not exist.
+err.pl: Nazwa docelowa nie może istnieć.
+ex:
+  COPY "A" TO "B"
+= rename
+syn: RENAME [Ddrive,] "old" TO "new"
+en: Renames a file on the disk.
+pl: Zmienia nazwę pliku na dysku.
+err.en: ?FILE EXISTS when the new name is taken.
+err.pl: ?FILE EXISTS, gdy nowa nazwa jest zajęta.
+ex:
+  RENAME "A" TO "B"
+= backup
+syn: BACKUP Dsource TO Dtarget
+en: Copies a whole disk to another drive of a dual drive.
+pl: Kopiuje cały dysk na inną stację podwójnego napędu.
+err.en: It overwrites the target disk.
+err.pl: Nadpisuje dysk docelowy.
+ex:
+  BACKUP D0 TO D1
+= delete
+syn: DELETE [first][-][last]
+en: Deletes program lines: one, a range, or from or up to a line.
+pl: Usuwa linie programu: jedną, zakres albo od lub do podanej linii.
+err.en: Direct mode only. Not the same as SCRATCH, which deletes files.
+err.pl: Tylko w trybie bezpośrednim. To nie to samo co SCRATCH, który kasuje pliki.
+ex:
+  DELETE 100-200
+= renumber
+syn: RENUMBER [new[, step[, old]]]
+en: Renumbers the program, adjusting the line numbers after GOTO, GOSUB and so on.
+pl: Przenumerowuje program, poprawiając numery linii po GOTO, GOSUB i tym podobnych.
+err.en: Direct mode only; a line that jumps to a missing line gives ?UNRESOLVED REFERENCE.
+err.pl: Tylko w trybie bezpośrednim; skok do nieistniejącej linii daje ?UNRESOLVED REFERENCE.
+ex:
+  RENUMBER 100,10
+= key
+syn: KEY [n, text$]
+en: Sets a function key to a string (KEY 1,"LIST"+CHR$(13)). KEY alone lists the settings.
+pl: Ustawia klawisz funkcyjny na łańcuch (KEY 1,"LIST"+CHR$(13)). Samo KEY wypisuje ustawienia.
+err.en: All keys together hold a limited number of characters.
+err.pl: Wszystkie klawisze razem mieszczą ograniczoną liczbę znaków.
+ex:
+  KEY 2,"RUN"+CHR$(13)
+= monitor
+syn: MONITOR
+en: Starts the built-in machine language monitor.
+pl: Uruchamia wbudowany monitor kodu maszynowego.
+err.en: Leave it with X.
+err.pl: Wyjdź z niego przez X.
+ex:
+  MONITOR
+= using
+syn: PRINT USING "format"; list
+en: Formats numbers and strings in PRINT: # for a digit, . for the decimal point, + and - for the sign, = to centre, > to right align.
+pl: Formatuje liczby i łańcuchy w PRINT: # to cyfra, . to kropka dziesiętna, + i - to znak, = środkuje, > wyrównuje do prawej.
+err.en: A number too big for the format prints as stars.
+err.pl: Liczba za duża dla formatu drukuje się jako gwiazdki.
+ex:
+  10 print using "###.##";3.14159
+= until
+syn: DO UNTIL cond ... LOOP | DO ... LOOP UNTIL cond
+en: Makes a DO loop end when the condition becomes true.
+pl: Kończy pętlę DO, gdy warunek stanie się prawdziwy.
+err.en: It is valid only with DO or LOOP.
+err.pl: Jest dozwolone tylko z DO lub LOOP.
+ex:
+  10 do until a=10
+  20 a=a+1
+  30 loop
+= while
+syn: DO WHILE cond ... LOOP | DO ... LOOP WHILE cond
+en: Makes a DO loop go on only while the condition is true.
+pl: Utrzymuje pętlę DO tylko, dopóki warunek jest prawdziwy.
+err.en: It is valid only with DO or LOOP.
+err.pl: Jest dozwolone tylko z DO lub LOOP.
+ex:
+  10 do while a<10
+  20 a=a+1
+  30 loop
+= pot
+syn: POT(n)
+en: BASIC 7.0: reads a paddle, 1 to 4. The value is 0 to 255, with 256 added when the button is pressed.
+pl: BASIC 7.0: czyta paddle, 1 do 4. Wartość to 0 do 255, z dodanym 256 przy wciśniętym przycisku.
+err.en: On a C64 use the SID registers $D419 and $D41A.
+err.pl: Na C64 użyj rejestrów SID $D419 i $D41A.
+ex:
+  10 print pot(1)
+= bump
+syn: BUMP(type)
+en: BASIC 7.0: tells which sprites have collided since the last call: type 1 for sprite against sprite, 2 for sprite against background. The result is a bit mask of the sprites.
+pl: BASIC 7.0: podaje, które duszki zderzyły się od ostatniego wywołania: typ 1 to duszek z duszkiem, 2 to duszek z tłem. Wynik to maska bitowa duszków.
+err.en: Reading it clears it.
+err.pl: Odczyt go zeruje.
+ex:
+  10 print bump(1)
+= pen
+syn: PEN(n)
+en: BASIC 7.0: the light pen position: 0 and 1 give X and Y of the graphic screen, 2 and 3 of the text screen, 4 whether the pen was triggered.
+pl: BASIC 7.0: pozycja pióra świetlnego: 0 i 1 to X i Y ekranu graficznego, 2 i 3 ekranu tekstowego, 4 czy pióro zadziałało.
+err.en: Without a light pen the values are meaningless.
+err.pl: Bez pióra świetlnego wartości nic nie znaczą.
+ex:
+  10 print pen(0)
+= rsppos
+syn: RSPPOS(sprite, n)
+en: BASIC 7.0: the position of a sprite: n 0 gives X, 1 gives Y, 2 the speed.
+pl: BASIC 7.0: pozycja duszka: n 0 daje X, 1 daje Y, 2 prędkość.
+err.en: Sprites are numbered 1 to 8.
+err.pl: Duszki są numerowane 1 do 8.
+ex:
+  10 print rsppos(1,0)
+= rsprite
+syn: RSPRITE(sprite, n)
+en: BASIC 7.0: a property of a sprite: 0 on or off, 1 colour, 2 priority, 3 x expansion, 4 y expansion, 5 multicolour.
+pl: BASIC 7.0: właściwość duszka: 0 włączony lub nie, 1 kolor, 2 priorytet, 3 powiększenie w X, 4 w Y, 5 wielokolor.
+err.en: Sprites are numbered 1 to 8.
+err.pl: Duszki są numerowane 1 do 8.
+ex:
+  10 print rsprite(1,1)
+= rspcolor
+syn: RSPCOLOR(n)
+en: BASIC 7.0: the multicolour of the sprites: 1 gives the first, 2 the second one.
+pl: BASIC 7.0: kolory wielokolorowe duszków: 1 daje pierwszy, 2 drugi.
+err.en: n must be 1 or 2.
+err.pl: n musi być 1 lub 2.
+ex:
+  10 print rspcolor(1)
+= xor
+syn: XOR(a, b)
+en: BASIC 7.0: the bitwise exclusive or of two numbers (0 to 65535).
+pl: BASIC 7.0: bitowa suma wyłączająca dwóch liczb (0 do 65535).
+err.en: On the C64 there is no XOR; use (A OR B) AND NOT (A AND B).
+err.pl: Na C64 nie ma XOR; użyj (A OR B) AND NOT (A AND B).
+ex:
+  10 print xor(5,3)
+= rwindow
+syn: RWINDOW(n)
+en: BASIC 7.0: the size of the text window: 0 gives its number of lines, 1 its columns, 2 the screen width (40 or 80).
+pl: BASIC 7.0: rozmiar okna tekstowego: 0 daje liczbę linii, 1 kolumn, 2 szerokość ekranu (40 lub 80).
+err.en: n must be 0 to 2.
+err.pl: n musi być 0 do 2.
+ex:
+  10 print rwindow(1)
+= pointer
+syn: POINTER(variable)
+en: BASIC 7.0: the address in memory where the value of a variable is kept.
+pl: BASIC 7.0: adres w pamięci, pod którym leży wartość zmiennej.
+err.en: The address changes when variables are created, so use it right away.
+err.pl: Adres zmienia się przy tworzeniu zmiennych, więc użyj go od razu.
+ex:
+  10 a=5:print pointer(a)
+= bank
+syn: BANK n
+en: BASIC 7.0: chooses the memory configuration (0 to 15) that PEEK, POKE, SYS, BLOAD and the like see.
+pl: BASIC 7.0: wybiera konfigurację pamięci (0 do 15), którą widzą PEEK, POKE, SYS, BLOAD i podobne.
+err.en: Bank 15 is the normal one with ROMs and I/O; BANK 0 is RAM only.
+err.pl: Bank 15 to zwykły, z ROM-ami i I/O; BANK 0 to sama RAM.
+ex:
+  10 bank 15
+= filter
+syn: FILTER cutoff, low, band, high, resonance
+en: BASIC 7.0: sets the SID filter: the cutoff 0 to 2047, 1 to switch a filter type on, 0 off, resonance 0 to 15.
+pl: BASIC 7.0: ustawia filtr SID: częstotliwość graniczna 0 do 2047, 1 włącza dany typ filtra, 0 wyłącza, rezonans 0 do 15.
+err.en: A voice must be routed through the filter by PLAY or ENVELOPE settings.
+err.pl: Głos musi być skierowany przez filtr.
+ex:
+  10 filter 1000,1,0,0,8
+= play
+syn: PLAY "string"
+en: BASIC 7.0: plays music written as a string: notes C D E F G A B, a duration letter (W H Q I S), V for the voice, T for the instrument, U for the volume, O for the octave.
+pl: BASIC 7.0: gra muzykę zapisaną w łańcuchu: nuty C D E F G A B, litera długości (W H Q I S), V głos, T instrument, U głośność, O oktawa.
+err.en: Set the volume with VOL first.
+err.pl: Najpierw ustaw głośność przez VOL.
+ex:
+  10 vol 8
+  20 play "V1 O4 T0 QCDEF"
+= tempo
+syn: TEMPO n
+en: BASIC 7.0: sets the speed of PLAY, 1 (slow) to 255.
+pl: BASIC 7.0: ustawia szybkość PLAY, od 1 (wolno) do 255.
+err.en: The default is 8.
+err.pl: Domyślnie 8.
+ex:
+  10 tempo 12
+= movspr
+syn: MOVSPR n, x, y | n, x;y | n, angle#speed
+en: BASIC 7.0: puts a sprite at a position, moves it by a distance or by an angle, or sets it moving at a speed.
+pl: BASIC 7.0: ustawia duszka w miejscu, przesuwa o odległość lub kąt albo puszcza z prędkością.
+err.en: The sprite must be switched on with SPRITE.
+err.pl: Duszek musi być włączony przez SPRITE.
+ex:
+  10 sprite 1,1,2
+  20 movspr 1,100,100
+= sprite
+syn: SPRITE n[, on, colour, priority, xexp, yexp, mode]
+en: BASIC 7.0: switches a sprite on or off and sets its colour, priority, expansion and multicolour mode.
+pl: BASIC 7.0: włącza lub wyłącza duszka i ustawia jego kolor, priorytet, powiększenie i tryb wielokolorowy.
+err.en: The shape comes from SPRDEF or SPRSAV.
+err.pl: Kształt pochodzi z SPRDEF lub SPRSAV.
+ex:
+  10 sprite 1,1,2
+= sprcolor
+syn: SPRCOLOR c1, c2
+en: BASIC 7.0: sets the two multicolour colours shared by all sprites.
+pl: BASIC 7.0: ustawia dwa kolory wielokolorowe wspólne dla wszystkich duszków.
+err.en: Colours are 1 to 16.
+err.pl: Kolory to 1 do 16.
+ex:
+  10 sprcolor 3,7
+= rreg
+syn: RREG [a[, x[, y[, s]]]]
+en: BASIC 7.0: after a SYS, reads the processor registers into variables.
+pl: BASIC 7.0: po SYS czyta rejestry procesora do zmiennych.
+err.en: The values are those the routine left behind.
+err.pl: Wartości są takie, jakie zostawiła procedura.
+ex:
+  10 sys 65484
+  20 rreg a,x,y,s
+= envelope
+syn: ENVELOPE n[, attack, decay, sustain, release, waveform, pulse]
+en: BASIC 7.0: defines one of 10 instruments for PLAY.
+pl: BASIC 7.0: definiuje jeden z 10 instrumentów dla PLAY.
+err.en: Values are 0 to 15, waveform 0 to 4.
+err.pl: Wartości to 0 do 15, przebieg 0 do 4.
+ex:
+  10 envelope 0,2,4,8,6,2
+= sleep
+syn: SLEEP seconds
+en: BASIC 7.0: waits for a number of seconds (0 to 65535).
+pl: BASIC 7.0: czeka podaną liczbę sekund (0 do 65535).
+err.en: STOP breaks it.
+err.pl: STOP ją przerywa.
+ex:
+  10 sleep 2
+= catalog
+syn: CATALOG ["pattern"][, Ddrive][, Udevice]
+en: BASIC 7.0: the same as DIRECTORY.
+pl: BASIC 7.0: to samo co DIRECTORY.
+err.en: Either word works on the C128.
+err.pl: Na C128 działa każde ze słów.
+ex:
+  CATALOG
+= dopen
+syn: DOPEN #file, "name[,type]"[, Ddrive][, Udevice][, W]
+en: BASIC 7.0: opens a disk file; W opens it for writing.
+pl: BASIC 7.0: otwiera plik dyskowy; W otwiera go do zapisu.
+err.en: Close it with DCLOSE.
+err.pl: Zamknij go przez DCLOSE.
+ex:
+  10 dopen#1,"DATA",w
+  20 print#1,"HI"
+  30 dclose#1
+= append
+syn: APPEND #file, "name"[, Ddrive][, Udevice]
+en: BASIC 7.0: opens an existing sequential file to add data at its end.
+pl: BASIC 7.0: otwiera istniejący plik sekwencyjny, by dopisać dane na końcu.
+err.en: The file must exist.
+err.pl: Plik musi istnieć.
+ex:
+  10 append#1,"LOG"
+= dclose
+syn: DCLOSE [#file][, Udevice]
+en: BASIC 7.0: closes a file opened by DOPEN or APPEND; without a number closes all.
+pl: BASIC 7.0: zamyka plik otwarty przez DOPEN lub APPEND; bez numeru zamyka wszystkie.
+err.en: Always close a file that was written.
+err.pl: Plik, do którego zapisywano, zawsze zamykaj.
+ex:
+  10 dclose#1
+= bsave
+syn: BSAVE "name", Bbank, Pstart TO Pend
+en: BASIC 7.0: saves a block of memory as a file.
+pl: BASIC 7.0: zapisuje blok pamięci jako plik.
+err.en: The end address is not included.
+err.pl: Adres końcowy nie jest zawarty.
+ex:
+  BSAVE "SPR",B0,P3584 TO P4096
+= bload
+syn: BLOAD "name"[, Bbank][, Pstart]
+en: BASIC 7.0: loads a file into memory, at the address you give or the one saved in the file.
+pl: BASIC 7.0: wczytuje plik do pamięci, pod podany adres lub ten zapisany w pliku.
+err.en: Check the bank first with BANK.
+err.pl: Najpierw sprawdź bank przez BANK.
+ex:
+  BLOAD "SPR",B0,P3584
+= record
+syn: RECORD #file, record[, byte]
+en: BASIC 7.0: positions a relative file at a record before reading or writing.
+pl: BASIC 7.0: ustawia plik względny na rekordzie przed odczytem lub zapisem.
+err.en: Records are numbered from 1.
+err.pl: Rekordy są numerowane od 1.
+ex:
+  10 record#1,5
+= concat
+syn: CONCAT "from" TO "to"
+en: BASIC 7.0: appends one disk file to another.
+pl: BASIC 7.0: dołącza jeden plik dyskowy do drugiego.
+err.en: Both files must exist and be of the same type.
+err.pl: Oba pliki muszą istnieć i być tego samego typu.
+ex:
+  CONCAT "B" TO "A"
+= dverify
+syn: DVERIFY "name"[, Ddrive][, Udevice]
+en: BASIC 7.0: compares the program in memory with a disk file.
+pl: BASIC 7.0: porównuje program w pamięci z plikiem na dysku.
+err.en: ?VERIFY ERROR when they differ.
+err.pl: ?VERIFY ERROR, gdy się różnią.
+ex:
+  DVERIFY "GAME"
+= dclear
+syn: DCLEAR [Ddrive][, Udevice]
+en: BASIC 7.0: sends an initialise command to the drive and closes its channels.
+pl: BASIC 7.0: wysyła do stacji polecenie inicjalizacji i zamyka jej kanały.
+err.en: Use it after a drive error.
+err.pl: Użyj po błędzie stacji.
+ex:
+  DCLEAR
+= sprsav
+syn: SPRSAV source, destination
+en: BASIC 7.0: copies a sprite shape between a sprite (1 to 8) and a string.
+pl: BASIC 7.0: kopiuje kształt duszka między duszkiem (1 do 8) a łańcuchem.
+err.en: A sprite shape string is 64 characters long.
+err.pl: Łańcuch z kształtem duszka ma 64 znaki.
+ex:
+  10 sprsav 1,a$
+= collision
+syn: COLLISION type[, line]
+en: BASIC 7.0: sends the program to a line when sprites collide (type 1 sprite-sprite, 2 sprite-background, 3 light pen). Without a line it is switched off.
+pl: BASIC 7.0: wysyła program do linii przy zderzeniu duszków (typ 1 duszek-duszek, 2 duszek-tło, 3 pióro świetlne). Bez linii wyłącza obsługę.
+err.en: End the handler with RETURN.
+err.pl: Zakończ obsługę przez RETURN.
+ex:
+  10 collision 1,100
+= begin
+syn: IF cond THEN BEGIN ... BEND
+en: BASIC 7.0: opens a block of statements that run only when the IF condition is true.
+pl: BASIC 7.0: otwiera blok instrukcji wykonywanych tylko, gdy warunek IF jest prawdziwy.
+err.en: Every BEGIN needs a BEND.
+err.pl: Każde BEGIN potrzebuje BEND.
+ex:
+  10 if a=1 then begin
+  20 print "ONE"
+  30 bend
+= bend
+syn: BEND
+en: BASIC 7.0: closes the block of IF ... THEN BEGIN.
+pl: BASIC 7.0: zamyka blok IF ... THEN BEGIN.
+err.en: BEND without BEGIN is a syntax error.
+err.pl: BEND bez BEGIN to błąd składni.
+ex:
+  10 if a=1 then begin:print 1:bend
+= window
+syn: WINDOW left, top, right, bottom[, clear]
+en: BASIC 7.0: sets the text window; a second WINDOW with the screen corners resets it.
+pl: BASIC 7.0: ustawia okno tekstowe; drugie WINDOW z rogami ekranu je przywraca.
+err.en: Press Escape then X to switch the window at the keyboard.
+err.pl: Klawisze Esc, X przełączają okno z klawiatury.
+ex:
+  10 window 5,5,30,20,1
+= boot
+syn: BOOT ["name"[, Ddrive][, Udevice]]
+en: BASIC 7.0: loads and runs a program (or the boot sector of a disk).
+pl: BASIC 7.0: wczytuje i uruchamia program (lub sektor startowy dysku).
+err.en: It replaces the program in memory.
+err.pl: Zastępuje program w pamięci.
+ex:
+  BOOT
+= width
+syn: WIDTH n
+en: BASIC 7.0: sets the line width of graphic text: 1 normal, 2 double.
+pl: BASIC 7.0: ustawia grubość linii: 1 normalna, 2 podwójna.
+err.en: n must be 1 or 2.
+err.pl: n musi być 1 lub 2.
+ex:
+  10 width 2
+= sprdef
+syn: SPRDEF
+en: BASIC 7.0: starts the sprite editor on the screen.
+pl: BASIC 7.0: uruchamia edytor duszków na ekranie.
+err.en: It cannot be started from a running program that needs the screen.
+err.pl: Nie nadaje się do programu, który potrzebuje ekranu.
+ex:
+  SPRDEF
+= quit
+syn: QUIT
+en: BASIC 7.0: ends a RUN of an autostarting cartridge or program.
+pl: BASIC 7.0: kończy RUN programu lub cartridge'a startującego samoczynnie.
+err.en: Rarely needed in a program.
+err.pl: Rzadko potrzebne w programie.
+ex:
+  QUIT
+= stash
+syn: STASH length, intsa, expsa, expbank
+en: BASIC 7.0: copies RAM to a RAM expansion (REU).
+pl: BASIC 7.0: kopiuje RAM do rozszerzenia RAM (REU).
+err.en: Needs the expansion; otherwise the result is undefined.
+err.pl: Wymaga rozszerzenia; inaczej wynik jest nieokreślony.
+ex:
+  10 stash 256,3584,0,0
+= fetch
+syn: FETCH length, intsa, expsa, expbank
+en: BASIC 7.0: copies data from a RAM expansion (REU) into RAM.
+pl: BASIC 7.0: kopiuje dane z rozszerzenia RAM (REU) do RAM.
+err.en: Needs the expansion.
+err.pl: Wymaga rozszerzenia.
+ex:
+  10 fetch 256,3584,0,0
+= swap
+syn: SWAP length, intsa, expsa, expbank
+en: BASIC 7.0: exchanges RAM with a RAM expansion (REU).
+pl: BASIC 7.0: wymienia RAM z rozszerzeniem RAM (REU).
+err.en: Needs the expansion.
+err.pl: Wymaga rozszerzenia.
+ex:
+  10 swap 256,3584,0,0
+= off
+syn: KEY OFF | CMD ... OFF
+en: BASIC 7.0: the word that switches things off in other commands, such as KEY OFF.
+pl: BASIC 7.0: słowo wyłączające w innych poleceniach, np. KEY OFF.
+err.en: Alone it means nothing.
+err.pl: Samo nic nie znaczy.
+ex:
+  10 key off
+= fast
+syn: FAST
+en: BASIC 7.0: switches the processor to 2 MHz (the 40 column screen is blanked).
+pl: BASIC 7.0: przełącza procesor na 2 MHz (ekran 40 kolumn jest wygaszony).
+err.en: SLOW goes back.
+err.pl: SLOW wraca.
+ex:
+  10 fast
+= slow
+syn: SLOW
+en: BASIC 7.0: switches the processor back to 1 MHz.
+pl: BASIC 7.0: przełącza procesor z powrotem na 1 MHz.
+err.en: It undoes FAST.
+err.pl: Cofa FAST.
+ex:
+  10 slow

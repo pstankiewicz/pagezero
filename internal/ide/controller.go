@@ -1,0 +1,1171 @@
+package ide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"pagezero/internal/build"
+	"pagezero/internal/build/builtin"
+	"pagezero/internal/debugger"
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/machine"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
+	"pagezero/internal/ultimate"
+	"pagezero/internal/vice"
+	"pagezero/internal/vice/basicload"
+	"pagezero/internal/vice/binmon"
+)
+
+// ErrBusy is returned by Start while a build or launch is still running: the
+// IDE builds one thing at a time.
+var ErrBusy = errors.New("ide: a build is already running")
+
+// Session is a running emulator; *vice.Session implements it.
+type Session interface {
+	Stop() error
+	Exited() <-chan struct{}
+	ExitErr() error
+	Output() string
+}
+
+// Deps is what the Controller needs from the outside world. DefaultDeps gives
+// the real ones; tests replace them.
+type Deps struct {
+	LoadSettings func() (settings.Settings, error)
+	SettingsPath func() (string, error)
+	Build        func(ctx context.Context, p *project.Project, target string, o build.Options) (*build.Result, error)
+	Launch       func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error)
+	// Attach starts a debugger session on a launched emulator.
+	Attach func(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error)
+	// Shutdown stops the emulator of the whole process (vice.Shutdown).
+	Shutdown  func() error
+	Compilers map[project.Language]build.Compiler
+	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
+	// connection. Nil means the real client.
+	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
+	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// WaitLoader waits until the loader PRG that VICE autostarted (the disk
+	// version of a BASIC extension) has finished and the BASIC prompt is up.
+	WaitLoader func(ctx context.Context, s Session, loader string) error
+	// RunLoaded puts the BASIC program into the machine that a loader has
+	// prepared and runs it, without a reset.
+	RunLoaded func(ctx context.Context, s Session, prg string) error
+	// WatchBasic watches a plain run of a BASIC program for its run time
+	// errors; StartProgram then starts the program (autostart through the
+	// monitor). Without WatchBasic a BASIC program starts from VICE's
+	// command line and nothing is watched.
+	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
+	StartProgram func(ctx context.Context, s Session, path string) error
+	// WatchMachine does the same for an assembler or C program (run time
+	// errors of the CPU); StartProgram starts it.
+	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
+}
+
+// BasicWatcher is a running watch of a BASIC program (*debugger.BasicWatch).
+type BasicWatcher interface{ Close() }
+
+// DefaultDeps returns the real settings, build, compilers and VICE.
+func DefaultDeps() Deps {
+	return Deps{
+		LoadSettings: func() (settings.Settings, error) {
+			s, _, err := settings.LoadDefault()
+			return s, err
+		},
+		SettingsPath: settings.Path,
+		Build:        build.Build,
+		Launch: func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
+			s, err := vice.Launch(ctx, cfg, prog)
+			if err != nil {
+				return nil, err
+			}
+			return s, nil
+		},
+		Attach:       attachVICE,
+		Shutdown:     vice.Shutdown,
+		Compilers:    builtin.Compilers(),
+		WaitLoader:   waitLoader,
+		RunLoaded:    runLoaded,
+		WatchBasic:   watchBasic,
+		WatchMachine: watchMachine,
+		StartProgram: startProgram,
+	}
+}
+
+func watchBasic(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error) {
+	c, err := monitorOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return debugger.WatchBasic(ctx, c, opt)
+}
+
+func watchMachine(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error) {
+	c, err := monitorOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return debugger.WatchMachine(ctx, c, opt)
+}
+
+func startProgram(ctx context.Context, s Session, path string) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return c.Autostart(cctx, path, true)
+}
+
+// loaderWait bounds the wait for a loader to finish.
+const loaderWait = 90 * time.Second
+
+func monitorOf(s Session) (*binmon.Client, error) {
+	m, ok := s.(interface{ Client() *binmon.Client })
+	if !ok {
+		return nil, errors.New("ide: the emulator session has no monitor connection")
+	}
+	return m.Client(), nil
+}
+
+func waitLoader(ctx context.Context, s Session, loader string) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	prg, err := basicload.ReadLoader(loader)
+	if err != nil {
+		return err
+	}
+	wctx, cancel := context.WithTimeout(ctx, loaderWait)
+	defer cancel()
+	return basicload.WaitLoader(wctx, c, prg)
+}
+
+func runLoaded(ctx context.Context, s Session, path string) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	prg, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	if err := basicload.Inject(cctx, c, prg); err != nil {
+		return err
+	}
+	return c.Resume(cctx)
+}
+
+// attachVICE attaches the debugger to the monitor of a *vice.Session.
+func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error) {
+	m, ok := s.(interface{ Client() *binmon.Client })
+	if !ok {
+		return nil, errors.New("ide: the emulator session has no monitor connection")
+	}
+	if t, ok := s.(interface{ TextAddr() string }); ok && t.TextAddr() != "" && opt.History == nil {
+		// Without the text monitor there is no history; the panel says so.
+		// One connection serves both: closing it would let VICE run the CPU.
+		if tm, err := debugger.NewTextMonitor(t.TextAddr()); err == nil {
+			opt.History = tm
+			if opt.Text == nil {
+				opt.Text = tm
+			}
+			if opt.Clock == nil {
+				opt.Clock = tm
+			}
+		}
+	}
+	d, err := debugger.Attach(ctx, m.Client(), opt)
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// Job is one build, optionally followed by running the result.
+type Job struct {
+	Project *project.Project
+	Target  string
+	Run     bool // start the PRG in VICE after a successful build
+	// Debug builds with the debug profile and runs the PRG under the
+	// debugger (breakpoints applied before it starts). It implies Run.
+	Debug bool
+	// Trusted says that the user trusts the project folder; a KickAssembler
+	// build is refused without it (build.ErrNeedsTrust).
+	Trusted bool
+	// Ultimate sends the built file to the Ultimate set in the user settings
+	// instead of starting VICE. It cannot be combined with Debug.
+	Ultimate bool
+	// Rebuild builds the target again even when its inputs did not change
+	// (the incremental build cache is ignored, then refreshed).
+	Rebuild bool
+	// RebuildAll builds every target of the project again, not only Target
+	// (it implies Rebuild).
+	RebuildAll bool
+}
+
+// Kind says what the last thing that happened was. The UI turns it into a
+// translated message; this package has no user-visible text of its own.
+type Kind int
+
+const (
+	KindNone             Kind = iota
+	KindBuilding              // Status.Target is being built
+	KindBuilt                 // build succeeded, Status.Result
+	KindBuildFailed           // build ran and has errors, Status.Result
+	KindCancelled             // a build or launch was cancelled
+	KindError                 // the build could not be attempted, Status.Err
+	KindLaunching             // starting VICE
+	KindRunning               // VICE is running the program
+	KindStopped               // the user stopped VICE
+	KindExited                // VICE ended by itself, cleanly
+	KindCrashed               // VICE failed to start or ended abnormally
+	KindNoVice                // the emulator program is not set
+	KindSending               // sending the build to the Ultimate
+	KindSent                  // the Ultimate has the program (Status.Sent says what it was)
+	KindUltimateFailed        // sending failed, Status.Err
+	KindNoUltimate            // ultimate.host is not set
+	KindTesting               // checking the connection to the Ultimate
+	KindTestOK                // the Ultimate answered, Status.Version
+	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName): syntax for porting, a C64 does not run it
+	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
+	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
+	KindReloaded              // hot reload wrote the changes into the running program, Status.Reload
+	KindReloadRestarted       // hot reload was not possible, the program was restarted, Status.Reload.Reason says why
+	KindReloadFailed          // hot reload failed, Status.Err
+	KindSnapshotSaved         // a VICE snapshot was saved, Status.Snapshot
+	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
+	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
+)
+
+// Status is a snapshot of the controller. Seq grows with every change, so the
+// UI redraws and refreshes the Problems panel only when it moved.
+type Status struct {
+	Seq  uint64
+	Kind Kind
+
+	Busy    bool // a build or launch is in progress
+	Running bool // VICE is running
+
+	Target string
+	Result *build.Result // last finished build; nil before the first
+	Err    error         // for KindError and KindCrashed
+
+	// Diagnostics is the whole problem set: from the last build, plus the
+	// emulator's output after a crash. DiagSeq grows when it was replaced.
+	Diagnostics []toolchain.Diagnostic
+	DiagSeq     uint64
+
+	Errors, Warnings int // counts in Diagnostics
+
+	// Debug is the state of the debug session; Debug.Active is false when
+	// there is none.
+	Debug DebugStatus
+
+	// For KindNoVice: the settings key ("vice.c64") and the settings file.
+	SettingsKey, SettingsPath string
+
+	// For KindSent: what was sent. For KindTestOK: the API version.
+	Sent    ultimate.Kind
+	Version string
+
+	// For KindNoDialect: the dialect's name, and the reason when the image
+	// is set but unusable ("" when it is not set). SettingsKey and
+	// SettingsPath say where to set it ("dialects.simons").
+	DialectName, DialectWhy string
+
+	// For KindReloaded and KindReloadRestarted: what the hot reload did.
+	Reload ReloadInfo
+	// For KindSnapshotSaved and KindSnapshotRestored: the name of the
+	// snapshot.
+	Snapshot string
+	// Runtime are the stops of the BASIC program of the last plain run
+	// (run time errors, BREAK, END), oldest first, at most maxRuntime;
+	// RuntimeSeq grows with each.
+	Runtime    []RuntimeEvent
+	RuntimeSeq uint64
+}
+
+// live is the running emulator and who ended it.
+type live struct {
+	sess  Session
+	watch BasicWatcher // nil unless a BASIC program is watched
+	dbg   *Debug       // nil unless debugging
+	byUs  atomic.Bool  // we are stopping it on purpose
+
+	// What was started, for hot reload and snapshots; the fields below are
+	// guarded by the controller's mutex.
+	job Job
+	res *build.Result
+	img *prgImage    // the program in memory; nil when it cannot be reloaded into
+	why ReloadReason // then why
+}
+
+func (l *live) closeWatch() {
+	if l.watch != nil {
+		l.watch.Close()
+	}
+}
+
+// Controller runs builds and the emulator in the background, one at a time,
+// and publishes what happens as Status snapshots.
+type Controller struct {
+	deps Deps
+	wake func()
+
+	mu     sync.Mutex
+	runGen uint64 // grows with every watched BASIC run (basicrun.go)
+	st     Status
+	busy   bool
+	cancel context.CancelFunc
+	sess   *live
+	shut   bool
+
+	// The queue of memory writes (see WriteMemory).
+	wmu  sync.Mutex
+	wq   []memJob
+	wrun bool
+	werr error
+
+	// Breakpoints are the breakpoints of the project session. They outlive
+	// debug sessions; the UI edits them and calls SyncBreakpoints.
+	Breakpoints Breakpoints
+	// Watches are the watch expressions of the project session; DataMarks
+	// the ranges the user marked as data, code or text in the disassembly.
+	Watches   Watches
+	DataMarks DataMarks
+}
+
+// NewController returns a Controller. wake is called (from any goroutine)
+// whenever the status changed; the UI uses it to ask for a new frame. It may
+// be nil.
+func NewController(deps Deps, wake func()) *Controller {
+	if wake == nil {
+		wake = func() {}
+	}
+	return &Controller{deps: deps, wake: wake}
+}
+
+// Status returns the current snapshot.
+func (c *Controller) Status() Status {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.st
+}
+
+// Start begins a job in a goroutine. It returns ErrBusy while another job is
+// still building or launching.
+func (c *Controller) Start(job Job) error {
+	if job.Project == nil {
+		return errors.New("ide: no project")
+	}
+	c.mu.Lock()
+	if c.busy || c.shut {
+		c.mu.Unlock()
+		return ErrBusy
+	}
+	c.busy = true
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+	c.mu.Unlock()
+	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
+	go c.goRun(ctx, cancel, job)
+	return nil
+}
+
+// Stop cancels a build or launch in progress and stops the running emulator.
+// It reports whether there was anything to stop. Stopping VICE can take a
+// moment, so it happens in the background and ends with KindStopped.
+func (c *Controller) Stop() bool {
+	c.mu.Lock()
+	cancel, l := c.cancel, c.sess
+	c.sess = nil
+	if l != nil {
+		l.byUs.Store(true)
+	}
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if l != nil {
+		go func() {
+			defer recoverQuietly()
+			if l.dbg != nil {
+				l.dbg.Close()
+			}
+			l.closeWatch()
+			_ = l.sess.Stop()
+			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
+		}()
+	}
+	return cancel != nil || l != nil
+}
+
+// Shutdown ends everything before the IDE exits: it cancels the job in
+// progress and stops the emulator, waiting for it. Nothing can start after.
+func (c *Controller) Shutdown() {
+	c.mu.Lock()
+	c.shut = true
+	cancel, l := c.cancel, c.sess
+	c.sess = nil
+	if l != nil {
+		l.byUs.Store(true)
+	}
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if l != nil {
+		if l.dbg != nil {
+			l.dbg.Close()
+		}
+		l.closeWatch()
+		_ = l.sess.Stop()
+	}
+	if c.deps.Shutdown != nil {
+		_ = c.deps.Shutdown()
+	}
+}
+
+func recoverQuietly() { _ = recover() }
+
+// publish changes the status under the lock and wakes the UI. With done it
+// also marks the job as finished.
+func (c *Controller) publish(f func(*Status), done bool) {
+	c.mu.Lock()
+	if f != nil {
+		f(&c.st)
+		c.st.Seq++
+	}
+	if done {
+		c.busy = false
+		c.cancel = nil
+	}
+	c.st.Busy = c.busy
+	c.st.Running = c.sess != nil
+	c.mu.Unlock()
+	c.wake()
+}
+
+func (c *Controller) goRun(ctx context.Context, cancel context.CancelFunc, job Job) {
+	c.goDo(cancel, func() func(*Status) { return c.run(ctx, job) })
+}
+
+// goDo runs a job, which returns the last status change, and finishes it.
+func (c *Controller) goDo(cancel context.CancelFunc, f func() func(*Status)) {
+	var final func(*Status)
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				final = func(st *Status) { st.Kind = KindError; st.Err = fmt.Errorf("internal error: %v", r) }
+			}
+		}()
+		final = f()
+	}()
+	cancel()
+	c.publish(final, true)
+}
+
+// run does the job and returns the last status change (nil: the status is
+// already final).
+func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
+	fail := func(err error) func(*Status) {
+		return func(st *Status) { st.Kind = KindError; st.Err = err }
+	}
+	cancelled := func(st *Status) { st.Kind = KindCancelled }
+
+	if job.Debug {
+		job.Run, job.Ultimate = true, false
+	}
+	if job.Ultimate {
+		job.Run = false
+	}
+	if job.Run {
+		c.endSession() // a second run replaces the first
+	}
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return fail(err)
+	}
+	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
+		Incremental: true, Rebuild: job.Rebuild}
+	if job.Debug {
+		bopts.Profile = project.ProfileDebug
+	}
+	// Rebuild All builds every other target first, forced; the job's own
+	// target comes last and is the result. A target that fails to build
+	// fails the whole job, with the problems of all of them.
+	var others []toolchain.Diagnostic
+	othersFailed := false
+	if job.RebuildAll {
+		bopts.Rebuild = true
+		for i := range job.Project.Targets {
+			name := job.Project.Targets[i].Name
+			if name == job.Target {
+				continue
+			}
+			r, err := c.deps.Build(ctx, job.Project, name, bopts)
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			if err != nil {
+				return fail(err)
+			}
+			others = append(others, r.Diagnostics...)
+			othersFailed = othersFailed || !r.OK
+		}
+	}
+	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
+	if ctx.Err() != nil {
+		return cancelled
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if len(others) > 0 || othersFailed {
+		merged := *res
+		merged.Diagnostics = append(append([]toolchain.Diagnostic(nil), others...), res.Diagnostics...)
+		if othersFailed {
+			merged.OK = false
+			merged.Debug = nil
+		}
+		res = &merged
+	}
+	if res.OK {
+		c.resolveBreakpoints(res)
+	}
+	errs, warns := count(res.Diagnostics)
+	built := func(st *Status) {
+		st.Kind = KindBuilt
+		if !res.OK {
+			st.Kind = KindBuildFailed
+		}
+		st.Result = res
+		st.Diagnostics = res.Diagnostics
+		st.DiagSeq++
+		st.Errors, st.Warnings = errs, warns
+	}
+	if job.Ultimate && res.OK {
+		c.publish(built, false)
+		return c.sendUltimate(ctx, set, res)
+	}
+	if !job.Run || !res.OK {
+		return built
+	}
+	c.publish(built, false)
+
+	mach, ok := machine.Target(job.Project.Machine)
+	if !ok {
+		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
+	}
+	exe, err := set.ViceProgram(mach.ID, mach.ViceBinary)
+	if err != nil {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoVice
+			st.SettingsKey = "vice." + mach.ID
+			st.SettingsPath = path
+		}
+	}
+	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
+	chips, err := ProjectSIDChips(job.Project)
+	if err != nil {
+		return func(st *Status) {
+			st.Kind = KindBadSIDChips
+			st.Err = err
+		}
+	}
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
+	// VICE runs in the project folder: what the user saves from VICE's own
+	// menus under a default name lands next to the project, not in the
+	// IDE's working directory. Without a root it runs in the home folder.
+	if filepath.IsAbs(job.Project.Root) {
+		cfg.WorkDir = job.Project.Root
+	}
+	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
+	if d, ok := basic.DialectByID(res.Dialect); ok && d.IsMachine() {
+		return func(st *Status) {
+			st.Kind = KindNotC64
+			st.DialectName = d.Name
+		}
+	}
+	if res.Dialect != "" {
+		cart, loaderPath, miss := dialectCartridge(set, res.Dialect)
+		if miss != nil {
+			path, _ := c.deps.SettingsPath()
+			return func(st *Status) {
+				st.Kind = KindNoDialect
+				st.SettingsKey = settings.DialectImageKey(res.Dialect)
+				st.SettingsPath = path
+				st.DialectName, st.DialectWhy = miss.name, miss.why
+			}
+		}
+		cfg.Cartridge, loader = cart, loaderPath
+	}
+	if set.Emulator.NTSC() {
+		cfg.Video = vice.NTSC
+	}
+	c.publish(func(st *Status) { st.Kind = KindLaunching; st.Runtime = nil; st.RuntimeSeq++ }, false)
+	// A plain run of a BASIC program is watched for its run time errors:
+	// VICE starts without it, the watch sets its checkpoints, and then the
+	// program starts.
+	watched := job.Run && !job.Debug && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
+	watchedMC := job.Run && !job.Debug && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
+		strings.EqualFold(filepath.Ext(res.Output), ".prg")
+	cfg.JamMonitor = watchedMC
+	// A watched run and a debug session start VICE without the program and
+	// autostart it through the monitor once their checkpoints are set; a PRG
+	// is injected then too, as at launch, not loaded from the emulated
+	// drive. A disk image, a cartridge and a program behind a loader keep
+	// their own way in.
+	cfg.InjectPRG = (watched || watchedMC || job.Debug) && loader == "" && strings.EqualFold(filepath.Ext(res.Output), ".prg")
+
+	var sess Session
+	var watch BasicWatcher
+	for attempt := 0; ; attempt++ {
+		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
+		switch {
+		case loader != "":
+			prog = vice.Program{Path: loader} // the program follows once the loader is done
+		case job.Debug && res.Language != project.LangCart:
+			prog = vice.Program{} // the debugger sets its points first, then starts the program
+		case watched, watchedMC:
+			prog = vice.Program{} // the watch sets its checkpoints first
+		}
+		// A cartridge is attached at launch (-cartcrt) and starts by itself;
+		// the debugger resets the machine once its points are set.
+		sess, err = c.deps.Launch(ctx, cfg, prog)
+		// The previous session may still be shutting down (its slot is
+		// freed when its process ends); wait for it instead of failing.
+		if !errors.Is(err, vice.ErrAlreadyRunning) || attempt >= 20 || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return cancelled
+		}
+		return c.crashed(err, err.Error())
+	}
+	if loader != "" {
+		wait := c.deps.WaitLoader
+		if wait == nil {
+			wait = func(context.Context, Session, string) error {
+				return errors.New("ide: loading an extension from a PRG is not available")
+			}
+		}
+		err := wait(ctx, sess, loader)
+		if err == nil && !job.Debug {
+			if watched {
+				watch = c.startWatch(ctx, sess, res, set)
+			}
+			run := c.deps.RunLoaded
+			if run == nil {
+				run = func(context.Context, Session, string) error {
+					return errors.New("ide: loading an extension from a PRG is not available")
+				}
+			}
+			err = run(ctx, sess, res.Output)
+		}
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if watched && loader == "" {
+		watch = c.startWatch(ctx, sess, res, set)
+		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+			if watch != nil {
+				watch.Close()
+			}
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	if watchedMC {
+		mwatch := c.startMachineWatch(ctx, sess, res)
+		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+			if mwatch != nil {
+				mwatch.Close()
+			}
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+		if mwatch != nil {
+			watch = mwatch
+		}
+	}
+	l := &live{sess: sess, watch: watch, job: job, res: res}
+	l.img, l.why = imageOf(res)
+	if job.Debug {
+		dbg, err := c.startDebug(ctx, sess, res, set, mach)
+		if err != nil {
+			l.byUs.Store(true)
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+		l.dbg = dbg
+	}
+	c.mu.Lock()
+	if ctx.Err() != nil || c.shut { // stopped while starting
+		c.mu.Unlock()
+		if l.dbg != nil {
+			l.dbg.Close()
+		}
+		l.byUs.Store(true)
+		_ = sess.Stop()
+		return cancelled
+	}
+	c.sess = l
+	c.mu.Unlock()
+	c.publish(func(st *Status) {
+		st.Kind = KindRunning
+		if l.dbg != nil {
+			st.Debug = l.dbg.Status()
+		}
+	}, false)
+	go c.watch(l)
+	if l.dbg != nil {
+		// Now the program starts: the points are in place.
+		actx, acancel := context.WithTimeout(ctx, callTimeout)
+		so := startOptions(res)
+		so.Inject = loader != ""
+		var err error
+		if res.Language == project.LangCart {
+			err = l.dbg.sess.Reset(actx, true)
+		} else {
+			err = l.dbg.sess.Autostart(actx, res.Output, so)
+		}
+		acancel()
+		if err != nil {
+			c.endSession()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return fail(fmt.Errorf("starting the program: %w", err))
+		}
+	}
+	return nil
+}
+
+// missingDialect says why a program's BASIC extension cannot be loaded.
+type missingDialect struct{ name, why string }
+
+// dialectCartridge returns the cartridge VICE needs for a program in a BASIC
+// dialect, from the image named in the user's settings.
+func dialectCartridge(set settings.Settings, id string) (vice.Cartridge, string, *missingDialect) {
+	name := id
+	if d, ok := basic.DialectByID(id); ok {
+		name = d.Name
+	}
+	path, err := set.DialectImage(id)
+	if err != nil {
+		var de *settings.DialectImageError
+		why := ""
+		if errors.As(err, &de) && de.Err == settings.ErrDialectImageBad {
+			why = de.Why
+		}
+		return vice.Cartridge{}, "", &missingDialect{name: name, why: why}
+	}
+	if basicload.IsLoader(path) {
+		return vice.Cartridge{}, path, nil // a loader PRG or disk (the disk version of TSB), not a cartridge
+	}
+	cart := vice.Cartridge{Path: path}
+	if id == basic.Simons.ID { // a raw 16 KiB dump of the cartridge is fine too
+		cart.RawOption, cart.RawSize = "-cartsimon", 16384
+	}
+	return cart, "", nil
+}
+
+// startOptions tells the debugger where a machine code program begins (the
+// SYS of its BASIC stub), so that watchpoints wait for it and the KERNAL's own
+// start-up does not hit them. BASIC programs have no such address.
+func startOptions(res *build.Result) debugger.AutostartOptions {
+	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
+		return debugger.AutostartOptions{}
+	}
+	f, err := os.Open(res.Output)
+	if err != nil {
+		return debugger.AutostartOptions{}
+	}
+	defer f.Close()
+	head := make([]byte, 64)
+	n, _ := io.ReadFull(f, head)
+	addr, ok := basic.SysAddress(head[:n])
+	return debugger.AutostartOptions{StartAddr: addr, HasStartAddr: ok}
+}
+
+// resolveBreakpoints notes which breakpoints have code in a finished build,
+// so the editor can show the others hollow.
+func (c *Controller) resolveBreakpoints(res *build.Result) {
+	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
+		c.Breakpoints.Resolve(NewBasicLines(res.Debug))
+		return
+	}
+	c.Breakpoints.Resolve(NewLines(res.Debug))
+}
+
+// Debug returns the running debug session, or nil.
+func (c *Controller) Debug() *Debug {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sess == nil {
+		return nil
+	}
+	return c.sess.dbg
+}
+
+// ToggleBreakpoint adds or removes the breakpoint on a line (1-based) and
+// tells the running debug session. It reports whether there is one now.
+func (c *Controller) ToggleBreakpoint(file string, line int) bool {
+	on := c.Breakpoints.Toggle(file, line)
+	c.BreakpointsChanged()
+	return on
+}
+
+// ToggleBreakpointAddr is ToggleBreakpoint for an instruction address.
+func (c *Controller) ToggleBreakpointAddr(addr uint16) bool {
+	on := c.Breakpoints.ToggleAddr(addr)
+	c.BreakpointsChanged()
+	return on
+}
+
+// BreakpointsChanged must be called after the store was changed by other
+// means (an edit of a condition, a shift): it syncs the running session.
+func (c *Controller) BreakpointsChanged() {
+	if d := c.Debug(); d != nil {
+		d.SyncBreakpoints()
+	}
+	c.wake()
+}
+
+// startDebug attaches the debugger to the launched emulator and puts the
+// breakpoints in. The program has not been started yet.
+func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Result, set settings.Settings, mach machine.Profile) (*Debug, error) {
+	if c.deps.Attach == nil {
+		return nil, errors.New("ide: no debugger available")
+	}
+	basic := res.Language == project.LangBASIC || res.Language == project.LangSBASIC
+	opt := debugger.Options{}
+	if res.Debug != nil {
+		opt.Lines = NewLines(res.Debug)
+		if !basic {
+			opt.LineTable = NewLineTable(res.Debug)
+		}
+		if basic {
+			opt.BasicLines = NewBasicLines(res.Debug)
+			opt.BasicByCurLin = res.Dialect != ""
+		}
+	}
+	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ds, err := c.deps.Attach(actx, sess, opt)
+	if err != nil {
+		return nil, fmt.Errorf("attaching the debugger: %w", err)
+	}
+	var d *Debug
+	notify := func() {
+		c.publish(func(st *Status) {
+			if c.sess != nil && c.sess.dbg == d {
+				st.Debug = d.Status()
+			}
+		}, false)
+	}
+	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
+	d.watches = &c.Watches
+	d.marks = &c.DataMarks
+	d.SetHistoryLength(set.Debug.History())
+	d.SetMeasureCalls(set.Debug.Calls())
+	d.SetTimelineCaptures(set.Profiler.Captures())
+	d.mach = mach
+	d.timing = mach.Timing(set.Emulator.NTSC())
+	d.start()
+	d.autoProfile()
+	if basic {
+		c.Breakpoints.Resolve(opt.BasicLines)
+	} else {
+		c.Breakpoints.Resolve(opt.Lines)
+	}
+	d.syncMu.Lock()
+	err = d.syncLocked(actx)
+	d.syncMu.Unlock()
+	if err == nil && basic {
+		err = ds.StopOnBasicError(actx, true)
+	}
+	if err != nil {
+		d.Close()
+		return nil, err
+	}
+	return d, nil
+}
+
+// endSession stops the emulator this controller started, waiting for it.
+func (c *Controller) endSession() {
+	c.mu.Lock()
+	l := c.sess
+	c.sess = nil
+	if l != nil {
+		l.byUs.Store(true)
+	}
+	c.mu.Unlock()
+	if l != nil {
+		if l.dbg != nil {
+			l.dbg.Close()
+		}
+		l.closeWatch()
+		_ = l.sess.Stop()
+	}
+}
+
+// watch reports an emulator that ends by itself (the user closed its window,
+// or it crashed). The IDE is not affected either way.
+func (c *Controller) watch(l *live) {
+	defer recoverQuietly()
+	<-l.sess.Exited()
+	c.mu.Lock()
+	if c.sess == l {
+		c.sess = nil
+	}
+	c.mu.Unlock()
+	if l.dbg != nil {
+		l.dbg.Close()
+	}
+	if l.byUs.Load() {
+		return
+	}
+	err := l.sess.ExitErr()
+	if err == nil {
+		c.publish(func(st *Status) { st.Kind = KindExited; st.Debug = DebugStatus{} }, false)
+		return
+	}
+	crashed := c.crashed(err, l.sess.Output())
+	c.publish(func(st *Status) { crashed(st); st.Debug = DebugStatus{} }, false)
+}
+
+// crashed returns the status change for an emulator that failed: the output
+// (or the error text when it printed nothing) becomes problems of the tool
+// "vice".
+func (c *Controller) crashed(err error, output string) func(*Status) {
+	lines := tailLines(output, 12)
+	if len(lines) == 0 {
+		lines = []string{cleanLine(err.Error())}
+	}
+	return func(st *Status) {
+		st.Kind = KindCrashed
+		st.Err = err
+		ds := make([]toolchain.Diagnostic, 0, len(st.Diagnostics)+len(lines))
+		for _, d := range st.Diagnostics {
+			if d.Tool != "vice" {
+				ds = append(ds, d)
+			}
+		}
+		for _, l := range lines {
+			ds = append(ds, toolchain.Diagnostic{Severity: toolchain.Error, Message: l, Tool: "vice"})
+		}
+		st.Diagnostics = ds
+		st.DiagSeq++
+		st.Errors, st.Warnings = count(ds)
+	}
+}
+
+func count(ds []toolchain.Diagnostic) (errs, warns int) {
+	for _, d := range ds {
+		switch d.Severity {
+		case toolchain.Error:
+			errs++
+		case toolchain.Warning:
+			warns++
+		}
+	}
+	return
+}
+
+// tailLines returns the last non-empty lines of text from an external
+// process, cleaned of control characters and bounded in length.
+func tailLines(s string, n int) []string {
+	s = strings.ReplaceAll(s, "\r", "")
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = cleanLine(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	if len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out
+}
+
+func cleanLine(l string) string {
+	l = strings.ToValidUTF8(l, "?")
+	l = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, l)
+	l = strings.TrimSpace(l)
+	if len(l) > 300 {
+		l = l[:300]
+		for !utf8.ValidString(l) {
+			l = l[:len(l)-1]
+		}
+	}
+	return l
+}
+
+// maxUltimateRead bounds what is read for sending.
+const maxUltimateRead = ultimate.MaxFileSize
+
+// sendUltimate sends the output of a build to the Ultimate of the settings.
+func (c *Controller) sendUltimate(ctx context.Context, set settings.Settings, res *build.Result) func(*Status) {
+	if set.Ultimate.Host == "" {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoUltimate
+			st.SettingsKey = "ultimate.host"
+			st.SettingsPath = path
+		}
+	}
+	fail := func(err error) func(*Status) {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
+	}
+	data, err := readCapped(res.Output, maxUltimateRead)
+	if err != nil {
+		return fail(err)
+	}
+	c.publish(func(st *Status) { st.Kind = KindSending }, false)
+	run := c.deps.UltimateRun
+	if run == nil {
+		run = realUltimateRun
+	}
+	k, err := run(ctx, set.Ultimate.Config(), res.Output, data)
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return fail(err)
+	}
+	return func(st *Status) { st.Kind = KindSent; st.Sent = k }
+}
+
+func realUltimateRun(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error) {
+	cl, err := ultimate.New(cfg)
+	if err != nil {
+		return 0, err
+	}
+	return cl.Run(ctx, name, data)
+}
+
+func realUltimateVersion(ctx context.Context, cfg ultimate.Config) (string, error) {
+	cl, err := ultimate.New(cfg)
+	if err != nil {
+		return "", err
+	}
+	return cl.Version(ctx)
+}
+
+// readCapped reads a file of at most max bytes.
+func readCapped(path string, max int) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > max {
+		return nil, ultimate.ErrTooLarge
+	}
+	return data, nil
+}
+
+// TestUltimate checks the connection to the Ultimate of the settings in the
+// background; the result is KindTestOK or KindUltimateFailed. It returns
+// ErrBusy while a job is running. Stop cancels it.
+func (c *Controller) TestUltimate() error {
+	c.mu.Lock()
+	if c.busy || c.shut {
+		c.mu.Unlock()
+		return ErrBusy
+	}
+	c.busy = true
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel = cancel
+	c.mu.Unlock()
+	c.publish(func(st *Status) { st.Kind = KindTesting }, false)
+	go func() {
+		var final func(*Status)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					final = func(st *Status) { st.Kind = KindUltimateFailed; st.Err = fmt.Errorf("internal error: %v", r) }
+				}
+			}()
+			final = c.testUltimate(ctx)
+		}()
+		cancel()
+		c.publish(final, true)
+	}()
+	return nil
+}
+
+func (c *Controller) testUltimate(ctx context.Context) func(*Status) {
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
+	}
+	if set.Ultimate.Host == "" {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoUltimate
+			st.SettingsKey = "ultimate.host"
+			st.SettingsPath = path
+		}
+	}
+	ver := c.deps.UltimateVersion
+	if ver == nil {
+		ver = realUltimateVersion
+	}
+	v, err := ver(ctx, set.Ultimate.Config())
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
+	}
+	return func(st *Status) { st.Kind = KindTestOK; st.Version = v }
+}

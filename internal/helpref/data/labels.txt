@@ -1,0 +1,33 @@
+# Labels of the reference pages.
+@syntax.en: Syntax:
+@syntax.pl: Składnia:
+@errors.en: Common errors:
+@errors.pl: Typowe błędy:
+@example.en: Example:
+@example.pl: Przykład:
+@token.en: token
+@token.pl: token
+@abbr.en: abbreviation
+@abbr.pl: skrót
+@noabbr.en: no abbreviation
+@noabbr.pl: bez skrótu
+@also.en: also
+@also.pl: także
+@flags.en: Flags changed:
+@flags.pl: Zmieniane flagi:
+@flags_none.en: none
+@flags_none.pl: brak
+@mode.en: Mode
+@mode.pl: Tryb
+@opcode.en: Opcode
+@opcode.pl: Kod
+@bytes.en: Bytes
+@bytes.pl: Bajty
+@cycles.en: Cycles
+@cycles.pl: Cykle
+@plus_page.en: +1 if a page is crossed
+@plus_page.pl: +1 przy przejściu strony
+@branch_cycles.en: 2, +1 taken, +1 more across a page
+@branch_cycles.pl: 2, +1 gdy skok, +1 przy zmianie strony
+@illegal.en: * undocumented opcode: it works on the real chip, but not every assembler or emulator takes it.
+@illegal.pl: * opcode nieudokumentowany: działa w prawdziwym układzie, ale nie każdy asembler i emulator go przyjmuje.

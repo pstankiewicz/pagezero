@@ -1,0 +1,549 @@
+package ui
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+
+	"gioui.org/io/clipboard"
+
+	"pagezero/internal/debuginfo"
+	"pagezero/internal/ide"
+	"pagezero/internal/memmap"
+	"pagezero/internal/music"
+	"pagezero/internal/profiler"
+)
+
+// The profiler and the raster timeline in the window: the commands, the heat
+// map in the editor and the two tabs of the debug dock. All the measuring is
+// in package profiler and ide; this file draws what they found. Nothing runs
+// until the user starts it, and drawing reads nothing from VICE.
+
+func (s *state) registerProfileCommands() {
+	s.disp.On(ide.CmdProfileStart, s.withProfiler(s.profileStart))
+	s.disp.On(ide.CmdProfileStop, s.withProfiler((*ide.Debug).ProfileStop))
+	s.disp.On(ide.CmdProfileSnapshot, s.withProfiler((*ide.Debug).ProfileSnapshot))
+	s.disp.On(ide.CmdProfileClear, s.profileClear)
+	s.disp.On(ide.CmdProfileCopyCSV, s.copyProfileCSV)
+	s.disp.On(ide.CmdTimelineCapture, s.withProfiler(s.timelineCapture))
+	s.disp.On(ide.CmdTimelineCancel, s.withProfiler(func(d *ide.Debug) { d.CancelTimeline() }))
+	s.disp.On(ide.CmdTimelineClear, s.timelineClear)
+}
+
+// withProfiler runs a profiler command on the debug session and shows the
+// matching tab; without a session it says so.
+func (s *state) withProfiler(f func(*ide.Debug)) func() {
+	return func() {
+		d := s.ctl.Debug()
+		if d == nil {
+			s.status = s.tr.T("status_profile_no_session")
+			return
+		}
+		f(d)
+	}
+}
+
+// profileStart and timelineCapture tell the session where the music player is
+// (the music segments of the memory map and the project's tunes) and start.
+func (s *state) profileStart(d *ide.Debug) {
+	s.setPlayers(d)
+	s.keep.a = nil // a new profile replaces the last one
+	d.ProfileStart()
+}
+
+func (s *state) timelineCapture(d *ide.Debug) {
+	s.setPlayers(d)
+	d.TimelineCapture()
+}
+
+// heatAt is the heat of a 0-based line of a document: 0 unless a profile is
+// shown and has cycles on the line.
+func (s *state) heatAt(od *openDoc, line int) float32 {
+	a := s.keep.a
+	if a == nil || a.MaxLine == 0 || s.keep.aStale {
+		return 0 // no result, or the code has moved since: the lines would be wrong
+	}
+	rel := s.relPath(od)
+	if rel == "" {
+		return 0
+	}
+	return a.HeatAt(rel, line+1)
+}
+
+func (s *state) copyProfileCSV() {
+	a := s.keep.a
+	if a == nil {
+		s.status = s.tr.T("status_profile_none")
+		return
+	}
+	var b bytes.Buffer
+	if err := profiler.WriteCSV(&b, a); err != nil || s.gtx.Ops == nil {
+		return
+	}
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(b.String()))})
+	s.status = s.tr.T("status_profile_csv_copied")
+}
+
+// setPlayers gives the session the player ranges and the tunes.
+func (s *state) setPlayers(d *ide.Debug) {
+	d.SetPlayerRanges(s.musicRanges(d))
+	d.SetTunes(s.musicTunes(d))
+}
+
+// musicTunes are the tunes of the project: the [[music]] entries, and the
+// tune segments of the memory map that no entry covers (a tune a source
+// includes by its file). Time in their memory is attributed to them.
+func (s *state) musicTunes(d *ide.Debug) []profiler.Tune {
+	var out []profiler.Tune
+	if p := s.ws.Project; p != nil {
+		var infos []*music.Info
+		var names []string
+		for i, e := range p.Music {
+			if i >= maxDeclaredTunes {
+				break
+			}
+			abs, err := p.Resolve(e.File)
+			if err != nil {
+				continue
+			}
+			in, err := music.Read(abs)
+			if err != nil {
+				continue
+			}
+			infos, names = append(infos, in), append(names, e.Name)
+		}
+		for _, t := range music.PlayerTunes(infos, names) {
+			out = append(out, profiler.Tune{Name: t.Name, Start: t.Range.Start, End: t.Range.End, Init: t.Init, Play: t.Play})
+		}
+	}
+	if info := debugInfo(d); info != nil {
+		for _, seg := range memmap.Build(memmap.Input{Info: info}).Segments {
+			if seg.Kind != memmap.KindMusic || !seg.Tune || seg.End <= seg.Start {
+				continue
+			}
+			dup := false
+			for _, t := range out {
+				if t.Start == seg.Start && t.End == seg.End {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				out = append(out, profiler.Tune{Name: seg.Name, Start: seg.Start, End: seg.End, Init: seg.Init, Play: seg.Play})
+			}
+		}
+	}
+	return out
+}
+
+// musicRanges are the addresses of the music segments of the project's
+// memory map: code there is the player.
+func (s *state) musicRanges(d *ide.Debug) []profiler.AddrRange {
+	info := d.Info()
+	if info == nil {
+		return nil
+	}
+	m := memmap.Build(memmap.Input{Info: info})
+	var out []profiler.AddrRange
+	for _, seg := range m.Segments {
+		if seg.Kind == memmap.KindMusic {
+			out = append(out, profiler.AddrRange{Start: seg.Start, End: seg.End})
+		}
+	}
+	return out
+}
+
+// ---- sorting ----
+
+type profSort int
+
+const (
+	sortCycles profSort = iota
+	sortName
+	sortCalls
+	sortAddr
+)
+
+func sortedHot(hot []profiler.Hot, by profSort, desc bool) []profiler.Hot {
+	out := append([]profiler.Hot(nil), hot...)
+	less := func(i, j int) bool {
+		a, b := out[i], out[j]
+		switch by {
+		case sortName:
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		case sortCalls:
+			if a.Calls != b.Calls {
+				return a.Calls < b.Calls
+			}
+		case sortAddr:
+			return a.Addr < b.Addr
+		default:
+			if a.Cycles != b.Cycles {
+				return a.Cycles < b.Cycles
+			}
+		}
+		return a.Addr < b.Addr
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if desc {
+			return less(j, i)
+		}
+		return less(i, j)
+	})
+	return out
+}
+
+// sortBy changes the order of the hottest list: the same column again turns
+// it around. The hot columns start with the biggest first.
+func (d *debugUI) sortBy(c profSort) {
+	if d.profSort == c {
+		d.profDesc = !d.profDesc
+		return
+	}
+	d.profSort = c
+	d.profDesc = c == sortCycles || c == sortCalls
+}
+
+// ---- the hottest routines ----
+
+func (s *state) button(pp *dockPainter, row, col int, label string, enabled bool, act func()) int {
+	d := s.dbg
+	txt := "[" + label + "]"
+	c := colAccent
+	if !enabled {
+		c = colDim
+	}
+	pp.cols(0, row, col, txt, c)
+	if enabled {
+		pp.zone(image.Rect(col*d.cw, row*d.rowH, (col+len([]rune(txt)))*d.cw, (row+1)*d.rowH), act)
+	}
+	return col + len([]rune(txt)) + 1
+}
+
+func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
+	d := s.dbg
+	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
+	ps := s.dbgStatus.Profile
+	a := s.keep.a
+	live := dbg != nil
+	idle := ps.Mode == ide.ProfileIdle
+	call := func(f func(*ide.Debug)) func() {
+		return func() {
+			if dbg != nil {
+				f(dbg)
+			}
+		}
+	}
+	startLabel := s.tr.T("prof_btn_start")
+	if ps.Mode == ide.ProfileCounting {
+		startLabel = s.tr.T("prof_btn_restart") // one run per session: starting again restarts it
+	}
+	col := s.button(pp, 0, 0, startLabel, live && ps.Mode != ide.ProfileSampling && !ps.Busy, func() { s.profileStart(dbg) })
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_stop"), live && !idle && !ps.Busy, call((*ide.Debug).ProfileStop))
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, call((*ide.Debug).ProfileSnapshot))
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), a != nil, s.profileClear)
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_csv"), a != nil, s.copyProfileCSV)
+	status, c := "", colDim
+	switch {
+	case ps.Err != "":
+		status, c = s.tr.TF("prof_error", map[string]any{"Err": ps.Err}), colError
+	case ps.Busy:
+		status = s.tr.T("prof_busy")
+	case ps.Mode == ide.ProfileCounting:
+		status, c = s.tr.T("prof_mode_counting"), colChanged
+	case ps.Mode == ide.ProfileSampling:
+		status, c = s.tr.TF("prof_mode_sampling", map[string]any{"N": ps.Windows}), colChanged
+	case a != nil:
+		data := map[string]any{"Cycles": a.Total, "N": a.Windows}
+		if a.Sampled {
+			status = s.tr.TF("prof_total_sampled", data)
+		} else {
+			status = s.tr.TF("prof_total", data)
+		}
+		switch {
+		case s.keep.aStale:
+			status, c = status+" "+s.tr.T("prof_stale"), colError
+		case s.fromEarlier(s.keep.aSess):
+			status += " " + s.tr.T("prof_prior")
+		}
+	}
+	pp.cols(0, 0, col+1, status, c)
+
+	if a == nil {
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("prof_none"), colDim)
+		return
+	}
+	// Column headers; a click sorts.
+	// The numbers are right aligned: end is the column after the last character.
+	heads := []struct {
+		col, end int // end 0: left aligned, starting at col
+		text     string
+		sort     profSort
+		arrow    bool
+	}{{0, 0, s.tr.T("prof_head_name"), sortName, true}, {27, 37, s.tr.T("prof_head_cycles"), sortCycles, true}, {38, 45, s.tr.T("prof_head_pct"), sortCycles, false},
+		{46, 55, s.tr.T("prof_head_calls"), sortCalls, true}, {57, 0, s.tr.T("prof_head_where"), sortAddr, true}}
+	for _, h := range heads {
+		t := h.text
+		if h.sort == d.profSort && h.arrow {
+			if d.profDesc {
+				t += " v"
+			} else {
+				t += " ^"
+			}
+		}
+		from, to := h.col, h.col+max(len([]rune(t)), 10)
+		if h.end > 0 {
+			from, to = h.end-len([]rune(t)), h.end
+		}
+		pp.cols(0, 1, from, t, colAccent)
+		sc := h.sort
+		pp.zone(image.Rect(from*d.cw, d.rowH, to*d.cw, 2*d.rowH), func() { d.sortBy(sc) })
+	}
+	rows := sortedHot(a.Hot, d.profSort, d.profDesc)
+	visible := dockRows - 2
+	top := min(d.top[tabProfile], max(len(rows)-visible, 0))
+	d.top[tabProfile] = top
+	for i := 0; i < visible && top+i < len(rows); i++ {
+		h := rows[top+i]
+		row := i + 2
+		name := h.Name
+		nc := colText
+		switch {
+		case h.Player:
+			nc = colLabel
+			name += " (" + s.tr.T("prof_player") + ")"
+			if h.Tune != "" && h.Tune != h.Name {
+				name = h.Name + " (" + h.Tune + ")"
+			}
+		case !h.Project:
+			nc = colDim
+		}
+		pp.cols(0, row, 0, clipRunes(name, 25), nc)
+		right := func(end int, t string, c color.NRGBA) { pp.cols(0, row, end-len(t), t, c) }
+		right(37, strconv.FormatUint(h.Cycles, 10), colText)
+		right(45, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", colText)
+		if h.Project {
+			right(55, strconv.FormatUint(h.Calls, 10), colDim)
+		}
+		if h.HasLine {
+			pp.cols(0, row, 57, h.File+":"+strconv.Itoa(h.Line), colDim)
+		}
+		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
+		if h.HasLine {
+			file, line := h.File, h.Line
+			pp.zone(rr, func() { s.showSource(file, line) })
+		} else {
+			addr := h.Addr
+			pp.zone(rr, func() { s.gotoDisasm(addr) })
+		}
+	}
+}
+
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// ---- the raster timeline ----
+
+// routineColors colour the routines of the chart; the music player always gets
+// the player colour and code outside the project is grey.
+var routineColors = []color.NRGBA{
+	{0x61, 0xaf, 0xef, 0xff}, {0x98, 0xc3, 0x79, 0xff}, {0xe5, 0xc0, 0x7b, 0xff}, {0xc6, 0x78, 0xdd, 0xff},
+	{0x56, 0xb6, 0xc2, 0xff}, {0xd1, 0x9a, 0x66, 0xff}, {0xe0, 0x6c, 0x75, 0xff}, {0xab, 0xb2, 0xbf, 0xff},
+}
+
+var (
+	colPlayer  = color.NRGBA{0xff, 0x79, 0xc6, 0xff}
+	colOutside = color.NRGBA{0x5c, 0x63, 0x70, 0xff}
+)
+
+func routineColor(r profiler.Routine, idx int) color.NRGBA {
+	switch {
+	case r.Player:
+		return colPlayer
+	case !r.Project:
+		return colOutside
+	}
+	return routineColors[idx%len(routineColors)]
+}
+
+// timelineView caches what the chart needs for one timeline and frame.
+type timelineView struct {
+	tl    *profiler.Timeline
+	gen   uint64
+	frame int
+	spans []profiler.Span
+	stats []profiler.RoutineStat
+}
+
+func (d *debugUI) timelineFor(tl *profiler.Timeline, gen uint64) *timelineView {
+	frames := len(tl.Frames)
+	if d.tlFrame >= frames {
+		d.tlFrame = profiler.Merged
+	}
+	v := d.tlView
+	if v != nil && v.tl == tl && v.gen == gen && v.frame == d.tlFrame {
+		return v
+	}
+	v = &timelineView{tl: tl, gen: gen, frame: d.tlFrame, spans: tl.Spans(d.tlFrame), stats: tl.Stats(d.tlFrame)}
+	d.tlView = v
+	return v
+}
+
+func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
+	d := s.dbg
+	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
+	ts := s.dbgStatus.Timeline
+	live := dbg != nil
+	col := s.button(pp, 0, 0, s.tr.T("tl_btn_capture"), live && !ts.Busy, func() { s.timelineCapture(dbg) })
+	col = s.button(pp, 0, col, s.tr.T("tl_btn_cancel"), live && ts.Busy, func() { dbg.CancelTimeline() })
+	tl := s.keep.tl
+	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.timelineClear)
+	if tl != nil {
+		col = s.button(pp, 0, col, "<", true, func() { d.tlStep(-1, len(tl.Frames)) })
+		col = s.button(pp, 0, col, ">", true, func() { d.tlStep(1, len(tl.Frames)) })
+	}
+	switch {
+	case ts.Err != "":
+		pp.cols(0, 0, col+1, s.tr.TF("tl_error", map[string]any{"Err": ts.Err}), colError)
+	case ts.Busy:
+		pp.cols(0, 0, col+1, s.tr.TF("tl_busy", map[string]any{"Done": ts.Done, "Total": ts.Total}), colChanged)
+	case tl != nil:
+		label := s.tr.T("tl_frame_merged")
+		if d.tlFrame >= 0 && d.tlFrame < len(tl.Frames) {
+			label = s.tr.TF("tl_frame_n", map[string]any{"N": d.tlFrame + 1, "Total": len(tl.Frames)})
+		}
+		if !tl.Calibrated {
+			label += "  " + s.tr.T("tl_estimated")
+		}
+		switch {
+		case s.keep.tlStale:
+			label += "  " + s.tr.T("tl_stale")
+		case s.fromEarlier(s.keep.tlSess):
+			label += "  " + s.tr.T("tl_prior")
+		}
+		pp.cols(0, 0, col+1, label, colDim)
+	}
+	if tl == nil {
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), colDim)
+		return
+	}
+	v := d.timelineFor(tl, s.keep.tlGen)
+
+	// The chart: one column of pixels per raster line, rows 1 to 3.
+	lines := tl.Timing.Lines
+	x0 := d.cw
+	w := max(r.Dx()-2*d.cw, lines)
+	chart := image.Rect(x0, d.rowH+2, x0+w, 4*d.rowH-2)
+	pp.fill(chart, colBar)
+	px := func(line int) int { return x0 + line*w/lines }
+	for _, sp := range v.spans {
+		rt := tl.Routines[sp.Routine]
+		rect := image.Rect(px(sp.First), chart.Min.Y, max(px(sp.Last+1), px(sp.First)+1), chart.Max.Y)
+		pp.fill(rect, routineColor(rt, sp.Routine))
+	}
+	// A tick and a number every 50 lines.
+	for l := 0; l < lines; l += 50 {
+		pp.fill(image.Rect(px(l), chart.Max.Y, px(l)+1, chart.Max.Y+d.rowH/4), colDim)
+		pp.cols(0, 4, px(l)/d.cw, strconv.Itoa(l), colDim)
+	}
+	// Hover: the line under the pointer.
+	hover := s.tr.T("tl_hover_idle")
+	hc := colDim
+	abs := chart.Add(pp.org)
+	if d.mouse.In(abs) {
+		line := min((d.mouse.X-abs.Min.X)*lines/w, lines-1)
+		if h, ok := s.hoverText(tl, v, line); ok {
+			hover, hc = h, colText
+			pp.fill(image.Rect(px(line), chart.Min.Y, px(line)+1, chart.Max.Y), colText)
+		}
+		d.tlHoverLine = line
+	} else {
+		d.tlHoverLine = -1
+	}
+	pp.text(x0, 5*d.rowH, r.Dx()-x0, hover, hc)
+	// A click on the chart goes to the source of the routine on that line.
+	pp.zone(chart, func() {
+		if line := d.tlHoverLine; line >= 0 {
+			if sh := tl.LineShares(d.tlFrame, line); len(sh) > 0 {
+				s.showRoutine(tl.Routines[sh[0].Routine])
+			}
+		}
+	})
+
+	// The routines, most time first.
+	if cyc, ln, ok := tl.PlayerTime(d.tlFrame); ok {
+		pp.cols(0, 6, 0, s.tr.TF("tl_player_time", map[string]any{"Lines": strconv.FormatFloat(ln, 'f', 1, 64), "Cycles": int(cyc + 0.5)}), colPlayer)
+	} else {
+		pp.cols(0, 6, 0, s.tr.T("tl_head"), colAccent)
+	}
+	visible := dockRows - 7
+	top := min(d.top[tabTimeline], max(len(v.stats)-visible, 0))
+	d.top[tabTimeline] = top
+	for i := 0; i < visible && top+i < len(v.stats); i++ {
+		st := v.stats[top+i]
+		row := 7 + i
+		pp.fill(image.Rect(x0, row*d.rowH+3, x0+d.cw, (row+1)*d.rowH-3), routineColor(st.Routine, st.Index))
+		pp.cols(0, row, 3, clipRunes(st.Name, 24), colText)
+		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), colText)
+		pp.cols(0, row, 44, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), colDim)
+		pp.cols(0, row, 62, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), colDim)
+		if st.HasLine {
+			pp.cols(0, row, 72, st.File+":"+strconv.Itoa(st.Line), colDim)
+		}
+		rt := st.Routine
+		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showRoutine(rt) })
+	}
+}
+
+func (d *debugUI) tlStep(delta, frames int) {
+	n := d.tlFrame + delta
+	switch {
+	case n < profiler.Merged:
+		n = frames - 1
+	case n >= frames:
+		n = profiler.Merged
+	}
+	d.tlFrame = n
+}
+
+// hoverText describes the routine on a raster line and the lines of its span.
+func (s *state) hoverText(tl *profiler.Timeline, v *timelineView, line int) (string, bool) {
+	sh := tl.LineShares(v.frame, line)
+	if len(sh) == 0 {
+		return "", false
+	}
+	rt := tl.Routines[sh[0].Routine]
+	first, last := line, line
+	for _, sp := range v.spans {
+		if sp.Routine == sh[0].Routine && line >= sp.First && line <= sp.Last {
+			first, last = sp.First, sp.Last
+		}
+	}
+	return s.tr.TF("tl_hover", map[string]any{"Line": line, "Name": rt.Name, "First": first, "Last": last, "Cycles": sh[0].Cycles}), true
+}
+
+// showRoutine opens the source of a routine, or its bytes when it has none.
+func (s *state) showRoutine(r profiler.Routine) {
+	if r.HasLine {
+		s.showSource(r.File, r.Line)
+		return
+	}
+	s.gotoDisasm(r.Addr)
+}
+
+// debugInfo is the debug information of a session; nil without one.
+func debugInfo(d *ide.Debug) *debuginfo.Info {
+	if d == nil {
+		return nil
+	}
+	return d.Info()
+}

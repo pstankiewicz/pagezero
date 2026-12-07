@@ -1,0 +1,12 @@
+{ROOT}/src/bad.c(2, 10) : error 3001: Could not open source file 'nothere.h'
+{ROOT}/src/bad.c(3, 22) : error 3005: Unknown identifier 'undefinedvar'
+{ROOT}/src/bad.c(7, 2) : error 3005: Unknown identifier 'unused_fn'
+{ROOT}/src/bad.c(7, 11) : error 3013: Function expected for call
+{ROOT}/src/bad.c(10, 1) : error 3006: ';' expected
+{ROOT}/src/warn.c(5, 11) : warning 2001: Integer constant truncated
+{ROOT}/src/warn.c(4, 12) : warning 2022: Constant division by zero
+{ROOT}/src/link.c(1, 13) : error 3022: Calling undefined function 'nolink()->void'
+{ROOT}/src/link.c(4, 2) : info 1003: Called from here
+{ROOT}/src/link.c(1, 13) : error 3022: Calling undefined function 'nolink()->void'
+oscar64: error 3001: Could not open source file. 'src/missing.c'
+oscar64: error 3004: Invalid command line argument '-O9'

@@ -1,0 +1,6 @@
+   10 end
+   12 print "auto"
+   14 print "after blanks"
+  500 print "numbered"
+  502 print "next"
+  600 goto 500

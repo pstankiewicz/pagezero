@@ -1,0 +1,72 @@
+# Words that TSB and TSBneo have and Simons' BASIC has not (or has with another meaning). Checked against the TSBneo source (tsbneo.a, xmap.a); the texts are our own.
+= do
+syn: IF condition THEN DO ... DONE | DO NULL
+en: Opens a block after IF ... THEN that runs over several lines; DONE closes it. When the condition is false the whole block is skipped. DO NULL waits for a key press.
+pl: Otwiera blok po IF ... THEN obejmujący wiele linii; DONE go zamyka. Gdy warunek jest fałszywy, cały blok jest pomijany. DO NULL czeka na naciśnięcie klawisza.
+err.en: Every DO needs its DONE. The blocks can be nested, but the nesting depth is limited.
+err.pl: Każde DO potrzebuje swojego DONE. Bloki można zagnieżdżać, ale głębokość jest ograniczona.
+ex:
+  10 get a$:if a$="" then 10
+  20 if a$="y" then do
+  30 print "yes"
+  40 done
+= cls
+syn: CLS
+en: Clears the text screen. In TSBneo the word DIV at the start of a statement does the same.
+pl: Czyści ekran tekstowy. W TSBneo robi to także słowo DIV na początku instrukcji.
+err.en: It has no parameters, and it does not change the colours.
+err.pl: Nie ma parametrów i nie zmienia kolorów.
+ex:
+  10 cls
+  20 print "clean"
+= mob
+syn: MOB ON n | MOB OFF n
+en: Switches sprite n (0 to 7) on or off by its enable bit.
+pl: Włącza lub wyłącza duszka n (0 do 7) przez jego bit aktywacji.
+err.en: The sprite must be set up with MOB SET first. Simons' BASIC has the separate word MOB OFF.
+err.pl: Duszek musi być wcześniej ustawiony przez MOB SET. Simons' BASIC ma osobne słowo MOB OFF.
+ex:
+  10 mob set 0,192,1,0,0
+  20 mob on 0
+  30 mob off 0
+= d!
+syn: D!POKE address, value
+en: Writes a 16 bit value to two bytes: the low byte at the address and the high byte at the next one.
+pl: Zapisuje 16-bitową wartość w dwóch bajtach: młodszy bajt pod adresem, starszy pod następnym.
+err.en: D! must be followed by POKE; the address and the value are 0 to 65535. D!PEEK reads such a pair back.
+err.pl: Po D! musi stać POKE; adres i wartość to 0 do 65535. D!PEEK odczytuje taką parę.
+ex:
+  10 d!poke 828,1000
+  20 print peek(828)+256*peek(829)
+= x!
+syn: X!MAP(row, column) | X!FCOL(row, column)
+en: Functions of the tile extension that is loaded at $CA00: the number of the tile and its colour at a row and a column of the screen.
+pl: Funkcje rozszerzenia kafelków ładowanego pod $CA00: numer kafelka i jego kolor w wierszu i kolumnie ekranu.
+err.en: Without the extension in memory it does not work. A row or column outside the screen is rejected.
+err.pl: Bez rozszerzenia w pamięci nie działa. Wiersz lub kolumna poza ekranem są odrzucane.
+ex:
+  10 t=x!map(5,10)
+= map
+syn: X!MAP(row, column)
+en: The word after X! that asks for the tile number at a row and a column.
+pl: Słowo po X!, które pyta o numer kafelka w wierszu i kolumnie.
+err.en: Alone it means nothing; write it as X!MAP.
+err.pl: Samo nic nie znaczy; pisz je jako X!MAP.
+ex:
+  10 t=x!map(5,10)
+= mobcol
+syn: MOBCOL n, colour
+en: Sets the main colour of sprite n (0 to 7) to a colour 0 to 15. It took the place of DISAPA in TSBneo.
+pl: Ustawia główny kolor duszka n (0 do 7) na kolor 0 do 15. W TSBneo zajęło miejsce DISAPA.
+err.en: A number above 7 for the sprite is a ?BAD MODE ERROR.
+err.pl: Numer duszka powyżej 7 daje ?BAD MODE ERROR.
+ex:
+  10 mobcol 0,2
+= monitor
+syn: MONITOR
+en: Starts the machine code monitor TSB.MON. It exists only in the cartridge build of TSB.
+pl: Uruchamia monitor kodu maszynowego TSB.MON. Istnieje tylko w wersji TSB na kartridżu.
+err.en: The disk version has SECURE in its place.
+err.pl: Wersja dyskowa ma w tym miejscu SECURE.
+ex:
+  MONITOR

@@ -1,0 +1,568 @@
+# Changelog
+
+All notable changes to PageZero are listed here, newest first. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
+project uses [Semantic Versioning](https://semver.org/).
+
+Releasing: `go run ./tools/release -changelog` prints a draft of the commits
+since the last tag; edit it into the matching section below. The section of
+the released version becomes the GitHub release notes. See `docs/release.md`.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-07
+
+First stable release: a standalone IDE for the Commodore 64 in one native
+program for macOS, Windows and Linux. It builds on 0.3.0 (foundation,
+debugger and graphics) with the language, SID and hardware work of phases F3
+and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
+
+Install: macOS has a universal `.dmg`; Windows has a zip and a per-user
+`setup.exe` for amd64 and arm64; Linux has a `tar.gz`, a `.deb` and an AppImage
+for amd64 and arm64. VICE is installed separately (PageZero never ships ROMs).
+The macOS build is ad-hoc signed and not notarized, so allow the first start by
+hand: try to open the app once, then open System Settings > Privacy & Security
+and click `Open Anyway`; or run
+`xattr -dr com.apple.quarantine /Applications/PageZero.app`. The Windows files
+are not signed, so SmartScreen may ask: click `More info`, then `Run anyway`.
+The full steps are in `MANUAL.md` (in every package) and `docs/manual.md`.
+
+### Added
+
+- The code editor scrolls sideways: trackpad swipe and Shift+wheel, and a
+  drag-selection past the left or right edge keeps scrolling. The caret is kept
+  in view with a margin, the gutter stays fixed, and every split view has its
+  own offset. A drag past the top or bottom edge scrolls too.
+- The session remembers the first visible line and column of each text tab.
+- Only the visible columns of a long line are shaped, so a 1 MB single-line
+  file draws as fast as any other.
+- Graphics, disk image and hex tabs follow a rename or move of their file
+  or parent folder in the explorer (they used to keep the old path).
+- The tab strip of an editor group scrolls when the tabs do not fit: mouse
+  wheel or sideways swipe, arrows at both ends, and the shown tab is kept in
+  view (switch, open, Ctrl+Tab).
+- Setting `[debug] error_help` and a row "Help on run errors" in `File >
+  Settings`: whether the help panel opens when a program stops with a run
+  time error (on by default).
+- Vim mode: the filter `!` and `:{range}!cmd` (with a time limit, capped and
+  checked output, one undo step, `.` repeat), `gq` and `gw` (format to
+  `textwidth`, comment leaders), `zf`, `zF`, `zd`, `zE` and `:fold` (folds
+  made by hand), and the option `textwidth`.
+- Project package: `File > Export Project Package` / `Import Project Package`
+  (`.pzproj`, a zip with a manifest of sizes and SHA-256; validated import).
+- Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),
+  run before an export and on demand.
+- `File > Settings` dialog: tool paths with Detect, VICE options, language.
+- Files dropped from the file manager onto the window (macOS NSView, Windows
+  `WM_DROPFILES`, X11 XDND, Wayland data device); a `.sid` is added to the project. Idle, the drop targets sleep in poll and cause no wakeups.
+- Disk tab: create and delete 1581 partitions (and edit inside them), create
+  REL files, record editor.
+- Gio is vendored (`third_party/gioui.org`, v0.10.3) with a fix that keeps drag
+  offers on Wayland, so drags are no longer cancelled by wlroots compositors.
+- The packer uses the `tools.exomizer` key of the settings dialog.
+- `.d81` partitions can be created, written and deleted, and REL files created,
+  read and written, in the disk library (`internal/disk`).
+- F1 opens a reference page for BASIC V2 keywords (token, abbreviation,
+  example, common errors), every 6502 opcode including undocumented ones
+  (modes, bytes, cycles, flags, pitfalls), the directives of ACME, 64tass,
+  KickAssembler, ca65 and DASM, and the basics of oscar64 and Prog8, in English
+  and Polish. **Insert example** pastes the example at the caret in the dialect
+  of the file.
+- A hint strip under the editor with the next step (project, code, build, run,
+  debug) and hints after the first build error, a run time error, a raster
+  interrupt without acknowledge and a slow loop; each can be hidden or hidden
+  for good, and `[guide] enabled` (Help > Show Hints) turns it off.
+- Interactive tutorials in a side panel (BASIC: hello, colours, loops, sprite;
+  assembler: border flash, raster bar, sprite, debugger). Goals are checked
+  automatically, including a memory value read from the running VICE; the
+  project is made in a new or empty folder.
+- Help pages for the words of Simons' BASIC and TSB (also `$`, `%` and `@`);
+  F1 on `* =` opens the origin page; hovering a directive shows its page.
+- DASM directives in completion.
+- Opt-in tests against the real tools (`PAGEZERO_REAL_TOOLS=1`: every help
+  example is assembled or compiled) and against a real VICE
+  (`PAGEZERO_VICE_TESTS=1`: BASIC abbreviations, both tutorials end to end,
+  reads during the boot).
+- Budget bench: RAM with a 50-file project open (budget 120 MB, new
+  `-bench-project` app mode, `-project-runs`) and the size of each release
+  package against 25 MB (`-packages`; formats not built are skipped).
+
+**Disk images (F5)**
+
+- `.d71` and `.d81` images next to `.d64`: creation, in-place editing of the
+  directory (rename, delete, reorder, separators), file import and export, BAM
+  with block owners, `.d81` partitions listed and read, optional error bytes.
+- `.t64` and `.tap` read-only readers (broken `.t64` headers tolerated; KERNAL
+  files of a `.tap` decoded, other blocks listed as unknown).
+- Disk targets write `.d71` and `.d81` by the extension of `output`; new key
+  `error_info`.
+- Disk tab for `.d64`, `.d71`, `.d81`, `.t64` and `.tap`: directory editor
+  (PETSCII names with `{$xx}`, type, lock, reorder, separators, delete,
+  import, export, disk name and ID), BAM view, undo and redo, atomic Save,
+  read-only tapes and partitions; part of the session and of the unsaved
+  prompts.
+- The explorer shows an image as a folder with its entries; export, import,
+  rename and delete from the context menu and by dragging between images and
+  project folders.
+- Import takes several files (one undo step); the explorer selects several
+  rows and drags them as a batch; a split shows an image in both groups.
+- The extension loader (`ReadLoader`) reads `.d71` and `.d81` as well.
+- Damaged images (loops, bad links, cross-links) are reported, never hang;
+  fuzz targets and opt-in comparisons with `c1541`.
+
+**BASIC 3.5 and 7.0 as dialects**
+
+- `#dialect basic35` (C16/Plus/4) and `#dialect basic7` (C128): own token
+  tables with the two byte `$CE` and `$FE` tokens of 7.0, abbreviations in ROM
+  order (in 7.0 `pO` is POT), tokenizer and detokenizer, the load addresses
+  `$1001` and `$1C01`, colours, hover, completion and F1 pages in English and
+  Polish. Checked against xplus4 and x128 and against petcat. They are syntax
+  for porting: a build writes the program, Run says a C64 does not run it.
+  The target key `basic_start` (`0x4001` for a 7.0 program saved after GRAPHIC)
+  sets the first line address; structured BASIC refuses these dialects. In a
+  plain V2 program the lint names the machine of such a word and hints at the
+  V2 way (SCNCLR has a quick fix).
+
+**BASIC assistant**
+
+- Checks BASIC, the dialects and structured BASIC while typing: name
+  collisions, keywords in names, FOR/NEXT, GOSUB/RETURN and program flow,
+  DIM and arrays, DEF FN, jump targets, values out of range, READ against
+  DATA, type mismatch. Each finding has a reason and, where it can, a quick
+  fix (Mod+. or the gutter lightbulb, one undo step).
+- Builds list the same findings as warnings or info, once with the live
+  ones, grouped in the Problems panel; choosing one explains it with the
+  keyword help and the memory cell's documentation.
+- Run time errors of every BASIC run are caught through the VICE monitor
+  and shown at the source line with the reason, the variables and a fix
+  that can run the program again. `[debug] basic_error_stop` keeps VICE
+  stopped at the error.
+
+**Machine code assistant**
+
+- Checks assembler (ACME, KickAssembler, ca65, DASM, 64tass) and C while
+  typing: branches out of range, zero page and absolute mistakes, 16-bit
+  immediates, missing `#`, writes to read-only registers and ROM,
+  subroutines without `rts`, stack imbalance, duplicate and undefined labels,
+  unreachable code, interrupt handlers without save, acknowledge or `rti`,
+  self-modifying code, segments over BASIC, I/O and the KERNAL, undocumented
+  opcodes; and in C pointers to I/O without `volatile`, large locals and
+  `int` loop counters. Quick fixes where the fix is clear; grouped in the
+  Problems panel.
+- Run time errors of every plain assembler or C run are caught through the
+  VICE monitor: JAM, BRK, stack overflow and underflow, jumps and returns
+  into unloaded memory, and execution in I/O space. They are shown at the
+  source line with the registers and the stack, and a fix that can run the
+  program again. Stack errors show the instruction that caused them and jumps
+  into nowhere the instruction that jumped (VICE CPU history).
+- Assembler targets are checked as a whole (names and CPU directives of all
+  files); builds list the findings too.
+**Graphics editors (F5)**
+
+- Tile/map editor for CharPad `.ctm` projects (versions 1-7): character
+  pixels, tiles, map, colours by the colouring method, map resize, version
+  choice with the reason a version cannot hold the project, `.bin` exports.
+- FLI, AFLI, IFLI and NUFLI in the editor: all editor file formats (also
+  packed), new pictures, frame A and B, blend and flicker preview, the bug
+  columns shown, the editor view or machine view of lines 197-199.
+- Tile editor: tile names, tags and materials, rectangle fill, flood fill,
+  copy and paste of map areas, zoom of sheet, tile and map.
+- Convert FLI/NUFLI Mode: a picture opens in AFLI, FLI, IFLI or NUFLI in a new
+  tab; cells that do not fit are left empty and marked. Import as AFLI,
+  FLI or IFLI picks the colours of every line within the mode's limits (the
+  best colour RAM colour per cell, the best two screen colours per line, the
+  background by search; IFLI chooses both frames so that the blend matches);
+  NUFLI import still converts as a hires bitmap first. FLI Designer 2 and
+  Hires FLI (`.hfc`, `.hfd`) files open and save.
+- FLI and NUFLI drawing goes through the model's Paint: the fewest changes,
+  one undo step, a hover preview and the rule that refused a pixel.
+- Edit Data in Source opens `.ctm`, FLI and NUFLI files as their own pictures;
+  unsaved new pictures are asked about on close and exit.
+- Runnable `.prg` export for every graphics kind (bitmaps, charsets, text
+  screens including ECM, sprites, tile maps, FLI, NUFLI) and text screens as C
+  source.
+- Sprite multiplexer panel: sprites per raster line, lines over 8 and CPU
+  cycles left per line (PAL and NTSC), click a line to highlight its sprites.
+- The same graphics asset (or file) can be open in two groups of the split view,
+  each with its own view state and input over one shared model; drag a tab onto
+  another group.
+
+**Navigation**
+
+- Go to Address (`$c000`, any notation of the memory documentation, a label)
+  jumps to the source line that produced the address; Go to BASIC Line. The
+  debugger and memory view address prompts share the same resolver (they now
+  read `%` binary numbers, `&H` and expressions too).
+- Go to Symbol in Project (Ctrl+T): labels, constants, macros, functions, BASIC
+  line numbers, C functions and Prog8 blocks and subs, built lazily in the
+  background and updated on save.
+- Go to definition, find references and completion across the project for
+  assembler, structured BASIC, C and Prog8, following includes inside the
+  project folder.
+- Inlay hints (label addresses, constant values, data sizes, BASIC short names,
+  POKE colours), toggled in the View menu.
+- Gutter address columns for KickAssembler, ca65 and DASM targets and for C and
+  Prog8 files, from the address map of the last build; a DASM listing and symbol
+  loader.
+
+**Languages (F3)**
+
+- Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
+  output, VICE labels, a debug file, illegal opcodes.
+- C with cc65, oscar64 and llvm-mos, and Prog8 with prog8c; KickAssembler and
+  prog8c checked with the real tools. Breakpoints and stepping by source line,
+  C globals in the Variables tab.
+- clangd for C completion, hover and live diagnostics, a cc65 check on save,
+  and an index of the cc65 headers.
+- Trusted folders (`[trust] folders`, File > Trust Project Folder): compilers
+  that run project code start without asking only there.
+- 6502 panel for assembler, BASIC, structured BASIC, C and Prog8: cycles, bytes,
+  raster budget, compiler comparison, optimisation level, cc65 runtime help.
+- Git change markers in the gutter and Compare with HEAD.
+- Git panel (Git menu, Ctrl+Shift+G, also on a Mac): status with ahead/behind, staged,
+  unstaged, untracked and conflicted files, stage, unstage and discard, diffs,
+  commit and amend, pull (fast-forward only by default, `[git] pull` for
+  rebase or merge), push with set-upstream, fetch with cancel, branches
+  (create, switch, delete, merge, rebase onto a branch), history with the diff
+  of a commit, tags, stash, submodules (list, init and update, recursive),
+  staging, unstaging and discarding of single hunks and selected lines from a
+  diff, Ctrl/Cmd+Enter to commit, merge and rebase continue and abort, a hint
+  for ssh host key failures, initialise and clone. It uses the installed git
+  and its own credentials, never asks for a password, and runs only in a
+  trusted folder. Every project template has a default `.gitignore`.
+- IDE shell: explorer, menu bar, tabs, 2 by 2 split, command palette, quick
+  open, session restore, VS Code and JetBrains keymaps, multiple carets,
+  column selection, folding and a minimap.
+- Parity with the C64 Studio plugin: its ported tests pass.
+
+**Debugger inspection (F5)**
+
+- Watch tab: editable watch expressions (symbols, address arithmetic, `b()`,
+  `w()`, signed `sb()`/`sw()`, pointer dereference `p()`/`pw()`, registers, and
+  C64 formats such as `bin`, `bcd`, `flags`, `scr40`, `pet16`, `bytes8`,
+  `float`) evaluated at every stop, changed values highlighted, saved with the
+  project's session.
+- BASIC variable watchpoint (`var A$`, `N%(2)`, or a bare name in a BASIC
+  program): the storage is found in the BASIC variable table at run time and
+  followed when BASIC moves it; the program stops at the end of the statement
+  that changed the value, with the BASIC line.
+- Disassembly: mark ranges as data, words, PETSCII or screen-code text, or code;
+  saved in the session and used by the Disassembly tab, which can also start at
+  any address.
+- Heat map tab: reads, writes and executes per address, counted from the CPU
+  history by replaying it on the 6502 core; reset or fade. Two whole-run layers,
+  each labelled: exact executes from VICE's profiler and the changes seen
+  between snapshots of RAM polled while the program runs (about 4% emulation
+  cost); the history gives the sampled reads and writes. VICE's profiler now
+  starts with every debug session (no measurable cost) and is shared: the
+  Profiler tab's Restart and the Heat map's Reset counts are one action.
+- Graphics tab: memory shown as characters, sprites or bitmaps, hires or
+  multicolour, at any address, updated at every stop. The heat view and the
+  picture settings are saved with the workspace; the dock's tab strip scrolls
+  when the tabs do not fit.
+- Locals tab: the locals and parameters of the current C function; cc65 stack
+  locals are found (the frame comes from running the function on a copy of
+  memory, following both ways of each branch; the register argument, the
+  highest stack argument and `-Or` register variables included), and so are
+  oscar64 stack locals (recursion, large frames), next to llvm-mos locals.
+
+**Completeness (F4)**
+
+- SID: reSIDfp emulation (6581, 8580) of PSID and RSID files with several
+  chips, BASIC tunes, MUS files and stereo; a player panel with subtunes,
+  seek, loop, PAL and NTSC, per-voice scope and decoded registers; an HVSC
+  browser (search, STIL, Songlengths); a SID keyboard.
+- Music in the project: `[[music]]` tunes, include lines and raster player
+  code for ACME, 64tass, KickAssembler, ca65, cc65 and Prog8, relocation with
+  sidreloc, external trackers (GoatTracker, SID-Wizard, CheeseCutter), a sound
+  effects editor with exports for assembler, C and BASIC, and `sid_chips` for
+  extra SID chips in VICE.
+- Profiler (VICE `prof`, with a sampling fallback), heat map in the gutter,
+  raster timeline and the music player's time in raster lines.
+- Documentation of every memory cell: context menu, F1, hover and a help
+  panel, in English and Polish.
+- Simons' BASIC, TSB and TSBneo, and the MOSpeed BASIC compiler.
+- Ultimate 64 and 1541 Ultimate II+ as a run target.
+- Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
+  Ocean).
+
+**Build**
+
+- Packers: `pack = "exomizer"` (sfx with `pack_start`, a few safe
+  `pack_options`) or the ID of a packer set up in the user's settings
+  (`[packers.<id>]`, `tools.exomizer`); the project never names a program. The
+  status bar shows the size before and after, the packer's output is capped
+  and parsed defensively, and a failing packer leaves the unpacked program.
+- `.prg` inspector: opening a `.prg` shows load address, size and end, the
+  BASIC stub and its SYS target, the BASIC listing in every dialect, the
+  disassembly from the entry point and a hex dump; the listing and the
+  disassembly can be exported as source.
+- Incremental build: a dependency graph of includes, binary data and headers
+  with content hashes, tool and packer fingerprints; unchanged targets are
+  skipped and dependents rebuild. `Build > Rebuild Target` and `Build > Rebuild All` force. The cache is
+  `.pagezero/build-cache.json` (the folder ignores itself in git).
+
+**Editor: font, PETSCII and formatting**
+
+- A built-in C64-style pixel font (`View > Use C64-Style Font`), drawn from
+  glyphs of our own, never from the Commodore ROM; loaded only when used.
+- PETSCII in strings: `{clr}`, `{red}`, `{cbm-a}` and similar escapes (and, in
+  the upper case set, the letters) of BASIC, structured BASIC and 64tass
+  strings are shown as C64 characters; the cursor treats an escape as one
+  character. A C64 keyboard mode (Ctrl+1..8 colours, Alt and Alt+Shift
+  graphics) and a palette of every PETSCII code type them in the form each
+  language reads.
+- `Edit > Format Document` (Alt+Shift+F): assembler column alignment with
+  configurable columns, an indenting structured BASIC formatter and a
+  minimal BASIC V2 tidy. All are idempotent and never change meaning.
+
+**Programmer's tools**
+
+- Table generator (sine, cosine, expression, linear tables; 8 and 16 bit,
+  signed or not, `_lo`/`_hi` split), raster bar and colour gradient designer,
+  text to PETSCII and screen code converter with scroller options, and a
+  programmer's calculator (8/16 bit, signed view, VIC bank, `$D018`, CIA
+  timer, SID note registers), and a scroller text tool with a scrolling preview
+  in a ROM or charset-tab font. Results go into the code at the caret in the
+  syntax of the file (ACME, 64tass, KickAssembler, ca65, DASM, C, BASIC).
+- Hex editor tab for any file (load address of `.prg` shown, undo, go to
+  address, find, a picture view of the bytes as characters, sprites or bitmap,
+  files over 8 MB read-only) and a `.prg` disassembly view with
+  code/data marks, exported as source that assembles to the same bytes.
+- 6502 performance lint in the Problems panel: page crossing in branches and
+  indexed loads in loops and raster code, slow addressing modes, `JSR`+`RTS`
+  and routines worth inlining, with cycle counts, and unused labels; projects of
+  KickAssembler, ca65 and DASM are checked from the last build.
+
+**Find and replace**
+
+- Find bar in the editor (Mod+F): match case, whole word, regular expression
+  (Go RE2, linear time), in selection, match count ("3 of 17"), highlight of
+  all matches on screen and in the minimap, next and previous (Enter, F3),
+  select all matches as carets, replace and replace all (one undo step) with
+  `$1` groups, preserve-case replace, and whole word checked with Unicode
+  letters for plain text and regular expressions alike. The find keys work from
+  the find bar and the results list and close open popups first.
+- Find in files (Mod+Shift+F) with a results list grouped by file, a file name
+  filter (`*.asm, !build/**`), and replace in files with a preview and a
+  confirmation. It stays inside the project
+  folder, skips binary and large files and links, and keeps CRLF.
+
+**VICE: hot reload, snapshots, live preview**
+
+- Hot reload (Alt+F5): rebuild and write only the changed bytes into the
+  running VICE without a reset, with an optional jump to an address or label;
+  breakpoints are kept; an unsafe change (load address, size or segments, BASIC,
+  disks, cartridges) restarts the program and says why.
+- VICE snapshots (Alt+F6 save, Alt+F7 restore the newest): kept under
+  `.pagezero/snapshots/` of the project (git-ignored by a file of its own) with
+  a name, a note and a time; a Snapshots tab lists, renames, restores and
+  deletes them.
+- Live memory and screen preview while the program runs, behind
+  `debug.live_preview`; the read cost was measured (about 12 ms per read, under
+  5 % of the emulation at 64 KB x 25 reads/s) and is recorded in the spec.
+- Fixed: after a command of the binary monitor in a plain run (Ctrl+F5), such as
+  a live edit from a graphics editor, VICE stayed stopped; it is resumed now.
+  Restoring a snapshot under the debugger no longer leaves the session stuck.
+
+**Vim mode (F5)**
+
+- An optional Vim mode, PageZero's own implementation without a Neovim
+  process. Turn it on with `[editor] vim`, `Edit > Vim Mode` or `:set vim`.
+  It costs no start-up time while it is off.
+- Supported Vim features:
+  - normal, insert, replace, visual (character, line, block), command-line and
+    operator-pending modes, shown in the status bar and by the caret shape;
+  - motions, operators, counts, text objects and dot repeat;
+  - registers, with `"+` and `"*` as the clipboard;
+  - marks, the jump and change lists, macros, and undo in the editor's
+    history.
+- Search and substitute:
+  - `/ ? n N * #`, `:s` and `:%s` with `g c i` and more, `:g` and `:v`;
+  - Vim patterns run on the RE2 engine in linear time, and a message names
+    what RE2 cannot do.
+  - `:g`, `:s`, `:normal`, macros and dot repeat scale linearly with the
+    file.
+- Ex commands of the IDE: `:w :q :e :sp :vs :bn :ls`, `:build`, `:run`,
+  `:debug`, `:renumber`, `:dis $c000`, and every palette command as `:name`.
+- C64 items:
+  - `il`/`al` (a BASIC line);
+  - `ib`/`ab` (a data block);
+  - `]l`/`[l` (labels);
+  - `gd` and `K`;
+  - `Ctrl-A`/`Ctrl-X` on `$hex` and `%bin` numbers.
+- On Windows and Linux, Vim takes Ctrl+letter, and Ctrl+Shift+letter runs the
+  IDE command of Ctrl+letter (Ctrl+Shift+C copy, Ctrl+Shift+V paste,
+  Ctrl+Shift+W close tab ...). This works in both keymaps. A Ctrl+Shift key
+  that is bound already keeps its command, and keymap.toml always wins.
+- Relative line numbers next to the cycles column, and `hjkl` in the graphics
+  editors and the memory view.
+- Works with multiple carets, folding, split groups, the find bar and the
+  completion popup.
+- Configuration:
+  - `vim.toml` (next to `settings.toml`, or `~/.config/pagezero/vim.toml`)
+    with `set`, the map commands and a leader;
+  - an optional `.vimrc` subset (options and mappings only);
+  - its problems are reported in English or Polish.
+- Hundreds of key-to-buffer test cases, and fuzz tests of the key and ex
+  parsers.
+
+**Debugging, editing and graphics fixes**
+
+- Breakpoints are saved in the session with their conditions, ignore counts
+  and log messages, and come back when the project is opened again.
+- Debug menu: Step One Frame (F7), Run to Raster Line..., and Stop on BRK, IRQ
+  and NMI.
+- A click on the address of a row in the 6502 panel sets the breakpoint on that
+  instruction address, not on the source line.
+- Tools menu: Export Sprite Pointers writes the pointer table of a sprite set
+  (`.bin`, a C array or assembler lines).
+- Syntax colouring for C (`.c`, `.h`): keywords with the cc65, oscar64 and
+  llvm-mos extensions, preprocessor lines, strings and characters with escapes,
+  numbers and comments.
+- Messages of the BASIC and structured BASIC builds, address and watchpoint
+  errors, graphics rules and the opcode titles of the hover are translated
+  (Polish added); the Prog8 file chip uses `.p8`.
+
+**Earlier work now in this release**
+
+- Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with
+  `output = "build/game.d64"` lists the targets and data files to put on the
+  disk (35 or 40 tracks, disk name and ID, PRG/SEQ/USR/DEL files).
+- New Project dialog with templates (BASIC game, structured BASIC with
+  machine code, assembly raster IRQ, C with cc65, oscar64 or llvm-mos, Prog8,
+  intro with music and a logo).
+- 6502 panel (View menu): the machine code, bytes and cycles of an assembler,
+  BASIC or `.sbas` file, with selection sums and the PAL/NTSC raster budget.
+- Memory map panel (View menu): segments, collisions, ROM banking and VIC
+  banks, with zoom, click to jump and drag to move.
+- C completion and diagnostics from clangd (optional, `[tools] clangd`,
+  `[lsp]`).
+- Assembler gutter: address, 6502 cycles (`4`, `4+`) and byte count of each
+  line, updated while typing from the unsaved buffers, with no build. View
+  menu: "Show Assembler Info in Gutter" (`[editor] asm_info`, on by default).
+
+### Changed
+
+- One machine profile (`internal/machine`) owns the per-machine facts: the
+  BASIC text area, dialect and screen line, the VICE program and `-model`,
+  the video timing, the memory model, the I/O registers, the hover memory map
+  and the Graphics tab modes. The Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0)
+  have syntax profiles: `machine = "plus4"` or `"c128"` in a project gets its
+  own message (use a `dialect` instead), and nothing is run for them. The C64
+  behaves as before.
+
+### Fixed
+
+- Windows and Linux: the C64 keyboard mode (Ctrl+1..8 colours) works again;
+  the window shortcuts (Ctrl+1..4 editor groups, Alt+Shift+F Format) took
+  the keys first; in the mode its keys now win. The VS Code keymap
+  no longer binds F3 and Shift+F3 twice.
+- In a BASIC 3.5 or 7.0 program an address such as `53280` is no longer
+  described as a C64 register in the hover and the memory cell menu.
+- Vim mode: the `!` filter runs in the background, so a slow command no longer
+  freezes the window. The status bar shows it is running, `Esc` or `Ctrl-C`
+  stops it, and the result is applied as one undo step only if the text did
+  not change meanwhile.
+- VICE start-up: a monitor port taken by another process between the free-port
+  probe and VICE binding it (several VICE instances starting at once) is
+  detected (VICE's bind error, an early exit, or a connection that does not
+  answer) and the launch is repeated on fresh ports, up to 3 times, with a
+  clear error after that. Applies to the text monitor port too. The monitor
+  is also checked to be the one of the VICE that was started (a nonce passed
+  at start is read back before any other command), so another VICE that took
+  the port is never driven.
+- A debug session and a plain run that is watched for run time errors start
+  a `.prg` by injecting it into RAM, as a plain run always did, instead of
+  loading it from the emulated drive at real speed (an 8 KB program took about
+  20 s to start). Disk images and programs behind a BASIC extension loader
+  still use the drive.
+
+## [0.3.0] - unreleased
+
+First packaged release: an IDE for C64 development with an editor, a
+project and build system, BASIC V2 and structured BASIC, external
+assemblers, VICE integration, a debugger and graphics editors.
+
+### Added
+
+**Foundation (F0)**
+
+- Gio-based window and code editor: piece-table buffer with undo, large-file
+  handling, line-ending preservation, incremental syntax highlighting for
+  BASIC V2 and 6502 assembly, open and save.
+- Projects and builds: project files with several targets, a machine
+  profile, user settings, and a Problems panel fed from tool output.
+- BASIC V2 support: a tokenizer and detokenizer that match `petcat`,
+  control-code table, line renumbering and diagnostics.
+- Structured BASIC (`.sbas`): a compiler from a labelled, line-number-free
+  dialect to BASIC V2.
+- External assemblers: ACME, 64tass, ld65 and KickAssembler, run as
+  configured tools with their output mapped to source locations.
+- VICE launch: build and run in VICE from the IDE, video standard and warp
+  options, VICE stopped when the IDE exits.
+- Performance budgets: a harness that checks startup, memory, idle CPU, 1 MB
+  open time and key-to-frame latency.
+- English and Polish interface texts.
+
+**Debugger (F1)**
+
+- Debug session on VICE's binary monitor: breakpoints, stepping, run to
+  cursor, registers, memory and BASIC variables.
+- Breakpoint gutter and a stop-line marker in the editor, and a debug dock
+  with a C64 screen view, memory map and I/O register descriptions
+  (VIC-II, SID, CIA, processor port).
+- Execution history read from VICE's text monitor, a cycle stopwatch and
+  cycle measurement of a function between its entry and its RTS, with
+  conversion to raster lines and frames.
+- One debug-information format with loaders for ACME, 64tass, ld65,
+  KickAssembler, VICE labels and BASIC line tables.
+- 6502 opcode table and disassembler, PETSCII and screen-code tables.
+
+**Graphics (F2)**
+
+- Graphics editors for characters, sprites and bitmaps, opened as tabs,
+  with drawing tools, clipboard, transforms and undo, and VIC-II colour
+  limits for each mode.
+- File formats: raw, 64c, Koala, Art Studio, OCP, Petmate, SpritePad, PNG
+  export.
+- Picture import: conversion to hires and multicolour bitmaps, sprites,
+  and text modes with Lab colour matching.
+- Edit in source: find byte directives, C arrays and BASIC DATA at the
+  caret, edit them graphically and write them back with minimal changes,
+  including binary references.
+- Live edit: changes reach a running program in VICE; character ROM lookup.
+- VICE default and Colodore palettes.
+
+**Packaging and logo**
+
+- PageZero logo, monochrome and wordmark variants, and a generated icon set.
+- `pagezero -version`.
+- `tools/release`: builds a universal macOS DMG, Windows zips and NSIS
+  installers, Linux tarballs and `.deb` packages (and AppImages), with
+  third-party licence notices and `SHA256SUMS`, all on a local machine.
+- `tools/release -changelog` and `-publish` for GitHub releases without CI.
+
+### Changed
+
+- The window title and size are set together, and title changes apply only
+  while the window is focused.
+
+### Fixed
+
+- BASIC tokenizer: an abbreviation takes the first keyword of the ROM
+  table, so `pO` is POKE (it was POS) and `pR` is PRINT#, and `?` is stored
+  as PRINT. Checked against a real VICE for every abbreviation.
+- Reading a byte of a program that only runs (no debugger) left the emulated
+  CPU stopped; a read during the start kept the program from starting. The
+  read now resumes the machine.
+- The hint strip and the tutorial and help panels wrapped text one character
+  too wide (the width of a character was rounded down); the strip now
+  wraps to a second line instead of cutting the text.
+- Colodore palette now matches VICE 3.10.
+- A caret set before the first layout scrolls into view.
+- The emulator slot is freed before the process is reported as exited.
+- Paths without a drive letter are rejected in tool output mapping on
+  Windows.
+- Debugger: robust text-monitor reads, clock errors are reported, and a
+  short VICE display image is tolerated.

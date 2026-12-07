@@ -31,8 +31,8 @@ func TestPolish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := l.T("status_no_project"); got != "Brak otwartego projektu." {
-			t.Errorf("New(%q).T(status_no_project) = %q", tag, got)
+		if got := l.TF("status_position", map[string]any{"Line": 3, "Col": 7}); got != "Wiersz 3, kol. 7" {
+			t.Errorf("New(%q).TF(status_position) = %q", tag, got)
 		}
 	}
 }
@@ -71,28 +71,75 @@ func TestLocalesComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := fs.Glob(locales, "locales/*.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		lang := strings.TrimSuffix(filepath.Base(f), ".toml")
-		ids, err := messageIDs(lang)
+	for _, f := range localeFiles {
+		ids, err := messageIDs(f.name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range diff(base, ids) {
-			t.Errorf("%s: missing message %q", f, id)
+			t.Errorf("%s.toml: missing message %q", f.name, id)
 		}
 		for _, id := range diff(ids, base) {
-			t.Errorf("%s: message %q is not in en.toml", f, id)
+			t.Errorf("%s.toml: message %q is not in en.toml", f.name, id)
 		}
 	}
 }
 
+// TestLocaleFilesListed checks that localeFiles names every file in
+// locales/ and holds its content.
+func TestLocaleFilesListed(t *testing.T) {
+	entries, err := os.ReadDir("locales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]string{}
+	for _, f := range localeFiles {
+		listed[f.name] = f.data
+	}
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".toml")
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join("locales", e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := listed[name]
+		if !ok {
+			t.Errorf("locales/%s is not in localeFiles", e.Name())
+		} else if got != string(data) {
+			t.Errorf("localeFiles[%s] is not the content of locales/%s", name, e.Name())
+		}
+		delete(listed, name)
+	}
+	for name := range listed {
+		t.Errorf("localeFiles names %s, which has no file in locales/", name)
+	}
+}
+
+// messageIDs returns the message IDs of one embedded locale file, e.g. "en".
+func messageIDs(lang string) (map[string]bool, error) {
+	for i, f := range localeFiles {
+		if f.name != lang {
+			continue
+		}
+		m, err := readLocale(i)
+		if err != nil {
+			return nil, err
+		}
+		ids := make(map[string]bool, len(m))
+		for k := range m {
+			ids[k] = true
+		}
+		return ids, nil
+	}
+	return nil, os.ErrNotExist
+}
+
 // TestMessagesUsed checks that the Go code uses every message ID of the
 // base language and uses no ID that does not exist. A use is a call of a
-// method named T with a string literal as its only argument.
+// method named T or TF with a string literal as its first argument.
 func TestMessagesUsed(t *testing.T) {
 	base, err := messageIDs("en")
 	if err != nil {
@@ -103,6 +150,10 @@ func TestMessagesUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range diff(base, used) {
+		if strings.HasPrefix(id, "basic_kw_") || strings.HasPrefix(id, "basic_v2_") || strings.HasPrefix(id, "basic_ctl_") || strings.HasPrefix(id, "bas_port_h_") || strings.HasPrefix(id, "opcode_title_") ||
+			strings.HasPrefix(id, "guide_") && id != "guide_never" && id != "guide_reset" {
+			continue // looked up by the keyword (langedit; the guide hints in internal/ui); their tests check each word
+		}
 		t.Errorf("message %q is never used", id)
 	}
 	for _, id := range diff(used, base) {
@@ -151,11 +202,11 @@ func usedIDs(root string) (map[string]bool, error) {
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) != 1 {
+			if !ok || len(call.Args) == 0 {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "T" {
+			if !ok || (sel.Sel.Name != "T" || len(call.Args) != 1) && (sel.Sel.Name != "TF" || len(call.Args) != 2) {
 				return true
 			}
 			lit, ok := call.Args[0].(*ast.BasicLit)

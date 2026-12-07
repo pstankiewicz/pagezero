@@ -1,0 +1,303 @@
+# ca65 directives. Keys are written without the ".".
+= segment
+syn: .segment "NAME"
+en: Switches to a segment. The linker config says where each segment lives in memory; the usual ones are CODE, RODATA, DATA, BSS and ZEROPAGE.
+pl: Przełącza na segment. Konfiguracja linkera mówi, gdzie w pamięci leży każdy segment; zwykłe to CODE, RODATA, DATA, BSS i ZEROPAGE.
+err.en: The names are case sensitive in the config. A segment the config does not know is a linker error ("Missing memory area assignment").
+err.pl: Nazwy w konfiguracji rozróżniają wielkość liter. Segment nieznany konfiguracji to błąd linkera ("Missing memory area assignment").
+ex:
+  .segment "CODE"
+  start:  rts
+  .segment "RODATA"
+  value:  .byte 42
+= code
+syn: .code
+en: A short form of ".segment "CODE"": the code segment.
+pl: Skrót ".segment "CODE"": segment kodu.
+err.en: .data, .bss, .rodata and .zeropage work the same way for their segments.
+err.pl: .data, .bss, .rodata i .zeropage działają tak samo dla swoich segmentów.
+ex:
+  .code
+  main:   rts
+= rodata
+syn: .rodata
+en: Switches to the read-only data segment, for tables and strings that the program never changes.
+pl: Przełącza na segment danych tylko do odczytu, dla tablic i tekstów, których program nie zmienia.
+err.en: On the C64 this memory is RAM, so nothing protects it, the name is only an organisation help.
+err.pl: Na C64 to pamięć RAM, więc nic jej nie chroni; nazwa jest tylko pomocą w organizacji.
+ex:
+  .rodata
+  msg:    .byte "hello", 0
+= data
+syn: .data
+en: Switches to the initialised data segment: variables with a start value that is part of the file.
+pl: Przełącza na segment danych zainicjowanych: zmiennych z wartością początkową, która jest częścią pliku.
+err.en: Use .bss for variables that need no start value; they cost nothing in the file.
+err.pl: Dla zmiennych bez wartości początkowej użyj .bss; nic nie kosztują w pliku.
+ex:
+  .data
+  counter: .byte 5
+= bss
+syn: .bss
+en: Switches to the segment of variables with no start value; only space is reserved with .res.
+pl: Przełącza na segment zmiennych bez wartości początkowej; rezerwuje się tylko miejsce przez .res.
+err.en: Writing initialised data (.byte) here is an error, as the segment is not in the file.
+err.pl: Zapis danych zainicjowanych (.byte) tutaj to błąd, bo segment nie leży w pliku.
+ex:
+  .bss
+  buffer: .res 256
+= zeropage
+syn: .zeropage
+en: Switches to the zero page segment, where variables get the short and fast addressing mode.
+pl: Przełącza na segment zero page, gdzie zmienne dostają krótki i szybki tryb adresowania.
+err.en: The zero page is small and the KERNAL and BASIC use most of it; check the config for what is free.
+err.pl: Zero page jest mała, a KERNAL i BASIC zajmują większość; sprawdź w konfiguracji, co jest wolne.
+ex:
+  .zeropage
+  ptr:    .res 2
+= org
+syn: .org address
+en: Sets the program counter inside a segment. It is for small programs without a linker config; with a config the segments define the addresses.
+pl: Ustawia licznik programu w segmencie. Służy małym programom bez konfiguracji linkera; z konfiguracją adresy wyznaczają segmenty.
+err.en: Use the linker config to place real programs; .org is limited and is not allowed in every setup.
+err.pl: Do umieszczania prawdziwych programów użyj konfiguracji linkera; .org jest ograniczone i nie wszędzie dozwolone.
+ex:
+  .org $c000
+  start:  rts
+= byte
+syn: .byte value[, value...]
+en: Writes bytes into the program. A string is written as its characters.
+pl: Zapisuje bajty w programie. Tekst jest zapisywany jako jego znaki.
+err.en: A value that does not fit a byte is an error. ca65 writes strings as ASCII; use a character mapping (.charmap) for PETSCII or screen codes.
+err.pl: Wartość, która nie mieści się w bajcie, to błąd. ca65 zapisuje teksty jako ASCII; do PETSCII lub kodów ekranu użyj mapowania znaków (.charmap).
+ex:
+  table:  .byte 1, 2, 3, <table, >table
+= word
+syn: .word value[, value...]
+en: Writes 16-bit values, low byte first.
+pl: Zapisuje wartości 16-bitowe, najpierw młodszy bajt.
+err.en: .addr does the same but marks the value as an address for the linker.
+err.pl: .addr robi to samo, ale oznacza wartość jako adres dla linkera.
+ex:
+  vectors: .word start, start+3
+  start:  rts
+= addr
+syn: .addr value[, value...]
+en: Writes 16-bit addresses. The linker fills in the real address of a label from another module.
+pl: Zapisuje adresy 16-bitowe. Linker wstawia prawdziwy adres etykiety z innego modułu.
+err.en: A jump table of addresses is a typical use.
+err.pl: Typowe zastosowanie to tablica skoków.
+ex:
+  table:  .addr first, second
+  first:  rts
+  second: rts
+= res
+syn: .res count[, value]
+en: Reserves count bytes. Without a value they are not written to the file (use it in .bss).
+pl: Rezerwuje count bajtów. Bez wartości nie są zapisywane w pliku (używaj w .bss).
+err.en: With a value the bytes are written to the file, so use it in the data segments.
+err.pl: Z wartością bajty trafiają do pliku, więc używaj tego w segmentach danych.
+ex:
+  .bss
+  buffer: .res 128
+= asciiz
+syn: .asciiz "string"
+en: Writes a string followed by a 0 byte, the usual way to end a text for a print loop.
+pl: Zapisuje tekst z bajtem 0 na końcu, zwykły sposób zakończenia tekstu dla pętli drukującej.
+err.en: The text is in ASCII; map it with .charmap if you print through CHROUT.
+err.pl: Tekst jest w ASCII; zmapuj go przez .charmap, jeśli drukujesz przez CHROUT.
+ex:
+  msg:    .asciiz "hello"
+= lobytes
+syn: .lobytes value[, value...]
+en: Writes the low byte of every value, one byte each. With .hibytes you get two split tables, which index with the same X.
+pl: Zapisuje młodszy bajt każdej wartości, po jednym bajcie. Z .hibytes dostajesz dwie rozdzielone tabele, indeksowane tym samym X.
+err.en: Jump tables as two tables of bytes are faster to index than one table of words.
+err.pl: Tablice skoków w postaci dwóch tablic bajtów są szybsze w indeksowaniu niż jedna tablica słów.
+ex:
+  lo:     .lobytes first, second
+  hi:     .hibytes first, second
+  first:  rts
+  second: rts
+= hibytes
+syn: .hibytes value[, value...]
+en: Writes the high byte of every value, one byte each; the pair of .lobytes.
+pl: Zapisuje starszy bajt każdej wartości, po jednym bajcie; para dla .lobytes.
+err.en: Keep the order of the values the same in both lists.
+err.pl: Zachowaj taką samą kolejność wartości w obu listach.
+ex:
+  hi:     .hibytes first, second
+  first:  rts
+  second: rts
+= proc
+syn: .proc name ... .endproc
+en: A named procedure with its own scope: labels inside are private and reached from outside as name::label. The name is also a label of the start.
+pl: Nazwana procedura z własnym zakresem: etykiety w środku są prywatne, a z zewnątrz sięga się do nich jako nazwa::etykieta. Nazwa jest też etykietą początku.
+err.en: Close it with .endproc.
+err.pl: Zamknij przez .endproc.
+ex:
+  .proc clear
+          ldx #0
+  loop:   sta $0400,x
+          dex
+          bne loop
+          rts
+  .endproc
+= endproc
+syn: .endproc
+en: Ends a procedure begun with .proc.
+pl: Kończy procedurę rozpoczętą przez .proc.
+err.en: Pairs with .proc.
+err.pl: Pasuje do .proc.
+ex:
+  .proc p
+          rts
+  .endproc
+= scope
+syn: .scope [name] ... .endscope
+en: A scope for names: labels inside do not clash with those outside. With a name it can be reached as name::label.
+pl: Zakres dla nazw: etykiety w środku nie kolidują z zewnętrznymi. Z nazwą można do nich sięgnąć jako nazwa::etykieta.
+err.en: Unlike .proc it does not make a label for the start.
+err.pl: W odróżnieniu od .proc nie tworzy etykiety początku.
+ex:
+  .scope gfx
+  count = 8
+  .endscope
+  .byte gfx::count
+= endscope
+syn: .endscope
+en: Ends a scope begun with .scope.
+pl: Kończy zakres rozpoczęty przez .scope.
+err.en: Pairs with .scope.
+err.pl: Pasuje do .scope.
+ex:
+  .scope s
+  .endscope
+= import
+syn: .import name[, name...]
+en: Says that a name is defined in another file; the linker connects the two.
+pl: Mówi, że nazwa jest zdefiniowana w innym pliku; linker je łączy.
+err.en: The other file has to .export the name. A name that nobody exports is a linker error.
+err.pl: Drugi plik musi mieć .export tej nazwy. Nazwa, której nikt nie eksportuje, to błąd linkera.
+ex:
+  .import init
+          jsr init
+= export
+syn: .export name[, name...]
+en: Makes a name of this file usable from other files with .import.
+pl: Udostępnia nazwę z tego pliku innym plikom przez .import.
+err.en: Exporting a name that is never defined is an error.
+err.pl: Eksport nazwy, która nigdy nie jest zdefiniowana, to błąd.
+ex:
+  .export init
+  init:   rts
+= global
+syn: .global name[, name...]
+en: Imports a name that is defined elsewhere, or exports it when it is defined in this file, depending on what is found.
+pl: Importuje nazwę zdefiniowaną gdzie indziej albo eksportuje ją, gdy jest zdefiniowana w tym pliku, zależnie od tego, co znajdzie.
+err.en: Handy in a shared include file.
+err.pl: Wygodne we wspólnym pliku nagłówkowym.
+ex:
+  .global init
+= include
+syn: .include "file"
+en: Reads another source file at this place.
+pl: Wczytuje inny plik źródłowy w tym miejscu.
+err.en: The search path is given with -I on the command line.
+err.pl: Ścieżka wyszukiwania podawana jest przez -I w wierszu poleceń.
+ex:
+  .include "c64.inc"
+= incbin
+syn: .incbin "file"[, offset[, count]]
+en: Includes the bytes of a file as they are. An offset skips bytes at the start.
+pl: Włącza bajty pliku dokładnie takie, jakie są. Offset pomija bajty z początku.
+err.en: A .prg has two address bytes in front; skip them with an offset of 2.
+err.pl: Plik .prg ma z przodu dwa bajty adresu; pomiń je offsetem 2.
+ex:
+  .incbin "sprites.bin"
+= macro
+syn: .macro name [param, ...] ... .endmacro
+en: Defines a macro, called by writing its name like an instruction. The body is assembled at each call with the parameters filled in.
+pl: Definiuje makro, wywoływane przez wpisanie jego nazwy jak instrukcji. Treść jest asemblowana przy każdym wywołaniu z podstawionymi parametrami.
+err.en: A local label inside needs .local, or a second call is a "Symbol already defined" error.
+err.pl: Etykieta lokalna w środku wymaga .local, inaczej drugie wywołanie to błąd "Symbol already defined".
+ex:
+  .macro border color
+          lda #color
+          sta $d020
+  .endmacro
+  border 2
+= endmacro
+syn: .endmacro
+en: Ends a macro begun with .macro.
+pl: Kończy makro rozpoczęte przez .macro.
+err.en: Pairs with .macro.
+err.pl: Pasuje do .macro.
+ex:
+  .macro m
+          nop
+  .endmacro
+= if
+syn: .if condition ... [.else ...] .endif
+en: Assembles the lines only when the condition is true at assembly time. .ifdef and .ifndef test whether a symbol exists.
+pl: Asembluje linie tylko wtedy, gdy warunek jest prawdziwy w czasie asemblacji. .ifdef i .ifndef sprawdzają, czy symbol istnieje.
+err.en: Close it with .endif. The condition is not worked out when the program runs.
+err.pl: Zamknij przez .endif. Warunek nie jest liczony podczas działania programu.
+ex:
+  DEBUG = 1
+  .if DEBUG
+          inc $d020
+  .endif
+= repeat
+syn: .repeat count[, var] ... .endrepeat
+en: Repeats the lines count times at assembly time; the optional variable counts from 0.
+pl: Powtarza linie count razy podczas asemblacji; opcjonalna zmienna liczy od 0.
+err.en: The code is repeated, not looped, so a big count gives big code. Close it with .endrepeat (or .endrep).
+err.pl: Kod jest powielany, a nie zapętlany, więc duża liczba daje duży kod. Zamknij przez .endrepeat (lub .endrep).
+ex:
+  .repeat 4, i
+          .byte i * 2
+  .endrepeat
+= define
+syn: .define name value
+en: Defines a text replacement, a macro without parameters: the name is replaced with the value wherever it appears.
+pl: Definiuje zamianę tekstu, makro bez parametrów: nazwa jest zastępowana wartością wszędzie, gdzie występuje.
+err.en: For constants a plain "name = value" is safer; .define replaces text blindly.
+err.pl: Dla stałych bezpieczniejsze jest zwykłe "nazwa = wartość"; .define zamienia tekst na ślepo.
+ex:
+  .define BORDER $d020
+          lda #0
+          sta BORDER
+= setcpu
+syn: .setcpu "name"
+en: Selects the instruction set: "6502", "6502X" with the undocumented opcodes, "65C02" and others.
+pl: Wybiera zestaw instrukcji: "6502", "6502X" z nieudokumentowanymi kodami, "65C02" i inne.
+err.en: With the plain 6502 an illegal opcode is an error.
+err.pl: Przy zwykłym 6502 nieudokumentowany kod to błąd.
+ex:
+  .setcpu "6502X"
+  .code
+          lax $02
+          rts
+= macpack
+syn: .macpack name
+en: Loads a built-in macro package, such as cbm (the macros scrcode and others) or generic (for example add and sub).
+pl: Ładuje wbudowany pakiet makr, np. cbm (makro scrcode i inne) lub generic (np. add i sub).
+err.en: cbm provides .macro scrcode for screen codes, so use it where text goes straight to screen memory.
+err.pl: cbm dostarcza makro scrcode dla kodów ekranu, więc użyj go tam, gdzie tekst trafia wprost do pamięci ekranu.
+ex:
+  .macpack cbm
+  msg:    scrcode "hello"
+= struct
+syn: .struct name ... .endstruct
+en: Describes a record: the fields are given offsets and the struct a size, usable as name::field.
+pl: Opisuje rekord: pola dostają przesunięcia, a struktura rozmiar, dostępne jako nazwa::pole.
+err.en: A struct only describes memory; reserve the memory yourself with .tag.
+err.pl: Struktura tylko opisuje pamięć; zarezerwuj ją sam przez .tag.
+ex:
+  .struct sprite
+  xpos    .byte
+  ypos    .byte
+  .endstruct
+  .bss
+  hero:   .tag sprite

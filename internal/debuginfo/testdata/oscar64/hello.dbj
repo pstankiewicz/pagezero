@@ -1,0 +1,46 @@
+{	"memory": [		{"name": "startup", "xname": "startup", "start": 2049, "end": 2061, "type": "NATIVE_CODE", "source": "(null)", "line": 0 },
+		{"name": "main", "xname": "main", "start": 2061, "end": 2100, "type": "NATIVE_CODE", "source": "src/main.c", "line": 9 },
+		{"name": "bump", "xname": "bump", "start": 2100, "end": 2120, "type": "NATIVE_CODE", "source": "src/main.c", "line": 4 },
+		{"name": "counter", "xname": "counter", "start": 2200, "end": 2201, "type": "DATA", "source": "src/main.c", "line": 1 },
+		{"name": "total", "xname": "total", "start": 2201, "end": 2203, "type": "DATA", "source": "src/main.c", "line": 2 },
+		{"name": "operator new", "xname": "operator new", "start": 5000, "end": 4000, "type": "DATA", "source": "x", "line": 0 }],
+	"variables": [
+		{"name": "counter", "start": 2200, "end": 2201, "typeid": 0, "references": [
+			{"source": "src/main.c", "line": 1, "column": 15},
+			{"source": "src/main.c", "line": 6, "column": 5}]},
+		{"name": "total", "start": 2201, "end": 2203, "typeid": 1, "references": [
+			{"source": "src/main.c", "line": 2, "column": 5}]}
+	],
+	"functions": [
+		{"name": "main", "xname": "main", "start": 2061, "end": 2100, "typeid": 2, "source": "src/main.c", "line": 9, "lines": [
+			{"start": 2061, "end": 2070, "source": "src/main.c", "line": 10},
+			{"start": 2070, "end": 2085, "source": "src/main.c", "line": 11},
+			{"start": 2085, "end": 2100, "source": "src/main.c", "line": 12}],
+			"origins":[
+			{"start": 2070, "end": 2085, "source": "src/inline.h", "line": 3},
+			{"start": 2070, "end": 2085, "source": "src/main.c", "line": 11}],
+			"variables":[
+			{"name": "i", "start": 4, "end": 5, "base": 2, "enter": 10, "leave": 13, "typeid": 0, "references": [
+			{"source": "src/main.c", "line": 10, "column": 19}]},
+			{"name": "tmp", "start": 2210, "end": 2212, "enter": 11, "leave": 12, "typeid": 1, "references": [
+			{"source": "src/main.c", "line": 11, "column": 9}]}], "references": [
+			{"source": "src/main.c", "line": 9, "column": 5}]}
+,
+		{"name": "bump", "xname": "bump", "start": 2100, "end": 2120, "typeid": 3, "source": "src/main.c", "line": 4, "lines": [
+			{"start": 2100, "end": 2110, "source": "src/main.c", "line": 6},
+			{"start": 2110, "end": 2120, "source": "src/main.c", "line": 7},
+			{"start": 2110, "end": 2120, "source": "other/outside.c", "line": 7}],
+			"origins":[
+			],
+			"variables":[
+			{"name": "n", "start": 27, "end": 28, "typeid": 0, "references": [
+			{"source": "src/main.c", "line": 4, "column": 27}]}], "references": [
+			{"source": "src/main.c", "line": 4, "column": 13}]}
+	],
+	"types": [
+		{"name": "unsigned char", "typeid": 0, "size": 1, "type": "uint"},
+		{"name": "int", "typeid": 1, "size": 2, "type": "int"},
+		{"name": "", "typeid": 2, "size": 0},
+		{"name": "S", "typeid": 3, "size": 3, "type": "struct","members": [
+			{"name": "x", "offset": 0, "typeid": 1}]}
+	]}

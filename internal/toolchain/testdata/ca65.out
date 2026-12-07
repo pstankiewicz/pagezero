@@ -1,0 +1,11 @@
+src/e.s(4): Error: ':' expected
+src/e.s(6): Warning: User warning: w
+src/u.s:2:5: Error: Symbol 'ext' is undefined
+/usr/share/cc65/asminc/c64.inc(10): Error: oops
+ld65: Warning: src/main.s(45): Segment 'DATA' overlaps
+ld65: Error: Input file 'u.o' not found
+Unresolved external '_foo' referenced in:
+  src/main.s(12)
+  src/util.s(3)
+ld65: Error: 1 unresolved external(s) found - cannot create output file
+ld65: Note: ignored

@@ -1,0 +1,6 @@
+targets[0].assembler: an assembler cannot be set for language "c"
+targets[0].compiler: unknown compiler "gcc" (auto, cc65, oscar64, llvm-mos)
+targets[0].optimize: unknown optimization "fast" (default, none, size, speed)
+targets[0].include_dirs[0]: ".." elements are not allowed; the path must stay inside the project folder
+targets[1].compiler: a compiler cannot be set for language "asm"
+targets[2].include_dirs: include_dirs applies to language "c" only

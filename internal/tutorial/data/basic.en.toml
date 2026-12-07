@@ -1,0 +1,121 @@
+id = "basic"
+kind = "basic"
+title = "BASIC: hello, colours, loops and a sprite"
+summary = "Four short chapters in BASIC V2: print text, change the border colour, loop, and move a sprite onto the screen."
+
+[[step]]
+chapter = "1. Hello"
+title = "Your first line"
+text = """A BASIC program is a list of numbered lines. The file src/main.bas is open in the editor and has one remark line. Add a second line that prints text:
+
+20 print "hello, world"
+
+Type it below the first line (or press Insert solution)."""
+solution = '20 print "hello, world"'
+[step.goal]
+kind = "text"
+match = 'print*"hello'
+text = "A line with PRINT and your text is in the program"
+
+[[step]]
+title = "Build"
+text = "Building turns the text into a C64 program (tokens, as BASIC stores it). Press the Build key, or use the Build menu. Mistakes would be underlined and listed in the Problems panel."
+[step.goal]
+kind = "build"
+text = "The build succeeds"
+
+[[step]]
+title = "Run"
+text = "Run starts VICE with your program. You should see your text on the screen. Close VICE or press Stop when you have looked."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+chapter = "2. Colours"
+title = "The border and the background"
+text = """The screen colours live in memory: address 53280 is the border and 53281 the background. POKE puts a number from 0 to 15 there. Add:
+
+30 poke 53280,2:poke 53281,6
+
+Press F1 on POKE to read about it and paste an example."""
+solution = "30 poke 53280,2:poke 53281,6"
+[step.goal]
+kind = "text"
+match = "poke53280*poke53281"
+text = "Both colours are set with POKE"
+
+[[step]]
+title = "See it"
+text = "Run the program again: red border, blue background. Hover over 53280 to see what that memory cell is."
+[step.goal]
+kind = "run"
+text = "The program was run again"
+
+[[step]]
+chapter = "3. Loops"
+title = "Count the colours"
+text = """FOR ... NEXT repeats lines. This loop steps the border through all 16 colours, with a small empty loop inside as a delay:
+
+40 for c=0 to 15
+50 poke 53280,c
+60 for t=1 to 100:next t
+70 next c"""
+solution = """40 for c=0 to 15
+50 poke 53280,c
+60 for t=1 to 100:next t
+70 next c"""
+[step.goal]
+kind = "text"
+match = "for*next*next"
+text = "A FOR loop with its NEXT is in the program"
+
+[[step]]
+title = "Watch the colours"
+text = "Run it. The assistant in the editor warns about mistakes such as a NEXT without FOR while you type."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+chapter = "4. A sprite"
+title = "Make the sprite shape"
+text = """A sprite is a 24 by 21 picture of 63 bytes that the VIC chip draws anywhere. Put the shape at address 12288 (a solid block), tell sprite 0 where it is (block 192 = 12288 / 64), give it a colour and a place, and switch it on:
+
+100 for i=0 to 62:poke 12288+i,255:next i
+110 poke 2040,192
+120 poke 53287,1
+130 poke 53248,100:poke 53249,100
+140 poke 53269,1"""
+solution = """100 for i=0 to 62:poke 12288+i,255:next i
+110 poke 2040,192
+120 poke 53287,1
+130 poke 53248,100:poke 53249,100
+140 poke 53269,1"""
+[step.goal]
+kind = "text"
+match = "poke53269"
+text = "The program switches sprite 0 on (POKE 53269)"
+
+[[step]]
+title = "Build and run"
+text = "Build and run. A white square should sit on the screen."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Check the sprite from outside"
+text = "While the emulator runs, PageZero reads memory $D015 (53269): the register that holds the sprite switches. A value of 1 means sprite 0 is on."
+[step.goal]
+kind = "mem"
+addr = 53269
+value = 1
+text = "Memory 53269 holds 1 in the running machine"
+
+[[step]]
+title = "Done"
+text = "That is the cycle: write, build, run, look. Press F1 on any BASIC word for its page with an example, and open the other tutorials in the Help menu."
+[step.goal]
+kind = "read"
+text = "Choose Next to finish"

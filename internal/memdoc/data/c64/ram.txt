@@ -1,0 +1,341 @@
+# Commodore 64: RAM from $0100 up. The ROM and I/O layers are in other files.
+
+@ ram 0100-010A FBUFFR buf
+en BASIC's work buffer for turning a number into text; it continues from $00FF. The same bytes belong to the processor stack, so deep GOSUB or FOR nesting can never reach them during a conversion.
+pl Bufor roboczy BASIC-a do zamiany liczby na tekst; ciąg dalszy od $00FF. Te same bajty należą do stosu procesora, więc głębokie zagnieżdżenie GOSUB lub FOR nie może do nich dotrzeć w czasie konwersji.
+
+@ ram 010B-013D BAD buf
+en The tape error log: the tape routines list here the positions of the bytes that were read wrongly in the first pass. Also the lowest part of the stack, which BASIC and the KERNAL never use for return addresses.
+pl Rejestr błędów taśmy: procedury taśmy zapisują tutaj pozycje bajtów odczytanych błędnie w pierwszym przebiegu. To także najniższa część stosu, której BASIC i KERNAL nie używają na adresy powrotu.
+
+@ ram 013E-01FF STACK stack
+en The 6510 hardware stack. The stack pointer starts at $FF, so the first byte pushed goes to $01FF and the stack grows downwards. JSR, interrupts, PHA and PHP all use it; BASIC keeps FOR and GOSUB records on it. The address is $0100 plus the stack pointer.
+pl Sprzętowy stos procesora 6510. Wskaźnik stosu zaczyna od $FF, więc pierwszy odłożony bajt trafia pod $01FF, a stos rośnie w dół. Używają go JSR, przerwania, PHA i PHP; BASIC trzyma na nim rekordy FOR i GOSUB. Adres to $0100 plus wskaźnik stosu.
+
+@ ram 0200-0258 BUF buf
+en The BASIC input buffer: the line typed in direct mode is copied here (up to 89 characters), crunched into tokens, and then run or stored.
+pl Bufor wejściowy BASIC-a: wiersz wpisany w trybie bezpośrednim jest kopiowany tutaj (do 89 znaków), zamieniany na tokeny, a potem wykonywany lub zapisywany.
+
+@ ram 0259-0262 LAT buf
+en KERNAL table of the logical file numbers of the open files (10 entries). The index is the entry of the file in the other two tables.
+pl Tablica KERNAL-a numerów plików logicznych otwartych plików (10 pozycji). Indeks to pozycja pliku w dwóch pozostałych tablicach.
+
+@ ram 0263-026C FAT buf
+en KERNAL table of the device numbers of the open files (10 entries).
+pl Tablica KERNAL-a numerów urządzeń otwartych plików (10 pozycji).
+
+@ ram 026D-0276 SAT buf
+en KERNAL table of the secondary addresses of the open files (10 entries).
+pl Tablica KERNAL-a adresów wtórnych otwartych plików (10 pozycji).
+
+@ ram 0277-0280 KEYD buf
+en The keyboard buffer: up to 10 characters typed ahead, filled by the keyboard scan. $00C6 holds the count. The size is limited by $0289.
+pl Bufor klawiatury: do 10 znaków wpisanych z wyprzedzeniem, wypełniany przez skanowanie klawiatury. W $00C6 jest licznik. Rozmiar ogranicza $0289.
+
+@ ram 0281-0282 MEMSTR ptr
+en KERNAL: the bottom of the memory the operating system uses for BASIC, normally $0800. Set by MEMBOT.
+pl KERNAL: dół pamięci, której system używa dla BASIC-a, zwykle $0800. Ustawiany przez MEMBOT.
+
+@ ram 0283-0284 MEMSIZ ptr
+en KERNAL: the top of the memory the operating system uses for BASIC, normally $A000. Set by MEMTOP; BASIC copies it to its own pointer at $0037 at start-up.
+pl KERNAL: szczyt pamięci, której system używa dla BASIC-a, zwykle $A000. Ustawiany przez MEMTOP; BASIC kopiuje go przy starcie do własnego wskaźnika pod $0037.
+
+@ ram 0285 TIMOUT var
+en KERNAL: the serial bus timeout flag, set through SETTMO.
+pl KERNAL: znacznik przekroczenia czasu magistrali szeregowej, ustawiany przez SETTMO.
+
+@ ram 0286 COLOR var
+en The current text colour (0-15): the colour the next printed character gets in colour RAM. Writing it changes the colour of all further text, as the colour control codes do.
+pl Bieżący kolor tekstu (0-15): kolor, jaki następny wypisany znak dostaje w pamięci kolorów. Zapis zmienia kolor całego dalszego tekstu, tak jak kody sterujące kolorem.
+
+@ ram 0287 GDCOL var
+en The colour of the character under the cursor, saved while the cursor shows.
+pl Kolor znaku pod kursorem, zachowany w czasie wyświetlania kursora.
+
+@ ram 0288 HIBASE var
+en The high byte of the address of the screen memory the screen editor writes to. Normally $04, for $0400. Change it together with $D018 to move the screen.
+pl Starszy bajt adresu pamięci ekranu, do której pisze edytor ekranowy. Zwykle $04, czyli $0400. Zmieniaj go razem z $D018, aby przenieść ekran.
+
+@ ram 0289 XMAX var
+en The maximum number of characters in the keyboard buffer. Normally 10; 0 turns type-ahead off.
+pl Maksymalna liczba znaków w buforze klawiatury. Zwykle 10; 0 wyłącza wpisywanie z wyprzedzeniem.
+
+@ ram 028A RPTFLG var
+en Key repeat mode: $00 only cursor keys, space, INST/DEL repeat, $40 no key repeats, $80 all keys repeat.
+pl Tryb powtarzania klawiszy: $00 powtarzają się tylko klawisze kursora, spacja i INST/DEL, $40 żaden klawisz, $80 wszystkie klawisze.
+
+@ ram 028B KOUNT var
+en Counter of the key repeat speed.
+pl Licznik szybkości powtarzania klawiszy.
+
+@ ram 028C DELAY var
+en Counter of the delay before a key starts to repeat.
+pl Licznik opóźnienia przed rozpoczęciem powtarzania klawisza.
+
+@ ram 028D SHFLAG var
+en Shift key state: bit 0 SHIFT, bit 1 C= (Commodore), bit 2 CTRL. Several bits can be set at once.
+pl Stan klawiszy przełączających: bit 0 SHIFT, bit 1 C= (Commodore), bit 2 CTRL. Może być ustawionych kilka bitów naraz.
+
+@ ram 028E LSTSHF var
+en The shift key state of the previous scan, used to notice a change of SHIFT with C=.
+pl Stan klawiszy przełączających z poprzedniego skanowania, używany do wykrycia zmiany SHIFT z C=.
+
+@ ram 028F-0290 KEYLOG vec
+en Vector to the routine that picks the keyboard decode table from the shift state. It points to $EB48 by default; replace it to build your own key decoding.
+pl Wektor do procedury wybierającej tablicę dekodowania klawiatury na podstawie stanu klawiszy przełączających. Domyślnie wskazuje $EB48; podmień go, aby zrobić własne dekodowanie klawiszy.
+
+@ ram 0291 MODE var
+en Character set switching by SHIFT with C=: $00 is allowed, $80 disables it. Set it to $80 to lock the character set a program chose.
+pl Przełączanie zestawu znaków przez SHIFT z C=: $00 dozwolone, $80 wyłączone. Ustaw $80, aby zablokować zestaw znaków wybrany przez program.
+
+@ ram 0292 AUTODN var
+en Flag for the screen scrolling: 0 scrolls the screen when the cursor runs off the bottom, non-zero stops it.
+pl Znacznik przewijania ekranu: 0 przewija ekran, gdy kursor wyjdzie poza dół, wartość niezerowa to wyłącza.
+
+@ ram 0293 M51CTR var
+en RS-232: a copy of the control register of the emulated 6551 (baud rate, word length, stop bits).
+pl RS-232: kopia rejestru sterującego emulowanego układu 6551 (szybkość, długość słowa, bity stopu).
+
+@ ram 0294 M51CDR var
+en RS-232: a copy of the command register of the emulated 6551 (parity, duplex, handshake).
+pl RS-232: kopia rejestru poleceń emulowanego układu 6551 (parzystość, dupleks, uzgadnianie).
+
+@ ram 0295-0296 M51AJB ptr
+en RS-232: the non-standard baud rate timer value.
+pl RS-232: wartość timera dla niestandardowej szybkości transmisji.
+
+@ ram 0297 RSSTAT var
+en RS-232 status register, as read by ST and by the status routine.
+pl Rejestr stanu RS-232, odczytywany przez ST i procedurę stanu.
+
+@ ram 0298 BITNUM var
+en RS-232: the number of bits still to send for the current character.
+pl RS-232: liczba bitów do wysłania dla bieżącego znaku.
+
+@ ram 0299-029A BAUDOF ptr
+en RS-232: the time of one bit, in timer ticks.
+pl RS-232: czas trwania jednego bitu w tyknięciach timera.
+
+@ ram 029B RIDBE var
+en RS-232: index of the end of the receive buffer (the next byte is stored here).
+pl RS-232: indeks końca bufora odbiorczego (tu trafia następny bajt).
+
+@ ram 029C RIDBS var
+en RS-232: index of the start of the receive buffer (the next byte to read).
+pl RS-232: indeks początku bufora odbiorczego (następny bajt do odczytu).
+
+@ ram 029D RODBS var
+en RS-232: index of the start of the transmit buffer.
+pl RS-232: indeks początku bufora nadawczego.
+
+@ ram 029E RODBE var
+en RS-232: index of the end of the transmit buffer.
+pl RS-232: indeks końca bufora nadawczego.
+
+@ ram 029F-02A0 IRQTMP ptr
+en A copy of the IRQ vector made while the tape is read or written, restored afterwards.
+pl Kopia wektora IRQ wykonana na czas odczytu lub zapisu taśmy, potem przywracana.
+
+@ ram 02A1 ENABL var
+en RS-232 and CIA 2 interrupts that are enabled, a copy of the CIA 2 interrupt mask.
+pl Włączone przerwania RS-232 i CIA 2, kopia maski przerwań CIA 2.
+
+@ ram 02A2 TODSNS var
+en KERNAL: the state of the CIA 1 time of day sense bit, saved during tape I/O.
+pl KERNAL: stan bitu wyboru częstotliwości zegara czasu dnia w CIA 1, zapamiętany w czasie operacji na taśmie.
+
+@ ram 02A3 TRDTMP var
+en KERNAL: a temporary for the tape routines (saved interrupt flags).
+pl KERNAL: miejsce tymczasowe procedur taśmy (zapisane znaczniki przerwań).
+
+@ ram 02A4 TD1IRQ var
+en KERNAL: a temporary used while timer A of CIA 1 is changed for the tape.
+pl KERNAL: miejsce tymczasowe używane, gdy timer A CIA 1 jest zmieniany na potrzeby taśmy.
+
+@ ram 02A5 TLNIDX var
+en KERNAL: the index of the screen line being scrolled or moved, a temporary of the screen editor.
+pl KERNAL: indeks przewijanego lub przesuwanego wiersza ekranu, miejsce tymczasowe edytora ekranowego.
+
+@ ram 02A6 TVSFLG var
+en The TV standard of this machine, found at start-up: 1 for PAL, 0 for NTSC. Read it to choose timings.
+pl Standard telewizyjny tego komputera, wykryty przy starcie: 1 dla PAL, 0 dla NTSC. Odczytaj go, aby dobrać czasy.
+
+@ ram 02A7-02FF - free
+en Not used by BASIC or the KERNAL (89 bytes). Programs use it for small routines or tables.
+pl Nieużywane przez BASIC ani KERNAL (89 bajtów). Programy używają go na krótkie procedury lub tablice.
+
+@ ram 0300-0301 IERROR vec
+en BASIC vector: print an error message. Default $E38B.
+pl Wektor BASIC-a: wypisanie komunikatu o błędzie. Domyślnie $E38B.
+
+@ ram 0302-0303 IMAIN vec
+en BASIC vector: the main loop that reads a line and runs it (warm start). Default $A483.
+pl Wektor BASIC-a: pętla główna czytająca wiersz i wykonująca go (start gorący). Domyślnie $A483.
+
+@ ram 0304-0305 ICRNCH vec
+en BASIC vector: crunch a line into tokens. Default $A57C. Hook it to add keywords.
+pl Wektor BASIC-a: zamiana wiersza na tokeny. Domyślnie $A57C. Przechwyć go, aby dodać słowa kluczowe.
+
+@ ram 0306-0307 IQPLOP vec
+en BASIC vector: list a token as text (LIST). Default $A71A.
+pl Wektor BASIC-a: wypisanie tokenu jako tekstu (LIST). Domyślnie $A71A.
+
+@ ram 0308-0309 IGONE vec
+en BASIC vector: execute the next statement. Default $A7E4. Hook it to add statements.
+pl Wektor BASIC-a: wykonanie następnej instrukcji. Domyślnie $A7E4. Przechwyć go, aby dodać instrukcje.
+
+@ ram 030A-030B IEVAL vec
+en BASIC vector: evaluate a single item of an expression. Default $AE86. Hook it to add functions.
+pl Wektor BASIC-a: obliczenie pojedynczego elementu wyrażenia. Domyślnie $AE86. Przechwyć go, aby dodać funkcje.
+
+@ ram 030C SAREG var
+en The A register: loaded before SYS calls the routine, and stored again when it returns.
+pl Rejestr A: ładowany, zanim SYS wywoła procedurę, i zapisywany po powrocie.
+
+@ ram 030D SXREG var
+en The X register, as for SAREG.
+pl Rejestr X, jak w SAREG.
+
+@ ram 030E SYREG var
+en The Y register, as for SAREG.
+pl Rejestr Y, jak w SAREG.
+
+@ ram 030F SPREG var
+en The status register, as for SAREG.
+pl Rejestr stanu, jak w SAREG.
+
+@ ram 0310 USRPOK var
+en The JMP opcode ($4C) of the USR function; the address follows at $0311.
+pl Kod rozkazu JMP ($4C) funkcji USR; adres następuje pod $0311.
+
+@ ram 0311-0312 USRADD vec
+en The address of the machine code routine that USR(x) calls. It starts as an illegal quantity error; POKE your address here first.
+pl Adres procedury w kodzie maszynowym wywoływanej przez USR(x). Początkowo wywołuje błąd; najpierw zapisz tu swój adres.
+
+@ ram 0313 - unused
+en Not used.
+pl Nieużywany.
+
+@ ram 0314-0315 CINV vec
+en The IRQ vector, run by the KERNAL IRQ handler 60 times a second. Default $EA31. Point it at your own routine for raster interrupts; end that routine with a jump to $EA31 or $EA81.
+pl Wektor IRQ, uruchamiany przez obsługę IRQ KERNAL-a 60 razy na sekundę. Domyślnie $EA31. Skieruj go na własną procedurę dla przerwań rastrowych; zakończ ją skokiem pod $EA31 lub $EA81.
+
+@ ram 0316-0317 CBINV vec
+en The BRK vector, run when the CPU executes BRK. Default $FE66.
+pl Wektor BRK, uruchamiany, gdy procesor wykona BRK. Domyślnie $FE66.
+
+@ ram 0318-0319 NMINV vec
+en The NMI vector, run by the KERNAL NMI handler (RESTORE key, CIA 2). Default $FE47.
+pl Wektor NMI, uruchamiany przez obsługę NMI KERNAL-a (klawisz RESTORE, CIA 2). Domyślnie $FE47.
+
+@ ram 031A-031B IOPEN vec
+en KERNAL vector behind OPEN ($FFC0). Default $F34A.
+pl Wektor KERNAL-a za OPEN ($FFC0). Domyślnie $F34A.
+
+@ ram 031C-031D ICLOSE vec
+en KERNAL vector behind CLOSE ($FFC3). Default $F291.
+pl Wektor KERNAL-a za CLOSE ($FFC3). Domyślnie $F291.
+
+@ ram 031E-031F ICHKIN vec
+en KERNAL vector behind CHKIN ($FFC6). Default $F20E.
+pl Wektor KERNAL-a za CHKIN ($FFC6). Domyślnie $F20E.
+
+@ ram 0320-0321 ICKOUT vec
+en KERNAL vector behind CHKOUT ($FFC9). Default $F250.
+pl Wektor KERNAL-a za CHKOUT ($FFC9). Domyślnie $F250.
+
+@ ram 0322-0323 ICLRCH vec
+en KERNAL vector behind CLRCHN ($FFCC). Default $F333.
+pl Wektor KERNAL-a za CLRCHN ($FFCC). Domyślnie $F333.
+
+@ ram 0324-0325 IBASIN vec
+en KERNAL vector behind CHRIN ($FFCF). Default $F157.
+pl Wektor KERNAL-a za CHRIN ($FFCF). Domyślnie $F157.
+
+@ ram 0326-0327 IBSOUT vec
+en KERNAL vector behind CHROUT ($FFD2). Default $F1CA. Hook it to catch every printed character.
+pl Wektor KERNAL-a za CHROUT ($FFD2). Domyślnie $F1CA. Przechwyć go, aby przejąć każdy wypisany znak.
+
+@ ram 0328-0329 ISTOP vec
+en KERNAL vector behind STOP ($FFE1). Default $F6ED.
+pl Wektor KERNAL-a za STOP ($FFE1). Domyślnie $F6ED.
+
+@ ram 032A-032B IGETIN vec
+en KERNAL vector behind GETIN ($FFE4). Default $F13E.
+pl Wektor KERNAL-a za GETIN ($FFE4). Domyślnie $F13E.
+
+@ ram 032C-032D ICLALL vec
+en KERNAL vector behind CLALL ($FFE7). Default $F32F.
+pl Wektor KERNAL-a za CLALL ($FFE7). Domyślnie $F32F.
+
+@ ram 032E-032F USRCMD vec
+en The user command vector, unused by the KERNAL. Default $FE66.
+pl Wektor polecenia użytkownika, nieużywany przez KERNAL. Domyślnie $FE66.
+
+@ ram 0330-0331 ILOAD vec
+en KERNAL vector behind LOAD ($FFD5). Default $F4A5. Fast loaders hook it.
+pl Wektor KERNAL-a za LOAD ($FFD5). Domyślnie $F4A5. Przechwytują go szybkie loadery.
+
+@ ram 0332-0333 ISAVE vec
+en KERNAL vector behind SAVE ($FFD8). Default $F5ED.
+pl Wektor KERNAL-a za SAVE ($FFD8). Domyślnie $F5ED.
+
+@ ram 0334-033B - unused
+en Eight bytes that the system does not use.
+pl Osiem bajtów, których system nie używa.
+
+@ ram 033C-03FB TBUFFR buf
+en The cassette buffer (192 bytes), used while a tape is read or written. Programs that do not use the tape often keep small machine code routines or sprite data here.
+pl Bufor kasetowy (192 bajty), używany przy odczycie i zapisie taśmy. Programy niekorzystające z taśmy często trzymają tu krótkie procedury lub dane duszków.
+
+@ ram 03FC-03FF - unused
+en Four bytes that the system does not use.
+pl Cztery bajty, których system nie używa.
+
+@ ram 0400-07E7 VICSCN screen
+en The default screen memory: 25 rows of 40 screen codes, one byte per character cell. The cell of row r and column c is at $0400 plus 40 r plus c. The colours are in colour RAM at $D800.
+pl Domyślna pamięć ekranu: 25 wierszy po 40 kodów ekranowych, jeden bajt na komórkę znaku. Komórka wiersza r i kolumny c leży pod $0400 plus 40 r plus c. Kolory są w pamięci kolorów pod $D800.
+
+@ ram 07E8-07F7 - unused
+en The 24 bytes after the screen matrix that belong to no screen cell; free for programs, unless the screen is moved.
+pl 24 bajty za macierzą ekranu, które nie należą do żadnej komórki; wolne dla programów, o ile ekran nie zostanie przeniesiony.
+
+@ ram 07F8-07FF SPNTRN sprptr
+en The sprite data pointers of the default screen: byte n gives the data of sprite n, as the value times 64 inside the current VIC-II bank. For example, 13 at $07F8 puts sprite 0 at $0340.
+pl Wskaźniki danych duszków domyślnego ekranu: bajt n daje dane duszka n jako wartość razy 64 wewnątrz bieżącego banku VIC-II. Na przykład 13 pod $07F8 ustawia duszka 0 pod $0340.
+
+@ ram 0800 - sys
+en The byte before the BASIC program: it must be 0, or BASIC refuses the program.
+pl Bajt przed programem BASIC: musi wynosić 0, inaczej BASIC odrzuci program.
+
+@ ram 0801-0FFF - basic
+en The start of the BASIC program area. A program loaded to $0801 begins with a link to the next line, then the line number and the tokens. A machine code program usually starts with a one-line SYS stub here.
+pl Początek obszaru programu BASIC. Program wczytany pod $0801 zaczyna się od łącza do następnego wiersza, potem numeru wiersza i tokenów. Program w kodzie maszynowym zwykle zaczyna się tu jednowierszowym SYS.
+
+@ ram 1000-1FFF - basic
+en BASIC program and variable RAM. The VIC-II in bank 0 does not see this RAM: it sees the character ROM at these addresses, so graphics data cannot be placed here for bank 0.
+pl RAM programu i zmiennych BASIC. VIC-II w banku 0 nie widzi tego RAM-u: pod tymi adresami widzi ROM znaków, więc dane grafiki nie mogą tu leżeć dla banku 0.
+
+@ ram 2000-7FFF - basic
+en Free RAM for BASIC programs and variables, and for machine code and data. $2000-$3FFF is the usual place of a bitmap, $4000-$7FFF is the rest of VIC-II bank 1.
+pl Wolny RAM dla programów i zmiennych BASIC oraz dla kodu maszynowego i danych. $2000-$3FFF to zwykłe miejsce bitmapy, $4000-$7FFF to reszta banku 1 VIC-II.
+
+@ ram 8000-9FFF - basic
+en RAM for BASIC and machine code. A cartridge can show its ROM here (ROML). In VIC-II bank 2 the character ROM image shows at $9000-$9FFF instead of this RAM.
+pl RAM dla BASIC-a i kodu maszynowego. Cartridge może pokazać tu swój ROM (ROML). W banku 2 VIC-II pod $9000-$9FFF widać obraz ROM-u znaków zamiast tego RAM-u.
+
+@ ram A000-BFFF - free
+en The RAM under BASIC ROM (8 KB). The CPU reads the ROM while the BASIC ROM is on, but a write always goes to this RAM. Switch the ROM off with $01 to read it. The VIC-II always sees this RAM.
+pl RAM pod ROM-em BASIC-a (8 KB). Procesor czyta ROM, gdy jest włączony ROM BASIC-a, ale zapis zawsze trafia do tego RAM-u. Wyłącz ROM przez $01, aby go odczytać. VIC-II zawsze widzi ten RAM.
+
+@ ram C000-CFFF - free
+en Free RAM (4 KB) that BASIC does not use, so the classic place for machine code that a BASIC program calls with SYS 49152. It is visible in every $01 setting.
+pl Wolny RAM (4 KB), którego BASIC nie używa, więc klasyczne miejsce na kod maszynowy wywoływany z BASIC-a przez SYS 49152. Widoczny przy każdym ustawieniu $01.
+
+@ ram D000-DFFF - free
+en The RAM under the I/O area and the character ROM (4 KB). The CPU can read it only when $01 selects all RAM. A write while I/O is on goes to the chip, not to this RAM. The VIC-II sees this RAM in bank 3.
+pl RAM pod obszarem I/O i ROM-em znaków (4 KB). Procesor może go czytać tylko, gdy $01 wybiera sam RAM. Zapis przy włączonym I/O trafia do układu, a nie do tego RAM-u. VIC-II widzi ten RAM w banku 3.
+
+@ ram E000-FFFF - free
+en The RAM under the KERNAL ROM (8 KB). The CPU reads the KERNAL while it is on, but a write always goes to this RAM; the interrupt vectors at $FFFA-$FFFF are in the ROM, so switching the KERNAL off needs your own vectors in this RAM.
+pl RAM pod ROM-em KERNAL-a (8 KB). Procesor czyta KERNAL, gdy jest włączony, ale zapis zawsze trafia do tego RAM-u; wektory przerwań pod $FFFA-$FFFF są w ROM-ie, więc wyłączenie KERNAL-a wymaga własnych wektorów w tym RAM-ie.

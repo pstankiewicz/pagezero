@@ -1,0 +1,50 @@
+<C64debugger version="1.0">
+   <Sources values="INDEX,FILE">
+      0,KickAss.jar:/include/autoinclude.asm
+      1,/proj/lib.asm
+      2,/proj/main.asm
+   </Sources>
+
+   <Segment name="Default" dest="" values="START,END,FILE_IDX,LINE1,COL1,LINE2,COL2">
+      <Block name="Basic">
+         $0801,$0802,0,56,2,56,6
+         $0803,$0804,0,57,5,57,9
+         $0805,$0805,0,58,5,58,9
+         $0806,$0809,0,59,2,59,6
+         $080a,$080a,0,60,2,60,6
+         $080b,$080c,0,62,5,62,9
+      </Block>
+      <Block name="Code">
+         $0810,$0811,2,7,9,7,11
+         $0812,$0814,2,8,9,8,11
+         $0815,$0817,2,9,9,9,11
+         $0818,$081a,2,11,9,11,11
+         $081b,$081d,2,12,9,12,11
+      </Block>
+      <Block name="Data">
+         $0900,$0902,2,16,9,16,13
+      </Block>
+      <Block name="Default">
+         $2000,$2001,1,2,9,2,11
+         $2002,$2004,1,3,9,3,11
+         $2005,$2005,1,4,9,4,11
+         $2006,$2007,1,5,9,5,11
+         $2008,$2008,1,6,9,6,11
+      </Block>
+   </Segment>
+
+   <Labels values="SEGMENT,ADDRESS,NAME,START,END,FILE_IDX,LINE1,COL1,LINE2,COL2">
+      Default,$2000,clear,1,1,1,1,6
+      Default,$0810,start,2,6,1,6,6
+      Default,$0818,loop,2,10,1,10,5
+      Default,$0900,table,2,15,1,15,6
+      Default,$080b,upstartEnd,0,61,1,61,11
+   </Labels>
+
+   <Breakpoints values="SEGMENT,ADDRESS,ARGUMENT">
+   </Breakpoints>
+
+   <Watchpoints values="SEGMENT,ADDRESS1,ADDRESS2,ARGUMENT">
+   </Watchpoints>
+
+</C64debugger>

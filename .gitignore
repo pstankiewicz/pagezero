@@ -4,3 +4,6 @@
 *.test
 *.prof
 .DS_Store
+*.syso
+/tools/release/linux/appimagetool-*
+/tools/release/linux/runtime-*

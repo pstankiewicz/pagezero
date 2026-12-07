@@ -1,0 +1,8 @@
+src/e.asm:5: warning: Label name not in leftmost column. [acme]
+src/e.asm:7: error: !error: boom [acme]
+src/inc/a, line 2.asm:3: error: Value not defined (BORDR). [acme]
+error: lib.a:9: Unknown mnemonic. [acme]
+error: File src/e.asm, line 99999999999 (Zone x): too big [acme]
+error: Can't open output file. [acme]
+src/e.asm:4: error: no zone here [acme]
+error: garbage File line x [acme]

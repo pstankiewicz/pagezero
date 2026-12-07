@@ -1,0 +1,9 @@
+; ACME charset, three characters
+*= $2000
+font
+        !byte $01,$19,$3d,$67,$67,$7f,$67,$01 ; A
+        !byte $01,$7d,$67,$7d,$67,$67,$7d,$01 ; B
+
+        ; a comment line between the data lines
+        !byte $01,$3d,$67,$61,$61,$67,$3d,$01 ; C
+        rts

@@ -1,0 +1,7 @@
+   10 a$="{rvon}{CBM-A}Aa{clr}{down}{down}{left}{home}{f1}{pur}\^_~[]@"
+   20 x=1e10:y=.5:z%=-3:print x;y;z%
+   30 print "{clr}{clr}{clr}{ensh}~{rvon}{dish}{CBM-POUND}"
+   40 print "Capitals are shifted: ABC xyz"
+   50 poke53280,1:goto100:for@
+   60 print "question mark stays"
+   70 data print,goto,"{clr}",a:rem not tokenized

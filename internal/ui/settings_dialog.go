@@ -1,0 +1,379 @@
+package ui
+
+import (
+	"image"
+	"strings"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/settings"
+)
+
+// The settings dialog (File > Settings): the paths of the external programs,
+// the VICE options and the language. It writes the user's settings file, one
+// line at a time (package settings), never a project. A program row has a
+// Detect button that runs the same search as a build does.
+
+const (
+	setTool = iota
+	setLang
+	setVideo
+	setWarp
+	setErrHelp
+)
+
+type setRow struct {
+	kind int
+	id   string // the tool ID (settings.ToolKeys)
+}
+
+type settingsUI struct {
+	open     bool
+	rows     []setRow
+	set      settings.Settings
+	sel, top int
+	ed       widget.Editor
+	note     string
+	focus    bool
+	scrim    hit
+	box      hit
+	save     hit
+	close    hit
+	hits     []*hit // the rows
+	detect   []*hit // the Detect buttons
+}
+
+const setVisible = 12
+
+func (s *state) openSettings() {
+	st := &s.setd
+	s.closeMenus()
+	s.pal.open = false
+	st.rows = nil
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setErrHelp})
+	for _, k := range settings.ToolKeys {
+		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
+	}
+	for len(st.hits) < len(st.rows) {
+		st.hits = append(st.hits, new(hit))
+		st.detect = append(st.detect, new(hit))
+	}
+	st.ed.SingleLine, st.ed.Submit = true, true
+	st.open, st.focus, st.note = true, true, ""
+	st.sel, st.top = 0, 0
+	s.settingsReload()
+}
+
+func (s *state) closeSettings() {
+	s.setd.open = false
+	s.refocus()
+}
+
+// settingsReload reads the file again and puts the selected value in the
+// field.
+func (s *state) settingsReload() {
+	st := &s.setd
+	st.set = s.userSettings()
+	st.ed.SetText("")
+	if st.sel < len(st.rows) && st.rows[st.sel].kind == setTool {
+		st.ed.SetText(st.set.Tool(st.rows[st.sel].id))
+	}
+}
+
+func (s *state) settingsSelect(i int) {
+	st := &s.setd
+	st.sel = min(max(i, 0), len(st.rows)-1)
+	if st.sel < st.top {
+		st.top = st.sel
+	}
+	if st.sel >= st.top+setVisible {
+		st.top = st.sel - setVisible + 1
+	}
+	st.note = ""
+	s.settingsReload()
+}
+
+func (s *state) settingsErr(err error) {
+	s.setd.note = s.tr.TF("settings_failed", map[string]any{"Err": err})
+}
+
+// settingsSave writes the text of the field to the selected program row.
+func (s *state) settingsSave() {
+	st := &s.setd
+	if s.cfg == nil || st.sel >= len(st.rows) || st.rows[st.sel].kind != setTool {
+		return
+	}
+	id := st.rows[st.sel].id
+	if err := settings.SetTool(s.cfg.SettingsPath(), id, strings.TrimSpace(st.ed.Text())); err != nil {
+		s.settingsErr(err)
+		return
+	}
+	st.note = s.tr.T("settings_saved")
+	st.set = s.userSettings()
+	s.reloadTrust()
+}
+
+// settingsDetect looks for the program of row i and, when found, saves it.
+func (s *state) settingsDetect(i int) {
+	st := &s.setd
+	if s.cfg == nil || i >= len(st.rows) || st.rows[i].kind != setTool {
+		return
+	}
+	st.sel = i
+	id := st.rows[i].id
+	p, err := settings.Detect(id)
+	if err != nil {
+		st.note = s.tr.TF("settings_not_found", map[string]any{"Name": id})
+		return
+	}
+	if err := settings.SetTool(s.cfg.SettingsPath(), id, p); err != nil {
+		s.settingsErr(err)
+		return
+	}
+	s.settingsReload()
+	st.note = s.tr.TF("settings_found", map[string]any{"Path": p})
+}
+
+// settingsToggle flips the language, the video standard or the warp option.
+func (s *state) settingsToggle(i int) {
+	st := &s.setd
+	if s.cfg == nil || i >= len(st.rows) {
+		return
+	}
+	path := s.cfg.SettingsPath()
+	var err error
+	switch st.rows[i].kind {
+	case setLang:
+		tag := "en"
+		if s.isPolish() == false {
+			tag = "pl"
+		}
+		s.setUILanguage(tag, true)
+		st.note = ""
+		return
+	case setVideo:
+		v := "ntsc"
+		if !st.set.Emulator.NTSC() {
+			err = settings.SetEmulatorVideo(path, v)
+		} else {
+			err = settings.SetEmulatorVideo(path, "pal")
+		}
+	case setWarp:
+		err = settings.SetEmulatorWarp(path, !st.set.Emulator.WarpUntilStart)
+	case setErrHelp:
+		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
+	default:
+		return
+	}
+	if err != nil {
+		s.settingsErr(err)
+		return
+	}
+	st.note = s.tr.T("settings_saved")
+	st.set = s.userSettings()
+}
+
+func (s *state) settingsLabel(r setRow) string {
+	switch r.kind {
+	case setLang:
+		return s.tr.T("settings_language")
+	case setVideo:
+		return s.tr.T("settings_video")
+	case setWarp:
+		return s.tr.T("settings_warp")
+	case setErrHelp:
+		return s.tr.T("settings_error_help")
+	}
+	return r.id
+}
+
+func (s *state) settingsValue(r setRow) string {
+	st := &s.setd
+	switch r.kind {
+	case setLang:
+		if s.isPolish() {
+			return "Polski"
+		}
+		return "English"
+	case setVideo:
+		if st.set.Emulator.NTSC() {
+			return "NTSC"
+		}
+		return "PAL"
+	case setWarp:
+		if st.set.Emulator.WarpUntilStart {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
+	case setErrHelp:
+		if st.set.Debug.ErrorHelp {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
+	}
+	if v := st.set.Tool(r.id); v != "" {
+		return v
+	}
+	return s.tr.T("settings_from_path")
+}
+
+func (s *state) layoutSettings(gtx layout.Context) {
+	st := &s.setd
+	if !st.open {
+		return
+	}
+	win := gtx.Constraints.Max
+	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+
+	if st.focus {
+		st.focus = false
+		gtx.Execute(key.FocusCmd{Tag: &st.ed})
+	}
+	var fs []event.Filter
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow} {
+		fs = append(fs, key.Filter{Focus: &st.ed, Name: n})
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		switch ke.Name {
+		case key.NameEscape:
+			s.closeSettings()
+			return
+		case key.NameUpArrow:
+			s.settingsSelect(st.sel - 1)
+		case key.NameDownArrow:
+			s.settingsSelect(st.sel + 1)
+		}
+	}
+	for {
+		ev, ok := st.ed.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := ev.(widget.SubmitEvent); ok {
+			s.settingsSave()
+		}
+	}
+
+	titleSp, bodySp := unit.Sp(14), unit.Sp(13)
+	pad, gap := gtx.Dp(16), gtx.Dp(8)
+	rowH, fieldH, btnH := gtx.Dp(22), gtx.Dp(26), gtx.Dp(28)
+	boxW := min(gtx.Dp(680), win.X-2*gtx.Dp(20))
+	innerW := boxW - 2*pad
+	rows := min(len(st.rows), setVisible)
+	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	top := max((win.Y-boxH)/4, 0)
+	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
+	_ = area(gtx, &st.box, box, pointer.Press, pointer.CursorDefault)
+	fill(gtx, box, colPopup)
+	outline(gtx, box, colBorder)
+
+	x0 := box.Min.X + pad
+	y := box.Min.Y + pad
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, colText, innerW)
+	y += s.textH(gtx, titleSp) + gap
+
+	labelW := gtx.Dp(110)
+	detLabel := s.tr.T("settings_detect")
+	detW := s.textW(gtx, detLabel, bodySp) + 2*gtx.Dp(10)
+	for n := 0; n < rows; n++ {
+		i := st.top + n
+		if i >= len(st.rows) {
+			break
+		}
+		r := st.rows[i]
+		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
+		if i == st.sel {
+			fill(gtx, rr, colSel)
+		}
+		right := box.Max.X - pad
+		if r.kind == setTool {
+			dr := image.Rect(right-detW, y+1, right, y+rowH-1)
+			for _, pe := range area(gtx, st.detect[i], dr, pointer.Press, pointer.CursorPointer) {
+				if pe.Kind == pointer.Press {
+					s.settingsDetect(i)
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			}
+			fill(gtx, dr, colHover)
+			s.drawText(gtx, image.Pt(dr.Min.X+gtx.Dp(10), y+s.vcenter(gtx, bodySp, rowH)), detLabel, bodySp, colText, 0)
+			right = dr.Min.X - gap
+		}
+		for _, pe := range area(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer) {
+			if pe.Kind == pointer.Press {
+				s.settingsSelect(i)
+				if r.kind != setTool {
+					s.settingsToggle(i)
+				}
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		ty := y + s.vcenter(gtx, bodySp, rowH)
+		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, colText, labelW)
+		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, colDim, right-(x0+labelW+gap))
+		y += rowH
+	}
+	y += gap
+
+	// The field of the selected program.
+	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
+	fill(gtx, in, colBg)
+	outline(gtx, in, colFocus)
+	func() {
+		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
+		g := gtx
+		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+		m := material.Editor(s.th, &st.ed, "")
+		m.TextSize, m.Color = bodySp, colText
+		m.Layout(g)
+	}()
+	y += fieldH + gap
+	if st.note != "" {
+		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, colDim, innerW)
+	}
+	y += s.textH(gtx, bodySp) + gap
+
+	sl, cl := s.tr.T("settings_save"), s.tr.T("btn_close")
+	sw := s.textW(gtx, sl, bodySp) + 2*gtx.Dp(14)
+	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
+	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
+	sr := image.Rect(cr.Min.X-gap-sw, y, cr.Min.X-gap, y+btnH)
+	for _, pe := range area(gtx, &st.save, sr, pointer.Press, pointer.CursorPointer) {
+		if pe.Kind == pointer.Press {
+			s.settingsSave()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	for _, pe := range area(gtx, &st.close, cr, pointer.Press, pointer.CursorPointer) {
+		if pe.Kind == pointer.Press {
+			s.closeSettings()
+			gtx.Execute(op.InvalidateCmd{})
+			return
+		}
+	}
+	fill(gtx, sr, colAccentB)
+	outline(gtx, sr, colFocus)
+	s.drawText(gtx, image.Pt(sr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), sl, bodySp, colText, 0)
+	fill(gtx, cr, colHover)
+	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, colText, 0)
+}
+
+func (s *state) isPolish() bool {
+	b, _ := s.tr.Language().Base()
+	return b.String() == "pl"
+}

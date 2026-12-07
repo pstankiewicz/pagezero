@@ -1,0 +1,198 @@
+package ui
+
+import (
+	"path/filepath"
+	"strings"
+
+	"pagezero/internal/gfx"
+	"pagezero/internal/ui/gfxed"
+)
+
+// The exports that need a question: the runnable program of an asset, the C
+// source of a text screen, the raw files of a tile/map project, and the new
+// tile/map and FLI pictures.
+
+// baseWith is the file name of the open asset with another extension, or "".
+func baseWith(t *gfxTab, ext string) string {
+	if p := t.ed.File.Path; p != "" {
+		return strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) + ext
+	}
+	return ""
+}
+
+// askExportPRG asks for a file and writes the program that shows the asset.
+func (s *state) askExportPRG() {
+	t, v := s.curGfx(), s.curView()
+	if t == nil {
+		return
+	}
+	s.ask(s.tr.T("gfx_prg_prompt"), baseWith(t, ".prg"), nil, func(text string) {
+		abs, err := s.resolveUserPath(text)
+		if err == nil {
+			err = v.ExportPRG(abs)
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		if note := v.PRGNote(); note != "" {
+			s.status += " " + note
+		}
+	})
+}
+
+// askExportC asks for a file and writes a text screen as C source.
+func (s *state) askExportC() {
+	t, v := s.curGfx(), s.curView()
+	if t == nil {
+		return
+	}
+	if t.ed.Kind != gfxed.KindScreen {
+		s.status = s.tr.T("gfx_c_only_screen")
+		return
+	}
+	s.ask(s.tr.T("gfx_c_prompt"), baseWith(t, ".c"), nil, func(text string) {
+		abs, err := s.resolveUserPath(text)
+		if err == nil {
+			err = v.ExportC(abs)
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+	})
+}
+
+// askExportBins asks for a base name and writes the raw files of a tile/map
+// project.
+func (s *state) askExportBins() {
+	t, v := s.curGfx(), s.curView()
+	if t == nil {
+		return
+	}
+	if t.ed.Kind != gfxed.KindTiles {
+		s.status = s.tr.T("gfx_bins_only_tiles")
+		return
+	}
+	s.ask(s.tr.T("gfx_bins_prompt"), baseWith(t, ""), nil, func(text string) {
+		abs, err := s.resolveUserPath(text)
+		var files []string
+		if err == nil {
+			files, err = v.ExportTileBins(abs)
+		}
+		if err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		s.status = s.tr.TF("gfx_bins_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
+	})
+}
+
+// parseSize reads "WxH" with W and H from 0 to 9999.
+func parseSize(s string) (w, h int, ok bool) {
+	i := strings.IndexAny(s, "xX")
+	if i <= 0 || i == len(s)-1 {
+		return 0, 0, false
+	}
+	num := func(t string) (int, bool) {
+		if len(t) == 0 || len(t) > 4 {
+			return 0, false
+		}
+		n := 0
+		for k := 0; k < len(t); k++ {
+			if t[k] < '0' || t[k] > '9' {
+				return 0, false
+			}
+			n = n*10 + int(t[k]-'0')
+		}
+		return n, true
+	}
+	w, ok1 := num(s[:i])
+	h, ok2 := num(s[i+1:])
+	return w, h, ok1 && ok2
+}
+
+// askNewTiles asks for the tile and map sizes and opens an empty project.
+func (s *state) askNewTiles() {
+	s.ask(s.tr.T("gfx_new_tiles_prompt"), "4x4 40x25", nil, func(text string) {
+		f := strings.Fields(text)
+		if len(f) != 2 {
+			s.status = s.tr.T("gfx_new_tiles_usage")
+			return
+		}
+		tw, th, ok1 := parseSize(f[0])
+		mw, mh, ok2 := parseSize(f[1])
+		if !ok1 || !ok2 {
+			s.status = s.tr.T("gfx_new_tiles_usage")
+			return
+		}
+		ed, err := gfxed.NewTiles(s.tr, gfx.TileHires, tw, th, mw, mh)
+		if err != nil {
+			s.status = s.tr.TF("error_open", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		ed.Name = s.tr.T("gfx_kind_tiles")
+		s.addGfx(ed)
+	})
+}
+
+// askNewFLI asks which mode and opens an empty picture of it.
+func (s *state) askNewFLI() {
+	mk := func(label string, f func() (*gfxed.Editor, error)) askButton {
+		return askButton{label: label, act: func() {
+			ed, err := f()
+			if err != nil {
+				s.status = s.tr.TF("error_open", map[string]any{"Name": label, "Err": err})
+				return
+			}
+			ed.Name = label
+			s.addGfx(ed)
+		}}
+	}
+	mode := func(m gfx.FLIMode) func() (*gfxed.Editor, error) {
+		return func() (*gfxed.Editor, error) { return gfxed.NewFLI(s.tr, m) }
+	}
+	s.ask(s.tr.T("gfx_new_fli_ask"), "", []askButton{
+		mk("AFLI", mode(gfx.AFLI)),
+		mk("FLI", mode(gfx.FLIMulti)),
+		mk("IFLI", mode(gfx.IFLI)),
+		mk("NUFLI", func() (*gfxed.Editor, error) { return gfxed.NewNUFLIEditor(s.tr) }),
+	}, nil)
+}
+
+// askConvertFLI asks for the mode and opens the picture converted to it in a
+// new tab; the picture itself is not changed. The cells that do not fit the
+// new mode are left empty and marked.
+func (s *state) askConvertFLI() {
+	t, v := s.curGfx(), s.curView()
+	if t == nil {
+		return
+	}
+	cur, ok := v.Target()
+	if !ok {
+		return
+	}
+	var btns []askButton
+	for _, o := range []struct {
+		name string
+		to   gfxed.FLITarget
+	}{{"AFLI", gfxed.TargetAFLI}, {"FLI", gfxed.TargetFLI}, {"IFLI", gfxed.TargetIFLI}, {"NUFLI", gfxed.TargetNUFLI}} {
+		o := o
+		if o.to == cur {
+			continue
+		}
+		btns = append(btns, askButton{label: o.name, act: func() {
+			ed, bad, err := v.ConvertTo(o.to)
+			if err != nil {
+				s.status = s.tr.TF("gfx_convert_failed", map[string]any{"Err": err})
+				return
+			}
+			ed.Name = strings.TrimSuffix(t.ed.Name, filepath.Ext(t.ed.Name)) + " " + o.name
+			s.addGfx(ed)
+			s.status = s.tr.TF("gfx_converted", map[string]any{"Mode": o.name, "N": len(bad)})
+		}})
+	}
+	s.ask(s.tr.T("gfx_convert_ask"), "", btns, nil)
+}

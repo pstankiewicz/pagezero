@@ -1,0 +1,45 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// rawErrorUses is how many times each UI file calls Error() on an error. A
+// raw error text is English; each use below was checked: it shows the text of
+// an external tool, of the operating system or of a file the user wrote, or
+// it is not shown at all. A new use must be checked the same way (translate
+// it with a message key, as errText does) and then added here.
+var rawErrorUses = map[string]int{
+	"commands.go":   2,
+	"diagmsg.go":    1,
+	"diskcmd.go":    1, // the last resort of diskErr, after every known disk error has its own message
+	"find.go":       1,
+	"gfx_import.go": 1,
+	"gitpanel.go":   2, // the text of git itself, or of the system when git cannot start
+	"memmap.go":     1,
+	"music.go":      2,
+	"preview.go":    3,
+	"sid_panel.go":  2,
+}
+
+func TestNoNewRawErrorTextsInTheUI(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(b), ".Error()"); n != rawErrorUses[f] {
+			t.Errorf("%s calls Error() %d times, the checked list has %d: show a translated message instead, or check the new use and update rawErrorUses", f, n, rawErrorUses[f])
+		}
+	}
+}

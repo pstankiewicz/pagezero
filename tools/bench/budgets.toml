@@ -1,14 +1,25 @@
 # Light-weight budgets from docs/spec-pl.md ("Twarde budżety lekkości").
 # tools/bench fails the build when a measured value is over its budget.
-# Budgets for key-to-pixel latency, opening a 1 MB file and RAM with a
-# 50-file project arrive with the editor (milestone M1).
 
 # Cold start until the first frame of the window, median of all runs, ms.
 startup_ms = 300
 
 # RAM without a project, MB (1 MB = 1 048 576 bytes); see internal/procstat
 # for what is measured on each system.
-ram_no_project_mb = 60
+# Owner decision, 2026-12-07: raised from 60 to 70 MB. Usability beats a
+# tight number: on macOS the two-Metal-drawable mode plus the system
+# frameworks (Objective-C, CoreFoundation, ICU, Metal) left no margin at
+# 60 MB. Memory leaks are still not allowed (soak tests guard that).
+ram_no_project_mb = 70
+
+# RAM with a 50-file project open (every file in a tab, text coloured,
+# graphics in their editors), MB; measured like ram_no_project_mb.
+ram_project_mb = 120
+
+# Size of each release package (dmg, zip, setup.exe, AppImage, tar.gz, deb)
+# found by -packages, MB. The spec budget (25 MB) is for the installer
+# without VICE and compilers. Formats that were not built are skipped.
+installer_mb = 25
 
 # Size of the stripped executable, MB. The spec budget (25 MB) is for the
 # whole package without VICE and compilers.
@@ -22,6 +33,17 @@ idle_cpu_percent = 0.5
 # redraw now and then (focus, visibility); a render loop, even a slow
 # 1 fps timer, goes over this.
 idle_fps = 0.5
+
+# Open a generated 1 MB assembly file and colour all of it, ms (median).
+open_1mb_ms = 100
+
+# Key latency: from a typed character in the middle of a 1 MB file to the
+# end of the editor's layout (input handling, re-colouring, building the
+# frame), 99th percentile, ms. Measured without a window, so it is
+# PageZero's own work only. Drawing the frame is measured in a window and
+# reported, not budgeted: CI runners have no GPU (Mesa llvmpipe, Direct3D
+# WARP), and some window systems make input wait for the previous frame.
+key_p99_ms = 8
 
 # Overrides per CI runner (the matrix name in .github/workflows/ci.yml).
 # Only for runners whose hardware cannot meet the base budget; every
@@ -37,4 +59,6 @@ reason = "no GPU: Mesa llvmpipe renders in software and adds ~70 MB private memo
 
 [runner.macos-amd64]
 startup_ms = 600
-reason = "slow Intel VM with a software-emulated GPU; Metal start-up alone takes ~400 ms"
+key_p99_ms = 20
+idle_cpu_percent = 1.0
+reason = "slow Intel VM with a software-emulated GPU; Metal start-up alone takes ~400 ms; scheduling stalls put the key-latency p99 at ~11 ms while the median is 0.8 ms; VM timer overhead gives 0.5-1.1 % idle CPU with no frames drawn (0.04-0.14 % on a real Mac)"

@@ -1,0 +1,297 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"strconv"
+
+	"gioui.org/f32"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/editor/view"
+	"pagezero/internal/problems"
+	"pagezero/internal/syntax"
+	"pagezero/internal/toolchain"
+)
+
+// panelRows is how many problems the panel shows at once.
+const panelRows = 8
+
+// panelText holds the translated words of the panel for one frame. It is
+// built only while the panel is visible.
+type panelText struct {
+	Title, Counts, Empty, More string
+	Error, Warning, Info       string
+	// Message returns the text of a problem: translated when PageZero
+	// reported it itself (Key set), else the tool's own text.
+	Message func(problems.Problem) string
+	// Tool returns the tag of a problem (the tool, or the assistant's group).
+	Tool func(problems.Problem) string
+}
+
+// problemMessage translates the problems PageZero reports about missing
+// tools. Each ID is written out so the locale check can see it is used.
+func (s *state) problemMessage(d problems.Problem) string {
+	if txt, ok := s.diagMessage(d.Key, d.ArgList()); ok {
+		if d.Where != "" {
+			return s.tr.TF("diag_in_file", map[string]any{"File": d.Where, "Text": txt})
+		}
+		return txt
+	}
+	if txt, ok := s.keyedMessage(d.Key, d.Arg); ok {
+		return txt
+	}
+	return d.Message
+}
+
+// keyedMessage translates a problem key PageZero reports itself; ok is false
+// for a key it does not know.
+func (s *state) keyedMessage(key, arg string) (string, bool) {
+	args := map[string]any{"Value": arg}
+	switch key {
+	case "prog8_no_java":
+		return s.tr.T("prog8_no_java"), true
+	case "prog8_bad_java":
+		return s.tr.TF("prog8_bad_java", args), true
+	case "prog8_no_prog8c":
+		return s.tr.T("prog8_no_prog8c"), true
+	case "prog8_no_64tass":
+		return s.tr.T("prog8_no_64tass"), true
+	case "prog8_bad_jar":
+		return s.tr.TF("prog8_bad_jar", args), true
+	case "mospeed_no_jar":
+		return s.tr.T("mospeed_no_jar"), true
+	case "mospeed_bad_jar":
+		return s.tr.TF("mospeed_bad_jar", args), true
+	case "mospeed_no_java":
+		return s.tr.T("mospeed_no_java"), true
+	case "mospeed_bad_java":
+		return s.tr.TF("mospeed_bad_java", args), true
+	}
+	if txt, ok := s.crtMessage(key, arg); ok {
+		return txt, true
+	}
+	if txt, ok := s.portMessage(key, arg); ok {
+		return txt, true
+	}
+	return s.prjMessage(key, arg)
+}
+
+// problemsPanel is the bottom panel that lists the problems. It draws and
+// handles input only while visible; when hidden it does nothing at all.
+type problemsPanel struct {
+	visible  bool
+	focusReq bool // take the keyboard focus at the next frame
+	closeReq bool // Escape was pressed
+	fixReq   bool // the quick fix key was pressed
+	// activated is the row the user clicked or pressed Enter on, or -1.
+	activated int
+
+	top     int // first visible row
+	rowH    int
+	headerH int
+}
+
+func (p *problemsPanel) init() { p.activated = -1 }
+
+// reset is called when the list was replaced.
+func (p *problemsPanel) reset() {
+	p.top = 0
+	p.activated = -1
+}
+
+// reveal scrolls so that row i is visible.
+func (p *problemsPanel) reveal(i int) {
+	if i < 0 {
+		return
+	}
+	if i < p.top {
+		p.top = i
+	}
+	if i >= p.top+panelRows {
+		p.top = i - panelRows + 1
+	}
+}
+
+func (s *state) panelText() panelText {
+	return panelText{
+		Title:   s.tr.T("problems_title"),
+		Counts:  s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
+		Empty:   s.tr.T("problems_empty"),
+		More:    s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
+		Error:   s.tr.T("severity_error"),
+		Warning: s.tr.T("severity_warning"),
+		Info:    s.tr.T("severity_info"),
+		Message: s.problemMessage,
+		Tool:    s.problemTool,
+	}
+}
+
+func (p *problemsPanel) filters() []event.Filter {
+	return []event.Filter{
+		key.FocusFilter{Target: p},
+		pointer.Filter{
+			Target:  p,
+			Kinds:   pointer.Press | pointer.Scroll,
+			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
+		},
+		key.Filter{Focus: p, Name: key.NameUpArrow},
+		key.Filter{Focus: p, Name: key.NameDownArrow},
+		key.Filter{Focus: p, Name: key.NamePageUp},
+		key.Filter{Focus: p, Name: key.NamePageDown},
+		key.Filter{Focus: p, Name: key.NameHome},
+		key.Filter{Focus: p, Name: key.NameEnd},
+		key.Filter{Focus: p, Name: key.NameReturn},
+		key.Filter{Focus: p, Name: key.NameEnter},
+		key.Filter{Focus: p, Name: key.NameEscape},
+		key.Filter{Focus: p, Name: ".", Required: key.ModShortcut},
+	}
+}
+
+// update handles the input of one frame.
+func (p *problemsPanel) update(gtx layout.Context, l *problems.List) {
+	for {
+		ev, ok := gtx.Event(p.filters()...)
+		if !ok {
+			return
+		}
+		switch ev := ev.(type) {
+		case key.Event:
+			if ev.State != key.Press {
+				continue
+			}
+			switch ev.Name {
+			case key.NameUpArrow:
+				l.Move(-1)
+			case key.NameDownArrow:
+				l.Move(1)
+			case key.NamePageUp:
+				l.Move(-panelRows)
+			case key.NamePageDown:
+				l.Move(panelRows)
+			case key.NameHome:
+				l.Select(0)
+			case key.NameEnd:
+				l.Select(l.Len() - 1)
+			case key.NameReturn, key.NameEnter:
+				if i := l.Selected(); i >= 0 {
+					p.activated = i
+				}
+			case key.NameEscape:
+				p.closeReq = true
+			}
+			p.reveal(l.Selected())
+		case pointer.Event:
+			switch ev.Kind {
+			case pointer.Press:
+				gtx.Execute(key.FocusCmd{Tag: p})
+				if ev.Buttons != pointer.ButtonPrimary || p.rowH == 0 {
+					continue
+				}
+				if row := (ev.Position.Round().Y-p.headerH)/p.rowH + p.top; ev.Position.Y >= float32(p.headerH) && row < l.Len() {
+					l.Select(row)
+					p.activated = row
+				}
+			case pointer.Scroll:
+				switch {
+				case ev.Scroll.Y > 0:
+					p.top += 3
+				case ev.Scroll.Y < 0:
+					p.top -= 3
+				}
+			}
+		}
+	}
+}
+
+// layout draws the panel.
+func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelText, l *problems.List) layout.Dimensions {
+	p.rowH = gtx.Dp(20)
+	p.headerH = p.rowH + gtx.Dp(2)
+	size := image.Pt(gtx.Constraints.Max.X, p.headerH+panelRows*p.rowH)
+	p.update(gtx, l)
+	p.top = min(max(p.top, 0), max(l.Len()-panelRows, 0))
+
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	st := view.DefaultStyle
+	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
+	event.Op(gtx.Ops, p)
+
+	label := func(x, y, w int, txt string, c color.NRGBA) {
+		if textSpy != nil {
+			textSpy(txt)
+		}
+		lb := material.Label(th, unit.Sp(12), txt)
+		lb.Color, lb.MaxLines = c, 1
+		cgtx := gtx
+		cgtx.Constraints = layout.Exact(image.Pt(max(w, 1), p.rowH))
+		defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
+		lb.Layout(cgtx)
+	}
+	pad := gtx.Dp(8)
+	label(pad, 0, size.X/3, tx.Title, st.Kinds[syntax.Plain])
+	counts := tx.Counts
+	if l.Dropped > 0 {
+		counts += "   " + tx.More
+	}
+	label(size.X/3, 0, size.X*2/3-pad, counts, st.GutterText)
+
+	if l.Len() == 0 {
+		label(pad, p.headerH, size.X-2*pad, tx.Empty, st.GutterText)
+		return layout.Dimensions{Size: size}
+	}
+	sevW := gtx.Dp(90)
+	for i := 0; i < panelRows && p.top+i < l.Len(); i++ {
+		idx := p.top + i
+		d := l.At(idx)
+		y := p.headerH + i*p.rowH
+		if idx == l.Selected() {
+			paint.FillShape(gtx.Ops, st.Selection, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(size.X, y+p.rowH)}.Op())
+		}
+		sev, c := tx.Info, st.Kinds[syntax.Keyword]
+		switch d.Severity {
+		case toolchain.Error:
+			sev, c = tx.Error, st.Kinds[syntax.Error]
+		case toolchain.Warning:
+			sev, c = tx.Warning, st.Kinds[syntax.Label]
+		}
+		label(pad, y, sevW-pad, sev, c)
+		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), st.Kinds[syntax.Plain])
+	}
+	return layout.Dimensions{Size: size}
+}
+
+// rowText is "file:line:col  message  [tool]".
+func rowText(d problems.Problem, message, toolOf func(problems.Problem) string) string {
+	msg := d.Message
+	if message != nil {
+		msg = message(d)
+	}
+	loc := d.File
+	if d.Line > 0 {
+		loc += ":" + strconv.Itoa(d.Line)
+		if d.Col > 0 {
+			loc += ":" + strconv.Itoa(d.Col)
+		}
+	}
+	if loc != "" {
+		loc += "  "
+	}
+	tool := d.Tool
+	if toolOf != nil {
+		tool = toolOf(d)
+	}
+	if tool != "" {
+		tool = "  [" + tool + "]"
+	}
+	return loc + msg + tool
+}

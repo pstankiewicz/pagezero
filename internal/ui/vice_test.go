@@ -1,0 +1,264 @@
+package ui
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/snapshot"
+)
+
+// seedSnapshots puts snapshots with fixed old times into the project's store,
+// as a past session would have left them (newest last).
+func seedSnapshots(t *testing.T, root string, names ...string) {
+	t.Helper()
+	st, err := snapshot.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range names {
+		tm := time.Date(2026, 1, 1+i, 12, 0, 0, 0, time.UTC)
+		st.SetClock(func() time.Time { return tm })
+		p, err := st.Begin(name, "note of "+name, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p.Path, []byte("VICE Snapshot File\x1a"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Commit(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (r *debugRig) snapshots() []snapshot.Entry {
+	r.t.Helper()
+	st := r.s.snapStore()
+	if st == nil {
+		r.t.Fatal("no snapshot store")
+	}
+	l, err := st.List()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return l
+}
+
+// snapZones returns the clickable zones of the Snapshots tab after the tab
+// strip: the save button, then four per row (name, note, restore, delete).
+func (r *debugRig) snapZones() []zone {
+	r.t.Helper()
+	r.frame()
+	r.frame()
+	// The tab strip is the top row (y 0). When the tabs do not fit, it has
+	// scroll arrows and zones only for the tabs in view, so skip it by place.
+	var zs []zone
+	for _, z := range r.s.dbg.zones {
+		if z.r.Min.Y > 0 {
+			zs = append(zs, z)
+		}
+	}
+	return zs
+}
+
+func TestSnapshotKeysSaveAndRestore(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	if !r.s.cmdEnabled(ide.CmdSnapshotSave) || !r.s.cmdEnabled(ide.CmdHotReload) || !r.s.cmdEnabled(ide.CmdSnapshotList) {
+		t.Fatal("the commands are off with a running program")
+	}
+	// Restoring with nothing saved says so.
+	r.press(key.NameF7, key.ModAlt)
+	if !strings.Contains(r.s.status, "no snapshot") {
+		t.Fatalf("status %q", r.s.status)
+	}
+	r.press(key.NameF6, key.ModAlt)
+	r.waitFor("saved", func() bool { return strings.HasPrefix(r.s.status, "Snapshot saved") })
+	if l := r.snapshots(); len(l) != 1 || r.fake.Count("SaveSnapshot") != 1 {
+		t.Fatalf("list %+v calls %q", l, r.fake.Calls())
+	}
+	r.press(key.NameF7, key.ModAlt)
+	r.waitFor("restored", func() bool { return strings.HasPrefix(r.s.status, "Snapshot restored") })
+	if r.fake.Count("LoadSnapshot") != 1 {
+		t.Fatalf("calls %q", r.fake.Calls())
+	}
+}
+
+func TestHotReloadKeyAndMenu(t *testing.T) {
+	r := newDebugRig(t)
+	if r.s.cmdEnabled(ide.CmdHotReload) || r.s.cmdEnabled(ide.CmdSnapshotSave) {
+		t.Fatal("enabled without a program")
+	}
+	r.startDebugging()
+	// The menu has the commands, in the Debug menu.
+	found := map[ide.Command]bool{}
+	for _, top := range r.s.menu.tops {
+		if top.title != r.s.tr.T("menu_debug") {
+			continue
+		}
+		for _, it := range top.items() {
+			found[it.cmd] = true
+		}
+	}
+	for _, c := range []ide.Command{ide.CmdHotReload, ide.CmdHotReloadJump, ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList} {
+		if !found[c] {
+			t.Errorf("%s is not in the Debug menu", c)
+		}
+	}
+	// A BASIC program cannot be patched: Alt+F5 restarts it and says why.
+	r.press(key.NameF5, key.ModAlt)
+	r.waitFor("restart", func() bool { return strings.Contains(r.s.status, "Hot reload is not possible") })
+	if !strings.Contains(r.s.status, "BASIC") {
+		t.Fatalf("status %q", r.s.status)
+	}
+}
+
+func TestSnapshotsTabListRenameNoteRestoreDelete(t *testing.T) {
+	r := newDebugRig(t)
+	seedSnapshots(t, r.s.ws.Project.Root, "first", "second", "third")
+	r.startDebugging()
+	r.s.disp.Do(ide.CmdSnapshotList)
+	r.frame()
+	if r.s.dbg.tab != tabSnapshots {
+		t.Fatalf("tab %d", r.s.dbg.tab)
+	}
+	if got := r.s.snapshotList(); len(got) != 3 || got[0].Name != "third" {
+		t.Fatalf("list %+v", got)
+	}
+	// Four zones per row after the save button: name, note, restore, delete.
+	zs := r.snapZones()
+	if len(zs) != 1+3*4 {
+		t.Fatalf("%d zones", len(zs))
+	}
+
+	// Rename the middle row ("second") through its prompt.
+	zs[1+4].act()
+	if !r.s.dbg.prompt.active || r.s.dbg.prompt.ed.Text() != "second" {
+		t.Fatalf("prompt %+v %q", r.s.dbg.prompt.active, r.s.dbg.prompt.ed.Text())
+	}
+	r.s.dbg.prompt.commit("renamed\nsnapshot")
+	r.s.dbg.prompt.active = false
+	r.snapZones()
+	if l := r.snapshots(); l[1].Name != "renamed snapshot" {
+		t.Fatalf("list %+v", l)
+	}
+	if got := r.s.snapshotList(); got[1].Name != "renamed snapshot" {
+		t.Fatalf("the tab shows %+v", got)
+	}
+
+	// Its note.
+	zs = r.snapZones()
+	zs[1+4+1].act()
+	if r.s.dbg.prompt.ed.Text() != "note of second" {
+		t.Fatalf("note prompt %q", r.s.dbg.prompt.ed.Text())
+	}
+	r.s.dbg.prompt.commit("the bug is near")
+	r.s.dbg.prompt.active = false
+	if l := r.snapshots(); l[1].Note != "the bug is near" {
+		t.Fatalf("list %+v", l)
+	}
+
+	// Restore the oldest row.
+	zs = r.snapZones()
+	oldest := r.snapshots()[2]
+	zs[1+8+2].act()
+	r.waitFor("restore", func() bool { return strings.HasPrefix(r.s.status, "Snapshot restored: first") })
+	if r.fake.Count("LoadSnapshot "+oldest.ID) != 1 {
+		t.Fatalf("calls %q", r.fake.Calls())
+	}
+
+	// Delete the first row.
+	zs = r.snapZones()
+	gone := r.snapshots()[0].ID
+	zs[1+0+3].act()
+	r.snapZones()
+	l := r.snapshots()
+	if len(l) != 2 || l[0].ID == gone || len(r.s.snapshotList()) != 2 {
+		t.Fatalf("list %+v", l)
+	}
+
+	// The save button saves one more.
+	zs = r.snapZones()
+	zs[0].act()
+	r.waitFor("saved", func() bool { return strings.HasPrefix(r.s.status, "Snapshot saved") })
+	r.snapZones()
+	if len(r.snapshots()) != 3 || len(r.s.snapshotList()) != 3 {
+		t.Fatalf("list %+v", r.snapshots())
+	}
+}
+
+// ---- the live preview ----
+
+func (r *debugRig) reads() int { return r.fake.Count("ReadMemory") }
+
+// runFrames draws frames for d.
+func (r *debugRig) runFrames(d time.Duration) {
+	end := time.Now().Add(d)
+	for time.Now().Before(end) {
+		r.frame()
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestLivePreviewReadsOnlyWhileRunningVisibleAndSelected(t *testing.T) {
+	r := newDebugRig(t)
+	r.startDebugging()
+	d := r.s.dbg
+	d.tab = tabMemory
+	d.hidden = false
+
+	// Off in the settings (the default): nothing is read while it runs.
+	r.runFrames(300 * time.Millisecond)
+	if n := r.reads(); n != 0 {
+		t.Fatalf("%d reads with the preview off", n)
+	}
+
+	d.liveHz = 20
+	// Another tab than Memory and Screen: nothing.
+	d.tab = tabStack
+	r.runFrames(300 * time.Millisecond)
+	if n := r.reads(); n != 0 {
+		t.Fatalf("%d reads on the stack tab", n)
+	}
+	// The dock hidden: nothing.
+	d.tab, d.hidden = tabMemory, true
+	r.runFrames(300 * time.Millisecond)
+	if n := r.reads(); n != 0 {
+		t.Fatalf("%d reads with the dock hidden", n)
+	}
+
+	// Running, shown and selected: it reads, and the tab shows the snapshot.
+	d.hidden = false
+	r.waitFor("a live read", func() bool { return r.reads() > 0 && d.have && d.liveSnap })
+	if !d.snap.Live || len(d.snap.Mem.Data) == 0 {
+		t.Fatalf("snapshot %+v", d.snap)
+	}
+	// It keeps reading, but no faster than the rate: 20 a second is 50 ms.
+	n0 := r.reads()
+	r.runFrames(400 * time.Millisecond)
+	if got := r.reads() - n0; got < 2 || got > 10 {
+		t.Fatalf("%d reads in 400 ms at 20 a second", got)
+	}
+
+	// The Screen tab reads too.
+	d.tab = tabScreen
+	n0 = r.fake.Count("ReadMemory io d000")
+	r.waitFor("a screen read", func() bool { return r.fake.Count("ReadMemory io d000") > n0 })
+
+	// Stopped: the live reads end (the normal refresh takes over).
+	d.tab = tabMemory
+	r.stopAt(2)
+	if d.liveSnap {
+		t.Fatal("a live snapshot is still shown for a stopped program")
+	}
+	n0 = r.reads()
+	r.runFrames(300 * time.Millisecond)
+	if got := r.reads() - n0; got > 1 {
+		t.Fatalf("%d reads while stopped", got)
+	}
+}

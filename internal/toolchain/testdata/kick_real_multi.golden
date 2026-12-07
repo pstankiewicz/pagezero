@@ -1,0 +1,5 @@
+lib.asm:2:8: error: Syntax error [kickass]
+main.asm:4:7: error: Unknown symbol 'nowhere' [kickass]
+main.asm:5:7: error: Unknown symbol 'bar' [kickass]
+main.asm:5:3: error: Pseudo command 'foo' not defined [kickass]
+main.asm:7:7: error: Unknown symbol 'far' [kickass]

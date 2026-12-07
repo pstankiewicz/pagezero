@@ -1,0 +1,541 @@
+package ui
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	pzbuild "pagezero/internal/build"
+	"pagezero/internal/editor/document"
+	"pagezero/internal/ide"
+	"pagezero/internal/problems"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
+	"pagezero/internal/toolchain"
+	"pagezero/internal/ultimate"
+)
+
+func (s *state) registerCommands() {
+	s.registerDebugCommands()
+	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
+	s.disp.On(ide.CmdRebuild, func() { s.startJob(jobRebuild) })
+	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
+	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
+	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
+	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
+	s.disp.On(ide.CmdStop, s.stop)
+	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
+	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
+	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
+	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
+	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
+	s.disp.On(ide.CmdNextProblem, func() { s.stepProblem(true) })
+	s.disp.On(ide.CmdPrevProblem, func() { s.stepProblem(false) })
+}
+
+// discover looks for the project of an argument (a file or a folder) in a
+// goroutine: it reads the file system, and startup must not wait for it.
+// Without an argument there is nothing to look for.
+func (s *state) discover(arg string) {
+	s.arg = arg
+	if arg == "" {
+		s.wsLoaded = true
+		return
+	}
+	ch := make(chan ide.Workspace, 1)
+	s.wsCh = ch
+	go func() {
+		defer func() { _ = recover() }() // a bug here must not take the IDE down
+		ch <- ide.Discover(arg)
+		s.wake()
+	}()
+}
+
+// poll takes in what the background goroutines have produced since the last
+// frame: the project and the controller's status.
+func (s *state) poll() {
+	s.pollPack()
+	if s.wsCh != nil {
+		select {
+		case ws := <-s.wsCh:
+			s.wsCh = nil
+			s.applyWorkspace(ws)
+			s.touch()
+		default:
+		}
+	}
+	s.pollDebug()
+	if err := s.ctl.MemoryError(); err != nil {
+		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
+	}
+	st := s.ctl.Status()
+	s.guidePoll(st)
+	s.tutPoll(st)
+	if st.Seq == s.seq {
+		return
+	}
+	s.seq = st.Seq
+	if st.Kind != s.lastKind {
+		s.lastKind = st.Kind
+		switch st.Kind {
+		case ide.KindBuilt, ide.KindBuildFailed:
+			// The build wrote its output: show it in the explorer.
+			s.expRefresh()
+		}
+	}
+	if st.DiagSeq != s.diagSeq {
+		s.diagSeq = st.DiagSeq
+		s.probs.Set(st.Diagnostics)
+		s.panel.reset()
+		if st.Errors > 0 && !s.panel.visible {
+			s.panel.visible = true
+		}
+	}
+	s.status = s.describe(st)
+	s.runtimePoll(st)
+	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
+		s.askTrustToBuild()
+	}
+}
+
+// applyWorkspace is called on the UI goroutine when discovery is done.
+func (s *state) applyWorkspace(ws ide.Workspace) {
+	s.ws, s.wsLoaded = ws, true
+	root := s.workspaceRoot(ws, s.arg)
+	rs := s.sess.Workspace(root)
+	var open []string
+	if rs != nil {
+		open = rs.Expanded
+	}
+	s.setExplorerRoot(root, open)
+	if root != "" {
+		s.sess.Last = root
+		s.recordRecent(root, true)
+	}
+	if rs != nil {
+		s.ctl.Breakpoints.Restore(rs.Breakpoints)
+		s.ctl.Watches.Restore(rs.Watches)
+		s.ctl.DataMarks.Restore(rs.DataMarks)
+		s.view = rs.DebugView
+	}
+	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
+	if ws.Err != nil {
+		s.status = s.tr.TF("error_project", map[string]any{"Dir": ws.Root})
+		s.probs.Set(projectProblems(ws.Err))
+		s.panel.reset()
+		s.panel.visible = true
+		return
+	}
+	if ws.File == "" {
+		return
+	}
+	switch {
+	case restored && s.argExplicit:
+		// The user named a file or project: show it among the restored tabs.
+		if od, err := s.openFile(ws.File); err == nil {
+			s.show(od)
+		}
+	case restored:
+		// The remembered tabs stay as they were.
+	case s.isPristine() && s.cur.doc.Path == "":
+		// A project folder: show its first source, unless the user has
+		// begun working in the meantime.
+		if od, err := s.openFile(ws.File); err != nil {
+			s.status = s.tr.TF("error_open", map[string]any{"Name": ws.File, "Err": err})
+		} else {
+			s.replacePristine(od)
+			s.show(od)
+			s.status = ""
+		}
+	}
+}
+
+// projectProblems turns a project loading error into problems of
+// pagezero.toml.
+func projectProblems(err error) []problems.Problem {
+	var ve *project.ValidationError
+	if errors.As(err, &ve) {
+		ps := make([]problems.Problem, len(ve.Issues))
+		for i, is := range ve.Issues {
+			ps[i] = problems.Problem{File: project.FileName, Severity: toolchain.Error, Message: is.String(), Tool: "pagezero", Key: is.Key, Arg: is.Arg}
+		}
+		return ps
+	}
+	return []problems.Problem{{File: project.FileName, Severity: toolchain.Error, Message: err.Error(), Tool: "pagezero"}}
+}
+
+// What startJob does with the project.
+type jobKind int
+
+const (
+	jobBuild jobKind = iota
+	jobRun
+	jobDebug
+	jobUltimate
+	jobRebuild    // build the target again even when nothing changed
+	jobRebuildAll // build every target of the project again
+)
+
+// startJob saves the open files and starts a build, a build and run, or a
+// build and debug.
+func (s *state) startJob(kind jobKind) {
+	switch {
+	case !s.wsLoaded:
+		s.status = s.tr.T("status_loading_project")
+		return
+	case s.ws.Project == nil:
+		s.status = s.tr.T("status_no_target")
+		return
+	}
+	if !s.saveAll() {
+		return
+	}
+	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
+		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
+	s.lastJob = kind
+	if err := s.ctl.Start(job); err != nil {
+		if errors.Is(err, ide.ErrBusy) {
+			s.status = s.tr.T("status_build_busy")
+		} else {
+			s.status = s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrText(err)})
+		}
+		return
+	}
+	s.poll() // show "building" at once
+}
+
+// saveAll writes every changed document that has a file: a build reads the
+// files from disk, and an include may be open in the background.
+func (s *state) saveAll() bool {
+	for _, d := range s.disk.models {
+		if !s.saveDiskModel(d) {
+			return false
+		}
+	}
+	for _, d := range s.docs {
+		if d.doc.Path == "" || !d.doc.Buf.Modified() {
+			continue
+		}
+		if err := d.doc.Save(); err != nil {
+			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err})
+			return false
+		}
+		s.symSaved(d)
+	}
+	return true
+}
+
+// testUltimate checks the connection to the Ultimate of the settings.
+func (s *state) testUltimate() {
+	if err := s.ctl.TestUltimate(); err != nil {
+		s.status = s.tr.T("status_build_busy")
+		return
+	}
+	s.poll()
+}
+
+func (s *state) stop() {
+	if !s.ctl.Stop() {
+		s.status = s.tr.T("status_nothing_running")
+	}
+}
+
+// describe turns the controller's status into the status bar message.
+func (s *state) describe(st ide.Status) string {
+	switch st.Kind {
+	case ide.KindBuilding:
+		return s.tr.TF("status_building", map[string]any{"Name": st.Target})
+	case ide.KindBuilt:
+		r := st.Result
+		data := map[string]any{
+			"Name": st.Target, "Size": r.Size, "Addr": fmt.Sprintf("%04X", r.LoadAddress), "Warnings": st.Warnings,
+		}
+		if r.Language == project.LangDisk {
+			data["Files"], data["Free"] = r.Files, r.BlocksFree
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_disk_warnings", data)
+			}
+			return s.tr.TF("status_build_disk", data)
+		}
+		if r.Language == project.LangCart {
+			data["Banks"] = r.Banks
+			if st.Warnings > 0 {
+				return s.tr.TF("status_build_crt_warnings", data)
+			}
+			return s.tr.TF("status_build_crt", data)
+		}
+		if r.PackedFrom > 0 {
+			data["From"], data["To"] = r.PackedFrom, r.PackedTo
+			data["Percent"] = packPercent(r.PackedFrom, r.PackedTo)
+			switch {
+			case r.Skipped:
+				return s.tr.TF("status_build_uptodate_packed", data)
+			case st.Warnings > 0:
+				return s.tr.TF("status_build_packed_warnings", data)
+			}
+			return s.tr.TF("status_build_packed", data)
+		}
+		switch {
+		case r.Skipped:
+			return s.tr.TF("status_build_uptodate", data)
+		case st.Warnings > 0:
+			return s.tr.TF("status_build_ok_warnings", data)
+		}
+		return s.tr.TF("status_build_ok", data)
+	case ide.KindBuildFailed:
+		return s.tr.TF("status_build_failed", map[string]any{"Errors": st.Errors})
+	case ide.KindCancelled:
+		return s.tr.T("status_build_cancelled")
+	case ide.KindError:
+		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
+	case ide.KindLaunching:
+		return s.tr.T("status_launching")
+	case ide.KindRunning:
+		if st.Debug.Active {
+			return s.describeDebug(st.Debug)
+		}
+		return s.tr.T("status_running")
+	case ide.KindStopped:
+		return s.tr.T("status_stopped")
+	case ide.KindExited:
+		return s.tr.T("status_vice_exited")
+	case ide.KindCrashed:
+		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
+	case ide.KindSending:
+		return s.tr.T("status_ultimate_sending")
+	case ide.KindSent:
+		switch st.Sent {
+		case ultimate.KindCRT:
+			return s.tr.T("status_ultimate_sent_crt")
+		case ultimate.KindDisk:
+			return s.tr.T("status_ultimate_sent_disk")
+		}
+		return s.tr.T("status_ultimate_sent")
+	case ide.KindUltimateFailed:
+		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)})
+	case ide.KindTesting:
+		return s.tr.T("status_ultimate_testing")
+	case ide.KindTestOK:
+		return s.tr.TF("status_ultimate_ok", map[string]any{"Version": st.Version})
+	case ide.KindNoUltimate:
+		path := st.SettingsPath
+		if path == "" {
+			path = "settings.toml"
+		}
+		return s.tr.TF("status_no_ultimate", map[string]any{"Key": st.SettingsKey, "Path": path})
+	case ide.KindNoVice:
+		path := st.SettingsPath
+		if path == "" {
+			path = "settings.toml"
+		}
+		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
+	case ide.KindReloaded, ide.KindReloadRestarted, ide.KindReloadFailed,
+		ide.KindSnapshotSaved, ide.KindSnapshotRestored, ide.KindSnapshotFailed:
+		if st.Debug.Active && st.Debug.Stopped() {
+			return s.describeDebug(st.Debug)
+		}
+		return s.describeVice(st)
+	case ide.KindBadSIDChips:
+		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
+	case ide.KindNotC64:
+		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName})
+	case ide.KindNoDialect:
+		path := st.SettingsPath
+		if path == "" {
+			path = "settings.toml"
+		}
+		data := map[string]any{"Name": st.DialectName, "Key": st.SettingsKey, "Path": path, "Why": s.dialectWhy(st.DialectWhy)}
+		if st.DialectWhy != "" {
+			return s.tr.TF("status_no_dialect_bad", data)
+		}
+		return s.tr.TF("status_no_dialect", data)
+	}
+	return ""
+}
+
+// packPercent is the size after packing as a share of the size before, rounded
+// to a whole percent ("62" for 1000 packed to 620 bytes).
+func packPercent(from, to int) int {
+	if from <= 0 {
+		return 0
+	}
+	return (to*100 + from/2) / from
+}
+
+// ultimateErr is the reason an Ultimate call failed, in the UI's language
+// where the error is one of the known ones.
+func (s *state) ultimateErr(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, ultimate.ErrUnauth):
+		return s.tr.T("ultimate_err_password")
+	case errors.Is(err, ultimate.ErrTimeout):
+		return s.tr.T("ultimate_err_timeout")
+	case errors.Is(err, ultimate.ErrTooLarge):
+		return s.tr.T("ultimate_err_too_large")
+	case errors.Is(err, ultimate.ErrBadFile):
+		return s.tr.T("ultimate_err_bad_file")
+	case errors.Is(err, ultimate.ErrRedirected):
+		return s.tr.T("ultimate_err_redirect")
+	case errors.Is(err, ultimate.ErrBigAnswer):
+		return s.tr.T("ultimate_err_big_answer")
+	case errors.Is(err, ultimate.ErrNoPrompt):
+		return s.tr.T("ultimate_err_no_prompt")
+	case errors.Is(err, ultimate.ErrNoAddress):
+		return s.tr.T("ultimate_err_no_address")
+	}
+	return firstLine(err)
+}
+
+// firstLine is the first line of an error, bounded: errors from tools can be
+// long and have several lines, and the status bar has one.
+// compilerErrLine is the first line of err, in the UI's language when err says
+// that a C compiler or one of its parts is missing.
+func (s *state) compilerErrLine(err error) string {
+	if txt, ok := s.compilerProblemText(err); ok {
+		return txt
+	}
+	return firstLine(err)
+}
+
+func firstLine(err error) string {
+	if err == nil {
+		return ""
+	}
+	l := err.Error()
+	if i := strings.IndexByte(l, '\n'); i >= 0 {
+		l = l[:i]
+	}
+	if r := []rune(l); len(r) > 200 {
+		l = string(r[:200]) + "…"
+	}
+	return l
+}
+
+func (s *state) toggleProblems() {
+	s.panel.visible = !s.panel.visible
+	if s.panel.visible {
+		s.panel.focusReq = true
+	} else {
+		s.focus = true
+	}
+}
+
+// stepProblem goes to the next or previous problem, wrapping round.
+func (s *state) stepProblem(next bool) {
+	var p problems.Problem
+	var ok bool
+	if next {
+		p, ok = s.probs.Next()
+	} else {
+		p, ok = s.probs.Prev()
+	}
+	if !ok {
+		return
+	}
+	s.panel.reveal(s.probs.Selected())
+	s.jump(p)
+}
+
+// afterPanel handles what the panel reported while it was laid out.
+func (s *state) afterPanel(gtx layout.Context) {
+	if s.panel.closeReq {
+		s.panel.closeReq = false
+		s.panel.visible = false
+		s.focus = true
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.panel.fixReq {
+		s.panel.fixReq = false
+		s.portFixSelected()
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if i := s.panel.activated; i >= 0 {
+		s.panel.activated = -1
+		s.probs.Select(i)
+		if p, ok := s.probs.Current(); ok && s.jump(p) {
+			s.explainProblem(p)
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+// jump shows the place of a problem in the editor, opening its file.
+func (s *state) jump(p problems.Problem) bool {
+	if p.File == "" || s.ws.Project == nil {
+		return false
+	}
+	abs, err := s.ws.Project.Resolve(p.File)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+		return false
+	}
+	od, err := s.openFile(abs)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+		return false
+	}
+	s.show(od)
+	if p.Line <= 0 {
+		return true
+	}
+	ed := s.ed // the focused group's view of od
+	buf := od.doc.Buf
+	line := min(p.Line, buf.Lines()) - 1
+	off := buf.LineStart(line)
+	end := buf.LineEnd(line)
+	if p.Col > 1 {
+		off = min(off+p.Col-1, end)
+		for off > buf.LineStart(line) && off < end && buf.ByteAt(off)&0xc0 == 0x80 {
+			off-- // not inside a UTF-8 sequence
+		}
+	}
+	ed.SetCaret(off)
+	return true
+}
+
+// openFile returns the open document for a file, opening it when needed.
+func (s *state) openFile(path string) (*openDoc, error) {
+	path = filepath.Clean(path)
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range s.docs {
+		if d.doc.Path == "" {
+			continue
+		}
+		if ds, err := os.Stat(d.doc.Path); err == nil && os.SameFile(st, ds) {
+			return d, nil
+		}
+	}
+	doc, err := document.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.add(doc), nil
+}
+
+// dialectWhy says in words why a BASIC extension image is unusable.
+func (s *state) dialectWhy(code string) string {
+	switch code {
+	case settings.DialectWhyRelative:
+		return s.tr.T("status_dialect_why_relative")
+	case settings.DialectWhyUnreadable:
+		return s.tr.T("status_dialect_why_unreadable")
+	case settings.DialectWhyNotFile:
+		return s.tr.T("status_dialect_why_not_file")
+	case settings.DialectWhyTooBig:
+		return s.tr.T("status_dialect_why_too_big")
+	case settings.DialectWhyEmpty:
+		return s.tr.T("status_dialect_why_empty")
+	}
+	return code
+}

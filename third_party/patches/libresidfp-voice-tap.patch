@@ -1,0 +1,205 @@
+diff --git a/src/Filter.h b/src/Filter.h
+index b5342bf..d522b3b 100644
+--- a/src/Filter.h
++++ b/src/Filter.h
+@@ -23,6 +23,7 @@
+ #ifndef FILTER_H
+ #define FILTER_H
+ 
++#include "VoiceTap.h" // PAGEZERO PATCH
+ #include "FilterModelConfig.h"
+ #include "Integrator.h"
+ #include "Voice.h"
+@@ -138,7 +139,18 @@ protected:
+ 
+     virtual int32_t getNormalizedMixerVoice(float v, uint8_t env) const = 0;
+ 
++    // PAGEZERO PATCH: voice tap (see VoiceTap.h)
++    VoiceTap* tap = nullptr;
++    int32_t tapZero = 0;
++
+ public:
++    // PAGEZERO PATCH: set or clear (nullptr) the voice tap
++    void setTap(VoiceTap* t)
++    {
++        tap = t;
++        tapZero = t ? getNormalizedMixerVoice(0.f, 0) : 0;
++    }
++
+     Filter(const FilterModelConfig& fmc,
+            const Integrator& hpIntegrator,
+            const Integrator& bpIntegrator);
+@@ -225,6 +237,15 @@ uint16_t Filter::clock(Voice& voice1, Voice& voice2, Voice& voice3)
+     const uint8_t env2 = voice2.envelope()->output();
+     const uint8_t env3 = voice3.envelope()->output();
+ 
++    // PAGEZERO PATCH: tap the voices (the mixer input, minus its value for silence)
++    if (unlikely(tap != nullptr))
++    {
++        tap->sum[0] += getNormalizedMixerVoice(wav1, env1) - tapZero;
++        tap->sum[1] += getNormalizedMixerVoice(wav2, env2) - tapZero;
++        tap->sum[2] += getNormalizedMixerVoice(wav3, env3) - tapZero;
++        tap->count++;
++    }
++
+     // Voltage summer for filter input
+     int32_t Vsum = 0;
+     Vsum += filt1 ? getNormalizedVoice(wav1, env1) : 0;
+diff --git a/src/SID.cpp b/src/SID.cpp
+index e10dace..c0714d0 100644
+--- a/src/SID.cpp
++++ b/src/SID.cpp
+@@ -633,6 +633,14 @@ void SID::setOffset6581(double offset)
+     setChipModel(model);
+ }
+ 
++void SID::setVoiceTap(VoiceTap* t) // PAGEZERO PATCH
++{
++    tap = t;
++    tapOn = t != nullptr;
++    filter6581->setTap(t);
++    filter8580->setTap(t);
++}
++
+ void SID::setDCBRes(double res)
+ {
+     externalFilter.setExtResistance(clamp<double, 0, 1>(res));
+diff --git a/src/SID.h b/src/SID.h
+index f85b780..48cd03b 100644
+--- a/src/SID.h
++++ b/src/SID.h
+@@ -140,6 +140,10 @@ private:
+     /// Parameters for save state
+     Params* p;
+ 
++    /// PAGEZERO PATCH: the voice tap (see VoiceTap.h), if set
++    VoiceTap* tap = nullptr;
++    bool tapOn = false;
++
+ private:
+     /**
+      * Age the bus value and zero it if it's TTL has expired.
+@@ -386,6 +390,9 @@ public:
+      */
+     void setDCBRes(double res);
+ 
++    /// PAGEZERO PATCH: set or clear (nullptr) the voice tap.
++    void setVoiceTap(VoiceTap* t);
++
+     /**
+      * Set caps for 6581 model.
+      */
+@@ -451,6 +458,7 @@ int SID::clock(unsigned int cycles, int16_t* buf)
+                 if (unlikely(resampler->input(output)))
+                 {
+                     buf[s++] = getOutput();
++                    if (unlikely(tapOn)) tap->emit(); // PAGEZERO PATCH
+                 }
+             }
+ 
+@@ -492,6 +500,7 @@ int SID::clock(int16_t* buf, int bufSize)
+                 if (unlikely(resampler->input(output)))
+                 {
+                     buf[s++] = getOutput();
++                    if (unlikely(tapOn)) tap->emit(); // PAGEZERO PATCH
+                     if (unlikely(s == bufSize))
+                     {
+                         break;
+diff --git a/src/VoiceTap.h b/src/VoiceTap.h
+new file mode 100644
+index 0000000..8eac8db
+--- /dev/null
++++ b/src/VoiceTap.h
+@@ -0,0 +1,52 @@
++/*
++ * PAGEZERO PATCH: this file is not part of libresidfp 1.3.0.
++ *
++ * VoiceTap lets a caller read the output of each of the three voices, before
++ * the filter and the volume, at the rate of the audio samples. The filter adds
++ * the voice values it computes anyway to the sums here (nothing is computed
++ * for the tap when it is not set), and the SID emits their mean to the output
++ * buffer whenever it makes an audio sample. Licence: GPL-2.0-or-later, like
++ * the rest of the library.
++ */
++
++#ifndef VOICETAP_H
++#define VOICETAP_H
++
++#include <cstdint>
++
++namespace reSIDfp
++{
++
++struct VoiceTap
++{
++    /// Sums of the voice values since the last audio sample, and their count.
++    int64_t sum[3] = {0, 0, 0};
++    int32_t count = 0;
++
++    /// Output: three values (voice 1, 2, 3) per audio sample, room for cap samples.
++    int16_t* out = nullptr;
++    int cap = 0;
++    int len = 0;
++
++    /// Called by the SID when it makes an audio sample.
++    void emit()
++    {
++        if (len < cap && out != nullptr)
++        {
++            for (int i = 0; i < 3; i++)
++            {
++                int64_t v = count > 0 ? sum[i] / count : 0;
++                if (v > 32767) v = 32767;
++                if (v < -32768) v = -32768;
++                out[3 * len + i] = static_cast<int16_t>(v);
++            }
++            len++;
++        }
++        sum[0] = sum[1] = sum[2] = 0;
++        count = 0;
++    }
++};
++
++} // namespace reSIDfp
++
++#endif
+diff --git a/src/residfp/residfp.cpp b/src/residfp/residfp.cpp
+index 81e0036..c26900a 100644
+--- a/src/residfp/residfp.cpp
++++ b/src/residfp/residfp.cpp
+@@ -185,6 +185,11 @@ void residfp::setDacLeakage(double level)
+     sid.setDacLeakage(level);
+ }
+ 
++void residfp::setVoiceTap(VoiceTap* tap) // PAGEZERO PATCH
++{
++    sid.setVoiceTap(tap);
++}
++
+ void residfp::setDCBRes(double res)
+ {
+     sid.setDCBRes(res);
+diff --git a/src/residfp/residfp.h b/src/residfp/residfp.h
+index ee9b00c..5af4ade 100644
+--- a/src/residfp/residfp.h
++++ b/src/residfp/residfp.h
+@@ -36,6 +36,7 @@ namespace reSIDfp
+ {
+ 
+ class SID;
++struct VoiceTap; // PAGEZERO PATCH
+ 
+ /**
+  * Cycle exact SID emulation
+@@ -313,6 +314,11 @@ public:
+      */
+     void setDCBRes(double res);
+ 
++    /**
++     * PAGEZERO PATCH: set or clear (nullptr) the voice tap, see VoiceTap.h.
++     */
++    void setVoiceTap(VoiceTap* tap);
++
+     /**
+      * Set caps for 6581 model.
+      * Affects the filter cutoff frequency.

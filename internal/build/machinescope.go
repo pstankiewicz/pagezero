@@ -1,0 +1,332 @@
+package build
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+
+	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/project"
+	"pagezero/internal/toolchain"
+)
+
+// The machine code assistant looks at every file of an assembler target
+// together: the names the other files define and a CPU directive in one of
+// them count for all. A MachineScope reads the files (the sources of the
+// target and what they include) and keeps what it learned of each, so that
+// checking again after one keystroke reads only what changed.
+
+const (
+	// maxScopeFiles bounds the files of one target the scope reads.
+	maxScopeFiles = 64
+	// maxScopeBytes bounds the size of a file it reads.
+	maxScopeBytes = mcassist.MaxBytes
+)
+
+// Files gives the scope the text of files. Stamp is a string that changes
+// when the text does (a modification time and size, or the version of an open
+// buffer); ok is false for a file that cannot be read. The scope reads a file
+// only when its stamp changed.
+type Files interface {
+	Stamp(abs string) (stamp string, ok bool)
+	Read(abs string) (data []byte, ok bool)
+}
+
+// DiskFiles reads from disk.
+type DiskFiles struct{}
+
+// Stamp implements Files.
+func (DiskFiles) Stamp(abs string) (string, bool) {
+	st, err := os.Stat(abs)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > maxScopeBytes {
+		return "", false
+	}
+	return strconv.FormatInt(st.ModTime().UnixNano(), 36) + ":" + strconv.FormatInt(st.Size(), 36), true
+}
+
+// Read implements Files.
+func (DiskFiles) Read(abs string) ([]byte, bool) {
+	if _, ok := (DiskFiles{}).Stamp(abs); !ok {
+		return nil, false
+	}
+	data, err := os.ReadFile(abs)
+	return data, err == nil
+}
+
+// MachineScope remembers the scans of the files of assembler targets.
+type MachineScope struct {
+	mu    sync.Mutex
+	files map[string]scopeEntry
+}
+
+type scopeEntry struct {
+	stamp   string
+	dialect mcassist.Dialect
+	scan    mcassist.Scan
+}
+
+// scan reads a file and scans it, from the cache when it did not change.
+func (m *MachineScope) scan(abs string, d mcassist.Dialect, fs Files) (mcassist.Scan, bool) {
+	stamp, ok := fs.Stamp(abs)
+	if !ok {
+		return mcassist.Scan{}, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.files[abs]; ok && e.stamp == stamp && e.dialect == d {
+		return e.scan, true
+	}
+	data, ok := fs.Read(abs)
+	if !ok {
+		return mcassist.Scan{}, false
+	}
+	sc := mcassist.ScanAsm(data, d)
+	if m.files == nil {
+		m.files = map[string]scopeEntry{}
+	}
+	if len(m.files) > 4*maxScopeFiles {
+		clear(m.files)
+	}
+	m.files[abs] = scopeEntry{stamp, d, sc}
+	return sc, true
+}
+
+// asmTarget reports a target that is assembled.
+func asmTarget(t *project.Target) bool {
+	switch t.Language {
+	case project.LangASM:
+		return true
+	case project.LangAuto:
+		if len(t.Sources) > 0 {
+			return languageOf(t.Sources[0]) == project.LangASM
+		}
+	}
+	return false
+}
+
+// TargetDialect is the assembler a target uses as the assistant knows it: the
+// one the target names, else the one the directives of src show.
+func TargetDialect(t *project.Target, src []byte) mcassist.Dialect {
+	if d := mcassist.DialectOf(t.Assembler); d != mcassist.Generic {
+		return d
+	}
+	return mcassist.Detect(src)
+}
+
+// includeBases are the folders an include of the file abs is looked up in,
+// as the assemblers do it when the build runs them in the folder of the
+// entry source (no include or library folder is passed for assemblers; a
+// target's include_dirs are for C): ACME and DASM search the working folder
+// only, KickAssembler, 64tass and ca65 search the folder of the including
+// file as well. For an assembler the reader cannot tell (zpasm, auto) both
+// count.
+func includeBases(d mcassist.Dialect, entryDir, abs string) []string {
+	switch d {
+	case mcassist.ACME, mcassist.DASM:
+		return []string{entryDir}
+	}
+	if dir := filepath.Dir(abs); dir != entryDir {
+		return []string{dir, entryDir}
+	}
+	return []string{entryDir}
+}
+
+// scopeFiles are the sources of a target and what they include, entry
+// sources first; whole is false when an include could not be found.
+func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs Files) (files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole bool) {
+	scans = map[string]mcassist.Scan{}
+	whole = true
+	fold := project.FoldCase()
+	key := func(s string) string {
+		if fold {
+			return strings.ToLower(s)
+		}
+		return s
+	}
+	seen := map[string]bool{}
+	var queue []string
+	for _, s := range t.Sources {
+		abs, err := p.Resolve(s)
+		if err != nil {
+			continue
+		}
+		if !seen[key(abs)] {
+			seen[key(abs)] = true
+			queue = append(queue, abs)
+		}
+	}
+	if len(queue) == 0 {
+		return nil, nil, mcassist.Generic, false
+	}
+	entryDir := filepath.Dir(queue[0])
+	d = mcassist.DialectOf(t.Assembler)
+	if d == mcassist.Generic {
+		if data, ok := fs.Read(queue[0]); ok {
+			d = mcassist.Detect(data)
+		}
+	}
+	for len(queue) > 0 && len(files) < maxScopeFiles {
+		abs := queue[0]
+		queue = queue[1:]
+		sc, ok := m.scan(abs, d, fs)
+		if !ok {
+			whole = false
+			continue
+		}
+		files = append(files, abs)
+		scans[abs] = sc
+		for _, inc := range sc.Includes {
+			found := ""
+			for _, base := range includeBases(d, entryDir, abs) {
+				cand := filepath.Join(base, filepath.FromSlash(strings.ReplaceAll(inc, `\`, "/")))
+				if _, ok := p.Rel(cand); !ok {
+					continue // never outside the project
+				}
+				if _, ok := fs.Stamp(cand); ok {
+					found = cand
+					break
+				}
+			}
+			if found == "" {
+				whole = false
+				continue
+			}
+			if !seen[key(found)] {
+				seen[key(found)] = true
+				queue = append(queue, found)
+			}
+		}
+	}
+	if len(queue) > 0 {
+		whole = false
+	}
+	return files, scans, d, whole
+}
+
+// AsmOptions are the options for checking the assembler source abs of the
+// project: the assembler, and, when abs belongs to a target, the names and
+// the CPU directives of all its files. ok is false when abs belongs to no
+// target.
+func (m *MachineScope) AsmOptions(p *project.Project, abs string, src []byte, fs Files) (mcassist.AsmOptions, bool) {
+	for i := range p.Targets {
+		t := &p.Targets[i]
+		if !asmTarget(t) {
+			continue
+		}
+		files, scans, d, whole := m.scopeFiles(p, t, fs)
+		if opt, ok := optionsFor(abs, src, files, scans, d, whole, cartInput(p, t)); ok {
+			return opt, true
+		}
+	}
+	return mcassist.AsmOptions{}, false
+}
+
+// cartInput reports a target that a cartridge target takes as the contents of
+// a chip: its code lives in the ROM areas on purpose.
+func cartInput(p *project.Project, t *project.Target) bool {
+	for i := range p.Targets {
+		for _, c := range p.Targets[i].Chips {
+			if c.Target == t.Name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// optionsFor are the options of abs, one of files (false when it is not).
+func optionsFor(abs string, src []byte, files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole, rom bool) (mcassist.AsmOptions, bool) {
+	same := func(a, b string) bool {
+		if project.FoldCase() {
+			return strings.EqualFold(a, b)
+		}
+		return a == b
+	}
+	in := false
+	for _, f := range files {
+		if same(f, abs) {
+			in = true
+		}
+	}
+	if !in {
+		return mcassist.AsmOptions{}, false
+	}
+	opt := mcassist.AsmOptions{Dialect: d, Complete: true, ROM: rom}
+	if opt.Dialect == mcassist.Generic {
+		opt.Dialect = mcassist.Detect(src)
+	}
+	if whole {
+		opt.External = map[string]bool{}
+	} else {
+		// a file the scan could not read may switch undocumented opcodes on
+		// and defines names unknown to it: only the file's own text counts
+		opt.IllegalOK = true
+	}
+	for _, f := range files {
+		if same(f, abs) {
+			continue
+		}
+		sc := scans[f]
+		if sc.Illegal {
+			opt.IllegalOK = true
+		}
+		if whole {
+			for _, n := range sc.Names {
+				opt.External[n] = true
+			}
+		}
+	}
+	return opt, true
+}
+
+// machineDiagnostics are the findings of the machine code assistant for the
+// files of an assembler or C target, as the diagnostics of a build.
+func machineDiagnostics(p *project.Project, t *project.Target, lang project.Language, sources []string) []toolchain.Diagnostic {
+	var out []toolchain.Diagnostic
+	add := func(abs string, fs []mcassist.Finding) {
+		rel, ok := p.Rel(abs)
+		if !ok {
+			return
+		}
+		for _, f := range fs {
+			col := f.Col + 1
+			if f.End <= f.Col {
+				col = 0 // the whole line
+			}
+			sev := toolchain.Info
+			switch f.Severity {
+			case mcassist.Error, mcassist.Warning:
+				sev = toolchain.Warning // the C64 takes these programs: never stop a build
+			}
+			out = append(out, toolchain.Diagnostic{File: rel, Line: f.Line + 1, Col: col, Severity: sev,
+				Message: f.Message, Tool: "assist", Key: f.Key, Arg: toolchain.PackArgs(f.Args)})
+		}
+	}
+	if lang == project.LangC {
+		for _, abs := range sources {
+			switch strings.ToLower(filepath.Ext(abs)) {
+			case ".c", ".h":
+			default:
+				continue
+			}
+			if data, ok := (DiskFiles{}).Read(abs); ok {
+				add(abs, mcassist.C(data))
+			}
+		}
+		return out
+	}
+	var m MachineScope
+	files, scans, d, whole := m.scopeFiles(p, t, DiskFiles{})
+	for _, abs := range files {
+		data, ok := (DiskFiles{}).Read(abs)
+		if !ok {
+			continue
+		}
+		if opt, ok := optionsFor(abs, data, files, scans, d, whole, cartInput(p, t)); ok {
+			add(abs, mcassist.Asm(data, opt))
+		}
+	}
+	return out
+}

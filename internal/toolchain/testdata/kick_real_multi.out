@@ -1,0 +1,22 @@
+//------------------------------------------------------
+//------------------------------------------------------
+//         Kick Assembler v5.25 by Mads Nielsen         
+//------------------------------------------------------
+//------------------------------------------------------
+Output dir: {ROOT}/out
+parsing
+Got 5 errors and 0 warnings while executing:
+  ({ROOT}/lib.asm 2:8) Error: Syntax error
+  ({ROOT}/main.asm 4:7) Error: Unknown symbol 'nowhere'
+  ({ROOT}/main.asm 5:7) Error: Unknown symbol 'bar'
+  ({ROOT}/main.asm 5:3) Error: Pseudo command 'foo' not defined
+  ({ROOT}/main.asm 7:7) Error: Unknown symbol 'far'
+
+x:
+  lda #$zz
+       ^
+
+Error: Syntax error
+at line 2, column 8 in lib.asm
+
+

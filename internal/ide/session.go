@@ -1,0 +1,428 @@
+package ide
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Limits that keep a damaged or hostile session file from costing anything.
+const (
+	MaxSessionSize     = 4 << 20
+	maxSessionTabs     = 64
+	maxSessionFolds    = 2000 // per tab
+	maxSessionScroll   = 1 << 28
+	maxSessionExpanded = 1000
+	maxSessionBreaks   = 2000 // breakpoints per workspace
+	maxBreakText       = 1000 // bytes of a condition or a log message
+	maxBreakIgnore     = 1 << 24
+	maxWorkspaces      = 24
+	MaxRecent          = 12
+
+	MinSIDPanelHeight = 100
+	MaxSIDPanelHeight = 4000
+	MinSidebarWidth   = 120
+	MaxSidebarWidth   = 900
+	sessionVersion    = 1
+)
+
+// UserConfig is the folder of the user's PageZero files: settings.toml, the
+// keymap and the session.
+type UserConfig struct{ Dir string }
+
+// DefaultUserConfig returns the folder under os.UserConfigDir, or nil when
+// the OS has none (nothing is then saved).
+func DefaultUserConfig() *UserConfig {
+	d, err := os.UserConfigDir()
+	if err != nil || d == "" {
+		return nil
+	}
+	return &UserConfig{Dir: filepath.Join(d, "pagezero")}
+}
+
+// KeymapPath is where the user's keymap.toml is.
+func (c *UserConfig) KeymapPath() string {
+	if c == nil {
+		return ""
+	}
+	return filepath.Join(c.Dir, "keymap.toml")
+}
+
+// SettingsPath is where settings.toml is (the same file as settings.Path).
+func (c *UserConfig) SettingsPath() string {
+	if c == nil {
+		return ""
+	}
+	return filepath.Join(c.Dir, "settings.toml")
+}
+
+// SessionPath is where session.json is.
+func (c *UserConfig) SessionPath() string {
+	if c == nil {
+		return ""
+	}
+	return filepath.Join(c.Dir, "session.json")
+}
+
+// TabState is one open tab.
+type TabState struct {
+	Path string `json:"path"`
+	Gfx  bool   `json:"gfx,omitempty"`  // a graphics editor, not a text tab
+	Disk bool   `json:"disk,omitempty"` // a disk image or tape, not a text tab
+	Bin  bool   `json:"bin,omitempty"`  // the hex or disassembly view
+	// Folds are the header lines (0-based) of the collapsed regions of a
+	// text tab. A line that no longer starts a region is ignored when the
+	// tab is restored.
+	Folds []int `json:"folds,omitempty"`
+	// Top is the first visible line (0-based) of a text tab and Left its
+	// first visible display column. Both are clamped when restored.
+	Top  int `json:"top,omitempty"`
+	Left int `json:"left,omitempty"`
+}
+
+// GroupState is one editor group.
+type GroupState struct {
+	Tabs   []TabState `json:"tabs"`
+	Active int        `json:"active"`
+}
+
+// RowState is a row of one or two groups side by side.
+type RowState struct {
+	Groups   []GroupState `json:"groups"`
+	ColRatio float64      `json:"col_ratio,omitempty"` // width of the first group
+}
+
+// WorkspaceState is what is remembered of one project folder.
+type WorkspaceState struct {
+	Updated  int64      `json:"updated"`
+	Rows     []RowState `json:"rows,omitempty"` // one or two rows
+	RowRatio float64    `json:"row_ratio,omitempty"`
+	FocusRow int        `json:"focus_row,omitempty"`
+	FocusCol int        `json:"focus_col,omitempty"`
+	// Expanded lists the open folders of the explorer, as slash paths
+	// relative to the workspace root.
+	Expanded []string `json:"expanded,omitempty"`
+	// Breakpoints are the breakpoints of the project, with their conditions,
+	// ignore counts and log messages.
+	Breakpoints []BreakpointState `json:"breakpoints,omitempty"`
+	// Watches are the watch expressions of the debugger, in order.
+	Watches []string `json:"watches,omitempty"`
+	// DataMarks are the ranges marked as data, code or text in the
+	// disassembly.
+	DataMarks []DataMarkState `json:"data_marks,omitempty"`
+	// DebugView is the state of the Heat map and Graphics tabs.
+	DebugView *DebugViewState `json:"debug_view,omitempty"`
+}
+
+// BreakpointState is one saved breakpoint: what the user set, not what the
+// last build or the debugger said about it.
+type BreakpointState struct {
+	File      string `json:"file"` // project-relative, slash separated
+	Line      int    `json:"line"` // 1-based
+	Condition string `json:"condition,omitempty"`
+	Ignore    int    `json:"ignore,omitempty"`
+	Log       string `json:"log,omitempty"`
+	Disabled  bool   `json:"disabled,omitempty"`
+	// Addr marks a breakpoint on an instruction address: File is empty and
+	// Line is the address.
+	Addr bool `json:"addr,omitempty"`
+}
+
+// cleanBreakpoints keeps the valid saved breakpoints: a relative path that
+// stays inside the project, a positive line, texts of a sane length, and at
+// most maxSessionBreaks of them.
+func cleanBreakpoints(in []BreakpointState) []BreakpointState {
+	var out []BreakpointState
+	for _, b := range in {
+		if b.Addr {
+			if b.Line >= 0 && b.Line <= 0xFFFF && len(b.Condition) <= maxBreakText && len(b.Log) <= maxBreakText && len(out) < maxSessionBreaks {
+				b.File = ""
+				b.Ignore = min(max(b.Ignore, 0), maxBreakIgnore)
+				out = append(out, b)
+			}
+			continue
+		}
+		f := strings.ReplaceAll(b.File, `\`, "/")
+		if len(out) >= maxSessionBreaks || f == "" || b.Line < 1 || len(f) > 4096 ||
+			strings.HasPrefix(f, "/") || filepath.IsAbs(f) || (len(f) > 1 && f[1] == ':') {
+			continue
+		}
+		escapes := false
+		for _, el := range strings.Split(f, "/") {
+			if el == ".." {
+				escapes = true
+			}
+		}
+		if escapes || len(b.Condition) > maxBreakText || len(b.Log) > maxBreakText {
+			continue
+		}
+		b.File = f
+		b.Ignore = min(max(b.Ignore, 0), maxBreakIgnore)
+		out = append(out, b)
+	}
+	return out
+}
+
+// SavedSession is the whole file.
+type SavedSession struct {
+	Version       int  `json:"version"`
+	SidebarWidth  int  `json:"sidebar_width,omitempty"`
+	SidebarHidden bool `json:"sidebar_hidden,omitempty"`
+	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
+	// default.
+	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
+	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	// GuideDone lists the hints the user hid for good.
+	GuideDone     []string                   `json:"guide_done,omitempty"`
+	RecentFiles   []string                   `json:"recent_files,omitempty"`
+	RecentFolders []string                   `json:"recent_folders,omitempty"`
+	Workspaces    map[string]*WorkspaceState `json:"workspaces,omitempty"`
+}
+
+// NewSession returns an empty session.
+func NewSession() *SavedSession {
+	return &SavedSession{Version: sessionVersion, Workspaces: map[string]*WorkspaceState{}}
+}
+
+// Workspace returns what is remembered of a folder, or nil.
+func (s *SavedSession) Workspace(root string) *WorkspaceState {
+	if s == nil || root == "" {
+		return nil
+	}
+	return s.Workspaces[PathKey(root)]
+}
+
+// SetWorkspace remembers a folder's state and forgets the oldest ones beyond
+// the limit.
+func (s *SavedSession) SetWorkspace(root string, w *WorkspaceState) {
+	if root == "" || w == nil {
+		return
+	}
+	w.Updated = time.Now().Unix()
+	if s.Workspaces == nil {
+		s.Workspaces = map[string]*WorkspaceState{}
+	}
+	s.Workspaces[PathKey(root)] = w
+	for len(s.Workspaces) > maxWorkspaces {
+		oldest, key := int64(1<<62), ""
+		for k, v := range s.Workspaces {
+			if v.Updated < oldest {
+				oldest, key = v.Updated, k
+			}
+		}
+		delete(s.Workspaces, key)
+	}
+}
+
+// PushRecent puts p first in a recent list, without a duplicate, and keeps
+// MaxRecent entries.
+func PushRecent(list []string, p string) []string {
+	out := []string{p}
+	for _, q := range list {
+		if PathKey(q) != PathKey(p) && len(out) < MaxRecent {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// LoadSession reads session.json. A missing file gives an empty session; a
+// damaged one too, with the error. Everything in it is validated: paths must
+// be absolute, ratios and sizes are clamped, lists are capped. Files that no
+// longer exist are dropped by the caller when it opens them.
+func LoadSession(path string) (*SavedSession, error) {
+	if path == "" {
+		return NewSession(), nil
+	}
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return NewSession(), nil
+	}
+	if err != nil {
+		return NewSession(), fmt.Errorf("session: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxSessionSize+1))
+	if err != nil {
+		return NewSession(), fmt.Errorf("session: %w", err)
+	}
+	if len(data) > MaxSessionSize {
+		return NewSession(), fmt.Errorf("session: %s is too large", path)
+	}
+	return ParseSession(data)
+}
+
+// ParseSession decodes and validates session data.
+func ParseSession(data []byte) (*SavedSession, error) {
+	s := NewSession()
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(s); err != nil {
+		return NewSession(), fmt.Errorf("session: %w", err)
+	}
+	s.validate()
+	return s, nil
+}
+
+func (s *SavedSession) validate() {
+	if s.Version != sessionVersion {
+		*s = *NewSession()
+		return
+	}
+	if s.SidebarWidth != 0 {
+		s.SidebarWidth = min(max(s.SidebarWidth, MinSidebarWidth), MaxSidebarWidth)
+	}
+	if s.SIDPanelHeight != 0 {
+		s.SIDPanelHeight = min(max(s.SIDPanelHeight, MinSIDPanelHeight), MaxSIDPanelHeight)
+	}
+	if !filepath.IsAbs(s.Last) {
+		s.Last = ""
+	}
+	s.RecentFiles = cleanPaths(s.RecentFiles)
+	s.RecentFolders = cleanPaths(s.RecentFolders)
+	if s.Workspaces == nil {
+		s.Workspaces = map[string]*WorkspaceState{}
+	}
+	for k, w := range s.Workspaces {
+		if w == nil || !filepath.IsAbs(k) {
+			delete(s.Workspaces, k)
+			continue
+		}
+		w.validate()
+	}
+	for len(s.Workspaces) > maxWorkspaces {
+		var oldest string
+		var ot int64 = 1 << 62
+		for k, w := range s.Workspaces {
+			if w.Updated < ot {
+				ot, oldest = w.Updated, k
+			}
+		}
+		delete(s.Workspaces, oldest)
+	}
+}
+
+// cleanFolds keeps the valid fold lines: not negative, at most maxSessionFolds.
+func cleanFolds(in []int) []int {
+	var out []int
+	for _, l := range in {
+		if l >= 0 && len(out) < maxSessionFolds {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func cleanPaths(in []string) []string {
+	var out []string
+	for _, p := range in {
+		if filepath.IsAbs(p) && len(out) < MaxRecent {
+			out = append(out, filepath.Clean(p))
+		}
+	}
+	return out
+}
+
+func (w *WorkspaceState) validate() {
+	ratio := func(r float64) float64 {
+		if r != r || r < 0.1 || r > 0.9 { // NaN, or too small or large to use
+			return 0.5
+		}
+		return r
+	}
+	w.RowRatio = ratio(w.RowRatio)
+	if len(w.Rows) > 2 {
+		w.Rows = w.Rows[:2]
+	}
+	tabs := 0
+	rows := w.Rows[:0]
+	for _, r := range w.Rows {
+		r.ColRatio = ratio(r.ColRatio)
+		if len(r.Groups) > 2 {
+			r.Groups = r.Groups[:2]
+		}
+		groups := r.Groups[:0]
+		for _, g := range r.Groups {
+			var ts []TabState
+			for _, t := range g.Tabs {
+				if filepath.IsAbs(t.Path) && tabs < maxSessionTabs {
+					t.Path = filepath.Clean(t.Path) // every other field is kept
+					t.Folds = cleanFolds(t.Folds)
+					t.Top, t.Left = min(max(t.Top, 0), maxSessionScroll), min(max(t.Left, 0), maxSessionScroll)
+					ts = append(ts, t)
+					tabs++
+				}
+			}
+			g.Tabs = ts
+			g.Active = min(max(g.Active, 0), max(len(ts)-1, 0))
+			if len(ts) > 0 {
+				groups = append(groups, g)
+			}
+		}
+		r.Groups = groups
+		if len(groups) > 0 {
+			rows = append(rows, r)
+		}
+	}
+	w.Rows = rows
+	w.FocusRow = min(max(w.FocusRow, 0), max(len(rows)-1, 0))
+	if len(rows) > 0 {
+		w.FocusCol = min(max(w.FocusCol, 0), len(rows[w.FocusRow].Groups)-1)
+	} else {
+		w.FocusCol = 0
+	}
+	var ex []string
+	for _, e := range w.Expanded {
+		if e != "" && !filepath.IsAbs(e) && len(ex) < maxSessionExpanded {
+			ex = append(ex, filepath.ToSlash(filepath.Clean(filepath.FromSlash(e))))
+		}
+	}
+	sort.Strings(ex)
+	w.Expanded = ex
+	w.Breakpoints = cleanBreakpoints(w.Breakpoints)
+	w.Watches = cleanWatches(w.Watches)
+	w.DataMarks = cleanDataMarks(w.DataMarks)
+	w.DebugView = cleanDebugView(w.DebugView)
+}
+
+// SaveSession writes the session atomically: a temporary file in the same
+// folder, then a rename.
+func SaveSession(path string, s *SavedSession) error {
+	if path == "" {
+		return nil
+	}
+	s.Version = sessionVersion
+	data, err := json.MarshalIndent(s, "", " ")
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".session-*.tmp")
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		_ = os.Remove(name)
+		return fmt.Errorf("session: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("session: %w", err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("session: %w", err)
+	}
+	return nil
+}

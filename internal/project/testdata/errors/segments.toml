@@ -1,0 +1,23 @@
+name = "p"
+
+[[targets]]
+sources = ["a.asm"]
+
+[[targets.segments]]
+name = "code"
+start = 2049
+size = 4096
+
+[[targets.segments]]
+name = "code"
+start = 70000
+
+[[targets.segments]]
+name = "data"
+start = 3000
+size = 100
+
+[[targets.segments]]
+name = "big"
+start = 65000
+size = 2000

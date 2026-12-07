@@ -1,0 +1,20 @@
+name = "p"
+
+[[targets]]
+name = "main"
+output = "../out.prg"
+sources = [
+  "../a.asm",
+  "/etc/passwd",
+  "C:/x.asm",
+  'C:\x.asm',
+  '\\srv\share\a.asm',
+  "a/../b.asm",
+  'src\a.asm',
+  "",
+  "a//b.asm",
+  "./a.asm",
+  "nul.asm",
+  "dir/con",
+  "a.asm ",
+]

@@ -1,0 +1,13 @@
+targets[1].sources: a disk target has no sources; list targets in programs and data files in files
+targets[1].tracks: tracks must be 35 or 40
+targets[1].programs[3].target: a disk cannot hold itself
+targets[1].programs[4].target: a target name is required
+targets[1].files[0].path: ".." elements are not allowed; the path must stay inside the project folder
+targets[1].files[1].type: unknown file type "rel" (prg, seq, usr, del)
+targets[1].files[2].name: the name "x" is already used by targets[1].programs[1].name
+targets[1].output: a disk target writes a .d64, .d71 or .d81 file
+targets[3]: a disk target needs at least one entry in programs or files
+targets[4]: disk_name, disk_id, tracks, error_info, programs and files apply to language "disk" only
+targets[1].programs[0].target: no target "nope"
+targets[1].programs[3].target: target "d1" is a disk; a disk cannot hold a disk
+targets[2].programs[0].target: target "d1" is a disk; a disk cannot hold a disk

@@ -1,0 +1,325 @@
+// Package vice starts the VICE emulator for a built program and holds the
+// one running session of the IDE.
+//
+// The emulator binary comes from the caller (it is a user setting, never
+// found by searching the project), the monitor listens only on 127.0.0.1 on
+// a port picked here, and the process never outlives the IDE (see
+// [Session] for how, per OS).
+package vice
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"pagezero/internal/machine"
+)
+
+// Video is the video standard of the emulated machine.
+type Video int
+
+const (
+	PAL Video = iota // the default
+	NTSC
+)
+
+func (v Video) String() string {
+	if v == NTSC {
+		return "NTSC"
+	}
+	return "PAL"
+}
+
+// Config says how to run VICE. Only Exe is required.
+type Config struct {
+	// Exe is the absolute path of the emulator: x64sc on Linux and macOS,
+	// x64sc.exe on Windows (see [DefaultExeName]). It is never looked up on
+	// PATH or in the project here; resolve it from the user's settings first.
+	Exe string
+
+	Video Video
+
+	// Model, when not empty, replaces the -model value derived from Video:
+	// the model names differ per emulator (x128 takes "c128", xplus4 takes
+	// "plus4"). The caller picks it from the machine, never from a project
+	// file.
+	Model string
+
+	// WarpUntilStart runs the machine at full speed while VICE boots and
+	// loads the program (VICE's own default), then drops to 100 %. When
+	// false, the emulation stays at 100 % throughout, as the C64 Studio
+	// plugin does.
+	WarpUntilStart bool
+
+	// SoundDevice is passed as -sounddev when not empty. Tests use "dummy";
+	// VICE can hang in audio initialisation on machines without a device.
+	SoundDevice string
+
+	// WorkDir is VICE's working directory, an absolute path: where VICE
+	// saves what the user saves from its own menus under a relative or
+	// default name (screenshots, snapshots, new disk images), and what
+	// relative paths in ExtraArgs resolve against. The IDE sets the project
+	// root. Empty: the user's home directory, never the IDE's own working
+	// directory (which can be anything, "/" for an app started from the
+	// Finder). It is never created or removed here.
+	WorkDir string
+
+	// ExtraArgs are VICE options from the user's settings. They come after
+	// the options set here, so they win (VICE takes the last of a repeated
+	// option). The project file never supplies these.
+	ExtraArgs []string
+	// JamMonitor makes a JAM opcode stop the CPU and report it through the
+	// monitor (-jamaction 2), instead of VICE's dialog.
+	JamMonitor bool
+	// InjectPRG sets -autostartprgmode 1 when VICE starts without the
+	// program because the IDE autostarts a PRG through the monitor later
+	// (a watched run sets its checkpoints first). Without it VICE loads that
+	// PRG from its emulated drive at real speed.
+	InjectPRG bool
+
+	// SIDChips are the base addresses of the SID chips besides the one at
+	// $D400, for -sidextra and -sid2address... (see SIDArgs). They are
+	// addresses only: they come from the project's tunes and the project's
+	// sid_chips, checked against what VICE takes.
+	SIDChips []uint16
+
+	// Cartridge is an extension image attached at start (Simons' BASIC, TSB).
+	Cartridge Cartridge
+
+	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
+	// second free loopback port; [Session.TextAddr] is its address. Only the
+	// debugger wants it (for the CPU history, which the binary monitor
+	// lacks); a plain run leaves it off. Measured with VICE 3.10: a client
+	// that connects while the binary monitor holds the CPU does not release
+	// the stop, but one that disconnects does.
+	TextMonitor bool
+
+	// StartTimeout bounds the wait for the monitor to come up. Default 30 s.
+	StartTimeout time.Duration
+	// StopTimeout is how long [Session.Stop] waits for VICE to quit before
+	// killing it. Default 3 s.
+	StopTimeout time.Duration
+}
+
+// Kind of a program file.
+type Kind int
+
+const (
+	// KindAuto picks by the file extension.
+	KindAuto Kind = iota
+	// KindPRG is injected into RAM (-autostartprgmode 1): fast, no drive.
+	KindPRG
+	// KindDisk is attached as a disk image and loaded from the emulated drive.
+	KindDisk
+	// KindCart is attached as a cartridge image (-cartcrt); the machine
+	// starts it by itself.
+	KindCart
+)
+
+// Program is what to run. An empty Path starts the emulator with no program,
+// which is what the debugger wants when it sets breakpoints first.
+type Program struct {
+	Path string // .prg, .d64, .d71 or .d81
+	Kind Kind
+}
+
+const (
+	defaultStartTimeout = 30 * time.Second
+	defaultStopTimeout  = 3 * time.Second
+)
+
+// DefaultExeName is the file name of the default machine's emulator on this
+// OS (x64sc, x64sc.exe). Use it when scanning a folder the user chose, not to
+// search PATH.
+func DefaultExeName() string { return ExeName(machine.Default().ViceBinary) }
+
+// ExeName is the file name of a VICE program (a profile's ViceBinary) on
+// this OS: with .exe on Windows.
+func ExeName(binary string) string {
+	if runtime.GOOS == "windows" {
+		return binary + ".exe"
+	}
+	return binary
+}
+
+func (c *Config) validate() error {
+	if c.Exe == "" {
+		return errors.New("vice: emulator path is empty")
+	}
+	if c.WorkDir != "" && !filepath.IsAbs(c.WorkDir) {
+		return fmt.Errorf("vice: working directory %q is not absolute", c.WorkDir)
+	}
+	if !filepath.IsAbs(c.Exe) {
+		return fmt.Errorf("vice: emulator path %q is not absolute", c.Exe)
+	}
+	st, err := os.Stat(c.Exe)
+	if err != nil {
+		return fmt.Errorf("vice: emulator: %w", err)
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("vice: emulator %q is not a file", c.Exe)
+	}
+	if c.Video != PAL && c.Video != NTSC {
+		return fmt.Errorf("vice: unknown video standard %d", int(c.Video))
+	}
+	if c.Model != "" && (strings.HasPrefix(c.Model, "-") || strings.ContainsAny(c.Model, "\x00\r\n \t")) {
+		return errors.New("vice: bad model name")
+	}
+	if strings.ContainsAny(c.SoundDevice, "\x00\r\n") {
+		return errors.New("vice: bad sound device name")
+	}
+	if _, err := c.Cartridge.args(); err != nil {
+		return err
+	}
+	if _, err := SIDArgs(c.SIDChips); err != nil {
+		return err
+	}
+	for _, a := range c.ExtraArgs {
+		if strings.ContainsRune(a, 0) {
+			return errors.New("vice: NUL in an extra argument")
+		}
+	}
+	return nil
+}
+
+func (c Config) startTimeout() time.Duration {
+	if c.StartTimeout > 0 {
+		return c.StartTimeout
+	}
+	return defaultStartTimeout
+}
+
+func (c Config) stopTimeout() time.Duration {
+	if c.StopTimeout > 0 {
+		return c.StopTimeout
+	}
+	return defaultStopTimeout
+}
+
+// resolve returns p with an absolute path and a concrete kind. A path that
+// is not an existing regular file is an error here, so the user gets it
+// before an emulator window opens.
+func (p Program) resolve() (Program, error) {
+	if p.Path == "" {
+		return p, nil
+	}
+	abs, err := filepath.Abs(p.Path)
+	if err != nil {
+		return p, fmt.Errorf("vice: program path: %w", err)
+	}
+	if strings.ContainsRune(abs, 0) {
+		return p, errors.New("vice: NUL in the program path")
+	}
+	st, err := os.Stat(abs)
+	if err != nil {
+		return p, fmt.Errorf("vice: program: %w", err)
+	}
+	if !st.Mode().IsRegular() {
+		return p, fmt.Errorf("vice: program %q is not a file", abs)
+	}
+	p.Path = abs
+	if p.Kind == KindAuto {
+		switch strings.ToLower(filepath.Ext(abs)) {
+		case ".prg":
+			p.Kind = KindPRG
+		case ".d64", ".d71", ".d81":
+			p.Kind = KindDisk
+		case ".crt":
+			p.Kind = KindCart
+		default:
+			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71, .d81 or .crt", filepath.Base(abs))
+		}
+	}
+	return p, nil
+}
+
+// args builds the command line (without argv[0]). The program path is the
+// value of -autostart, so a name that begins with a dash cannot be taken
+// for an option.
+//
+//	-binarymonitor -binarymonitoraddress ip4://127.0.0.1:PORT
+//	    the debugger channel; loopback only, port chosen by the IDE
+//	-remotemonitor -remotemonitoraddress ip4://127.0.0.1:PORT
+//	    the text monitor, only when Config.TextMonitor is set (debugging)
+//	-model c64|ntsc        video standard (sets the VIC-II and CIA variants too)
+//	+warp                  never start in warp
+//	-autostart-warp / +autostart-warp   warp while booting, or not
+//	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
+//	                       (also for a PRG autostarted later, Config.InjectPRG)
+//	-cartcrt FILE          the BASIC dialect extension, when the program needs one
+//	                       (-cartsimon FILE for a raw Simons' BASIC image)
+//	-sounddev NAME         only when asked (tests: dummy)
+//	-cartcrt FILE          a cartridge image, instead of -autostart
+//	-autostart FILE        the program
+func (c Config) args(port, textPort int, p Program) []string {
+	a := []string{
+		"-binarymonitor", "-binarymonitoraddress", "ip4://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+	}
+	if c.TextMonitor && textPort > 0 {
+		a = append(a, "-remotemonitor", "-remotemonitoraddress", "ip4://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(textPort)))
+	}
+	if c.SoundDevice != "" {
+		a = append(a, "-sounddev", c.SoundDevice)
+	}
+	// The default machine's model for the video standard (x64sc: c64, ntsc).
+	model := machine.Default().ViceModelFor(c.Video == NTSC)
+	if c.Model != "" {
+		model = c.Model
+	}
+	a = append(a, "-model", model, "+warp")
+	if c.WarpUntilStart {
+		a = append(a, "-autostart-warp")
+	} else {
+		a = append(a, "+autostart-warp")
+	}
+	if p.Kind == KindPRG || p.Path == "" && c.InjectPRG {
+		a = append(a, "-autostartprgmode", "1")
+	}
+	if cart, err := c.Cartridge.args(); err == nil {
+		a = append(a, cart...)
+	}
+	if sid, err := SIDArgs(c.SIDChips); err == nil {
+		a = append(a, sid...)
+	}
+	if c.JamMonitor {
+		a = append(a, "-jamaction", "2")
+	}
+	a = append(a, c.ExtraArgs...)
+	if p.Kind == KindCart && p.Path != "" {
+		return append(a, "-cartcrt", p.Path)
+	}
+	if p.Path != "" {
+		a = append(a, "-autostart", p.Path)
+	}
+	return a
+}
+
+// freePort asks the OS for a free loopback TCP port. There is a short window
+// between closing the probe and VICE binding it; Launch reports a VICE that
+// dies in that window with the emulator's own output.
+func freePort() (int, error) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// workDir returns VICE's working directory: WorkDir, or the user's home.
+func (c Config) workDir() (string, error) {
+	if c.WorkDir != "" {
+		return c.WorkDir, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("vice: working directory: %w", err)
+	}
+	return home, nil
+}
