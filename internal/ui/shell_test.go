@@ -948,18 +948,18 @@ func TestGraphicsFileOpensAsTab(t *testing.T) {
 	n := s.totalTabs()
 	s.openPath(filepath.Join(root, "sprites", "hero.64c"))
 	h.frame()
-	if s.gfx.cur == nil {
+	if s.curGfx() == nil {
 		t.Fatalf("no graphics editor; status %q", s.status)
 	}
 	if s.totalTabs() != n+1 {
 		t.Fatalf("%d tabs, want %d", s.totalTabs(), n+1)
 	}
 	h.press(key.NameTab, key.ModCtrl)
-	if s.gfx.cur != nil {
+	if s.curGfx() != nil {
 		t.Fatal("Ctrl+Tab stayed on the graphics tab")
 	}
 	h.press(key.NameTab, key.ModCtrl|key.ModShift)
-	if s.gfx.cur == nil {
+	if s.curGfx() == nil {
 		t.Fatal("Ctrl+Shift+Tab did not return to the graphics tab")
 	}
 	h.press("W", key.ModShortcut)

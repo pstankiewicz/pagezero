@@ -95,6 +95,13 @@ const (
 	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
+	// The runnable program, the C source and the .bin files of an asset, and
+	// new tile/map and FLI pictures.
+	CmdGfxExportPRG   Command = "gfx.exportPRG"
+	CmdGfxExportC     Command = "gfx.exportC"
+	CmdGfxExportBins  Command = "gfx.exportBins"
+	CmdGfxNewTiles    Command = "gfx.newTiles"
+	CmdGfxNewFLI      Command = "gfx.newFLI"
 
 	// The built-in tools of the Tools menu. The first four open a dialog;
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
@@ -237,6 +244,7 @@ var AllCommands = []Command{
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,

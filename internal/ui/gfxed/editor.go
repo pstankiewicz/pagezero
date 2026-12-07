@@ -154,6 +154,41 @@ type Editor struct {
 	layout layoutInfo
 	// Wakeups counts the frames the editor asked for (animation only).
 	Wakeups int
+
+	// A view made with Fork has an owner, the editor that made the asset's
+	// file and hooks; shared counts the commits of all views, so that each
+	// view redraws after a change made in another.
+	owner  *Editor
+	shared *sharedGen
+	seen   int
+}
+
+// sharedGen is the count of the changes committed in any view of an asset.
+type sharedGen struct{ n int }
+
+// Fork makes another view of the same asset: the model and its undo history
+// are shared, the tool, zoom, selection, scroll and the rest of the state
+// are the view's own, and so is its keyboard and pointer input. A change made
+// in a view is committed through the owner (the editor that was forked), so
+// the code link and live editing see it once.
+func (e *Editor) Fork() *Editor {
+	o := e
+	if e.owner != nil {
+		o = e.owner
+	}
+	v := &Editor{tr: e.tr, Kind: e.Kind, Name: e.Name, File: e.File,
+		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
+		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
+		hits: map[string]*hit{}, owner: o, shared: o.shared,
+		ResolveAddr: e.ResolveAddr, FontsFn: e.FontsFn, fonts: e.fonts}
+	v.mux.sel, v.mux.line = -1, -1
+	v.addrEd.SingleLine, v.addrEd.Submit = true, true
+	v.scrEd.SingleLine, v.scrEd.Submit = true, true
+	if v.tm != nil {
+		v.tiles.init(v.tm)
+	}
+	v.seen = o.shared.n
+	return v
 }
 
 // NewEditor makes an editor for a model: *gfx.Charset, *gfx.TextScreen,
@@ -162,6 +197,7 @@ func NewEditor(tr Translator, model any) (*Editor, error) {
 	e := &Editor{tr: tr, LiveAddr: -1, ScreenAddr: live.ScreenRAM, pal: &screen.Pepto, ink: 1, chr: 1,
 		hits: map[string]*hit{}}
 	e.mux.sel, e.mux.line = -1, -1
+	e.shared = &sharedGen{}
 	switch m := model.(type) {
 	case *gfx.Charset:
 		e.Kind, e.cs, e.h = KindCharset, m, m
@@ -272,6 +308,11 @@ func (e *Editor) afterHistory() {
 // emulator when live editing is on and tells the owner.
 func (e *Editor) commit() {
 	e.rev++
+	e.shared.n++
+	if e.owner != nil {
+		e.owner.commit()
+		return
+	}
 	if e.Live && e.Push != nil {
 		m := e.liveMap()
 		if w := m.Writes(e.h.TakeChanges()); len(w) > 0 {

@@ -33,10 +33,10 @@ func TestEditOfTwoIdenticalBlocksWritesTheOneOpened(t *testing.T) {
 	h.s.ed.SetCaret(second + 4)
 	h.s.editAtCaret()
 	answer(t, h, "sprites")
-	if h.s.gfx.cur == nil || h.s.gfx.cur.link == nil {
+	if h.s.curGfx() == nil || h.s.curGfx().link == nil {
 		t.Fatalf("no editor opened; status %q", h.s.status)
 	}
-	tab := h.s.gfx.cur
+	tab := h.s.curGfx()
 	// text appears above both blocks: they move down
 	if _, err := buf.Edit(0, 0, []byte("; moved\n"), 0); err != nil {
 		t.Fatal(err)

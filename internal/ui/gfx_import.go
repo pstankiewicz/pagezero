@@ -121,7 +121,7 @@ func (s *state) startImport() {
 	}
 	d := &importDlg{scanning: true, hits: map[string]*barHit{}}
 	// The target follows the editor that is open.
-	if t := s.gfx.cur; t != nil {
+	if t := s.curGfx(); t != nil {
 		switch t.ed.Kind {
 		case gfxed.KindBitmap:
 			d.target = 0
@@ -380,7 +380,7 @@ func (s *state) applyImport() {
 	d.close()
 	s.gfx.imp = nil
 	s.closeAsk()
-	cur := s.gfx.cur
+	cur := s.curGfx()
 	if cur != nil && cur.ed.Kind == t.kind && s.sameTarget(cur.ed, t) {
 		if err := cur.ed.Edit(func() error { return s.fillEditor(cur.ed, res, t) }); err != nil {
 			s.status = s.tr.TF("gfx_import_failed", map[string]any{"Err": err})

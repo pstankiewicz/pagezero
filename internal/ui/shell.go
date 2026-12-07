@@ -527,7 +527,7 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 		gt := &gfxTab{ed: ed}
 		s.wireGfx(gt)
 		s.gfx.tabs = append(s.gfx.tabs, gt)
-		return &tab{gt: gt}
+		return &tab{gt: gt, gv: gt.ed}
 	}
 	od, err := s.openFile(ts.Path)
 	if err != nil {
@@ -585,7 +585,7 @@ func (s *state) resetTabs() {
 		g.tabs = nil
 	}
 	s.closeLinks()
-	s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.docs, s.execDoc, s.cur = nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())

@@ -305,7 +305,7 @@ func (b *binLink) sync(ed *gfxed.Editor) error {
 // code: a block of byte directives, a C array, BASIC DATA lines, or the file
 // a !binary/.incbin line names.
 func (s *state) editAtCaret() {
-	if s.gfx.cur != nil || s.gfx.imp != nil {
+	if s.curGfx() != nil || s.gfx.imp != nil {
 		return
 	}
 	od := s.cur

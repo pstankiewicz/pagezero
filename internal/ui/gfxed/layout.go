@@ -115,6 +115,10 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	e.handleKeys(gtx)
 	e.handleAddrEditors(gtx)
 
+	if e.seen != e.shared.n {
+		e.seen = e.shared.n
+		e.rev++
+	}
 	k := stateKey{char: e.curChar, sprite: e.curSprite, ink: e.ink, paper: e.paper, chr: e.chr, font: e.fontIdx,
 		ecm: e.ecmBg, pal: e.palIdx, sel: e.sel != nil}
 	if e.Kind == KindScreen {

@@ -59,10 +59,10 @@ func TestEditInSourceCRLFRoundTrip(t *testing.T) {
 	h.s.ed.SetCaret(strings.Index(string(before), "\t!byte") + 4)
 	h.s.editAtCaret()
 	answer(t, h, "sprites")
-	if h.s.gfx.cur == nil || h.s.gfx.cur.link == nil {
+	if h.s.curGfx() == nil || h.s.curGfx().link == nil {
 		t.Fatalf("no editor opened; status %q", h.s.status)
 	}
-	ed := h.s.gfx.cur.ed
+	ed := h.s.curGfx().ed
 	ss := ed.Model().(*gfx.SpriteSet)
 
 	if err := ed.Edit(func() error { return ss.Sprite(0).Set(0, 0, 1) }); err != nil {
@@ -120,10 +120,10 @@ func TestEditInSourceLosesLinkWhenBlockChanges(t *testing.T) {
 	h.s.ed.SetCaret(strings.Index(text, "\t!byte") + 4)
 	h.s.editAtCaret()
 	answer(t, h, "sprites")
-	if h.s.gfx.cur == nil {
+	if h.s.curGfx() == nil {
 		t.Fatalf("no editor; status %q", h.s.status)
 	}
-	tab := h.s.gfx.cur
+	tab := h.s.curGfx()
 	// The user deletes the label line in the code: the block moved.
 	buf := h.s.doc.Buf
 	if _, err := buf.Edit(0, strings.Index(text, "\t!byte"), nil, 0); err != nil {
@@ -141,7 +141,7 @@ func TestEditAtCaretNoData(t *testing.T) {
 	h := newHarness(t, filepath.Join(root, "a.asm"), nil)
 	h.waitFor("file", func() bool { return h.s.doc.Path != "" })
 	h.s.editAtCaret()
-	if h.s.gfx.cur != nil || h.s.status == "" {
+	if h.s.curGfx() != nil || h.s.status == "" {
 		t.Fatalf("expected a status message, got %q", h.s.status)
 	}
 }
@@ -158,14 +158,14 @@ func TestEditBinaryWritesBackAtomically(t *testing.T) {
 	text := string(h.s.doc.Buf.Bytes())
 	h.s.ed.SetCaret(strings.Index(text, "!binary") + 3)
 	h.s.editAtCaret()
-	if h.s.gfx.cur == nil || h.s.gfx.cur.bin == nil {
+	if h.s.curGfx() == nil || h.s.curGfx().bin == nil {
 		t.Fatalf("no editor for the file range; status %q", h.s.status)
 	}
-	ss, ok := h.s.gfx.cur.ed.Model().(*gfx.SpriteSet)
+	ss, ok := h.s.curGfx().ed.Model().(*gfx.SpriteSet)
 	if !ok {
-		t.Fatalf("model is %T", h.s.gfx.cur.ed.Model())
+		t.Fatalf("model is %T", h.s.curGfx().ed.Model())
 	}
-	if err := h.s.gfx.cur.ed.Edit(func() error { return ss.Sprite(0).Set(0, 0, 1) }); err != nil {
+	if err := h.s.curGfx().ed.Edit(func() error { return ss.Sprite(0).Set(0, 0, 1) }); err != nil {
 		t.Fatal(err)
 	}
 	disk, err := os.ReadFile(filepath.Join(root, "spr.bin"))

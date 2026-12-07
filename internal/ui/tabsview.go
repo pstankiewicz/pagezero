@@ -91,7 +91,7 @@ func clampRatio(r float64) float64 { return min(max(r, 0.15), 0.85) }
 func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org image.Point) {
 	size := gtx.Constraints.Max
 	bh := gtx.Dp(tabBarDp)
-	g.orgPx, g.bodyDy = org, bh
+	g.orgPx, g.bodyDy, g.sizePx = org, bh, size
 	fill(gtx, image.Rectangle{Max: size}, colBg)
 	s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
 
@@ -124,7 +124,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	case focused && s.gfx.imp != nil:
 		s.layoutImport(gtx)
 	case t.gt != nil:
-		s.layoutGfxTab(gtx, t.gt, focused)
+		s.layoutGfxTab(gtx, t, focused)
 	case t.bt != nil:
 		s.layoutBinTab(gtx, t.bt, focused)
 	default:
@@ -262,8 +262,13 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 				}
 			case pointer.Release, pointer.Cancel:
 				if g.dragging && g.drag.tab == i {
-					if g.drag.moved && g.drag.to != i && g.drag.to >= 0 && g.drag.to < n && pe.Kind == pointer.Release {
-						s.moveTab(g, i, g.drag.to)
+					if g.drag.moved && pe.Kind == pointer.Release {
+						at := org.Add(r.Min).Add(image.Pt(int(pe.Position.X), int(pe.Position.Y)))
+						if o := s.groupAt(at); o != nil && o != g {
+							s.showTabIn(o, g.tabs[i])
+						} else if g.drag.to != i && g.drag.to >= 0 && g.drag.to < n {
+							s.moveTab(g, i, g.drag.to)
+						}
 					}
 					g.dragging, g.drag.moved = false, false
 					gtx.Execute(op.InvalidateCmd{})
