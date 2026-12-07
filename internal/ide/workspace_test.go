@@ -3,6 +3,7 @@ package ide
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"gioui.org/io/key"
@@ -110,15 +111,33 @@ func TestPickTargetByFile(t *testing.T) {
 	}
 }
 
+type keyCase struct {
+	name key.Name
+	mods key.Modifiers
+	want Command
+}
+
+// runKey is Build and Run: Ctrl+F5, and Cmd+R on a Mac, where macOS takes
+// Ctrl+F5.
+func runKey() keyCase {
+	if runtime.GOOS == "darwin" {
+		return keyCase{"R", key.ModCommand, CmdRun}
+	}
+	return keyCase{key.NameF5, key.ModCtrl, CmdRun}
+}
+
+func runToCursorMod() key.Modifiers {
+	if runtime.GOOS == "darwin" {
+		return key.ModCommand
+	}
+	return key.ModCtrl
+}
+
 func TestMatchBindings(t *testing.T) {
-	cases := []struct {
-		name key.Name
-		mods key.Modifiers
-		want Command
-	}{
+	cases := []keyCase{
 		{"B", key.ModShortcut | key.ModShift, CmdBuild},
 		{"M", key.ModShortcut | key.ModShift, CmdToggleProblems},
-		{key.NameF5, key.ModCtrl, CmdRun},
+		runKey(),
 		{key.NameF5, key.ModShift, CmdStop},
 		{key.NameF8, 0, CmdNextProblem},
 		{key.NameF8, key.ModShift, CmdPrevProblem},
@@ -126,7 +145,7 @@ func TestMatchBindings(t *testing.T) {
 		{key.NameF6, 0, CmdPause},
 		{key.NameF9, 0, CmdToggleBreakpoint},
 		{key.NameF10, 0, CmdStepOver},
-		{key.NameF10, key.ModCtrl, CmdRunToCursor},
+		{key.NameF10, runToCursorMod(), CmdRunToCursor},
 		{key.NameF11, 0, CmdStepInto},
 		{key.NameF11, key.ModShift, CmdStepOut},
 	}

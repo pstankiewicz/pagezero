@@ -5,12 +5,14 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
@@ -54,6 +56,19 @@ type popup struct {
 	hits  []*hit
 	child *popup // the open submenu
 	rects []image.Rectangle
+	in    []bool // the pointer is in the row, after its Enter and Leave events
+	hover int    // the row the pointer is in, -1 for none
+	// scroll is how far a menu taller than the window is scrolled, in pixels.
+	scroll int
+	reveal bool // scroll the keyboard's row into view in the next frame
+	// skipHover keeps the keyboard's row when the rows moved under a pointer
+	// that did not move (the keyboard scrolled the menu).
+	skipHover bool
+	lit       []int // the rows the last frame painted highlighted (for tests)
+}
+
+func newPopup(items []menuItem, at image.Point) *popup {
+	return &popup{items: items, at: at, sel: -1, hover: -1}
 }
 
 // menuState is the menu bar's state.
@@ -69,7 +84,11 @@ type menuState struct {
 	scrim   hit
 	tag     hit // the keyboard focus tag
 	focus   bool
-	altDown bool // Alt was pressed alone
+	altDown bool   // Alt was pressed alone
+	in      []bool // the pointer is in the title, after its Enter and Leave events
+	hover   int    // the title the pointer is in, -1 for none
+	// litTitles are the titles the last frame painted highlighted (for tests).
+	litTitles []int
 }
 
 func (m *menuState) active() bool { return m.pop != nil || m.hot >= 0 }
@@ -236,7 +255,7 @@ var sepItem = []menuItem{{sep: true}}
 
 func (s *state) initMenu() {
 	m := &s.menu
-	m.open, m.hot = -1, -1
+	m.open, m.hot, m.hover = -1, -1, -1
 	m.hits = nil
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
@@ -365,9 +384,10 @@ func (s *state) openTopMenu(i int, kbd bool) {
 		m.hot = i
 	}
 	r := m.rects[i]
-	m.pop = &popup{items: m.tops[i].items(), at: image.Pt(r.Min.X, r.Max.Y), sel: -1}
+	m.pop = newPopup(m.tops[i].items(), image.Pt(r.Min.X, r.Max.Y))
 	if kbd {
 		m.pop.sel = firstEnabled(s, m.pop.items, 0, 1)
+		m.pop.reveal = true
 	}
 	m.focus = true
 }
@@ -376,7 +396,7 @@ func (s *state) openTopMenu(i int, kbd bool) {
 func (s *state) openContext(items []menuItem, at image.Point) {
 	m := &s.menu
 	m.open, m.hot, m.ctx = -1, -1, true
-	m.pop = &popup{items: items, at: at, sel: -1}
+	m.pop = newPopup(items, at)
 	m.focus = true
 }
 
@@ -436,10 +456,11 @@ func (s *state) activateItem(p *popup, i int, kbd bool) {
 		return
 	}
 	if it.sub != nil {
-		p.child = &popup{items: it.sub(), sel: -1}
+		p.child = newPopup(it.sub(), image.Point{})
 		p.sel = i
 		if kbd {
 			p.child.sel = firstEnabled(s, p.child.items, 0, 1)
+			p.child.reveal = true
 		}
 		return
 	}
@@ -453,7 +474,9 @@ func (s *state) activateItem(p *popup, i int, kbd bool) {
 
 // ---- keyboard ----
 
-// menuKeys handles the keys of the menu bar and the open menu.
+// menuKeys handles the keys of the menu bar and the open menu. It runs
+// before the bar and the menus are drawn, so they show the key's result in
+// the same frame.
 func (s *state) menuKeys(gtx layout.Context) {
 	m := &s.menu
 	if !m.active() {
@@ -520,6 +543,7 @@ func (s *state) menuKey(name key.Name) {
 		return
 	}
 	p := m.pop.deepest()
+	p.reveal = true
 	switch name {
 	case key.NameDownArrow:
 		next := firstEnabled(s, p.items, p.sel+1, 1)
@@ -595,6 +619,137 @@ func (s *state) altKeys(ke key.Event) bool {
 
 // ---- drawing ----
 
+// A frame handles all pointer events of a menu level before it paints any
+// row of it: an event of a later row (the pointer entered row 3) changes
+// what an earlier row (row 2, highlighted until now) looks like, and that
+// frame is the last one until the next input. The same holds for the titles
+// of the bar, and the keys of the menus are handled before the bar is drawn
+// (layout calls menuKeys first).
+//
+// Where the pointer is comes from Enter, Leave and Cancel per row (inside),
+// not from the order of the events: rows are handled one after another, so a
+// fast move over several rows between two frames hands over the events of
+// row 2 before those of row 3 whichever way the pointer went. A row
+// highlights when the row under the pointer changes, so the keyboard and the
+// pointer share one highlight: the last to move wins.
+
+// menuRowKinds are the pointer events a row and a title take.
+const menuRowKinds = pointer.Press | pointer.Enter | pointer.Leave | pointer.Cancel
+
+// hoverIn tells whether the pointer is in a row after the row's events evs,
+// given whether it was in it before.
+func hoverIn(inside bool, evs []pointer.Event) bool {
+	for _, pe := range evs {
+		switch pe.Kind {
+		case pointer.Enter:
+			inside = true
+		case pointer.Leave, pointer.Cancel:
+			inside = false
+		}
+	}
+	return inside
+}
+
+// pressedPrimary reports whether evs has a press of the primary button.
+func pressedPrimary(evs []pointer.Event) bool {
+	for _, pe := range evs {
+		if pe.Kind == pointer.Press && pe.Buttons == pointer.ButtonPrimary {
+			return true
+		}
+	}
+	return false
+}
+
+// hoverRow highlights the row the pointer moved into (i, or -1 when it
+// left the rows). A greyed out row and the space outside the rows highlight
+// nothing, except that the row of an open submenu stays highlighted while
+// the pointer is outside the rows: it is on its way into the submenu.
+func (s *state) hoverRow(p *popup, i int) {
+	switch {
+	case i >= 0 && s.enabledItem(p.items[i]):
+		p.sel = i
+		if p.items[i].sub != nil {
+			s.activateItem(p, i, false)
+		} else {
+			p.child = nil
+		}
+	case i < 0 && p.child != nil:
+	default:
+		p.sel = -1
+		p.child = nil
+	}
+}
+
+// itemChecked tells whether a row shows a check box: a setting that is on.
+func (s *state) itemChecked(it menuItem) bool {
+	switch it.cmd {
+	case ide.CmdStopOnBRK:
+		return s.dbgStatus.Stops.BRK
+	case ide.CmdStopOnIRQ:
+		return s.dbgStatus.Stops.IRQ
+	case ide.CmdStopOnNMI:
+		return s.dbgStatus.Stops.NMI
+	case ide.CmdViewMinimap:
+		return s.minimap
+	case ide.CmdViewAsmInfo:
+		return s.asmInfo
+	case ide.CmdViewGitMarkers:
+		return s.gitMarks
+	case ide.CmdViewInlayHints:
+		return s.inlay
+	case ide.CmdViewLanguageEn:
+		return s.langIs("en")
+	case ide.CmdViewLanguagePl:
+		return s.langIs("pl")
+	case ide.CmdViewPixelFont:
+		return s.look.pixelFont
+	case ide.CmdViewPetsciiGlyphs:
+		return s.look.petsciiGlyphs
+	case ide.CmdEditPetsciiKeys:
+		return s.look.petsciiKeys
+	case ide.CmdEditVim:
+		return s.vim.on
+	case ide.CmdTogglePreview:
+		return s.prev.visible
+	case ide.CmdToggleMemMap:
+		return s.mm.visible
+	case ide.CmdMusicToggle:
+		return s.mus.visible && s.mus.tab == musicTabTunes
+	case ide.CmdSFXToggle:
+		return s.mus.visible && s.mus.tab == musicTabSFX
+	case ide.CmdToggleHelp:
+		return s.help.visible
+	case ide.CmdGitToggle:
+		return s.gp.visible
+	case ide.CmdHelpGuidance:
+		return s.guideInit().Enabled
+	case ide.CmdToggleSID:
+		return s.sid.visible
+	}
+	return false
+}
+
+// scrollArrow paints a strip of a menu with a small triangle pointing up or
+// down: there are more rows that way.
+func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
+	fill(gtx, r, colPopup)
+	cx, cy := float32(r.Min.X+r.Dx()/2), float32(r.Min.Y+r.Dy()/2)
+	u := float32(gtx.Dp(4))
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	if up {
+		p.MoveTo(f32.Pt(cx-u, cy+u/2))
+		p.LineTo(f32.Pt(cx+u, cy+u/2))
+		p.LineTo(f32.Pt(cx, cy-u/2))
+	} else {
+		p.MoveTo(f32.Pt(cx-u, cy-u/2))
+		p.LineTo(f32.Pt(cx+u, cy-u/2))
+		p.LineTo(f32.Pt(cx, cy+u/2))
+	}
+	p.Close()
+	paint.FillShape(gtx.Ops, colDim, clip.Outline{Path: p.End()}.Op())
+}
+
 // layoutMenuBar draws the bar and returns its height.
 func (s *state) layoutMenuBar(gtx layout.Context) int {
 	m := &s.menu
@@ -606,27 +761,49 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	x := gtx.Dp(4)
 	for i, title := range m.titles {
 		tw := s.textW(gtx, title, menuTextSp)
-		r := image.Rect(x, 0, x+tw+2*pad, h)
-		m.rects[i] = r
-		for _, pe := range area(gtx, m.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorDefault) {
-			switch {
-			case pe.Kind == pointer.Press && pe.Buttons == pointer.ButtonPrimary:
-				if m.open == i {
-					s.closeMenus()
-				} else {
-					s.openTopMenu(i, false)
-				}
-			case pe.Kind == pointer.Enter && m.pop != nil && !m.ctx && m.open != i:
-				s.openTopMenu(i, m.hot >= 0)
-			}
+		m.rects[i] = image.Rect(x, 0, x+tw+2*pad, h)
+		x = m.rects[i].Max.X
+	}
+	// The events of every title first.
+	if len(m.in) != len(m.titles) {
+		m.in = make([]bool, len(m.titles))
+	}
+	hover, pressed := -1, -1
+	for i := range m.titles {
+		evs := areaEvents(gtx, m.hits[i], menuRowKinds, false)
+		m.in[i] = hoverIn(m.in[i], evs)
+		if m.in[i] {
+			hover = i
 		}
+		if pressedPrimary(evs) {
+			pressed = i
+		}
+	}
+	if hover != m.hover {
+		m.hover = hover
+		// With a dropdown open, the title under the pointer opens its own.
+		if hover >= 0 && m.pop != nil && !m.ctx && m.open != hover {
+			s.openTopMenu(hover, m.hot >= 0)
+		}
+	}
+	if pressed >= 0 {
+		if m.open == pressed {
+			s.closeMenus()
+		} else {
+			s.openTopMenu(pressed, false)
+		}
+	}
+	m.litTitles = m.litTitles[:0]
+	for i, title := range m.titles {
+		r := m.rects[i]
+		areaOp(gtx, m.hits[i], r, pointer.CursorDefault)
 		bg := colBar
 		if m.open == i || m.hot == i {
 			bg = colSel
+			m.litTitles = append(m.litTitles, i)
 		}
 		fill(gtx, r, bg)
 		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, colText, 0)
-		x = r.Max.X
 	}
 	return h
 }
@@ -649,6 +826,9 @@ func (s *state) layoutMenuOverlay(gtx layout.Context) {
 		event.Op(gtx.Ops, &m.tag)
 		st.Pop()
 	}
+	// The keys were handled before the bar was drawn; this call registers
+	// the key filters of a menu that opened later in this frame (a click on
+	// a title), without which the focus above does not take.
 	s.menuKeys(gtx)
 	if m.pop == nil {
 		return
@@ -665,16 +845,24 @@ func (s *state) layoutMenuOverlay(gtx layout.Context) {
 			return
 		}
 	}
-	for p := m.pop; p != nil; p = p.child {
-		s.layoutPopup(gtx, m.pop, p, win)
+	root := m.pop
+	for p := root; p != nil; p = p.child {
+		if !s.layoutPopup(gtx, root, p, win, top) || m.pop != root {
+			// A row ran its command and closed the menus.
+			gtx.Execute(op.InvalidateCmd{})
+			return
+		}
 	}
 }
 
-// layoutPopup draws one menu level and handles hover and clicks.
-func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point) {
+// layoutPopup draws one menu level and handles hover, clicks and scrolling.
+// A menu taller than the window below top scrolls. It returns false when a
+// row closed the menus.
+func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point, top int) bool {
 	rowH, sepH, pad := gtx.Dp(menuRowDp), gtx.Dp(menuSepDp), gtx.Dp(12)
 	gap := gtx.Dp(28)
-	w, hgt := 0, gtx.Dp(8)
+	edge := gtx.Dp(4) // the margin above the first and below the last row
+	w, hgt := 0, 2*edge
 	for _, it := range p.items {
 		if it.sep {
 			hgt += sepH
@@ -694,67 +882,138 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 	}
 	w += 2 * pad
 	w = min(max(w, gtx.Dp(160)), max(win.X-gtx.Dp(8), gtx.Dp(160)))
-	// Keep it inside the window.
+	// Keep it inside the window, below top (the bar of a dropdown).
 	if p.at.X+w > win.X {
 		p.at.X = max(win.X-w, 0)
 		if q := root.parentOf(p); q != nil {
 			p.at.X = max(q.at.X-w, 0) // a submenu goes to the left of its parent
 		}
 	}
+	p.at.Y = max(p.at.Y, top)
 	if p.at.Y+hgt > win.Y {
-		p.at.Y = max(win.Y-hgt, 0)
+		p.at.Y = max(win.Y-hgt, top)
 	}
-	box := image.Rect(p.at.X, p.at.Y, p.at.X+w, p.at.Y+hgt)
-	// Swallow clicks on the frame so the scrim does not close the menu.
+	viewH := max(min(hgt, win.Y-p.at.Y), rowH+2*edge)
+	box := image.Rect(p.at.X, p.at.Y, p.at.X+w, p.at.Y+viewH)
+	maxScroll := hgt - viewH
+
+	// Row positions in the content, before scrolling.
 	if len(p.hits) < len(p.items)+1 {
 		for len(p.hits) < len(p.items)+1 {
 			p.hits = append(p.hits, new(hit))
 		}
 	}
-	_ = area(gtx, p.hits[len(p.items)], box, pointer.Press, pointer.CursorDefault)
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
-
+	if len(p.in) != len(p.items) {
+		p.in = make([]bool, len(p.items))
+	}
 	p.rects = p.rects[:0]
-	y := box.Min.Y + gtx.Dp(4)
+	y := edge
+	for _, it := range p.items {
+		h := rowH
+		if it.sep {
+			h = sepH
+		}
+		p.rects = append(p.rects, image.Rect(box.Min.X+gtx.Dp(3), y, box.Max.X-gtx.Dp(3), y+h))
+		y += h
+	}
+
+	// Scrolling: the wheel over the menu, and the keyboard's row kept in view.
+	for _, pe := range areaEvents(gtx, p.hits[len(p.items)], pointer.Press|pointer.Scroll, false) {
+		if pe.Kind == pointer.Scroll {
+			p.scroll += int(pe.Scroll.Y)
+		}
+	}
+	evs := make([][]pointer.Event, len(p.items))
 	for i, it := range p.items {
 		if it.sep {
-			p.rects = append(p.rects, image.Rect(box.Min.X, y, box.Max.X, y+sepH))
-			fill(gtx, image.Rect(box.Min.X+pad/2, y+sepH/2, box.Max.X-pad/2, y+sepH/2+1), colBorder)
-			y += sepH
 			continue
 		}
-		r := image.Rect(box.Min.X+gtx.Dp(3), y, box.Max.X-gtx.Dp(3), y+rowH)
-		p.rects = append(p.rects, r)
-		enabled := s.enabledItem(it)
-		for _, pe := range area(gtx, p.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorDefault) {
-			switch {
-			case pe.Kind == pointer.Enter && enabled:
-				p.sel = i
-				if it.sub != nil {
-					s.activateItem(p, i, false)
-				} else {
-					p.child = nil
-				}
-			case pe.Kind == pointer.Press && pe.Buttons == pointer.ButtonPrimary && enabled:
-				s.activateItem(p, i, false)
-				gtx.Execute(op.InvalidateCmd{})
+		evs[i] = areaEvents(gtx, p.hits[i], menuRowKinds|pointer.Scroll, false)
+		for _, pe := range evs[i] {
+			if pe.Kind == pointer.Scroll {
+				p.scroll += int(pe.Scroll.Y)
 			}
 		}
+	}
+	p.scroll = min(max(p.scroll, 0), max(maxScroll, 0))
+	before := p.scroll
+	if p.reveal && p.sel >= 0 && p.sel < len(p.rects) {
+		// Clear of the arrows at the ends, see below.
+		r, margin := p.rects[p.sel], edge+gtx.Dp(8)
+		if r.Min.Y-margin < p.scroll {
+			p.scroll = r.Min.Y - margin
+		} else if r.Max.Y+margin > p.scroll+viewH {
+			p.scroll = r.Max.Y + margin - viewH
+		}
+	}
+	p.reveal = false
+	p.scroll = min(max(p.scroll, 0), max(maxScroll, 0))
+	keyScrolled := p.scroll != before
+	for i := range p.rects {
+		p.rects[i] = p.rects[i].Add(image.Pt(0, box.Min.Y-p.scroll))
+	}
+
+	// Hover and clicks.
+	hover, pressed := -1, -1
+	for i, it := range p.items {
+		if it.sep {
+			p.in[i] = false
+			continue
+		}
+		p.in[i] = hoverIn(p.in[i], evs[i])
+		if p.in[i] {
+			hover = i
+		}
+		if pressedPrimary(evs[i]) {
+			pressed = i
+		}
+	}
+	if hover != p.hover {
+		p.hover = hover
+		if !p.skipHover {
+			s.hoverRow(p, hover)
+		}
+	}
+	p.skipHover = keyScrolled
+	if pressed >= 0 && s.enabledItem(p.items[pressed]) {
+		s.activateItem(p, pressed, false)
+		if s.menu.pop != root {
+			return false
+		}
+	}
+
+	// Drawing.
+	// The frame takes the clicks between rows, so the scrim does not close
+	// the menu, and the wheel.
+	areaOp(gtx, p.hits[len(p.items)], box, pointer.CursorDefault)
+	fill(gtx, box, colPopup)
+	outline(gtx, box, colBorder)
+	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
+	p.lit = p.lit[:0]
+	for i, it := range p.items {
+		r := p.rects[i]
+		if r.Max.Y <= box.Min.Y || r.Min.Y >= box.Max.Y {
+			continue
+		}
+		if it.sep {
+			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), colBorder)
+			continue
+		}
+		areaOp(gtx, p.hits[i], r, pointer.CursorDefault)
+		enabled := s.enabledItem(it)
 		if p.sel == i && enabled {
 			fill(gtx, r, colSel)
+			p.lit = append(p.lit, i)
 		}
 		c := colText
 		if !enabled {
 			c = colDim
 		}
-		ty := y + s.vcenter(gtx, menuTextSp, rowH)
-		if it.cmd == ide.CmdStopOnBRK && s.dbgStatus.Stops.BRK || it.cmd == ide.CmdStopOnIRQ && s.dbgStatus.Stops.IRQ || it.cmd == ide.CmdStopOnNMI && s.dbgStatus.Stops.NMI ||
-			it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks || it.cmd == ide.CmdViewInlayHints && s.inlay || it.cmd == ide.CmdViewLanguageEn && s.langIs("en") || it.cmd == ide.CmdViewLanguagePl && s.langIs("pl") || it.cmd == ide.CmdViewPixelFont && s.look.pixelFont || it.cmd == ide.CmdViewPetsciiGlyphs && s.look.petsciiGlyphs || it.cmd == ide.CmdEditPetsciiKeys && s.look.petsciiKeys || it.cmd == ide.CmdEditVim && s.vim.on ||
-			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX || it.cmd == ide.CmdToggleHelp && s.help.visible || it.cmd == ide.CmdGitToggle && s.gp.visible || it.cmd == ide.CmdHelpGuidance && s.guideInit().Enabled || it.cmd == ide.CmdToggleSID && s.sid.visible {
+		ty := r.Min.Y + s.vcenter(gtx, menuTextSp, rowH)
+		if s.itemChecked(it) {
 			// A check box, drawn: the embedded fonts have no check mark glyph.
 			sz := gtx.Dp(6)
-			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, y+(rowH+sz)/2), c)
+			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), r.Min.Y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, r.Min.Y+(rowH+sz)/2), c)
 		}
 		s.drawText(gtx, image.Pt(r.Min.X+pad-gtx.Dp(3), ty), s.itemTitle(it), menuTextSp, c, r.Dx()-pad)
 		if it.cmd != "" {
@@ -766,11 +1025,18 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 		if it.sub != nil {
 			chevron(gtx, image.Rect(r.Max.X-gtx.Dp(18), r.Min.Y, r.Max.X-gtx.Dp(4), r.Max.Y), false, c)
 		}
-		y += rowH
 		if it.sub != nil && p.child != nil && p.sel == i {
-			p.child.at = image.Pt(box.Max.X-gtx.Dp(2), r.Min.Y-gtx.Dp(4))
+			p.child.at = image.Pt(box.Max.X-gtx.Dp(2), r.Min.Y-edge)
 		}
 	}
+	// Arrows say that there is more above or below.
+	if p.scroll > 0 {
+		scrollArrow(gtx, image.Rect(box.Min.X+1, box.Min.Y+1, box.Max.X-1, box.Min.Y+edge+gtx.Dp(8)), true)
+	}
+	if p.scroll < maxScroll {
+		scrollArrow(gtx, image.Rect(box.Min.X+1, box.Max.Y-edge-gtx.Dp(8), box.Max.X-1, box.Max.Y-1), false)
+	}
+	return true
 }
 
 // pathLabel shortens a long path for a menu: the last two elements.

@@ -12,6 +12,10 @@ const shiftMod = key.ModShortcut | key.ModShift
 func TestVimShiftGivesTheCommandBack(t *testing.T) {
 	vs, _ := Preset(PresetVSCode)
 	jb, _ := Preset(PresetJetBrains)
+	jbR := CmdEditReplaceInFiles
+	if runtime.GOOS == "darwin" {
+		jbR = CmdDebug // Cmd+R runs and Cmd+Shift+R debugs on a Mac
+	}
 	for _, tc := range []struct {
 		km   *Keymap
 		name key.Name
@@ -36,7 +40,7 @@ func TestVimShiftGivesTheCommandBack(t *testing.T) {
 		{jb, "B", CmdGoDefinition},
 		{jb, "A", CmdViewPalette},
 		{jb, "N", CmdGoQuickOpen},
-		{jb, "R", CmdEditReplaceInFiles},
+		{jb, "R", jbR},
 	} {
 		got, ok := tc.km.VimShift(tc.name, shiftMod)
 		if !ok || got != tc.want {
@@ -117,9 +121,17 @@ func TestVimShadowed(t *testing.T) {
 		{PresetJetBrains, map[key.Name]Command{"A": CmdEditSelectAll, "F": CmdEditFind, "N": CmdFileNew, "R": CmdEditReplace, "Z": CmdEditUndo}},
 	} {
 		if runtime.GOOS == "darwin" && tc.preset == PresetVSCode {
-			tc.want["G"] = CmdEditFindNext // Cmd+G, Cmd+Shift+G: macOS only, where Vim takes no Cmd key
+			// macOS only, where Vim takes no Cmd key: Cmd+G and Cmd+Shift+G
+			// (Find Next, Previous), Cmd+L and Cmd+Shift+L (Go to Line, Select
+			// All Occurrences), Cmd+R and Cmd+Shift+R (Build and Run, Debug).
+			tc.want["G"] = CmdEditFindNext
+			tc.want["L"] = CmdGoLine
+			tc.want["R"] = CmdRun
 		} else if tc.preset == PresetVSCode {
 			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is the Git panel
+		}
+		if runtime.GOOS == "darwin" && tc.preset == PresetJetBrains {
+			tc.want["R"] = CmdRun // Cmd+Shift+R is Start Debugging
 		}
 		if runtime.GOOS != "darwin" && tc.preset == PresetJetBrains {
 			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is Go to Address

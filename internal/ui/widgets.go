@@ -51,6 +51,17 @@ func areaX(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, 
 }
 
 func areaScroll(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor, horiz bool) []pointer.Event {
+	evs := areaEvents(gtx, tag, kinds, horiz)
+	areaOp(gtx, tag, r, cursor)
+	return evs
+}
+
+// areaEvents returns the events of the kinds asked for that an area got
+// since the last frame, without registering the area: a widget that must
+// see the events of all its parts before it draws any of them calls it for
+// each part, then areaOp. The positions are relative to the area's r.Min in
+// the frame that registered it.
+func areaEvents(gtx layout.Context, tag *hit, kinds pointer.Kind, horiz bool) []pointer.Event {
 	var evs []pointer.Event
 	f := pointer.Filter{Target: tag, Kinds: kinds, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
 	if horiz {
@@ -65,13 +76,17 @@ func areaScroll(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.K
 			evs = append(evs, pe)
 		}
 	}
+	return evs
+}
+
+// areaOp registers the pointer area of a tag at r; see areaEvents.
+func areaOp(gtx layout.Context, tag *hit, r image.Rectangle, cursor pointer.Cursor) {
 	st := op.Offset(r.Min).Push(gtx.Ops)
 	cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
 	cursor.Add(gtx.Ops)
 	event.Op(gtx.Ops, tag)
 	cl.Pop()
 	st.Pop()
-	return evs
 }
 
 // fill paints a rectangle.

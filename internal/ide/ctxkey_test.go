@@ -14,7 +14,7 @@ func TestContextMenuAndHelpKeys(t *testing.T) {
 		run  Command
 	}{
 		PresetVSCode:    {key.ModShift, ""},
-		PresetJetBrains: {key.ModShift | key.ModCtrl, CmdRun},
+		PresetJetBrains: {key.ModShift | key.ModShortcut, CmdRun}, // Ctrl, or Cmd on a Mac
 	} {
 		km, ok := Preset(name)
 		if !ok {

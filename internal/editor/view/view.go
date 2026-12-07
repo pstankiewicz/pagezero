@@ -227,6 +227,9 @@ type Editor struct {
 	spans  []pettext.Span
 	// dropEdit drops the text a key press typed after a PETSCII key took it.
 	dropEdit bool
+	// dropTextAt drops the text events of the frame at that time: the key
+	// that typed them ran a command of the window (DropText).
+	dropTextAt time.Time
 
 	// FilePath is the file the buffer holds ("" for none): the Vim mode's
 	// "% register and file marks use it.

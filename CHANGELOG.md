@@ -36,6 +36,42 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   now writes `$1b` to `$D011` (English and Polish text), the first handler
   counts frames in `$C000`, and the real-VICE test fails when the interrupt
   fires only once.
+- Menus follow the pointer on the next frame. A frame used to paint a row
+  before it handled the pointer entering a later row, and then waited for
+  the next input, so moving down a menu left several rows highlighted. Leaving
+  a row (onto a separator, a greyed out row or out of the menu) now clears it,
+  and the arrow keys and the pointer share one highlight. The menu bar shows
+  the arrow keys' title in the same frame.
+- Moving the pointer along the menu bar with a menu open switches menus at
+  once, also when the open menu (View, Debug, Git) is taller than the window:
+  such a menu used to be moved up over the bar and swallowed the pointer
+  there. Long menus now stay below the bar and scroll.
+- Build and Run had no working key on a Mac: the menu showed Ctrl+F5, which
+  macOS takes for itself ("Move focus to the window toolbar"), with or without
+  the Vim mode. On macOS the keymaps now use Cmd and no Control key except
+  Ctrl+Tab: Build and Run is Cmd+R, Start Debugging Cmd+Shift+R (F5 still
+  works), Stop Cmd+Alt+. (Shift+F5 still works), Run to Cursor Cmd+F10, Go to
+  Line Cmd+L, Go to Address Cmd+Alt+G, Go to BASIC Line Cmd+Alt+J, the Git
+  panel Cmd+9, Add Caret Above and Below Cmd+Alt+Up and Down, and Find Next and
+  Previous show Cmd+G and Cmd+Shift+G. The JetBrains keymap follows IntelliJ's
+  macOS keymap (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close tab,
+  Cmd+Shift+F10 context menu, Cmd+D add next occurrence). Windows and Linux are
+  unchanged. The messages that name the run keys take them from the keymap.
+- Stepping and navigation on a Mac no longer depend on F-keys, which need Fn on
+  a laptop and which macOS may take (F11 is Show Desktop; upgraded Macs can
+  keep F10 and F12 for Expose and Dashboard). Both keymaps show Step Over
+  Cmd+Alt+O, Step Into Cmd+Alt+I, Step Out Cmd+Alt+U, Find References
+  Cmd+Alt+E and Show Context Menu Cmd+Alt+K; the VS Code keymap has Go to
+  Definition on Cmd+Alt+B. The F-keys still work as second keys. In the
+  JetBrains keymap on a Mac, Build and Run is Cmd+R and Start Debugging
+  Cmd+Shift+R as in the VS Code one, Resume is Cmd+Alt+R (IntelliJ's), Stop
+  Cmd+Alt+., Replace Cmd+Alt+F, Replace in Files Cmd+Alt+Shift+F, and the menu
+  bar Option+F10. The debugger's status line names the keys of the keymap.
+- An Option shortcut on a Mac (Option+Shift+F, Format) no longer also types
+  its character ("Ï") into the editor.
+- The manual said Alt or F10 focuses the menu bar; it is a tap of Alt or
+  Alt+F10 on Windows and Linux (F10 in the JetBrains keymap) and Option+F10 on
+  a Mac.
 
 ## [1.0.0] - 2026-12-07
 
