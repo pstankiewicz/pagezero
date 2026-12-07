@@ -465,6 +465,23 @@ is about 12 MB, the peak heap about 45 MB). The no-project run is bimodal:
 about 53 MB with one drawable and 62 MB when a second frame needs a second
 drawable (see `docs/notes/macos-drawables-ram.md`).
 
+On `f5-ram2` the no-project run lost about 4.5 MB (10 runs, two drawables:
+63.2-64.8 MB before, 58.5-60.3 MB after; under load 58.8-61.5 against
+63.8-67.4 interleaved). Most of it is i18n: go-i18n's loader parsed English
+and the language in use (about 10 MB of allocations, 3 MB live); now only
+the language in use is read, by a linear scanner, and go-i18n fills in the
+placeholders of a message on first use. The hint strip and `textW` no
+longer build glyph outlines to measure text. What is left at the peak:
+two drawables (18 MB IOSurface), the C heap of the system frameworks
+(about 13 MB "Malloc Small": Objective-C, CoreFoundation, ICU, Metal), the
+Go runtime and heap (about 11 MB "Untagged"), and the Metal start-up
+transient (about 5 MB). A `debug.FreeOSMemory` after the first frame was
+measured and dropped (1.4 ms, no change in the peak beyond the noise).
+
+Profiling (`-cpuprofile`, the heap profile of `PZ_BENCH_HEAP`) needs a build
+with `-tags pprof`: a release build does not link `runtime/pprof`.
+`PZ_BENCH_HEAP` prints the memory statistics in every build.
+
 Package sizes: `-packages <dir>` (default: the newest directory in
 `dist/release`; `-packages none` skips) checks every `.dmg`, `.zip`,
 `-setup.exe`, `.AppImage`, `.tar.gz` and `.deb` there against 25 MB. Formats
