@@ -165,6 +165,8 @@ func TestVimKeyOf(t *testing.T) {
 		{key.Event{Name: key.NameTab, Modifiers: key.ModShift}, vim.Key{R: vim.KeyTab, Mod: vim.ModShift}, true},
 		{key.Event{Name: "F5"}, vim.Key{R: vim.KeyF1 + 4}, true},
 		{key.Event{Name: "A"}, vim.Key{}, false},
+		{key.Event{Name: "A", Modifiers: key.ModCtrl | key.ModAlt}, vim.Key{}, false}, // AltGr+a types ą
+		{key.Event{Name: "A", Modifiers: key.ModAlt}, vim.Key{R: 'a', Mod: vim.ModAlt}, true},
 		{key.Event{Name: key.NameSpace, Modifiers: key.ModCtrl}, vim.Key{R: ' ', Mod: vim.ModCtrl}, true},
 	} {
 		k, ok := vimKeyOf(tc.ev)

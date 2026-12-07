@@ -144,6 +144,11 @@ func vimKeyOf(ev key.Event) (vim.Key, bool) {
 		// A plain character arrives as text (an EditEvent).
 		return vim.Key{}, false
 	}
+	if mod&vim.ModCtrl != 0 && mod&vim.ModAlt != 0 {
+		// Ctrl+Alt is AltGr on Windows: the letter it types (ą, ł ...)
+		// arrives as text, and the key must not reach "r", "f" or "t" first.
+		return vim.Key{}, false
+	}
 	if r >= 'A' && r <= 'Z' {
 		r += 'a' - 'A' // Ctrl-Shift-A is Ctrl-A in Vim
 	}

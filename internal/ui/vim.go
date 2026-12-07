@@ -111,8 +111,9 @@ func (s *state) setVim(on, save bool) {
 
 // vimForward gives the focused editor a Ctrl key that a shortcut of the
 // window would take: in the Vim mode Ctrl-R, Ctrl-O, Ctrl-V ... are Vim's.
-// Keys with Shift, function keys, Ctrl-S and Ctrl-Space stay the IDE's, and
-// so do the macOS Command shortcuts.
+// Keys with Shift or Alt (Ctrl+Alt is AltGr on Windows), function keys,
+// Ctrl+digit, Ctrl-S and Ctrl-Space stay the IDE's, and so do the macOS
+// Command shortcuts.
 func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
 	if !s.vim.on || ke.State != key.Press {
 		return false
@@ -122,7 +123,7 @@ func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
 		return false
 	}
 	m := ke.Modifiers
-	if !m.Contain(key.ModCtrl) || m.Contain(key.ModShift) || m.Contain(key.ModCommand) || m.Contain(key.ModSuper) {
+	if !m.Contain(key.ModCtrl) || m.Contain(key.ModShift) || m.Contain(key.ModAlt) || m.Contain(key.ModCommand) || m.Contain(key.ModSuper) {
 		return false
 	}
 	if !vimCtrlKey(ke.Name) {
