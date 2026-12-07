@@ -60,7 +60,16 @@ type Deps struct {
 	// RunLoaded puts the BASIC program into the machine that a loader has
 	// prepared and runs it, without a reset.
 	RunLoaded func(ctx context.Context, s Session, prg string) error
+	// WatchBasic watches a plain run of a BASIC program for its run time
+	// errors; StartProgram then starts the program (autostart through the
+	// monitor). Without WatchBasic a BASIC program starts from VICE's
+	// command line and nothing is watched.
+	WatchBasic   func(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error)
+	StartProgram func(ctx context.Context, s Session, path string) error
 }
+
+// BasicWatcher is a running watch of a BASIC program (*debugger.BasicWatch).
+type BasicWatcher interface{ Close() }
 
 // DefaultDeps returns the real settings, build, compilers and VICE.
 func DefaultDeps() Deps {
@@ -78,12 +87,32 @@ func DefaultDeps() Deps {
 			}
 			return s, nil
 		},
-		Attach:     attachVICE,
-		Shutdown:   vice.Shutdown,
-		Compilers:  builtin.Compilers(),
-		WaitLoader: waitLoader,
-		RunLoaded:  runLoaded,
+		Attach:       attachVICE,
+		Shutdown:     vice.Shutdown,
+		Compilers:    builtin.Compilers(),
+		WaitLoader:   waitLoader,
+		RunLoaded:    runLoaded,
+		WatchBasic:   watchBasic,
+		StartProgram: startProgram,
 	}
+}
+
+func watchBasic(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error) {
+	c, err := monitorOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return debugger.WatchBasic(ctx, c, opt)
+}
+
+func startProgram(ctx context.Context, s Session, path string) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return c.Autostart(cctx, path, true)
 }
 
 // loaderWait bounds the wait for a loader to finish.
@@ -232,13 +261,26 @@ type Status struct {
 	// is set but unusable ("" when it is not set). SettingsKey and
 	// SettingsPath say where to set it ("dialects.simons").
 	DialectName, DialectWhy string
+
+	// Runtime are the stops of the BASIC program of the last plain run
+	// (run time errors, BREAK, END), oldest first, at most maxRuntime;
+	// RuntimeSeq grows with each.
+	Runtime    []RuntimeEvent
+	RuntimeSeq uint64
 }
 
 // live is the running emulator and who ended it.
 type live struct {
-	sess Session
-	dbg  *Debug      // nil unless debugging
-	byUs atomic.Bool // we are stopping it on purpose
+	sess  Session
+	watch BasicWatcher // nil unless a BASIC program is watched
+	dbg   *Debug       // nil unless debugging
+	byUs  atomic.Bool  // we are stopping it on purpose
+}
+
+func (l *live) closeWatch() {
+	if l.watch != nil {
+		l.watch.Close()
+	}
 }
 
 // Controller runs builds and the emulator in the background, one at a time,
@@ -248,6 +290,7 @@ type Controller struct {
 	wake func()
 
 	mu     sync.Mutex
+	runGen uint64 // grows with every watched BASIC run (basicrun.go)
 	st     Status
 	busy   bool
 	cancel context.CancelFunc
@@ -322,6 +365,7 @@ func (c *Controller) Stop() bool {
 			if l.dbg != nil {
 				l.dbg.Close()
 			}
+			l.closeWatch()
 			_ = l.sess.Stop()
 			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
 		}()
@@ -347,6 +391,7 @@ func (c *Controller) Shutdown() {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
+		l.closeWatch()
 		_ = l.sess.Stop()
 	}
 	if c.deps.Shutdown != nil {
@@ -483,9 +528,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
-	c.publish(func(st *Status) { st.Kind = KindLaunching }, false)
+	c.publish(func(st *Status) { st.Kind = KindLaunching; st.Runtime = nil; st.RuntimeSeq++ }, false)
+	// A plain run of a BASIC program is watched for its run time errors:
+	// VICE starts without it, the watch sets its checkpoints, and then the
+	// program starts.
+	watched := job.Run && !job.Debug && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
 
 	var sess Session
+	var watch BasicWatcher
 	for attempt := 0; ; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
 		switch {
@@ -493,6 +543,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			prog = vice.Program{Path: loader} // the program follows once the loader is done
 		case job.Debug && res.Language != project.LangCart:
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
+		case watched:
+			prog = vice.Program{} // the watch sets its checkpoints first
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
@@ -522,6 +574,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		err := wait(ctx, sess, loader)
 		if err == nil && !job.Debug {
+			if watched {
+				watch = c.startWatch(ctx, sess, res, set)
+			}
 			run := c.deps.RunLoaded
 			if run == nil {
 				run = func(context.Context, Session, string) error {
@@ -538,7 +593,20 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return c.crashed(err, err.Error())
 		}
 	}
-	l := &live{sess: sess}
+	if watched && loader == "" {
+		watch = c.startWatch(ctx, sess, res, set)
+		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+			if watch != nil {
+				watch.Close()
+			}
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	l := &live{sess: sess, watch: watch}
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {
@@ -756,6 +824,7 @@ func (c *Controller) endSession() {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
+		l.closeWatch()
 		_ = l.sess.Stop()
 	}
 }

@@ -125,6 +125,10 @@ type Debug struct {
 	// MeasureCalls is how many calls "measure function" runs: 0 for one, at
 	// most [MaxMeasureCalls].
 	MeasureCalls int `toml:"measure_calls"`
+	// BasicErrorStop keeps a BASIC program stopped at a run time error in
+	// a plain run (the emulator waits) instead of letting BASIC go on to
+	// READY, which is the default.
+	BasicErrorStop bool `toml:"basic_error_stop"`
 }
 
 // MaxMeasureCalls is the most calls one measurement takes.
