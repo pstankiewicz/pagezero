@@ -202,6 +202,7 @@ type state struct {
 	grid   grid
 	exp    projectTree
 	menu   menuState
+	nm     nativeMenu // the system's menu bar (macOS)
 	pal    palette
 	binReq bool               // the hex tab takes the keyboard on the next frame
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
@@ -378,6 +379,7 @@ func Run(w *app.Window, opts Options) error {
 		s.dlg.listen(ev)
 		limitDrawables(ev)
 		s.nativeDropEvent(ev)
+		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
@@ -404,6 +406,8 @@ func Run(w *app.Window, opts Options) error {
 				w.Option(app.Title(t))
 			}
 			e.Frame(gtx.Ops)
+			// After the frame is handed over: the native menus do not delay it.
+			s.nativeMenuSync()
 			if opts.Bench != nil {
 				opts.Bench.frameDone()
 			}
@@ -582,6 +586,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.handleKeys(gtx)
 	s.dropFrame()
 	s.nativeDropFrame()
+	s.nativeMenuFrame()
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]
