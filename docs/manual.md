@@ -2545,7 +2545,8 @@ These items of the design are not implemented in this version:
   chosen in `View > Language`, see section 20).
 - Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
-- Dragging tabs between groups and a scrolling tab strip.
+- A scrolling tab strip of the editor groups. (Tabs of graphics editors and
+  text files can be dragged onto another group, section 14.6.)
 - Dropping files from the file manager onto the window works on macOS,
   Windows and Linux (X11 and Wayland, including Sway and other wlroots
   compositors; a `.sid` is added like `Music > Add Tune`, other files are
