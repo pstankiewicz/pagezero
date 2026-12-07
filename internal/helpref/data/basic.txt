@@ -1,0 +1,675 @@
+# BASIC V2 keywords. The token and the abbreviation come from the tokenizer.
+= end
+syn: END
+en: Stops the program and returns to the READY prompt. CONT starts it again after the END.
+pl: Kończy program i wraca do znaku gotowości READY. CONT uruchamia go dalej od miejsca po END.
+err.en: A program that simply runs out of lines ends the same way, so END is needed mostly in the middle of a program, before the subroutines.
+err.pl: Program, któremu skończyły się linie, kończy się tak samo, więc END przydaje się głównie w środku programu, przed podprogramami.
+ex:
+  10 print "main program"
+  20 end
+  30 print "a subroutine would start here"
+= for
+syn: FOR var = start TO limit [STEP step]
+en: Begins a counting loop. The variable gets the start value and the lines up to the matching NEXT run again until it passes the limit.
+pl: Zaczyna pętlę zliczającą. Zmienna dostaje wartość początkową, a linie aż do pasującego NEXT powtarzają się, dopóki zmienna nie przekroczy limitu.
+err.en: ?NEXT WITHOUT FOR when the NEXT is missing its FOR; the loop runs at least once even when the start is past the limit; a float loop variable collects rounding errors.
+err.pl: ?NEXT WITHOUT FOR, gdy NEXT nie ma swojego FOR; pętla wykona się co najmniej raz, nawet gdy start jest poza limitem; zmienna zmiennoprzecinkowa zbiera błędy zaokrągleń.
+ex:
+  10 for i=1 to 10
+  20 print i
+  30 next i
+= next
+syn: NEXT [var[,var...]]
+en: Closes a FOR loop: it adds the step to the variable and jumps back while the limit is not passed. NEXT I,J closes two nested loops, the inner one first.
+pl: Zamyka pętlę FOR: dodaje krok do zmiennej i wraca na początek, dopóki limit nie zostanie przekroczony. NEXT I,J zamyka dwie zagnieżdżone pętle, najpierw wewnętrzną.
+err.en: ?NEXT WITHOUT FOR when no loop is open or the variable does not belong to an open loop; closing loops in the wrong order loses the inner ones.
+err.pl: ?NEXT WITHOUT FOR, gdy żadna pętla nie jest otwarta albo zmienna nie należy do otwartej pętli; zamknięcie pętli w złej kolejności gubi wewnętrzne.
+ex:
+  10 for y=1 to 3
+  20 for x=1 to 3
+  30 print x*y;
+  40 next x,y
+= data
+syn: DATA value[,value...]
+en: Holds values that READ takes one after another. The values are kept as written; text only needs quotes when it holds a comma, a colon or leading spaces.
+pl: Przechowuje wartości, które READ pobiera po kolei. Wartości są zapisane tak, jak je wpisano; tekst potrzebuje cudzysłowu tylko z przecinkiem, dwukropkiem lub spacjami na początku.
+err.en: ?OUT OF DATA when READ wants more than the DATA lines hold; ?SYNTAX ERROR when READ puts text in a number variable. DATA does nothing when it is run, so it can sit anywhere.
+err.pl: ?OUT OF DATA, gdy READ chce więcej niż mają linie DATA; ?SYNTAX ERROR, gdy READ wkłada tekst do zmiennej liczbowej. DATA nic nie robi przy wykonaniu, więc może leżeć gdziekolwiek.
+ex:
+  10 read a$,n
+  20 print a$;n
+  30 data "score",120
+= input#
+syn: INPUT# file[,var...]
+en: Reads values from an open file or device (a disk file, the keyboard channel 0) into variables. The values are separated by commas or end-of-line characters.
+pl: Czyta wartości z otwartego pliku lub urządzenia (plik na dysku, klawiatura – kanał 0) do zmiennych. Wartości rozdzielają przecinki lub znaki końca linii.
+err.en: ?FILE NOT OPEN if there was no OPEN; check the drive status (ST, or the error channel) after reading; a text longer than 80 characters gives ?STRING TOO LONG.
+err.pl: ?FILE NOT OPEN, gdy nie było OPEN; po czytaniu sprawdź stan napędu (ST lub kanał błędów); tekst dłuższy niż 80 znaków daje ?STRING TOO LONG.
+ex:
+  10 open 2,8,2,"data,s,r"
+  20 input#2,a$
+  30 close 2
+  40 print a$
+= input
+syn: INPUT ["prompt";] var[,var...]
+en: Waits for the user to type values and press RETURN. The optional prompt text is printed first; a question mark follows it.
+pl: Czeka, aż użytkownik wpisze wartości i naciśnie RETURN. Opcjonalny tekst zachęty drukuje się najpierw, a po nim znak zapytania.
+err.en: ?REDO FROM START when text is typed for a number; INPUT works only in a running program (?ILLEGAL DIRECT in direct mode); an empty answer keeps the old value of the variable; for single keys use GET.
+err.pl: ?REDO FROM START, gdy zamiast liczby wpisano tekst; INPUT działa tylko w uruchomionym programie (?ILLEGAL DIRECT w trybie bezpośrednim); pusta odpowiedź zostawia starą wartość zmiennej; dla pojedynczych klawiszy użyj GET.
+ex:
+  10 input "your name";n$
+  20 print "hello, ";n$
+= dim
+syn: DIM var(max[,max...])
+en: Reserves an array. DIM A(20) makes 21 elements, A(0) to A(20). Arrays used without DIM get 11 elements (0 to 10).
+pl: Rezerwuje tablicę. DIM A(20) tworzy 21 elementów, od A(0) do A(20). Tablice użyte bez DIM mają 11 elementów (0 do 10).
+err.en: ?REDIM'D ARRAY when an array is dimensioned twice or used before its DIM; ?BAD SUBSCRIPT when the index is over the maximum; ?OUT OF MEMORY for a huge array. Numbers are floats and take 5 bytes each.
+err.pl: ?REDIM'D ARRAY, gdy tablicę wymiaruje się dwa razy lub użyto jej przed DIM; ?BAD SUBSCRIPT, gdy indeks przekracza maksimum; ?OUT OF MEMORY dla ogromnej tablicy. Liczby są zmiennoprzecinkowe i zajmują po 5 bajtów.
+ex:
+  10 dim a(20),n$(5)
+  20 a(20)=1:n$(5)="last"
+= read
+syn: READ var[,var...]
+en: Takes the next values of the DATA lines and puts them in the variables. RESTORE starts again at the first value.
+pl: Pobiera kolejne wartości z linii DATA i wkłada je do zmiennych. RESTORE zaczyna od nowa od pierwszej wartości.
+err.en: ?OUT OF DATA when all values are used; ?SYNTAX ERROR IN a DATA line number when a value does not fit the variable type; the line number in the message is the DATA line, not the READ.
+err.pl: ?OUT OF DATA, gdy wartości się skończyły; ?SYNTAX ERROR IN numer linii DATA, gdy wartość nie pasuje do typu zmiennej; numer w komunikacie to linia DATA, nie READ.
+ex:
+  10 for i=1 to 3:read x:print x:next
+  20 data 5,10,15
+= let
+syn: [LET] var = expression
+en: Assigns a value to a variable. The word LET can be left out: A=1 does the same and saves memory.
+pl: Przypisuje wartość zmiennej. Słowo LET można pominąć: A=1 robi to samo i oszczędza pamięć.
+err.en: ?TYPE MISMATCH when a string is put in a number variable or the other way round. Only the first two characters of a variable name count, so SCORE and SCREEN are the same variable.
+err.pl: ?TYPE MISMATCH, gdy tekst trafia do zmiennej liczbowej lub odwrotnie. Liczą się tylko dwa pierwsze znaki nazwy zmiennej, więc SCORE i SCREEN to ta sama zmienna.
+ex:
+  10 let a=5
+  20 b=a*2
+  30 print b
+= goto
+syn: GOTO line
+en: Continues the program at another line number. In direct mode it starts the program there without clearing the variables.
+pl: Kontynuuje program od innej linii. W trybie bezpośrednim uruchamia program od tej linii bez czyszczenia zmiennych.
+err.en: ?UNDEF'D STATEMENT when the line does not exist. The number must be written out; GOTO A is not allowed. Renumbering tools keep the targets in step, typing numbers by hand does not.
+err.pl: ?UNDEF'D STATEMENT, gdy linia nie istnieje. Numer musi być wpisany wprost; GOTO A jest niedozwolone. Narzędzia do renumeracji pilnują celów skoków, ręczne wpisywanie nie.
+ex:
+  10 print "loop";
+  20 goto 10
+= run
+syn: RUN [line]
+en: Clears all variables and starts the program at its first line, or at the line given.
+pl: Czyści wszystkie zmienne i uruchamia program od pierwszej linii lub od podanej.
+err.en: RUN inside a program restarts it from the beginning and forgets all variables; use GOTO to jump without losing them.
+err.pl: RUN w programie startuje go od początku i zapomina wszystkie zmienne; użyj GOTO, żeby skoczyć bez ich utraty.
+ex:
+  10 print "restart in a moment"
+  20 for t=1 to 500:next
+  30 run
+= if
+syn: IF condition THEN line | statements
+en: Runs what follows THEN only when the condition is true (not zero). When it is false the rest of the line is skipped, including statements after a colon.
+pl: Wykonuje to, co po THEN, tylko gdy warunek jest prawdziwy (niezerowy). Gdy jest fałszywy, reszta linii jest pomijana, także instrukcje po dwukropku.
+err.en: There is no ELSE in BASIC V2; use a second IF with the opposite condition. Everything after THEN on the line belongs to the IF. Strings and numbers cannot be compared with each other (?TYPE MISMATCH).
+err.pl: W BASIC V2 nie ma ELSE; użyj drugiego IF z odwrotnym warunkiem. Wszystko po THEN w tej linii należy do IF. Tekstu i liczby nie da się porównać (?TYPE MISMATCH).
+ex:
+  10 input "number";n
+  20 if n>10 then print "big":goto 40
+  30 print "small"
+  40 end
+= restore
+syn: RESTORE
+en: Moves the DATA pointer back to the very first DATA value, so the next READ starts again.
+pl: Cofa wskaźnik DATA do pierwszej wartości DATA, więc następny READ zaczyna od początku.
+err.en: BASIC V2 can only restore to the beginning, not to a chosen line.
+err.pl: BASIC V2 potrafi cofnąć tylko na początek, nie do wybranej linii.
+ex:
+  10 read a:print a
+  20 restore
+  30 read b:print b
+  40 data 7,8
+= gosub
+syn: GOSUB line
+en: Calls the subroutine that starts at a line. The line after the GOSUB runs when the subroutine reaches RETURN.
+pl: Wywołuje podprogram zaczynający się od linii. Linia po GOSUB wykona się, gdy podprogram dojdzie do RETURN.
+err.en: Put an END or GOTO before the subroutines so the main program does not run into them (?RETURN WITHOUT GOSUB). Each GOSUB uses stack space; 24 nested calls are the limit.
+err.pl: Postaw END lub GOTO przed podprogramami, żeby program główny w nie nie wpadł (?RETURN WITHOUT GOSUB). Każdy GOSUB zajmuje stos; granica to około 24 zagnieżdżeń.
+ex:
+  10 gosub 100
+  20 print "back"
+  30 end
+  100 print "in the sub"
+  110 return
+= return
+syn: RETURN
+en: Ends a subroutine and continues after the GOSUB that called it.
+pl: Kończy podprogram i kontynuuje po GOSUB, który go wywołał.
+err.en: ?RETURN WITHOUT GOSUB when no GOSUB is waiting, usually because the program ran into the subroutine.
+err.pl: ?RETURN WITHOUT GOSUB, gdy żaden GOSUB nie czeka; zwykle program wpadł w podprogram.
+ex:
+  10 gosub 100:end
+  100 print "sub":return
+= rem
+syn: REM text
+en: A remark. The rest of the line is ignored, also colons, so no statement can follow a REM on its line.
+pl: Komentarz. Reszta linii jest ignorowana, także dwukropki, więc po REM w tej samej linii nie może być instrukcji.
+err.en: Remarks use memory and a little time, since a GOTO to a line scans the program; keep them out of hot loops.
+err.pl: Komentarze zajmują pamięć i trochę czasu, bo GOTO przeszukuje program; nie umieszczaj ich w gorących pętlach.
+ex:
+  10 rem set the border to black
+  20 poke 53280,0
+= stop
+syn: STOP
+en: Stops the program with the message BREAK IN line. CONT carries on after it. It is the same as pressing RUN/STOP.
+pl: Zatrzymuje program z komunikatem BREAK IN linia. CONT kontynuuje. To to samo, co naciśnięcie RUN/STOP.
+err.en: Variables are kept, so STOP is a quick way to inspect them in direct mode with PRINT.
+err.pl: Zmienne są zachowane, więc STOP to szybki sposób na obejrzenie ich w trybie bezpośrednim przez PRINT.
+ex:
+  10 a=5
+  20 stop
+  30 print a
+= on
+syn: ON expr GOTO line,line... | ON expr GOSUB line,line...
+en: Chooses a line from the list by the value of the expression: 1 takes the first line, 2 the second and so on. A value of 0 or past the end falls through to the next statement.
+pl: Wybiera linię z listy według wartości wyrażenia: 1 bierze pierwszą, 2 drugą itd. Wartość 0 lub poza listą przechodzi do następnej instrukcji.
+err.en: A negative value or one above 255 gives ?ILLEGAL QUANTITY. The expression is cut to a whole number, so 1.9 is 1.
+err.pl: Wartość ujemna lub powyżej 255 daje ?ILLEGAL QUANTITY. Wyrażenie jest obcinane do liczby całkowitej, więc 1,9 to 1.
+ex:
+  10 input "1-3";n
+  20 on n goto 100,200,300
+  30 end
+  100 print "one":end
+  200 print "two":end
+  300 print "three":end
+= wait
+syn: WAIT address, mask [, xor]
+en: Waits until a bit of a memory location becomes set: the byte is XORed with the third value, then ANDed with the mask, and the program goes on when the result is not zero.
+pl: Czeka, aż bit komórki pamięci zostanie ustawiony: bajt jest XOR-owany z trzecią wartością, potem AND z maską, a program rusza dalej, gdy wynik nie jest zerem.
+err.en: If the bit never comes, the computer hangs for good; only RUN/STOP+RESTORE gets it back. Values outside 0-255 (or an address outside 0-65535) give ?ILLEGAL QUANTITY.
+err.pl: Jeśli bit nigdy nie nadejdzie, komputer zawiesza się na stałe; ratuje tylko RUN/STOP+RESTORE. Wartości poza 0-255 (lub adres poza 0-65535) dają ?ILLEGAL QUANTITY.
+ex:
+  10 rem wait for a key (the count at 198 is not zero)
+  20 wait 198,255
+  30 print "key pressed"
+= load
+syn: LOAD "name"[,device[,secondary]]
+en: Loads a program or file from a device (8 is the first disk drive, 1 the tape). With a secondary address of 1 the program loads to the address in its own header instead of the start of BASIC.
+pl: Wczytuje program lub plik z urządzenia (8 to pierwszy napęd dyskowy, 1 – magnetofon). Z adresem wtórnym 1 program ładuje się pod adres z własnego nagłówka, a nie na początek BASIC-a.
+err.en: ?FILE NOT FOUND or ?DEVICE NOT PRESENT. LOAD inside a program starts the loaded program from its first line.
+err.pl: ?FILE NOT FOUND lub ?DEVICE NOT PRESENT. LOAD w programie uruchamia wczytany program od jego pierwszej linii.
+ex:
+  10 load "$",8
+  20 list
+= save
+syn: SAVE "name"[,device[,secondary]]
+en: Writes the program in memory to a device. On a disk drive a name that exists already is not replaced, unless you write "@0:name".
+pl: Zapisuje program z pamięci na urządzeniu. Na dysku istniejąca nazwa nie jest nadpisywana, chyba że napiszesz "@0:nazwa".
+err.en: "FILE EXISTS" comes from the drive's error channel, not from BASIC: a blinking drive light means the save failed. Saving without a name works only to tape.
+err.pl: "FILE EXISTS" pochodzi z kanału błędów napędu, nie z BASIC-a: migająca dioda napędu oznacza nieudany zapis. Zapis bez nazwy działa tylko na taśmę.
+ex:
+  10 rem save this program as MYPROG on drive 8
+  20 save "@0:myprog",8
+= verify
+syn: VERIFY "name"[,device]
+en: Compares the program in memory with the one saved under that name and reports ?VERIFY ERROR if they differ. It does not change memory.
+pl: Porównuje program w pamięci z zapisanym pod tą nazwą i zgłasza ?VERIFY ERROR, jeśli się różnią. Nie zmienia pamięci.
+err.en: Use it right after a SAVE to be sure the disk or tape holds what you think.
+err.pl: Użyj zaraz po SAVE, żeby upewnić się, że dysk lub taśma zawierają to, co myślisz.
+ex:
+  10 verify "myprog",8
+= def
+syn: DEF FN name(var) = expression
+en: Defines a one-variable function that you call with FN. The definition is made when DEF runs, so it must run before the first use.
+pl: Definiuje funkcję jednej zmiennej, którą wywołujesz przez FN. Definicja powstaje, gdy DEF się wykona, więc musi się wykonać przed pierwszym użyciem.
+err.en: ?UNDEF'D FUNCTION if the DEF has not run yet; ?ILLEGAL DIRECT when DEF is typed without a line number; the function can take only one argument.
+err.pl: ?UNDEF'D FUNCTION, gdy DEF jeszcze się nie wykonało; ?ILLEGAL DIRECT, gdy DEF wpisano bez numeru linii; funkcja przyjmuje tylko jeden argument.
+ex:
+  10 def fn sq(x)=x*x
+  20 print fn sq(7)
+= poke
+syn: POKE address, value
+en: Writes a byte (0 to 255) into memory at an address (0 to 65535). It is how BASIC programs control the screen, colours, sprites and sound.
+pl: Zapisuje bajt (0 do 255) w pamięci pod adresem (0 do 65535). Tak programy BASIC sterują ekranem, kolorami, duszkami i dźwiękiem.
+err.en: ?ILLEGAL QUANTITY for a value over 255 or an address outside 0-65535. A wrong address can crash the machine; $0801 and up holds your program.
+err.pl: ?ILLEGAL QUANTITY dla wartości powyżej 255 lub adresu poza 0-65535. Zły adres może zawiesić maszynę; od $0801 leży twój program.
+ex:
+  10 poke 53280,0:poke 53281,0
+  20 rem border and background black
+= print#
+syn: PRINT# file[,value...]
+en: Writes values to an open file or device, like PRINT does to the screen. A comma between values in a file writes separators, so use semicolons or CHR$(13).
+pl: Zapisuje wartości do otwartego pliku lub urządzenia, tak jak PRINT na ekran. Przecinek między wartościami w pliku zapisuje separatory, więc używaj średników lub CHR$(13).
+err.en: ?FILE NOT OPEN without OPEN; close the file with CLOSE, or the last bytes may never reach the disk.
+err.pl: ?FILE NOT OPEN bez OPEN; zamknij plik przez CLOSE, bo ostatnie bajty mogą nigdy nie trafić na dysk.
+ex:
+  10 open 2,8,2,"out,s,w"
+  20 print#2,"hello"
+  30 close 2
+= print
+syn: PRINT [value][;|,]...
+en: Prints numbers and text on the screen. A semicolon keeps the cursor where it is, a comma jumps to the next 10 column zone, and nothing at the end moves to the next line.
+pl: Drukuje liczby i tekst na ekranie. Średnik zostawia kursor, przecinek przeskakuje do następnej strefy 10-kolumnowej, a brak znaku na końcu przechodzi do nowej linii.
+err.en: Positive numbers print with a leading space; a trailing semicolon stops the screen from scrolling at the last row; text in quotes may hold control codes such as {clr}.
+err.pl: Liczby dodatnie drukują się z wiodącą spacją; końcowy średnik zapobiega przewinięciu ekranu w ostatnim wierszu; tekst w cudzysłowie może zawierać kody sterujące, np. {clr}.
+ex:
+  10 print "{clr}hello"
+  20 print "a=";5;"b=";7
+= cont
+syn: CONT
+en: Continues a program that was stopped by STOP, END or the RUN/STOP key. It works in direct mode only.
+pl: Kontynuuje program zatrzymany przez STOP, END lub klawisz RUN/STOP. Działa tylko w trybie bezpośrednim.
+err.en: ?CAN'T CONTINUE after any edit of the program or after an error.
+err.pl: ?CAN'T CONTINUE po jakiejkolwiek edycji programu albo po błędzie.
+ex:
+  10 print "type cont after the stop"
+  20 stop
+  30 print "continued"
+= list
+syn: LIST [first][-last]
+en: Shows the program. LIST 10-50 shows the lines 10 to 50, LIST 100- from line 100 on, LIST -50 up to line 50.
+pl: Pokazuje program. LIST 10-50 pokazuje linie od 10 do 50, LIST 100- od linii 100, LIST -50 do linii 50.
+err.en: Hold CTRL (or the C= key) to slow the listing. A line longer than 80 characters shows its tokens as they are stored.
+err.pl: Przytrzymaj CTRL (lub C=), aby spowolnić listing. Linia dłuższa niż 80 znaków pokazuje tokeny tak, jak są zapisane.
+ex:
+  10 print "list a part of me"
+  20 list 10-20
+= clr
+syn: CLR
+en: Clears every variable, array and open file. The program stays. The screen is not cleared; PRINT CHR$(147) does that.
+pl: Czyści wszystkie zmienne, tablice i otwarte pliki. Program zostaje. Ekran nie jest czyszczony; robi to PRINT CHR$(147).
+err.en: After CLR all variables are zero or empty, DEF FN functions are gone and GOSUB return addresses are lost.
+err.pl: Po CLR wszystkie zmienne są zerowe lub puste, funkcje DEF FN znikają, a adresy powrotu GOSUB są utracone.
+ex:
+  10 a=5:clr:print a
+= cmd
+syn: CMD file
+en: Redirects the output of PRINT and LIST to an open file or device until PRINT# CLOSE. CMD 4 sends the listing to a printer.
+pl: Przekierowuje wyjście PRINT i LIST do otwartego pliku lub urządzenia. CMD 4 wysyła listing do drukarki.
+err.en: Close the file with PRINT# followed by CLOSE, or the screen stays redirected.
+err.pl: Zamknij plik przez PRINT# i CLOSE, bo inaczej ekran pozostaje przekierowany.
+ex:
+  10 open 4,4:cmd 4:list
+  20 print#4:close 4
+= sys
+syn: SYS address
+en: Calls the machine code routine at an address. The routine ends with RTS and BASIC goes on at the next statement. A program in assembler usually starts with a BASIC line SYS 2061.
+pl: Wywołuje procedurę w kodzie maszynowym pod adresem. Procedura kończy się RTS-em i BASIC rusza dalej od następnej instrukcji. Program w asemblerze zwykle startuje linią BASIC-a SYS 2061.
+err.en: ?ILLEGAL QUANTITY outside 0-65535. A routine without RTS never comes back. The registers A, X, Y and P are loaded from $030C-$030F first and saved there after the call.
+err.pl: ?ILLEGAL QUANTITY poza zakresem 0-65535. Procedura bez RTS nigdy nie wraca. Rejestry A, X, Y i P są wczytywane z $030C-$030F przed wywołaniem i zapisywane tam po nim.
+ex:
+  10 sys 64738
+= open
+syn: OPEN file, device [, secondary [, "name"]]
+en: Opens a channel to a device: the file number you will use later, the device (4 printer, 8 disk) and a secondary address. For a disk file the name carries ,s or ,p and ,r or ,w.
+pl: Otwiera kanał do urządzenia: numer pliku, którego użyjesz później, urządzenie (4 drukarka, 8 dysk) i adres wtórny. Dla pliku na dysku nazwa niesie ,s lub ,p oraz ,r lub ,w.
+err.en: ?FILE OPEN when the number is taken; ?TOO MANY FILES past 10 open files; always CLOSE the file, especially one opened for writing.
+err.pl: ?FILE OPEN, gdy numer jest zajęty; ?TOO MANY FILES po 10 otwartych plikach; zawsze zamykaj plik przez CLOSE, szczególnie otwarty do zapisu.
+ex:
+  10 open 1,8,15,"i0"
+  20 close 1
+= close
+syn: CLOSE file
+en: Closes a file or channel opened by OPEN. A file that is open for writing is not complete on the disk until it is closed.
+pl: Zamyka plik lub kanał otwarty przez OPEN. Plik otwarty do zapisu nie jest kompletny na dysku, dopóki go nie zamkniesz.
+err.en: CLOSE of a file that is not open is not an error; a program that stops on an error leaves its files open, so run CLOSE in direct mode.
+err.pl: CLOSE pliku, który nie jest otwarty, nie jest błędem; program przerwany błędem zostawia pliki otwarte, więc uruchom CLOSE w trybie bezpośrednim.
+ex:
+  10 open 2,8,2,"f,s,w"
+  20 print#2,"x"
+  30 close 2
+= get
+syn: GET var
+en: Reads one key from the keyboard buffer without waiting. When no key was pressed a string variable gets "" and a number variable 0.
+pl: Czyta jeden klawisz z bufora klawiatury bez czekania. Gdy nic nie naciśnięto, zmienna tekstowa dostaje "", a liczbowa 0.
+err.en: ?ILLEGAL DIRECT in direct mode. A number variable with a non-digit key gives ?SYNTAX ERROR, so use a string variable and VAL.
+err.pl: ?ILLEGAL DIRECT w trybie bezpośrednim. Zmienna liczbowa i klawisz inny niż cyfra daje ?SYNTAX ERROR, więc użyj zmiennej tekstowej i VAL.
+ex:
+  10 get k$:if k$="" then 10
+  20 print "you pressed ";k$
+= new
+syn: NEW
+en: Erases the program and all variables. Typed in a program it ends the program at once.
+pl: Kasuje program i wszystkie zmienne. Wpisane w programie kończy go natychmiast.
+err.en: Nothing is overwritten, only the pointers are reset, so a program just removed can often be brought back with a monitor by restoring the first link bytes.
+err.pl: Nic nie jest nadpisywane, resetują się tylko wskaźniki, więc świeżo usunięty program często da się odzyskać monitorem, przywracając pierwsze bajty łącza.
+ex:
+  10 print "type new to erase me"
+= tab(
+syn: TAB(column)
+en: In PRINT, moves the cursor to a column (0 to 39) on the current row. It only moves to the right.
+pl: W PRINT przesuwa kursor do kolumny (0 do 39) bieżącego wiersza. Przesuwa tylko w prawo.
+err.en: Past the current position on the row TAB does nothing; a column over 255 gives ?ILLEGAL QUANTITY. Use it only inside PRINT.
+err.pl: Jeśli kolumna jest za kursorem, TAB nic nie robi; kolumna powyżej 255 daje ?ILLEGAL QUANTITY. Używaj tylko wewnątrz PRINT.
+ex:
+  10 print tab(10);"indented"
+= to
+syn: FOR var = start TO limit
+en: Part of FOR: the value at which the loop ends. The loop goes on while the variable has not passed it.
+pl: Część FOR: wartość, przy której pętla się kończy. Pętla trwa, dopóki zmienna jej nie przekroczy.
+err.en: TO is also a keyword of its own in FOR; in GO TO it is only the second half of GOTO.
+err.pl: TO jest też osobnym słowem w FOR; w GO TO to tylko druga połowa GOTO.
+ex:
+  10 for i=10 to 1 step -1:print i;:next
+= fn
+syn: FN name(value)
+en: Calls a function made with DEF FN. The value goes in place of the function's variable.
+pl: Wywołuje funkcję utworzoną przez DEF FN. Wartość trafia w miejsce zmiennej funkcji.
+err.en: ?UNDEF'D FUNCTION until the DEF FN line has run. Only the first two letters of the name count.
+err.pl: ?UNDEF'D FUNCTION, dopóki linia DEF FN się nie wykona. Liczą się tylko dwie pierwsze litery nazwy.
+ex:
+  10 def fn db(x)=x*2
+  20 print fn db(21)
+= spc(
+syn: SPC(count)
+en: In PRINT, prints that many spaces (0 to 255), moving the cursor to the right relative to where it is.
+pl: W PRINT drukuje tyle spacji (0 do 255), przesuwając kursor w prawo od bieżącego miejsca.
+err.en: Unlike TAB it is relative to the cursor. Use it only inside PRINT.
+err.pl: W odróżnieniu od TAB działa względem kursora. Używaj tylko wewnątrz PRINT.
+ex:
+  10 print "a";spc(5);"b"
+= then
+syn: IF condition THEN line | statements
+en: Part of IF: what to do when the condition is true. A line number alone is a jump to that line.
+pl: Część IF: co zrobić, gdy warunek jest prawdziwy. Sam numer linii oznacza skok do niej.
+err.en: THEN can be left out before GOTO: IF A=1 GOTO 100.
+err.pl: THEN można pominąć przed GOTO: IF A=1 GOTO 100.
+ex:
+  10 a=1
+  20 if a=1 then print "one"
+= not
+syn: NOT expression
+en: Turns every bit of a 16-bit number: NOT 0 is -1 and NOT -1 is 0. With a comparison it gives the opposite truth value.
+pl: Odwraca każdy bit liczby 16-bitowej: NOT 0 to -1, a NOT -1 to 0. Przy porównaniu daje przeciwną wartość logiczną.
+err.en: NOT 1 is -2, not 0, so use it only on truth values (0 and -1).
+err.pl: NOT 1 to -2, nie 0, więc używaj go tylko na wartościach logicznych (0 i -1).
+ex:
+  10 a=0
+  20 if not a then print "a is zero"
+= step
+syn: FOR ... STEP amount
+en: Part of FOR: the amount added to the variable at each NEXT. It can be negative to count down; the default is 1.
+pl: Część FOR: wartość dodawana do zmiennej przy każdym NEXT. Może być ujemna, by liczyć wstecz; domyślnie 1.
+err.en: A step of 0 never ends the loop. With a negative step the start must be above the limit.
+err.pl: Krok 0 nigdy nie kończy pętli. Przy kroku ujemnym start musi być powyżej limitu.
+ex:
+  10 for i=0 to 20 step 5:print i;:next
+= +
+syn: a + b
+en: Adds two numbers, or joins two strings. A string longer than 255 characters gives ?STRING TOO LONG.
+pl: Dodaje dwie liczby lub łączy dwa teksty. Tekst dłuższy niż 255 znaków daje ?STRING TOO LONG.
+err.en: Numbers and strings cannot be mixed (?TYPE MISMATCH); use STR$ or VAL.
+err.pl: Liczb i tekstu nie wolno mieszać (?TYPE MISMATCH); użyj STR$ lub VAL.
+ex:
+  10 print 2+3;"x"+"y"
+= -
+syn: a - b | -a
+en: Subtracts, or changes the sign of a number.
+pl: Odejmuje albo zmienia znak liczby.
+err.en: Not defined for strings (?TYPE MISMATCH).
+err.pl: Nie jest określone dla tekstu (?TYPE MISMATCH).
+ex:
+  10 print 10-3;-5
+= *
+syn: a * b
+en: Multiplies two numbers. BASIC numbers are floating point with about 9 digits.
+pl: Mnoży dwie liczby. Liczby w BASIC-u są zmiennoprzecinkowe, z około 9 cyframi.
+err.en: ?OVERFLOW past about 1.7E+38. Multiplication is slow; for powers of two a POKE trick or machine code is faster.
+err.pl: ?OVERFLOW powyżej około 1,7E+38. Mnożenie jest wolne; dla potęg dwójki szybszy jest trik z POKE lub kod maszynowy.
+ex:
+  10 print 6*7
+= /
+syn: a / b
+en: Divides. The result is a float, so 7/2 is 3.5; use INT for a whole result.
+pl: Dzieli. Wynik jest zmiennoprzecinkowy, więc 7/2 to 3,5; użyj INT, by dostać liczbę całkowitą.
+err.en: ?DIVISION BY ZERO when the divisor is 0.
+err.pl: ?DIVISION BY ZERO, gdy dzielnik wynosi 0.
+ex:
+  10 print 7/2;int(7/2)
+= ^
+syn: a ^ b
+en: Raises a number to a power (the up arrow key shows it as an arrow on the screen).
+pl: Podnosi liczbę do potęgi (na ekranie klawisz ze strzałką w górę pokazuje strzałkę).
+err.en: A negative base with a fractional power gives ?ILLEGAL QUANTITY. It is slow and slightly inexact: 2^2 is not always exactly 4.
+err.pl: Ujemna podstawa z potęgą ułamkową daje ?ILLEGAL QUANTITY. Jest wolne i lekko niedokładne: 2^2 nie zawsze wynosi dokładnie 4.
+ex:
+  10 print 2^10
+= and
+syn: a AND b
+en: Joins two conditions (true only when both are true), or masks the bits of two 16-bit numbers.
+pl: Łączy dwa warunki (prawda tylko gdy oba są prawdziwe) albo maskuje bity dwóch liczb 16-bitowych.
+err.en: Comparisons give -1 (true) or 0 (false), which is why A=1 AND B=2 works; the operator has a lower priority than comparisons, so no brackets are needed there.
+err.pl: Porównania dają -1 (prawda) lub 0 (fałsz), dlatego A=1 AND B=2 działa; operator ma niższy priorytet niż porównania, więc nawiasy tam nie są potrzebne.
+ex:
+  10 print 255 and 15
+  20 if 3>2 and 5>4 then print "both"
+= or
+syn: a OR b
+en: Joins two conditions (true when at least one is true), or sets bits: 1 OR 2 is 3.
+pl: Łączy dwa warunki (prawda, gdy choć jeden jest prawdziwy) albo ustawia bity: 1 OR 2 to 3.
+err.en: Use brackets around a mix of AND and OR; AND binds stronger than OR.
+err.pl: Używaj nawiasów przy mieszaniu AND i OR; AND wiąże silniej niż OR.
+ex:
+  10 poke 53269,peek(53269) or 1
+  20 rem sprite 0 on
+= >
+syn: a > b
+en: True (-1) when a is greater than b, false (0) otherwise. Strings compare by their PETSCII codes.
+pl: Prawda (-1), gdy a jest większe od b, w przeciwnym razie fałsz (0). Teksty porównuje się po kodach PETSCII.
+err.en: Compare a number with a string and you get ?TYPE MISMATCH. >= and <= are accepted in both orders (=> and =<).
+err.pl: Porównanie liczby z tekstem daje ?TYPE MISMATCH. >= i <= są akceptowane w obu zapisach (=> i =<).
+ex:
+  10 print 5>3,3>5
+= =
+syn: var = value | a = b
+en: Assigns a value in a statement; as a comparison inside IF it is true (-1) when both sides are equal.
+pl: W instrukcji przypisuje wartość; jako porównanie w IF jest prawdziwe (-1), gdy obie strony są równe.
+err.en: Floating point numbers that look equal can differ in the last digit, so compare with a small margin, or compare integers.
+err.pl: Liczby zmiennoprzecinkowe, które wyglądają na równe, mogą się różnić ostatnią cyfrą, więc porównuj z małym marginesem albo używaj liczb całkowitych.
+ex:
+  10 a=3
+  20 if a=3 then print "three"
+= <
+syn: a < b
+en: True (-1) when a is less than b, false (0) otherwise.
+pl: Prawda (-1), gdy a jest mniejsze od b, w przeciwnym razie fałsz (0).
+err.en: <> means not equal. Strings compare from the left, character by character.
+err.pl: <> oznacza różne. Teksty porównuje się od lewej, znak po znaku.
+ex:
+  10 print 3<5,5<3
+= sgn
+syn: SGN(x)
+en: The sign of a number: -1 for negative, 0 for zero, 1 for positive.
+pl: Znak liczby: -1 dla ujemnej, 0 dla zera, 1 dla dodatniej.
+err.en: Gives ?TYPE MISMATCH for a string.
+err.pl: Daje ?TYPE MISMATCH dla tekstu.
+ex:
+  10 print sgn(-5),sgn(0),sgn(9)
+= int
+syn: INT(x)
+en: Rounds down to the next whole number, so INT(-1.5) is -2, not -1. INT(X+.5) rounds to the nearest.
+pl: Zaokrągla w dół do liczby całkowitej, więc INT(-1,5) to -2, nie -1. INT(X+.5) zaokrągla do najbliższej.
+err.en: The result is still a float; a variable with the % suffix is an integer from -32768 to 32767.
+err.pl: Wynik nadal jest zmiennoprzecinkowy; zmienna z przyrostkiem % jest całkowita, od -32768 do 32767.
+ex:
+  10 print int(7.9),int(-7.1)
+= abs
+syn: ABS(x)
+en: The absolute value: the number without its sign.
+pl: Wartość bezwzględna: liczba bez znaku.
+err.en: ABS of a string is ?TYPE MISMATCH.
+err.pl: ABS tekstu to ?TYPE MISMATCH.
+ex:
+  10 print abs(-12)
+= usr
+syn: USR(x)
+en: Passes a number to a machine code routine whose address is in $0311/$0312, and returns the number the routine leaves in the floating point accumulator.
+pl: Przekazuje liczbę do procedury w kodzie maszynowym, której adres leży w $0311/$0312, i zwraca liczbę, którą procedura zostawi w akumulatorze zmiennoprzecinkowym.
+err.en: Without setting the vector first it jumps to a bad address and crashes. The vector is initially $B248 (?ILLEGAL QUANTITY).
+err.pl: Bez ustawienia wektora skacze pod zły adres i się zawiesza. Wektor początkowo wynosi $B248 (?ILLEGAL QUANTITY).
+ex:
+  10 poke 785,0:poke 786,192
+  20 print usr(5)
+= fre
+syn: FRE(x)
+en: The number of free BASIC bytes. The argument is ignored. Above 32767 the result shows as negative, so add 65536.
+pl: Liczba wolnych bajtów BASIC-a. Argument jest ignorowany. Powyżej 32767 wynik pokazuje się jako ujemny, więc dodaj 65536.
+err.en: Call it twice in a row in a program with many strings; the first call runs the string cleanup, which can take seconds.
+err.pl: W programie z wieloma tekstami wywołaj go dwa razy z rzędu; pierwsze wywołanie uruchamia porządkowanie tekstów, które potrafi trwać sekundy.
+ex:
+  10 print fre(0)-(fre(0)<0)*65536
+= pos
+syn: POS(x)
+en: The column of the cursor (0 to 39). The argument is ignored.
+pl: Kolumna kursora (0 do 39). Argument jest ignorowany.
+err.en: It refers to the screen cursor, not to a file opened with CMD.
+err.pl: Dotyczy kursora ekranu, nie pliku otwartego przez CMD.
+ex:
+  10 print "abc";pos(0)
+= sqr
+syn: SQR(x)
+en: The square root of a number.
+pl: Pierwiastek kwadratowy liczby.
+err.en: ?ILLEGAL QUANTITY for a negative number.
+err.pl: ?ILLEGAL QUANTITY dla liczby ujemnej.
+ex:
+  10 print sqr(81)
+= rnd
+syn: RND(x)
+en: A random number from 0 up to, but not including, 1. RND(1) goes on with the series, RND(0) takes a start from the clock, and a negative argument starts the series at that value.
+pl: Liczba losowa od 0 do, ale bez 1. RND(1) kontynuuje serię, RND(0) bierze początek z zegara, a argument ujemny ustawia początek serii na tę wartość.
+err.en: For a whole number from 1 to N use INT(RND(1)*N)+1. Starting with RND(-TI) makes every run different.
+err.pl: Liczbę całkowitą od 1 do N dostaniesz z INT(RND(1)*N)+1. Start od RND(-TI) sprawia, że każdy przebieg jest inny.
+ex:
+  10 x=rnd(-ti)
+  20 print int(rnd(1)*6)+1
+= log
+syn: LOG(x)
+en: The natural logarithm (base e). For base 10 divide by LOG(10).
+pl: Logarytm naturalny (o podstawie e). Dla podstawy 10 podziel przez LOG(10).
+err.en: ?ILLEGAL QUANTITY for 0 or a negative number.
+err.pl: ?ILLEGAL QUANTITY dla zera i liczby ujemnej.
+ex:
+  10 print log(100)/log(10)
+= exp
+syn: EXP(x)
+en: e (2.71828...) raised to a power; the inverse of LOG.
+pl: Liczba e (2,71828...) podniesiona do potęgi; odwrotność LOG.
+err.en: ?OVERFLOW for an argument over about 88.
+err.pl: ?OVERFLOW dla argumentu powyżej około 88.
+ex:
+  10 print exp(1)
+= cos
+syn: COS(x)
+en: The cosine of an angle in radians (180 degrees is pi, 3.14159).
+pl: Cosinus kąta w radianach (180 stopni to pi, 3,14159).
+err.en: Multiply degrees by pi/180 first. Together with SIN it draws circles: x=cx+r*cos(a), y=cy+r*sin(a).
+err.pl: Najpierw pomnóż stopnie przez pi/180. Razem z SIN rysuje okręgi: x=cx+r*cos(a), y=cy+r*sin(a).
+ex:
+  10 print cos(0),cos(3.14159265)
+= sin
+syn: SIN(x)
+en: The sine of an angle in radians.
+pl: Sinus kąta w radianach.
+err.en: Slow; for animation build a table once in an array or in DATA lines.
+err.pl: Wolny; do animacji zbuduj tabelę raz w tablicy lub w liniach DATA.
+ex:
+  10 for a=0 to 6.28 step .5:print sin(a):next
+= tan
+syn: TAN(x)
+en: The tangent of an angle in radians.
+pl: Tangens kąta w radianach.
+err.en: Near 90 degrees (pi/2) the value is huge and may give ?OVERFLOW.
+err.pl: W pobliżu 90 stopni (pi/2) wartość jest ogromna i może dać ?OVERFLOW.
+ex:
+  10 print tan(.785398)
+= atn
+syn: ATN(x)
+en: The arc tangent: the angle, in radians, whose tangent is the argument. ATN(1)*4 is pi.
+pl: Arcus tangens: kąt w radianach, którego tangens jest argumentem. ATN(1)*4 to pi.
+err.en: The result lies between -pi/2 and pi/2, so it cannot tell opposite quadrants apart.
+err.pl: Wynik leży między -pi/2 a pi/2, więc nie odróżnia przeciwnych ćwiartek.
+ex:
+  10 print atn(1)*4
+= peek
+syn: PEEK(address)
+en: Reads the byte at a memory address (0 to 65535); the result is 0 to 255. It is how a program checks the keyboard, joystick or the screen.
+pl: Czyta bajt spod adresu pamięci (0 do 65535); wynik to 0 do 255. Tak program sprawdza klawiaturę, joystick lub ekran.
+err.en: ?ILLEGAL QUANTITY for an address outside 0-65535. It sees what the CPU sees: ROM, not the RAM below, at $A000, $D000 and $E000.
+err.pl: ?ILLEGAL QUANTITY dla adresu poza 0-65535. Widzi to, co widzi procesor: ROM, a nie RAM pod spodem, w $A000, $D000 i $E000.
+ex:
+  10 print peek(53280) and 15
+= len
+syn: LEN(string)
+en: The number of characters in a string.
+pl: Liczba znaków w tekście.
+err.en: A control code in a string counts as one character.
+err.pl: Kod sterujący w tekście liczy się jako jeden znak.
+ex:
+  10 print len("commodore")
+= str$
+syn: STR$(number)
+en: Turns a number into text. A positive number gets a space in front for the sign.
+pl: Zamienia liczbę na tekst. Liczba dodatnia dostaje z przodu spację na znak.
+err.en: Use MID$(STR$(N),2) to drop the space. The result has at most 255 characters.
+err.pl: Użyj MID$(STR$(N),2), by pozbyć się spacji. Wynik ma najwyżej 255 znaków.
+ex:
+  10 a$=str$(42):print len(a$)
+= val
+syn: VAL(string)
+en: The number at the start of a text; 0 when the text does not start with a number.
+pl: Liczba z początku tekstu; 0, gdy tekst nie zaczyna się od liczby.
+err.en: Spaces in front are skipped; 12AB gives 12; hexadecimal text is not understood.
+err.pl: Spacje z przodu są pomijane; 12AB daje 12; tekst szesnastkowy nie jest rozumiany.
+ex:
+  10 print val("123abc")+1
+= asc
+syn: ASC(string)
+en: The PETSCII code of the first character of a text, from 0 to 255.
+pl: Kod PETSCII pierwszego znaku tekstu, od 0 do 255.
+err.en: ?ILLEGAL QUANTITY for an empty string; test with LEN first.
+err.pl: ?ILLEGAL QUANTITY dla pustego tekstu; sprawdź wcześniej LEN.
+ex:
+  10 print asc("a")
+= chr$
+syn: CHR$(code)
+en: The character that has a PETSCII code (0 to 255). CHR$(147) clears the screen, CHR$(13) is RETURN.
+pl: Znak o kodzie PETSCII (0 do 255). CHR$(147) czyści ekran, CHR$(13) to RETURN.
+err.en: ?ILLEGAL QUANTITY above 255. Quotes inside a string are written as CHR$(34).
+err.pl: ?ILLEGAL QUANTITY powyżej 255. Cudzysłów w tekście zapisuje się jako CHR$(34).
+ex:
+  10 print chr$(147);chr$(18);"reverse"
+= left$
+syn: LEFT$(string, count)
+en: The first characters of a text.
+pl: Pierwsze znaki tekstu.
+err.en: A count over the length gives the whole text; a count of 0 gives an empty string; a negative count is ?ILLEGAL QUANTITY.
+err.pl: Liczba większa niż długość daje cały tekst; 0 daje pusty tekst; liczba ujemna to ?ILLEGAL QUANTITY.
+ex:
+  10 print left$("commodore",3)
+= right$
+syn: RIGHT$(string, count)
+en: The last characters of a text.
+pl: Ostatnie znaki tekstu.
+err.en: Same limits as LEFT$.
+err.pl: Takie same ograniczenia jak LEFT$.
+ex:
+  10 print right$("commodore",4)
+= mid$
+syn: MID$(string, start [, count])
+en: A part of a text from a position (the first character is 1) with the count of characters, or up to the end when the count is left out.
+pl: Fragment tekstu od pozycji (pierwszy znak to 1) o danej liczbie znaków albo do końca, gdy liczbę pominięto.
+err.en: A start of 0 is ?ILLEGAL QUANTITY; a start past the end gives an empty text. MID$ cannot be assigned to in V2.
+err.pl: Początek 0 to ?ILLEGAL QUANTITY; początek za końcem daje pusty tekst. W V2 nie można przypisywać do MID$.
+ex:
+  10 print mid$("commodore",4,3)
+= go
+syn: GO TO line
+en: Only valid as GO TO: the two words mean GOTO. Nothing else may follow GO.
+pl: Ważne tylko jako GO TO: dwa słowa znaczą GOTO. Nic innego nie może następować po GO.
+err.en: GO alone gives ?SYNTAX ERROR.
+err.pl: Samo GO daje ?SYNTAX ERROR.
+ex:
+  10 go to 30
+  20 print "skipped"
+  30 print "done"

@@ -1,0 +1,174 @@
+package helpref
+
+import (
+	"strings"
+	"testing"
+
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/m6502"
+	"pagezero/internal/zpasm"
+)
+
+func TestBasicCoversEveryKeyword(t *testing.T) {
+	for _, k := range basic.Keywords {
+		for _, lang := range []string{"en", "pl"} {
+			d, ok := BASIC(lang, k.Text)
+			if !ok {
+				t.Errorf("no page for %q", k.Text)
+				continue
+			}
+			if !strings.Contains(d.Markdown, "$"+hex2(int(k.Token))) {
+				t.Errorf("%s: token missing in %q", k.Text, d.Markdown)
+			}
+			if d.Example == "" || !strings.Contains(d.Markdown, "    ") {
+				t.Errorf("%s: no example", k.Text)
+			}
+		}
+	}
+}
+
+func TestEveryEntryHasBothLanguages(t *testing.T) {
+	for _, src := range []string{basSrc, opSrc, ACME, Tass, Kick, CA65, DASM, Oscar, Prog8} {
+		f := load(src)
+		if len(f.entries) == 0 {
+			t.Fatalf("%s: empty", src)
+		}
+		for _, e := range f.entries {
+			k := e.keys[0]
+			for _, l := range []string{"en", "pl"} {
+				if e.text[l] == "" || e.errs[l] == "" {
+					t.Errorf("%s/%s: missing %s text or errors", src, k, l)
+				}
+			}
+			if len(e.ex) == 0 {
+				t.Errorf("%s/%s: no example", src, k)
+			}
+			if e.text["pl"] == e.text["en"] {
+				t.Errorf("%s/%s: Polish equals English", src, k)
+			}
+		}
+	}
+}
+
+func TestAbbreviations(t *testing.T) {
+	for kw, want := range map[string]string{"poke": "pO", "print": "?", "goto": "gO", "for": "fO", "list": "lI", "print#": "pR"} {
+		if got := Abbreviation(kw); got != want {
+			t.Errorf("%s: %q, want %q", kw, got, want)
+		}
+	}
+	if Abbreviation("input") != "" {
+		t.Errorf("input has none, got %q", Abbreviation("input"))
+	}
+}
+
+func TestOpcodesCoverTheMatrix(t *testing.T) {
+	for code := 0; code < 256; code++ {
+		o := m6502.Opcodes[code]
+		if o.Mnemonic == "" {
+			continue
+		}
+		d, ok := Opcode("en", ACME, o.Mnemonic, nil)
+		if !ok {
+			t.Errorf("no page for %s ($%02X)", o.Mnemonic, code)
+			continue
+		}
+		if !strings.Contains(d.Markdown, "$"+hex2(code)) {
+			t.Errorf("%s: opcode $%02X not in the table", o.Mnemonic, code)
+		}
+	}
+	for _, alias := range []string{"asr", "axs", "isb", "kil", "shs"} {
+		if _, ok := Opcode("pl", ACME, alias, nil); !ok {
+			t.Errorf("alias %s unknown", alias)
+		}
+	}
+	d, _ := Opcode("en", ACME, "jmp", nil)
+	if !strings.Contains(d.Markdown, "$xxFF") {
+		t.Error("JMP ($xxFF) pitfall missing")
+	}
+}
+
+func TestExpand(t *testing.T) {
+	cases := []struct{ d, want string }{
+		{ACME, "* = $c000 !byte 1"}, {Tass, "* = $c000 .byte 1"}, {Kick, "*=$c000 .byte 1"},
+		{CA65, ".org $c000 .byte 1"}, {DASM, "org $c000 .byte 1"},
+	}
+	for _, c := range cases {
+		if got := Expand("{org $c000} {byte} 1 {x} {", c.d); got != c.want+" {x} {" {
+			t.Errorf("%s: %q", c.d, got)
+		}
+	}
+}
+
+// Examples that read other files cannot be assembled alone.
+func standalone(ex string) bool {
+	for _, w := range []string{"source", "binary", "include", "incbin", "import"} {
+		if strings.Contains(ex, w) {
+			return false
+		}
+	}
+	return true
+}
+
+func assembles(t *testing.T, name, src string, d zpasm.Dialect) {
+	t.Helper()
+	r := zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "a.asm", Files: zpasm.MapSource{"a.asm": src}})
+	for _, dg := range r.Diagnostics {
+		if dg.Severity == zpasm.SevError {
+			t.Errorf("%s: %v\n%s", name, dg, src)
+			return
+		}
+	}
+}
+
+func TestExamplesAssemble(t *testing.T) {
+	f := load(opSrc)
+	for _, e := range f.entries {
+		for _, dl := range []struct {
+			name string
+			d    zpasm.Dialect
+			dial string
+		}{{"acme", zpasm.ACME, ACME}, {"64tass", zpasm.Tass64, Tass}} {
+			src := "* = $c000\n" + exampleOf(e, dl.dial)
+			assembles(t, dl.name+"/"+e.keys[0], src, dl.d)
+		}
+	}
+	for _, c := range []struct {
+		src  string
+		d    zpasm.Dialect
+		dial string
+	}{{ACME, zpasm.ACME, ACME}, {Tass, zpasm.Tass64, Tass}} {
+		for _, e := range load(c.src).entries {
+			ex := exampleOf(e, c.src)
+			if !standalone(ex) {
+				continue
+			}
+			if !strings.Contains(ex, "* =") && !strings.Contains(ex, "*=") {
+				ex = "* = $c000\n" + ex
+			}
+			assembles(t, c.src+"/"+e.keys[0], ex, c.d)
+		}
+	}
+}
+
+func TestLookupForms(t *testing.T) {
+	for _, w := range []string{"!byte", "byte", "!BY"} {
+		if _, ok := Directive("en", ACME, w); !ok {
+			t.Errorf("acme %q", w)
+		}
+	}
+	if _, ok := Directive("pl", CA65, ".segment"); !ok {
+		t.Error("ca65 .segment")
+	}
+	if _, ok := BASIC("en", "tab"); !ok {
+		t.Error("tab without paren")
+	}
+	if _, ok := C("en", "#pragma stacksize"); !ok {
+		t.Error("oscar pragma")
+	}
+	if _, ok := Prog8Word("en", "%import"); !ok {
+		t.Error("prog8 %import")
+	}
+	if _, ok := BASIC("en", "nosuch"); ok {
+		t.Error("unknown keyword found")
+	}
+}

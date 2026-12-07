@@ -1,0 +1,343 @@
+# Prog8 basics. Module routines are written with their module name (txt.print); the plain name works too.
+= main, sub, start
+syn: main { sub start() { ... } }
+en: A program is made of blocks, here "main", with subroutines in them. Execution begins at the subroutine start of the block main.
+pl: Program składa się z bloków, tu "main", z podprogramami w środku. Wykonanie zaczyna się od podprogramu start w bloku main.
+err.en: A program without main.start is rejected. A sub needs braces even when empty; names of blocks must be unique in the whole program.
+err.pl: Program bez main.start jest odrzucany. Podprogram wymaga nawiasów klamrowych nawet gdy jest pusty; nazwy bloków muszą być unikalne w całym programie.
+ex:
+  main {
+      sub start() {
+          ; your code
+      }
+  }
+= %import, import
+syn: %import module
+en: Adds a library module to the program: textio (txt.*), syslib (the C64 chips and KERNAL, always there), floats, math, strings, diskio and others.
+pl: Dodaje do programu moduł biblioteki: textio (txt.*), syslib (układy C64 i KERNAL, zawsze dostępny), floats, math, strings, diskio i inne.
+err.en: Only the modules you import go into the program, so leave out floats when you do not need them: it adds several kilobytes.
+err.pl: Do programu trafiają tylko zaimportowane moduły, więc pomiń floats, gdy go nie potrzebujesz: dodaje kilka kilobajtów.
+ex:
+  %import textio
+  main {
+      sub start() {
+          txt.print("hello")
+      }
+  }
+= %zeropage, zeropage
+syn: %zeropage basicsafe | kernalsafe | full | dontuse
+en: Says how much of the zero page the compiler may use for variables. basicsafe leaves BASIC alone so the program can return to it; full uses nearly everything and does not return cleanly.
+pl: Mówi, ile zero page kompilator może użyć na zmienne. basicsafe zostawia BASIC w spokoju, więc program może do niego wrócić; full używa prawie wszystkiego i nie wraca czysto.
+err.en: A program that returns to BASIC or uses the KERNAL must use basicsafe or kernalsafe, otherwise the machine hangs after the program ends.
+err.pl: Program wracający do BASIC-a lub używający KERNAL-a musi użyć basicsafe lub kernalsafe, inaczej maszyna zawiesza się po zakończeniu programu.
+ex:
+  %zeropage basicsafe
+  main {
+      sub start() {
+      }
+  }
+= %option, option
+syn: %option no_sysinit | enable_floats | ...
+en: Sets a compiler option for the program. no_sysinit skips the start-up code that resets the machine, so the program keeps the state the loader left.
+pl: Ustawia opcję kompilatora dla programu. no_sysinit pomija kod startowy resetujący maszynę, więc program zachowuje stan zostawiony przez loader.
+err.en: An unknown option is an error. Only a few options exist; see the compiler's documentation for the list of your version.
+err.pl: Nieznana opcja to błąd. Opcji jest niewiele; listę dla swojej wersji znajdziesz w dokumentacji kompilatora.
+ex:
+  %option no_sysinit
+= %asm, asm
+syn: %asm {{ ... }}
+en: Puts assembly source into the program, in the syntax of 64tass. The block is copied as it is; you can use the names of variables of the block.
+pl: Wstawia do programu kod asemblera w składni 64tass. Blok jest kopiowany bez zmian; możesz używać nazw zmiennych bloku.
+err.en: Labels inside a subroutine are local to it. Save the registers you must not change; the compiler does not look into the block.
+err.pl: Etykiety w podprogramie są dla niego lokalne. Zachowaj rejestry, których nie wolno zmieniać; kompilator nie zagląda do bloku.
+ex:
+  main {
+      sub start() {
+          %asm {{
+              inc $d020
+          }}
+      }
+  }
+= ubyte, byte, uword, word
+syn: ubyte x = 5 | byte x | uword x | word x
+en: Integer variables: ubyte 0 to 255, byte -128 to 127, uword 0 to 65535, word -32768 to 32767. Every variable has a type and a start value.
+pl: Zmienne całkowite: ubyte 0 do 255, byte -128 do 127, uword 0 do 65535, word -32768 do 32767. Każda zmienna ma typ i wartość początkową.
+err.en: A value that does not fit the type is a compile error, but arithmetic at run time wraps around without any warning (a ubyte 250 plus 10 is 4).
+err.pl: Wartość niemieszcząca się w typie to błąd kompilacji, ale arytmetyka w czasie działania zawija się bez ostrzeżenia (ubyte 250 plus 10 to 4).
+ex:
+  main {
+      sub start() {
+          ubyte count = 5
+          uword address = $d020
+          count++
+      }
+  }
+= float
+syn: float x = 1.5
+en: A floating point variable (the 5-byte format of the C64's BASIC). It needs %import floats.
+pl: Zmienna zmiennoprzecinkowa (5-bajtowy format z BASIC-a C64). Wymaga %import floats.
+err.en: Floating point maths is slow and big; for a game loop use integers.
+err.pl: Matematyka zmiennoprzecinkowa jest wolna i duża; w pętli gry użyj liczb całkowitych.
+ex:
+  %import floats
+  main {
+      sub start() {
+          float pi = 3.14159
+      }
+  }
+= str, string
+syn: str name = "text"
+en: A text variable of a fixed size, kept as bytes in the program. Its length is that of the start text; you cannot make it longer.
+pl: Zmienna tekstowa o stałym rozmiarze, przechowywana jako bajty w programie. Jej długość to długość tekstu początkowego; nie można jej wydłużyć.
+err.en: Strings are in PETSCII by default; another encoding is chosen with a prefix on the literal, see the Prog8 manual of your version.
+err.pl: Teksty są domyślnie w PETSCII; inne kodowanie wybiera się przedrostkiem literału, zobacz podręcznik Prog8 swojej wersji.
+ex:
+  main {
+      str name = "commodore"
+      sub start() {
+      }
+  }
+= array, ubyte[]
+syn: ubyte[10] table | ubyte[] table = [1, 2, 3]
+en: An array of a fixed number of elements. Without a size the number is taken from the start list. Indexes start at 0.
+pl: Tablica o stałej liczbie elementów. Bez rozmiaru liczba bierze się z listy początkowej. Indeksy zaczynają się od 0.
+err.en: An index past the end is not checked when the program runs. A byte array can have up to 256 elements, a word array 128.
+err.pl: Indeks poza końcem nie jest sprawdzany w czasie działania programu. Tablica bajtów ma najwyżej 256 elementów, tablica słów 128.
+ex:
+  main {
+      ubyte[] table = [10, 20, 30]
+      sub start() {
+          ubyte first = table[0]
+      }
+  }
+= const
+syn: const ubyte name = 5
+en: A constant: a name for a value that is known at compile time. No memory is used.
+pl: Stała: nazwa wartości znanej w czasie kompilacji. Nie zajmuje pamięci.
+err.en: A constant cannot be assigned to later.
+err.pl: Stałej nie można później przypisać.
+ex:
+  main {
+      const ubyte LIMIT = 40
+      sub start() {
+      }
+  }
+= repeat
+syn: repeat [count] { ... }
+en: Repeats the block count times. Without a count the loop runs forever. It is the fastest loop of the language.
+pl: Powtarza blok count razy. Bez liczby pętla działa w nieskończoność. To najszybsza pętla w tym języku.
+err.en: The count is at most 65535; for an endless main loop leave it out.
+err.pl: Liczba to najwyżej 65535; dla nieskończonej pętli głównej pomiń ją.
+ex:
+  %import textio
+  main {
+      sub start() {
+          repeat 3 {
+              txt.print("hi ")
+          }
+      }
+  }
+= for
+syn: for i in 0 to 9 { ... }
+en: Counts a variable from the first value to the last, both included; "step" changes the amount and "downto" counts down. It can also walk through an array.
+pl: Zlicza zmienną od pierwszej do ostatniej wartości, obie włącznie; "step" zmienia krok, a "downto" liczy wstecz. Może też przechodzić po tablicy.
+err.en: The loop variable has to be declared before the loop, and the range must fit its type: a ubyte cannot count to 300.
+err.pl: Zmienna pętli musi być zadeklarowana przed pętlą, a zakres musi mieścić się w jej typie: ubyte nie doliczy do 300.
+ex:
+  main {
+      sub start() {
+          ubyte i
+          for i in 0 to 9 {
+              @($0400 + i) = i
+          }
+      }
+  }
+= while, do
+syn: while condition { ... } | do { ... } until condition
+en: Loops that test a condition: while before each round, do until after each round.
+pl: Pętle testujące warunek: while przed każdą rundą, do until po każdej rundzie.
+err.en: Write == for equal, not =. Conditions are real comparisons, no truth values like -1.
+err.pl: Dla równości pisz ==, nie =. Warunki to prawdziwe porównania, bez wartości logicznych typu -1.
+ex:
+  main {
+      sub start() {
+          ubyte n = 0
+          while n < 10 {
+              n++
+          }
+      }
+  }
+= if, else
+syn: if condition { ... } else { ... }
+en: Runs a block only when the condition is true. "if_cc" and "if_cs" test the processor flags directly after an assembler call.
+pl: Wykonuje blok tylko wtedy, gdy warunek jest prawdziwy. "if_cc" i "if_cs" testują flagi procesora wprost po wywołaniu asemblera.
+err.en: A one-line form "if x == 1 return" exists; the braces are needed for more than one statement.
+err.pl: Istnieje jednolinijkowa forma "if x == 1 return"; nawiasy klamrowe są potrzebne dla więcej niż jednej instrukcji.
+ex:
+  main {
+      sub start() {
+          ubyte x = 3
+          if x == 3 {
+              x = 0
+          } else {
+              x = 1
+          }
+      }
+  }
+= when
+syn: when value { 1 -> ... 2 -> ... else -> ... }
+en: Chooses a branch by the value, like a switch in C but without fall-through. Several values can share a branch: 1, 2 -> ...
+pl: Wybiera gałąź według wartości, jak switch w C, ale bez przechodzenia dalej. Kilka wartości może dzielić gałąź: 1, 2 -> ...
+err.en: Only constant values are allowed on the left of the arrows.
+err.pl: Po lewej stronie strzałek dozwolone są tylko wartości stałe.
+ex:
+  main {
+      sub start() {
+          ubyte k = 2
+          when k {
+              1 -> k = 10
+              2 -> k = 20
+              else -> k = 0
+          }
+      }
+  }
+= sub, asmsub, return
+syn: sub name(ubyte a, uword b) -> ubyte { ... return value }
+en: A subroutine with parameters and an optional result. Calls are plain: x = name(1, 2). "asmsub" declares a routine in machine code, with registers for its parameters.
+pl: Podprogram z parametrami i opcjonalnym wynikiem. Wywołania są zwykłe: x = nazwa(1, 2). "asmsub" deklaruje procedurę w kodzie maszynowym, z rejestrami jako parametrami.
+err.en: The variables of a sub are static, so a sub is not re-entrant: do not call it from itself or from an interrupt while it may be running. Each call costs a JSR and an RTS.
+err.pl: Zmienne podprogramu są statyczne, więc podprogram nie jest wielobieżny: nie wywołuj go z niego samego ani z przerwania, gdy może właśnie działać. Każde wywołanie kosztuje JSR i RTS.
+ex:
+  main {
+      sub double(ubyte x) -> ubyte {
+          return x * 2
+      }
+      sub start() {
+          ubyte y = double(21)
+      }
+  }
+= @, peek, poke
+syn: @(address) = value | value = @(address)
+en: Reads or writes one byte of memory at an address; the address is any uword expression. For words use peekw and pokew.
+pl: Czyta lub zapisuje jeden bajt pamięci pod adresem; adres to dowolne wyrażenie uword. Dla słów użyj peekw i pokew.
+err.en: Writing to the wrong address can crash the machine, and there is no check.
+err.pl: Zapis pod zły adres może zawiesić maszynę, a nie ma żadnej kontroli.
+ex:
+  main {
+      sub start() {
+          @($d020) = 0
+          ubyte colour = @($d021)
+      }
+  }
+= txt.print, print
+syn: txt.print(str text) (%import textio)
+en: Prints a string at the cursor. txt.nl() goes to a new line, txt.print_ub(n) and txt.print_uw(n) print a number, txt.chrout(c) prints one character.
+pl: Drukuje tekst w miejscu kursora. txt.nl() przechodzi do nowej linii, txt.print_ub(n) i txt.print_uw(n) drukują liczbę, txt.chrout(c) drukuje jeden znak.
+err.en: It uses the KERNAL, so the program must not switch the KERNAL out.
+err.pl: Korzysta z KERNAL-a, więc program nie może go wyłączać.
+ex:
+  %import textio
+  main {
+      sub start() {
+          txt.print("score ")
+          txt.print_ub(42)
+          txt.nl()
+      }
+  }
+= txt.clear_screen, clear_screen
+syn: txt.clear_screen() (%import textio)
+en: Clears the screen and puts the cursor in the top left corner.
+pl: Czyści ekran i ustawia kursor w lewym górnym rogu.
+err.en: Related: txt.plot(col, row) moves the cursor and txt.setcc(col, row, char, colour) writes one cell.
+err.pl: Pokrewne: txt.plot(col, row) przesuwa kursor, a txt.setcc(col, row, char, colour) zapisuje jedną komórkę.
+ex:
+  %import textio
+  main {
+      sub start() {
+          txt.clear_screen()
+          txt.plot(10, 5)
+          txt.print("centre")
+      }
+  }
+= c64.extcol, extcol, c64.bgcol0, bgcol0
+syn: c64.EXTCOL = colour | c64.BGCOL0 = colour
+en: The border colour ($D020) and the background colour ($D021) as variables of the library; assign a colour number from 0 to 15.
+pl: Kolor ramki ($D020) i tła ($D021) jako zmienne biblioteki; przypisz numer koloru od 0 do 15.
+err.en: The other registers of the chips have names in the same module (c64.RASTER, c64.SPENA, c64.SCROLY and so on).
+err.pl: Pozostałe rejestry układów mają nazwy w tym samym module (c64.RASTER, c64.SPENA, c64.SCROLY itd.).
+ex:
+  main {
+      sub start() {
+          c64.EXTCOL = 0
+          c64.BGCOL0 = 0
+      }
+  }
+= sys.wait, wait
+syn: sys.wait(jiffies)
+en: Waits for a number of jiffies (1/60 s on NTSC, 1/50 s on PAL) with the help of the KERNAL clock.
+pl: Czeka określoną liczbę jiffies (1/60 s w NTSC, 1/50 s w PAL) z pomocą zegara KERNAL-a.
+err.en: It needs the interrupts and the KERNAL clock to run; do not use it inside an interrupt handler.
+err.pl: Wymaga działających przerwań i zegara KERNAL-a; nie używaj go w obsłudze przerwania.
+ex:
+  main {
+      sub start() {
+          c64.EXTCOL = 2
+          sys.wait(60)
+          c64.EXTCOL = 0
+      }
+  }
+= sys.memcopy, memcopy, sys.memset, memset
+syn: sys.memcopy(from, to, count) | sys.memset(address, count, value)
+en: Copies a block of memory, or fills it with a byte value. Both are fast routines in machine code.
+pl: Kopiuje blok pamięci albo wypełnia go wartością bajtu. Obie to szybkie procedury w kodzie maszynowym.
+err.en: Source and target must not overlap for memcopy; the count is a uword.
+err.pl: Źródło i cel nie mogą się nakładać w memcopy; liczba to uword.
+ex:
+  main {
+      sub start() {
+          sys.memset($0400, 1000, 32)
+      }
+  }
+= cbm.getin, getin
+syn: cbm.GETIN()
+en: Reads one key from the keyboard buffer without waiting; it returns 0 when no key was pressed.
+pl: Czyta jeden klawisz z bufora klawiatury bez czekania; zwraca 0, gdy nic nie naciśnięto.
+err.en: It returns the PETSCII code, in the low byte. Call it in a loop to wait for a key.
+err.pl: Zwraca kod PETSCII w młodszym bajcie. Wywołuj w pętli, aby czekać na klawisz.
+ex:
+  main {
+      sub start() {
+          ubyte key = 0
+          while key == 0 {
+              key = cbm.GETIN()
+          }
+      }
+  }
+= math.rnd, rnd, math.rndw, rndw
+syn: math.rnd() | math.rndw()
+en: A random number: rnd gives a byte, rndw a word. Seed it first with math.rndseed.
+pl: Liczba losowa: rnd daje bajt, rndw słowo. Najpierw zasiej ją przez math.rndseed.
+err.en: Without a seed every run gives the same series.
+err.pl: Bez zasiewu każde uruchomienie daje tę samą serię.
+ex:
+  %import math
+  main {
+      sub start() {
+          math.rndseed(1234, 5678)
+          ubyte dice = math.rnd() % 6 + 1
+      }
+  }
+= sys.set_irqd, sys.clear_irqd, set_irqd, clear_irqd
+syn: sys.set_irqd() | sys.clear_irqd()
+en: Disables or enables the interrupts (SEI and CLI). Wrap the code that must not be interrupted.
+pl: Wyłącza lub włącza przerwania (SEI i CLI). Obejmij nimi kod, którego nie wolno przerywać.
+err.en: Always pair them; interrupts left off stop the keyboard and the clock of the KERNAL.
+err.pl: Zawsze używaj w parach; wyłączone przerwania zatrzymują klawiaturę i zegar KERNAL-a.
+ex:
+  main {
+      sub start() {
+          sys.set_irqd()
+          c64.EXTCOL = 1
+          sys.clear_irqd()
+      }
+  }

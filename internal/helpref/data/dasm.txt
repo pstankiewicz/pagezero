@@ -1,0 +1,195 @@
+# DASM directives. Keys are written as DASM spells them (case is ignored).
+= processor
+syn: processor 6502
+en: Chooses the instruction set. Put it at the top of every file, indented, before the first instruction.
+pl: Wybiera zestaw instrukcji. Wstaw na górze każdego pliku, z wcięciem, przed pierwszą instrukcją.
+err.en: It must have leading white space: at column 0 DASM reads it as a label. Without it every instruction is an error.
+err.pl: Musi mieć wcięcie: w kolumnie 0 DASM czyta to jako etykietę. Bez niego każda instrukcja to błąd.
+ex:
+          processor 6502
+          org $c000
+          rts
+= org
+syn: org address
+en: Sets the program counter: the code that follows is assembled for that address. DASM writes the .prg with its load address when you use -f1 on the command line.
+pl: Ustawia licznik programu: kod, który następuje, jest asemblowany pod ten adres. DASM zapisuje .prg z adresem ładowania, gdy w wierszu poleceń użyjesz -f1.
+err.en: With the default output format (-f1) the first two bytes of the file are the address; the other formats write plain bytes.
+err.pl: Przy domyślnym formacie wyjścia (-f1) pierwsze dwa bajty pliku to adres; inne formaty zapisują same bajty.
+ex:
+          processor 6502
+          org $c000
+          inc $d020
+          rts
+= byte, dc.b
+syn: .byte value[, value...]   dc.b value[, value...]
+en: Writes bytes into the program. Values are numbers or expressions; for the halves of an address write label & $ff and label >> 8.
+pl: Zapisuje bajty w programie. Wartości to liczby lub wyrażenia; połówki adresu zapisuje się jako etykieta & $ff i etykieta >> 8.
+err.en: A value that does not fit a byte is an error. A string in quotes is written as its characters.
+err.pl: Wartość, która nie mieści się w bajcie, to błąd. Tekst w cudzysłowie jest zapisywany jako jego znaki.
+ex:
+          processor 6502
+          org $c000
+  table     .byte 1, 2, 3
+          dc.b "hi", 0
+= word, dc.w
+syn: .word value[, value...]   dc.w value[, value...]
+en: Writes 16-bit values, low byte first.
+pl: Zapisuje wartości 16-bitowe, najpierw młodszy bajt.
+err.en: A word that holds a label works as a jump table.
+err.pl: Słowo z etykietą służy jako tablica skoków.
+ex:
+          processor 6502
+          org $c000
+  vectors   .word start, start+3
+  start     rts
+= ds, ds.b
+syn: ds count[, value]
+en: Reserves count bytes, filled with the value (0 when none is given).
+pl: Rezerwuje count bajtów wypełnionych wartością (0, gdy nie podano).
+err.en: The bytes are part of the file, so a big buffer makes a big program.
+err.pl: Bajty wchodzą do pliku, więc duży bufor daje duży program.
+ex:
+          processor 6502
+          org $c000
+  buffer    ds 256, 0
+= align
+syn: align boundary[, fill]
+en: Moves the program counter up to a multiple of the boundary: "align 256" starts a page.
+pl: Przesuwa licznik programu do wielokrotności granicy: "align 256" zaczyna stronę.
+err.en: The skipped bytes are filled and are part of the file.
+err.pl: Pominięte bajty są wypełnione i wchodzą do pliku.
+ex:
+          processor 6502
+          org $c000
+          align 256
+  table     .byte 1, 2, 3
+= include
+syn: include "file"
+en: Reads another source file at this place.
+pl: Wczytuje inny plik źródłowy w tym miejscu.
+err.en: The path is relative to the folder you start DASM in, and the "-I" option adds search folders.
+err.pl: Ścieżka jest względna do folderu, w którym uruchamiasz DASM; opcja "-I" dodaje foldery wyszukiwania.
+ex:
+          include "macros.asm"
+= incbin
+syn: incbin "file"
+en: Includes the bytes of a file as they are.
+pl: Włącza bajty pliku dokładnie takie, jakie są.
+err.en: A .prg has two address bytes in front, which end up in your program, too.
+err.pl: Plik .prg ma z przodu dwa bajty adresu, które też trafią do twojego programu.
+ex:
+          incbin "sprites.bin"
+= equ, =
+syn: name equ value   name = value
+en: Defines a symbol with a fixed value, for example the address of a register.
+pl: Definiuje symbol o stałej wartości, np. adres rejestru.
+err.en: A name followed by "=" or "equ" is a constant; a name at the start of a line without it is a label of the current address.
+err.pl: Nazwa z "=" lub "equ" to stała; nazwa na początku linii bez nich to etykieta bieżącego adresu.
+ex:
+          processor 6502
+  border    equ $d020
+          org $c000
+          inc border
+          rts
+= set
+syn: name set value
+en: Defines a symbol that can be changed later, unlike equ. For counters in repeat loops.
+pl: Definiuje symbol, który można później zmienić, w przeciwieństwie do equ. Do liczników w pętlach repeat.
+err.en: DASM works in passes; a symbol whose value changes between passes shows up as a "Value mismatch" error, so reuse only the names you set.
+err.pl: DASM działa w przebiegach; symbol, który zmienia wartość między przebiegami, daje błąd "Value mismatch", więc używaj ponownie tylko nazw, które ustawiasz przez set.
+ex:
+  n         set 0
+          .byte n
+  n         set n + 1
+          .byte n
+= mac
+syn: mac name ... endm
+en: Defines a macro. It is called like an instruction (indented) with arguments; inside, {1}, {2} stand for them.
+pl: Definiuje makro. Wywołuje się je jak instrukcję (z wcięciem) z argumentami; w środku {1}, {2} je zastępują.
+err.en: Close it with endm. The macro name must be indented at the call, or DASM reads it as a label.
+err.pl: Zamknij przez endm. Nazwa makra musi mieć wcięcie przy wywołaniu, inaczej DASM czyta ją jako etykietę.
+ex:
+          processor 6502
+          mac border
+          lda #{1}
+          sta $d020
+          endm
+          org $c000
+          border 2
+          rts
+= endm
+syn: endm
+en: Ends a macro begun with mac.
+pl: Kończy makro rozpoczęte przez mac.
+err.en: Pairs with mac.
+err.pl: Pasuje do mac.
+ex:
+          mac m
+          nop
+          endm
+= if
+syn: if condition ... [else ...] endif
+en: Assembles the lines only when the condition is true. "ifconst" and "ifnconst" test whether a symbol is defined.
+pl: Asembluje linie tylko wtedy, gdy warunek jest prawdziwy. "ifconst" i "ifnconst" sprawdzają, czy symbol jest zdefiniowany.
+err.en: Close it with endif. Mind that the condition is evaluated while assembling.
+err.pl: Zamknij przez endif. Pamiętaj, że warunek jest liczony podczas asemblacji.
+ex:
+          processor 6502
+  DEBUG     equ 1
+          org $c000
+          if DEBUG
+          inc $d020
+          endif
+          rts
+= repeat
+syn: repeat count ... repend
+en: Repeats the lines count times at assembly time.
+pl: Powtarza linie count razy podczas asemblacji.
+err.en: The code is repeated, not looped. Close it with repend. For a counter that changes in each round use a symbol with set.
+err.pl: Kod jest powielany, a nie zapętlany. Zamknij przez repend. Dla licznika zmieniającego się w każdej rundzie użyj symbolu z set.
+ex:
+          processor 6502
+          org $c000
+          repeat 4
+          nop
+          repend
+          rts
+= rorg
+syn: rorg address ... rend
+en: Assembles code as if it lived at another address, but stores it where the counter really is; rend ends it. For code that is copied before it runs.
+pl: Asembluje kod tak, jakby leżał pod innym adresem, ale przechowuje go tam, gdzie naprawdę jest licznik; rend kończy. Dla kodu kopiowanego przed uruchomieniem.
+err.en: The copy is your job.
+err.pl: Kopiowanie to twoje zadanie.
+ex:
+          processor 6502
+          org $0801
+          rorg $c000
+  routine   inc $d020
+          rts
+          rend
+= subroutine
+syn: subroutine name
+en: Starts a new scope for local labels, those that begin with a dot (.loop).
+pl: Zaczyna nowy zakres dla etykiet lokalnych, zaczynających się od kropki (.loop).
+err.en: A local label used outside its scope is an error.
+err.pl: Etykieta lokalna użyta poza swoim zakresem to błąd.
+ex:
+          processor 6502
+          org $c000
+  clear     subroutine
+          ldx #0
+  .loop     sta $0400,x
+          dex
+          bne .loop
+          rts
+= echo
+syn: echo "text", value
+en: Prints a message while assembling; good for showing an address or a size.
+pl: Wypisuje komunikat podczas asemblacji; dobre do pokazania adresu lub rozmiaru.
+err.en: It is not part of the program. "err" stops the build with a message.
+err.pl: Nie jest częścią programu. "err" zatrzymuje budowanie z komunikatem.
+ex:
+          processor 6502
+          org $c000
+  start     rts
+          echo "start is at", start

@@ -1,0 +1,440 @@
+// Package helpref is the reference that F1 opens for a word of the language
+// the caret is in: BASIC V2 keywords, 6502 opcodes (documented and not),
+// the directives of ACME, 64tass, KickAssembler, ca65 and DASM, the library
+// of oscar64 and the words of Prog8. Every page has what it does, its
+// syntax, the common errors and a paste-ready example in the right dialect.
+//
+// The texts are written for PageZero (own words, English and Polish) and
+// live in data/*.txt, embedded in the binary and parsed on the first use of
+// each file, so nothing is read at start-up. The tables that exist in code
+// (token values, opcode modes, bytes, cycles and flags) are not repeated in
+// the texts: they are read from internal/lang/basic and internal/m6502.
+package helpref
+
+import (
+	"embed"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"pagezero/internal/lang/asm"
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/m6502"
+)
+
+//go:embed data/*.txt
+var dataFS embed.FS
+
+// Dialects of the assembler directives, as the assembler settings name them.
+const (
+	ACME   = "acme"
+	Tass   = "64tass"
+	Kick   = "kickass"
+	CA65   = "ca65"
+	DASM   = "dasm"
+	Oscar  = "oscar64"
+	Prog8  = "prog8"
+	lblSrc = "labels"
+	basSrc = "basic"
+	opSrc  = "opcodes"
+)
+
+// Dialects lists the assemblers that have directive pages.
+var Dialects = []string{ACME, Tass, Kick, CA65, DASM}
+
+var (
+	mu     sync.Mutex
+	loaded = map[string]*file{}
+)
+
+// load parses a data file once.
+func load(name string) *file {
+	mu.Lock()
+	defer mu.Unlock()
+	if f, ok := loaded[name]; ok {
+		return f
+	}
+	b, err := dataFS.ReadFile("data/" + name + ".txt")
+	f := parse(string(b))
+	if err != nil {
+		f = parse("")
+	}
+	loaded[name] = f
+	return f
+}
+
+// Doc is one page of the reference.
+type Doc struct {
+	Title    string // for the header of the help panel
+	Markdown string // the page, in the markdown subset of the hovers
+	Example  string // paste-ready text, "" when the page has none; ends with a line break
+}
+
+// Lang normalises a language code: "pl" or "en".
+func Lang(code string) string {
+	if strings.HasPrefix(strings.ToLower(code), "pl") {
+		return "pl"
+	}
+	return "en"
+}
+
+// Keys lists the main names of a source ("basic", "opcodes", a dialect,
+// "oscar64" or "prog8"), in the order of the file. Tests and indexes use it.
+func Keys(source string) []string {
+	f := load(source)
+	out := make([]string, 0, len(f.entries))
+	for _, e := range f.entries {
+		out = append(out, e.keys[0])
+	}
+	return out
+}
+
+// Known lists, sorted, every name a source answers to (main names and
+// aliases).
+func Known(source string) []string {
+	f := load(source)
+	out := make([]string, 0, len(f.index))
+	for k := range f.index {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// markdown assembles a page: head line, syntax, text, errors, example.
+func markdown(f, lbl *file, lang string, head string, e *entry, example string) string {
+	var b strings.Builder
+	b.WriteString(head + "\n\n")
+	if e.syntax != "" {
+		b.WriteString("**" + lbl.label("syntax", lang) + "** `" + e.syntax + "`\n\n")
+	}
+	if t := pick(e.text, lang); t != "" {
+		b.WriteString(t + "\n\n")
+	}
+	if t := pick(e.errs, lang); t != "" {
+		b.WriteString("**" + lbl.label("errors", lang) + "** " + t + "\n\n")
+	}
+	if example != "" {
+		b.WriteString("**" + lbl.label("example", lang) + "**\n")
+		for _, l := range strings.Split(strings.TrimRight(example, "\n"), "\n") {
+			b.WriteString("    " + l + "\n")
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func exampleOf(e *entry, dialect string) string {
+	if len(e.ex) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, l := range e.ex {
+		b.WriteString(expand(l, dialect))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// ---- BASIC ----
+
+// BASIC returns the page of a BASIC V2 keyword as the user wrote it
+// ("print", "PRINT#", "?", "tab(" or "tab"). It reports false for a word that
+// is not a keyword.
+func BASIC(lang, word string) (Doc, bool) {
+	lang = Lang(lang)
+	w := strings.ToLower(strings.TrimSpace(word))
+	if w == "?" {
+		w = "print"
+	}
+	f, lbl := load(basSrc), load(lblSrc)
+	e := f.index[w]
+	if e == nil && !strings.HasSuffix(w, "(") {
+		e = f.index[w+"("]
+	}
+	if e == nil {
+		return Doc{}, false
+	}
+	name := e.keys[0]
+	head := "**" + strings.ToUpper(name) + "**"
+	var tok int
+	for _, k := range basic.Keywords {
+		if k.Text == name {
+			tok = int(k.Token)
+			head += " · " + lbl.label("token", lang) + " $" + hex2(tok)
+			break
+		}
+	}
+	if ab := Abbreviation(name); ab != "" {
+		head += " · " + lbl.label("abbr", lang) + " `" + ab + "`"
+	} else if isWordKeyword(name) {
+		head += " · " + lbl.label("noabbr", lang)
+	}
+	ex := exampleOf(e, "")
+	return Doc{Title: strings.ToUpper(name), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
+}
+
+func isWordKeyword(s string) bool {
+	return s != "" && s[0] >= 'a' && s[0] <= 'z'
+}
+
+func hex2(v int) string {
+	s := strings.ToUpper(strconv.FormatInt(int64(v), 16))
+	if len(s) < 2 {
+		s = "0" + s
+	}
+	return s
+}
+
+// abbreviations is the table of the C64's BASIC: the letters typed, the
+// last one with Shift (written in upper case, "pO" is P and Shift+O). A
+// keyword that is not in the table has no abbreviation and is typed whole.
+var abbreviations = map[string]string{
+	"end": "eN", "for": "fO", "next": "nE", "data": "dA", "input#": "iN", "dim": "dI",
+	"read": "rE", "let": "lE", "goto": "gO", "run": "rU", "restore": "reS", "gosub": "goS",
+	"return": "reT", "stop": "sT", "wait": "wA", "load": "lO", "save": "sA", "verify": "vE",
+	"def": "dE", "poke": "pO", "print#": "pR", "print": "?", "cont": "cO", "list": "lI",
+	"clr": "cL", "cmd": "cM", "sys": "sY", "open": "oP", "close": "clO", "get": "gE",
+	"spc(": "sP", "then": "tH", "not": "nO", "step": "stE", "and": "aN", "sgn": "sG",
+	"abs": "aB", "usr": "uS", "fre": "fR", "sqr": "sQ", "rnd": "rN", "exp": "eX",
+	"sin": "sI", "atn": "aT", "peek": "pE", "str$": "stR", "val": "vA", "asc": "aS",
+	"chr$": "cH", "left$": "leF", "right$": "rI", "mid$": "mI",
+}
+
+// Abbreviation returns the way to type a keyword with a shifted letter
+// ("pO" for poke, "?" for print), or "" when it has none.
+func Abbreviation(keyword string) string {
+	return abbreviations[strings.ToLower(keyword)]
+}
+
+// ---- opcodes ----
+
+// Opcode returns the page of a 6502 mnemonic for an assembler dialect (any case; the names other
+// assemblers use for undocumented opcodes work too). titleOf gives the
+// translated one-line title of a documented mnemonic ("LDA"), or "" to use
+// the page's own. The table of modes, bytes, cycles and flags is built from
+// the opcode matrix.
+func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (Doc, bool) {
+	lang = Lang(lang)
+	f, lbl := load(opSrc), load(lblSrc)
+	e := f.index[strings.ToLower(strings.TrimSpace(word))]
+	if e == nil {
+		return Doc{}, false
+	}
+	main := strings.ToUpper(e.keys[0])
+	title := pick(e.title, lang)
+	if titleOf != nil {
+		if t := titleOf(main); t != "" {
+			title = t
+		}
+	}
+	head := "**" + main + "**"
+	if title != "" {
+		head += " — " + title
+	}
+	if len(e.keys) > 1 {
+		names := make([]string, 0, len(e.keys)-1)
+		for _, k := range e.keys[1:] {
+			names = append(names, strings.ToUpper(k))
+		}
+		head += " (" + lbl.label("also", lang) + " " + strings.Join(names, ", ") + ")"
+	}
+	ex := exampleOf(e, dialect)
+	md := markdown(f, lbl, lang, head, e, ex)
+	// The table goes after the head, before the prose.
+	tbl, flags, illegal := opcodeTable(main, lbl, lang)
+	var b strings.Builder
+	b.WriteString(head + "\n\n")
+	if flags != "" {
+		b.WriteString("**" + lbl.label("flags", lang) + "** " + flags + "\n\n")
+	}
+	b.WriteString(tbl + "\n")
+	if illegal {
+		b.WriteString(lbl.label("illegal", lang) + "\n")
+	}
+	b.WriteString("\n")
+	rest := strings.TrimPrefix(md, head+"\n\n")
+	b.WriteString(rest)
+	return Doc{Title: main, Markdown: strings.TrimRight(b.String(), "\n"), Example: ex}, true
+}
+
+// opcodeTable lists the opcodes of a mnemonic from the matrix.
+func opcodeTable(main string, lbl *file, lang string) (table, flags string, illegal bool) {
+	var b strings.Builder
+	b.WriteString("| " + lbl.label("mode", lang) + " | " + lbl.label("syntax", lang) + " | " + lbl.label("opcode", lang) +
+		" | " + lbl.label("bytes", lang) + " | " + lbl.label("cycles", lang) + " |\n|---|---|---|---|---|\n")
+	var fl m6502.Flags
+	haveFlags := false
+	for code := 0; code < 256; code++ {
+		o := m6502.Opcodes[code]
+		if o.Mnemonic != main {
+			continue
+		}
+		if !haveFlags || !o.Illegal && !illegalFirst(main) {
+			fl, haveFlags = o.Flags, true
+		}
+		mark := ""
+		if o.Illegal {
+			mark = "*"
+			illegal = true
+		}
+		cyc := strconv.Itoa(int(o.Cycles))
+		switch o.Extra {
+		case m6502.ExtraPage:
+			cyc += lbl.label("plus_page", lang)
+		case m6502.ExtraBranch:
+			cyc = lbl.label("branch_cycles", lang)
+		}
+		syn := strings.TrimSpace(main + " " + o.Mode.Syntax())
+		b.WriteString("| " + asm.ModeName(o.Mode) + " | `" + syn + "` | $" + hex2(code) + mark + " | " + strconv.Itoa(int(o.Size)) + " | " + cyc + " |\n")
+	}
+	if haveFlags {
+		flags = strings.Join(strings.Split(fl.String(), ""), " ")
+		if flags == "" {
+			flags = lbl.label("flags_none", lang)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n"), flags, illegal
+}
+
+// illegalFirst reports whether the mnemonic exists only as undocumented
+// opcodes (so their flags are the ones to show).
+func illegalFirst(main string) bool {
+	for code := 0; code < 256; code++ {
+		if o := m6502.Opcodes[code]; o.Mnemonic == main && !o.Illegal {
+			return false
+		}
+	}
+	return true
+}
+
+// ---- directives and libraries ----
+
+// Directive returns the page of an assembler directive in a dialect (ACME,
+// Tass, Kick, CA65 or DASM): the word may be written with its "." or "!".
+func Directive(lang, dialect, word string) (Doc, bool) {
+	return lookup(lang, dialect, word, dialectLabel(dialect))
+}
+
+func dialectLabel(d string) string {
+	switch d {
+	case ACME:
+		return "ACME"
+	case Tass:
+		return "64tass"
+	case Kick:
+		return "KickAssembler"
+	case CA65:
+		return "ca65"
+	case DASM:
+		return "DASM"
+	case Oscar:
+		return "oscar64"
+	case Prog8:
+		return "Prog8"
+	}
+	return d
+}
+
+// C returns the page of a name of the oscar64 library or a pragma of it.
+func C(lang, word string) (Doc, bool) { return lookup(lang, Oscar, word, "oscar64") }
+
+// Prog8Word returns the page of a Prog8 statement or library routine.
+func Prog8Word(lang, word string) (Doc, bool) { return lookup(lang, Prog8, word, "Prog8") }
+
+func lookup(lang, source, word, what string) (Doc, bool) {
+	lang = Lang(lang)
+	f, lbl := load(source), load(lblSrc)
+	w := strings.ToLower(strings.TrimSpace(word))
+	e := f.index[w]
+	if e == nil && len(w) > 1 && (w[0] == '.' || w[0] == '!' || w[0] == '#' || w[0] == '%') {
+		e = f.index[w[1:]]
+	}
+	if e == nil && source == Prog8 {
+		// txt.print_ub: the page of the module's routine, or of its stem.
+		if i := strings.LastIndexByte(w, '.'); i > 0 {
+			e = f.index[w[i+1:]]
+		}
+	}
+	if e == nil {
+		return Doc{}, false
+	}
+	name := strings.TrimSpace(word)
+	head := "**" + name + "** · " + what
+	ex := exampleOf(e, source)
+	return Doc{Title: name, Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
+}
+
+// ---- examples in the dialect of the file ----
+
+// expand replaces the placeholders of an example line: {org ADDR}, {byte}
+// and {word} become what the assembler of the dialect writes. The text
+// outside braces is copied; an unknown or unterminated brace stays as it is.
+func expand(line, dialect string) string {
+	if !strings.Contains(line, "{") {
+		return line
+	}
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		if line[i] != '{' {
+			b.WriteByte(line[i])
+			i++
+			continue
+		}
+		j := strings.IndexByte(line[i:], '}')
+		if j < 0 {
+			b.WriteString(line[i:])
+			break
+		}
+		tag := line[i+1 : i+j]
+		name, arg, _ := strings.Cut(tag, " ")
+		switch name {
+		case "org":
+			b.WriteString(orgText(dialect, strings.TrimSpace(arg)))
+		case "byte":
+			b.WriteString(byteText(dialect))
+		case "word":
+			b.WriteString(wordText(dialect))
+		default:
+			b.WriteString(line[i : i+j+1])
+		}
+		i += j + 1
+	}
+	return b.String()
+}
+
+// Expand makes an example for a dialect ("" and "zpasm" mean ACME): the
+// placeholders {org $C000}, {byte} and {word} are replaced.
+func Expand(example, dialect string) string {
+	rows := strings.Split(example, "\n")
+	for i, r := range rows {
+		rows[i] = expand(r, dialect)
+	}
+	return strings.Join(rows, "\n")
+}
+
+func orgText(d, addr string) string {
+	switch d {
+	case Kick:
+		return "*=" + addr
+	case CA65:
+		return ".org " + addr
+	case DASM:
+		return "org " + addr
+	}
+	return "* = " + addr
+}
+
+func byteText(d string) string {
+	if d == ACME || d == "" || d == "zpasm" {
+		return "!byte"
+	}
+	return ".byte"
+}
+
+func wordText(d string) string {
+	if d == ACME || d == "" || d == "zpasm" {
+		return "!word"
+	}
+	return ".word"
+}

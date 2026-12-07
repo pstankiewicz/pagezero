@@ -1,0 +1,242 @@
+# oscar64 library basics. The names are those of the headers in oscar64's include folder; check the header of your version for the exact signatures.
+= #pragma region, region
+syn: #pragma region(name, start, end, flags, bank, {sections}[, stackstart])
+en: Describes a memory region of the target and which sections of the program go into it. The standard C64 setup defines the main region itself, so you only need it for extra regions such as a bank or a separate data area.
+pl: Opisuje obszar pamięci docelowej i to, które sekcje programu w nim leżą. Standardowa konfiguracja C64 sama definiuje obszar main, więc własny potrzebny jest tylko dla dodatkowych obszarów, np. banku lub osobnego obszaru danych.
+err.en: Regions must not overlap. A section that has no region is an error at link time.
+err.pl: Obszary nie mogą się nakładać. Sekcja bez obszaru to błąd na etapie łączenia.
+ex:
+  #pragma region(main, 0x0880, 0xa000, , , {code, data, bss, heap, stack}, stack)
+= #pragma stacksize, stacksize
+syn: #pragma stacksize(bytes)
+en: Sets the size of the software stack for local variables and parameters of non-fast calls; it is not the CPU stack.
+pl: Ustawia rozmiar stosu programowego dla zmiennych lokalnych i parametrów wywołań niebędących szybkimi; to nie jest stos procesora.
+err.en: Deep recursion and big local arrays overflow it silently, so raise it when a program misbehaves after adding locals.
+err.pl: Głęboka rekurencja i duże lokalne tablice przepełniają go po cichu, więc zwiększ go, gdy program dziwnie się zachowuje po dodaniu zmiennych lokalnych.
+ex:
+  #pragma stacksize(1024)
+= #pragma compile, compile
+syn: #pragma compile("file.c")
+en: Adds another C file to the build, from the first one, so a header-only project needs no list of files on the command line.
+pl: Dodaje inny plik C do budowy, z pierwszego pliku, więc projekt z samymi nagłówkami nie wymaga listy plików w wierszu poleceń.
+err.en: The path is relative to the file that has the pragma.
+err.pl: Ścieżka jest względna do pliku, w którym jest pragma.
+ex:
+  #pragma compile("util.c")
+= #pragma optimize, optimize
+syn: #pragma optimize(level)
+en: Sets the optimisation level for the code that follows, for example 0 for none and 2 for the fast code. The command line has the same switch (-O2).
+pl: Ustawia poziom optymalizacji dla kodu, który następuje, np. 0 dla braku i 2 dla szybkiego kodu. Wiersz poleceń ma ten sam przełącznik (-O2).
+err.en: Higher levels make a hot loop faster and the program bigger. Check the result with the 6502 panel before you rely on a level.
+err.pl: Wyższe poziomy przyspieszają gorącą pętlę i powiększają program. Sprawdź wynik w panelu 6502, zanim zaufasz poziomowi.
+ex:
+  #pragma optimize(2)
+= __interrupt, interrupt
+syn: __interrupt void handler(void) { ... }
+en: Makes the function an interrupt handler: it saves the registers it uses and ends with RTI. Put its address in $0314 for a KERNAL IRQ, or use the raster IRQ library.
+pl: Robi z funkcji obsługę przerwania: zachowuje używane rejestry i kończy się RTI. Wstaw jej adres do $0314 dla IRQ KERNAL-a lub użyj biblioteki przerwań rastra.
+err.en: The handler must acknowledge its source, for example by writing to $D019, and must be quick. Calls into other functions inside it are slow.
+err.pl: Obsługa musi potwierdzić swoje źródło, np. zapisem do $D019, i być szybka. Wywołania innych funkcji w niej są wolne.
+ex:
+  __interrupt void irq(void)
+  {
+      vic.irq_status = 0xff;
+  }
+= __hwinterrupt, hwinterrupt
+syn: __hwinterrupt void handler(void)
+en: Like __interrupt, but for a handler that the CPU calls directly through $FFFE with the KERNAL switched out, so it also saves the memory configuration of the processor port.
+pl: Jak __interrupt, ale dla obsługi, którą procesor wywołuje wprost przez $FFFE przy wyłączonym KERNAL-u, więc zachowuje też konfigurację pamięci portu procesora.
+err.en: Used with the raster IRQ library (rirq_init(false)). The CPU vectors at $FFFE are in the RAM only after mmap_set(MMAP_NO_ROM).
+err.pl: Używane z biblioteką przerwań rastra (rirq_init(false)). Wektory pod $FFFE są w RAM dopiero po mmap_set(MMAP_NO_ROM).
+ex:
+  __hwinterrupt void irq(void)
+  {
+      vic.irq_status = 0xff;
+  }
+= __asm, asm
+syn: __asm { instruction; instruction; }
+en: Puts 6502 instructions into a C function. Local variables and parameters are named inside with their C names.
+pl: Wstawia instrukcje 6502 do funkcji C. Zmienne lokalne i parametry nazywa się w środku ich nazwami z C.
+err.en: Oscar64 keeps its own use of the registers, so an assembler block should leave A, X and Y as it found them when it is not the last statement.
+err.pl: Oscar64 sam używa rejestrów, więc blok asemblera powinien zostawić A, X i Y tak, jak je zastał, gdy nie jest ostatnią instrukcją.
+ex:
+  void wait_raster(void)
+  {
+      __asm {
+          lda $d012
+      loop:
+          cmp $d012
+          beq loop
+      }
+  }
+= __zeropage, zeropage
+syn: __zeropage char counter;
+en: Places a variable in the zero page, where access is shorter and faster. The compiler decides which addresses are available.
+pl: Umieszcza zmienną na zero page, gdzie dostęp jest krótszy i szybszy. Kompilator decyduje, które adresy są dostępne.
+err.en: The zero page is small; use it for loop counters and pointers of hot code only.
+err.pl: Zero page jest mała; używaj jej tylko dla liczników pętli i wskaźników gorącego kodu.
+ex:
+  __zeropage char counter;
+  void count(void)
+  {
+      for (counter = 0; counter < 100; counter++) ;
+  }
+= __striped, striped
+syn: __striped char table[256];
+en: Stores an array with its low and high bytes in separate tables, which makes indexing of arrays of 16-bit elements or structures faster on the 6502.
+pl: Przechowuje tablicę z młodszymi i starszymi bajtami w osobnych tablicach, co przyspiesza indeksowanie tablic elementów 16-bitowych lub struktur na 6502.
+err.en: A striped array cannot be accessed through a plain pointer; the compiler gives an error.
+err.pl: Tablica striped nie jest dostępna przez zwykły wskaźnik; kompilator zgłasza błąd.
+ex:
+  __striped int values[64];
+= mmap_set, mmap
+syn: mmap_set(MMAP_NO_ROM) (c64/memmap.h)
+en: Sets the memory configuration of the processor port at $01: MMAP_ROM keeps BASIC, KERNAL and I/O, MMAP_NO_BASIC hides BASIC, MMAP_NO_ROM gives RAM under both ROMs with the I/O area still visible, MMAP_RAM shows RAM only.
+pl: Ustawia konfigurację pamięci portu procesora pod $01: MMAP_ROM zostawia BASIC, KERNAL i I/O, MMAP_NO_BASIC chowa BASIC, MMAP_NO_ROM daje RAM pod obiema pamięciami ROM przy widocznym I/O, MMAP_RAM pokazuje tylko RAM.
+err.en: With the KERNAL off, the CPU vectors come from RAM; set up $FFFA-$FFFF (the raster IRQ library does it) before you enable interrupts.
+err.pl: Przy wyłączonym KERNAL-u wektory procesora pochodzą z RAM; ustaw $FFFA-$FFFF (robi to biblioteka przerwań rastra), zanim włączysz przerwania.
+ex:
+  #include <c64/memmap.h>
+
+  int main(void)
+  {
+      mmap_set(MMAP_NO_ROM);
+      return 0;
+  }
+= vic_setmode
+syn: vic_setmode(mode, screen, font) (c64/vic.h)
+en: Sets the video mode of the VIC: text (VICM_TEXT), multicolour text, hires or multicolour bitmap, and the addresses of the screen (or bitmap) and of the character set.
+pl: Ustawia tryb wideo VIC: tekstowy (VICM_TEXT), tekstowy wielokolorowy, bitmapowy hires lub wielokolorowy oraz adresy ekranu (lub bitmapy) i zestawu znaków.
+err.en: The addresses must be inside the VIC's 16 KB bank (the bank of CIA 2); a screen or a font outside it shows garbage. The function sets the bank itself, but the memory has to be free.
+err.pl: Adresy muszą leżeć w 16-kilobajtowym banku VIC (bank z CIA 2); ekran lub zestaw znaków poza nim pokazuje śmieci. Funkcja sama ustawia bank, ale pamięć musi być wolna.
+ex:
+  #include <c64/vic.h>
+
+  #define Screen ((char *)0xc800)
+
+  int main(void)
+  {
+      vic_setmode(VICM_TEXT, Screen, (char *)0xd000);
+      return 0;
+  }
+= vic_waitframe, vic_waittop, vic_waitbottom, vic_waitline
+syn: vic_waitFrame() vic_waitTop() vic_waitBottom() vic_waitLine(line) (c64/vic.h)
+en: Wait for the raster beam: vic_waitFrame for the start of the next frame, vic_waitTop and vic_waitBottom for the top or the bottom border area, vic_waitLine for a given line.
+pl: Czekają na promień rastra: vic_waitFrame na początek następnej ramki, vic_waitTop i vic_waitBottom na górny lub dolny obszar ramki, vic_waitLine na zadaną linię.
+err.en: They poll the raster register, so they use the CPU while they wait; use a raster interrupt for time that you want to spend on work.
+err.pl: Odpytują rejestr rastra, więc zajmują procesor podczas czekania; użyj przerwania rastra, jeśli chcesz ten czas wykorzystać na pracę.
+ex:
+  #include <c64/vic.h>
+
+  int main(void)
+  {
+      for (;;) {
+          vic_waitFrame();
+          vic.color_border++;
+      }
+  }
+= vic
+syn: vic.color_border, vic.color_back, vic.spr_enable ... (c64/vic.h)
+en: A structure laid over the VIC-II registers at $D000. The fields have the names of the registers, so vic.color_border is $D020.
+pl: Struktura nałożona na rejestry VIC-II w $D000. Pola mają nazwy rejestrów, więc vic.color_border to $D020.
+err.en: Writes go to the chip at once; bits of a register that are read-only or unused are not protected.
+err.pl: Zapisy trafiają do układu natychmiast; bity rejestru tylko do odczytu lub nieużywane nie są chronione.
+ex:
+  #include <c64/vic.h>
+
+  int main(void)
+  {
+      vic.color_border = 0;
+      vic.color_back = 0;
+      return 0;
+  }
+= spr_init, spr_set, spr_move, spr_image, spr_color, spr_show
+syn: spr_init(screen); spr_set(index, show, x, y, image, color, multi, xexpand, yexpand) (c64/sprites.h)
+en: A small sprite library. spr_init prepares the sprite pointers of a screen, spr_set sets everything of a sprite at once, and the others change one thing.
+pl: Mała biblioteka duszków. spr_init przygotowuje wskaźniki duszków ekranu, spr_set ustawia wszystko naraz, a pozostałe zmieniają jedną rzecz.
+err.en: The image is a block number (address / 64) inside the VIC bank. Positions are on the VIC grid: the visible area starts at x=24, y=50.
+err.pl: Obraz to numer bloku (adres / 64) w banku VIC. Pozycje są w siatce VIC: widoczny obszar zaczyna się od x=24, y=50.
+ex:
+  #include <c64/sprites.h>
+
+  #define Screen ((char *)0x0400)
+
+  int main(void)
+  {
+      spr_init(Screen);
+      spr_set(0, true, 100, 100, 0xc0, 1, false, false, false);
+      return 0;
+  }
+= rirq_init, rirq_build, rirq_write, rirq_set, rirq_sort, rirq_start, rirq_stop
+syn: rirq_init(kernalIRQ); rirq_build(&node, size); rirq_write(&node, index, &reg, value); rirq_set(index, line, &node); rirq_sort(); rirq_start() (c64/rasterirq.h)
+en: The raster interrupt library. You build nodes, each with a few register writes, give each a raster line, and the library chains the interrupts, sorting them by line.
+pl: Biblioteka przerwań rastra. Budujesz węzły, każdy z kilkoma zapisami rejestrów, przypisujesz im linie rastra, a biblioteka łączy przerwania, sortując je według linii.
+err.en: Call rirq_sort() after every change of the lines and before rirq_start(). The nodes must stay alive while the interrupts run (use static ones).
+err.pl: Wywołaj rirq_sort() po każdej zmianie linii i przed rirq_start(). Węzły muszą istnieć, dopóki działają przerwania (użyj statycznych).
+ex:
+  #include <c64/vic.h>
+  #include <c64/rasterirq.h>
+  #include <c64/memmap.h>
+
+  static RIRQCode bar;
+
+  int main(void)
+  {
+      mmap_set(MMAP_NO_ROM);
+      rirq_init(false);
+      rirq_build(&bar, 1);
+      rirq_write(&bar, 0, &vic.color_border, 2);
+      rirq_set(0, 100, &bar);
+      rirq_sort();
+      rirq_start();
+      for (;;) ;
+  }
+= joy_poll, joyx, joyy, joyb
+syn: joy_poll(port); joyx[port], joyy[port], joyb[port] (c64/joystick.h)
+en: Reads a joystick port (0 or 1). After joy_poll the arrays hold the direction as -1, 0 or 1 for x and y, and the button as 0 or 1.
+pl: Czyta port joysticka (0 lub 1). Po joy_poll tablice zawierają kierunek jako -1, 0 lub 1 dla x i y oraz przycisk jako 0 lub 1.
+err.en: Port 1 (index 0) is shared with the keyboard and can give false directions while keys are pressed; port 2 is the one games use.
+err.pl: Port 1 (indeks 0) jest współdzielony z klawiaturą i może dawać fałszywe kierunki podczas wciskania klawiszy; gry używają portu 2.
+ex:
+  #include <c64/joystick.h>
+  #include <c64/vic.h>
+
+  int main(void)
+  {
+      for (;;) {
+          vic_waitFrame();
+          joy_poll(1);
+          vic.color_border = joyb[1];
+      }
+  }
+= clrscr, gotoxy, textcolor, cputs, cputc, getch
+syn: clrscr(); gotoxy(x, y); textcolor(c); cputs("text"); getch() (conio.h)
+en: Console functions for text on the screen: clear it, move the cursor, set the colour, write text and wait for a key.
+pl: Funkcje konsoli do tekstu na ekranie: czyszczenie, ruch kursora, kolor, zapis tekstu i oczekiwanie na klawisz.
+err.en: They go through the KERNAL, so keep it on (mmap_set(MMAP_ROM)); text with lower case letters shows capitals unless the character set was switched.
+err.pl: Korzystają z KERNAL-a, więc zostaw go włączonego (mmap_set(MMAP_ROM)); tekst z małymi literami pokazuje wielkie, jeśli zestaw znaków nie został przełączony.
+ex:
+  #include <conio.h>
+
+  int main(void)
+  {
+      clrscr();
+      gotoxy(10, 5);
+      cputs("hello");
+      getch();
+      return 0;
+  }
+= printf, puts
+syn: printf("format", ...); puts("text") (stdio.h)
+en: Formatted and plain output of text, in the usual C way. The formats %d, %u, %x, %s and %c are supported; printf is big, so for tiny programs prefer puts or conio.
+pl: Sformatowane i zwykłe wyświetlanie tekstu na sposób C. Obsługiwane są formaty %d, %u, %x, %s i %c; printf jest duży, więc dla małych programów wybierz puts lub conio.
+err.en: Floating point formats are off by default and need a switch of the library.
+err.pl: Formaty zmiennoprzecinkowe są domyślnie wyłączone i wymagają przełącznika biblioteki.
+ex:
+  #include <stdio.h>
+
+  int main(void)
+  {
+      printf("score %d\n", 120);
+      return 0;
+  }

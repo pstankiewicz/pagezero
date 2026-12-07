@@ -1,0 +1,258 @@
+# 64tass directives. Keys are written without the ".".
+= *=, org
+syn: * = address
+en: Sets the program counter: the code that follows is assembled for that address and loaded there.
+pl: Ustawia licznik programu: kod, który następuje, jest asemblowany pod ten adres i tam ładowany.
+err.en: 64tass writes a load address in front of the output by default, which is what a .prg needs; "-b" or "--nostart" leave it out. Moving the counter back to an earlier address is an error unless the code is in another section.
+err.pl: 64tass domyślnie zapisuje adres ładowania z przodu pliku, czego wymaga .prg; "-b" lub "--nostart" go pomijają. Cofnięcie licznika do wcześniejszego adresu to błąd, chyba że kod jest w innej sekcji.
+ex:
+  * = $c000
+          inc $d020
+          rts
+= byte
+syn: .byte value[, value...]
+en: Writes bytes into the program. Values may be numbers, characters or expressions; a part of a word is taken with < (low) or > (high).
+pl: Zapisuje bajty w programie. Wartościami mogą być liczby, znaki lub wyrażenia; część słowa bierze się przez < (młodszy) lub > (starszy).
+err.en: A value that does not fit a byte is an error ("not a byte constant"); write <label or >label for the halves of an address.
+err.pl: Wartość, która nie mieści się w bajcie, to błąd ("not a byte constant"); dla połówek adresu pisz <etykieta lub >etykieta.
+ex:
+  * = $c000
+  table   .byte 1, 2, 3, <table, >table
+= word
+syn: .word value[, value...]
+en: Writes 16-bit values, low byte first, the order of the 6502.
+pl: Zapisuje wartości 16-bitowe, najpierw młodszy bajt, w kolejności 6502.
+err.en: A word that holds a label works as a jump table; for the RTS trick write label-1.
+err.pl: Słowo z etykietą służy jako tablica skoków; do sztuczki z RTS pisz etykieta-1.
+ex:
+  * = $c000
+  vectors .word start, start+3
+  start   rts
+= text
+syn: .text "string"[, value...]
+en: Writes the characters of a string, translated by the active encoding (.enc). The default is ASCII; "screen" gives screen codes.
+pl: Zapisuje znaki tekstu, przetłumaczone przez aktywne kodowanie (.enc). Domyślnie to ASCII; "screen" daje kody ekranu.
+err.en: Letters written to the screen must be in the screen encoding, those printed through CHROUT in PETSCII (the "none" encoding does not translate).
+err.pl: Litery zapisywane na ekran muszą być w kodowaniu ekranu, a drukowane przez CHROUT – w PETSCII (kodowanie "none" nie tłumaczy).
+ex:
+  msg     .text "hello", 0
+= null
+syn: .null "string"
+en: Like .text, but adds a 0 byte at the end, so a print loop can stop on it.
+pl: Jak .text, ale dodaje na końcu bajt 0, na którym pętla drukująca może się zatrzymać.
+err.en: The string itself must not hold a 0.
+err.pl: Sam tekst nie może zawierać zera.
+ex:
+  msg     .null "hello"
+= fill
+syn: .fill count[, value]
+en: Writes count bytes of the same value; without a value the space is just reserved and not written to the file.
+pl: Zapisuje count bajtów tej samej wartości; bez wartości miejsce jest tylko rezerwowane i nie trafia do pliku.
+err.en: Reserving space without a value is useful for buffers in RAM, but anything after it is shifted in the file only when it is part of the same section.
+err.pl: Rezerwacja bez wartości jest przydatna dla buforów w RAM, ale to, co po niej, przesuwa się w pliku tylko wtedy, gdy jest w tej samej sekcji.
+ex:
+  buffer  .fill 256, 0
+= align
+syn: .align boundary[, fill]
+en: Moves the program counter up to a multiple of the boundary. ".align 256" starts a page.
+pl: Przesuwa licznik programu w górę do wielokrotności granicy. ".align 256" zaczyna stronę.
+err.en: The skipped bytes are filled with the value (or left empty); they are not code.
+err.pl: Pominięte bajty są wypełniane wartością (lub pozostawione puste); nie są kodem.
+ex:
+  * = $c000
+          .align 256
+  table   .byte 1,2,3
+= include
+syn: .include "file"
+en: Reads another source file at this place.
+pl: Wczytuje inny plik źródłowy w tym miejscu.
+err.en: Paths are relative to the file that includes, with forward slashes working everywhere.
+err.pl: Ścieżki są względne do pliku, który włącza; ukośniki / działają wszędzie.
+ex:
+  .include "macros.asm"
+= binary
+syn: .binary "file"[, offset[, length]]
+en: Includes the bytes of a file as they are; offset skips bytes at the start (2 for the address of a .prg).
+pl: Włącza bajty pliku dokładnie takie, jakie są; offset pomija bajty z początku (2 dla adresu .prg).
+err.en: Without length the whole rest of the file is taken.
+err.pl: Bez length brana jest cała reszta pliku.
+ex:
+  * = $2000
+          .binary "sprites.bin"
+= cpu
+syn: .cpu "name"
+en: Selects the instruction set: "6502", "6502i" with the undocumented opcodes, "65c02" and others.
+pl: Wybiera zestaw instrukcji: "6502", "6502i" z nieudokumentowanymi kodami, "65c02" i inne.
+err.en: With the plain 6502 an illegal opcode such as LAX is an error; switch to "6502i" to use it.
+err.pl: Przy zwykłym 6502 nieudokumentowany kod, np. LAX, to błąd; przełącz na "6502i", żeby go użyć.
+ex:
+  .cpu "6502i"
+  * = $c000
+          lax $02
+          rts
+= enc
+syn: .enc "name"
+en: Selects the text encoding that .text and .null use: "none", "screen" (screen codes) or your own.
+pl: Wybiera kodowanie tekstu używane przez .text i .null: "none", "screen" (kody ekranu) lub własne.
+err.en: The encoding stays active until the next .enc, so change it back after writing screen text.
+err.pl: Kodowanie obowiązuje do następnego .enc, więc po zapisie tekstu ekranowego przywróć poprzednie.
+ex:
+  .enc "screen"
+  msg     .text "hi"
+  .enc "none"
+= macro
+syn: name .macro [arg, ...] ... .endm
+en: Defines a macro. It is called by "#name arguments" (or ".name"), and its body is assembled at each call with the arguments filled in; inside you use \1, \2 or the parameter names.
+pl: Definiuje makro. Wywołuje się je przez "#nazwa argumenty" (lub ".nazwa"), a jego treść jest asemblowana przy każdym wywołaniu z podstawionymi argumentami; w środku używasz \1, \2 lub nazw parametrów.
+err.en: A macro must be defined before the call. Labels inside get a separate scope for each call.
+err.pl: Makro musi być zdefiniowane przed wywołaniem. Etykiety w środku mają osobny zakres przy każdym wywołaniu.
+ex:
+  border  .macro colour
+          lda #\colour
+          sta $d020
+          .endm
+  * = $c000
+          #border 2
+          rts
+= endm
+syn: .endm
+en: Ends a macro definition begun with .macro.
+pl: Kończy definicję makra rozpoczętą przez .macro.
+err.en: Without it, the rest of the file is part of the macro.
+err.pl: Bez niego reszta pliku staje się częścią makra.
+ex:
+  nop2    .macro
+          nop
+          nop
+          .endm
+= rept
+syn: .rept count ... .next
+en: Repeats the lines up to .next count times at assembly time (the code is repeated, not looped).
+pl: Powtarza linie do .next count razy podczas asemblacji (kod jest powielany, a nie zapętlany).
+err.en: A big count makes a big program. ".for" gives you a loop variable.
+err.pl: Duża liczba daje duży program. ".for" daje zmienną pętli.
+ex:
+  * = $c000
+          .rept 4
+          nop
+          .next
+          rts
+= for
+syn: .for var = start, var < end, var += step ... .next
+en: Repeats the lines up to .next while the condition holds, with a counter variable you can use in expressions, for example to build a table.
+pl: Powtarza linie do .next, dopóki warunek zachodzi, ze zmienną licznika, której możesz używać w wyrażeniach, np. do budowy tabeli.
+err.en: The loop is unrolled when assembling. Make sure the condition becomes false.
+err.pl: Pętla jest rozwijana przy asemblacji. Upewnij się, że warunek kiedyś stanie się fałszywy.
+ex:
+  table
+  .for i = 0, i < 8, i += 1
+          .byte i * 8
+  .next
+= if
+syn: .if condition ... [.else ...] .endif
+en: Assembles the lines only when the condition is true. .elsif and .else add alternatives.
+pl: Asembluje linie tylko wtedy, gdy warunek jest prawdziwy. .elsif i .else dodają alternatywy.
+err.en: The condition is evaluated while assembling, not when the program runs; do not forget .endif.
+err.pl: Warunek jest liczony podczas asemblacji, nie przy uruchomieniu programu; nie zapomnij o .endif.
+ex:
+  DEBUG = 1
+  * = $c000
+  .if DEBUG
+          inc $d020
+  .else
+          nop
+  .endif
+          rts
+= proc
+syn: name .proc ... .pend
+en: A named scope for code: labels inside belong to the procedure and are reached from outside as name.label.
+pl: Nazwany zakres dla kodu: etykiety w środku należą do procedury, a z zewnątrz sięga się do nich jako nazwa.etykieta.
+err.en: Local names do not clash with those of other procedures. A forward reference into a procedure needs the full name.
+err.pl: Nazwy lokalne nie kolidują z nazwami innych procedur. Odwołanie w przód do procedury wymaga pełnej nazwy.
+ex:
+  * = $c000
+  clear   .proc
+          ldx #0
+  loop    sta $0400,x
+          dex
+          bne loop
+          rts
+          .pend
+= pend
+syn: .pend
+en: Ends a procedure begun with .proc.
+pl: Kończy procedurę rozpoczętą przez .proc.
+err.en: Pairs with .proc like .endif with .if.
+err.pl: Pasuje do .proc tak jak .endif do .if.
+ex:
+  p       .proc
+          rts
+          .pend
+= block
+syn: [name] .block ... .bend
+en: A scope without code meaning: symbols inside are private to the block (reached as name.symbol when it has a name).
+pl: Zakres bez znaczenia dla kodu: symbole w środku są prywatne dla bloku (z zewnątrz jako nazwa.symbol, gdy blok ma nazwę).
+err.en: Close it with .bend. It does not move the program counter.
+err.pl: Zamknij przez .bend. Nie przesuwa licznika programu.
+ex:
+  gfx     .block
+  count   = 8
+          .byte count
+          .bend
+= bend
+syn: .bend
+en: Ends a block begun with .block.
+pl: Kończy blok rozpoczęty przez .block.
+err.en: Pairs with .block.
+err.pl: Pasuje do .block.
+ex:
+  b       .block
+          nop
+          .bend
+= logical
+syn: .logical address ... .here
+en: Assembles the code as if it lived at address, but writes it at the real place; .here ends the block. It is for code that is copied before it runs.
+pl: Asembluje kod tak, jakby leżał pod adresem, ale zapisuje go w prawdziwym miejscu; .here kończy blok. Służy dla kodu kopiowanego przed uruchomieniem.
+err.en: The copy to the final address is your job.
+err.pl: Kopiowanie pod docelowy adres to twoje zadanie.
+ex:
+  * = $0801
+          .logical $c000
+  routine inc $d020
+          rts
+          .here
+= here
+syn: .here
+en: Ends a block begun with .logical.
+pl: Kończy blok rozpoczęty przez .logical.
+err.en: Pairs with .logical.
+err.pl: Pasuje do .logical.
+ex:
+  * = $0801
+          .logical $c000
+          nop
+          .here
+= warn
+syn: .warn "message"
+en: Prints a warning while assembling; the build goes on.
+pl: Wypisuje ostrzeżenie podczas asemblacji; budowanie trwa dalej.
+err.en: ".error" stops the build instead; both are usually inside .if.
+err.pl: ".error" zatrzymuje budowanie; oba zwykle wstawia się w .if.
+ex:
+  * = $c000
+  start   rts
+  .if * > $c100
+          .warn "code is longer than expected"
+  .endif
+= error
+syn: .error "message"
+en: Stops assembling with your message.
+pl: Zatrzymuje asemblację z twoim komunikatem.
+err.en: Put it in an .if or the build always fails.
+err.pl: Wstaw w .if, inaczej budowanie zawsze się nie uda.
+ex:
+  * = $c000
+  start   rts
+  .if * > $d000
+          .error "code runs into the I/O area"
+  .endif
