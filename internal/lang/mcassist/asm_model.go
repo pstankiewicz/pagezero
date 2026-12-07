@@ -71,6 +71,9 @@ type AsmOptions struct {
 	// IllegalOK says that another file of the target switches undocumented
 	// opcodes on.
 	IllegalOK bool
+	// ROM says the code is the image of a cartridge: it sits in the ROM
+	// areas on purpose, so the segment checks are off.
+	ROM bool
 }
 
 // MaxSniffLines bounds the lines Detect reads.

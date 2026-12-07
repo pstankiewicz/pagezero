@@ -790,6 +790,9 @@ func (u *unit) originValue(i int) (int, bool) {
 // checkSegments finds code placed under the BASIC ROM or the I/O area, or
 // running into them.
 func (u *unit) checkSegments() {
+	if u.opt.ROM {
+		return
+	}
 	for i := range u.lines {
 		s := &u.lines[i]
 		if s.kind != kOrigin || s.macro || s.cond > 0 {

@@ -50,6 +50,8 @@ func TestAsmTargetWideChecks(t *testing.T) {
 		{"name from another file", "!source \"u.asm\"\n jsr util\n", AsmOptions{Dialect: ACME, Complete: true, External: ext}, CodeUndefLabel, 0},
 		{"undefined everywhere", "!source \"u.asm\"\n jsr nowhere\n", AsmOptions{Dialect: ACME, Complete: true, External: ext}, CodeUndefLabel, 1},
 		{"illegal, cpu set in another file", " lax $10\n", AsmOptions{Dialect: ACME, Complete: true, IllegalOK: true}, CodeIllegal, 0},
+		{"code under the KERNAL", "* = $e000\n nop\n", AsmOptions{Dialect: ACME, Complete: true}, CodeSegment, 1},
+		{"cartridge image under the KERNAL", "* = $e000\n nop\n", AsmOptions{Dialect: ACME, Complete: true, ROM: true}, CodeSegment, 0},
 		{"illegal, cpu set nowhere", " lax $10\n", AsmOptions{Dialect: ACME, Complete: true}, CodeIllegal, 1},
 	}
 	for _, c := range cases {

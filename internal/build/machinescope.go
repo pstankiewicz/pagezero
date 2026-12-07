@@ -197,15 +197,28 @@ func (m *MachineScope) AsmOptions(p *project.Project, abs string, src []byte, fs
 			continue
 		}
 		files, scans, d, whole := m.scopeFiles(p, t, fs)
-		if opt, ok := optionsFor(abs, src, files, scans, d, whole); ok {
+		if opt, ok := optionsFor(abs, src, files, scans, d, whole, cartInput(p, t)); ok {
 			return opt, true
 		}
 	}
 	return mcassist.AsmOptions{}, false
 }
 
+// cartInput reports a target that a cartridge target takes as the contents of
+// a chip: its code lives in the ROM areas on purpose.
+func cartInput(p *project.Project, t *project.Target) bool {
+	for i := range p.Targets {
+		for _, c := range p.Targets[i].Chips {
+			if c.Target == t.Name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // optionsFor are the options of abs, one of files (false when it is not).
-func optionsFor(abs string, src []byte, files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole bool) (mcassist.AsmOptions, bool) {
+func optionsFor(abs string, src []byte, files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole, rom bool) (mcassist.AsmOptions, bool) {
 	same := func(a, b string) bool {
 		if project.FoldCase() {
 			return strings.EqualFold(a, b)
@@ -221,7 +234,7 @@ func optionsFor(abs string, src []byte, files []string, scans map[string]mcassis
 	if !in {
 		return mcassist.AsmOptions{}, false
 	}
-	opt := mcassist.AsmOptions{Dialect: d, Complete: true}
+	opt := mcassist.AsmOptions{Dialect: d, Complete: true, ROM: rom}
 	if opt.Dialect == mcassist.Generic {
 		opt.Dialect = mcassist.Detect(src)
 	}
@@ -292,7 +305,7 @@ func machineDiagnostics(p *project.Project, t *project.Target, lang project.Lang
 		if !ok {
 			continue
 		}
-		if opt, ok := optionsFor(abs, data, files, scans, d, whole); ok {
+		if opt, ok := optionsFor(abs, data, files, scans, d, whole, cartInput(p, t)); ok {
 			add(abs, mcassist.Asm(data, opt))
 		}
 	}
