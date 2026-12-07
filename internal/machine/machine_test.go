@@ -19,6 +19,9 @@ func TestC64(t *testing.T) {
 	if p.PAL.CyclesPerLine != 63 || p.PAL.Lines != 312 || p.NTSC.CyclesPerLine != 65 || p.NTSC.Lines != 263 {
 		t.Fatalf("bad timing: %+v %+v", p.PAL, p.NTSC)
 	}
+	if p.ViceModelFor(false) != "c64" || p.ViceModelFor(true) != "ntsc" || Plus4.ViceModelFor(true) != "plus4ntsc" {
+		t.Fatal("VICE models")
+	}
 	if p.Timing(false) != p.PAL || p.Timing(true) != p.NTSC {
 		t.Fatal("Timing picks the wrong standard")
 	}

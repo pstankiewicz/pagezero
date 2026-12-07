@@ -74,9 +74,10 @@ type Profile struct {
 	// Runs says PageZero builds, runs and debugs programs for the machine,
 	// so a project may name it. A profile without it is syntax only.
 	Runs bool
-	// ViceBinary is the VICE emulator program ("x64sc") and ViceModel its
-	// -model value ("c64").
-	ViceBinary, ViceModel string
+	// ViceBinary is the VICE emulator program ("x64sc"), ViceModel its
+	// -model value for PAL ("c64") and ViceModelNTSC the one for NTSC
+	// ("ntsc"), as the emulator's -help lists them.
+	ViceBinary, ViceModel, ViceModelNTSC string
 
 	// BasicStart is the load address of a BASIC program (TXTTAB after a
 	// reset). BasicStartAlt are other addresses a BASIC program of the
@@ -107,6 +108,14 @@ type Profile struct {
 	// GfxModes are the ways the debugger's Graphics tab reads memory, in the
 	// order the tab cycles through them.
 	GfxModes []memgfx.Mode
+}
+
+// ViceModelFor is the VICE -model value for PAL, or NTSC when ntsc is set.
+func (p Profile) ViceModelFor(ntsc bool) string {
+	if ntsc {
+		return p.ViceModelNTSC
+	}
+	return p.ViceModel
 }
 
 // Timing returns the PAL timing, or the NTSC one when ntsc is set.
@@ -222,6 +231,7 @@ var C64 = Profile{
 	Runs:            true,
 	ViceBinary:      "x64sc",
 	ViceModel:       "c64",
+	ViceModelNTSC:   "ntsc",
 	BasicStart:      0x0801,
 	BasicEnd:        0xA000,
 	BasicPointersLo: 0x2B, // TXTTAB
@@ -287,6 +297,7 @@ var Plus4 = Profile{
 	ShortName:       "Plus/4",
 	ViceBinary:      "xplus4",
 	ViceModel:       "plus4",
+	ViceModelNTSC:   "plus4ntsc",
 	BasicStart:      0x1001,
 	BasicEnd:        0xFD00,
 	BasicPointersLo: 0x2B, // TXTTAB
@@ -304,6 +315,7 @@ var C128 = Profile{
 	ShortName:       "C128",
 	ViceBinary:      "x128",
 	ViceModel:       "c128",
+	ViceModelNTSC:   "ntsc",
 	BasicStart:      0x1C01,
 	BasicStartAlt:   []uint16{0x4001},
 	BasicEnd:        0xFF00,
