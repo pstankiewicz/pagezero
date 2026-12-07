@@ -4,6 +4,7 @@ import (
 	"image"
 	"strings"
 
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -263,4 +264,19 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 		}
 		view.DrawCell(gtx, e.R, u, x+(cell-pix)/2, y+(cell-pix)/2, mat)
 	}
+}
+
+// petsciiForward gives the focused editor the digit keys of the C64 keyboard
+// mode that a shortcut of the window would take: on Windows and Linux Ctrl+1..4
+// are the editor groups, while the mode types colours on Ctrl+1..8. The mode
+// wins where it applies (a BASIC or assembler file with the mode on).
+func (s *state) petsciiForward(gtx layout.Context, ke key.Event) bool {
+	if !s.look.petsciiKeys || len(ke.Name) != 1 || ke.Name[0] < '0' || ke.Name[0] > '9' {
+		return false
+	}
+	t := s.fgroup().cur()
+	if t == nil || t.ed == nil || !gtx.Focused(t.ed) {
+		return false
+	}
+	return t.ed.PetsciiKey(ke)
 }

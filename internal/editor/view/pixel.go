@@ -72,6 +72,17 @@ func (e *Editor) InsertPetscii(code byte) bool {
 	return true
 }
 
+// PetsciiKey types the PETSCII code of a key the window would otherwise take
+// as a shortcut (Ctrl+1..4 select an editor group on Windows and Linux) and
+// reports whether it did.
+func (e *Editor) PetsciiKey(ev key.Event) bool {
+	if !e.petsciiKey(ev) {
+		return false
+	}
+	e.dropEdit = true
+	return true
+}
+
 // petsciiKey types the PETSCII code of a C64 keyboard combination.
 func (e *Editor) petsciiKey(ev key.Event) bool {
 	if !e.PetsciiKeys || e.PetsciiLang == pettext.None || len(ev.Name) != 1 {

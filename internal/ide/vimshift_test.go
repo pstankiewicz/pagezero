@@ -33,7 +33,6 @@ func TestVimShiftGivesTheCommandBack(t *testing.T) {
 		{vs, "B", CmdBuild},
 		{vs, "S", CmdFileSaveAs},
 		{jb, "C", CmdEditCopy},
-		{jb, "G", CmdGoLine},
 		{jb, "B", CmdGoDefinition},
 		{jb, "A", CmdViewPalette},
 		{jb, "N", CmdGoQuickOpen},
@@ -45,7 +44,7 @@ func TestVimShiftGivesTheCommandBack(t *testing.T) {
 		}
 	}
 	// Nothing for keys bound neither way, digits, or without Shift.
-	for _, n := range []key.Name{"Q", "Y", "1", "\\", "F5"} {
+	for _, n := range []key.Name{"Q", "1", "\\", "F5"} {
 		if c, ok := vs.VimShift(n, shiftMod); ok {
 			t.Errorf("%s: %q", n, c)
 		}
@@ -54,12 +53,28 @@ func TestVimShiftGivesTheCommandBack(t *testing.T) {
 		t.Errorf("without Shift: %q", c)
 	}
 	if runtime.GOOS != "darwin" {
-		// Ctrl+H (Replace) and Ctrl+G (Go to Line) are Windows and Linux keys.
-		for n, want := range map[key.Name]Command{"H": CmdEditReplace, "G": CmdGoLine} {
-			if got, ok := vs.VimShift(n, shiftMod); !ok || got != want {
-				t.Errorf("%s: %q %v, want %q", n, got, ok, want)
+		// Ctrl+H (Replace) is a Windows and Linux key. Ctrl+Shift+G and
+		// Ctrl+Shift+Y have their own bindings there (Git panel and Go to
+		// Address in VS Code, Go to Address in JetBrains), which keep
+		// priority, so Go to Line gets no key in the Vim mode.
+		for _, tc := range []struct {
+			km   *Keymap
+			name key.Name
+			want Command
+		}{
+			{vs, "H", CmdEditReplace},
+			{vs, "G", CmdGitToggle},
+			{vs, "Y", CmdGoAddress},
+			{jb, "G", CmdGoAddress},
+		} {
+			if got, ok := tc.km.VimShift(tc.name, shiftMod); !ok || got != tc.want {
+				t.Errorf("%s: %q %v, want %q", tc.name, got, ok, tc.want)
 			}
 		}
+	} else if got, ok := jb.VimShift("G", shiftMod); !ok || got != CmdGoLine {
+		t.Errorf("G: %q %v, want %q", got, ok, CmdGoLine)
+	} else if c, ok := vs.VimShift("Y", shiftMod); ok {
+		t.Errorf("Y: %q", c)
 	}
 }
 
@@ -105,6 +120,9 @@ func TestVimShadowed(t *testing.T) {
 			tc.want["G"] = CmdEditFindNext // Cmd+G, Cmd+Shift+G: macOS only, where Vim takes no Cmd key
 		} else if tc.preset == PresetVSCode {
 			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is the Git panel
+		}
+		if runtime.GOOS != "darwin" && tc.preset == PresetJetBrains {
+			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is Go to Address
 		}
 		k, _ := Preset(tc.preset)
 		got := k.VimShadowed()

@@ -51,7 +51,7 @@ const (
 // (symbols in file, explorer, close window, developer tools); opening a
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
-var vscodeBindings = []Binding{
+var vscodeBindings = append([]Binding{
 	{CmdBuild, "B", mod | shift, false},
 	{CmdToggleProblems, "M", mod | shift, false},
 	gitToggleKey(),
@@ -120,9 +120,7 @@ var vscodeBindings = []Binding{
 	{CmdEditFindPrev, key.NameF3, shift, false},
 	{CmdEditFindInFiles, "F", mod | shift, false},
 	vscodeReplace(),
-	findNextMac(),
-	findPrevMac(),
-}
+}, findStepMac()...)
 
 // vscodeReplace is Replace: Ctrl+H, and Cmd+Alt+F on macOS, where Cmd+H hides
 // the window.
@@ -142,21 +140,17 @@ func gitToggleKey() Binding {
 	return Binding{CmdGitToggle, "G", mod | shift, false}
 }
 
-// findNextMac and findPrevMac are Cmd+G and Cmd+Shift+G on macOS. Elsewhere
-// Ctrl+G is Go to Line, so only F3 and Shift+F3 step; there the bindings are
-// the same F3 keys again.
-func findNextMac() Binding {
-	if runtime.GOOS == "darwin" {
-		return Binding{CmdEditFindNext, "G", mod, false}
+// findStepMac adds Cmd+G and Cmd+Shift+G (Find Next and Previous) on macOS.
+// Elsewhere Ctrl+G is Go to Line, so only F3 and Shift+F3 step, and they are
+// bound once, in the list above.
+func findStepMac() []Binding {
+	if runtime.GOOS != "darwin" {
+		return nil
 	}
-	return Binding{CmdEditFindNext, key.NameF3, 0, false}
-}
-
-func findPrevMac() Binding {
-	if runtime.GOOS == "darwin" {
-		return Binding{CmdEditFindPrev, "G", mod | shift, false}
+	return []Binding{
+		{CmdEditFindNext, "G", mod, false},
+		{CmdEditFindPrev, "G", mod | shift, false},
 	}
-	return Binding{CmdEditFindPrev, key.NameF3, shift, false}
 }
 
 // The JetBrains preset follows IntelliJ's default keymap where PageZero has

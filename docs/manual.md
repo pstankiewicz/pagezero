@@ -1068,7 +1068,9 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   assembler files the same escapes are shown for 64tass, where you define them
   with `.edef`; the other assemblers have no escape, so nothing is shown.
 - `Edit > C64 Keyboard (PETSCII Keys)` types PETSCII like the C64 keyboard:
-  Ctrl+1..8 colours, Ctrl+9 and Ctrl+0 reverse on and off, Alt+1..8 the second
+  Ctrl+1..8 colours (on Windows and Linux they win over Ctrl+1..4, the editor
+  groups, while the mode is on in such a file), Ctrl+9 and Ctrl+0 reverse on
+  and off, Alt+1..8 the second
   row of colours, Alt+letter the Commodore graphic and Alt+Shift+letter the
   shifted graphic. `Edit > Insert PETSCII Character...` opens a palette of
   every code; click one to type it. In BASIC the code is written as `{name}`.
@@ -1337,13 +1339,13 @@ starts with `:` runs it. With the VS Code keymap:
 | Ctrl+Z | Undo | Redo | `u` (Vim undo), `Edit > Undo` |
 
 With the JetBrains keymap, Ctrl+Shift+letter likewise runs the command of
-Ctrl+letter (Copy, Paste, Cut, Go to Line, Go to Definition on Ctrl+Shift+B
-...). These keys keep their own commands:
+Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys keep their own commands:
 
 | Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
 | --- | --- | --- | --- |
 | Ctrl+A | Select All | Command Palette | `ggVG`, `Edit > Select All`, `:edit.selectAll` |
 | Ctrl+F | Find | Find in Files | `/`, `Edit > Find`, `:edit.find` |
+| Ctrl+G | Go to Line | Go to Address | `:N` (Vim), `:go.line`, the palette |
 | Ctrl+N | New File | Go to File | `:enew`, `File > New File` |
 | Ctrl+R | Replace | Replace in Files | `:s`, `Edit > Replace`, `:edit.replace` |
 | Ctrl+Z | Undo | Redo | `u`, `Edit > Undo` |

@@ -244,7 +244,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
-		if s.vimShift(gtx, ke) || s.vimForward(gtx, ke) {
+		if s.vimShift(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)
