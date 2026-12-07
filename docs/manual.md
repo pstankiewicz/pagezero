@@ -986,6 +986,50 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   assembler `.byte` lines. A block that is not aligned or crosses a bank is
   refused.
 
+### 14.1 FLI pictures
+
+FLI pictures change the colours on every raster line. PageZero reads and
+writes the files of the original editors:
+
+| Mode | Files |
+| --- | --- |
+| AFLI (hires, 2 colours per 8x1 pixels) | AFLI-editor `.afl` |
+| FLI (multicolour) | FLI Designer `.fli`, `.fd2`; FLI Graph `.bml` (and `.fli`, also packed), with a background colour per line |
+| IFLI (two multicolour frames shown alternately) | Gunpaint `.gun`, `.ifl` (background per line); Funpaint 2 `.fun`, `.fp2` (also packed) |
+| NUFLI (hires with sprites under and over the picture) | NUFLI Editor `.nuf`, `.nup` |
+
+A file that was not changed is saved exactly as it was read; spare bytes in
+the files are kept. FLI Designer, AFLI-editor and Funpaint files have a black
+background, so a picture with another background cannot be saved in them.
+
+Rules the editor enforces, because the C64 works so:
+
+- The first three character columns of every line are the **FLI bug**: the
+  VIC-II cannot read the colours there. They show light grey (AFLI) or the
+  background (multicolour), and you cannot draw in them. NUFLI covers them
+  with sprites.
+- **Lines 197-199 share the colours of line 196.** The VIC-II reads new
+  colours only on raster lines up to 247 (picture line 196), so the last
+  three lines keep line 196's colour pair in each cell; their pixels are still
+  their own. The editor treats lines 196-199 of a cell as one colour group.
+- The second frame of an IFLI picture is shown one pixel to the right, so the
+  mixed picture is finer than 160 pixels; the preview averages the two
+  frames.
+- NUFLI: the colours (screens and sprite colour tables) are those of the
+  file; drawing sets or clears bitmap and sprite bits, and a colour is
+  accepted only when it can appear at that pixel without changing any other.
+
+**Machine view and editor view.** The original editors save colours for
+lines 197-199 in screens 5-7 and show them in their own previews, but no C64
+can display them. The preview offers both: the *machine view* (the default)
+shows what the C64 and the exported displayer show, the *editor view* shows
+the picture as its author saw it in the editor. Files are never changed by
+the choice of view.
+
+**Export with a displayer** makes a `.prg` that shows the picture on a PAL
+C64 (`RUN`): FLI, AFLI and IFLI get PageZero's own cycle-exact display code;
+it shows exactly the machine view.
+
 ## 14b. Programmer's tools
 
 The `Tools` menu has eight small tools. They are built in and need nothing
