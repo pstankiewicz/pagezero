@@ -72,13 +72,31 @@ const (
 	maxConfigLine = 8192
 )
 
-// ConfigPath returns where vim.toml is: next to settings.toml.
-func ConfigPath() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("vim: no user config directory: %w", err)
+// ConfigPaths returns where vim.toml is looked for, in this order: dir (the
+// PageZero config folder, next to settings.toml; "" for none), then
+// ~/.config/pagezero/vim.toml, the path the spec names, on every OS.
+func ConfigPaths(dir string) []string {
+	var paths []string
+	if dir != "" {
+		paths = append(paths, filepath.Join(dir, configName))
 	}
-	return filepath.Join(dir, "pagezero", configName), nil
+	if home, err := os.UserHomeDir(); err == nil {
+		p := filepath.Join(home, ".config", "pagezero", configName)
+		if len(paths) == 0 || paths[0] != p {
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
+// FindConfig returns the first of paths that exists, "" when none does.
+func FindConfig(paths []string) string {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 // readCapped reads a file of at most MaxConfigSize bytes.

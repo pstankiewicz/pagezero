@@ -100,6 +100,37 @@ func TestConfigMissing(t *testing.T) {
 	}
 }
 
+// vim.toml is looked for in the config folder, then in ~/.config/pagezero.
+func TestConfigPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cfg := filepath.Join(t.TempDir(), "cfg")
+	paths := ConfigPaths(cfg)
+	fallback := filepath.Join(home, ".config", "pagezero", "vim.toml")
+	if len(paths) != 2 || paths[0] != filepath.Join(cfg, "vim.toml") || paths[1] != fallback {
+		t.Fatalf("paths %q", paths)
+	}
+	if got := FindConfig(paths); got != "" {
+		t.Fatalf("found %q in empty folders", got)
+	}
+	if err := os.MkdirAll(filepath.Dir(fallback), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(fallback, []byte("leader = \",\"\n"), 0o644)
+	if got := FindConfig(paths); got != fallback {
+		t.Fatalf("found %q, want the fallback", got)
+	}
+	os.MkdirAll(cfg, 0o755)
+	os.WriteFile(paths[0], nil, 0o644)
+	if got := FindConfig(paths); got != paths[0] {
+		t.Fatalf("found %q, want the config folder first", got)
+	}
+	if p := ConfigPaths(""); len(p) != 1 || p[0] != fallback {
+		t.Fatalf("without a config folder: %q", p)
+	}
+}
+
 func TestConfigBad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vim.toml")
 	if err := os.WriteFile(path, []byte("set = [\"a\""), 0o600); err != nil {

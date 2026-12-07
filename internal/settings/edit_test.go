@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+func TestSetEditorVim(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.toml")
+	if err := SetEditorVim(path, true); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := Load(path)
+	if err != nil || !s.Editor.Vim {
+		t.Fatalf("vim not on: %+v %v", s.Editor, err)
+	}
+	if Default().Editor.Vim {
+		t.Fatal("the Vim mode is on by default")
+	}
+	if err := SetEditorVim(path, false); err != nil {
+		t.Fatal(err)
+	}
+	if s, _, _ = Load(path); s.Editor.Vim {
+		t.Fatal("vim not off")
+	}
+}
+
 func TestSetEditorMinimapKeepsTheRestOfTheFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cfg", "settings.toml")

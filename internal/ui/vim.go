@@ -34,9 +34,6 @@ type vimUI struct {
 	sh *vim.Shared // made, and vim.toml read, the first time the mode is on
 }
 
-// vimConfigName is the configuration of the Vim mode, next to settings.toml.
-const vimConfigName = "vim.toml"
-
 // vimShared returns the window's Vim state, reading vim.toml the first time.
 func (s *state) vimShared() *vim.Shared {
 	if s.vim.sh != nil {
@@ -50,7 +47,11 @@ func (s *state) vimShared() *vim.Shared {
 	sh.SetCommands(ids)
 	s.vim.sh = sh
 	if s.cfg != nil && s.cfg.Dir != "" {
-		probs, err := sh.LoadConfig(filepath.Join(s.cfg.Dir, vimConfigName))
+		path := vim.FindConfig(vim.ConfigPaths(s.cfg.Dir))
+		if path == "" {
+			return sh
+		}
+		probs, err := sh.LoadConfig(path)
 		switch {
 		case err != nil:
 			s.status = s.tr.TF("vim_config_error", map[string]any{"Err": err})
@@ -84,6 +85,12 @@ func (s *state) applyVim(e *view.Editor) {
 // to the settings file.
 func (s *state) setVim(on, save bool) {
 	s.vim.on = on
+	// Set first: reading vim.toml may replace it with its problems.
+	if on {
+		s.status = s.tr.T("vim_on")
+	} else {
+		s.status = s.tr.T("vim_off")
+	}
 	for _, od := range s.docs {
 		s.applyVim(od.ed)
 	}
@@ -93,11 +100,6 @@ func (s *state) setVim(on, save bool) {
 				s.applyVim(t.ed)
 			}
 		}
-	}
-	if on {
-		s.status = s.tr.T("vim_on")
-	} else {
-		s.status = s.tr.T("vim_off")
 	}
 	if !save || s.cfg == nil {
 		return
