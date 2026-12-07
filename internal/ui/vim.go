@@ -7,10 +7,12 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget/material"
@@ -115,11 +117,11 @@ func (s *state) setVim(on, save bool) {
 // Ctrl+digit, Ctrl-S and Ctrl-Space stay the IDE's, and so do the macOS
 // Command shortcuts.
 func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
-	if !s.vim.on || ke.State != key.Press {
+	if ke.State != key.Press {
 		return false
 	}
-	t := s.fgroup().cur()
-	if t == nil || t.ed == nil || t.od == nil || t.ed.Vim() == nil || !gtx.Focused(t.ed) {
+	ed := s.vimEditor(gtx)
+	if ed == nil {
 		return false
 	}
 	m := ke.Modifiers
@@ -129,7 +131,58 @@ func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
 	if !vimCtrlKey(ke.Name) {
 		return false
 	}
-	return t.ed.VimKey(gtx, ke)
+	return ed.VimKey(gtx, ke)
+}
+
+// vimShiftOS is whether Ctrl+Shift+letter gives the IDE's Ctrl+letter
+// commands back in the Vim mode: on Windows and Linux, where Vim takes
+// Ctrl+letter. On macOS the IDE's shortcuts are on Cmd. Tests set it.
+var vimShiftOS = runtime.GOOS != "darwin"
+
+// vimShiftFilters deliver Ctrl+Shift+letter to the window while the Vim
+// mode has the keyboard (vimShift).
+var vimShiftFilters = func() []event.Filter {
+	fs := make([]event.Filter, 0, 26)
+	for c := byte('A'); c <= 'Z'; c++ {
+		fs = append(fs, key.Filter{Name: key.Name(string(c)), Required: key.ModCtrl | key.ModShift})
+	}
+	return fs
+}()
+
+// vimEditor returns the focused editor when it is in the Vim mode, else nil.
+func (s *state) vimEditor(gtx layout.Context) *view.Editor {
+	if !s.vim.on {
+		return nil
+	}
+	t := s.fgroup().cur()
+	if t == nil || t.ed == nil || t.od == nil || t.ed.Vim() == nil || !gtx.Focused(t.ed) {
+		return nil
+	}
+	return t.ed
+}
+
+// vimShiftActive reports whether Ctrl+Shift+letter goes to vimShift.
+func (s *state) vimShiftActive(gtx layout.Context) bool {
+	return vimShiftOS && s.vimEditor(gtx) != nil
+}
+
+// vimShift runs the IDE command of Ctrl+Shift+letter in the Vim mode: the
+// key's own binding, else the command Ctrl+letter has in the keymap (Vim
+// took Ctrl+letter). keymap.toml decides as always: its bindings win and a
+// key it frees stays free. A key with no command goes to Vim as
+// Ctrl+letter, as before.
+func (s *state) vimShift(gtx layout.Context, ke key.Event) bool {
+	if ke.State != key.Press || ke.Modifiers != key.ModCtrl|key.ModShift || !s.vimShiftActive(gtx) {
+		return false
+	}
+	if len(ke.Name) != 1 || ke.Name[0] < 'A' || ke.Name[0] > 'Z' {
+		return false
+	}
+	if c, ok := s.keymap.VimShift(ke.Name, key.ModShortcut|key.ModShift); ok {
+		s.disp.Do(c)
+		return true
+	}
+	return s.vimEditor(gtx).VimKey(gtx, ke)
 }
 
 // vimCtrlKey reports whether Ctrl with the key is one Vim uses: a letter or

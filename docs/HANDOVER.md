@@ -280,8 +280,12 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - Messages are ids with arguments (`vim.Msg`); the window translates them.
     Configuration problems are `vim.ConfigProblem`.
   - Open points:
-    - On Windows and Linux, Vim takes Ctrl+letter keys from the IDE (listed
-      in the manual).
+    - On Windows and Linux, Vim takes Ctrl+letter keys from the IDE.
+      Ctrl+Shift+letter runs the IDE command of Ctrl+letter
+      (`Keymap.VimShift`, `internal/ui/vim.go` `vimShift`). Where the
+      keymap binds Ctrl+Shift+letter itself, that binding wins and the
+      Ctrl+letter command has no key (`Keymap.VimShadowed`; the manual
+      lists them).
     - `!` filters, `gq`, `gw`, `zf` and Vimscript expressions are not
       supported.
     - hjkl in the memory view needs a click on the dock first.

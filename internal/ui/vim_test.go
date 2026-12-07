@@ -176,3 +176,59 @@ func TestVimMessagesAreTranslated(t *testing.T) {
 		}
 	}
 }
+
+// On Windows and Linux Vim takes Ctrl+letter; Ctrl+Shift+letter runs the
+// IDE command of Ctrl+letter unless the key has a binding of its own, and
+// keymap.toml has the last word.
+func TestVimCtrlShiftRunsTheIDECommand(t *testing.T) {
+	old := vimShiftOS
+	vimShiftOS = true
+	defer func() { vimShiftOS = old }()
+	h, root, _ := vimWindow(t, "")
+	s := h.s
+	s.setVim(true, false)
+	h.frame()
+	shift := key.ModCtrl | key.ModShift
+
+	// Ctrl+Shift+A is Select All (Vim has Ctrl-A).
+	h.press("A", shift)
+	if lo, hi := s.ed.Selection(); lo != 0 || hi != s.doc.Buf.Len() {
+		t.Fatalf("Ctrl+Shift+A selected %d..%d", lo, hi)
+	}
+	if got := string(s.doc.Buf.Bytes()); got != "\tlda #1\n\trts\n" {
+		t.Fatalf("Vim's Ctrl-A ran: %q", got)
+	}
+	h.press(key.NameEscape, 0)
+
+	// Ctrl+Shift+P keeps its own binding: the palette, not Go to File.
+	h.press("P", shift)
+	if !s.pal.open || s.pal.files {
+		t.Fatalf("Ctrl+Shift+P: open %v, quick open %v", s.pal.open, s.pal.files)
+	}
+	s.closePalette()
+	h.frame()
+	h.frame()
+
+	// Ctrl+Shift+E has no command either way: Vim gets Ctrl-E as before.
+	h.press("E", shift)
+
+	// Ctrl+Shift+W is Close Tab; keymap.toml can free it.
+	km, _, err := ide.ParseKeymap([]byte("[keys]\n\"Mod+Shift+W\" = \"\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.keymap, s.filters = km, km.Filters()
+	s.openPath(filepath.Join(root, "b.asm"))
+	h.frame()
+	h.press("W", shift)
+	if s.doc.Path != filepath.Join(root, "b.asm") {
+		t.Fatalf("a freed Ctrl+Shift+W closed the tab: %q", s.doc.Path)
+	}
+	s.keymap = ide.DefaultKeymap()
+	s.filters = s.keymap.Filters()
+	h.frame()
+	h.press("W", shift)
+	if s.doc.Path != filepath.Join(root, "a.asm") {
+		t.Fatalf("Ctrl+Shift+W did not close the tab: %q", s.doc.Path)
+	}
+}

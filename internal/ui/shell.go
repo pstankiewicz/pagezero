@@ -206,6 +206,9 @@ func (s *state) handleKeys(gtx layout.Context) {
 		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
 		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
 	}
+	if s.vimShiftActive(gtx) {
+		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -221,7 +224,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.modal != nil || s.np.open || ke.State != key.Press {
 			continue
 		}
-		if s.vimForward(gtx, ke) {
+		if s.vimShift(gtx, ke) || s.vimForward(gtx, ke) {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)

@@ -909,52 +909,84 @@ the mode is off, nothing of it is loaded.
   - `shiftwidth tabstop softtabstop timeoutlen clipboard iskeyword`.
   - Other Vim options give a message.
 
-**Keys Vim takes from the IDE.** These keys stay the IDE's:
+**Keys Vim takes from the IDE.** On a Mac the IDE's shortcuts are on Cmd, so
+Vim takes nothing from them. On Windows and Linux, while an editor in Vim mode
+has the keyboard:
 
-- On a Mac, the IDE shortcuts are on Cmd, so nothing is lost.
-- `Ctrl+S` (save) and `Ctrl+Space` (completion).
-- Ctrl with Shift: the palette, Find in Files, Split Down ...
-- Ctrl with Alt: Ctrl+Alt is AltGr on Windows and types Polish letters.
-- Ctrl with a digit and the function keys: `Ctrl+Tab`, `Ctrl+F5`,
-  `Ctrl+F10`, F5, F9 ...
+- Ctrl+letter and `Ctrl+[ ] \ ^ _ @` are Vim's. For example, Ctrl+C is Esc,
+  Ctrl+V starts visual block mode and Ctrl+R is redo.
+- These keys stay the IDE's:
+  - `Ctrl+S` (save) and `Ctrl+Space` (completion);
+  - Ctrl with Alt, because Ctrl+Alt is AltGr on Windows and types Polish
+    letters;
+  - Ctrl with a digit, and the function keys (`Ctrl+Tab`, `Ctrl+F5`, F5,
+    F9 ...).
+- **Ctrl+Shift+letter runs the IDE command of Ctrl+letter.** This works
+  without any setup. In the VS Code keymap:
 
-On Windows and Linux, while an editor has the keyboard, Vim takes every other
-Ctrl+letter and `Ctrl+[ ] \ ^ _ @`. With the VS Code keymap these IDE
-shortcuts then do Vim's work instead:
+| Without Vim | In Vim mode | Command | What Ctrl+letter does in Vim |
+| --- | --- | --- | --- |
+| Ctrl+C, Ctrl+V, Ctrl+X | Ctrl+Shift+C, V, X | Copy, Paste, Cut | Esc, visual block, subtract |
+| Ctrl+A | Ctrl+Shift+A | Select All | add |
+| Ctrl+N, Ctrl+O | Ctrl+Shift+N, O | New File, Open File | down, older jump |
+| Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
+| Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
+| Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
+| Ctrl+G | Ctrl+Shift+G | Go to Line | file information |
 
-| Key | IDE command | In Vim |
-| --- | --- | --- |
-| Ctrl+N, Ctrl+O | New File, Open File | down; older jump |
-| Ctrl+W | Close Tab | window commands |
-| Ctrl+Z | Undo | (nothing) |
-| Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | Cut, Copy, Paste, Select All | subtract, Esc, visual block, add |
-| Ctrl+D | Add Next Occurrence | half a page down |
-| Ctrl+F, Ctrl+H | Find, Replace | page down; (nothing) |
-| Ctrl+B | Toggle Explorer | page up |
-| Ctrl+P | Go to File | up; completion in insert mode |
-| Ctrl+G | Go to Line | file information |
-| Ctrl+K | Fold All, Unfold All (chord) | (nothing) |
-| Ctrl+\ | Split Right | (nothing) |
+A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
+command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,
+a Vim command, or `:name` with the command's identifier. A command line that
+starts with `:` runs it. With the VS Code keymap:
 
-The JetBrains preset loses its Ctrl+letter keys in the same way. The menus,
-the palette and Ctrl+Shift keys still reach every command. To get a command
-back, choose one of these:
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
+| --- | --- | --- | --- |
+| Ctrl+B | Toggle Explorer | Build | `View > Explorer`, `:view.explorer` |
+| Ctrl+F | Find | Find in Files | `/` (Vim search), `Edit > Find`, `:edit.find` |
+| Ctrl+P | Go to File | Command Palette | `:go.quickOpen`, the palette |
+| Ctrl+Z | Undo | Redo | `u` (Vim undo), `Edit > Undo` |
 
-- Give it a key Vim leaves alone, in `keymap.toml` (section 19):
+With the JetBrains keymap, Ctrl+Shift+letter likewise runs the command of
+Ctrl+letter (Copy, Paste, Cut, Go to Line, Go to Definition on Ctrl+Shift+B
+...). These keys keep their own commands:
 
-  ```toml
-  [keys]
-  "Ctrl+Shift+O" = "file.open"
-  "Ctrl+Alt+B" = "view.explorer"     # not on Windows: Ctrl+Alt is AltGr
-  "F2" = "go.quickOpen"
-  ```
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
+| --- | --- | --- | --- |
+| Ctrl+A | Select All | Command Palette | `ggVG`, `Edit > Select All`, `:edit.selectAll` |
+| Ctrl+F | Find | Find in Files | `/`, `Edit > Find`, `:edit.find` |
+| Ctrl+N | New File | Go to File | `:enew`, `File > New File` |
+| Ctrl+R | Replace | Replace in Files | `:s`, `Edit > Replace`, `:edit.replace` |
+| Ctrl+Z | Undo | Redo | `u`, `Edit > Undo` |
 
-- Or map a Vim key to the command in `vim.toml`, as `:name` with its
-  identifier:
+In both keymaps:
 
-  ```toml
-  nnoremap = ["<C-p> :go.quickOpen<CR>", "<C-b> :view.explorer<CR>"]
-  ```
+- Split Right (Ctrl+\\) is `:vs` or `Ctrl-W v`.
+- Fold All and Unfold All (Ctrl+K chords) are in the View menu, or `zM` and
+  `zR`.
+- A Ctrl+Shift+letter with no command in either form goes to Vim as
+  Ctrl+letter.
+
+**Your keymap.toml always wins** (section 19):
+
+- A Ctrl+Shift+letter you bind runs your command, also in Vim mode.
+- A Ctrl+Shift+letter you free (`"Ctrl+Shift+W" = ""`) does no IDE command;
+  it goes to Vim as Ctrl+letter.
+- A Ctrl+letter you rebind is what Ctrl+Shift+letter runs in Vim mode.
+
+For example, with the VS Code keymap:
+
+```toml
+[keys]
+"Ctrl+Shift+F" = "edit.find"   # Find on Ctrl+Shift+F, also in Vim mode
+"F2" = "edit.findInFiles"      # and Find in Files on F2
+"Shift+F2" = "go.quickOpen"
+```
+
+You can also map a Vim key to a command in `vim.toml`:
+
+```toml
+nnoremap = ["<C-p> :go.quickOpen<CR>", "<C-b> :view.explorer<CR>"]
+```
 
 **`vim.toml`.** The configuration of the Vim mode is read the first time the
 mode is turned on. PageZero uses the first file that exists:
@@ -1446,8 +1478,9 @@ Windows treats it as AltGr (Polish letters).
 The commands without a key (SID, music, profiler, Ultimate, trust, 6502
 panel, memory map, help panel) are in the menus and the palette.
 
-In the Vim mode, Vim takes most Ctrl+letter keys on Windows and Linux while
-an editor has the keyboard; see "Keys Vim takes from the IDE" in section 9.
+In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
+has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;
+see "Keys Vim takes from the IDE" in section 9.
 
 **Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
 `keymap.toml` (next to `settings.toml`). Choose the JetBrains preset and/or

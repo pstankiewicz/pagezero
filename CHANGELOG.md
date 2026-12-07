@@ -112,6 +112,10 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   - `]l`/`[l` (labels);
   - `gd` and `K`;
   - `Ctrl-A`/`Ctrl-X` on `$hex` and `%bin` numbers.
+- On Windows and Linux, Vim takes Ctrl+letter, and Ctrl+Shift+letter runs the
+  IDE command of Ctrl+letter (Ctrl+Shift+C copy, Ctrl+Shift+V paste,
+  Ctrl+Shift+W close tab ...). This works in both keymaps. A Ctrl+Shift key
+  that is bound already keeps its command, and keymap.toml always wins.
 - Relative line numbers next to the cycles column, and `hjkl` in the graphics
   editors and the memory view.
 - Works with multiple carets, folding, split groups, the find bar and the
