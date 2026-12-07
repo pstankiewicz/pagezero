@@ -51,9 +51,22 @@ int main(void)
 //	PAGEZERO_VICE_TESTS=1 PAGEZERO_C_TOOLS=1 PAGEZERO_OSCAR64=/path/oscar64 \
 //	go test ./internal/ide -run RealOscar64StackLocals -v
 func TestRealOscar64StackLocals(t *testing.T) {
+	realStackLocals(t, toolchain.Oscar64, "oscar64")
+}
+
+// TestRealLLVMMOSStackLocals is the same program with llvm-mos (-O0: the
+// locals are slots of its software stack).
+//
+//	PAGEZERO_VICE_TESTS=1 PAGEZERO_C_TOOLS=1 PAGEZERO_LLVM_MOS=/path/mos-c64-clang \
+//	go test ./internal/ide -run RealLLVMMOSStackLocals -v
+func TestRealLLVMMOSStackLocals(t *testing.T) {
+	realStackLocals(t, toolchain.LLVMMOS, "llvm-mos")
+}
+
+func realStackLocals(t *testing.T, kind toolchain.Kind, compiler string) {
 	r := newRealDebug(t, map[string]string{"src/main.c": oscarStackSource},
-		"[[targets]]\nlanguage = \"c\"\ncompiler = \"oscar64\"\noptimize = \"none\"\nsources = [\"src/main.c\"]\n",
-		cCompilerTweak(t, toolchain.Oscar64))
+		"[[targets]]\nlanguage = \"c\"\ncompiler = \""+compiler+"\"\noptimize = \"none\"\nsources = [\"src/main.c\"]\n",
+		cCompilerTweak(t, kind))
 	lineOf := func(after, text string) int {
 		seen := after == ""
 		for i, l := range strings.Split(oscarStackSource, "\n") {
