@@ -305,7 +305,9 @@ func (f *FLI) slots(frame, y, cell int) (s [4]uint8) {
 }
 
 // colourOf is the colour at logical pixel (x, y) of a frame.
-func (f *FLI) colourOf(frame, x, y int) int {
+func (f *FLI) colourOf(frame, x, y int) int { return f.viewColour(frame, x, y, ViewMachine) }
+
+func (f *FLI) viewColour(frame, x, y int, view FLIView) int {
 	cw := f.cw()
 	if BugCell(x / cw) {
 		if f.mode.Multi() {
@@ -314,7 +316,16 @@ func (f *FLI) colourOf(frame, x, y int) int {
 		return FLIBugColour
 	}
 	cell := (y/8)*40 + x/cw
-	return int(f.slots(frame, y, cell)[f.raw(frame, cell, y, x%cw)])
+	s := f.slots(frame, y, cell)
+	if view == ViewEditor && y > FLILastBadLine {
+		sc := f.parts[PartScreen][(frame*FLIScreens+y%8)*1000+cell]
+		if f.mode.Multi() {
+			s[1], s[2] = sc>>4, sc&15
+		} else {
+			s[0], s[1] = sc&15, sc>>4
+		}
+	}
+	return int(s[f.raw(frame, cell, y, x%cw)])
 }
 
 // At returns the colour at (x, y) of the current frame, or -1 outside. In
@@ -327,10 +338,26 @@ func (f *FLI) At(x, y int) int {
 	return f.colourOf(f.frame, x, y)
 }
 
+// FLIView selects how a picture is rendered.
+type FLIView uint8
+
+const (
+	// ViewMachine is what the VIC-II shows and what PageZero's displayer
+	// shows: lines 197-199 keep the screen colours of line 196.
+	ViewMachine FLIView = iota
+	// ViewEditor is what the FLI editors' own previews (and RECOIL) show:
+	// lines 197-199 take their colours from screens 5-7, as the file
+	// stores them, though no C64 displays them so.
+	ViewEditor
+)
+
 // Render returns the colour of every hires pixel (320x200) of a frame as the
 // machine shows it: the second frame of IFLI is one pixel to the right, with
 // the line's background in the first pixel.
-func (f *FLI) Render(frame int) []uint8 {
+func (f *FLI) Render(frame int) []uint8 { return f.RenderView(frame, ViewMachine) }
+
+// RenderView is Render in the given view.
+func (f *FLI) RenderView(frame int, view FLIView) []uint8 {
 	out := make([]uint8, 320*fliMaxLines)
 	if frame < 0 || frame >= f.Frames() {
 		return out
@@ -346,7 +373,7 @@ func (f *FLI) Render(frame int) []uint8 {
 			row[x] = f.LineBackground(y)
 		}
 		for x := shift; x < 320; x++ {
-			row[x] = uint8(f.colourOf(frame, (x-shift)/pw, y))
+			row[x] = uint8(f.viewColour(frame, (x-shift)/pw, y, view))
 		}
 	}
 	return out

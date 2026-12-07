@@ -166,10 +166,16 @@ func textImage(s *gfx.TextScreen, cs *gfx.Charset, pal screen.Palette) *image.NR
 // interlaced picture are shown alternately at 50 Hz and the eye averages
 // them, so the image is their mean in RGB.
 func FLIImage(m *gfx.FLI, pal screen.Palette) *image.NRGBA {
+	return FLIImageView(m, pal, gfx.ViewMachine)
+}
+
+// FLIImageView is FLIImage in a view: gfx.ViewEditor shows lines 197-199
+// as the FLI editors preview them.
+func FLIImageView(m *gfx.FLI, pal screen.Palette, view gfx.FLIView) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 320, 200))
 	frames := make([][]uint8, m.Frames())
 	for i := range frames {
-		frames[i] = m.Render(i)
+		frames[i] = m.RenderView(i, view)
 	}
 	for y := 0; y < 200; y++ {
 		for x := 0; x < 320; x++ {

@@ -21,6 +21,9 @@ type NUFLI struct {
 	cols  [200][10]uint8 // sprite colours of each line
 	users map[int][]int32
 	fixed map[int]bool // bytes that hold colours and pointers: never edited
+
+	// Origin is opaque data a file reader keeps for its writer.
+	Origin any
 }
 
 // NUFLIImageLen is the size of the NUFLI memory image, NUFLILoad onwards.
@@ -47,6 +50,77 @@ func NewNUFLIFrom(img []byte) (*NUFLI, error) {
 	n.ClearChanges()
 	return n, nil
 }
+
+// NewNUFLI builds an empty picture: every cell has ink and paper as its
+// bitmap colours, the underlay sprites have the colour under, and the
+// sprites over the FLI bug cells show paper there (multicolour sprite bits
+// %01), ink (the hires sprite) and under (multicolour bits %10).
+//
+// The sprite data and pointers are laid out as in the NUFLI Editor's files:
+// each of the 8 top screens ($4000-$5FFF) points sprites 1-5 at five blocks
+// of its own spare bytes (+$280), sprite 6 at $7400, sprite 7 at $7600 and
+// sprite 0 at $7800 (one block per screen); each of the 4 bottom screens
+// ($2000-$2FFF) points sprites 1-6 at its own spare bytes (+$100), sprite 7
+// at $2000 and sprite 0 at $3200. The colour tables are at $2400, $2480,
+// $2800, $2880, $2C00 and $2C80 (101 entries, one per two lines) and the
+// first colours of the other sprite registers at $3FF0-$3FF7.
+func NewNUFLI(ink, paper, under uint8) *NUFLI {
+	ink, paper, under = ink&15, paper&15, under&15
+	img := make([]byte, NUFLIImageLen)
+	at := func(addr int) *byte { return &img[addr-NUFLILoad] }
+	for j := 0; j < 8; j++ {
+		scr := 0x4000 + j*0x400
+		for i := 0; i < 640; i++ {
+			*at(scr + i) = ink<<4 | paper
+		}
+		for s := 1; s <= 5; s++ {
+			*at(scr + 0x3f8 + s) = byte(j*16 + 9 + s)
+		}
+		*at(scr + 0x3f8 + 6) = byte(0xd0 + j)
+		*at(scr + 0x3ff) = byte(0xd8 + j)
+		*at(scr + 0x3f8) = byte(0xe0 + j)
+		for i := 0; i < 64; i++ {
+			*at(0x7600 + j*64 + i) = 0x55
+		}
+	}
+	for q := 0; q < 4; q++ {
+		scr := 0x2000 + q*0x400
+		for i := 640; i < 1000; i++ {
+			*at(scr + i) = ink<<4 | paper
+		}
+		for s := 1; s <= 6; s++ {
+			*at(scr + 0x3f8 + s) = byte(0x80 + q*16 + 3 + s)
+		}
+		*at(scr + 0x3ff) = byte(0x80 + q)
+		*at(scr + 0x3f8) = byte(0xc8 + q)
+		for i := 0; i < 64; i++ {
+			*at(0x2000 + q*64 + i) = 0x55
+		}
+	}
+	for i := 0; i < 6; i++ {
+		for k := 0; k <= 100; k++ {
+			img[0x400+mufTable(i)+k] = under
+		}
+	}
+	*at(0x3ff7) = ink   // sprite 0
+	*at(0x3ff1) = paper // multicolour 1 ($D025)
+	*at(0x3ff6) = under // sprite 7
+	*at(0x3ff0) = ink   // multicolour 2 ($D026)
+	n, err := NewNUFLIFrom(img)
+	if err != nil {
+		panic(err) // the layout above is valid
+	}
+	return n
+}
+
+// NUFLIScreen is the address of the screen the VIC-II reads line y's
+// colours and sprite pointers from: bank 1 down to line 127, then bank 0.
+func NUFLIScreen(y int) int { return nufVM(y) - 2 + NUFLILoad }
+
+// SpriteColours are the sprite colours of line y: 0 is sprite 0 ($D027),
+// 1-6 are sprites 1-6 ($D028-$D02D), 7 and 9 the multicolours $D025 and
+// $D026, 8 sprite 7 ($D02E). Only the low nibbles count.
+func (n *NUFLI) SpriteColours(y int) [10]uint8 { return n.cols[y] }
 
 // b is the byte at a RECOIL file offset (the file has a 2-byte load address).
 func (n *NUFLI) b(off int) byte { return n.parts[PartData][off-2] }

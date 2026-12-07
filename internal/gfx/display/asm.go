@@ -7,10 +7,10 @@
 // VIC-II reads it from. No ROM data is ever included; a text screen is shown
 // with the character set the caller gives.
 //
-// The FLI displayers are cycle exact for PAL machines (63 cycles per line,
-// 312 lines). Their code is generated per picture: the 200 lines are
-// unrolled, each with the $D018 value (and in NUFLI the $D021 value) of its
-// line as an immediate.
+// The FLI and NUFLI displayers are cycle exact for PAL machines (63 cycles
+// per line, 312 lines). Their code is generated per picture: the 200 lines
+// are unrolled, each with the $D018 value of its line (and in FLI the line
+// background, in NUFLI the sprite colours that change) as immediates.
 package display
 
 import (

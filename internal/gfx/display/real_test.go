@@ -271,24 +271,13 @@ func TestRealSamples(t *testing.T) {
 			continue
 		}
 		name := e.Name()
-		if strings.EqualFold(filepath.Ext(name), ".nuf") {
+		if e := strings.ToLower(filepath.Ext(name)); e == ".nuf" || e == ".nup" {
 			t.Run(name, func(t *testing.T) {
 				n, err := gfxfile.ReadNUFLI(b)
 				if err != nil {
 					t.Fatal(err)
 				}
-				prg, err := NUFLI(n)
-				if err != nil {
-					t.Fatal(err)
-				}
-				r := startPRG(t, cfg, prg)
-				if err := r.s.Client().Resume(r.ctx()); err != nil {
-					t.Fatal(err)
-				}
-				time.Sleep(4 * time.Second)
-				if n2, rows := r.grab().diff(n.Render()); n2 != 0 {
-					t.Errorf("%d pixels differ:%s", n2, rows)
-				}
+				checkNUFLIInVICE(t, cfg, n)
 			})
 			continue
 		}

@@ -137,6 +137,9 @@ func TestFLIFormatLimits(t *testing.T) {
 	var fe *FormatError
 	for _, format := range allFLIFormats() {
 		for _, n := range []int{0, 2, 17408, 33601} {
+			if format == FLIGraph && n == 17408 {
+				continue // a short FLI Graph file is a packed one
+			}
 			if _, err := ReadFLIFile(make([]byte, n), format); !errors.As(err, &fe) {
 				t.Errorf("%v: %d bytes: %v", format, n, err)
 			}
