@@ -100,6 +100,11 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NamePageDown, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NamePageUp, Optional: key.ModShift},
 	}
+	if e.vim.m != nil {
+		// The Vim mode uses Ctrl with any key (Ctrl-R, Ctrl-O, Ctrl-V ...).
+		fs = append(fs, key.Filter{Focus: e, Name: "", Required: key.ModCtrl, Optional: key.ModShift | key.ModAlt},
+			key.Filter{Focus: e, Name: key.NameTab, Required: key.ModShift})
+	}
 	if e.PetsciiKeys {
 		for c := '0'; c <= '9'; c++ {
 			fs = append(fs, key.Filter{Focus: e, Name: key.Name(c), Required: key.ModCtrl})
@@ -123,6 +128,7 @@ func (e *Editor) filters() []event.Filter {
 func (e *Editor) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: e}) }
 
 func (e *Editor) update(gtx layout.Context) {
+	e.vimTick(gtx)
 	filters := e.filters()
 	for {
 		ev, ok := gtx.Event(filters...)
@@ -135,6 +141,17 @@ func (e *Editor) update(gtx layout.Context) {
 		case key.Event:
 			e.hoverKey(ev)
 			if ev.State == key.Press {
+				if e.vim.m != nil && e.vimInserting() && e.petsciiKey(ev) {
+					e.dropEdit = true // a PETSCII key typed in insert mode
+					continue
+				}
+				if e.vimTakes(ev) {
+					if k, ok := vimKeyOf(ev); ok {
+						e.vim.m.Feed(k)
+						e.vimAfter(gtx)
+					}
+					continue
+				}
 				if e.petsciiKey(ev) {
 					e.dropEdit = true
 					continue
@@ -143,6 +160,10 @@ func (e *Editor) update(gtx layout.Context) {
 			}
 		case key.EditEvent:
 			if e.dropEdit {
+				continue
+			}
+			if e.vim.m != nil {
+				e.vimText(gtx, ev.Text)
 				continue
 			}
 			// IME composition is not supported yet: the text replaces the
@@ -159,7 +180,7 @@ func (e *Editor) update(gtx layout.Context) {
 			r := ev.Open()
 			data, err := io.ReadAll(io.LimitReader(r, maxPaste))
 			r.Close()
-			if err == nil {
+			if err == nil && !e.vimPaste(gtx, data) {
 				e.pasteText(data)
 			}
 		case pointer.Event:
@@ -240,6 +261,9 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 			e.mmScroll(pt.Y)
 		}
 	case pointer.Release:
+		if e.drag == dragText {
+			e.vimClicked()
+		}
 		e.drag = dragNone
 	case pointer.Scroll:
 		e.HideHover()

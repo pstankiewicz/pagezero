@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/key"
 
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/vim"
 )
 
 // source1MB builds about 1 MB of assembly like tools/bench does.
@@ -48,13 +49,16 @@ func TestKeyLatency1MB(t *testing.T) {
 		carets  int
 		folds   bool
 		info    bool
+		vim     string // Vim mode on, with these keys typed first ("i": insert mode)
 	}{
-		{"one caret", false, 1, false, false},
-		{"minimap", true, 1, false, false},
-		{"minimap and folds", true, 1, true, false},
-		{"minimap and 100 carets", true, 100, false, false},
-		{"100 carets", false, 100, false, false},
-		{"gutter info columns", true, 1, false, true},
+		{"one caret", false, 1, false, false, ""},
+		{"minimap", true, 1, false, false, ""},
+		{"minimap and folds", true, 1, true, false, ""},
+		{"minimap and 100 carets", true, 100, false, false, ""},
+		{"100 carets", false, 100, false, false, ""},
+		{"gutter info columns", true, 1, false, true, ""},
+		{"vim insert", true, 1, false, true, "i"},
+		{"vim normal x", true, 1, false, true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, src)
@@ -82,6 +86,12 @@ func TestKeyLatency1MB(t *testing.T) {
 					sels = append(sels, sel(off, off))
 				}
 				h.ed.SetCarets(sels)
+			}
+			if strings.HasPrefix(tc.name, "vim") {
+				h.ed.SetVim(vim.NewShared())
+				if tc.vim != "" {
+					h.router.Queue(key.EditEvent{Text: tc.vim})
+				}
 			}
 			h.frame()
 			h.frame()

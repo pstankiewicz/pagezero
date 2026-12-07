@@ -97,6 +97,41 @@ func (m *Machine) exitVisual() {
 	m.setCur(clampNormal(m.data(), cur))
 }
 
+// Clicked follows a click or a drag in the text, which moved the host's
+// cursor: a selection becomes visual mode, a plain click leaves visual mode
+// and puts the cursor on a character. Insert mode stays as it is.
+func (m *Machine) Clicked() {
+	if m.mode == CmdLine {
+		m.cmdLeave()
+	}
+	if m.cf != nil || m.mode == Insert || m.mode == Replace {
+		return
+	}
+	m.pend = m.pend[:0]
+	sels, p := m.h.Sels()
+	if len(sels) == 0 {
+		return
+	}
+	s := sels[p]
+	if m.isVisual() {
+		m.lastVis, m.hasLast = m.vis, true
+		m.lastVis.mode = m.mode
+		m.mode = Normal
+	}
+	if s.Anchor == s.Head {
+		m.normalizeCursor()
+		return
+	}
+	d := m.data()
+	cur := s.Head
+	if s.Head > s.Anchor {
+		cur = prevRune(d, s.Head)
+	}
+	m.mode = Visual
+	m.vis = visState{start: s.Anchor, cur: cur, mode: Visual}
+	m.showVisual()
+}
+
 // reselect is gv.
 func (m *Machine) reselect() bool {
 	if !m.hasLast {

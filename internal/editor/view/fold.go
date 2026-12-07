@@ -46,6 +46,7 @@ type foldState struct {
 // assembler directives.
 func (e *Editor) SetLanguage(id string) {
 	e.folds.rules = fold.RulesFor(id)
+	e.vim.lang = id
 }
 
 // derive rebuilds the hidden ranges.

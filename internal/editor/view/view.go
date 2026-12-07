@@ -27,6 +27,7 @@ import (
 	"pagezero/internal/c64/pettext"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/fold"
+	"pagezero/internal/editor/vim"
 	"pagezero/internal/syntax"
 )
 
@@ -201,6 +202,14 @@ type Editor struct {
 	spans  []pettext.Span
 	// dropEdit drops the text a key press typed after a PETSCII key took it.
 	dropEdit bool
+
+	// FilePath is the file the buffer holds ("" for none): the Vim mode's
+	// "% register and file marks use it.
+	FilePath string
+	// VimFormat, when set, re-indents the lines the Vim mode's = operator
+	// works on (see vim.Host.Format).
+	VimFormat func(src []byte) ([]byte, bool)
+	vim       vimState
 }
 
 // dragMode says what a pointer drag does.
@@ -230,6 +239,7 @@ func New(buf *buffer.Buffer, hl *syntax.Highlighter, shaper *text.Shaper) *Edito
 // Close detaches the editor from its buffer. The editor must not be used
 // afterwards.
 func (e *Editor) Close() {
+	e.SetVim(nil)
 	if e.unlisten != nil {
 		e.unlisten()
 		e.unlisten = nil
@@ -513,6 +523,16 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	firstStart := e.Buf.LineStart(e.top)
 	si := sort.Search(len(e.carets), func(i int) bool { return e.carets[i].hi() >= firstStart })
 
+	// The cursor line, for Vim's relative line numbers.
+	curLn := -1
+	if e.vim.m != nil {
+		at := e.prim().head
+		if v, ok := e.vim.m.VisualCursor(); ok {
+			at = v
+		}
+		curLn, _ = e.Buf.LineOf(at)
+	}
+
 	ln := e.top
 	for row := 0; row <= e.visLines && ln < lines; row, ln = row+1, e.nextVisible(ln) {
 		y := row * e.lineH
@@ -581,6 +601,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 
 		// Line number and fold marker.
 		num := itoa(ln + 1)
+		if n, ok := e.vimLineNumber(ln, curLn); ok {
+			num = itoa(n)
+		}
 		nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
 		e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
 		if e.Info != nil {
@@ -631,15 +654,42 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 
 		// Carets.
 		if e.focused {
-			for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
-				c := e.carets[k]
-				if c.head < start || c.head > end {
-					continue
+			shape, vat, visual := e.vimCaret()
+			drawCaret := func(at int) {
+				x := e.gutterW + int(e.colX(e.colOf[at-start]))
+				if x < e.gutterW {
+					return
 				}
-				x := e.gutterW + int(e.colX(e.colOf[c.head-start]))
-				if x >= e.gutterW {
-					w := max(gtx.Dp(2), 1)
-					paint.FillShape(gtx.Ops, e.Style.Caret, clip.Rect{Min: image.Pt(x, y), Max: image.Pt(x+w, y+e.lineH)}.Op())
+				w := max(gtx.Dp(2), 1)
+				top := y
+				col := e.Style.Caret
+				if shape != vim.ShapeBar {
+					// A block over the character, or an underline under it.
+					c2 := e.colOf[at-start] + 1
+					if at < end {
+						_, n := utf8.DecodeRune(e.line[at-start:])
+						c2 = max(e.colOf[min(at-start+max(n, 1), len(e.line))], c2)
+					}
+					w = max(int(e.colX(c2))-int(e.colX(e.colOf[at-start])), 1)
+					if shape == vim.ShapeUnderline {
+						top = y + e.lineH - max(e.lineH/6, 2)
+					} else {
+						col.A = 0x90
+					}
+				}
+				paint.FillShape(gtx.Ops, col, clip.Rect{Min: image.Pt(x, top), Max: image.Pt(x+w, y+e.lineH)}.Op())
+			}
+			if visual {
+				if vat >= start && vat <= end {
+					drawCaret(vat)
+				}
+			} else {
+				for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
+					c := e.carets[k]
+					if c.head < start || c.head > end {
+						continue
+					}
+					drawCaret(c.head)
 				}
 			}
 		}
