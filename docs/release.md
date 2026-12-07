@@ -71,14 +71,20 @@ high-resolution capable, minimum macOS 13.0: Gio 0.10.3 needs Metal, the Go
 
 Checks done on every run: `codesign --verify --deep --strict`, `lipo -archs`
 (both slices), the bundle binary runs with `-version` and reports the
-version (the x86_64 slice too, under Rosetta when installed), `hdiutil
+version (the x86_64 slice only with `PZ_RELEASE_ROSETTA=1`, under Rosetta;
+by default it is not run, because macOS shows its Rosetta deprecation notice
+each time, and the output says so), `hdiutil
 verify`, and the budget bench from inside the bundle
 (`go run ./tools/bench -bin <bundle binary> -runner macos-<arch> -out
 dist/release/<v>/verify/bench-macos-<arch>.json`; switch off with
 `-mac-bench=false`). A bench over budget is reported but does not fail the
 build: the numbers are noisy on a busy machine, and the universal binary is
 about 29.6 MB (two slices of 14 to 15 MB, with the SID core) against a 25 MB
-budget meant for one slice. The bench needs an active display: with the
+budget meant for one slice. The bench also measures RAM with a 50-file
+project; to check the size of the finished packages run
+`go run ./tools/bench -bin <binary> -packages dist/release/<v>` (the DMG is
+about 18.7 MB; the package sizes are checked against 25 MB, and formats that
+were not built are skipped). The bench needs an active display: with the
 screen asleep or locked the app waits for one and the bench times out.
 
 ### Windows

@@ -267,9 +267,11 @@ func verifyMacApp(c *config, app string) error {
 	if !strings.HasSuffix(got, c.version) {
 		return fmt.Errorf("bundle binary reports %q, want version %s", got, c.version)
 	}
-	// The amd64 slice runs under Rosetta when it is installed; absence is
-	// not an error.
-	if have("arch") {
+	// Running the amd64 slice needs Rosetta, and on Apple Silicon macOS shows
+	// its Rosetta deprecation notice each time, so it is opt-in.
+	if os.Getenv("PZ_RELEASE_ROSETTA") != "1" {
+		fmt.Println("amd64 slice not run (set PZ_RELEASE_ROSETTA=1 to run it under Rosetta)")
+	} else if have("arch") {
 		if got, err := capture(c.root, "arch", "-x86_64", bin, "-version"); err == nil {
 			fmt.Println("amd64 slice (Rosetta):", got)
 		} else {
