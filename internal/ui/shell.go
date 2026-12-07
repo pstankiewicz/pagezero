@@ -438,6 +438,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				ts := ide.TabState{Path: p, Gfx: t.gt != nil, Disk: t.dt != nil, Bin: t.bt != nil}
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
+					ts.Top, ts.Left = t.ed.Top(), t.ed.Left()
 				}
 				gs.Tabs = append(gs.Tabs, ts)
 			}
@@ -592,6 +593,9 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 	t := &tab{od: od, ed: s.viewFor(od)}
 	if len(ts.Folds) > 0 {
 		t.ed.SetFoldedLines(ts.Folds)
+	}
+	if ts.Top > 0 || ts.Left > 0 {
+		t.ed.SetView(ts.Top, ts.Left)
 	}
 	return t
 }

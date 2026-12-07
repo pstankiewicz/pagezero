@@ -3,6 +3,7 @@ package ide
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode"
@@ -348,7 +349,7 @@ func TestSessionRoundTripAndValidation(t *testing.T) {
 	s.SidebarWidth = 5000
 	s.RecentFiles = PushRecent(PushRecent(nil, filepath.Join(root, "a.asm")), filepath.Join(root, "b.asm"))
 	s.SetWorkspace(root, &WorkspaceState{
-		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm"), Folds: []int{3, -1, 7}}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
+		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm"), Folds: []int{3, -1, 7}, Top: 12, Left: -5}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
 		Expanded: []string{"src", "src/deep", "", "/abs"},
 	})
 	if err := SaveSession(path, s); err != nil {
@@ -367,6 +368,9 @@ func TestSessionRoundTripAndValidation(t *testing.T) {
 	}
 	if f := w.Rows[0].Groups[0].Tabs[0].Folds; len(f) != 2 || f[0] != 3 || f[1] != 7 {
 		t.Errorf("folds %v", f)
+	}
+	if tb := w.Rows[0].Groups[0].Tabs[0]; tb.Top != 12 || tb.Left != 0 {
+		t.Errorf("scroll position %d,%d", tb.Top, tb.Left)
 	}
 	if strings.Join(w.Expanded, ",") != "src,src/deep" {
 		t.Errorf("expanded %v", w.Expanded)
@@ -407,5 +411,40 @@ func TestPushRecentDedupAndCap(t *testing.T) {
 	}
 	if n != 1 {
 		t.Error("duplicate")
+	}
+}
+
+// Every field of a saved tab survives a save and a load, for every kind of tab.
+func TestSessionKeepsEveryTabField(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "proj")
+	tabs := []TabState{
+		{Path: filepath.Join(root, "a.asm"), Folds: []int{2, 9}, Top: 40, Left: 12},
+		{Path: filepath.Join(root, "sprite.64c"), Gfx: true},
+		{Path: filepath.Join(root, "game.d64"), Disk: true},
+		{Path: filepath.Join(root, "game.prg"), Bin: true},
+	}
+	s := NewSession()
+	s.SetWorkspace(root, &WorkspaceState{Rows: []RowState{{Groups: []GroupState{{Tabs: tabs, Active: 2}}}}})
+	path := filepath.Join(dir, "session.json")
+	if err := SaveSession(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadSession(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := got.Workspace(root)
+	if w == nil || len(w.Rows) != 1 || len(w.Rows[0].Groups) != 1 {
+		t.Fatalf("workspace %+v", w)
+	}
+	g := w.Rows[0].Groups[0]
+	if g.Active != 2 || len(g.Tabs) != len(tabs) {
+		t.Fatalf("group %+v", g)
+	}
+	for i, want := range tabs {
+		if !reflect.DeepEqual(g.Tabs[i], want) {
+			t.Errorf("tab %d: %+v, want %+v", i, g.Tabs[i], want)
+		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"runtime"
 	"sort"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -173,6 +174,17 @@ type Editor struct {
 	box       *box     // the active column selection, if any
 	top, left int      // first visible line and display column
 	scrollAcc int      // pixels of scrolling not yet turned into lines
+	// scrollAccX is the sideways scrolling not yet turned into columns, in
+	// pixels. widest is the largest display column seen on a drawn line or
+	// under the caret (it bounds the sideways scrolling; an edit has it
+	// measured again from the visible lines), widestStale says so.
+	scrollAccX, widest int
+	widestStale        bool
+	drawn              int // bytes of text drawn by the last layout (for tests)
+	// dragPt is the last pointer position of a drag, dragAt when it last
+	// scrolled sideways on its own (the pointer is past the text area).
+	dragPt image.Point
+	dragAt time.Time
 
 	folds    foldState
 	find     findState
@@ -261,6 +273,7 @@ func (e *Editor) Close() {
 
 // onChange follows an edit of the buffer.
 func (e *Editor) onChange(ed buffer.Edit) {
+	e.widestStale = true
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
@@ -418,6 +431,29 @@ func (e *Editor) layoutLine(line []byte) {
 	e.colOf = append(e.colOf, col)
 }
 
+// visibleRun narrows the run of bytes [s, t) of the laid out line to the
+// characters that show in the view: from the one that holds the first visible
+// column to the first one past the last visible column. Both ends are on
+// character boundaries, so tabs, wide characters and PETSCII cells stay whole.
+func (e *Editor) visibleRun(s, t int) (int, int) {
+	cols := e.colOf[s : t+1]
+	right := e.left + e.visCols + 1
+	i := sort.Search(len(cols), func(i int) bool { return cols[i] > e.left })
+	lo := s
+	if i > 0 {
+		j := i - 1
+		for j > 0 && cols[j-1] == cols[j] {
+			j--
+		}
+		lo = s + j
+	}
+	hi := t
+	if k := sort.Search(len(cols), func(i int) bool { return cols[i] > right }); k < len(cols) {
+		hi = s + k
+	}
+	return lo, max(hi, lo)
+}
+
 // offsetAtCol returns the byte offset in line closest to display column
 // col. layoutLine must have run for the line.
 func (e *Editor) offsetAtCol(col int) int {
@@ -447,6 +483,12 @@ func (e *Editor) ensureVisible() {
 	if e.visLines <= 0 {
 		return
 	}
+	e.ensureLineVisible()
+	e.ensureColVisible()
+}
+
+// ensureLineVisible scrolls vertically so the primary caret is on screen.
+func (e *Editor) ensureLineVisible() {
 	p := e.prim()
 	line, _ := e.Buf.LineOf(p.head)
 	tv, lv := e.visIndex(e.top), e.visIndex(line)
@@ -455,14 +497,59 @@ func (e *Editor) ensureVisible() {
 	} else if lv >= tv+e.visLines {
 		e.top = e.lineOfVis(lv - e.visLines + 1)
 	}
-	col := e.displayCol(p.head)
+}
+
+// Margins, in columns, kept between the caret and the edge of the text.
+const (
+	marginLeft  = 4
+	marginRight = 8
+)
+
+// ensureColVisible scrolls sideways so the primary caret is on screen.
+func (e *Editor) ensureColVisible() {
+	col := e.displayCol(e.prim().head)
+	e.widest = max(e.widest, col+1)
 	if col < e.left {
-		e.left = max(col-4, 0)
+		e.left = max(col-marginLeft, 0)
 	}
-	if e.visCols > 8 && col >= e.left+e.visCols-1 {
-		e.left = col - e.visCols + 8
+	if e.visCols > marginRight && col >= e.left+e.visCols-1 {
+		e.left = col - e.visCols + marginRight
 	}
 }
+
+// Top returns the first visible line (0-based).
+func (e *Editor) Top() int { return e.top }
+
+// SetView restores a scroll position: the first visible line and display
+// column. Both are clamped to the text, a column also once the width of the
+// lines is known (at the next layout).
+func (e *Editor) SetView(top, left int) {
+	e.top = top
+	e.clampTop()
+	e.left = max(left, 0)
+	e.widestStale = true
+}
+
+// Left returns the first visible display column.
+func (e *Editor) Left() int { return e.left }
+
+// maxLeft is the furthest the text can be scrolled to the left by the user:
+// the widest line seen ends marginRight columns before the right edge.
+func (e *Editor) maxLeft() int { return max(e.widest-e.visCols+marginRight, 0) }
+
+// ScrollCols scrolls the text n display columns to the left (n > 0: the view
+// moves right), within the width of the lines seen so far.
+func (e *Editor) ScrollCols(n int) {
+	nl := e.left + n
+	if n > 0 {
+		nl = min(nl, max(e.maxLeft(), e.left))
+	}
+	e.left = max(nl, 0)
+}
+
+// SetLeft sets the first visible display column, within the same limits as
+// ScrollCols.
+func (e *Editor) SetLeft(col int) { e.ScrollCols(col - e.left) }
 
 // clampTop keeps the top line on a visible line of the text.
 func (e *Editor) clampTop() {
@@ -550,6 +637,8 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		curLn, _ = e.Buf.LineOf(at)
 	}
 
+	e.drawn = 0
+	seen := 0 // widest line drawn
 	ln := e.top
 	for row := 0; row <= e.visLines && ln < lines; row, ln = row+1, e.nextVisible(ln) {
 		y := row * e.lineH
@@ -557,6 +646,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		e.line = e.Buf.Line(ln, e.line[:0])
 		end := start + len(e.line)
 		e.layoutLine(e.line)
+		seen = max(seen, e.colOf[len(e.colOf)-1])
 
 		textRect := func(c0, c1 int) clip.Rect {
 			x0 := e.gutterW + int(e.colX(c0))
@@ -645,7 +735,13 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			if s >= t || e.colOf[t] <= e.left || e.colOf[s] > e.left+e.visCols+1 {
 				return
 			}
+			if e.colOf[t]-e.colOf[s] > 2*e.visCols+16 {
+				// A long run: shape only the characters in view (one more
+				// on each side), not the whole of it.
+				s, t = e.visibleRun(s, t)
+			}
 			x := float32(e.gutterW) + e.colX(e.colOf[s])
+			e.drawn += e.dispOf[t] - e.dispOf[s]
 			e.drawText(tgtx, label, string(e.disp[e.dispOf[s]:e.dispOf[t]]), x, y, mats[k])
 		}
 		for _, t := range e.toks {
@@ -720,6 +816,17 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 		}
 		tclip.Pop()
+	}
+	if e.widestStale {
+		// An edit: measure again from what is on screen and the caret.
+		e.widestStale = false
+		e.widest = max(seen, e.displayCol(e.prim().head)) + 1
+		if e.left > e.maxLeft() {
+			e.left = e.maxLeft()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	} else {
+		e.widest = max(e.widest, seen+1)
 	}
 	if e.cmp != nil {
 		e.refilterCompletion()

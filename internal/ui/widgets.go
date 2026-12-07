@@ -37,8 +37,22 @@ var (
 // Positions are relative to r.Min. Call it where the area is to be drawn:
 // later areas are on top.
 func area(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor) []pointer.Event {
+	return areaScroll(gtx, tag, r, kinds, cursor, false)
+}
+
+// areaX is area that also takes horizontal scrolling. Use it only where the
+// area scrolls sideways itself: an area that takes it would swallow the
+// swipe from a horizontally scrolling view behind it.
+func areaX(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor) []pointer.Event {
+	return areaScroll(gtx, tag, r, kinds, cursor, true)
+}
+
+func areaScroll(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor, horiz bool) []pointer.Event {
 	var evs []pointer.Event
 	f := pointer.Filter{Target: tag, Kinds: kinds, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
+	if horiz {
+		f.ScrollX = pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
+	}
 	for {
 		ev, ok := gtx.Event(f)
 		if !ok {

@@ -408,6 +408,7 @@ check_on_save = true          # compile a saved C file with cc65 (trusted folder
 history_length = 64           # instructions of history shown at a stop; 0 = 64, at most 1024
 measure_calls = 1             # calls "Measure Function" runs; 0 = 1, at most 1000
 basic_error_stop = false      # keep VICE stopped at a BASIC run time error
+error_help = true             # open the help panel when a program stops with an error
 
 [profiler]
 timeline_captures = 4         # reads for one raster timeline; 0 = 4, at most 16
@@ -445,13 +446,14 @@ mode ("Vim mode" in section 9).
 ### 6.1 The settings dialog (`File > Settings`)
 
 The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
-at start" and the program paths: VICE (`x64sc`), Java, `KickAss.jar`, ACME,
+at start", "Help on run errors" (whether the help panel opens when a program
+stops with a run time error, on by default) and the program paths: VICE (`x64sc`), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
 sidreloc, clangd and git. Click a row to select it. For a program, type the
 path in the field and press Enter or Save, or press **Detect**: PageZero looks
 for the program the way a build does (in PATH and in the usual install
 folders) and, if it finds it, saves the path and says which. A row of
-language, video or warp changes with a click. Every change writes one line of
+language, video, warp or help changes with a click. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
 was. A project never gets any of this.
 
@@ -632,7 +634,11 @@ panel, for example:
 
 Its Quick Fix menu has the proposed fixes and the same fix followed by a new
 run ("…, then run again"). BREAK (STOP or RUN/STOP) and END are shown as
-info. The mark goes away when you edit the file or run again. The program
+info. The mark goes away when you edit the file or run again. If you do not
+want the help panel to open on every error, turn off "Help on run errors" in
+`File > Settings` (or set `error_help = false` in `[debug]`): the line is
+still opened, underlined and named in the status bar, and the explanation is
+there when you press F1 or open the Quick Fix menu. The program
 goes on to READY as usual; set `basic_error_stop = true` in `[debug]` to
 keep the emulator stopped at the error instead. In structured BASIC the
 error is explained on the compiled listing and shown at your source line,
@@ -946,7 +952,10 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   separator can be dragged. Paths never leave the project folder.
 - **Tabs:** one per document, with a change marker, a close button, middle
   click to close, Ctrl+Tab and Ctrl+Shift+Tab to switch. Closing a changed
-  tab asks to save. Graphics editors are tabs as well.
+  tab asks to save. Graphics editors are tabs as well. When the tabs of a
+  group do not fit, the strip scrolls: turn the mouse wheel or swipe
+  sideways over it, or click the `<` and `>` arrows at its ends; the tab you
+  switch to or open is always scrolled into view.
 - **Split view:** up to four groups in a 2 by 2 grid (`View > Split Right`,
   `Split Down`, `Close Editor Group`, `Focus Group 1..4`). The same document may
   be in two groups with its own caret.
@@ -963,6 +972,18 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   occurrences, Ctrl+Alt+Up/Down add a caret above or below, Esc goes back to
   one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
+- Long lines scroll sideways (there is no wrapping): swipe sideways on a
+  trackpad, or hold Shift and turn the wheel. The caret is always kept in
+  view, with a few columns of margin (typing, arrows, Home and End, search,
+  go to line, jump to an error). The line numbers and the other gutter
+  columns stay in place. Dragging a selection past the left or right edge
+  scrolls on as long as the pointer is held there (so does a drag past the
+  top or bottom edge). Every split view has its
+  own position, and a tab keeps it while you look at another tab. You can
+  scroll as far right as the widest line seen so far (the lines on screen and
+  the caret's line); scroll down to bring a wider line into range. The first
+  line and column of each tab are saved with the session and restored (kept
+  within the file if it has become shorter).
 - Syntax colouring for BASIC V2 and dialects, structured BASIC, assembler and
   Prog8. C is coloured too, and its meaning comes from clangd.
 - **Hover** (rest the pointer on a word): for assembler, an opcode with its
@@ -2550,8 +2571,6 @@ These items of the design are not implemented in this version:
   chosen in `View > Language`, see section 20).
 - Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
-- A scrolling tab strip of the editor groups. (Tabs of graphics editors and
-  text files can be dragged onto another group, section 14.6.)
 - Dropping files from the file manager onto the window works on macOS,
   Windows and Linux (X11 and Wayland, including Sway and other wlroots
   compositors; a `.sid` is added like `Music > Add Tune`, other files are
