@@ -103,5 +103,5 @@ func (s *state) assistText(key string, args []string) (string, bool) {
 	case "bas_rt_why_other":
 		return s.tr.TF("bas_rt_why_other", data), true
 	}
-	return "", false
+	return s.mcMessage(key, args)
 }

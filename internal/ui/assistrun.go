@@ -6,6 +6,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/problems"
 	"pagezero/internal/toolchain"
 )
@@ -57,7 +58,7 @@ func runtimeProblemsOf(rt []rtFind, rel string) []problems.Problem {
 
 // varsOf are the variables of a run time error, nil for another finding.
 func (d *assistDoc) varsOf(f basic.Finding) []string {
-	if f.Code != basic.CodeRuntime {
+	if f.Code != basic.CodeRuntime && !mcassist.IsRuntimeCode(f.Code) {
 		return nil
 	}
 	for _, r := range d.rt {
@@ -115,8 +116,16 @@ func (s *state) showRuntime(st ide.Status) {
 	var lastOD *openDoc
 	var lastVars []string
 	for _, re := range st.Runtime {
-		od := s.runtimeDoc(re)
-		f, vars := s.explainRuntime(st.Result, od, re)
+		var od *openDoc
+		var f basic.Finding
+		var vars []string
+		if re.Machine != nil {
+			od = s.machineDoc(re)
+			f, vars = s.explainMachine(od, re, "")
+		} else {
+			od = s.runtimeDoc(re)
+			f, vars = s.explainRuntime(st.Result, od, re)
+		}
 		last, lastOD, lastVars = &f, nil, vars
 		if od == nil || f.Line < 0 {
 			continue

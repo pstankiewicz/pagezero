@@ -266,5 +266,5 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 	case "bld_not_converted":
 		return s.tr.TF("bld_not_converted", data), true
 	}
-	return "", false
+	return s.mcMessage(key, args)
 }

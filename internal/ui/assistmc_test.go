@@ -1,0 +1,113 @@
+package ui
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
+	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/problems"
+	"pagezero/internal/toolchain"
+)
+
+func asmHarness(t *testing.T, src string) *harness {
+	t.Helper()
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nsources = [\"a.asm\"]\nassembler = \"acme\"\n",
+		"a.asm":         src,
+	})
+	h := newHarness(t, filepath.Join(root, "a.asm"), nil)
+	h.waitFor("the file", func() bool { return h.s.doc != nil && h.s.doc.Name() == "a.asm" })
+	return h
+}
+
+func TestMCMessagesTranslate(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &state{tr: tr}
+		for _, k := range mcassist.Keys() {
+			txt, ok := s.assistText(k, []string{"a", "b", "c"})
+			if !ok || txt == "" || txt == k || strings.Contains(txt, "<no value>") {
+				t.Errorf("%s %s: %q %v", lang, k, txt, ok)
+			}
+			if d, ok := s.diagMessage(k, []string{"a", "b", "c"}); !ok || d != txt {
+				t.Errorf("%s %s: diag %q %v", lang, k, d, ok)
+			}
+		}
+	}
+}
+
+func TestMCProblemToolGroups(t *testing.T) {
+	tr, err := i18n.New("en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &state{tr: tr}
+	for key := range mcGroups {
+		if s.mcGroupTag(key) == "" {
+			t.Errorf("%s has no group", key)
+		}
+	}
+	if got := s.problemTool(problems.Problem{Key: "mcrt_jam", Tool: "run"}); got == "" || got == "mcrt_jam" {
+		t.Errorf("mcrt_jam: %q", got)
+	}
+	if got := s.problemTool(problems.Problem{Key: "mc_branch_range", Tool: "assist"}); got == "assist" || got == "" {
+		t.Errorf("mc_branch_range: %q", got)
+	}
+}
+
+func TestAsmAssistWhileTyping(t *testing.T) {
+	h := asmHarness(t, "* = $0801\nstart lda #$00\n sta $d020\n bne far\n"+strings.Repeat(" nop\n", 200)+"far rts\n")
+	h.waitFor("the check", func() bool {
+		d := h.assistOf()
+		if d == nil {
+			return false
+		}
+		for _, f := range d.finds {
+			if f.Code == mcassist.CodeBranchRange {
+				return true
+			}
+		}
+		return false
+	})
+	found := false
+	for i := range h.s.probs.Len() {
+		p := h.s.probs.At(i)
+		if p.Key == "mc_branch_range" && p.File == "a.asm" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no branch problem")
+	}
+}
+
+func TestMachineRuntimeErrorShown(t *testing.T) {
+	h := asmHarness(t, "* = $0801\nstart lda #$00\n !byte $02\n rts\n")
+	h.waitFor("the check", func() bool { d := h.assistOf(); return d != nil && d.ver != noVersion })
+	st := ide.Status{RuntimeSeq: 1, Runtime: []ide.RuntimeEvent{{
+		File: "a.asm", Line: 3, BasicLine: -1,
+		Machine: &debugger.MachineEvent{Kind: debugger.MachineJAM, PC: 0x0810, Opcode: 0x02, A: 1, SP: 0xF0, Flags: 0x24, Caller: -1},
+	}}}
+	h.s.runtimePoll(st)
+	var found bool
+	for i := range h.s.probs.Len() {
+		p := h.s.probs.At(i)
+		if p.Tool == runTool && p.Line == 3 && p.Severity == toolchain.Error && p.Key == "mcrt_jam" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no run problem, status %q", h.s.status)
+	}
+	if !strings.Contains(h.s.help.md, "A") || !strings.Contains(h.s.help.md, "Registers") {
+		t.Errorf("help lacks registers:\n%s", h.s.help.md)
+	}
+	h.s.runtimePoll(ide.Status{RuntimeSeq: 2})
+}

@@ -28,6 +28,9 @@ var assistGroups = map[string]string{
 // problemTool is the tag of a problem in the panel: the group of an
 // assistant's finding, else the tool's name.
 func (s *state) problemTool(p problems.Problem) string {
+	if t := s.mcGroupTag(p.Key); t != "" {
+		return t
+	}
 	group := assistGroups[p.Key]
 	if strings.HasPrefix(p.Key, "bas_rt_") {
 		group = "run"
@@ -56,7 +59,7 @@ func (s *state) problemTool(p problems.Problem) string {
 // explainProblem shows the explanation of a problem the user chose in the
 // panel, when the assistant has a finding for it at its line.
 func (s *state) explainProblem(p problems.Problem) {
-	if !strings.HasPrefix(p.Key, "bas_") || p.Line <= 0 {
+	if !strings.HasPrefix(p.Key, "bas_") && !isMCKey(p.Key) || p.Line <= 0 {
 		return
 	}
 	t := s.fgroup().cur()

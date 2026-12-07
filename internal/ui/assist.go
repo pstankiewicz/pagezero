@@ -8,6 +8,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/langedit"
 	"pagezero/internal/problems"
@@ -63,6 +64,14 @@ func assistLang(od *openDoc) (sbas, ok bool) {
 	return false, false
 }
 
+// assistAny reports a document the assistant checks: BASIC, assembler or C.
+func assistAny(od *openDoc) bool {
+	if _, ok := assistLang(od); ok {
+		return true
+	}
+	return mcKind(od) != ""
+}
+
 // assistPoll checks the documents whose text changed and rested. It runs
 // every frame and costs a look at the open documents.
 func (s *state) assistPoll() {
@@ -70,7 +79,7 @@ func (s *state) assistPoll() {
 	now := time.Now()
 	changed := false
 	for _, od := range s.docs {
-		_, ok := assistLang(od)
+		ok := assistAny(od)
 		d := a.docs[od]
 		if !ok || od.doc.Buf.Len() > langedit.MaxLiveChars {
 			if d != nil {
@@ -134,7 +143,9 @@ func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 	sbas, _ := assistLang(od)
 	src := od.doc.Buf.Bytes()
 	d.ver, d.seen, d.path = od.doc.Buf.Version(), od.doc.Buf.Version(), od.doc.Path
-	if sbas {
+	if k := mcKind(od); k != "" {
+		d.finds = s.mcCheck(od, k, src)
+	} else if sbas {
 		d.finds = sbasic.Assist(src, nil)
 	} else {
 		d.finds = basic.Assist(src, basic.DialectForPath(od.doc.Path))
@@ -209,7 +220,7 @@ func assistSeverity(sev basic.Severity) (toolchain.Severity, int) {
 
 // assistFresh brings the findings of a document up to its text, at once.
 func (s *state) assistFresh(od *openDoc) *assistDoc {
-	if _, ok := assistLang(od); !ok || od.doc.Buf.Len() > langedit.MaxLiveChars {
+	if !assistAny(od) || od.doc.Buf.Len() > langedit.MaxLiveChars {
 		return nil
 	}
 	d := s.as.docs[od]
@@ -247,7 +258,7 @@ func (s *state) assistSquiggles(od *openDoc, line int, dst []view.Squiggle) []vi
 
 // assistBulb gives a view of a BASIC document its lightbulb column.
 func (s *state) assistBulb(od *openDoc, ed *view.Editor) {
-	_, want := assistLang(od)
+	want := assistAny(od)
 	if want == (ed.Bulb != nil) {
 		return
 	}
@@ -315,7 +326,7 @@ func (s *state) openQuickFix(g *group, od *openDoc, ed *view.Editor, line, col i
 		for _, fx := range f.Fixes {
 			fx := fx
 			items = append(items, menuItem{label: s.fixTitle(fx), act: func() { s.applyFix(od, ver, fx) }})
-			if f.Code == basic.CodeRuntime {
+			if f.Code == basic.CodeRuntime || mcassist.IsRuntimeCode(f.Code) {
 				items = append(items, menuItem{label: s.tr.TF("assist_fix_run", map[string]any{"Title": s.fixTitle(fx)}),
 					act: func() { s.fixAndRun(od, ver, fx) }})
 			}
@@ -404,7 +415,11 @@ func (s *state) explainFinding(f basic.Finding, vars []string) {
 		b.WriteString("\n\n" + s.tr.TF("assist_help_why", map[string]any{"Why": why}))
 	}
 	if len(vars) > 0 {
-		b.WriteString("\n\n" + s.tr.T("assist_help_vars"))
+		if mcassist.IsRuntimeCode(f.Code) {
+			b.WriteString("\n\n" + s.tr.T("assist_help_regs"))
+		} else {
+			b.WriteString("\n\n" + s.tr.T("assist_help_vars"))
+		}
 		for _, v := range vars {
 			b.WriteString("\n- `" + v + "`")
 		}

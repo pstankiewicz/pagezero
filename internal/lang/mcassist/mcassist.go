@@ -168,7 +168,7 @@ var english = map[string]string{
 	"mcrt_bad_rts":      "an RTS or RTI returned to %s, memory the program never loaded or wrote",
 	"mcrt_io_exec":      "the CPU runs code in the I/O area at %s: those bytes are chip registers",
 	"mcrt_why_jam":      "JAM (KIL) opcodes lock the CPU until a reset. The program ran into data, or into an address that holds none of its code.",
-	"mcrt_why_brk":      "A zero byte is BRK: it enters the interrupt routine and the system resets. The program most likely ran past the end of its code into empty memory.",
+	"mcrt_why_brk":      "A zero byte is BRK: it enters the interrupt routine, which restarts BASIC. The program most likely ran past the end of its code into empty memory.",
 	"mcrt_why_stack":    "The 6502 stack has 256 bytes at $0100 to $01FF. Deep or unbalanced recursion, or a PHA without its PLA in a loop, fills it, and a pointer that wraps overwrites the oldest return addresses.",
 	"mcrt_why_under":    "The stack pointer wrapped past $FF: a PLA, PLP, RTS or RTI took more than the program had pushed, so it returns to garbage.",
 	"mcrt_why_bad_jump": "Only the bytes of the program (and ROMs) hold code; a jump or a return to any other address runs what happens to be there.",
