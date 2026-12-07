@@ -71,14 +71,20 @@ high-resolution capable, minimum macOS 13.0: Gio 0.10.3 needs Metal, the Go
 
 Checks done on every run: `codesign --verify --deep --strict`, `lipo -archs`
 (both slices), the bundle binary runs with `-version` and reports the
-version (the x86_64 slice too, under Rosetta when installed), `hdiutil
+version (the x86_64 slice only with `PZ_RELEASE_ROSETTA=1`, under Rosetta;
+by default it is not run, because macOS shows its Rosetta deprecation notice
+each time, and the output says so), `hdiutil
 verify`, and the budget bench from inside the bundle
 (`go run ./tools/bench -bin <bundle binary> -runner macos-<arch> -out
 dist/release/<v>/verify/bench-macos-<arch>.json`; switch off with
 `-mac-bench=false`). A bench over budget is reported but does not fail the
 build: the numbers are noisy on a busy machine, and the universal binary is
 about 29.6 MB (two slices of 14 to 15 MB, with the SID core) against a 25 MB
-budget meant for one slice. The bench needs an active display: with the
+budget meant for one slice. The bench also measures RAM with a 50-file
+project; to check the size of the finished packages run
+`go run ./tools/bench -bin <binary> -packages dist/release/<v>` (the DMG is
+about 18.7 MB; the package sizes are checked against 25 MB, and formats that
+were not built are skipped). The bench needs an active display: with the
 screen asleep or locked the app waits for one and the bench times out.
 
 ### Windows
@@ -137,7 +143,14 @@ AppImage: the tool prepares `.stage/<v>/linux-<arch>/AppDir`. To get the
 `.AppImage`, download `appimagetool-x86_64.AppImage` and
 `appimagetool-aarch64.AppImage` from the appimagetool releases and put them
 in `tools/release/linux/` (git-ignored); the next run uses them
-(extract-and-run, no FUSE needed). `build.sh` checks the tool's sha256 against the pinned appimagetool 1.9.1 values, works on a copy for the container's architecture (x86_64 for amd64, aarch64 for arm64) and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. appimagetool downloads the AppImage runtime for the target architecture from GitHub while it builds, so the AppImage step needs network access inside the container (the runtime is not checksum-pinned). The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
+(extract-and-run, no FUSE needed). `AppRun` is a small shell script that
+starts `usr/bin/pagezero`; the image also has the `.desktop` file, the 256 px
+icon (`pagezero.png`, `.DirIcon`) and the hicolor icons from `assets/icons`.
+After building, `build.sh` extracts the image and runs `AppRun -version`
+(a smoke test: the version must match, the desktop file and icon must be
+there); the build fails otherwise. The smoke test uses a copy of the image
+with the type-2 magic zeroed when the emulator refuses to exec it; the
+shipped image is not changed. `build.sh` checks the tool's sha256 against the pinned appimagetool 1.9.1 values, works on a copy for the container's architecture (x86_64 for amd64, aarch64 for arm64) and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. The AppImage runtime is the `runtime-x86_64` and `runtime-aarch64` files of the type2-runtime release `20251108` (https://github.com/AppImage/type2-runtime/releases/tag/20251108), put in `tools/release/linux/` next to the tools (git-ignored). `build.sh` checks their sha256 (x86_64 `2fca8b44...ec260d`, aarch64 `00cbdfcf...d87444`, full values in the script), fails on a mismatch or when a file is missing, and passes the file with `--runtime-file`, so the build makes no network call for it. The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
 GL libraries from the host, so the AppImage depends on the host's graphics
 stack like the other packages. The oldest supported system is Debian 12
 (glibc 2.36).

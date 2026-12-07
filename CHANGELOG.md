@@ -47,6 +47,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   example is assembled or compiled) and against a real VICE
   (`PAGEZERO_VICE_TESTS=1`: BASIC abbreviations, both tutorials end to end,
   reads during the boot).
+- Budget bench: RAM with a 50-file project open (budget 120 MB, new
+  `-bench-project` app mode, `-project-runs`) and the size of each release
+  package against 25 MB (`-packages`; formats not built are skipped).
 
 ## [1.0.0] - unreleased
 

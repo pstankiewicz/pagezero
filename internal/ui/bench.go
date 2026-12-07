@@ -2,8 +2,11 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/pprof"
 	"slices"
@@ -33,6 +36,7 @@ type Bench struct {
 	ExitOnShow bool          // exit right after the first frame
 	Idle       time.Duration // idle window to measure after the first frame
 	Keys       int           // synthetic keystrokes to time after the first frame
+	Project    bool          // open every file of the project folder in a tab before measuring
 	ReportPath string
 
 	window  *app.Window
@@ -46,6 +50,10 @@ type Bench struct {
 	keyTimes   []float64 // ms from applying a keystroke to the end of its frame
 	layoutMS   []float64 // ms from applying a keystroke to the end of layout
 	keyMoved   bool
+
+	projectDone bool // the project's files are open
+	projectWait bool // skip the frame that was drawn while opening them
+	openFiles   int  // files opened by Project
 }
 
 // Report is the JSON written by the bench modes.
@@ -63,6 +71,7 @@ type Report struct {
 	KeyLayoutP50  float64 `json:"key_layout_p50_ms"`
 	KeyLayoutP99  float64 `json:"key_layout_p99_ms"`
 	ProcessCPUMS  float64 `json:"process_cpu_ms"`
+	OpenFiles     int     `json:"open_files,omitempty"`
 	GoVersionInfo string  `json:"go_version"`
 }
 
@@ -81,6 +90,49 @@ func (b *Bench) beforeFrame(ed *view.Editor) {
 	ed.InsertText("x")
 }
 
+// maxProjectFiles bounds how many files -bench-project opens.
+const maxProjectFiles = 500
+
+// openProject runs on the UI goroutine after every layout. Once the project
+// folder is discovered it opens every file in it in its own tab, text files
+// as documents (fully coloured, as the 1 MB budget measures) and graphics
+// files in their editors, the way a user with the whole project open has it.
+func (b *Bench) openProject(s *state) {
+	if !b.Project || b.projectDone || !s.wsLoaded {
+		return
+	}
+	b.projectDone, b.projectWait = true, true
+	var files []string
+	err := filepath.WalkDir(s.arg, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !d.Type().IsRegular() {
+			return nil
+		}
+		if len(files) == maxProjectFiles {
+			return errors.New("too many files in the bench project")
+		}
+		files = append(files, path)
+		return nil
+	})
+	if err != nil {
+		b.fail(err)
+	}
+	for _, p := range files {
+		if !s.openPath(p) {
+			b.fail(fmt.Errorf("cannot open %s: %s", p, s.status))
+		}
+		b.openFiles++
+	}
+	for _, od := range s.docs {
+		if od.doc.HL != nil {
+			od.doc.HL.LexAll(od.doc.Buf)
+		}
+	}
+	b.window.Invalidate()
+}
+
 // afterLayout runs on the UI goroutine between layout and drawing.
 func (b *Bench) afterLayout() {
 	if b.keyPending.Load() {
@@ -91,6 +143,11 @@ func (b *Bench) afterLayout() {
 // frameDone runs on the UI goroutine after every frame.
 func (b *Bench) frameDone() {
 	b.frames.Add(1)
+	if b.Project && (!b.projectDone || b.projectWait) {
+		// Measure only after the project's files are open and drawn.
+		b.projectWait = false
+		return
+	}
 	if b.keyPending.Load() {
 		b.keyTimes = append(b.keyTimes, msSince(b.keyStart))
 		b.keyPending.Store(false)
@@ -170,6 +227,7 @@ func (b *Bench) finish(r Report) {
 	}
 	writeHeapProfile()
 	r.OpenMS = b.openMS
+	r.OpenFiles = b.openFiles
 	r.MemoryBytes = s.Memory
 	r.ProcessCPUMS = float64(s.CPU) / float64(time.Millisecond)
 	r.GoVersionInfo = runtime.Version()

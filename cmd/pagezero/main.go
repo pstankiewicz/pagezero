@@ -32,6 +32,7 @@ func main() {
 	benchIdle := flag.Duration("bench-idle", 0, "stay idle this long after the first frame, then write a bench report and exit")
 	benchKeys := flag.Int("bench-keys", 0, "after the first frame, type this many characters and time each until its frame is drawn")
 	benchLayout := flag.Int("bench-layout", 0, "without a window, type this many characters in the middle of the file and time each until the editor's layout is done")
+	benchProject := flag.Bool("bench-project", false, "with -bench-idle and a project folder: open every file of the project in a tab before measuring")
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -58,6 +59,10 @@ func main() {
 	}
 
 	bench := *benchStartup || *benchIdle > 0 || *benchKeys > 0
+	if *benchProject && (*benchIdle <= 0 || flag.NArg() != 1) {
+		fmt.Fprintln(os.Stderr, "pagezero: -bench-project needs -bench-idle and a project folder")
+		os.Exit(2)
+	}
 	if (bench || *benchLayout > 0) && *benchReport == "" {
 		fmt.Fprintln(os.Stderr, "pagezero: -bench-report is required with the -bench-* modes")
 		os.Exit(2)
@@ -132,6 +137,7 @@ func main() {
 			ExitOnShow: *benchStartup,
 			Idle:       *benchIdle,
 			Keys:       *benchKeys,
+			Project:    *benchProject,
 			ReportPath: *benchReport,
 		}
 	}

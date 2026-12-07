@@ -1,7 +1,5 @@
 # Light-weight budgets from docs/spec-pl.md ("Twarde budżety lekkości").
 # tools/bench fails the build when a measured value is over its budget.
-# Budgets for key-to-pixel latency, opening a 1 MB file and RAM with a
-# 50-file project arrive with the editor (milestone M1).
 
 # Cold start until the first frame of the window, median of all runs, ms.
 startup_ms = 300
@@ -9,6 +7,15 @@ startup_ms = 300
 # RAM without a project, MB (1 MB = 1 048 576 bytes); see internal/procstat
 # for what is measured on each system.
 ram_no_project_mb = 60
+
+# RAM with a 50-file project open (every file in a tab, text coloured,
+# graphics in their editors), MB; measured like ram_no_project_mb.
+ram_project_mb = 120
+
+# Size of each release package (dmg, zip, setup.exe, AppImage, tar.gz, deb)
+# found by -packages, MB. The spec budget (25 MB) is for the installer
+# without VICE and compilers. Formats that were not built are skipped.
+installer_mb = 25
 
 # Size of the stripped executable, MB. The spec budget (25 MB) is for the
 # whole package without VICE and compilers.
