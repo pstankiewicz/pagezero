@@ -443,8 +443,23 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 		frame := d.frameReadiness(ctx, f, locals)
 		callsKnown, calls := false, true
 		params := d.paramPlaces(ctx, f, locals, snap.Regs.PC)
+		var cc cc65State
 		for i, l := range locals {
 			switch {
+			case l.CC65Frame:
+				if len(rows) >= debugger.MaxVariables {
+					break
+				}
+				if !cc.done {
+					cc.base, cc.ok = d.cc65Base(ctx, f, snap.Regs.PC, locals)
+					cc.done = true
+				}
+				if !cc.ok || l.Size < 1 {
+					rows = append(rows, CVarRow{Name: l.Name, Func: f.Name, Local: true, Unavailable: true, Gone: true})
+					sizes = append(sizes, 0)
+					break
+				}
+				add(l.Name, f.Name, uint16(int(cc.base)+l.Offset), l.Size, true)
 			case l.Loc != nil:
 				if len(rows) >= debugger.MaxVariables {
 					break

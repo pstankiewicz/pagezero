@@ -109,6 +109,11 @@ type Local struct {
 	// has no value. Addr and Offset are not set then.
 	Loc  *Location
 	Size int // bytes, 0 when the tool does not say
+	// CC65Frame marks a cc65 stack variable: Offset is relative to the frame
+	// the compiler tracks (the software stack pointer after the callee pushed
+	// its last argument) and the sizes come from the gaps between offsets,
+	// since the debug file's type table is empty. See ide/cc65frame.go.
+	CC65Frame bool
 }
 
 // Location is where a variable is, by code address (a pointer in Local keeps
