@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/pprof"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -241,11 +240,13 @@ func (b *Bench) finish(r Report) {
 	Exit(0)
 }
 
-// writeHeapProfile writes a heap profile (allocations still live, after a
-// collection) to the file named by PZ_BENCH_HEAP, and prints the runtime's
-// memory statistics to stderr, for finding what a memory budget is spent on:
+// writeHeapProfile prints the runtime's memory statistics to stderr when
+// PZ_BENCH_HEAP is set and, in builds with -tags pprof, writes a heap
+// profile (allocations still live, after a collection) to the file it
+// names, for finding what a memory budget is spent on:
 //
-//	PZ_BENCH_HEAP=heap.pprof pagezero -bench-idle=1s -bench-report=r.json
+//	go build -tags pprof -o pagezero-prof ./cmd/pagezero
+//	PZ_BENCH_HEAP=heap.pprof pagezero-prof -bench-idle=1s -bench-report=r.json
 //	go tool pprof -sample_index=inuse_space heap.pprof
 func writeHeapProfile() {
 	path := os.Getenv("PZ_BENCH_HEAP")
@@ -255,14 +256,12 @@ func writeHeapProfile() {
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	fmt.Fprintf(os.Stderr, "heap in use %d KB, heap sys %d KB, stacks %d KB, other sys %d KB, total sys %d KB, GCs %d\n",
-		m.HeapInuse>>10, m.HeapSys>>10, m.StackSys>>10, (m.MSpanSys+m.MCacheSys+m.BuckHashSys+m.GCSys+m.OtherSys)>>10, m.Sys>>10, m.NumGC)
-	f, err := os.Create(path)
-	if err != nil {
-		return
+	fmt.Fprintf(os.Stderr, "heap in use %d KB, heap sys %d KB, stacks %d KB, other sys %d KB (profiler %d KB, GC %d KB), total sys %d KB, GCs %d\n",
+		m.HeapInuse>>10, m.HeapSys>>10, m.StackSys>>10, (m.MSpanSys+m.MCacheSys+m.BuckHashSys+m.GCSys+m.OtherSys)>>10,
+		m.BuckHashSys>>10, m.GCSys>>10, m.Sys>>10, m.NumGC)
+	if err := writeHeapFile(path); err != nil {
+		fmt.Fprintln(os.Stderr, "pagezero: heap profile:", err)
 	}
-	defer f.Close()
-	_ = pprof.Lookup("heap").WriteTo(f, 0)
 }
 
 func (b *Bench) fail(err error) {

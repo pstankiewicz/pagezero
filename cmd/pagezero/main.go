@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime/pprof"
 	"syscall"
 	"time"
 
@@ -34,7 +33,6 @@ func main() {
 	benchLayout := flag.Int("bench-layout", 0, "without a window, type this many characters in the middle of the file and time each until the editor's layout is done")
 	benchProject := flag.Bool("bench-project", false, "with -bench-idle and a project folder: open every file of the project in a tab before measuring")
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
-	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile to this file (until the process exits)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	showLibs := flag.Bool("version-libs", false, "print the versions of the bundled SID emulation and audio libraries and exit")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: [ui] language in settings.toml, else the system")
@@ -79,18 +77,7 @@ func main() {
 		return
 	}
 
-	if *cpuProfile != "" {
-		f, err := os.Create(*cpuProfile)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "pagezero:", err)
-			os.Exit(1)
-		}
-		if err := pprof.StartCPUProfile(f); err != nil {
-			fmt.Fprintln(os.Stderr, "pagezero:", err)
-			os.Exit(1)
-		}
-		ui.AtExit(func() { pprof.StopCPUProfile(); f.Close() })
-	}
+	startCPUProfile()
 
 	// Precedence: -lang flag, then [ui] language in settings.toml, then the
 	// system. A bad settings file is reported by the IDE later; here it only
