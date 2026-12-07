@@ -131,9 +131,15 @@ const MinHistory = 10240
 // HistoryCapture is the CPU history read by [Session.CaptureHistory].
 type HistoryCapture struct {
 	Entries []profiler.Entry
+	// CPU is the registers before each instruction, parallel to Entries (the
+	// memory heat map replays the instructions with them).
+	CPU []CPUState
 	// Stop is the raster position of the CPU when the history was read.
 	Stop profiler.Stop
 }
+
+// CPUState is the registers of the CPU before an instruction ran.
+type CPUState struct{ A, X, Y, SP, P uint8 }
 
 // ErrHistoryEmpty: the emulator's history holds too little. It is empty right
 // after its size was changed; the program has to run for a while.
@@ -226,6 +232,8 @@ func (s *Session) CaptureHistory(ctx context.Context, n int) (HistoryCapture, er
 			return hc, fmt.Errorf("%w: a history item without PC or opcode", ErrHistoryBad)
 		}
 		hc.Entries = append(hc.Entries, profiler.Entry{PC: pc, Clock: it.Clock, Opcode: it.Bytes[0]})
+		reg := func(id uint8) uint8 { v, _ := it.Register(id); return uint8(v) }
+		hc.CPU = append(hc.CPU, CPUState{A: reg(b.regs.a), X: reg(b.regs.x), Y: reg(b.regs.y), SP: reg(b.regs.sp), P: reg(b.regs.fl)})
 	}
 	return hc, nil
 }
