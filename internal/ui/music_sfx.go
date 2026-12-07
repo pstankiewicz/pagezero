@@ -1,0 +1,704 @@
+package ui
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	"pagezero/internal/audio"
+	"pagezero/internal/sfx"
+)
+
+// The sound effects editor, a tab of the Music panel. The effects are in a
+// text file of the project (music/effects.sfx, see package sfx); the editor
+// changes one parameter at a time with the keys and shows the frames the
+// player will write. Space plays the effect through the SID engine and the
+// audio output, which is opened for that and closed when the effect ends.
+
+// sfxFileRel is the effects file of a project.
+const sfxFileRel = "music/effects.sfx"
+
+type sfxUI struct {
+	loaded bool
+	bank   *sfx.Bank
+	sel    int // effect
+	row    int // parameter row
+	top    int
+	dirty  bool
+	// frames is Render of the selected effect, made again after a change.
+	frames []sfx.Frame
+	target sfx.Target
+	play   *sfx.Audition
+	rows   []sfxRow
+	// noFile is set when the project has no folder to keep the file in.
+	problem string
+}
+
+// sfxRow is a parameter of the selected effect.
+type sfxRow struct {
+	label string
+	value string
+	// step changes the value by d (+1, -1, or 10 times that with Shift); nil
+	// for a row that only acts.
+	step func(d int)
+	// act is Enter on the row.
+	act func()
+	// del is Delete on the row.
+	del func()
+}
+
+func (s *state) sfxPath() (string, bool) {
+	p := s.ws.Project
+	if p == nil || s.ws.Implicit {
+		return "", false
+	}
+	abs, err := p.Resolve(sfxFileRel)
+	return abs, err == nil
+}
+
+// sfxOpen reads the project's effects file once per opening of the panel.
+func (s *state) sfxOpen() {
+	f := &s.mus.sfx
+	if f.loaded {
+		return
+	}
+	f.loaded = true
+	f.target = sfx.TargetACME
+	f.bank = &sfx.Bank{Effects: []sfx.Effect{sfx.New("effect1")}}
+	f.problem = ""
+	if path, ok := s.sfxPath(); ok {
+		if b, err := readLimited(path, sfx.MaxFileSize); err == nil {
+			bank, perr := sfx.Parse(b)
+			var pe *sfx.ParseError
+			switch {
+			case errors.As(perr, &pe):
+				f.problem = s.sfxProblemText(pe.Problems[0])
+			case perr == nil && len(bank.Effects) > 0:
+				f.bank = bank
+			}
+		}
+	} else {
+		f.problem = s.tr.T("sfx_no_project")
+	}
+	f.sel, f.row, f.dirty = 0, 0, false
+	s.sfxRender()
+}
+
+func readLimited(path string, max int) ([]byte, error) {
+	fh, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer fh.Close()
+	b, err := io.ReadAll(io.LimitReader(fh, int64(max)+1))
+	if err == nil && len(b) > max {
+		err = errors.New("file too big")
+	}
+	return b, err
+}
+
+// sfxProblemText words a problem of an effects file.
+func (s *state) sfxProblemText(p sfx.Problem) string {
+	args := map[string]any{"Value": p.Arg, "Where": strings.TrimPrefix(p.Effect+"."+p.Field, ".")}
+	var msg string
+	switch p.Key {
+	case "sfx_err_big":
+		msg = s.tr.TF("sfx_err_big", args)
+	case "sfx_err_syntax":
+		msg = s.tr.TF("sfx_err_syntax", args)
+	case "sfx_err_unknown_key":
+		msg = s.tr.TF("sfx_err_unknown_key", args)
+	case "sfx_err_format":
+		msg = s.tr.TF("sfx_err_format", args)
+	case "sfx_err_many":
+		msg = s.tr.TF("sfx_err_many", args)
+	case "sfx_err_dup":
+		msg = s.tr.TF("sfx_err_dup", args)
+	case "sfx_err_name":
+		msg = s.tr.TF("sfx_err_name", args)
+	case "sfx_err_wave":
+		msg = s.tr.TF("sfx_err_wave", args)
+	case "sfx_err_range":
+		msg = s.tr.TF("sfx_err_range", args)
+	default:
+		msg = p.Message
+	}
+	return s.tr.TF("sfx_file_problem", map[string]any{"File": sfxFileRel, "Problem": msg})
+}
+
+func (s *state) sfxCur() *sfx.Effect {
+	f := &s.mus.sfx
+	if f.bank == nil || f.sel < 0 || f.sel >= len(f.bank.Effects) {
+		return nil
+	}
+	return &f.bank.Effects[f.sel]
+}
+
+func (s *state) sfxClock() int {
+	if s.userSettings().Emulator.NTSC() {
+		return sfx.ClockNTSC
+	}
+	return sfx.ClockPAL
+}
+
+// sfxRender computes the frames of the selected effect.
+func (s *state) sfxRender() {
+	f := &s.mus.sfx
+	if e := s.sfxCur(); e != nil {
+		f.frames = sfx.Render(*e, s.sfxClock())
+	}
+}
+
+// sfxChanged is called after every edit.
+func (s *state) sfxChanged() {
+	f := &s.mus.sfx
+	if e := s.sfxCur(); e != nil {
+		e.Clamp()
+	}
+	f.dirty = true
+	s.sfxRender()
+}
+
+func clampTo(v *int, d, lo, hi int) { *v = min(max(*v+d, lo), hi) }
+
+var wavePresets = []byte{
+	sfx.Tri, sfx.Saw, sfx.Pulse, sfx.Noise, sfx.Tri | sfx.Saw, sfx.Tri | sfx.Pulse,
+	sfx.Saw | sfx.Pulse, sfx.Tri | sfx.Saw | sfx.Pulse, sfx.Tri | sfx.Ring, sfx.Tri | sfx.Sync,
+	sfx.Saw | sfx.Sync, sfx.Pulse | sfx.Sync,
+}
+
+func cycleWave(bits byte, d int) byte {
+	i := 0
+	for n, w := range wavePresets {
+		if w == bits {
+			i = n
+		}
+	}
+	d = d % len(wavePresets)
+	return wavePresets[(i+d+len(wavePresets))%len(wavePresets)]
+}
+
+var filterModes = []int{sfx.LP, sfx.BP, sfx.HP, sfx.LP | sfx.BP, sfx.BP | sfx.HP, sfx.LP | sfx.HP}
+
+// sfxBuildRows lists the parameters of the selected effect.
+func (s *state) sfxBuildRows() []sfxRow {
+	e := s.sfxCur()
+	if e == nil {
+		return nil
+	}
+	var rows []sfxRow
+	num := func(label string, v *int, lo, hi, scale int) {
+		rows = append(rows, sfxRow{label: label, value: fmt.Sprint(*v), step: func(d int) { clampTo(v, d*scale, lo, hi); s.sfxChanged() }})
+	}
+	rows = append(rows, sfxRow{label: s.tr.T("sfx_f_name"), value: e.Name, act: s.sfxRename})
+	num(s.tr.T("sfx_f_voice"), &e.Voice, 1, 3, 1)
+	rows = append(rows, sfxRow{label: s.tr.T("sfx_f_note"), value: fmt.Sprintf("%s (%d)", sfx.NoteName(e.Note), e.Note),
+		step: func(d int) { clampTo(&e.Note, d, 0, sfx.MaxNote); s.sfxChanged() }})
+	num(s.tr.T("sfx_f_length"), &e.Length, 1, sfx.MaxFrames, 1)
+	num(s.tr.T("sfx_f_gate"), &e.Gate, 1, e.Length, 1)
+	for i := range e.Wave {
+		i := i
+		w := e.Wave[i]
+		r := sfxRow{label: s.tr.T("sfx_f_wave"), value: fmt.Sprintf("%d: %s", w.Frame, sfx.WaveName(w.Bits)),
+			step: func(d int) { e.Wave[i].Bits = cycleWave(e.Wave[i].Bits, d); s.sfxChanged() }}
+		if i > 0 {
+			r.del = func() { e.Wave = append(e.Wave[:i], e.Wave[i+1:]...); s.sfxChanged() }
+		}
+		rows = append(rows, r)
+	}
+	if len(e.Wave) < sfx.MaxWaveSteps {
+		rows = append(rows, sfxRow{label: s.tr.T("sfx_f_wave_add"), act: func() {
+			last := e.Wave[len(e.Wave)-1]
+			e.Wave = append(e.Wave, sfx.WaveStep{Frame: min(last.Frame+1, e.Length), Bits: last.Bits})
+			s.sfxChanged()
+		}})
+	}
+	num(s.tr.T("sfx_f_attack"), &e.A, 0, 15, 1)
+	num(s.tr.T("sfx_f_decay"), &e.D, 0, 15, 1)
+	num(s.tr.T("sfx_f_sustain"), &e.S, 0, 15, 1)
+	num(s.tr.T("sfx_f_release"), &e.R, 0, 15, 1)
+	num(s.tr.T("sfx_f_pw"), &e.Pulse.Width, 0, 4095, 16)
+	num(s.tr.T("sfx_f_pw_speed"), &e.Pulse.Speed, -2048, 2047, 4)
+	num(s.tr.T("sfx_f_pw_min"), &e.Pulse.Min, 0, 4095, 16)
+	num(s.tr.T("sfx_f_pw_max"), &e.Pulse.Max, 0, 4095, 16)
+	on := s.tr.T("sfx_off")
+	if e.Filter.On {
+		on = s.tr.T("sfx_on")
+	}
+	rows = append(rows, sfxRow{label: s.tr.T("sfx_f_filter"), value: on, step: func(int) { e.Filter.On = !e.Filter.On; s.sfxChanged() }, act: func() { e.Filter.On = !e.Filter.On; s.sfxChanged() }})
+	if e.Filter.On {
+		rows = append(rows, sfxRow{label: s.tr.T("sfx_f_fmode"), value: filterText(e.Filter.Mode), step: func(d int) {
+			i := 0
+			for n, m := range filterModes {
+				if m == e.Filter.Mode {
+					i = n
+				}
+			}
+			e.Filter.Mode = filterModes[(i+d%len(filterModes)+len(filterModes))%len(filterModes)]
+			s.sfxChanged()
+		}})
+		num(s.tr.T("sfx_f_res"), &e.Filter.Resonance, 0, 15, 1)
+		num(s.tr.T("sfx_f_cutoff"), &e.Filter.Cutoff, 0, 2047, 16)
+		num(s.tr.T("sfx_f_cut_speed"), &e.Filter.Speed, -2048, 2047, 4)
+	}
+	num(s.tr.T("sfx_f_arp_speed"), &e.ArpSpeed, 1, 16, 1)
+	for i := range e.Arp {
+		i := i
+		rows = append(rows, sfxRow{label: s.tr.T("sfx_f_arp"), value: fmt.Sprintf("%d: %+d", i+1, e.Arp[i]),
+			step: func(d int) { clampTo(&e.Arp[i], d, -48, 48); s.sfxChanged() },
+			del:  func() { e.Arp = append(e.Arp[:i], e.Arp[i+1:]...); s.sfxChanged() }})
+	}
+	if len(e.Arp) < sfx.MaxArp {
+		rows = append(rows, sfxRow{label: s.tr.T("sfx_f_arp_add"), act: func() { e.Arp = append(e.Arp, 0); s.sfxChanged() }})
+	}
+	num(s.tr.T("sfx_f_slide"), &e.Slide, -4096, 4095, 4)
+	num(s.tr.T("sfx_f_volume"), &e.Volume, 0, 15, 1)
+	rows = append(rows, sfxRow{label: s.tr.T("sfx_f_target"), value: string(s.mus.sfx.target), step: func(d int) {
+		ts := sfx.Targets()
+		i := 0
+		for n, t := range ts {
+			if t == s.mus.sfx.target {
+				i = n
+			}
+		}
+		s.mus.sfx.target = ts[(i+d%len(ts)+len(ts))%len(ts)]
+	}, act: s.sfxExport})
+	return rows
+}
+
+func filterText(m int) string {
+	var p []string
+	if m&sfx.LP != 0 {
+		p = append(p, "lp")
+	}
+	if m&sfx.BP != 0 {
+		p = append(p, "bp")
+	}
+	if m&sfx.HP != 0 {
+		p = append(p, "hp")
+	}
+	return strings.Join(p, "+")
+}
+
+func (s *state) sfxRename() {
+	e := s.sfxCur()
+	if e == nil {
+		return
+	}
+	m := &s.mus
+	p := &m.prompt
+	p.active, p.label, p.focus = true, s.tr.T("sfx_prompt_name"), true
+	p.commit = func(text string) {
+		name := strings.ToLower(strings.TrimSpace(text))
+		if !sfx.ValidName(name) {
+			m.note = s.tr.TF("sfx_err_name", map[string]any{"Value": name})
+			return
+		}
+		for i, o := range m.sfx.bank.Effects {
+			if o.Name == name && i != m.sfx.sel {
+				m.note = s.tr.TF("sfx_err_dup", map[string]any{"Value": name})
+				return
+			}
+		}
+		e.Name = name
+		s.sfxChanged()
+	}
+	p.ed.SetText(e.Name)
+	p.ed.SetCaret(len(e.Name), len(e.Name))
+}
+
+// ---- file and export ----
+
+func (s *state) sfxSave() {
+	m := &s.mus
+	f := &m.sfx
+	path, ok := s.sfxPath()
+	if !ok {
+		m.note = s.tr.T("sfx_no_project")
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		return
+	}
+	text := sfx.Format(f.bank)
+	if s.doc != nil && s.doc.Buf.EOL().String() == "CRLF" {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".sfx-*.tmp")
+	if err == nil {
+		_, err = tmp.WriteString(text)
+		if cerr := tmp.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			err = os.Rename(tmp.Name(), path)
+		}
+		if err != nil {
+			_ = os.Remove(tmp.Name())
+		}
+	}
+	if err != nil {
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		return
+	}
+	f.dirty = false
+	s.expRefresh()
+	m.note = s.tr.TF("sfx_saved", map[string]any{"File": sfxFileRel})
+}
+
+var sfxExt = map[sfx.Target]string{
+	sfx.TargetACME: ".asm", sfx.TargetTass64: ".asm", sfx.TargetKickAss: ".asm", sfx.TargetCA65: ".s",
+	sfx.TargetCC65: ".c", sfx.TargetBASIC: ".bas",
+}
+
+// generated lines start the files the exporter writes; a file that does not
+// start so is the user's and is never overwritten.
+var sfxMarkers = []string{"; Sound effects, made by PageZero", "// Sound effects, made by PageZero", "/* Sound effects, made by PageZero", "10 rem sound effects made by pagezero"}
+
+// sfxExport writes the exported player next to the effects file.
+func (s *state) sfxExport() {
+	m := &s.mus
+	f := &m.sfx
+	s.sfxOpen()
+	p := s.ws.Project
+	if p == nil || s.ws.Implicit || f.bank == nil {
+		m.note = s.tr.T("sfx_no_project")
+		return
+	}
+	rel := "music/sfx_player" + sfxExt[f.target]
+	abs, err := p.Resolve(rel)
+	if err != nil {
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		return
+	}
+	out, err := sfx.Export(f.bank, sfx.Options{Target: f.target, Clock: s.sfxClock(), AutoPlay: -1})
+	if err != nil {
+		m.note = s.tr.TF("sfx_export_failed", map[string]any{"Err": s.sfxExportErr(err)})
+		return
+	}
+	if old, err := readLimited(abs, 1<<20); err == nil {
+		mine := false
+		for _, mk := range sfxMarkers {
+			mine = mine || strings.HasPrefix(strings.ToLower(string(old)), strings.ToLower(mk))
+		}
+		if !mine {
+			m.note = s.tr.TF("sfx_export_exists", map[string]any{"File": rel})
+			return
+		}
+	}
+	if f.target == sfx.TargetBASIC || s.doc != nil && s.doc.Buf.EOL().String() == "CRLF" {
+		out = strings.ReplaceAll(out, "\n", "\r\n")
+	}
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		return
+	}
+	if err := os.WriteFile(abs, []byte(out), 0o644); err != nil {
+		m.note = s.tr.TF("sfx_save_failed", map[string]any{"Err": err})
+		return
+	}
+	s.expRefresh()
+	m.note = s.tr.TF("sfx_exported", map[string]any{"File": rel})
+}
+
+func (s *state) sfxExportErr(err error) string {
+	var pe *sfx.ParseError
+	switch {
+	case errors.Is(err, sfx.ErrNoEffects):
+		return s.tr.T("sfx_err_none")
+	case errors.Is(err, sfx.ErrBASICSize):
+		return s.tr.T("sfx_err_basic_size")
+	case errors.As(err, &pe) && len(pe.Problems) > 0:
+		return s.sfxProblemText(pe.Problems[0])
+	}
+	return s.tr.TF("sfx_export_failed", map[string]any{"Err": err})
+}
+
+// ---- audition ----
+
+func (s *state) sfxAudition() {
+	m := &s.mus
+	f := &m.sfx
+	if f.play != nil {
+		s.sfxStopAudition()
+		return
+	}
+	if s.sfxCur() == nil {
+		return
+	}
+	dev, err := audio.New(audio.Config{})
+	if err != nil {
+		m.note = s.tr.TF("sfx_no_audio", map[string]any{"Err": err})
+		return
+	}
+	a, err := sfx.StartAudition(f.bank, f.sel, s.sfxClock(), dev)
+	if err != nil {
+		dev.Close()
+		m.note = s.tr.TF("sfx_audition_failed", map[string]any{"Err": err})
+		return
+	}
+	f.play = a
+}
+
+func (s *state) sfxStopAudition() {
+	f := &s.mus.sfx
+	if f.play != nil {
+		f.play.Stop()
+		f.play = nil
+	}
+}
+
+// sfxFrame ends an audition that is over (a frame is drawn while it plays).
+func (s *state) sfxFrame() {
+	f := &s.mus.sfx
+	if f.play != nil && !f.play.Poll() {
+		f.play = nil
+	}
+}
+
+// ---- keys ----
+
+func (s *state) sfxKey(ev key.Event) {
+	m := &s.mus
+	f := &m.sfx
+	s.sfxOpen()
+	if f.bank == nil {
+		return
+	}
+	rows := s.sfxBuildRows()
+	f.row = min(max(f.row, 0), max(len(rows)-1, 0))
+	step := 1
+	if ev.Modifiers.Contain(key.ModShift) {
+		step = 10
+	}
+	switch ev.Name {
+	case key.NameUpArrow:
+		f.row = max(f.row-1, 0)
+	case key.NameDownArrow:
+		f.row = min(f.row+1, len(rows)-1)
+	case key.NameHome:
+		f.row = 0
+	case key.NameEnd:
+		f.row = len(rows) - 1
+	case key.NameLeftArrow, "-":
+		if len(rows) > 0 && rows[f.row].step != nil {
+			rows[f.row].step(-step)
+		}
+	case key.NameRightArrow, "+", "=":
+		if len(rows) > 0 && rows[f.row].step != nil {
+			rows[f.row].step(step)
+		}
+	case key.NameReturn:
+		if len(rows) > 0 && rows[f.row].act != nil {
+			rows[f.row].act()
+		}
+	case key.NameDeleteForward:
+		if len(rows) > 0 && rows[f.row].del != nil {
+			rows[f.row].del()
+		}
+	case key.NameSpace:
+		s.sfxAudition()
+	case "S":
+		s.sfxSave()
+	case "G":
+		s.sfxExport()
+	case "[":
+		s.sfxSelect(f.sel - 1)
+	case "]":
+		s.sfxSelect(f.sel + 1)
+	case "N":
+		if len(f.bank.Effects) >= sfx.MaxEffects {
+			return
+		}
+		e := sfx.New(s.sfxFreeName("effect"))
+		f.bank.Effects = append(f.bank.Effects, e)
+		s.sfxSelect(len(f.bank.Effects) - 1)
+		f.dirty = true
+	case "D":
+		if e := s.sfxCur(); e != nil && len(f.bank.Effects) < sfx.MaxEffects {
+			c := e.Clone()
+			c.Name = s.sfxFreeName(strings.TrimRight(e.Name, "0123456789"))
+			f.bank.Effects = append(f.bank.Effects, c)
+			s.sfxSelect(len(f.bank.Effects) - 1)
+			f.dirty = true
+		}
+	case "X":
+		if len(f.bank.Effects) > 1 {
+			i := f.sel
+			f.bank.Effects = append(f.bank.Effects[:i], f.bank.Effects[i+1:]...)
+			s.sfxSelect(min(i, len(f.bank.Effects)-1))
+			f.dirty = true
+		}
+	}
+}
+
+func (s *state) sfxSelect(i int) {
+	f := &s.mus.sfx
+	if f.bank == nil || len(f.bank.Effects) == 0 {
+		return
+	}
+	s.sfxStopAudition()
+	f.sel = min(max(i, 0), len(f.bank.Effects)-1)
+	f.row = 0
+	s.sfxRender()
+}
+
+func (s *state) sfxFreeName(base string) string {
+	if base == "" || !sfx.ValidName(base) {
+		base = "effect"
+	}
+	for n := 1; n < 1000; n++ {
+		name := fmt.Sprintf("%s%d", base, n)
+		if len(name) > sfx.MaxNameLen {
+			name = name[len(name)-sfx.MaxNameLen:]
+		}
+		free := true
+		for _, e := range s.mus.sfx.bank.Effects {
+			free = free && e.Name != name
+		}
+		if free {
+			return name
+		}
+	}
+	return "effect"
+}
+
+// ---- drawing ----
+
+var (
+	colGraphFreq  = color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}
+	colGraphPulse = color.NRGBA{R: 0x98, G: 0xc3, B: 0x79, A: 0xff}
+	colGraphCut   = color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff}
+	colGraphGate  = color.NRGBA{R: 0x56, G: 0x5c, B: 0x6b, A: 0xff}
+)
+
+func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point) {
+	m := &s.mus
+	f := &m.sfx
+	s.sfxOpen()
+	rh, pad := m.rowH, gtx.Dp(8)
+	if f.bank == nil {
+		return
+	}
+	rows := s.sfxBuildRows()
+	f.rows = rows
+	f.row = min(max(f.row, 0), max(len(rows)-1, 0))
+	const visible = musicRows
+	f.top = min(max(f.top, f.row-visible+1), f.row)
+	f.top = min(max(f.top, 0), max(len(rows)-visible, 0))
+	leftW := 46 * m.cw
+	for i := f.top; i < len(rows) && i < f.top+visible; i++ {
+		y := (i - f.top) * rh
+		row := rows[i]
+		rr := image.Rect(0, y, leftW, y+rh)
+		c := colText
+		if i == f.row {
+			m.box(gtx, rr, colSel)
+		}
+		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, colDim)
+		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
+		idx := i
+		m.zones = append(m.zones, zone{rr.Add(org), func() {
+			f.row = idx
+			if rows[idx].act != nil {
+				rows[idx].act()
+			}
+		}})
+	}
+	// The right side: the effects, then the graphs.
+	rx := leftW + pad
+	gw := r.Dx() - rx - pad
+	if gw < 8*m.cw {
+		return
+	}
+	x := rx
+	title := s.tr.TF("sfx_effects", map[string]any{"N": len(f.bank.Effects)})
+	if f.dirty {
+		title += " *"
+	}
+	m.text(gtx, s.th, x, 0, gw, title, colDim)
+	cx := rx
+	for i, e := range f.bank.Effects {
+		w := (len(e.Name) + 2) * m.cw
+		if cx+w > rx+gw {
+			break
+		}
+		rr := image.Rect(cx, rh, cx+w, 2*rh)
+		c := colDim
+		if i == f.sel {
+			m.box(gtx, rr, colSel)
+			c = colText
+		}
+		m.text(gtx, s.th, cx+m.cw, rh, w, e.Name, c)
+		idx := i
+		m.zones = append(m.zones, zone{rr.Add(org), func() { s.sfxSelect(idx) }})
+		cx += w + m.cw/2
+	}
+	if f.problem != "" {
+		m.text(gtx, s.th, rx, 2*rh, gw, f.problem, colError)
+	}
+	// The graphs: frequency, pulse width and cutoff, one strip each, a column
+	// per frame; the gate is shaded behind them. A line below marks the frame
+	// being played.
+	gy := 3 * rh
+	gh := (visible - 4) * rh / 3
+	n := len(f.frames)
+	if n == 0 {
+		return
+	}
+	e := s.sfxCur()
+	colW := max(gw/n, 1)
+	type series struct {
+		c    color.NRGBA
+		v    func(sfx.Frame) int
+		max  int
+		name string
+	}
+	graphs := []series{
+		{colGraphFreq, func(fr sfx.Frame) int { return fr.Freq }, 0, s.tr.T("sfx_g_freq")},
+		{colGraphPulse, func(fr sfx.Frame) int { return fr.Pulse }, 4095, s.tr.T("sfx_g_pulse")},
+		{colGraphCut, func(fr sfx.Frame) int { return fr.Cutoff }, 2047, s.tr.T("sfx_g_cutoff")},
+	}
+	for gi, g := range graphs {
+		top := gy + gi*(gh+2)
+		area := image.Rect(rx, top, rx+n*colW, top+gh)
+		m.box(gtx, area, colBar)
+		for k := 0; k < n && e != nil && k < e.Gate; k++ {
+			m.box(gtx, image.Rect(rx+k*colW, top+gh-2, rx+(k+1)*colW, top+gh), colGraphGate)
+		}
+		hi := g.max
+		if hi == 0 {
+			for _, fr := range f.frames {
+				hi = max(hi, g.v(fr))
+			}
+			hi = max(hi, 1)
+		}
+		if gi == 2 && (e == nil || !e.Filter.On) {
+			m.text(gtx, s.th, rx+m.cw, top, gw, g.name+": "+s.tr.T("sfx_off"), colDim)
+			continue
+		}
+		for k, fr := range f.frames {
+			h := max(g.v(fr)*(gh-2)/hi, 1)
+			m.box(gtx, image.Rect(rx+k*colW, top+gh-2-h, rx+(k+1)*colW-min(colW/4, 1), top+gh-2), g.c)
+		}
+		m.text(gtx, s.th, rx+m.cw, top, gw, g.name, colDim)
+	}
+	if f.play != nil {
+		k := min(f.play.Frame(), n-1)
+		py := gy + 3*(gh+2)
+		m.box(gtx, image.Rect(rx+k*colW, py, rx+(k+1)*colW, py+3), colAccent)
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(30 * time.Millisecond)})
+	}
+	m.text(gtx, s.th, rx, gy+3*(gh+2)+4, gw, s.tr.TF("sfx_frames", map[string]any{"N": n, "Gate": e.Gate}), colDim)
+}

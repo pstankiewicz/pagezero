@@ -168,6 +168,7 @@ func (s *state) memmapInput(res *buildres.Result) memmap.Input {
 		in.Sources = append(in.Sources, memmap.SourceFile{Path: rel, Text: text})
 		in.Media = append(in.Media, s.tunesOf(rel, text)...)
 	}
+	in.Media = s.withDeclaredTunes(in.Media)
 	return in
 }
 

@@ -16,13 +16,27 @@ without a project, 0 % CPU when idle) checked in CI.
 PageZero is the successor of the C64 Studio plugin for the Untitled 3000
 editor.
 
-## Status
+## Install and run
 
-Phase F0, milestone M1: a plain text editor with syntax colouring for
-BASIC V2 (petcat text) and 6502 assembly. It opens one file given on the
-command line, edits it (selection, clipboard, undo/redo, auto-indent) and
-saves it with Ctrl+S / Cmd+S, keeping the file's line endings. No
-projects, builds or VICE yet.
+Packages: macOS `.dmg`, Windows `.zip` and `setup.exe`, Linux `.tar.gz`,
+`.deb` and AppImage. The full guide is the
+[user manual](docs/manual.md); it is also inside every package.
+
+The builds are not signed with a certificate the systems trust, so:
+
+- **macOS** (ad-hoc signed, not notarized): drag `PageZero.app` to
+  Applications and open it once. On macOS 15 Sequoia and later go to System
+  Settings > Privacy & Security, click "Open Anyway" and confirm with your
+  password or Touch ID. Or, in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/PageZero.app`. On macOS 13 and
+  14, right-click > Open also works. Repeat after each update.
+- **Windows**: SmartScreen shows "Windows protected your PC": click "More
+  info", then "Run anyway".
+- **Linux**: `tar xzf` and run `./pagezero`, or `sudo apt install
+  ./pagezero_X.Y.Z_amd64.deb`, or `chmod +x` the AppImage.
+
+Install [VICE](https://vice-emu.sourceforge.io/) (3.10 recommended) for
+running and debugging; PageZero ships no ROMs.
 
 ## Building
 

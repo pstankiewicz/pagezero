@@ -1,0 +1,1239 @@
+# Commodore 64: the BASIC ROM, $A000-$BFFF (layer basic).
+# The routines between the well-known entry points were found and described by reading the ROM
+# (internal/memdoc/romscan_test.go); see docs/memdoc.md. The texts are our own.
+
+@ basic A000-A001 - vec
+en Cold start vector of BASIC: the address ($E394) that the KERNAL jumps to at reset when it finds the BASIC ROM. Two bytes, low first.
+pl Wektor zimnego startu BASIC-a: adres ($E394), pod który KERNAL skacze przy resecie. Dwa bajty, młodszy pierwszy.
+
+@ basic A002-A003 - vec
+en Warm start vector of BASIC: the address ($E37B) used after RUN/STOP with RESTORE and for BRK. Two bytes, low first.
+pl Wektor gorącego startu BASIC-a: adres ($E37B) używany po RUN/STOP z RESTORE i przy BRK. Dwa bajty, młodszy pierwszy.
+
+@ basic A004-A00B - data
+en The text CBMBASIC, a signature that identifies the ROM as Commodore BASIC. Eight bytes at the start of the ROM after the two start vectors. Nothing in the KERNAL or in BASIC compares against it; it only marks the ROM for people and for tools.
+pl Napis CBMBASIC, sygnatura wskazująca, że ROM to Commodore BASIC. Osiem bajtów na początku ROM-u, za dwoma wektorami startu. Nic w KERNAL-u ani w BASIC-u go nie porównuje; służy tylko jako znacznik dla ludzi i narzędzi.
+
+@ basic A00C-A051 STMDSP table
+en STMDSP, the statement dispatch table: for each statement token from $80 (END) to $A2 (NEW), 35 in all, the address of its routine minus one, low byte first. The interpreter takes the token minus $80, doubles it, pushes the address from this table and returns into it with RTS, which is why one is subtracted. A program that replaces the vector IGONE ($0308) can add its own statements without changing this table.
+pl STMDSP, tablica skoków instrukcji: dla każdego tokenu instrukcji od $80 (END) do $A2 (NEW), razem 35, adres jego procedury minus jeden, młodszy bajt pierwszy. Interpreter odejmuje od tokenu $80, podwaja go, odkłada adres z tej tablicy na stos i wchodzi w niego przez RTS, dlatego odjęto jedynkę. Program, który podmieni wektor IGONE ($0308), może dodać własne instrukcje bez zmiany tej tablicy.
+
+@ basic A052-A07F FUNDSP table
+en FUNDSP, the function dispatch table: for each function token from $B4 (SGN) to $CA (MID$), 23 in all, the exact address of its routine (not minus one), low byte first. The expression evaluator takes the token minus $B4, doubles it and jumps through this table after it has evaluated the argument.
+pl FUNDSP, tablica skoków funkcji: dla każdego tokenu funkcji od $B4 (SGN) do $CA (MID$), razem 23, dokładny adres jego procedury (nie minus jeden), młodszy bajt pierwszy. Ewaluator wyrażeń odejmuje od tokenu $B4, podwaja go i skacze przez tę tablicę po wyliczeniu argumentu.
+
+@ basic A080-A09D OPTAB table
+en OPTAB, the operator table: ten entries of three bytes, a priority and the address of the routine minus one. In order they are + and - (priority $79), * and / ($7B), ^ ($7F), AND ($50), OR ($46), unary minus ($7D), NOT ($5A) and the relational operators > = < ($64). A higher priority binds tighter; the evaluator compares priorities to decide whether to evaluate the pending operator first.
+pl OPTAB, tablica operatorów: dziesięć wpisów po trzy bajty, priorytet i adres procedury minus jeden. Po kolei: + i - (priorytet $79), * i / ($7B), ^ ($7F), AND ($50), OR ($46), minus jednoargumentowy ($7D), NOT ($5A) oraz operatory relacji > = < ($64). Wyższy priorytet wiąże mocniej; ewaluator porównuje priorytety, by zdecydować, czy najpierw policzyć oczekujący operator.
+
+@ basic A09E-A128 RESLST table
+en RESLST, the keyword list: the names of the statements END to NEW (tokens $80 to $A2) as text. Each word has bit 7 set on its last letter, which ends it, and the position in the list gives the token number. Used by the tokenizer (CRUNCH) to turn typed text into tokens and by LIST to print them back.
+pl RESLST, lista słów kluczowych: nazwy instrukcji od END do NEW (tokeny od $80 do $A2) jako tekst. Każde słowo ma ustawiony bit 7 ostatniej litery, który je kończy, a pozycja na liście daje numer tokenu. Używa jej tokenizer (CRUNCH), by zamienić wpisany tekst na tokeny, i LIST, by je wypisać z powrotem.
+
+@ basic A129-A13F MSCLST table
+en MSCLST, the words that are not statements but parts of one, tokens $A3 to $A9: TAB(, TO, FN, SPC(, THEN, NOT and STEP, with bit 7 set on the last character. It continues the keyword list after RESLST for the tokenizer and for LIST.
+pl MSCLST, słowa, które nie są instrukcjami, lecz częściami instrukcji, tokeny od $A3 do $A9: TAB(, TO, FN, SPC(, THEN, NOT i STEP, z ustawionym bitem 7 ostatniego znaku. Kontynuuje listę słów po RESLST dla tokenizera i dla LIST.
+
+@ basic A140-A14C OPLIST table
+en OPLIST, the operator symbols as text, tokens $AA to $B3: + - * / ^ AND OR > = <, with bit 7 set on the last character of each. They continue the keyword list so that the tokenizer turns the operators into tokens, which the evaluator then looks up in OPTAB.
+pl OPLIST, symbole operatorów jako tekst, tokeny od $AA do $B3: + - * / ^ AND OR > = <, z ustawionym bitem 7 ostatniego znaku każdego. Kontynuują listę słów, więc tokenizer zamienia operatory na tokeny, które ewaluator szuka potem w OPTAB.
+
+@ basic A14D-A19D FUNLST table
+en FUNLST, the names of the functions as text, from SGN (token $B4) to MID$ ($CA), then GO (token $CB, the second word of GO TO), ended by a zero byte. Each word has bit 7 set on its last character. Used by the tokenizer and by LIST.
+pl FUNLST, nazwy funkcji jako tekst, od SGN (token $B4) do MID$ ($CA), potem GO (token $CB, drugie słowo GO TO), zakończone bajtem zero. Każde słowo ma ustawiony bit 7 ostatniego znaku. Używają jej tokenizer i LIST.
+
+@ basic A19E-A327 ERRTAB table
+en ERRTAB, the error message texts: 30 messages, from TOO MANY FILES (error 1) to BREAK (error 30), with bit 7 set on the last character of each and no separator. Their addresses are in ERRPTR; the error routine prints the text and then, for the real errors, the word ERROR.
+pl ERRTAB, teksty komunikatów o błędach: 30 komunikatów, od TOO MANY FILES (błąd 1) do BREAK (błąd 30), z ustawionym bitem 7 ostatniego znaku każdego i bez separatora. Ich adresy są w ERRPTR; procedura błędu wypisuje tekst, a potem, dla prawdziwych błędów, słowo ERROR.
+
+@ basic A328-A363 ERRPTR table
+en ERRPTR, the table of the addresses of the error messages in ERRTAB: two bytes, low first, for each of the 30 errors. The error number, which the error routine gets in X, doubled, indexes it.
+pl ERRPTR, tablica adresów komunikatów o błędach z ERRTAB: po dwa bajty, młodszy pierwszy, dla każdego z 30 błędów. Indeksuje ją numer błędu, który procedura błędu dostaje w X, pomnożony przez dwa.
+
+@ basic A364-A389 OKK data
+en OKK, the fixed messages of the interpreter as zero-terminated strings: carriage return, OK, carriage return; two spaces and ERROR; space, IN, space; carriage return, line feed, READY. and a carriage return and line feed; and carriage return, line feed and BREAK. The last byte of the block is a padding byte. Printed by the main loop and the error routine through the string printer.
+pl OKK, stałe komunikaty interpretera jako napisy zakończone zerem: powrót karetki, OK, powrót karetki; dwie spacje i ERROR; spacja, IN, spacja; powrót karetki, wysunięcie wiersza, READY. oraz powrót karetki i wysunięcie wiersza; powrót karetki, wysunięcie wiersza i BREAK. Ostatni bajt bloku to bajt wypełniający. Wypisywane przez pętlę główną i procedurę błędu przez drukarkę napisów.
+
+@ basic A38A-A3B7 FNDFOR code
+en Searches the stack for a FOR record (the token $81 marks one; a record is 18 bytes). In: FORPNT ($0049/$004A) = the address of the loop variable to find, or with its high byte zero any variable, which is then loaded from the first record. Out: Z set when a matching record was found and X = the stack offset of its token (so TXS reaches it); Z clear when the frames above the callers hold no match. RETURN calls it with the high byte set to $FF so that it skips every FOR record and stops at the first frame that is not one. Called by FOR, NEXT and RETURN.
+pl Przeszukuje stos w poszukiwaniu rekordu FOR (oznacza go token $81; rekord ma 18 bajtów). Wejście: FORPNT ($0049/$004A) = adres szukanej zmiennej pętli albo, przy zerowym starszym bajcie, dowolna zmienna, którą wtedy ładuje z pierwszego rekordu. Wyjście: Z ustawione, gdy znaleziono pasujący rekord, a X = przesunięcie jego tokenu na stosie (TXS do niego sięga); Z wyzerowane, gdy ramki nad wywołującymi nie zawierają dopasowania. RETURN woła ją ze starszym bajtem ustawionym na $FF, żeby pominęła wszystkie rekordy FOR i zatrzymała się na pierwszej ramce, która nim nie jest. Wołają ją FOR, NEXT i RETURN.
+
+@ basic A3B8-A3BE BLTU code
+en BLTU: moves a block of memory up to make room, with an overlap allowed. In: $005F/$0060 = the start of the block, $005A/$005B = its end plus one, A low / Y high ($0058/$0059) = the end of the destination. It checks with REASON that the destination is below the string area (garbage collecting if needed, else OUT OF MEMORY ERROR), stores the destination end as the end of the arrays (STREND) and falls into the copy loop at $A3BF. Called when a program line is inserted and when an array is made.
+pl BLTU: przesuwa blok pamięci w górę, by zrobić miejsce, dopuszczając nakładanie. Wejście: $005F/$0060 = początek bloku, $005A/$005B = jego koniec plus jeden, A młodszy / Y starszy ($0058/$0059) = koniec miejsca docelowego. Sprawdza przez REASON, że cel leży poniżej obszaru napisów (w razie potrzeby zbiera nieużytki, inaczej OUT OF MEMORY ERROR), zapisuje koniec celu jako koniec tablic (STREND) i przechodzi w pętlę kopiującą od $A3BF. Wołana przy wstawianiu linii programu i przy tworzeniu tablicy.
+
+@ basic A3BF-A3FA - code
+en The copy loop of the block move: it copies the block from its end downward, a page at a time and then the remaining bytes, so a move up over an overlap is safe. In: $005F/$0060 = start of the source, $005A/$005B = end of the source plus one, $0058/$0059 = end of the destination. Clobbers those pointers and INDEX. Also called by the garbage collector to slide strings up.
+pl Pętla kopiująca przesunięcia bloku: kopiuje blok od końca w dół, najpierw całymi stronami, potem resztę bajtów, więc przesunięcie w górę z nakładaniem jest bezpieczne. Wejście: $005F/$0060 = początek źródła, $005A/$005B = koniec źródła plus jeden, $0058/$0059 = koniec celu. Niszczy te wskaźniki i INDEX. Woła ją też odśmiecacz, żeby przesunąć napisy w górę.
+
+@ basic A3FB-A407 GETSTK code
+en Checks that the stack has room for A two-byte items plus a margin of 62 bytes; if not it ends in OUT OF MEMORY ERROR. In: A = the number of two-byte entries about to be pushed. Out: returns when there is room. Called by FOR, GOSUB and the expression evaluator before it pushes.
+pl Sprawdza, czy na stosie jest miejsce na A dwubajtowych elementów plus zapas 62 bajtów; jeśli nie, kończy się OUT OF MEMORY ERROR. Wejście: A = liczba dwubajtowych wpisów, które zostaną odłożone. Wyjście: wraca, gdy jest miejsce. Wołają ją FOR, GOSUB i ewaluator wyrażeń przed odkładaniem na stos.
+
+@ basic A408-A434 REASON code
+en Makes sure that the address in A low / Y high is below the bottom of the string area FRETOP. If it is not, it saves the work areas, runs the garbage collector (GARBAG) and tests again; if there is still no room it reports OUT OF MEMORY ERROR. Called when a program or an array grows, and when strings are made.
+pl Upewnia się, że adres w A młodszy / Y starszy leży poniżej dna obszaru napisów FRETOP. Jeśli nie, zachowuje obszary robocze, uruchamia odśmiecacz (GARBAG) i sprawdza ponownie; jeśli nadal brak miejsca, zgłasza OUT OF MEMORY ERROR. Wołana, gdy rośnie program lub tablica i przy tworzeniu napisów.
+
+@ basic A435-A436 OMERR code
+en Raises OUT OF MEMORY ERROR (error number 16): it loads X with $10 and falls into ERROR. The branch target of the stack and memory checks.
+pl Zgłasza OUT OF MEMORY ERROR (błąd numer 16): ładuje X wartością $10 i przechodzi w ERROR. Cel skoków sprawdzeń stosu i pamięci.
+
+@ basic A437-A439 ERROR code
+en ERROR: the exit of every error. X = the error number (1 to 30). It jumps through the vector IERROR ($0300), which by default points to $E38B and so to the message printer at $A43A. A program can hook the vector to handle errors itself. Reached from nearly every part of BASIC.
+pl ERROR: wyjście każdego błędu. X = numer błędu (1 do 30). Skacze przez wektor IERROR ($0300), który domyślnie wskazuje $E38B, a więc drukarkę komunikatów w $A43A. Program może przejąć ten wektor i sam obsługiwać błędy. Wchodzi się tu z prawie każdego miejsca BASIC-a.
+
+@ basic A43A-A468 - code
+en The default error handler (IERROR points here through $E38B). X = the error number. It looks up the message text through the pointer table ERRPTR, restores the standard output with CLRCHN, makes the output channel number zero, prints a carriage return and a question mark, prints the message (the last character has bit 7 set), resets the stack and the temporary-string state with $A67A, loads the address of the text " ERROR" and falls into ERRFIN.
+pl Domyślna obsługa błędu (IERROR wskazuje tu przez $E38B). X = numer błędu. Wyszukuje tekst komunikatu w tablicy wskaźników ERRPTR, przywraca standardowe wyjście przez CLRCHN, zeruje numer kanału wyjściowego, drukuje powrót karetki i znak zapytania, drukuje komunikat (ostatni znak ma ustawiony bit 7), zeruje stos i stan napisów tymczasowych przez $A67A, ładuje adres tekstu " ERROR" i przechodzi w ERRFIN.
+
+@ basic A469-A473 ERRFIN code
+en The end of an error message: prints the text at A/Y (" ERROR", or " BREAK" from the STOP statement) and, when a program is running (CURLIN is not $FFxx), the text " IN" and the line number through INPRT. It then falls into READY.
+pl Koniec komunikatu błędu: drukuje tekst spod A/Y (" ERROR" albo " BREAK" z instrukcji STOP) i, gdy działa program (CURLIN nie jest $FFxx), tekst " IN" i numer linii przez INPRT. Potem przechodzi w READY.
+
+@ basic A474-A47F READY code
+en READY: prints READY. on a new line (message at $A376), switches the KERNAL messages on in direct mode with SETMSG ($80) and falls into the main loop MAIN. Reached after every error, after a program ends and from the warm start.
+pl READY: drukuje READY. w nowej linii (komunikat pod $A376), włącza komunikaty KERNAL-a w trybie bezpośrednim przez SETMSG ($80) i przechodzi w pętlę główną MAIN. Wchodzi się tu po każdym błędzie, po zakończeniu programu i z ciepłego startu.
+
+@ basic A480-A482 MAIN code
+en MAIN: the main loop of BASIC. It jumps through the vector IMAIN ($0302), whose default is the routine at $A483, so that a program can take over the line input.
+pl MAIN: pętla główna BASIC-a. Skacze przez wektor IMAIN ($0302), którego domyślną wartością jest procedura w $A483, dzięki czemu program może przejąć wprowadzanie linii.
+
+@ basic A483-A49B - code
+en The default of the vector IMAIN: one turn of the main loop. It reads a line into the buffer (INLIN), points TXTPTR at it and fetches the first character. An empty line goes back to MAIN. A line that begins with a digit is a program line and goes to $A49C. Anything else runs now: CURLIN is set to direct mode ($FFxx), the line is crunched into tokens (CRUNCH) and executed through GONE.
+pl Domyślna wartość wektora IMAIN: jeden obrót pętli głównej. Czyta linię do bufora (INLIN), kieruje TXTPTR na nią i pobiera pierwszy znak. Pusta linia wraca do MAIN. Linia zaczynająca się cyfrą to linia programu i idzie do $A49C. Wszystko inne jest wykonywane od razu: CURLIN ustawiany jest na tryb bezpośredni ($FFxx), linia jest zamieniana na tokeny (CRUNCH) i wykonywana przez GONE.
+
+@ basic A49C-A4A1 MAIN1 code
+en MAIN1: handles a line typed with a line number. It reads the number into LINNUM with LINGET, crunches the rest of the line and falls into INSLIN, which stores the line.
+pl MAIN1: obsługuje linię wpisaną z numerem. Czyta numer do LINNUM przez LINGET, zamienia resztę linii na tokeny i przechodzi w INSLIN, który zapisuje linię.
+
+@ basic A4A2-A529 INSLIN code
+en INSLIN: puts the line in the buffer into the program, or removes it. In: LINNUM = the line number, Y = the length of the crunched line. It looks for an existing line with that number (FNDLIN) and, if there is one, deletes it by moving the rest of the program down. If the buffer holds only the number, the work ends (the line is deleted). Otherwise it makes room with BLTU, copies the line behind its number and link and then goes through the tail at $A52A.
+pl INSLIN: wstawia linię z bufora do programu albo ją usuwa. Wejście: LINNUM = numer linii, Y = długość linii zamienionej na tokeny. Szuka istniejącej linii o tym numerze (FNDLIN) i, jeśli jest, usuwa ją, przesuwając resztę programu w dół. Jeśli bufor zawiera tylko numer, praca kończy się (linia jest usunięta). W przeciwnym razie robi miejsce przez BLTU, kopiuje linię za jej numerem i wiązaniem, po czym idzie przez końcówkę w $A52A.
+
+@ basic A52A-A532 - code
+en The tail of INSLIN, also used after LOAD: it clears all variables and resets TXTPTR ($A659), relinks the program (LINKPRG) and goes back to MAIN for the next line.
+pl Końcówka INSLIN, używana też po LOAD: zeruje wszystkie zmienne i ustawia TXTPTR ($A659), na nowo wiąże program (LINKPRG) i wraca do MAIN po następną linię.
+
+@ basic A533-A55F LINKPRG code
+en LINKPRG: rebuilds the chain of line links of the program. It walks from the start of the program (TXTTAB): for each line it finds the zero byte that ends the text and stores the address of the next line in the first two bytes of the line, stopping at the line whose link is zero. Called after a line is inserted or deleted and after a program is loaded.
+pl LINKPRG: odbudowuje łańcuch wiązań linii programu. Idzie od początku programu (TXTTAB): w każdej linii znajduje bajt zero kończący tekst i zapisuje adres następnej linii w dwóch pierwszych bajtach linii, zatrzymując się na linii o zerowym wiązaniu. Wołana po wstawieniu lub usunięciu linii i po wczytaniu programu.
+
+@ basic A560-A578 INLIN code
+en INLIN: reads a line from the current input device into the buffer at $0200. It calls CHRIN (with the BASIC error check) until a carriage return arrives, and jumps to the common end at $AACA, which terminates the text with a zero and returns the buffer address in X/Y. A line of 89 characters or more ends in STRING TOO LONG ERROR. Called by the main loop and by INPUT.
+pl INLIN: czyta linię z bieżącego urządzenia wejściowego do bufora od $0200. Woła CHRIN (ze sprawdzeniem błędów BASIC-a), aż nadejdzie powrót karetki, i skacze do wspólnego zakończenia w $AACA, które kończy tekst zerem i zwraca adres bufora w X/Y. Linia o 89 lub więcej znakach kończy się STRING TOO LONG ERROR. Woła ją pętla główna oraz INPUT.
+
+@ basic A579-A57B CRUNCH code
+en CRUNCH: turns the text in the buffer into a program line with tokens. It jumps through the vector ICRNCH ($0304), whose default is the routine at $A57C; a program can hook it to add its own keywords.
+pl CRUNCH: zamienia tekst w buforze na linię programu z tokenami. Skacze przez wektor ICRNCH ($0304), którego wartością domyślną jest procedura w $A57C; program może go przejąć, by dodać własne słowa kluczowe.
+
+@ basic A57C-A612 - code
+en The default of the vector ICRNCH: the tokeniser. It scans the buffer from TXTPTR and writes the result back over it, starting four bytes before the buffer so that room is left for the link and the line number. Text in quotes and after REM is copied unchanged, the characters after DATA up to the next colon too, a question mark becomes the PRINT token, and every other word is looked up in the keyword list RESLST; a match is replaced by its token (bit 7 set). It ends with a zero byte and sets TXTPTR to $01FF. Out: Y = the length of the crunched line.
+pl Domyślna wartość wektora ICRNCH: tokenizer. Skanuje bufor od TXTPTR i zapisuje wynik z powrotem na nim, zaczynając cztery bajty przed buforem, żeby zostało miejsce na wiązanie i numer linii. Tekst w cudzysłowach i po REM jest kopiowany bez zmian, znaki po DATA do następnego dwukropka także, znak zapytania zamienia się w token PRINT, a każde inne słowo jest szukane na liście słów kluczowych RESLST; dopasowanie jest zastępowane tokenem (bit 7 ustawiony). Kończy bajtem zero i ustawia TXTPTR na $01FF. Wyjście: Y = długość zamienionej linii.
+
+@ basic A613-A616 FNDLIN code
+en FNDLIN: finds a program line. In: LINNUM = the line number. Out: carry set when the line exists, and $005F/$0060 point to its link; carry clear when it does not, and the pointer is at the next higher line (or the end of the program). The routine at $A617 does the same search from the address in A low / X high instead of from the start. Called by GOTO, LIST and the line insertion.
+pl FNDLIN: znajduje linię programu. Wejście: LINNUM = numer linii. Wyjście: przeniesienie ustawione, gdy linia istnieje, a $005F/$0060 wskazują jej wiązanie; przeniesienie wyzerowane, gdy jej nie ma, a wskaźnik stoi na następnej wyższej linii (albo na końcu programu). Procedura w $A617 robi to samo wyszukiwanie od adresu w A młodszy / X starszy zamiast od początku. Wołają ją GOTO, LIST i wstawianie linii.
+
+@ basic A617-A641 - code
+en The search loop of FNDLIN: it follows the links from the line address in A low / X high, comparing each line number with LINNUM, and returns with the carry set on an equal number, clear when it passes the place or reaches the end of the program. GOTO and GOSUB call it directly to search forward from the current line.
+pl Pętla wyszukiwania FNDLIN: idzie po wiązaniach od adresu linii w A młodszy / X starszy, porównując numer każdej linii z LINNUM, i wraca z ustawionym przeniesieniem przy równym numerze, a z wyzerowanym, gdy minie to miejsce lub dojdzie do końca programu. GOTO i GOSUB wołają ją bezpośrednio, by szukać do przodu od bieżącej linii.
+
+@ basic A642-A643 SCRTCH code
+en NEW: the BASIC statement. When something follows NEW on the line it returns at once (so that it does not run); otherwise it falls into the code at $A644 that empties the program.
+pl NEW: instrukcja BASIC-a. Gdy po NEW coś jeszcze występuje w linii, wraca od razu (żeby się nie wykonało); w przeciwnym razie przechodzi w kod od $A644, który opróżnia program.
+
+@ basic A644-A658 - code
+en Empties the program: it stores two zero bytes at the start of the program text (the link of an empty program) and sets the start of the variables VARTAB to just after them, then falls into the code that resets TXTPTR and clears the variables. Called by NEW and by the KERNAL when the system is started.
+pl Opróżnia program: zapisuje dwa bajty zero na początku tekstu programu (wiązanie pustego programu) i ustawia początek zmiennych VARTAB tuż za nimi, po czym przechodzi w kod, który ustawia TXTPTR i zeruje zmienne. Wołana przez NEW i przez KERNAL przy starcie systemu.
+
+@ basic A659-A65D - code
+en Resets TXTPTR to the start of the program minus one (STXPT), loads A with zero and falls into CLEAR. RUN without a line number, the end of INSLIN and LOAD all come through it.
+pl Ustawia TXTPTR na początek programu minus jeden (STXPT), ładuje A zerem i przechodzi w CLEAR. Przechodzą przez to RUN bez numeru linii, koniec INSLIN i LOAD.
+
+@ basic A65E-A65F CLEAR code
+en CLR: the BASIC statement, which clears the variables, arrays and strings, closes all files and resets the stack. When it is entered from a statement that still has text after it, it returns at once. Otherwise it goes on at $A660.
+pl CLR: instrukcja BASIC-a, która zeruje zmienne, tablice i napisy, zamyka wszystkie pliki i zeruje stos. Gdy jest wołana z instrukcji, po której zostaje jeszcze tekst, wraca od razu. W przeciwnym razie idzie dalej od $A660.
+
+@ basic A660-A662 - code
+en Closes all files and resets the I/O channels by calling CLALL ($FFE7) and goes on into the code that resets the memory pointers. RUN with a line number calls it directly.
+pl Zamyka wszystkie pliki i przywraca kanały wejścia-wyjścia przez wywołanie CLALL ($FFE7), po czym idzie dalej w kod zerujący wskaźniki pamięci. RUN z numerem linii woła to bezpośrednio.
+
+@ basic A663-A676 - code
+en Clears the variable area: the bottom of the strings FRETOP is set to the top of memory MEMSIZ, and the start of the arrays ARYTAB and their end STREND are set to the start of the variables VARTAB, so that no variable, array or string exists any more. Also used by the KERNAL error code when the top of memory has changed (an RS-232 open).
+pl Czyści obszar zmiennych: dno napisów FRETOP ustawiane jest na szczyt pamięci MEMSIZ, a początek tablic ARYTAB i ich koniec STREND na początek zmiennych VARTAB, więc nie istnieje już żadna zmienna, tablica ani napis. Używane też przez kod błędów KERNAL-a, gdy zmienił się szczyt pamięci (otwarcie RS-232).
+
+@ basic A677-A679 - code
+en Resets the DATA pointer with RESTORE and falls into the stack reset at $A67A. Part of CLR; LOAD also jumps here to start the program it has just loaded when it was executed from a running program.
+pl Ustawia wskaźnik DATA przez RESTORE i przechodzi w zerowanie stosu od $A67A. Część CLR; LOAD skacze tu także, by uruchomić właśnie wczytany program, gdy została wykonana z działającego programu.
+
+@ basic A67A-A68D - code
+en Resets the BASIC stack and the state of the temporary string stack: the pointer to the temporary strings TEMPPT is set to the start of the table, the return address of the caller is taken off, the processor stack pointer is set to $FA and the address is pushed again, CONT is made impossible (OLDTXT high byte zero) and the flag SUBFLG is cleared. Used by CLR and by the error handler after a message.
+pl Zeruje stos BASIC-a i stan stosu napisów tymczasowych: wskaźnik napisów tymczasowych TEMPPT ustawiany jest na początek tablicy, adres powrotu wywołującego jest zdejmowany, wskaźnik stosu procesora ustawiany na $FA i adres odkładany ponownie, CONT zostaje wykluczone (starszy bajt OLDTXT zerowy), a flaga SUBFLG zerowana. Używane przez CLR i przez obsługę błędów po komunikacie.
+
+@ basic A68E-A69B STXPT code
+en STXPT: sets the text pointer TXTPTR to the start of the program TXTTAB minus one, so that the next CHRGET reads the first character. Called by RUN, CLR and after LOAD.
+pl STXPT: ustawia wskaźnik tekstu TXTPTR na początek programu TXTTAB minus jeden, żeby następny CHRGET czytał pierwszy znak. Wołana przez RUN, CLR i po LOAD.
+
+@ basic A69C-A716 LIST code
+en LIST: the BASIC statement. It accepts an optional first line number and, after a minus token, an optional last one, finds the first line with FNDLIN and then lists line by line until the last line or the end of the program: for each it checks the STOP key, prints a carriage return, the line number and a space, and the text, one character at a time through the vector IQPLOP so that keywords are spelled out; the quote flag stops expansion inside quotes. The return address is dropped, so LIST ends in READY ($E386).
+pl LIST: instrukcja BASIC-a. Przyjmuje opcjonalny numer pierwszej linii i, po tokenie minus, opcjonalny numer ostatniej, znajduje pierwszą przez FNDLIN i wypisuje linia po linii do ostatniej lub do końca programu: dla każdej sprawdza klawisz STOP, drukuje powrót karetki, numer linii i spację oraz tekst, znak po znaku przez wektor IQPLOP, żeby słowa kluczowe były rozwijane; znacznik cudzysłowu zatrzymuje rozwijanie w cudzysłowach. Adres powrotu jest zrzucany, więc LIST kończy się w READY ($E386).
+
+@ basic A717-A719 QPLOP code
+en QPLOP: lists one character or token of a line; it jumps through the vector IQPLOP ($0306), whose default is the routine at $A71A. A program can hook it to list its own tokens.
+pl QPLOP: wypisuje jeden znak lub token linii; skacze przez wektor IQPLOP ($0306), którego wartością domyślną jest procedura w $A71A. Program może go przejąć, by wypisywać własne tokeny.
+
+@ basic A71A-A741 - code
+en The default of the vector IQPLOP. A character without bit 7 (a plain character), the pi symbol $FF, or anything inside quotes is printed as it is. A token is turned back into its word: the routine counts the words of the keyword list RESLST to the one for the token and prints it character by character, the last one has bit 7 set. Y is the position in the line.
+pl Domyślna wartość wektora IQPLOP. Znak bez bitu 7 (zwykły znak), symbol pi $FF albo cokolwiek w cudzysłowie jest drukowane bez zmian. Token jest zamieniany z powrotem na swoje słowo: procedura odlicza słowa listy słów kluczowych RESLST do tego z tokenu i drukuje je znak po znaku, ostatni ma ustawiony bit 7. Y to pozycja w linii.
+
+@ basic A742-A7AD FOR code
+en FOR: the BASIC statement. It assigns the start value to the loop variable with LET (no subscripts allowed), looks for an older FOR record of the same variable with FNDFOR and discards it, reserves 18 bytes on the stack and pushes the FOR record: the address of the next statement, the current line number, the limit (the expression after the token TO, as a packed number with the sign in the top bit), the step (1 unless STEP follows) with its sign, the address of the variable and the token $81. It then falls into NEWSTT.
+pl FOR: instrukcja BASIC-a. Przypisuje wartość początkową zmiennej pętli przez LET (bez indeksów), szuka starszego rekordu FOR tej samej zmiennej przez FNDFOR i go odrzuca, rezerwuje 18 bajtów na stosie i odkłada rekord FOR: adres następnej instrukcji, bieżący numer linii, granicę (wyrażenie po tokenie TO, jako liczba spakowana ze znakiem w najwyższym bicie), krok (1, o ile nie ma STEP) wraz ze znakiem, adres zmiennej i token $81. Potem przechodzi w NEWSTT.
+
+@ basic A7AE-A7C3 NEWSTT code
+en NEWSTT: the point every statement returns to. It tests the STOP key (the routine at $A82C), saves the position as the place CONT would continue from (not in direct mode), and fetches the next character: a zero ends the line and goes on with CKEOL, a colon starts the next statement through GONE, anything else is a SYNTAX ERROR.
+pl NEWSTT: punkt, do którego wracają wszystkie instrukcje. Sprawdza klawisz STOP (procedura w $A82C), zapamiętuje pozycję jako miejsce, od którego ruszyłoby CONT (nie w trybie bezpośrednim) i pobiera następny znak: zero kończy linię i prowadzi do CKEOL, dwukropek rozpoczyna następną instrukcję przez GONE, cokolwiek innego to SYNTAX ERROR.
+
+@ basic A7C4-A7E0 CKEOL code
+en CKEOL: handles the end of a program line. If the link of the next line is zero the program is over (it jumps to the end code at $A84B, which prints READY). Otherwise it makes CURLIN the number of the next line, moves TXTPTR to the start of its text and falls into GONE.
+pl CKEOL: obsługuje koniec linii programu. Jeśli wiązanie następnej linii jest zerowe, program się skończył (skok do kodu końca w $A84B, który drukuje READY). W przeciwnym razie ustawia CURLIN na numer następnej linii, przesuwa TXTPTR na początek jej tekstu i przechodzi w GONE.
+
+@ basic A7E1-A7E3 GONE code
+en GONE: executes one statement. It jumps through the vector IGONE ($0308), whose default is the routine at $A7E4, so a program can hook the vector to add statements. TXTPTR points just before the first character of the statement.
+pl GONE: wykonuje jedną instrukcję. Skacze przez wektor IGONE ($0308), którego wartością domyślną jest procedura w $A7E4, więc program może go przejąć, żeby dodawać instrukcje. TXTPTR wskazuje tuż przed pierwszym znakiem instrukcji.
+
+@ basic A7E4-A7EC - code
+en The default of the vector IGONE: fetches the first character of the statement with CHRGET, dispatches it through GONE3 and jumps to NEWSTT when the statement routine returns.
+pl Domyślna wartość wektora IGONE: pobiera pierwszy znak instrukcji przez CHRGET, rozsyła ją przez GONE3 i skacze do NEWSTT, gdy procedura instrukcji wróci.
+
+@ basic A7ED-A7EE GONE3 code
+en GONE3: the statement dispatcher. If the character fetched ends the statement (a zero or a colon) it returns, so an empty statement does nothing. Otherwise it goes on at $A7EF.
+pl GONE3: rozdzielacz instrukcji. Jeśli pobrany znak kończy instrukcję (zero lub dwukropek), wraca, więc pusta instrukcja nic nie robi. W przeciwnym razie idzie dalej od $A7EF.
+
+@ basic A7EF-A81C - code
+en The statement dispatch. A is the token or the first character. A character that is not a token ($80 or above) is an assignment and goes to LET. A token from $80 to $A2 is a statement: its address minus one is taken from the table STMDSP ($A00C), pushed, and CHRGET is jumped to, so that its RTS enters the statement routine with the next character in A. The token GO ($CB) must be followed by TO and goes to GOTO. Any other token is a SYNTAX ERROR.
+pl Rozsyłanie instrukcji. A to token albo pierwszy znak. Znak, który nie jest tokenem ($80 lub więcej), oznacza przypisanie i idzie do LET. Token od $80 do $A2 jest instrukcją: jej adres minus jeden pobierany jest z tablicy STMDSP ($A00C), odkładany na stos i skaczemy do CHRGET, więc jego RTS wchodzi w procedurę instrukcji z następnym znakiem w A. Token GO ($CB) musi mieć za sobą TO i idzie do GOTO. Każdy inny token to SYNTAX ERROR.
+
+@ basic A81D-A826 RESTOR code
+en RESTORE: the BASIC statement. It sets the DATA pointer DATPTR to the start of the program minus one, so that the next READ starts at the first DATA statement. Called by RUN and CLR as well.
+pl RESTORE: instrukcja BASIC-a. Ustawia wskaźnik DATA DATPTR na początek programu minus jeden, żeby następny READ zaczął od pierwszej instrukcji DATA. Woła ją też RUN i CLR.
+
+@ basic A827-A82B - code
+en Stores A low / Y high in the DATA pointer DATPTR ($0041/$0042) and returns. It is the common end of RESTORE; the statement dispatcher also jumps here to return from an empty statement.
+pl Zapisuje A młodszy / Y starszy we wskaźniku DATA DATPTR ($0041/$0042) i wraca. To wspólne zakończenie RESTORE; rozdzielacz instrukcji skacze tu także, by wrócić z pustej instrukcji.
+
+@ basic A82C-A82E STOP code
+en Tests the STOP key by calling the KERNAL routine STOP ($FFE1) and falls into the code of END and STOP below. When the key was not pressed the code returns at once. Called by NEWSTT before every statement and by LIST before every line.
+pl Sprawdza klawisz STOP, wołając procedurę KERNAL-a STOP ($FFE1), i przechodzi w kod END i STOP poniżej. Gdy klawisz nie był wciśnięty, kod wraca od razu. Wołana przez NEWSTT przed każdą instrukcją i przez LIST przed każdą linią.
+
+@ basic A82F-A830 - code
+en STOP: the BASIC statement, and the entry of the key test. With the carry set it goes on to $A832, which returns when more text follows the statement and otherwise ends the program with the break message. Reached through the dispatch table and from the key test above.
+pl STOP: instrukcja BASIC-a i wejście testu klawisza. Z ustawionym przeniesieniem idzie do $A832, które wraca, gdy po instrukcji zostaje tekst, a w przeciwnym razie kończy program komunikatem przerwania. Wchodzi się tu przez tablicę rozsyłania i z testu klawisza powyżej.
+
+@ basic A831-A84A - code
+en END: the BASIC statement, which clears the carry to tell it from STOP and falls into the common code. When the statement is complete it saves the text pointer and the line number as the place where CONT resumes (only in a program, not in direct mode), removes the return address and goes on to the end code at $A84B.
+pl END: instrukcja BASIC-a, która zeruje przeniesienie, by odróżnić ją od STOP, i przechodzi we wspólny kod. Gdy instrukcja jest kompletna, zapamiętuje wskaźnik tekstu i numer linii jako miejsce, od którego wznawia CONT (tylko w programie, nie w trybie bezpośrednim), zdejmuje adres powrotu i idzie do kodu końca w $A84B.
+
+@ basic A84B-A856 - code
+en The end of END and STOP: it loads the address of the text BREAK ($A381). With the carry clear (END) it jumps to READY at $E386; with the carry set (STOP, or the STOP key) it jumps to ERRFIN, which prints BREAK and, in a program, IN and the line number.
+pl Koniec END i STOP: ładuje adres tekstu BREAK ($A381). Z wyzerowanym przeniesieniem (END) skacze do READY w $E386; z ustawionym (STOP albo klawisz STOP) skacze do ERRFIN, który drukuje BREAK i, w programie, IN oraz numer linii.
+
+@ basic A857-A870 CONT code
+en CONT: the BASIC statement. It continues a stopped program: it restores the text pointer TXTPTR and the line number CURLIN from the values saved by END or STOP. If nothing was saved (or the program was edited) the high byte of OLDTXT is zero and it raises CAN'T CONTINUE ERROR (number 26).
+pl CONT: instrukcja BASIC-a. Kontynuuje zatrzymany program: przywraca wskaźnik tekstu TXTPTR i numer linii CURLIN z wartości zachowanych przez END lub STOP. Jeśli nic nie zachowano (albo program edytowano), starszy bajt OLDTXT jest zerem i zgłasza CAN'T CONTINUE ERROR (numer 26).
+
+@ basic A871-A882 RUN code
+en RUN: the BASIC statement. It turns the KERNAL messages off, then without a line number it restarts at the beginning of the program ($A659: text pointer to the start, variables cleared). With a number it closes the files and clears the variables ($A660) and continues like GOTO at $A897.
+pl RUN: instrukcja BASIC-a. Wyłącza komunikaty KERNAL-a, a potem bez numeru linii zaczyna od początku programu ($A659: wskaźnik tekstu na początek, zmienne wyczyszczone). Z numerem zamyka pliki i czyści zmienne ($A660) i kontynuuje jak GOTO od $A897.
+
+@ basic A883-A896 GOSUB code
+en GOSUB: the BASIC statement. It checks the stack for three two-byte items (GETSTK) and pushes the text pointer TXTPTR, the line number CURLIN and the token $8D, which RETURN will look for, then falls into the jump at $A897.
+pl GOSUB: instrukcja BASIC-a. Sprawdza stos pod kątem trzech dwubajtowych elementów (GETSTK) i odkłada wskaźnik tekstu TXTPTR, numer linii CURLIN i token $8D, którego będzie szukać RETURN, po czym przechodzi w skok od $A897.
+
+@ basic A897-A89F - code
+en Jumps to the line given after GOSUB or RUN: it fetches the current character with CHRGOT, calls GOTO to move the text pointer and returns to NEWSTT.
+pl Skacze do linii podanej po GOSUB lub RUN: pobiera bieżący znak przez CHRGOT, woła GOTO, by przesunąć wskaźnik tekstu, i wraca do NEWSTT.
+
+@ basic A8A0-A8D1 GOTO code
+en GOTO: the BASIC statement. It reads the line number into LINNUM, finds the end of the statement and searches for the line: forward from the next line when the target is above the current line, otherwise from the start of the program. When the line exists TXTPTR is set to just before its text; otherwise UNDEF'D STATEMENT ERROR (number 17). Called by GOSUB, RUN, ON and the GO TO form.
+pl GOTO: instrukcja BASIC-a. Czyta numer linii do LINNUM, znajduje koniec instrukcji i szuka linii: do przodu od następnej linii, gdy cel leży powyżej bieżącej, w przeciwnym razie od początku programu. Gdy linia istnieje, TXTPTR ustawiany jest tuż przed jej tekstem; w przeciwnym razie UNDEF'D STATEMENT ERROR (numer 17). Wołają ją GOSUB, RUN, ON i postać GO TO.
+
+@ basic A8D2-A8F7 RETURN code
+en RETURN: the BASIC statement. It searches the stack with FNDFOR, passing over any FOR records, and cuts the stack back to the first other frame. If that frame is not a GOSUB record (token $8D) it raises RETURN WITHOUT GOSUB ERROR (number 12). Otherwise it pops the saved line number and text pointer, and falls into DATA so that the rest of the GOSUB statement is skipped.
+pl RETURN: instrukcja BASIC-a. Przeszukuje stos przez FNDFOR, pomijając rekordy FOR, i obcina stos do pierwszej innej ramki. Jeśli ta ramka nie jest rekordem GOSUB (token $8D), zgłasza RETURN WITHOUT GOSUB ERROR (numer 12). W przeciwnym razie zdejmuje zachowany numer linii i wskaźnik tekstu i przechodzi w DATA, żeby reszta instrukcji GOSUB została pominięta.
+
+@ basic A8F8-A8FA DATA code
+en DATA: the BASIC statement. DATA is only read by READ, so executing it means skipping it: it calls DATAN to find the end of the statement (a colon outside quotes or the end of the line) and moves the text pointer there. RETURN also falls into this routine.
+pl DATA: instrukcja BASIC-a. DATA jest tylko czytane przez READ, więc wykonanie jej oznacza pominięcie: woła DATAN, by znaleźć koniec instrukcji (dwukropek poza cudzysłowem lub koniec linii), i przesuwa tam wskaźnik tekstu. W tę procedurę przechodzi także RETURN.
+
+@ basic A8FB-A905 - code
+en Moves TXTPTR forward by Y: the offset found by DATAN or by the line-end search is added to the text pointer, so that the next character fetched is the one after the skipped text. Called by REM, DATA, READ and the INPUT code.
+pl Przesuwa TXTPTR do przodu o Y: przesunięcie znalezione przez DATAN albo wyszukiwanie końca linii jest dodawane do wskaźnika tekstu, więc następny pobrany znak to ten po pominiętym tekście. Wołają to REM, DATA, READ i kod INPUT.
+
+@ basic A906-A908 DATAN code
+en DATAN: finds the end of the current statement. It loads the terminator colon and falls into the scan at $A909, which stops at that colon or at the zero byte that ends the line, ignoring both inside quotes. Out: Y = the offset from TXTPTR of the end, A = the end byte (zero or colon). Called by FOR, DATA, READ and INPUT.
+pl DATAN: znajduje koniec bieżącej instrukcji. Ładuje dwukropek jako terminator i przechodzi w skanowanie od $A909, które zatrzymuje się na tym dwukropku albo na bajcie zero kończącym linię, ignorując oba w cudzysłowach. Wyjście: Y = odległość końca od TXTPTR, A = bajt końca (zero lub dwukropek). Wołają to FOR, DATA, READ i INPUT.
+
+@ basic A909-A927 - code
+en The scan of DATAN, and with X = 0 the search for the end of the line (REM, GOTO). It reads text from TXTPTR until the end byte in the work cell or a zero, toggling between the two end characters (the zero and the quote) each time a quote is passed, so that text inside quotes is skipped. Out: Y = the offset, A = the byte found, Z set when it is a zero.
+pl Skan DATAN, a przy X = 0 wyszukiwanie końca linii (REM, GOTO). Czyta tekst od TXTPTR do bajtu końca z komórki roboczej albo do zera, przełączając się między dwoma znakami końca (zero i cudzysłów) przy każdym minięciu cudzysłowu, więc tekst w cudzysłowie jest pomijany. Wyjście: Y = odległość, A = znaleziony bajt, Z ustawione, gdy to zero.
+
+@ basic A928-A93A IF code
+en IF: the BASIC statement. It evaluates the condition with FRMEVL; the token GOTO is accepted in place of THEN, otherwise THEN is required (SYNTAX ERROR). A true condition (a non-zero value) continues at $A940: a line number after it is a GOTO, a statement is executed through GONE3. A false one falls into REM and skips the rest of the line.
+pl IF: instrukcja BASIC-a. Wylicza warunek przez FRMEVL; zamiast THEN przyjmowany jest token GOTO, w przeciwnym razie wymagane jest THEN (SYNTAX ERROR). Warunek prawdziwy (wartość niezerowa) idzie dalej od $A940: numer linii po nim to GOTO, instrukcja jest wykonywana przez GONE3. Fałszywy przechodzi w REM i pomija resztę linii.
+
+@ basic A93B-A94A REM code
+en REM: the BASIC statement. It finds the end of the line with the scan at $A909 and moves the text pointer there, so that nothing after REM is looked at. The IF statement falls into it when its condition is false. At $A940 sits the true branch of IF.
+pl REM: instrukcja BASIC-a. Znajduje koniec linii skanem z $A909 i przesuwa tam wskaźnik tekstu, więc nic po REM nie jest oglądane. Przechodzi w nią IF, gdy jego warunek jest fałszywy. W $A940 mieści się gałąź prawdziwa IF.
+
+@ basic A94B-A96A ONGOTO code
+en ON: the BASIC statement, ON x GOTO or ON x GOSUB. It reads the selector byte with GETBYT (ILLEGAL QUANTITY ERROR above 255), takes the token that must be GOTO or GOSUB, and counts down through the list of line numbers separated by commas. When the count reaches zero it dispatches the token for the line at hand; a selector of zero or past the end of the list does nothing and the statement after ON runs.
+pl ON: instrukcja BASIC-a, ON x GOTO lub ON x GOSUB. Czyta bajt wyboru przez GETBYT (ILLEGAL QUANTITY ERROR powyżej 255), bierze token, który musi być GOTO lub GOSUB, i odlicza po liście numerów linii rozdzielonych przecinkami. Gdy licznik dojdzie do zera, rozsyła token dla bieżącej linii; wybór zero albo poza końcem listy nic nie robi i wykonuje się instrukcja po ON.
+
+@ basic A96B-A9A4 LINGET code
+en LINGET: reads a line number from the text into LINNUM ($0014/$0015). It starts at the character in A with the carry telling a digit, builds the decimal value digit by digit (times ten plus the digit), and stops at the first non-digit, which stays in A. A number of 64000 or more gives SYNTAX ERROR. Called by GOTO, GOSUB, LIST, ON, RUN and the line input.
+pl LINGET: czyta numer linii z tekstu do LINNUM ($0014/$0015). Zaczyna od znaku w A, gdzie przeniesienie mówi o cyfrze, buduje wartość dziesiętną cyfra po cyfrze (razy dziesięć plus cyfra) i zatrzymuje się na pierwszym nie-cyfrze, który zostaje w A. Numer 64000 lub większy daje SYNTAX ERROR. Wołają to GOTO, GOSUB, LIST, ON, RUN i wprowadzanie linii.
+
+@ basic A9A5-A9C1 LET code
+en LET: the BASIC statement (and the assignment without the word LET). It finds the variable with PTRGET (creating it if it is new) and stores its address in FORPNT, requires the token = , remembers the type of the variable, evaluates the expression with FRMEVL and checks that the types agree (TYPE MISMATCH ERROR when a string meets a number). A string goes on to the string assignment; a numeric value goes on to $A9C2.
+pl LET: instrukcja BASIC-a (oraz przypisanie bez słowa LET). Znajduje zmienną przez PTRGET (tworząc ją, jeśli jest nowa) i zapisuje jej adres w FORPNT, wymaga tokenu =, zapamiętuje typ zmiennej, wylicza wyrażenie przez FRMEVL i sprawdza zgodność typów (TYPE MISMATCH ERROR, gdy napis spotyka liczbę). Napis idzie dalej do przypisania napisu; wartość liczbowa idzie do $A9C2.
+
+@ basic A9C2-A9C3 - code
+en Chooses how a numeric value is stored: when the variable is an integer it falls into PUTINT, otherwise it branches to the floating point store. INTFLG tells the kind. READ and INPUT use this too after they have read a number.
+pl Wybiera sposób zapisu wartości liczbowej: gdy zmienna jest całkowita, przechodzi w PUTINT, w przeciwnym razie rozgałęzia się do zapisu zmiennoprzecinkowego. Rodzaj mówi INTFLG. Używają tego też READ i INPUT po przeczytaniu liczby.
+
+@ basic A9C4-A9D5 PUTINT code
+en Stores FAC1 into an integer variable: FAC1 is rounded, converted to a 16-bit signed integer with AYINT (ILLEGAL QUANTITY ERROR outside -32768 to 32767) and written high byte first at the address in FORPNT.
+pl Zapisuje FAC1 w zmiennej całkowitej: FAC1 jest zaokrąglane, zamieniane na 16-bitową liczbę ze znakiem przez AYINT (ILLEGAL QUANTITY ERROR poza zakresem od -32768 do 32767) i zapisywane starszym bajtem pierwszym pod adresem z FORPNT.
+
+@ basic A9D6-A9D8 PTFLPT code
+en Stores FAC1 into a floating point variable: a jump to the store routine at $BBD0, which rounds and writes the five bytes at the address in FORPNT.
+pl Zapisuje FAC1 w zmiennej zmiennoprzecinkowej: skok do procedury zapisu w $BBD0, która zaokrągla i zapisuje pięć bajtów pod adresem z FORPNT.
+
+@ basic A9D9 PUTSTR code
+en Starts the assignment of a string: it drops the saved type and goes on at $A9DA. A string variable gets the descriptor of the string, the special variable TI$ is handled separately.
+pl Zaczyna przypisanie napisu: zdejmuje zachowany typ i idzie dalej od $A9DA. Zmienna napisowa dostaje deskryptor napisu, specjalna zmienna TI$ jest obsługiwana osobno.
+
+@ basic A9DA-A9E2 - code
+en Assignment of a string value. If the target is the variable TI$ (its address is in the page $BF.. that the variable finder uses for it) it goes on to the clock code; otherwise it branches to GETSPT after it has released a temporary string with $B6A6.
+pl Przypisanie wartości napisowej. Jeśli celem jest zmienna TI$ (jej adres leży na stronie $BF.., której używa wyszukiwanie zmiennych), idzie do kodu zegara; w przeciwnym razie rozgałęzia się do GETSPT po zwolnieniu napisu tymczasowego przez $B6A6.
+
+@ basic A9E3-AA1C PUTTIM code
+en Assignment to TI$: sets the jiffy clock from a string of exactly six digits HHMMSS (anything else gives ILLEGAL QUANTITY ERROR). It converts the digits in pairs, multiplies hours, minutes and seconds into jiffies of 1/60 second with the number routines and passes the three result bytes to SETTIM ($FFDB).
+pl Przypisanie do TI$: ustawia zegar jiffy z napisu złożonego dokładnie z sześciu cyfr GGMMSS (cokolwiek innego daje ILLEGAL QUANTITY ERROR). Zamienia cyfry parami, przelicza godziny, minuty i sekundy na jiffy po 1/60 sekundy procedurami liczbowymi i przekazuje trzy bajty wyniku do SETTIM ($FFDB).
+
+@ basic AA1D-AA2B - code
+en Takes one digit of the TI$ string: it reads the byte at (INDEX),Y, tests that it is a digit (ILLEGAL QUANTITY ERROR if not), subtracts the character 0 and adds it to FAC1 with the digit adder at $BD7E.
+pl Bierze jedną cyfrę napisu TI$: czyta bajt spod (INDEX),Y, sprawdza, że jest cyfrą (w przeciwnym razie ILLEGAL QUANTITY ERROR), odejmuje znak 0 i dodaje do FAC1 dodawaczem cyfr z $BD7E.
+
+@ basic AA2C-AA7F GETSPT code
+en The string assignment proper: sets a string variable (FORPNT) to the string whose descriptor is addressed by FAC1. A string that lies in the program text, or whose descriptor is a temporary one, is shared without copying; a string that already belongs to a variable is copied into the string space first (the allocator at $B475 and MOVINS). The three descriptor bytes (length and address) are then stored into the variable.
+pl Właściwe przypisanie napisu: ustawia zmienną napisową (FORPNT) na napis, którego deskryptor wskazuje FAC1. Napis leżący w tekście programu albo z deskryptorem tymczasowym jest współdzielony bez kopiowania; napis, który już należy do zmiennej, jest najpierw kopiowany do obszaru napisów (alokator z $B475 i MOVINS). Trzy bajty deskryptora (długość i adres) są potem zapisywane w zmiennej.
+
+@ basic AA80-AA85 PRINTN code
+en PRINT#: the BASIC statement. It calls CMD to select the output file and print the list, then jumps to the common end that restores the standard output ($ABB5).
+pl PRINT#: instrukcja BASIC-a. Woła CMD, by wybrać plik wyjściowy i wypisać listę, po czym skacze do wspólnego zakończenia przywracającego standardowe wyjście ($ABB5).
+
+@ basic AA86-AA99 CMD code
+en CMD: the BASIC statement. It reads the file number with GETBYT, requires a comma if anything follows, stores the number as the channel in CHANNL, switches the output to that file with CKOUT and goes on into PRINT. PRINT# uses it as its start; with CMD alone the output stays redirected until the next CLRCHN.
+pl CMD: instrukcja BASIC-a. Czyta numer pliku przez GETBYT, wymaga przecinka, jeśli coś po nim występuje, zapisuje numer jako kanał w CHANNL, przełącza wyjście na ten plik przez CKOUT i idzie dalej w PRINT. PRINT# używa tego jako początku; samo CMD zostawia wyjście przekierowane do następnego CLRCHN.
+
+@ basic AA9A-AA9F STRDON code
+en Part of PRINT: prints the string item whose descriptor is in FAC1 (through $AB21), then fetches the next character to see whether another item or separator follows.
+pl Część PRINT: drukuje element napisowy, którego deskryptor jest w FAC1 (przez $AB21), potem pobiera następny znak, żeby sprawdzić, czy następuje kolejny element lub separator.
+
+@ basic AAA0-AAA1 PRINT code
+en PRINT: the BASIC statement. With nothing after PRINT it prints a carriage return. Otherwise it goes through the items: a comma moves to the next of the columns 10 apart, a semicolon prints nothing, TAB( and SPC( move the cursor, any other item is evaluated and printed (numbers through FOUT, which gives a leading space or minus, with a trailing space; strings as they are). If the list does not end with a comma or semicolon it ends with a carriage return.
+pl PRINT: instrukcja BASIC-a. Bez niczego po PRINT drukuje powrót karetki. W przeciwnym razie przechodzi po elementach: przecinek przenosi do następnej z kolumn oddalonych o 10, średnik nic nie drukuje, TAB( i SPC( przesuwają kursor, każdy inny element jest wyliczany i drukowany (liczby przez FOUT, który daje początkową spację lub minus, z końcową spacją; napisy bez zmian). Jeśli lista nie kończy się przecinkiem ani średnikiem, kończy się powrotem karetki.
+
+@ basic AAA2-AAB7 - code
+en The item loop of PRINT after a separator: an end of statement returns, TAB( ($A3) and SPC( ($A6) go to the spacing code, a comma to the tab stops, a semicolon to the next item; anything else is an expression that FRMEVL evaluates before the print code at $AAB8.
+pl Pętla elementów PRINT po separatorze: koniec instrukcji wraca, TAB( ($A3) i SPC( ($A6) idą do kodu odstępów, przecinek do tabulatorów, średnik do następnego elementu; wszystko inne to wyrażenie, które FRMEVL wylicza przed kodem druku od $AAB8.
+
+@ basic AAB8-AAC9 VAROP code
+en Prints the value of an expression in PRINT. A string goes to $AA9A. A number is turned into text with FOUT, made into a string and printed through $AB21, followed by a space (a cursor-right character on the screen); then the loop continues.
+pl Drukuje wartość wyrażenia w PRINT. Napis idzie do $AA9A. Liczba jest zamieniana na tekst przez FOUT, robiona napisem i drukowana przez $AB21, a po niej idzie spacja (znak kursora w prawo na ekranie); potem pętla trwa dalej.
+
+@ basic AACA-AAD6 - code
+en The end of the line read by INLIN: stores the terminating zero in the buffer, loads X = $FF, Y = $01 (the address just before the buffer, $01FF) and, on the screen (channel zero), prints a carriage return through CRDO so that the cursor moves to the next line.
+pl Koniec linii czytanej przez INLIN: zapisuje kończące zero w buforze, ładuje X = $FF, Y = $01 (adres tuż przed buforem, $01FF) i na ekranie (kanał zero) drukuje powrót karetki przez CRDO, żeby kursor przeszedł do następnej linii.
+
+@ basic AAD7-AAE4 CRDO code
+en CRDO: prints a carriage return (character 13) and, when the output channel number is 128 or more, also a line feed (10). Called by PRINT, LIST, the error messages and READY.
+pl CRDO: drukuje powrót karetki (znak 13) i, gdy numer kanału wyjściowego wynosi 128 lub więcej, także wysuw wiersza (10). Wołają to PRINT, LIST, komunikaty błędów i READY.
+
+@ basic AAE5-AAE7 - code
+en Inverts the bits of A and returns: the common end of CRDO and several print routines, which only use the Z flag and the returned value.
+pl Odwraca bity A i wraca: wspólne zakończenie CRDO i kilku procedur druku, które używają tylko flagi Z i zwracanej wartości.
+
+@ basic AAE8-AB1D COMPRT code
+en The spacing of PRINT. A comma moves the cursor to the next tab column, 10 columns apart: it reads the column with PLOT and prints the spaces up to the next multiple of ten (ten when it already stands on one). TAB( and SPC( at $AAF8 read their argument with GTBYTC and require a closing bracket (SYNTAX ERROR). TAB( prints the spaces needed to reach that column and nothing if the cursor is past it; SPC( prints that many spaces. The spaces are printed through OUTSPC.
+pl Odstępy w PRINT. Przecinek przenosi kursor do następnej kolumny tabulacji, co 10 kolumn: czyta kolumnę przez PLOT i drukuje spacje do następnej wielokrotności dziesięciu (dziesięć, gdy już na niej stoi). TAB( i SPC( od $AAF8 czytają argument przez GTBYTC i wymagają nawiasu zamykającego (SYNTAX ERROR). TAB( drukuje spacje potrzebne do osiągnięcia tej kolumny i nic, gdy kursor ją minął; SPC( drukuje tyle spacji. Spacje drukuje OUTSPC.
+
+@ basic AB1E-AB20 STROUT code
+en STROUT: prints the zero-terminated string at A low / Y high. It builds a string descriptor from it with STRLIT (the text ends at a zero or a closing quote) and falls into the printing at $AB21. Called for every message of BASIC: READY, error texts, the SEARCHING and similar KERNAL texts.
+pl STROUT: drukuje napis zakończony zerem spod adresu A młodszy / Y starszy. Buduje z niego deskryptor przez STRLIT (tekst kończy się zerem lub zamykającym cudzysłowem) i przechodzi w drukowanie od $AB21. Wołane dla każdego komunikatu BASIC-a: READY, teksty błędów, SEARCHING i podobne teksty KERNAL-a.
+
+@ basic AB21-AB3A - code
+en Prints a string given by its descriptor in FAC1: it releases it if it is a temporary string ($B6A6), takes its address and length and prints it byte by byte with $AB47. Out: the Z flag set.
+pl Drukuje napis podany deskryptorem w FAC1: zwalnia go, jeśli jest tymczasowy ($B6A6), bierze jego adres i długość i drukuje bajt po bajcie przez $AB47. Wyjście: flaga Z ustawiona.
+
+@ basic AB3B-AB44 OUTSPC code
+en OUTSPC: prints a space. On the screen (channel zero) it prints a cursor-right character instead, so that the text beneath is not erased; on a file a real space. $AB3F always prints the space and $AB42 the cursor-right; the entries fall into the character output at $AB47.
+pl OUTSPC: drukuje spację. Na ekranie (kanał zero) drukuje zamiast niej znak kursora w prawo, żeby nie kasować tekstu pod spodem; do pliku prawdziwą spację. $AB3F zawsze drukuje spację, a $AB42 kursor w prawo; wejścia przechodzą w wyprowadzanie znaku od $AB47.
+
+@ basic AB45-AB46 - code
+en Prints a question mark: loads A with the character $3F and falls into the character output. Used for the prompt of INPUT and for the start of an error message.
+pl Drukuje znak zapytania: ładuje A znakiem $3F i przechodzi w wyprowadzanie znaku. Używane dla zachęty INPUT i na początku komunikatu błędu.
+
+@ basic AB47-AB4C - code
+en Prints the character in A through CHOUT, which calls the KERNAL CHROUT ($FFD2) and raises a BASIC error when the device answers with an error. It returns the character with the flags set from it. The base of every character BASIC prints.
+pl Drukuje znak z A przez CHOUT, które woła CHROUT KERNAL-a ($FFD2) i zgłasza błąd BASIC-a, gdy urządzenie odpowie błędem. Zwraca znak z flagami ustawionymi według niego. Podstawa każdego znaku drukowanego przez BASIC.
+
+@ basic AB4D-AB7A DOAGIN code
+en The error exit of INPUT, GET and READ when an item cannot be used. For READ ($98) it makes the line number of the DATA statement the current line and ends in SYNTAX ERROR. For GET it makes the line the direct mode and gives SYNTAX ERROR. For INPUT from the keyboard it prints ?REDO FROM START and returns to the start of the statement, so the prompt appears again; from a file it gives FILE DATA ERROR (number 24).
+pl Wyjście błędu INPUT, GET i READ, gdy element nie nadaje się do użycia. Dla READ ($98) robi z numeru linii instrukcji DATA bieżącą linię i kończy SYNTAX ERROR. Dla GET przełącza linię na tryb bezpośredni i daje SYNTAX ERROR. Dla INPUT z klawiatury drukuje ?REDO FROM START i wraca na początek instrukcji, więc zachęta pojawia się znów; z pliku daje FILE DATA ERROR (numer 24).
+
+@ basic AB7B-ABA4 GET code
+en GET: the BASIC statement; it is illegal in direct mode (ILLEGAL DIRECT ERROR). It accepts GET# with a file number (selected with CKIN), reads one key or byte with GETIN into the buffer and assigns it to the variable with the item reader, with the INPFLG mode $40. A key that does not make a number is a SYNTAX ERROR for a numeric variable. The standard input is restored afterwards.
+pl GET: instrukcja BASIC-a; w trybie bezpośrednim jest niedozwolona (ILLEGAL DIRECT ERROR). Przyjmuje GET# z numerem pliku (wybieranym przez CKIN), czyta jeden klawisz lub bajt przez GETIN do bufora i przypisuje go zmiennej czytnikiem elementów w trybie INPFLG $40. Klawisz, który nie tworzy liczby, to dla zmiennej liczbowej SYNTAX ERROR. Potem standardowe wejście jest przywracane.
+
+@ basic ABA5-ABB4 INPUTN code
+en INPUT#: the BASIC statement. It reads the file number with GETBYT, requires a comma, stores the number in CHANNL, selects the file for input with CKIN, reads the values with the INPUT code at $ABCE and ends through $ABB5, which restores the keyboard as the input.
+pl INPUT#: instrukcja BASIC-a. Czyta numer pliku przez GETBYT, wymaga przecinka, zapisuje numer w CHANNL, wybiera plik jako wejście przez CKIN, czyta wartości kodem INPUT od $ABCE i kończy przez $ABB5, który przywraca klawiaturę jako wejście.
+
+@ basic ABB5-ABBE - code
+en Restores the standard input and output: calls CLRCHN and sets the channel number CHANNL to zero. The common end of INPUT#, PRINT# and GET#.
+pl Przywraca standardowe wejście i wyjście: woła CLRCHN i zeruje numer kanału CHANNL. Wspólne zakończenie INPUT#, PRINT# i GET#.
+
+@ basic ABBF-ABCD INPUT code
+en INPUT: the BASIC statement. If a quoted prompt follows, it is made into a string (STRLIT at $AEBD), a semicolon is required after it and it is printed. It then falls into the common input code at $ABCE.
+pl INPUT: instrukcja BASIC-a. Jeśli następuje zachęta w cudzysłowie, jest zamieniana na napis (STRLIT w $AEBD), po niej wymagany jest średnik i zachęta jest drukowana. Potem przechodzi we wspólny kod wejścia od $ABCE.
+
+@ basic ABCE-ABE9 - code
+en The common code of INPUT and INPUT#: it refuses direct mode (ILLEGAL DIRECT ERROR), puts a comma in front of the buffer so that the first item looks like a later one, reads a line with QINLIN (a prompt on the keyboard, the next line of a file), and for a file checks the status for an end of file or error, in which case it restores the channel and skips the statement. It then goes on at $ABEA.
+pl Wspólny kod INPUT i INPUT#: odmawia w trybie bezpośrednim (ILLEGAL DIRECT ERROR), wstawia przecinek przed bufor, żeby pierwszy element wyglądał jak kolejny, czyta linię przez QINLIN (zachęta na klawiaturze, następna linia pliku) i dla pliku sprawdza status pod kątem końca pliku lub błędu, wtedy przywraca kanał i pomija instrukcję. Potem idzie dalej od $ABEA.
+
+@ basic ABEA-ABF8 BUFFUL code
+en After a line has been read for INPUT: a line with text starts the reading of the values from the buffer. An empty line from a file goes back to read the next line; an empty line from the keyboard ends the statement without changing the variables (the end of the statement is found with DATAN).
+pl Po wczytaniu linii dla INPUT: linia z tekstem rozpoczyna czytanie wartości z bufora. Pusta linia z pliku wraca po następną linię; pusta linia z klawiatury kończy instrukcję bez zmiany zmiennych (koniec instrukcji znajdowany jest przez DATAN).
+
+@ basic ABF9-AC05 QINLIN code
+en QINLIN: reads an input line. On the keyboard it first prints the prompt, a question mark and a space; then it calls INLIN to read the line (from the file when a channel is selected).
+pl QINLIN: czyta linię wejściową. Z klawiatury najpierw drukuje zachętę, znak zapytania i spację; potem woła INLIN, by przeczytać linię (z pliku, gdy wybrany jest kanał).
+
+@ basic AC06-AC0E READ code
+en READ: the BASIC statement. It takes the source from the DATA pointer DATPTR (the mode $98 in INPFLG marks READ) and falls into the setup at $AC0F, which keeps the mode and the source pointer and goes into the item reader for each variable of the list.
+pl READ: instrukcja BASIC-a. Bierze źródło ze wskaźnika DATA DATPTR (tryb $98 w INPFLG oznacza READ) i przechodzi do przygotowania w $AC0F, które zachowuje tryb i wskaźnik źródła i wchodzi w czytnik elementów dla każdej zmiennej listy.
+
+@ basic AC0F-AC14 - code
+en Common setup of READ, INPUT and GET: stores A as the mode INPFLG ($98 READ, $40 GET, $00 INPUT) and X low / Y high as the source pointer INPPTR, and falls into the item reader.
+pl Wspólne przygotowanie READ, INPUT i GET: zapisuje A jako tryb INPFLG ($98 READ, $40 GET, $00 INPUT), a X młodszy / Y starszy jako wskaźnik źródła INPPTR, i przechodzi w czytnik elementów.
+
+@ basic AC15-AC34 - code
+en The item reader: one turn per variable of the list. It finds the variable with PTRGET (the address goes to FORPNT), keeps the position in the statement, and switches TXTPTR to the source of the data. For READ it looks for the next DATA, for GET it reads a key, for INPUT it takes the next part of the line. It evaluates a number with FIN or a string up to the delimiter (a quote, a colon or a comma), stores it in the variable, and then checks that a comma or the end follows (otherwise the DOAGIN error code). It goes on to the next variable until the list is empty.
+pl Czytnik elementów: jeden obrót na zmienną listy. Znajduje zmienną przez PTRGET (adres trafia do FORPNT), zachowuje pozycję w instrukcji i przełącza TXTPTR na źródło danych. Dla READ szuka następnego DATA, dla GET czyta klawisz, dla INPUT bierze kolejny fragment linii. Liczbę czyta przez FIN, a napis do ogranicznika (cudzysłów, dwukropek lub przecinek), zapisuje w zmiennej i sprawdza, że następuje przecinek lub koniec (w przeciwnym razie kod błędu DOAGIN). Idzie do następnej zmiennej, aż lista się skończy.
+
+@ basic AC35-ACFB RGDET code
+en The middle and the end of the item reader. The first part reads a key for GET with GETIN into the buffer. The READ part (from $ACB8) searches for the next DATA statement: it skips statements and lines with DATAN (OUT OF DATA ERROR, number 13, when the program ends) and remembers the line number of the DATA in DATLIN for error messages. The end ($ACDF) stores the DATA pointer for READ; for INPUT it prints ?EXTRA IGNORED when characters remain in a line from the keyboard.
+pl Środek i koniec czytnika elementów. Pierwsza część czyta klawisz dla GET przez GETIN do bufora. Część READ (od $ACB8) szuka następnej instrukcji DATA: pomija instrukcje i linie przez DATAN (OUT OF DATA ERROR, numer 13, gdy program się skończy) i zapamiętuje numer linii DATA w DATLIN dla komunikatów błędów. Koniec ($ACDF) zapisuje wskaźnik DATA dla READ; dla INPUT drukuje ?EXTRA IGNORED, gdy w linii z klawiatury zostały znaki.
+
+@ basic ACFC-AD1D EXINT data
+en Two texts that INPUT prints, each ended by a carriage return and a zero: ?EXTRA IGNORED at $ACFC (more values on the line than variables) and ?REDO FROM START at $AD0C (an input that could not be read).
+pl Dwa teksty drukowane przez INPUT, każdy zakończony powrotem karetki i zerem: ?EXTRA IGNORED pod $ACFC (w linii więcej wartości niż zmiennych) i ?REDO FROM START pod $AD0C (wejście, którego nie dało się przeczytać).
+
+@ basic AD1E-AD23 NEXT code
+en NEXT: the BASIC statement. With a variable name it goes on at $AD24; without one it takes the most recent FOR record (the pointer is zero, which FNDFOR reads as any variable).
+pl NEXT: instrukcja BASIC-a. Z nazwą zmiennej idzie dalej od $AD24; bez niej bierze najnowszy rekord FOR (wskaźnik zero, który FNDFOR czyta jako dowolną zmienną).
+
+@ basic AD24-AD60 - code
+en The body of NEXT. It finds the variable (PTRGET) and its FOR record on the stack with FNDFOR (NEXT WITHOUT FOR ERROR, number 10, when there is none), cuts the stack to that record, adds the step from the record to the variable and stores it, compares the new value with the limit (FCOMP) taking the sign of the step into account. If the loop goes on it restores the line number and text pointer saved in the record and returns to NEWSTT at $AD61; when the limit is passed it drops the record ($AD78) and, if a comma and another variable follow, handles that one too.
+pl Treść NEXT. Znajduje zmienną (PTRGET) i jej rekord FOR na stosie przez FNDFOR (NEXT WITHOUT FOR ERROR, numer 10, gdy go brak), obcina stos do tego rekordu, dodaje krok z rekordu do zmiennej i zapisuje ją, porównuje nową wartość z granicą (FCOMP) z uwzględnieniem znaku kroku. Jeśli pętla trwa, przywraca numer linii i wskaźnik tekstu zapisane w rekordzie i wraca do NEWSTT przez $AD61; gdy granica zostanie przekroczona, zrzuca rekord ($AD78) i, jeśli następuje przecinek i kolejna zmienna, obsługuje także ją.
+
+@ basic AD61-AD89 DONEXT code
+en The loop goes on: it loads the line number CURLIN and the text pointer TXTPTR from the FOR record (the place after the FOR statement) and returns to NEWSTT. At $AD78 the finished-loop code removes the 18-byte record and tests for a comma, which makes NEXT go on with the next variable.
+pl Pętla trwa: ładuje numer linii CURLIN i wskaźnik tekstu TXTPTR z rekordu FOR (miejsce po instrukcji FOR) i wraca do NEWSTT. W $AD78 kod zakończonej pętli usuwa 18-bajtowy rekord i sprawdza przecinek, który każe NEXT obsłużyć następną zmienną.
+
+@ basic AD8A-AD8C FRMNUM code
+en FRMNUM: evaluates an expression that must be a number: FRMEVL, then the type check. A string gives TYPE MISMATCH ERROR. The value is in FAC1. Called by FOR, SYS, the byte and address readers and many functions.
+pl FRMNUM: wylicza wyrażenie, które musi być liczbą: FRMEVL, potem sprawdzenie typu. Napis daje TYPE MISMATCH ERROR. Wartość jest w FAC1. Wołają to FOR, SYS, czytniki bajtu i adresu oraz wiele funkcji.
+
+@ basic AD8D-AD8E - code
+en Type check: expects a number. It clears the carry and falls into the test at $AD90.
+pl Sprawdzenie typu: oczekuje liczby. Zeruje przeniesienie i przechodzi w test od $AD90.
+
+@ basic AD8F - code
+en Type check: expects a string. It sets the carry and falls into the test at $AD90.
+pl Sprawdzenie typu: oczekuje napisu. Ustawia przeniesienie i przechodzi w test od $AD90.
+
+@ basic AD90-AD9D - code
+en The type test. The type of the last value (VALTYP: string or number) is compared with what the carry asks for (clear for a number, set for a string); a mismatch ends in TYPE MISMATCH ERROR (number 22). Called by LET and by the relational operators too.
+pl Test typu. Typ ostatniej wartości (VALTYP: napis lub liczba) jest porównywany z tym, czego żąda przeniesienie (wyzerowane dla liczby, ustawione dla napisu); niezgodność kończy się TYPE MISMATCH ERROR (numer 22). Woła to też LET i operatory relacji.
+
+@ basic AD9E-ADA8 FRMEVL code
+en FRMEVL: evaluates an expression from the text. It backs TXTPTR up by one so that the first character is read again and then runs the operator precedence evaluator: operands come from EVAL, operators are taken from the table OPTAB with their priorities, and the intermediate values are kept on the stack. Out: the value in FAC1 (a number) or in a string descriptor, VALTYP tells which. FORMULA TOO COMPLEX ERROR when the stack runs out.
+pl FRMEVL: wylicza wyrażenie z tekstu. Cofa TXTPTR o jeden, żeby pierwszy znak był czytany ponownie, i uruchamia ewaluator z priorytetami operatorów: operandy pochodzą z EVAL, operatory z tablicy OPTAB wraz z priorytetami, a wartości pośrednie trzymane są na stosie. Wyjście: wartość w FAC1 (liczba) albo w deskryptorze napisu, VALTYP mówi którym. FORMULA TOO COMPLEX ERROR, gdy skończy się stos.
+
+@ basic ADA9-ADB7 - code
+en One step of the expression evaluator: it saves the pending operator and its priority, checks the stack (GETSTK), fetches the next operand with EVAL and clears the relational mask OPMASK. Then it scans for an operator at $ADB8.
+pl Jeden krok ewaluatora wyrażeń: zachowuje oczekujący operator i jego priorytet, sprawdza stos (GETSTK), pobiera następny operand przez EVAL i zeruje maskę relacji OPMASK. Potem szuka operatora od $ADB8.
+
+@ basic ADB8-ADF9 - code
+en The operator scan of the evaluator. The relational tokens (greater, equal, less: $B1 to $B3) are collected into one mask in OPMASK, so that <= or <> is one operator. Other tokens are looked up in OPTAB by the operator number; the priority is compared with the one waiting on the stack and the earlier operation is done first when its priority is at least as high ($AE20 evaluates the right operand, $ADFA applies the operator). A string on the left of a plus goes to the concatenation routine CAT.
+pl Skan operatorów w ewaluatorze. Tokeny relacji (większe, równe, mniejsze: $B1 do $B3) są zbierane w jedną maskę w OPMASK, więc <= albo <> to jeden operator. Inne tokeny są szukane w OPTAB po numerze operatora; priorytet jest porównywany z oczekującym na stosie i wcześniejsze działanie wykonuje się pierwsze, gdy jego priorytet jest co najmniej tak wysoki ($AE20 wylicza prawy operand, $ADFA stosuje operator). Napis po lewej stronie plusa idzie do procedury konkatenacji CAT.
+
+@ basic ADFA-AE1F - code
+en Applies a pending operator: it evaluates what follows ($AE20), takes the saved priority back from the stack and, according to the priorities, either applies the operator (the routine address is on the stack, entered by RTS) or goes on to read more of the expression. Unary operators and the relational mask are handled here ($AE07).
+pl Stosuje oczekujący operator: wylicza to, co następuje ($AE20), zdejmuje zachowany priorytet ze stosu i, zależnie od priorytetów, albo stosuje operator (adres procedury leży na stosie, wejście przez RTS), albo czyta dalej wyrażenie. Operatory jednoargumentowe i maska relacji są obsługiwane tu ($AE07).
+
+@ basic AE20-AE32 - code
+en Pushes the routine of the operator: the address minus one is read from OPTAB for the operator in Y and put on the stack, then FAC1 (the left operand) is saved with $AE33, and the evaluator goes on to the next operand at $ADA9. An unknown operator is a SYNTAX ERROR.
+pl Odkłada procedurę operatora: adres minus jeden jest czytany z OPTAB dla operatora w Y i kładziony na stos, potem FAC1 (lewy operand) jest zachowywane przez $AE33, a ewaluator idzie do następnego operandu w $ADA9. Nieznany operator to SYNTAX ERROR.
+
+@ basic AE33-AE42 - code
+en Saves the left operand on the stack: it keeps the return address in INDEX, pushes the result sign byte and then the packed FAC1 through $AE43, and jumps back through INDEX.
+pl Zachowuje lewy operand na stosie: trzyma adres powrotu w INDEX, odkłada bajt znaku wyniku, potem spakowane FAC1 przez $AE43 i skacze z powrotem przez INDEX.
+
+@ basic AE43-AE82 - code
+en Pushes FAC1 on the stack as five bytes (rounded first) and then jumps through INDEX to continue. FOR uses it to save the limit of the loop in its record.
+pl Odkłada FAC1 na stosie jako pięć bajtów (najpierw zaokrąglone) i skacze przez INDEX, by kontynuować. FOR używa tego do zachowania granicy pętli w swoim rekordzie.
+
+@ basic AE83-AE85 EVAL code
+en EVAL: evaluates one operand of an expression (a number, string, variable, function or bracket). It jumps through the vector IEVAL ($030A), default $AE86, which a program can hook to add its own kinds of operands.
+pl EVAL: wylicza jeden operand wyrażenia (liczbę, napis, zmienną, funkcję lub nawias). Skacze przez wektor IEVAL ($030A), domyślnie $AE86, który program może przejąć, by dodać własne rodzaje operandów.
+
+@ basic AE86-AEA7 - code
+en The default of the vector IEVAL. It sets the type to number and fetches a character. A digit starts a number (FIN); a letter a variable (ISVAR); the pi character $FF loads the constant at $AEA8; a decimal point is a number; the minus token goes to the unary minus; plus is skipped; a quote starts a string literal; NOT, FN and the function tokens have their own code ($AED4, FNDOER, ISFUN); a bracket opens a sub-expression (OARCHK).
+pl Domyślna wartość wektora IEVAL. Ustawia typ na liczbę i pobiera znak. Cyfra zaczyna liczbę (FIN); litera zmienną (ISVAR); znak pi $FF ładuje stałą z $AEA8; kropka dziesiętna to liczba; token minus idzie do minusa jednoargumentowego; plus jest pomijany; cudzysłów zaczyna literał napisowy; NOT, FN i tokeny funkcji mają własny kod ($AED4, FNDOER, ISFUN); nawias otwiera podwyrażenie (OARCHK).
+
+@ basic AEA8-AEAC PIVAL data
+en The constant pi (3.14159265) as a five-byte packed number, loaded when the character pi ($FF) appears in an expression.
+pl Stała pi (3,14159265) jako pięciobajtowa liczba spakowana, ładowana, gdy w wyrażeniu pojawi się znak pi ($FF).
+
+@ basic AEAD-AEBC QDOT code
+en Continues the dispatch of EVAL: a point makes a number (FIN), the minus token the unary minus (DOMIN), the plus token is skipped, a quote begins a string literal; other characters go on to $AECC.
+pl Ciąg dalszy rozsyłania EVAL: kropka tworzy liczbę (FIN), token minus to minus jednoargumentowy (DOMIN), token plus jest pomijany, cudzysłów zaczyna literał napisowy; inne znaki idą dalej do $AECC.
+
+@ basic AEBD-AED3 - code
+en A string literal: TXTPTR plus one is the start of the text, STRLIT builds a descriptor of the text up to the closing quote, and the pointer is moved behind it ($B7E2). The same code also carries on the dispatch: the token NOT gets its priority ($18) there.
+pl Literał napisowy: TXTPTR plus jeden to początek tekstu, STRLIT buduje deskryptor tekstu do zamykającego cudzysłowu, a wskaźnik jest przesuwany za niego ($B7E2). Ten sam kod prowadzi też rozsyłanie: token NOT dostaje tam swój priorytet ($18).
+
+@ basic AED4-AEF0 - code
+en The NOT operator, and the end of the operand dispatch. NOT converts FAC1 to a 16-bit integer (AYINT), inverts all its bits and converts it back (GIVAYF), so NOT x is -x-1. Following it: the token FN goes to FNDOER, a function token ($B4 or more) to ISFUN, anything else to the bracket code OARCHK.
+pl Operator NOT i koniec rozsyłania operandów. NOT zamienia FAC1 na liczbę 16-bitową (AYINT), odwraca wszystkie jej bity i zamienia z powrotem (GIVAYF), więc NOT x to -x-1. Dalej: token FN idzie do FNDOER, token funkcji ($B4 lub więcej) do ISFUN, wszystko inne do kodu nawiasu OARCHK.
+
+@ basic AEF1-AEF6 OARCHK code
+en OARCHK: evaluates an expression in brackets. It requires the opening bracket (CHKOPEN), evaluates the expression with FRMEVL and falls into the check of the closing one. Also used by functions with a single numeric argument.
+pl OARCHK: wylicza wyrażenie w nawiasach. Wymaga nawiasu otwierającego (CHKOPEN), wylicza wyrażenie przez FRMEVL i przechodzi w sprawdzenie zamykającego. Używane też przez funkcje z jednym argumentem liczbowym.
+
+@ basic AEF7-AEF9 CHKCLOSE code
+en CHKCLOSE: requires a closing bracket: A is loaded with ) and the code goes to the common character check. Any other character is a SYNTAX ERROR. The next byte hides inside a BIT, which makes the three entries share the check.
+pl CHKCLOSE: wymaga nawiasu zamykającego: A dostaje ) i kod idzie do wspólnego sprawdzenia znaku. Każdy inny znak to SYNTAX ERROR. Następny bajt ukrywa się w BIT, dzięki czemu trzy wejścia dzielą sprawdzenie.
+
+@ basic AEFA-AEFC CHKOPEN code
+en CHKOPEN: requires an opening bracket: A is loaded with ( and the code goes to the common character check. SYNTAX ERROR otherwise.
+pl CHKOPEN: wymaga nawiasu otwierającego: A dostaje ( i kod idzie do wspólnego sprawdzenia znaku. W przeciwnym razie SYNTAX ERROR.
+
+@ basic AEFD-AEFE CHKCOM code
+en CHKCOM: requires a comma: A is loaded with the comma and the code falls into the common check. SYNTAX ERROR otherwise. Used by every statement and function with several parameters.
+pl CHKCOM: wymaga przecinka: A dostaje przecinek i kod przechodzi we wspólne sprawdzenie. W przeciwnym razie SYNTAX ERROR. Używane przez każdą instrukcję i funkcję z kilkoma parametrami.
+
+@ basic AEFF-AF07 - code
+en The character check: compares A with the character at TXTPTR; when they are equal it fetches the next character with CHRGET, otherwise it falls into SYNTAX ERROR. A = the required character.
+pl Sprawdzenie znaku: porównuje A ze znakiem pod TXTPTR; gdy są równe, pobiera następny znak przez CHRGET, w przeciwnym razie przechodzi w SYNTAX ERROR. A = wymagany znak.
+
+@ basic AF08-AF0C SYNERR code
+en Raises SYNTAX ERROR (error number 11). The most common error exit of BASIC.
+pl Zgłasza SYNTAX ERROR (błąd numer 11). Najczęstsze wyjście błędu BASIC-a.
+
+@ basic AF0D-AF13 DOMIN code
+en The unary minus in an expression: it loads the priority $15 of the negation, drops the return address and goes to the operator code at $ADFA.
+pl Minus jednoargumentowy w wyrażeniu: ładuje priorytet $15 negacji, zrzuca adres powrotu i idzie do kodu operatora w $ADFA.
+
+@ basic AF14-AF27 RSVVAR code
+en Tells whether a variable lies in ROM: it compares the address in FACHO+2/+3 with the range $A000 to $E3A1 and returns the carry set inside it. The reserved variables ST, TI and TI$ are not stored in RAM, they point into ROM at the zero constant, so this is how they are recognised.
+pl Sprawdza, czy zmienna leży w ROM: porównuje adres w FACHO+2/+3 z zakresem od $A000 do $E3A1 i zwraca przeniesienie ustawione wewnątrz. Zmienne zarezerwowane ST, TI i TI$ nie leżą w RAM, wskazują na ROM na stałą zero, więc tak je się rozpoznaje.
+
+@ basic AF28-AF47 ISVAR code
+en ISVAR: fetches the value of a variable into FAC1. It finds the variable with PTRGET and keeps its address. A string variable returns its descriptor (and TI$ makes a time string). A numeric one loads two bytes as an integer (GIVAYF) or five as a float (MOVFM); the names TI and ST give the clock in jiffies and the I/O status (READST).
+pl ISVAR: pobiera wartość zmiennej do FAC1. Znajduje zmienną przez PTRGET i zachowuje jej adres. Zmienna napisowa zwraca swój deskryptor (a TI$ buduje napis z czasem). Liczbowa ładuje dwa bajty jako liczbę całkowitą (GIVAYF) albo pięć jako zmiennoprzecinkową (MOVFM); nazwy TI i ST dają zegar w jiffach i status wejścia-wyjścia (READST).
+
+@ basic AF48-AF83 TISASC code
+en The value of TI$: the clock is read (AF84), and the digits HHMMSS are made with the digit loop of FOUT and the time table (offset $24), then a string is made from the buffer ($B46F). The code after it holds the numeric cases of ISVAR: an integer variable (GIVAYF), the clock TI (jiffies as a number) and the status ST.
+pl Wartość TI$: zegar jest czytany (AF84), cyfry GGMMSS powstają pętlą cyfr FOUT i tablicą czasu (przesunięcie $24), po czym z bufora robiony jest napis ($B46F). Kod po tym zawiera przypadki liczbowe ISVAR: zmienna całkowita (GIVAYF), zegar TI (jiffy jako liczba) i status ST.
+
+@ basic AF84-AFA6 - code
+en Reads the jiffy clock with RDTIM ($FFDE) into the mantissa of FAC1 (three bytes, the top byte zero) and returns Y = 0. Used for TI and TI$; the status ST is read at $AF92 with READST.
+pl Czyta zegar jiffy przez RDTIM ($FFDE) do mantysy FAC1 (trzy bajty, najwyższy zero) i zwraca Y = 0. Używane dla TI i TI$; status ST jest czytany w $AF92 przez READST.
+
+@ basic AFA7-AFB0 ISFUN code
+en ISFUN: evaluates a function call. The token is doubled to an index into the function table, the next character is fetched, and the function tokens that need a string argument (LEFT$, RIGHT$, MID$) go to STRFUN while the others take a numeric argument in brackets (NUMFUN).
+pl ISFUN: wylicza wywołanie funkcji. Token jest podwajany na indeks w tablicy funkcji, pobierany jest następny znak, a tokeny funkcji wymagające argumentu napisowego (LEFT$, RIGHT$, MID$) idą do STRFUN, podczas gdy pozostałe biorą argument liczbowy w nawiasie (NUMFUN).
+
+@ basic AFB1-AFD0 STRFUN code
+en STRFUN: a function whose first argument is a string (LEFT$, RIGHT$, MID$). It requires the opening bracket, evaluates the string, requires a comma and checks the type, keeps the string descriptor on the stack, reads the numeric argument as a byte (GETBYT) and goes on at $AFD6 to call the function.
+pl STRFUN: funkcja, której pierwszym argumentem jest napis (LEFT$, RIGHT$, MID$). Wymaga nawiasu otwierającego, wylicza napis, wymaga przecinka i sprawdza typ, trzyma deskryptor napisu na stosie, czyta argument liczbowy jako bajt (GETBYT) i idzie do $AFD6, by wywołać funkcję.
+
+@ basic AFD1-AFD5 NUMFUN code
+en NUMFUN: a function with a single numeric argument in brackets (SGN, INT, ABS, SIN and so on): the argument is evaluated by OARCHK and the code goes on at $AFD6.
+pl NUMFUN: funkcja z jednym argumentem liczbowym w nawiasie (SGN, INT, ABS, SIN i inne): argument jest wyliczany przez OARCHK, a kod idzie do $AFD6.
+
+@ basic AFD6-AFE5 - code
+en Calls a function: the address of its routine is taken from the function table FUNDSP (index in Y) into the jump cell at $0055/$0056, the routine is called with JSR $0054, and the type of the result is checked at the end.
+pl Wywołuje funkcję: adres jej procedury jest brany z tablicy funkcji FUNDSP (indeks w Y) do komórki skoku $0055/$0056, procedura jest wołana przez JSR $0054, a na końcu sprawdzany jest typ wyniku.
+
+@ basic AFE6-AFE8 OROP code
+en The OR operator and the entry of AND at $AFE9: the common code does the logical operation on 16-bit integers. OR loads a mask of $FF into COUNT, AND a mask of zero. Both operands are converted with AYINT (ILLEGAL QUANTITY ERROR outside -32768 to 32767); the bitwise combination is computed with De Morgan's rule through EOR with the mask, and the result is converted back with GIVAYF.
+pl Operator OR i wejście AND w $AFE9: wspólny kod wykonuje działanie logiczne na liczbach 16-bitowych. OR ładuje do COUNT maskę $FF, AND maskę zero. Oba operandy są zamieniane przez AYINT (ILLEGAL QUANTITY ERROR poza zakresem od -32768 do 32767); kombinacja bitowa jest liczona prawem de Morgana przez EOR z maską, a wynik zamieniany z powrotem przez GIVAYF.
+
+@ basic AFE9-B015 - code
+en The AND operator: the same code as OR with the mask zero, so that AND and OR are done by one routine. See the entry at $AFE6.
+pl Operator AND: ten sam kod co OR z maską zero, więc AND i OR wykonuje jedna procedura. Zobacz wejście w $AFE6.
+
+@ basic B016-B01A DOREL code
+en The relational operators (<, =, >, <=, >=, <>). It checks that both operands have the same type (strings go to $B02E) and falls into the comparison of numbers.
+pl Operatory relacji (<, =, >, <=, >=, <>). Sprawdza, że oba operandy mają ten sam typ (napisy idą do $B02E) i przechodzi w porównanie liczb.
+
+@ basic B01B-B02D NUMREL code
+en Comparison of two numbers for a relational operator: the sign bit is merged into the mantissa of FAC2, FCOMP compares it with FAC1 and the result (-1, 0 or 1) goes to the common end at $B061.
+pl Porównanie dwóch liczb dla operatora relacji: bit znaku jest wtapiany w mantysę FAC2, FCOMP porównuje ją z FAC1, a wynik (-1, 0 lub 1) idzie do wspólnego zakończenia w $B061.
+
+@ basic B02E-B060 STRREL code
+en Comparison of two strings for a relational operator: the type is set to number, the lengths are fetched ($B6A6, $B6AA), the strings are compared byte by byte up to the shorter length and, when they are equal, the lengths decide; the result goes on to $B061. Strings compare by character code.
+pl Porównanie dwóch napisów dla operatora relacji: typ ustawiany jest na liczbę, pobierane są długości ($B6A6, $B6AA), napisy są porównywane bajt po bajcie do krótszej długości, a gdy są równe, decyduje długość; wynik idzie do $B061. Napisy porównuje się według kodów znaków.
+
+@ basic B061-B07D - code
+en The end of a comparison: the result in X (-1, 0, 1) is turned into the answer of the operator by checking it against the bit mask of the operator that OPMASK built (less, equal, greater). The result is -1 (true) or 0 (false) in FAC1 through the byte routine at $BC3C.
+pl Koniec porównania: wynik w X (-1, 0, 1) jest zamieniany na odpowiedź operatora przez sprawdzenie z maską bitów operatora zbudowaną w OPMASK (mniejsze, równe, większe). Wynikiem jest -1 (prawda) lub 0 (fałsz) w FAC1 przez procedurę bajtu w $BC3C.
+
+@ basic B07E-B080 DIM code
+en DIM: the BASIC statement. For each name in the list it requires a comma between names and calls the variable finder with the flag DIMFLG set, which creates the array. The loop is in the routine at $B081.
+pl DIM: instrukcja BASIC-a. Dla każdej nazwy z listy wymaga przecinka między nazwami i woła wyszukiwanie zmiennych z ustawioną flagą DIMFLG, które tworzy tablicę. Pętla jest w procedurze od $B081.
+
+@ basic B081-B08A - code
+en The loop of DIM: the variable finder is called with X = 1 (create) through $B090 for every name, then CHRGOT checks for another one after the comma.
+pl Pętla DIM: wyszukiwanie zmiennych jest wołane z X = 1 (utwórz) przez $B090 dla każdej nazwy, potem CHRGOT sprawdza, czy po przecinku jest następna.
+
+@ basic B08B-B08F PTRGET code
+en PTRGET: finds a variable, creating it if it does not exist. In: the first character of the name in A (or at TXTPTR). Out: A low / Y high = the address of its value, also in VARPNT, and VALTYP and INTFLG tell the type. It reads the name (two significant characters and the type suffix $ or %), looks it up and, when there is a bracket, goes to the array code. Called by LET, READ, INPUT, NEXT and the expression evaluator.
+pl PTRGET: znajduje zmienną, tworząc ją, jeśli nie istnieje. Wejście: pierwszy znak nazwy w A (albo pod TXTPTR). Wyjście: A młodszy / Y starszy = adres jej wartości, także w VARPNT, a VALTYP i INTFLG mówią o typie. Czyta nazwę (dwa znaczące znaki i przyrostek typu $ lub %), szuka jej i, gdy jest nawias, idzie do kodu tablic. Wołają to LET, READ, INPUT, NEXT i ewaluator wyrażeń.
+
+@ basic B090-B091 - code
+en Stores X as the array-creation flag DIMFLG and continues into the name reader of PTRGET ($B092).
+pl Zapisuje X jako flagę tworzenia tablicy DIMFLG i przechodzi w czytnik nazwy PTRGET ($B092).
+
+@ basic B092-B0E6 - code
+en The name reader and the lookup of PTRGET. The first character must be a letter (SYNTAX ERROR otherwise); the second may be a letter or digit; further letters and digits are skipped. A dollar sign makes a string variable, a percent sign an integer one (not allowed in a FOR variable). The two characters with the type bits are the name VARNAM. A bracket after the name means an array ($B1D1); otherwise the table of simple variables is searched, seven bytes per variable ($B0E7).
+pl Czytnik nazwy i wyszukiwanie w PTRGET. Pierwszy znak musi być literą (w przeciwnym razie SYNTAX ERROR); drugi może być literą lub cyfrą; dalsze litery i cyfry są pomijane. Znak dolara tworzy zmienną napisową, procent całkowitą (niedozwoloną jako zmienna FOR). Dwa znaki z bitami typu tworzą nazwę VARNAM. Nawias po nazwie oznacza tablicę ($B1D1); w przeciwnym razie przeszukiwana jest tablica zmiennych prostych, siedem bajtów na zmienną ($B0E7).
+
+@ basic B0E7-B112 ORDVAR code
+en Looks up a simple variable by its name VARNAM in the table of variables (seven bytes each: two name bytes and five value bytes), from the start VARTAB to the start of the arrays ARYTAB. When found, it goes on to $B185 with the address of the value; when not found it goes on to the creation code at $B11D.
+pl Szuka zmiennej prostej po jej nazwie VARNAM w tablicy zmiennych (po siedem bajtów: dwa bajty nazwy i pięć bajtów wartości), od początku VARTAB do początku tablic ARYTAB. Gdy znajdzie, idzie do $B185 z adresem wartości; gdy nie znajdzie, idzie do kodu tworzenia od $B11D.
+
+@ basic B113-B11C ISLETC code
+en Tests whether A is a letter of the alphabet: carry set for a letter A to Z, clear otherwise. Used when names are read.
+pl Sprawdza, czy A jest literą alfabetu: przeniesienie ustawione dla litery od A do Z, wyzerowane w przeciwnym razie. Używane przy czytaniu nazw.
+
+@ basic B11D-B127 NOTFNS code
+en Handles a variable that was not found. When the lookup was made for the value of an expression (the caller is the variable fetch ISVAR) nothing is created: the address of a constant zero in ROM ($BF13) is returned, so an unused variable reads as zero or as an empty string. Otherwise the code goes on to $B128 to create the variable.
+pl Obsługuje zmienną, której nie znaleziono. Gdy wyszukiwanie dotyczyło wartości wyrażenia (wołającym jest pobieranie zmiennej ISVAR), nic nie jest tworzone: zwracany jest adres stałej zero w ROM ($BF13), więc nieużywana zmienna czyta się jako zero lub pusty napis. W przeciwnym razie kod idzie do $B128, by utworzyć zmienną.
+
+@ basic B128-B193 NOTEVL code
+en Creates a new simple variable. First the reserved names are dealt with: TI$ yields the zero constant (its value is made when it is read), while an assignment to TI or ST gives SYNTAX ERROR. For any other name the arrays and the end of memory in use are moved up by seven bytes (BLTU), the name and five zero bytes are written at the place and VARPNT is set to the new value.
+pl Tworzy nową zmienną prostą. Najpierw obsługiwane są nazwy zarezerwowane: TI$ daje stałą zero (jego wartość powstaje przy odczycie), a przypisanie do TI lub ST daje SYNTAX ERROR. Dla każdej innej nazwy tablice i koniec używanej pamięci są przesuwane w górę o siedem bajtów (BLTU), w to miejsce trafiają nazwa i pięć bajtów zer, a VARPNT wskazuje nową wartość.
+
+@ basic B194-B1A4 ARYGET code
+en Works out where the array data starts: from the number of subscripts in COUNT it adds five plus two bytes for each dimension to the array address in $005F/$0060 and stores the sum at $0058/$0059.
+pl Wylicza, gdzie zaczynają się dane tablicy: z liczby indeksów w COUNT dodaje pięć plus po dwa bajty na każdy wymiar do adresu tablicy z $005F/$0060 i zapisuje sumę w $0058/$0059.
+
+@ basic B1A5-B1A9 N32768 data
+en The constant -32768 as a packed number. AYINT compares a number with it to accept exactly this value.
+pl Stała -32768 jako liczba spakowana. AYINT porównuje z nią liczbę, żeby przyjąć dokładnie tę wartość.
+
+@ basic B1AA-B1B1 FACINX code
+en Converts FAC1 to a signed 16-bit integer and returns it: A = the high byte, Y = the low byte (through AYINT).
+pl Zamienia FAC1 na 16-bitową liczbę całkowitą ze znakiem i zwraca ją: A = starszy bajt, Y = młodszy bajt (przez AYINT).
+
+@ basic B1B2-B1B7 INTIDX code
+en Reads one subscript: it fetches the next character, evaluates a numeric expression and falls into the check that the value is not negative.
+pl Czyta jeden indeks: pobiera następny znak, wylicza wyrażenie liczbowe i przechodzi w sprawdzenie, że wartość nie jest ujemna.
+
+@ basic B1B8-B1BE - code
+en Checks that the value is numeric and not negative (a negative value is ILLEGAL QUANTITY ERROR) and goes on into AYINT. Used for subscripts and for the arguments of statements such as POKE.
+pl Sprawdza, że wartość jest liczbowa i nieujemna (wartość ujemna to ILLEGAL QUANTITY ERROR) i przechodzi w AYINT. Używane dla indeksów i dla argumentów instrukcji takich jak POKE.
+
+@ basic B1BF-B1D0 AYINT code
+en AYINT: converts FAC1 to a signed 16-bit integer in $0064 (high) and $0065 (low) with QINT. A value of 32768 or more in size (except exactly -32768) is ILLEGAL QUANTITY ERROR (number 14). Called by integer stores, AND, OR, NOT, PEEK-like address reading and array subscripts.
+pl AYINT: zamienia FAC1 na 16-bitową liczbę ze znakiem w $0064 (starszy) i $0065 (młodszy) przez QINT. Wartość o module 32768 lub większym (z wyjątkiem dokładnie -32768) to ILLEGAL QUANTITY ERROR (numer 14). Wołają to zapisy zmiennych całkowitych, AND, OR, NOT, odczyty adresów i indeksy tablic.
+
+@ basic B1D1-B217 ISARY code
+en Reads the subscripts of an array name and finds the array element. Each subscript is evaluated with $B1B2 and kept on the stack until the closing bracket; the dimension count is left in COUNT, and the type and DIM flags are restored. The code goes on to the array search.
+pl Czyta indeksy nazwy tablicy i znajduje element tablicy. Każdy indeks jest wyliczany przez $B1B2 i trzymany na stosie do nawiasu zamykającego; liczba wymiarów zostaje w COUNT, a typ i flagi DIM są przywracane. Kod idzie do wyszukiwania tablicy.
+
+@ basic B218-B244 FNDARY code
+en Searches the array area for the array of the given name: it walks the arrays from ARYTAB up to STREND, comparing the two name bytes and skipping by the length stored in each array. When the array is found it goes to the checks of $B24D; when the end is reached it creates the array at $B261.
+pl Przeszukuje obszar tablic w poszukiwaniu tablicy o podanej nazwie: idzie po tablicach od ARYTAB do STREND, porównując dwa bajty nazwy i przeskakując o długość zapisaną w każdej tablicy. Gdy tablica jest znaleziona, idzie do sprawdzeń od $B24D; po dojściu do końca tworzy tablicę w $B261.
+
+@ basic B245-B247 BSERR code
+en Raises BAD SUBSCRIPT ERROR (error number 18) for a subscript outside the dimensions, or the wrong number of subscripts. The next byte hides inside a BIT so that $B248 is a separate entry.
+pl Zgłasza BAD SUBSCRIPT ERROR (błąd numer 18) dla indeksu poza wymiarami lub złej liczby indeksów. Następny bajt ukrywa się w BIT, więc $B248 jest osobnym wejściem.
+
+@ basic B248-B24C IQERR code
+en Raises ILLEGAL QUANTITY ERROR (error number 14). Used by AYINT, LOG, ASC and many other routines for a number that is out of range.
+pl Zgłasza ILLEGAL QUANTITY ERROR (błąd numer 14). Używane przez AYINT, LOG, ASC i wiele innych procedur dla liczby spoza zakresu.
+
+@ basic B24D-B260 RAERR code
+en Array found. If DIM was meant (DIMFLG set) it raises REDIM'D ARRAY ERROR (number 19). Otherwise it checks that the number of subscripts equals the number of dimensions of the array (BAD SUBSCRIPT ERROR if not) and goes on to the element address code at $B2EA.
+pl Tablica znaleziona. Jeśli chodziło o DIM (ustawione DIMFLG), zgłasza REDIM'D ARRAY ERROR (numer 19). W przeciwnym razie sprawdza, że liczba indeksów jest równa liczbie wymiarów tablicy (inaczej BAD SUBSCRIPT ERROR) i idzie do kodu adresu elementu od $B2EA.
+
+@ basic B261-B2E9 NOTFDD code
+en Creates a new array (DIM, or the first use of an element with the default dimension of 10). It computes the header size, checks the memory with REASON, writes the name, the element size (two, three or five bytes by type) and the count of dimensions, then reads each dimension from the stack (the default is 11 elements), multiplies the sizes with UMULT (OUT OF MEMORY ERROR on overflow), clears the whole data area to zero and stores the length of the array in its header. With DIM it ends there; otherwise it goes on to find the element.
+pl Tworzy nową tablicę (DIM albo pierwsze użycie elementu z domyślnym wymiarem 10). Liczy rozmiar nagłówka, sprawdza pamięć przez REASON, zapisuje nazwę, rozmiar elementu (dwa, trzy lub pięć bajtów zależnie od typu) i liczbę wymiarów, potem czyta każdy wymiar ze stosu (domyślnie 11 elementów), mnoży rozmiary przez UMULT (OUT OF MEMORY ERROR przy przepełnieniu), zeruje cały obszar danych i zapisuje długość tablicy w nagłówku. Przy DIM kończy tu; w przeciwnym razie idzie szukać elementu.
+
+@ basic B2EA-B30D - code
+en Computes the address of an element from its subscripts, which are on the stack: for each dimension it checks the subscript against the size stored in the header (BAD SUBSCRIPT ERROR if it is too big) and accumulates the position with $B30E. OUT OF MEMORY ERROR when the position overflows.
+pl Wylicza adres elementu z jego indeksów, które są na stosie: dla każdego wymiaru sprawdza indeks z rozmiarem zapisanym w nagłówku (BAD SUBSCRIPT ERROR, gdy jest za duży) i kumuluje pozycję przez $B30E. OUT OF MEMORY ERROR, gdy pozycja się przepełni.
+
+@ basic B30E-B34B INLPN2 code
+en The accumulation of the element position: it multiplies the position so far by the size of the next dimension (UMULT) and adds the subscript, for every dimension. At the end it multiplies by the element size and adds the address of the first element: VARPNT, A and Y = the address of the element.
+pl Kumulacja pozycji elementu: mnoży dotychczasową pozycję przez rozmiar następnego wymiaru (UMULT) i dodaje indeks, dla każdego wymiaru. Na końcu mnoży przez rozmiar elementu i dodaje adres pierwszego elementu: VARPNT, A i Y = adres elementu.
+
+@ basic B34C-B354 UMULT code
+en UMULT: multiplies two unsigned 16-bit integers: one is the position in $0071/$0072, the other the dimension size read from the array header at (TEMPF2+3),Y. It falls into the multiplication loop at $B355. Out: the product in X (low) and A (high) (and $0071); OUT OF MEMORY ERROR on overflow.
+pl UMULT: mnoży dwie 16-bitowe liczby bez znaku: jedna to pozycja w $0071/$0072, druga to rozmiar wymiaru czytany z nagłówka tablicy spod (TEMPF2+3),Y. Przechodzi w pętlę mnożenia od $B355. Wyjście: iloczyn w X (młodszy) i A (starszy) (oraz w $0071); OUT OF MEMORY ERROR przy przepełnieniu.
+
+@ basic B355-B37C - code
+en The shift-and-add loop of the 16-bit multiplication: 16 steps, adding the multiplicand to the result for each set bit of the other number and shifting. A carry out of 16 bits ends in OUT OF MEMORY ERROR.
+pl Pętla przesuń-i-dodaj mnożenia 16-bitowego: 16 kroków, dodających mnożną do wyniku dla każdego ustawionego bitu drugiej liczby i przesuwających. Przeniesienie poza 16 bitów kończy się OUT OF MEMORY ERROR.
+
+@ basic B37D-B390 FRE code
+en FRE: the number of free bytes. A string argument is released first. The garbage collector runs (GARBAG) so that the free area is as large as it can be, and the result is the distance between the bottom of the strings FRETOP and the end of the arrays STREND. It is returned as a signed 16-bit integer through GIVAYF, so a value above 32767 shows as negative (add 65536).
+pl FRE: liczba wolnych bajtów. Argument napisowy jest najpierw zwalniany. Uruchamia się odśmiecacz (GARBAG), żeby wolny obszar był jak największy, a wynikiem jest odległość między dnem napisów FRETOP a końcem tablic STREND. Wynik wraca jako 16-bitowa liczba ze znakiem przez GIVAYF, więc wartość powyżej 32767 wygląda jak ujemna (dodaj 65536).
+
+@ basic B391-B39D GIVAYF code
+en GIVAYF: converts the signed 16-bit integer in A (high) and Y (low) to floating point in FAC1. It sets the type to number, puts the integer into the top mantissa bytes, loads the exponent $90 and goes on to the sign handling at $BC44. Used by integer variables, AND, OR, NOT, FRE, POS and the byte functions.
+pl GIVAYF: zamienia 16-bitową liczbę całkowitą ze znakiem w A (starszy) i Y (młodszy) na zmiennoprzecinkową w FAC1. Ustawia typ na liczbę, wkłada liczbę w najwyższe bajty mantysy, ładuje wykładnik $90 i idzie do obsługi znaku w $BC44. Używane przez zmienne całkowite, AND, OR, NOT, FRE, POS i funkcje bajtowe.
+
+@ basic B39E-B3A1 POS code
+en POS: the column of the cursor. It asks the KERNAL for the cursor position with PLOT (carry set means read) and returns the column in FAC1 through the byte-to-float routine at $B3A2. The argument of POS is not used.
+pl POS: kolumna kursora. Pyta KERNAL o pozycję kursora przez PLOT (przeniesienie ustawione oznacza odczyt) i zwraca kolumnę w FAC1 przez procedurę bajt-na-liczbę z $B3A2. Argument POS nie jest używany.
+
+@ basic B3A2-B3A5 - code
+en Converts the byte in Y into FAC1: A is cleared and the code jumps to GIVAYF with a zero high byte. Used by POS, LEN, ASC and PEEK for their results.
+pl Zamienia bajt z Y na FAC1: A jest zerowane, a kod skacze do GIVAYF z zerowym starszym bajtem. Używane przez POS, LEN, ASC i PEEK dla ich wyników.
+
+@ basic B3A6-B3AD ERRDIR code
+en ERRDIR: refuses direct mode. When the program is running (CURLIN high byte is not $FF) it returns at once; otherwise it raises ILLEGAL DIRECT ERROR (number 21). Called by INPUT, GET and DEF.
+pl ERRDIR: odmawia trybu bezpośredniego. Gdy działa program (starszy bajt CURLIN nie jest $FF), wraca od razu; w przeciwnym razie zgłasza ILLEGAL DIRECT ERROR (numer 21). Wołają to INPUT, GET i DEF.
+
+@ basic B3AE-B3B2 UFERR code
+en Raises UNDEF'D FUNCTION ERROR (error number 27): an FN call whose DEF FN has not been executed.
+pl Zgłasza UNDEF'D FUNCTION ERROR (błąd numer 27): wywołanie FN, którego DEF FN nie zostało wykonane.
+
+@ basic B3B3-B3E0 - code
+en DEF: the BASIC statement, DEF FN name(variable) = expression. It reads the function name with GETFNM (the token FN is required), refuses direct mode, reads the parameter variable between brackets and requires the = token. Then it stores in the definition record, inside the variable table, the address of the parameter and the text pointer of the expression (which is skipped over with DATA, not evaluated).
+pl DEF: instrukcja BASIC-a, DEF FN nazwa(zmienna) = wyrażenie. Czyta nazwę funkcji przez GETFNM (wymagany token FN), odmawia w trybie bezpośrednim, czyta zmienną-parametr w nawiasie i wymaga tokenu =. Potem zapisuje w rekordzie definicji, w tablicy zmiennych, adres parametru i wskaźnik tekstu wyrażenia (które jest pomijane przez DATA, nie wyliczane).
+
+@ basic B3E1-B3F3 GETFNM code
+en GETFNM: reads the name of a user function: it requires the token FN, reads the name as a variable with the high bit set in the flag (so that it makes a separate kind of variable), stores its record address in DEFPNT and checks that it is numeric.
+pl GETFNM: czyta nazwę funkcji użytkownika: wymaga tokenu FN, czyta nazwę jak zmienną z ustawionym najwyższym bitem we fladze (więc tworzy osobny rodzaj zmiennej), zapisuje adres jej rekordu w DEFPNT i sprawdza, że jest liczbowa.
+
+@ basic B3F4-B44E FNDOER code
+en FN: calls a user defined function. It finds the definition record (UNDEF'D FUNCTION ERROR when its parameter pointer is zero), evaluates the argument in brackets, saves the current value of the parameter variable on the stack, stores the argument in it and evaluates the expression of the definition with FRMNUM by pointing TXTPTR at it. It then restores the text pointer (a SYNTAX ERROR if the expression did not end properly) and the old value of the parameter at $B44F.
+pl FN: wywołuje funkcję zdefiniowaną przez użytkownika. Znajduje rekord definicji (UNDEF'D FUNCTION ERROR, gdy wskaźnik parametru jest zerowy), wylicza argument w nawiasie, zachowuje na stosie bieżącą wartość zmiennej-parametru, zapisuje w niej argument i wylicza wyrażenie definicji przez FRMNUM, kierując na nie TXTPTR. Potem przywraca wskaźnik tekstu (SYNTAX ERROR, gdy wyrażenie nie skończyło się poprawnie) i starą wartość parametru w $B44F.
+
+@ basic B44F-B464 - code
+en Takes five bytes off the stack and stores them at the address in DEFPNT. It restores the old value of the parameter variable after an FN call, and DEF uses it to keep the definition data.
+pl Zdejmuje pięć bajtów ze stosu i zapisuje je pod adresem z DEFPNT. Przywraca starą wartość zmiennej-parametru po wywołaniu FN, a DEF używa tego do zapamiętania danych definicji.
+
+@ basic B465-B46E STRD code
+en STR$: converts a number to a string. It checks that the argument is numeric, converts it with FOUT starting at the first byte of the buffer, drops the return address and makes a string of the text through $B46F (it ends at the zero byte). The result is a string descriptor in FAC1.
+pl STR$: zamienia liczbę na napis. Sprawdza, że argument jest liczbowy, zamienia go przez FOUT od pierwszego bajtu bufora, zrzuca adres powrotu i robi napis z tekstu przez $B46F (kończy się na bajcie zero). Wynikiem jest deskryptor napisu w FAC1.
+
+@ basic B46F-B474 - code
+en Makes a string from the text at $00FF, which is where FOUT left it: A = $FF, Y = 0, and the delimiters are the quote or zero, through STRLIT. Used by STR$ and for TI$.
+pl Robi napis z tekstu pod $00FF, gdzie zostawił go FOUT: A = $FF, Y = 0, a ogranicznikami są cudzysłów lub zero, przez STRLIT. Używane przez STR$ i dla TI$.
+
+@ basic B475-B47C - code
+en Makes room for a copy of a string: it stores the descriptor address from FAC1 in DSCPNT and falls into $B47D, which allocates the space with GETSPA (A = the length) and builds the new descriptor in FAC1 (length in $0061, address in $0062/$0063).
+pl Robi miejsce na kopię napisu: zapisuje adres deskryptora z FAC1 w DSCPNT i przechodzi w $B47D, które alokuje miejsce przez GETSPA (A = długość) i buduje nowy deskryptor w FAC1 (długość w $0061, adres w $0062/$0063).
+
+@ basic B47D-B486 - code
+en Allocates A bytes of string space with GETSPA and makes a string descriptor of it in FAC1: the length in $0061, the address in $0062/$0063. Called by CHR$, the string copy and the string functions that build new strings.
+pl Alokuje A bajtów obszaru napisów przez GETSPA i robi z nich deskryptor napisu w FAC1: długość w $0061, adres w $0062/$0063. Wołają to CHR$, kopiowanie napisu i funkcje napisowe budujące nowe napisy.
+
+@ basic B487-B48C STRLIT code
+en STRLIT: makes a string descriptor for text, in the text pointed to by A low / Y high, ending at a quote. It loads the quote as both delimiters and falls into the scanner. Used for string literals in programs and for the messages BASIC prints.
+pl STRLIT: robi deskryptor napisu dla tekstu wskazanego przez A młodszy / Y starszy, kończącego się cudzysłowem. Ładuje cudzysłów jako oba ograniczniki i przechodzi w skaner. Używane dla literałów napisowych w programach i dla komunikatów drukowanych przez BASIC.
+
+@ basic B48D-B4C9 - code
+en The scanner of STRLIT: it looks through the text for either of the two delimiters in CHARAC and ENDCHR, or a zero, and counts the length. The descriptor takes the length and the start. If the text lies in the input buffer or the zero page (high byte 0 or 2) it is copied into the string space, because that memory changes; text in the program stays where it is. The descriptor is then put on the temporary stack ($B4CA).
+pl Skaner STRLIT: przegląda tekst w poszukiwaniu jednego z dwóch ograniczników z CHARAC i ENDCHR albo zera i liczy długość. Deskryptor dostaje długość i początek. Jeśli tekst leży w buforze wejściowym lub stronie zerowej (starszy bajt 0 lub 2), jest kopiowany do obszaru napisów, bo ta pamięć się zmienia; tekst w programie zostaje na miejscu. Potem deskryptor trafia na stos tymczasowy ($B4CA).
+
+@ basic B4CA-B4D4 - code
+en Pushes the new descriptor on the stack of temporary strings. When the stack of three descriptors is full (TEMPPT at the end of the table) it raises FORMULA TOO COMPLEX ERROR (number 25); otherwise it goes on to $B4D5.
+pl Odkłada nowy deskryptor na stos napisów tymczasowych. Gdy stos trzech deskryptorów jest pełny (TEMPPT na końcu tablicy), zgłasza FORMULA TOO COMPLEX ERROR (numer 25); w przeciwnym razie idzie do $B4D5.
+
+@ basic B4D5-B4F3 PUTNW1 code
+en Stores the descriptor of FAC1 (length and address, three bytes) at the next place of the temporary descriptor table, sets FAC1 to point at it, marks the value as a string (VALTYP = $FF), notes the last descriptor in LASTPT and advances the table pointer TEMPPT by three.
+pl Zapisuje deskryptor z FAC1 (długość i adres, trzy bajty) w następnym miejscu tablicy deskryptorów tymczasowych, kieruje FAC1 na niego, oznacza wartość jako napis (VALTYP = $FF), zapisuje ostatni deskryptor w LASTPT i przesuwa wskaźnik tablicy TEMPPT o trzy.
+
+@ basic B4F4-B525 GETSPA code
+en GETSPA: reserves space in the string area for a new string. In: A = the length. Out: X low / Y high = the address of the space (also FRETOP and FRESPC, the string area grows downward), A = the length. When the space would run into the arrays it runs the garbage collector once (GARBAG) and tries again; if there is still no room it raises OUT OF MEMORY ERROR.
+pl GETSPA: rezerwuje miejsce w obszarze napisów dla nowego napisu. Wejście: A = długość. Wyjście: X młodszy / Y starszy = adres miejsca (także FRETOP i FRESPC, obszar napisów rośnie w dół), A = długość. Gdy miejsce wchodziłoby na tablice, raz uruchamia odśmiecacz (GARBAG) i próbuje ponownie; jeśli nadal brak miejsca, zgłasza OUT OF MEMORY ERROR.
+
+@ basic B526-B529 GARBAG code
+en GARBAG: the garbage collector for strings. It sets the bottom of the string area FRETOP to the top of memory MEMSIZ and goes on at $B52A. Called when the string space is exhausted, by FRE, and by the memory check.
+pl GARBAG: odśmiecacz napisów. Ustawia dno obszaru napisów FRETOP na szczyt pamięci MEMSIZ i idzie dalej od $B52A. Wołany, gdy wyczerpie się miejsce na napisy, przez FRE i przez sprawdzenie pamięci.
+
+@ basic B52A-B5BC - code
+en The loop of the garbage collector. Each round searches all string descriptors (the temporary ones, the string variables, the string arrays) for the string with the highest address below FRETOP ($B5C7 compares one descriptor, DVARS the variables, $B56E the arrays); when one is found it is moved up against FRETOP by GRBPAS and its descriptor is updated, then the next round starts. When no string is left to move the collection is complete and all free space is in one block.
+pl Pętla odśmiecacza. W każdej rundzie przeszukuje wszystkie deskryptory napisów (tymczasowe, zmienne napisowe, tablice napisowe) w poszukiwaniu napisu o najwyższym adresie poniżej FRETOP ($B5C7 porównuje jeden deskryptor, DVARS zmienne, $B56E tablice); gdy go znajdzie, GRBPAS przesuwa go w górę do FRETOP i poprawia jego deskryptor, po czym zaczyna się następna runda. Gdy nie ma już napisu do przesunięcia, odśmiecanie jest skończone, a całe wolne miejsce tworzy jeden blok.
+
+@ basic B5BD-B5C6 DVARS code
+en Garbage collection, simple variables: it tests whether the variable at INDEX is a string variable (the two name bytes carry the type bits) and, if so, looks at its descriptor with $B5C7; the other kinds are skipped by seven bytes.
+pl Odśmiecanie, zmienne proste: sprawdza, czy zmienna pod INDEX jest zmienną napisową (dwa bajty nazwy niosą bity typu) i jeśli tak, ogląda jej deskryptor przez $B5C7; inne rodzaje są pomijane o siedem bajtów.
+
+@ basic B5C7-B605 - code
+en Garbage collection, one descriptor: a string of length zero, or one whose address is not below FRETOP or is lower than the best found so far, is skipped. Otherwise it becomes the best: the address of the descriptor (DEFPNT), the address of the text ($005F/$0060) and the step to the next entry (3 for temporary strings, 7 for variables) are remembered. It ends by advancing INDEX by the step.
+pl Odśmiecanie, jeden deskryptor: napis o długości zero albo taki, którego adres nie leży poniżej FRETOP lub jest niższy od dotychczas najlepszego, jest pomijany. W przeciwnym razie staje się najlepszym: zapamiętywane są adres deskryptora (DEFPNT), adres tekstu ($005F/$0060) i krok do następnego wpisu (3 dla napisów tymczasowych, 7 dla zmiennych). Kończy przesunięciem INDEX o krok.
+
+@ basic B606-B63C GRBPAS code
+en GRBPAS: moves one string up in the garbage collection: it copies the text of the chosen string to just below FRETOP with the block copy at $A3BF, stores the new address in its descriptor, and lowers FRETOP past it. Then it returns to the loop at $B52A.
+pl GRBPAS: przesuwa jeden napis w górę podczas odśmiecania: kopiuje tekst wybranego napisu tuż pod FRETOP kopiowaniem bloku z $A3BF, zapisuje nowy adres w jego deskryptorze i obniża FRETOP poza niego. Potem wraca do pętli w $B52A.
+
+@ basic B63D-B679 CAT code
+en CAT: the plus operator for two strings (concatenation). The second operand is evaluated (it must be a string), the sum of the lengths is checked (more than 255 is STRING TOO LONG ERROR, number 23), space for the result is reserved ($B475), the first string and then the second are copied into it, and the new descriptor goes on the temporary stack. The evaluator then goes on at $ADB8.
+pl CAT: operator plus dla dwóch napisów (konkatenacja). Drugi operand jest wyliczany (musi być napisem), suma długości jest sprawdzana (więcej niż 255 to STRING TOO LONG ERROR, numer 23), rezerwowane jest miejsce na wynik ($B475), kopiowany jest do niego pierwszy napis, a potem drugi, a nowy deskryptor trafia na stos tymczasowy. Potem ewaluator idzie dalej od $ADB8.
+
+@ basic B67A-B687 MOVINS code
+en MOVINS: copies a string into the string area. In: the descriptor address in ARISGN/FACOV. It reads the length, the address of the text, and then copies through the loop at $B68C to the position FRESPC. Called by string assignment and concatenation.
+pl MOVINS: kopiuje napis do obszaru napisów. Wejście: adres deskryptora w ARISGN/FACOV. Czyta długość i adres tekstu, po czym kopiuje pętlą od $B68C na pozycję FRESPC. Wołane przy przypisaniu napisu i konkatenacji.
+
+@ basic B688-B68B - code
+en Stores the address in X low / Y high as the source in INDEX and falls into the copy loop. Called by the string literal code.
+pl Zapisuje adres w X młodszy / Y starszy jako źródło w INDEX i przechodzi w pętlę kopiującą. Woła je kod literału napisowego.
+
+@ basic B68C-B6A2 - code
+en The copy loop of the string move: it copies A bytes from the text at INDEX to the place FRESPC, from the last byte to the first, and advances FRESPC past the copy. A = 0 copies nothing.
+pl Pętla kopiująca przesunięcia napisu: kopiuje A bajtów z tekstu pod INDEX na miejsce FRESPC, od ostatniego bajtu do pierwszego, i przesuwa FRESPC za kopię. A = 0 nic nie kopiuje.
+
+@ basic B6A3-B6A5 FRESTR code
+en FRESTR: takes the string that an expression gave, checks the type (TYPE MISMATCH ERROR for a number) and frees it if it is a temporary string. Out: A = the length, INDEX = the address of the text. The routine at $B6A6 does the same for the descriptor address in FACHO+2/+3.
+pl FRESTR: bierze napis, który dało wyrażenie, sprawdza typ (TYPE MISMATCH ERROR dla liczby) i zwalnia go, jeśli jest tymczasowy. Wyjście: A = długość, INDEX = adres tekstu. Procedura w $B6A6 robi to samo dla adresu deskryptora w FACHO+2/+3.
+
+@ basic B6A6-B6A9 - code
+en Frees the string whose descriptor address is in FACHO+2/+3 (the value of an expression) and returns its length in A and its text address in INDEX: it loads A low / Y high from FACHO and falls into $B6AA.
+pl Zwalnia napis, którego adres deskryptora jest w FACHO+2/+3 (wartość wyrażenia) i zwraca jego długość w A oraz adres tekstu w INDEX: ładuje A młodszy / Y starszy z FACHO i przechodzi w $B6AA.
+
+@ basic B6AA-B6DA - code
+en Frees the string whose descriptor is at A low / Y high: the descriptor is dropped from the stack of temporaries when it is the last one (FREFAC), and, when the text is the lowest one in the string area, its space goes back to FRETOP. Out: A = the length, INDEX and X/Y = the address of the text.
+pl Zwalnia napis, którego deskryptor jest pod A młodszy / Y starszy: deskryptor jest zdejmowany ze stosu tymczasowych, gdy jest ostatni (FREFAC), a gdy tekst jest najniższy w obszarze napisów, jego miejsce wraca do FRETOP. Wyjście: A = długość, INDEX i X/Y = adres tekstu.
+
+@ basic B6DB-B6EB FREFAC code
+en FREFAC: drops a temporary descriptor. If the descriptor at A low / Y high is the last one on the stack of temporary strings (LASTPT), the stack pointer TEMPPT is lowered by three and Z is cleared; otherwise nothing changes.
+pl FREFAC: zdejmuje deskryptor tymczasowy. Jeśli deskryptor pod A młodszy / Y starszy jest ostatni na stosie napisów tymczasowych (LASTPT), wskaźnik stosu TEMPPT jest obniżany o trzy, a Z wyzerowane; w przeciwnym razie nic się nie zmienia.
+
+@ basic B6EC-B6FF CHRD code
+en CHR$: makes a one-character string from a code. The argument is read as a byte (ILLEGAL QUANTITY ERROR above 255), one byte of string space is reserved ($B47D), the code is stored in it and the descriptor goes on the temporary stack ($B4CA). Out: a string in FAC1.
+pl CHR$: robi jednoznakowy napis z kodu. Argument jest czytany jako bajt (ILLEGAL QUANTITY ERROR powyżej 255), rezerwowany jest jeden bajt miejsca na napis ($B47D), kod jest w nim zapisywany, a deskryptor trafia na stos tymczasowy ($B4CA). Wyjście: napis w FAC1.
+
+@ basic B700-B705 LEFTD code
+en LEFT$: the first n characters of a string, LEFT$(a$,n). It reads the arguments with PREAM, takes the smaller of n and the length (the part is taken from offset zero) and goes on to the common copy code at $B706.
+pl LEFT$: pierwszych n znaków napisu, LEFT$(a$,n). Czyta argumenty przez PREAM, bierze mniejszą z wartości n i długości (część jest brana od przesunięcia zero) i idzie do wspólnego kodu kopiującego od $B706.
+
+@ basic B706-B72B - code
+en The common end of LEFT$, RIGHT$ and MID$: A = the start offset and X = the count are used to reserve a new string of X bytes, then the part of the old string is copied into it (the offset is added to the text address) and the descriptor is put on the temporary stack.
+pl Wspólne zakończenie LEFT$, RIGHT$ i MID$: A = przesunięcie początku i X = liczba służą do zarezerwowania nowego napisu o X bajtach, po czym część starego napisu jest do niego kopiowana (przesunięcie jest dodawane do adresu tekstu), a deskryptor trafia na stos tymczasowy.
+
+@ basic B72C-B736 RIGHTD code
+en RIGHT$: the last n characters of a string, RIGHT$(a$,n). PREAM reads the arguments, the start offset is the length minus n (zero when n is larger) and the common code at $B706 copies the part.
+pl RIGHT$: ostatnich n znaków napisu, RIGHT$(a$,n). PREAM czyta argumenty, przesunięcie początku to długość minus n (zero, gdy n jest większe), a wspólny kod w $B706 kopiuje część.
+
+@ basic B737-B760 MIDD code
+en MID$: part of a string, MID$(a$,start) or MID$(a$,start,length). The length defaults to 255, a given one is read as a byte; PREAM reads the string and the start (zero is ILLEGAL QUANTITY ERROR), and the start and length are clipped to the string before the common copy at $B706.
+pl MID$: część napisu, MID$(a$,początek) lub MID$(a$,początek,długość). Długość domyślnie wynosi 255, podana jest czytana jako bajt; PREAM czyta napis i początek (zero to ILLEGAL QUANTITY ERROR), a początek i długość są przycinane do napisu przed wspólnym kopiowaniem w $B706.
+
+@ basic B761-B77B PREAM code
+en PREAM: the common start of LEFT$, RIGHT$ and MID$. It requires the closing bracket, then takes the saved values off the stack: the numeric argument goes to X (and A), the descriptor address of the string to DSCPNT, and the return address is put back. Y is zero on return.
+pl PREAM: wspólny początek LEFT$, RIGHT$ i MID$. Wymaga nawiasu zamykającego, po czym zdejmuje zachowane wartości ze stosu: argument liczbowy trafia do X (i A), adres deskryptora napisu do DSCPNT, a adres powrotu jest odkładany z powrotem. Y jest zerem po powrocie.
+
+@ basic B77C-B781 LEN code
+en LEN: the length of a string. It frees the string (LEN1: A and Y = the length) and returns the length as a number through $B3A2. Out: FAC1 = the number of characters.
+pl LEN: długość napisu. Zwalnia napis (LEN1: A i Y = długość) i zwraca długość jako liczbę przez $B3A2. Wyjście: FAC1 = liczba znaków.
+
+@ basic B782-B78A LEN1 code
+en LEN1: takes the string argument of a function: FRESTR frees it, the type is set to number (the function returns a number) and the length is left in A and Y. Called by LEN, ASC and VAL.
+pl LEN1: bierze argument napisowy funkcji: FRESTR zwalnia go, typ jest ustawiany na liczbę (funkcja zwraca liczbę), a długość zostaje w A i Y. Wołają to LEN, ASC i VAL.
+
+@ basic B78B-B79A ASC code
+en ASC: the character code of the first character of a string. An empty string is ILLEGAL QUANTITY ERROR. Out: FAC1 = the code (through $B3A2).
+pl ASC: kod pierwszego znaku napisu. Pusty napis to ILLEGAL QUANTITY ERROR. Wyjście: FAC1 = kod (przez $B3A2).
+
+@ basic B79B-B79D GTBYTC code
+en GTBYTC: fetches the next character and falls into GETBYT. Used where a byte follows an opening bracket, such as in TAB( and SPC(.
+pl GTBYTC: pobiera następny znak i przechodzi w GETBYT. Używane tam, gdzie po nawiasie otwierającym występuje bajt, jak w TAB( i SPC(.
+
+@ basic B79E-B7A0 - code
+en GETBYT: evaluates a numeric expression to a byte. Out: X = the value 0 to 255; the value is rounded down; a value outside the range is ILLEGAL QUANTITY ERROR. Called by many statements for device numbers, colour and similar parameters.
+pl GETBYT: wylicza wyrażenie liczbowe do bajtu. Wyjście: X = wartość 0 do 255; wartość jest obcinana w dół; wartość spoza zakresu to ILLEGAL QUANTITY ERROR. Wołane przez wiele instrukcji dla numerów urządzeń, kolorów i podobnych parametrów.
+
+@ basic B7A1-B7AC - code
+en The body of GETBYT: the value is checked to be non-negative and converted to an integer (the routine at $B1B8), the high byte must be zero (otherwise ILLEGAL QUANTITY ERROR) and the low byte goes to X. It ends by fetching the next character with CHRGOT. Also CHR$ enters here.
+pl Treść GETBYT: wartość jest sprawdzana pod kątem nieujemności i zamieniana na liczbę całkowitą (procedura w $B1B8), starszy bajt musi być zerem (w przeciwnym razie ILLEGAL QUANTITY ERROR), a młodszy trafia do X. Kończy pobraniem następnego znaku przez CHRGOT. Wchodzi tu także CHR$.
+
+@ basic B7AD-B7B4 VAL code
+en VAL: converts a string to a number, VAL(a$). An empty string gives zero. Otherwise the string is read by the number reader FIN (see $B7B5), so leading digits are taken and anything after them is ignored.
+pl VAL: zamienia napis na liczbę, VAL(a$). Pusty napis daje zero. W przeciwnym razie napis jest czytany czytnikiem liczb FIN (zob. $B7B5), więc brane są początkowe cyfry, a to, co po nich, jest pomijane.
+
+@ basic B7B5-B7E1 STRVAL code
+en The body of VAL: it saves TXTPTR and points it at the string, temporarily stores a zero byte after the end of the string (the byte it overwrites is saved), runs FIN to read the number from it and puts the byte back. $B7E2 then restores TXTPTR. Out: FAC1.
+pl Treść VAL: zachowuje TXTPTR i kieruje go na napis, tymczasowo zapisuje bajt zero za końcem napisu (nadpisywany bajt jest zachowany), uruchamia FIN, by przeczytać z niego liczbę, i odtwarza bajt. $B7E2 przywraca potem TXTPTR. Wyjście: FAC1.
+
+@ basic B7E2-B7EA - code
+en Restores the text pointer from FBUFPT, where VAL and the item reader saved it. A short routine used after reading a number out of a string.
+pl Przywraca wskaźnik tekstu z FBUFPT, gdzie zachowali go VAL i czytnik elementów. Krótka procedura używana po przeczytaniu liczby z napisu.
+
+@ basic B7EB-B7F0 GETNUM code
+en GETNUM: reads the two parameters of POKE and WAIT: the address (an expression evaluated by FRMNUM and converted with GETADR into LINNUM) and, after a comma ($B7F1), a byte into X.
+pl GETNUM: czyta dwa parametry POKE i WAIT: adres (wyrażenie wyliczane przez FRMNUM i zamieniane przez GETADR w LINNUM) oraz, po przecinku ($B7F1), bajt do X.
+
+@ basic B7F1-B7F6 - code
+en Requires a comma and reads a byte into X (CHKCOM and GETBYT). The second and third parameters of POKE and WAIT.
+pl Wymaga przecinka i czyta bajt do X (CHKCOM i GETBYT). Drugi i trzeci parametr POKE i WAIT.
+
+@ basic B7F7-B80C GETADR code
+en GETADR: converts FAC1 to an unsigned 16-bit address in LINNUM ($0014/$0015, low byte first). A negative number or one of 65536 or more is ILLEGAL QUANTITY ERROR. Called by PEEK, POKE, WAIT and SYS.
+pl GETADR: zamienia FAC1 na 16-bitowy adres bez znaku w LINNUM ($0014/$0015, młodszy bajt pierwszy). Liczba ujemna lub 65536 i więcej to ILLEGAL QUANTITY ERROR. Wołają to PEEK, POKE, WAIT i SYS.
+
+@ basic B80D-B823 PEEK code
+en PEEK: reads a byte of memory, PEEK(address). It keeps LINNUM (the function may run inside a line number scan), converts the argument with GETADR, reads the byte from that address and returns it as a number through $B3A2. Reading goes through the memory configuration that is set in $01.
+pl PEEK: czyta bajt pamięci, PEEK(adres). Zachowuje LINNUM (funkcja może działać w trakcie przeglądania numeru linii), zamienia argument przez GETADR, czyta bajt spod tego adresu i zwraca go jako liczbę przez $B3A2. Odczyt idzie przez konfigurację pamięci ustawioną w $01.
+
+@ basic B824-B82C POKE code
+en POKE: writes a byte to memory, POKE address,value. GETNUM reads the address into LINNUM and the byte into X, which is stored at that address. The write goes to RAM under any ROM or to the I/O chips, as set in $01.
+pl POKE: zapisuje bajt do pamięci, POKE adres,wartość. GETNUM czyta adres do LINNUM i bajt do X, który jest zapisywany pod tym adresem. Zapis trafia do RAM pod ROM-em albo do układów wejścia-wyjścia, zależnie od $01.
+
+@ basic B82D-B848 WAIT code
+en WAIT: WAIT address,mask[,invert]. It reads the address and the AND mask with GETNUM and an optional second mask (default zero) that is exclusive-ORed with the byte. The program loops, reading the byte from the address, until (byte EOR invert) AND mask is not zero. The loop does not look at the STOP key, so a WAIT that cannot end must be left with RUN/STOP and RESTORE.
+pl WAIT: WAIT adres,maska[,odwrócenie]. Czyta adres i maskę AND przez GETNUM oraz opcjonalną drugą maskę (domyślnie zero), z którą bajt jest sumowany wyłącznie (EOR). Program pętli się, czytając bajt spod adresu, aż (bajt EOR odwrócenie) AND maska nie będzie zerem. Pętla nie patrzy na klawisz STOP, więc WAIT, które nie może się skończyć, trzeba przerwać przez RUN/STOP i RESTORE.
+
+@ basic B849-B84F FADDH code
+en Adds 0.5 to FAC1: loads the constant at $BF11 and jumps into FADD. In: FAC1. Out: FAC1 plus 0.5. Used to round up in the number-to-text conversion (FOUT at $BDDF) and by SIN to fold the angle into a quadrant ($E290).
+pl Dodaje 0,5 do FAC1: ładuje stałą spod $BF11 i skacze do FADD. Wejście: FAC1. Wyjście: FAC1 plus 0,5. Służy do zaokrąglania w górę przy zamianie liczby na tekst (FOUT, $BDDF) i w SIN do złożenia kąta do ćwiartki ($E290).
+
+@ basic B850-B852 FSUB code
+en Subtraction: FAC1 becomes (the packed number at A low / Y high) minus FAC1. It unpacks that number into FAC2 with CONUPK and goes on at $B853, which flips the sign of FAC1 and adds. Called by LOG, SIN and ATN; the minus operator enters at $B853 instead, with FAC2 already loaded.
+pl Odejmowanie: FAC1 staje się (liczbą spakowaną spod adresu A młodszy / Y starszy) minus FAC1. Rozpakowuje tę liczbę do FAC2 przez CONUPK i idzie dalej od $B853, które odwraca znak FAC1 i dodaje. Wołają je LOG, SIN i ATN; operator minus wchodzi od razu w $B853, z FAC2 już załadowanym.
+
+@ basic B853-B861 - code
+en The minus operator and the second half of FSUB: it inverts the sign byte of FAC1, recomputes the sign of the sum from the sign bytes of FAC1 and FAC2 (ARISGN), loads the exponent of FAC1 into A and continues at $B86A, so that subtraction is addition of the negated number. In: FAC2 and FAC1 unpacked. Out: FAC1 = FAC2 minus the old FAC1. Entered through the operator table OPTAB and from the EXP code.
+pl Operator minus i druga połowa FSUB: odwraca bajt znaku FAC1, wylicza znak sumy z bajtów znaku FAC1 i FAC2 (ARISGN), ładuje wykładnik FAC1 do A i idzie dalej od $B86A, więc odejmowanie jest dodawaniem liczby przeciwnej. Wejście: FAC2 i FAC1 rozpakowane. Wyjście: FAC1 = FAC2 minus stare FAC1. Wchodzi się tu przez tablicę operatorów OPTAB i z kodu EXP.
+
+@ basic B862-B866 FADD5 code
+en Part of the addition: reached when the exponents of the two numbers differ by more than seven bits. It shifts the mantissa of the smaller number right a whole number of bytes with the shifter at $B999, and then goes on to the add or subtract step at $B8A3.
+pl Fragment dodawania: wchodzi się tu, gdy wykładniki obu liczb różnią się o więcej niż siedem bitów. Przesuwa mantysę mniejszej liczby w prawo o całkowitą liczbę bajtów przesuwnikiem z $B999 i przechodzi do kroku dodawania lub odejmowania od $B8A3.
+
+@ basic B867-B869 FADD code
+en Addition: FAC1 becomes FAC1 plus the packed number at A low / Y high. It unpacks that number into FAC2 with CONUPK and falls into $B86A. Called by the expression evaluator, LOG, EXP, SIN, the polynomial code and FADDH; the plus operator enters at $B86A.
+pl Dodawanie: FAC1 staje się FAC1 plus liczba spakowana spod adresu A młodszy / Y starszy. Rozpakowuje ją do FAC2 przez CONUPK i przechodzi w $B86A. Wołają je ewaluator wyrażeń, LOG, EXP, SIN, kod wielomianów i FADDH; operator plus wchodzi od $B86A.
+
+@ basic B86A-B876 - code
+en The common addition code for the plus operator, FADD and FSUB, with FAC2 already unpacked and A the exponent of FAC1. If FAC1 is zero the sum is FAC2, which MOVFA copies into FAC1. Otherwise it saves the rounding byte FACOV in $0056 and goes on to the alignment at $B877.
+pl Wspólny kod dodawania dla operatora plus, FADD i FSUB, gdy FAC2 jest już rozpakowane, a A zawiera wykładnik FAC1. Jeśli FAC1 jest zerem, suma to FAC2, które MOVFA kopiuje do FAC1. W przeciwnym razie zachowuje bajt zaokrąglenia FACOV w $0056 i przechodzi do wyrównywania w $B877.
+
+@ basic B877-B8D1 - code
+en Aligns and adds the two mantissas. If FAC2 is zero nothing is added. It finds the difference of the exponents, shifts the mantissa of the number with the smaller exponent to the right until the exponents agree (up to seven bits here, more at $B862), and then adds the mantissas when the signs agree or subtracts the smaller from the larger when they differ, keeping the overflow byte FACOV for rounding. A negative difference result goes to NEGFAC at $B8D2 and the sum is normalised at $B8D7.
+pl Wyrównuje i dodaje dwie mantysy. Jeśli FAC2 jest zerem, nic się nie dodaje. Wyznacza różnicę wykładników, przesuwa w prawo mantysę liczby o mniejszym wykładniku, aż wykładniki się zgodzą (tu do siedmiu bitów, większe przesunięcia obsługuje $B862), po czym dodaje mantysy przy równych znakach albo odejmuje mniejszą od większej przy różnych, zachowując bajt nadmiaru FACOV do zaokrąglenia. Ujemny wynik różnicy trafia do NEGFAC w $B8D2, a sumę normalizuje $B8D7.
+
+@ basic B8D2-B8D6 - code
+en Step after a subtraction of mantissas: if the carry shows that the result came out negative the mantissa is negated with NEGFAC ($B947), then the result is normalised at $B8D7. Entered from the addition code, from INT and from the integer-to-float conversions.
+pl Krok po odejmowaniu mantys: jeśli przeniesienie pokazuje, że wynik wyszedł ujemny, mantysa jest negowana przez NEGFAC ($B947), po czym wynik normalizuje $B8D7. Wchodzi się tu z kodu dodawania, z INT i z konwersji liczb całkowitych na zmiennoprzecinkowe.
+
+@ basic B8D7-B8F6 - code
+en Normalisation of FAC1: it shifts the mantissa left until the top bit is set and lowers the exponent by the number of places shifted. It first moves whole zero bytes (eight places each, using the rounding byte as the lowest) and gives up after four of them, when the result is zero; then it goes bit by bit at $B91D. Used after every addition, multiplication, division and integer conversion.
+pl Normalizacja FAC1: przesuwa mantysę w lewo, aż najwyższy bit będzie ustawiony, i zmniejsza wykładnik o liczbę przesunięć. Najpierw przesuwa całe zerowe bajty (po osiem pozycji, najmłodszym jest bajt zaokrąglenia) i po czterech poddaje się, gdy wynik to zero; potem idzie bit po bicie od $B91D. Używana po każdym dodawaniu, mnożeniu, dzieleniu i konwersji liczby całkowitej.
+
+@ basic B8F7-B8F8 - code
+en Sets FAC1 to zero: A is cleared and the code falls into $B8F9, which stores it as the exponent. Reached when a result underflows to zero, when normalisation finds a zero mantissa, and from the multiply and divide exit code.
+pl Zeruje FAC1: A jest zerowane, a kod przechodzi w $B8F9, które zapisuje je jako wykładnik. Wchodzi się tu, gdy wynik zanika do zera, gdy normalizacja znajdzie zerową mantysę i z kodu wyjścia mnożenia i dzielenia.
+
+@ basic B8F9-B8FA - code
+en Stores A as the exponent of FAC1 (FACEXP) and falls into $B8FB. With A = 0 it makes FAC1 zero. Also called by the power operator when the base is zero.
+pl Zapisuje A jako wykładnik FAC1 (FACEXP) i przechodzi w $B8FB. Przy A = 0 daje FAC1 równe zeru. Woła je też operator potęgi, gdy podstawa jest zerem.
+
+@ basic B8FB-B937 - code
+en Tail of the addition and normalisation code. First it stores A as the sign of FAC1 and returns (the end of the zeroing chain above). Then, at $B8FE, the case of two numbers with equal signs: the aligned mantissas and the overflow bytes are added; a carry out of the top shifts the sum one place right and raises the exponent ($B938). At $B91D the bit-by-bit normalisation loop doubles the mantissa until bit 7 is set, counting the shifts, and then lowers the exponent by that number (zero result if it would go below zero).
+pl Końcówka kodu dodawania i normalizacji. Najpierw zapisuje A jako znak FAC1 i wraca (koniec łańcucha zerowania powyżej). Dalej, od $B8FE, przypadek dwóch liczb o równych znakach: wyrównane mantysy i bajty nadmiaru są dodawane; przeniesienie z góry przesuwa sumę o jedno miejsce w prawo i zwiększa wykładnik ($B938). Od $B91D pętla normalizacji bit po bicie podwaja mantysę, aż bit 7 będzie ustawiony, licząc przesunięcia, po czym zmniejsza o nie wykładnik (wynik zero, gdy spadłby poniżej zera).
+
+@ basic B938-B946 - code
+en Carry out of the top of the mantissa: it raises the exponent by one (OVERFLOW ERROR if it wraps to zero) and rotates the carry back in at the top of the mantissa and the rounding byte, so that the sum stays a normalised number. Returns with RTS.
+pl Przeniesienie z góry mantysy: zwiększa wykładnik o jeden (OVERFLOW ERROR, gdy się przekręci na zero) i wsuwa przeniesienie z powrotem na górę mantysy i bajtu zaokrąglenia, żeby suma pozostała liczbą znormalizowaną. Wraca przez RTS.
+
+@ basic B947-B94C NEGFAC code
+en Negation after a subtraction: it inverts the sign byte of FAC1 and falls into the routine at $B94D, which negates the mantissa. Called by the add code when the mantissa of the difference came out negative.
+pl Negowanie po odejmowaniu: odwraca bajt znaku FAC1 i przechodzi do procedury w $B94D, która neguje mantysę. Woła je kod dodawania, gdy mantysa różnicy wyszła ujemna.
+
+@ basic B94D-B96E - code
+en Negates the mantissa of FAC1 in two's complement: all four mantissa bytes and the rounding byte FACOV are inverted and one is added to the lowest (the increment carries upward through $B96F). The sign byte is not touched. Also called by QINT for negative numbers.
+pl Neguje mantysę FAC1 w kodzie uzupełnień do dwóch: wszystkie cztery bajty mantysy i bajt zaokrąglenia FACOV są odwracane, a do najmłodszego dodawana jest jedynka (przeniesienie biegnie w górę przez $B96F). Bajtu znaku nie rusza. Woła je też QINT dla liczb ujemnych.
+
+@ basic B96F-B97D - code
+en Adds one to the mantissa of FAC1 from the lowest byte upward, stopping at the first byte that does not wrap. When the Z flag is set on return, the whole mantissa wrapped to zero (a carry out of the top). Used by the negation and by ROUND to round up.
+pl Dodaje jeden do mantysy FAC1 od najmłodszego bajtu w górę, zatrzymując się na pierwszym bajcie, który się nie przekręca. Flaga Z ustawiona po powrocie oznacza, że cała mantysa przeszła w zero (przeniesienie z góry). Używana przez negowanie i przez ROUND do zaokrąglenia w górę.
+
+@ basic B97E-B982 OVERR code
+en Raises the error OVERFLOW (error number 15) by loading X with $0F and jumping to ERROR. Reached when an exponent leaves the range of the number format in addition, multiplication, division and ten-fold scaling.
+pl Zgłasza błąd OVERFLOW (numer 15): ładuje X wartością $0F i skacze do ERROR. Wchodzi się tu, gdy wykładnik wychodzi poza zakres formatu liczby przy dodawaniu, mnożeniu, dzieleniu i skalowaniu przez dziesięć.
+
+@ basic B983-B998 MULSHF code
+en Shifts the five-byte value made of the partial product $0026-$0029 and the byte at FACOV right by eight places, whole bytes at a time: FACOV receives $0029, each byte moves up, and zero enters at the top. The multiplication uses it when a byte of the multiplier is zero, instead of eight shift steps; it then falls into the shifter at $B999.
+pl Przesuwa o osiem pozycji w prawo, całymi bajtami, pięciobajtową wartość złożoną z iloczynu częściowego $0026-$0029 i bajtu FACOV: FACOV dostaje $0029, każdy bajt przesuwa się w górę, a na górę wchodzi zero. Mnożenie używa tego, gdy bajt mnożnika jest zerem, zamiast ośmiu kroków przesunięcia; potem przechodzi w przesuwnik od $B999.
+
+@ basic B999-B9AF - code
+en The shifter of the floating point code. In: X = zero-page offset of the number to shift ($61 for FAC1, $69 for FAC2, $25 for the product of a multiplication), A = minus the number of places. While eight or more places remain it moves whole bytes by way of $B985, then shifts the rest bit by bit at $B9A6; the top byte is shifted arithmetically, so a negative number keeps its sign (QINT depends on this). Bits shifted out of the lowest byte collect in FACOV. Returns with carry clear. Used by the addition to align exponents and by QINT.
+pl Przesuwnik kodu zmiennoprzecinkowego. Wejście: X = przesunięcie w stronie zerowej liczby do przesunięcia ($61 dla FAC1, $69 dla FAC2, $25 dla iloczynu mnożenia), A = minus liczba pozycji. Dopóki zostaje osiem lub więcej pozycji, przesuwa całe bajty przez $B985, potem resztę bit po bicie w $B9A6; najwyższy bajt przesuwa się arytmetycznie, więc liczba ujemna zachowuje znak (korzysta z tego QINT). Bity wypchnięte z najmłodszego bajtu zbierają się w FACOV. Wraca z wyzerowanym przeniesieniem. Używa go dodawanie do wyrównania wykładników oraz QINT.
+
+@ basic B9B0-B9BB - code
+en The inner loop of the shifter: it rotates the bytes of the number at offset X right one place (the top byte at $B9A6 arithmetically), taking the lowest byte through A and out into the rounding byte, and repeats until the count in Y reaches zero. Returns with carry clear. Also entered directly by the addition after it has shifted the top byte once.
+pl Wewnętrzna pętla przesuwnika: obraca w prawo o jedno miejsce bajty liczby spod przesunięcia X (najwyższy bajt w $B9A6 arytmetycznie), przepuszczając najmłodszy przez A do bajtu zaokrąglenia, i powtarza, aż licznik w Y dojdzie do zera. Wraca z wyzerowanym przeniesieniem. Wchodzi się tu też bezpośrednio z dodawania, po jednokrotnym przesunięciu najwyższego bajtu.
+
+@ basic B9BC-B9E9 FPTABL data
+en Constants of the LOG routine, in the five-byte packed format: 1.0 at $B9BC, then a count byte (3) and the four coefficients of its series from $B9C2, then the square root of 2 divided by two at $B9D6, the square root of 2 at $B9DB, minus 0.5 at $B9E0 and LOG(2) at $B9E5.
+pl Stałe procedury LOG w pięciobajtowym formacie spakowanym: 1,0 pod $B9BC, potem bajt liczby (3) i cztery współczynniki jej szeregu od $B9C2, następnie pierwiastek z 2 podzielony przez dwa pod $B9D6, pierwiastek z 2 pod $B9DB, minus 0,5 pod $B9E0 i LOG(2) pod $B9E5.
+
+@ basic B9EA-BA27 LOG code
+en LOG: the natural logarithm of FAC1. A zero or negative argument gives ILLEGAL QUANTITY ERROR. It takes the exponent out of the number, brings the mantissa to a range around one with the square root of 2 constants, evaluates the series from the table at $B9C1 with the polynomial code (POLYX), adds the exponent back with the small integer routine at $BD7E and ends by falling into FMULT, which multiplies by LOG(2). Also used by the power operator.
+pl LOG: logarytm naturalny z FAC1. Argument zerowy lub ujemny daje ILLEGAL QUANTITY ERROR. Wyciąga wykładnik z liczby, sprowadza mantysę do zakresu wokół jedności za pomocą stałych z pierwiastkiem z 2, liczy szereg z tablicy $B9C1 kodem wielomianów (POLYX), dodaje wykładnik z powrotem procedurą małych liczb całkowitych z $BD7E i kończy, przechodząc w FMULT, które mnoży przez LOG(2). Używa go też operator potęgi.
+
+@ basic BA28-BA2A FMULT code
+en Multiplication: FAC1 becomes FAC1 times the packed number at A low / Y high. This part unpacks that number into FAC2 (CONUPK) and falls into the multiplier at $BA2B. Called by FOUT, the power operator, EXP and the polynomial code.
+pl Mnożenie: FAC1 staje się FAC1 razy liczba spakowana spod adresu A młodszy / Y starszy. Ta część rozpakowuje liczbę do FAC2 (CONUPK) i przechodzi w mnożnik od $BA2B. Wołają ją FOUT, operator potęgi, EXP i kod wielomianów.
+
+@ basic BA2B-BA58 - code
+en The multiplier proper, and the entry of the multiply operator with FAC2 already unpacked and A the exponent of FAC1. A zero FAC1 leaves the product zero. Otherwise it adds the exponents (MULDIV), clears the partial product $0026-$0029 and multiplies by each mantissa byte of FAC1 from the lowest (the rounding byte FACOV first) with MULPLY, the top byte directly at $BA5E, and then jumps to $BB8F, which moves the product into FAC1 and normalises.
+pl Właściwy mnożnik oraz wejście operatora mnożenia, gdy FAC2 jest już rozpakowane, a A zawiera wykładnik FAC1. Zerowe FAC1 zostawia iloczyn równy zeru. W przeciwnym razie dodaje wykładniki (MULDIV), zeruje iloczyn częściowy $0026-$0029 i mnoży przez kolejne bajty mantysy FAC1 od najmłodszego (najpierw bajt zaokrąglenia FACOV) przez MULPLY, najwyższy bezpośrednio w $BA5E, po czym skacze do $BB8F, które przenosi iloczyn do FAC1 i normalizuje.
+
+@ basic BA59-BA5D MULPLY code
+en Multiplies the mantissa of FAC2 by the byte in A and adds the result to the partial product. A zero byte costs only a shift of the partial product by eight places (MULSHF); any other byte goes to the shift-and-add loop at $BA5E.
+pl Mnoży mantysę FAC2 przez bajt w A i dodaje wynik do iloczynu częściowego. Bajt zerowy kosztuje tylko przesunięcie iloczynu częściowego o osiem pozycji (MULSHF); każdy inny bajt idzie do pętli przesuń-i-dodaj w $BA5E.
+
+@ basic BA5E-BA8A - code
+en The shift-and-add loop of the multiplication: it takes the bits of the multiplier byte in A from the lowest with a marker bit above them, adds the mantissa of FAC2 to the partial product ($0026-$0029) for every set bit, shifts the partial product and the rounding byte right one place after each step, and stops after eight steps when the marker comes out.
+pl Pętla przesuń-i-dodaj mnożenia: bierze bity bajtu mnożnika z A od najmłodszego, z bitem znacznikiem nad nimi, dla każdego ustawionego bitu dodaje mantysę FAC2 do iloczynu częściowego ($0026-$0029), po każdym kroku przesuwa iloczyn częściowy i bajt zaokrąglenia o jedno miejsce w prawo, a po ośmiu krokach, gdy wypadnie znacznik, kończy.
+
+@ basic BA8B - code
+en A bare RTS: the exit of the multiplication when FAC1 is zero (the product is then already zero in FAC1).
+pl Samo RTS: wyjście z mnożenia, gdy FAC1 jest zerem (iloczyn jest wtedy już zerem w FAC1).
+
+@ basic BA8C-BAB6 CONUPK code
+en Unpacks a five-byte number into FAC2: A low / Y high point to its exponent, sign-and-mantissa bytes. It sets FAC2 (ARGEXP $69, mantissa $6A-$6D with the hidden top bit restored, sign $6E), computes the combined sign ARISGN = sign of FAC2 EOR sign of FAC1 for multiplication and division, and returns the exponent of FAC1 in A with the Z flag showing whether FAC1 is zero. The first step of FADD, FSUB, FMULT and FDIVT.
+pl Rozpakowuje pięciobajtową liczbę do FAC2: A młodszy / Y starszy wskazują jej wykładnik i bajty znaku z mantysą. Ustawia FAC2 (ARGEXP $69, mantysa $6A-$6D z odtworzonym ukrytym najwyższym bitem, znak $6E), liczy wspólny znak ARISGN = znak FAC2 EOR znak FAC1 dla mnożenia i dzielenia i zwraca w A wykładnik FAC1, a flaga Z mówi, czy FAC1 jest zerem. Pierwszy krok FADD, FSUB, FMULT i FDIVT.
+
+@ basic BAB7-BAB8 MULDIV code
+en Start of the exponent step of multiplication and division: it loads the exponent of FAC2 into A and falls into $BAB9 (two bytes only).
+pl Początek kroku wykładników mnożenia i dzielenia: ładuje wykładnik FAC2 do A i przechodzi w $BAB9 (tylko dwa bajty).
+
+@ basic BAB9-BAD3 - code
+en Finishes the exponent step: with a zero exponent in A the result is zero (it jumps to the exit code at $BADA). Otherwise it adds the exponent of FAC1, checks for overflow and underflow of the sum with the bias of $80 (the error exit is MLDVEX), stores the exponent in FAC1 and copies the combined sign ARISGN into FACSGN. Used by multiplication, division, and by EXP to scale by a power of two.
+pl Kończy krok wykładników: przy zerowym wykładniku w A wynik jest zerem (skok do kodu wyjścia w $BADA). W przeciwnym razie dodaje wykładnik FAC1, sprawdza przepełnienie i niedopełnienie sumy z przesunięciem $80 (wyjście błędu to MLDVEX), zapisuje wykładnik w FAC1 i kopiuje wspólny znak ARISGN do FACSGN. Używają go mnożenie, dzielenie i EXP do skalowania potęgą dwójki.
+
+@ basic BAD4-BAE1 MLDVEX code
+en Exit of the exponent step when the sum is out of range. If the sign byte of FAC1 is clear it is an overflow and goes to OVERR. Otherwise it is an underflow: the two return addresses of the caller and its caller are dropped, FAC1 is set to zero ($B8F7) and the operation ends. EXP uses it too for arguments that are far too large or too small.
+pl Wyjście z kroku wykładników, gdy suma wychodzi poza zakres. Jeśli bajt znaku FAC1 jest wyzerowany, to przepełnienie i skok do OVERR. W przeciwnym razie to niedopełnienie: dwa adresy powrotu wywołującego i jego wywołującego są zrzucane, FAC1 dostaje zero ($B8F7) i operacja się kończy. Używa go także EXP dla argumentów zbyt dużych lub zbyt małych.
+
+@ basic BAE2-BAEC MUL10 code
+en Multiplies FAC1 by ten: FAC1 is copied into FAC2 (MOVAF, rounded), the exponent is raised by two (times four), FAC2 is added ($B877, times five) and the exponent is raised by one more (times ten). OVERFLOW ERROR on exponent overflow. Used by FIN and FOUT to scale by powers of ten and by the TI$ assignment.
+pl Mnoży FAC1 przez dziesięć: FAC1 jest kopiowane do FAC2 (MOVAF, z zaokrągleniem), wykładnik rośnie o dwa (razy cztery), dodaje się FAC2 ($B877, razy pięć) i wykładnik rośnie o jeszcze jeden (razy dziesięć). OVERFLOW ERROR przy przepełnieniu wykładnika. Używają go FIN i FOUT do skalowania potęgami dziesięciu oraz przypisanie TI$.
+
+@ basic BAED-BAF8 - code
+en Second half of the multiply-by-ten: it clears the combined sign, adds FAC2 to FAC1 with the add code at $B877 (so the value is five times the original) and raises the exponent by one. Branches to OVERFLOW ERROR if the exponent wraps. Also called by the TI$ assignment.
+pl Druga połowa mnożenia przez dziesięć: zeruje wspólny znak, dodaje FAC2 do FAC1 kodem dodawania z $B877 (wartość jest pięciokrotnością pierwotnej) i zwiększa wykładnik o jeden. Przy przekręceniu wykładnika skacze do OVERFLOW ERROR. Woła je też przypisanie TI$.
+
+@ basic BAF9-BAFD TENC data
+en The constant ten in the five-byte packed format ($84 $20 $00 $00 $00). Divide-by-ten uses it as divisor.
+pl Stała dziesięć w pięciobajtowym formacie spakowanym ($84 $20 $00 $00 $00). Dzielenie przez dziesięć używa jej jako dzielnika.
+
+@ basic BAFE-BB06 DIV10 code
+en Divides FAC1 by ten: FAC1 is copied into FAC2 (MOVAF), the constant ten from $BAF9 is loaded into FAC1, the result sign is set positive (X = 0) and the code falls into FDIV. Used by FIN and FOUT to scale by powers of ten.
+pl Dzieli FAC1 przez dziesięć: FAC1 jest kopiowane do FAC2 (MOVAF), do FAC1 ładowana jest stała dziesięć z $BAF9, znak wyniku ustawiany na dodatni (X = 0) i kod przechodzi w FDIV. Używają go FIN i FOUT do skalowania potęgami dziesięciu.
+
+@ basic BB07-BB0E FDIV code
+en Division: FAC1 becomes FAC2 divided by the packed number at A low / Y high. In: FAC2 = the dividend, A/Y = the divisor, X = the sign byte of the result. It stores X as the combined sign, loads the divisor into FAC1 with MOVFM and goes on at $BB12. SIN divides the angle by two pi through it.
+pl Dzielenie: FAC1 staje się FAC2 podzielonym przez liczbę spakowaną spod adresu A młodszy / Y starszy. Wejście: FAC2 = dzielna, A/Y = dzielnik, X = bajt znaku wyniku. Zapisuje X jako wspólny znak, ładuje dzielnik do FAC1 przez MOVFM i idzie dalej od $BB12. Przez nie SIN dzieli kąt przez dwa pi.
+
+@ basic BB0F-BB11 FDIVT code
+en Division: FAC1 becomes the packed number at A low / Y high divided by FAC1. It unpacks that number into FAC2 (CONUPK) and falls into the divider at $BB12. Called by LOG, TAN and ATN, and the divide operator comes in at $BB12 with FAC2 ready.
+pl Dzielenie: FAC1 staje się liczbą spakowaną spod adresu A młodszy / Y starszy podzieloną przez FAC1. Rozpakowuje tę liczbę do FAC2 (CONUPK) i przechodzi w dzielnik od $BB12. Wołają je LOG, TAN i ATN, a operator dzielenia wchodzi w $BB12 z gotowym FAC2.
+
+@ basic BB12-BB8E - code
+en The divider: FAC1 becomes FAC2 divided by FAC1. A zero divisor gives DIVISION BY ZERO ERROR (number 20). It rounds FAC1, negates its exponent and combines the exponents, then does a long division of the two mantissas bit by bit, subtracting the divisor when it fits and collecting 32 quotient bits and a rounding byte in $0026-$0029, which $BB8F then moves into FAC1 and normalises. Entered through the operator table for the divide operator.
+pl Dzielnik: FAC1 staje się FAC2 podzielonym przez FAC1. Zerowy dzielnik daje DIVISION BY ZERO ERROR (numer 20). Zaokrągla FAC1, neguje jego wykładnik i łączy wykładniki, po czym dzieli pisemnie mantysy bit po bicie, odejmując dzielnik, gdy się mieści, i zbiera 32 bity ilorazu oraz bajt zaokrąglenia w $0026-$0029, które $BB8F przenosi do FAC1 i normalizuje. Operator dzielenia wchodzi tu przez tablicę operatorów.
+
+@ basic BB8F-BBA1 - code
+en Finishes a multiplication or division: it copies the four result bytes from $0026-$0029 into the mantissa of FAC1 and jumps to the normalisation at $B8D7.
+pl Kończy mnożenie lub dzielenie: kopiuje cztery bajty wyniku z $0026-$0029 do mantysy FAC1 i skacze do normalizacji w $B8D7.
+
+@ basic BBA2-BBC6 MOVFM code
+en Loads FAC1 from memory: A low / Y high point to a packed number of five bytes, which is unpacked (the sign is taken from bit 7 of the second byte, the hidden top bit of the mantissa is restored, FACOV is cleared). Called by FOR, the expression evaluator, SQR, RND, TAN and the divider.
+pl Ładuje FAC1 z pamięci: A młodszy / Y starszy wskazują liczbę spakowaną z pięciu bajtów, która jest rozpakowywana (znak z bitu 7 drugiego bajtu, odtworzony ukryty najwyższy bit mantysy, FACOV wyzerowany). Wołają ją FOR, ewaluator wyrażeń, SQR, RND, TAN i dzielnik.
+
+@ basic BBC7-BBC9 MOV2F code
+en Stores FAC1, packed, into the temporary at $005C-$0060 (TEMPF2). It loads X with $5C and skips the next instruction with a BIT, so that the store routine at $BBD4 runs with X = $5C and Y = 0. Used by the polynomial code.
+pl Zapisuje FAC1, w postaci spakowanej, do zmiennej tymczasowej $005C-$0060 (TEMPF2). Ładuje X wartością $5C i pomija następną instrukcję przez BIT, by procedura zapisu z $BBD4 działała z X = $5C i Y = 0. Używa go kod wielomianów.
+
+@ basic BBCA-BBCF - code
+en Stores FAC1, packed, into the temporary at $0057-$005B (TEMPF1): X = $57, Y = 0, then the store routine at $BBD4. Used by TAN and by the polynomial code.
+pl Zapisuje FAC1, w postaci spakowanej, do zmiennej tymczasowej $0057-$005B (TEMPF1): X = $57, Y = 0, potem procedura zapisu z $BBD4. Używają go TAN i kod wielomianów.
+
+@ basic BBD0-BBD3 - code
+en Stores FAC1, packed, at the address in FORPNT ($0049/$004A), which is where a floating point variable lives. Used when a numeric value is assigned and by the FOR statement.
+pl Zapisuje FAC1, w postaci spakowanej, pod adresem z FORPNT ($0049/$004A), czyli tam, gdzie mieszka zmienna zmiennoprzecinkowa. Używane przy przypisaniu wartości liczbowej i przez instrukcję FOR.
+
+@ basic BBD4-BBFB - code
+en Stores FAC1 as a five-byte packed number at the address in X low / Y high. It rounds FAC1 first, then writes the exponent, the three lower mantissa bytes and the top mantissa byte with bit 7 replaced by the sign, and clears FACOV. The common end of the three store entries above; also called by the power operator and the variable code.
+pl Zapisuje FAC1 jako pięciobajtową liczbę spakowaną pod adresem X młodszy / Y starszy. Najpierw zaokrągla FAC1, potem zapisuje wykładnik, trzy niższe bajty mantysy i najwyższy bajt mantysy z bitem 7 zastąpionym znakiem, i zeruje FACOV. Wspólny koniec trzech wejść zapisu powyżej; woła go też operator potęgi i kod zmiennych.
+
+@ basic BBFC-BBFD MOVFA code
+en Copies FAC2 into FAC1: A is loaded with the sign of FAC2 and the code falls into $BBFE. Used by the OR operator and by the addition when FAC1 is zero.
+pl Kopiuje FAC2 do FAC1: A dostaje znak FAC2 i kod przechodzi w $BBFE. Używają go operator OR i dodawanie, gdy FAC1 jest zerem.
+
+@ basic BBFE-BC0B - code
+en Copy loop of MOVFA: stores A as the sign of FAC1, copies the exponent and the four mantissa bytes of FAC2 ($69-$6D) into FAC1 ($61-$65) and clears the rounding byte FACOV. Returns with the exponent in A. The power operator calls it directly.
+pl Pętla kopiująca MOVFA: zapisuje A jako znak FAC1, kopiuje wykładnik i cztery bajty mantysy FAC2 ($69-$6D) do FAC1 ($61-$65) i zeruje bajt zaokrąglenia FACOV. Wraca z wykładnikiem w A. Operator potęgi woła ją bezpośrednio.
+
+@ basic BC0C-BC0E MOVAF code
+en Copies FAC1 into FAC2: FAC1 is rounded first (ROUND) and then moved by the loop at $BC0F. In: FAC1. Out: FAC1 and FAC2 equal, A = the exponent. Called by the multiply-by-ten and divide-by-ten routines, SQR, SIN and the TI$ code before an arithmetic step needs the value twice.
+pl Kopiuje FAC1 do FAC2: FAC1 jest najpierw zaokrąglane (ROUND), potem przenoszone pętlą w $BC0F. Wejście: FAC1. Wyjście: FAC1 i FAC2 równe, A = wykładnik. Wołają je procedury mnożenia i dzielenia przez dziesięć, SQR, SIN i kod TI$, gdy krok arytmetyczny potrzebuje wartości dwa razy.
+
+@ basic BC0F-BC1A - code
+en Copy loop of MOVAF: moves the sign and the exponent and mantissa of FAC1 ($61-$66) into FAC2 ($69-$6E) and clears FACOV. The code of EXP calls it directly, to copy without rounding.
+pl Pętla kopiująca MOVAF: przenosi wykładnik, mantysę i znak FAC1 ($61-$66) do FAC2 ($69-$6E) i zeruje FACOV. Kod EXP woła ją bezpośrednio, żeby kopiować bez zaokrąglania.
+
+@ basic BC1B-BC22 ROUND code
+en Rounds FAC1 to the four mantissa bytes using the rounding byte FACOV: if FAC1 is zero or bit 7 of FACOV is clear nothing happens; otherwise one is added to the mantissa ($BC23) and a carry out of the top raises the exponent. FACOV is cleared afterwards. Called before a number is stored or copied.
+pl Zaokrągla FAC1 do czterech bajtów mantysy według bajtu zaokrąglenia FACOV: jeśli FAC1 jest zerem lub bit 7 FACOV jest wyzerowany, nic się nie dzieje; w przeciwnym razie do mantysy dodaje się jeden ($BC23), a przeniesienie z góry zwiększa wykładnik. Potem FACOV jest zerowany. Woła się ją przed zapisem lub skopiowaniem liczby.
+
+@ basic BC23-BC2A - code
+en Rounding step of ROUND: adds one to the mantissa of FAC1 ($B96F). If the mantissa wrapped to zero it goes to $B938 to raise the exponent and set the top bit again, otherwise it ends through $BC1A. Also used at the end of EXP.
+pl Krok zaokrąglania w ROUND: dodaje jeden do mantysy FAC1 ($B96F). Jeśli mantysa przeszła w zero, skacze do $B938, żeby zwiększyć wykładnik i ustawić najwyższy bit, w przeciwnym razie kończy przez $BC1A. Używane także na końcu EXP.
+
+@ basic BC2B-BC30 SIGN code
+en Returns the sign of FAC1 in A: $00 if FAC1 is zero, $01 if positive, $FF if negative, with the flags set to match. Called by FOR, LOG, SGN, RND and the comparison routine.
+pl Zwraca w A znak FAC1: $00, gdy FAC1 jest zerem, $01, gdy dodatnie, $FF, gdy ujemne, z odpowiednio ustawionymi flagami. Wołają je FOR, LOG, SGN, RND i procedura porównania.
+
+@ basic BC31-BC38 - code
+en Second half of SIGN: turns the sign byte (bit 7 into the carry) into $FF for a negative and $01 for a positive number and returns. The comparison routine also jumps here to turn its result into 0, 1 or $FF.
+pl Druga połowa SIGN: zamienia bajt znaku (bit 7 do przeniesienia) na $FF dla liczby ujemnej i $01 dla dodatniej i wraca. Skacze tu też procedura porównania, żeby zamienić wynik na 0, 1 lub $FF.
+
+@ basic BC39-BC3B SGN code
+en SGN: the sign of FAC1 as a number: -1, 0 or 1. It calls SIGN and falls into the routine at $BC3C, which turns the signed byte in A into a floating point number.
+pl SGN: znak FAC1 jako liczba: -1, 0 lub 1. Woła SIGN i przechodzi do procedury w $BC3C, która zamienia bajt ze znakiem z A na liczbę zmiennoprzecinkową.
+
+@ basic BC3C-BC43 - code
+en Converts the signed byte in A into FAC1: A becomes the top mantissa byte, the next byte is cleared and the exponent is set to $88, then the code goes on at $BC44 to take the sign. Used by SGN and by the routine at $BD7E that adds a decimal digit to FAC1.
+pl Zamienia bajt ze znakiem z A na FAC1: A staje się najwyższym bajtem mantysy, następny bajt jest zerowany, a wykładnik ustawiony na $88, po czym kod idzie dalej od $BC44, żeby wziąć znak. Używają go SGN i procedura z $BD7E, która dodaje cyfrę dziesiętną do FAC1.
+
+@ basic BC44-BC48 - code
+en Takes the sign of an integer that is already in the two top mantissa bytes of FAC1 (the high byte first) and has its exponent in X ($90 for 16 bits, $88 for a byte): the carry is made from the inverted sign bit, so that a negative number is negated later, and the code falls into $BC49. Entered from GIVAYF and from the byte-to-float routine at $BC3C.
+pl Bierze znak liczby całkowitej, która jest już w dwóch najwyższych bajtach mantysy FAC1 (starszy bajt pierwszy) i ma wykładnik w X ($90 dla 16 bitów, $88 dla bajtu): przeniesienie powstaje z odwróconego bitu znaku, dzięki czemu liczba ujemna zostanie później zanegowana, i kod przechodzi w $BC49. Wchodzi się tu z GIVAYF i z procedury bajt-na-liczbę z $BC3C.
+
+@ basic BC49-BC4E - code
+en Clears the two low mantissa bytes of FAC1 and falls into $BC4F. With the exponent in X and the carry set for a positive number it is the entry for unsigned 16-bit integers, as in the line number printing routine at $BDCD (X = $90, carry set).
+pl Zeruje dwa niższe bajty mantysy FAC1 i przechodzi w $BC4F. Z wykładnikiem w X i przeniesieniem ustawionym dla liczby dodatniej jest wejściem dla 16-bitowych liczb całkowitych bez znaku, jak w procedurze drukowania numeru linii z $BDCD (X = $90, przeniesienie ustawione).
+
+@ basic BC4F-BC57 - code
+en Final step of an integer-to-float conversion: it stores X as the exponent of FAC1, clears the rounding byte and the sign and then normalises through $B8D2, which negates a mantissa first if the carry says the number was negative. Also entered from the TI conversion code.
+pl Ostatni krok zamiany liczby całkowitej na zmiennoprzecinkową: zapisuje X jako wykładnik FAC1, zeruje bajt zaokrąglenia i znak, po czym normalizuje przez $B8D2, które najpierw neguje mantysę, jeśli przeniesienie mówi, że liczba była ujemna. Wchodzi się tu też z kodu konwersji TI.
+
+@ basic BC58-BC5A ABS code
+en ABS: the absolute value of FAC1. It shifts the sign byte right so that bit 7 is clear, which makes the number positive. The next byte is the tail of the same instruction.
+pl ABS: wartość bezwzględna FAC1. Przesuwa bajt znaku w prawo, żeby bit 7 był wyzerowany, co czyni liczbę dodatnią. Następny bajt to końcówka tej samej instrukcji.
+
+@ basic BC5B-BC5C FCOMP code
+en Compares FAC1 with the packed number at A low / Y high. Out: A = $00 if they are equal, $01 if FAC1 is the larger, $FF if it is smaller, with the flags to match. A zero number is compared by sign; otherwise the signs, the exponents and then the mantissa bytes decide. Used by the relational operators, NEXT and the number-to-text conversion.
+pl Porównuje FAC1 z liczbą spakowaną spod adresu A młodszy / Y starszy. Wyjście: A = $00, gdy są równe, $01, gdy FAC1 jest większe, $FF, gdy mniejsze, z odpowiednimi flagami. Liczba zerowa jest porównywana po znaku; w przeciwnym razie decydują znaki, wykładniki i bajty mantysy. Używają jej operatory relacji, NEXT i zamiana liczby na tekst.
+
+@ basic BC5D-BC9A - code
+en The body of the comparison: it compares the exponent, then the mantissa bytes and the rounding byte of FAC1 with those at the pointer in $0024/$0025. Equal numbers return A = 0; a difference sets A through $BC31 according to which is larger and the sign. The NEXT statement jumps in here after setting the pointer itself.
+pl Treść porównania: porównuje wykładnik, potem bajty mantysy i bajt zaokrąglenia FAC1 z tymi pod wskaźnikiem z $0024/$0025. Równe liczby dają A = 0; różnica ustawia A przez $BC31 zależnie od tego, która jest większa, i od znaku. Instrukcja NEXT wskakuje tu po samodzielnym ustawieniu wskaźnika.
+
+@ basic BC9B-BCCB QINT code
+en QINT: converts FAC1 to a 32-bit two's complement integer in the four mantissa bytes ($62-$65), most significant first. A zero exponent gives zero. The mantissa is shifted right by the difference of the exponent from 32 (a negative number is complemented first, shifted with its sign kept and the sign byte is left in BITS), so the fraction is dropped and negative numbers round toward minus infinity. Called by INT, the number-to-text conversion, the integer-to-address conversion and the TI$ assignment.
+pl QINT: zamienia FAC1 na 32-bitową liczbę całkowitą w kodzie uzupełnień do dwóch w czterech bajtach mantysy ($62-$65), najstarszy pierwszy. Zerowy wykładnik daje zero. Mantysa jest przesuwana w prawo o różnicę wykładnika od 32 (liczba ujemna jest najpierw dopełniana, przesuwana z zachowaniem znaku, a bajt znaku zostaje w BITS), więc ułamek jest odrzucany, a liczby ujemne zaokrąglają się w stronę minus nieskończoności. Wołają ją INT, zamiana liczby na tekst, zamiana liczby na adres i przypisanie TI$.
+
+@ basic BCCC-BCF2 INT code
+en INT: the integer part of FAC1, rounded toward minus infinity (INT(-1.5) is -2). A number whose exponent is already $A0 or more has no fraction and is left alone. Otherwise it converts with QINT, restores the sign, sets the exponent to $A0 and normalises. The low byte of the result is also left in the work cell at $0007 (CHARAC), which EXP and the power operator use. At $BCE9 the shared code that clears the mantissa and returns with A = 0.
+pl INT: część całkowita FAC1, zaokrąglona w stronę minus nieskończoności (INT(-1,5) to -2). Liczba, której wykładnik wynosi już $A0 lub więcej, nie ma ułamka i zostaje bez zmian. W przeciwnym razie zamienia przez QINT, przywraca znak, ustawia wykładnik $A0 i normalizuje. Najmłodszy bajt wyniku zostaje też w komórce roboczej $0007 (CHARAC), której używają EXP i operator potęgi. W $BCE9 wspólny kod, który zeruje mantysę i wraca z A = 0.
+
+@ basic BCF3-BD09 FIN code
+en FIN: reads a number from the text at TXTPTR into FAC1. In: A = the first character (the carry clear when it is a digit), which CHRGET has just delivered. It clears the work area $005D-$0067 (digit count, exponent, flags and the sign), accepts a leading minus or plus and continues with the digit loop at $BD0A. Out: FAC1 = the number, TXTPTR after it, A = the next character. Called by the expression evaluator for numeric constants, by READ, INPUT and GET through RGDET, and by VAL.
+pl FIN: czyta liczbę z tekstu pod TXTPTR do FAC1. Wejście: A = pierwszy znak (przeniesienie wyzerowane, gdy to cyfra), właśnie dostarczony przez CHRGET. Zeruje obszar roboczy $005D-$0067 (liczba cyfr, wykładnik, flagi i znak), przyjmuje poprzedzający minus lub plus i przechodzi do pętli cyfr w $BD0A. Wyjście: FAC1 = liczba, TXTPTR za nią, A = następny znak. Wołają ją ewaluator wyrażeń dla stałych liczbowych, READ, INPUT i GET przez RGDET oraz VAL.
+
+@ basic BD0A-BD2F - code
+en The digit loop of FIN: it fetches the next character; a digit goes to $BD6A, which multiplies FAC1 by ten and adds the digit; a decimal point is noted once (and the count of digits after it begins); the letter E starts the exponent and takes an optional plus or minus (the BASIC tokens for the signs are accepted too). At the end it goes on to the scaling at $BD30.
+pl Pętla cyfr FIN: pobiera następny znak; cyfra idzie do $BD6A, które mnoży FAC1 przez dziesięć i dodaje cyfrę; kropka dziesiętna jest odnotowywana raz (i zaczyna się liczenie cyfr po niej); litera E zaczyna wykładnik i przyjmuje opcjonalny plus lub minus (przyjmowane są też tokeny BASIC-a dla tych znaków). Na końcu przechodzi do skalowania w $BD30.
+
+@ basic BD30-BD7D - code
+en Second half of FIN. It reads the digits of the exponent after the letter E ($BD33 and $BD91, a positive exponent of more than two digits gives OVERFLOW ERROR, a negative one counts as 100) and then scales: the decimal exponent minus the number of digits after the point decides how many times FAC1 is multiplied or divided by ten (MUL10, DIV10). If the number was negative it finishes by negating FAC1 through NEGOP. At $BD6A it also holds the code that handles one digit: multiply by ten, add the digit with $BD7E and loop back to $BD0A.
+pl Druga połowa FIN. Czyta cyfry wykładnika po literze E ($BD33 i $BD91, dodatni wykładnik o więcej niż dwóch cyfrach daje OVERFLOW ERROR, ujemny liczy się jako 100), a potem skaluje: dziesiętny wykładnik minus liczba cyfr po kropce decyduje, ile razy FAC1 jest mnożone lub dzielone przez dziesięć (MUL10, DIV10). Jeśli liczba była ujemna, kończy negacją FAC1 przez NEGOP. W $BD6A mieści też kod obsługi jednej cyfry: mnoży przez dziesięć, dodaje cyfrę przez $BD7E i wraca do $BD0A.
+
+@ basic BD7E-BDB2 - code
+en Adds a small integer to FAC1: A = a digit from 0 to 9. In: FAC1, A. Out: FAC1 plus A. It saves A, copies FAC1 into FAC2, turns A into a floating point number with $BC3C and adds with the add code at $B86A. Called by FIN for every digit and by LOG to add the binary exponent.
+pl Dodaje do FAC1 małą liczbę całkowitą: A = cyfra od 0 do 9. Wejście: FAC1, A. Wyjście: FAC1 plus A. Zachowuje A, kopiuje FAC1 do FAC2, zamienia A na liczbę zmiennoprzecinkową przez $BC3C i dodaje kodem dodawania z $B86A. Woła ją FIN dla każdej cyfry i LOG do dodania wykładnika dwójkowego.
+
+@ basic BDB3-BDC1 N0999 data
+en Three constants of the number-to-text conversion, as packed numbers: 99999999.9 at $BDB3, 999999999.9 at $BDB8 and 1E9 at $BDBD. The conversion compares the number with the first two to find its decimal exponent and multiplies a number below one by the last.
+pl Trzy stałe zamiany liczby na tekst jako liczby spakowane: 99999999,9 pod $BDB3, 999999999,9 pod $BDB8 i 1E9 pod $BDBD. Zamiana porównuje liczbę z dwiema pierwszymi, by wyznaczyć jej dziesiętny wykładnik, a liczbę mniejszą od jedności mnoży przez ostatnią.
+
+@ basic BDC2-BDCC INPRT code
+en Prints the text IN followed by the current line number: it points A/Y at the message IN ($A371), prints it with $BDDA and loads the line number CURLIN into A and X, then falls into the printing of an unsigned integer. Called by the error message code when a program is running.
+pl Drukuje tekst IN i bieżący numer linii: kieruje A/Y na komunikat IN ($A371), drukuje go przez $BDDA i ładuje numer linii CURLIN do A i X, po czym przechodzi w drukowanie liczby całkowitej bez znaku. Woła ją kod komunikatu błędu, gdy działa program.
+
+@ basic BDCD-BDD9 - code
+en Prints an unsigned 16-bit integer in decimal: A = the high byte, X = the low byte. It builds FAC1 from them ($90 exponent, carry set), converts to text with FOUT and prints the string. Used for line numbers by LIST and by the error messages.
+pl Drukuje 16-bitową liczbę całkowitą bez znaku dziesiętnie: A = starszy bajt, X = młodszy bajt. Buduje z nich FAC1 (wykładnik $90, przeniesienie ustawione), zamienia na tekst przez FOUT i drukuje napis. Używane do numerów linii przez LIST i przez komunikaty błędów.
+
+@ basic BDDA-BDDC - code
+en Prints the zero-terminated string at A low / Y high: a jump into STROUT. Called by the line number printing code.
+pl Drukuje napis zakończony zerem spod adresu A młodszy / Y starszy: skok w STROUT. Woła je kod drukowania numeru linii.
+
+@ basic BDDD-BDDE FOUT code
+en FOUT: converts FAC1 to text. The result is a zero-terminated string in the buffer at $0100 and A low / Y high ($00 / $01) point to it on return. This entry starts the text at index 1 of the buffer; the routine at $BDDF does the work. Called by PRINT, STR$ and the line number printing.
+pl FOUT: zamienia FAC1 na tekst. Wynikiem jest napis zakończony zerem w buforze od $0100, a A młodszy / Y starszy ($00 / $01) wskazują go po powrocie. To wejście zaczyna tekst od indeksu 1 bufora; pracę wykonuje procedura od $BDDF. Wołają je PRINT, STR$ i drukowanie numerów linii.
+
+@ basic BDDF-BE67 - code
+en The number-to-text conversion proper, with Y the buffer index at which the text starts. It writes a space or a minus for the sign, gives a zero number the single digit 0 ($BF04), and otherwise finds the decimal exponent by comparing FAC1 with 99999999.9 and 999999999.9 and multiplying or dividing by ten, rounds by adding 0.5 (FADDH), converts to an integer with QINT and then takes the digits one by one with the loop at $BE68. Numbers from 0.01 to 999999999 are written in plain notation, anything else with an exponent (E+nn).
+pl Właściwa zamiana liczby na tekst, gdzie Y jest indeksem bufora, od którego zaczyna się tekst. Zapisuje spację lub minus jako znak, liczbie zerowej daje jedną cyfrę 0 ($BF04), a w innym przypadku wyznacza dziesiętny wykładnik, porównując FAC1 z 99999999,9 i 999999999,9 i mnożąc albo dzieląc przez dziesięć, zaokrągla dodając 0,5 (FADDH), zamienia na liczbę całkowitą przez QINT i bierze cyfry jedna po drugiej pętlą od $BE68. Liczby od 0,01 do 999999999 są zapisywane zwykle, wszystko inne z wykładnikiem (E+nn).
+
+@ basic BE68-BF03 FOUTIM code
+en The digit loop of the number-to-text conversion. Y = the offset into the table of four-byte constants at $BF16 (0 for the powers of ten, $24 for the jiffy clock units of TI$). For each digit it adds the constant, whose sign alternates, to the integer in FAC1 until the sign of the result changes, which counts the digit; it writes the digit into the buffer, puts a decimal point at the right place, and stops at the end of the table. It then removes trailing zeros and appends the exponent E+nn or E-nn when one is needed. Also used by the TI$ read to make HHMMSS.
+pl Pętla cyfr zamiany liczby na tekst. Y = przesunięcie w tablicy czterobajtowych stałych od $BF16 (0 dla potęg dziesięciu, $24 dla jednostek zegara TI$). Dla każdej cyfry dodaje stałą o naprzemiennym znaku do liczby całkowitej w FAC1, aż zmieni się znak wyniku, co liczy cyfrę; zapisuje cyfrę w buforze, wstawia kropkę dziesiętną we właściwym miejscu i kończy na końcu tablicy. Potem usuwa końcowe zera i dopisuje wykładnik E+nn lub E-nn, gdy jest potrzebny. Używa jej też odczyt TI$, by zrobić GGMMSS.
+
+@ basic BF04-BF10 - code
+en Ends the text in the buffer: it stores A at the current index (for a zero number this is the character 0), writes the terminating zero byte after it and returns A = $00, Y = $01, the address of the buffer $0100. Also entered at $BF07 from the exponent code.
+pl Kończy tekst w buforze: zapisuje A pod bieżącym indeksem (dla liczby zerowej to znak 0), zapisuje za nim kończący bajt zero i wraca z A = $00, Y = $01, czyli adresem bufora $0100. Wchodzi się tu też w $BF07 z kodu wykładnika.
+
+@ basic BF11-BF70 FHALF data
+en Constants of the number-to-text conversion and of SQR. $BF11: the number 0.5 in packed form (five bytes). $BF16-$BF39: nine four-byte two's complement integers, alternating in sign, -100000000, 10000000, -1000000, 100000, -10000, 1000, -100, 10 and -1, from which the digits of a number are taken (table offset 0). $BF3A-$BF51: the same for the jiffy clock, in jiffies of 1/60 second: -2160000 (ten hours), 216000, -36000, 3600, -600 and 60 (table offset $24). $BF52-$BF70 are unused filler bytes.
+pl Stałe zamiany liczby na tekst i SQR. $BF11: liczba 0,5 w postaci spakowanej (pięć bajtów). $BF16-$BF39: dziewięć czterobajtowych liczb całkowitych w kodzie uzupełnień do dwóch, o naprzemiennych znakach, -100000000, 10000000, -1000000, 100000, -10000, 1000, -100, 10 i -1, z których bierze się cyfry liczby (przesunięcie tablicy 0). $BF3A-$BF51: to samo dla zegara jiffy, w jiffach po 1/60 sekundy: -2160000 (dziesięć godzin), 216000, -36000, 3600, -600 i 60 (przesunięcie tablicy $24). $BF52-$BF70 to nieużywane bajty wypełnienia.
+
+@ basic BF71-BF7A SQR code
+en SQR: the square root of FAC1, computed as FAC1 to the power 0.5. It copies FAC1 into FAC2 (MOVAF), loads the constant 0.5 from $BF11 into FAC1 and falls into the power operator. A negative argument ends in ILLEGAL QUANTITY ERROR in the logarithm.
+pl SQR: pierwiastek kwadratowy z FAC1, liczony jako FAC1 do potęgi 0,5. Kopiuje FAC1 do FAC2 (MOVAF), ładuje do FAC1 stałą 0,5 z $BF11 i przechodzi w operator potęgi. Argument ujemny kończy się ILLEGAL QUANTITY ERROR w logarytmie.
+
+@ basic BF7B-BFB3 FPWRT code
+en The power operator ^: FAC1 becomes FAC2 raised to the power FAC1. An exponent of zero goes to EXP and gives 1; a base of zero gives 0. The exponent is saved at $004E, and a negative base is allowed only when the exponent is a whole number (otherwise the logarithm raises ILLEGAL QUANTITY ERROR); the sign of the result is then taken from the lowest bit of the exponent. The value is EXP(exponent times LOG(base)).
+pl Operator potęgi ^: FAC1 staje się FAC2 podniesionym do potęgi FAC1. Wykładnik zero idzie do EXP i daje 1; podstawa zero daje 0. Wykładnik jest zachowywany w $004E, a podstawa ujemna jest dozwolona tylko przy wykładniku całkowitym (w przeciwnym razie logarytm zgłasza ILLEGAL QUANTITY ERROR); znak wyniku wynika wtedy z najmłodszego bitu wykładnika. Wartość to EXP(wykładnik razy LOG(podstawa)).
+
+@ basic BFB4-BFBE NEGOP code
+en Negates FAC1: the sign byte is inverted unless FAC1 is zero. This is the unary minus operator, and it is called by the power operator, the number reader, SIN and ATN.
+pl Neguje FAC1: bajt znaku jest odwracany, chyba że FAC1 jest zerem. To jednoargumentowy operator minus, wołają go operator potęgi, czytnik liczb, SIN i ATN.
+
+@ basic BFBF-BFEC LOGEB2 data
+en Constants of EXP: 1 divided by LOG(2), which is 1.442695041 (the first five bytes), then the table for the polynomial code at $BFC4: a count byte (7) and eight coefficients of the series for two to the power of a fraction.
+pl Stałe EXP: 1 podzielone przez LOG(2), czyli 1,442695041 (pierwsze pięć bajtów), potem tablica dla kodu wielomianów od $BFC4: bajt liczby (7) i osiem współczynników szeregu dla dwójki podniesionej do ułamka.
+
+@ basic BFED-BFFF EXP code
+en EXP: e raised to the power FAC1. It multiplies FAC1 by 1/LOG(2), rounds with the low byte and continues at $E000 in the second ROM chip, where the result is split into the integer part n and the fraction f, 2^f is found with the series at $BFC4 and the exponent of the result is set to n. Called by the power operator.
+pl EXP: e podniesione do potęgi FAC1. Mnoży FAC1 przez 1/LOG(2), zaokrągla najmłodszym bajtem i idzie dalej od $E000 w drugim układzie ROM, gdzie wynik jest rozdzielany na część całkowitą n i ułamek f, 2^f wyznacza szereg z $BFC4, a wykładnik wyniku ustawiany jest na n. Woła go operator potęgi.

@@ -147,13 +147,13 @@ func (s *TextScreen) CheckCell(x, y int, c Cell) error {
 	}
 	if s.Mode() == TextECM {
 		if c.Code > 63 {
-			return &ConstraintError{"ECM mode has only 64 characters (code 0-63)"}
+			return constraint("gfx_rule_ecm_chars", "ECM mode has only 64 characters (code 0-63)", "")
 		}
 		if c.Bg > 3 {
-			return &ConstraintError{"ECM has four backgrounds (0-3)"}
+			return constraint("gfx_rule_ecm_bg", "ECM has four backgrounds (0-3)", "")
 		}
 	} else if c.Bg != 0 {
-		return &ConstraintError{"background select needs ECM mode"}
+		return constraint("gfx_rule_bg_ecm", "background select needs ECM mode", "")
 	}
 	return nil
 }

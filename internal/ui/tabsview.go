@@ -90,6 +90,7 @@ func clampRatio(r float64) float64 { return min(max(r, 0.15), 0.85) }
 func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org image.Point) {
 	size := gtx.Constraints.Max
 	bh := gtx.Dp(tabBarDp)
+	g.orgPx, g.bodyDy = org, bh
 	fill(gtx, image.Rectangle{Max: size}, colBg)
 	s.layoutTabStrip(gtx, g, size.X, bh, focused, org)
 
@@ -121,6 +122,9 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	case t == nil:
 	case focused && s.gfx.imp != nil:
 		s.layoutImport(gtx)
+	case t.dt != nil:
+		s.disk.origin = g.orgPx.Add(image.Pt(0, g.bodyDy))
+		s.layoutDiskTab(gtx, t.dt, focused)
 	case t.gt != nil:
 		s.layoutGfxTab(gtx, t.gt, focused)
 	default:
@@ -148,6 +152,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.hover(od, t.ed, ev.Offset)
 			case view.DefinitionEvent:
 				s.langGoto(od, t.ed, ev.Offset)
+			case view.ContextMenuEvent:
+				s.openEditorMenu(g, od, t.ed, ev)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
 			case view.EscapeEvent:
@@ -158,6 +164,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 					s.closePalette()
 				case s.menu.active():
 					s.closeMenus()
+				case s.fb.open:
+					s.closeFind()
 				}
 			}
 		}

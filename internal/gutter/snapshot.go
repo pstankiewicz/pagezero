@@ -47,6 +47,7 @@ type Snapshot struct {
 	TooBig bool
 
 	files map[string][]cell // by key(path), index = 0-based line
+	syms  map[string]Sym
 }
 
 // Cell returns what to show for a 0-based line of a project-relative file.
@@ -145,5 +146,40 @@ func newSnapshot(r *zpasm.Result, entry string, gen uint64) *Snapshot {
 			cs[d.Line-1] = cell{}
 		}
 	}
+	// The symbols, for the memory cell documentation: a label or constant
+	// that stands for an address is looked up by name.
+	for _, l := range r.Labels {
+		if len(sn.syms) >= maxSyms {
+			break
+		}
+		if l.Local {
+			continue
+		}
+		if sn.syms == nil {
+			sn.syms = map[string]Sym{}
+		}
+		if _, dup := sn.syms[l.Name]; !dup {
+			sn.syms[l.Name] = Sym{Value: l.Value, Label: l.Addr}
+		}
+	}
 	return sn
+}
+
+// maxSyms bounds the symbols a snapshot keeps.
+const maxSyms = 20000
+
+// Sym is a symbol of the assembled program: a label (an address of the
+// program) or a constant.
+type Sym struct {
+	Value int64
+	Label bool
+}
+
+// Symbol finds a global symbol of the assembly by name.
+func (s *Snapshot) Symbol(name string) (Sym, bool) {
+	if s == nil {
+		return Sym{}, false
+	}
+	v, ok := s.syms[name]
+	return v, ok
 }

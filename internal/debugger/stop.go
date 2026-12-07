@@ -191,9 +191,12 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		s.finalizeStopLocked(stop, regs)
 		s.state, s.cpuHalted, s.op, s.wantHold = Stopped, true, nil, false
 		s.closeWakeLocked()
+		// The event is queued before the lock is let go: whoever sees the
+		// new state can act on it, and its own events (a resume) must come
+		// after this one.
+		s.emit(Event{Kind: EventStopped, State: Stopped, Stop: stop})
 		s.mu.Unlock()
 		s.broadcast()
-		s.emit(Event{Kind: EventStopped, State: Stopped, Stop: stop})
 		return
 	}
 	if s.wantHold {

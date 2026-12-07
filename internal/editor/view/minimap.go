@@ -281,6 +281,7 @@ func (e *Editor) mmRender(h int) {
 		}
 		line = e.nextVisible(line)
 	}
+	e.mmFindMarks()
 	m.op = paint.NewImageOp(m.img)
 	m.hasOp = true
 }

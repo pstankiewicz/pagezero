@@ -10,6 +10,7 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/machine"
+	"pagezero/internal/profiler"
 )
 
 // DebugSession is what the IDE needs from a debugger session;
@@ -36,6 +37,12 @@ type DebugSession interface {
 	// program this way, after the breakpoints are set.
 	Reset(ctx context.Context, hard bool) error
 	StopOnBasicError(ctx context.Context, on bool) error
+	// StopOnInterrupts picks the interrupt entries (BRK, IRQ, NMI) that stop
+	// the program; RunToRaster runs until the raster reaches a line and
+	// StepFrame until the next frame.
+	StopOnInterrupts(ctx context.Context, want debugger.InterruptStops) error
+	RunToRaster(ctx context.Context, line int) error
+	StepFrame(ctx context.Context) error
 
 	Registers() (debugger.Registers, debugger.RegChanged, error)
 	SetRegister(ctx context.Context, name string, value uint16) error
@@ -45,6 +52,10 @@ type DebugSession interface {
 	History(ctx context.Context, n int) (debugger.History, error)
 	ResetStopwatch(ctx context.Context) error
 	MeasureFunction(ctx context.Context, spec debugger.MeasureSpec) (debugger.MeasureResult, error)
+	ProfileStart(ctx context.Context) error
+	ProfileCollect(ctx context.Context, stop bool) (*profiler.Profile, error)
+	PrepareHistory(ctx context.Context, want int) (int, error)
+	CaptureHistory(ctx context.Context, n int) (debugger.HistoryCapture, error)
 
 	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
 	AddWatchpoint(ctx context.Context, spec debugger.WatchSpec) (debugger.Point, error)
@@ -77,10 +88,15 @@ type DebugStatus struct {
 	Basic bool   // a BASIC program: stepping goes by BASIC line
 	Err   string // the last problem a command ran into, for the status bar
 	Logs  int    // number of logpoint lines so far
+	// Stops are the interrupt entries the program stops at.
+	Stops debugger.InterruptStops
 	// Timing is the video timing the cycle counts are converted with.
 	Timing machine.Timing
 	// Measure is the function measurement: running, or the last result.
 	Measure MeasureState
+	// Profile and Timeline are the profiler and the raster timeline.
+	Profile  ProfileState
+	Timeline TimelineState
 }
 
 // Stopped reports whether the program is stopped and can be inspected.
@@ -107,11 +123,15 @@ type Debug struct {
 	charROM    []byte
 	histN      int          // instructions of history to read; 0: the default
 	hist       historyCache // the history read for the current stop
-	temp       int          // id of the one-shot breakpoint of a BASIC run to cursor, or 0
+	stops      debugger.InterruptStops
+	stopMu     sync.Mutex // serialises ToggleStopOn
+	temp       int        // id of the one-shot breakpoint of a BASIC run to cursor, or 0
 	timing     machine.Timing
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc
+	prof       profState
+	tline      timelineState
 
 	syncMu  sync.Mutex
 	applied map[int]*applied // store id → what the session holds
@@ -149,8 +169,9 @@ func (d *Debug) Status() DebugStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	ds := DebugStatus{
-		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs),
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
+		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(),
 	}
 	// A result is fresh while the stop it ended at is the current one.
 	ds.Measure.Fresh = ds.Measure.Done && d.stop != nil && d.stop.Seq == ds.Measure.Seq
@@ -233,6 +254,7 @@ func (d *Debug) Close() {
 	d.closed = true
 	d.mu.Unlock()
 	d.CancelMeasure()
+	d.cancelProfiling()
 	d.sess.Close()
 	d.wg.Wait()
 }
@@ -336,6 +358,53 @@ func (d *Debug) RunToLine(file string, line int) {
 	})
 }
 
+// StepFrame runs the program until the next frame (the raster comes round to
+// its line again) and stops there.
+func (d *Debug) StepFrame() { d.do(d.sess.StepFrame) }
+
+// RunToRaster runs until the raster beam reaches a line (0 to 511).
+func (d *Debug) RunToRaster(line int) {
+	d.do(func(ctx context.Context) error { return d.sess.RunToRaster(ctx, line) })
+}
+
+// InterruptKind names an interrupt entry the program can stop at.
+type InterruptKind int
+
+// The interrupt entries.
+const (
+	InterruptBRK InterruptKind = iota
+	InterruptIRQ
+	InterruptNMI
+)
+
+// ToggleStopOn turns the stop at an interrupt entry on or off. The setting
+// changes only when the debugger took it.
+func (d *Debug) ToggleStopOn(k InterruptKind) {
+	d.do(func(ctx context.Context) error {
+		d.stopMu.Lock() // one change at a time: each starts from the last one
+		defer d.stopMu.Unlock()
+		d.mu.Lock()
+		want := d.stops
+		d.mu.Unlock()
+		switch k {
+		case InterruptBRK:
+			want.BRK = !want.BRK
+		case InterruptIRQ:
+			want.IRQ = !want.IRQ
+		case InterruptNMI:
+			want.NMI = !want.NMI
+		}
+		if err := d.sess.StopOnInterrupts(ctx, want); err != nil {
+			return err
+		}
+		d.mu.Lock()
+		d.stops = want
+		d.mu.Unlock()
+		d.notify()
+		return nil
+	})
+}
+
 // RunToAddr runs until the CPU reaches addr.
 func (d *Debug) RunToAddr(addr uint16) {
 	d.do(func(ctx context.Context) error { return d.sess.RunTo(ctx, addr) })
@@ -394,10 +463,14 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 			if !b.Resolved || b.Err != "" {
 				continue
 			}
-			p, err := d.sess.AddBreakpoint(ctx, debugger.BreakpointSpec{
+			spec := debugger.BreakpointSpec{
 				File: b.File, Line: b.Line, Basic: d.basic,
 				Condition: b.Condition, Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled,
-			})
+			}
+			if b.ByAddr { // an instruction address: no file, no line
+				spec = debugger.BreakpointSpec{Addr: uint16(b.Line), Condition: b.Condition, Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled}
+			}
+			p, err := d.sess.AddBreakpoint(ctx, spec)
 			if err != nil {
 				msg := clip(err.Error())
 				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })

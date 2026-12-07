@@ -1,0 +1,47 @@
+
+Function ff48                                                                  
+
+   Contexts [2]
+   Subcontexts 
+
+   Entered                76 times
+   Exited                 76 times
+   Total               81168 cycles       82.4 ms
+   Self                81168 cycles       82.4 ms
+   Average              1068 cycles       1.08 ms
+   Stolen total         6536 cycles       6.63 ms
+   Stolen self          6536 cycles       6.63 ms
+   Avg inc stolen       1154 cycles       1.17 ms
+
+   Memory Banking Config: 7
+
+       Cycles      %         Times OPC Branch% Address  Disassembly
+------------- ------ ------------- --- ------- -------  -------------------------
+          152   0.2%            76 2          .C:0845   A9 FF       LDA #$FF
+          304   0.4%            76 4          .C:0847   8D 19 D0    STA $D019
+          152   0.2%            76 2          .C:084a   A2 C8       LDX #$C8
+        30400  37.5%         15200 2          .C:084c   CA          DEX
+        45524  56.1%         15200 3.0  99.5% .C:084d   D0 FD       BNE $084C
+          228   0.3%            76 3          .C:084f   4C 81 EA    JMP $EA81
+                                            ...
+          304   0.4%            76 4          .C:ea81   68          PLA
+          152   0.2%            76 2          .C:ea82   A8          TAY
+          304   0.4%            76 4          .C:ea83   68          PLA
+          152   0.2%            76 2          .C:ea84   AA          TAX
+          304   0.4%            76 4          .C:ea85   68          PLA
+          456   0.6%            76 6          .C:ea86   40          RTI
+                                            ...
+          228   0.3%            76 3         *.C:ff48   48          PHA
+          152   0.2%            76 2          .C:ff49   8A          TXA
+          228   0.3%            76 3          .C:ff4a   48          PHA
+          152   0.2%            76 2          .C:ff4b   98          TYA
+          228   0.3%            76 3          .C:ff4c   48          PHA
+          152   0.2%            76 2          .C:ff4d   BA          TSX
+          304   0.4%            76 4          .C:ff4e   BD 04 01    LDA $0104,X
+          152   0.2%            76 2          .C:ff51   29 10       AND #$10
+          228   0.3%            76 3     100% .C:ff53   F0 03       BEQ $FF58
+                                            ...
+          380   0.5%            76 5          .C:ff58   6C 14 03    JMP ($0314) ; -> $0845
+                                            ...
+          532   0.7%            76 7          IRQ 
+(C:$0842) 

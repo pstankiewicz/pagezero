@@ -23,6 +23,10 @@ import (
 func (s *state) registerCommands() {
 	s.registerDebugCommands()
 	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
+	s.disp.On(ide.CmdRebuild, func() { s.startJob(jobRebuild) })
+	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
+	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
+	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
 	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
@@ -55,6 +59,7 @@ func (s *state) discover(arg string) {
 // poll takes in what the background goroutines have produced since the last
 // frame: the project and the controller's status.
 func (s *state) poll() {
+	s.pollPack()
 	if s.wsCh != nil {
 		select {
 		case ws := <-s.wsCh:
@@ -108,6 +113,9 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	if root != "" {
 		s.sess.Last = root
 		s.recordRecent(root, true)
+	}
+	if rs != nil {
+		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 	}
 	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
 	if ws.Err != nil {
@@ -163,6 +171,8 @@ const (
 	jobRun
 	jobDebug
 	jobUltimate
+	jobRebuild    // build the target again even when nothing changed
+	jobRebuildAll // build every target of the project again
 )
 
 // startJob saves the open files and starts a build, a build and run, or a
@@ -180,6 +190,7 @@ func (s *state) startJob(kind jobKind) {
 		return
 	}
 	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {
@@ -196,6 +207,11 @@ func (s *state) startJob(kind jobKind) {
 // saveAll writes every changed document that has a file: a build reads the
 // files from disk, and an include may be open in the background.
 func (s *state) saveAll() bool {
+	for _, d := range s.disk.models {
+		if !s.saveDiskModel(d) {
+			return false
+		}
+	}
 	for _, d := range s.docs {
 		if d.doc.Path == "" || !d.doc.Buf.Modified() {
 			continue
@@ -247,7 +263,21 @@ func (s *state) describe(st ide.Status) string {
 			}
 			return s.tr.TF("status_build_crt", data)
 		}
-		if st.Warnings > 0 {
+		if r.PackedFrom > 0 {
+			data["From"], data["To"] = r.PackedFrom, r.PackedTo
+			data["Percent"] = packPercent(r.PackedFrom, r.PackedTo)
+			switch {
+			case r.Skipped:
+				return s.tr.TF("status_build_uptodate_packed", data)
+			case st.Warnings > 0:
+				return s.tr.TF("status_build_packed_warnings", data)
+			}
+			return s.tr.TF("status_build_packed", data)
+		}
+		switch {
+		case r.Skipped:
+			return s.tr.TF("status_build_uptodate", data)
+		case st.Warnings > 0:
 			return s.tr.TF("status_build_ok_warnings", data)
 		}
 		return s.tr.TF("status_build_ok", data)
@@ -298,6 +328,8 @@ func (s *state) describe(st ide.Status) string {
 			path = "settings.toml"
 		}
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
+	case ide.KindBadSIDChips:
+		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
 	case ide.KindNoDialect:
 		path := st.SettingsPath
 		if path == "" {
@@ -310,6 +342,15 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_no_dialect", data)
 	}
 	return ""
+}
+
+// packPercent is the size after packing as a share of the size before, rounded
+// to a whole percent ("62" for 1000 packed to 620 bytes).
+func packPercent(from, to int) int {
+	if from <= 0 {
+		return 0
+	}
+	return (to*100 + from/2) / from
 }
 
 // ultimateErr is the reason an Ultimate call failed, in the UI's language
@@ -394,6 +435,11 @@ func (s *state) afterPanel(gtx layout.Context) {
 		s.panel.closeReq = false
 		s.panel.visible = false
 		s.focus = true
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.panel.fixReq {
+		s.panel.fixReq = false
+		s.portFixSelected()
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if i := s.panel.activated; i >= 0 {

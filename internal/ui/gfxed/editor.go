@@ -192,6 +192,10 @@ func (e *Editor) Bytes(p gfx.Part) []byte { return e.h.Bytes(p) }
 // none).
 func (e *Editor) Status() string { return e.msg }
 
+// SetTranslator switches the language of the editor's texts. The last
+// message stays as it is; the caller words it again with SetStatus.
+func (e *Editor) SetTranslator(tr Translator) { e.tr = tr }
+
 // SetStatus sets the message shown in the status bar.
 func (e *Editor) SetStatus(s string) { e.msg = s }
 
@@ -415,13 +419,13 @@ func (e *Editor) refuse(err error) {
 			"Count": len(c.Colours), "Limit": c.Limit, "Colours": names,
 		})
 	case errors.As(err, &ce):
-		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": ce.Msg})
+		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": e.ruleText(ce)})
 	case errors.Is(err, gfx.ErrClipType):
 		e.msg = e.tr.T("gfx_clip_type")
 	case errors.Is(err, gfx.ErrRange):
 		e.msg = e.tr.T("gfx_out_of_range")
 	default:
-		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": err.Error()})
+		e.msg = e.tr.TF("gfx_refused", map[string]any{"Why": e.tr.T("gfx_refused_other")})
 	}
 }
 

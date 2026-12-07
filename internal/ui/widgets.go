@@ -98,11 +98,18 @@ func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
 	return d.Size.X
 }
 
+// textSpy, when set (tests only), sees every text the window draws through
+// drawText and the dock and SID painters.
+var textSpy func(string)
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {
 	if txt == "" {
 		return 0
+	}
+	if textSpy != nil {
+		textSpy(txt)
 	}
 	lb := material.Label(s.th, size, txt)
 	lb.Color, lb.MaxLines = c, 1

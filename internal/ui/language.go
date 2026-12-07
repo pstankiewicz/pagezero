@@ -1,0 +1,116 @@
+package ui
+
+import (
+	"path/filepath"
+
+	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
+	"pagezero/internal/settings"
+)
+
+// langIs reports whether the interface language has this base tag.
+func (s *state) langIs(base string) bool {
+	b, _ := s.tr.Language().Base()
+	return b.String() == base
+}
+
+// applyLanguage swaps the translator and rebuilds what caches texts (the menu
+// bar, the open command palette). Everything else asks s.tr on each frame.
+func (s *state) applyLanguage(tr *i18n.Localizer) {
+	old := s.tr
+	s.tr = tr
+	s.initMenu()
+	// Texts worded when they were made are worded again in the new language
+	// (a text that is not one of ours, such as a tool's output, stays).
+	rw := func(p *string) { *p = old.Reword(*p, tr) }
+	rw(&s.status)
+	if m := s.modal; m != nil {
+		rw(&m.title)
+		rw(&m.msg)
+		for i := range m.btns {
+			rw(&m.btns[i].label)
+		}
+	}
+	for p := s.menu.pop; p != nil; p = p.child {
+		for i := range p.items {
+			rw(&p.items[i].label)
+		}
+	}
+	if a := s.gfx.ask; a != nil {
+		rw(&a.label)
+		for i := range a.buttons {
+			rw(&a.buttons[i].label)
+		}
+	}
+	if d := s.gfx.imp; d != nil {
+		rw(&d.note)
+	}
+	rw(&s.mus.note)
+	rw(&s.mus.prompt.label)
+	rw(&s.mus.sfx.problem)
+	rw(&s.mm.note)
+	rw(&s.sid.note)
+	if s.dbg != nil {
+		rw(&s.dbg.note)
+		rw(&s.dbg.prompt.label)
+	}
+	for _, t := range s.gfx.tabs {
+		msg := old.Reword(t.ed.Status(), tr)
+		t.ed.SetTranslator(tr)
+		t.ed.SetStatus(msg)
+	}
+	for _, od := range s.docs {
+		if od.cmpSrc != nil {
+			od.title = tr.TF("git_head_title", map[string]any{"Name": filepath.Base(od.cmpSrc.doc.Path)})
+		}
+	}
+	if s.pal.open && !s.pal.files {
+		s.pal.titles = s.pal.titles[:0]
+		for _, c := range ide.AllCommands {
+			s.pal.titles = append(s.pal.titles, s.cmdTitle(c))
+		}
+		s.refilter()
+	}
+	s.wake()
+}
+
+// setUILanguage switches the interface language at once and, when save is
+// set, writes it to "[ui] language" in the settings file.
+func (s *state) setUILanguage(tag string, save bool) {
+	tr, err := i18n.New(tag)
+	if err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+		return
+	}
+	s.applyLanguage(tr)
+	if !save || s.cfg == nil {
+		return // without a config folder nothing is written (tests)
+	}
+	if err := settings.SetUILanguage(s.cfg.SettingsPath(), tag); err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+	}
+	s.langSig = s.settingsSig()
+}
+
+// languageRecheck follows an edit of "[ui] language" in the settings file
+// made while the app runs (it is called when the window gets the focus). The
+// -lang option wins over the file, so then nothing changes.
+func (s *state) languageRecheck() {
+	if s.cfg == nil || s.langPinned {
+		return
+	}
+	sig := s.settingsSig()
+	if sig == s.langSig {
+		return
+	}
+	s.langSig = sig
+	set, _, err := settings.Load(s.cfg.SettingsPath())
+	if err != nil {
+		return
+	}
+	tr, err := i18n.New(i18n.Choose("", set.UI.Language))
+	if err != nil || tr.Language() == s.tr.Language() {
+		return
+	}
+	s.applyLanguage(tr)
+}

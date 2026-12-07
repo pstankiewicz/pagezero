@@ -22,6 +22,9 @@ type dlgResult struct {
 	path string
 	err  error
 	then func(path string) // runs on the UI goroutine with the chosen path
+	// paths and thenN are the same for a dialog that takes several files.
+	paths []string
+	thenN func(paths []string)
 }
 
 type dialogs struct {
@@ -38,6 +41,7 @@ type dialogs struct {
 	// The dialogs themselves; tests replace them.
 	chooseFile   func() (string, error)
 	chooseFolder func() (string, error)
+	chooseFiles  func() ([]string, error)
 	saveFile     func(name string) (string, error)
 }
 
@@ -60,6 +64,23 @@ func (d *dialogs) attach(w *app.Window) {
 		return p, nil
 	}
 	d.chooseFolder = func() (string, error) { return d.explorer().ChooseFolder() }
+	d.chooseFiles = func() ([]string, error) {
+		rcs, err := d.explorer().ChooseFiles()
+		if err != nil {
+			return nil, err
+		}
+		var out []string
+		for _, rc := range rcs {
+			if p := pathOfFile(rc); p != "" {
+				out = append(out, p)
+			}
+			_ = rc.Close()
+		}
+		if len(out) == 0 {
+			return nil, errors.New("the system did not give a file path")
+		}
+		return out, nil
+	}
 	d.saveFile = func(name string) (string, error) {
 		wc, err := d.explorer().CreateFile(name)
 		if err != nil {
@@ -141,6 +162,31 @@ func (s *state) ask1(run func() (string, error), then func(string)) {
 	}()
 }
 
+// askFiles is ask1 for a dialog that takes several files.
+func (s *state) askFiles(run func() ([]string, error), then func([]string)) {
+	d := &s.dlg
+	if run == nil {
+		s.status = s.tr.T("status_no_dialog")
+		return
+	}
+	if d.busy {
+		return
+	}
+	d.busy = true
+	wake := s.wake
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				d.ch <- dlgResult{err: errors.New("the dialog failed")}
+				wake()
+			}
+		}()
+		ps, err := run()
+		d.ch <- dlgResult{paths: ps, err: err, thenN: then}
+		wake()
+	}()
+}
+
 // pollDialogs takes in the answer of a dialog.
 func (s *state) pollDialogs() {
 	select {
@@ -152,6 +198,8 @@ func (s *state) pollDialogs() {
 			s.status = s.tr.TF("error_dialog", map[string]any{"Err": r.err})
 		case r.then != nil && r.path != "":
 			r.then(r.path)
+		case r.thenN != nil && len(r.paths) > 0:
+			r.thenN(r.paths)
 		}
 		s.refocus()
 		if s.np.open {
@@ -237,6 +285,9 @@ func (s *state) saveDoc(od *openDoc) bool {
 
 // saveTab saves what a tab holds. It reports whether that is done now.
 func (s *state) saveTab(t *tab) bool {
+	if t.dt != nil {
+		return s.saveDiskTab(t.dt)
+	}
 	if t.gt != nil {
 		s.saveGfx(t.gt)
 		return !t.modified()

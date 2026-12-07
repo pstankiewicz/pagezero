@@ -1,7 +1,6 @@
 package basic
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -312,13 +311,22 @@ func ParseDirective(text []byte) (name string, ok bool) {
 // Problem says what is wrong with the directive: an unknown name, or a place
 // where it does not count.
 func (dir Directive) Problem() (Severity, string, bool) {
+	sev, key, args, bad := dir.ProblemKey()
+	if !bad {
+		return 0, "", false
+	}
+	return sev, MessageText(key, args...), true
+}
+
+// ProblemKey is Problem as a message key (see messages.go) and its arguments.
+func (dir Directive) ProblemKey() (sev Severity, key string, args []string, bad bool) {
 	switch {
 	case dir.Name == "":
-		return Error, "#dialect needs a name: v2, simons, tsb or tsbneo", true
+		return Error, "bas_dir_name", nil, true
 	case dir.Dialect == nil:
-		return Error, fmt.Sprintf("unknown dialect %q: use v2, simons, tsb or tsbneo", dir.Name), true
+		return Error, "bas_dir_unknown", []string{dir.Name}, true
 	case !dir.Effect:
-		return Warning, "#dialect is ignored here: only the first one, before the first program line, counts", true
+		return Warning, "bas_dir_ignored", nil, true
 	}
-	return 0, "", false
+	return 0, "", nil, false
 }

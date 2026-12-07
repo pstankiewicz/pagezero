@@ -79,6 +79,8 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
+	d.On(ide.CmdViewLanguageEn, func() { s.setUILanguage("en", true) })
+	d.On(ide.CmdViewLanguagePl, func() { s.setUILanguage("pl", true) })
 	d.On(ide.CmdGitCompare, s.compareWithHEAD)
 
 	d.On(ide.CmdViewExplorer, s.toggleExplorer)
@@ -96,6 +98,9 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
+	d.On(ide.CmdHelpSymbol, s.helpSymbol)
+	d.On(ide.CmdToggleHelp, s.toggleHelp)
+	d.On(ide.CmdEditContextMenu, s.editorContextMenu)
 	d.On(ide.CmdHelpAbout, s.showAbout)
 	d.On(ide.CmdHelpKeymap, s.openKeymapFile)
 }
@@ -107,6 +112,14 @@ func (s *state) editorDo(name key.Name, mods key.Modifiers) {
 		return
 	}
 	t := s.fgroup().cur()
+	if t != nil && t.dt != nil && name == "Z" && mods&key.ModShortcut != 0 {
+		if mods&key.ModShift != 0 {
+			s.diskRedo(t.dt)
+		} else {
+			s.diskUndo(t.dt)
+		}
+		return
+	}
 	if t == nil || t.od == nil {
 		return
 	}
@@ -214,14 +227,14 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || ke.State != key.Press {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && !isFindCommand(c) {
 			continue
 		}
 		// A key runs the handler even when the menu would grey the item out:
@@ -282,6 +295,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.gfx.ask != nil {
 			children = append(children, layout.Rigid(s.layoutAsk))
 		}
+		if s.fb.open {
+			children = append(children, layout.Rigid(s.layoutFindBar))
+		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, layout.Rigid(s.layoutDock))
 		}
@@ -295,6 +311,20 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.mm.visible {
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d := s.layoutMemmap(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.mus.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutMusic(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.help.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutHelp(gtx)
 				below += d.Size.Y
 				return d
 			}))
@@ -322,7 +352,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----
@@ -368,7 +398,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if i == g.active {
 					active = len(gs.Tabs)
 				}
-				ts := ide.TabState{Path: p, Gfx: t.gt != nil}
+				ts := ide.TabState{Path: p, Gfx: t.gt != nil, Disk: t.dt != nil}
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
 				}
@@ -380,6 +410,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 		ws.Rows = append(ws.Rows, rs)
 	}
 	ws.Expanded = s.exp.openDirs()
+	ws.Breakpoints = s.ctl.Breakpoints.Export()
 	return ws
 }
 
@@ -481,6 +512,16 @@ func (s *state) restoreTabs(w *ide.WorkspaceState) bool {
 
 // restoreTab opens one remembered tab, or returns nil.
 func (s *state) restoreTab(ts ide.TabState) *tab {
+	if ts.Disk {
+		if !isDiskPath(ts.Path) {
+			return nil
+		}
+		d, err := s.newDiskView(ts.Path)
+		if err != nil {
+			return nil
+		}
+		return &tab{dt: d}
+	}
 	if ts.Gfx {
 		if !s.isGfxArg(ts.Path) {
 			return nil
@@ -508,7 +549,7 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 // isPristine is true while nothing the user did is open: one empty Untitled
 // document, or the single file of the command line, unchanged.
 func (s *state) isPristine() bool {
-	if s.totalTabs() != 1 || s.gfx.active() {
+	if s.totalTabs() != 1 || s.gfx.active() || len(s.disk.models) > 0 {
 		return false
 	}
 	d := s.fgroup().cur()
@@ -528,11 +569,12 @@ func (s *state) openFolderPath(dir string) {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New("not a folder")})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
 		return
 	}
 	s.askUnsaved(func() {
 		s.saveSession()
+		s.ctl.Breakpoints.Restore(nil)
 		s.resetTabs()
 		s.ws, s.wsLoaded = ide.Workspace{}, false
 		s.probs.Set(nil)
@@ -550,6 +592,7 @@ func (s *state) resetTabs() {
 	}
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+	s.disk.models, s.disk.cur = nil, nil
 	s.docs, s.execDoc, s.cur = nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())
@@ -585,6 +628,8 @@ func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
 // have changed meanwhile.
 func (s *state) onFocus() {
 	s.trustRecheck()
+	s.languageRecheck()
 	s.expRefresh()
 	s.gitOnFocus()
+	s.musicOnFocus()
 }

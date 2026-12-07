@@ -13,6 +13,7 @@ package toolchain
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // Kind identifies an assembler.
@@ -74,6 +75,24 @@ type Diagnostic struct {
 	// that comes from a tool.
 	Key string
 	Arg string
+	// Where is the file the message is about when it lies outside the project
+	// (File is empty then); the UI puts it in front of the translated text.
+	Where string
+}
+
+// ArgSep separates the values in Arg of a message with several (see PackArgs).
+const ArgSep = "\x1f"
+
+// PackArgs joins message values into one Arg, so a Diagnostic stays comparable.
+func PackArgs(args []string) string { return strings.Join(args, ArgSep) }
+
+// ArgList returns the values packed in Arg (shown as {{.Arg1}}, {{.Arg2}} and
+// so on; {{.Value}} is the whole Arg).
+func (d Diagnostic) ArgList() []string {
+	if d.Arg == "" {
+		return nil
+	}
+	return strings.Split(d.Arg, ArgSep)
 }
 
 func (d Diagnostic) String() string {

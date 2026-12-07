@@ -57,7 +57,16 @@ var (
 )
 
 // ConstraintError is a VIC-II rule that the edit would break.
-type ConstraintError struct{ Msg string }
+type ConstraintError struct {
+	Msg string // English
+	// Key and Arg name the message for translation (key "gfx_rule_*", Arg is
+	// {{.Arg1}}); Key is empty for a message that has none.
+	Key, Arg string
+}
+
+func constraint(key, msg, arg string) *ConstraintError {
+	return &ConstraintError{Msg: msg, Key: key, Arg: arg}
+}
 
 func (e *ConstraintError) Error() string { return "gfx: " + e.Msg }
 

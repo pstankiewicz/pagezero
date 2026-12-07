@@ -22,10 +22,22 @@ type Breakpoint struct {
 	Log       string // logpoint template; non-empty makes it a logpoint
 	Disabled  bool
 
+	// ByAddr marks a breakpoint on an instruction address (set by a click on
+	// a row of the 6502 panel). File is empty and Line holds the address.
+	ByAddr bool
+	// SrcFile and SrcLine are the source line the address belonged to in the
+	// last build, when it had one: after a rebuild the breakpoint follows the
+	// line to its new address.
+	SrcFile string
+	SrcLine int
+
 	// Set by the last build and the debugger; not part of what the user set.
 	Resolved bool   // the line has code in the last build
 	Err      string // the debugger refused it
 }
+
+// Address is the address of a breakpoint set by address.
+func (b Breakpoint) Address() (uint16, bool) { return uint16(b.Line), b.ByAddr }
 
 // Conditional reports whether the mark is a diamond: a condition, an ignore
 // count or a log message.
@@ -44,6 +56,9 @@ type Breakpoints struct {
 	next  int           // last id handed out
 	// resolved is the debug information the Resolved flags come from.
 	lines Lines
+	// addrLines is the last debug information there was (a failed build does
+	// not take it away): the address breakpoints follow it.
+	addrLines Lines
 }
 
 // Lines is the part of a debuginfo.Info the breakpoints need, as adapted by
@@ -87,6 +102,9 @@ func (s *Breakpoints) insert(b *Breakpoint) {
 // reports whether there is one now.
 func (s *Breakpoints) Toggle(file string, line int) bool {
 	file = norm(file)
+	if file == "" {
+		return false // an empty file is the key of the address breakpoints
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seq++
@@ -99,6 +117,33 @@ func (s *Breakpoints) Toggle(file string, line int) bool {
 	b.Resolved = s.lines == nil || len(s.lines.AddrsOf(file, line)) > 0
 	s.insert(b)
 	return true
+}
+
+// ToggleAddr adds a breakpoint on an instruction address or removes the one
+// that is there. It reports whether there is one now.
+func (s *Breakpoints) ToggleAddr(addr uint16) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	if i := s.find("", int(addr)); i >= 0 {
+		s.items = append(s.items[:i], s.items[i+1:]...)
+		return false
+	}
+	s.next++
+	b := &Breakpoint{ID: s.next, Line: int(addr), ByAddr: true, Resolved: true}
+	s.linkSource(b)
+	s.insert(b)
+	return true
+}
+
+// GetAddr returns the breakpoint on an instruction address.
+func (s *Breakpoints) GetAddr(addr uint16) (Breakpoint, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.find("", int(addr)); i >= 0 {
+		return *s.items[i], true
+	}
+	return Breakpoint{}, false
 }
 
 // Get returns the breakpoint on a line.
@@ -136,6 +181,41 @@ func (s *Breakpoints) UpdateID(id int, f func(*Breakpoint)) bool {
 		}
 	}
 	return false
+}
+
+// Export returns what the user set, to be saved in the session.
+func (s *Breakpoints) Export() []BreakpointState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []BreakpointState
+	for _, b := range s.items {
+		out = append(out, BreakpointState{File: b.File, Line: b.Line, Condition: b.Condition,
+			Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled, Addr: b.ByAddr})
+	}
+	return out
+}
+
+// Restore replaces all breakpoints with saved ones (nil clears them). They
+// are not resolved: the next build does that.
+func (s *Breakpoints) Restore(saved []BreakpointState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.items = nil
+	s.seq++
+	for _, st := range saved {
+		file := norm(st.File)
+		if st.Addr {
+			file = ""
+		}
+		if st.Line < 1 && !st.Addr || s.find(file, st.Line) >= 0 {
+			continue
+		}
+		s.next++
+		b := &Breakpoint{ID: s.next, File: file, Line: st.Line, Condition: st.Condition,
+			Ignore: st.Ignore, Log: st.Log, Disabled: st.Disabled, ByAddr: st.Addr}
+		b.Resolved = st.Addr || s.lines == nil || len(s.lines.AddrsOf(file, st.Line)) > 0
+		s.insert(b)
+	}
 }
 
 // Remove deletes the breakpoint on a line.
@@ -180,7 +260,9 @@ func (s *Breakpoints) InFile(file string, dst map[int]Breakpoint) map[int]Breakp
 	clear(dst)
 	i := sort.Search(len(s.items), func(i int) bool { return s.items[i].File >= file })
 	for ; i < len(s.items) && s.items[i].File == file; i++ {
-		dst[s.items[i].Line] = *s.items[i]
+		if !s.items[i].ByAddr {
+			dst[s.items[i].Line] = *s.items[i]
+		}
 	}
 	return dst
 }
@@ -234,15 +316,86 @@ func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 // Resolve notes which breakpoints have code in the build that lines
 // describes (nil for none), and clears what the previous session said about
 // them.
+//
+// A breakpoint on an address follows its source line: the address of the line
+// in the new build is its new address. When the line has no code any more it
+// stays where it was and is marked as not resolved.
 func (s *Breakpoints) Resolve(lines Lines) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lines = lines
+	moved := false
 	for _, b := range s.items {
-		b.Resolved = lines == nil || len(lines.AddrsOf(b.File, b.Line)) > 0
 		b.Err = ""
+		if !b.ByAddr {
+			b.Resolved = lines == nil || len(lines.AddrsOf(b.File, b.Line)) > 0
+			continue
+		}
+		if lines == nil {
+			continue // no build to follow
+		}
+		if b.SrcFile == "" {
+			s.linkSource(b) // from the build before this one
+		}
+		if b.SrcFile == "" {
+			b.Resolved = true // no line: the address is all there is
+			continue
+		}
+		addrs := lines.AddrsOf(b.SrcFile, b.SrcLine)
+		if len(addrs) == 0 {
+			b.Resolved = false
+			continue
+		}
+		b.Resolved = true
+		keep := false
+		for _, a := range addrs {
+			keep = keep || int(a) == b.Line
+		}
+		if !keep {
+			b.Line = int(addrs[0])
+			moved = true
+		}
+	}
+	if moved {
+		s.restoreOrder()
+	}
+	if lines != nil {
+		s.addrLines = lines
+	}
+	for _, b := range s.items {
+		if b.ByAddr && b.SrcFile == "" {
+			s.linkSource(b) // from the new build
+		}
 	}
 	s.seq++
+}
+
+// linkSource notes the source line of the address of a breakpoint, from the
+// last debug information.
+func (s *Breakpoints) linkSource(b *Breakpoint) {
+	if s.addrLines == nil {
+		return
+	}
+	if f, l, ok := s.addrLines.LineAt(uint16(b.Line)); ok {
+		b.SrcFile, b.SrcLine = f, l
+	}
+}
+
+// restoreOrder sorts the breakpoints again after an address changed and drops
+// the address breakpoints that landed on one already there.
+func (s *Breakpoints) restoreOrder() {
+	sort.SliceStable(s.items, func(i, j int) bool {
+		a, b := s.items[i], s.items[j]
+		return a.File < b.File || a.File == b.File && a.Line < b.Line
+	})
+	out := s.items[:0]
+	for _, b := range s.items {
+		if n := len(out); n > 0 && b.ByAddr && out[n-1].ByAddr && out[n-1].Line == b.Line {
+			continue
+		}
+		out = append(out, b)
+	}
+	s.items = out
 }
 
 // lineSource adapts a debuginfo.Info to [Lines]: the address of a source

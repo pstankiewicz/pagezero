@@ -27,6 +27,7 @@ var Base = language.English
 type Localizer struct {
 	l   *goi18n.Localizer
 	tag language.Tag
+	rw  *rewordIndex // built by the first Reword
 }
 
 // localeTags lists the embedded languages by the names of their files

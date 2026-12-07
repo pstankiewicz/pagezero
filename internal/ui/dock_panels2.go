@@ -168,7 +168,20 @@ func (s *state) layoutCVars(pp *dockPainter, snap *ide.Snapshot) {
 			c = colAccent
 		}
 		pp.cols(0, i, 0, fmt.Sprintf("%-14s", v.Name), c)
-		pp.cols(0, i, 15, fmt.Sprintf("$%04X", v.Addr), colDim)
+		if v.Unavailable {
+			pp.cols(0, i, 15, "  --", colDim)
+			text := s.tr.T("dbg_var_in_reg")
+			if v.Gone {
+				text = s.tr.T("dbg_var_gone")
+			}
+			pp.cols(0, i, 22, text, colDim)
+			continue
+		}
+		addr := fmt.Sprintf("$%04X", v.Addr)
+		if v.Reg != "" {
+			addr = fmt.Sprintf("%6.6s", v.Reg) // registers or a constant, not an address
+		}
+		pp.cols(0, i, 15, addr, colDim)
 		pp.cols(0, i, 22, debugger.FormatValueWords(v.Data, signed, long), colText)
 	}
 }
@@ -241,12 +254,19 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 				locC = colError
 			}
 			loc := fmt.Sprintf("%s:%d", bp.File, bp.Line)
+			if a, ok := bp.Address(); ok {
+				loc = fmt.Sprintf("$%04X", a)
+			}
 			if len(loc) > 22 {
 				loc = "…" + loc[len(loc)-21:]
 			}
 			pp.cols(0, row, cLoc, loc, locC)
 			file, line := bp.File, bp.Line
-			cell(row, cLoc, 22, func() { s.showSource(file, line) })
+			cell(row, cLoc, 22, func() {
+				if file != "" {
+					s.showSource(file, line)
+				}
+			})
 			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), colText)
 			cell(row, cCond, 18, func() {
 				s.askBreakpointText(bp, "dbg_prompt_cond", bp.Condition, func(b *ide.Breakpoint, t string) { b.Condition = t })
@@ -374,7 +394,7 @@ func (s *state) askWatch() {
 			return
 		}
 		if err := dbg.AddWatch(t); err != nil {
-			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": err.Error()})
+			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": s.errText(err)})
 			return
 		}
 		s.dbg.note = ""

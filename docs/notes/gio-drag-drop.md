@@ -72,6 +72,33 @@ accept only local files).
 
 A tune and any other file can still be opened with File > Open, the recent
 list, the explorer, the command palette (quick open) and the HVSC browser. Drag and drop of files onto the window is listed under
-"Not done" in `docs/sid.md` and is to be built when Gio has it. No platform
-code is added to PageZero for it: it would be cgo or system calls per
-platform, in a part of the window that Gio owns.
+"Not done" in `docs/sid.md` and is to be built when Gio has it. PageZero now receives drops itself, from the native window handle that
+`app.ViewEvent` gives (`internal/ui/nativedrop*.go`):
+
+- macOS: the methods of `NSDraggingDestination` are added to Gio's view class
+  at run time and the view registers for `NSPasteboardTypeFileURL`.
+- Windows: `DragAcceptFiles` and a window procedure that answers
+  `WM_DROPFILES` and forwards the rest to Gio's.
+- X11: XDND version 5 on a second connection. The Gio window gets `XdndAware`
+  and an `XdndProxy` naming a window of that connection, because messages sent
+  to the Gio window would go to Gio's connection.
+- Wayland: own `wl_registry`, `wl_seat` and `wl_data_device` on a separate
+  `wl_event_queue` of Gio's `wl_display` (the registry is made through a proxy
+  wrapper with that queue). The queue is read with `wl_display_prepare_read_queue`
+  and `wl_display_read_events`, so it coexists with Gio's loop on the default
+  queue; it sleeps in `poll` on the display fd and a wake pipe. A drop of
+  `text/uri-list` is accepted with the copy action, read from a pipe (1 s limit,
+  256 KB cap) and finished.
+  Tested on Sway 1.7 (headless) with a real Gio window, a drag source client
+  and a virtual pointer: enter, accept, drop, receive, finish, and the paths
+  arrive.
+  This needed a change in Gio. wlroots (`data_offer_destroy` in
+  `types/data_device/wlr_data_offer.c`) destroys the drag source when a
+  version 3 drag offer is destroyed without `finish`, and Gio destroyed every
+  offer it did not need at `enter` and again after the drop, so every drag
+  over a Gio window was cancelled on wlroots compositors, with or without
+  PageZero's code. PageZero therefore uses a copy of Gio v0.10.3 in
+  `third_party/gioui.org` (see `PAGEZERO.md` there) in which `wlSeat` keeps the
+  last 8 drag offers. Other compositors (GNOME, KDE, Weston) were not tried.
+All of them hand the paths to one queue that the UI drains each frame, so the
+caps and the `.sid` rules are those of `dropPaths`.

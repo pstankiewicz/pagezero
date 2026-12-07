@@ -203,14 +203,14 @@ func (c *compiler) number() {
 		}
 	}
 	if !settled {
-		c.diag(0, 0, 0, 1, Error, CodeInternal, "the DATA addresses did not settle")
+		c.diag(0, 0, 0, 1, Error, CodeInternal, "sb_data_settle")
 	}
 
 	if n := len(groups); n > 0 && start+(n-1)*step > maxLineNumber {
 		over := (maxLineNumber-start)/step + 1
 		at := c.items[groups[over].items[0]]
 		c.diag(at.file, at.line, 0, 1, Error, CodeLineNumber,
-			"the program needs line numbers up to "+itoa(start+(n-1)*step)+": over 63999 (a smaller start or step)")
+			"sb_line_over", itoa(start+(n-1)*step))
 	}
 
 	r := &c.res
@@ -280,10 +280,10 @@ func (c *compiler) lengthChecks(l Line, first item) {
 	switch {
 	case tl > maxLineBytes:
 		c.diag(first.file, first.line, 0, 1, Warning, CodeLong,
-			"BASIC line "+itoa(l.Number)+": "+itoa(tl)+" bytes tokenized: over the 250 a BASIC line can hold")
+			"sb_long", itoa(l.Number), itoa(tl))
 	case listed > screenLine:
 		c.diag(first.file, first.line, 0, 1, Info, CodeScreen,
-			"BASIC line "+itoa(l.Number)+": LIST shows "+itoa(listed)+" characters: over the 80 the C64's screen editor takes (it runs, but cannot be edited on the C64)")
+			"sb_screen", itoa(l.Number), itoa(listed))
 	}
 }
 
@@ -317,7 +317,7 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 	c.res.Dialect = dialect
 	c.loadFile(NormalizePath(opts.Path), src, 0, nil)
 	if opts.Start > maxLineNumber {
-		c.diag(0, 0, 0, 1, Error, CodeLineNumber, "the first line number is over 63999")
+		c.diag(0, 0, 0, 1, Error, CodeLineNumber, "sb_first_line")
 		opts.Start = 10
 		c.opts.Start = 10
 	}

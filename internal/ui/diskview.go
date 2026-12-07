@@ -1,0 +1,464 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"time"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+
+	"pagezero/internal/disk"
+)
+
+// Drawing of a disk tab: a header with the disk name, a toolbar, the
+// directory on the left and the BAM on the right.
+
+const (
+	diskRowDp   = 20
+	diskBarDp   = 30
+	diskHeadDp  = 40
+	diskCellMin = 3
+	diskCellMax = 14
+)
+
+// owner colours of the BAM view, picked by the index of the file.
+var diskPalette = []color.NRGBA{
+	{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}, {R: 0x98, G: 0xc3, B: 0x79, A: 0xff}, {R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff},
+	{R: 0xc6, G: 0x78, B: 0xdd, A: 0xff}, {R: 0xe0, G: 0x6c, B: 0x75, A: 0xff}, {R: 0x56, G: 0xb6, B: 0xc2, A: 0xff},
+	{R: 0xd1, G: 0x9a, B: 0x66, A: 0xff},
+}
+
+var (
+	colBamFree   = color.NRGBA{R: 0x2a, G: 0x2e, B: 0x36, A: 0xff}
+	colBamSystem = color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}
+	colBamOrphan = color.NRGBA{R: 0xff, G: 0x55, B: 0x55, A: 0xff}
+)
+
+// diskBtn is a button of the toolbar.
+type diskBtn struct {
+	id, label string
+	on        bool
+	act       func()
+}
+
+func (t *diskTab) hitFor(id string) *hit {
+	h := t.btns[id]
+	if h == nil {
+		h = new(hit)
+		t.btns[id] = h
+	}
+	return h
+}
+
+func (t *diskTab) rowHit(i int) *hit {
+	for len(t.rows) <= i {
+		t.rows = append(t.rows, new(hit))
+	}
+	return t.rows[i]
+}
+
+// layoutDiskTab draws the shown disk tab and handles its input.
+func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layout.Dimensions {
+	size := gtx.Constraints.Max
+	fill(gtx, image.Rectangle{Max: size}, colBg)
+	if focused && s.disk.focusReq {
+		s.disk.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &t.keyTag})
+	}
+	s.diskKeys(gtx, t)
+
+	headH, barH, rowH := gtx.Dp(diskHeadDp), gtx.Dp(diskBarDp), gtx.Dp(diskRowDp)
+	pad := gtx.Dp(8)
+
+	// Header.
+	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
+	im := t.image()
+	title := string(disk.ASCII(t.view.Title()))
+	sub := ""
+	switch {
+	case im != nil:
+		sub = s.tr.TF("disk_summary", map[string]any{"Format": t.kindLabel(), "Free": im.FreeBlocks(), "Total": im.Capacity(), "ID": disk.ASCII(im.ID()), "DOS": disk.ASCII(im.DOSType())})
+	case t.vol.Kind() == "tap":
+		sub = s.tr.T("disk_summary_tap")
+	default:
+		sub = s.tr.T("disk_summary_t64")
+	}
+	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)), "\""+title+"\"", shellTextSp, colText, size.X-2*pad)
+	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)+s.textH(gtx, shellTextSp)), sub, shellTextSp, colDim, size.X-2*pad)
+	switch {
+	case len(t.trail) > 0 && !t.writable():
+		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_partition"))
+	case t.img == nil:
+		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_tape"))
+	}
+
+	// Toolbar.
+	bar := image.Rect(0, headH, size.X, headH+barH)
+	fill(gtx, bar, colTabIdle)
+	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), colBorder)
+	w := t.writable()
+	has := t.sel >= 0 && t.sel < len(t.ents)
+	file := has && !t.ents[t.sel].IsSeparator()
+	btns := []diskBtn{
+		{"import", s.tr.T("disk_btn_import"), w, func() { s.diskImportDialog(t) }},
+		{"new", s.tr.T("disk_btn_new"), w, func() { s.diskNew(t) }},
+		{"export", s.tr.T("disk_btn_export"), file, func() { s.diskExportDialog(t) }},
+		{"rename", s.tr.T("disk_btn_rename"), w && has, func() { s.diskRename(t) }},
+		{"type", s.tr.T("disk_btn_type"), w && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) }},
+		{"lock", s.tr.T("disk_btn_lock"), w && has, func() { s.diskToggleLock(t) }},
+		{"up", s.tr.T("disk_btn_up"), w && has && t.sel > 0, func() { s.diskMove(t, -1) }},
+		{"down", s.tr.T("disk_btn_down"), w && has && t.sel < len(t.ents)-1, func() { s.diskMove(t, 1) }},
+		{"sep", s.tr.T("disk_btn_sep"), w, func() { s.diskSeparator(t) }},
+		{"delete", s.tr.T("disk_btn_delete"), w && has, func() { s.diskDelete(t) }},
+		{"name", s.tr.T("disk_btn_name"), w, func() { s.diskRenameDisk(t) }},
+		{"id", s.tr.T("disk_btn_id"), w, func() { s.diskSetID(t) }},
+		{"undo", s.tr.T("disk_btn_undo"), w && len(t.undo) > 0, func() { s.diskUndo(t) }},
+		{"redo", s.tr.T("disk_btn_redo"), w && len(t.redo) > 0, func() { s.diskRedo(t) }},
+		{"save", s.tr.T("disk_btn_save"), t.modified(), func() { s.saveDiskTab(t) }},
+	}
+	if len(t.trail) > 0 {
+		btns = append([]diskBtn{{"back", s.tr.T("disk_btn_back"), true, func() { t.leave() }}}, btns...)
+	}
+	if has && t.ents[t.sel].Type == disk.REL {
+		btns = append([]diskBtn{{"records", s.tr.T("disk_btn_records"), true, func() { s.diskRecords(t) }}}, btns...)
+	}
+	if has && t.ents[t.sel].Type == disk.CBM {
+		btns = append([]diskBtn{{"open", s.tr.T("disk_btn_open"), true, func() { s.diskEnter(t, t.sel) }}}, btns...)
+	}
+	x := pad
+	var clicked func()
+	for _, b := range btns {
+		bw := s.textW(gtx, b.label, shellTextSp) + 2*pad
+		r := image.Rect(x, bar.Min.Y+gtx.Dp(4), x+bw, bar.Max.Y-gtx.Dp(4))
+		if x+bw > size.X {
+			break
+		}
+		x += bw + gtx.Dp(4)
+		cur := pointer.CursorDefault
+		if b.on {
+			cur = pointer.CursorPointer
+		}
+		for _, pe := range area(gtx, t.hitFor(b.id), r, pointer.Press, cur) {
+			if pe.Kind == pointer.Press && b.on && pe.Buttons == pointer.ButtonPrimary {
+				clicked = b.act
+			}
+		}
+		bg, fg := colAccentB, colText
+		if !b.on {
+			bg, fg = colHover, colDim
+		}
+		fill(gtx, r, bg)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+s.vcenter(gtx, shellTextSp, r.Dy())), b.label, shellTextSp, fg, bw-pad)
+	}
+
+	body := image.Rect(0, bar.Max.Y, size.X, size.Y)
+	listW := min(max(body.Dx()*55/100, gtx.Dp(380)), max(body.Dx()-gtx.Dp(160), body.Dx()/2))
+	if t.img == nil && len(t.trail) == 0 {
+		listW = body.Dx() // tapes have no BAM
+	}
+	list := image.Rect(0, body.Min.Y, listW, body.Max.Y)
+	s.layoutDiskList(gtx, t, list, rowH, pad, focused)
+	if listW < body.Dx() {
+		s.layoutBAM(gtx, t, image.Rect(listW, body.Min.Y, body.Max.X, body.Max.Y), pad)
+	}
+	if clicked != nil {
+		clicked()
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return layout.Dimensions{Size: size}
+}
+
+// drawRight draws text ending at x.
+func (s *state) drawRight(gtx layout.Context, x, y int, txt string) {
+	w := s.textW(gtx, txt, shellTextSp)
+	s.drawText(gtx, image.Pt(x-w, y), txt, shellTextSp, colDim, 0)
+}
+
+// diskTypeLabel is the type column: "prg", with "*" for a file that was not
+// closed and "<" for a locked one.
+func diskTypeLabel(e disk.Entry) string {
+	s := e.Type.String()
+	if !e.Closed {
+		s = "*" + s
+	}
+	if e.Locked {
+		s += "<"
+	}
+	return s
+}
+
+func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle, rowH, pad int, focused bool) {
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	vis := max(r.Dy()/rowH, 1)
+	t.scroll = min(max(t.scroll, 0), max(len(t.ents)-vis, 0))
+	if t.sel >= 0 {
+		if t.sel < t.scroll {
+			t.scroll = t.sel
+		}
+		if t.sel >= t.scroll+vis {
+			t.scroll = t.sel - vis + 1
+		}
+	}
+	// The pointer: wheel and clicks anywhere in the list.
+	for _, pe := range area(gtx, &t.listTag, r, pointer.Press|pointer.Scroll, pointer.CursorDefault) {
+		switch pe.Kind {
+		case pointer.Scroll:
+			t.scroll = min(max(t.scroll+int(pe.Scroll.Y)/rowH, 0), max(len(t.ents)-vis, 0))
+			if pe.Scroll.Y != 0 && int(pe.Scroll.Y)/rowH == 0 {
+				t.scroll = min(max(t.scroll+sign(pe.Scroll.Y), 0), max(len(t.ents)-vis, 0))
+			}
+		case pointer.Press:
+			s.disk.focusReq = true
+			i := t.scroll + int(pe.Position.Y)/rowH
+			if i < 0 || i >= len(t.ents) {
+				break
+			}
+			t.sel = i
+			switch {
+			case pe.Buttons == pointer.ButtonSecondary:
+				s.diskMenu(t, i, r.Min.Add(image.Pt(int(pe.Position.X), int(pe.Position.Y))).Add(s.disk.origin))
+			case t.lastRow == i && gtx.Now.Sub(t.lastClick) < 400*time.Millisecond && t.ents[i].Type == disk.CBM:
+				s.diskEnter(t, i)
+			}
+			t.lastRow, t.lastClick = i, gtx.Now
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	if len(t.ents) == 0 {
+		msg := s.tr.T("disk_empty")
+		if t.entErr != nil {
+			msg = s.tr.TF("disk_damaged", map[string]any{"Err": t.entErr})
+		}
+		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Min.Y+pad), msg, shellTextSp, colDim, r.Dx()-2*pad)
+		return
+	}
+	blocksW := s.textW(gtx, "00000", shellTextSp)
+	nameX := r.Min.X + pad + blocksW + pad
+	typeW := s.textW(gtx, "*prg<  ", shellTextSp)
+	nameW := max(r.Dx()-(nameX-r.Min.X)-typeW-2*pad, 40)
+	for i := t.scroll; i < len(t.ents) && i < t.scroll+vis+1; i++ {
+		e := t.ents[i]
+		y := r.Min.Y + (i-t.scroll)*rowH
+		row := image.Rect(r.Min.X, y, r.Max.X, y+rowH)
+		if i == t.sel {
+			c := colHover
+			if focused {
+				c = colSel
+			}
+			fill(gtx, row, c)
+		}
+		ty := y + s.vcenter(gtx, shellTextSp, rowH)
+		fg := colText
+		switch {
+		case e.Note != "":
+			fg = colDim
+		case e.Damaged:
+			fg = colError
+		}
+		blocks := fmt.Sprint(e.Blocks)
+		s.drawText(gtx, image.Pt(r.Min.X+pad+blocksW-s.textW(gtx, blocks, shellTextSp), ty), blocks, shellTextSp, colDim, 0)
+		name := "\"" + disk.Display(e.Name) + "\""
+		if e.IsSeparator() {
+			fg = colDim
+		}
+		s.drawText(gtx, image.Pt(nameX, ty), name, shellTextSp, fg, nameW)
+		label := diskTypeLabel(e)
+		if e.Note != "" {
+			label = s.diskNote(e.Note)
+		} else if e.Damaged {
+			label += " !"
+		}
+		s.drawText(gtx, image.Pt(nameX+nameW+pad, ty), label, shellTextSp, colDim, typeW)
+	}
+}
+
+func sign(f float32) int {
+	if f < 0 {
+		return -1
+	}
+	if f > 0 {
+		return 1
+	}
+	return 0
+}
+
+// layoutBAM draws every sector of every track, coloured by the file that owns
+// it.
+func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad int) {
+	im := t.image()
+	if im == nil {
+		return
+	}
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), colBorder)
+	if t.bam == nil {
+		t.bam, t.usage = im.BAM(), im.Usage()
+	}
+	maxSpt := 0
+	for _, tr := range t.bam {
+		maxSpt = max(maxSpt, len(tr.Used))
+	}
+	if maxSpt == 0 {
+		return
+	}
+	labelW := s.textW(gtx, "00", shellTextSp) + gtx.Dp(4)
+	infoH := s.textH(gtx, shellTextSp) + pad
+	availW := r.Dx() - 2*pad - labelW
+	availH := r.Dy() - 2*pad - infoH
+	cs := min(min(availW/maxSpt, availH/max(len(t.bam), 1)), gtx.Dp(diskCellMax))
+	cs = max(cs, gtx.Dp(diskCellMin))
+	ox, oy := r.Min.X+pad+labelW, r.Min.Y+pad
+	grid := image.Rect(ox, oy, ox+maxSpt*cs, oy+len(t.bam)*cs)
+	hoverT, hoverS := -1, -1
+	for _, pe := range area(gtx, &t.bamTag, grid, pointer.Press|pointer.Move|pointer.Leave, pointer.CursorPointer) {
+		tr, sc := int(pe.Position.Y)/cs, int(pe.Position.X)/cs
+		if pe.Kind == pointer.Leave || tr < 0 || tr >= len(t.bam) || sc < 0 || sc >= len(t.bam[tr].Used) {
+			t.bamSel = [2]int{-1, -1}
+			continue
+		}
+		t.bamSel = [2]int{tr, sc}
+		if pe.Kind == pointer.Press {
+			if o := t.usage[tr][sc]; o > 0 && o-1 < len(t.ents) {
+				t.sel = o - 1
+			}
+			s.disk.focusReq = true
+		}
+	}
+	if t.bamSel[0] >= 0 {
+		hoverT, hoverS = t.bamSel[0], t.bamSel[1]
+	}
+	selOwner := t.sel + 1
+	for i, tr := range t.bam {
+		y := oy + i*cs
+		if cs >= gtx.Dp(9) || tr.Track%5 == 0 || tr.Track == 1 {
+			lbl := fmt.Sprint(tr.Track)
+			if y+s.textH(gtx, shellTextSp) <= r.Max.Y {
+				s.drawText(gtx, image.Pt(r.Min.X+pad, y+max((cs-s.textH(gtx, shellTextSp))/2, 0)), lbl, shellTextSp, colDim, labelW)
+			}
+		}
+		for sc := range tr.Used {
+			o := t.usage[i][sc]
+			c := colBamFree
+			switch {
+			case o == disk.OwnerSystem:
+				c = colBamSystem
+			case o == disk.OwnerOrphan:
+				c = colBamOrphan
+			case o > 0:
+				c = diskPalette[(o-1)%len(diskPalette)]
+				if o == selOwner {
+					c = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+				}
+			}
+			cell := image.Rect(ox+sc*cs, y, ox+(sc+1)*cs-1, y+cs-1)
+			fill(gtx, cell, c)
+			if i == hoverT && sc == hoverS {
+				outline(gtx, image.Rect(cell.Min.X-1, cell.Min.Y-1, cell.Max.X+1, cell.Max.Y+1), colFocus)
+			}
+		}
+	}
+	// What is under the pointer.
+	if hoverT >= 0 {
+		var what string
+		o := t.usage[hoverT][hoverS]
+		switch {
+		case o == disk.OwnerNone:
+			what = s.tr.T("disk_owner_free")
+		case o == disk.OwnerSystem:
+			what = s.tr.T("disk_owner_system")
+		case o == disk.OwnerOrphan:
+			what = s.tr.T("disk_owner_orphan")
+		case o-1 < len(t.ents):
+			what = "\"" + disk.ASCII(t.ents[o-1].Name) + "\""
+		}
+		txt := s.tr.TF("disk_bam_hover", map[string]any{"Track": t.bam[hoverT].Track, "Sector": hoverS, "Owner": what})
+		s.drawText(gtx, image.Pt(r.Min.X+pad, r.Max.Y-infoH+pad/2), txt, shellTextSp, colDim, r.Dx()-2*pad)
+	}
+}
+
+// diskKeys handles the keys of the focused list.
+func (s *state) diskKeys(gtx layout.Context, t *diskTab) {
+	var fs []event.Filter
+	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown,
+		key.NameReturn, key.NameEnter, key.NameDeleteForward, key.NameF2, key.NameDeleteBackward, key.NameLeftArrow, key.NameEscape} {
+		fs = append(fs, key.Filter{Focus: &t.keyTag, Name: n})
+	}
+	fs = append(fs, key.Filter{Focus: &t.keyTag, Name: key.NameUpArrow, Required: key.ModAlt},
+		key.Filter{Focus: &t.keyTag, Name: key.NameDownArrow, Required: key.ModAlt},
+		key.FocusFilter{Target: &t.keyTag})
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		s.diskKey(t, ke.Name, ke.Modifiers)
+	}
+	cl := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &t.keyTag)
+	cl.Pop()
+}
+
+// diskKey is one key press in the list.
+func (s *state) diskKey(t *diskTab, name key.Name, mods key.Modifiers) {
+	n := len(t.ents)
+	move := func(i int) {
+		if n > 0 {
+			t.sel = min(max(i, 0), n-1)
+		}
+	}
+	switch name {
+	case key.NameUpArrow:
+		if mods&key.ModAlt != 0 {
+			s.diskMove(t, -1)
+		} else {
+			move(t.sel - 1)
+		}
+	case key.NameDownArrow:
+		if mods&key.ModAlt != 0 {
+			s.diskMove(t, 1)
+		} else {
+			move(t.sel + 1)
+		}
+	case key.NameHome:
+		move(0)
+	case key.NameEnd:
+		move(n - 1)
+	case key.NamePageUp:
+		move(t.sel - 10)
+	case key.NamePageDown:
+		move(t.sel + 10)
+	case key.NameReturn, key.NameEnter:
+		if t.sel >= 0 && t.sel < n && t.ents[t.sel].Type == disk.CBM {
+			s.diskEnter(t, t.sel)
+		}
+	case key.NameDeleteBackward, key.NameLeftArrow, key.NameEscape:
+		if !t.leave() && name == key.NameEscape {
+			s.refocus()
+		}
+	case key.NameDeleteForward:
+		s.diskDelete(t)
+	case key.NameF2:
+		s.diskRename(t)
+	}
+}
+
+// diskNote words the Note of an entry that is not a file.
+func (s *state) diskNote(note string) string {
+	switch note {
+	case disk.NoteUnknown:
+		return s.tr.T("disk_note_unknown")
+	case disk.NoteSnapshot:
+		return s.tr.T("disk_note_snapshot")
+	}
+	return s.tr.T("disk_note_outside")
+}

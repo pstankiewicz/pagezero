@@ -60,6 +60,7 @@ install -m755 "$work/pagezero" "$t/pagezero"
 install -m644 "$tools/pagezero.desktop" "$t/pagezero.desktop"
 cp -r /build/assets/icons/hicolor "$t/icons"
 install -m644 /build/LICENSE /build/THIRD_PARTY_NOTICES.md "$licenses" "$t/"
+install -m644 /build/docs/manual.md "$t/MANUAL.md"
 cat > "$t/README.txt" <<README
 PageZero for Linux
 ==================
@@ -67,6 +68,22 @@ PageZero for Linux
 Run ./pagezero. To add it to the application menu, copy pagezero to a folder
 on your PATH, pagezero.desktop to ~/.local/share/applications and the
 contents of the icons folder to ~/.local/share/icons/hicolor.
+
+Other ways to install: the .deb ("sudo apt install ./pagezero_*.deb") and
+the AppImage ("chmod +x PageZero-*.AppImage", then run it; with no FUSE use
+--appimage-extract-and-run).
+
+VICE: PageZero runs programs in the VICE emulator and ships no ROMs. Install
+VICE 3.10 or later (Debian and Ubuntu: "sudo apt install vice"). x64sc is
+found in PATH; otherwise set its full path in
+~/.config/pagezero/settings.toml:
+
+  [vice]
+  c64 = "/usr/local/bin/x64sc"
+
+The interface language follows LANG; to force it, run "./pagezero -lang pl".
+
+The full user manual is MANUAL.md in this folder.
 
 Needs X11 or Wayland, and OpenGL ES / EGL or Vulkan drivers. Sound (the SID
 player) needs the ALSA or PulseAudio library of the system, which PageZero
@@ -85,6 +102,7 @@ d=$work/deb
 install_tree "$d"
 mkdir -p "$d/DEBIAN" "$d/usr/share/doc/pagezero"
 install -m644 /build/THIRD_PARTY_NOTICES.md "$licenses" "$d/usr/share/doc/pagezero/"
+install -m644 /build/docs/manual.md "$d/usr/share/doc/pagezero/MANUAL.md"
 cat > "$d/usr/share/doc/pagezero/copyright" <<COPYRIGHT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: PageZero
@@ -138,6 +156,7 @@ cp /build/assets/icons/pagezero-256.png "$appdir/pagezero.png"
 ln -s usr/bin/pagezero "$appdir/AppRun"
 mkdir -p "$appdir/usr/share/doc/pagezero"
 install -m644 /build/LICENSE /build/THIRD_PARTY_NOTICES.md "$licenses" "$appdir/usr/share/doc/pagezero/"
+install -m644 /build/docs/manual.md "$appdir/usr/share/doc/pagezero/MANUAL.md"
 tool=$tools/appimagetool-$appimage_arch.AppImage
 # appimagetool 1.9.1; the checksums pin the downloads (see docs/release.md).
 case "$appimage_arch" in

@@ -233,11 +233,67 @@ the public domain (Unlicense) or MIT No Attribution, at your choice; the text
 of both is at the end of `third_party/miniaudio/miniaudio.h` and in
 `third_party/miniaudio/LICENSE`. The file is unmodified.
 
+## llvm-mos SDK (test fixtures)
+
+`internal/debuginfo/testdata/llvm_real/*.elf` and `*.prg` are the output of
+the llvm-mos SDK 23.4.0 (clang 24.0.0git, https://github.com/llvm-mos/llvm-mos-sdk)
+for a small synthetic program. The linked files contain code of the SDK's
+C library and C64 runtime, and the compiler's DWARF information. llvm-mos and
+its SDK are licensed under the Apache License 2.0 with LLVM Exceptions
+(some SDK parts under MIT or similar permissive terms), which is compatible
+with GPL-3.0. The files are used only by the tests of the debug information
+reader; the compiler is not part of PageZero and not distributed with it.
+The `testdata/oscar64_real` files are the output of oscar64 1.32.273
+(https://github.com/drmortalwombat/oscar64, GPL-3.0) for the same program;
+they hold addresses, names and line numbers, and the program's own code.
+
+## Memory cell documentation (`internal/memdoc`)
+
+The texts in `internal/memdoc/data/c64/` are written for PageZero, in English
+and Polish. No text, table or listing was copied from a book, a ROM
+disassembly or another project. The data records facts about the machine,
+which are not subject to copyright: addresses, the names programmers use for
+them, bit positions, and what the hardware does. The names follow the
+conventions of "Mapping the Commodore 64" (Sheldon Leemon, COMPUTE! Books,
+1984), the Commodore 64 Programmer's Reference Guide (Commodore, 1982), and
+the labels of the widely circulated commented BASIC and KERNAL ROM listings;
+the names of the C64 Studio plugin's `c64map.py` (MIT, see above) were the
+starting point of the zero page list.
+
+The addresses of the ROM routines were checked by disassembling the ROM images
+of a VICE installation on the developer's machine (the 901226-01 BASIC and
+901227-03 KERNAL images), and the register map against VICE's `c64mem.sym`
+label file (GPL). The images and the label file were only read; nothing of
+them is part of this repository.
+
+The routines between the well-known entry points (about 130 in the BASIC ROM
+and 100 in the KERNAL chip) were found by reading the same ROM images with the
+disassembler of `internal/m6502` (`internal/memdoc/romscan_test.go`), and every
+BASIC and KERNAL entry has a description in prose, in English and Polish, that
+was written by hand from that disassembly: what the routine is for, its
+inputs and outputs, its side effects and its notable callers. The commented
+disassemblies that are published were looked at for their licences and not
+used: the `mist64/c64ref` repository is BSD-2-Clause for its own scripts, but
+it collects listings by Commodore, Microsoft, Lee Davison, Bob Sander-Cederlof,
+Marko Makela and others, whose terms differ or are not stated, so none of
+their text was copied. The tests check the structure (every entry starts at an
+instruction, none ends inside one, no routine lacks an entry) when the ROM
+images of a VICE installation are present, and in every run that every entry
+has a text of its own in both languages.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
 go-text/typesetting and their dependencies), each under its own license; they
 are listed in `go.mod` and `go.sum` and are not copied into this repository.
+
+Gio itself is not taken from the module cache: `third_party/gioui.org` is a copy
+of `gioui.org` v0.10.3 (Unlicense OR MIT; the license text is in its `LICENSE`)
+that the root `go.mod` uses through a `replace`. **It is modified**: one file,
+`app/os_wayland.go`, keeps the drag and drop offers instead of destroying them,
+so that drags are not cancelled on wlroots compositors. The change is
+`third_party/gioui.org/pagezero-wayland-dnd.patch`, explained in
+`third_party/gioui.org/PAGEZERO.md`. The notices of the original files are kept.
 
 The native file and folder dialogs (File > Open File, Open Folder, Save As)
 use `gioui.org/x/explorer` (Unlicense OR MIT, the same terms as Gio itself).

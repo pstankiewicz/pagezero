@@ -12,10 +12,141 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- SID playback core (no user interface yet): PSID/RSID files (versions 1 to 4)
-  run on a built-in 6502 and C64 model and sound through reSIDfp (6581 and
-  8580) and the system audio output, with subtunes, PAL/NTSC, voice muting,
-  a loop of a fragment and a register snapshot per frame.
+- Project package: `File > Export Project Package` / `Import Project Package`
+  (`.pzproj`, a zip with a manifest of sizes and SHA-256; validated import).
+- Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),
+  run before an export and on demand.
+- `File > Settings` dialog: tool paths with Detect, VICE options, language.
+- Files dropped from the file manager onto the window (macOS NSView, Windows
+  `WM_DROPFILES`, X11 XDND, Wayland data device); a `.sid` is added to the project. Idle, the drop targets sleep in poll and cause no wakeups.
+- Disk tab: create and delete 1581 partitions (and edit inside them), create
+  REL files, record editor.
+- Gio is vendored (`third_party/gioui.org`, v0.10.3) with a fix that keeps drag
+  offers on Wayland, so drags are no longer cancelled by wlroots compositors.
+- The packer uses the `tools.exomizer` key of the settings dialog.
+- `.d81` partitions can be created, written and deleted, and REL files created,
+  read and written, in the disk library (`internal/disk`).
+
+## [1.0.0] - unreleased
+
+First stable release: a standalone IDE for the Commodore 64 in one native
+program for macOS, Windows and Linux. It builds on 0.3.0 (foundation,
+debugger and graphics) with the language, SID and hardware work of phases F3
+and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
+
+### Added
+
+**Disk images (F5)**
+
+- `.d71` and `.d81` images next to `.d64`: creation, in-place editing of the
+  directory (rename, delete, reorder, separators), file import and export, BAM
+  with block owners, `.d81` partitions listed and read, optional error bytes.
+- `.t64` and `.tap` read-only readers (broken `.t64` headers tolerated; KERNAL
+  files of a `.tap` decoded, other blocks listed as unknown).
+- Disk targets write `.d71` and `.d81` by the extension of `output`; new key
+  `error_info`.
+- Disk tab for `.d64`, `.d71`, `.d81`, `.t64` and `.tap`: directory editor
+  (PETSCII names with `{$xx}`, type, lock, reorder, separators, delete,
+  import, export, disk name and ID), BAM view, undo and redo, atomic Save,
+  read-only tapes and partitions; part of the session and of the unsaved
+  prompts.
+- The explorer shows an image as a folder with its entries; export, import,
+  rename and delete from the context menu and by dragging between images and
+  project folders.
+- Import takes several files (one undo step); the explorer selects several
+  rows and drags them as a batch; a split shows an image in both groups.
+- The extension loader (`ReadLoader`) reads `.d71` and `.d81` as well.
+- Damaged images (loops, bad links, cross-links) are reported, never hang;
+  fuzz targets and opt-in comparisons with `c1541`.
+
+**Languages (F3)**
+
+- Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
+  output, VICE labels, a debug file, illegal opcodes.
+- C with cc65, oscar64 and llvm-mos, and Prog8 with prog8c; KickAssembler and
+  prog8c checked with the real tools. Breakpoints and stepping by source line,
+  C globals in the Variables tab.
+- clangd for C completion, hover and live diagnostics, a cc65 check on save,
+  and an index of the cc65 headers.
+- Trusted folders (`[trust] folders`, File > Trust Project Folder): compilers
+  that run project code start without asking only there.
+- 6502 panel for assembler, BASIC, structured BASIC, C and Prog8: cycles, bytes,
+  raster budget, compiler comparison, optimisation level, cc65 runtime help.
+- Git change markers in the gutter and Compare with HEAD.
+- IDE shell: explorer, menu bar, tabs, 2 by 2 split, command palette, quick
+  open, session restore, VS Code and JetBrains keymaps, multiple carets,
+  column selection, folding and a minimap.
+- Parity with the C64 Studio plugin: its ported tests pass.
+
+**Completeness (F4)**
+
+- SID: reSIDfp emulation (6581, 8580) of PSID and RSID files with several
+  chips, BASIC tunes, MUS files and stereo; a player panel with subtunes,
+  seek, loop, PAL and NTSC, per-voice scope and decoded registers; an HVSC
+  browser (search, STIL, Songlengths); a SID keyboard.
+- Music in the project: `[[music]]` tunes, include lines and raster player
+  code for ACME, 64tass, KickAssembler, ca65, cc65 and Prog8, relocation with
+  sidreloc, external trackers (GoatTracker, SID-Wizard, CheeseCutter), a sound
+  effects editor with exports for assembler, C and BASIC, and `sid_chips` for
+  extra SID chips in VICE.
+- Profiler (VICE `prof`, with a sampling fallback), heat map in the gutter,
+  raster timeline and the music player's time in raster lines.
+- Documentation of every memory cell: context menu, F1, hover and a help
+  panel, in English and Polish.
+- Simons' BASIC, TSB and TSBneo, and the MOSpeed BASIC compiler.
+- Ultimate 64 and 1541 Ultimate II+ as a run target.
+- Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
+  Ocean).
+
+**Build**
+
+- Packers: `pack = "exomizer"` (sfx with `pack_start`, a few safe
+  `pack_options`) or the ID of a packer set up in the user's settings
+  (`[packers.<id>]`, `tools.exomizer`); the project never names a program. The
+  status bar shows the size before and after, the packer's output is capped
+  and parsed defensively, and a failing packer leaves the unpacked program.
+- `.prg` inspector: opening a `.prg` shows load address, size and end, the
+  BASIC stub and its SYS target, the BASIC listing in every dialect, the
+  disassembly from the entry point and a hex dump; the listing and the
+  disassembly can be exported as source.
+- Incremental build: a dependency graph of includes, binary data and headers
+  with content hashes, tool and packer fingerprints; unchanged targets are
+  skipped and dependents rebuild. `Build > Rebuild Target` and `Build > Rebuild All` force. The cache is
+  `.pagezero/build-cache.json` (the folder ignores itself in git).
+
+**Find and replace**
+
+- Find bar in the editor (Mod+F): match case, whole word, regular expression
+  (Go RE2, linear time), in selection, match count ("3 of 17"), highlight of
+  all matches on screen and in the minimap, next and previous (Enter, F3),
+  select all matches as carets, replace and replace all (one undo step) with
+  `$1` groups, preserve-case replace, and whole word checked with Unicode
+  letters for plain text and regular expressions alike. The find keys work from
+  the find bar and the results list and close open popups first.
+- Find in files (Mod+Shift+F) with a results list grouped by file, a file name
+  filter (`*.asm, !build/**`), and replace in files with a preview and a
+  confirmation. It stays inside the project
+  folder, skips binary and large files and links, and keeps CRLF.
+
+**Debugging, editing and graphics fixes**
+
+- Breakpoints are saved in the session with their conditions, ignore counts
+  and log messages, and come back when the project is opened again.
+- Debug menu: Step One Frame (F7), Run to Raster Line..., and Stop on BRK, IRQ
+  and NMI.
+- A click on the address of a row in the 6502 panel sets the breakpoint on that
+  instruction address, not on the source line.
+- Tools menu: Export Sprite Pointers writes the pointer table of a sprite set
+  (`.bin`, a C array or assembler lines).
+- Syntax colouring for C (`.c`, `.h`): keywords with the cc65, oscar64 and
+  llvm-mos extensions, preprocessor lines, strings and characters with escapes,
+  numbers and comments.
+- Messages of the BASIC and structured BASIC builds, address and watchpoint
+  errors, graphics rules and the opcode titles of the hover are translated
+  (Polish added); the Prog8 file chip uses `.p8`.
+
+**Earlier work now in this release**
+
 - Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with
   `output = "build/game.d64"` lists the targets and data files to put on the
   disk (35 or 40 tracks, disk name and ID, PRG/SEQ/USR/DEL files).

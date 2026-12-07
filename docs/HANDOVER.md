@@ -6,14 +6,20 @@ file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 
 ## Where the code is
 
-The newest work is on the local branch **`f4-integration`**: `f3-gate` plus
-the finished F4 branches (`spec-memdoc`, `f4-ultimate`, `f4-crt`,
-`f4-java-real`, `f4-dialects`, `f4-mospeed`, `f4-sid-core`). `f3-gate` closes
+The newest work is on the local branch **`f4-integration3`**:
+`f4-integration2` plus `f4-memdoc-fix` (memory-cell documentation, `addrref`,
+the editor context menu, F1 and the help panel, stable UI tests; merged with
+`--no-ff`). **`f4-integration2`** is `f4-integration`
+plus `f4-sid-engine2`, `f4-profiler`, `f4-c-real` and `f4-music`, merged with
+`--no-ff`, and the profiler link for tunes (see `docs/music.md`). Before it,
+**`f4-integration`** was `f3-gate` plus the finished F4 branches
+(`spec-memdoc`, `f4-ultimate`, `f4-crt`, `f4-java-real`, `f4-dialects`,
+`f4-mospeed`, `f4-sid-core`). `f3-gate` closes
 the F3 gate (`f3-wave3`, `f3-parity2`, `f3-cc65-msg`, `f3-trust`, `f3-cview`).
 `f3-integration` has everything up to wave 1 and the owner pushed
 `origin/f3-integration`. Branches `f3-parity` and `f3-zpasm-mem` are work in
-progress or merged leftovers. `f4-sid-engine2` and `f4-profiler` are still
-being worked on and are not in `f4-integration`.
+progress or merged leftovers. `f4-sid-ui` is still being worked on and is not
+in `f4-integration3`.
 
 Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
 are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
@@ -50,7 +56,11 @@ previous one and merged its parallel branches with `git merge --no-ff`.
 | `f4-mospeed` | MOSpeed compiler adapter |
 | `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
 | **`f4-integration`** | `f3-gate` + the seven F4 branches above |
-| `f4-sid-engine2`, `f4-profiler` | F4 work in progress, from `f3-gate` or later; not merged |
+| `f4-sid-engine2`, `f4-profiler`, `f4-c-real`, `f4-music` | merged into `f4-integration2` |
+| **`f4-integration2`** | `f4-integration` + the four branches above + the tunes-to-profiler link |
+| `f4-memdoc`, `f4-memdoc-fix` | documentation of every memory cell, context menu, F1, help panel; merged into `f4-integration3` |
+| **`f4-integration3`** | `f4-integration2` + `f4-memdoc-fix` |
+| `f4-sid-ui` | F4 work in progress (player panel, HVSC browser, SID keyboard); not merged |
 
 Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
 deleted. Worktrees live under `.claude/worktrees/agent-*`.
@@ -92,9 +102,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     table (Compare button, `preview.Differ`) and the badlines toggle. The rows
     are the disassembly of the linked program restricted to the file's
     functions, mapped to lines by the debug files (the `-S` text is not
-    parsed). Only cc65 was run for real
-    (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`);
-    llvm-mos and oscar64 are tested with fakes and synthetic fixtures (prog8c: also run for real)
+    parsed). cc65, oscar64 1.32.273 and
+    llvm-mos SDK 23.4.0 were run for real
+    (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`), prog8c too;
+    the rest is tested with fakes and synthetic fixtures
     (`internal/preview/testdata/README.md`). It shares the gutter's live cap
     (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
     view" over it;
@@ -114,16 +125,16 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     (`view.gitMarkers`, `[editor] git_markers`, on by default) and View >
     Compare with HEAD (`git.compare`): a read-only HEAD view in a split to
     the right with the changed lines marked. Gaps: no scroll sync between the
-    two views, no editor context menu to hold the command (there is none), a
+    two views, the command is in the editor context menu, a
     file that is not in HEAD gets no markers (not "all added").
   - the visual memory map (`internal/memmap`, View > Toggle Memory Map):
     done, with ROM and VIC overlays, zoom, click and drag. Known gap: sources
     are read from the project and open buffers only up to its own caps
     (512 files, 4 MB each);
   - clangd/LSP for C (`internal/lsp`, see `docs/c-compilers.md`): done, with
-    completion and wavy diagnostics. Only the generic flag path was run
-    against a real clangd; the cc65, oscar64 and llvm-mos flag sets are
-    unchecked on a machine that has those compilers. Branch `f3-csupport`
+    completion and wavy diagnostics. The cc65, oscar64 and llvm-mos flag
+    sets were run against a real clangd 21 with those compilers' headers
+    (`PAGEZERO_CLANGD_TESTS=1`, see `docs/c-compilers.md`). Branch `f3-csupport`
     adds the C header index (`internal/cheaders`), the editor hover popup
     (`view.HoverEvent`, `ShowHover`), hover through clangd and the index,
     completion that falls back to the index, and the cc65 check on save
@@ -178,17 +189,68 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     - SID foundation (`third_party/` with libresidfp
       1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
       `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
-      `Player`, `internal/audio`). Not done there: the PlaySID `$34` I/O
-      mode, TOD clocks and VIC badline stalls in the C64 model, BASIC-flag
-      RSID tunes (need the BASIC ROM);
+      `Player`, `internal/audio`); `f4-sid-engine2` adds per-voice scope
+      data, CIA TOD, VIC badline and sprite DMA stalls, PlaySID I/O,
+      BASIC-flag RSID tunes on the user's VICE ROMs, MUS files and stereo
+      (`docs/sid.md`);
     - project file problems, paths, disks and builds are localized through
       message IDs (`prj_*`, `path_*`, `disk_*`, `bld_*`, `crt_*`, see
       `internal/ui/prjmsg.go`); the MOSpeed and dialect problems use the
       same mechanism.
-  - In progress, not merged here: `f4-sid-engine2` (SID engine work) and
-    `f4-profiler` (profiler).
-  - SID user interface (branch `f4-sid-ui`, from `f4-integration` plus
-    `f4-sid-engine2`): the SID panel with the player (header, subtunes, seek,
+  - SID engine gaps closed in `f4-sid-engine2` (merged): per-voice oscilloscope
+    data (`SetScope`, `Scope`), CIA TOD clocks, VIC badline and sprite DMA
+    stalls (checked against VICE), PlaySID special I/O, BASIC-flag RSID tunes
+    on the user's VICE ROMs (`internal/vicerom`, `sid.LoadROMs`), MUS files
+    with our own Go player, stereo with panning and fold-down; see
+    `docs/sid.md`.
+  - Profiler and raster timeline (`f4-profiler`, merged; see
+    `docs/profiler.md`): VICE's `prof` through the text monitor (every cycle,
+    per instruction), the binary monitor's CPU history (command 0x86, new in
+    VICE 3.10) for the timeline and for a sampling fallback on a VICE without
+    `prof`, heat map in the editor gutter, two debug dock tabs, CSV copy.
+    Real-VICE tests: `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run
+    RealProfile`.
+  - Branch `f4-music` (from `f4-integration` plus `f4-sid-engine2`), see
+    `docs/music.md`: `[[music]]` entries in `pagezero.toml`, tunes in the
+    memory map with collision check, include lines and raster player code for
+    ACME, 64tass, KickAss, ca65, cc65 and Prog8, relocation by the user's
+    sidreloc, the sound effects editor (`internal/sfx`: text file, frame
+    renderer, audition, exports for asm, C and BASIC checked in the engine), trackers
+    started from the project with a safe exporter, the Music panel and menu
+    (`internal/ui/music*.go`), and the SID tab of the debug dock. Verified for real (see `docs/music.md`):
+    the player code of every assembler, cc65 C and Prog8 in VICE, the SID tab
+    on three chips in VICE, sidreloc 1.0, gt2reloc 2.77 and CheeseCutter's
+    ct2util 2.10 (built from source in a scratch folder, ct2util with LDC
+    1.43.0). Not run: GoatTracker's and CheeseCutter's editors, SID-Wizard has
+    no command-line exporter, the profiler link is covered by `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run RealProfileTune`. VICE gets `-sidextra` and `-sid2address`... by itself from
+    the project's `sid_chips` and the tunes' headers (`docs/music.md`, "SID
+    chips in a run").
+  - Profiler link (`f4-integration2`): `music.PlayerTunes`, `Debug.SetTunes`,
+    `profiler.Tune`; time in a tune's memory is attributed to the tune in the
+    profile and the raster timeline (`docs/music.md`, "The profiler link").
+    The dock tabs are Stack ... History, Profile, Timeline, SID.
+  - Verified on `f4-integration2` (macOS, loaded machine): gofmt, `go vet`
+    (host and `GOOS=windows`), `go test -p 1 ./...` and `go test -race -p 1
+    ./...` pass. Under load 50 the timing tests `TestAsmInfoKeyPath` (p99 97 ms
+    against 30 ms) and `TestLSPDiagnosticsSquigglesAndCompletion` failed once;
+    alone they pass (p99 3.8 ms and 7.2 ms; LSP 0.02 s). Opt-in VICE tests
+    pass: `internal/debugger` RealProfile* (tune test: 151 calls of play at
+    1007 cycles each, 15.98 raster lines of player time), `internal/music`,
+    `internal/ide`. The bench was not run on this branch (machine loaded by
+    other agents); run `go run ./tools/bench -bin <stripped binary>` on a
+    quiet machine. A profile followed by a timeline capture in one VICE session used to make
+    VICE ignore the quit (killed after the timeout): the stop banner that VICE
+    writes to the open text monitor connection stayed unread in the last
+    hold. Every hold now syncs an open text connection (`Session.syncText`,
+    `TextMonitor.Sync`); `TestRealProfileTune` (profile then timeline in one session) covers it.
+  - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
+  - Memory-cell documentation (`f4-memdoc-fix`, merged into `f4-integration3`):
+    `internal/memdoc` (C64 data in EN and PL), the resolver `internal/addrref`,
+    the editor context menu (right click, Shift+F10), F1, hover and the help
+    panel (a dock below the memory map and the music panel). See
+    `docs/memdoc.md`. Symbols from music exports and C code resolve through
+    the same path (tests in `internal/ui`).
+  - SID user interface (branch `f4-sid-ui`, merged into `f4-integration4`): the SID panel with the player (header, subtunes, seek,
     A-B loop, PAL/NTSC and model override, per-chip panning and mutes, decoded
     registers, per-voice scope), the HVSC browser (lazy cached index, search,
     STIL, Songlengths; folder in `[sid] hvsc_path`) and the SID keyboard; see
@@ -204,6 +266,33 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     `third_party/README.md`), `internal/m6502`, `internal/sid` (`Chip`,
     PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
     the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
+
+- **F5 disk images** (branch `f5-disk-images`, from `f4-startup-fixes`):
+  - `internal/disk` handles `.d64`, `.d71` and `.d81` (`Image`: create, edit
+    in place, BAM and block owners, `Check`; 1581 partitions are listed and
+    read), and reads `.t64` (`Tape`) and `.tap` (`Tap`: KERNAL files, other
+    blocks as unknown). Every chain walk uses a visited set; four fuzz targets
+    (`FuzzImage`, `FuzzOpen`, `FuzzTap`, `FuzzT64`), a synthetic tape encoder
+    and opt-in comparisons with `c1541` (`PAGEZERO_VICE_TESTS=1`) are in the
+    tests. `Volume` and `Load` are the common interface. Names: `ParseName`
+    and `FormatName` use `{$xx}` for any PETSCII byte.
+  - Disk targets: the extension of `output` chooses d64, d71 or d81;
+    `error_info = true` appends error bytes (`project.Target.DiskFormat`).
+  - UI: a disk image or tape is a third tab kind (`tab.dt`, a `diskTab` view
+    of a shared `diskModel`; `internal/ui/disktab.go`, `diskview.go`,
+    `diskcmd.go`). Edits are sector deltas with undo and redo, Save writes
+    through a temporary file; tapes and partitions are read only. A split shows
+    the same image in the new group as a second view. The explorer shows an
+    image as a folder (`explorer_disk.go`): virtual nodes, context menus,
+    multi-selection (Shift, Ctrl/Cmd click) and in-app drag between images and
+    folders; one drop is one undo step. `basicload.ReadLoader` reads all three
+    formats.
+  - Not done: writing to partitions, REL files, turbo tape formats, trimming
+    the padding of sequential files read from a tape (the tape does not say
+    where the data ends). Graphics tabs still cannot be shown in two groups
+    (only the disk and code tabs can).
+  - Screenshots: `PZ_SHOTS=<dir> go test ./internal/ui -run
+    TestDiskScreenshots` (synthetic image).
 
 ## Release and packaging
 
@@ -272,9 +361,16 @@ The owner decided to keep measuring the lifetime peak.
   - `TestManyLinesAreLinear`;
   - `TestOscar64DebugPathological`.
 
-  `go test -race -p 1 ./...` passes on `f4-integration`.
+  `go test -race -p 1 ./...` passes on `f4-integration2`.
 - **Not verified with real tools:**
-  - oscar64 and llvm-mos (not installed): their formats come from their
+  - oscar64 1.32.273 (built from source) and llvm-mos SDK 23.4.0 were run
+    for real on macOS arm64 (build, messages, debug files, preview, clangd,
+    breakpoints and line steps in x64sc), see "Verified with the real C
+    compilers" in `docs/c-compilers.md`. Not verified: their Windows and
+    Linux builds, C++ sources, and locals the compilers keep in registers (no
+    location in the debug file). Optimized builds were run in x64sc; inlined
+    calls cannot be stepped into (see the doc). Old note on the formats, kept:
+    their formats came from their
     sources and docs, see `docs/c-compilers.md`. KickAssembler 5.25 and
     prog8c 12.3.5 were run for real (build, debug files, messages, preview,
     breakpoints in x64sc), see "Verified with the Java tools" there; only
@@ -319,3 +415,19 @@ VICE tests are opt-in (`PAGEZERO_VICE_TESTS=1`, VICE with `-sounddev dummy`;
 ROMs come from the local VICE install, never from the repo). The headless
 screenshots run with `PZ_SHOTS=<dir> go test ./internal/ui -run
 TestShellScreenshots`.
+
+## F5 project work (branch f5-project)
+
+- `internal/pzpack` (`.pzproj` export and import with validation),
+  `internal/portable` (portability check, quick fixes in the Problems panel),
+  `internal/ui/settings_dialog.go` (settings dialog; `tools.exomizer` is the one
+  key, shared with `internal/build/pack.go` after merging f5-build).
+- Disk: `.d81` partitions and REL files in `internal/disk` and in the disk tab
+  (`internal/ui/disk_rel_ui.go`: New..., Records... editor; partitions of a
+  writable image are entered with `PartitionRW`, so edits are undoable).
+- Native file drop: `internal/ui/nativedrop*.go` per OS (see
+  `docs/notes/gio-drag-drop.md`). Verified: the Go glue by tests; X11 with an
+  XDND source script on Xvfb in a Linux container; Windows and macOS only
+  compile (vet), no real drop was made. Manual test for the owner: drag a
+  `.sid` from Finder or Explorer onto the window with a project open; the tune
+  appears under Music. Wayland: implemented (second queue) and tested on Sway headless with a C drag source and a virtual-pointer client (session scratch dir, not committed). Gio is vendored in `third_party/gioui.org` with a one-file patch so wlroots does not cancel drags; re-apply it on a Gio upgrade (`PAGEZERO.md` there).

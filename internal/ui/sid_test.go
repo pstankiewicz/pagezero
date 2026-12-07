@@ -327,7 +327,14 @@ func TestSIDPanelControlsWithMouseAndKeyboard(t *testing.T) {
 	if u.sess.State() != sid.Playing {
 		t.Fatalf("Enter on Pause: %v", u.sess.State())
 	}
-	// The seek bar answers the arrow keys.
+	// The seek bar answers the arrow keys. The loop is turned off first: with
+	// a fragment loop on (set above, ending near the start), a seek past the
+	// end of the fragment is followed at once by the jump back to its start,
+	// so the position is past 4 s only for the moment the player takes to
+	// replay the song to the loop start, and a poll can miss it.
+	if err := u.sess.SetLoop(false); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 40 && u.focusID != "seek"; i++ {
 		r.press(key.NameTab, 0)
 	}

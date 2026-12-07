@@ -204,8 +204,9 @@ PageZero odtwarza `.sid` natywnie (reSIDfp, 6581 i 8580), wstawia muzykę do pro
 - **Muzyka w projekcie**: przeciągnij `.sid` do projektu → wpis w mapie pamięci, `!binary`/`.incbin` z pominięciem nagłówka, szablon wywołania init/play w przerwaniu rastra. Relokacja przez sidreloc (zewnętrzny), gdy adres koliduje.
 - **Edytor efektów (SFX)**: fala, ADSR, puls z modulacją, filtr, arpeggio i slide na osi ramek; odsłuch od razu; eksport jako dane + mały player w asm/C/BASIC (POKE).
 - **Klawiatura SID**: granie nut na klawiaturze komputera do testowania instrumentów i wartości rejestrów.
-- **Trackery zewnętrzne**: GoatTracker 2, SID-Wizard, CheeseCutter uruchamiane z pliku projektu; po zapisie automatyczny eksport `.sid`/`.bin` i przebudowa.
+- **Trackery zewnętrzne**: GoatTracker 2, SID-Wizard, CheeseCutter uruchamiane z pliku projektu; po zapisie automatyczny eksport `.sid`/`.bin` i przebudowa. Programy trackerów są tylko w ustawieniach użytkownika, uruchamiane na jego polecenie; eksport po zapisie rusza sam wyłącznie w zaufanym folderze (gdzie indziej: polecenie ręczne). Zapis wykrywany przy aktywacji okna i po zakończeniu trackera, bez odpytywania.
 - **Debug muzyki w VICE**: podgląd rejestrów SID w zatrzymanym programie, czas playera w liniach rastra (profiler).
+- **Więcej niż jeden układ SID**: gdy utwory projektu wymieniają w nagłówkach dodatkowe układy albo wymienia je plik projektu (`sid_chips`, tylko adresy), PageZero sam uruchamia VICE z `-sidextra` i `-sid2address`... Najwyżej 3 dodatkowe układy, każdy pod adresem będącym wielokrotnością `$20` od `$D420` do `$D7E0` lub od `$DE00` do `$DFE0` (tylko takie adresy przyjmuje VICE); inne są odrzucane komunikatem i nic się nie uruchamia. Listę edytuje się w panelu Muzyka; nigdy nie jest to program ani opcja.
 
 ## VICE i debugger
 
@@ -239,8 +240,8 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 **Pomiar**
 
 - Stoper cykli między zatrzymaniami; „ile cykli/linii rastra zajmuje ta funkcja” jednym kliknięciem (breakpoint na wejściu i RTS).
-- **Profiler**: próbkowanie PC lub profiler VICE, jeśli wersja go ma; wynik jako mapa ciepła na źródle i lista najgorętszych funkcji.
-- **Oś rastra**: dla jednej ramki, które procedury (IRQ, player muzyki, logika) zajmują które linie — wykres 312 linii PAL.
+- **Profiler**: profiler VICE (`prof` monitora tekstowego, VICE 3.8 i nowszy: liczy każdy cykl); w starszym VICE próbkowanie historii CPU. Wynik jako mapa ciepła na źródle i lista najgorętszych funkcji. Zob. `docs/profiler.md`.
+- **Oś rastra**: dla jednej ramki, które procedury (IRQ, player muzyki, logika) zajmują które linie — wykres 312 linii PAL (263 NTSC), zbudowany z historii CPU monitora binarnego, co do cyklu; czas procedury odtwarzacza muzyki pokazany w liniach rastra.
 
 ## Projekt, build, nośniki
 
@@ -249,12 +250,14 @@ Projekt to folder z plikiem `pagezero.toml`; jeden build składa kod we wszystki
 - **Plik projektu**: cele (`main.prg`, `game.d64`, `game.crt`), segmenty, kolejność linkowania, profile debug/release. Projekt nie może wskazać programu, jego argumentów ani miejsca zapisu poza folderem — to tylko ustawienia użytkownika.
 - **Mapa pamięci (wizualna)**: 64 KB jako pasek z segmentami kodu, danych, grafiki, muzyki, ekranu, zestawów znaków; banki VIC i konfiguracja `$01` (gdzie widać ROM, gdzie RAM pod spodem); kolizje na czerwono; przeciągnięcie segmentu zmienia jego adres w źródle.
 - **Build przyrostowy**: graf zależności plików (`include`, `!binary`, `#include`), przebudowa tylko tego, co się zmieniło; błędy wszystkich narzędzi w jednym panelu Problems.
-- **Obrazy dysków wbudowane** (bez c1541): `.d64`, `.d71`, `.d81` — tworzenie, edycja katalogu (nazwy z PETSCII, separatory, kolejność), import/eksport plików, podgląd BAM; `.t64`, `.tap` tylko odczyt.
+- **Obrazy dysków wbudowane** (bez c1541): `.d64`, `.d71`, `.d81` — tworzenie, edycja katalogu (nazwy z PETSCII, separatory, kolejność), import/eksport plików, podgląd BAM, partycje 1581 i pliki REL; `.t64`, `.tap` tylko odczyt.
 - **Cartridge**: `.crt` dla 8K, 16K, Ultimax, Magic Desk, EasyFlash (z bankami), Ocean; szablony startowe.
 - **Pakery i crunchery**: exomizer (sfx z adresem startu), opcjonalnie inne z ustawień; rozmiar przed/po w statusie.
 - **Szablony projektów**: gra w BASIC, strukturalny BASIC + wstawki asm, demo asm z IRQ rastra, C (cc65 / oscar64 / llvm-mos), Prog8, intro z muzyką i logo.
 - **Inspektor plików**: otwarcie dowolnego `.prg` pokazuje adres ładowania, BASIC-owy SYS, detokenizację lub disassembler; `.d64` otwiera się jak folder.
 - **Git**: znaczniki zmian w rynnie i diff obok; reszta w zewnętrznym kliencie (bez wbudowanego klienta git).
+- **Projekt na wielu komputerach**: projekt łączy kod, muzykę, grafikę, zestawy znaków i obrazy dysków; leży w repozytorium GitHub albo w jednym pliku `.pzproj` (zip z manifestem: wersja formatu, nazwa, lista plików z rozmiarami i SHA-256; bez ścieżek bezwzględnych, z poszanowaniem `.gitignore` i katalogu `build/`). Import rozpakowuje do pustego folderu i sprawdza każdy wpis (ścieżki, linki, limity, hashe). **Kontrola przenośności** (przed eksportem i na żądanie) zgłasza w panelu Problems ścieżki bezwzględne, litery dysków, foldery domowe, ścieżki programów, ścieżki wychodzące poza projekt, kolizje wielkości liter, nazwy niedozwolone w Windows i pułapki końców wierszy, z szybką poprawką tam, gdzie jest oczywista.
+- **Ustawienia (okno)**: ścieżki narzędzi (VICE, Java/KickAss, ca65, DASM, oscar64, llvm-mos, Prog8, exomizer, sidreloc…) z przyciskiem „Wykryj”, opcje VICE i język; zapisywane do pliku ustawień użytkownika, nigdy do projektu.
 
 ## Pomoc i narzędzia
 

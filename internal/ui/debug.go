@@ -24,9 +24,44 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStepInto, s.withDebug((*ide.Debug).StepInto))
 	s.disp.On(ide.CmdStepOut, s.withDebug((*ide.Debug).StepOut))
 	s.disp.On(ide.CmdRunToCursor, s.runToCursor)
+	s.disp.On(ide.CmdStepFrame, s.withDebug((*ide.Debug).StepFrame))
+	s.disp.On(ide.CmdRunToRaster, s.askRaster)
+	s.disp.On(ide.CmdStopOnBRK, func() { s.toggleStopOn(ide.InterruptBRK) })
+	s.disp.On(ide.CmdStopOnIRQ, func() { s.toggleStopOn(ide.InterruptIRQ) })
+	s.disp.On(ide.CmdStopOnNMI, func() { s.toggleStopOn(ide.InterruptNMI) })
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
 	s.registerMeasureCommands()
+	s.registerProfileCommands()
+}
+
+// toggleStopOn turns the stop at BRK, IRQ or NMI on or off.
+func (s *state) toggleStopOn(k ide.InterruptKind) {
+	if d := s.ctl.Debug(); d != nil {
+		d.ToggleStopOn(k)
+	}
+}
+
+// askRaster asks for a raster line and runs to it.
+func (s *state) askRaster() {
+	d := s.ctl.Debug()
+	if d == nil || s.dbg == nil {
+		return
+	}
+	s.dbg.hidden = false
+	s.dbg.ask(s.tr.T("dbg_prompt_raster"), "", func(text string) {
+		text = strings.TrimSpace(text)
+		if text == "" {
+			return
+		}
+		v, err := ide.ParseAddr(nil, text)
+		if err != nil || v > 0x1FF {
+			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": text})
+			return
+		}
+		s.dbg.note = ""
+		d.RunToRaster(int(v))
+	})
 }
 
 // withDebug runs a command of the debug session; without one it does nothing.
@@ -116,6 +151,9 @@ func (s *state) shiftBreakpoints(od *openDoc, e buffer.Edit) {
 func (s *state) refreshMarks() {
 	seq := s.ctl.Breakpoints.Seq()
 	rel := s.relPath(s.cur)
+	if seq != s.markSeq && s.wsLoaded {
+		s.touch() // the breakpoints are part of the session
+	}
 	if rel != s.markFile || seq != s.markSeq {
 		s.markFile, s.markSeq = rel, seq
 		s.marks = s.ctl.Breakpoints.InFile(rel, s.marks)
@@ -174,10 +212,25 @@ func (s *state) pollDebug() {
 	st := s.ctl.Status()
 	ds := st.Debug
 	s.dbgStatus = ds
+	if ds.Active && !s.wasActive {
+		s.wasActive = true
+		s.sessionN++
+		s.dbg = nil // a new session gets a new dock
+	}
+	s.keepSync(ds, st.Result)
 	if !ds.Active {
+		s.wasActive = false
 		if s.dbg != nil {
-			s.dbg = nil
 			s.clearExec()
+			if !s.keep.any() {
+				s.dbg = nil
+			} else if !s.dbg.retained {
+				// The profiler results stay in a dock of their own.
+				s.dbg.retained = true
+				if s.dbg.tab != tabProfile && s.dbg.tab != tabTimeline {
+					s.dbg.tab = tabProfile
+				}
+			}
 		}
 		return
 	}

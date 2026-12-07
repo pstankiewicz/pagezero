@@ -30,6 +30,8 @@ func TestGoldenParsers(t *testing.T) {
 		{"kick_real_overlap", KickAss, "kickass"}, {"kick_real_nofile", KickAss, "kickass"},
 		{"ca65", CA65, "ca65"}, {"dasm", DASM, "dasm"},
 		{"cc65", CC65, "cc65"}, {"llvm", LLVMMOS, "llvm-mos"}, {"oscar64", Oscar64, "oscar64"},
+		// Written by the real oscar64 1.32.273 and llvm-mos SDK 23.4.0.
+		{"oscar64_real", Oscar64, "oscar64"}, {"llvm_real", LLVMMOS, "llvm-mos"},
 	}
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {

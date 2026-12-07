@@ -58,6 +58,12 @@ type Config struct {
 	// option). The project file never supplies these.
 	ExtraArgs []string
 
+	// SIDChips are the base addresses of the SID chips besides the one at
+	// $D400, for -sidextra and -sid2address... (see SIDArgs). They are
+	// addresses only: they come from the project's tunes and the project's
+	// sid_chips, checked against what VICE takes.
+	SIDChips []uint16
+
 	// Cartridge is an extension image attached at start (Simons' BASIC, TSB).
 	Cartridge Cartridge
 
@@ -133,6 +139,9 @@ func (c *Config) validate() error {
 		return errors.New("vice: bad sound device name")
 	}
 	if _, err := c.Cartridge.args(); err != nil {
+		return err
+	}
+	if _, err := SIDArgs(c.SIDChips); err != nil {
 		return err
 	}
 	for _, a := range c.ExtraArgs {
@@ -236,6 +245,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if cart, err := c.Cartridge.args(); err == nil {
 		a = append(a, cart...)
+	}
+	if sid, err := SIDArgs(c.SIDChips); err == nil {
+		a = append(a, sid...)
 	}
 	a = append(a, c.ExtraArgs...)
 	if p.Kind == KindCart && p.Path != "" {

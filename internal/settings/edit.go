@@ -18,6 +18,17 @@ func SetEditorMinimap(path string, on bool) error {
 	return setEditorBool(path, "minimap", on)
 }
 
+// SetUILanguage writes "language" in the [ui] table of the settings file at
+// path, touching only that line.
+func SetUILanguage(path, tag string) error {
+	if err := (Settings{UI: UI{Language: tag}}).Validate(); err != nil {
+		return err
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "ui", "language", tomlString(tag)), nil
+	})
+}
+
 // SetEditorAsmInfo writes "asm_info = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorAsmInfo(path string, on bool) error {

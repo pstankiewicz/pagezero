@@ -41,7 +41,7 @@ func ReadLoader(path string) ([]byte, error) {
 	if len(data) > maxLoaderFile {
 		return nil, fmt.Errorf("basicload: %s is larger than %d bytes", filepath.Base(path), maxLoaderFile)
 	}
-	if strings.ToLower(filepath.Ext(path)) != ".d64" {
+	if _, ok := disk.FormatForPath(path); !ok {
 		return data, nil
 	}
 	d, err := disk.Read(data)

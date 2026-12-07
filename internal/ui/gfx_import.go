@@ -702,7 +702,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	case d.busy:
 		msg = tr.T("gfx_import_converting")
 	case d.res != nil && d.res.err != nil:
-		msg = d.res.err.Error()
+		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": d.res.err})
 	case d.res != nil:
 		msg = s.tr.TF("gfx_import_error", map[string]any{"Error": formatErr(d.res.errv)})
 	}

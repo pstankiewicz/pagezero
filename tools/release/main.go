@@ -219,9 +219,14 @@ func (c *config) ldflags(extra ...string) string {
 	return strings.Join(flags, " ")
 }
 
-// licenseFiles are the files copied into every package next to the binary.
+// manualName is the name of the user manual inside every package.
+const manualName = "MANUAL.md"
+
+// licenseFiles are the files copied into every package next to the binary:
+// the licenses and the user manual (docs/manual.md).
 func (c *config) licenseFiles() []srcFile {
 	return []srcFile{
+		{src: filepath.Join(c.root, "docs", "manual.md"), name: manualName},
 		{src: filepath.Join(c.root, "LICENSE"), name: "LICENSE"},
 		{src: filepath.Join(c.root, "THIRD_PARTY_NOTICES.md"), name: "THIRD_PARTY_NOTICES.md"},
 		{src: filepath.Join(c.stageDir, licensesName), name: licensesName},

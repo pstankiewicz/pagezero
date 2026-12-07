@@ -16,13 +16,31 @@ type Entry struct {
 	Sector int
 	Blocks int // as the directory says
 	Data   []byte
+	Index  int // position in the directory (Image.Entries)
+	// Size is the length of the data in bytes where the container knows it
+	// (.t64, .tap). Note is set on entries that cannot be exported (a tape
+	// block of an unknown format, a memory snapshot): NoteUnknown,
+	// NoteSnapshot or NoteOutside. Damaged marks a tape file whose checksum
+	// failed. At is the position on a tape in seconds.
+	Size    int
+	Note    string
+	Damaged bool
+	At      int
 }
+
+// Notes of entries that are not files.
+const (
+	NoteUnknown  = "unknown"  // a tape block that is not a KERNAL file (a turbo loader, ...)
+	NoteSnapshot = "snapshot" // a memory snapshot in a .t64
+	NoteOutside  = "outside"  // a .t64 entry whose data is not in the file
+)
 
 // ASCIIName is the name as c1541 lists it.
 func (e Entry) ASCIIName() string { return ASCII(e.Name) }
 
 // Disk is a parsed image.
 type Disk struct {
+	Format  Format
 	Tracks  int
 	Name    []byte // PETSCII, without padding
 	ID      []byte
@@ -32,10 +50,13 @@ type Disk struct {
 	FreeBlocks int
 }
 
-// Read parses a .d64 image of 35 or 40 tracks, with or without the trailing
+// Read parses a .d64 image of 35 or 40 tracks (or a .d71 or .d81), with or without the trailing
 // error bytes. It checks sizes, sector links and chains; a damaged image is an
 // error, never a panic.
 func Read(img []byte) (*Disk, error) {
+	if f, _, _, ok := detect(len(img)); ok && f != D64 {
+		return readImage(img)
+	}
 	var tracks int
 	switch len(img) {
 	case Size35, Size35 + 683:
@@ -56,7 +77,7 @@ func Read(img []byte) (*Disk, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Disk{Tracks: tracks}
+	d := &Disk{Format: D64, Tracks: tracks}
 	d.Name = trimPad(bam[0x90:0xA0])
 	d.ID = trimPad(bam[0xA2:0xA4])
 	d.DOSType = trimPad(bam[0xA5:0xA7])
@@ -156,4 +177,26 @@ func pad16(b []byte) []byte {
 		out = append(out, 0xA0)
 	}
 	return out
+}
+
+// readImage reads a .d71 or .d81 completely: every file chain is followed.
+func readImage(img []byte) (*Disk, error) {
+	im, err := Open(img)
+	if err != nil {
+		return nil, err
+	}
+	ents, err := im.Entries()
+	if err != nil {
+		return nil, err
+	}
+	d := &Disk{Format: im.Format(), Tracks: im.Tracks(), Name: im.Name(), ID: im.ID(), DOSType: im.DOSType(), FreeBlocks: im.FreeBlocks()}
+	for _, e := range ents {
+		if e.Closed && e.Type <= REL && !e.IsSeparator() {
+			if e.Data, err = im.readEntry(e); err != nil {
+				return nil, fmt.Errorf("disk: file %q: %w", e.ASCIIName(), err)
+			}
+		}
+		d.Entries = append(d.Entries, e)
+	}
+	return d, nil
 }

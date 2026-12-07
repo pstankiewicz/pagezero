@@ -237,6 +237,7 @@ func TestOutputSymlinkEscapeIsRefused(t *testing.T) {
 
 func TestResolveProgramsUsesSettingsOnly(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
+	t.Cleanup(settings.SetExtraDirs(func() []string { return nil }))
 	s := settings.Default()
 	if pr := ResolvePrograms(s); pr.Acme != "" || pr.Tass64 != "" {
 		t.Fatalf("found programs with empty PATH: %+v", pr)

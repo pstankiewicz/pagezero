@@ -25,6 +25,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/addrref"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
@@ -48,6 +49,9 @@ type Options struct {
 	// nil keeps all of it off, as the tests do.
 	Config  *ide.UserConfig
 	Version string // shown in Help > About
+	// LangPinned is set when -lang was given: the settings file then does not
+	// change the language while the app runs.
+	LangPinned bool
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -76,11 +80,16 @@ type openDoc struct {
 	cmpSrc   *openDoc
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	title    string        // tab title instead of the file name
+	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider
 	lpLang string // the language the provider is for
 	lpPath string // the path it was made for
+	// The names the document defines, for the memory cell documentation
+	// (see memdoc.go); read again when the text changes.
+	memDoc  *addrref.Doc
+	memLang string
 	// prevOpt is the optimisation level this tab's 6502 panel was given by
 	// the user; empty follows the target (see preview_opt.go).
 	prevOpt string
@@ -104,8 +113,10 @@ const (
 type state struct {
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
 
-	tr *i18n.Localizer
-	th *material.Theme
+	tr         *i18n.Localizer
+	langPinned bool
+	langSig    fileSig // the settings file as last read for the language
+	th         *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
 	// tab of the focused group, or the last one while a graphics editor is
@@ -137,7 +148,14 @@ type state struct {
 	trust   trustState
 	lastJob jobKind  // the kind of the last build, run or debug asked for
 	mm      memmapUI // the memory map panel
-	sid     sidUI    // the SID panel: player, HVSC browser, keyboard
+	mus     musicUI  // the music panel (music.go)
+	setd    settingsUI
+	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
+	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
+	pk      packState        // project package and portability check (project_pack.go)
+
+	help helpUI // the help panel
+	sid  sidUI  // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -146,13 +164,19 @@ type state struct {
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
 	dbgStatus ide.DebugStatus
+	// keep is the last profile and timeline, which outlive the session;
+	// sessionN counts the debug sessions of this window.
+	keep      keptResults
+	sessionN  int
+	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
 	marks     map[int]ide.Breakpoint
 	markFile  string
 	markSeq   uint64
 
 	// The graphics editors; a few nil fields until one is opened.
-	gfx gfxState
+	gfx  gfxState
+	disk diskState
 
 	// The window shell.
 	cfg     *ide.UserConfig
@@ -162,6 +186,7 @@ type state struct {
 	exp     projectTree
 	menu    menuState
 	pal     palette
+	fb      findBar
 	modal   *modalState
 	np      newProject
 	dlg     dialogs
@@ -214,7 +239,7 @@ func newState(opts Options, wake func()) *state {
 		deps = *opts.Deps
 	}
 	s := &state{
-		tr: opts.Tr, th: th, focus: true, wake: wake,
+		tr: opts.Tr, langPinned: opts.LangPinned, th: th, focus: true, wake: wake,
 		probs:   problems.New(),
 		ctl:     ide.NewController(deps, wake),
 		cfg:     opts.Config,
@@ -258,12 +283,16 @@ func newState(opts Options, wake func()) *state {
 	s.dlg.init()
 	s.pal.init()
 	s.initMenu()
+	s.langSig = s.settingsSig()
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerMemmapCommands()
+	s.registerMusicCommands()
+	s.registerProjectCommands()
 	s.registerSIDCommands()
 	s.registerShellCommands()
+	s.registerFindCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -307,6 +336,7 @@ func Run(w *app.Window, opts Options) error {
 		ev := w.Event()
 		s.dlg.listen(ev)
 		limitDrawables(ev)
+		s.nativeDropEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
@@ -390,6 +420,7 @@ func (s *state) add(d *document.Document) *openDoc {
 // settings of the window.
 func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
@@ -460,6 +491,13 @@ func (s *state) closeViews() {
 }
 
 func (s *state) windowTitle() string {
+	if t := s.disk.cur; t != nil {
+		title := t.title()
+		if s.ws.Project != nil && !s.ws.Implicit {
+			title += " — " + s.ws.Project.Name
+		}
+		return title + " — " + s.tr.T("window_title")
+	}
 	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
 		mark := ""
 		if t.title() != t.ed.Name {
@@ -496,12 +534,14 @@ func (s *state) layout(gtx layout.Context) {
 	s.pollDialogs()
 	s.sidFrame(gtx)
 	s.handleKeys(gtx)
+	s.dropFrame()
+	s.nativeDropFrame()
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
-	if s.focus && s.gfx.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
+	if s.focus && s.gfx.cur == nil && s.disk.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
 		s.ed.Focus(gtx)
 		s.focus = false
 		s.panel.focusReq = false
@@ -514,18 +554,23 @@ func (s *state) layout(gtx layout.Context) {
 	s.refreshMarks()
 	s.previewSync()
 
+	s.findFrame()
 	s.gutterFrame()
 	s.gitFrame()
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutNewProject(gtx)
+	s.layoutSettings(gtx)
+	s.layoutRecords(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
 	}
 	s.afterPanel(gtx)
+	s.afterHelp(gtx)
 	s.afterPreview()
+	s.musicFrame()
 	s.flushSession()
 }
 
@@ -539,7 +584,15 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 
 	var right []string
 	msg := s.status
-	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+	if t := s.disk.cur; t != nil {
+		right = []string{t.kindLabel()}
+		switch {
+		case !t.writable():
+			right = append(right, s.tr.T("status_read_only"))
+		case t.modified():
+			right = append(right, s.tr.T("status_modified"))
+		}
+	} else if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
 		// The editor's own message (why an edit was refused) wins.
 		if m := t.ed.Status(); m != "" {
 			msg = m

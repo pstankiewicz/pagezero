@@ -143,6 +143,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_disk_type", args), true
 	case "disk_tracks":
 		return s.tr.T("disk_tracks"), true
+	case "disk_tracks_fixed":
+		return s.tr.TF("disk_tracks_fixed", args), true
 	case "disk_name_empty":
 		return s.tr.TF("disk_name_empty", args), true
 	case "disk_name_long":
@@ -207,6 +209,52 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_not_c_source", args), true
 	case "bld_include_dir":
 		return s.tr.TF("bld_include_dir", args), true
+	case "prj_sid_chips_many":
+		return s.tr.TF("prj_sid_chips_many", args), true
+	case "prj_sid_chip":
+		return s.tr.TF("prj_sid_chip", args), true
+	case "prj_sid_chip_dup":
+		return s.tr.TF("prj_sid_chip_dup", args), true
+	case "prj_music_many":
+		return s.tr.TF("prj_music_many", args), true
+	case "prj_music_name":
+		return s.tr.TF("prj_music_name", args), true
+	case "prj_music_dup":
+		return s.tr.TF("prj_music_dup", args), true
+	case "prj_music_file":
+		return s.tr.TF("prj_music_file", args), true
+	case "prj_music_tracker":
+		return s.tr.TF("prj_music_tracker", args), true
+	case "prj_music_song":
+		return s.tr.T("prj_music_song"), true
+	case "prj_music_song_ext":
+		return s.tr.TF("prj_music_song_ext", args), true
+	case "prj_music_no_song":
+		return s.tr.T("prj_music_no_song"), true
+	case "prj_pack":
+		return s.tr.TF("prj_pack", args), true
+	case "prj_pack_lang":
+		return s.tr.T("prj_pack_lang"), true
+	case "prj_pack_start":
+		return s.tr.TF("prj_pack_start", args), true
+	case "prj_pack_fields":
+		return s.tr.T("prj_pack_fields"), true
+	case "prj_pack_many":
+		return s.tr.TF("prj_pack_many", args), true
+	case "prj_pack_option":
+		return s.tr.TF("prj_pack_option", args), true
+	case "bld_pack_no_exomizer":
+		return s.tr.T("bld_pack_no_exomizer"), true
+	case "bld_pack_unknown":
+		return s.tr.TF("bld_pack_unknown", args), true
+	case "bld_pack_bad_program":
+		return s.tr.TF("bld_pack_bad_program", args), true
+	case "bld_pack_no_start":
+		return s.tr.TF("bld_pack_no_start", args), true
+	case "bld_pack_no_output":
+		return s.tr.TF("bld_pack_no_output", args), true
+	case "bld_pack_big":
+		return s.tr.TF("bld_pack_big", args), true
 	}
 	return "", false
 }
@@ -280,7 +328,31 @@ var prjKeys = []string{
 	"prj_disk_target_required",
 	"prj_disk_self",
 	"prj_disk_type",
+	"prj_sid_chips_many",
+	"prj_sid_chip",
+	"prj_sid_chip_dup",
+	"prj_music_many",
+	"prj_music_name",
+	"prj_music_dup",
+	"prj_music_file",
+	"prj_music_tracker",
+	"prj_music_song",
+	"prj_music_song_ext",
+	"prj_music_no_song",
+	"prj_pack",
+	"prj_pack_lang",
+	"prj_pack_start",
+	"prj_pack_fields",
+	"prj_pack_many",
+	"prj_pack_option",
+	"bld_pack_no_exomizer",
+	"bld_pack_unknown",
+	"bld_pack_bad_program",
+	"bld_pack_no_start",
+	"bld_pack_no_output",
+	"bld_pack_big",
 	"disk_tracks",
+	"disk_tracks_fixed",
 	"disk_name_empty",
 	"disk_name_long",
 	"disk_id_length",

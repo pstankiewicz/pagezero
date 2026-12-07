@@ -18,6 +18,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/unit"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
 )
@@ -46,6 +47,17 @@ type node struct {
 	trunc      bool
 	kids       []*node
 	parent     *node
+
+	// A disk image or tape (cont) is a folder whose children are virtual
+	// nodes (virt), the entries of the image; see explorer_disk.go. For both,
+	// img is the image file, part the partitions entered, eidx the index of
+	// the entry and kind "d64", "t64" and so on.
+	cont, virt bool
+	img        string
+	part       []int
+	eidx       int
+	ent        disk.Entry
+	kind       string
 }
 
 type listResult struct {
@@ -54,6 +66,10 @@ type listResult struct {
 	entries []ide.Entry
 	trunc   bool
 	err     error
+	// The entries of an image node, when virt is set.
+	vents []disk.Entry
+	kind  string
+	virt  bool
 }
 
 type row struct {
@@ -66,6 +82,13 @@ type projectTree struct {
 	width   int // dp
 	root    *node
 	dimDirs map[string]bool
+	drag    dragState
+	// multi is the selection of several rows (Shift or Ctrl/Cmd click); it is
+	// empty for a single selected row, which is sel. anchor is where a Shift
+	// click starts its range.
+	multi   map[*node]bool
+	anchor  *node
+	org     image.Point // window position of the sidebar, as last drawn
 	rows    []row
 	dirty   bool
 	sel     *node
@@ -111,6 +134,10 @@ func (s *state) setExplorerRoot(dir string, open []string) {
 
 func (s *state) expLoad(n *node) {
 	e := &s.exp
+	if n.cont || n.virt {
+		s.expLoadDisk(n)
+		return
+	}
 	if n.loading {
 		return
 	}
@@ -143,6 +170,10 @@ func (s *state) expPoll() {
 func (s *state) expApply(r listResult) {
 	e := &s.exp
 	n := r.n
+	if r.virt {
+		s.expApplyDisk(n, r.kind, r.vents, r.err)
+		return
+	}
 	n.loading, n.loaded, n.err, n.trunc = false, true, r.err, r.trunc
 	old := map[string]*node{}
 	for _, k := range n.kids {
@@ -150,13 +181,18 @@ func (s *state) expApply(r listResult) {
 	}
 	n.kids = n.kids[:0:0]
 	for _, en := range r.entries {
+		isImg := !en.Dir && isDiskPath(en.Name)
 		k := old[en.Name]
-		if k == nil || k.dir != en.Dir {
-			k = &node{name: en.Name, path: en.Path, dir: en.Dir, parent: n}
+		if k == nil || k.dir != (en.Dir || isImg) || k.cont != isImg {
+			k = &node{name: en.Name, path: en.Path, dir: en.Dir || isImg, parent: n}
+			if isImg {
+				k.cont, k.img = true, en.Path
+				k.kind = strings.ToLower(strings.TrimPrefix(filepath.Ext(en.Name), "."))
+			}
 		}
 		k.dim = en.Dim
 		n.kids = append(n.kids, k)
-		if k.dir && e.pending != nil {
+		if k.dir && !k.virt && e.pending != nil {
 			if rel := ide.RelSlash(e.root.path, k.path); rel != "" && e.pending[rel] {
 				delete(e.pending, rel)
 				k.open = true
@@ -262,7 +298,7 @@ func (e *projectTree) openDirs() []string {
 	var walk func(n *node)
 	walk = func(n *node) {
 		for _, k := range n.kids {
-			if k.dir && k.open {
+			if k.dir && k.open && !k.virt {
 				if rel := ide.RelSlash(e.root.path, k.path); rel != "" {
 					out = append(out, rel)
 				}
@@ -334,6 +370,10 @@ func (s *state) expToggle(n *node) {
 
 // expActivate opens a file or toggles a folder.
 func (s *state) expActivate(n *node) {
+	if n.inImage() {
+		s.expActivateDisk(n)
+		return
+	}
 	if n.dir {
 		s.expToggle(n)
 		return
@@ -366,7 +406,7 @@ func (s *state) expMove(delta int) {
 	} else {
 		i = min(max(i+delta, 0), len(e.rows)-1)
 	}
-	e.sel = e.rows[i].n
+	e.sel, e.multi = e.rows[i].n, nil
 	e.ensureVisible()
 }
 
@@ -433,10 +473,8 @@ func (s *state) expTargetDir() string {
 		return ""
 	case e.sel == nil:
 		return e.root.path
-	case e.sel.dir:
-		return e.sel.path
 	}
-	return filepath.Dir(e.sel.path)
+	return e.sel.realDir()
 }
 
 func (s *state) expNew(folder bool) {
@@ -474,6 +512,10 @@ func (s *state) expNew(folder bool) {
 }
 
 func (s *state) expRename(n *node) {
+	if n.virt {
+		s.expDiskRename(n)
+		return
+	}
 	root := s.exp.root.path
 	s.ask(s.tr.T("explorer_rename_prompt"), n.name, nil, func(name string) {
 		p, err := ide.Rename(root, n.path, name)
@@ -490,6 +532,10 @@ func (s *state) expRename(n *node) {
 }
 
 func (s *state) expDelete(n *node) {
+	if n.virt {
+		s.expDiskDelete(n)
+		return
+	}
 	root := s.exp.root.path
 	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}),
 		modalBtn{label: s.tr.T("btn_move_to_trash"), def: true, act: func() {
@@ -532,6 +578,10 @@ func (s *state) copyPath(p string) {
 
 // expMenu opens the context menu of a node.
 func (s *state) expMenu(n *node, at image.Point) {
+	if n.inImage() {
+		s.expDiskMenu(n, at)
+		return
+	}
 	items := []menuItem{
 		{label: s.tr.T("explorer_new_file"), act: func() { s.exp.sel = n; s.expNew(false) }},
 		{label: s.tr.T("explorer_new_folder"), act: func() { s.exp.sel = n; s.expNew(true) }},
@@ -572,7 +622,7 @@ func fileChip(name string) chip {
 		return chipAsm
 	case ".bas", ".sbs", ".tsb", ".sbas", ".pet":
 		return chipBasic
-	case ".c", ".h", ".cc", ".cpp", ".prg8":
+	case ".c", ".h", ".cc", ".cpp", ".p8":
 		return chipC
 	case ".prg", ".bin", ".d64", ".d71", ".d81", ".crt", ".t64", ".tap", ".sid", ".p00":
 		return chipBin
@@ -588,6 +638,7 @@ func fileChip(name string) chip {
 // layoutSidebar draws the explorer in its own area.
 func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	e := &s.exp
+	e.org = org
 	size := gtx.Constraints.Max
 	fill(gtx, image.Rectangle{Max: size}, colBar)
 	hh := gtx.Dp(26)
@@ -644,8 +695,33 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	}
 
 	// Mouse.
-	for _, pe := range area(gtx, &e.tag, list, pointer.Press|pointer.Scroll, pointer.CursorDefault) {
+	for _, pe := range area(gtx, &e.tag, list, pointer.Press|pointer.Scroll|pointer.Drag|pointer.Release|pointer.Cancel, pointer.CursorDefault) {
 		switch pe.Kind {
+		case pointer.Drag:
+			if e.drag.src == nil {
+				break
+			}
+			if !e.drag.active && (pe.Position.Sub(e.drag.start).X > dragThreshold || pe.Position.Sub(e.drag.start).X < -dragThreshold ||
+				pe.Position.Sub(e.drag.start).Y > dragThreshold || pe.Position.Sub(e.drag.start).Y < -dragThreshold) {
+				e.drag.active = true
+			}
+			if e.drag.active {
+				e.drag.over = nil
+				if i := e.top + int(pe.Position.Y)/rowH; pe.Position.Y >= 0 && i >= 0 && i < len(e.rows) {
+					e.drag.over = e.rows[i].n
+				}
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		case pointer.Release, pointer.Cancel:
+			d := e.drag
+			e.drag = dragState{}
+			if d.active && pe.Kind == pointer.Release {
+				s.expDropMany(s.expDragSources(d.src), d.over)
+			} else if d.collapse != nil && pe.Kind == pointer.Release {
+				e.sel, e.multi, e.anchor = d.collapse, nil, d.collapse
+				s.expActivate(d.collapse)
+			}
+			gtx.Execute(op.InvalidateCmd{})
 		case pointer.Scroll:
 			e.acc += pe.Scroll.Y
 			if d := int(e.acc) / rowH; d != 0 {
@@ -659,13 +735,29 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 				break
 			}
 			n := e.rows[i].n
-			e.sel = n
-			if pe.Buttons == pointer.ButtonSecondary {
+			inMulti := len(e.multi) > 1 && e.multi[n]
+			prev := e.sel
+			if !inMulti || pe.Buttons == pointer.ButtonSecondary && !inMulti {
+				e.sel = n
+			}
+			if pe.Buttons == pointer.ButtonPrimary && n != e.root && (!n.dir && !n.cont || n.virt) {
+				e.drag = dragState{src: n, start: pe.Position}
+			}
+			switch {
+			case pe.Buttons == pointer.ButtonSecondary:
 				s.expMenu(n, org.Add(image.Pt(int(pe.Position.X), hh+int(pe.Position.Y))))
-			} else if pe.Buttons == pointer.ButtonPrimary {
-				if pe.Modifiers == 0 {
-					s.expActivate(n)
-				}
+			case pe.Buttons != pointer.ButtonPrimary:
+			case pe.Modifiers&key.ModShift != 0:
+				s.expSelectRange(n, prev)
+			case pe.Modifiers&key.ModShortcut != 0:
+				s.expSelectToggle(n, prev)
+			case inMulti:
+				// A press inside the selection may start a drag of all of it;
+				// without a drag the release collapses it to this row.
+				e.drag.collapse = n
+			default:
+				e.multi, e.anchor = nil, n
+				s.expActivate(n)
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		}
@@ -678,7 +770,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		rw := e.rows[i]
 		y := hh + (i-e.top)*rowH
 		r := image.Rect(0, y, size.X, y+rowH)
-		if rw.n == e.sel {
+		if rw.n == e.sel || e.multi[rw.n] {
 			c := colHover
 			if focused {
 				c = colSel
@@ -695,10 +787,13 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		}
 		x += chev + gtx.Dp(2)
 		ic := image.Rect(x, y+(rowH-chev)/2, x+chev, y+(rowH+chev)/2)
-		if rw.n.dir {
+		if rw.n.dir && !rw.n.cont {
 			drawFolder(gtx, ic, folderColor(rw.n.dim))
 		} else {
 			c := fileChip(rw.n.name)
+			if rw.n.virt {
+				c = diskEntryChip(rw.n.ent)
+			}
 			if rw.n.dim {
 				c.col.A = 0x80
 			}
@@ -713,6 +808,9 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			label = strings.ToUpper(label)
 		}
 		w := s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, expTextSp, rowH)), label, expTextSp, fg, size.X-x-gtx.Dp(4))
+		if e.drag.active && rw.n == e.drag.over {
+			outline(gtx, r, colFocus)
+		}
 		if rw.n.loading && rw.n.dir {
 			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "…", expTextSp, colDim, 0)
 		}

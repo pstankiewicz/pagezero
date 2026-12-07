@@ -16,11 +16,11 @@ them. The exit status is 1 when a requested system failed or was skipped.
 
 `-version X` sets it. By default it comes from
 `git describe --tags --always --dirty`. While the repository has no tags the
-result is `0.3.0-dev+<shortsha>` (with `.dirty` appended for a modified
+result is `1.0.0-dev+<shortsha>` (with `.dirty` appended for a modified
 tree); with a tag, the tag without its leading `v`. The value is embedded
 with `-ldflags "-X main.version=..."` and printed by `pagezero -version`.
-The `0.3.0` base is `baseVersion` in `tools/release/util.go`; change it when
-the next release number changes. The `.deb` uses `0.3.0~dev+<sha>` so a
+The `1.0.0` base is `baseVersion` in `tools/release/util.go`; change it when
+the next release number changes. The `.deb` uses `1.0.0~dev+<sha>` so a
 development build sorts before the release.
 
 ## Prerequisites
@@ -38,7 +38,7 @@ Install the optional tools with `brew install makensis osslsigncode`.
 
 | File | Contents |
 | --- | --- |
-| `pagezero-<v>-macos-universal.dmg` | `PageZero.app` (arm64 + x86_64), `Applications` link, README with the Gatekeeper note, licenses |
+| `pagezero-<v>-macos-universal.dmg` | `PageZero.app` (arm64 + x86_64), `Applications` link, README with the full Gatekeeper steps, `MANUAL.md`, licenses |
 | `pagezero-<v>-windows-{amd64,arm64}.zip` | `pagezero.exe` (GUI subsystem, icon and version resource), README, licenses |
 | `pagezero-<v>-windows-{amd64,arm64}-setup.exe` | NSIS installer: per user, no admin rights, Start menu shortcut, uninstaller. Needs `makensis`, which runs with `LC_ALL=C.UTF-8` (in the "C" locale it crashes with `std::bad_alloc`) |
 | `pagezero-<v>-linux-{amd64,arm64}.tar.gz` | binary, `.desktop` file, hicolor icons, licenses |
@@ -61,7 +61,7 @@ high-resolution capable, minimum macOS 13.0: Gio 0.10.3 needs Metal, the Go
 1.27 toolchain needs 13), and signed.
 
 - Default: ad-hoc signature, `codesign --force --deep -s -`. Not notarized.
-  Users open it with right-click, Open, or `xattr -d com.apple.quarantine`
+  Users authorize it with System Settings > Privacy & Security > Open Anyway, or `xattr -dr com.apple.quarantine`
   (the DMG's README says so).
 - `-mac-identity "Developer ID Application: Name (TEAMID)"`: signs the app
   with that identity, hardened runtime (`--options runtime`) and a secure

@@ -10,13 +10,30 @@ import (
 const winReadme = `PageZero for Windows
 ====================
 
-Unzip the folder anywhere and run pagezero.exe. No installation is needed.
-The installer (pagezero-*-setup.exe), when present, installs for the
-current user only and needs no administrator rights.
+Needs 64-bit Windows (amd64 or arm64; use the package that matches).
 
-This build is not code-signed unless it says so in its release notes, so
-Windows SmartScreen may warn on first launch: choose "More info", then
-"Run anyway".
+Zip: unzip the folder anywhere and double-click pagezero.exe. No installation
+is needed.
+Installer (pagezero-*-setup.exe), when present: run it. It installs for the
+current user only, needs no administrator rights, adds PageZero to the Start
+menu and can be removed in Settings > Apps.
+
+This build is not code-signed with a certificate Windows trusts, so Windows
+SmartScreen may show "Windows protected your PC" on first launch: click
+"More info", then "Run anyway". (If a downloaded file is blocked, right-click
+it > Properties > Unblock; for a zip, do this before unzipping.)
+
+VICE: PageZero runs programs in the VICE emulator and ships no ROMs. Unzip
+VICE (3.10 or later) from vice-emu.sourceforge.io and, unless x64sc.exe is on
+your PATH, set its full path in %AppData%\pagezero\settings.toml:
+
+  [vice]
+  c64 = 'C:\Tools\GTK3VICE-3.10\bin\x64sc.exe'
+
+The interface language follows Windows; to force it, start PageZero with
+"-lang pl" or "-lang en".
+
+The full user manual is MANUAL.md in this folder.
 
 PageZero is licensed under the GPL-3.0-or-later; see LICENSE,
 THIRD_PARTY_NOTICES.md and LICENSES-THIRD-PARTY.txt.
@@ -126,7 +143,7 @@ func buildWindowsArch(c *config, arch string, ico []byte, haveNSIS bool) error {
 		Arch:       arch,
 		Icon:       filepath.Join(c.root, "assets", "icons", "pagezero.ico"),
 		OutFile:    filepath.Join(c.outDir, setup),
-		StageFiles: []string{"pagezero.exe", "README.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", licensesName},
+		StageFiles: []string{"pagezero.exe", "README.txt", manualName, "LICENSE", "THIRD_PARTY_NOTICES.md", licensesName},
 	})
 	nsiPath := filepath.Join(stage, "installer.nsi")
 	if err := os.WriteFile(nsiPath, []byte(nsi), 0o644); err != nil {

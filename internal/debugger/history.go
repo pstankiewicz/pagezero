@@ -14,7 +14,10 @@ import (
 
 // Execution history: the last instructions the CPU ran before the stop.
 //
-// VICE's binary monitor has no command for it; the text monitor does (chis).
+// This history is read from the text monitor (chis), up to MaxHistory lines with
+// parsing. VICE 3.10's binary monitor also has a history command (0x86, see
+// binmon.CPUHistory and profile.go) that the raster timeline uses; this one
+// stays for the History tab, which shows the mnemonics.
 // What VICE 3.10 does when both monitors are on, measured:
 //
 //   - A text monitor client that connects and sends commands (r, chis,
@@ -28,6 +31,14 @@ import (
 //     (a "#1 (Stop on exec ...)" line, a ".C:xxxx ... - A:.." line and a
 //     prompt) to it unasked. The reader therefore syncs with a stopwatch
 //     command first: everything before its answer is dropped.
+//   - After the profiler ("prof", through the text monitor) was used, a hold
+//     of the CPU in which nobody read that banner makes VICE ignore the binary
+//     monitor's quit later (it runs on until it is killed). Every hold
+//     therefore reads the banner of an open connection first
+//     (Session.syncText, TextMonitor.Sync). Found by bisecting: a profile
+//     followed by any quiet hold (a memory read, a history capture) failed,
+//     a profile that ended in its own text exchange, or a hold with a
+//     stopwatch read, did not.
 //   - chis N prints the last N instructions, oldest first, one per line, the
 //     instruction at PC not included:
 //

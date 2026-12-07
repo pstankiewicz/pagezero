@@ -26,7 +26,7 @@ static uint8_t sum(uint8_t n) {
 }
 
 int main(void) {
-    *(volatile uint8_t *)0xd020 = sum(10);
+    *(volatile uint8_t *)0xd020 = sum(*(volatile uint8_t *)0xc000);
     return 0;
 }
 `
@@ -75,10 +75,19 @@ func realC1(t *testing.T, kind toolchain.Kind) {
 	if len(l.Rows) == 0 {
 		t.Fatal("no rows")
 	}
-	if len(l.RowsOfLine("src/main.c", 6)) == 0 {
-		t.Error("line 6 has no rows")
+	// llvm-mos inlines the static sum into main at its default level: its lines
+	// then have rows inside main, and there is one function.
+	body := 0
+	for line := 4; line <= 8; line++ {
+		body += len(l.RowsOfLine("src/main.c", line))
 	}
-	if len(l.Funcs) < 2 {
+	if body == 0 {
+		t.Error("the lines of sum have no rows")
+	}
+	if len(l.RowsOfLine("src/main.c", 12)) == 0 {
+		t.Error("line 12 has no rows")
+	}
+	if want := 2; kind != toolchain.LLVMMOS && len(l.Funcs) < want || len(l.Funcs) < 1 {
 		t.Errorf("functions: %+v", l.Funcs)
 	}
 }

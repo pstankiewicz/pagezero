@@ -294,7 +294,13 @@ func TestStepLineLetsTheProgramRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the step", func() bool { return f.count(binmon.CmdAdvanceInstructions) == 1 })
+	exits := f.count(binmon.CmdExit)
 	f.stopPlain(0x20E) // not a line start, and the steps ran out
+	// The program runs only after the temporary checkpoints are set and VICE
+	// is told to go on; a hit before that cannot happen with a real VICE, and
+	// the session has not noted the checkpoint numbers yet (the stop would be
+	// taken for one nobody asked for).
+	waitFor(t, "the resume", func() bool { return f.count(binmon.CmdExit) > exits })
 	waitFor(t, "the checkpoints", func() bool {
 		for _, a := range cstepStarts {
 			if len(f.cpAt(a)) != 1 {

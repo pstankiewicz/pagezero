@@ -314,6 +314,20 @@ func (s *state) lspStatusText() string {
 	return ""
 }
 
+// storeResult keeps the answer of the newest request. Answers come in any
+// order; an older one must not replace a newer one that has not been shown yet.
+func (l *lspState) storeResult(r *complRes) {
+	for {
+		old := l.res.Load()
+		if old != nil && old.req.id > r.req.id {
+			return
+		}
+		if l.res.CompareAndSwap(old, r) {
+			return
+		}
+	}
+}
+
 // lspComplete asks the server for completions at the caret of a view. auto
 // is true when typing asked for it: failures are then silent.
 func (s *state) lspComplete(od *openDoc, ed *view.Editor, auto bool) {
@@ -334,7 +348,7 @@ func (s *state) lspComplete(od *openDoc, ed *view.Editor, auto bool) {
 	req := &complReq{id: l.reqID, od: od, ed: ed, ver: od.doc.Buf.Version(), caret: caret, anchor: ed.WordStart(caret), auto: auto}
 	err := l.mgr.Complete(d.path, caret, func(items []lsp.Item, err error) {
 		if err == nil || !auto {
-			l.res.Store(&complRes{req: req, items: items, err: err})
+			l.storeResult(&complRes{req: req, items: items, err: err})
 		}
 		s.wake()
 	})

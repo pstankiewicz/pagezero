@@ -28,9 +28,10 @@ func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx c
 	last := s.last
 	s.state, s.cpuHalted, s.op = Running, false, op
 	s.cache.invalidate()
+	// Queued under the lock, like the stop event, to keep the order.
+	s.emit(Event{Kind: EventResumed, State: Running})
 	s.mu.Unlock()
 	s.broadcast()
-	s.emit(Event{Kind: EventResumed, State: Running})
 	cctx, cancel := s.callCtx(ctx)
 	defer cancel()
 	if err := send(cctx, c); err != nil {

@@ -21,8 +21,17 @@ func (c Command) TitleKey() string {
 // The commands of the IDE shell.
 const (
 	CmdBuild Command = "build"
-	CmdRun   Command = "run"
-	CmdStop  Command = "stop"
+	// CmdRebuild builds the current target again even when nothing changed
+	// (it ignores the incremental build cache); CmdRebuildAll does that for
+	// every target of the project.
+	CmdRebuild    Command = "rebuild"
+	CmdRebuildAll Command = "rebuildAll"
+	CmdRun        Command = "run"
+	// CmdPrgExportListing and CmdPrgExportSource export the BASIC listing
+	// and the disassembly of the .prg inspector as source files.
+	CmdPrgExportListing Command = "prg.exportListing"
+	CmdPrgExportSource  Command = "prg.exportSource"
+	CmdStop             Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
 	CmdRunUltimate    Command = "run.ultimate"
@@ -55,6 +64,11 @@ const (
 	CmdStepInto         Command = "stepInto"
 	CmdStepOut          Command = "stepOut"
 	CmdRunToCursor      Command = "runToCursor"
+	CmdStepFrame        Command = "stepFrame"
+	CmdRunToRaster      Command = "runToRaster"
+	CmdStopOnBRK        Command = "stopOn.brk"
+	CmdStopOnIRQ        Command = "stopOn.irq"
+	CmdStopOnNMI        Command = "stopOn.nmi"
 	CmdToggleBreakpoint Command = "breakpoint.toggle"
 	CmdToggleDebugDock  Command = "debug.panels.toggle"
 
@@ -65,6 +79,19 @@ const (
 	CmdMeasureFunction Command = "measure.function"
 	CmdMeasureCancel   Command = "measure.cancel"
 
+	// The profiler: start and stop it (the stop shows the heat map and the
+	// hottest routines), read what it found so far, drop the result, and
+	// record the raster timeline. They work on the running debug session and
+	// have no default key.
+	CmdProfileStart    Command = "profile.start"
+	CmdProfileStop     Command = "profile.stop"
+	CmdProfileSnapshot Command = "profile.snapshot"
+	CmdProfileClear    Command = "profile.clear"
+	CmdProfileCopyCSV  Command = "profile.copyCSV"
+	CmdTimelineCapture Command = "timeline.capture"
+	CmdTimelineCancel  Command = "timeline.cancel"
+	CmdTimelineClear   Command = "timeline.clear"
+
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
 	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
@@ -74,7 +101,9 @@ const (
 	CmdGfxOpen        Command = "gfx.open"
 	CmdGfxNextTab     Command = "gfx.nextTab"
 	CmdGfxExportPNG   Command = "gfx.exportPNG"
-	CmdGfxCloseTab    Command = "gfx.closeTab"
+	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
+	CmdGfxExportPointers Command = "gfx.exportPointers"
+	CmdGfxCloseTab       Command = "gfx.closeTab"
 
 	// The File menu.
 	CmdFileNew        Command = "file.new"
@@ -109,6 +138,21 @@ const (
 	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
 	CmdEditCollapseCarets       Command = "edit.collapseCarets"
 
+	// Find and replace. The find bar works on the shown editor; the two "in
+	// files" commands search the project folder.
+	CmdEditFind             Command = "edit.find"
+	CmdEditReplace          Command = "edit.replace"
+	CmdEditFindNext         Command = "edit.findNext"
+	CmdEditFindPrev         Command = "edit.findPrev"
+	CmdEditFindSelectAll    Command = "edit.findSelectAll"
+	CmdEditFindCase         Command = "edit.findCase"
+	CmdEditFindWord         Command = "edit.findWord"
+	CmdEditFindRegex        Command = "edit.findRegex"
+	CmdEditFindInSelection  Command = "edit.findInSelection"
+	CmdEditFindPreserveCase Command = "edit.findPreserveCase"
+	CmdEditFindInFiles      Command = "edit.findInFiles"
+	CmdEditReplaceInFiles   Command = "edit.replaceInFiles"
+
 	// The View menu.
 	CmdViewExplorer   Command = "view.explorer"
 	CmdViewPalette    Command = "view.palette"
@@ -134,6 +178,10 @@ const (
 	// CmdViewGitMarkers shows or hides the change markers relative to git
 	// HEAD in the gutter.
 	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdViewLanguageEn and CmdViewLanguagePl switch the interface language
+	// at once and write it to "[ui] language" in the settings file.
+	CmdViewLanguageEn Command = "view.languageEn"
+	CmdViewLanguagePl Command = "view.languagePl"
 	// CmdGitCompare opens a read-only view of the file at HEAD beside the
 	// buffer, with the differences marked.
 	CmdGitCompare Command = "git.compare"
@@ -148,9 +196,17 @@ const (
 	CmdTabNext      Command = "tab.next"
 	CmdTabPrev      Command = "tab.prev"
 
-	// The Help menu.
+	// The Help menu. CmdHelpSymbol (F1) opens the documentation of what is
+	// at the caret in the help panel: the memory cell of an address, else the
+	// language's own help; CmdToggleHelp shows or hides that panel.
 	CmdHelpAbout  Command = "help.about"
 	CmdHelpKeymap Command = "help.keymap"
+	CmdHelpSymbol Command = "help.symbol"
+	CmdToggleHelp Command = "help.toggle"
+
+	// CmdEditContextMenu opens the editor's context menu at the caret (the
+	// keyboard way to a right click).
+	CmdEditContextMenu Command = "edit.contextMenu"
 )
 
 // AllCommands lists every command in the order the palette shows them when
@@ -158,16 +214,20 @@ const (
 var AllCommands = []Command{
 	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
+	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
+	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
+	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

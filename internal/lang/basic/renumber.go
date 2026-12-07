@@ -135,7 +135,7 @@ func RenumberDialect(src []byte, start, step int, def *Dialect) ([]byte, []Diagn
 				continue
 			}
 			diags = append(diags, Diagnostic{Line: l.line, Col: t.start, End: t.end, Severity: Warning, Code: CodeRenumber,
-				Message: fmt.Sprintf("there is no line %d", t.number)})
+				Message: MessageText("bas_no_line", strconv.Itoa(t.number)), Key: "bas_no_line", Args: []string{strconv.Itoa(t.number)}})
 		}
 	}
 	sort.Slice(edits, func(i, j int) bool { return edits[i].at < edits[j].at })

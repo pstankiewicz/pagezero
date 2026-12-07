@@ -123,7 +123,7 @@ func (c *compiler) mapNames() {
 	if len(failed) > 0 {
 		for i, s := range names {
 			if s == failed[0] {
-				c.problem(firstTok[i], Error, CodeName, "too many variables: BASIC V2 has about 900 two-letter names ("+itoa(len(failed))+" names found none)")
+				c.problem(firstTok[i], Error, CodeName, "sb_too_many_vars", itoa(len(failed)))
 				break
 			}
 		}
@@ -204,11 +204,11 @@ func (c *compiler) assignStatement(stmt []tok, assigned, warned map[string]bool)
 				continue
 			}
 			warned[t.text] = true
-			what := "0"
+			key := "sb_unassigned_n"
 			if stem(t.text) != t.text && t.text[len(t.text)-1] == '$' {
-				what = "an empty string"
+				key = "sb_unassigned_s"
 			}
-			c.problem(t, Warning, CodeUnassigned, t.text+" is used before it gets a value (it starts as "+what+")")
+			c.problem(t, Warning, CodeUnassigned, key, t.text)
 		}
 	}
 }

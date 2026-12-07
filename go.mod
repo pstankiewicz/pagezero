@@ -21,3 +21,6 @@ require (
 	golang.org/x/net v0.48.0 // indirect
 	golang.org/x/sys v0.39.0 // indirect
 )
+
+// Gio with a fix for drag and drop on wlroots compositors, see third_party/gioui.org/PAGEZERO.md.
+replace gioui.org => ./third_party/gioui.org

@@ -154,6 +154,7 @@ func lspHarness(t *testing.T, root string, srv *fakeServer) *harness {
 	t.Cleanup(h.s.lspShutdown)
 	h.frame()
 	h.frame()
+	h.waitLoaded()
 	return h
 }
 
@@ -164,9 +165,7 @@ func TestLSPDiagnosticsSquigglesAndCompletion(t *testing.T) {
 	})
 	srv := newFakeServer()
 	h := lspHarness(t, root, srv)
-	if !strings.HasSuffix(h.s.doc.Path, "main.c") {
-		t.Fatalf("shown %q", h.s.doc.Path)
-	}
+	h.waitFor("main.c shown", func() bool { return strings.HasSuffix(h.s.doc.Path, "main.c") })
 
 	// Diagnostics arrive: a problem in the list and an underline.
 	h.waitFor("the problem", func() bool { return h.s.probs.Len() == 1 })
@@ -272,4 +271,19 @@ func TestLSPOffWithoutConfigOrWhenDisabled(t *testing.T) {
 	off := settings.Default()
 	off.LSP.Disabled = true
 	run("disabled", true, off)
+}
+
+// A late answer to an old completion request must not replace the answer of
+// a newer one that has not been shown yet.
+func TestLSPStaleCompletionAnswerKeepsTheNewer(t *testing.T) {
+	var l lspState
+	l.storeResult(&complRes{req: &complReq{id: 4}})
+	l.storeResult(&complRes{req: &complReq{id: 3}})
+	if r := l.res.Load(); r == nil || r.req.id != 4 {
+		t.Fatalf("kept %+v, want request 4", r)
+	}
+	l.storeResult(&complRes{req: &complReq{id: 5}})
+	if r := l.res.Load(); r.req.id != 5 {
+		t.Fatalf("kept %d, want 5", r.req.id)
+	}
 }

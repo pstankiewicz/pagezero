@@ -38,6 +38,12 @@ type panelText struct {
 // problemMessage translates the problems PageZero reports about missing
 // tools. Each ID is written out so the locale check can see it is used.
 func (s *state) problemMessage(d problems.Problem) string {
+	if txt, ok := s.diagMessage(d.Key, d.ArgList()); ok {
+		if d.Where != "" {
+			return s.tr.TF("diag_in_file", map[string]any{"File": d.Where, "Text": txt})
+		}
+		return txt
+	}
 	if txt, ok := s.keyedMessage(d.Key, d.Arg); ok {
 		return txt
 	}
@@ -71,6 +77,9 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 	if txt, ok := s.crtMessage(key, arg); ok {
 		return txt, true
 	}
+	if txt, ok := s.portMessage(key, arg); ok {
+		return txt, true
+	}
 	return s.prjMessage(key, arg)
 }
 
@@ -80,6 +89,7 @@ type problemsPanel struct {
 	visible  bool
 	focusReq bool // take the keyboard focus at the next frame
 	closeReq bool // Escape was pressed
+	fixReq   bool // the quick fix key was pressed
 	// activated is the row the user clicked or pressed Enter on, or -1.
 	activated int
 
@@ -139,6 +149,7 @@ func (p *problemsPanel) filters() []event.Filter {
 		key.Filter{Focus: p, Name: key.NameReturn},
 		key.Filter{Focus: p, Name: key.NameEnter},
 		key.Filter{Focus: p, Name: key.NameEscape},
+		key.Filter{Focus: p, Name: ".", Required: key.ModShortcut},
 	}
 }
 
@@ -213,6 +224,9 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	event.Op(gtx.Ops, p)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {
+		if textSpy != nil {
+			textSpy(txt)
+		}
 		lb := material.Label(th, unit.Sp(12), txt)
 		lb.Color, lb.MaxLines = c, 1
 		cgtx := gtx

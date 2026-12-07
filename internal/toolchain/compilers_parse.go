@@ -42,7 +42,7 @@ func (llvmAdapter) Parse(tool, output string, m Mapper) []Diagnostic {
 					}
 					break
 				}
-				if file, line, _, ok := splitLocColon(strings.TrimSpace(rest)); ok && line > 0 {
+				if file, line, _, ok := splitLocColon(lldPlace(strings.TrimSpace(rest))); ok && line > 0 {
 					c.add(file, line, 0, sev, text)
 					placed = true
 				}
@@ -54,6 +54,22 @@ func (llvmAdapter) Parse(tool, output string, m Mapper) []Diagnostic {
 		}
 	}
 	return c.out
+}
+
+// lldPlace returns the place of a ">>> referenced by" line. lld writes
+// "link.c:4 (/abs/dir/src/link.c:4)" for an object with debug information:
+// the first part is the name the compiler saw (often only the base name), the
+// part in parentheses the full path, which is the one to use. Other lines are
+// returned as they are.
+func lldPlace(s string) string {
+	if !strings.HasSuffix(s, ")") {
+		return s
+	}
+	i := strings.Index(s, " (")
+	if i < 0 {
+		return s
+	}
+	return s[i+2 : len(s)-1]
 }
 
 // isProgramName accepts the "clang", "ld.lld" or "mos-c64-clang" that starts

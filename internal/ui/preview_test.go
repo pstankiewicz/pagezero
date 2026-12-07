@@ -77,10 +77,14 @@ func TestPreviewPanelShowsRowsAndSyncsLines(t *testing.T) {
 		t.Errorf("row not selected: %d", h.s.prev.selA)
 	}
 
-	// Clicking the address of row 1 toggles a breakpoint on its line.
+	// Clicking the address of row 1 toggles a breakpoint on the address of
+	// its instruction ($C002), not on its source line.
 	previewClick(h, previewRowPos(h, 1, 20))
-	if _, ok := h.s.ctl.Breakpoints.Get("main.asm", 4); !ok {
-		t.Fatalf("no breakpoint on main.asm:4: %+v", h.s.ctl.Breakpoints.List())
+	if _, ok := h.s.ctl.Breakpoints.GetAddr(0xC002); !ok {
+		t.Fatalf("no breakpoint on $C002: %+v", h.s.ctl.Breakpoints.List())
+	}
+	if _, ok := h.s.ctl.Breakpoints.Get("main.asm", 4); ok {
+		t.Fatal("a breakpoint on the source line")
 	}
 	previewClick(h, previewRowPos(h, 1, 20))
 	if h.s.ctl.Breakpoints.Len() != 0 {

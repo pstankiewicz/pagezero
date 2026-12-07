@@ -67,22 +67,161 @@ a C line resolves to the code of that line.
   locals from `csym` records), and a breakpoint on a C line stopping in
   x64sc (`PAGEZERO_VICE_TESTS=1 go test ./internal/ide -run RealDebugC`) are
   tested against the real tools.
+- oscar64 1.32.273 and llvm-mos SDK 23.4.0: run for real, see "Verified with
+  the real C compilers" below. What follows was first read from the sources
+  and is kept as the description of the formats.
 - oscar64: the command line, message format and `.dbj` layout were read from
   the compiler's source (`oscar64.cpp`, `Errors.cpp`, `Compiler.cpp`,
-  `Linker.cpp`, release 1.32) and its manual, not run. The test fixture is
-  written by hand after that source. oscar64 writes file names without
+  `Linker.cpp`, release 1.32) and its manual. oscar64 writes file names without
   escaping, so a Windows `.dbj` is not valid JSON; the reader accepts raw
   backslashes. `-o=` paths are limited to 200 bytes in oscar64, so paths are
   given relative to the first source's folder. Not used: the `origins` list
   (inlined code) and the type table.
 - llvm-mos: the driver name (`mos-c64-clang`), the clang and lld message
   formats and the ELF file kept next to the PRG (`<out>.prg.elf`, the loader
-  also tries `<out>.elf`) are from the llvm-mos SDK documentation, not run.
+  also tries `<out>.elf`) are from the llvm-mos SDK documentation.
   The DWARF reader is tested on ELF files that `debuginfo/elftest` builds in
-  the layout clang documents (DWARF 5, address size 2). Not used: location
+  the layout clang documents (DWARF 5, address size 2), and on the real files
+  of the SDK (`internal/debuginfo/testdata/llvm_real`, address size 4). Not used: location
   lists and discontiguous functions. Of the locals only a frame offset
   (`DW_OP_fbreg`) or a fixed address (`DW_OP_addr`) is decoded; other
   location expressions leave the local without a position.
+
+## Verified with the real C compilers (oscar64 and llvm-mos)
+
+Run for real on macOS arm64 (2026-12-05): **oscar64 1.32.273** (tag `v1.32.273`,
+commit 9408778, built from source with the system clang and `make -C make`) and
+**llvm-mos SDK 23.4.0** (`llvm-mos-macos.tar.xz` from the GitHub release, SHA-256
+`089afeff...f8b7c` matches the published digest; clang 24.0.0git), with VICE
+x64sc and clangd 21. Opt-in tests (nothing of the compilers is committed):
+
+```sh
+export PAGEZERO_C_TOOLS=1 PAGEZERO_OSCAR64=/path/oscar64 PAGEZERO_LLVM_MOS=/path/mos-c64-clang
+go test ./internal/build -run RealC -v                                          # build, debug info, line to code
+PATH=/path/oscar-bin:/path/llvm-mos/bin:$PATH PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real -v
+PAGEZERO_CLANGD_TESTS=1 go test ./internal/lsp -run RealClangdWithOscar64 -v    # flags, diagnostics, completion
+PAGEZERO_VICE_TESTS=1 go test ./internal/ide -run RealDebugC -v                 # breakpoint, step over/into/out
+```
+
+What matched the assumptions: the command lines, the artifacts (`.prg`, `.asm`,
+`.lbl`, `.map`, `.dbj` of oscar64; `<out>.prg` and `<out>.prg.elf` of
+llvm-mos), the oscar64 message format (`file(line, col) : error 3005: text`,
+always with the absolute path, also `info 1003: Called from here`), the clang
+messages (relative paths), the `.dbj` layout and the DWARF 5 line table.
+
+What was wrong and is fixed:
+
+- llvm-mos globals are `DW_OP_addrx` (an index into `.debug_addr`, with
+  `DW_AT_addr_base`), not `DW_OP_addr`, so no global of a C program was found.
+  The unit header has address size 4, not 2.
+- lld names a place as `link.c:4 (/abs/dir/src/link.c:4)`: the first part is the
+  base name only. The parenthesised full path is used now.
+- oscar64 lists a function that was inlined everywhere with the range 0 to its
+  size (`-O1` is the default level of PageZero's builds); it was taken for code
+  at address 0. Functions the linker did not place (not in `memory`) are
+  skipped now.
+- oscar64 `lines` gives the inlined callee's line to the code of the call, so
+  the line of the call had no code and a breakpoint on it did not resolve. The
+  `origins` list is read now, below `lines` (priority 1), for the lines that
+  `lines` does not have.
+- clangd, oscar64: its headers use `VicMode` and `div_t` without the `enum` or
+  `struct` tag, an error in C, so the files are given to clangd as C++
+  (`-x c++ -std=gnu++17`, headers as `c++-header`).
+- clangd, llvm-mos: `--query-driver` gives the include folders but not the
+  macros; the SDK's headers stop at `This module may only be used when
+  compiling for the C64!`. `-D__C64__=1 -D__mos6502__=1 -D__mos__=1` are added.
+- The real preview test assumed the static function stays a function; llvm-mos
+  inlines it, so the test accepts rows in `main`.
+
+Facts to know:
+
+- oscar64 `-o=name` without `.prg` gives `nameprg`, `namelbl` (the extension is
+  replaced); PageZero always passes `.prg`.
+- oscar64 locals at `-O0` are fixed addresses (`enter`/`leave` give the scope,
+  class `static`); parameters are zero page registers (class `param`).
+- llvm-mos locals are `DW_OP_fbreg` from the frame base `DW_OP_regx RS0`, the
+  software stack pointer. `RS0` is DWARF register `0x30000` and lives in the
+  zero-page pair `__rc0`/`__rc1` (`$02/$03`; the address is taken from the ELF
+  symbol `__rc0`). The loader records it as `Local.FrameReg`, and the variables
+  pane reads the register at the stop and shows the local at `RS0 + offset`
+  (`internal/ide/inspect.go`). Verified in x64sc at `-O0` and `-O2`: a
+  `volatile` local counts up from hit to hit (parameters: see below). A
+  variable the compiler keeps in a register has no location in `-O2` code and
+  no row; before the prologue of a function has run the value is the caller's.
+- oscar64 parameters: the debug file names a zero-page cell for every
+  parameter (`P0` = `$0D` and up), but the compiler does not always pass them
+  there: a lone byte or word parameter can come in A (and X) with its cell never
+  written, an unused parameter is left out of the file or has an untouched cell,
+  and in non-leaf functions a call can reuse the cells. oscar64 documents no
+  rule, so the function's code in memory tells (`internal/ide/cparams.go`): for
+  the cells and the registers A, X and Y it finds what the code touches first
+  (read or write, in address order), what it writes anywhere, and whether it
+  calls anything. A value is shown only when: at the function's first
+  instruction the code reads every byte of the parameter's cells before writing
+  it (the caller stored it); further in, the code also never writes those cells
+  and calls nothing; or the parameter is the only one whose cells are not read
+  and the code reads exactly A (one byte) or A and X (two bytes) first, at the
+  first instruction only (shown as `A` or `A,X` instead of an address). Anything
+  else is a row "not available (passed in register)" (EN and PL). The rule is
+  conservative: a parameter that is fine but cannot be proved is not shown.
+  Checked against the real compiler by a generated program of 22 functions
+  (`TestRealParams*`: char, int, long, pointer and struct parameters in
+  different positions, used and unused, leaf and non-leaf, each called with
+  known distinct values, stopped at every statement). Locals of main at `-O0`
+  are fixed addresses and show when the stop is in their function.
+- llvm-mos parameters and locals (`internal/debuginfo/dwarfloc.go`). At `-O0`
+  they are `DW_OP_fbreg` slots (above). Optimized code (`-O2`, `-O3`) describes
+  them with DWARF 5 location lists (`.debug_loclists`, `DW_FORM_loclistx`; a
+  DWARF 4 `.debug_loc` is read too), single register locations, and
+  `DW_AT_const_value` for parameters the compiler folded to a constant. The
+  decoder understands `DW_OP_reg0..2` (the CPU registers A, X, Y),
+  `DW_OP_regx` of the imaginary registers (`0x2000n` is RCn, `0x3000n` RSn =
+  RC2n/RC2n+1, at the zero-page addresses of the ELF symbols `__rcN`),
+  `fbreg`, `addr`, `addrx`, constants with `stack_value`, `implicit_value` and
+  `piece`; a piece with no location is optimized out. Entry values,
+  arithmetic, dereferences, bit pieces and other registers make that range "not
+  available": never a guess. The Variables pane evaluates the range that covers
+  the stop's address: registers from the CPU, imaginary registers and memory
+  from the machine. A variable with a location list but no covering range, or
+  with bytes that have no location (llvm-mos locates only the low byte of an
+  `unsigned` that is known to fit), shows "not available" (EN and PL).
+  Real findings that shaped the rules: a register value in a function that calls
+  anything is only right at the first instruction (the lists keep a value in Y
+  or in RC4 across a call that clobbers it), and a single whole-function register
+  location likewise. At `-O0` the arguments are stored into their stack slots
+  by the function's own code, a 4-byte one byte by byte after the line table's
+  `prologue_end`, and the location lists do not say when that is done. So the
+  code is read (`Debug.frameReadiness`): the frame register (`RS0`) is set up
+  after its first write, and the arguments are in their slots after as many
+  `STA (zp),Y` stores as the parameters have bytes, counted from the start up
+  to the first branch, call or return. A frame-relative local is shown from the
+  first address, a parameter from the second; before that, or when the stores
+  cannot be counted (a struct argument stored after a branch), the row says
+  "not available". The DWARF size of a pointer is the unit's address size (4), the 6502's
+  is 2: pointers are sized 2. Checked by `TestRealParamsLLVMMOS` (constant and
+  volatile-read arguments, `-O0`, `-O2`, `-O3`): no wrong value; at `-O2`/`-O3`
+  the constants all show and the register values show in functions that do not
+  call.
+- Variables of the runtime and of library headers (oscar64's `spentry` from
+  `crt.h`, anything declared in an SDK unit) are left out of the globals: an
+  oscar64 variable whose first reference is a file outside the project, a DWARF
+  variable of a compilation unit outside it.
+- Optimized builds (checked in x64sc: oscar64 `-O1` and `-O3`, llvm-mos `-O2`
+  and `-O3`; a project can not ask for oscar64 `-O2`): the compilers inline the
+  small function into its caller. A breakpoint on a line of the inlined body is
+  set at the inlined copy and hit on every pass, a step over moves to another
+  line of the file. What cannot be resolved: a step *into* or *out of* an
+  inlined call (there is no call), the line of an inlined call itself when the
+  compiler gives it no code of its own (oscar64 gives it the callee's line;
+  its `origins` list fills in the call line), locals the compiler moved into
+  registers, and lines whose code was removed or merged (a breakpoint on one
+  stays unresolved).
+- The SDK ships its own `clangd` and `clang`; the user's clangd is used.
+- Fixtures of real output: `internal/toolchain/testdata/{oscar64,llvm}_real.out`,
+  `internal/debuginfo/testdata/{oscar64,llvm}_real/` (`.dbj` or `.elf`, and the
+  `.prg`, built from a synthetic program at `-O0` and `-O1` or `-O2`, folders
+  rewritten to `/work/proj`), with always-on tests including Windows paths and
+  CRLF (`internal/debuginfo/c_real_test.go`).
 
 ## Verified with the Java tools (KickAssembler and Prog8)
 
@@ -144,9 +283,8 @@ Prog8:
   (`LDA #$05`, `STA $d020` for `@($d020) = 5`) and a breakpoint plus step in
   x64sc.
 
-The build path of llvm-mos and oscar64 (command lines, artifacts, message
-mapping, debug loading) is tested with the test binary standing in for the
-compiler (`internal/build/fakec_test.go`).
+The build path of llvm-mos and oscar64 is also tested with the test binary
+standing in for the compiler (`internal/build/fakec_test.go`).
 
 ## Completion and diagnostics (clangd)
 
@@ -226,8 +364,8 @@ check_on_save = true             # compile a saved .c file with cc65 (see below)
   killed and started again with a growing delay; after five failures in a row
   it stays off until the next time a C file is opened. The status bar and the
   message line say what happened.
-- Caveats: the host clang parses cc65 and oscar64 code, so a few
-  compiler-specific constructs can show false errors; the cc65, oscar64 and
-  llvm-mos flag sets were not checked against those compilers' headers on a
-  machine that has them. Only the generic path was run against a real clangd
-  (`PAGEZERO_CLANGD_TESTS=1 go test ./internal/lsp -run RealClangd`).
+- Caveats: the host clang parses cc65, oscar64 and llvm-mos code, so a few
+  compiler-specific constructs can show false errors. The three flag sets were
+  checked against a real clangd with each compiler's headers (no false error on
+  a program using them, an error found, `vic.` and `VIC.` complete their
+  members): `PAGEZERO_CLANGD_TESTS=1 go test ./internal/lsp -run RealClangd`.
