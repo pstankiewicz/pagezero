@@ -1,0 +1,419 @@
+// Package settings holds the user's settings: where the external tools are and
+// the UI language override.
+//
+// The file is TOML at os.UserConfigDir()/pagezero/settings.toml:
+//
+//	Linux:   $XDG_CONFIG_HOME/pagezero/settings.toml (default ~/.config/pagezero/settings.toml)
+//	macOS:   ~/Library/Application Support/pagezero/settings.toml
+//	Windows: %AppData%\pagezero\settings.toml
+//
+// External programs come only from here (or from PATH by plain name), never
+// from a project file.
+package settings
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/ultimate"
+)
+
+const (
+	dirName  = "pagezero"
+	fileName = "settings.toml"
+	// MaxFileSize bounds how much of a settings file is read.
+	MaxFileSize = 1 << 20
+)
+
+// UI holds interface settings.
+type UI struct {
+	// Language is a BCP 47 tag overriding the system language; empty means
+	// "use the system language".
+	Language string `toml:"language"`
+}
+
+// Tools holds the external program locations. An empty value means "look the
+// program up in PATH by its plain name".
+type Tools struct {
+	Acme       string `toml:"acme"`
+	Tass64     string `toml:"64tass"`
+	KickAssJar string `toml:"kickass_jar"` // KickAss.jar, needs Java
+	Java       string `toml:"java"`
+	Ca65       string `toml:"ca65"`
+	Ld65       string `toml:"ld65"`
+	Cl65       string `toml:"cl65"`
+	CC65       string `toml:"cc65"`      // the cc65 C compiler proper (the C build runs it with ca65 and ld65)
+	CC65Home   string `toml:"cc65_home"` // cc65 data directory (cfg, lib, asminc, include); empty: derived
+	Oscar64    string `toml:"oscar64"`
+	// LLVMMOS is the llvm-mos driver for the C64, mos-c64-clang; its C++
+	// sibling (mos-c64-clang++) is looked up next to it.
+	LLVMMOS string `toml:"llvm_mos"`
+	Dasm    string `toml:"dasm"`
+	// Clangd is the clangd language server used for C completion and
+	// diagnostics; empty means "clangd" in PATH.
+	Clangd string `toml:"clangd"`
+	// Git is the git program that gives the text of a file at HEAD for the
+	// change markers of the gutter; empty means "git" in PATH.
+	Git string `toml:"git"`
+	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
+	// launcher; empty means "prog8c" in PATH.
+	Prog8c string `toml:"prog8c"`
+	// MoSpeedJar is the absolute path of MOSpeed's jar (basicv2.jar); it
+	// needs Java (tools.java). Empty means MOSpeed is not set up.
+	MoSpeedJar string `toml:"mospeed_jar"`
+	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
+	// gives no hint (see the toolchain package).
+	DefaultAssembler string `toml:"default_assembler"`
+	// DefaultCompiler is "" or "auto", or a C compiler ID ("cc65", "oscar64",
+	// "llvm-mos") used when a target does not name one.
+	DefaultCompiler string `toml:"default_compiler"`
+}
+
+// Emulator holds how the emulator is started. The program itself is in
+// Settings.Vice.
+type Emulator struct {
+	// Video is "pal" (the default when empty) or "ntsc".
+	Video string `toml:"video"`
+	// WarpUntilStart runs the emulator at full speed while it boots and
+	// loads the program.
+	WarpUntilStart bool `toml:"warp_until_start"`
+}
+
+// NTSC reports whether the video standard is NTSC.
+func (e Emulator) NTSC() bool { return strings.EqualFold(e.Video, "ntsc") }
+
+// Limits of Debug.HistoryLength.
+const (
+	DefaultHistoryLength = 64
+	MaxHistoryLength     = 1024
+)
+
+// MaxUltimateTimeout is the longest ultimate.timeout_seconds.
+const MaxUltimateTimeout = 120
+
+// Ultimate says where an Ultimate 64 or 1541 Ultimate II+ is, for running a
+// program on real hardware. It is a user setting only: a project file never
+// names a host. The password is stored as plain text in the settings file.
+type Ultimate struct {
+	// Host is "host" or "host:port" on the local network.
+	Host string `toml:"host"`
+	// Password is sent as the X-Password header when not empty.
+	Password string `toml:"password"`
+	// TimeoutSeconds bounds one request; 0 means the default (10 s).
+	TimeoutSeconds int `toml:"timeout_seconds"`
+}
+
+// Debug holds how debugging behaves.
+type Debug struct {
+	// HistoryLength is how many instructions of execution history the
+	// debugger shows before a stop: 0 for the default
+	// ([DefaultHistoryLength]), at most [MaxHistoryLength].
+	HistoryLength int `toml:"history_length"`
+	// MeasureCalls is how many calls "measure function" runs: 0 for one, at
+	// most [MaxMeasureCalls].
+	MeasureCalls int `toml:"measure_calls"`
+}
+
+// MaxMeasureCalls is the most calls one measurement takes.
+const MaxMeasureCalls = 1000
+
+// Calls returns the number of calls to measure.
+func (d Debug) Calls() int {
+	if d.MeasureCalls <= 0 {
+		return 1
+	}
+	return min(d.MeasureCalls, MaxMeasureCalls)
+}
+
+// History returns the number of history instructions to read.
+func (d Debug) History() int {
+	if d.HistoryLength <= 0 {
+		return DefaultHistoryLength
+	}
+	return min(d.HistoryLength, MaxHistoryLength)
+}
+
+// Editor holds text editor settings.
+type Editor struct {
+	// Minimap shows the overview strip at the right edge of the editor
+	// (view.Editor.SetMinimap).
+	Minimap bool `toml:"minimap"`
+	// AsmInfo shows the address, cycles and byte count of each line in the
+	// gutter of assembler files (on by default).
+	AsmInfo bool `toml:"asm_info"`
+	// GitMarkers shows the change markers relative to git (added, modified,
+	// deleted lines) in the gutter; on by default.
+	GitMarkers bool `toml:"git_markers"`
+}
+
+// LSP holds how the C language server (clangd) is used. It is on whenever
+// clangd is configured or found in PATH.
+type LSP struct {
+	// Disabled turns the language server off.
+	Disabled bool `toml:"disabled"`
+	// IdleSeconds is how long clangd is kept after the last C file closed;
+	// 0 means the default (60).
+	IdleSeconds int `toml:"idle_seconds"`
+	// FlagsInProject writes a compile_flags.txt into the project folder (when
+	// there is none) instead of keeping the flags only in the user's cache.
+	FlagsInProject bool `toml:"flags_in_project"`
+	// CheckOnSave compiles a saved C file with cc65 in a temporary folder and
+	// shows its messages next to the live ones (on by default). It is a user
+	// setting only: a project cannot turn it on, as it runs a program.
+	CheckOnSave bool `toml:"check_on_save"`
+}
+
+// Limits of LSP.IdleSeconds.
+const (
+	DefaultLSPIdleSeconds = 60
+	MaxLSPIdleSeconds     = 24 * 3600
+)
+
+// Idle returns how long to keep the language server without C files.
+func (l LSP) Idle() time.Duration {
+	if l.IdleSeconds <= 0 {
+		return DefaultLSPIdleSeconds * time.Second
+	}
+	return time.Duration(min(l.IdleSeconds, MaxLSPIdleSeconds)) * time.Second
+}
+
+// SID holds the SID player settings.
+type SID struct {
+	// HVSCPath is the folder of the user's local copy of the High Voltage SID
+	// Collection (the folder that holds DOCUMENTS and MUSICIANS, or its parent).
+	// It is a user setting only: a project file cannot name it. Nothing is
+	// downloaded; empty means the HVSC browser is off.
+	HVSCPath string `toml:"hvsc_path"`
+}
+
+// Settings is the whole settings file.
+type Settings struct {
+	UI       UI       `toml:"ui"`
+	Tools    Tools    `toml:"tools"`
+	Emulator Emulator `toml:"emulator"`
+	Debug    Debug    `toml:"debug"`
+	Editor   Editor   `toml:"editor"`
+	SID      SID      `toml:"sid"`
+	LSP      LSP      `toml:"lsp"`
+	// Ultimate is the real hardware to run on (user settings only).
+	Ultimate Ultimate `toml:"ultimate"`
+	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
+	// a user setting only: a project file cannot name it.
+	Trust Trust `toml:"trust"`
+	// Vice maps a machine ID ("c64") to the VICE emulator program for it.
+	Vice map[string]string `toml:"vice"`
+	// Dialects maps a BASIC dialect ID ("simons", "tsb", "tsbneo") to the
+	// image of its extension (a .crt, or a raw 16 KiB Simons' BASIC image),
+	// which VICE loads to run a program in that dialect. The user supplies
+	// the file; it is never part of PageZero or of a project.
+	Dialects map[string]string `toml:"dialects"`
+}
+
+// Default returns the settings used when no file exists.
+func Default() Settings {
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+}
+
+// Path returns the location of the settings file for this OS.
+func Path() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("settings: no user config directory: %w", err)
+	}
+	return filepath.Join(dir, dirName, fileName), nil
+}
+
+// LoadDefault loads the settings from Path.
+func LoadDefault() (Settings, []string, error) {
+	p, err := Path()
+	if err != nil {
+		return Default(), nil, err
+	}
+	return Load(p)
+}
+
+// Load reads the settings file at path. A missing file yields the defaults.
+// The second result lists unknown keys (dotted names) found in the file; they
+// are not an error so that an older build can read a newer file.
+func Load(path string) (Settings, []string, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Default(), nil, nil
+	}
+	if err != nil {
+		return Default(), nil, fmt.Errorf("settings: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if err != nil {
+		return Default(), nil, fmt.Errorf("settings: %w", err)
+	}
+	if len(data) > MaxFileSize {
+		return Default(), nil, fmt.Errorf("settings: %s is larger than %d bytes", path, MaxFileSize)
+	}
+	return Parse(data)
+}
+
+// Parse decodes settings from TOML data (see Load).
+func Parse(data []byte) (Settings, []string, error) {
+	s := Default()
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&s)
+	if err != nil {
+		return Default(), nil, fmt.Errorf("settings: %w", err)
+	}
+	var unknown []string
+	for _, k := range md.Undecoded() {
+		unknown = append(unknown, k.String())
+	}
+	if s.Vice == nil {
+		s.Vice = map[string]string{}
+	}
+	if s.Dialects == nil {
+		s.Dialects = map[string]string{}
+	}
+	if err := s.Validate(); err != nil {
+		return Default(), unknown, err
+	}
+	return s, unknown, nil
+}
+
+// Validate checks the values for sanity.
+func (s Settings) Validate() error {
+	if l := s.UI.Language; l != "" {
+		if len(l) > 35 {
+			return errors.New("settings: ui.language is too long")
+		}
+		for _, r := range l {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return fmt.Errorf("settings: ui.language %q is not a language tag", l)
+			}
+		}
+	}
+	switch strings.ToLower(s.Emulator.Video) {
+	case "", "pal", "ntsc":
+	default:
+		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
+	}
+	if n := s.LSP.IdleSeconds; n < 0 || n > MaxLSPIdleSeconds {
+		return fmt.Errorf("settings: lsp.idle_seconds %d must be between 0 and %d", n, MaxLSPIdleSeconds)
+	}
+	if n := s.Debug.MeasureCalls; n < 0 || n > MaxMeasureCalls {
+		return fmt.Errorf("settings: debug.measure_calls %d must be between 0 and %d", n, MaxMeasureCalls)
+	}
+	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
+		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)
+	}
+	if err := checkValue(s.SID.HVSCPath); err != nil {
+		return fmt.Errorf("settings: sid.hvsc_path: %w", err)
+	}
+	if err := s.Ultimate.validate(); err != nil {
+		return err
+	}
+	if err := s.Trust.validate(); err != nil {
+		return err
+	}
+	if err := s.validateDialects(); err != nil {
+		return err
+	}
+	for name, v := range map[string]string{
+		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
+		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
+		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c, "tools.mospeed_jar": s.Tools.MoSpeedJar,
+		"tools.default_assembler": s.Tools.DefaultAssembler,
+		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
+		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
+	} {
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: %s: %w", name, err)
+		}
+	}
+	for id, v := range s.Vice {
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: vice.%s: %w", id, err)
+		}
+	}
+	return nil
+}
+
+func (u Ultimate) validate() error {
+	if u.Host != "" {
+		if err := checkValue(u.Host); err != nil {
+			return fmt.Errorf("settings: ultimate.host: %w", err)
+		}
+		if _, err := ultimate.ParseAddress(u.Host); err != nil {
+			return fmt.Errorf("settings: ultimate.host: %w", err)
+		}
+	}
+	if len(u.Password) > 256 || strings.ContainsAny(u.Password, "\x00\r\n") {
+		return errors.New("settings: ultimate.password is too long or has a control character")
+	}
+	if n := u.TimeoutSeconds; n < 0 || n > MaxUltimateTimeout {
+		return fmt.Errorf("settings: ultimate.timeout_seconds %d must be between 0 and %d", n, MaxUltimateTimeout)
+	}
+	return nil
+}
+
+// Config returns the client configuration.
+func (u Ultimate) Config() ultimate.Config {
+	return ultimate.Config{Host: u.Host, Password: u.Password, Timeout: time.Duration(u.TimeoutSeconds) * time.Second}
+}
+
+func checkValue(v string) error {
+	if len(v) > 4096 {
+		return errors.New("value too long")
+	}
+	if strings.ContainsAny(v, "\x00\r\n") {
+		return errors.New("value contains a control character")
+	}
+	return nil
+}
+
+// Save writes the settings to path atomically (temporary file in the same
+// directory, then rename), creating the directory when needed.
+func (s Settings) Save(path string) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(s); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	name := tmp.Name()
+	fail := func(err error) error {
+		tmp.Close()
+		_ = os.Remove(name)
+		return fmt.Errorf("settings: %w", err)
+	}
+	if _, err := tmp.Write(buf.Bytes()); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("settings: %w", err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		_ = os.Remove(name)
+		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
+}

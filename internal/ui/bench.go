@@ -5,9 +5,14 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"runtime/pprof"
+	"slices"
 	"sync/atomic"
 	"time"
 
+	"gioui.org/app"
+
+	"pagezero/internal/editor/view"
 	"pagezero/internal/procstat"
 )
 
@@ -17,43 +22,123 @@ import (
 // as idle work.
 const idleSettle = 3 * time.Second
 
-// Bench drives the budget measurements started with -bench-startup and
-// -bench-idle. The report is read by tools/bench.
+// keyInterval is the pause between synthetic keystrokes: about 60 per
+// second, a fast typist's burst.
+const keyInterval = 16 * time.Millisecond
+
+// Bench drives the budget measurements started with -bench-startup,
+// -bench-idle and -bench-keys. The report is read by tools/bench.
 type Bench struct {
 	Start      time.Time     // process start as seen by main
 	ExitOnShow bool          // exit right after the first frame
 	Idle       time.Duration // idle window to measure after the first frame
+	Keys       int           // synthetic keystrokes to time after the first frame
 	ReportPath string
 
+	window  *app.Window
 	frames  atomic.Int64
 	started bool
 	firstMS float64
+	openMS  float64
+
+	keyPending atomic.Bool
+	keyStart   time.Time // when the pending keystroke was applied
+	keyTimes   []float64 // ms from applying a keystroke to the end of its frame
+	layoutMS   []float64 // ms from applying a keystroke to the end of layout
+	keyMoved   bool
 }
 
 // Report is the JSON written by the bench modes.
 type Report struct {
 	FirstFrameMS  float64 `json:"first_frame_ms"`
+	OpenMS        float64 `json:"open_ms"`
 	MemoryBytes   int64   `json:"memory_bytes"`
 	IdleMS        float64 `json:"idle_ms"`
 	IdleCPUMS     float64 `json:"idle_cpu_ms"`
 	IdleFrames    int64   `json:"idle_frames"`
+	Keys          int     `json:"keys"`
+	KeyP50MS      float64 `json:"key_p50_ms"`
+	KeyP99MS      float64 `json:"key_p99_ms"`
+	KeyMaxMS      float64 `json:"key_max_ms"`
+	KeyLayoutP50  float64 `json:"key_layout_p50_ms"`
+	KeyLayoutP99  float64 `json:"key_layout_p99_ms"`
 	ProcessCPUMS  float64 `json:"process_cpu_ms"`
 	GoVersionInfo string  `json:"go_version"`
+}
+
+// beforeFrame runs on the UI goroutine before every layout. A pending
+// synthetic keystroke goes through the same path as typing.
+func (b *Bench) beforeFrame(ed *view.Editor) {
+	if !b.keyPending.Load() {
+		return
+	}
+	if !b.keyMoved {
+		// Type in the middle of the file, where re-colouring costs most.
+		ed.SetCaret(ed.Buf.LineStart(ed.Buf.Lines() / 2))
+		b.keyMoved = true
+	}
+	b.keyStart = time.Now()
+	ed.InsertText("x")
+}
+
+// afterLayout runs on the UI goroutine between layout and drawing.
+func (b *Bench) afterLayout() {
+	if b.keyPending.Load() {
+		b.layoutMS = append(b.layoutMS, msSince(b.keyStart))
+	}
 }
 
 // frameDone runs on the UI goroutine after every frame.
 func (b *Bench) frameDone() {
 	b.frames.Add(1)
+	if b.keyPending.Load() {
+		b.keyTimes = append(b.keyTimes, msSince(b.keyStart))
+		b.keyPending.Store(false)
+		if len(b.keyTimes) == b.Keys {
+			b.finishKeys()
+			return
+		}
+	}
 	if b.started {
 		return
 	}
 	b.started = true
 	b.firstMS = msSince(b.Start)
-	if b.ExitOnShow {
+	switch {
+	case b.ExitOnShow:
 		b.finish(Report{FirstFrameMS: b.firstMS})
-		return
+	case b.Keys > 0:
+		go b.driveKeys()
+	default:
+		go b.measureIdle()
 	}
-	go b.measureIdle()
+}
+
+// driveKeys asks for one keystroke per interval and lets the UI goroutine
+// apply it in the next frame.
+func (b *Bench) driveKeys() {
+	time.Sleep(idleSettle)
+	for range b.Keys {
+		b.keyPending.Store(true)
+		b.window.Invalidate()
+		time.Sleep(keyInterval)
+		for b.keyPending.Load() {
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
+func (b *Bench) finishKeys() {
+	t, l := sorted(b.keyTimes), sorted(b.layoutMS)
+	b.finish(Report{
+		FirstFrameMS: b.firstMS,
+		Keys:         len(t),
+		KeyP50MS:     pct(t, 0.50),
+		KeyP99MS:     pct(t, 0.99),
+		KeyMaxMS:     t[len(t)-1],
+		KeyLayoutP50: pct(l, 0.50),
+		KeyLayoutP99: pct(l, 0.99),
+	})
 }
 
 func (b *Bench) measureIdle() {
@@ -83,6 +168,8 @@ func (b *Bench) finish(r Report) {
 	if err != nil {
 		b.fail(err)
 	}
+	writeHeapProfile()
+	r.OpenMS = b.openMS
 	r.MemoryBytes = s.Memory
 	r.ProcessCPUMS = float64(s.CPU) / float64(time.Millisecond)
 	r.GoVersionInfo = runtime.Version()
@@ -93,12 +180,50 @@ func (b *Bench) finish(r Report) {
 	if err := os.WriteFile(b.ReportPath, data, 0o644); err != nil {
 		b.fail(err)
 	}
-	os.Exit(0)
+	Exit(0)
+}
+
+// writeHeapProfile writes a heap profile (allocations still live, after a
+// collection) to the file named by PZ_BENCH_HEAP, and prints the runtime's
+// memory statistics to stderr, for finding what a memory budget is spent on:
+//
+//	PZ_BENCH_HEAP=heap.pprof pagezero -bench-idle=1s -bench-report=r.json
+//	go tool pprof -sample_index=inuse_space heap.pprof
+func writeHeapProfile() {
+	path := os.Getenv("PZ_BENCH_HEAP")
+	if path == "" {
+		return
+	}
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	fmt.Fprintf(os.Stderr, "heap in use %d KB, heap sys %d KB, stacks %d KB, other sys %d KB, total sys %d KB, GCs %d\n",
+		m.HeapInuse>>10, m.HeapSys>>10, m.StackSys>>10, (m.MSpanSys+m.MCacheSys+m.BuckHashSys+m.GCSys+m.OtherSys)>>10, m.Sys>>10, m.NumGC)
+	f, err := os.Create(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_ = pprof.Lookup("heap").WriteTo(f, 0)
 }
 
 func (b *Bench) fail(err error) {
 	fmt.Fprintln(os.Stderr, "pagezero: bench:", err)
-	os.Exit(1)
+	Exit(1)
+}
+
+func sorted(v []float64) []float64 {
+	v = slices.Clone(v)
+	slices.Sort(v)
+	return v
+}
+
+// pct returns the p-quantile of sorted values (nearest rank).
+func pct(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	return sorted[min(int(p*float64(len(sorted))), len(sorted)-1)]
 }
 
 func msSince(t time.Time) float64 {

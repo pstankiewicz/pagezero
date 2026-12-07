@@ -1,0 +1,15 @@
+*** MOSpeed - a Commodore BASIC V2 cross compiler
+(w) by EgonOlsen - https://github.com/EgonOlsen71
+-------------------------------------------------
+type /? for more information
+
+
+Compiling err2.bas...
+Loading source file...
+Checking source file...
+No forced integers specified in configuration
+ERROR IN LINE 20: SYNTAX ERROR: 20 FOO BAR
+
+!!! Error compiling BASIC program: Error in line 20: Syntax error: 20 foo bar
+
+READY.

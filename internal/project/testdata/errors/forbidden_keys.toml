@@ -1,0 +1,11 @@
+name = "p"
+command = "make"
+
+[[targets]]
+sources = ["a.asm"]
+program = "/bin/sh"
+args = ["-c", "x"]
+colour = 3
+
+[emulator]
+path = "x"

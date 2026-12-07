@@ -1,0 +1,201 @@
+// Package ide holds the logic of the IDE shell that needs no window: command
+// identifiers and key bindings, finding the project of a file, and the state
+// machine that builds and runs in the background. The Gio code in package ui
+// only draws and forwards events, so everything here is tested headlessly.
+package ide
+
+import (
+	"strings"
+)
+
+// Command is the identifier of an action. Identifiers are never translated,
+// so key maps and config files work in every language.
+type Command string
+
+// TitleKey is the message ID of the command's title (menu item, palette
+// row): "cmd_" and the identifier with dots turned into underscores.
+func (c Command) TitleKey() string {
+	return "cmd_" + strings.ReplaceAll(string(c), ".", "_")
+}
+
+// The commands of the IDE shell.
+const (
+	CmdBuild Command = "build"
+	CmdRun   Command = "run"
+	CmdStop  Command = "stop"
+	// CmdRunUltimate builds and sends the program to the Ultimate of the
+	// settings; CmdTestUltimate only checks the connection.
+	CmdRunUltimate    Command = "run.ultimate"
+	CmdTestUltimate   Command = "ultimate.test"
+	CmdToggleProblems Command = "problems.toggle"
+	CmdTogglePreview  Command = "preview.toggle"
+	// CmdPreviewOptimize opens the menu of optimisation levels of the 6502
+	// panel of a C file.
+	CmdPreviewOptimize Command = "preview.optimize"
+	CmdNextProblem     Command = "problems.next"
+	CmdToggleMemMap    Command = "memmap.toggle"
+
+	// The SID panel: show or hide it, play or pause the tune, stop it, and
+	// show it on the HVSC browser or the SID keyboard. They have no default
+	// key.
+	CmdToggleSID    Command = "sid.toggle"
+	CmdSIDPlayPause Command = "sid.playPause"
+	CmdSIDStop      Command = "sid.stop"
+	CmdSIDHVSC      Command = "sid.hvsc"
+	CmdSIDKeyboard  Command = "sid.keyboard"
+	CmdPrevProblem  Command = "problems.prev"
+
+	// The debugger. CmdDebug starts a debug session, or continues a stopped
+	// one: F5 does both, like the VS Code preset. The others work on the
+	// running session and do nothing without one.
+	CmdDebug            Command = "debug"
+	CmdContinue         Command = "continue"
+	CmdPause            Command = "pause"
+	CmdStepOver         Command = "stepOver"
+	CmdStepInto         Command = "stepInto"
+	CmdStepOut          Command = "stepOut"
+	CmdRunToCursor      Command = "runToCursor"
+	CmdToggleBreakpoint Command = "breakpoint.toggle"
+	CmdToggleDebugDock  Command = "debug.panels.toggle"
+
+	// The cycle stopwatch: CmdStopwatchReset zeroes it, CmdMeasureFunction
+	// measures the function at the caret (or the selected call-stack row) and
+	// CmdMeasureCancel ends a measurement under way. They have no default key.
+	CmdStopwatchReset  Command = "stopwatch.reset"
+	CmdMeasureFunction Command = "measure.function"
+	CmdMeasureCancel   Command = "measure.cancel"
+
+	// The graphics editors: edit the data block at the caret, import a
+	// picture, open a graphics file, and switch between the open editors and
+	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
+	// their old names and have no default key.
+	CmdGfxEditAtCaret Command = "gfx.editAtCaret"
+	CmdGfxImport      Command = "gfx.import"
+	CmdGfxOpen        Command = "gfx.open"
+	CmdGfxNextTab     Command = "gfx.nextTab"
+	CmdGfxExportPNG   Command = "gfx.exportPNG"
+	CmdGfxCloseTab    Command = "gfx.closeTab"
+
+	// The File menu.
+	CmdFileNew        Command = "file.new"
+	CmdFileNewProject Command = "file.newProject"
+	CmdFileOpen       Command = "file.open"
+	CmdFileOpenFolder Command = "file.openFolder"
+	CmdFileSave       Command = "file.save"
+	CmdFileSaveAs     Command = "file.saveAs"
+	CmdFileSaveAll    Command = "file.saveAll"
+	CmdFileClose      Command = "file.close"
+	CmdFileCloseAll   Command = "file.closeAll"
+	// CmdTrustFolder and CmdUntrustFolder add the project folder to the
+	// user's trusted folders and take it off (see settings.Trust).
+	CmdTrustFolder   Command = "project.trust"
+	CmdUntrustFolder Command = "project.untrust"
+	CmdFileExit      Command = "file.exit"
+
+	// The Edit and Selection menus act on the focused editor.
+	CmdEditUndo      Command = "edit.undo"
+	CmdEditRedo      Command = "edit.redo"
+	CmdEditCut       Command = "edit.cut"
+	CmdEditCopy      Command = "edit.copy"
+	CmdEditPaste     Command = "edit.paste"
+	CmdEditSelectAll Command = "edit.selectAll"
+
+	// Multiple carets, in the Selection menu. The keys of most of them are
+	// handled by the editor itself (see view.Editor), so they are local
+	// bindings.
+	CmdEditAddNextOccurrence    Command = "edit.addNextOccurrence"
+	CmdEditSelectAllOccurrences Command = "edit.selectAllOccurrences"
+	CmdEditAddCaretAbove        Command = "edit.addCaretAbove"
+	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
+	CmdEditCollapseCarets       Command = "edit.collapseCarets"
+
+	// The View menu.
+	CmdViewExplorer   Command = "view.explorer"
+	CmdViewPalette    Command = "view.palette"
+	CmdViewSplitRight Command = "view.splitRight"
+	CmdViewSplitDown  Command = "view.splitDown"
+	CmdViewCloseGroup Command = "view.closeGroup"
+	CmdViewGroup1     Command = "view.group1"
+	CmdViewGroup2     Command = "view.group2"
+	CmdViewGroup3     Command = "view.group3"
+	CmdViewGroup4     Command = "view.group4"
+	CmdViewMenu       Command = "view.menu"
+
+	// Folding and the minimap, in the View menu. Fold and unfold work on the
+	// caret's line; the two "all" commands are the Ctrl+K chords of the editor.
+	CmdViewFold      Command = "view.fold"
+	CmdViewUnfold    Command = "view.unfold"
+	CmdViewFoldAll   Command = "view.foldAll"
+	CmdViewUnfoldAll Command = "view.unfoldAll"
+	CmdViewMinimap   Command = "view.minimap"
+	// CmdViewAsmInfo shows or hides the address, cycles and bytes columns
+	// of the gutter in assembler files.
+	CmdViewAsmInfo Command = "view.asmInfo"
+	// CmdViewGitMarkers shows or hides the change markers relative to git
+	// HEAD in the gutter.
+	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdGitCompare opens a read-only view of the file at HEAD beside the
+	// buffer, with the differences marked.
+	CmdGitCompare Command = "git.compare"
+
+	// The Go menu.
+	CmdGoQuickOpen Command = "go.quickOpen"
+	CmdGoLine      Command = "go.line"
+	// CmdGoDefinition goes to the definition of the line number, label or name
+	// at the caret; CmdGoReferences lists where it is used.
+	CmdGoDefinition Command = "go.definition"
+	CmdGoReferences Command = "go.references"
+	CmdTabNext      Command = "tab.next"
+	CmdTabPrev      Command = "tab.prev"
+
+	// The Help menu.
+	CmdHelpAbout  Command = "help.about"
+	CmdHelpKeymap Command = "help.keymap"
+)
+
+// AllCommands lists every command in the order the palette shows them when
+// nothing is typed.
+var AllCommands = []Command{
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
+	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
+	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
+	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
+	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
+	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
+	CmdHelpAbout, CmdHelpKeymap,
+}
+
+// Dispatcher runs the handler registered for a command.
+type Dispatcher struct {
+	handlers map[Command]func()
+}
+
+// On registers the handler of a command, replacing an earlier one.
+func (d *Dispatcher) On(c Command, f func()) {
+	if d.handlers == nil {
+		d.handlers = map[Command]func(){}
+	}
+	d.handlers[c] = f
+}
+
+// Do runs the handler of c. It reports false when there is none.
+func (d *Dispatcher) Do(c Command) bool {
+	f, ok := d.handlers[c]
+	if !ok {
+		return false
+	}
+	f()
+	return true
+}
+
+// Has reports whether c has a handler.
+func (d *Dispatcher) Has(c Command) bool {
+	_, ok := d.handlers[c]
+	return ok
+}

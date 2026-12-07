@@ -1,0 +1,283 @@
+package vice
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"sync"
+	"time"
+
+	"pagezero/internal/vice/binmon"
+)
+
+// Errors returned by this package.
+var (
+	// ErrAlreadyRunning: the IDE runs one emulator at a time.
+	ErrAlreadyRunning = errors.New("vice: an emulator session is already running")
+	// ErrKilled is returned by Stop when VICE did not quit in time and was killed.
+	ErrKilled = errors.New("vice: emulator did not quit in time and was killed")
+)
+
+// The one session of the IDE.
+var (
+	slotMu   sync.Mutex
+	slot     *Session // live session, if any
+	reserved bool     // a Launch is starting a session
+)
+
+// Session is a running emulator with its monitor connection.
+//
+// The emulator never outlives the IDE:
+//   - Linux: the kernel kills it when the IDE dies (PR_SET_PDEATHSIG).
+//   - Windows: it runs in a job object that kills it when the IDE ends.
+//   - macOS and other Unix: no such facility exists. The IDE must call
+//     [Shutdown] (or Stop) when it exits normally or receives
+//     SIGINT/SIGTERM/SIGHUP; a hard kill of the IDE leaves VICE running.
+type Session struct {
+	cmd    *exec.Cmd
+	addr   string
+	text   string // text monitor address; empty when not started
+	client *binmon.Client
+	out    *tail
+
+	stopTimeout time.Duration
+	lifetimeErr error
+
+	exited  chan struct{} // closed when the process has ended
+	waitErr error         // valid after exited
+	gone    bool          // the process has ended; guarded by slotMu
+
+	stopOnce sync.Once
+	stopErr  error
+}
+
+// Launch starts VICE with the monitor on a free 127.0.0.1 port, connects to
+// it and returns once VICE answers a ping and has been let go (the
+// emulation runs, the program autostarts). Only one session can exist:
+// while one lives, Launch returns [ErrAlreadyRunning].
+func Launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	prog, err := prog.resolve()
+	if err != nil {
+		return nil, err
+	}
+	if err := reserve(); err != nil {
+		return nil, err
+	}
+	s, err := launch(ctx, cfg, prog)
+	if err != nil {
+		release(nil)
+		return nil, err
+	}
+	release(s)
+	return s, nil
+}
+
+func reserve() error {
+	slotMu.Lock()
+	defer slotMu.Unlock()
+	if reserved || slot != nil {
+		return ErrAlreadyRunning
+	}
+	reserved = true
+	return nil
+}
+
+func release(s *Session) {
+	slotMu.Lock()
+	defer slotMu.Unlock()
+	reserved = false
+	if s != nil && !s.gone {
+		slot = s
+	}
+}
+
+// vacate frees the slot of s. The process goroutine calls it before it closes
+// exited, so a caller that has seen the session end (Stop returned, Exited is
+// closed) can launch again at once. gone covers a process that ended before
+// Launch had stored the session.
+func (s *Session) vacate() {
+	slotMu.Lock()
+	defer slotMu.Unlock()
+	s.gone = true
+	if slot == s {
+		slot = nil
+	}
+}
+
+// Active returns the running session, or nil.
+func Active() *Session {
+	slotMu.Lock()
+	defer slotMu.Unlock()
+	return slot
+}
+
+// Shutdown stops the running session, if any. Call it when the IDE exits.
+func Shutdown() error {
+	if s := Active(); s != nil {
+		return s.Stop()
+	}
+	return nil
+}
+
+func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
+	port, err := freePort()
+	if err != nil {
+		return nil, fmt.Errorf("vice: no free port: %w", err)
+	}
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+
+	textPort := 0
+	textAddr := ""
+	if cfg.TextMonitor {
+		// The probe's port is free again once closed, so a second probe can
+		// return the same one; ask again until they differ.
+		for i := 0; i < 8 && (textPort == 0 || textPort == port); i++ {
+			if textPort, err = freePort(); err != nil {
+				return nil, fmt.Errorf("vice: no free port: %w", err)
+			}
+		}
+		if textPort == port {
+			return nil, errors.New("vice: no second free port")
+		}
+		textAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(textPort))
+	}
+
+	out := &tail{}
+	cmd := exec.Command(cfg.Exe, cfg.args(port, textPort, prog)...)
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = 2 * time.Second
+	prepare(cmd)
+
+	s := &Session{
+		cmd:         cmd,
+		addr:        addr,
+		text:        textAddr,
+		out:         out,
+		stopTimeout: cfg.stopTimeout(),
+		exited:      make(chan struct{}),
+	}
+
+	// Start and wait from one goroutine pinned to its OS thread: on Linux
+	// the parent-death signal belongs to the thread that forked.
+	started := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer close(s.exited)
+		if err := cmd.Start(); err != nil {
+			started <- err
+			return
+		}
+		s.lifetimeErr = bind(cmd)
+		started <- nil
+		s.waitErr = cmd.Wait()
+		s.vacate() // before exited is closed
+	}()
+	if err := <-started; err != nil {
+		return nil, fmt.Errorf("vice: start %s: %w", cfg.Exe, err)
+	}
+
+	dctx, cancel := context.WithTimeout(ctx, cfg.startTimeout())
+	defer cancel()
+	client, err := binmon.Dial(dctx, addr, binmon.DialOptions{Abort: s.exited})
+	if err == nil {
+		err = connect(dctx, client)
+		if err != nil {
+			client.Close()
+		}
+	}
+	if err != nil {
+		s.kill()
+		return nil, s.explain(err)
+	}
+	s.client = client
+	return s, nil
+}
+
+// connect checks that the other end is VICE's monitor and lets the
+// emulation run: the monitor stops the CPU while it handles commands.
+func connect(ctx context.Context, c *binmon.Client) error {
+	if err := c.Ping(ctx); err != nil {
+		return err
+	}
+	return c.Resume(ctx)
+}
+
+// explain adds what VICE printed to a start-up failure.
+func (s *Session) explain(err error) error {
+	select {
+	case <-s.exited:
+		err = fmt.Errorf("%w (emulator exited: %v)", err, s.waitErr)
+	default:
+	}
+	if o := s.out.String(); o != "" {
+		return fmt.Errorf("vice: starting the emulator: %w\nemulator output:\n%s", err, o)
+	}
+	return fmt.Errorf("vice: starting the emulator: %w", err)
+}
+
+// Client is the monitor connection. Events and the debugger commands are
+// reached through it.
+func (s *Session) Client() *binmon.Client { return s.client }
+
+// Addr is the monitor address, 127.0.0.1:port.
+func (s *Session) Addr() string { return s.addr }
+
+// TextAddr is the text monitor address, 127.0.0.1:port, or "" when the
+// session was started without [Config.TextMonitor].
+func (s *Session) TextAddr() string { return s.text }
+
+// PID of the emulator process.
+func (s *Session) PID() int { return s.cmd.Process.Pid }
+
+// Exited is closed when the emulator process has ended.
+func (s *Session) Exited() <-chan struct{} { return s.exited }
+
+// ExitErr is how the process ended; valid after [Session.Exited] is closed.
+// Nil means a clean exit.
+func (s *Session) ExitErr() error { return s.waitErr }
+
+// Output is the last few KiB VICE wrote to stdout and stderr.
+func (s *Session) Output() string { return s.out.String() }
+
+// LifetimeErr is non-nil when the emulator could not be tied to the IDE's
+// lifetime (Windows job object refused). The session still works.
+func (s *Session) LifetimeErr() error { return s.lifetimeErr }
+
+func (s *Session) kill() {
+	_ = s.cmd.Process.Kill()
+	select {
+	case <-s.exited:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+// Stop ends the session: it asks VICE to quit over the monitor and, if the
+// process is still there after the configured StopTimeout, kills it (and
+// returns [ErrKilled]). It is safe to call more than once and from several
+// goroutines; every call returns the first result.
+func (s *Session) Stop() error {
+	s.stopOnce.Do(func() {
+		select {
+		case <-s.exited:
+		default:
+			ctx, cancel := context.WithTimeout(context.Background(), s.stopTimeout)
+			defer cancel()
+			_ = s.client.Quit(ctx) // an error here is caught by the wait below
+			select {
+			case <-s.exited:
+			case <-ctx.Done():
+				s.kill()
+				s.stopErr = ErrKilled
+			}
+		}
+		_ = s.client.Close()
+	})
+	return s.stopErr
+}

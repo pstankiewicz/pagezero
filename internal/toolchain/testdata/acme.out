@@ -1,0 +1,9 @@
+Warning - File src/e.asm, line 1 (Zone <untitled>): Output file already chosen.
+Warning - File src/e.asm, line 5 (Zone <untitled>): Label name not in leftmost column.
+Error - File src/e.asm, line 7 (Zone <untitled>): !error: boom
+Error - File {ROOT}/src/inc/a, line 2.asm, line 3 (Zone main): Value not defined (BORDR).
+Error - File /usr/share/acme/lib.a, line 9 (Zone <untitled>): Unknown mnemonic.
+Serious error - File src/e.asm, line 99999999999 (Zone x): too big
+Serious error - Can't open output file.
+Error - File src/e.asm, line 4: no zone here
+Error - garbage File line x

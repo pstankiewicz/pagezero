@@ -18,9 +18,11 @@ editor.
 
 ## Status
 
-Phase F0, milestone M0: an empty window, translations (English and
-Polish), CI on Windows, Linux and macOS, and the budget harness. Nothing
-usable yet.
+Phase F0, milestone M1: a plain text editor with syntax colouring for
+BASIC V2 (petcat text) and 6502 assembly. It opens one file given on the
+command line, edits it (selection, clipboard, undo/redo, auto-indent) and
+saves it with Ctrl+S / Cmd+S, keeping the file's line endings. No
+projects, builds or VICE yet.
 
 ## Building
 
@@ -30,6 +32,7 @@ in `.github/workflows/ci.yml`.
 
 ```sh
 go build -o dist/pagezero ./cmd/pagezero
+dist/pagezero game.bas
 go test ./...
 go run ./tools/bench -bin dist/pagezero   # light-weight budgets
 ```

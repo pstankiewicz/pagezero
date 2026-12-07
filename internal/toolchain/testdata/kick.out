@@ -1,0 +1,15 @@
+KickAssembler v5.25 (c) Mads Nielsen
+Parsing source file: src/main.asm
+Error: Unknown symbol 'border'
+at line 5, column 12 in {ROOT}/src/main.asm
+ sta border
+     ^
+
+Warning: Branch is long
+at line 9, column 3 in src/main.asm
+Error: Orphan message without place
+Error: Another
+at line 2, column 1 in "src/lib.asm"
+Error: Bad numbers
+at line x, column 1 in src/main.asm
+Made 2 errors

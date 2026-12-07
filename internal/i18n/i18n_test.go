@@ -31,8 +31,8 @@ func TestPolish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := l.T("status_no_project"); got != "Brak otwartego projektu." {
-			t.Errorf("New(%q).T(status_no_project) = %q", tag, got)
+		if got := l.TF("status_position", map[string]any{"Line": 3, "Col": 7}); got != "Wiersz 3, kol. 7" {
+			t.Errorf("New(%q).TF(status_position) = %q", tag, got)
 		}
 	}
 }
@@ -92,7 +92,7 @@ func TestLocalesComplete(t *testing.T) {
 
 // TestMessagesUsed checks that the Go code uses every message ID of the
 // base language and uses no ID that does not exist. A use is a call of a
-// method named T with a string literal as its only argument.
+// method named T or TF with a string literal as its first argument.
 func TestMessagesUsed(t *testing.T) {
 	base, err := messageIDs("en")
 	if err != nil {
@@ -103,6 +103,9 @@ func TestMessagesUsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range diff(base, used) {
+		if strings.HasPrefix(id, "basic_kw_") || strings.HasPrefix(id, "basic_v2_") || strings.HasPrefix(id, "basic_ctl_") {
+			continue // looked up by the keyword (langedit); langedit's tests check each word
+		}
 		t.Errorf("message %q is never used", id)
 	}
 	for _, id := range diff(used, base) {
@@ -151,11 +154,11 @@ func usedIDs(root string) (map[string]bool, error) {
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) != 1 {
+			if !ok || len(call.Args) == 0 {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "T" {
+			if !ok || (sel.Sel.Name != "T" || len(call.Args) != 1) && (sel.Sel.Name != "TF" || len(call.Args) != 2) {
 				return true
 			}
 			lit, ok := call.Args[0].(*ast.BasicLit)

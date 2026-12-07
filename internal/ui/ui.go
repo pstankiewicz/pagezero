@@ -5,48 +5,576 @@
 package ui
 
 import (
+	"image"
 	"image/color"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
 
 	"gioui.org/app"
 	"gioui.org/font/gofont"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/document"
+	"pagezero/internal/editor/view"
+	"pagezero/internal/gitdiff"
+	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
+	"pagezero/internal/langedit"
+	"pagezero/internal/problems"
+	"pagezero/internal/project"
+	"pagezero/internal/settings"
 )
 
 // Options configures Run.
 type Options struct {
 	Tr    *i18n.Localizer
-	Bench *Bench // nil outside budget measurements
+	Path  string    // file or project folder to open; empty for none
+	Bench *Bench    // nil outside budget measurements
+	Deps  *ide.Deps // nil for the real settings, build tools and VICE (tests set it)
+	// Config is the user's config folder (keymap, session, recent files);
+	// nil keeps all of it off, as the tests do.
+	Config  *ide.UserConfig
+	Version string // shown in Help > About
+}
+
+// openDoc is a document and its editor view. Documents stay open (with their
+// undo history) when a problem sends the user to another file.
+type openDoc struct {
+	doc *document.Document
+	ed  *view.Editor
+	// unEdit removes the breakpoint listener from the buffer.
+	unEdit func()
+
+	// The project-relative path of the document, cached for the project and
+	// the path it was computed for (see state.relPath).
+	rel, relPath string
+	relProj      *project.Project
+
+	// The breakpoints of the file, for views that are not the focused one.
+	marks   map[int]ide.Breakpoint
+	markSeq uint64
+	markRel string
+
+	// Git change markers (see gitmarks.go).
+	git      *gitdiff.Handle
+	gitPath  string // the path git was made for
+	gitVer   uint64 // the buffer version last given to git
+	gitStale bool   // look at HEAD again when shown
+	cmpSrc   *openDoc
+	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
+	title    string        // tab title instead of the file name
+	onFree   func()
+	// The language features of the document (see langprov.go).
+	lp     langedit.Provider
+	lpLang string // the language the provider is for
+	lpPath string // the path it was made for
+	// prevOpt is the optimisation level this tab's 6502 panel was given by
+	// the user; empty follows the target (see preview_opt.go).
+	prevOpt string
+}
+
+// shellTextSp is the size of the text of the window shell: menus, tabs,
+// explorer, status bar. Text is drawn from glyph outlines that the GPU code
+// keeps per size, so the shell uses one size (the code uses its own).
+const shellTextSp = unit.Sp(12)
+
+// Default window size in dp. On a Retina screen every Metal drawable of the
+// window is an IOSurface of width*height*4*4 bytes (9.1 MB at 900x630 dp,
+// 11.8 MB at 1024x720 dp), and the window system can hold two at once; see
+// docs/notes/macos-drawables-ram.md.
+const (
+	windowWidthDp  = 900
+	windowHeightDp = 630
+)
+
+// state is the window's UI state.
+type state struct {
+	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
+
+	tr *i18n.Localizer
+	th *material.Theme
+
+	// docs are the open documents; cur is the one being edited (the shown
+	// tab of the focused group, or the last one while a graphics editor is
+	// shown) and doc and ed its document and the view the focused group has.
+	docs []*openDoc
+	cur  *openDoc
+	doc  *document.Document // cur.doc
+	ed   *view.Editor       // the focused group's view of cur
+
+	status string // last message; cleared by the next edit
+	focus  bool   // focus the editor on the next frame
+
+	wake    func() // asks for a new frame; safe from any goroutine
+	filters []event.Filter
+	disp    ide.Dispatcher
+
+	// The project. wsCh delivers the result of ide.Discover, which runs off
+	// the UI goroutine; until then wsLoaded is false.
+	ws       ide.Workspace
+	wsLoaded bool
+	wsCh     chan ide.Workspace
+
+	ctl     *ide.Controller
+	seq     uint64 // last controller status seen
+	diagSeq uint64
+	probs   *problems.List
+	panel   problemsPanel
+	prev    previewPanel
+	trust   trustState
+	lastJob jobKind  // the kind of the last build, run or debug asked for
+	mm      memmapUI // the memory map panel
+	sid     sidUI    // the SID panel: player, HVSC browser, keyboard
+
+	// The C language server (clangd), see lsp.go.
+	lsp lspState
+	cs  cState
+
+	// The debugger. dbg exists only while a debug session does.
+	dbg       *debugUI
+	dbgStatus ide.DebugStatus
+	execDoc   *openDoc // the document showing the stop line
+	marks     map[int]ide.Breakpoint
+	markFile  string
+	markSeq   uint64
+
+	// The graphics editors; a few nil fields until one is opened.
+	gfx gfxState
+
+	// The window shell.
+	cfg     *ide.UserConfig
+	keymap  *ide.Keymap
+	sess    *ide.SavedSession
+	grid    grid
+	exp     projectTree
+	menu    menuState
+	pal     palette
+	modal   *modalState
+	np      newProject
+	dlg     dialogs
+	version string
+	wcache  map[textKey]int
+	mainOrg image.Point // window position of the editor area
+	// edQueue holds editor commands asked for outside a frame (the editor
+	// needs a layout context); the next frame runs them.
+	edQueue []func()
+	gtx     layout.Context
+
+	// minimap is the [editor] minimap setting: every view shows the minimap.
+	minimap bool
+
+	// The assembler info columns of the gutter (see asminfo.go).
+	asmInfo bool // the [editor] asm_info setting
+	gut     *gutter.Service
+	gutVer  uint64           // what the last frame saw of the sources
+	gutProj *project.Project // the project the snapshot is for
+	gutDoc  string           // the file the last job was started for
+
+	// Git change markers in the gutter (see gitmarks.go).
+	gitMarks bool // the [editor] git_markers setting
+	git      *gitdiff.Service
+	cmpWant  *openDoc // a comparison with HEAD was asked for this document
+
+	closeWindow func()
+	arg         string // what discover was asked for
+	argExplicit bool   // the workspace was named by the user, not remembered
+	lastKind    ide.Kind
+
+	sessTimer *time.Timer
+	sessDue   atomic.Bool
+	sessDirty bool
+	restore   *ide.WorkspaceState // what to open once the workspace is known
+}
+
+// newState builds the UI state without a window. wake is called from other
+// goroutines when something changed and a frame is due.
+func newState(opts Options, wake func()) *state {
+	th := material.NewTheme()
+	// Embedded fonts only: scanning system fonts costs startup time.
+	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), view.MonoFaces()...)))
+	th.Palette.Bg = view.DefaultStyle.Gutter
+	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
+	th.TextSize = 13
+
+	deps := ide.DefaultDeps()
+	if opts.Deps != nil {
+		deps = *opts.Deps
+	}
+	s := &state{
+		tr: opts.Tr, th: th, focus: true, wake: wake,
+		probs:   problems.New(),
+		ctl:     ide.NewController(deps, wake),
+		cfg:     opts.Config,
+		version: opts.Version,
+		grid:    newGrid(),
+		sess:    ide.NewSession(),
+	}
+	s.asmInfo = settings.Default().Editor.AsmInfo
+	s.gut = gutter.New(wake)
+	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.git = gitdiff.New(wake, s.gitProgram)
+	if deps.LoadSettings != nil {
+		if set, err := deps.LoadSettings(); err == nil {
+			s.minimap = set.Editor.Minimap
+			s.asmInfo = set.Editor.AsmInfo
+			s.gitMarks = set.Editor.GitMarkers
+		}
+	}
+	s.lsp.load = deps.LoadSettings
+	s.keymap = ide.DefaultKeymap()
+	if s.cfg != nil {
+		km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
+		s.keymap = km
+		switch {
+		case err != nil:
+			s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+		case len(warn) > 0:
+			s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
+		}
+		if sess, err := ide.LoadSession(s.cfg.SessionPath()); err == nil {
+			s.sess = sess
+		}
+	}
+	s.filters = s.keymap.Filters()
+	s.exp.init()
+	if w := s.sess.SidebarWidth; w > 0 {
+		s.exp.width = w
+	}
+	s.exp.visible = !s.sess.SidebarHidden
+	s.sid.heightDp = s.sess.SIDPanelHeight
+	s.dlg.init()
+	s.pal.init()
+	s.initMenu()
+	s.panel.init()
+	s.registerCommands()
+	s.registerGfxCommands()
+	s.registerMemmapCommands()
+	s.registerSIDCommands()
+	s.registerShellCommands()
+	s.open(opts.Path, opts.Bench)
+	arg := opts.Path
+	s.argExplicit = arg != ""
+	if arg == "" && s.cfg != nil && s.sess.Last != "" {
+		// No argument: continue where the last run ended.
+		if st, err := os.Stat(s.sess.Last); err == nil && st.IsDir() {
+			arg = s.sess.Last
+		}
+	}
+	s.discover(arg)
+	if s.isGfxArg(opts.Path) {
+		s.openGfxFile(opts.Path)
+	}
+	return s
 }
 
 // Run processes window events until the window is closed.
 func Run(w *app.Window, opts Options) error {
-	th := material.NewTheme()
-	// Embedded fonts only: scanning system fonts costs startup time.
-	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(gofont.Regular()))
-	th.Palette.Bg = color.NRGBA{R: 0x1d, G: 0x1f, B: 0x26, A: 0xff}
-	th.Palette.Fg = color.NRGBA{R: 0xc8, G: 0xcc, B: 0xd4, A: 0xff}
+	s := newState(opts, w.Invalidate)
+	// Stop VICE and any build when the process exits, however it exits.
+	AtExit(s.ctl.Shutdown)
+	AtExit(s.lspShutdown)
+	AtExit(s.sidShutdown)
+	if opts.Bench != nil {
+		opts.Bench.window = w
+	}
 
-	emptyMsg := opts.Tr.T("status_no_project")
+	// Title and size go in one Option call, before the window exists. On
+	// macOS every later Configure converts the stored pixel size back to
+	// points with the scale of whichever screen is "main" at that moment,
+	// so a second call made while another display has focus doubles the
+	// window (2048 pt wide on a Retina screen: 85 MB of drawables).
+	title := s.windowTitle()
+	ts := newTitleSync(title)
+	w.Option(app.Title(title), app.Size(unit.Dp(windowWidthDp), unit.Dp(windowHeightDp)))
 
+	s.dlg.attach(w)
+	s.closeWindow = func() { w.Perform(system.ActionClose) }
 	var ops op.Ops
 	for {
-		switch e := w.Event().(type) {
+		ev := w.Event()
+		s.dlg.listen(ev)
+		limitDrawables(ev)
+		switch e := ev.(type) {
 		case app.DestroyEvent:
+			s.saveSession()
 			return e.Err
+		case app.ConfigEvent:
+			if t, ok := ts.Focus(e.Config.Focused); ok {
+				w.Option(app.Title(t))
+			}
+			s.menu.altDown = false
+			if e.Config.Focused {
+				s.onFocus()
+			}
 		case app.FrameEvent:
 			gtx := app.NewContext(&ops, e)
-			paint.Fill(gtx.Ops, th.Palette.Bg)
-			layout.Center.Layout(gtx, material.Body1(th, emptyMsg).Layout)
+			if opts.Bench != nil {
+				opts.Bench.beforeFrame(s.ed)
+			}
+			s.layout(gtx)
+			if opts.Bench != nil {
+				opts.Bench.afterLayout()
+			}
+			if t, ok := ts.Want(s.windowTitle()); ok {
+				w.Option(app.Title(t))
+			}
 			e.Frame(gtx.Ops)
 			if opts.Bench != nil {
 				opts.Bench.frameDone()
 			}
 		}
 	}
+}
+
+// open opens the file named on the command line. A folder is left to the
+// project discovery, which picks the file to show.
+func (s *state) open(path string, b *Bench) {
+	doc := document.New()
+	if st, err := os.Stat(path); path != "" && err == nil && st.IsDir() {
+		path = ""
+	} else if s.isGfxArg(path) {
+		// A graphics file opens in a graphics editor, not as text.
+		path = ""
+	} else if path != "" {
+		t0 := time.Now()
+		d, err := document.Open(path)
+		if err != nil {
+			s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
+		} else {
+			doc = d
+			if b != nil && d.HL != nil {
+				// The budget is for full colouring, so colour everything.
+				d.HL.LexAll(d.Buf)
+			}
+			if b != nil {
+				b.openMS = msSince(t0)
+			}
+			if d.Buf.Mixed() {
+				s.status = s.tr.TF("status_mixed_eol", map[string]any{"EOL": d.Buf.EOL().String()})
+			}
+		}
+	}
+	od := s.add(doc)
+	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
+	s.show(od)
+	if path == "" && s.status == "" {
+		s.status = s.tr.T("status_no_file")
+	}
+}
+
+// add registers a document and returns it with its editor.
+func (s *state) add(d *document.Document) *openDoc {
+	od := &openDoc{doc: d}
+	od.ed = s.newEditor(od)
+	od.ed.Marks = func(line int) view.Mark { return s.markFor(od, line) }
+	od.onFree = func() { s.closeGit(od) }
+	od.unEdit = d.Buf.AddOnEdit(func(e buffer.Edit) { s.shiftBreakpoints(od, e) })
+	s.docs = append(s.docs, od)
+	return od
+}
+
+// newEditor makes a view of a document's buffer with the language and the
+// settings of the window.
+func (s *state) newEditor(od *openDoc) *view.Editor {
+	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
+	e.SetLanguage(od.doc.Lang.ID)
+	e.SetMinimap(s.minimap)
+	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
+	return e
+}
+
+// setMinimap shows or hides the minimap in every view; save writes the
+// choice to the settings file.
+func (s *state) setMinimap(on, save bool) {
+	s.minimap = on
+	for _, od := range s.docs {
+		od.ed.SetMinimap(on)
+	}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.ed != nil {
+				t.ed.SetMinimap(on)
+			}
+		}
+	}
+	if !save || s.cfg == nil {
+		return // without a config folder nothing is written (tests)
+	}
+	if err := settings.SetEditorMinimap(s.cfg.SettingsPath(), on); err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+	}
+}
+
+// setLanguage tells every view of a document its language (after Save As).
+func (s *state) setLanguage(od *openDoc) {
+	od.ed.SetLanguage(od.doc.Lang.ID)
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.od == od {
+				t.ed.SetLanguage(od.doc.Lang.ID)
+			}
+		}
+	}
+}
+
+// free detaches a document that is no longer open from its buffer: the view
+// and the breakpoint listener stop following edits.
+func (od *openDoc) free() {
+	od.ed.Close()
+	if od.onFree != nil {
+		od.onFree()
+		od.onFree = nil
+	}
+	if od.unEdit != nil {
+		od.unEdit()
+		od.unEdit = nil
+	}
+}
+
+// closeViews detaches every view and document from the buffers, before the
+// tabs are dropped in bulk.
+func (s *state) closeViews() {
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.ed != nil {
+				t.ed.Close()
+			}
+		}
+	}
+	for _, od := range s.docs {
+		od.free()
+	}
+}
+
+func (s *state) windowTitle() string {
+	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+		mark := ""
+		if t.title() != t.ed.Name {
+			mark = "• "
+		}
+		title := mark + t.ed.Name
+		if s.ws.Project != nil && !s.ws.Implicit {
+			title += " — " + s.ws.Project.Name
+		}
+		return title + " — " + s.tr.T("window_title")
+	}
+	name := s.doc.Name()
+	if name == "" {
+		name = s.tr.T("untitled")
+	}
+	mark := ""
+	if s.doc.Buf.Modified() {
+		mark = "• "
+	}
+	title := mark + name
+	if s.ws.Project != nil && !s.ws.Implicit {
+		title += " — " + s.ws.Project.Name
+	}
+	return title + " — " + s.tr.T("window_title")
+}
+
+func (s *state) layout(gtx layout.Context) {
+	s.gtx = gtx
+	defer func() { s.gtx = layout.Context{} }()
+	s.poll()
+	s.lspPoll()
+	s.csPoll()
+	s.expPoll()
+	s.pollDialogs()
+	s.sidFrame(gtx)
+	s.handleKeys(gtx)
+	for len(s.edQueue) > 0 {
+		f := s.edQueue[0]
+		s.edQueue = s.edQueue[1:]
+		f()
+	}
+	if s.focus && s.gfx.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
+		s.ed.Focus(gtx)
+		s.focus = false
+		s.panel.focusReq = false
+	}
+	if s.panel.focusReq {
+		s.panel.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &s.panel})
+	}
+	version := s.ed.Buf.Version()
+	s.refreshMarks()
+	s.previewSync()
+
+	s.gutterFrame()
+	s.gitFrame()
+	s.layoutShell(gtx)
+	s.layoutMenuOverlay(gtx)
+	s.layoutPalette(gtx)
+	s.layoutNewProject(gtx)
+	s.layoutModal(gtx)
+	if s.ed.Buf.Version() != version && s.status != "" {
+		s.status = ""
+	}
+	s.afterPanel(gtx)
+	s.afterPreview()
+	s.flushSession()
+}
+
+// save saves the document being edited.
+func (s *state) save() { s.saveDoc(s.cur) }
+
+func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
+	h := gtx.Dp(24)
+	size := image.Pt(gtx.Constraints.Max.X, h)
+	paint.FillShape(gtx.Ops, s.th.Palette.Bg, clip.Rect{Max: size}.Op())
+
+	var right []string
+	msg := s.status
+	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+		// The editor's own message (why an edit was refused) wins.
+		if m := t.ed.Status(); m != "" {
+			msg = m
+		}
+		right = s.gfxStatus(t)
+	} else {
+		line, col := s.ed.Caret()
+		right = []string{s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1})}
+		right = append(right, s.doc.Buf.EOL().String())
+		if name := s.doc.Lang.Name; name != "" {
+			right = append(right, name)
+		} else {
+			right = append(right, s.tr.T("lang_plain_text"))
+		}
+		if s.doc.Buf.Modified() {
+			right = append(right, s.tr.T("status_modified"))
+		}
+		if t := s.lspStatusText(); t != "" {
+			right = append(right, t)
+		}
+		if s.docTrusted(s.cur) {
+			right = append(right, s.tr.T("status_trust_badge"))
+		}
+	}
+
+	gtx.Constraints = layout.Exact(size)
+	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		// The shell's one text size (see shellTextSp): every size is a set of
+		// glyph outlines the GPU code keeps.
+		left := material.Label(s.th, shellTextSp, strings.ReplaceAll(msg, "\n", " "))
+		left.MaxLines = 1
+		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
+			layout.Flexed(1, left.Layout),
+			layout.Rigid(material.Label(s.th, shellTextSp, strings.Join(right, "   ")).Layout),
+		)
+	})
+	return layout.Dimensions{Size: size}
 }

@@ -1,0 +1,590 @@
+package ui
+
+import (
+	"errors"
+	"image"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+
+	"pagezero/internal/editor/document"
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+)
+
+// registerShellCommands binds the commands of the window shell: files, tabs,
+// groups, the explorer, the palette, the editing commands and help.
+func (s *state) registerShellCommands() {
+	d := &s.disp
+	d.On(ide.CmdFileNew, s.newUntitled)
+	d.On(ide.CmdFileNewProject, s.openNewProject)
+	d.On(ide.CmdFileOpen, s.dlgOpenFile)
+	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
+	d.On(ide.CmdFileSave, s.saveActive)
+	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
+	d.On(ide.CmdFileSaveAll, func() {
+		if s.saveAll() {
+			s.status = s.tr.T("status_saved")
+		}
+	})
+	d.On(ide.CmdFileClose, s.closeActive)
+	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
+	d.On(ide.CmdTrustFolder, s.trustFolder)
+	d.On(ide.CmdUntrustFolder, s.untrustFolder)
+	d.On(ide.CmdFileExit, func() {
+		s.askUnsaved(func() {
+			if s.closeWindow != nil {
+				s.closeWindow()
+			}
+		})
+	})
+
+	edit := func(name key.Name, mods key.Modifiers) func() {
+		return func() { s.editorDo(name, mods) }
+	}
+	d.On(ide.CmdEditUndo, edit("Z", key.ModShortcut))
+	d.On(ide.CmdEditRedo, edit("Z", key.ModShortcut|key.ModShift))
+	d.On(ide.CmdEditCut, edit("X", key.ModShortcut))
+	d.On(ide.CmdEditCopy, edit("C", key.ModShortcut))
+	d.On(ide.CmdEditPaste, edit("V", key.ModShortcut))
+	d.On(ide.CmdEditSelectAll, edit("A", key.ModShortcut))
+
+	// Carets, folds and the minimap work through the editor's methods, not
+	// its keys.
+	onEd := func(c ide.Command, f func(e *view.Editor)) {
+		d.On(c, func() {
+			if t := s.fgroup().cur(); t != nil && t.od != nil {
+				f(t.ed)
+				s.focus = true
+			}
+		})
+	}
+	onEd(ide.CmdEditAddNextOccurrence, (*view.Editor).AddNextOccurrence)
+	onEd(ide.CmdEditSelectAllOccurrences, (*view.Editor).SelectAllOccurrences)
+	onEd(ide.CmdEditAddCaretAbove, (*view.Editor).AddCaretAbove)
+	onEd(ide.CmdEditAddCaretBelow, (*view.Editor).AddCaretBelow)
+	onEd(ide.CmdEditCollapseCarets, (*view.Editor).CollapseCarets)
+	onEd(ide.CmdViewFold, (*view.Editor).FoldCaret)
+	onEd(ide.CmdViewUnfold, (*view.Editor).UnfoldCaret)
+	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
+	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
+	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
+	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
+	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
+	d.On(ide.CmdGitCompare, s.compareWithHEAD)
+
+	d.On(ide.CmdViewExplorer, s.toggleExplorer)
+	d.On(ide.CmdViewPalette, func() { s.openPalette(false) })
+	d.On(ide.CmdGoQuickOpen, func() { s.openPalette(true) })
+	d.On(ide.CmdViewSplitRight, func() { s.splitFocused(true) })
+	d.On(ide.CmdViewSplitDown, func() { s.splitFocused(false) })
+	d.On(ide.CmdViewCloseGroup, s.closeGroup)
+	for i, c := range []ide.Command{ide.CmdViewGroup1, ide.CmdViewGroup2, ide.CmdViewGroup3, ide.CmdViewGroup4} {
+		d.On(c, func() { s.focusNth(i) })
+	}
+	d.On(ide.CmdViewMenu, s.focusMenuBar)
+	d.On(ide.CmdGoLine, s.askGoToLine)
+	d.On(ide.CmdGoDefinition, s.langDefinition)
+	d.On(ide.CmdGoReferences, s.langReferences)
+	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
+	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
+	d.On(ide.CmdHelpAbout, s.showAbout)
+	d.On(ide.CmdHelpKeymap, s.openKeymapFile)
+}
+
+// editorDo runs an editing command in the shown editor.
+func (s *state) editorDo(name key.Name, mods key.Modifiers) {
+	if s.gtx.Ops == nil {
+		s.edQueue = append(s.edQueue, func() { s.editorDo(name, mods) })
+		return
+	}
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return
+	}
+	t.ed.Do(s.gtx, name, mods)
+	s.focus = true
+}
+
+// saveActive saves what the focused group shows.
+func (s *state) saveActive() {
+	if t := s.fgroup().cur(); t != nil {
+		s.saveTab(t)
+	}
+}
+
+func (s *state) askGoToLine() {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return
+	}
+	ed := t.ed
+	s.ask(s.tr.TF("goto_line_prompt", map[string]any{"Max": ed.Buf.Lines()}), "", nil, func(text string) {
+		n, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil || n < 1 {
+			s.status = s.tr.T("goto_line_invalid")
+			return
+		}
+		n = min(n, ed.Buf.Lines())
+		ed.SetCaret(ed.Buf.LineStart(n - 1))
+	})
+}
+
+// gotoLine puts the caret of the shown editor on a 1-based line, opening a
+// fold that hides it.
+func (s *state) gotoLine(n int) {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return
+	}
+	n = min(max(n, 1), t.ed.Buf.Lines())
+	t.ed.RevealLine(n - 1)
+	t.ed.SetCaret(t.ed.Buf.LineStart(n - 1))
+}
+
+func (s *state) showAbout() {
+	v := s.version
+	if v == "" {
+		v = "dev"
+	}
+	s.showModal(s.tr.T("about_title"), s.tr.TF("about_text", map[string]any{"Version": v}),
+		modalBtn{label: s.tr.T("btn_ok"), def: true, cancel: true})
+}
+
+// openKeymapFile opens keymap.toml for editing, writing a template first when
+// there is none.
+func (s *state) openKeymapFile() {
+	p := s.cfg.KeymapPath()
+	if p == "" {
+		s.status = s.tr.T("status_no_config_dir")
+		return
+	}
+	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
+			err = os.WriteFile(p, []byte(ide.KeymapTemplate), 0o600)
+			if err != nil {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": p, "Err": err})
+				return
+			}
+		}
+	}
+	s.openPath(p)
+}
+
+// reloadKeymap reads keymap.toml again (after it was saved).
+func (s *state) reloadKeymap() {
+	km, warn, err := ide.LoadKeymap(s.cfg.KeymapPath())
+	s.keymap, s.filters = km, km.Filters()
+	switch {
+	case err != nil:
+		s.status = s.tr.TF("keymap_error", map[string]any{"Err": err})
+	case len(warn) > 0:
+		s.status = s.tr.TF("keymap_warning", map[string]any{"Msg": warn[0], "N": len(warn)})
+	default:
+		s.status = s.tr.T("keymap_reloaded")
+	}
+}
+
+// ---- keys ----
+
+// handleKeys runs the commands bound to keys, whoever has the focus.
+func (s *state) handleKeys(gtx layout.Context) {
+	fs := s.filters
+	if runtime.GOOS != "darwin" {
+		const all = key.ModCtrl | key.ModShift | key.ModAlt | key.ModSuper | key.ModCommand
+		fs = append(fs[:len(fs):len(fs)], key.Filter{Name: key.NameAlt, Optional: all})
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			return
+		}
+		ke, ok := ev.(key.Event)
+		if !ok {
+			continue
+		}
+		if s.altKeys(ke) {
+			continue
+		}
+		if s.modal != nil || s.np.open || ke.State != key.Press {
+			continue
+		}
+		c, ok := s.keymap.Match(ke)
+		if !ok {
+			continue
+		}
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen {
+			continue
+		}
+		// A key runs the handler even when the menu would grey the item out:
+		// the handler says why it cannot do its work.
+		s.disp.Do(c)
+	}
+}
+
+// ---- the window ----
+
+// layoutShell draws the menu bar, the explorer, the editor groups with the
+// panels below them, and the status bar.
+func (s *state) layoutShell(gtx layout.Context) {
+	win := gtx.Constraints.Max
+	menuH := s.layoutMenuBar(gtx)
+	statusH := gtx.Dp(24)
+	bodyH := max(win.Y-menuH-statusH, 0)
+
+	// The explorer, with its splitter.
+	sbw := s.sidebarWidthPx(gtx)
+	x := 0
+	if sbw > 0 {
+		func() {
+			defer op.Offset(image.Pt(0, menuH)).Push(gtx.Ops).Pop()
+			defer clip.Rect{Max: image.Pt(sbw, bodyH)}.Push(gtx.Ops).Pop()
+			g := gtx
+			g.Constraints = layout.Exact(image.Pt(sbw, bodyH))
+			s.layoutSidebar(g, image.Pt(0, menuH))
+		}()
+		sw := gtx.Dp(splitBarDp)
+		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
+		func() {
+			fill(gtx, bar, colBorder)
+			if d, ended := s.exp.bar.drag(gtx, bar, true); d != 0 || ended {
+				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
+				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
+				if ended {
+					s.touch()
+				}
+			}
+		}()
+		x = sbw + sw
+	}
+
+	// The main column.
+	s.mainOrg = image.Pt(x, menuH)
+	func() {
+		defer op.Offset(s.mainOrg).Push(gtx.Ops).Pop()
+		size := image.Pt(max(win.X-x, 0), bodyH)
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		g := gtx
+		g.Constraints = layout.Exact(size)
+		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
+		if s.sid.visible && s.sid.zoom {
+			// The SID panel takes the whole column; the editor waits.
+			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
+		}
+		if s.gfx.ask != nil {
+			children = append(children, layout.Rigid(s.layoutAsk))
+		}
+		if s.dbg != nil && !s.dbg.hidden {
+			children = append(children, layout.Rigid(s.layoutDock))
+		}
+		if s.sid.visible && !s.sid.zoom {
+			children = append(children, layout.Rigid(s.layoutSID))
+		}
+		if s.prev.visible {
+			children = append(children, layout.Rigid(s.layoutPreview))
+		}
+		below := 0 // the height of what is under the 6502 panel
+		if s.mm.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.layoutMemmap(gtx)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		if s.panel.visible {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := s.panel.layout(gtx, s.th, s.panelText(), s.probs)
+				below += d.Size.Y
+				return d
+			}))
+		}
+		layout.Flex{Axis: layout.Vertical}.Layout(g, children...)
+		// Where the 6502 panel is in the window, for the menu of its button.
+		s.prev.winY = menuH + bodyH - below - (s.prev.headerH + previewRows*s.prev.rowH)
+	}()
+
+	func() {
+		defer op.Offset(image.Pt(0, win.Y-statusH)).Push(gtx.Ops).Pop()
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(win.X, statusH))
+		s.statusBar(g)
+	}()
+}
+
+// overlayActive says whether a menu, the palette or a question has the
+// keyboard.
+func (s *state) overlayActive() bool {
+	return s.modal != nil || s.np.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+}
+
+// ---- the session ----
+
+// touch records that something the session keeps has changed. The file is
+// written a little later, once, not on every change.
+func (s *state) touch() {
+	if s.cfg == nil {
+		return
+	}
+	s.sessDirty = true
+	if s.sessTimer == nil {
+		s.sessTimer = time.AfterFunc(2*time.Second, func() {
+			s.sessDue.Store(true)
+			s.wake()
+		})
+	}
+}
+
+// flushSession writes the session when the timer has fired.
+func (s *state) flushSession() {
+	if s.sessDue.Swap(false) {
+		s.sessTimer = nil
+		if s.sessDirty {
+			s.saveSession()
+		}
+	}
+}
+
+// snapshot describes the tabs and the layout of the window.
+func (s *state) snapshot() *ide.WorkspaceState {
+	ws := &ide.WorkspaceState{RowRatio: s.grid.rowRatio, FocusRow: s.grid.fr, FocusCol: s.grid.fc}
+	for r, row := range s.grid.rows {
+		rs := ide.RowState{ColRatio: s.grid.colRatio[r]}
+		for _, g := range row {
+			gs := ide.GroupState{}
+			active := 0
+			for i, t := range g.tabs {
+				p := t.path()
+				if p == "" {
+					continue
+				}
+				if i == g.active {
+					active = len(gs.Tabs)
+				}
+				ts := ide.TabState{Path: p, Gfx: t.gt != nil}
+				if t.od != nil {
+					ts.Folds = t.ed.FoldedLines()
+				}
+				gs.Tabs = append(gs.Tabs, ts)
+			}
+			gs.Active = active
+			rs.Groups = append(rs.Groups, gs)
+		}
+		ws.Rows = append(ws.Rows, rs)
+	}
+	ws.Expanded = s.exp.openDirs()
+	return ws
+}
+
+// saveSession writes session.json now.
+func (s *state) saveSession() {
+	s.sessDirty = false
+	if s.cfg == nil || s.sess == nil {
+		return
+	}
+	s.sess.SidebarWidth = s.exp.width
+	s.sess.SidebarHidden = !s.exp.visible
+	s.sess.SIDPanelHeight = s.sid.heightDp
+	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
+		s.sess.Last = root
+		s.sess.SetWorkspace(root, s.snapshot())
+	}
+	if err := ide.SaveSession(s.cfg.SessionPath(), s.sess); err != nil {
+		s.status = s.tr.TF("error_session", map[string]any{"Err": err})
+	}
+}
+
+// restoreTabs opens the tabs of a remembered session in the layout it had.
+// Files that are gone are skipped. It reports false and changes nothing when
+// no tab can be restored.
+func (s *state) restoreTabs(w *ide.WorkspaceState) bool {
+	if len(w.Rows) == 0 {
+		return false
+	}
+	old := s.grid
+	oldDocs, oldCur := s.docs, s.cur
+	g := grid{rowRatio: w.RowRatio, fr: w.FocusRow, fc: w.FocusCol}
+	g.colRatio = [2]float64{0.5, 0.5}
+	// Keep the open document of the command line; it is found again by path.
+	s.grid = g
+	any := false
+	for r, rs := range w.Rows {
+		var row []*group
+		for _, gs := range rs.Groups {
+			grp := &group{}
+			for i, ts := range gs.Tabs {
+				t := s.restoreTab(ts)
+				if t == nil {
+					continue
+				}
+				if i == gs.Active {
+					grp.active = len(grp.tabs)
+				}
+				grp.tabs = append(grp.tabs, t)
+				any = true
+			}
+			if len(grp.tabs) > 0 {
+				row = append(row, grp)
+			}
+		}
+		if len(row) > 0 {
+			s.grid.rows = append(s.grid.rows, row)
+			s.grid.colRatio[len(s.grid.rows)-1] = rs.ColRatio
+		}
+		_ = r
+	}
+	if !any {
+		s.grid, s.docs, s.cur = old, oldDocs, oldCur
+		return false
+	}
+	s.grid.fr = min(s.grid.fr, len(s.grid.rows)-1)
+	s.grid.fc = min(s.grid.fc, len(s.grid.rows[s.grid.fr])-1)
+	// Views of the old layout that the new one does not use stop listening.
+	used := map[*view.Editor]bool{}
+	for _, g2 := range s.groups() {
+		for _, t := range g2.tabs {
+			used[t.ed] = true
+		}
+	}
+	for _, r := range old.rows {
+		for _, g2 := range r {
+			for _, t := range g2.tabs {
+				if t.ed != nil && !used[t.ed] {
+					t.ed.Close()
+				}
+			}
+		}
+	}
+	// Documents that came with the old layout and have no tab are dropped.
+	keep := s.docs[:0]
+	for _, od := range s.docs {
+		if s.tabsOf(od) > 0 {
+			keep = append(keep, od)
+		} else {
+			od.free()
+		}
+	}
+	s.docs = keep
+	s.syncCur()
+	if s.cur == nil || !s.hasDoc(s.cur) {
+		s.afterTabsChanged(s.fgroup())
+	}
+	return true
+}
+
+// restoreTab opens one remembered tab, or returns nil.
+func (s *state) restoreTab(ts ide.TabState) *tab {
+	if ts.Gfx {
+		if !s.isGfxArg(ts.Path) {
+			return nil
+		}
+		ed, err := openGfxQuiet(s, ts.Path)
+		if err != nil {
+			return nil
+		}
+		gt := &gfxTab{ed: ed}
+		s.wireGfx(gt)
+		s.gfx.tabs = append(s.gfx.tabs, gt)
+		return &tab{gt: gt}
+	}
+	od, err := s.openFile(ts.Path)
+	if err != nil {
+		return nil
+	}
+	t := &tab{od: od, ed: s.viewFor(od)}
+	if len(ts.Folds) > 0 {
+		t.ed.SetFoldedLines(ts.Folds)
+	}
+	return t
+}
+
+// isPristine is true while nothing the user did is open: one empty Untitled
+// document, or the single file of the command line, unchanged.
+func (s *state) isPristine() bool {
+	if s.totalTabs() != 1 || s.gfx.active() {
+		return false
+	}
+	d := s.fgroup().cur()
+	if d == nil || d.od == nil || d.od.doc.Buf.Modified() {
+		return false
+	}
+	return d.od.doc.Path != "" || d.od.doc.Buf.Len() == 0
+}
+
+// ---- switching the workspace ----
+
+// openFolderPath makes a folder the workspace.
+func (s *state) openFolderPath(dir string) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": err})
+		return
+	}
+	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New("not a folder")})
+		return
+	}
+	s.askUnsaved(func() {
+		s.saveSession()
+		s.resetTabs()
+		s.ws, s.wsLoaded = ide.Workspace{}, false
+		s.probs.Set(nil)
+		s.panel.reset()
+		s.recordRecent(abs, true)
+		s.argExplicit = true
+		s.discover(abs)
+	})
+}
+
+// resetTabs closes everything without asking.
+func (s *state) resetTabs() {
+	for _, g := range s.groups() {
+		g.tabs = nil
+	}
+	s.closeLinks()
+	s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+	s.docs, s.execDoc, s.cur = nil, nil, nil
+	s.grid = newGrid()
+	od := s.add(document.New())
+	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
+	s.show(od)
+}
+
+// workspaceRoot is the folder the explorer shows for a workspace.
+func (s *state) workspaceRoot(ws ide.Workspace, arg string) string {
+	if ws.Root != "" {
+		if st, err := os.Stat(ws.Root); err == nil && st.IsDir() {
+			return ws.Root
+		}
+		return filepath.Dir(ws.Root)
+	}
+	if arg != "" {
+		if abs, err := filepath.Abs(arg); err == nil {
+			if st, err := os.Stat(abs); err == nil {
+				if st.IsDir() {
+					return abs
+				}
+				return filepath.Dir(abs)
+			}
+		}
+	}
+	if ws.File != "" {
+		return filepath.Dir(ws.File)
+	}
+	return ""
+}
+
+// onFocus is called when the window gets the keyboard focus: the files may
+// have changed meanwhile.
+func (s *state) onFocus() {
+	s.trustRecheck()
+	s.expRefresh()
+	s.gitOnFocus()
+}

@@ -1,0 +1,25 @@
+In file included from {ROOT}/src/main.c:1:
+{ROOT}/inc/util.h:3:9: warning: unused variable 'x' [-Wunused-variable]
+    3 |     int x;
+      |         ^
+{ROOT}/src/main.c:7:12: error: use of undeclared identifier 'foo'
+    7 |     return foo + 1;
+      |            ^
+{ROOT}/src/main.c:10:1: note: declared here
+{ROOT}/src/main.c:12:5: warning: call to undeclared function 'bar'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    5 |   printf("a: error: b");
+      |   ^
+{ROOT}/src/main.c:15:10: fatal error: 'missing.h' file not found
+   15 | #include "missing.h"
+      |          ^~~~~~~~~~~
+{ROOT}/src/main.c:20:1: remark: this is a remark
+src/rel.c:3:1: error: unknown type name 'u8'
+clang: error: no such file or directory: 'src/none.c'
+ld.lld: error: undefined symbol: baz
+>>> referenced by main.c:20
+>>>               main.c.o:(main)
+ld.lld: error: undefined symbol: qux
+>>> referenced by {ROOT}/src/other.c:3
+ld.lld: error: section '.text' will not fit in region 'ram'
+mos-c64-clang: error: linker command failed with exit code 1 (use -v to see invocation)
+2 warnings and 5 errors generated.

@@ -1,0 +1,6 @@
+; TSB needs the extension (a .crt of your own) in the settings:
+; [dialects] tsb = "/path/to/tsb.crt"
+10 hires 0,1
+20 line 10,10,300,190,1
+30 plot 160,100,1
+40 goto 40

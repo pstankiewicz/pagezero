@@ -1,3 +1,5 @@
+Tłumaczenie angielskie: docs/spec-en.md. Przy zmianach aktualizuj oba pliki.
+
 # PageZero — IDE dla Commodore 64
 
 Wersja końcowa 1.0 · 2026-12-03 · źródło: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
@@ -60,7 +62,7 @@ Go + Gio. Go jest autorowi bliższy, kompiluje się w sekundy i daje jeden plik 
 | Bufor tekstu | własny piece table + własny widget edytora | wbudowany `widget.Editor` Gio jest za słaby na IDE |
 | Kolorowanie | ręczne leksery przyrostowe per język (jak w C64 Studio) | bez tree-sitter, żeby nie dokładać cgo; semantykę C daje clangd |
 | C: semantyka | klient LSP do clangd (opcjonalny) | completion i błędy bez własnego frontendu C |
-| Audio | oto v3 | Windows i macOS bez cgo, Linux przez ALSA (cgo) |
+| Audio | miniaudio (jeden plik C, domena publiczna / MIT-0) przez cgo, ring buforu w C | decyzja 2026-12-04; ta sama warstwa C++ co reSIDfp, więc Windows też buduje się z cgo (MinGW-w64 w Dockerze); systemowe biblioteki audio ładowane w czasie działania |
 | SID | reSIDfp przez cgo, za cienkim interfejsem C | najwierniejsza emulacja 6581/8580 |
 | VICE | proces zewnętrzny, monitor binarny po TCP 127.0.0.1 | sprawdzone w C64 Studio |
 | Konfiguracja | TOML: użytkownika + projektu | projekt bez prawa wyboru programów |
@@ -92,6 +94,19 @@ Jeden rdzeń edytora obsługuje każdy język; języki dokładają tylko lekser,
 - **Formatowanie**: auto-wcięcia, wyrównanie kolumn asemblera (etykieta / instrukcja / operand / komentarz), formatter strukturalnego BASIC.
 - **Paleta komend** (Ctrl+Shift+P) i w pełni przemapowywalne skróty; preset klawiszy VS Code / JetBrains.
 
+### Okno IDE
+
+Powłoka okna jest rysowana przez Gio, więc wygląda i działa tak samo na trzech systemach.
+
+- **Eksplorator projektu**: drzewo folderu projektu na lewym pasku (przełączane Ctrl+B), z przeciąganym separatorem. Foldery najpierw, nazwy bez rozróżniania wielkości liter, zawartość folderu wczytywana dopiero przy rozwinięciu (start nie przegląda całego drzewa). Foldery ukryte i wyjściowe (`.git`, katalog `build`) wyszarzone lub pominięte. Strzałki, Enter, Left/Right; menu kontekstne: nowy plik, nowy folder, zmiana nazwy, usunięcie (do kosza systemowego, a gdy się nie da, po potwierdzeniu), pokaż w Finderze/Eksploratorze. Odświeżanie przy odzyskaniu fokusu i po buildzie, bez odpytywania w pętli. Ścieżki nigdy nie wychodzą poza folder projektu.
+- **Pasek menu** w oknie, rysowany przez Gio na wszystkich systemach: Plik, Edycja, Zaznaczenie, Widok, Idź, Build, Debug, Narzędzia, Pomoc. Każda pozycja to komenda z rejestru komend, ze skrótem z aktywnej mapy klawiszy; pozycje niedostępne są wyszarzone. Obsługa myszą i klawiaturą (Alt lub F10, strzałki, Enter, Esc).
+- **Natywne okna wyboru** pliku i folderu (Otwórz plik, Otwórz folder, Zapisz jako); ostatnio otwarte pliki i foldery w podmenu Plik.
+- **Zakładki**: po jednej na dokument (z zachowaną historią undo), ze znacznikiem zmian, przyciskiem zamknięcia, zamykaniem środkowym przyciskiem myszy, Ctrl+Tab i Ctrl+Shift+Tab, zamykaniem z pytaniem o zapis. Edytory grafiki są zakładkami jak pliki.
+- **Podział 2×2**: do czterech grup, każda z własnymi zakładkami; ten sam dokument może być w dwóch grupach (wspólny bufor, osobny widok i kursor).
+- **Paleta komend** (Ctrl+Shift+P): wyszukiwanie rozmyte po wszystkich komendach ze skrótami; Ctrl+P otwiera plik projektu po nazwie (indeks budowany leniwie, poza wątkiem UI).
+- **Sesja** (otwarte zakładki, aktywna, podział, szerokość i widoczność paska, rozwinięte foldery) zapisywana w katalogu konfiguracji użytkownika i przywracana po starcie; brakujące pliki są pomijane.
+- **Mapy klawiszy**: domyślnie VS Code, preset JetBrains, własne zmiany w pliku `keymap.toml` obok ustawień.
+
 ### Tryb Vim
 
 Domyślnie edytor działa jak współczesne IDE (skróty w stylu VS Code). Tryb Vim to opcja dla tych, którzy wolą pracować w Vimie: włączana jednym ustawieniem albo `:set vim`, pełnoprawna, a nie zestaw paru skrótów.
@@ -114,14 +129,14 @@ Każdy język ma ten sam poziom wsparcia: kolorowanie, diagnostyka, build jednym
 | --- | --- | --- | --- | --- |
 | BASIC V2 | `.bas` (tekst petcat) | własny tokenizer (bajt w bajt z `petcat -w2`), detokenizer, renumber | tak | linie BASIC, zmienne, błędy (`?SYNTAX ERROR`) |
 | Strukturalny BASIC | `.sbas` | własny kompilator → numerowany BASIC V2 | tak | linia źródła ↔ linia BASIC, długie nazwy ↔ 2-literowe |
-| Simons' BASIC, TSB | `.sbs`, `.tsb` lub dyrektywa `#dialect` | własny tokenizer z tabelą tokenów dialektu ($64 xx dla Simons') | tak | jak BASIC V2 + słowa dialektu w helpie |
+| Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` lub dyrektywa `#dialect` | własny tokenizer z tabelą tokenów dialektu ($64 xx dla Simons') | tak | jak BASIC V2 + słowa dialektu w helpie |
 | BASIC 3.5 / 7.0 (słowa) | dyrektywa `#dialect` | tylko jako składnia do przenoszenia kodu C16/C128 | tak | nie (cel: C64) |
 | Asembler 6502 | `.asm`, `.s`, `.a`, `.tas` | wbudowany **zpasm** (składnia ACME i 64tass), zewnętrzne: ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm | linie, etykiety, makra rozwinięte w podglądzie |
 | C | `.c`, `.h` | cc65 (C89+), llvm-mos (C99/C23, C++), oscar64 (C99, mocne optymalizacje pod C64) | nie | linie, globalne; lokalne tam, gdzie kompilator daje DWARF/dbg |
 | Prog8 | `.p8` | prog8c (Java) → 64tass | nie | linie Prog8 przez listing 64tass |
 | Dane | `.bin`, `.prg`, `.koa`, `.spd`, `.ctm`, `.sid` | edytory wbudowane | tak | podgląd w pamięci VICE |
 
-Wybór kompilatora: z ustawień użytkownika albo wykrycie po treści pliku (jak w C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` z dyrektywami ca65 → ca65).
+Wybór kompilatora: z ustawień użytkownika albo wykrycie po treści pliku (jak w C64 Studio: `!to` → ACME, `.cpu` → 64tass, `BasicUpstart2` → KickAssembler, `.s` z dyrektywami ca65 → ca65). KickAssembler może uruchamiać wtyczki Javy wskazane w źródle, więc build KickAssemblerem rusza tylko w zaufanym folderze: gdzie indziej PageZero pyta, czy zaufać folderowi i zbudować, czy anulować. Pozostałe asemblery i kompilatory nie uruchamiają kodu projektu i budują w każdym folderze. Sprawdzanie cc65 przy zapisie też działa tylko w zaufanym folderze.
 
 **zpasm** — własny asembler, bo daje to, czego zewnętrzne nie dają: przyrostowa asemblacja przy każdym naciśnięciu klawisza (adresy i cykle w rynnie bez buildu), dokładna mapa adres ↔ linia dla debuggera, rozwinięcia makr widoczne w edytorze, nielegalne opkody, wyjście `.prg`, `.bin`, etykiety VICE i plik debug. Zgodność potwierdzana testami: te same źródła przez ACME/64tass i zpasm dają identyczne bajty.
 
@@ -145,8 +160,10 @@ Wspólne funkcje panelu:
 - suma cykli i bajtów zaznaczenia (`Σ 13–16 cykli · 9 B`), także zaznaczenia w źródle wysokiego poziomu;
 - **budżet rastra**: zaznacz pętlę, podaj liczbę przebiegów, panel pokazuje linie rastra (63 cykle PAL, 65 NTSC, minus badlines);
 - diff między dwiema wersjami lub dwoma kompilatorami (cc65 vs oscar64 vs llvm-mos: rozmiar i cykle funkcji obok siebie);
-- kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie;
-- kliknięcie instrukcji ustawia breakpoint na jej adresie.
+- kompilacja na żywo z debounce, tylko gdy panel jest widoczny, tylko w zaufanym folderze lub na żądanie. Wbudowani dostawcy (zpasm, BASIC) zawsze kompilują na żywo; ci, którzy uruchamiają kompilator (C, Prog8), robią to przy edycji i zapisie tylko w folderze, któremu użytkownik zaufał, a poza nim tylko po naciśnięciu Odśwież. Zaufane foldery to lista w własnych ustawieniach użytkownika (`[trust] folders`), ustawiana poleceniem Plik > Zaufaj folderowi projektu po potwierdzeniu; zaufanie obejmuje folder ze wszystkim pod nim, a plik projektu nigdy nie może sam sobie zaufać;
+- kliknięcie instrukcji ustawia breakpoint na jej adresie;
+- wskazanie wiersza podświetla jego linię źródła w edytorze, a kliknięcie wiersza przenosi tam kursor; wiersz instrukcji ma podpowiedź z cyklami i bajtami, a dla wywołania biblioteki uruchomieniowej cc65 (`jsr pushax`, `jmp incsp2` ...) także nazwę i opis procedury;
+- dla C poziom optymalizacji (default, none, size, speed) można zmienić w panelu; startuje od `optimize` celu, każda karta pamięta własny wybór i nigdy nie zmienia projektu.
 
 ## Grafika
 
@@ -206,7 +223,7 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 - Breakpointy na liniach asm, C, Prog8, BASIC i `.sbas`; warunki w gramatyce monitora VICE (`A X Y PC SP`, `RL` linia rastra, `CY`, `@io:` pamięć), licznik ignorowanych trafień, logpointy (wypisz wyrażenie i jedź dalej).
 - Watchpointy r/w/x na adresie, zakresie, etykiecie, globalnej C, zmiennej BASIC; wskazanie instrukcji, która zrobiła dostęp, i jej linii źródła.
 - Zatrzymanie na: `BRK`, wejściu w IRQ/NMI, linii rastra, błędzie BASIC (`?SYNTAX ERROR`), nielegalnym opkodzie (KIL/JAM).
-- Krokowanie: into, over (JSR jako całość), out (do RTS), do kursora, linia BASIC po linii, krok jednej ramki (do następnego VBlank).
+- Krokowanie: into, over (JSR jako całość), out (do RTS), do kursora, linia BASIC po linii, over/into/out po linii źródła w C i Prog8 (gdy informacje debugowe mają mapę linii; poza tym po instrukcji), krok jednej ramki (do następnego VBlank).
 
 **Podgląd po zatrzymaniu**
 
@@ -248,6 +265,7 @@ Cała dokumentacja jest wbudowana i działa offline: F1 na dowolnym słowie otwi
 - Słowa kluczowe BASIC V2 i dialektów: składnia, skrót (`pO`), token, przykład, typowe błędy.
 - Opkody 6502 (z nielegalnymi): tryby, bajty, cykle, flagi, pułapki (np. `JMP ($xxFF)`).
 - Mapa pamięci C64: każdy rejestr VIC-II/SID/CIA z bitami, wektory, zero page używana przez BASIC i KERNAL.
+- **Każda komórka pamięci, wszędzie**: wbudowana dokumentacja każdego z 65536 adresów (RAM, zero page, stos, wektory, pamięć ekranu i kolorów, ROM BASIC i KERNAL, I/O), z rolą komórki w każdej konfiguracji `$01` i, dla rejestrów, znaczeniem każdego bitu. Dostępna z menu kontekstowego („Komórka pamięci: $D020 …”) oraz pod F1 / hover przy każdym odwołaniu do adresu, niezależnie od języka i kontekstu: liczba w dowolnym zapisie (`$D020`, `53280`, `0xD020`, `%1101…`, `&HD020`), wyrażenie adresowe (`$D000+32`, `VIC+$20`), nazwa kodowa komórki (`EXTCOL`, `BORDER`), stała, etykieta, makro lub `#define`, które się na nią rozwiązuje (własne w projekcie oraz z nagłówków i bibliotek: cc65 `VIC.bordercolor`, Prog8 `c64.EXTCOL`, symbole KickAssemblera/ACME/64tass), a także argumenty `PEEK`/`POKE`/`SYS`/`WAIT` w BASIC. Rozwiązywanie korzysta z tych samych informacji o symbolach co completion i podgląd 6502; gdy wartości symbolu nie da się ustalić statycznie, menu mówi to wprost zamiast zgadywać.
 - KERNAL i BASIC ROM: procedury (`CHROUT` `$FFD2` …), wejście/wyjście w rejestrach.
 - Dyrektywy każdego asemblera, biblioteki cc65/oscar64, Prog8.
 - Treść pisana własnymi słowami lub z licencją pozwalającą na dołączenie; źródła podane.

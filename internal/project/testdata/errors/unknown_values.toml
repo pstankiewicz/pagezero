@@ -1,0 +1,12 @@
+machine = "c128"
+default_profile = "beta"
+
+[[targets]]
+language = "cobol"
+assembler = "masm"
+sources = ["a.asm"]
+
+[profiles.beta]
+
+[profiles.debug]
+defines = { "bad name" = 1 }

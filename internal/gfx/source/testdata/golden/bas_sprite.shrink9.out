@@ -1,0 +1,3 @@
+10 for i=0 to 7:read a:poke 832+i,a:next
+100 data 0,126,0,1,255,128,3
+200 end

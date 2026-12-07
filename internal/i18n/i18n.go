@@ -29,25 +29,45 @@ type Localizer struct {
 	tag language.Tag
 }
 
-func newBundle() (*goi18n.Bundle, []language.Tag, error) {
-	b := goi18n.NewBundle(Base)
-	b.RegisterUnmarshalFunc("toml", toml.Unmarshal)
+// localeTags lists the embedded languages by the names of their files
+// ("locales/pl.toml" is Polish), without reading the files.
+func localeTags() (map[language.Tag]string, []language.Tag, error) {
 	files, err := fs.Glob(locales, "locales/*.toml")
 	if err != nil {
 		return nil, nil, err
 	}
+	byTag := map[language.Tag]string{}
+	var tags []language.Tag
 	for _, f := range files {
-		if _, err := b.LoadMessageFileFS(locales, f); err != nil {
+		name := strings.TrimSuffix(path.Base(f), ".toml")
+		t, err := language.Parse(name)
+		if err != nil {
 			return nil, nil, fmt.Errorf("i18n: %s: %w", f, err)
 		}
+		byTag[t] = f
+		tags = append(tags, t)
 	}
-	return b, b.LanguageTags(), nil
+	return byTag, tags, nil
+}
+
+// newBundle reads the base language and the given others. Reading a
+// language parses its whole file, which costs memory, so New reads only the
+// language in use (the base is the fallback for a missing message).
+func newBundle(files ...string) (*goi18n.Bundle, error) {
+	b := goi18n.NewBundle(Base)
+	b.RegisterUnmarshalFunc("toml", toml.Unmarshal)
+	for _, f := range files {
+		if _, err := b.LoadMessageFileFS(locales, f); err != nil {
+			return nil, fmt.Errorf("i18n: %s: %w", f, err)
+		}
+	}
+	return b, nil
 }
 
 // New returns a Localizer for the best match of tag among the embedded
 // languages. An empty or unknown tag gives English.
 func New(tag string) (*Localizer, error) {
-	b, tags, err := newBundle()
+	byTag, tags, err := localeTags()
 	if err != nil {
 		return nil, err
 	}
@@ -59,6 +79,14 @@ func New(tag string) (*Localizer, error) {
 	chosen := Base
 	if conf != language.No {
 		chosen = tags[idx]
+	}
+	files := []string{byTag[Base]}
+	if chosen != Base {
+		files = append(files, byTag[chosen])
+	}
+	b, err := newBundle(files...)
+	if err != nil {
+		return nil, err
 	}
 	return &Localizer{l: goi18n.NewLocalizer(b, chosen.String()), tag: chosen}, nil
 }
@@ -76,9 +104,19 @@ func (l *Localizer) T(id string) string {
 	return s
 }
 
+// TF returns the message for id with {{.Name}} placeholders filled from
+// data. A missing message gives the id itself.
+func (l *Localizer) TF(id string, data map[string]any) string {
+	s, err := l.l.Localize(&goi18n.LocalizeConfig{MessageID: id, TemplateData: data})
+	if err != nil || s == "" {
+		return id
+	}
+	return s
+}
+
 // Languages returns the embedded languages.
 func Languages() ([]language.Tag, error) {
-	_, tags, err := newBundle()
+	_, tags, err := localeTags()
 	return tags, err
 }
 

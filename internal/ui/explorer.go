@@ -1,0 +1,749 @@
+package ui
+
+import (
+	"errors"
+	"image"
+	"image/color"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gioui.org/io/clipboard"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/ui/gfxed"
+)
+
+// The project explorer: a tree of the workspace folder on the left. Folders
+// are read when they are expanded (one folder per read, in a goroutine), never
+// the whole tree, and again when the window gets the focus or a build ended.
+// Nothing polls.
+
+const (
+	expRowDp    = 22
+	expIndentDp = 14
+	expTextSp   = shellTextSp
+	expDefaultW = 240 // dp
+	expMinW     = 120
+)
+
+// node is a file or folder of the tree.
+type node struct {
+	name, path string
+	dir, dim   bool
+	open       bool
+	loaded     bool
+	loading    bool
+	err        error
+	trunc      bool
+	kids       []*node
+	parent     *node
+}
+
+type listResult struct {
+	gen     int
+	n       *node
+	entries []ide.Entry
+	trunc   bool
+	err     error
+}
+
+type row struct {
+	n     *node
+	depth int
+}
+
+type projectTree struct {
+	visible bool
+	width   int // dp
+	root    *node
+	dimDirs map[string]bool
+	rows    []row
+	dirty   bool
+	sel     *node
+	top     int // first visible row
+	visRows int
+	acc     float32 // scroll not yet turned into rows
+
+	tag      hit
+	focusReq bool
+	bar      splitter
+	openBtn  hit
+
+	results chan listResult
+	gen     int
+	// pending holds the open folders of the last session (slash paths
+	// relative to the root) until they are met in a listing.
+	pending     map[string]bool
+	pendingSel  string // select this path when it shows up
+	lastRefresh time.Time
+}
+
+func (e *projectTree) init() {
+	e.visible, e.width = true, expDefaultW
+	e.results = make(chan listResult, 256)
+}
+
+// setRoot makes dir the folder of the tree. It starts listing it.
+func (s *state) setExplorerRoot(dir string, open []string) {
+	e := &s.exp
+	e.gen++
+	e.root, e.sel, e.top, e.rows, e.dirty = nil, nil, 0, nil, true
+	e.pending = map[string]bool{}
+	for _, p := range open {
+		e.pending[p] = true
+	}
+	e.dimDirs = ide.BuildDirs(s.ws.Project)
+	if dir == "" {
+		return
+	}
+	e.root = &node{name: filepath.Base(dir), path: dir, dir: true, open: true}
+	s.expLoad(e.root)
+}
+
+func (s *state) expLoad(n *node) {
+	e := &s.exp
+	if n.loading {
+		return
+	}
+	n.loading = true
+	gen, dim, wake := e.gen, e.dimDirs, s.wake
+	go func() {
+		defer func() { _ = recover() }()
+		es, trunc, err := ide.ListDir(n.path, dim)
+		e.results <- listResult{gen: gen, n: n, entries: es, trunc: trunc, err: err}
+		wake()
+	}()
+}
+
+// expPoll applies finished listings.
+func (s *state) expPoll() {
+	e := &s.exp
+	for {
+		select {
+		case r := <-e.results:
+			if r.gen != e.gen {
+				continue
+			}
+			s.expApply(r)
+		default:
+			return
+		}
+	}
+}
+
+func (s *state) expApply(r listResult) {
+	e := &s.exp
+	n := r.n
+	n.loading, n.loaded, n.err, n.trunc = false, true, r.err, r.trunc
+	old := map[string]*node{}
+	for _, k := range n.kids {
+		old[k.name] = k
+	}
+	n.kids = n.kids[:0:0]
+	for _, en := range r.entries {
+		k := old[en.Name]
+		if k == nil || k.dir != en.Dir {
+			k = &node{name: en.Name, path: en.Path, dir: en.Dir, parent: n}
+		}
+		k.dim = en.Dim
+		n.kids = append(n.kids, k)
+		if k.dir && e.pending != nil {
+			if rel := ide.RelSlash(e.root.path, k.path); rel != "" && e.pending[rel] {
+				delete(e.pending, rel)
+				k.open = true
+			}
+		}
+		if k.dir && k.open && !k.loaded && !k.loading {
+			s.expLoad(k)
+		}
+		if e.pendingSel != "" && ide.PathKey(e.pendingSel) == ide.PathKey(k.path) {
+			e.sel, e.pendingSel = k, ""
+		}
+	}
+	if e.sel != nil && !s.expContains(e.sel) {
+		e.sel = nil
+	}
+	e.dirty = true
+}
+
+// expContains reports whether n is still in the tree.
+func (s *state) expContains(n *node) bool {
+	for p := n; p != nil; p = p.parent {
+		if p == s.exp.root {
+			return true
+		}
+		if p.parent != nil {
+			found := false
+			for _, k := range p.parent.kids {
+				if k == p {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	}
+	return false
+}
+
+// expRefresh lists every open folder again, at most every 300 ms.
+func (s *state) expRefresh() {
+	e := &s.exp
+	if e.root == nil || time.Since(e.lastRefresh) < 300*time.Millisecond {
+		return
+	}
+	e.lastRefresh = time.Now()
+	var walk func(n *node)
+	walk = func(n *node) {
+		if !n.dir || !n.open || !n.loaded {
+			return
+		}
+		s.expLoad(n)
+		for _, k := range n.kids {
+			walk(k)
+		}
+	}
+	walk(e.root)
+}
+
+// expReload lists one folder again.
+func (s *state) expReload(dir string) {
+	if n := s.expFind(dir); n != nil && n.loaded {
+		s.expLoad(n)
+	}
+}
+
+func (s *state) expFind(path string) *node {
+	e := &s.exp
+	if e.root == nil {
+		return nil
+	}
+	rel := ide.RelSlash(e.root.path, path)
+	if rel == "" && ide.PathKey(path) != ide.PathKey(e.root.path) {
+		return nil
+	}
+	n := e.root
+	if rel == "." {
+		return n
+	}
+	for _, part := range strings.Split(rel, "/") {
+		var next *node
+		for _, k := range n.kids {
+			if k.name == part {
+				next = k
+				break
+			}
+		}
+		if next == nil {
+			return nil
+		}
+		n = next
+	}
+	return n
+}
+
+// expOpenDirs lists the open folders for the session.
+func (e *projectTree) openDirs() []string {
+	if e.root == nil {
+		return nil
+	}
+	var out []string
+	var walk func(n *node)
+	walk = func(n *node) {
+		for _, k := range n.kids {
+			if k.dir && k.open {
+				if rel := ide.RelSlash(e.root.path, k.path); rel != "" {
+					out = append(out, rel)
+				}
+				walk(k)
+			}
+		}
+	}
+	walk(e.root)
+	for p := range e.pending {
+		out = append(out, p) // not met yet, keep them
+	}
+	return out
+}
+
+// flatten rebuilds the list of visible rows.
+func (e *projectTree) flatten() {
+	e.rows = e.rows[:0]
+	if e.root == nil {
+		return
+	}
+	var walk func(n *node, depth int)
+	walk = func(n *node, depth int) {
+		e.rows = append(e.rows, row{n, depth})
+		if n.dir && n.open {
+			for _, k := range n.kids {
+				walk(k, depth+1)
+			}
+		}
+	}
+	walk(e.root, 0)
+	e.dirty = false
+}
+
+func (e *projectTree) indexOf(n *node) int {
+	for i, r := range e.rows {
+		if r.n == n {
+			return i
+		}
+	}
+	return -1
+}
+
+func (e *projectTree) ensureVisible() {
+	i := e.indexOf(e.sel)
+	if i < 0 {
+		return
+	}
+	if i < e.top {
+		e.top = i
+	}
+	if e.visRows > 0 && i >= e.top+e.visRows {
+		e.top = i - e.visRows + 1
+	}
+}
+
+// ---- actions ----
+
+func (s *state) expToggle(n *node) {
+	if !n.dir {
+		return
+	}
+	n.open = !n.open
+	if n.open && !n.loaded {
+		s.expLoad(n)
+	}
+	s.exp.dirty = true
+	s.touch()
+}
+
+// expActivate opens a file or toggles a folder.
+func (s *state) expActivate(n *node) {
+	if n.dir {
+		s.expToggle(n)
+		return
+	}
+	s.openPath(n.path)
+}
+
+func (s *state) toggleExplorer() {
+	s.exp.visible = !s.exp.visible
+	if s.exp.visible {
+		s.exp.focusReq = true
+	} else {
+		s.refocus()
+	}
+	s.touch()
+}
+
+// expSelect moves the selection by delta rows.
+func (s *state) expMove(delta int) {
+	e := &s.exp
+	if e.dirty {
+		e.flatten()
+	}
+	if len(e.rows) == 0 {
+		return
+	}
+	i := e.indexOf(e.sel)
+	if i < 0 {
+		i = 0
+	} else {
+		i = min(max(i+delta, 0), len(e.rows)-1)
+	}
+	e.sel = e.rows[i].n
+	e.ensureVisible()
+}
+
+func (s *state) expKey(name key.Name, mods key.Modifiers) {
+	e := &s.exp
+	if e.dirty {
+		e.flatten()
+	}
+	n := e.sel
+	switch name {
+	case key.NameUpArrow:
+		s.expMove(-1)
+	case key.NameDownArrow:
+		s.expMove(1)
+	case key.NamePageUp:
+		s.expMove(-max(e.visRows-1, 1))
+	case key.NamePageDown:
+		s.expMove(max(e.visRows-1, 1))
+	case key.NameHome:
+		s.expMove(-len(e.rows))
+	case key.NameEnd:
+		s.expMove(len(e.rows))
+	case key.NameLeftArrow:
+		switch {
+		case n == nil:
+		case n.dir && n.open && n != e.root:
+			s.expToggle(n)
+		case n.parent != nil:
+			e.sel = n.parent
+			e.ensureVisible()
+		}
+	case key.NameRightArrow:
+		switch {
+		case n == nil:
+			s.expMove(1)
+		case n.dir && !n.open:
+			s.expToggle(n)
+		case n.dir && len(n.kids) > 0:
+			e.sel = n.kids[0]
+			e.ensureVisible()
+		}
+	case key.NameReturn, key.NameEnter, key.NameSpace:
+		if n != nil {
+			s.expActivate(n)
+		}
+	case key.NameF2:
+		if n != nil && n != e.root {
+			s.expRename(n)
+		}
+	case key.NameDeleteForward, key.NameDeleteBackward:
+		if n != nil && n != e.root && (name == key.NameDeleteForward || mods&key.ModShortcut != 0) {
+			s.expDelete(n)
+		}
+	case key.NameEscape:
+		s.refocus()
+	}
+}
+
+// expTargetDir is the folder a new file goes to.
+func (s *state) expTargetDir() string {
+	e := &s.exp
+	switch {
+	case e.root == nil:
+		return ""
+	case e.sel == nil:
+		return e.root.path
+	case e.sel.dir:
+		return e.sel.path
+	}
+	return filepath.Dir(e.sel.path)
+}
+
+func (s *state) expNew(folder bool) {
+	dir := s.expTargetDir()
+	if dir == "" {
+		s.status = s.tr.T("explorer_no_folder")
+		return
+	}
+	if n := s.expFind(dir); n != nil && n.dir && !n.open {
+		s.expToggle(n)
+	}
+	root := s.exp.root.path
+	prompt := s.tr.T("explorer_new_file_prompt")
+	if folder {
+		prompt = s.tr.T("explorer_new_folder_prompt")
+	}
+	s.ask(prompt, "", nil, func(name string) {
+		var p string
+		var err error
+		if folder {
+			p, err = ide.CreateFolder(root, dir, name)
+		} else {
+			p, err = ide.CreateFile(root, dir, name)
+		}
+		if err != nil {
+			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+			return
+		}
+		s.exp.pendingSel = p
+		s.expReload(dir)
+		if !folder {
+			s.openPath(p)
+		}
+	})
+}
+
+func (s *state) expRename(n *node) {
+	root := s.exp.root.path
+	s.ask(s.tr.T("explorer_rename_prompt"), n.name, nil, func(name string) {
+		p, err := ide.Rename(root, n.path, name)
+		if err != nil {
+			s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+			return
+		}
+		if p != n.path {
+			s.renamePath(n.path, p)
+		}
+		s.exp.pendingSel = p
+		s.expReload(filepath.Dir(n.path))
+	})
+}
+
+func (s *state) expDelete(n *node) {
+	root := s.exp.root.path
+	s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_confirm", map[string]any{"Name": n.name}),
+		modalBtn{label: s.tr.T("btn_move_to_trash"), def: true, act: func() {
+			err := ide.MoveToTrash(root, n.path)
+			if !errors.Is(err, ide.ErrNoTrash) {
+				s.finishDelete(n, err)
+				return
+			}
+			// No trash here: delete for good only if the user says so.
+			s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
+				modalBtn{label: s.tr.T("btn_delete"), act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
+				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		}},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
+}
+
+func (s *state) finishDelete(n *node, err error) {
+	if err != nil {
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+		return
+	}
+	s.closePath(n.path)
+	s.expReload(filepath.Dir(n.path))
+	s.status = s.tr.TF("explorer_deleted", map[string]any{"Name": n.name})
+}
+
+func (s *state) expReveal(n *node) {
+	if err := ide.Reveal(n.path); err != nil {
+		s.status = s.tr.TF("explorer_error", map[string]any{"Err": err})
+	}
+}
+
+func (s *state) copyPath(p string) {
+	if s.gtx.Ops == nil {
+		return
+	}
+	s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(p))})
+	s.status = s.tr.T("explorer_path_copied")
+}
+
+// expMenu opens the context menu of a node.
+func (s *state) expMenu(n *node, at image.Point) {
+	items := []menuItem{
+		{label: s.tr.T("explorer_new_file"), act: func() { s.exp.sel = n; s.expNew(false) }},
+		{label: s.tr.T("explorer_new_folder"), act: func() { s.exp.sel = n; s.expNew(true) }},
+	}
+	if n != s.exp.root {
+		items = append(items, menuItem{sep: true},
+			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
+			menuItem{label: s.tr.T("explorer_delete"), act: func() { s.expDelete(n) }})
+	}
+	items = append(items, menuItem{sep: true},
+		menuItem{label: s.tr.T("explorer_reveal"), act: func() { s.expReveal(n) }},
+		menuItem{label: s.tr.T("explorer_copy_path"), act: func() { s.copyPath(n.path) }},
+		menuItem{label: s.tr.T("explorer_refresh"), act: func() { s.exp.lastRefresh = time.Time{}; s.expRefresh() }})
+	s.openContext(items, at)
+}
+
+// ---- drawing ----
+
+type chip struct {
+	letter string
+	col    color.NRGBA
+}
+
+var (
+	chipAsm   = chip{"A", color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}}
+	chipBasic = chip{"B", color.NRGBA{R: 0x98, G: 0xc3, B: 0x79, A: 0xff}}
+	chipC     = chip{"C", color.NRGBA{R: 0xd1, G: 0x9a, B: 0x66, A: 0xff}}
+	chipGfx   = chip{"G", color.NRGBA{R: 0xc6, G: 0x78, B: 0xdd, A: 0xff}}
+	chipBin   = chip{"#", color.NRGBA{R: 0xe0, G: 0x6c, B: 0x75, A: 0xff}}
+	chipText  = chip{"T", color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}}
+	chipOther = chip{"·", color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}}
+)
+
+// fileChip picks the icon of a file by its type.
+func fileChip(name string) chip {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".asm", ".s", ".a65", ".a", ".inc", ".tas", ".src", ".dasm":
+		return chipAsm
+	case ".bas", ".sbs", ".tsb", ".sbas", ".pet":
+		return chipBasic
+	case ".c", ".h", ".cc", ".cpp", ".prg8":
+		return chipC
+	case ".prg", ".bin", ".d64", ".d71", ".d81", ".crt", ".t64", ".tap", ".sid", ".p00":
+		return chipBin
+	case ".toml", ".md", ".txt", ".json", ".cfg", ".ini":
+		return chipText
+	}
+	if gfxed.IsGraphicsFile(name) {
+		return chipGfx
+	}
+	return chipOther
+}
+
+// layoutSidebar draws the explorer in its own area.
+func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
+	e := &s.exp
+	size := gtx.Constraints.Max
+	fill(gtx, image.Rectangle{Max: size}, colBar)
+	hh := gtx.Dp(26)
+	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, colDim, size.X-gtx.Dp(16))
+
+	if e.root == nil {
+		msg := s.tr.T("explorer_empty")
+		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, colDim, size.X-gtx.Dp(20))
+		btn := image.Rect(gtx.Dp(10), hh+gtx.Dp(34), size.X-gtx.Dp(10), hh+gtx.Dp(60))
+		for _, pe := range area(gtx, &e.openBtn, btn, pointer.Press, pointer.CursorPointer) {
+			if pe.Kind == pointer.Press {
+				s.runCommand(ide.CmdFileOpenFolder)
+			}
+		}
+		fill(gtx, btn, colAccentB)
+		label := s.cmdTitle(ide.CmdFileOpenFolder)
+		s.drawText(gtx, image.Pt(btn.Min.X+gtx.Dp(8), btn.Min.Y+s.vcenter(gtx, expTextSp, btn.Dy())), label, expTextSp, colText, btn.Dx()-gtx.Dp(16))
+		return
+	}
+
+	rowH := gtx.Dp(expRowDp)
+	list := image.Rect(0, hh, size.X, size.Y)
+	e.visRows = max(list.Dy()/rowH, 1)
+	if e.dirty {
+		e.flatten()
+	}
+	e.top = min(max(e.top, 0), max(len(e.rows)-e.visRows, 0))
+
+	// Keys and the keyboard focus.
+	if e.focusReq {
+		e.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &e.tag})
+	}
+	fs := []event.Filter{}
+	for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameReturn,
+		key.NameEnter, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown, key.NameF2, key.NameEscape, key.NameSpace} {
+		fs = append(fs, key.Filter{Focus: &e.tag, Name: n})
+	}
+	fs = append(fs, key.Filter{Focus: &e.tag, Name: key.NameDeleteForward},
+		key.Filter{Focus: &e.tag, Name: key.NameDeleteBackward, Required: key.ModShortcut},
+		key.FocusFilter{Target: &e.tag})
+	focused := gtx.Source.Focused(&e.tag)
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+			s.expKey(ke.Name, ke.Modifiers)
+		}
+	}
+	if e.dirty {
+		e.flatten()
+	}
+
+	// Mouse.
+	for _, pe := range area(gtx, &e.tag, list, pointer.Press|pointer.Scroll, pointer.CursorDefault) {
+		switch pe.Kind {
+		case pointer.Scroll:
+			e.acc += pe.Scroll.Y
+			if d := int(e.acc) / rowH; d != 0 {
+				e.top = min(max(e.top+d, 0), max(len(e.rows)-e.visRows, 0))
+				e.acc -= float32(d * rowH)
+			}
+		case pointer.Press:
+			e.focusReq = true
+			i := e.top + (int(pe.Position.Y))/rowH
+			if i < 0 || i >= len(e.rows) {
+				break
+			}
+			n := e.rows[i].n
+			e.sel = n
+			if pe.Buttons == pointer.ButtonSecondary {
+				s.expMenu(n, org.Add(image.Pt(int(pe.Position.X), hh+int(pe.Position.Y))))
+			} else if pe.Buttons == pointer.ButtonPrimary {
+				if pe.Modifiers == 0 {
+					s.expActivate(n)
+				}
+			}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+
+	// Rows.
+	defer clip.Rect(list).Push(gtx.Ops).Pop()
+	indent, chev := gtx.Dp(expIndentDp), gtx.Dp(14)
+	for i := e.top; i < len(e.rows) && i < e.top+e.visRows+1; i++ {
+		rw := e.rows[i]
+		y := hh + (i-e.top)*rowH
+		r := image.Rect(0, y, size.X, y+rowH)
+		if rw.n == e.sel {
+			c := colHover
+			if focused {
+				c = colSel
+			}
+			fill(gtx, r, c)
+		}
+		x := gtx.Dp(6) + rw.depth*indent
+		fg := colText
+		if rw.n.dim {
+			fg = colDim
+		}
+		if rw.n.dir {
+			chevron(gtx, image.Rect(x, y, x+chev, y+rowH), rw.n.open, colDim)
+		}
+		x += chev + gtx.Dp(2)
+		ic := image.Rect(x, y+(rowH-chev)/2, x+chev, y+(rowH+chev)/2)
+		if rw.n.dir {
+			drawFolder(gtx, ic, folderColor(rw.n.dim))
+		} else {
+			c := fileChip(rw.n.name)
+			if rw.n.dim {
+				c.col.A = 0x80
+			}
+			fill(gtx, ic, color.NRGBA{R: c.col.R / 4, G: c.col.G / 4, B: c.col.B / 4, A: 0xff})
+			outline(gtx, ic, c.col)
+			lw := s.textW(gtx, c.letter, unit.Sp(9))
+			s.drawText(gtx, image.Pt(ic.Min.X+(ic.Dx()-lw)/2, ic.Min.Y+s.vcenter(gtx, unit.Sp(9), ic.Dy())-1), c.letter, unit.Sp(9), c.col, 0)
+		}
+		x += chev + gtx.Dp(6)
+		label := rw.n.name
+		if rw.n == e.root {
+			label = strings.ToUpper(label)
+		}
+		w := s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, expTextSp, rowH)), label, expTextSp, fg, size.X-x-gtx.Dp(4))
+		if rw.n.loading && rw.n.dir {
+			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "…", expTextSp, colDim, 0)
+		}
+		if rw.n.err != nil && rw.n.dir {
+			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "!", expTextSp, colError, 0)
+		}
+	}
+}
+
+func folderColor(dim bool) color.NRGBA {
+	if dim {
+		return color.NRGBA{R: 0x7a, G: 0x70, B: 0x5a, A: 0xff}
+	}
+	return color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff}
+}
+
+// drawFolder draws a small folder in r.
+func drawFolder(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
+	w, h := r.Dx(), r.Dy()
+	tabH := max(h/5, 2)
+	fill(gtx, image.Rect(r.Min.X, r.Min.Y+h/5, r.Min.X+w/2, r.Min.Y+h/5+tabH), c)
+	fill(gtx, image.Rect(r.Min.X, r.Min.Y+h/5+tabH-1, r.Max.X, r.Max.Y-h/8), c)
+}
+
+// ---- the user's own file operations on disk, used by the shell ----
+
+// sidebarWidthPx is the width of the explorer in pixels, 0 when hidden.
+func (s *state) sidebarWidthPx(gtx layout.Context) int {
+	if !s.exp.visible {
+		return 0
+	}
+	w := gtx.Dp(unit.Dp(s.exp.width))
+	return min(max(w, gtx.Dp(expMinW)), max(gtx.Constraints.Max.X/2, gtx.Dp(expMinW)))
+}

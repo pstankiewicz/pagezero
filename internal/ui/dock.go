@@ -1,0 +1,367 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"sync"
+
+	"gioui.org/f32"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+	"pagezero/internal/syntax"
+)
+
+// The debug dock is the area under the editor that exists only while a debug
+// session does. It is created when the session starts and dropped when it
+// ends; while it is hidden nothing is drawn, nothing is read from VICE and
+// no goroutine runs.
+
+type dockTab int
+
+const (
+	tabStack dockTab = iota
+	tabDisasm
+	tabMemory
+	tabIO
+	tabScreen
+	tabVars
+	tabPoints
+	tabHistory
+	numTabs
+)
+
+// dockRows is the number of text rows of the dock's content.
+const dockRows = 11
+
+// zone is a clickable rectangle of the last frame.
+type zone struct {
+	r   image.Rectangle
+	act func()
+}
+
+// debugUI is the state of the debug dock.
+type debugUI struct {
+	hidden bool // the user hid the dock
+	tab    dockTab
+
+	gen   uint64 // Gen of the status last seen
+	state int    // debugger state last seen
+	snap  ide.Snapshot
+	have  bool
+	// A fetch runs in a goroutine and leaves its result here.
+	slotMu sync.Mutex
+	slot   *ide.Snapshot
+	busy   bool // a fetch is running
+	again  bool // another is wanted when it ends
+
+	zones []zone
+	tag   struct{}
+
+	top     [numTabs]int // first row shown per tab
+	histSeq uint64       // the stop the history tab was scrolled for
+	memAddr uint16
+	// memMoved: the memory view scrolled or was given a new address, so it
+	// must be read again.
+	memMoved bool
+	ioOpen   map[uint16]bool // expanded I/O registers
+
+	prompt   prompt
+	note     string // the last problem with what the user typed
+	rowH, cw int
+	metric   unit.Metric
+
+	screenImg *image.NRGBA
+	screenOp  paint.ImageOp
+}
+
+// prompt is the one-line editor at the bottom of the dock: registers, memory
+// bytes and addresses, conditions and so on are all typed there.
+type prompt struct {
+	active bool
+	label  string
+	ed     widget.Editor
+	commit func(text string)
+	focus  bool
+}
+
+func newDebugUI() *debugUI {
+	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800}
+	d.prompt.ed.SingleLine = true
+	d.prompt.ed.Submit = true
+	return d
+}
+
+// ask opens the prompt.
+func (d *debugUI) ask(label, initial string, commit func(string)) {
+	d.prompt.active, d.prompt.label, d.prompt.commit, d.prompt.focus = true, label, commit, true
+	d.prompt.ed.SetText(initial)
+	d.prompt.ed.SetCaret(len(initial), 0)
+}
+
+// deliver stores a finished fetch; it is called from the goroutine.
+func (d *debugUI) deliver(s ide.Snapshot) {
+	d.slotMu.Lock()
+	d.slot = &s
+	d.slotMu.Unlock()
+}
+
+func (d *debugUI) take() *ide.Snapshot {
+	d.slotMu.Lock()
+	defer d.slotMu.Unlock()
+	s := d.slot
+	d.slot = nil
+	return s
+}
+
+var (
+	colText    = view.DefaultStyle.Kinds[syntax.Plain]
+	colDim     = view.DefaultStyle.GutterText
+	colChanged = view.DefaultStyle.Kinds[syntax.Directive]
+	colAccent  = view.DefaultStyle.Kinds[syntax.Opcode]
+	colError   = view.DefaultStyle.Kinds[syntax.Error]
+	colLabel   = view.DefaultStyle.Kinds[syntax.Label]
+	colSel     = view.DefaultStyle.Selection
+	colBg      = view.DefaultStyle.Background
+	colBar     = view.DefaultStyle.Gutter
+)
+
+// dockPainter draws text on the dock's grid.
+type dockPainter struct {
+	gtx  layout.Context
+	th   *material.Theme
+	d    *debugUI
+	size unit.Sp
+	org  image.Point // the origin of the area being drawn, in dock coordinates
+}
+
+// at returns a painter for a sub-area of the dock whose top left is org.
+func (p *dockPainter) at(org image.Point) *dockPainter {
+	q := *p
+	q.org = p.org.Add(org)
+	return &q
+}
+
+// text draws s in the cell at (x, y) of width w pixels, clipped.
+func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
+	if w <= 0 || s == "" {
+		return
+	}
+	lb := material.Label(p.th, p.size, s)
+	lb.Color, lb.MaxLines = c, 1
+	lb.Font = view.MonoFont
+	g := p.gtx
+	g.Constraints = layout.Exact(image.Pt(w, p.d.rowH))
+	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x+p.org.X), float32(y+p.org.Y)))).Push(p.gtx.Ops).Pop()
+	defer clip.Rect{Max: image.Pt(w, p.d.rowH)}.Push(p.gtx.Ops).Pop()
+	lb.Layout(g)
+}
+
+// cols draws s at character column col of row y.
+func (p *dockPainter) cols(x0, row, col int, s string, c color.NRGBA) {
+	p.text(x0+col*p.d.cw, row*p.d.rowH, (len(s)+1)*p.d.cw, s, c)
+}
+
+// zone makes the rectangle clickable.
+func (p *dockPainter) zone(r image.Rectangle, act func()) {
+	p.d.zones = append(p.d.zones, zone{r.Add(p.org), act})
+}
+
+func (p *dockPainter) fill(r image.Rectangle, c color.NRGBA) {
+	paint.FillShape(p.gtx.Ops, c, clip.Rect(r.Add(p.org)).Op())
+}
+
+// measure finds the character width and the row height for the scale.
+func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) {
+	if d.cw != 0 && d.metric == gtx.Metric {
+		return
+	}
+	d.metric = gtx.Metric
+	d.rowH = gtx.Dp(18)
+	lb := material.Label(th, size, "MMMMMMMMMM")
+	lb.Font = view.MonoFont
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	m := op.Record(gtx.Ops)
+	dims := lb.Layout(g)
+	m.Stop()
+	d.cw = max(dims.Size.X/10, 1)
+}
+
+// handle processes the pointer input of the last frame.
+func (d *debugUI) handle(gtx layout.Context) {
+	for {
+		ev, ok := gtx.Event(
+			pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+		)
+		if !ok {
+			return
+		}
+		pe, ok := ev.(pointer.Event)
+		if !ok {
+			continue
+		}
+		pos := pe.Position.Round()
+		switch pe.Kind {
+		case pointer.Press:
+			if pe.Buttons != pointer.ButtonPrimary {
+				continue
+			}
+			for i := len(d.zones) - 1; i >= 0; i-- {
+				if pos.In(d.zones[i].r) {
+					d.zones[i].act()
+					break
+				}
+			}
+		case pointer.Scroll:
+			d.scroll(pe.Scroll.Y)
+		}
+	}
+}
+
+// scroll handles the wheel over the dock.
+func (d *debugUI) scroll(dy float32) {
+	n := 0
+	switch {
+	case dy > 0:
+		n = 3
+	case dy < 0:
+		n = -3
+	}
+	if d.tab == tabMemory {
+		d.memAddr = uint16(int(d.memAddr) + n*16)
+		d.memMoved = true
+		return
+	}
+	d.top[d.tab] = max(d.top[d.tab]+n, 0)
+}
+
+// dockHeight is the height of the dock for the current scale.
+func (d *debugUI) dockHeight() int {
+	return d.rowH * (dockRows + 2)
+}
+
+// layoutDock draws the dock. It must only be called while there is a session
+// and the dock is not hidden.
+func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
+	d := s.dbg
+	th := s.th
+	size := unit.Sp(12)
+	d.measure(gtx, th, size)
+	d.handle(gtx)
+	d.zones = d.zones[:0]
+
+	h := d.dockHeight()
+	dims := image.Pt(gtx.Constraints.Max.X, h)
+	defer clip.Rect{Max: dims}.Push(gtx.Ops).Pop()
+	pp := &dockPainter{gtx: gtx, th: th, d: d, size: size}
+	pp.fill(image.Rectangle{Max: dims}, colBg)
+	event.Op(gtx.Ops, &d.tag)
+
+	// The tab strip on top.
+	stripH := d.rowH + gtx.Dp(2)
+	pp.fill(image.Rect(0, 0, dims.X, stripH), colBar)
+	x := gtx.Dp(8)
+	tabNames := s.dockTabNames()
+	for i, name := range tabNames {
+		w := (len([]rune(name)) + 2) * d.cw
+		r := image.Rect(x, 0, x+w, stripH)
+		c := colDim
+		if dockTab(i) == d.tab {
+			pp.fill(r, colSel)
+			c = colText
+		}
+		pp.text(x+d.cw, 1, w, name, c)
+		tab := dockTab(i)
+		pp.zone(r, func() { s.selectTab(tab) })
+		x += w + d.cw/2
+	}
+
+	// The registers at the left, the active tab at the right.
+	regW := 30 * d.cw
+	top := stripH
+	bodyH := dims.Y - stripH - d.rowH // the prompt row is at the bottom
+	if bodyH < d.rowH {
+		bodyH = d.rowH
+	}
+	pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
+	func() {
+		left := image.Rect(0, top, regW, top+bodyH)
+		defer clip.Rect(left).Push(gtx.Ops).Pop()
+		s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
+	}()
+	right := image.Rect(regW+gtx.Dp(6), top, dims.X, top+bodyH)
+	func() {
+		defer clip.Rect(right).Push(gtx.Ops).Pop()
+		s.layoutTab(pp.at(right.Min), image.Rectangle{Max: right.Size()})
+	}()
+
+	// The prompt row.
+	py := dims.Y - d.rowH
+	pp.fill(image.Rect(0, py, dims.X, dims.Y), colBar)
+	s.layoutPrompt(pp, gtx, py, dims.X)
+	return layout.Dimensions{Size: dims}
+}
+
+// layoutPrompt draws the prompt, or the last debugger message when there is
+// no prompt.
+func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) {
+	d := s.dbg
+	p := &d.prompt
+	if !p.active {
+		if msg := s.dbgMessage(); msg != "" {
+			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, colDim)
+		}
+		return
+	}
+	for {
+		ev, ok := p.ed.Update(gtx)
+		if !ok {
+			break
+		}
+		if se, ok := ev.(widget.SubmitEvent); ok {
+			p.active = false
+			if p.commit != nil {
+				p.commit(se.Text)
+			}
+			s.focus = true
+		}
+	}
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &p.ed, Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+			p.active = false
+			s.focus = true
+		}
+	}
+	if !p.active {
+		return
+	}
+	if p.focus {
+		p.focus = false
+		gtx.Execute(key.FocusCmd{Tag: &p.ed})
+	}
+	lw := (len([]rune(p.label)) + 1) * d.cw
+	pp.text(gtx.Dp(8), y, lw, p.label, colAccent)
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), d.rowH))
+	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
+	ed := material.Editor(s.th, &p.ed, "")
+	ed.TextSize = 12
+	ed.Font = view.MonoFont
+	ed.Color = colText
+	ed.Layout(g)
+}

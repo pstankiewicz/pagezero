@@ -74,7 +74,7 @@ func TestBudgetFile(t *testing.T) {
 
 func TestBudgetOverrideNeedsReason(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "b.toml")
-	data := "startup_ms = 1\nram_no_project_mb = 1\nbinary_mb = 1\nidle_cpu_percent = 0\nidle_fps = 0\n[runner.x]\nstartup_ms = 2\n"
+	data := "startup_ms = 1\nram_no_project_mb = 1\nbinary_mb = 1\nidle_cpu_percent = 0\nidle_fps = 0\nopen_1mb_ms = 1\nkey_p99_ms = 1\n[runner.x]\nstartup_ms = 2\n"
 	if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}

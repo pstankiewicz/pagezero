@@ -1,0 +1,6 @@
+machine: unknown machine "c128" (known: c64)
+default_profile: must be "debug" or "release"
+profiles.beta: unknown profile (only "debug" and "release" exist)
+profiles.debug.defines: invalid symbol name "bad name"
+targets[0].language: unknown language "cobol" (auto, asm, basic, sbasic, c, prog8, disk, cart)
+targets[0].assembler: unknown assembler "masm" (auto, zpasm, zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm)

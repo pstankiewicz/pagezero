@@ -1,0 +1,520 @@
+package ide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/debuginfo"
+	"pagezero/internal/machine"
+)
+
+// DebugSession is what the IDE needs from a debugger session;
+// *debugger.Session implements it and tests supply a fake.
+type DebugSession interface {
+	Events() <-chan debugger.Event
+	State() debugger.State
+	LastStop() *debugger.Stop
+	Close()
+
+	Continue(ctx context.Context) error
+	Pause(ctx context.Context) error
+	StepInto(ctx context.Context) error
+	StepOver(ctx context.Context) error
+	StepOut(ctx context.Context) error
+	StepLine(ctx context.Context, mode debugger.StepMode) error
+	CanStepLine() bool
+	ReadVariables(ctx context.Context, specs []debugger.VarSpec) ([][]byte, error)
+	BasicStep(ctx context.Context) error
+	RunTo(ctx context.Context, addr uint16) error
+	RunToLine(ctx context.Context, file string, line int) error
+	Autostart(ctx context.Context, path string, opt debugger.AutostartOptions) error
+	// Reset resets the machine; a cartridge debug session starts its
+	// program this way, after the breakpoints are set.
+	Reset(ctx context.Context, hard bool) error
+	StopOnBasicError(ctx context.Context, on bool) error
+
+	Registers() (debugger.Registers, debugger.RegChanged, error)
+	SetRegister(ctx context.Context, name string, value uint16) error
+	ReadMemory(ctx context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error)
+	WriteMemory(ctx context.Context, bank string, addr uint16, data []byte) error
+	CallStack(ctx context.Context) ([]debugger.Frame, error)
+	History(ctx context.Context, n int) (debugger.History, error)
+	ResetStopwatch(ctx context.Context) error
+	MeasureFunction(ctx context.Context, spec debugger.MeasureSpec) (debugger.MeasureResult, error)
+
+	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
+	AddWatchpoint(ctx context.Context, spec debugger.WatchSpec) (debugger.Point, error)
+	RemovePoint(ctx context.Context, id int) error
+	SetPointEnabled(ctx context.Context, id int, enabled bool) error
+	SetPointCondition(ctx context.Context, id int, cond string) error
+	SetPointIgnore(id, n int) error
+	SetPointLog(id int, template string) error
+	Points() []debugger.Point
+}
+
+var _ DebugSession = (*debugger.Session)(nil)
+
+// Timeouts of the debugger calls made for the UI. They are above the
+// debugger's own per-command limit, so a stuck VICE ends in an error message.
+const (
+	callTimeout  = 15 * time.Second
+	maxLogLines  = 200
+	maxLogLength = 300
+)
+
+// DebugStatus is a snapshot of the debug session, part of [Status].
+type DebugStatus struct {
+	Active bool // a session exists
+	State  debugger.State
+	Stop   *debugger.Stop // the last stop; nil before the first
+	// Gen grows when what the panels show must be read again: at every stop
+	// and after the user changed a register or memory.
+	Gen   uint64
+	Basic bool   // a BASIC program: stepping goes by BASIC line
+	Err   string // the last problem a command ran into, for the status bar
+	Logs  int    // number of logpoint lines so far
+	// Timing is the video timing the cycle counts are converted with.
+	Timing machine.Timing
+	// Measure is the function measurement: running, or the last result.
+	Measure MeasureState
+}
+
+// Stopped reports whether the program is stopped and can be inspected.
+func (s DebugStatus) Stopped() bool { return s.Active && s.State == debugger.Stopped }
+
+// Debug is one debugging session as the UI sees it: the commands, the state
+// as of the last event, and what the panels read at a stop. All its methods
+// that talk to VICE run in the background and are safe to call from the UI
+// goroutine; none blocks.
+type Debug struct {
+	sess   DebugSession
+	bps    *Breakpoints
+	info   *debuginfo.Info
+	basic  bool
+	notify func() // the controller publishes the new status
+
+	mu         sync.Mutex
+	state      debugger.State
+	stop       *debugger.Stop
+	gen        uint64
+	err        string
+	logs       []string
+	closed     bool
+	charROM    []byte
+	histN      int          // instructions of history to read; 0: the default
+	hist       historyCache // the history read for the current stop
+	temp       int          // id of the one-shot breakpoint of a BASIC run to cursor, or 0
+	timing     machine.Timing
+	meas       MeasureState
+	measN      int
+	measCancel context.CancelFunc
+
+	syncMu  sync.Mutex
+	applied map[int]*applied // store id → what the session holds
+
+	wg sync.WaitGroup
+}
+
+type applied struct {
+	point    int
+	cond     string
+	ignore   int
+	log      string
+	disabled bool
+}
+
+// newDebug wraps an attached session; call start to read its events.
+func newDebug(sess DebugSession, bps *Breakpoints, info *debuginfo.Info, basic bool, notify func()) *Debug {
+	if notify == nil {
+		notify = func() {}
+	}
+	d := &Debug{sess: sess, bps: bps, info: info, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.C64.PAL}
+	d.stop = sess.LastStop()
+	return d
+}
+
+// start begins reading the session's events. It is separate from newDebug so
+// that the notify function can refer to the finished Debug.
+func (d *Debug) start() {
+	d.wg.Add(1)
+	go d.events()
+}
+
+// Status returns the current snapshot.
+func (d *Debug) Status() DebugStatus {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ds := DebugStatus{
+		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs),
+		Timing: d.timing, Measure: d.meas,
+	}
+	// A result is fresh while the stop it ended at is the current one.
+	ds.Measure.Fresh = ds.Measure.Done && d.stop != nil && d.stop.Seq == ds.Measure.Seq
+	return ds
+}
+
+// Logs returns the logpoint output so far, oldest first.
+func (d *Debug) Logs() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.logs...)
+}
+
+// Info is the debug information of the build being debugged; nil for none.
+func (d *Debug) Info() *debuginfo.Info { return d.info }
+
+// Basic reports whether the program is a BASIC program.
+func (d *Debug) Basic() bool { return d.basic }
+
+func (d *Debug) events() {
+	defer d.wg.Done()
+	defer func() { _ = recover() }() // a bug in event handling must not take the IDE down
+	for ev := range d.sess.Events() {
+		d.mu.Lock()
+		switch ev.Kind {
+		case debugger.EventStopped:
+			d.state, d.stop = ev.State, ev.Stop
+			d.gen++
+		case debugger.EventResumed:
+			d.state = debugger.Running
+			d.err = ""
+		case debugger.EventExited:
+			d.state = debugger.Exited
+			d.gen++
+		case debugger.EventLog:
+			d.logs = append(d.logs, clip(ev.Message))
+			if n := len(d.logs); n > maxLogLines {
+				d.logs = append([]string(nil), d.logs[n-maxLogLines:]...)
+			}
+		case debugger.EventError:
+			if ev.Err != nil {
+				d.err = clip(ev.Err.Error())
+			}
+		}
+		temp := d.temp
+		stopped := ev.Kind == debugger.EventStopped
+		d.mu.Unlock()
+		if stopped && temp != 0 {
+			go d.dropTemp(temp)
+		}
+		d.notify()
+	}
+}
+
+func clip(s string) string {
+	if len(s) > maxLogLength {
+		s = s[:maxLogLength]
+	}
+	return s
+}
+
+func (d *Debug) dropTemp(id int) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	_ = d.sess.RemovePoint(ctx, id)
+	d.mu.Lock()
+	if d.temp == id {
+		d.temp = 0
+	}
+	d.mu.Unlock()
+}
+
+// Close ends the debugger session (not the emulator).
+func (d *Debug) Close() {
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return
+	}
+	d.closed = true
+	d.mu.Unlock()
+	d.CancelMeasure()
+	d.sess.Close()
+	d.wg.Wait()
+}
+
+func (d *Debug) fail(err error) {
+	if err == nil || errors.Is(err, debugger.ErrNotStopped) || errors.Is(err, debugger.ErrNotRunning) {
+		return
+	}
+	d.mu.Lock()
+	d.err = clip(err.Error())
+	d.mu.Unlock()
+	d.notify()
+}
+
+// do runs f in the background with a timeout; a failure goes to the status.
+func (d *Debug) do(f func(ctx context.Context) error) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				d.fail(fmt.Errorf("internal error: %v", r))
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		d.fail(f(ctx))
+	}()
+}
+
+// ---- running ----
+
+// Continue lets the program run.
+func (d *Debug) Continue() { d.do(d.sess.Continue) }
+
+// Pause stops the running program; during a measurement it cancels it.
+func (d *Debug) Pause() {
+	if d.CancelMeasure() {
+		return
+	}
+	d.do(d.sess.Pause)
+}
+
+// StepOver runs one instruction (a JSR as a whole), one BASIC line, or, on a
+// line of a language with a line map (C, Prog8), one source line.
+func (d *Debug) StepOver() {
+	switch {
+	case d.basic:
+		d.do(d.sess.BasicStep)
+	case d.sess.CanStepLine():
+		d.stepLine(debugger.StepOver)
+	default:
+		d.do(d.sess.StepOver)
+	}
+}
+
+// StepInto runs one instruction, one BASIC line, or one source line (into a
+// function of the program, not into library code).
+func (d *Debug) StepInto() {
+	switch {
+	case d.basic:
+		d.do(d.sess.BasicStep)
+	case d.sess.CanStepLine():
+		d.stepLine(debugger.StepInto)
+	default:
+		d.do(d.sess.StepInto)
+	}
+}
+
+// StepOut runs until the current subroutine returns (on a source line: into
+// the caller's line); in BASIC, one line.
+func (d *Debug) StepOut() {
+	switch {
+	case d.basic:
+		d.do(d.sess.BasicStep)
+	case d.sess.CanStepLine():
+		d.stepLine(debugger.StepOut)
+	default:
+		d.do(d.sess.StepOut)
+	}
+}
+
+func (d *Debug) stepLine(mode debugger.StepMode) {
+	d.do(func(ctx context.Context) error { return d.sess.StepLine(ctx, mode) })
+}
+
+// RunToLine runs until the line is reached (run to cursor).
+func (d *Debug) RunToLine(file string, line int) {
+	if !d.basic {
+		d.do(func(ctx context.Context) error { return d.sess.RunToLine(ctx, file, line) })
+		return
+	}
+	// BASIC: a one-shot breakpoint on the line, removed at the next stop.
+	d.do(func(ctx context.Context) error {
+		p, err := d.sess.AddBreakpoint(ctx, debugger.BreakpointSpec{File: file, Line: line, Basic: true})
+		if err != nil {
+			return err
+		}
+		d.mu.Lock()
+		d.temp = p.ID
+		d.mu.Unlock()
+		return d.sess.Continue(ctx)
+	})
+}
+
+// RunToAddr runs until the CPU reaches addr.
+func (d *Debug) RunToAddr(addr uint16) {
+	d.do(func(ctx context.Context) error { return d.sess.RunTo(ctx, addr) })
+}
+
+// ---- editing what the panels show ----
+
+// SetRegister changes a register of the stopped CPU (A, X, Y, SP, PC, P).
+func (d *Debug) SetRegister(name string, value uint16) {
+	d.do(func(ctx context.Context) error { return d.sess.SetRegister(ctx, name, value) })
+}
+
+// WriteMemory writes bytes at addr in the CPU's view of memory.
+func (d *Debug) WriteMemory(addr uint16, data []byte) {
+	data = append([]byte(nil), data...)
+	d.do(func(ctx context.Context) error {
+		if err := d.sess.WriteMemory(ctx, debugger.BankCPU, addr, data); err != nil {
+			return err
+		}
+		d.mu.Lock()
+		d.gen++ // the panels read again
+		d.mu.Unlock()
+		d.notify()
+		return nil
+	})
+}
+
+// ---- breakpoints ----
+
+// SyncBreakpoints brings the session's points in line with the store: it adds
+// the breakpoints the store has and the session lacks, updates the ones whose
+// condition, ignore count, log message or enabled state changed, and removes
+// the ones the store dropped. Call it after every change of the store.
+func (d *Debug) SyncBreakpoints() {
+	d.do(func(ctx context.Context) error {
+		d.syncMu.Lock()
+		defer d.syncMu.Unlock()
+		defer d.notify()
+		return d.syncLocked(ctx)
+	})
+}
+
+func (d *Debug) syncLocked(ctx context.Context) error {
+	var first error
+	keep := func(err error) {
+		if first == nil {
+			first = err
+		}
+	}
+	list := d.bps.List()
+	seen := map[int]bool{}
+	for _, b := range list {
+		seen[b.ID] = true
+		a := d.applied[b.ID]
+		if a == nil {
+			if !b.Resolved || b.Err != "" {
+				continue
+			}
+			p, err := d.sess.AddBreakpoint(ctx, debugger.BreakpointSpec{
+				File: b.File, Line: b.Line, Basic: d.basic,
+				Condition: b.Condition, Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled,
+			})
+			if err != nil {
+				msg := clip(err.Error())
+				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
+				continue
+			}
+			d.applied[b.ID] = &applied{point: p.ID, cond: p.Condition, ignore: b.Ignore, log: b.Log, disabled: b.Disabled}
+			continue
+		}
+		if b.Condition != a.cond {
+			if err := d.sess.SetPointCondition(ctx, a.point, b.Condition); err != nil {
+				msg := clip(err.Error())
+				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
+			} else {
+				a.cond = b.Condition
+				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = "" })
+			}
+		}
+		if b.Ignore != a.ignore {
+			if err := d.sess.SetPointIgnore(a.point, b.Ignore); err != nil {
+				keep(err)
+			} else {
+				a.ignore = b.Ignore
+			}
+		}
+		if b.Log != a.log {
+			if err := d.sess.SetPointLog(a.point, b.Log); err != nil {
+				msg := clip(err.Error())
+				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
+			} else {
+				a.log = b.Log
+			}
+		}
+		if b.Disabled != a.disabled {
+			if err := d.sess.SetPointEnabled(ctx, a.point, !b.Disabled); err != nil {
+				keep(err)
+			} else {
+				a.disabled = b.Disabled
+			}
+		}
+	}
+	for id, a := range d.applied {
+		if !seen[id] {
+			if err := d.sess.RemovePoint(ctx, a.point); err != nil && !errors.Is(err, debugger.ErrNoSuchPoint) {
+				keep(err)
+			}
+			delete(d.applied, id)
+		}
+	}
+	return first
+}
+
+// AddWatch adds a watchpoint described by text, see [ParseWatch].
+func (d *Debug) AddWatch(text string) error {
+	spec, err := ParseWatch(d.info, text)
+	if err != nil {
+		return err
+	}
+	d.do(func(ctx context.Context) error {
+		_, err := d.sess.AddWatchpoint(ctx, spec)
+		d.mu.Lock()
+		d.gen++
+		d.mu.Unlock()
+		d.notify()
+		return err
+	})
+	return nil
+}
+
+// RemovePoint deletes a point by its session id.
+func (d *Debug) RemovePoint(id int) {
+	d.do(func(ctx context.Context) error {
+		err := d.sess.RemovePoint(ctx, id)
+		d.bump()
+		return err
+	})
+}
+
+// SetPointEnabled enables or disables a point by its session id.
+func (d *Debug) SetPointEnabled(id int, on bool) {
+	d.do(func(ctx context.Context) error {
+		err := d.sess.SetPointEnabled(ctx, id, on)
+		d.bump()
+		return err
+	})
+}
+
+// SetWatchCondition sets the condition of a watchpoint.
+func (d *Debug) SetWatchCondition(id int, cond string) {
+	d.do(func(ctx context.Context) error {
+		err := d.sess.SetPointCondition(ctx, id, cond)
+		d.bump()
+		return err
+	})
+}
+
+// SetWatchIgnore sets the ignore count of a watchpoint.
+func (d *Debug) SetWatchIgnore(id, n int) {
+	d.do(func(ctx context.Context) error {
+		err := d.sess.SetPointIgnore(id, n)
+		d.bump()
+		return err
+	})
+}
+
+func (d *Debug) bump() {
+	d.mu.Lock()
+	d.gen++
+	d.mu.Unlock()
+	d.notify()
+}
+
+// PointOf returns the session id of the point for a store breakpoint, or 0.
+func (d *Debug) PointOf(storeID int) int {
+	d.syncMu.Lock()
+	defer d.syncMu.Unlock()
+	if a := d.applied[storeID]; a != nil {
+		return a.point
+	}
+	return 0
+}

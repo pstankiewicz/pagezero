@@ -1,0 +1,321 @@
+# Handover
+
+State of PageZero as of 2026-12-05, for whoever continues the work. Read this
+file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
+`docs/spec-pl.md`) before anything else.
+
+## Where the code is
+
+The newest work is on the local branch **`f4-integration`**: `f3-gate` plus
+the finished F4 branches (`spec-memdoc`, `f4-ultimate`, `f4-crt`,
+`f4-java-real`, `f4-dialects`, `f4-mospeed`, `f4-sid-core`). `f3-gate` closes
+the F3 gate (`f3-wave3`, `f3-parity2`, `f3-cc65-msg`, `f3-trust`, `f3-cview`).
+`f3-integration` has everything up to wave 1 and the owner pushed
+`origin/f3-integration`. Branches `f3-parity` and `f3-zpasm-mem` are work in
+progress or merged leftovers. `f4-sid-engine2` and `f4-profiler` are still
+being worked on and are not in `f4-integration`.
+
+Otherwise nothing after F0 has been pushed. Only `main`, `m1-editor` and the F0 branches
+are on GitHub (`pstankiewicz/pagezero`, private), with open PRs #1–#6 (`m1-editor`
+→ `main`, then `m2-basic-tokenizer`, `m2-sbas`, `m3-build-core`, `m4-vice-launch`,
+`m5-integration` → `m1-editor`). None is merged; merging is the owner's call.
+
+Branch history, oldest first. Each phase branched from the end of the
+previous one and merged its parallel branches with `git merge --no-ff`.
+
+| Branch | What it holds |
+| --- | --- |
+| `m1-editor` … `m5-integration` | F0 foundation: editor core, BASIC tokenizer, `.sbas`, build core, VICE launch, integration |
+| `f1-debuginfo`, `f1-debugger-core`, `f1-c64-view` → `f1-debugger-ui` → `f1-history` → `f1-stopwatch` | F1 debugger |
+| `f2-gfx-core`, `f2-gfx-convert`, `f2-gfx-source` → `f2-gfx-ui` → `perf-ram` | F2 graphics, then the RAM fix (Gio macOS Configure scale bug, see `docs/notes/gio-macos-configure-scale.md`) |
+| `f2-logo` | Logo and icons (`assets/logo`, `assets/icons`, `tools/icons`) |
+| `release-pkg` | `perf-ram` + `f2-logo` + packaging (`tools/release`, `docs/release.md`) + `CHANGELOG.md` and `-publish` |
+| `f3-zpasm`, `f3-lang-c`, `f3-prog8` | F3 wave 1: built-in assembler, C compilers, Prog8 |
+| `editor-core2` | Multi-carets, column selection, folding, minimap |
+| `ui-shell` | IDE window shell: explorer, menu bar, tabs, 2×2 split, palette, quick open, dialogs, session, keymaps |
+| `f3-integration` | `release-pkg` + all five branches above, wired together |
+| `f3-templates`, `f3-preview`, `f3-zpasm-gutter`, `f3-memmap`, `f3-clangd` | F3 wave 2 |
+| `f3-wave2` | `f3-integration` + the five wave 2 branches + a fix-up |
+| `f3-wave3` | `f3-wave2` + C preview, git markers, perf-ram2, line stepping, `.d64`, C support, language editor |
+| `f3-parity2` | `f3-wave3` + the plugin's cgen, cview and real cc65 tests ported (parity audit closed) |
+| `f3-cc65-msg` | Localized, specific "tool missing" messages for cc65, Prog8 and assemblers |
+| `f3-trust` | Trusted folders (settings only) and what depends on them |
+| `f3-cview` | 6502 panel: runtime routine help, hover band, optimisation menu |
+| `f3-gate` | `f3-parity2` + `f3-cc65-msg` + `f3-trust` + `f3-cview` |
+| `spec-memdoc` | Spec bullet: documentation of every memory cell (EN and PL) |
+| `f4-ultimate` | Ultimate 64 / U2+ run target |
+| `f4-crt` | `.crt` writer, reader and targets; localized project, path, disk and build problems |
+| `f4-java-real` | KickAssembler and prog8c verified with the real tools |
+| `f4-dialects` | Simons' BASIC, TSB, TSBneo |
+| `f4-mospeed` | MOSpeed compiler adapter |
+| `f4-sid-core` | SID foundation: reSIDfp, 6502 core, PSID player, audio output |
+| **`f4-integration`** | `f3-gate` + the seven F4 branches above |
+| `f4-sid-engine2`, `f4-profiler` | F4 work in progress, from `f3-gate` or later; not merged |
+
+Old `ci-fix-m*` and `worktree-agent-*` branches are leftovers and can be
+deleted. Worktrees live under `.claude/worktrees/agent-*`.
+
+## Phase status (spec section "Roadmap")
+
+- **F0 Foundation**: done.
+- **F1 Debugger**: done.
+- **F2 Graphics**: done.
+- **IDE shell**: done. It was missing from both the spec and the code until
+  2026-12-04. The spec now has an "Okno IDE" / "IDE window" section.
+- **F3 Languages**: done, gate closed: parity with the C64 Studio plugin has
+  0 `missing` rows (`docs/parity.md`, 387 tests). Wave 1 (zpasm, C, Prog8),
+  wave 2 and wave 3 are all in `f3-gate` (merged with `--no-ff`):
+  - trusted folders (`internal/settings/trust.go`, `internal/ui/trust.go`):
+    a list in the user's own settings only (`[trust] folders`), set with File
+    > Trust Project Folder after a confirmation; a project file never trusts
+    itself. In a trusted folder the C and Prog8 previews are live (debounce)
+    and compile on save, elsewhere only on Refresh and the panel says so. The
+    cc65 check on save runs only there, KickAssembler builds are gated on it,
+    and clangd starts with `--enable-config=false` and an empty
+    compile-commands dir when the folder is untrusted. A trust change of the
+    shown file's folder restarts clangd only after a one-shot debounce
+    (`time.AfterFunc`, `lspTrustDebounce`);
+  - localized tool problems: a missing or incomplete cc65, Prog8 or assembler
+    says which piece is missing, in the panel, build and check on save;
+  - 6502 panel for C: runtime routine help (row tooltip), hover band in every
+    split view and click to the C line, per-tab optimisation level (header
+    button and View > 6502 Preview Optimisation menu);
+  - project templates (`internal/templates`, File > New Project): done. Only
+    the BASIC, sbas, asm and intro templates build with the built-in tools;
+    the C and Prog8 templates need the compilers and were not built here;
+  - the 6502 panel (`internal/preview`, View > Toggle 6502 Preview): done for
+    assembler (zpasm), BASIC V2 and `.sbas`, with selection sums, the raster
+    budget and two-way line sync. Branch `f3-c-preview` adds the C
+    (cc65, llvm-mos, oscar64) and Prog8 providers (`preview.C`, `preview.Prog8`,
+    run in a temp dir from the settings' programs, on demand with the Refresh
+    button, and live on edits and save in a trusted folder: `[trust] folders` of the user settings, `internal/settings/trust.go`, `internal/ui/trust.go`, File > Trust Project Folder), the compiler comparison
+    table (Compare button, `preview.Differ`) and the badlines toggle. The rows
+    are the disassembly of the linked program restricted to the file's
+    functions, mapped to lines by the debug files (the `-S` text is not
+    parsed). Only cc65 was run for real
+    (`PAGEZERO_PREVIEW_TOOLS=1 go test ./internal/preview -run Real`);
+    llvm-mos and oscar64 are tested with fakes and synthetic fixtures (prog8c: also run for real)
+    (`internal/preview/testdata/README.md`). It shares the gutter's live cap
+    (`zpasm.MaxLiveSource`, 256 KB of source) and shows "Too big for the live
+    view" over it;
+  - the zpasm gutter (`internal/gutter`, see `docs/zpasm.md`, "Gutter"): done.
+    KickAssembler, ca65 and DASM targets get no columns;
+  - git change markers in the gutter (`internal/gitdiff`, branch
+    `f3-git-markers`): the text at HEAD comes from the user's `git`
+    (`tools.git`, default `git` in PATH; `git show HEAD:./name` run in the
+    file's directory, 5 s timeout, 8 MB cap) in a worker, never from a
+    built-in client. A linear-space-bounded Myers diff (edit distance 1000,
+    30M steps, 1M lines; past a cap the differing middle is one changed
+    block) gives added, modified and deleted marks, compared without the line
+    ending (CRLF in HEAD against an LF buffer is equal). The base is read when
+    a file is first shown, after a save and on window focus when HEAD moved
+    (stat of `HEAD`, the branch file and `packed-refs`); edits are diffed
+    after a 200 ms debounce. View > Show Git Changes in Gutter
+    (`view.gitMarkers`, `[editor] git_markers`, on by default) and View >
+    Compare with HEAD (`git.compare`): a read-only HEAD view in a split to
+    the right with the changed lines marked. Gaps: no scroll sync between the
+    two views, no editor context menu to hold the command (there is none), a
+    file that is not in HEAD gets no markers (not "all added").
+  - the visual memory map (`internal/memmap`, View > Toggle Memory Map):
+    done, with ROM and VIC overlays, zoom, click and drag. Known gap: sources
+    are read from the project and open buffers only up to its own caps
+    (512 files, 4 MB each);
+  - clangd/LSP for C (`internal/lsp`, see `docs/c-compilers.md`): done, with
+    completion and wavy diagnostics. Only the generic flag path was run
+    against a real clangd; the cc65, oscar64 and llvm-mos flag sets are
+    unchecked on a machine that has those compilers. Branch `f3-csupport`
+    adds the C header index (`internal/cheaders`), the editor hover popup
+    (`view.HoverEvent`, `ShowHover`), hover through clangd and the index,
+    completion that falls back to the index, and the cc65 check on save
+    (`build.CheckC`, `[lsp] check_on_save`);
+  - parity with C64 Studio: the ported plugin tests must pass. That is the
+    F3 gate. `docs/parity.md` lists every plugin test with its status; none
+    is `missing` any more (branch `f3-parity2` ported the C preview tests of
+    `test_cgen.py`, `test_cview.py` and `test_real_ca65.py`). Open from that
+    work: the help text for cc65 runtime routines, the hover band and the
+    per-tab optimisation level were added by branch `f3-cview`. The
+    plugin repo is https://github.com/mstaniszczak/untitled3000-plugins;
+  - stepping by source line (`internal/debugger/linestep.go`, branch
+    `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by
+    the step commands when PC is on a line of such a file; C globals and
+    static locals in the Variables tab. Open: locals on the C stack (the debug
+    files give only an offset);
+  - built-in `.d64` writer and reader (`internal/disk`, branch `f3-d64`): `.d64`
+    targets in `pagezero.toml` (`programs`, `files`, `disk_name`, `disk_id`,
+    `tracks`) are built by `internal/build/disk.go`, no c1541. d71, d81, t64 and
+    tap are not done; the explorer does not open a `.d64` as a folder yet;
+  - zpasm memory work: merged here from branch `f3-zpasm-mem`. The `Source`
+    contract says a source must not reuse the returned slice; optional `zpasm.StringSource`
+    with `ReadString`, which the gutter and preview overlays implement so open
+    buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
+    sparse source and about 40 MB per MB of dense source; further cuts need
+    tokens stored as source offsets. The live cap stays 256 KB.
+- **F4 Completeness**: in progress. Everything below is merged in
+  `f4-integration` (from `f3-gate`, each branch with `--no-ff`).
+  - Done:
+    - Ultimate 64 / U2+ as a second run target (`internal/ultimate`,
+      `[ultimate]` in the user settings, Build > Build and Run on Ultimate
+      and Test Ultimate Connection, `docs/ultimate.md`). The endpoints were
+      checked only against a fake server, never on a device; the settings
+      password is plain text;
+    - built-in `.crt` writer and reader (`internal/cart`), `.crt` targets
+      (`cart_type`, `cart_name`, `chips`), run in VICE with `-cartcrt`,
+      memory map banks, 8K and EasyFlash templates, `docs/cartridges.md`.
+      Not done: the EasyFlash API (EAPI) and other hardware types. A
+      debugged cartridge is started by a reset after the points are set;
+    - Simons' BASIC, TSB and TSBneo (`.sbs`, `.tsb`, `#dialect`, `dialect`
+      in a target), `docs/basic-dialects.md`. Running needs the user's own
+      extension image (`[dialects]` in the settings; the disk loader path
+      goes through `Deps.WaitLoader` and `Deps.RunLoaded`); not run against
+      a real image here;
+    - MOSpeed adapter: `compiler = "mospeed"` and `mospeed_options` for
+      BASIC targets, the jar in `tools.mospeed_jar`, the 6502 preview of its
+      assembly. Checked against a real MOSpeed 1.0.7.3 and VICE by opt-in
+      tests; see `docs/mospeed.md`;
+    - real KickAssembler 5.25 and prog8c 12.3.5 (build, debug files,
+      messages, preview, breakpoints in x64sc), see "Verified with the Java
+      tools" in `docs/c-compilers.md`;
+    - SID foundation (`third_party/` with libresidfp
+      1.3.0 and miniaudio 0.11.26 built by cgo, `internal/m6502`,
+      `internal/sid` with `Chip`, the PSID/RSID parser, `Engine` and
+      `Player`, `internal/audio`). Not done there: the PlaySID `$34` I/O
+      mode, TOD clocks and VIC badline stalls in the C64 model, BASIC-flag
+      RSID tunes (need the BASIC ROM);
+    - project file problems, paths, disks and builds are localized through
+      message IDs (`prj_*`, `path_*`, `disk_*`, `bld_*`, `crt_*`, see
+      `internal/ui/prjmsg.go`); the MOSpeed and dialect problems use the
+      same mechanism.
+  - In progress, not merged here: `f4-sid-engine2` (SID engine work) and
+    `f4-profiler` (profiler).
+  - SID user interface (branch `f4-sid-ui`, from `f4-integration` plus
+    `f4-sid-engine2`): the SID panel with the player (header, subtunes, seek,
+    A-B loop, PAL/NTSC and model override, per-chip panning and mutes, decoded
+    registers, per-voice scope), the HVSC browser (lazy cached index, search,
+    STIL, Songlengths; folder in `[sid] hvsc_path`) and the SID keyboard; see
+    "User interface" in `docs/sid.md`;
+  - Not started: the SFX editor, trackers,
+    music in the project and music debugging, the raster timeline, and the
+    memory-cell documentation of the spec (built-in documentation of all
+    65536 addresses with the `$01` configurations and register bits, in an
+    editor context menu "Memory cell: $D020 ..." and on F1 / hover for every
+    reference to an address; the editor has no context menu yet).
+  - SID engine (merged from `f4-sid-engine2`): `third_party/` vendors
+    libresidfp 1.3.0 and miniaudio 0.11.26 (cgo, sha256 in
+    `third_party/README.md`), `internal/m6502`, `internal/sid` (`Chip`,
+    PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
+    the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
+
+## Release and packaging
+
+- `go run ./tools/release [-os darwin|windows|linux]` builds into
+  `dist/release/<version>/` with `SHA256SUMS`. See `docs/release.md`.
+- Last verified build (`release-pkg` at 49d413a), all with valid checksums:
+  - macOS: universal dmg;
+  - Windows: zip and NSIS installer, amd64 and arm64;
+  - Linux: tar.gz, deb and AppImage, amd64 and arm64.
+- Nothing was published yet. Publishing 0.3.0 is the owner's decision:
+  1. set the date in `CHANGELOG.md`;
+  2. commit;
+  3. run `go run ./tools/release -version 0.3.0 -publish`.
+
+  The last command creates a draft prerelease through `gh`, pushes only the
+  tag and asks for y/N confirmation. No GitHub Actions are needed.
+- No Apple Developer ID: builds are ad-hoc signed; the owner signs them
+  himself.
+- Tools needed on the Mac:
+  - Docker Desktop (Linux builds);
+  - `brew install makensis osslsigncode`;
+  - appimagetool 1.9.1 in `tools/release/linux/` (gitignored; sha256s pinned
+    in `build.sh`).
+
+## Budgets
+
+`go run ./tools/bench -bin <stripped build of ./cmd/pagezero>`:
+
+| Measure | Budget |
+| --- | --- |
+| Cold start | 300 ms |
+| RAM (macOS lifetime peak footprint) | 60 MB |
+| Idle CPU | 0.5 % |
+| Idle frame rate | 0.5 fps |
+| Open 1 MB file and colour it | 100 ms |
+| Key p99 | 8 ms |
+| Binary size | 25 MB |
+
+The owner decided to keep measuring the lifetime peak.
+
+## Known problems and open decisions
+
+- **RAM was bimodal on macOS (fixed on `perf-ram2`).**
+  - Cause: Gio leaves `CAMetalLayer.maximumDrawableCount` at 3 and each
+    drawable is an IOSurface of window size (11.8 MB at 1024x720 dp, Retina);
+    a second frame always comes about 290 ms after the first and the
+    start-up transient (about 6 MB) overlaps it.
+  - Fix: `internal/ui/metallayer_darwin.go` caps the layer at 2 drawables and
+    the default window is 900x630 dp. Bench RAM: 46-56 MB over 20 runs (was
+    49-75 MB).
+  - Details and the measurements: `docs/notes/macos-drawables-ram.md`.
+- **Gio macOS invalid cgo Handle panic with no active display.**
+  - Gio panics when the window is created while macOS has no active display
+    (for example a locked screen or an SSH session).
+  - Workaround: `WaitForDisplay` (`cmd/pagezero/main.go`,
+    `internal/ui/displaycheck.go`) waits for an active display instead of
+    exiting.
+  - Remaining: a race is still possible if the display goes away between the
+    check and the window creation.
+  - Details: `docs/notes/gio-macos-handle-panic.md`. Not filed upstream yet;
+    that is the owner's decision.
+- **Timing-sensitive tests** fail on a heavily loaded machine. They pass with
+  `go test -p 1 ./...` or on a quiet machine:
+  - `TestKeyLatency1MB`;
+  - `TestAssembleSpeed` (zpasm);
+  - `TestManyLinesAreLinear`;
+  - `TestOscar64DebugPathological`.
+
+  `go test -race -p 1 ./...` passes on `f4-integration`.
+- **Not verified with real tools:**
+  - oscar64 and llvm-mos (not installed): their formats come from their
+    sources and docs, see `docs/c-compilers.md`. KickAssembler 5.25 and
+    prog8c 12.3.5 were run for real (build, debug files, messages, preview,
+    breakpoints in x64sc), see "Verified with the Java tools" there; only
+    the Windows path shapes and KickAssembler warnings are unverified;
+  - the Windows and Linux runtime behaviour: only cross-vetted, and the
+    installers were never run;
+  - real keyboard and mouse input in the window: tests drive Gio headless.
+- **Default assembler.** When a project names none, an installed ACME or
+  64tass wins, and zpasm is used only when none is installed. The owner
+  decided to keep this behaviour.
+- **Double assembly while editing.** With both the gutter and the 6502 panel
+  on, an edit of an assembler file assembles it twice (two services, each with
+  its own debounce, entry choice and defines). Sharing the result was judged
+  not simple enough to be safe; both are capped at 256 KB of source.
+- **Not done in the shell:**
+  - tabs cannot be dragged between groups;
+  - the tab strip does not scroll;
+  - a graphics tab does not follow a file rename;
+  - the minimap check mark in the View menu is not visible in screenshots.
+- **Other follow-ups:**
+  - breakpoints live only in memory, they are not saved;
+  - DASM has no debuginfo loader;
+  - the PETSCII glyph table is approximate;
+  - the Gio macOS scale bug note has not been filed upstream;
+  - real-window visual checks of the debugger and the graphics editors have
+    not been done.
+
+## How to verify locally
+
+GitHub Actions minutes are used up, so all checks run on the Mac:
+
+```bash
+gofmt -l .
+go vet ./...
+GOOS=windows go vet ./...
+go test ./...
+go test -race ./...
+go run ./tools/bench -bin <binary>
+```
+
+VICE tests are opt-in (`PAGEZERO_VICE_TESTS=1`, VICE with `-sounddev dummy`;
+ROMs come from the local VICE install, never from the repo). The headless
+screenshots run with `PZ_SHOTS=<dir> go test ./internal/ui -run
+TestShellScreenshots`.

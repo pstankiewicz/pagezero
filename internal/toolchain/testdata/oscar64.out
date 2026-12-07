@@ -1,0 +1,12 @@
+{ROOT}/src/main.c(5, 12) : error 3002: Undefined identifier 'foo'
+{ROOT}/src/main.c(9, 1) : warning 3015: Unused variable 'tmp'
+{ROOT}/inc/x.h(2, 3) : info 3000: While expanding here
+src/rel.c(3, 1) : error 3001: Syntax error
+{ROOT}/src/a (1).c(4, 2) : error 3002: Name with parentheses and a " : " inside
+{ROOT}/src/main.c(7, 3) : error: no number in this message
+oscar64: error 2001: Cannot open source file 'nosuch.c'
+oscar64: warning 2003: no place
+oscar64: note 1: not a level
+{ROOT}/src/main.c(x, 3) : error 3002: bad line number
+{ROOT}/src/main.c(3) : error 3002: no column
+Writing <build/main.prg>

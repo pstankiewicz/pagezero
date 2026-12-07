@@ -23,6 +23,17 @@ idle_cpu_percent = 0.5
 # 1 fps timer, goes over this.
 idle_fps = 0.5
 
+# Open a generated 1 MB assembly file and colour all of it, ms (median).
+open_1mb_ms = 100
+
+# Key latency: from a typed character in the middle of a 1 MB file to the
+# end of the editor's layout (input handling, re-colouring, building the
+# frame), 99th percentile, ms. Measured without a window, so it is
+# PageZero's own work only. Drawing the frame is measured in a window and
+# reported, not budgeted: CI runners have no GPU (Mesa llvmpipe, Direct3D
+# WARP), and some window systems make input wait for the previous frame.
+key_p99_ms = 8
+
 # Overrides per CI runner (the matrix name in .github/workflows/ci.yml).
 # Only for runners whose hardware cannot meet the base budget; every
 # override needs a reason.
@@ -37,4 +48,6 @@ reason = "no GPU: Mesa llvmpipe renders in software and adds ~70 MB private memo
 
 [runner.macos-amd64]
 startup_ms = 600
-reason = "slow Intel VM with a software-emulated GPU; Metal start-up alone takes ~400 ms"
+key_p99_ms = 20
+idle_cpu_percent = 1.0
+reason = "slow Intel VM with a software-emulated GPU; Metal start-up alone takes ~400 ms; scheduling stalls put the key-latency p99 at ~11 ms while the median is 0.8 ms; VM timer overhead gives 0.5-1.1 % idle CPU with no frames drawn (0.04-0.14 % on a real Mac)"

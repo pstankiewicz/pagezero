@@ -1,0 +1,919 @@
+// Package project reads and validates pagezero.toml, the project file.
+//
+// A project file only describes what to build: targets, their sources and
+// link order, segments, build profiles. It can never name a program, a command
+// line or a place to write outside the project folder; those belong to the
+// user's settings. Unknown keys are errors, so a cloned repository cannot smuggle
+// in an "exe" or "args" setting that a newer build might honour.
+//
+// Example:
+//
+//	name = "demo"
+//	machine = "c64"
+//	default_profile = "debug"
+//
+//	[[targets]]
+//	name = "main"
+//	output = "build/main.prg"      # default: build/<name>.prg
+//	language = "auto"              # auto, asm, basic, sbasic, c
+//	assembler = "auto"             # auto, zpasm (built in), zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm
+//	sources = ["src/main.asm"]     # link order for linking assemblers (ca65)
+//
+// A C target lists C and assembly sources together and names a compiler by
+// its ID only; the program itself is in the user's settings:
+//
+//	[[targets]]
+//	name = "game"
+//	language = "c"
+//	compiler = "cc65"              # auto, cc65, oscar64, llvm-mos
+//	optimize = "speed"             # default, none, size, speed
+//	include_dirs = ["inc"]
+//	sources = ["src/main.c", "src/irq.s"]
+//
+//	[[targets.segments]]
+//	name = "code"
+//	start = 0x0810
+//	size = 0x2000                  # optional
+//
+// A BASIC target can be built with MOSpeed (the Java BASIC compiler, set up in
+// the user's settings) instead of the built-in tokenizer; only whitelisted
+// options can be given:
+//
+//	[[targets]]
+//	name = "fast"
+//	language = "basic"
+//	compiler = "mospeed"
+//	mospeed_options = ["nlangopt=true", "compactlevel=4"]
+//	sources = ["src/main.bas"]
+//
+// A disk target (language "disk", or an output that ends in .d64) writes a
+// .d64 image with the built-in disk writer. It lists the targets whose PRG goes
+// on the disk and the data files, and needs no sources:
+//
+//	[[targets]]
+//	name = "game"
+//	output = "build/game.d64"
+//	disk_name = "my game"          # default: the target name; up to 16 characters
+//	disk_id = "01"                 # two characters
+//	tracks = 35                    # 35 (default) or 40
+//	programs = [{ target = "main", name = "game" }]   # name is optional
+//	files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]
+//
+// A cartridge target (language "cart", or an output that ends in .crt) writes
+// a .crt image with the built-in writer (internal/cart). It lists what goes
+// in which bank and chip: a target's PRG (placed at its load address) or a
+// file of the project (placed at address, default the start of the chip).
+// Everything not covered is filled with $FF. The type decides the EXROM and
+// GAME lines:
+//
+//	[[targets]]
+//	name = "cart"
+//	output = "build/game.crt"
+//	cart_type = "8k"               # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean
+//	cart_name = "my game"          # up to 32 ASCII characters; default: the target name
+//	chips = [
+//	  { target = "rom" },                                  # bank 0, at the PRG's load address
+//	  { bank = 1, chip = "romh", path = "data/x.bin" },    # a file, at the start of the chip
+//	  { bank = 1, path = "data/y.bin", address = 0x8100 },
+//	]
+//
+//	[profiles.debug]
+//	defines = { DEBUG = 1 }
+//
+//	[profiles.release]
+package project
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/cart"
+	"pagezero/internal/disk"
+	"pagezero/internal/lang/basic"
+	"pagezero/internal/machine"
+	"pagezero/internal/toolchain"
+)
+
+// FileName is the name of the project file inside a project folder.
+const FileName = "pagezero.toml"
+
+// MaxFileSize bounds how much of a project file is read.
+const MaxFileSize = 1 << 20
+
+// Language selects how a target is built.
+type Language string
+
+const (
+	LangAuto    Language = "auto"
+	LangASM     Language = "asm"
+	LangBASIC   Language = "basic"
+	LangSBASIC  Language = "sbasic"
+	LangC       Language = "c"
+	LangProg8   Language = "prog8"
+	LangDisk    Language = "disk"
+	LangCart    Language = "cart"
+	defaultName          = "main"
+)
+
+// Assemblers a target may name. "auto" detects from the source.
+var Assemblers = []string{"auto", "zpasm", "zpasm-acme", "zpasm-64tass", "acme", "64tass", "kickass", "ca65", "dasm"}
+
+// Compilers a C target may name. "auto" takes the user's default compiler,
+// else the first one installed.
+var Compilers = []string{"auto", "cc65", "oscar64", "llvm-mos"}
+
+// CompilerMoSpeed is the compiler a BASIC target may name to build with
+// MOSpeed instead of the built-in tokenizer.
+const CompilerMoSpeed = "mospeed"
+
+// Optimizations a C target may ask for. Each compiler maps them to its own
+// flags; a project can never pass raw flags.
+var Optimizations = []string{"default", "none", "size", "speed"}
+
+// Profile names the build profiles. Only these two exist.
+const (
+	ProfileDebug   = "debug"
+	ProfileRelease = "release"
+)
+
+// Segment is a named address range of a target.
+type Segment struct {
+	Name  string `toml:"name"`
+	Start int    `toml:"start"`
+	Size  int    `toml:"size"` // 0: unspecified
+}
+
+// Target is one build product.
+type Target struct {
+	Name      string    `toml:"name"`
+	Output    string    `toml:"output"`
+	Language  Language  `toml:"language"`
+	Assembler string    `toml:"assembler"`
+	Sources   []string  `toml:"sources"`
+	Segments  []Segment `toml:"segments"`
+	// The next three apply to C targets (language "c", or "auto" with a .c
+	// entry source).
+	Compiler    string   `toml:"compiler"`     // see Compilers; "" means "auto"
+	Optimize    string   `toml:"optimize"`     // see Optimizations; "" means "default"
+	IncludeDirs []string `toml:"include_dirs"` // project-relative folders searched for headers
+	// Prog8c is the path (inside the project) of a prog8c jar to use for
+	// this target instead of the one in the user's settings. Only a .jar is
+	// accepted: a project file never names a program to start.
+	Prog8c string `toml:"prog8c"`
+	// Prog8Args are extra prog8c switches; only those of
+	// toolchain.Prog8SafeFlag are accepted.
+	Prog8Args []string `toml:"prog8_args"`
+	// Dialect is the BASIC dialect of a "basic" target: "v2", "simons", "tsb"
+	// or "tsbneo"; empty takes it from the source (a #dialect directive or
+	// the .sbs and .tsb extensions). A #dialect directive in the source wins.
+	Dialect string `toml:"dialect"`
+	// MoSpeedOptions are MOSpeed options ("nlangopt=false") for a BASIC
+	// target whose compiler is "mospeed"; only those of
+	// toolchain.MoSpeedOption are accepted.
+	MoSpeedOptions []string `toml:"mospeed_options"`
+	// The next five apply to disk targets (language "disk").
+	DiskName string        `toml:"disk_name"` // default: the target name
+	DiskID   string        `toml:"disk_id"`   // default "01"
+	Tracks   int           `toml:"tracks"`    // 35 (default) or 40
+	Programs []DiskProgram `toml:"programs"`  // PRG outputs of other targets
+	Files    []DiskFile    `toml:"files"`     // data files of the project
+	// The next three apply to cartridge targets (language "cart").
+	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
+	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
+	Chips    []CartInput `toml:"chips"`     // what goes where
+}
+
+// CartInput puts a built program or a file of the project in a cartridge.
+// Exactly one of Target and Path is set.
+type CartInput struct {
+	Bank int `toml:"bank"`
+	// Chip is "roml" or "romh"; empty lets the address decide. A chip named
+	// here must hold the whole input.
+	Chip string `toml:"chip"`
+	// Target is a target whose PRG goes in at its load address (or at
+	// Address); Path is a file of the project, a .prg like a target, any
+	// other file as raw bytes.
+	Target string `toml:"target"`
+	Path   string `toml:"path"`
+	// Address is where the first byte goes in the CPU's address space. Zero
+	// means the load address of a PRG, or the start of the chip for raw bytes.
+	Address int `toml:"address"`
+}
+
+// MaxCartInputs bounds the inputs of one cartridge target.
+const MaxCartInputs = 256
+
+// Issue keys of the cartridge fields; the UI translates them (Arg is the
+// value of the message).
+const (
+	KeyCartType    = "crt_cfg_type"
+	KeyCartName    = "crt_cfg_name"
+	KeyCartNoInput = "crt_cfg_no_input"
+	KeyCartInput   = "crt_cfg_input"
+	KeyCartChip    = "crt_cfg_chip"
+	KeyCartBank    = "crt_cfg_bank"
+	KeyCartAddress = "crt_cfg_address"
+	KeyCartTarget  = "crt_cfg_target"
+	KeyCartFields  = "crt_cfg_fields"
+	KeyCartSources = "crt_cfg_sources"
+	KeyCartMany    = "crt_cfg_many"
+)
+
+// DiskProgram puts the PRG of another target on a disk.
+type DiskProgram struct {
+	Target string `toml:"target"`
+	Name   string `toml:"name"` // name on the disk; default: the target name
+}
+
+// DiskFile puts a project file on a disk.
+type DiskFile struct {
+	Path string `toml:"path"`
+	Name string `toml:"name"` // name on the disk; default: the file name without its extension
+	Type string `toml:"type"` // prg, seq, usr or del; default prg for .prg files, else seq
+}
+
+// MaxDiskFiles bounds the files of one disk target.
+const MaxDiskFiles = disk.MaxEntries
+
+// Profile holds build settings that differ between debug and release.
+type Profile struct {
+	// Defines are numeric symbols handed to the assembler (name -> value).
+	Defines map[string]int64 `toml:"defines"`
+}
+
+// Project is a validated project.
+type Project struct {
+	Root           string `toml:"-"` // absolute folder holding pagezero.toml
+	Name           string `toml:"name"`
+	Machine        string `toml:"machine"`
+	DefaultProfile string `toml:"default_profile"`
+	Targets        []Target
+	Profiles       map[string]Profile `toml:"profiles"`
+}
+
+// rawProject mirrors the file; Targets uses the TOML name "targets".
+type rawProject struct {
+	Name           string             `toml:"name"`
+	Machine        string             `toml:"machine"`
+	DefaultProfile string             `toml:"default_profile"`
+	Targets        []Target           `toml:"targets"`
+	Profiles       map[string]Profile `toml:"profiles"`
+}
+
+// Issue is one problem found in a project file.
+type Issue struct {
+	Field   string // dotted location such as "targets[0].output"; may be empty
+	Message string
+	// Key is the ID of a localized message for the issues PageZero words
+	// itself (the cartridge fields) and Arg its value; Message is the English
+	// text. Both are empty for other issues.
+	Key, Arg string
+}
+
+func (i Issue) String() string {
+	if i.Field == "" {
+		return i.Message
+	}
+	return i.Field + ": " + i.Message
+}
+
+// ValidationError lists every problem found in a project file.
+type ValidationError struct{ Issues []Issue }
+
+func (e *ValidationError) Error() string {
+	var b strings.Builder
+	for n, i := range e.Issues {
+		if n > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(i.String())
+	}
+	return b.String()
+}
+
+// Load reads and validates dir/pagezero.toml.
+func Load(dir string) (*Project, error) {
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(filepath.Join(root, FileName))
+	if err != nil {
+		return nil, &toolchain.Keyed{Key: "prj_open", Arg: err.Error(), Msg: "project: " + err.Error(), Cause: err}
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
+	if err != nil {
+		return nil, &toolchain.Keyed{Key: "prj_open", Arg: err.Error(), Msg: "project: " + err.Error(), Cause: err}
+	}
+	if len(data) > MaxFileSize {
+		return nil, toolchain.NewKeyed("prj_too_big", fmt.Sprint(MaxFileSize), "project: %s is larger than %d bytes", FileName, MaxFileSize)
+	}
+	return Parse(data, root)
+}
+
+// Parse decodes and validates project data for the folder root, which must
+// exist. Defaults are filled in.
+func Parse(data []byte, root string) (*Project, error) {
+	return parse(data, root, FoldCase())
+}
+
+var forbiddenKeys = map[string]bool{
+	"program": true, "exe": true, "executable": true, "command": true, "cmd": true,
+	"args": true, "arguments": true, "flags": true, "tool": true, "compiler": true,
+	"script": true, "shell": true, "env": true, "emulator": true, "vice": true,
+}
+
+func parse(data []byte, root string, fold bool) (*Project, error) {
+	if !filepath.IsAbs(root) {
+		return nil, errors.New("project: root must be an absolute path")
+	}
+	var raw rawProject
+	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&raw)
+	if err != nil {
+		var pe toml.ParseError
+		if errors.As(err, &pe) {
+			arg := fmt.Sprintf("line %d: %s", pe.Position.Line, pe.Message)
+			return nil, &ValidationError{Issues: []Issue{{Message: arg, Key: "prj_syntax", Arg: arg}}}
+		}
+		return nil, &ValidationError{Issues: []Issue{{Message: err.Error(), Key: "prj_syntax", Arg: err.Error()}}}
+	}
+	var issues []Issue
+	var unknown []string
+	for _, k := range md.Undecoded() {
+		unknown = append(unknown, k.String())
+	}
+	sort.Strings(unknown)
+	for _, k := range unknown {
+		leaf := k[strings.LastIndexByte(k, '.')+1:]
+		msg, key := "unknown key", "prj_unknown_key"
+		if forbiddenKeys[strings.ToLower(leaf)] {
+			msg = "unknown key; a project cannot choose programs or command lines, set them in the user settings"
+			key = "prj_forbidden_key"
+		}
+		issues = append(issues, Issue{Field: k, Message: msg, Key: key, Arg: k})
+	}
+
+	p := &Project{
+		Root: root, Name: raw.Name, Machine: raw.Machine, DefaultProfile: raw.DefaultProfile,
+		Targets: raw.Targets, Profiles: raw.Profiles,
+	}
+	add := func(field, key, arg, format string, args ...any) {
+		issues = append(issues, newIssue(field, key, arg, format, args...))
+	}
+	addErr := func(field string, err error) {
+		issues = append(issues, errIssue(field, err))
+	}
+
+	if p.Name == "" {
+		p.Name = filepath.Base(root)
+	}
+	if !validName(p.Name, 128, " ") {
+		add("name", "prj_name", p.Name, "invalid project name")
+	}
+	if p.Machine == "" {
+		p.Machine = machine.Default().ID
+	}
+	if _, ok := machine.Get(p.Machine); !ok {
+		add("machine", "prj_machine", fmt.Sprintf("%q (%s)", p.Machine, strings.Join(machine.IDs(), ", ")), "unknown machine %q (known: %s)", p.Machine, strings.Join(machine.IDs(), ", "))
+	}
+	if p.DefaultProfile == "" {
+		p.DefaultProfile = ProfileDebug
+	}
+	if p.DefaultProfile != ProfileDebug && p.DefaultProfile != ProfileRelease {
+		add("default_profile", "prj_default_profile", "", "must be %q or %q", ProfileDebug, ProfileRelease)
+	}
+	if p.Profiles == nil {
+		p.Profiles = map[string]Profile{}
+	}
+	names := make([]string, 0, len(p.Profiles))
+	for n := range p.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		field := "profiles." + n
+		if n != ProfileDebug && n != ProfileRelease {
+			add(field, "prj_profile", n, "unknown profile (only %q and %q exist)", ProfileDebug, ProfileRelease)
+			continue
+		}
+		defs := make([]string, 0, len(p.Profiles[n].Defines))
+		for d := range p.Profiles[n].Defines {
+			defs = append(defs, d)
+		}
+		sort.Strings(defs)
+		for _, d := range defs {
+			if !validIdent(d, 64) {
+				add(field+".defines", "prj_define", fmt.Sprintf("%q", d), "invalid symbol name %q", d)
+			}
+		}
+	}
+	for _, n := range []string{ProfileDebug, ProfileRelease} {
+		if _, ok := p.Profiles[n]; !ok {
+			p.Profiles[n] = Profile{}
+		}
+	}
+
+	if len(p.Targets) == 0 {
+		add("targets", "prj_no_targets", "", "at least one target is required")
+	}
+	if len(p.Targets) > 64 {
+		add("targets", "prj_many_targets", "64", "too many targets (limit 64)")
+	}
+	outputs := map[int]string{}
+	for i := range p.Targets {
+		t := &p.Targets[i]
+		field := fmt.Sprintf("targets[%d]", i)
+		if t.Name == "" {
+			t.Name = defaultName
+			if i > 0 {
+				t.Name = fmt.Sprintf("%s%d", defaultName, i+1)
+			}
+		}
+		if !validName(t.Name, 64, "") {
+			add(field+".name", "prj_target_name", fmt.Sprintf("%q", t.Name), "invalid target name %q (letters, digits, '.', '_' and '-' only)", t.Name)
+		}
+		for j := 0; j < i; j++ {
+			if samePath(p.Targets[j].Name, t.Name, fold) {
+				add(field+".name", "prj_target_dup", fmt.Sprintf("%q", t.Name), "duplicate target name %q", t.Name)
+			}
+		}
+		if t.Language == "" {
+			t.Language = LangAuto
+		}
+		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".d64") {
+			t.Language = LangDisk
+		}
+		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".crt") {
+			t.Language = LangCart
+		}
+		if t.Output == "" && validName(t.Name, 64, "") {
+			t.Output = "build/" + t.Name + ".prg"
+			if t.Language == LangDisk {
+				t.Output = "build/" + t.Name + ".d64"
+			}
+			if t.Language == LangCart {
+				t.Output = "build/" + t.Name + ".crt"
+			}
+		}
+		switch t.Language {
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk, LangCart:
+		default:
+			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, disk, cart)", t.Language)
+		}
+		if t.Dialect != "" {
+			if _, ok := basic.DialectByID(t.Dialect); !ok {
+				add(field+".dialect", "prj_dialect", fmt.Sprintf("%q", t.Dialect), "unknown BASIC dialect %q (v2, simons, tsb, tsbneo)", t.Dialect)
+			} else if t.Language != LangBASIC && t.Language != LangAuto {
+				add(field+".dialect", "prj_dialect_lang", "", "a dialect applies to language \"basic\" only")
+			}
+		}
+		if t.Assembler == "" {
+			t.Assembler = "auto"
+		}
+		if !contains(Assemblers, t.Assembler) {
+			add(field+".assembler", "prj_assembler", fmt.Sprintf("%q (%s)", t.Assembler, strings.Join(Assemblers, ", ")), "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangDisk || t.Language == LangCart) {
+			add(field+".assembler", "prj_assembler_lang", fmt.Sprintf("%q", t.Language), "an assembler cannot be set for language %q", t.Language)
+		}
+		if t.Compiler == "" {
+			t.Compiler = "auto"
+		}
+		if t.Optimize == "" {
+			t.Optimize = "default"
+		}
+		mospeed := t.Compiler == CompilerMoSpeed && (t.Language == LangBASIC || t.Language == LangAuto)
+		if !contains(Compilers, t.Compiler) && !mospeed {
+			add(field+".compiler", "prj_compiler", fmt.Sprintf("%q (%s)", t.Compiler, strings.Join(Compilers, ", ")), "unknown compiler %q (%s)", t.Compiler, strings.Join(Compilers, ", "))
+		}
+		if !contains(Optimizations, t.Optimize) {
+			add(field+".optimize", "prj_optimize", fmt.Sprintf("%q (%s)", t.Optimize, strings.Join(Optimizations, ", ")), "unknown optimization %q (%s)", t.Optimize, strings.Join(Optimizations, ", "))
+		}
+		if t.Language != LangC && t.Language != LangAuto {
+			switch {
+			case t.Compiler != "auto" && !mospeed:
+				add(field+".compiler", "prj_compiler_lang", fmt.Sprintf("%q", t.Language), "a compiler cannot be set for language %q", t.Language)
+			case t.Optimize != "default":
+				add(field+".optimize", "prj_optimize_lang", "", "optimize applies to language \"c\" only")
+			case len(t.IncludeDirs) > 0:
+				add(field+".include_dirs", "prj_include_lang", "", "include_dirs applies to language \"c\" only")
+			}
+		}
+		if len(t.IncludeDirs) > 64 {
+			add(field+".include_dirs", "prj_include_many", "64", "too many include folders (limit 64)")
+			t.IncludeDirs = t.IncludeDirs[:64]
+		}
+		for j, d := range t.IncludeDirs {
+			df := fmt.Sprintf("%s.include_dirs[%d]", field, j)
+			if _, err := resolveIn(root, d, fold); err != nil {
+				addErr(df, err)
+			}
+		}
+
+		if t.Language == LangDisk {
+			if len(t.Sources) > 0 {
+				add(field+".sources", "prj_disk_sources", "", "a disk target has no sources; list targets in programs and data files in files")
+				t.Sources = nil
+			}
+			checkDisk(t, field, root, fold, add, addErr)
+		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || len(t.Programs) > 0 || len(t.Files) > 0 {
+			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, programs and files apply to language \"disk\" only")
+		}
+		if t.Language == LangCart {
+			if len(t.Sources) > 0 {
+				add(field+".sources", KeyCartSources, "", "a cartridge target has no sources; list what goes in it in chips")
+				t.Sources = nil
+			}
+			checkCart(t, field, root, fold, add, addErr)
+		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 {
+			add(field, KeyCartFields, "", "cart_type, cart_name and chips apply to language \"cart\" only")
+		}
+		if len(t.Sources) == 0 && t.Language != LangDisk && t.Language != LangCart {
+			add(field+".sources", "prj_no_sources", "", "at least one source is required")
+		}
+		if len(t.Sources) > 256 {
+			add(field+".sources", "prj_many_sources", "256", "too many sources (limit 256)")
+			t.Sources = t.Sources[:256]
+		}
+		for j, s := range t.Sources {
+			sf := fmt.Sprintf("%s.sources[%d]", field, j)
+			if _, err := resolveIn(root, s, fold); err != nil {
+				addErr(sf, err)
+				continue
+			}
+			for k := 0; k < j; k++ {
+				if samePath(t.Sources[k], s, fold) {
+					add(sf, "prj_source_dup", fmt.Sprintf("%q", s), "duplicate source %q", s)
+				}
+			}
+		}
+
+		if t.Output != "" {
+			if _, err := resolveIn(root, t.Output, fold); err != nil {
+				addErr(field+".output", err)
+			} else {
+				switch ext := strings.ToLower(filepath.Ext(t.Output)); {
+				case t.Language == LangDisk && ext != ".d64":
+					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64 file")
+				case t.Language == LangCart && ext != ".crt":
+					add(field+".output", "prj_output_cart", "", "a cartridge target writes a .crt file")
+				case t.Language != LangDisk && t.Language != LangCart && ext != ".prg":
+					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64 for disk targets, .crt for cartridge targets) are supported")
+				}
+				for _, s := range t.Sources {
+					if samePath(s, t.Output, fold) {
+						add(field+".output", "prj_output_overwrites", fmt.Sprintf("%q", s), "the output overwrites the source %q", s)
+					}
+				}
+				for j := 0; j < i; j++ {
+					if o, ok := outputs[j]; ok && samePath(o, t.Output, fold) {
+						add(field+".output", "prj_output_same", fmt.Sprintf("%q", p.Targets[j].Name), "same output as target %q", p.Targets[j].Name)
+					}
+				}
+				outputs[i] = t.Output
+			}
+		}
+
+		if t.Prog8c != "" {
+			if !strings.EqualFold(filepath.Ext(t.Prog8c), ".jar") {
+				add(field+".prog8c", "prj_prog8c", "", "only a .jar inside the project can be named here; set the program in the user's settings")
+			} else if _, err := resolveIn(root, t.Prog8c, fold); err != nil {
+				addErr(field+".prog8c", err)
+			}
+		}
+		if len(t.MoSpeedOptions) > 0 && !mospeed {
+			add(field+".mospeed_options", "prj_mospeed_lang", CompilerMoSpeed, "mospeed_options apply to a BASIC target with compiler = %q only", CompilerMoSpeed)
+		}
+		if len(t.MoSpeedOptions) > 64 {
+			add(field+".mospeed_options", "prj_mospeed_many", "64", "too many options (limit 64)")
+			t.MoSpeedOptions = t.MoSpeedOptions[:64]
+		}
+		for j, a := range t.MoSpeedOptions {
+			if _, ok := toolchain.MoSpeedOption(a); !ok {
+				add(fmt.Sprintf("%s.mospeed_options[%d]", field, j), "prj_mospeed_option", fmt.Sprintf("%q", a), "MOSpeed option %q is not allowed in a project file", a)
+			}
+		}
+		for j, a := range t.Prog8Args {
+			if !toolchain.Prog8SafeFlag(a) {
+				add(fmt.Sprintf("%s.prog8_args[%d]", field, j), "prj_prog8_arg", fmt.Sprintf("%q", a), "prog8c option %q is not allowed in a project file", a)
+			}
+		}
+
+		for j, s := range t.Segments {
+			sf := fmt.Sprintf("%s.segments[%d]", field, j)
+			if !validName(s.Name, 64, "") {
+				add(sf+".name", "prj_segment_name", fmt.Sprintf("%q", s.Name), "invalid segment name %q", s.Name)
+			}
+			for k := 0; k < j; k++ {
+				if samePath(t.Segments[k].Name, s.Name, fold) {
+					add(sf+".name", "prj_segment_dup", fmt.Sprintf("%q", s.Name), "duplicate segment name %q", s.Name)
+				}
+			}
+			if s.Start < 0 || s.Start > 0xffff {
+				add(sf+".start", "prj_segment_start", fmt.Sprint(s.Start), "address %d is outside 0-65535", s.Start)
+			}
+			if s.Size < 0 || s.Start >= 0 && s.Start <= 0xffff && s.Start+s.Size > 0x10000 {
+				add(sf+".size", "prj_segment_size", fmt.Sprint(s.Size), "size %d does not fit in memory", s.Size)
+			}
+			for k := 0; k < j; k++ {
+				o := t.Segments[k]
+				if s.Size > 0 && o.Size > 0 && s.Start < o.Start+o.Size && o.Start < s.Start+s.Size {
+					add(sf, "prj_segment_overlap", fmt.Sprintf("%q", o.Name), "overlaps segment %q", o.Name)
+				}
+			}
+		}
+	}
+	for i := range p.Targets {
+		t := &p.Targets[i]
+		for j, pr := range t.Programs {
+			f := fmt.Sprintf("targets[%d].programs[%d].target", i, j)
+			ref, ok := p.target(pr.Target, fold)
+			switch {
+			case pr.Target == "":
+				// reported by checkDisk
+			case !ok:
+				add(f, "prj_disk_no_target", fmt.Sprintf("%q", pr.Target), "no target %q", pr.Target)
+			case ref.Language == LangDisk:
+				add(f, "prj_disk_in_disk", fmt.Sprintf("%q", pr.Target), "target %q is a disk; a disk cannot hold a disk", pr.Target)
+			}
+		}
+		for j, in := range t.Chips {
+			f := fmt.Sprintf("targets[%d].chips[%d].target", i, j)
+			if in.Target == "" {
+				continue // reported by checkCart
+			}
+			ref, ok := p.target(in.Target, fold)
+			switch {
+			case !ok:
+				add(f, KeyCartTarget, in.Target, "no target %q", in.Target)
+			case ref.Language == LangDisk || ref.Language == LangCart:
+				add(f, KeyCartTarget, in.Target, "target %q is a disk or a cartridge, not a program", in.Target)
+			}
+		}
+	}
+	if len(issues) > 0 {
+		return nil, &ValidationError{Issues: issues}
+	}
+	return p, nil
+}
+
+// checkCart validates the cartridge fields of a target and fills in defaults.
+// The targets the inputs name are checked once all targets are known.
+func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.CartType == "" {
+		t.CartType = string(cart.Kind8K)
+	}
+	kind, ok := cart.ParseKind(t.CartType)
+	if !ok {
+		names := make([]string, 0, 6)
+		for _, k := range cart.Kinds() {
+			names = append(names, string(k))
+		}
+		add(field+".cart_type", KeyCartType, t.CartType, fmt.Sprintf("unknown cartridge type %q (%s)", t.CartType, strings.Join(names, ", ")))
+	}
+	if t.CartName == "" {
+		t.CartName = "PageZero"
+		if _, err := cart.NewBuilder(cart.Kind8K, t.Name); err == nil {
+			t.CartName = t.Name
+		}
+	}
+	if _, err := cart.NewBuilder(cart.Kind8K, t.CartName); err != nil {
+		add(field+".cart_name", KeyCartName, t.CartName, fmt.Sprintf("invalid cartridge name %q (up to %d printable ASCII characters)", t.CartName, cart.MaxNameLen))
+	}
+	if len(t.Chips) == 0 {
+		add(field+".chips", KeyCartNoInput, "", "a cartridge target needs at least one entry in chips")
+	}
+	if len(t.Chips) > MaxCartInputs {
+		add(field+".chips", KeyCartMany, fmt.Sprint(MaxCartInputs), fmt.Sprintf("too many chips entries (limit %d)", MaxCartInputs))
+		return
+	}
+	for j := range t.Chips {
+		in := &t.Chips[j]
+		f := fmt.Sprintf("%s.chips[%d]", field, j)
+		switch {
+		case in.Target == "" && in.Path == "", in.Target != "" && in.Path != "":
+			add(f, KeyCartInput, "", "name exactly one of target and path")
+		case in.Path != "":
+			if _, err := resolveIn(root, in.Path, fold); err != nil {
+				addErr(f+".path", err)
+			}
+		}
+		if in.Address < 0 || in.Address > 0xFFFF {
+			add(f+".address", KeyCartAddress, fmt.Sprint(in.Address), fmt.Sprintf("address %d is outside 0-65535", in.Address))
+		}
+		if ok {
+			if in.Bank < 0 || in.Bank > cart.MaxBank(kind) {
+				add(f+".bank", KeyCartBank, fmt.Sprintf("%d (0 to %d)", in.Bank, cart.MaxBank(kind)),
+					fmt.Sprintf("bank %d does not exist in a %s cartridge (0 to %d)", in.Bank, kind, cart.MaxBank(kind)))
+			}
+			if in.Chip != "" {
+				if _, _, has := cart.Window(kind, in.Chip); !has {
+					add(f+".chip", KeyCartChip, in.Chip, fmt.Sprintf("a %s cartridge has no chip %q", kind, in.Chip))
+				}
+			}
+		}
+	}
+}
+
+// checkDisk validates the disk fields of a target and fills in defaults.
+func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.DiskName == "" {
+		t.DiskName = t.Name
+		if len(t.DiskName) > disk.MaxNameLen {
+			t.DiskName = t.DiskName[:disk.MaxNameLen]
+		}
+	}
+	if t.DiskID == "" {
+		t.DiskID = "01"
+	}
+	if t.Tracks == 0 {
+		t.Tracks = disk.Tracks35
+	}
+	if _, err := disk.New(disk.Options{Name: t.DiskName, ID: t.DiskID, Tracks: t.Tracks}); err != nil {
+		switch {
+		case errors.Is(err, disk.ErrBadTracks):
+			addErr(field+".tracks", disk.Problem(err))
+		case strings.HasPrefix(err.Error(), "disk ID"):
+			addErr(field+".disk_id", disk.Problem(err))
+		default:
+			addErr(field+".disk_name", disk.Problem(err))
+		}
+	}
+	if len(t.Programs)+len(t.Files) == 0 {
+		add(field, "prj_disk_empty", "", "a disk target needs at least one entry in programs or files")
+	}
+	if len(t.Programs)+len(t.Files) > MaxDiskFiles {
+		add(field, "prj_disk_many", fmt.Sprint(MaxDiskFiles), "too many files on a disk (limit %d)", MaxDiskFiles)
+		return
+	}
+	names := map[string]string{}
+	use := func(f, name string) {
+		pn, err := disk.FileName(name)
+		if err != nil {
+			addErr(f, disk.Problem(err))
+			return
+		}
+		if prev, dup := names[string(pn)]; dup {
+			add(f, "prj_disk_name_used", fmt.Sprintf("%q (%s)", name, prev), "the name %q is already used by %s", name, prev)
+			return
+		}
+		names[string(pn)] = f
+	}
+	for j := range t.Programs {
+		pr := &t.Programs[j]
+		f := fmt.Sprintf("%s.programs[%d]", field, j)
+		if pr.Target == "" {
+			add(f+".target", "prj_disk_target_required", "", "a target name is required")
+			continue
+		}
+		if samePath(pr.Target, t.Name, fold) {
+			add(f+".target", "prj_disk_self", "", "a disk cannot hold itself")
+		}
+		if pr.Name == "" {
+			pr.Name = pr.Target
+		}
+		use(f+".name", pr.Name)
+	}
+	for j := range t.Files {
+		df := &t.Files[j]
+		f := fmt.Sprintf("%s.files[%d]", field, j)
+		if _, err := resolveIn(root, df.Path, fold); err != nil {
+			addErr(f+".path", err)
+			continue
+		}
+		base := df.Path[strings.LastIndexByte(df.Path, '/')+1:]
+		ext := strings.ToLower(filepath.Ext(base))
+		if df.Name == "" {
+			df.Name = strings.TrimSuffix(base, filepath.Ext(base))
+		}
+		if df.Type == "" {
+			df.Type = "seq"
+			if ext == ".prg" {
+				df.Type = "prg"
+			}
+		}
+		if _, ok := disk.ParseType(df.Type); !ok {
+			add(f+".type", "prj_disk_type", fmt.Sprintf("%q", df.Type), "unknown file type %q (prg, seq, usr, del)", df.Type)
+		}
+		use(f+".name", df.Name)
+	}
+}
+
+// target finds a target by name.
+func (p *Project) target(name string, fold bool) (*Target, bool) {
+	for i := range p.Targets {
+		if samePath(p.Targets[i].Name, name, fold) {
+			return &p.Targets[i], true
+		}
+	}
+	return nil, false
+}
+
+// Target returns the target with the given name.
+func (p *Project) Target(name string) (*Target, bool) {
+	for i := range p.Targets {
+		if samePath(p.Targets[i].Name, name, FoldCase()) {
+			return &p.Targets[i], true
+		}
+	}
+	return nil, false
+}
+
+// Resolve turns a project-relative slash path into an absolute path, checking
+// again (symbolic links can change after Load) that it stays inside the
+// project folder.
+func (p *Project) Resolve(rel string) (string, error) {
+	return resolveIn(p.Root, rel, FoldCase())
+}
+
+// Rel turns an absolute path inside the project into a project-relative slash
+// path, keeping the spelling of abs. It reports false for a path outside the
+// project folder.
+func (p *Project) Rel(abs string) (string, bool) {
+	abs = filepath.Clean(abs)
+	if !filepath.IsAbs(abs) {
+		return "", false
+	}
+	fold := FoldCase()
+	root := strings.Split(filepath.Clean(p.Root), string(filepath.Separator))
+	path := strings.Split(abs, string(filepath.Separator))
+	if len(path) <= len(root) {
+		return "", false
+	}
+	for i, el := range root {
+		if !samePath(el, path[i], fold) {
+			return "", false
+		}
+	}
+	return strings.Join(path[len(root):], "/"), true
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// validName accepts letters, digits, '.', '_', '-' and the extra characters.
+func validName(s string, max int, extra string) bool {
+	if s == "" || len(s) > max || s[0] == '.' || s[0] == '-' {
+		return false
+	}
+	for _, r := range s {
+		ok := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+			r == '.' || r == '_' || r == '-' || strings.ContainsRune(extra, r) || r > 0x7f && r != 0xfffd
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func validIdent(s string, max int) bool {
+	if s == "" || len(s) > max {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// addFunc records one issue of a project file: where it is, the ID of its
+// localized message, the value of that message and the English text (a
+// format with its arguments).
+type addFunc func(field, key, arg, format string, args ...any)
+
+// newIssue makes an issue. With no args the format is the text as it is.
+func newIssue(field, key, arg, format string, args ...any) Issue {
+	msg := format
+	if len(args) > 0 {
+		msg = fmt.Sprintf(format, args...)
+	}
+	return Issue{Field: field, Message: msg, Key: key, Arg: arg}
+}
+
+// errIssue makes an issue of an error; a toolchain.Keyed error brings its own
+// message ID and value.
+func errIssue(field string, err error) Issue {
+	var k *toolchain.Keyed
+	if errors.As(err, &k) {
+		return Issue{Field: field, Message: err.Error(), Key: k.Key, Arg: k.Arg}
+	}
+	return Issue{Field: field, Message: err.Error()}
+}
