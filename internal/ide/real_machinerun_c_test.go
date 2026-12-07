@@ -35,7 +35,9 @@ func TestRealVICEMachineRunTimeErrorsC(t *testing.T) {
 	if exe, err = filepath.Abs(exe); err != nil {
 		t.Fatal(err)
 	}
-	const prog = "int main(void)\n{\n    void (*f)(void) = (void (*)(void))%ADDR%;\n    f();\n    return 0;\n}\n"
+	// the call is on line 6
+	const prog = "typedef void (*func)(void);\n\nint main(void)\n{\n    func f = (func)%ADDR%;\n    f();\n    return 0;\n}\n"
+	const callLine = 6
 	cases := []struct {
 		name string
 		addr string
@@ -76,8 +78,8 @@ func TestRealVICEMachineRunTimeErrorsC(t *testing.T) {
 				if st.RuntimeSeq > seq+1 {
 					for _, re := range st.Runtime {
 						if re.Machine != nil && re.Machine.Kind == c.kind {
-							if re.File != "" && re.File != "src/main.c" {
-								t.Fatalf("event at %s:%d", re.File, re.Line)
+							if re.File != "src/main.c" || re.Line != callLine {
+								t.Fatalf("event at %s:%d, want src/main.c:%d", re.File, re.Line, callLine)
 							}
 							return
 						}

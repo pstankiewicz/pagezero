@@ -48,14 +48,18 @@ const (
 
 // MachineEvent is one error the watch saw.
 type MachineEvent struct {
-	Kind          MachineKind
-	PC            uint16 // where the CPU was (of BRK: the BRK instruction)
-	Opcode        byte
-	A, X, Y, SP   uint8
-	Flags         uint8
-	Stack         []byte // the top of the stack, lowest address first, at most MaxMachineStack bytes
-	Caller        int    // the address a JSR came from (return address - 2), -1 unknown
-	StackPointers bool   // Stack holds data
+	Kind        MachineKind
+	PC          uint16 // where the CPU was (of BRK: the BRK instruction)
+	Opcode      byte
+	A, X, Y, SP uint8
+	Flags       uint8
+	Stack       []byte // the top of the stack, lowest address first, at most MaxMachineStack bytes
+	Caller      int    // the address a JSR came from (return address - 2), -1 unknown
+	// From is the address of the instruction that led to a jump, return or
+	// execution in I/O space (a JMP, JSR, RTS, RTI, ...), from the CPU history
+	// of VICE; -1 when unknown.
+	From          int
+	StackPointers bool // Stack holds data
 }
 
 // MaxMachineStack bounds MachineEvent.Stack.
@@ -290,7 +294,7 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 		}
 	}
 	ev := MachineEvent{A: uint8(w.reg(rs, "A")), X: uint8(w.reg(rs, "X")), Y: uint8(w.reg(rs, "Y")),
-		SP: uint8(w.reg(rs, "SP")), Flags: uint8(w.reg(rs, "FL")), PC: w.reg16(rs), Caller: -1}
+		SP: uint8(w.reg(rs, "SP")), Flags: uint8(w.reg(rs, "FL")), PC: w.reg16(rs), Caller: -1, From: -1}
 	if jam >= 0 {
 		resume = false // a jammed CPU stays so
 		ev.Kind, ev.PC = MachineJAM, uint16(jam)
@@ -327,10 +331,12 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 	case hits[w.ovfCP] && w.ovfCP != 0:
 		ev.Kind = MachineStackOver
 		ev.Stack = top(MaxMachineStack)
+		w.causing(ctx, &ev)
 		w.fill(ctx, &ev)
 		w.report(ev)
 	case hits[w.undCP] && w.undCP != 0:
 		ev.Kind = MachineStackUnder
+		w.causing(ctx, &ev)
 		w.fill(ctx, &ev)
 		w.report(ev)
 	case hits[w.ioCP]:
@@ -341,6 +347,7 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 		if m := p[0] & 7; m&3 != 0 && m&4 != 0 {
 			ev.Kind = MachineIOExec
 			ev.Stack = top(MaxMachineStack)
+			ev.From = w.previous(ctx)
 			w.fill(ctx, &ev)
 			w.report(ev)
 			return
@@ -359,6 +366,7 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 			}
 			ev.Kind = MachineBadJump
 			ev.Stack = top(MaxMachineStack)
+			ev.From = w.previous(ctx)
 			if sp+2 <= 0xFF {
 				if sp >= 1 && (int(stack[sp-1])|int(stack[sp])<<8)+1 == pc {
 					ev.Kind = MachineBadReturn // the bytes an RTS just pulled
@@ -373,6 +381,31 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 			w.report(ev)
 			return
 		}
+	}
+}
+
+// previous is the address of the last instruction the CPU executed, from
+// VICE's CPU history; -1 when it cannot say.
+func (w *MachineWatch) previous(ctx context.Context) int {
+	id, ok := w.regs["PC"]
+	if !ok {
+		return -1
+	}
+	h, err := w.c.CPUHistory(ctx, binmon.MemMain, 1)
+	if err != nil || len(h) == 0 {
+		return -1
+	}
+	if pc, ok := h[len(h)-1].Register(id); ok {
+		return int(pc)
+	}
+	return -1
+}
+
+// causing moves the PC of a stack event back to the instruction that
+// pushed or pulled: the checkpoint fires after the instruction completed.
+func (w *MachineWatch) causing(ctx context.Context, ev *MachineEvent) {
+	if pc := w.previous(ctx); pc >= 0 {
+		ev.PC = uint16(pc)
 	}
 }
 

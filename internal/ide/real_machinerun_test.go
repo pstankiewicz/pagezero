@@ -51,10 +51,10 @@ func TestRealVICEMachineRunTimeErrors(t *testing.T) {
 		{"jam", " sei\n !byte $02\n", debugger.MachineJAM, 4},
 		{"brk", " sei\n lda #1\n brk\n", debugger.MachineBRK, 5},
 		{"stack overflow", " sei\nloop: jsr loop\n", debugger.MachineStackOver, 4},
-		{"stack underflow", " sei\n ldx #$ff\n txs\n pla\n jmp *\n", debugger.MachineStackUnder, 7},
-		{"jump into unloaded memory", " sei\n jmp $c800\n", debugger.MachineBadJump, 0},
-		{"rts to a bogus address", " sei\n lda #$c7\n pha\n lda #$ff\n pha\n rts\n", debugger.MachineBadReturn, 0},
-		{"execution in I/O", " sei\n jmp $d800\n", debugger.MachineIOExec, 0},
+		{"stack underflow", " sei\n ldx #$ff\n txs\n pla\n jmp *\n", debugger.MachineStackUnder, 6},
+		{"jump into unloaded memory", " sei\n jmp $c800\n", debugger.MachineBadJump, 4},
+		{"rts to a bogus address", " sei\n lda #$c7\n pha\n lda #$ff\n pha\n rts\n", debugger.MachineBadReturn, 8},
+		{"execution in I/O", " sei\n jmp $d800\n", debugger.MachineIOExec, 4},
 	}
 
 	r := newRig(t, map[string]string{"a.asm": stub + cases[0].code}, machineProject)

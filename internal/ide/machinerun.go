@@ -62,11 +62,15 @@ func (c *Controller) startMachineWatch(ctx context.Context, sess Session, res *b
 			e := ev
 			re := RuntimeEvent{Machine: &e, BasicLine: -1}
 			if lines != nil {
-				if file, line, ok := lines.LineAt(ev.PC); ok {
-					re.File, re.Line = file, line
-				} else if ev.Caller >= 0 && ev.Caller <= 0xFFFF {
-					if file, line, ok := lines.LineAt(uint16(ev.Caller)); ok {
+				// the PC, else (a jump into nowhere) the instruction that
+				// jumped, else the JSR that led there
+				for _, a := range []int{int(ev.PC), ev.From, ev.Caller} {
+					if a < 0 || a > 0xFFFF {
+						continue
+					}
+					if file, line, ok := lines.LineAt(uint16(a)); ok {
 						re.File, re.Line = file, line
+						break
 					}
 				}
 			}
