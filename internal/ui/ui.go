@@ -80,6 +80,7 @@ type openDoc struct {
 	gitStale bool   // look at HEAD again when shown
 	cmpSrc   *openDoc
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
+	gitDiff  *gitDiffInfo  // set on a tab that shows the diff of a file (gitpanel.go)
 	title    string        // tab title instead of the file name
 	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
@@ -218,6 +219,7 @@ type state struct {
 	gitMarks bool // the [editor] git_markers setting
 	git      *gitdiff.Service
 	cmpWant  *openDoc // a comparison with HEAD was asked for this document
+	gp       gitPanel // the Git panel (gitpanel.go)
 
 	closeWindow func()
 	arg         string // what discover was asked for
@@ -297,6 +299,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerMusicCommands()
 	s.registerProjectCommands()
 	s.registerSIDCommands()
+	s.registerGitCommands()
 	s.registerShellCommands()
 	s.registerFindCommands()
 	s.open(opts.Path, opts.Bench)
@@ -322,6 +325,7 @@ func Run(w *app.Window, opts Options) error {
 	AtExit(s.ctl.Shutdown)
 	AtExit(s.lspShutdown)
 	AtExit(s.sidShutdown)
+	AtExit(s.gitPanelShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}

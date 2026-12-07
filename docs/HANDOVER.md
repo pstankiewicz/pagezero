@@ -72,6 +72,33 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 - **F2 Graphics**: done.
 - **IDE shell**: done. It was missing from both the spec and the code until
   2026-12-04. The spec now has an "Okno IDE" / "IDE window" section.
+- **F5 Git panel** (branch `f5-git`, from `f4-startup-fixes`): done.
+  `internal/gitrepo` is the client: it runs the user's git (`tools.git`)
+  with an argument list, `GIT_TERMINAL_PROMPT=0`, `GIT_LITERAL_PATHSPECS=1`,
+  no controlling terminal on Unix (`Setsid`) and a process-group kill on
+  cancel; validators for paths, refs, hashes and clone URLs; porcelain v2 `-z`
+  status, log and branch parsers (fuzzed); stage, unstage, discard, commit,
+  amend, fetch, pull (`[git] pull`), push with set-upstream, branches, diffs,
+  merge/rebase abort and continue (`Status.Operation`), `Init` and `Clone`
+  (run from the temp folder so no enclosing repo config is read); a serial
+  `Worker` with coalescing keys and cancel. The UI is `internal/ui/gitpanel.go`
+  (state, jobs), `gitpanel_view.go` (drawing, keys), `git_cmds.go` (commands
+  and titles); commands in `internal/ide/commands_git.go`; Git menu; key
+  Mod+Shift+G (VS Code preset). The panel runs git only in a trusted folder
+  and refreshes on show, save, focus, trust change and after operations (no
+  timers; nothing runs while it is hidden). Tests: `internal/gitrepo` (real
+  git in temp repos, a bare `file://` remote, an HTTP 401 server for the
+  no-prompt check) and `internal/ui/gitpanel_test.go`. Also done: Ctrl/Cmd+Enter
+  commit, hunk and selected-line stage/unstage/discard from a diff tab
+  (`gitrepo/patch.go`, `git apply --cached`), stash, tags, merge and rebase of
+  a chosen branch, submodules (`gitrepo/submodule.go`: status list, `update
+  --init [--recursive]` under git's protocol defaults, no `ext::`), `KindHostKey`
+  for ssh host key failures with a translated hint, a screenshot test
+  (`PZ_SHOTS`). No accessibility semantics: no panel exposes any, so the Git
+  panel is keyboard-only like the rest. Not done: adding or removing
+  submodules, cherry-pick, interactive rebase.
+  Every template gets `templates.GitIgnore`; `Initialize repository` writes it
+  when missing.
 - **F3 Languages**: done, gate closed: parity with the C64 Studio plugin has
   0 `missing` rows (`docs/parity.md`, 387 tests). Wave 1 (zpasm, C, Prog8),
   wave 2 and wave 3 are all in `f3-gate` (merged with `--no-ff`):

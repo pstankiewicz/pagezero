@@ -248,3 +248,14 @@ func TestProfilerTimelineCaptures(t *testing.T) {
 		}
 	}
 }
+
+func TestGitPullSetting(t *testing.T) {
+	for _, v := range []string{"", "ff-only", "rebase", "merge", "Rebase"} {
+		if _, _, err := Parse([]byte("[git]\npull = \"" + v + "\"\n")); err != nil {
+			t.Errorf("pull %q: %v", v, err)
+		}
+	}
+	if _, _, err := Parse([]byte("[git]\npull = \"squash\"\n")); err == nil {
+		t.Error("an unknown pull strategy was accepted")
+	}
+}

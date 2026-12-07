@@ -4,9 +4,11 @@
 // A template is a small folder embedded in the binary: a pagezero.toml and
 // its sources. Two placeholders are replaced when a project is made: @NAME@
 // (the project name) and, in the C templates, @COMPILER@ (the compiler ID).
-// Templates never name a program to run; the project file validator
-// (package project) is the judge of that, and the tests load every template
-// through it.
+// Every project also gets a .gitignore (see GitIgnore).
+//
+// Templates never name a program to run; the project file validator (package
+// project) is the judge of that, and the tests load every template through
+// it.
 //
 // Creating a project never overwrites anything: the target folder must not
 // exist, or be an empty folder, and every file is created exclusively.
@@ -86,6 +88,33 @@ func Get(id string) (Template, bool) {
 	return Template{}, false
 }
 
+// GitIgnore is the .gitignore every new project gets (and what "Initialize
+// repository" writes when a folder has none). It ignores what the build
+// writes, the junk the operating systems leave in folders and the temporary
+// files of editors, and nothing else: sources, graphics, music, disk images
+// and every other asset of a project stay tracked. It is made here, not
+// embedded as a file, because go:embed skips names that start with a dot.
+const GitIgnore = `# Build output of PageZero
+build/
+
+# Files the operating systems leave in folders
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.Trash-*
+.directory
+
+# Temporary files of editors and of PageZero
+*~
+*.swp
+*.swo
+.#*
+.pagezero-*
+`
+
 // File is one file of a template, with the placeholders replaced.
 type File struct {
 	Path string // project-relative, slash separated
@@ -96,7 +125,7 @@ type File struct {
 // fixed order. Every path is checked with the rules of project files.
 func (t Template) Files(name string) ([]File, error) {
 	root := path.Join("files", t.dir)
-	var out []File
+	out := []File{{Path: ".gitignore", Data: []byte(GitIgnore)}}
 	err := fs.WalkDir(files, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err

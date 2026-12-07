@@ -1,0 +1,846 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"strings"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+)
+
+// gitRows is how many rows of list the panel shows.
+const gitRows = 9
+
+// gitNoteRows is how many rows the message line of the panel has.
+const gitNoteRows = 2
+
+func (gp *gitPanel) filters() []event.Filter {
+	fs := []event.Filter{
+		key.FocusFilter{Target: &gp.tag},
+		pointer.Filter{Target: &gp.tag, Kinds: pointer.Press | pointer.Scroll,
+			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
+	}
+	for _, n := range []key.Name{
+		key.NameUpArrow, key.NameDownArrow, key.NamePageUp, key.NamePageDown, key.NameHome, key.NameEnd,
+		key.NameLeftArrow, key.NameRightArrow, key.NameReturn, key.NameEnter, key.NameSpace, key.NameDeleteForward,
+		key.NameDeleteBackward, key.NameEscape, key.NameTab, "O", "N", "R", "A", "U",
+	} {
+		fs = append(fs, key.Filter{Focus: &gp.tag, Name: n})
+	}
+	return fs
+}
+
+// listLen and the selection of the tab shown.
+func (gp *gitPanel) listLen() int {
+	switch gp.tab {
+	case gitTabBranches:
+		return len(gp.branches)
+	case gitTabHistory:
+		return len(gp.commits)
+	case gitTabTags:
+		return len(gp.tags)
+	case gitTabStash:
+		return len(gp.stashes)
+	case gitTabModules:
+		return len(gp.mods)
+	}
+	return len(gp.rows)
+}
+
+func (gp *gitPanel) selp() (sel, top *int) {
+	switch gp.tab {
+	case gitTabBranches:
+		return &gp.bsel, &gp.btop
+	case gitTabHistory:
+		return &gp.csel, &gp.ctop
+	case gitTabTags:
+		return &gp.tsel, &gp.ttop
+	case gitTabStash:
+		return &gp.ssel, &gp.stop
+	case gitTabModules:
+		return &gp.msel, &gp.mtop
+	}
+	return &gp.sel, &gp.top
+}
+
+// visibleRows is how many list rows the tab has room for.
+func (gp *gitPanel) visibleRows() int {
+	n := gitRows
+	if gp.tab != gitTabChanges {
+		n-- // the row of buttons
+	} else if gp.st != nil && gp.st.Operation != "" {
+		n--
+	}
+	return n
+}
+
+func (gp *gitPanel) move(d int) {
+	sel, top := gp.selp()
+	n := gp.listLen()
+	if n == 0 {
+		return
+	}
+	*sel = min(max(*sel+d, 0), n-1)
+	gp.reveal()
+	_ = top
+}
+
+func (gp *gitPanel) reveal() {
+	sel, top := gp.selp()
+	vis := gp.visibleRows()
+	if *sel < *top {
+		*top = *sel
+	}
+	if *sel >= *top+vis {
+		*top = *sel - vis + 1
+	}
+}
+
+func (gp *gitPanel) scroll(d int) {
+	_, top := gp.selp()
+	*top = min(max(*top+d, 0), max(gp.listLen()-gp.visibleRows(), 0))
+}
+
+// handle takes in the input of the last frame.
+func (s *state) gitHandle(gtx layout.Context) {
+	gp := &s.gp
+	for {
+		ev, ok := gtx.Event(gp.filters()...)
+		if !ok {
+			return
+		}
+		switch ev := ev.(type) {
+		case key.Event:
+			if ev.State == key.Press {
+				s.gitKey(ev)
+			}
+		case pointer.Event:
+			switch ev.Kind {
+			case pointer.Press:
+				gtx.Execute(key.FocusCmd{Tag: &gp.tag})
+				if ev.Buttons != pointer.ButtonPrimary {
+					continue
+				}
+				pos := ev.Position.Round()
+				for i := len(gp.zones) - 1; i >= 0; i-- {
+					if pos.In(gp.zones[i].r) {
+						gp.zones[i].act()
+						break
+					}
+				}
+			case pointer.Scroll:
+				switch {
+				case ev.Scroll.Y > 0:
+					gp.scroll(3)
+				case ev.Scroll.Y < 0:
+					gp.scroll(-3)
+				}
+			}
+		}
+	}
+}
+
+func (s *state) gitKey(ev key.Event) {
+	gp := &s.gp
+	vis := gp.visibleRows()
+	switch ev.Name {
+	case key.NameUpArrow:
+		gp.move(-1)
+		gp.skipHeader(-1)
+	case key.NameDownArrow:
+		gp.move(1)
+		gp.skipHeader(1)
+	case key.NamePageUp:
+		gp.move(-vis)
+	case key.NamePageDown:
+		gp.move(vis)
+	case key.NameHome:
+		gp.move(-1 << 20)
+		gp.skipHeader(1)
+	case key.NameEnd:
+		gp.move(1 << 20)
+	case key.NameLeftArrow:
+		gp.setTab(gitTab((int(gp.tab) + int(gitTabCount) - 1) % int(gitTabCount)))
+	case key.NameRightArrow:
+		gp.setTab(gitTab((int(gp.tab) + 1) % int(gitTabCount)))
+	case key.NameEscape:
+		s.focus = true
+	case key.NameTab:
+		if gp.tab == gitTabChanges {
+			gp.commitFocus = true
+		}
+	case "R":
+		gp.dirty = true
+	case "N":
+		switch gp.tab {
+		case gitTabTags:
+			s.gitNewTag()
+		case gitTabStash:
+			s.gitStashNew()
+		default:
+			s.gitNewBranch()
+		}
+	case key.NameReturn, key.NameEnter:
+		s.gitActivate()
+	case key.NameSpace:
+		if gp.tab == gitTabChanges && gp.sel < len(gp.rows) {
+			s.gitToggleStage(gp.rows[gp.sel])
+		}
+	case key.NameDeleteForward, key.NameDeleteBackward:
+		switch gp.tab {
+		case gitTabChanges:
+			if gp.sel < len(gp.rows) {
+				s.gitDiscard(gp.rows[gp.sel])
+			}
+		case gitTabBranches:
+			if gp.bsel < len(gp.branches) {
+				s.gitDeleteBranch(gp.branches[gp.bsel])
+			}
+		case gitTabTags:
+			s.gitDeleteTag()
+		case gitTabStash:
+			s.gitStashOp("drop")
+		}
+	case "O":
+		if gp.tab == gitTabChanges && gp.sel < len(gp.rows) {
+			s.gitOpenFile(gp.rows[gp.sel])
+		}
+	case "A":
+		if gp.tab == gitTabChanges {
+			s.gitStageAll()
+		}
+	case "U":
+		if gp.tab == gitTabChanges {
+			s.gitUnstageAll()
+		}
+	}
+}
+
+// skipHeader moves off a group header in the direction d.
+func (gp *gitPanel) skipHeader(d int) {
+	if gp.tab != gitTabChanges {
+		return
+	}
+	for gp.sel >= 0 && gp.sel < len(gp.rows) && gp.rows[gp.sel].header {
+		next := gp.sel + d
+		if next < 0 || next >= len(gp.rows) {
+			if d < 0 && gp.sel+1 < len(gp.rows) {
+				gp.sel++
+			}
+			break
+		}
+		gp.sel = next
+	}
+	gp.reveal()
+}
+
+func (gp *gitPanel) setTab(t gitTab) {
+	if gp.tab != t {
+		gp.tab = t
+		gp.dirty = true
+	}
+}
+
+// gitActivate is Enter: the diff of a file, switch to a branch, show a commit.
+func (s *state) gitActivate() {
+	gp := &s.gp
+	switch gp.tab {
+	case gitTabChanges:
+		if gp.sel < len(gp.rows) {
+			r := gp.rows[gp.sel]
+			if r.header {
+				s.gitToggleStage(r)
+			} else {
+				s.gitOpenDiff(r)
+			}
+		}
+	case gitTabBranches:
+		if gp.bsel < len(gp.branches) {
+			s.gitSwitch(gp.branches[gp.bsel])
+		}
+	case gitTabHistory:
+		if gp.csel < len(gp.commits) {
+			s.gitShowCommit(gp.commits[gp.csel])
+		}
+	case gitTabStash:
+		s.gitStashOp("apply")
+	case gitTabModules:
+		s.gitSubmodules(false)
+	}
+}
+
+// ---- drawing ----
+
+func gitCodeColour(code byte) color.NRGBA {
+	switch code {
+	case 'D', 'U':
+		return colError
+	case 'A', '?':
+		return colLabel
+	}
+	return colChanged
+}
+
+// layoutGit draws the panel.
+func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
+	gp := &s.gp
+	gp.rowH = gtx.Dp(20)
+	rowH := gp.rowH
+	if gp.focusReq {
+		gp.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &gp.tag})
+	}
+	if gp.commitFocus && gp.state == gpsOK && gp.tab == gitTabChanges {
+		gp.commitFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &gp.msg})
+	}
+	s.gitHandle(gtx)
+	// Ctrl/Cmd+Enter in the message box commits.
+	for {
+		ev, ok := gtx.Event(
+			key.Filter{Focus: &gp.msg, Name: key.NameReturn, Required: key.ModShortcut},
+			key.Filter{Focus: &gp.msg, Name: key.NameEnter, Required: key.ModShortcut})
+		if !ok {
+			break
+		}
+		if ke, ok := ev.(key.Event); ok && ke.State == key.Press && gp.state == gpsOK {
+			s.gitCommit()
+		}
+	}
+	gp.zones = gp.zones[:0]
+
+	headH := rowH + gtx.Dp(2)
+	size := image.Pt(gtx.Constraints.Max.X, headH+gitRows*rowH+gitNoteRows*rowH)
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	fill(gtx, image.Rectangle{Max: size}, colBg)
+	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
+	event.Op(gtx.Ops, &gp.tag)
+
+	pad := gtx.Dp(8)
+	sp := shellTextSp
+	text := func(x, y, w int, txt string, c color.NRGBA) {
+		s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, sp, rowH)), txt, sp, c, w)
+	}
+	zone := func(r image.Rectangle, act func()) { gp.zones = append(gp.zones, zoneOf(r, act)) }
+	// button draws a button with its left edge at x and returns its right
+	// edge.
+	button := func(x, y int, label string, on bool, act func()) int {
+		w := s.textW(gtx, label, sp) + 2*gtx.Dp(8)
+		r := image.Rect(x, y+gtx.Dp(1), x+w, y+rowH-gtx.Dp(1))
+		c, tc := colAccentB, colText
+		if !on {
+			c, tc = colTabIdle, colDim
+		}
+		fill(gtx, r, c)
+		text(x+gtx.Dp(8), y, w, label, tc)
+		if on {
+			zone(r, act)
+		}
+		return r.Max.X + gtx.Dp(4)
+	}
+
+	ok := gp.state == gpsOK
+	busyName, busyNet := s.gitBusy()
+	busy := busyName != ""
+
+	// The header: tabs at the left, operations at the right.
+	x := pad
+	if ok {
+		names := []string{s.tr.T("git_tab_changes"), s.tr.T("git_tab_branches"), s.tr.T("git_tab_history"), s.tr.T("git_tab_tags"), s.tr.T("git_tab_stash"), s.tr.T("git_tab_modules")}
+		if gp.st != nil && gp.st.Total() > 0 {
+			names[0] = s.tr.TF("git_tab_changes_n", map[string]any{"N": gp.st.Total()})
+		}
+		for i, n := range names {
+			t := gitTab(i)
+			w := s.textW(gtx, n, sp) + 2*gtx.Dp(8)
+			r := image.Rect(x, 0, x+w, headH)
+			c := colDim
+			if t == gp.tab {
+				fill(gtx, r, colSel)
+				c = colText
+			}
+			text(x+gtx.Dp(8), 1, w, n, c)
+			zone(r, func() { gp.setTab(t); gp.reveal() })
+			x += w + gtx.Dp(2)
+		}
+	} else {
+		text(x, 1, size.X/3, s.tr.T("git_title"), colText)
+		x += s.textW(gtx, s.tr.T("git_title"), sp) + pad
+	}
+	// Right to left: close, then the operations.
+	rx := size.X - gtx.Dp(26)
+	text(rx+gtx.Dp(8), 1, gtx.Dp(18), "x", colDim)
+	zone(image.Rect(rx, 0, size.X, headH), func() { gp.visible = false; s.focus = true })
+	var btns []struct {
+		label string
+		on    bool
+		act   func()
+	}
+	add := func(label string, on bool, act func()) {
+		btns = append(btns, struct {
+			label string
+			on    bool
+			act   func()
+		}{label, on, act})
+	}
+	switch {
+	case busy:
+		if busyNet {
+			add(s.tr.T("btn_cancel"), true, s.gitCancel)
+		}
+	case ok:
+		add(s.tr.T("git_btn_refresh"), true, func() { gp.dirty = true })
+		add(s.tr.T("git_btn_push"), true, s.gitPush)
+		add(s.tr.T("git_btn_pull"), true, s.gitPull)
+		add(s.tr.T("git_btn_fetch"), true, s.gitFetch)
+	}
+	total := 0
+	for _, b := range btns {
+		total += s.textW(gtx, b.label, sp) + 2*gtx.Dp(8) + gtx.Dp(4)
+	}
+	bx := rx - total
+	infoMax := bx - x - pad
+	for i := len(btns) - 1; i >= 0; i-- {
+		b := btns[i]
+		bx = button(bx, 0, b.label, b.on, b.act)
+	}
+	if busy {
+		text(x, 1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), colAccent)
+	} else if ok && gp.st != nil {
+		text(x+pad, 1, max(infoMax-pad, 0), s.gitBranchInfo(), colText)
+	}
+
+	top := headH
+	if !ok {
+		s.gitLayoutState(gtx, top, size.X, text, button)
+	} else {
+		switch gp.tab {
+		case gitTabChanges:
+			s.gitLayoutChanges(gtx, top, size.X, text, button, zone)
+		case gitTabBranches:
+			s.gitLayoutBranches(gtx, top, size.X, text, button, zone)
+		case gitTabTags:
+			s.gitLayoutTags(gtx, top, size.X, text, button, zone)
+		case gitTabStash:
+			s.gitLayoutStash(gtx, top, size.X, text, button, zone)
+		case gitTabModules:
+			s.gitLayoutModules(gtx, top, size.X, text, button, zone)
+		default:
+			s.gitLayoutHistory(gtx, top, size.X, text, button, zone)
+		}
+	}
+
+	// The message line.
+	ny := headH + gitRows*rowH
+	fill(gtx, image.Rect(0, ny, size.X, ny+1), colBorder)
+	c := colDim
+	if gp.noteBad {
+		c = colError
+	}
+	for i, l := range strings.SplitN(gp.note, "\n", gitNoteRows+1) {
+		if i >= gitNoteRows {
+			break
+		}
+		text(pad, ny+i*rowH, size.X-2*pad, l, c)
+	}
+	return layout.Dimensions{Size: size}
+}
+
+type gitTextFn func(x, y, w int, txt string, c color.NRGBA)
+type gitButtonFn func(x, y int, label string, on bool, act func()) int
+type gitZoneFn func(r image.Rectangle, act func())
+
+// gitBranchInfo is "main  ahead 1, behind 2  (origin/main)".
+func (s *state) gitBranchInfo() string {
+	st := s.gp.st
+	var b strings.Builder
+	switch {
+	case st.Detached:
+		b.WriteString(s.tr.T("git_detached"))
+	case st.Initial && st.Branch != "":
+		b.WriteString(s.tr.TF("git_branch_initial", map[string]any{"Name": st.Branch}))
+	default:
+		b.WriteString(st.Branch)
+	}
+	if st.Upstream != "" {
+		b.WriteString("  " + s.tr.TF("git_upstream", map[string]any{"Name": st.Upstream}))
+		if st.HasAB {
+			b.WriteString("  " + s.tr.TF("git_ahead_behind", map[string]any{"Ahead": st.Ahead, "Behind": st.Behind}))
+		}
+	}
+	if st.Operation != "" {
+		b.WriteString("  [" + st.Operation + "]")
+	}
+	return b.String()
+}
+
+// gitLayoutState draws what the panel says when there is no repository to
+// show.
+func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn) {
+	gp := &s.gp
+	pad := gtx.Dp(8)
+	rowH := gp.rowH
+	var msg string
+	var btns [][2]any
+	switch gp.state {
+	case gpsNoFolder:
+		msg = s.tr.T("git_state_no_folder")
+		btns = append(btns, [2]any{s.tr.T("git_btn_clone"), s.gitClone})
+	case gpsNoGit:
+		msg = s.tr.T("git_state_no_git")
+	case gpsUntrusted:
+		msg = s.tr.TF("git_state_untrusted", map[string]any{"Dir": gp.root})
+		btns = append(btns, [2]any{s.tr.T("git_btn_trust"), s.trustFolder})
+		btns = append(btns, [2]any{s.tr.T("git_btn_clone"), s.gitClone})
+	case gpsNotRepo:
+		msg = s.tr.TF("git_state_not_repo", map[string]any{"Dir": gp.root})
+		btns = append(btns, [2]any{s.tr.T("git_btn_init"), s.gitInit})
+		btns = append(btns, [2]any{s.tr.T("git_btn_clone"), s.gitClone})
+	case gpsError:
+		msg = gp.errText
+		btns = append(btns, [2]any{s.tr.T("git_btn_refresh"), func() { gp.dirty = true }})
+	default:
+		msg = s.tr.T("git_state_loading")
+	}
+	y := top + rowH/2
+	for _, l := range strings.Split(msg, "\n") {
+		text(pad, y, w-2*pad, l, colText)
+		y += rowH
+	}
+	y += rowH / 2
+	x := pad
+	for _, b := range btns {
+		x = button(x, y, b[0].(string), true, b[1].(func()))
+	}
+	if gp.state == gpsUntrusted {
+		text(pad, y+rowH+rowH/2, w-2*pad, s.tr.T("git_state_untrusted_hint"), colDim)
+	}
+}
+
+// gitLayoutChanges draws the list of changed files and the commit box.
+func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH := gp.rowH
+	pad := gtx.Dp(8)
+	listW := w * 58 / 100
+	y0 := top
+	if st := gp.st; st != nil && st.Operation != "" {
+		fill(gtx, image.Rect(0, y0, listW, y0+rowH), colHover)
+		x := button(listW-gtx.Dp(8)-s.textW(gtx, s.tr.T("git_btn_abort"), shellTextSp)-2*gtx.Dp(8)-
+			s.textW(gtx, s.tr.T("git_btn_continue"), shellTextSp)-2*gtx.Dp(8), y0, s.tr.T("git_btn_continue"), true, s.gitContinue)
+		button(x, y0, s.tr.T("git_btn_abort"), true, s.gitAbort)
+		text(pad, y0, max(listW-pad-gtx.Dp(200), 0), s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation}), colLabel)
+		y0 += rowH
+	}
+	vis := gp.visibleRows()
+	gp.top = min(max(gp.top, 0), max(len(gp.rows)-vis, 0))
+	if len(gp.rows) == 0 {
+		text(pad, y0, listW-pad, s.tr.T("git_clean"), colDim)
+	}
+	boxW := gtx.Dp(12)
+	for i := 0; i < vis && gp.top+i < len(gp.rows); i++ {
+		idx := gp.top + i
+		r := gp.rows[idx]
+		y := y0 + i*rowH
+		row := image.Rect(0, y, listW, y+rowH)
+		if idx == gp.sel {
+			fill(gtx, row, colSel)
+		}
+		if r.header {
+			var name, act string
+			switch r.group {
+			case ggConflict:
+				name, act = s.tr.T("git_group_conflict"), s.tr.T("git_btn_stage_all")
+			case ggStaged:
+				name, act = s.tr.T("git_group_staged"), s.tr.T("git_btn_unstage_all")
+			case ggUnstaged:
+				name, act = s.tr.T("git_group_unstaged"), s.tr.T("git_btn_stage_all")
+			default:
+				name, act = s.tr.T("git_group_untracked"), s.tr.T("git_btn_stage_all")
+			}
+			text(pad, y, listW/2, name+" ("+itoa(r.count)+")", colAccent)
+			aw := s.textW(gtx, act, shellTextSp) + 2*gtx.Dp(8)
+			grp := r.group
+			ax := listW - aw - gtx.Dp(6)
+			button(ax, y, act, true, func() {
+				gp.sel = idx
+				if grp == ggStaged {
+					s.gitUnstageAll()
+				} else {
+					s.gitStageAll()
+				}
+			})
+			zone(row, func() { gp.sel = idx })
+			continue
+		}
+		// The box stages or unstages; the rest of the row selects.
+		bx := image.Rect(pad, y+(rowH-boxW)/2, pad+boxW, y+(rowH+boxW)/2)
+		outline(gtx, bx, colDim)
+		if r.group == ggStaged {
+			fill(gtx, bx.Inset(gtx.Dp(3)), colAccent)
+		}
+		zone(row, func() { gp.sel = idx })
+		rr := r
+		zone(image.Rect(0, y, pad+boxW+gtx.Dp(4), y+rowH), func() { gp.sel = idx; s.gitToggleStage(rr) })
+		cx := pad + boxW + gtx.Dp(8)
+		text(cx, y, gtx.Dp(14), string(rune(r.e.Code)), gitCodeColour(r.e.Code))
+		name := r.e.Path
+		if r.e.Orig != "" {
+			name = r.e.Orig + " -> " + r.e.Path
+		}
+		text(cx+gtx.Dp(18), y, listW-cx-gtx.Dp(22), name, colText)
+	}
+	if st := gp.st; st != nil && st.Truncated {
+		text(pad, y0+(vis-1)*rowH, listW-pad, s.tr.T("git_truncated"), colError)
+	}
+
+	// The commit box at the right.
+	fill(gtx, image.Rect(listW, top, listW+1, top+gitRows*rowH), colBorder)
+	bx := listW + pad
+	bw := w - bx - pad
+	text(bx, top, bw, s.tr.T("git_message_label"), colDim)
+	er := image.Rect(bx, top+rowH, bx+bw, top+(gitRows-1)*rowH-gtx.Dp(2))
+	fill(gtx, er, colTabIdle)
+	func() {
+		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops).Pop()
+		g := gtx
+		g.Constraints = layout.Exact(er.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(4))))
+		m := material.Editor(s.th, &gp.msg, s.tr.T("git_message_hint"))
+		m.TextSize = unit.Sp(13)
+		m.Color = colText
+		m.Layout(g)
+	}()
+	by := top + (gitRows-1)*rowH
+	canCommit := gp.st != nil
+	x := button(bx, by, s.tr.T("git_btn_commit"), canCommit, s.gitCommit)
+	label := s.tr.T("git_amend_off")
+	if gp.amend {
+		label = s.tr.T("git_amend_on")
+	}
+	button(x, by, label, true, func() { gp.amend = !gp.amend })
+}
+
+// gitLayoutBranches draws the branches.
+func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.btop = min(max(gp.btop, 0), max(len(gp.branches)-vis, 0))
+	if len(gp.branches) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_branches"), colDim)
+	}
+	for i := 0; i < vis && gp.btop+i < len(gp.branches); i++ {
+		idx := gp.btop + i
+		b := gp.branches[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.bsel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.bsel = idx })
+		mark := " "
+		if b.Current {
+			mark = "*"
+		}
+		c := colText
+		if b.Remote {
+			c = colDim
+		}
+		text(pad, y, gtx.Dp(14), mark, colAccent)
+		text(pad+gtx.Dp(16), y, w/4, b.Name, c)
+		info := b.Hash + "  " + b.Subject
+		if b.Upstream != "" {
+			info = b.Upstream
+			if b.Track != "" {
+				info += " (" + b.Track + ")"
+			}
+			info += "  " + b.Hash + "  " + b.Subject
+		}
+		text(pad+gtx.Dp(16)+w/4, y, w-w/4-gtx.Dp(24)-pad, info, colDim)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	x := pad
+	has := gp.bsel < len(gp.branches)
+	x = button(x, by, s.tr.T("git_btn_switch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, func() { s.gitActivate() })
+	x = button(x, by, s.tr.T("git_btn_new_branch"), true, s.gitNewBranch)
+	x = button(x, by, s.tr.T("git_btn_merge"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitMergeSelected)
+	x = button(x, by, s.tr.T("git_btn_rebase"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitRebaseSelected)
+	button(x, by, s.tr.T("git_btn_delete_branch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Remote, func() {
+		if gp.bsel < len(gp.branches) {
+			s.gitDeleteBranch(gp.branches[gp.bsel])
+		}
+	})
+}
+
+// gitLayoutHistory draws the commits of the branch.
+func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.ctop = min(max(gp.ctop, 0), max(len(gp.commits)-vis, 0))
+	if len(gp.commits) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_commits"), colDim)
+	}
+	hashW, dateW, authW := gtx.Dp(64), gtx.Dp(80), w/6
+	for i := 0; i < vis && gp.ctop+i < len(gp.commits); i++ {
+		idx := gp.ctop + i
+		cm := gp.commits[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.csel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.csel = idx })
+		x := pad
+		text(x, y, hashW, cm.Short(), colLabel)
+		x += hashW + gtx.Dp(6)
+		text(x, y, dateW, cm.Time.Format("2006-01-02"), colDim)
+		x += dateW + gtx.Dp(6)
+		text(x, y, authW, cm.Author, colDim)
+		x += authW + gtx.Dp(6)
+		subj := cm.Subject
+		if cm.Refs != "" {
+			subj = "(" + cm.Refs + ") " + subj
+		}
+		text(x, y, w-x-pad, subj, colText)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	x := button(pad, by, s.tr.T("git_btn_show_commit"), len(gp.commits) > 0, s.gitActivate)
+	button(x, by, s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits)
+}
+
+func zoneOf(r image.Rectangle, act func()) zone { return zone{r, act} }
+
+// itoa avoids importing strconv for one number.
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var d [20]byte
+	i := len(d)
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	for n > 0 {
+		i--
+		d[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		d[i] = '-'
+	}
+	return string(d[i:])
+}
+
+// gitLayoutTags draws the tags.
+func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.ttop = min(max(gp.ttop, 0), max(len(gp.tags)-vis, 0))
+	if len(gp.tags) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_tags"), colDim)
+	}
+	for i := 0; i < vis && gp.ttop+i < len(gp.tags); i++ {
+		idx := gp.ttop + i
+		tg := gp.tags[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.tsel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.tsel = idx })
+		kind := s.tr.T("git_tag_light")
+		if tg.Annotated {
+			kind = s.tr.T("git_tag_annotated_short")
+		}
+		text(pad, y, w/4, tg.Name, colText)
+		text(pad+w/4, y, gtx.Dp(90), kind, colDim)
+		text(pad+w/4+gtx.Dp(96), y, gtx.Dp(70), tg.Hash, colLabel)
+		text(pad+w/4+gtx.Dp(172), y, w-w/4-gtx.Dp(180)-pad, tg.Subject, colText)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	x := button(pad, by, s.tr.T("git_btn_new_tag"), true, s.gitNewTag)
+	x = button(x, by, s.tr.T("git_btn_delete_branch"), len(gp.tags) > 0, s.gitDeleteTag)
+	button(x, by, s.tr.T("git_btn_push_tags"), true, s.gitPushTags)
+}
+
+// gitLayoutStash draws the stash.
+func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.stop = min(max(gp.stop, 0), max(len(gp.stashes)-vis, 0))
+	if len(gp.stashes) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_stashes"), colDim)
+	}
+	for i := 0; i < vis && gp.stop+i < len(gp.stashes); i++ {
+		idx := gp.stop + i
+		st := gp.stashes[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.ssel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.ssel = idx })
+		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", colLabel)
+		text(pad+gtx.Dp(86), y, w-gtx.Dp(94)-pad, st.Message, colText)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	has := len(gp.stashes) > 0
+	x := button(pad, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
+	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
+	x = button(x, by, s.tr.T("git_btn_stash_pop"), has, func() { s.gitStashOp("pop") })
+	button(x, by, s.tr.T("git_btn_delete_branch"), has, func() { s.gitStashOp("drop") })
+}
+
+// gitLayoutModules draws the submodules.
+func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn, button gitButtonFn, zone gitZoneFn) {
+	gp := &s.gp
+	rowH, pad := gp.rowH, gtx.Dp(8)
+	vis := gp.visibleRows()
+	gp.mtop = min(max(gp.mtop, 0), max(len(gp.mods)-vis, 0))
+	if len(gp.mods) == 0 {
+		text(pad, top, w-2*pad, s.tr.T("git_no_modules"), colDim)
+	}
+	for i := 0; i < vis && gp.mtop+i < len(gp.mods); i++ {
+		idx := gp.mtop + i
+		m := gp.mods[idx]
+		y := top + i*rowH
+		row := image.Rect(0, y, w, y+rowH)
+		if idx == gp.msel {
+			fill(gtx, row, colSel)
+		}
+		zone(row, func() { gp.msel = idx })
+		state, col := s.tr.T("git_mod_ok"), colDim
+		switch m.State {
+		case "uninit":
+			state, col = s.tr.T("git_mod_uninit"), colLabel
+		case "modified":
+			state, col = s.tr.T("git_mod_modified"), colLabel
+		case "conflict":
+			state, col = s.tr.T("git_mod_conflict"), colLabel
+		}
+		text(pad, y, w/3, m.Path, colText)
+		text(pad+w/3, y, gtx.Dp(120), state, col)
+		text(pad+w/3+gtx.Dp(126), y, gtx.Dp(100), m.Hash[:min(len(m.Hash), 8)], colLabel)
+		text(pad+w/3+gtx.Dp(232), y, w-w/3-gtx.Dp(240)-pad, m.Desc, colDim)
+	}
+	by := top + vis*rowH
+	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	x := button(pad, by, s.tr.T("git_btn_mod_update"), true, func() { s.gitSubmodules(false) })
+	button(x, by, s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) })
+}

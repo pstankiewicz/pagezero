@@ -128,6 +128,10 @@ func (s *state) gitFrame() {
 	for _, t := range shown {
 		od := t.od
 		switch {
+		case od.gitDiff != nil:
+			if t.ed.Change == nil {
+				t.ed.Change = diffMarks(od)
+			}
 		case od.cmpSrc != nil:
 			s.gitCompareFrame(t)
 		case !s.gitMarks || od.doc.Path == "":
@@ -152,6 +156,7 @@ func (s *state) gitFrame() {
 	if s.cmpWant != nil {
 		s.gitCompareWanted()
 	}
+	s.gitPanelFrame()
 	for _, h := range s.git.TakeDue() {
 		for _, od := range s.docs {
 			if od.git == h {
@@ -164,6 +169,7 @@ func (s *state) gitFrame() {
 // gitOnFocus marks every document: its HEAD is looked at again when it is
 // shown (cheap unless HEAD moved).
 func (s *state) gitOnFocus() {
+	s.gitDirty()
 	for _, od := range s.docs {
 		od.gitStale = true
 	}
@@ -172,6 +178,7 @@ func (s *state) gitOnFocus() {
 // gitSaved is called after a document was saved: the user may have committed
 // outside the window, and HEAD is looked at again.
 func (s *state) gitSaved(od *openDoc) {
+	s.gitDirty()
 	od.gitStale = true
 }
 
@@ -295,4 +302,27 @@ func (s *state) hasDocument(od *openDoc) bool {
 		}
 	}
 	return false
+}
+
+// diffMarks gives the lines of a diff tab the bars of the gutter: added lines
+// green, removed ones red, so the diff reads like the change markers.
+func diffMarks(od *openDoc) func(line int) view.ChangeMark {
+	return func(line int) view.ChangeMark {
+		b := od.doc.Buf
+		if line < 0 || line >= b.Lines() {
+			return 0
+		}
+		start := b.LineStart(line)
+		var buf [3]byte
+		head := b.Slice(start, min(start+3, b.LineEnd(line)), buf[:0])
+		switch {
+		case len(head) == 0:
+			return 0
+		case head[0] == '+' && string(head) != "+++":
+			return view.ChangeAdded
+		case head[0] == '-' && string(head) != "---":
+			return view.ChangeRemoved
+		}
+		return 0
+	}
 }

@@ -73,6 +73,17 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - 6502 panel for assembler, BASIC, structured BASIC, C and Prog8: cycles, bytes,
   raster budget, compiler comparison, optimisation level, cc65 runtime help.
 - Git change markers in the gutter and Compare with HEAD.
+- Git panel (Git menu, Ctrl/Cmd+Shift+G): status with ahead/behind, staged,
+  unstaged, untracked and conflicted files, stage, unstage and discard, diffs,
+  commit and amend, pull (fast-forward only by default, `[git] pull` for
+  rebase or merge), push with set-upstream, fetch with cancel, branches
+  (create, switch, delete, merge, rebase onto a branch), history with the diff
+  of a commit, tags, stash, submodules (list, init and update, recursive),
+  staging, unstaging and discarding of single hunks and selected lines from a
+  diff, Ctrl/Cmd+Enter to commit, merge and rebase continue and abort, a hint
+  for ssh host key failures, initialise and clone. It uses the installed git
+  and its own credentials, never asks for a password, and runs only in a
+  trusted folder. Every project template has a default `.gitignore`.
 - IDE shell: explorer, menu bar, tabs, 2 by 2 split, command palette, quick
   open, session restore, VS Code and JetBrains keymaps, multiple carets,
   column selection, folding and a minimap.
