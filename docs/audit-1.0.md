@@ -27,7 +27,19 @@ changed for this audit.
 
 ### 0.1 Real-tool runs made for this audit
 
-See the end of section 1 ("Audit-time test run") for the result.
+Totals of the matrix in section 1 (220 rows): **Done 188, Partial 24,
+Missing 6, N/A 2**; 13 rows carry an "unverified" remark. Rows that are
+`Missing` are mostly decisions or environment, not code: A15 (CI not
+running), A18 and A20 (no notarization or Windows signing), W14 (editor tab
+strip does not scroll), V12 (Vim `!`, `gq`, `gw`, `zf`), C5 (name check).
+
+Environment: macOS arm64, Go 1.27.4, with VICE (`x64sc`), ACME, 64tass, cc65,
+Java and clangd installed; no KickAssembler jar, DASM, oscar64, llvm-mos,
+prog8c or MOSpeed in the environment of this audit. The opt-in run was
+`PAGEZERO_VICE_TESTS=1 PAGEZERO_REAL_TOOLS=1 PAGEZERO_ASM_TOOLS=1
+PAGEZERO_C_TOOLS=1 go test -p 1 ./internal/vice/... ./internal/lang/basic
+./internal/toolchain ./internal/helpref ./internal/tools ./internal/debugger`.
+Result: see "Audit-time opt-in run" at the end of section 1.
 
 ## 1. Requirements matrix
 
@@ -322,3 +334,191 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | C5 | Name check (GitHub module path, trademarks, domains) | Missing | spec `[ ]` | Owner (4) |
 | C6 | Java optional only | Done | settings | |
 | C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine` (184 lines, C64 only defined), used by `ide`, `music`, `memmap`, `memdoc`, `ui/preview.go` | Package 15 refactor still in progress (3) |
+
+## 2. Budgets
+
+Budgets are in `tools/bench/budgets.toml` (the bench fails when a measured
+value is over its budget). Run:
+`go run ./tools/bench -bin <stripped build of ./cmd/pagezero> [-packages <dir>]`.
+Rule: the bench is measured on a quiet machine, locally; CI is not used.
+
+| Measure | Budget | Last value found in the docs | Source of that value |
+| --- | --- | --- | --- |
+| Cold start to first frame (median) | 300 ms | none recorded | HANDOVER and CHANGELOG state the budget only. Gio on macOS needs about 290 ms for the second frame; Metal start-up alone takes about 400 ms on the slow Intel VM (budgets.toml) |
+| RAM, no project (macOS lifetime peak) | 60 MB | 46-56 MB over 20 runs (before the fix 49-75 MB) | HANDOVER "Known problems", `docs/notes/macos-drawables-ram.md` |
+| RAM, 50-file project | 120 MB | 110.8-118.1 MB over 3-8 runs | HANDOVER "Budgets" |
+| Idle CPU | 0.5 % | 0.04-0.14 % on a real Mac; 0.5-1.1 % on the macOS Intel VM | `budgets.toml` comment |
+| Idle frames per second | 0.5 fps | none recorded | |
+| Open 1 MB file and colour it | 100 ms | none recorded | |
+| Key latency p99 (own work, no window) | 8 ms | median 0.8 ms and p99 about 11 ms on the Intel VM; Apple silicon: none recorded. `TestKeyLatency1MB` is timing sensitive | `budgets.toml` comment, HANDOVER |
+| Binary size (stripped) | 25 MB | two slices of 14-15 MB each; the macOS universal binary is about 29.6 MB, over 25 MB | `docs/release.md` (macOS section). The budget is meant for one slice |
+| Release package size, each | 25 MB | macOS DMG about 18.7 MB; the other formats: none recorded | `docs/release.md` |
+
+Per-runner overrides in `budgets.toml`: `linux-amd64` and `linux-arm64`
+`ram_no_project_mb = 100` (software GL, about 70 MB extra); `macos-amd64`
+`startup_ms = 600`, `key_p99_ms = 20`, `idle_cpu_percent = 1.0`. These are
+for CI runners that are not in use now.
+
+### 2.1 Fresh run placeholder (quiet machine, to be filled in)
+
+Date: ____  Machine: ____  OS: ____  Commit: ____  Binary: ____ MB (stripped, one arch)
+
+| Measure | Budget | Run 1 | Run 2 | Run 3 | Median / peak | Pass |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cold start (ms) | 300 | | | | | |
+| RAM no project (MB) | 60 | | | | | |
+| RAM 50-file project (MB) | 120 | | | | | |
+| Idle CPU (%) | 0.5 | | | | | |
+| Idle fps | 0.5 | | | | | |
+| Open 1 MB (ms) | 100 | | | | | |
+| Key p99 (ms) | 8 | | | | | |
+| Binary (MB) | 25 | | | | | |
+| Packages (MB, each) | 25 | | | | | |
+
+## 3. Known limits and open points
+
+Sources: HANDOVER "Known problems", manual sections 24 and 25, CHANGELOG,
+code comments. The code has no TODO/FIXME comments.
+
+### 3.1 Points given by the owner (all confirmed against the code or docs)
+
+| # | Point | Where it shows | Impact / note |
+| --- | --- | --- | --- |
+| K1 | The help panel opens on every BASIC runtime error | `ui/assistrun.go:106-153` (`showRuntime` ends in `explainFinding` for every error) | Intrusive when a program is run repeatedly; no setting turns it off. See proposal X5 |
+| K2 | Vim mode takes Ctrl+letter on Windows and Linux; Ctrl+G (Go to Line) is lost in Vim mode | `ide/keymap.go` `VimShift`, `VimShadowed`; manual lists the shadowed keys; HANDOVER "Open points" | Workaround Ctrl+Shift+letter, except where the keymap binds that itself. Needs real Windows/Linux keyboards (4) |
+| K3 | Power-on RAM pattern follows libsidplayfp | `internal/sid/c64.go:164` | The code comment says the pattern is the one VICE (x64sc) leaves at power-on (runs of 4 bytes of `$FF`/`$00`) and the reset path "as in libsidplayfp and vsid". Wording of the owner's note and of the comment differ: confirm which is meant. VICE random bit flips are not modelled |
+| K4 | PSID without user ROMs uses a stand-in KERNAL | `internal/sid/c64.go:9`, `sid/engine.go:53,195` | IRQ chain stub only; tunes that call real KERNAL routines may differ. No ROM data in the repo (rule) |
+| K5 | `.pzproj` zip ratio cap is 500 | `internal/pzpack/walk.go:19-22` (`MaxRatio = 500`, applies from `RatioFloor` 8 MB) | A legitimate, very compressible file above 8 MB can be refused |
+| K6 | CR/LF in names are rejected | `internal/project/paths.go:53` (control characters `< 0x20`), `pzpack/pack.go:79` | Matches the safety rule; a rare legal file name on Linux cannot be used |
+| K7 | Simons'/TSB help unverified against real cartridges | `helpref/data/simons.txt`, `tsb.txt`; manual 7.4 | Pages written from documentation; no `PAGEZERO_SIMONS_IMAGE`/`PAGEZERO_TSB_IMAGE` ever set |
+| K8 | CharPad Pro V8/V9 rejected (format undocumented) | `internal/gfx/gfxfile/ctm.go:20` | Only V1-7 load |
+| K9 | Heat-map writes are sampled | `internal/ide/heatgfx.go` (`heatSample`), CHANGELOG "Heat map tab" | Reads and writes come from sampled CPU history; exact executes from `prof`; RAM diffs between polls (about 4 % emulation cost) |
+| K10 | cc65 nested-block locals absent from its debug info | `docs/c-compilers.md` "cc65 stack locals"; manual 1686 | Locals of nested blocks cannot be watched |
+| K11 | NUFLI has no real `.nuf` samples | `gfx/gfxfile/nufli.go`; `PAGEZERO_GFX_SAMPLES` | Reader and writer tested with synthetic data only |
+| K12 | NUFLI import uses bitmap-then-place | `ui/gfx_import.go:55` | Converted as a hires bitmap, then laid into NUFLI; the other modes use the per-line quantizer |
+| K13 | Hires FLI / FLI Designer 2 import untested | `gfxfile/fli.go`, CHANGELOG | |
+| K14 | FLI Designer 2 checked only on a converted file | same | |
+| K15 | 50-file RAM margin thin (111-118 of 120 MB) | `tools/bench/project.go`; HANDOVER | A single extra feature that holds memory can break the budget |
+| K16 | Cold start over 300 ms on a loaded machine | bench; HANDOVER (timing tests fail under load) | Needs a quiet-machine bench (2.1) |
+| K17 | Wayland drop tested only on Sway | `ui/nativedrop_wayland.go`, `docs/notes/gio-drag-drop.md`; patched Gio in `third_party/gioui.org` | GNOME (Mutter) and KDE (KWin) untested |
+| K18 | AppImage not tried on a real desktop | `tools/release/linux/build.sh`; release.md | Smoke-tested in a container only |
+| K19 | Machine profile refactor (package 15) in progress | `internal/machine` (only C64 defined); `internal/ide`, `music`, `memmap`, `memdoc`, `ui/preview.go` import it | Branch not part of `release-1.0`; the audit saw the profile partly used. Whatever lands later must not move the budgets |
+
+### 3.2 Other limits (from HANDOVER, manual 24 and 25, CHANGELOG)
+
+| # | Limit | Source |
+| --- | --- | --- |
+| O1 | Windows and Linux: built and cross-checked only; program, installer, audio output never run on a real desktop. macOS arm64 is the only platform run by hand | manual 25, release.md |
+| O2 | Real keyboard and mouse input never tried: all UI tests send synthetic Gio events (shortcuts the OS keeps, IME, touchpad gestures untested) | manual 25 |
+| O3 | Not notarized (macOS), not code signed (Windows); builds are ad-hoc signed | release.md:63, manual 24 |
+| O4 | Ultimate 64 / U2+ run target checked against a fake server only; the settings password is plain text | HANDOVER, `docs/ultimate.md` |
+| O5 | Simons' BASIC / TSB programs never run from a real extension image | manual 25 |
+| O6 | GoatTracker and CheeseCutter editors never run; SID-Wizard has no command-line exporter | HANDOVER, `docs/music.md` |
+| O7 | KickAssembler/DASM disassembly export tests exist but never ran (tools were not installed); DASM has no debuginfo loader | HANDOVER |
+| O8 | oscar64 and llvm-mos tested on macOS arm64 only; not their Windows/Linux builds, C++ sources, register-kept locals; inlined calls cannot be stepped into | HANDOVER, manual 25 |
+| O9 | KickAssembler warnings and Windows path shapes unverified | HANDOVER |
+| O10 | Git panel: not tried with real GitHub/ssh, credential helpers, Git for Windows; no add/remove submodule, cherry-pick, revert, interactive rebase | manual 24 and 25 |
+| O11 | C and Prog8 project templates never built with real compilers (structure test only) | `templates/templates_test.go:150`, HANDOVER |
+| O12 | Debugger: breakpoint persistence now exists (HANDOVER still says "not saved"); live preview off by default; CPU history needs VICE 3.10 (older: sampling fallback) | CHANGELOG, `docs/profiler.md` |
+| O13 | Disk: no turbo tape decoding; tapes and partitions are read only (partition writes only for 1581 in the disk library); padding of tape sequential files not trimmed | manual 24, HANDOVER |
+| O14 | Cartridges: no EasyFlash API (EAPI), no other hardware types; a debugged cartridge starts by a reset after the points are set | HANDOVER, `docs/cartridges.md` |
+| O15 | Editor shell: tab strip does not scroll; graphics tab does not follow a file rename; the minimap tick in the View menu is not visible in screenshots | HANDOVER, manual 24 |
+| O16 | Double assembly while editing when both the gutter and the 6502 panel are on (each service has its own debounce); both capped at 256 KB | HANDOVER |
+| O17 | zpasm memory: 14-15 MB per MB of sparse source, about 40 MB per MB of dense source | HANDOVER |
+| O18 | Memory map reads sources only from the project and open buffers within 512 files of 4 MB | HANDOVER |
+| O19 | Compare with HEAD: no scroll sync; a file not in HEAD shows no markers | HANDOVER |
+| O20 | Vim: no `!` filters, `gq`, `gw`, `zf`, Vimscript; RE2 has no back-references or look-around; hjkl in the memory view needs a click on the dock first | HANDOVER, `search/vim.go` |
+| O21 | Settings dialog covers the common keys only | manual 24 |
+| O22 | Not implemented machines: C128, VIC-20, Plus/4 (BASIC 3.5/7.0 only as syntax) | manual 24, spec |
+| O23 | No accessibility semantics in any panel (keyboard only) | HANDOVER (Git panel note) |
+| O24 | Timing-sensitive tests fail on a loaded machine (`TestKeyLatency1MB`, `TestAssembleSpeed`, `TestManyLinesAreLinear`, `TestOscar64DebugPathological`, `TestAsmInfoKeyPath`) | HANDOVER |
+| O25 | Gio macOS: invalid cgo Handle panic with no active display, worked around by `WaitForDisplay`; a race remains; not filed upstream | HANDOVER, `docs/notes/gio-macos-handle-panic.md` |
+| O26 | Vendored Gio (`third_party/gioui.org`, v0.10.3) carries a one-file Wayland patch to re-apply on every Gio upgrade | `third_party/gioui.org/PAGEZERO.md` |
+| O27 | Real-window visual checks of the debugger and graphics editors were never done by hand | HANDOVER |
+| O28 | The PETSCII glyph table is approximate | HANDOVER |
+| O29 | Docs are partly stale: HANDOVER (dated 2026-12-05) names `f4-integration3` as newest and says breakpoints are not saved; manual 24 says the tab strip does not scroll (true for editor tabs, but the dock strip does) | this audit |
+| O30 | The spec says "CI builds and tests every commit on native runners"; `.github/workflows/ci.yml` still triggers on push but Actions minutes are used up, so there is no CI evidence | CLAUDE.md, `.github/workflows/ci.yml` |
+
+## 4. Owner manual checks
+
+Nothing below can be settled by tests; each needs a person at a real machine.
+
+- [ ] Real keyboard in C64 keyboard mode (Ctrl+1..8 colours, Alt and Alt+Shift graphics, palette) on macOS, Windows and Linux.
+- [ ] Pixel font look (`View > Use C64-Style Font`), PETSCII glyph table ("approximate").
+- [ ] Real Windows run: start, installer, uninstall, `x64sc.exe` detection, file dialogs, trash, sound output, DPI.
+- [ ] Real Linux run (X11 and Wayland: GNOME, KDE), AppImage, deb, sound output.
+- [ ] Name and trademark check: GitHub module path, trademarks, domains (spec "Open questions").
+- [ ] Native review of about 100 Polish messages (UI, BASIC/assembler assistants, help).
+- [ ] Finder `.sid` drop on macOS; Explorer drop on Windows (with a project open the tune appears under Music).
+- [ ] Vim Ctrl+Shift letters on real Windows and Linux (Ctrl+Shift+C/V/W and the shadowed keys in the manual).
+- [ ] Key decisions: VS Code preset Go to Address = Ctrl+Shift+Y; macOS Git panel = Ctrl+Shift+G (Cmd+Shift+G stays Find Previous); opening a `.prg` shows the inspector.
+- [ ] Fresh budget bench on a quiet machine (fill 2.1), then `go run ./tools/bench -packages` on the final packages.
+- [ ] macOS Gatekeeper steps for the unsigned build (right-click Open or `xattr`) and a note in the release text.
+- [ ] A hand pass over the debugger and graphics editors in a real window.
+- [ ] Optional if hardware is at hand: Ultimate 64 / U2+ run, a real Simons' BASIC or TSB image, GoatTracker and CheeseCutter editors.
+
+## 5. Proposals after 1.0
+
+Cost: S = days, M = 1-2 weeks, L = more. Value is for a C64 programmer using
+the IDE every day. Every proposal keeps the project rules (no programs named
+by projects, 127.0.0.1 only, linear scanners, budgets).
+
+| # | Proposal | Value | Cost | Risk |
+| --- | --- | --- | --- | --- |
+| X1 | One local `tools/verify` command that runs gofmt, vet (host and windows), tests, race, bench and prints how many opt-in real tests were skipped and why | High: replaces the missing CI, makes the "run for real" gaps visible in one line | S | Low |
+| X2 | Release-time CI only: a workflow dispatched by hand or by a tag that builds the three systems (no push trigger) | High: first evidence of Windows/Linux runtime; spec asks for native runners | S | Low-Medium: Actions minutes, secrets |
+| X3 | Smoke harness for Windows and Linux (scripted: start the binary, open a project, build a template, quit; capture the window title and exit code) run in a VM or a runner | High: closes O1 and K18 | M | Medium: flaky display setup |
+| X4 | Build and run the C and Prog8 templates in real-tool tests (`PAGEZERO_C_TOOLS`) | Medium: templates are the first thing a new user opens | S | Low |
+| X5 | A setting (and a quieter default) for the help panel on BASIC runtime errors: open on first error only, or only on request | Medium: removes K1 annoyance | S | Low |
+| X6 | Vim: let the user choose which Ctrl keys Vim passes to the IDE (`vim.toml`), and keep Ctrl+G/Go to Line | Medium: fixes K2 | S | Low |
+| X7 | 6502 unit-test runner: run an asm routine in `internal/m6502` with inputs from the source, report registers, memory and cycles in the Problems/test panel (the spec's phase 4 idea) | High: unique for a C64 IDE, reuses the SID core and zpasm; no VICE needed | M | Medium: cycle accuracy outside the CPU core |
+| X8 | Exact write heat map: count writes through VICE watchpoints for a chosen range instead of sampling | Medium: makes the heat map trustworthy (K9) | M | Medium: slows emulation |
+| X9 | Trim memory: lazy decode of graphics editors and syntax caches to widen the 50-file margin (K15) and protect the 60 MB budget | Medium: protects budgets as features grow | M | Medium: touches many editors |
+| X10 | Cold-start work: measure start phases, move non-essential setup after the first frame, report the numbers in the bench output | Medium: K16 | M | Low |
+| X11 | Complete the machine profile and add VIC-20 and Plus/4 (xvic, xplus4) for BASIC, memory map and help; C128 later | Medium: spec says "eventually yes"; syntax for 3.5/7.0 is already there | L | High: memory data, VICE differences, budgets |
+| X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |
+| X13 | Per-assembler debug loaders for DASM and live gutter for KickAssembler/ca65 from their listings | Medium: removes the "no columns" gap for three assemblers | M | Medium |
+| X14 | Share one assembly result between the gutter and the 6502 panel (O16) | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |
+| X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check | Medium for real-hardware users | S-M | Low |
+| X16 | Git panel: cherry-pick, revert, add/remove submodule | Low-Medium | S | Low |
+| X17 | Lua user scripts (gopher-lua sandbox, spec "later phase"): commands and tools, no program execution | Medium: extensibility | L | Medium: sandbox surface |
+| X18 | CharPad Pro V8/V9 and NUFLI Editor sample files, once their formats are documented or samples are supplied; a fixture set with real files | Medium: closes K8, K11-K14 | S-M | Low |
+| X19 | Accessibility semantics (roles and labels) in the main panels | Medium: reach | L | Medium: Gio support |
+| X20 | Notarization and Windows signing pipeline as a documented script once the owner has the certificates | High for adoption | S | Low (owner buys the certificates) |
+| X21 | Docs hygiene: regenerate `HANDOVER.md` from the current branch state and remove stale statements (O29) | Medium: next maintainer | S | Low |
+
+## Podsumowanie (PL)
+
+Audyt wersji 1.0 (commit `3aade6d`, gałąź `release-1.0`) sprawdza 220 wymagań ze specyfikacji:
+188 Done, 24 Partial, 6 Missing, 2 N/A. Kod się buduje, a `go test ./...` przechodzi we
+wszystkich 86 pakietach (macOS arm64). Testy na prawdziwych narzędziach (VICE, ACME, 64tass,
+cc65, KickAssembler, prog8c, oscar64, llvm-mos, clangd, MOSpeed, HVSC) istnieją i były
+uruchamiane przez autorów na macOS; w kodzie nie ma żadnych TODO/FIXME.
+
+Największe luki to nie brakujące funkcje, tylko brak dowodów uruchomienia: Windows i Linux
+nigdy nie były odpalone na prawdziwym pulpicie (instalator, dźwięk, AppImage, drop plików poza
+Sway), prawdziwa klawiatura i mysz nigdy nie były sprawdzone ręcznie, a CI nie działa
+(minuty Actions wyczerpane), więc spec ("CI buduje każdy commit na trzech systemach") nie jest
+spełniony. Brakuje notaryzacji macOS i podpisu Windows (świadoma decyzja), a nazwa nie ma
+sprawdzonych znaków towarowych ani domen.
+
+Słabe punkty jakościowe: szablony C i Prog8 nigdy nie zostały zbudowane prawdziwymi kompilatorami;
+Simons' BASIC/TSB, Ultimate 64, edytory GoatTracker/CheeseCutter i NUFLI/Hires FLI/FLI Designer 2
+nie mają prawdziwych próbek; CharPad Pro V8/V9 jest odrzucane; mapa cieplna zapisów jest
+próbkowana; lokalne zmienne cc65 z zagnieżdżonych bloków nie występują w informacjach
+debugowania.
+
+Budżety: RAM bez projektu 46-56 MB (limit 60), z 50 plikami 111-118 MB (limit 120, margines
+cienki), binarka uniwersalna macOS około 29,6 MB (limit 25 MB dotyczy jednej architektury),
+DMG około 18,7 MB. Nie ma zapisanego pomiaru zimnego startu, 1 MB pliku ani idle fps. Na
+obciążonej maszynie start przekracza 300 ms. Potrzebny świeży bench na cichej maszynie
+(tabela w sekcji 2.1 czeka na wypełnienie).
+
+Do sprawdzenia przez Ciebie (sekcja 4): klawiatura w trybie C64, wygląd pikselowej czcionki,
+prawdziwe uruchomienia na Windows i Linux, nazwa i znak towarowy, przegląd około 100 polskich
+komunikatów, drop `.sid` z Findera i Explorera, Ctrl+Shift w Vimie, oraz decyzje o skrótach
+(Go to Address = Ctrl+Shift+Y, Git na macOS = Ctrl+Shift+G, `.prg` otwiera inspektor).
+
+Propozycje po 1.0 (sekcja 5) zaczynają się od tanich: lokalny `tools/verify`, CI tylko na
+tag, konfigurowalny panel pomocy przy błędach BASIC i klawisze Ctrl w Vimie; potem runner
+testów jednostkowych dla procedur asm (X7) i smoke testy na Windows/Linux (X3).
