@@ -943,8 +943,8 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
 
 ## 14b. Programmer's tools
 
-The `Tools` menu has seven small tools. They are built in and need nothing
-installed. The first four open a dialog: move between the fields with Tab or
+The `Tools` menu has eight small tools. They are built in and need nothing
+installed. The first five open a dialog: move between the fields with Tab or
 the arrow keys, press Space or the left and right arrows (or click) on a
 choice, and watch the preview change as you type. Enter or `Insert at caret`
 puts the result into the code at the caret, as one undo step, in the syntax
@@ -973,6 +973,13 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   `{$0d}` give control codes and `{{` a literal brace. For a scroller add
   spaces before and after and an end byte (`$00`, `$FF`) or set bit 7 of the
   last byte. `text from PETSCII bytes` goes the other way.
+- **Scroller Text and Font** (`Tools > Scroller Text and Font...`): the text of a
+  scroller as screen codes (spaces before and after, end byte or bit 7), with
+  a live preview that scrolls it, speed 1 to 8 pixels per frame, in a font you
+  choose: a character set of your VICE ROM or any charset open in a graphics
+  editor tab. Edit the font in its charset tab and watch the scroller change.
+  The preview needs a font; PageZero never ships the ROM, so without VICE and
+  without an open charset it only gives the data.
 - **Programmer's Calculator** (`Tools > Programmer's Calculator...`): hex,
   decimal, signed decimal and binary of an expression in 8 or 16 bits, with
   the VIC bank and offset of the value as an address, the sprite pointer, and
@@ -987,7 +994,12 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   shows C64 addresses. Type hex digits to overwrite bytes; arrows, Page Up
   and Down, Home and End move; Ctrl+Z and Ctrl+Y undo and redo; Ctrl+G goes to
   an address (or an offset); Ctrl+F finds bytes (`A9 00`), F3 finds the next;
-  Ctrl+S saves. Files over 8 MB are shown read-only, first 8 MB only.
+  Ctrl+S saves. F2 shows the bytes from the first visible row as a picture
+  beside the hex rows and cycles through characters, multicolour characters,
+  sprites, multicolour sprites, a bitmap and a multicolour bitmap, so a binary
+  can be searched for graphics. Files over 8 MB are shown read-only, first 8 MB
+  only. Opening a `.bin` file asks what the data is; `Hex editor` is one of
+  the answers.
 - **`.prg` disassembler** (`Tools > Open .prg as Disassembly...`, or Tab in the
   hex view of a `.prg`): 6502 instructions with labels at jump and branch
   targets. A BASIC stub at `$0801` is shown as data. Select lines (Shift+arrows)
@@ -997,6 +1009,10 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   64tass): undocumented opcodes become `!byte`/`.byte` lines with the
   instruction in a comment, and an absolute operand below `$100` is written so
   that the assembler keeps the absolute form.
+  The same export was also checked with the real ACME, 64tass and ca65
+  (`PAGEZERO_REAL_TOOLS=1 go test ./internal/tools -run Real`); the KickAssembler
+  and DASM syntax is written for their documentation and was not run against
+  the real tools (set `PAGEZERO_KICKASS_JAR` or `PAGEZERO_DASM` to run it).
 - **6502 performance lint** (`Tools > Check 6502 Performance`): assembles the
   file (the built-in assembler, ACME and 64tass syntax) and lists hints in
   the Problems panel: inside loops and raster interrupt code (from the label
@@ -1004,8 +1020,12 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   instead of 3), an indexed load from a table that is not page aligned (one
   more cycle when the index crosses), `(zp,X)` and `(zp),Y` and indexed
   read-modify-write instructions, and `JSR` to a routine so short that
-  inlining pays; anywhere, `JSR` followed by `RTS`, which `JMP` replaces. The
-  hints are warnings and infos with the cycle counts. `Clear Performance
+  inlining pays; anywhere, `JSR` followed by `RTS`, which `JMP` replaces, and
+  labels that nothing refers to. The hints are warnings and infos with the
+  cycle counts. A project of KickAssembler, ca65 or DASM (or one the built-in
+  assembler cannot read) is checked from its last build: build it first, and
+  the check reads the program and the address map the real assembler wrote.
+  Unused labels are found in the sources whatever the assembler is. `Clear Performance
   Hints` removes them.
 
 ## 15. Music and SID
@@ -1381,9 +1401,7 @@ These items of the design are not implemented in this version:
 - A settings dialog (edit `settings.toml`; the language is chosen in
   `View > Language`, see section 20).
 - Vim mode and the command-line `:` commands.
-- Hot reload of a running program, VICE snapshots, packers (exomizer), the
-  scroller font editor, the graphics preview of the hex editor and the unused
-  label lint.
+- Hot reload of a running program, VICE snapshots and packers (exomizer).
 - Disk images: writing to a 1581 partition, REL files, and decoding turbo tape
   formats (they show as unknown blocks); tapes are read only.
 - Dragging tabs between groups, a scrolling tab strip and dropping files onto
