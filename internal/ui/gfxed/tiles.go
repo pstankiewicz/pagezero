@@ -294,14 +294,14 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	sheetH := min(b.Dy()/2, 8*2*10+24)
 	t.sheetZ = 2
 	cols := 16
-	rows := max((sheetH-22)/(8*t.sheetZ), 1)
+	rows := min(max((sheetH-22)/(8*t.sheetZ), 1), max((e.tm.Chars()+15)/16, 1))
 	t.sheetR = image.Rect(b.Min.X+4, b.Min.Y+4, b.Min.X+4+cols*8*t.sheetZ, b.Min.Y+4+rows*8*t.sheetZ)
 	tw, thh := 1, 1
 	if e.tm.TileSystem() {
 		tw, thh = e.tm.TileSize()
 	}
-	tileTop := t.sheetR.Max.Y + 24
-	t.tileZ = max(1, min(4, min((b.Dx()-8)/(8*tw), (b.Max.Y-tileTop-22)/(8*thh))))
+	tileTop := t.sheetR.Max.Y + 44
+	t.tileZ = max(1, min(8, min((b.Dx()-8)/(8*tw), (b.Max.Y-tileTop-22)/(8*thh))))
 	t.tileR = image.Rect(b.Min.X+4, tileTop, min(b.Min.X+4+8*tw*t.tileZ, b.Max.X-4), min(tileTop+8*thh*t.tileZ, b.Max.Y-22))
 	t.mapCellPx = 8 * tw * t.mapZoom
 	mr := image.Rect(c.Min.X+4, c.Min.Y+4, c.Max.X-4, c.Max.Y-22)
@@ -323,8 +323,8 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 
 	drawImage(gtx, t.sheet, t.sheetR.Min, float32(t.sheetZ), float32(t.sheetZ))
 	if r := t.sheetScroll; t.char/16 >= r && t.char/16 < r+rows {
-		cell := image.Rect(t.sheetR.Min.X+(t.char%16)*8*t.sheetZ, t.sheetR.Min.Y+(t.char/16-r)*8*t.sheetZ, 0, 0)
-		cell.Max = cell.Min.Add(image.Pt(8*t.sheetZ, 8*t.sheetZ))
+		o := image.Pt(t.sheetR.Min.X+(t.char%16)*8*t.sheetZ, t.sheetR.Min.Y+(t.char/16-r)*8*t.sheetZ)
+		cell := image.Rectangle{Min: o, Max: o.Add(image.Pt(8*t.sheetZ, 8*t.sheetZ))}
 		outline(gtx, cell, colSelect, 1)
 	}
 	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars()}),
@@ -334,9 +334,9 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		fill(gtx, t.tileR, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))
 		drawImage(gtx, t.tileP, t.tileR.Min, float32(t.tileZ), float32(t.tileZ))
 		text(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile)}),
-			image.Pt(b.Min.X+4, tileTop-18), colDim, 12)
+			image.Pt(b.Min.X+4, tileTop-20), colDim, 12)
 	} else {
-		text(gtx, th, e.tr.T("gfx_tm_no_tiles"), image.Pt(b.Min.X+4, tileTop-18), colDim, 12)
+		text(gtx, th, e.tr.T("gfx_tm_no_tiles"), image.Pt(b.Min.X+4, tileTop-20), colDim, 12)
 	}
 
 	fill(gtx, mr, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))

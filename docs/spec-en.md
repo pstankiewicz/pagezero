@@ -191,6 +191,7 @@ Key features:
 - **Live editing in VICE**: with a running program, changing a pixel goes straight into the emulator's memory (binary monitor, memory write), with no rebuild.
 - **Sprite animations**: frame timeline, ping-pong, preview with speed in PAL frames, export of the pointer table.
 - **Multiplexer preview**: sprites on screen with a count of how many fall on a raster line (limit 8) and a warning.
+- **The same asset in two groups**: dragging a graphics (or file) tab onto another group opens the same asset with a view of its own (tool, zoom, selection) and its own input over one shared model.
 - **Export with a displayer**: the picture + ready-made display code as a `.prg` to run with one key.
 - **ROMs only from the user's VICE installation**, never in the repo or in the package.
 

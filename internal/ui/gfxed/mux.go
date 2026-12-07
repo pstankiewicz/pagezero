@@ -34,6 +34,7 @@ type muxState struct {
 	sel     int // the selected placement, -1 for none
 	line    int // the clicked raster line, -1 for none
 	first   int // the first raster line drawn
+	listTop int // the first placement listed
 	gen     int // changes with the placements and the options
 
 	res    *gfx.MuxResult
@@ -292,12 +293,24 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 	e.muxHighlight()
 	rh := gtx.Dp(18)
 	st := op.Offset(lr.Min).Push(gtx.Ops)
-	evs := e.area(gtx, "mlist", lr.Size(), false)
+	evs := e.area(gtx, "mlist", lr.Size(), true)
 	st.Pop()
+	rows := max(lr.Dy()/rh, 1)
+	m.listTop = min(max(m.listTop, 0), max(len(m.places)-rows, 0))
 	for _, ev := range evs {
+		if ev.Kind == pointer.Scroll {
+			switch {
+			case ev.Scroll.Y > 0:
+				m.listTop++
+			case ev.Scroll.Y < 0:
+				m.listTop--
+			}
+			m.listTop = min(max(m.listTop, 0), max(len(m.places)-rows, 0))
+			gtx.Execute(op.InvalidateCmd{})
+		}
 		if ev.Kind == pointer.Press {
-			i := ev.Position.Round().Y / rh
-			if i >= 0 && i < len(m.places) {
+			i := ev.Position.Round().Y/rh + m.listTop
+			if i >= 0 && i < len(m.places) && ev.Position.Y >= 0 {
 				e.MuxSelect(i)
 				gtx.Execute(key.FocusCmd{Tag: e})
 				gtx.Execute(op.InvalidateCmd{})
@@ -309,8 +322,9 @@ func (e *Editor) muxList(gtx layout.Context, th *material.Theme, lr image.Rectan
 	for _, i := range m.hl {
 		hl[i] = true
 	}
-	for i, p := range m.places {
-		row := image.Rect(lr.Min.X, lr.Min.Y+i*rh, lr.Max.X, lr.Min.Y+(i+1)*rh)
+	for i := m.listTop; i < len(m.places); i++ {
+		p := m.places[i]
+		row := image.Rect(lr.Min.X, lr.Min.Y+(i-m.listTop)*rh, lr.Max.X, lr.Min.Y+(i-m.listTop+1)*rh)
 		if row.Max.Y > lr.Max.Y {
 			break
 		}

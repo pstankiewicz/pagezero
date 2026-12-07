@@ -19,6 +19,23 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 
 ### Added
 
+**Graphics editors (F5)**
+
+- Tile/map editor for CharPad `.ctm` projects (versions 1-7): character
+  pixels, tiles, map, colours by the colouring method, map resize, version
+  choice with the reason a version cannot hold the project, `.bin` exports.
+- FLI, AFLI, IFLI and NUFLI in the editor: all editor file formats (also
+  packed), new pictures, frame A and B, blend and flicker preview, the bug
+  columns shown, the editor view or machine view of lines 197-199.
+- Runnable `.prg` export for every graphics kind (bitmaps, charsets, text
+  screens including ECM, sprites, tile maps, FLI, NUFLI) and text screens as C
+  source.
+- Sprite multiplexer panel: sprites per raster line, lines over 8 and CPU
+  cycles left per line (PAL and NTSC), click a line to highlight its sprites.
+- The same graphics asset (or file) can be open in two groups of the split view,
+  each with its own view state and input over one shared model; drag a tab onto
+  another group.
+
 **Navigation**
 
 - Go to Address (`$c000`, any notation of the memory documentation, a label)

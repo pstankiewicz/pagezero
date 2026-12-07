@@ -951,7 +951,7 @@ Graphics editors open as tabs. `Tools > Open Graphics File` (or File > Open,
 or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
-(SpritePad sprites). A raw `.bin` that can be read in several ways asks what
+(SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
 it is.
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
@@ -1043,6 +1043,93 @@ pair than the C64 has is refused, and the message names the line. Even a
 picture that changes all six sprite colour tables in every line pair fits,
 as long as it leaves the NUFLI Editor's eight sprite-moving table entries
 free, as the editor's own files do.
+
+### 14.2 FLI and NUFLI in the editor
+
+Open an FLI file by its extension (the table in 14.1) or make a new picture
+with `Tools > New FLI or NUFLI Picture...` (choose AFLI, FLI, IFLI or NUFLI).
+The picture is drawn with the same tools as a bitmap; a colour the cell cannot
+hold is refused and the cell is marked red. Buttons under the colours:
+
+- **Frame A / Frame B** (IFLI): which of the two frames you draw on.
+- **Blend**: both frames averaged, as the eye sees them. **Flicker**: the two
+  frames shown alternately (slowed to about 8 changes a second so that it can
+  be seen); the editor asks for frames only while it is on, so an idle window
+  uses no processor. Blend and flicker only show the picture; drawing in them
+  says so and does nothing.
+- **Bug columns**: marks the three columns the FLI bug spoils (not drawable).
+- **Editor view 197-199**: lines 197-199 as the FLI editors show them (see
+  "Machine view and editor view" above); off is the machine view.
+
+`File` saves in the format of the file; Save As chooses the format by the
+extension (`.fli` is FLI Graph when the picture has a background per line),
+and a format that cannot hold the picture is refused with the reason.
+`Tools > Export Graphics as Program (.prg)` writes the displayer.
+
+### 14.3 Tile/map projects (CharPad)
+
+`.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
+(`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
+as `4x4 40x25`, `0x0` for a map of characters). Three areas:
+
+- **Character** (left): the pixels of the selected character, drawn with the
+  usual tools. Pick the character on the **sheet** (middle, top; the wheel
+  scrolls when there are many).
+- **Tile** (middle, below): the cells of the selected tile. A click puts the
+  selected character in a cell, a right click picks the cell's character.
+- **Map** (right): a click or a drag puts the selected tile (or, without tiles,
+  the selected character); a right click picks the tile; the wheel scrolls
+  (Shift for sideways); `Map zoom` and `Char grid` help to see it.
+
+Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
+per tile, per character; in versions 1-4 per tile cell), and the colours in
+the palette row for it; `+ Char`, `- Char`, `+ Tile`, `- Tile`; map width and
+height; `Fill map` (with the selected tile); and `CTM vN`, which tries the
+next file version that can hold the project (a version that cannot says why,
+for example "versions 1-4 have 8-bit map cells"). Every edit, including adding
+and removing characters and tiles and resizing the map, is one undo step.
+
+`Tools > Export Tiles as .bin Files...` writes `name_chars.bin`,
+`name_attribs.bin`, `name_tiles.bin` and `name_map.bin` (bytes while there are
+at most 256 characters, tiles or cells, else 16 bit little endian), as raw
+data for your own code. `Export Graphics as Program` shows the map from the
+cell at the top left of the view as a 40x25 text screen in the project's mode
+(it needs at most 256 characters).
+
+### 14.4 Sprite multiplexer
+
+The **Multiplexer** button of the sprite editor opens a panel in place of the
+animation timeline. `Add` puts the selected sprite at a Y position (each entry
+is a virtual sprite: add as many as your multiplexer shows); `-10`, `-1`, `+1`,
+`+10` move the selected one. The graph has one column for every raster line:
+the green bar is the number of sprites on the line (red above 8, with a line
+at 8), the blue bar below is the CPU cycles left after the bad line and the
+sprite DMA (amber under 20), a mark shows bad lines. The numbers were measured
+in VICE and are given for PAL
+(63 cycles a line, 312 lines) or NTSC (65, 263). `YSCROLL` moves the bad
+lines. Click a line to see its numbers and to highlight the sprites that are
+shown on it in the list; the wheel scrolls the graph and the list.
+
+### 14.5 Exports as a program, as C and as bytes
+
+- `Tools > Export Graphics as Program (.prg)` works for every kind: bitmaps,
+  charsets (shown as a 16x16 screen), text screens (the selected font becomes
+  part of the program), sprites (at most 8 hardware sprites: the placements
+  of the multiplexer panel, or the first sprites of the set spread out), tile
+  maps, FLI and NUFLI. Start it with `RUN`.
+- `Tools > Export Text Screen as C Source` writes the screen codes and colours
+  (and the character set when it is your own, never one read from the ROM) as
+  `const unsigned char` arrays and `#define`s for cc65, oscar64 and others.
+  The array names come from the file name; lines end with CR LF on Windows.
+
+### 14.6 The same asset in two groups
+
+With the editor area split, drag the tab of a graphics editor (or of a text
+file) onto the other group: the asset opens there too. Both tabs edit the same
+data and the same undo history, and each has its own tool, zoom, selection,
+scroll, FLI view and multiplexer panel, and its own keyboard and mouse input.
+Menu commands act on the group that has the focus. Closing one tab keeps the
+asset while another tab shows it.
 
 ## 14b. Programmer's tools
 

@@ -664,6 +664,11 @@ func (e *Editor) SetInk(v int) { e.ink = v }
 // SetChar selects the character of a text screen click, or the character
 // edited in a charset.
 func (e *Editor) SetChar(code int) {
+	if e.Kind == KindTiles {
+		e.tiles.char = min(max(code, 0), e.tm.Chars()-1)
+		e.sel = nil
+		return
+	}
 	code = min(max(code, 0), 255)
 	if e.Kind == KindCharset {
 		e.curChar = code

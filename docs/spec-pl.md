@@ -191,6 +191,7 @@ Kluczowe funkcje:
 - **Edycja na żywo w VICE**: przy działającym programie zmiana piksela trafia od razu do pamięci emulatora (binarny monitor, zapis pamięci), bez przebudowy.
 - **Animacje sprite'ów**: oś czasu klatek, ping-pong, podgląd z prędkością w klatkach PAL, eksport tabeli wskaźników.
 - **Podgląd multipleksera**: sprite'y na ekranie z liczeniem ile wypada na linię rastra (limit 8) i ostrzeżeniem.
+- **Ten sam zasób w dwóch grupach**: karta grafiki lub pliku przeciągnięta do drugiej grupy otwiera ten sam zasób z osobnym widokiem (narzędzie, zoom, zaznaczenie) i osobnym wejściem nad wspólnym modelem.
 - **Eksport z displayerem**: obrazek + gotowy kod wyświetlający jako `.prg` do uruchomienia jednym klawiszem.
 - **ROM tylko z instalacji VICE użytkownika**, nigdy w repo ani w paczce.
 

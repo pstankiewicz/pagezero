@@ -177,8 +177,8 @@ func (e *Editor) drawBug(gtx layout.Context, px, py func(int) int, ch int) {
 	}
 	r := image.Rect(px(0), py(0), px(w), py(ch))
 	fill(gtx, r, colBug)
-	for y := r.Min.Y; y < r.Max.Y; y += 4 {
-		fill(gtx, image.Rect(r.Min.X, y, r.Max.X, y+1), colCell)
+	for y := r.Min.Y; y < r.Max.Y; y += 6 {
+		fill(gtx, image.Rect(r.Min.X, y, r.Max.X, y+1), colGrid)
 	}
 	fill(gtx, image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y), colConflLn)
 }
@@ -204,7 +204,7 @@ func (e *Editor) fliItems() []item {
 	if e.Kind == KindNUFLI {
 		return []item{{id: "nufli", label: tr.T("gfx_nufli_info"), w: 330}}
 	}
-	items := []item{{id: "fmode", label: fliModeText(tr, e.fl.Mode()), w: 150}}
+	items := []item{{id: "fmode", label: fliModeText(tr, e.fl.Mode()), w: 200}}
 	if e.fl.Mode() == gfx.IFLI {
 		items = append(items,
 			item{id: "fva", label: tr.T("gfx_fli_frame_a"), on: e.fli.view == FLIFrameA, act: func() { e.SetFLIView(FLIFrameA) }},
