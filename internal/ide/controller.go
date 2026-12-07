@@ -569,7 +569,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.publish(built, false)
 
-	mach, ok := machine.Get(job.Project.Machine)
+	mach, ok := machine.Target(job.Project.Machine)
 	if !ok {
 		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
 	}

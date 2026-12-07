@@ -1,12 +1,27 @@
-// Package machine describes the Commodore machines PageZero targets.
+// Package machine describes the Commodore machines PageZero knows.
 //
-// Everything that depends on the machine (memory map, BASIC start address,
-// emulator binary, video timing) lives in a Profile so the core never
-// hard-codes C64 facts. Only the C64 is defined today; C128, VIC-20 and Plus/4
-// are added by registering more profiles.
+// Everything that depends on the machine lives in a Profile so the core never
+// hard-codes C64 facts: the BASIC text area and dialect, the VICE emulator,
+// the video timing, the memory model, the I/O registers, the short memory map
+// of the hover and the graphics modes of the debugger's Graphics tab. The
+// long per-cell documentation (package memdoc) is registered under the
+// profile's ID.
+//
+// The C64 is the only target: projects build, run and debug for it. The
+// Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0) are syntax profiles: the spec
+// takes their BASIC as syntax for porting code to the C64, so their profiles
+// hold what that needs (the BASIC text area, the dialect and, for tests, the
+// emulator) and leave the memory model, I/O registers, memory map and
+// graphics modes empty. A project cannot name them (see Target).
 package machine
 
-import "sort"
+import (
+	"sort"
+
+	c64io "pagezero/internal/c64/io"
+	"pagezero/internal/c64/memgfx"
+	c64memmap "pagezero/internal/c64/memmap"
+)
 
 // Timing is the video timing of one TV standard.
 type Timing struct {
@@ -53,13 +68,101 @@ func (t Timing) ToFrames(cycles uint64) float64 {
 
 // Profile describes one machine.
 type Profile struct {
-	ID         string // stable identifier used in project files, e.g. "c64"
-	Name       string // display name
-	ViceBinary string // VICE emulator program name, e.g. "x64sc"
-	BasicStart uint16 // load address of a BASIC program
-	PAL        Timing
-	NTSC       Timing
-	Memory     Memory
+	ID        string // stable identifier used in project files, e.g. "c64"
+	Name      string // display name
+	ShortName string // name in short texts such as a hover ("C64")
+	// Runs says PageZero builds, runs and debugs programs for the machine,
+	// so a project may name it. A profile without it is syntax only.
+	Runs bool
+	// ViceBinary is the VICE emulator program ("x64sc") and ViceModel its
+	// -model value ("c64").
+	ViceBinary, ViceModel string
+
+	// BasicStart is the load address of a BASIC program (TXTTAB after a
+	// reset). BasicStartAlt are other addresses a BASIC program of the
+	// machine is saved at (the C128 after GRAPHIC moved the text: $4001).
+	BasicStart    uint16
+	BasicStartAlt []uint16
+	// BasicEnd is the first address above the BASIC text area.
+	BasicEnd uint16
+	// BasicPointersLo and BasicPointersHi bound the zero page bytes of the
+	// BASIC memory map (from TXTTAB to the high byte of the last pointer).
+	BasicPointersLo, BasicPointersHi uint16
+	// ScreenLineChars is the longest program line the screen editor takes,
+	// as LIST shows it (the number, a space and the text).
+	ScreenLineChars int
+	// BasicDialect is the ID of the machine's BASIC in package basic: "v2",
+	// "basic35", "basic7".
+	BasicDialect string
+
+	PAL    Timing
+	NTSC   Timing
+	Memory Memory
+	// IO are the I/O chips in address order, with their registers broken
+	// down into bits (debugger panel, hover, completion of register names).
+	IO []*c64io.Chip
+	// Describe names an address for the hover of a number; nil when the
+	// profile has no memory map.
+	Describe func(addr uint16) (name, desc string)
+	// GfxModes are the ways the debugger's Graphics tab reads memory, in the
+	// order the tab cycles through them.
+	GfxModes []memgfx.Mode
+}
+
+// Timing returns the PAL timing, or the NTSC one when ntsc is set.
+func (p Profile) Timing(ntsc bool) Timing {
+	if ntsc {
+		return p.NTSC
+	}
+	return p.PAL
+}
+
+// IOAt returns the chip whose address range holds addr and the register
+// there. The chip is nil when addr is no I/O address of the machine; the
+// register is nil when addr is in a chip's range but no register answers.
+func (p Profile) IOAt(addr uint16) (*c64io.Chip, *c64io.Register) {
+	for _, c := range p.IO {
+		if c.Contains(addr) {
+			return c, c.Register(addr)
+		}
+	}
+	return nil, nil
+}
+
+// DescribeAddr names an address of the machine's memory map; both are empty
+// when nothing is known or the profile has no memory map.
+func (p Profile) DescribeAddr(addr uint16) (name, desc string) {
+	if p.Describe == nil {
+		return "", ""
+	}
+	return p.Describe(addr)
+}
+
+// NextGfxMode is the Graphics tab's mode after m; a mode the profile does
+// not have gives its first one, and a profile with no modes gives m.
+func (p Profile) NextGfxMode(m memgfx.Mode) memgfx.Mode {
+	if len(p.GfxModes) == 0 {
+		return m
+	}
+	for i, x := range p.GfxModes {
+		if x == m {
+			return p.GfxModes[(i+1)%len(p.GfxModes)]
+		}
+	}
+	return p.GfxModes[0]
+}
+
+// IsBasicStart reports whether a BASIC program of the machine loads at addr.
+func (p Profile) IsBasicStart(addr uint16) bool {
+	if p.BasicStart != 0 && addr == p.BasicStart {
+		return true
+	}
+	for _, a := range p.BasicStartAlt {
+		if a == addr {
+			return true
+		}
+	}
+	return false
 }
 
 // ROMArea is a ROM or I/O area that can cover RAM in the CPU's view.
@@ -113,12 +216,24 @@ type Memory struct {
 
 // C64 is the Commodore 64 (VICE x64sc).
 var C64 = Profile{
-	ID:         "c64",
-	Name:       "Commodore 64",
-	ViceBinary: "x64sc",
-	BasicStart: 0x0801,
-	PAL:        Timing{Name: "PAL", CyclesPerLine: 63, Lines: 312, BadlineCycles: 43, BadlineEvery: 8},
-	NTSC:       Timing{Name: "NTSC", CyclesPerLine: 65, Lines: 263, BadlineCycles: 43, BadlineEvery: 8},
+	ID:              "c64",
+	Name:            "Commodore 64",
+	ShortName:       "C64",
+	Runs:            true,
+	ViceBinary:      "x64sc",
+	ViceModel:       "c64",
+	BasicStart:      0x0801,
+	BasicEnd:        0xA000,
+	BasicPointersLo: 0x2B, // TXTTAB
+	BasicPointersHi: 0x38, // MEMSIZ, high byte
+	ScreenLineChars: 80,   // two screen lines of 40 characters
+	BasicDialect:    "v2",
+	IO:              c64io.Chips(),
+	Describe:        c64memmap.Describe,
+	GfxModes: []memgfx.Mode{memgfx.Chars, memgfx.CharsMulti, memgfx.Sprites,
+		memgfx.SpritesMulti, memgfx.Bitmap, memgfx.BitmapMulti},
+	PAL:  Timing{Name: "PAL", CyclesPerLine: 63, Lines: 312, BadlineCycles: 43, BadlineEvery: 8},
+	NTSC: Timing{Name: "NTSC", CyclesPerLine: 65, Lines: 263, BadlineCycles: 43, BadlineEvery: 8},
 	Memory: Memory{
 		Size:        0x10000,
 		PortAddr:    0x0001,
@@ -162,23 +277,95 @@ func portTable(f func(lo, hi, ch bool) bool) uint16 {
 	return m
 }
 
-var registry = map[string]Profile{C64.ID: C64}
+// Plus4 is the Commodore Plus/4 with BASIC 3.5 (also the C16 and C116), a
+// syntax profile (VICE xplus4). The BASIC values were read from a real VICE:
+// TestRealVICEMachineMemory and TestRealVICEMachineScreenLine in package
+// basic.
+var Plus4 = Profile{
+	ID:              "plus4",
+	Name:            "Commodore Plus/4",
+	ShortName:       "Plus/4",
+	ViceBinary:      "xplus4",
+	ViceModel:       "plus4",
+	BasicStart:      0x1001,
+	BasicEnd:        0xFD00,
+	BasicPointersLo: 0x2B, // TXTTAB
+	BasicPointersHi: 0x38, // MEMSIZ, high byte
+	ScreenLineChars: 88,
+	BasicDialect:    "basic35",
+}
 
-// Get returns the profile with the given ID.
+// C128 is the Commodore 128 with BASIC 7.0, a syntax profile (VICE x128).
+// The text is in bank 0 from $1C01, or from $4001 when GRAPHIC reserved the
+// bitmap area; the variables are in bank 1.
+var C128 = Profile{
+	ID:              "c128",
+	Name:            "Commodore 128",
+	ShortName:       "C128",
+	ViceBinary:      "x128",
+	ViceModel:       "c128",
+	BasicStart:      0x1C01,
+	BasicStartAlt:   []uint16{0x4001},
+	BasicEnd:        0xFF00,
+	BasicPointersLo: 0x2D, // TXTTAB
+	BasicPointersHi: 0x3C, // the text limit, high byte
+	ScreenLineChars: 160,
+	BasicDialect:    "basic7",
+}
+
+var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128}
+
+// Get returns the profile with the given ID, a target or a syntax profile.
 func Get(id string) (Profile, bool) {
-	p, ok := registry[id]
-	return p, ok
+	if p, ok := registry[id]; ok {
+		return *p, true
+	}
+	return Profile{}, false
+}
+
+// Target returns the profile with the given ID when programs are built and
+// run for it: the machines a project may name.
+func Target(id string) (Profile, bool) {
+	p, ok := Get(id)
+	if !ok || !p.Runs {
+		return Profile{}, false
+	}
+	return p, true
 }
 
 // Default returns the profile used when a project names none.
 func Default() Profile { return C64 }
 
-// IDs returns the known machine IDs in sorted order.
+// IDs returns the IDs of the machines a project may name, sorted.
 func IDs() []string {
-	ids := make([]string, 0, len(registry))
-	for id := range registry {
-		ids = append(ids, id)
+	var ids []string
+	for id, p := range registry {
+		if p.Runs {
+			ids = append(ids, id)
+		}
 	}
 	sort.Strings(ids)
 	return ids
+}
+
+// All returns every profile, targets and syntax profiles, sorted by ID.
+func All() []Profile {
+	out := make([]Profile, 0, len(registry))
+	for _, p := range registry {
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// ForBasicStart returns the syntax profile whose BASIC programs load at
+// addr: $1001 the Plus/4, $1C01 and $4001 the C128. The C64's $0801 and any
+// other address give false.
+func ForBasicStart(addr uint16) (Profile, bool) {
+	for _, p := range All() {
+		if !p.Runs && p.IsBasicStart(addr) {
+			return p, true
+		}
+	}
+	return Profile{}, false
 }

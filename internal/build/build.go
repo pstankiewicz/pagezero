@@ -206,7 +206,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if !ok {
 		return nil, toolchain.NewKeyed("bld_profile", fmt.Sprintf("%q", prof), "build: unknown profile %q", prof)
 	}
-	mach, ok := machine.Get(p.Machine)
+	mach, ok := machine.Target(p.Machine)
 	if !ok {
 		return nil, toolchain.NewKeyed("bld_machine", fmt.Sprintf("%q", p.Machine), "build: unknown machine %q", p.Machine)
 	}

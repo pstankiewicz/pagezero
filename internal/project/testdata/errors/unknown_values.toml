@@ -1,4 +1,4 @@
-machine = "c128"
+machine = "c65"
 default_profile = "beta"
 
 [[targets]]
