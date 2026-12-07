@@ -137,7 +137,7 @@ func parseNormal(ks []Key, visual, tildeOp, recording bool) (c ncmd, st pstate, 
 		switch {
 		case mname == name || len(name) == 2 && mname == name[1:] && name[0] == 'g' || name == "~" && mname == "~":
 			c.linewise = true
-		case motionNames[mname] || isTextObject(mname):
+		case motionNames[mname] || isTextObject(mname) || mname == "/" || mname == "?":
 			c.name, c.arg = mname, marg
 		default:
 			return c, parseBad, false
@@ -252,7 +252,7 @@ func (m *Machine) argPending() bool {
 	case Insert, Replace:
 		return m.ins.ctrlR || m.ins.ctrlV
 	case CmdLine:
-		return m.cl.ctrlR
+		return m.cl.ctrlR || m.cl.ctrlV
 	}
 	if m.cf != nil {
 		return true

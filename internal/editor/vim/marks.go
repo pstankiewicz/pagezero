@@ -2,7 +2,6 @@ package vim
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 
 	"pagezero/internal/editor/buffer"
@@ -198,16 +197,15 @@ func (m *Machine) listMarks() string {
 	}
 	sort.Slice(names, func(i, j int) bool { return names[i] < names[j] })
 	var b strings.Builder
+	b.WriteString("mark line  col text")
 	for _, r := range names {
 		off, _, ok := m.mark(r)
 		if !ok {
 			continue
 		}
 		line, col := m.buf.LineOf(off)
-		if b.Len() > 0 {
-			b.WriteString(" | ")
-		}
-		b.WriteString(string(r) + " " + strconv.Itoa(line+1) + ":" + strconv.Itoa(col) + " " + clip(string(d[lineStart(d, off):lineEnd(d, off)]), 30))
+		b.WriteString("\n " + string(r) + " " + padNum(line+1) + padNum(col) +
+			clip(string(d[lineStart(d, off):lineEnd(d, off)]), 60))
 	}
 	return b.String()
 }

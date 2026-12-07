@@ -28,9 +28,10 @@ const (
 	MsgPatternUnmatched
 	MsgPatternInvalid
 	MsgPatternTooLong
-	MsgNotSupported    // S: a Vimscript or other command PageZero does not have
-	MsgSearchHitBottom // search hit BOTTOM, continuing at TOP
-	MsgSearchHitTop    // search hit TOP, continuing at BOTTOM
+	MsgPatternEveryLine // S: the pattern (:v found it in every line)
+	MsgNotSupported     // S: a Vimscript or other command PageZero does not have
+	MsgSearchHitBottom  // search hit BOTTOM, continuing at TOP
+	MsgSearchHitTop     // search hit TOP, continuing at BOTTOM
 	// Information.
 	MsgSubstitutions // N substitutions on N2 lines
 	MsgMatches       // N matches on N2 lines (:s with the n flag)
@@ -38,6 +39,7 @@ const (
 	MsgFewerLines    // N fewer lines
 	MsgMoreLines     // N more lines
 	MsgYankedLines   // N lines yanked
+	MsgLinesMoved    // N lines moved
 	MsgOldestChange  // Already at oldest change
 	MsgNewestChange  // Already at newest change
 	MsgOption        // S: "  tabstop=8"

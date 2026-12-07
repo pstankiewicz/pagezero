@@ -234,6 +234,10 @@ type Machine struct {
 	lastComp  *compiled // the last pattern compiled
 	lastMacro byte      // the register @@ runs
 	visOp     bool      // an operator works on what visual mode selected
+
+	lms     []*lineMarks // lines :g and :normal still have to visit
+	glob    *globalState // what the commands of :g report
+	exDepth int
 }
 
 // dotCmd is the last change, for ".": its keys without register and count,
@@ -552,6 +556,9 @@ func (m *Machine) onChange(ed buffer.Edit) {
 	if m.hasLast {
 		m.lastVis.start = shiftOff(m.lastVis.start, ed)
 		m.lastVis.cur = shiftOff(m.lastVis.cur, ed)
+	}
+	for _, g := range m.lms {
+		g.edit(ed)
 	}
 	if m.mode == Insert || m.mode == Replace {
 		if !(ed.Deleted == 0 && ed.Start == m.ins.start) {

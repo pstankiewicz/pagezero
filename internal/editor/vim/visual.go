@@ -246,6 +246,10 @@ func (m *Machine) execVisual(c ncmd) bool {
 		return true
 	case isTextObject(c.name):
 		return m.visualObject(c)
+	case c.name == "/" || c.name == "?":
+		m.startCmdLine(rune(c.name[0]), "")
+		m.cl.count = c.count
+		return true
 	}
 	if c.name == "*" || c.name == "#" {
 		rg := m.visualRange()

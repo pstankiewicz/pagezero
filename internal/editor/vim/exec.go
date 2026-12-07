@@ -257,6 +257,13 @@ func (m *Machine) forced(c ncmd, rg opRange, from, to int) opRange {
 
 // execOperator runs an operator on its motion.
 func (m *Machine) execOperator(c ncmd) bool {
+	if c.name == "/" || c.name == "?" {
+		// The motion is a search typed on the command line.
+		m.startCmdLine(rune(c.name[0]), "")
+		op := c
+		m.cl.op = &op
+		return true
+	}
 	from := m.cur()
 	rg, ok := m.motionRange(c, from)
 	if !ok {
@@ -781,10 +788,10 @@ func (m *Machine) execCommand(c ncmd) bool {
 		return true
 	case "&":
 		m.changed = true
-		return m.exLine("s")
+		return m.runEx("s")
 	case "g&":
 		m.changed = true
-		return m.exLine("%s//~/&")
+		return m.runEx("%s//~/&")
 	case "m":
 		if c.arg.Mod != 0 || !m.setMark(c.arg.R, from) {
 			m.message(MsgInvalidMark, "")

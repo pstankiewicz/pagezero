@@ -257,6 +257,11 @@ func (m *Machine) searchMove(dir, count int) bool {
 	if r.linewise {
 		r.pos = m.firstNB(m.lineOf(r.pos))
 	}
+	if m.isVisual() {
+		m.vis.cur = min(r.pos, m.buf.Len())
+		m.showVisual()
+		return true
+	}
 	m.setCur(clampNormal(m.data(), r.pos))
 	return true
 }
