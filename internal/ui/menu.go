@@ -114,6 +114,12 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites
 	case ide.CmdGfxExportC:
 		return gfxTab && s.curGfx().ed.Kind == gfxed.KindScreen
+	case ide.CmdGfxConvertFLI:
+		if !gfxTab {
+			return false
+		}
+		k := s.curGfx().ed.Kind
+		return k == gfxed.KindFLI || k == gfxed.KindNUFLI
 	case ide.CmdGfxExportBins:
 		return gfxTab && s.curGfx().ed.Kind == gfxed.KindTiles
 	case ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste, ide.CmdEditSelectAll,
@@ -246,7 +252,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
-				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI), sepItem,
+				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
 				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {

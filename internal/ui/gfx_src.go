@@ -418,6 +418,12 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
 		return
 	}
+	// A whole file of a kind that has its own format (a CharPad project, an
+	// FLI or NUFLI picture) is edited as that file, not as raw bytes.
+	if ref.Skip == 0 && ref.Size < 0 && gfxed.OwnFormat(abs) {
+		s.openGfxFile(abs)
+		return
+	}
 	data, err := source.ReadBinary(abs, ref)
 	if err != nil {
 		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})

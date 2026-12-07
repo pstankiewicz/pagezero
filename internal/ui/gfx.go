@@ -105,6 +105,7 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxExportBins, s.askExportBins)
 	s.disp.On(ide.CmdGfxNewTiles, s.askNewTiles)
 	s.disp.On(ide.CmdGfxNewFLI, s.askNewFLI)
+	s.disp.On(ide.CmdGfxConvertFLI, s.askConvertFLI)
 	s.disp.On(ide.CmdGfxCloseTab, func() { s.closeGfx(s.curGfx()) })
 }
 
@@ -126,8 +127,8 @@ func (s *state) fonts() []gfxed.Font {
 	var out []gfxed.Font
 	if rom, err := s.charROM(); err == nil && len(rom) >= ide.CharROMSize {
 		out = append(out,
-			gfxed.Font{Name: s.tr.T("gfx_font_rom_upper"), Data: rom[:gfx.CharsetBytes]},
-			gfxed.Font{Name: s.tr.T("gfx_font_rom_lower"), Data: rom[gfx.CharsetBytes:ide.CharROMSize]})
+			gfxed.Font{Name: s.tr.T("gfx_font_rom_upper"), Data: rom[:gfx.CharsetBytes], ROM: true},
+			gfxed.Font{Name: s.tr.T("gfx_font_rom_lower"), Data: rom[gfx.CharsetBytes:ide.CharROMSize], ROM: true})
 	}
 	for _, t := range s.gfx.tabs {
 		if t.ed.Kind == gfxed.KindCharset {

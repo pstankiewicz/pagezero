@@ -390,6 +390,14 @@ func (e *Editor) SavePath(path string) error {
 	if err := WriteFileAtomic(path, b); err != nil {
 		return err
 	}
+	if f == FormatFLI {
+		if m, ok := e.model().(*gfx.FLI); ok {
+			ff, err := e.fliFormatFor(m, path)
+			if err == nil {
+				e.File.FLI = ff
+			}
+		}
+	}
 	if e.File.Format == FormatNone || path != e.File.Path {
 		e.File.Format = f
 	}

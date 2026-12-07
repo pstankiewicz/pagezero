@@ -46,9 +46,8 @@ func charsetScreen(cs *gfx.Charset) (*gfx.TextScreen, error) {
 
 // PRG builds a program that shows the asset on a C64: a BASIC start line,
 // the display code and the data. A text screen is shown with the character
-// set selected for it, which becomes part of the program: a set read from the
-// user's character ROM goes into the user's own file only, never into the
-// program of PageZero.
+// set selected for it, which becomes part of the program. A set read from the
+// user's character ROM goes into the user's own file only; PRGNote says so.
 func (e *Editor) PRG() ([]byte, error) {
 	switch e.Kind {
 	case KindBitmap:
@@ -140,4 +139,14 @@ func (e *Editor) ExportC(path string) error {
 		return err
 	}
 	return WriteFileAtomic(path, b)
+}
+
+// PRGNote is a line to show after a program was exported when there is
+// something to know about it: a text screen drawn with a character set read
+// from the ROM carries a copy of that ROM set. "" for none.
+func (e *Editor) PRGNote() string {
+	if e.Kind == KindScreen && e.fontIdx < len(e.fonts) && e.fonts[e.fontIdx].ROM && e.fontData() != nil {
+		return e.tr.T("gfx_prg_rom_note")
+	}
+	return ""
 }

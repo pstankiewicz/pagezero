@@ -178,7 +178,7 @@ func TestFLIDrawBugAndViews(t *testing.T) {
 		t.Fatalf("bug column took a pixel; status %q", h.ed.Status())
 	}
 	// Frame B is edited on its own.
-	h.ed.SetFLIView(FLIFrameB)
+	h.ed.SetFLIPreview(FLIFrameB)
 	h.settle()
 	h.ed.SetInk(7)
 	h.click(h.ed.PixelAt(30, 40))
@@ -191,7 +191,7 @@ func TestFLIDrawBugAndViews(t *testing.T) {
 		t.Fatal("frame A changed")
 	}
 	// Blend and flicker only show.
-	h.ed.SetFLIView(FLIBlend)
+	h.ed.SetFLIPreview(FLIBlend)
 	h.settle()
 	h.ed.SetInk(2)
 	before := f.UndoDepth()
@@ -214,12 +214,12 @@ func TestFLIFlickerAsksForFramesOnlyWhilePlaying(t *testing.T) {
 	if h.ed.Wakeups != w {
 		t.Fatal("frames asked for while idle")
 	}
-	h.ed.SetFLIView(FLIFlicker)
+	h.ed.SetFLIPreview(FLIFlicker)
 	h.settle()
 	if h.ed.Wakeups == w {
 		t.Fatal("flicker asked for no frames")
 	}
-	h.ed.SetFLIView(FLIFrameA)
+	h.ed.SetFLIPreview(FLIFrameA)
 	w = h.ed.Wakeups
 	h.settle()
 	if h.ed.Wakeups != w {
@@ -227,8 +227,8 @@ func TestFLIFlickerAsksForFramesOnlyWhilePlaying(t *testing.T) {
 	}
 	// A mode without a second frame has no blend view.
 	a := newFLIHarness(t, gfx.AFLI)
-	a.ed.SetFLIView(FLIBlend)
-	if a.ed.FLIView() != FLIFrameA {
+	a.ed.SetFLIPreview(FLIBlend)
+	if a.ed.FLIPreview() != FLIFrameA {
 		t.Fatal("AFLI took a blend view")
 	}
 }

@@ -22,3 +22,14 @@ func NewTiles(tr Translator, mode gfx.TileMode, tw, th, mw, mh int) (*Editor, er
 	}
 	return NewEditor(tr, m)
 }
+
+// OwnFormat reports whether the file name is one of the formats that hold a
+// whole picture or project with its own layout (CharPad, FLI family, NUFLI),
+// which are edited as the file and not as a range of raw bytes.
+func OwnFormat(path string) bool {
+	switch FormatOfPath(path) {
+	case FormatCTM, FormatFLI, FormatNUFLI:
+		return true
+	}
+	return false
+}

@@ -17,15 +17,15 @@ import (
 // both, the flicker), the FLI bug columns, and the checks of what a picture
 // can be saved as.
 
-// FLIView is what the canvas of an FLI picture shows.
-type FLIView int
+// FLIPreview is what the canvas of an FLI picture shows.
+type FLIPreview int
 
 // The views of an FLI picture. Only IFLI has more than the first.
 const (
-	FLIFrameA  FLIView = iota // the first frame, which is edited
-	FLIFrameB                 // the second frame (IFLI), which is edited
-	FLIBlend                  // both frames mixed as the eye sees them (IFLI)
-	FLIFlicker                // both frames shown alternately, as the C64 does but slowly (IFLI)
+	FLIFrameA  FLIPreview = iota // the first frame, which is edited
+	FLIFrameB                    // the second frame (IFLI), which is edited
+	FLIBlend                     // both frames mixed as the eye sees them (IFLI)
+	FLIFlicker                   // both frames shown alternately, as the C64 does but slowly (IFLI)
 )
 
 // flickerStep is how long each frame of the flicker preview stays. The
@@ -34,7 +34,7 @@ const (
 const flickerStep = 120 * time.Millisecond
 
 type fliState struct {
-	view    FLIView
+	view    FLIPreview
 	hideBug bool // the bug columns are not marked
 	// editorView shows lines 197-199 as the FLI editors' own previews do (the
 	// colours stored in the file) and not as the machine shows them.
@@ -49,12 +49,12 @@ func (s *fliState) editFrame() int {
 	return 0
 }
 
-// FLIView returns what the canvas shows.
-func (e *Editor) FLIView() FLIView { return e.fli.view }
+// FLIPreview returns what the canvas shows.
+func (e *Editor) FLIPreview() FLIPreview { return e.fli.view }
 
-// SetFLIView chooses what the canvas shows. A mode without a second frame
+// SetFLIPreview chooses what the canvas shows. A mode without a second frame
 // has only the first view.
-func (e *Editor) SetFLIView(v FLIView) {
+func (e *Editor) SetFLIPreview(v FLIPreview) {
 	if e.fl == nil || (e.fl.Mode() != gfx.IFLI && v != FLIFrameA) {
 		return
 	}
@@ -207,10 +207,10 @@ func (e *Editor) fliItems() []item {
 	items := []item{{id: "fmode", label: fliModeText(tr, e.fl.Mode()), w: 200}}
 	if e.fl.Mode() == gfx.IFLI {
 		items = append(items,
-			item{id: "fva", label: tr.T("gfx_fli_frame_a"), on: e.fli.view == FLIFrameA, act: func() { e.SetFLIView(FLIFrameA) }},
-			item{id: "fvb", label: tr.T("gfx_fli_frame_b"), on: e.fli.view == FLIFrameB, act: func() { e.SetFLIView(FLIFrameB) }},
-			item{id: "fvm", label: tr.T("gfx_fli_blend"), on: e.fli.view == FLIBlend, act: func() { e.SetFLIView(FLIBlend) }},
-			item{id: "fvf", label: tr.T("gfx_fli_flicker"), on: e.fli.view == FLIFlicker, act: func() { e.SetFLIView(FLIFlicker) }})
+			item{id: "fva", label: tr.T("gfx_fli_frame_a"), on: e.fli.view == FLIFrameA, act: func() { e.SetFLIPreview(FLIFrameA) }},
+			item{id: "fvb", label: tr.T("gfx_fli_frame_b"), on: e.fli.view == FLIFrameB, act: func() { e.SetFLIPreview(FLIFrameB) }},
+			item{id: "fvm", label: tr.T("gfx_fli_blend"), on: e.fli.view == FLIBlend, act: func() { e.SetFLIPreview(FLIBlend) }},
+			item{id: "fvf", label: tr.T("gfx_fli_flicker"), on: e.fli.view == FLIFlicker, act: func() { e.SetFLIPreview(FLIFlicker) }})
 	}
 	items = append(items, item{id: "fedv", label: tr.T("gfx_fli_editor_view"), on: e.fli.editorView, act: func() { e.SetEditorView(!e.fli.editorView) }})
 	items = append(items, item{id: "fbug", label: tr.T("gfx_fli_bug"), on: !e.fli.hideBug, act: func() { e.fli.hideBug = !e.fli.hideBug; e.rev++ }})

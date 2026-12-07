@@ -41,15 +41,23 @@ type impTarget struct {
 	id    string
 	kind  gfxed.Kind
 	multi bool
+	fli   gfxed.FLITarget // the mode of an FLI family target
 }
 
 var impTargets = []impTarget{
-	{"bitmap", gfxed.KindBitmap, false},
-	{"bitmap_mc", gfxed.KindBitmap, true},
-	{"sprite", gfxed.KindSprites, false},
-	{"sprite_mc", gfxed.KindSprites, true},
-	{"text", gfxed.KindScreen, false},
-	{"text_mc", gfxed.KindScreen, true},
+	{"bitmap", gfxed.KindBitmap, false, 0},
+	{"bitmap_mc", gfxed.KindBitmap, true, 0},
+	{"sprite", gfxed.KindSprites, false, 0},
+	{"sprite_mc", gfxed.KindSprites, true, 0},
+	{"text", gfxed.KindScreen, false, 0},
+	{"text_mc", gfxed.KindScreen, true, 0},
+	// The FLI family: the picture is converted as a bitmap of the matching
+	// colour mode and then laid into the FLI picture, which keeps the colours
+	// the mode can hold (cells that do not fit are marked).
+	{"afli", gfxed.KindFLI, false, gfxed.TargetAFLI},
+	{"fli", gfxed.KindFLI, true, gfxed.TargetFLI},
+	{"ifli", gfxed.KindFLI, true, gfxed.TargetIFLI},
+	{"nufli", gfxed.KindNUFLI, false, gfxed.TargetNUFLI},
 }
 
 var impDithers = []convert.Dither{convert.DitherNone, convert.DitherFloydSteinberg, convert.DitherBayer2, convert.DitherBayer4, convert.DitherBayer8}
@@ -137,6 +145,10 @@ func (s *state) startImport() {
 			d.target = 4
 			if t.ed.Model().(*gfx.TextScreen).Mode() == gfx.TextMulticolour {
 				d.target = 5
+			}
+		case gfxed.KindFLI, gfxed.KindNUFLI:
+			if tg, ok := t.ed.Target(); ok {
+				d.target = 6 + int(tg)
 			}
 		}
 	}
@@ -325,7 +337,7 @@ func (s *state) runImport() {
 func convertPicture(ctx context.Context, img image.Image, t impTarget, o convert.Options) *importResult {
 	res := &importResult{}
 	switch t.kind {
-	case gfxed.KindBitmap:
+	case gfxed.KindBitmap, gfxed.KindFLI, gfxed.KindNUFLI:
 		var r *convert.BitmapResult
 		var err error
 		if t.multi {
@@ -422,6 +434,9 @@ func itoaInt(n int) string {
 // bitmaps by their colour mode; sprites and text screens always (the
 // conversion sets the mode).
 func (s *state) sameTarget(ed *gfxed.Editor, t impTarget) bool {
+	if t.kind == gfxed.KindFLI || t.kind == gfxed.KindNUFLI {
+		return false
+	}
 	if bm, ok := ed.Model().(*gfx.Bitmap); ok {
 		return bm.Multi() == t.multi
 	}
@@ -496,6 +511,16 @@ func (s *state) fillEditor(ed *gfxed.Editor, res *importResult, t impTarget) err
 func (s *state) newImported(res *importResult, t impTarget) (*gfxed.Editor, error) {
 	var model any
 	switch t.kind {
+	case gfxed.KindFLI, gfxed.KindNUFLI:
+		bm, err := gfx.NewBitmapFrom(t.multi, res.bm.Bitmap[:], res.bm.Screen[:], res.bm.Colour[:], 14, res.bm.Background)
+		if err != nil {
+			return nil, err
+		}
+		ed, bad, err := gfxed.NewFromColours(s.tr, t.fli, gfxed.BitmapColours(bm))
+		if err == nil && len(bad) > 0 {
+			ed.SetStatus(s.tr.TF("gfx_convert_marked", map[string]any{"N": len(bad)}))
+		}
+		return ed, err
 	case gfxed.KindBitmap:
 		bm, err := gfx.NewBitmapFrom(t.multi, res.bm.Bitmap[:], res.bm.Screen[:], res.bm.Colour[:], 14, res.bm.Background)
 		if err != nil {
@@ -789,8 +814,16 @@ func impTargetLabel(tr interface{ T(string) string }, i int) string {
 		return tr.T("gfx_imp_sprite_mc")
 	case 4:
 		return tr.T("gfx_imp_text")
+	case 5:
+		return tr.T("gfx_imp_text_mc")
+	case 6:
+		return tr.T("gfx_imp_afli")
+	case 7:
+		return tr.T("gfx_imp_fli")
+	case 8:
+		return tr.T("gfx_imp_ifli")
 	}
-	return tr.T("gfx_imp_text_mc")
+	return tr.T("gfx_imp_nufli")
 }
 
 func impDitherLabel(tr interface{ T(string) string }, i int) string {

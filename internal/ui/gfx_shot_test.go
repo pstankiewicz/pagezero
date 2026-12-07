@@ -80,7 +80,7 @@ func TestGraphicsScreenshots(t *testing.T) {
 	}
 	fl.SetFrame(0)
 	gt.ed.Name = "demo.gun"
-	gt.ed.SetFLIView(gfxed.FLIBlend)
+	gt.ed.SetFLIPreview(gfxed.FLIBlend)
 	h.frame()
 	h.frame()
 	h.shot(t, dir, "gfx-ifli.png")

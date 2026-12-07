@@ -36,6 +36,9 @@ func (s *state) askExportPRG() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		if note := v.PRGNote(); note != "" {
+			s.status += " " + note
+		}
 	})
 }
 
@@ -157,4 +160,39 @@ func (s *state) askNewFLI() {
 		mk("IFLI", mode(gfx.IFLI)),
 		mk("NUFLI", func() (*gfxed.Editor, error) { return gfxed.NewNUFLIEditor(s.tr) }),
 	}, nil)
+}
+
+// askConvertFLI asks for the mode and opens the picture converted to it in a
+// new tab; the picture itself is not changed. The cells that do not fit the
+// new mode are left empty and marked.
+func (s *state) askConvertFLI() {
+	t, v := s.curGfx(), s.curView()
+	if t == nil {
+		return
+	}
+	cur, ok := v.Target()
+	if !ok {
+		return
+	}
+	var btns []askButton
+	for _, o := range []struct {
+		name string
+		to   gfxed.FLITarget
+	}{{"AFLI", gfxed.TargetAFLI}, {"FLI", gfxed.TargetFLI}, {"IFLI", gfxed.TargetIFLI}, {"NUFLI", gfxed.TargetNUFLI}} {
+		o := o
+		if o.to == cur {
+			continue
+		}
+		btns = append(btns, askButton{label: o.name, act: func() {
+			ed, bad, err := v.ConvertTo(o.to)
+			if err != nil {
+				s.status = s.tr.TF("gfx_convert_failed", map[string]any{"Err": err})
+				return
+			}
+			ed.Name = strings.TrimSuffix(t.ed.Name, filepath.Ext(t.ed.Name)) + " " + o.name
+			s.addGfx(ed)
+			s.status = s.tr.TF("gfx_converted", map[string]any{"Mode": o.name, "N": len(bad)})
+		}})
+	}
+	s.ask(s.tr.T("gfx_convert_ask"), "", btns, nil)
 }
