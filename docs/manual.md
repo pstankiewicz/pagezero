@@ -598,9 +598,12 @@ no `rts`, stack imbalance, duplicate and undefined labels, unreachable code,
 interrupt handlers that do not save the registers, do not acknowledge the
 interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
 writes to a bad address, segments over BASIC, I/O or the KERNAL, and
-undocumented opcodes where the assembler does not take them. Undefined labels
-and undocumented opcodes are checked only in the entry source of a target,
-because an included file may get them from its parent.
+undocumented opcodes where the assembler does not take them. A target is checked as a
+whole: names the other files define (also the files it includes) and a CPU
+directive in any of them count for every file, so an undefined label or an
+undocumented opcode is reported in the file that uses it. If an include
+cannot be found, only the file's own text is used. A build lists the same
+findings as warnings or info; they never stop a build.
 
 C: a pointer to `$D000-$DFFF` without `volatile`, large local arrays (fix:
 `static`), and `int` loop counters with a bound under 256 that could be
@@ -611,8 +614,9 @@ builds to a `.prg` is watched through the VICE monitor. The IDE stops at and
 explains: a JAM/KIL opcode, an unexpected BRK, a stack overflow or underflow,
 a jump or JSR into memory the program did not load, an RTS or RTI to such an
 address, and execution in I/O space. The file opens at the line of the
-program counter (a stack error shows one instruction late, and a jump into
-nowhere shows the line of the call when it is known), the error is
+program counter (a stack error shows the instruction that pushed or pulled, and a
+jump into nowhere shows the instruction that jumped, from the CPU history
+of VICE), the error is
 underlined, and the help panel shows the cause, the registers, the flags and
 the top of the stack. When a fix is known, for example a missing `rts`, the
 Quick Fix menu offers it and the same fix followed by a new run. The mark goes

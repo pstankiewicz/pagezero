@@ -49,7 +49,10 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   VICE monitor: JAM, BRK, stack overflow and underflow, jumps and returns
   into unloaded memory, and execution in I/O space. They are shown at the
   source line with the registers and the stack, and a fix that can run the
-  program again.
+  program again. Stack errors show the instruction that caused them and jumps
+  into nowhere the instruction that jumped (VICE CPU history).
+- Assembler targets are checked as a whole (names and CPU directives of all
+  files); builds list the findings too.
 
 **Languages (F3)**
 
