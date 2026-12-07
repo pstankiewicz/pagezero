@@ -287,6 +287,14 @@ The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
 go-text/typesetting and their dependencies), each under its own license; they
 are listed in `go.mod` and `go.sum` and are not copied into this repository.
 
+Gio itself is not taken from the module cache: `third_party/gioui.org` is a copy
+of `gioui.org` v0.10.3 (Unlicense OR MIT; the license text is in its `LICENSE`)
+that the root `go.mod` uses through a `replace`. **It is modified**: one file,
+`app/os_wayland.go`, keeps the drag and drop offers instead of destroying them,
+so that drags are not cancelled on wlroots compositors. The change is
+`third_party/gioui.org/pagezero-wayland-dnd.patch`, explained in
+`third_party/gioui.org/PAGEZERO.md`. The notices of the original files are kept.
+
 The native file and folder dialogs (File > Open File, Open Folder, Save As)
 use `gioui.org/x/explorer` (Unlicense OR MIT, the same terms as Gio itself).
 Its platform dependencies are linked only where they are needed:
