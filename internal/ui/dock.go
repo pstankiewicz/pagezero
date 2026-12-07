@@ -104,7 +104,12 @@ type debugUI struct {
 	tlHoverLine int
 	mouse       image.Point
 
-	hg        heatGfxUI
+	hg heatGfxUI
+
+	// tabScroll is how far the tab strip is scrolled (pixels) when the tabs do
+	// not fit; tabShown is the tab it was last brought into view for.
+	tabScroll int
+	tabShown  dockTab
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp
 }
@@ -309,24 +314,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The tab strip on top.
 	stripH := d.rowH + gtx.Dp(2)
 	pp.fill(image.Rect(0, 0, dims.X, stripH), colBar)
-	x := gtx.Dp(8)
-	tabNames := s.dockTabNames()
-	for i, name := range tabNames {
-		tab := dockTab(i)
-		if d.retained && tab != tabProfile && tab != tabTimeline {
-			continue // without a session only the profiler tabs have anything to show
-		}
-		w := (len([]rune(name)) + 2) * d.cw
-		r := image.Rect(x, 0, x+w, stripH)
-		c := colDim
-		if tab == d.tab {
-			pp.fill(r, colSel)
-			c = colText
-		}
-		pp.text(x+d.cw, 1, w, name, c)
-		pp.zone(r, func() { s.selectTab(tab) })
-		x += w + d.cw/2
-	}
+	s.layoutDockTabs(pp, gtx, dims.X, stripH)
 
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
@@ -411,4 +399,90 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	ed.Font = view.MonoFont
 	ed.Color = colText
 	ed.Layout(g)
+}
+
+// tabSlot is one tab of the strip: its place when the strip is not scrolled.
+type tabSlot struct {
+	tab  dockTab
+	name string
+	x, w int
+}
+
+// tabSlots lays the tabs out in a row from x0 and returns them with the end of
+// the row.
+func (s *state) tabSlots(x0 int) ([]tabSlot, int) {
+	d := s.dbg
+	var out []tabSlot
+	x := x0
+	for i, name := range s.dockTabNames() {
+		tab := dockTab(i)
+		if d.retained && tab != tabProfile && tab != tabTimeline {
+			continue // without a session only the profiler tabs have anything to show
+		}
+		w := (len([]rune(name)) + 2) * d.cw
+		out = append(out, tabSlot{tab, name, x, w})
+		x += w + d.cw/2
+	}
+	return out, x
+}
+
+// layoutDockTabs draws the tabs. When they do not fit in the width the strip
+// scrolls: arrows at both ends move it, and the selected tab is brought into
+// view when it changes.
+func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, stripH int) {
+	d := s.dbg
+	x0 := gtx.Dp(8)
+	slots, end := s.tabSlots(x0)
+	area := image.Rect(0, 0, width, stripH)
+	scrolls := end > width
+	if scrolls {
+		aw := 2 * d.cw
+		area = image.Rect(aw, 0, width-aw, stripH)
+		maxScroll := max(end-area.Max.X, 0)
+		if d.tab != d.tabShown { // bring the selected tab into view
+			for _, sl := range slots {
+				if sl.tab == d.tab {
+					if sl.x-d.tabScroll < area.Min.X {
+						d.tabScroll = sl.x - area.Min.X
+					} else if sl.x+sl.w-d.tabScroll > area.Max.X {
+						d.tabScroll = sl.x + sl.w - area.Max.X
+					}
+				}
+			}
+		}
+		d.tabScroll = min(max(d.tabScroll, 0), maxScroll)
+		step := 8 * d.cw
+		left, right := image.Rect(0, 0, aw, stripH), image.Rect(width-aw, 0, width, stripH)
+		lc, rc := colDim, colDim
+		if d.tabScroll > 0 {
+			lc = colText
+		}
+		if d.tabScroll < maxScroll {
+			rc = colText
+		}
+		pp.text(left.Min.X+d.cw/2, 1, aw, "<", lc)
+		pp.zone(left, func() { d.tabScroll = max(d.tabScroll-step, 0) })
+		pp.text(right.Min.X+d.cw/2, 1, aw, ">", rc)
+		pp.zone(right, func() { d.tabScroll = min(d.tabScroll+step, maxScroll) })
+	} else {
+		d.tabScroll = 0
+	}
+	d.tabShown = d.tab
+	func() {
+		defer clip.Rect(area).Push(gtx.Ops).Pop()
+		for _, sl := range slots {
+			tab := sl.tab
+			x := sl.x - d.tabScroll
+			r := image.Rect(x, 0, x+sl.w, stripH)
+			c := colDim
+			if tab == d.tab {
+				pp.fill(r, colSel)
+				c = colText
+			}
+			pp.text(x+d.cw, 1, sl.w, sl.name, c)
+			if vis := r.Intersect(area); !vis.Empty() {
+				pp.zone(vis, func() { s.selectTab(tab) })
+			}
+		}
+	}()
 }

@@ -55,7 +55,9 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Heat map tab: reads, writes and executes per address, counted from the CPU
   history by replaying it on the 6502 core; reset or fade.
 - Graphics tab: memory shown as characters, sprites or bitmaps, hires or
-  multicolour, at any address, updated at every stop.
+  multicolour, at any address, updated at every stop. The heat view and the
+  picture settings are saved with the workspace; the dock's tab strip scrolls
+  when the tabs do not fit.
 - Locals tab: the locals and parameters of the current C function; cc65 stack
   locals are found (the frame comes from running the function on a copy of
   memory, following both ways of each branch; the register argument, the

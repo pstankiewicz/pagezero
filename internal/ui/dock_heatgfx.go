@@ -103,6 +103,8 @@ func (d *debugUI) takeHeatGfx(snap *ide.Snapshot) {
 		g.heatOp.Filter = paint.FilterNearest
 	}
 	if snap.Gfx != nil && image.Image(snap.Gfx) != g.gfxImg {
+		g.gfxImg, g.gfxOp = snap.Gfx, paint.NewImageOp(snap.Gfx)
+		g.gfxOp.Filter = paint.FilterNearest
 	}
 }
 
@@ -121,6 +123,7 @@ func (s *state) drawPicture(pp *dockPainter, area image.Rectangle, img image.Ima
 			f = g
 		}
 		size = image.Pt(int(float64(b.Dx())*f), int(float64(b.Dy())*f))
+		o.Filter = paint.FilterLinear // nearest would drop whole rows of a heat map
 	}
 	rect := image.Rectangle{Min: area.Min, Max: area.Min.Add(size)}
 	g := pp.gtx
@@ -167,6 +170,7 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	pp.cols(0, 3, x, s.tr.TF("dbg_heat_total", map[string]any{"N": snap.HeatTotal}), colDim)
 	pp.cols(0, 6, x, s.tr.T("dbg_heat_help1"), colDim)
 	pp.cols(0, 7, x, s.tr.T("dbg_heat_help2"), colDim)
+	pp.cols(0, 8, x, s.tr.T("dbg_heat_help3"), colDim)
 	if msg, ok := snap.Errs[ide.WantHeat]; ok {
 		pp.cols(0, 5, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
 	}
@@ -216,9 +220,12 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	d := s.dbg
 	g := &d.hg
 	g.initGfx()
-	side := r.Dx() * 2 / 3
+	side := r.Dx() * 3 / 5
 	if snap.Gfx != nil {
-		s.drawPicture(pp, image.Rect(0, 0, side, r.Dy()), g.gfxImg, g.gfxOp)
+		// the settings go right of the picture, not of the space kept for it
+		if rect := s.drawPicture(pp, image.Rect(0, 0, side, r.Dy()), g.gfxImg, g.gfxOp); !rect.Empty() {
+			side = rect.Max.X
+		}
 	}
 	x := side/d.cw + 2
 	o := &g.gfx.Opts
