@@ -40,12 +40,6 @@ const tutWidthDp = 360
 // machine reads it.
 const memPollEvery = 600 * time.Millisecond
 
-// memWarmup is how long a session runs before the first read. A read stops
-// the emulated CPU for a moment, and a stop while VICE boots and starts the
-// program loses the start (measured with VICE 3.10: the machine stays at
-// power-on), so the first read waits for the boot.
-const memWarmup = 4 * time.Second
-
 type tutUI struct {
 	visible bool
 	list    []tutorial.Info
@@ -67,7 +61,6 @@ type tutUI struct {
 	memVal   int
 	memOK    bool
 	memTimer bool
-	memSince time.Time // when the session the check waits for was first seen
 
 	rows               []hit
 	btnBack, btnNext   hit
@@ -220,15 +213,7 @@ func (s *state) tutMemPoll() {
 	t := &s.tut
 	r := t.run
 	if r == nil || !r.Wants() || !s.ctl.SessionRunning() {
-		t.memSince = time.Time{}
 		return
-	}
-	if t.memSince.IsZero() {
-		t.memSince = time.Now()
-	}
-	delay := memPollEvery
-	if left := memWarmup - time.Since(t.memSince); left > delay {
-		delay = left
 	}
 	t.memMu.Lock()
 	busy := t.memTimer
@@ -239,7 +224,7 @@ func (s *state) tutMemPoll() {
 	}
 	addr := r.Cur().Goal.Addr
 	ctl, wake := s.ctl, s.wake
-	time.AfterFunc(delay, func() {
+	time.AfterFunc(memPollEvery, func() {
 		defer func() { _ = recover() }()
 		v, err := ctl.ReadMemory(uint16(addr))
 		t.memMu.Lock()
