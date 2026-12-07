@@ -151,6 +151,7 @@ type state struct {
 	mus     musicUI  // the music panel (music.go)
 	setd    settingsUI
 	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
+	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
 	pk      packState        // project package and portability check (project_pack.go)
 
 	help helpUI // the help panel
@@ -335,6 +336,7 @@ func Run(w *app.Window, opts Options) error {
 		ev := w.Event()
 		s.dlg.listen(ev)
 		limitDrawables(ev)
+		s.nativeDropEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
@@ -533,6 +535,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.sidFrame(gtx)
 	s.handleKeys(gtx)
 	s.dropFrame()
+	s.nativeDropFrame()
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]
