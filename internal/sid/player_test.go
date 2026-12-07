@@ -288,9 +288,15 @@ func TestPlayerReportsAJam(t *testing.T) {
 	if o.stops == 0 {
 		t.Error("the output was not stopped after the error")
 	}
-	// Play clears the error.
-	if err := p.Play(1); err != nil || p.Err() != nil {
-		t.Errorf("replay: %v %v", err, p.Err())
+	// Play clears the error. The tune jams again in its first frame, and the
+	// goroutine may already have reported that when Play returns: then it is
+	// a new error, not the old one.
+	old := p.Err()
+	if err := p.Play(1); err != nil {
+		t.Errorf("replay: %v", err)
+	}
+	if err := p.Err(); err == old {
+		t.Errorf("replay: the old error %v is still there", err)
 	}
 	p.Stop()
 }
