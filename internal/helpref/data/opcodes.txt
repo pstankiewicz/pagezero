@@ -661,8 +661,8 @@ title.pl: AND, potem przesunięcie w prawo (LSR)
 syn: ALR #value
 en: Does AND with the value and then LSR on A in one instruction. Stable on all chips.
 pl: Wykonuje AND z wartością, a potem LSR na A w jednej instrukcji. Stabilny na wszystkich układach.
-err.en: Immediate only. Assemblers know it as ALR (64tass, KickAssembler) or ASR (ACME, ca65).
-err.pl: Tylko natychmiastowy. Asemblery znają go jako ALR (64tass, KickAssembler) lub ASR (ACME, ca65).
+err.en: Immediate only. ACME and DASM know it only as ASR, ca65 only as ALR; 64tass and KickAssembler take both.
+err.pl: Tylko natychmiastowy. ACME i DASM znają go tylko jako ASR, ca65 tylko jako ALR; 64tass i KickAssembler przyjmują oba.
 ex:
           lda #$ff
           alr #$0f
@@ -724,8 +724,8 @@ title.pl: Zwiększ pamięć, potem odejmij od A
 syn: ISC operand
 en: INC on a memory byte followed by SBC from A, in one instruction.
 pl: INC na bajcie pamięci, a po nim SBC od A, w jednej instrukcji.
-err.en: Set the carry first (SEC) like before SBC. Known as ISC, ISB or INS. Read-modify-write, 5 to 8 cycles.
-err.pl: Najpierw ustaw przeniesienie (SEC) jak przed SBC. Znany jako ISC, ISB lub INS. Odczyt-modyfikacja-zapis, 5 do 8 cykli.
+err.en: Set the carry first (SEC) like before SBC. Known as ISC, ISB or INS. Read-modify-write, 5 to 8 cycles. DASM accepts only ISB.
+err.pl: Najpierw ustaw przeniesienie (SEC) jak przed SBC. Znany jako ISC, ISB lub INS. Odczyt-modyfikacja-zapis, 5 do 8 cykli. DASM przyjmuje tylko ISB.
 ex:
           sec
           lda #9
@@ -738,8 +738,8 @@ title.pl: Zawiesza procesor
 syn: JAM
 en: Twelve opcodes that halt the CPU for good. Only a reset brings it back; interrupts do not.
 pl: Dwanaście kodów, które zatrzymują procesor na stałe. Wraca dopiero po resecie; przerwania nie pomagają.
-err.en: Code that ran into data often hits a JAM; PageZero stops a run in VICE at such an opcode and tells you. Other names: KIL, HLT.
-err.pl: Kod, który wpadł w dane, często trafia na JAM; PageZero zatrzymuje uruchomienie w VICE na takim kodzie i mówi o tym. Inne nazwy: KIL, HLT.
+err.en: Code that ran into data often hits a JAM; PageZero stops a run in VICE at such an opcode and tells you. Other names: KIL, HLT. KickAssembler and DASM have no name for it, so their example writes the byte $02.
+err.pl: Kod, który wpadł w dane, często trafia na JAM; PageZero zatrzymuje uruchomienie w VICE na takim kodzie i mówi o tym. Inne nazwy: KIL, HLT. KickAssembler i DASM nie mają dla niego nazwy, więc ich przykład zapisuje bajt $02.
 ex:
           jam
 = las, lae
@@ -772,8 +772,8 @@ title.pl: Niestabilny: załaduj A i X stałą
 syn: LXA #value
 en: Combines A with the value and a chip dependent constant and puts it in A and X.
 pl: Łączy A z wartością i stałą zależną od układu, a wynik wkłada do A i X.
-err.en: Unstable, like ANE. Do not rely on it. Other names: OAL, ATX.
-err.pl: Niestabilny, jak ANE. Nie polegaj na nim. Inne nazwy: OAL, ATX.
+err.en: Unstable, like ANE. Do not rely on it. Other names: OAL, ATX. ca65 has no name for it, so its example writes the bytes $AB, $FF.
+err.pl: Niestabilny, jak ANE. Nie polegaj na nim. Inne nazwy: OAL, ATX. ca65 nie ma dla niego nazwy, więc jego przykład zapisuje bajty $AB, $FF.
 ex:
           lxa #$ff
           rts
@@ -824,8 +824,8 @@ title.pl: (A and X) minus wartość, do X
 syn: SBX #value
 en: Subtracts the value from A AND X and stores the result in X. The carry is ignored on input and set like in a compare.
 pl: Odejmuje wartość od A AND X i zapisuje wynik w X. Przeniesienie jest ignorowane na wejściu, a ustawiane jak przy porównaniu.
-err.en: Immediate only; stable. Also called AXS. Handy for loops that step X down by more than one.
-err.pl: Tylko natychmiastowy; stabilny. Nazywany też AXS. Przydatny w pętlach, które zmniejszają X o więcej niż jeden.
+err.en: Immediate only; stable. Also called AXS (ca65 knows only AXS). Handy for loops that step X down by more than one.
+err.pl: Tylko natychmiastowy; stabilny. Nazywany też AXS (ca65 zna tylko AXS). Przydatny w pętlach, które zmniejszają X o więcej niż jeden.
 ex:
           lda #$ff
           ldx #$20
@@ -903,8 +903,8 @@ title.pl: A and X do wskaźnika stosu, potem zapis
 syn: TAS address,Y
 en: Puts A AND X in the stack pointer, then stores that value ANDed with the high byte plus 1.
 pl: Wkłada A AND X do wskaźnika stosu, po czym zapisuje tę wartość z AND ze starszym bajtem plus 1.
-err.en: It changes the stack pointer; unstable on some chips. Also named SHS.
-err.pl: Zmienia wskaźnik stosu; na niektórych układach niestabilny. Nazywany też SHS.
+err.en: It changes the stack pointer; unstable on some chips. Also named SHS (DASM knows only SHS).
+err.pl: Zmienia wskaźnik stosu; na niektórych układach niestabilny. Nazywany też SHS (DASM zna tylko SHS).
 ex:
           lda #$ff
           ldx #$ff

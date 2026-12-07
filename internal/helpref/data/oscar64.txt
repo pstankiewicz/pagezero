@@ -1,12 +1,20 @@
 # oscar64 library basics. The names are those of the headers in oscar64's include folder; check the header of your version for the exact signatures.
 = #pragma region, region
-syn: #pragma region(name, start, end, flags, bank, {sections}[, stackstart])
+syn: #pragma region(name, start, end, flags, bank, {sections}[, runtime start])
 en: Describes a memory region of the target and which sections of the program go into it. The standard C64 setup defines the main region itself, so you only need it for extra regions such as a bank or a separate data area.
 pl: Opisuje obszar pamięci docelowej i to, które sekcje programu w nim leżą. Standardowa konfiguracja C64 sama definiuje obszar main, więc własny potrzebny jest tylko dla dodatkowych obszarów, np. banku lub osobnego obszaru danych.
-err.en: Regions must not overlap. A section that has no region is an error at link time.
-err.pl: Obszary nie mogą się nakładać. Sekcja bez obszaru to błąd na etapie łączenia.
+err.en: Regions must not overlap. A region that reaches over $A000 needs the BASIC ROM switched off (mmap_set(MMAP_NO_BASIC)) before the program uses that memory.
+err.pl: Obszary nie mogą się nakładać. Obszar sięgający ponad $A000 wymaga wyłączonego BASIC-a (mmap_set(MMAP_NO_BASIC)), zanim program użyje tej pamięci.
 ex:
-  #pragma region(main, 0x0880, 0xa000, , , {code, data, bss, heap, stack}, stack)
+  #include <c64/memmap.h>
+
+  #pragma region(main, 0x0a00, 0xd000, , , {code, data, bss, heap, stack})
+
+  int main(void)
+  {
+      mmap_set(MMAP_NO_BASIC);
+      return 0;
+  }
 = #pragma stacksize, stacksize
 syn: #pragma stacksize(bytes)
 en: Sets the size of the software stack for local variables and parameters of non-fast calls; it is not the CPU stack.
@@ -17,41 +25,58 @@ ex:
   #pragma stacksize(1024)
 = #pragma compile, compile
 syn: #pragma compile("file.c")
-en: Adds another C file to the build, from the first one, so a header-only project needs no list of files on the command line.
-pl: Dodaje inny plik C do budowy, z pierwszego pliku, więc projekt z samymi nagłówkami nie wymaga listy plików w wierszu poleceń.
-err.en: The path is relative to the file that has the pragma.
-err.pl: Ścieżka jest względna do pliku, w którym jest pragma.
+en: Adds another C file to the build from inside a source file, so a header-only project needs no list of files on the command line.
+pl: Dodaje inny plik C do budowy z wnętrza pliku źródłowego, więc projekt z samymi nagłówkami nie wymaga listy plików w wierszu poleceń.
+err.en: The path is relative to the file that has the pragma; the headers of the library add their own C files this way.
+err.pl: Ścieżka jest względna do pliku, w którym jest pragma; nagłówki biblioteki w ten sposób dodają własne pliki C.
 ex:
   #pragma compile("util.c")
 = #pragma optimize, optimize
-syn: #pragma optimize(level)
-en: Sets the optimisation level for the code that follows, for example 0 for none and 2 for the fast code. The command line has the same switch (-O2).
-pl: Ustawia poziom optymalizacji dla kodu, który następuje, np. 0 dla braku i 2 dla szybkiego kodu. Wiersz poleceń ma ten sam przełącznik (-O2).
+syn: #pragma optimize(option, ...)
+en: Sets optimiser options for the functions that follow: a level (0 none, 1 default, 2 and 3 for speed) or a word such as size, speed, noinline, push and pop. The command line has the levels as -O0 to -O3.
+pl: Ustawia opcje optymalizatora dla funkcji, które następują: poziom (0 brak, 1 domyślny, 2 i 3 pod szybkość) lub słowo, np. size, speed, noinline, push i pop. Wiersz poleceń ma poziomy jako -O0 do -O3.
 err.en: Higher levels make a hot loop faster and the program bigger. Check the result with the 6502 panel before you rely on a level.
 err.pl: Wyższe poziomy przyspieszają gorącą pętlę i powiększają program. Sprawdź wynik w panelu 6502, zanim zaufasz poziomowi.
 ex:
-  #pragma optimize(2)
+  #pragma optimize(speed)
 = __interrupt, interrupt
 syn: __interrupt void handler(void) { ... }
-en: Makes the function an interrupt handler: it saves the registers it uses and ends with RTI. Put its address in $0314 for a KERNAL IRQ, or use the raster IRQ library.
-pl: Robi z funkcji obsługę przerwania: zachowuje używane rejestry i kończy się RTI. Wstaw jej adres do $0314 dla IRQ KERNAL-a lub użyj biblioteki przerwań rastra.
-err.en: The handler must acknowledge its source, for example by writing to $D019, and must be quick. Calls into other functions inside it are slow.
-err.pl: Obsługa musi potwierdzić swoje źródło, np. zapisem do $D019, i być szybka. Wywołania innych funkcji w niej są wolne.
+en: Makes the function safe to run inside an interrupt: it saves every zero page register it uses. It still returns with RTS, so it is for code that a handler calls, for example a raster IRQ node (rirq_call). A function that the CPU enters as the handler needs __hwinterrupt.
+pl: Czyni funkcję bezpieczną w przerwaniu: zachowuje każdy rejestr zero page, którego używa. Wraca przez RTS, więc jest dla kodu wywoływanego z obsługi, np. z węzła przerwania rastra (rirq_call). Funkcja, którą procesor wchodzi jako obsługa, potrzebuje __hwinterrupt.
+err.en: Keep it short: everything it saves costs cycles on each interrupt, and a call into another function inside it saves more.
+err.pl: Niech będzie krótka: wszystko, co zachowuje, kosztuje cykle przy każdym przerwaniu, a wywołanie innej funkcji w środku zachowuje jeszcze więcej.
 ex:
-  __interrupt void irq(void)
+  #include <c64/vic.h>
+
+  __interrupt void flash(void)
   {
-      vic.irq_status = 0xff;
+      vic.color_border++;
   }
 = __hwinterrupt, hwinterrupt
 syn: __hwinterrupt void handler(void)
-en: Like __interrupt, but for a handler that the CPU calls directly through $FFFE with the KERNAL switched out, so it also saves the memory configuration of the processor port.
-pl: Jak __interrupt, ale dla obsługi, którą procesor wywołuje wprost przez $FFFE przy wyłączonym KERNAL-u, więc zachowuje też konfigurację pamięci portu procesora.
-err.en: Used with the raster IRQ library (rirq_init(false)). The CPU vectors at $FFFE are in the RAM only after mmap_set(MMAP_NO_ROM).
-err.pl: Używane z biblioteką przerwań rastra (rirq_init(false)). Wektory pod $FFFE są w RAM dopiero po mmap_set(MMAP_NO_ROM).
+en: Like __interrupt, but for a handler that the CPU enters itself: it also saves the CPU registers and ends with RTI. Put its address in $FFFE after the KERNAL is switched out.
+pl: Jak __interrupt, ale dla obsługi, którą procesor wchodzi sam: zachowuje też rejestry procesora i kończy się RTI. Wstaw jej adres pod $FFFE po wyłączeniu KERNAL-a.
+err.en: The vector at $FFFE is in RAM only after mmap_set(MMAP_NO_ROM). The handler must acknowledge the VIC (a write to vic.intr_ctrl), or it runs again at once. The raster IRQ library (rirq_init(false)) sets all this up for you.
+err.pl: Wektor pod $FFFE jest w RAM dopiero po mmap_set(MMAP_NO_ROM). Obsługa musi potwierdzić VIC (zapis do vic.intr_ctrl), inaczej wejdzie ponownie od razu. Biblioteka przerwań rastra (rirq_init(false)) ustawia to wszystko za ciebie.
 ex:
+  #include <c64/memmap.h>
+  #include <c64/vic.h>
+
   __hwinterrupt void irq(void)
   {
-      vic.irq_status = 0xff;
+      vic.color_border++;
+      vic.intr_ctrl = 0xff;
+  }
+
+  int main(void)
+  {
+      __asm { sei }
+      mmap_set(MMAP_NO_ROM);
+      *(void **)0xfffe = irq;
+      vic.intr_enable = VIC_INTR_RST;
+      vic.raster = 100;
+      __asm { cli }
+      for (;;) ;
   }
 = __asm, asm
 syn: __asm { instruction; instruction; }
@@ -209,10 +234,10 @@ ex:
           vic.color_border = joyb[1];
       }
   }
-= clrscr, gotoxy, textcolor, cputs, cputc, getch
-syn: clrscr(); gotoxy(x, y); textcolor(c); cputs("text"); getch() (conio.h)
-en: Console functions for text on the screen: clear it, move the cursor, set the colour, write text and wait for a key.
-pl: Funkcje konsoli do tekstu na ekranie: czyszczenie, ruch kursora, kolor, zapis tekstu i oczekiwanie na klawisz.
+= clrscr, gotoxy, textcolor, putch, getch
+syn: clrscr(); gotoxy(x, y); textcolor(c); putch(c); getch() (conio.h)
+en: Console functions for text on the screen: clear it, move the cursor, set the colour, print characters and wait for a key.
+pl: Funkcje konsoli do tekstu na ekranie: czyszczenie, ruch kursora, kolor, pisanie znaków i oczekiwanie na klawisz.
 err.en: They go through the KERNAL, so keep it on (mmap_set(MMAP_ROM)); text with lower case letters shows capitals unless the character set was switched.
 err.pl: Korzystają z KERNAL-a, więc zostaw go włączonego (mmap_set(MMAP_ROM)); tekst z małymi literami pokazuje wielkie, jeśli zestaw znaków nie został przełączony.
 ex:
@@ -222,7 +247,8 @@ ex:
   {
       clrscr();
       gotoxy(10, 5);
-      cputs("hello");
+      putch('H');
+      putch('I');
       getch();
       return 0;
   }

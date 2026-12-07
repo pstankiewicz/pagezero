@@ -299,17 +299,17 @@ ex:
       }
   }
 = cbm.getin, getin
-syn: cbm.GETIN()
-en: Reads one key from the keyboard buffer without waiting; it returns 0 when no key was pressed.
-pl: Czyta jeden klawisz z bufora klawiatury bez czekania; zwraca 0, gdy nic nie naciśnięto.
-err.en: It returns the PETSCII code, in the low byte. Call it in a loop to wait for a key.
-err.pl: Zwraca kod PETSCII w młodszym bajcie. Wywołuj w pętli, aby czekać na klawisz.
+syn: cbm.GETIN2() | cbm.GETIN()
+en: Reads one key from the keyboard buffer without waiting; it returns 0 when no key was pressed. GETIN2 returns just the key; GETIN returns two values, the carry flag first and then the key.
+pl: Czyta jeden klawisz z bufora klawiatury bez czekania; zwraca 0, gdy nic nie naciśnięto. GETIN2 zwraca sam klawisz; GETIN zwraca dwie wartości: najpierw znacznik przeniesienia, potem klawisz.
+err.en: It returns the PETSCII code. Call it in a loop to wait for a key. Assigning the result of GETIN to one variable is an error ("call returns too many values"): use GETIN2.
+err.pl: Zwraca kod PETSCII. Wywołuj w pętli, aby czekać na klawisz. Przypisanie wyniku GETIN do jednej zmiennej to błąd („call returns too many values”): użyj GETIN2.
 ex:
   main {
       sub start() {
           ubyte key = 0
           while key == 0 {
-              key = cbm.GETIN()
+              key = cbm.GETIN2()
           }
       }
   }

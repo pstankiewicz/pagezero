@@ -239,7 +239,7 @@ func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (D
 		}
 		head += " (" + lbl.label("also", lang) + " " + strings.Join(names, ", ") + ")"
 	}
-	ex := exampleOf(e, dialect)
+	ex := opcodeExample(e, dialect)
 	md := markdown(f, lbl, lang, head, e, ex)
 	// The table goes after the head, before the prose.
 	tbl, flags, illegal := opcodeTable(main, lbl, lang)
