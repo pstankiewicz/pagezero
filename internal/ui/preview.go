@@ -272,7 +272,7 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 	return preview.Request{
 		Entry:   entry,
 		Files:   overlaySource{mem: mem, disk: disk},
-		Machine: machine.Default(),
+		Machine: s.machineProfile(),
 		Dialect: dialect,
 		Options: s.previewOptions(od, entry),
 	}
@@ -748,10 +748,11 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 			if p.noBadlines {
 				mode = preview.BadlinesOff
 			}
+			m := s.machineProfile()
 			for _, t := range []struct {
 				name string
 				t    machine.Timing
-			}{{"PAL", machine.C64.PAL}, {"NTSC", machine.C64.NTSC}} {
+			}{{m.PAL.Name, m.PAL}, {m.NTSC.Name, m.NTSC}} {
 				b := preview.RasterBudget(sum, iters, t.t, mode)
 				rl := s.tr.TF("preview_raster", map[string]any{
 					"Iter": iters, "Timing": t.name,

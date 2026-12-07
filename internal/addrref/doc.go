@@ -18,6 +18,8 @@ package addrref
 
 import (
 	"strings"
+
+	"pagezero/internal/machine"
 )
 
 // Caps.
@@ -58,6 +60,7 @@ type bvar struct {
 // belongs to one version of the text.
 type Doc struct {
 	lang     string
+	mach     *machine.Profile // the machine of the BASIC dialect (the C64 for the others)
 	r        rules
 	version  uint64
 	defs     map[string][]*def

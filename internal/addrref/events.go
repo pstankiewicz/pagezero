@@ -1,15 +1,23 @@
 package addrref
 
-import "sort"
+import (
+	"sort"
 
-// The BASIC memory a POKE can overwrite a variable in: the pointers of the
-// BASIC memory map in the zero page (TXTTAB, VARTAB, ARYTAB, STREND, FRETOP,
-// MEMSIZ) and the RAM from the start of the program to the top of BASIC
-// (program, variables, arrays and strings share it).
-const (
-	zpPointersLo, zpPointersHi = 0x2B, 0x38
-	basicRAMLo, basicRAMHi     = 0x0801, 0x9FFF
+	"pagezero/internal/machine"
 )
+
+// basicMemory reports whether a POKE to a can overwrite a variable on the
+// machine m: the pointers of the BASIC memory map in the zero page (TXTTAB,
+// VARTAB, ARYTAB, STREND, FRETOP, MEMSIZ) and the RAM from the start of the
+// program to the top of BASIC (program, variables, arrays and strings share
+// it). On the C64: $2B-$38 and $0801-$9FFF.
+func basicMemory(m *machine.Profile, a int64) bool {
+	if m == nil {
+		m = &machine.C64
+	}
+	return a >= int64(m.BasicPointersLo) && a <= int64(m.BasicPointersHi) ||
+		a >= int64(m.BasicStart) && a < int64(m.BasicEnd)
+}
 
 // before reports whether the position (l1, c1) comes before (l2, c2).
 func before(l1, c1, l2, c2 int) bool { return l1 < l2 || l1 == l2 && c1 < c2 }
@@ -60,7 +68,7 @@ func (e *ev) disturbedBy(df *def) string {
 			return "poke"
 		}
 		a := int64(v.v)
-		if a >= zpPointersLo && a <= zpPointersHi || a >= basicRAMLo && a <= basicRAMHi {
+		if basicMemory(d.mach, a) {
 			return "poke"
 		}
 	}
