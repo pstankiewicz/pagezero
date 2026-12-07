@@ -315,9 +315,8 @@ the emulator or its options.
 **VICE's working folder.** VICE runs in the project folder (the folder of
 `pagezero.toml`), or in your home folder when there is no project. What you
 save from VICE's own menus under its default or a relative name (screenshots,
-snapshots, recordings, new disk images) lands there, and a relative path in a
-VICE option is read from there. PageZero never deletes anything in that
-folder, and starting VICE writes nothing to it.
+snapshots, recordings, new disk images) lands there. PageZero never deletes
+anything in that folder, and starting VICE writes nothing to it.
 
 Emulator settings (section 6): `[emulator] video = "pal"` or `"ntsc"`, and
 `warp_until_start = true`.
