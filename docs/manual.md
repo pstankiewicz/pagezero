@@ -869,7 +869,14 @@ created and follows it when BASIC moves the table. The program stops at the end
 of the statement that changed the value (a float is stored byte by byte), the
 status says "BASIC variable changed" and the stop is shown at the BASIC line.
 Storing the same value is not a change. Works for simple, integer, string
-(compared by its characters) and array elements.
+(compared by its characters) and array elements. BASIC extensions (Simons'
+BASIC and the like) add statements through the vector at `$0308`; the watch
+hooks BASIC's statement loop before that vector and reads the standard
+variable pointers (`$2D` to `$32`), so it works with them. This is checked with
+a program that takes the vector over (`TestRealBasicVarWatchWedge`); a real
+dialect was not run, because the cartridge images are the user's own and none
+was at hand. A dialect that moves the variable table or replaces the BASIC loop
+(TSB) is not covered.
 
 **Data marking.** In the Disassembly tab click an address and type `data`,
 `word`, `text` (PETSCII), `screen` (screen codes), `code` or `clear`, optionally
