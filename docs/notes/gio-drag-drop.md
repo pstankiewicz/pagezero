@@ -82,12 +82,22 @@ list, the explorer, the command palette (quick open) and the HVSC browser. Drag 
 - X11: XDND version 5 on a second connection. The Gio window gets `XdndAware`
   and an `XdndProxy` naming a window of that connection, because messages sent
   to the Gio window would go to Gio's connection.
-- Wayland: not done. Gio's `WaylandViewEvent` gives the display and the
-  surface, but the seat and the data-device manager are private to Gio. A drop
-  target needs its own registry, a seat, a `wl_data_device` and an event queue
-  dispatched on a thread of its own next to Gio's dispatch on the same
-  `wl_display`, and it can only be tried with a compositor and a real drag
-  source. A build with `-tags nowayland` uses X11 (XWayland) and has the drop.
-
+- Wayland: own `wl_registry`, `wl_seat` and `wl_data_device` on a separate
+  `wl_event_queue` of Gio's `wl_display` (the registry is made through a proxy
+  wrapper with that queue). The queue is read with `wl_display_prepare_read_queue`
+  and `wl_display_read_events`, so it coexists with Gio's loop on the default
+  queue; it sleeps in `poll` on the display fd and a wake pipe. A drop of
+  `text/uri-list` is accepted with the copy action, read from a pipe (1 s limit,
+  256 KB cap) and finished.
+  Tested on Sway 1.7 (headless) with a real Gio window, a drag source client
+  and a virtual pointer. The drop worked only with a Gio whose
+  `wlSeat.flushOffers` was patched not to destroy offers: wlroots
+  (`data_offer_destroy` in `types/data_device/wlr_data_offer.c`) destroys the
+  drag source when a version 3 drag offer is destroyed without `finish`, and
+  Gio destroys every offer it does not need at `enter` and again after the
+  drop. So on wlroots compositors every drag over a Gio window is cancelled,
+  with or without PageZero's code (a control run without it was cancelled the
+  same way). Other compositors were not tried. A fix belongs in Gio: keep
+  non-clipboard offers until `leave` and do not destroy them on `enter`.
 All of them hand the paths to one queue that the UI drains each frame, so the
 caps and the `.sid` rules are those of `dropPaths`.

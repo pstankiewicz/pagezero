@@ -1561,9 +1561,11 @@ These items of the design are not implemented in this version:
   Windows and Linux with X11 (a `.sid` is added like `Music > Add Tune`; other
   files are ignored with a message). It is built on the window's native
   handle because Gio 0.10.3 has no file drop (`docs/notes/gio-drag-drop.md`).
-  On Wayland there is no drop (Gio keeps the seat and the data device to
-  itself); use `Music > Add Tune` or the explorer, or build with the
-  `nowayland` tag to run through XWayland, which has the drop.
+  On Wayland the drop target is in place too, but compositors built on
+  wlroots (Sway, Hyprland, labwc and others) cancel every drag that enters a
+  Gio window, because Gio destroys the drag offer; there the drop does not
+  arrive. Use `Music > Add Tune` or the explorer, or build with the
+  `nowayland` tag to run through XWayland.
 - Other machines than the C64 (C128, VIC-20, Plus/4).
 - Apple notarization and Windows code signing.
 

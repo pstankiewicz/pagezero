@@ -430,4 +430,4 @@ TestShellScreenshots`.
   XDND source script on Xvfb in a Linux container; Windows and macOS only
   compile (vet), no real drop was made. Manual test for the owner: drag a
   `.sid` from Finder or Explorer onto the window with a project open; the tune
-  appears under Music. Wayland has no drop.
+  appears under Music. Wayland: implemented (second queue); on wlroots compositors Gio itself cancels the drag (see the note), so only a patched Gio or other compositors get the drop. The test rig (Sway headless, a C drag source with xdg-shell, a virtual-pointer client, Gio patched through `go test -modfile`) lived in the session scratch dir and is not committed.

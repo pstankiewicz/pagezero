@@ -18,7 +18,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   run before an export and on demand.
 - `File > Settings` dialog: tool paths with Detect, VICE options, language.
 - Files dropped from the file manager onto the window (macOS NSView, Windows
-  `WM_DROPFILES`, X11 XDND); a `.sid` is added to the project. Not on Wayland.
+  `WM_DROPFILES`, X11 XDND, Wayland data device); a `.sid` is added to the project. Idle, the drop targets sleep in poll and cause no wakeups.
 - Disk tab: create and delete 1581 partitions (and edit inside them), create
   REL files, record editor.
 - The packer uses the `tools.exomizer` key of the settings dialog.
