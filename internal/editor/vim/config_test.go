@@ -61,15 +61,22 @@ bogus = 1
 	if o.TabStop != 8 || o.ShiftWidth != 4 || !o.ExpandTab || !o.IgnoreCase || !o.SmartCase || o.Leader != ";" {
 		t.Fatalf("options %+v", o)
 	}
-	want := []string{"unknown key bogus", "set sw=abc", "unknown option"}
-	all := strings.Join(problems, "\n")
-	for _, w := range want {
-		if !strings.Contains(all, w) {
-			t.Errorf("problems %q lack %q", all, w)
-		}
+	want := []ConfigProblem{
+		{Vimrc: true, Line: 22, Key: "set", Msg: Msg{ID: MsgInvalidArgument, S: "sw=abc"}},
+		{Key: "bogus", Msg: Msg{ID: MsgUnknownKey, S: "bogus"}},
+		{Key: "set", Msg: Msg{ID: MsgUnknownOption, S: "nosuch"}},
 	}
-	if strings.Contains(all, "scrolloff") || strings.Contains(all, "nocompatible") || strings.Contains(all, "expr") {
-		t.Errorf("ignored options reported: %q", all)
+	if len(problems) != len(want) {
+		t.Fatalf("problems %+v", problems)
+	}
+	for _, w := range want {
+		found := false
+		for _, p := range problems {
+			found = found || p == w
+		}
+		if !found {
+			t.Errorf("problems %+v lack %+v", problems, w)
+		}
 	}
 	maps := sh.listMaps(mapNVO|mapIC, nil)
 	for _, w := range []string{",x", ";w", "H", "jk", "kj", "W", "L"} {
@@ -105,7 +112,7 @@ func TestConfigBad(t *testing.T) {
 		t.Fatal(err)
 	}
 	problems, err := NewShared().LoadConfig(path)
-	if err != nil || len(problems) != 1 || !strings.HasPrefix(problems[0], "vimrc:") {
+	if err != nil || len(problems) != 1 || problems[0].Msg.ID != MsgVimrcUnreadable || !problems[0].Vimrc {
 		t.Fatal(problems, err)
 	}
 }

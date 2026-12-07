@@ -29,6 +29,9 @@ const (
 	MsgPatternInvalid
 	MsgPatternTooLong
 	MsgPatternEveryLine // S: the pattern (:v found it in every line)
+	MsgUnknownKey       // S: a key of vim.toml PageZero does not know
+	MsgVimrcUnreadable  // S: the .vimrc vim.toml names
+	MsgTooManyLines     // the .vimrc is too long
 	MsgNotSupported     // S: a Vimscript or other command PageZero does not have
 	MsgSearchHitBottom  // search hit BOTTOM, continuing at TOP
 	MsgSearchHitTop     // search hit TOP, continuing at BOTTOM
@@ -46,7 +49,7 @@ const (
 	MsgLineNumber    // N
 	MsgPrint         // S: a line of text (":p", ":g/x/")
 	MsgList          // S: a listing (registers, marks, jumps, maps)
-	MsgConfig        // S: the first problem of the configuration, N: how many
+	MsgConfig        // N: how many problems the configuration has
 	MsgClipboard     // the clipboard is being read
 )
 

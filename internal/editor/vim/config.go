@@ -23,6 +23,21 @@ import (
 //	inoremap = ["jk <Esc>"]
 //	vimrc = "~/.vimrc"
 
+// ConfigProblem is something wrong in vim.toml or the .vimrc it names. The
+// window shows it translated: Msg says what (MsgUnknownOption with the
+// option, MsgUnknownKey with the key ...), Key is the vim.toml key or the
+// command ("set", "nnoremap") and Line the line of the .vimrc.
+type ConfigProblem struct {
+	Vimrc bool
+	Line  int
+	Key   string
+	Msg   Msg
+}
+
+func problem(vimrc bool, line int, key string, id MsgID, s string) ConfigProblem {
+	return ConfigProblem{Vimrc: vimrc, Line: line, Key: clip(key, 40), Msg: Msg{ID: id, S: clip(s, 80)}}
+}
+
 // Config is vim.toml.
 type Config struct {
 	Leader string   `toml:"leader"`
@@ -84,15 +99,15 @@ func readCapped(path string) ([]byte, error) {
 }
 
 // ParseConfig decodes vim.toml. Unknown keys are problems, not errors.
-func ParseConfig(data []byte) (Config, []string, error) {
+func ParseConfig(data []byte) (Config, []ConfigProblem, error) {
 	var c Config
 	md, err := toml.NewDecoder(bytes.NewReader(data)).Decode(&c)
 	if err != nil {
 		return Config{}, nil, fmt.Errorf("vim.toml: %w", err)
 	}
-	var problems []string
+	var problems []ConfigProblem
 	for _, k := range md.Undecoded() {
-		problems = append(problems, "unknown key "+clip(k.String(), 60))
+		problems = append(problems, problem(false, 0, k.String(), MsgUnknownKey, k.String()))
 	}
 	return c, problems, nil
 }
@@ -100,7 +115,7 @@ func ParseConfig(data []byte) (Config, []string, error) {
 // LoadConfig reads vim.toml at path (none: the defaults) and applies it,
 // with the .vimrc it names, to sh. It returns the problems found; an error
 // means the file could not be read or parsed at all.
-func (sh *Shared) LoadConfig(path string) ([]string, error) {
+func (sh *Shared) LoadConfig(path string) ([]ConfigProblem, error) {
 	data, err := readCapped(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -116,7 +131,7 @@ func (sh *Shared) LoadConfig(path string) ([]string, error) {
 		p := expandHome(c.Vimrc)
 		rc, err := readCapped(p)
 		if err != nil {
-			problems = append(problems, "vimrc: "+clip(err.Error(), 120))
+			problems = append(problems, problem(true, 0, "vimrc", MsgVimrcUnreadable, c.Vimrc))
 		} else {
 			problems = append(problems, sh.SourceVimrc(rc)...)
 		}
@@ -135,11 +150,14 @@ func expandHome(p string) string {
 }
 
 // ApplyConfig applies the settings of vim.toml (not the .vimrc it names).
-func (sh *Shared) ApplyConfig(c Config) []string {
-	var problems []string
-	add := func(what, item string, id MsgID, arg string) {
+func (sh *Shared) ApplyConfig(c Config) []ConfigProblem {
+	var problems []ConfigProblem
+	add := func(key, item string, id MsgID, arg string) {
 		if len(problems) < maxConfigLines {
-			problems = append(problems, what+" "+clip(item, 80)+": "+msgName(id)+" "+clip(arg, 40))
+			if arg == "" {
+				arg = item
+			}
+			problems = append(problems, problem(false, 0, key, id, arg))
 		}
 	}
 	if c.Leader != "" {
@@ -190,16 +208,16 @@ func (sh *Shared) ApplyConfig(c Config) []string {
 // other command (Vimscript, autocommands, plugins ...) is skipped, with the
 // blocks of if, function, for, while, try and augroup. Options Vim has and
 // PageZero does not are ignored. It is linear in the text.
-func (sh *Shared) SourceVimrc(data []byte) []string {
+func (sh *Shared) SourceVimrc(data []byte) []ConfigProblem {
 	if len(data) > MaxConfigSize {
 		data = data[:MaxConfigSize]
 	}
-	var problems []string
+	var problems []ConfigProblem
 	depth := 0
 	var lines []string
 	for i, raw := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
 		if i >= maxConfigLines {
-			problems = append(problems, "vimrc: too many lines")
+			problems = append(problems, problem(true, i+1, "vimrc", MsgTooManyLines, ""))
 			break
 		}
 		l := strings.TrimSpace(raw)
@@ -241,15 +259,16 @@ func (sh *Shared) SourceVimrc(data []byte) []string {
 			continue
 		}
 		for _, p := range sh.sourceLine(l) {
-			problems = append(problems, fmt.Sprintf("vimrc line %d: %s", n+1, p))
+			p.Vimrc, p.Line = true, n+1
+			problems = append(problems, p)
 		}
 	}
 	return problems
 }
 
 // sourceLine runs the commands of one .vimrc line that PageZero reads.
-func (sh *Shared) sourceLine(l string) []string {
-	var problems []string
+func (sh *Shared) sourceLine(l string) []ConfigProblem {
+	var problems []ConfigProblem
 	for l != "" {
 		l = strings.TrimLeft(l, " \t:")
 		if l == "" || l[0] == '"' {
@@ -275,7 +294,7 @@ func (sh *Shared) sourceLine(l string) []string {
 		case name == "set" || name == "setlocal" || name == "setglobal":
 			for _, a := range setArgs(arg) {
 				if _, err := sh.Opt.set(a); err != nil && err.id != MsgUnknownOption {
-					problems = append(problems, "set "+clip(a, 40)+": "+msgName(err.id))
+					problems = append(problems, problem(true, 0, "set", err.id, err.arg))
 				}
 			}
 		case name == "let":
@@ -287,7 +306,7 @@ func (sh *Shared) sourceLine(l string) []string {
 			if s, ok := vimString(strings.TrimSpace(v)); ok && s != "" && len(s) <= 16 {
 				sh.Opt.Leader = s
 			} else {
-				problems = append(problems, "let "+clip(k, 20)+": "+msgName(MsgInvalidArgument))
+				problems = append(problems, problem(true, 0, "let", MsgInvalidArgument, k))
 			}
 		default:
 			if _, ok := mapCmds[name]; !ok {
@@ -298,7 +317,7 @@ func (sh *Shared) sourceLine(l string) []string {
 				continue // a listing
 			}
 			if _, _, err := sh.mapCmd(name, bang, arg); err != nil && err.id != MsgNotSupported {
-				problems = append(problems, typed+" "+clip(arg, 40)+": "+msgName(err.id))
+				problems = append(problems, problem(true, 0, typed, err.id, arg))
 			}
 		}
 	}
@@ -316,24 +335,4 @@ func splitBar(s string) (arg, rest string) {
 		}
 	}
 	return s, ""
-}
-
-// msgName is the Vim error a message stands for, for configuration
-// problems (which name the file and line, in English like the file).
-func msgName(id MsgID) string {
-	switch id {
-	case MsgUnknownOption:
-		return "unknown option"
-	case MsgInvalidArgument:
-		return "invalid argument"
-	case MsgTrailing:
-		return "trailing characters"
-	case MsgArgRequired:
-		return "argument required"
-	case MsgNoMapping:
-		return "no such mapping"
-	case MsgNotSupported:
-		return "not supported"
-	}
-	return "error"
 }

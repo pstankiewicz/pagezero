@@ -295,10 +295,11 @@ func tagObject(d *text, off, n int, inner bool) (objRange, bool) {
 		if d.At(i) != '<' {
 			continue
 		}
-		j := bytes.IndexByte(d.Slice(i, d.Len()), '>')
+		j := d.IndexByte(i, d.Len(), '>')
 		if j < 0 {
 			break
 		}
+		j -= i
 		body := string(d.Slice(i+1, i+j))
 		end := i + j + 1
 		switch {
