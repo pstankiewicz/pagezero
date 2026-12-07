@@ -53,7 +53,7 @@ disk images, cartridges and the graphics editors need nothing else besides
 VICE for running.
 
 Memory and speed goals of the program: it starts in under 300 ms, uses under
-60 MB of RAM without a project and uses no CPU when idle.
+70 MB of RAM without a project and uses no CPU when idle.
 
 ## 2. The packages
 

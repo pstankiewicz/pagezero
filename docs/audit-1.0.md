@@ -29,11 +29,12 @@ changed for this audit.
 
 ### 0.1 Real-tool runs made for this audit
 
-Totals of the matrix in section 1 (222 rows): **Done 194, Partial 22,
+Totals of the matrix in section 1 (222 rows): **Done 195, Partial 21,
 Missing 4, N/A 2**; 12 rows carry an "unverified" remark. The draft at
 `3aade6d` had 188 / 24 / 6 / 2 in 220 rows. Changes: W14, V12 and B9 moved to
-Done, P4 and P5 to Done after the measurements, P3 from Done to Partial
-because the no-project RAM is at the budget line, and E38 (sideways scroll)
+Done, P4 and P5 to Done after the measurements, P3 went from Done to Partial
+because the no-project RAM was at the 60 MB line and back to Done when the
+owner raised that budget to 70 MB (decision (a) in 0.2), and E38 (sideways scroll)
 and W15 (tabs follow renames) are new rows, both Done. The four rows that are `Missing` are decisions or
 environment, not code: A15 (CI not running), A18 and A20 (no notarization or
 Windows signing), C5 (name check).
@@ -51,13 +52,17 @@ Result: see "Audit-time opt-in run" at the end of section 1.
 These are open and only the owner can settle them. Details are in the rows and
 limits named in brackets.
 
-- (a) **No-project RAM margin (P3, K15).** The macOS lifetime peak is bimodal:
-  about 49-53 MB with one Metal drawable and 59-60.4 MB with two, against a
-  60 MB budget; the margin is gone in the two-drawable mode. Options: (1) a
-  smaller default window (each 100 dp of width is about 1 MB per drawable, so
-  about 2 MB with two); (2) investigate the C heap of the system frameworks
-  (about 13 MB "Malloc Small": Objective-C, CoreFoundation, ICU, Metal); (3)
-  accept it and say so in the release notes.
+- (a) **No-project RAM margin (P3, K15). Decided 2026-12-07.** The macOS
+  lifetime peak is bimodal: about 49-53 MB with one Metal drawable and
+  59-60.4 MB with two, against the old 60 MB budget. The owner decided that
+  usability beats a tight number: the no-project budget is now 70 MB (the
+  two-drawable mode plus the system frameworks), the 50-file project budget
+  stays 120 MB and every other budget is unchanged. Memory leaks are not
+  allowed; soak tests that cycle the UI, the editor and VICE sessions guard
+  that (`internal/ui/soak_test.go`, `internal/ide/soak_vice_test.go`). The
+  options that were on the table: a smaller default window, a look at the C
+  heap of the system frameworks (about 13 MB "Malloc Small"), or accepting
+  it.
 - (b) **Key choices made during integration (E37, 4).** VS Code preset: Go to
   Address = Ctrl+Shift+Y. macOS: Git panel = Ctrl+Shift+G (Cmd+Shift+G stays
   Find Previous). Opening a `.prg` shows the inspector.
@@ -81,7 +86,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | --- | --- | --- | --- | --- |
 | P1 | "Hard lightness budgets (measured in CI on every commit)" | Partial | `tools/bench` (`main.go`, `project.go`, `packages.go`), `tools/bench/budgets.toml`; tests `tools/bench/*_test.go` | The harness exists and is run locally. CI workflow `.github/workflows/ci.yml` exists but Actions minutes are used up, so nothing is measured in CI now (project rule: local only). See section 2 |
 | P2 | Cold start < 300 ms | Partial | bench `startup_ms = 300` | Median 269-278 ms in the runs of 2.1, but single runs reach about 300 ms and one full run on a loaded machine gave 301.7 ms. Margin is thin; re-measure on a quiet machine |
-| P3 | RAM no project < 60 MB | Partial | bench `ram_no_project_mb = 60`; `internal/ui/metallayer_darwin.go` (2 drawables); `docs/notes/macos-drawables-ram.md` | 58.75-60.38 MB in 2.1 (bimodal: about 49-53 MB with one Metal drawable, 59-60.4 MB with two). The two-drawable mode touches the 60 MB budget; the `f5-bench` branch alone gave 59.8. Measure is the macOS lifetime peak (owner decision). Decision (a) in 0.2. Linux runners get a 100 MB override (no GPU) |
+| P3 | RAM no project < 70 MB | Done | bench `ram_no_project_mb = 70`; `internal/ui/metallayer_darwin.go` (2 drawables); `docs/notes/macos-drawables-ram.md`; leak soak tests `internal/ui/soak_test.go` | 58.75-60.38 MB in 2.1 (bimodal: about 49-53 MB with one Metal drawable, 59-60.4 MB with two). The budget was 60 MB until the owner raised it to 70 MB on 2026-12-07 (decision (a) in 0.2); no leaks allowed. Measure is the macOS lifetime peak (owner decision). Linux runners get a 100 MB override (no GPU) |
 | P4 | RAM with a 50-file project < 120 MB | Done | `tools/bench/project.go`, `-bench-project` | 92-106 MB in 2.1 (was 110.8-118.1 before the macOS scale patch, the bounded assistants and the BASIC token views) |
 | P5 | Installer < 25 MB (without VICE/compilers) | Done | `tools/bench/packages.go` | All packages are under 25 MB (`f5-bench` run): dmg 18.7, zips 8.5-9.5, setup 5.9-6.9, tar.gz 8.1-9.0, deb 5.9-6.9, AppImage 8.3/9.15 MB. The stripped macOS binary is 23.81-23.95 MiB per architecture slice, so the binary budget (25 MiB, the bench measures in MiB) has about 1 MiB of margin (proposal X22) |
 | P6 | Key to pixel < 8 ms | Done | bench `key_p99_ms = 8`; `TestKeyLatency1MB` (`internal/ui`) | p99 0.51-1.00 ms in 2.1. Measured without a window (own work only); frame drawing is reported, not budgeted (see budgets.toml). Timing test flaky under load |
@@ -397,7 +402,7 @@ Packages come from the `f5-bench` branch run.
 | --- | --- | --- | --- | --- |
 | Binary (stripped, one architecture slice) | 25 MiB | 23.81-23.95 MiB | yes | The bench measures in MiB; the arm64 slice is 23.95 MiB stripped. The universal macOS binary holds two slices. Margin about 1 MiB |
 | Cold start to first frame (median) | 300 ms | 269-278 ms | yes, thin | Single runs reach about 300 ms; one full run on a loaded machine gave 301.7 ms |
-| RAM, no project (macOS lifetime peak) | 60 MB | 58.75-60.38 MB | borderline | Bimodal: one Metal drawable about 49-53 MB, two drawables about 59-60.4 MB. The `f5-bench` branch alone gave 59.8 |
+| RAM, no project (macOS lifetime peak) | 70 MB (60 MB until 2026-12-07) | 58.75-60.38 MB | yes | Bimodal: one Metal drawable about 49-53 MB, two drawables about 59-60.4 MB. The `f5-bench` branch alone gave 59.8. Budget raised by the owner, decision (a) |
 | RAM, 50-file project | 120 MB | 92-106 MB | yes | |
 | Idle CPU | 0.5 % | 0.02 % (0.44 % under load) | yes | |
 | Idle frames per second | 0.5 fps | 0 (one run 1.30 under load) | yes, quiet | The 1.30 run was under load |
@@ -410,12 +415,12 @@ Packages come from the `f5-bench` branch run.
 | Package: deb | 25 MB | 5.9-6.9 MB | yes | |
 | Package: AppImage | 25 MB | 8.3 and 9.15 MB | yes | Two architectures |
 
-**Cold start and no-project RAM have thin margins.** Both sit within a few
-percent of their budgets (the cold start median is 22-31 ms under, the RAM
-peak touches the line in the two-drawable mode). The runs above were made on
-a machine that was not quiet, so both must be measured again on a quiet
-machine, from the final packages, before the release. The other measures have
-room.
+**Cold start has a thin margin.** The cold start median is 22-31 ms under
+its budget. The no-project RAM peak touched the old 60 MB line in the
+two-drawable mode; with the 70 MB budget (decision (a)) it has about 10 MB of
+room. The runs above were made on a machine that was not quiet, so the cold
+start must be measured again on a quiet machine, from the final packages,
+before the release. The other measures have room.
 
 Per-runner overrides in `budgets.toml`: `linux-amd64` and `linux-arm64`
 `ram_no_project_mb = 100` (software GL, about 70 MB extra); `macos-amd64`
@@ -427,7 +432,8 @@ for CI runners that are not in use now.
 Sources: HANDOVER "Known problems", manual sections 24 and 25, CHANGELOG,
 code comments. The code has no TODO/FIXME comments. Items fixed since the
 draft are gone (K1 the help panel on every error, K14 merged into K13, the
-BASIC-profile refactor); ids keep their old numbers.
+BASIC-profile refactor, K21 the stale i18n `T`/`TF` comments); ids keep
+their old numbers.
 
 ### 3.1 Points given by the owner (all confirmed against the code or docs)
 
@@ -445,10 +451,9 @@ BASIC-profile refactor); ids keep their old numbers.
 | K11 | NUFLI has no real `.nuf` samples | `gfx/gfxfile/nufli.go`; `PAGEZERO_GFX_SAMPLES` | Reader and writer tested with synthetic data only |
 | K12 | NUFLI import is bitmap-then-place | `ui/gfx_import.go:55` | Converted as a hires bitmap, then laid into NUFLI; the other modes use the per-line quantizer |
 | K13 | Hires FLI / FLI Designer 2 import untested | `gfxfile/fli.go`, CHANGELOG | FLI Designer 2 was checked only on a converted file |
-| K15 | No-project RAM is bimodal and touches the budget | `internal/ui/metallayer_darwin.go`; `docs/notes/macos-drawables-ram.md`; 2.1 | One drawable about 49-53 MB, two drawables about 59-60.4 MB against 60 MB (the `f5-bench` branch alone: 59.8). Decision (a) |
+| K15 | No-project RAM is bimodal | `internal/ui/metallayer_darwin.go`; `docs/notes/macos-drawables-ram.md`; 2.1 | One drawable about 49-53 MB, two drawables about 59-60.4 MB (the `f5-bench` branch alone: 59.8). The budget is 70 MB since decision (a); the old 60 MB had no margin |
 | K16 | Cold start has no margin on a loaded machine | bench; 2.1 | Median 269-278 ms, single runs about 300 ms, one full run 301.7 ms under load. Re-measure on a quiet machine |
 | K20 | Second vendored Gio patch: macOS `Configure` scale | `third_party/gioui.org/app/os_macos.go`, `pagezero-macos-scale.patch`, `docs/notes/gio-macos-configure-scale.md` | The window was sized with `NSScreen.mainScreen` (the key window's screen), so a title change with another display as main doubled the window width (drawables 2 x 24.9 MB instead of 2 x 9 MB, about 38 MB). Re-apply on a Gio upgrade; not reported upstream (decision (d)) |
-| K21 | A missing translation key shows the English text, not the id | `internal/i18n/i18n.go` (`lookup` falls back to `base`) | Only a key missing from English too gives the id. The comments on `T` and `TF` still say "the id itself" |
 | K22 | A 1 MB single-line file lays out the whole line on every frame (about 7 ms) | `internal/editor/view`; `TestFrameOfOneLongLineIsBounded` | Only the visible columns are shaped (CHANGELOG), but the layout still walks the line. Inside the 8 ms key budget, not in the 100 ms open budget |
 | K23 | Sideways scroll ends at the widest line seen so far | manual (editing section); `view/hscroll_test.go` | The lines on screen and the caret's line are measured; scroll down to bring a wider line into range |
 | K17 | Wayland drop tested only on Sway | `ui/nativedrop_wayland.go`, `docs/notes/gio-drag-drop.md`; patched Gio in `third_party/gioui.org` (first patch) | GNOME (Mutter) and KDE (KWin) untested |
@@ -503,7 +508,7 @@ Nothing below can be settled by tests; each needs a person at a real machine.
 - [ ] Vim Ctrl+Shift letters on real Windows and Linux (Ctrl+Shift+C/V/W and the shadowed keys in the manual); Ctrl+G has no key in Vim mode there.
 - [ ] Editor tab strip: wheel, arrows and Ctrl+Tab with many tabs on a real mouse and trackpad; sideways scroll and drag past the edge in a real window.
 - [ ] Key decisions (0.2 (b)): VS Code preset Go to Address = Ctrl+Shift+Y; macOS Git panel = Ctrl+Shift+G (Cmd+Shift+G stays Find Previous); opening a `.prg` shows the inspector.
-- [ ] Fresh budget bench on a quiet machine, then `go run ./tools/bench -packages` on the final packages: cold start (269-278 ms of 300) and no-project RAM (58.75-60.38 MB of 60) have thin margins (2.1).
+- [ ] Fresh budget bench on a quiet machine, then `go run ./tools/bench -packages` on the final packages: cold start (269-278 ms of 300) has a thin margin; no-project RAM was 58.75-60.38 MB, now against 70 MB (2.1).
 - [ ] macOS Gatekeeper steps for the unsigned build (right-click Open or `xattr`) and a note in the release text.
 - [ ] A hand pass over the debugger and graphics editors in a real window.
 - [ ] Optional if hardware is at hand: Ultimate 64 / U2+ run, a real Simons' BASIC or TSB image, GoatTracker and CheeseCutter editors.
@@ -522,7 +527,7 @@ exists. X22 and X23 are new.
 | 1 | X1 | One local `tools/verify` command that runs gofmt, vet (host and windows), tests, race, bench and prints how many opt-in real tests were skipped and why | High: replaces the missing CI, makes the "run for real" gaps visible in one line | S | Low |
 | 2 | X2 | Release-time CI only: a workflow dispatched by hand or by a tag that builds the three systems (no push trigger) | High: first evidence of Windows/Linux runtime; spec asks for native runners | S | Low-Medium: Actions minutes, secrets |
 | 3 | X3 | Smoke harness for Windows and Linux (scripted: start the binary, open a project, build a template, quit; capture the window title and exit code) run in a VM or a runner | High: closes O1 and K18 | M | Medium: flaky display setup |
-| 4 | X9 | Trim memory: lazy decode of graphics editors and syntax caches, and a smaller default window or less system-framework heap (decision (a)); protects the 60 MB no-project budget that is at the line now (K15) | High: the only budget with no margin in the two-drawable mode | M | Medium: touches many editors |
+| 4 | X9 | Trim memory: lazy decode of graphics editors and syntax caches, and a smaller default window or less system-framework heap ; gives back room under the 70 MB no-project budget (K15, decision (a)) | Medium: the budget was raised to 70 MB, so this is margin, not a fix | M | Medium: touches many editors |
 | 5 | X10 | Cold-start work: measure start phases, move non-essential setup after the first frame, report the numbers in the bench output (K16) | Medium-High: median 269-278 ms of 300 | M | Low |
 | 6 | X22 | Binary size reduction: the arm64 slice is 23.95 MiB of 25; find what the size is made of (symbol sizes, embedded help and locale data, cgo SID and audio), drop or compress what is not needed | Medium: margin is about 1 MiB and every feature adds to it | M | Low-Medium |
 | 7 | X20 | Notarization and Windows signing pipeline as a documented script once the owner has the certificates | High for adoption | S | Low (owner buys the certificates) |
@@ -543,7 +548,7 @@ exists. X22 and X23 are new.
 
 ## Podsumowanie (PL)
 
-Stan 1.0 (commit `2fc9710`, gałąź `release-1.0`): z 222 wymagań 194 jest zrobionych, 22 częściowo, 4 brakuje, 2 nie dotyczą 1.0.
+Stan 1.0 (commit `2fc9710`, gałąź `release-1.0`): z 222 wymagań 195 jest zrobionych, 21 częściowo, 4 brakuje, 2 nie dotyczą 1.0.
 Kod się buduje, a `go test ./...` przechodzi we wszystkich 86 pakietach (macOS arm64). Od pierwszego szkicu doszły: przewijanie kart i
 długich linii, Vim `!` `gq` `gw` `zf`, szablony C i Prog8 budowane prawdziwymi kompilatorami, profil maszyny, szybszy start VICE.
 
@@ -552,11 +557,11 @@ i mysz nie były sprawdzone, CI nie działa (minuty Actions), nie ma notaryzacji
 znaków towarowych. Brak próbek: NUFLI, Hires FLI, Simons' BASIC/TSB, Ultimate 64, GoatTracker i CheeseCutter.
 
 Budżety (macOS arm64, maszyna nie była cicha): binarka 23,8-23,95 MiB z 25, start 269-278 ms z 300, RAM bez projektu 58,75-60,38 MB
-z 60, RAM z 50 plikami 92-106 MB z 120, idle CPU 0,02 %, pakiety 6-19 MB z 25. Start i RAM bez projektu mają cienki margines
-i trzeba je zmierzyć jeszcze raz na cichej maszynie przed wydaniem.
+z 70 (do 2026-12-07 budżet wynosił 60), RAM z 50 plikami 92-106 MB z 120, idle CPU 0,02 %, pakiety 6-19 MB z 25. Start ma cienki
+margines i trzeba go zmierzyć jeszcze raz na cichej maszynie przed wydaniem.
 
-Do Twojej decyzji (sekcja 0.2): (a) margines RAM bez projektu: mniejsze domyślne okno, przyjrzenie się pamięci frameworków
-systemowych albo akceptacja; (b) skróty z integracji: Go to Address = Ctrl+Shift+Y, Git na macOS = Ctrl+Shift+G, `.prg` otwiera
+Decyzja (a) z sekcji 0.2 zapadła 2026-12-07: budżet RAM bez projektu to 70 MB, bez wycieków pamięci (testy soak).
+Do Twojej decyzji (sekcja 0.2): (b) skróty z integracji: Go to Address = Ctrl+Shift+Y, Git na macOS = Ctrl+Shift+G, `.prg` otwiera
 inspektor; (c) profil VIC-20; (d) zgłosić dwie łatki Gio do upstreamu czy nie; (e) lista kart (dropdown).
 
 Do sprawdzenia ręcznie (sekcja 4): klawiatura w trybie C64, wygląd czcionki, uruchomienie na Windows i Linux, nazwa i znak towarowy,

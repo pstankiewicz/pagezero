@@ -427,7 +427,7 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 | Measure | Budget |
 | --- | --- |
 | Cold start | 300 ms |
-| RAM (macOS lifetime peak footprint) | 60 MB |
+| RAM (macOS lifetime peak footprint) | 70 MB |
 | RAM with a 50-file project open (same measure) | 120 MB |
 | Idle CPU | 0.5 % |
 | Idle frame rate | 0.5 fps |
@@ -436,7 +436,11 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 | Binary size | 25 MB |
 | Size of each release package found | 25 MB |
 
-The owner decided to keep measuring the lifetime peak.
+The owner decided to keep measuring the lifetime peak. On 2026-12-07 the
+owner raised the no-project budget from 60 MB to 70 MB: usability beats a
+tight number, and the two-Metal-drawable mode plus the system frameworks
+left no margin at 60 MB. Memory leaks are not allowed; the soak tests
+(`internal/ui/soak_test.go` and the VICE soak) guard that.
 
 The project RAM scenario (`tools/bench/project.go`, `-project-runs`, default
 3, the highest counts): the bench writes a synthetic 50-file project into a

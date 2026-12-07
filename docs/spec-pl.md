@@ -17,7 +17,7 @@ Twarde budżety lekkości (mierzone w CI na każdym commicie, regres = czerwony 
 | Miara | Budżet |
 | --- | --- |
 | Zimny start do edytowalnego okna | < 300 ms |
-| RAM bez projektu / z projektem 50 plików | < 60 MB / < 120 MB |
+| RAM bez projektu / z projektem 50 plików | < 70 MB / < 120 MB |
 | Rozmiar instalki (bez VICE i kompilatorów) | < 25 MB |
 | Opóźnienie klawisz → piksel | < 8 ms (1 klatka 120 Hz) |
 | Otwarcie pliku 1 MB (wygenerowane dane) | < 100 ms, pełne kolorowanie |
@@ -329,7 +329,7 @@ _Roadmapa (diagram w dokumencie źródłowym):_
 4. **F3 Języki**: wbudowany zpasm, C (cc65, oscar64, llvm-mos), Prog8, panel 6502, mapa pamięci. Bramka: parytet z C64 Studio.
 5. **F4 Pełnia**: SID, SFX i HVSC, Simons' BASIC i TSB, profiler i oś rastra, MOSpeed (BASIC → 6502), Ultimate 64, `.crt`. Bramka: wydanie 1.0.
 
-Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnować 300 ms i 60 MB od początku, niż odchudzać gotowe IDE. Parytet = przechodzą przeniesione testy C64 Studio.
+Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnować 300 ms i 70 MB od początku, niż odchudzać gotowe IDE. Parytet = przechodzą przeniesione testy C64 Studio.
 
 ## Otwarte pytania
 

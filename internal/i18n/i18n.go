@@ -152,8 +152,9 @@ func (l *Localizer) baseLocked() map[string]string {
 	return l.base
 }
 
-// T returns the message for id. A missing message gives the id itself, so
-// a missing translation is visible but never fatal.
+// T returns the message for id. A message missing from the language in use
+// falls back to English; only a message missing from English too gives the
+// id itself, so a missing key is visible but never fatal.
 func (l *Localizer) T(id string) string {
 	s, ok := l.lookup(id)
 	if !ok || s == "" {
@@ -166,7 +167,8 @@ func (l *Localizer) T(id string) string {
 }
 
 // TF returns the message for id with {{.Name}} placeholders filled from
-// data. A missing message gives the id itself.
+// data. A missing message falls back to English, like T; only a message
+// missing from English too gives the id itself.
 func (l *Localizer) TF(id string, data map[string]any) string {
 	s, ok := l.lookup(id)
 	if !ok || s == "" {

@@ -10,7 +10,7 @@ BASIC, 6502 assembly (built-in assembler plus ACME, 64tass, KickAssembler,
 ca65), C (cc65, oscar64, llvm-mos), Prog8, graphics and sprite editors, SID
 playback, disk images, and a source-level debugger on top of VICE (binary
 monitor over TCP on 127.0.0.1). It is written in Go with the Gio GUI toolkit
-and has hard performance budgets (cold start under 300 ms, under 60 MB RAM
+and has hard performance budgets (cold start under 300 ms, under 70 MB RAM
 without a project, 0 % CPU when idle) checked in CI.
 
 PageZero is the successor of the C64 Studio plugin for the Untitled 3000

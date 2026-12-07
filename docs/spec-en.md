@@ -17,7 +17,7 @@ Hard lightness budgets (measured in CI on every commit, a regression = a red bui
 | Measure | Budget |
 | --- | --- |
 | Cold start to an editable window | < 300 ms |
-| RAM with no project / with a 50-file project | < 60 MB / < 120 MB |
+| RAM with no project / with a 50-file project | < 70 MB / < 120 MB |
 | Installer size (without VICE and compilers) | < 25 MB |
 | Key → pixel latency | < 8 ms (1 frame at 120 Hz) |
 | Opening a 1 MB file (generated data) | < 100 ms, full highlighting |
@@ -329,7 +329,7 @@ _Roadmap (diagram in the source document):_
 4. **F3 Languages**: built-in zpasm, C (cc65, oscar64, llvm-mos), Prog8, 6502 panel, memory map. Gate: parity with C64 Studio.
 5. **F4 Completeness**: SID, SFX and HVSC, Simons' BASIC and TSB, profiler and raster timeline, MOSpeed (BASIC → 6502), Ultimate 64, `.crt`. Gate: release 1.0.
 
-The "lightness budgets in CI" gate comes first on purpose: it is easier to guard 300 ms and 60 MB from the start than to slim down a finished IDE. Parity = the ported C64 Studio tests pass.
+The "lightness budgets in CI" gate comes first on purpose: it is easier to guard 300 ms and 70 MB from the start than to slim down a finished IDE. Parity = the ported C64 Studio tests pass.
 
 ## Open questions
 
