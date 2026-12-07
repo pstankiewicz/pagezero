@@ -38,6 +38,9 @@ const (
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
+
+	simonsSrc = "simons"
+	tsbSrc    = "tsb"
 )
 
 // Dialects lists the assemblers that have directive pages.
@@ -172,6 +175,40 @@ func BASIC(lang, word string) (Doc, bool) {
 	}
 	ex := exampleOf(e, "")
 	return Doc{Title: strings.ToUpper(name), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
+}
+
+// BASICDialect returns the page of a word of a BASIC extension (dialect ID
+// "simons", "tsb" or "tsbneo"; the word as the dialect table spells it, or
+// "$", "%" and "@"). It reports false for a word that has no page.
+func BASICDialect(lang, dialect, word string) (Doc, bool) {
+	lang = Lang(lang)
+	d, ok := basic.DialectByID(dialect)
+	if !ok || d.IsV2() {
+		return Doc{}, false
+	}
+	w := strings.ToLower(strings.TrimSpace(word))
+	if w == "" {
+		return Doc{}, false
+	}
+	srcs := []string{simonsSrc}
+	if d != basic.Simons {
+		srcs = []string{tsbSrc, simonsSrc}
+	}
+	lbl := load(lblSrc)
+	for _, src := range srcs {
+		f := load(src)
+		e := f.index[w]
+		if e == nil {
+			continue
+		}
+		head := "**" + strings.ToUpper(w) + "** · " + d.Name
+		if x, ok := d.Lookup(w); ok {
+			head += " · " + lbl.label("token", lang) + " $64 $" + hex2(int(x.Sub))
+		}
+		ex := exampleOf(e, "")
+		return Doc{Title: strings.ToUpper(w), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
+	}
+	return Doc{}, false
 }
 
 func isWordKeyword(s string) bool {

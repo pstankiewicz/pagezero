@@ -37,3 +37,14 @@ func TestF1OpcodeInDialectOfFile(t *testing.T) {
 		t.Errorf("F1 on !word: %q", h.s.help.title)
 	}
 }
+
+func TestF1DialectKeyword(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.sbs": "10 hires 0,1\n20 plot 10,10,1\n30 low col 1,2,3\n"}, "main.sbs")
+	for w, title := range map[string]string{"hires": "HIRES", "plot": "PLOT", "low": "LOW COL"} {
+		h.at(w)
+		h.press(key.NameF1, 0)
+		if h.s.help.title != title || !strings.Contains(h.s.help.md, "Simons") || h.s.help.example == "" {
+			t.Errorf("F1 on %s: %q %q", w, h.s.help.title, h.s.help.md)
+		}
+	}
+}

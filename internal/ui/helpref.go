@@ -30,10 +30,21 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 	lang := s.tr.Language().String()
 	switch od.doc.Lang.ID {
 	case "basic":
-		d := basic.DialectForPath(od.doc.Path)
+		head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 2000), nil)
+		d := basic.ResolveDialect(head, basic.DialectForPath(od.doc.Path))
 		l := basic.CrunchDialect(text, d)
 		pc, ok := l.PieceAt(col)
-		if !ok || pc.Kind != basic.PieceKeyword || pc.Value < 0x80 || pc.Value > 0xff {
+		if !ok || pc.Kind != basic.PieceKeyword {
+			return helpref.Doc{}, false
+		}
+		if pc.Value>>8 == basic.PrefixToken {
+			w, ok := d.WordFor(byte(pc.Value))
+			if !ok {
+				return helpref.Doc{}, false
+			}
+			return helpref.BASICDialect(lang, d.ID, w)
+		}
+		if pc.Value < 0x80 || pc.Value > 0xff {
 			return helpref.Doc{}, false
 		}
 		return helpref.BASIC(lang, basic.Keywords[pc.Value-0x80].Text)

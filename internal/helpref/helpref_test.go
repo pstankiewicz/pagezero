@@ -28,7 +28,7 @@ func TestBasicCoversEveryKeyword(t *testing.T) {
 }
 
 func TestEveryEntryHasBothLanguages(t *testing.T) {
-	for _, src := range []string{basSrc, opSrc, ACME, Tass, Kick, CA65, DASM, Oscar, Prog8} {
+	for _, src := range []string{basSrc, simonsSrc, tsbSrc, opSrc, ACME, Tass, Kick, CA65, DASM, Oscar, Prog8} {
 		f := load(src)
 		if len(f.entries) == 0 {
 			t.Fatalf("%s: empty", src)
@@ -170,5 +170,32 @@ func TestLookupForms(t *testing.T) {
 	}
 	if _, ok := BASIC("en", "nosuch"); ok {
 		t.Error("unknown keyword found")
+	}
+}
+
+func TestBASICDialectCoversEveryWord(t *testing.T) {
+	for _, id := range []string{"simons", "tsb", "tsbneo"} {
+		d, _ := basic.DialectByID(id)
+		for _, w := range d.Words() {
+			doc, ok := BASICDialect("en", id, w.Text)
+			if !ok {
+				t.Errorf("%s: no page for %q", id, w.Text)
+				continue
+			}
+			if !strings.Contains(doc.Markdown, d.Name) {
+				t.Errorf("%s/%s: header lacks the dialect name", id, w.Text)
+			}
+		}
+	}
+	if _, ok := BASICDialect("pl", "v2", "hires"); ok {
+		t.Error("V2 has no dialect words")
+	}
+	for _, w := range []string{"$", "%", "@"} {
+		if _, ok := BASICDialect("pl", "simons", w); !ok {
+			t.Errorf("no page for %q", w)
+		}
+	}
+	if _, ok := BASICDialect("en", "simons", "do"); ok {
+		t.Error("DO is not a Simons' BASIC word")
 	}
 }
