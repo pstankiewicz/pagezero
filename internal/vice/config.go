@@ -43,6 +43,12 @@ type Config struct {
 
 	Video Video
 
+	// Model, when not empty, replaces the -model value derived from Video:
+	// the model names differ per emulator (x128 takes "c128", xplus4 takes
+	// "plus4"). The caller picks it from the machine, never from a project
+	// file.
+	Model string
+
 	// WarpUntilStart runs the machine at full speed while VICE boots and
 	// loads the program (VICE's own default), then drops to 100 %. When
 	// false, the emulation stays at 100 % throughout, as the C64 Studio
@@ -137,6 +143,9 @@ func (c *Config) validate() error {
 	}
 	if c.Video != PAL && c.Video != NTSC {
 		return fmt.Errorf("vice: unknown video standard %d", int(c.Video))
+	}
+	if c.Model != "" && (strings.HasPrefix(c.Model, "-") || strings.ContainsAny(c.Model, "\x00\r\n \t")) {
+		return errors.New("vice: bad model name")
 	}
 	if strings.ContainsAny(c.SoundDevice, "\x00\r\n") {
 		return errors.New("vice: bad sound device name")
@@ -236,6 +245,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	model := "c64"
 	if c.Video == NTSC {
 		model = "ntsc"
+	}
+	if c.Model != "" {
+		model = c.Model
 	}
 	a = append(a, "-model", model, "+warp")
 	if c.WarpUntilStart {

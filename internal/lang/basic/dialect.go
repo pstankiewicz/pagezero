@@ -10,6 +10,9 @@ import (
 // position of the word in the dialect's table). Everything else is BASIC V2.
 //
 // The nil *Dialect and V2 both mean plain BASIC V2.
+//
+// BASIC 3.5 and BASIC 7.0 are dialects too, but with a table of their own
+// instead of V2's words plus a prefix (machine.go).
 type Dialect struct {
 	ID   string // stable identifier: "v2", "simons", "tsb", "tsbneo"
 	Name string // display name; product names are not translated
@@ -18,7 +21,10 @@ type Dialect struct {
 	// Ext is the file extension (".sbs") that selects the dialect, or "".
 	Ext   string
 	words []string
-	first [26][]byte // positions (0-based) of the words that start with a letter, in table order
+	// mt and machine are set for BASIC 3.5 and 7.0 only.
+	mt      *machineTable
+	machine *Machine
+	first   [26][]byte // positions (0-based) of the words that start with a letter, in table order
 }
 
 // PrefixToken is the first byte of every two byte dialect token.
@@ -28,6 +34,10 @@ const PrefixToken = 0x64
 type Word struct {
 	Text string // lower case, as petcat writes it ("on error", "at(")
 	Sub  byte   // second byte of the token (1-based table position)
+	// Token is $64 and Sub for Simons' BASIC and TSB. For BASIC 3.5 and 7.0
+	// it is the byte of the word ($CC-$FD) or its prefix and number
+	// ($CE02, $FE0D); Sub is its low byte.
+	Token uint16
 }
 
 func newDialect(id, name, ext string, aliases []string, words []string) *Dialect {
@@ -51,10 +61,19 @@ var (
 	Simons = newDialect("simons", "Simons' BASIC", ".sbs", []string{"simon", "sb"}, simonsWords)
 	TSB    = newDialect("tsb", "TSB", ".tsb", []string{"tuned"}, tsbWords)
 	TSBneo = newDialect("tsbneo", "TSBneo", "", []string{"neo"}, tsbneoWords)
+	// BASIC35 is the BASIC of the C16, C116 and Plus/4, BASIC7 that of the
+	// C128. Only #dialect and a target's dialect key select them: they are
+	// syntax for moving code, not programs for a C64.
+	BASIC35 = newMachineDialect("basic35", "BASIC 3.5", []string{"3.5", "basic3.5", "c16", "plus4"}, machinePlus4, table35)
+	BASIC7  = newMachineDialect("basic7", "BASIC 7.0", []string{"7", "7.0", "basic7.0", "c128"}, machineC128, table7)
 )
 
+func newMachineDialect(id, name string, aliases []string, m *Machine, t *machineTable) *Dialect {
+	return &Dialect{ID: id, Name: name, Aliases: aliases, mt: t, machine: m}
+}
+
 // Dialects lists every dialect, V2 first.
-func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo} }
+func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo, BASIC35, BASIC7} }
 
 // DialectByID finds a dialect by its ID or one of its aliases (case is
 // ignored).
@@ -85,8 +104,63 @@ func DialectForPath(path string) *Dialect {
 	return V2
 }
 
-// IsV2 reports whether d adds no words to BASIC V2.
-func (d *Dialect) IsV2() bool { return d == nil || len(d.words) == 0 }
+// IsV2 reports whether d adds no words to BASIC V2 and keeps its tokens.
+func (d *Dialect) IsV2() bool { return d == nil || (len(d.words) == 0 && d.mt == nil) }
+
+// IsMachine reports whether d is the BASIC of another machine (3.5, 7.0).
+func (d *Dialect) IsMachine() bool { return d != nil && d.mt != nil }
+
+// Machine returns what is particular to the machine of a BASIC 3.5 or 7.0
+// dialect, nil for the others.
+func (d *Dialect) Machine() *Machine {
+	if d == nil {
+		return nil
+	}
+	return d.machine
+}
+
+// LoadAddress is where a program of the dialect starts: $0801 on the C64,
+// $1001 for BASIC 3.5 and $1C01 for BASIC 7.0.
+func (d *Dialect) LoadAddress() uint16 {
+	if d != nil && d.machine != nil {
+		return d.machine.LoadAddress
+	}
+	return DefaultLoadAddress
+}
+
+// MemoryEnd is the first address above the text area of the dialect's
+// machine.
+func (d *Dialect) MemoryEnd() int {
+	if d != nil && d.machine != nil {
+		return int(d.machine.MemoryEnd)
+	}
+	return MemoryEnd
+}
+
+// ScreenLine is the longest line (as LIST shows it) the screen editor of the
+// dialect's machine takes.
+func (d *Dialect) ScreenLine() int {
+	if d != nil && d.machine != nil {
+		return d.machine.ScreenLineChars
+	}
+	return ScreenLineChars
+}
+
+// TokenText returns the keyword a token stands for in the dialect: a byte
+// of BASIC V2 (or of the machine's table), or $64 and a number for the words
+// of Simons' BASIC and TSB.
+func (d *Dialect) TokenText(tok uint16) (string, bool) {
+	if d != nil && d.mt != nil {
+		return d.mt.text(tok)
+	}
+	if tok >= 0x80 && tok <= tokenGo {
+		return Keywords[tok-0x80].Text, true
+	}
+	if tok>>8 == PrefixToken {
+		return d.WordFor(byte(tok))
+	}
+	return "", false
+}
 
 // Extended returns the dialect, or V2 for nil.
 func (d *Dialect) orV2() *Dialect {
@@ -97,14 +171,33 @@ func (d *Dialect) orV2() *Dialect {
 }
 
 // Words lists the keywords of the dialect in table order (none for V2).
+//
+// For BASIC 3.5 and 7.0 these are the words behind those of BASIC V2: the
+// one byte words first, then the words of the prefix tables.
 func (d *Dialect) Words() []Word {
 	if d == nil {
 		return nil
 	}
+	if d.mt != nil {
+		var out []Word
+		for b := 0xcc; b < 0x100; b++ {
+			if w, ok := d.mt.text(uint16(b)); ok {
+				out = append(out, Word{Text: w, Sub: byte(b), Token: uint16(b)})
+			}
+		}
+		for _, g := range []byte{0xce, 0xfe} {
+			for n := 2; n < 0x100; n++ {
+				if w, ok := d.mt.text(uint16(g)<<8 | uint16(n)); ok {
+					out = append(out, Word{Text: w, Sub: byte(n), Token: uint16(g)<<8 | uint16(n)})
+				}
+			}
+		}
+		return out
+	}
 	out := make([]Word, 0, len(d.words))
 	for i, w := range d.words {
 		if w != "" {
-			out = append(out, Word{Text: w, Sub: byte(i + 1)})
+			out = append(out, Word{Text: w, Sub: byte(i + 1), Token: PrefixToken<<8 | uint16(i+1)})
 		}
 	}
 	return out
@@ -123,9 +216,17 @@ func (d *Dialect) Lookup(text string) (Word, bool) {
 	if d == nil {
 		return Word{}, false
 	}
+	if d.mt != nil {
+		for _, w := range d.Words() {
+			if w.Text == text {
+				return w, true
+			}
+		}
+		return Word{}, false
+	}
 	for i, w := range d.words {
 		if w == text {
-			return Word{Text: w, Sub: byte(i + 1)}, true
+			return Word{Text: w, Sub: byte(i + 1), Token: PrefixToken<<8 | uint16(i+1)}, true
 		}
 	}
 	return Word{}, false
@@ -138,6 +239,10 @@ func (d *Dialect) Lookup(text string) (Word, bool) {
 func (d *Dialect) matchWord(s []byte, fold bool) (Word, bool) {
 	if d == nil || len(s) == 0 {
 		return Word{}, false
+	}
+	if d.mt != nil { // BASIC 3.5, 7.0: one table, the words of V2 in it
+		w, ok := d.mt.match(s, fold)
+		return Word{Text: w.text, Sub: byte(w.tok), Token: w.tok}, ok
 	}
 	c := s[0]
 	if fold {
@@ -163,7 +268,7 @@ func (d *Dialect) matchWord(s []byte, fold bool) (Word, bool) {
 			}
 		}
 		if ok {
-			return Word{Text: w, Sub: i + 1}, true
+			return Word{Text: w, Sub: i + 1, Token: PrefixToken<<8 | uint16(i+1)}, true
 		}
 	}
 	return Word{}, false
@@ -175,6 +280,10 @@ func (d *Dialect) matchWord(s []byte, fold bool) (Word, bool) {
 func (d *Dialect) matchAbbreviation(s []byte, n int) (Word, bool) {
 	if d == nil || n == 0 || n > len(s) {
 		return Word{}, false
+	}
+	if d.mt != nil {
+		w, ok := d.mt.abbrev(s, n)
+		return Word{Text: w.text, Sub: byte(w.tok), Token: w.tok}, ok
 	}
 	c := lower(s[0])
 	if c < 'a' || c > 'z' {
@@ -194,7 +303,7 @@ func (d *Dialect) matchAbbreviation(s []byte, n int) (Word, bool) {
 			}
 		}
 		if ok {
-			return Word{Text: w, Sub: list[k] + 1}, true
+			return Word{Text: w, Sub: list[k] + 1, Token: PrefixToken<<8 | uint16(list[k]+1)}, true
 		}
 	}
 	return Word{}, false
@@ -294,6 +403,9 @@ func isDirectiveLine(text []byte) bool {
 // takes tokenized: 2 for a dialect word, 1 for BASIC V2.
 func MatchWord(d *Dialect, s []byte) (text string, tokenBytes int, ok bool) {
 	if w, found := d.matchWord(s, true); found {
+		if d.mt != nil && w.Token < 0x100 {
+			return w.Text, 1, true
+		}
 		return w.Text, 2, true
 	}
 	if k, found := MatchKeyword(s); found {

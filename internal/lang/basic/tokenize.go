@@ -23,7 +23,9 @@ const (
 
 // Options tune Tokenize.
 type Options struct {
-	// LoadAddress is the address of the first line; 0 means $0801.
+	// LoadAddress is the address of the first line; 0 means the start of the
+	// dialect's machine: $0801 for the C64, $1001 for BASIC 3.5 and $1C01
+	// for BASIC 7.0.
 	LoadAddress uint16
 	// Dialect is the BASIC extension whose words are tokenized too; nil is
 	// BASIC V2. A #dialect directive in the source overrides it.
@@ -52,11 +54,11 @@ type LineInfo struct {
 // Bytes petcat does not treat as text pass through unchanged. A NUL byte
 // ends the line, as it does in petcat.
 func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []Diagnostic) {
+	dialect := ResolveDialect(src, opts.Dialect)
 	load := opts.LoadAddress
 	if load == 0 {
-		load = DefaultLoadAddress
+		load = dialect.LoadAddress()
 	}
-	dialect := ResolveDialect(src, opts.Dialect)
 	dirs := map[int]Directive{}
 	for _, dir := range Directives(src) {
 		dirs[dir.Line] = dir
@@ -121,9 +123,9 @@ func Tokenize(src []byte, opts Options) (prg []byte, lines []LineInfo, diags []D
 		out = append(out, 0)
 	}
 	out = append(out, 0, 0)
-	if addr+2 > MemoryEnd {
+	if end := uint32(dialect.MemoryEnd()); addr+2 > end {
 		diags = append(diags, newDiag(0, 0, 0, Error, CodeProgramSize, "bas_program_size",
-			fmt.Sprintf("%04X", addr+2), fmt.Sprintf("%04X", MemoryEnd)))
+			fmt.Sprintf("%04X", addr+2), fmt.Sprintf("%04X", end)))
 	}
 	if fatal {
 		return nil, lines, diags
@@ -203,8 +205,8 @@ func checkLine(d *Dialect, line int, text []byte, num int, numbered bool, rest [
 	}
 	if len(body) > MaxLineBytes {
 		ds = append(ds, newDiag(line, 0, len(text), Warning, CodeLongLine, "bas_long_line", strconv.Itoa(len(body)), strconv.Itoa(MaxLineBytes)))
-	} else if n := listLength(d, num, body); n > ScreenLineChars {
-		ds = append(ds, newDiag(line, 0, len(text), Info, CodeScreenLine, "bas_screen_line", strconv.Itoa(n), strconv.Itoa(ScreenLineChars)))
+	} else if n := listLength(d, num, body); n > d.ScreenLine() {
+		ds = append(ds, newDiag(line, 0, len(text), Info, CodeScreenLine, "bas_screen_line", strconv.Itoa(n), strconv.Itoa(d.ScreenLine())))
 	}
 	return ds
 }
@@ -220,7 +222,16 @@ func listLength(d *Dialect, num int, body []byte) int {
 		case b == '"':
 			quote = !quote
 			n++
-		case b == PrefixToken && !quote && !d.IsV2() && i+1 < len(body):
+		case d.IsMachine() && !quote && b >= 0x80 && b != 0xff:
+			if tok, w := machineTokenAt(d, body, i); w != "" {
+				n += len(w)
+				if tok > 0xff {
+					i++
+				}
+			} else {
+				n++
+			}
+		case b == PrefixToken && !quote && !d.IsV2() && !d.IsMachine() && i+1 < len(body):
 			if w, ok := d.WordFor(body[i+1]); ok {
 				n += len(w)
 				i++
@@ -237,6 +248,22 @@ func listLength(d *Dialect, num int, body []byte) int {
 }
 
 const tokenGo = 0xcb
+
+// machineTokenAt reads the token of BASIC 3.5 or 7.0 at body[i]: a byte, or
+// a prefix and a number. It returns "" for a byte that is no word.
+func machineTokenAt(d *Dialect, body []byte, i int) (uint16, string) {
+	b := uint16(body[i])
+	if w, ok := d.mt.text(b); ok {
+		return b, w
+	}
+	if i+1 < len(body) {
+		tok := b<<8 | uint16(body[i+1])
+		if w, ok := d.mt.text(tok); ok {
+			return tok, w
+		}
+	}
+	return b, ""
+}
 
 // Context of a character inside a line.
 type mode int
@@ -318,6 +345,27 @@ func tokenizeBody(d *Dialect, out, text []byte, base int, ld *lineDiags, hook fu
 			}
 			i++
 			m = modeAfter(0x99, m)
+			continue
+		}
+		if d.IsMachine() { // BASIC 3.5, 7.0: one table in the ROM's order
+			var w machineWord
+			n := 0
+			if tok, k := matchAbbreviation(d, text[i:]); k > 0 {
+				w, n = machineWord{tok: tok}, k
+			} else if mw, ok := d.mt.match(text[i:], false); ok {
+				w, n = mw, len(mw.text)
+			}
+			if n > 0 {
+				out = appendToken(out, w.tok)
+				if hook != nil {
+					hook(w.tok, base+i, base+i+n)
+				}
+				i += n
+				m = modeAfter(w.tok, m)
+				continue
+			}
+			out = append(out, textByte(c))
+			i++
 			continue
 		}
 		if tok, n := matchAbbreviation(d, text[i:]); n > 0 {
@@ -443,6 +491,12 @@ func matchAbbreviation(d *Dialect, s []byte) (uint16, int) {
 		return 0, 0
 	}
 	n := j + 1
+	if d.IsMachine() {
+		if w, ok := d.mt.abbrev(s, n); ok {
+			return w.tok, n
+		}
+		return 0, 0
+	}
 	if w, ok := d.matchAbbreviation(s, n); ok {
 		return PrefixToken<<8 | uint16(w.Sub), n
 	}
