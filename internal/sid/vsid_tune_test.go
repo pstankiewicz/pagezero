@@ -60,7 +60,8 @@ func TestVsidRealTunes(t *testing.T) {
 				}
 			}
 			// vsid's driver sets the volume to 15 before init; the
-			// engine's does not write the chip.
+			// engine's chips get it with their reset, which is not a write
+			// of the trace.
 			if len(got) > 0 && got[0].reg == 0x18 && got[0].val == 0x0F {
 				got = got[1:]
 			}
@@ -69,8 +70,22 @@ func TestVsidRealTunes(t *testing.T) {
 				vol = vol || w.reg == 0x18
 			}
 			t.Logf("engine %d writes, vsid %d; the tune writes the volume: %v", len(eng), len(got), vol)
+			if os.Getenv("PZ_VSID_LIST") != "" {
+				for i := range max(len(eng), len(got)) {
+					var a, b any = "-", "-"
+					if i < len(eng) {
+						a = eng[i]
+					}
+					if i < len(got) {
+						b = got[i]
+					}
+					t.Logf("%5d engine %-30v vsid %v", i, a, b)
+				}
+			}
 			if d := diffTraces(eng, got); d != "" {
 				t.Error(d)
+			} else if len(eng) != len(got) {
+				t.Errorf("the engine made %d writes, vsid %d", len(eng), len(got))
 			}
 		})
 	}

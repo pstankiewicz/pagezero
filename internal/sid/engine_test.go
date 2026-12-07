@@ -72,9 +72,10 @@ func TestVBIPlayCalledOncePerFrame(t *testing.T) {
 		frameStart := uint64(i+1) * palFrame
 		off := x.Cycle - frameStart
 		// IRQ entry, the KERNAL's entry (register saves, the BRK test, the
-		// jump through $0314), acknowledge, bank switch, JSR, INC, LDA, STA.
-		if off < 75 || off > 79 {
-			t.Errorf("write %d is %d cycles into its frame, want 75..79", i, off)
+		// jump through $0314), bank switch, JSR, INC, LDA, STA; the
+		// acknowledge comes after play, as in psiddrv.
+		if off < 69 || off > 73 {
+			t.Errorf("write %d is %d cycles into its frame, want 69..73", i, off)
 		}
 		// The interrupt waits for the end of the idle loop's JMP, whose phase
 		// follows from the length of the handler, so the spacing varies by

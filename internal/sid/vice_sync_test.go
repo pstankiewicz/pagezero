@@ -808,7 +808,11 @@ func viceTracePSIDSynced(t *testing.T, exe string, e *Engine, max int, timeout t
 	if err := os.WriteFile(kpath, kernal[:], 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(bpath, m.ram[0xA000:0xC000], 0o600); err != nil {
+	basic := m.ram[0xA000:0xC000] // the stand-in has no BASIC: the RAM shows
+	if m.psidROM {
+		basic = m.basic[:]
+	}
+	if err := os.WriteFile(bpath, basic, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	b := launchBox(t, exe, e.timing.Name == "NTSC", append(sidModelArgs(t, e), "-kernal", kpath, "-basic", bpath)...)

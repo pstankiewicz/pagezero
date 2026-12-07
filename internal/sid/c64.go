@@ -99,10 +99,14 @@ type c64 struct {
 	// colorRAM is the 1 KiB of 4-bit colour memory at $D800.
 	colorRAM [0x400]byte
 	kernal   [0x2000]byte // $E000-$FFFF as the CPU sees it with the KERNAL on
-	basic    [0x2000]byte // $A000-$BFFF with the BASIC ROM on (only if hasROM)
+	basic    [0x2000]byte // $A000-$BFFF with the BASIC ROM on (only if hasROM or psidROM)
 	// hasROM: the user's BASIC and KERNAL ROM images are in place of the
-	// stub (see basic.go).
+	// stub and the machine boots through them (see basic.go).
 	hasROM bool
+	// psidROM: the images are in place for a PSID tune, which does not boot:
+	// the reset goes straight to the driver, as in libsidplayfp and vsid
+	// with the ROMs. The RAM under the KERNAL keeps the power-on pattern.
+	psidROM bool
 	// chargen is the character ROM as the VIC sees it at $1000-$1FFF of
 	// banks 0 and 2 (the user's image; zero without it). Only the high
 	// nibble of colour RAM reads depends on it (colorbus.go).
@@ -190,7 +194,12 @@ func (m *c64) reset() {
 	m.vicAt = 0
 	m.cpu.IRQ = false
 	m.vs.reset()
-	if !m.hasROM {
+	// A PSID tune on the ROM images (psidROM) gets the machine as
+	// libsidplayfp and vsid leave it: no boot, so the screen and the RAM
+	// under the ROMs keep the power-on pattern (Engine.Start clears
+	// $0002-$03FF), and no stub: the driver brings the handlers of
+	// $0314-$0319 (buildDriver).
+	if !m.hasROM && !m.psidROM {
 		// What the KERNAL's boot does to the RAM before a tune starts: RAMTAS
 		// clears the zero page (but the port) and $0200-$03FF, the screen
 		// clear fills the screen with spaces and the colour RAM with light
@@ -292,7 +301,7 @@ func (m *c64) Read(addr uint16) byte {
 	case addr < 0xA000:
 		return m.ram[addr]
 	case addr < 0xC000:
-		if m.hasROM && m.bank()&3 == 3 {
+		if (m.hasROM || m.psidROM) && m.bank()&3 == 3 {
 			return m.basic[addr-0xA000]
 		}
 		return m.ram[addr]

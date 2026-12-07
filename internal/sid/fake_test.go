@@ -29,7 +29,7 @@ type fakeChip struct {
 	resets  int
 	osc, en byte
 	// real, when set, is a chip that gets every write and clock too and
-	// answers the reads of OSC3 and ENV3 (realFakeFactory).
+	// answers the reads (OSC3, ENV3, the bus value; realFakeFactory).
 	real    Chip
 	realBuf []int16
 
@@ -97,7 +97,9 @@ func (c *fakeChip) Write(reg, v uint8) {
 	c.regs[reg&31] = v
 }
 func (c *fakeChip) Read(reg uint8) uint8 {
-	if c.real != nil && (reg == 0x1B || reg == 0x1C) {
+	if c.real != nil {
+		// OSC3, ENV3 and the bus value that a write-only register reads as
+		// (Mysterious_Mountain tests $D404 after writing $D401).
 		return c.real.Read(reg)
 	}
 	switch reg {
@@ -108,7 +110,12 @@ func (c *fakeChip) Read(reg uint8) uint8 {
 	}
 	return 0
 }
-func (c *fakeChip) Peek(reg uint8) uint8 { return c.Read(reg) }
+func (c *fakeChip) Peek(reg uint8) uint8 {
+	if c.real != nil {
+		return c.real.Peek(reg)
+	}
+	return c.Read(reg)
+}
 func (c *fakeChip) SetVoiceMute(v int, m bool) {
 	if v >= 0 && v < 3 {
 		c.mute[v] = m

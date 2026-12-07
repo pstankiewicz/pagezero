@@ -193,6 +193,14 @@ func NewEngine(t *Tune, cfg Config) (*Engine, error) {
 		copy(e.m.kernal[:], cfg.ROMs.Kernal)
 		e.m.hasROM = true
 		e.m.reset() // the stub KERNAL made by newC64 is gone with the images
+	} else if t.Format == FormatPSID && !t.MUS && cfg.ROMs.valid() {
+		// A PSID tune sees the real ROMs too, as in libsidplayfp and vsid
+		// when they have them (First_Day_Tune reads the KERNAL at $E893),
+		// but the machine does not boot.
+		copy(e.m.basic[:], cfg.ROMs.Basic)
+		copy(e.m.kernal[:], cfg.ROMs.Kernal)
+		e.m.psidROM = true
+		e.m.reset()
 	}
 
 	bases := append([]uint16{0xD400}, t.ExtraSIDs...)
@@ -370,7 +378,10 @@ func (d *driver) jmp(a uint16)    { d.emit(0x4C, byte(a), byte(a>>8)) }
 // interrupt source, call init, enable interrupts and idle. For a tune with a
 // play address the interrupt handler calls it. The tune can overwrite the
 // driver only by overwriting its page, which is chosen to be free.
-func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
+//
+// With the ROM images (psidROM) it also returns the six bytes for the
+// vectors at $0314-$0319; otherwise vecs is nil and the stub's stay.
+func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16, vecs []byte) {
 	t := e.tune
 	rsid := t.Format == FormatRSID
 	var d driver
@@ -437,23 +448,48 @@ func (e *Engine) buildDriver(page uint16, song int) (idle, irq uint16) {
 		// psiddrv does, not through the KERNAL's exit at $EA81, which is
 		// RAM (a tune loaded under the KERNAL has its own bytes there)
 		// when the idle loop runs with a $01 of the tune's.
+		//
+		// The sources are acknowledged after play, both of them, as
+		// psiddrv (DEC $D019, LDA $DC0D) and vsid's driver do: a tune's
+		// play routine may read the ICR itself and play only when timer A
+		// has run out (Task-F); acknowledged before, it read 0 and never
+		// played.
 		irq = page + uint16(len(d.b))
-		if t.SongSpeed(song) == SpeedCIA {
-			d.ldaAbs(0xDC0D) // acknowledge CIA 1
-		} else {
-			d.lda(0x01)
-			d.sta(0xD019) // acknowledge the raster interrupt
-		}
 		d.emit(0xA5, 0x01, 0x48) // LDA $01 PHA
 		d.lda(iomap(t.PlayAddr, false))
 		d.emit(0x85, 0x01) // STA $01
 		d.jsr(t.PlayAddr)
-		d.emit(0x68, 0x85, 0x01)             // PLA STA $01
-		d.emit(0x68, 0xA8, 0x68, 0xAA, 0x68) // PLA TAY PLA TAX PLA
-		d.emit(0x40)                         // RTI
+		d.emit(0x68, 0x85, 0x01) // PLA STA $01
+		d.emit(0xCE, 0x19, 0xD0) // DEC $D019
+	}
+	// psiddrv's irqret: acknowledge CIA 1 and leave. The play handler ends
+	// here, and with the ROM images it is the default IRQ routine too.
+	ret := page + uint16(len(d.b))
+	if t.PlayAddr != 0 || e.m.psidROM && !rsid {
+		d.ldaAbs(0xDC0D)
+	}
+	brk := page + uint16(len(d.b))
+	if t.PlayAddr != 0 || e.m.psidROM && !rsid {
+		d.emit(0x68, 0xA8, 0x68, 0xAA, 0x68, 0x40) // PLA TAY PLA TAX PLA RTI
+	}
+	if e.m.psidROM && !rsid {
+		// On the real KERNAL the default targets of $0314-$0319 are its
+		// own routines ($EA31 scans the keyboard and moves the jiffy
+		// clock, $FE66 is BASIC's warm start), so the driver brings its
+		// own, as libsidplayfp's psiddrv and vsid's driver do: an IRQ that
+		// acknowledges CIA 1 and returns (psiddrv's irqret), a BRK that
+		// returns, and an NMI that acknowledges CIA 2 and returns (vsid's;
+		// the KERNAL's NMI entry has saved no register).
+		nmi := page + uint16(len(d.b))
+		d.emit(0x2C, 0x0D, 0xDD, 0x40) // BIT $DD0D RTI
+		def := irq
+		if def == 0 {
+			def = ret
+		}
+		vecs = []byte{byte(def), byte(def >> 8), byte(brk), byte(brk >> 8), byte(nmi), byte(nmi >> 8)}
 	}
 	copy(e.m.ram[page:], d.b)
-	return idle, irq
+	return idle, irq, vecs
 }
 
 // freePage picks the page for the driver: the one the tune names, or the
@@ -470,7 +506,7 @@ func (e *Engine) freePage() (uint16, error) {
 	lo, hi := uint32(t.LoadAddr), t.EndAddr()
 	for page := uint32(0x04); page < 0xD0; page++ {
 		start := page << 8
-		if e.m.hasROM && page >= 0xA0 && page <= 0xBF {
+		if (e.m.hasROM || e.m.psidROM) && page >= 0xA0 && page <= 0xBF {
 			continue // the BASIC ROM is on
 		}
 		if start+size <= lo || start >= hi {
@@ -541,10 +577,13 @@ func (e *Engine) Start(song int) error {
 			// As libsidplayfp's psiddrv and VICE's vsid leave the machine
 			// (TestVsidPSIDStart): $0002-$03FF zero but for the PAL flag
 			// at $02A6 and the vectors at $0314-$0319 (the stub's).
+			// (With the ROM images the driver's handlers, set below.)
 			var vec [6]byte
 			copy(vec[:], m.ram[0x0314:])
 			clear(m.ram[2:0x0400])
-			copy(m.ram[0x0314:], vec[:])
+			if !m.psidROM {
+				copy(m.ram[0x0314:], vec[:])
+			}
 			m.cia[0].latchA, m.cia[0].ta = latch, latch
 			if t.PlayAddr == 0 {
 				// vsid runs the timer, with its interrupt, for a tune
@@ -590,8 +629,15 @@ func (e *Engine) Start(song int) error {
 	if err != nil {
 		return err
 	}
-	idle, irq := e.buildDriver(page, song)
+	idle, irq, vecs := e.buildDriver(page, song)
 	e.idle = idle
+	for i, v := range vecs {
+		// The tune's own bytes win, as they are loaded after the driver's
+		// vectors in libsidplayfp.
+		if a := uint32(0x0314 + i); a < uint32(t.LoadAddr) || a >= t.EndAddr() {
+			m.ram[a] = v
+		}
+	}
 	if irq != 0 {
 		// The play handler is reached through the KERNAL's IRQ vector at
 		// $0314, as libsidplayfp's and VICE's PSID drivers do: a tune whose

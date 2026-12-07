@@ -133,7 +133,7 @@ func TestChipIsDeterministic(t *testing.T) {
 // handler itself.
 const (
 	goldenChipHash   = "d7f5459dc4dad6214d44fc54df0b8d14450324e1c88a93b7a7b1b020fe1fabe1"
-	goldenEngineHash = "b3e0e355b6a04a4a693461ac753e862fd936d18e4e5dad9e18740299dbb2ece8"
+	goldenEngineHash = "4c0949691e9476eb061eb492d6f60bdf744607e44f4b2796f307547ef1013ff9"
 )
 
 func checkGolden(t *testing.T, what, got, want string) {
