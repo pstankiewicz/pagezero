@@ -88,8 +88,12 @@ driver does what a PSID host does, as ordinary code on the model:
    with the song number minus 1 in A, sets `$01 = $37` for a PSID tune with a
    play address (as psiddrv does), enables interrupts and idles;
 3. the interrupt handler is a KERNAL IRQ routine: `$0314` points at it, as
-   libsidplayfp's and VICE's drivers set it before init. It acknowledges the
-   source, sets `$01` for the play address, calls play, restores `$01` and
+   libsidplayfp's and VICE's drivers set it before init. It sets `$01` for
+   the play address, calls play, restores `$01`, acknowledges both sources
+   after play (`DEC $D019`, `LDA $DC0D`, as psiddrv and vsid do; until
+   December 2026 it acknowledged its own source before play, and Task-F,
+   Changs_Adventure and Escape_from_the_Laundry, whose play routines read
+   `$DC0D` themselves, never played) and
    pulls the registers and returns itself (`PLA TAY PLA TAX PLA RTI`, as
    psiddrv; for a while in December 2026 it left through the KERNAL's exit at
    `$EA81`, and the idle loop kept the init's `$01`: 594 tunes loaded under the
@@ -525,9 +529,16 @@ variables at `$0392-$03A6`; VICE jammed exactly like the model with the driver
 there). The VIC override of the stand-in is not applied, because the real KERNAL
 has set the VIC itself.
 
-A PSID tune runs on the stand-in KERNAL, on the machine that libsidplayfp and
-vsid give it (their reset goes straight to the driver, not through the
-KERNAL's boot), with or without the images: `$0002-$03FF` are zero but for
+A PSID tune runs on the machine that libsidplayfp and vsid give it (their
+reset goes straight to the driver, not through the KERNAL's boot). With the
+images (`psidROM`) it sees the real BASIC and KERNAL, as those players do when
+they have the ROMs (First_Day_Tune reads the KERNAL at `$E893` and made other
+writes on the stand-in), and nothing of a boot: the screen and the RAM under
+the ROMs keep the power-on pattern, and the driver brings the handlers of
+`$0314-$0319` (an IRQ that reads `$DC0D` and returns, psiddrv's `irqret`; a
+BRK that returns; an NMI that reads `$DD0D` and returns, as vsid's), since
+the KERNAL's defaults are its keyboard scan and BASIC's warm start. Without
+the images it runs on the stand-in KERNAL. In both: `$0002-$03FF` are zero but for
 `$02A6` (the PAL flag) and the vectors at `$0314-$0319`; CIA 1 as in the
 driver's step 1; `$DD00` bits 6 and 7 (the serial bus, with no drive on it)
 read 0 (`TestVsidCIA2PortA`). `TestVsidPSIDStart` compares `$0000-$03FF`
@@ -650,7 +661,9 @@ moves its play routine); both were made on macOS arm64 only, the release images
 were not run again. `goldenEngineHash` and `goldenStereoHash` changed again
 when a PSID tune's chips started with the volume at 15 (the tone tune; the
 stereo tune's second chip, which plays nothing, now has the volume step of a
-6581); `goldenChipHash` and `goldenMUSHash` did not.
+6581); `goldenChipHash` and `goldenMUSHash` did not. `goldenEngineHash`
+changed once more when the driver acknowledged after play (the play call
+comes 6 cycles earlier).
 
 , the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode
@@ -1094,9 +1107,12 @@ the check on a copy of the collection (both skip without the variable).
   26 writes in 3 s, on a zero page they did not expect.
   - `TestVsidRealTunes` (opt-in, `PZ_VSID_TUNES`) compares the register and
     value of every write of a tune's first 150 frames with vsid. Of the 339
-    constant tunes, 138 are PSID tunes for one chip: 119 make the same writes
-    as vsid, Prohibition (2177) and Marlboro (2820) among them.
-  - 34 of the 138 never write the volume register in 3 s (Amiga,
+    constant tunes, 131 are PSID tunes for one chip (the first count, 138,
+    took in 7 tunes for two chips, whose writes vsid's dump does not tell
+    apart): 119 made the same writes as vsid, Prohibition (2177) and
+    Marlboro (2820) among them. After the fixes below 124 agree in every
+    write and count, and the other 7 are explained.
+  - 34 of the 131 never write the volume register in 3 s (Amiga,
     Circus_Charlie, Spy_vs_Spy_III, Explorer, Buddha, Super_Deal and others,
     most with the same writes as vsid). vsid's driver writes `$D418 = $0F`
     before init, and libsidplayfp resets every chip with the volume at 15
@@ -1106,14 +1122,29 @@ the check on a copy of the collection (both skip without the variable).
     takes no cycle of the driver, so write traces and cycles stay as they
     were: all 34 have a changing level in the scan, and 28 make vsid's
     writes (the other 6 are among those below).
-  - 4 make the same writes as far as the shorter list goes but stop early
-    (Task-F 19 against vsid's 79, Changs_Adventure 13 against 133,
-    Escape_from_the_Laundry 16 against 64) or make none in vsid
-    (Man_from_N-10); 8 differ from a write on (First_Day_Tune at write 2,
-    Lucifer at 11, Mysterious_Mountain at 3, Anomaly at 295, and Arrivo_v1,
-    El_Joe, Elia and Guerra, by one author, at write 10 to 14). Not looked
-    into; the engine runs a PSID tune on the stand-in KERNAL, vsid on the
-    real ROMs.
+  - 12 differed. `TestVsidInitState` (opt-in, `PZ_VSID_STATE`) stops vsid
+    at init (or at `PZ_VSID_STOPAT`) through its binary monitor and compares
+    the 64 KiB of RAM with the engine's; `TestVsidRealTunesOnVsidRAM` plays
+    a tune on vsid's RAM. The causes:
+    - First_Day_Tune read the KERNAL (`$E893`): the real ROMs for PSID
+      (above). It agrees now.
+    - Task-F, Changs_Adventure and Escape_from_the_Laundry read `$DC0D` in
+      play: the acknowledge after play (above). They agree now.
+    - Mysterious_Mountain reads `$D404` after writing `$D401`, which gives
+      the bus value: the engine's reSIDfp gave it, the harness's stand-in
+      chip gave 0. The harness forwards every read to reSIDfp now; it
+      agrees.
+    - Lucifer, Anomaly, Arrivo_v1, El_Joe, Elia and Guerra read RAM they
+      never wrote. They agree with vsid on vsid's RAM. vsid's power-on
+      pattern is `$80` bytes of `$FF`, then `$80` of `$00`; the engine's is
+      libsidplayfp's (`SystemRAMBank::reset`: `00 00 FF FF FF FF 00 00`,
+      inverted every `$4000`, which is also x64sc's), checked byte for
+      byte. The two reference players differ here; the engine keeps
+      libsidplayfp's.
+    - Man_from_N-10 makes no write in vsid: vsid puts its driver right
+      after the tune, at `$2200`, and the tune's variables at `$2220-$2221`
+      overwrite it. libsidplayfp puts its driver at `$0400`, as the engine
+      does, and the tune plays.
 - NTSC tunes with sprite DMA: of the 3097 NTSC tunes, one enables sprites in
   its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with
   VICE for 31 writes, including the sprite set-up; write 32 is a frequency that
