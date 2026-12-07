@@ -295,8 +295,14 @@ func funpaintUnpack(b []byte) ([]byte, error) {
 		}
 		o += n
 	}
-	if i != len(b) {
-		return nil, bad(name, "%d bytes after the packed picture", len(b)-i)
+	// The packer may end with empty runs (the escape byte and a count of
+	// 0, the value cut off at the end of the file); anything else is data
+	// that does not fit.
+	for i < len(b) {
+		if b[i] != esc || (i+1 < len(b) && b[i+1] != 0) {
+			return nil, bad(name, "%d bytes after the packed picture", len(b)-i)
+		}
+		i += 3
 	}
 	return out, nil
 }
