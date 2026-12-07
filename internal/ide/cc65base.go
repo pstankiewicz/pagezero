@@ -31,7 +31,7 @@ func (d *Debug) cc65Base(ctx context.Context, f debuginfo.Function, pc uint16, l
 		mem = append(mem, mv.Data...)
 	}
 	spa := uint16(cc65SP)
-	if sym, ok := d.info.Lookup("sp"); ok && sym.Addr > 0 && sym.Addr < 0xFE {
+	if sym, ok := d.dinfo().Lookup("sp"); ok && sym.Addr > 0 && sym.Addr < 0xFE {
 		spa = sym.Addr // the label file of the link says where sp is
 	}
 	return cc65FrameBase(mem, f, pc, regParam, spa)
@@ -40,7 +40,7 @@ func (d *Debug) cc65Base(ctx context.Context, f debuginfo.Function, pc uint16, l
 // regBank is the zero-page address of cc65's register bank, from the label
 // file of the link.
 func (d *Debug) regBank() (uint16, bool) {
-	if sym, ok := d.info.Lookup("regbank"); ok && sym.Addr > 0 && sym.Addr < 0xFA {
+	if sym, ok := d.dinfo().Lookup("regbank"); ok && sym.Addr > 0 && sym.Addr < 0xFA {
 		return sym.Addr, true
 	}
 	return 0, false

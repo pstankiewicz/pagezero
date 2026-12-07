@@ -64,7 +64,11 @@ func TestProfileHeatMapAndHottestList(t *testing.T) {
 		t.Fatal("profiler command disabled with a session")
 	}
 	r.s.disp.Do(ide.CmdProfileStart)
-	r.waitFor("counting", func() bool { return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting })
+	// The session starts its own profiler run, so Mode can be counting while
+	// the restart of this command is still in flight; Stop is ignored while busy.
+	r.waitFor("counting", func() bool {
+		return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting && !r.s.dbgStatus.Profile.Busy
+	})
 	if h := r.s.heatAt(r.s.cur, line-1); h != 0 {
 		t.Fatalf("heat before the result: %v", h)
 	}
@@ -208,7 +212,11 @@ func profiledSession(t *testing.T, r *debugRig) int {
 	}
 	r.fake.Capture = debugger.HistoryCapture{Entries: es}
 	r.s.disp.Do(ide.CmdProfileStart)
-	r.waitFor("counting", func() bool { return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting })
+	// The session starts its own profiler run, so Mode can be counting while
+	// the restart of this command is still in flight; Stop is ignored while busy.
+	r.waitFor("counting", func() bool {
+		return r.s.dbgStatus.Profile.Mode == ide.ProfileCounting && !r.s.dbgStatus.Profile.Busy
+	})
 	r.s.disp.Do(ide.CmdProfileStop)
 	r.waitFor("a result", func() bool { return r.s.dbgStatus.Profile.Analysis != nil })
 	r.s.disp.Do(ide.CmdTimelineCapture)

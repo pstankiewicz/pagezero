@@ -314,7 +314,7 @@ func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int, at bo
 	if d.dinfo() != nil {
 		labels = d.dinfo().LabelAt
 	}
-	ins := m6502.DisassembleWith(mv.Data, from, rows, labels, newMarker(d.marks, d.info))
+	ins := m6502.DisassembleWith(mv.Data, from, rows, labels, newMarker(d.marks, d.dinfo()))
 	snap.Disasm = make([]DisasmRow, len(ins))
 	for i, in := range ins {
 		r := DisasmRow{Instr: in, Current: in.Addr == pc}

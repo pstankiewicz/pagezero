@@ -261,7 +261,7 @@ func (d *Debug) fetchWatches(ctx context.Context, snap *Snapshot) {
 		return
 	}
 	prev := d.memo.rotate(snap.Gen)
-	env := &watchEnv{ctx: ctx, sess: d.sess, info: d.info, regs: snap.Regs}
+	env := &watchEnv{ctx: ctx, sess: d.sess, info: d.dinfo(), regs: snap.Regs}
 	for _, text := range list {
 		row := WatchRow{Expr: text}
 		x, err := watch.Parse(text)

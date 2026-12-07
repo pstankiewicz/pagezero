@@ -55,11 +55,15 @@ func (r *debugRig) snapZones() []zone {
 	r.t.Helper()
 	r.frame()
 	r.frame()
-	zs := r.s.dbg.zones
-	if len(zs) < int(numTabs) {
-		r.t.Fatalf("%d zones", len(zs))
+	// The tab strip is the top row (y 0). When the tabs do not fit, it has
+	// scroll arrows and zones only for the tabs in view, so skip it by place.
+	var zs []zone
+	for _, z := range r.s.dbg.zones {
+		if z.r.Min.Y > 0 {
+			zs = append(zs, z)
+		}
 	}
-	return zs[numTabs:]
+	return zs
 }
 
 func TestSnapshotKeysSaveAndRestore(t *testing.T) {
