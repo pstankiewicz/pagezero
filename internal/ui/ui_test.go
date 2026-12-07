@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -309,7 +310,7 @@ func TestRunAndStop(t *testing.T) {
 	h := newHarness(t, filepath.Join(root, "hello.bas"), deps)
 	h.waitFor("project", func() bool { return h.s.wsLoaded })
 
-	h.press(key.NameF5, key.ModCtrl)
+	h.press(runKey())
 	h.waitFor("running", func() bool { return strings.HasPrefix(h.s.status, "Running in VICE") })
 	if *launches != 1 {
 		t.Fatalf("%d launches", *launches)
@@ -327,7 +328,7 @@ func TestRunWithoutViceNamesKeyAndFile(t *testing.T) {
 	deps, launches := fakeDeps(t, false)
 	h := newHarness(t, filepath.Join(root, "hello.bas"), deps)
 	h.waitFor("project", func() bool { return h.s.wsLoaded })
-	h.press(key.NameF5, key.ModCtrl)
+	h.press(runKey())
 	h.waitFor("message", func() bool { return strings.Contains(h.s.status, "VICE") })
 	want := "The VICE emulator is not set. Set vice.c64 in " + filepath.Join("cfg", "settings.toml")
 	if h.s.status != want || *launches != 0 {
@@ -346,3 +347,14 @@ func TestPolishMessages(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// runKey is Build and Run in the default keymap: Ctrl+F5, and Cmd+R on a Mac,
+// where macOS takes Ctrl+F5. runToCursorMods go with F10 for Run to Cursor.
+func runKey() (key.Name, key.Modifiers) {
+	if runtime.GOOS == "darwin" {
+		return "R", key.ModCommand
+	}
+	return key.NameF5, key.ModCtrl
+}
+
+var runToCursorMods = map[bool]key.Modifiers{true: key.ModCommand, false: key.ModCtrl}[runtime.GOOS == "darwin"]

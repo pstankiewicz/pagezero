@@ -27,14 +27,14 @@ func (s *state) hotReload(opt ide.ReloadOptions) {
 	case errors.Is(err, ide.ErrBusy):
 		s.status = s.tr.T("status_build_busy")
 	default:
-		s.status = s.tr.T("status_reload_no_session")
+		s.status = s.tr.TF("status_reload_no_session", s.runKeys())
 	}
 }
 
 // askReloadJump asks where to continue and reloads.
 func (s *state) askReloadJump() {
 	if s.dbg == nil || s.ctl.Debug() == nil {
-		s.status = s.tr.T("status_reload_no_session")
+		s.status = s.tr.TF("status_reload_no_session", s.runKeys())
 		return
 	}
 	s.dbg.hidden = false
@@ -59,7 +59,7 @@ func (s *state) snapStore() *snapshot.Store {
 func (s *state) saveSnapshot(name string) {
 	st := s.snapStore()
 	if st == nil {
-		s.status = s.tr.T("status_snapshot_no_session")
+		s.status = s.tr.TF("status_snapshot_no_session", s.runKeys())
 		return
 	}
 	s.snapDirty = true
@@ -69,7 +69,7 @@ func (s *state) saveSnapshot(name string) {
 func (s *state) restoreLatestSnapshot() {
 	st := s.snapStore()
 	if st == nil {
-		s.status = s.tr.T("status_snapshot_no_session")
+		s.status = s.tr.TF("status_snapshot_no_session", s.runKeys())
 		return
 	}
 	e, err := st.Latest()
@@ -96,13 +96,13 @@ func (s *state) snapshotErr(err error) {
 	case errors.Is(err, ide.ErrBusy):
 		s.status = s.tr.T("status_build_busy")
 	default:
-		s.status = s.tr.T("status_snapshot_no_session")
+		s.status = s.tr.TF("status_snapshot_no_session", s.runKeys())
 	}
 }
 
 func (s *state) showSnapshots() {
 	if s.dbg == nil {
-		s.status = s.tr.T("status_snapshot_no_session")
+		s.status = s.tr.TF("status_snapshot_no_session", s.runKeys())
 		return
 	}
 	s.dbg.hidden = false
@@ -133,7 +133,7 @@ func (s *state) snapshotErrText(err error) string {
 	case errors.Is(err, snapshot.ErrOutside):
 		return s.tr.T("snap_err_outside")
 	case errors.Is(err, ide.ErrNoSession):
-		return s.tr.T("status_snapshot_no_session")
+		return s.tr.TF("status_snapshot_no_session", s.runKeys())
 	}
 	return firstLine(err)
 }
@@ -253,4 +253,18 @@ func (s *state) deleteSnapshot(id string) {
 		}
 	}
 	s.snapDirty = true
+}
+
+// runKeys are the keys of Start Debugging and Build and Run for a message,
+// from the active keymap (they differ between the OSes).
+func (s *state) runKeys() map[string]any {
+	return map[string]any{"Debug": s.keyOrTitle(ide.CmdDebug), "Run": s.keyOrTitle(ide.CmdRun)}
+}
+
+// keyOrTitle is a command's key, or its menu title when it has none.
+func (s *state) keyOrTitle(c ide.Command) string {
+	if k := s.keymap.Shortcut(c); k != "" {
+		return k
+	}
+	return s.cmdTitle(c)
 }

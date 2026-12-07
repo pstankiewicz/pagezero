@@ -61,7 +61,8 @@ func (e *Editor) registerInput(gtx layout.Context) {
 // shortcut modifier, Ctrl or Cmd, unless noted):
 //
 //	Alt+Click              add a caret (or remove the one that is there)
-//	Ctrl+Alt+Up/Down       add a caret above / below
+//	Ctrl+Alt+Up/Down       add a caret above / below (also Cmd+Alt on macOS,
+//	                       where the keymap shows Cmd+Alt)
 //	Ctrl+D                 add the next occurrence of the selection or word
 //	Ctrl+Shift+L           select all occurrences
 //	Esc                    back to one caret
@@ -446,7 +447,8 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	}
 	// Carets above and below, column selection by keyboard.
 	if arrow && alt {
-		if ev.Modifiers.Contain(key.ModCtrl) && !shift && (ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow) {
+		caretKey := ev.Modifiers.Contain(key.ModCtrl) || runtime.GOOS == "darwin" && short
+		if caretKey && !shift && (ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow) {
 			e.box = nil
 			if ev.Name == key.NameUpArrow {
 				e.AddCaretAbove()

@@ -33,204 +33,251 @@ const (
 	PresetJetBrains = "jetbrains"
 )
 
-// Ctrl and Cmd are the platform's shortcut key (Ctrl on Windows and Linux,
-// Cmd on macOS); Ctrl+F5 and Ctrl+F10 are the real Ctrl key everywhere,
-// because Cmd+F5 belongs to the macOS accessibility shortcuts.
+// The presets are built per OS (presetBindings). On Windows and Linux the
+// shortcut key is Ctrl; on macOS it is Cmd, and the IDE's commands use no
+// Control key there at all except Ctrl+Tab (the Mac's own way between tabs):
+// macOS takes Ctrl+F1 to Ctrl+F8 for its keyboard navigation (Ctrl+F5 is
+// "Move focus to the window toolbar"), Ctrl+arrows for Mission Control and
+// Spaces, and the Vim mode takes Ctrl+letter. Commands that are usually on
+// F-keys also get a Cmd key on macOS, shown in the menus, because a Mac
+// laptop needs Fn for F-keys. Ctrl+Alt is never used on Windows: it is AltGr,
+// which types letters such as "ó" and "ł" in Polish.
 const (
-	mod   = key.ModShortcut
 	shift = key.ModShift
 	ctrl  = key.ModCtrl
 	alt   = key.ModAlt
+	cmd   = key.ModCommand
 )
 
-// The default preset is VS Code's. Ctrl+Alt is never used: on Windows it is
-// AltGr, which types letters such as "ó" and "ł" in Polish.
+// presetBindings returns the bindings of a preset for macOS (mac) or for
+// Windows and Linux.
+func presetBindings(name string, mac bool) []Binding {
+	if name == PresetJetBrains {
+		return jetbrainsBindings(mac)
+	}
+	return vscodeBindings(mac)
+}
+
+// The default preset is VS Code's.
 //
 // The graphics editors take F4 (edit the data at the caret) and Shift+F4
 // (import a picture). The old Ctrl+Shift+O, E, W and I collided with VS Code
 // (symbols in file, explorer, close window, developer tools); opening a
 // graphics file is now File > Open, and the tab commands use Ctrl+W and
 // Ctrl+Tab. Commands without a key are in the menus and the palette.
-var vscodeBindings = append([]Binding{
-	{CmdBuild, "B", mod | shift, false},
-	{CmdToggleProblems, "M", mod | shift, false},
-	gitToggleKey(),
-	{CmdRun, key.NameF5, ctrl, false},
-	{CmdStop, key.NameF5, shift, false},
-	{CmdDebug, key.NameF5, 0, false},
-	{CmdPause, key.NameF6, 0, false},
-	{CmdToggleBreakpoint, key.NameF9, 0, false},
-	{CmdStepOver, key.NameF10, 0, false},
-	{CmdRunToCursor, key.NameF10, ctrl, false},
-	{CmdStepInto, key.NameF11, 0, false},
-	{CmdStepOut, key.NameF11, shift, false},
-	{CmdStepFrame, key.NameF7, 0, false},
-	{CmdHotReload, key.NameF5, alt, false},
-	{CmdSnapshotSave, key.NameF6, alt, false},
-	{CmdSnapshotRestore, key.NameF7, alt, false},
-	{CmdNextProblem, key.NameF8, 0, false},
-	{CmdPrevProblem, key.NameF8, shift, false},
-	{CmdGfxEditAtCaret, key.NameF4, 0, false},
-	{CmdGfxImport, key.NameF4, shift, false},
-
-	{CmdFileNew, "N", mod, false},
-	{CmdFileOpen, "O", mod, false},
-	{CmdFileSave, "S", mod, true},
-	{CmdFileSaveAs, "S", mod | shift, false},
-	{CmdFileClose, "W", mod, false},
-	{CmdEditUndo, "Z", mod, true},
-	{CmdEditRedo, "Z", mod | shift, true},
-	{CmdEditCut, "X", mod, true},
-	{CmdEditCopy, "C", mod, true},
-	{CmdEditPaste, "V", mod, true},
-	{CmdEditSelectAll, "A", mod, true},
-	{CmdEditAddNextOccurrence, "D", mod, true},
-	{CmdEditSelectAllOccurrences, "L", mod | shift, true},
-	{CmdEditAddCaretAbove, key.NameUpArrow, ctrl | alt, true},
-	{CmdEditAddCaretBelow, key.NameDownArrow, ctrl | alt, true},
-	{CmdEditCollapseCarets, key.NameEscape, 0, true},
-	{CmdViewFold, "[", mod | shift, true},
-	{CmdViewUnfold, "]", mod | shift, true},
-	{CmdViewExplorer, "B", mod, false},
-	{CmdViewPalette, "P", mod | shift, false},
-	{CmdGoQuickOpen, "P", mod, false},
-	{CmdViewSplitRight, "\\", mod, false},
-	{CmdViewSplitDown, "\\", mod | shift, false},
-	{CmdViewGroup1, "1", mod, false},
-	{CmdViewGroup2, "2", mod, false},
-	{CmdViewGroup3, "3", mod, false},
-	{CmdViewGroup4, "4", mod, false},
-	{CmdGoLine, "G", ctrl, false},
-	// Ctrl+Shift+G is the Git panel here, as in VS Code; Go to Address takes
-	// Ctrl+Shift+Y (the JetBrains preset keeps Ctrl+Shift+G).
-	{CmdGoAddress, "Y", ctrl | shift, false},
-	{CmdGoBasicLine, "J", ctrl | shift, false},
-	{CmdGoSymbol, "T", mod, false},
-	{CmdGoDefinition, key.NameF12, 0, false},
-	{CmdGoReferences, key.NameF12, shift, false},
-	{CmdViewMenu, key.NameF10, alt, false},
-	{CmdHelpSymbol, key.NameF1, 0, false},
-	{CmdEditContextMenu, key.NameF10, shift, false},
-	{CmdQuickFix, ".", mod, false},
-	{CmdTabNext, key.NameTab, ctrl, false},
-	{CmdTabPrev, key.NameTab, ctrl | shift, false},
-	{CmdEditFormat, "F", alt | shift, false},
-	{CmdEditFind, "F", mod, false},
-	{CmdEditFindNext, key.NameF3, 0, false},
-	{CmdEditFindPrev, key.NameF3, shift, false},
-	{CmdEditFindInFiles, "F", mod | shift, false},
-	vscodeReplace(),
-}, findStepMac()...)
-
-// vscodeReplace is Replace: Ctrl+H, and Cmd+Alt+F on macOS, where Cmd+H hides
-// the window.
-func vscodeReplace() Binding {
-	if runtime.GOOS == "darwin" {
-		return Binding{CmdEditReplace, "F", mod | alt, false}
+func vscodeBindings(mac bool) []Binding {
+	mod := ctrl
+	if mac {
+		mod = cmd
 	}
-	return Binding{CmdEditReplace, "H", mod, false}
+	b := []Binding{{CmdBuild, "B", mod | shift, false}}
+	if mac {
+		// Xcode's keys first (the menus show the first key), then VS Code's
+		// F-keys. Cmd+. is Quick Fix, so Stop is Cmd+Alt+. (Option types
+		// nothing with Cmd held).
+		b = append(b,
+			Binding{CmdRun, "R", cmd, false},
+			Binding{CmdDebug, "R", cmd | shift, false},
+			Binding{CmdStop, ".", cmd | alt, false},
+			Binding{CmdEditFindNext, "G", cmd, false},
+			Binding{CmdEditFindPrev, "G", cmd | shift, false},
+		)
+	} else {
+		b = append(b, Binding{CmdRun, key.NameF5, ctrl, false})
+	}
+	b = append(b,
+		Binding{CmdToggleProblems, "M", mod | shift, false},
+		Binding{CmdStop, key.NameF5, shift, false},
+		Binding{CmdDebug, key.NameF5, 0, false},
+		Binding{CmdPause, key.NameF6, 0, false},
+		Binding{CmdToggleBreakpoint, key.NameF9, 0, false},
+		Binding{CmdStepOver, key.NameF10, 0, false},
+		Binding{CmdStepInto, key.NameF11, 0, false},
+		Binding{CmdStepOut, key.NameF11, shift, false},
+		Binding{CmdStepFrame, key.NameF7, 0, false},
+		Binding{CmdHotReload, key.NameF5, alt, false},
+		Binding{CmdSnapshotSave, key.NameF6, alt, false},
+		Binding{CmdSnapshotRestore, key.NameF7, alt, false},
+		Binding{CmdNextProblem, key.NameF8, 0, false},
+		Binding{CmdPrevProblem, key.NameF8, shift, false},
+		Binding{CmdGfxEditAtCaret, key.NameF4, 0, false},
+		Binding{CmdGfxImport, key.NameF4, shift, false},
+
+		Binding{CmdFileNew, "N", mod, false},
+		Binding{CmdFileOpen, "O", mod, false},
+		Binding{CmdFileSave, "S", mod, true},
+		Binding{CmdFileSaveAs, "S", mod | shift, false},
+		Binding{CmdFileClose, "W", mod, false},
+		Binding{CmdEditUndo, "Z", mod, true},
+		Binding{CmdEditRedo, "Z", mod | shift, true},
+		Binding{CmdEditCut, "X", mod, true},
+		Binding{CmdEditCopy, "C", mod, true},
+		Binding{CmdEditPaste, "V", mod, true},
+		Binding{CmdEditSelectAll, "A", mod, true},
+		Binding{CmdEditAddNextOccurrence, "D", mod, true},
+		Binding{CmdEditSelectAllOccurrences, "L", mod | shift, true},
+		Binding{CmdEditAddCaretAbove, key.NameUpArrow, caretMods(mac), true},
+		Binding{CmdEditAddCaretBelow, key.NameDownArrow, caretMods(mac), true},
+		Binding{CmdEditCollapseCarets, key.NameEscape, 0, true},
+		Binding{CmdViewFold, "[", mod | shift, true},
+		Binding{CmdViewUnfold, "]", mod | shift, true},
+		Binding{CmdViewExplorer, "B", mod, false},
+		Binding{CmdViewPalette, "P", mod | shift, false},
+		Binding{CmdGoQuickOpen, "P", mod, false},
+		Binding{CmdViewSplitRight, "\\", mod, false},
+		Binding{CmdViewSplitDown, "\\", mod | shift, false},
+		Binding{CmdViewGroup1, "1", mod, false},
+		Binding{CmdViewGroup2, "2", mod, false},
+		Binding{CmdViewGroup3, "3", mod, false},
+		Binding{CmdViewGroup4, "4", mod, false},
+		Binding{CmdGoSymbol, "T", mod, false},
+		Binding{CmdGoDefinition, key.NameF12, 0, false},
+		Binding{CmdGoReferences, key.NameF12, shift, false},
+		Binding{CmdViewMenu, key.NameF10, alt, false},
+		Binding{CmdHelpSymbol, key.NameF1, 0, false},
+		Binding{CmdEditContextMenu, key.NameF10, shift, false},
+		Binding{CmdQuickFix, ".", mod, false},
+		Binding{CmdTabNext, key.NameTab, ctrl, false},
+		Binding{CmdTabPrev, key.NameTab, ctrl | shift, false},
+		Binding{CmdEditFormat, "F", alt | shift, false},
+		Binding{CmdEditFind, "F", mod, false},
+		Binding{CmdEditFindNext, key.NameF3, 0, false},
+		Binding{CmdEditFindPrev, key.NameF3, shift, false},
+		Binding{CmdEditFindInFiles, "F", mod | shift, false},
+	)
+	if mac {
+		b = append(b,
+			// Ctrl+F10 is Run to Cursor elsewhere.
+			Binding{CmdRunToCursor, key.NameF10, cmd, false},
+			// Cmd+G and Cmd+Shift+G are Find Next and Previous on a Mac, so
+			// Go to Line is Xcode's Cmd+L, the Git panel is Cmd+9 (the Git
+			// tool window of the JetBrains IDEs), and Go to Address and to a
+			// BASIC line take Cmd+Alt.
+			Binding{CmdGoLine, "L", cmd, false},
+			Binding{CmdGoAddress, "G", cmd | alt, false},
+			Binding{CmdGoBasicLine, "J", cmd | alt, false},
+			Binding{CmdGitToggle, "9", cmd, false},
+			// Cmd+H hides the window.
+			Binding{CmdEditReplace, "F", cmd | alt, false},
+		)
+	} else {
+		b = append(b,
+			Binding{CmdRunToCursor, key.NameF10, ctrl, false},
+			Binding{CmdGoLine, "G", ctrl, false},
+			// Ctrl+Shift+G is the Git panel here, as in VS Code; Go to
+			// Address takes Ctrl+Shift+Y (the JetBrains preset keeps
+			// Ctrl+Shift+G).
+			Binding{CmdGoAddress, "Y", ctrl | shift, false},
+			Binding{CmdGoBasicLine, "J", ctrl | shift, false},
+			Binding{CmdGitToggle, "G", ctrl | shift, false},
+			Binding{CmdEditReplace, "H", ctrl, false},
+		)
+	}
+	return b
 }
 
-// gitToggleKey is Ctrl+Shift+G, as in VS Code. On macOS Cmd+Shift+G is Find
-// Previous, so the Git panel takes the real Control key there, as VS Code does.
-func gitToggleKey() Binding {
-	if runtime.GOOS == "darwin" {
-		return Binding{CmdGitToggle, "G", ctrl | shift, false}
+// caretMods are the modifiers of Add Caret Above and Below (with the up
+// and down arrows): Ctrl+Alt, and Cmd+Alt on a Mac, as in VS Code.
+func caretMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt
 	}
-	return Binding{CmdGitToggle, "G", mod | shift, false}
-}
-
-// findStepMac adds Cmd+G and Cmd+Shift+G (Find Next and Previous) on macOS.
-// Elsewhere Ctrl+G is Go to Line, so only F3 and Shift+F3 step, and they are
-// bound once, in the list above.
-func findStepMac() []Binding {
-	if runtime.GOOS != "darwin" {
-		return nil
-	}
-	return []Binding{
-		{CmdEditFindNext, "G", mod, false},
-		{CmdEditFindPrev, "G", mod | shift, false},
-	}
+	return ctrl | alt
 }
 
 // The JetBrains preset follows IntelliJ's default keymap where PageZero has
 // the command: Shift+F10 runs, Shift+F9 debugs, F9 resumes, F8 and F7 step,
-// Ctrl+Shift+A is "Find Action" (the palette), Ctrl+Shift+N opens a file.
-var jetbrainsBindings = []Binding{
-	{CmdBuild, key.NameF9, ctrl, false},
-	{CmdRun, key.NameF10, shift, false},
-	{CmdDebug, key.NameF9, shift, false},
-	{CmdContinue, key.NameF9, 0, false},
-	{CmdStop, key.NameF2, ctrl, false},
-	{CmdToggleBreakpoint, key.NameF8, ctrl, false},
-	{CmdStepOver, key.NameF8, 0, false},
-	{CmdStepInto, key.NameF7, 0, false},
-	{CmdStepOut, key.NameF8, shift, false},
-	{CmdRunToCursor, key.NameF9, alt, false},
-	{CmdToggleProblems, "6", alt, false},
-	{CmdNextProblem, key.NameF2, 0, false},
-	{CmdPrevProblem, key.NameF2, shift, false},
-	{CmdGfxEditAtCaret, key.NameF4, 0, false},
-	{CmdGfxImport, key.NameF4, shift, false},
-	{CmdHotReload, key.NameF5, alt, false},
-	{CmdSnapshotSave, key.NameF6, alt, false},
-	{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
-
-	{CmdFileNew, "N", mod, false},
-	{CmdFileOpen, "O", mod | shift, false},
-	{CmdFileSave, "S", mod, true},
-	{CmdFileSaveAs, "S", mod | shift, false},
-	{CmdFileClose, key.NameF4, ctrl, false},
-	{CmdEditUndo, "Z", mod, true},
-	{CmdEditRedo, "Z", mod | shift, true},
-	{CmdEditCut, "X", mod, true},
-	{CmdEditCopy, "C", mod, true},
-	{CmdEditPaste, "V", mod, true},
-	{CmdEditSelectAll, "A", mod, true},
-	jetbrainsAddNext(),
-	{CmdEditSelectAllOccurrences, "L", mod | shift, true},
-	{CmdEditAddCaretAbove, key.NameUpArrow, ctrl | alt, true},
-	{CmdEditAddCaretBelow, key.NameDownArrow, ctrl | alt, true},
-	{CmdEditCollapseCarets, key.NameEscape, 0, true},
-	{CmdViewFold, "[", mod | shift, true},
-	{CmdViewUnfold, "]", mod | shift, true},
-	{CmdViewExplorer, "1", alt, false},
-	{CmdViewPalette, "A", mod | shift, false},
-	{CmdGoQuickOpen, "N", mod | shift, false},
-	{CmdViewSplitRight, "\\", mod, false},
-	{CmdViewSplitDown, "\\", mod | shift, false},
-	{CmdGoLine, "G", mod, false},
-	{CmdGoAddress, "G", ctrl | shift, false},
-	{CmdGoBasicLine, "J", ctrl | shift, false},
-	{CmdGoSymbol, "T", mod, false},
-	{CmdGoDefinition, "B", mod, false},
-	{CmdGoReferences, key.NameF7, alt, false},
-	{CmdViewMenu, key.NameF10, 0, false},
-	// Shift+F10 runs in this preset, so the context menu takes Ctrl+Shift+F10
-	// (the real Ctrl key, like the other F-key chords here); PageZero binds
-	// nothing else to it.
-	{CmdEditContextMenu, key.NameF10, ctrl | shift, false},
-	{CmdQuickFix, key.NameReturn, alt, false},
-	{CmdHelpSymbol, key.NameF1, 0, false},
-	{CmdTabNext, key.NameTab, ctrl, false},
-	{CmdTabPrev, key.NameTab, ctrl | shift, false},
-	// Reformat Code of the JetBrains IDEs.
-	{CmdEditFormat, "L", mod | alt, false},
-	{CmdEditFind, "F", mod, false},
-	{CmdEditReplace, "R", mod, false},
-	{CmdEditFindNext, key.NameF3, 0, false},
-	{CmdEditFindPrev, key.NameF3, shift, false},
-	{CmdEditFindInFiles, "F", mod | shift, false},
-	{CmdEditReplaceInFiles, "R", mod | shift, false},
-}
-
-// jetbrainsAddNext is "Add selection for next occurrence": Alt+J, and Ctrl+G
-// on macOS, where Option+J types a character.
-func jetbrainsAddNext() Binding {
-	if runtime.GOOS == "darwin" {
-		return Binding{CmdEditAddNextOccurrence, "G", ctrl, false}
+// Ctrl+Shift+A is "Find Action" (the palette), Ctrl+Shift+N opens a file. On
+// macOS it follows IntelliJ's macOS keymap: Cmd where Windows has Ctrl
+// (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close).
+func jetbrainsBindings(mac bool) []Binding {
+	mod := ctrl
+	if mac {
+		mod = cmd
 	}
-	return Binding{CmdEditAddNextOccurrence, "J", alt, false}
+	b := []Binding{
+		{CmdBuild, key.NameF9, mod, false},
+		{CmdRun, key.NameF10, shift, false},
+		{CmdDebug, key.NameF9, shift, false},
+		{CmdContinue, key.NameF9, 0, false},
+		{CmdStop, key.NameF2, mod, false},
+		{CmdToggleBreakpoint, key.NameF8, mod, false},
+		{CmdStepOver, key.NameF8, 0, false},
+		{CmdStepInto, key.NameF7, 0, false},
+		{CmdStepOut, key.NameF8, shift, false},
+		{CmdRunToCursor, key.NameF9, alt, false},
+		{CmdToggleProblems, "6", alt, false},
+		{CmdNextProblem, key.NameF2, 0, false},
+		{CmdPrevProblem, key.NameF2, shift, false},
+		{CmdGfxEditAtCaret, key.NameF4, 0, false},
+		{CmdGfxImport, key.NameF4, shift, false},
+		{CmdHotReload, key.NameF5, alt, false},
+		{CmdSnapshotSave, key.NameF6, alt, false},
+		{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
+
+		{CmdFileNew, "N", mod, false},
+		{CmdFileOpen, "O", mod | shift, false},
+		{CmdFileSave, "S", mod, true},
+		{CmdFileSaveAs, "S", mod | shift, false},
+		{CmdEditUndo, "Z", mod, true},
+		{CmdEditRedo, "Z", mod | shift, true},
+		{CmdEditCut, "X", mod, true},
+		{CmdEditCopy, "C", mod, true},
+		{CmdEditPaste, "V", mod, true},
+		{CmdEditSelectAll, "A", mod, true},
+		{CmdEditSelectAllOccurrences, "L", mod | shift, true},
+		{CmdEditAddCaretAbove, key.NameUpArrow, caretMods(mac), true},
+		{CmdEditAddCaretBelow, key.NameDownArrow, caretMods(mac), true},
+		{CmdEditCollapseCarets, key.NameEscape, 0, true},
+		{CmdViewFold, "[", mod | shift, true},
+		{CmdViewUnfold, "]", mod | shift, true},
+		{CmdViewExplorer, "1", alt, false},
+		{CmdViewPalette, "A", mod | shift, false},
+		{CmdGoQuickOpen, "N", mod | shift, false},
+		{CmdViewSplitRight, "\\", mod, false},
+		{CmdViewSplitDown, "\\", mod | shift, false},
+		{CmdGoLine, "G", mod, false},
+		{CmdGoSymbol, "T", mod, false},
+		{CmdGoDefinition, "B", mod, false},
+		{CmdGoReferences, key.NameF7, alt, false},
+		{CmdViewMenu, key.NameF10, 0, false},
+		{CmdQuickFix, key.NameReturn, alt, false},
+		{CmdHelpSymbol, key.NameF1, 0, false},
+		{CmdTabNext, key.NameTab, ctrl, false},
+		{CmdTabPrev, key.NameTab, ctrl | shift, false},
+		// Reformat Code of the JetBrains IDEs.
+		{CmdEditFormat, "L", mod | alt, false},
+		{CmdEditFind, "F", mod, false},
+		{CmdEditReplace, "R", mod, false},
+		{CmdEditFindNext, key.NameF3, 0, false},
+		{CmdEditFindPrev, key.NameF3, shift, false},
+		{CmdEditFindInFiles, "F", mod | shift, false},
+		{CmdEditReplaceInFiles, "R", mod | shift, false},
+	}
+	if mac {
+		return append(b,
+			Binding{CmdFileClose, "W", cmd, false},
+			// "Add selection for next occurrence": Alt+J types a character
+			// on a Mac and the IDE uses no Ctrl+letter there, so it is
+			// Cmd+D, as in the VS Code preset.
+			Binding{CmdEditAddNextOccurrence, "D", cmd, true},
+			Binding{CmdGoAddress, "G", cmd | alt, false},
+			Binding{CmdGoBasicLine, "J", cmd | alt, false},
+			// Shift+F10 runs in this preset, so the context menu takes
+			// Shift+F10 with the shortcut key.
+			Binding{CmdEditContextMenu, key.NameF10, cmd | shift, false},
+		)
+	}
+	return append(b,
+		Binding{CmdFileClose, key.NameF4, ctrl, false},
+		Binding{CmdEditAddNextOccurrence, "J", alt, false},
+		Binding{CmdGoAddress, "G", ctrl | shift, false},
+		Binding{CmdGoBasicLine, "J", ctrl | shift, false},
+		// Shift+F10 runs in this preset, so the context menu takes
+		// Ctrl+Shift+F10 (the real Ctrl key, like the other F-key chords
+		// here); PageZero binds nothing else to it.
+		Binding{CmdEditContextMenu, key.NameF10, ctrl | shift, false},
+	)
 }
 
 // chordHints are the second keys of commands that are a chord (Ctrl+K, then
@@ -248,6 +295,7 @@ type Keymap struct {
 	// freed are the keys keymap.toml frees ("Key" = ""): they stay free,
 	// even of the Vim mode's Ctrl+Shift keys (VimShift).
 	freed map[chord]bool
+	mac   bool // the Shortcut texts are macOS's
 }
 
 type chord struct {
@@ -255,8 +303,10 @@ type chord struct {
 	mods key.Modifiers
 }
 
-func newKeymap(binds []Binding) *Keymap {
-	k := &Keymap{byKey: map[chord]Command{}}
+func newKeymap(binds []Binding) *Keymap { return newKeymapFor(binds, runtime.GOOS == "darwin") }
+
+func newKeymapFor(binds []Binding, mac bool) *Keymap {
+	k := &Keymap{byKey: map[chord]Command{}, mac: mac}
 	for _, b := range binds {
 		k.Set(b)
 	}
@@ -292,13 +342,18 @@ func (k *Keymap) Unbind(name key.Name, mods key.Modifiers) {
 	k.binds = out
 }
 
-// Preset returns a built-in keymap by name (PresetVSCode, PresetJetBrains).
-func Preset(name string) (*Keymap, bool) {
+// Preset returns a built-in keymap by name (PresetVSCode, PresetJetBrains)
+// for the OS PageZero runs on.
+func Preset(name string) (*Keymap, bool) { return PresetFor(name, runtime.GOOS == "darwin") }
+
+// PresetFor returns a built-in keymap for macOS (mac) or for Windows and
+// Linux. Its Shortcut texts are those of that OS.
+func PresetFor(name string, mac bool) (*Keymap, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", PresetVSCode, "vs code", "code":
-		return newKeymap(vscodeBindings), true
+		return newKeymapFor(vscodeBindings(mac), mac), true
 	case PresetJetBrains, "intellij":
-		return newKeymap(jetbrainsBindings), true
+		return newKeymapFor(jetbrainsBindings(mac), mac), true
 	}
 	return nil, false
 }
@@ -387,10 +442,10 @@ func (k *Keymap) Keys(c Command) []Binding {
 // Shortcut is the text shown next to a command: its first key, or "".
 func (k *Keymap) Shortcut(c Command) string {
 	if bs := k.Keys(c); len(bs) > 0 {
-		return FormatKey(bs[0].Name, bs[0].Modifiers, runtime.GOOS == "darwin")
+		return FormatKey(bs[0].Name, bs[0].Modifiers, k.mac)
 	}
 	if second, ok := chordHints[c]; ok {
-		mac := runtime.GOOS == "darwin"
+		mac := k.mac
 		return FormatKey("K", key.ModShortcut, mac) + " " + FormatKey(second, key.ModShortcut, mac)
 	}
 	return ""

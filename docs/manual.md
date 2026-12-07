@@ -229,7 +229,7 @@ needed.
    project folder goes into, and create it.
 3. `Build > Build` (Ctrl+Shift+B, Cmd+Shift+B on a Mac) assembles the program.
    Messages appear in the Problems panel (Ctrl+Shift+M).
-4. `Build > Build and Run` (Ctrl+F5) starts VICE with the program.
+4. `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) starts VICE with the program.
 5. `Debug > Start Debugging / Continue` (F5) starts it under the debugger:
    set breakpoints with F9 or a click in the gutter next to a line first.
 
@@ -822,7 +822,7 @@ tools; the ones that need nothing build with the built-in tools.
 
 - `Build > Build` (Ctrl/Cmd+Shift+B) builds the target. Output goes into
   `build/` of the project.
-- `Build > Build and Run` (Ctrl+F5) builds and starts VICE. If the program is
+- `Build > Build and Run` (Ctrl+F5; Cmd+R on a Mac) builds and starts VICE. If the program is
   an input of a cartridge target, the cartridge is built and run.
 - `Build > Stop` (Shift+F5).
 - Errors and warnings of all tools are collected in the Problems panel
@@ -1004,7 +1004,7 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   rest of its program; Prog8 completion (and C completion without clangd) comes
   from the project index, with `block.` giving the members of a Prog8 block. **Go to definition** (F12) and **find references**
   (Shift+F12) work in the whole project for assembler, structured BASIC, C and
-  Prog8 (see "Navigation" below); **Go to line** (Ctrl+G).
+  Prog8 (see "Navigation" below); **Go to line** (Ctrl+G; Cmd+L on a Mac).
 - **Inlay hints:** a dimmed text after the line: the address of a label
   (`$C000`), the value of a constant, `#define` or Prog8 `const`
   (`= $D020 · 53280`), the size of a data line (`3 bytes`), the BASIC name of a
@@ -1040,14 +1040,14 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
     buffers; it stops at 2000 uses.
-  - **Go to Address** (Ctrl+Shift+Y; Ctrl+Shift+G in the JetBrains keymap,
+  - **Go to Address** (Ctrl+Shift+Y; Cmd+Alt+G on a Mac; Ctrl+Shift+G in the JetBrains keymap,
     since the VS Code keymap has the Git panel there) asks for an address in
     any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
     `&HC000`, `$c000+3`, a label) and jumps to the source line that produced it,
     from the address map of the last build (every language and assembler that
     writes one) or from the live zpasm assembly. The same input is read by the
     address prompts of the debugger and the memory view.
-  - **Go to BASIC Line** (Ctrl+Shift+J) jumps to a line number in the shown
+  - **Go to BASIC Line** (Ctrl+Shift+J; Cmd+Alt+J on a Mac) jumps to a line number in the shown
     BASIC file, or in the BASIC files of the project.
 - **Find and replace** (below).
 - **Tools menu:** graphics editors (section 14) and the programmer's tools (section 14b).
@@ -1423,7 +1423,7 @@ vimrc = "~/.vimrc"                # optional, read first; vim.toml wins
 
 ### 9.1 The Git panel
 
-`Git > Toggle Git Panel` (Ctrl+Shift+G; also Ctrl on a Mac, where
+`Git > Toggle Git Panel` (Ctrl+Shift+G; Cmd+9 on a Mac, where
 Cmd+Shift+G is Find Previous) opens a panel under the editor with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
 program of `tools.git` (or `git` in PATH) and nothing else: there is no git
 library in PageZero.
@@ -1581,7 +1581,8 @@ a line map) over VICE's binary monitor.
 
 **Starting.** F5 (`Debug > Start Debugging / Continue`) builds, starts VICE and
 stops at your breakpoints; F5 continues a stopped program. Ctrl+F5 runs without
-the debugger. Shift+F5 stops. F6 pauses a running program. A debugged
+the debugger. Shift+F5 stops. On a Mac: Cmd+Shift+R (or F5) debugs, Cmd+R runs,
+Cmd+Alt+. (or Shift+F5) stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
 **Hot reload.** `Debug > Hot Reload` (Alt+F5) rebuilds the running program and
@@ -1595,7 +1596,7 @@ same for every Alt+F5. A reload is possible only while the new build has the
 layout of the one in memory: same load address, same size and same segments.
 Otherwise (and for BASIC programs, disks and cartridges) the program is
 restarted the normal way and the status bar says why. It also works with Ctrl+F5
-runs, but without the debugger there are no breakpoints to keep. A failed build
+(Cmd+R) runs, but without the debugger there are no breakpoints to keep. A failed build
 leaves the program as it was.
 
 **Snapshots.** Alt+F6 (`Debug > Save VICE Snapshot`) saves the whole state of
@@ -1637,7 +1638,7 @@ plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
 **Stepping:** Step Over F10, Step Into F11, Step Out Shift+F11, Run to Cursor
-Ctrl+F10. In C and Prog8 files the steps work by source line when the debug
+Ctrl+F10 (Cmd+F10 on a Mac). In C and Prog8 files the steps work by source line when the debug
 information has a line map, otherwise by instruction. BASIC programs step line
 by line and stop at BASIC errors (`?SYNTAX ERROR` shows the error and line).
 The status bar says why the program stopped (breakpoint, watchpoint, step,
@@ -2436,9 +2437,9 @@ itself.
 ## 19. Keyboard shortcuts
 
 The default keymap is VS Code style. In the tables, **Mod** is Cmd on a Mac and
-Ctrl on Windows and Linux. `Ctrl+F5`, `Ctrl+F10`, `Ctrl+G` and `Ctrl+Alt` are
-the real Ctrl key everywhere. Ctrl+Alt is avoided for new bindings because
-Windows treats it as AltGr (Polish letters).
+Ctrl on Windows and Linux. A key written with Ctrl is the real Ctrl key on
+Windows and Linux; on a Mac see the table after this one. Ctrl+Alt is avoided
+for new bindings because Windows treats it as AltGr (Polish letters).
 
 | Key | Command |
 | --- | --- |
@@ -2454,7 +2455,7 @@ Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
-| Ctrl+Shift+G (also on a Mac) | Toggle Git Panel |
+| Ctrl+Shift+G | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |
@@ -2490,6 +2491,33 @@ Windows treats it as AltGr (Polish letters).
 
 The commands without a key (SID, music, profiler, Ultimate, trust, 6502
 panel, memory map, help panel, the other Git commands) are in the menus and the palette.
+
+**On a Mac** the IDE uses no Control key except Ctrl+Tab and Ctrl+Shift+Tab
+(between tabs). macOS keeps Ctrl+F1 to Ctrl+F8 for its keyboard navigation
+(Ctrl+F5 is "Move focus to the window toolbar"), Ctrl+arrows for Mission
+Control and Spaces, and the Vim mode takes Ctrl+letter. A Mac laptop needs Fn
+for F-keys, so running and debugging also have Cmd keys, and the menus show
+those. The menus always show the key of the keymap in use. These keys differ
+from the table above:
+
+| Key on a Mac | Windows and Linux | Command |
+| --- | --- | --- |
+| Cmd+R | Ctrl+F5 | Build and Run |
+| Cmd+Shift+R (and F5) | F5 | Start Debugging / Continue |
+| Cmd+Alt+. (and Shift+F5) | Shift+F5 | Stop |
+| Cmd+F10 | Ctrl+F10 | Run to Cursor |
+| Cmd+L | Ctrl+G | Go to Line |
+| Cmd+Alt+G | Ctrl+Shift+Y | Go to Address |
+| Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
+| Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
+| Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
+| Cmd+Alt+F | Ctrl+H | Replace |
+| Cmd+Alt+Up, Cmd+Alt+Down | Ctrl+Alt+Up, Ctrl+Alt+Down | Add Caret Above, Below |
+
+In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
+macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W
+closes a tab, Cmd+Shift+F10 shows the context menu, Cmd+D adds the next
+occurrence, Cmd+Alt+G goes to an address and Cmd+Alt+J to a BASIC line.
 
 In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
 has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;

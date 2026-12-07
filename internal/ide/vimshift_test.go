@@ -117,7 +117,12 @@ func TestVimShadowed(t *testing.T) {
 		{PresetJetBrains, map[key.Name]Command{"A": CmdEditSelectAll, "F": CmdEditFind, "N": CmdFileNew, "R": CmdEditReplace, "Z": CmdEditUndo}},
 	} {
 		if runtime.GOOS == "darwin" && tc.preset == PresetVSCode {
-			tc.want["G"] = CmdEditFindNext // Cmd+G, Cmd+Shift+G: macOS only, where Vim takes no Cmd key
+			// macOS only, where Vim takes no Cmd key: Cmd+G and Cmd+Shift+G
+			// (Find Next, Previous), Cmd+L and Cmd+Shift+L (Go to Line, Select
+			// All Occurrences), Cmd+R and Cmd+Shift+R (Build and Run, Debug).
+			tc.want["G"] = CmdEditFindNext
+			tc.want["L"] = CmdGoLine
+			tc.want["R"] = CmdRun
 		} else if tc.preset == PresetVSCode {
 			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is the Git panel
 		}

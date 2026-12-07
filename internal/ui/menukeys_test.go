@@ -1,0 +1,124 @@
+package ui
+
+import (
+	"runtime"
+	"testing"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/ide"
+)
+
+// menuCommands lists the commands of every menu and submenu of the bar.
+func menuCommands(s *state) []ide.Command {
+	var out []ide.Command
+	var walk func(items []menuItem)
+	walk = func(items []menuItem) {
+		for _, it := range items {
+			if it.cmd != "" {
+				out = append(out, it.cmd)
+			}
+			if it.sub != nil {
+				walk(it.sub())
+			}
+		}
+	}
+	for _, top := range s.menu.tops {
+		walk(top.items())
+	}
+	return out
+}
+
+// TestEveryMenuShortcutRunsItsCommand presses the key every menu shows next
+// to a command, with the keymap of each preset for macOS and for Windows and
+// Linux, and checks that the key runs that command. The Vim mode is tried
+// with the presets of the OS the test runs on: its key handling follows
+// the OS (Gio's shortcut key), so it cannot be played for the other one.
+//
+// The editor's own keys (Local: save, undo, clipboard, carets, folding) are
+// handled by the focused editor; this test checks only that their label is
+// their key. In the Vim mode on Windows and Linux, Vim takes Ctrl+letter
+// (documented in the manual, "Keys Vim takes from the IDE"); there the key
+// checked is Ctrl+Shift+letter, which gives the command back.
+func TestEveryMenuShortcutRunsItsCommand(t *testing.T) {
+	hostMac := runtime.GOOS == "darwin"
+	for _, preset := range []string{ide.PresetVSCode, ide.PresetJetBrains} {
+		for _, mac := range []bool{true, false} {
+			for _, vimOn := range []bool{false, true} {
+				if vimOn && mac != hostMac {
+					continue
+				}
+				name := preset + map[bool]string{true: "/macos", false: "/windows-linux"}[mac] + map[bool]string{true: "/vim", false: ""}[vimOn]
+				t.Run(name, func(t *testing.T) { checkMenuKeys(t, preset, mac, vimOn) })
+			}
+		}
+	}
+}
+
+func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
+	h, _, _ := vimWindow(t, "")
+	s := h.s
+	if vimOn {
+		s.runCommand(ide.CmdEditVim)
+		h.frame()
+		if s.ed.Vim() == nil {
+			t.Fatal("the Vim mode did not start")
+		}
+	}
+	km, ok := ide.PresetFor(preset, mac)
+	if !ok {
+		t.Fatal("no preset")
+	}
+	s.keymap, s.filters = km, km.Filters()
+	// Every command only records that it ran, so a key changes nothing.
+	var ran []ide.Command
+	s.disp = ide.Dispatcher{}
+	for _, c := range ide.AllCommands {
+		s.disp.On(c, func() { ran = append(ran, c) })
+	}
+	h.frame()
+	h.frame()
+	if vimOn && !h.router.Source().Focused(s.ed) {
+		t.Fatal("the editor does not have the keyboard")
+	}
+	checked := 0
+	for _, c := range menuCommands(s) {
+		label := km.Shortcut(c)
+		keys := km.Keys(c)
+		if label == "" {
+			if len(keys) > 0 {
+				t.Errorf("%s has keys but no label", c)
+			}
+			continue
+		}
+		if len(keys) == 0 {
+			continue // a Ctrl+K chord, which the editor handles
+		}
+		b := keys[0]
+		if want := ide.FormatKey(b.Name, b.Modifiers, mac); label != want {
+			t.Errorf("%s: the menu shows %q, its key is %q", c, label, want)
+		}
+		if b.Local {
+			continue
+		}
+		mods := b.Modifiers
+		if vimOn && !mac && mods == key.ModCtrl && vimCtrlKey(b.Name) {
+			if _, ok := km.VimShift(b.Name, key.ModCtrl|key.ModShift); !ok {
+				continue // shadowed: listed in the manual
+			}
+			mods |= key.ModShift
+		}
+		ran = ran[:0]
+		h.router.Queue(key.Event{Name: b.Name, Modifiers: mods, State: key.Press})
+		h.frame()
+		h.router.Queue(key.Event{Name: b.Name, Modifiers: mods, State: key.Release})
+		h.frame()
+		if len(ran) != 1 || ran[0] != c {
+			t.Errorf("%s (%s) ran %v", label, c, ran)
+		}
+		checked++
+	}
+	if checked < 20 {
+		t.Fatalf("only %d keys checked", checked)
+	}
+}

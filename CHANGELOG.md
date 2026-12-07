@@ -22,6 +22,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   once, also when the open menu (View, Debug, Git) is taller than the window:
   such a menu used to be moved up over the bar and swallowed the pointer
   there. Long menus now stay below the bar and scroll.
+- Build and Run had no working key on a Mac: the menu showed Ctrl+F5, which
+  macOS takes for itself ("Move focus to the window toolbar"), with or without
+  the Vim mode. On macOS the keymaps now use Cmd and no Control key except
+  Ctrl+Tab: Build and Run is Cmd+R, Start Debugging Cmd+Shift+R (F5 still
+  works), Stop Cmd+Alt+. (Shift+F5 still works), Run to Cursor Cmd+F10, Go to
+  Line Cmd+L, Go to Address Cmd+Alt+G, Go to BASIC Line Cmd+Alt+J, the Git
+  panel Cmd+9, Add Caret Above and Below Cmd+Alt+Up and Down, and Find Next and
+  Previous show Cmd+G and Cmd+Shift+G. The JetBrains keymap follows IntelliJ's
+  macOS keymap (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close tab,
+  Cmd+Shift+F10 context menu, Cmd+D add next occurrence). Windows and Linux are
+  unchanged. The messages that name the run keys take them from the keymap.
 
 ## [1.0.0] - 2026-12-07
 

@@ -50,7 +50,8 @@ func TestFormatKey(t *testing.T) {
 }
 
 func TestPresetsHaveNoDuplicateKeys(t *testing.T) {
-	for name, binds := range map[string][]Binding{PresetVSCode: vscodeBindings, PresetJetBrains: jetbrainsBindings} {
+	for _, pc := range presetCases() {
+		name, binds := pc.preset, pc.binds
 		seen := map[chord]Command{}
 		for _, b := range binds {
 			c := chord{b.Name, b.Modifiers}
