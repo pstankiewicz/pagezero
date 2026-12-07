@@ -1,5 +1,10 @@
 # Handover
 
+> **Note (2026-12-07):** version 1.0.0 is released and merged into `main`
+> (tag `v1.0.0`). The branch names below describe how the work was done before
+> that merge; for what shipped see [`CHANGELOG.md`](../CHANGELOG.md), and for
+> how the 1.0 requirements were checked see [`audit-1.0.md`](audit-1.0.md).
+
 State of PageZero as of 2026-12-05, for whoever continues the work. Read this
 file, `CLAUDE.md` (working rules) and `docs/spec-en.md` (or the original
 `docs/spec-pl.md`) before anything else.
