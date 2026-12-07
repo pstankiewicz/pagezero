@@ -212,7 +212,7 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	} else {
 		args = append([]string{identityOption, nonce}, args...)
 	}
-	dir, cleanup, err := cfg.workDir()
+	dir, err := cfg.workDir()
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +238,6 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	go func() {
 		runtime.LockOSThread()
 		defer close(s.exited)
-		defer cleanup()
 		if err := cmd.Start(); err != nil {
 			started <- err
 			return

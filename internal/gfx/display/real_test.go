@@ -37,7 +37,7 @@ func realConfig(t *testing.T) vice.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
+	return vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir()}
 }
 
 // run is a program running in VICE.

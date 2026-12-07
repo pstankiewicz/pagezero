@@ -303,45 +303,64 @@ func TestLaunchRejectsBadInput(t *testing.T) {
 	}
 }
 
-// VICE runs in a private working directory, not the IDE's, and the
-// directory goes with the emulator; a given WorkDir is used as it is.
+// VICE runs in the given WorkDir, which is left as it is after the emulator
+// ends (what the user saved from VICE stays); without one, in the user's
+// home directory, never the IDE's working directory. A relative WorkDir is
+// refused.
 func TestLaunchWorkDir(t *testing.T) {
 	cwdFile := filepath.Join(t.TempDir(), "cwd.txt")
 	t.Setenv("PAGEZERO_FAKE_CWD", cwdFile)
-	s, err := launchFake(t, "ok", Program{})
+	ranIn := func() string {
+		t.Helper()
+		wd, err := os.ReadFile(cwdFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := filepath.EvalSymlinks(string(wd))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	cfg := fakeConfig(t, "ok")
+	cfg.WorkDir = t.TempDir()
+	saved := filepath.Join(cfg.WorkDir, "snapshot.vsf")
+	if err := os.WriteFile(saved, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Launch(context.Background(), cfg, Program{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wd, err := os.ReadFile(cwdFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ide, _ := os.Getwd()
-	if string(wd) == ide || !strings.HasPrefix(filepath.Base(string(wd)), "pagezero-vice-") {
-		t.Fatalf("VICE ran in %q (the IDE in %q)", wd, ide)
+	want, _ := filepath.EvalSymlinks(cfg.WorkDir)
+	if got := ranIn(); got != want {
+		t.Fatalf("VICE ran in %q, want %q", got, want)
 	}
 	if err := s.Stop(); err != nil {
 		t.Fatal(err)
 	}
 	<-s.Exited()
-	if _, err := os.Stat(string(wd)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the working directory %q is still there: %v", wd, err)
+	if _, err := os.Stat(saved); err != nil {
+		t.Fatalf("a file in the working directory is gone: %v", err)
 	}
 
-	cfg := fakeConfig(t, "ok")
-	cfg.WorkDir = t.TempDir()
-	s, err = Launch(context.Background(), cfg, Program{})
+	home := t.TempDir()
+	t.Setenv("HOME", home)        // os.UserHomeDir on Unix
+	t.Setenv("USERPROFILE", home) // and on Windows
+	s, err = launchFake(t, "ok", Program{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Stop()
-	wd, err = os.ReadFile(cwdFile)
-	if err != nil {
-		t.Fatal(err)
+	want, _ = filepath.EvalSymlinks(home)
+	if got := ranIn(); got != want {
+		t.Fatalf("VICE ran in %q, want the home directory %q", got, want)
 	}
-	want, _ := filepath.EvalSymlinks(cfg.WorkDir)
-	if got, _ := filepath.EvalSymlinks(string(wd)); got != want {
-		t.Fatalf("VICE ran in %q, want %q", got, want)
+
+	cfg.WorkDir = "relative"
+	if _, err := Launch(context.Background(), cfg, Program{}); err == nil {
+		t.Fatal("a relative working directory was accepted")
 	}
 }
 

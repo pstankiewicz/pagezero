@@ -61,10 +61,13 @@ type Config struct {
 	// VICE can hang in audio initialisation on machines without a device.
 	SoundDevice string
 
-	// WorkDir is VICE's working directory. Empty: a private directory made
-	// for the session and removed when the emulator ends, so that nothing
-	// VICE writes to a relative path lands in the IDE's working directory
-	// (which can be anything, "/" for an app started from the Finder).
+	// WorkDir is VICE's working directory, an absolute path: where VICE
+	// saves what the user saves from its own menus under a relative or
+	// default name (screenshots, snapshots, new disk images), and what
+	// relative paths in ExtraArgs resolve against. The IDE sets the project
+	// root. Empty: the user's home directory, never the IDE's own working
+	// directory (which can be anything, "/" for an app started from the
+	// Finder). It is never created or removed here.
 	WorkDir string
 
 	// ExtraArgs are VICE options from the user's settings. They come after
@@ -148,6 +151,9 @@ func ExeName(binary string) string {
 func (c *Config) validate() error {
 	if c.Exe == "" {
 		return errors.New("vice: emulator path is empty")
+	}
+	if c.WorkDir != "" && !filepath.IsAbs(c.WorkDir) {
+		return fmt.Errorf("vice: working directory %q is not absolute", c.WorkDir)
 	}
 	if !filepath.IsAbs(c.Exe) {
 		return fmt.Errorf("vice: emulator path %q is not absolute", c.Exe)
@@ -306,15 +312,14 @@ func freePort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// workDir returns VICE's working directory and what to do once the emulator
-// has ended (remove the private directory made for it).
-func (c Config) workDir() (string, func(), error) {
+// workDir returns VICE's working directory: WorkDir, or the user's home.
+func (c Config) workDir() (string, error) {
 	if c.WorkDir != "" {
-		return c.WorkDir, func() {}, nil
+		return c.WorkDir, nil
 	}
-	dir, err := os.MkdirTemp("", "pagezero-vice-")
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", nil, fmt.Errorf("vice: working directory: %w", err)
+		return "", fmt.Errorf("vice: working directory: %w", err)
 	}
-	return dir, func() { _ = os.RemoveAll(dir) }, nil
+	return home, nil
 }

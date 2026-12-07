@@ -591,6 +591,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
+	// VICE runs in the project folder: what the user saves from VICE's own
+	// menus under a default name lands next to the project, not in the
+	// IDE's working directory. Without a root it runs in the home folder.
+	if filepath.IsAbs(job.Project.Root) {
+		cfg.WorkDir = job.Project.Root
+	}
 	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
 	if d, ok := basic.DialectByID(res.Dialect); ok && d.IsMachine() {
 		return func(st *Status) {

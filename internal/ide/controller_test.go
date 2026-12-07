@@ -228,7 +228,7 @@ func TestRunLaunchesWithSettings(t *testing.T) {
 		t.Fatalf("status %+v", st)
 	}
 	cfg := <-r.launches
-	if cfg.Video != vice.NTSC || !cfg.WarpUntilStart || cfg.Exe != r.set.Vice["c64"] || len(cfg.ExtraArgs) != 0 {
+	if cfg.Video != vice.NTSC || !cfg.WarpUntilStart || cfg.Exe != r.set.Vice["c64"] || len(cfg.ExtraArgs) != 0 || cfg.WorkDir != r.proj.Root {
 		t.Fatalf("config %+v", cfg)
 	}
 }
