@@ -48,3 +48,15 @@ func TestF1DialectKeyword(t *testing.T) {
 		}
 	}
 }
+
+func TestF1OnOriginStar(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.asm": "* = $c000\n  lda #1\n"}, "main.asm")
+	for _, w := range []string{"* =", "="} {
+		h.at(w)
+		h.press(key.NameF1, 0)
+		if !h.s.help.visible || !strings.Contains(h.s.help.md, "program counter") {
+			t.Errorf("F1 on %q: %q", w, h.s.help.md)
+		}
+		h.s.help.visible = false
+	}
+}

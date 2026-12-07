@@ -49,6 +49,9 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		}
 		return helpref.BASIC(lang, basic.Keywords[pc.Value-0x80].Text)
 	case "asm":
+		if originAt(text, col) {
+			return helpref.Directive(lang, s.asmDialect(od), "*=")
+		}
 		w := refWordAt(text, col, "._!@$%#")
 		w = strings.TrimLeft(w, "$%#")
 		if w == "" {
@@ -65,6 +68,23 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		return helpref.Prog8Word(lang, refWordAt(text, col, "_.%"))
 	}
 	return helpref.Doc{}, false
+}
+
+// originAt reports whether col is on the "*" or the "=" of a "* = address" line:
+// a star that starts the statement and is followed by an equal sign.
+func originAt(text []byte, col int) bool {
+	i := 0
+	for i < len(text) && (text[i] == ' ' || text[i] == '\t') {
+		i++
+	}
+	if i >= len(text) || text[i] != '*' {
+		return false
+	}
+	j := i + 1
+	for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
+		j++
+	}
+	return j < len(text) && text[j] == '=' && col >= i && col <= j+1
 }
 
 // refWordAt returns the run of letters, digits and the extra characters around
