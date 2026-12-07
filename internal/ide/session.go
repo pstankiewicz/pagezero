@@ -111,6 +111,8 @@ type WorkspaceState struct {
 	// DataMarks are the ranges marked as data, code or text in the
 	// disassembly.
 	DataMarks []DataMarkState `json:"data_marks,omitempty"`
+	// DebugView is the state of the Heat map and Graphics tabs.
+	DebugView *DebugViewState `json:"debug_view,omitempty"`
 }
 
 // BreakpointState is one saved breakpoint: what the user set, not what the
@@ -374,6 +376,7 @@ func (w *WorkspaceState) validate() {
 	w.Breakpoints = cleanBreakpoints(w.Breakpoints)
 	w.Watches = cleanWatches(w.Watches)
 	w.DataMarks = cleanDataMarks(w.DataMarks)
+	w.DebugView = cleanDebugView(w.DebugView)
 }
 
 // SaveSession writes the session atomically: a temporary file in the same

@@ -215,6 +215,7 @@ func (s *state) pollDebug() {
 	if ds.Active && !s.wasActive {
 		s.wasActive = true
 		s.sessionN++
+		s.captureView()
 		s.dbg = nil // a new session gets a new dock
 	}
 	s.keepSync(ds, st.Result)
@@ -223,6 +224,7 @@ func (s *state) pollDebug() {
 		if s.dbg != nil {
 			s.clearExec()
 			if !s.keep.any() {
+				s.captureView()
 				s.dbg = nil
 			} else if !s.dbg.retained {
 				// The profiler results stay in a dock of their own.
@@ -237,6 +239,9 @@ func (s *state) pollDebug() {
 	if s.dbg == nil {
 		s.dbg = newDebugUI()
 		s.dbg.gen = ds.Gen
+		if s.view != nil {
+			s.dbg.hg.apply(*s.view)
+		}
 	}
 	d := s.dbg
 	if snap := d.take(); snap != nil {
@@ -419,4 +424,13 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 func hex4(v uint16) string {
 	const digits = "0123456789ABCDEF"
 	return string([]byte{digits[v>>12], digits[v>>8&15], digits[v>>4&15], digits[v&15]})
+}
+
+// captureView keeps the Heat map and Graphics settings of the dock that is
+// about to go, for the next one and for the saved session.
+func (s *state) captureView() {
+	if s.dbg != nil {
+		v := s.dbg.hg.export()
+		s.view = &v
+	}
 }

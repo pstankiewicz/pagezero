@@ -31,6 +31,32 @@ type heatGfxUI struct {
 	screenAdr uint16
 }
 
+// export is the part of the tabs' state that is saved with the workspace.
+func (g *heatGfxUI) export() ide.DebugViewState {
+	v := ide.DebugViewState{HeatMode: int(g.heatMode), HeatFade: g.heatFade}
+	if g.gfxInit {
+		o := g.gfx.Opts
+		v.GfxMode, v.Cols, v.Rows = int(o.Mode), o.Cols, o.Rows
+		v.FG, v.BG, v.MC1, v.MC2 = int(o.FG), int(o.BG), int(o.MC1), int(o.MC2)
+		v.Addr, v.ScreenAt, v.ScreenAddr = int(g.gfx.Addr), g.screenAt, int(g.screenAdr)
+	}
+	return v
+}
+
+// apply sets the state saved with the workspace. A view saved before the
+// Graphics tab was opened (Cols 0) leaves its settings at the defaults.
+func (g *heatGfxUI) apply(v ide.DebugViewState) {
+	g.heatMode, g.heatFade = heat.Mode(v.HeatMode), v.HeatFade
+	if v.Cols == 0 {
+		return
+	}
+	g.initGfx()
+	o := &g.gfx.Opts
+	o.Mode, o.Cols, o.Rows = memgfx.Mode(v.GfxMode), v.Cols, v.Rows
+	o.FG, o.BG, o.MC1, o.MC2 = uint8(v.FG), uint8(v.BG), uint8(v.MC1), uint8(v.MC2)
+	g.gfx.Addr, g.screenAt, g.screenAdr = uint16(v.Addr), v.ScreenAt, uint16(v.ScreenAddr)
+}
+
 func (g *heatGfxUI) initGfx() {
 	if g.gfxInit {
 		return
