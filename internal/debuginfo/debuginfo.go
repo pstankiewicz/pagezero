@@ -117,6 +117,14 @@ type Local struct {
 	// its last argument) and the sizes come from the gaps between offsets,
 	// since the debug file's type table is empty. See ide/cc65frame.go.
 	CC65Frame bool
+	// CC65RegArg marks the last argument of a cc65 function, which is passed
+	// in registers and pushed first by the function itself: the debug file
+	// gives it no offset; it is at offset 0 and its size is the bytes the
+	// push moved the stack pointer by.
+	CC65RegArg bool
+	// RegBank marks a cc65 register variable (-Or): Offset is from the
+	// zero-page register bank (the label "regbank").
+	RegBank bool
 }
 
 // Location is where a variable is, by code address (a pointer in Local keeps

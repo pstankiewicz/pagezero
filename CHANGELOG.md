@@ -57,8 +57,10 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Graphics tab: memory shown as characters, sprites or bitmaps, hires or
   multicolour, at any address, updated at every stop.
 - Locals tab: the locals and parameters of the current C function; cc65 stack
-  locals are now found (the frame comes from running the function's prologue),
-  next to oscar64 and llvm-mos locals.
+  locals are found (the frame comes from running the function on a copy of
+  memory, following both ways of each branch; the register argument, the
+  highest stack argument and `-Or` register variables included), and so are
+  oscar64 stack locals (recursion, large frames), next to llvm-mos locals.
 
 **Completeness (F4)**
 

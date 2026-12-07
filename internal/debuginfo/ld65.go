@@ -399,6 +399,24 @@ func ldLocals(csyms []ldCSym, scopeName map[int64]string, syms []ldSym) []Local 
 // argument up to the next one; the last argument's size is not known.
 func markCC65Frames(ls []Local) {
 	for i := range ls {
+		if ls[i].Class == "reg" && ls[i].HasOffset && !ls[i].HasAddr {
+			ls[i].RegBank = true // a register variable (-Or): in the register bank
+			// they are placed downward from the top of the bank (6 bytes), so one
+			// reaches up to the next one above it
+			top := 6
+			for j := range ls {
+				if ls[j].Func == ls[i].Func && ls[j].Class == "reg" && ls[j].HasOffset && ls[j].Offset > ls[i].Offset && ls[j].Offset < top {
+					top = ls[j].Offset
+				}
+			}
+			ls[i].Size = max(min(top-ls[i].Offset, 6), 0)
+			continue
+		}
+		if ls[i].Class == "auto" && !ls[i].HasOffset && !ls[i].HasAddr {
+			ls[i].CC65Frame, ls[i].CC65RegArg = true, true // the argument passed in registers
+			ls[i].HasOffset, ls[i].Offset = true, 0
+			continue
+		}
 		if ls[i].Class != "auto" || !ls[i].HasOffset {
 			continue
 		}

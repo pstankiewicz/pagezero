@@ -464,15 +464,36 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 					break
 				}
 				if !cc.done {
-					cc.base, cc.ok = d.cc65Base(ctx, f, snap.Regs.PC, locals)
+					cc.frame, cc.ok = d.cc65Base(ctx, f, snap.Regs.PC, locals)
 					cc.done = true
 				}
-				if !cc.ok || l.Size < 1 {
+				size := l.Size
+				if cc.ok {
+					switch {
+					case l.CC65RegArg:
+						size = cc.frame.argSize
+					case size < 1 && l.Offset > 0 && cc.frame.argsKnown:
+						// the highest argument: what the function pops, less the
+						// arguments below it
+						size = min(cc.frame.argsTotal-(l.Offset-cc.frame.argSize), 64)
+					}
+				}
+				if !cc.ok || size < 1 {
 					rows = append(rows, CVarRow{Name: l.Name, Func: f.Name, Local: true, Unavailable: true, Gone: true})
 					sizes = append(sizes, 0)
 					break
 				}
-				add(l.Name, f.Name, uint16(int(cc.base)+l.Offset), l.Size, true)
+				add(l.Name, f.Name, uint16(int(cc.frame.base)+l.Offset), size, true)
+			case l.RegBank:
+				if len(rows) >= debugger.MaxVariables {
+					break
+				}
+				if rb, ok := d.regBank(); ok && l.Size > 0 && int(rb)+l.Offset+l.Size <= 0x100 {
+					add(l.Name, f.Name, rb+uint16(l.Offset), l.Size, true)
+				} else {
+					rows = append(rows, CVarRow{Name: l.Name, Func: f.Name, Local: true, Unavailable: true, Gone: true})
+					sizes = append(sizes, 0)
+				}
 			case l.Loc != nil:
 				if len(rows) >= debugger.MaxVariables {
 					break

@@ -9,16 +9,16 @@ import (
 
 // cc65State is the frame of a cc65 function, found once per stop.
 type cc65State struct {
-	base     uint16
+	frame    cc65Frame
 	ok, done bool
 }
 
 // cc65Base finds where the frame of the cc65 function f is at the stop (see
 // cc65frame.go) by reading memory and running the function's prologue.
-func (d *Debug) cc65Base(ctx context.Context, f debuginfo.Function, pc uint16, locals []debuginfo.Local) (uint16, bool) {
+func (d *Debug) cc65Base(ctx context.Context, f debuginfo.Function, pc uint16, locals []debuginfo.Local) (cc65Frame, bool) {
 	regParam := false
 	for _, l := range locals {
-		if l.Class == "auto" && !l.HasOffset && !l.HasAddr && l.Loc == nil {
+		if l.CC65RegArg {
 			regParam = true
 		}
 	}
@@ -26,11 +26,24 @@ func (d *Debug) cc65Base(ctx context.Context, f debuginfo.Function, pc uint16, l
 	for _, base := range []uint16{0, 0x8000} {
 		mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, base, 0x8000)
 		if err != nil {
-			return 0, false
+			return cc65Frame{}, false
 		}
 		mem = append(mem, mv.Data...)
 	}
-	return cc65FrameBase(mem, f, pc, regParam)
+	spa := uint16(cc65SP)
+	if sym, ok := d.info.Lookup("sp"); ok && sym.Addr > 0 && sym.Addr < 0xFE {
+		spa = sym.Addr // the label file of the link says where sp is
+	}
+	return cc65FrameBase(mem, f, pc, regParam, spa)
+}
+
+// regBank is the zero-page address of cc65's register bank, from the label
+// file of the link.
+func (d *Debug) regBank() (uint16, bool) {
+	if sym, ok := d.info.Lookup("regbank"); ok && sym.Addr > 0 && sym.Addr < 0xFA {
+		return sym.Addr, true
+	}
+	return 0, false
 }
 
 // FormatLocal renders the value of a variable row the way the panels do.

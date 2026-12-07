@@ -904,11 +904,12 @@ function or label) runs it with a breakpoint at its entry and its RTS and
 reports cycles, raster lines and frames (the average over
 `debug.measure_calls` calls); F6 cancels.
 
-**Known limits.** cc65 stack locals are shown from the first line after the
-declarations (the frame is found by running the start of the function on a copy
-of memory); the last stack argument has no size in cc65's debug file and says
-"not available", and so do locals that cc65 keeps in registers; oscar64
-variables that live on its software stack are not located.
+**Known limits.** cc65 stack locals are found by running the start of the
+function on a copy of memory (both ways of each branch, see
+`docs/c-compilers.md`); the variables of a nested block are not in cc65's debug
+file and have no row. oscar64 locals on its software stack (recursive
+functions, large frames) and llvm-mos locals are shown from the first line of the
+function until its epilogue.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
 

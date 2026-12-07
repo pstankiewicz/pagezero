@@ -41,7 +41,8 @@ func TestCC65FrameBase(t *testing.T) {
 		{0x0819, false, 0xCFFC + 3, true},
 	}
 	for _, c := range cases {
-		got, ok := cc65FrameBase(cc65Image(), f, c.pc, c.regParam)
+		fr, ok := cc65FrameBase(cc65Image(), f, c.pc, c.regParam, 2)
+		got := fr.base
 		if ok != c.ok || got != c.want {
 			t.Errorf("pc %04x reg=%v: %04x %v, want %04x %v", c.pc, c.regParam, got, ok, c.want, c.ok)
 		}
@@ -49,10 +50,10 @@ func TestCC65FrameBase(t *testing.T) {
 	// A function that jams, or a short image, gives no frame.
 	bad := cc65Image()
 	bad[0x0813] = 0x02
-	if _, ok := cc65FrameBase(bad, f, 0x0819, true); ok {
+	if _, ok := cc65FrameBase(bad, f, 0x0819, true, 2); ok {
 		t.Error("a jam gave a frame")
 	}
-	if _, ok := cc65FrameBase(bad[:100], f, 0x0819, true); ok {
+	if _, ok := cc65FrameBase(bad[:100], f, 0x0819, true, 2); ok {
 		t.Error("a short image gave a frame")
 	}
 }
