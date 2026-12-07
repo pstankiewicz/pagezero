@@ -149,6 +149,12 @@ func (e *Editor) renderCanvas() *image.NRGBA {
 		}
 	case KindScreen:
 		e.renderScreen(img)
+	case KindTiles:
+		e.renderTileChar(img)
+	case KindFLI:
+		e.renderFLI(img)
+	case KindNUFLI:
+		e.renderColourGrid(img)
 	}
 	return img
 }

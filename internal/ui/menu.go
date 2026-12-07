@@ -79,7 +79,7 @@ func (m *menuState) active() bool { return m.pop != nil || m.hot >= 0 }
 // cmdEnabled tells whether a command can run now.
 func (s *state) cmdEnabled(c ide.Command) bool {
 	code := s.fgroup().cur() != nil && s.fgroup().cur().od != nil
-	gfxTab := s.gfx.cur != nil
+	gfxTab := s.curGfx() != nil
 	session := s.dbgStatus.Active
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	if en, ok := s.petsciiCmdEnabled(c); ok {
@@ -119,10 +119,20 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code
 	case ide.CmdToolLintClear:
 		return len(s.lint) > 0
-	case ide.CmdGfxExportPNG:
+	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
-		return gfxTab && s.gfx.cur.ed.Kind == gfxed.KindSprites
+		return gfxTab && s.curGfx().ed.Kind == gfxed.KindSprites
+	case ide.CmdGfxExportC:
+		return gfxTab && s.curGfx().ed.Kind == gfxed.KindScreen
+	case ide.CmdGfxConvertFLI:
+		if !gfxTab {
+			return false
+		}
+		k := s.curGfx().ed.Kind
+		return k == gfxed.KindFLI || k == gfxed.KindNUFLI
+	case ide.CmdGfxExportBins:
+		return gfxTab && s.curGfx().ed.Kind == gfxed.KindTiles
 	case ide.CmdEditUndo:
 		if t := s.fgroup().cur(); t != nil && t.dt != nil {
 			return t.dt.writable() && len(t.dt.undo) > 0
@@ -299,7 +309,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
-				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG, ide.CmdGfxExportPointers))
+				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
+				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,

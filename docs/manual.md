@@ -1747,7 +1747,7 @@ Graphics editors open as tabs. `Tools > Open Graphics File` (or File > Open,
 or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
-(SpritePad sprites). A raw `.bin` that can be read in several ways asks what
+(SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
 it is.
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
@@ -1781,6 +1781,190 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   `.bin` file gets the raw bytes, `.c` and `.h` a C array, and any other name
   assembler `.byte` lines. A block that is not aligned or crosses a bank is
   refused.
+
+### 14.1 FLI pictures
+
+FLI pictures change the colours on every raster line. PageZero reads and
+writes the files of the original editors:
+
+| Mode | Files |
+| --- | --- |
+| AFLI (hires, 2 colours per 8x1 pixels) | AFLI-editor `.afl`; Crest's Hires FLI Designer `.hfc`, `.hfd` |
+| FLI (multicolour) | FLI Designer `.fli`, `.fd2` (`.fli` files load at $3C00 or, from FLI Designer 2, at $3FF0); FLI Graph `.bml` (and `.fli`, also packed), with a background colour per line |
+| IFLI (two multicolour frames shown alternately) | Gunpaint `.gun`, `.ifl` (background per line); Funpaint 2 `.fun`, `.fp2` (also packed) |
+| NUFLI (hires with sprites under and over the picture) | NUFLI Editor `.nuf`, `.nup` |
+
+Hires FLI Designer pictures are 112 lines high (as RECOIL shows them), and
+the files point a sprite over the FLI bug; PageZero reads and writes all
+200 lines the file holds and shows the bug as the C64 does without it.
+
+A file that was not changed is saved exactly as it was read; spare bytes in
+the files are kept. FLI Designer, AFLI-editor and Funpaint files have a black
+background, so a picture with another background cannot be saved in them.
+
+Rules the editor enforces, because the C64 works so:
+
+- The first three character columns of every line are the **FLI bug**: the
+  VIC-II cannot read the colours there. They show light grey (AFLI) or the
+  background (multicolour), and you cannot draw in them. NUFLI covers them
+  with sprites.
+- **Lines 197-199 share the colours of line 196.** The VIC-II reads new
+  colours only on raster lines up to 247 (picture line 196), so the last
+  three lines keep line 196's colour pair in each cell; their pixels are still
+  their own. The editor treats lines 196-199 of a cell as one colour group.
+- The second frame of an IFLI picture is shown one pixel to the right, so the
+  mixed picture is finer than 160 pixels; the preview averages the two
+  frames.
+- NUFLI: painting a pixel changes the fewest bitmap and sprite bits, and if
+  that is not enough one colour of the pixel's 8x2 cell, so that the pixel
+  gets the colour and every other pixel keeps its own. The sprite colour
+  tables stay as they are. A sprite bit covers two pixels side by side (the
+  underlay sprites are two pixels wide per bit, the sprite over the FLI bug
+  cells has two-pixel multicolour pixels), so the pixel beside the one you
+  paint keeps its colour only through its own bitmap bit, or a cell colour
+  that no other pixel uses. When nothing works the editor refuses and names
+  the reason: the colour is not one the cell or its sprites have, the pixel
+  beside would change, another line would change, or both cell colours are
+  in use. Filling or pasting an area paints such pixel pairs together, so
+  an area can take the underlay colour where a single pixel cannot. A new
+  NUFLI picture starts with three colours you choose: ink and paper for the
+  bitmap, and the underlay colour.
+- NUFLI uses all 200 lines, including the last three: its picture starts
+  three raster lines higher than other pictures, so every line pair gets its
+  own colours, and its displayer opens the top and bottom borders for that.
+
+**Machine view and editor view.** The original editors save colours for
+lines 197-199 in screens 5-7 and show them in their own previews, but no C64
+can display them. The preview offers both: the *machine view* (the default)
+shows what the C64 and the exported displayer show, the *editor view* shows
+the picture as its author saw it in the editor. Files are never changed by
+the choice of view.
+
+**Export with a displayer** makes a `.prg` that shows the picture on a PAL
+C64 (`RUN`): FLI, AFLI, IFLI and NUFLI get PageZero's own cycle-exact
+display code; it shows exactly the machine view. A NUFLI file keeps the
+NUFLI Editor's display code, but PageZero never runs it: the export writes
+its own, made for the picture, which updates only the sprite colours that
+change. A picture whose colour changes need more processor time in a line
+pair than the C64 has is refused, and the message names the line. Even a
+picture that changes all six sprite colour tables in every line pair fits,
+as long as it leaves the NUFLI Editor's eight sprite-moving table entries
+free, as the editor's own files do.
+
+### 14.2 FLI and NUFLI in the editor
+
+Open an FLI file by its extension (the table in 14.1) or make a new picture
+with `Tools > New FLI or NUFLI Picture...` (choose AFLI, FLI, IFLI or NUFLI).
+The picture is drawn with the same tools as a bitmap; a colour the cell cannot
+hold is refused and the cell is marked red. Buttons under the colours:
+
+- **Frame A / Frame B** (IFLI): which of the two frames you draw on.
+- **Blend**: both frames averaged, as the eye sees them. **Flicker**: the two
+  frames shown alternately (slowed to about 8 changes a second so that it can
+  be seen); the editor asks for frames only while it is on, so an idle window
+  uses no processor. Blend and flicker only show the picture; drawing in them
+  says so and does nothing.
+- **Bug columns**: marks the three columns the FLI bug spoils (not drawable).
+- **Editor view 197-199**: lines 197-199 as the FLI editors show them (see
+  "Machine view and editor view" above); off is the machine view.
+
+`File` saves in the format of the file; Save As chooses the format by the
+extension (`.fli` is FLI Graph when the picture has a background per line),
+and a format that cannot hold the picture is refused with the reason.
+`Tools > Export Graphics as Program (.prg)` writes the displayer.
+
+The pencil draws through the model: it changes the fewest bits and colour
+slots that give the pixel its colour while every other pixel keeps its own,
+as one undo step. With the pencil over the picture the pixel it would change
+is lit; when no change exists the status bar says which rule forbids it.
+FLI Designer 2 (`.fli`, load address `$3FF0`) and Hires FLI (`.hfc`, `.hfd`)
+files open and save too.
+
+`Tools > Convert FLI/NUFLI Mode...` opens the picture in another mode (AFLI,
+FLI, IFLI or NUFLI) in a new tab; the original is not changed. What the new
+mode cannot hold is left empty and marked red until the first edit (a hires
+to multicolour conversion keeps the left pixel of each pair; IFLI is
+converted from its first frame; NUFLI keeps the three most used colours).
+Importing a picture as AFLI, FLI or IFLI chooses the colours of every line
+within the limits of the mode: the two screen colours of each line, the colour
+RAM colour of each cell and (FLI, IFLI) the background, by least error on the
+palette you picked; dithering works inside those colours. IFLI chooses both
+frames so that their blend matches the picture. Importing as NUFLI converts as
+a hires bitmap first and places that in the picture, so cells that do not fit
+are marked.
+
+### 14.3 Tile/map projects (CharPad)
+
+`.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
+(`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
+as `4x4 40x25`, `0x0` for a map of characters). Three areas:
+
+- **Character** (left): the pixels of the selected character, drawn with the
+  usual tools. Pick the character on the **sheet** (middle, top; the wheel
+  scrolls when there are many).
+- **Tile** (middle, below): the cells of the selected tile. A click puts the
+  selected character in a cell, a right click picks the cell's character.
+- **Map** (right): a click or a drag puts the selected tile (or, without tiles,
+  the selected character); a right click picks the tile; the wheel scrolls
+  (Shift for sideways); `Map zoom` and `Char grid` help to see it.
+
+Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
+per tile, per character; in versions 1-4 per tile cell), and the colours in
+the palette row for it; `+ Char`, `- Char`, `+ Tile`, `- Tile`; map width and
+height; `Fill map` (with the selected tile); and `CTM vN`, which tries the
+next file version that can hold the project (a version that cannot says why,
+for example "versions 1-4 have 8-bit map cells"). The map has tools: Paint,
+Rect (drag a rectangle to fill), Flood, and Select (drag to select cells;
+`Copy` and `Paste` take the selection, or the whole map, and paste at the
+selection or the top left of the view). Under the tile are its name, its tag
+(a byte for your game code) and the material of the selected character.
+Zoom buttons for the sheet, the tile and the map. Every edit, including adding
+and removing characters and tiles and resizing the map, is one undo step.
+
+`Tools > Export Tiles as .bin Files...` writes `name_chars.bin`,
+`name_attribs.bin`, `name_tiles.bin` and `name_map.bin` (bytes while there are
+at most 256 characters, tiles or cells, else 16 bit little endian), as raw
+data for your own code. `Export Graphics as Program` shows the map from the
+cell at the top left of the view as a 40x25 text screen in the project's mode
+(it needs at most 256 characters).
+
+### 14.4 Sprite multiplexer
+
+The **Multiplexer** button of the sprite editor opens a panel in place of the
+animation timeline. `Add` puts the selected sprite at a Y position (each entry
+is a virtual sprite: add as many as your multiplexer shows); `-10`, `-1`, `+1`,
+`+10` move the selected one. The graph has one column for every raster line:
+the green bar is the number of sprites on the line (red above 8, with a line
+at 8), the blue bar below is the CPU cycles left after the bad line and the
+sprite DMA (amber under 20), a mark shows bad lines. The numbers were measured
+in VICE and are given for PAL
+(63 cycles a line, 312 lines) or NTSC (65, 263). `YSCROLL` moves the bad
+lines. Click a line to see its numbers and to highlight the sprites that are
+shown on it in the list; the wheel scrolls the graph and the list.
+
+### 14.5 Exports as a program, as C and as bytes
+
+- `Tools > Export Graphics as Program (.prg)` works for every kind: bitmaps,
+  charsets (shown as a 16x16 screen), text screens (the selected font becomes
+  part of the program), sprites (at most 8 hardware sprites: the placements
+  of the multiplexer panel, or the first sprites of the set spread out), tile
+  maps, FLI and NUFLI. Start it with `RUN`.
+- `Tools > Export Text Screen as C Source` writes the screen codes and colours
+  (and the character set when it is your own, never one read from the ROM) as
+  `const unsigned char` arrays and `#define`s for cc65, oscar64 and others.
+  The array names come from the file name; lines end with CR LF on Windows.
+- A text screen drawn with a font read from the C64 character ROM exports a
+  program that contains that ROM font; the result line says so. It is your own
+  file; do not distribute it.
+
+### 14.6 The same asset in two groups
+
+With the editor area split, drag the tab of a graphics editor (or of a text
+file) onto the other group: the asset opens there too. Both tabs edit the same
+data and the same undo history, and each has its own tool, zoom, selection,
+scroll, FLI view and multiplexer panel, and its own keyboard and mouse input.
+Menu commands act on the group that has the focus. Closing one tab keeps the
+asset while another tab shows it.
 
 ## 14b. Programmer's tools
 

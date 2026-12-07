@@ -36,6 +36,12 @@ func KindName(tr Translator, k Kind) string {
 		return tr.T("gfx_kind_screen")
 	case KindSprites:
 		return tr.T("gfx_kind_sprites")
+	case KindTiles:
+		return tr.T("gfx_kind_tiles")
+	case KindFLI:
+		return tr.T("gfx_kind_fli")
+	case KindNUFLI:
+		return tr.T("gfx_kind_nufli")
 	}
 	return tr.T("gfx_kind_bitmap")
 }
@@ -84,4 +90,19 @@ func colourName(tr Translator, c int) string {
 		tr.T("gfx_colour_12"), tr.T("gfx_colour_13"), tr.T("gfx_colour_14"), tr.T("gfx_colour_15"),
 	}
 	return names[c&15]
+}
+
+// tileColourName is the translated name of a colour of a tile/map project.
+func tileColourName(tr Translator, id string) string {
+	switch id {
+	case "gfx_tm_bg1":
+		return tr.T("gfx_tm_bg1")
+	case "gfx_tm_mc1":
+		return tr.T("gfx_tm_mc1")
+	case "gfx_tm_mc2":
+		return tr.T("gfx_tm_mc2")
+	case "gfx_tm_bg4":
+		return tr.T("gfx_tm_bg4")
+	}
+	return tr.T("gfx_tm_char_colour")
 }

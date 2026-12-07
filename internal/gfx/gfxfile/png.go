@@ -35,7 +35,8 @@ func (o PNGOptions) scale() int {
 	return min(o.Scale, 8)
 }
 
-// Image renders a model to an image: *gfx.Bitmap (320x200; multicolour
+// Image renders a model to an image: *gfx.FLI (320x200; the two frames of an
+// interlaced picture averaged), *gfx.Bitmap (320x200; multicolour
 // pixels doubled), *gfx.Charset (the 256 glyphs as a 16x16 sheet, 128x128),
 // *gfx.SpriteSet (24x21 cells, 8 per row, transparent where the sprite is),
 // *gfx.Sprite (one sprite, expand flags applied) and *gfx.TextScreen
@@ -46,6 +47,11 @@ func Image(model any, opts PNGOptions) (*image.NRGBA, error) {
 	case *gfx.Bitmap:
 		w, h := m.Size()
 		return scaleUp(draw(w*m.PixelW(), h, func(x, y int) int { return m.At(x/m.PixelW(), y) }, pal), opts.scale()), nil
+	case *gfx.FLI:
+		return scaleUp(FLIImage(m, pal), opts.scale()), nil
+	case *gfx.NUFLI:
+		r := m.Render()
+		return scaleUp(draw(320, 200, func(x, y int) int { return int(r[y*320+x]) }, pal), opts.scale()), nil
 	case *gfx.Charset:
 		return scaleUp(charsetImage(m, pal), opts.scale()), nil
 	case *gfx.Sprite:
@@ -151,6 +157,35 @@ func textImage(s *gfx.TextScreen, cs *gfx.Charset, pal screen.Palette) *image.NR
 					img.SetNRGBA(cx*8+x, cy*8+y, color.NRGBA(pal[c&15]))
 				}
 			}
+		}
+	}
+	return img
+}
+
+// FLIImage renders an FLI picture at 320x200. The two frames of an
+// interlaced picture are shown alternately at 50 Hz and the eye averages
+// them, so the image is their mean in RGB.
+func FLIImage(m *gfx.FLI, pal screen.Palette) *image.NRGBA {
+	return FLIImageView(m, pal, gfx.ViewMachine)
+}
+
+// FLIImageView is FLIImage in a view: gfx.ViewEditor shows lines 197-199
+// as the FLI editors preview them.
+func FLIImageView(m *gfx.FLI, pal screen.Palette, view gfx.FLIView) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, 320, 200))
+	frames := make([][]uint8, m.Frames())
+	for i := range frames {
+		frames[i] = m.RenderView(i, view)
+	}
+	for y := 0; y < 200; y++ {
+		for x := 0; x < 320; x++ {
+			var r, g, b int
+			for _, f := range frames {
+				c := pal[f[y*320+x]&15]
+				r, g, b = r+int(c.R), g+int(c.G), b+int(c.B)
+			}
+			n := len(frames)
+			img.SetNRGBA(x, y, color.NRGBA{R: uint8(r / n), G: uint8(g / n), B: uint8(b / n), A: 255})
 		}
 	}
 	return img

@@ -127,6 +127,35 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   into nowhere the instruction that jumped (VICE CPU history).
 - Assembler targets are checked as a whole (names and CPU directives of all
   files); builds list the findings too.
+**Graphics editors (F5)**
+
+- Tile/map editor for CharPad `.ctm` projects (versions 1-7): character
+  pixels, tiles, map, colours by the colouring method, map resize, version
+  choice with the reason a version cannot hold the project, `.bin` exports.
+- FLI, AFLI, IFLI and NUFLI in the editor: all editor file formats (also
+  packed), new pictures, frame A and B, blend and flicker preview, the bug
+  columns shown, the editor view or machine view of lines 197-199.
+- Tile editor: tile names, tags and materials, rectangle fill, flood fill,
+  copy and paste of map areas, zoom of sheet, tile and map.
+- Convert FLI/NUFLI Mode: a picture opens in AFLI, FLI, IFLI or NUFLI in a new
+  tab; cells that do not fit are left empty and marked. Import as AFLI,
+  FLI or IFLI picks the colours of every line within the mode's limits (the
+  best colour RAM colour per cell, the best two screen colours per line, the
+  background by search; IFLI chooses both frames so that the blend matches);
+  NUFLI import still converts as a hires bitmap first. FLI Designer 2 and
+  Hires FLI (`.hfc`, `.hfd`) files open and save.
+- FLI and NUFLI drawing goes through the model's Paint: the fewest changes,
+  one undo step, a hover preview and the rule that refused a pixel.
+- Edit Data in Source opens `.ctm`, FLI and NUFLI files as their own pictures;
+  unsaved new pictures are asked about on close and exit.
+- Runnable `.prg` export for every graphics kind (bitmaps, charsets, text
+  screens including ECM, sprites, tile maps, FLI, NUFLI) and text screens as C
+  source.
+- Sprite multiplexer panel: sprites per raster line, lines over 8 and CPU
+  cycles left per line (PAL and NTSC), click a line to highlight its sprites.
+- The same graphics asset (or file) can be open in two groups of the split view,
+  each with its own view state and input over one shared model; drag a tab onto
+  another group.
 
 **Navigation**
 

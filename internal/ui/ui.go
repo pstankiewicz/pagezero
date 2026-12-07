@@ -542,7 +542,7 @@ func (s *state) windowTitle() string {
 		}
 		return title + " — " + s.tr.T("window_title")
 	}
-	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+	if t := s.curGfx(); t != nil && s.gfx.imp == nil {
 		mark := ""
 		if t.title() != t.ed.Name {
 			mark = "• "
@@ -586,7 +586,7 @@ func (s *state) layout(gtx layout.Context) {
 		s.edQueue = s.edQueue[1:]
 		f()
 	}
-	if s.focus && s.gfx.cur == nil && s.disk.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
+	if s.focus && s.curGfx() == nil && s.disk.cur == nil && s.gfx.imp == nil && s.gfx.ask == nil {
 		s.ed.Focus(gtx)
 		s.focus = false
 		s.panel.focusReq = false
@@ -641,9 +641,11 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		case t.modified():
 			right = append(right, s.tr.T("status_modified"))
 		}
-	} else if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
+	} else if t := s.curGfx(); t != nil && s.gfx.imp == nil {
 		// The editor's own message (why an edit was refused) wins.
-		if m := t.ed.Status(); m != "" {
+		if m := s.curView().Status(); m != "" {
+			msg = m
+		} else if m := t.ed.Status(); m != "" {
 			msg = m
 		}
 		right = s.gfxStatus(t)

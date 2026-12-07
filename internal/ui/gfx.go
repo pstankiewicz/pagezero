@@ -100,7 +100,13 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxNextTab, s.nextTab)
 	s.disp.On(ide.CmdGfxExportPNG, s.askExportPNG)
 	s.disp.On(ide.CmdGfxExportPointers, s.askExportPointers)
-	s.disp.On(ide.CmdGfxCloseTab, func() { s.closeGfx(s.gfx.cur) })
+	s.disp.On(ide.CmdGfxExportPRG, s.askExportPRG)
+	s.disp.On(ide.CmdGfxExportC, s.askExportC)
+	s.disp.On(ide.CmdGfxExportBins, s.askExportBins)
+	s.disp.On(ide.CmdGfxNewTiles, s.askNewTiles)
+	s.disp.On(ide.CmdGfxNewFLI, s.askNewFLI)
+	s.disp.On(ide.CmdGfxConvertFLI, s.askConvertFLI)
+	s.disp.On(ide.CmdGfxCloseTab, func() { s.closeGfx(s.curGfx()) })
 }
 
 // ---- the character ROM ----
@@ -121,8 +127,8 @@ func (s *state) fonts() []gfxed.Font {
 	var out []gfxed.Font
 	if rom, err := s.charROM(); err == nil && len(rom) >= ide.CharROMSize {
 		out = append(out,
-			gfxed.Font{Name: s.tr.T("gfx_font_rom_upper"), Data: rom[:gfx.CharsetBytes]},
-			gfxed.Font{Name: s.tr.T("gfx_font_rom_lower"), Data: rom[gfx.CharsetBytes:ide.CharROMSize]})
+			gfxed.Font{Name: s.tr.T("gfx_font_rom_upper"), Data: rom[:gfx.CharsetBytes], ROM: true},
+			gfxed.Font{Name: s.tr.T("gfx_font_rom_lower"), Data: rom[gfx.CharsetBytes:ide.CharROMSize], ROM: true})
 	}
 	for _, t := range s.gfx.tabs {
 		if t.ed.Kind == gfxed.KindCharset {
@@ -307,7 +313,7 @@ func (s *state) saveGfx(t *gfxTab) {
 }
 
 func (s *state) askExportPNG() {
-	t := s.gfx.cur
+	t, v := s.curGfx(), s.curView()
 	if t == nil {
 		return
 	}
@@ -318,7 +324,7 @@ func (s *state) askExportPNG() {
 	s.ask(s.tr.T("gfx_export_prompt"), initial, nil, func(text string) {
 		abs, err := s.resolveUserPath(text)
 		if err == nil {
-			err = t.ed.ExportPNG(abs)
+			err = v.ExportPNG(abs)
 		}
 		if err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
@@ -331,7 +337,7 @@ func (s *state) askExportPNG() {
 // askExportPointers asks for the address of the sprite blocks and a file, and
 // writes the pointer table there.
 func (s *state) askExportPointers() {
-	t := s.gfx.cur
+	t := s.curGfx()
 	if t == nil || t.ed.Kind != gfxed.KindSprites {
 		return
 	}
@@ -371,17 +377,44 @@ func (s *state) askExportPointers() {
 
 // layoutGfxTab draws a graphics editor. Only the focused group's editor takes
 // the keyboard focus.
-func (s *state) layoutGfxTab(gtx layout.Context, t *gfxTab, focused bool) layout.Dimensions {
+func (s *state) layoutGfxTab(gtx layout.Context, tb *tab, focused bool) layout.Dimensions {
+	t, v := tb.gt, tb.view()
 	if focused && s.gfx.focusReq && s.gfx.ask == nil {
 		s.gfx.focusReq = false
-		t.ed.Focus(gtx)
+		v.Focus(gtx)
 	}
-	t.ed.HJKL = s.vimHJKL()
-	dims := t.ed.Layout(gtx, s.th)
-	if t.ed.SaveRequested() {
+	v.HJKL = s.vimHJKL()
+	dims := v.Layout(gtx, s.th)
+	if v.SaveRequested() {
 		s.saveGfx(t)
 	}
 	return dims
+}
+
+// view is the editor view a graphics tab draws and takes input with.
+func (t *tab) view() *gfxed.Editor {
+	if t.gv != nil {
+		return t.gv
+	}
+	return t.gt.ed
+}
+
+// curGfx is the graphics asset of the shown tab of the focused group, nil
+// when that tab is not a graphics tab.
+func (s *state) curGfx() *gfxTab {
+	if t := s.fgroup().cur(); t != nil {
+		return t.gt
+	}
+	return nil
+}
+
+// curView is the view of the shown graphics tab of the focused group: the
+// tool, zoom and selection that belong to that group.
+func (s *state) curView() *gfxed.Editor {
+	if t := s.fgroup().cur(); t != nil && t.gt != nil {
+		return t.view()
+	}
+	return nil
 }
 
 // ---- the question strip ----

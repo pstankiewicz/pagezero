@@ -305,7 +305,7 @@ func (b *binLink) sync(ed *gfxed.Editor) error {
 // code: a block of byte directives, a C array, BASIC DATA lines, or the file
 // a !binary/.incbin line names.
 func (s *state) editAtCaret() {
-	if s.gfx.cur != nil || s.gfx.imp != nil {
+	if s.curGfx() != nil || s.gfx.imp != nil {
 		return
 	}
 	od := s.cur
@@ -416,6 +416,12 @@ func (s *state) editBinary(od *openDoc, ref source.BinaryRef) {
 	abs, err := source.ResolveBinary(s.ws.Project, rel, ref)
 	if err != nil {
 		s.status = s.tr.TF("gfx_data_error", map[string]any{"Err": err})
+		return
+	}
+	// A whole file of a kind that has its own format (a CharPad project, an
+	// FLI or NUFLI picture) is edited as that file, not as raw bytes.
+	if ref.Skip == 0 && ref.Size < 0 && gfxed.OwnFormat(abs) {
+		s.openGfxFile(abs)
 		return
 	}
 	data, err := source.ReadBinary(abs, ref)

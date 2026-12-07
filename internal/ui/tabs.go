@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/gfxed"
 )
 
 // The editor area is a grid of at most 2×2 groups. Every group has its own
@@ -19,11 +20,12 @@ import (
 
 // tab is one tab of a group.
 type tab struct {
-	od *openDoc     // a code tab
-	ed *view.Editor // its view of od
-	gt *gfxTab      // a graphics tab (od is nil)
-	dt *diskTab     // a disk image or tape (od is nil)
-	bt *binTab      // a hex or disassembly tab (od is nil)
+	od *openDoc      // a code tab
+	ed *view.Editor  // its view of od
+	gt *gfxTab       // a graphics tab (od is nil)
+	gv *gfxed.Editor // its view of gt: gt.ed, or a fork of it in another group
+	dt *diskTab      // a disk image or tape (od is nil)
+	bt *binTab       // a hex or disassembly tab (od is nil)
 }
 
 func (t *tab) modified() bool {
@@ -89,6 +91,7 @@ type group struct {
 	// and the height of its tab strip, for menus opened from the editor.
 	orgPx  image.Point
 	bodyDy int
+	sizePx image.Point
 
 	// For the tab strip.
 	hits     []*hit
@@ -206,22 +209,18 @@ func (s *state) syncCur() {
 	}
 	if t.dt != nil {
 		s.disk.cur = t.dt
-		s.gfx.cur = nil
 		s.disk.focusReq = true
 		return
 	}
 	s.disk.cur = nil
 	if t.gt != nil {
-		s.gfx.cur = t.gt
 		s.gfx.focusReq = true
 		return
 	}
 	if t.bt != nil {
-		s.gfx.cur = nil
 		s.binReq = true
 		return
 	}
-	s.gfx.cur = nil
 	s.cur, s.doc, s.ed = t.od, t.od.doc, t.ed
 	s.focus = true
 }
@@ -299,8 +298,55 @@ func (s *state) showGfx(t *gfxTab) {
 			return
 		}
 	}
-	s.insertTab(s.fgroup(), &tab{gt: t})
+	s.insertTab(s.fgroup(), &tab{gt: t, gv: s.gfxViewFor(t)})
 }
+
+// gfxViewFor returns the view a new tab of t should use: the asset's own
+// editor when no tab shows it, else a fork with a state of its own, so the
+// same asset can be open in two groups, each with its own tool, zoom and
+// input over the one model.
+func (s *state) gfxViewFor(t *gfxTab) *gfxed.Editor {
+	for _, g := range s.groups() {
+		for _, x := range g.tabs {
+			if x.gt == t && x.gv == t.ed {
+				return t.ed.Fork()
+			}
+		}
+	}
+	return t.ed
+}
+
+// groupAt returns the group whose area holds the window point p, or nil.
+func (s *state) groupAt(p image.Point) *group {
+	for _, g := range s.groups() {
+		if g.sizePx.X > 0 && p.In(image.Rectangle{Min: g.orgPx, Max: g.orgPx.Add(g.sizePx)}) {
+			return g
+		}
+	}
+	return nil
+}
+
+// showTabIn shows the asset of tab t in group g too: a new view of a graphics
+// editor or of a document, or the tab it already has there.
+func (s *state) showTabIn(g *group, t *tab) {
+	switch {
+	case t.gt != nil:
+		if i := g.indexOfGfx(t.gt); i >= 0 {
+			s.activate(g, i)
+			return
+		}
+		s.insertTab(g, &tab{gt: t.gt, gv: s.gfxViewFor(t.gt)})
+	case t.od != nil:
+		if i := g.indexOfDoc(t.od); i >= 0 {
+			s.activate(g, i)
+			return
+		}
+		s.insertTab(g, &tab{od: t.od, ed: s.viewFor(t.od)})
+	}
+}
+
+// openGfxIn opens a second view of a graphics asset in group g.
+func (s *state) openGfxIn(g *group, t *gfxTab) { s.showTabIn(g, &tab{gt: t}) }
 
 // showCode goes back to code: od, in the focused group.
 func (s *state) showCode(od *openDoc) { s.show(od) }
@@ -433,8 +479,7 @@ func (s *state) dropGfx(gt *gfxTab) {
 			break
 		}
 	}
-	if s.gfx.cur == gt {
-		s.gfx.cur = nil
+	if s.curGfx() == gt {
 	}
 }
 
@@ -592,7 +637,7 @@ func (s *state) closeAllTabs() {
 			g.tabs = nil
 		}
 		s.closeLinks()
-		s.gfx.tabs, s.gfx.cur, s.gfx.imp = nil, nil, nil
+		s.gfx.tabs, s.gfx.imp = nil, nil
 		s.disk.models, s.disk.cur = nil, nil
 		s.docs = nil
 		s.execDoc = nil

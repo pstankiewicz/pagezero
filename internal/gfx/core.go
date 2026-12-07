@@ -22,6 +22,16 @@ const (
 	PartRegs
 	// PartMeta holds editor-only attributes; it never appears in Changes.
 	PartMeta
+	// The parts of a tile/map project (TileMap) that the other models do
+	// not have: tile cells (16 bit, little endian), the map (16 bit), the
+	// attribute byte of each tile cell, one colour byte per tile, one tag
+	// byte per tile and the zero-terminated tile names.
+	PartTiles
+	PartMap
+	PartCellAttr
+	PartTileColour
+	PartTileTag
+	PartTileName
 	numParts
 )
 
@@ -37,6 +47,18 @@ func (p Part) String() string {
 		return "regs"
 	case PartMeta:
 		return "meta"
+	case PartTiles:
+		return "tiles"
+	case PartMap:
+		return "map"
+	case PartCellAttr:
+		return "cellattr"
+	case PartTileColour:
+		return "tilecolour"
+	case PartTileTag:
+		return "tiletag"
+	case PartTileName:
+		return "tilename"
 	}
 	return fmt.Sprintf("part%d", uint8(p))
 }

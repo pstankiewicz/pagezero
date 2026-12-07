@@ -22,6 +22,9 @@ const (
 	KindScreen
 	KindSprites
 	KindBitmap
+	KindTiles // a CharPad tile/map project
+	KindFLI   // FLI, AFLI or IFLI
+	KindNUFLI // NUFLI
 )
 
 // Format is a file format.
@@ -38,6 +41,9 @@ const (
 	FormatOCP
 	FormatPetmate
 	FormatSPD
+	FormatCTM   // CharPad tile/map project
+	FormatFLI   // the formats of gfxfile.FLIFormat, told apart by FileInfo.FLI
+	FormatNUFLI // .nuf
 )
 
 // FormatOfPath returns the format a file name says, or FormatNone.
@@ -57,6 +63,12 @@ func FormatOfPath(path string) Format {
 		return FormatPetmate
 	case ".spd":
 		return FormatSPD
+	case ".ctm":
+		return FormatCTM
+	case ".fli", ".bml", ".fd2", ".afl", ".gun", ".ifl", ".fun", ".fp2", ".hfc", ".hfd":
+		return FormatFLI
+	case ".nuf", ".nup":
+		return FormatNUFLI
 	}
 	return FormatNone
 }
@@ -76,6 +88,8 @@ type FileInfo struct {
 	Petmate []gfxfile.PetmateScreen
 	Screen  int
 	Name    string // Petmate: name of the edited screen
+	// FLI is the format of an FLI file (Format FormatFLI).
+	FLI gfxfile.FLIFormat
 }
 
 // Choice is one way to read an ambiguous file.
@@ -185,6 +199,17 @@ func FromBytes(tr Translator, path string, data []byte, choice *Choice) (*Editor
 		model = m
 	case FormatSPD:
 		model, err = gfxfile.ReadSPD(data)
+	case FormatCTM:
+		model, err = gfxfile.ReadCTM(data)
+	case FormatNUFLI:
+		model, err = gfxfile.ReadNUFLI(data)
+	case FormatFLI:
+		fl, ok := gfxfile.DetectFLI(path, data)
+		if !ok {
+			return nil, fmt.Errorf("%s: not a file of an FLI editor this program reads", filepath.Base(path))
+		}
+		fi.FLI = fl
+		model, err = gfxfile.ReadFLIFile(data, fl)
 	case FormatPetmate:
 		var screens []gfxfile.PetmateScreen
 		screens, err = gfxfile.ReadPetmate(data)
@@ -302,6 +327,24 @@ func (e *Editor) Encode(path string) ([]byte, Format, error) {
 			b, err := gfxfile.WriteSPD(m)
 			return b, f, err
 		}
+	case FormatCTM:
+		if m, ok := e.model().(*gfx.TileMap); ok {
+			b, err := gfxfile.WriteCTM(m)
+			return b, f, err
+		}
+	case FormatNUFLI:
+		if m, ok := e.model().(*gfx.NUFLI); ok {
+			return gfxfile.WriteNUFLI(m), f, nil
+		}
+	case FormatFLI:
+		if m, ok := e.model().(*gfx.FLI); ok {
+			ff, err := e.fliFormatFor(m, path)
+			if err != nil {
+				return nil, f, err
+			}
+			b, err := gfxfile.WriteFLIFile(m, ff)
+			return b, f, err
+		}
 	case FormatPetmate:
 		if m, ok := e.model().(*gfx.TextScreen); ok {
 			screens := append([]gfxfile.PetmateScreen(nil), e.File.Petmate...)
@@ -347,6 +390,14 @@ func (e *Editor) SavePath(path string) error {
 	if err := WriteFileAtomic(path, b); err != nil {
 		return err
 	}
+	if f == FormatFLI {
+		if m, ok := e.model().(*gfx.FLI); ok {
+			ff, err := e.fliFormatFor(m, path)
+			if err == nil {
+				e.File.FLI = ff
+			}
+		}
+	}
 	if e.File.Format == FormatNone || path != e.File.Path {
 		e.File.Format = f
 	}
@@ -391,4 +442,39 @@ func WriteFileAtomic(path string, data []byte) error {
 	}
 	ok = true
 	return nil
+}
+
+// fliFormatFor picks the FLI file format to save m in: the one it came from
+// when the extension is the same kind of file, else the one the extension of
+// path names (.fli is FLI Graph when the picture has a background per line).
+func (e *Editor) fliFormatFor(m *gfx.FLI, path string) (gfxfile.FLIFormat, error) {
+	if e.File.Format == FormatFLI && (path == "" || path == e.File.Path) {
+		return e.File.FLI, nil
+	}
+	var f gfxfile.FLIFormat
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".fli":
+		f = gfxfile.FLIDesigner
+		if m.HasLineBackgrounds() {
+			f = gfxfile.FLIGraph
+		}
+	case ".bml":
+		f = gfxfile.FLIGraph
+	case ".fd2":
+		f = gfxfile.FLIDesignerShort
+	case ".afl":
+		f = gfxfile.AFLIEditor
+	case ".gun", ".ifl":
+		f = gfxfile.Gunpaint
+	case ".hfc", ".hfd":
+		f = gfxfile.HiresFLI
+	case ".fun", ".fp2":
+		f = gfxfile.Funpaint
+	default:
+		return 0, errors.New("not an FLI file name")
+	}
+	if f.Mode() != m.Mode() {
+		return 0, fmt.Errorf("%s holds %v pictures, this one is %v", f, f.Mode(), m.Mode())
+	}
+	return f, nil
 }
