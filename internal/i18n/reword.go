@@ -1,12 +1,8 @@
 package i18n
 
 import (
-	"path"
 	"sort"
 	"strings"
-	"sync"
-
-	"github.com/BurntSushi/toml"
 )
 
 // Reword turns a text that l made (a note, a status line, a dialog text)
@@ -16,8 +12,8 @@ import (
 // parts. The values are reworded the same way when they are messages too
 // (an error text made from other messages). A text that is not a message of
 // l (output of a tool, a file name) comes back unchanged. The first call
-// reads the language's file; nothing is kept for a Localizer that never
-// rewords.
+// builds an index of the language's messages (reading English as well);
+// nothing is kept for a Localizer that never rewords.
 func (l *Localizer) Reword(text string, to *Localizer) string {
 	if l == nil || to == nil || text == "" || l == to {
 		return text
@@ -67,35 +63,20 @@ type template struct {
 	fixed int // total length of the fixed parts: the more, the more specific
 }
 
-var indexMu sync.Mutex
-
 func (l *Localizer) index() *rewordIndex {
-	indexMu.Lock()
-	defer indexMu.Unlock()
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.rw != nil {
 		return l.rw
 	}
-	msgs := map[string]string{}
-	byTag, _, err := localeTags()
-	if err == nil {
-		for _, f := range []string{byTag[Base], byTag[l.tag]} {
-			if f == "" {
-				continue
-			}
-			data, err := locales.ReadFile(path.Join("locales", path.Base(f)))
-			if err != nil {
-				continue
-			}
-			var m map[string]any
-			if toml.Unmarshal(data, &m) != nil {
-				continue
-			}
-			for id, v := range m {
-				if s, ok := v.(string); ok {
-					msgs[id] = s
-				}
-			}
-		}
+	// The base language fills in what is missing from the language in use.
+	base := l.baseLocked()
+	msgs := make(map[string]string, len(base))
+	for id, s := range base {
+		msgs[id] = s
+	}
+	for id, s := range l.msgs {
+		msgs[id] = s
 	}
 	ids := make([]string, 0, len(msgs))
 	for id := range msgs {

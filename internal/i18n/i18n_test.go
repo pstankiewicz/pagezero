@@ -71,23 +71,70 @@ func TestLocalesComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := fs.Glob(locales, "locales/*.toml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		lang := strings.TrimSuffix(filepath.Base(f), ".toml")
-		ids, err := messageIDs(lang)
+	for _, f := range localeFiles {
+		ids, err := messageIDs(f.name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range diff(base, ids) {
-			t.Errorf("%s: missing message %q", f, id)
+			t.Errorf("%s.toml: missing message %q", f.name, id)
 		}
 		for _, id := range diff(ids, base) {
-			t.Errorf("%s: message %q is not in en.toml", f, id)
+			t.Errorf("%s.toml: message %q is not in en.toml", f.name, id)
 		}
 	}
+}
+
+// TestLocaleFilesListed checks that localeFiles names every file in
+// locales/ and holds its content.
+func TestLocaleFilesListed(t *testing.T) {
+	entries, err := os.ReadDir("locales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]string{}
+	for _, f := range localeFiles {
+		listed[f.name] = f.data
+	}
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), ".toml")
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join("locales", e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := listed[name]
+		if !ok {
+			t.Errorf("locales/%s is not in localeFiles", e.Name())
+		} else if got != string(data) {
+			t.Errorf("localeFiles[%s] is not the content of locales/%s", name, e.Name())
+		}
+		delete(listed, name)
+	}
+	for name := range listed {
+		t.Errorf("localeFiles names %s, which has no file in locales/", name)
+	}
+}
+
+// messageIDs returns the message IDs of one embedded locale file, e.g. "en".
+func messageIDs(lang string) (map[string]bool, error) {
+	for i, f := range localeFiles {
+		if f.name != lang {
+			continue
+		}
+		m, err := readLocale(i)
+		if err != nil {
+			return nil, err
+		}
+		ids := make(map[string]bool, len(m))
+		for k := range m {
+			ids[k] = true
+		}
+		return ids, nil
+	}
+	return nil, os.ErrNotExist
 }
 
 // TestMessagesUsed checks that the Go code uses every message ID of the

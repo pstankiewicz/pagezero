@@ -3,72 +3,87 @@
 // English is the base language. Each language is one TOML file in
 // locales/, embedded in the binary. Message IDs are never translated, so
 // key bindings and config files work in every language.
+//
+// Only the language in use is read; English is read as well only when a
+// message is missing from it. The files are flat tables of strings, read
+// by a small scanner (messages.go) into one map per language, and go-i18n
+// fills in the placeholders of a message the first time it is used. Going
+// through go-i18n's own loader for every message at start-up cost about
+// 5 MB of allocations per language before the first frame.
 package i18n
 
 import (
-	"embed"
+	_ "embed"
+	"errors"
 	"fmt"
-	"io/fs"
-	"path"
 	"strings"
+	"sync"
 
-	"github.com/BurntSushi/toml"
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
 )
 
-//go:embed locales/*.toml
-var locales embed.FS
-
 // Base is the language every message must exist in.
 var Base = language.English
 
-// Localizer translates message IDs for one language.
-type Localizer struct {
-	l   *goi18n.Localizer
-	tag language.Tag
-	rw  *rewordIndex // built by the first Reword
+//go:embed locales/en.toml
+var enTOML string
+
+//go:embed locales/pl.toml
+var plTOML string
+
+// locale is one embedded language file.
+type locale struct {
+	name string // file name without .toml, a BCP 47 tag
+	data string
 }
 
-// localeTags lists the embedded languages by the names of their files
-// ("locales/pl.toml" is Polish), without reading the files.
-func localeTags() (map[language.Tag]string, []language.Tag, error) {
-	files, err := fs.Glob(locales, "locales/*.toml")
-	if err != nil {
-		return nil, nil, err
-	}
-	byTag := map[language.Tag]string{}
-	var tags []language.Tag
-	for _, f := range files {
-		name := strings.TrimSuffix(path.Base(f), ".toml")
-		t, err := language.Parse(name)
+// localeFiles lists the embedded languages. A test checks that it names
+// every file in locales/.
+var localeFiles = []locale{
+	{"en", enTOML},
+	{"pl", plTOML},
+}
+
+// Localizer translates message IDs for one language. It is safe for
+// concurrent use.
+type Localizer struct {
+	tag  language.Tag
+	msgs map[string]string // the language's messages
+
+	mu     sync.Mutex
+	base   map[string]string // English, read only when a message is missing
+	bundle *goi18n.Bundle    // messages with placeholders, added on first use
+	loc    *goi18n.Localizer
+	rw     *rewordIndex // built by the first Reword
+}
+
+// localeTags returns the embedded languages, in the order of localeFiles.
+func localeTags() ([]language.Tag, error) {
+	tags := make([]language.Tag, 0, len(localeFiles))
+	for _, f := range localeFiles {
+		t, err := language.Parse(f.name)
 		if err != nil {
-			return nil, nil, fmt.Errorf("i18n: %s: %w", f, err)
+			return nil, fmt.Errorf("i18n: locales/%s.toml: %w", f.name, err)
 		}
-		byTag[t] = f
 		tags = append(tags, t)
 	}
-	return byTag, tags, nil
+	return tags, nil
 }
 
-// newBundle reads the base language and the given others. Reading a
-// language parses its whole file, which costs memory, so New reads only the
-// language in use (the base is the fallback for a missing message).
-func newBundle(files ...string) (*goi18n.Bundle, error) {
-	b := goi18n.NewBundle(Base)
-	b.RegisterUnmarshalFunc("toml", toml.Unmarshal)
-	for _, f := range files {
-		if _, err := b.LoadMessageFileFS(locales, f); err != nil {
-			return nil, fmt.Errorf("i18n: %s: %w", f, err)
-		}
+// readLocale parses the embedded file of language i of localeFiles.
+func readLocale(i int) (map[string]string, error) {
+	m, err := parseMessages(localeFiles[i].data)
+	if err != nil {
+		return nil, fmt.Errorf("i18n: locales/%s.toml: %w", localeFiles[i].name, err)
 	}
-	return b, nil
+	return m, nil
 }
 
 // New returns a Localizer for the best match of tag among the embedded
 // languages. An empty or unknown tag gives English.
 func New(tag string) (*Localizer, error) {
-	byTag, tags, err := localeTags()
+	tags, err := localeTags()
 	if err != nil {
 		return nil, err
 	}
@@ -77,38 +92,106 @@ func New(tag string) (*Localizer, error) {
 		want = Base
 	}
 	_, idx, conf := language.NewMatcher(tags).Match(want)
-	chosen := Base
-	if conf != language.No {
-		chosen = tags[idx]
+	if conf == language.No {
+		idx = baseIndex(tags)
 	}
-	files := []string{byTag[Base]}
-	if chosen != Base {
-		files = append(files, byTag[chosen])
+	if idx < 0 {
+		return nil, fmt.Errorf("i18n: no file for the base language %v", Base)
 	}
-	b, err := newBundle(files...)
+	msgs, err := readLocale(idx)
 	if err != nil {
 		return nil, err
 	}
-	return &Localizer{l: goi18n.NewLocalizer(b, chosen.String()), tag: chosen}, nil
+	l := &Localizer{tag: tags[idx], msgs: msgs}
+	if l.tag == Base {
+		l.base = msgs
+	}
+	return l, nil
+}
+
+// baseIndex returns the index of the base language in tags, or -1.
+func baseIndex(tags []language.Tag) int {
+	for i, t := range tags {
+		if t == Base {
+			return i
+		}
+	}
+	return -1
 }
 
 // Language returns the language in use.
 func (l *Localizer) Language() language.Tag { return l.tag }
 
+// lookup returns the text of message id: from the language in use, else
+// from English.
+func (l *Localizer) lookup(id string) (string, bool) {
+	if s, ok := l.msgs[id]; ok {
+		return s, true
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s, ok := l.baseLocked()[id]
+	return s, ok
+}
+
+// baseLocked returns the English messages, reading them on first use. A
+// file that does not parse gives no messages (a test checks every file).
+func (l *Localizer) baseLocked() map[string]string {
+	if l.base == nil {
+		l.base = map[string]string{}
+		tags, err := localeTags()
+		if err != nil {
+			return l.base
+		}
+		if i := baseIndex(tags); i >= 0 {
+			if m, err := readLocale(i); err == nil {
+				l.base = m
+			}
+		}
+	}
+	return l.base
+}
+
 // T returns the message for id. A missing message gives the id itself, so
 // a missing translation is visible but never fatal.
 func (l *Localizer) T(id string) string {
-	s, err := l.l.Localize(&goi18n.LocalizeConfig{MessageID: id})
-	if err != nil || s == "" {
+	s, ok := l.lookup(id)
+	if !ok || s == "" {
 		return id
 	}
-	return s
+	if !strings.Contains(s, "{{") {
+		return s // what go-i18n returns for a message without actions
+	}
+	return l.execute(id, s, nil)
 }
 
 // TF returns the message for id with {{.Name}} placeholders filled from
 // data. A missing message gives the id itself.
 func (l *Localizer) TF(id string, data map[string]any) string {
-	s, err := l.l.Localize(&goi18n.LocalizeConfig{MessageID: id, TemplateData: data})
+	s, ok := l.lookup(id)
+	if !ok || s == "" {
+		return id
+	}
+	return l.execute(id, s, data)
+}
+
+// execute fills in the message's placeholders with go-i18n. The message is
+// added to go-i18n's bundle on first use, which keeps its parsed template.
+func (l *Localizer) execute(id, text string, data map[string]any) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.bundle == nil {
+		l.bundle = goi18n.NewBundle(l.tag)
+		l.loc = goi18n.NewLocalizer(l.bundle, l.tag.String())
+	}
+	cfg := &goi18n.LocalizeConfig{MessageID: id, TemplateData: data}
+	s, err := l.loc.Localize(cfg)
+	if nf := (*goi18n.MessageNotFoundErr)(nil); errors.As(err, &nf) {
+		if err := l.bundle.AddMessages(l.tag, &goi18n.Message{ID: id, Other: text}); err != nil {
+			return id
+		}
+		s, err = l.loc.Localize(cfg)
+	}
 	if err != nil || s == "" {
 		return id
 	}
@@ -117,25 +200,7 @@ func (l *Localizer) TF(id string, data map[string]any) string {
 
 // Languages returns the embedded languages.
 func Languages() ([]language.Tag, error) {
-	_, tags, err := localeTags()
-	return tags, err
-}
-
-// messageIDs returns the message IDs of one embedded locale file, e.g. "en".
-func messageIDs(lang string) (map[string]bool, error) {
-	data, err := locales.ReadFile(path.Join("locales", lang+".toml"))
-	if err != nil {
-		return nil, err
-	}
-	var m map[string]any
-	if err := toml.Unmarshal(data, &m); err != nil {
-		return nil, err
-	}
-	ids := make(map[string]bool, len(m))
-	for k := range m {
-		ids[k] = true
-	}
-	return ids, nil
+	return localeTags()
 }
 
 // posixLocaleTag turns a POSIX locale such as "pl_PL.UTF-8" or
