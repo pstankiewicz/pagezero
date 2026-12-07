@@ -200,7 +200,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
-				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker), sepItem,
+				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {
@@ -675,7 +675,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point)
 		}
 		ty := y + s.vcenter(gtx, menuTextSp, rowH)
 		if it.cmd == ide.CmdStopOnBRK && s.dbgStatus.Stops.BRK || it.cmd == ide.CmdStopOnIRQ && s.dbgStatus.Stops.IRQ || it.cmd == ide.CmdStopOnNMI && s.dbgStatus.Stops.NMI ||
-			it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks || it.cmd == ide.CmdViewPixelFont && s.look.pixelFont || it.cmd == ide.CmdViewPetsciiGlyphs && s.look.petsciiGlyphs || it.cmd == ide.CmdEditPetsciiKeys && s.look.petsciiKeys ||
+			it.cmd == ide.CmdViewMinimap && s.minimap || it.cmd == ide.CmdViewAsmInfo && s.asmInfo || it.cmd == ide.CmdViewGitMarkers && s.gitMarks || it.cmd == ide.CmdViewPixelFont && s.look.pixelFont || it.cmd == ide.CmdViewPetsciiGlyphs && s.look.petsciiGlyphs || it.cmd == ide.CmdEditPetsciiKeys && s.look.petsciiKeys || it.cmd == ide.CmdEditVim && s.vim.on ||
 			it.cmd == ide.CmdTogglePreview && s.prev.visible || it.cmd == ide.CmdToggleMemMap && s.mm.visible || it.cmd == ide.CmdMusicToggle && s.mus.visible && s.mus.tab == musicTabTunes || it.cmd == ide.CmdSFXToggle && s.mus.visible && s.mus.tab == musicTabSFX || it.cmd == ide.CmdToggleHelp && s.help.visible || it.cmd == ide.CmdToggleSID && s.sid.visible {
 			// A check box, drawn: the embedded fonts have no check mark glyph.
 			sz := gtx.Dp(6)

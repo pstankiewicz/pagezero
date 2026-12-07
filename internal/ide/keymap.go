@@ -468,7 +468,7 @@ preset = "vscode"
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
 # view.asmInfo, view.gitMarkers, view.pixelFont, view.petsciiGlyphs,
-# edit.petsciiKeys, edit.petsciiPicker, edit.format, git.compare,
+# edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
 # edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
 # edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,

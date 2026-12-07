@@ -56,7 +56,7 @@ var exCmds = []exDef{
 	{"xunmap", 2, false}, {"ounmap", 2, false}, {"iunmap", 2, false}, {"cunmap", 2, false},
 	{"mapclear", 4, false}, {"nmapclear", 5, false}, {"vmapclear", 5, false},
 	{"xmapclear", 5, false}, {"omapclear", 5, false}, {"imapclear", 5, false},
-	{"cmapclear", 5, false}, {"retab", 3, false},
+	{"cmapclear", 5, false}, {"retab", 3, false}, {"saveas", 3, false},
 }
 
 // vimscript are commands of Vim's scripting language and others PageZero
@@ -518,7 +518,7 @@ var ideCommands = map[string]string{
 	"blast": "blast", "buffer": "buffer", "buffers": "buffers", "ls": "buffers",
 	"files": "buffers", "bdelete": "bdelete", "make": "build", "build": "build", "run": "run",
 	"debug": "debug", "renumber": "renumber", "disassemble": "disassemble", "help": "help",
-	"wincmd": "wincmd",
+	"wincmd": "wincmd", "saveas": "saveas",
 }
 
 // maxListing bounds the text of a listing (:reg, :marks, :g/x/p).

@@ -136,9 +136,12 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		if od.doc.Lang.ID == "asm" {
 			t.ed.CompleteTriggers = "!"
 		}
+		t.ed.FilePath = od.doc.Path
 		t.ed.Layout(gtx)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
+			case view.VimCommandEvent:
+				s.vimCommand(g, t, ev.Cmd)
 			case view.SaveEvent:
 				s.saveDoc(od)
 			case view.CompleteEvent:
@@ -168,6 +171,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				}
 			}
 		}
+		s.vimAfterEvents(t.ed)
 	}
 }
 

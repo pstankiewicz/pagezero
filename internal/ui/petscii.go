@@ -53,6 +53,7 @@ func (s *state) styleEditor(e *view.Editor, od *openDoc) {
 	show := s.look.petsciiGlyphs && (lang == pettext.Basic || dialect == "64tass")
 	e.SetPetscii(lang, dialect, show, s.look.petsciiLower)
 	e.SetPetsciiKeys(s.look.petsciiKeys)
+	e.VimFormat = s.vimFormat(od)
 }
 
 // restyleEditors applies the settings to every open view.
@@ -119,6 +120,7 @@ func (s *state) registerLookCommands() {
 		s.status = s.tr.T("petscii_no_language")
 	})
 	d.On(ide.CmdEditFormat, s.formatDocument)
+	d.On(ide.CmdEditVim, func() { s.setVim(!s.vim.on, true) })
 }
 
 // petsciiCmdEnabled is cmdEnabled for the PETSCII commands.

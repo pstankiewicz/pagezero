@@ -189,6 +189,9 @@ type Editor struct {
 	// "upper" (the C64's power-on set: letters show as capitals and
 	// graphics) for those characters.
 	PetsciiCharset string `toml:"petscii_charset"`
+	// Vim turns the Vim mode of the editor on (off by default); vim.toml
+	// next to this file configures it.
+	Vim bool `toml:"vim"`
 }
 
 // Format holds the settings of the Format Document command.

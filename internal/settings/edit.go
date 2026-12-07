@@ -40,6 +40,11 @@ func SetEditorPetsciiGlyphs(path string, on bool) error {
 	return setEditorBool(path, "petscii_glyphs", on)
 }
 
+// SetEditorVim writes "vim = on" in the [editor] table.
+func SetEditorVim(path string, on bool) error {
+	return setEditorBool(path, "vim", on)
+}
+
 // SetSIDHVSCPath writes "hvsc_path" in the [sid] table of the settings file at
 // path (creating the file when there is none), touching only that line.
 func SetSIDHVSCPath(path, value string) error {

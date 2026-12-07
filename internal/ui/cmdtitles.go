@@ -100,6 +100,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_petsciiPicker")
 	case ide.CmdEditFormat:
 		return s.tr.T("cmd_edit_format")
+	case ide.CmdEditVim:
+		return s.tr.T("cmd_edit_vim")
 	case ide.CmdGitCompare:
 		return s.tr.T("cmd_git_compare")
 	case ide.CmdViewExplorer:

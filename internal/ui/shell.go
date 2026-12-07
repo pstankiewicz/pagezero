@@ -221,6 +221,9 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.modal != nil || s.np.open || ke.State != key.Press {
 			continue
 		}
+		if s.vimForward(gtx, ke) {
+			continue
+		}
 		c, ok := s.keymap.Match(ke)
 		if !ok {
 			continue

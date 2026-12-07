@@ -29,6 +29,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/editor/vim"
 	"pagezero/internal/gitdiff"
 	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
@@ -192,6 +193,7 @@ type state struct {
 
 	// look holds the font, PETSCII and format settings (see petscii.go).
 	look editorLook
+	vim  vimUI // the Vim mode
 
 	// The assembler info columns of the gutter (see asminfo.go).
 	asmInfo bool // the [editor] asm_info setting
@@ -249,6 +251,7 @@ func newState(opts Options, wake func()) *state {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.vim.on = set.Editor.Vim
 			s.loadLook(set)
 		}
 	}
@@ -415,6 +418,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	s.styleEditor(e, od)
+	s.applyVim(e)
 	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
 	return e
 }
@@ -566,6 +570,7 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, s.th.Palette.Bg, clip.Rect{Max: size}.Op())
 
 	var right []string
+	var vm *vim.Machine // the Vim mode of the editor, nil when it is off
 	msg := s.status
 	if t := s.gfx.cur; t != nil && s.gfx.imp == nil {
 		// The editor's own message (why an edit was refused) wins.
@@ -575,7 +580,10 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		right = s.gfxStatus(t)
 	} else {
 		line, col := s.ed.Caret()
-		right = []string{s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1})}
+		if vm = s.ed.Vim(); vm != nil {
+			right = append(right, s.vimModeText(vm))
+		}
+		right = append(right, s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1}))
 		right = append(right, s.doc.Buf.EOL().String())
 		if name := s.doc.Lang.Name; name != "" {
 			right = append(right, name)
@@ -599,8 +607,17 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		// glyph outlines the GPU code keeps.
 		left := material.Label(s.th, shellTextSp, strings.ReplaceAll(msg, "\n", " "))
 		left.MaxLines = 1
+		leftW := left.Layout
+		if vm != nil {
+			leftW = func(gtx layout.Context) layout.Dimensions {
+				if d, ok := s.vimStatusLeft(gtx, vm); ok {
+					return d
+				}
+				return left.Layout(gtx)
+			}
+		}
 		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Flexed(1, left.Layout),
+			layout.Flexed(1, leftW),
 			layout.Rigid(material.Label(s.th, shellTextSp, strings.Join(right, "   ")).Layout),
 		)
 	})

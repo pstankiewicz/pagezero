@@ -373,6 +373,7 @@ func (s *state) layoutGfxTab(gtx layout.Context, t *gfxTab, focused bool) layout
 		s.gfx.focusReq = false
 		t.ed.Focus(gtx)
 	}
+	t.ed.HJKL = s.vimHJKL()
 	dims := t.ed.Layout(gtx, s.th)
 	if t.ed.SaveRequested() {
 		s.saveGfx(t)
