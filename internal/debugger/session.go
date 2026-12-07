@@ -490,30 +490,7 @@ func (s *Session) halted(ctx context.Context) (c *binmon.Client, release func(),
 	if err != nil {
 		return nil, release, err
 	}
-	s.syncText(ctx)
 	return s.client(), release, nil
-}
-
-// textSyncer is a text monitor that can read what VICE wrote to it unasked.
-type textSyncer interface {
-	Sync(ctx context.Context) error
-}
-
-// syncText reads the stop banner that VICE writes to an open text monitor
-// connection at every stop. A real VICE 3.10 whose profiler was used and that
-// is let go from a hold in which nobody read that banner does not quit in
-// time later (the emulator runs on, the binary monitor's quit is never
-// acted on and the process is killed). The connection stays open; a failure
-// here is not an error of the command that follows, the reads of the text
-// monitor report their own.
-func (s *Session) syncText(ctx context.Context) {
-	ts, ok := s.opt.Text.(textSyncer)
-	if !ok {
-		return
-	}
-	cctx, cancel := s.callCtx(ctx)
-	defer cancel()
-	_ = ts.Sync(cctx)
 }
 
 // ---- the event loop ----

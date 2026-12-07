@@ -107,7 +107,7 @@ func tuneRig(t *testing.T) (profProgram, *profiler.InfoSource) {
 // The whole path of a user: a profile, then a raster timeline in the same
 // VICE session, then the emulator must quit in time (the cleanup of startReal
 // fails the test when vice.Session.Stop had to kill VICE, which it had to
-// before the text monitor was synced in every hold, see Session.syncText).
+// while the text monitor connection was closed outright, see hangUp).
 // The play routine of the tune is the player: about 1007 cycles per frame,
 // 16 raster lines.
 func TestRealProfileTune(t *testing.T) {

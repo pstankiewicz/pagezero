@@ -31,14 +31,13 @@ import (
 //     (a "#1 (Stop on exec ...)" line, a ".C:xxxx ... - A:.." line and a
 //     prompt) to it unasked. The reader therefore syncs with a stopwatch
 //     command first: everything before its answer is dropped.
-//   - After the profiler ("prof", through the text monitor) was used, a hold
-//     of the CPU in which nobody read that banner makes VICE ignore the binary
-//     monitor's quit later (it runs on until it is killed). Every hold
-//     therefore reads the banner of an open connection first
-//     (Session.syncText, TextMonitor.Sync). Found by bisecting: a profile
-//     followed by any quiet hold (a memory read, a history capture) failed,
-//     a profile that ended in its own text exchange, or a hold with a
-//     stopwatch read, did not.
+//   - VICE notices that a client left only by reading the connection. If
+//     one of its writes to the client fails first, it leaves the monitor
+//     without reading, enters it again at every frame and never serves the
+//     binary monitor again (its quit is ignored and VICE must be killed). A
+//     close that finds text unread (the stop banner) resets the connection,
+//     and a close while a stop is under way comes before VICE's writes, so
+//     the connection is only ever half-closed and drained (see hangUp).
 //   - chis N prints the last N instructions, oldest first, one per line, the
 //     instruction at PC not included:
 //

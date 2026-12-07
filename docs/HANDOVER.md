@@ -290,8 +290,13 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     quiet machine. A profile followed by a timeline capture in one VICE session used to make
     VICE ignore the quit (killed after the timeout): the stop banner that VICE
     writes to the open text monitor connection stayed unread in the last
-    hold. Every hold now syncs an open text connection (`Session.syncText`,
-    `TextMonitor.Sync`); `TestRealProfileTune` (profile then timeline in one session) covers it.
+    hold. The real cause (found later): VICE 3.10 notices a text client that
+    left only by reading; a failed write to it first (after a close that reset
+    the connection, or a close during a stop) makes it leave the monitor at
+    every frame without serving the binary monitor. `TextMonitor` now
+    half-closes and drains the connection (`hangUp`), and the per-hold sync
+    was removed; `TestRealProfileTune` and `TestRealTextMonitorCloseAfterStep`
+    cover it.
   - `f4-c-real`: real oscar64 and llvm-mos runs (`docs/c-compilers.md`).
   - Memory-cell documentation (`f4-memdoc-fix`, merged into `f4-integration3`):
     `internal/memdoc` (C64 data in EN and PL), the resolver `internal/addrref`,
