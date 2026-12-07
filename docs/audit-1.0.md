@@ -45,6 +45,31 @@ PAGEZERO_C_TOOLS=1 go test -p 1 ./internal/vice/... ./internal/lang/basic
 ./internal/toolchain ./internal/helpref ./internal/tools ./internal/debugger`.
 Result: see "Audit-time opt-in run" at the end of section 1.
 
+### 0.2 Owner decisions
+
+These are open and only the owner can settle them. Details are in the rows and
+limits named in brackets.
+
+- (a) **No-project RAM margin (P3, K15).** The macOS lifetime peak is bimodal:
+  about 49-53 MB with one Metal drawable and 59-60.4 MB with two, against a
+  60 MB budget; the margin is gone in the two-drawable mode. Options: (1) a
+  smaller default window (each 100 dp of width is about 1 MB per drawable, so
+  about 2 MB with two); (2) investigate the C heap of the system frameworks
+  (about 13 MB "Malloc Small": Objective-C, CoreFoundation, ICU, Metal); (3)
+  accept it and say so in the release notes.
+- (b) **Key choices made during integration (E37, 4).** VS Code preset: Go to
+  Address = Ctrl+Shift+Y. macOS: Git panel = Ctrl+Shift+G (Cmd+Shift+G stays
+  Find Previous). Opening a `.prg` shows the inspector.
+- (c) **VIC-20 profile (C7).** The spec names `xvic`; `internal/machine` has
+  C64, Plus/4 and C128 only. Add a syntax-only VIC-20 profile or leave it for
+  after 1.0.
+- (d) **The two Gio patches (A4).** Wayland drag offers and the macOS
+  `Configure` scale. Report both upstream (then the vendored copy can go on a
+  later Gio release) or keep them local.
+- (e) **Tab list dropdown (W14).** The editor tab strip scrolls with the wheel
+  and arrows at both ends; there is no dropdown that lists all tabs. Add one
+  or leave it.
+
 ## 1. Requirements matrix
 
 Row ids are `Section.Number`. Spec section names are in the headings.
@@ -136,7 +161,8 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | E34 | Formatting: auto-indent | Done | `internal/editor/view/view_test.go` (auto-indent) | |
 | E35 | Assembler column alignment, structured BASIC formatter | Done | `internal/format`, Edit > Format Document | |
 | E36 | Command palette (Ctrl+Shift+P), fully remappable shortcuts | Done | `ide/fuzzy.go`, `ui/palette.go`, `ide/keymap.go` | |
-| E37 | VS Code / JetBrains presets | Done | `ide/keymap.go:33` | Preset key decisions pending (4) |
+| E37 | VS Code / JetBrains presets | Done | `ide/keymap.go:33` | Preset key decisions pending (decision (b)) |
+| E38 | (extra) Sideways scroll of long lines: swipe, Shift+wheel, drag past the edge, caret kept in view, gutter fixed, own offset per split view, offset kept in the session | Done | `internal/editor/view` (`widest`, `left`); `view/hscroll_test.go` (`TestHScrollSwipeAndShiftWheel`, `TestHScrollCaretFollows`, `TestHScrollDragPastEdge`, `TestHScrollIndependentViews`, `TestDragPastTopAndBottomScrolls`) | No soft wrap (proposal X23). The scroll range ends at the widest line seen so far (3.1) |
 
 ### 1.4 IDE window
 
@@ -155,6 +181,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | W11 | Ctrl+P opens a project file by name (lazy index off the UI thread) | Done | `ide/quickopen.go` | |
 | W12 | Session: tabs, active, split, bar width, expanded folders; missing files skipped | Done | `ide/session.go` | Also the scroll position of text tabs and every tab field |
 | W13 | Keymaps: VS Code default, JetBrains preset, `keymap.toml` | Done | `ide/keymap.go:254` | |
+| W15 | (extra) Graphics, disk image and hex tabs follow a rename or move of their file or parent folder, and close on delete | Done | `ide` `renamePath`, `closePath`; `ui/tabrename_test.go` (`TestRenameFollowedByEveryTabKind`, `TestDeleteClosesEveryTabKind`) | They used to keep the old path |
 | W14 | (extra, HANDOVER/manual) Tab strip scrolls | Done | `internal/ui/tabs.go`; `ui/tabscroll_test.go` (`TestTabStripScrollsAndKeepsActiveInView`, `TestTabStripWheelAndArrows`, `TestTabStripNoScrollWhenTabsFit`) | Wheel or sideways swipe, arrows at both ends, the shown tab kept in view. There is no tab list dropdown, only the arrows (decision (e)) |
 
 ### 1.5 Vim mode
@@ -359,51 +386,53 @@ value is over its budget). Run:
 `go run ./tools/bench -bin <stripped build of ./cmd/pagezero> [-packages <dir>]`.
 Rule: the bench is measured on a quiet machine, locally; CI is not used.
 
-| Measure | Budget | Last value found in the docs | Source of that value |
-| --- | --- | --- | --- |
-| Cold start to first frame (median) | 300 ms | none recorded | HANDOVER and CHANGELOG state the budget only. Gio on macOS needs about 290 ms for the second frame; Metal start-up alone takes about 400 ms on the slow Intel VM (budgets.toml) |
-| RAM, no project (macOS lifetime peak) | 60 MB | 46-56 MB over 20 runs (before the fix 49-75 MB) | HANDOVER "Known problems", `docs/notes/macos-drawables-ram.md` |
-| RAM, 50-file project | 120 MB | 110.8-118.1 MB over 3-8 runs | HANDOVER "Budgets" |
-| Idle CPU | 0.5 % | 0.04-0.14 % on a real Mac; 0.5-1.1 % on the macOS Intel VM | `budgets.toml` comment |
-| Idle frames per second | 0.5 fps | none recorded | |
-| Open 1 MB file and colour it | 100 ms | none recorded | |
-| Key latency p99 (own work, no window) | 8 ms | median 0.8 ms and p99 about 11 ms on the Intel VM; Apple silicon: none recorded. `TestKeyLatency1MB` is timing sensitive | `budgets.toml` comment, HANDOVER |
-| Binary size (stripped) | 25 MB | two slices of 14-15 MB each; the macOS universal binary is about 29.6 MB, over 25 MB | `docs/release.md` (macOS section). The budget is meant for one slice |
-| Release package size, each | 25 MB | macOS DMG about 18.7 MB; the other formats: none recorded | `docs/release.md` |
+### 2.1 Measured on `release-1.0`
+
+macOS arm64, `2fc9710`, the machine was not fully quiet (load about 4-6).
+Packages come from the `f5-bench` branch run.
+
+| Measure | Budget | Measured | Pass | Note |
+| --- | --- | --- | --- | --- |
+| Binary (stripped, one architecture slice) | 25 MiB | 23.81-23.95 MiB | yes | The bench measures in MiB; the arm64 slice is 23.95 MiB stripped. The universal macOS binary holds two slices. Margin about 1 MiB |
+| Cold start to first frame (median) | 300 ms | 269-278 ms | yes, thin | Single runs reach about 300 ms; one full run on a loaded machine gave 301.7 ms |
+| RAM, no project (macOS lifetime peak) | 60 MB | 58.75-60.38 MB | borderline | Bimodal: one Metal drawable about 49-53 MB, two drawables about 59-60.4 MB. The `f5-bench` branch alone gave 59.8 |
+| RAM, 50-file project | 120 MB | 92-106 MB | yes | |
+| Idle CPU | 0.5 % | 0.02 % (0.44 % under load) | yes | |
+| Idle frames per second | 0.5 fps | 0 (one run 1.30 under load) | yes, quiet | The 1.30 run was under load |
+| Open 1 MB file and colour it | 100 ms | 4.25-4.58 ms | yes | |
+| Key latency p99 (own work, no window) | 8 ms | 0.51-1.00 ms | yes | |
+| Package: dmg | 25 MB | 18.7 MB | yes | |
+| Package: zips | 25 MB | 8.5-9.5 MB | yes | |
+| Package: setup.exe | 25 MB | 5.9-6.9 MB | yes | |
+| Package: tar.gz | 25 MB | 8.1-9.0 MB | yes | |
+| Package: deb | 25 MB | 5.9-6.9 MB | yes | |
+| Package: AppImage | 25 MB | 8.3 and 9.15 MB | yes | Two architectures |
+
+**Cold start and no-project RAM have thin margins.** Both sit within a few
+percent of their budgets (the cold start median is 22-31 ms under, the RAM
+peak touches the line in the two-drawable mode). The runs above were made on
+a machine that was not quiet, so both must be measured again on a quiet
+machine, from the final packages, before the release. The other measures have
+room.
 
 Per-runner overrides in `budgets.toml`: `linux-amd64` and `linux-arm64`
 `ram_no_project_mb = 100` (software GL, about 70 MB extra); `macos-amd64`
 `startup_ms = 600`, `key_p99_ms = 20`, `idle_cpu_percent = 1.0`. These are
 for CI runners that are not in use now.
 
-### 2.1 Fresh run placeholder (quiet machine, to be filled in)
-
-Date: ____  Machine: ____  OS: ____  Commit: ____  Binary: ____ MB (stripped, one arch)
-
-| Measure | Budget | Run 1 | Run 2 | Run 3 | Median / peak | Pass |
-| --- | --- | --- | --- | --- | --- | --- |
-| Cold start (ms) | 300 | | | | | |
-| RAM no project (MB) | 60 | | | | | |
-| RAM 50-file project (MB) | 120 | | | | | |
-| Idle CPU (%) | 0.5 | | | | | |
-| Idle fps | 0.5 | | | | | |
-| Open 1 MB (ms) | 100 | | | | | |
-| Key p99 (ms) | 8 | | | | | |
-| Binary (MB) | 25 | | | | | |
-| Packages (MB, each) | 25 | | | | | |
-
 ## 3. Known limits and open points
 
 Sources: HANDOVER "Known problems", manual sections 24 and 25, CHANGELOG,
-code comments. The code has no TODO/FIXME comments.
+code comments. The code has no TODO/FIXME comments. Items fixed since the
+draft are gone (K1 the help panel on every error, K14 merged into K13, the
+BASIC-profile refactor); ids keep their old numbers.
 
 ### 3.1 Points given by the owner (all confirmed against the code or docs)
 
 | # | Point | Where it shows | Impact / note |
 | --- | --- | --- | --- |
-| K1 | The help panel opens on every BASIC runtime error | `ui/assistrun.go:106-153` (`showRuntime` ends in `explainFinding` for every error) | Intrusive when a program is run repeatedly; no setting turns it off. See proposal X5 |
-| K2 | Vim mode takes Ctrl+letter on Windows and Linux; Ctrl+G (Go to Line) is lost in Vim mode | `ide/keymap.go` `VimShift`, `VimShadowed`; manual lists the shadowed keys; HANDOVER "Open points" | Workaround Ctrl+Shift+letter, except where the keymap binds that itself. Needs real Windows/Linux keyboards (4) |
-| K3 | Power-on RAM pattern follows libsidplayfp | `internal/sid/c64.go:164` | The code comment says the pattern is the one VICE (x64sc) leaves at power-on (runs of 4 bytes of `$FF`/`$00`) and the reset path "as in libsidplayfp and vsid". Wording of the owner's note and of the comment differ: confirm which is meant. VICE random bit flips are not modelled |
+| K2 | Vim mode takes Ctrl+letter on Windows and Linux; Ctrl+G (Go to Line) has no key in Vim mode there | `ide/keymap.go` `VimShift`, `VimShadowed`; manual lists the shadowed keys; HANDOVER "Open points" | Workaround Ctrl+Shift+letter, except where the keymap binds that itself. Needs real Windows/Linux keyboards (4) |
+| K3 | Power-on RAM pattern follows VICE (x64sc) | `internal/sid/c64.go:164` | The code comment is right: runs of 4 bytes of `$FF`/`$00` as VICE x64sc leaves them at power-on (the earlier draft said libsidplayfp; only the reset path is "as in libsidplayfp and vsid"). VICE's random bit flips are not modelled |
 | K4 | PSID without user ROMs uses a stand-in KERNAL | `internal/sid/c64.go:9`, `sid/engine.go:53,195` | IRQ chain stub only; tunes that call real KERNAL routines may differ. No ROM data in the repo (rule) |
 | K5 | `.pzproj` zip ratio cap is 500 | `internal/pzpack/walk.go:19-22` (`MaxRatio = 500`, applies from `RatioFloor` 8 MB) | A legitimate, very compressible file above 8 MB can be refused |
 | K6 | CR/LF in names are rejected | `internal/project/paths.go:53` (control characters `< 0x20`), `pzpack/pack.go:79` | Matches the safety rule; a rare legal file name on Linux cannot be used |
@@ -412,14 +441,17 @@ code comments. The code has no TODO/FIXME comments.
 | K9 | Heat-map writes are sampled | `internal/ide/heatgfx.go` (`heatSample`), CHANGELOG "Heat map tab" | Reads and writes come from sampled CPU history; exact executes from `prof`; RAM diffs between polls (about 4 % emulation cost) |
 | K10 | cc65 nested-block locals absent from its debug info | `docs/c-compilers.md` "cc65 stack locals"; manual 1686 | Locals of nested blocks cannot be watched |
 | K11 | NUFLI has no real `.nuf` samples | `gfx/gfxfile/nufli.go`; `PAGEZERO_GFX_SAMPLES` | Reader and writer tested with synthetic data only |
-| K12 | NUFLI import uses bitmap-then-place | `ui/gfx_import.go:55` | Converted as a hires bitmap, then laid into NUFLI; the other modes use the per-line quantizer |
-| K13 | Hires FLI / FLI Designer 2 import untested | `gfxfile/fli.go`, CHANGELOG | |
-| K14 | FLI Designer 2 checked only on a converted file | same | |
-| K15 | 50-file RAM margin thin (111-118 of 120 MB) | `tools/bench/project.go`; HANDOVER | A single extra feature that holds memory can break the budget |
-| K16 | Cold start over 300 ms on a loaded machine | bench; HANDOVER (timing tests fail under load) | Needs a quiet-machine bench (2.1) |
-| K17 | Wayland drop tested only on Sway | `ui/nativedrop_wayland.go`, `docs/notes/gio-drag-drop.md`; patched Gio in `third_party/gioui.org` | GNOME (Mutter) and KDE (KWin) untested |
+| K12 | NUFLI import is bitmap-then-place | `ui/gfx_import.go:55` | Converted as a hires bitmap, then laid into NUFLI; the other modes use the per-line quantizer |
+| K13 | Hires FLI / FLI Designer 2 import untested | `gfxfile/fli.go`, CHANGELOG | FLI Designer 2 was checked only on a converted file |
+| K15 | No-project RAM is bimodal and touches the budget | `internal/ui/metallayer_darwin.go`; `docs/notes/macos-drawables-ram.md`; 2.1 | One drawable about 49-53 MB, two drawables about 59-60.4 MB against 60 MB (the `f5-bench` branch alone: 59.8). Decision (a) |
+| K16 | Cold start has no margin on a loaded machine | bench; 2.1 | Median 269-278 ms, single runs about 300 ms, one full run 301.7 ms under load. Re-measure on a quiet machine |
+| K20 | Second vendored Gio patch: macOS `Configure` scale | `third_party/gioui.org/app/os_macos.go`, `pagezero-macos-scale.patch`, `docs/notes/gio-macos-configure-scale.md` | The window was sized with `NSScreen.mainScreen` (the key window's screen), so a title change with another display as main doubled the window width (drawables 2 x 24.9 MB instead of 2 x 9 MB, about 38 MB). Re-apply on a Gio upgrade; not reported upstream (decision (d)) |
+| K21 | A missing translation key shows the English text, not the id | `internal/i18n/i18n.go` (`lookup` falls back to `base`) | Only a key missing from English too gives the id. The comments on `T` and `TF` still say "the id itself" |
+| K22 | A 1 MB single-line file lays out the whole line on every frame (about 7 ms) | `internal/editor/view`; `TestFrameOfOneLongLineIsBounded` | Only the visible columns are shaped (CHANGELOG), but the layout still walks the line. Inside the 8 ms key budget, not in the 100 ms open budget |
+| K23 | Sideways scroll ends at the widest line seen so far | manual (editing section); `view/hscroll_test.go` | The lines on screen and the caret's line are measured; scroll down to bring a wider line into range |
+| K17 | Wayland drop tested only on Sway | `ui/nativedrop_wayland.go`, `docs/notes/gio-drag-drop.md`; patched Gio in `third_party/gioui.org` (first patch) | GNOME (Mutter) and KDE (KWin) untested |
 | K18 | AppImage not tried on a real desktop | `tools/release/linux/build.sh`; release.md | Smoke-tested in a container only |
-| K19 | Machine profile refactor (package 15) in progress | `internal/machine` (only C64 defined); `internal/ide`, `music`, `memmap`, `memdoc`, `ui/preview.go` import it | Branch not part of `release-1.0`; the audit saw the profile partly used. Whatever lands later must not move the budgets |
+| K19 | VIC-20 has no machine profile | `internal/machine` (`C64`, `Plus4`, `C128`) | The spec names `xvic`. Plus/4 and C128 are syntax-only: nothing is run for them. Decision (c) |
 
 ### 3.2 Other limits (from HANDOVER, manual 24 and 25, CHANGELOG)
 
@@ -435,25 +467,24 @@ code comments. The code has no TODO/FIXME comments.
 | O8 | oscar64 and llvm-mos tested on macOS arm64 only; not their Windows/Linux builds, C++ sources, register-kept locals; inlined calls cannot be stepped into | HANDOVER, manual 25 |
 | O9 | KickAssembler warnings and Windows path shapes unverified | HANDOVER |
 | O10 | Git panel: not tried with real GitHub/ssh, credential helpers, Git for Windows; no add/remove submodule, cherry-pick, revert, interactive rebase | manual 24 and 25 |
-| O11 | C and Prog8 project templates never built with real compilers (structure test only) | `templates/templates_test.go:150`, HANDOVER |
-| O12 | Debugger: breakpoint persistence now exists (HANDOVER still says "not saved"); live preview off by default; CPU history needs VICE 3.10 (older: sampling fallback) | CHANGELOG, `docs/profiler.md` |
+| O12 | Debugger: live preview off by default; CPU history needs VICE 3.10 (older: sampling fallback) | CHANGELOG, `docs/profiler.md` |
 | O13 | Disk: no turbo tape decoding; tapes and partitions are read only (partition writes only for 1581 in the disk library); padding of tape sequential files not trimmed | manual 24, HANDOVER |
 | O14 | Cartridges: no EasyFlash API (EAPI), no other hardware types; a debugged cartridge starts by a reset after the points are set | HANDOVER, `docs/cartridges.md` |
-| O15 | Editor shell: tab strip does not scroll; graphics tab does not follow a file rename; the minimap tick in the View menu is not visible in screenshots | HANDOVER, manual 24 |
+| O15 | Editor shell: no tab list dropdown (arrows only); the minimap tick in the View menu is not visible in screenshots | HANDOVER, manual 24 |
 | O16 | Double assembly while editing when both the gutter and the 6502 panel are on (each service has its own debounce); both capped at 256 KB | HANDOVER |
 | O17 | zpasm memory: 14-15 MB per MB of sparse source, about 40 MB per MB of dense source | HANDOVER |
 | O18 | Memory map reads sources only from the project and open buffers within 512 files of 4 MB | HANDOVER |
 | O19 | Compare with HEAD: no scroll sync; a file not in HEAD shows no markers | HANDOVER |
-| O20 | Vim: no `!` filters, `gq`, `gw`, `zf`, Vimscript; RE2 has no back-references or look-around; hjkl in the memory view needs a click on the dock first | HANDOVER, `search/vim.go` |
+| O20 | Vim: no Vimscript expressions; RE2 has no back-references or look-around; hjkl in the memory view needs a click on the dock first | HANDOVER, `search/vim.go` |
 | O21 | Settings dialog covers the common keys only | manual 24 |
-| O22 | Not implemented machines: C128, VIC-20, Plus/4 (BASIC 3.5/7.0 only as syntax) | manual 24, spec |
+| O22 | Machines: only the C64 runs. Plus/4 and C128 have syntax profiles (BASIC 3.5/7.0), VIC-20 has none | manual 24, spec, `internal/machine` |
 | O23 | No accessibility semantics in any panel (keyboard only) | HANDOVER (Git panel note) |
 | O24 | Timing-sensitive tests fail on a loaded machine (`TestKeyLatency1MB`, `TestAssembleSpeed`, `TestManyLinesAreLinear`, `TestOscar64DebugPathological`, `TestAsmInfoKeyPath`) | HANDOVER |
 | O25 | Gio macOS: invalid cgo Handle panic with no active display, worked around by `WaitForDisplay`; a race remains; not filed upstream | HANDOVER, `docs/notes/gio-macos-handle-panic.md` |
-| O26 | Vendored Gio (`third_party/gioui.org`, v0.10.3) carries a one-file Wayland patch to re-apply on every Gio upgrade | `third_party/gioui.org/PAGEZERO.md` |
+| O26 | Vendored Gio (`third_party/gioui.org`, v0.10.3) carries two patches (Wayland drag offers, macOS `Configure` scale) to re-apply on every Gio upgrade | `third_party/gioui.org/PAGEZERO.md` |
 | O27 | Real-window visual checks of the debugger and graphics editors were never done by hand | HANDOVER |
 | O28 | The PETSCII glyph table is approximate | HANDOVER |
-| O29 | Docs are partly stale: HANDOVER (dated 2026-12-05) names `f4-integration3` as newest and says breakpoints are not saved; manual 24 says the tab strip does not scroll (true for editor tabs, but the dock strip does) | this audit |
+| O29 | Docs are partly stale: the top of HANDOVER (dated 2026-12-05) still names `f4-integration3` as the newest branch | this audit |
 | O30 | The spec says "CI builds and tests every commit on native runners"; `.github/workflows/ci.yml` still triggers on push but Actions minutes are used up, so there is no CI evidence | CLAUDE.md, `.github/workflows/ci.yml` |
 
 ## 4. Owner manual checks
