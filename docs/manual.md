@@ -881,7 +881,9 @@ wheel moves it.
 
 **Heat map.** The Heat map tab draws the 64 KB as 256 by 256 pixels (row = high
 byte) with writes in red, reads in green and executes in blue, brighter for
-more. VICE has no access counters, so the counts come from the CPU history
+more. VICE has no access counters (its monitor `memmapshow` and `memmapzap`
+only keep "ever accessed" flags, and Homebrew's x64sc 3.10 is built without
+memmap support: the commands answer nothing), so the counts come from the CPU history
 before each stop (the last 8192 instructions), replayed on the 6502 core with
 the registers recorded for each instruction, once per instruction. It is a
 sample of what ran, not a complete count; the operand bytes and pointers are
