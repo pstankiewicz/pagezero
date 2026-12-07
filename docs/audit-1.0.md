@@ -1,6 +1,9 @@
-# PageZero 1.0 requirements audit (DRAFT)
+# PageZero 1.0 requirements audit
 
-Audited commit: `3aade6d` (`release-1.0`, branch `f5-audit`), 2026-12-07.
+Audited commit: `2fc9710` (head of `release-1.0`), 2026-12-07. The first draft
+was written against `3aade6d`; every row that the 18 first-parent merges since
+then touch was re-checked against the code and tests, and the budgets were
+measured again (section 2.1).
 Spec: `docs/spec-en.md` (final 1.0, dated 2026-12-03). Nothing in the code was
 changed for this audit.
 
@@ -19,19 +22,20 @@ changed for this audit.
 - How the audit was done: the spec was read in full; every row was checked by
   finding the implementing package and test files (symbol search, file
   listing); a sample of the code was read. `go build ./...` and
-  `go test -p 2 ./...` (86 packages, all `ok`, macOS arm64, some from the test
-  cache) pass on this checkout. Opt-in real-tool tests were run for a subset
+  `go test -p 2 ./...` (PKGS, macOS arm64) pass on this checkout. Opt-in real-tool tests were run for a subset
   (see 0.1). Windows and Linux behaviour was not run.
 - The code has no `TODO`, `FIXME` or `HACK` comment (grep over `internal`,
   `cmd`, `tools`; the only `XXX` hits are `$XXXX` format comments).
 
 ### 0.1 Real-tool runs made for this audit
 
-Totals of the matrix in section 1 (220 rows): **Done 188, Partial 24,
-Missing 6, N/A 2**; 13 rows carry an "unverified" remark. Rows that are
-`Missing` are mostly decisions or environment, not code: A15 (CI not
-running), A18 and A20 (no notarization or Windows signing), W14 (editor tab
-strip does not scroll), V12 (Vim `!`, `gq`, `gw`, `zf`), C5 (name check).
+Totals of the matrix in section 1 (220 rows): **Done DONE, Partial PARTIAL,
+Missing MISSING, N/A 2**; UNV rows carry an "unverified" remark. (The draft
+at `3aade6d` had 188 / 24 / 6 / 2: W14, V12 and B9 moved to Done, P4 and P5
+to Done after the measurements, P3 from Done to Partial because the no-project
+RAM is at the budget line.) The four rows that are `Missing` are decisions or
+environment, not code: A15 (CI not running), A18 and A20 (no notarization or
+Windows signing), C5 (name check).
 
 Environment: macOS arm64, Go 1.27.4, with VICE (`x64sc`), ACME, 64tass, cc65,
 Java and clangd installed; no KickAssembler jar, DASM, oscar64, llvm-mos,
@@ -50,13 +54,13 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | # | Requirement (spec) | Status | Evidence | Note |
 | --- | --- | --- | --- | --- |
 | P1 | "Hard lightness budgets (measured in CI on every commit)" | Partial | `tools/bench` (`main.go`, `project.go`, `packages.go`), `tools/bench/budgets.toml`; tests `tools/bench/*_test.go` | The harness exists and is run locally. CI workflow `.github/workflows/ci.yml` exists but Actions minutes are used up, so nothing is measured in CI now (project rule: local only). See section 2 |
-| P2 | Cold start < 300 ms | Partial | bench `startup_ms = 300` | Met on a quiet Mac per owner notes; over 300 ms on a loaded machine (see 3). No fresh run in this audit |
-| P3 | RAM no project < 60 MB | Done | bench `ram_no_project_mb = 60`; `internal/ui/metallayer_darwin.go` (2 drawables); `docs/notes/macos-drawables-ram.md` | 46-56 MB over 20 runs (HANDOVER). Measure is the macOS lifetime peak (owner decision). Linux runners get 100 MB override (no GPU) |
-| P4 | RAM with a 50-file project < 120 MB | Partial | `tools/bench/project.go`, `-bench-project` | 110.8-118.1 MB: passes, margin thin |
-| P5 | Installer < 25 MB (without VICE/compilers) | Partial | `tools/bench/packages.go` | DMG about 18.7 MB (release.md). The macOS universal binary is about 29.6 MB, two slices of 14-15 MB; the budget "meant for one slice" per release.md. Other package sizes not measured here |
-| P6 | Key to pixel < 8 ms | Done | bench `key_p99_ms = 8`; `TestKeyLatency1MB` (`internal/ui`) | Measured without a window (own work only); frame drawing is reported, not budgeted (see budgets.toml). Timing test flaky under load |
-| P7 | Open 1 MB file < 100 ms with full highlighting | Done | bench `open_1mb_ms = 100` | No number in the docs: unverified until the bench is run |
-| P8 | CPU idle 0 % (no render loop without events) | Done | bench `idle_cpu_percent = 0.5`, `idle_fps = 0.5`; native drop targets "sleep in poll" (CHANGELOG) | Budget is 0.5 %, not 0 (Go runtime timers) |
+| P2 | Cold start < 300 ms | Partial | bench `startup_ms = 300` | Median 269-278 ms in the runs of 2.1, but single runs reach about 300 ms and one full run on a loaded machine gave 301.7 ms. Margin is thin; re-measure on a quiet machine |
+| P3 | RAM no project < 60 MB | Partial | bench `ram_no_project_mb = 60`; `internal/ui/metallayer_darwin.go` (2 drawables); `docs/notes/macos-drawables-ram.md` | 58.75-60.38 MB in 2.1 (bimodal: about 49-53 MB with one Metal drawable, 59-60.4 MB with two). The two-drawable mode touches the 60 MB budget; the `f5-bench` branch alone gave 59.8. Measure is the macOS lifetime peak (owner decision). Decision (a) in 0.2. Linux runners get a 100 MB override (no GPU) |
+| P4 | RAM with a 50-file project < 120 MB | Done | `tools/bench/project.go`, `-bench-project` | 92-106 MB in 2.1 (was 110.8-118.1 before the macOS scale patch, the bounded assistants and the BASIC token views) |
+| P5 | Installer < 25 MB (without VICE/compilers) | Done | `tools/bench/packages.go` | All packages are under 25 MB (`f5-bench` run): dmg 18.7, zips 8.5-9.5, setup 5.9-6.9, tar.gz 8.1-9.0, deb 5.9-6.9, AppImage 8.3/9.15 MB. The stripped macOS binary is 23.81-23.95 MiB per architecture slice, so the binary budget (25 MiB, the bench measures in MiB) has about 1 MiB of margin (proposal X22) |
+| P6 | Key to pixel < 8 ms | Done | bench `key_p99_ms = 8`; `TestKeyLatency1MB` (`internal/ui`) | p99 0.51-1.00 ms in 2.1. Measured without a window (own work only); frame drawing is reported, not budgeted (see budgets.toml). Timing test flaky under load |
+| P7 | Open 1 MB file < 100 ms with full highlighting | Done | bench `open_1mb_ms = 100` | 4.25-4.58 ms in 2.1 |
+| P8 | CPU idle 0 % (no render loop without events) | Done | bench `idle_cpu_percent = 0.5`, `idle_fps = 0.5`; native drop targets "sleep in poll" (CHANGELOG) | Idle CPU 0.02 % (0.44 % under load), idle fps 0 (one run 1.30 under load). Budget is 0.5 %, not 0 (Go runtime timers) |
 | P9 | One native binary, no Electron/browser/Python at runtime | Done | `cmd/pagezero`; cgo only for SID and audio (`third_party/`) | Packages ship `MANUAL.md` next to it |
 | P10 | Always offline: help, memory map, opcodes, KERNAL docs built in | Done | `internal/helpref`, `internal/memdoc`, `internal/c64`; `go:embed` data | Only network code: `internal/ultimate` (LAN HTTP, user-started) |
 | P11 | Built-in BASIC tokenizer, 6502 assembler, converters, disk images | Done | `internal/lang/basic`, `internal/zpasm`, `internal/gfx/convert`, `internal/disk` | |
@@ -71,10 +75,10 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 
 | # | Requirement (spec) | Status | Evidence | Note |
 | --- | --- | --- | --- | --- |
-| A1 | One process; VICE, compilers, clangd, Ultimate separate processes; a crash does not close the IDE | Done | `internal/vice`, `internal/toolchain`, `internal/lsp`, `internal/ultimate` | Crash isolation: fake-VICE tests (`PAGEZERO_FAKE_VICE`); not stress-tested on a real VICE kill (unverified) |
-| A2 | Core modules are separate Go packages tested without a GUI (`m6502`, `lang`, `gfx`, `vice`, `debuginfo`, `sid`) | Done | all present, 689 test files | |
-| A3 | Go, version pinned in `go.mod`, one module, packages in `internal/` | Done | `go.mod`, 59 packages | |
-| A4 | Gio, draws only on events | Done | Gio 0.10.3 vendored in `third_party/gioui.org` with a Wayland patch | A vendored patched Gio needs re-applying on upgrade |
+| A1 | One process; VICE, compilers, clangd, Ultimate separate processes; a crash does not close the IDE | Done | `internal/vice`, `internal/toolchain`, `internal/lsp`, `internal/ultimate` | Crash isolation: fake-VICE tests (`PAGEZERO_FAKE_VICE`); not stress-tested on a real VICE kill (unverified). VICE start-up: the launch is repeated up to 3 times on fresh ports when a port is taken (`vice/portrace_test.go`); the monitor must answer with the launch nonce in `NetworkServerName` (`vice/session.go:330`, `foreign_test.go`), so a foreign VICE is never driven; VICE runs in the project folder or the user's home (`vice/config.go` `WorkDir`) |
+| A2 | Core modules are separate Go packages tested without a GUI (`m6502`, `lang`, `gfx`, `vice`, `debuginfo`, `sid`) | Done | all present, 662 test files | |
+| A3 | Go, version pinned in `go.mod`, one module, packages in `internal/` | Done | `go.mod`, 57 directories under `internal/` (`go list ./...` gives 90 packages with `cmd`, `tools` and `third_party`) | |
+| A4 | Gio, draws only on events | Done | Gio 0.10.3 vendored in `third_party/gioui.org` with two patches (Wayland drag offers in `app/os_wayland.go`; macOS `Configure` scale in `app/os_macos.go`), see `third_party/gioui.org/PAGEZERO.md` | A vendored patched Gio needs both patches re-applied on upgrade; neither is reported upstream (decision (d)) |
 | A5 | Own piece table + own editor widget | Done | `internal/editor/buffer/buffer.go:1` (piece table), `internal/editor/view` | |
 | A6 | Hand-written incremental lexers per language, no tree-sitter | Done | `internal/lang/{asm,basic,clang,prog8,sbasic}/lexer.go`, `internal/syntax` | |
 | A7 | LSP client for clangd (optional) | Done | `internal/lsp`; real: `PAGEZERO_CLANGD_TESTS` (`internal/lsp/clangd_*_test.go`) | clangd 21 only |
@@ -83,10 +87,10 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | A10 | VICE binary monitor over TCP 127.0.0.1 | Done | `internal/vice/binmon`; real: `internal/vice/real_*_test.go` | |
 | A11 | TOML configuration, user + project, project cannot choose programs | Done | `internal/settings`, `internal/project` | |
 | A12 | User scripts: gopher-lua, "later phase" | N/A | no Lua anywhere | Spec defers it; not in 1.0 scope |
-| A13 | Tests: golden files, UI tests without a window, real-tool tests skipped when tools are missing | Done | 136 `TestReal*`/`TestVice*` functions across 74 files, all gated by env | Skipped tests are invisible in a normal run |
+| A13 | Tests: golden files, UI tests without a window, real-tool tests skipped when tools are missing | Done | 143 `TestReal*`/`TestVice*` functions across 85 files, all gated by env | Skipped tests are invisible in a normal run |
 | A14 | Three platforms are a requirement (macOS/Windows/Linux, amd64+arm64) | Partial | `GOOS=windows go vet`; `tools/release` builds all; nativedrop per OS; `ide/trash_windows.go` | Only macOS arm64 was run by hand. Linux: tests in a container, X11 and Sway drop. Windows: cross-vet, installer built, never run (3) |
 | A15 | CI builds and tests every commit on native runners of the three systems | Missing | `.github/workflows/ci.yml` exists | Not exercised: Actions minutes used up (owner rule). Contradicts the spec sentence until it is active again |
-| A16 | Paths via `path/filepath`, CRLF, case-insensitive names, `x64sc.exe` on Windows | Done | `internal/project/paths.go:53`, `internal/vice/config.go:130` | Windows runtime unverified (not run) |
+| A16 | Paths via `path/filepath`, CRLF, case-insensitive names, `x64sc.exe` on Windows | Done | `internal/project/paths.go:53`, `internal/vice/config.go` (program name from the machine profile `ViceBinary`) | Windows runtime unverified (not run) |
 | A17 | Packages: `.zip` and installer on Windows | Done | `tools/release` (NSIS), `docs/release.md` | Built, never run on Windows |
 | A18 | Signed and notarized `.dmg` on macOS | Missing | `docs/release.md:63`: ad-hoc signature, not notarized | Owner decision: no Apple ID, owner signs himself. Manual section 24 says so |
 | A19 | AppImage, `.tar.gz`, `.deb` on Linux | Partial | `tools/release/linux/build.sh`, CHANGELOG (AppImage "smoke-tested in the container") | AppImage never run on a real desktop |
@@ -104,7 +108,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | E6 | Block folding | Done | `internal/editor/fold/fold.go`, `view/fold.go`, session keeps folds (`ide/session.go:307`) | |
 | E7 | Minimap | Done | `internal/editor/view/minimap.go`, View > Minimap | |
 | E8 | 2x2 split view | Done | `internal/ide/layout.go`, `internal/ui/tabs.go` | Tabs can be dragged between groups since f5-gfx-ui |
-| E9 | Tabs; session restored after restart | Done | `internal/ide/session.go:386` (`SaveSession`), `ui/shell_test.go` | |
+| E9 | Tabs; session restored after restart | Done | `internal/ide/session.go:386` (`SaveSession`), `ui/shell_test.go`; `ide/shell_test.go` `TestSessionKeepsEveryTabField` | Every tab field survives validation (`Bin` used to be dropped); the first visible line and column of each text tab are saved (`maxSessionScroll`) |
 | E10 | Gutter: line number | Done | `internal/gutter`, `internal/editor/view` | |
 | E11 | Gutter: 6502 cycles (`4`, `4+`, `2+`) | Done | `internal/gutter` (3 files, 11 tests), `docs/zpasm.md` "Gutter" | zpasm sources only; KickAssembler, ca65 and DASM get address columns from the last build, no live cycles |
 | E12 | Gutter: bytes, address from the listing | Done | same; `ide/linetable.go` for build maps | |
@@ -149,9 +153,9 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | W9 | Graphics editors are tabs like files | Done | `internal/ui/gfxed`, `tab.bt`, `tab.dt` | |
 | W10 | Same document in two groups (shared buffer, separate view) | Done | `ide/layout.go`, CHANGELOG | |
 | W11 | Ctrl+P opens a project file by name (lazy index off the UI thread) | Done | `ide/quickopen.go` | |
-| W12 | Session: tabs, active, split, bar width, expanded folders; missing files skipped | Done | `ide/session.go` | |
+| W12 | Session: tabs, active, split, bar width, expanded folders; missing files skipped | Done | `ide/session.go` | Also the scroll position of text tabs and every tab field |
 | W13 | Keymaps: VS Code default, JetBrains preset, `keymap.toml` | Done | `ide/keymap.go:254` | |
-| W14 | (extra, HANDOVER/manual) Tab strip scrolls | Missing | manual section 24, HANDOVER "Not done in the shell" | Manual and CHANGELOG disagree: CHANGELOG says the debug *dock* tab strip scrolls; editor tab strip does not |
+| W14 | (extra, HANDOVER/manual) Tab strip scrolls | Done | `internal/ui/tabs.go`; `ui/tabscroll_test.go` (`TestTabStripScrollsAndKeepsActiveInView`, `TestTabStripWheelAndArrows`, `TestTabStripNoScrollWhenTabsFit`) | Wheel or sideways swipe, arrows at both ends, the shown tab kept in view. There is no tab list dropdown, only the arrows (decision (e)) |
 
 ### 1.5 Vim mode
 
@@ -167,8 +171,8 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | V8 | `vim.toml` with `map/noremap/set`, leader; optional `.vimrc` subset | Done | `vim/config.go`, `mapping.go` | |
 | V9 | Multiple carets from visual block, relative line numbers, `hjkl` in graphics editors and memory view | Partial | `ui/vim.go:666` (gfxhjkl option) | hjkl in the memory view needs a click on the dock first (HANDOVER) |
 | V10 | Own implementation, no Neovim; key to buffer state test suite | Done | `vim/*_test.go` ("hundreds of cases") | |
-| V11 | (implied) Same Ctrl keys as the IDE | Partial | `ide/keymap.go` `VimShift`, `VimShadowed` | On Windows/Linux Vim takes Ctrl+letter; Ctrl+G (Go to Address) is lost in Vim mode (3) |
-| V12 | Not supported: `!` filters, `gq`, `gw`, `zf`, Vimscript expressions | Missing | HANDOVER | Beyond the spec list; informational |
+| V11 | (implied) Same Ctrl keys as the IDE | Partial | `ide/keymap.go` `VimShift`, `VimShadowed` | On Windows/Linux Vim takes Ctrl+letter; Ctrl+G (Go to Line, `ide/keymap.go:146`) has no key in Vim mode (3) |
+| V12 | (extra) `!` filters, `gq`, `gw`, `zf` (were listed as unsupported) | Done | `internal/editor/vim`: `filter.go`, `filterop.go`, `filter_unix.go`, `filter_windows.go`, `format.go`, `options.go` (`textwidth`); tests `filter_test.go`, `filterasync_test.go`, `format_test.go`, `fold_test.go` | `!` and `:{range}!cmd` run in the background with a time limit, capped and checked output, one undo step; `Esc` or `Ctrl-C` stops it. `gq`/`gw` format to `textwidth`; `zf zF zd zE :fold` make folds by hand. Vimscript expressions stay unsupported |
 
 ### 1.6 Languages and compilers
 
@@ -180,7 +184,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | L4 | BASIC debugging: lines, variables, errors | Done | `internal/debugger/basic.go`, `basicvar.go`, `basicwatch.go`; real: `real_basicvar_test.go`, `real_basicvar_wedge_test.go` | |
 | L5 | Structured BASIC `.sbas` to numbered V2, source line to BASIC line map | Done | `internal/lang/sbasic/compile.go`, `names.go`, `asm.go`; `internal/build/builtin/sbasic.go` | Each construct (if/else, do/loop, while, sub, const, include, asm, data/restore label) was not re-run one by one in this audit |
 | L6 | Simons' BASIC, TSB (`.sbs`, `.tsb`, `#dialect`) | Partial | `internal/lang/basic/dialect*.go`, `docs/basic-dialects.md`; real tests `internal/vice/real_dialect_test.go`, `internal/debugger/real_dialect_test.go` need `PAGEZERO_SIMONS_IMAGE` / `PAGEZERO_TSB_IMAGE` | Tokenizer and help exist; running needs the user's extension image; never run against a real image (manual 25) |
-| L7 | BASIC 3.5/7.0 as syntax only, `#dialect basic35/basic7`, load `$1001`/`$1C01` | Done | `lang/basic/machine*.go`; `project/project.go:520`; real: `real_machine_test.go` (xplus4, x128) | Not run on a C64, by design |
+| L7 | BASIC 3.5/7.0 as syntax only, `#dialect basic35/basic7`, load `$1001`/`$1C01` | Done | `lang/basic/machine*.go`; `project/project.go:520`; real: `real_machine_test.go` (xplus4, x128); `internal/machine` (`Plus4`, `C128`) | Not run on a C64, by design. `machine = "plus4"` or `"c128"` in a project gives its own message (use a `dialect`); nothing is run for them. A BASIC 3.5/7.0 address such as `53280` is no longer described as a C64 register |
 | L8 | Assembler `.asm .s .a .tas`, zpasm (ACME and 64tass syntax) | Done | `internal/zpasm`; `parity_test.go` (golden bytes from real ACME and 64tass in `testdata/parity`); `ui/explorer.go:621` | Live comparison: real `internal/toolchain/parity_real_test.go` |
 | L9 | External: ACME, 64tass, KickAssembler, ca65/ld65, DASM | Done | `internal/toolchain` (13 files); real: `PAGEZERO_REAL_TOOLS`, `PAGEZERO_KICKASS_JAR`, `PAGEZERO_DASM` | ACME, 64tass, ca65, KickAssembler 5.25 run for real. DASM tests exist but were never run (HANDOVER); DASM has a listing/symbol loader only |
 | L10 | C: cc65, llvm-mos, oscar64 with line debugging; locals where provided | Done | `internal/build/c.go`, `internal/debuginfo`; real: `build/real_c_test.go`, `ide/real_debug_c*_test.go`, `real_locals*_test.go`, `real_oscar_locals_test.go` | macOS arm64 only. Not verified: Windows/Linux compiler builds, C++, register locals. cc65 nested-block locals absent (3) |
@@ -198,8 +202,8 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | M1 | BASIC assistant rules (collisions, keyword in name, FOR/NEXT, nesting, GOSUB/RETURN, flow, DIM, DEF FN, jumps, ranges, strings, overflow, READ vs DATA, type mismatch) with message, reason, quick fix | Done | `internal/lang/basic/assist.go`, `assist_check.go`, `assist_flow.go`, `lint.go`; `internal/ui/assist*.go`; quick fix Mod+. (`ide/keymap.go:114`) | Rule by rule coverage not counted in this audit (unverified per rule) |
 | M2 | Works on dialects and on `.sbas` through its compiled listing | Done | `lang/sbasic/assist.go` | |
 | M3 | BASIC run time errors via VICE checkpoint `$A437` (`$E38B` for dialects) and END/STOP, line from `$39/$3A`, variables | Done | `internal/debugger/points.go:117` (`basicErrorHook = 0xA437`), `debugger/basic.go:193`, `session.go:106`; real: `ide/real_basicrun_test.go` | |
-| M4 | Error shown at its source line: red underline, translation, line variables, quick fix, "fix, then run again" | Done | `ui/assistrun.go:106`; `assistmsg.go` | Opens the help panel on every error (3) |
-| M5 | `[debug] basic_error_stop` | Done | `settings/settings.go:146` | |
+| M4 | Error shown at its source line: red underline, translation, line variables, quick fix, "fix, then run again" | Done | `ui/assistrun.go:154`; `assistmsg.go`; `ui/errorhelp_test.go` | The help panel opens on a run time error unless `[debug] error_help = false` (default on; row "Help on run errors" in File > Settings) |
+| M5 | `[debug] basic_error_stop`, `[debug] error_help` | Done | `settings/settings.go` | |
 | M6 | Watch does not slow the program | Done | checkpoints only on error and END | Claim from docs: unverified by measurement |
 | M7 | Machine code assistant: branch range, zp/absolute, 16-bit immediate, missing `#`, RO/ROM writes, `jsr` without `rts`, stack, labels, unreachable, IRQ handlers, self-modifying code, segments over BASIC/I/O/KERNAL, illegal opcodes; C: `volatile`, big locals, `int` counters | Done | `internal/lang/mcassist/asm_checks.go`, `asm_flow.go`, `asm_model.go`, `c.go`; real: `illegal_real_test.go` (`PAGEZERO_ASM_TOOLS`) | Rule by rule unverified |
 | M8 | Run time errors of machine code: JAM, BRK, stack over/underflow, jump to unloaded memory, RTS/RTI, execution in I/O; `-jamaction 2`; once per place, max 16 | Done | `internal/debugger/machinewatch.go`, `vice/config.go:274`, `ide/machinerun.go`; real: `ide/real_machinerun_test.go`, `real_machinerun_c_test.go` | |
@@ -211,7 +215,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | R1 | 6502 panel with cycles, bytes, two-way line sync | Done | `internal/preview` (85 tests), `ui/preview.go` | |
 | R2 | Providers: C (cc65/llvm-mos/oscar64), Prog8, assembler, `.sbas`, BASIC token bytes, BASIC to 6502 (MOSpeed) | Done | `internal/preview`, `build/mospeed.go`; real: `preview/real_test.go` (`PAGEZERO_PREVIEW_TOOLS`), `real_prog8_test.go`, `mospeed_test.go` | C rows are the disassembly of the linked program limited to the file's functions, not the `-S` text the spec names |
 | R3 | Selection sums | Done | `internal/preview` | |
-| R4 | Raster budget (63/65 cycles, badlines) | Done | `internal/machine/machine.go`, `ui/preview.go` | |
+| R4 | Raster budget (63/65 cycles, badlines) | Done | `internal/machine/machine.go` (`Timing`), `ui/preview.go` | Timing is part of the machine profile |
 | R5 | Diff between versions or compilers | Done | `ui/preview_compare.go` | |
 | R6 | Live compile with debounce, visible only, trusted folder or on demand | Done | `ui/preview.go:427`, `ui/trust.go` | Double assembly with the gutter (known, 3) |
 | R7 | Click on an instruction sets a breakpoint at its address | Done | CHANGELOG; `ui/preview.go` | |
@@ -262,7 +266,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 
 | # | Requirement (spec) | Status | Evidence | Note |
 | --- | --- | --- | --- | --- |
-| D1 | F5/Ctrl+F5/Shift+F5; injection or `.d64` autostart; PAL/NTSC; warp | Done | `ide/controller.go:593`, `ide/debug.go`; real: `debugger/real_inject_test.go`, `ide/real_debug_test.go` | |
+| D1 | F5/Ctrl+F5/Shift+F5; injection or `.d64` autostart; PAL/NTSC; warp | Done | `ide/controller.go:593`, `ide/debug.go`; real: `debugger/real_inject_test.go`, `ide/real_debug_test.go` | A `.prg` of a watched run or a debug session is injected into RAM (an 8 KB program took about 22 s to start from the emulated drive, now about 5 s); disk images and programs behind a BASIC extension loader still use the drive. The VICE program and `-model` come from the machine profile |
 | D2 | Hot reload without reset, optional jump | Done | `ide/hotreload.go:186`; real: `ide/real_reload_test.go` | |
 | D3 | Snapshots with a list in the project | Done | `internal/snapshot`, `ide/snapshot.go`; `ide/snapshot_test.go` | Real-VICE restore not located among the real tests (unverified) |
 | D4 | Ultimate 64 / U2+ via REST, run only | Partial | `internal/ultimate` (21 tests) | Fake server only, never on a device; settings password stored in plain text |
@@ -273,7 +277,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | D9 | Stepping: into/over/out/to cursor/BASIC line/source line/single frame | Done | `debugger/linestep.go`, `ide/keymap.go:67`; real: `ide/real_debug_c_test.go` | Inlined calls in optimized oscar64 cannot be stepped into |
 | D10 | Registers and flags, editing | Done | `debugger/inspect.go`, `ui/dock*.go` | |
 | D11 | Call stack from JSR return addresses | Done | `debugger/session_test.go`, dock | |
-| D12 | Execution history with source | Done | `debugger/history.go`; real: `real_history_test.go` | CPU history command needs VICE 3.10 |
+| D12 | Execution history with source | Done | `debugger/history.go`, `historymon.go`; real: `real_history_test.go` (`TestRealHistory`) | CPU history command needs VICE 3.10. The text monitor is half-closed and drained (`hangUp`), so VICE keeps serving the binary monitor; the per-hold text monitor sync (`syncText`) is gone |
 | D13 | Disassembler from PC with data marking | Done | `ide/datamarks.go`, `m6502/disasm*.go` | |
 | D14 | Memory: hex + PETSCII, edit, changes marked, write heat map, colour view | Partial | `ide/heatgfx.go`, `memread.go`, `memwrite.go`, `c64/memgfx` | Heat-map writes are sampled (3) |
 | D15 | I/O registers by bit: VIC-II, SID, CIA 1/2, `$01` | Done | `internal/c64/io` | |
@@ -297,7 +301,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | B6 | `.t64`, `.tap` read-only | Done | `internal/disk` | Turbo tape shows as unknown blocks |
 | B7 | `.crt`: 8K, 16K, Ultimax, Magic Desk, EasyFlash banks, Ocean; templates | Done | `internal/cart/crt.go`; real: `templates/cart_vice_test.go`, `debugger/real_cart_test.go` | No EAPI, no other hardware types |
 | B8 | Packers: exomizer sfx with start address, others from settings, sizes in status bar | Done | `build/pack.go`; real: `ide/real_exomizer_test.go` | |
-| B9 | Templates: BASIC, sbas+asm, asm IRQ, C (3), Prog8, intro with music and logo | Partial | `internal/templates`; `TestBuiltInTemplatesBuild` | C and Prog8 templates only checked for balanced brackets and `main` (`templates_test.go:150`), never built with real compilers |
+| B9 | Templates: BASIC, sbas+asm, asm IRQ, C (3), Prog8, intro with music and logo | Done | `internal/templates`; `TestBuiltInTemplatesBuild`; real: `templates/real_test.go` (`TestRealTemplateCC65`, `Oscar64`, `LLVMMOS`, `Prog8`, `TestRealAllOtherTemplates`; `PAGEZERO_C_TOOLS`, `PAGEZERO_REAL_TOOLS`) | Built by real compilers in opt-in tests. Here `TestRealTemplateCC65` and `TestRealAllOtherTemplates` passed; the oscar64, llvm-mos and prog8c ones were skipped (not installed). `templates_test.go:150` keeps the structure check |
 | B10 | File inspector: `.prg` info, detokenize/disassemble; `.d64` opens like a folder | Done | `internal/prginfo`, `ui/prginspect.go`, `ui/explorer_disk.go` | |
 | B11 | Git gutter markers + Compare with HEAD | Done | `internal/gitdiff` | No scroll sync of the two views; a file not in HEAD has no markers |
 | B12 | Git panel (status, stage, discard, diff, commit/amend, pull, push, branches, history, merge/rebase, tags, stash, submodules, hunks, clone), user's git and credentials only | Done | `internal/gitrepo` (35 tests, real git, bare remote, HTTP 401 server), `ui/gitpanel*.go` | Git for Windows, real GitHub, ssh, credential helpers not tried. Add/remove submodules, cherry-pick, interactive rebase not done |
@@ -333,7 +337,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | C4 | Licence GPL-3.0-or-later | Done | `LICENSE`, `third_party/README.md` | |
 | C5 | Name check (GitHub module path, trademarks, domains) | Missing | spec `[ ]` | Owner (4) |
 | C6 | Java optional only | Done | settings | |
-| C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine` (184 lines, C64 only defined), used by `ide`, `music`, `memmap`, `memdoc`, `ui/preview.go` | Package 15 refactor still in progress (3) |
+| C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine/machine.go` (`C64`, `Plus4`, `C128`), imported by 17 packages (`vice`, `build`, `debugger`, `ide`, `project`, `settings`, `memdoc`, `memmap`, `lang/basic`, `ui`, ...); `machine_test.go` | Package 15 is in: the profile owns the VICE program and `-model`, BASIC facts, I/O registers, the hover memory map, graphics modes and timing. The C64 is the only runnable target; Plus/4 and C128 are syntax-only. VIC-20 has no profile although the spec names `xvic` (decision (c)) |
 
 ### 1.15 Audit-time opt-in run
 
