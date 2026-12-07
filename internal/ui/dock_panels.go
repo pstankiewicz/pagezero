@@ -18,7 +18,7 @@ func (s *state) dockTabNames() []string {
 	return []string{
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
 		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
-		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_watch"),
+		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"),
 	}
 }
 
@@ -48,6 +48,7 @@ func (s *state) request() ide.Request {
 	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch {
 		r.Want |= ide.WantWatch
 	}
+	s.requestHeatGfx(&r)
 	switch d.tab {
 	case tabStack:
 		r.Want |= ide.WantStack
@@ -150,6 +151,10 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutSIDTab(pp, r, snap)
 	case tabWatch:
 		s.layoutWatch(pp, r, snap)
+	case tabHeat:
+		s.layoutHeat(pp, r, snap)
+	case tabGfx:
+		s.layoutGfx(pp, r, snap)
 	}
 }
 
@@ -157,6 +162,7 @@ func tabError(snap *ide.Snapshot, t dockTab) (string, bool) {
 	w := map[dockTab]ide.Want{
 		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
 		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
+		tabGfx: ide.WantMemGfx,
 	}[t]
 	if w == 0 {
 		return "", false

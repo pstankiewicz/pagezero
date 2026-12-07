@@ -43,6 +43,8 @@ const (
 	tabTimeline
 	tabSID
 	tabWatch
+	tabHeat
+	tabGfx
 	numTabs
 )
 
@@ -101,6 +103,7 @@ type debugUI struct {
 	tlHoverLine int
 	mouse       image.Point
 
+	hg        heatGfxUI
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp
 }
@@ -267,6 +270,10 @@ func (d *debugUI) scroll(dy float32) {
 	if d.tab == tabMemory {
 		d.memAddr = uint16(int(d.memAddr) + n*16)
 		d.memMoved = true
+		return
+	}
+	if d.tab == tabGfx {
+		d.scrollGfx(n / 3)
 		return
 	}
 	if d.tab == tabDisasm {

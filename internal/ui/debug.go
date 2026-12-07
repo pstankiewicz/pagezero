@@ -243,6 +243,7 @@ func (s *state) pollDebug() {
 		d.busy = false
 		if snap.Gen == ds.Gen && ds.Stopped() {
 			d.snap, d.have = *snap, true
+			d.takeHeatGfx(snap)
 			if snap.Screen != nil && snap.Screen != d.screenImg {
 				d.screenImg = snap.Screen
 				d.screenOp = paint.NewImageOp(snap.Screen)
