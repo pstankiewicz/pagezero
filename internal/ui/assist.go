@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"strings"
+	"sync"
 	"time"
 
 	pzbuild "pagezero/internal/build"
@@ -38,6 +39,9 @@ type assistState struct {
 	wakeAt time.Time            // a frame is asked for then
 	rtSeq  uint64               // the ide.Status.RuntimeSeq shown
 	scope  pzbuild.MachineScope // the files of the assembler targets (machine code assistant)
+
+	mu   sync.Mutex // guards done
+	done []mcResult // finished checks of the machine code assistant's worker
 }
 
 // assistDoc is what the assistant found in a document.
@@ -53,6 +57,7 @@ type assistDoc struct {
 	fixes map[int]bool
 	probs []problems.Problem
 	rt    []rtFind // the run time errors of the last run (assistrun.go)
+	job   *mcJob   // the machine code check running on a worker (assistmc.go)
 }
 
 const noVersion = ^uint64(0)
@@ -81,7 +86,7 @@ func assistAny(od *openDoc) bool {
 func (s *state) assistPoll() {
 	a := &s.as
 	now := time.Now()
-	changed := false
+	changed := s.mcApply()
 	for _, od := range s.docs {
 		ok := assistAny(od)
 		d := a.docs[od]
@@ -114,6 +119,10 @@ func (s *state) assistPoll() {
 		}
 		if wait := assistDelay - now.Sub(d.since); wait > 0 && d.ver != noVersion {
 			s.assistWake(now, wait)
+			continue
+		}
+		if mcKind(od) != "" {
+			s.mcStart(od, d) // on a worker: the result comes with a later frame
 			continue
 		}
 		s.assistCheck(od, d)

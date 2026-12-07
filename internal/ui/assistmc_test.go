@@ -112,6 +112,37 @@ func TestMachineRuntimeErrorShown(t *testing.T) {
 	h.s.runtimePoll(ide.Status{RuntimeSeq: 2})
 }
 
+// A check made for an older text is dropped, never shown on the newer one.
+func TestMachineCheckResultOfAnOldTextIsDropped(t *testing.T) {
+	h := asmHarness(t, "* = $0801\n rts\n")
+	h.waitFor("the check", func() bool { d := h.assistOf(); return d != nil && d.ver != noVersion && d.job == nil })
+	od, d := h.curOD(), h.assistOf()
+	buf := od.doc.Buf
+	if _, err := buf.Edit(buf.Len(), buf.Len(), []byte(" lda #$1234\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	h.s.mcStart(od, d)
+	job := d.job
+	if job == nil {
+		t.Fatal("no job started")
+	}
+	if _, err := buf.Edit(buf.Len()-len(" lda #$1234\n"), buf.Len(), nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor("a check of the final text", func() bool {
+		d := h.assistOf()
+		return d.job == nil && d.ver == buf.Version()
+	})
+	for _, f := range d.finds {
+		if f.Code == mcassist.CodeImm16 {
+			t.Fatalf("a finding of the old text is shown: %+v", f)
+		}
+	}
+	if job.ver == buf.Version() {
+		t.Fatal("the text did not change")
+	}
+}
+
 func TestAsmAssistSeesTheWholeTarget(t *testing.T) {
 	root := writeProject(t, map[string]string{
 		"pagezero.toml": "[[targets]]\nsources = [\"main.asm\"]\nassembler = \"acme\"\n",

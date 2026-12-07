@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/langedit"
 	"pagezero/internal/project"
 )
 
@@ -30,12 +31,18 @@ func mcKind(od *openDoc) string {
 	return ""
 }
 
-// mcCheck runs the checks of the document's kind.
+// mcCheck runs the checks of the document's kind now, on the caller's thread.
 func (s *state) mcCheck(od *openDoc, kind string, src []byte) []basic.Finding {
+	return mcRun(kind, s.ws.Project, od.doc.Path, src, openFiles{s}, &s.as.scope)
+}
+
+// mcRun runs the checks of a kind on a source. It touches no window state:
+// the files come from fs, so it can run on a worker.
+func mcRun(kind string, p *project.Project, path string, src []byte, fs pzbuild.Files, scope *pzbuild.MachineScope) []basic.Finding {
 	if kind == "c" {
 		return mcassist.C(src)
 	}
-	return mcassist.Asm(src, s.asmOptions(od, src))
+	return mcassist.Asm(src, asmOptionsFor(p, path, src, fs, scope))
 }
 
 // asmOptions are the options for checking an assembler document. When the
@@ -44,15 +51,18 @@ func (s *state) mcCheck(od *openDoc, kind string, src []byte) []basic.Finding {
 // define, a CPU directive in one of them): see pzbuild.MachineScope. A file of
 // no target is checked for what its own text shows only.
 func (s *state) asmOptions(od *openDoc, src []byte) mcassist.AsmOptions {
-	p := s.ws.Project
-	if p == nil || od.doc.Path == "" {
+	return asmOptionsFor(s.ws.Project, od.doc.Path, src, openFiles{s}, &s.as.scope)
+}
+
+func asmOptionsFor(p *project.Project, path string, src []byte, fs pzbuild.Files, scope *pzbuild.MachineScope) mcassist.AsmOptions {
+	if p == nil || path == "" {
 		opt := mcassist.AsmOptions{Complete: true, Dialect: mcassist.Detect(src)}
-		if ext := strings.ToLower(filepath.Ext(od.doc.Path)); ext == ".inc" || ext == ".i" {
+		if ext := strings.ToLower(filepath.Ext(path)); ext == ".inc" || ext == ".i" {
 			opt.Complete = false
 		}
 		return opt
 	}
-	if opt, ok := s.as.scope.AsmOptions(p, od.doc.Path, src, openFiles{s}); ok {
+	if opt, ok := scope.AsmOptions(p, path, src, fs); ok {
 		return opt
 	}
 	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src)}
@@ -177,4 +187,117 @@ func (s *state) machineDoc(re ide.RuntimeEvent) *openDoc {
 		return nil
 	}
 	return od
+}
+
+// ---- the checks on a worker ----
+
+// A machine code check of a large file takes tens of milliseconds, so while
+// typing it runs on a worker: the window copies what the check needs (the
+// text and the open assembler documents), the worker returns the findings
+// with the version they were made for, and the window uses them only if the
+// document still has that version.
+
+// mcJob is a check on a worker.
+type mcJob struct {
+	od   *openDoc
+	kind string
+	proj *project.Project
+	path string
+	ver  uint64
+	src  []byte
+	fs   snapFiles
+}
+
+// mcResult is a finished check.
+type mcResult struct {
+	job   *mcJob
+	finds []basic.Finding
+}
+
+// snapFiles are copies of the open documents' texts, then the disk.
+type snapFiles struct{ docs map[string]snapDoc }
+
+type snapDoc struct {
+	stamp string
+	data  []byte
+}
+
+func snapKey(path string) string {
+	if project.FoldCase() {
+		return strings.ToLower(path)
+	}
+	return path
+}
+
+// Stamp implements pzbuild.Files.
+func (f snapFiles) Stamp(abs string) (string, bool) {
+	if d, ok := f.docs[snapKey(abs)]; ok {
+		return d.stamp, true
+	}
+	return pzbuild.DiskFiles{}.Stamp(abs)
+}
+
+// Read implements pzbuild.Files.
+func (f snapFiles) Read(abs string) ([]byte, bool) {
+	if d, ok := f.docs[snapKey(abs)]; ok {
+		return d.data, true
+	}
+	return pzbuild.DiskFiles{}.Read(abs)
+}
+
+// mcStart starts the check of a document on a worker, unless one is running.
+func (s *state) mcStart(od *openDoc, d *assistDoc) {
+	if d.job != nil {
+		return // its result, or the next poll after it, goes on
+	}
+	job := &mcJob{od: od, kind: mcKind(od), proj: s.ws.Project, path: od.doc.Path, ver: od.doc.Buf.Version(),
+		src: append([]byte(nil), od.doc.Buf.Bytes()...)}
+	if job.kind == "asm" {
+		job.fs.docs = map[string]snapDoc{snapKey(job.path): {"b" + strconv.FormatUint(job.ver, 36), job.src}}
+		for _, o := range s.docs {
+			if o == od || o.doc.Path == "" || mcKind(o) != "asm" || o.doc.Buf.Len() > langedit.MaxLiveChars {
+				continue
+			}
+			v := o.doc.Buf.Version()
+			job.fs.docs[snapKey(o.doc.Path)] = snapDoc{"b" + strconv.FormatUint(v, 36), append([]byte(nil), o.doc.Buf.Bytes()...)}
+		}
+	}
+	d.job = job
+	wake := s.wake
+	go func() {
+		f := mcRun(job.kind, job.proj, job.path, job.src, job.fs, &s.as.scope)
+		s.as.mu.Lock()
+		s.as.done = append(s.as.done, mcResult{job, f})
+		s.as.mu.Unlock()
+		if wake != nil {
+			wake()
+		}
+	}()
+}
+
+// mcApply takes in the results of finished checks; it reports a change.
+func (s *state) mcApply() bool {
+	s.as.mu.Lock()
+	done := s.as.done
+	s.as.done = nil
+	s.as.mu.Unlock()
+	changed := false
+	for _, r := range done {
+		d := s.as.docs[r.job.od]
+		if d == nil || d.job != r.job {
+			continue
+		}
+		d.job = nil
+		od := r.job.od
+		if !s.hasDoc(od) || od.doc.Buf.Version() != r.job.ver || od.doc.Path != r.job.path || s.ws.Project != r.job.proj {
+			continue // the text moved on: the poll starts the next check
+		}
+		d.finds = r.finds
+		d.ver, d.seen, d.path, d.proj = r.job.ver, r.job.ver, r.job.path, r.job.proj
+		d.rel = s.relPath(od)
+		d.rt = keepRuntime(d.rt, d.ver)
+		d.index()
+		changed = true
+	}
+	return changed
 }
