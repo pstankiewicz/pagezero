@@ -183,6 +183,8 @@ const (
 	// CmdViewGitMarkers shows or hides the change markers relative to git
 	// HEAD in the gutter.
 	CmdViewGitMarkers Command = "view.gitMarkers"
+	// CmdViewInlayHints shows or hides the inlay hints after the lines.
+	CmdViewInlayHints Command = "view.inlayHints"
 	// CmdGitCompare opens a read-only view of the file at HEAD beside the
 	// buffer, with the differences marked.
 	CmdGitCompare Command = "git.compare"
@@ -190,6 +192,13 @@ const (
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
 	CmdGoLine      Command = "go.line"
+	// CmdGoAddress asks for an address ($c000, any notation) and goes to the
+	// source line that produced it; CmdGoBasicLine asks for a BASIC line
+	// number and goes to it; CmdGoSymbol (Ctrl+T) lists the symbols of the
+	// file and the project.
+	CmdGoAddress   Command = "go.address"
+	CmdGoBasicLine Command = "go.basicLine"
+	CmdGoSymbol    Command = "go.symbol"
 	// CmdGoDefinition goes to the definition of the line number, label or name
 	// at the caret; CmdGoReferences lists where it is used.
 	CmdGoDefinition Command = "go.definition"
@@ -220,9 +229,9 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
-	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

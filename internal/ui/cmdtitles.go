@@ -86,6 +86,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_unfoldAll")
 	case ide.CmdViewMinimap:
 		return s.tr.T("cmd_view_minimap")
+	case ide.CmdViewInlayHints:
+		return s.tr.T("cmd_view_inlayHints")
 	case ide.CmdViewAsmInfo:
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
@@ -140,6 +142,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:
 		return s.tr.T("cmd_go_line")
+	case ide.CmdGoAddress:
+		return s.tr.T("cmd_go_address")
+	case ide.CmdGoSymbol:
+		return s.tr.T("cmd_go_symbol")
+	case ide.CmdGoBasicLine:
+		return s.tr.T("cmd_go_basicLine")
 	case ide.CmdGoDefinition:
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:

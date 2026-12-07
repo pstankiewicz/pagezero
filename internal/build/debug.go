@@ -50,8 +50,6 @@ func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts
 		loads = []load{{debuginfo.Tass64Listing, a.Listing}, {debuginfo.VICELabels, a.Labels}}
 	case toolchain.KickAss:
 		loads = []load{{debuginfo.KickDebugDump, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
-	case toolchain.DASM:
-		loads = []load{{debuginfo.DasmListing, a.Listing}, {debuginfo.DasmSymbols, a.Symbols}}
 	case toolchain.CA65, toolchain.CC65:
 		loads = []load{{debuginfo.Ld65DbgFile, a.DebugInfo}, {debuginfo.VICELabels, a.Labels}}
 	case toolchain.Oscar64:
@@ -62,6 +60,8 @@ func debugInfoFor(p *project.Project, kind toolchain.Kind, a toolchain.Artifacts
 		} else {
 			loads = []load{{debuginfo.VICELabels, a.Labels}}
 		}
+	case toolchain.DASM:
+		loads = []load{{debuginfo.DASMListing, a.Listing}, {debuginfo.DASMSymbols, a.Symbols}}
 	case toolchain.LLVMMOS:
 		loads = []load{{debuginfo.ELFDwarf, a.ELF}}
 	default:

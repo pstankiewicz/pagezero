@@ -19,6 +19,24 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 
 ### Added
 
+**Navigation**
+
+- Go to Address (`$c000`, any notation of the memory documentation, a label)
+  jumps to the source line that produced the address; Go to BASIC Line. The
+  debugger and memory view address prompts share the same resolver (they now
+  read `%` binary numbers, `&H` and expressions too).
+- Go to Symbol in Project (Ctrl+T): labels, constants, macros, functions, BASIC
+  line numbers, C functions and Prog8 blocks and subs, built lazily in the
+  background and updated on save.
+- Go to definition, find references and completion across the project for
+  assembler, structured BASIC, C and Prog8, following includes inside the
+  project folder.
+- Inlay hints (label addresses, constant values, data sizes, BASIC short names,
+  POKE colours), toggled in the View menu.
+- Gutter address columns for KickAssembler, ca65 and DASM targets and for C and
+  Prog8 files, from the address map of the last build; a DASM listing and symbol
+  loader.
+
 **Languages (F3)**
 
 - Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`

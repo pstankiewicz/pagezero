@@ -3,7 +3,7 @@ package debuginfo
 // The tests here run the real tools when they are installed (ACME, 64tass,
 // cl65/ld65) and check the loaders against what they write now, not only
 // against the files in testdata/real. They are skipped when a tool is
-// missing. DASM is not covered; KickAssembler is in internal/build/real_java_test.go.
+// missing. DASM is in real_dasm_test.go (opt-in, PAGEZERO_DASM); KickAssembler is in internal/build/real_java_test.go.
 
 import (
 	"context"

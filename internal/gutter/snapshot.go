@@ -47,6 +47,7 @@ type Snapshot struct {
 	TooBig bool
 
 	files map[string][]cell // by key(path), index = 0-based line
+	names map[string]string // key(path) -> the path as the assembly named it
 	syms  map[string]Sym
 }
 
@@ -72,6 +73,34 @@ func (s *Snapshot) Has(file string) bool {
 	return ok
 }
 
+// LineAt finds the source line whose bytes include addr: the project-relative
+// file and the 1-based line. Where lines of several files cover it, the file
+// with the smallest name wins, so the answer is stable. It reads every cell
+// once, so it is for a command, not for a frame.
+func (s *Snapshot) LineAt(addr int) (file string, line int, ok bool) {
+	if s == nil || addr < 0 || addr > 0xFFFF {
+		return "", 0, false
+	}
+	best := ""
+	bestLine := 0
+	for k, cs := range s.files {
+		for i, c := range cs {
+			if c.addr == 0 || c.bytes == 0 {
+				continue
+			}
+			a := int(c.addr - 1)
+			if addr >= a && addr < a+int(c.bytes) && (best == "" || k < best) {
+				best, bestLine = k, i+1
+				break
+			}
+		}
+	}
+	if best == "" {
+		return "", 0, false
+	}
+	return s.names[best], bestLine, true
+}
+
 // maxLines bounds the line numbers kept for one file (a line number outside
 // it never comes from a source of the size limit).
 const maxLines = 1 << 22
@@ -84,8 +113,10 @@ const maxLines = 1 << 22
 // total of the call. Lines with an error show nothing.
 func newSnapshot(r *zpasm.Result, entry string, gen uint64) *Snapshot {
 	sn := &Snapshot{Gen: gen, Entry: entry, Errors: r.Errors(), files: make(map[string][]cell, len(r.Files))}
+	sn.names = make(map[string]string, len(r.Files))
 	for _, f := range r.Files {
 		sn.files[key(f)] = nil
+		sn.names[key(f)] = f
 	}
 	set := func(file string, line int, c cell, overwrite bool) {
 		if line < 1 || line > maxLines {

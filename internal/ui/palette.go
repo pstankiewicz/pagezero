@@ -37,6 +37,7 @@ type palItem struct {
 	enabled  bool
 	line     int // a reference: the 0-based line and column it goes to
 	col      int
+	file     string // a project-relative file the reference or symbol is in; "" for the shown file
 }
 
 type palette struct {
@@ -58,6 +59,7 @@ type palette struct {
 	// The list of references (find references): the rows, and the title shown
 	// in the input while it is empty.
 	refMode  bool
+	syms     bool // go to symbol (Ctrl+T)
 	refs     []palItem
 	refTitle string
 }
@@ -67,6 +69,7 @@ func (s *state) openRefs(title string, items []palItem) {
 	p := &s.pal
 	s.closeMenus()
 	p.open, p.files, p.focus = true, false, true
+	p.syms = false
 	p.refMode, p.refs, p.refTitle = true, items, title
 	p.ed.SetText("")
 	p.query, p.sel, p.top = "", 0, 0
@@ -103,7 +106,7 @@ func (s *state) openPalette(files bool) {
 	}
 	s.closeMenus()
 	p.open, p.files, p.focus = true, files, true
-	p.refMode = false
+	p.refMode, p.syms = false, false
 	p.ed.SetText("")
 	p.query, p.sel, p.top = "", 0, 0
 	if files {
@@ -148,7 +151,9 @@ func (s *state) refilter() {
 	p := &s.pal
 	p.query = p.ed.Text()
 	p.items = p.items[:0]
-	if p.refMode {
+	if p.syms {
+		s.refilterSymbols()
+	} else if p.refMode {
 		q := strings.ToLower(p.query)
 		for _, r := range p.refs {
 			if q == "" || strings.Contains(strings.ToLower(r.title), q) {
@@ -187,9 +192,17 @@ func (s *state) paletteRun(i int) {
 	if p.refMode {
 		p.open = false
 		s.refocus()
-		if t := s.fgroup().cur(); t != nil && t.od != nil {
+		if it.file != "" {
+			s.openFileLine(it.file, it.line+1, it.col)
+		} else if t := s.fgroup().cur(); t != nil && t.od != nil {
 			gotoPos(t.ed, it.line, it.col)
 		}
+		return
+	}
+	if p.syms {
+		p.open = false
+		s.refocus()
+		s.openFileLine(it.file, it.line+1, it.col)
 		return
 	}
 	files := p.files
@@ -234,6 +247,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	// The palette key closes it.
 	fs = append(fs, key.Filter{Focus: &p.ed, Name: "P", Required: key.ModShortcut, Optional: key.ModShift})
+	if p.syms {
+		fs = append(fs, key.Filter{Focus: &p.ed, Name: "T", Required: key.ModShortcut})
+	}
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -244,7 +260,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			continue
 		}
 		switch ke.Name {
-		case key.NameEscape, "P":
+		case key.NameEscape, "P", "T":
 			s.closePalette()
 			return
 		case key.NameUpArrow:
@@ -274,6 +290,13 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	if p.files && p.idx != nil {
 		if _, done, _ := p.idx.Files(); done && p.query == p.ed.Text() && len(p.items) == 0 {
 			s.refilter() // the index finished since the last keystroke
+		}
+	}
+	if p.syms {
+		// The index is still being built or has changed (a save): look again,
+		// at most once a frame, only while the list is empty or growing.
+		if done, _ := s.sym.idx.Done(); done != s.sym.shownDone || s.sym.idx.Generation() != s.sym.shownGen {
+			s.refilter()
 		}
 	}
 	// Keep the selection in view.
@@ -312,6 +335,9 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		if p.refMode {
 			hint = p.refTitle
 		}
+		if p.syms {
+			hint = s.tr.T("palette_hint_symbols")
+		}
 		m := material.Editor(s.th, &p.ed, hint)
 		m.TextSize, m.Color = palTextSp, colText
 		m.HintColor = colDim
@@ -324,6 +350,11 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		msg := s.tr.T("palette_no_results")
 		if p.files && p.idx != nil {
 			if _, done, _ := p.idx.Files(); !done {
+				msg = s.tr.T("palette_indexing")
+			}
+		}
+		if p.syms {
+			if done, _ := s.sym.idx.Done(); !done {
 				msg = s.tr.T("palette_indexing")
 			}
 		}

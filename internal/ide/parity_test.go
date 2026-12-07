@@ -58,10 +58,10 @@ func TestParityWatchExpressions(t *testing.T) {
 			t.Errorf("%q: got $%04X len %d, want $%04X len %d", c.text, w.Addr, w.Len, c.addr, c.length)
 		}
 	}
-	// %1010: a binary address is the plugin's; PageZero accepts $, 0x and decimal
-	// (differs by design)
-	if _, err := ParseAddr(in, "%1010"); err == nil {
-		t.Error("a binary address is now accepted; update docs/parity.md")
+	// %1010: a binary address is the plugin's; PageZero now reads it too, as
+	// every address prompt shares the memory documentation's resolver.
+	if a, err := ParseAddr(in, "%1010"); err != nil || a != 10 {
+		t.Errorf("%%1010 = %d, %v", a, err)
 	}
 }
 

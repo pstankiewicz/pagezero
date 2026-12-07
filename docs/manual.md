@@ -378,6 +378,7 @@ default_compiler = ""         # "auto", "cc65", "oscar64" or "llvm-mos"
 minimap = false
 asm_info = true               # address, cycles and bytes in the gutter of assembler files
 git_markers = true            # added, modified, deleted lines in the gutter
+inlay_hints = true            # hints after the lines: addresses, values, BASIC names
 
 [lsp]                         # clangd for C
 disabled = false
@@ -665,9 +666,22 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   addressing modes, cycles and flags; a number in hex, decimal and binary with
   the C64 memory at that address; for BASIC the keyword with its token,
   control codes and variables. **Completion** for assembler, BASIC and
-  structured BASIC, and clangd for C. **Go to definition** (F12) and **find
-  references** (Shift+F12) for assembler and BASIC labels; **Go to line**
-  (Ctrl+G).
+  structured BASIC, and clangd for C; assembler and structured BASIC
+  completion also offers the symbols of the files the file includes and of the
+  rest of its program; Prog8 completion (and C completion without clangd) comes
+  from the project index, with `block.` giving the members of a Prog8 block. **Go to definition** (F12) and **find references**
+  (Shift+F12) work in the whole project for assembler, structured BASIC, C and
+  Prog8 (see "Navigation" below); **Go to line** (Ctrl+G).
+- **Inlay hints:** a dimmed text after the line: the address of a label
+  (`$C000`), the value of a constant, `#define` or Prog8 `const`
+  (`= $D020 · 53280`), the size of a data line (`3 bytes`), the BASIC name of a
+  long variable (`score → SC`; in BASIC V2 a name with a keyword inside,
+  such as `score`, shows how the C64 reads it: `score is tokenized as SC OR E`,
+  next to the warning of the live diagnostics), and the colour a
+  `POKE 53280,5` sets. Data lines show their size from the assembly, or counted
+  from the line when there is none. They are
+  worked out for the visible lines only. `View > Inlay Hints` turns them off
+  (`inlay_hints` in `[editor]`).
 - **Gutter:** line numbers, breakpoints (a dot; click it or press F9), the
   address, 6502 cycles (`4`, `4+`) and bytes of assembler lines (section 10),
   a heat bar after profiling (section 12), and git change markers: added,
@@ -677,6 +691,30 @@ The window is drawn by PageZero, so it looks the same on all three systems.
 - **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
+- **Navigation** (Go menu):
+  - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) lists the labels,
+    constants, macros, functions, BASIC line numbers, C functions, `#define`s and
+    Prog8 blocks and subs of the project, filtered as you type like the command
+    palette. An empty box lists the symbols of the shown file; start the text
+    with `@` to keep to it. The list is built in the background the first time
+    you ask for it (never at startup), covers up to 5000 source files of at most
+    512 KB each, and one file is read again when you save it.
+  - **Go to Definition** (F12) looks in the file first, then in the files the
+    file includes (`.include`, `!source`, `#import`, C `#include "..."`, Prog8
+    `%import`, structured BASIC `include`), then in the rest of its program, then
+    anywhere in the project; several answers open a list. Names are resolved
+    inside the project folder only: an include that leaves it is ignored.
+  - **Find References** (Shift+F12) searches the file and every file connected
+    to it by includes, comments and strings left out, with the text of unsaved
+    buffers; it stops at 2000 uses.
+  - **Go to Address** (Ctrl+Shift+G) asks for an address in any notation the
+    memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
+    `&HC000`, `$c000+3`, a label) and jumps to the source line that produced it,
+    from the address map of the last build (every language and assembler that
+    writes one) or from the live zpasm assembly. The same input is read by the
+    address prompts of the debugger and the memory view.
+  - **Go to BASIC Line** (Ctrl+Shift+J) jumps to a line number in the shown
+    BASIC file, or in the BASIC files of the project.
 - **Find and replace** (below).
 - **Tools menu:** graphics editors (section 14) and the programmer's tools (section 14b).
 
@@ -748,8 +786,15 @@ large files, are left alone and counted.
 
 **Assembler gutter.** In assembler files the gutter shows each line's address,
 6502 cycles and byte count, updated about 150 ms after you stop typing, with no
-build. It works for targets built with zpasm, ACME and 64tass sources; not for
-KickAssembler, ca65 or DASM targets. Above 256 KB of source it stays empty.
+build. It works for targets built with zpasm, ACME and 64tass sources. For
+KickAssembler, ca65 and DASM targets the cycles and bytes come from the text
+and the address from the last build (KickAssembler debug dump, ld65 debug file,
+DASM listing), shown while the file is unchanged since the build (the build
+records the size and time of every source file; an edited buffer or a file
+changed on disk shows no address). C and Prog8 files show
+the address and size of each line that has code, from the debug information of
+the last build (cc65, oscar64, llvm-mos, prog8c via the 64tass listing); they
+have no cycle column. Above 256 KB of source the live assembly stays empty.
 `View > Show Assembler Info in Gutter` turns it off.
 
 **6502 panel** (`View > Toggle 6502 Preview`): a panel next to the editor with
@@ -1274,7 +1319,9 @@ Windows treats it as AltGr (Polish letters).
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |
 | Mod+P | Go to File |
+| Mod+T | Go to Symbol in Project |
 | Ctrl+G | Go to Line |
+| Ctrl+Shift+G, Ctrl+Shift+J | Go to Address, Go to BASIC Line |
 | F12, Shift+F12 | Go to Definition, Find References |
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |
