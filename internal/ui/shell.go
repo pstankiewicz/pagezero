@@ -254,9 +254,31 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && !isFindCommand(c) {
 			continue
 		}
+		s.dropOptionText(gtx, ke)
 		// A key runs the handler even when the menu would grey the item out:
 		// the handler says why it cannot do its work.
 		s.disp.Do(c)
+	}
+}
+
+// optionTypesOS is whether Option (Alt) with a key also types a character:
+// macOS does (Option+Shift+F is "Ï"). Tests set it.
+var optionTypesOS = runtime.GOOS == "darwin"
+
+// dropOptionText keeps the character an Option shortcut also typed out of
+// the editors (only the focused one gets text). macOS hands the text over
+// before the key, in the same frame, and the editors read their events after
+// the window's keys; each forgets the request at the end of its frame.
+func (s *state) dropOptionText(gtx layout.Context, ke key.Event) {
+	if !optionTypesOS || !ke.Modifiers.Contain(key.ModAlt) || ke.Modifiers.Contain(key.ModCommand) || ke.Modifiers.Contain(key.ModCtrl) {
+		return
+	}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.ed != nil {
+				t.ed.DropText(gtx)
+			}
+		}
 	}
 }
 

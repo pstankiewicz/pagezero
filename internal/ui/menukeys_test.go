@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 
 	"gioui.org/io/key"
@@ -120,5 +121,44 @@ func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
 	}
 	if checked < 20 {
 		t.Fatalf("only %d keys checked", checked)
+	}
+}
+
+// On a Mac, Option with a key types a character and can be a shortcut too
+// (Alt+Shift+F is Format; macOS also types "Ï"). The text arrives before the
+// key. When the key runs a command, the text must not reach the editor; an
+// Option key that runs nothing still types.
+func TestOptionShortcutTypesNothing(t *testing.T) {
+	old := optionTypesOS
+	optionTypesOS = true
+	defer func() { optionTypesOS = old }()
+	h, _, _ := vimWindow(t, "")
+	s := h.s
+	km, _ := ide.PresetFor(ide.PresetVSCode, true)
+	s.keymap, s.filters = km, km.Filters()
+	var ran []ide.Command
+	s.disp = ide.Dispatcher{}
+	for _, c := range ide.AllCommands {
+		s.disp.On(c, func() { ran = append(ran, c) })
+	}
+	h.frame()
+	before := string(s.ed.Buf.Bytes())
+	h.router.Queue(key.EditEvent{Text: "Ï"})
+	h.router.Queue(key.Event{Name: "F", Modifiers: key.ModAlt | key.ModShift, State: key.Press})
+	h.frame()
+	h.frame()
+	if len(ran) != 1 || ran[0] != ide.CmdEditFormat {
+		t.Fatalf("Option+Shift+F ran %v", ran)
+	}
+	if got := string(s.ed.Buf.Bytes()); got != before {
+		t.Fatalf("the shortcut typed into the editor: %q", got)
+	}
+	// Option+A is no shortcut: its character is typed.
+	h.router.Queue(key.EditEvent{Text: "ą"})
+	h.router.Queue(key.Event{Name: "A", Modifiers: key.ModAlt, State: key.Press})
+	h.frame()
+	h.frame()
+	if got := string(s.ed.Buf.Bytes()); !strings.Contains(got, "ą") {
+		t.Fatalf("Option+A did not type: %q", got)
 	}
 }

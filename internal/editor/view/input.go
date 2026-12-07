@@ -169,7 +169,7 @@ func (e *Editor) update(gtx layout.Context) {
 				e.command(gtx, ev)
 			}
 		case key.EditEvent:
-			if e.dropEdit {
+			if e.dropEdit || !e.dropTextAt.IsZero() && e.dropTextAt.Equal(gtx.Now) {
 				continue
 			}
 			if e.vim.m != nil {
@@ -198,6 +198,7 @@ func (e *Editor) update(gtx layout.Context) {
 		}
 	}
 	e.dropEdit = false
+	e.dropTextAt = time.Time{}
 	if e.drag == dragText || e.drag == dragBox {
 		if ox, oy := e.dragOver(); ox != 0 || oy != 0 {
 			e.dragStep(gtx)
@@ -777,3 +778,9 @@ func (e *Editor) afterHistory(at int) {
 	}
 	e.revealCarets()
 }
+
+// DropText drops the text that arrives in this frame: the window ran a
+// command for the key that typed it. On a Mac, Option with a letter types a
+// character (Option+Shift+F is "Ï") as well as being a shortcut; the text
+// comes before the key, so the editor is told before it reads its events.
+func (e *Editor) DropText(gtx layout.Context) { e.dropTextAt = gtx.Now }
