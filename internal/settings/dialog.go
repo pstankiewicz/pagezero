@@ -2,6 +2,8 @@ package settings
 
 import (
 	"fmt"
+
+	"pagezero/internal/machine"
 )
 
 // The settings dialog edits a few keys of the user's settings file. Each write
@@ -9,7 +11,8 @@ import (
 
 // ToolKey describes one program setting the dialog shows.
 type ToolKey struct {
-	// ID is the TOML key in [tools], or "vice" for the [vice] c64 entry.
+	// ID is the TOML key in [tools], or "vice" for the [vice] entry of the
+	// default machine (c64).
 	ID string
 	// Program is the plain name looked up by Detect.
 	Program string
@@ -17,7 +20,7 @@ type ToolKey struct {
 
 // ToolKeys lists the programs of the dialog in display order.
 var ToolKeys = []ToolKey{
-	{"vice", "x64sc"},
+	{"vice", machine.Default().ViceBinary},
 	{"java", "java"},
 	{"kickass_jar", "KickAss.jar"},
 	{"acme", "acme"},
@@ -52,7 +55,7 @@ func (s Settings) Tool(id string) string {
 	t := s.Tools
 	switch id {
 	case "vice":
-		return s.Vice["c64"]
+		return s.Vice[machine.Default().ID]
 	case "java":
 		return t.Java
 	case "kickass_jar":
@@ -104,7 +107,7 @@ func SetTool(path, id, value string) error {
 	}
 	table, key := "tools", id
 	if id == "vice" {
-		table, key = "vice", "c64"
+		table, key = "vice", machine.Default().ID
 	}
 	return editSettingsText(path, func(text string) (string, error) {
 		return setTableKey(text, table, key, tomlString(value)), nil
