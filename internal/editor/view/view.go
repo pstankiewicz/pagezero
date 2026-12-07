@@ -180,6 +180,7 @@ type Editor struct {
 	// measured again from the visible lines), widestStale says so.
 	scrollAccX, widest int
 	widestStale        bool
+	drawn              int // bytes of text drawn by the last layout (for tests)
 	// dragPt is the last pointer position of a drag, dragAt when it last
 	// scrolled sideways on its own (the pointer is past the text area).
 	dragPt image.Point
@@ -430,6 +431,29 @@ func (e *Editor) layoutLine(line []byte) {
 	e.colOf = append(e.colOf, col)
 }
 
+// visibleRun narrows the run of bytes [s, t) of the laid out line to the
+// characters that show in the view: from the one that holds the first visible
+// column to the first one past the last visible column. Both ends are on
+// character boundaries, so tabs, wide characters and PETSCII cells stay whole.
+func (e *Editor) visibleRun(s, t int) (int, int) {
+	cols := e.colOf[s : t+1]
+	right := e.left + e.visCols + 1
+	i := sort.Search(len(cols), func(i int) bool { return cols[i] > e.left })
+	lo := s
+	if i > 0 {
+		j := i - 1
+		for j > 0 && cols[j-1] == cols[j] {
+			j--
+		}
+		lo = s + j
+	}
+	hi := t
+	if k := sort.Search(len(cols), func(i int) bool { return cols[i] > right }); k < len(cols) {
+		hi = s + k
+	}
+	return lo, max(hi, lo)
+}
+
 // offsetAtCol returns the byte offset in line closest to display column
 // col. layoutLine must have run for the line.
 func (e *Editor) offsetAtCol(col int) int {
@@ -613,6 +637,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		curLn, _ = e.Buf.LineOf(at)
 	}
 
+	e.drawn = 0
 	seen := 0 // widest line drawn
 	ln := e.top
 	for row := 0; row <= e.visLines && ln < lines; row, ln = row+1, e.nextVisible(ln) {
@@ -710,7 +735,13 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			if s >= t || e.colOf[t] <= e.left || e.colOf[s] > e.left+e.visCols+1 {
 				return
 			}
+			if e.colOf[t]-e.colOf[s] > 2*e.visCols+16 {
+				// A long run: shape only the characters in view (one more
+				// on each side), not the whole of it.
+				s, t = e.visibleRun(s, t)
+			}
 			x := float32(e.gutterW) + e.colX(e.colOf[s])
+			e.drawn += e.dispOf[t] - e.dispOf[s]
 			e.drawText(tgtx, label, string(e.disp[e.dispOf[s]:e.dispOf[t]]), x, y, mats[k])
 		}
 		for _, t := range e.toks {

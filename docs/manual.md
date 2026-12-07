@@ -974,11 +974,13 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   view, with a few columns of margin (typing, arrows, Home and End, search,
   go to line, jump to an error). The line numbers and the other gutter
   columns stay in place. Dragging a selection past the left or right edge
-  scrolls on as long as the pointer is held there. Every split view has its
+  scrolls on as long as the pointer is held there (so does a drag past the
+  top or bottom edge). Every split view has its
   own position, and a tab keeps it while you look at another tab. You can
   scroll as far right as the widest line seen so far (the lines on screen and
-  the caret's line); scroll down to bring a wider line into range. The
-  position is not saved with the session.
+  the caret's line); scroll down to bring a wider line into range. The first
+  line and column of each tab are saved with the session and restored (kept
+  within the file if it has become shorter).
 - Syntax colouring for BASIC V2 and dialects, structured BASIC, assembler and
   Prog8. C is coloured too, and its meaning comes from clangd.
 - **Hover** (rest the pointer on a word): for assembler, an opcode with its

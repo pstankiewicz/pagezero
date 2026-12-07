@@ -13,6 +13,8 @@ import (
 	"gioui.org/gpu/headless"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+
+	"pagezero/internal/c64/pettext"
 )
 
 // longLines is a text whose second line is far wider than the view.
@@ -255,5 +257,76 @@ func TestDragPastTopAndBottomScrolls(t *testing.T) {
 	h.release()
 	if e.top != 0 {
 		t.Fatalf("drag past the top: top %d", e.top)
+	}
+}
+
+// oneLine is a 1 MB file of a single line of comment-like words, with tabs.
+func oneLine() string {
+	return "lda #0 ; " + strings.Repeat("word\t12345 ", 1<<20/11)
+}
+
+func BenchmarkFrameOneLongLine1MB(b *testing.B) {
+	h := newHarness(b, oneLine())
+	h.frame()
+	h.ed.ScrollCols(100000)
+	h.frame()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		h.frame()
+	}
+}
+
+// The drawn slice of a long run covers every visible column, starts and ends
+// on character boundaries, and keeps tabs and PETSCII cells whole.
+func TestVisibleRunCoversTheView(t *testing.T) {
+	h := newHarness(t, "x")
+	e := h.ed
+	e.Petscii.Mode = pettext.Asm
+	line := []byte("\t" + strings.Repeat("ab\t\"{clr}\"é ", 120))
+	e.layoutLine(line)
+	n := len(line)
+	for _, left := range []int{0, 1, 7, 8, 9, 100, 333, 700, 5000} {
+		e.left, e.visCols = left, 60
+		lo, hi := e.visibleRun(0, n)
+		if lo < 0 || hi > n || lo > hi {
+			t.Fatalf("left %d: run %d-%d", left, lo, hi)
+		}
+		if lo > 0 && (e.colOf[lo-1] == e.colOf[lo] || e.colOf[lo] > left) {
+			t.Fatalf("left %d: run starts at col %d (byte %d) after %d", left, e.colOf[lo], lo, e.colOf[lo-1])
+		}
+		if hi < n && (e.colOf[hi-1] == e.colOf[hi] || e.colOf[hi] <= left+60) {
+			t.Fatalf("left %d: run ends at col %d, last col %d", left, e.colOf[hi], left+60)
+		}
+		if e.colOf[n] > left && hi == lo {
+			t.Fatalf("left %d: empty run", left)
+		}
+	}
+}
+
+// A frame of a 1 MB single line costs about as much as any other frame: the
+// text shaped is only what is in view. The bound is generous (the limit is
+// for a slow machine, shaping the whole line took far longer).
+func TestFrameOfOneLongLineIsBounded(t *testing.T) {
+	h := newHarness(t, oneLine())
+	h.frame()
+	h.ed.ScrollCols(100000)
+	h.frame()
+	const frames = 10
+	start := time.Now()
+	for i := 0; i < frames; i++ {
+		h.ed.ScrollCols(3)
+		h.frame()
+	}
+	per := time.Since(start) / frames
+	// The text handed to the shaper is a few screens of columns, not 1 MB.
+	if max := 4 * h.ed.visCols * h.ed.visLines; h.ed.drawn > max {
+		t.Fatalf("%d bytes drawn in a frame, want at most %d", h.ed.drawn, max)
+	}
+	limit := 100 * time.Millisecond
+	if raceEnabled {
+		limit *= 10
+	}
+	if per > limit {
+		t.Fatalf("%v per frame on a 1 MB line", per)
 	}
 }
