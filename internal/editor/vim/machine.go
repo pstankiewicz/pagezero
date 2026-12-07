@@ -31,7 +31,7 @@ const (
 	ShapeUnderline
 )
 
-// FoldOp is a folding command (zo, zc, za, zR, zM, zv).
+// FoldOp is a folding command (zo, zc, za, zR, zM, zv, zd, zE).
 type FoldOp uint8
 
 const (
@@ -40,6 +40,8 @@ const (
 	FoldToggle
 	FoldOpenAll
 	FoldCloseAll
+	FoldDelete    // zd: delete the fold made by hand at the line
+	FoldDeleteAll // zE: delete every fold made by hand
 )
 
 // Command is an ex command or a key that the IDE carries out: ":w", ":e",
@@ -88,6 +90,9 @@ type Host interface {
 	StepVisible(line, n int) int
 	// Fold opens or closes folds at line.
 	Fold(op FoldOp, line int)
+	// FoldRange makes a fold of the lines l1 to l2 (0-based) and closes it
+	// (zf); it reports false when the lines cannot be a fold.
+	FoldRange(l1, l2 int) bool
 	// TabWidth returns the width of a tab in columns.
 	TabWidth() int
 	// Lang returns the language of the text ("asm", "basic", "c" ...) and
@@ -126,13 +131,19 @@ type Shared struct {
 	lastSub     string       // the replacement of the last :s
 	lastSubPat  string
 	lastSubFlag string
-	findChar    rune // the last f, t, F or T
-	findKind    rune
-	dot         dotCmd
-	marks       map[rune]globalMark
-	bufs        map[*buffer.Buffer]*bufState
-	exHist      []string
-	searchHist  []string
+	// Shell runs the commands of "!" and ":!" (RunShell unless a test
+	// replaces it); lastFilter is the last command it ran, which "!!" and "."
+	// run again.
+	Shell      ShellFunc
+	lastFilter string
+
+	findChar   rune // the last f, t, F or T
+	findKind   rune
+	dot        dotCmd
+	marks      map[rune]globalMark
+	bufs       map[*buffer.Buffer]*bufState
+	exHist     []string
+	searchHist []string
 	// commands are the identifiers of the IDE's commands (lower case), which
 	// the command line runs as ":name".
 	commands map[string]string
@@ -143,7 +154,7 @@ type Shared struct {
 // NewShared returns the state of a window with Vim's defaults.
 func NewShared() *Shared {
 	return &Shared{
-		Opt: DefaultOptions(), searchDir: 1, Now: time.Now,
+		Opt: DefaultOptions(), searchDir: 1, Now: time.Now, Shell: RunShell,
 		marks: map[rune]globalMark{}, bufs: map[*buffer.Buffer]*bufState{},
 	}
 }

@@ -59,6 +59,16 @@ func (s *state) vimMsgText(m vim.Msg) string {
 		return s.tr.TF("vim_msg_vimrc_unreadable", a)
 	case vim.MsgTooManyLines:
 		return s.tr.T("vim_msg_too_many_lines")
+	case vim.MsgNoPrevCommand:
+		return s.tr.T("vim_msg_no_prev_command")
+	case vim.MsgFilterFailed:
+		return s.tr.TF("vim_msg_filter_failed", a)
+	case vim.MsgFilterTimeout:
+		return s.tr.TF("vim_msg_filter_timeout", a)
+	case vim.MsgFilterTooBig:
+		return s.tr.T("vim_msg_filter_too_big")
+	case vim.MsgFilterNotText:
+		return s.tr.T("vim_msg_filter_not_text")
 	case vim.MsgNotSupported:
 		return s.tr.TF("vim_msg_not_supported", a)
 	case vim.MsgSearchHitBottom:
@@ -100,6 +110,8 @@ func (s *state) vimMsgText(m vim.Msg) string {
 		return s.tr.TF("vim_msg_config", a)
 	case vim.MsgClipboard:
 		return s.tr.T("vim_msg_clipboard")
+	case vim.MsgFiltered:
+		return s.tr.TF("vim_msg_filtered", a)
 	}
 	return ""
 }

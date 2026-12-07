@@ -22,6 +22,7 @@ type cmdLine struct {
 	count int
 	prev  Mode  // the mode to go back to
 	op    *ncmd // an operator waiting for a search motion
+	bang  bool  // the line belongs to the operator "!": its change is the operator's
 	start int   // the cursor when the line opened (incsearch moves it)
 	top   int
 	moved bool // incsearch moved the cursor
@@ -376,7 +377,9 @@ func (m *Machine) cmdFinish() bool {
 	case ':':
 		m.addHist(&m.sh.exHist, text)
 		ok := m.exLine(text)
-		m.changed = false
+		if !cl.bang {
+			m.changed = false
+		}
 		m.afterCmd()
 		return ok
 	}

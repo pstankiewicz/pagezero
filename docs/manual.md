@@ -1148,7 +1148,34 @@ the mode is off, nothing of it is loaded.
     and counts.
   - The operators `d c y > < = g~ gu gU g?`, and `.` to repeat. In
     assembler files `=` aligns the lines in the columns of Format Document.
-    `!`, `gq`, `gw` and `zf` give a message.
+  - The filter `!`, the formatters `gq` and `gw`, and `zf`:
+    - `!{motion}` (also `!!`, `3!!`, and `!` on a visual selection) opens the
+      command line as `:.,.+N!`; type a shell command and Enter. The lines
+      go to the command on its stdin and are replaced by what it writes, as
+      one undo step. `.` repeats the filter with the same command. The
+      command runs with `sh -c` (`cmd /c` on Windows) in the folder of the
+      file, for at most 10 seconds. It comes only from what you type, never
+      from a project file. If it fails, times out, writes more than 4 MB or
+      writes something that is not text (a NUL byte or invalid UTF-8), the
+      lines stay as they are and the status bar says why. CRLF and lone CR
+      in the output become line breaks of the buffer. An unescaped `!` in the
+      command is the previous command (`\!` is a literal `!`); `%` and `#`
+      are not expanded.
+    - `:{range}!cmd` is the same without the motion; `:!cmd` (no range) runs
+      the command and shows what it writes.
+    - `gq{motion}` (also `gqq`, `gqgq`, and `gq` on a selection) formats the
+      lines to `textwidth` (`:set tw=72`; 0 means 79). Paragraphs end at
+      blank lines; every line gets the indent of the first one; a comment
+      leader (`;`, `;;`, `//`) stays in front of every line of its
+      paragraph, and a change of leader starts a new paragraph. `joinspaces`
+      is honoured. The caret goes to the last formatted line. `gw` is the
+      same and keeps the caret on the same text.
+    - `zf{motion}` (also on a selection) makes a fold of the lines and closes
+      it; `zF` does it for `[count]` lines and `:{range}fold` for a range. It
+      needs at least two lines. `zo zc za zR zM` work on it as on the other
+      folds, `zd` deletes the fold at the caret and `zE` deletes all folds
+      made by hand. The folds made by hand live as long as the tab is open
+      (they are not in the saved session).
   - The text objects `iw aw iW aW is as ip ap i" a" i' a' i` a` i( a( ib
     ab i[ a[ i{ a{ iB aB i< a< it at` (see below for `ib`).
 - **Registers, macros, marks:**
@@ -1170,7 +1197,9 @@ the mode is off, nothing of it is loaded.
 - **Command line:** ranges (`.`, `$`, `%`, `'<,'>`, marks, `/pattern/`,
   `+n`), history (Up, Down), Tab completion of commands and options, and
   `Ctrl-R` to insert a register. These commands work:
-  - Editing: `:d :y :pu :m :t :co :j :> :< :norm :sort :retab :undo :redo`.
+  - Editing: `:d :y :pu :m :t :co :j :> :< :norm :sort :retab :undo :redo
+    :!`.
+  - Folding: `:fold`.
   - Information: `:reg :marks :jumps :changes :set :let mapleader`.
   - Mappings: `:map`, `:noremap` and the `n v x o i c` variants, `:unmap`
     and `:mapclear`.
@@ -1215,7 +1244,7 @@ the mode is off, nothing of it is loaded.
   - `Ctrl-A` and `Ctrl-X` count `$hex`, `%bin`, `0x`, `0b` and decimal
     numbers up and down, and keep the number of digits.
 - **With the rest of the IDE:**
-  - Multiple carets, folding (`zo zc za zR zM zv`), the split groups, the
+  - Multiple carets, folding (`zo zc za zR zM zv zf zF zd zE`), the split groups, the
     find bar and the completion popup work. In insert mode `Ctrl-N` and
     `Ctrl-P` move in the popup.
   - Visual block `I` and `A` type at every line.

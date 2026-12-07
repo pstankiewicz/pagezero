@@ -12,6 +12,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Vim mode: the filter `!` and `:{range}!cmd` (with a time limit, capped and
+  checked output, one undo step, `.` repeat), `gq` and `gw` (format to
+  `textwidth`, comment leaders), `zf`, `zF`, `zd`, `zE` and `:fold` (folds
+  made by hand), and the option `textwidth`.
 - Project package: `File > Export Project Package` / `Import Project Package`
   (`.pzproj`, a zip with a manifest of sizes and SHA-256; validated import).
 - Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),

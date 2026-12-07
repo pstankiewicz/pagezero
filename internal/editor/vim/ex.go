@@ -56,7 +56,7 @@ var exCmds = []exDef{
 	{"xunmap", 2, false}, {"ounmap", 2, false}, {"iunmap", 2, false}, {"cunmap", 2, false},
 	{"mapclear", 4, false}, {"nmapclear", 5, false}, {"vmapclear", 5, false},
 	{"xmapclear", 5, false}, {"omapclear", 5, false}, {"imapclear", 5, false},
-	{"cmapclear", 5, false}, {"retab", 3, false}, {"saveas", 3, false},
+	{"cmapclear", 5, false}, {"retab", 3, false}, {"saveas", 3, false}, {"fold", 2, false},
 }
 
 // vimscript are commands of Vim's scripting language and others PageZero
@@ -721,8 +721,17 @@ func (m *Machine) runCmd(c exCmd) bool {
 	case "retab":
 		return m.exRetab(&c)
 	case "!":
-		m.message(MsgNotSupported, ":!")
-		return false
+		return m.exBang(&c)
+	case "fold":
+		l1, l2, ok := m.lines0(&c)
+		if !ok {
+			return false
+		}
+		if !m.h.FoldRange(l1, l2) {
+			m.message(MsgInvalidRange, "")
+			return false
+		}
+		return true
 	case "@", "*":
 		arg := strings.TrimSpace(c.arg)
 		reg := '@'

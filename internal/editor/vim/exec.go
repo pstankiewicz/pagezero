@@ -283,7 +283,7 @@ func (m *Machine) readOnly() bool {
 
 // applyOp runs an operator on a range.
 func (m *Machine) applyOp(op string, rg opRange, reg byte, from, count int) bool {
-	if op != "y" && m.readOnly() {
+	if op != "y" && op != "zf" && m.readOnly() {
 		return false
 	}
 	switch op {
@@ -308,9 +308,31 @@ func (m *Machine) applyOp(op string, rg opRange, reg byte, from, count int) bool
 	case "g~", "gu", "gU", "g?", "~":
 		m.changed = true
 		return m.opCase(rg, op)
+	case "gq", "gw":
+		m.changed = true
+		l1, l2 := m.rangeLines(rg)
+		return m.opFormat(l1, l2, op == "gw", from)
+	case "zf":
+		l1, l2 := m.rangeLines(rg)
+		if !m.h.FoldRange(l1, l2) {
+			return false
+		}
+		m.setCur(m.firstNB(l1))
+		return true
+	case "!":
+		l1, l2 := m.rangeLines(rg)
+		return m.opFilter(l1, l2)
 	}
 	m.message(MsgNotSupported, op)
 	return false
+}
+
+// rangeLines returns the first and last line an operator range touches.
+func (m *Machine) rangeLines(rg opRange) (int, int) {
+	if rg.kind == Charwise {
+		return m.lineOf(rg.start), m.lineOf(max(rg.end-1, rg.start))
+	}
+	return rg.l1, rg.l2
 }
 
 // rangeText returns the text of a range, as a register holds it.
@@ -829,6 +851,19 @@ func (m *Machine) execCommand(c ncmd) bool {
 		return true
 	case "za", "zA":
 		m.h.Fold(FoldToggle, m.lineOf(from))
+		return true
+	case "zd":
+		m.h.Fold(FoldDelete, m.lineOf(from))
+		return true
+	case "zE":
+		m.h.Fold(FoldDeleteAll, 0)
+		return true
+	case "zF":
+		l1 := m.lineOf(from)
+		if !m.h.FoldRange(l1, min(l1+n-1, m.lastLine())) {
+			return false
+		}
+		m.setCur(m.firstNB(l1))
 		return true
 	case "zR":
 		m.h.Fold(FoldOpenAll, 0)

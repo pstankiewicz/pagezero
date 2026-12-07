@@ -43,6 +43,7 @@ var (
 		"v", "V", "<C-v>", "gv", ":", "/", "?", "&", "g&", "m", "q", "@", "<C-o>",
 		"<Tab>", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<C-e>", "<C-y>", "<PageUp>", "<PageDown>",
 		"zz", "zt", "zb", "z.", "z<CR>", "z-", "zo", "zO", "zc", "zC", "za", "zA", "zR", "zM", "zv",
+		"zd", "zE", "zF",
 		"<C-a>", "<C-x>", "g<C-a>", "g<C-x>", "K", "gd", "gD", "g;", "g,", "ZZ", "ZQ",
 		"<C-w>s", "<C-w>v", "<C-w>w", "<C-w>W", "<C-w>p", "<C-w>h", "<C-w>j", "<C-w>k", "<C-w>l",
 		"<C-w>q", "<C-w>c", "<C-w>o", "<C-w>n", "<C-w><C-w>", "<C-w><C-s>", "<C-w><C-v>",
@@ -232,7 +233,7 @@ func readWord(ks []Key, i int, inOp, visual, recording bool) (name string, arg K
 		name += keyNameOf(ks[next])
 		next++
 	}
-	if argNames[name] && !(name == "q" && recording) {
+	if argNames[name] && !(name == "q" && (recording || inOp)) {
 		if next == len(ks) {
 			return "", arg, next, parseMore, true
 		}
