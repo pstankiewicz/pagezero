@@ -103,6 +103,8 @@ func TestVimShadowed(t *testing.T) {
 	} {
 		if runtime.GOOS == "darwin" && tc.preset == PresetVSCode {
 			tc.want["G"] = CmdEditFindNext // Cmd+G, Cmd+Shift+G: macOS only, where Vim takes no Cmd key
+		} else if tc.preset == PresetVSCode {
+			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is the Git panel
 		}
 		k, _ := Preset(tc.preset)
 		got := k.VimShadowed()

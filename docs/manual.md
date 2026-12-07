@@ -1068,7 +1068,6 @@ has the keyboard:
 | Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
 | Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
-| Ctrl+G | Ctrl+Shift+G | Go to Line | file information |
 
 A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
 command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,
@@ -1079,6 +1078,7 @@ starts with `:` runs it. With the VS Code keymap:
 | --- | --- | --- | --- |
 | Ctrl+B | Toggle Explorer | Build | `View > Explorer`, `:view.explorer` |
 | Ctrl+F | Find | Find in Files | `/` (Vim search), `Edit > Find`, `:edit.find` |
+| Ctrl+G | Go to Line | Toggle Git Panel | `:N` (Vim), `:go.line`, the palette |
 | Ctrl+P | Go to File | Command Palette | `:go.quickOpen`, the palette |
 | Ctrl+Z | Undo | Redo | `u` (Vim undo), `Edit > Undo` |
 
