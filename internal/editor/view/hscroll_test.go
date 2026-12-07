@@ -219,3 +219,41 @@ func TestHScrollShot(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDragPastTopAndBottomScrolls(t *testing.T) {
+	h := newHarness(t, strings.Repeat("nop ; "+strings.Repeat("c", 150)+"\n", 300))
+	e := h.ed
+	h.click(2, 5, 0)
+	below := f32.Pt(float32(e.size.X-e.mm.w+20), float32(e.size.Y+3*e.lineH))
+	for i := 0; i < 6; i++ {
+		h.now = time.Unix(100, 0).Add(time.Duration(i) * 50 * time.Millisecond)
+		h.router.Queue(pointer.Event{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Position: below})
+		h.frame()
+	}
+	if e.top < 6 || e.left < 2 {
+		t.Fatalf("drag past the bottom right corner: top %d left %d", e.top, e.left)
+	}
+	lo, hi := e.Selection()
+	endLine, _ := e.Buf.LineOf(hi)
+	if lo != e.Buf.LineStart(2)+5 || endLine < e.top+e.visLines-2 {
+		t.Fatalf("selection %d-%d (line %d) does not follow, top %d", lo, hi, endLine, e.top)
+	}
+	h.release()
+	top := e.top
+	h.now = h.now.Add(time.Second)
+	h.frame()
+	if e.top != top {
+		t.Fatal("scrolled after release")
+	}
+	h.click(e.top+5, 5, 0)
+	above := f32.Pt(float32(e.gutterW+40), -float32(e.lineH))
+	for i := 0; i < 400 && e.top > 0; i++ {
+		h.now = h.now.Add(50 * time.Millisecond)
+		h.router.Queue(pointer.Event{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Position: above})
+		h.frame()
+	}
+	h.release()
+	if e.top != 0 {
+		t.Fatalf("drag past the top: top %d", e.top)
+	}
+}

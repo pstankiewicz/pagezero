@@ -197,8 +197,10 @@ func (e *Editor) update(gtx layout.Context) {
 		}
 	}
 	e.dropEdit = false
-	if (e.drag == dragText || e.drag == dragBox) && e.dragOver() != 0 {
-		e.dragStep(gtx)
+	if e.drag == dragText || e.drag == dragBox {
+		if ox, oy := e.dragOver(); ox != 0 || oy != 0 {
+			e.dragStep(gtx)
+		}
 	}
 }
 
@@ -206,37 +208,54 @@ func (e *Editor) update(gtx layout.Context) {
 // is past the edge of the text.
 const dragStepEvery = 40 * time.Millisecond
 
-// dragOver says how far (in pixels, negative to the left) the pointer of a
-// drag is past the text area; 0 when it is inside.
-func (e *Editor) dragOver() int {
+// dragOver says how far (in pixels, negative to the left and up) the pointer
+// of a drag is past the text area; (0, 0) when it is inside.
+func (e *Editor) dragOver() (x, y int) {
 	if e.advance <= 0 {
-		return 0
+		return 0, 0
 	}
-	switch x, textW := e.dragPt.X, e.size.X-e.mm.w; {
-	case x < e.gutterW:
-		return x - e.gutterW
-	case x >= textW:
-		return x - textW + 1
+	switch px, textW := e.dragPt.X, e.size.X-e.mm.w; {
+	case px < e.gutterW:
+		x = px - e.gutterW
+	case px >= textW:
+		x = px - textW + 1
 	}
-	return 0
+	switch py := e.dragPt.Y; {
+	case py < 0:
+		y = py
+	case py >= e.size.Y:
+		y = py - e.size.Y + 1
+	}
+	return x, y
 }
 
 // dragStep follows the pointer of a text or column drag: past the edge of the
-// text it scrolls sideways, a step per dragStepEvery (faster the further the
-// pointer is), and asks for another frame, so a held pointer keeps scrolling.
+// text it scrolls, sideways and up or down, a step per dragStepEvery (faster
+// the further the pointer is), and asks for another frame, so a held pointer
+// keeps scrolling.
 func (e *Editor) dragStep(gtx layout.Context) {
 	pt := e.dragPt
-	if over := e.dragOver(); over != 0 {
+	if ox, oy := e.dragOver(); ox != 0 || oy != 0 {
 		if e.dragAt.IsZero() || gtx.Now.Sub(e.dragAt) >= dragStepEvery {
 			e.dragAt = gtx.Now
-			n := 1 + min(abs(over)*64/(int(e.advance)*4), 20)
-			if over < 0 {
-				n = -n
+			if ox != 0 {
+				n := 1 + min(abs(ox)*64/(int(e.advance)*4), 20)
+				if ox < 0 {
+					n = -n
+				}
+				e.ScrollCols(n)
 			}
-			e.ScrollCols(n)
+			if oy != 0 {
+				n := 1 + min(abs(oy)/(e.lineH*2), 10)
+				if oy < 0 {
+					n = -n
+				}
+				e.scrollLines(n)
+			}
 		}
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(dragStepEvery)})
 		pt.X = min(max(pt.X, e.gutterW), max(e.size.X-e.mm.w-1, e.gutterW))
+		pt.Y = min(max(pt.Y, 0), max(e.size.Y-1, 0))
 	}
 	switch e.drag {
 	case dragText:
