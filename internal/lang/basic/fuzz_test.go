@@ -35,12 +35,12 @@ func FuzzTokenize(f *testing.F) {
 		if len(prg) < 4 || prg[0] != 0x01 || prg[1] != 0x08 || !bytes.HasSuffix(prg, []byte{0, 0}) {
 			t.Fatalf("malformed prg % x", prg)
 		}
-		addr := DefaultLoadAddress
+		addr := int(V2.LoadAddress())
 		for i, l := range lines {
 			if int(l.Address) != addr {
 				t.Fatalf("line %d at $%04x, want $%04x", i, l.Address, addr)
 			}
-			off := addr - DefaultLoadAddress + 2
+			off := addr - int(V2.LoadAddress()) + 2
 			link := int(prg[off]) | int(prg[off+1])<<8
 			num := int(prg[off+2]) | int(prg[off+3])<<8
 			if num != l.Number || link != addr+l.Size {
@@ -51,7 +51,7 @@ func FuzzTokenize(f *testing.F) {
 			}
 			addr += l.Size
 		}
-		if addr-DefaultLoadAddress+4 != len(prg) {
+		if addr-int(V2.LoadAddress())+4 != len(prg) {
 			t.Fatalf("program is %d bytes, lines end at $%04x", len(prg), addr)
 		}
 		if _, err := Detokenize(prg); err != nil {

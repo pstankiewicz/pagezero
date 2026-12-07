@@ -3,6 +3,8 @@ package basic
 import (
 	"path/filepath"
 	"strings"
+
+	"pagezero/internal/machine"
 )
 
 // A Dialect is BASIC V2 plus the words of a BASIC extension. The extension
@@ -21,10 +23,12 @@ type Dialect struct {
 	// Ext is the file extension (".sbs") that selects the dialect, or "".
 	Ext   string
 	words []string
-	// mt and machine are set for BASIC 3.5 and 7.0 only.
-	mt      *machineTable
-	machine *Machine
-	first   [26][]byte // positions (0-based) of the words that start with a letter, in table order
+	// mt is set for BASIC 3.5 and 7.0 only: the machine's own table.
+	mt *machineTable
+	// prof is the machine whose BASIC the dialect is: the C64 for V2 and
+	// its extensions, the Plus/4 and the C128 for 3.5 and 7.0.
+	prof  *machine.Profile
+	first [26][]byte // positions (0-based) of the words that start with a letter, in table order
 }
 
 // PrefixToken is the first byte of every two byte dialect token.
@@ -41,7 +45,7 @@ type Word struct {
 }
 
 func newDialect(id, name, ext string, aliases []string, words []string) *Dialect {
-	d := &Dialect{ID: id, Name: name, Ext: ext, Aliases: aliases, words: words}
+	d := &Dialect{ID: id, Name: name, Ext: ext, Aliases: aliases, words: words, prof: &machine.C64}
 	for i, w := range words {
 		if w == "" {
 			continue
@@ -57,19 +61,19 @@ func newDialect(id, name, ext string, aliases []string, words []string) *Dialect
 
 // The dialects.
 var (
-	V2     = &Dialect{ID: "v2", Name: "BASIC V2", Aliases: []string{"basic", "basicv2"}}
+	V2     = &Dialect{ID: "v2", Name: "BASIC V2", Aliases: []string{"basic", "basicv2"}, prof: &machine.C64}
 	Simons = newDialect("simons", "Simons' BASIC", ".sbs", []string{"simon", "sb"}, simonsWords)
 	TSB    = newDialect("tsb", "TSB", ".tsb", []string{"tuned"}, tsbWords)
 	TSBneo = newDialect("tsbneo", "TSBneo", "", []string{"neo"}, tsbneoWords)
 	// BASIC35 is the BASIC of the C16, C116 and Plus/4, BASIC7 that of the
 	// C128. Only #dialect and a target's dialect key select them: they are
 	// syntax for moving code, not programs for a C64.
-	BASIC35 = newMachineDialect("basic35", "BASIC 3.5", []string{"3.5", "basic3.5", "c16", "plus4"}, machinePlus4, table35)
-	BASIC7  = newMachineDialect("basic7", "BASIC 7.0", []string{"7", "7.0", "basic7.0", "c128"}, machineC128, table7)
+	BASIC35 = newMachineDialect("basic35", "BASIC 3.5", []string{"3.5", "basic3.5", "c16", "plus4"}, &machine.Plus4, table35)
+	BASIC7  = newMachineDialect("basic7", "BASIC 7.0", []string{"7", "7.0", "basic7.0", "c128"}, &machine.C128, table7)
 )
 
-func newMachineDialect(id, name string, aliases []string, m *Machine, t *machineTable) *Dialect {
-	return &Dialect{ID: id, Name: name, Aliases: aliases, mt: t, machine: m}
+func newMachineDialect(id, name string, aliases []string, p *machine.Profile, t *machineTable) *Dialect {
+	return &Dialect{ID: id, Name: name, Aliases: aliases, mt: t, prof: p}
 }
 
 // Dialects lists every dialect, V2 first.
@@ -110,41 +114,30 @@ func (d *Dialect) IsV2() bool { return d == nil || (len(d.words) == 0 && d.mt ==
 // IsMachine reports whether d is the BASIC of another machine (3.5, 7.0).
 func (d *Dialect) IsMachine() bool { return d != nil && d.mt != nil }
 
-// Machine returns what is particular to the machine of a BASIC 3.5 or 7.0
-// dialect, nil for the others.
-func (d *Dialect) Machine() *Machine {
-	if d == nil {
-		return nil
+// Machine returns the profile of the machine whose BASIC d is: the C64 for
+// BASIC V2 (nil included) and its extensions, the Plus/4 for BASIC 3.5 and
+// the C128 for BASIC 7.0.
+func (d *Dialect) Machine() machine.Profile { return *d.mach() }
+
+func (d *Dialect) mach() *machine.Profile {
+	if d == nil || d.prof == nil {
+		return &machine.C64
 	}
-	return d.machine
+	return d.prof
 }
 
-// LoadAddress is where a program of the dialect starts: $0801 on the C64,
-// $1001 for BASIC 3.5 and $1C01 for BASIC 7.0.
-func (d *Dialect) LoadAddress() uint16 {
-	if d != nil && d.machine != nil {
-		return d.machine.LoadAddress
-	}
-	return DefaultLoadAddress
-}
+// LoadAddress is where a program of the dialect starts, the BASIC start of
+// its machine: $0801 on the C64, $1001 for BASIC 3.5 and $1C01 for BASIC
+// 7.0.
+func (d *Dialect) LoadAddress() uint16 { return d.mach().BasicStart }
 
 // MemoryEnd is the first address above the text area of the dialect's
 // machine.
-func (d *Dialect) MemoryEnd() int {
-	if d != nil && d.machine != nil {
-		return int(d.machine.MemoryEnd)
-	}
-	return MemoryEnd
-}
+func (d *Dialect) MemoryEnd() int { return int(d.mach().BasicEnd) }
 
 // ScreenLine is the longest line (as LIST shows it) the screen editor of the
 // dialect's machine takes.
-func (d *Dialect) ScreenLine() int {
-	if d != nil && d.machine != nil {
-		return d.machine.ScreenLineChars
-	}
-	return ScreenLineChars
-}
+func (d *Dialect) ScreenLine() int { return d.mach().ScreenLineChars }
 
 // TokenText returns the keyword a token stands for in the dialect: a byte
 // of BASIC V2 (or of the machine's table), or $64 and a number for the words

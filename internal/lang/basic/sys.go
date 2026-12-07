@@ -8,7 +8,7 @@ package basic
 // Only the first 64 bytes are looked at, and at most five digits are read, so
 // a hostile file costs nothing.
 func SysAddress(prg []byte) (uint16, bool) {
-	if len(prg) < 9 || uint16(prg[0])|uint16(prg[1])<<8 != 0x0801 {
+	if len(prg) < 9 || uint16(prg[0])|uint16(prg[1])<<8 != V2.LoadAddress() {
 		return 0, false
 	}
 	line := prg[6:]

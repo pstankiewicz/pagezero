@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/machine"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -36,9 +37,29 @@ type viceMachine struct {
 }
 
 var (
-	machinePlus4 = viceMachine{exe: "xplus4", model: "plus4", keybuf: 0x0527, kbcnt: 0x00ef, txttab: 0x2b, load: 0x1001}
-	machineC128  = viceMachine{exe: "x128", model: "c128", keybuf: 0x034a, kbcnt: 0x00d0, txttab: 0x2d, load: 0x1c01}
+	machinePlus4 = viceMachine{exe: machine.Plus4.ViceBinary, model: machine.Plus4.ViceModel, keybuf: 0x0527, kbcnt: 0x00ef, txttab: 0x2b, load: 0x1001}
+	machineC128  = viceMachine{exe: machine.C128.ViceBinary, model: machine.C128.ViceModel, keybuf: 0x034a, kbcnt: 0x00d0, txttab: 0x2d, load: 0x1c01}
 )
+
+// TestVICEMachinesMatchProfiles keeps the values above, read from a real
+// VICE, and the machine profiles the same.
+func TestVICEMachinesMatchProfiles(t *testing.T) {
+	for _, c := range []struct {
+		m viceMachine
+		p machine.Profile
+		d *basic.Dialect
+	}{{machinePlus4, machine.Plus4, basic.BASIC35}, {machineC128, machine.C128, basic.BASIC7}} {
+		if c.m.txttab != c.p.BasicPointersLo || c.m.load != c.p.BasicStart || c.d.LoadAddress() != c.p.BasicStart {
+			t.Errorf("%s: VICE says TXTTAB at $%02x and text at $%04x, the profile %+v", c.p.ID, c.m.txttab, c.m.load, c.p)
+		}
+		if basic.DialectFor(c.p) != c.d || c.d.Machine().ID != c.p.ID {
+			t.Errorf("%s: dialect %s", c.p.ID, basic.DialectFor(c.p).ID)
+		}
+	}
+	if basic.DialectFor(machine.C64) != basic.V2 || basic.V2.Machine().ID != "c64" || basic.Simons.Machine().ID != "c64" || (*basic.Dialect)(nil).Machine().ID != "c64" {
+		t.Error("the C64 dialects")
+	}
+}
 
 // startVICE launches the emulator of the machine and waits for READY.
 func startVICE(t *testing.T, m viceMachine) *viceMachine {
