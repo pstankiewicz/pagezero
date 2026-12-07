@@ -367,6 +367,12 @@ func (s *state) memMenuItems(c *menuCtx) []menuItem {
 		if len(out) >= maxMemItems {
 			break
 		}
+		if r.Label {
+			// A label of the program is code, not a cell of the machine; whether
+			// its address is known depends on a build that may or may not have
+			// finished, so the menu says nothing about it either way.
+			continue
+		}
 		r := r
 		od := c.od
 		label := ""
