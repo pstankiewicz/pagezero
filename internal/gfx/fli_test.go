@@ -12,7 +12,7 @@ func TestFLIModes(t *testing.T) {
 		frames int
 		multi  bool
 		w, pw  int
-	}{{AFLI, 1, false, 320, 1}, {FLIMulti, 1, true, 160, 2}, {IFLI, 2, true, 160, 2}, {NUFLI, 2, true, 160, 2}} {
+	}{{AFLI, 1, false, 320, 1}, {FLIMulti, 1, true, 160, 2}, {IFLI, 2, true, 160, 2}} {
 		f := NewFLI(tc.m)
 		w, h := f.Size()
 		if f.Frames() != tc.frames || f.Mode().Multi() != tc.multi || w != tc.w || h != 200 || f.PixelW() != tc.pw {
@@ -54,7 +54,7 @@ func TestAFLIPerLineColours(t *testing.T) {
 }
 
 func TestFLIBugColumns(t *testing.T) {
-	for _, m := range []FLIMode{AFLI, FLIMulti, IFLI, NUFLI} {
+	for _, m := range []FLIMode{AFLI, FLIMulti, IFLI} {
 		f := NewFLI(m)
 		cw := f.cw()
 		err := f.Set(cw*FLIBugCols-1, 5, 7)
@@ -146,29 +146,84 @@ func TestIFLISharedColourRAM(t *testing.T) {
 	}
 }
 
-func TestNUFLILineBackground(t *testing.T) {
-	f := NewFLI(NUFLI)
-	if err := f.SetLineBackground(1, 10, 19, 11); err != nil {
+func TestFLILineBackground(t *testing.T) {
+	f := NewFLILineBg(IFLI)
+	if err := f.SetLineBackground(10, 19, 11); err != nil {
 		t.Fatal(err)
 	}
-	if f.LineBackground(1, 12) != 11 || f.LineBackground(0, 12) != 0 || f.LineBackground(1, 20) != 0 {
+	if f.LineBackground(12) != 11 || f.LineBackground(20) != 0 {
 		t.Error("line backgrounds")
 	}
 	f.SetFrame(1)
 	if f.At(40, 12) != 11 {
 		t.Errorf("background pixel is %d", f.At(40, 12))
 	}
-	if err := NewFLI(FLIMulti).SetLineBackground(0, 0, 1, 1); !errors.Is(err, ErrNotAllowed) {
-		t.Error("only NUFLI has line backgrounds")
+	if err := NewFLI(FLIMulti).SetLineBackground(0, 1, 1); !errors.Is(err, ErrNotAllowed) {
+		t.Error("a picture with one background took a line background")
 	}
 	if !f.Undo() {
 		t.Error("nothing to undo")
 	}
-	if f.LineBackground(1, 12) != 0 {
+	if f.LineBackground(12) != 0 {
 		t.Error("undo of a line background")
+	}
+	// A format that keeps lines 196-199 in one byte ties them.
+	g, err := NewFLIFrom(FLIMulti, FLIData{Bitmap: make([]byte, 8000), Screens: make([]byte, 8000),
+		Colour: make([]byte, 1000), LineBg: make([]byte, 200), TiedFrom: 196})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.SetLineBackground(198, 198, 5); err != nil {
+		t.Fatal(err)
+	}
+	for y := 195; y < 200; y++ {
+		if want := uint8(5); y < 196 && g.LineBackground(y) != 0 || y >= 196 && g.LineBackground(y) != want {
+			t.Errorf("line %d: %d", y, g.LineBackground(y))
+		}
 	}
 }
 
+// Lines 196-199 show one screen byte: one colour pair for all four lines
+// of a cell.
+func TestFLILastLinesShareTheScreen(t *testing.T) {
+	f := NewFLI(AFLI)
+	for x := 24; x < 32; x++ {
+		if err := f.Set(x, 196, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// lines 197-199 still show colour 0: 0 and 2 are the pair
+	if err := f.Set(24, 198, 7); err == nil {
+		t.Error("a third colour in lines 196-199 of a cell was accepted")
+	}
+	if err := f.Set(24, 198, 2); err != nil {
+		t.Fatal(err)
+	}
+	if f.At(24, 198) != 2 || f.At(25, 198) != 0 || f.At(25, 196) != 2 || f.ScreenByte(0, 199, 3) != f.ScreenByte(0, 196, 3) {
+		t.Error("lines 196-199")
+	}
+	// Line 195 is free.
+	if err := f.Set(24, 195, 9); err != nil {
+		t.Error(err)
+	}
+}
+
+// Render of the second IFLI frame is one pixel to the right.
+func TestIFLIRenderShift(t *testing.T) {
+	f := NewFLILineBg(IFLI)
+	_ = f.SetLineBackground(0, 199, 6)
+	f.SetFrame(1)
+	if err := f.Set(12, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	r := f.Render(1)
+	if r[0] != 6 || r[24] != 6 || r[25] != 1 || r[26] != 1 || r[27] != 6 {
+		t.Errorf("frame 1 row 0: %v", r[20:28])
+	}
+	if f.Render(0)[25] != 6 {
+		t.Error("frame 0 changed")
+	}
+}
 func TestFLIUndoAndChanges(t *testing.T) {
 	f := NewFLI(FLIMulti)
 	before := f.Bytes(PartData)
@@ -191,7 +246,7 @@ func TestFLIUndoAndChanges(t *testing.T) {
 // Random drawing never breaks the rules: every accepted edit shows the
 // colour and leaves the other frame of an interlaced picture alone.
 func TestFLIRandomEdits(t *testing.T) {
-	for _, m := range []FLIMode{AFLI, FLIMulti, IFLI, NUFLI} {
+	for _, m := range []FLIMode{AFLI, FLIMulti, IFLI} {
 		rng := rand.New(rand.NewSource(7))
 		f := NewFLI(m)
 		w, h := f.Size()

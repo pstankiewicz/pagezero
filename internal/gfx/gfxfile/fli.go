@@ -1,150 +1,294 @@
 package gfxfile
 
-import "pagezero/internal/gfx"
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
 
-// FLI file layout. The four formats share one picture block of FLIBlockLen
-// bytes that is a memory image of the machine, from FLILoadAddr:
-//
-//	+$0000  colour RAM, 1000 bytes + 24 spare bytes (unused by AFLI)
-//	+$0400  8 screen RAMs of $0400 bytes: 1000 bytes + 24 spare bytes each;
-//	        screen s holds the colours of the raster lines with y%8 == s
-//	+$2400  bitmap, 8000 bytes
-//	+$4340  191 bytes: border colour, background colour, then spare bytes
-//
-// .fli and .afl are the 2-byte load address and one block (17409 bytes),
-// .ifl is the load address and two blocks (34816 bytes), .nuf is an .ifl
-// plus the background colour of each of the 200 lines of frame A and then of
-// frame B (35216 bytes). The shared colour RAM of IFLI and NUFLI is the one
-// of the first block; the colour RAM of the second block is not read, and written the same.
-//
-// This is PageZero's own layout. It follows the memory image of the common
-// FLI editors ($3C00 start, 17409 bytes for FLI, screens, bitmap and colour
-// RAM at the usual places) but it has not been compared with files written
-// by those editors: only files written by PageZero are known to read back.
-// Spare bytes are kept, so a file read and written again is unchanged.
-const (
-	FLILoadAddr = 0x3C00
-	FLIBlockLen = 0x43FF
-	FLILen      = 2 + FLIBlockLen
-	IFLILen     = 2 + 2*FLIBlockLen
-	NUFLILen    = IFLILen + 2*200
-
-	fliColourOff = 0x0000
-	fliScreenOff = 0x0400
-	fliBitmapOff = 0x2400
-	fliTailOff   = 0x4340
+	"pagezero/internal/gfx"
 )
 
-// fliFileLen is the size of the file of a mode, with the load address.
-func fliFileLen(mode gfx.FLIMode) int {
-	switch mode {
-	case gfx.IFLI:
-		return IFLILen
-	case gfx.NUFLI:
-		return NUFLILen
-	}
-	return FLILen
+// FLIFormat is a file format of the FLI family, as the C64 editors save it.
+//
+// The layouts (offsets in the file, counted with the 2-byte load address)
+// follow RECOIL by Piotr Fusik (MIT, see THIRD_PARTY_NOTICES.md), which
+// decodes the files of the original editors, and were checked against
+// sample files from csdb.dk when they are present (see TestFLISamples).
+// Every file is a memory image of the editor: screen s is the 8 x $400 block
+// s, 1000 bytes and 24 spare; bitmaps are 8000 bytes.
+type FLIFormat uint8
+
+// The FLI formats.
+const (
+	// FLIDesigner is FLI Designer 1.1 and 2.0 (.fli): 17409 bytes from $3C00:
+	// colour RAM at 2, screens at $402, bitmap at $2402. The background is
+	// black.
+	FLIDesigner FLIFormat = iota
+	// FLIDesignerShort is the same without the 191 bytes after the bitmap
+	// (.fd2, 17218 bytes).
+	FLIDesignerShort
+	// FLIGraph is Blackmail's FLI Graph 2.2 (.bml, also .fli): 17474 bytes
+	// from $3B00: the background of each of the 200 lines at 2, colour RAM
+	// at $102, screens at $502, bitmap at $2502.
+	FLIGraph
+	// AFLIEditor is the AFLI-editor 2.0 by Topaz Beerline (.afl): 16385
+	// bytes from $4000: screens at 2, bitmap at $2002.
+	AFLIEditor
+	// Gunpaint is the IFLI of Gunpaint (.gun, .ifl): 33603 bytes from $4000:
+	// screens of frame 1 at 2, its bitmap at $2002, colour RAM at $4002,
+	// screens of frame 2 at $4402 and its bitmap at $6402. The line
+	// backgrounds sit in spare bytes: lines 0-176 at $3F51, lines 177-196 at
+	// $47EA, and lines 197-199 share the byte of line 196.
+	Gunpaint
+	// Funpaint is the IFLI of Funpaint 2 (.fun, .fp2): an 18-byte header
+	// ("FUNPAINT (MT) ", a packed flag and the RLE escape byte) and 33694
+	// bytes in all when not packed: screens of frame 1 at $12, its bitmap at
+	// $2012, colour RAM at $4012, screens of frame 2 at $43FA, its bitmap
+	// at $63FA. The background is black. A packed file is RLE: the escape
+	// byte, a count and a value repeat the value.
+	Funpaint
+	numFLIFormats
+)
+
+type fliLayout struct {
+	name    string
+	ext     []string
+	mode    gfx.FLIMode
+	size    []int // accepted lengths; the first is written
+	load    uint16
+	screens [2]int
+	bitmap  [2]int
+	colour  int  // -1: none
+	lineBg  bool // a background per line
+	sig     string
+	sigAt   int
 }
 
-// fliName is the name used in error messages.
-func fliName(mode gfx.FLIMode) string {
-	switch mode {
-	case gfx.AFLI:
-		return "AFLI"
-	case gfx.IFLI:
-		return "IFLI"
-	case gfx.NUFLI:
-		return "NUFLI"
+var fliLayouts = [numFLIFormats]fliLayout{
+	FLIDesigner:      {"FLI Designer", []string{".fli"}, gfx.FLIMulti, []int{17409}, 0x3C00, [2]int{0x402}, [2]int{0x2402}, 2, false, "", 0},
+	FLIDesignerShort: {"FLI Designer", []string{".fd2"}, gfx.FLIMulti, []int{17218}, 0x3C00, [2]int{0x402}, [2]int{0x2402}, 2, false, "", 0},
+	FLIGraph:         {"FLI Graph", []string{".bml", ".fli"}, gfx.FLIMulti, []int{17474}, 0x3B00, [2]int{0x502}, [2]int{0x2502}, 0x102, true, "", 0},
+	AFLIEditor:       {"AFLI-editor", []string{".afl"}, gfx.AFLI, []int{16385}, 0x4000, [2]int{2}, [2]int{0x2002}, -1, false, "", 0},
+	Gunpaint:         {"Gunpaint", []string{".gun", ".ifl"}, gfx.IFLI, []int{33603, 33602}, 0x4000, [2]int{2, 0x4402}, [2]int{0x2002, 0x6402}, 0x4002, true, "GUNPAINT (JZ)   ", 0x3EA},
+	Funpaint:         {"Funpaint", []string{".fun", ".fp2"}, gfx.IFLI, []int{funpaintLen}, 0x3FF0, [2]int{0x12, 0x43FA}, [2]int{0x2012, 0x63FA}, 0x4012, false, "FUNPAINT (MT) ", 2},
+}
+
+const (
+	funpaintLen    = 33694
+	funpaintHeader = 18
+)
+
+func (f FLIFormat) String() string {
+	if f < numFLIFormats {
+		return fliLayouts[f].name
 	}
 	return "FLI"
 }
 
-// fliOrigin is what the reader keeps: the raw blocks, for the bytes the
-// model does not hold.
-type fliOrigin struct{ blocks [2][]byte }
+// Mode is the display mode of the format's pictures.
+func (f FLIFormat) Mode() gfx.FLIMode { return fliLayouts[f].mode }
 
-// FLIFileLen is the length of a file of the mode, with or without the load
-// address.
-func FLIFileLen(mode gfx.FLIMode, withLoad bool) int {
-	n := fliFileLen(mode)
-	if !withLoad {
-		n -= 2
+// Ext is the usual file name extension of the format.
+func (f FLIFormat) Ext() string { return fliLayouts[f].ext[0] }
+
+// gunpaintBg is the offset of the background of line y in a Gunpaint file.
+func gunpaintBg(y int) int {
+	switch {
+	case y < 177:
+		return 0x3F51 + y
+	case y < 197:
+		return 0x47EA - 177 + y
 	}
-	return n
+	return 0x47FD
 }
 
-// ReadFLI reads an FLI, AFLI, IFLI or NUFLI file with its load address.
-func ReadFLI(mode gfx.FLIMode, b []byte) (*gfx.FLI, uint16, error) {
-	if err := checkLen(fliName(mode), b, fliFileLen(mode)); err != nil {
-		return nil, 0, err
+// lineBgOff is the offset of the background of line y.
+func (l *fliLayout) lineBgOff(y int) int {
+	if l.colour == 0x102 { // FLI Graph
+		return 2 + y
 	}
-	m, err := ReadFLIBin(mode, b[2:])
-	return m, uint16(b[0]) | uint16(b[1])<<8, err
+	return gunpaintBg(y)
 }
 
-// ReadFLIBin reads the picture blocks without a load address.
-func ReadFLIBin(mode gfx.FLIMode, d []byte) (*gfx.FLI, error) {
-	if err := checkLen(fliName(mode), d, FLIFileLen(mode, false)); err != nil {
-		return nil, err
-	}
-	n := mode.Frames()
-	var bitmap, screens, lineBg []byte
-	org := &fliOrigin{}
-	for i := 0; i < n; i++ {
-		blk := d[i*FLIBlockLen : (i+1)*FLIBlockLen]
-		org.blocks[i] = append([]byte(nil), blk...)
-		bitmap = append(bitmap, blk[fliBitmapOff:fliBitmapOff+8000]...)
-		for s := 0; s < gfx.FLIScreens; s++ {
-			o := fliScreenOff + s*0x400
-			screens = append(screens, blk[o:o+1000]...)
-		}
-	}
-	colour := append([]byte(nil), d[fliColourOff:fliColourOff+1000]...)
-	if mode == gfx.NUFLI {
-		lineBg = append(lineBg, d[2*FLIBlockLen:]...)
-	}
-	tail := d[fliTailOff:]
-	m, err := gfx.NewFLIFrom(mode, bitmap, screens, colour, lineBg, tail[0], tail[1])
-	if err == nil {
-		m.Origin = org
-	}
-	return m, err
+// fliOrigin is what the reader keeps for the writer: the file as read and
+// its unpacked image, so that bytes the model does not hold come back.
+type fliOrigin struct {
+	format   FLIFormat
+	file     []byte // as read (packed for a packed Funpaint)
+	unpacked []byte
 }
 
-// WriteFLI writes the file of the picture's mode with the given load
-// address.
-func WriteFLI(m *gfx.FLI, load uint16) []byte {
-	out := []byte{byte(load), byte(load >> 8)}
-	return append(out, WriteFLIBin(m)...)
-}
-
-// WriteFLIBin writes the picture blocks without a load address.
-func WriteFLIBin(m *gfx.FLI) []byte {
-	org, _ := m.Origin.(*fliOrigin)
-	bitmap, screens, colour := m.Bytes(gfx.PartData), m.Bytes(gfx.PartScreen), m.Bytes(gfx.PartColour)
-	regs := m.Bytes(gfx.PartRegs)
-	var out []byte
-	for i := 0; i < m.Frames(); i++ {
-		blk := make([]byte, FLIBlockLen)
-		if org != nil && org.blocks[i] != nil {
-			copy(blk, org.blocks[i])
-		}
-		if colour != nil {
-			copy(blk[fliColourOff:], colour) // both blocks of an interlaced file agree
-		}
-		for s := 0; s < gfx.FLIScreens; s++ {
-			copy(blk[fliScreenOff+s*0x400:], screens[(i*gfx.FLIScreens+s)*1000:(i*gfx.FLIScreens+s+1)*1000])
-		}
-		copy(blk[fliBitmapOff:], bitmap[i*8000:(i+1)*8000])
-		blk[fliTailOff], blk[fliTailOff+1] = regs[0], regs[1]
-		out = append(out, blk...)
+// DetectFLI picks the format of a file from its name and contents: the
+// length, then the extension and the signatures.
+func DetectFLI(name string, b []byte) (FLIFormat, bool) {
+	ext := strings.ToLower(filepath.Ext(strings.ReplaceAll(name, `\`, "/")))
+	if len(b) >= funpaintHeader && string(b[2:2+len(fliLayouts[Funpaint].sig)]) == fliLayouts[Funpaint].sig {
+		return Funpaint, true
 	}
-	if m.Mode() == gfx.NUFLI {
-		for f := 0; f < 2; f++ {
-			for y := 0; y < 200; y++ {
-				out = append(out, m.LineBackground(f, y))
+	var hit []FLIFormat
+	for f := FLIFormat(0); f < numFLIFormats; f++ {
+		for _, n := range fliLayouts[f].size {
+			if len(b) == n {
+				hit = append(hit, f)
 			}
 		}
 	}
-	return out
+	for _, f := range hit {
+		for _, e := range fliLayouts[f].ext {
+			if e == ext {
+				return f, true
+			}
+		}
+	}
+	if len(hit) == 1 {
+		return hit[0], true
+	}
+	return 0, false
+}
+
+// ReadFLIFile reads a file of the given format.
+func ReadFLIFile(b []byte, format FLIFormat) (*gfx.FLI, error) {
+	if format >= numFLIFormats {
+		return nil, bad("FLI", "unknown format %d", format)
+	}
+	l := &fliLayouts[format]
+	if len(b) > MaxInput {
+		return nil, bad(l.name, "file of %d bytes is too long", len(b))
+	}
+	img := b
+	if format == Funpaint {
+		var err error
+		if img, err = funpaintUnpack(b); err != nil {
+			return nil, err
+		}
+	} else if err := checkLen(l.name, b, l.size...); err != nil {
+		return nil, err
+	}
+	n := l.mode.Frames()
+	var d gfx.FLIData
+	for fr := 0; fr < n; fr++ {
+		for s := 0; s < gfx.FLIScreens; s++ {
+			o := l.screens[fr] + s*0x400
+			d.Screens = append(d.Screens, img[o:o+1000]...)
+		}
+		d.Bitmap = append(d.Bitmap, img[l.bitmap[fr]:l.bitmap[fr]+8000]...)
+	}
+	if l.colour >= 0 {
+		d.Colour = append([]byte(nil), img[l.colour:l.colour+1000]...)
+	}
+	if l.lineBg {
+		d.LineBg = make([]byte, 200)
+		for y := range d.LineBg {
+			d.LineBg[y] = img[l.lineBgOff(y)] & 15
+		}
+		d.Background = d.LineBg[0]
+		if format == Gunpaint {
+			d.TiedFrom = 196
+		}
+	}
+	m, err := gfx.NewFLIFrom(l.mode, d)
+	if err != nil {
+		return nil, bad(l.name, "%v", err)
+	}
+	m.Origin = &fliOrigin{format: format, file: append([]byte(nil), b...), unpacked: append([]byte(nil), img...)}
+	return m, nil
+}
+
+// WriteFLIFile writes the picture in a format of its mode. A picture read
+// from a file of the same format keeps the bytes the model does not hold;
+// one that was not changed is written exactly as it was read (a packed
+// Funpaint stays packed; a changed one is written unpacked). It fails when
+// the format cannot hold the picture's backgrounds.
+func WriteFLIFile(m *gfx.FLI, format FLIFormat) ([]byte, error) {
+	if format >= numFLIFormats {
+		return nil, bad("FLI", "unknown format %d", format)
+	}
+	l := &fliLayouts[format]
+	if m.Mode() != l.mode {
+		return nil, bad(l.name, "holds %v pictures, not %v", l.mode, m.Mode())
+	}
+	if l.mode.Multi() && !l.lineBg {
+		for y := 0; y < 200; y++ {
+			if m.LineBackground(y) != 0 {
+				return nil, bad(l.name, "the background is always black; line %d has colour %d", y, m.LineBackground(y))
+			}
+		}
+	}
+	var img []byte
+	org, _ := m.Origin.(*fliOrigin)
+	if org != nil && org.format == format {
+		img = append([]byte(nil), org.unpacked...)
+	} else {
+		img = make([]byte, l.size[0])
+		img[0], img[1] = byte(l.load), byte(l.load>>8)
+		copy(img[l.sigAt:], l.sig)
+	}
+	scr, bmp, col := m.Bytes(gfx.PartScreen), m.Bytes(gfx.PartData), m.Bytes(gfx.PartColour)
+	for fr := 0; fr < l.mode.Frames(); fr++ {
+		for s := 0; s < gfx.FLIScreens; s++ {
+			o := (fr*gfx.FLIScreens + s) * 1000
+			copy(img[l.screens[fr]+s*0x400:], scr[o:o+1000])
+		}
+		copy(img[l.bitmap[fr]:], bmp[fr*8000:(fr+1)*8000])
+	}
+	if l.colour >= 0 {
+		copy(img[l.colour:], col)
+	}
+	if l.lineBg {
+		for y := 0; y < 200; y++ {
+			o := l.lineBgOff(y)
+			img[o] = img[o]&0xF0 | m.LineBackground(y)
+		}
+	}
+	if org != nil && org.format == format && bytes.Equal(img, org.unpacked) {
+		return append([]byte(nil), org.file...), nil
+	}
+	if format == Funpaint {
+		img[16] = 0 // not packed
+	}
+	return img, nil
+}
+
+// funpaintUnpack returns the unpacked image of a Funpaint file.
+func funpaintUnpack(b []byte) ([]byte, error) {
+	const name = "Funpaint"
+	sig := fliLayouts[Funpaint].sig
+	if len(b) < funpaintHeader || string(b[2:2+len(sig)]) != sig {
+		return nil, bad(name, "no %q signature", sig)
+	}
+	if b[16] == 0 {
+		if err := checkLen(name, b, funpaintLen); err != nil {
+			return nil, err
+		}
+		return b, nil
+	}
+	out := make([]byte, funpaintLen)
+	copy(out, b[:funpaintHeader])
+	esc := b[17]
+	o, i := funpaintHeader, funpaintHeader
+	for o < funpaintLen {
+		if i >= len(b) {
+			return nil, bad(name, "packed data ends early")
+		}
+		v, n := b[i], 1
+		i++
+		if v == esc {
+			if i+1 >= len(b) {
+				return nil, bad(name, "packed data ends inside a run")
+			}
+			n, v = int(b[i]), b[i+1]
+			i += 2
+		}
+		if o+n > funpaintLen {
+			return nil, bad(name, "packed data overflows the picture")
+		}
+		for k := 0; k < n; k++ {
+			out[o+k] = v
+		}
+		o += n
+	}
+	if i != len(b) {
+		return nil, bad(name, "%d bytes after the packed picture", len(b)-i)
+	}
+	return out, nil
 }

@@ -2,6 +2,7 @@ package gfxfile
 
 import (
 	"bytes"
+	"errors"
 	"math/rand"
 	"testing"
 
@@ -9,107 +10,203 @@ import (
 	"pagezero/internal/gfx"
 )
 
-func randomFLI(mode gfx.FLIMode, seed int64) *gfx.FLI {
+func randomFLI(format FLIFormat, seed int64) *gfx.FLI {
 	rng := rand.New(rand.NewSource(seed))
+	mode := format.Mode()
 	f := gfx.NewFLI(mode)
-	_ = f.SetBackground(uint8(rng.Intn(16)))
-	_ = f.SetBorder(uint8(rng.Intn(16)))
+	if fliLayouts[format].lineBg {
+		f = gfx.NewFLILineBg(mode)
+		for y := 0; y < 200; y += 10 {
+			_ = f.SetLineBackground(y, y+9, uint8(rng.Intn(16)))
+		}
+	}
 	w, h := f.Size()
 	for i := 0; i < 3000; i++ {
 		f.SetFrame(rng.Intn(f.Frames()))
 		_ = f.Set(rng.Intn(w), rng.Intn(h), rng.Intn(16))
 	}
-	if mode == gfx.NUFLI {
-		_ = f.SetLineBackground(1, 30, 60, 5)
-	}
 	f.SetFrame(0)
 	return f
 }
 
-func TestFLIFileLengths(t *testing.T) {
-	for _, tc := range []struct {
-		m   gfx.FLIMode
-		len int
-	}{{gfx.AFLI, 17409}, {gfx.FLIMulti, 17409}, {gfx.IFLI, 34816}, {gfx.NUFLI, 35216}} {
-		b := WriteFLI(randomFLI(tc.m, 1), FLILoadAddr)
-		if len(b) != tc.len {
-			t.Errorf("%v: %d bytes, want %d", tc.m, len(b), tc.len)
+func allFLIFormats() []FLIFormat {
+	var out []FLIFormat
+	for f := FLIFormat(0); f < numFLIFormats; f++ {
+		out = append(out, f)
+	}
+	return out
+}
+
+func samePicture(t *testing.T, name string, a, b *gfx.FLI) {
+	t.Helper()
+	for fr := 0; fr < a.Frames(); fr++ {
+		if !bytes.Equal(a.Render(fr), b.Render(fr)) {
+			t.Errorf("%s: frame %d renders differently", name, fr)
 		}
-		if b[0] != 0x00 || b[1] != 0x3C {
-			t.Errorf("%v: load address % x", tc.m, b[:2])
+	}
+	for _, p := range []gfx.Part{gfx.PartData, gfx.PartScreen, gfx.PartColour} {
+		if !bytes.Equal(a.Bytes(p), b.Bytes(p)) {
+			t.Errorf("%s: %v differs", name, p)
 		}
 	}
 }
 
-func TestFLIRoundTrip(t *testing.T) {
-	for _, m := range []gfx.FLIMode{gfx.AFLI, gfx.FLIMulti, gfx.IFLI, gfx.NUFLI} {
-		f := randomFLI(m, 2)
-		b := WriteFLI(f, FLILoadAddr)
-		g, load, err := ReadFLI(m, b)
-		if err != nil || load != FLILoadAddr {
-			t.Fatalf("%v: %v load %x", m, err, load)
+func TestFLIFormatsRoundTrip(t *testing.T) {
+	for _, format := range allFLIFormats() {
+		m := randomFLI(format, int64(format)+1)
+		b, err := WriteFLIFile(m, format)
+		if err != nil {
+			t.Fatalf("%v: %v", format, err)
 		}
-		for i := 0; i < f.Frames(); i++ {
-			if !bytes.Equal(f.Render(i), g.Render(i)) {
-				t.Errorf("%v: frame %d differs after a round trip", m, i)
-			}
+		l := fliLayouts[format]
+		if len(b) != l.size[0] || int(b[0])|int(b[1])<<8 != int(l.load) {
+			t.Errorf("%v: %d bytes, load $%02x%02x", format, len(b), b[1], b[0])
 		}
-		if g.Border() != f.Border() || g.Background() != f.Background() {
-			t.Errorf("%v: registers", m)
+		if got, ok := DetectFLI("pic"+format.Ext(), b); !ok || got != format {
+			t.Errorf("%v: detected as %v %v", format, got, ok)
 		}
-		if !bytes.Equal(WriteFLI(g, FLILoadAddr), b) {
-			t.Errorf("%v: file is not stable", m)
+		r, err := ReadFLIFile(b, format)
+		if err != nil {
+			t.Fatalf("%v: read: %v", format, err)
+		}
+		samePicture(t, format.String(), m, r)
+		b2, err := WriteFLIFile(r, format)
+		if err != nil || !bytes.Equal(b, b2) {
+			t.Errorf("%v: write-read-write differs (%v)", format, err)
 		}
 	}
 }
 
+// Bytes the model does not hold (spare bytes, signatures) survive an edit.
 func TestFLISpareBytesAreKept(t *testing.T) {
-	b := WriteFLI(randomFLI(gfx.IFLI, 3), FLILoadAddr)
-	// Mark the spare bytes: after the colour RAM, after each screen, in the tail.
-	spares := []int{2 + 1000, 2 + 0x400 + 1000, 2 + 0x400 + 7*0x400 + 1010, 2 + 0x4340 + 50, 2 + FLIBlockLen + 0x400 + 1005}
-	for i, o := range spares {
-		b[o] = byte(0xA0 + i)
+	for _, format := range allFLIFormats() {
+		b, err := WriteFLIFile(randomFLI(format, 9), format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spare := fliLayouts[format].screens[0] + 1000 + 5 // in the gap after screen 0
+		b[spare] = 0xA5
+		m, err := ReadFLIFile(b, format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, _ := m.Size()
+		_ = m.Set(w-1, 100, 5)
+		out, err := WriteFLIFile(m, format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out[spare] != 0xA5 {
+			t.Errorf("%v: spare byte lost", format)
+		}
 	}
-	g, _, err := ReadFLI(gfx.IFLI, b)
+}
+
+func TestFLIGunpaintLayout(t *testing.T) {
+	m := gfx.NewFLILineBg(gfx.IFLI)
+	_ = m.SetLineBackground(0, 0, 3)
+	_ = m.SetLineBackground(180, 180, 4)
+	b, err := WriteFLIFile(m, Gunpaint)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := WriteFLI(g, FLILoadAddr); !bytes.Equal(out, b) {
-		for i := range b {
-			if b[i] != out[i] {
-				t.Fatalf("byte %d differs", i)
+	if b[0x3F51] != 3 || b[0x47EA+3] != 4 || string(b[0x3EA:0x3EA+16]) != "GUNPAINT (JZ)   " {
+		t.Error("Gunpaint layout")
+	}
+	r, err := ReadFLIFile(b, Gunpaint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetLineBackground(199, 199, 7); err != nil || r.LineBackground(196) != 7 || r.LineBackground(195) != 0 {
+		t.Errorf("lines 196-199 are one byte in Gunpaint: %v %d", err, r.LineBackground(196))
+	}
+}
+
+func TestFLIFormatLimits(t *testing.T) {
+	m := gfx.NewFLI(gfx.FLIMulti)
+	_ = m.SetBackground(6)
+	if _, err := WriteFLIFile(m, FLIDesigner); err == nil {
+		t.Error("FLI Designer took a blue background")
+	}
+	if _, err := WriteFLIFile(m, FLIGraph); err != nil {
+		t.Errorf("FLI Graph: %v", err)
+	}
+	if _, err := WriteFLIFile(m, AFLIEditor); err == nil {
+		t.Error("an FLI written as AFLI")
+	}
+	var fe *FormatError
+	for _, format := range allFLIFormats() {
+		for _, n := range []int{0, 2, 17408, 33601} {
+			if _, err := ReadFLIFile(make([]byte, n), format); !errors.As(err, &fe) {
+				t.Errorf("%v: %d bytes: %v", format, n, err)
 			}
 		}
 	}
-}
-
-func TestFLIReadRefusesBadSize(t *testing.T) {
-	if _, _, err := ReadFLI(gfx.FLIMulti, make([]byte, 17408)); err == nil {
-		t.Error("17408 bytes accepted")
+	if _, ok := DetectFLI("x.prg", make([]byte, 1234)); ok {
+		t.Error("detected a random file")
 	}
-	if _, _, err := ReadFLI(gfx.IFLI, make([]byte, 17409)); err == nil {
-		t.Error("an IFLI of one block accepted")
+	if f, ok := DetectFLI(`C:\pics\X.FLI`, make([]byte, 17474)); !ok || f != FLIGraph {
+		t.Error("17474-byte .fli is FLI Graph")
 	}
-	if _, err := ReadFLIBin(gfx.NUFLI, nil); err == nil {
-		t.Error("empty file accepted")
+	if f, ok := DetectFLI(`C:\pics\X.FLI`, make([]byte, 17409)); !ok || f != FLIDesigner {
+		t.Error("17409-byte .fli is FLI Designer")
 	}
 }
 
-func TestFLILayout(t *testing.T) {
-	f := gfx.NewFLI(gfx.FLIMulti)
-	if err := f.Set(20, 9, 7); err != nil { // cell (5, 1), line 1 of the cell, screen 1
+// funpaintPack packs an unpacked Funpaint image the way the reader expects.
+func funpaintPack(img []byte, esc byte) []byte {
+	out := append([]byte(nil), img[:funpaintHeader]...)
+	out[16], out[17] = 1, esc
+	for i := funpaintHeader; i < len(img); {
+		n := 1
+		for i+n < len(img) && img[i+n] == img[i] && n < 255 {
+			n++
+		}
+		if n > 3 || img[i] == esc {
+			out = append(out, esc, byte(n), img[i])
+		} else {
+			n = 1
+			out = append(out, img[i])
+		}
+		i += n
+	}
+	return out
+}
+
+func TestFunpaintPacked(t *testing.T) {
+	m := randomFLI(Funpaint, 3)
+	img, err := WriteFLIFile(m, Funpaint)
+	if err != nil {
 		t.Fatal(err)
 	}
-	b := WriteFLIBin(f)
-	cell := 1*40 + 5
-	if b[fliBitmapOff+cell*8+1] == 0 {
-		t.Error("bitmap byte not at the layout offset")
+	packed := funpaintPack(img, 0xFE)
+	if len(packed) >= len(img) {
+		t.Fatalf("packing did not help: %d", len(packed))
 	}
-	if sb := b[fliScreenOff+1*0x400+cell]; sb == 0 && b[fliColourOff+cell] == 0 {
-		t.Error("colour of the pixel is in neither screen 1 nor colour RAM")
+	r, err := ReadFLIFile(packed, Funpaint)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if b[fliTailOff] != f.Border() || b[fliTailOff+1] != f.Background() {
-		t.Error("registers")
+	samePicture(t, "packed", m, r)
+	out, err := WriteFLIFile(r, Funpaint)
+	if err != nil || !bytes.Equal(out, packed) {
+		t.Error("an unchanged packed file is not written back as it was")
+	}
+	w, _ := r.Size()
+	_ = r.Set(w-1, 0, (r.At(w-1, 0)+1)%16)
+	_ = r.Set(w-1, 0, int(r.LineBackground(0))) // the background always fits
+	out, _ = WriteFLIFile(r, Funpaint)
+	if len(out) != funpaintLen || out[16] != 0 {
+		t.Error("a changed packed file is written unpacked")
+	}
+	// Hostile packed data: short, trailing, overflowing.
+	short := packed[:len(packed)-1]
+	trailing := append(append([]byte(nil), packed...), 0)
+	over := append(append([]byte(nil), packed[:funpaintHeader]...), bytes.Repeat([]byte{0xFE, 255, 1}, 200)...)
+	for _, b := range [][]byte{short, trailing, over} {
+		if _, err := ReadFLIFile(b, Funpaint); err == nil {
+			t.Error("bad packed data accepted")
+		}
 	}
 }
 
@@ -118,11 +215,11 @@ func TestFLIImage(t *testing.T) {
 	f.SetFrame(0)
 	_ = f.Set(40, 10, 1) // white in frame 0
 	f.SetFrame(1)
-	_ = f.Set(40, 10, 0) // black in frame 1: the average is grey
+	_ = f.Set(40, 10, 0) // black in frame 1 (shown one pixel to the right)
 	img := FLIImage(f, screen.Pepto)
 	c := img.NRGBAAt(80, 10)
 	w := screen.Pepto[1]
-	if int(c.R) != int(w.R)/2 && int(c.R) != (int(w.R)+int(screen.Pepto[0].R))/2 {
+	if int(c.R) != (int(w.R)+int(screen.Pepto[0].R))/2 {
 		t.Errorf("not the average: %v", c)
 	}
 	if _, err := Image(f, PNGOptions{Scale: 2}); err != nil {

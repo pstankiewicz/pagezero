@@ -49,6 +49,9 @@ func Image(model any, opts PNGOptions) (*image.NRGBA, error) {
 		return scaleUp(draw(w*m.PixelW(), h, func(x, y int) int { return m.At(x/m.PixelW(), y) }, pal), opts.scale()), nil
 	case *gfx.FLI:
 		return scaleUp(FLIImage(m, pal), opts.scale()), nil
+	case *gfx.NUFLI:
+		r := m.Render()
+		return scaleUp(draw(320, 200, func(x, y int) int { return int(r[y*320+x]) }, pal), opts.scale()), nil
 	case *gfx.Charset:
 		return scaleUp(charsetImage(m, pal), opts.scale()), nil
 	case *gfx.Sprite:
