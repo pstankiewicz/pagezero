@@ -499,7 +499,6 @@ skipped.
   its own debounce, entry choice and defines). Sharing the result was judged
   not simple enough to be safe; both are capped at 256 KB of source.
 - **Not done in the shell:**
-  - a graphics tab does not follow a file rename;
   - the minimap check mark in the View menu is not visible in screenshots.
 - **Other follow-ups:**
   - the PETSCII glyph table is approximate;
@@ -512,7 +511,8 @@ scrolls (`layoutTabStrip` in `internal/ui/tabsview.go`: wheel, arrows, the
 shown tab kept in view); breakpoints are saved with the session
 (`TestSessionKeepsBreakpoints`); DASM has a debuginfo loader
 (`internal/debuginfo/dasm.go`). The help panel on a run time error can be
-turned off (`[debug] error_help`, the settings dialog).
+turned off (`[debug] error_help`, the settings dialog); graphics, disk and hex
+tabs follow a rename or move of their file or folder (`renamePath`) and close on delete (`closePath`).
 
 ## How to verify locally
 

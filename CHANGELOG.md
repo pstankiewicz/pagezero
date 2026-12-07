@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Graphics, disk image and hex tabs follow a rename or move of their file
+  or parent folder in the explorer (they used to keep the old path).
 - The tab strip of an editor group scrolls when the tabs do not fit: mouse
   wheel or sideways swipe, arrows at both ends, and the shown tab is kept in
   view (switch, open, Ctrl+Tab).

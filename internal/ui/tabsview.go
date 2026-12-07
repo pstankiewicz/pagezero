@@ -265,7 +265,7 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 		if vis.Empty() {
 			continue
 		}
-		evs := area(gtx, g.hits[i], vis, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel|pointer.Scroll, pointer.CursorPointer)
+		evs := areaX(gtx, g.hits[i], vis, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel|pointer.Scroll, pointer.CursorPointer)
 		for _, pe := range evs {
 			pe.Position.X += float32(vis.Min.X - r.Min.X) // relative to the whole tab
 			switch pe.Kind {
@@ -382,7 +382,7 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", -step, g.scroll > 0},
 			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", step, g.scroll < maxScroll},
 		} {
-			for _, pe := range area(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer) {
+			for _, pe := range areaX(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer) {
 				switch pe.Kind {
 				case pointer.Press:
 					scrollBy(a.d)

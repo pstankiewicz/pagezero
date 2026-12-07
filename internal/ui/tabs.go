@@ -614,24 +614,67 @@ func (s *state) closePath(p string) {
 	}
 }
 
-// renamePath follows a rename of a file or folder in the open documents.
+// renamePath follows a rename of a file or folder in the open documents and
+// in the tabs that have a file of their own: graphics, disk images and hex.
 func (s *state) renamePath(from, to string) {
 	key := ide.PathKey(from)
-	for _, od := range s.docs {
-		p := od.doc.Path
+	// moved is the new place of p when p is the renamed file or under it.
+	moved := func(p string) (string, bool) {
 		if p == "" {
-			continue
+			return "", false
 		}
 		k := ide.PathKey(p)
 		switch {
 		case k == key:
-			od.doc.Path = to
+			return to, true
 		case strings.HasPrefix(k, key+string(filepath.Separator)):
-			od.doc.Path = filepath.Join(to, p[len(from)+1:])
-		default:
+			return filepath.Join(to, p[len(from)+1:]), true
+		}
+		return "", false
+	}
+	for _, od := range s.docs {
+		if np, ok := moved(od.doc.Path); ok {
+			od.doc.Path = np
+			od.relProj = nil // the project-relative name is stale
+		}
+	}
+	for _, t := range s.gfx.tabs {
+		if t.bin != nil {
+			if np, ok := moved(t.bin.abs); ok {
+				t.bin.abs = np
+			}
+		}
+		if t.link != nil || t.bin != nil {
 			continue
 		}
-		od.relProj = nil // the project-relative name is stale
+		if np, ok := moved(t.ed.File.Path); ok {
+			if t.ed.Name == filepath.Base(t.ed.File.Path) {
+				t.ed.Name = filepath.Base(np)
+			}
+			t.ed.File.Path = np
+		}
+	}
+	for _, m := range s.disk.models {
+		if np, ok := moved(m.path); ok {
+			m.path = np
+		}
+	}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.bt != nil {
+				if np, ok := moved(t.bt.doc.Path); ok {
+					t.bt.doc.Path = np
+				}
+			}
+			if t.gt != nil && t.gv != nil && t.gv != t.gt.ed && t.gt.link == nil && t.gt.bin == nil {
+				if np, ok := moved(t.gv.File.Path); ok { // the view of another group
+					if t.gv.Name == filepath.Base(t.gv.File.Path) {
+						t.gv.Name = filepath.Base(np)
+					}
+					t.gv.File.Path = np
+				}
+			}
+		}
 	}
 }
 
