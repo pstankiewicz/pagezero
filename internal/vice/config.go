@@ -66,6 +66,11 @@ type Config struct {
 	// JamMonitor makes a JAM opcode stop the CPU and report it through the
 	// monitor (-jamaction 2), instead of VICE's dialog.
 	JamMonitor bool
+	// InjectPRG sets -autostartprgmode 1 when VICE starts without the
+	// program because the IDE autostarts a PRG through the monitor later
+	// (a watched run sets its checkpoints first). Without it VICE loads that
+	// PRG from its emulated drive at real speed.
+	InjectPRG bool
 
 	// SIDChips are the base addresses of the SID chips besides the one at
 	// $D400, for -sidextra and -sid2address... (see SIDArgs). They are
@@ -227,6 +232,7 @@ func (p Program) resolve() (Program, error) {
 //	+warp                  never start in warp
 //	-autostart-warp / +autostart-warp   warp while booting, or not
 //	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
+//	                       (also for a PRG autostarted later, Config.InjectPRG)
 //	-cartcrt FILE          the BASIC dialect extension, when the program needs one
 //	                       (-cartsimon FILE for a raw Simons' BASIC image)
 //	-sounddev NAME         only when asked (tests: dummy)
@@ -255,7 +261,7 @@ func (c Config) args(port, textPort int, p Program) []string {
 	} else {
 		a = append(a, "+autostart-warp")
 	}
-	if p.Kind == KindPRG {
+	if p.Kind == KindPRG || p.Path == "" && c.InjectPRG {
 		a = append(a, "-autostartprgmode", "1")
 	}
 	if cart, err := c.Cartridge.args(); err == nil {

@@ -56,8 +56,18 @@ func TestArgs(t *testing.T) {
 	}
 
 	// No program: no autostart option at all.
-	if got := (Config{}).args(1, 0, Program{}); slices.Contains(got, "-autostart") {
+	if got := (Config{}).args(1, 0, Program{}); slices.Contains(got, "-autostart") || slices.Contains(got, "-autostartprgmode") {
 		t.Fatalf("autostart without a program: %q", got)
+	}
+	// No program, but a PRG autostarted later through the monitor: it is
+	// injected as at launch.
+	got = Config{InjectPRG: true}.args(1, 0, Program{})
+	if i := slices.Index(got, "-autostartprgmode"); i < 0 || got[i+1] != "1" || slices.Contains(got, "-autostart") {
+		t.Fatalf("inject later: %q", got)
+	}
+	// A disk launched at start keeps the drive.
+	if got := (Config{InjectPRG: true}).args(1, 0, Program{Path: "a.d64", Kind: KindDisk}); slices.Contains(got, "-autostartprgmode") {
+		t.Fatalf("inject with a disk: %q", got)
 	}
 }
 

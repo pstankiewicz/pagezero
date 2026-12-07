@@ -40,6 +40,11 @@ func TestMachineRunIsWatched(t *testing.T) {
 	if !cfg.JamMonitor {
 		t.Error("VICE was not told to stop at a JAM")
 	}
+	// The PRG comes later through the monitor; it must be injected then,
+	// not loaded from the emulated drive at real speed.
+	if !cfg.InjectPRG {
+		t.Error("VICE was not told to inject the PRG autostarted later")
+	}
 	if prog := <-r.progs; prog.Path != "" {
 		t.Fatalf("VICE was asked to start %q itself", prog.Path)
 	}

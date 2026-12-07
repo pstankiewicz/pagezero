@@ -622,6 +622,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	watchedMC := job.Run && !job.Debug && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
+	// A watched run starts VICE without the program and autostarts it
+	// through the monitor once the checkpoints are set; a PRG is injected
+	// then too, as at launch, not loaded from the emulated drive.
+	cfg.InjectPRG = (watched || watchedMC) && loader == "" && strings.EqualFold(filepath.Ext(res.Output), ".prg")
 
 	var sess Session
 	var watch BasicWatcher
