@@ -993,10 +993,14 @@ writes the files of the original editors:
 
 | Mode | Files |
 | --- | --- |
-| AFLI (hires, 2 colours per 8x1 pixels) | AFLI-editor `.afl` |
-| FLI (multicolour) | FLI Designer `.fli`, `.fd2`; FLI Graph `.bml` (and `.fli`, also packed), with a background colour per line |
+| AFLI (hires, 2 colours per 8x1 pixels) | AFLI-editor `.afl`; Crest's Hires FLI Designer `.hfc`, `.hfd` |
+| FLI (multicolour) | FLI Designer `.fli`, `.fd2` (`.fli` files load at $3C00 or, from FLI Designer 2, at $3FF0); FLI Graph `.bml` (and `.fli`, also packed), with a background colour per line |
 | IFLI (two multicolour frames shown alternately) | Gunpaint `.gun`, `.ifl` (background per line); Funpaint 2 `.fun`, `.fp2` (also packed) |
 | NUFLI (hires with sprites under and over the picture) | NUFLI Editor `.nuf`, `.nup` |
+
+Hires FLI Designer pictures are 112 lines high (as RECOIL shows them), and
+the files point a sprite over the FLI bug; PageZero reads and writes all
+200 lines the file holds and shows the bug as the C64 does without it.
 
 A file that was not changed is saved exactly as it was read; spare bytes in
 the files are kept. FLI Designer, AFLI-editor and Funpaint files have a black
