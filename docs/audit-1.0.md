@@ -335,6 +335,19 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | C6 | Java optional only | Done | settings | |
 | C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine` (184 lines, C64 only defined), used by `ide`, `music`, `memmap`, `memdoc`, `ui/preview.go` | Package 15 refactor still in progress (3) |
 
+### 1.15 Audit-time opt-in run
+
+Run on macOS arm64 with Homebrew VICE (`x64sc`, `xplus4`, `x128`, `xvic`),
+ACME, 64tass, cc65, Java and clangd; no KickAssembler jar, DASM, oscar64,
+llvm-mos, prog8c or MOSpeed configured, so those real tests were skipped.
+
+| Command | Result |
+| --- | --- |
+| `PAGEZERO_VICE_TESTS=1 PAGEZERO_REAL_TOOLS=1 PAGEZERO_ASM_TOOLS=1 PAGEZERO_C_TOOLS=1 go test -p 1 ./internal/vice/ ./internal/toolchain ./internal/helpref ./internal/tools` | all `ok` (vice 49 s) |
+| `PAGEZERO_VICE_TESTS=1 go test ./internal/debugger -run 'Real(Inject\|History\|Profile\|Basicvar)'` | `ok` (63 s) |
+| `PAGEZERO_VICE_TESTS=1 go test ./internal/lang/basic -run Abbrev` | `ok` (52 s) |
+| `PAGEZERO_VICE_TESTS=1 go test ./internal/lang/basic` (whole package) | **did not finish**: `TestRealVICEMachineWords/plus4` was still running after 63 s and hit the 150 s timeout (VICE `xplus4` from Homebrew; it has a 60 s start timeout). Not investigated: may be this environment (no display, ROM path) and not the product. A real-VICE test that waits a full minute instead of failing fast is worth a look |
+
 ## 2. Budgets
 
 Budgets are in `tools/bench/budgets.toml` (the bench fails when a measured
