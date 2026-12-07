@@ -41,6 +41,7 @@ const (
 
 	simonsSrc = "simons"
 	tsbSrc    = "tsb"
+	cbmSrc    = "cbm"
 )
 
 // Dialects lists the assemblers that have directive pages.
@@ -144,7 +145,11 @@ func exampleOf(e *entry, dialect string) string {
 // BASIC returns the page of a BASIC V2 keyword as the user wrote it
 // ("print", "PRINT#", "?", "tab(" or "tab"). It reports false for a word that
 // is not a keyword.
-func BASIC(lang, word string) (Doc, bool) {
+func BASIC(lang, word string) (Doc, bool) { return BASICIn(lang, nil, word) }
+
+// BASICIn is BASIC for a program of a dialect: for BASIC 3.5 and 7.0 the
+// abbreviation is the one of that BASIC (in 7.0 pO is POT, not POKE).
+func BASICIn(lang string, d *basic.Dialect, word string) (Doc, bool) {
 	lang = Lang(lang)
 	w := strings.ToLower(strings.TrimSpace(word))
 	if w == "?" {
@@ -168,7 +173,7 @@ func BASIC(lang, word string) (Doc, bool) {
 			break
 		}
 	}
-	if ab := Abbreviation(name); ab != "" {
+	if ab := basic.AbbreviationIn(d, name); ab != "" {
 		head += " · " + lbl.label("abbr", lang) + " `" + ab + "`"
 	} else if isWordKeyword(name) {
 		head += " · " + lbl.label("noabbr", lang)
@@ -190,6 +195,9 @@ func BASICDialect(lang, dialect, word string) (Doc, bool) {
 	if w == "" {
 		return Doc{}, false
 	}
+	if d.IsMachine() {
+		return machinePage(lang, d, w)
+	}
 	srcs := []string{simonsSrc}
 	if d != basic.Simons {
 		srcs = []string{tsbSrc, simonsSrc}
@@ -209,6 +217,45 @@ func BASICDialect(lang, dialect, word string) (Doc, bool) {
 		return Doc{Title: strings.ToUpper(w), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
 	}
 	return Doc{}, false
+}
+
+// machinePage is the page of a word of BASIC 3.5 or 7.0.
+func machinePage(lang string, d *basic.Dialect, w string) (Doc, bool) {
+	f, lbl := load(cbmSrc), load(lblSrc)
+	e := f.index[w]
+	x, own := d.Lookup(w)
+	if e == nil || !own {
+		return Doc{}, false
+	}
+	tok := "$" + hex2(int(x.Token&0xff))
+	if x.Token > 0xff {
+		tok = "$" + hex2(int(x.Token>>8)) + " " + tok
+	}
+	head := "**" + strings.ToUpper(w) + "** · " + d.Name + " · " + lbl.label("token", lang) + " " + tok
+	if ab := basic.AbbreviationIn(d, w); ab != "" {
+		head += " · " + lbl.label("abbr", lang) + " `" + ab + "`"
+	} else if isWordKeyword(w) {
+		head += " · " + lbl.label("noabbr", lang)
+	}
+	ex := exampleOf(e, "")
+	return Doc{Title: strings.ToUpper(w), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
+}
+
+// Summary is the one paragraph that says what a word of BASIC 3.5 or 7.0
+// does, in the language, for the hover and the completion list; "" when
+// the dialect does not have the word.
+func Summary(lang string, d *basic.Dialect, word string) string {
+	if !d.IsMachine() {
+		return ""
+	}
+	if _, ok := d.Lookup(word); !ok {
+		return ""
+	}
+	e := load(cbmSrc).index[word]
+	if e == nil {
+		return ""
+	}
+	return pick(e.text, Lang(lang))
 }
 
 func isWordKeyword(s string) bool {

@@ -40,6 +40,16 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 			}
 			return helpref.Doc{}, false
 		}
+		if d.IsMachine() {
+			w, ok := d.TokenText(uint16(pc.Value))
+			if !ok {
+				return helpref.Doc{}, false
+			}
+			if doc, ok := helpref.BASICDialect(lang, d.ID, w); ok {
+				return doc, true
+			}
+			return helpref.BASICIn(lang, d, w)
+		}
 		if pc.Value>>8 == basic.PrefixToken {
 			w, ok := d.WordFor(byte(pc.Value))
 			if !ok {

@@ -77,6 +77,9 @@ func TestDialectWordsHaveHelp(t *testing.T) {
 		}
 		p := &basicProv{env: Env{Tr: l.TF}}
 		for _, d := range basic.Dialects() {
+			if d.IsMachine() {
+				continue // the help of BASIC 3.5 and 7.0 words is in helpref (machine_test.go)
+			}
 			for _, w := range d.Words() {
 				if p.wordHelp(w.Text) == "" {
 					t.Errorf("%s: no help for %q of %s", tag, w.Text, d.ID)

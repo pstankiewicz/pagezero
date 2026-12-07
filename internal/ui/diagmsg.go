@@ -277,6 +277,8 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_arg_count", data), true
 	case "sb_arg_missing":
 		return s.tr.TF("sb_arg_missing", data), true
+	case "bld_machine_dialect":
+		return s.tr.TF("bld_machine_dialect", data), true
 	case "bld_not_converted":
 		return s.tr.TF("bld_not_converted", data), true
 	}

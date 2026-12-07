@@ -24,8 +24,8 @@ var english = map[string]string{
 	"bas_cc_unknown":   "unknown control code {%s}",
 	"bas_cc_repeat":    "repeat count out of range {%s}",
 	"bas_cc_zero":      "{%s} is a zero byte, which would end the BASIC line",
-	"bas_dir_name":     "#dialect needs a name: v2, simons, tsb or tsbneo",
-	"bas_dir_unknown":  "unknown dialect %q: use v2, simons, tsb or tsbneo",
+	"bas_dir_name":     "#dialect needs a name: v2, simons, tsb, tsbneo, basic35 or basic7",
+	"bas_dir_unknown":  "unknown dialect %q: use v2, simons, tsb, tsbneo, basic35 or basic7",
 	"bas_dir_ignored":  "#dialect is ignored here: only the first one, before the first program line, counts",
 
 	// the assistant (assist.go)

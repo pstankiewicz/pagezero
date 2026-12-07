@@ -202,13 +202,10 @@ func TestRealVICEMachineLine(t *testing.T) {
 			v.typeKeys([]byte("20 GOTO 10\r"))
 			got := v.program()
 			want, _, _ := basic.Tokenize([]byte("10 print\"hi\":dopen\n20 goto 10\n"), basic.Options{Dialect: mc.d})
-			if mc.d == basic.BASIC35 { // no DOPEN in 3.5: DO and PEN
-				want, _, _ = basic.Tokenize([]byte("10 print\"hi\":do pen\n20 goto 10\n"), basic.Options{Dialect: mc.d})
-			}
 			if !bytes.Equal(got[:2], want[:2]) {
 				t.Errorf("load address % x, want % x", got[:2], want[:2])
 			}
-			if len(got) != len(want) {
+			if !bytes.Equal(got, want) { // 3.5 has no DOPEN: DO and PEN, as typed
 				t.Errorf("VICE % x\ntokenizer % x", got, want)
 			}
 		})

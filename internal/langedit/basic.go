@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"pagezero/internal/helpref"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/sbasic"
 )
@@ -185,6 +186,24 @@ func memoryKeyword(tok int) bool {
 }
 
 func (p *basicProv) keywordMarkdown(d *basic.Dialect, token int, written string) string {
+	if d.IsMachine() { // BASIC 3.5, 7.0: one table, one or two byte tokens
+		text, ok := d.TokenText(uint16(token))
+		if !ok {
+			return written
+		}
+		tok := "$" + hex2(token&0xff)
+		if token > 0xff {
+			tok = "$" + hex2(token>>8) + " " + tok
+		}
+		md := "**" + strings.ToUpper(text) + "** · " + d.Name + " · token " + tok
+		if !strings.EqualFold(written, text) {
+			md += p.env.TF("lang_hover_keyword_written", map[string]any{"Word": written})
+		}
+		if h := p.machineHelp(d, text); h != "" {
+			md += "\n\n" + h
+		}
+		return md
+	}
 	if token > 0xff { // $64 and the number of a word of the dialect
 		text, _ := d.WordFor(byte(token))
 		md := "**" + strings.ToUpper(text) + "** · " + d.Name + " · token $64 $" + hex2(token&0xff)
@@ -419,7 +438,19 @@ func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
 		k--
 	}
 	var items []Item
+	if md := p.dialectOf(t); md.IsMachine() {
+		for _, w := range md.Words() {
+			tok := "$" + hex2(int(w.Token&0xff))
+			if w.Token > 0xff {
+				tok = "$" + hex2(int(w.Token>>8)) + " " + tok
+			}
+			items = append(items, Item{Label: w.Text, Detail: tok + "  " + p.machineHelp(md, w.Text), Insert: w.Text})
+		}
+	}
 	for _, w := range p.dialectOf(t).Words() {
+		if p.dialectOf(t).IsMachine() {
+			break
+		}
 		if p.sbas && !sbasic.DialectWordUsable(w.Text) {
 			continue // the word is one of structured BASIC (loop, until, exit ...)
 		}
@@ -645,6 +676,20 @@ func (p *basicProv) References(t Text, off int) ([]Ref, string, Reason) {
 
 // d2 spells the token of a dialect word for the completion list.
 func d2(sub byte) string { return "$64 " + hex2(int(sub)) }
+
+// machineHelp is the help text of a word of BASIC 3.5 or 7.0: the page of
+// the F1 reference for a word of the machine, the text of BASIC V2 for the
+// others.
+func (p *basicProv) machineHelp(d *basic.Dialect, word string) string {
+	lang := "en"
+	if p.env.Lang != nil {
+		lang = p.env.Lang()
+	}
+	if h := helpref.Summary(lang, d, word); h != "" {
+		return h
+	}
+	return p.v2Help(word)
+}
 
 // wordHelp is the help text of a word of a dialect, in the window's
 // language; "" when there is none.

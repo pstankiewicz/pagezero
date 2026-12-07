@@ -383,7 +383,9 @@ func basicTokens(line []byte, d *basic.Dialect) (toks []token, number int) {
 		switch p.Kind {
 		case basic.PieceKeyword:
 			text := ""
-			if p.Value > 0xFF {
+			if d.IsMachine() {
+				text, _ = d.TokenText(uint16(p.Value))
+			} else if p.Value > 0xFF {
 				text, _ = d.WordFor(byte(p.Value))
 			} else if i := p.Value - 0x80; i >= 0 && i < len(basic.Keywords) {
 				text = basic.Keywords[i].Text

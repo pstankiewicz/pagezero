@@ -116,7 +116,11 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	if !dialect.IsV2() {
 		res.Dialect = dialect.ID
 	}
-	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: dialect})
+	load := req.Machine.BasicStart
+	if dialect.IsMachine() {
+		load = 0 // the program starts where its own machine's BASIC does
+	}
+	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: load, Dialect: dialect})
 	// The checks beyond petcat's (a GOTO into the void, names BASIC V2 reads
 	// as one variable, keywords inside names and in capitals) and those of
 	// the assistant (run time errors the text shows). The C64 takes all of
@@ -140,6 +144,13 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 			td.Line, td.Col = 0, 0
 		}
 		res.Diagnostics = append(res.Diagnostics, td)
+	}
+	if dialect.IsMachine() {
+		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
+			File: rel, Line: 1, Col: 1, Severity: toolchain.Info, Tool: tool, Key: "bld_machine_dialect",
+			Message: dialect.Name + " is for another machine: the program is written with its load address, but a C64 does not run it.",
+			Arg:     toolchain.PackArgs([]string{dialect.Name}),
+		})
 	}
 	if basic.HasErrors(diags) {
 		return res, nil
