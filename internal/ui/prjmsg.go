@@ -231,6 +231,30 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_music_song_ext", args), true
 	case "prj_music_no_song":
 		return s.tr.T("prj_music_no_song"), true
+	case "prj_pack":
+		return s.tr.TF("prj_pack", args), true
+	case "prj_pack_lang":
+		return s.tr.T("prj_pack_lang"), true
+	case "prj_pack_start":
+		return s.tr.TF("prj_pack_start", args), true
+	case "prj_pack_fields":
+		return s.tr.T("prj_pack_fields"), true
+	case "prj_pack_many":
+		return s.tr.TF("prj_pack_many", args), true
+	case "prj_pack_option":
+		return s.tr.TF("prj_pack_option", args), true
+	case "bld_pack_no_exomizer":
+		return s.tr.T("bld_pack_no_exomizer"), true
+	case "bld_pack_unknown":
+		return s.tr.TF("bld_pack_unknown", args), true
+	case "bld_pack_bad_program":
+		return s.tr.TF("bld_pack_bad_program", args), true
+	case "bld_pack_no_start":
+		return s.tr.TF("bld_pack_no_start", args), true
+	case "bld_pack_no_output":
+		return s.tr.TF("bld_pack_no_output", args), true
+	case "bld_pack_big":
+		return s.tr.TF("bld_pack_big", args), true
 	}
 	return "", false
 }
@@ -315,6 +339,18 @@ var prjKeys = []string{
 	"prj_music_song",
 	"prj_music_song_ext",
 	"prj_music_no_song",
+	"prj_pack",
+	"prj_pack_lang",
+	"prj_pack_start",
+	"prj_pack_fields",
+	"prj_pack_many",
+	"prj_pack_option",
+	"bld_pack_no_exomizer",
+	"bld_pack_unknown",
+	"bld_pack_bad_program",
+	"bld_pack_no_start",
+	"bld_pack_no_output",
+	"bld_pack_big",
 	"disk_tracks",
 	"disk_tracks_fixed",
 	"disk_name_empty",

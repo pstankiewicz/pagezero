@@ -36,7 +36,7 @@ func (Basic) Build(ctx context.Context, req Request) (*Listing, error) {
 	prg, infos, diags := basic.Tokenize(data, basic.Options{LoadAddress: uint16(load), Dialect: basic.DialectForPath(req.Entry)})
 	l := &Listing{}
 	for _, d := range diags {
-		l.AddDiag(diagText(req.Entry, d.Line+1, d.Message), d.Severity == basic.Error)
+		l.AddDiagKey(diagText(req.Entry, d.Line+1, d.Message), DiagKey{Loc: diagText(req.Entry, d.Line+1, ""), Key: d.Key, Args: d.Args}, d.Severity == basic.Error)
 	}
 	if prg != nil {
 		src := splitLines(data)
@@ -79,7 +79,7 @@ func (SBasic) Build(ctx context.Context, req Request) (*Listing, error) {
 	res, sdiags := sbasic.Compile(data, sbasic.Options{Path: req.Entry, FS: req.Files, LoadAddress: load})
 	l := &Listing{}
 	for _, d := range sdiags {
-		l.AddDiag(diagText(d.File, d.Line, d.Message), d.Severity == sbasic.Error)
+		l.AddDiagKey(diagText(d.File, d.Line, d.Message), DiagKey{Loc: diagText(d.File, d.Line, ""), Key: d.Key, Args: d.Args}, d.Severity == sbasic.Error)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (SBasic) Build(ctx context.Context, req Request) (*Listing, error) {
 	if !sbasic.HasErrors(sdiags) {
 		prg, infos, tdiags := basic.Tokenize([]byte(res.Text), basic.Options{LoadAddress: uint16(load), Dialect: res.Dialect})
 		for _, d := range tdiags {
-			l.AddDiag(d.Message, d.Severity == basic.Error)
+			l.AddDiagKey(d.Message, DiagKey{Key: d.Key, Args: d.Args}, d.Severity == basic.Error)
 		}
 		byNum := make(map[int]*sbasic.Line, len(res.Lines))
 		for i := range res.Lines {

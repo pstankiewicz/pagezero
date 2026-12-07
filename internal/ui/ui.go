@@ -80,6 +80,7 @@ type openDoc struct {
 	cmpSrc   *openDoc
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	title    string        // tab title instead of the file name
+	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider
@@ -184,6 +185,7 @@ type state struct {
 	exp     projectTree
 	menu    menuState
 	pal     palette
+	fb      findBar
 	modal   *modalState
 	np      newProject
 	dlg     dialogs
@@ -289,6 +291,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerProjectCommands()
 	s.registerSIDCommands()
 	s.registerShellCommands()
+	s.registerFindCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -548,6 +551,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.refreshMarks()
 	s.previewSync()
 
+	s.findFrame()
 	s.gutterFrame()
 	s.gitFrame()
 	s.layoutShell(gtx)

@@ -99,6 +99,7 @@ func (s *state) registerGfxCommands() {
 	s.disp.On(ide.CmdGfxOpen, s.askOpen)
 	s.disp.On(ide.CmdGfxNextTab, s.nextTab)
 	s.disp.On(ide.CmdGfxExportPNG, s.askExportPNG)
+	s.disp.On(ide.CmdGfxExportPointers, s.askExportPointers)
 	s.disp.On(ide.CmdGfxCloseTab, func() { s.closeGfx(s.gfx.cur) })
 }
 
@@ -139,6 +140,9 @@ func (s *state) wireGfx(t *gfxTab) {
 	ed.Push = s.pushMemory
 	ed.ResolveAddr = func(text string) (int, error) {
 		a, err := ide.ParseAddr(s.ctl.DebugInfo(), text)
+		if err != nil {
+			err = errors.New(s.errText(err)) // the editor shows it in the UI's language
+		}
 		return int(a), err
 	}
 	ed.FontsFn = s.fonts
@@ -315,6 +319,45 @@ func (s *state) askExportPNG() {
 		}
 		if err != nil {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": text, "Err": err})
+			return
+		}
+		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+	})
+}
+
+// askExportPointers asks for the address of the sprite blocks and a file, and
+// writes the pointer table there.
+func (s *state) askExportPointers() {
+	t := s.gfx.cur
+	if t == nil || t.ed.Kind != gfxed.KindSprites {
+		return
+	}
+	initial := "$2000 "
+	if p := t.ed.File.Path; p != "" {
+		initial += strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)) + "_pointers.s"
+	}
+	s.ask(s.tr.T("gfx_pointers_prompt"), initial, nil, func(text string) {
+		fields := strings.Fields(text)
+		if len(fields) != 2 {
+			s.status = s.tr.T("gfx_pointers_usage")
+			return
+		}
+		addr, err := ide.ParseAddr(s.ctl.DebugInfo(), fields[0])
+		if err != nil {
+			s.status = s.tr.TF("gfx_addr_error", map[string]any{"Err": s.errText(err)})
+			return
+		}
+		abs, err := s.resolveUserPath(fields[1])
+		if err == nil {
+			err = t.ed.ExportPointers(int(addr), abs)
+		}
+		if err != nil {
+			var ce *gfx.ConstraintError
+			if errors.As(err, &ce) {
+				s.status = s.tr.TF("gfx_refused", map[string]any{"Why": t.ed.RuleText(ce)})
+			} else {
+				s.status = s.tr.TF("error_save", map[string]any{"Name": fields[1], "Err": err})
+			}
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})

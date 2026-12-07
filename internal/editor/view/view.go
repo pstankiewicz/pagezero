@@ -53,7 +53,10 @@ type Style struct {
 	// HeatCold and HeatHot are the ends of the colour scale of the profiler's
 	// heat map.
 	HeatCold, HeatHot color.NRGBA
-	Kinds             [syntax.NumKinds]color.NRGBA
+	// FindMatch is the background of the matches of find (see SetFind); it is
+	// translucent, so the selection and the current line show through.
+	FindMatch color.NRGBA
+	Kinds     [syntax.NumKinds]color.NRGBA
 }
 
 // DefaultStyle is a dark theme.
@@ -72,6 +75,7 @@ var DefaultStyle = func() Style {
 		ChangeDeleted:  rgb(0xe06c75),
 		HeatCold:       rgb(0xe5c07b),
 		HeatHot:        rgb(0xe06c75),
+		FindMatch:      color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0x55},
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
 		syntax.Plain:       rgb(0xc8ccd4),
@@ -144,6 +148,7 @@ type Editor struct {
 	scrollAcc int      // pixels of scrolling not yet turned into lines
 
 	folds    foldState
+	find     findState
 	mm       minimap
 	chord    bool // Ctrl+K was pressed: the next key completes a chord
 	drag     dragMode
@@ -216,6 +221,7 @@ func (e *Editor) Close() {
 // onChange follows an edit of the buffer.
 func (e *Editor) onChange(ed buffer.Edit) {
 	e.shiftFolds(ed)
+	e.shiftFind(ed)
 	e.mmEdited(ed)
 	if e.own == 0 {
 		e.shiftCarets(ed)
@@ -449,6 +455,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	tgtx := gtx
 	tgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, e.lineH)}
 
+	// The matches of find on the visible lines.
+	hl, hli := e.visibleMatches(lines), 0
+
 	// The first cursor that can touch the visible lines.
 	firstStart := e.Buf.LineStart(e.top)
 	si := sort.Search(len(e.carets), func(i int) bool { return e.carets[i].hi() >= firstStart })
@@ -495,6 +504,15 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		if curLine && ln+1 != e.Exec {
 			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+		}
+		for hli < len(hl) && hl[hli].End <= start {
+			hli++
+		}
+		for k := hli; k < len(hl) && hl[k].Start <= end; k++ {
+			a, b := max(hl[k].Start, start)-start, min(hl[k].End, end)-start
+			if b > a {
+				paint.FillShape(gtx.Ops, e.Style.FindMatch, textRect(e.colOf[a], e.colOf[b]).Op())
+			}
 		}
 		for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
 			c := e.carets[k]

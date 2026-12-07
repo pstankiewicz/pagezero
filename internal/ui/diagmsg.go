@@ -1,0 +1,212 @@
+package ui
+
+import (
+	"errors"
+
+	"pagezero/internal/ide"
+)
+
+// errText is the text of an address or watchpoint error in the UI's language;
+// any other error shows its own text. Each ID is written out so the locale
+// check can see it is used.
+func (s *state) errText(err error) string {
+	var me *ide.MsgError
+	if !errors.As(err, &me) {
+		return err.Error()
+	}
+	data := map[string]any{}
+	for i, a := range me.Args {
+		data["Arg"+string(rune('1'+i))] = a
+	}
+	switch me.Key {
+	case "addr_empty":
+		return s.tr.TF("addr_empty", data)
+	case "addr_range":
+		return s.tr.TF("addr_range", data)
+	case "addr_unknown":
+		return s.tr.TF("addr_unknown", data)
+	case "watch_access":
+		return s.tr.TF("watch_access", data)
+	case "watch_syntax":
+		return s.tr.TF("watch_syntax", data)
+	case "watch_length":
+		return s.tr.TF("watch_length", data)
+	case "watch_range_order":
+		return s.tr.TF("watch_range_order", data)
+	}
+	return me.Text
+}
+
+// diagMessage translates the problems of the BASIC and structured BASIC
+// builds (keys bas_*, sb_*, bld_*). args are the values of the message, shown
+// as {{.Arg1}}, {{.Arg2}} and so on. Each ID is written out so the locale
+// check can see it is used. ok is false for a key that is not one of them.
+func (s *state) diagMessage(key string, args []string) (string, bool) {
+	data := map[string]any{}
+	for i, a := range args {
+		data["Arg"+string(rune('1'+i))] = a
+	}
+	switch key {
+	case "bas_no_line":
+		return s.tr.TF("bas_no_line", data), true
+	case "bas_same_var":
+		return s.tr.TF("bas_same_var", data), true
+	case "bas_keyword_name":
+		return s.tr.TF("bas_keyword_name", data), true
+	case "bas_capitals":
+		return s.tr.TF("bas_capitals", data), true
+	case "bld_pack_bigger":
+		return s.tr.TF("bld_pack_bigger", data), true
+	case "bas_dialect_word":
+		return s.tr.TF("bas_dialect_word", data), true
+	case "bas_no_number":
+		return s.tr.TF("bas_no_number", data), true
+	case "bas_program_size":
+		return s.tr.TF("bas_program_size", data), true
+	case "bas_line_high":
+		return s.tr.TF("bas_line_high", data), true
+	case "bas_line_dup":
+		return s.tr.TF("bas_line_dup", data), true
+	case "bas_line_order":
+		return s.tr.TF("bas_line_order", data), true
+	case "bas_long_line":
+		return s.tr.TF("bas_long_line", data), true
+	case "bas_screen_line":
+		return s.tr.TF("bas_screen_line", data), true
+	case "bas_nul":
+		return s.tr.TF("bas_nul", data), true
+	case "bas_unterminated":
+		return s.tr.TF("bas_unterminated", data), true
+	case "bas_cc_unknown":
+		return s.tr.TF("bas_cc_unknown", data), true
+	case "bas_cc_repeat":
+		return s.tr.TF("bas_cc_repeat", data), true
+	case "bas_cc_zero":
+		return s.tr.TF("bas_cc_zero", data), true
+	case "bas_dir_name":
+		return s.tr.TF("bas_dir_name", data), true
+	case "bas_dir_unknown":
+		return s.tr.TF("bas_dir_unknown", data), true
+	case "bas_dir_ignored":
+		return s.tr.TF("bas_dir_ignored", data), true
+	case "sb_too_long":
+		return s.tr.TF("sb_too_long", data), true
+	case "sb_asm_no_end":
+		return s.tr.TF("sb_asm_no_end", data), true
+	case "sb_inc_quote":
+		return s.tr.TF("sb_inc_quote", data), true
+	case "sb_inc_close":
+		return s.tr.TF("sb_inc_close", data), true
+	case "sb_inc_trailing":
+		return s.tr.TF("sb_inc_trailing", data), true
+	case "sb_inc_empty":
+		return s.tr.TF("sb_inc_empty", data), true
+	case "sb_inc_deep":
+		return s.tr.TF("sb_inc_deep", data), true
+	case "sb_inc_nofs":
+		return s.tr.TF("sb_inc_nofs", data), true
+	case "sb_inc_cycle":
+		return s.tr.TF("sb_inc_cycle", data), true
+	case "sb_inc_read":
+		return s.tr.TF("sb_inc_read", data), true
+	case "sb_too_many_vars":
+		return s.tr.TF("sb_too_many_vars", data), true
+	case "sb_unassigned_n":
+		return s.tr.TF("sb_unassigned_n", data), true
+	case "sb_unassigned_s":
+		return s.tr.TF("sb_unassigned_s", data), true
+	case "sb_asm_origin":
+		return s.tr.TF("sb_asm_origin", data), true
+	case "sb_asm_noasm":
+		return s.tr.TF("sb_asm_noasm", data), true
+	case "sb_asm_err":
+		return s.tr.TF("sb_asm_err", data), true
+	case "sb_asm_empty":
+		return s.tr.TF("sb_asm_empty", data), true
+	case "sb_asm_fit":
+		return s.tr.TF("sb_asm_fit", data), true
+	case "sb_data_settle":
+		return s.tr.TF("sb_data_settle", data), true
+	case "sb_line_over":
+		return s.tr.TF("sb_line_over", data), true
+	case "sb_long":
+		return s.tr.TF("sb_long", data), true
+	case "sb_screen":
+		return s.tr.TF("sb_screen", data), true
+	case "sb_first_line":
+		return s.tr.TF("sb_first_line", data), true
+	case "sb_cannot_here":
+		return s.tr.TF("sb_cannot_here", data), true
+	case "sb_over_65535":
+		return s.tr.TF("sb_over_65535", data), true
+	case "sb_label_end":
+		return s.tr.TF("sb_label_end", data), true
+	case "sb_const_label":
+		return s.tr.TF("sb_const_label", data), true
+	case "sb_label_again":
+		return s.tr.TF("sb_label_again", data), true
+	case "sb_const_syntax":
+		return s.tr.TF("sb_const_syntax", data), true
+	case "sb_const_again":
+		return s.tr.TF("sb_const_again", data), true
+	case "sb_sub_syntax":
+		return s.tr.TF("sb_sub_syntax", data), true
+	case "sb_sub_parens":
+		return s.tr.TF("sb_sub_parens", data), true
+	case "sb_sub_params":
+		return s.tr.TF("sb_sub_params", data), true
+	case "sb_param_again":
+		return s.tr.TF("sb_param_again", data), true
+	case "sb_no_end":
+		return s.tr.TF("sb_no_end", data), true
+	case "sb_cannot_start":
+		return s.tr.TF("sb_cannot_start", data), true
+	case "sb_next_open":
+		return s.tr.TF("sb_next_open", data), true
+	case "sb_sub_nested":
+		return s.tr.TF("sb_sub_nested", data), true
+	case "sb_without":
+		return s.tr.TF("sb_without", data), true
+	case "sb_else_twice":
+		return s.tr.TF("sb_else_twice", data), true
+	case "sb_elseif_syntax":
+		return s.tr.TF("sb_elseif_syntax", data), true
+	case "sb_else_alone":
+		return s.tr.TF("sb_else_alone", data), true
+	case "sb_without_loop":
+		return s.tr.TF("sb_without_loop", data), true
+	case "sb_loop_mismatch":
+		return s.tr.TF("sb_loop_mismatch", data), true
+	case "sb_no_condition":
+		return s.tr.TF("sb_no_condition", data), true
+	case "sb_cond_syntax":
+		return s.tr.TF("sb_cond_syntax", data), true
+	case "sb_label_value":
+		return s.tr.TF("sb_label_value", data), true
+	case "sb_no_numbers":
+		return s.tr.TF("sb_no_numbers", data), true
+	case "sb_no_numbers_r":
+		return s.tr.TF("sb_no_numbers_r", data), true
+	case "sb_no_label":
+		return s.tr.TF("sb_no_label", data), true
+	case "sb_inside_stmt":
+		return s.tr.TF("sb_inside_stmt", data), true
+	case "sb_label_missing":
+		return s.tr.TF("sb_label_missing", data), true
+	case "sb_exit_outside":
+		return s.tr.TF("sb_exit_outside", data), true
+	case "sb_call_syntax":
+		return s.tr.TF("sb_call_syntax", data), true
+	case "sb_args_close":
+		return s.tr.TF("sb_args_close", data), true
+	case "sb_no_sub":
+		return s.tr.TF("sb_no_sub", data), true
+	case "sb_arg_count":
+		return s.tr.TF("sb_arg_count", data), true
+	case "sb_arg_missing":
+		return s.tr.TF("sb_arg_missing", data), true
+	case "bld_not_converted":
+		return s.tr.TF("bld_not_converted", data), true
+	}
+	return "", false
+}

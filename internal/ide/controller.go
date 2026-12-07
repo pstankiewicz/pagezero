@@ -168,6 +168,12 @@ type Job struct {
 	// Ultimate sends the built file to the Ultimate set in the user settings
 	// instead of starting VICE. It cannot be combined with Debug.
 	Ultimate bool
+	// Rebuild builds the target again even when its inputs did not change
+	// (the incremental build cache is ignored, then refreshed).
+	Rebuild bool
+	// RebuildAll builds every target of the project again, not only Target
+	// (it implies Rebuild).
+	RebuildAll bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -410,9 +416,33 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return fail(err)
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
-	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted}
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
+		Incremental: true, Rebuild: job.Rebuild}
 	if job.Debug {
 		bopts.Profile = project.ProfileDebug
+	}
+	// Rebuild All builds every other target first, forced; the job's own
+	// target comes last and is the result. A target that fails to build
+	// fails the whole job, with the problems of all of them.
+	var others []toolchain.Diagnostic
+	othersFailed := false
+	if job.RebuildAll {
+		bopts.Rebuild = true
+		for i := range job.Project.Targets {
+			name := job.Project.Targets[i].Name
+			if name == job.Target {
+				continue
+			}
+			r, err := c.deps.Build(ctx, job.Project, name, bopts)
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			if err != nil {
+				return fail(err)
+			}
+			others = append(others, r.Diagnostics...)
+			othersFailed = othersFailed || !r.OK
+		}
 	}
 	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
@@ -420,6 +450,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if len(others) > 0 || othersFailed {
+		merged := *res
+		merged.Diagnostics = append(append([]toolchain.Diagnostic(nil), others...), res.Diagnostics...)
+		if othersFailed {
+			merged.OK = false
+			merged.Debug = nil
+		}
+		res = &merged
 	}
 	if res.OK {
 		c.resolveBreakpoints(res)
@@ -664,6 +703,13 @@ func (c *Controller) Debug() *Debug {
 // tells the running debug session. It reports whether there is one now.
 func (c *Controller) ToggleBreakpoint(file string, line int) bool {
 	on := c.Breakpoints.Toggle(file, line)
+	c.BreakpointsChanged()
+	return on
+}
+
+// ToggleBreakpointAddr is ToggleBreakpoint for an instruction address.
+func (c *Controller) ToggleBreakpointAddr(addr uint16) bool {
+	on := c.Breakpoints.ToggleAddr(addr)
 	c.BreakpointsChanged()
 	return on
 }

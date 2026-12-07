@@ -1,6 +1,9 @@
 package gfx
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 // Sprite geometry and limits.
 const (
@@ -183,7 +186,7 @@ func (s *SpriteSet) Add(at int) error {
 		return ErrRange
 	}
 	if s.Len() >= MaxSprites {
-		return &ConstraintError{fmt.Sprintf("a set holds at most %d sprites", MaxSprites)}
+		return constraint("gfx_rule_set_max", fmt.Sprintf("a set holds at most %d sprites", MaxSprites), strconv.Itoa(MaxSprites))
 	}
 	s.structural(func() {
 		d := s.parts[PartData]
@@ -218,7 +221,7 @@ func (s *SpriteSet) Remove(i int) error {
 		return ErrRange
 	}
 	if s.Len() == 1 {
-		return &ConstraintError{"a set needs at least one sprite"}
+		return constraint("gfx_rule_set_min", "a set needs at least one sprite", "")
 	}
 	s.structural(func() {
 		d := s.parts[PartData]
@@ -336,7 +339,7 @@ func (s *SpriteSet) AnimationPointers(a Animation, addr int) ([]byte, error) {
 func (s *SpriteSet) pointers(addr int, idx []int) ([]byte, error) {
 	if addr < 0 || addr%SpriteBlock != 0 || addr+s.Len()*SpriteBlock > 0x10000 ||
 		addr/0x4000 != (addr+s.Len()*SpriteBlock-1)/0x4000 {
-		return nil, &ConstraintError{"sprite blocks must be 64-aligned and inside one 16 KB VIC bank"}
+		return nil, constraint("gfx_rule_align", "sprite blocks must be 64-aligned and inside one 16 KB VIC bank", "")
 	}
 	if idx == nil {
 		for i := 0; i < s.Len(); i++ {
@@ -376,10 +379,10 @@ func (p *Sprite) Multi() bool { return p.flags()&flagMulti != 0 }
 // overlay must stay hires; a sprite with an overlay must stay multicolour.
 func (p *Sprite) SetMulti(m bool) error {
 	if m && p.IsOverlay() {
-		return &ConstraintError{"an overlay sprite must be hires"}
+		return constraint("gfx_rule_overlay_hires", "an overlay sprite must be hires", "")
 	}
 	if !m && p.i+1 < p.s.Len() && p.s.Sprite(p.i+1).IsOverlay() {
-		return &ConstraintError{"a sprite with a hires overlay must be multicolour"}
+		return constraint("gfx_rule_overlay_multi", "a sprite with a hires overlay must be multicolour", "")
 	}
 	p.setFlag(flagMulti, m)
 	return nil
@@ -417,13 +420,13 @@ func (p *Sprite) IsOverlay() bool { return p.flags()&flagOverlay != 0 }
 func (p *Sprite) SetOverlay(on bool) error {
 	if on {
 		if p.i == 0 {
-			return &ConstraintError{"the first sprite has nothing to overlay"}
+			return constraint("gfx_rule_overlay_first", "the first sprite has nothing to overlay", "")
 		}
 		if p.Multi() {
-			return &ConstraintError{"an overlay sprite must be hires"}
+			return constraint("gfx_rule_overlay_hires", "an overlay sprite must be hires", "")
 		}
 		if !p.s.Sprite(p.i - 1).Multi() {
-			return &ConstraintError{"an overlay goes on a multicolour sprite"}
+			return constraint("gfx_rule_overlay_on", "an overlay goes on a multicolour sprite", "")
 		}
 	}
 	p.setFlag(flagOverlay, on)

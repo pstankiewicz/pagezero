@@ -370,6 +370,7 @@ dasm = ""
 prog8c = ""                   # path of the prog8c jar (needs Java), or of a launcher
 mospeed_jar = ""              # absolute path of MOSpeed's basicv2.jar (needs Java)
 sidreloc = ""                 # for relocating a tune
+exomizer = ""                 # packs a program after the build, see section 8.5
 clangd = ""                   # C completion and diagnostics (optional)
 git = ""                      # for the change markers in the gutter
 default_assembler = ""        # "auto" or an assembler ID, used when a source gives no hint
@@ -413,6 +414,10 @@ tsbneo = ""
 program = ""
 exporter = ""
 export_args = []
+
+[packers.mypacker]            # a packer other than exomizer, see section 8.5
+program = ""
+args = ["{in}", "{out}"]
 ```
 
 `keymap.toml` (same folder) changes keyboard shortcuts (section 19).
@@ -548,6 +553,7 @@ or TSB image (section 25).
 - `tools.sidreloc`: relocates a tune (section 15.5).
 - Trackers in `[trackers.*]` (section 15.6) and their exporters.
 - `tools.git`: `git` for the change markers in the gutter (section 9).
+- `tools.exomizer` and `[packers.*]`: packers (section 8.5).
 
 ## 8. Projects (`pagezero.toml`)
 
@@ -599,6 +605,7 @@ Other keys of a target:
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
+| `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, section 8.5 |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | section 16.1 |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | section 16.2 |
 
@@ -638,6 +645,83 @@ tools; the ones that need nothing build with the built-in tools.
 - Errors and warnings of all tools are collected in the Problems panel
   (`View > Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next
   and previous problem, and a click on an entry opens the file at that line.
+- `Build > Rebuild Target` builds the current target again even when nothing
+  changed, and `Build > Rebuild All` builds every target of the project again
+  (section 8.6).
+
+### 8.5 Packing a program (exomizer and others)
+
+A target that writes a `.prg` can be packed after the build. The project
+names only the packer; the program is in your settings.
+
+```toml
+[[targets]]
+name = "main"
+sources = ["src/main.asm"]
+pack = "exomizer"             # exomizer, or the ID of a packer in your settings
+pack_start = 0x0810           # optional: where the packed program starts
+pack_options = ["-q", "-p8"]  # optional, exomizer only
+```
+
+- With `pack = "exomizer"` PageZero runs `exomizer sfx <start> [options] -o
+  <out> <in>`. Without `pack_start` exomizer follows the `SYS` line of the
+  program (`sfx sys`; `sfx basic` for a BASIC target). `pack_options` takes
+  only `-q`, `-B`, `-n`, `-x1` to `-x3` and `-p1` to `-p32`: a project cannot pass
+  anything that names a file. Set the program in `tools.exomizer` (or put
+  `exomizer` in `PATH`).
+- Any other packer is set up in `settings.toml` and named by its ID:
+
+  ```toml
+  [packers.mypacker]
+  program = "/opt/mypacker/mypacker"
+  args = ["-s{start}", "{in}", "{out}"]
+  ```
+
+  `{in}` is the program to pack, `{out}` the file the packer must write, and
+  `{start}` the `pack_start` as `0x0810` (the build says so when a packer
+  needs it and the target has none). The arguments are passed as they are,
+  without a shell. Use this also for exomizer switches that `pack_options`
+  does not allow: give exomizer's own program and arguments.
+- The packer writes a temporary file next to the output; only a sane PRG
+  replaces the output. When the packer fails, the program stays unpacked and
+  the build fails with the packer's `error:` lines in the Problems panel.
+- The status bar shows the size before and after, for example `packed 4096 to
+  1980 bytes (48%)`. When packing makes a program bigger (a very small
+  program with a decruncher), the build warns.
+- Debug information stays that of the unpacked program: the addresses are
+  those after the packer has expanded it. Disk and cartridge targets are not
+  packed; pack the programs that go on them.
+
+### 8.6 Incremental build
+
+`Build` skips a target whose inputs did not change since its last successful
+build, and the status bar says `main is up to date`. A target is rebuilt when
+anything it depends on changed:
+
+- its settings in `pagezero.toml` (every key of the target, the profile's
+  `defines`, the machine) and the profile (debug and release are separate);
+- the content of its sources and of every file of the project they name:
+  `!source`, `.include`, `#include`, `!binary`, `.incbin`, Prog8 `%import`
+  and the like, found by following the names in the text, also through
+  include files and the `include_dirs` of the target. A name that points to
+  no file is remembered, so a file created later rebuilds the target;
+- the assembler, compiler or packer (name, size and modification time of its
+  program), your `default_assembler` and `default_compiler`, and the program
+  you run PageZero with, because the built-in assemblers are part of it.
+
+Nothing else rebuilds a target: another target's files, a file nobody names,
+or a change of the project name do not. A target is also rebuilt when its
+output or a side file (labels, listing) is missing or was edited by hand.
+
+`Build > Rebuild Target` and `Build > Rebuild All` ignore the cache and build again (the current target, or every target of the project). A disk or cartridge
+image is always written (that is fast), but the programs on it are built
+incrementally, so only the program that changed is built again. BASIC targets
+are always built (the built-in compiler takes a moment). A failed build is
+never remembered.
+
+The cache is the file `.pagezero/build-cache.json` in the project folder.
+PageZero puts a `.gitignore` with `*` into `.pagezero/`, so nothing in it
+goes to git. Delete the folder at any time; the next build is a full one.
 
 ### 8.5 One file for a project (`.pzproj`) and portability
 
@@ -726,7 +810,72 @@ The window is drawn by PageZero, so it looks the same on all three systems.
 - **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
+- **Find and replace** (below).
 - **Tools menu:** graphics editors (section 14).
+
+**Find and replace in the editor.** Mod+F opens the find bar under the editors.
+It starts with the selection (one line) or the word at the caret, selects the
+first match as you type, and shows the match count ("3 of 17", "17+" when there
+are more than 10000). All matches on screen are highlighted, and the minimap
+(if shown) gets a tick for every line with a match.
+
+- **Next, previous:** Enter and Shift+Enter in the bar, F3 and Shift+F3 (also
+  with the bar closed; Cmd+G and Cmd+Shift+G on a Mac). The search wraps round
+  the end of the file and says so.
+- **Options:** `Aa` match case, `W` whole word, `.*` regular expression, and
+  `In selection` (see below). They are also commands (`Find: Match Case` and so
+  on) in the palette.
+- **Regular expressions** are Go's RE2 syntax, which has no backreferences and
+  runs in linear time, so no pattern can hang the editor. `^` and `$` match at
+  every line. In regular expression mode the replacement may use `$1`, `${1}`
+  and `${name}` for groups, `$$` for a dollar sign and `\n`, `\t` and `\\`.
+  In plain mode the replacement is literal. Whole word mode checks the ends
+  of every match by hand, for plain text and regular expressions alike, with
+  Unicode letters and digits (so `żółć` is a word): where a match begins or ends
+  with a letter, digit or `_`, the next character outside it must not be one.
+  A match that begins or ends with a symbol (`$d020`) needs no boundary there.
+  If the first alternative of `foo|foobar` is refused as part of a longer word,
+  the longest match at that place is tried. A search that keeps refusing
+  matches (`a+` over a very long run of letters) stops after reading the text
+  16 times over. The pattern is limited to 1000 bytes.
+- **Replace:** Mod+H (Cmd+Alt+F on a Mac) adds the replace row. Enter in the
+  replace field, or `Replace`, replaces the selected match and selects the next
+  one (the first press only selects). `Replace All` replaces every match as one
+  undo step. `Keep case` (`Edit > Replace: Preserve Case`) makes the
+  replacement follow what it replaces: `Color` becomes `Colour`, `COLOR`
+  becomes `COLOUR`, `color` becomes `colour`; a mixed form such as `cOLor`
+  takes the replacement as typed.
+- **In selection:** with several lines selected when you open the bar, the
+  search stays inside that part (the part follows your edits). The `In
+  selection` button turns it on or off.
+- **Carets:** `All` or Alt+Enter in the bar (`Selection > Select All Matches`)
+  puts a caret on every match, so you can type over all of them.
+- Esc closes the bar and removes the highlight. The find keys (Mod+F, Mod+H,
+  F3, Shift+F3, Mod+Shift+F) work wherever the keyboard is, also in the find
+  fields and in the results list, and they first close a menu, the command
+  palette, a completion list or a hover that is open.
+
+**Find in files.** Mod+Shift+F (`Edit > Find in Files`) opens the bar in files
+mode: type a pattern, press Enter, and the matches of the project folder are
+listed by file below it. Click a match, or move with Up and Down (press Down in
+the field) and Enter, to open the file at it. The same options apply. A second
+field filters file names: patterns separated by commas or semicolons,
+`*.asm, *.inc` to search only those, `!build/**` or `!**/old` to leave places
+out. `*` is any characters except `/`, `**` any characters including `/`, `?`
+one character. A pattern without a slash is matched against the name at any
+depth (`*.asm`), one with a slash against the path from the project folder
+(`src/**/*.asm`); `\` is accepted for `/`, so Windows spellings work. Names are
+compared without regard to case where the file system does. The search
+runs in the background and the list is cut at 5000 matches. It skips `.git`
+and other version-control folders, `node_modules`, the build output folder,
+symbolic links (so nothing outside the project is read), binary files, and
+files over 2 MB; it reads CRLF files as lines. With the replace row
+(`Edit > Replace in Files`, Mod+Shift+F then Mod+H, or Mod+Shift+R in the
+JetBrains keymap) each match shows the line as it will be after `->`. `Replace
+All...` asks first. Files open in the editor are changed in the editor (one undo
+step each, not saved); the other files are rewritten on disk with their own
+line endings and cannot be undone. Files that mix line endings, and binary or
+large files, are left alone and counted.
 
 ## 10. The 6502 panel, memory map and gutter
 
@@ -749,7 +898,11 @@ between a row and the source line. It exists for:
 
 Common features: sums of cycles and bytes of the selection, the raster budget
 (a loop's iteration count against the raster lines of a PAL or NTSC frame,
-with a badline toggle), a click on a row sets a breakpoint, a click on a row
+with a badline toggle), a click on the address of a row sets a breakpoint on that
+instruction address (not on the source line; it is listed as `$C002` in the
+Breakpoints tab and saved with the others). After a rebuild it follows its
+source line to the new address; when that line has no code any more the
+breakpoint stays where it was and is dimmed, a click on a row
 moves the caret, hover on a row shows its cycles and, for the cc65 runtime,
 the routine's description, a Compare button for the same function built by
 different C compilers, and for C a per-tab optimisation level (`View > 6502
@@ -774,8 +927,18 @@ stops at your breakpoints; F5 continues a stopped program. Ctrl+F5 runs without
 the debugger. Shift+F5 stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
-**Breakpoints** (F9 or a click in the gutter). They live in memory only; they
-are not saved when you close PageZero. The Breakpoints tab of the debug dock
+**Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
+until the raster comes round to its line again and stops there.
+`Debug > Run to Raster Line...` asks for a line (0 to 511, `$` for hex) and
+runs until the beam reaches it. `Debug > Stop on BRK`, `Stop on IRQ` and
+`Stop on NMI` (checked while on) stop the program when it enters that
+interrupt; stopping on IRQ stops 50 or 60 times a second when the raster
+interrupt is on. They work while a debug session runs, and the interrupt
+settings are forgotten when it ends.
+
+**Breakpoints** (F9 or a click in the gutter). They are saved with the
+project in the session (conditions, ignore counts and log messages too) and
+come back when you open the project again. The Breakpoints tab of the debug dock
 lists them and lets you give each:
 
 - a condition in VICE monitor syntax (`A == 5`, registers `A X Y PC SP`),
@@ -903,6 +1066,13 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
 - **Export as PNG** (`Tools > Export Graphics as PNG...`).
+- **Export sprite pointers** (`Tools > Export Sprite Pointers`, for a sprite
+  set): type the address where the sprite blocks will be stored (a multiple of
+  64, all in one 16 KB VIC bank) and a file, for example `$2000 pointers.s`.
+  The pointer of a sprite is its address inside the bank divided by 64. A
+  `.bin` file gets the raw bytes, `.c` and `.h` a C array, and any other name
+  assembler `.byte` lines. A block that is not aligned or crosses a bank is
+  refused.
 
 ## 15. Music and SID
 
@@ -1136,6 +1306,30 @@ EasyFlash API (EAPI) is not included; add your own image as a chip input if you
 need it. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
 a working setup. `docs/cartridges.md` has the details.
 
+### 16.3 The `.prg` inspector
+
+Opening a `.prg` file (explorer, `File > Open File`, quick open) shows a
+read-only tab instead of its bytes as text. It lists:
+
+- the load address, the end address and the size;
+- the type: a BASIC program (a BASIC start address and a well-formed first
+  line) with the target of its `SYS`, a BASIC program without one, or machine
+  code;
+- the BASIC listing, in BASIC V2 and in every dialect (Simons' BASIC, TSB,
+  TSBneo) that reads the file differently;
+- the disassembly from the entry point (the `SYS` target, or the load address
+  of machine code) to the end of the file, at most 4096 lines. A `SYS` that
+  points outside the file is reported and nothing is disassembled;
+- a hex dump of the data.
+
+`Build > Export PRG BASIC Listing as Source` writes the listings as `.bas`
+files next to the program (the V2 listing as `name.bas`, another dialect as
+`name.<dialect>.bas`), and `Build > Export PRG Disassembly as Source` writes
+`name.asm` (`* = $addr` and one instruction per line, 64tass-style `.byte` for
+data). An existing file is never overwritten; a number is added to the name.
+The new file opens in a tab. A file larger than 64 KB and a load address, or
+shorter than two bytes, is refused.
+
 ## 17. Ultimate 64 and 1541 Ultimate II+
 
 A second run target: send the built program to a real machine over the local
@@ -1187,6 +1381,7 @@ Windows treats it as AltGr (Polish letters).
 | Shift+F5 | Stop |
 | F5 | Start Debugging / Continue |
 | F6 | Pause |
+| F7 | Step One Frame |
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
@@ -1199,6 +1394,13 @@ Windows treats it as AltGr (Polish letters).
 | Mod+Z, Mod+Shift+Z | Undo, Redo |
 | Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
 | Mod+D, Mod+Shift+L | Add Next Occurrence, Select All Occurrences |
+| Mod+F | Find |
+| Mod+H (Cmd+Alt+F on a Mac) | Replace |
+| Enter, Shift+Enter in the find bar | Next, Previous Match |
+| F3, Shift+F3 (Cmd+G, Cmd+Shift+G on a Mac) | Find Next, Find Previous |
+| Alt+Enter in the find bar | Select All Matches |
+| Mod+Shift+F | Find in Files |
+| Esc | Close the find bar |
 | Ctrl+Alt+Up, Ctrl+Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
@@ -1335,15 +1537,15 @@ Your projects are never touched.
 These items of the design are not implemented in this version:
 
 - A settings dialog for every setting (the common ones are in `File >
-  Settings`; the rest is edited in `settings.toml`).
-- Vim mode; find and replace in the editor; the command-line `:` commands.
-- Hot reload of a running program, VICE snapshots, packers (exomizer), the
+  Settings`; the rest is edited in `settings.toml`; the language is also
+  chosen in `View > Language`, see section 20).
+- Vim mode and the command-line `:` commands.
+- Hot reload of a running program, VICE snapshots, the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
 - Disk images: partitions and REL files in the disk tab (the library writes
   them), and decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
-- Saved breakpoints (they are kept only while PageZero runs).
 - Dragging tabs between groups and a scrolling tab strip.
 - Dropping files from the file manager onto the window: the receiving code
   (a `.sid` is added like `Music > Add Tune`) is in place, but Gio 0.10.3
@@ -1373,7 +1575,9 @@ Honest status of the 1.0 build, taken from `docs/HANDOVER.md` and
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
-- Real keyboard and mouse input in the window was driven by tests, not only by
-  hand.
+- Real keyboard and mouse input in the window was driven only by headless
+  tests that send synthetic events. No one has tried it by hand on a real
+  desktop, so expect input details (shortcuts the system keeps for itself,
+  input methods, touchpad gestures) to differ.
 
 Report problems with the version, the system and the message text.

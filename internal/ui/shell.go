@@ -234,7 +234,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && !isFindCommand(c) {
 			continue
 		}
 		// A key runs the handler even when the menu would grey the item out:
@@ -294,6 +294,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		if s.gfx.ask != nil {
 			children = append(children, layout.Rigid(s.layoutAsk))
+		}
+		if s.fb.open {
+			children = append(children, layout.Rigid(s.layoutFindBar))
 		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, layout.Rigid(s.layoutDock))
@@ -407,6 +410,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 		ws.Rows = append(ws.Rows, rs)
 	}
 	ws.Expanded = s.exp.openDirs()
+	ws.Breakpoints = s.ctl.Breakpoints.Export()
 	return ws
 }
 
@@ -565,11 +569,12 @@ func (s *state) openFolderPath(dir string) {
 		return
 	}
 	if st, err := os.Stat(abs); err != nil || !st.IsDir() {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New("not a folder")})
+		s.status = s.tr.TF("error_open", map[string]any{"Name": abs, "Err": errors.New(s.tr.T("not_a_folder"))})
 		return
 	}
 	s.askUnsaved(func() {
 		s.saveSession()
+		s.ctl.Breakpoints.Restore(nil)
 		s.resetTabs()
 		s.ws, s.wsLoaded = ide.Workspace{}, false
 		s.probs.Set(nil)

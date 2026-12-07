@@ -254,12 +254,19 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 				locC = colError
 			}
 			loc := fmt.Sprintf("%s:%d", bp.File, bp.Line)
+			if a, ok := bp.Address(); ok {
+				loc = fmt.Sprintf("$%04X", a)
+			}
 			if len(loc) > 22 {
 				loc = "…" + loc[len(loc)-21:]
 			}
 			pp.cols(0, row, cLoc, loc, locC)
 			file, line := bp.File, bp.Line
-			cell(row, cLoc, 22, func() { s.showSource(file, line) })
+			cell(row, cLoc, 22, func() {
+				if file != "" {
+					s.showSource(file, line)
+				}
+			})
 			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(bp.Condition), colText)
 			cell(row, cCond, 18, func() {
 				s.askBreakpointText(bp, "dbg_prompt_cond", bp.Condition, func(b *ide.Breakpoint, t string) { b.Condition = t })
@@ -387,7 +394,7 @@ func (s *state) askWatch() {
 			return
 		}
 		if err := dbg.AddWatch(t); err != nil {
-			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": err.Error()})
+			s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": s.errText(err)})
 			return
 		}
 		s.dbg.note = ""

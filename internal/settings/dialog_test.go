@@ -78,3 +78,27 @@ func TestDetectUsesTheSearch(t *testing.T) {
 		_ = (Settings{}).Tool(k.ID) // every key is known to Tool
 	}
 }
+
+// The dialog's exomizer row and the build's packer lookup are one key.
+func TestExomizerKeyIsTheBuildsKey(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses an executable bit")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "myexo")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "settings.toml")
+	if err := SetTool(p, "exomizer", exe); err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Resolve(s.Tools.Exomizer, "exomizer") // what internal/build/pack.go does
+	if err != nil || got != exe {
+		t.Errorf("%q %v", got, err)
+	}
+}

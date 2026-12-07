@@ -622,7 +622,7 @@ func fileChip(name string) chip {
 		return chipAsm
 	case ".bas", ".sbs", ".tsb", ".sbas", ".pet":
 		return chipBasic
-	case ".c", ".h", ".cc", ".cpp", ".prg8":
+	case ".c", ".h", ".cc", ".cpp", ".p8":
 		return chipC
 	case ".prg", ".bin", ".d64", ".d71", ".d81", ".crt", ".t64", ".tap", ".sid", ".p00":
 		return chipBin

@@ -70,26 +70,28 @@ type compiler struct {
 	res Result
 }
 
-func (c *compiler) diag(file, line, col, end int, sev Severity, code, msg string) {
+func (c *compiler) diag(file, line, col, end int, sev Severity, code, key string, args ...string) {
 	name := ""
 	if file >= 0 && file < len(c.files) {
 		name = c.files[file]
 	}
 	c.diags = append(c.diags, Diagnostic{
 		Pos: Pos{File: name, Line: line + 1, Col: col + 1}, EndCol: end + 1,
-		Severity: sev, Code: code, Message: msg,
+		Severity: sev, Code: code, Message: text(key, args), Key: key, Args: args,
 	})
 }
 
-func (c *compiler) problem(t tok, sev Severity, code, msg string) {
+func (c *compiler) problem(t tok, sev Severity, code, key string, args ...string) {
 	end := t.end
 	if end <= t.col {
 		end = t.col + 1
 	}
-	c.diag(t.file, t.line, t.col, end, sev, code, msg)
+	c.diag(t.file, t.line, t.col, end, sev, code, key, args...)
 }
 
-func (c *compiler) fail(t tok, msg string) { c.problem(t, Error, CodeSyntax, msg) }
+func (c *compiler) fail(t tok, key string, args ...string) {
+	c.problem(t, Error, CodeSyntax, key, args...)
+}
 
 func mk(k kind, text string, at tok) tok {
 	return tok{kind: k, text: text, file: at.file, line: at.line, col: at.col, end: at.end}
@@ -153,11 +155,11 @@ func (c *compiler) lexUnits() {
 			toks, data = scanLine(toks, p.text, p.file, p.line, data, c.dw)
 			for _, t := range toks[start:] {
 				if t.kind == kErr {
-					c.problem(t, Error, CodeSyntax, "'"+t.text+"' cannot be used here")
+					c.problem(t, Error, CodeSyntax, "sb_cannot_here", t.text)
 				}
 				if t.kind == kNum && (p.text[t.col] == '$' || p.text[t.col] == '%') {
 					if v, _ := strconv.Atoi(t.text); v > 0xFFFF {
-						c.problem(t, Error, CodeNumberRange, p.text[t.col:t.end]+" is over 65535")
+						c.problem(t, Error, CodeNumberRange, "sb_over_65535", p.text[t.col:t.end])
 					}
 				}
 			}
@@ -178,7 +180,7 @@ func (c *compiler) collect() {
 		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
 			name := toks[0].text
 			if name[len(name)-1] == '$' || name[len(name)-1] == '%' {
-				c.fail(toks[0], "a label cannot end with "+name[len(name)-1:])
+				c.fail(toks[0], "sb_label_end", name[len(name)-1:])
 			} else {
 				c.defineLabel(toks[0])
 			}
@@ -197,14 +199,14 @@ func (c *compiler) collect() {
 	for name, v := range c.consts {
 		_ = v
 		if lt, ok := c.labelTok[name]; ok {
-			c.problem(lt, Error, CodeName, name+" is a const and a label")
+			c.problem(lt, Error, CodeName, "sb_const_label", name)
 		}
 	}
 }
 
 func (c *compiler) defineLabel(t tok) bool {
 	if first, ok := c.labelTok[t.text]; ok {
-		c.problem(t, Error, CodeDupLabel, "label "+t.text+" again (first on line "+itoa(first.line+1)+")")
+		c.problem(t, Error, CodeDupLabel, "sb_label_again", t.text, itoa(first.line+1))
 		return false
 	}
 	c.labelTok[t.text] = t
@@ -216,11 +218,11 @@ func (c *compiler) collectConst(toks []tok) {
 		(len(toks) == 4 && (toks[3].kind == kNum || toks[3].kind == kStr) ||
 			len(toks) == 5 && isOp(toks[3], "-") && toks[4].kind == kNum)
 	if !ok {
-		c.problem(toks[0], Error, CodeConst, "const NAME = a number or a string")
+		c.problem(toks[0], Error, CodeConst, "sb_const_syntax")
 		return
 	}
 	if _, dup := c.consts[toks[1].text]; dup {
-		c.problem(toks[1], Error, CodeName, "const "+toks[1].text+" again")
+		c.problem(toks[1], Error, CodeName, "sb_const_again", toks[1].text)
 		return
 	}
 	var sb strings.Builder
@@ -232,25 +234,25 @@ func (c *compiler) collectConst(toks []tok) {
 
 func (c *compiler) collectSub(toks []tok) {
 	if len(toks) < 2 || toks[1].kind != kName || stem(toks[1].text) != toks[1].text {
-		c.problem(toks[0], Error, CodeSub, "sub NAME(parameters)")
+		c.problem(toks[0], Error, CodeSub, "sb_sub_syntax")
 		return
 	}
 	def := &subDef{name: toks[1]}
 	rest := toks[2:]
 	if len(rest) > 0 {
 		if !isOp(rest[0], "(") || !isOp(rest[len(rest)-1], ")") {
-			c.problem(rest[0], Error, CodeSub, "sub NAME(parameters): the parameters go in parentheses")
+			c.problem(rest[0], Error, CodeSub, "sb_sub_parens")
 			return
 		}
 		inner := rest[1 : len(rest)-1]
 		for i := 0; i < len(inner); i += 2 {
 			if inner[i].kind != kName || i+1 < len(inner) && !isOp(inner[i+1], ",") {
-				c.problem(inner[i], Error, CodeSub, "parameters are variable names separated by commas")
+				c.problem(inner[i], Error, CodeSub, "sb_sub_params")
 				return
 			}
 			for _, p := range def.params {
 				if p.text == inner[i].text {
-					c.problem(inner[i], Error, CodeName, "parameter "+p.text+" again")
+					c.problem(inner[i], Error, CodeName, "sb_param_again", p.text)
 				}
 			}
 			def.params = append(def.params, inner[i])
@@ -285,7 +287,7 @@ func (c *compiler) compile() {
 		case bSub:
 			need = "END SUB"
 		}
-		c.problem(b.head, Error, CodeBlock, strings.ToUpper(b.head.text)+" without its end ("+need+")")
+		c.problem(b.head, Error, CodeBlock, "sb_no_end", strings.ToUpper(b.head.text), need)
 	}
 	c.checkAssigned()
 	c.mapNames()
@@ -354,7 +356,7 @@ func (c *compiler) line(toks []tok) {
 		c.nextStmt(toks)
 		return
 	case head.kind == kWord && word != "exit" && word != "call":
-		c.fail(head, strings.ToUpper(word)+" cannot start a statement here")
+		c.fail(head, "sb_cannot_start", strings.ToUpper(word))
 		return
 	}
 	c.statements(toks)
@@ -386,7 +388,7 @@ func (c *compiler) nextStmt(toks []tok) {
 		b := c.top()
 		if b == nil || b.kind != bFor {
 			if b != nil && k == 0 && c.hasOpen(bFor) {
-				c.fail(toks[0], "NEXT inside an open "+blockName(b)+" block: close it first")
+				c.fail(toks[0], "sb_next_open", blockName(b))
 			}
 			break
 		}
@@ -436,7 +438,7 @@ func (c *compiler) subStart(toks []tok) {
 		return // reported by collect
 	}
 	if c.hasOpen(bSub) {
-		c.fail(head, "a SUB cannot be inside another SUB")
+		c.fail(head, "sb_sub_nested")
 	}
 	b := &block{kind: bSub, head: head, end: c.newLabel()}
 	if !c.fallsOut() {
@@ -466,13 +468,13 @@ func (c *compiler) endWord(toks []tok, word string) {
 		want = bSub
 	}
 	if b == nil || b.kind != want {
-		c.fail(head, what+" without "+map[blockKind]string{bIf: "IF … THEN", bFor: "FOR", bSub: "SUB"}[want])
+		c.fail(head, "sb_without", what, map[blockKind]string{bIf: "IF … THEN", bFor: "FOR", bSub: "SUB"}[want])
 		return
 	}
 	switch word {
 	case "elseif", "else":
 		if b.hasElse {
-			c.fail(head, "ELSE already came in this IF")
+			c.fail(head, "sb_else_twice")
 			return
 		}
 		if !c.fallsOut() {
@@ -486,7 +488,7 @@ func (c *compiler) endWord(toks []tok, word string) {
 		}
 		if word == "elseif" {
 			if len(cond) < 2 || !isKw(cond[len(cond)-1], "then") {
-				c.fail(head, "ELSEIF condition THEN")
+				c.fail(head, "sb_elseif_syntax")
 				return
 			}
 			b.next = c.newLabel()
@@ -494,7 +496,7 @@ func (c *compiler) endWord(toks []tok, word string) {
 			return
 		}
 		if len(toks) > 1 {
-			c.fail(toks[1], "ELSE stands alone on its line")
+			c.fail(toks[1], "sb_else_alone")
 		}
 		b.hasElse = true
 		b.next = ""
@@ -525,12 +527,12 @@ func (c *compiler) loopEnd(toks []tok, word string) {
 	head := toks[0]
 	b := c.top()
 	if b == nil || b.kind != bLoop {
-		c.fail(head, strings.ToUpper(word)+" without DO / WHILE")
+		c.fail(head, "sb_without_loop", strings.ToUpper(word))
 		return
 	}
 	c.blocks = c.blocks[:len(c.blocks)-1]
 	if (word == "wend") != b.wend {
-		c.fail(head, "WHILE ends with WEND, DO with LOOP")
+		c.fail(head, "sb_loop_mismatch")
 	}
 	if len(toks) > 1 {
 		c.loopCond(toks[1:], b.top, head, false)
@@ -574,7 +576,7 @@ func (c *compiler) fallsOut() bool {
 // condJump emits IF (cond)=0 THEN label (negate) or IF cond THEN label.
 func (c *compiler) condJump(cond []tok, label string, at tok, negate bool) {
 	if len(cond) == 0 {
-		c.fail(at, "a condition is missing")
+		c.fail(at, "sb_no_condition")
 		return
 	}
 	body := c.expression(cond)
@@ -596,7 +598,7 @@ func (c *compiler) loopCond(cond []tok, label string, at tok, atTop bool) {
 		k = cond[0].text
 	}
 	if k != "while" && k != "until" {
-		c.fail(cond[0], "WHILE or UNTIL and a condition")
+		c.fail(cond[0], "sb_cond_syntax")
 		return
 	}
 	// at the top: leave when WHILE is false / UNTIL is true; at the bottom:
@@ -618,7 +620,7 @@ func (c *compiler) expression(toks []tok) []tok {
 				continue
 			}
 			if _, ok := c.labelTok[t.text]; ok {
-				c.fail(t, t.text+" is a label, not a value")
+				c.fail(t, "sb_label_value", t.text)
 			}
 		}
 		out = append(out, t)
@@ -675,7 +677,7 @@ func (c *compiler) statements(toks []tok) {
 			out = append(out, t)
 			i++
 			if i < n && toks[i].kind == kNum {
-				c.fail(toks[i], "no line numbers in structured BASIC: jump to a label")
+				c.fail(toks[i], "sb_no_numbers")
 			} else if i < n && toks[i].kind == kName && c.isLabel(toks[i].text) && (i+1 >= n || !isOp(toks[i+1], "=") && !isOp(toks[i+1], "(")) {
 				out = append(out, c.userRef(toks[i].text, toks[i]))
 				i++
@@ -686,9 +688,9 @@ func (c *compiler) statements(toks []tok) {
 			i += 2
 			switch {
 			case a.kind == kNum:
-				c.fail(a, "no line numbers in structured BASIC: restore to a label")
+				c.fail(a, "sb_no_numbers_r")
 			case !c.isLabel(a.text):
-				c.problem(a, Error, CodeLabel, "there is no label "+a.text)
+				c.problem(a, Error, CodeLabel, "sb_no_label", a.text)
 			default:
 				c.refs = append(c.refs, Ref{Label: a.text, Pos: Pos{File: c.files[a.file], Line: a.line + 1, Col: a.col + 1}, EndCol: a.end + 1})
 				out = append(out,
@@ -708,7 +710,7 @@ func (c *compiler) statements(toks []tok) {
 			i = next
 		default:
 			if t.kind == kWord {
-				c.fail(t, strings.ToUpper(t.text)+" cannot be used inside a statement")
+				c.fail(t, "sb_inside_stmt", strings.ToUpper(t.text))
 			}
 			out = append(out, t)
 			i++
@@ -737,17 +739,17 @@ func (c *compiler) targets(toks []tok, i int, out *[]tok, many, optional bool) i
 				if i < n {
 					at = toks[i]
 				}
-				c.problem(at, Error, CodeLabel, "a label is missing")
+				c.problem(at, Error, CodeLabel, "sb_label_missing")
 			}
 			return i
 		}
 		t := toks[i]
 		switch {
 		case t.kind == kNum:
-			c.fail(t, "no line numbers in structured BASIC: jump to a label")
+			c.fail(t, "sb_no_numbers")
 			*out = append(*out, t)
 		case !c.isLabel(t.text):
-			c.problem(t, Error, CodeLabel, "there is no label "+t.text)
+			c.problem(t, Error, CodeLabel, "sb_no_label", t.text)
 			t.kind = kRaw // not a variable: no mapping, no warnings
 			*out = append(*out, t)
 		default:
@@ -788,7 +790,7 @@ func (c *compiler) exitStmt(toks []tok, i int) ([]tok, int, string) {
 		}
 	}
 	if found == nil {
-		c.problem(t, Error, CodeBlock, "EXIT outside DO … LOOP / WHILE … WEND / FOR / SUB")
+		c.problem(t, Error, CodeBlock, "sb_exit_outside")
 		return nil, next, ""
 	}
 	if what == "sub" {
@@ -803,7 +805,7 @@ func (c *compiler) callStmt(toks []tok, i int) ([]tok, int) {
 	head := toks[i]
 	i++
 	if i >= len(toks) || toks[i].kind != kName {
-		c.problem(head, Error, CodeSub, "call NAME(arguments)")
+		c.problem(head, Error, CodeSub, "sb_call_syntax")
 		return nil, i
 	}
 	name := toks[i]
@@ -828,7 +830,7 @@ func (c *compiler) callStmt(toks []tok, i int) ([]tok, int) {
 			}
 		}
 		if k >= len(toks) {
-			c.problem(name, Error, CodeSub, "the argument list has no closing parenthesis")
+			c.problem(name, Error, CodeSub, "sb_args_close")
 			return nil, len(toks)
 		}
 		if start < k || len(args) > 0 {
@@ -838,16 +840,16 @@ func (c *compiler) callStmt(toks []tok, i int) ([]tok, int) {
 	}
 	def, ok := c.subs[name.text]
 	if !ok {
-		c.problem(name, Error, CodeLabel, "there is no sub "+name.text)
+		c.problem(name, Error, CodeLabel, "sb_no_sub", name.text)
 		return nil, i
 	}
 	if len(args) != len(def.params) {
-		c.problem(name, Error, CodeSub, name.text+" takes "+itoa(len(def.params))+" arguments, not "+itoa(len(args)))
+		c.problem(name, Error, CodeSub, "sb_arg_count", name.text, itoa(len(def.params)), itoa(len(args)))
 		return nil, i
 	}
 	for _, a := range args {
 		if len(a) == 0 {
-			c.problem(name, Error, CodeSub, "an argument is missing")
+			c.problem(name, Error, CodeSub, "sb_arg_missing")
 			return nil, i
 		}
 	}

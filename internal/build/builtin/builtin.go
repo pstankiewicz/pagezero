@@ -125,6 +125,7 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 		td := toolchain.Diagnostic{
 			File: rel, Line: d.Line + 1, Col: d.Col + 1,
 			Severity: basicSeverity(d.Severity), Message: d.Message, Tool: tool,
+			Key: d.Key, Arg: toolchain.PackArgs(d.Args),
 		}
 		if d.Code == basic.CodeProgramSize { // about the whole program
 			td.Line, td.Col = 0, 0
@@ -136,7 +137,7 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	}
 	if prg == nil { // cannot happen without an error diagnostic; be safe
 		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
-			File: rel, Severity: toolchain.Error, Message: "the program could not be converted", Tool: tool,
+			File: rel, Severity: toolchain.Error, Message: "the program could not be converted", Tool: tool, Key: "bld_not_converted",
 		})
 		return res, nil
 	}

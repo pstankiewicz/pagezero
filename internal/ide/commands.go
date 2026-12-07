@@ -21,8 +21,17 @@ func (c Command) TitleKey() string {
 // The commands of the IDE shell.
 const (
 	CmdBuild Command = "build"
-	CmdRun   Command = "run"
-	CmdStop  Command = "stop"
+	// CmdRebuild builds the current target again even when nothing changed
+	// (it ignores the incremental build cache); CmdRebuildAll does that for
+	// every target of the project.
+	CmdRebuild    Command = "rebuild"
+	CmdRebuildAll Command = "rebuildAll"
+	CmdRun        Command = "run"
+	// CmdPrgExportListing and CmdPrgExportSource export the BASIC listing
+	// and the disassembly of the .prg inspector as source files.
+	CmdPrgExportListing Command = "prg.exportListing"
+	CmdPrgExportSource  Command = "prg.exportSource"
+	CmdStop             Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
 	CmdRunUltimate    Command = "run.ultimate"
@@ -55,6 +64,11 @@ const (
 	CmdStepInto         Command = "stepInto"
 	CmdStepOut          Command = "stepOut"
 	CmdRunToCursor      Command = "runToCursor"
+	CmdStepFrame        Command = "stepFrame"
+	CmdRunToRaster      Command = "runToRaster"
+	CmdStopOnBRK        Command = "stopOn.brk"
+	CmdStopOnIRQ        Command = "stopOn.irq"
+	CmdStopOnNMI        Command = "stopOn.nmi"
 	CmdToggleBreakpoint Command = "breakpoint.toggle"
 	CmdToggleDebugDock  Command = "debug.panels.toggle"
 
@@ -87,7 +101,9 @@ const (
 	CmdGfxOpen        Command = "gfx.open"
 	CmdGfxNextTab     Command = "gfx.nextTab"
 	CmdGfxExportPNG   Command = "gfx.exportPNG"
-	CmdGfxCloseTab    Command = "gfx.closeTab"
+	// CmdGfxExportPointers writes the sprite pointer table of a sprite set.
+	CmdGfxExportPointers Command = "gfx.exportPointers"
+	CmdGfxCloseTab       Command = "gfx.closeTab"
 
 	// The File menu.
 	CmdFileNew        Command = "file.new"
@@ -121,6 +137,21 @@ const (
 	CmdEditAddCaretAbove        Command = "edit.addCaretAbove"
 	CmdEditAddCaretBelow        Command = "edit.addCaretBelow"
 	CmdEditCollapseCarets       Command = "edit.collapseCarets"
+
+	// Find and replace. The find bar works on the shown editor; the two "in
+	// files" commands search the project folder.
+	CmdEditFind             Command = "edit.find"
+	CmdEditReplace          Command = "edit.replace"
+	CmdEditFindNext         Command = "edit.findNext"
+	CmdEditFindPrev         Command = "edit.findPrev"
+	CmdEditFindSelectAll    Command = "edit.findSelectAll"
+	CmdEditFindCase         Command = "edit.findCase"
+	CmdEditFindWord         Command = "edit.findWord"
+	CmdEditFindRegex        Command = "edit.findRegex"
+	CmdEditFindInSelection  Command = "edit.findInSelection"
+	CmdEditFindPreserveCase Command = "edit.findPreserveCase"
+	CmdEditFindInFiles      Command = "edit.findInFiles"
+	CmdEditReplaceInFiles   Command = "edit.replaceInFiles"
 
 	// The View menu.
 	CmdViewExplorer   Command = "view.explorer"
@@ -183,17 +214,19 @@ const (
 var AllCommands = []Command{
 	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
+	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
+	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdToggleBreakpoint,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
-	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG,
+	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }

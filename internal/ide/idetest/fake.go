@@ -182,6 +182,19 @@ func (s *Session) StepLine(_ context.Context, mode debugger.StepMode) error {
 	return s.cmd("StepLine "+string(mode), true)
 }
 
+// StopOnInterrupts implements ide.DebugSession.
+func (s *Session) StopOnInterrupts(_ context.Context, want debugger.InterruptStops) error {
+	return s.cmd(fmt.Sprintf("StopOnInterrupts brk=%t irq=%t nmi=%t", want.BRK, want.IRQ, want.NMI), false)
+}
+
+// RunToRaster implements ide.DebugSession.
+func (s *Session) RunToRaster(_ context.Context, line int) error {
+	return s.cmd(fmt.Sprintf("RunToRaster %d", line), true)
+}
+
+// StepFrame implements ide.DebugSession.
+func (s *Session) StepFrame(context.Context) error { return s.cmd("StepFrame", true) }
+
 // CanStepLine implements ide.DebugSession.
 func (s *Session) CanStepLine() bool { return s.LineStep }
 
@@ -341,7 +354,7 @@ func (s *Session) CaptureHistory(_ context.Context, n int) (debugger.HistoryCapt
 
 // AddBreakpoint implements ide.DebugSession.
 func (s *Session) AddBreakpoint(_ context.Context, spec debugger.BreakpointSpec) (debugger.Point, error) {
-	s.record("AddBreakpoint %s:%d basic=%v cond=%q ignore=%d log=%q off=%v", spec.File, spec.Line, spec.Basic, spec.Condition, spec.Ignore, spec.Log, spec.Disabled)
+	s.record("AddBreakpoint %s:%d basic=%v cond=%q ignore=%d log=%q off=%v addr=$%04X", spec.File, spec.Line, spec.Basic, spec.Condition, spec.Ignore, spec.Log, spec.Disabled, spec.Addr)
 	if s.Fail != nil {
 		return debugger.Point{}, s.Fail
 	}

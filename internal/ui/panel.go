@@ -38,6 +38,12 @@ type panelText struct {
 // problemMessage translates the problems PageZero reports about missing
 // tools. Each ID is written out so the locale check can see it is used.
 func (s *state) problemMessage(d problems.Problem) string {
+	if txt, ok := s.diagMessage(d.Key, d.ArgList()); ok {
+		if d.Where != "" {
+			return s.tr.TF("diag_in_file", map[string]any{"File": d.Where, "Text": txt})
+		}
+		return txt
+	}
 	if txt, ok := s.keyedMessage(d.Key, d.Arg); ok {
 		return txt
 	}

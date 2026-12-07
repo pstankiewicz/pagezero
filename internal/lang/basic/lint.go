@@ -1,8 +1,8 @@
 package basic
 
 import (
-	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -82,7 +82,7 @@ func LintDialect(src []byte, def *Dialect) []Diagnostic {
 		for _, t := range fl.targets {
 			if !numbers[t.number] {
 				out = append(out, Diagnostic{Line: fl.line, Col: t.start, End: t.end, Severity: Warning, Code: CodeTarget,
-					Message: fmt.Sprintf("there is no line %d", t.number)})
+					Message: MessageText("bas_no_line", strconv.Itoa(t.number)), Key: "bas_no_line", Args: []string{strconv.Itoa(t.number)}})
 			}
 		}
 		sc := scanLine(fl.text, fl.start, fl.kws)
@@ -284,8 +284,7 @@ func sameVariables(vars []lintVar) []Diagnostic {
 				list += ", ..."
 			}
 			out = append(out, Diagnostic{Line: v.line, Col: v.s, End: v.e, Severity: Warning, Code: CodeSameVariable,
-				Message: fmt.Sprintf("%s and %s are the same %s %s: BASIC V2 only tells names apart by their first two letters",
-					n, list, kind, g.key)})
+				Message: MessageText("bas_same_var", n, list, kind, g.key), Key: "bas_same_var", Args: []string{n, list, kind, g.key}})
 		}
 	}
 	return out
@@ -364,8 +363,8 @@ func keywordsInNames(line int, text []byte, sc *lineScan) []Diagnostic {
 				parts[k] = strings.ToUpper(string(text[p.s:p.e]))
 			}
 			out = append(out, Diagnostic{Line: line, Col: a, End: b, Severity: Warning, Code: CodeKeywordName,
-				Message: fmt.Sprintf("%s reads as %s: BASIC V2 finds keywords inside names; rename it or put spaces in",
-					strings.ToUpper(string(text[a:b])), strings.Join(parts, " "))})
+				Message: MessageText("bas_keyword_name", strings.ToUpper(string(text[a:b])), strings.Join(parts, " ")),
+				Key:     "bas_keyword_name", Args: []string{strings.ToUpper(string(text[a:b])), strings.Join(parts, " ")}})
 		}
 	}
 	return out
@@ -387,17 +386,13 @@ func capitals(d *Dialect, line int, text []byte, start int, sc *lineScan) []Diag
 		}
 		word := strings.ToLower(string(text[i:j]))
 		if w, ok := d.matchWord([]byte(word), false); ok && len(w.Text) >= 3 {
-			out = append(out, Diagnostic{Line: line, Col: i, End: j, Severity: Warning, Code: CodeCapitals,
-				Message: fmt.Sprintf("%s is in capitals: in petcat's text form capitals are shifted characters, not a keyword; write %s",
-					text[i:j], word)})
+			out = append(out, newDiag(line, i, j, Warning, CodeCapitals, "bas_capitals", string(text[i:j]), word))
 			i = j
 			continue
 		}
 		for _, k := range Keywords {
 			if len(k.Text) >= 3 && k.Text[0] >= 'a' && k.Text[0] <= 'z' && strings.HasPrefix(word, k.Text) {
-				out = append(out, Diagnostic{Line: line, Col: i, End: j, Severity: Warning, Code: CodeCapitals,
-					Message: fmt.Sprintf("%s is in capitals: in petcat's text form capitals are shifted characters, not a keyword; write %s",
-						text[i:j], word)})
+				out = append(out, newDiag(line, i, j, Warning, CodeCapitals, "bas_capitals", string(text[i:j]), word))
 				break
 			}
 		}
@@ -459,9 +454,7 @@ func dialectWords(line int, text []byte, start int, sc *lineScan) []Diagnostic {
 		letterAfter := e < n && (text[e] >= 'a' && text[e] <= 'z' || text[e] >= '0' && text[e] <= '9')
 		assigned := j < n && text[j] == '=' // a variable named like the word
 		if !letterAfter && !assigned {
-			out = append(out, Diagnostic{Line: line, Col: i, End: e, Severity: Warning, Code: CodeDialectWord,
-				Message: fmt.Sprintf("%s is a word of Simons' BASIC or TSB, not of BASIC V2: add #dialect simons (or tsb), or use a .sbs or .tsb file",
-					strings.ToUpper(w.Text))})
+			out = append(out, newDiag(line, i, e, Warning, CodeDialectWord, "bas_dialect_word", strings.ToUpper(w.Text)))
 		}
 		i = e
 	}

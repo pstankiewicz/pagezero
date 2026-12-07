@@ -63,6 +63,7 @@ var vscodeBindings = []Binding{
 	{CmdRunToCursor, key.NameF10, ctrl, false},
 	{CmdStepInto, key.NameF11, 0, false},
 	{CmdStepOut, key.NameF11, shift, false},
+	{CmdStepFrame, key.NameF7, 0, false},
 	{CmdNextProblem, key.NameF8, 0, false},
 	{CmdPrevProblem, key.NameF8, shift, false},
 	{CmdGfxEditAtCaret, key.NameF4, 0, false},
@@ -103,6 +104,39 @@ var vscodeBindings = []Binding{
 	{CmdEditContextMenu, key.NameF10, shift, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
+	{CmdEditFind, "F", mod, false},
+	{CmdEditFindNext, key.NameF3, 0, false},
+	{CmdEditFindPrev, key.NameF3, shift, false},
+	{CmdEditFindInFiles, "F", mod | shift, false},
+	vscodeReplace(),
+	findNextMac(),
+	findPrevMac(),
+}
+
+// vscodeReplace is Replace: Ctrl+H, and Cmd+Alt+F on macOS, where Cmd+H hides
+// the window.
+func vscodeReplace() Binding {
+	if runtime.GOOS == "darwin" {
+		return Binding{CmdEditReplace, "F", mod | alt, false}
+	}
+	return Binding{CmdEditReplace, "H", mod, false}
+}
+
+// findNextMac and findPrevMac are Cmd+G and Cmd+Shift+G on macOS. Elsewhere
+// Ctrl+G is Go to Line, so only F3 and Shift+F3 step; there the bindings are
+// the same F3 keys again.
+func findNextMac() Binding {
+	if runtime.GOOS == "darwin" {
+		return Binding{CmdEditFindNext, "G", mod, false}
+	}
+	return Binding{CmdEditFindNext, key.NameF3, 0, false}
+}
+
+func findPrevMac() Binding {
+	if runtime.GOOS == "darwin" {
+		return Binding{CmdEditFindPrev, "G", mod | shift, false}
+	}
+	return Binding{CmdEditFindPrev, key.NameF3, shift, false}
 }
 
 // The JetBrains preset follows IntelliJ's default keymap where PageZero has
@@ -159,6 +193,12 @@ var jetbrainsBindings = []Binding{
 	{CmdHelpSymbol, key.NameF1, 0, false},
 	{CmdTabNext, key.NameTab, ctrl, false},
 	{CmdTabPrev, key.NameTab, ctrl | shift, false},
+	{CmdEditFind, "F", mod, false},
+	{CmdEditReplace, "R", mod, false},
+	{CmdEditFindNext, key.NameF3, 0, false},
+	{CmdEditFindPrev, key.NameF3, shift, false},
+	{CmdEditFindInFiles, "F", mod | shift, false},
+	{CmdEditReplaceInFiles, "R", mod | shift, false},
 }
 
 // jetbrainsAddNext is "Add selection for next occurrence": Alt+J, and Ctrl+G
@@ -426,7 +466,10 @@ preset = "vscode"
 # view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
 # view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl, git.compare,
 # edit.addNextOccurrence, edit.selectAllOccurrences, edit.addCaretAbove,
-# edit.addCaretBelow, edit.collapseCarets, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
+# edit.addCaretBelow, edit.collapseCarets, edit.find, edit.replace,
+# edit.findNext, edit.findPrev, edit.findSelectAll, edit.findCase,
+# edit.findWord, edit.findRegex, edit.findInSelection, edit.findPreserveCase, edit.findInFiles,
+# edit.replaceInFiles, go.quickOpen, go.line, go.definition, go.references, tab.next, tab.prev, gfx.editAtCaret, gfx.import,
 # gfx.open, gfx.exportPNG, help.keymap
 `
 

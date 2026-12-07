@@ -44,7 +44,11 @@ type Diagnostic struct {
 	Line, Col, End int
 	Severity       Severity
 	Code           string
-	Message        string
+	Message        string // English
+	// Key and Args name the message for translation (see messages.go); Key is
+	// empty for a message that has none.
+	Key  string
+	Args []string
 }
 
 func (d Diagnostic) String() string {
@@ -63,8 +67,8 @@ func HasErrors(ds []Diagnostic) bool {
 
 // directiveDiags reports what is wrong with a #dialect directive.
 func directiveDiags(dir Directive) []Diagnostic {
-	if sev, msg, bad := dir.Problem(); bad {
-		return []Diagnostic{{Line: dir.Line, Col: dir.Col, End: dir.End, Severity: sev, Code: CodeDialect, Message: msg}}
+	if sev, key, args, bad := dir.ProblemKey(); bad {
+		return []Diagnostic{newDiag(dir.Line, dir.Col, dir.End, sev, CodeDialect, key, args...)}
 	}
 	return nil
 }

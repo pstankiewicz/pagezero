@@ -1,0 +1,243 @@
+package search
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func runSearch(t *testing.T, m *Matcher, o FilesOptions) ([]FileResult, Stats) {
+	t.Helper()
+	r := Start(m, o, nil)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		files, st, _ := r.Snapshot()
+		if st.Done {
+			return files, st
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("the search did not finish")
+	return nil, Stats{}
+}
+
+func rels(fs []FileResult) string {
+	var out []string
+	for _, f := range fs {
+		out = append(out, f.Rel)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestFindInFiles(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"main.asm":          "start\tlda #0\n\tjmp start\n",
+		"src/irq.asm":       "irq\tinc $d020\n",
+		"src/lib/u.asm":     "util\trts ; start here\n",
+		"b.bin":             "start\x00\x01",
+		".git/config":       "start\n",
+		"build/out.txt":     "start\n",
+		"node_modules/x.js": "start\n",
+		"crlf.txt":          "a\r\nstart\r\nb\r\n",
+		"big.txt":           strings.Repeat("start ", MaxFileSize/6+10),
+		"żółć/ł.txt":        "start ż\n",
+	})
+	m := compile(t, "start", Options{Case: true})
+	tpl, _ := m.Template("go", false)
+	files, st := runSearch(t, m, FilesOptions{
+		Root: root, Template: tpl, Skip: map[string]bool{filepath.Join(root, "build"): true},
+	})
+	if got, want := rels(files), "crlf.txt main.asm src/lib/u.asm żółć/ł.txt"; got != want {
+		t.Fatalf("files %q, want %q", got, want)
+	}
+	if st.SkippedBinary != 1 || st.SkippedLarge != 1 {
+		t.Errorf("skipped binary %d, large %d", st.SkippedBinary, st.SkippedLarge)
+	}
+	main := files[1]
+	if main.Total != 2 || len(main.Hits) != 2 {
+		t.Fatalf("main.asm: %+v", main)
+	}
+	h := main.Hits[0]
+	if h.Line != 1 || h.Col != 1 || h.Text != "start\tlda #0" || h.Preview != "go\tlda #0" {
+		t.Errorf("hit %+v", h)
+	}
+	if h := main.Hits[1]; h.Line != 2 || h.Col != 6 || h.Text[h.Lo:h.Hi] != "start" {
+		t.Errorf("hit %+v", h)
+	}
+	// CRLF: the line has no carriage return and the match is found with $.
+	crlf := files[0]
+	if crlf.EOL != CRLF || crlf.Hits[0].Line != 2 || crlf.Hits[0].Text != "start" {
+		t.Errorf("crlf: %+v", crlf)
+	}
+	end := compile(t, "start$", Options{Regex: true})
+	files, _ = runSearch(t, end, FilesOptions{Root: root})
+	if !strings.Contains(rels(files), "crlf.txt") {
+		t.Errorf("start$ did not match a CRLF line: %q", rels(files))
+	}
+}
+
+func TestFindInFilesDoesNotFollowLinks(t *testing.T) {
+	outside := t.TempDir()
+	writeTree(t, outside, map[string]string{"secret.txt": "needle\n"})
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"ok.txt": "needle\n"})
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Skip("symbolic links are not available:", err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(root, "s.txt")); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := runSearch(t, compile(t, "needle", Options{}), FilesOptions{Root: root})
+	if got := rels(files); got != "ok.txt" {
+		t.Fatalf("found %q: a link led out of the project", got)
+	}
+}
+
+func TestFindInFilesLimits(t *testing.T) {
+	root := t.TempDir()
+	body := strings.Repeat("x\n", MaxFileMatches+500)
+	writeTree(t, root, map[string]string{"a.txt": body, "b.txt": body, "c.txt": body})
+	for _, n := range []string{"d", "e", "f", "g", "h", "i"} {
+		writeTree(t, root, map[string]string{n + ".txt": body})
+	}
+	files, st := runSearch(t, compile(t, "x", Options{}), FilesOptions{Root: root})
+	if !st.Truncated || st.Matches > MaxTotalHits {
+		t.Fatalf("truncated=%v matches=%d", st.Truncated, st.Matches)
+	}
+	for _, f := range files {
+		if len(f.Hits) > MaxFileMatches || f.Total < len(f.Hits) {
+			t.Errorf("%s: %d hits of %d", f.Rel, len(f.Hits), f.Total)
+		}
+	}
+}
+
+func TestCancel(t *testing.T) {
+	root := t.TempDir()
+	for i := 0; i < 50; i++ {
+		writeTree(t, root, map[string]string{filepath.Join("d", string(rune('a'+i%26)), "f"+string(rune('a'+i/26))+".txt"): "x\n"})
+	}
+	r := Start(compile(t, "x", Options{}), FilesOptions{Root: root}, nil)
+	r.Cancel()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, st, _ := r.Snapshot(); st.Done {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("a cancelled search did not stop")
+}
+
+func TestReplaceInFiles(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"a.txt":     "foo 1\nfoo 2\n",
+		"crlf.txt":  "foo\r\nbar foo\r\n",
+		"mixed.txt": "foo\r\nfoo\n",
+		"none.txt":  "bar\n",
+		"b.bin":     "foo\x00",
+	})
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(filepath.Join(root, "a.txt"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := compile(t, `foo (\d)`, Options{Regex: true})
+	tpl, _ := m.Template("<$1>", false)
+	out := ReplaceInFiles(context.Background(), root, tpl, []string{"a.txt", "none.txt"})
+	if out[0].Replaced != 2 || out[0].Skipped != nil || out[1].Replaced != 0 {
+		t.Fatalf("outcomes %+v", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "a.txt")); string(b) != "<1>\n<2>\n" {
+		t.Errorf("a.txt: %q", b)
+	}
+	if runtime.GOOS != "windows" {
+		if st, _ := os.Stat(filepath.Join(root, "a.txt")); st.Mode().Perm() != 0o640 {
+			t.Errorf("the file mode changed to %v", st.Mode().Perm())
+		}
+	}
+	// The line endings survive; a file that mixes them is left alone.
+	f := compile(t, "foo", Options{})
+	ftpl, _ := f.Template("X", false)
+	out = ReplaceInFiles(context.Background(), root, ftpl, []string{"crlf.txt", "mixed.txt", "b.bin"})
+	if out[0].Replaced != 2 || !errors.Is(out[1].Skipped, ErrMixedEOL) || !errors.Is(out[2].Skipped, ErrNotText) {
+		t.Fatalf("outcomes %+v", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "crlf.txt")); string(b) != "X\r\nbar X\r\n" {
+		t.Errorf("crlf.txt: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "mixed.txt")); string(b) != "foo\r\nfoo\n" {
+		t.Errorf("mixed.txt changed: %q", b)
+	}
+	// No temporary file is left behind.
+	des, _ := os.ReadDir(root)
+	for _, de := range des {
+		if strings.HasPrefix(de.Name(), ".pagezero-replace-") {
+			t.Errorf("left %s", de.Name())
+		}
+	}
+}
+
+func TestReplaceInFilesRefusesPathsOutsideTheRoot(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "proj")
+	writeTree(t, parent, map[string]string{"outside.txt": "foo\n"})
+	writeTree(t, root, map[string]string{"in.txt": "foo\n"})
+	m := compile(t, "foo", Options{})
+	tpl, _ := m.Template("bar", false)
+	attempts := []string{"../outside.txt", "..", "/etc/passwd", `..\outside.txt`, "sub/../../outside.txt", "C:/Windows/x", `\\server\share\x`}
+	if err := os.Symlink(filepath.Join(parent, "outside.txt"), filepath.Join(root, "link.txt")); err == nil {
+		attempts = append(attempts, "link.txt")
+	}
+	out := ReplaceInFiles(context.Background(), root, tpl, attempts)
+	for _, o := range out {
+		if o.Skipped == nil || o.Replaced != 0 {
+			t.Errorf("%q was not refused: %+v", o.Rel, o)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(parent, "outside.txt")); string(b) != "foo\n" {
+		t.Fatalf("a file outside the project was changed: %q", b)
+	}
+}
+
+func TestNormalize(t *testing.T) {
+	tests := []struct {
+		in   string
+		out  string
+		eol  EOL
+		back string
+	}{
+		{"a\nb", "a\nb", LF, "a\nb"},
+		{"a\r\nb\r\n", "a\nb\n", CRLF, "a\r\nb\r\n"},
+		{"a\rb\r", "a\nb\n", CR, "a\rb\r"},
+		{"a\r\nb\n", "a\nb\n", Mixed, ""},
+	}
+	for _, tc := range tests {
+		out, eol := Normalize([]byte(tc.in))
+		if string(out) != tc.out || eol != tc.eol {
+			t.Errorf("%q: got %q %v", tc.in, out, eol)
+		}
+		if eol != Mixed && string(Denormalize(out, eol)) != tc.back {
+			t.Errorf("%q: back %q", tc.in, Denormalize(out, eol))
+		}
+	}
+}

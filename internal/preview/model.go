@@ -96,7 +96,11 @@ type Listing struct {
 	Start, End   int
 	// Diags are the errors and warnings of the build, as "file:line: text",
 	// at most MaxDiags.
-	Diags     []string
+	Diags []string
+	// DiagKeys is parallel to Diags: the message key and values of the
+	// diagnostics PageZero words itself, so the UI can translate them. Loc is
+	// the "file:line: " the text starts with.
+	DiagKeys  []DiagKey
 	Errors    int // number of errors among all diagnostics
 	Truncated bool
 	// Funcs are the functions of a compiled listing (C), for the comparison
@@ -120,13 +124,25 @@ func (l *Listing) Add(r Row) bool {
 	return true
 }
 
+// DiagKey names a diagnostic message for translation (see the BASIC
+// message keys in internal/lang/basic and internal/lang/sbasic).
+type DiagKey struct {
+	Loc  string
+	Key  string
+	Args []string
+}
+
 // AddDiag records a diagnostic text, keeping the cap.
-func (l *Listing) AddDiag(text string, isError bool) {
+func (l *Listing) AddDiag(text string, isError bool) { l.AddDiagKey(text, DiagKey{}, isError) }
+
+// AddDiagKey records a diagnostic text with the key of its message.
+func (l *Listing) AddDiagKey(text string, k DiagKey, isError bool) {
 	if isError {
 		l.Errors++
 	}
 	if len(l.Diags) < MaxDiags {
 		l.Diags = append(l.Diags, text)
+		l.DiagKeys = append(l.DiagKeys, k)
 	}
 }
 

@@ -74,8 +74,9 @@ type Tools struct {
 	// means "sidreloc" in PATH. It runs only when the user asks for a
 	// relocation.
 	Sidreloc string `toml:"sidreloc"`
-	// Exomizer is the exomizer packer; empty means "exomizer" in PATH. It is
-	// only a place to keep the path for now (the settings dialog sets it).
+	// Exomizer is the exomizer program that packs a PRG (a target with
+	// pack = "exomizer"); empty means "exomizer" in PATH. Other packers are
+	// set up in Settings.Packers.
 	Exomizer string `toml:"exomizer"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
@@ -250,11 +251,15 @@ type Settings struct {
 	// Trackers maps a tracker ID (see TrackerIDs) to its programs. They are
 	// started only when the user asks; a project names a tracker by ID only.
 	Trackers map[string]Tracker `toml:"trackers"`
+	// Packers maps a packer ID to a packer other than exomizer (see Packer).
+	// A project names a packer by ID only (pack = "myid"); the program and
+	// its arguments are here, never in the project.
+	Packers map[string]Packer `toml:"packers"`
 }
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -317,6 +322,9 @@ func Parse(data []byte) (Settings, []string, error) {
 	if s.Trackers == nil {
 		s.Trackers = map[string]Tracker{}
 	}
+	if s.Packers == nil {
+		s.Packers = map[string]Packer{}
+	}
 	if err := s.Validate(); err != nil {
 		return Default(), unknown, err
 	}
@@ -365,6 +373,9 @@ func (s Settings) Validate() error {
 		return err
 	}
 	if err := s.validateTrackers(); err != nil {
+		return err
+	}
+	if err := s.validatePackers(); err != nil {
 		return err
 	}
 	for name, v := range map[string]string{

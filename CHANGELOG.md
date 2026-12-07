@@ -92,6 +92,53 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
   Ocean).
 
+**Build**
+
+- Packers: `pack = "exomizer"` (sfx with `pack_start`, a few safe
+  `pack_options`) or the ID of a packer set up in the user's settings
+  (`[packers.<id>]`, `tools.exomizer`); the project never names a program. The
+  status bar shows the size before and after, the packer's output is capped
+  and parsed defensively, and a failing packer leaves the unpacked program.
+- `.prg` inspector: opening a `.prg` shows load address, size and end, the
+  BASIC stub and its SYS target, the BASIC listing in every dialect, the
+  disassembly from the entry point and a hex dump; the listing and the
+  disassembly can be exported as source.
+- Incremental build: a dependency graph of includes, binary data and headers
+  with content hashes, tool and packer fingerprints; unchanged targets are
+  skipped and dependents rebuild. `Build > Rebuild Target` and `Build > Rebuild All` force. The cache is
+  `.pagezero/build-cache.json` (the folder ignores itself in git).
+
+**Find and replace**
+
+- Find bar in the editor (Mod+F): match case, whole word, regular expression
+  (Go RE2, linear time), in selection, match count ("3 of 17"), highlight of
+  all matches on screen and in the minimap, next and previous (Enter, F3),
+  select all matches as carets, replace and replace all (one undo step) with
+  `$1` groups, preserve-case replace, and whole word checked with Unicode
+  letters for plain text and regular expressions alike. The find keys work from
+  the find bar and the results list and close open popups first.
+- Find in files (Mod+Shift+F) with a results list grouped by file, a file name
+  filter (`*.asm, !build/**`), and replace in files with a preview and a
+  confirmation. It stays inside the project
+  folder, skips binary and large files and links, and keeps CRLF.
+
+**Debugging, editing and graphics fixes**
+
+- Breakpoints are saved in the session with their conditions, ignore counts
+  and log messages, and come back when the project is opened again.
+- Debug menu: Step One Frame (F7), Run to Raster Line..., and Stop on BRK, IRQ
+  and NMI.
+- A click on the address of a row in the 6502 panel sets the breakpoint on that
+  instruction address, not on the source line.
+- Tools menu: Export Sprite Pointers writes the pointer table of a sprite set
+  (`.bin`, a C array or assembler lines).
+- Syntax colouring for C (`.c`, `.h`): keywords with the cc65, oscar64 and
+  llvm-mos extensions, preprocessor lines, strings and characters with escapes,
+  numbers and comments.
+- Messages of the BASIC and structured BASIC builds, address and watchpoint
+  errors, graphics rules and the opcode titles of the hover are translated
+  (Polish added); the Prog8 file chip uses `.p8`.
+
 **Earlier work now in this release**
 
 - Built-in `.d64` disk images (no c1541): a `pagezero.toml` target with

@@ -65,18 +65,20 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		LoadAddress: int(req.Machine.BasicStart),
 	})
 	// A diagnostic's file is the main source or an included one.
-	fileDiag := func(name string, line, col int, sev toolchain.Severity, msg, tool string) toolchain.Diagnostic {
+	fileDiag := func(name string, line, col int, sev toolchain.Severity, msg, tool, key string, args []string) toolchain.Diagnostic {
 		rel, ok := p.Rel(filepath.FromSlash(name))
+		where := ""
 		if !ok {
 			rel = ""
 			if name != "" {
 				msg = name + ": " + msg
+				where = name // the UI words it again, in front of the translated text
 			}
 		}
-		return toolchain.Diagnostic{File: rel, Line: line, Col: col, Severity: sev, Message: msg, Tool: tool}
+		return toolchain.Diagnostic{File: rel, Line: line, Col: col, Severity: sev, Message: msg, Tool: tool, Key: key, Arg: toolchain.PackArgs(args), Where: where}
 	}
 	for _, d := range sdiags {
-		res.Diagnostics = append(res.Diagnostics, fileDiag(d.File, d.Line, d.Col, sbasicSeverity(d.Severity), d.Message, tool))
+		res.Diagnostics = append(res.Diagnostics, fileDiag(d.File, d.Line, d.Col, sbasicSeverity(d.Severity), d.Message, tool, d.Key, d.Args))
 	}
 	if sbasic.HasErrors(sdiags) {
 		return res, nil
@@ -104,13 +106,13 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 			continue // the same problem, already reported from the source
 		}
 		// The column in the generated text means nothing in the source.
-		res.Diagnostics = append(res.Diagnostics, fileDiag(file, line, 0, basicSeverity(d.Severity), d.Message, tool))
+		res.Diagnostics = append(res.Diagnostics, fileDiag(file, line, 0, basicSeverity(d.Severity), d.Message, tool, d.Key, d.Args))
 	}
 	if basic.HasErrors(tdiags) {
 		return res, nil
 	}
 	if prg == nil { // cannot happen without an error diagnostic; be safe
-		res.Diagnostics = append(res.Diagnostics, fileDiag(src, 0, 0, toolchain.Error, "the program could not be converted", tool))
+		res.Diagnostics = append(res.Diagnostics, fileDiag(src, 0, 0, toolchain.Error, "the program could not be converted", tool, "bld_not_converted", nil))
 		return res, nil
 	}
 	if err := ctx.Err(); err != nil {

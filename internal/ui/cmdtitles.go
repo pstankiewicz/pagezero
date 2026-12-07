@@ -42,6 +42,30 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_edit_paste")
 	case ide.CmdEditSelectAll:
 		return s.tr.T("cmd_edit_selectAll")
+	case ide.CmdEditFind:
+		return s.tr.T("cmd_edit_find")
+	case ide.CmdEditReplace:
+		return s.tr.T("cmd_edit_replace")
+	case ide.CmdEditFindNext:
+		return s.tr.T("cmd_edit_findNext")
+	case ide.CmdEditFindPrev:
+		return s.tr.T("cmd_edit_findPrev")
+	case ide.CmdEditFindSelectAll:
+		return s.tr.T("cmd_edit_findSelectAll")
+	case ide.CmdEditFindCase:
+		return s.tr.T("cmd_edit_findCase")
+	case ide.CmdEditFindWord:
+		return s.tr.T("cmd_edit_findWord")
+	case ide.CmdEditFindRegex:
+		return s.tr.T("cmd_edit_findRegex")
+	case ide.CmdEditFindInSelection:
+		return s.tr.T("cmd_edit_findInSelection")
+	case ide.CmdEditFindPreserveCase:
+		return s.tr.T("cmd_edit_findPreserveCase")
+	case ide.CmdEditFindInFiles:
+		return s.tr.T("cmd_edit_findInFiles")
+	case ide.CmdEditReplaceInFiles:
+		return s.tr.T("cmd_edit_replaceInFiles")
 	case ide.CmdEditAddNextOccurrence:
 		return s.tr.T("cmd_edit_addNextOccurrence")
 	case ide.CmdEditSelectAllOccurrences:
@@ -130,6 +154,14 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_tab_prev")
 	case ide.CmdBuild:
 		return s.tr.T("cmd_build")
+	case ide.CmdRebuild:
+		return s.tr.T("cmd_rebuild")
+	case ide.CmdRebuildAll:
+		return s.tr.T("cmd_rebuildAll")
+	case ide.CmdPrgExportListing:
+		return s.tr.T("cmd_prg_exportListing")
+	case ide.CmdPrgExportSource:
+		return s.tr.T("cmd_prg_exportSource")
 	case ide.CmdRun:
 		return s.tr.T("cmd_run")
 	case ide.CmdStop:
@@ -152,6 +184,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_stepOut")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
+	case ide.CmdStepFrame:
+		return s.tr.T("cmd_step_frame")
+	case ide.CmdRunToRaster:
+		return s.tr.T("cmd_run_to_raster")
+	case ide.CmdStopOnBRK:
+		return s.tr.T("cmd_stop_on_brk")
+	case ide.CmdStopOnIRQ:
+		return s.tr.T("cmd_stop_on_irq")
+	case ide.CmdStopOnNMI:
+		return s.tr.T("cmd_stop_on_nmi")
 	case ide.CmdToggleBreakpoint:
 		return s.tr.T("cmd_breakpoint_toggle")
 	case ide.CmdStopwatchReset:
@@ -184,6 +226,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_gfx_open")
 	case ide.CmdGfxExportPNG:
 		return s.tr.T("cmd_gfx_exportPNG")
+	case ide.CmdGfxExportPointers:
+		return s.tr.T("cmd_gfx_exportPointers")
 	case ide.CmdGfxNextTab:
 		return s.tr.T("cmd_gfx_nextTab")
 	case ide.CmdGfxCloseTab:

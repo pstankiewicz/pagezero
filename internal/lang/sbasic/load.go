@@ -60,7 +60,7 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 	for i := 0; i < len(lines); i++ {
 		if c.total++; c.total > maxSourceLines {
 			if c.total == maxSourceLines+1 {
-				c.diag(fi, i, 0, 1, Error, CodeInclude, "the source is too long: over 200000 lines")
+				c.diag(fi, i, 0, 1, Error, CodeInclude, "sb_too_long")
 			}
 			return
 		}
@@ -71,12 +71,12 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 		case isDirective(trim):
 			// a #dialect line is no program text; the main file's are checked
 			if dir, ok := c.dirs[i]; ok && fi == 0 {
-				if sev, msg, bad := dir.Problem(); bad {
+				if sev, key, args, bad := dir.ProblemKey(); bad {
 					s := Warning
 					if sev == basic.Error {
 						s = Error
 					}
-					c.diag(fi, i, dir.Col, dir.End, s, CodeDialect, msg)
+					c.diag(fi, i, dir.Col, dir.End, s, CodeDialect, key, args...)
 				}
 			}
 		case wordAt(trim, 0, "include"):
@@ -93,7 +93,7 @@ func (c *compiler) loadFile(path string, data []byte, depth int, stack []string)
 				blk.lines = append(blk.lines, srcLine{fi, i, lines[i]})
 			}
 			if !closed {
-				c.diag(fi, blk.head.line, off, off+3, Error, CodeBlock, "ASM without its END ASM")
+				c.diag(fi, blk.head.line, off, off+3, Error, CodeBlock, "sb_asm_no_end")
 			}
 			c.units = append(c.units, unit{asm: blk})
 		default:
@@ -147,21 +147,21 @@ func (c *compiler) include(fi, line, off int, trim string, depth int, stack []st
 	rest := strings.TrimLeft(trim[len("include"):], " \t")
 	at := off + len(trim) - len(rest)
 	if rest == "" || rest[0] != '"' {
-		c.diag(fi, line, off, off+7, Error, CodeInclude, `include "file" needs the file name in quotes`)
+		c.diag(fi, line, off, off+7, Error, CodeInclude, "sb_inc_quote")
 		return
 	}
 	j := strings.IndexByte(rest[1:], '"')
 	if j < 0 {
-		c.diag(fi, line, at, at+len(rest), Error, CodeInclude, "the file name has no closing quote")
+		c.diag(fi, line, at, at+len(rest), Error, CodeInclude, "sb_inc_close")
 		return
 	}
 	name := rest[1 : 1+j]
 	after := strings.TrimSpace(rest[j+2:])
 	if after != "" && after[0] != '\'' {
-		c.diag(fi, line, at+j+2, at+len(rest), Error, CodeInclude, "nothing may follow the file name")
+		c.diag(fi, line, at+j+2, at+len(rest), Error, CodeInclude, "sb_inc_trailing")
 	}
 	if name == "" {
-		c.diag(fi, line, at, at+2, Error, CodeInclude, "empty file name")
+		c.diag(fi, line, at, at+2, Error, CodeInclude, "sb_inc_empty")
 		return
 	}
 	path := NormalizePath(name)
@@ -175,22 +175,22 @@ func (c *compiler) include(fi, line, off int, trim string, depth int, stack []st
 	}
 	switch {
 	case depth+1 > max:
-		c.diag(fi, line, at, end, Error, CodeInclude, "includes nested deeper than "+itoa(max))
+		c.diag(fi, line, at, end, Error, CodeInclude, "sb_inc_deep", itoa(max))
 		return
 	case c.opts.FS == nil:
-		c.diag(fi, line, at, end, Error, CodeInclude, "include is not available here: no file access")
+		c.diag(fi, line, at, end, Error, CodeInclude, "sb_inc_nofs")
 		return
 	}
 	key := strings.ToLower(path)
 	for _, s := range stack {
 		if s == key {
-			c.diag(fi, line, at, end, Error, CodeInclude, "include cycle: "+path+" includes itself")
+			c.diag(fi, line, at, end, Error, CodeInclude, "sb_inc_cycle", path)
 			return
 		}
 	}
 	data, err := c.opts.FS.ReadFile(path)
 	if err != nil {
-		c.diag(fi, line, at, end, Error, CodeInclude, "cannot read "+path+": "+err.Error())
+		c.diag(fi, line, at, end, Error, CodeInclude, "sb_inc_read", path, err.Error())
 		return
 	}
 	c.loadFile(path, data, depth+1, stack)

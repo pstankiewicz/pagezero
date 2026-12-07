@@ -18,6 +18,13 @@ import (
 	"testing"
 )
 
+// allowed lists the packages that may import regexp: find and replace takes
+// patterns from the user, and the spec names Go's regexp (RE2, linear) as its
+// safe engine. Nothing else in the program may use it.
+var allowed = map[string]bool{
+	filepath.Join("internal", "search"): true,
+}
+
 func TestNoRegexpInTheProgram(t *testing.T) {
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()
@@ -27,6 +34,9 @@ func TestNoRegexpInTheProgram(t *testing.T) {
 				return err
 			}
 			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			if rel, err := filepath.Rel(root, filepath.Dir(path)); err == nil && allowed[rel] {
 				return nil
 			}
 			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
