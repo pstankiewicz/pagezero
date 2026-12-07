@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"runtime"
 	"sort"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -173,6 +174,16 @@ type Editor struct {
 	box       *box     // the active column selection, if any
 	top, left int      // first visible line and display column
 	scrollAcc int      // pixels of scrolling not yet turned into lines
+	// scrollAccX is the sideways scrolling not yet turned into columns, in
+	// pixels. widest is the largest display column seen on a drawn line or
+	// under the caret (it bounds the sideways scrolling; an edit has it
+	// measured again from the visible lines), widestStale says so.
+	scrollAccX, widest int
+	widestStale        bool
+	// dragPt is the last pointer position of a drag, dragAt when it last
+	// scrolled sideways on its own (the pointer is past the text area).
+	dragPt image.Point
+	dragAt time.Time
 
 	folds    foldState
 	find     findState
@@ -261,6 +272,7 @@ func (e *Editor) Close() {
 
 // onChange follows an edit of the buffer.
 func (e *Editor) onChange(ed buffer.Edit) {
+	e.widestStale = true
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
@@ -447,6 +459,12 @@ func (e *Editor) ensureVisible() {
 	if e.visLines <= 0 {
 		return
 	}
+	e.ensureLineVisible()
+	e.ensureColVisible()
+}
+
+// ensureLineVisible scrolls vertically so the primary caret is on screen.
+func (e *Editor) ensureLineVisible() {
 	p := e.prim()
 	line, _ := e.Buf.LineOf(p.head)
 	tv, lv := e.visIndex(e.top), e.visIndex(line)
@@ -455,14 +473,46 @@ func (e *Editor) ensureVisible() {
 	} else if lv >= tv+e.visLines {
 		e.top = e.lineOfVis(lv - e.visLines + 1)
 	}
-	col := e.displayCol(p.head)
+}
+
+// Margins, in columns, kept between the caret and the edge of the text.
+const (
+	marginLeft  = 4
+	marginRight = 8
+)
+
+// ensureColVisible scrolls sideways so the primary caret is on screen.
+func (e *Editor) ensureColVisible() {
+	col := e.displayCol(e.prim().head)
+	e.widest = max(e.widest, col+1)
 	if col < e.left {
-		e.left = max(col-4, 0)
+		e.left = max(col-marginLeft, 0)
 	}
-	if e.visCols > 8 && col >= e.left+e.visCols-1 {
-		e.left = col - e.visCols + 8
+	if e.visCols > marginRight && col >= e.left+e.visCols-1 {
+		e.left = col - e.visCols + marginRight
 	}
 }
+
+// Left returns the first visible display column.
+func (e *Editor) Left() int { return e.left }
+
+// maxLeft is the furthest the text can be scrolled to the left by the user:
+// the widest line seen ends marginRight columns before the right edge.
+func (e *Editor) maxLeft() int { return max(e.widest-e.visCols+marginRight, 0) }
+
+// ScrollCols scrolls the text n display columns to the left (n > 0: the view
+// moves right), within the width of the lines seen so far.
+func (e *Editor) ScrollCols(n int) {
+	nl := e.left + n
+	if n > 0 {
+		nl = min(nl, max(e.maxLeft(), e.left))
+	}
+	e.left = max(nl, 0)
+}
+
+// SetLeft sets the first visible display column, within the same limits as
+// ScrollCols.
+func (e *Editor) SetLeft(col int) { e.ScrollCols(col - e.left) }
 
 // clampTop keeps the top line on a visible line of the text.
 func (e *Editor) clampTop() {
@@ -550,6 +600,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		curLn, _ = e.Buf.LineOf(at)
 	}
 
+	seen := 0 // widest line drawn
 	ln := e.top
 	for row := 0; row <= e.visLines && ln < lines; row, ln = row+1, e.nextVisible(ln) {
 		y := row * e.lineH
@@ -557,6 +608,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		e.line = e.Buf.Line(ln, e.line[:0])
 		end := start + len(e.line)
 		e.layoutLine(e.line)
+		seen = max(seen, e.colOf[len(e.colOf)-1])
 
 		textRect := func(c0, c1 int) clip.Rect {
 			x0 := e.gutterW + int(e.colX(c0))
@@ -720,6 +772,17 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 		}
 		tclip.Pop()
+	}
+	if e.widestStale {
+		// An edit: measure again from what is on screen and the caret.
+		e.widestStale = false
+		e.widest = max(seen, e.displayCol(e.prim().head)) + 1
+		if e.left > e.maxLeft() {
+			e.left = e.maxLeft()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	} else {
+		e.widest = max(e.widest, seen+1)
 	}
 	if e.cmp != nil {
 		e.refilterCompletion()

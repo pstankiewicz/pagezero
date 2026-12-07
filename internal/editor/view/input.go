@@ -6,6 +6,7 @@ import (
 	"io"
 	"runtime"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/io/clipboard"
@@ -78,6 +79,7 @@ func (e *Editor) filters() []event.Filter {
 			Target:  e,
 			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Scroll | pointer.Move | pointer.Leave | pointer.Cancel,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
+			ScrollX: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20},
 		},
 		key.Filter{Focus: e, Name: key.NameEnter, Optional: key.ModShift},
 		key.Filter{Focus: e, Name: key.NameReturn, Optional: key.ModShift},
@@ -195,6 +197,69 @@ func (e *Editor) update(gtx layout.Context) {
 		}
 	}
 	e.dropEdit = false
+	if (e.drag == dragText || e.drag == dragBox) && e.dragOver() != 0 {
+		e.dragStep(gtx)
+	}
+}
+
+// dragStepEvery is the time between two sideways scroll steps of a drag that
+// is past the edge of the text.
+const dragStepEvery = 40 * time.Millisecond
+
+// dragOver says how far (in pixels, negative to the left) the pointer of a
+// drag is past the text area; 0 when it is inside.
+func (e *Editor) dragOver() int {
+	if e.advance <= 0 {
+		return 0
+	}
+	switch x, textW := e.dragPt.X, e.size.X-e.mm.w; {
+	case x < e.gutterW:
+		return x - e.gutterW
+	case x >= textW:
+		return x - textW + 1
+	}
+	return 0
+}
+
+// dragStep follows the pointer of a text or column drag: past the edge of the
+// text it scrolls sideways, a step per dragStepEvery (faster the further the
+// pointer is), and asks for another frame, so a held pointer keeps scrolling.
+func (e *Editor) dragStep(gtx layout.Context) {
+	pt := e.dragPt
+	if over := e.dragOver(); over != 0 {
+		if e.dragAt.IsZero() || gtx.Now.Sub(e.dragAt) >= dragStepEvery {
+			e.dragAt = gtx.Now
+			n := 1 + min(abs(over)*64/(int(e.advance)*4), 20)
+			if over < 0 {
+				n = -n
+			}
+			e.ScrollCols(n)
+		}
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(dragStepEvery)})
+		pt.X = min(max(pt.X, e.gutterW), max(e.size.X-e.mm.w-1, e.gutterW))
+	}
+	switch e.drag {
+	case dragText:
+		p := e.prim()
+		p.head = e.settleHead(p.head, e.offsetAt(pt))
+		p.pref = -1
+		e.normalize()
+		e.ensureLineVisible()
+	case dragBox:
+		if e.box != nil {
+			line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
+			e.box.hLine = min(line, e.Buf.Lines()-1)
+			e.box.hCol = e.colAt(pt.X)
+			e.applyBox()
+		}
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // colAt returns the display column under x, rounded to the nearest column
@@ -258,34 +323,34 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 		}
 		e.pressText(ev.Modifiers, pt)
 	case pointer.Drag:
-		switch e.drag {
-		case dragText:
-			p := e.prim()
-			p.head = e.settleHead(p.head, e.offsetAt(pt))
-			p.pref = -1
-			e.normalize()
-			e.ensureVisible()
-		case dragBox:
-			if e.box != nil {
-				line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
-				e.box.hLine = min(line, e.Buf.Lines()-1)
-				e.box.hCol = e.colAt(pt.X)
-				e.applyBox()
-			}
-		case dragMinimap:
+		e.dragPt = pt
+		if e.drag == dragMinimap {
 			e.mmScroll(pt.Y)
+		} else {
+			e.dragStep(gtx)
 		}
 	case pointer.Release:
 		if e.drag == dragText {
 			e.vimClicked()
 		}
 		e.drag = dragNone
+		e.dragAt = time.Time{}
 	case pointer.Scroll:
 		e.HideHover()
-		e.scrollAcc += int(ev.Scroll.Y)
+		dx, dy := ev.Scroll.X, ev.Scroll.Y
+		if ev.Modifiers.Contain(key.ModShift) && dx == 0 {
+			dx, dy = dy, 0 // Shift+wheel scrolls sideways
+		}
+		e.scrollAcc += int(dy)
 		n := e.scrollAcc / e.lineH
 		e.scrollAcc -= n * e.lineH
 		e.scrollLines(n)
+		if adv := int(e.advance) / 64; adv > 0 {
+			e.scrollAccX += int(dx)
+			n := e.scrollAccX / adv
+			e.scrollAccX -= n * adv
+			e.ScrollCols(n)
+		}
 	}
 }
 
@@ -294,6 +359,7 @@ func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
 	alt, shift := mods.Contain(key.ModAlt), mods.Contain(key.ModShift)
 	line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
 	e.drag = dragText
+	e.dragPt, e.dragAt = pt, time.Time{}
 	switch {
 	case alt && shift: // column selection
 		line = min(line, e.Buf.Lines()-1)

@@ -34,6 +34,7 @@ type harness struct {
 	ops    op.Ops
 	size   image.Point
 	scale  float32 // pixels per dp and sp; 0 means 1
+	now    time.Time
 }
 
 func newHarness(t testing.TB, src string) *harness {
@@ -51,11 +52,19 @@ func (h *harness) frame() {
 		Ops:         &h.ops,
 		Constraints: layout.Exact(h.size),
 		Metric:      unit.Metric{PxPerDp: max(h.scale, 1), PxPerSp: max(h.scale, 1)},
-		Now:         time.Unix(0, 0),
+		Now:         h.clock(),
 		Source:      h.router.Source(),
 	}
 	h.ed.Layout(gtx)
 	h.router.Frame(&h.ops)
+}
+
+// clock is the time of the frames: fixed unless a test moves h.now.
+func (h *harness) clock() time.Time {
+	if h.now.IsZero() {
+		return time.Unix(0, 0)
+	}
+	return h.now
 }
 
 func (h *harness) focus() {
