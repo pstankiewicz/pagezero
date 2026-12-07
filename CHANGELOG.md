@@ -21,6 +21,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   `WM_DROPFILES`, X11 XDND, Wayland data device); a `.sid` is added to the project. Idle, the drop targets sleep in poll and cause no wakeups.
 - Disk tab: create and delete 1581 partitions (and edit inside them), create
   REL files, record editor.
+- Gio is vendored (`third_party/gioui.org`, v0.10.3) with a fix that keeps drag
+  offers on Wayland, so drags are no longer cancelled by wlroots compositors.
 - The packer uses the `tools.exomizer` key of the settings dialog.
 - `.d81` partitions can be created, written and deleted, and REL files created,
   read and written, in the disk library (`internal/disk`).

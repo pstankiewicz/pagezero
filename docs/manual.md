@@ -1558,14 +1558,11 @@ These items of the design are not implemented in this version:
   tapes are read only.
 - Dragging tabs between groups and a scrolling tab strip.
 - Dropping files from the file manager onto the window works on macOS,
-  Windows and Linux with X11 (a `.sid` is added like `Music > Add Tune`; other
-  files are ignored with a message). It is built on the window's native
-  handle because Gio 0.10.3 has no file drop (`docs/notes/gio-drag-drop.md`).
-  On Wayland the drop target is in place too, but compositors built on
-  wlroots (Sway, Hyprland, labwc and others) cancel every drag that enters a
-  Gio window, because Gio destroys the drag offer; there the drop does not
-  arrive. Use `Music > Add Tune` or the explorer, or build with the
-  `nowayland` tag to run through XWayland.
+  Windows and Linux (X11 and Wayland, including Sway and other wlroots
+  compositors; a `.sid` is added like `Music > Add Tune`, other files are
+  ignored with a message). It is built on the window's native handle because
+  Gio 0.10.3 has no file drop (`docs/notes/gio-drag-drop.md`); PageZero ships
+  a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
 - Other machines than the C64 (C128, VIC-20, Plus/4).
 - Apple notarization and Windows code signing.
 

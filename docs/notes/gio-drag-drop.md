@@ -90,14 +90,15 @@ list, the explorer, the command palette (quick open) and the HVSC browser. Drag 
   `text/uri-list` is accepted with the copy action, read from a pipe (1 s limit,
   256 KB cap) and finished.
   Tested on Sway 1.7 (headless) with a real Gio window, a drag source client
-  and a virtual pointer. The drop worked only with a Gio whose
-  `wlSeat.flushOffers` was patched not to destroy offers: wlroots
-  (`data_offer_destroy` in `types/data_device/wlr_data_offer.c`) destroys the
-  drag source when a version 3 drag offer is destroyed without `finish`, and
-  Gio destroys every offer it does not need at `enter` and again after the
-  drop. So on wlroots compositors every drag over a Gio window is cancelled,
-  with or without PageZero's code (a control run without it was cancelled the
-  same way). Other compositors were not tried. A fix belongs in Gio: keep
-  non-clipboard offers until `leave` and do not destroy them on `enter`.
+  and a virtual pointer: enter, accept, drop, receive, finish, and the paths
+  arrive.
+  This needed a change in Gio. wlroots (`data_offer_destroy` in
+  `types/data_device/wlr_data_offer.c`) destroys the drag source when a
+  version 3 drag offer is destroyed without `finish`, and Gio destroyed every
+  offer it did not need at `enter` and again after the drop, so every drag
+  over a Gio window was cancelled on wlroots compositors, with or without
+  PageZero's code. PageZero therefore uses a copy of Gio v0.10.3 in
+  `third_party/gioui.org` (see `PAGEZERO.md` there) in which `wlSeat` keeps the
+  last 8 drag offers. Other compositors (GNOME, KDE, Weston) were not tried.
 All of them hand the paths to one queue that the UI drains each frame, so the
 caps and the `.sid` rules are those of `dropPaths`.
