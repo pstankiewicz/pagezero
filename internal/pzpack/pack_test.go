@@ -272,18 +272,20 @@ func TestImportRejectsLinksAndSpecials(t *testing.T) {
 func TestImportVerifiesManifest(t *testing.T) {
 	good := []zent{{name: "a.txt", data: []byte("hello")}}
 	cases := map[string]func(*Manifest){
-		"hash":      func(m *Manifest) { m.Files[0].SHA256 = hex256([]byte("other")) },
-		"size":      func(m *Manifest) { m.Files[0].Size = 4 },
-		"missing":   func(m *Manifest) { m.Files = append(m.Files, FileInfo{Path: "b.txt", SHA256: hex256(nil)}) },
-		"extra":     func(m *Manifest) { m.Files = nil },
-		"newer":     func(m *Manifest) { m.Format = 99 },
-		"zero":      func(m *Manifest) { m.Format = 0 },
-		"badhash":   func(m *Manifest) { m.Files[0].SHA256 = "zz" },
-		"dup":       func(m *Manifest) { m.Files = append(m.Files, m.Files[0]) },
-		"escape":    func(m *Manifest) { m.Files[0].Path = "../a.txt" },
-		"negative":  func(m *Manifest) { m.Files[0].Size = -1 },
-		"bigsize":   func(m *Manifest) { m.Files[0].Size = MaxFileSize + 1 },
-		"collision": func(m *Manifest) { m.Files = append(m.Files, FileInfo{Path: "A.TXT", Size: 5, SHA256: m.Files[0].SHA256}) },
+		"hash":     func(m *Manifest) { m.Files[0].SHA256 = hex256([]byte("other")) },
+		"size":     func(m *Manifest) { m.Files[0].Size = 4 },
+		"missing":  func(m *Manifest) { m.Files = append(m.Files, FileInfo{Path: "b.txt", SHA256: hex256(nil)}) },
+		"extra":    func(m *Manifest) { m.Files = nil },
+		"newer":    func(m *Manifest) { m.Format = 99 },
+		"zero":     func(m *Manifest) { m.Format = 0 },
+		"badhash":  func(m *Manifest) { m.Files[0].SHA256 = "zz" },
+		"dup":      func(m *Manifest) { m.Files = append(m.Files, m.Files[0]) },
+		"escape":   func(m *Manifest) { m.Files[0].Path = "../a.txt" },
+		"negative": func(m *Manifest) { m.Files[0].Size = -1 },
+		"bigsize":  func(m *Manifest) { m.Files[0].Size = MaxFileSize + 1 },
+		"collision": func(m *Manifest) {
+			m.Files = append(m.Files, FileInfo{Path: "A.TXT", Size: 5, SHA256: m.Files[0].SHA256})
+		},
 	}
 	for name, mut := range cases {
 		dest := filepath.Join(t.TempDir(), "d")
