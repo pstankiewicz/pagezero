@@ -898,10 +898,11 @@ with what it is:
   stop. Needs VICE 3.10 (the history command with registers).
 - *executes, exact (profiler, whole run)*: VICE's own profiler (`prof`) counts
   every executed instruction, so the numbers are exact and cost the emulation
-  nothing measurable (0.1% in a measurement on the development machine). The
-  profiler is started the first time this layer is shown, so the counts begin
-  there (or at the last start of the profiler tab, which restarts it); show it
-  early in a run to cover the run. Reads and writes cannot be counted exactly:
+  nothing measurable (0.1% in a measurement on the development machine). It is
+  started with the debug session, so the counts cover the whole run, until a
+  restart (`[Reset counts]` here, `Restart` in the Profiler tab: one shared
+  profiler run). If the profiler was stopped, this layer starts it again when
+  shown. Reads and writes cannot be counted exactly:
   VICE's `memmapshow` only keeps "ever accessed" flags, and Homebrew's x64sc
   3.10 is built without memmap support (the commands answer nothing).
 - *changes seen (RAM polled)*: the bytes that differ between snapshots of RAM,
@@ -947,8 +948,12 @@ information. A debugger cannot see which cartridge bank is switched in.
 Both work on a running debug session (F5) and do nothing until you start them.
 They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
-- **Profiler:** `Start Profiler`, let the program run, `Stop Profiler and Show
-  Result` (or `Show Profile So Far`). VICE's own profiler counts every CPU
+- **Profiler:** VICE's profiler is started with the debug session (it costs
+  the emulation nothing measurable), so let the program run, then `Stop Profiler
+  and Show Result` (or `Show Profile So Far`). `Start Profiler` while it counts
+  is a restart: it clears the counts, and the Heat map's exact layer with them
+  (one profiler run per session, read by both; the Heat map's `[Reset counts]`
+  is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
   heat map, and the tab lists the hottest routines (click a heading to sort, a
   row to open the source). `Copy Profile as CSV` copies the table. On a VICE

@@ -21,9 +21,8 @@ type heatState struct {
 	gen  uint64 // the stop last sampled
 	done bool
 
-	// The exact layer: the profiler was started by the heat map (so its counts
-	// begin when the map first showed them), and the stop last collected at.
-	profOn   bool
+	// The exact layer reads the session's one profiler run (see profile.go);
+	// exactGen is the stop last collected at.
 	exactGen uint64
 	exactOK  bool
 	// The changes layer: RAM as last seen, for the diff; the stop last diffed
@@ -73,8 +72,13 @@ func (d *Debug) HeatAt(addr uint16) heat.Counts {
 func (d *Debug) HeatReset() {
 	d.heat.mu.Lock()
 	d.heat.m.Reset()
-	d.heat.prev, d.heat.profOn, d.heat.exactOK, d.heat.changeOK = nil, false, false, false
+	d.heat.prev, d.heat.exactOK, d.heat.changeOK = nil, false, false
 	d.heat.mu.Unlock()
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.restartProfiler()
+	}()
 	d.bump()
 }
 
@@ -165,29 +169,33 @@ func (d *Debug) WatchChanges(on bool) {
 // ErrNoExactHeat says the emulator has no profiler to count executions with.
 var ErrNoExactHeat = errors.New("the emulator has no profiler: no exact execution counts")
 
-// collectExact starts the profiler when the heat map has not yet, and takes the
-// exact execution counts of every instruction since it started.
+// collectExact takes the exact execution counts of every instruction since
+// the session's profiler run started (at the start of the session, or at its
+// last restart). When the profiler was stopped, it is started again here.
 func (d *Debug) collectExact(ctx context.Context) error {
 	h := &d.heat
-	h.mu.Lock()
-	on := h.profOn
-	h.mu.Unlock()
-	if !on {
+	d.mu.Lock()
+	mode := d.prof.mode
+	d.mu.Unlock()
+	switch mode {
+	case ProfileSampling:
+		return ErrNoExactHeat // the profiler tab is sampling: this VICE has no profiler
+	case ProfileIdle:
 		if err := d.sess.ProfileStart(ctx); err != nil {
 			if errors.Is(err, debugger.ErrUnsupported) || errors.Is(err, debugger.ErrNoTextMonitor) {
 				return ErrNoExactHeat
 			}
 			return err
 		}
-		h.mu.Lock()
-		h.profOn = true
-		h.mu.Unlock()
+		d.mu.Lock()
+		if d.prof.mode == ProfileIdle {
+			d.prof.mode = ProfileCounting
+		}
+		d.mu.Unlock()
+		d.notify()
 	}
 	p, err := d.sess.ProfileCollect(ctx, false)
 	if err != nil || p == nil {
-		h.mu.Lock()
-		h.profOn = false // somebody switched it off: start again at the next stop
-		h.mu.Unlock()
 		if err == nil {
 			err = ErrNoExactHeat
 		}
@@ -247,8 +255,9 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 		d.heat.mu.Lock()
 		d.heat.m.Reset()
 		d.heat.done = false
-		d.heat.prev, d.heat.profOn, d.heat.exactOK, d.heat.changeOK = nil, false, false, false
+		d.heat.prev, d.heat.exactOK, d.heat.changeOK = nil, false, false
 		d.heat.mu.Unlock()
+		d.restartProfiler()
 	}
 	d.heat.mu.Lock()
 	need := !d.heat.done || d.heat.gen != snap.Gen

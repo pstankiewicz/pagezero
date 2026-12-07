@@ -731,6 +731,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		d.timing = mach.NTSC
 	}
 	d.start()
+	d.autoProfile()
 	if basic {
 		c.Breakpoints.Resolve(opt.BasicLines)
 	} else {

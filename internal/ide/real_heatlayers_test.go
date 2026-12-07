@@ -89,19 +89,39 @@ func TestRealHeatLayers(t *testing.T) {
 		return r.waitStop("the pause", prev)
 	}
 
-	// 1. The baseline: nothing but the program.
-	base := run(4 * time.Second)
-	st = stopAgain(st.Debug.Gen)
-
-	// 2. The profiler on (the exact layer), no polling.
-	req := Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeExactExecs}}
-	if snap := d.Fetch(ctx, req); layerErr(snap) != "" {
-		t.Skipf("no exact layer here: %s", layerErr(snap))
+	// 1. The profiler has run since the session started, so the exact layer
+	// covers the whole run: the instructions of the loop ran exactly as often
+	// as the loop's own counter says (the counter is the loop's, so the two
+	// agree within a few), though nobody asked for the layer before.
+	if d.Status().Profile.Mode != ProfileCounting {
+		t.Skip("this VICE has no profiler")
 	}
 	withProf := run(4 * time.Second)
 	st = stopAgain(st.Debug.Gen)
+	snap := d.Fetch(ctx, Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeExactExecs}})
+	if layerErr(snap) != "" {
+		t.Fatal(layerErr(snap))
+	}
+	count := heatLoopCount(t, r)
+	inx, stx := d.HeatAt(0x080F).Exact, d.HeatAt(0x0810).Exact
+	if inx < 100000 || stx == 0 || max(inx, stx)-min(inx, stx) > 2 {
+		t.Errorf("exact executes of inx %d and stx %d", inx, stx)
+	}
+	if diff := int64(inx) - int64(count); diff < -3 || diff > 3 {
+		t.Errorf("exact executes %d, the loop's own counter %d: the whole run is not covered", inx, count)
+	}
 
-	// 3. The poller too: the changes layer reads RAM four times a second.
+	// 2. The baseline: the profiler stopped, nothing but the program.
+	d.ProfileStop()
+	waitCond(t, "the profiler to stop", func() bool { s := d.Status().Profile; return s.Mode == ProfileIdle && !s.Busy })
+	base := run(4 * time.Second)
+	st = stopAgain(st.Debug.Gen)
+
+	// 3. The profiler restarted and the poller on: the changes layer reads RAM
+	// four times a second.
+	atRestart := heatLoopCount(t, r)
+	d.ProfileStart()
+	waitCond(t, "the profiler to restart", func() bool { s := d.Status().Profile; return s.Mode == ProfileCounting && !s.Busy })
 	d.Fetch(ctx, Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeChanges}}) // the baseline snapshot
 	running()
 	d.WatchChanges(true)
@@ -118,25 +138,15 @@ func TestRealHeatLayers(t *testing.T) {
 	if withBoth < base*0.80 {
 		t.Errorf("the layers cost the emulation too much: %.0f of %.0f iterations per second", withBoth, base)
 	}
-
-	// The exact counts: every instruction of the loop ran as often as the
-	// first, and as often as the loop went round (the counter is the loop's
-	// own, so the two agree within a few).
-	snap := d.Fetch(ctx, Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeExactExecs}})
+	// The restart began the counts again.
+	snap = d.Fetch(ctx, Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeExactExecs}})
 	if layerErr(snap) != "" {
 		t.Fatal(layerErr(snap))
 	}
-	inx, stx := d.HeatAt(0x080F).Exact, d.HeatAt(0x0810).Exact
-	if inx < 100000 || inx == 0 || stx == 0 || max(inx, stx)-min(inx, stx) > 2 {
-		t.Errorf("exact executes of inx %d and stx %d", inx, stx)
+	if again, final := int64(d.HeatAt(0x080F).Exact), int64(heatLoopCount(t, r)); again < 100000 || again-(final-int64(atRestart)) > 3 || again-(final-int64(atRestart)) < -3 {
+		t.Errorf("after the restart %d executes, but the loop went round %d times since", again, final-int64(atRestart))
 	}
-	if inx < uint32(2*base) { // the profiler has been counting for more than two seconds of runs
-		t.Errorf("exact executes %d, fewer than two seconds of the loop (%.0f/s)", inx, base)
-	}
-	// The sampled layers saw the loop too, in far fewer numbers.
-	if c := d.HeatAt(0x080F); c.Exec == 0 || c.Exec >= c.Exact {
-		t.Errorf("sampled %d against exact %d", c.Exec, c.Exact)
-	}
+
 	// The changes layer saw the bytes the loop writes change, and not the code.
 	snap = d.Fetch(ctx, Request{Want: WantHeat, Heat: HeatRequest{Mode: heat.ModeChanges}})
 	if c := d.HeatAt(0x0400); c.Changed < 3 {

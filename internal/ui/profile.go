@@ -238,7 +238,11 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 			}
 		}
 	}
-	col := s.button(pp, 0, 0, s.tr.T("prof_btn_start"), live && idle && !ps.Busy, func() { s.profileStart(dbg) })
+	startLabel := s.tr.T("prof_btn_start")
+	if ps.Mode == ide.ProfileCounting {
+		startLabel = s.tr.T("prof_btn_restart") // one run per session: starting again restarts it
+	}
+	col := s.button(pp, 0, 0, startLabel, live && ps.Mode != ide.ProfileSampling && !ps.Busy, func() { s.profileStart(dbg) })
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_stop"), live && !idle && !ps.Busy, call((*ide.Debug).ProfileStop))
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, call((*ide.Debug).ProfileSnapshot))
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), a != nil, s.profileClear)

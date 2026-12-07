@@ -56,7 +56,9 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   history by replaying it on the 6502 core; reset or fade. Two whole-run layers,
   each labelled: exact executes from VICE's profiler and the changes seen
   between snapshots of RAM polled while the program runs (about 4% emulation
-  cost); the history gives the sampled reads and writes.
+  cost); the history gives the sampled reads and writes. VICE's profiler now
+  starts with every debug session (no measurable cost) and is shared: the
+  Profiler tab's Restart and the Heat map's Reset counts are one action.
 - Graphics tab: memory shown as characters, sprites or bitmaps, hires or
   multicolour, at any address, updated at every stop. The heat view and the
   picture settings are saved with the workspace; the dock's tab strip scrolls

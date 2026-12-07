@@ -1,6 +1,7 @@
 package ide
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -57,16 +58,26 @@ func TestProfileCountingFlow(t *testing.T) {
 		Total: 1000, Funcs: []profiler.FlatEntry{{Name: "0841", Addr: 0x0841, Total: 1000, Self: 1000}},
 		Instrs: []profiler.InstrStat{{Addr: 0x0841, Cycles: 600, Count: 300}, {Addr: 0x0842, Cycles: 400, Count: 133}},
 	}
-	d.ProfileStop() // nothing to stop yet
-	if fake.Count("ProfileCollect") != 0 {
-		t.Fatal("collected without a profiler")
-	}
-	d.ProfileStart()
+	// The profiler runs from the start of the session: one run, shared with the
+	// heat map's exact layer.
 	st := waitDebug(t, d, "counting", func(s DebugStatus) bool { return s.Profile.Mode == ProfileCounting && !s.Profile.Busy })
 	if st.Profile.Analysis != nil || fake.Count("ProfileStart") != 1 {
 		t.Fatalf("%+v", st.Profile)
 	}
-	d.ProfileStart() // a second start does nothing
+	if fake.Count("ProfileCollect") != 0 {
+		t.Fatal("collected before anything was asked")
+	}
+	d.heat.mu.Lock()
+	d.heat.exactOK = true
+	d.heat.mu.Unlock()
+	d.ProfileStart() // while counting a start is a restart: the counts begin again
+	waitCond(t, "the restart", func() bool { return fake.Count("ProfileStart") == 2 && !d.Status().Profile.Busy })
+	d.heat.mu.Lock()
+	ok := d.heat.exactOK
+	d.heat.mu.Unlock()
+	if ok {
+		t.Error("the heat map's exact counts were not dropped by the restart")
+	}
 	d.ProfileSnapshot()
 	st = waitDebug(t, d, "a snapshot", func(s DebugStatus) bool { return s.Profile.Analysis != nil && !s.Profile.Busy })
 	if st.Profile.Mode != ProfileCounting || st.Profile.Gen != 1 || fake.Count("ProfileCollect stop=false") != 1 {
@@ -82,11 +93,43 @@ func TestProfileCountingFlow(t *testing.T) {
 	if st.Profile.Gen != 3 {
 		t.Fatalf("gen %d", st.Profile.Gen)
 	}
+	// After a stop the next start begins a new run.
+	d.ProfileStart()
+	waitDebug(t, d, "counting again", func(s DebugStatus) bool { return s.Profile.Mode == ProfileCounting && !s.Profile.Busy })
+	if fake.Count("ProfileStart") != 3 {
+		t.Errorf("%d starts", fake.Count("ProfileStart"))
+	}
+	// The heat map's reset is the same action.
+	d.HeatReset()
+	waitCond(t, "the reset's restart", func() bool { return fake.Count("ProfileStart") == 4 })
+}
+
+// The heat map's exact layer finds the profiler running, and starts it again
+// only when it was stopped.
+func TestHeatExactSharesTheProfiler(t *testing.T) {
+	r, fake, d := debugWithFake(t)
+	defer r.ctl.Shutdown()
+	waitDebug(t, d, "counting", func(s DebugStatus) bool { return s.Profile.Mode == ProfileCounting && !s.Profile.Busy })
+	fake.Prof = &profiler.Profile{Instrs: []profiler.InstrStat{{Addr: 0x0841, Count: 300}}}
+	if err := d.collectExact(context.Background()); err != nil || fake.Count("ProfileStart") != 1 || d.HeatAt(0x0841).Exact != 300 {
+		t.Fatalf("err %v, %d starts, %+v", err, fake.Count("ProfileStart"), d.HeatAt(0x0841))
+	}
+	d.ProfileStop()
+	waitDebug(t, d, "stopped", func(s DebugStatus) bool { return s.Profile.Mode == ProfileIdle && !s.Profile.Busy })
+	if err := d.collectExact(context.Background()); err != nil || fake.Count("ProfileStart") != 2 {
+		t.Fatalf("err %v, %d starts", err, fake.Count("ProfileStart"))
+	}
+	if d.Status().Profile.Mode != ProfileCounting {
+		t.Error("the profiler is not counting after the heat map started it")
+	}
 }
 
 func TestProfileFallsBackToSampling(t *testing.T) {
 	r, fake, d := debugWithFake(t)
 	defer r.ctl.Shutdown()
+	waitDebug(t, d, "the first run", func(s DebugStatus) bool { return s.Profile.Mode == ProfileCounting && !s.Profile.Busy })
+	d.ProfileStop()
+	waitDebug(t, d, "idle", func(s DebugStatus) bool { return s.Profile.Mode == ProfileIdle && !s.Profile.Busy })
 	fake.ProfErr = debugger.ErrUnsupported
 	fake.Capture = debugger.HistoryCapture{Entries: loopEntries(1000, 400)}
 	d.ProfileStart()
@@ -110,6 +153,9 @@ func TestProfileFallsBackToSampling(t *testing.T) {
 func TestProfileErrors(t *testing.T) {
 	r, fake, d := debugWithFake(t)
 	defer r.ctl.Shutdown()
+	waitDebug(t, d, "the first run", func(s DebugStatus) bool { return s.Profile.Mode == ProfileCounting && !s.Profile.Busy })
+	d.ProfileStop()
+	waitDebug(t, d, "idle", func(s DebugStatus) bool { return s.Profile.Mode == ProfileIdle && !s.Profile.Busy })
 	fake.ProfErr = debugger.ErrNoTextMonitor
 	d.ProfileStart()
 	st := waitDebug(t, d, "an error", func(s DebugStatus) bool { return s.Profile.Err != "" && !s.Profile.Busy })
