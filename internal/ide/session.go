@@ -352,8 +352,10 @@ func (w *WorkspaceState) validate() {
 			var ts []TabState
 			for _, t := range g.Tabs {
 				if filepath.IsAbs(t.Path) && tabs < maxSessionTabs {
-					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx, Disk: t.Disk, Folds: cleanFolds(t.Folds),
-						Top: min(max(t.Top, 0), maxSessionScroll), Left: min(max(t.Left, 0), maxSessionScroll)})
+					t.Path = filepath.Clean(t.Path) // every other field is kept
+					t.Folds = cleanFolds(t.Folds)
+					t.Top, t.Left = min(max(t.Top, 0), maxSessionScroll), min(max(t.Left, 0), maxSessionScroll)
+					ts = append(ts, t)
 					tabs++
 				}
 			}
