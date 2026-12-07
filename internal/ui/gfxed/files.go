@@ -67,7 +67,7 @@ func FormatOfPath(path string) Format {
 		return FormatCTM
 	case ".fli", ".bml", ".fd2", ".afl", ".gun", ".ifl", ".fun", ".fp2":
 		return FormatFLI
-	case ".nuf":
+	case ".nuf", ".nup":
 		return FormatNUFLI
 	}
 	return FormatNone

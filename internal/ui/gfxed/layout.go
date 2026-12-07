@@ -126,6 +126,9 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	if e.Kind == KindFLI {
 		e.updateFlicker(gtx)
 		k.fview, k.fflick = int(e.fli.view), e.fli.flick
+		if e.fli.editorView {
+			k.fview += 16
+		}
 	}
 	if k != e.layout.stateKey {
 		e.layout.stateKey = k

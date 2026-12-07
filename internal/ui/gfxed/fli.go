@@ -36,7 +36,10 @@ const flickerStep = 120 * time.Millisecond
 type fliState struct {
 	view    FLIView
 	hideBug bool // the bug columns are not marked
-	flick   int  // which frame the flicker shows now
+	// editorView shows lines 197-199 as the FLI editors' own previews do (the
+	// colours stored in the file) and not as the machine shows them.
+	editorView bool
+	flick      int // which frame the flicker shows now
 }
 
 func (s *fliState) editFrame() int {
@@ -101,9 +104,39 @@ func (e *Editor) renderFLI(img *image.NRGBA) {
 			img.SetNRGBA(i%320, i/320, e.rgb(int(c)))
 		}
 	default:
+		if e.fli.editorView {
+			e.renderFLIEditor(img)
+			return
+		}
 		e.renderColourGrid(img)
 	}
 }
+
+// renderFLIEditor draws the edited frame in the view of the FLI editors.
+func (e *Editor) renderFLIEditor(img *image.NRGBA) {
+	f := e.fli.editFrame()
+	r := e.fl.RenderView(f, gfx.ViewEditor)
+	shift := 0
+	if e.fl.Mode() == gfx.IFLI && f == 1 {
+		shift = 1 // the canvas shows the frame before its shift
+	}
+	for y := 0; y < 200; y++ {
+		for x := 0; x < 320; x++ {
+			c := y*320 + min(x+shift, 319)
+			img.SetNRGBA(x, y, e.rgb(int(r[c])))
+		}
+	}
+}
+
+// SetEditorView chooses how lines 197-199 are drawn: as the machine shows
+// them (false) or as the FLI editors' previews do (true).
+func (e *Editor) SetEditorView(on bool) {
+	e.fli.editorView = on
+	e.rev++
+}
+
+// EditorView reports whether lines 197-199 are drawn as the FLI editors do.
+func (e *Editor) EditorView() bool { return e.fli.editorView }
 
 // renderColourGrid draws a canvas whose values are colours.
 func (e *Editor) renderColourGrid(img *image.NRGBA) {
@@ -171,7 +204,7 @@ func (e *Editor) fliItems() []item {
 	if e.Kind == KindNUFLI {
 		return []item{{id: "nufli", label: tr.T("gfx_nufli_info"), w: 330}}
 	}
-	items := []item{{id: "fmode", label: tr.T(fliModeID(e.fl.Mode())), w: 150}}
+	items := []item{{id: "fmode", label: fliModeText(tr, e.fl.Mode()), w: 150}}
 	if e.fl.Mode() == gfx.IFLI {
 		items = append(items,
 			item{id: "fva", label: tr.T("gfx_fli_frame_a"), on: e.fli.view == FLIFrameA, act: func() { e.SetFLIView(FLIFrameA) }},
@@ -179,16 +212,17 @@ func (e *Editor) fliItems() []item {
 			item{id: "fvm", label: tr.T("gfx_fli_blend"), on: e.fli.view == FLIBlend, act: func() { e.SetFLIView(FLIBlend) }},
 			item{id: "fvf", label: tr.T("gfx_fli_flicker"), on: e.fli.view == FLIFlicker, act: func() { e.SetFLIView(FLIFlicker) }})
 	}
+	items = append(items, item{id: "fedv", label: tr.T("gfx_fli_editor_view"), on: e.fli.editorView, act: func() { e.SetEditorView(!e.fli.editorView) }})
 	items = append(items, item{id: "fbug", label: tr.T("gfx_fli_bug"), on: !e.fli.hideBug, act: func() { e.fli.hideBug = !e.fli.hideBug; e.rev++ }})
 	return items
 }
 
-func fliModeID(m gfx.FLIMode) string {
+func fliModeText(tr Translator, m gfx.FLIMode) string {
 	switch m {
 	case gfx.AFLI:
-		return "gfx_fli_mode_afli"
+		return tr.T("gfx_fli_mode_afli")
 	case gfx.FLIMulti:
-		return "gfx_fli_mode_fli"
+		return tr.T("gfx_fli_mode_fli")
 	}
-	return "gfx_fli_mode_ifli"
+	return tr.T("gfx_fli_mode_ifli")
 }

@@ -611,7 +611,7 @@ func (e *Editor) tileTargets() []target {
 	tr, t := e.tr, e.tm
 	multi := e.tiles.charMulti(t)
 	proj := func(i int, id string, pen int) target {
-		return target{label: tr.T(id), pen: pen,
+		return target{label: tileColourName(tr, id), pen: pen,
 			get: func() int { return int(t.Colours()[i]) },
 			set: func(c int) error { col := t.Colours(); col[i] = uint8(c); return t.SetColours(col) }}
 	}

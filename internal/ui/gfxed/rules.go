@@ -31,6 +31,26 @@ func (e *Editor) ruleText(ce *gfx.ConstraintError) string {
 		return e.tr.T("gfx_rule_ecm_bg")
 	case "gfx_rule_bg_ecm":
 		return e.tr.T("gfx_rule_bg_ecm")
+	case "gfx_rule_fli_bug":
+		return e.tr.T("gfx_rule_fli_bug")
+	case "gfx_rule_tm_tiles":
+		return e.tr.T("gfx_rule_tm_tiles")
+	case "gfx_rule_tm_method":
+		return e.tr.T("gfx_rule_tm_method")
+	case "gfx_rule_tm_v1":
+		return e.tr.T("gfx_rule_tm_v1")
+	case "gfx_rule_tm_square":
+		return e.tr.T("gfx_rule_tm_square")
+	case "gfx_rule_tm_v4":
+		return e.tr.T("gfx_rule_tm_v4")
+	case "gfx_rule_tm_map8":
+		return e.tr.T("gfx_rule_tm_map8")
+	case "gfx_rule_tm_attr":
+		return e.tr.T("gfx_rule_tm_attr")
+	case "gfx_rule_tm_material":
+		return e.tr.T("gfx_rule_tm_material")
+	case "gfx_rule_tm_ecm":
+		return e.tr.T("gfx_rule_tm_ecm")
 	}
 	return e.tr.T("gfx_refused_other")
 }
