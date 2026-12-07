@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/lang/basic"
@@ -12,6 +13,7 @@ import (
 	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/langedit"
 	"pagezero/internal/problems"
+	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 )
 
@@ -33,16 +35,18 @@ const maxAssistMenu = 12
 
 type assistState struct {
 	docs   map[*openDoc]*assistDoc
-	wakeAt time.Time // a frame is asked for then
-	rtSeq  uint64    // the ide.Status.RuntimeSeq shown
+	wakeAt time.Time            // a frame is asked for then
+	rtSeq  uint64               // the ide.Status.RuntimeSeq shown
+	scope  pzbuild.MachineScope // the files of the assembler targets (machine code assistant)
 }
 
 // assistDoc is what the assistant found in a document.
 type assistDoc struct {
 	path  string
-	rel   string // the project-relative path the problems name
-	ver   uint64 // the version checked; noVersion before the first check
-	seen  uint64 // the version seen last
+	proj  *project.Project // the project it was checked in
+	rel   string           // the project-relative path the problems name
+	ver   uint64           // the version checked; noVersion before the first check
+	seen  uint64           // the version seen last
 	since time.Time
 	finds []basic.Finding
 	lines map[int][]view.Squiggle
@@ -96,7 +100,7 @@ func (s *state) assistPoll() {
 			d = &assistDoc{ver: noVersion, seen: v}
 			a.docs[od] = d
 		}
-		if v == d.ver && d.path == od.doc.Path {
+		if v == d.ver && d.path == od.doc.Path && d.proj == s.ws.Project {
 			if rel := s.relPath(od); rel != d.rel {
 				// the project came (or went): the problems name the file anew
 				d.rel = rel
@@ -142,7 +146,7 @@ func (s *state) assistWake(now time.Time, wait time.Duration) {
 func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 	sbas, _ := assistLang(od)
 	src := od.doc.Buf.Bytes()
-	d.ver, d.seen, d.path = od.doc.Buf.Version(), od.doc.Buf.Version(), od.doc.Path
+	d.ver, d.seen, d.path, d.proj = od.doc.Buf.Version(), od.doc.Buf.Version(), od.doc.Path, s.ws.Project
 	if k := mcKind(od); k != "" {
 		d.finds = s.mcCheck(od, k, src)
 	} else if sbas {
@@ -231,7 +235,7 @@ func (s *state) assistFresh(od *openDoc) *assistDoc {
 		d = &assistDoc{ver: noVersion}
 		s.as.docs[od] = d
 	}
-	if d.ver != od.doc.Buf.Version() || d.path != od.doc.Path {
+	if d.ver != od.doc.Buf.Version() || d.path != od.doc.Path || d.proj != s.ws.Project {
 		s.assistCheck(od, d)
 		s.lspRefreshDiags()
 	}

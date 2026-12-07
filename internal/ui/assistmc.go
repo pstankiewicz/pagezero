@@ -2,8 +2,10 @@ package ui
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	pzbuild "pagezero/internal/build"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/mcassist"
@@ -36,47 +38,59 @@ func (s *state) mcCheck(od *openDoc, kind string, src []byte) []basic.Finding {
 	return mcassist.Asm(src, s.asmOptions(od, src))
 }
 
-// asmOptions finds the assembler of an assembler document: the one the
-// project's target names, else the one its directives show. The file is a
-// whole program (so that undefined labels and undocumented opcodes can be
-// told) when it is the entry source of a target, or has no project; a file
-// that others include is not.
+// asmOptions are the options for checking an assembler document. When the
+// document belongs to an assembler target, the assistant knows the target's
+// assembler and sees all its files together (the names the other files
+// define, a CPU directive in one of them): see pzbuild.MachineScope. A file of
+// no target is checked for what its own text shows only.
 func (s *state) asmOptions(od *openDoc, src []byte) mcassist.AsmOptions {
-	opt := mcassist.AsmOptions{Complete: true}
-	assembler := ""
-	rel := s.relPath(od)
-	if p := s.ws.Project; p != nil && rel != "" {
-		entry := false
-		for i := range p.Targets {
-			t := &p.Targets[i]
-			if len(t.Sources) == 0 || t.Language != project.LangASM && t.Language != project.LangAuto {
-				continue
-			}
-			abs, err := p.Resolve(t.Sources[0])
-			if err != nil {
-				continue
-			}
-			r, ok := p.Rel(abs)
-			if !ok {
-				continue
-			}
-			if r == rel || project.FoldCase() && strings.EqualFold(r, rel) {
-				entry, assembler = true, t.Assembler
-				break
-			}
-			if assembler == "" {
-				assembler = t.Assembler
-			}
+	p := s.ws.Project
+	if p == nil || od.doc.Path == "" {
+		opt := mcassist.AsmOptions{Complete: true, Dialect: mcassist.Detect(src)}
+		if ext := strings.ToLower(filepath.Ext(od.doc.Path)); ext == ".inc" || ext == ".i" {
+			opt.Complete = false
 		}
-		opt.Complete = entry
-	} else if ext := strings.ToLower(filepath.Ext(od.doc.Path)); ext == ".inc" || ext == ".i" {
-		opt.Complete = false
+		return opt
 	}
-	opt.Dialect = mcassist.DialectOf(assembler)
-	if opt.Dialect == mcassist.Generic {
-		opt.Dialect = mcassist.Detect(src)
+	if opt, ok := s.as.scope.AsmOptions(p, od.doc.Path, src, openFiles{s}); ok {
+		return opt
+	}
+	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src)}
+	for i := range p.Targets {
+		if d := mcassist.DialectOf(p.Targets[i].Assembler); d != mcassist.Generic && opt.Dialect == mcassist.Generic {
+			opt.Dialect = d
+		}
 	}
 	return opt
+}
+
+// openFiles reads the files of a target from the open documents, so that
+// text not yet saved counts, and from disk.
+type openFiles struct{ s *state }
+
+func (f openFiles) doc(abs string) *openDoc {
+	for _, od := range f.s.docs {
+		if od.doc.Path != "" && (od.doc.Path == abs || project.FoldCase() && strings.EqualFold(od.doc.Path, abs)) {
+			return od
+		}
+	}
+	return nil
+}
+
+// Stamp implements pzbuild.Files.
+func (f openFiles) Stamp(abs string) (string, bool) {
+	if od := f.doc(abs); od != nil {
+		return "b" + strconv.FormatUint(uint64(od.doc.Buf.Version()), 36), true
+	}
+	return pzbuild.DiskFiles{}.Stamp(abs)
+}
+
+// Read implements pzbuild.Files.
+func (f openFiles) Read(abs string) ([]byte, bool) {
+	if od := f.doc(abs); od != nil {
+		return od.doc.Buf.Bytes(), true
+	}
+	return pzbuild.DiskFiles{}.Read(abs)
 }
 
 // mcGroups maps the keys of the machine code assistant's findings to their

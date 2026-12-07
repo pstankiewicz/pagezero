@@ -111,3 +111,30 @@ func TestMachineRuntimeErrorShown(t *testing.T) {
 	}
 	h.s.runtimePoll(ide.Status{RuntimeSeq: 2})
 }
+
+func TestAsmAssistSeesTheWholeTarget(t *testing.T) {
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "[[targets]]\nsources = [\"main.asm\"]\nassembler = \"acme\"\n",
+		"main.asm":      "* = $0801\nentry jsr lib\n rts\n !source \"lib.asm\"\n",
+		"lib.asm":       "lib jsr entry\n jsr missing\n lax $10\n rts\n",
+	})
+	h := newHarness(t, filepath.Join(root, "lib.asm"), nil)
+	h.waitFor("the check", func() bool {
+		d := h.assistOf()
+		return d != nil && d.ver != noVersion
+	})
+	d := h.assistOf()
+	var undef []string
+	var illegal int
+	for _, f := range d.finds {
+		switch f.Code {
+		case mcassist.CodeUndefLabel:
+			undef = append(undef, f.Args[0])
+		case mcassist.CodeIllegal:
+			illegal++
+		}
+	}
+	if len(undef) != 1 || undef[0] != "missing" || illegal != 1 {
+		t.Fatalf("undefined %v, illegal %d (%+v)", undef, illegal, d.finds)
+	}
+}
