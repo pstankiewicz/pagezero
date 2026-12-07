@@ -180,3 +180,14 @@ func FuzzParseCPUHistory(f *testing.F) {
 		}
 	})
 }
+
+func TestParseResourceString(t *testing.T) {
+	if s, err := ParseResourceString([]byte{0, 3, 'a', 'b', 'c'}); err != nil || s != "abc" {
+		t.Fatalf("%q %v", s, err)
+	}
+	for _, b := range [][]byte{nil, {0}, {1, 1, 'a'}, {0, 2, 'a'}, {0, 0, 'a'}} {
+		if _, err := ParseResourceString(b); err == nil {
+			t.Errorf("accepted %v", b)
+		}
+	}
+}

@@ -2,11 +2,15 @@ package vice
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -126,31 +130,90 @@ func Shutdown() error {
 	return nil
 }
 
+// maxLaunchAttempts bounds how often a launch is repeated on fresh ports
+// when the monitor port turned out not to be VICE's.
+const maxLaunchAttempts = 3
+
+// pingTimeout bounds the first answer of a monitor that accepted the
+// connection. A listener that is not VICE's (another process took the port,
+// or another VICE that already has its client) never answers; a real VICE
+// does within moments of listening.
+var pingTimeout = 10 * time.Second
+
+// pickPort returns a free loopback port (replaced in tests).
+var pickPort = freePort
+
+// errPortTaken marks a launch that failed because a monitor port was not
+// VICE's: VICE could not bind it, or the other end of it is not VICE's
+// monitor. Such a launch is repeated on other ports.
+var errPortTaken = errors.New("monitor port is taken by another process")
+
+// pickPorts returns the port of the binary monitor and, when asked for, a
+// different one for the text monitor. The probe's port is free again once
+// closed, so a second probe can return the same one; ask again until they
+// differ.
+func pickPorts(text bool) (port, textPort int, err error) {
+	if port, err = pickPort(); err != nil {
+		return 0, 0, fmt.Errorf("vice: no free port: %w", err)
+	}
+	if !text {
+		return port, 0, nil
+	}
+	for i := 0; i < 8 && (textPort == 0 || textPort == port); i++ {
+		if textPort, err = pickPort(); err != nil {
+			return 0, 0, fmt.Errorf("vice: no free port: %w", err)
+		}
+	}
+	if textPort == port {
+		return 0, 0, errors.New("vice: no second free port")
+	}
+	return port, textPort, nil
+}
+
+// launch starts VICE. Between the moment a probe frees a port and the moment
+// VICE binds it another process (another VICE starting at the same time,
+// say) can take it. VICE then keeps running without a monitor, or the
+// connection reaches the other process. launchOnce notices that and the
+// launch is repeated on fresh ports, a few times.
 func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
-	port, err := freePort()
+	var last error
+	for i := 0; i < maxLaunchAttempts; i++ {
+		s, err := launchOnce(ctx, cfg, prog)
+		if err == nil {
+			return s, nil
+		}
+		if !errors.Is(err, errPortTaken) || ctx.Err() != nil {
+			return nil, err
+		}
+		last = err
+	}
+	return nil, fmt.Errorf("vice: the monitor port was taken by another process in each of %d attempts: %w", maxLaunchAttempts, last)
+}
+
+func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error) {
+	port, textPort, err := pickPorts(cfg.TextMonitor)
 	if err != nil {
-		return nil, fmt.Errorf("vice: no free port: %w", err)
+		return nil, err
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-
-	textPort := 0
 	textAddr := ""
-	if cfg.TextMonitor {
-		// The probe's port is free again once closed, so a second probe can
-		// return the same one; ask again until they differ.
-		for i := 0; i < 8 && (textPort == 0 || textPort == port); i++ {
-			if textPort, err = freePort(); err != nil {
-				return nil, fmt.Errorf("vice: no free port: %w", err)
-			}
-		}
-		if textPort == port {
-			return nil, errors.New("vice: no second free port")
-		}
+	if textPort > 0 {
 		textAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(textPort))
 	}
 
+	// The monitor must be this VICE's: the port may have been taken by
+	// another VICE, whose emulation we must not touch. VICE gets a unique
+	// value for a resource nothing else uses and the first thing asked of
+	// the monitor is that value (a read; nothing changes before it matches).
+	nonce := newNonce()
+	args := cfg.args(port, textPort, prog)
+	if slices.Contains(cfg.ExtraArgs, identityOption) {
+		nonce = "" // the caller set it: only ping
+	} else {
+		args = append([]string{identityOption, nonce}, args...)
+	}
 	out := &tail{}
-	cmd := exec.Command(cfg.Exe, cfg.args(port, textPort, prog)...)
+	cmd := exec.Command(cfg.Exe, args...)
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second
 	prepare(cmd)
@@ -185,29 +248,108 @@ func launch(ctx context.Context, cfg Config, prog Program) (*Session, error) {
 
 	dctx, cancel := context.WithTimeout(ctx, cfg.startTimeout())
 	defer cancel()
-	client, err := binmon.Dial(dctx, addr, binmon.DialOptions{Abort: s.exited})
+	// The dial stops when VICE ends or says that it could not bind a port
+	// (it then runs on without a monitor, and nothing would ever listen).
+	abort := make(chan struct{})
+	stop := make(chan struct{})
+	defer close(stop)
+	failed := out.BindFailed()
+	go func() {
+		select {
+		case <-s.exited:
+		case <-failed:
+		case <-stop:
+			return
+		}
+		close(abort)
+	}()
+	client, err := binmon.Dial(dctx, addr, binmon.DialOptions{Abort: abort})
 	if err == nil {
-		err = connect(dctx, client)
+		// A connection that the kernel accepted for a port VICE failed to
+		// bind gets no answer: stop waiting when VICE ends or says so.
+		pctx, pcancel := context.WithTimeout(dctx, pingTimeout)
+		go func() {
+			select {
+			case <-abort:
+				pcancel()
+			case <-pctx.Done():
+			}
+		}()
+		err = connect(pctx, client, nonce)
+		pcancel()
 		if err != nil {
 			client.Close()
 		}
 	}
+	if err == nil && out.SawBindFailure() {
+		// The text monitor port (or the binary one, with another VICE
+		// answering on it) was not bound by this VICE.
+		client.Close()
+		err = errors.New("VICE could not bind its monitor port")
+	}
 	if err != nil {
+		retry := ctx.Err() == nil && (out.SawBindFailure() || errors.Is(err, errForeignMonitor) || dctx.Err() == nil && !s.ended())
 		s.kill()
-		return nil, s.explain(err)
+		err = s.explain(err)
+		if retry {
+			err = fmt.Errorf("%w: %w", errPortTaken, err)
+		}
+		return nil, err
 	}
 	s.client = client
 	return s, nil
 }
 
-// connect checks that the other end is VICE's monitor and lets the
-// emulation run: the monitor stops the CPU while it handles commands.
-func connect(ctx context.Context, c *binmon.Client) error {
-	if err := c.Ping(ctx); err != nil {
+// ended reports whether the process has ended.
+func (s *Session) ended() bool {
+	select {
+	case <-s.exited:
+		return true
+	default:
+		return false
+	}
+}
+
+// identityOption and identityResource carry the nonce a VICE is started
+// with: the disk image for PRG autostart mode 2, which the launch never
+// uses, so the value has no effect.
+const (
+	identityOption   = "-autostartprgdiskimage"
+	identityResource = "AutostartPrgDiskImage"
+)
+
+func newNonce() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		binary.LittleEndian.PutUint64(b[:], uint64(time.Now().UnixNano()))
+	}
+	return "pz-" + hex.EncodeToString(b[:])
+}
+
+// connect checks that the other end is the monitor of the VICE we started
+// (it reads the nonce back; nothing is changed until then) and lets the
+// emulation run: the monitor stops the CPU while it handles commands. An
+// empty nonce only pings.
+func connect(ctx context.Context, c *binmon.Client, nonce string) error {
+	if nonce == "" {
+		if err := c.Ping(ctx); err != nil {
+			return err
+		}
+		return c.Resume(ctx)
+	}
+	got, err := c.ResourceString(ctx, identityResource)
+	if err != nil {
 		return err
+	}
+	if got != nonce {
+		return errForeignMonitor
 	}
 	return c.Resume(ctx)
 }
+
+// errForeignMonitor: something answers on the monitor port that is not the
+// VICE this launch started.
+var errForeignMonitor = errors.New("the monitor on the port belongs to another emulator")
 
 // explain adds what VICE printed to a start-up failure.
 func (s *Session) explain(err error) error {

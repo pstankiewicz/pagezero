@@ -192,6 +192,9 @@ func (e *Editor) vimTick(gtx layout.Context) {
 	if m == nil {
 		return
 	}
+	if m.PollShell() {
+		e.vimAfter(gtx)
+	}
 	if due, ok := m.Deadline(); ok && !gtx.Now.Before(due) {
 		m.Timeout()
 		e.vimAfter(gtx)
@@ -285,15 +288,23 @@ func (h vimHost) Fold(op vim.FoldOp, line int) {
 	case vim.FoldOpen:
 		e.Unfold(line)
 	case vim.FoldClose:
-		e.Fold(line)
+		if !e.Fold(line) {
+			e.FoldAround(line)
+		}
 	case vim.FoldToggle:
 		e.ToggleFold(line)
 	case vim.FoldOpenAll:
 		e.UnfoldAll()
 	case vim.FoldCloseAll:
 		e.FoldAll()
+	case vim.FoldDelete:
+		e.DeleteFold(line)
+	case vim.FoldDeleteAll:
+		e.DeleteAllFolds()
 	}
 }
+
+func (h vimHost) FoldRange(l1, l2 int) bool { return h.e.CreateFold(l1, l2) }
 
 func (h vimHost) TabWidth() int        { return max(h.e.TabWidth, 1) }
 func (h vimHost) Lang() string         { return h.e.vim.lang }

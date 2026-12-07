@@ -32,6 +32,15 @@ const (
 	MsgUnknownKey       // S: a key of vim.toml PageZero does not know
 	MsgVimrcUnreadable  // S: the .vimrc vim.toml names
 	MsgTooManyLines     // the .vimrc is too long
+	MsgNoPrevCommand    // E34
+	MsgFilterFailed     // S: what the command said, or its exit status
+	MsgFilterTimeout    // N: seconds
+	MsgFilterTooBig     // the text or the output of a filter is over the cap
+	MsgFilterNotText    // the output of a filter is not text
+	MsgFilterRunning    // S: the command (it runs in the background; Esc stops it)
+	MsgFilterBusy       // a command is still running
+	MsgFilterCancelled  // the command was stopped
+	MsgFilterStale      // the text changed while the command ran; its output is dropped
 	MsgNotSupported     // S: a Vimscript or other command PageZero does not have
 	MsgSearchHitBottom  // search hit BOTTOM, continuing at TOP
 	MsgSearchHitTop     // search hit TOP, continuing at BOTTOM
@@ -51,6 +60,7 @@ const (
 	MsgList          // S: a listing (registers, marks, jumps, maps)
 	MsgConfig        // N: how many problems the configuration has
 	MsgClipboard     // the clipboard is being read
+	MsgFiltered      // N lines filtered
 )
 
 // Msg is a message for the status bar.

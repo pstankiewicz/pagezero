@@ -362,8 +362,10 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
       keymap binds Ctrl+Shift+letter itself, that binding wins and the
       Ctrl+letter command has no key (`Keymap.VimShadowed`; the manual
       lists them).
-    - `!` filters, `gq`, `gw`, `zf` and Vimscript expressions are not
-      supported.
+    - Vimscript expressions are not supported. `!` filters (`internal/editor/vim/filter*.go`,
+      `Shared.Shell`), `gq` and `gw` (`format.go`) and `zf`, `zF`, `zd`,
+      `zE`, `:fold` (folds made by hand in `internal/editor/view/fold.go`)
+      are.
     - hjkl in the memory view needs a click on the dock first.
 
 ## Guidance (branch `f5-guide`)

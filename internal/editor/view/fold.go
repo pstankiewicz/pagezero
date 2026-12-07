@@ -30,6 +30,7 @@ type hiddenRange struct{ s, e int }
 // foldState is the collapsed regions and what is derived from them.
 type foldState struct {
 	regions []fold.Region // collapsed, sorted by Start, unique starts
+	manual  []fold.Region // made by hand (Vim's zf), open or collapsed; unique starts
 	rules   fold.Rules
 
 	// Derived, valid when ok: the union of the hidden lines, and for each
@@ -158,7 +159,100 @@ func (e *Editor) IsFolded(line int) bool {
 
 // Foldable reports whether a region starts on line (cheap, for markers).
 func (e *Editor) Foldable(line int) bool {
+	if _, ok := e.manualAt(line); ok {
+		return true
+	}
 	return e.IsFolded(line) || fold.Foldable(e.Buf, e.folds.rules, line)
+}
+
+// manualAt returns the fold made by hand whose header is line.
+func (e *Editor) manualAt(line int) (fold.Region, bool) {
+	for _, r := range e.folds.manual {
+		if r.Start == line {
+			return r, true
+		}
+	}
+	return fold.Region{}, false
+}
+
+// regionAt returns the region that starts on line: a fold made by hand wins
+// over one the rules find.
+func (e *Editor) regionAt(line int) (fold.Region, bool) {
+	if r, ok := e.manualAt(line); ok {
+		return r, true
+	}
+	return fold.RegionAt(e.Buf, e.folds.rules, line)
+}
+
+// CreateFold makes a fold of the lines l1 to l2 (0-based) by hand and
+// collapses it, as Vim's zf does. A fold needs a header and a hidden line,
+// so l2 must be below l1. It reports whether the fold was made.
+func (e *Editor) CreateFold(l1, l2 int) bool {
+	if l1 > l2 {
+		l1, l2 = l2, l1
+	}
+	l2 = min(l2, e.Buf.Lines()-1)
+	if l1 < 0 || l2 <= l1 {
+		return false
+	}
+	r := fold.Region{Start: l1, End: l2}
+	replaced := false
+	for i := range e.folds.manual {
+		if e.folds.manual[i].Start == l1 {
+			e.folds.manual[i], replaced = r, true
+		}
+	}
+	if !replaced {
+		if len(e.folds.manual) >= maxManualFolds {
+			return false
+		}
+		e.folds.manual = append(e.folds.manual, r)
+	}
+	e.addFold(r)
+	e.foldsChanged()
+	return true
+}
+
+// maxManualFolds bounds the folds made by hand.
+const maxManualFolds = 10000
+
+// DeleteFold deletes the fold made by hand that starts on line or, when
+// there is none, the innermost one around it (Vim's zd).
+func (e *Editor) DeleteFold(line int) bool {
+	best := -1
+	for i, r := range e.folds.manual {
+		if r.Start == line {
+			best = i
+			break
+		}
+		if r.Start < line && line <= r.End && (best < 0 || r.Start > e.folds.manual[best].Start) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return false
+	}
+	start := e.folds.manual[best].Start
+	e.folds.manual = append(e.folds.manual[:best], e.folds.manual[best+1:]...)
+	if i, ok := e.foldIndex(start); ok {
+		e.folds.regions = append(e.folds.regions[:i], e.folds.regions[i+1:]...)
+	}
+	e.foldsChanged()
+	return true
+}
+
+// DeleteAllFolds deletes every fold made by hand (Vim's zE).
+func (e *Editor) DeleteAllFolds() {
+	if len(e.folds.manual) == 0 {
+		return
+	}
+	for _, m := range e.folds.manual {
+		if i, ok := e.foldIndex(m.Start); ok {
+			e.folds.regions = append(e.folds.regions[:i], e.folds.regions[i+1:]...)
+		}
+	}
+	e.folds.manual = e.folds.manual[:0]
+	e.foldsChanged()
 }
 
 func (e *Editor) addFold(r fold.Region) {
@@ -214,7 +308,7 @@ func (e *Editor) Fold(line int) bool {
 	if e.IsFolded(line) {
 		return true
 	}
-	r, ok := fold.RegionAt(e.Buf, e.folds.rules, line)
+	r, ok := e.regionAt(line)
 	if !ok {
 		return false
 	}
@@ -261,10 +355,16 @@ func (e *Editor) RevealLine(line int) {
 
 // FoldAll collapses every region of the text.
 func (e *Editor) FoldAll() {
-	e.folds.regions = append(e.folds.regions[:0], fold.Regions(e.Buf, e.folds.rules)...)
+	all := fold.Regions(e.Buf, e.folds.rules)
+	if len(e.folds.manual) > 0 {
+		// The folds made by hand come first, so they win over a region of
+		// the rules with the same header.
+		all = append(append([]fold.Region(nil), e.folds.manual...), all...)
+		sort.SliceStable(all, func(i, j int) bool { return all[i].Start < all[j].Start })
+	}
 	// Regions are sorted with the outermost first; keep one per header.
 	out := e.folds.regions[:0]
-	for _, r := range e.folds.regions {
+	for _, r := range all {
 		if n := len(out); n > 0 && out[n-1].Start == r.Start {
 			continue
 		}
@@ -288,16 +388,29 @@ func (e *Editor) FoldCaret() {
 	if !e.IsFolded(line) && e.Fold(line) {
 		return
 	}
+	e.FoldAround(line)
+}
+
+// FoldAround collapses the innermost region around line that is not folded
+// yet, and reports whether there was one.
+func (e *Editor) FoldAround(line int) bool {
 	best, found := fold.Region{}, false
-	for _, r := range fold.Regions(e.Buf, e.folds.rules) {
+	consider := func(r fold.Region) {
 		if r.Start < line && line <= r.End && (!found || r.Start > best.Start) && !e.IsFolded(r.Start) {
 			best, found = r, true
 		}
+	}
+	for _, r := range fold.Regions(e.Buf, e.folds.rules) {
+		consider(r)
+	}
+	for _, r := range e.folds.manual {
+		consider(r)
 	}
 	if found {
 		e.addFold(best)
 		e.foldsChanged()
 	}
+	return found
 }
 
 // UnfoldCaret expands the fold on the caret's line.
@@ -335,7 +448,7 @@ func (e *Editor) SetFoldedLines(lines []int) {
 		}
 	} else {
 		for _, l := range lines {
-			if r, ok := fold.RegionAt(e.Buf, e.folds.rules, l); ok {
+			if r, ok := e.regionAt(l); ok {
 				e.addFold(r)
 			}
 		}
@@ -344,8 +457,9 @@ func (e *Editor) SetFoldedLines(lines []int) {
 }
 
 // shiftFolds moves the folds with an edit, or drops those the edit reaches.
+// A fold made by hand grows and shrinks with edits in its hidden lines.
 func (e *Editor) shiftFolds(ed buffer.Edit) {
-	if len(e.folds.regions) == 0 || ed.Removed == 0 && ed.Inserted == 0 {
+	if len(e.folds.regions) == 0 && len(e.folds.manual) == 0 || ed.Removed == 0 && ed.Inserted == 0 {
 		return
 	}
 	L, R := ed.Line, ed.Removed
@@ -363,6 +477,21 @@ func (e *Editor) shiftFolds(ed buffer.Edit) {
 		keep = append(keep, r)
 	}
 	e.folds.regions = keep
+	keep = e.folds.manual[:0]
+	for _, r := range e.folds.manual {
+		switch {
+		case r.End < L:
+		case r.Start > L+R, r.Start == L && ed.LineStart:
+			r.Start += delta
+			r.End += delta
+		case r.Start < L && L+R <= r.End && r.End+delta > r.Start:
+			r.End += delta // the edit is in the body: the fold grows or shrinks
+		default:
+			continue
+		}
+		keep = append(keep, r)
+	}
+	e.folds.manual = keep
 	e.invalidateFolds()
 }
 

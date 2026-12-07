@@ -27,6 +27,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Setting `[debug] error_help` and a row "Help on run errors" in `File >
   Settings`: whether the help panel opens when a program stops with a run
   time error (on by default).
+- Vim mode: the filter `!` and `:{range}!cmd` (with a time limit, capped and
+  checked output, one undo step, `.` repeat), `gq` and `gw` (format to
+  `textwidth`, comment leaders), `zf`, `zF`, `zd`, `zE` and `:fold` (folds
+  made by hand), and the option `textwidth`.
 - Project package: `File > Export Project Package` / `Import Project Package`
   (`.pzproj`, a zip with a manifest of sizes and SHA-256; validated import).
 - Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),
@@ -80,6 +84,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - In a BASIC 3.5 or 7.0 program an address such as `53280` is no longer
   described as a C64 register in the hover and the memory cell menu.
+- Vim mode: the `!` filter runs in the background, so a slow command no longer
+  freezes the window. The status bar shows it is running, `Esc` or `Ctrl-C`
+  stops it, and the result is applied as one undo step only if the text did
+  not change meanwhile.
+- VICE start-up: a monitor port taken by another process between the free-port
+  probe and VICE binding it (several VICE instances starting at once) is
+  detected (VICE's bind error, an early exit, or a connection that does not
+  answer) and the launch is repeated on fresh ports, up to 3 times, with a
+  clear error after that. Applies to the text monitor port too. The monitor
+  is also checked to be the one of the VICE that was started (a nonce passed
+  at start is read back before any other command), so another VICE that took
+  the port is never driven.
 - A debug session and a plain run that is watched for run time errors start
   a `.prg` by injecting it into RAM, as a plain run always did, instead of
   loading it from the emulated drive at real speed (an 8 KB program took about

@@ -20,6 +20,14 @@ type testHost struct {
 	hl       *search.Matcher
 	lang     string
 	complete bool
+	folds    []foldCall
+	ranges   [][2]int
+}
+
+// foldCall is a call of Fold.
+type foldCall struct {
+	op   FoldOp
+	line int
 }
 
 func newTestHost(text string) *testHost {
@@ -115,7 +123,14 @@ func (h *testHost) SetTop(line int)  { h.top = line }
 func (h *testHost) StepVisible(line, n int) int {
 	return min(max(line+n, 0), h.buf.Lines()-1)
 }
-func (h *testHost) Fold(FoldOp, int)                  {}
+func (h *testHost) Fold(op FoldOp, line int) { h.folds = append(h.folds, foldCall{op, line}) }
+func (h *testHost) FoldRange(l1, l2 int) bool {
+	if l2 <= l1 {
+		return false
+	}
+	h.ranges = append(h.ranges, [2]int{l1, l2})
+	return true
+}
 func (h *testHost) TabWidth() int                     { return 8 }
 func (h *testHost) Lang() string                      { return h.lang }
 func (h *testHost) Path() string                      { return "test.asm" }

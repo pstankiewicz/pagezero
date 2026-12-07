@@ -15,7 +15,7 @@ import (
 // os.Executable() with PAGEZERO_FAKE_VICE set, and the process serves the
 // binary monitor on the address it finds in its arguments.
 //
-// PAGEZERO_FAKE_VICE: ok | ignorequit | die | silent
+// PAGEZERO_FAKE_VICE: ok | ignorequit | die | silent | nobind
 // PAGEZERO_FAKE_ARGS: file to write the received arguments to (one per line)
 
 func TestMain(m *testing.M) {
@@ -29,10 +29,24 @@ func fakeVICE(mode string, args []string) int {
 	if f := os.Getenv("PAGEZERO_FAKE_ARGS"); f != "" {
 		_ = os.WriteFile(f, []byte(strings.Join(args, "\n")), 0o600)
 	}
-	var addr string
+	var addr, textAddr, nonce string
 	for i, a := range args {
 		if a == "-binarymonitoraddress" && i+1 < len(args) {
 			addr = strings.TrimPrefix(args[i+1], "ip4://")
+		}
+		if a == "-autostartprgdiskimage" && i+1 < len(args) {
+			nonce = args[i+1]
+		}
+		if a == "-remotemonitoraddress" && i+1 < len(args) {
+			textAddr = strings.TrimPrefix(args[i+1], "ip4://")
+		}
+	}
+	if textAddr != "" {
+		// Like VICE, go on without the text monitor when its port is taken.
+		if tl, err := net.Listen("tcp4", textAddr); err != nil {
+			fmt.Fprintln(os.Stderr, "Error - vice_network_server(): bind() failed:", err)
+		} else {
+			defer tl.Close()
 		}
 	}
 	switch mode {
@@ -40,6 +54,13 @@ func fakeVICE(mode string, args []string) int {
 		fmt.Fprint(os.Stderr, "fake vice: cannot open ROM\r\nsecond line\r\n")
 		return 3
 	case "silent":
+		time.Sleep(time.Hour)
+		return 0
+	case "nobind":
+		// What VICE 3.10 does when the monitor port is taken: it says so
+		// and runs on without a monitor.
+		fmt.Fprintln(os.Stderr, "Error - vice_network_server(): bind() failed: Address already in use")
+		fmt.Fprintln(os.Stderr, "Error - monitor_binary_activate(): could not initialize listening socket")
 		time.Sleep(time.Hour)
 		return 0
 	}
@@ -79,6 +100,8 @@ func fakeVICE(mode string, args []string) int {
 			}
 			reply(cmd, id, nil)
 			return 0
+		case 0x51: // resource get: the nonce of the launch, as a string
+			reply(cmd, id, append([]byte{0, byte(len(nonce))}, nonce...))
 		case 0xAA: // exit = resume
 			reply(0x63, 0xFFFFFFFF, []byte{0x0D, 0x08})
 			reply(cmd, id, nil)

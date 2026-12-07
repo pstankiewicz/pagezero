@@ -22,11 +22,13 @@ type Options struct {
 	Number         bool
 	RelativeNumber bool
 	JoinSpaces     bool
-	GDefault       bool
-	TildeOp        bool
-	StartOfLine    bool
-	Timeout        bool
-	TimeoutLen     int // milliseconds
+	// TextWidth is 'textwidth': where gq and gw break lines (0 is 79).
+	TextWidth   int
+	GDefault    bool
+	TildeOp     bool
+	StartOfLine bool
+	Timeout     bool
+	TimeoutLen  int // milliseconds
 	// Clipboard is "", "unnamed" or "unnamedplus": the unnamed register is
 	// the system clipboard as well.
 	Clipboard string
@@ -160,6 +162,7 @@ var optDefs = []optDef{
 	{name: "shiftwidth", short: "sw", kind: optInt, n: func(o *Options) *int { return &o.ShiftWidth }, valid: intIn(0, 64)},
 	{name: "tabstop", short: "ts", kind: optInt, n: func(o *Options) *int { return &o.TabStop }, valid: intIn(1, 64)},
 	{name: "softtabstop", short: "sts", kind: optInt, n: func(o *Options) *int { return &o.SoftTabStop }, valid: intIn(-1, 64)},
+	{name: "textwidth", short: "tw", kind: optInt, n: func(o *Options) *int { return &o.TextWidth }, valid: intIn(0, 1000)},
 	{name: "timeoutlen", short: "tm", kind: optInt, n: func(o *Options) *int { return &o.TimeoutLen }, valid: intIn(0, 10000)},
 	{name: "clipboard", short: "cb", kind: optString, s: func(o *Options) *string { return &o.Clipboard }, valid: func(v string) bool {
 		for _, p := range strings.Split(v, ",") {
@@ -184,7 +187,7 @@ var ignoredOptions = map[string]bool{
 	"cursorline": true, "cul": true, "wrap": true, "list": true, "termguicolors": true, "tgc": true,
 	"history": true, "hi": true, "undolevels": true, "ul": true, "belloff": true, "bo": true,
 	"visualbell": true, "vb": true, "errorbells": true, "eb": true, "smartindent": true, "si": true,
-	"cindent": true, "cin": true, "smarttab": true, "sta": true, "textwidth": true, "tw": true,
+	"cindent": true, "cin": true, "smarttab": true, "sta": true,
 	"fileformat": true, "ff": true, "fileformats": true, "ffs": true, "lazyredraw": true, "lz": true,
 	"updatetime": true, "ut": true, "signcolumn": true, "scl": true, "splitright": true, "spr": true,
 	"splitbelow": true, "sb": true, "ttimeout": true, "ttimeoutlen": true, "ttm": true,

@@ -77,7 +77,6 @@ func TestSubstituteErrors(t *testing.T) {
 		{"abc", ":5s/a/b/<CR>", MsgInvalidRange},
 		{"abc", ":frobnicate<CR>", MsgNotEditorCommand},
 		{"abc", ":echo 1<CR>", MsgNotSupported},
-		{"abc", ":!ls<CR>", MsgNotSupported},
 		{"abc", ":set nosuchoption<CR>", MsgUnknownOption},
 		{"abc", ":'zd<CR>", MsgMarkNotSet},
 	} {
