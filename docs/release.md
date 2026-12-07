@@ -78,9 +78,9 @@ verify`, and the budget bench from inside the bundle
 (`go run ./tools/bench -bin <bundle binary> -runner macos-<arch> -out
 dist/release/<v>/verify/bench-macos-<arch>.json`; switch off with
 `-mac-bench=false`). A bench over budget is reported but does not fail the
-build: the numbers are noisy on a busy machine, and the universal binary is
-about 29.6 MB (two slices of 14 to 15 MB, with the SID core) against a 25 MB
-budget meant for one slice. The bench also measures RAM with a 50-file
+build: the numbers are noisy on a busy machine, and each slice of the
+universal binary is about 24 MiB stripped (23.8 MiB for arm64); the 25 MB
+budget is for one slice. The bench also measures RAM with a 50-file
 project; to check the size of the finished packages run
 `go run ./tools/bench -bin <binary> -packages dist/release/<v>` (the DMG is
 about 18.7 MB; the package sizes are checked against 25 MB, and formats that

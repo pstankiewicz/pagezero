@@ -10,6 +10,23 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+First stable release: a standalone IDE for the Commodore 64 in one native
+program for macOS, Windows and Linux. It builds on 0.3.0 (foundation,
+debugger and graphics) with the language, SID and hardware work of phases F3
+and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
+
+Install: macOS has a universal `.dmg`; Windows has a zip and a per-user
+`setup.exe` for amd64 and arm64; Linux has a `tar.gz`, a `.deb` and an AppImage
+for amd64 and arm64. VICE is installed separately (PageZero never ships ROMs).
+The macOS build is ad-hoc signed and not notarized, so allow the first start by
+hand: try to open the app once, then open System Settings > Privacy & Security
+and click `Open Anyway`; or run
+`xattr -dr com.apple.quarantine /Applications/PageZero.app`. The Windows files
+are not signed, so SmartScreen may ask: click `More info`, then `Run anyway`.
+The full steps are in `MANUAL.md` (in every package) and `docs/manual.md`.
+
 ### Added
 
 - The code editor scrolls sideways: trackpad swipe and Shift+wheel, and a
@@ -69,47 +86,6 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Budget bench: RAM with a 50-file project open (budget 120 MB, new
   `-bench-project` app mode, `-project-runs`) and the size of each release
   package against 25 MB (`-packages`; formats not built are skipped).
-
-### Changed
-
-- One machine profile (`internal/machine`) owns the per-machine facts: the
-  BASIC text area, dialect and screen line, the VICE program and `-model`,
-  the video timing, the memory model, the I/O registers, the hover memory map
-  and the Graphics tab modes. The Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0)
-  have syntax profiles: `machine = "plus4"` or `"c128"` in a project gets its
-  own message (use a `dialect` instead), and nothing is run for them. The C64
-  behaves as before.
-
-### Fixed
-
-- In a BASIC 3.5 or 7.0 program an address such as `53280` is no longer
-  described as a C64 register in the hover and the memory cell menu.
-- Vim mode: the `!` filter runs in the background, so a slow command no longer
-  freezes the window. The status bar shows it is running, `Esc` or `Ctrl-C`
-  stops it, and the result is applied as one undo step only if the text did
-  not change meanwhile.
-- VICE start-up: a monitor port taken by another process between the free-port
-  probe and VICE binding it (several VICE instances starting at once) is
-  detected (VICE's bind error, an early exit, or a connection that does not
-  answer) and the launch is repeated on fresh ports, up to 3 times, with a
-  clear error after that. Applies to the text monitor port too. The monitor
-  is also checked to be the one of the VICE that was started (a nonce passed
-  at start is read back before any other command), so another VICE that took
-  the port is never driven.
-- A debug session and a plain run that is watched for run time errors start
-  a `.prg` by injecting it into RAM, as a plain run always did, instead of
-  loading it from the emulated drive at real speed (an 8 KB program took about
-  20 s to start). Disk images and programs behind a BASIC extension loader
-  still use the drive.
-
-## [1.0.0] - unreleased
-
-First stable release: a standalone IDE for the Commodore 64 in one native
-program for macOS, Windows and Linux. It builds on 0.3.0 (foundation,
-debugger and graphics) with the language, SID and hardware work of phases F3
-and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
-
-### Added
 
 **Disk images (F5)**
 
@@ -465,6 +441,38 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Assembler gutter: address, 6502 cycles (`4`, `4+`) and byte count of each
   line, updated while typing from the unsaved buffers, with no build. View
   menu: "Show Assembler Info in Gutter" (`[editor] asm_info`, on by default).
+
+### Changed
+
+- One machine profile (`internal/machine`) owns the per-machine facts: the
+  BASIC text area, dialect and screen line, the VICE program and `-model`,
+  the video timing, the memory model, the I/O registers, the hover memory map
+  and the Graphics tab modes. The Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0)
+  have syntax profiles: `machine = "plus4"` or `"c128"` in a project gets its
+  own message (use a `dialect` instead), and nothing is run for them. The C64
+  behaves as before.
+
+### Fixed
+
+- In a BASIC 3.5 or 7.0 program an address such as `53280` is no longer
+  described as a C64 register in the hover and the memory cell menu.
+- Vim mode: the `!` filter runs in the background, so a slow command no longer
+  freezes the window. The status bar shows it is running, `Esc` or `Ctrl-C`
+  stops it, and the result is applied as one undo step only if the text did
+  not change meanwhile.
+- VICE start-up: a monitor port taken by another process between the free-port
+  probe and VICE binding it (several VICE instances starting at once) is
+  detected (VICE's bind error, an early exit, or a connection that does not
+  answer) and the launch is repeated on fresh ports, up to 3 times, with a
+  clear error after that. Applies to the text monitor port too. The monitor
+  is also checked to be the one of the VICE that was started (a nonce passed
+  at start is read back before any other command), so another VICE that took
+  the port is never driven.
+- A debug session and a plain run that is watched for run time errors start
+  a `.prg` by injecting it into RAM, as a plain run always did, instead of
+  loading it from the emulated drive at real speed (an 8 KB program took about
+  20 s to start). Disk images and programs behind a BASIC extension loader
+  still use the drive.
 
 ## [0.3.0] - unreleased
 
