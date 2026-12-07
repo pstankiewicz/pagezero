@@ -1145,6 +1145,14 @@ the check on a copy of the collection (both skip without the variable).
       after the tune, at `$2200`, and the tune's variables at `$2220-$2221`
       overwrite it. libsidplayfp puts its driver at `$0400`, as the engine
       does, and the tune plays.
+- Seventh run of all 61157 tunes (93 minutes with 6 workers on a loaded
+  machine, `PZ_HVSC_ROMS=1`), with the volume at 15, the real ROMs for PSID
+  and the acknowledge after play: `TestRealHVSCAll` passes. No jam, no
+  error, no panic, all 61157 played to the end of 3 s, 954 used stable
+  undocumented opcodes, 43 unstable, 302 with a constant level after the
+  first second (339 in the sixth run). 37 tunes left the constant class (the
+  34 that never set the volume, Task-F, Changs_Adventure and
+  Escape_from_the_Laundry) and none entered it.
 - NTSC tunes with sprite DMA: of the 3097 NTSC tunes, one enables sprites in
   its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with
   VICE for 31 writes, including the sprite set-up; write 32 is a frequency that
