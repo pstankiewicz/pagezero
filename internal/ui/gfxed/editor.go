@@ -47,7 +47,7 @@ type Font struct {
 	Name string
 	Data []byte
 	// ROM is set for a set read from the user's character ROM: it is never
-	// written into an export.
+	// written into a C source, and a program exported with it says so.
 	ROM bool
 }
 
@@ -129,6 +129,7 @@ type Editor struct {
 	sel          *gfx.Rect
 	clip         *gfx.Clip
 	conflict     *gfx.Conflict
+	marks        []gfx.Conflict // places a conversion could not keep, until the first edit
 	msg          string
 	rev          int
 	savedDepth   int
@@ -308,6 +309,7 @@ func (e *Editor) afterHistory() {
 // emulator when live editing is on and tells the owner.
 func (e *Editor) commit() {
 	e.rev++
+	e.marks = nil
 	e.shared.n++
 	if e.owner != nil {
 		e.owner.commit()

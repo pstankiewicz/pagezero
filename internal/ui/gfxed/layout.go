@@ -163,6 +163,10 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 			e.row(gtx, th, 4, y, rowH-2, r)
 			y += rowH
 		}
+		if e.Kind == KindTiles {
+			e.layoutTileMeta(gtx, th, y, rowH-2)
+			y += rowH
+		}
 	} else if e.canLive() {
 		e.layoutLive(gtx, th, y, rowH-2)
 		y += rowH
@@ -640,6 +644,13 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 		}
 	}
 	e.drawBug(gtx, px, py, ch)
+	for i, m := range e.marks {
+		if i >= 4000 {
+			break
+		}
+		r := e.markRect(m)
+		fill(gtx, image.Rect(px(r.Min.X), py(r.Min.Y), px(r.Max.X), py(r.Max.Y)), colConfl)
+	}
 	if c := e.conflict; c != nil && e.bitmapLike() {
 		cr := e.conflictRect(c)
 		cell := image.Rect(px(cr.Min.X), py(cr.Min.Y), px(cr.Max.X), py(cr.Max.Y))

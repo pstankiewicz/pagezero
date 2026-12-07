@@ -11,6 +11,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"pagezero/internal/gfx"
@@ -28,7 +30,18 @@ type tileState struct {
 	sheetScroll int // first visible row of the character sheet
 	mapX, mapY  int // first visible map cell
 	mapZoom     int // 1 or 2 screen pixels per pixel
-	painting    int // 0 none, 1 tile cell stroke, 2 map stroke
+	painting    int // 0 none, 1 tile cell stroke, 2 map stroke, 3 map shape
+	sheetZoom   int // wanted zoom of the sheet (reduced to fit)
+	tileZoom    int // wanted zoom of the tile, 0 for the largest that fits
+	mapTool     MapTool
+	dragA       image.Point // map cells of a drag with a shape tool
+	dragB       image.Point
+	mapSel      *image.Rectangle // selected map cells, Max exclusive
+	clip        *mapClip
+	nameEd      widget.Editor
+	nameTile    int
+	nameRev     int
+	nameInit    bool
 	depth0      int
 
 	// What the pictures were drawn for.
@@ -47,10 +60,29 @@ type tileState struct {
 type tileKey struct {
 	rev, scroll, tile, mx, my, mz int
 	sheetRows, tw, th, vw, vh     int
+	sz, tz                        int
+}
+
+// MapTool is what a click or drag on the map does.
+type MapTool int
+
+// The map tools.
+const (
+	MapPaint  MapTool = iota // put the tile under the pointer
+	MapRect                  // fill the rectangle that is dragged
+	MapFlood                 // replace the connected cells that have the clicked value
+	MapSelect                // select a rectangle of cells to copy
+)
+
+// mapClip is a copied area of the map.
+type mapClip struct {
+	w, h  int
+	cells []int
 }
 
 func (t *tileState) init(m *gfx.TileMap) {
-	t.mapZoom = 1
+	t.mapZoom, t.sheetZoom = 2, 3
+	t.nameEd.SingleLine, t.nameEd.Submit = true, true
 	t.cellColour = int(m.Colours()[gfx.TileChar])
 }
 
@@ -283,8 +315,8 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	t := &e.tiles
 	t.clamp(e.tm)
 	w := body.Dx()
-	a := image.Rect(body.Min.X, body.Min.Y, body.Min.X+w*30/100, body.Max.Y)
-	b := image.Rect(a.Max.X, body.Min.Y, a.Max.X+w*32/100, body.Max.Y)
+	a := image.Rect(body.Min.X, body.Min.Y, body.Min.X+w*24/100, body.Max.Y)
+	b := image.Rect(a.Max.X, body.Min.Y, a.Max.X+w*36/100, body.Max.Y)
 	c := image.Rect(b.Max.X, body.Min.Y, body.Max.X, body.Max.Y)
 	e.layoutCanvas(gtx, th, a)
 
@@ -292,7 +324,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	fill(gtx, c, colPanel)
 	// Sheet on top of the middle column, the tile below it.
 	sheetH := min(b.Dy()/2, 8*2*10+24)
-	t.sheetZ = 2
+	t.sheetZ = max(1, min(t.sheetZoom, (b.Dx()-8)/128))
 	cols := 16
 	rows := min(max((sheetH-22)/(8*t.sheetZ), 1), max((e.tm.Chars()+15)/16, 1))
 	t.sheetR = image.Rect(b.Min.X+4, b.Min.Y+4, b.Min.X+4+cols*8*t.sheetZ, b.Min.Y+4+rows*8*t.sheetZ)
@@ -301,7 +333,10 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		tw, thh = e.tm.TileSize()
 	}
 	tileTop := t.sheetR.Max.Y + 44
-	t.tileZ = max(1, min(8, min((b.Dx()-8)/(8*tw), (b.Max.Y-tileTop-22)/(8*thh))))
+	t.tileZ = max(1, min(min((b.Dx()-8)/(8*tw), (b.Max.Y-tileTop-22)/(8*thh)), 16))
+	if t.tileZoom > 0 {
+		t.tileZ = min(t.tileZ, t.tileZoom)
+	}
 	t.tileR = image.Rect(b.Min.X+4, tileTop, min(b.Min.X+4+8*tw*t.tileZ, b.Max.X-4), min(tileTop+8*thh*t.tileZ, b.Max.Y-22))
 	t.mapCellPx = 8 * tw * t.mapZoom
 	mr := image.Rect(c.Min.X+4, c.Min.Y+4, c.Max.X-4, c.Max.Y-22)
@@ -311,7 +346,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	mw, mh := e.tm.MapSize()
 	vw, vh = min(vw, mw-t.mapX), min(vh, mh-t.mapY)
 
-	k := tileKey{e.rev, t.sheetScroll, t.tile, t.mapX, t.mapY, t.mapZoom, rows, tw, thh, vw, vh}
+	k := tileKey{e.rev, t.sheetScroll, t.tile, t.mapX, t.mapY, t.mapZoom, rows, tw, thh, vw, vh, t.sheetZ, t.tileZ}
 	if !t.valid || k != t.key {
 		t.key, t.valid = k, true
 		e.buildTilePictures(rows, vw, vh)
@@ -350,6 +385,17 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 			yy := mr.Min.Y + y*8*thh*t.mapZoom
 			fill(gtx, image.Rect(mr.Min.X, yy, min(mr.Min.X+vw*t.mapCellPx, mr.Max.X), yy+1), colCell)
 		}
+	}
+	cellRect := func(x0, y0, x1, y1 int) image.Rectangle {
+		return image.Rect(mr.Min.X+(x0-t.mapX)*t.mapCellPx, mr.Min.Y+(y0-t.mapY)*8*thh*t.mapZoom,
+			mr.Min.X+(x1-t.mapX)*t.mapCellPx, mr.Min.Y+(y1-t.mapY)*8*thh*t.mapZoom).Intersect(mr)
+	}
+	if t.mapSel != nil {
+		outline(gtx, cellRect(t.mapSel.Min.X, t.mapSel.Min.Y, t.mapSel.Max.X, t.mapSel.Max.Y), colSelect, 1)
+	}
+	if t.painting == 3 {
+		r := dragRect(t.dragA, t.dragB)
+		outline(gtx, cellRect(r.Min.X, r.Min.Y, r.Max.X, r.Max.Y), colSelect, 2)
 	}
 	text(gtx, th, e.tr.TF("gfx_tm_map_info", map[string]any{"W": mw, "H": mh, "X": t.mapX, "Y": t.mapY}),
 		image.Pt(c.Min.X+4, mr.Max.Y+3), colDim, 12)
@@ -525,15 +571,36 @@ func (e *Editor) tileMapInput(gtx layout.Context) {
 				e.pickMap(x, y)
 				continue
 			}
-			e.strokeStart(2)
-			e.paintMap(x, y)
-		case pointer.Drag:
-			if t.painting == 2 && in {
+			switch t.mapTool {
+			case MapPaint:
+				e.strokeStart(2)
 				e.paintMap(x, y)
+			case MapFlood:
+				e.FloodMap(x, y)
+			default:
+				t.painting = 3
+				t.dragA, t.dragB = image.Pt(x, y), image.Pt(x, y)
+			}
+		case pointer.Drag:
+			switch {
+			case t.painting == 2 && in:
+				e.paintMap(x, y)
+			case t.painting == 3:
+				t.dragB = image.Pt(min(max(x, 0), mw-1), min(max(y, 0), mh-1))
 			}
 		case pointer.Release:
-			if t.painting == 2 {
+			switch t.painting {
+			case 2:
 				e.strokeStop()
+			case 3:
+				t.painting = 0
+				t.dragB = image.Pt(min(max(x, 0), mw-1), min(max(y, 0), mh-1))
+				r := dragRect(t.dragA, t.dragB)
+				if t.mapTool == MapSelect {
+					t.mapSel = &r
+				} else {
+					e.FillMapRect(r)
+				}
 			}
 		}
 		gtx.Execute(op.InvalidateCmd{})
@@ -597,12 +664,25 @@ func (e *Editor) tileItems() [][]item {
 		{id: "tmhi", label: tr.T("gfx_tm_h_inc"), act: func() { e.ResizeMap(0, 1) }},
 		{id: "tmsz", label: tr.TF("gfx_tm_map_n", map[string]any{"W": mw, "H": mh}), w: 110},
 		{id: "tmfill", label: tr.T("gfx_tm_fill"), act: e.FillMap},
-		{id: "tmz", label: tr.TF("gfx_tm_zoom", map[string]any{"Z": e.tiles.mapZoom}), w: 90, act: func() {
-			e.tiles.mapZoom = e.tiles.mapZoom%2 + 1
-			e.rev++
-		}},
+		{id: "tszd", label: "-", w: 26, act: func() { e.SetSheetZoom(e.tiles.sheetZ - 1) }},
+		{id: "tszl", label: tr.TF("gfx_tm_sheet_zoom", map[string]any{"Z": e.tiles.sheetZ}), w: 76},
+		{id: "tszi", label: "+", w: 26, act: func() { e.SetSheetZoom(e.tiles.sheetZ + 1) }},
+		{id: "ttzd", label: "-", w: 26, act: func() { e.SetTileZoom(e.tiles.tileZ - 1) }},
+		{id: "ttzl", label: tr.TF("gfx_tm_tile_zoom", map[string]any{"Z": e.tiles.tileZ}), w: 76},
+		{id: "ttzi", label: "+", w: 26, act: func() { e.SetTileZoom(e.tiles.tileZ + 1) }},
+		{id: "tmzd", label: "-", w: 26, act: func() { e.SetMapZoom(e.tiles.mapZoom - 1) }},
+		{id: "tmzl", label: tr.TF("gfx_tm_zoom", map[string]any{"Z": e.tiles.mapZoom}), w: 90},
+		{id: "tmzi", label: "+", w: 26, act: func() { e.SetMapZoom(e.tiles.mapZoom + 1) }},
 	}
-	return [][]item{row1, row2, row3}
+	row4 := []item{
+		{id: "tmtp", label: tr.T("gfx_tm_tool_paint"), on: e.tiles.mapTool == MapPaint, act: func() { e.SetMapTool(MapPaint) }},
+		{id: "tmtr", label: tr.T("gfx_tm_tool_rect"), on: e.tiles.mapTool == MapRect, act: func() { e.SetMapTool(MapRect) }},
+		{id: "tmtf", label: tr.T("gfx_tm_tool_flood"), on: e.tiles.mapTool == MapFlood, act: func() { e.SetMapTool(MapFlood) }},
+		{id: "tmts", label: tr.T("gfx_tm_tool_select"), on: e.tiles.mapTool == MapSelect, act: func() { e.SetMapTool(MapSelect) }},
+		{id: "tmcp", label: tr.T("gfx_tm_copy"), act: e.CopyMap},
+		{id: "tmps", label: tr.T("gfx_tm_paste"), act: e.PasteMap},
+	}
+	return [][]item{row1, row2, row3, row4}
 }
 
 // tileTargets are the colours the palette strip assigns in a tile/map
@@ -645,4 +725,200 @@ func (e *Editor) tileTargets() []target {
 		out = append(out, proj(gfx.TileChar, "gfx_tm_char_colour", charPen))
 	}
 	return out
+}
+
+// dragRect is the rectangle of cells between two corner cells, both included.
+func dragRect(a, b image.Point) image.Rectangle {
+	r := image.Rectangle{Min: a, Max: b}.Canon()
+	r.Max = r.Max.Add(image.Pt(1, 1))
+	return r
+}
+
+// SetMapTool chooses what the map does with the pointer.
+func (e *Editor) SetMapTool(t MapTool) {
+	if e.tm != nil {
+		e.tiles.mapTool = t
+	}
+}
+
+// MapTool returns the selected map tool.
+func (e *Editor) MapTool() MapTool { return e.tiles.mapTool }
+
+// MapSelection returns the selected cells of the map, nil for none.
+func (e *Editor) MapSelection() *image.Rectangle { return e.tiles.mapSel }
+
+// SelectMapCells selects a rectangle of map cells (Max exclusive); the empty
+// rectangle clears the selection.
+func (e *Editor) SelectMapCells(r image.Rectangle) {
+	w, h := e.tm.MapSize()
+	r = r.Canon().Intersect(image.Rect(0, 0, w, h))
+	if r.Empty() {
+		e.tiles.mapSel = nil
+		return
+	}
+	e.tiles.mapSel = &r
+}
+
+// FillMapRect fills the cells of r (Max exclusive) with the selected tile (or
+// character without tiles) as one undo step.
+func (e *Editor) FillMapRect(r image.Rectangle) {
+	v := e.mapValue()
+	e.assign(func() error { return e.tm.FillMap(r.Min.X, r.Min.Y, r.Dx(), r.Dy(), v) })
+}
+
+// FloodMap replaces the cells connected to (x, y) that have its value with the
+// selected tile. It visits each cell at most once.
+func (e *Editor) FloodMap(x, y int) {
+	t := e.tm
+	w, h := t.MapSize()
+	old, v := t.MapCell(x, y), e.mapValue()
+	if old < 0 || old == v {
+		return
+	}
+	e.assign(func() error {
+		t.Begin()
+		defer t.End()
+		seen := make([]bool, w*h)
+		stack := []int{y*w + x}
+		seen[y*w+x] = true
+		for len(stack) > 0 {
+			c := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			cx, cy := c%w, c/w
+			if err := t.SetMapCell(cx, cy, v); err != nil {
+				t.Abort()
+				return err
+			}
+			for _, n := range [4][2]int{{cx - 1, cy}, {cx + 1, cy}, {cx, cy - 1}, {cx, cy + 1}} {
+				if n[0] < 0 || n[1] < 0 || n[0] >= w || n[1] >= h || seen[n[1]*w+n[0]] || t.MapCell(n[0], n[1]) != old {
+					continue
+				}
+				seen[n[1]*w+n[0]] = true
+				stack = append(stack, n[1]*w+n[0])
+			}
+		}
+		return nil
+	})
+}
+
+// CopyMap copies the selected cells of the map (or the whole map).
+func (e *Editor) CopyMap() {
+	w, h := e.tm.MapSize()
+	r := image.Rect(0, 0, w, h)
+	if e.tiles.mapSel != nil {
+		r = *e.tiles.mapSel
+	}
+	c := &mapClip{w: r.Dx(), h: r.Dy(), cells: make([]int, 0, r.Dx()*r.Dy())}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			c.cells = append(c.cells, e.tm.MapCell(x, y))
+		}
+	}
+	e.tiles.clip = c
+	e.msg = ""
+}
+
+// PasteMap puts the copied cells with their top left at the selection (or at
+// the first visible cell); what falls outside the map is dropped. It is one
+// undo step.
+func (e *Editor) PasteMap() {
+	c := e.tiles.clip
+	if c == nil {
+		return
+	}
+	ox, oy := e.tiles.mapX, e.tiles.mapY
+	if s := e.tiles.mapSel; s != nil {
+		ox, oy = s.Min.X, s.Min.Y
+	}
+	limit := e.tm.MapLimit()
+	e.assign(func() error {
+		e.tm.Begin()
+		defer e.tm.End()
+		for j := 0; j < c.h; j++ {
+			for i := 0; i < c.w; i++ {
+				v := c.cells[j*c.w+i]
+				if v < 0 || v >= limit || e.tm.MapCell(ox+i, oy+j) < 0 {
+					continue
+				}
+				if err := e.tm.SetMapCell(ox+i, oy+j, v); err != nil {
+					e.tm.Abort()
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// SetTileZoom, SetSheetZoom and SetMapZoom set the zoom of the three areas of
+// the tile editor: 1 to 16 for the tile (0: the largest that fits), 1 to 4 for
+// the sheet and 1 to 8 for the map.
+func (e *Editor) SetTileZoom(z int)  { e.tiles.tileZoom = min(max(z, 0), 16); e.rev++ }
+func (e *Editor) SetSheetZoom(z int) { e.tiles.sheetZoom = min(max(z, 1), 4); e.rev++ }
+func (e *Editor) SetMapZoom(z int)   { e.tiles.mapZoom = min(max(z, 1), 8); e.rev++ }
+
+// TileZooms returns the zooms in use: sheet, tile and map.
+func (e *Editor) TileZooms() (sheet, tile, mp int) {
+	return e.tiles.sheetZ, e.tiles.tileZ, e.tiles.mapZoom
+}
+
+// SetTileTag sets the tag of the selected tile (a byte the game code reads).
+func (e *Editor) SetTileTag(v int) {
+	i := e.tiles.tile
+	e.assign(func() error { return e.tm.SetTileTag(i, byte(min(max(v, 0), 255))) })
+}
+
+// SetCharMaterial sets the material (the high nibble of the attribute) of the
+// selected character.
+func (e *Editor) SetCharMaterial(v int) {
+	ch := e.tiles.char
+	e.assign(func() error {
+		return e.tm.SetCharAttr(ch, e.tm.CharAttr(ch)&15|byte(min(max(v, 0), 15))<<4)
+	})
+}
+
+// SetTileName names the selected tile.
+func (e *Editor) SetTileName(name string) {
+	i := e.tiles.tile
+	e.assign(func() error { return e.tm.SetTileName(i, name) })
+}
+
+// layoutTileMeta draws the row of the name, tag and material.
+func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int) {
+	t, tm := &e.tiles, e.tm
+	x := 4
+	if tm.TileSystem() {
+		// The text follows the model until the user types in it.
+		if !t.nameInit || t.nameTile != t.tile || (t.nameRev != e.rev && !gtx.Focused(&t.nameEd)) {
+			t.nameInit, t.nameTile, t.nameRev = true, t.tile, e.rev
+			t.nameEd.SetText(tm.TileName(t.tile))
+		}
+		for {
+			ev, ok := t.nameEd.Update(gtx)
+			if !ok {
+				break
+			}
+			if _, ok := ev.(widget.SubmitEvent); ok {
+				e.SetTileName(t.nameEd.Text())
+				t.nameRev = e.rev
+			}
+		}
+		text(gtx, th, e.tr.T("gfx_tm_name"), image.Pt(x, y+3), colDim, 12)
+		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_name")))*7 + 8))
+		box := image.Rect(x, y, x+gtx.Dp(170), y+h)
+		e.editorBox(gtx, th, box, &t.nameEd, e.tr.T("gfx_tm_name_hint"))
+		x = box.Max.X + gtx.Dp(8)
+		tag := int(tm.TileTag(t.tile))
+		x = e.row(gtx, th, x, y, h, []item{
+			{id: "ttagd", label: "-", w: 26, act: func() { e.SetTileTag(tag - 1) }},
+			{id: "ttag", label: e.tr.TF("gfx_tm_tag", map[string]any{"N": tag}), w: 80},
+			{id: "ttagi", label: "+", w: 26, act: func() { e.SetTileTag(tag + 1) }},
+		}) + gtx.Dp(8)
+	}
+	mat := int(tm.CharAttr(t.char) >> 4)
+	e.row(gtx, th, x, y, h, []item{
+		{id: "tmatd", label: "-", w: 26, act: func() { e.SetCharMaterial(mat - 1) }},
+		{id: "tmat", label: e.tr.TF("gfx_tm_material", map[string]any{"N": mat}), w: 110},
+		{id: "tmati", label: "+", w: 26, act: func() { e.SetCharMaterial(mat + 1) }},
+	})
 }
