@@ -87,6 +87,54 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bas_dir_unknown", data), true
 	case "bas_dir_ignored":
 		return s.tr.TF("bas_dir_ignored", data), true
+	case "bas_overflow":
+		return s.tr.TF("bas_overflow", data), true
+	case "bas_string_long":
+		return s.tr.TF("bas_string_long", data), true
+	case "bas_address":
+		return s.tr.TF("bas_address", data), true
+	case "bas_byte":
+		return s.tr.TF("bas_byte", data), true
+	case "bas_div_zero":
+		return s.tr.TF("bas_div_zero", data), true
+	case "bas_int_range":
+		return s.tr.TF("bas_int_range", data), true
+	case "bas_type_str_to_num":
+		return s.tr.TF("bas_type_str_to_num", data), true
+	case "bas_type_num_to_str":
+		return s.tr.TF("bas_type_num_to_str", data), true
+	case "bas_redim":
+		return s.tr.TF("bas_redim", data), true
+	case "bas_dim_after_use":
+		return s.tr.TF("bas_dim_after_use", data), true
+	case "bas_array_bound":
+		return s.tr.TF("bas_array_bound", data), true
+	case "bas_array_no_dim":
+		return s.tr.TF("bas_array_no_dim", data), true
+	case "bas_fn_undefined":
+		return s.tr.TF("bas_fn_undefined", data), true
+	case "bas_for_depth":
+		return s.tr.TF("bas_for_depth", data), true
+	case "bas_next_no_for_any":
+		return s.tr.TF("bas_next_no_for_any", data), true
+	case "bas_next_no_for":
+		return s.tr.TF("bas_next_no_for", data), true
+	case "bas_next_cross":
+		return s.tr.TF("bas_next_cross", data), true
+	case "bas_no_data":
+		return s.tr.TF("bas_no_data", data), true
+	case "bas_out_of_data":
+		return s.tr.TF("bas_out_of_data", data), true
+	case "bas_fall_into":
+		return s.tr.TF("bas_fall_into", data), true
+	case "bas_return_main":
+		return s.tr.TF("bas_return_main", data), true
+	case "bas_unreachable":
+		return s.tr.TF("bas_unreachable", data), true
+	case "bas_gosub_recursive":
+		return s.tr.TF("bas_gosub_recursive", data), true
+	case "bas_gosub_deep":
+		return s.tr.TF("bas_gosub_deep", data), true
 	case "sb_too_long":
 		return s.tr.TF("sb_too_long", data), true
 	case "sb_asm_no_end":

@@ -127,3 +127,21 @@ func TestLimit(t *testing.T) {
 		t.Fatalf("len %d dropped %d errors %d", l.Len(), l.Dropped, l.Errors)
 	}
 }
+
+func TestBuildAndEditorDuplicatesListedOnce(t *testing.T) {
+	l := New()
+	l.Set([]Problem{
+		{File: "a.bas", Line: 2, Col: 4, Severity: toolchain.Warning, Message: "build", Key: "bas_byte", Arg: "POKE\x1f300", Tool: "basic"},
+		{File: "a.bas", Line: 3, Col: 1, Severity: toolchain.Warning, Message: "only build", Key: "bas_byte", Arg: "POKE\x1f300"},
+		{File: "a.bas", Line: 2, Col: 4, Severity: toolchain.Warning, Message: "keyless"},
+	})
+	l.SetExtra([]Problem{{File: "a.bas", Line: 2, Col: 4, Severity: toolchain.Error, Message: "live", Key: "bas_byte", Arg: "POKE\x1f300", Tool: "assist"}})
+	if l.Len() != 3 || l.Errors != 1 || l.Warnings != 2 {
+		t.Fatalf("len %d errors %d warnings %d", l.Len(), l.Errors, l.Warnings)
+	}
+	for i := range l.Len() {
+		if l.At(i).Message == "build" {
+			t.Fatal("the build's copy is still listed")
+		}
+	}
+}

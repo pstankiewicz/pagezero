@@ -117,11 +117,20 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 		res.Dialect = dialect.ID
 	}
 	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: dialect})
-	// The checks beyond petcat's: a GOTO into the void, names BASIC V2 reads
-	// as one variable, keywords inside names, keywords in capitals. They are
-	// warnings, so they never stop a build.
-	lint := basic.LintDialect(data, dialect)
-	for _, d := range append(append([]basic.Diagnostic(nil), diags...), lint...) {
+	// The checks beyond petcat's (a GOTO into the void, names BASIC V2 reads
+	// as one variable, keywords inside names and in capitals) and those of
+	// the assistant (run time errors the text shows). The C64 takes all of
+	// these programs in, so they are warnings at most and never stop a
+	// build.
+	all := append([]basic.Diagnostic(nil), diags...)
+	for _, f := range basic.Assist(data, dialect) {
+		d := f.Diagnostic
+		if d.Severity == basic.Error {
+			d.Severity = basic.Warning
+		}
+		all = append(all, d)
+	}
+	for _, d := range all {
 		td := toolchain.Diagnostic{
 			File: rel, Line: d.Line + 1, Col: d.Col + 1,
 			Severity: basicSeverity(d.Severity), Message: d.Message, Tool: tool,

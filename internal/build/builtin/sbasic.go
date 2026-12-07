@@ -108,6 +108,15 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		// The column in the generated text means nothing in the source.
 		res.Diagnostics = append(res.Diagnostics, fileDiag(file, line, 0, basicSeverity(d.Severity), d.Message, tool, d.Key, d.Args))
 	}
+	// The assistant's findings (run time errors the text shows) are
+	// warnings at most: the C64 takes these programs in.
+	for _, f := range sbasic.AssistResult(&out) {
+		sev := basicSeverity(f.Severity)
+		if sev == toolchain.Error {
+			sev = toolchain.Warning
+		}
+		res.Diagnostics = append(res.Diagnostics, fileDiag(f.File, f.Line+1, 0, sev, f.Message, tool, f.Key, f.Args))
+	}
 	if basic.HasErrors(tdiags) {
 		return res, nil
 	}
