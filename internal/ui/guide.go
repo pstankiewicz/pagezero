@@ -11,7 +11,9 @@ import (
 	"pagezero/internal/guide"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/problems"
 	"pagezero/internal/settings"
+	"pagezero/internal/tools"
 )
 
 // The hint strip: one quiet row under the editor with the next step of the
@@ -22,14 +24,15 @@ import (
 // an event, and the window repaints for that anyway.
 
 type guideUI struct {
-	eng      *guide.Engine
-	on       bool // the [guide] enabled setting
-	inited   bool
-	lastKind ide.Kind
-	rtSeq    uint64
-	never    hit
-	closeBox hit
-	rowH     int
+	eng       *guide.Engine
+	on        bool // the [guide] enabled setting
+	inited    bool
+	lastKind  ide.Kind
+	rtSeq     uint64
+	lintFirst *problems.Problem // the findings of the performance lint seen by guidePoll
+	never     hit
+	closeBox  hit
+	rowH      int
 }
 
 // guideInit makes the engine on the first frame.
@@ -79,18 +82,45 @@ func (s *state) guidePoll(st ide.Status) {
 	}
 	for _, d := range s.as.docs {
 		for i := range d.finds {
-			switch c := d.finds[i].Code; {
-			case c == mcassist.CodeIRQAckVIC:
+			if d.finds[i].Code == mcassist.CodeIRQAckVIC {
 				e.Raise(guide.IRQNoAck)
-			case len(c) > 5 && c[:5] == "perf-":
-				e.Raise(guide.SlowLoop)
 			}
+		}
+	}
+	// The performance lint (Tools > Check 6502 Performance) runs on request;
+	// look at its findings only when they have changed.
+	var first *problems.Problem // a new run makes a new slice
+	if len(s.lint) > 0 {
+		first = &s.lint[0]
+	}
+	if first != g.lintFirst {
+		g.lintFirst = first
+		if slowLint(s.lint) {
+			e.Raise(guide.SlowLoop)
 		}
 	}
 }
 
-// guideSlowLoop is called when the performance lint flags a slow loop.
-func (s *state) guideSlowLoop() { s.guideInit().Raise(guide.SlowLoop) }
+// slowLintCodes are the findings of the performance lint that say where
+// cycles are lost: a branch or an indexed access over a page boundary, a
+// slow addressing mode and a read-modify-write with an index. The others
+// (tail call, inlining, unused label) are about size or tidiness.
+var slowLintCodes = map[string]bool{
+	tools.LintBranchPage: true,
+	tools.LintIndexPage:  true,
+	tools.LintSlowMode:   true,
+	tools.LintRMWIndexed: true,
+}
+
+// slowLint reports a finding of the performance lint that costs cycles.
+func slowLint(ps []problems.Problem) bool {
+	for i := range ps {
+		if slowLintCodes[ps[i].Key] {
+			return true
+		}
+	}
+	return false
+}
 
 // guideText is the text of a hint with the keys of the commands in it.
 func (s *state) guideText(id string) string {
