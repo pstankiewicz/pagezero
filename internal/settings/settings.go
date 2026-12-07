@@ -74,6 +74,9 @@ type Tools struct {
 	// means "sidreloc" in PATH. It runs only when the user asks for a
 	// relocation.
 	Sidreloc string `toml:"sidreloc"`
+	// Exomizer is the exomizer packer; empty means "exomizer" in PATH. It is
+	// only a place to keep the path for now (the settings dialog sets it).
+	Exomizer string `toml:"exomizer"`
 	// DefaultAssembler is "" or "auto", or an assembler ID used when a source
 	// gives no hint (see the toolchain package).
 	DefaultAssembler string `toml:"default_assembler"`
@@ -371,7 +374,7 @@ func (s Settings) Validate() error {
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,
-		"tools.sidreloc": s.Tools.Sidreloc,
+		"tools.sidreloc": s.Tools.Sidreloc, "tools.exomizer": s.Tools.Exomizer,
 	} {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: %s: %w", name, err)

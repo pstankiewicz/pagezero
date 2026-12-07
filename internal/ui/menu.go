@@ -126,6 +126,10 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.trustedBy(s.trustTarget()) != ""
 	case ide.CmdFileSaveAll:
 		return len(s.unsavedNames()) > 0
+	case ide.CmdProjectExport, ide.CmdProjectPortability:
+		return s.ws.Project != nil && !s.ws.Implicit
+	case ide.CmdProjectPortFix:
+		return len(s.pk.issues) > 0
 	case ide.CmdViewSplitRight:
 		return s.groupCount() < 4 && len(s.grid.rows[s.grid.fr]) < 2
 	case ide.CmdViewSplitDown:
@@ -194,7 +198,9 @@ func (s *state) initMenu() {
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
-				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem, cmds(ide.CmdFileExit))
+				cmds(ide.CmdTrustFolder, ide.CmdUntrustFolder), sepItem,
+				cmds(ide.CmdProjectExport, ide.CmdProjectImport, ide.CmdProjectPortability, ide.CmdProjectPortFix), sepItem,
+				cmds(ide.CmdSettingsOpen), sepItem, cmds(ide.CmdFileExit))
 		}},
 		{s.tr.T("menu_edit"), func() []menuItem {
 			return join(cmds(ide.CmdEditUndo, ide.CmdEditRedo, ide.CmdEditCut, ide.CmdEditCopy, ide.CmdEditPaste), sepItem,

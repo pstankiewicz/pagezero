@@ -1,0 +1,129 @@
+package settings
+
+import (
+	"fmt"
+)
+
+// The settings dialog edits a few keys of the user's settings file. Each write
+// touches one line (see editSettingsText), so comments and unknown keys stay.
+
+// ToolKey describes one program setting the dialog shows.
+type ToolKey struct {
+	// ID is the TOML key in [tools], or "vice" for the [vice] c64 entry.
+	ID string
+	// Program is the plain name looked up by Detect.
+	Program string
+}
+
+// ToolKeys lists the programs of the dialog in display order.
+var ToolKeys = []ToolKey{
+	{"vice", "x64sc"},
+	{"java", "java"},
+	{"kickass_jar", "KickAss.jar"},
+	{"acme", "acme"},
+	{"64tass", "64tass"},
+	{"ca65", "ca65"},
+	{"ld65", "ld65"},
+	{"cl65", "cl65"},
+	{"cc65", "cc65"},
+	{"dasm", "dasm"},
+	{"oscar64", "oscar64"},
+	{"llvm_mos", "mos-c64-clang"},
+	{"prog8c", "prog8c"},
+	{"exomizer", "exomizer"},
+	{"sidreloc", "sidreloc"},
+	{"clangd", "clangd"},
+	{"git", "git"},
+}
+
+// Detect looks for the program of a ToolKey in PATH and the standard install
+// folders, the same search Resolve does for a plain name.
+func Detect(id string) (string, error) {
+	for _, k := range ToolKeys {
+		if k.ID == id {
+			return Resolve("", k.Program)
+		}
+	}
+	return "", fmt.Errorf("settings: unknown tool %q", id)
+}
+
+// Tool returns the configured value of a ToolKey ("" when not set).
+func (s Settings) Tool(id string) string {
+	t := s.Tools
+	switch id {
+	case "vice":
+		return s.Vice["c64"]
+	case "java":
+		return t.Java
+	case "kickass_jar":
+		return t.KickAssJar
+	case "acme":
+		return t.Acme
+	case "64tass":
+		return t.Tass64
+	case "ca65":
+		return t.Ca65
+	case "ld65":
+		return t.Ld65
+	case "cl65":
+		return t.Cl65
+	case "cc65":
+		return t.CC65
+	case "dasm":
+		return t.Dasm
+	case "oscar64":
+		return t.Oscar64
+	case "llvm_mos":
+		return t.LLVMMOS
+	case "prog8c":
+		return t.Prog8c
+	case "exomizer":
+		return t.Exomizer
+	case "sidreloc":
+		return t.Sidreloc
+	case "clangd":
+		return t.Clangd
+	case "git":
+		return t.Git
+	}
+	return ""
+}
+
+// SetTool writes one program setting of the dialog: [tools] <id>, or
+// [vice] c64 for "vice". An empty value means "look it up in PATH".
+func SetTool(path, id, value string) error {
+	known := false
+	for _, k := range ToolKeys {
+		known = known || k.ID == id
+	}
+	if !known {
+		return fmt.Errorf("settings: unknown tool %q", id)
+	}
+	if err := checkValue(value); err != nil {
+		return fmt.Errorf("settings: %s: %w", id, err)
+	}
+	table, key := "tools", id
+	if id == "vice" {
+		table, key = "vice", "c64"
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, table, key, tomlString(value)), nil
+	})
+}
+
+// SetEmulatorVideo writes "video" ("pal" or "ntsc") in [emulator].
+func SetEmulatorVideo(path, video string) error {
+	if video != "pal" && video != "ntsc" {
+		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", video)
+	}
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "video", tomlString(video)), nil
+	})
+}
+
+// SetEmulatorWarp writes "warp_until_start" in [emulator].
+func SetEmulatorWarp(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "warp_until_start", fmt.Sprint(on)), nil
+	})
+}

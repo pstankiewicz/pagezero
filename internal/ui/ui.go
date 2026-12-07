@@ -148,6 +148,9 @@ type state struct {
 	lastJob jobKind  // the kind of the last build, run or debug asked for
 	mm      memmapUI // the memory map panel
 	mus     musicUI  // the music panel (music.go)
+	setd    settingsUI
+	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
+	pk      packState        // project package and portability check (project_pack.go)
 
 	help helpUI // the help panel
 	sid  sidUI  // the SID panel: player, HVSC browser, keyboard
@@ -283,6 +286,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerGfxCommands()
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
+	s.registerProjectCommands()
 	s.registerSIDCommands()
 	s.registerShellCommands()
 	s.open(opts.Path, opts.Bench)
@@ -525,6 +529,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.pollDialogs()
 	s.sidFrame(gtx)
 	s.handleKeys(gtx)
+	s.dropFrame()
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]
@@ -549,6 +554,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutNewProject(gtx)
+	s.layoutSettings(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""

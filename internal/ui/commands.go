@@ -55,6 +55,7 @@ func (s *state) discover(arg string) {
 // poll takes in what the background goroutines have produced since the last
 // frame: the project and the controller's status.
 func (s *state) poll() {
+	s.pollPack()
 	if s.wsCh != nil {
 		select {
 		case ws := <-s.wsCh:
@@ -401,6 +402,11 @@ func (s *state) afterPanel(gtx layout.Context) {
 		s.panel.closeReq = false
 		s.panel.visible = false
 		s.focus = true
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.panel.fixReq {
+		s.panel.fixReq = false
+		s.portFixSelected()
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if i := s.panel.activated; i >= 0 {

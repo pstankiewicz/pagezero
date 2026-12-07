@@ -71,6 +71,9 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 	if txt, ok := s.crtMessage(key, arg); ok {
 		return txt, true
 	}
+	if txt, ok := s.portMessage(key, arg); ok {
+		return txt, true
+	}
 	return s.prjMessage(key, arg)
 }
 
@@ -80,6 +83,7 @@ type problemsPanel struct {
 	visible  bool
 	focusReq bool // take the keyboard focus at the next frame
 	closeReq bool // Escape was pressed
+	fixReq   bool // the quick fix key was pressed
 	// activated is the row the user clicked or pressed Enter on, or -1.
 	activated int
 
@@ -139,6 +143,7 @@ func (p *problemsPanel) filters() []event.Filter {
 		key.Filter{Focus: p, Name: key.NameReturn},
 		key.Filter{Focus: p, Name: key.NameEnter},
 		key.Filter{Focus: p, Name: key.NameEscape},
+		key.Filter{Focus: p, Name: ".", Required: key.ModShortcut},
 	}
 }
 

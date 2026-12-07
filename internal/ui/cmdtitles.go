@@ -202,5 +202,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 	if t, ok := s.musicCmdTitle(c); ok {
 		return t
 	}
+	if t, ok := s.projectCmdTitle(c); ok {
+		return t
+	}
 	return string(c)
 }
