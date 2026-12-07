@@ -447,6 +447,24 @@ fully coloured and graphics in their editors, draws, stays idle, and reports
 the peak. It fails when not all 50 files open. Measured on macOS 3-8 runs:
 110.8 to 118.1 MB, so the margin to 120 MB is thin.
 
+On `release-1.0` (branch `f5-ram`) the project run measured 141-149 MB. The
+causes and fixes:
+- the Gio macOS Configure scale bug (title changes while the terminal's
+  display was the main screen made the window 1800x891 pt, drawables
+  3600x1782 px): about 38 MB. Fixed in `third_party/gioui.org`
+  (`pagezero-macos-scale.patch`);
+- the machine code assistant started a check for every assembler and C file
+  at once, each with copies of all assembler texts: about 3 MB. Now at most
+  two checks run, sharing one copy of each text;
+- the BASIC assistant kept every token twice (capitals are a token per
+  letter): about 4 MB. Statements are now views of the line's tokens.
+
+What is left in the project run is mostly the Go heap of the assistants'
+checks and the colouring of all files in one frame (the live heap after it
+is about 12 MB, the peak heap about 45 MB). The no-project run is bimodal:
+about 53 MB with one drawable and 62 MB when a second frame needs a second
+drawable (see `docs/notes/macos-drawables-ram.md`).
+
 Package sizes: `-packages <dir>` (default: the newest directory in
 `dist/release`; `-packages none` skips) checks every `.dmg`, `.zip`,
 `-setup.exe`, `.AppImage`, `.tar.gz` and `.deb` there against 25 MB. Formats
