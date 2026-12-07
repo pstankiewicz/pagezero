@@ -1480,6 +1480,8 @@ vimrc = "~/.vimrc"                # optional, read first; vim.toml wins
 
 ### 9.1 The Git panel
 
+![The Git panel showing the history](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/git.png)
+
 `Git > Toggle Git Panel` (Ctrl+Shift+G; also Ctrl on a Mac, where
 Cmd+Shift+G is Find Previous) opens a panel under the editor with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
 program of `tools.git` (or `git` in PATH) and nothing else: there is no git
@@ -1632,6 +1634,8 @@ drag to move a segment. Tunes of the project and cartridge banks appear in it.
 **Help panel** (`View > Toggle Help Panel`, F1): [section 13](#13-documentation-of-every-memory-cell).
 
 ## 11. Debugger
+
+![The debugger stopped at a breakpoint, with the registers and the I/O chips](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/debugger.png)
 
 The debugger works on source lines of every language (where the toolchain gives
 a line map) over VICE's binary monitor.
@@ -1822,6 +1826,8 @@ information. A debugger cannot see which cartridge bank is switched in.
 
 ## 12. Profiler and raster timeline
 
+![The raster timeline](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/timeline.png)
+
 Both work on a running debug session (F5) and do nothing until you start them.
 They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 
@@ -1872,6 +1878,8 @@ the project's assemblers, and the arguments of BASIC `PEEK`, `POKE`, `SYS` and
 says so and why, instead of guessing.
 
 ## 14. Graphics editors
+
+![The sprite editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sprites.png)
 
 Graphics editors open as tabs. `Tools > Open Graphics File` (or File > Open,
 or the explorer) opens a file by its extension: `.bin`, `.64c` (character
@@ -2024,6 +2032,8 @@ a hires bitmap first and places that in the picture, so cells that do not fit
 are marked.
 
 ### 14.3 Tile/map projects (CharPad)
+
+![The tile and map editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/tilemap.png)
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
 (`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
@@ -2184,6 +2194,8 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   Hints` removes them.
 
 ## 15. Music and SID
+
+![The SID player](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sid-player.png)
 
 PageZero contains a SID emulation (reSIDfp, 6581 and 8580) and plays `.sid`
 files itself. Sound goes to the system's audio output.

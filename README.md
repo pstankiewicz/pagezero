@@ -11,14 +11,14 @@ C64 programs in BASIC, 6502 assembly, C or Prog8, draw graphics, play SID
 music, and step through your code in VICE. Written in Go with the
 [Gio](https://gioui.org) GUI toolkit. No Electron, no telemetry, no accounts.
 
-![The debugger with a raster timeline, over a BASIC program](docs/images/debugger-timeline.png)
+![PageZero stopped at a breakpoint in an interrupt handler, with registers and the I/O chips](docs/images/debugger.png)
 
-*Debugging a BASIC program: the raster timeline shows which routine uses which
-raster lines. (Synthetic demo data.)*
+*PageZero debugging a small demo project through VICE. All screenshots show
+synthetic data.*
 
 ## Contents
 
-[Features](#features) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Features](#features) · [Gallery](#gallery) · [Download](#download) · [Install and first run](#install-and-first-run) ·
 [Requirements](#requirements) · [Documentation](#documentation) ·
 [Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
 
@@ -38,6 +38,15 @@ raster lines. (Synthetic demo data.)*
 | **Localisation** | English and Polish interface; the language follows the system or `-lang` |
 
 The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## Gallery
+
+| | |
+| --- | --- |
+| ![Editor with the 6502 preview](docs/images/editor.png)<br>**Editor**: address, cycles and bytes in the gutter, a minimap, a 6502 preview with cycle counts. | ![Raster timeline](docs/images/timeline.png)<br>**Raster timeline**: which routine uses which raster lines, named after your labels. |
+| ![Sprite editor](docs/images/sprites.png)<br>**Sprite editor**: multicolour sprites, animation, a multiplexer planner. | ![Tile and map editor](docs/images/tilemap.png)<br>**Tile and map editor** (CharPad projects): characters, tiles and a map. |
+| ![SID player](docs/images/sid-player.png)<br>**SID player**: a built-in SID engine with registers and oscilloscopes. | ![Git panel](docs/images/git.png)<br>**Git panel**: changes, branches, history, tags, stash. |
+| ![Tutorial in Polish](docs/images/tutorial-pl.png)<br>**Tutorials** in the side panel, here in the Polish interface. | |
 
 ## Download
 
@@ -111,7 +120,7 @@ You need Go (the version in [`go.mod`](go.mod)) and a C and C++ compiler,
 because the SID engine and the audio output are built with cgo. On macOS
 install the Xcode command line tools. On Linux install `gcc`, `g++`,
 `pkg-config` and the Wayland, X11, EGL/GLES, Vulkan and ALSA development
-packages (the list is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+packages (the list is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml); that workflow runs only when started by hand, see below).
 For Windows packages see [Release and packaging](docs/release.md).
 
 ```sh
@@ -124,7 +133,9 @@ go run ./tools/bench -bin dist/pagezero   # the lightness budgets
 The budgets: cold start under 300 ms, RAM under 70 MB without a project (120 MB
 with a 50-file project), no CPU when idle, a binary under 25 MB. Tests that
 need VICE are opt-in (`PAGEZERO_VICE_TESTS=1`). Packages are built locally with
-`go run ./tools/release`.
+`go run ./tools/release`. Everything is verified locally: there is no CI on
+push. `.github/workflows/ci.yml` can be started by hand (`workflow_dispatch`)
+and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
