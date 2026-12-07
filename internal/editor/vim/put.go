@@ -74,7 +74,7 @@ func (m *Machine) putText(rg Register, n int, before, after bool) {
 			m.h.Edit(at, at, []byte(text))
 		} else {
 			le := lineEnd(d, p)
-			if le == len(d) {
+			if le == d.Len() {
 				// After the last line: the line break goes first.
 				m.h.Edit(le, le, []byte("\n"+strings.TrimSuffix(text, "\n")))
 				at = le + 1
@@ -98,7 +98,7 @@ func (m *Machine) putText(rg Register, n int, before, after bool) {
 	default:
 		text := strings.Repeat(rg.Text, n)
 		at := p
-		if !before && p < len(d) && d[p] != '\n' {
+		if !before && p < d.Len() && d.At(p) != '\n' {
 			at = nextRune(d, p)
 		}
 		m.h.Edit(at, at, []byte(text))
@@ -124,13 +124,13 @@ func (m *Machine) putBlock(rg Register, n int, before bool) {
 	p := m.cur()
 	ls := lineStart(d, p)
 	col := dispCol(d, ls, p, m.ts())
-	if !before && p < len(d) && d[p] != '\n' {
+	if !before && p < d.Len() && d.At(p) != '\n' {
 		col = dispCol(d, ls, nextRune(d, p), m.ts())
 	}
 	lines := strings.Split(rg.Text, "\n")
 	width := 0
 	for _, l := range lines {
-		width = max(width, dispCol([]byte(l), 0, len(l), m.ts()))
+		width = max(width, strWidth(l, m.ts()))
 	}
 	line := m.lineOf(p)
 	for i, part := range lines {
@@ -142,7 +142,7 @@ func (m *Machine) putBlock(rg Register, n int, before bool) {
 		ls := m.buf.LineStart(l)
 		le := lineEnd(d, ls)
 		w := dispCol(d, ls, le, m.ts())
-		text := strings.Repeat(part+strings.Repeat(" ", width-dispCol([]byte(part), 0, len(part), m.ts())), n)
+		text := strings.Repeat(part+strings.Repeat(" ", width-strWidth(part, m.ts())), n)
 		at := offAtCol(d, ls, col, m.ts(), true)
 		if w < col {
 			text = strings.Repeat(" ", col-w) + text

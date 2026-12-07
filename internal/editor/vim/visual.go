@@ -48,13 +48,13 @@ func (m *Machine) showVisual() {
 	switch m.mode {
 	case Visual:
 		if c >= s {
-			m.h.SetSels([]buffer.Sel{{Anchor: s, Head: min(nextRune(d, c), len(d))}}, 0)
+			m.h.SetSels([]buffer.Sel{{Anchor: s, Head: min(nextRune(d, c), d.Len())}}, 0)
 		} else {
-			m.h.SetSels([]buffer.Sel{{Anchor: min(nextRune(d, s), len(d)), Head: c}}, 0)
+			m.h.SetSels([]buffer.Sel{{Anchor: min(nextRune(d, s), d.Len()), Head: c}}, 0)
 		}
 	case VisualLine:
 		l1, l2 := lineStart(d, min(s, c)), lineEnd(d, max(s, c))
-		if l2 < len(d) {
+		if l2 < d.Len() {
 			l2++
 		}
 		if c >= s {
@@ -124,7 +124,7 @@ func (m *Machine) region() visRegion {
 		s, e := min(m.vis.start, m.vis.cur), max(m.vis.start, m.vis.cur)
 		r.lines = m.lineOf(e) - m.lineOf(s) + 1
 		if r.lines == 1 {
-			r.cols = len([]rune(string(d[s:min(nextRune(d, e), len(d))])))
+			r.cols = len([]rune(string(d.Slice(s, min(nextRune(d, e), d.Len())))))
 		} else {
 			r.cols = dispCol(d, lineStart(d, e), e, m.ts())
 		}
@@ -175,7 +175,7 @@ func (m *Machine) visualRange() opRange {
 		sl, cl := lineStart(d, s), lineStart(d, c)
 		cs, cc := dispCol(d, sl, s, ts), dispCol(d, cl, c, ts)
 		ce := func(ls, p int) int {
-			if p < len(d) && d[p] != '\n' {
+			if p < d.Len() && d.At(p) != '\n' {
 				return dispCol(d, ls, nextRune(d, p), ts) - 1
 			}
 			return dispCol(d, ls, p, ts)
@@ -185,7 +185,7 @@ func (m *Machine) visualRange() opRange {
 			c1: min(cs, cc), c2: max(es, ec), eol: m.vis.eol}
 	}
 	lo, hi := min(s, c), max(s, c)
-	return opRange{start: lo, end: min(nextRune(d, hi), len(d))}
+	return opRange{start: lo, end: min(nextRune(d, hi), d.Len())}
 }
 
 // execVisual runs a command of visual mode.
@@ -238,7 +238,7 @@ func (m *Machine) execVisual(c ncmd) bool {
 		if r.keepWant && m.wantEnd && m.mode == VisualBlock {
 			m.vis.eol = true
 		}
-		m.vis.cur = min(r.pos, len(d))
+		m.vis.cur = min(r.pos, d.Len())
 		if m.mode == Visual && m.wantEnd && (r.wantEnd || r.keepWant) {
 			m.vis.cur = lineEnd(d, m.vis.cur) // v$ takes the line break too
 		}
@@ -253,7 +253,7 @@ func (m *Machine) execVisual(c ncmd) bool {
 	}
 	if c.name == "*" || c.name == "#" {
 		rg := m.visualRange()
-		text := string(d[rg.start:rg.end])
+		text := string(d.Slice(rg.start, rg.end))
 		if rg.kind != Charwise || text == "" || strings.Contains(text, "\n") {
 			return false
 		}
@@ -403,7 +403,7 @@ func (m *Machine) visualObject(c ncmd) bool {
 	at := m.vis.cur
 	single := m.vis.start == m.vis.cur
 	if !single && m.vis.cur >= m.vis.start {
-		at = min(nextRune(d, m.vis.cur), len(d))
+		at = min(nextRune(d, m.vis.cur), d.Len())
 	}
 	o, ok := m.textObject(c.name, c.count, at)
 	if !ok {
@@ -454,7 +454,7 @@ func (m *Machine) visualReplace(rg opRange, k Key) bool {
 		d := m.data()
 		var b strings.Builder
 		for i := s; i < e; {
-			if d[i] == '\n' {
+			if d.At(i) == '\n' {
 				b.WriteByte('\n')
 				i++
 				continue

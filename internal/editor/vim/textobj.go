@@ -53,13 +53,13 @@ func (m *Machine) textObject(name string, count int, off int) (objRange, bool) {
 }
 
 // wordObject is iw, aw, iW and aW, within the line.
-func (m *Machine) wordObject(d []byte, off, n int, inner, big bool) (objRange, bool) {
+func (m *Machine) wordObject(d *text, off, n int, inner, big bool) (objRange, bool) {
 	ls, le := lineStart(d, off), lineEnd(d, off)
 	if ls == le {
 		return objRange{}, false
 	}
 	off = min(off, prevRune(d, le))
-	cls := func(p int) int { return m.charClass(d[p], big) }
+	cls := func(p int) int { return m.charClass(d.At(p), big) }
 	runStart := func(p int) int {
 		c := cls(p)
 		for p > ls && cls(p-1) == c {
@@ -104,23 +104,23 @@ func (m *Machine) wordObject(d []byte, off, n int, inner, big bool) (objRange, b
 }
 
 // sentenceObject is is and as.
-func (m *Machine) sentenceObject(d []byte, off int, inner bool) (objRange, bool) {
-	if len(d) == 0 {
+func (m *Machine) sentenceObject(d *text, off int, inner bool) (objRange, bool) {
+	if d.Len() == 0 {
 		return objRange{}, false
 	}
-	start := m.sentence(d, min(off+1, len(d)), 1, false)
+	start := m.sentence(d, min(off+1, d.Len()), 1, false)
 	if start > off {
 		start = off
 	}
 	end := m.sentence(d, start, 1, true)
 	if end <= start {
-		end = len(d)
+		end = d.Len()
 	}
-	if end == clampNormal(d, len(d)) && end < len(d) {
-		end = len(d)
+	if end == clampNormal(d, d.Len()) && end < d.Len() {
+		end = d.Len()
 	}
 	e := end
-	for e > start && (isBlank(d[e-1]) || d[e-1] == '\n') {
+	for e > start && (isBlank(d.At(e-1)) || d.At(e-1) == '\n') {
 		e--
 	}
 	if inner {
@@ -131,7 +131,7 @@ func (m *Machine) sentenceObject(d []byte, off int, inner bool) (objRange, bool)
 
 // paragraphObject is ip and ap: a run of lines that are all empty or all
 // not; ap adds the empty lines after (or before) it.
-func (m *Machine) paragraphObject(d []byte, off, n int, inner bool) (objRange, bool) {
+func (m *Machine) paragraphObject(d *text, off, n int, inner bool) (objRange, bool) {
 	line := m.lineOf(off)
 	last := m.lastLine()
 	blank := func(l int) bool { return emptyLine(d, m.buf.LineStart(l)) }
@@ -170,15 +170,15 @@ func (m *Machine) paragraphObject(d []byte, off, n int, inner bool) (objRange, b
 // bracketObject is i( a( and the other bracket pairs: the n-th pair around
 // off. The inner object of a block whose brackets stand on lines of their own
 // is the lines between them.
-func bracketObject(d []byte, off, n int, open, close byte, inner bool) (objRange, bool) {
-	if off < len(d) && d[off] == close {
+func bracketObject(d *text, off, n int, open, close byte, inner bool) (objRange, bool) {
+	if off < d.Len() && d.At(off) == close {
 		off-- // on the closing bracket: its pair
 	}
 	o := -1
 	depth := 0
 	found := 0
-	for q := min(off, len(d)-1); q >= 0; q-- {
-		switch d[q] {
+	for q := min(off, d.Len()-1); q >= 0; q-- {
+		switch d.At(q) {
 		case close:
 			depth++
 		case open:
@@ -200,10 +200,10 @@ func bracketObject(d []byte, off, n int, open, close byte, inner bool) (objRange
 	}
 	c := -1
 	depth = 0
-	for q := o + 1; q < len(d); q++ {
-		if d[q] == open {
+	for q := o + 1; q < d.Len(); q++ {
+		if d.At(q) == open {
 			depth++
-		} else if d[q] == close {
+		} else if d.At(q) == close {
 			if depth == 0 {
 				c = q
 				break
@@ -218,10 +218,10 @@ func bracketObject(d []byte, off, n int, open, close byte, inner bool) (objRange
 		return objRange{start: o, end: c + 1}, true
 	}
 	s, e := o+1, c
-	if s < e && d[s] == '\n' {
+	if s < e && d.At(s) == '\n' {
 		s++
 	}
-	if ls := lineStart(d, e); ls > s && len(bytes.Trim(d[ls:e], " \t")) == 0 {
+	if ls := lineStart(d, e); ls > s && len(bytes.Trim(d.Slice(ls, e), " \t")) == 0 {
 		e = ls
 	}
 	return objRange{start: s, end: e}, true
@@ -229,15 +229,15 @@ func bracketObject(d []byte, off, n int, open, close byte, inner bool) (objRange
 
 // quoteObject is i" a" and the other quotes, within the line. A backslash
 // escapes a quote.
-func quoteObject(d []byte, off int, q byte, inner bool) (objRange, bool) {
+func quoteObject(d *text, off int, q byte, inner bool) (objRange, bool) {
 	ls, le := lineStart(d, off), lineEnd(d, off)
 	var quotes []int
 	for i := ls; i < le; i++ {
-		if d[i] == '\\' {
+		if d.At(i) == '\\' {
 			i++
 			continue
 		}
-		if d[i] == q {
+		if d.At(i) == q {
 			quotes = append(quotes, i)
 		}
 	}
@@ -264,12 +264,12 @@ func quoteObject(d []byte, off int, q byte, inner bool) (objRange, bool) {
 		return objRange{start: o + 1, end: c}, true
 	}
 	s, e := o, c+1
-	if e < le && isBlank(d[e]) {
-		for e < le && isBlank(d[e]) {
+	if e < le && isBlank(d.At(e)) {
+		for e < le && isBlank(d.At(e)) {
 			e++
 		}
 	} else {
-		for s > ls && isBlank(d[s-1]) {
+		for s > ls && isBlank(d.At(s-1)) {
 			s--
 		}
 	}
@@ -280,8 +280,8 @@ func quoteObject(d []byte, off int, q byte, inner bool) (objRange, bool) {
 const maxTagScan = 1 << 20
 
 // tagObject is it and at: the n-th pair of <tag> and </tag> around off.
-func tagObject(d []byte, off, n int, inner bool) (objRange, bool) {
-	if len(d) > maxTagScan {
+func tagObject(d *text, off, n int, inner bool) (objRange, bool) {
+	if d.Len() > maxTagScan {
 		return objRange{}, false
 	}
 	type tag struct {
@@ -291,15 +291,15 @@ func tagObject(d []byte, off, n int, inner bool) (objRange, bool) {
 	type pair struct{ open, close tag }
 	var stack []tag
 	var pairs []pair
-	for i := 0; i < len(d); i++ {
-		if d[i] != '<' {
+	for i := 0; i < d.Len(); i++ {
+		if d.At(i) != '<' {
 			continue
 		}
-		j := bytes.IndexByte(d[i:], '>')
+		j := bytes.IndexByte(d.Slice(i, d.Len()), '>')
 		if j < 0 {
 			break
 		}
-		body := string(d[i+1 : i+j])
+		body := string(d.Slice(i+1, i+j))
 		end := i + j + 1
 		switch {
 		case body == "" || body[0] == '!' || body[0] == '?' || strings.HasSuffix(body, "/"):

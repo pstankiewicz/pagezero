@@ -198,23 +198,23 @@ func (m *Machine) cmdInsert(s string) {
 func (m *Machine) cmdRegister(k Key) bool {
 	m.cl.ctrlR = false
 	d := m.data()
-	p := min(m.cl.start, len(d))
+	p := min(m.cl.start, d.Len())
 	switch {
 	case k.Ctrl('w'):
 		if s, e, ok := m.keywordAt(d, p); ok {
-			m.cmdInsert(string(d[s:e]))
+			m.cmdInsert(string(d.Slice(s, e)))
 		}
 	case k.Ctrl('a'):
 		s, e := p, p
-		for s > 0 && !isBlank(d[s-1]) && d[s-1] != '\n' {
+		for s > 0 && !isBlank(d.At(s-1)) && d.At(s-1) != '\n' {
 			s--
 		}
-		for e < len(d) && !isBlank(d[e]) && d[e] != '\n' {
+		for e < d.Len() && !isBlank(d.At(e)) && d.At(e) != '\n' {
 			e++
 		}
-		m.cmdInsert(string(d[s:e]))
+		m.cmdInsert(string(d.Slice(s, e)))
 	case k.Ctrl('l'):
-		m.cmdInsert(string(d[lineStart(d, p):lineEnd(d, p)]))
+		m.cmdInsert(string(d.Slice(lineStart(d, p), lineEnd(d, p))))
 	case k.Mod == 0 && k.R < 0x80 && validReg(k.R):
 		reg := byte(k.R)
 		if isClipboard(reg) {

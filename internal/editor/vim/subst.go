@@ -1,6 +1,7 @@
 package vim
 
 import (
+	"bytes"
 	"sort"
 	"strings"
 	"unicode"
@@ -249,22 +250,20 @@ func expandTilde(rep, prev string) string {
 // findSubs finds the matches that start on lines l1..l2 (all with g, the
 // first of each line without) and their replacements.
 func (m *Machine) findSubs(c *compiled, rep string, l1, l2 int, all bool) []subMatch {
-	d := m.data()
-	from := m.buf.LineStart(l1)
-	to := lineEnd(d, m.buf.LineStart(l2))
+	b, base, to := m.lineBytes(l1, l2)
 	var subs []subMatch
-	line, lp := l1, from
+	line, lp := l1, 0
 	lastLine := -1
-	c.mt.Each(d, from, len(d)+1, func(loc []int) bool {
+	c.mt.Each(b, 0, to+1, func(loc []int) bool {
 		s, e, ok := c.span(loc)
-		if !ok || s < from {
+		if !ok || s < 0 {
 			return true
 		}
 		if s > to {
 			return false
 		}
 		for lp < s {
-			if d[lp] == '\n' {
+			if b[lp] == '\n' {
 				line++
 			}
 			lp++
@@ -273,10 +272,21 @@ func (m *Machine) findSubs(c *compiled, rep string, l1, l2 int, all bool) []subM
 			return true
 		}
 		lastLine = line
-		subs = append(subs, subMatch{s: s, e: e, line: line, text: expandSub(rep, d, loc, c)})
+		subs = append(subs, subMatch{s: base + s, e: base + e, line: line, text: expandSub(rep, b, loc, c)})
 		return true
 	})
 	return subs
+}
+
+// lineBytes returns the text of lines l1..l2 and two lines after them (for
+// patterns that match line breaks), where it starts and where line l2
+// ends in it. :s and :g read only these, so a :g that runs :s on every
+// line stays linear.
+func (m *Machine) lineBytes(l1, l2 int) (b []byte, base, to int) {
+	base = m.buf.LineStart(l1)
+	end := m.buf.LineEnd(min(l2+2, m.lastLine()))
+	b = m.buf.Slice(base, end, nil)
+	return b, base, m.buf.LineEnd(l2) - base
 }
 
 func countLines(subs []subMatch) int {
@@ -303,7 +313,7 @@ func (m *Machine) applySubs(subs []subMatch) int {
 		var b strings.Builder
 		p := subs[0].s
 		for _, s := range subs {
-			b.Write(d[p:s.s])
+			b.Write(d.Slice(p, s.s))
 			b.WriteString(s.text)
 			p = s.e
 		}
@@ -537,21 +547,19 @@ func (m *Machine) exGlobal(c *exCmd) bool {
 		return false
 	}
 	// The lines that match.
-	d := m.data()
-	from := m.buf.LineStart(l1)
-	to := lineEnd(d, m.buf.LineStart(l2))
+	b, base, to := m.lineBytes(l1, l2)
 	hit := make([]bool, l2-l1+1)
-	line, lp := l1, from
-	comp.mt.Each(d, from, to+1, func(loc []int) bool {
+	line, lp := l1, 0
+	comp.mt.Each(b, 0, to+1, func(loc []int) bool {
 		s, _, ok := comp.span(loc)
-		if !ok || s < from {
+		if !ok || s < 0 {
 			return true
 		}
 		if s > to {
 			return false
 		}
 		for lp < s {
-			if d[lp] == '\n' {
+			if b[lp] == '\n' {
 				line++
 			}
 			lp++
@@ -561,12 +569,14 @@ func (m *Machine) exGlobal(c *exCmd) bool {
 	})
 	invert := c.name == "vglobal"
 	var offs []int
-	lp = from
+	lp = 0
 	for i := range hit {
 		if hit[i] != invert {
-			offs = append(offs, lp)
+			offs = append(offs, base+lp)
 		}
-		lp = lineEnd(d, lp) + 1
+		if n := bytes.IndexByte(b[lp:], '\n'); n >= 0 {
+			lp += n + 1
+		}
 	}
 	if len(offs) == 0 {
 		if invert {

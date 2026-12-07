@@ -189,11 +189,11 @@ func (m *Machine) motionRange(c ncmd, from int) (opRange, bool) {
 	name := c.name
 	var r mres
 	var ok bool
-	if c.op == "c" && (name == "w" || name == "W") && from < len(d) && !isBlank(d[from]) && d[from] != '\n' {
+	if c.op == "c" && (name == "w" || name == "W") && from < d.Len() && !isBlank(d.At(from)) && d.At(from) != '\n' {
 		// "cw" is "ce", without the blanks after the word.
 		big := name == "W"
 		p := from
-		if q := nextRune(d, p); q < len(d) && d[q] != '\n' && m.charClass(d[q], big) == m.charClass(d[p], big) {
+		if q := nextRune(d, p); q < d.Len() && d.At(q) != '\n' && m.charClass(d.At(q), big) == m.charClass(d.At(p), big) {
 			p, _ = m.endWord(d, p, big)
 		}
 		for i := 1; i < c.count1(); i++ {
@@ -213,7 +213,7 @@ func (m *Machine) motionRange(c ncmd, from int) (opRange, bool) {
 		return m.forced(c, lineRange(m.lineOf(from), m.lineOf(r.pos)), from, r.pos), true
 	}
 	s, e := min(from, r.pos), max(from, r.pos)
-	if r.inclusive && e < len(d) {
+	if r.inclusive && e < d.Len() {
 		e = nextRune(d, e)
 	}
 	rg := opRange{start: s, end: e, name: name}
@@ -239,7 +239,7 @@ func (m *Machine) forced(c ncmd, rg opRange, from, to int) opRange {
 		}
 		if rg.end > rg.start && rg.end == nextRune(d, max(from, to)) {
 			rg.end = max(from, to) // inclusive becomes exclusive
-		} else if rg.end < len(d) {
+		} else if rg.end < d.Len() {
 			rg.end = nextRune(d, rg.end)
 		}
 	case "V":
@@ -320,7 +320,7 @@ func (m *Machine) rangeText(rg opRange) Register {
 	case Linewise:
 		s := m.buf.LineStart(rg.l1)
 		e := lineEnd(d, m.buf.LineStart(rg.l2))
-		return Register{Text: string(d[s:e]) + "\n", Kind: Linewise}
+		return Register{Text: string(d.Slice(s, e)) + "\n", Kind: Linewise}
 	case Blockwise:
 		var b strings.Builder
 		for l := rg.l1; l <= rg.l2; l++ {
@@ -328,15 +328,15 @@ func (m *Machine) rangeText(rg opRange) Register {
 			if l > rg.l1 {
 				b.WriteByte('\n')
 			}
-			b.Write(d[s:e])
+			b.Write(d.Slice(s, e))
 		}
 		return Register{Text: b.String(), Kind: Blockwise}
 	}
-	return Register{Text: string(d[rg.start:rg.end]), Kind: Charwise}
+	return Register{Text: string(d.Slice(rg.start, rg.end)), Kind: Charwise}
 }
 
 // blockCols returns the bytes of line l that a block covers.
-func (m *Machine) blockCols(d []byte, l int, rg opRange) (int, int) {
+func (m *Machine) blockCols(d *text, l int, rg opRange) (int, int) {
 	ls := m.buf.LineStart(l)
 	le := lineEnd(d, ls)
 	s := offAtCol(d, ls, rg.c1, m.ts(), true)
@@ -453,7 +453,7 @@ func (m *Machine) opChange(rg opRange, reg byte) bool {
 		e := lineEnd(d, m.buf.LineStart(rg.l2))
 		ind := ""
 		if m.sh.Opt.AutoIndent {
-			ind = string(d[s:firstNonBlank(d, s)])
+			ind = string(d.Slice(s, firstNonBlank(d, s)))
 			if strings.ContainsRune(ind, '\n') {
 				ind = ""
 			}
@@ -528,7 +528,7 @@ func (m *Machine) opShift(rg opRange, right bool, times int) bool {
 		d := m.data()
 		ls := m.buf.LineStart(l)
 		nb := firstNonBlank(d, ls)
-		if nb == len(d) || d[nb] == '\n' {
+		if nb == d.Len() || d.At(nb) == '\n' {
 			if right || nb == ls {
 				continue // empty lines are not shifted
 			}
@@ -564,8 +564,8 @@ func (m *Machine) opIndent(rg opRange) bool {
 	d := m.data()
 	s := m.buf.LineStart(l1)
 	e := lineEnd(d, m.buf.LineStart(l2))
-	if out, ok := m.h.Format(d[s:e]); ok {
-		if string(out) != string(d[s:e]) {
+	if out, ok := m.h.Format(d.Slice(s, e)); ok {
+		if string(out) != string(d.Slice(s, e)) {
 			m.h.Edit(s, e, out)
 		}
 		m.setCur(m.firstNB(l1))
@@ -577,9 +577,9 @@ func (m *Machine) opIndent(rg opRange) bool {
 	for l := l1 - 1; l >= 0; l-- {
 		ls := m.buf.LineStart(l)
 		nb := firstNonBlank(d, ls)
-		if nb < len(d) && d[nb] != '\n' {
+		if nb < d.Len() && d.At(nb) != '\n' {
 			prev = dispCol(d, ls, nb, m.ts())
-			t := strings.TrimRight(string(d[nb:lineEnd(d, ls)]), " \t")
+			t := strings.TrimRight(string(d.Slice(nb, lineEnd(d, ls))), " \t")
 			prevOpen = strings.HasSuffix(t, "{")
 			break
 		}
@@ -588,7 +588,7 @@ func (m *Machine) opIndent(rg opRange) bool {
 		d = m.data()
 		ls := m.buf.LineStart(l)
 		nb := firstNonBlank(d, ls)
-		if nb == len(d) || d[nb] == '\n' {
+		if nb == d.Len() || d.At(nb) == '\n' {
 			if nb > ls {
 				m.h.Edit(ls, nb, nil)
 			}
@@ -601,12 +601,12 @@ func (m *Machine) opIndent(rg opRange) bool {
 				w += sw
 			}
 		}
-		if d[nb] == '}' {
+		if d.At(nb) == '}' {
 			w = max(w-sw, 0)
 		}
-		t := strings.TrimRight(string(d[nb:lineEnd(d, ls)]), " \t")
+		t := strings.TrimRight(string(d.Slice(nb, lineEnd(d, ls))), " \t")
 		prev, prevOpen = w, strings.HasSuffix(t, "{")
-		if ind := m.indentText(w); ind != string(d[ls:nb]) {
+		if ind := m.indentText(w); ind != string(d.Slice(ls, nb)) {
 			m.h.Edit(ls, nb, []byte(ind))
 		}
 	}
@@ -656,7 +656,7 @@ func (m *Machine) opCase(rg opRange, op string) bool {
 		for l := rg.l1; l <= rg.l2; l++ {
 			s, e := m.blockCols(m.data(), l, rg)
 			if e > s {
-				m.h.Edit(s, e, convertCase(m.data()[s:e], op))
+				m.h.Edit(s, e, convertCase(m.data().Slice(s, e), op))
 			}
 		}
 		ls := m.buf.LineStart(rg.l1)
@@ -665,7 +665,7 @@ func (m *Machine) opCase(rg opRange, op string) bool {
 		s := m.buf.LineStart(rg.l1)
 		e := lineEnd(d, m.buf.LineStart(rg.l2))
 		cur := m.cur()
-		m.h.Edit(s, e, convertCase(d[s:e], op))
+		m.h.Edit(s, e, convertCase(d.Slice(s, e), op))
 		if m.visOp {
 			m.setCur(s)
 		} else {
@@ -673,7 +673,7 @@ func (m *Machine) opCase(rg opRange, op string) bool {
 		}
 	default:
 		if rg.end > rg.start {
-			m.h.Edit(rg.start, rg.end, convertCase(d[rg.start:rg.end], op))
+			m.h.Edit(rg.start, rg.end, convertCase(d.Slice(rg.start, rg.end), op))
 		}
 		m.setCur(rg.start)
 	}
@@ -694,7 +694,7 @@ func (m *Machine) execCommand(c ncmd) bool {
 			"S": {op: "c", linewise: true}, "Y": {op: "y", linewise: true},
 		}[c.name]
 		alias.count, alias.reg = c.count, c.reg
-		if (c.name == "x" || c.name == "<Del>" || c.name == "s") && (from >= len(d) || d[from] == '\n') {
+		if (c.name == "x" || c.name == "<Del>" || c.name == "s") && (from >= d.Len() || d.At(from) == '\n') {
 			if c.name == "s" {
 				m.changed = true
 				m.enterInsert('c', 1)
@@ -720,7 +720,7 @@ func (m *Machine) execCommand(c ncmd) bool {
 		if m.readOnly() {
 			return false
 		}
-		if from >= len(d) || d[from] == '\n' {
+		if from >= d.Len() || d.At(from) == '\n' {
 			return false
 		}
 		e := from
@@ -729,7 +729,7 @@ func (m *Machine) execCommand(c ncmd) bool {
 			e = nextRune(d, e)
 		}
 		m.changed = true
-		m.h.Edit(from, e, convertCase(d[from:e], "~"))
+		m.h.Edit(from, e, convertCase(d.Slice(from, e), "~"))
 		m.setCur(clampNormal(m.data(), e))
 		return true
 	case "u", "<C-r>":
@@ -898,7 +898,7 @@ func (m *Machine) insertAt(name string, from int) {
 	p := from
 	switch name {
 	case "a":
-		if p < len(d) && d[p] != '\n' {
+		if p < d.Len() && d.At(p) != '\n' {
 			p = nextRune(d, p)
 		}
 	case "I":
@@ -909,7 +909,7 @@ func (m *Machine) insertAt(name string, from int) {
 		p = lineEnd(d, p)
 	case "gi":
 		if off, ok := m.bs.marks['^']; ok {
-			p = min(off, len(d))
+			p = min(off, d.Len())
 		}
 	}
 	sels, prim := m.h.Sels()
@@ -919,7 +919,7 @@ func (m *Machine) insertAt(name string, from int) {
 			q := sels[i].Head
 			switch name {
 			case "a":
-				if q < len(d) && d[q] != '\n' {
+				if q < d.Len() && d.At(q) != '\n' {
 					q = nextRune(d, q)
 				}
 			case "A":
@@ -953,12 +953,12 @@ func (m *Machine) join(line, n int, spaces bool) bool {
 		}
 		sep := ""
 		if spaces {
-			nextEmpty := nb >= len(d) || d[nb] == '\n'
-			endsBlank := le > ls && isBlank(d[le-1])
+			nextEmpty := nb >= d.Len() || d.At(nb) == '\n'
+			endsBlank := le > ls && isBlank(d.At(le-1))
 			switch {
 			case nextEmpty || endsBlank || le == ls:
-			case d[nb] == ')':
-			case m.sh.Opt.JoinSpaces && le > ls && strings.IndexByte(".!?", d[le-1]) >= 0:
+			case d.At(nb) == ')':
+			case m.sh.Opt.JoinSpaces && le > ls && strings.IndexByte(".!?", d.At(le-1)) >= 0:
 				sep = "  "
 			default:
 				sep = " "

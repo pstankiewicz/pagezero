@@ -29,37 +29,37 @@ func (m *Machine) charClass(c byte, big bool) int {
 }
 
 // emptyLine reports whether off is on an empty line.
-func emptyLine(d []byte, off int) bool {
-	return off <= len(d) && (off == len(d) || d[off] == '\n') && (off == 0 || d[off-1] == '\n')
+func emptyLine(d *text, off int) bool {
+	return off <= d.Len() && (off == d.Len() || d.At(off) == '\n') && (off == 0 || d.At(off-1) == '\n')
 }
 
 // fwdWord is "w": the start of the next word. With eol (an operator's last
 // word) it stops at the end of the line the word ends.
-func (m *Machine) fwdWord(d []byte, p int, big, eol bool) (int, bool) {
-	if p >= len(d) {
+func (m *Machine) fwdWord(d *text, p int, big, eol bool) (int, bool) {
+	if p >= d.Len() {
 		return p, false
 	}
 	start := p
-	if d[p] != '\n' {
-		c := m.charClass(d[p], big)
+	if d.At(p) != '\n' {
+		c := m.charClass(d.At(p), big)
 		if c != 0 {
-			for p < len(d) && d[p] != '\n' && m.charClass(d[p], big) == c {
+			for p < d.Len() && d.At(p) != '\n' && m.charClass(d.At(p), big) == c {
 				p = nextRune(d, p)
 			}
-			if eol && (p == len(d) || d[p] == '\n') {
+			if eol && (p == d.Len() || d.At(p) == '\n') {
 				return p, true // an operator stops at the end of the line
 			}
 		}
 	}
-	for p < len(d) {
-		if d[p] == '\n' {
+	for p < d.Len() {
+		if d.At(p) == '\n' {
 			p++
-			if p < len(d) && d[p] == '\n' {
+			if p < d.Len() && d.At(p) == '\n' {
 				return p, true // an empty line is a word
 			}
 			continue
 		}
-		if isBlank(d[p]) {
+		if isBlank(d.At(p)) {
 			p++
 			continue
 		}
@@ -69,22 +69,22 @@ func (m *Machine) fwdWord(d []byte, p int, big, eol bool) (int, bool) {
 }
 
 // endWord is "e": the end of the word (the next one when already there).
-func (m *Machine) endWord(d []byte, p int, big bool) (int, bool) {
+func (m *Machine) endWord(d *text, p int, big bool) (int, bool) {
 	start := p
-	if p >= len(d) {
+	if p >= d.Len() {
 		return p, false
 	}
 	p = nextRune(d, p)
-	for p < len(d) && (isBlank(d[p]) || d[p] == '\n') {
+	for p < d.Len() && (isBlank(d.At(p)) || d.At(p) == '\n') {
 		p++
 	}
-	if p >= len(d) {
-		return prevRune(d, len(d)), start < prevRune(d, len(d))
+	if p >= d.Len() {
+		return prevRune(d, d.Len()), start < prevRune(d, d.Len())
 	}
-	c := m.charClass(d[p], big)
+	c := m.charClass(d.At(p), big)
 	for {
 		q := nextRune(d, p)
-		if q >= len(d) || d[q] == '\n' || m.charClass(d[q], big) != c {
+		if q >= d.Len() || d.At(q) == '\n' || m.charClass(d.At(q), big) != c {
 			break
 		}
 		p = q
@@ -94,31 +94,31 @@ func (m *Machine) endWord(d []byte, p int, big bool) (int, bool) {
 
 // backWord is "b": the start of the word (the previous one when already
 // there).
-func (m *Machine) backWord(d []byte, p int, big bool) (int, bool) {
+func (m *Machine) backWord(d *text, p int, big bool) (int, bool) {
 	if p <= 0 {
 		return 0, false
 	}
 	start := p
 	p = prevRune(d, p)
-	for p > 0 && (isBlank(d[p]) || d[p] == '\n') && !emptyLine(d, p) {
+	for p > 0 && (isBlank(d.At(p)) || d.At(p) == '\n') && !emptyLine(d, p) {
 		p--
 	}
-	if emptyLine(d, p) || isBlank(d[p]) {
+	if emptyLine(d, p) || isBlank(d.At(p)) {
 		return p, p != start
 	}
-	c := m.charClass(d[p], big)
-	for p > 0 && d[p-1] != '\n' && m.charClass(d[p-1], big) == c {
+	c := m.charClass(d.At(p), big)
+	for p > 0 && d.At(p-1) != '\n' && m.charClass(d.At(p-1), big) == c {
 		p = prevRune(d, p)
 	}
 	return p, p != start
 }
 
 // backEndWord is "ge": the end of the previous word.
-func (m *Machine) backEndWord(d []byte, p int, big bool) (int, bool) {
+func (m *Machine) backEndWord(d *text, p int, big bool) (int, bool) {
 	start := p
-	if p < len(d) && d[p] != '\n' {
-		if c := m.charClass(d[p], big); c != 0 {
-			for p > 0 && d[p-1] != '\n' && m.charClass(d[p-1], big) == c {
+	if p < d.Len() && d.At(p) != '\n' {
+		if c := m.charClass(d.At(p), big); c != 0 {
+			for p > 0 && d.At(p-1) != '\n' && m.charClass(d.At(p-1), big) == c {
 				p--
 			}
 		}
@@ -127,7 +127,7 @@ func (m *Machine) backEndWord(d []byte, p int, big bool) (int, bool) {
 		return start, false
 	}
 	p = prevRune(d, p)
-	for p > 0 && (isBlank(d[p]) || d[p] == '\n') && !emptyLine(d, p) {
+	for p > 0 && (isBlank(d.At(p)) || d.At(p) == '\n') && !emptyLine(d, p) {
 		p--
 	}
 	return p, p != start
@@ -203,7 +203,7 @@ func (m *Machine) motion(name string, arg Key, count int, from int, op string) (
 			switch {
 			case p < limit:
 				p = nextRune(d, p)
-			case name == " " && le < len(d):
+			case name == " " && le < d.Len():
 				p = le + 1
 				le = lineEnd(d, p)
 				limit = lastChar(d, p)
@@ -270,7 +270,7 @@ func (m *Machine) motion(name string, arg Key, count int, from int, op string) (
 		}
 		s := m.buf.LineStart(line)
 		p := lineEnd(d, s)
-		for p > s && isBlank(d[p-1]) {
+		for p > s && isBlank(d.At(p-1)) {
 			p--
 		}
 		if p > s {
@@ -363,9 +363,9 @@ func (m *Machine) motion(name string, arg Key, count int, from int, op string) (
 		if r.pos == from {
 			return r, false
 		}
-		if name == "}" && r.pos == len(d) && op != "" {
+		if name == "}" && r.pos == d.Len() && op != "" {
 			r.inclusive = false
-		} else if name == "}" && r.pos == len(d) {
+		} else if name == "}" && r.pos == d.Len() {
 			r.pos = clampNormal(d, r.pos)
 		}
 		r.jump = true
@@ -447,10 +447,10 @@ func (m *Machine) findInLine(from int, kind, ch rune, n int, repeat bool) (mres,
 	for i := 0; i < n; i++ {
 		if fwd {
 			q := nextRune(d, p)
-			if kind == 't' && (i > 0 || repeat) && q < le && strings.HasPrefix(string(d[q:min(q+4, le)]), want) {
+			if kind == 't' && (i > 0 || repeat) && q < le && strings.HasPrefix(string(d.Slice(q, min(q+4, le))), want) {
 				q = nextRune(d, q)
 			}
-			j := strings.Index(string(d[min(q, le):le]), want)
+			j := strings.Index(string(d.Slice(min(q, le), le)), want)
 			if j < 0 {
 				return r, false
 			}
@@ -458,11 +458,11 @@ func (m *Machine) findInLine(from int, kind, ch rune, n int, repeat bool) (mres,
 		} else {
 			q := p
 			if kind == 'T' && (i > 0 || repeat) && q > ls {
-				if pr := prevRune(d, q); strings.HasPrefix(string(d[pr:q]), want) {
+				if pr := prevRune(d, q); strings.HasPrefix(string(d.Slice(pr, q)), want) {
 					q = pr
 				}
 			}
-			j := strings.LastIndex(string(d[ls:q]), want)
+			j := strings.LastIndex(string(d.Slice(ls, q)), want)
 			if j < 0 {
 				return r, false
 			}
@@ -484,16 +484,16 @@ func (m *Machine) findInLine(from int, kind, ch rune, n int, repeat bool) (mres,
 
 // matchPair is "%": the bracket that matches the first bracket at or after
 // off on its line.
-func matchPair(d []byte, off int) (int, bool) {
+func matchPair(d *text, off int) (int, bool) {
 	le := lineEnd(d, off)
 	p := off
-	for p < le && strings.IndexByte("()[]{}", d[p]) < 0 {
+	for p < le && strings.IndexByte("()[]{}", d.At(p)) < 0 {
 		p++
 	}
 	if p >= le {
 		return 0, false
 	}
-	open, close := d[p], byte(0)
+	open, close := d.At(p), byte(0)
 	dir := 1
 	switch open {
 	case '(':
@@ -510,8 +510,8 @@ func matchPair(d []byte, off int) (int, bool) {
 		close, dir = '{', -1
 	}
 	depth := 0
-	for q := p; q >= 0 && q < len(d); q += dir {
-		switch d[q] {
+	for q := p; q >= 0 && q < d.Len(); q += dir {
+		switch d.At(q) {
 		case open:
 			depth++
 		case close:
@@ -526,7 +526,7 @@ func matchPair(d []byte, off int) (int, bool) {
 
 // unmatched is "[(", "[{", "])" and "]}": the n-th enclosing unmatched
 // bracket.
-func unmatched(d []byte, off, n int, which rune) (int, bool) {
+func unmatched(d *text, off, n int, which rune) (int, bool) {
 	var open, close byte
 	dir := -1
 	switch which {
@@ -541,8 +541,8 @@ func unmatched(d []byte, off, n int, which rune) (int, bool) {
 	}
 	depth := 0
 	found := 0
-	for q := off + dir; q >= 0 && q < len(d); q += dir {
-		switch d[q] {
+	for q := off + dir; q >= 0 && q < d.Len(); q += dir {
+		switch d.At(q) {
 		case close:
 			depth++
 		case open:
@@ -561,22 +561,22 @@ func unmatched(d []byte, off, n int, which rune) (int, bool) {
 
 // paragraph is "}" and "{": the n-th empty line after (before) off, or the
 // end (start) of the text.
-func (m *Machine) paragraph(d []byte, off, n int, fwd bool) int {
+func (m *Machine) paragraph(d *text, off, n int, fwd bool) int {
 	p := lineStart(d, off)
 	for i := 0; i < n; i++ {
 		if fwd {
 			// Skip empty lines, then text lines.
-			for p < len(d) && emptyLine(d, p) {
+			for p < d.Len() && emptyLine(d, p) {
 				p++
 			}
-			for p < len(d) && !emptyLine(d, p) {
+			for p < d.Len() && !emptyLine(d, p) {
 				p = lineEnd(d, p)
-				if p < len(d) {
+				if p < d.Len() {
 					p++
 				}
 			}
-			if p >= len(d) {
-				return len(d)
+			if p >= d.Len() {
+				return d.Len()
 			}
 		} else {
 			for p > 0 && emptyLine(d, p) {
@@ -595,17 +595,17 @@ func (m *Machine) paragraph(d []byte, off, n int, fwd bool) int {
 
 // sentence is ")" and "(": a sentence ends at ".", "!" or "?" followed by
 // the end of the line or a blank; empty lines are sentence boundaries too.
-func (m *Machine) sentence(d []byte, off, n int, fwd bool) int {
+func (m *Machine) sentence(d *text, off, n int, fwd bool) int {
 	starts := func(p int) bool { // a sentence starts at p
-		if p >= len(d) || d[p] == '\n' && !emptyLine(d, p) || isBlank(d[p]) {
-			return emptyLine(d, p) && p < len(d)
+		if p >= d.Len() || d.At(p) == '\n' && !emptyLine(d, p) || isBlank(d.At(p)) {
+			return emptyLine(d, p) && p < d.Len()
 		}
 		if emptyLine(d, p) {
 			return true
 		}
 		q := p
-		for q > 0 && (isBlank(d[q-1]) || d[q-1] == '\n') {
-			if q-1 > 0 && d[q-1] == '\n' && d[q-2] == '\n' {
+		for q > 0 && (isBlank(d.At(q-1)) || d.At(q-1) == '\n') {
+			if q-1 > 0 && d.At(q-1) == '\n' && d.At(q-2) == '\n' {
 				return true // after an empty line
 			}
 			q--
@@ -616,20 +616,20 @@ func (m *Machine) sentence(d []byte, off, n int, fwd bool) int {
 		if q == p {
 			return false
 		}
-		for q > 0 && strings.IndexByte(`)]"'`, d[q-1]) >= 0 {
+		for q > 0 && strings.IndexByte(`)]"'`, d.At(q-1)) >= 0 {
 			q--
 		}
-		return q > 0 && strings.IndexByte(".!?", d[q-1]) >= 0
+		return q > 0 && strings.IndexByte(".!?", d.At(q-1)) >= 0
 	}
 	p := off
 	for i := 0; i < n; i++ {
 		if fwd {
 			p++
-			for p < len(d) && !starts(p) {
+			for p < d.Len() && !starts(p) {
 				p++
 			}
-			if p >= len(d) {
-				return clampNormal(d, len(d))
+			if p >= d.Len() {
+				return clampNormal(d, d.Len())
 			}
 		} else {
 			p--
@@ -646,7 +646,7 @@ func (m *Machine) sentence(d []byte, off, n int, fwd bool) int {
 
 // section is "]]", "][", "[[" and "[]": lines that start with "{" ("}" for
 // "][" and "[]") in the first column.
-func (m *Machine) section(d []byte, off, n int, name string) (int, bool) {
+func (m *Machine) section(d *text, off, n int, name string) (int, bool) {
 	want := byte('{')
 	if name == "][" || name == "[]" {
 		want = '}'
@@ -657,8 +657,8 @@ func (m *Machine) section(d []byte, off, n int, name string) (int, bool) {
 		for {
 			if fwd {
 				e := lineEnd(d, p)
-				if e >= len(d) {
-					return len(d), p != lineStart(d, off) || i > 0
+				if e >= d.Len() {
+					return d.Len(), p != lineStart(d, off) || i > 0
 				}
 				p = e + 1
 			} else {
@@ -667,7 +667,7 @@ func (m *Machine) section(d []byte, off, n int, name string) (int, bool) {
 				}
 				p = lineStart(d, p-1)
 			}
-			if p < len(d) && d[p] == want {
+			if p < d.Len() && d.At(p) == want {
 				break
 			}
 		}

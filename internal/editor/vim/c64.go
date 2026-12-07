@@ -12,10 +12,10 @@ import (
 
 // lineNumber returns the end of a BASIC line number at the start of the line
 // starting at ls (after blanks), or ls when there is none.
-func lineNumberEnd(d []byte, ls int) int {
+func lineNumberEnd(d *text, ls int) int {
 	p := firstNonBlank(d, ls)
 	q := p
-	for q < len(d) && d[q] >= '0' && d[q] <= '9' {
+	for q < d.Len() && d.At(q) >= '0' && d.At(q) <= '9' {
 		q++
 	}
 	if q == p {
@@ -26,18 +26,18 @@ func lineNumberEnd(d []byte, ls int) int {
 
 // lineObject is il and al. il is the text of the line without its BASIC
 // line number and the blanks around it; al is the whole line.
-func (m *Machine) lineObject(d []byte, off int, inner bool) (objRange, bool) {
+func (m *Machine) lineObject(d *text, off int, inner bool) (objRange, bool) {
 	line := m.lineOf(off)
 	if !inner {
 		return objRange{l1: line, l2: line, kind: Linewise}, true
 	}
 	ls, le := lineStart(d, off), lineEnd(d, off)
 	s := lineNumberEnd(d, ls)
-	for s < le && isBlank(d[s]) {
+	for s < le && isBlank(d.At(s)) {
 		s++
 	}
 	e := le
-	for e > s && isBlank(d[e-1]) {
+	for e > s && isBlank(d.At(e-1)) {
 		e--
 	}
 	return objRange{start: s, end: e}, true
@@ -54,18 +54,18 @@ var dataWords = toSet("!byte", "!by", "!8", "!08", "!word", "!wo", "!16", "!24",
 
 // isDataLine reports whether the line starting at ls holds data: after an
 // optional BASIC line number and label, a data directive or DATA.
-func isDataLine(d []byte, ls int) bool {
+func isDataLine(d *text, ls int) bool {
 	basic := lineNumberEnd(d, ls) > ls
 	le := lineEnd(d, ls)
 	word := func(p int) (w string, end int) {
-		for p < le && isBlank(d[p]) {
+		for p < le && isBlank(d.At(p)) {
 			p++
 		}
 		q := p
-		for q < le && !isBlank(d[q]) && d[q] != ':' && d[q] != ';' {
+		for q < le && !isBlank(d.At(q)) && d.At(q) != ':' && d.At(q) != ';' {
 			q++
 		}
-		return strings.ToLower(string(d[p:q])), q
+		return strings.ToLower(string(d.Slice(p, q))), q
 	}
 	p := lineNumberEnd(d, ls)
 	w, q := word(p)
@@ -78,10 +78,10 @@ func isDataLine(d []byte, ls int) bool {
 		return true // DATA glued to its values, as petcat allows
 	}
 	// The first word may be a label: in the first column or with a colon.
-	if basic || !(d[ls] != ' ' && d[ls] != '\t' || q < le && d[q] == ':') {
+	if basic || !(d.At(ls) != ' ' && d.At(ls) != '\t' || q < le && d.At(q) == ':') {
 		return false
 	}
-	if q < le && d[q] == ':' {
+	if q < le && d.At(q) == ':' {
 		q++
 	}
 	w, _ = word(q)
@@ -90,7 +90,7 @@ func isDataLine(d []byte, ls int) bool {
 
 // dataBlockObject is ib and ab: the data lines around off; ab adds the empty
 // lines after the block.
-func (m *Machine) dataBlockObject(d []byte, off int, inner bool) (objRange, bool) {
+func (m *Machine) dataBlockObject(d *text, off int, inner bool) (objRange, bool) {
 	line := m.lineOf(off)
 	is := func(l int) bool { return isDataLine(d, m.buf.LineStart(l)) }
 	if !is(line) {
@@ -115,7 +115,7 @@ func (m *Machine) dataBlockObject(d []byte, off int, inner bool) (objRange, bool
 // isLabelLine reports whether the line starting at ls defines a label: an
 // identifier in the first column (ACME, 64tass, BASIC labels of .sbas) or a
 // first word that ends with a colon (KickAssembler, ca65, C).
-func isLabelLine(d []byte, ls int) bool {
+func isLabelLine(d *text, ls int) bool {
 	le := lineEnd(d, ls)
 	if ls >= le {
 		return false
@@ -123,18 +123,18 @@ func isLabelLine(d []byte, ls int) bool {
 	ident := func(c byte) bool {
 		return c == '_' || c == '@' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.'
 	}
-	if c := d[ls]; c == '_' || c == '@' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+	if c := d.At(ls); c == '_' || c == '@' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
 		return true
 	}
 	p := firstNonBlank(d, ls)
-	if p < le && d[p] == '.' {
+	if p < le && d.At(p) == '.' {
 		p++ // a local label of 64tass or ca65
 	}
 	q := p
-	for q < le && ident(d[q]) {
+	for q < le && ident(d.At(q)) {
 		q++
 	}
-	return q > p && q < le && d[q] == ':' && !(q+1 < le && d[q+1] == ':')
+	return q > p && q < le && d.At(q) == ':' && !(q+1 < le && d.At(q+1) == ':')
 }
 
 // labelLine is ]l and [l: the n-th label line after (before) off.
@@ -170,7 +170,7 @@ type numToken struct {
 }
 
 // findNumber finds the number at or after off on its line.
-func (m *Machine) findNumber(d []byte, off, limit int) (numToken, bool) {
+func (m *Machine) findNumber(d *text, off, limit int) (numToken, bool) {
 	ls, le := lineStart(d, off), lineEnd(d, off)
 	if limit >= 0 {
 		le = min(le, limit)
@@ -179,39 +179,39 @@ func (m *Machine) findNumber(d []byte, off, limit int) (numToken, bool) {
 	isBin := func(c byte) bool { return c == '0' || c == '1' }
 	for p := ls; p < le; p++ {
 		var t numToken
-		c := d[p]
+		c := d.At(p)
 		switch {
-		case c == '$' && p+1 < le && isHex(d[p+1]):
+		case c == '$' && p+1 < le && isHex(d.At(p+1)):
 			t = numToken{start: p, base: 16, prefix: 1}
 			t.end = p + 1
-			for t.end < le && isHex(d[t.end]) {
+			for t.end < le && isHex(d.At(t.end)) {
 				t.end++
 			}
-		case c == '%' && p+1 < le && isBin(d[p+1]) && (p == ls || !m.sh.Opt.isKeyword(d[p-1])):
+		case c == '%' && p+1 < le && isBin(d.At(p+1)) && (p == ls || !m.sh.Opt.isKeyword(d.At(p-1))):
 			t = numToken{start: p, base: 2, prefix: 1}
 			t.end = p + 1
-			for t.end < le && isBin(d[t.end]) {
+			for t.end < le && isBin(d.At(t.end)) {
 				t.end++
 			}
-		case c == '0' && p+2 < le && (d[p+1] == 'x' || d[p+1] == 'X') && isHex(d[p+2]):
+		case c == '0' && p+2 < le && (d.At(p+1) == 'x' || d.At(p+1) == 'X') && isHex(d.At(p+2)):
 			t = numToken{start: p, base: 16, prefix: 2}
 			t.end = p + 2
-			for t.end < le && isHex(d[t.end]) {
+			for t.end < le && isHex(d.At(t.end)) {
 				t.end++
 			}
-		case c == '0' && p+2 < le && (d[p+1] == 'b' || d[p+1] == 'B') && isBin(d[p+2]):
+		case c == '0' && p+2 < le && (d.At(p+1) == 'b' || d.At(p+1) == 'B') && isBin(d.At(p+2)):
 			t = numToken{start: p, base: 2, prefix: 2}
 			t.end = p + 2
-			for t.end < le && isBin(d[t.end]) {
+			for t.end < le && isBin(d.At(t.end)) {
 				t.end++
 			}
 		case c >= '0' && c <= '9':
 			t = numToken{start: p, base: 10}
-			if p > ls && d[p-1] == '-' && (p-1 == ls || !m.sh.Opt.isKeyword(d[p-2])) {
+			if p > ls && d.At(p-1) == '-' && (p-1 == ls || !m.sh.Opt.isKeyword(d.At(p-2))) {
 				t.start, t.prefix, t.neg = p-1, 1, true
 			}
 			t.end = p
-			for t.end < le && d[t.end] >= '0' && d[t.end] <= '9' {
+			for t.end < le && d.At(t.end) >= '0' && d.At(t.end) <= '9' {
 				t.end++
 			}
 		default:
@@ -229,8 +229,8 @@ func (m *Machine) findNumber(d []byte, off, limit int) (numToken, bool) {
 const maxDigits = 64
 
 // addToNumber adds delta to the number t and returns its new text.
-func addToNumber(d []byte, t numToken, delta int) (string, bool) {
-	digits := string(d[t.start+t.prefix : t.end])
+func addToNumber(d *text, t numToken, delta int) (string, bool) {
+	digits := string(d.Slice(t.start+t.prefix, t.end))
 	if len(digits) > maxDigits {
 		return "", false
 	}
@@ -242,7 +242,7 @@ func addToNumber(d []byte, t numToken, delta int) (string, bool) {
 		v.Neg(v)
 	}
 	v.Add(v, big.NewInt(int64(delta)))
-	prefix := string(d[t.start : t.start+t.prefix])
+	prefix := string(d.Slice(t.start, t.start+t.prefix))
 	switch t.base {
 	case 10:
 		s := v.String()

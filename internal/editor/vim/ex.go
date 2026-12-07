@@ -741,7 +741,7 @@ func (m *Machine) runCmd(c exCmd) bool {
 func (m *Machine) lineText(l int) string {
 	d := m.data()
 	ls := m.buf.LineStart(l)
-	return string(d[ls:lineEnd(d, ls)])
+	return string(d.Slice(ls, lineEnd(d, ls)))
 }
 
 func padNum(n int) string {
@@ -984,20 +984,28 @@ func (m *Machine) exDelmarks(c *exCmd) bool {
 	return true
 }
 
-// exSort is :sort with the flags i, n, x, o, b, u and "!" for reverse.
+// exSort is :sort [!] [b][i][n][o][r][u][x] [/pattern/]: "!" reverses, i
+// ignores case, n x o b sort on the first number, u drops repeated lines.
+// With a pattern the lines sort on what follows its match (with r on the
+// match itself); lines without a match keep their order, before the others
+// (after them, reversed, with "!").
 func (m *Machine) exSort(c *exCmd) bool {
 	if c.addrs == 0 {
 		c.l1, c.l2 = 1, m.lastLine()+1
 	}
-	var ic, uniq bool
+	var ic, uniq, onMatch bool
 	base := 0
-	for _, f := range c.arg {
-		switch f {
-		case ' ':
+	pat, hasPat := "", false
+	arg := c.arg
+	for i := 0; i < len(arg); i++ {
+		switch f := arg[i]; f {
+		case ' ', '\t':
 		case 'i':
 			ic = true
 		case 'u':
 			uniq = true
+		case 'r':
+			onMatch = true
 		case 'n':
 			base = 10
 		case 'x':
@@ -1006,11 +1014,28 @@ func (m *Machine) exSort(c *exCmd) bool {
 			base = 8
 		case 'b':
 			base = 2
-		case '/', 'r':
-			m.message(MsgNotSupported, ":sort /pattern/")
-			return false
 		default:
-			m.message(MsgTrailing, c.arg)
+			if f >= 'a' && f <= 'z' || f >= 'A' && f <= 'Z' || f >= '0' && f <= '9' || f == '\\' || f == '"' || hasPat {
+				m.message(MsgTrailing, arg[i:])
+				return false
+			}
+			var rest string
+			pat, rest, _ = splitPattern(arg[i+1:], f)
+			hasPat = true
+			i = len(arg) - len(rest) - 1
+		}
+	}
+	var comp *compiled
+	if hasPat {
+		if pat == "" {
+			pat = m.sh.lastSearch
+		}
+		if pat == "" {
+			m.message(MsgNoPrevPattern, "")
+			return false
+		}
+		var ok bool
+		if comp, ok = m.compile(pat); !ok {
 			return false
 		}
 	}
@@ -1018,56 +1043,73 @@ func (m *Machine) exSort(c *exCmd) bool {
 	if !ok || m.readOnly() {
 		return false
 	}
-	lines := make([]string, 0, l2-l1+1)
+	type item struct {
+		line, key string
+		num       sortNum
+		ok        bool // the pattern matched (always without one)
+	}
+	items := make([]item, 0, l2-l1+1)
 	for l := l1; l <= l2; l++ {
-		lines = append(lines, m.lineText(l))
-	}
-	key := func(s string) string {
+		it := item{line: m.lineText(l), ok: true}
+		it.key = it.line
+		if comp != nil {
+			b := []byte(it.line)
+			it.ok = false
+			comp.mt.Each(b, 0, len(b)+1, func(loc []int) bool {
+				s, e, good := comp.span(loc)
+				if !good {
+					return true
+				}
+				if onMatch {
+					it.key = it.line[s:e]
+				} else {
+					it.key = it.line[e:]
+				}
+				it.ok = true
+				return false
+			})
+		}
 		if ic {
-			return strings.ToLower(s)
+			it.key = strings.ToLower(it.key)
 		}
-		return s
+		if base != 0 {
+			it.num = parseSortNum(it.key, base)
+		}
+		items = append(items, it)
 	}
-	if base != 0 {
-		nums := make([]sortNum, len(lines))
-		for i, s := range lines {
-			nums[i] = parseSortNum(s, base)
-			nums[i].i = i
-		}
-		sort.SliceStable(nums, func(a, b int) bool {
-			x, y := nums[a], nums[b]
-			if x.ok != y.ok {
-				return !x.ok // lines without a number first
+	less := func(x, y item) bool {
+		if base != 0 {
+			if x.num.ok != y.num.ok {
+				return !x.num.ok // lines without a number first
 			}
-			return x.ok && x.v < y.v
-		})
-		sorted := make([]string, len(lines))
-		for i, n := range nums {
-			sorted[i] = lines[n.i]
+			return x.num.ok && x.num.v < y.num.v
 		}
-		lines = sorted
-	} else {
-		sort.SliceStable(lines, func(a, b int) bool { return key(lines[a]) < key(lines[b]) })
+		return x.key < y.key
 	}
+	sort.SliceStable(items, func(a, b int) bool {
+		x, y := items[a], items[b]
+		if x.ok != y.ok {
+			return !x.ok
+		}
+		if !x.ok {
+			return false
+		}
+		return less(x, y)
+	})
 	if c.bang {
-		for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
-			lines[i], lines[j] = lines[j], lines[i]
+		for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+			items[i], items[j] = items[j], items[i]
 		}
 	}
-	if uniq {
-		out := lines[:0]
-		for i, s := range lines {
-			if i > 0 && (base == 0 && key(s) == key(out[len(out)-1]) ||
-				base != 0 && parseSortNum(s, base) == parseSortNum(out[len(out)-1], base)) {
-				continue
-			}
-			out = append(out, s)
+	lines := make([]string, 0, len(items))
+	for i, it := range items {
+		if uniq && i > 0 && it.ok && items[i-1].ok && !less(it, items[i-1]) && !less(items[i-1], it) {
+			continue
 		}
-		lines = out
+		lines = append(lines, it.line)
 	}
-	d := m.data()
 	s := m.buf.LineStart(l1)
-	e := lineEnd(d, m.buf.LineStart(l2))
+	e := m.buf.LineEnd(l2)
 	m.h.Edit(s, e, []byte(strings.Join(lines, "\n")))
 	m.setCur(m.firstNB(l1))
 	return true
@@ -1142,14 +1184,14 @@ func (m *Machine) exRetab(c *exCmd) bool {
 		ls := m.buf.LineStart(l)
 		le := lineEnd(d, ls)
 		e := ls
-		for e < le && isBlank(d[e]) {
+		for e < le && isBlank(d.At(e)) {
 			e++
 		}
 		if e == ls {
 			continue
 		}
 		w := 0
-		for _, b := range d[ls:e] {
+		for _, b := range d.Slice(ls, e) {
 			if b == '\t' {
 				w += ts - w%ts
 			} else {
@@ -1162,7 +1204,7 @@ func (m *Machine) exRetab(c *exCmd) bool {
 		} else {
 			ind = strings.Repeat("\t", w/ts) + strings.Repeat(" ", w%ts)
 		}
-		if ind != string(d[ls:e]) {
+		if ind != string(d.Slice(ls, e)) {
 			m.h.Edit(ls, e, []byte(ind))
 		}
 	}
@@ -1214,14 +1256,14 @@ func (m *Machine) listJumps() string {
 	b.WriteString(" jump line  col text")
 	d := m.data()
 	for i, off := range m.jumps {
-		off = min(off, len(d))
+		off = min(off, d.Len())
 		ls := lineStart(d, off)
 		n := i - m.jumpIdx
 		if n < 0 {
 			n = -n
 		}
 		b.WriteString("\n" + padNum(n) + padNum(m.lineOf(off)+1) + padNum(off-ls) +
-			clip(string(d[ls:lineEnd(d, ls)]), 60))
+			clip(string(d.Slice(ls, lineEnd(d, ls))), 60))
 	}
 	return clip(b.String(), maxListing)
 }
@@ -1232,10 +1274,10 @@ func (m *Machine) listChanges() string {
 	b.WriteString("change line  col text")
 	d := m.data()
 	for i, off := range m.bs.changes {
-		off = min(off, len(d))
+		off = min(off, d.Len())
 		ls := lineStart(d, off)
 		b.WriteString("\n" + padNum(len(m.bs.changes)-i) + padNum(m.lineOf(off)+1) + padNum(off-ls) +
-			clip(string(d[ls:lineEnd(d, ls)]), 60))
+			clip(string(d.Slice(ls, lineEnd(d, ls))), 60))
 	}
 	return clip(b.String(), maxListing)
 }
@@ -1280,7 +1322,7 @@ func (m *Machine) normalKeys(ks []Key, remap bool) {
 	savedIn, savedRunning := m.in, m.running
 	savedUndo, savedChanged, savedRec := m.undoStart, m.changed, append([]Key(nil), m.rec...)
 	savedWaiting := m.waiting
-	m.in, m.running = nil, false
+	m.in, m.running = inQueue{}, false
 	m.push(ks, !remap, false)
 	m.flush = true
 	m.run()

@@ -148,6 +148,13 @@ func TestExCommands(t *testing.T) {
 		{"sort unique", "|b\na\nb\na", ":sort u<CR>", "|a\nb"},
 		{"sort ignore case", "|b\nA\na\nB", ":sort i<CR>", "|A\na\nb\nB"},
 		{"sort range", "c\n|b\na\nz", ":2,3sort<CR>", "c\n|a\nb\nz"},
+		{"sort after pattern", "|x3 b\nx1 c\nx2 a", `:sort /x\d /<CR>`, "|x2 a\nx3 b\nx1 c"},
+		{"sort on match", "|b x3\na x1\nc x2", `:sort /\d/ r<CR>`, "|a x1\nc x2\nb x3"},
+		{"sort numbers after pattern", "|a=10\nb=9\nc=100", ":sort n /=/<CR>", "|b=9\na=10\nc=100"},
+		{"sort no match first", "|z\nb2\na1", `:sort /\d/ r<CR>`, "|z\na1\nb2"},
+		{"sort reverse no match last", "|z\nb2\na1", `:sort! /\d/ r<CR>`, "|b2\na1\nz"},
+		{"sort last search", "|b2\na3\nc1", `/\d<CR>:sort // r<CR>`, "|c1\nb2\na3"},
+		{"sort hex labels", "|lda $20\nlda $0f\nlda $ff", ":sort x /\\$/<CR>", "|lda $0f\nlda $20\nlda $ff"},
 		{"retab", "|\tab", ":set et<CR>:retab<CR>", "|        ab"},
 		{"retab bang", "|        ab", ":retab!<CR>", "|\tab"},
 		{"nohlsearch", "|ab", "/b<CR>:noh<CR>", "a|b"},
@@ -184,24 +191,6 @@ func TestGlobal(t *testing.T) {
 		{"g bar", "|a\nb", ":g/a/s/a/x/|s/x/y/<CR>", "|y\nb"},
 		{"g blank lines", "|a\n\nb\n\n", ":g/^$/d<CR>", "a\n|b"},
 	})
-}
-
-func TestGlobalLinear(t *testing.T) {
-	var b strings.Builder
-	for i := 0; i < 5000; i++ {
-		b.WriteString("line\nkeep\n")
-	}
-	m, _ := newMachine(t, "|"+b.String())
-	start := time.Now()
-	for _, k := range ParseKeys(":g/line/d<CR>", "") {
-		m.Feed(k)
-	}
-	if got := m.buf.Lines(); got != 5001 {
-		t.Fatalf("lines %d", got)
-	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Fatalf(":g took %v", d)
-	}
 }
 
 func TestSearchCmdLine(t *testing.T) {

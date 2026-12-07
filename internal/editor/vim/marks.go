@@ -153,7 +153,7 @@ func (m *Machine) pushJump(off int) {
 	// A jump from the same line replaces the older entry.
 	keep := m.jumps[:0]
 	for _, j := range m.jumps[:min(m.jumpIdx, len(m.jumps))] {
-		if lineStart(d, min(j, len(d))) != line {
+		if lineStart(d, min(j, d.Len())) != line {
 			keep = append(keep, j)
 		}
 	}
@@ -205,7 +205,7 @@ func (m *Machine) listMarks() string {
 		}
 		line, col := m.buf.LineOf(off)
 		b.WriteString("\n " + string(r) + " " + padNum(line+1) + padNum(col) +
-			clip(string(d[lineStart(d, off):lineEnd(d, off)]), 60))
+			clip(string(d.Slice(lineStart(d, off), lineEnd(d, off))), 60))
 	}
 	return b.String()
 }

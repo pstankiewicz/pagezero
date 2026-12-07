@@ -290,8 +290,8 @@ func (m *Machine) matchMap() (*mapping, int, bool) {
 			continue
 		}
 		n := 0
-		for n < len(mp.lhs) && n < len(m.in) && (n == 0 || !m.in[n].noremap) &&
-			m.in[n].k.Normal() == mp.lhs[n].Normal() {
+		for n < len(mp.lhs) && n < m.in.len() && (n == 0 || !m.in.at(n).noremap) &&
+			m.in.at(n).k.Normal() == mp.lhs[n].Normal() {
 			n++
 		}
 		switch {
@@ -299,7 +299,7 @@ func (m *Machine) matchMap() (*mapping, int, bool) {
 			if best == nil || len(mp.lhs) > len(best.lhs) {
 				best = mp
 			}
-		case n == len(m.in):
+		case n == m.in.len():
 			wait = true
 		}
 	}

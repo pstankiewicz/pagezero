@@ -3,7 +3,6 @@ package vim
 import (
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/search"
@@ -186,7 +185,7 @@ type Machine struct {
 	unlisten func()
 	mode     Mode
 
-	in      []inKey
+	in      inQueue
 	waiting bool // a mapping may continue: wait for a key or the timeout
 	due     time.Time
 	flush   bool
@@ -227,9 +226,7 @@ type Machine struct {
 	track    bool
 	trackMin int
 
-	snap    []byte
-	snapVer uint64
-	snapOK  bool
+	txt text
 
 	lastComp  *compiled // the last pattern compiled
 	lastMacro byte      // the register @@ runs
@@ -351,34 +348,46 @@ func (m *Machine) Feed(k Key) {
 	if m.macro != 0 {
 		m.macroKeys = append(m.macroKeys, k)
 	}
-	if len(m.in) >= maxQueue {
+	if m.in.len() >= maxQueue {
 		return
 	}
-	m.in = append(m.in, inKey{k: k})
+	m.in.pushBack(inKey{k: k})
 	m.run()
 }
 
 // FeedKeys runs keys as if typed, without mappings (":normal!").
 func (m *Machine) FeedKeys(ks []Key, remap bool) {
-	add := make([]inKey, len(ks))
-	for i, k := range ks {
-		add[i] = inKey{k: k, noremap: !remap}
-	}
-	m.in = append(add, m.in...)
+	m.push(ks, !remap, false)
 	m.run()
 }
 
 // push puts keys in front of the input, to run next.
 func (m *Machine) push(ks []Key, noremap, macro bool) {
-	if len(m.in)+len(ks) > maxQueue {
-		m.in = m.in[:0]
+	if m.in.len()+len(ks) > maxQueue {
+		m.in.clear()
 		return
 	}
-	add := make([]inKey, len(ks), len(ks)+len(m.in))
-	for i, k := range ks {
-		add[i] = inKey{k: k, noremap: noremap, macro: macro}
+	m.in.pushFront(ks, noremap, macro)
+}
+
+// inQueue is the input: keys typed and keys that mappings, macros and "."
+// put in front of them. It is kept in reverse, so that putting keys in
+// front costs only those keys (a "." in a long macro does not copy the
+// macro).
+type inQueue struct {
+	rev []inKey // the next key is the last
+}
+
+func (q *inQueue) len() int         { return len(q.rev) }
+func (q *inQueue) at(i int) *inKey  { return &q.rev[len(q.rev)-1-i] }
+func (q *inQueue) clear()           { q.rev = q.rev[:0] }
+func (q *inQueue) drop(n int)       { q.rev = q.rev[:len(q.rev)-n] }
+func (q *inQueue) pushBack(k inKey) { q.rev = append([]inKey{k}, q.rev...) }
+
+func (q *inQueue) pushFront(ks []Key, noremap, macro bool) {
+	for i := len(ks) - 1; i >= 0; i-- {
+		q.rev = append(q.rev, inKey{k: ks[i], noremap: noremap, macro: macro})
 	}
-	m.in = append(add, m.in...)
 }
 
 func (m *Machine) run() {
@@ -389,10 +398,10 @@ func (m *Machine) run() {
 	defer func() { m.running = false }()
 	m.waiting = false
 	depth := 0
-	for len(m.in) > 0 {
-		ik := m.in[0]
+	for m.in.len() > 0 {
+		ik := *m.in.at(0)
 		if ik.k.R == keyEndRepeat {
-			m.in = m.in[1:]
+			m.in.drop(1)
 			m.repeating--
 			continue
 		}
@@ -406,30 +415,33 @@ func (m *Machine) run() {
 				}
 			}
 			if mp != nil {
+				// Mappings that expand to mappings without a key being
+				// used up are recursive.
 				depth++
 				if depth > maxMapDepth {
-					m.in = m.in[:0]
+					m.in.clear()
 					m.message(MsgRecursiveMapping, "")
 					m.reset()
 					return
 				}
-				macro := ik.macro
-				m.in = m.in[n:]
+				// Like macro keys, the keys of a mapping end when a command fails.
+				m.in.drop(n)
 				rhs := mp.rhs
-				m.push(rhs, mp.noremap, macro)
+				m.push(rhs, mp.noremap, true)
 				if !mp.noremap && len(rhs) >= len(mp.lhs) && keysEqual(rhs[:len(mp.lhs)], mp.lhs) {
 					for i := range mp.lhs {
-						m.in[i].noremap = true
+						m.in.at(i).noremap = true
 					}
 				}
 				continue
 			}
 		}
-		m.in = m.in[1:]
+		m.in.drop(1)
+		depth = 0
 		if !m.dispatch(ik.k) && ik.macro {
 			// A failing command ends the macro, as in Vim.
-			for len(m.in) > 0 && m.in[0].macro {
-				m.in = m.in[1:]
+			for m.in.len() > 0 && m.in.at(0).macro {
+				m.in.drop(1)
 			}
 		}
 	}
@@ -479,13 +491,10 @@ func (m *Machine) isVisual() bool {
 
 // ---- text access ----
 
-// data returns the whole text, copied once per change.
-func (m *Machine) data() []byte {
-	if !m.snapOK || m.snapVer != m.buf.Version() {
-		m.snap = m.buf.Bytes()
-		m.snapVer, m.snapOK = m.buf.Version(), true
-	}
-	return m.snap
+// data returns the text (see text: it reads the buffer as needed).
+func (m *Machine) data() *text {
+	m.txt.b = m.buf
+	return &m.txt
 }
 
 // cur returns the offset of the primary cursor (in visual mode the end of
@@ -531,10 +540,10 @@ func (m *Machine) normalizeCursor() {
 
 // clampNormal moves off off a line break onto the last character of its
 // line.
-func clampNormal(d []byte, off int) int {
-	off = min(max(off, 0), len(d))
+func clampNormal(d *text, off int) int {
+	off = min(max(off, 0), d.Len())
 	ls := lineStart(d, off)
-	if (off == len(d) || d[off] == '\n') && off > ls {
+	if (off == d.Len() || d.At(off) == '\n') && off > ls {
 		return prevRune(d, off)
 	}
 	return off
@@ -582,9 +591,9 @@ func shiftOff(p int, ed buffer.Edit) int {
 
 // ---- small text helpers on the LF-normalised text ----
 
-func lineStart(d []byte, off int) int {
-	off = min(max(off, 0), len(d))
-	for off > 0 && d[off-1] != '\n' {
+func lineStart(d *text, off int) int {
+	off = min(max(off, 0), d.Len())
+	for off > 0 && d.At(off-1) != '\n' {
 		off--
 	}
 	return off
@@ -592,27 +601,27 @@ func lineStart(d []byte, off int) int {
 
 // lineEnd returns the offset of the line break that ends the line of off, or
 // the length of the text.
-func lineEnd(d []byte, off int) int {
-	off = min(max(off, 0), len(d))
-	for off < len(d) && d[off] != '\n' {
+func lineEnd(d *text, off int) int {
+	off = min(max(off, 0), d.Len())
+	for off < d.Len() && d.At(off) != '\n' {
 		off++
 	}
 	return off
 }
 
-func nextRune(d []byte, off int) int {
-	if off >= len(d) {
-		return len(d)
+func nextRune(d *text, off int) int {
+	if off >= d.Len() {
+		return d.Len()
 	}
-	_, n := utf8.DecodeRune(d[off:])
+	_, n := d.Rune(off)
 	return off + max(n, 1)
 }
 
-func prevRune(d []byte, off int) int {
+func prevRune(d *text, off int) int {
 	if off <= 0 {
 		return 0
 	}
-	_, n := utf8.DecodeLastRune(d[:off])
+	_, n := d.RuneBefore(off)
 	return off - max(n, 1)
 }
 
@@ -620,9 +629,9 @@ func isBlank(c byte) bool { return c == ' ' || c == '\t' }
 
 // firstNonBlank returns the first non-blank of the line starting at ls (its
 // end when it is all blanks).
-func firstNonBlank(d []byte, ls int) int {
+func firstNonBlank(d *text, ls int) int {
 	i := ls
-	for i < len(d) && isBlank(d[i]) {
+	for i < d.Len() && isBlank(d.At(i)) {
 		i++
 	}
 	return i
@@ -630,7 +639,7 @@ func firstNonBlank(d []byte, ls int) int {
 
 // lastChar returns the offset of the last character of the line of off, or
 // its start when it is empty.
-func lastChar(d []byte, off int) int {
+func lastChar(d *text, off int) int {
 	ls, le := lineStart(d, off), lineEnd(d, off)
 	if le == ls {
 		return ls
@@ -639,15 +648,15 @@ func lastChar(d []byte, off int) int {
 }
 
 // dispCol returns the display column of off in the line starting at ls.
-func dispCol(d []byte, ls, off, ts int) int {
+func dispCol(d *text, ls, off, ts int) int {
 	col := 0
-	for i := ls; i < off && i < len(d) && d[i] != '\n'; {
-		if d[i] == '\t' {
+	for i := ls; i < off && i < d.Len() && d.At(i) != '\n'; {
+		if d.At(i) == '\t' {
 			col += ts - col%ts
 			i++
 			continue
 		}
-		_, n := utf8.DecodeRune(d[i:])
+		_, n := d.Rune(i)
 		i += max(n, 1)
 		col++
 	}
@@ -657,25 +666,38 @@ func dispCol(d []byte, ls, off, ts int) int {
 // offAtCol returns the offset of the character that covers display column col
 // in the line starting at ls; past the end of the line, its end (pastEnd) or
 // its last character.
-func offAtCol(d []byte, ls, col, ts int, pastEnd bool) int {
+func offAtCol(d *text, ls, col, ts int, pastEnd bool) int {
 	c := 0
 	i := ls
-	for i < len(d) && d[i] != '\n' {
+	for i < d.Len() && d.At(i) != '\n' {
 		w := 1
-		if d[i] == '\t' {
+		if d.At(i) == '\t' {
 			w = ts - c%ts
 		}
 		if c+w > col {
 			return i
 		}
 		c += w
-		_, n := utf8.DecodeRune(d[i:])
+		_, n := d.Rune(i)
 		i += max(n, 1)
 	}
 	if pastEnd || i == ls {
 		return i
 	}
 	return prevRune(d, i)
+}
+
+// strWidth returns the display width of s (no line breaks).
+func strWidth(s string, ts int) int {
+	col := 0
+	for _, r := range s {
+		if r == '\t' {
+			col += ts - col%ts
+		} else {
+			col++
+		}
+	}
+	return col
 }
 
 func keysEqual(a, b []Key) bool {

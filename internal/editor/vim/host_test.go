@@ -56,7 +56,7 @@ func (h *testHost) Newline() {
 	for i := len(h.sels) - 1; i >= 0; i-- {
 		s := h.sels[i]
 		d := h.buf.Bytes()
-		ls := lineStart(d, s.Head)
+		ls := lineStart(&text{b: h.buf}, s.Head)
 		ind := ls
 		for ind < s.Head && isBlank(d[ind]) {
 			ind++
@@ -74,8 +74,7 @@ func (h *testHost) DeleteBack() {
 		if s.Head == 0 {
 			continue
 		}
-		d := h.buf.Bytes()
-		p := prevRune(d, s.Head)
+		p := prevRune(&text{b: h.buf}, s.Head)
 		_, _ = h.buf.Edit(p, s.Head, nil, buffer.Deleting)
 		h.shiftAfter(i, p-s.Head)
 		h.sels[i] = buffer.Sel{Anchor: p, Head: p}
@@ -89,7 +88,7 @@ func (h *testHost) DeleteForward() {
 		if s.Head >= len(d) {
 			continue
 		}
-		n := nextRune(d, s.Head)
+		n := nextRune(&text{b: h.buf}, s.Head)
 		_, _ = h.buf.Edit(s.Head, n, nil, buffer.Deleting)
 		h.shiftAfter(i, s.Head-n)
 	}

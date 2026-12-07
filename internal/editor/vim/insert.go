@@ -161,9 +161,9 @@ func (m *Machine) replaceChar(s string) {
 	}
 	d := m.data()
 	p := m.cur()
-	if p < len(d) && d[p] != '\n' {
+	if p < d.Len() && d.At(p) != '\n' {
 		n := nextRune(d, p)
-		m.ins.repl = append(m.ins.repl, string(d[p:n]))
+		m.ins.repl = append(m.ins.repl, string(d.Slice(p, n)))
 		m.h.Edit(p, n, []byte(s))
 		m.setCur(p + len(s))
 	} else {
@@ -178,7 +178,7 @@ func (m *Machine) insBackspace() {
 	if m.mode == Replace {
 		p := m.cur()
 		if len(m.ins.repl) == 0 || p <= m.ins.start {
-			if p > 0 && m.data()[p-1] != '\n' {
+			if p > 0 && m.data().At(p-1) != '\n' {
 				m.setCur(prevRune(m.data(), p))
 			}
 			return
@@ -227,7 +227,7 @@ func (m *Machine) insTab() {
 }
 
 // deleteBackEach deletes, at every cursor, back to where from says.
-func (m *Machine) deleteBackEach(from func(d []byte, p int) int) {
+func (m *Machine) deleteBackEach(from func(d *text, p int) int) {
 	sels, prim := m.h.Sels()
 	d := m.data()
 	out := make([]buffer.Sel, len(sels))
@@ -247,18 +247,18 @@ func (m *Machine) deleteBackEach(from func(d []byte, p int) int) {
 }
 
 // wordBack is where Ctrl-W deletes to: the start of the word before p.
-func (m *Machine) wordBack(d []byte, p int) int {
+func (m *Machine) wordBack(d *text, p int) int {
 	ls := lineStart(d, p)
 	if p == ls {
 		return max(p-1, 0)
 	}
 	q := p
-	for q > ls && isBlank(d[q-1]) {
+	for q > ls && isBlank(d.At(q-1)) {
 		q--
 	}
 	if q > ls {
-		c := m.charClass(d[q-1], false)
-		for q > ls && m.charClass(d[q-1], false) == c {
+		c := m.charClass(d.At(q-1), false)
+		for q > ls && m.charClass(d.At(q-1), false) == c {
 			q--
 		}
 	}
@@ -269,7 +269,7 @@ func (m *Machine) wordBack(d []byte, p int) int {
 }
 
 // lineBack is where Ctrl-U deletes to.
-func (m *Machine) lineBack(d []byte, p int) int {
+func (m *Machine) lineBack(d *text, p int) int {
 	ls := lineStart(d, p)
 	if p == ls {
 		return max(p-1, 0)
@@ -326,10 +326,10 @@ func (m *Machine) insCopyLine(above bool) {
 	col := dispCol(d, lineStart(d, p), p, m.ts())
 	ols := m.buf.LineStart(other)
 	q := offAtCol(d, ols, col, m.ts(), true)
-	if q >= len(d) || d[q] == '\n' {
+	if q >= d.Len() || d.At(q) == '\n' {
 		return
 	}
-	m.insType(string(d[q:nextRune(d, q)]))
+	m.insType(string(d.Slice(q, nextRune(d, q))))
 }
 
 // insMove is an arrow key, Home or End in insert mode.
@@ -431,9 +431,9 @@ func (m *Machine) openLine(above bool) {
 	ls := lineStart(d, p)
 	ind := ""
 	if m.sh.Opt.AutoIndent {
-		ind = string(d[ls:firstNonBlank(d, ls)])
-		if fnb := firstNonBlank(d, ls); fnb < len(d) && d[fnb] == '\n' {
-			ind = string(d[ls:fnb])
+		ind = string(d.Slice(ls, firstNonBlank(d, ls)))
+		if fnb := firstNonBlank(d, ls); fnb < d.Len() && d.At(fnb) == '\n' {
+			ind = string(d.Slice(ls, fnb))
 		}
 	}
 	if above {

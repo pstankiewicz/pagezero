@@ -96,7 +96,7 @@ const searchWindow = 64 << 10
 func (m *Machine) findFrom(c *compiled, from, dir int, wrap bool) (s, e int, wrapped, ok bool) {
 	d := m.data()
 	if dir > 0 {
-		if s, e, ok := m.firstAfter(c, d, from, len(d)+1); ok {
+		if s, e, ok := m.firstAfter(c, d, from, d.Len()+1); ok {
 			return s, e, false, true
 		}
 		if !wrap {
@@ -113,19 +113,19 @@ func (m *Machine) findFrom(c *compiled, from, dir int, wrap bool) (s, e int, wra
 	if !wrap {
 		return 0, 0, false, false
 	}
-	if s, e, ok := m.lastBefore(c, d, len(d)+1, from); ok {
+	if s, e, ok := m.lastBefore(c, d, d.Len()+1, from); ok {
 		return s, e, true, true
 	}
 	return 0, 0, false, false
 }
 
 // firstAfter returns the first match whose start is after from and before to.
-func (m *Machine) firstAfter(c *compiled, d []byte, from, to int) (s, e int, ok bool) {
+func (m *Machine) firstAfter(c *compiled, d *text, from, to int) (s, e int, ok bool) {
 	base := 0
 	if from >= 0 {
-		base = lineStart(d, min(from, len(d)))
+		base = lineStart(d, min(from, d.Len()))
 	}
-	c.mt.Each(d, base, to, func(loc []int) bool {
+	c.mt.Each(d.Bytes(), base, to, func(loc []int) bool {
 		ms, me, good := c.span(loc)
 		if good && ms > from && ms < to {
 			s, e, ok = ms, me, true
@@ -138,10 +138,10 @@ func (m *Machine) firstAfter(c *compiled, d []byte, from, to int) (s, e int, ok 
 
 // lastBefore returns the last match whose start is before `before` and at or
 // after floor.
-func (m *Machine) lastBefore(c *compiled, d []byte, before, floor int) (s, e int, ok bool) {
+func (m *Machine) lastBefore(c *compiled, d *text, before, floor int) (s, e int, ok bool) {
 	for win := searchWindow; ; win *= 4 {
-		base := lineStart(d, max(min(before, len(d))-win, floor, 0))
-		c.mt.Each(d, base, min(before, len(d)+1), func(loc []int) bool {
+		base := lineStart(d, max(min(before, d.Len())-win, floor, 0))
+		c.mt.Each(d.Bytes(), base, min(before, d.Len()+1), func(loc []int) bool {
 			ms, me, good := c.span(loc)
 			if good && ms < before && ms >= floor {
 				s, e, ok = ms, me, true
@@ -292,7 +292,7 @@ func (m *Machine) searchMotion2(dir, count int, from int) (mres, bool) {
 	} else if off.kind == 's' {
 		p = from - off.n
 	}
-	p = min(max(p, -1), len(d))
+	p = min(max(p, -1), d.Len())
 	wrappedAny := false
 	var s, e int
 	for i := 0; i < max(count, 1); i++ {
@@ -332,8 +332,8 @@ func (m *Machine) searchMotion2(dir, count int, from int) (mres, bool) {
 }
 
 // moveChars moves n characters (negative: back) from off.
-func moveChars(d []byte, off, n int) int {
-	for ; n > 0 && off < len(d); n-- {
+func moveChars(d *text, off, n int) int {
+	for ; n > 0 && off < d.Len(); n-- {
 		off = nextRune(d, off)
 	}
 	for ; n < 0 && off > 0; n++ {
@@ -365,9 +365,9 @@ func (m *Machine) searchMotion(name string, count, from int) (mres, bool) {
 			m.message(MsgPatternNotFound, "")
 			return mres{pos: from}, false
 		}
-		word := string(d[s:e])
+		word := string(d.Slice(s, e))
 		pat := search.EscapeVim(word)
-		if name[0] != 'g' && m.sh.Opt.isKeyword(d[s]) && m.sh.Opt.isKeyword(d[e-1]) {
+		if name[0] != 'g' && m.sh.Opt.isKeyword(d.At(s)) && m.sh.Opt.isKeyword(d.At(e-1)) {
 			pat = `\<` + pat + `\>`
 		}
 		dir := 1
@@ -389,34 +389,34 @@ func (m *Machine) searchMotion(name string, count, from int) (mres, bool) {
 
 // keywordAt returns the keyword under or after off on its line (or the
 // non-blank run when there is no keyword), for * and #.
-func (m *Machine) keywordAt(d []byte, off int) (int, int, bool) {
+func (m *Machine) keywordAt(d *text, off int) (int, int, bool) {
 	le := lineEnd(d, off)
 	p := off
-	for p < le && !m.sh.Opt.isKeyword(d[p]) {
+	for p < le && !m.sh.Opt.isKeyword(d.At(p)) {
 		p++
 	}
 	if p < le {
 		s := p
 		if p == off {
-			for s > 0 && d[s-1] != '\n' && m.sh.Opt.isKeyword(d[s-1]) {
+			for s > 0 && d.At(s-1) != '\n' && m.sh.Opt.isKeyword(d.At(s-1)) {
 				s--
 			}
 		}
 		e := p
-		for e < le && m.sh.Opt.isKeyword(d[e]) {
+		for e < le && m.sh.Opt.isKeyword(d.At(e)) {
 			e++
 		}
 		return s, e, true
 	}
 	p = off
-	for p < le && isBlank(d[p]) {
+	for p < le && isBlank(d.At(p)) {
 		p++
 	}
 	if p >= le {
 		return 0, 0, false
 	}
 	e := p
-	for e < le && !isBlank(d[e]) {
+	for e < le && !isBlank(d.At(e)) {
 		e++
 	}
 	return p, e, true
