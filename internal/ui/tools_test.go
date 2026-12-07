@@ -143,3 +143,54 @@ func TestLintCommandFillsProblems(t *testing.T) {
 		t.Fatal("not cleared")
 	}
 }
+
+func TestHexTabPicturePane(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	p := filepath.Join(t.TempDir(), "gfx.prg")
+	if err := os.WriteFile(p, append([]byte{0x00, 0x20}, make([]byte, 9000)...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.openPath(p)
+	h.frame()
+	bt := s.fgroup().cur().bt
+	for range 6 {
+		h.press(key.NameF2, 0)
+		h.frame()
+		if bt.gfx == 0 {
+			t.Fatal("F2 did not turn the picture on")
+		}
+	}
+	h.press(key.NameF2, 0)
+	if bt.gfx != 0 {
+		t.Fatalf("mode %d after a full cycle", bt.gfx)
+	}
+}
+
+func TestBinAskOffersHexEditor(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	p := filepath.Join(t.TempDir(), "data.bin")
+	if err := os.WriteFile(p, make([]byte, 2048), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.openPath(p)
+	h.frame()
+	if s.gfx.ask == nil {
+		t.Skip("this size is not ambiguous")
+	}
+	var hex *askButton
+	for i := range s.gfx.ask.buttons {
+		if s.gfx.ask.buttons[i].label == s.tr.T("gfx_ask_hex") {
+			hex = &s.gfx.ask.buttons[i]
+		}
+	}
+	if hex == nil {
+		t.Fatal("no hex button")
+	}
+	hex.act()
+	h.frame()
+	if cur := s.fgroup().cur(); cur == nil || cur.bt == nil {
+		t.Fatal("hex tab not opened")
+	}
+}

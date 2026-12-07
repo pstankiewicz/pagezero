@@ -39,7 +39,8 @@ type binTab struct {
 	list    *tools.Listing
 	listVer uint64
 	marksN  int
-	pat     []byte // last search
+	pat     []byte        // last search
+	gfx     tools.GfxMode // the picture beside the hex rows
 
 	tag   hit
 	body  hit
@@ -259,6 +260,9 @@ func (s *state) binStatus(t *binTab) []string {
 	if t.doc.Capped {
 		out = append(out, s.tr.T("hex_readonly"))
 	}
+	if !t.disasm && t.gfx != tools.GfxOff {
+		out = append(out, s.gfxModeName(t.gfx))
+	}
 	return out
 }
 
@@ -340,6 +344,9 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 			s.drawHexRow(gtx, t, idx, y, rowH, cw, sp, size.X)
 		}
 	}
+	if !t.disasm && t.gfx != tools.GfxOff {
+		s.drawGfxPane(gtx, t, image.Rect(gtx.Dp(8)+78*cw+gtx.Dp(12), rowH, size.X, size.Y))
+	}
 	return layout.Dimensions{Size: size}
 }
 
@@ -412,6 +419,7 @@ func (s *state) binKeys(gtx layout.Context, t *binTab) {
 		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Required: key.ModShortcut})
 	}
 	fs = append(fs, key.Filter{Focus: &t.tag, Name: key.NameF3})
+	fs = append(fs, key.Filter{Focus: &t.tag, Name: key.NameF2})
 	for _, n := range hexKeyNames {
 		fs = append(fs, key.Filter{Focus: &t.tag, Name: n, Optional: key.ModShortcut})
 	}
@@ -473,6 +481,10 @@ func (s *state) binKeys(gtx layout.Context, t *binTab) {
 			}
 		case key.NameF3:
 			s.binFindNext(t)
+		case key.NameF2:
+			if !t.disasm {
+				t.gfx = tools.NextGfx(t.gfx)
+			}
 		case "S":
 			if short {
 				s.saveBin(t)
