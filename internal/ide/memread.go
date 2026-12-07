@@ -1,0 +1,43 @@
+package ide
+
+import (
+	"context"
+	"errors"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/vice/binmon"
+)
+
+// ReadMemory reads one byte of the CPU's view of memory from the emulator
+// that run or debug started, through the binary monitor. It blocks for the
+// time of one monitor call (callTimeout at most), so callers run it on a
+// worker. It returns ErrNoSession when no emulator is running.
+func (c *Controller) ReadMemory(addr uint16) (byte, error) {
+	c.mu.Lock()
+	l := c.sess
+	c.mu.Unlock()
+	if l == nil {
+		return 0, ErrNoSession
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if l.dbg != nil {
+		mv, err := l.dbg.sess.ReadMemory(ctx, debugger.BankCPU, addr, 1)
+		if err != nil {
+			return 0, err
+		}
+		if len(mv.Data) != 1 {
+			return 0, errors.New("ide: short memory read")
+		}
+		return mv.Data[0], nil
+	}
+	m, ok := l.sess.(interface{ Client() *binmon.Client })
+	if !ok {
+		return 0, errors.New("ide: the emulator session has no monitor connection")
+	}
+	b, err := m.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: addr, End: addr})
+	if err != nil {
+		return 0, err
+	}
+	return b[0], nil
+}

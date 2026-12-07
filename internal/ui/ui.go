@@ -146,6 +146,7 @@ type state struct {
 
 	help helpUI  // the help panel
 	gd   guideUI // the hint strip
+	tut  tutUI   // the tutorials panel
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.

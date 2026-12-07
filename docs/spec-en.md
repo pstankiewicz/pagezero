@@ -278,6 +278,12 @@ All documentation is built in and works offline: F1 on any word opens its descri
 - KERNAL and BASIC ROM: routines (`CHROUT` `$FFD2` …), input/output in registers.
 - Directives of every assembler, cc65/oscar64 libraries, Prog8.
 - Content written in our own words or under a licence that permits inclusion; sources given.
+- **Help page with an example**: F1 on a BASIC keyword, a 6502 opcode (also an undocumented one), a directive (ACME, 64tass, KickAssembler, ca65, DASM) or a word of the oscar64 or Prog8 library opens a page with the description, syntax, common errors and an example; the "Insert example" button pastes it at the caret in the dialect of the file. Texts in English and Polish; the data is loaded lazily.
+
+**Guiding the programmer**
+
+- **Hint strip**: one quiet row under the editor with the next step (new project, code, build, run, debugger) and hints after events: the first build error, a run time error, a raster interrupt that is not acknowledged, a slow loop flagged by the performance lint. Every hint has "Don't show again" and a close button; the setting `[guide] enabled` (Help > Show Hints) turns it all off. No windows that take the focus and no timers while idle.
+- **Interactive tutorials** (BASIC: hello, border colours, loops, a sprite; assembler: border flash, raster bar, sprite move, the debugger): data (TOML) in a side panel; every step has a goal that is checked by itself (text in the buffer, a successful build, a run, a debug start, a breakpoint hit, a memory value read from the running VICE). A tutorial makes its project in a new or empty folder (a temporary one by default, or one the user names) and never touches existing projects.
 
 **Tools**
 

@@ -281,7 +281,17 @@ func (s *state) layoutShell(gtx layout.Context) {
 		size := image.Pt(max(win.X-x, 0), bodyH)
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		g := gtx
-		g.Constraints = layout.Exact(size)
+		tw := 0 // the tutorials panel, to the right of the column
+		if s.tut.visible {
+			tw = min(gtx.Dp(tutWidthDp), size.X/2)
+			func() {
+				defer op.Offset(image.Pt(size.X-tw, 0)).Push(gtx.Ops).Pop()
+				tg := gtx
+				tg.Constraints = layout.Exact(image.Pt(tw, size.Y))
+				s.layoutTutorial(tg)
+			}()
+		}
+		g.Constraints = layout.Exact(image.Pt(size.X-tw, size.Y))
 		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
 		if _, ok := s.guideInit().Current(); ok && !(s.sid.visible && s.sid.zoom) {
 			children = append(children, layout.Rigid(s.layoutHint))

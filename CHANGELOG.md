@@ -10,6 +10,23 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- F1 opens a reference page for BASIC V2 keywords (token, abbreviation,
+  example, common errors), every 6502 opcode including undocumented ones
+  (modes, bytes, cycles, flags, pitfalls), the directives of ACME, 64tass,
+  KickAssembler, ca65 and DASM, and the basics of oscar64 and Prog8, in English
+  and Polish. **Insert example** pastes the example at the caret in the dialect
+  of the file.
+- A hint strip under the editor with the next step (project, code, build, run,
+  debug) and hints after the first build error, a run time error, a raster
+  interrupt without acknowledge and a slow loop; each can be hidden or hidden
+  for good, and `[guide] enabled` (Help > Show Hints) turns it off.
+- Interactive tutorials in a side panel (BASIC: hello, colours, loops, sprite;
+  assembler: border flash, raster bar, sprite, debugger). Goals are checked
+  automatically, including a memory value read from the running VICE; the
+  project is made in a new or empty folder.
+
 ## [1.0.0] - unreleased
 
 First stable release: a standalone IDE for the Commodore 64 in one native

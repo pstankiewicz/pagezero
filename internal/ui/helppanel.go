@@ -221,6 +221,21 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: size}
 }
 
+// drawMono draws one line of the monospace text of the panels at (x, y),
+// clipped to w pixels.
+func (h *helpUI) drawMono(gtx layout.Context, s *state, x, y, w int, txt string, bold bool, c color.NRGBA) {
+	lb := material.Label(s.th, shellTextSp, txt)
+	lb.Color, lb.MaxLines = c, 1
+	lb.Font = view.MonoFont
+	if bold {
+		lb.Font.Weight = font.Bold
+	}
+	g := gtx
+	g.Constraints = layout.Exact(image.Pt(max(w, 1), h.rowH))
+	defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
+	lb.Layout(g)
+}
+
 // afterHelp handles what the panel reported while it was laid out.
 func (s *state) afterHelp(gtx layout.Context) {
 	if s.help.insReq {

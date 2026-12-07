@@ -70,6 +70,7 @@ func (s *state) poll() {
 	}
 	st := s.ctl.Status()
 	s.guidePoll(st)
+	s.tutPoll(st)
 	if st.Seq == s.seq {
 		return
 	}

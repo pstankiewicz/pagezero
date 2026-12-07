@@ -267,6 +267,19 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     PSID/RSID parser, `Engine`, `Player`, scope tap, stereo, BASIC RSID on
     the user's VICE ROMs, MUS player), `internal/audio`. See `docs/sid.md`.
 
+## Guidance (branch `f5-guide`)
+
+- `internal/helpref`: reference pages behind F1 (data in `data/*.txt`, own
+  words, EN and PL, parsed lazily; opcode tables come from `internal/m6502`);
+  `internal/ui/helpref.go` finds the word, `helppanel.go` has Insert example.
+- `internal/guide` + `internal/ui/guide.go`: the hint strip (state machine, no
+  timers); hidden hints are in `session.json` (`guide_done`), the switch is
+  `[guide] enabled`. `guideSlowLoop` and findings with a `perf-` code raise the
+  slow loop hint; the performance lint itself lives on `f5-tools`, not here.
+- `internal/tutorial` + `internal/ui/tutorial.go`: tutorials as TOML in
+  `internal/tutorial/data`, the side panel, goals; `Controller.ReadMemory`
+  reads a byte of the running VICE for memory goals.
+
 ## Release and packaging
 
 - `go run ./tools/release [-os darwin|windows|linux]` builds into

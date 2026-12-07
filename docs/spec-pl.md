@@ -278,6 +278,12 @@ Cała dokumentacja jest wbudowana i działa offline: F1 na dowolnym słowie otwi
 - KERNAL i BASIC ROM: procedury (`CHROUT` `$FFD2` …), wejście/wyjście w rejestrach.
 - Dyrektywy każdego asemblera, biblioteki cc65/oscar64, Prog8.
 - Treść pisana własnymi słowami lub z licencją pozwalającą na dołączenie; źródła podane.
+- **Strona pomocy z przykładem**: F1 na słowie kluczowym BASIC-a, rozkazie 6502 (także nielegalnym), dyrektywie (ACME, 64tass, KickAssembler, ca65, DASM), słowie biblioteki oscar64 lub Prog8 otwiera stronę z opisem, składnią, typowymi błędami i przykładem; przycisk „Wstaw przykład” wkleja go w miejscu kursora w dialekcie pliku. Teksty po angielsku i po polsku; dane wczytywane leniwie.
+
+**Prowadzenie programisty**
+
+- **Pasek podpowiedzi**: jeden cichy wiersz pod edytorem z następnym krokiem (nowy projekt, kod, build, uruchomienie, debugger) oraz podpowiedziami po zdarzeniach: pierwszy błąd buildu, błąd w czasie działania, przerwanie rastra bez potwierdzenia, wolna pętla wskazana przez lint wydajności. Każda podpowiedź ma „Nie pokazuj więcej” i zamknięcie; ustawienie `[guide] enabled` (Pomoc > Pokazuj podpowiedzi) wyłącza całość. Bez okien, które zabierają fokus i bez timerów w spoczynku.
+- **Interaktywne samouczki** (BASIC: powitanie, kolory ramki, pętle, duszek; asembler: migająca ramka, pasek rastra, ruch duszka, debugger): dane (TOML) w panelu bocznym, każdy krok ma cel sprawdzany automatycznie (tekst w buforze, udany build, uruchomienie, start debuggera, trafienie w punkt przerwania, wartość pamięci odczytana z działającego VICE). Samouczek zakłada projekt w nowym lub pustym folderze (domyślnie tymczasowym, albo wskazanym) i nigdy nie dotyka istniejących projektów.
 
 **Narzędzia**
 
