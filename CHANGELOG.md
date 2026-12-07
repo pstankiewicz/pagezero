@@ -10,6 +10,33 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
+  Tutorials, first in the list, English and Polish). It builds a whole small
+  project with the built-in assembler, so only VICE is needed: draw a sprite
+  in the graphics editor (F4 on a `!binary` line), include it at an aligned
+  address and set the sprite pointer, play an original tune from a raster
+  interrupt (the player ships in the project; a note on using your own `.sid`
+  with Insert Player Code), run in VICE, debug with a breakpoint in the
+  interrupt, look at the sprite registers in the I/O tab, step, change a pixel
+  live in VICE and export the project as a `.pzproj` package.
+- New tutorial goals, all checked by the IDE: a text in a named project file,
+  a project file with drawn (non-zero) bytes, a breakpoint set, a step taken,
+  a debug dock tab shown, a package exported, and a byte of the running
+  machine that changes. A tutorial can add its own files to the project.
+- The scaffold comments of the tutorial projects follow the language of the
+  interface.
+
+### Fixed
+
+- The assembler tutorial's raster interrupt did not fire in VICE: the program
+  never wrote `$D011`, so raster line bit 8 could stay set and line 100 never
+  came (the first interrupt only ran because of a pending flag). The set-up
+  now writes `$1b` to `$D011` (English and Polish text), the first handler
+  counts frames in `$C000`, and the real-VICE test fails when the interrupt
+  fires only once.
+
 ## [1.0.0] - 2026-12-07
 
 First stable release: a standalone IDE for the Commodore 64 in one native

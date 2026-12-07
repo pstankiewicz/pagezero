@@ -49,6 +49,7 @@ type tutUI struct {
 
 	// Counters the goals look at; they only grow.
 	builds, runs, debugs, bpHits uint64
+	steps, exports               uint64
 	lastKind                     ide.Kind
 	dbgWas                       bool
 	stopSeq                      uint64
@@ -61,6 +62,13 @@ type tutUI struct {
 	memVal   int
 	memOK    bool
 	memTimer bool
+
+	// The last project file a goal read from the disk, kept while its size
+	// and time stay the same.
+	fileRel  string
+	fileData []byte
+	fileSize int64
+	fileTime time.Time
 
 	rows               []hit
 	btnBack, btnNext   hit
@@ -121,7 +129,7 @@ func (s *state) beginTutorial(id, dir string) {
 		s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
 		return
 	}
-	for _, f := range tutorial.Scaffold(tu.Kind, "tutorial-"+id) {
+	for _, f := range tu.Files("tutorial-" + id) {
 		p := filepath.Join(abs, filepath.FromSlash(f.Path))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err == nil {
 			var fh *os.File
@@ -141,6 +149,7 @@ func (s *state) beginTutorial(id, dir string) {
 	t.run = tutorial.Start(tu, s.tutFacts())
 	t.dir, t.visible, t.top = abs, true, 0
 	t.memOK = false
+	t.fileRel, t.fileData = "", nil
 	s.openFolderPath(abs)
 	s.status = s.tr.TF("tut_started", map[string]any{"Dir": abs})
 }
@@ -148,10 +157,12 @@ func (s *state) beginTutorial(id, dir string) {
 // tutFacts is what the goals look at now.
 func (s *state) tutFacts() tutorial.Facts {
 	t := &s.tut
-	f := tutorial.Facts{Builds: t.builds, Runs: t.runs, Debugs: t.debugs, BPHits: t.bpHits}
+	f := tutorial.Facts{Builds: t.builds, Runs: t.runs, Debugs: t.debugs, BPHits: t.bpHits,
+		Steps: t.steps, Exports: t.exports, Breakpoints: s.ctl.Breakpoints.Len(), Panel: s.tutPanel()}
 	if s.doc != nil && s.doc.Buf.Len() <= tutorial.MaxBuffer {
 		f.Text = string(s.doc.Buf.Bytes())
 	}
+	f.File = s.tutFile
 	f.MemActive = s.ctl.SessionRunning()
 	f.Mem = func(addr int) (int, bool) {
 		t.memMu.Lock()
@@ -183,16 +194,20 @@ func (s *state) tutPoll(st ide.Status) {
 	}
 	if stop := s.dbgStatus.Stop; stop != nil && stop.Seq != t.stopSeq {
 		t.stopSeq = stop.Seq
-		if stop.Reason == debugger.ReasonBreakpoint {
+		switch stop.Reason {
+		case debugger.ReasonBreakpoint:
 			t.bpHits++
+		case debugger.ReasonStep:
+			t.steps++
 		}
 	}
 	r := t.run
 	if r == nil || r.Done() {
 		return
 	}
-	// A text goal is looked at again only when the text changed.
-	if g := r.Cur().Goal; g.Kind == tutorial.GoalText && s.doc != nil && t.textDoc == s.doc && t.textVer == s.doc.Buf.Version() {
+	// A text goal is looked at again only when the text changed. A goal on
+	// a named file is looked at each time: the file may be another tab.
+	if g := r.Cur().Goal; g.Kind == tutorial.GoalText && g.File == "" && s.doc != nil && t.textDoc == s.doc && t.textVer == s.doc.Buf.Version() {
 		return
 	}
 	if s.doc != nil {
@@ -245,12 +260,23 @@ func (s *state) tutInsertSolution() {
 		return
 	}
 	st := r.Cur()
+	main := r.T.MainPath()
 	t := s.fgroup().cur()
+	if t == nil || t.od == nil || s.relPath(t.od) != main {
+		// The solutions go into the main file, whatever tab is shown.
+		if p := s.ws.Project; p != nil {
+			if abs, err := p.Resolve(main); err == nil {
+				if _, err := os.Stat(abs); err == nil && s.openFileLine(main, 1, 0) {
+					t = s.fgroup().cur()
+				}
+			}
+		}
+	}
 	if t == nil || t.od == nil {
 		return
 	}
 	ed, buf := t.ed, t.od.doc.Buf
-	head := tutorial.Scaffold(r.T.Kind, "x")[1].Data
+	head := r.T.Files("x")[1].Data
 	text := string(buf.Bytes())
 	end := buf.Len()
 	switch {
@@ -443,4 +469,68 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 		t.run = nil
 		s.openTutorials()
 	})
+}
+
+// tutPanel names the panel of the debug dock that is shown, for the goals
+// that wait for the user to open one; "" when there is no dock.
+func (s *state) tutPanel() string {
+	d := s.dbg
+	if d == nil || d.hidden || d.retained {
+		return ""
+	}
+	switch d.tab {
+	case tabStack:
+		return "stack"
+	case tabDisasm:
+		return "disasm"
+	case tabMemory:
+		return "memory"
+	case tabIO:
+		return "io"
+	case tabScreen:
+		return "screen"
+	case tabPoints:
+		return "points"
+	case tabSID:
+		return "sid"
+	}
+	return ""
+}
+
+// tutFile gives a goal the content of a project file by its path with
+// slashes: the text of the tab that shows it (also unsaved), else the file
+// on the disk (a drawn sprite is written by the graphics editor). The last
+// disk read is kept while the file does not change, so a goal that waits
+// for a file costs one stat a frame.
+func (s *state) tutFile(rel string) ([]byte, bool) {
+	p := s.ws.Project
+	if p == nil || !tutorial.SafePath(rel) {
+		return nil, false
+	}
+	for _, od := range s.docs {
+		if s.relPath(od) == rel {
+			if od.doc.Buf.Len() > tutorial.MaxBuffer {
+				return nil, false
+			}
+			return od.doc.Buf.Bytes(), true
+		}
+	}
+	abs, err := p.Resolve(rel)
+	if err != nil {
+		return nil, false
+	}
+	st, err := os.Stat(abs)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > tutorial.MaxBuffer {
+		return nil, false
+	}
+	t := &s.tut
+	if t.fileRel == rel && t.fileSize == st.Size() && t.fileTime.Equal(st.ModTime()) {
+		return t.fileData, true
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, false
+	}
+	t.fileRel, t.fileData, t.fileSize, t.fileTime = rel, data, st.Size(), st.ModTime()
+	return data, true
 }

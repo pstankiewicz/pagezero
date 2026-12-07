@@ -115,6 +115,33 @@ func playTutorial(t *testing.T, exe, id string) {
 				t.Fatalf("step %d: no emulator is running for the memory check", from+1)
 			}
 			wait("memory value", from, 30*time.Second)
+			// The program must keep running, not just have started: a
+			// raster interrupt that fires once and never again would pass
+			// the byte checks above. (The border and the vector cannot be
+			// sampled: the monitor stops the machine at the same raster
+			// line each time. The counter and the sprite position can.)
+			sample := func(addr uint16, n int) int {
+				seen := map[byte]bool{}
+				for i := 0; i < n; i++ {
+					v, err := h.s.ctl.ReadMemory(addr)
+					if err != nil {
+						t.Fatal(err)
+					}
+					seen[v] = true
+					time.Sleep(50 * time.Millisecond)
+				}
+				return len(seen)
+			}
+			switch st.Title {
+			case "Is the interrupt on?":
+				if n := sample(0xC000, 40); n < 10 {
+					t.Errorf("the raster interrupt does not keep firing: the frame counter took %d values", n)
+				}
+			case "Sprite on?":
+				if n := sample(0xD000, 30); n < 10 {
+					t.Errorf("the sprite does not move: %d positions", n)
+				}
+			}
 		case tutorial.GoalDebug:
 			if h.s.ctl.SessionRunning() {
 				stopSession()
