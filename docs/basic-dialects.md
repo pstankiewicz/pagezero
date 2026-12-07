@@ -193,7 +193,7 @@ A machine dialect is not V2 plus a prefix: it has its own table, whose first
 | `basic7` | one byte `$80`-`$FD` (`$CE` is a prefix), `$CE n` (POT, BUMP, PEN, RSPPOS, RSPRITE, RSPCOLOR, XOR, RWINDOW, POINTER), `$FE n` (BANK ... SLOW) | `$1C01` | 160 |
 
 Line links are absolute addresses from the load address, as on the C64
-(`LineInfo.Address`). The text area ends at `$FD00` (3.5) and `$FF00` (7.0).
+(`LineInfo.Address`). The text area ends at `$FD00` (3.5) and `$FF00` (7.0), read from the BASIC pointers of xplus4 and x128 after NEW (`TestRealVICEMachineMemory`).
 BASIC 7.0 with the graphics area allocated starts at `$4001`; give
 `Options.LoadAddress` for that.
 
