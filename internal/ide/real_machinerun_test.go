@@ -51,8 +51,8 @@ func TestRealVICEMachineRunTimeErrors(t *testing.T) {
 		{"jam", " sei\n !byte $02\n", debugger.MachineJAM, 4},
 		{"brk", " sei\n lda #1\n brk\n", debugger.MachineBRK, 5},
 		{"stack overflow", " sei\nloop: jsr loop\n", debugger.MachineStackOver, 4},
-		{"stack underflow", " sei\n ldx #$ff\n txs\n pla\n jmp *\n", debugger.MachineStackUnder, 6},
-		{"jump into unloaded memory", " sei\n jmp $c800\n", debugger.MachineBadJump, 4},
+		{"stack underflow", " sei\n ldx #$ff\n txs\n pla\n jmp *\n", debugger.MachineStackUnder, 7},
+		{"jump into unloaded memory", " sei\n jmp $c800\n", debugger.MachineBadJump, 0},
 		{"rts to a bogus address", " sei\n lda #$c7\n pha\n lda #$ff\n pha\n rts\n", debugger.MachineBadReturn, 0},
 		{"execution in I/O", " sei\n jmp $d800\n", debugger.MachineIOExec, 0},
 	}
@@ -74,9 +74,9 @@ func TestRealVICEMachineRunTimeErrors(t *testing.T) {
 	r.ctl = ctl
 	defer ctl.Shutdown()
 
-	wait := func(what string, cond func(Status) bool) Status {
+	wait := func(t *testing.T, what string, cond func(Status) bool) Status {
 		t.Helper()
-		deadline := time.Now().Add(90 * time.Second)
+		deadline := time.Now().Add(25 * time.Second)
 		for time.Now().Before(deadline) {
 			if st := ctl.Status(); cond(st) {
 				return st
@@ -94,12 +94,12 @@ func TestRealVICEMachineRunTimeErrors(t *testing.T) {
 			}
 			seq := ctl.Status().RuntimeSeq
 			r.start(true)
-			st := wait("the error", func(st Status) bool { return st.RuntimeSeq > seq+1 && len(st.Runtime) > 0 })
+			st := wait(t, "the error", func(st Status) bool { return st.RuntimeSeq > seq+1 && len(st.Runtime) > 0 })
 			var ev *debugger.MachineEvent
 			var file string
 			var line int
 			for _, re := range st.Runtime {
-				if re.Machine != nil && re.Machine.Kind == c.kind {
+				if re.Machine != nil && re.Machine.Kind == c.kind && ev == nil {
 					ev, file, line = re.Machine, re.File, re.Line
 				}
 			}

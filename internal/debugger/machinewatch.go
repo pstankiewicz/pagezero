@@ -234,9 +234,7 @@ func (w *MachineWatch) loop() {
 		case binmon.Jam:
 			jam = int(e.PC)
 		case binmon.Stopped:
-			if len(hits) > 0 || jam >= 0 {
-				w.stopped(hits, regs, jam)
-			}
+			w.stopped(hits, regs, jam, e.PC)
 			hits, regs, jam = map[uint32]bool{}, nil, -1
 		case binmon.Resumed:
 			hits, jam = map[uint32]bool{}, -1
@@ -256,7 +254,7 @@ func (w *MachineWatch) reg(rs []binmon.RegisterValue, name string) uint16 {
 }
 
 // stopped handles a stop at one of the checkpoints, or a jam.
-func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, jam int) {
+func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, jam int, stopPC uint16) {
 	w.mu.Lock()
 	closed := w.closed
 	w.stops++
@@ -264,6 +262,18 @@ func (w *MachineWatch) stopped(hits map[uint32]bool, rs []binmon.RegisterValue, 
 	w.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 6*w.opt.CallTimeout)
 	defer cancel()
+	if len(hits) == 0 && jam < 0 {
+		// VICE may report a JAM as a plain stop: the opcode at the PC tells.
+		// Any other stop is a command of the IDE itself, not ours.
+		if !(stopPC < 0xA000 || stopPC >= 0xC000 && stopPC < 0xD000) {
+			return // in a ROM: the system's own stops (and no command now: it could upset them)
+		}
+		b, err := w.c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: stopPC, End: stopPC})
+		if err != nil || len(b) != 1 || !isJAM(b[0]) {
+			return
+		}
+		jam = int(stopPC)
+	}
 	resume := true
 	defer func() {
 		if resume {
