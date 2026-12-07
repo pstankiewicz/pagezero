@@ -79,7 +79,11 @@ driver does what a PSID host does, as ordinary code on the model:
    0 (`$D011 = $1B`, `$D012 = 0`), as libsidplayfp's psiddrv and VICE's vsid do
    for every PSID tune; then sets the interrupt source for the song: raster
    line 0 for a VBI song, CIA 1 timer A for a CIA song (the KERNAL default,
-   60 Hz, unless the tune reprograms it);
+   60 Hz, unless the tune reprograms it). A PSID tune starts with timer A
+   loaded with that latch but stopped, as vsid leaves it, and the driver
+   starts it for a CIA song; a tune without a play address gets no source
+   of its own and keeps timer A running with its interrupt, whatever the
+   song's speed, as in vsid;
 2. sets `$01` as libsidplayfp's `iomap` does for the init address, calls init
    with the song number minus 1 in A, sets `$01 = $37` for a PSID tune with a
    play address (as psiddrv does), enables interrupts and idles;
@@ -205,7 +209,13 @@ x64sc (PAL and NTSC agree):
   to the end of the branch (1 plus the stall). Cliffhanger_BASIC needed this:
   CIA 1's interrupt came during a 9-cycle stall of a `BEQ`, VICE took it after
   the next instruction, the model at once (writes 292 and 293 came 6 and 1
-  cycles early); now all 445 writes agree in cycle.
+  cycles early); now all 445 writes agree in cycle. `TestVICEBranchStallIRQ`
+  (`branch_stall_probe_test.go`) checks the three together: a one-shot CIA 1
+  timer whose interrupt comes before, in and after a badline stall (81
+  delays) while a `BNE` to itself runs at each of its three phases, 243
+  interrupts per standard; the cycle of each SID write of the play routine
+  agrees with x64sc on PAL and NTSC, and with the poll one cycle early but
+  after the stall the probe fails in both.
 
 `TestVICECrossNMI` and `TestVICECrossIRQ` (`nmi_probe_test.go`,
 `PAGEZERO_VICE_TESTS=1`) build 765 probe programs each (latch, start and mask
@@ -297,9 +307,10 @@ by Christian Bauer (sections 3.5, 3.6.3, 3.8.1):
   stores what it reads of `$D011`, `$D016`, `$D018`, `$D020`, `$D021`, `$D01A`,
   `$01` and `$D015` (the same in both; `$D011` reads `$1B`) and then a 13-cycle
   loop stores `$D012`: the loop stalls by 40 to 43 cycles before the same raster
-  lines in both, every line `$33`, `$3B`, ... `$F3`, on PAL and NTSC. One
-  difference remains: vsid's driver leaves CIA 1 timer A stopped for a VBI song
-  (`$DC0E` reads 0), the model's runs (`$01`, the KERNAL's power-on state).
+  lines in both, every line `$33`, `$3B`, ... `$F3`, on PAL and NTSC. vsid's
+  driver leaves CIA 1 timer A stopped for a VBI song (`$DC0E` reads 0); the
+  model's ran (`$01`) until the PSID start followed vsid (see "RSID tunes with
+  the real ROMs").
 - The idle loop of the driver is a loop of `JMP`s. Time is skipped in whole
   passes of the loop (3 cycles), and never into a span where the VIC may hold the
   bus: there the loop runs instruction by instruction, so the stall shifts its
@@ -514,11 +525,20 @@ variables at `$0392-$03A6`; VICE jammed exactly like the model with the driver
 there). The VIC override of the stand-in is not applied, because the real KERNAL
 has set the VIC itself.
 
-A PSID tune runs on the stand-in KERNAL. With the images, `$0002-$02FF` (zero
-page, stack page, page 2) are those of a machine the ROMs booted to READY
-(`bootedLowRAM`, a boot of a scratch machine at run time, once per ROM set and
-standard; no ROM bytes are in the code): `$FF` is `$20`, the sign of the
-"BYTES FREE" number, which Prohibition reads. Page 3 keeps the stub's vectors.
+A PSID tune runs on the stand-in KERNAL, on the machine that libsidplayfp and
+vsid give it (their reset goes straight to the driver, not through the
+KERNAL's boot), with or without the images: `$0002-$03FF` are zero but for
+`$02A6` (the PAL flag) and the vectors at `$0314-$0319`; CIA 1 as in the
+driver's step 1; `$DD00` bits 6 and 7 (the serial bus, with no drive on it)
+read 0 (`TestVsidCIA2PortA`). `TestVsidPSIDStart` compares `$0000-$03FF`
+(less the stack and the vectors), the CIA registers, `$D011` and `$D01A` with
+vsid for a VBI song, a CIA song and a tune without a play address. From
+December 2026 until this change a PSID tune got the zero page, stack page and
+page 2 of a machine the ROMs had booted to READY (`$FF` = `$20`, the sign of
+the "BYTES FREE" number, which Prohibition reads); with zeros Prohibition still
+makes the same 2177 writes as vsid in 3 s, and Marlboro (Fozzie), which was
+silent with the booted zero page, makes vsid's 2820 (`TestVsidRealTunes`,
+below). The x64sc harness stays the reference for RSID and BASIC tunes.
 
 `sidplay` loads the images for every tune it plays that is not a MUS file (`deps.LoadROMs`, from the
 user's VICE). If they are not there, the error is ignored and the tune runs on the
@@ -672,6 +692,9 @@ thread, no hardware) or a fake `Output`. The real output is played only by
   (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the
   paddles.
+- The volume register of a PSID tune starts at 0; vsid's driver sets it to 15
+  before init, so a tune that never writes it plays in vsid and is silent here
+  (34 tunes in HVSC, sixth run above).
 - The SFX editor, music in the project and music debugging (another branch).
 - Drag and drop of files onto the window: Gio 0.10 has no event for it, so
   tunes are opened through File > Open, the explorer, the recent list, the
@@ -765,7 +788,13 @@ of trackers: the gate goes off with sustain 0 and release 0 at once (the level
 falls to zero in 6 ms), and one frame (20 ms) later the new pitch, the pulse
 width, the envelope and the gate on are written (`Player.WriteSIDAfter`: a write
 that waits whole frames after the writes before it; `CancelWrites` takes back a
-restart whose key was let go in between). The TEST-bit variant was not used: it
+restart whose key was let go in between). The writes of one action (a key
+down, a key up, a change of the sound) go to the player as one batch
+(`Player.WriteSIDs`), so the goroutine that plays applies them between the
+same two frames: written one by one, a note could be split over two frames,
+and the frame between them played a half-written voice (it showed as a flaky
+`TestKeyboardWritesTheRegisters`, which saw the frequency without the
+control and envelope registers; `TestWriteSIDsIsOneBatch`). The TEST-bit variant was not used: it
 needs the oscillator reset too, which would click. The sound is set on the screen: waveform bits and ring
 and sync, pulse width, the four envelope values, the filter (routing of the three
 voices, LP, BP, HP, cutoff, resonance) and the volume; these are written to
@@ -1052,6 +1081,34 @@ the check on a copy of the collection (both skip without the variable).
     had 594 jams (tunes under the KERNAL, see "Engine"); with the fix all 594
     play, and Commodorella_Eduskuntaan agrees with x64sc in all 7450 writes of
     300 frames.
+- Sixth run of all 61157 tunes (72 minutes with 6 workers, `PZ_HVSC_ROMS=1`),
+  with the PSID start as vsid's (zero low RAM, CIA 1 timer A stopped for a
+  VBI song, no serial bus): `TestRealHVSCAll` passes. No jam, no error, no
+  panic, all 61157 played to the end of 3 s, 954 used stable undocumented
+  opcodes, 43 unstable, 339 with a constant level after the first second
+  (367 before). 28 PSID tunes that were constant play now, none went the
+  other way: Marlboro and 8 more of Fozzie, 3 of ELA, 7 Megazine tunes
+  (Rage, Widding_Roy_Johan, Scroll), 2 of Dokken, 1 of Drumtex, Kostaja,
+  Tango_Ballet, A_Fistful_of_Bucks, Urban_Spaceman, Lonely_Fly and
+  Pro_Mountain_Bike_Simulator. In the fifth run all but the last made 3 to
+  26 writes in 3 s, on a zero page they did not expect.
+  - `TestVsidRealTunes` (opt-in, `PZ_VSID_TUNES`) compares the register and
+    value of every write of a tune's first 150 frames with vsid. Of the 339
+    constant tunes, 138 are PSID tunes for one chip: 119 make the same writes
+    as vsid, Prohibition (2177) and Marlboro (2820) among them.
+  - 34 of the 138 never write the volume register in 3 s (Amiga,
+    Circus_Charlie, Spy_vs_Spy_III, Explorer, Buddha, Super_Deal and others,
+    most with the same writes as vsid). vsid's driver writes `$D418 = $0F`
+    before init, so they play there; the engine's chip starts at volume 0
+    and they are silent. Not changed yet (see "Not done").
+  - 4 make the same writes as far as the shorter list goes but stop early
+    (Task-F 19 against vsid's 79, Changs_Adventure 13 against 133,
+    Escape_from_the_Laundry 16 against 64) or make none in vsid
+    (Man_from_N-10); 8 differ from a write on (First_Day_Tune at write 2,
+    Lucifer at 11, Mysterious_Mountain at 3, Anomaly at 295, and Arrivo_v1,
+    El_Joe, Elia and Guerra, by one author, at write 10 to 14). Not looked
+    into; the engine runs a PSID tune on the stand-in KERNAL, vsid on the
+    real ROMs.
 - NTSC tunes with sprite DMA: of the 3097 NTSC tunes, one enables sprites in
   its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with
   VICE for 31 writes, including the sprite set-up; write 32 is a frequency that
