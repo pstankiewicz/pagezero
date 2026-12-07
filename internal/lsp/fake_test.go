@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"pagezero/internal/leakcheck"
 )
 
 // The tests start the test binary itself as a fake language server: when
@@ -27,7 +29,7 @@ func TestMain(m *testing.M) {
 		fakeServer(strings.Split(mode, ","))
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	leakcheck.VerifyTestMain(m)
 }
 
 func fakeServer(modes []string) {

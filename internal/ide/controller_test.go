@@ -125,6 +125,7 @@ func newRig(t *testing.T, files map[string]string, toml string) *rig {
 		},
 	}
 	r.ctl = NewController(deps, nil)
+	t.Cleanup(r.ctl.Shutdown) // stops the fake sessions, so their watchers end
 	return r
 }
 

@@ -130,6 +130,7 @@ func TestProfileWhileStoppedStaysStopped(t *testing.T) {
 func TestProfileUnsupportedAndMissing(t *testing.T) {
 	m := newFakeTextMonitor(t) // answers "ERROR -- Unknown command" to prof
 	tm, _ := NewTextMonitor(m.addr())
+	t.Cleanup(func() { _ = tm.Close() }) // Options.Text is not closed by the session
 	s, _, _ := attach(t, Options{Text: tm})
 	ctx := ctxT(t, 10*time.Second)
 	if err := s.ProfileStart(ctx); !errors.Is(err, ErrUnsupported) {

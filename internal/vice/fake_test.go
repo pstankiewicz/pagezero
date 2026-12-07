@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pagezero/internal/leakcheck"
 )
 
 // The test binary doubles as a fake emulator: Launch is pointed at
@@ -22,7 +24,7 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("PAGEZERO_FAKE_VICE"); mode != "" {
 		os.Exit(fakeVICE(mode, os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	leakcheck.VerifyTestMain(m)
 }
 
 func fakeVICE(mode string, args []string) int {
