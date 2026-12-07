@@ -18,6 +18,7 @@ type diskState struct {
 	// origin is the window position of the body of the group a disk tab was
 	// drawn in, for the menus opened from it.
 	origin image.Point
+	rel    relUI // the record editor (disk_rel_ui.go)
 }
 
 func isDiskPath(p string) bool {
@@ -37,6 +38,24 @@ func (s *state) diskErr(err error) string {
 		return s.tr.T("disk_err_not_exportable")
 	case errors.Is(err, disk.ErrNoEntry):
 		return s.tr.T("disk_err_no_entry")
+	case errors.Is(err, disk.ErrNotD81):
+		return s.tr.T("disk_err_not_d81")
+	case errors.Is(err, disk.ErrNoRoom):
+		return s.tr.T("disk_err_no_room")
+	case errors.Is(err, disk.ErrBadPartition):
+		return s.tr.T("disk_err_bad_partition")
+	case errors.Is(err, disk.ErrNotPartition):
+		return s.tr.T("disk_err_not_partition")
+	case errors.Is(err, disk.ErrNotREL):
+		return s.tr.T("disk_err_not_rel")
+	case errors.Is(err, disk.ErrRecordLen):
+		return s.tr.T("disk_err_record_len")
+	case errors.Is(err, disk.ErrRecord):
+		return s.tr.T("disk_err_record")
+	case errors.Is(err, disk.ErrRELFull):
+		return s.tr.T("disk_err_rel_full")
+	case errors.Is(err, disk.ErrRELDamage):
+		return s.tr.TF("disk_damaged", map[string]any{"Err": err})
 	case errors.Is(err, disk.ErrDamaged), errors.Is(err, disk.ErrBadImage), errors.Is(err, disk.ErrTooBig):
 		return s.tr.TF("disk_damaged", map[string]any{"Err": err})
 	}
@@ -209,7 +228,7 @@ func (s *state) diskRenameDisk(t *diskTab) {
 	if !t.writable() {
 		return
 	}
-	s.ask(s.tr.T("disk_prompt_diskname"), disk.FormatName(t.img.Name()), nil, func(text string) {
+	s.ask(s.tr.T("disk_prompt_diskname"), disk.FormatName(t.image().Name()), nil, func(text string) {
 		name, err := disk.ParseName(text)
 		if err == nil {
 			err = t.edit(func(im *disk.Image) error { return im.SetName(name) })
@@ -226,7 +245,7 @@ func (s *state) diskSetID(t *diskTab) {
 	if !t.writable() {
 		return
 	}
-	s.ask(s.tr.T("disk_prompt_id"), disk.FormatName(t.img.ID()), nil, func(text string) {
+	s.ask(s.tr.T("disk_prompt_id"), disk.FormatName(t.image().ID()), nil, func(text string) {
 		id, err := disk.ParseName(text)
 		if err == nil {
 			err = t.edit(func(im *disk.Image) error { return im.SetID(id) })
@@ -286,7 +305,12 @@ func (s *state) diskDelete(t *diskTab) {
 	if !ok || !t.writable() {
 		return
 	}
-	if err := t.edit(func(im *disk.Image) error { return im.Delete(e.Index) }); err != nil {
+	if err := t.edit(func(im *disk.Image) error {
+		if e.Type == disk.CBM {
+			return im.DeletePartition(e.Index)
+		}
+		return im.Delete(e.Index)
+	}); err != nil {
 		s.diskFail(err)
 		return
 	}
@@ -415,6 +439,8 @@ func (s *state) diskMenu(t *diskTab, i int, at image.Point) {
 	items = append(items,
 		menuItem{label: s.tr.T("disk_btn_export"), disabled: e.IsSeparator() || e.Type == disk.CBM, act: func() { s.diskExportDialog(t) }},
 		menuItem{label: s.tr.T("disk_btn_import"), disabled: !w, act: func() { s.diskImportDialog(t) }},
+		menuItem{label: s.tr.T("disk_btn_new"), disabled: !w, act: func() { s.diskNew(t) }},
+		menuItem{label: s.tr.T("disk_btn_records"), disabled: e.Type != disk.REL, act: func() { s.diskRecords(t) }},
 		menuItem{sep: true},
 		menuItem{label: s.tr.T("disk_btn_rename"), disabled: !w, act: func() { s.diskRename(t) }},
 		menuItem{label: s.tr.T("disk_btn_type"), disabled: !w || e.Type > disk.USR || e.IsSeparator(), act: func() { s.diskCycleType(t) }},

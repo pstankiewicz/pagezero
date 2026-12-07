@@ -227,7 +227,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.setd.open || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || ke.State != key.Press {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)
@@ -352,7 +352,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.setd.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----

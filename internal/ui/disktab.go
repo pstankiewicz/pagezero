@@ -148,8 +148,12 @@ func (d *diskTab) title() string {
 
 func (d *diskModel) modified() bool { return d.img != nil && d.savedPos != len(d.undo) }
 
-// writable tells whether the directory shown can be edited.
-func (d *diskTab) writable() bool { return d.img != nil && len(d.trail) == 0 }
+// writable tells whether the directory shown can be edited: the root of an
+// image, or a partition of one (partitions write through to the image).
+func (d *diskTab) writable() bool {
+	im := d.image()
+	return d.img != nil && im != nil && !im.ReadOnly()
+}
 
 // refresh reads the directory again.
 func (d *diskTab) refresh() {
@@ -172,7 +176,7 @@ func (d *diskTab) enter(i int) error {
 	if im == nil || i < 0 || i >= len(d.ents) || d.ents[i].Type != disk.CBM {
 		return disk.ErrNoEntry
 	}
-	p, err := im.Partition(d.ents[i].Index)
+	p, err := d.openPartition(im, d.ents[i].Index)
 	if err != nil {
 		return err
 	}
@@ -185,6 +189,15 @@ func (d *diskTab) enter(i int) error {
 		d.sel = 0
 	}
 	return nil
+}
+
+// openPartition opens a partition for writing when the image can be written
+// (a tape cannot; the root of an image that is read only cannot).
+func (d *diskTab) openPartition(im *disk.Image, i int) (*disk.Image, error) {
+	if d.img != nil && !im.ReadOnly() {
+		return im.PartitionRW(i)
+	}
+	return im.Partition(i)
 }
 
 // leave goes back from a partition.
@@ -221,9 +234,9 @@ func (d *diskTab) edit(f func(im *disk.Image) error) error {
 	if !d.writable() {
 		return disk.ErrReadOnly
 	}
-	data := d.img.Bytes()
+	data := d.img.Bytes() // the partition views share these bytes
 	before := append([]byte(nil), data...)
-	if err := f(d.img); err != nil {
+	if err := f(d.image()); err != nil {
 		copy(data, before)
 		return err
 	}

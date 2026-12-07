@@ -92,7 +92,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)), "\""+title+"\"", shellTextSp, colText, size.X-2*pad)
 	s.drawText(gtx, image.Pt(pad, gtx.Dp(3)+s.textH(gtx, shellTextSp)), sub, shellTextSp, colDim, size.X-2*pad)
 	switch {
-	case len(t.trail) > 0:
+	case len(t.trail) > 0 && !t.writable():
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_partition"))
 	case t.img == nil:
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_tape"))
@@ -107,6 +107,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	file := has && !t.ents[t.sel].IsSeparator()
 	btns := []diskBtn{
 		{"import", s.tr.T("disk_btn_import"), w, func() { s.diskImportDialog(t) }},
+		{"new", s.tr.T("disk_btn_new"), w, func() { s.diskNew(t) }},
 		{"export", s.tr.T("disk_btn_export"), file, func() { s.diskExportDialog(t) }},
 		{"rename", s.tr.T("disk_btn_rename"), w && has, func() { s.diskRename(t) }},
 		{"type", s.tr.T("disk_btn_type"), w && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) }},
@@ -123,6 +124,9 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	}
 	if len(t.trail) > 0 {
 		btns = append([]diskBtn{{"back", s.tr.T("disk_btn_back"), true, func() { t.leave() }}}, btns...)
+	}
+	if has && t.ents[t.sel].Type == disk.REL {
+		btns = append([]diskBtn{{"records", s.tr.T("disk_btn_records"), true, func() { s.diskRecords(t) }}}, btns...)
 	}
 	if has && t.ents[t.sel].Type == disk.CBM {
 		btns = append([]diskBtn{{"open", s.tr.T("disk_btn_open"), true, func() { s.diskEnter(t, t.sel) }}}, btns...)

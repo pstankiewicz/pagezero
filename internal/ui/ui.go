@@ -559,6 +559,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPalette(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutSettings(gtx)
+	s.layoutRecords(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""
@@ -583,7 +584,7 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	if t := s.disk.cur; t != nil {
 		right = []string{t.kindLabel()}
 		switch {
-		case t.img == nil || len(t.trail) > 0:
+		case !t.writable():
 			right = append(right, s.tr.T("status_read_only"))
 		case t.modified():
 			right = append(right, s.tr.T("status_modified"))

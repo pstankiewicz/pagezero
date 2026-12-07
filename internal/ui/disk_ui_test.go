@@ -268,13 +268,17 @@ func TestDiskTapeAndPartitionAreReadOnly(t *testing.T) {
 		t.Fatalf("directory %+v", d.ents)
 	}
 	h.press(key.NameReturn, 0)
-	if len(d.trail) != 1 || d.writable() || len(d.ents) != 1 || disk.ASCII(d.ents[0].Name) != "inside" {
+	if len(d.trail) != 1 || !d.writable() || len(d.ents) != 1 || disk.ASCII(d.ents[0].Name) != "inside" {
 		t.Fatalf("partition not entered: trail %v ents %+v", d.trail, d.ents)
 	}
 	h.frame()
 	h.s.diskDelete(d)
-	if len(d.undo) != 0 {
-		t.Error("edited a partition")
+	if len(d.undo) != 1 || len(d.ents) != 0 {
+		t.Fatalf("partition not edited: undo %d ents %d", len(d.undo), len(d.ents))
+	}
+	h.s.diskUndo(d)
+	if len(d.ents) != 1 {
+		t.Error("undo did not restore the partition file")
 	}
 	if b, err := d.view.Export(0); err != nil || string(b) != "x" && len(b) != 1 {
 		t.Errorf("partition file %q %v", b, err)
@@ -579,5 +583,106 @@ func TestExplorerMultiSelectAndDrag(t *testing.T) {
 	click(b1, 0)
 	if len(e.multi) != 0 || e.sel != b1 {
 		t.Errorf("plain click: %d selected", len(e.multi))
+	}
+}
+
+func TestDiskNewPartitionAndREL(t *testing.T) {
+	root := t.TempDir()
+	makeImage(t, filepath.Join(root, "n.d81"), disk.D81, nil, nil)
+	h := newHarness(t, root, nil)
+	h.s.openPath(filepath.Join(root, "n.d81"))
+	h.frame()
+	d := h.s.disk.cur
+	if d == nil || !d.writable() {
+		t.Fatalf("tab %+v", d)
+	}
+	// partition: name, tracks
+	h.s.diskNewPartition(d)
+	h.typeText("PART")
+	h.press(key.NameReturn, 0)
+	h.press(key.NameDeleteBackward, 0)
+	h.press(key.NameDeleteBackward, 0)
+	h.typeText("5")
+	h.press(key.NameReturn, 0)
+	if len(d.ents) != 1 || d.ents[0].Type != disk.CBM || len(d.undo) != 1 {
+		t.Fatalf("partition not created: %+v undo %d (%s)", d.ents, len(d.undo), h.s.status)
+	}
+	h.s.diskUndo(d)
+	if len(d.ents) != 0 {
+		t.Error("undo kept the partition")
+	}
+	// bad track count is refused with a message
+	h.s.diskNewPartition(d)
+	h.typeText("P")
+	h.press(key.NameReturn, 0)
+	h.press(key.NameDeleteBackward, 0)
+	h.press(key.NameDeleteBackward, 0)
+	h.typeText("1")
+	h.press(key.NameReturn, 0)
+	if len(d.ents) != 0 || h.s.status == "" {
+		t.Errorf("bad tracks accepted: %+v", d.ents)
+	}
+	// REL file: name, record length, records
+	h.s.diskNewREL(d)
+	h.typeText("DATA")
+	h.press(key.NameReturn, 0)
+	h.press(key.NameDeleteBackward, 0)
+	h.press(key.NameDeleteBackward, 0)
+	h.typeText("16")
+	h.press(key.NameReturn, 0)
+	for range 3 {
+		h.press(key.NameDeleteBackward, 0)
+	}
+	h.typeText("10")
+	h.press(key.NameReturn, 0)
+	if len(d.ents) != 1 || d.ents[0].Type != disk.REL {
+		t.Fatalf("REL not created: %+v (%s)", d.ents, h.s.status)
+	}
+	h.frame()
+	h.s.diskRecords(d)
+	r := &h.s.disk.rel
+	if !r.open || r.recLen != 16 || r.records < 10 {
+		t.Fatalf("record editor: len %d records %d", r.recLen, r.records)
+	}
+	r.ed.SetText(`"HELLO`)
+	h.s.relWrite()
+	rec, err := d.image().ReadRecord(d.ents[0].Index, 0)
+	if err != nil || string(rec[:5]) != "HELLO" || len(d.undo) != 2 {
+		t.Fatalf("record %q %v undo %d note %q", rec, err, len(d.undo), r.note)
+	}
+	h.s.relStep(1)
+	if r.n != 1 {
+		t.Errorf("step to %d", r.n)
+	}
+	r.ed.SetText("zz")
+	h.s.relWrite()
+	if r.note == "" || len(d.undo) != 2 {
+		t.Error("bad hex was written")
+	}
+	h.frame()
+	h.press(key.NameEscape, 0)
+	if r.open {
+		t.Error("escape did not close the editor")
+	}
+}
+
+func TestParseRecord(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"48 45 4c", "HEL", true},
+		{"$48,$45", "HE", true},
+		{`"Hi`, "Hi", true},
+		{"4", "", false},
+		{"xx", "", false},
+		{"01 02 03 04", "", false},
+		{`"abcd`, "", false},
+	} {
+		got, err := parseRecord(c.in, 3)
+		if (err == nil) != c.ok || string(got) != c.want {
+			t.Errorf("%q: %q %v", c.in, got, err)
+		}
 	}
 }
