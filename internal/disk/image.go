@@ -324,6 +324,14 @@ func (im *Image) Usage() [][]int {
 	}
 	ents, _ := im.Entries()
 	for i, e := range ents {
+		if e.Type == CBM && e.Closed && im.g.format == D81 {
+			for t := e.Track; t < e.Track+e.Blocks/40 && t <= im.g.tracks; t++ {
+				for s := 0; s < im.g.spt(t); s++ {
+					set(t, s, i+1)
+				}
+			}
+			continue
+		}
 		if e.Type == CBM || !e.Closed {
 			continue
 		}
@@ -1076,25 +1084,39 @@ func (im *Image) initD71(name, id []byte) {
 
 func (im *Image) initD81(name, id []byte) {
 	im.freeAll()
-	h := im.sector(40, 0)
-	h[0], h[1], h[2] = 40, 3, 'D'
+	im.initD81Header(name, id)
+}
+
+// initD81Header writes the header, the two BAM sectors and the first
+// directory sector at (hdrT, hdrS) and marks them used. It is the layout of
+// the root of a 1581 and of a partition.
+func (im *Image) initD81Header(name, id []byte) {
+	t, s0 := im.hdrT, im.hdrS
+	h := im.sector(t, s0)
+	for i := range h {
+		h[i] = 0
+	}
+	h[0], h[1], h[2] = byte(t), byte(s0+3), 'D'
 	padName(h[4:20], name)
 	h[0x14], h[0x15] = 0xA0, 0xA0
 	h[0x16], h[0x17], h[0x18] = id[0], id[1], 0xA0
 	h[0x19], h[0x1A], h[0x1B], h[0x1C] = '3', 'D', 0xA0, 0xA0
 	for k := 1; k <= 2; k++ {
-		b := im.sector(40, k)
+		b := im.sector(t, s0+k)
 		b[2], b[3], b[4], b[5], b[6] = 'D', 0xBB, id[0], id[1], 0xC0
 		if k == 1 {
-			b[0], b[1] = 40, 2
+			b[0], b[1] = byte(t), byte(s0+2)
 		} else {
 			b[1] = 0xFF
 		}
 	}
 	for s := 0; s <= 3; s++ {
-		im.setFree(40, s, false)
+		im.setFree(t, s0+s, false)
 	}
-	d := im.sector(40, 3)
+	d := im.sector(t, s0+3)
+	for i := range d {
+		d[i] = 0
+	}
 	d[0], d[1] = 0, 0xFF
 }
 
@@ -1115,6 +1137,11 @@ func (im *Image) Check() []error {
 		if _, err := im.readEntry(e); err != nil {
 			errs = append(errs, fmt.Errorf("file %q: %w", e.ASCIIName(), err))
 			continue
+		}
+		if e.Type == REL && e.Closed {
+			if err := im.checkREL(i); err != nil {
+				errs = append(errs, fmt.Errorf("file %q: %w", e.ASCIIName(), err))
+			}
 		}
 		_ = im.walk(e.Track, e.Sector, func(t, s int) bool {
 			idx := im.g.start[t] + s

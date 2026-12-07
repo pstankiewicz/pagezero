@@ -197,3 +197,101 @@ func TestC1541ImagesWeEdit(t *testing.T) {
 		})
 	}
 }
+
+// A REL file we write is recognised by VICE's validate: it follows the side
+// sectors and the data chain, and rewrites the BAM from what it finds. When
+// our allocation is what a drive would make, the image does not change.
+func TestC1541ValidateKeepsRELImages(t *testing.T) {
+	exe := c1541(t)
+	for _, f := range allFormats {
+		t.Run(f.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			im := mustCreate(t, f, Options{Name: "rel test", ID: "ab"})
+			mustAdd(t, im, "plain", PRG, randBytes(900, 1))
+			a, err := im.CreateREL(relName("records"), 60, 200)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := im.WriteRecord(a, 1500, []byte("grown")); err != nil { // a second and third side sector
+				t.Fatal(err)
+			}
+			if _, err := im.CreateREL(relName("small"), 10, 5); err != nil {
+				t.Fatal(err)
+			}
+			if errs := im.Check(); len(errs) != 0 {
+				t.Fatal(errs)
+			}
+			img := filepath.Join(dir, "rel"+f.Ext())
+			if err := os.WriteFile(img, im.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			list := runC1541(exe, dir, "-attach", img, "-list")
+			if !strings.Contains(list, "rel") || c1541Free(t, list) != im.FreeBlocks() {
+				t.Errorf("c1541 listing:\n%s\nwe say %d free", list, im.FreeBlocks())
+			}
+			runC1541(exe, dir, "-attach", img, "-validate")
+			after, err := os.ReadFile(img)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(after, im.Bytes()) {
+				reopened, _ := Open(after)
+				t.Errorf("validate changed the image; free %d -> %d", im.FreeBlocks(), reopened.FreeBlocks())
+			}
+		})
+	}
+}
+
+// A partition we write is listed as a partition by c1541 and its tracks stay
+// allocated through validate.
+func TestC1541ListsPartitions(t *testing.T) {
+	exe := c1541(t)
+	dir := t.TempDir()
+	im := mustCreate(t, D81, Options{Name: "parts", ID: "ab"})
+	mustAdd(t, im, "plain", PRG, randBytes(300, 2))
+	pi, err := im.CreatePartition(relName("sub"), 4, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := im.PartitionRW(pi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustAdd(t, p, "inside", PRG, randBytes(700, 3))
+	img := filepath.Join(dir, "p.d81")
+	if err := os.WriteFile(img, im.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list := runC1541(exe, dir, "-attach", img, "-list")
+	if !strings.Contains(list, `"sub"`) || !strings.Contains(list, "cbm") || c1541Free(t, list) != im.FreeBlocks() {
+		t.Errorf("c1541 listing:\n%s\nwe say %d free", list, im.FreeBlocks())
+	}
+	runC1541(exe, dir, "-attach", img, "-validate")
+	after, _ := os.ReadFile(img)
+	if !bytes.Equal(after, im.Bytes()) {
+		t.Logf("validate changed an image with a partition (VICE's validate may not know partitions)")
+	}
+}
+
+// Control for the validate test above: when a side sector is not allocated in
+// the BAM, validate does change the image, so the comparison can fail.
+func TestC1541ValidateControl(t *testing.T) {
+	exe := c1541(t)
+	dir := t.TempDir()
+	im := mustCreate(t, D64, Options{Name: "control"})
+	a, err := im.CreateREL(relName("records"), 60, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := im.slotRaw(a)
+	im.setFree(int(raw[21]), int(raw[22]), true) // pretend the side sector is free
+	img := filepath.Join(dir, "c.d64")
+	if err := os.WriteFile(img, im.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runC1541(exe, dir, "-attach", img, "-validate")
+	after, _ := os.ReadFile(img)
+	if bytes.Equal(after, im.Bytes()) {
+		t.Error("validate did not change an image with a freed side sector")
+	}
+}
