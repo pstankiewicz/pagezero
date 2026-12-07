@@ -212,8 +212,13 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	} else {
 		args = append([]string{identityOption, nonce}, args...)
 	}
+	dir, cleanup, err := cfg.workDir()
+	if err != nil {
+		return nil, err
+	}
 	out := &tail{}
 	cmd := exec.Command(cfg.Exe, args...)
+	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second
 	prepare(cmd)
@@ -233,6 +238,7 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 	go func() {
 		runtime.LockOSThread()
 		defer close(s.exited)
+		defer cleanup()
 		if err := cmd.Start(); err != nil {
 			started <- err
 			return
@@ -311,11 +317,18 @@ func (s *Session) ended() bool {
 }
 
 // identityOption and identityResource carry the nonce a VICE is started
-// with: the disk image for PRG autostart mode 2, which the launch never
-// uses, so the value has no effect.
+// with: the host a netplay client connects to (network.c in VICE 3.10). Its
+// setter only stores the string; it is read only when the user connects to
+// a netplay server from VICE's menu, which PageZero never does, so it names
+// no file, opens no connection and does not change the emulation. Every
+// emulator with a binary monitor has it (both need HAVE_NETWORK). It must
+// not be a resource that names a file: AutostartPrgDiskImage, used before,
+// is where autostart in VICE's PRG mode 2 writes its disk image, so a
+// debugger autostart left a D64 named after the nonce in VICE's working
+// directory.
 const (
-	identityOption   = "-autostartprgdiskimage"
-	identityResource = "AutostartPrgDiskImage"
+	identityOption   = "-netplayserver"
+	identityResource = "NetworkServerName"
 )
 
 func newNonce() string {

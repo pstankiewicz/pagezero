@@ -29,12 +29,16 @@ func fakeVICE(mode string, args []string) int {
 	if f := os.Getenv("PAGEZERO_FAKE_ARGS"); f != "" {
 		_ = os.WriteFile(f, []byte(strings.Join(args, "\n")), 0o600)
 	}
+	if f := os.Getenv("PAGEZERO_FAKE_CWD"); f != "" {
+		wd, _ := os.Getwd()
+		_ = os.WriteFile(f, []byte(wd), 0o600)
+	}
 	var addr, textAddr, nonce string
 	for i, a := range args {
 		if a == "-binarymonitoraddress" && i+1 < len(args) {
 			addr = strings.TrimPrefix(args[i+1], "ip4://")
 		}
-		if a == "-autostartprgdiskimage" && i+1 < len(args) {
+		if a == "-netplayserver" && i+1 < len(args) {
 			nonce = args[i+1]
 		}
 		if a == "-remotemonitoraddress" && i+1 < len(args) {

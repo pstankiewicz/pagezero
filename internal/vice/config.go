@@ -61,6 +61,12 @@ type Config struct {
 	// VICE can hang in audio initialisation on machines without a device.
 	SoundDevice string
 
+	// WorkDir is VICE's working directory. Empty: a private directory made
+	// for the session and removed when the emulator ends, so that nothing
+	// VICE writes to a relative path lands in the IDE's working directory
+	// (which can be anything, "/" for an app started from the Finder).
+	WorkDir string
+
 	// ExtraArgs are VICE options from the user's settings. They come after
 	// the options set here, so they win (VICE takes the last of a repeated
 	// option). The project file never supplies these.
@@ -298,4 +304,17 @@ func freePort() (int, error) {
 	}
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// workDir returns VICE's working directory and what to do once the emulator
+// has ended (remove the private directory made for it).
+func (c Config) workDir() (string, func(), error) {
+	if c.WorkDir != "" {
+		return c.WorkDir, func() {}, nil
+	}
+	dir, err := os.MkdirTemp("", "pagezero-vice-")
+	if err != nil {
+		return "", nil, fmt.Errorf("vice: working directory: %w", err)
+	}
+	return dir, func() { _ = os.RemoveAll(dir) }, nil
 }
