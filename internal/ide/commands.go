@@ -115,6 +115,20 @@ const (
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
 
+	// The built-in tools of the Tools menu. The first four open a dialog;
+	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
+	// view; CmdToolLint checks the shown assembler file for slow code and
+	// CmdToolLintClear removes its findings from the Problems panel.
+	CmdToolTable     Command = "tools.table"
+	CmdToolGradient  Command = "tools.gradient"
+	CmdToolText      Command = "tools.text"
+	CmdToolScroller  Command = "tools.scroller"
+	CmdToolCalc      Command = "tools.calc"
+	CmdToolHex       Command = "tools.hex"
+	CmdToolDisasm    Command = "tools.disasm"
+	CmdToolLint      Command = "tools.lint"
+	CmdToolLintClear Command = "tools.lintClear"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
@@ -206,6 +220,8 @@ const (
 	CmdEditFormat        Command = "edit.format"
 	// CmdEditVim turns the Vim mode on or off (the [editor] vim setting).
 	CmdEditVim Command = "edit.vim"
+	// CmdViewInlayHints shows or hides the inlay hints after the lines.
+	CmdViewInlayHints Command = "view.inlayHints"
 	// CmdGitCompare opens a read-only view of the file at HEAD beside the
 	// buffer, with the differences marked.
 	CmdGitCompare Command = "git.compare"
@@ -213,6 +229,13 @@ const (
 	// The Go menu.
 	CmdGoQuickOpen Command = "go.quickOpen"
 	CmdGoLine      Command = "go.line"
+	// CmdGoAddress asks for an address ($c000, any notation) and goes to the
+	// source line that produced it; CmdGoBasicLine asks for a BASIC line
+	// number and goes to it; CmdGoSymbol (Ctrl+T) lists the symbols of the
+	// file and the project.
+	CmdGoAddress   Command = "go.address"
+	CmdGoBasicLine Command = "go.basicLine"
+	CmdGoSymbol    Command = "go.symbol"
 	// CmdGoDefinition goes to the definition of the line number, label or name
 	// at the caret; CmdGoReferences lists where it is used.
 	CmdGoDefinition Command = "go.definition"
@@ -227,10 +250,21 @@ const (
 	CmdHelpKeymap Command = "help.keymap"
 	CmdHelpSymbol Command = "help.symbol"
 	CmdToggleHelp Command = "help.toggle"
+	// CmdHelpInsertExample pastes the example of the help page at the caret.
+	CmdHelpInsertExample Command = "help.insertExample"
+	// CmdHelpGuidance turns the hint strip on or off; CmdHelpResetHints
+	// shows the hints hidden for good again; CmdHelpTutorials opens the
+	// interactive tutorials in the side panel.
+	CmdHelpGuidance   Command = "help.guidance"
+	CmdHelpResetHints Command = "help.resetHints"
+	CmdHelpTutorials  Command = "help.tutorials"
 
 	// CmdEditContextMenu opens the editor's context menu at the caret (the
 	// keyboard way to a right click).
 	CmdEditContextMenu Command = "edit.contextMenu"
+	// CmdQuickFix opens the quick fixes of the problem at the caret (the
+	// BASIC assistant's), like a click on the lightbulb of the line.
+	CmdQuickFix Command = "edit.quickFix"
 )
 
 // AllCommands lists every command in the order the palette shows them when
@@ -243,16 +277,17 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
-	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
+	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
-	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
+	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

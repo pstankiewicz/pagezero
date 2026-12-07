@@ -55,7 +55,7 @@ func TestDialectTokens(t *testing.T) {
 		{Simons, "10 print \"hires\"", []byte{0x99, ' ', '"', 'H', 'I', 'R', 'E', 'S', '"'}},
 		// abbreviations: the last word in table order wins, and the dialect's follow BASIC V2
 		{Simons, "10 pO", []byte{0x64, 0x5c}}, // POT, not POKE
-		{V2, "10 pO", []byte{0xb9}},           // POS: the last word of the ROM table with these letters
+		{V2, "10 pO", []byte{0x97}},           // POKE: the first word of the ROM table with these letters
 		{Simons, "10 dO", []byte{0x64, 0x16}}, // DOWNW
 		{Simons, "10 enD", []byte{0x64, 0x36}},
 		{Simons, "10 hiR", []byte{0x64, 0x01}},

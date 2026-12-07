@@ -22,6 +22,11 @@ func (h Hover) WrappedLines(width, maxLines int) []HoverLine {
 			i = j - 1
 			continue
 		}
+		if strings.HasPrefix(r, "    ") { // code: kept as it is, cut at the width
+			rr := []rune(r)
+			out = append(out, HoverLine{Text: string(rr[:min(len(rr), width)])})
+			continue
+		}
 		bold := strings.HasPrefix(r, "**")
 		text := plain(r)
 		if text == "" {

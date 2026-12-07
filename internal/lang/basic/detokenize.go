@@ -31,6 +31,13 @@ func Detokenize(prg []byte) ([]byte, error) { return DetokenizeDialect(prg, nil)
 // DetokenizeDialect is Detokenize for a program in a dialect (nil is BASIC
 // V2): the two byte tokens $64 n are listed as the dialect's words. A $64
 // that is not followed by a word of the dialect is listed as in BASIC V2.
+//
+// For BASIC 3.5 and 7.0 the bytes are the tokens of that BASIC, with the
+// load address of their machine ($1001, $1C01) in front; links are not
+// followed, so the address does not matter. As `petcat -nh -3` and `-70`
+// do, a number behind $CE or $FE that has no word is listed as ($fe99), and
+// an unused number in the table as nothing. Unlike petcat, a prefix at the
+// end of a line is listed as ($ce) and the line ends there.
 func DetokenizeDialect(prg []byte, d *Dialect) ([]byte, error) {
 	if len(prg) < 2 {
 		return nil, ErrTooShort
@@ -79,11 +86,15 @@ func appendLine(d *Dialect, out []byte, num int, prg []byte, pos int) ([]byte, i
 		case b == '"':
 			quote = !quote
 			out = append(out, '"')
-		case b == PrefixToken && !quote && pos+1 < len(prg) && dialectHas(d, prg[pos+1]):
+		case d.IsMachine() && !quote && b >= 0x80 && b != 0xff:
+			var more int
+			out, more = appendMachine(d, out, prg, pos)
+			pos += more
+		case b == PrefixToken && !quote && !d.IsMachine() && pos+1 < len(prg) && dialectHas(d, prg[pos+1]):
 			w, _ := d.WordFor(prg[pos+1])
 			out = append(out, w...)
 			pos++
-		case b == 0x64 && !quote:
+		case b == 0x64 && !quote && !d.IsMachine():
 			// petcat treats this byte as the start of a two byte token it
 			// does not know: it prints ($64) and then the next byte, even
 			// when that byte is the line terminator.
@@ -106,6 +117,32 @@ func appendLine(d *Dialect, out []byte, num int, prg []byte, pos int) ([]byte, i
 		}
 	}
 	return append(out, '\n'), pos, false
+}
+
+// appendMachine lists the token of BASIC 3.5 or 7.0 at prg[pos]. It returns
+// how many bytes it used beyond the first.
+func appendMachine(d *Dialect, out, prg []byte, pos int) ([]byte, int) {
+	b := prg[pos]
+	if w, ok := d.mt.text(uint16(b)); ok {
+		return append(out, w...), 0
+	}
+	if !d.mt.isPrefix(b) {
+		return out, 0 // a byte with no word: petcat prints nothing
+	}
+	if pos+1 >= len(prg) || prg[pos+1] == 0 {
+		out = append(out, "($"...)
+		out = append(out, hexDigits[b>>4], hexDigits[b&15], ')')
+		return out, 0
+	}
+	n := prg[pos+1]
+	if w, ok := d.mt.text(uint16(b)<<8 | uint16(n)); ok {
+		return append(out, w...), 1
+	}
+	if int(n) >= d.mt.prefixLen(b) {
+		out = append(out, "($"...)
+		out = append(out, hexDigits[b>>4], hexDigits[b&15], hexDigits[n>>4], hexDigits[n&15], ')')
+	}
+	return out, 1
 }
 
 const hexDigits = "0123456789abcdef"

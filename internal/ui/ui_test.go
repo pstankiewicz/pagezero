@@ -298,6 +298,8 @@ func fakeDeps(t *testing.T, viceSet bool) (*ide.Deps, *int) {
 		return &fakeSession{exited: make(chan struct{})}, nil
 	}
 	deps.Shutdown = func() error { return nil }
+	// the fake session has no monitor: VICE starts the program itself
+	deps.WatchBasic, deps.StartProgram = nil, nil
 	return &deps, launches
 }
 

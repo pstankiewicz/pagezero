@@ -64,7 +64,26 @@ func (l *List) SetExtra(ps []Problem) {
 }
 
 func (l *List) merge() {
-	l.items = append(slices.Clone(l.base), l.extra...)
+	// A problem that both the build and the editor report (the BASIC
+	// assistant runs in both) is listed once, as the editor has it: the
+	// editor's is about the text as it is now.
+	type same struct {
+		file, key, arg string
+		line, col      int
+	}
+	live := make(map[same]bool, len(l.extra))
+	for _, p := range l.extra {
+		if p.Key != "" {
+			live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] = true
+		}
+	}
+	l.items = make([]Problem, 0, len(l.base)+len(l.extra))
+	for _, p := range l.base {
+		if p.Key == "" || !live[same{p.File, p.Key, p.Arg, p.Line, p.Col}] {
+			l.items = append(l.items, p)
+		}
+	}
+	l.items = append(l.items, l.extra...)
 	slices.SortStableFunc(l.items, compare)
 	l.Errors, l.Warnings, l.Infos, l.Dropped = 0, 0, 0, 0
 	for _, p := range l.items {

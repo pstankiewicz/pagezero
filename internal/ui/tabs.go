@@ -23,11 +23,15 @@ type tab struct {
 	ed *view.Editor // its view of od
 	gt *gfxTab      // a graphics tab (od is nil)
 	dt *diskTab     // a disk image or tape (od is nil)
+	bt *binTab      // a hex or disassembly tab (od is nil)
 }
 
 func (t *tab) modified() bool {
 	if t.dt != nil {
 		return t.dt.modified()
+	}
+	if t.bt != nil {
+		return t.bt.doc.Modified()
 	}
 	if t.gt != nil {
 		return t.gt.link == nil && t.gt.bin == nil && (t.gt.ed.Modified() || t.gt.ed.File.Path == "")
@@ -38,6 +42,9 @@ func (t *tab) modified() bool {
 func (s *state) tabTitle(t *tab) string {
 	if t.dt != nil {
 		return filepath.Base(t.dt.path)
+	}
+	if t.bt != nil {
+		return t.bt.title()
 	}
 	if t.gt != nil {
 		n := t.gt.ed.Name
@@ -60,6 +67,9 @@ func (s *state) tabTitle(t *tab) string {
 func (t *tab) path() string {
 	if t.dt != nil {
 		return t.dt.path
+	}
+	if t.bt != nil {
+		return t.bt.doc.Path
 	}
 	if t.gt != nil {
 		if t.gt.link == nil && t.gt.bin == nil {
@@ -206,6 +216,11 @@ func (s *state) syncCur() {
 		s.gfx.focusReq = true
 		return
 	}
+	if t.bt != nil {
+		s.gfx.cur = nil
+		s.binReq = true
+		return
+	}
 	s.gfx.cur = nil
 	s.cur, s.doc, s.ed = t.od, t.od.doc, t.ed
 	s.focus = true
@@ -323,6 +338,9 @@ func (s *state) needsSave(t *tab) bool {
 	if t.dt != nil {
 		return t.dt.modified() && t.dt.viewCount() == 1
 	}
+	if t.bt != nil {
+		return t.bt.doc.Modified()
+	}
 	if t.gt != nil {
 		return t.modified()
 	}
@@ -382,6 +400,8 @@ func (s *state) dropTab(g *group, i int) {
 	}
 	g.active = max(g.active, 0)
 	switch {
+	case t.bt != nil:
+		// nothing to release: the bytes go with the tab
 	case t.dt != nil:
 		s.dropDisk(t.dt)
 	case t.gt != nil:
@@ -769,6 +789,10 @@ func (s *state) refocus() {
 	}
 	if t := s.fgroup().cur(); t != nil && t.gt != nil {
 		s.gfx.focusReq = true
+		return
+	}
+	if t := s.fgroup().cur(); t != nil && t.bt != nil {
+		s.binReq = true
 		return
 	}
 	s.focus = true

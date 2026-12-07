@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/symidx"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -127,6 +128,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		s.layoutDiskTab(gtx, t.dt, focused)
 	case t.gt != nil:
 		s.layoutGfxTab(gtx, t.gt, focused)
+	case t.bt != nil:
+		s.layoutBinTab(gtx, t.bt, focused)
 	default:
 		od := t.od
 		if t.ed != od.ed {
@@ -140,6 +143,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 			t.ed.CompleteTriggers = "!"
 		}
 		t.ed.FilePath = od.doc.Path
+		s.assistBulb(od, t.ed)
 		t.ed.Layout(gtx)
 		for _, ev := range t.ed.Events() {
 			switch ev := ev.(type) {
@@ -149,7 +153,11 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.saveDoc(od)
 			case view.CompleteEvent:
 				if !s.langComplete(od, t.ed, ev.Auto) {
-					s.lspComplete(od, t.ed, ev.Auto)
+					if symidx.LangOf(od.doc.Path) == symidx.LangProg8 {
+						s.indexComplete(od, t.ed, ev.Auto)
+					} else {
+						s.lspComplete(od, t.ed, ev.Auto)
+					}
 				}
 			case view.HoverEvent:
 				s.hover(od, t.ed, ev.Offset)
@@ -159,6 +167,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 				s.openEditorMenu(g, od, t.ed, ev)
 			case view.GutterClick:
 				s.toggleBreakpoint(od, ev.Line+1)
+			case view.BulbClick:
+				s.openQuickFix(g, od, t.ed, ev.Line, -1, ev.At)
 			case view.EscapeEvent:
 				// Esc with a single caret closes what is open on top of the
 				// editor: the palette, then a menu.

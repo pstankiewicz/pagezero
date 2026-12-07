@@ -26,6 +26,27 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The packer uses the `tools.exomizer` key of the settings dialog.
 - `.d81` partitions can be created, written and deleted, and REL files created,
   read and written, in the disk library (`internal/disk`).
+- F1 opens a reference page for BASIC V2 keywords (token, abbreviation,
+  example, common errors), every 6502 opcode including undocumented ones
+  (modes, bytes, cycles, flags, pitfalls), the directives of ACME, 64tass,
+  KickAssembler, ca65 and DASM, and the basics of oscar64 and Prog8, in English
+  and Polish. **Insert example** pastes the example at the caret in the dialect
+  of the file.
+- A hint strip under the editor with the next step (project, code, build, run,
+  debug) and hints after the first build error, a run time error, a raster
+  interrupt without acknowledge and a slow loop; each can be hidden or hidden
+  for good, and `[guide] enabled` (Help > Show Hints) turns it off.
+- Interactive tutorials in a side panel (BASIC: hello, colours, loops, sprite;
+  assembler: border flash, raster bar, sprite, debugger). Goals are checked
+  automatically, including a memory value read from the running VICE; the
+  project is made in a new or empty folder.
+- Help pages for the words of Simons' BASIC and TSB (also `$`, `%` and `@`);
+  F1 on `* =` opens the origin page; hovering a directive shows its page.
+- DASM directives in completion.
+- Opt-in tests against the real tools (`PAGEZERO_REAL_TOOLS=1`: every help
+  example is assembled or compiled) and against a real VICE
+  (`PAGEZERO_VICE_TESTS=1`: BASIC abbreviations, both tutorials end to end,
+  reads during the boot).
 
 ## [1.0.0] - unreleased
 
@@ -58,6 +79,72 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - The extension loader (`ReadLoader`) reads `.d71` and `.d81` as well.
 - Damaged images (loops, bad links, cross-links) are reported, never hang;
   fuzz targets and opt-in comparisons with `c1541`.
+
+**BASIC 3.5 and 7.0 as dialects**
+
+- `#dialect basic35` (C16/Plus/4) and `#dialect basic7` (C128): own token
+  tables with the two byte `$CE` and `$FE` tokens of 7.0, abbreviations in ROM
+  order (in 7.0 `pO` is POT), tokenizer and detokenizer, the load addresses
+  `$1001` and `$1C01`, colours, hover, completion and F1 pages in English and
+  Polish. Checked against xplus4 and x128 and against petcat. They are syntax
+  for porting: a build writes the program, Run says a C64 does not run it.
+  The target key `basic_start` (`0x4001` for a 7.0 program saved after GRAPHIC)
+  sets the first line address; structured BASIC refuses these dialects. In a
+  plain V2 program the lint names the machine of such a word and hints at the
+  V2 way (SCNCLR has a quick fix).
+
+**BASIC assistant**
+
+- Checks BASIC, the dialects and structured BASIC while typing: name
+  collisions, keywords in names, FOR/NEXT, GOSUB/RETURN and program flow,
+  DIM and arrays, DEF FN, jump targets, values out of range, READ against
+  DATA, type mismatch. Each finding has a reason and, where it can, a quick
+  fix (Mod+. or the gutter lightbulb, one undo step).
+- Builds list the same findings as warnings or info, once with the live
+  ones, grouped in the Problems panel; choosing one explains it with the
+  keyword help and the memory cell's documentation.
+- Run time errors of every BASIC run are caught through the VICE monitor
+  and shown at the source line with the reason, the variables and a fix
+  that can run the program again. `[debug] basic_error_stop` keeps VICE
+  stopped at the error.
+
+**Machine code assistant**
+
+- Checks assembler (ACME, KickAssembler, ca65, DASM, 64tass) and C while
+  typing: branches out of range, zero page and absolute mistakes, 16-bit
+  immediates, missing `#`, writes to read-only registers and ROM,
+  subroutines without `rts`, stack imbalance, duplicate and undefined labels,
+  unreachable code, interrupt handlers without save, acknowledge or `rti`,
+  self-modifying code, segments over BASIC, I/O and the KERNAL, undocumented
+  opcodes; and in C pointers to I/O without `volatile`, large locals and
+  `int` loop counters. Quick fixes where the fix is clear; grouped in the
+  Problems panel.
+- Run time errors of every plain assembler or C run are caught through the
+  VICE monitor: JAM, BRK, stack overflow and underflow, jumps and returns
+  into unloaded memory, and execution in I/O space. They are shown at the
+  source line with the registers and the stack, and a fix that can run the
+  program again. Stack errors show the instruction that caused them and jumps
+  into nowhere the instruction that jumped (VICE CPU history).
+- Assembler targets are checked as a whole (names and CPU directives of all
+  files); builds list the findings too.
+
+**Navigation**
+
+- Go to Address (`$c000`, any notation of the memory documentation, a label)
+  jumps to the source line that produced the address; Go to BASIC Line. The
+  debugger and memory view address prompts share the same resolver (they now
+  read `%` binary numbers, `&H` and expressions too).
+- Go to Symbol in Project (Ctrl+T): labels, constants, macros, functions, BASIC
+  line numbers, C functions and Prog8 blocks and subs, built lazily in the
+  background and updated on save.
+- Go to definition, find references and completion across the project for
+  assembler, structured BASIC, C and Prog8, following includes inside the
+  project folder.
+- Inlay hints (label addresses, constant values, data sizes, BASIC short names,
+  POKE colours), toggled in the View menu.
+- Gutter address columns for KickAssembler, ca65 and DASM targets and for C and
+  Prog8 files, from the address map of the last build; a DASM listing and symbol
+  loader.
 
 **Languages (F3)**
 
@@ -155,6 +242,7 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   with content hashes, tool and packer fingerprints; unchanged targets are
   skipped and dependents rebuild. `Build > Rebuild Target` and `Build > Rebuild All` force. The cache is
   `.pagezero/build-cache.json` (the folder ignores itself in git).
+
 **Editor: font, PETSCII and formatting**
 
 - A built-in C64-style pixel font (`View > Use C64-Style Font`), drawn from
@@ -168,6 +256,24 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - `Edit > Format Document` (Alt+Shift+F): assembler column alignment with
   configurable columns, an indenting structured BASIC formatter and a
   minimal BASIC V2 tidy. All are idempotent and never change meaning.
+
+**Programmer's tools**
+
+- Table generator (sine, cosine, expression, linear tables; 8 and 16 bit,
+  signed or not, `_lo`/`_hi` split), raster bar and colour gradient designer,
+  text to PETSCII and screen code converter with scroller options, and a
+  programmer's calculator (8/16 bit, signed view, VIC bank, `$D018`, CIA
+  timer, SID note registers), and a scroller text tool with a scrolling preview
+  in a ROM or charset-tab font. Results go into the code at the caret in the
+  syntax of the file (ACME, 64tass, KickAssembler, ca65, DASM, C, BASIC).
+- Hex editor tab for any file (load address of `.prg` shown, undo, go to
+  address, find, a picture view of the bytes as characters, sprites or bitmap,
+  files over 8 MB read-only) and a `.prg` disassembly view with
+  code/data marks, exported as source that assembles to the same bytes.
+- 6502 performance lint in the Problems panel: page crossing in branches and
+  indexed loads in loops and raster code, slow addressing modes, `JSR`+`RTS`
+  and routines worth inlining, with cycle counts, and unused labels; projects of
+  KickAssembler, ca65 and DASM are checked from the last build.
 
 **Find and replace**
 
@@ -199,6 +305,7 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Fixed: after a command of the binary monitor in a plain run (Ctrl+F5), such as
   a live edit from a graphics editor, VICE stayed stopped; it is resumed now.
   Restoring a snapshot under the debugger no longer leaves the session stuck.
+
 **Vim mode (F5)**
 
 - An optional Vim mode, PageZero's own implementation without a Neovim
@@ -348,6 +455,15 @@ assemblers, VICE integration, a debugger and graphics editors.
 
 ### Fixed
 
+- BASIC tokenizer: an abbreviation takes the first keyword of the ROM
+  table, so `pO` is POKE (it was POS) and `pR` is PRINT#, and `?` is stored
+  as PRINT. Checked against a real VICE for every abbreviation.
+- Reading a byte of a program that only runs (no debugger) left the emulated
+  CPU stopped; a read during the start kept the program from starting. The
+  read now resumes the machine.
+- The hint strip and the tutorial and help panels wrapped text one character
+  too wide (the width of a character was rounded down); the strip now
+  wraps to a second line instead of cutting the text.
 - Colodore palette now matches VICE 3.10.
 - A caret set before the first layout scrolls into view.
 - The emulator slot is freed before the process is reported as exited.

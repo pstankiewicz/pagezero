@@ -91,6 +91,9 @@ func TestBASICLintWarnings(t *testing.T) {
 	}
 	lines := map[int]int{}
 	for _, d := range res.Diagnostics {
+		if d.Key == "bas_unreachable" {
+			continue // the assistant: line 20 never runs after GOTO 99
+		}
 		if d.Severity != toolchain.Warning || d.File != "a.bas" {
 			t.Errorf("diagnostic %+v", d)
 		}
@@ -98,6 +101,43 @@ func TestBASICLintWarnings(t *testing.T) {
 	}
 	if lines[1] != 1 || lines[2] != 3 || lines[3] != 1 || lines[4] != 1 {
 		t.Errorf("warnings per line: %v\n%+v", lines, res.Diagnostics)
+	}
+}
+
+// The assistant's findings are in the build's problems, as warnings at
+// most: certain run time errors do not stop the build either.
+func TestBASICAssistantInBuild(t *testing.T) {
+	src := "10 poke 1024,300:a(20)=1\n20 return\n"
+	p := newProject(t, "[[targets]]\nsources = [\"a.bas\"]\n", map[string]string{"a.bas": src})
+	res := buildTarget(t, p)
+	if !res.OK {
+		t.Fatalf("the assistant stopped the build: %+v", res.Diagnostics)
+	}
+	keys := map[string]toolchain.Severity{}
+	for _, d := range res.Diagnostics {
+		keys[d.Key] = d.Severity
+	}
+	for _, k := range []string{"bas_byte", "bas_array_no_dim", "bas_return_main"} {
+		if sev, ok := keys[k]; !ok || sev != toolchain.Warning {
+			t.Errorf("%s: %v %v in %+v", k, sev, ok, res.Diagnostics)
+		}
+	}
+}
+
+func TestSBASICAssistantInBuild(t *testing.T) {
+	p := newProject(t, "[[targets]]\nsources = [\"a.sbas\"]\n", map[string]string{"a.sbas": "print 1\npoke 1024,300\n"})
+	res := buildTarget(t, p)
+	if !res.OK {
+		t.Fatalf("%+v", res.Diagnostics)
+	}
+	found := false
+	for _, d := range res.Diagnostics {
+		if d.Key == "bas_byte" && d.File == "a.sbas" && d.Line == 2 && d.Severity == toolchain.Warning {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("%+v", res.Diagnostics)
 	}
 }
 

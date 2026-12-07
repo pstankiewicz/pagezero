@@ -116,12 +116,28 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	if !dialect.IsV2() {
 		res.Dialect = dialect.ID
 	}
-	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: dialect})
-	// The checks beyond petcat's: a GOTO into the void, names BASIC V2 reads
-	// as one variable, keywords inside names, keywords in capitals. They are
-	// warnings, so they never stop a build.
-	lint := basic.LintDialect(data, dialect)
-	for _, d := range append(append([]basic.Diagnostic(nil), diags...), lint...) {
+	load := req.Machine.BasicStart
+	if dialect.IsMachine() {
+		load = 0 // the program starts where its own machine's BASIC does
+	}
+	if req.Target.BasicStart != 0 { // the target says (BASIC 7.0 after GRAPHIC: $4001)
+		load = uint16(req.Target.BasicStart)
+	}
+	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: load, Dialect: dialect})
+	// The checks beyond petcat's (a GOTO into the void, names BASIC V2 reads
+	// as one variable, keywords inside names and in capitals) and those of
+	// the assistant (run time errors the text shows). The C64 takes all of
+	// these programs in, so they are warnings at most and never stop a
+	// build.
+	all := append([]basic.Diagnostic(nil), diags...)
+	for _, f := range basic.Assist(data, dialect) {
+		d := f.Diagnostic
+		if d.Severity == basic.Error {
+			d.Severity = basic.Warning
+		}
+		all = append(all, d)
+	}
+	for _, d := range all {
 		td := toolchain.Diagnostic{
 			File: rel, Line: d.Line + 1, Col: d.Col + 1,
 			Severity: basicSeverity(d.Severity), Message: d.Message, Tool: tool,
@@ -131,6 +147,13 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 			td.Line, td.Col = 0, 0
 		}
 		res.Diagnostics = append(res.Diagnostics, td)
+	}
+	if dialect.IsMachine() {
+		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
+			File: rel, Line: 1, Col: 1, Severity: toolchain.Info, Tool: tool, Key: "bld_machine_dialect",
+			Message: dialect.Name + " is for another machine: the program is written with its load address, but a C64 does not run it.",
+			Arg:     toolchain.PackArgs([]string{dialect.Name}),
+		})
 	}
 	if basic.HasErrors(diags) {
 		return res, nil

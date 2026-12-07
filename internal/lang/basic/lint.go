@@ -88,6 +88,7 @@ func LintDialect(src []byte, def *Dialect) []Diagnostic {
 		sc := scanLine(fl.text, fl.start, fl.kws)
 		if d.IsV2() {
 			out = append(out, dialectWords(fl.line, fl.text, fl.start, sc)...)
+			out = append(out, portWords(fl.line, fl.text, fl.start, sc)...)
 		}
 		for _, v := range sc.vars {
 			v.line = fl.line

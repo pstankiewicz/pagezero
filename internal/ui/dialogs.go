@@ -279,6 +279,7 @@ func (s *state) saveDoc(od *openDoc) bool {
 	s.status = s.tr.T("status_saved")
 	s.gitSaved(od)
 	s.csCheckOnSave(od)
+	s.symSaved(od)
 	s.previewSaved()
 	return true
 }
@@ -287,6 +288,9 @@ func (s *state) saveDoc(od *openDoc) bool {
 func (s *state) saveTab(t *tab) bool {
 	if t.dt != nil {
 		return s.saveDiskTab(t.dt)
+	}
+	if t.bt != nil {
+		return s.saveBin(t.bt)
 	}
 	if t.gt != nil {
 		s.saveGfx(t.gt)

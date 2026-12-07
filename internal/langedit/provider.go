@@ -110,6 +110,12 @@ type Env struct {
 	// Labels names the assembly labels at an address (from the last build),
 	// for the hover of a SYS address.
 	Labels func(addr int) []string
+	// Extra lists the symbols of the rest of the project (the files this one
+	// includes, the other files of its program) for completion; it may be nil
+	// or give nothing while the project index is being built.
+	Extra func() []Item
+	// Lang is the language of the window ("en" or "pl"); nil gives English.
+	Lang func() string
 	// Tr translates a message with {{.Name}} placeholders; nil gives English.
 	Tr func(id string, data map[string]any) string
 }
@@ -143,6 +149,20 @@ func (e Env) TF(id string, data map[string]any) string {
 		english = l
 	}
 	return english.TF(id, data)
+}
+
+// appendExtra adds the project's symbols (Env.Extra) that the file does not
+// define itself (own).
+func appendExtra(items []Item, env Env, own map[string]bool) []Item {
+	if env.Extra == nil {
+		return items
+	}
+	for _, it := range env.Extra() {
+		if !own[it.Label] {
+			items = append(items, it)
+		}
+	}
+	return items
 }
 
 // lineAt reads the line that holds offset: its bytes (a trailing \r cut), its
@@ -183,4 +203,12 @@ func trimSpace(s string) string {
 		j--
 	}
 	return s[i:j]
+}
+
+// lang is the language of the reference pages.
+func (e Env) lang() string {
+	if e.Lang != nil {
+		return e.Lang()
+	}
+	return "en"
 }

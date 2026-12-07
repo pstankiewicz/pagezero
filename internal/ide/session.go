@@ -76,6 +76,7 @@ type TabState struct {
 	Path string `json:"path"`
 	Gfx  bool   `json:"gfx,omitempty"`  // a graphics editor, not a text tab
 	Disk bool   `json:"disk,omitempty"` // a disk image or tape, not a text tab
+	Bin  bool   `json:"bin,omitempty"`  // the hex or disassembly view
 	// Folds are the header lines (0-based) of the collapsed regions of a
 	// text tab. A line that no longer starts a region is ignored when the
 	// tab is restored.
@@ -172,11 +173,13 @@ type SavedSession struct {
 	SidebarHidden bool `json:"sidebar_hidden,omitempty"`
 	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
 	// default.
-	SIDPanelHeight int                        `json:"sid_panel_height,omitempty"`
-	Last           string                     `json:"last,omitempty"` // the workspace of the previous run
-	RecentFiles    []string                   `json:"recent_files,omitempty"`
-	RecentFolders  []string                   `json:"recent_folders,omitempty"`
-	Workspaces     map[string]*WorkspaceState `json:"workspaces,omitempty"`
+	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
+	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	// GuideDone lists the hints the user hid for good.
+	GuideDone     []string                   `json:"guide_done,omitempty"`
+	RecentFiles   []string                   `json:"recent_files,omitempty"`
+	RecentFolders []string                   `json:"recent_folders,omitempty"`
+	Workspaces    map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
 
 // NewSession returns an empty session.

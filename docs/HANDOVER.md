@@ -188,6 +188,27 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     buffers are not copied). zpasm still peaks at about 14-15 MB per MB of
     sparse source and about 40 MB per MB of dense source; further cuts need
     tokens stored as source offsets. The live cap stays 256 KB.
+- **Programmer's tools** (branch `f5-tools`, spec section "Narzędzia"):
+  all eight are done. The logic is in `internal/tools` (expression
+  evaluator, tables, gradients, text converter, calculator, hex document,
+  picture tiles, disassembler and source export, lint); the dialogs, the hex
+  and disassembly tab and the lint command are `internal/ui/tooldlg.go`,
+  `toolscroll.go`, `binview.go`, `binpane.go` and `toollint.go`.
+  - The disassembly export is tested to re-assemble byte-identically with
+    zpasm (ACME and 64tass), and with the real ACME, 64tass and ca65 in
+    `internal/tools/real_test.go` (`PAGEZERO_REAL_TOOLS=1`). KickAssembler
+    (`PAGEZERO_KICKASS_JAR`) and DASM (`PAGEZERO_DASM`) are covered by the
+    same tests but they were never run: neither tool was installed where
+    the work was done.
+  - The lint assembles with zpasm when it can. For any other assembler it
+    reads the program file of the last build and the address-to-source map
+    of `internal/debuginfo` (listing, labels or debug file of the tool), so
+    it has no per-assembler listing parser. That path is tested with a map
+    made from zpasm's output, not with the real KickAssembler or DASM files.
+  - Unused labels are found by a text scan of the sources (any assembler).
+  - The hex editor tab (`tab.bt`) is a third kind of tab next to code and
+    graphics tabs; sessions remember it (`ide.TabState.Bin`).
+
 - **F4 Completeness**: in progress. Everything below is merged in
   `f4-integration` (from `f3-gate`, each branch with `--no-ff`).
   - Done:
@@ -342,6 +363,30 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     - `!` filters, `gq`, `gw`, `zf` and Vimscript expressions are not
       supported.
     - hjkl in the memory view needs a click on the dock first.
+
+## Guidance (branch `f5-guide`)
+
+- `internal/helpref`: reference pages behind F1 (data in `data/*.txt`, own
+  words, EN and PL, parsed lazily; opcode tables come from `internal/m6502`);
+  `internal/ui/helpref.go` finds the word, `helppanel.go` has Insert example.
+- `internal/guide` + `internal/ui/guide.go`: the hint strip (state machine, no
+  timers); hidden hints are in `session.json` (`guide_done`), the switch is
+  `[guide] enabled`. `guideSlowLoop` and findings with a `perf-` code raise the
+  slow loop hint; the performance lint itself lives on `f5-tools`, not here.
+- `internal/tutorial` + `internal/ui/tutorial.go`: tutorials as TOML in
+  `internal/tutorial/data`, the side panel, goals; `Controller.ReadMemory`
+  reads a byte of the running VICE for memory goals (it resumes the CPU after
+  the read: a monitor command stops it, and a stopped machine never starts the
+  autostarted program; `internal/vice/real_boot_read_test.go` covers that).
+- Helpref also has `simons.txt` and `tsb.txt` (`helpref.BASICDialect`), the
+  `* =` page, and hover pages for directives (`langedit` asm provider).
+- Opt-in real tests: `PAGEZERO_REAL_TOOLS=1` (`internal/helpref/real_test.go`,
+  tool paths in `PAGEZERO_DASM`, `_JAVA`, `_KICK`, `_PROG8`, `_OSCAR`) and
+  `PAGEZERO_VICE_TESTS=1` (abbreviations in `internal/lang/basic`, tutorials
+  in `internal/ui/real_tutorial_test.go`). `PZ_SHOTS=<dir>` also writes the
+  tutorial screenshot.
+- The BASIC tokenizer follows the ROM (first keyword of the table wins);
+  petcat differs there, so the petcat comparison fuzz skips such sources.
 
 ## Release and packaging
 

@@ -49,6 +49,12 @@ func TestArgs(t *testing.T) {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 
+	// A model name replaces the one derived from the video standard.
+	got = Config{Video: NTSC, Model: "plus4"}.args(1, 0, Program{})
+	if i := slices.Index(got, "-model"); i < 0 || got[i+1] != "plus4" {
+		t.Fatalf("model: %q", got)
+	}
+
 	// No program: no autostart option at all.
 	if got := (Config{}).args(1, 0, Program{}); slices.Contains(got, "-autostart") {
 		t.Fatalf("autostart without a program: %q", got)
@@ -98,6 +104,7 @@ func TestConfigValidate(t *testing.T) {
 		"video":    {Exe: exe, Video: 7},
 		"nul":      {Exe: exe, ExtraArgs: []string{"a\x00b"}},
 		"sound":    {Exe: exe, SoundDevice: "a\nb"},
+		"model":    {Exe: exe, Model: "-x"},
 	} {
 		if err := c.validate(); err == nil {
 			t.Errorf("%s: accepted", name)

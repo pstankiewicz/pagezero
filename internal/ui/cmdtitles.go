@@ -86,6 +86,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_unfoldAll")
 	case ide.CmdViewMinimap:
 		return s.tr.T("cmd_view_minimap")
+	case ide.CmdViewInlayHints:
+		return s.tr.T("cmd_view_inlayHints")
 	case ide.CmdViewAsmInfo:
 		return s.tr.T("cmd_view_asmInfo")
 	case ide.CmdViewGitMarkers:
@@ -156,6 +158,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_go_quickOpen")
 	case ide.CmdGoLine:
 		return s.tr.T("cmd_go_line")
+	case ide.CmdGoAddress:
+		return s.tr.T("cmd_go_address")
+	case ide.CmdGoSymbol:
+		return s.tr.T("cmd_go_symbol")
+	case ide.CmdGoBasicLine:
+		return s.tr.T("cmd_go_basicLine")
 	case ide.CmdGoDefinition:
 		return s.tr.T("cmd_go_definition")
 	case ide.CmdGoReferences:
@@ -242,6 +250,24 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_timeline_cancel")
 	case ide.CmdGfxEditAtCaret:
 		return s.tr.T("cmd_gfx_editAtCaret")
+	case ide.CmdToolTable:
+		return s.tr.T("cmd_tools_table")
+	case ide.CmdToolGradient:
+		return s.tr.T("cmd_tools_gradient")
+	case ide.CmdToolText:
+		return s.tr.T("cmd_tools_text")
+	case ide.CmdToolScroller:
+		return s.tr.T("cmd_tools_scroller")
+	case ide.CmdToolCalc:
+		return s.tr.T("cmd_tools_calc")
+	case ide.CmdToolHex:
+		return s.tr.T("cmd_tools_hex")
+	case ide.CmdToolDisasm:
+		return s.tr.T("cmd_tools_disasm")
+	case ide.CmdToolLint:
+		return s.tr.T("cmd_tools_lint")
+	case ide.CmdToolLintClear:
+		return s.tr.T("cmd_tools_lintClear")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
 	case ide.CmdGfxOpen:
@@ -258,10 +284,20 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_about")
 	case ide.CmdHelpSymbol:
 		return s.tr.T("cmd_help_symbol")
+	case ide.CmdHelpGuidance:
+		return s.tr.T("cmd_help_guidance")
+	case ide.CmdHelpResetHints:
+		return s.tr.T("cmd_help_resetHints")
+	case ide.CmdHelpTutorials:
+		return s.tr.T("cmd_help_tutorials")
+	case ide.CmdHelpInsertExample:
+		return s.tr.T("cmd_help_insertExample")
 	case ide.CmdToggleHelp:
 		return s.tr.T("cmd_help_toggle")
 	case ide.CmdEditContextMenu:
 		return s.tr.T("cmd_edit_contextMenu")
+	case ide.CmdQuickFix:
+		return s.tr.T("cmd_edit_quickFix")
 	case ide.CmdHelpKeymap:
 		return s.tr.T("cmd_help_keymap")
 	}

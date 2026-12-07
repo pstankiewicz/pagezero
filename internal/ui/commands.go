@@ -74,6 +74,8 @@ func (s *state) poll() {
 		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
 	}
 	st := s.ctl.Status()
+	s.guidePoll(st)
+	s.tutPoll(st)
 	if st.Seq == s.seq {
 		return
 	}
@@ -95,6 +97,7 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 		s.askTrustToBuild()
 	}
@@ -223,6 +226,7 @@ func (s *state) saveAll() bool {
 			s.status = s.tr.TF("error_save", map[string]any{"Name": d.doc.Name(), "Err": err})
 			return false
 		}
+		s.symSaved(d)
 	}
 	return true
 }
@@ -339,6 +343,8 @@ func (s *state) describe(st ide.Status) string {
 		return s.describeVice(st)
 	case ide.KindBadSIDChips:
 		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
+	case ide.KindNotC64:
+		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName})
 	case ide.KindNoDialect:
 		path := st.SettingsPath
 		if path == "" {
@@ -454,8 +460,8 @@ func (s *state) afterPanel(gtx layout.Context) {
 	if i := s.panel.activated; i >= 0 {
 		s.panel.activated = -1
 		s.probs.Select(i)
-		if p, ok := s.probs.Current(); ok {
-			s.jump(p)
+		if p, ok := s.probs.Current(); ok && s.jump(p) {
+			s.explainProblem(p)
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}

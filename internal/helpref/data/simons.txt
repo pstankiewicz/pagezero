@@ -1,0 +1,1087 @@
+# Simons' BASIC words, shared by TSB and TSBneo where the word is the same. The token and the abbreviation come from the dialect tables of the tokenizer. Facts (syntax, ranges, errors) were checked against the German C64-Wiki pages of the commands and the TSB sources; the texts are our own.
+= hires
+syn: HIRES ink, paper
+en: Switches to the 320x200 hires bitmap and clears it. Ink and paper (0 to 15) become the colours that the colour source 1 and 0 of the drawing commands use.
+pl: Przełącza na bitmapę hires 320x200 i czyści ją. Kolor tuszu i papieru (0 do 15) to kolory, których używają źródła koloru 1 i 0 w poleceniach rysujących.
+err.en: In direct mode the program is back in the text screen as soon as the command is done, so use it in a program. CSET or NRM leave the graphics mode.
+err.pl: W trybie bezpośrednim po wykonaniu polecenia wraca ekran tekstowy, więc używaj go w programie. CSET lub NRM wychodzą z trybu grafiki.
+ex:
+  10 hires 0,1
+  20 plot 160,100,1
+  30 wait 198,255
+= plot
+syn: PLOT x, y, source
+en: Sets one pixel. The point 0,0 is the top left corner; x goes to 319 in hires and 159 in multicolour, y to 199. The colour source picks a colour set by HIRES, MULTI and LOW COL.
+pl: Ustawia jeden piksel. Punkt 0,0 jest w lewym górnym rogu; x sięga 319 w hires i 159 w multicolor, y do 199. Źródło koloru wybiera kolor ustawiony przez HIRES, MULTI i LOW COL.
+err.en: ?SYNTAX ERROR without parameters, ?BAD MODE ERROR for a wrong value, ?ILLEGAL QUANTITY ERROR when x or y is far out of range. Needs the graphics mode on first.
+err.pl: ?SYNTAX ERROR bez parametrów, ?BAD MODE ERROR przy złej wartości, ?ILLEGAL QUANTITY ERROR, gdy x lub y jest daleko poza zakresem. Najpierw trzeba włączyć tryb grafiki.
+ex:
+  10 hires 0,1
+  20 for x=0 to 319 step 4
+  30 plot x,100+50*sin(x/20),1
+  40 next x
+  50 wait 198,255
+= line
+syn: LINE x1, y1, x2, y2, source
+en: Draws a straight line between two graphics points in the colour of the colour source.
+pl: Rysuje prostą linię między dwoma punktami grafiki w kolorze wskazanym przez źródło koloru.
+err.en: Both end points are drawn. A point outside the screen is not clipped the way you may expect, so keep the coordinates in range.
+err.pl: Oba końce są rysowane. Punkt poza ekranem nie jest obcinany tak, jak można by oczekiwać, więc trzymaj współrzędne w zakresie.
+ex:
+  10 hires 0,1
+  20 line 0,0,319,199,1
+  30 wait 198,255
+= block
+syn: BLOCK x1, y1, x2, y2, source
+en: Draws a filled rectangle from the top left corner x1,y1 to the bottom right corner x2,y2.
+pl: Rysuje wypełniony prostokąt od lewego górnego rogu x1,y1 do prawego dolnego x2,y2.
+err.en: When x2 is below x1 or y2 below y1 the width or height shrinks to one pixel, so you get a line, not an error. A wrong number of parameters gives ?SYNTAX ERROR.
+err.pl: Gdy x2 jest mniejsze od x1 lub y2 od y1, szerokość albo wysokość spada do jednego piksela, więc dostajesz linię, nie błąd. Zła liczba parametrów daje ?SYNTAX ERROR.
+ex:
+  10 hires 0,1
+  20 block 40,40,200,120,1
+  30 wait 198,255
+= rec
+syn: REC x, y, width, height, source
+en: Draws the outline of a rectangle: the top left corner, then the width and the height as lengths, not as a second corner.
+pl: Rysuje obrys prostokąta: lewy górny róg, potem szerokość i wysokość jako długości, a nie drugi róg.
+err.en: Mixing it up with BLOCK (which wants the opposite corner and is filled) is the usual mistake.
+err.pl: Typowa pomyłka to pomylenie go z BLOCK (który chce przeciwległego rogu i jest wypełniony).
+ex:
+  10 hires 0,1
+  20 rec 40,40,160,80,1
+  30 wait 198,255
+= circle
+syn: CIRCLE x, y, rx, ry, source
+en: Draws an ellipse around the centre x,y with the radii rx and ry (up to 255). Equal radii make a circle.
+pl: Rysuje elipsę wokół środka x,y o promieniach rx i ry (do 255). Równe promienie dają okrąg.
+err.en: With the colour source set to invert (2 in hires, 4 in multicolour) the outline comes out with holes. Parts outside the screen are cut at the edge, but the drawing goes on.
+err.pl: Przy źródle koloru ustawionym na odwracanie (2 w hires, 4 w multicolor) obrys ma dziury. Części poza ekranem są obcinane na brzegu, ale rysowanie trwa dalej.
+ex:
+  10 hires 0,1
+  20 circle 160,100,60,40,1
+  30 wait 198,255
+= arc
+syn: ARC x, y, start, end, step, rx, ry, source
+en: Draws part of an ellipse from the start angle to the end angle in degrees, with the given angle step between the points.
+pl: Rysuje fragment elipsy od kąta początkowego do końcowego w stopniach, z podanym krokiem kąta między punktami.
+err.en: A large step makes a polygon instead of a smooth arc; the angles run 0 to 359.
+err.pl: Duży krok daje wielokąt zamiast gładkiego łuku; kąty biegną od 0 do 359.
+ex:
+  10 hires 0,1
+  20 arc 160,100,0,180,5,80,50,1
+  30 wait 198,255
+= angl
+syn: ANGL x, y, angle, rx, ry, source
+en: Draws the radius of an ellipse: a line from the centre x,y at the given angle (0 to 359) as far as the radii allow.
+pl: Rysuje promień elipsy: linię od środka x,y pod podanym kątem (0 do 359) tak daleko, jak pozwalają promienie.
+err.en: Use it with the same centre and radii as the CIRCLE it belongs to.
+err.pl: Używaj go z tym samym środkiem i promieniami co powiązany CIRCLE.
+ex:
+  10 hires 0,1
+  20 circle 160,100,60,60,1
+  30 angl 160,100,45,60,60,1
+  40 wait 198,255
+= paint
+syn: PAINT x, y, source
+en: Fills the closed area that contains the start point x,y with the colour of the colour source.
+pl: Wypełnia zamknięty obszar zawierający punkt startowy x,y kolorem ze źródła koloru.
+err.en: An area that is not closed lets the paint run over the whole screen; the work is slow and it gives up when its stack runs low.
+err.pl: Obszar, który nie jest zamknięty, pozwala farbie rozlać się na cały ekran; praca jest wolna i kończy się, gdy zabraknie stosu.
+ex:
+  10 hires 0,1
+  20 rec 40,40,100,80,1
+  30 paint 80,80,1
+  40 wait 198,255
+= draw
+syn: DRAW directions$, x, y, source
+en: Draws a figure from a string of direction codes, starting at x,y; the codes move the graphics cursor and lift or lower the pen. ROT sets the angle and the step.
+pl: Rysuje figurę z ciągu kodów kierunków, zaczynając w x,y; kody przesuwają kursor grafiki oraz podnoszą lub opuszczają pisak. ROT ustawia kąt i krok.
+err.en: The codes cannot carry a length of their own: the step set with ROT applies to all of them until the next ROT.
+err.pl: Kody nie mogą mieć własnej długości: krok ustawiony przez ROT dotyczy wszystkich do następnego ROT.
+ex:
+  10 hires 0,1
+  20 rot 0,16
+  30 draw "2222",100,100,1
+  40 wait 198,255
+= rot
+syn: ROT direction, size
+en: Sets the rotation of the DRAW figure in steps of 45 degrees (0 to 7) and the step length (0 to 255; 0 stands for 256) for all following DRAW commands.
+pl: Ustawia obrót figury DRAW w krokach co 45 stopni (0 do 7) i długość kroku (0 do 255; 0 oznacza 256) dla wszystkich następnych poleceń DRAW.
+err.en: ROT does nothing by itself; it is only useful together with DRAW, and points that leave the screen come back on the opposite side.
+err.pl: ROT sam nic nie rysuje; ma sens tylko razem z DRAW, a punkty wychodzące poza ekran wracają po przeciwnej stronie.
+ex:
+  10 hires 0,1
+  20 rot 1,20
+  30 draw "2222",100,100,1
+  40 wait 198,255
+= char
+syn: CHAR x, y, code, source, zoom
+en: Writes one character in the graphics mode at x,y. The code is a screen code (0 to 255) and the zoom (1 to 255) magnifies it.
+pl: Zapisuje jeden znak w trybie grafiki w x,y. Kod to kod ekranowy (0 do 255), a zoom (1 do 255) powiększa znak.
+err.en: It takes screen codes, not PETSCII, so letters differ from CHR$ values.
+err.pl: Przyjmuje kody ekranowe, nie PETSCII, więc litery różnią się od wartości CHR$.
+ex:
+  10 hires 0,1
+  20 char 100,100,1,1,3
+  30 wait 198,255
+= text
+syn: TEXT x, y, text$, source, zoom, spacing
+en: Writes a text in the graphics mode, starting at x,y, magnified by the zoom (1 to 255). The spacing sets the width of a character cell (8 is normal).
+pl: Zapisuje tekst w trybie grafiki, zaczynając w x,y, powiększony zoomem (1 do 255). Odstęp ustawia szerokość pola znaku (8 to normalna wartość).
+err.en: The text must fit in the picture; long text with a big zoom runs off the screen.
+err.pl: Tekst musi zmieścić się w obrazie; długi tekst z dużym zoomem wychodzi poza ekran.
+ex:
+  10 hires 0,1
+  20 text 40,90,"hello",1,2,8
+  30 wait 198,255
+= test
+syn: TEST(x, y)
+en: Tells whether the graphics point x,y is set.
+pl: Mówi, czy punkt grafiki x,y jest ustawiony.
+err.en: It reads the bitmap, so it needs the hires or multicolour mode to be on.
+err.pl: Czyta bitmapę, więc wymaga włączonego trybu hires lub multicolor.
+ex:
+  10 hires 0,1
+  20 plot 10,10,1
+  30 if test(10,10) then print "set"
+  40 wait 198,255
+= multi
+syn: MULTI colour1, colour2, colour3
+en: Switches on the multicolour graphics and sets three of its four colours (the bit pairs %01, %10 and %11). The fourth, %00, is the background set with COLOUR.
+pl: Włącza grafikę multicolor i ustawia trzy z jej czterech kolorów (pary bitów %01, %10 i %11). Czwarty, %00, to tło ustawiane przez COLOUR.
+err.en: In multicolour there are 160 columns, not 320, and the colour source goes 0 to 4.
+err.pl: W multicolor jest 160 kolumn, nie 320, a źródło koloru ma wartości 0 do 4.
+ex:
+  10 colour 0,0
+  20 hires 1,0
+  30 multi 2,5,7
+  40 plot 80,100,1
+  50 wait 198,255
+= low col
+syn: LOW COL colour1, colour2, colour3
+en: Sets local drawing colours for the commands that follow, so one picture can use different colours in different character cells. HI COL goes back to the global colours.
+pl: Ustawia lokalne kolory rysowania dla następnych poleceń, więc jeden obraz może mieć różne kolory w różnych polach znaków. HI COL wraca do kolorów globalnych.
+err.en: Without LOW COL every drawing command uses the colours of COLOUR, HIRES and MULTI. TSB takes the third parameter as optional.
+err.pl: Bez LOW COL każde polecenie rysujące używa kolorów z COLOUR, HIRES i MULTI. TSB traktuje trzeci parametr jako opcjonalny.
+ex:
+  10 hires 1,0
+  20 low col 5,7,0
+  30 line 0,0,100,100,1
+  40 hi col
+  50 wait 198,255
+= hi col
+syn: HI COL
+en: Switches off LOW COL: the drawing commands use the global colours again.
+pl: Wyłącza LOW COL: polecenia rysujące znów używają kolorów globalnych.
+err.en: It has no parameters.
+err.pl: Nie ma parametrów.
+ex:
+  10 hires 1,0
+  20 low col 5,7,0
+  30 line 0,0,100,100,1
+  40 hi col
+  50 line 0,100,100,0,1
+= nrm
+syn: NRM
+en: Goes back to the normal text screen and its defaults after the graphics or the changed character set.
+pl: Wraca do zwykłego ekranu tekstowego i jego ustawień domyślnych po grafice albo zmienionym zestawie znaków.
+err.en: In TSB it also brings back RENUMBER and PLACE, which MEM had switched off.
+err.pl: W TSB przywraca też RENUMBER i PLACE, które MEM wyłączyło.
+ex:
+  10 cset 2
+  20 wait 198,255
+  30 nrm
+= cset
+syn: CSET mode
+en: Chooses what the screen shows: 0 the upper case and graphics set, 1 upper and lower case, 2 the graphics mode.
+pl: Wybiera, co pokazuje ekran: 0 duże litery i grafika, 1 duże i małe litery, 2 tryb grafiki.
+err.en: Mode 2 shows the bitmap made with HIRES or MULTI; NRM goes back to the text.
+err.pl: Tryb 2 pokazuje bitmapę zrobioną przez HIRES lub MULTI; NRM wraca do tekstu.
+ex:
+  10 print "commodore"
+  20 for a=0 to 2
+  30 cset a
+  40 poke 198,0:wait 198,1
+  50 next a
+= mem
+syn: MEM
+en: Switches on a character set that can be changed (copied to RAM), so DESIGN can redefine characters.
+pl: Włącza zestaw znaków, który można zmieniać (kopię w RAM), więc DESIGN może przedefiniować znaki.
+err.en: It uses the area $CC00-$CFFF and in TSB switches off RENUMBER and PLACE until NRM.
+err.pl: Używa obszaru $CC00-$CFFF, a w TSB wyłącza RENUMBER i PLACE do czasu NRM.
+ex:
+  10 mem
+  20 design 2,12288
+  30 @ ....AAAA
+  40 nrm
+= design
+syn: DESIGN n, address
+en: Starts the definition of a sprite (n = 0 or 1) or of a character (n = 2 or 3) at an address; odd values are the multicolour kind. The lines of the shape follow, each starting with @.
+pl: Rozpoczyna definicję duszka (n = 0 lub 1) albo znaku (n = 2 lub 3) pod adresem; wartości nieparzyste to rodzaj multicolor. Linie kształtu następują dalej, każda zaczyna się od @.
+err.en: DESIGN and @ belong together: the one without the other is an error. TSB also takes 5 and 7 for its own variants.
+err.pl: DESIGN i @ należą do siebie: jedno bez drugiego to błąd. TSB zna też 5 i 7 dla własnych wariantów.
+ex:
+  10 design 0,12288
+  20 @ AAAAAAAAAAAAAAAAAAAAAAAA
+  30 @ ........................
+= @
+syn: @ pattern
+en: One line of the shape that DESIGN defines. A sprite line has 24 characters (12 in multicolour) and a character line 8 (4 in multicolour); a dot is an empty pixel, A to D are the colours.
+pl: Jedna linia kształtu definiowanego przez DESIGN. Linia duszka ma 24 znaki (12 w multicolor), a linia znaku 8 (4 w multicolor); kropka to pusty piksel, A do D to kolory.
+err.en: Every space counts, except at the end of the line. Too few or too many characters make the definition wrong.
+err.pl: Każda spacja się liczy, oprócz tych na końcu linii. Za mało lub za dużo znaków psuje definicję.
+ex:
+  10 design 2,12288
+  20 @ AA....AA
+  30 @ A.AAAA.A
+= mob set
+syn: MOB SET n, block, colour, priority, resolution
+en: Switches on sprite n (0 to 7) with the shape in the 64-byte block, a colour, a priority (0 or 1) and a resolution (0 hires, 1 multicolour). TSB adds a size and a speed as optional parameters.
+pl: Włącza duszka n (0 do 7) z kształtem w 64-bajtowym bloku, kolorem, priorytetem (0 lub 1) i rozdzielczością (0 hires, 1 multicolor). TSB dodaje opcjonalnie rozmiar i prędkość.
+err.en: The block number is the address divided by 64. The sprite shows nowhere until MMOB or RLOCMOB gives it a position.
+err.pl: Numer bloku to adres podzielony przez 64. Duszek nie jest nigdzie widoczny, dopóki MMOB lub RLOCMOB nie nada mu pozycji.
+ex:
+  10 design 0,12288
+  20 @ AAAAAAAAAAAAAAAAAAAAAAAA
+  30 mob set 0,192,1,0,0
+  40 mmob 0,100,100,100,100,0,0
+= mob off
+syn: MOB OFF n
+en: Switches sprite n (0 to 7) off.
+pl: Wyłącza duszka n (0 do 7).
+err.en: In TSB the word is MOB, and it also switches a sprite on (MOB ON n).
+err.pl: W TSB słowo to MOB i także włącza duszka (MOB ON n).
+ex:
+  10 mob set 0,192,1,0,0
+  20 wait 198,255
+  30 mob off 0
+= mmob
+syn: MMOB n, x1, y1, x2, y2, size, speed
+en: Moves sprite n from a start to a target position at a speed (0 to 255) and sets its size (0 to 3). The positions go to 511 in x and 255 in y.
+pl: Przesuwa duszka n z pozycji początkowej do docelowej z prędkością (0 do 255) i ustawia jego rozmiar (0 do 3). Pozycje sięgają 511 w x i 255 w y.
+err.en: The sprite must have been switched on with MOB SET first.
+err.pl: Duszek musi być wcześniej włączony przez MOB SET.
+ex:
+  10 mob set 0,192,1,0,0
+  20 mmob 0,24,50,200,150,0,100
+= rlocmob
+syn: RLOCMOB n, x, y, size, speed
+en: Moves sprite n from where it is now to a target position at a speed; the size is 0 to 3.
+pl: Przesuwa duszka n z miejsca, w którym jest, do pozycji docelowej z prędkością; rozmiar to 0 do 3.
+err.en: Like MMOB, but without the start position, so it fits a sprite that already sits somewhere.
+err.pl: Jak MMOB, ale bez pozycji startowej, więc pasuje do duszka, który już gdzieś stoi.
+ex:
+  10 mob set 0,192,1,0,0
+  20 rlocmob 0,200,150,0,100
+= cmob
+syn: CMOB colour1, colour2
+en: Sets the two extra colours that all multicolour sprites share ($D025 and $D026).
+pl: Ustawia dwa dodatkowe kolory wspólne dla wszystkich duszków multicolor ($D025 i $D026).
+err.en: Each sprite has its own main colour from MOB SET; CMOB changes the shared ones for all of them at once.
+err.pl: Każdy duszek ma swój kolor główny z MOB SET; CMOB zmienia wspólne dla wszystkich naraz.
+ex:
+  10 cmob 2,7
+= detect
+syn: DETECT n
+en: Prepares the check of collisions: 0 for sprite against sprite, 1 for sprite against the background. CHECK reads the result.
+pl: Przygotowuje sprawdzanie kolizji: 0 dla duszek z duszkiem, 1 dla duszka z tłem. CHECK odczytuje wynik.
+err.en: The value is not checked, so a wrong one only gives wrong results.
+err.pl: Wartość nie jest sprawdzana, więc zła daje tylko złe wyniki.
+ex:
+  10 detect 0
+  20 if check(0,1)=0 then print "hit"
+= check
+syn: CHECK(n) or CHECK(n1, n2)
+en: Reads a collision that DETECT prepared. One argument asks about sprite against background, two about two sprites.
+pl: Odczytuje kolizję przygotowaną przez DETECT. Jeden argument pyta o duszka z tłem, dwa o dwa duszki.
+err.en: The result is inverted: 1 means no collision and 0 means the collision happened.
+err.pl: Wynik jest odwrócony: 1 oznacza brak kolizji, a 0 że kolizja zaszła.
+ex:
+  10 detect 0
+  20 if check(0,1)=0 then print "sprites 0 and 1 collide"
+= colour
+syn: COLOUR border, background
+en: Sets the colour of the border and of the screen background, 0 to 15.
+pl: Ustawia kolor ramki i tła ekranu, 0 do 15.
+err.en: TSB takes a third parameter for the text colour. TSBneo spells the word COLOR.
+err.pl: TSB przyjmuje trzeci parametr, kolor tekstu. TSBneo pisze to słowo COLOR.
+ex:
+  10 colour 0,12
+= color
+syn: COLOR border, background
+en: The US spelling of COLOUR in TSBneo: the colour of the border and of the screen background, 0 to 15.
+pl: Amerykańska pisownia COLOUR w TSBneo: kolor ramki i tła ekranu, 0 do 15.
+err.en: Only TSBneo knows this spelling; Simons' BASIC and TSB use COLOUR.
+err.pl: Tylko TSBneo zna tę pisownię; Simons' BASIC i TSB używają COLOUR.
+ex:
+  10 color 0,12
+= bckgnds
+syn: BCKGNDS colour1, colour2, colour3, colour4
+en: Sets the four background colours of the extended colour text mode, each 0 to 15.
+pl: Ustawia cztery kolory tła rozszerzonego trybu tekstowego, każdy 0 do 15.
+err.en: It colours the text screen; the graphics modes have their own colour commands.
+err.pl: Koloruje ekran tekstowy; tryby grafiki mają własne polecenia kolorów.
+ex:
+  10 bckgnds 0,1,2,3
+= bflash
+syn: BFLASH speed, colour1, colour2
+en: Makes the screen border flash between two colours; the speed is 1 to 255. BFLASH 0 stops it.
+pl: Sprawia, że ramka ekranu miga między dwoma kolorami; prędkość to 1 do 255. BFLASH 0 to zatrzymuje.
+err.en: It runs on the interrupt, so the border keeps flashing while the program does other things.
+err.pl: Działa na przerwaniu, więc ramka miga dalej, gdy program robi coś innego.
+ex:
+  10 bflash 20,2,5
+  20 wait 198,255
+  30 bflash 0
+= flash
+syn: FLASH colour [, speed]
+en: Makes characters flash between their colour and another colour (0 to 15); the speed is 1 to 255. OFF ends it.
+pl: Sprawia, że znaki migają między swoim kolorem a innym (0 do 15); prędkość to 1 do 255. OFF to kończy.
+err.en: Flashing characters are marked with the reverse video on screen.
+err.pl: Migające znaki są oznaczone na ekranie odwróconym wideo.
+ex:
+  10 flash 2,30
+  20 print chr$(18);"look here";
+  30 wait 198,255
+  40 off
+= off
+syn: OFF
+en: Ends the flashing of characters that FLASH started.
+pl: Kończy miganie znaków uruchomione przez FLASH.
+err.en: It does not switch the border flash off; BFLASH 0 does that.
+err.pl: Nie wyłącza migania ramki; robi to BFLASH 0.
+ex:
+  10 flash 2,30
+  20 wait 198,255
+  30 off
+= fchr
+syn: FCHR row, column, width, height, code
+en: Fills a rectangle of the text screen (row 0 to 24, column 0 to 39) with one character given as a screen code.
+pl: Wypełnia prostokąt ekranu tekstowego (wiersz 0 do 24, kolumna 0 do 39) jednym znakiem podanym jako kod ekranowy.
+err.en: The rectangle must stay inside the screen; the colour is not changed (FCOL or FILL do that).
+err.pl: Prostokąt musi mieścić się na ekranie; kolor się nie zmienia (robią to FCOL lub FILL).
+ex:
+  10 print chr$(147);
+  20 fchr 5,10,20,5,160
+= fcol
+syn: FCOL row, column, width, height, colour
+en: Colours a rectangle of the text screen, colour 0 to 15, without changing the characters.
+pl: Koloruje prostokąt ekranu tekstowego, kolor 0 do 15, bez zmiany znaków.
+err.en: The rectangle must stay inside the screen.
+err.pl: Prostokąt musi mieścić się na ekranie.
+ex:
+  10 fcol 0,0,40,25,1
+= fill
+syn: FILL row, column, width, height, code, colour
+en: Fills a rectangle of the text screen with one character and one colour at once: FCHR and FCOL in one.
+pl: Wypełnia prostokąt ekranu tekstowego jednym znakiem i jednym kolorem naraz: FCHR i FCOL w jednym.
+err.en: The code is a screen code, not a PETSCII value.
+err.pl: Kod to kod ekranowy, nie wartość PETSCII.
+ex:
+  10 fill 5,10,20,5,160,5
+= inv
+syn: INV row, column, width, height
+en: Inverts a rectangle of the text screen (reverse video).
+pl: Odwraca prostokąt ekranu tekstowego (odwrócone wideo).
+err.en: Calling it twice on the same area gives the original back.
+err.pl: Dwukrotne wywołanie na tym samym obszarze przywraca oryginał.
+ex:
+  10 inv 5,10,20,5
+= move
+syn: MOVE row, column, width, height, to row, to column
+en: Copies a rectangle of the text screen to another place on the screen.
+pl: Kopiuje prostokąt ekranu tekstowego w inne miejsce ekranu.
+err.en: The source and the target must both lie inside the screen.
+err.pl: Źródło i cel muszą leżeć na ekranie.
+ex:
+  10 move 0,0,20,5,10,15
+= upb, upw
+syn: UPB row, column, width, height | UPW row, column, width, height
+en: Scrolls a rectangle of the text screen up by one line. UPB moves the characters only (B), UPW the characters and their colours (W).
+pl: Przewija prostokąt ekranu tekstowego o jedną linię w górę. UPB przesuwa tylko znaki (B), UPW znaki i ich kolory (W).
+err.en: The rectangle must stay inside the screen. The other directions are DOWNB/W, LEFTB/W and RIGHTB/W.
+err.pl: Prostokąt musi mieścić się na ekranie. Pozostałe kierunki to DOWNB/W, LEFTB/W i RIGHTB/W.
+ex:
+  10 upb 5,5,30,10
+= downb, downw
+syn: DOWNB row, column, width, height | DOWNW row, column, width, height
+en: Scrolls a rectangle of the text screen down by one line. DOWNB moves the characters only, DOWNW the characters and their colours.
+pl: Przewija prostokąt ekranu tekstowego o jedną linię w dół. DOWNB przesuwa tylko znaki, DOWNW znaki i ich kolory.
+err.en: The rectangle must stay inside the screen.
+err.pl: Prostokąt musi mieścić się na ekranie.
+ex:
+  10 downw 5,5,30,10
+= leftb, leftw
+syn: LEFTB row, column, width, height | LEFTW row, column, width, height
+en: Scrolls a rectangle of the text screen left by one column. LEFTB moves the characters only, LEFTW the characters and their colours.
+pl: Przewija prostokąt ekranu tekstowego o jedną kolumnę w lewo. LEFTB przesuwa tylko znaki, LEFTW znaki i ich kolory.
+err.en: The column that scrolls out is lost.
+err.pl: Kolumna, która się przewija poza obszar, ginie.
+ex:
+  10 leftb 5,5,30,10
+= rightb, rightw
+syn: RIGHTB row, column, width, height | RIGHTW row, column, width, height
+en: Scrolls a rectangle of the text screen right by one column. RIGHTB moves the characters only, RIGHTW the characters and their colours.
+pl: Przewija prostokąt ekranu tekstowego o jedną kolumnę w prawo. RIGHTB przesuwa tylko znaki, RIGHTW znaki i ich kolory.
+err.en: The column that scrolls out is lost.
+err.pl: Kolumna, która się przewija poza obszar, ginie.
+ex:
+  10 rightw 5,5,30,10
+= at(
+syn: PRINT AT(column, row) expression
+en: Used inside PRINT: puts the cursor at the column (0 to 39) and the row (0 to 24) before the text is printed.
+pl: Używane wewnątrz PRINT: ustawia kursor w kolumnie (0 do 39) i wierszu (0 do 24), zanim tekst zostanie wypisany.
+err.en: The order of the two numbers is column, row in Simons' BASIC; TSBneo swaps the arguments, so check the one you use.
+err.pl: Kolejność liczb to kolumna, wiersz w Simons' BASIC; TSBneo zamienia argumenty, więc sprawdź, którego używasz.
+ex:
+  10 print chr$(147);
+  20 print at(10,5) "hello"
+= centre
+syn: CENTRE text$
+en: Prints a string centred on the current line.
+pl: Wypisuje napis wyśrodkowany w bieżącej linii.
+err.en: TSBneo spells the word CENTER.
+err.pl: TSBneo pisze to słowo CENTER.
+ex:
+  10 print chr$(147);
+  20 centre "my program"
+= center
+syn: CENTER text$
+en: The US spelling of CENTRE in TSBneo: prints a string centred on the current line.
+pl: Amerykańska pisownia CENTRE w TSBneo: wypisuje napis wyśrodkowany w bieżącej linii.
+err.en: Only TSBneo knows this spelling; Simons' BASIC and TSB use CENTRE.
+err.pl: Tylko TSBneo zna tę pisownię; Simons' BASIC i TSB używają CENTRE.
+ex:
+  10 center "my program"
+= lin
+syn: LIN
+en: Gives the row the cursor is in, as a variable you read.
+pl: Podaje wiersz, w którym jest kursor, jako zmienną do odczytu.
+err.en: It is read only; to move the cursor use PRINT AT.
+err.pl: Jest tylko do odczytu; kursor przesuwa się przez PRINT AT.
+ex:
+  10 print "line";lin
+= pause
+syn: PAUSE [text$,] seconds
+en: Stops the program for 0 to 255 seconds, optionally printing a text first.
+pl: Zatrzymuje program na 0 do 255 sekund, opcjonalnie wypisując najpierw tekst.
+err.en: The time is in seconds, not jiffies.
+err.pl: Czas jest w sekundach, nie w jiffies.
+ex:
+  10 pause "wait...",3
+= scrsv
+syn: SCRSV file, drive, secondary, name$
+en: Saves the text screen to a file on disk.
+pl: Zapisuje ekran tekstowy do pliku na dysku.
+err.en: Take the file type and the write mode from the name string the way the wiki describes it; the secondary address is 2.
+err.pl: Typ pliku i tryb zapisu wpisz w napisie nazwy tak, jak opisuje to wiki; adres wtórny to 2.
+ex:
+  10 scrsv 2,8,2,"screen,s,w"
+= scrld
+syn: SCRLD file, drive, secondary, name$
+en: Loads a text screen from a file on disk, the file that SCRSV wrote.
+pl: Wczytuje ekran tekstowy z pliku na dysku, tego, który zapisał SCRSV.
+err.en: Use the same file name and type that SCRSV used, with the read mode.
+err.pl: Użyj tej samej nazwy i typu pliku co SCRSV, z trybem odczytu.
+ex:
+  10 scrld 2,8,2,"screen,s,r"
+= hrdcpy
+syn: HRDCPY
+en: Prints the text screen on an MPS 801 printer.
+pl: Drukuje ekran tekstowy na drukarce MPS 801.
+err.en: It needs that printer, or a compatible one, on the serial bus.
+err.pl: Wymaga tej drukarki lub zgodnej na magistrali szeregowej.
+ex:
+  10 hrdcpy
+= copy
+syn: COPY
+en: Prints the hires graphics on an MPS 801 printer.
+pl: Drukuje grafikę hires na drukarce MPS 801.
+err.en: Draw the picture first; it needs that printer or a compatible one.
+err.pl: Najpierw narysuj obraz; wymaga tej drukarki lub zgodnej.
+ex:
+  10 hires 0,1
+  20 line 0,0,319,199,1
+  30 copy
+= graphics
+syn: GRAPHICS
+en: A constant: the base address of the VIC chip ($D000), so GRAPHICS+32 is the border colour register.
+pl: Stała: adres bazowy układu VIC ($D000), więc GRAPHICS+32 to rejestr koloru ramki.
+err.en: It is a value to read, not a command.
+err.pl: To wartość do odczytu, nie polecenie.
+ex:
+  10 poke graphics+32,2
+= sound
+syn: SOUND
+en: A constant: the base address of the SID chip ($D400).
+pl: Stała: adres bazowy układu SID ($D400).
+err.en: It is a value to read, not a command.
+err.pl: To wartość do odczytu, nie polecenie.
+ex:
+  10 poke sound+24,15
+= vol
+syn: VOL level
+en: Sets the volume of the SID chip, 0 to 15.
+pl: Ustawia głośność układu SID, 0 do 15.
+err.en: Set it before MUSIC or PLAY, or you hear nothing.
+err.pl: Ustaw ją przed MUSIC lub PLAY, inaczej nic nie usłyszysz.
+ex:
+  10 vol 15
+= envelope
+syn: ENVELOPE voice, attack, decay, sustain, release
+en: Sets the envelope of a voice (1 to 3): how fast the note rises, falls to the held level, how high that level is and how long it fades out. Each value is 0 to 15.
+pl: Ustawia obwiednię głosu (1 do 3): jak szybko dźwięk narasta, opada do poziomu trzymanego, jak wysoki jest ten poziom i jak długo wygasa. Każda wartość to 0 do 15.
+err.en: The sustain and release only matter once the gate bit is set by WAVE, so call WAVE too.
+err.pl: Sustain i release mają znaczenie dopiero po ustawieniu bitu bramki przez WAVE, więc wywołaj też WAVE.
+ex:
+  10 vol 15
+  20 envelope 1,0,9,0,0
+  30 wave 1,%00010001
+= wave
+syn: WAVE voice, bits [, pulse]
+en: Sets the waveform of a voice (1 to 3) with 8 binary digits, and with bit 0 the gate that starts or releases the note. TSB takes a pulse width (0 to 4095) as a third parameter.
+pl: Ustawia kształt fali głosu (1 do 3) ośmioma cyframi binarnymi, a bitem 0 bramkę, która startuje lub zwalnia dźwięk. TSB przyjmuje szerokość impulsu (0 do 4095) jako trzeci parametr.
+err.en: The pattern must be 8 binary digits, else ?NOT BINARY CHAR ERROR.
+err.pl: Wzór musi mieć 8 cyfr binarnych, inaczej ?NOT BINARY CHAR ERROR.
+ex:
+  10 vol 15
+  20 envelope 1,0,9,0,0
+  30 wave 1,%00100001
+= music
+syn: MUSIC tempo, notes$
+en: Defines a one-voice tune. The tempo is the length of the shortest note (0 to 255); the string holds the notes, lengths and voice controls.
+pl: Definiuje jednogłosową melodię. Tempo to długość najkrótszej nuty (0 do 255); napis zawiera nuty, długości i sterowanie głosem.
+err.en: It only defines the tune; PLAY starts it.
+err.pl: Tylko definiuje melodię; PLAY ją uruchamia.
+ex:
+  10 vol 15
+  20 music 4,"cdefg"
+  30 play 1
+= play
+syn: PLAY mode
+en: Plays the tune that MUSIC defined. Mode 1 waits until it ends; mode 2 plays in the background while the program runs on.
+pl: Odtwarza melodię zdefiniowaną przez MUSIC. Tryb 1 czeka do końca; tryb 2 gra w tle, gdy program biegnie dalej.
+err.en: Use mode 1 to chain several MUSIC commands into a longer piece.
+err.pl: Użyj trybu 1, aby łączyć kilka poleceń MUSIC w dłuższy utwór.
+ex:
+  10 vol 15
+  20 music 4,"cdefg"
+  30 play 2
+= joy
+syn: JOY
+en: Gives the state of the joystick in port 2: 0 for nothing, 1 to 8 for the directions clockwise from up, and the fire button adds to it.
+pl: Podaje stan joysticka w porcie 2: 0 gdy nic, 1 do 8 dla kierunków zgodnie z ruchem wskazówek od góry, a przycisk ognia to zmienia.
+err.en: It is a value to read; read it in a loop.
+err.pl: To wartość do odczytu; czytaj ją w pętli.
+ex:
+  10 x=joy:if x=0 then 10
+  20 print x
+= pot
+syn: POT(n)
+en: Reads a paddle: the value of the potentiometer of a game port.
+pl: Odczytuje paddle: wartość potencjometru portu gier.
+err.en: Paddle values jitter, so average several readings.
+err.pl: Wartości paddle drgają, więc uśredniaj kilka odczytów.
+ex:
+  10 print pot(0)
+= penx
+syn: PENX
+en: Gives the X position of a light pen.
+pl: Podaje pozycję X pióra świetlnego.
+err.en: The value is in the raw units of the chip: the pen position on the screen is a conversion of it.
+err.pl: Wartość jest w surowych jednostkach układu: pozycja pióra na ekranie to jej przeliczenie.
+ex:
+  10 print penx,peny
+= peny
+syn: PENY
+en: Gives the Y position of a light pen.
+pl: Podaje pozycję Y pióra świetlnego.
+err.en: The value is in the raw units of the chip.
+err.pl: Wartość jest w surowych jednostkach układu.
+ex:
+  10 print penx,peny
+= inkey
+syn: INKEY
+en: Gives the number of the function key being pressed, 0 for none.
+pl: Podaje numer naciskanego klawisza funkcyjnego, 0 gdy żaden.
+err.en: Read it in a loop; it does not wait for a key.
+err.pl: Czytaj ją w pętli; nie czeka na klawisz.
+ex:
+  10 a=inkey:if a=0 then 10
+  20 print "f-key";a
+= key
+syn: KEY n, text$
+en: Gives function key n (1 to 16) a text of up to 15 characters that it types.
+pl: Przypisuje klawiszowi funkcyjnemu n (1 do 16) tekst do 15 znaków, który wpisuje.
+err.en: DISPLAY lists the current assignments.
+err.pl: DISPLAY wypisuje bieżące przypisania.
+ex:
+  10 key 1,"list"+chr$(13)
+= display
+syn: DISPLAY
+en: Shows the text assigned to the function keys.
+pl: Pokazuje teksty przypisane klawiszom funkcyjnym.
+err.en: Right after the start every key holds an empty string.
+err.pl: Zaraz po starcie każdy klawisz ma pusty napis.
+ex:
+  10 display
+= fetch
+syn: FETCH allowed$, length, variable
+en: A controlled input: only the characters of the first string are accepted, up to the length, and the result goes into the variable.
+pl: Kontrolowane wejście: akceptowane są tylko znaki z pierwszego napisu, do podanej długości, a wynik trafia do zmiennej.
+err.en: It combines GET and INPUT: unlike INPUT it does not let the user type anything else.
+err.pl: Łączy GET i INPUT: w odróżnieniu od INPUT nie pozwala wpisać niczego innego.
+ex:
+  10 fetch "jn",1,a$
+  20 print a$
+= on key
+syn: ON KEY keys$, : command
+en: Catches the keys in the string while the program runs: when one is pressed the command (usually a GOTO or EXEC to a routine) runs. The key goes to the variable ST.
+pl: Przechwytuje klawisze z napisu w czasie działania programu: po naciśnięciu jednego wykonuje się polecenie (zwykle GOTO lub EXEC do procedury). Klawisz trafia do zmiennej ST.
+err.en: Start the routine with DISABLE and end it with RESUME, or a new key press can call it again from inside.
+err.pl: Zacznij procedurę od DISABLE i zakończ RESUME, inaczej nowe naciśnięcie klawisza może wywołać ją ponownie w środku.
+ex:
+  10 on key "abc",: goto 100
+  20 goto 20
+  100 disable
+  110 print chr$(st)
+  120 resume
+= disable
+syn: DISABLE
+en: Turns off the key control of ON KEY while a routine runs.
+pl: Wyłącza kontrolę klawiszy z ON KEY na czas działania procedury.
+err.en: Put it first in the routine that ON KEY calls.
+err.pl: Umieść go na początku procedury wywoływanej przez ON KEY.
+ex:
+  100 disable
+  110 print "key"
+  120 resume
+= resume
+syn: RESUME
+en: Ends a key routine and goes back to where the program was when the key came; it also turns the key control on again.
+pl: Kończy procedurę klawisza i wraca tam, gdzie był program, gdy przyszedł klawisz; ponownie włącza też kontrolę klawiszy.
+err.en: Use it only at the end of the routine ON KEY started.
+err.pl: Używaj go tylko na końcu procedury uruchomionej przez ON KEY.
+ex:
+  100 disable
+  110 print "key"
+  120 resume
+= on error
+syn: ON ERROR : command
+en: Catches a run time error: instead of stopping, the program runs the command (for example GOTO 10000). ERRN and ERRLN tell what and where.
+pl: Przechwytuje błąd wykonania: zamiast się zatrzymać, program wykonuje polecenie (np. GOTO 10000). ERRN i ERRLN mówią co i gdzie.
+err.en: NO ERROR switches it off; do that first in the handler, or an error in the handler loops.
+err.pl: NO ERROR to wyłącza; zrób to najpierw w procedurze obsługi, inaczej błąd w niej zapętla się.
+ex:
+  10 on error: goto 100
+  20 print "ok"
+  30 end
+  100 no error
+  110 print "error";errn;"in line";errln
+= no error
+syn: NO ERROR
+en: Switches the error control of ON ERROR off.
+pl: Wyłącza kontrolę błędów z ON ERROR.
+err.en: Use it at the start of the error handler.
+err.pl: Użyj go na początku procedury obsługi błędu.
+ex:
+  100 no error
+  110 print "error"
+= err, errn, errln
+syn: ERRN | ERRLN
+en: Variables of the error control: ERRN is the number of the last error, ERRLN the line where it happened.
+pl: Zmienne kontroli błędów: ERRN to numer ostatniego błędu, ERRLN linia, w której wystąpił.
+err.en: They hold the values only after an error that ON ERROR caught.
+err.pl: Mają wartości dopiero po błędzie przechwyconym przez ON ERROR.
+ex:
+  100 no error
+  110 print "error";errn;"in line";errln
+= out
+syn: OUT
+en: Prints the text of the last error.
+pl: Wypisuje tekst ostatniego błędu.
+err.en: Use it in the handler of ON ERROR, after NO ERROR.
+err.pl: Użyj go w procedurze obsługi ON ERROR, po NO ERROR.
+ex:
+  100 no error
+  110 print "that was a ";:out
+= proc
+syn: PROC name
+en: Starts a procedure. The lines up to END PROC run when EXEC or CALL names it.
+pl: Zaczyna procedurę. Linie aż do END PROC wykonują się, gdy nazwie ją EXEC lub CALL.
+err.en: A procedure is not run when the program reaches it by itself; put the main program before it.
+err.pl: Procedura nie wykonuje się, gdy program sam do niej dojdzie; główny program umieść przed nią.
+ex:
+  10 exec hello
+  20 end
+  100 proc hello
+  110 print "hello"
+  120 end proc
+= exec
+syn: EXEC name
+en: Runs a procedure and comes back to the line after EXEC.
+pl: Wykonuje procedurę i wraca do linii po EXEC.
+err.en: ?PROC NOT FOUND ERROR when no PROC has that name.
+err.pl: ?PROC NOT FOUND ERROR, gdy żadna PROC nie ma takiej nazwy.
+ex:
+  10 exec hello
+  20 end
+  100 proc hello
+  110 print "hello"
+  120 end proc
+= call
+syn: CALL name
+en: Runs a procedure like EXEC, but from inside another procedure it replaces the running one instead of nesting.
+pl: Wykonuje procedurę jak EXEC, ale z wnętrza innej procedury zastępuje działającą zamiast się zagnieżdżać.
+err.en: ?PROC NOT FOUND ERROR when no PROC has that name.
+err.pl: ?PROC NOT FOUND ERROR, gdy żadna PROC nie ma takiej nazwy.
+ex:
+  10 call hello
+  20 end
+  100 proc hello
+  110 print "hello"
+  120 end proc
+= end proc
+syn: END PROC
+en: Ends a procedure and returns to the line after the EXEC or CALL.
+pl: Kończy procedurę i wraca do linii po EXEC lub CALL.
+err.en: Every PROC needs one; a procedure without it runs on into the next lines.
+err.pl: Każda PROC go potrzebuje; procedura bez niego biegnie dalej w następne linie.
+ex:
+  100 proc hello
+  110 print "hello"
+  120 end proc
+= local
+syn: LOCAL variable [, variable ...]
+en: Makes the variables local to the procedure: their values are saved and come back when the procedure ends.
+pl: Czyni zmienne lokalnymi w procedurze: ich wartości są zachowane i wracają po jej zakończeniu.
+err.en: GLOBAL makes the variables of the caller visible again.
+err.pl: GLOBAL przywraca widoczność zmiennych wywołującego.
+ex:
+  100 proc test
+  110 local a
+  120 a=5
+  130 end proc
+= global
+syn: GLOBAL
+en: Switches off the local variables of LOCAL: the procedure works with the variables of the caller again.
+pl: Wyłącza zmienne lokalne z LOCAL: procedura znów pracuje na zmiennych wywołującego.
+err.en: It has no parameters.
+err.pl: Nie ma parametrów.
+ex:
+  100 proc test
+  110 local a
+  120 global
+  130 end proc
+= loop
+syn: LOOP
+en: Starts a loop that has no condition of its own. END LOOP closes it; EXIT leaves it.
+pl: Zaczyna pętlę bez własnego warunku. END LOOP ją zamyka; EXIT z niej wychodzi.
+err.en: Without an EXIT the loop never ends.
+err.pl: Bez EXIT pętla nigdy się nie kończy.
+ex:
+  10 a$=""
+  20 loop
+  30 exit if place(a$,"jn")
+  40 fetch "jn",1,a$
+  50 end loop
+= end loop
+syn: END LOOP
+en: Marks the end of the body of a LOOP; the program goes back to the LOOP.
+pl: Oznacza koniec ciała pętli LOOP; program wraca do LOOP.
+err.en: A LOOP needs its END LOOP, and an EXIT to get out.
+err.pl: LOOP potrzebuje swojego END LOOP i EXIT, by z niej wyjść.
+ex:
+  10 loop
+  20 exit if inkey>0
+  30 end loop
+= exit
+syn: EXIT IF condition
+en: Leaves the loop when the condition is true, and continues after END LOOP (or after UNTIL).
+pl: Wychodzi z pętli, gdy warunek jest prawdziwy, i kontynuuje po END LOOP (lub po UNTIL).
+err.en: TSB also allows the order IF condition THEN EXIT.
+err.pl: TSB pozwala też na kolejność IF warunek THEN EXIT.
+ex:
+  10 loop
+  20 exit if inkey>0
+  30 end loop
+= repeat
+syn: REPEAT
+en: Starts a loop that tests its condition at the end: the lines run until UNTIL finds its condition true.
+pl: Zaczyna pętlę, która sprawdza warunek na końcu: linie wykonują się, aż UNTIL zastanie warunek prawdziwy.
+err.en: The body runs at least once.
+err.pl: Ciało wykonuje się co najmniej raz.
+ex:
+  10 n=0
+  20 repeat
+  30 n=n+1
+  40 until n=10
+= until
+syn: UNTIL condition
+en: Closes a REPEAT loop: the program goes back to REPEAT while the condition is false.
+pl: Zamyka pętlę REPEAT: program wraca do REPEAT, dopóki warunek jest fałszywy.
+err.en: Without a REPEAT before it the command does not know where to go back to.
+err.pl: Bez wcześniejszego REPEAT polecenie nie wie, dokąd wrócić.
+ex:
+  10 n=0
+  20 repeat
+  30 n=n+1
+  40 until n=10
+= else
+syn: ELSE
+en: Starts the branch for a false IF: IF cond THEN commands : ELSE : commands.
+pl: Zaczyna gałąź dla fałszywego IF: IF warunek THEN polecenia : ELSE : polecenia.
+err.en: ELSE is a word of its own, not tied to THEN, and it refers to the last IF that was processed.
+err.pl: ELSE to osobne słowo, niezwiązane z THEN, i odnosi się do ostatnio przetworzonego IF.
+ex:
+  10 fetch "jn",1,x$
+  20 if x$="j" then print "yes": else: print "no"
+= rcomp
+syn: RCOMP
+en: Takes up the last IF condition again, so a second branch can test the same result.
+pl: Wznawia ostatni warunek IF, więc druga gałąź może sprawdzić ten sam wynik.
+err.en: It refers to the last IF clause that was processed.
+err.pl: Odnosi się do ostatnio przetworzonej klauzuli IF.
+ex:
+  10 fetch "jn",1,x$
+  20 if x$="j" then print "yes"
+  30 rcomp: print "answered"
+= cgoto
+syn: CGOTO expression
+en: A computed GOTO: jumps to the line number the expression gives.
+pl: Obliczany GOTO: skacze do numeru linii, który daje wyrażenie.
+err.en: A line that does not exist gives ?UNDEF'D STATEMENT ERROR, as with GOTO.
+err.pl: Nieistniejąca linia daje ?UNDEF'D STATEMENT ERROR, jak przy GOTO.
+ex:
+  10 a=1
+  20 cgoto 100*a
+  100 print "line 100"
+= reset
+syn: RESET line
+en: Points READ at the DATA of one line (0 to 63999), so DATA can be read in any order.
+pl: Kieruje READ na DATA jednej linii (0 do 63999), więc DATA można czytać w dowolnej kolejności.
+err.en: The line must hold a DATA statement.
+err.pl: Linia musi zawierać instrukcję DATA.
+ex:
+  10 reset 100
+  20 read a:print a
+  100 data 7
+= delay
+syn: DELAY n
+en: Slows the LIST output down; the bigger the number the slower.
+pl: Spowalnia wypis LIST; im większa liczba, tym wolniej.
+err.en: It affects only the listing.
+err.pl: Dotyczy tylko listingu.
+ex:
+  DELAY 30: LIST
+= page
+syn: PAGE n
+en: Makes LIST stop after n+1 lines, so a listing goes by the page.
+pl: Sprawia, że LIST zatrzymuje się po n+1 liniach, więc listing idzie stronami.
+err.en: PAGE 23 fills the whole screen.
+err.pl: PAGE 23 wypełnia cały ekran.
+ex:
+  PAGE 23: LIST
+= option
+syn: OPTION n
+en: With 10 the LIST output marks the extension words; any other number turns it off.
+pl: Dla 10 wypis LIST zaznacza słowa rozszerzenia; każda inna liczba to wyłącza.
+err.en: It changes only how the listing looks, not the program.
+err.pl: Zmienia tylko wygląd listingu, nie program.
+ex:
+  OPTION 10: LIST
+= auto
+syn: AUTO start, step
+en: Gives the line numbers while you type a program: from the start number, by the step.
+pl: Podaje numery linii podczas pisania programu: od numeru startowego, z podanym krokiem.
+err.en: A direct command.
+err.pl: Polecenie bezpośrednie.
+ex:
+  AUTO 1000,10
+= renumber
+syn: RENUMBER start, step
+en: Renumbers the program lines; the jumps in the program follow.
+pl: Przenumerowuje linie programu; skoki w programie są dostosowywane.
+err.en: It uses the area $CC00-$CFFF, so it does not work after MEM.
+err.pl: Używa obszaru $CC00-$CFFF, więc nie działa po MEM.
+ex:
+  RENUMBER 10,10
+= find
+syn: FIND text
+en: Lists the lines that contain the text.
+pl: Wypisuje linie zawierające dany tekst.
+err.en: A direct command.
+err.pl: Polecenie bezpośrednie.
+ex:
+  FIND "poke"
+= merge
+syn: MERGE name, drive
+en: Loads a program and joins it to the one in memory.
+pl: Wczytuje program i dołącza go do tego w pamięci.
+err.en: The line numbers of the two programs must not clash.
+err.pl: Numery linii obu programów nie mogą się zderzać.
+ex:
+  MERGE "menu",8
+= old
+syn: OLD
+en: Brings back a program that NEW erased, as long as nothing overwrote it.
+pl: Przywraca program skasowany przez NEW, o ile nic go nie nadpisało.
+err.en: Use it at once: a new line written in between can spoil the program.
+err.pl: Użyj go od razu: nowa linia wpisana w międzyczasie może zepsuć program.
+ex:
+  OLD
+  RUN
+= cold
+syn: COLD
+en: Resets the interpreter, as if the extension had just started.
+pl: Resetuje interpreter, tak jakby rozszerzenie właśnie wystartowało.
+err.en: The program in memory is lost.
+err.pl: Program w pamięci zostaje utracony.
+ex:
+  COLD
+= dump
+syn: DUMP
+en: Shows all variables with their values.
+pl: Wypisuje wszystkie zmienne z ich wartościami.
+err.en: A direct command; the output is plain and not sorted.
+err.pl: Polecenie bezpośrednie; wypis jest prosty i nieposortowany.
+ex:
+  DUMP
+= trace
+syn: TRACE n
+en: With 10 it shows the number of the line being run in a window on the screen; any other value turns it off.
+pl: Dla 10 pokazuje numer wykonywanej linii w oknie na ekranie; każda inna wartość to wyłącza.
+err.en: RETRACE shows the last trace window again.
+err.pl: RETRACE pokazuje ostatnie okno śledzenia jeszcze raz.
+ex:
+  TRACE 10
+  RUN
+= retrace
+syn: RETRACE
+en: Shows the last trace window again, after the program stopped.
+pl: Pokazuje ostatnie okno śledzenia jeszcze raz, po zatrzymaniu programu.
+err.en: A direct command; TRACE must have run before.
+err.pl: Polecenie bezpośrednie; wcześniej musiał działać TRACE.
+ex:
+  RETRACE
+= secure
+syn: SECURE value
+en: Hides a BASIC line that DISAPA protected, using a value from 0 to 255.
+pl: Ukrywa linię BASIC-a chronioną przez DISAPA, z wartością od 0 do 255.
+err.en: Keep a copy of the program: a protected line is not easy to bring back.
+err.pl: Zachowaj kopię programu: chronionej linii nie jest łatwo przywrócić.
+ex:
+  SECURE 10
+= disapa
+syn: DISAPA
+en: Protects the program lines from being listed.
+pl: Chroni linie programu przed wypisaniem.
+err.en: Keep a copy of the program.
+err.pl: Zachowaj kopię programu.
+ex:
+  DISAPA
+= dir
+syn: DIR command$
+en: Shows the directory of a disk drive; the string is the directory command.
+pl: Pokazuje katalog stacji dysków; napis to polecenie katalogu.
+err.en: A direct command; ?DEVICE NOT PRESENT when there is no drive.
+err.pl: Polecenie bezpośrednie; ?DEVICE NOT PRESENT, gdy nie ma stacji.
+ex:
+  DIR "$"
+= disk
+syn: DISK command$
+en: Sends a command string to the disk drive, for example to scratch or rename a file.
+pl: Wysyła do stacji dysków napis polecenia, np. do skasowania lub zmiany nazwy pliku.
+err.en: ?SYNTAX ERROR for a missing or an extra parameter. The answer of the drive is not shown.
+err.pl: ?SYNTAX ERROR przy brakującym lub nadmiarowym parametrze. Odpowiedź stacji nie jest pokazywana.
+ex:
+  DISK "s:old"
+= div
+syn: DIV(numerator, denominator)
+en: Integer division: how many times the denominator fits in the numerator, both 0 to 65535.
+pl: Dzielenie całkowite: ile razy mianownik mieści się w liczniku, oba od 0 do 65535.
+err.en: MOD gives the remainder.
+err.pl: MOD daje resztę.
+ex:
+  10 print div(10,4),mod(10,4)
+= mod
+syn: MOD(numerator, denominator)
+en: The remainder of a division, both numbers 0 to 65535.
+pl: Reszta z dzielenia, obie liczby od 0 do 65535.
+err.en: DIV gives the whole part.
+err.pl: DIV daje część całkowitą.
+ex:
+  10 print mod(10,4)
+= exor
+syn: EXOR(a, b)
+en: The bitwise exclusive or of two numbers, 0 to 65535.
+pl: Bitowe wyłączne lub dwóch liczb, 0 do 65535.
+err.en: EXOR(x,255) flips the low eight bits.
+err.pl: EXOR(x,255) odwraca dolne osiem bitów.
+ex:
+  10 print exor(5,255)
+= frac
+syn: FRAC(number)
+en: The fractional part of a number, the digits after the decimal point.
+pl: Część ułamkowa liczby, cyfry po przecinku.
+err.en: The whole part is INT.
+err.pl: Część całkowita to INT.
+ex:
+  10 print frac(3.75)
+= $
+syn: $hhhh
+en: A hexadecimal constant of exactly four digits, usable in any number expression: $D020 is 53280. Spaces between the digits are ignored.
+pl: Stała szesnastkowa dokładnie czterocyfrowa, użyteczna w każdym wyrażeniu liczbowym: $D020 to 53280. Spacje między cyframi są ignorowane.
+err.en: Fewer than four digits give ?NOT HEX CHAR. TSB also accepts two digits.
+err.pl: Mniej niż cztery cyfry dają ?NOT HEX CHAR. TSB przyjmuje też dwie cyfry.
+ex:
+  10 poke $d020,0
+= %
+syn: %bbbbbbbb
+en: A binary constant of exactly eight digits, usable in any number expression: %11110000 is 240. Spaces between the digits are ignored.
+pl: Stała dwójkowa dokładnie ośmiocyfrowa, użyteczna w każdym wyrażeniu liczbowym: %11110000 to 240. Spacje między cyframi są ignorowane.
+err.en: Fewer than eight digits give ?NOT BINARY CHAR.
+err.pl: Mniej niż osiem cyfr daje ?NOT BINARY CHAR.
+ex:
+  10 poke 53269,%00000001
+= dup
+syn: DUP(text$, count)
+en: Repeats a string count times.
+pl: Powtarza napis podaną liczbę razy.
+err.en: The result is a string like any other, so it must stay below 255 characters.
+err.pl: Wynik to zwykły napis, więc musi mieć mniej niż 255 znaków.
+ex:
+  10 print dup("-",40);
+= insert
+syn: INSERT(text$, old$, position)
+en: Gives old$ with text$ put in at the position; the string grows.
+pl: Daje old$ z wstawionym w pozycji text$; napis się wydłuża.
+err.en: The position is 0 to the length of old$ minus 1.
+err.pl: Pozycja to 0 do długości old$ minus 1.
+ex:
+  10 print insert("big ","a house",2)
+= inst
+syn: INST(text$, old$, position)
+en: Gives old$ with the characters from the position replaced by text$; the length stays the same.
+pl: Daje old$ z znakami od pozycji zastąpionymi przez text$; długość pozostaje taka sama.
+err.en: The position runs 0 to the length of old$ minus the length of text$.
+err.pl: Pozycja biegnie od 0 do długości old$ minus długość text$.
+ex:
+  10 print inst("XY","abcdef",2)
+= place
+syn: PLACE(find$, in$)
+en: Gives the position of the first string in the second, or 0 when it is not there.
+pl: Podaje pozycję pierwszego napisu w drugim lub 0, gdy go tam nie ma.
+err.en: In TSB it does not work after MEM, which uses the same memory.
+err.pl: W TSB nie działa po MEM, które używa tej samej pamięci.
+ex:
+  10 print place(" ","first last")
+= use
+syn: USE format$, value$
+en: Prints a number in a format: the format shows where the digits and the decimal point go. The number has to be given as a string.
+pl: Wypisuje liczbę w formacie: format pokazuje, gdzie stoją cyfry i przecinek dziesiętny. Liczba musi być podana jako napis.
+err.en: It works on one number at a time, not on a list like PRINT USING on other machines.
+err.pl: Działa na jednej liczbie naraz, nie na liście jak PRINT USING na innych maszynach.
+ex:
+  10 use "###.##",str$(3.14159)

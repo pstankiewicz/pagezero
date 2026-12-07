@@ -1,0 +1,260 @@
+# ACME directives. Keys are written without the "!".
+= *=, org
+syn: * = address
+en: Sets the program counter: the code that follows is assembled for that address and, in a .prg, loaded there. ACME also takes "* = address" with spaces.
+pl: Ustawia licznik programu: kod, który następuje, jest asemblowany pod ten adres i w pliku .prg ładowany tam. ACME przyjmuje też zapis z odstępami "* = adres".
+err.en: Set it once at the top, before the first instruction or byte, or the program has no load address ("Segment starts with no program counter set"). A program that starts with BASIC (SYS) loads at $0801.
+err.pl: Ustaw raz na górze, przed pierwszą instrukcją lub bajtem, inaczej program nie ma adresu ładowania ("Segment starts with no program counter set"). Program startujący z BASIC-a (SYS) ładuje się pod $0801.
+ex:
+  * = $c000
+          inc $d020
+          rts
+= to
+syn: !to "file", format
+en: Names the output file and its format. The format cbm writes the load address in the first two bytes, which is what a C64 .prg needs; plain writes the bytes alone.
+pl: Nazywa plik wynikowy i jego format. Format cbm zapisuje adres ładowania w pierwszych dwóch bajtach, czego wymaga .prg dla C64; plain zapisuje same bajty.
+err.en: When PageZero builds the project it gives ACME the output name itself, so this line is only needed when you run ACME by hand.
+err.pl: Gdy PageZero buduje projekt, sam podaje ACME nazwę wyjścia, więc ta linia jest potrzebna tylko przy ręcznym uruchamianiu ACME.
+ex:
+  !to "demo.prg", cbm
+  * = $0801
+          rts
+= source, src
+syn: !source "file"
+en: Reads another source file at this place, as if its text was pasted here. Paths are relative to the folder ACME was started in.
+pl: Wczytuje inny plik źródłowy w tym miejscu, jakby jego tekst został tu wklejony. Ścieżki są względne do folderu, w którym uruchomiono ACME.
+err.en: A file that includes itself loops until ACME stops; keep the include tree a tree. Use forward slashes, they work on every system.
+err.pl: Plik, który włącza sam siebie, zapętla się, aż ACME się zatrzyma; trzymaj drzewo plików jako drzewo. Używaj ukośników /, działają na każdym systemie.
+ex:
+  !source "macros.asm"
+  !source "data/sprites.asm"
+= binary, bin
+syn: !binary "file"[, size[, skip]]
+en: Includes the bytes of a file as they are: all of it, or "size" bytes starting after "skip" bytes. A .prg has its two address bytes in front, so skip 2.
+pl: Włącza bajty pliku dokładnie takie, jakie są: całość albo "size" bajtów po pominięciu "skip" bajtów. Plik .prg ma z przodu dwa bajty adresu, więc pomiń 2.
+err.en: A wrong size leaves the following code at another address than you expect; check it with the memory map.
+err.pl: Zły rozmiar przesuwa następujący kod pod inny adres, niż oczekujesz; sprawdź to na mapie pamięci.
+ex:
+  * = $2000
+  !binary "sprites.bin"
+  * = $4000
+  !binary "music.prg", , 2
+= byte, by, 08, 8
+syn: !byte value[, value...]
+en: Writes bytes into the program. A value may be a number, a character expression or a label's low or high byte (<label, >label).
+pl: Zapisuje bajty w programie. Wartością może być liczba, wyrażenie znakowe lub młodszy lub starszy bajt etykiety (<etykieta, >etykieta).
+err.en: A value over 255 is an error ("Value does not fit"), except when you ask for a part with < or >. A negative number between -128 and -1 is accepted and written as its two's complement.
+err.pl: Wartość powyżej 255 to błąd ("Value does not fit"), chyba że wskażesz część przez < lub >. Liczba ujemna od -128 do -1 jest akceptowana i zapisywana w kodzie uzupełnień do dwóch.
+ex:
+  * = $c000
+  table !byte 1, 2, 3, <table, >table
+= word, wo, 16
+syn: !word value[, value...]
+en: Writes 16-bit values, low byte first, the order the 6502 uses for addresses.
+pl: Zapisuje wartości 16-bitowe, najpierw młodszy bajt, w kolejności, której 6502 używa dla adresów.
+err.en: Use !be16 for a high-byte-first word. A word that holds a label works as a jump table once you add 1 for RTS tricks ( label-1 ).
+err.pl: Dla słowa ze starszym bajtem na początku użyj !be16. Słowo z etykietą służy jako tablica skoków; w sztuczce z RTS odejmij 1 (etykieta-1).
+ex:
+  * = $c000
+  vectors !word start, start+3
+  start   rts
+= 24
+syn: !24 value[, value...]
+en: Writes 24-bit values, low byte first. There is !32 for 32-bit values.
+pl: Zapisuje wartości 24-bitowe, najpierw młodszy bajt. Jest też !32 dla wartości 32-bitowych.
+err.en: Mostly useful for tables of 24-bit numbers, for example scores.
+err.pl: Przydatne głównie w tablicach liczb 24-bitowych, np. wyników.
+ex:
+  score !24 100000
+= 32
+syn: !32 value[, value...]
+en: Writes 32-bit values, low byte first.
+pl: Zapisuje wartości 32-bitowe, najpierw młodszy bajt.
+err.en: The 6502 has no 32-bit maths, so the value is handled byte by byte.
+err.pl: 6502 nie ma arytmetyki 32-bitowej, więc wartością zajmujesz się bajt po bajcie.
+ex:
+  big !32 $12345678
+= fill, fi
+syn: !fill count[, value]
+en: Writes the same byte count times. Without a value the byte is 0.
+pl: Zapisuje ten sam bajt count razy. Bez wartości bajt wynosi 0.
+err.en: Used to reserve a buffer inside the program. The bytes are part of the file, so a big !fill makes the .prg big too.
+err.pl: Służy do zarezerwowania bufora w programie. Bajty wchodzą do pliku, więc duże !fill robi duży .prg.
+ex:
+  buffer !fill 256, $00
+= align
+syn: !align andvalue, equalvalue[, fill]
+en: Fills with bytes until the program counter AND andvalue equals equalvalue. "!align 255, 0" moves to the next page boundary.
+pl: Wypełnia bajtami, aż licznik programu AND andvalue będzie równy equalvalue. "!align 255, 0" przechodzi do następnej granicy strony.
+err.en: The fill bytes are not code that runs; use it for tables that must not cross a page, since a page crossing costs a cycle per access.
+err.pl: Bajty wypełnienia nie są kodem, który się wykonuje; używaj dla tablic, które nie mogą przekraczać strony, bo przejście kosztuje cykl na każdy dostęp.
+ex:
+  * = $c000
+  !align 255, 0
+  table !fill 16, 0
+= text, tx
+syn: !text "string"
+en: Writes the characters of a string as ASCII. The C64's own text codes differ: use !pet for PETSCII and !scr for screen codes.
+pl: Zapisuje znaki tekstu jako ASCII. Własne kody tekstu C64 są inne: użyj !pet dla PETSCII i !scr dla kodów ekranu.
+err.en: Writing to the screen with !text gives wrong letters; PRINT and CHROUT want PETSCII, the screen memory wants screen codes.
+err.pl: Zapis na ekran z !text daje złe litery; PRINT i CHROUT chcą PETSCII, pamięć ekranu chce kodów ekranu.
+ex:
+  msg !text "hello", 0
+= pet
+syn: !pet "string"
+en: Writes the characters of a string as PETSCII, the codes that CHROUT and BASIC print.
+pl: Zapisuje znaki tekstu jako PETSCII, czyli kody, które drukuje CHROUT i BASIC.
+err.en: Add a 0 or a length so your print loop knows where the text ends.
+err.pl: Dodaj 0 lub długość, żeby pętla drukująca wiedziała, gdzie tekst się kończy.
+ex:
+  msg !pet "hello", 13, 0
+= scr
+syn: !scr "string"
+en: Writes the characters of a string as screen codes, which you can store directly in screen memory at $0400.
+pl: Zapisuje znaki tekstu jako kody ekranu, które możesz wpisać bezpośrednio do pamięci ekranu pod $0400.
+err.en: Screen code 1 is the letter A. Characters written here print wrongly through CHROUT.
+err.pl: Kod ekranu 1 to litera A. Znaki zapisane tutaj drukują się błędnie przez CHROUT.
+ex:
+  msg !scr "hi"
+= macro
+syn: !macro name [arg, ...] { ... }
+en: Defines a macro. It is called by "+name arguments"; its body is assembled at every call with the arguments filled in.
+pl: Definiuje makro. Wywołuje się je przez "+nazwa argumenty"; jego treść jest asemblowana przy każdym wywołaniu z podstawionymi argumentami.
+err.en: Define a macro before you call it. Labels inside should start with a dot (.loop) so that each call gets its own copy. The call needs the + in front.
+err.pl: Zdefiniuj makro przed wywołaniem. Etykiety w środku niech zaczynają się od kropki (.loop), żeby każde wywołanie miało własną kopię. Wywołanie wymaga + z przodu.
+ex:
+  !macro border .c {
+          lda #.c
+          sta $d020
+  }
+  * = $c000
+          +border 2
+          rts
+= if
+syn: !if condition { ... } [else { ... }]
+en: Assembles the block only when the condition is true (not zero). The else block is optional.
+pl: Asembluje blok tylko wtedy, gdy warunek jest prawdziwy (niezerowy). Blok else jest opcjonalny.
+err.en: The condition is worked out while assembling, not while the program runs. The braces are required; "} else {" must be on one line.
+err.pl: Warunek jest liczony podczas asemblacji, nie wykonania programu. Nawiasy klamrowe są wymagane; "} else {" musi być w jednej linii.
+ex:
+  DEBUG = 1
+  * = $c000
+  !if DEBUG = 1 {
+          inc $d020
+  } else {
+          nop
+  }
+          rts
+= ifdef
+syn: !ifdef symbol { ... } [else { ... }]
+en: Assembles the block only when the symbol has been defined already.
+pl: Asembluje blok tylko wtedy, gdy symbol został już zdefiniowany.
+err.en: It only sees symbols defined above it, so put defines before the test. !ifndef is the opposite.
+err.pl: Widzi tylko symbole zdefiniowane powyżej, więc wstaw definicje przed testem. !ifndef działa odwrotnie.
+ex:
+  FAST = 1
+  * = $c000
+  !ifdef FAST {
+          nop
+  }
+          rts
+= for
+syn: !for var, first, last { ... }
+en: Repeats a block for var = first to last (inclusive). The loop is unrolled at assembly time: the code is repeated, not looped.
+pl: Powtarza blok dla var = first do last (włącznie). Pętla jest rozwijana podczas asemblacji: kod jest powielany, a nie zapętlany.
+err.en: A large count gives a big program. Use it to build tables: !for i, 0, 15 { !byte i * 3 }.
+err.pl: Duża liczba daje duży program. Użyj do budowy tabel: !for i, 0, 15 { !byte i * 3 }.
+ex:
+  * = $c000
+  table
+  !for i, 0, 7 {
+          !byte i * 8
+  }
+= do
+syn: !do while|until condition { ... }
+en: Repeats a block at assembly time while (or until) a condition holds, for example to build a table.
+pl: Powtarza blok podczas asemblacji dopóki (lub aż) warunek zachodzi, np. do budowy tabeli.
+err.en: The condition must change inside the block, or ACME loops forever. !for is simpler for a counted loop.
+err.pl: Warunek musi się zmieniać wewnątrz bloku, inaczej ACME zapętla się w nieskończoność. Dla pętli zliczanej prostsze jest !for.
+ex:
+  !set n = 0
+  !do while n < 4 {
+          !byte n
+          !set n = n + 1
+  }
+= zone, zn
+syn: !zone [name] [{ ... }]
+en: Starts a zone: symbols that begin with a dot (.loop) belong to the zone, so the same local name can be used again in the next zone.
+pl: Zaczyna strefę: symbole zaczynające się od kropki (.loop) należą do strefy, więc tę samą nazwę lokalną można użyć w następnej strefie.
+err.en: A local label used outside its zone is "Symbol not defined". Subroutines usually start a new zone.
+err.pl: Etykieta lokalna użyta poza swoją strefą to "Symbol not defined". Podprogramy zwykle zaczynają nową strefę.
+ex:
+  * = $c000
+  !zone clear
+  clear   ldx #0
+  .loop   sta $0400,x
+          dex
+          bne .loop
+          rts
+  !zone fill
+  fill    ldx #0
+  .loop   inx
+          bne .loop
+          rts
+= cpu
+syn: !cpu type
+en: Chooses the processor, so the assembler knows the instruction set: 6502, 6510 (the C64's chip) and the 65c02 family.
+pl: Wybiera procesor, żeby asembler znał zestaw instrukcji: 6502, 6510 (układ z C64) i rodzinę 65c02.
+err.en: ACME's default is 6502; an instruction that exists only on a 65c02 would crash a C64. Check the ACME manual for which type accepts undocumented opcodes.
+err.pl: Domyślny w ACME jest 6502; instrukcja istniejąca tylko w 65c02 zawiesiłaby C64. Sprawdź w podręczniku ACME, który typ przyjmuje nieudokumentowane kody.
+ex:
+  !cpu 6510
+  * = $c000
+          rts
+= pseudopc
+syn: !pseudopc address { ... }
+en: Assembles a block as if it lived at another address, but writes it where the program counter really is. Used for code that is copied to its place before it runs.
+pl: Asembluje blok tak, jakby leżał pod innym adresem, ale zapisuje go tam, gdzie naprawdę jest licznik programu. Używane dla kodu, który jest kopiowany na miejsce przed uruchomieniem.
+err.en: Branches inside the block work, but a branch out of the block would go to the wrong place. Your own code has to copy it.
+err.pl: Skoki wewnątrz bloku działają, ale skok poza blok trafiłby w złe miejsce. Kopiowanie musisz napisać sam.
+ex:
+  * = $0801
+  !pseudopc $c000 {
+  routine inc $d020
+          rts
+  }
+= set
+syn: !set symbol = value
+en: Gives a symbol a value that you may change later, unlike an ordinary "symbol = value", which can be set only once.
+pl: Nadaje symbolowi wartość, którą możesz później zmienić, w przeciwieństwie do zwykłego "symbol = wartość", który można ustawić tylko raz.
+err.en: A symbol assigned twice with "=" is "Symbol already defined"; use !set when you really want to reuse a name, for example as a counter in !for.
+err.pl: Symbol przypisany dwa razy przez "=" to "Symbol already defined"; użyj !set, gdy naprawdę chcesz użyć nazwy ponownie, np. jako licznika w !for.
+ex:
+  !set n = 1
+  !byte n
+  !set n = n + 1
+  !byte n
+= warn
+syn: !warn "message"
+en: Prints a warning while assembling. Good for reminders and for size checks inside !if.
+pl: Wypisuje ostrzeżenie podczas asemblacji. Dobre na przypomnienia i kontrolę rozmiaru wewnątrz !if.
+err.en: The build continues. Use !error to stop it.
+err.pl: Budowanie trwa dalej. Użyj !error, żeby je zatrzymać.
+ex:
+  * = $c000
+  start rts
+  !if * > $c100 {
+          !warn "code is longer than expected"
+  }
+= error
+syn: !error "message"
+en: Stops the assembly with your message, for example when a table has outgrown its place.
+pl: Zatrzymuje asemblację z twoim komunikatem, np. gdy tabela wyrosła poza swoje miejsce.
+err.en: Put it inside an !if, otherwise the build never succeeds.
+err.pl: Wstaw w !if, inaczej budowanie nigdy się nie uda.
+ex:
+  * = $c000
+  start rts
+  !if * > $d000 {
+          !error "code runs into the I/O area"
+  }

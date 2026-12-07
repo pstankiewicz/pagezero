@@ -39,6 +39,7 @@ const (
 	DialectTass    = "64tass"
 	DialectKick    = "kickass"
 	DialectCA65    = "ca65"
+	DialectDASM    = "dasm"
 	DialectDefault = DialectACME
 )
 
@@ -63,10 +64,17 @@ var directiveLists = map[string][]string{
 		".if", ".else", ".endif", ".ifdef", ".repeat", ".endrep", ".define", ".setcpu", ".macpack",
 		".org", ".lobyte", ".hibyte", ".struct", ".endstruct",
 	},
+	// DASM writes its directives with no prefix, indented.
+	DialectDASM: {
+		"processor", "org", "rorg", "rend", "seg", "seg.u", "byte", "word", "long", "dc.b", "dc.w",
+		"dc.l", "ds", "ds.b", "ds.w", "align", "include", "incbin", "incdir", "equ", "eqm", "set",
+		"mac", "endm", "if", "ifconst", "ifnconst", "else", "endif", "eif", "repeat", "repend",
+		"subroutine", "echo", "err", "list", "hex", "trace", "end",
+	},
 }
 
 // Directives lists the directives to offer in a dialect ("acme", "64tass",
-// "kickass", "ca65"); an unknown dialect gets ACME's.
+// "kickass", "ca65", "dasm"); an unknown dialect gets ACME's.
 func Directives(dialect string) []string {
 	if l, ok := directiveLists[dialect]; ok {
 		return l

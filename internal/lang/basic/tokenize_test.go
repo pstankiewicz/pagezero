@@ -21,9 +21,9 @@ func TestTokenize(t *testing.T) {
 		{"string", "10 print \"hi\"\n", "01080c080a00992022484922000000"},
 		{"no final newline", "10 print", "010807080a0099000000"},
 		{"capitals are shifted", "10 PRINT \"hi\"\n", "010810080a00d0d2c9ced42022484922000000"},
-		{"question mark stays", "10 ?\"hi\"\n", "01080b080a003f22484922000000"},
-		{"abbreviation takes the last keyword", "10 pO53280,1\n", "01080e080a00b935333238302c31000000"},
-		{"abbreviation then text", "10 pRint\n", "010808080a0099b5000000"},
+		{"question mark is print", "10 ?\"hi\"\n", "01080b080a009922484922000000"},
+		{"abbreviation takes the first keyword", "10 pO53280,1\n", "01080e080a009735333238302c31000000"},
+		{"abbreviation then text", "10 pRint\n", "010808080a0098b5000000"},
 		{"abbreviation beats plain", "10 goTo@\n", "010809080a00894f40000000"},
 		{"capital that abbreviates nothing", "10 forT@\n", "010809080a0081d440000000"},
 		{"no keywords in data", "10 data print,go\n", "010810080a0083205052494e542c474f000000"},
@@ -217,4 +217,49 @@ func mustRead(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// TestAbbreviationsFollowTheROM checks every abbreviation of every keyword:
+// the ROM takes the first keyword in table order that starts with the
+// lower case letters and the shifted one (pO is POKE, pR is PRINT#, inP is
+// INPUT#). TestRealVICEAbbreviations in the same package checks the rule
+// against a real VICE. The values in known are what that VICE stored.
+func TestAbbreviationsFollowTheROM(t *testing.T) {
+	known := map[string]byte{"pO": 0x97, "pR": 0x98, "inP": 0x84, "gO": 0x89,
+		"rE": 0x87, "lE": 0x88, "sT": 0x90, "lO": 0x93, "cO": 0x9a, "cL": 0x9c, "nE": 0x82, "tA": 0xa3,
+		"eN": 0x80, "fO": 0x81, "dA": 0x83, "wA": 0x92, "sA": 0x94, "sY": 0x9e}
+	n := 0
+	for _, k := range Keywords {
+		if k.Text[0] < 'a' || k.Text[0] > 'z' {
+			continue
+		}
+		for i := 1; i < len(k.Text)-1; i++ {
+			c := k.Text[i]
+			if c < 'a' || c > 'z' {
+				continue
+			}
+			typed := k.Text[:i] + strings.ToUpper(string(c))
+			want := byte(0)
+			for _, o := range Keywords {
+				if len(o.Text) > i && o.Text[:i+1] == k.Text[:i+1] {
+					want = o.Token
+					break
+				}
+			}
+			tok, used := matchAbbreviation(nil, []byte(typed))
+			if used != len(typed) || byte(tok) != want {
+				t.Errorf("%s: token %#x (%d bytes), want %#x", typed, tok, used, want)
+			}
+			n++
+		}
+	}
+	if n < 100 {
+		t.Errorf("only %d abbreviations were checked", n)
+	}
+	for abbr, want := range known {
+		tok, used := matchAbbreviation(nil, []byte(abbr))
+		if used != len(abbr) || byte(tok) != want {
+			t.Errorf("%s: token %#x, want %#x (from a real VICE)", abbr, tok, want)
+		}
+	}
 }

@@ -186,6 +186,12 @@ type found struct {
 // matchKeywordIn is MatchKeyword for a dialect: its words come first, as
 // they do in the tokenizers of Simons' BASIC and TSB.
 func matchKeywordIn(d *Dialect, s []byte) (found, bool) {
+	if d.IsMachine() { // BASIC 3.5, 7.0: one table, in the ROM's order
+		if w, ok := d.mt.match(s, true); ok {
+			return found{w.text, w.tok}, true
+		}
+		return found{}, false
+	}
 	if w, ok := d.matchWord(s, true); ok {
 		return found{w.Text, PrefixToken<<8 | uint16(w.Sub)}, true
 	}

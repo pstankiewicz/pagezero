@@ -319,6 +319,10 @@ func (s *state) helpSymbol() {
 			return
 		}
 	}
+	if d, ok := s.helpRefAt(od, off); ok {
+		s.showDoc(d)
+		return
+	}
 	if p := s.langProvider(od); p != nil {
 		if h, ok := p.Hover(od.doc.Buf, off); ok && h.Markdown != "" {
 			s.showHelp(string(od.doc.Buf.Slice(h.Start, h.End, nil)), h.Markdown)
@@ -366,6 +370,12 @@ func (s *state) memMenuItems(c *menuCtx) []menuItem {
 	for _, r := range c.refs {
 		if len(out) >= maxMemItems {
 			break
+		}
+		if r.Label {
+			// A label of the program is code, not a cell of the machine; whether
+			// its address is known depends on a build that may or may not have
+			// finished, so the menu says nothing about it either way.
+			continue
 		}
 		r := r
 		od := c.od

@@ -1,0 +1,446 @@
+package ui
+
+import (
+	"errors"
+	"image"
+	"image/color"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/document"
+	"pagezero/internal/ide"
+	"pagezero/internal/langedit"
+	"pagezero/internal/tutorial"
+)
+
+// The tutorials: a side panel to the right of the editor with the steps of
+// a tutorial (package tutorial) and their goals, which are checked by
+// themselves. A tutorial starts a scratch project in a new or empty folder
+// (a temporary one by default, or one the user names) and opens it; it never
+// writes into an existing project. While no step waits for a value of the
+// running machine there are no timers.
+
+// tutWidthDp is the width of the panel.
+const tutWidthDp = 360
+
+// memPollEvery is how often a step that waits for a value of the running
+// machine reads it.
+const memPollEvery = 600 * time.Millisecond
+
+type tutUI struct {
+	visible bool
+	list    []tutorial.Info
+	run     *tutorial.Run
+	dir     string
+	top     int
+
+	// Counters the goals look at; they only grow.
+	builds, runs, debugs, bpHits uint64
+	lastKind                     ide.Kind
+	dbgWas                       bool
+	stopSeq                      uint64
+	textDoc                      *document.Document
+	textVer                      uint64
+
+	// The last value read from the machine, by a worker.
+	memMu    sync.Mutex
+	memAddr  int
+	memVal   int
+	memOK    bool
+	memTimer bool
+
+	rows               []hit
+	btnBack, btnNext   hit
+	btnIns, btnList    hit
+	btnClose, scrollAr hit
+	msgAfter           string
+}
+
+// openTutorials shows the panel: the running tutorial, or the list.
+func (s *state) openTutorials() {
+	t := &s.tut
+	t.visible = true
+	if t.run == nil {
+		t.list = tutorial.List(s.tr.Language().String())
+		if len(t.rows) < len(t.list) {
+			t.rows = make([]hit, len(t.list))
+		}
+	}
+	t.top = 0
+}
+
+// chooseTutorial asks where the scratch project goes.
+func (s *state) chooseTutorial(info tutorial.Info) {
+	def := filepath.Join(os.TempDir(), "pagezero-tutorial-"+info.ID)
+	for i := 2; i < 50 && !dirFree(def); i++ {
+		def = filepath.Join(os.TempDir(), "pagezero-tutorial-"+info.ID+"-"+strconv.Itoa(i))
+	}
+	s.ask(s.tr.T("tut_where"), def, nil, func(p string) {
+		s.closeAsk()
+		s.beginTutorial(info.ID, strings.TrimSpace(p))
+	})
+}
+
+// dirFree reports whether a folder does not exist or is empty.
+func dirFree(dir string) bool {
+	ents, err := os.ReadDir(dir)
+	return errors.Is(err, fs.ErrNotExist) || err == nil && len(ents) == 0
+}
+
+// beginTutorial makes the scratch project of a tutorial in dir (which must
+// not exist yet or be empty), opens it and starts the first step.
+func (s *state) beginTutorial(id, dir string) {
+	tu, err := tutorial.Load(id, s.tr.Language().String())
+	if err != nil {
+		s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+		return
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil || dir == "" {
+		s.status = s.tr.T("tut_dir_busy")
+		return
+	}
+	if !dirFree(abs) {
+		s.status = s.tr.TF("tut_dir_busy_at", map[string]any{"Dir": abs})
+		return
+	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+		return
+	}
+	for _, f := range tutorial.Scaffold(tu.Kind, "tutorial-"+id) {
+		p := filepath.Join(abs, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err == nil {
+			var fh *os.File
+			if fh, err = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644); err == nil {
+				_, err = fh.WriteString(f.Data)
+				if cerr := fh.Close(); err == nil {
+					err = cerr
+				}
+			}
+		}
+		if err != nil {
+			s.status = s.tr.TF("tut_error", map[string]any{"Err": err})
+			return
+		}
+	}
+	t := &s.tut
+	t.run = tutorial.Start(tu, s.tutFacts())
+	t.dir, t.visible, t.top = abs, true, 0
+	t.memOK = false
+	s.openFolderPath(abs)
+	s.status = s.tr.TF("tut_started", map[string]any{"Dir": abs})
+}
+
+// tutFacts is what the goals look at now.
+func (s *state) tutFacts() tutorial.Facts {
+	t := &s.tut
+	f := tutorial.Facts{Builds: t.builds, Runs: t.runs, Debugs: t.debugs, BPHits: t.bpHits}
+	if s.doc != nil && s.doc.Buf.Len() <= tutorial.MaxBuffer {
+		f.Text = string(s.doc.Buf.Bytes())
+	}
+	f.MemActive = s.ctl.SessionRunning()
+	f.Mem = func(addr int) (int, bool) {
+		t.memMu.Lock()
+		defer t.memMu.Unlock()
+		return t.memVal, t.memOK && t.memAddr == addr
+	}
+	return f
+}
+
+// tutPoll follows the events of the window the goals count and checks the
+// goal of the current step. It runs every frame; with no tutorial it is one
+// comparison.
+func (s *state) tutPoll(st ide.Status) {
+	t := &s.tut
+	if st.Kind != t.lastKind {
+		t.lastKind = st.Kind
+		switch st.Kind {
+		case ide.KindBuilt:
+			t.builds++
+		case ide.KindRunning:
+			t.runs++
+		}
+	}
+	if a := s.dbgStatus.Active; a != t.dbgWas {
+		t.dbgWas = a
+		if a {
+			t.debugs++
+		}
+	}
+	if stop := s.dbgStatus.Stop; stop != nil && stop.Seq != t.stopSeq {
+		t.stopSeq = stop.Seq
+		if stop.Reason == debugger.ReasonBreakpoint {
+			t.bpHits++
+		}
+	}
+	r := t.run
+	if r == nil || r.Done() {
+		return
+	}
+	// A text goal is looked at again only when the text changed.
+	if g := r.Cur().Goal; g.Kind == tutorial.GoalText && s.doc != nil && t.textDoc == s.doc && t.textVer == s.doc.Buf.Version() {
+		return
+	}
+	if s.doc != nil {
+		t.textDoc, t.textVer = s.doc, s.doc.Buf.Version()
+	}
+	if r.Update(s.tutFacts()) {
+		t.top = 0
+		if r.Done() {
+			s.status = s.tr.T("tut_finished")
+		}
+	}
+	s.tutMemPoll()
+}
+
+// tutMemPoll reads the byte a step waits for from the running machine, on a
+// timer that lives only while such a step is current.
+func (s *state) tutMemPoll() {
+	t := &s.tut
+	r := t.run
+	if r == nil || !r.Wants() || !s.ctl.SessionRunning() {
+		return
+	}
+	t.memMu.Lock()
+	busy := t.memTimer
+	t.memTimer = true
+	t.memMu.Unlock()
+	if busy {
+		return
+	}
+	addr := r.Cur().Goal.Addr
+	ctl, wake := s.ctl, s.wake
+	time.AfterFunc(memPollEvery, func() {
+		defer func() { _ = recover() }()
+		v, err := ctl.ReadMemory(uint16(addr))
+		t.memMu.Lock()
+		t.memTimer = false
+		t.memAddr, t.memVal, t.memOK = addr, int(v), err == nil
+		t.memMu.Unlock()
+		if wake != nil {
+			wake()
+		}
+	})
+}
+
+// tutInsertSolution puts the solution of the current step in the editor: it
+// replaces the program below the start of the file, or goes at its end.
+func (s *state) tutInsertSolution() {
+	r := s.tut.run
+	if r == nil || r.Done() || r.Cur().Solution == "" || s.doc == nil {
+		return
+	}
+	st := r.Cur()
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return
+	}
+	ed, buf := t.ed, t.od.doc.Buf
+	head := tutorial.Scaffold(r.T.Kind, "x")[1].Data
+	text := string(buf.Bytes())
+	end := buf.Len()
+	switch {
+	case st.Replace && strings.HasPrefix(text, head):
+		ed.SetCarets([]buffer.Sel{{Anchor: len(head), Head: end}})
+	default:
+		ed.SetCaret(end)
+		if end > 0 && !strings.HasSuffix(text, "\n") {
+			ed.InsertText("\n")
+		}
+	}
+	ed.InsertText(strings.TrimRight(st.Solution, "\n") + "\n")
+	s.focus = true
+}
+
+// tutText turns the text of a step into the markdown subset: paragraphs of
+// code (lines that start with a line number, have a run of spaces or are
+// indented) are indented so they are kept as they are.
+func tutText(text string) string {
+	var out []string
+	for _, para := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n\n") {
+		lines := strings.Split(para, "\n")
+		code := true
+		for _, l := range lines {
+			if !isCodeLine(l) {
+				code = false
+				break
+			}
+		}
+		if code {
+			for i, l := range lines {
+				lines[i] = "    " + l
+			}
+		}
+		out = append(out, strings.Join(lines, "\n"))
+	}
+	return strings.Join(out, "\n\n")
+}
+
+func isCodeLine(l string) bool {
+	if strings.HasPrefix(l, " ") || strings.Contains(l, "  ") {
+		return true
+	}
+	i := 0
+	for i < len(l) && l[i] >= '0' && l[i] <= '9' {
+		i++
+	}
+	return i > 0 && i < len(l) && l[i] == ' ' || strings.HasPrefix(l, "loop ") || strings.HasPrefix(l, "start ")
+}
+
+// ---- drawing ----
+
+// layoutTutorial draws the panel in the rectangle of gtx.
+func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
+	t := &s.tut
+	size := gtx.Constraints.Max
+	s.help.measure(gtx, s.th)
+	cw, rowH := s.help.cw, s.help.rowH
+	pad := gtx.Dp(8)
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
+	fill(gtx, image.Rect(0, 0, 1, size.Y), colBorder)
+
+	text := func(x, y int, txt string, bold bool, c color.NRGBA) {
+		s.help.drawMono(gtx, s, x, y, size.X-x-pad, txt, bold, c)
+	}
+	headH := rowH + gtx.Dp(4)
+	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
+	text(pad, 0, s.tr.T("tut_title"), true, colText)
+	cl := image.Rect(size.X-gtx.Dp(28), 0, size.X, headH)
+	for _, ev := range area(gtx, &t.btnClose, cl, pointer.Press, pointer.CursorPointer) {
+		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
+			t.visible = false
+			s.focus = true
+		}
+	}
+	text(cl.Min.X+gtx.Dp(8), 0, "x", false, colDim)
+
+	cols := max(s.help.colsIn(size.X-2*pad), 16)
+	y := headH + pad
+	if t.run == nil {
+		text(pad, y, s.tr.T("tut_choose"), true, colText)
+		y += rowH + pad
+		for i, in := range t.list {
+			lines := langedit.Hover{Markdown: in.Summary}.WrappedLines(cols, 6)
+			h := rowH * (len(lines) + 1)
+			r := image.Rect(0, y, size.X, y+h+pad/2)
+			for _, ev := range area(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer) {
+				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
+					s.chooseTutorial(in)
+				}
+			}
+			text(pad, y, in.Title, true, colAccent)
+			for k, l := range lines {
+				text(pad, y+(k+1)*rowH, l.Text, false, colText)
+			}
+			y += h + pad
+		}
+		text(pad, size.Y-rowH-pad/2, s.tr.T("tut_safe"), false, colDim)
+		return layout.Dimensions{Size: size}
+	}
+
+	r := t.run
+	f := s.tutFacts()
+	if r.Done() {
+		text(pad, y, s.tr.T("tut_done_title"), true, colAccent)
+		for k, l := range (langedit.Hover{Markdown: s.tr.T("tut_done")}).WrappedLines(cols, 12) {
+			text(pad, y+(k+2)*rowH, l.Text, false, colText)
+		}
+		s.tutButtons(gtx, size, cw, rowH, pad, r, f)
+		return layout.Dimensions{Size: size}
+	}
+	st := r.Cur()
+	if st.Chapter != "" {
+		text(pad, y, st.Chapter, true, colAccent)
+		y += rowH
+	}
+	text(pad, y, s.tr.TF("tut_step", map[string]any{"N": r.Step + 1, "Max": len(r.T.Steps)})+"  "+st.Title, true, colText)
+	y += rowH + pad/2
+
+	// Buttons first: they decide the room for the text.
+	btnTop := size.Y - rowH*2 - pad
+	goal := "[ ] "
+	gc := colDim
+	if r.Met(f) {
+		goal, gc = "[x] ", colAccent
+	}
+	goalLines := langedit.Hover{Markdown: goal + st.Goal.Text}.WrappedLines(cols, 4)
+	if st.Goal.Kind == tutorial.GoalMem && !f.MemActive {
+		goalLines = append(goalLines, langedit.HoverLine{Text: s.tr.T("tut_mem_wait")})
+	}
+	goalTop := btnTop - (len(goalLines)+1)*rowH
+	lines := langedit.Hover{Markdown: tutText(st.Text)}.WrappedLines(cols, 200)
+	room := max((goalTop-y)/rowH, 1)
+	t.top = min(max(t.top, 0), max(len(lines)-room, 0))
+	for _, ev := range area(gtx, &t.scrollAr, image.Rect(0, y, size.X, goalTop), pointer.Scroll, pointer.CursorDefault) {
+		if ev.Kind == pointer.Scroll {
+			switch {
+			case ev.Scroll.Y > 0:
+				t.top += 3
+			case ev.Scroll.Y < 0:
+				t.top -= 3
+			}
+		}
+	}
+	for i := 0; i < room && t.top+i < len(lines); i++ {
+		text(pad, y+i*rowH, lines[t.top+i].Text, lines[t.top+i].Bold, colText)
+	}
+	if len(lines) > room {
+		track := goalTop - y
+		bar := max(track*room/len(lines), gtx.Dp(8))
+		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
+		paint.FillShape(gtx.Ops, colDim, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
+	}
+	for i, l := range goalLines {
+		text(pad, goalTop+rowH/2+i*rowH, l.Text, false, gc)
+	}
+	s.tutButtons(gtx, size, cw, rowH, pad, r, f)
+	return layout.Dimensions{Size: size}
+}
+
+// tutButtons draws the row of buttons at the bottom of the panel.
+func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad int, r *tutorial.Run, f tutorial.Facts) {
+	t := &s.tut
+	y := size.Y - rowH - pad
+	x := pad
+	btn := func(tag *hit, label string, act func()) {
+		w := (len([]rune(label)) + 2) * cw
+		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
+		fill(gtx, rect, colHover)
+		for _, ev := range area(gtx, tag, rect, pointer.Press, pointer.CursorPointer) {
+			if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
+				act()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		s.help.drawMono(gtx, s, x+cw, y, w, label, false, colAccent)
+		x += w + pad/2
+	}
+	if r.Step > 0 {
+		btn(&t.btnBack, s.tr.T("tut_back"), func() { r.Back(s.tutFacts()); t.top = 0 })
+	}
+	if !r.Done() {
+		btn(&t.btnNext, s.tr.T("tut_next"), func() { r.Next(s.tutFacts()); t.top = 0 })
+		if r.Cur().Solution != "" {
+			btn(&t.btnIns, s.tr.T("tut_insert"), s.tutInsertSolution)
+		}
+	}
+	btn(&t.btnList, s.tr.T("tut_list"), func() {
+		t.run = nil
+		s.openTutorials()
+	})
+}

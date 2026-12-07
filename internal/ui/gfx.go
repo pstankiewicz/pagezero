@@ -233,10 +233,13 @@ func (s *state) openGfxFile(path string) {
 	ed, err := gfxed.Open(s.tr, abs, nil)
 	var amb *gfxed.AmbiguousError
 	if errors.As(err, &amb) {
-		s.ask(s.tr.T("gfx_ask_kind"), "", s.choiceButtons(amb.Choices, func(c gfxed.Choice) {
+		btns := s.choiceButtons(amb.Choices, func(c gfxed.Choice) {
 			ed, err := gfxed.Open(s.tr, abs, &c)
 			s.finishOpen(abs, ed, err)
-		}), nil)
+		})
+		// Any file may be plain bytes: the hex editor is one more answer.
+		btns = append(btns, askButton{label: s.tr.T("gfx_ask_hex"), act: func() { s.openBin(abs, false) }})
+		s.ask(s.tr.T("gfx_ask_kind"), "", btns, nil)
 		return
 	}
 	s.finishOpen(abs, ed, err)

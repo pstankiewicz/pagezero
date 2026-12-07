@@ -140,6 +140,10 @@ type Debug struct {
 	// [MaxLiveHz].
 	LivePreview   bool `toml:"live_preview"`
 	LivePreviewHz int  `toml:"live_preview_hz"`
+	// BasicErrorStop keeps a BASIC program stopped at a run time error in
+	// a plain run (the emulator waits) instead of letting BASIC go on to
+	// READY, which is the default.
+	BasicErrorStop bool `toml:"basic_error_stop"`
 }
 
 // Limits of Debug.LivePreviewHz.
@@ -225,6 +229,15 @@ type Editor struct {
 	// Vim turns the Vim mode of the editor on (off by default); vim.toml
 	// next to this file configures it.
 	Vim bool `toml:"vim"`
+	// InlayHints shows short hints after a line (the address of a label, the
+	// value of a constant, the BASIC name of a variable); on by default.
+	InlayHints bool `toml:"inlay_hints"`
+}
+
+// Guide holds the hint strip of the editor (next steps and hints after
+// events); on by default.
+type Guide struct {
+	Enabled bool `toml:"enabled"`
 }
 
 // Format holds the settings of the Format Document command.
@@ -299,6 +312,7 @@ type Settings struct {
 	SID      SID      `toml:"sid"`
 	Git      Git      `toml:"git"`
 	LSP      LSP      `toml:"lsp"`
+	Guide    Guide    `toml:"guide"`
 	// Ultimate is the real hardware to run on (user settings only).
 	Ultimate Ultimate `toml:"ultimate"`
 	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
@@ -322,7 +336,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}}
 }
 
 // Path returns the location of the settings file for this OS.

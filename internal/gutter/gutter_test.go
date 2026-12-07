@@ -171,7 +171,10 @@ func TestServiceDebounceAndStale(t *testing.T) {
 		default:
 		}
 	})
-	s.SetDebounce(30 * time.Millisecond)
+	// The quiet time is long against the pauses of the test: a scheduler
+	// that stalls the test for tens of milliseconds must not let it pass.
+	const quiet = 400 * time.Millisecond
+	s.SetDebounce(quiet)
 	defer s.Close()
 
 	// Nothing ticks without a Touch.
@@ -180,17 +183,18 @@ func TestServiceDebounceAndStale(t *testing.T) {
 		t.Fatal("due without a touch")
 	}
 	// A burst of touches gives one Due, after the quiet time.
-	start := time.Now()
+	var last time.Time
 	for range 5 {
 		s.Touch()
+		last = time.Now()
 		time.Sleep(10 * time.Millisecond)
 	}
-	if s.Due() {
+	if time.Since(last) < quiet/2 && s.Due() {
 		t.Fatal("due before the quiet time")
 	}
 	<-woke
-	if time.Since(start) < 70*time.Millisecond {
-		t.Fatalf("debounce too short: %v", time.Since(start))
+	if time.Since(last) < quiet {
+		t.Fatalf("debounce too short: %v since the last touch", time.Since(last))
 	}
 	if !s.Due() || s.Due() {
 		t.Fatal("Due must be true once")

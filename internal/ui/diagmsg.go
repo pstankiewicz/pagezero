@@ -60,6 +60,20 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		data["Arg"+string(rune('1'+i))] = a
 	}
 	switch key {
+	case "lint_unused_label":
+		return s.tr.TF("lint_unused_label", data), true
+	case "lint_branch_page":
+		return s.tr.TF("lint_branch_page", data), true
+	case "lint_index_page":
+		return s.tr.TF("lint_index_page", data), true
+	case "lint_slow_mode":
+		return s.tr.TF("lint_slow_mode", data), true
+	case "lint_rmw_indexed":
+		return s.tr.TF("lint_rmw_indexed", data), true
+	case "lint_tail_call":
+		return s.tr.TF("lint_tail_call", data), true
+	case "lint_inline":
+		return s.tr.TF("lint_inline", data), true
 	case "bas_no_line":
 		return s.tr.TF("bas_no_line", data), true
 	case "bas_same_var":
@@ -72,6 +86,11 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bld_pack_bigger", data), true
 	case "bas_dialect_word":
 		return s.tr.TF("bas_dialect_word", data), true
+	case "bas_port_word":
+		return s.tr.TF("bas_port_word", data), true
+	case "bas_port_hint":
+		data["Hint"] = s.tr.T("bas_port_h_" + args[2])
+		return s.tr.TF("bas_port_hint", data), true
 	case "bas_no_number":
 		return s.tr.TF("bas_no_number", data), true
 	case "bas_program_size":
@@ -102,6 +121,66 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bas_dir_unknown", data), true
 	case "bas_dir_ignored":
 		return s.tr.TF("bas_dir_ignored", data), true
+	case "bas_overflow":
+		return s.tr.TF("bas_overflow", data), true
+	case "bas_string_long":
+		return s.tr.TF("bas_string_long", data), true
+	case "bas_address":
+		return s.tr.TF("bas_address", data), true
+	case "bas_byte":
+		return s.tr.TF("bas_byte", data), true
+	case "bas_div_zero":
+		return s.tr.TF("bas_div_zero", data), true
+	case "bas_int_range":
+		return s.tr.TF("bas_int_range", data), true
+	case "bas_type_str_to_num":
+		return s.tr.TF("bas_type_str_to_num", data), true
+	case "bas_type_num_to_str":
+		return s.tr.TF("bas_type_num_to_str", data), true
+	case "bas_redim":
+		return s.tr.TF("bas_redim", data), true
+	case "bas_dim_after_use":
+		return s.tr.TF("bas_dim_after_use", data), true
+	case "bas_array_bound":
+		return s.tr.TF("bas_array_bound", data), true
+	case "bas_array_no_dim":
+		return s.tr.TF("bas_array_no_dim", data), true
+	case "bas_fn_undefined":
+		return s.tr.TF("bas_fn_undefined", data), true
+	case "bas_for_depth":
+		return s.tr.TF("bas_for_depth", data), true
+	case "bas_next_no_for_any":
+		return s.tr.TF("bas_next_no_for_any", data), true
+	case "bas_next_no_for":
+		return s.tr.TF("bas_next_no_for", data), true
+	case "bas_next_cross":
+		return s.tr.TF("bas_next_cross", data), true
+	case "bas_no_data":
+		return s.tr.TF("bas_no_data", data), true
+	case "bas_out_of_data":
+		return s.tr.TF("bas_out_of_data", data), true
+	case "bas_fall_into":
+		return s.tr.TF("bas_fall_into", data), true
+	case "bas_return_main":
+		return s.tr.TF("bas_return_main", data), true
+	case "bas_unreachable":
+		return s.tr.TF("bas_unreachable", data), true
+	case "bas_gosub_recursive":
+		return s.tr.TF("bas_gosub_recursive", data), true
+	case "bas_gosub_deep":
+		return s.tr.TF("bas_gosub_deep", data), true
+	case "bas_rt_plain":
+		return s.tr.TF("bas_rt_plain", data), true
+	case "bas_rt_end":
+		return s.tr.TF("bas_rt_end", data), true
+	case "bas_rt_break":
+		return s.tr.TF("bas_rt_break", data), true
+	case "bas_rt_subscript":
+		return s.tr.TF("bas_rt_subscript", data), true
+	case "bas_rt_zero":
+		return s.tr.TF("bas_rt_zero", data), true
+	case "bas_rt_redim":
+		return s.tr.TF("bas_rt_redim", data), true
 	case "sb_too_long":
 		return s.tr.TF("sb_too_long", data), true
 	case "sb_asm_no_end":
@@ -146,6 +225,8 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_long", data), true
 	case "sb_screen":
 		return s.tr.TF("sb_screen", data), true
+	case "sb_machine_dialect":
+		return s.tr.TF("sb_machine_dialect", data), true
 	case "sb_first_line":
 		return s.tr.TF("sb_first_line", data), true
 	case "sb_cannot_here":
@@ -218,8 +299,10 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_arg_count", data), true
 	case "sb_arg_missing":
 		return s.tr.TF("sb_arg_missing", data), true
+	case "bld_machine_dialect":
+		return s.tr.TF("bld_machine_dialect", data), true
 	case "bld_not_converted":
 		return s.tr.TF("bld_not_converted", data), true
 	}
-	return "", false
+	return s.mcMessage(key, args)
 }

@@ -18,6 +18,7 @@ import (
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/tools"
 )
 
 // registerShellCommands binds the commands of the window shell: files, tabs,
@@ -78,6 +79,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
+	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
 	d.On(ide.CmdViewLanguageEn, func() { s.setUILanguage("en", true) })
 	d.On(ide.CmdViewLanguagePl, func() { s.setUILanguage("pl", true) })
@@ -95,13 +97,21 @@ func (s *state) registerShellCommands() {
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
 	d.On(ide.CmdGoLine, s.askGoToLine)
+	d.On(ide.CmdGoAddress, s.askGoToAddress)
+	d.On(ide.CmdGoSymbol, s.openSymbols)
+	d.On(ide.CmdGoBasicLine, s.askGoToBasicLine)
 	d.On(ide.CmdGoDefinition, s.langDefinition)
 	d.On(ide.CmdGoReferences, s.langReferences)
 	d.On(ide.CmdTabNext, func() { s.stepTab(1) })
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
+	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
+	d.On(ide.CmdHelpGuidance, func() { s.setGuide(!s.guideInit().Enabled, true) })
+	d.On(ide.CmdHelpResetHints, s.resetGuide)
+	d.On(ide.CmdHelpTutorials, s.openTutorials)
 	d.On(ide.CmdEditContextMenu, s.editorContextMenu)
+	d.On(ide.CmdQuickFix, s.quickFix)
 	d.On(ide.CmdHelpAbout, s.showAbout)
 	d.On(ide.CmdHelpKeymap, s.openKeymapFile)
 }
@@ -231,7 +241,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.altKeys(ke) {
 			continue
 		}
-		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || ke.State != key.Press {
+		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
 		if s.vimShift(gtx, ke) || s.vimForward(gtx, ke) {
@@ -241,7 +251,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && !isFindCommand(c) {
+		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && !isFindCommand(c) {
 			continue
 		}
 		// A key runs the handler even when the menu would grey the item out:
@@ -293,8 +303,21 @@ func (s *state) layoutShell(gtx layout.Context) {
 		size := image.Pt(max(win.X-x, 0), bodyH)
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		g := gtx
-		g.Constraints = layout.Exact(size)
+		tw := 0 // the tutorials panel, to the right of the column
+		if s.tut.visible {
+			tw = min(gtx.Dp(tutWidthDp), size.X/2)
+			func() {
+				defer op.Offset(image.Pt(size.X-tw, 0)).Push(gtx.Ops).Pop()
+				tg := gtx
+				tg.Constraints = layout.Exact(image.Pt(tw, size.Y))
+				s.layoutTutorial(tg)
+			}()
+		}
+		g.Constraints = layout.Exact(image.Pt(size.X-tw, size.Y))
 		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
+		if _, ok := s.guideInit().Current(); ok && !(s.sid.visible && s.sid.zoom) {
+			children = append(children, layout.Rigid(s.layoutHint))
+		}
 		if s.sid.visible && s.sid.zoom {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
@@ -366,7 +389,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 // overlayActive says whether a menu, the palette or a question has the
 // keyboard.
 func (s *state) overlayActive() bool {
-	return s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
+	return s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.td != nil || s.pal.open || s.menu.pop != nil || s.menu.hot >= 0
 }
 
 // ---- the session ----
@@ -412,7 +435,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if i == g.active {
 					active = len(gs.Tabs)
 				}
-				ts := ide.TabState{Path: p, Gfx: t.gt != nil, Disk: t.dt != nil}
+				ts := ide.TabState{Path: p, Gfx: t.gt != nil, Disk: t.dt != nil, Bin: t.bt != nil}
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
 				}
@@ -539,6 +562,15 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 			return nil
 		}
 		return &tab{dt: d}
+	}
+	if ts.Bin {
+		doc, err := tools.OpenHex(ts.Path)
+		if err != nil {
+			return nil
+		}
+		bt := &binTab{doc: doc}
+		bt.setMode(false)
+		return &tab{bt: bt}
 	}
 	if ts.Gfx {
 		if !s.isGfxArg(ts.Path) {

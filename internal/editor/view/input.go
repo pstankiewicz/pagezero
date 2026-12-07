@@ -30,6 +30,13 @@ type (
 	SaveEvent struct{}
 	// GutterClick reports a click in the breakpoint column of a line (0-based).
 	GutterClick struct{ Line int }
+	// BulbClick reports a click on the lightbulb of a line (0-based); At is
+	// the bottom left of the bulb in the editor's coordinates, where a menu
+	// of the fixes can open.
+	BulbClick struct {
+		Line int
+		At   image.Point
+	}
 	// EscapeEvent reports Esc when the editor had nothing to cancel (a single
 	// caret), so the owner can close a panel or search with it.
 	EscapeEvent struct{}
@@ -230,6 +237,14 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 			// A click in the breakpoint column does not move the caret.
 			if line := e.lineAtRow(max(pt.Y, 0) / e.lineH); line < e.Buf.Lines() {
 				e.events = append(e.events, GutterClick{Line: line})
+			}
+			return
+		}
+		if e.Bulb != nil && pt.X >= e.markW && pt.X < e.markW+e.bulbW {
+			// A click on a lightbulb does not move the caret either.
+			row := max(pt.Y, 0) / e.lineH
+			if line := e.lineAtRow(row); line < e.Buf.Lines() && e.Bulb(line) {
+				e.events = append(e.events, BulbClick{Line: line, At: image.Pt(e.markW, (row+1)*e.lineH)})
 			}
 			return
 		}

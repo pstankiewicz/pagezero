@@ -90,6 +90,9 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 	if !out.Dialect.IsV2() {
 		res.Dialect = out.Dialect.ID
 	}
+	if len(out.Text) <= basic.MaxAssistBytes {
+		res.Listing = out.Text
+	}
 	prg, lines, tdiags := basic.Tokenize([]byte(out.Text), basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: out.Dialect})
 	reported := map[string]bool{} // "file:line" of messages sbasic gave about line length
 	for _, d := range sdiags {
@@ -107,6 +110,15 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 		}
 		// The column in the generated text means nothing in the source.
 		res.Diagnostics = append(res.Diagnostics, fileDiag(file, line, 0, basicSeverity(d.Severity), d.Message, tool, d.Key, d.Args))
+	}
+	// The assistant's findings (run time errors the text shows) are
+	// warnings at most: the C64 takes these programs in.
+	for _, f := range sbasic.AssistResult(&out) {
+		sev := basicSeverity(f.Severity)
+		if sev == toolchain.Error {
+			sev = toolchain.Warning
+		}
+		res.Diagnostics = append(res.Diagnostics, fileDiag(f.File, f.Line+1, 0, sev, f.Message, tool, f.Key, f.Args))
 	}
 	if basic.HasErrors(tdiags) {
 		return res, nil

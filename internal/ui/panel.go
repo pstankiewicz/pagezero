@@ -33,6 +33,8 @@ type panelText struct {
 	// Message returns the text of a problem: translated when PageZero
 	// reported it itself (Key set), else the tool's own text.
 	Message func(problems.Problem) string
+	// Tool returns the tag of a problem (the tool, or the assistant's group).
+	Tool func(problems.Problem) string
 }
 
 // problemMessage translates the problems PageZero reports about missing
@@ -129,6 +131,7 @@ func (s *state) panelText() panelText {
 		Warning: s.tr.T("severity_warning"),
 		Info:    s.tr.T("severity_info"),
 		Message: s.problemMessage,
+		Tool:    s.problemTool,
 	}
 }
 
@@ -262,13 +265,13 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 			sev, c = tx.Warning, st.Kinds[syntax.Label]
 		}
 		label(pad, y, sevW-pad, sev, c)
-		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message), st.Kinds[syntax.Plain])
+		label(sevW, y, size.X-sevW-pad, rowText(d, tx.Message, tx.Tool), st.Kinds[syntax.Plain])
 	}
 	return layout.Dimensions{Size: size}
 }
 
 // rowText is "file:line:col  message  [tool]".
-func rowText(d problems.Problem, message func(problems.Problem) string) string {
+func rowText(d problems.Problem, message, toolOf func(problems.Problem) string) string {
 	msg := d.Message
 	if message != nil {
 		msg = message(d)
@@ -283,9 +286,12 @@ func rowText(d problems.Problem, message func(problems.Problem) string) string {
 	if loc != "" {
 		loc += "  "
 	}
-	tool := ""
-	if d.Tool != "" {
-		tool = "  [" + d.Tool + "]"
+	tool := d.Tool
+	if toolOf != nil {
+		tool = toolOf(d)
+	}
+	if tool != "" {
+		tool = "  [" + tool + "]"
 	}
 	return loc + msg + tool
 }

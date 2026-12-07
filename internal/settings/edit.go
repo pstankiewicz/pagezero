@@ -35,6 +35,11 @@ func SetEditorAsmInfo(path string, on bool) error {
 	return setEditorBool(path, "asm_info", on)
 }
 
+// SetEditorInlayHints writes "inlay_hints = on" in the [editor] table.
+func SetEditorInlayHints(path string, on bool) error {
+	return setEditorBool(path, "inlay_hints", on)
+}
+
 // SetEditorGitMarkers writes "git_markers = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorGitMarkers(path string, on bool) error {
@@ -54,6 +59,14 @@ func SetEditorPetsciiGlyphs(path string, on bool) error {
 // SetEditorVim writes "vim = on" in the [editor] table.
 func SetEditorVim(path string, on bool) error {
 	return setEditorBool(path, "vim", on)
+}
+
+// SetGuideEnabled writes "enabled" in the [guide] table, touching only that
+// line.
+func SetGuideEnabled(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "guide", "enabled", fmt.Sprint(on)), nil
+	})
 }
 
 // SetSIDHVSCPath writes "hvsc_path" in the [sid] table of the settings file at

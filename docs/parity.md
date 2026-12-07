@@ -107,7 +107,7 @@ Applicable tests: 340; covered: 340 (340 of 340); missing: 0.
 | Plugin test | Status | PageZero test / reason |
 | --- | --- | --- |
 | `test_a_program_is_linked_from_0801` | ported now | `internal/lang/basic/parity_test.go:TestParityProgramLinkedFrom0801` |
-| `test_tokens (param)` | differs by design | `internal/lang/basic/parity_test.go:TestParityTokens, TestParityTokenControlCodes`. petcat reads ? , pO, gO, REM {codes} and {300} differently from the plugin; PageZero follows petcat; {CBM-A}, {SHIFT-A} are not petcat names |
+| `test_tokens (param)` | differs by design | `internal/lang/basic/parity_test.go:TestParityTokens, TestParityTokenControlCodes`. petcat reads REM {codes} and {300} differently from the plugin; PageZero follows petcat there. ?, pO and gO are as in the plugin and the ROM (a real VICE checks every abbreviation); {CBM-A}, {SHIFT-A} are not petcat names |
 | `test_spaces_after_the_number_go_trailing_spaces_stay` | differs by design | `internal/lang/basic/parity_test.go:TestParitySpacesAfterTheNumber`. petcat keeps the blanks after the number |
 | `test_control_code_errors` | differs by design | `internal/lang/basic/parity_test.go:TestParityControlCodeErrors`. no warning for a code outside a string; {300} wraps as in petcat |
 | `test_pieces_for_the_colours` | ported | `internal/lang/basic/lexer_test.go:TestLexer` |
@@ -345,7 +345,7 @@ Applicable tests: 340; covered: 340 (340 of 340); missing: 0.
 | `test_labels` | ported | `internal/debuginfo/formats_test.go:TestVICELabels` |
 | `test_loose_lookups_use_an_index` | ported | `internal/debuginfo/debuginfo_test.go:TestSymbols`. PageZero looks names up in a map built once |
 | `test_a_replaced_name_is_found` | not applicable | the plugin's mutable symbol dict; PageZero's Info is immutable |
-| `test_expressions (param)` | differs by design | `internal/ide/parity_test.go:TestParityWatchExpressions`. label+N is a length, labels have no sizes, no binary numbers |
+| `test_expressions (param)` | differs by design | `internal/ide/parity_test.go:TestParityWatchExpressions`. label+N is a length, labels have no sizes; binary numbers are read (one resolver for every address prompt) |
 | `test_bad_expressions (param)` | ported now | `internal/ide/parity_test.go:TestParityBadWatchExpressions` |
 | `test_ops` | differs by design | `internal/ide/parity_test.go:TestParityWatchOps`. case is folded and repeats are accepted |
 | `test_sys_address` | ported now | `internal/lang/basic/sys_test.go:TestSysAddress`. new basic.SysAddress; the controller passes it to Autostart (it passed nothing before) |

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	c64io "pagezero/internal/c64/io"
+	"pagezero/internal/helpref"
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/toolchain"
 )
@@ -73,6 +74,8 @@ func (p *asmProv) dialect(t Text) string {
 		return asm.DialectKick
 	case strings.Contains(a, "ca65"):
 		return asm.DialectCA65
+	case strings.Contains(a, "dasm"):
+		return asm.DialectDASM
 	}
 	head := string(t.Slice(0, min(t.Len(), headChars), nil))
 	switch toolchain.Detect(head, p.env.Suffix) {
@@ -82,6 +85,8 @@ func (p *asmProv) dialect(t Text) string {
 		return asm.DialectKick
 	case toolchain.CA65:
 		return asm.DialectCA65
+	case toolchain.DASM:
+		return asm.DialectDASM
 	}
 	return asm.DialectACME
 }
@@ -168,11 +173,17 @@ func (p *asmProv) Hover(t Text, off int) (Hover, bool) {
 		return Hover{}, false
 	}
 	row := p.rows[line]
+	ln := &p.prog.Lines[line]
+	if d := ln.Directive; d != nil && d.Text == "*=" && col >= d.Start && col <= d.End {
+		// "* = $c000": the page of the origin directive.
+		if doc, ok := helpref.Directive(p.env.lang(), p.dialect(t), "*="); ok {
+			return Hover{Start: start + d.Start, End: start + d.End, Markdown: hoverPage(doc)}, true
+		}
+	}
 	s, e, ok := tokenAt(row, col)
 	if !ok {
 		return Hover{}, false
 	}
-	ln := &p.prog.Lines[line]
 	if ln.Comment >= 0 && s >= ln.Comment {
 		return Hover{}, false
 	}
@@ -181,6 +192,12 @@ func (p *asmProv) Hover(t Text, off int) (Hover, bool) {
 	if in, isIns := asm.Lookup(strings.ToUpper(token)); isIns && ln.Mnemonic != nil && ln.Mnemonic.Start == s {
 		h.Markdown = p.instructionMarkdown(in, ln)
 		return h, true
+	}
+	if d := ln.Directive; d != nil && d.Start == s {
+		if doc, ok := helpref.Directive(p.env.lang(), p.dialect(t), token); ok {
+			h.Markdown = hoverPage(doc)
+			return h, true
+		}
 	}
 	if v, ok := asm.Value(token, p.prog.Symbols); ok {
 		md := numberMarkdown(p.env, token, v)
@@ -195,6 +212,16 @@ func (p *asmProv) Hover(t Text, off int) (Hover, bool) {
 		return h, true
 	}
 	return Hover{}, false
+}
+
+// hoverPage is a reference page as a hover: the text up to the example, which
+// the help panel (F1) has.
+func hoverPage(d helpref.Doc) string {
+	md := d.Markdown
+	if i := strings.LastIndex(md, "\n\n**"); i > 0 && strings.Contains(md[i:], "\n    ") {
+		md = md[:i]
+	}
+	return md
 }
 
 func (p *asmProv) instructionMarkdown(in *asm.Instr, ln *asm.Line) string {
@@ -272,6 +299,11 @@ func (p *asmProv) Complete(t Text, off int) (Completion, bool) {
 		}
 		items = append(items, Item{Label: n, Detail: detail, Insert: n})
 	}
+	own := make(map[string]bool, len(names))
+	for _, n := range names {
+		own[n] = true
+	}
+	items = appendExtra(items, p.env, own)
 	items = append(items, registerItems()...)
 	return Completion{Anchor: off - (col - k), Items: items, Keep: "!.@"}, true
 }

@@ -43,7 +43,9 @@ func TestMemoryCellsInExportedSFXAndMusicCode(t *testing.T) {
 		t.Errorf("sfx_play: hover %q", got)
 	}
 	for _, r := range h.s.memRefs(h.s.cur, off) {
-		if r.Known {
+		// A label gets its address once the background assembly has finished;
+		// that is the program's own address, not a cell of the machine.
+		if r.Known && !r.Label {
 			t.Errorf("sfx_play: guessed %+v", r)
 		}
 	}
