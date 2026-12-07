@@ -1,7 +1,7 @@
 package ui
 
 // assistText translates the reasons and the quick fix titles of the BASIC
-// assistant (keys bas_why_* and fix_*). args are the values, shown as
+// assistant (keys bas_why_*, bas_rt_why_* and fix_*). args are the values, shown as
 // {{.Arg1}}, {{.Arg2}} and so on. Each ID is written out so the locale check
 // can see it is used. ok is false for a key that is not one of them.
 func (s *state) assistText(key string, args []string) (string, bool) {
@@ -62,6 +62,46 @@ func (s *state) assistText(key string, args []string) (string, bool) {
 		return s.tr.TF("fix_create_line", data), true
 	case "fix_rename":
 		return s.tr.TF("fix_rename", data), true
+	case "fix_grow_dim":
+		return s.tr.TF("fix_grow_dim", data), true
+	case "bas_rt_why_end":
+		return s.tr.TF("bas_rt_why_end", data), true
+	case "bas_rt_why_break":
+		return s.tr.TF("bas_rt_why_break", data), true
+	case "bas_rt_why_10":
+		return s.tr.TF("bas_rt_why_10", data), true
+	case "bas_rt_why_11":
+		return s.tr.TF("bas_rt_why_11", data), true
+	case "bas_rt_why_12":
+		return s.tr.TF("bas_rt_why_12", data), true
+	case "bas_rt_why_13":
+		return s.tr.TF("bas_rt_why_13", data), true
+	case "bas_rt_why_14":
+		return s.tr.TF("bas_rt_why_14", data), true
+	case "bas_rt_why_15":
+		return s.tr.TF("bas_rt_why_15", data), true
+	case "bas_rt_why_16":
+		return s.tr.TF("bas_rt_why_16", data), true
+	case "bas_rt_why_17":
+		return s.tr.TF("bas_rt_why_17", data), true
+	case "bas_rt_why_18":
+		return s.tr.TF("bas_rt_why_18", data), true
+	case "bas_rt_why_19":
+		return s.tr.TF("bas_rt_why_19", data), true
+	case "bas_rt_why_20":
+		return s.tr.TF("bas_rt_why_20", data), true
+	case "bas_rt_why_21":
+		return s.tr.TF("bas_rt_why_21", data), true
+	case "bas_rt_why_22":
+		return s.tr.TF("bas_rt_why_22", data), true
+	case "bas_rt_why_23":
+		return s.tr.TF("bas_rt_why_23", data), true
+	case "bas_rt_why_26":
+		return s.tr.TF("bas_rt_why_26", data), true
+	case "bas_rt_why_27":
+		return s.tr.TF("bas_rt_why_27", data), true
+	case "bas_rt_why_other":
+		return s.tr.TF("bas_rt_why_other", data), true
 	}
 	return "", false
 }

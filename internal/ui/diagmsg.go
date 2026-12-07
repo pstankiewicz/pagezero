@@ -135,6 +135,18 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bas_gosub_recursive", data), true
 	case "bas_gosub_deep":
 		return s.tr.TF("bas_gosub_deep", data), true
+	case "bas_rt_plain":
+		return s.tr.TF("bas_rt_plain", data), true
+	case "bas_rt_end":
+		return s.tr.TF("bas_rt_end", data), true
+	case "bas_rt_break":
+		return s.tr.TF("bas_rt_break", data), true
+	case "bas_rt_subscript":
+		return s.tr.TF("bas_rt_subscript", data), true
+	case "bas_rt_zero":
+		return s.tr.TF("bas_rt_zero", data), true
+	case "bas_rt_redim":
+		return s.tr.TF("bas_rt_redim", data), true
 	case "sb_too_long":
 		return s.tr.TF("sb_too_long", data), true
 	case "sb_asm_no_end":
