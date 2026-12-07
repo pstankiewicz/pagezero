@@ -369,3 +369,22 @@ check_on_save = true             # compile a saved .c file with cc65 (see below)
   checked against a real clangd with each compiler's headers (no false error on
   a program using them, an error found, `vic.` and `VIC.` complete their
   members): `PAGEZERO_CLANGD_TESTS=1 go test ./internal/lsp -run RealClangd`.
+
+## cc65 stack locals
+
+cc65 pushes each local on its software stack (`sp`, zero page `$02/$03` on the
+C64) as it is declared, and the `csym` records give an offset from the frame
+(the `sp` after the callee pushed its last argument): `x offs=-2`, `y offs=-3`,
+the first stack argument `offs=1`. The type table of the debug file is empty,
+so sizes come from the gaps between offsets (the topmost local ends at 0); the
+last stack argument has no size and shows as not available. At a stop `sp` is
+lower than the frame by what the function has pushed so far, and the pushes are
+made by library helpers (`pusha`, `pushax`, `decsp4`, `subysp` ...) whose names
+the debug file lacks. `internal/ide/cc65frame.go` therefore runs the function's
+code from its start up to the stop on the 6502 core against a copy of memory
+with a known `sp`, ending at the first branch, jump or return of the function
+(locals are declared at the top), and reads how far `sp` moved; the argument
+that cc65 passes in A/X and pushes first is measured the same way. Checked
+against cc65 2.18 and x64sc by `TestRealCC65Locals` (an `int` and an
+`unsigned char` local and an argument, values read at a breakpoint after the
+declarations). Not handled: locals of nested blocks, and register variables.

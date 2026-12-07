@@ -838,9 +838,63 @@ has these tabs:
 | History | the last N instructions before the stop (`debug.history_length`), with source |
 | Profiler, Raster timeline | section 12 |
 | SID | decoded registers of the project's SID chips (section 15) |
+| Watch | watch expressions evaluated at every stop (below) |
+| Locals | locals and parameters of the C function the program is in |
+| Heat map | reads, writes and executes per address (below) |
+| Graphics | memory drawn as characters, sprites or bitmaps (below) |
 
 Registers and flags are shown at the top with changed ones highlighted, and can
 be edited.
+
+**Watch expressions.** The Watch tab keeps a list saved with the project. Click
+`[+ Watch expression]` and type an expression, optionally followed by a comma and
+a format: `counter` (a C variable: its value), `&counter, hex` (its address),
+`b($d020)`, `w(ptr)`, `sb(x)`, `sw(x)` (byte and word, signed), `p($fb)` and
+`pw($fb)` (through the pointer stored at `$fb`), `b(w($fb)+Y)`, `label+3`,
+`lo(x)`, `hi(x)`, the registers `A X Y SP PC P`, and `+ - * / % & | ^ ~ << >>`
+with brackets. Numbers are `$hex`, `0x`, `%binary` or decimal. Formats: `hex`,
+`dec`, `sdec`, `bin`, `bcd`, `flags`, `addr` (with the label), `petscii`,
+`screen`, `byte`, `word`, `long`, and ones that read memory at the value:
+`bytes8`, `words4`, `pet16`, `scr40`, `float` (a CBM floating point number).
+A symbol that is a C variable of 1, 2 or 4 bytes is its value, any other symbol
+its address. Values that changed since the previous stop are highlighted; a
+bad expression shows its error in the row. At most 64 watches, 256 characters
+each, 32 memory reads per evaluation.
+
+**BASIC variable watchpoint.** In the Breakpoints tab, `[+ Watch]`, type a
+variable (`A`, `N%`, `NAME$`, `A(3)`, `B%(1,2)`; only the first two letters
+count, as in BASIC) or `var NAME` in any program. The variable need not exist
+yet. PageZero finds its storage in the BASIC variable table when it is
+created and follows it when BASIC moves the table. The program stops at the end
+of the statement that changed the value (a float is stored byte by byte), the
+status says "BASIC variable changed" and the stop is shown at the BASIC line.
+Storing the same value is not a change. Works for simple, integer, string
+(compared by its characters) and array elements.
+
+**Data marking.** In the Disassembly tab click an address and type `data`,
+`word`, `text` (PETSCII), `screen` (screen codes), `code` or `clear`, optionally
+followed by an end address, `+length` or `start-end` (`text +16`,
+`word $c010`). Marked ranges are shown as `.byte`, `.word`, `.text` or `.screen`
+lines and are saved with the project. `code` overrides data that a listing
+reports. `[Go to]` shows the disassembly from any address, `[PC]` goes back; the
+wheel moves it.
+
+**Heat map.** The Heat map tab draws the 64 KB as 256 by 256 pixels (row = high
+byte) with writes in red, reads in green and executes in blue, brighter for
+more. VICE has no access counters, so the counts come from the CPU history
+before each stop (the last 8192 instructions), replayed on the 6502 core with
+the registers recorded for each instruction, once per instruction. It is a
+sample of what ran, not a complete count; the operand bytes and pointers are
+read from memory at the stop. Hover shows the counts, a click opens the address
+in the Memory tab. `[Show]` picks all, writes, reads or executes, `[Fade]` dims
+old counts at each stop, `[Reset counts]` clears them. Needs VICE 3.10 (the
+history command with registers).
+
+**Memory as graphics.** The Graphics tab draws memory at an address as
+characters, sprites or a bitmap, hires or multicolour, in C64 colours; the
+wheel moves by one row. Click the mode, address, size and colours to change them;
+for bitmaps the colours can come from a screen matrix address and colour RAM.
+It is read again at every stop, so stepping shows the picture change.
 
 **Measuring.** `Debug > Reset Stopwatch` and the cycle stopwatch show cycles,
 raster lines and frames between stops. `Debug > Measure Function` (caret on a
@@ -848,8 +902,11 @@ function or label) runs it with a breakpoint at its entry and its RTS and
 reports cycles, raster lines and frames (the average over
 `debug.measure_calls` calls); F6 cancels.
 
-**Known limits.** Locals that C keeps on the C stack have no location in the
-debug files, and so are not shown; locals in registers say "not available".
+**Known limits.** cc65 stack locals are shown from the first line after the
+declarations (the frame is found by running the start of the function on a copy
+of memory); the last stack argument has no size in cc65's debug file and says
+"not available", and so do locals that cc65 keeps in registers; oscar64
+variables that live on its software stack are not located.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
 
