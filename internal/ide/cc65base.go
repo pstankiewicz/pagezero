@@ -32,3 +32,6 @@ func (d *Debug) cc65Base(ctx context.Context, f debuginfo.Function, pc uint16, l
 	}
 	return cc65FrameBase(mem, f, pc, regParam)
 }
+
+// FormatLocal renders the value of a variable row the way the panels do.
+func FormatLocal(v CVarRow) string { return debugger.FormatValue(v.Data) }

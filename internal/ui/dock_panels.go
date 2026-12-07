@@ -18,7 +18,7 @@ func (s *state) dockTabNames() []string {
 	return []string{
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
 		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
-		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"),
+		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_locals"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"),
 	}
 }
 
@@ -65,6 +65,8 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantScreen
 	case tabVars:
 		r.Want |= ide.WantVars
+	case tabLocals:
+		r.Want |= ide.WantLocals
 	case tabSID:
 		r.Want |= ide.WantSID
 		r.SIDChips = s.musicChips()
@@ -151,6 +153,8 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutSIDTab(pp, r, snap)
 	case tabWatch:
 		s.layoutWatch(pp, r, snap)
+	case tabLocals:
+		s.layoutLocals(pp, r, snap)
 	case tabHeat:
 		s.layoutHeat(pp, r, snap)
 	case tabGfx:
@@ -162,7 +166,7 @@ func tabError(snap *ide.Snapshot, t dockTab) (string, bool) {
 	w := map[dockTab]ide.Want{
 		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
 		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
-		tabGfx: ide.WantMemGfx,
+		tabGfx: ide.WantMemGfx, tabLocals: ide.WantLocals,
 	}[t]
 	if w == 0 {
 		return "", false

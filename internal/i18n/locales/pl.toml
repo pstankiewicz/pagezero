@@ -1840,3 +1840,6 @@ dbg_prompt_gfx_screen = "Adres macierzy ekranu dla kolorów bitmapy (puste: sta�
 
 dbg_reason_basicvar = "zmiana zmiennej BASIC"
 watch_basicvar = "\"{{.Arg1}}\" nie jest zmienną BASIC (A, N%, NAME$, A(3), B%(1,2))."
+
+dbg_tab_locals = "Zmienne lokalne"
+dbg_locals_none = "Brak zmiennych lokalnych: zatrzymanie poza funkcją C albo informacje debugowania ich nie mają."

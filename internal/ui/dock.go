@@ -43,6 +43,7 @@ const (
 	tabTimeline
 	tabSID
 	tabWatch
+	tabLocals
 	tabHeat
 	tabGfx
 	numTabs

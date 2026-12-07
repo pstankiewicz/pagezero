@@ -135,6 +135,9 @@ type Snapshot struct {
 	// has them: the locals with static storage of the function PC is in, then
 	// the globals.
 	CVars []CVarRow
+	// Locals are the locals and parameters of the function the stop is in
+	// (WantLocals), as far as the debug information gives their places.
+	Locals []CVarRow
 	// Watches are the watch expressions of the project, evaluated at the
 	// stop (WantWatch).
 	Watches []WatchRow
@@ -221,6 +224,16 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	}
 	if req.Want&WantVars != 0 {
 		d.fetchVars(ctx, &snap)
+	}
+	if req.Want&WantLocals != 0 {
+		if snap.CVars == nil && !d.basic {
+			d.fetchCVars(ctx, &snap)
+		}
+		for _, v := range snap.CVars {
+			if v.Local {
+				snap.Locals = append(snap.Locals, v)
+			}
+		}
 	}
 	return snap
 }
