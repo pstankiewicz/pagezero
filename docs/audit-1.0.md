@@ -157,3 +157,168 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | V10 | Own implementation, no Neovim; key to buffer state test suite | Done | `vim/*_test.go` ("hundreds of cases") | |
 | V11 | (implied) Same Ctrl keys as the IDE | Partial | `ide/keymap.go` `VimShift`, `VimShadowed` | On Windows/Linux Vim takes Ctrl+letter; Ctrl+G (Go to Address) is lost in Vim mode (3) |
 | V12 | Not supported: `!` filters, `gq`, `gw`, `zf`, Vimscript expressions | Missing | HANDOVER | Beyond the spec list; informational |
+
+### 1.6 Languages and compilers
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| L1 | Every language has highlighting, diagnostics, one-key build, source-level debugging, 6502 preview | Partial | rows below | Holds for BASIC, `.sbas`, assembler, C, Prog8; not proven for Simons'/TSB (no real image, L6) |
+| L2 | BASIC V2 `.bas`: own tokenizer identical to `petcat -w2` except ROM-order abbreviations | Done | `internal/lang/basic/tokenize.go:56`, `abbrev.go`; `parity_test.go`, `fuzz_test.go`; real: `real_abbrev_test.go` (VICE) | The petcat comparison fuzz skips ROM-order sources (`PAGEZERO_PETCAT_CASES`) |
+| L3 | Detokenizer, renumber | Done | `detokenize.go:29`, `renumber.go`; `renumber_test.go` | |
+| L4 | BASIC debugging: lines, variables, errors | Done | `internal/debugger/basic.go`, `basicvar.go`, `basicwatch.go`; real: `real_basicvar_test.go`, `real_basicvar_wedge_test.go` | |
+| L5 | Structured BASIC `.sbas` to numbered V2, source line to BASIC line map | Done | `internal/lang/sbasic/compile.go`, `names.go`, `asm.go`; `internal/build/builtin/sbasic.go` | Each construct (if/else, do/loop, while, sub, const, include, asm, data/restore label) was not re-run one by one in this audit |
+| L6 | Simons' BASIC, TSB (`.sbs`, `.tsb`, `#dialect`) | Partial | `internal/lang/basic/dialect*.go`, `docs/basic-dialects.md`; real tests `internal/vice/real_dialect_test.go`, `internal/debugger/real_dialect_test.go` need `PAGEZERO_SIMONS_IMAGE` / `PAGEZERO_TSB_IMAGE` | Tokenizer and help exist; running needs the user's extension image; never run against a real image (manual 25) |
+| L7 | BASIC 3.5/7.0 as syntax only, `#dialect basic35/basic7`, load `$1001`/`$1C01` | Done | `lang/basic/machine*.go`; `project/project.go:520`; real: `real_machine_test.go` (xplus4, x128) | Not run on a C64, by design |
+| L8 | Assembler `.asm .s .a .tas`, zpasm (ACME and 64tass syntax) | Done | `internal/zpasm`; `parity_test.go` (golden bytes from real ACME and 64tass in `testdata/parity`); `ui/explorer.go:621` | Live comparison: real `internal/toolchain/parity_real_test.go` |
+| L9 | External: ACME, 64tass, KickAssembler, ca65/ld65, DASM | Done | `internal/toolchain` (13 files); real: `PAGEZERO_REAL_TOOLS`, `PAGEZERO_KICKASS_JAR`, `PAGEZERO_DASM` | ACME, 64tass, ca65, KickAssembler 5.25 run for real. DASM tests exist but were never run (HANDOVER); DASM has a listing/symbol loader only |
+| L10 | C: cc65, llvm-mos, oscar64 with line debugging; locals where provided | Done | `internal/build/c.go`, `internal/debuginfo`; real: `build/real_c_test.go`, `ide/real_debug_c*_test.go`, `real_locals*_test.go`, `real_oscar_locals_test.go` | macOS arm64 only. Not verified: Windows/Linux compiler builds, C++, register locals. cc65 nested-block locals absent (3) |
+| L11 | Prog8 via prog8c to 64tass | Done | `internal/build/prog8.go`; real: `preview/real_prog8_test.go`, `ide/real_java_debug_test.go` (prog8c 12.3.5) | |
+| L12 | Data: `.bin .prg .koa .spd .ctm .sid` in built-in editors | Partial | gfx editors for `.koa .spd .ctm .bin`, hex editor, `.prg` inspector | `.sid` has a player panel, no editor |
+| L13 | Compiler detected from contents (`!to`, `.cpu`, `BasicUpstart2`, ca65) | Done | `lang/asm/lexer.go:94`, `addrref/scan.go:471`, `internal/toolchain` | |
+| L14 | KickAssembler only in a trusted folder; cc65 check on save only trusted; others anywhere | Done | `internal/settings/trust.go`, `ui/trust.go`, `build/c.go`; tests `ui/trust_test.go`, `ui/lsp_trust_test.go`; real: `lsp/trust_test.go` | A project file cannot trust itself |
+| L15 | zpasm: incremental per keypress, address/line map, macro expansion, illegal opcodes, `.prg`/`.bin`, VICE labels, debug file | Done | `internal/zpasm`, `internal/gutter`, `docs/zpasm.md` | Live cap 256 KB; zpasm peaks 14-15 MB per MB of sparse source |
+| L16 | `.sbas` output pastes onto a real C64 | Done | build tests in `internal/build/builtin` | Real hardware not tried |
+
+### 1.7 Assistants and runtime errors
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| M1 | BASIC assistant rules (collisions, keyword in name, FOR/NEXT, nesting, GOSUB/RETURN, flow, DIM, DEF FN, jumps, ranges, strings, overflow, READ vs DATA, type mismatch) with message, reason, quick fix | Done | `internal/lang/basic/assist.go`, `assist_check.go`, `assist_flow.go`, `lint.go`; `internal/ui/assist*.go`; quick fix Mod+. (`ide/keymap.go:114`) | Rule by rule coverage not counted in this audit (unverified per rule) |
+| M2 | Works on dialects and on `.sbas` through its compiled listing | Done | `lang/sbasic/assist.go` | |
+| M3 | BASIC run time errors via VICE checkpoint `$A437` (`$E38B` for dialects) and END/STOP, line from `$39/$3A`, variables | Done | `internal/debugger/points.go:117` (`basicErrorHook = 0xA437`), `debugger/basic.go:193`, `session.go:106`; real: `ide/real_basicrun_test.go` | |
+| M4 | Error shown at its source line: red underline, translation, line variables, quick fix, "fix, then run again" | Done | `ui/assistrun.go:106`; `assistmsg.go` | Opens the help panel on every error (3) |
+| M5 | `[debug] basic_error_stop` | Done | `settings/settings.go:146` | |
+| M6 | Watch does not slow the program | Done | checkpoints only on error and END | Claim from docs: unverified by measurement |
+| M7 | Machine code assistant: branch range, zp/absolute, 16-bit immediate, missing `#`, RO/ROM writes, `jsr` without `rts`, stack, labels, unreachable, IRQ handlers, self-modifying code, segments over BASIC/I/O/KERNAL, illegal opcodes; C: `volatile`, big locals, `int` counters | Done | `internal/lang/mcassist/asm_checks.go`, `asm_flow.go`, `asm_model.go`, `c.go`; real: `illegal_real_test.go` (`PAGEZERO_ASM_TOOLS`) | Rule by rule unverified |
+| M8 | Run time errors of machine code: JAM, BRK, stack over/underflow, jump to unloaded memory, RTS/RTI, execution in I/O; `-jamaction 2`; once per place, max 16 | Done | `internal/debugger/machinewatch.go`, `vice/config.go:274`, `ide/machinerun.go`; real: `ide/real_machinerun_test.go`, `real_machinerun_c_test.go` | |
+
+### 1.8 6502 preview
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| R1 | 6502 panel with cycles, bytes, two-way line sync | Done | `internal/preview` (85 tests), `ui/preview.go` | |
+| R2 | Providers: C (cc65/llvm-mos/oscar64), Prog8, assembler, `.sbas`, BASIC token bytes, BASIC to 6502 (MOSpeed) | Done | `internal/preview`, `build/mospeed.go`; real: `preview/real_test.go` (`PAGEZERO_PREVIEW_TOOLS`), `real_prog8_test.go`, `mospeed_test.go` | C rows are the disassembly of the linked program limited to the file's functions, not the `-S` text the spec names |
+| R3 | Selection sums | Done | `internal/preview` | |
+| R4 | Raster budget (63/65 cycles, badlines) | Done | `internal/machine/machine.go`, `ui/preview.go` | |
+| R5 | Diff between versions or compilers | Done | `ui/preview_compare.go` | |
+| R6 | Live compile with debounce, visible only, trusted folder or on demand | Done | `ui/preview.go:427`, `ui/trust.go` | Double assembly with the gutter (known, 3) |
+| R7 | Click on an instruction sets a breakpoint at its address | Done | CHANGELOG; `ui/preview.go` | |
+| R8 | Hover lights the source; row tooltip with cc65 runtime routine help | Done | `ui/preview_hover.go`, `ui/preview_runtime.go` | |
+| R9 | C optimisation level per tab | Done | `ui/preview_opt.go` | |
+| R10 | Own zpbc "later" | N/A | spec | MOSpeed chosen |
+
+### 1.9 Graphics
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| G1 | One engine, real colour restrictions, conflicts in red | Done | `internal/gfx` (`paint.go`, `tools.go`), `ui/gfxed/rules.go` | |
+| G2 | Standard text + `.petmate`, `.c`, `.bin`, asm/C/BASIC DATA | Done | `gfx/textscreen.go`, `gfxfile/petmate.go`, `csource.go` | |
+| G3 | Multicolor text, ECM | Done | `ui/gfxed/render.go:187`; `gfxed/newkinds_test.go` | |
+| G4 | Hires bitmap `.art/.hpi`, `.bin`, PNG | Done | `gfxfile/bitmaps.go:46`, `png.go` | |
+| G5 | Multicolor bitmap: Koala, `.ocp`, PNG | Done | `gfxfile/bitmaps.go`; `ui/gfxed/files.go:60` | |
+| G6 | FLI/AFLI `.fli .afl` + displayer | Done | `gfx/fli.go`, `gfxfile/fli.go`, `gfx/display/fli.go`; real: `gfx/display/real_test.go` | Real pictures: `PAGEZERO_GFX_SAMPLES` |
+| G7 | IFLI/NUFLI `.ifl .nuf` + displayer, 50 Hz flicker preview | Partial | `gfx/nufli.go`, `gfxfile/nufli.go`, `gfx/display/nufli.go` | No real `.nuf` sample; NUFLI import is bitmap-then-place (3) |
+| G8 | Charset 256 chars, `.bin`, `.64c`, source | Done | `gfx/charset.go`, `ui/gfxed/files.go:54` | |
+| G9 | Tiles and maps: CharPad `.ctm`, `.bin` | Partial | `gfxfile/ctm.go`, `gfx/tilemap.go` | V1-7 only; V8/V9 rejected (`ctm.go:20`). Samples: `PAGEZERO_CTM_SAMPLES` |
+| G10 | Sprites hires/MC, expansion, overlays, animations; `.spd`, `.bin`, source | Done | `gfx/sprite.go`, `gfxfile/spd.go`, `ui/gfxed/sprites.go` | |
+| G11 | Tools: pencil, line, rect, ellipse, fill, select/copy/paste, shift with wrap, mirrors, rotations, swap, layers, undo | Done | `gfx/tools.go`, `canvas.go`; `gfx/tools_test.go` | A "raster" preview layer was not located (unverified) |
+| G12 | PNG/GIF/JPG import: Pepto/Colodore/VICE, Floyd-Steinberg/Bayer/none, best background, before/after | Done | `gfx/convert`, `ui/gfx_import.go:64`, `gfxed/layout.go:151`, `convert/decode.go:19` | |
+| G13 | In-source editing of `!byte`/C array/`DATA`, writes back preserving layout; `!binary`/`.incbin` | Done | `internal/gfx/source` | |
+| G14 | Live editing into VICE memory | Done | `gfx/live`, `ui/gfxed/editor.go:364`; real: `ide/real_gfx_test.go` | |
+| G15 | Sprite animations: timeline, ping-pong, speed, pointer table | Done | `gfxed/sprites.go:205`, `gfxed/pointers.go` | |
+| G16 | Multiplexer preview, limit 8 | Done | `gfx/multiplex.go`, `gfxed/mux.go` | |
+| G17 | Same asset in two groups | Done | `ui/gfx_views_test.go` | |
+| G18 | Export with displayer as `.prg` | Done | `gfxed/export_prg.go`, `gfx/display`; real: `display/real_test.go` | |
+| G19 | ROMs only from the user's VICE install | Done | `internal/vicerom`; CLAUDE.md rule | Repo not scanned for ROM bytes in this audit |
+| G20 | (CHANGELOG) Hires FLI, FLI Designer 2 open/save; per-line AFLI/FLI/IFLI quantizer | Partial | `gfxfile/fli.go`, `gfx/convert/fli.go` | Hires FLI/FD2 import untested; FD2 checked only on a converted file (3) |
+
+### 1.10 Music and SID
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| S1 | Native `.sid`: reSIDfp 6581/8580, PSID/RSID, subtunes, PAL/NTSC, model, mute, scope, registers, loop | Done | `internal/sid` (213 tests), `internal/sidplay`, `ui/sid_panel.go`, `sid_player.go`; real: `sid/vice_cross_test.go`, `vice_trace_test.go` | Real sound card on Windows/Linux never heard |
+| S2 | File info; warning on overlap with code/graphics/VIC bank | Done | `internal/music/check.go`, `memmap` | |
+| S3 | HVSC browser: local copy, search, STIL, Songlengths, no downloads | Done | `internal/hvsc`, `ui/sid_hvsc.go`; real: `hvsc/real_test.go` | |
+| S4 | Music in project: memory map entry, include skipping header, raster template, sidreloc | Done | `internal/music` (`include.go`, `reloc.go`); real: `music/real_vice_test.go`, `real_tools_test.go` | Player code of 6 languages run in VICE |
+| S5 | SFX editor with exports asm/C/BASIC | Done | `internal/sfx`, `ui/music_sfx.go`; `sfx/basic_test.go`, `engine_test.go` | |
+| S6 | SID keyboard | Done | `ui/sid_kbd.go` | Real keyboards untested (4) |
+| S7 | External trackers (GoatTracker 2, SID-Wizard, CheeseCutter), export after save, trusted folder only | Partial | `internal/music/tracker.go:36` | gt2reloc and ct2util run; the editors were never run; SID-Wizard has no command-line exporter |
+| S8 | Music debugging: SID registers in stopped program, player time in raster lines | Done | `ide/sidregs.go`; real: `debugger/real_tune_test.go` | 15.98 raster lines measured |
+| S9 | More than one SID: `sid_chips`, max 3 extra, address validation | Done | `ide/sidchips.go:9`, `vice/config.go:76`; real: `ide/real_sid_test.go`, `vice/sid_test.go` | |
+
+### 1.11 VICE and debugger
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| D1 | F5/Ctrl+F5/Shift+F5; injection or `.d64` autostart; PAL/NTSC; warp | Done | `ide/controller.go:593`, `ide/debug.go`; real: `debugger/real_inject_test.go`, `ide/real_debug_test.go` | |
+| D2 | Hot reload without reset, optional jump | Done | `ide/hotreload.go:186`; real: `ide/real_reload_test.go` | |
+| D3 | Snapshots with a list in the project | Done | `internal/snapshot`, `ide/snapshot.go`; `ide/snapshot_test.go` | Real-VICE restore not located among the real tests (unverified) |
+| D4 | Ultimate 64 / U2+ via REST, run only | Partial | `internal/ultimate` (21 tests) | Fake server only, never on a device; settings password stored in plain text |
+| D5 | Breakpoints on asm, C, Prog8, BASIC, `.sbas` lines | Done | `debugger/points.go`, `ide/breakpoints.go` | |
+| D6 | Conditions, ignore count, logpoints | Done | `debugger/points.go`, `ide/session.go:25`; `debugger/misc_test.go` | |
+| D7 | Watchpoints r/w/x on address, range, label, C global, BASIC variable | Done | `debugger/basicwatch.go`, `ide/watches.go`; real: `real_basicvar_test.go` | |
+| D8 | Stop on BRK, IRQ/NMI, raster line, BASIC error, KIL/JAM | Done | `ide/cparams.go:90`, `debugger/run.go:302` | |
+| D9 | Stepping: into/over/out/to cursor/BASIC line/source line/single frame | Done | `debugger/linestep.go`, `ide/keymap.go:67`; real: `ide/real_debug_c_test.go` | Inlined calls in optimized oscar64 cannot be stepped into |
+| D10 | Registers and flags, editing | Done | `debugger/inspect.go`, `ui/dock*.go` | |
+| D11 | Call stack from JSR return addresses | Done | `debugger/session_test.go`, dock | |
+| D12 | Execution history with source | Done | `debugger/history.go`; real: `real_history_test.go` | CPU history command needs VICE 3.10 |
+| D13 | Disassembler from PC with data marking | Done | `ide/datamarks.go`, `m6502/disasm*.go` | |
+| D14 | Memory: hex + PETSCII, edit, changes marked, write heat map, colour view | Partial | `ide/heatgfx.go`, `memread.go`, `memwrite.go`, `c64/memgfx` | Heat-map writes are sampled (3) |
+| D15 | I/O registers by bit: VIC-II, SID, CIA 1/2, `$01` | Done | `internal/c64/io` | |
+| D16 | Screen from memory at a stop | Done | `internal/c64/screen` | |
+| D17 | Variables: C globals, BASIC variables, watch expressions | Done | `debugger/cvalue.go`, `c64/basicvars`, `ui/dock_watch.go` | |
+| D18 | Cycle stopwatch; cycles per function in one click | Done | `ide/measure.go:13`, `debugger/measure.go` | |
+| D19 | Profiler (VICE `prof`, sampling fallback) with heat map | Done | `internal/profiler`, `debugger/profile.go`; real: `real_profile_test.go` | |
+| D20 | Raster timeline, 312/263 lines | Done | `ide/profile.go:106`; real: `real_profile_test.go` | |
+| D21 | Live memory/screen preview (decided, off by default) | Done | `[debug] live_preview`; real: `vice/real_live_test.go` | |
+| D22 | (extra) Breakpoints persist | Done | `ide/session.go:25` | HANDOVER still says "not saved": stale |
+
+### 1.12 Project, build, media
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| B1 | `pagezero.toml`: targets, segments, link order, debug/release profiles | Done | `internal/project` (30 tests); manual 8.1-8.2 | |
+| B2 | Project cannot name a program or an output outside the folder | Done | `project/paths.go`; `templates_test.go` `TestNoProgramsInTemplates` | |
+| B3 | Visual memory map, banks, `$01`, collisions, drag changes the address in source | Done | `internal/memmap`, `ui/memmap*.go` | Reads at most 512 files of 4 MB |
+| B4 | Incremental build with dependency graph; all errors in Problems | Done | `build/incr.go`, `deps.go`, `stamps.go` | |
+| B5 | `.d64 .d71 .d81`: create, directory edit, import/export, BAM, 1581 partitions, REL | Done | `internal/disk`; fuzz; real: `disk/c1541_test.go` | |
+| B6 | `.t64`, `.tap` read-only | Done | `internal/disk` | Turbo tape shows as unknown blocks |
+| B7 | `.crt`: 8K, 16K, Ultimax, Magic Desk, EasyFlash banks, Ocean; templates | Done | `internal/cart/crt.go`; real: `templates/cart_vice_test.go`, `debugger/real_cart_test.go` | No EAPI, no other hardware types |
+| B8 | Packers: exomizer sfx with start address, others from settings, sizes in status bar | Done | `build/pack.go`; real: `ide/real_exomizer_test.go` | |
+| B9 | Templates: BASIC, sbas+asm, asm IRQ, C (3), Prog8, intro with music and logo | Partial | `internal/templates`; `TestBuiltInTemplatesBuild` | C and Prog8 templates only checked for balanced brackets and `main` (`templates_test.go:150`), never built with real compilers |
+| B10 | File inspector: `.prg` info, detokenize/disassemble; `.d64` opens like a folder | Done | `internal/prginfo`, `ui/prginspect.go`, `ui/explorer_disk.go` | |
+| B11 | Git gutter markers + Compare with HEAD | Done | `internal/gitdiff` | No scroll sync of the two views; a file not in HEAD has no markers |
+| B12 | Git panel (status, stage, discard, diff, commit/amend, pull, push, branches, history, merge/rebase, tags, stash, submodules, hunks, clone), user's git and credentials only | Done | `internal/gitrepo` (35 tests, real git, bare remote, HTTP 401 server), `ui/gitpanel*.go` | Git for Windows, real GitHub, ssh, credential helpers not tried. Add/remove submodules, cherry-pick, interactive rebase not done |
+| B13 | `.pzproj` zip, manifest with SHA-256, validated import | Done | `internal/pzpack` (13 tests, fuzz); `walk.go:19` | Ratio cap 500 above 8 MB |
+| B14 | Portability check with quick fixes | Done | `internal/portable` | |
+| B15 | Settings dialog: tool paths with Detect, VICE options, language | Partial | `ui/settings_dialog.go:123` | Common keys only; the rest edited in `settings.toml` (manual 24) |
+
+### 1.13 Help and tools
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| H1 | F1 pages: BASIC keywords, opcodes (illegal too), directives of 5 assemblers, oscar64/Prog8 library, Simons/TSB, `* =` | Done | `internal/helpref` (`data/*.txt`); real: `helpref/real_test.go` assembles or compiles every example | Simons/TSB help unverified against real carts (3) |
+| H2 | Insert example in the file's dialect | Done | `ui/helppanel.go` | |
+| H3 | Every memory cell documented (per `$01`, register bits); context menu, F1, hover; notations, expressions, code names, symbols | Done | `internal/memdoc`, `internal/addrref`; `memdoc/data_test.go`, `ui/memdoc_test.go` | |
+| H4 | KERNAL/BASIC routines, directives, libraries; own words, sources given | Done | `memdoc`, `helpref`; `THIRD_PARTY_NOTICES.md` | Licence wording of the texts not reviewed (unverified) |
+| H5 | Hint strip, `[guide] enabled`, no timers | Done | `internal/guide`, `ui/guide.go` | |
+| H6 | Interactive tutorials (BASIC and assembler), self-checked goals | Done | `internal/tutorial`, `ui/tutorial.go`; real: `ui/real_tutorial_test.go` | |
+| H7 | Table generator | Done | `internal/tools`, `ui/tooldlg.go` | |
+| H8 | Raster bar and colour designer | Done | `internal/tools` | |
+| H9 | Scroll text and font editor, text to PETSCII/screen code | Done | `ui/toolscroll.go`, `internal/tools` | The font editor is the charset editor |
+| H10 | Programmer's calculator | Done | `internal/tools` | |
+| H11 | Hex editor with graphics preview | Done | `ui/binview.go`, `binpane.go` | Over 8 MB read-only |
+| H12 | `.prg` disassembler with marking, export to source | Done | `internal/tools`; real: `tools/real_test.go` (ACME, 64tass, ca65 re-assemble) | KickAssembler and DASM variants never run |
+| H13 | 6502 performance lint | Done | `tools/lint.go:61`, `ui/toollint.go`; real: `tools/real_lint_test.go` | Non-zpasm path tested with a zpasm-made map only |
+
+### 1.14 Carry-over, roadmap, open questions
+
+| # | Requirement (spec) | Status | Evidence | Note |
+| --- | --- | --- | --- | --- |
+| C1 | Plugin tests become a conformance corpus | Done | `docs/parity.md` (387 tests, 0 missing), `parity_test.go` files | Parity table not re-checked row by row |
+| C2 | Lessons: no quadratic regex, validated external input, Windows paths and CRLF, no ROM in repo, `-sounddev dummy` | Done | `internal/noregexp`, fuzz tests, `vice/config.go` | |
+| C3 | Roadmap F0-F4 done, gate: release 1.0 | Partial | CHANGELOG `[1.0.0] - unreleased` | Budget gate not in CI (A15); 1.0.0 not published |
+| C4 | Licence GPL-3.0-or-later | Done | `LICENSE`, `third_party/README.md` | |
+| C5 | Name check (GitHub module path, trademarks, domains) | Missing | spec `[ ]` | Owner (4) |
+| C6 | Java optional only | Done | settings | |
+| C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine` (184 lines, C64 only defined), used by `ide`, `music`, `memmap`, `memdoc`, `ui/preview.go` | Package 15 refactor still in progress (3) |
