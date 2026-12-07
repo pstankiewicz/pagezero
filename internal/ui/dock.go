@@ -322,6 +322,11 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	if d.retained || d.tab == tabProfile || d.tab == tabTimeline {
 		regW = -gtx.Dp(6)
 	}
+	// The picture tabs need the width: in a narrow window the registers give
+	// way (they are on the other tabs, and back when the window is wide).
+	if (d.tab == tabGfx || d.tab == tabHeat) && dims.X < 90*d.cw {
+		regW = -gtx.Dp(6)
+	}
 	top := stripH
 	bodyH := dims.Y - stripH - d.rowH // the prompt row is at the bottom
 	if bodyH < d.rowH {

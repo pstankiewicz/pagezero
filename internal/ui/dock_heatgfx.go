@@ -232,7 +232,9 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 	d := s.dbg
 	g := &d.hg
 	g.initGfx()
-	side := r.Dx() * 3 / 5
+	// the settings need about 30 columns; the picture takes the rest, but at
+	// least two fifths
+	side := max(min(r.Dx()*3/5, r.Dx()-30*d.cw), r.Dx()*2/5)
 	if snap.Gfx != nil {
 		// the settings go right of the picture, not of the space kept for it
 		if rect := s.drawPicture(pp, image.Rect(0, 0, side, r.Dy()), g.gfxImg, g.gfxOp); !rect.Empty() {
@@ -303,7 +305,8 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 			})
 		})
 	}
-	pp.cols(0, 9, x, s.tr.T("dbg_gfx_help"), colDim)
+	pp.cols(0, 8, x, s.tr.T("dbg_gfx_help1"), colDim)
+	pp.cols(0, 9, x, s.tr.T("dbg_gfx_help2"), colDim)
 }
 
 // scrollGfx moves the address by whole picture rows.

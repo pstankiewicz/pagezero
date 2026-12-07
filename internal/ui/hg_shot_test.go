@@ -13,6 +13,7 @@ import (
 
 	"pagezero/internal/c64/memgfx"
 	"pagezero/internal/debugger"
+	"pagezero/internal/heat"
 	"pagezero/internal/ide"
 	"pagezero/internal/ide/idetest"
 )
@@ -133,7 +134,15 @@ func TestDebugInspectionScreenshots(t *testing.T) {
 		d.tab = c.tab
 		shot(c.name)
 	}
-	// The strip at a narrow width: the tabs scroll.
+	// The whole-run layers of the heat map, labelled.
+	d.tab = tabHeat
+	for _, m := range []heat.Mode{heat.ModeExactExecs, heat.ModeChanges} {
+		d.hg.heatMode = m
+		shot(map[heat.Mode]string{heat.ModeExactExecs: "heat-exact.png", heat.ModeChanges: "heat-changes.png"}[m])
+	}
+	// The strip at a narrow width: the tabs scroll, the longest mode name must
+	// still fit the settings column.
+	d.hg.gfx.Opts.Mode, d.hg.gfx.Opts.Cols, d.hg.gfx.Opts.Rows = memgfx.SpritesMulti, 8, 2
 	h.size = image.Pt(700, 800)
 	w2, err := headless.NewWindow(h.size.X, h.size.Y)
 	if err != nil {

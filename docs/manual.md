@@ -923,7 +923,9 @@ for bitmaps the colours can come from a screen matrix address and colour RAM.
 It is read again at every stop, so stepping shows the picture change. The Heat
 map's `[Show]` and `[Fade]` and all the Graphics settings are saved with the
 workspace. When the tabs of the dock do not fit the width, the strip scrolls:
-click the arrows at its ends; selecting a tab brings it into view.
+click the arrows at its ends; selecting a tab brings it into view. In a narrow
+window (under 90 columns) the registers give way on the Heat map and Graphics
+tabs so that the picture and its settings fit.
 
 **Measuring.** `Debug > Reset Stopwatch` and the cycle stopwatch show cycles,
 raster lines and frames between stops. `Debug > Measure Function` (caret on a
