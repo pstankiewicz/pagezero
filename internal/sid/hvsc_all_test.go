@@ -164,9 +164,6 @@ func TestRealHVSCAll(t *testing.T) {
 // knownTuneBugs names tunes of the collection that fail in the same way in
 // VICE (the evidence is in docs/sid.md).
 var knownTuneBugs = map[string]bool{
-	// VICE (x64sc, TestVICEJam) jams in the same place, $3E3A, after the same
-	// 48 SID writes.
-	"MUSICIANS/B/Brandt_Georg/Street_Gang.sid": true,
 	// VICE (x64sc, TestVICEJam) jams at $0008 too: the interrupt routine of
 	// these tunes returns by RTI to the zero page. They played only on a model
 	// whose CIA started a timer one cycle late (before TestVICECIAReads). With

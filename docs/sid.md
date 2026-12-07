@@ -1047,7 +1047,7 @@ the check on a copy of the collection (both skip without the variable).
   - Street_Gang no longer jams in 3 s, and x64sc on the engine's machine does
     not either: all 6349 writes of 300 frames agree in values and cycles
     (with the VIC at rest and the old driver both jammed at `$3E3A`). Its
-    `knownTuneBugs` entry stays, unused.
+    `knownTuneBugs` entry was removed.
   - A first pass of this run, before the driver's `$01` and exit were fixed,
     had 594 jams (tunes under the KERNAL, see "Engine"); with the fix all 594
     play, and Commodorella_Eduskuntaan agrees with x64sc in all 7450 writes of
