@@ -183,6 +183,11 @@ type Target struct {
 	// or "tsbneo"; empty takes it from the source (a #dialect directive or
 	// the .sbs and .tsb extensions). A #dialect directive in the source wins.
 	Dialect string `toml:"dialect"`
+	// BasicStart is the address of the first BASIC line of a "basic" target:
+	// 0 takes it from the dialect's machine ($0801, $1001 for BASIC 3.5,
+	// $1C01 for BASIC 7.0). A BASIC 7.0 program saved after GRAPHIC has
+	// allocated the bitmap starts at $4001.
+	BasicStart int `toml:"basic_start"`
 	// MoSpeedOptions are MOSpeed options ("nlangopt=false") for a BASIC
 	// target whose compiler is "mospeed"; only those of
 	// toolchain.MoSpeedOption are accepted.
@@ -485,9 +490,16 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if t.Dialect != "" {
 			if _, ok := basic.DialectByID(t.Dialect); !ok {
-				add(field+".dialect", "prj_dialect", fmt.Sprintf("%q", t.Dialect), "unknown BASIC dialect %q (v2, simons, tsb, tsbneo)", t.Dialect)
+				add(field+".dialect", "prj_dialect", fmt.Sprintf("%q", t.Dialect), "unknown BASIC dialect %q (v2, simons, tsb, tsbneo, basic35, basic7)", t.Dialect)
 			} else if t.Language != LangBASIC && t.Language != LangAuto {
 				add(field+".dialect", "prj_dialect_lang", "", "a dialect applies to language \"basic\" only")
+			}
+		}
+		if t.BasicStart != 0 {
+			if t.Language != LangBASIC && t.Language != LangAuto {
+				add(field+".basic_start", "prj_basic_start_lang", "", "basic_start applies to language \"basic\" only")
+			} else if t.BasicStart < 0x0400 || t.BasicStart > 0xfeff {
+				add(field+".basic_start", "prj_basic_start", fmt.Sprint(t.BasicStart), "basic_start %d is outside $0400-$FEFF", t.BasicStart)
 			}
 		}
 		if t.Assembler == "" {

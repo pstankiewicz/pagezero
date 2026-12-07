@@ -120,6 +120,9 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	if dialect.IsMachine() {
 		load = 0 // the program starts where its own machine's BASIC does
 	}
+	if req.Target.BasicStart != 0 { // the target says (BASIC 7.0 after GRAPHIC: $4001)
+		load = uint16(req.Target.BasicStart)
+	}
 	prg, lines, diags := basic.Tokenize(data, basic.Options{LoadAddress: load, Dialect: dialect})
 	// The checks beyond petcat's (a GOTO into the void, names BASIC V2 reads
 	// as one variable, keywords inside names and in capitals) and those of

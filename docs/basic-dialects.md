@@ -194,8 +194,12 @@ A machine dialect is not V2 plus a prefix: it has its own table, whose first
 
 Line links are absolute addresses from the load address, as on the C64
 (`LineInfo.Address`). The text area ends at `$FD00` (3.5) and `$FF00` (7.0), read from the BASIC pointers of xplus4 and x128 after NEW (`TestRealVICEMachineMemory`).
-BASIC 7.0 with the graphics area allocated starts at `$4001`; give
-`Options.LoadAddress` for that.
+A BASIC 7.0 program saved after GRAPHIC has allocated the bitmap starts at
+`$4001`: set `basic_start = 0x4001` in the target (any address from `$0400` to
+`$FEFF`; 0 or absent takes the machine's), or `Options.LoadAddress` in code.
+`basic.DetectDialect(prg)` reads the dialect from a file's load address (`$1001`
+BASIC 3.5, `$1C01` and `$4001` BASIC 7.0, anything else none), and
+`DetokenizeAuto` lists a `.prg` accordingly.
 
 Checked against VICE 3.10 (`PAGEZERO_VICE_TESTS=1 go test
 ./internal/lang/basic -run RealVICEMachine`, xplus4 and x128, keys put into

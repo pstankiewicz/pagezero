@@ -814,6 +814,8 @@ prj_language = "Unknown language {{.Value}} (auto, asm, basic, sbasic, c, prog8,
 prj_assembler = "Unknown assembler {{.Value}}."
 prj_assembler_lang = "An assembler cannot be set for the language {{.Value}}."
 prj_dialect = "Unknown BASIC dialect {{.Value}} (v2, simons, tsb, tsbneo, basic35, basic7)."
+prj_basic_start = "basic_start {{.Value}} is outside 1024 to 65279 ($0400-$FEFF)."
+prj_basic_start_lang = "basic_start applies to the language \"basic\" only."
 prj_dialect_lang = "A dialect applies to the language \"basic\" only."
 prj_mospeed_lang = "mospeed_options apply to a BASIC target with compiler = \"{{.Value}}\" only."
 prj_mospeed_many = "Too many MOSpeed options (the limit is {{.Value}})."

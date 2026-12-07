@@ -194,3 +194,33 @@ var (
 	machinePlus4 = &Machine{ID: "plus4", LoadAddress: 0x1001, MemoryEnd: 0xfd00, ScreenLineChars: 88, ViceExe: "xplus4", ViceModel: "plus4"}
 	machineC128  = &Machine{ID: "c128", LoadAddress: 0x1c01, MemoryEnd: 0xff00, ScreenLineChars: 160, ViceExe: "x128", ViceModel: "c128"}
 )
+
+// DetectDialect guesses the dialect of a BASIC .prg from its load address:
+// $1001 is BASIC 3.5, $1C01 and $4001 (a program saved after GRAPHIC took
+// the bitmap area) are BASIC 7.0. Any other address, $0801 included, gives
+// nil: BASIC V2, for which the caller's own choice (Simons' BASIC, TSB)
+// stands. A short file gives nil.
+func DetectDialect(prg []byte) *Dialect {
+	if len(prg) < 2 {
+		return nil
+	}
+	switch uint16(prg[0]) | uint16(prg[1])<<8 {
+	case 0x1001:
+		return BASIC35
+	case 0x1c01, 0x4001:
+		return BASIC7
+	}
+	return nil
+}
+
+// DetokenizeAuto lists a BASIC .prg in the dialect its load address says
+// (DetectDialect), or in def (nil is BASIC V2) when the address says none.
+// It also returns the dialect it used.
+func DetokenizeAuto(prg []byte, def *Dialect) ([]byte, *Dialect, error) {
+	d := DetectDialect(prg)
+	if d == nil {
+		d = def.orV2()
+	}
+	out, err := DetokenizeDialect(prg, d)
+	return out, d, err
+}

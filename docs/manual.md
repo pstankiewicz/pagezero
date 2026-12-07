@@ -730,6 +730,7 @@ Other keys of a target:
 | `optimize` | C | `default`, `none`, `size`, `speed` |
 | `include_dirs` | C | project folders searched for headers |
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
+| `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | section 16.1 |
