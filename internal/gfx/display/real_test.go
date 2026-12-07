@@ -6,10 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"pagezero/internal/gfx"
+	"pagezero/internal/gfx/gfxfile"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
 )
@@ -214,31 +216,92 @@ func TestRealFLI(t *testing.T) {
 		}
 	})
 	for _, tc := range fliCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			prg, labels, err := fliProgram(tc.m, 0)
+		t.Run(tc.name, func(t *testing.T) { checkFLIInVICE(t, cfg, tc.m) })
+	}
+}
+
+// checkFLIInVICE runs the displayer of m and compares every frame with
+// Render.
+func checkFLIInVICE(t *testing.T, cfg vice.Config, m *gfx.FLI) {
+	prg, labels, err := fliProgram(m, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := startPRG(t, cfg, prg)
+	seen := map[int]bool{}
+	// Stopped at the interrupt, the screen holds the whole frame just
+	// shown, and "frame" still says which one it was.
+	r.at(labels["irq"], 6, func(i int) {
+		if i < 2 {
+			return // the first frames are not the picture yet
+		}
+		f := int(r.peek(2))
+		if f >= m.Frames() {
+			t.Fatalf("frame %d", f)
+		}
+		seen[f] = true
+		if n, rows := r.grab().diff(m.Render(f)); n != 0 {
+			t.Errorf("frame %d: %d pixels differ:%s", f, n, rows)
+		}
+	})
+	if len(seen) != m.Frames() {
+		t.Errorf("saw frames %v of %d", seen, m.Frames())
+	}
+}
+
+// TestRealSamples shows the pictures of the editors' files in a folder the
+// user names (PAGEZERO_GFX_SAMPLES; never in the repository) with their
+// displayers and compares VICE's screen with Render.
+func TestRealSamples(t *testing.T) {
+	cfg := realConfig(t)
+	dir := os.Getenv("PAGEZERO_GFX_SAMPLES")
+	if dir == "" {
+		t.Skip("set PAGEZERO_GFX_SAMPLES to a folder of sample pictures")
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil || len(b) > gfxfile.MaxInput {
+			continue
+		}
+		name := e.Name()
+		if strings.EqualFold(filepath.Ext(name), ".nuf") {
+			t.Run(name, func(t *testing.T) {
+				n, err := gfxfile.ReadNUFLI(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				prg, err := NUFLI(n)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := startPRG(t, cfg, prg)
+				if err := r.s.Client().Resume(r.ctx()); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(4 * time.Second)
+				if n2, rows := r.grab().diff(n.Render()); n2 != 0 {
+					t.Errorf("%d pixels differ:%s", n2, rows)
+				}
+			})
+			continue
+		}
+		format, ok := gfxfile.DetectFLI(name, b)
+		if !ok {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			m, err := gfxfile.ReadFLIFile(b, format)
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := startPRG(t, cfg, prg)
-			seen := map[int]bool{}
-			// Stopped at the interrupt, the screen holds the whole frame
-			// just shown, and "frame" still says which one it was.
-			r.at(labels["irq"], 6, func(i int) {
-				if i < 2 {
-					return // the first frames are not the picture yet
-				}
-				f := int(r.peek(2))
-				if f >= tc.m.Frames() {
-					t.Fatalf("frame %d", f)
-				}
-				seen[f] = true
-				if n, rows := r.grab().diff(tc.m.Render(f)); n != 0 {
-					t.Errorf("frame %d: %d pixels differ:%s", f, n, rows)
-				}
-			})
-			if len(seen) != tc.m.Frames() {
-				t.Errorf("saw frames %v of %d", seen, tc.m.Frames())
-			}
+			checkFLIInVICE(t, cfg, m)
 		})
 	}
 }

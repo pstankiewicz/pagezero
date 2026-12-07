@@ -247,6 +247,39 @@ The `testdata/oscar64_real` files are the output of oscar64 1.32.273
 (https://github.com/drmortalwombat/oscar64, GPL-3.0) for the same program;
 they hold addresses, names and line numbers, and the program's own code.
 
+## RECOIL (FLI file layouts and the NUFLI decoder)
+
+The file layouts of the FLI family in `internal/gfx/gfxfile/fli.go` and
+`nufli.go` (FLI Designer, FLI Graph, AFLI-editor, Gunpaint, Funpaint and the
+NUFLI Editor: offsets, sizes, the Gunpaint line backgrounds, the Funpaint
+RLE) and the NUFLI decoding in `internal/gfx/nufli.go` (screen and sprite
+addressing, the sprite colour tables) are derived from RECOIL by Piotr Fusik
+(https://github.com/pfusik/recoil, `recoil.fu`), which is licensed under the
+MIT License:
+
+    Copyright (c) 2009-2026 Piotr Fusik
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to permit
+    persons to whom the Software is furnished to do so, subject to the
+    following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+    OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+    NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+    DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+    OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+    USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The Go code is written for PageZero; no RECOIL code is included as is.
+
 ## Memory cell documentation (`internal/memdoc`)
 
 The texts in `internal/memdoc/data/c64/` are written for PageZero, in English
