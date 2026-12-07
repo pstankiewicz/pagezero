@@ -1962,3 +1962,8 @@ mc_group_irq = "asystent 6502: przerwania"
 mc_group_cpu = "asystent 6502: procesor"
 mc_group_c = "asystent C"
 assist_help_regs = "**Rejestry i stos** w chwili zatrzymania programu:"
+
+help_insert_example = "Wstaw przykład"
+help_example_inserted = "Przykład wstawiono w miejscu kursora."
+help_no_example = "Ta strona pomocy nie ma przykładu albo nie ma otwartego edytora."
+cmd_help_insertExample = "Pomoc: wstaw przykład w miejscu kursora"

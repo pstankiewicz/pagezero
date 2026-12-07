@@ -44,6 +44,9 @@ type helpUI struct {
 	rowH, cw int
 	metric   unit.Metric
 	closeBox image.Rectangle
+	insBox   image.Rectangle
+	insReq   bool
+	example  string // paste-ready text of the page shown, "" when it has none
 }
 
 // showHelp opens the panel with a title and a text in the markdown subset of
@@ -51,6 +54,7 @@ type helpUI struct {
 func (s *state) showHelp(title, md string) {
 	h := &s.help
 	h.visible, h.title, h.md, h.lines, h.top = true, title, md, nil, 0
+	h.example = ""
 }
 
 // toggleHelp shows or hides the panel. Shown without anything to say it
@@ -134,6 +138,9 @@ func (h *helpUI) update(gtx layout.Context) {
 				if ev.Buttons == pointer.ButtonPrimary && ev.Position.Round().In(h.closeBox) {
 					h.closeReq = true
 				}
+				if ev.Buttons == pointer.ButtonPrimary && h.example != "" && ev.Position.Round().In(h.insBox) {
+					h.insReq = true
+				}
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:
@@ -183,7 +190,17 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lb.Layout(g)
 	}
 	closeW := gtx.Dp(28)
-	text(pad, 0, size.X-closeW-pad, h.title, true, colText)
+	insW := 0
+	if h.example != "" {
+		lbl := s.tr.T("help_insert_example")
+		insW = (len([]rune(lbl)) + 2) * h.cw
+		h.insBox = image.Rect(size.X-closeW-insW, 0, size.X-closeW, headH)
+		paint.FillShape(gtx.Ops, colSel, clip.Rect{Min: h.insBox.Min, Max: h.insBox.Max}.Op())
+		text(h.insBox.Min.X+h.cw, 0, insW, lbl, false, colAccent)
+	} else {
+		h.insBox = image.Rectangle{}
+	}
+	text(pad, 0, size.X-closeW-pad-insW, h.title, true, colText)
 	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
 	text(size.X-closeW+gtx.Dp(6), 0, closeW, "x", false, colDim)
 	for i := 0; i < helpRows && h.top+i < len(h.lines); i++ {
@@ -206,6 +223,11 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 
 // afterHelp handles what the panel reported while it was laid out.
 func (s *state) afterHelp(gtx layout.Context) {
+	if s.help.insReq {
+		s.help.insReq = false
+		s.insertHelpExample()
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	if s.help.closeReq {
 		s.help.closeReq = false
 		s.help.visible = false

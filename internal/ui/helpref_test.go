@@ -1,0 +1,39 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"gioui.org/io/key"
+)
+
+func TestF1BasicKeywordAndInsertExample(t *testing.T) {
+	h := memProject(t, "en", map[string]string{"main.bas": "10 print \"x\"\n20 poke 1,2\n"}, "main.bas")
+	h.at("poke")
+	h.press(key.NameF1, 0)
+	if !h.s.help.visible || h.s.help.title != "POKE" || h.s.help.example == "" {
+		t.Fatalf("F1 on poke: %v %q %q", h.s.help.visible, h.s.help.title, h.s.help.example)
+	}
+	if !strings.Contains(h.s.help.md, "$97") || !strings.Contains(h.s.help.md, "pO") {
+		t.Errorf("page: %q", h.s.help.md)
+	}
+	before := h.s.doc.Buf.Len()
+	h.s.insertHelpExample()
+	if h.s.doc.Buf.Len() <= before || !strings.Contains(string(h.s.doc.Buf.Bytes()), "53280") {
+		t.Errorf("example not inserted: %q", h.s.doc.Buf.Bytes())
+	}
+}
+
+func TestF1OpcodeInDialectOfFile(t *testing.T) {
+	h := memProject(t, "pl", map[string]string{"main.asm": "* = $c000\n  lda #1\n  jmp (vec)\nvec !word 0\n"}, "main.asm")
+	h.at("jmp")
+	h.press(key.NameF1, 0)
+	if h.s.help.title != "JMP" || !strings.Contains(h.s.help.md, "$xxFF") {
+		t.Fatalf("F1 on jmp: %q %q", h.s.help.title, h.s.help.md)
+	}
+	h.at("!word")
+	h.press(key.NameF1, 0)
+	if h.s.help.title != "!word" || h.s.help.example == "" {
+		t.Errorf("F1 on !word: %q", h.s.help.title)
+	}
+}

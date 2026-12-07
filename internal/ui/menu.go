@@ -240,7 +240,9 @@ func (s *state) initMenu() {
 				cmds(ide.CmdMusicAdd, ide.CmdMusicInclude, ide.CmdMusicPlayer, ide.CmdMusicReloc), sepItem,
 				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
-		{s.tr.T("menu_help"), func() []menuItem { return cmds(ide.CmdHelpSymbol, ide.CmdHelpKeymap, ide.CmdHelpAbout) }},
+		{s.tr.T("menu_help"), func() []menuItem {
+			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpKeymap, ide.CmdHelpAbout)
+		}},
 	}
 	m.titles = make([]string, len(m.tops))
 	for i, t := range m.tops {

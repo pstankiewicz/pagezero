@@ -1962,3 +1962,8 @@ mc_group_irq = "6502 assistant: interrupts"
 mc_group_cpu = "6502 assistant: CPU"
 mc_group_c = "C assistant"
 assist_help_regs = "**Registers and stack** when the program stopped:"
+
+help_insert_example = "Insert example"
+help_example_inserted = "Example inserted at the caret."
+help_no_example = "This help page has no example, or no editor is open."
+cmd_help_insertExample = "Help: Insert Example at Caret"

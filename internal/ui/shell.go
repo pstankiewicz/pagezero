@@ -98,6 +98,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
+	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
 	d.On(ide.CmdEditContextMenu, s.editorContextMenu)
 	d.On(ide.CmdQuickFix, s.quickFix)
 	d.On(ide.CmdHelpAbout, s.showAbout)

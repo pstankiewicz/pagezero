@@ -319,6 +319,10 @@ func (s *state) helpSymbol() {
 			return
 		}
 	}
+	if d, ok := s.helpRefAt(od, off); ok {
+		s.showDoc(d)
+		return
+	}
 	if p := s.langProvider(od); p != nil {
 		if h, ok := p.Hover(od.doc.Buf, off); ok && h.Markdown != "" {
 			s.showHelp(string(od.doc.Buf.Slice(h.Start, h.End, nil)), h.Markdown)
