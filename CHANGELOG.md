@@ -57,6 +57,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Vim mode: the `!` filter runs in the background, so a slow command no longer
+  freezes the window. The status bar shows it is running, `Esc` or `Ctrl-C`
+  stops it, and the result is applied as one undo step only if the text did
+  not change meanwhile.
+- VICE start-up: a monitor port taken by another process between the free-port
+  probe and VICE binding it (several VICE instances starting at once) is
+  detected (VICE's bind error, an early exit, or a connection that does not
+  answer) and the launch is repeated on fresh ports, up to 3 times, with a
+  clear error after that. Applies to the text monitor port too.
 - A debug session and a plain run that is watched for run time errors start
   a `.prg` by injecting it into RAM, as a plain run always did, instead of
   loading it from the emulated drive at real speed (an 8 KB program took about
