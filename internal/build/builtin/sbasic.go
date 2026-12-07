@@ -90,6 +90,9 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 	if !out.Dialect.IsV2() {
 		res.Dialect = out.Dialect.ID
 	}
+	if len(out.Text) <= basic.MaxAssistBytes {
+		res.Listing = out.Text
+	}
 	prg, lines, tdiags := basic.Tokenize([]byte(out.Text), basic.Options{LoadAddress: req.Machine.BasicStart, Dialect: out.Dialect})
 	reported := map[string]bool{} // "file:line" of messages sbasic gave about line length
 	for _, d := range sdiags {

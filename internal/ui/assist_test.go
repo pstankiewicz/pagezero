@@ -155,7 +155,7 @@ func TestQuickFixStaleAndNothing(t *testing.T) {
 func TestExplainShowsWhyAndHelp(t *testing.T) {
 	h := assistHarness(t, "10 a(15)=1\n")
 	h.waitFor("the check", func() bool { d := h.assistOf(); return d != nil && len(d.finds) > 0 })
-	h.s.explainFinding(h.assistOf().finds[0])
+	h.s.explainFinding(h.assistOf().finds[0], nil)
 	if !h.s.help.visible {
 		t.Fatal("the help panel is hidden")
 	}

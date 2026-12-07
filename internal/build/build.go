@@ -70,6 +70,8 @@ type CompileResult struct {
 	// Dialect is the ID of the BASIC dialect the source was built in, "" for
 	// BASIC V2 and every other language.
 	Dialect string
+	// Listing is the numbered BASIC listing of a structured BASIC build.
+	Listing string
 }
 
 // Options controls a build.
@@ -123,7 +125,11 @@ type Result struct {
 	// built-in compiler's line table; nil when the build failed or the tool
 	// gives none (DASM). Problems reading the tool's files are in
 	// Debug.Warnings.
-	Debug      *debuginfo.Info
+	Debug *debuginfo.Info
+	// Listing is the numbered BASIC listing a structured BASIC build made
+	// ("" for other builds, or when it is over 1 MiB): run time errors name
+	// its lines.
+	Listing    string
 	ToolOutput string // raw output of the tools, bounded
 	Duration   time.Duration
 }
@@ -266,6 +272,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		res.Artifacts = cr.Artifacts
 		res.Debug = cr.Debug
 		res.Dialect = cr.Dialect
+		res.Listing = cr.Listing
 	case project.LangC:
 		if err := buildC(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err

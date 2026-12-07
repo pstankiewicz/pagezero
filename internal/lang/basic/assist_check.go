@@ -342,6 +342,7 @@ func (p *program) checkArrays() []Finding {
 		at  int
 		key string
 	}
+	lastDim := lastDims(p)
 	for li, l := range p.lines {
 		for _, st := range l.stmts {
 			inDim := len(st) > 0 && isKw(st[0], tokenDim)
@@ -385,7 +386,7 @@ func (p *program) checkArrays() []Finding {
 							u.max[k] = v
 						}
 					}
-					if d, ok := dims[t.key]; ok || dimLater(p, t.key, li) {
+					if d, ok := dims[t.key]; ok || lastDim[t.key] > li {
 						if ok {
 							for k, v := range idx {
 								if k < len(d.dims) && d.dims[k] >= 0 && v > d.dims[k] {
@@ -431,21 +432,23 @@ func (p *program) checkArrays() []Finding {
 	return dedupeFindings(out)
 }
 
-// dimLater reports whether a DIM of the array comes after line index li.
-func dimLater(p *program, key string, li int) bool {
-	for _, l := range p.lines[li:] {
+// lastDims maps the arrays to 1 + the index of the last line with a DIM
+// of them; an array with no DIM is not in it (and reads as 0).
+func lastDims(p *program) map[string]int {
+	out := map[string]int{}
+	for li, l := range p.lines {
 		for _, st := range l.stmts {
 			if len(st) == 0 || !isKw(st[0], tokenDim) {
 				continue
 			}
 			for _, t := range st[1:] {
-				if t.kind == tVar && t.arr && t.key == key {
-					return true
+				if t.kind == tVar && t.arr {
+					out[t.key] = li + 1
 				}
 			}
 		}
 	}
-	return false
+	return out
 }
 
 // keyOf is the name BASIC stores for a name written in full.

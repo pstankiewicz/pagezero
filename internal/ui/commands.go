@@ -90,6 +90,7 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 		s.askTrustToBuild()
 	}

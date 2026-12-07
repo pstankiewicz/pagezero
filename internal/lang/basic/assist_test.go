@@ -238,16 +238,26 @@ func TestAssistCRLF(t *testing.T) {
 }
 
 func TestAssistLinear(t *testing.T) {
-	var b strings.Builder
-	for i := 1; i <= 6000; i++ {
-		b.WriteString(itoaTest(i*10) + " gosub " + itoaTest((i%50+1)*10) + ":a(" + itoaTest(i%20) + ")=x/0:for i=1 to 2:read q\n")
+	// The time of 6000 lines against 1500: about 4 times as long when the
+	// checks are linear, 16 when quadratic. A ratio, so that a slow machine
+	// or the race detector does not fail it.
+	took := func(n int) time.Duration {
+		var b strings.Builder
+		for i := 1; i <= n; i++ {
+			b.WriteString(itoaTest(i*10) + " gosub " + itoaTest((i%50+1)*10) + ":a(" + itoaTest(i%20) + ")=x/0:for i=1 to 2:read q\n")
+		}
+		src := []byte(b.String())
+		best := time.Duration(1 << 62)
+		for range 2 {
+			start := time.Now()
+			Assist(src, nil)
+			best = min(best, time.Since(start))
+		}
+		return best
 	}
-	src := []byte(b.String())
-	start := time.Now()
-	Assist(src, nil)
-	small := time.Since(start)
-	if small > 5*time.Second {
-		t.Fatalf("6000 lines took %v", small)
+	small, big := took(1500), took(6000)
+	if big > 10*small+50*time.Millisecond {
+		t.Fatalf("1500 lines took %v, 6000 took %v", small, big)
 	}
 }
 

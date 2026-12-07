@@ -33,6 +33,7 @@ const maxAssistMenu = 12
 type assistState struct {
 	docs   map[*openDoc]*assistDoc
 	wakeAt time.Time // a frame is asked for then
+	rtSeq  uint64    // the ide.Status.RuntimeSeq shown
 }
 
 // assistDoc is what the assistant found in a document.
@@ -46,6 +47,7 @@ type assistDoc struct {
 	lines map[int][]view.Squiggle
 	fixes map[int]bool
 	probs []problems.Problem
+	rt    []rtFind // the run time errors of the last run (assistrun.go)
 }
 
 const noVersion = ^uint64(0)
@@ -89,7 +91,7 @@ func (s *state) assistPoll() {
 			if rel := s.relPath(od); rel != d.rel {
 				// the project came (or went): the problems name the file anew
 				d.rel = rel
-				d.probs = assistProblemsOf(d.finds, rel)
+				d.index()
 				changed = true
 			}
 			continue
@@ -137,9 +139,16 @@ func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 	} else {
 		d.finds = basic.Assist(src, basic.DialectForPath(od.doc.Path))
 	}
-	d.lines, d.fixes = nil, nil
 	d.rel = s.relPath(od)
-	for _, f := range d.finds {
+	d.rt = keepRuntime(d.rt, d.ver)
+	d.index()
+}
+
+// index lays out the findings and the run time errors of a document by line
+// and as problems.
+func (d *assistDoc) index() {
+	d.lines, d.fixes = nil, nil
+	for _, f := range d.all() {
 		_, sq := assistSeverity(f.Severity)
 		start, end := f.Col, f.End
 		if end <= start {
@@ -153,7 +162,19 @@ func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 			d.fixes[f.Line] = true
 		}
 	}
-	d.probs = assistProblemsOf(d.finds, d.rel)
+	d.probs = append(runtimeProblemsOf(d.rt, d.rel), assistProblemsOf(d.finds, d.rel)...)
+}
+
+// all are the run time errors and the findings of a document.
+func (d *assistDoc) all() []basic.Finding {
+	if len(d.rt) == 0 {
+		return d.finds
+	}
+	out := make([]basic.Finding, 0, len(d.rt)+len(d.finds))
+	for _, r := range d.rt {
+		out = append(out, r.f)
+	}
+	return append(out, d.finds...)
 }
 
 // assistProblemsOf lists findings as problems of a file; none without one.
@@ -262,7 +283,7 @@ func (s *state) quickFix() {
 // any).
 func lineFindings(d *assistDoc, line, col int) []basic.Finding {
 	var at, rest []basic.Finding
-	for _, f := range d.finds {
+	for _, f := range d.all() {
 		if f.Line != line {
 			continue
 		}
@@ -294,6 +315,10 @@ func (s *state) openQuickFix(g *group, od *openDoc, ed *view.Editor, line, col i
 		for _, fx := range f.Fixes {
 			fx := fx
 			items = append(items, menuItem{label: s.fixTitle(fx), act: func() { s.applyFix(od, ver, fx) }})
+			if f.Code == basic.CodeRuntime {
+				items = append(items, menuItem{label: s.tr.TF("assist_fix_run", map[string]any{"Title": s.fixTitle(fx)}),
+					act: func() { s.fixAndRun(od, ver, fx) }})
+			}
 		}
 	}
 	if len(items) > 0 {
@@ -302,7 +327,7 @@ func (s *state) openQuickFix(g *group, od *openDoc, ed *view.Editor, line, col i
 	for _, f := range fs {
 		f := f
 		items = append(items, menuItem{label: s.tr.TF("assist_explain", map[string]any{"Text": clip60(s.findingText(f))}),
-			act: func() { s.explainFinding(f) }})
+			act: func() { s.explainFinding(f, d.varsOf(f)) }})
 	}
 	if len(items) > maxAssistMenu {
 		items = items[:maxAssistMenu]
@@ -336,15 +361,15 @@ func (s *state) findingText(f basic.Finding) string {
 
 // applyFix makes the edits of a fix as one undo step, if the text is still
 // the one the fix was made for.
-func (s *state) applyFix(od *openDoc, ver uint64, fx basic.Fix) {
+func (s *state) applyFix(od *openDoc, ver uint64, fx basic.Fix) bool {
 	buf := od.doc.Buf
 	if buf.Version() != ver {
 		s.status = s.tr.T("assist_fix_stale")
-		return
+		return false
 	}
 	if buf.ReadOnly() {
 		s.status = s.tr.T("assist_read_only")
-		return
+		return false
 	}
 	failed := false
 	buf.Batch(func() {
@@ -358,15 +383,17 @@ func (s *state) applyFix(od *openDoc, ver uint64, fx basic.Fix) {
 	})
 	if failed {
 		s.status = s.tr.T("assist_read_only")
-		return
+		return false
 	}
 	s.status = s.tr.TF("assist_applied", map[string]any{"Title": s.fixTitle(fx)})
 	s.assistFresh(od)
+	return true
 }
 
 // explainFinding shows a finding in the help panel: the message, why it is
-// a problem, the fixes, and the help of the keyword it is about.
-func (s *state) explainFinding(f basic.Finding) {
+// a problem, the values of the variables (vars, of a run time error), the
+// fixes, and the help of the keyword it is about.
+func (s *state) explainFinding(f basic.Finding, vars []string) {
 	var b strings.Builder
 	b.WriteString(s.findingText(f))
 	why := f.Why
@@ -375,6 +402,12 @@ func (s *state) explainFinding(f basic.Finding) {
 	}
 	if why != "" {
 		b.WriteString("\n\n" + s.tr.TF("assist_help_why", map[string]any{"Why": why}))
+	}
+	if len(vars) > 0 {
+		b.WriteString("\n\n" + s.tr.T("assist_help_vars"))
+		for _, v := range vars {
+			b.WriteString("\n- `" + v + "`")
+		}
 	}
 	if len(f.Fixes) > 0 {
 		b.WriteString("\n\n" + s.tr.T("assist_help_fixes"))
