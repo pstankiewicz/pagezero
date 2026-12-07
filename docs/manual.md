@@ -304,7 +304,9 @@ knows are the Unix install (`bin` next to `share/vice`), a macOS application
 bundle and the Windows zip.
 
 **What PageZero starts VICE with.** `x64sc`, the binary monitor on
-`127.0.0.1`, a program started by injection into RAM (no drive), the video
+`127.0.0.1`, a `.prg` started by injection into RAM (no drive; also when
+debugging; a disk image, and a program behind a BASIC extension loader, load
+from the emulated drive), the video
 standard of your settings (PAL or NTSC) and optionally warp speed until the
 program starts. A project's extra SID chips (section 15.7) and cartridges are
 added. VICE is stopped when you close PageZero. A project file can never name

@@ -51,6 +51,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   `-bench-project` app mode, `-project-runs`) and the size of each release
   package against 25 MB (`-packages`; formats not built are skipped).
 
+### Fixed
+
+- A debug session and a plain run that is watched for run time errors start
+  a `.prg` by injecting it into RAM, as a plain run always did, instead of
+  loading it from the emulated drive at real speed (an 8 KB program took about
+  20 s to start). Disk images and programs behind a BASIC extension loader
+  still use the drive.
+
 ## [1.0.0] - unreleased
 
 First stable release: a standalone IDE for the Commodore 64 in one native
