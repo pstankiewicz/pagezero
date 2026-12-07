@@ -6,6 +6,50 @@ import (
 	"time"
 )
 
+// The statements of a line are parts of its tokens, not copies, and the
+// tokens take no more room than they need: a listing in capitals is a token
+// per letter, and copies made a 40 KB program cost over 12 MB.
+func TestAssistTokensAreNotCopied(t *testing.T) {
+	line := "10 PRINT \"SCORE: \";S%:IF S%>3 THEN GOSUB 70:POKE 53280,1\n"
+	p := parseProgram([]byte(strings.Repeat(line, 200)), nil)
+	if len(p.lines) != 200 {
+		t.Fatalf("%d lines", len(p.lines))
+	}
+	for _, l := range p.lines {
+		if len(l.toks) == 0 || cap(l.toks) != len(l.toks) {
+			t.Fatalf("line %d: %d tokens, capacity %d", l.idx, len(l.toks), cap(l.toks))
+		}
+		n := 0
+		for _, st := range l.stmts {
+			n += len(st)
+			for i := range st {
+				if &st[i] != &l.toks[st[i].tokIndex(l)] {
+					t.Fatalf("line %d: a statement is a copy", l.idx)
+				}
+			}
+		}
+		colons := 0
+		for _, tk := range l.toks {
+			if tk.kind == tColon {
+				colons++
+			}
+		}
+		if n+colons != len(l.toks) || len(l.stmts) != len(l.conds) {
+			t.Fatalf("line %d: %d tokens in %d statements, %d colons, %d tokens", l.idx, n, len(l.stmts), colons, len(l.toks))
+		}
+	}
+}
+
+// tokIndex finds a token of a line by its columns (tests only).
+func (t atok) tokIndex(l *aLine) int {
+	for i, x := range l.toks {
+		if x.s == t.s && x.e == t.e && x.kind == t.kind {
+			return i
+		}
+	}
+	return -1
+}
+
 // findings returns the findings of a code, as "line:col".
 func findingsOf(src, code string) []Finding {
 	var out []Finding

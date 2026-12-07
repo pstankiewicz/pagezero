@@ -221,6 +221,9 @@ type program struct {
 	ordered bool        // line numbers go up
 	vars    []varUse
 	words   []wordUse
+
+	toks  []atok   // scratch of lexLine
+	spans [][2]int // scratch of lexLine: the statements in toks
 }
 
 // varUse is a variable written in the program.
@@ -291,12 +294,15 @@ func (p *program) lexLine(l *aLine, kws []kwSpan) {
 	k := 0
 	prevFn := false
 	stmtStart := true
-	var cur []atok
 	cond := false
+	// The tokens go to the program's scratch buffers first and are copied
+	// to the line once, at their final size; a statement is a part of the
+	// line's tokens (every token but ':' belongs to one), not a copy.
+	toks, spans, from := p.toks[:0], p.spans[:0], 0
 	endStmt := func() {
-		l.stmts = append(l.stmts, cur)
+		spans = append(spans, [2]int{from, len(toks)})
+		from = len(toks)
 		l.conds = append(l.conds, cond)
-		cur = nil
 		stmtStart = true
 	}
 	for i := l.start; i < len(text); {
@@ -308,8 +314,7 @@ func (p *program) lexLine(l *aLine, kws []kwSpan) {
 				// + - * / ^ AND OR > = < are operators
 				t = atok{kind: tOp, tok: kw.tok, s: kw.s, e: kw.e, op: operatorByte(kw.tok, text[kw.s])}
 			}
-			l.toks = append(l.toks, t)
-			cur = append(cur, t)
+			toks = append(toks, t)
 			i = kw.e
 			prevFn = kw.tok == tokenFn
 			stmtStart = false
@@ -342,8 +347,7 @@ func (p *program) lexLine(l *aLine, kws []kwSpan) {
 					}
 				}
 				dt.e = j
-				l.toks = append(l.toks, dt)
-				cur = append(cur, dt)
+				toks = append(toks, dt)
 				i = j
 			case tokenThen:
 				endStmt()
@@ -374,13 +378,12 @@ func (p *program) lexLine(l *aLine, kws []kwSpan) {
 				j++
 			}
 			t.e = j
-			l.toks = append(l.toks, t)
-			cur = append(cur, t)
+			toks = append(toks, t)
 			i, prevFn, stmtStart = j, false, false
 		case c == ':':
-			t := atok{kind: tColon, s: i, e: i + 1}
-			l.toks = append(l.toks, t)
 			endStmt()
+			toks = append(toks, atok{kind: tColon, s: i, e: i + 1})
+			from = len(toks)
 			i++
 			prevFn = false
 		case isLowerLetter(c):
@@ -408,8 +411,7 @@ func (p *program) lexLine(l *aLine, kws []kwSpan) {
 				p.vars = append(p.vars, varUse{line: l, s: i, e: j, name: name, key: t.key, arr: t.arr,
 					assign: stmtStart && !t.arr && a < len(text) && text[a] == '='})
 			}
-			l.toks = append(l.toks, t)
-			cur = append(cur, t)
+			toks = append(toks, t)
 			i, prevFn, stmtStart = j, false, false
 		case isDigitByte(c) || c == '.':
 			j := i
@@ -430,18 +432,22 @@ func (p *program) lexLine(l *aLine, kws []kwSpan) {
 			}
 			t := atok{kind: tNum, s: i, e: j}
 			t.num, t.numOK = parseNumber(string(text[i:j]))
-			l.toks = append(l.toks, t)
-			cur = append(cur, t)
+			toks = append(toks, t)
 			i, prevFn, stmtStart = j, false, false
 		default:
 			t := atok{kind: tOp, s: i, e: i + 1, op: c}
-			l.toks = append(l.toks, t)
-			cur = append(cur, t)
+			toks = append(toks, t)
 			i++
 			prevFn, stmtStart = false, false
 		}
 	}
 	endStmt()
+	l.toks = append(make([]atok, 0, len(toks)), toks...)
+	l.stmts = make([][]atok, len(spans))
+	for i, sp := range spans {
+		l.stmts[i] = l.toks[sp[0]:sp[1]:sp[1]]
+	}
+	p.toks, p.spans = toks, spans
 	// a GOTO, GOSUB or THEN followed by something that is not a number
 	for _, st := range l.stmts {
 		for j, t := range st {
