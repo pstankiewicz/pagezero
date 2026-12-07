@@ -144,8 +144,9 @@ type state struct {
 	mm      memmapUI // the memory map panel
 	mus     musicUI  // the music panel (music.go)
 
-	help helpUI // the help panel
-	sid  sidUI  // the SID panel: player, HVSC browser, keyboard
+	help helpUI  // the help panel
+	gd   guideUI // the hint strip
+	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
 	lsp lspState
@@ -240,12 +241,14 @@ func newState(opts Options, wake func()) *state {
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.gut = gutter.New(wake)
 	s.gitMarks = settings.Default().Editor.GitMarkers
+	s.gd.on = settings.Default().Guide.Enabled
 	s.git = gitdiff.New(wake, s.gitProgram)
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
 			s.asmInfo = set.Editor.AsmInfo
 			s.gitMarks = set.Editor.GitMarkers
+			s.gd.on = set.Guide.Enabled
 		}
 	}
 	s.lsp.load = deps.LoadSettings

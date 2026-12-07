@@ -1,0 +1,169 @@
+package ui
+
+import (
+	"image"
+
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	"pagezero/internal/debugger"
+	"pagezero/internal/guide"
+	"pagezero/internal/ide"
+	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/settings"
+)
+
+// The hint strip: one quiet row under the editor with the next step of the
+// usual way (project, code, build, run, debug) or a hint after an event.
+// Each hint has "Don't show again" and a close button; the setting
+// [guide] enabled (Help > Show Hints) turns the whole thing off. Nothing
+// here has a timer or takes the keyboard: the strip changes when poll sees
+// an event, and the window repaints for that anyway.
+
+type guideUI struct {
+	eng      *guide.Engine
+	on       bool // the [guide] enabled setting
+	inited   bool
+	lastKind ide.Kind
+	rtSeq    uint64
+	never    hit
+	closeBox hit
+	rowH     int
+}
+
+// guideInit makes the engine on the first frame.
+func (s *state) guideInit() *guide.Engine {
+	g := &s.gd
+	if !g.inited {
+		g.inited = true
+		g.eng = guide.New()
+		g.eng.Enabled = g.on
+		if s.sess != nil {
+			g.eng.Restore(s.sess.GuideDone)
+		}
+	}
+	return g.eng
+}
+
+// guidePoll feeds the engine with what the window knows. It runs every frame
+// and costs a look at a few fields.
+func (s *state) guidePoll(st ide.Status) {
+	e := s.guideInit()
+	g := &s.gd
+	hasProject := s.wsLoaded && s.ws.Project != nil && s.ws.Err == nil && !s.ws.Implicit
+	e.SetProject(hasProject)
+	e.HasCode(hasProject && s.doc != nil && s.doc.Path != "" && s.doc.Buf.Len() > 20)
+	if st.Kind != g.lastKind {
+		g.lastKind = st.Kind
+		switch st.Kind {
+		case ide.KindBuilt:
+			e.Stage(guide.StageBuilt)
+			e.Clear(guide.BuildError)
+		case ide.KindBuildFailed:
+			e.Raise(guide.BuildError)
+		case ide.KindRunning:
+			e.Stage(guide.StageRan)
+		}
+	}
+	if st.RuntimeSeq != g.rtSeq {
+		g.rtSeq = st.RuntimeSeq
+		for _, re := range st.Runtime {
+			if re.Kind == debugger.BasicRunError || re.Machine != nil {
+				e.Raise(guide.RuntimeError)
+			}
+		}
+	}
+	if s.dbgStatus.Active {
+		e.Stage(guide.StageDebug)
+	}
+	for _, d := range s.as.docs {
+		for i := range d.finds {
+			switch c := d.finds[i].Code; {
+			case c == mcassist.CodeIRQAckVIC:
+				e.Raise(guide.IRQNoAck)
+			case len(c) > 5 && c[:5] == "perf-":
+				e.Raise(guide.SlowLoop)
+			}
+		}
+	}
+}
+
+// guideSlowLoop is called when the performance lint flags a slow loop.
+func (s *state) guideSlowLoop() { s.guideInit().Raise(guide.SlowLoop) }
+
+// guideText is the text of a hint with the keys of the commands in it.
+func (s *state) guideText(id string) string {
+	key := func(c ide.Command) string {
+		if sc := s.keymap.Shortcut(c); sc != "" {
+			return sc
+		}
+		return s.cmdTitle(c)
+	}
+	return s.tr.TF("guide_"+id, map[string]any{
+		"NewProject": s.cmdTitle(ide.CmdFileNewProject),
+		"Build":      key(ide.CmdBuild), "Run": key(ide.CmdRun), "Debug": key(ide.CmdDebug),
+		"Problems": key(ide.CmdNextProblem), "Help": key(ide.CmdHelpSymbol),
+		"Quick": key(ide.CmdQuickFix), "Tutorials": s.cmdTitle(ide.CmdHelpTutorials),
+	})
+}
+
+// layoutHint draws the strip; it is only laid out while a hint is shown.
+func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
+	g := &s.gd
+	id, ok := s.guideInit().Current()
+	if !ok {
+		return layout.Dimensions{}
+	}
+	h := gtx.Dp(24)
+	w := gtx.Constraints.Max.X
+	size := image.Pt(w, h)
+	fill(gtx, image.Rectangle{Max: size}, colBar)
+	fill(gtx, image.Rect(0, 0, w, 1), colBorder)
+	pad := gtx.Dp(10)
+	closeW := gtx.Dp(26)
+	neverLbl := s.tr.T("guide_never")
+	neverW := s.textW(gtx, neverLbl, menuTextSp) + 2*pad
+
+	cl := image.Rect(w-closeW, 0, w, h)
+	nv := image.Rect(cl.Min.X-neverW, 0, cl.Min.X, h)
+	for _, ev := range area(gtx, &g.closeBox, cl, pointer.Press, pointer.CursorPointer) {
+		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
+			s.guideInit().Skip(id)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	for _, ev := range area(gtx, &g.never, nv, pointer.Press, pointer.CursorPointer) {
+		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
+			s.guideInit().Never(id)
+			s.sess.GuideDone = s.gd.eng.Done()
+			s.touch()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	ty := s.vcenter(gtx, menuTextSp, h)
+	s.drawText(gtx, image.Pt(pad, ty), s.guideText(id), menuTextSp, colText, nv.Min.X-2*pad)
+	s.drawText(gtx, image.Pt(nv.Min.X+pad, ty), neverLbl, menuTextSp, colDim, 0)
+	s.drawText(gtx, image.Pt(cl.Min.X+gtx.Dp(8), ty), "x", menuTextSp, colDim, 0)
+	return layout.Dimensions{Size: size}
+}
+
+// setGuide turns the hints on or off; save writes the choice to the
+// settings file.
+func (s *state) setGuide(on, save bool) {
+	s.guideInit().Enabled = on
+	if !save || s.cfg == nil {
+		return
+	}
+	if err := settings.SetGuideEnabled(s.cfg.SettingsPath(), on); err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+	}
+}
+
+// resetGuide shows all the hints again, also those hidden for good.
+func (s *state) resetGuide() {
+	s.guideInit().Reset()
+	s.sess.GuideDone = nil
+	s.touch()
+	s.status = s.tr.T("guide_reset")
+}

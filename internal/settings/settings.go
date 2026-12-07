@@ -186,6 +186,12 @@ type Editor struct {
 	GitMarkers bool `toml:"git_markers"`
 }
 
+// Guide holds the hint strip of the editor (next steps and hints after
+// events); on by default.
+type Guide struct {
+	Enabled bool `toml:"enabled"`
+}
+
 // LSP holds how the C language server (clangd) is used. It is on whenever
 // clangd is configured or found in PATH.
 type LSP struct {
@@ -236,6 +242,7 @@ type Settings struct {
 	Editor   Editor   `toml:"editor"`
 	SID      SID      `toml:"sid"`
 	LSP      LSP      `toml:"lsp"`
+	Guide    Guide    `toml:"guide"`
 	// Ultimate is the real hardware to run on (user settings only).
 	Ultimate Ultimate `toml:"ultimate"`
 	// Trust lists the folders the user trusts (see AddTrustedFolder). It is
@@ -255,7 +262,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Editor: Editor{AsmInfo: true, GitMarkers: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}}
 }
 
 // Path returns the location of the settings file for this OS.

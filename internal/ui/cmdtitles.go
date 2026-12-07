@@ -224,6 +224,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_about")
 	case ide.CmdHelpSymbol:
 		return s.tr.T("cmd_help_symbol")
+	case ide.CmdHelpGuidance:
+		return s.tr.T("cmd_help_guidance")
+	case ide.CmdHelpResetHints:
+		return s.tr.T("cmd_help_resetHints")
+	case ide.CmdHelpTutorials:
+		return s.tr.T("cmd_help_tutorials")
 	case ide.CmdHelpInsertExample:
 		return s.tr.T("cmd_help_insertExample")
 	case ide.CmdToggleHelp:

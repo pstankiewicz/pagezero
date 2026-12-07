@@ -30,6 +30,14 @@ func SetEditorGitMarkers(path string, on bool) error {
 	return setEditorBool(path, "git_markers", on)
 }
 
+// SetGuideEnabled writes "enabled" in the [guide] table, touching only that
+// line.
+func SetGuideEnabled(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "guide", "enabled", fmt.Sprint(on)), nil
+	})
+}
+
 // SetSIDHVSCPath writes "hvsc_path" in the [sid] table of the settings file at
 // path (creating the file when there is none), touching only that line.
 func SetSIDHVSCPath(path, value string) error {

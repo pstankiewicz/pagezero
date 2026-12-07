@@ -69,6 +69,7 @@ func (s *state) poll() {
 		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
 	}
 	st := s.ctl.Status()
+	s.guidePoll(st)
 	if st.Seq == s.seq {
 		return
 	}

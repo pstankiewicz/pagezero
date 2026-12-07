@@ -192,6 +192,12 @@ const (
 	CmdToggleHelp Command = "help.toggle"
 	// CmdHelpInsertExample pastes the example of the help page at the caret.
 	CmdHelpInsertExample Command = "help.insertExample"
+	// CmdHelpGuidance turns the hint strip on or off; CmdHelpResetHints
+	// shows the hints hidden for good again; CmdHelpTutorials opens the
+	// interactive tutorials in the side panel.
+	CmdHelpGuidance   Command = "help.guidance"
+	CmdHelpResetHints Command = "help.resetHints"
+	CmdHelpTutorials  Command = "help.tutorials"
 
 	// CmdEditContextMenu opens the editor's context menu at the caret (the
 	// keyboard way to a right click).
@@ -219,7 +225,7 @@ var AllCommands = []Command{
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
-	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdEditContextMenu, CmdQuickFix,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

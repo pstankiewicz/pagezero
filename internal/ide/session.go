@@ -164,11 +164,13 @@ type SavedSession struct {
 	SidebarHidden bool `json:"sidebar_hidden,omitempty"`
 	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
 	// default.
-	SIDPanelHeight int                        `json:"sid_panel_height,omitempty"`
-	Last           string                     `json:"last,omitempty"` // the workspace of the previous run
-	RecentFiles    []string                   `json:"recent_files,omitempty"`
-	RecentFolders  []string                   `json:"recent_folders,omitempty"`
-	Workspaces     map[string]*WorkspaceState `json:"workspaces,omitempty"`
+	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`
+	Last           string `json:"last,omitempty"` // the workspace of the previous run
+	// GuideDone lists the hints the user hid for good.
+	GuideDone     []string                   `json:"guide_done,omitempty"`
+	RecentFiles   []string                   `json:"recent_files,omitempty"`
+	RecentFolders []string                   `json:"recent_folders,omitempty"`
+	Workspaces    map[string]*WorkspaceState `json:"workspaces,omitempty"`
 }
 
 // NewSession returns an empty session.
