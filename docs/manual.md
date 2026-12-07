@@ -369,6 +369,7 @@ dasm = ""
 prog8c = ""                   # path of the prog8c jar (needs Java), or of a launcher
 mospeed_jar = ""              # absolute path of MOSpeed's basicv2.jar (needs Java)
 sidreloc = ""                 # for relocating a tune
+exomizer = ""                 # packs a program after the build, see section 8.5
 clangd = ""                   # C completion and diagnostics (optional)
 git = ""                      # for the change markers in the gutter
 default_assembler = ""        # "auto" or an assembler ID, used when a source gives no hint
@@ -412,6 +413,10 @@ tsbneo = ""
 program = ""
 exporter = ""
 export_args = []
+
+[packers.mypacker]            # a packer other than exomizer, see section 8.5
+program = ""
+args = ["{in}", "{out}"]
 ```
 
 `keymap.toml` (same folder) changes keyboard shortcuts (section 19).
@@ -534,6 +539,7 @@ or TSB image (section 25).
 - `tools.sidreloc`: relocates a tune (section 15.5).
 - Trackers in `[trackers.*]` (section 15.6) and their exporters.
 - `tools.git`: `git` for the change markers in the gutter (section 9).
+- `tools.exomizer` and `[packers.*]`: packers (section 8.5).
 
 ## 8. Projects (`pagezero.toml`)
 
@@ -585,6 +591,7 @@ Other keys of a target:
 | `prog8c`, `prog8_args` | Prog8 | a jar inside the project, a few safe switches |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
+| `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, section 8.5 |
 | `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | section 16.1 |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | section 16.2 |
 
@@ -624,6 +631,82 @@ tools; the ones that need nothing build with the built-in tools.
 - Errors and warnings of all tools are collected in the Problems panel
   (`View > Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next
   and previous problem, and a click on an entry opens the file at that line.
+- `Build > Rebuild All` builds the target again even when nothing changed
+  (section 8.6).
+
+### 8.5 Packing a program (exomizer and others)
+
+A target that writes a `.prg` can be packed after the build. The project
+names only the packer; the program is in your settings.
+
+```toml
+[[targets]]
+name = "main"
+sources = ["src/main.asm"]
+pack = "exomizer"             # exomizer, or the ID of a packer in your settings
+pack_start = 0x0810           # optional: where the packed program starts
+pack_options = ["-q", "-p8"]  # optional, exomizer only
+```
+
+- With `pack = "exomizer"` PageZero runs `exomizer sfx <start> [options] -o
+  <out> <in>`. Without `pack_start` exomizer follows the `SYS` line of the
+  program (`sfx sys`; `sfx basic` for a BASIC target). `pack_options` takes
+  only `-q`, `-B`, `-x1` to `-x3` and `-p1` to `-p32`: a project cannot pass
+  anything that names a file. Set the program in `tools.exomizer` (or put
+  `exomizer` in `PATH`).
+- Any other packer is set up in `settings.toml` and named by its ID:
+
+  ```toml
+  [packers.mypacker]
+  program = "/opt/mypacker/mypacker"
+  args = ["-s{start}", "{in}", "{out}"]
+  ```
+
+  `{in}` is the program to pack, `{out}` the file the packer must write, and
+  `{start}` the `pack_start` as `0x0810` (the build says so when a packer
+  needs it and the target has none). The arguments are passed as they are,
+  without a shell. Use this also for exomizer switches that `pack_options`
+  does not allow: give exomizer's own program and arguments.
+- The packer writes a temporary file next to the output; only a sane PRG
+  replaces the output. When the packer fails, the program stays unpacked and
+  the build fails with the packer's `error:` lines in the Problems panel.
+- The status bar shows the size before and after, for example `packed 4096 to
+  1980 bytes (48%)`. When packing makes a program bigger (a very small
+  program with a decruncher), the build warns.
+- Debug information stays that of the unpacked program: the addresses are
+  those after the packer has expanded it. Disk and cartridge targets are not
+  packed; pack the programs that go on them.
+
+### 8.6 Incremental build
+
+`Build` skips a target whose inputs did not change since its last successful
+build, and the status bar says `main is up to date`. A target is rebuilt when
+anything it depends on changed:
+
+- its settings in `pagezero.toml` (every key of the target, the profile's
+  `defines`, the machine) and the profile (debug and release are separate);
+- the content of its sources and of every file of the project they name:
+  `!source`, `.include`, `#include`, `!binary`, `.incbin`, Prog8 `%import`
+  and the like, found by following the names in the text, also through
+  include files and the `include_dirs` of the target. A name that points to
+  no file is remembered, so a file created later rebuilds the target;
+- the assembler, compiler or packer (name, size and modification time of its
+  program), your `default_assembler` and `default_compiler`, and the program
+  you run PageZero with, because the built-in assemblers are part of it.
+
+Nothing else rebuilds a target: another target's files, a file nobody names,
+or a change of the project name do not. A target is also rebuilt when its
+output or a side file (labels, listing) is missing or was edited by hand.
+
+`Build > Rebuild All` ignores the cache and builds again. A disk or cartridge
+image is always written (that is fast), but the programs on it are built
+incrementally, so only the program that changed is built again. BASIC targets
+are always built (the built-in compiler takes a moment). A failed build is
+never remembered.
+
+The cache is the file `.pagezero/build-cache.json` in the project folder.
+PageZero puts a `.gitignore` with `*` into `.pagezero/`, so nothing in it
+goes to git. Delete the folder at any time; the next build is a full one.
 
 ## 9. The window and the editor
 
@@ -1110,6 +1193,30 @@ EasyFlash API (EAPI) is not included; add your own image as a chip input if you
 need it. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
 a working setup. `docs/cartridges.md` has the details.
 
+### 16.3 The `.prg` inspector
+
+Opening a `.prg` file (explorer, `File > Open File`, quick open) shows a
+read-only tab instead of its bytes as text. It lists:
+
+- the load address, the end address and the size;
+- the type: a BASIC program (a BASIC start address and a well-formed first
+  line) with the target of its `SYS`, a BASIC program without one, or machine
+  code;
+- the BASIC listing, in BASIC V2 and in every dialect (Simons' BASIC, TSB,
+  TSBneo) that reads the file differently;
+- the disassembly from the entry point (the `SYS` target, or the load address
+  of machine code) to the end of the file, at most 4096 lines. A `SYS` that
+  points outside the file is reported and nothing is disassembled;
+- a hex dump of the data.
+
+`Build > Export PRG BASIC Listing as Source` writes the listings as `.bas`
+files next to the program (the V2 listing as `name.bas`, another dialect as
+`name.<dialect>.bas`), and `Build > Export PRG Disassembly as Source` writes
+`name.asm` (`* = $addr` and one instruction per line, 64tass-style `.byte` for
+data). An existing file is never overwritten; a number is added to the name.
+The new file opens in a tab. A file larger than 64 KB and a load address, or
+shorter than two bytes, is refused.
+
 ## 17. Ultimate 64 and 1541 Ultimate II+
 
 A second run target: send the built program to a real machine over the local
@@ -1314,7 +1421,7 @@ These items of the design are not implemented in this version:
 - A settings dialog (edit `settings.toml`; the language is chosen in
   `View > Language`, see section 20).
 - Vim mode and the command-line `:` commands.
-- Hot reload of a running program, VICE snapshots, packers (exomizer), the
+- Hot reload of a running program, VICE snapshots, the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
 - Disk images: writing to a 1581 partition, REL files, and decoding turbo tape

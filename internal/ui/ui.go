@@ -77,6 +77,7 @@ type openDoc struct {
 	cmpSrc   *openDoc
 	cmpBase  *gitdiff.Base // the text of HEAD a comparison view shows
 	title    string        // tab title instead of the file name
+	prg      *prgView      // set for the inspector of a .prg file (see prginspect.go)
 	onFree   func()
 	// The language features of the document (see langprov.go).
 	lp     langedit.Provider

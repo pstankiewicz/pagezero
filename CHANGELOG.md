@@ -58,6 +58,22 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Built-in `.crt` writer and reader (8K, 16K, Ultimax, Magic Desk, EasyFlash,
   Ocean).
 
+**Build**
+
+- Packers: `pack = "exomizer"` (sfx with `pack_start`, a few safe
+  `pack_options`) or the ID of a packer set up in the user's settings
+  (`[packers.<id>]`, `tools.exomizer`); the project never names a program. The
+  status bar shows the size before and after, the packer's output is capped
+  and parsed defensively, and a failing packer leaves the unpacked program.
+- `.prg` inspector: opening a `.prg` shows load address, size and end, the
+  BASIC stub and its SYS target, the BASIC listing in every dialect, the
+  disassembly from the entry point and a hex dump; the listing and the
+  disassembly can be exported as source.
+- Incremental build: a dependency graph of includes, binary data and headers
+  with content hashes, tool and packer fingerprints; unchanged targets are
+  skipped and dependents rebuild. `Build > Rebuild All` forces. The cache is
+  `.pagezero/build-cache.json` (the folder ignores itself in git).
+
 **Find and replace**
 
 - Find bar in the editor (Mod+F): match case, whole word, regular expression

@@ -92,6 +92,13 @@ type Options struct {
 	Prog8Tools *toolchain.Prog8Tools
 	// MoSpeedTools overrides the programs of a MOSpeed build (for tests).
 	MoSpeedTools *toolchain.MoSpeedTools
+	// Incremental skips a target whose inputs did not change since its last
+	// successful build (Result.Skipped); see incr.go. Off by default, so a
+	// plain Build always runs the tools.
+	Incremental bool
+	// Rebuild builds even when the inputs did not change (the cache is
+	// refreshed afterwards). It only matters with Incremental.
+	Rebuild bool
 }
 
 // Result describes a finished build.
@@ -240,6 +247,20 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		return res, nil
 	}
 
+	var inc *incr
+	if opts.Incremental && cacheable(lang) {
+		if in := newIncr(p, t, lang, prof, profile, sources, output, debug, opts); in.ok {
+			inc = in
+			if in.restore(opts, res, output) {
+				attachDebug(p, lang, sources, output, debug, res)
+				res.Duration = time.Since(start)
+				return res, nil
+			}
+			// restore may have filled parts of res before it gave up.
+			*res = Result{Target: t.Name, Profile: prof, Language: lang}
+		}
+	}
+
 	// Remove a stale output so that its presence proves this build wrote it.
 	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, replaceErr(t.Output, err)
@@ -295,6 +316,19 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 			return nil, err
 		}
 	}
+	attachDebug(p, lang, sources, output, debug, res)
+	if !res.OK {
+		res.Debug = nil
+	}
+	if inc != nil {
+		inc.store(res, opts, output)
+	}
+	res.Duration = time.Since(start)
+	return res, nil
+}
+
+// attachDebug reads the debug information a successful build left in files.
+func attachDebug(p *project.Project, lang project.Language, sources []string, output string, debug bool, res *Result) {
 	if res.OK && lang == project.LangProg8 {
 		res.Debug = prog8DebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
 	} else if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
@@ -307,11 +341,6 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 			res.Debug.Warnings = append(res.Debug.Warnings, "llvm-mos did not leave an ELF file next to "+filepath.Base(output)+": no source lines")
 		}
 	}
-	if !res.OK {
-		res.Debug = nil
-	}
-	res.Duration = time.Since(start)
-	return res, nil
 }
 
 func languageOf(path string) project.Language {

@@ -19,6 +19,12 @@ func runFakePack(args []string) int {
 	if log := os.Getenv("FAKE_PACK_LOG"); log != "" {
 		_ = os.WriteFile(log, []byte(strings.Join(args, "\n")), 0o644)
 	}
+	if cnt := os.Getenv("FAKE_PACK_COUNT"); cnt != "" {
+		if f, err := os.OpenFile(cnt, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			_, _ = f.WriteString("x")
+			f.Close()
+		}
+	}
 	var in, out string
 	for i, a := range args {
 		switch {

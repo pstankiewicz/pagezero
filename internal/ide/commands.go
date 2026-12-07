@@ -21,8 +21,15 @@ func (c Command) TitleKey() string {
 // The commands of the IDE shell.
 const (
 	CmdBuild Command = "build"
-	CmdRun   Command = "run"
-	CmdStop  Command = "stop"
+	// CmdRebuild builds the target again even when nothing changed (it
+	// ignores the incremental build cache).
+	CmdRebuild Command = "rebuild"
+	CmdRun     Command = "run"
+	// CmdPrgExportListing and CmdPrgExportSource export the BASIC listing
+	// and the disassembly of the .prg inspector as source files.
+	CmdPrgExportListing Command = "prg.exportListing"
+	CmdPrgExportSource  Command = "prg.exportSource"
+	CmdStop             Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
 	CmdRunUltimate    Command = "run.ultimate"
@@ -209,7 +216,7 @@ var AllCommands = []Command{
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate,
+	CmdBuild, CmdRebuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,

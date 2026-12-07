@@ -150,6 +150,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_tab_prev")
 	case ide.CmdBuild:
 		return s.tr.T("cmd_build")
+	case ide.CmdRebuild:
+		return s.tr.T("cmd_rebuild")
+	case ide.CmdPrgExportListing:
+		return s.tr.T("cmd_prg_exportListing")
+	case ide.CmdPrgExportSource:
+		return s.tr.T("cmd_prg_exportSource")
 	case ide.CmdRun:
 		return s.tr.T("cmd_run")
 	case ide.CmdStop:

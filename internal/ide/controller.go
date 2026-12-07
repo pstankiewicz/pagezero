@@ -168,6 +168,9 @@ type Job struct {
 	// Ultimate sends the built file to the Ultimate set in the user settings
 	// instead of starting VICE. It cannot be combined with Debug.
 	Ultimate bool
+	// Rebuild builds the target again even when its inputs did not change
+	// (the incremental build cache is ignored, then refreshed).
+	Rebuild bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -410,7 +413,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return fail(err)
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
-	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted}
+	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
+		Incremental: true, Rebuild: job.Rebuild}
 	if job.Debug {
 		bopts.Profile = project.ProfileDebug
 	}

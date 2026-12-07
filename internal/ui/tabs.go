@@ -748,6 +748,9 @@ func (s *state) openPath(path string) bool {
 		}
 		return false
 	}
+	if isPRGFile(path) {
+		return s.openPRG(path)
+	}
 	od, err := s.openFile(path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
