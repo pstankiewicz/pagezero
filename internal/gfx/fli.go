@@ -685,6 +685,18 @@ func (f *FLI) Set(x, y, v int) error {
 	return nil
 }
 
+// Paint sets pixel (x, y) of the current frame to colour v as one undo step,
+// changing the cell's colour slots as needed, and returns the bytes it
+// changed (see Painter).
+func (f *FLI) Paint(x, y, v int) ([]Edit, error) {
+	return f.trial(func() error { return f.Set(x, y, v) }, true)
+}
+
+// PaintPreview returns what Paint would change, changing nothing.
+func (f *FLI) PaintPreview(x, y, v int) ([]Edit, error) {
+	return f.trial(func() error { return f.Set(x, y, v) }, false)
+}
+
 // Write replaces the w*h colours at (x, y) of the current frame, all or
 // nothing. Pixels in the FLI bug cells are left as they are.
 func (f *FLI) Write(x, y, w, h int, vals []int) error {

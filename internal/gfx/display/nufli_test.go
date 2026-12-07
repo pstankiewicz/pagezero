@@ -79,7 +79,42 @@ func nufliCases(t testing.TB) []struct {
 		{"busy", syntheticNUFLI(t, 2, 100)},
 		{"half", syntheticNUFLI(t, 4, 50)},
 		{"busy2", syntheticNUFLI(t, 5, 100)},
+		// Pictures painted with Paint and Write, which change sprite bits
+		// and screen colours together.
+		{"painted", paintedNUFLI(t, gfx.NewNUFLI(0, 11, 4), 6)},
+		{"paintedbusy", paintedNUFLI(t, syntheticNUFLI(t, 2, 100), 7)},
 	}
+}
+
+// paintedNUFLI paints random pixels and areas on n.
+func paintedNUFLI(t testing.TB, n *gfx.NUFLI, seed int64) *gfx.NUFLI {
+	rng := rand.New(rand.NewSource(seed))
+	painted := 0
+	for i := 0; i < 4000; i++ {
+		x, y, v := rng.Intn(320), rng.Intn(200), rng.Intn(16)
+		if i%2 == 0 {
+			v = n.At(x^1, y^1) // a colour that is often there
+		}
+		if _, err := n.Paint(x, y, v); err == nil {
+			painted++
+		}
+	}
+	for i := 0; i < 40; i++ {
+		w, h := 2+rng.Intn(16), 2+rng.Intn(16)
+		x, y := rng.Intn(320-w), rng.Intn(200-h)
+		vals := make([]int, w*h)
+		v := n.At(rng.Intn(320), rng.Intn(200))
+		for k := range vals {
+			vals[k] = v
+		}
+		if n.Write(x, y, w, h, vals) == nil {
+			painted++
+		}
+	}
+	if painted < 2000 {
+		t.Fatalf("only %d paints worked", painted)
+	}
+	return n
 }
 
 func TestNUFLIProgram(t *testing.T) {

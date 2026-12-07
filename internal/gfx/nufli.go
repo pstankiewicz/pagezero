@@ -12,15 +12,17 @@ import "errors"
 // The model holds the file's memory image ($2000-$79FF, NUFLIImageLen
 // bytes, PartData) unchanged, including the display code the editors put
 // there; Render decodes it as RECOIL does (see THIRD_PARTY_NOTICES.md).
-// Editing only flips bitmap and sprite bits, never colours: Set accepts a
-// colour when one bitmap bit and/or one sprite bit can show it at the pixel
-// without changing any other pixel.
+// Editing flips bitmap and sprite bits and, when that is not enough, changes
+// one colour of a screen byte; it never changes the sprite colour tables or
+// pointers. Set finds the fewest changes that give the pixel its colour and
+// keep every other pixel's (see nufli_edit.go).
 type NUFLI struct {
 	Core
 
-	cols  [200][10]uint8 // sprite colours of each line
-	users map[int][]int32
-	fixed map[int]bool // bytes that hold colours and pointers: never edited
+	cols   [200][10]uint8  // sprite colours of each line
+	users  map[int][]int32 // the pixels that read each byte
+	fixed  map[int]bool    // sprite colours and pointers: never edited
+	screen map[int]bool    // screen bytes: only their colours are edited
 
 	// Origin is opaque data a file reader keeps for its writer.
 	Origin any
@@ -267,6 +269,7 @@ func (n *NUFLI) colour(x, y int) uint8 {
 // colours and pointers.
 func (n *NUFLI) index() error {
 	n.users = map[int][]int32{}
+	n.screen = map[int]bool{}
 	n.fixed = map[int]bool{0x1ff9: true, 0x1ff3: true, 0x1ff8: true, 0x1ff2: true}
 	for i := 0; i < 6; i++ {
 		for k := 0; k <= 100; k++ {
@@ -284,10 +287,10 @@ func (n *NUFLI) index() error {
 				return err
 			}
 			if r.vm >= 0 {
-				n.fixed[r.vm] = true
+				n.screen[r.vm] = true
 			}
 			px := int32(y*320 + x)
-			for _, o := range []int{r.bitmap, r.sprite, r.bug} {
+			for _, o := range []int{r.vm, r.bitmap, r.sprite, r.bug} {
 				if o >= 0 {
 					if u := n.users[o]; len(u) == 0 || u[len(u)-1] != px {
 						n.users[o] = append(u, px)
@@ -329,125 +332,3 @@ func (n *NUFLI) Render() []uint8 {
 
 // Image returns a copy of the memory image.
 func (n *NUFLI) Image() []byte { return n.Bytes(PartData) }
-
-type nufEdit struct{ off, val int }
-
-// plan finds the bit flips that make (x, y) show v and change nothing else.
-func (n *NUFLI) plan(x, y, v int) ([]nufEdit, error) {
-	if n.At(x, y) == v {
-		return nil, nil
-	}
-	r, _ := n.reads(x, y)
-	img := n.parts[PartData]
-	var singles []nufEdit
-	singles = append(singles, nufEdit{r.bitmap, int(n.b(r.bitmap) ^ 1<<(^x&7))})
-	col := x >> 3
-	if r.sprite >= 0 {
-		sx := x
-		if col >= 3 {
-			sx = ((x - 24) >> 1) % 24
-		}
-		singles = append(singles, nufEdit{r.sprite, int(n.b(r.sprite) ^ 1<<(^sx&7))})
-	}
-	if r.bug >= 0 {
-		sh := uint(^x & 6)
-		for pv := 0; pv < 4; pv++ {
-			singles = append(singles, nufEdit{r.bug, int(n.b(r.bug)&^(3<<sh) | byte(pv)<<sh)})
-		}
-	}
-	var tries [][]nufEdit
-	for _, e := range singles {
-		tries = append(tries, []nufEdit{e})
-	}
-	for _, e := range singles[1:] {
-		tries = append(tries, []nufEdit{singles[0], e})
-	}
-	for _, t := range tries {
-		if n.fits(t, x, y, v, img) {
-			return t, nil
-		}
-	}
-	return nil, &Conflict{CellX: col, CellY: y, Colours: []uint8{uint8(v)}, Limit: 3, Want: uint8(v)}
-}
-
-// fits tries the edits and checks that only (x, y) changes, to v.
-func (n *NUFLI) fits(t []nufEdit, x, y, v int, img []byte) bool {
-	type saved struct{ off, val int }
-	var undo []saved
-	seen := map[int32]bool{}
-	var px []int32
-	for _, e := range t {
-		if n.fixed[e.off] || e.off < 2 || e.off-2 >= len(img) {
-			return false
-		}
-		for _, p := range n.users[e.off] {
-			if !seen[p] {
-				seen[p] = true
-				px = append(px, p)
-			}
-		}
-	}
-	before := make([]uint8, len(px))
-	for i, p := range px {
-		before[i] = n.colour(int(p%320), int(p/320))
-	}
-	for _, e := range t {
-		undo = append(undo, saved{e.off, int(img[e.off-2])})
-		img[e.off-2] = byte(e.val)
-	}
-	ok := true
-	for i, p := range px {
-		c := n.colour(int(p%320), int(p/320))
-		if int(p) == y*320+x {
-			ok = ok && int(c) == v
-		} else if c != before[i] {
-			ok = false
-		}
-	}
-	for i := len(undo) - 1; i >= 0; i-- {
-		img[undo[i].off-2] = byte(undo[i].val)
-	}
-	return ok
-}
-
-// Check says whether Set(x, y, v) would work.
-func (n *NUFLI) Check(x, y, v int) error {
-	if !inGrid(n, x, y) || v < 0 || v > 15 {
-		return ErrRange
-	}
-	_, err := n.plan(x, y, v)
-	return err
-}
-
-// Set changes one pixel by flipping bitmap or sprite bits.
-func (n *NUFLI) Set(x, y, v int) error {
-	if !inGrid(n, x, y) || v < 0 || v > 15 {
-		return ErrRange
-	}
-	t, err := n.plan(x, y, v)
-	if err != nil {
-		return err
-	}
-	n.Begin()
-	for _, e := range t {
-		n.poke(PartData, e.off-2, byte(e.val))
-	}
-	n.End()
-	return nil
-}
-
-// Write sets the w*h pixels at (x, y), all or nothing.
-func (n *NUFLI) Write(x, y, w, h int, vals []int) error {
-	if w < 0 || h < 0 || len(vals) != w*h || x < 0 || y < 0 || x+w > 320 || y+h > 200 {
-		return ErrRange
-	}
-	n.Begin()
-	for i, v := range vals {
-		if err := n.Set(x+i%w, y+i/w, v); err != nil {
-			n.Abort()
-			return err
-		}
-	}
-	n.End()
-	return nil
-}

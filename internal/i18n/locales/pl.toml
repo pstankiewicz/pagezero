@@ -1737,6 +1737,12 @@ gfx_rule_overlay_on = "Nakładka idzie na duszka wielokolorowego."
 gfx_rule_ecm_chars = "Tryb ECM ma tylko 64 znaki (kody 0-63)."
 gfx_rule_ecm_bg = "ECM ma cztery tła (0-3)."
 gfx_rule_bg_ecm = "Wybór tła wymaga trybu ECM."
+gfx_rule_fli_bug = "Pierwsze trzy kolumny psuje błąd FLI."
+gfx_rule_nufli_colour = "Koloru {{.Arg1}} nie ma ani ta komórka, ani duszki nad nią."
+gfx_rule_nufli_pair = "Bit duszka obejmuje dwa piksele: zmieniłby się też sąsiedni piksel."
+gfx_rule_nufli_shared = "Te bity duszka widać też w linii {{.Arg1}}: zmieniłby się tam piksel."
+gfx_rule_nufli_cell = "Koloru {{.Arg1}} nie ma ta komórka, a oba jej kolory są w użyciu."
+gfx_rule_nufli_fixed = "Te bity są też kolorami albo wskaźnikami duszków obrazka."
 gfx_refused_other = "ta zmiana jest niemożliwa."
 
 # What an opcode does, for the hover and the completion list (internal/langedit/asm.go); keys are opcode_title_ and the mnemonic.
