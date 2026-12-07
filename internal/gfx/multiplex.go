@@ -42,22 +42,81 @@ func (m MuxSystem) String() string {
 	return "PAL"
 }
 
-// Cycle costs. A sprite shown on a line has the VIC-II read its 3 bytes
-// with 2 cycles taken from the CPU; a bad line takes 40 (the character
-// pointer fetches). The 3 cycles before a DMA in which a CPU read stops, and
-// the sprite pointer fetch (which is a VIC-II half cycle), are not counted.
-// A sprite is charged to the lines it is shown on, although the VIC-II
-// fetches its data a little before the line starts.
+// The cycles the VIC-II holds the CPU, measured with VICE's x64sc (the
+// probe in internal/gfx/display/mux_probe_test.go) and not read from a
+// document. A stall is a run of cycles with BA low, in which the CPU halts
+// on its next read; code that only writes runs a little longer.
+//
+//   - A bad line stalls BadLineCycles cycles, from cycle 11 (counted from 0)
+//     to cycle 53.
+//   - A sprite whose data are fetched for the next line stalls
+//     SpriteStallCycles cycles: the 2 cycles of the fetch and the 3 cycles
+//     BA is low before it. The stall of hardware sprite n starts in cycle
+//     54+2n (PAL) or 55+2n (NTSC), counted from 0 from the start of the
+//     line before the sprite's first line, so sprites 0-4 stall at the end
+//     of the previous line and 5-7 at the start of the line itself. Stalls
+//     of neighbouring sprites overlap: a run of k neighbours costs 2k+3
+//     cycles, not 5k.
+//   - A line without sprites and bad line costs nothing, the sprite
+//     pointer fetches included.
+//
+// The cycles of a line r are counted from cycle WindowCycle of line r to the
+// same cycle of line r+1: that includes the bad line stall of line r and
+// the fetch of the sprites shown on line r+1, and no stall begins or ends on
+// the boundary.
 const (
-	SpriteDMACycles = 2
-	BadLineCycles   = 40
+	BadLineCycles     = 43
+	SpriteStallCycles = 5
+	WindowCycle       = 10
+	badLineStart      = 11
 )
 
+// spriteStallStart is the cycle the stall of hardware sprite n starts in,
+// counted from the start of the line the stall begins in.
+func (m MuxSystem) spriteStallStart(n int) int {
+	if m == MuxNTSC {
+		return 55 + 2*n
+	}
+	return 54 + 2*n
+}
+
+// stallMask returns how many cycles of a line window the CPU is held when
+// the sprites in mask (bit n is hardware sprite n) are fetched, and bad is
+// whether the line is a bad line.
+func (m MuxSystem) stallMask(mask int, bad bool) int {
+	var held [128]bool
+	if bad {
+		for c := badLineStart; c < badLineStart+BadLineCycles; c++ {
+			held[c-WindowCycle] = true
+		}
+	}
+	for n := 0; n < HWSprites; n++ {
+		if mask&(1<<n) == 0 {
+			continue
+		}
+		for c := m.spriteStallStart(n); c < m.spriteStallStart(n)+SpriteStallCycles; c++ {
+			held[c-WindowCycle] = true
+		}
+	}
+	n := 0
+	for _, h := range held {
+		if h {
+			n++
+		}
+	}
+	return n
+}
+
 // MuxSprite is one virtual sprite: Y is its Y register (0-255) at the time
-// it is shown; ExpandY doubles its height to 42 lines.
+// it is shown; ExpandY doubles its height to 42 lines. Slot is the
+// hardware sprite that shows it, 1-8, which decides which cycles its fetch
+// stalls; 0 leaves it to the analysis, which deals the sprites out to the
+// 8 hardware sprites in turn in the order of their Y (as a multiplexer
+// does).
 type MuxSprite struct {
 	Y       int
 	ExpandY bool
+	Slot    int
 }
 
 // MuxOptions are the settings of the analysis.
@@ -71,12 +130,15 @@ type MuxOptions struct {
 	NoBadLines bool
 }
 
-// MuxLine is one raster line.
+// MuxLine is one raster line. Its CPU cycles are those from cycle
+// WindowCycle of the line to the same cycle of the next line (see
+// WindowCycle), so the fetch of the sprites of the next line is in them.
 type MuxLine struct {
-	Sprites int  // sprites shown, as many as were asked for (may be above 8)
-	DMA     int  // CPU cycles the sprite DMA takes: at most 8 sprites are shown
-	Left    int  // CPU cycles left on the line (0 when the DMA takes them all)
-	BadLine bool // a bad line, taking BadLineCycles
+	Sprites int  // sprites shown on this line, as many as were asked for (may be above 8)
+	Fetched int  // sprites fetched in the cycles of this line: those shown on the next (at most 8)
+	DMA     int  // cycles the CPU is held for that fetch, bad line not included
+	Left    int  // CPU cycles left on the line
+	BadLine bool // a bad line, holding the CPU for BadLineCycles
 }
 
 // MuxRange is the raster lines First-Last (inclusive) of a run of lines.
@@ -105,13 +167,17 @@ const (
 	lastBadLine  = 0xF7
 )
 
-// MultiplexAnalyse counts the sprites on each raster line of a frame.
+// MultiplexAnalyse counts the sprites on each raster line of a frame and
+// the CPU cycles the VIC-II leaves on it.
 //
-// A sprite with Y shown from line Y+1 for 21 lines (42 expanded); the VIC-II
-// compares Y with the low 8 bits of the raster line, so on a line beyond 255
-// (PAL: 256-311, NTSC: 256-262) a sprite with Y 0-55 (0-6) starts again, and
-// a sprite that runs over the last line continues on the first lines of the
-// next frame. A line shows each sprite at most once, however it got there.
+// A sprite with Y is shown from line Y+1 for 21 lines (42 expanded), and
+// fetched in each of them in the cycles of the line before; the VIC-II
+// compares Y with the low 8 bits of the raster line, so on a line beyond
+// 255 (PAL: 256-311, NTSC: 256-262) a sprite with Y 0-55 (0-6) starts
+// again, and a sprite that runs over the last line goes on at the first
+// lines of the next frame. A match of Y while the sprite is still running
+// does nothing. The cycle counts are the ones measured in VICE (see the
+// constants above).
 func MultiplexAnalyse(sprites []MuxSprite, opt MuxOptions) (*MuxResult, error) {
 	if len(sprites) > MaxMuxSprites {
 		return nil, errors.New("gfx: too many sprites to analyse")
@@ -119,38 +185,58 @@ func MultiplexAnalyse(sprites []MuxSprite, opt MuxOptions) (*MuxResult, error) {
 	if opt.YScroll < 0 || opt.YScroll > 7 || opt.System > MuxNTSC {
 		return nil, ErrRange
 	}
-	n, cycles := opt.System.Lines(), opt.System.Cycles()
-	count := make([]int, n)
-	stamp := make([]int, n) // the last sprite (1-based) counted on a line
-	for i, s := range sprites {
-		if s.Y < 0 || s.Y > MaxSpriteY {
+	for _, s := range sprites {
+		if s.Y < 0 || s.Y > MaxSpriteY || s.Slot < 0 || s.Slot > HWSprites {
 			return nil, ErrRange
 		}
+	}
+	n, cycles := opt.System.Lines(), opt.System.Cycles()
+	slot := muxSlots(sprites)
+	count := make([]int, n)
+	mask := make([]int, n)
+	for i, s := range sprites {
 		h := SpriteH
 		if s.ExpandY {
 			h *= 2
 		}
-		for start := s.Y; start < n; start += 256 {
-			for k := 1; k <= h; k++ {
-				r := (start + k) % n
-				if stamp[r] != i+1 {
-					stamp[r] = i + 1
-					count[r]++
+		// Two frames, the first to get the sprite running as it is when a
+		// frame begins; the lines of the second are the result.
+		left := 0
+		for k := 0; k < 2*n; k++ {
+			r := k % n
+			if left == 0 && r&255 == s.Y {
+				left = h // DMA starts; while it runs, a match does nothing
+			}
+			if left > 0 {
+				left--
+				if k >= n {
+					next := (r + 1) % n
+					count[next]++
+					mask[next] |= 1 << slot[i]
 				}
 			}
 		}
 	}
+	var stall [2][1 << HWSprites]int // by bad line, by mask: computed when needed
+	var have [2][1 << HWSprites]bool
 	res := &MuxResult{System: opt.System, Lines: make([]MuxLine, n)}
 	res.MinLeft = cycles
 	run := -1
 	for r, c := range count {
-		l := MuxLine{Sprites: c, DMA: SpriteDMACycles * min(c, HWSprites)}
+		next := (r + 1) % n
+		l := MuxLine{Sprites: c, Fetched: min(count[next], HWSprites)}
 		l.BadLine = !opt.NoBadLines && r >= firstBadLine && r <= lastBadLine && r&7 == opt.YScroll
-		l.Left = cycles - l.DMA
+		b := 0
 		if l.BadLine {
-			l.Left -= BadLineCycles
+			b = 1
 		}
-		l.Left = max(l.Left, 0)
+		if !have[b][mask[next]] {
+			stall[b][mask[next]] = opt.System.stallMask(mask[next], l.BadLine)
+			have[b][mask[next]] = true
+		}
+		total := stall[b][mask[next]]
+		l.DMA = opt.System.stallMask(mask[next], false)
+		l.Left = cycles - total
 		res.Lines[r] = l
 		res.Max = max(res.Max, c)
 		if l.Left < res.MinLeft {
@@ -170,9 +256,35 @@ func MultiplexAnalyse(sprites []MuxSprite, opt MuxOptions) (*MuxResult, error) {
 	return res, nil
 }
 
+// muxSlots returns the hardware sprite (0-7) of each sprite: the Slot it
+// has, or for the others a turn in the order of Y, so that they use the 8
+// in rotation.
+func muxSlots(sprites []MuxSprite) []int {
+	slot := make([]int, len(sprites))
+	// Counting sort by Y: linear, and stable.
+	var at [MaxSpriteY + 2]int
+	for _, s := range sprites {
+		at[s.Y+1]++
+	}
+	for y := 1; y < len(at); y++ {
+		at[y] += at[y-1]
+	}
+	for i, s := range sprites {
+		rank := at[s.Y]
+		at[s.Y]++
+		if s.Slot > 0 {
+			slot[i] = s.Slot - 1
+		} else {
+			slot[i] = rank % HWSprites
+		}
+	}
+	return slot
+}
+
 // MuxSprites turns placements of a sprite set into the sprites of the
 // analysis (any number, unlike the 8 of a displayer): the Y of each and the
-// Y expansion of its sprite in the set.
+// Y expansion of its sprite in the set. Their hardware sprites are left to
+// the analysis.
 func (s *SpriteSet) MuxSprites(pl []SpritePlacement) ([]MuxSprite, error) {
 	if len(pl) > MaxMuxSprites {
 		return nil, ErrRange
