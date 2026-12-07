@@ -298,13 +298,30 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
 | --- | --- |
 | Cold start | 300 ms |
 | RAM (macOS lifetime peak footprint) | 60 MB |
+| RAM with a 50-file project open (same measure) | 120 MB |
 | Idle CPU | 0.5 % |
 | Idle frame rate | 0.5 fps |
 | Open 1 MB file and colour it | 100 ms |
 | Key p99 | 8 ms |
 | Binary size | 25 MB |
+| Size of each release package found | 25 MB |
 
 The owner decided to keep measuring the lifetime peak.
+
+The project RAM scenario (`tools/bench/project.go`, `-project-runs`, default
+3, the highest counts): the bench writes a synthetic 50-file project into a
+temp dir (assembly, BASIC and C sources and headers of 2 to 40 KB, notes, two
+Koala bitmaps, two charsets, a sprite set) and starts the app with
+`-bench-idle=2s -bench-project <dir>`. The app opens every file in a tab, text
+fully coloured and graphics in their editors, draws, stays idle, and reports
+the peak. It fails when not all 50 files open. Measured on macOS 3-8 runs:
+110.8 to 118.1 MB, so the margin to 120 MB is thin.
+
+Package sizes: `-packages <dir>` (default: the newest directory in
+`dist/release`; `-packages none` skips) checks every `.dmg`, `.zip`,
+`-setup.exe`, `.AppImage`, `.tar.gz` and `.deb` there against 25 MB. Formats
+that are not in the directory (the host could not build them) are listed as
+skipped.
 
 ## Known problems and open decisions
 

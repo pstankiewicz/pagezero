@@ -342,6 +342,7 @@ func Run(w *app.Window, opts Options) error {
 			}
 			s.layout(gtx)
 			if opts.Bench != nil {
+				opts.Bench.openProject(s)
 				opts.Bench.afterLayout()
 			}
 			if t, ok := ts.Want(s.windowTitle()); ok {
