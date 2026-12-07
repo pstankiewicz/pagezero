@@ -82,6 +82,7 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 	}
 	op := s.op
 	var userStops, logs []*point
+	var bvHits []bvHit
 	var tags [8]bool
 	var tagPoint []int
 	unknown := false
@@ -98,6 +99,10 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		p := s.points[o.point]
 		if p == nil {
 			continue // removed meanwhile
+		}
+		if p.Kind == PointBasicVar {
+			bvHits = append(bvHits, bvHit{p, h.Number})
+			continue
 		}
 		p.Hits++
 		switch {
@@ -125,6 +130,19 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		// Without registers nothing can be decided: tell the stop as it is.
 		regs = Registers{PC: pc}
 	}
+	for _, bh := range bvHits {
+		if !s.basicVarHit(ctx, c, b, bh.p, bh.num, regs) {
+			continue
+		}
+		s.mu.Lock()
+		bh.p.Hits++
+		stop := bh.p.Hits > bh.p.Ignore
+		s.mu.Unlock()
+		if stop {
+			userStops = append(userStops, bh.p)
+			tagPoint = append(tagPoint, bh.p.ID)
+		}
+	}
 	var d decision
 	for _, p := range logs {
 		s.fireLog(ctx, c, b, p, regs)
@@ -141,6 +159,12 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 				d.access = s.findAccess(ctx, c, b, regs, p)
 			case PointBasicLine:
 				d.basicLine = p.BasicLine
+			case PointBasicVar:
+				d.reason = ReasonBasicVar
+				d.basicLine = p.bv.pendingLine
+				if d.basicLine <= 0 {
+					d.basicLine = s.readBasicLine(ctx, c, b)
+				}
 			}
 			if d.reason == ReasonWatchpoint {
 				break
@@ -343,7 +367,7 @@ func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d d
 		Reason: d.reason, PC: regs.PC, Registers: regs, Points: d.points, Access: d.access,
 		BasicLine: -1, InterruptedPC: d.interrupt,
 	}
-	if d.reason == ReasonBasicLine || d.reason == ReasonBasicError || d.basicLine > 0 {
+	if d.reason == ReasonBasicLine || d.reason == ReasonBasicError || d.reason == ReasonBasicVar || d.basicLine > 0 {
 		st.BasicLine = d.basicLine
 		st.BasicError = d.basicErr
 		st.BasicText = d.basicText

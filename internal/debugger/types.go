@@ -49,11 +49,12 @@ const (
 	ReasonBasicLine                // a new BASIC line is about to run
 	ReasonBasicError               // the BASIC interpreter raised an error
 	ReasonStart                    // the program reached its start address
+	ReasonBasicVar                 // a watched BASIC variable changed
 )
 
 var reasonNames = [...]string{
 	"other", "pause", "breakpoint", "watchpoint", "step", "run to cursor", "BRK", "IRQ", "NMI",
-	"JAM", "raster line", "BASIC line", "BASIC error", "program start",
+	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable",
 }
 
 func (r Reason) String() string {

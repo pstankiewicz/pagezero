@@ -17,6 +17,7 @@ const (
 	PointBreak     PointKind = iota // stops before an instruction runs
 	PointWatch                      // stops after an access to memory
 	PointBasicLine                  // stops when the BASIC interpreter starts a line
+	PointBasicVar                   // stops when a BASIC variable changes
 )
 
 // Point is a breakpoint, watchpoint, logpoint (a breakpoint with Log set) or
@@ -36,6 +37,10 @@ type Point struct {
 	// OpExec).
 	Start, End uint16
 	Mode       binmon.CPUOp
+
+	// PointBasicVar: the variable as written ("A$", "B%(1,2)") and where its
+	// storage is now (zero Start and End while it does not exist).
+	Var string
 
 	Condition string // VICE monitor expression, checked by VICE
 	Ignore    int    // hits to skip before stopping (counted by the session)
@@ -81,6 +86,7 @@ type WatchSpec struct {
 type point struct {
 	Point
 	nums      []uint32 // checkpoint numbers in VICE
+	bv        *basicVarState
 	installed bool
 }
 
@@ -304,6 +310,10 @@ func (s *Session) install(ctx context.Context, c *binmon.Client, p *point) error
 		}
 	case PointWatch:
 		if err = set(p.Start, p.End, p.Mode, p.Condition); err != nil {
+			return fail(err)
+		}
+	case PointBasicVar:
+		if err = s.installBasicVar(cctx, c, p, &created); err != nil {
 			return fail(err)
 		}
 	case PointBasicLine:

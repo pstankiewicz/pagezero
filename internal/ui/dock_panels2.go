@@ -193,7 +193,7 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	bps := s.ctl.Breakpoints.List()
 	var watches []debugger.Point
 	for _, p := range snap.Points {
-		if p.Kind == debugger.PointWatch {
+		if p.Kind == debugger.PointWatch || p.Kind == debugger.PointBasicVar {
 			watches = append(watches, p)
 		}
 	}
@@ -312,7 +312,14 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if w.End != w.Start {
 				rng += fmt.Sprintf("-$%04X", w.End)
 			}
-			pp.cols(0, row, cLoc, accessText(w.Mode)+" "+rng, colText)
+			locText := accessText(w.Mode) + " " + rng
+			if w.Kind == debugger.PointBasicVar {
+				locText = "var " + w.Var
+				if w.End >= w.Start && w.Start != 0 {
+					locText += fmt.Sprintf(" $%04X", w.Start)
+				}
+			}
+			pp.cols(0, row, cLoc, locText, colText)
 			pp.cols(0, row, cCond, s.tr.T("dbg_lbl_cond")+" "+opt(w.Condition), colText)
 			cond := w.Condition
 			cell(row, cCond, 18, func() {

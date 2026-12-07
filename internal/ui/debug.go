@@ -383,6 +383,8 @@ func (s *state) reasonText(r debugger.Reason) string {
 		return s.tr.T("dbg_reason_basicerror")
 	case debugger.ReasonStart:
 		return s.tr.T("dbg_reason_start")
+	case debugger.ReasonBasicVar:
+		return s.tr.T("dbg_reason_basicvar")
 	}
 	return s.tr.T("dbg_reason_other")
 }

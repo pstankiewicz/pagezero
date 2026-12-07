@@ -380,6 +380,20 @@ func (s *Session) AddWatchpoint(_ context.Context, spec debugger.WatchSpec) (deb
 	return p, nil
 }
 
+// AddBasicVarWatch implements ide.DebugSession.
+func (s *Session) AddBasicVarWatch(_ context.Context, spec debugger.BasicVarSpec) (debugger.Point, error) {
+	s.record("AddBasicVarWatch %s", spec.Var)
+	if s.Fail != nil {
+		return debugger.Point{}, s.Fail
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := debugger.Point{ID: s.nextID, Kind: debugger.PointBasicVar, Var: spec.Var, Enabled: true}
+	s.nextID++
+	s.points = append(s.points, p)
+	return p, nil
+}
+
 func (s *Session) edit(id int, f func(p *debugger.Point)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

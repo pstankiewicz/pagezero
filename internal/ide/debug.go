@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
+	"pagezero/internal/c64/basicvars"
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/machine"
@@ -59,6 +61,7 @@ type DebugSession interface {
 
 	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
 	AddWatchpoint(ctx context.Context, spec debugger.WatchSpec) (debugger.Point, error)
+	AddBasicVarWatch(ctx context.Context, spec debugger.BasicVarSpec) (debugger.Point, error)
 	RemovePoint(ctx context.Context, id int) error
 	SetPointEnabled(ctx context.Context, id int, enabled bool) error
 	SetPointCondition(ctx context.Context, id int, cond string) error
@@ -528,6 +531,18 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 
 // AddWatch adds a watchpoint described by text, see [ParseWatch].
 func (d *Debug) AddWatch(text string) error {
+	if name, ok := basicVarText(text, d.basic); ok {
+		ref, err := basicvars.ParseRef(name)
+		if err != nil {
+			return msgErr("watch_basicvar", fmt.Sprintf("%q is not a BASIC variable", name), name)
+		}
+		d.do(func(ctx context.Context) error {
+			_, err := d.sess.AddBasicVarWatch(ctx, debugger.BasicVarSpec{Var: ref.String()})
+			d.bump()
+			return err
+		})
+		return nil
+	}
 	spec, err := ParseWatch(d.info, text)
 	if err != nil {
 		return err
@@ -541,6 +556,26 @@ func (d *Debug) AddWatch(text string) error {
 		return err
 	})
 	return nil
+}
+
+// basicVarText says whether the text of a watchpoint names a BASIC variable
+// and returns the name: "var A$" anywhere, and a bare name ("A$", "N%(2)",
+// "COUNT") in a BASIC program, when it is not an address.
+func basicVarText(text string, basic bool) (string, bool) {
+	t := strings.TrimSpace(text)
+	if len(t) > 4 && strings.EqualFold(t[:4], "var ") {
+		return strings.TrimSpace(t[4:]), true
+	}
+	if !basic || t == "" {
+		return "", false
+	}
+	if c := t[0]; !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') {
+		return "", false
+	}
+	if f := strings.Fields(t); len(f) > 1 && len(f[0]) <= 3 && strings.Trim(strings.ToLower(f[0]), "rwx") == "" {
+		return "", false // an access letter before an address
+	}
+	return t, true
 }
 
 // RemovePoint deletes a point by its session id.

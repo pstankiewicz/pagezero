@@ -31,6 +31,8 @@ func (s *state) errText(err error) string {
 		return s.tr.TF("watch_syntax", data)
 	case "watch_length":
 		return s.tr.TF("watch_length", data)
+	case "watch_basicvar":
+		return s.tr.TF("watch_basicvar", data)
 	case "mark_kind":
 		return s.tr.TF("mark_kind", data)
 	case "mark_order":
