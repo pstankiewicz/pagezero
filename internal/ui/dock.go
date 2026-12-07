@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"strings"
 	"sync"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -42,6 +43,7 @@ const (
 	tabProfile
 	tabTimeline
 	tabSID
+	tabSnapshots
 	numTabs
 )
 
@@ -83,7 +85,12 @@ type debugUI struct {
 	memMoved bool
 	ioOpen   map[uint16]bool // expanded I/O registers
 
-	prompt   prompt
+	prompt prompt
+	// The live preview: reads per second (0: off), when the last read was
+	// asked for, and whether the last snapshot is a live one.
+	liveHz   int
+	liveAt   time.Time
+	liveSnap bool
 	note     string // the last problem with what the user typed
 	rowH, cw int
 	metric   unit.Metric
@@ -318,7 +325,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
 	// The profiler tabs are wide and have no use for the registers.
-	if d.retained || d.tab == tabProfile || d.tab == tabTimeline {
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots {
 		regW = -gtx.Dp(6)
 	}
 	top := stripH
@@ -344,6 +351,10 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	py := dims.Y - d.rowH
 	pp.fill(image.Rect(0, py, dims.X, dims.Y), colBar)
 	s.layoutPrompt(pp, gtx, py, dims.X)
+	if s.liveOn() {
+		// The next live read: no frames are asked for otherwise.
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(d.liveHz))})
+	}
 	return layout.Dimensions{Size: dims}
 }
 

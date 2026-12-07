@@ -37,6 +37,7 @@ import (
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
+	"pagezero/internal/snapshot"
 )
 
 // Options configures Run.
@@ -111,6 +112,11 @@ const (
 
 // state is the window's UI state.
 type state struct {
+	// The VICE snapshots of the project, read again when snapDirty.
+	snaps     []snapshot.Entry
+	snapsErr  error
+	snapDirty bool
+
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
 
 	tr         *i18n.Localizer

@@ -64,6 +64,9 @@ var vscodeBindings = []Binding{
 	{CmdStepInto, key.NameF11, 0, false},
 	{CmdStepOut, key.NameF11, shift, false},
 	{CmdStepFrame, key.NameF7, 0, false},
+	{CmdHotReload, key.NameF5, alt, false},
+	{CmdSnapshotSave, key.NameF6, alt, false},
+	{CmdSnapshotRestore, key.NameF7, alt, false},
 	{CmdNextProblem, key.NameF8, 0, false},
 	{CmdPrevProblem, key.NameF8, shift, false},
 	{CmdGfxEditAtCaret, key.NameF4, 0, false},
@@ -158,6 +161,9 @@ var jetbrainsBindings = []Binding{
 	{CmdPrevProblem, key.NameF2, shift, false},
 	{CmdGfxEditAtCaret, key.NameF4, 0, false},
 	{CmdGfxImport, key.NameF4, shift, false},
+	{CmdHotReload, key.NameF5, alt, false},
+	{CmdSnapshotSave, key.NameF6, alt, false},
+	{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
 
 	{CmdFileNew, "N", mod, false},
 	{CmdFileOpen, "O", mod | shift, false},

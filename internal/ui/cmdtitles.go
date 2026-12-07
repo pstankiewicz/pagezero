@@ -188,6 +188,16 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_step_frame")
 	case ide.CmdRunToRaster:
 		return s.tr.T("cmd_run_to_raster")
+	case ide.CmdHotReload:
+		return s.tr.T("cmd_hot_reload")
+	case ide.CmdHotReloadJump:
+		return s.tr.T("cmd_hot_reload_jump")
+	case ide.CmdSnapshotSave:
+		return s.tr.T("cmd_snapshot_save")
+	case ide.CmdSnapshotRestore:
+		return s.tr.T("cmd_snapshot_restore")
+	case ide.CmdSnapshotList:
+		return s.tr.T("cmd_snapshot_list")
 	case ide.CmdStopOnBRK:
 		return s.tr.T("cmd_stop_on_brk")
 	case ide.CmdStopOnIRQ:

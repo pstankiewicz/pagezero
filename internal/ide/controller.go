@@ -181,26 +181,32 @@ type Job struct {
 type Kind int
 
 const (
-	KindNone           Kind = iota
-	KindBuilding            // Status.Target is being built
-	KindBuilt               // build succeeded, Status.Result
-	KindBuildFailed         // build ran and has errors, Status.Result
-	KindCancelled           // a build or launch was cancelled
-	KindError               // the build could not be attempted, Status.Err
-	KindLaunching           // starting VICE
-	KindRunning             // VICE is running the program
-	KindStopped             // the user stopped VICE
-	KindExited              // VICE ended by itself, cleanly
-	KindCrashed             // VICE failed to start or ended abnormally
-	KindNoVice              // the emulator program is not set
-	KindSending             // sending the build to the Ultimate
-	KindSent                // the Ultimate has the program (Status.Sent says what it was)
-	KindUltimateFailed      // sending failed, Status.Err
-	KindNoUltimate          // ultimate.host is not set
-	KindTesting             // checking the connection to the Ultimate
-	KindTestOK              // the Ultimate answered, Status.Version
-	KindNoDialect           // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
-	KindBadSIDChips         // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
+	KindNone             Kind = iota
+	KindBuilding              // Status.Target is being built
+	KindBuilt                 // build succeeded, Status.Result
+	KindBuildFailed           // build ran and has errors, Status.Result
+	KindCancelled             // a build or launch was cancelled
+	KindError                 // the build could not be attempted, Status.Err
+	KindLaunching             // starting VICE
+	KindRunning               // VICE is running the program
+	KindStopped               // the user stopped VICE
+	KindExited                // VICE ended by itself, cleanly
+	KindCrashed               // VICE failed to start or ended abnormally
+	KindNoVice                // the emulator program is not set
+	KindSending               // sending the build to the Ultimate
+	KindSent                  // the Ultimate has the program (Status.Sent says what it was)
+	KindUltimateFailed        // sending failed, Status.Err
+	KindNoUltimate            // ultimate.host is not set
+	KindTesting               // checking the connection to the Ultimate
+	KindTestOK                // the Ultimate answered, Status.Version
+	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
+	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
+	KindReloaded              // hot reload wrote the changes into the running program, Status.Reload
+	KindReloadRestarted       // hot reload was not possible, the program was restarted, Status.Reload.Reason says why
+	KindReloadFailed          // hot reload failed, Status.Err
+	KindSnapshotSaved         // a VICE snapshot was saved, Status.Snapshot
+	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
+	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
 )
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
@@ -238,6 +244,12 @@ type Status struct {
 	// is set but unusable ("" when it is not set). SettingsKey and
 	// SettingsPath say where to set it ("dialects.simons").
 	DialectName, DialectWhy string
+
+	// For KindReloaded and KindReloadRestarted: what the hot reload did.
+	Reload ReloadInfo
+	// For KindSnapshotSaved and KindSnapshotRestored: the name of the
+	// snapshot.
+	Snapshot string
 }
 
 // live is the running emulator and who ended it.
@@ -245,6 +257,13 @@ type live struct {
 	sess Session
 	dbg  *Debug      // nil unless debugging
 	byUs atomic.Bool // we are stopping it on purpose
+
+	// What was started, for hot reload and snapshots; the fields below are
+	// guarded by the controller's mutex.
+	job Job
+	res *build.Result
+	img *prgImage    // the program in memory; nil when it cannot be reloaded into
+	why ReloadReason // then why
 }
 
 // Controller runs builds and the emulator in the background, one at a time,
@@ -381,6 +400,11 @@ func (c *Controller) publish(f func(*Status), done bool) {
 }
 
 func (c *Controller) goRun(ctx context.Context, cancel context.CancelFunc, job Job) {
+	c.goDo(cancel, func() func(*Status) { return c.run(ctx, job) })
+}
+
+// goDo runs a job, which returns the last status change, and finishes it.
+func (c *Controller) goDo(cancel context.CancelFunc, f func() func(*Status)) {
 	var final func(*Status)
 	func() {
 		defer func() {
@@ -388,7 +412,7 @@ func (c *Controller) goRun(ctx context.Context, cancel context.CancelFunc, job J
 				final = func(st *Status) { st.Kind = KindError; st.Err = fmt.Errorf("internal error: %v", r) }
 			}
 		}()
-		final = c.run(ctx, job)
+		final = f()
 	}()
 	cancel()
 	c.publish(final, true)
@@ -577,7 +601,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return c.crashed(err, err.Error())
 		}
 	}
-	l := &live{sess: sess}
+	l := &live{sess: sess, job: job, res: res}
+	l.img, l.why = imageOf(res)
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {

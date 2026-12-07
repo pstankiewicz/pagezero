@@ -94,6 +94,10 @@ type Emulator struct {
 	// WarpUntilStart runs the emulator at full speed while it boots and
 	// loads the program.
 	WarpUntilStart bool `toml:"warp_until_start"`
+	// HotReloadJump is where a hot reload makes the program continue: an
+	// address ($0810) or a label of the program. Empty means the program
+	// goes on where it was. It is a user setting only.
+	HotReloadJump string `toml:"hot_reload_jump"`
 }
 
 // NTSC reports whether the video standard is NTSC.
@@ -129,6 +133,31 @@ type Debug struct {
 	// MeasureCalls is how many calls "measure function" runs: 0 for one, at
 	// most [MaxMeasureCalls].
 	MeasureCalls int `toml:"measure_calls"`
+	// LivePreview shows the memory and the screen tabs of the debug dock
+	// while the program runs (every read stops the emulator for about a
+	// frame, see the manual). Off by default. LivePreviewHz is the number of
+	// reads per second: 0 for the default ([DefaultLiveHz]), at most
+	// [MaxLiveHz].
+	LivePreview   bool `toml:"live_preview"`
+	LivePreviewHz int  `toml:"live_preview_hz"`
+}
+
+// Limits of Debug.LivePreviewHz.
+const (
+	DefaultLiveHz = 5
+	MaxLiveHz     = 25
+)
+
+// LiveHz returns the number of live preview reads per second, 0 when the
+// preview is off.
+func (d Debug) LiveHz() int {
+	if !d.LivePreview {
+		return 0
+	}
+	if d.LivePreviewHz <= 0 {
+		return DefaultLiveHz
+	}
+	return min(d.LivePreviewHz, MaxLiveHz)
 }
 
 // MaxMeasureCalls is the most calls one measurement takes.
@@ -348,11 +377,17 @@ func (s Settings) Validate() error {
 	default:
 		return fmt.Errorf("settings: emulator.video %q must be \"pal\" or \"ntsc\"", s.Emulator.Video)
 	}
+	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
+		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
+	}
 	if n := s.LSP.IdleSeconds; n < 0 || n > MaxLSPIdleSeconds {
 		return fmt.Errorf("settings: lsp.idle_seconds %d must be between 0 and %d", n, MaxLSPIdleSeconds)
 	}
 	if n := s.Debug.MeasureCalls; n < 0 || n > MaxMeasureCalls {
 		return fmt.Errorf("settings: debug.measure_calls %d must be between 0 and %d", n, MaxMeasureCalls)
+	}
+	if n := s.Debug.LivePreviewHz; n < 0 || n > MaxLiveHz {
+		return fmt.Errorf("settings: debug.live_preview_hz %d must be between 0 and %d", n, MaxLiveHz)
 	}
 	if n := s.Debug.HistoryLength; n < 0 || n > MaxHistoryLength {
 		return fmt.Errorf("settings: debug.history_length %d must be between 0 and %d", n, MaxHistoryLength)

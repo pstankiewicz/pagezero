@@ -72,6 +72,16 @@ const (
 	CmdToggleBreakpoint Command = "breakpoint.toggle"
 	CmdToggleDebugDock  Command = "debug.panels.toggle"
 
+	// Hot reload rebuilds and writes only the changed bytes into the running
+	// program; the second asks where to continue. The snapshot commands save
+	// the state of VICE under a time stamp, restore the newest one, and show
+	// the list (a tab of the debug dock).
+	CmdHotReload       Command = "debug.hotReload"
+	CmdHotReloadJump   Command = "debug.hotReloadJump"
+	CmdSnapshotSave    Command = "snapshot.save"
+	CmdSnapshotRestore Command = "snapshot.restore"
+	CmdSnapshotList    Command = "snapshot.list"
+
 	// The cycle stopwatch: CmdStopwatchReset zeroes it, CmdMeasureFunction
 	// measures the function at the caret (or the selected call-stack row) and
 	// CmdMeasureCancel ends a measurement under way. They have no default key.
@@ -224,6 +234,7 @@ var AllCommands = []Command{
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,

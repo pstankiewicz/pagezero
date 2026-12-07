@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pagezero/internal/debugger"
@@ -48,6 +49,12 @@ type DebugSession interface {
 	SetRegister(ctx context.Context, name string, value uint16) error
 	ReadMemory(ctx context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error)
 	WriteMemory(ctx context.Context, bank string, addr uint16, data []byte) error
+	// SetDebugInfo replaces the source information after a hot reload.
+	SetDebugInfo(lines, basic debugger.Lines, table *debugger.LineTable)
+	// SaveSnapshot and LoadSnapshot save and restore the state of VICE in a
+	// file at an absolute path.
+	SaveSnapshot(ctx context.Context, path string) error
+	LoadSnapshot(ctx context.Context, path string) error
 	CallStack(ctx context.Context) ([]debugger.Frame, error)
 	History(ctx context.Context, n int) (debugger.History, error)
 	ResetStopwatch(ctx context.Context) error
@@ -109,7 +116,7 @@ func (s DebugStatus) Stopped() bool { return s.Active && s.State == debugger.Sto
 type Debug struct {
 	sess   DebugSession
 	bps    *Breakpoints
-	info   *debuginfo.Info
+	infoP  atomic.Pointer[debuginfo.Info] // see dinfo; replaced by a hot reload
 	basic  bool
 	notify func() // the controller publishes the new status
 
@@ -152,7 +159,8 @@ func newDebug(sess DebugSession, bps *Breakpoints, info *debuginfo.Info, basic b
 	if notify == nil {
 		notify = func() {}
 	}
-	d := &Debug{sess: sess, bps: bps, info: info, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.C64.PAL}
+	d := &Debug{sess: sess, bps: bps, basic: basic, notify: notify, state: sess.State(), applied: map[int]*applied{}, timing: machine.C64.PAL}
+	d.infoP.Store(info)
 	d.stop = sess.LastStop()
 	return d
 }
@@ -186,7 +194,9 @@ func (d *Debug) Logs() []string {
 }
 
 // Info is the debug information of the build being debugged; nil for none.
-func (d *Debug) Info() *debuginfo.Info { return d.info }
+func (d *Debug) Info() *debuginfo.Info { return d.dinfo() }
+
+func (d *Debug) dinfo() *debuginfo.Info { return d.infoP.Load() }
 
 // Basic reports whether the program is a BASIC program.
 func (d *Debug) Basic() bool { return d.basic }
@@ -524,7 +534,7 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 
 // AddWatch adds a watchpoint described by text, see [ParseWatch].
 func (d *Debug) AddWatch(text string) error {
-	spec, err := ParseWatch(d.info, text)
+	spec, err := ParseWatch(d.dinfo(), text)
 	if err != nil {
 		return err
 	}

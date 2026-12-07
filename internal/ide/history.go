@@ -91,8 +91,8 @@ func (d *Debug) fetchHistory(ctx context.Context, snap *Snapshot, n int) {
 // historyRows names the entries, newest first.
 func (d *Debug) historyRows(es []debugger.HistoryEntry) []HistoryRow {
 	var labels func(uint16) (string, bool)
-	if d.info != nil {
-		labels = d.info.LabelAt
+	if d.dinfo() != nil {
+		labels = d.dinfo().LabelAt
 	}
 	rows := make([]HistoryRow, len(es))
 	for i, e := range es {
@@ -100,11 +100,11 @@ func (d *Debug) historyRows(es []debugger.HistoryEntry) []HistoryRow {
 		if in := m6502.Disassemble(e.Bytes, e.PC, 1, labels); len(in) == 1 && !in[0].Data && in[0].Size == len(e.Bytes) {
 			r.Text = in[0].Text
 		}
-		if d.info != nil {
-			if s, off, ok := d.info.Symbol(e.PC); ok && off == 0 {
+		if d.dinfo() != nil {
+			if s, off, ok := d.dinfo().Symbol(e.PC); ok && off == 0 {
 				r.Label = s.Name
 			}
-			if loc, ok := d.info.LineAt(e.PC); ok {
+			if loc, ok := d.dinfo().LineAt(e.PC); ok {
 				r.File, r.Line, r.HasLine = loc.File, loc.Line, true
 			}
 		}

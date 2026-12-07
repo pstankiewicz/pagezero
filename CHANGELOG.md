@@ -128,6 +128,23 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   confirmation. It stays inside the project
   folder, skips binary and large files and links, and keeps CRLF.
 
+**VICE: hot reload, snapshots, live preview**
+
+- Hot reload (Alt+F5): rebuild and write only the changed bytes into the
+  running VICE without a reset, with an optional jump to an address or label;
+  breakpoints are kept; an unsafe change (load address, size or segments, BASIC,
+  disks, cartridges) restarts the program and says why.
+- VICE snapshots (Alt+F6 save, Alt+F7 restore the newest): kept under
+  `.pagezero/snapshots/` of the project (git-ignored by a file of its own) with
+  a name, a note and a time; a Snapshots tab lists, renames, restores and
+  deletes them.
+- Live memory and screen preview while the program runs, behind
+  `debug.live_preview`; the read cost was measured (about 12 ms per read, under
+  5 % of the emulation at 64 KB x 25 reads/s) and is recorded in the spec.
+- Fixed: after a command of the binary monitor in a plain run (Ctrl+F5), such as
+  a live edit from a graphics editor, VICE stayed stopped; it is resumed now.
+  Restoring a snapshot under the debugger no longer leaves the session stuck.
+
 **Debugging, editing and graphics fixes**
 
 - Breakpoints are saved in the session with their conditions, ignore counts

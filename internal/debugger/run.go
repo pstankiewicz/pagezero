@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
@@ -285,10 +284,10 @@ func (s *Session) RunTo(ctx context.Context, addr uint16) error {
 
 // RunToLine runs to the first address of a source line (through Lines).
 func (s *Session) RunToLine(ctx context.Context, file string, line int) error {
-	if s.opt.Lines == nil {
+	if s.srcLines() == nil {
 		return ErrNoLines
 	}
-	addrs := dedupe(s.opt.Lines.AddrsOf(file, line))
+	addrs := dedupe(s.srcLines().AddrsOf(file, line))
 	if len(addrs) == 0 {
 		return ErrNoCode
 	}
@@ -528,8 +527,9 @@ func (s *Session) SaveSnapshot(ctx context.Context, path string) error {
 	return c.Dump(cctx, path, false, true)
 }
 
-// LoadSnapshot restores a snapshot. VICE then lets the CPU run (measured on
-// 3.10); if it does not, the session reports a new stop at the restored PC.
+// LoadSnapshot restores a snapshot. VICE may leave the CPU in the monitor
+// afterwards (it does on some versions, and lets it run on others), so the
+// session sends an explicit resume; that does no harm to a CPU that runs.
 func (s *Session) LoadSnapshot(ctx context.Context, path string) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
@@ -540,23 +540,15 @@ func (s *Session) LoadSnapshot(ctx context.Context, path string) error {
 	}
 	cctx, cancel := s.callCtx(ctx)
 	err = c.Undump(cctx, path)
+	if err == nil {
+		err = c.Resume(cctx)
+	}
 	cancel()
 	if err != nil {
 		release()
 		return err
 	}
 	s.afterResumingCommand(ctx)
-	// If VICE did not resume, the CPU sits in the monitor: release it.
-	select {
-	case <-time.After(300 * time.Millisecond):
-	case <-ctx.Done():
-	}
-	s.mu.Lock()
-	halted := s.cpuHalted
-	s.mu.Unlock()
-	if halted {
-		s.releaseFunc()()
-	}
 	return nil
 }
 

@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/op/paint"
 
@@ -31,6 +33,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStopOnNMI, func() { s.toggleStopOn(ide.InterruptNMI) })
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
+	s.registerViceCommands()
 	s.registerMeasureCommands()
 	s.registerProfileCommands()
 }
@@ -237,11 +240,22 @@ func (s *state) pollDebug() {
 	if s.dbg == nil {
 		s.dbg = newDebugUI()
 		s.dbg.gen = ds.Gen
+		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
 	}
 	d := s.dbg
 	if snap := d.take(); snap != nil {
 		d.busy = false
-		if snap.Gen == ds.Gen && ds.Stopped() {
+		if snap.Live {
+			// A read of the running program: the memory and screen tabs only.
+			if ds.State == debugger.Running && !ds.Measure.Running {
+				d.snap, d.have, d.liveSnap = *snap, true, true
+				if snap.Screen != nil && snap.Screen != d.screenImg {
+					d.screenImg = snap.Screen
+					d.screenOp = paint.NewImageOp(snap.Screen)
+				}
+			}
+		} else if snap.Gen == ds.Gen && ds.Stopped() {
+			d.liveSnap = false
 			d.snap, d.have = *snap, true
 			if snap.Screen != nil && snap.Screen != d.screenImg {
 				d.screenImg = snap.Screen
@@ -268,14 +282,61 @@ func (s *state) pollDebug() {
 			s.showStop(ds.Stop)
 			s.refreshDebug()
 		} else {
-			d.have = false
+			d.have = d.have && d.liveSnap && s.liveTab()
 			s.clearExec()
 		}
 	}
+	s.liveTick()
 	if d.memMoved {
 		d.memMoved = false
 		s.refreshDebug()
 	}
+}
+
+// liveTab reports whether the shown tab has a live view.
+func (s *state) liveTab() bool {
+	return s.dbg != nil && (s.dbg.tab == tabMemory || s.dbg.tab == tabScreen)
+}
+
+// liveOn reports whether the live preview should be read now: it is on in
+// the settings, the program runs, and the memory or screen tab is visible.
+func (s *state) liveOn() bool {
+	d := s.dbg
+	return d != nil && d.liveHz > 0 && !d.hidden && !d.retained && s.liveTab() &&
+		s.dbgStatus.Active && s.dbgStatus.State == debugger.Running && !s.dbgStatus.Measure.Running
+}
+
+// liveTick asks for the next live read when it is due. Nothing is read while
+// the preview is off, the program is stopped, or the tab is not shown.
+func (s *state) liveTick() {
+	d := s.dbg
+	if !s.liveOn() || d.busy {
+		return
+	}
+	period := time.Second / time.Duration(d.liveHz)
+	if time.Since(d.liveAt) < period {
+		return
+	}
+	dbg := s.ctl.Debug()
+	if dbg == nil {
+		return
+	}
+	d.liveAt = time.Now()
+	d.busy = true
+	req := s.request()
+	req.Live = true
+	wake := s.wake
+	go func() {
+		var snap ide.Snapshot
+		defer func() {
+			if r := recover(); r != nil {
+				snap = ide.Snapshot{}
+			}
+			d.deliver(snap)
+			wake()
+		}()
+		snap = dbg.Fetch(context.Background(), req)
+	}()
 }
 
 // showStop opens the file and marks the line the program stopped on. Without

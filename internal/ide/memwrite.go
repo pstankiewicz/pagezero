@@ -33,8 +33,8 @@ func (c *Controller) SessionRunning() bool {
 func (c *Controller) DebugInfo() *debuginfo.Info {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.sess != nil && c.sess.dbg != nil && c.sess.dbg.info != nil {
-		return c.sess.dbg.info
+	if c.sess != nil && c.sess.dbg != nil && c.sess.dbg.dinfo() != nil {
+		return c.sess.dbg.dinfo()
 	}
 	if c.st.Result != nil && c.st.Result.Debug != nil {
 		return c.st.Result.Debug
@@ -119,5 +119,7 @@ func writeSession(l *live, job memJob) error {
 	if !ok {
 		return errors.New("ide: the emulator session has no monitor connection")
 	}
+	// The write stops the CPU in the monitor; Resume lets the program go on.
+	defer func() { _ = m.Client().Resume(context.WithoutCancel(ctx)) }()
 	return m.Client().MemorySet(ctx, binmon.MemMain, 0, job.addr, job.data, false)
 }

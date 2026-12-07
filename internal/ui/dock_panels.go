@@ -18,7 +18,7 @@ func (s *state) dockTabNames() []string {
 	return []string{
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
 		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
-		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"),
+		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_snapshots"),
 	}
 }
 
@@ -112,8 +112,11 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	case tabTimeline:
 		s.layoutTimeline(pp, r)
 		return
+	case tabSnapshots:
+		s.layoutSnapshots(pp, r)
+		return
 	}
-	if !s.dbgStatus.Stopped() {
+	if !s.dbgStatus.Stopped() && !(d.have && d.liveSnap && s.liveTab()) {
 		pp.text(0, 0, r.Dx(), s.tr.T("dbg_running"), colDim)
 		return
 	}

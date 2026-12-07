@@ -927,6 +927,36 @@ stops at your breakpoints; F5 continues a stopped program. Ctrl+F5 runs without
 the debugger. Shift+F5 stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
+**Hot reload.** `Debug > Hot Reload` (Alt+F5) rebuilds the running program and
+writes only the bytes that changed into the memory of the running VICE: no
+reset, the program keeps its state, and the breakpoints stay (they move to the
+new addresses of their lines). Code under the BASIC ROM, the I/O area and the
+KERNAL is written to the RAM bank. The status bar says how many bytes went in.
+`Debug > Hot Reload and Jump to...` asks for an address or a label and makes the
+program continue there; `emulator.hot_reload_jump` in `settings.toml` does the
+same for every Alt+F5. A reload is possible only while the new build has the
+layout of the one in memory: same load address, same size and same segments.
+Otherwise (and for BASIC programs, disks and cartridges) the program is
+restarted the normal way and the status bar says why. It also works with Ctrl+F5
+runs, but without the debugger there are no breakpoints to keep. A failed build
+leaves the program as it was.
+
+**Snapshots.** Alt+F6 (`Debug > Save VICE Snapshot`) saves the whole state of
+the machine; Alt+F7 restores the newest one: "go back to the moment before the
+bug". Snapshots live in `.pagezero/snapshots/` of the project, which keeps
+itself out of Git with a `.gitignore` of its own. `Debug > VICE Snapshots` opens
+the Snapshots tab of the debug dock: click a name or a note to change it,
+`restore` or `delete` act on a row, and `[+ save snapshot]` saves one. Up to 100
+snapshots are kept; each is a file of a few hundred KB. The program runs on after a
+restore and the debugger keeps its breakpoints.
+
+**Live preview.** With `live_preview = true` under `[debug]` in `settings.toml`
+the Memory and Screen tabs stay current while the program runs, at
+`live_preview_hz` reads per second (default 5, at most 25). Each read stops
+VICE for about a frame; measured, 64 KB at 25 reads a second costs under 5 % of
+the emulation speed. Nothing is read while the program is stopped, the dock is
+hidden or another tab is shown.
+
 **Frames, raster lines and interrupts.** `Debug > Step One Frame` (F7) runs
 until the raster comes round to its line again and stops there.
 `Debug > Run to Raster Line...` asks for a line (0 to 511, `$` for hex) and
@@ -1389,6 +1419,9 @@ Windows treats it as AltGr (Polish letters).
 | --- | --- |
 | Mod+Shift+B | Build |
 | Ctrl+F5 | Build and Run |
+| Alt+F5 | Hot Reload |
+| Alt+F6 | Save VICE Snapshot |
+| Alt+F7 | Restore Last VICE Snapshot |
 | Shift+F5 | Stop |
 | F5 | Start Debugging / Continue |
 | F6 | Pause |
@@ -1551,8 +1584,7 @@ These items of the design are not implemented in this version:
   Settings`; the rest is edited in `settings.toml`; the language is also
   chosen in `View > Language`, see section 20).
 - Vim mode and the command-line `:` commands.
-- Hot reload of a running program, VICE snapshots, the
-  table generator, calculator, hex editor and the other small tools of the
+- The table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
 - Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.

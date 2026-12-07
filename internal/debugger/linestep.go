@@ -306,7 +306,7 @@ func Step(m Machine, t *LineTable, mode StepMode, breakpoints map[uint16]bool, m
 // CanStepLine reports whether the program is stopped on a line of the line
 // table: only then do the step commands go by lines.
 func (s *Session) CanStepLine() bool {
-	if s.opt.LineTable.Empty() {
+	if s.lineTable().Empty() {
 		return false
 	}
 	s.mu.Lock()
@@ -314,7 +314,7 @@ func (s *Session) CanStepLine() bool {
 	if s.state != Stopped || s.last == nil {
 		return false
 	}
-	_, ok := s.opt.LineTable.LineAt(s.last.PC)
+	_, ok := s.lineTable().LineAt(s.last.PC)
 	return ok
 }
 
@@ -325,7 +325,7 @@ func (s *Session) StepLine(ctx context.Context, mode StepMode) error {
 	if _, err := ParseStepMode(string(mode)); err != nil {
 		return err
 	}
-	t := s.opt.LineTable
+	t := s.lineTable()
 	if t.Empty() {
 		return ErrNoLines
 	}
