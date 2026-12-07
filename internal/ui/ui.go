@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/font"
 	"gioui.org/font/gofont"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -40,6 +41,7 @@ import (
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/snapshot"
+	"pagezero/internal/ui/fontglyph"
 )
 
 // Options configures Run.
@@ -260,7 +262,7 @@ type state struct {
 func newState(opts Options, wake func()) *state {
 	th := material.NewTheme()
 	// Embedded fonts only: scanning system fonts costs startup time.
-	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), view.MonoFaces()...)))
+	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(textFaces()))
 	th.Palette.Bg = view.DefaultStyle.Gutter
 	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
 	th.TextSize = 13
@@ -696,4 +698,11 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		)
 	})
 	return layout.Dimensions{Size: size}
+}
+
+// textFaces is the font collection of the UI: the Go fonts, the editor's mono
+// font, and last the symbol font, which the shaper uses only for runes the
+// others lack (the macOS key glyphs in the menus).
+func textFaces() []font.FontFace {
+	return append(append(gofont.Regular(), view.MonoFaces()...), fontglyph.Faces()...)
 }
