@@ -168,9 +168,19 @@ func (c *fakeChip) ScopeTake(dst *[3][]int16) {
 }
 
 // writesTo returns the writes to a register.
+// tuneWrites is the writes without the one of the reset: the engine starts a
+// PSID tune's chips with the volume at 15 (Engine.Start), at cycle 0.
+func (c *fakeChip) tuneWrites() []fakeWrite {
+	if len(c.writes) > 0 && c.writes[0] == (fakeWrite{0, 0x18, 0x0F}) {
+		return c.writes[1:]
+	}
+	return c.writes
+}
+
+// writesTo is the tune's writes to a register (tuneWrites).
 func (c *fakeChip) writesTo(reg uint8) []fakeWrite {
 	var out []fakeWrite
-	for _, w := range c.writes {
+	for _, w := range c.tuneWrites() {
 		if w.Reg == reg {
 			out = append(out, w)
 		}

@@ -348,11 +348,18 @@ func TestSecondAndThirdSID(t *testing.T) {
 	if w := c1.writesTo(0); len(w) != 2 || w[0].Val != 0x11 || w[1].Val != 0x44 {
 		t.Errorf("chip 1: %+v", c1.writes)
 	}
-	if w := c2.writes; len(w) != 2 || w[0].Val != 0x22 || w[1].Reg != 31 || w[1].Val != 0x55 {
+	if w := c2.tuneWrites(); len(w) != 2 || w[0].Val != 0x22 || w[1].Reg != 31 || w[1].Val != 0x55 {
 		t.Errorf("chip 2: %+v", c2.writes)
 	}
-	if w := c3.writes; len(w) != 1 || w[0].Val != 0x33 {
+	if w := c3.tuneWrites(); len(w) != 1 || w[0].Val != 0x33 {
 		t.Errorf("chip 3: %+v", c3.writes)
+	}
+	// Every chip of a PSID tune starts with the volume at 15, as in
+	// libsidplayfp and vsid.
+	for i, c := range *chips {
+		if len(c.writes) == 0 || c.writes[0] != (fakeWrite{0, 0x18, 0x0F}) {
+			t.Errorf("chip %d does not start with the volume at 15: %+v", i+1, c.writes)
+		}
 	}
 	snap := e.Snapshot()
 	if len(snap.SIDs) != 3 || snap.SIDs[1].Regs[0] != 0x22 || snap.SIDs[0].Regs[0] != 0x44 {

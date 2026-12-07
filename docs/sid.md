@@ -647,7 +647,10 @@ was not run here. `goldenEngineHash` changed once more with the two cycles of th
 raster interrupt (see VIC-II bus timing) and once more when the RAM started with the
 power-on pattern of x64sc (the test tune now clears its counter in `init`, which
 moves its play routine); both were made on macOS arm64 only, the release images
-were not run again.
+were not run again. `goldenEngineHash` and `goldenStereoHash` changed again
+when a PSID tune's chips started with the volume at 15 (the tone tune; the
+stereo tune's second chip, which plays nothing, now has the volume step of a
+6581); `goldenChipHash` and `goldenMUSHash` did not.
 
 , the 32 registers as last written and OSC3/ENV3.
 `SeekFrame` restarts the song and runs it silently to a frame. A JAM opcode
@@ -692,9 +695,6 @@ thread, no hardware) or a fake `Output`. The real output is played only by
   (above); a MUS tune is not bit-exact with Compute!'s player.
 - The CIA serial register and ports, the VIC's drawing, the SID reads of the
   paddles.
-- The volume register of a PSID tune starts at 0; vsid's driver sets it to 15
-  before init, so a tune that never writes it plays in vsid and is silent here
-  (34 tunes in HVSC, sixth run above).
 - The SFX editor, music in the project and music debugging (another branch).
 - Drag and drop of files onto the window: Gio 0.10 has no event for it, so
   tunes are opened through File > Open, the explorer, the recent list, the
@@ -1099,8 +1099,13 @@ the check on a copy of the collection (both skip without the variable).
   - 34 of the 138 never write the volume register in 3 s (Amiga,
     Circus_Charlie, Spy_vs_Spy_III, Explorer, Buddha, Super_Deal and others,
     most with the same writes as vsid). vsid's driver writes `$D418 = $0F`
-    before init, so they play there; the engine's chip starts at volume 0
-    and they are silent. Not changed yet (see "Not done").
+    before init, and libsidplayfp resets every chip with the volume at 15
+    (`c64sid::reset`, `reSIDfpEmu::reset`), so they play there; the engine's
+    chips started at volume 0 and they were silent. Now `Start` writes `$0F`
+    to `$18` of every chip of a PSID tune (not MUS) with the reset, which
+    takes no cycle of the driver, so write traces and cycles stay as they
+    were: all 34 have a changing level in the scan, and 28 make vsid's
+    writes (the other 6 are among those below).
   - 4 make the same writes as far as the shorter list goes but stop early
     (Task-F 19 against vsid's 79, Changs_Adventure 13 against 133,
     Escape_from_the_Laundry 16 against 64) or make none in vsid

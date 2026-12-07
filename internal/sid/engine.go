@@ -507,6 +507,14 @@ func (e *Engine) Start(song int) error {
 		for v := range d.scopeOut {
 			d.scopeOut[v] = d.scopeOut[v][:0]
 		}
+		if t.Format == FormatPSID && !t.MUS {
+			// libsidplayfp resets every chip with the volume at 15
+			// (c64sid::reset, reSIDfpEmu::reset writes $18), and vsid's
+			// driver writes $D418 = $0F before init: a tune that never sets
+			// the volume plays in both. It is a write of the reset, not of
+			// the CPU: it takes no cycle of the driver.
+			d.write(0x18, 0x0F)
+		}
 	}
 	if t.BASIC {
 		return e.startBASIC(song)
