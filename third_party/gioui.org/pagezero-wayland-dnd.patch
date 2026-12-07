@@ -1,0 +1,75 @@
+diff -ru a/app/os_wayland.go b/app/os_wayland.go
+--- a/app/os_wayland.go	2026-12-03 08:38:52.634490131 +0100
++++ b/app/os_wayland.go	2026-12-07 13:41:25.276889494 +0100
+@@ -132,6 +132,9 @@
+ 	offers map[*C.struct_wl_data_offer][]string
+ 	// clipboard is the wl_data_offer for the clipboard.
+ 	clipboard *C.struct_wl_data_offer
++	// dnd holds the offers of drag and drop transfers that entered a window,
++	// oldest first. They are not destroyed in flushOffers, see maxDNDOffers.
++	dnd []*C.struct_wl_data_offer
+ 	// mimeType is the chosen mime type of clipboard.
+ 	mimeType string
+ 	// source represents the clipboard content of the most recent
+@@ -472,11 +475,22 @@
+ 	s.updateCaps(caps)
+ }
+ 
++// maxDNDOffers is the number of drag and drop offers that are kept.
++//
++// A compositor based on wlroots cancels the drag when a client destroys a
++// drag offer that has not been finished (data_offer_destroy in
++// types/data_device/wlr_data_offer.c), and Gio never finishes one. A program
++// that takes the drop through its own data device would lose every drag if
++// Gio destroyed the offer at enter or after the drop. So the offers of drags
++// are kept until more than maxDNDOffers newer ones exist: by then their
++// drags are over and destroying them is harmless.
++const maxDNDOffers = 8
++
+ // flushOffers remove all wl_data_offers that isn't the clipboard
+-// content.
++// content or a recent drag and drop offer.
+ func (s *wlSeat) flushOffers() {
+ 	for o := range s.offers {
+-		if o == s.clipboard {
++		if o == s.clipboard || s.isDNDOffer(o) {
+ 			continue
+ 		}
+ 		// We're only interested in clipboard offers.
+@@ -486,6 +500,15 @@
+ 	}
+ }
+ 
++func (s *wlSeat) isDNDOffer(o *C.struct_wl_data_offer) bool {
++	for _, d := range s.dnd {
++		if d == o {
++			return true
++		}
++	}
++	return false
++}
++
+ func (s *wlSeat) destroy() {
+ 	if s.source != nil {
+ 		C.wl_data_source_destroy(s.source)
+@@ -507,6 +530,7 @@
+ 		C.wl_keyboard_release(s.keyboard)
+ 	}
+ 	s.clipboard = nil
++	s.dnd = nil
+ 	s.flushOffers()
+ 	if s.dataDev != nil {
+ 		C.wl_data_device_release(s.dataDev)
+@@ -757,6 +781,12 @@
+ func gio_onDataDeviceEnter(data unsafe.Pointer, dataDev *C.struct_wl_data_device, serial C.uint32_t, surf *C.struct_wl_surface, x, y C.wl_fixed_t, id *C.struct_wl_data_offer) {
+ 	s := callbackLoad(data).(*wlSeat)
+ 	s.serial = serial
++	if id != nil {
++		s.dnd = append(s.dnd, id)
++		if len(s.dnd) > maxDNDOffers {
++			s.dnd = s.dnd[1:]
++		}
++	}
+ 	s.flushOffers()
+ }
+ 
