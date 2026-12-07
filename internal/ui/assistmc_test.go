@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -110,6 +111,53 @@ func TestMachineRuntimeErrorShown(t *testing.T) {
 		t.Errorf("help lacks registers:\n%s", h.s.help.md)
 	}
 	h.s.runtimePoll(ide.Status{RuntimeSeq: 2})
+}
+
+// Many assembler documents opened at once are checked by at most mcWorkers
+// workers, which share one copy of each text; the copies go when all
+// checks are done, and every document gets its findings.
+func TestMachineChecksAreBounded(t *testing.T) {
+	files := map[string]string{"pagezero.toml": "[[targets]]\nsources = [\"a0.asm\"]\nassembler = \"acme\"\n"}
+	const n = 8
+	for i := range n {
+		files[fmt.Sprintf("a%d.asm", i)] = "* = $0801\n lda #$1234\n rts\n"
+	}
+	root := writeProject(t, files)
+	h := newHarness(t, filepath.Join(root, "a0.asm"), nil)
+	h.waitFor("the file", func() bool { return h.s.doc != nil && h.s.doc.Name() == "a0.asm" })
+	for i := 1; i < n; i++ {
+		if !h.s.openPath(filepath.Join(root, fmt.Sprintf("a%d.asm", i))) {
+			t.Fatalf("cannot open a%d.asm: %s", i, h.s.status)
+		}
+	}
+	most := 0
+	h.waitFor("all checks", func() bool {
+		most = max(most, h.s.as.running)
+		if h.s.as.running > 0 {
+			return false
+		}
+		for _, od := range h.s.docs {
+			if d := h.s.as.docs[od]; mcKind(od) == "asm" && (d == nil || d.ver == noVersion) {
+				return false
+			}
+		}
+		return true
+	})
+	if most > mcWorkers {
+		t.Errorf("%d checks ran at once, want at most %d", most, mcWorkers)
+	}
+	if h.s.as.snaps != nil {
+		t.Errorf("%d text copies kept after the checks", len(h.s.as.snaps))
+	}
+	for _, od := range h.s.docs {
+		found := false
+		for _, f := range h.s.as.docs[od].finds {
+			found = found || f.Code == mcassist.CodeImm16
+		}
+		if mcKind(od) == "asm" && !found {
+			t.Errorf("%s: no finding", od.doc.Name())
+		}
+	}
 }
 
 // A check made for an older text is dropped, never shown on the newer one.

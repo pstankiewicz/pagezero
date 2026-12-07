@@ -42,6 +42,9 @@ type assistState struct {
 
 	mu   sync.Mutex // guards done
 	done []mcResult // finished checks of the machine code assistant's worker
+
+	running int                 // machine code checks on workers (assistmc.go)
+	snaps   map[*openDoc]mcSnap // the texts those checks share
 }
 
 // assistDoc is what the assistant found in a document.

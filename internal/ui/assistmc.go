@@ -245,24 +245,58 @@ func (f snapFiles) Read(abs string) ([]byte, bool) {
 	return pzbuild.DiskFiles{}.Read(abs)
 }
 
-// mcStart starts the check of a document on a worker, unless one is running.
+// mcWorkers bounds the machine code checks that run at the same time. A
+// project opened with many assembler and C files would otherwise start a
+// check for each in one frame, each with its own working set.
+const mcWorkers = 2
+
+// mcSnap is a copy of an open document's text, shared by the checks that are
+// started while the text does not change. The copies are dropped when no
+// check runs.
+type mcSnap struct {
+	ver  uint64
+	path string
+	doc  snapDoc
+}
+
+// mcSnapshot returns the shared copy of an open document's text.
+func (s *state) mcSnapshot(o *openDoc) snapDoc {
+	v := o.doc.Buf.Version()
+	if sn, ok := s.as.snaps[o]; ok && sn.ver == v && sn.path == o.doc.Path {
+		return sn.doc
+	}
+	doc := snapDoc{"b" + strconv.FormatUint(v, 36), o.doc.Buf.Bytes()}
+	if s.as.snaps == nil {
+		s.as.snaps = map[*openDoc]mcSnap{}
+	}
+	s.as.snaps[o] = mcSnap{v, o.doc.Path, doc}
+	return doc
+}
+
+// mcStart starts the check of a document on a worker, unless one is running
+// for it or all workers are busy (a finished check wakes the window, and the
+// next poll starts it then). The texts are shared with the worker, which only
+// reads them.
 func (s *state) mcStart(od *openDoc, d *assistDoc) {
-	if d.job != nil {
+	if d.job != nil || s.as.running >= mcWorkers {
 		return // its result, or the next poll after it, goes on
 	}
-	job := &mcJob{od: od, kind: mcKind(od), proj: s.ws.Project, path: od.doc.Path, ver: od.doc.Buf.Version(),
-		src: append([]byte(nil), od.doc.Buf.Bytes()...)}
+	job := &mcJob{od: od, kind: mcKind(od), proj: s.ws.Project, path: od.doc.Path, ver: od.doc.Buf.Version()}
 	if job.kind == "asm" {
-		job.fs.docs = map[string]snapDoc{snapKey(job.path): {"b" + strconv.FormatUint(job.ver, 36), job.src}}
+		self := s.mcSnapshot(od)
+		job.src = self.data
+		job.fs.docs = map[string]snapDoc{snapKey(job.path): self}
 		for _, o := range s.docs {
 			if o == od || o.doc.Path == "" || mcKind(o) != "asm" || o.doc.Buf.Len() > langedit.MaxLiveChars {
 				continue
 			}
-			v := o.doc.Buf.Version()
-			job.fs.docs[snapKey(o.doc.Path)] = snapDoc{"b" + strconv.FormatUint(v, 36), append([]byte(nil), o.doc.Buf.Bytes()...)}
+			job.fs.docs[snapKey(o.doc.Path)] = s.mcSnapshot(o)
 		}
+	} else {
+		job.src = od.doc.Buf.Bytes()
 	}
 	d.job = job
+	s.as.running++
 	wake := s.wake
 	go func() {
 		f := mcRun(job.kind, job.proj, job.path, job.src, job.fs, &s.as.scope)
@@ -282,6 +316,10 @@ func (s *state) mcApply() bool {
 	s.as.done = nil
 	s.as.mu.Unlock()
 	changed := false
+	s.as.running -= len(done)
+	if s.as.running == 0 {
+		s.as.snaps = nil
+	}
 	for _, r := range done {
 		d := s.as.docs[r.job.od]
 		if d == nil || d.job != r.job {
