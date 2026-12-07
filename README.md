@@ -1,68 +1,147 @@
 # PageZero
 
-A standalone, lightweight IDE for the Commodore 64 — and nothing else.
+[![Release](https://img.shields.io/github/v/release/pstankiewicz/pagezero)](https://github.com/pstankiewicz/pagezero/releases/latest)
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-*Everything for the C64. Nothing else.*
+**A lightweight, standalone IDE for the Commodore 64. Everything for the C64.
+Nothing else.**
 
-PageZero aims to be a single native binary for Windows, Linux and macOS
-(amd64 and arm64) covering the whole C64 workflow: BASIC V2 and structured
-BASIC, 6502 assembly (built-in assembler plus ACME, 64tass, KickAssembler,
-ca65), C (cc65, oscar64, llvm-mos), Prog8, graphics and sprite editors, SID
-playback, disk images, and a source-level debugger on top of VICE (binary
-monitor over TCP on 127.0.0.1). It is written in Go with the Gio GUI toolkit
-and has hard performance budgets (cold start under 300 ms, under 70 MB RAM
-without a project, 0 % CPU when idle) checked in CI.
+One native program for macOS, Windows and Linux: edit, build, run and debug
+C64 programs in BASIC, 6502 assembly, C or Prog8, draw graphics, play SID
+music, and step through your code in VICE. Written in Go with the
+[Gio](https://gioui.org) GUI toolkit. No Electron, no telemetry, no accounts.
 
-PageZero is the successor of the C64 Studio plugin for the Untitled 3000
-editor.
+![The debugger with a raster timeline, over a BASIC program](docs/images/debugger-timeline.png)
 
-## Install and run
+*Debugging a BASIC program: the raster timeline shows which routine uses which
+raster lines. (Synthetic demo data.)*
 
-Packages: macOS `.dmg`, Windows `.zip` and `setup.exe`, Linux `.tar.gz`,
-`.deb` and AppImage. The full guide is the
-[user manual](docs/manual.md); it is also inside every package.
+## Contents
 
-The builds are not signed with a certificate the systems trust, so:
+[Features](#features) · [Download](#download) · [Install and first run](#install-and-first-run) ·
+[Requirements](#requirements) · [Documentation](#documentation) ·
+[Building from source](#building-from-source) · [Status](#status) · [Licence](#licence)
+
+## Features
+
+| Area | What you get |
+| --- | --- |
+| **Editor** | Syntax colouring, multiple carets, folding, minimap, split views, command palette, C64 font and PETSCII input, a 6502 preview with cycle counts, a memory map |
+| **Vim mode** | Optional modal editing: motions, operators, registers, macros, `:` commands |
+| **Languages and assemblers** | BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler and ca65; C with cc65, oscar64 and llvm-mos; Prog8 |
+| **Debugger and VICE** | Source-level debugging over VICE's binary monitor: breakpoints, stepping, registers, memory, call stack, variables, watches, history; a profiler and a raster timeline |
+| **Graphics** | Sprite, character, bitmap, FLI and NUFLI, tile/map (CharPad) and screen editors; a sprite multiplexer; exports as programs, C or bytes |
+| **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
+| **Disks and cartridges** | `.d64`, `.d71`, `.d81` images, tapes (read), `.crt` cartridges, a `.prg` inspector; Ultimate 64 and 1541 Ultimate II+ support |
+| **Projects and Git** | `pagezero.toml` projects with targets and templates, incremental builds, packers (exomizer), `.pzproj` export, a Git panel (status, stage, commit, branches, history) |
+| **Assistants and tutorials** | A BASIC assistant, a machine code assistant, built-in help pages and step-by-step tutorials |
+| **Localisation** | English and Polish interface; the language follows the system or `-lang` |
+
+The full list, with every menu and setting, is in the [user manual](docs/manual.md).
+
+## Download
+
+Get the latest packages from the
+[Releases page](https://github.com/pstankiewicz/pagezero/releases/latest).
+Every release has a `SHA256SUMS` file.
+
+| System | Package |
+| --- | --- |
+| macOS 13+ (Apple silicon and Intel) | `pagezero-X.Y.Z-macos-universal.dmg` |
+| Windows 10+ (amd64, arm64) | `pagezero-X.Y.Z-windows-<arch>.zip` (unzip and run) or `pagezero-X.Y.Z-windows-<arch>-setup.exe` (per-user installer, no administrator rights) |
+| Linux (amd64, arm64) | `pagezero-X.Y.Z-linux-<arch>.tar.gz`, `pagezero_X.Y.Z_<arch>.deb` (Debian, Ubuntu) or an AppImage |
+
+## Install and first run
+
+The builds are not signed with a certificate the systems trust, so macOS and
+Windows warn on the first start. That is expected.
 
 - **macOS** (ad-hoc signed, not notarized): drag `PageZero.app` to
-  Applications and open it once. On macOS 15 Sequoia and later go to System
-  Settings > Privacy & Security, click "Open Anyway" and confirm with your
-  password or Touch ID. Or, in Terminal:
-  `xattr -dr com.apple.quarantine /Applications/PageZero.app`. On macOS 13 and
-  14, right-click > Open also works. Repeat after each update.
-- **Windows**: SmartScreen shows "Windows protected your PC": click "More
-  info", then "Run anyway".
-- **Linux**: `tar xzf` and run `./pagezero`, or `sudo apt install
-  ./pagezero_X.Y.Z_amd64.deb`, or `chmod +x` the AppImage.
+  Applications and double-click it once. On macOS 15 Sequoia and later open
+  System Settings > Privacy & Security, click **Open Anyway** and confirm.
+  Or in Terminal: `xattr -dr com.apple.quarantine /Applications/PageZero.app`.
+  On macOS 13 and 14, right-click > Open works too. Repeat after each update.
+- **Windows**: SmartScreen shows "Windows protected your PC". Click **More
+  info**, then **Run anyway**.
+- **Linux**: `tar xzf` and run `./pagezero`, or
+  `sudo apt install ./pagezero_X.Y.Z_amd64.deb`, or `chmod +x` the AppImage
+  and run it.
 
-Install [VICE](https://vice-emu.sourceforge.io/) (3.10 recommended) for
-running and debugging; PageZero ships no ROMs.
+Then install VICE (below) and follow
+[A first session](docs/manual.md#4-a-first-session) in the manual. Step by
+step instructions for every system are in
+[Installing and starting](docs/manual.md#3-installing-and-starting); the
+manual is also inside every package as `MANUAL.md`.
 
-## Building
+## Requirements
 
-Go (the version in `go.mod`) is required. Gio needs a C compiler on macOS
-and Linux, and on Linux the Wayland/X11/Vulkan development packages listed
-in `.github/workflows/ci.yml`.
+- **VICE** 3.10 or later (`x64sc`), installed separately, for running and
+  debugging. PageZero ships no emulator and no ROMs; it uses the ROMs of your
+  VICE installation. See [VICE and the ROMs](docs/manual.md#5-vice-and-the-roms).
+- **Optional tools**, only for the languages that need them: ACME, 64tass,
+  KickAssembler (Java), ca65, cc65, oscar64, llvm-mos, Prog8 (Java). BASIC
+  V2, structured BASIC, the built-in assembler, disk images and the graphics
+  editors need nothing else. See
+  [Languages and tools](docs/manual.md#7-languages-and-tools).
+- Linux needs working X11 or Wayland with OpenGL ES / EGL or Vulkan drivers,
+  and ALSA or PulseAudio for sound.
+
+## Documentation
+
+| Document | For |
+| --- | --- |
+| [User manual](docs/manual.md) | Installing, using and configuring PageZero |
+| [Specification, English](docs/spec-en.md) | The design: goals, architecture, features, roadmap |
+| [Specyfikacja, po polsku](docs/spec-pl.md) | The original specification, in Polish |
+| [Changelog](CHANGELOG.md) | What changed in each version |
+| [Release and packaging](docs/release.md) | How the packages are built and published |
+| [Third-party notices](THIRD_PARTY_NOTICES.md) | Licences of the code and data PageZero includes |
+| [Handover notes](docs/HANDOVER.md) | Developer notes: state of the code, decisions, what is left |
+
+More reference documents for developers are in [`docs/`](docs/): the
+[BASIC dialects](docs/basic-dialects.md), [C compilers](docs/c-compilers.md),
+[SID engine](docs/sid.md), [music tools](docs/music.md),
+[profiler](docs/profiler.md), [cartridges](docs/cartridges.md),
+[Ultimate support](docs/ultimate.md), [zpasm](docs/zpasm.md) and the
+[1.0 audit](docs/audit-1.0.md).
+
+## Building from source
+
+You need Go (the version in [`go.mod`](go.mod)) and a C and C++ compiler,
+because the SID engine and the audio output are built with cgo. On macOS
+install the Xcode command line tools. On Linux install `gcc`, `g++`,
+`pkg-config` and the Wayland, X11, EGL/GLES, Vulkan and ALSA development
+packages (the list is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+For Windows packages see [Release and packaging](docs/release.md).
 
 ```sh
 go build -o dist/pagezero ./cmd/pagezero
-dist/pagezero game.bas
+dist/pagezero game.bas                    # open a file or a project folder
 go test ./...
-go run ./tools/bench -bin dist/pagezero   # light-weight budgets
+go run ./tools/bench -bin dist/pagezero   # the lightness budgets
 ```
 
-The full specification (in Polish, version 1.0) is in
-[`docs/spec-pl.md`](docs/spec-pl.md).
+The budgets: cold start under 300 ms, RAM under 70 MB without a project (120 MB
+with a 50-file project), no CPU when idle, a binary under 25 MB. Tests that
+need VICE are opt-in (`PAGEZERO_VICE_TESTS=1`). Packages are built locally with
+`go run ./tools/release`.
 
-## Notes
+## Status
 
-- C64 ROM images are never part of this repository or any release package.
-  PageZero uses the ROMs from the user's own VICE installation.
-- No telemetry, no accounts, no background updates without consent.
+Version **1.0.0** (2026-12-07) is the first stable release; see the
+[changelog](CHANGELOG.md). Next is 1.1, which adds a tutorial that walks you
+through your first project. Not done yet: Apple notarization and Windows code
+signing, other machines than the C64. The manual's last section,
+[What was and was not verified](docs/manual.md#25-what-was-and-was-not-verified),
+says which parts were tried on real systems and tools.
+
+PageZero is the successor of the C64 Studio plugin for the Untitled 3000
+editor. C64 ROM images are never part of this repository or any release.
 
 ## Licence
 
 PageZero is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
-version (GPL-3.0-or-later). See [`LICENSE`](LICENSE).
+version (GPL-3.0-or-later). See [`LICENSE`](LICENSE) and
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
