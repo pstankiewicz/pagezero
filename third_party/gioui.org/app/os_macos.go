@@ -438,8 +438,19 @@ func (w *window) updateWindowMode() {
 	w.config.Decorated = style&C.NSWindowStyleMaskFullSizeContentView == 0
 }
 
+// backingScale is the scale of the window's own screen, the scale its
+// stored pixel sizes were made with. NSScreen.mainScreen is the screen of the
+// key window, which can be another display with another scale. Before the
+// view has a window, the main screen is all there is.
+func (w *window) backingScale() float32 {
+	if s := float32(C.getViewBackingScale(w.view)); s > 0 {
+		return s
+	}
+	return float32(C.getScreenBackingScale())
+}
+
 func (w *window) Configure(options []Option) {
-	screenScale := float32(C.getScreenBackingScale())
+	screenScale := w.backingScale()
 	cfg := configFor(screenScale)
 	cnf := w.config
 	cnf.apply(cfg, options)
@@ -528,7 +539,7 @@ func (w *window) Perform(acts system.Action) {
 		switch a {
 		case system.ActionCenter:
 			r := C.getScreenFrame(window) // the screen size of the window
-			screenScale := float32(C.getScreenBackingScale())
+			screenScale := w.backingScale()
 			sz := w.config.Size.Div(int(screenScale))
 			x := (int(r.size.width) - sz.X) / 2
 			y := (int(r.size.height) - sz.Y) / 2

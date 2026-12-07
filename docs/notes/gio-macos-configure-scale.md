@@ -52,3 +52,17 @@ options that did not change: keep the size in points and convert only when
 Set title and size in one `Option` call before the window exists, and send
 later title changes only while the window is focused (the key window's screen
 is the main screen), see `internal/ui/titlesync.go`.
+
+The workaround was not enough: the bench with a 50-file project (the title
+changes when the files open) still opened the window at 1800x891 points with
+the terminal on an external display, drawables 3600x1782 px, 141-149 MB
+instead of 103-111 MB. Being focused does not make the window's screen the
+main screen at once.
+
+## Fix in PageZero's copy of Gio
+
+`third_party/gioui.org` now applies the proposed fix
+(`pagezero-macos-scale.patch`, see `third_party/gioui.org/PAGEZERO.md`):
+`Configure` and `Perform(ActionCenter)` use the backing scale of the view's
+window, and the main screen only before the view has a window. The title
+sync stays as a second guard.
