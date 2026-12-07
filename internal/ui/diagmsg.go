@@ -205,6 +205,8 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_long", data), true
 	case "sb_screen":
 		return s.tr.TF("sb_screen", data), true
+	case "sb_machine_dialect":
+		return s.tr.TF("sb_machine_dialect", data), true
 	case "sb_first_line":
 		return s.tr.TF("sb_first_line", data), true
 	case "sb_cannot_here":

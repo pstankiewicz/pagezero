@@ -315,6 +315,13 @@ func Compile(src []byte, opts Options) (Result, []Diagnostic) {
 		c.dirs[dir.Line] = dir
 	}
 	c.res.Dialect = dialect
+	if dialect.IsMachine() {
+		// The spec's structured BASIC gives numbered BASIC V2 for a C64; the
+		// BASIC of another machine is not its target. Refuse, and go on as V2
+		// so that the rest of the source is still checked.
+		c.diag(0, 0, 0, 1, Error, CodeDialect, "sb_machine_dialect", dialect.Name)
+		c.dialect, c.dw, c.res.Dialect = basic.V2, nil, basic.V2
+	}
 	c.loadFile(NormalizePath(opts.Path), src, 0, nil)
 	if opts.Start > maxLineNumber {
 		c.diag(0, 0, 0, 1, Error, CodeLineNumber, "sb_first_line")

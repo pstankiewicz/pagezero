@@ -225,5 +225,5 @@ Help: F1 pages of every word in `internal/helpref/data/cbm.txt` (English and
 Polish, our own words), shown with the token (`$FE $0D`) and the abbreviation of
 that BASIC; hover and completion take the first paragraph. Not done: flow
 checks of the assistant (loops, GOSUB) for these dialects as for the others;
-structured BASIC treats the words as BASIC V2 does not know them; no warning
+structured BASIC refuses these dialects (`sb_machine_dialect`: it makes BASIC V2 for a C64); no warning
 for a word of 3.5 or 7.0 in a V2 program.
