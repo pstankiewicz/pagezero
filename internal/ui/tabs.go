@@ -94,11 +94,17 @@ type group struct {
 	sizePx image.Point
 
 	// For the tab strip.
-	hits     []*hit
-	closeAt  []int // x of the close button of each tab, in strip coordinates
-	bodyTag  hit
-	hover    int  // 1-based index of the tab under the pointer; 0 for none
-	dragging bool // a tab is being dragged
+	hits []*hit
+	// Strip scrolling: pixels scrolled, the tab last brought into view, and
+	// the arrows at the ends.
+	scroll         int
+	scrollShown    *tab
+	arrowL, arrowR hit
+	rects          []image.Rectangle // tabs as last drawn, in strip coordinates
+	closeAt        []int             // x of the close button of each tab, in strip coordinates
+	bodyTag        hit
+	hover          int  // 1-based index of the tab under the pointer; 0 for none
+	dragging       bool // a tab is being dragged
 	// A tab being dragged to a new place.
 	drag struct {
 		tab, to int

@@ -38,7 +38,7 @@ var (
 // later areas are on top.
 func area(gtx layout.Context, tag *hit, r image.Rectangle, kinds pointer.Kind, cursor pointer.Cursor) []pointer.Event {
 	var evs []pointer.Event
-	f := pointer.Filter{Target: tag, Kinds: kinds, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
+	f := pointer.Filter{Target: tag, Kinds: kinds, ScrollX: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
 	for {
 		ev, ok := gtx.Event(f)
 		if !ok {

@@ -217,24 +217,64 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 		rects[i] = image.Rect(x, 0, x+widths[i], h-1)
 		x += widths[i]
 	}
-	// Keep the shown tab in view when the tabs still do not fit.
-	if n > 0 && x > w && g.active < n {
-		if over := rects[g.active].Max.X - w; over > 0 {
-			for i := range rects {
-				rects[i] = rects[i].Sub(image.Pt(over, 0))
+	// When the tabs still do not fit the strip scrolls: the wheel and the
+	// arrows at both ends move it, and the shown tab is brought into view
+	// whenever it changes (switch, open, Ctrl+Tab, close).
+	view := image.Rect(0, 0, w, h-1)
+	scrolls := n > 0 && x > w
+	arrowW := gtx.Dp(18)
+	maxScroll := 0
+	if scrolls {
+		view = image.Rect(arrowW, 0, w-arrowW, h-1)
+		maxScroll = max(x-view.Dx(), 0)
+		var cur *tab
+		if g.active >= 0 && g.active < n {
+			cur = g.tabs[g.active]
+		}
+		if cur != g.scrollShown {
+			g.scrollShown = cur
+			if cur != nil {
+				r := rects[g.active]
+				if r.Min.X < g.scroll {
+					g.scroll = r.Min.X
+				} else if r.Max.X-g.scroll > view.Dx() {
+					g.scroll = r.Max.X - view.Dx()
+				}
 			}
+		}
+		g.scroll = min(max(g.scroll, 0), maxScroll)
+		for i := range rects {
+			rects[i] = rects[i].Sub(image.Pt(g.scroll-view.Min.X, 0))
+		}
+	} else {
+		g.scroll, g.scrollShown = 0, nil
+	}
+	g.rects = rects
+	// scrollBy moves the strip; the next frame shows it.
+	scrollBy := func(d int) {
+		if v := min(max(g.scroll+d, 0), maxScroll); v != g.scroll {
+			g.scroll = v
+			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
 
 	closeIdx := -1
 	for i := range g.tabs {
 		r := rects[i]
-		if r.Max.X <= 0 || r.Min.X >= w {
+		vis := r.Intersect(view)
+		if vis.Empty() {
 			continue
 		}
-		evs := area(gtx, g.hits[i], r, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel, pointer.CursorPointer)
+		evs := area(gtx, g.hits[i], vis, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel|pointer.Scroll, pointer.CursorPointer)
 		for _, pe := range evs {
+			pe.Position.X += float32(vis.Min.X - r.Min.X) // relative to the whole tab
 			switch pe.Kind {
+			case pointer.Scroll:
+				d := pe.Scroll.X
+				if d == 0 {
+					d = pe.Scroll.Y
+				}
+				scrollBy(int(d))
 			case pointer.Enter:
 				g.hover = i + 1
 			case pointer.Leave:
@@ -290,9 +330,10 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 	}
 	hover := g.hover - 1
 
+	tabs := clip.Rect(view).Push(gtx.Ops)
 	for i, t := range g.tabs {
 		r := rects[i]
-		if r.Max.X <= 0 || r.Min.X >= w {
+		if r.Intersect(view).Empty() {
 			continue
 		}
 		active := i == g.active
@@ -326,6 +367,39 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 		}
 		if g.dragging && g.drag.moved && g.drag.to == i && g.drag.tab != i {
 			fill(gtx, image.Rect(r.Min.X, 0, r.Min.X+gtx.Dp(2), h), colFocus)
+		}
+	}
+	tabs.Pop()
+	if scrolls {
+		step := gtx.Dp(120)
+		for _, a := range []struct {
+			r     image.Rectangle
+			tag   *hit
+			label string
+			d     int
+			on    bool
+		}{
+			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", -step, g.scroll > 0},
+			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", step, g.scroll < maxScroll},
+		} {
+			for _, pe := range area(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer) {
+				switch pe.Kind {
+				case pointer.Press:
+					scrollBy(a.d)
+				case pointer.Scroll:
+					d := pe.Scroll.X
+					if d == 0 {
+						d = pe.Scroll.Y
+					}
+					scrollBy(int(d))
+				}
+			}
+			c := colDim
+			if a.on {
+				c = colText
+			}
+			fill(gtx, a.r, colBar)
+			s.drawText(gtx, image.Pt(a.r.Min.X+gtx.Dp(5), s.vcenter(gtx, tabTextSp, h)), a.label, tabTextSp, c, 0)
 		}
 	}
 	if closeIdx >= 0 {
