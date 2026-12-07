@@ -27,6 +27,16 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - FLI, AFLI, IFLI and NUFLI in the editor: all editor file formats (also
   packed), new pictures, frame A and B, blend and flicker preview, the bug
   columns shown, the editor view or machine view of lines 197-199.
+- Tile editor: tile names, tags and materials, rectangle fill, flood fill,
+  copy and paste of map areas, zoom of sheet, tile and map.
+- Convert FLI/NUFLI Mode: a picture opens in AFLI, FLI, IFLI or NUFLI in a new
+  tab; cells that do not fit are left empty and marked. The FLI import targets
+  use the bitmap converter, not a per-line FLI quantizer. FLI Designer 2 and
+  Hires FLI (`.hfc`, `.hfd`) files open and save.
+- FLI and NUFLI drawing goes through the model's Paint: the fewest changes,
+  one undo step, a hover preview and the rule that refused a pixel.
+- Edit Data in Source opens `.ctm`, FLI and NUFLI files as their own pictures;
+  unsaved new pictures are asked about on close and exit.
 - Runnable `.prg` export for every graphics kind (bitmaps, charsets, text
   screens including ECM, sprites, tile maps, FLI, NUFLI) and text screens as C
   source.

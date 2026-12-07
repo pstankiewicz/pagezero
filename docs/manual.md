@@ -1077,6 +1077,21 @@ extension (`.fli` is FLI Graph when the picture has a background per line),
 and a format that cannot hold the picture is refused with the reason.
 `Tools > Export Graphics as Program (.prg)` writes the displayer.
 
+The pencil draws through the model: it changes the fewest bits and colour
+slots that give the pixel its colour while every other pixel keeps its own,
+as one undo step. With the pencil over the picture the pixel it would change
+is lit; when no change exists the status bar says which rule forbids it.
+FLI Designer 2 (`.fli`, load address `$3FF0`) and Hires FLI (`.hfc`, `.hfd`)
+files open and save too.
+
+`Tools > Convert FLI/NUFLI Mode...` opens the picture in another mode (AFLI,
+FLI, IFLI or NUFLI) in a new tab; the original is not changed. What the new
+mode cannot hold is left empty and marked red until the first edit (a hires
+to multicolour conversion keeps the left pixel of each pair; IFLI is
+converted from its first frame; NUFLI keeps the three most used colours).
+Importing a picture as FLI uses the bitmap converter and then places the
+result in the picture, so it is not a per-line FLI quantizer.
+
 ### 14.3 Tile/map projects (CharPad)
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
@@ -1097,7 +1112,12 @@ per tile, per character; in versions 1-4 per tile cell), and the colours in
 the palette row for it; `+ Char`, `- Char`, `+ Tile`, `- Tile`; map width and
 height; `Fill map` (with the selected tile); and `CTM vN`, which tries the
 next file version that can hold the project (a version that cannot says why,
-for example "versions 1-4 have 8-bit map cells"). Every edit, including adding
+for example "versions 1-4 have 8-bit map cells"). The map has tools: Paint,
+Rect (drag a rectangle to fill), Flood, and Select (drag to select cells;
+`Copy` and `Paste` take the selection, or the whole map, and paste at the
+selection or the top left of the view). Under the tile are its name, its tag
+(a byte for your game code) and the material of the selected character.
+Zoom buttons for the sheet, the tile and the map. Every edit, including adding
 and removing characters and tiles and resizing the map, is one undo step.
 
 `Tools > Export Tiles as .bin Files...` writes `name_chars.bin`,
@@ -1132,6 +1152,9 @@ shown on it in the list; the wheel scrolls the graph and the list.
   (and the character set when it is your own, never one read from the ROM) as
   `const unsigned char` arrays and `#define`s for cc65, oscar64 and others.
   The array names come from the file name; lines end with CR LF on Windows.
+- A text screen drawn with a font read from the C64 character ROM exports a
+  program that contains that ROM font; the result line says so. It is your own
+  file; do not distribute it.
 
 ### 14.6 The same asset in two groups
 
