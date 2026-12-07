@@ -10,7 +10,7 @@ branch comes before the release, and the owner reads it before publishing.
 
 | # | Branch | Content | Status |
 | --- | --- | --- | --- |
-| 0 | f4-sid-vice | SID engine against VICE (synced harness, jams, scan) | done (c93bcd7; PSID as vsid, 61157/61157) |
+| 0 | f4-sid-vice | SID engine against VICE (synced harness, jams, scan) | done (26c55f9; PSID volume, 302 constant) |
 | 1 | f5-find-replace | find/replace, find in files | done |
 | 2 | f5-disk-images | d64/d71/d81/t64/tap, disk tab, explorer as folder | done |
 | 3 | f5-git | Git panel, `.gitignore` in templates (new owner requirement) | done |
@@ -21,7 +21,7 @@ branch comes before the release, and the owner reads it before publishing.
 | 8 | f5-vice | hot reload, snapshots (command, key, list in the project), live-preview measurement | done |
 | 9 | f5-build | exomizer and packers, `.prg` inspector, incremental build with a dependency graph | done |
 | 10 | f5-tools | table generator, raster bars, scroller/PETSCII converter, calculator, hex editor, `.prg` disassembler, 6502 performance lint | done (4df3274) |
-| 11 | f5-gfx | FLI/AFLI/IFLI/NUFLI, tiles and maps with CharPad `.ctm`, multiplexer preview, runnable `.prg` export, text screen `.c` export, `.ctm`/`.prg`/`.bin` editors, graphics tabs in a split | queued |
+| 11 | f5-gfx | FLI/AFLI/IFLI/NUFLI, tiles and maps with CharPad `.ctm`, multiplexer preview, runnable `.prg` export, text screen `.c` export, `.ctm`/`.prg`/`.bin` editors, graphics tabs in a split | in progress |
 | 12 | f5-debug | memory heat map and memory as graphics, watch expressions, BASIC variable watchpoint, data marking in the disassembler, C locals | queued |
 | 13 | f5-help | F1 help with examples, BASIC abbreviations and common errors, opcode pitfalls, Polish opcode titles, directives, oscar64 and Prog8 help | merged into 21 |
 | 14 | f5-dialects | BASIC 3.5 / 7.0 words via `#dialect` | queued |
