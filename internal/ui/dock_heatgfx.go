@@ -249,7 +249,7 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 		pp.zone(image.Rect(x*d.cw, row*d.rowH, (x+len([]rune(text)))*d.cw, (row+1)*d.rowH), act)
 	}
 	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.memGfxModeName(o.Mode)}), func() {
-		o.Mode = (o.Mode + 1) % memgfx.NumModes
+		o.Mode = s.machineProfile().NextGfxMode(o.Mode) // the modes of the machine, in order
 		o.Cols, o.Rows = 0, 0
 		if o.Mode == memgfx.Chars || o.Mode == memgfx.CharsMulti {
 			o.Cols, o.Rows = 16, 8
