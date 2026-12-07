@@ -2,10 +2,12 @@ package ui
 
 import (
 	"image"
+	"strings"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/guide"
@@ -147,13 +149,18 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 	}
 	h := gtx.Dp(24)
 	w := gtx.Constraints.Max.X
-	size := image.Pt(w, h)
-	fill(gtx, image.Rectangle{Max: size}, colBar)
-	fill(gtx, image.Rect(0, 0, w, 1), colBorder)
 	pad := gtx.Dp(10)
 	closeW := gtx.Dp(26)
 	neverLbl := s.tr.T("guide_never")
 	neverW := s.textW(gtx, neverLbl, menuTextSp) + 2*pad
+	// A text that does not fit on one line goes on a second (and a third)
+	// line; the strip grows with it.
+	lines := s.wrapW(gtx, s.guideText(id), menuTextSp, w-closeW-neverW-2*pad, 3)
+	lineH := h
+	h = lineH + (len(lines)-1)*gtx.Dp(18)
+	size := image.Pt(w, h)
+	fill(gtx, image.Rectangle{Max: size}, colBar)
+	fill(gtx, image.Rect(0, 0, w, 1), colBorder)
 
 	cl := image.Rect(w-closeW, 0, w, h)
 	nv := image.Rect(cl.Min.X-neverW, 0, cl.Min.X, h)
@@ -172,7 +179,12 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	ty := s.vcenter(gtx, menuTextSp, h)
-	s.drawText(gtx, image.Pt(pad, ty), s.guideText(id), menuTextSp, colText, nv.Min.X-2*pad)
+	if len(lines) > 1 {
+		ty = s.vcenter(gtx, menuTextSp, lineH)
+	}
+	for i, l := range lines {
+		s.drawText(gtx, image.Pt(pad, ty+i*gtx.Dp(18)), l, menuTextSp, colText, nv.Min.X-2*pad)
+	}
 	s.drawText(gtx, image.Pt(nv.Min.X+pad, ty), neverLbl, menuTextSp, colDim, 0)
 	s.drawText(gtx, image.Pt(cl.Min.X+gtx.Dp(8), ty), "x", menuTextSp, colDim, 0)
 	return layout.Dimensions{Size: size}
@@ -196,4 +208,28 @@ func (s *state) resetGuide() {
 	s.sess.GuideDone = nil
 	s.touch()
 	s.status = s.tr.T("guide_reset")
+}
+
+// wrapW breaks text into at most max lines of at most w pixels, at spaces; the
+// last line keeps what does not fit (it is cut when drawn).
+func (s *state) wrapW(gtx layout.Context, text string, sp unit.Sp, w, max int) []string {
+	var out []string
+	words := strings.Fields(text)
+	cur := ""
+	for _, wd := range words {
+		next := wd
+		if cur != "" {
+			next = cur + " " + wd
+		}
+		if cur != "" && s.textW(gtx, next, sp) > w && len(out) < max-1 {
+			out = append(out, cur)
+			cur = wd
+			continue
+		}
+		cur = next
+	}
+	if cur != "" || len(out) == 0 {
+		out = append(out, cur)
+	}
+	return out
 }
