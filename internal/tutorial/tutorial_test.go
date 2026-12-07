@@ -415,3 +415,21 @@ func TestParseRejectsBadFiles(t *testing.T) {
 		}
 	}
 }
+
+// The text a tutorial puts into the project follows the language.
+func TestScaffoldFollowsTheLanguage(t *testing.T) {
+	for _, id := range IDs() {
+		en, _ := Load(id, "en")
+		pl, err := Load(id, "pl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, b := en.Files("x")[1].Data, pl.Files("x")[1].Data
+		if a == b {
+			t.Errorf("%s: the scaffold is not translated", id)
+		}
+		if strings.Contains(strings.ToLower(b), "tutorial program") {
+			t.Errorf("%s: English comment in the Polish scaffold: %q", id, b)
+		}
+	}
+}

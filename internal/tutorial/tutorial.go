@@ -96,6 +96,9 @@ type Tutorial struct {
 	Summary string `toml:"summary"`
 	// Order sorts the list of tutorials (smaller first; 0 means 100).
 	Order int `toml:"order"`
+	// Lang is "en" or "pl": the language it was loaded in. The comments of
+	// the scaffold follow it.
+	Lang string `toml:"-"`
 	// Extra holds the files the tutorial adds to the scratch project (or
 	// replaces: the same path wins).
 	Extra []ExtraFile `toml:"file"`
@@ -180,6 +183,7 @@ func Load(id, lang string) (*Tutorial, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tutorial %q: %w", key, err)
 	}
+	t.Lang = lang
 	cache[key] = t
 	return t, nil
 }
@@ -350,7 +354,7 @@ func (t *Tutorial) MainPath() string { return Scaffold(t.Kind, "x")[1].Path }
 // Files returns the files of the scratch project: the scaffold of the kind
 // with the tutorial's own files added (or replacing one of the same path).
 func (t *Tutorial) Files(name string) []File {
-	out := Scaffold(t.Kind, name)
+	out := scaffold(t.Kind, name, t.Lang)
 	for _, e := range t.Extra {
 		f := File{Path: e.Path, Data: e.Text + strings.Repeat("\x00", e.Zeros)}
 		replaced := false
@@ -499,16 +503,28 @@ type File struct {
 }
 
 // Scaffold returns the files of the scratch project for a kind.
-func Scaffold(kind, name string) []File {
+func Scaffold(kind, name string) []File { return scaffold(kind, name, "en") }
+
+// scaffold is Scaffold with the comments in a language ("pl" or English).
+func scaffold(kind, name, lang string) []File {
+	pl := lang == "pl"
 	switch kind {
 	case KindAsm:
 		return []File{
 			{"pagezero.toml", "name = \"" + name + "\"\nmachine = \"c64\"\n\n[[targets]]\nname = \"main\"\nlanguage = \"asm\"\nassembler = \"zpasm\"\nsources = [\"src/main.asm\"]\n"},
-			{"src/main.asm", "; Tutorial program. The first lines start it from BASIC (SYS 2061);\n; your code goes below them.\n* = $0801\n!byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00\n\n"},
+			{"src/main.asm", pick(pl, "; Tutorial program. The first lines start it from BASIC (SYS 2061);\n; your code goes below them.\n", "; Program samouczka. Pierwsze wiersze uruchamiają go z BASIC-a (SYS 2061);\n; Twój kod idzie pod nimi.\n") + "* = $0801\n!byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00\n\n"},
 		}
 	}
 	return []File{
 		{"pagezero.toml", "name = \"" + name + "\"\nmachine = \"c64\"\n\n[[targets]]\nname = \"main\"\nlanguage = \"basic\"\nsources = [\"src/main.bas\"]\n"},
-		{"src/main.bas", "10 rem tutorial program\n"},
+		{"src/main.bas", pick(pl, "10 rem tutorial program\n", "10 rem program samouczka\n")},
 	}
+}
+
+// pick chooses the Polish text when pl is set.
+func pick(pl bool, en, pol string) string {
+	if pl {
+		return pol
+	}
+	return en
 }

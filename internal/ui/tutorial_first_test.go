@@ -158,3 +158,18 @@ func TestTutorialFileFactsStayInTheProject(t *testing.T) {
 		t.Error("the open tab was not used")
 	}
 }
+
+func TestTutorialProjectFilesFollowTheUILanguage(t *testing.T) {
+	for _, id := range []string{"basic", "asm", "first"} {
+		h := memProject(t, "pl", map[string]string{"main.bas": "10 print 1\n"}, "main.bas")
+		dir := filepath.Join(t.TempDir(), id)
+		h.s.beginTutorial(id, dir)
+		if h.s.tut.run == nil {
+			t.Fatalf("%s: %q", id, h.s.status)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(h.s.tut.run.T.MainPath())))
+		if err != nil || !strings.Contains(string(b), "samouczka") || strings.Contains(strings.ToLower(string(b)), "tutorial program") {
+			t.Errorf("%s: %q %v", id, b, err)
+		}
+	}
+}
