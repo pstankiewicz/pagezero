@@ -19,6 +19,8 @@ const (
 	ZPAsmDebug                      // zpasm debug file (see zpasm.Result.DebugFile)
 	Oscar64Debug                    // oscar64 -g JSON debug file (.dbj; read from its source, not from a run)
 	ELFDwarf                        // linked ELF file with DWARF (llvm-mos; tested on built files only)
+	DasmListing                     // dasm -l
+	DasmSymbols                     // dasm -s
 )
 
 func (f Format) String() string {
@@ -39,6 +41,10 @@ func (f Format) String() string {
 		return "oscar64 debug file"
 	case ELFDwarf:
 		return "ELF DWARF file"
+	case DasmListing:
+		return "DASM listing"
+	case DasmSymbols:
+		return "DASM symbols"
 	}
 	return "unknown format"
 }
@@ -65,6 +71,10 @@ func (b *Builder) Parse(f Format, data []byte) error {
 		b.ParseOscar64Debug(data)
 	case ELFDwarf:
 		b.ParseELFDwarf(data)
+	case DasmListing:
+		b.ParseDasmListing(data)
+	case DasmSymbols:
+		b.ParseDasmSymbols(data)
 	default:
 		return fmt.Errorf("unknown debug info format %d", int(f))
 	}

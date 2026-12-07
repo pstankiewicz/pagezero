@@ -364,12 +364,17 @@ func (l *Listing) ExportSource(o ExportOpts) string {
 	if !d.IsAsm() || d == "" {
 		d = source.ACME
 	}
+	cm := ";"
+	if d == source.KickAss {
+		cm = "//"
+	}
 	var b strings.Builder
-	b.WriteString("; Disassembly of " + Name(o.Name) + " (" + strconv.Itoa(len(l.Mem)) + " bytes)\n")
+	b.WriteString(cm + " Disassembly of " + Name(o.Name) + " (" + strconv.Itoa(len(l.Mem)) + " bytes)\n")
 	switch d {
 	case source.CA65:
 		b.WriteString("        .org " + hexDigits(l.Load, 4, "$") + "\n")
 	case source.DASM:
+		b.WriteString("        processor 6502\n")
 		b.WriteString("        org " + hexDigits(l.Load, 4, "$") + "\n")
 	default:
 		b.WriteString("* = " + hexDigits(l.Load, 4, "$") + "\n")
@@ -390,7 +395,7 @@ func (l *Listing) ExportSource(o ExportOpts) string {
 			b.WriteString(l.render(d, ln, true))
 		}
 		if comment != "" {
-			b.WriteString(" ; " + comment)
+			b.WriteString(" " + cm + " " + comment)
 		}
 		b.WriteByte('\n')
 	}
