@@ -53,7 +53,16 @@ type Goal struct {
 	Match string `toml:"match"` // for GoalText: see Match
 	Addr  int    `toml:"addr"`  // for GoalMem
 	Value int    `toml:"value"` // for GoalMem
+	Mask  int    `toml:"mask"`  // for GoalMem: the bits that are compared; 0 means all eight (a register with unused bits that read as 1 needs one)
 	Text  string `toml:"text"`  // the goal in words, shown with its check mark
+}
+
+// mask is the bits of a memory goal that are compared.
+func (g Goal) mask() int {
+	if g.Mask == 0 {
+		return 0xFF
+	}
+	return g.Mask
 }
 
 // Step is one step of a tutorial.
@@ -164,8 +173,11 @@ func parse(b []byte) (*Tutorial, error) {
 				return nil, fmt.Errorf("step %d: a text goal needs a match of up to %d bytes", i+1, MaxMatch)
 			}
 		case GoalMem:
-			if g.Addr < 0 || g.Addr > 0xFFFF || g.Value < 0 || g.Value > 0xFF {
-				return nil, fmt.Errorf("step %d: address or value out of range", i+1)
+			if g.Addr < 0 || g.Addr > 0xFFFF || g.Value < 0 || g.Value > 0xFF || g.Mask < 0 || g.Mask > 0xFF {
+				return nil, fmt.Errorf("step %d: address, value or mask out of range", i+1)
+			}
+			if g.Value&^g.mask() != 0 {
+				return nil, fmt.Errorf("step %d: the value has bits outside the mask", i+1)
 			}
 		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalRead:
 		default:
@@ -275,7 +287,7 @@ func (r *Run) met(g Goal, f Facts) bool {
 			return false
 		}
 		v, ok := f.Mem(g.Addr)
-		return ok && v == g.Value
+		return ok && v&g.mask() == g.Value
 	}
 	return false // GoalRead waits for Next
 }

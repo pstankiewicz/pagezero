@@ -170,6 +170,7 @@ text = "PageZero czyta $D01A z działającej maszyny. 1 oznacza, że przerwanie 
 kind = "mem"
 addr = 53274
 value = 1
+mask = 15
 text = "Pamięć $D01A zawiera 1 w działającej maszynie"
 
 [[step]]

@@ -11,7 +11,7 @@ import (
 // ReadMemory reads one byte of the CPU's view of memory from the emulator
 // that run or debug started, through the binary monitor. It blocks for the
 // time of one monitor call (callTimeout at most), so callers run it on a
-// worker. It returns ErrNoSession when no emulator is running.
+// worker (a run that is not a debug session goes on afterwards). It returns ErrNoSession when no emulator is running.
 func (c *Controller) ReadMemory(addr uint16) (byte, error) {
 	c.mu.Lock()
 	l := c.sess
@@ -36,6 +36,11 @@ func (c *Controller) ReadMemory(addr uint16) (byte, error) {
 		return 0, errors.New("ide: the emulator session has no monitor connection")
 	}
 	b, err := m.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: addr, End: addr})
+	// The monitor stops the CPU while it answers; a program that only runs
+	// (no debugger) must go on, or the check would freeze what it reads.
+	if rerr := m.Client().Resume(ctx); err == nil && rerr != nil {
+		err = rerr
+	}
 	if err != nil {
 		return 0, err
 	}

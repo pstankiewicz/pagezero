@@ -56,7 +56,7 @@ func TestEveryTutorialLoadsInBothLanguages(t *testing.T) {
 		for i := range en.Steps {
 			a, b := en.Steps[i], pl.Steps[i]
 			if a.Goal.Kind != b.Goal.Kind || a.Goal.Match != b.Goal.Match || a.Goal.Addr != b.Goal.Addr ||
-				a.Goal.Value != b.Goal.Value || a.Replace != b.Replace || a.Solution != b.Solution {
+				a.Goal.Value != b.Goal.Value || a.Goal.Mask != b.Goal.Mask || a.Replace != b.Replace || a.Solution != b.Solution {
 				t.Errorf("%s step %d: the languages differ in what is checked", id, i+1)
 			}
 			for _, s := range []Step{a, b} {
