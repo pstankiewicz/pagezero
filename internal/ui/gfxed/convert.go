@@ -116,6 +116,35 @@ func halve(img []uint8) []uint8 {
 	return out
 }
 
+// NewFromFLIFrames makes an editor of an AFLI, FLI or IFLI picture from the
+// colours of each frame (320x200 for AFLI, 160x200 otherwise) as the
+// quantizer of the converter chooses them. The conflicts are the places that
+// could not be placed (the bug columns, or colour RAM colours that two
+// frames cannot share); they are marked until the first edit.
+func NewFromFLIFrames(tr Translator, t FLITarget, frames [][]uint8, bg uint8) (*Editor, []gfx.Conflict, error) {
+	var mode gfx.FLIMode
+	switch t {
+	case TargetAFLI:
+		mode = gfx.AFLI
+	case TargetFLI:
+		mode = gfx.FLIMulti
+	case TargetIFLI:
+		mode = gfx.IFLI
+	default:
+		return nil, nil, gfx.ErrRange
+	}
+	f, bad, err := gfx.FLIFromColours(mode, frames, bg)
+	if err != nil {
+		return nil, nil, err
+	}
+	ed, err := NewEditor(tr, f)
+	if err != nil {
+		return nil, nil, err
+	}
+	ed.marks = bad
+	return ed, bad, nil
+}
+
 // NewFromColours makes an editor of the FLI family from a 320x200 picture of
 // colours, as far as the mode can hold it. The conflicts are the places that
 // could not keep their colours (they are left empty, and marked in the

@@ -51,9 +51,10 @@ var impTargets = []impTarget{
 	{"sprite_mc", gfxed.KindSprites, true, 0},
 	{"text", gfxed.KindScreen, false, 0},
 	{"text_mc", gfxed.KindScreen, true, 0},
-	// The FLI family: the picture is converted as a bitmap of the matching
-	// colour mode and then laid into the FLI picture, which keeps the colours
-	// the mode can hold (cells that do not fit are marked).
+	// AFLI, FLI and IFLI are converted line by line within the limits of the
+	// mode. NUFLI is converted as a hires bitmap and then laid into the
+	// picture, which keeps the colours the mode can hold (cells that do not
+	// fit are marked).
 	{"afli", gfxed.KindFLI, false, gfxed.TargetAFLI},
 	{"fli", gfxed.KindFLI, true, gfxed.TargetFLI},
 	{"ifli", gfxed.KindFLI, true, gfxed.TargetIFLI},
@@ -71,6 +72,7 @@ type importResult struct {
 	errv    float64
 	preview *image.NRGBA
 	bm      *convert.Bitmap
+	fli     *convert.FLIResult
 	sp      *convert.Sprite
 	tx      *convert.Text
 	err     error
@@ -336,8 +338,25 @@ func (s *state) runImport() {
 
 func convertPicture(ctx context.Context, img image.Image, t impTarget, o convert.Options) *importResult {
 	res := &importResult{}
+	if t.kind == gfxed.KindFLI {
+		// The colours of every line are chosen within the limits of the mode.
+		kind := convert.FLIHires
+		switch t.fli {
+		case gfxed.TargetFLI:
+			kind = convert.FLIMulti
+		case gfxed.TargetIFLI:
+			kind = convert.FLIInterlaced
+		}
+		r, err := convert.ConvertFLI(ctx, img, kind, o)
+		if err != nil {
+			res.err = err
+			return res
+		}
+		res.fli, res.errv, res.preview = r, r.Error, r.Preview
+		return res
+	}
 	switch t.kind {
-	case gfxed.KindBitmap, gfxed.KindFLI, gfxed.KindNUFLI:
+	case gfxed.KindBitmap, gfxed.KindNUFLI:
 		var r *convert.BitmapResult
 		var err error
 		if t.multi {
@@ -511,7 +530,13 @@ func (s *state) fillEditor(ed *gfxed.Editor, res *importResult, t impTarget) err
 func (s *state) newImported(res *importResult, t impTarget) (*gfxed.Editor, error) {
 	var model any
 	switch t.kind {
-	case gfxed.KindFLI, gfxed.KindNUFLI:
+	case gfxed.KindFLI:
+		ed, bad, err := gfxed.NewFromFLIFrames(s.tr, t.fli, res.fli.Frames, res.fli.Background)
+		if err == nil && len(bad) > 0 {
+			ed.SetStatus(s.tr.TF("gfx_convert_marked", map[string]any{"N": len(bad)}))
+		}
+		return ed, err
+	case gfxed.KindNUFLI:
 		bm, err := gfx.NewBitmapFrom(t.multi, res.bm.Bitmap[:], res.bm.Screen[:], res.bm.Colour[:], 14, res.bm.Background)
 		if err != nil {
 			return nil, err

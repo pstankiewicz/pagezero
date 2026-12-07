@@ -1089,8 +1089,13 @@ FLI, IFLI or NUFLI) in a new tab; the original is not changed. What the new
 mode cannot hold is left empty and marked red until the first edit (a hires
 to multicolour conversion keeps the left pixel of each pair; IFLI is
 converted from its first frame; NUFLI keeps the three most used colours).
-Importing a picture as FLI uses the bitmap converter and then places the
-result in the picture, so it is not a per-line FLI quantizer.
+Importing a picture as AFLI, FLI or IFLI chooses the colours of every line
+within the limits of the mode: the two screen colours of each line, the colour
+RAM colour of each cell and (FLI, IFLI) the background, by least error on the
+palette you picked; dithering works inside those colours. IFLI chooses both
+frames so that their blend matches the picture. Importing as NUFLI converts as
+a hires bitmap first and places that in the picture, so cells that do not fit
+are marked.
 
 ### 14.3 Tile/map projects (CharPad)
 

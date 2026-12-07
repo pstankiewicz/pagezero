@@ -30,8 +30,11 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - Tile editor: tile names, tags and materials, rectangle fill, flood fill,
   copy and paste of map areas, zoom of sheet, tile and map.
 - Convert FLI/NUFLI Mode: a picture opens in AFLI, FLI, IFLI or NUFLI in a new
-  tab; cells that do not fit are left empty and marked. The FLI import targets
-  use the bitmap converter, not a per-line FLI quantizer. FLI Designer 2 and
+  tab; cells that do not fit are left empty and marked. Import as AFLI,
+  FLI or IFLI picks the colours of every line within the mode's limits (the
+  best colour RAM colour per cell, the best two screen colours per line, the
+  background by search; IFLI chooses both frames so that the blend matches);
+  NUFLI import still converts as a hires bitmap first. FLI Designer 2 and
   Hires FLI (`.hfc`, `.hfd`) files open and save.
 - FLI and NUFLI drawing goes through the model's Paint: the fewest changes,
   one undo step, a hover preview and the rule that refused a pixel.
