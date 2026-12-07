@@ -250,12 +250,14 @@ A project is a folder with a `pagezero.toml` file; one build assembles code in a
 - **Project file**: targets (`main.prg`, `game.d64`, `game.crt`), segments, link order, debug/release profiles. A project cannot point to a program, its arguments or an output location outside the folder — those are user settings only.
 - **Memory map (visual)**: 64 KB as a bar with segments of code, data, graphics, music, screen, character sets; VIC banks and the `$01` configuration (where ROM is visible, where RAM underneath); collisions in red; dragging a segment changes its address in the source.
 - **Incremental build**: a file dependency graph (`include`, `!binary`, `#include`), rebuilding only what changed; errors from all tools in one Problems panel.
-- **Built-in disk images** (no c1541): `.d64`, `.d71`, `.d81` — creation, directory editing (PETSCII names, separators, order), file import/export, BAM view; `.t64`, `.tap` read-only.
+- **Built-in disk images** (no c1541): `.d64`, `.d71`, `.d81` — creation, directory editing (PETSCII names, separators, order), file import/export, BAM view, 1581 partitions and REL files; `.t64`, `.tap` read-only.
 - **Cartridge**: `.crt` for 8K, 16K, Ultimax, Magic Desk, EasyFlash (with banks), Ocean; starter templates.
 - **Packers and crunchers**: exomizer (sfx with a start address), optionally others from settings; size before/after in the status bar.
 - **Project templates**: BASIC game, structured BASIC + asm inserts, asm demo with a raster IRQ, C (cc65 / oscar64 / llvm-mos), Prog8, intro with music and a logo.
 - **File inspector**: opening any `.prg` shows the load address, the BASIC SYS, detokenization or a disassembler; a `.d64` opens like a folder.
 - **Git**: change markers in the gutter and a diff alongside; the rest in an external client (no built-in git client).
+- **A project on several computers**: a project unites code, music, graphics, character sets and disk images; it lives in a GitHub repository or in one `.pzproj` file (a zip with a manifest: format version, name, file list with sizes and SHA-256; no absolute paths, honouring `.gitignore` and the `build/` folder). Import unpacks into an empty folder and validates every entry (paths, links, limits, hashes). The **portability check** (before an export and on demand) reports in the Problems panel absolute paths, drive letters, home folders, tool paths, paths that leave the project, case collisions, names that are invalid on Windows and line-ending traps, with a quick fix where it is obvious.
+- **Settings (dialog)**: tool paths (VICE, Java/KickAss, ca65, DASM, oscar64, llvm-mos, Prog8, exomizer, sidreloc…) with a "Detect" button, the VICE options and the language; written to the user's settings file, never to the project.
 
 ## Help and tools
 

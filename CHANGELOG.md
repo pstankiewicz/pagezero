@@ -10,6 +10,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Project package: `File > Export Project Package` / `Import Project Package`
+  (`.pzproj`, a zip with a manifest of sizes and SHA-256; validated import).
+- Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),
+  run before an export and on demand.
+- `File > Settings` dialog: tool paths with Detect, VICE options, language.
+- `.sid` drop handling (receiving side; Gio 0.10.3 sends no OS file drops).
+- `.d81` partitions can be created, written and deleted, and REL files created,
+  read and written, in the disk library (`internal/disk`).
+
 ## [1.0.0] - unreleased
 
 First stable release: a standalone IDE for the Commodore 64 in one native

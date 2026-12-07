@@ -250,12 +250,14 @@ Projekt to folder z plikiem `pagezero.toml`; jeden build składa kod we wszystki
 - **Plik projektu**: cele (`main.prg`, `game.d64`, `game.crt`), segmenty, kolejność linkowania, profile debug/release. Projekt nie może wskazać programu, jego argumentów ani miejsca zapisu poza folderem — to tylko ustawienia użytkownika.
 - **Mapa pamięci (wizualna)**: 64 KB jako pasek z segmentami kodu, danych, grafiki, muzyki, ekranu, zestawów znaków; banki VIC i konfiguracja `$01` (gdzie widać ROM, gdzie RAM pod spodem); kolizje na czerwono; przeciągnięcie segmentu zmienia jego adres w źródle.
 - **Build przyrostowy**: graf zależności plików (`include`, `!binary`, `#include`), przebudowa tylko tego, co się zmieniło; błędy wszystkich narzędzi w jednym panelu Problems.
-- **Obrazy dysków wbudowane** (bez c1541): `.d64`, `.d71`, `.d81` — tworzenie, edycja katalogu (nazwy z PETSCII, separatory, kolejność), import/eksport plików, podgląd BAM; `.t64`, `.tap` tylko odczyt.
+- **Obrazy dysków wbudowane** (bez c1541): `.d64`, `.d71`, `.d81` — tworzenie, edycja katalogu (nazwy z PETSCII, separatory, kolejność), import/eksport plików, podgląd BAM, partycje 1581 i pliki REL; `.t64`, `.tap` tylko odczyt.
 - **Cartridge**: `.crt` dla 8K, 16K, Ultimax, Magic Desk, EasyFlash (z bankami), Ocean; szablony startowe.
 - **Pakery i crunchery**: exomizer (sfx z adresem startu), opcjonalnie inne z ustawień; rozmiar przed/po w statusie.
 - **Szablony projektów**: gra w BASIC, strukturalny BASIC + wstawki asm, demo asm z IRQ rastra, C (cc65 / oscar64 / llvm-mos), Prog8, intro z muzyką i logo.
 - **Inspektor plików**: otwarcie dowolnego `.prg` pokazuje adres ładowania, BASIC-owy SYS, detokenizację lub disassembler; `.d64` otwiera się jak folder.
 - **Git**: znaczniki zmian w rynnie i diff obok; reszta w zewnętrznym kliencie (bez wbudowanego klienta git).
+- **Projekt na wielu komputerach**: projekt łączy kod, muzykę, grafikę, zestawy znaków i obrazy dysków; leży w repozytorium GitHub albo w jednym pliku `.pzproj` (zip z manifestem: wersja formatu, nazwa, lista plików z rozmiarami i SHA-256; bez ścieżek bezwzględnych, z poszanowaniem `.gitignore` i katalogu `build/`). Import rozpakowuje do pustego folderu i sprawdza każdy wpis (ścieżki, linki, limity, hashe). **Kontrola przenośności** (przed eksportem i na żądanie) zgłasza w panelu Problems ścieżki bezwzględne, litery dysków, foldery domowe, ścieżki programów, ścieżki wychodzące poza projekt, kolizje wielkości liter, nazwy niedozwolone w Windows i pułapki końców wierszy, z szybką poprawką tam, gdzie jest oczywista.
+- **Ustawienia (okno)**: ścieżki narzędzi (VICE, Java/KickAss, ca65, DASM, oscar64, llvm-mos, Prog8, exomizer, sidreloc…) z przyciskiem „Wykryj”, opcje VICE i język; zapisywane do pliku ustawień użytkownika, nigdy do projektu.
 
 ## Pomoc i narzędzia
 

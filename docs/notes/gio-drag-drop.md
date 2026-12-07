@@ -72,6 +72,9 @@ accept only local files).
 
 A tune and any other file can still be opened with File > Open, the recent
 list, the explorer, the command palette (quick open) and the HVSC browser. Drag and drop of files onto the window is listed under
-"Not done" in `docs/sid.md` and is to be built when Gio has it. No platform
+"Not done" in `docs/sid.md` and is to be built when Gio has it. PageZero now has the receiving side (`internal/ui/filedrop.go`: a
+`transfer.TargetFilter` for `text/uri-list`, a bounded URI-list parser, and a
+`.sid` is added like `Music > Add Tune`; tested with synthetic events). It
+never fires with Gio 0.10.3. No platform
 code is added to PageZero for it: it would be cgo or system calls per
 platform, in a part of the window that Gio owns.

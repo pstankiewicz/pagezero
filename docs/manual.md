@@ -315,10 +315,11 @@ Emulator settings (section 6): `[emulator] video = "pal"` or `"ntsc"`, and
 
 ## 6. Settings
 
-Settings are a TOML text file. PageZero has no settings dialog in this
-version: you edit the file with any text editor (it can be opened inside
-PageZero with `File > Open File`). Restart PageZero after you change it (the
-debugger and profiler options are read when a debug session starts). A few commands write to the file themselves: `File >
+Settings are a TOML text file. `File > Settings` opens a dialog for the most
+used ones (see 6.1); everything else you edit in the file with any text
+editor (it can be opened inside PageZero with `File > Open File`). Restart
+PageZero after you change the file (the debugger and profiler options are
+read when a debug session starts). A few commands write to the file themselves: `File >
 Trust Project Folder`, `View > Show Git Changes in Gutter`, `Music > Set SID
 Chips for VICE` (that one writes to the project file) and the HVSC folder
 chooser.
@@ -415,6 +416,19 @@ export_args = []
 ```
 
 `keymap.toml` (same folder) changes keyboard shortcuts (section 19).
+
+### 6.1 The settings dialog (`File > Settings`)
+
+The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
+at start" and the program paths: VICE (`x64sc`), Java, `KickAss.jar`, ACME,
+64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
+sidreloc, clangd and git. Click a row to select it. For a program, type the
+path in the field and press Enter or Save, or press **Detect**: PageZero looks
+for the program the way a build does (in PATH and in the usual install
+folders) and, if it finds it, saves the path and says which. A row of
+language, video or warp changes with a click. Every change writes one line of
+the user settings file and leaves the rest of the file (comments too) as it
+was. A project never gets any of this.
 
 ## 7. Languages and tools
 
@@ -624,6 +638,41 @@ tools; the ones that need nothing build with the built-in tools.
 - Errors and warnings of all tools are collected in the Problems panel
   (`View > Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next
   and previous problem, and a click on an entry opens the file at that line.
+
+### 8.5 One file for a project (`.pzproj`) and portability
+
+A project can be moved to another computer as a single file.
+
+- `File > Export Project Package (.pzproj)` writes the project folder into one
+  zip file. It leaves out `.git`, the `build/` folder and what `.gitignore`
+  files name, never follows a link, and holds only relative names. The
+  manifest `pzproj.json` lists the format version, the project name and the
+  size and SHA-256 of every file. Before it writes, PageZero runs the
+  portability check; if it finds errors it asks whether to export anyway.
+- `File > Import Project Package (.pzproj)` asks for the package and for a
+  folder, which must be empty (or not exist yet). Every entry is checked
+  first: no absolute path, no `..`, no drive letter, no link or special file,
+  backslashes in names become slashes, names that Windows cannot hold (and
+  names with control characters, which include CR and LF) are refused, and
+  there are limits on the number of entries (20000), on the size of a file
+  (64 MB), of everything (512 MB) and on the compression ratio. The hashes
+  are verified while the files are written. A package that fails leaves the
+  folder empty. Then the project is opened.
+- `File > Check Project Portability` shows in the Problems panel what would
+  break on another computer or system: absolute paths, drive letters and UNC
+  paths, home folders (`/Users/..`, `C:\Users\..`, `~`), paths of installed
+  programs (programs belong to the settings, never to a project), paths that
+  leave the project, names that differ only in letter case, names Windows
+  refuses (`CON`, a trailing dot or space, `: * ? " < > |`), links, a program
+  named in `pagezero.toml`, mixed line endings, CRLF in shell scripts and
+  makefiles, and a missing `.gitattributes` when files have CRLF. Press
+  **Ctrl+. (Cmd+. on macOS)** on a problem in the panel to apply its quick fix
+  (a path written relative to the file, backslashes turned into slashes, line
+  endings turned into LF); `File > Apply Portability Fixes` applies all of
+  them. A fix is made only when the text is still where the check found it.
+
+A project in a Git repository needs none of this to travel; the check is for
+finding what would break there too.
 
 ## 9. The window and the editor
 
@@ -1048,8 +1097,18 @@ they are undoable and are written when you save.
 
 The library (package `internal/disk`) does the same without the window:
 images are created, edited in place, and their BAM is read per sector with the
-owner of every used block. A `.d81` partition (a CBM entry) can be listed and
-read, not changed. The `.t64` reader copes with the common broken headers
+owner of every used block. A `.d81` partition (a CBM entry) can be created
+(`CreatePartition`: whole tracks, at least 3, taken from a free run), written
+to like a disk of its own (`PartitionRW`: files, directory, REL files) and
+deleted with its tracks (`DeletePartition`). Relative files (REL) are created
+with a record length and a number of records (`CreateREL`), and records are
+read and written by number (`ReadRecord`, `WriteRecord`; a record beyond the
+end makes the file grow). The side sectors are written the way the drives'
+DOS does: up to 700 data blocks on a `.d64` and `.d71`, up to 3000 on a
+`.d81`, which also gets the super side sector. The disk tab does not offer
+these yet; they are in the library. With VICE installed, running
+`PAGEZERO_VICE_TESTS=1 go test ./internal/disk` makes c1541 `validate` images
+with REL files, which would rewrite the BAM if the side sectors were wrong. The `.t64` reader copes with the common broken headers
 (entry count 0, wrong end address, cut-off data) as VICE does; the `.tap`
 reader takes versions 0, 1 and 2 and decodes KERNAL (ROM loader) files.
 
@@ -1275,17 +1334,22 @@ Your projects are never touched.
 
 These items of the design are not implemented in this version:
 
-- A settings dialog (edit `settings.toml`), and picking the language from the
-  settings (use `-lang`).
+- A settings dialog for every setting (the common ones are in `File >
+  Settings`; the rest is edited in `settings.toml`).
 - Vim mode; find and replace in the editor; the command-line `:` commands.
 - Hot reload of a running program, VICE snapshots, packers (exomizer), the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
-- Disk images: writing to a 1581 partition, REL files, and decoding turbo
-  tape formats (they show as unknown blocks); tapes are read only.
+- Disk images: partitions and REL files in the disk tab (the library writes
+  them), and decoding turbo tape formats (they show as unknown blocks);
+  tapes are read only.
 - Saved breakpoints (they are kept only while PageZero runs).
-- Dragging tabs between groups, a scrolling tab strip and dropping files onto
-  the window.
+- Dragging tabs between groups and a scrolling tab strip.
+- Dropping files from the file manager onto the window: the receiving code
+  (a `.sid` is added like `Music > Add Tune`) is in place, but Gio 0.10.3
+  does not deliver OS file drops on any system (see
+  `docs/notes/gio-drag-drop.md`), so nothing arrives yet. Use `Music > Add
+  Tune` or the explorer.
 - Other machines than the C64 (C128, VIC-20, Plus/4).
 - Apple notarization and Windows code signing.
 
