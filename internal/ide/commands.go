@@ -97,11 +97,11 @@ const (
 	CmdGfxCloseTab       Command = "gfx.closeTab"
 	// The runnable program, the C source and the .bin files of an asset, and
 	// new tile/map and FLI pictures.
-	CmdGfxExportPRG   Command = "gfx.exportPRG"
-	CmdGfxExportC     Command = "gfx.exportC"
-	CmdGfxExportBins  Command = "gfx.exportBins"
-	CmdGfxNewTiles    Command = "gfx.newTiles"
-	CmdGfxNewFLI      Command = "gfx.newFLI"
+	CmdGfxExportPRG  Command = "gfx.exportPRG"
+	CmdGfxExportC    Command = "gfx.exportC"
+	CmdGfxExportBins Command = "gfx.exportBins"
+	CmdGfxNewTiles   Command = "gfx.newTiles"
+	CmdGfxNewFLI     Command = "gfx.newFLI"
 
 	// The built-in tools of the Tools menu. The first four open a dialog;
 	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly

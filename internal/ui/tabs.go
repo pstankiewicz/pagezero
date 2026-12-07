@@ -20,11 +20,11 @@ import (
 
 // tab is one tab of a group.
 type tab struct {
-	od *openDoc     // a code tab
-	ed *view.Editor // its view of od
-	gt *gfxTab      // a graphics tab (od is nil)
+	od *openDoc      // a code tab
+	ed *view.Editor  // its view of od
+	gt *gfxTab       // a graphics tab (od is nil)
 	gv *gfxed.Editor // its view of gt: gt.ed, or a fork of it in another group
-	bt *binTab      // a hex or disassembly tab (od is nil)
+	bt *binTab       // a hex or disassembly tab (od is nil)
 }
 
 func (t *tab) modified() bool {
