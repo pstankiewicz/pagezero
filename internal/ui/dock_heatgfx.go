@@ -212,7 +212,8 @@ func (s *state) heatModeName(m heat.Mode) string {
 	return s.tr.T("dbg_heat_all")
 }
 
-func (s *state) gfxModeName(m memgfx.Mode) string {
+// memGfxModeName is the translated name of a mode of the dock's Graphics tab.
+func (s *state) memGfxModeName(m memgfx.Mode) string {
 	switch m {
 	case memgfx.CharsMulti:
 		return s.tr.T("dbg_gfx_chars_mc")
@@ -247,7 +248,7 @@ func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot
 		pp.cols(0, row, x, text, colAccent)
 		pp.zone(image.Rect(x*d.cw, row*d.rowH, (x+len([]rune(text)))*d.cw, (row+1)*d.rowH), act)
 	}
-	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.gfxModeName(o.Mode)}), func() {
+	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.memGfxModeName(o.Mode)}), func() {
 		o.Mode = (o.Mode + 1) % memgfx.NumModes
 		o.Cols, o.Rows = 0, 0
 		if o.Mode == memgfx.Chars || o.Mode == memgfx.CharsMulti {

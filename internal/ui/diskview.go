@@ -211,7 +211,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		case pointer.Scroll:
 			t.scroll = min(max(t.scroll+int(pe.Scroll.Y)/rowH, 0), max(len(t.ents)-vis, 0))
 			if pe.Scroll.Y != 0 && int(pe.Scroll.Y)/rowH == 0 {
-				t.scroll = min(max(t.scroll+sign(pe.Scroll.Y), 0), max(len(t.ents)-vis, 0))
+				t.scroll = min(max(t.scroll+int(sign(pe.Scroll.Y)), 0), max(len(t.ents)-vis, 0))
 			}
 		case pointer.Press:
 			s.disk.focusReq = true
@@ -276,16 +276,6 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		}
 		s.drawText(gtx, image.Pt(nameX+nameW+pad, ty), label, shellTextSp, colDim, typeW)
 	}
-}
-
-func sign(f float32) int {
-	if f < 0 {
-		return -1
-	}
-	if f > 0 {
-		return 1
-	}
-	return 0
 }
 
 // layoutBAM draws every sector of every track, coloured by the file that owns

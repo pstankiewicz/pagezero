@@ -1005,8 +1005,9 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   - **Find References** (Shift+F12) searches the file and every file connected
     to it by includes, comments and strings left out, with the text of unsaved
     buffers; it stops at 2000 uses.
-  - **Go to Address** (Ctrl+Shift+G) asks for an address in any notation the
-    memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
+  - **Go to Address** (Ctrl+Shift+Y; Ctrl+Shift+G in the JetBrains keymap,
+    since the VS Code keymap has the Git panel there) asks for an address in
+    any notation the memory documentation reads (`$c000`, `49152`, `0xC000`, `%1100000000000000`,
     `&HC000`, `$c000+3`, a label) and jumps to the source line that produced it,
     from the address map of the last build (every language and assembler that
     writes one) or from the live zpasm assembly. The same input is read by the
@@ -1828,8 +1829,8 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   and friends. `cia(50)` is the CIA timer latch for 50 Hz, `sid(a4)` the SID
   frequency register of a note (note names like `c#3` and `eb2` are pitches in
   Hz; PAL or NTSC clock is a choice).
-- **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. A `.prg`
-  file also opens here when you open it from the explorer; its first two
+- **Hex editor** (`Tools > Open in Hex Editor...`): opens any file. (A `.prg` opened from the explorer or `File > Open` shows the
+  `.prg` inspector; open it here for the bytes.) In a `.prg` the first two
   bytes are the load address, shown in the header, and the address column
   shows C64 addresses. Type hex digits to overwrite bytes; arrows, Page Up
   and Down, Home and End move; Ctrl+Z and Ctrl+Y undo and redo; Ctrl+G goes to
@@ -2221,7 +2222,7 @@ Windows treats it as AltGr (Polish letters).
 | Mod+P | Go to File |
 | Mod+T | Go to Symbol in Project |
 | Ctrl+G | Go to Line |
-| Ctrl+Shift+G, Ctrl+Shift+J | Go to Address, Go to BASIC Line |
+| Ctrl+Shift+Y, Ctrl+Shift+J | Go to Address, Go to BASIC Line |
 | F12, Shift+F12 | Go to Definition, Find References |
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |

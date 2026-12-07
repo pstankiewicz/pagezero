@@ -73,7 +73,7 @@ func TestHexTabEditsAndSaves(t *testing.T) {
 	if err := os.WriteFile(p, []byte{0x01, 0x08, 0xA9, 0x00, 0x8D, 0x20, 0xD0, 0x60}, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !s.openPath(p) {
+	if !s.openBin(p, false) { // Tools > Open in Hex Editor; opening a .prg shows the inspector
 		t.Fatal("not opened")
 	}
 	h.frame()
@@ -183,7 +183,7 @@ func TestHexTabPicturePane(t *testing.T) {
 	if err := os.WriteFile(p, append([]byte{0x00, 0x20}, make([]byte, 9000)...), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s.openPath(p)
+	s.openBin(p, false)
 	h.frame()
 	bt := s.fgroup().cur().bt
 	for range 6 {

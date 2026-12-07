@@ -101,7 +101,9 @@ var vscodeBindings = []Binding{
 	{CmdViewGroup3, "3", mod, false},
 	{CmdViewGroup4, "4", mod, false},
 	{CmdGoLine, "G", ctrl, false},
-	{CmdGoAddress, "G", ctrl | shift, false},
+	// Ctrl+Shift+G is the Git panel here, as in VS Code; Go to Address takes
+	// Ctrl+Shift+Y (the JetBrains preset keeps Ctrl+Shift+G).
+	{CmdGoAddress, "Y", ctrl | shift, false},
 	{CmdGoBasicLine, "J", ctrl | shift, false},
 	{CmdGoSymbol, "T", mod, false},
 	{CmdGoDefinition, key.NameF12, 0, false},
