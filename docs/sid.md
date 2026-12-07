@@ -1036,6 +1036,22 @@ the check on a copy of the collection (both skip without the variable).
     on `$0314` (above, "Engine") the model and VICE agree for all 6886 writes
     of 1500 frames, in values and cycles.
   - The 7 tunes that VICE jams on at `$0008` play on (as in the third run).
+- Fifth run of all 61157 tunes (59 minutes with 6 workers, `PZ_HVSC_ROMS=1`),
+  with the PSID driver as libsidplayfp's (play through `$0314`, the screen on,
+  `$01 = $37` while idle, its own exit from the handler), the chips settled
+  after the reset and the branch poll before a stall: `TestRealHVSCAll` passes.
+  No jam, no error, no panic, all 61157 played to the end of 3 s, 954 used
+  stable undocumented opcodes, 43 unstable, 367 with a constant level after
+  the first second (the numbers of the fourth run, less its 2 jams).
+  - Blood_n_Guts plays (above).
+  - Street_Gang no longer jams in 3 s, and x64sc on the engine's machine does
+    not either: all 6349 writes of 300 frames agree in values and cycles
+    (with the VIC at rest and the old driver both jammed at `$3E3A`). Its
+    `knownTuneBugs` entry stays, unused.
+  - A first pass of this run, before the driver's `$01` and exit were fixed,
+    had 594 jams (tunes under the KERNAL, see "Engine"); with the fix all 594
+    play, and Commodorella_Eduskuntaan agrees with x64sc in all 7450 writes of
+    300 frames.
 - NTSC tunes with sprite DMA: of the 3097 NTSC tunes, one enables sprites in
   its first 3 s, Cliffhanger_BASIC (Hilty_James). Through `RUN` it agrees with
   VICE for 31 writes, including the sprite set-up; write 32 is a frequency that
