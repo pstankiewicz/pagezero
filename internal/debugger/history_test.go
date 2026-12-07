@@ -425,3 +425,72 @@ func TestSessionHistoryRefusesWhenTheCPUMoved(t *testing.T) {
 		t.Fatalf("clock: %v", err)
 	}
 }
+
+// TestTextMonitorCloseLetsVICEWrite plays VICE 3.10 at the moment the client
+// leaves while a stop is under way: VICE writes the stop and its prompt
+// before it reads again, and only a read tells it that the client is gone. A
+// failed write instead makes VICE leave the monitor without reading, at
+// every frame from then on, and the binary monitor is never served again
+// (see hangUp). Close must therefore leave the connection readable until
+// VICE has closed its side.
+func TestTextMonitorCloseLetsVICEWrite(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	served := make(chan error, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			served <- err
+			return
+		}
+		defer c.Close()
+		r := bufio.NewReader(c)
+		for i := 0; i < 2; i++ { // the two readings of ReadClock
+			if _, err := r.ReadString('\n'); err != nil {
+				served <- err
+				return
+			}
+			fmt.Fprintf(c, "Stopwatch: 5\n%s", fakePrompt)
+		}
+		// The client has gone (end of input) ...
+		if _, err := r.ReadByte(); err == nil {
+			served <- errors.New("a command after the readings")
+			return
+		}
+		// ... and VICE, unaware, writes the stop and the prompt first. The
+		// prompt is repeated: after a plain close the peer resets the
+		// connection on the first write, and a later write fails.
+		ws := []string{".C:081b  60          RTS            - A:00 X:01 Y:00 SP:f4 ..-.....    4974545\n"}
+		for i := 0; i < 1000; i++ {
+			ws = append(ws, fakePrompt)
+		}
+		for _, s := range ws {
+			if _, err := c.Write([]byte(s)); err != nil {
+				served <- fmt.Errorf("VICE's write after the client left: %w", err)
+				return
+			}
+		}
+		served <- nil
+	}()
+	tm, err := NewTextMonitor(ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tm.ReadClock(ctxT(t, 10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := tm.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server did not finish")
+	}
+}

@@ -55,9 +55,37 @@ func (m *TextMonitor) dropLocked() error {
 	if m.conn == nil {
 		return nil
 	}
-	err := m.conn.Close()
+	err := hangUp(m.conn)
 	m.conn = nil
 	return err
+}
+
+// hangUp ends a text monitor connection so that VICE 3.10 notices. VICE
+// learns that a client went away only by reading the connection. When one
+// of its writes to the client fails first (the stop banner, the
+// disassembly after a step, the prompt it writes on entering the monitor),
+// it leaves the monitor without reading this connection or the binary
+// monitor's, and enters it again at the next frame, and the next: the binary
+// monitor is never served again, not even its quit. A plain close lets that
+// happen whenever VICE writes after it (a stop under way, as right after a
+// step) or when text was still unread (the close then resets the
+// connection). So only the sending side is closed: VICE reads the end of
+// the input, closes the connection and lets the CPU run (what it always does
+// when the client leaves), and what it wrote up to then is read and
+// dropped. The wait is bounded; a VICE that is gone ends it at once.
+func hangUp(conn net.Conn) error {
+	if hc, ok := conn.(interface{ CloseWrite() error }); ok && hc.CloseWrite() == nil {
+		_ = conn.SetDeadline(time.Now().Add(hangUpTimeout))
+		buf := make([]byte, 4096)
+		for n := 0; n < hangUpMax; {
+			k, err := conn.Read(buf)
+			n += k
+			if err != nil {
+				break // io.EOF: VICE has closed its side
+			}
+		}
+	}
+	return conn.Close()
 }
 
 const (
@@ -65,6 +93,10 @@ const (
 	// A history of MaxHistory lines is about 80 KiB.
 	historyReadMax = maxHistoryText + 4096
 	stopwatchMax   = 1 << 16
+	// hangUpTimeout and hangUpMax bound the wait for VICE to close its side
+	// of a text monitor connection and what is read meanwhile.
+	hangUpTimeout = 2 * time.Second
+	hangUpMax     = 1 << 20
 )
 
 // ReadHistory asks for the last n instructions. The program must be stopped.
