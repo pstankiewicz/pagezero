@@ -46,6 +46,9 @@ const (
 type Font struct {
 	Name string
 	Data []byte
+	// ROM is set for a set read from the user's character ROM: it is never
+	// written into an export.
+	ROM bool
 }
 
 // history is what the editors need from the byte store of a model; every
@@ -71,7 +74,16 @@ type Editor struct {
 	ts *gfx.TextScreen
 	ss *gfx.SpriteSet
 	bm *gfx.Bitmap
+	tm *gfx.TileMap
+	fl *gfx.FLI
+	nf *gfx.NUFLI
 	h  history
+
+	// Per view state of the tile editor, the FLI preview and the
+	// multiplexer panel (see tiles.go, fli.go and mux.go).
+	tiles tileState
+	fli   fliState
+	mux   muxState
 
 	// OnCommit is called after every committed change (a stroke, a tool,
 	// undo, redo) with the model already changed. The window uses it to write
@@ -130,6 +142,7 @@ type Editor struct {
 	drawing   bool
 	button    int // 0 primary, 1 secondary
 	last      image.Point
+	pressPt   image.Point // the pixel the last press was on
 	start     image.Point
 	cur       image.Point
 	depth0    int
@@ -148,6 +161,7 @@ type Editor struct {
 func NewEditor(tr Translator, model any) (*Editor, error) {
 	e := &Editor{tr: tr, LiveAddr: -1, ScreenAddr: live.ScreenRAM, pal: &screen.Pepto, ink: 1, chr: 1,
 		hits: map[string]*hit{}}
+	e.mux.sel, e.mux.line = -1, -1
 	switch m := model.(type) {
 	case *gfx.Charset:
 		e.Kind, e.cs, e.h = KindCharset, m, m
@@ -159,6 +173,16 @@ func NewEditor(tr Translator, model any) (*Editor, error) {
 		e.Kind, e.ss, e.h = KindSprites, m, m
 	case *gfx.Bitmap:
 		e.Kind, e.bm, e.h = KindBitmap, m, m
+		e.ink, e.paper = 1, 0
+	case *gfx.TileMap:
+		e.Kind, e.tm, e.h = KindTiles, m, m
+		e.ink = 1
+		e.tiles.init(m)
+	case *gfx.FLI:
+		e.Kind, e.fl, e.h = KindFLI, m, m
+		e.ink, e.paper = 1, 0
+	case *gfx.NUFLI:
+		e.Kind, e.nf, e.h = KindNUFLI, m, m
 		e.ink, e.paper = 1, 0
 	default:
 		return nil, errors.New("gfxed: unknown kind of graphics")
@@ -177,12 +201,18 @@ func (e *Editor) model() any {
 		return e.ts
 	case KindSprites:
 		return e.ss
+	case KindTiles:
+		return e.tm
+	case KindFLI:
+		return e.fl
+	case KindNUFLI:
+		return e.nf
 	}
 	return e.bm
 }
 
-// Model returns the asset: *gfx.Charset, *gfx.TextScreen, *gfx.SpriteSet or
-// *gfx.Bitmap.
+// Model returns the asset: *gfx.Charset, *gfx.TextScreen, *gfx.SpriteSet,
+// *gfx.Bitmap, *gfx.TileMap, *gfx.FLI or *gfx.NUFLI.
 func (e *Editor) Model() any { return e.model() }
 
 // Bytes returns a copy of a part of the asset.
@@ -257,6 +287,11 @@ func (e *Editor) commit() {
 	}
 }
 
+// canLive reports whether the kind can be written to a running emulator.
+func (e *Editor) canLive() bool {
+	return e.Kind != KindTiles && e.Kind != KindFLI && e.Kind != KindNUFLI
+}
+
 // liveMap is where the parts of the asset are in C64 memory.
 func (e *Editor) liveMap() live.Map {
 	hasData := e.Kind != KindScreen
@@ -270,6 +305,10 @@ func (e *Editor) liveMap() live.Map {
 // SetLive switches live editing on or off. Switching on writes the whole
 // asset to the emulator so that both agree.
 func (e *Editor) SetLive(on bool) {
+	if on && !e.canLive() {
+		e.msg = e.tr.T("gfx_live_unsupported")
+		return
+	}
 	if on {
 		if e.LabelAddr != nil {
 			if a, ok := e.LabelAddr(); ok {
@@ -326,12 +365,28 @@ func (e *Editor) canvas() gfx.Canvas {
 		return e.ts
 	case KindSprites:
 		return e.ss.Sprite(e.curSprite)
+	case KindTiles:
+		return e.tm.CharCanvas(e.tiles.char, e.tiles.charMulti(e.tm))
+	case KindFLI:
+		e.fl.SetFrame(e.fli.editFrame())
+		return e.fl
+	case KindNUFLI:
+		return e.nf
 	}
 	return e.bm
 }
 
+// bitmapLike is true for the kinds drawn with colours on a bitmap grid.
+func (e *Editor) bitmapLike() bool {
+	return e.Kind == KindBitmap || e.Kind == KindFLI || e.Kind == KindNUFLI
+}
+
 func (e *Editor) multi() bool {
 	switch e.Kind {
+	case KindTiles:
+		return e.tiles.charMulti(e.tm)
+	case KindFLI:
+		return e.fl.Mode().Multi()
 	case KindCharset:
 		return e.cs.Multi()
 	case KindSprites:
@@ -355,7 +410,7 @@ func (e *Editor) inkValue() int {
 	switch e.Kind {
 	case KindScreen:
 		return e.textValue(e.chr, e.ink)
-	case KindBitmap:
+	case KindBitmap, KindFLI, KindNUFLI:
 		return e.ink
 	}
 	return min(e.ink, e.maxPen())
@@ -366,7 +421,7 @@ func (e *Editor) paperValue() int {
 	switch e.Kind {
 	case KindScreen:
 		return e.textValue(32, e.ink)
-	case KindBitmap:
+	case KindBitmap, KindFLI, KindNUFLI:
 		return e.paper
 	}
 	return 0
@@ -513,7 +568,7 @@ func (e *Editor) Shift(dx, dy int) {
 // Swap exchanges the ink and paper colours (pens) in the region.
 func (e *Editor) Swap() {
 	r := e.region()
-	if e.Kind == KindScreen {
+	if e.Kind == KindScreen || e.Kind == KindNUFLI {
 		return
 	}
 	a, b := e.inkValue(), e.paperValue()

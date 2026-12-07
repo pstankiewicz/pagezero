@@ -38,6 +38,7 @@ type layoutInfo struct {
 type stateKey struct {
 	char, sprite, ink, paper, chr, font, ecm, pal, mode int
 	sel                                                 bool
+	fview, fflick, tchar, mux                           int
 }
 
 // SaveRequested reports, and clears, a request to save (Ctrl+S).
@@ -114,9 +115,17 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	e.handleKeys(gtx)
 	e.handleAddrEditors(gtx)
 
-	k := stateKey{e.curChar, e.curSprite, e.ink, e.paper, e.chr, e.fontIdx, e.ecmBg, e.palIdx, 0, e.sel != nil}
+	k := stateKey{char: e.curChar, sprite: e.curSprite, ink: e.ink, paper: e.paper, chr: e.chr, font: e.fontIdx,
+		ecm: e.ecmBg, pal: e.palIdx, sel: e.sel != nil}
 	if e.Kind == KindScreen {
 		k.mode = int(e.ts.Mode())
+	}
+	if e.Kind == KindTiles {
+		k.tchar = e.tiles.char
+	}
+	if e.Kind == KindFLI {
+		e.updateFlicker(gtx)
+		k.fview, k.fflick = int(e.fli.view), e.fli.flick
 	}
 	if k != e.layout.stateKey {
 		e.layout.stateKey = k
@@ -142,19 +151,33 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	y += rowH
 	e.row(gtx, th, 4, y, rowH-2, e.kindItems())
 	y += rowH
-	e.layoutLive(gtx, th, y, rowH-2)
-	y += rowH
+	if rows := e.extraRows(); len(rows) > 0 {
+		for _, r := range rows {
+			e.row(gtx, th, 4, y, rowH-2, r)
+			y += rowH
+		}
+	} else if e.canLive() {
+		e.layoutLive(gtx, th, y, rowH-2)
+		y += rowH
+	}
 
 	bottom := 0
 	if e.Kind == KindSprites {
 		bottom = 4*rowH + 4
+		if e.mux.open {
+			bottom = max(bottom, (size.Y-y)*45/100)
+		}
 	}
 	body := image.Rect(0, y, size.X, size.Y-bottom)
 	side := 0
-	if e.Kind != KindBitmap {
+	if !e.bitmapLike() && e.Kind != KindTiles {
 		side = min(gtx.Dp(300), body.Dx()/2)
 	}
 	e.layout.sideW = side
+	if e.Kind == KindTiles {
+		e.layoutTiles(gtx, th, body)
+		return layout.Dimensions{Size: size}
+	}
 	canvas := image.Rect(body.Min.X, body.Min.Y, body.Max.X-side, body.Max.Y)
 	e.layoutCanvas(gtx, th, canvas)
 	switch e.Kind {
@@ -162,7 +185,11 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 		e.layoutSheet(gtx, th, image.Rect(canvas.Max.X, body.Min.Y, body.Max.X, body.Max.Y))
 	case KindSprites:
 		e.layoutSpriteSide(gtx, th, image.Rect(canvas.Max.X, body.Min.Y, body.Max.X, body.Max.Y))
-		e.layoutTimeline(gtx, th, image.Rect(0, body.Max.Y, size.X, size.Y))
+		if e.mux.open {
+			e.layoutMux(gtx, th, image.Rect(0, body.Max.Y, size.X, size.Y))
+		} else {
+			e.layoutTimeline(gtx, th, image.Rect(0, body.Max.Y, size.X, size.Y))
+		}
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -259,6 +286,21 @@ func (e *Editor) targets() []target {
 			return []target{mc1, colT, mc2, bgT}
 		}
 		return []target{colT, bgT}
+	case KindTiles:
+		return e.tileTargets()
+	case KindFLI, KindNUFLI:
+		out := []target{
+			{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
+			{label: tr.T("gfx_paper"), pen: -1, get: func() int { return e.paper }, set: func(c int) error { e.paper = c; return nil }},
+		}
+		if e.Kind == KindFLI {
+			out = append(out, target{label: tr.T("gfx_border"), pen: -1, get: func() int { return int(e.fl.Border()) }, set: func(c int) error { return e.fl.SetBorder(uint8(c)) }})
+			if e.fl.Mode().Multi() {
+				out = append(out, target{label: tr.T("gfx_background"), pen: -1, get: func() int { return int(e.fl.Background()) },
+					set: func(c int) error { return e.fl.SetBackground(uint8(c)) }})
+			}
+		}
+		return out
 	case KindBitmap:
 		out := []target{
 			{label: tr.T("gfx_ink"), pen: -1, get: func() int { return e.ink }, set: func(c int) error { e.ink = c; return nil }},
@@ -314,7 +356,7 @@ func (e *Editor) paletteItems() []item {
 		ring := 0
 		if c == cur {
 			ring = 1
-		} else if e.Kind == KindBitmap && c == e.paper {
+		} else if e.bitmapLike() && c == e.paper {
 			ring = 2
 		}
 		out = append(out, item{id: "pal" + itoa(c), swatch: c + 1, w: 20, ring: ring,
@@ -326,7 +368,7 @@ func (e *Editor) paletteItems() []item {
 				e.assign(func() error { return t.set(c) })
 			},
 			right: func() {
-				if e.Kind == KindBitmap {
+				if e.bitmapLike() {
 					e.paper = c
 				}
 			}})
@@ -413,8 +455,15 @@ func (e *Editor) kindItems() []item {
 				e.curSprite = min(i, e.ss.Len()-1)
 				e.anim.clamp(e.ss)
 			}},
+			{id: "smux", label: tr.T("gfx_mux"), on: e.mux.open, act: func() { e.SetMuxOpen(!e.mux.open) }},
 			{id: "slabel", label: tr.T("gfx_sprite") + " " + itoa(e.curSprite) + "/" + itoa(e.ss.Len()), w: 90},
 		}
+	}
+	switch e.Kind {
+	case KindTiles:
+		return e.tileItems()[0]
+	case KindFLI, KindNUFLI:
+		return e.fliItems()
 	}
 	kind := tr.T("gfx_bitmap_hires")
 	if e.bm.Multi() {
@@ -571,21 +620,22 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 		g := gfx.CharGrid(e.canvas())
 		e.drawLines(gtx, r, g, px, py, ox, oy, iw, ih, colCell)
 	}
-	if e.gridRaster && (e.Kind == KindBitmap || e.Kind == KindScreen) {
+	if e.gridRaster && (e.bitmapLike() || e.Kind == KindScreen) {
 		for _, rl := range gfx.RasterLines(e.canvas()) {
-			if e.Kind == KindBitmap && rl.Y%8 != 0 {
+			if e.bitmapLike() && rl.Y%8 != 0 {
 				continue
 			}
 			yy := py(rl.Y)
 			fill(gtx, image.Rect(ox, yy, ox+iw, yy+1), colRaster)
-			if (e.Kind == KindBitmap && (rl.Y/8)%2 == 0) || e.Kind == KindScreen {
+			if (e.bitmapLike() && (rl.Y/8)%2 == 0) || e.Kind == KindScreen {
 				text(gtx, th, itoa(rl.Line), image.Pt(ox+2, yy+1), colRaster, 9)
 			}
 		}
 	}
-	if c := e.conflict; c != nil && e.Kind == KindBitmap {
-		cwid := 8 / e.bm.PixelW()
-		cell := image.Rect(px(c.CellX*cwid), py(c.CellY*8), px(c.CellX*cwid+cwid), py(c.CellY*8+8))
+	e.drawBug(gtx, px, py, ch)
+	if c := e.conflict; c != nil && e.bitmapLike() {
+		cr := e.conflictRect(c)
+		cell := image.Rect(px(cr.Min.X), py(cr.Min.Y), px(cr.Max.X), py(cr.Max.Y))
 		fill(gtx, cell, colConfl)
 		outline(gtx, cell, colConflLn, 2)
 	}
@@ -687,6 +737,11 @@ func (e *Editor) canvasEvent(gtx layout.Context, ev pointer.Event, r image.Recta
 // pressAt starts a stroke or a shape at a logical pixel.
 func (e *Editor) pressAt(pt image.Point, secondary bool) {
 	e.conflict, e.msg = nil, ""
+	e.pressPt = pt
+	if e.previewOnly() {
+		e.msg = e.tr.T("gfx_fli_preview_only")
+		return
+	}
 	e.button = 0
 	if secondary {
 		e.button = 1
@@ -808,3 +863,13 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 // Tick is the frame time at which the animation needs its next frame; the
 // zero time when nothing is playing.
 func (e *Editor) wakeAt(now time.Time) time.Time { return e.anim.next(now, e) }
+
+// extraRows are the rows that replace the live editing row of the kinds that
+// cannot be edited in a running emulator and have more to show.
+func (e *Editor) extraRows() [][]item {
+	switch e.Kind {
+	case KindTiles:
+		return e.tileItems()[1:]
+	}
+	return nil
+}
