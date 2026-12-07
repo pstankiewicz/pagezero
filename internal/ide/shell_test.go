@@ -348,7 +348,7 @@ func TestSessionRoundTripAndValidation(t *testing.T) {
 	s.SidebarWidth = 5000
 	s.RecentFiles = PushRecent(PushRecent(nil, filepath.Join(root, "a.asm")), filepath.Join(root, "b.asm"))
 	s.SetWorkspace(root, &WorkspaceState{
-		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm"), Folds: []int{3, -1, 7}}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
+		Rows:     []RowState{{Groups: []GroupState{{Tabs: []TabState{{Path: filepath.Join(root, "a.asm"), Folds: []int{3, -1, 7}, Top: 12, Left: -5}, {Path: "relative.asm"}}, Active: 9}}, ColRatio: 7}},
 		Expanded: []string{"src", "src/deep", "", "/abs"},
 	})
 	if err := SaveSession(path, s); err != nil {
@@ -367,6 +367,9 @@ func TestSessionRoundTripAndValidation(t *testing.T) {
 	}
 	if f := w.Rows[0].Groups[0].Tabs[0].Folds; len(f) != 2 || f[0] != 3 || f[1] != 7 {
 		t.Errorf("folds %v", f)
+	}
+	if tb := w.Rows[0].Groups[0].Tabs[0]; tb.Top != 12 || tb.Left != 0 {
+		t.Errorf("scroll position %d,%d", tb.Top, tb.Left)
 	}
 	if strings.Join(w.Expanded, ",") != "src,src/deep" {
 		t.Errorf("expanded %v", w.Expanded)

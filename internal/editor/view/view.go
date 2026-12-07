@@ -493,6 +493,19 @@ func (e *Editor) ensureColVisible() {
 	}
 }
 
+// Top returns the first visible line (0-based).
+func (e *Editor) Top() int { return e.top }
+
+// SetView restores a scroll position: the first visible line and display
+// column. Both are clamped to the text, a column also once the width of the
+// lines is known (at the next layout).
+func (e *Editor) SetView(top, left int) {
+	e.top = top
+	e.clampTop()
+	e.left = max(left, 0)
+	e.widestStale = true
+}
+
 // Left returns the first visible display column.
 func (e *Editor) Left() int { return e.left }
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +9,8 @@ import (
 	"gioui.org/f32"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+
+	"pagezero/internal/ide"
 )
 
 // The editor scrolls sideways with a swipe and Shift+wheel; every split view
@@ -57,5 +60,59 @@ func TestEditorScrollsSideways(t *testing.T) {
 	h.frame()
 	if scrolled.Left() != want {
 		t.Fatalf("offset %d after a tab switch, want %d", scrolled.Left(), want)
+	}
+}
+
+// The scroll position of a text tab is saved with the session and restored,
+// clamped to the file when it has become shorter.
+func TestScrollPositionIsRestoredWithTheSession(t *testing.T) {
+	root := demoProject(t)
+	file := filepath.Join(root, "readme.txt")
+	body := strings.Repeat("; "+strings.Repeat("0123456789", 20)+"\n", 300)
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ide.UserConfig{Dir: filepath.Join(t.TempDir(), "cfg")}
+	h := newHarnessOpts(t, Options{Path: root, Config: cfg})
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.doc.Path != "" })
+	s := h.s
+	s.openPath(file)
+	h.frame()
+	s.ed.SetView(120, 40)
+	h.frame()
+	if s.ed.Top() != 120 || s.ed.Left() != 40 {
+		t.Fatalf("view %d,%d", s.ed.Top(), s.ed.Left())
+	}
+	s.saveSession()
+
+	find := func(h *harness) *tab {
+		for _, g := range h.s.groups() {
+			for _, tb := range g.tabs {
+				if tb.od != nil && tb.od.doc.Name() == "readme.txt" {
+					return tb
+				}
+			}
+		}
+		return nil
+	}
+	h2 := newHarnessOpts(t, Options{Config: cfg})
+	h2.waitFor("restored", func() bool { return h2.s.wsLoaded && h2.s.groupCount() >= 1 && len(h2.s.groups()[0].tabs) > 1 })
+	h2.frame()
+	tb := find(h2)
+	if tb == nil || tb.ed.Top() != 120 || tb.ed.Left() != 40 {
+		t.Fatalf("restored view %v", tb)
+	}
+
+	// The file shrank: the position is clamped.
+	if err := os.WriteFile(file, []byte("; short\n; lines\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h3 := newHarnessOpts(t, Options{Config: cfg})
+	h3.waitFor("restored", func() bool { return h3.s.wsLoaded && h3.s.groupCount() >= 1 && len(h3.s.groups()[0].tabs) > 1 })
+	h3.frame()
+	h3.frame()
+	tb = find(h3)
+	if tb == nil || tb.ed.Top() > 2 || tb.ed.Left() != 0 {
+		t.Fatalf("clamped view %d,%d", tb.ed.Top(), tb.ed.Left())
 	}
 }

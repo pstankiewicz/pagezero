@@ -19,6 +19,7 @@ const (
 	MaxSessionSize     = 4 << 20
 	maxSessionTabs     = 64
 	maxSessionFolds    = 2000 // per tab
+	maxSessionScroll   = 1 << 28
 	maxSessionExpanded = 1000
 	maxSessionBreaks   = 2000 // breakpoints per workspace
 	maxBreakText       = 1000 // bytes of a condition or a log message
@@ -81,6 +82,10 @@ type TabState struct {
 	// text tab. A line that no longer starts a region is ignored when the
 	// tab is restored.
 	Folds []int `json:"folds,omitempty"`
+	// Top is the first visible line (0-based) of a text tab and Left its
+	// first visible display column. Both are clamped when restored.
+	Top  int `json:"top,omitempty"`
+	Left int `json:"left,omitempty"`
 }
 
 // GroupState is one editor group.
@@ -347,7 +352,8 @@ func (w *WorkspaceState) validate() {
 			var ts []TabState
 			for _, t := range g.Tabs {
 				if filepath.IsAbs(t.Path) && tabs < maxSessionTabs {
-					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx, Disk: t.Disk, Folds: cleanFolds(t.Folds)})
+					ts = append(ts, TabState{Path: filepath.Clean(t.Path), Gfx: t.Gfx, Disk: t.Disk, Folds: cleanFolds(t.Folds),
+						Top: min(max(t.Top, 0), maxSessionScroll), Left: min(max(t.Left, 0), maxSessionScroll)})
 					tabs++
 				}
 			}
