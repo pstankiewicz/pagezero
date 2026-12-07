@@ -296,7 +296,7 @@ func TestLd65Small(t *testing.T) {
 	if _, ok := in.LineAt(0x900); ok { // exact: no looking back into the code
 		t.Error("900 has a line")
 	}
-	wantF := []Function{{"f", 0x810, 0x819}, {"main", 0x819, 0x82C}} // main: no span, the label's size
+	wantF := []Function{{"f", 0x810, 0x819, 0}, {"main", 0x819, 0x82C, 0}} // main: no span, the label's size
 	if !reflect.DeepEqual(in.Functions, wantF) {
 		t.Errorf("functions %v", in.Functions)
 	}
@@ -388,7 +388,7 @@ func TestLd65Real(t *testing.T) {
 	if got := dump(in); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	wantF := []Function{{"bump", 0x840, 0x870}, {"main", 0x870, 0x8AE}}
+	wantF := []Function{{"bump", 0x840, 0x870, 0}, {"main", 0x870, 0x8AE, 0}}
 	if !reflect.DeepEqual(in.Functions, wantF) {
 		t.Errorf("functions %v", in.Functions)
 	}

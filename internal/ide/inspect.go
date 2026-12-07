@@ -589,12 +589,20 @@ type frameState struct {
 	locals     uint16 // the frame register is set up from here on
 	params     uint16 // and the arguments are stored in their slots from here on
 	paramsKnow bool   // the stores of all arguments were found
+	// gaps are address ranges [lo, hi) where the frame register is being
+	// changed back (an epilogue): nothing is shown there.
+	gaps [][2]uint16
 }
 
 // ready reports whether a frame-relative local can be read at pc.
 func (f frameState) ready(l debuginfo.Local, pc uint16) bool {
 	if !f.known || !(l.HasFrameReg) {
 		return false
+	}
+	for _, g := range f.gaps {
+		if pc >= g[0] && pc < g[1] {
+			return false
+		}
 	}
 	if l.Class == "param" {
 		return f.paramsKnow && pc >= f.params
@@ -630,12 +638,18 @@ func (d *Debug) frameReadiness(ctx context.Context, f debuginfo.Function, locals
 		end = 0x10000
 	}
 	n := min(end-int(f.Start), maxCodeScan)
+	if f.Body != 0 { // oscar64: the whole function is needed
+		n = min(end-int(f.Start), maxFrameScan)
+	}
 	if n <= 0 {
 		return frameState{}
 	}
 	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, f.Start, n)
 	if err != nil || len(mv.Data) == 0 {
 		return frameState{}
+	}
+	if f.Body != 0 { // oscar64: the line table says where the prologue ends
+		return oscarFrame(mv.Data, f, reg, n == end-int(f.Start))
 	}
 	facts := analyzeCode(mv.Data, f.Start)
 	st := frameState{known: true, locals: max(facts.writeEnd[reg], facts.writeEnd[reg+1]), paramsKnow: true}

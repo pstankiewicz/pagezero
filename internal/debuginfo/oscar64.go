@@ -280,7 +280,9 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 		if len(placed) > 0 && !placed[start] {
 			continue
 		}
+		fi := len(b.funcs)
 		b.funcs = append(b.funcs, Function{Name: name, Start: uint16(start), End: uint16(min(end, 0x10000))})
+		body := int64(-1) // the lowest address of the code of a source line
 
 		// "lines" names the innermost source line of every stretch, so the
 		// call of an inlined function belongs to the callee's file and the line
@@ -304,8 +306,14 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 				} else if have[fl] {
 					continue
 				}
+				if list.prio == 2 && int64(ls) >= int64(start) && (body < 0 || int64(ls) < body) {
+					body = int64(ls)
+				}
 				b.AddLine(Line{File: fl.file, Line: int(min(ln, 1<<30)), Start: ls, End: uint32(min(le, 0x10000)), Prio: list.prio})
 			}
+		}
+		if body > int64(start) && body < int64(min(end, 0x10000)) {
+			b.funcs[fi].Body = uint16(body)
 		}
 
 		locals, _ := m["variables"].([]any)
@@ -323,6 +331,9 @@ func (b *Builder) ParseOscar64Debug(data []byte) {
 			switch {
 			case hasBase: // on the software stack: start is the offset from the base register
 				l.Class, l.Offset, l.HasOffset = "stack", int(max(min(ls, 1<<20), -1<<20)), true
+				if base, ok := jsonAddr(lm, "base"); ok && base > 0 && base < 0xFF {
+					l.FrameReg, l.HasFrameReg = uint16(base), true // the zero-page pointer (its "stack" or "locals" register)
+				}
 			case hasEnter: // a static local
 				l.Class = "static"
 				if ls >= 0 && ls <= 0xFFFF {

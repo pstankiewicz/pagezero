@@ -65,6 +65,9 @@ type Segment struct {
 type Function struct {
 	Name       string // the C name, without ld65's leading underscore
 	Start, End uint16 // End is exclusive; 0 means $10000
+	// Body is the address of the first instruction that belongs to a source
+	// line, after the prologue (oscar64; 0 when the file does not say).
+	Body uint16
 }
 
 // Variable is a C global or static variable from a debug file.

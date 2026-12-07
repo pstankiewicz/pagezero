@@ -148,6 +148,17 @@ Facts to know:
   `volatile` local counts up from hit to hit (parameters: see below). A
   variable the compiler keeps in a register has no location in `-O2` code and
   no row; before the prologue of a function has run the value is the caller's.
+- oscar64 stack locals and parameters (recursive functions, large frames): the
+  debug file gives `base`, the zero-page pair that holds the software stack
+  pointer (`$23` on the C64; `$25`, the frame pointer, in a function with a
+  large frame), and the offset from it. The loader keeps both
+  (`Local.FrameReg`, `Local.Offset`) and the first address of the function's
+  first source line as `Function.Body` (the end of the prologue). A value is
+  shown from `Body` on and not after the first write of the pointer behind it
+  up to the next `RTS` (the epilogue); the function's code is read in full
+  (`internal/ide/oscarframe.go`), and when it has data bytes or a write with
+  no return after it nothing is shown. Checked in x64sc with a recursive
+  function at every level (`TestRealOscar64StackLocals`, SP and FP frames).
 - oscar64 parameters: the debug file names a zero-page cell for every
   parameter (`P0` = `$0D` and up), but the compiler does not always pass them
   there: a lone byte or word parameter can come in A (and X) with its cell never

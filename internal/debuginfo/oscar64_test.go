@@ -40,7 +40,7 @@ func TestOscar64Debug(t *testing.T) {
 	if in.AddrsOf("src/main.c", 1) != nil || in.AddrsOf("other/outside.c", 7) != nil {
 		t.Error("lines of declarations or of files outside the project have code")
 	}
-	if len(in.Functions) != 2 || in.Functions[0] != (Function{"main", 2061, 2100}) || in.Functions[1] != (Function{"bump", 2100, 2120}) {
+	if len(in.Functions) != 2 || in.Functions[0] != (Function{"main", 2061, 2100, 0}) || in.Functions[1] != (Function{"bump", 2100, 2120, 0}) {
 		t.Errorf("functions: %+v", in.Functions)
 	}
 	vars := map[string]Variable{}
@@ -54,7 +54,7 @@ func TestOscar64Debug(t *testing.T) {
 	if len(ml) != 2 {
 		t.Fatalf("locals of main: %+v", ml)
 	}
-	if l := ml[0]; l.Name != "i" || l.Class != "stack" || !l.HasOffset || l.Offset != 4 || l.Size != 1 || l.HasAddr {
+	if l := ml[0]; l.Name != "i" || l.Class != "stack" || !l.HasOffset || l.Offset != 4 || l.Size != 1 || l.HasAddr || !l.HasFrameReg || l.FrameReg != 2 {
 		t.Errorf("i: %+v", l)
 	}
 	if l := ml[1]; l.Name != "tmp" || l.Class != "static" || !l.HasAddr || l.Addr != 2210 || l.Size != 2 {
@@ -153,5 +153,25 @@ func TestOscar64DebugPathological(t *testing.T) {
 	}
 	if d := time.Since(start); d > limit {
 		t.Fatalf("pathological files took %s", d)
+	}
+}
+
+// A function whose first line starts after its first byte has a prologue; the
+// stack locals name the zero-page pointer they are relative to.
+func TestOscar64DebugBody(t *testing.T) {
+	r := Resolver{Root: "/proj", Dir: "/proj", Exists: func(string) bool { return true }}
+	const src = `{"functions":[{"name":"rec","start":2222,"end":2380,"source":"/proj/m.c","line":3,
+	"lines":[{"start":2290,"end":2380,"source":"/proj/m.c","line":9},{"start":2244,"end":2290,"source":"/proj/m.c","line":5}],
+	"variables":[{"name":"n","start":12,"end":14,"base":35,"typeid":1},{"name":"loc","start":7,"end":9,"base":300,"enter":5,"leave":12,"typeid":1}]}]}`
+	in := parse(t, r, Oscar64Debug, src)
+	if len(in.Functions) != 1 || in.Functions[0].Body != 2244 {
+		t.Fatalf("functions: %+v", in.Functions)
+	}
+	ls := in.LocalsOf("rec")
+	if len(ls) != 2 || !ls[0].HasFrameReg || ls[0].FrameReg != 35 || ls[0].Offset != 12 {
+		t.Errorf("locals: %+v", ls)
+	}
+	if ls[1].HasFrameReg {
+		t.Errorf("a base outside zero page is used: %+v", ls[1])
 	}
 }
