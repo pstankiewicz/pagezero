@@ -1,4 +1,5 @@
-Tłumaczenie angielskie: docs/spec-en.md. Przy zmianach aktualizuj oba pliki.
+> Oryginał specyfikacji (po polsku). Tłumaczenie angielskie: [`spec-en.md`](spec-en.md) (English); przy zmianach aktualizuj oba pliki.
+> Inne dokumenty: [README](../README.md) · [podręcznik użytkownika](manual.md) (po angielsku) · [lista zmian](../CHANGELOG.md)
 
 # PageZero — IDE dla Commodore 64
 

@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.0.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -8,26 +8,72 @@ The program contains no C64 ROM and no emulator; it uses your own VICE.
 This manual is shipped in every package (as `MANUAL.md`) and is also in the
 source tree as `docs/manual.md`. Everything in it was taken from the code and
 the documents in `docs/`. Where something was never tried on a real machine,
-it says so (see "What was and was not verified", near the end).
+it says so (see [section 25](#25-what-was-and-was-not-verified)). Links to
+other documents point to the project's GitHub repository, so they also work
+from the copy inside a package.
+
+New here? Read [3. Installing and starting](#3-installing-and-starting), then
+[4. A first session](#4-a-first-session). The full design is in the
+specification, in [English](https://github.com/pstankiewicz/pagezero/blob/main/docs/spec-en.md)
+and in [Polish](https://github.com/pstankiewicz/pagezero/blob/main/docs/spec-pl.md).
 
 Contents:
 
 1. [System requirements](#1-system-requirements)
 2. [The packages](#2-the-packages)
 3. [Installing and starting](#3-installing-and-starting)
+    - 3.1 [macOS](#31-macos)
+    - 3.2 [Windows](#32-windows)
+    - 3.3 [Linux](#33-linux)
 4. [A first session](#4-a-first-session)
 5. [VICE and the ROMs](#5-vice-and-the-roms)
 6. [Settings](#6-settings)
+    - 6.1 [The settings dialog (`File > Settings`)](#61-the-settings-dialog-file--settings)
 7. [Languages and tools](#7-languages-and-tools)
+    - 7.1 [Assemblers](#71-assemblers)
+    - 7.2 [C](#72-c)
+    - 7.3 [Prog8 and MOSpeed (Java)](#73-prog8-and-mospeed-java)
+    - 7.4 [BASIC dialects](#74-basic-dialects)
+    - 7.5 [Other external programs](#75-other-external-programs)
+    - 7.6 [The BASIC assistant](#76-the-basic-assistant)
+    - 7.7 [The machine code assistant](#77-the-machine-code-assistant)
+    - 7.8 [Help pages, hints and tutorials](#78-help-pages-hints-and-tutorials)
 8. [Projects (`pagezero.toml`)](#8-projects-pagezerotoml)
-9. [The window and the editor](#9-the-window-and-the-editor) (9.1 [The Git panel](#91-the-git-panel))
+    - 8.1 [Top level](#81-top-level)
+    - 8.2 [Targets](#82-targets)
+    - 8.3 [Templates](#83-templates)
+    - 8.4 [Building](#84-building)
+    - 8.5 [Packing a program (exomizer and others)](#85-packing-a-program-exomizer-and-others)
+    - 8.6 [Incremental build](#86-incremental-build)
+    - 8.7 [One file for a project (`.pzproj`) and portability](#87-one-file-for-a-project-pzproj-and-portability)
+9. [The window and the editor](#9-the-window-and-the-editor)
+    - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
 11. [Debugger](#11-debugger)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
 14. [Graphics editors](#14-graphics-editors)
+    - 14.1 [FLI pictures](#141-fli-pictures)
+    - 14.2 [FLI and NUFLI in the editor](#142-fli-and-nufli-in-the-editor)
+    - 14.3 [Tile/map projects (CharPad)](#143-tilemap-projects-charpad)
+    - 14.4 [Sprite multiplexer](#144-sprite-multiplexer)
+    - 14.5 [Exports as a program, as C and as bytes](#145-exports-as-a-program-as-c-and-as-bytes)
+    - 14.6 [The same asset in two groups](#146-the-same-asset-in-two-groups)
+- 14b. [Programmer's tools](#14b-programmers-tools)
 15. [Music and SID](#15-music-and-sid)
+    - 15.1 [The SID panel (`View > SID`)](#151-the-sid-panel-view--sid)
+    - 15.2 [HVSC browser](#152-hvsc-browser)
+    - 15.3 [SID keyboard](#153-sid-keyboard)
+    - 15.4 [Music tools and menu](#154-music-tools-and-menu)
+    - 15.5 [Music in the project](#155-music-in-the-project)
+    - 15.6 [Trackers](#156-trackers)
+    - 15.7 [SID chips in a run](#157-sid-chips-in-a-run)
+    - 15.8 [Sound effects editor](#158-sound-effects-editor)
+    - 15.9 [SID registers while debugging](#159-sid-registers-while-debugging)
 16. [Disk images and cartridges](#16-disk-images-and-cartridges)
+    - 16.1 [Disk images (`.d64`, `.d71`, `.d81`) and tapes (`.t64`, `.tap`)](#161-disk-images-d64-d71-d81-and-tapes-t64-tap)
+    - 16.2 [Cartridges (`.crt`)](#162-cartridges-crt)
+    - 16.3 [The `.prg` inspector](#163-the-prg-inspector)
 17. [Ultimate 64 and 1541 Ultimate II+](#17-ultimate-64-and-1541-ultimate-ii)
 18. [Trusted folders](#18-trusted-folders)
 19. [Keyboard shortcuts](#19-keyboard-shortcuts)
@@ -38,6 +84,8 @@ Contents:
 24. [Not in this version](#24-not-in-this-version)
 25. [What was and was not verified](#25-what-was-and-was-not-verified)
 
+Quick links: [installing](#3-installing-and-starting) · [a first session](#4-a-first-session) · [shortcuts](#19-keyboard-shortcuts) · [troubleshooting](#22-troubleshooting)
+
 ## 1. System requirements
 
 | System | Requirement |
@@ -46,14 +94,15 @@ Contents:
 | Windows | 64-bit Windows, amd64 or arm64 (Windows 10 or later). The program draws with Direct3D 11. |
 | Linux | amd64 or arm64. Debian 12 (glibc 2.36) is the oldest system the packages are built for. X11 or Wayland, and OpenGL ES / EGL or Vulkan drivers. For sound (the SID player) the system's ALSA or PulseAudio library (`libasound2` or `libpulse0` on Debian), which PageZero loads when it opens an audio output. |
 
-You also need, for most work, the VICE emulator (section 5). Other tools
+You also need, for most work, the VICE emulator ([section 5](#5-vice-and-the-roms)). Other tools
 (assemblers, C compilers, Java) are optional and depend on the language you
-use (section 7). BASIC V2, structured BASIC, the built-in assembler (zpasm),
+use ([section 7](#7-languages-and-tools)). BASIC V2, structured BASIC, the built-in assembler (zpasm),
 disk images, cartridges and the graphics editors need nothing else besides
 VICE for running.
 
 Memory and speed goals of the program: it starts in under 300 ms, uses under
-70 MB of RAM without a project and uses no CPU when idle.
+70 MB of RAM without a project (under 120 MB with a 50-file project) and uses
+no CPU when idle.
 
 ## 2. The packages
 
@@ -85,6 +134,17 @@ The builds are not signed with a certificate that macOS or Windows trust
 so both systems warn on the first start. The warnings are expected. The steps
 below get past them. Only do this with a package you got from the place you
 trust and whose checksum matches.
+
+The short version:
+
+| System | Install | First start |
+| --- | --- | --- |
+| macOS | Drag `PageZero.app` from the `.dmg` to `Applications`. | Double-click it, then `System Settings` > `Privacy & Security` > `Open Anyway` ([3.1](#31-macos)). Or run `xattr -dr com.apple.quarantine /Applications/PageZero.app`. |
+| Windows | Unzip the `.zip`, or run `setup.exe`. | SmartScreen: `More info` > `Run anyway` ([3.2](#32-windows)). |
+| Linux | `tar xzf`, or `sudo apt install ./pagezero_X.Y.Z_amd64.deb`, or `chmod +x` the AppImage. | Run `pagezero` ([3.3](#33-linux)). |
+
+Then install VICE ([section 5](#5-vice-and-the-roms)); PageZero ships no
+emulator and no ROMs.
 
 ### 3.1 macOS
 
@@ -148,7 +208,7 @@ anything:
 **After each update.** Every new download is quarantined again, so repeat the
 steps for the new version: put the new `PageZero.app` in `Applications`
 (replace the old one), then open it once, use `Open Anyway` (or the `xattr`
-command). Your settings and projects are not touched by an update (section 21).
+command). Your settings and projects are not touched by an update ([section 21](#21-where-files-live)).
 
 If macOS says that the app is "damaged and can't be opened", the quarantine
 mark is the cause; run the `xattr` command above.
@@ -157,7 +217,7 @@ If you got the app from somebody who signed and notarized it with their own
 Developer ID, none of this is needed.
 
 **Starting from the Terminal.** The program inside the app can be started
-with options (section 20):
+with options ([section 20](#20-language-of-the-interface-english-and-polish)):
 
     /Applications/PageZero.app/Contents/MacOS/pagezero -version
     /Applications/PageZero.app/Contents/MacOS/pagezero ~/projects/mygame
@@ -221,9 +281,9 @@ needed.
 
 ## 4. A first session
 
-1. Install VICE (section 5) and start PageZero.
+1. Install VICE ([section 5](#5-vice-and-the-roms)) and start PageZero.
 2. `File > New Project...` (or the `Open Folder` button of the empty explorer
-   for an existing folder). The dialog lists templates (section 8.3). Choose
+   for an existing folder). The dialog lists templates ([section 8.3](#83-templates)). Choose
    `Assembly demo with a raster interrupt` or `BASIC game`: both build with
    tools that are built into PageZero. Type a name, pick the folder the new
    project folder goes into, and create it.
@@ -235,7 +295,7 @@ needed.
 
 If VICE is not found, the status bar tells you which setting to make (it
 reads "The VICE emulator is not set. Set vice.c64 in ..." with the path of
-your settings file). Section 5 explains it.
+your settings file). [Section 5](#5-vice-and-the-roms) explains it.
 
 Opening a single source file (`File > Open File`, or giving it on the command
 line) also works: a `.bas`, `.sbs`, `.tsb`, `.sbas`, `.asm`, `.c` or `.p8` file
@@ -249,7 +309,7 @@ accurate C64). It talks to VICE through VICE's binary monitor and text monitor
 on `127.0.0.1` only (a free local port); nothing is open to the network.
 
 **Version.** VICE 3.10 is the version PageZero was tested with. Debugging
-needs a VICE with the binary monitor. The profiler (section 12) uses the
+needs a VICE with the binary monitor. The profiler ([section 12](#12-profiler-and-raster-timeline)) uses the
 `prof` command of VICE 3.8 and later; the raster timeline and the
 execution history need the CPU history command of VICE 3.10. Use 3.10 or later
 for everything.
@@ -267,7 +327,7 @@ for everything.
 
 **How PageZero finds VICE.** It uses
 
-1. the setting `vice.c64` in `settings.toml` (section 6), when set: an absolute
+1. the setting `vice.c64` in `settings.toml` ([section 6](#6-settings)), when set: an absolute
    path of the emulator program, or
 2. the plain name `x64sc` (`x64sc.exe` on Windows) looked up in your `PATH`,
    and when that finds nothing, on macOS and Linux in the usual install
@@ -308,7 +368,7 @@ bundle and the Windows zip.
 debugging; a disk image, and a program behind a BASIC extension loader, load
 from the emulated drive), the video
 standard of your settings (PAL or NTSC) and optionally warp speed until the
-program starts. A project's extra SID chips (section 15.7) and cartridges are
+program starts. A project's extra SID chips ([section 15.7](#157-sid-chips-in-a-run)) and cartridges are
 added. VICE is stopped when you close PageZero. A project file can never name
 the emulator or its options.
 
@@ -318,7 +378,7 @@ save from VICE's own menus under its default or a relative name (screenshots,
 snapshots, recordings, new disk images) lands there. PageZero never deletes
 anything in that folder, and starting VICE writes nothing to it.
 
-Emulator settings (section 6): `[emulator] video = "pal"` or `"ntsc"`, and
+Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"ntsc"`, and
 `warp_until_start = true`.
 
 ## 6. Settings
@@ -445,9 +505,9 @@ program = ""
 args = ["{in}", "{out}"]
 ```
 
-`keymap.toml` (same folder) changes keyboard shortcuts (section 19).
+`keymap.toml` (same folder) changes keyboard shortcuts ([section 19](#19-keyboard-shortcuts)).
 `vim.toml` (same folder, or `~/.config/pagezero/vim.toml`) configures the Vim
-mode ("Vim mode" in section 9).
+mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 ### 6.1 The settings dialog (`File > Settings`)
 
@@ -487,15 +547,15 @@ named in the table; set its path in `[tools]` or put it on your `PATH`.
 - **zpasm**, the built-in assembler, reads two dialects, ACME and 64tass. It
   gives `.prg` and raw `.bin` output, a VICE label file and a debug file, and
   includes illegal opcodes. It assembles while you type for the gutter (see
-  section 10). Details and the list of unsupported directives are in
-  `docs/zpasm.md` of the source tree. Unsupported things are reported as
+  [section 10](#10-the-6502-panel-memory-map-and-gutter)). Details and the list of unsupported directives are in
+  [`docs/zpasm.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/zpasm.md) of the source tree. Unsupported things are reported as
   errors, never skipped.
 - **ACME** (`tools.acme`), **64tass** (`tools.64tass`), **ca65 and ld65**
   (`tools.ca65`, `tools.ld65`), **DASM** (`tools.dasm`): install them with your
   package manager or from their project pages and set the paths.
 - **KickAssembler** (`tools.kickass_jar`, the path of `KickAss.jar`, and Java,
   `tools.java`). A KickAssembler build runs Java plugins that a source may name,
-  so it only builds in a trusted folder (section 18); elsewhere PageZero asks
+  so it only builds in a trusted folder ([section 18](#18-trusted-folders)); elsewhere PageZero asks
   to trust the folder or cancel. Tested with KickAssembler 5.25.
 
 Which assembler builds a target: the one the target names (`assembler = ...`);
@@ -525,7 +585,7 @@ data directory (`cc65_home`, also worked out from the place of `ca65` or from
 the environment variable `CC65_HOME`). A C target may mix C and assembly
 sources where the compiler allows. The build gives the `.prg`, the generated
 assembly and the C-line-to-address map that the debugger uses. See
-`docs/c-compilers.md` for the exact steps of each compiler and what was
+[`docs/c-compilers.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/c-compilers.md) for the exact steps of each compiler and what was
 tested (cc65 2.19, oscar64 1.32.273, llvm-mos SDK 23.4.0).
 
 Optional **clangd** (`tools.clangd`, or `clangd` in `PATH`) gives C completion
@@ -548,9 +608,9 @@ is refused. MOSpeed needs Java 11 or later.
   (`prog8_args`).
 - **MOSpeed** compiles BASIC V2 to machine code (Egon Olsen's BasicV2 project,
   tested with 1.0.7.3): set `tools.mospeed_jar` to `basicv2.jar`, and use
-  `compiler = "mospeed"` in a BASIC target (section 8.2). The 6502 panel shows the
+  `compiler = "mospeed"` in a BASIC target ([section 8.2](#82-targets)). The 6502 panel shows the
   generated assembly. Only a list of safe MOSpeed options is accepted;
-  see `docs/mospeed.md`.
+  see [`docs/mospeed.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/mospeed.md).
 
 ### 7.4 BASIC dialects
 
@@ -592,14 +652,14 @@ tsbneo = "/home/me/c64/tsbneo.crt"
 On Run, VICE starts with the image attached and the program is put in memory.
 If the setting is missing or the file is unusable, nothing starts and the
 status bar names the key to set. This was not tried with a real Simons' BASIC
-or TSB image (section 25).
+or TSB image ([section 25](#25-what-was-and-was-not-verified)).
 
 ### 7.5 Other external programs
 
-- `tools.sidreloc`: relocates a tune (section 15.5).
-- Trackers in `[trackers.*]` (section 15.6) and their exporters.
-- `tools.git`: the `git` program of the change markers in the gutter and the Git panel (sections 9 and 9.1); `[git] pull` chooses how a pull joins the upstream.
-- `tools.exomizer` and `[packers.*]`: packers (section 8.5).
+- `tools.sidreloc`: relocates a tune ([section 15.5](#155-music-in-the-project)).
+- Trackers in `[trackers.*]` ([section 15.6](#156-trackers)) and their exporters.
+- `tools.git`: the `git` program of the change markers in the gutter and the Git panel ([sections 9](#9-the-window-and-the-editor) and 9.1); `[git] pull` chooses how a pull joins the upstream.
+- `tools.exomizer` and `[packers.*]`: packers ([section 8.5](#85-packing-a-program-exomizer-and-others)).
 
 ### 7.6 The BASIC assistant
 
@@ -652,7 +712,7 @@ without fixes.
 
 ### 7.7 The machine code assistant
 
-In an assembler or C file the assistant works like the BASIC one (section 7.6):
+In an assembler or C file the assistant works like the BASIC one ([section 7.6](#76-the-basic-assistant)):
 a moment after you stop typing it underlines what it finds, lists it in the
 Problems panel under a group (`[Machine code assistant: flow]` and so on),
 marks fixable lines with a lightbulb, and offers the fixes with **Mod+.**.
@@ -712,7 +772,7 @@ target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Caret): it pastes the example at the caret, with
 the directives written for the assembler of the file. On a memory address F1
-still opens the memory cell, as in section 13. F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion.
+still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion.
 
 **Hints.** A quiet row under the editor names the next step: start a project,
 write code, build, run, try the debugger. After events it says more: the first
@@ -788,16 +848,16 @@ Other keys of a target:
 | `basic_start` | BASIC | first line address, e.g. `0x4001` for BASIC 7.0 after GRAPHIC; default: the dialect's machine |
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
-| `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, section 8.5 |
-| `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | section 16.1 |
-| `cart_type`, `cart_name`, `chips` | cartridge targets | section 16.2 |
+| `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
+| `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
+| `cart_type`, `cart_name`, `chips` | cartridge targets | [section 16.2](#162-cartridges-crt) |
 
 All paths are inside the project folder; `..`, absolute paths and links
 that leave the folder are refused. Windows paths with backslashes and drive
 letters are understood, and CRLF files are fine. Problems in `pagezero.toml`
 are shown in the Problems panel in the language of the interface.
 
-A music entry (`[[music]]`) lists a tune of the project (section 15.5).
+A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-music-in-the-project)).
 
 ### 8.3 Templates
 
@@ -830,7 +890,7 @@ tools; the ones that need nothing build with the built-in tools.
   and previous problem, and a click on an entry opens the file at that line.
 - `Build > Rebuild Target` builds the current target again even when nothing
   changed, and `Build > Rebuild All` builds every target of the project again
-  (section 8.6).
+  ([section 8.6](#86-incremental-build)).
 
 ### 8.5 Packing a program (exomizer and others)
 
@@ -906,7 +966,7 @@ The cache is the file `.pagezero/build-cache.json` in the project folder.
 PageZero puts a `.gitignore` with `*` into `.pagezero/`, so nothing in it
 goes to git. Delete the folder at any time; the next build is a full one.
 
-### 8.5 One file for a project (`.pzproj`) and portability
+### 8.7 One file for a project (`.pzproj`) and portability
 
 A project can be moved to another computer as a single file.
 
@@ -1013,13 +1073,13 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   worked out for the visible lines only. `View > Inlay Hints` turns them off
   (`inlay_hints` in `[editor]`).
 - **Gutter:** line numbers, breakpoints (a dot; click it or press F9), the
-  address, 6502 cycles (`4`, `4+`) and bytes of assembler lines (section 10),
-  a heat bar after profiling (section 12), and git change markers: added,
+  address, 6502 cycles (`4`, `4+`) and bytes of assembler lines ([section 10](#10-the-6502-panel-memory-map-and-gutter)),
+  a heat bar after profiling ([section 12](#12-profiler-and-raster-timeline)), and git change markers: added,
   modified and deleted lines compared with HEAD, using your `git` program
   (`View > Show Git Changes in Gutter`). `Git > Compare with HEAD` opens a
   read-only HEAD version in a split to the right.
 - **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
-  of memory cells (section 13), go to definition and references, editing
+  of memory cells ([section 13](#13-documentation-of-every-memory-cell)), go to definition and references, editing
   commands, compare with HEAD.
 - **Navigation** (Go menu):
   - **Go to Symbol in Project** (Ctrl+T, Cmd+T on a Mac) lists the labels,
@@ -1047,8 +1107,8 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   - **Go to BASIC Line** (Ctrl+Shift+J) jumps to a line number in the shown
     BASIC file, or in the BASIC files of the project.
 - **Find and replace** (below).
-- **Tools menu:** graphics editors (section 14) and the programmer's tools (section 14b).
-- **Git menu and panel:** section 9.1.
+- **Tools menu:** graphics editors ([section 14](#14-graphics-editors)) and the programmer's tools ([section 14b](#14b-programmers-tools)).
+- **Git menu and panel:** [section 9.1](#91-the-git-panel).
 - **C64 font, PETSCII and formatting** (below).
 
 **C64 font, PETSCII and formatting.**
@@ -1360,7 +1420,7 @@ In both keymaps:
 - A Ctrl+Shift+letter with no command in either form goes to Vim as
   Ctrl+letter.
 
-**Your keymap.toml always wins** (section 19):
+**Your keymap.toml always wins** ([section 19](#19-keyboard-shortcuts)):
 
 - A Ctrl+Shift+letter you bind runs your command, also in Vim mode.
 - A Ctrl+Shift+letter you free (`"Ctrl+Shift+W" = ""`) does no IDE command;
@@ -1385,7 +1445,7 @@ nnoremap = ["<C-p> :go.quickOpen<CR>", "<C-b> :view.explorer<CR>"]
 **`vim.toml`.** The configuration of the Vim mode is read the first time the
 mode is turned on. PageZero uses the first file that exists:
 
-1. `vim.toml` in the folder of `settings.toml` (section 21);
+1. `vim.toml` in the folder of `settings.toml` ([section 21](#21-where-files-live));
 2. `~/.config/pagezero/vim.toml`, on every system.
 
 ```toml
@@ -1420,13 +1480,15 @@ vimrc = "~/.vimrc"                # optional, read first; vim.toml wins
 
 ### 9.1 The Git panel
 
+![The Git panel showing the history](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/git.png)
+
 `Git > Toggle Git Panel` (Ctrl+Shift+G; also Ctrl on a Mac, where
 Cmd+Shift+G is Find Previous) opens a panel under the editor with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
 program of `tools.git` (or `git` in PATH) and nothing else: there is no git
 library in PageZero.
 
 **Trusted folders only.** A repository can name programs in its own
-configuration, so the panel runs git only in a folder you trust (section 18).
+configuration, so the panel runs git only in a folder you trust ([section 18](#18-trusted-folders)).
 In another folder it says so and offers `Trust folder...`. Initialising and
 cloning need no trust, since git reads no configuration of the folder for
 them. Git never runs from a path named in a project file.
@@ -1562,16 +1624,18 @@ the routine's description, a Compare button for the same function built by
 different C compilers, and for C a per-tab optimisation level (`View > 6502
 Preview Optimisation`). Built-in providers (assembler, BASIC) compile live.
 The C and Prog8 panels start a compiler, so they update on edits and saves only
-in a trusted folder; elsewhere press Refresh (section 18).
+in a trusted folder; elsewhere press Refresh ([section 18](#18-trusted-folders)).
 
 **Memory map** (`View > Toggle Memory Map`): 64 KB as a bar with the segments
 of your build (code, data, graphics, music), the VIC banks and the `$01`
 ROM configuration, collisions in red, zoom, a click to jump to the source and a
 drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
-**Help panel** (`View > Toggle Help Panel`, F1): section 13.
+**Help panel** (`View > Toggle Help Panel`, F1): [section 13](#13-documentation-of-every-memory-cell).
 
 ## 11. Debugger
+
+![The debugger stopped at a breakpoint, with the registers and the I/O chips](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/debugger.png)
 
 The debugger works on source lines of every language (where the toolchain gives
 a line map) over VICE's binary monitor.
@@ -1653,8 +1717,8 @@ has these tabs:
 | Variables | C globals and static locals, BASIC variables, watch values |
 | Breakpoints | breakpoints and watchpoints, as above |
 | History | the last N instructions before the stop (`debug.history_length`), with source |
-| Profiler, Raster timeline | section 12 |
-| SID | decoded registers of the project's SID chips (section 15) |
+| Profiler, Raster timeline | [section 12](#12-profiler-and-raster-timeline) |
+| SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
 | Locals | locals and parameters of the C function the program is in |
 | Heat map | reads, writes and executes per address (below) |
@@ -1753,7 +1817,7 @@ reports cycles, raster lines and frames (the average over
 
 **Known limits.** cc65 stack locals are found by running the start of the
 function on a copy of memory (both ways of each branch, see
-`docs/c-compilers.md`); the variables of a nested block are not in cc65's debug
+[`docs/c-compilers.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/c-compilers.md)); the variables of a nested block are not in cc65's debug
 file and have no row. oscar64 locals on its software stack (recursive
 functions, large frames) and llvm-mos locals are shown from the first line of the
 function until its epilogue.
@@ -1761,6 +1825,8 @@ Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
 
 ## 12. Profiler and raster timeline
+
+![The raster timeline](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/timeline.png)
 
 Both work on a running debug session (F5) and do nothing until you start them.
 They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
@@ -1812,6 +1878,8 @@ the project's assemblers, and the arguments of BASIC `PEEK`, `POKE`, `SYS` and
 says so and why, instead of guessing.
 
 ## 14. Graphics editors
+
+![The sprite editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sprites.png)
 
 Graphics editors open as tabs. `Tools > Open Graphics File` (or File > Open,
 or the explorer) opens a file by its extension: `.bin`, `.64c` (character
@@ -1964,6 +2032,8 @@ a hires bitmap first and places that in the picture, so cells that do not fit
 are marked.
 
 ### 14.3 Tile/map projects (CharPad)
+
+![The tile and map editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/tilemap.png)
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
 (`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
@@ -2125,6 +2195,8 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
 
 ## 15. Music and SID
 
+![The SID player](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sid-player.png)
+
 PageZero contains a SID emulation (reSIDfp, 6581 and 8580) and plays `.sid`
 files itself. Sound goes to the system's audio output.
 
@@ -2218,7 +2290,7 @@ to PageZero (the window is activated, or the tracker ends) it notices a saved
 tune or song and rebuilds. In a trusted folder it runs the exporter by itself;
 elsewhere use `Export Tracker Song and Rebuild`. SID-Wizard has no command
 line exporter: set `program` to your own script and export to the tune file
-from inside the tracker. See `docs/music.md` for the defaults of each tracker.
+from inside the tracker. See [`docs/music.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/music.md) for the defaults of each tracker.
 
 ### 15.7 SID chips in a run
 
@@ -2364,7 +2436,7 @@ Build and Run on a program that is an input of a cartridge target builds and
 runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The
 EasyFlash API (EAPI) is not included; add your own image as a chip input if you
 need it. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
-a working setup. `docs/cartridges.md` has the details.
+a working setup. [`docs/cartridges.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/cartridges.md) has the details.
 
 ### 16.3 The `.prg` inspector
 
@@ -2411,7 +2483,7 @@ already runs on the device.
 
 The password is stored as plain text in the settings file, so use one that
 you use nowhere else. Only addresses on the local network are accepted, over
-plain HTTP. This was tested only against a fake server (section 25).
+plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 
 ## 18. Trusted folders
 
@@ -2422,7 +2494,7 @@ project's `.clangd`, and the automatic tracker export. They work freely only in
 a folder you have trusted. Others, such as ACME, 64tass, cc65 builds and
 zpasm, run no project code and need no trust.
 
-The Git panel (section 9.1) also needs a trusted folder: a repository can name
+The Git panel ([section 9.1](#91-the-git-panel)) also needs a trusted folder: a repository can name
 programs in its own configuration.
 
 `File > Trust Project Folder...` (after a confirmation) adds the folder to
@@ -2490,7 +2562,7 @@ panel, memory map, help panel, the other Git commands) are in the menus and the 
 
 In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
 has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;
-see "Keys Vim takes from the IDE" in section 9.
+see "Keys Vim takes from the IDE" in [section 9](#9-the-window-and-the-editor).
 
 **Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
 `keymap.toml` (next to `settings.toml`). Choose the JetBrains preset and/or
@@ -2520,7 +2592,7 @@ in both.
 - The system language is `LC_ALL`, `LC_MESSAGES` or `LANG` on Linux, the
   user's locale on Windows, and the first preferred language of System
   Settings on macOS (this works for an app started from Finder or the Dock).
-- To choose it in the settings, edit `settings.toml` (section 6):
+- To choose it in the settings, edit `settings.toml` ([section 6](#6-settings)):
 
       [ui]
       language = "pl"
@@ -2560,10 +2632,10 @@ start-up errors there (on Windows there is no console window).
 ## 22. Troubleshooting
 
 - **macOS: "cannot be opened because Apple cannot check it", or "damaged".**
-  Section 3.1.
+  [Section 3.1](#31-macos).
 - **Windows: "Windows protected your PC".** `More info`, `Run anyway`
-  (section 3.2).
-- **"The VICE emulator is not set."** Section 5: set `vice.c64`. On a Mac,
+  ([section 3.2](#32-windows)).
+- **"The VICE emulator is not set."** [Section 5](#5-vice-and-the-roms): set `vice.c64`. On a Mac,
   VICE is not in `PATH` or the usual folders listed there; install it or give
   its full path.
 - **A tool is "not found" (assembler, cc65, Java ...).** A message names the
@@ -2587,7 +2659,7 @@ start-up errors there (on Windows there is no console window).
   names the key in `pagezero.toml`.
 - **Keyboard: Alt+Gr letters.** Ctrl+Alt is not used for shortcuts that matter
   on Windows, so Polish letters can be typed.
-- **A feature is missing.** See section 24.
+- **A feature is missing.** See [section 24](#24-not-in-this-version).
 
 When asking for help, give the PageZero version (`pagezero -version`, or
 `Help > About PageZero`), your system, and the text of the message.
@@ -2612,14 +2684,14 @@ These items of the design are not implemented in this version:
 
 - A settings dialog for every setting (the common ones are in `File >
   Settings`; the rest is edited in `settings.toml`; the language is also
-  chosen in `View > Language`, see section 20).
+  chosen in `View > Language`, see [section 20](#20-language-of-the-interface-english-and-polish)).
 - Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
 - Dropping files from the file manager onto the window works on macOS,
   Windows and Linux (X11 and Wayland, including Sway and other wlroots
   compositors; a `.sid` is added like `Music > Add Tune`, other files are
   ignored with a message). It is built on the window's native handle because
-  Gio 0.10.3 has no file drop (`docs/notes/gio-drag-drop.md`); PageZero ships
+  Gio 0.10.3 has no file drop ([`docs/notes/gio-drag-drop.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/notes/gio-drag-drop.md)); PageZero ships
   a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
 - Other machines than the C64 (C128, VIC-20, Plus/4).
 - In the Git panel: adding, removing or moving submodules (listing and
@@ -2628,8 +2700,8 @@ These items of the design are not implemented in this version:
 
 ## 25. What was and was not verified
 
-Honest status of the 1.0 build, taken from `docs/HANDOVER.md` and
-`docs/release.md`:
+Honest status of the 1.0 build, taken from [`docs/HANDOVER.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/HANDOVER.md) and
+[`docs/release.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/release.md):
 
 - Run and tested on **macOS**: the editor, builds, VICE launch and debugging,
   profiler, SID engine, graphics. The packages for all systems were built and

@@ -1,4 +1,5 @@
-English translation of docs/spec-pl.md. The Polish file is the original; keep both in sync.
+> English translation of the specification. The original is [`spec-pl.md`](spec-pl.md) (Polski); keep both in sync.
+> Other documents: [README](../README.md) · [user manual](manual.md) · [changelog](../CHANGELOG.md)
 
 # PageZero — an IDE for the Commodore 64
 
