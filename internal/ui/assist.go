@@ -415,6 +415,9 @@ func (s *state) explainFinding(f basic.Finding, vars []string) {
 			b.WriteString("\n- " + s.fixTitle(fx))
 		}
 	}
+	if m := s.memoryHelp(f.Addr); m != "" {
+		b.WriteString("\n\n" + m)
+	}
 	if h := s.keywordHelp(f.Help); h != "" {
 		b.WriteString("\n\n" + s.tr.TF("assist_help_word", map[string]any{"Word": strings.ToUpper(f.Help), "Text": h}))
 	}

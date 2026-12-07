@@ -405,8 +405,8 @@ func (s *state) afterPanel(gtx layout.Context) {
 	if i := s.panel.activated; i >= 0 {
 		s.panel.activated = -1
 		s.probs.Select(i)
-		if p, ok := s.probs.Current(); ok {
-			s.jump(p)
+		if p, ok := s.probs.Current(); ok && s.jump(p) {
+			s.explainProblem(p)
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}

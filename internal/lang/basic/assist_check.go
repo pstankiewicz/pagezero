@@ -177,10 +177,12 @@ func (p *program) stmtValues(l *aLine, st []atok) []Finding {
 			out = append(out, f)
 		}
 	}
-	byteArg := func(kw string, arg []atok) {
+	// at is the constant address the byte goes to, for its documentation
+	byteArg := func(kw string, arg []atok, at int) {
 		if v, ok := constant(arg); ok && (v < 0 || v >= 256) {
 			s, e := span(arg)
 			f := p.newFinding(l, s, e, Error, CodeRange, "bas_byte", "bas_why_range", strings.ToLower(kw), kw, numString(v))
+			f.Addr = at
 			if v >= 256 && v < 65536 && len(arg) == 1 {
 				f.Fixes = append(f.Fixes, newFix("fix_low_byte", []Edit{{l.off + s, l.off + e, numString(math.Mod(math.Trunc(v), 256))}},
 					numString(math.Mod(math.Trunc(v), 256))))
@@ -190,18 +192,22 @@ func (p *program) stmtValues(l *aLine, st []atok) []Finding {
 	}
 	if len(st) > 0 && st[0].kind == tKw {
 		args := splitArgs(st[1:])
+		at := -1
+		if v, ok := constant(args[0]); ok && v >= 0 && v < 65536 {
+			at = int(v)
+		}
 		switch st[0].tok {
 		case tokenPoke:
 			addr("POKE", args[0])
 			if len(args) > 1 {
-				byteArg("POKE", args[1])
+				byteArg("POKE", args[1], at)
 			}
 		case tokenSys:
 			addr("SYS", args[0])
 		case tokenWait:
 			addr("WAIT", args[0])
 			for _, a := range args[1:] {
-				byteArg("WAIT", a)
+				byteArg("WAIT", a, at)
 			}
 		}
 	}
