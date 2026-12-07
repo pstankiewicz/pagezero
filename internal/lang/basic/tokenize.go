@@ -311,6 +311,15 @@ func tokenizeBody(d *Dialect, out, text []byte, base int, ld *lineDiags, hook fu
 			i++
 			continue
 		}
+		if c == '?' { // the ROM crunches ? to PRINT
+			out = append(out, 0x99)
+			if hook != nil {
+				hook(0x99, base+i, base+i+1)
+			}
+			i++
+			m = modeAfter(0x99, m)
+			continue
+		}
 		if tok, n := matchAbbreviation(d, text[i:]); n > 0 {
 			out = appendToken(out, tok)
 			if hook != nil {
@@ -417,9 +426,11 @@ const maxKeywordText = 8
 
 // matchAbbreviation finds a keyword abbreviated with a capital letter
 // (pO, goT): lower case letters up to the first capital, which together
-// start a keyword. petcat takes the last keyword in ROM order with that
-// beginning; a dialect's words come after those of BASIC V2. It returns the
-// token and the bytes used, or 0.
+// start a keyword. Like the ROM it takes the first keyword in table order
+// with that beginning (pO is POKE, not POS; pR is PRINT#, not PRINT), as
+// a real VICE confirms (TestRealVICEAbbreviations). A dialect's words are
+// tried before those of BASIC V2. It returns the token and the bytes used,
+// or 0.
 func matchAbbreviation(d *Dialect, s []byte) (uint16, int) {
 	j := 0
 	// No keyword is longer than maxKeywordText, so a longer run of lower
@@ -435,7 +446,7 @@ func matchAbbreviation(d *Dialect, s []byte) (uint16, int) {
 	if w, ok := d.matchAbbreviation(s, n); ok {
 		return PrefixToken<<8 | uint16(w.Sub), n
 	}
-	for t := len(Keywords) - 1; t >= 0; t-- {
+	for t := 0; t < len(Keywords); t++ {
 		k := Keywords[t].Text
 		if len(k) < n || k[0] != s[0] {
 			continue

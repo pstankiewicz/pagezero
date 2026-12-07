@@ -48,9 +48,9 @@ func TestParityTokens(t *testing.T) {
 		why          string
 	}{
 		{"10 print", "99", "", ""},
-		{"10 ?a", "9941", "3f41", "differs by design: petcat leaves ? alone"},
-		{"10 pO53280,0", "9735333238302c30", "b935333238302c30", "differs by design: petcat reads pO as POS"},
-		{"10 gO10", "893130", "cb3130", "differs by design: petcat reads gO as GO"},
+		{"10 ?a", "9941", "", ""},
+		{"10 pO53280,0", "9735333238302c30", "", ""},
+		{"10 gO10", "893130", "", ""},
 		{"10 fort=1", "8154b231", "", ""},
 		{"10 a=total", "41b2a454414c", "", ""},
 		{"10 x=score", "58b25343b045", "", ""},

@@ -128,10 +128,27 @@ func TestTokenizeMatchesPetcat(t *testing.T) {
 			if hasLongLine(diags) {
 				continue
 			}
+			// petcat takes the last keyword for an abbreviation and
+			// leaves ? alone; the ROM, and so PageZero, takes the first
+			// keyword and crunches ? to PRINT (TestRealVICEAbbreviations).
+			if mayDifferFromROM(src.Bytes()) {
+				continue
+			}
 			fails++
 			t.Errorf("source %q\n got % x\nwant % x\ndiags %v", src.Bytes(), got, want, diags)
 		}
 	}
+}
+
+// mayDifferFromROM reports a source with a ? or a lower case letter followed
+// by a capital: where petcat and the ROM part ways.
+func mayDifferFromROM(src []byte) bool {
+	for i, c := range src {
+		if c == '?' || (i > 0 && c >= 'A' && c <= 'Z' && src[i-1] >= 'a' && src[i-1] <= 'z') {
+			return true
+		}
+	}
+	return false
 }
 
 func hasLongLine(ds []Diagnostic) bool {
