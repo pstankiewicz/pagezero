@@ -631,7 +631,8 @@ tools; the ones that need nothing build with the built-in tools.
 - Errors and warnings of all tools are collected in the Problems panel
   (`View > Toggle Problems`, Ctrl/Cmd+Shift+M); F8 and Shift+F8 go to the next
   and previous problem, and a click on an entry opens the file at that line.
-- `Build > Rebuild All` builds the target again even when nothing changed
+- `Build > Rebuild Target` builds the current target again even when nothing
+  changed, and `Build > Rebuild All` builds every target of the project again
   (section 8.6).
 
 ### 8.5 Packing a program (exomizer and others)
@@ -651,7 +652,7 @@ pack_options = ["-q", "-p8"]  # optional, exomizer only
 - With `pack = "exomizer"` PageZero runs `exomizer sfx <start> [options] -o
   <out> <in>`. Without `pack_start` exomizer follows the `SYS` line of the
   program (`sfx sys`; `sfx basic` for a BASIC target). `pack_options` takes
-  only `-q`, `-B`, `-x1` to `-x3` and `-p1` to `-p32`: a project cannot pass
+  only `-q`, `-B`, `-n`, `-x1` to `-x3` and `-p1` to `-p32`: a project cannot pass
   anything that names a file. Set the program in `tools.exomizer` (or put
   `exomizer` in `PATH`).
 - Any other packer is set up in `settings.toml` and named by its ID:
@@ -698,7 +699,7 @@ Nothing else rebuilds a target: another target's files, a file nobody names,
 or a change of the project name do not. A target is also rebuilt when its
 output or a side file (labels, listing) is missing or was edited by hand.
 
-`Build > Rebuild All` ignores the cache and builds again. A disk or cartridge
+`Build > Rebuild Target` and `Build > Rebuild All` ignore the cache and build again (the current target, or every target of the project). A disk or cartridge
 image is always written (that is fast), but the programs on it are built
 incrementally, so only the program that changed is built again. BASIC targets
 are always built (the built-in compiler takes a moment). A failed build is

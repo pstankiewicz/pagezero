@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
@@ -308,8 +309,11 @@ func TestIncrementalToolChangeRebuilds(t *testing.T) {
 	e.set.Tools.Exomizer = copyExe
 	e.expect("first", false)
 	e.expect("again", true)
-	// The packer changes (new size): a different tool version.
-	if err := os.WriteFile(copyExe, append(data, 0), 0o755); err != nil {
+	// The packer changes (a new modification time; the bytes stay, so it
+	// still runs where a changed executable would be refused): a different
+	// tool version.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(copyExe, later, later); err != nil {
 		t.Skip(err)
 	}
 	e.expect("packer program changed", false)

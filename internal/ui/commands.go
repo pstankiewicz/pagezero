@@ -24,6 +24,7 @@ func (s *state) registerCommands() {
 	s.registerDebugCommands()
 	s.disp.On(ide.CmdBuild, func() { s.startJob(jobBuild) })
 	s.disp.On(ide.CmdRebuild, func() { s.startJob(jobRebuild) })
+	s.disp.On(ide.CmdRebuildAll, func() { s.startJob(jobRebuildAll) })
 	s.disp.On(ide.CmdPrgExportListing, s.prgExportListing)
 	s.disp.On(ide.CmdPrgExportSource, s.prgExportSource)
 	s.disp.On(ide.CmdRun, func() { s.startJob(jobRun) })
@@ -169,7 +170,8 @@ const (
 	jobRun
 	jobDebug
 	jobUltimate
-	jobRebuild // build again even when nothing changed
+	jobRebuild    // build the target again even when nothing changed
+	jobRebuildAll // build every target of the project again
 )
 
 // startJob saves the open files and starts a build, a build and run, or a
@@ -187,7 +189,7 @@ func (s *state) startJob(kind jobKind) {
 		return
 	}
 	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
-		Rebuild: kind == jobRebuild,
+		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
 	if err := s.ctl.Start(job); err != nil {

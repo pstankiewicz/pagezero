@@ -29,6 +29,7 @@ const (
 // format:
 //
 //	-q, -B      quiet, brief
+//	-n          no decrunch effect (exomizer: "no effect", not with -x)
 //	-x1 .. -x3  decrunch effect while the program unpacks
 //	-p1 .. -p32 optimization passes
 //
@@ -36,7 +37,7 @@ const (
 // the user's settings ([packers.<id>]), where the user owns the command line.
 func ExomizerOption(opt string) bool {
 	switch opt {
-	case "-q", "-B", "-x1", "-x2", "-x3":
+	case "-q", "-B", "-n", "-x1", "-x2", "-x3":
 		return true
 	}
 	if n, ok := strings.CutPrefix(opt, "-p"); ok {

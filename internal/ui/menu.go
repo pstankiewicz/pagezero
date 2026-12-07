@@ -83,7 +83,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	session := s.dbgStatus.Active
 	hasProject := s.wsLoaded && s.ws.Project != nil
 	switch c {
-	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRun, ide.CmdRunUltimate:
+	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		return hasProject
 	case ide.CmdPrgExportListing:
 		v := s.currentPRG()
@@ -227,7 +227,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate), sepItem,
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {

@@ -71,7 +71,7 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   disassembly can be exported as source.
 - Incremental build: a dependency graph of includes, binary data and headers
   with content hashes, tool and packer fingerprints; unchanged targets are
-  skipped and dependents rebuild. `Build > Rebuild All` forces. The cache is
+  skipped and dependents rebuild. `Build > Rebuild Target` and `Build > Rebuild All` force. The cache is
   `.pagezero/build-cache.json` (the folder ignores itself in git).
 
 **Find and replace**

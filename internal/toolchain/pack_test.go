@@ -7,7 +7,7 @@ import (
 )
 
 func TestExomizerOption(t *testing.T) {
-	for _, ok := range []string{"-q", "-B", "-x1", "-x3", "-p1", "-p32", "-p9"} {
+	for _, ok := range []string{"-q", "-B", "-n", "-x1", "-x3", "-p1", "-p32", "-p9"} {
 		if !ExomizerOption(ok) {
 			t.Errorf("%q should be allowed", ok)
 		}

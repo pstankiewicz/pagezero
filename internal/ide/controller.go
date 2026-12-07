@@ -171,6 +171,9 @@ type Job struct {
 	// Rebuild builds the target again even when its inputs did not change
 	// (the incremental build cache is ignored, then refreshed).
 	Rebuild bool
+	// RebuildAll builds every target of the project again, not only Target
+	// (it implies Rebuild).
+	RebuildAll bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -418,12 +421,44 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if job.Debug {
 		bopts.Profile = project.ProfileDebug
 	}
+	// Rebuild All builds every other target first, forced; the job's own
+	// target comes last and is the result. A target that fails to build
+	// fails the whole job, with the problems of all of them.
+	var others []toolchain.Diagnostic
+	othersFailed := false
+	if job.RebuildAll {
+		bopts.Rebuild = true
+		for i := range job.Project.Targets {
+			name := job.Project.Targets[i].Name
+			if name == job.Target {
+				continue
+			}
+			r, err := c.deps.Build(ctx, job.Project, name, bopts)
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			if err != nil {
+				return fail(err)
+			}
+			others = append(others, r.Diagnostics...)
+			othersFailed = othersFailed || !r.OK
+		}
+	}
 	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
 		return cancelled
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if len(others) > 0 || othersFailed {
+		merged := *res
+		merged.Diagnostics = append(append([]toolchain.Diagnostic(nil), others...), res.Diagnostics...)
+		if othersFailed {
+			merged.OK = false
+			merged.Debug = nil
+		}
+		res = &merged
 	}
 	if res.OK {
 		c.resolveBreakpoints(res)

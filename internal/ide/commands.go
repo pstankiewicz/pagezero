@@ -21,10 +21,12 @@ func (c Command) TitleKey() string {
 // The commands of the IDE shell.
 const (
 	CmdBuild Command = "build"
-	// CmdRebuild builds the target again even when nothing changed (it
-	// ignores the incremental build cache).
-	CmdRebuild Command = "rebuild"
-	CmdRun     Command = "run"
+	// CmdRebuild builds the current target again even when nothing changed
+	// (it ignores the incremental build cache); CmdRebuildAll does that for
+	// every target of the project.
+	CmdRebuild    Command = "rebuild"
+	CmdRebuildAll Command = "rebuildAll"
+	CmdRun        Command = "run"
 	// CmdPrgExportListing and CmdPrgExportSource export the BASIC listing
 	// and the disassembly of the .prg inspector as source files.
 	CmdPrgExportListing Command = "prg.exportListing"
@@ -216,7 +218,7 @@ var AllCommands = []Command{
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,

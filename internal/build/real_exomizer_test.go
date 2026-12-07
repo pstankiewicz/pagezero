@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -18,8 +19,7 @@ func TestRealExomizer(t *testing.T) {
 	if exe == "" {
 		t.Skip("PAGEZERO_EXOMIZER is not set")
 	}
-	src := "!to \"x\",cbm\n* = $0801\n!byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,0,0,0\nstart\n" +
-		strings.Repeat("  lda #$01\n  sta $d020\n  lda #$02\n  sta $d021\n", 80) + "  rts\n"
+	src := "* = $0801\n!byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,0,0,0\nstart\n  lda #$01\n  sta $d020\n  rts\n" + compressibleData()
 	for _, extra := range []string{"pack_start = 2061\n", ""} {
 		p := newProject(t, "[[targets]]\nname = \"main\"\nassembler = \"zpasm-acme\"\nsources = [\"main.asm\"]\npack = \"exomizer\"\n"+extra,
 			map[string]string{"main.asm": src})
@@ -47,4 +47,25 @@ func TestRealExomizer(t *testing.T) {
 		}
 		t.Logf("packed %d -> %d bytes (%s)", res.PackedFrom, res.PackedTo, extra)
 	}
+}
+
+// compressibleData returns assembler lines with 900 bytes of varied but
+// compressible data (a fixed pseudo-random pick from a few values). Exomizer
+// fails on perfectly repetitive input, so a test program must not be.
+func compressibleData() string {
+	vals := []int{0, 0, 0, 1, 2, 3, 0x20, 0x41, 0x42, 0xa9}
+	var b strings.Builder
+	x := uint32(12345)
+	for line := 0; line < 60; line++ {
+		b.WriteString("        !byte ")
+		for i := 0; i < 15; i++ {
+			x = x*1664525 + 1013904223
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			fmt.Fprintf(&b, "%d", vals[int(x>>24)%len(vals)])
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
