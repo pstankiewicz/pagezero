@@ -60,3 +60,21 @@ func TestF1OnOriginStar(t *testing.T) {
 		h.s.help.visible = false
 	}
 }
+
+func TestF1OnDialectSigils(t *testing.T) {
+	// The memory cell wins when the constant is an address; the page of the
+	// sign is what helpRefAt finds for the rest.
+	src := "10 print $c123,%00001111\n20 a$=\"$ff\"\n30 @ ....AAAA\n"
+	h := memProject(t, "en", map[string]string{"main.sbs": src}, "main.sbs")
+	od := h.s.fgroup().cur().od
+	for _, c := range []struct {
+		at    string
+		title string
+	}{{"$c123", "$"}, {"c123", "$"}, {"%0000", "%"}, {"@ ", "@"}, {"a$", ""}, {"$ff", ""}} {
+		off := h.at(c.at)
+		d, ok := h.s.helpRefAt(od, off)
+		if c.title == "" && ok || c.title != "" && d.Title != c.title {
+			t.Errorf("helpRefAt on %q: %q %v", c.at, d.Title, ok)
+		}
+	}
+}

@@ -35,6 +35,9 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		l := basic.CrunchDialect(text, d)
 		pc, ok := l.PieceAt(col)
 		if !ok || pc.Kind != basic.PieceKeyword {
+			if sg := dialectSigil(text, col); sg != "" && !d.IsV2() {
+				return helpref.BASICDialect(lang, d.ID, sg)
+			}
 			return helpref.Doc{}, false
 		}
 		if pc.Value>>8 == basic.PrefixToken {
@@ -68,6 +71,60 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		return helpref.Prog8Word(lang, refWordAt(text, col, "_.%"))
 	}
 	return helpref.Doc{}, false
+}
+
+// dialectSigil finds the "$" of a hexadecimal constant ($d020), the "%" of a
+// binary one (%00001111) or the "@" of a DESIGN line at col (on the sign or on
+// its digits), outside strings. A "$" or "%" that ends a variable name (a$,
+// a%) is not one.
+func dialectSigil(text []byte, col int) string {
+	col = min(max(col, 0), len(text))
+	quotes := 0
+	for _, c := range text[:col] {
+		if c == '"' {
+			quotes++
+		}
+	}
+	if quotes%2 == 1 {
+		return ""
+	}
+	i := col
+	if i < len(text) && (text[i] == '$' || text[i] == '%' || text[i] == '@') {
+		// on the sign itself
+	} else {
+		// on the digits behind it: walk back over what the constant is made of
+		n := 0
+		for i > 0 && n < 12 {
+			c := text[i-1]
+			if c == '$' || c == '%' || c == '@' {
+				i--
+				break
+			}
+			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' || c == ' ') {
+				return ""
+			}
+			i--
+			n++
+		}
+		if i >= len(text) || text[i] != '$' && text[i] != '%' && text[i] != '@' {
+			return ""
+		}
+	}
+	sg := text[i]
+	if sg == '@' {
+		for _, c := range text[:i] {
+			if !(c >= '0' && c <= '9' || c == ' ' || c == '\t') {
+				return ""
+			}
+		}
+		return "@"
+	}
+	if i > 0 {
+		if c := text[i-1]; c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			return "" // a$, a%
+		}
+	}
+	return string(sg)
 }
 
 // originAt reports whether col is on the "*" or the "=" of a "* = address" line:

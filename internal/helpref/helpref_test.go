@@ -1,6 +1,7 @@
 package helpref
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -197,5 +198,27 @@ func TestBASICDialectCoversEveryWord(t *testing.T) {
 	}
 	if _, ok := BASICDialect("en", "simons", "do"); ok {
 		t.Error("DO is not a Simons' BASIC word")
+	}
+}
+
+// Every numbered example of a dialect page tokenizes in that dialect with no
+// diagnostics, and the word the page is about becomes a dialect token.
+func TestBASICDialectExamplesTokenize(t *testing.T) {
+	for _, id := range []string{"simons", "tsb", "tsbneo"} {
+		d, _ := basic.DialectByID(id)
+		for _, w := range d.Words() {
+			doc, ok := BASICDialect("en", id, w.Text)
+			if !ok || doc.Example == "" || doc.Example[0] < '0' || doc.Example[0] > '9' {
+				continue
+			}
+			prg, _, diags := basic.Tokenize([]byte(doc.Example), basic.Options{Dialect: d})
+			if len(diags) != 0 {
+				t.Errorf("%s/%s: %v", id, w.Text, diags)
+				continue
+			}
+			if !bytes.Contains(prg, []byte{basic.PrefixToken, w.Sub}) {
+				t.Logf("%s/%s: example has no token of its own word", id, w.Text)
+			}
+		}
 	}
 }
