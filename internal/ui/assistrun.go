@@ -151,7 +151,9 @@ func (s *state) showRuntime(st ide.Status) {
 	// an error: show its line and why
 	s.show(lastOD)
 	s.gotoLine(last.Line + 1)
-	s.explainFinding(*last, lastVars)
+	if s.userSettings().Debug.ErrorHelp {
+		s.explainFinding(*last, lastVars)
+	}
 }
 
 // runtimeDoc is the open document of a stop's source file, opened if need

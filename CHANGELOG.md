@@ -12,6 +12,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The tab strip of an editor group scrolls when the tabs do not fit: mouse
+  wheel or sideways swipe, arrows at both ends, and the shown tab is kept in
+  view (switch, open, Ctrl+Tab).
+- Setting `[debug] error_help` and a row "Help on run errors" in `File >
+  Settings`: whether the help panel opens when a program stops with a run
+  time error (on by default).
 - Project package: `File > Export Project Package` / `Import Project Package`
   (`.pzproj`, a zip with a manifest of sizes and SHA-256; validated import).
 - Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),

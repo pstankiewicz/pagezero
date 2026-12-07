@@ -144,6 +144,10 @@ type Debug struct {
 	// a plain run (the emulator waits) instead of letting BASIC go on to
 	// READY, which is the default.
 	BasicErrorStop bool `toml:"basic_error_stop"`
+	// ErrorHelp opens the help panel with the explanation when a program
+	// stops with a run time error (BASIC or machine code). On by default;
+	// the error is marked at its source line either way.
+	ErrorHelp bool `toml:"error_help"`
 }
 
 // Limits of Debug.LivePreviewHz.
@@ -336,7 +340,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
 }
 
 // Path returns the location of the settings file for this OS.

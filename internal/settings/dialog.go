@@ -127,3 +127,11 @@ func SetEmulatorWarp(path string, on bool) error {
 		return setTableKey(text, "emulator", "warp_until_start", fmt.Sprint(on)), nil
 	})
 }
+
+// SetDebugErrorHelp writes "error_help" in the [debug] table, touching only
+// that line.
+func SetDebugErrorHelp(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "debug", "error_help", fmt.Sprint(on)), nil
+	})
+}

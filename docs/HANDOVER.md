@@ -181,7 +181,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - built-in `.d64` writer and reader (`internal/disk`, branch `f3-d64`): `.d64`
     targets in `pagezero.toml` (`programs`, `files`, `disk_name`, `disk_id`,
     `tracks`) are built by `internal/build/disk.go`, no c1541. d71, d81, t64 and
-    tap are not done; the explorer does not open a `.d64` as a folder yet;
+    tap were added later (see the disk tab notes below, `internal/disk`), and
+    the explorer opens an image as a folder (`explorer_disk.go`);
   - zpasm memory work: merged here from branch `f3-zpasm-mem`. The `Source`
     contract says a source must not reuse the returned slice; optional `zpasm.StringSource`
     with `ReadString`, which the gutter and preview overlays implement so open
@@ -335,7 +336,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
     multi-selection (Shift, Ctrl/Cmd click) and in-app drag between images and
     folders; one drop is one undo step. `basicload.ReadLoader` reads all three
     formats.
-  - Not done: writing to partitions, REL files, turbo tape formats, trimming
+  - Partitions of a `.d81` and REL files are written since F5
+    (`disk_rel_ui.go`). Not done: turbo tape formats, trimming
     the padding of sequential files read from a tape (the tape does not say
     where the data ends). Since f5-gfx-ui, graphics tabs can be shown in
     two groups as well (manual section 14.6).
@@ -497,17 +499,20 @@ skipped.
   its own debounce, entry choice and defines). Sharing the result was judged
   not simple enough to be safe; both are capped at 256 KB of source.
 - **Not done in the shell:**
-  - tabs cannot be dragged between groups;
-  - the tab strip does not scroll;
   - a graphics tab does not follow a file rename;
   - the minimap check mark in the View menu is not visible in screenshots.
 - **Other follow-ups:**
-  - breakpoints live only in memory, they are not saved;
-  - DASM has no debuginfo loader;
   - the PETSCII glyph table is approximate;
   - the Gio macOS scale bug note has not been filed upstream;
   - real-window visual checks of the debugger and the graphics editors have
     not been done.
+
+Done, no longer open: tabs can be dragged between groups; the tab strip
+scrolls (`layoutTabStrip` in `internal/ui/tabsview.go`: wheel, arrows, the
+shown tab kept in view); breakpoints are saved with the session
+(`TestSessionKeepsBreakpoints`); DASM has a debuginfo loader
+(`internal/debuginfo/dasm.go`). The help panel on a run time error can be
+turned off (`[debug] error_help`, the settings dialog).
 
 ## How to verify locally
 

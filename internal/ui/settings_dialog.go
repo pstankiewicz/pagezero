@@ -26,6 +26,7 @@ const (
 	setLang
 	setVideo
 	setWarp
+	setErrHelp
 )
 
 type setRow struct {
@@ -56,7 +57,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setVideo}, setRow{kind: setWarp})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setErrHelp})
 	for _, k := range settings.ToolKeys {
 		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
 	}
@@ -166,6 +167,8 @@ func (s *state) settingsToggle(i int) {
 		}
 	case setWarp:
 		err = settings.SetEmulatorWarp(path, !st.set.Emulator.WarpUntilStart)
+	case setErrHelp:
+		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
 	default:
 		return
 	}
@@ -185,6 +188,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_video")
 	case setWarp:
 		return s.tr.T("settings_warp")
+	case setErrHelp:
+		return s.tr.T("settings_error_help")
 	}
 	return r.id
 }
@@ -204,6 +209,11 @@ func (s *state) settingsValue(r setRow) string {
 		return "PAL"
 	case setWarp:
 		if st.set.Emulator.WarpUntilStart {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
+	case setErrHelp:
+		if st.set.Debug.ErrorHelp {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
