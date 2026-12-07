@@ -401,17 +401,39 @@ func (p *Player) WriteSID(sid int, reg, v byte) error {
 // taken back by CancelWrites. While the player does not play, every write is
 // applied at once.
 func (p *Player) WriteSIDAfter(sid int, reg, v byte, frames, tag int) error {
-	if sid < 0 || sid >= p.eng.SIDCount() || reg > 31 || frames < 0 || frames > 100 {
-		return fmt.Errorf("sid: no register %d of chip %d", reg, sid)
+	return p.WriteSIDs([]RegWrite{{SID: sid, Reg: reg, Val: v, Frames: frames, Tag: tag}})
+}
+
+// RegWrite is one register write for WriteSIDs.
+type RegWrite struct {
+	SID      int
+	Reg, Val byte
+	// Frames and Tag are those of WriteSIDAfter.
+	Frames, Tag int
+}
+
+// WriteSIDs queues several writes as one: the goroutine that plays sees all of
+// them at the same time, so the writes that are due go to the chip between the
+// same two frames and the delayed ones are due in the same later frame. A note
+// written register by register with WriteSIDAfter can be split over two
+// frames, and the frame between them sounds a half-written voice. Nothing is
+// queued when a write is out of range or the queue is full.
+func (p *Player) WriteSIDs(ws []RegWrite) error {
+	for _, w := range ws {
+		if w.SID < 0 || w.SID >= p.eng.SIDCount() || w.Reg > 31 || w.Frames < 0 || w.Frames > 100 {
+			return fmt.Errorf("sid: no register %d of chip %d", w.Reg, w.SID)
+		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.wrMu.Lock()
-	if len(p.wr) >= maxPendingWrites {
+	if len(ws) > maxPendingWrites-len(p.wr) {
 		p.wrMu.Unlock()
 		return errors.New("sid: too many register writes waiting")
 	}
-	p.wr = append(p.wr, sidWrite{sid: sid, reg: reg, val: v, delay: frames, tag: tag})
+	for _, w := range ws {
+		p.wr = append(p.wr, sidWrite{sid: w.SID, reg: w.Reg, val: w.Val, delay: w.Frames, tag: w.Tag})
+	}
 	p.wrMu.Unlock()
 	if p.State() != Playing {
 		p.applyWrites(true) // no worker runs: the engine is ours

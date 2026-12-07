@@ -506,18 +506,25 @@ func TestKeyboardWritesTheRegisters(t *testing.T) {
 		t.Fatal("NoteOn")
 	}
 	want := sidregs.FreqFor(60, sidregs.ClockPAL)
-	waitFor(t, "the registers", func() bool {
-		s := k.Snapshot()
-		return len(s.SIDs) == 1 && s.SIDs[0].Regs[0] == byte(want)
-	})
-	r := k.Snapshot().SIDs[0].Regs
-	c := sidregs.Decode(r, 0, 0)
-	v := c.Voices[0]
-	if v.Freq != want || v.PW != 0xABC || !v.Saw || !v.Tri || !v.Gate || v.Attack != 1 || v.Decay != 2 || v.Sustain != 3 || v.Release != 4 {
-		t.Errorf("voice 1: %+v (want freq %#x)", v, want)
+	voiceOK := func(v sidregs.Voice) bool {
+		return v.Freq == want && v.PW == 0xABC && v.Saw && v.Tri && v.Gate && v.Attack == 1 && v.Decay == 2 && v.Sustain == 3 && v.Release == 4
 	}
-	if c.Cutoff != 0x4A5 || c.Resonance != 9 || !c.BP || c.LP || c.Volume != 12 || !c.Voices[0].FilterRouted || !c.Voices[2].FilterRouted {
-		t.Errorf("globals: %+v", c)
+	globalsOK := func(c sidregs.Chip) bool {
+		return c.Cutoff == 0x4A5 && c.Resonance == 9 && c.BP && !c.LP && c.Volume == 12 && c.Voices[0].FilterRouted && c.Voices[2].FilterRouted
+	}
+	// Every register the test checks: a frame that shows some of them must
+	// not be taken for one that shows all.
+	var c sidregs.Chip
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		if s := k.Snapshot(); len(s.SIDs) == 1 {
+			c = sidregs.Decode(s.SIDs[0].Regs, 0, 0)
+			if voiceOK(c.Voices[0]) && globalsOK(c) {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the registers never came: voice 1 %+v (want freq %#x), chip %+v", c.Voices[0], want, c)
+		}
 	}
 	if len(k.Writes()) < 10 {
 		t.Errorf("the log of writes has %d entries", len(k.Writes()))

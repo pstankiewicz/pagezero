@@ -1,6 +1,9 @@
 package sid
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestDelayedWritesWaitOneFrameAfterTheOnesBeforeThem(t *testing.T) {
 	factory, chips := fakeFactory()
@@ -71,5 +74,60 @@ func TestDelayedWritesAreImmediateWhileNotPlaying(t *testing.T) {
 	}
 	if err := p.WriteSIDAfter(0, 1, 0x55, 101, 1); err == nil {
 		t.Error("a delay of 101 frames")
+	}
+}
+
+// A batch of WriteSIDs reaches the chip between the same two frames, however
+// the goroutine that plays is timed against the caller: the SID keyboard
+// writes a note as one batch so no frame plays a half-written voice.
+func TestWriteSIDsIsOneBatch(t *testing.T) {
+	factory, chips := fakeFactory()
+	e, err := NewEngine(SilentTune(ClockOnlyPAL, ModelUnknown), Config{NewChip: factory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	o := newFakeOut()
+	p, err := NewPlayer(e, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Play(1); err != nil {
+		t.Fatal(err)
+	}
+	const batches, regs = 200, 21
+	ws := make([]RegWrite, regs)
+	for n := 1; n <= batches; n++ {
+		for r := range ws {
+			ws[r] = RegWrite{Reg: byte(r), Val: byte(n)}
+		}
+		if err := p.WriteSIDs(ws); err != nil {
+			t.Fatal(err)
+		}
+		o.drain()
+		time.Sleep(50 * time.Microsecond)
+	}
+	waitFrames(t, p, o, int(p.frame.Load())+3)
+	p.Stop()
+	cycle := map[byte]uint64{}
+	count := map[byte]int{}
+	for _, w := range (*chips)[0].writes {
+		if w.Reg >= regs {
+			continue
+		}
+		if c, ok := cycle[w.Val]; ok && c != w.Cycle {
+			t.Fatalf("batch %d was split: cycle %d and %d", w.Val, c, w.Cycle)
+		}
+		cycle[w.Val] = w.Cycle
+		count[w.Val]++
+	}
+	for n := 1; n <= batches; n++ {
+		if count[byte(n)] != regs {
+			t.Fatalf("batch %d: %d writes, want %d", n, count[byte(n)], regs)
+		}
+	}
+	// A bad write anywhere queues nothing of the batch.
+	if err := p.WriteSIDs([]RegWrite{{Reg: 1}, {Reg: 32}}); err == nil {
+		t.Error("a write to register 32")
 	}
 }

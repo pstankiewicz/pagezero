@@ -73,8 +73,11 @@ type Keyboard struct {
 	// wFrames and wTag make write wait that many frames and be cancellable
 	// (see Player.WriteSIDAfter); zero for an immediate write.
 	wFrames, wTag int
-	log           []Write
-	err           error
+	// pend holds the writes of one action (a key, an instrument change) until
+	// flush queues them on the player as one batch.
+	pend []sid.RegWrite
+	log  []Write
+	err  error
 }
 
 type kvoice struct {
@@ -158,6 +161,7 @@ func (k *Keyboard) Start() error {
 	k.voices = [3]kvoice{}
 	k.held = map[string]int{}
 	k.writeGlobals()
+	k.flush()
 	return nil
 }
 
@@ -202,18 +206,33 @@ func (k *Keyboard) Restart() error {
 	return k.Start()
 }
 
+// write adds a register write to the batch of the action; flush sends it.
 func (k *Keyboard) write(reg, v byte) {
 	if k.pl == nil {
 		return
 	}
-	if err := k.pl.WriteSIDAfter(0, reg, v, k.wFrames, k.wTag); err != nil {
+	k.pend = append(k.pend, sid.RegWrite{Reg: reg, Val: v, Frames: k.wFrames, Tag: k.wTag})
+}
+
+// flush queues the writes of the action on the player as one batch, so the
+// chip gets every register of a note between the same two frames and never
+// plays a frame of a half-written voice.
+func (k *Keyboard) flush() {
+	ws := k.pend
+	k.pend = k.pend[:0]
+	if len(ws) == 0 || k.pl == nil {
+		return
+	}
+	if err := k.pl.WriteSIDs(ws); err != nil {
 		k.err = err
 		return
 	}
-	if len(k.log) >= maxWrites {
-		k.log = append(k.log[:0], k.log[len(k.log)-maxWrites+1:]...)
+	for _, w := range ws {
+		if len(k.log) >= maxWrites {
+			k.log = append(k.log[:0], k.log[len(k.log)-maxWrites+1:]...)
+		}
+		k.log = append(k.log, Write{w.Reg, w.Val})
 	}
-	k.log = append(k.log, Write{reg, v})
 }
 
 // Writes returns the last register writes, oldest first.
@@ -284,6 +303,7 @@ func (k *Keyboard) SetInstrument(in Instrument) {
 			k.writeVoice(v, true)
 		}
 	}
+	k.flush()
 }
 
 // SetOctave moves the octave of the keys, within the limits.
@@ -342,6 +362,7 @@ func (k *Keyboard) NoteOn(key string, now time.Time) (int, bool) {
 	k.write(b+sidregs.RegFreqHi, byte(f>>8))
 	k.writeVoice(v, true)
 	k.wFrames, k.wTag = 0, 0
+	k.flush()
 	k.idleAt = time.Time{}
 	if k.pl.State() == sid.Paused {
 		if err := k.pl.Resume(); err != nil {
@@ -362,6 +383,7 @@ func (k *Keyboard) NoteOff(key string, now time.Time) {
 	k.voices[v].gate = false
 	k.pl.CancelWrites(v + 1) // a restart that has not happened yet does not happen
 	k.write(byte(7*v)+sidregs.RegControl, k.ctl(false))
+	k.flush()
 	if len(k.held) == 0 {
 		k.idleAt = now.Add(IdleAfter)
 	}
