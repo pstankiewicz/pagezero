@@ -388,6 +388,7 @@ check_on_save = true          # compile a saved C file with cc65 (trusted folder
 [debug]
 history_length = 64           # instructions of history shown at a stop; 0 = 64, at most 1024
 measure_calls = 1             # calls "Measure Function" runs; 0 = 1, at most 1000
+basic_error_stop = false      # keep VICE stopped at a BASIC run time error
 
 [profiler]
 timeline_captures = 4         # reads for one raster timeline; 0 = 4, at most 16
@@ -534,6 +535,51 @@ or TSB image (section 25).
 - `tools.sidreloc`: relocates a tune (section 15.5).
 - Trackers in `[trackers.*]` (section 15.6) and their exporters.
 - `tools.git`: `git` for the change markers in the gutter (section 9).
+
+### 7.6 The BASIC assistant
+
+In a BASIC, dialect or structured BASIC file the assistant checks the program
+a moment after you stop typing. What it finds is underlined, listed in the
+Problems panel and, when it can be fixed, marked with a lightbulb in the
+gutter. Press **Mod+.** (Edit > Quick Fix; Alt+Enter in the JetBrains keymap)
+or click the lightbulb for the fixes of the line; a fix is one undo step. The
+menu also has "Explain: …", which shows in the help panel why it is a
+problem, the fixes, the help of the keyword and, for an address, the
+documentation of the memory cell.
+
+It looks for: two variables that BASIC sees as one (only the first two
+letters and the `$`/`%` count: `SCORE` and `SCREEN` are both `SC`), keywords
+inside names (`FORT` is `FOR T`), NEXT without FOR or crossing loops, more
+than 10 nested FORs, GOSUB recursion, RETURN without GOSUB and falling into a
+subroutine, unreachable lines, arrays used past index 10 without DIM, DIM
+twice or after the first use, FN without DEF FN, GOTO/GOSUB/THEN to a line
+that does not exist, values out of range (POKE, PEEK, SYS, WAIT, CHR$,
+integers, numbers beyond 1.7E+38, strings over 255 characters, division by
+the constant 0), more READs than DATA items, and strings where numbers
+belong. When it cannot be sure, the message says "may". In structured BASIC
+it checks the compiled program and offers a fix only where the edit maps
+back to your source safely.
+
+A build lists the same findings as warnings or info; they never stop a build,
+and a finding of an open file is listed once. In the Problems panel they are
+tagged with their group, for example `[BASIC assistant: arrays]`, and
+choosing one shows its explanation.
+
+**Run time errors.** Every Run of a BASIC program (not Debug) is watched
+through the VICE monitor. When BASIC stops with an error, the IDE opens the
+file at the line, underlines it in red, and shows the error with the reason
+and the values of the line's variables in the status bar and the help
+panel, for example:
+
+    ?BAD SUBSCRIPT ERROR IN 120: array A has 11 elements (0 to 10), the index was 15
+
+Its Quick Fix menu has the proposed fixes and the same fix followed by a new
+run ("…, then run again"). BREAK (STOP or RUN/STOP) and END are shown as
+info. The mark goes away when you edit the file or run again. The program
+goes on to READY as usual; set `basic_error_stop = true` in `[debug]` to
+keep the emulator stopped at the error instead. In structured BASIC the
+error is explained on the compiled listing and shown at your source line,
+without fixes.
 
 ## 8. Projects (`pagezero.toml`)
 
@@ -1192,6 +1238,7 @@ Windows treats it as AltGr (Polish letters).
 | Mod+\, Mod+Shift+\ | Split Right, Split Down |
 | Mod+1 to Mod+4 | Focus Group 1 to 4 |
 | F1 | Help on the word at the caret |
+| Mod+. | Quick Fix (BASIC assistant) |
 | Shift+F10 | Show Context Menu |
 | Alt+F10 | Focus Menu Bar |
 

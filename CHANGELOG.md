@@ -19,6 +19,21 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 
 ### Added
 
+**BASIC assistant**
+
+- Checks BASIC, the dialects and structured BASIC while typing: name
+  collisions, keywords in names, FOR/NEXT, GOSUB/RETURN and program flow,
+  DIM and arrays, DEF FN, jump targets, values out of range, READ against
+  DATA, type mismatch. Each finding has a reason and, where it can, a quick
+  fix (Mod+. or the gutter lightbulb, one undo step).
+- Builds list the same findings as warnings or info, once with the live
+  ones, grouped in the Problems panel; choosing one explains it with the
+  keyword help and the memory cell's documentation.
+- Run time errors of every BASIC run are caught through the VICE monitor
+  and shown at the source line with the reason, the variables and a fix
+  that can run the program again. `[debug] basic_error_stop` keeps VICE
+  stopped at the error.
+
 **Languages (F3)**
 
 - Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
