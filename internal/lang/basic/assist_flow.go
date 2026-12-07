@@ -445,6 +445,10 @@ func (p *program) lintFinding(x Diagnostic) Finding {
 		}
 	case CodeKeywordName:
 		f.Fixes = p.renameWord(l, x.Col, x.End)
+	case CodeDialectWord:
+		if len(x.Args) > 2 && x.Args[2] == "cls" {
+			f.Fixes = []Fix{newFix("fix_port_cls", []Edit{{l.off + x.Col, l.off + x.End, "print chr$(147)"}})}
+		}
 	}
 	return f
 }

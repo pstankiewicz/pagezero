@@ -51,6 +51,10 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   `$1001` and `$1C01`, colours, hover, completion and F1 pages in English and
   Polish. Checked against xplus4 and x128 and against petcat. They are syntax
   for porting: a build writes the program, Run says a C64 does not run it.
+  The target key `basic_start` (`0x4001` for a 7.0 program saved after GRAPHIC)
+  sets the first line address; structured BASIC refuses these dialects. In a
+  plain V2 program the lint names the machine of such a word and hints at the
+  V2 way (SCNCLR has a quick fix).
 
 **BASIC assistant**
 

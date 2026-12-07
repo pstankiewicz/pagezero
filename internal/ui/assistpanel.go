@@ -14,7 +14,7 @@ import (
 
 // assistGroups maps the keys of the assistant's findings to their group.
 var assistGroups = map[string]string{
-	"bas_same_var": "names", "bas_keyword_name": "names", "bas_capitals": "names", "bas_dialect_word": "names",
+	"bas_same_var": "names", "bas_keyword_name": "names", "bas_capitals": "names", "bas_dialect_word": "names", "bas_port_word": "names", "bas_port_hint": "names",
 	"bas_overflow": "values", "bas_string_long": "values", "bas_address": "values", "bas_byte": "values",
 	"bas_div_zero": "values", "bas_int_range": "values", "bas_type_str_to_num": "values", "bas_type_num_to_str": "values",
 	"bas_redim": "arrays", "bas_dim_after_use": "arrays", "bas_array_bound": "arrays", "bas_array_no_dim": "arrays",

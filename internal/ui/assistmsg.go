@@ -50,6 +50,8 @@ func (s *state) assistText(key string, args []string) (string, bool) {
 		return s.tr.TF("fix_low_byte", data), true
 	case "fix_wrap":
 		return s.tr.TF("fix_wrap", data), true
+	case "fix_port_cls":
+		return s.tr.T("fix_port_cls"), true
 	case "fix_add_dim":
 		return s.tr.TF("fix_add_dim", data), true
 	case "fix_def_fn":

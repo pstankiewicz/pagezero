@@ -522,6 +522,8 @@ dialect's words, with help in English and Polish.
 They do not extend BASIC V2: they are the BASIC of those machines, with its
 own token table (BASIC 7.0 also has the two byte tokens `$CE n` and `$FE n`)
 and its own abbreviations (in 7.0 `pO` is POT and POKE is `poK`; `?` is PRINT).
+In a plain BASIC V2 program the same words are flagged, with the machine that
+has them and a hint for the V2 way where there is one (SCNCLR has a quick fix).
 The build writes the program with the load address of its machine ($1001 for
 3.5, $1C01 for 7.0) and says so, but Run does not start it: a C64 does not
 know these words, and PageZero has no run or debug path for the other

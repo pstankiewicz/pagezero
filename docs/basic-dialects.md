@@ -225,5 +225,11 @@ Help: F1 pages of every word in `internal/helpref/data/cbm.txt` (English and
 Polish, our own words), shown with the token (`$FE $0D`) and the abbreviation of
 that BASIC; hover and completion take the first paragraph. Not done: flow
 checks of the assistant (loops, GOSUB) for these dialects as for the others;
-structured BASIC refuses these dialects (`sb_machine_dialect`: it makes BASIC V2 for a C64); no warning
-for a word of 3.5 or 7.0 in a V2 program.
+structured BASIC refuses these dialects (`sb_machine_dialect`: it makes BASIC V2 for a C64).
+
+Porting help: in a BASIC V2 program the lint (`dialect-word`, assistant group
+"names") flags a word of 3.5 or 7.0 that V2 does not have, names the machines
+that have it and, for words with a V2 way (SCNCLR, COLOR, GRAPHIC, DO/LOOP, ELSE,
+VOL, SOUND, JOY, POT, SLEEP, INSTR, DIRECTORY, DLOAD, DSAVE, DOPEN, DCLOSE), gives
+a hint (`bas_port_h_<id>`); SCNCLR also has the quick fix PRINT CHR$(147). A
+plain variable spelled like a word (`box=1`), text, REM and DATA are not flagged.
