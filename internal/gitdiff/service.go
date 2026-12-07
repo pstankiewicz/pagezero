@@ -102,6 +102,13 @@ func (s *Service) Track(path string) *Handle {
 	return h
 }
 
+// Tracked is the number of files tracked now.
+func (s *Service) Tracked() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.handles)
+}
+
 // Untrack forgets a file and its base text.
 func (s *Service) Untrack(h *Handle) {
 	s.mu.Lock()

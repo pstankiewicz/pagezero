@@ -177,3 +177,22 @@ func TestGitMarkersIgnoreKeysLatency(t *testing.T) {
 		t.Errorf("a job became due before the debounce time: %v", got)
 	}
 }
+
+// Switching the folder drops every document; their git handles (with the
+// file's text at HEAD) must go with them, not stay in the service for the
+// rest of the session.
+func TestSwitchingFolderUntracksGitFiles(t *testing.T) {
+	root := gitProject(t)
+	h := newHarnessOpts(t, Options{Path: filepath.Join(root, "main.asm")})
+	h.waitFor("project", func() bool { return h.s.wsLoaded && h.s.doc.Path != "" })
+	s := h.s
+	h.waitFor("the base text", func() bool { return s.cur.git != nil && s.cur.git.Base() != nil })
+	if n := s.git.Tracked(); n != 1 {
+		t.Fatalf("%d files tracked", n)
+	}
+	s.openFolderPath(t.TempDir())
+	h.waitFor("the other folder", func() bool { return h.s.wsLoaded })
+	if n := s.git.Tracked(); n != 0 {
+		t.Fatalf("%d files still tracked after the folder was switched", n)
+	}
+}
