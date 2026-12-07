@@ -2,11 +2,15 @@ package vice
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -197,8 +201,19 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 		textAddr = net.JoinHostPort("127.0.0.1", strconv.Itoa(textPort))
 	}
 
+	// The monitor must be this VICE's: the port may have been taken by
+	// another VICE, whose emulation we must not touch. VICE gets a unique
+	// value for a resource nothing else uses and the first thing asked of
+	// the monitor is that value (a read; nothing changes before it matches).
+	nonce := newNonce()
+	args := cfg.args(port, textPort, prog)
+	if slices.Contains(cfg.ExtraArgs, identityOption) {
+		nonce = "" // the caller set it: only ping
+	} else {
+		args = append([]string{identityOption, nonce}, args...)
+	}
 	out := &tail{}
-	cmd := exec.Command(cfg.Exe, cfg.args(port, textPort, prog)...)
+	cmd := exec.Command(cfg.Exe, args...)
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second
 	prepare(cmd)
@@ -260,7 +275,7 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 			case <-pctx.Done():
 			}
 		}()
-		err = connect(pctx, client)
+		err = connect(pctx, client, nonce)
 		pcancel()
 		if err != nil {
 			client.Close()
@@ -273,7 +288,7 @@ func launchOnce(ctx context.Context, cfg Config, prog Program) (*Session, error)
 		err = errors.New("VICE could not bind its monitor port")
 	}
 	if err != nil {
-		retry := ctx.Err() == nil && (out.SawBindFailure() || dctx.Err() == nil && !s.ended())
+		retry := ctx.Err() == nil && (out.SawBindFailure() || errors.Is(err, errForeignMonitor) || dctx.Err() == nil && !s.ended())
 		s.kill()
 		err = s.explain(err)
 		if retry {
@@ -295,14 +310,46 @@ func (s *Session) ended() bool {
 	}
 }
 
-// connect checks that the other end is VICE's monitor and lets the
-// emulation run: the monitor stops the CPU while it handles commands.
-func connect(ctx context.Context, c *binmon.Client) error {
-	if err := c.Ping(ctx); err != nil {
+// identityOption and identityResource carry the nonce a VICE is started
+// with: the disk image for PRG autostart mode 2, which the launch never
+// uses, so the value has no effect.
+const (
+	identityOption   = "-autostartprgdiskimage"
+	identityResource = "AutostartPrgDiskImage"
+)
+
+func newNonce() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		binary.LittleEndian.PutUint64(b[:], uint64(time.Now().UnixNano()))
+	}
+	return "pz-" + hex.EncodeToString(b[:])
+}
+
+// connect checks that the other end is the monitor of the VICE we started
+// (it reads the nonce back; nothing is changed until then) and lets the
+// emulation run: the monitor stops the CPU while it handles commands. An
+// empty nonce only pings.
+func connect(ctx context.Context, c *binmon.Client, nonce string) error {
+	if nonce == "" {
+		if err := c.Ping(ctx); err != nil {
+			return err
+		}
+		return c.Resume(ctx)
+	}
+	got, err := c.ResourceString(ctx, identityResource)
+	if err != nil {
 		return err
+	}
+	if got != nonce {
+		return errForeignMonitor
 	}
 	return c.Resume(ctx)
 }
+
+// errForeignMonitor: something answers on the monitor port that is not the
+// VICE this launch started.
+var errForeignMonitor = errors.New("the monitor on the port belongs to another emulator")
 
 // explain adds what VICE printed to a start-up failure.
 func (s *Session) explain(err error) error {

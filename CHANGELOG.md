@@ -65,7 +65,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   probe and VICE binding it (several VICE instances starting at once) is
   detected (VICE's bind error, an early exit, or a connection that does not
   answer) and the launch is repeated on fresh ports, up to 3 times, with a
-  clear error after that. Applies to the text monitor port too.
+  clear error after that. Applies to the text monitor port too. The monitor
+  is also checked to be the one of the VICE that was started (a nonce passed
+  at start is read back before any other command), so another VICE that took
+  the port is never driven.
 - A debug session and a plain run that is watched for run time errors start
   a `.prg` by injecting it into RAM, as a plain run always did, instead of
   loading it from the emulated drive at real speed (an 8 KB program took about

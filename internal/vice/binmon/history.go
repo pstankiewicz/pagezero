@@ -198,3 +198,24 @@ func (c *Client) SetResourceInt(ctx context.Context, name string, v int) error {
 	_, err := c.Call(ctx, CmdResourceSet, b)
 	return err
 }
+
+// ResourceString reads a string resource of VICE. The answer is type 0, the
+// length of the value (one byte) and the value.
+func (c *Client) ResourceString(ctx context.Context, name string) (string, error) {
+	if err := resourceName(name); err != nil {
+		return "", err
+	}
+	m, err := c.Call(ctx, CmdResourceGet, append([]byte{byte(len(name))}, name...))
+	if err != nil {
+		return "", err
+	}
+	return ParseResourceString(m.Body)
+}
+
+// ParseResourceString decodes a resource-get body holding a string.
+func ParseResourceString(b []byte) (string, error) {
+	if len(b) < 2 || b[0] != 0 || int(b[1]) != len(b)-2 {
+		return "", malformed("resource is not a string (%d bytes)", len(b))
+	}
+	return string(b[2:]), nil
+}

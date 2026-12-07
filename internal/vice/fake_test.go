@@ -29,10 +29,13 @@ func fakeVICE(mode string, args []string) int {
 	if f := os.Getenv("PAGEZERO_FAKE_ARGS"); f != "" {
 		_ = os.WriteFile(f, []byte(strings.Join(args, "\n")), 0o600)
 	}
-	var addr, textAddr string
+	var addr, textAddr, nonce string
 	for i, a := range args {
 		if a == "-binarymonitoraddress" && i+1 < len(args) {
 			addr = strings.TrimPrefix(args[i+1], "ip4://")
+		}
+		if a == "-autostartprgdiskimage" && i+1 < len(args) {
+			nonce = args[i+1]
 		}
 		if a == "-remotemonitoraddress" && i+1 < len(args) {
 			textAddr = strings.TrimPrefix(args[i+1], "ip4://")
@@ -97,6 +100,8 @@ func fakeVICE(mode string, args []string) int {
 			}
 			reply(cmd, id, nil)
 			return 0
+		case 0x51: // resource get: the nonce of the launch, as a string
+			reply(cmd, id, append([]byte{0, byte(len(nonce))}, nonce...))
 		case 0xAA: // exit = resume
 			reply(0x63, 0xFFFFFFFF, []byte{0x0D, 0x08})
 			reply(cmd, id, nil)
