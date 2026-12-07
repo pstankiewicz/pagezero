@@ -581,6 +581,47 @@ keep the emulator stopped at the error instead. In structured BASIC the
 error is explained on the compiled listing and shown at your source line,
 without fixes.
 
+### 7.7 The machine code assistant
+
+In an assembler or C file the assistant works like the BASIC one (section 7.6):
+a moment after you stop typing it underlines what it finds, lists it in the
+Problems panel under a group (`[Machine code assistant: flow]` and so on),
+marks fixable lines with a lightbulb, and offers the fixes with **Mod+.**.
+"Explain: ..." shows why it is a problem. The assembler is the one of the
+target; without one it is guessed from the directives of the file.
+
+Assembler: a branch out of range (the fix inverts the branch and adds a
+`jmp`), pointers at `$FF` and `jmp ($xxFF)`, an absolute operand for a zero
+page address, a 16-bit immediate (`lda #$1234`), a missing `#`, writes to
+read-only registers, unused I/O addresses and ROM, a `jsr`ed subroutine with
+no `rts`, stack imbalance, duplicate and undefined labels, unreachable code,
+interrupt handlers that do not save the registers, do not acknowledge the
+interrupt (`$D019`, `$DC0D`) or end with `rts`, self-modifying code that
+writes to a bad address, segments over BASIC, I/O or the KERNAL, and
+undocumented opcodes where the assembler does not take them. Undefined labels
+and undocumented opcodes are checked only in the entry source of a target,
+because an included file may get them from its parent.
+
+C: a pointer to `$D000-$DFFF` without `volatile`, large local arrays (fix:
+`static`), and `int` loop counters with a bound under 256 that could be
+`unsigned char` (info).
+
+**Run time errors.** Every Run (not Debug) of an assembler or C program that
+builds to a `.prg` is watched through the VICE monitor. The IDE stops at and
+explains: a JAM/KIL opcode, an unexpected BRK, a stack overflow or underflow,
+a jump or JSR into memory the program did not load, an RTS or RTI to such an
+address, and execution in I/O space. The file opens at the line of the
+program counter (a stack error shows one instruction late, and a jump into
+nowhere shows the line of the call when it is known), the error is
+underlined, and the help panel shows the cause, the registers, the flags and
+the top of the stack. When a fix is known, for example a missing `rts`, the
+Quick Fix menu offers it and the same fix followed by a new run. The mark goes
+away when you edit the file or run again.
+
+The watch depends on the default KERNAL vectors: a program that replaces the
+BRK vector, or switches the KERNAL out, is not seen by the BRK check. Debug
+runs are not watched; the debugger stops at the same places by itself.
+
 ## 8. Projects (`pagezero.toml`)
 
 A project is a folder with a `pagezero.toml` file. Open the folder with

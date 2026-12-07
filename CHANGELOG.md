@@ -34,6 +34,23 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   that can run the program again. `[debug] basic_error_stop` keeps VICE
   stopped at the error.
 
+**Machine code assistant**
+
+- Checks assembler (ACME, KickAssembler, ca65, DASM, 64tass) and C while
+  typing: branches out of range, zero page and absolute mistakes, 16-bit
+  immediates, missing `#`, writes to read-only registers and ROM,
+  subroutines without `rts`, stack imbalance, duplicate and undefined labels,
+  unreachable code, interrupt handlers without save, acknowledge or `rti`,
+  self-modifying code, segments over BASIC, I/O and the KERNAL, undocumented
+  opcodes; and in C pointers to I/O without `volatile`, large locals and
+  `int` loop counters. Quick fixes where the fix is clear; grouped in the
+  Problems panel.
+- Run time errors of every plain assembler or C run are caught through the
+  VICE monitor: JAM, BRK, stack overflow and underflow, jumps and returns
+  into unloaded memory, and execution in I/O space. They are shown at the
+  source line with the registers and the stack, and a fix that can run the
+  program again.
+
 **Languages (F3)**
 
 - Built-in 6502 assembler zpasm (ACME and 64tass syntax): `.prg` and `.bin`
