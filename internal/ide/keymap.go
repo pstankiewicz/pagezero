@@ -81,7 +81,9 @@ func vscodeBindings(mac bool) []Binding {
 			Binding{CmdStop, ".", cmd | alt, false},
 			Binding{CmdEditFindNext, "G", cmd, false},
 			Binding{CmdEditFindPrev, "G", cmd | shift, false},
+			Binding{CmdGoDefinition, "B", cmd | alt, false},
 		)
+		b = append(b, macDebugKeys()...)
 	} else {
 		b = append(b, Binding{CmdRun, key.NameF5, ctrl, false})
 	}
@@ -176,6 +178,21 @@ func vscodeBindings(mac bool) []Binding {
 	return b
 }
 
+// macDebugKeys are the Cmd keys of stepping, references and the context
+// menu on a Mac, in both presets. They come before the F-keys, so the menus
+// show them: a Mac laptop needs Fn for F-keys, and macOS takes some of them
+// for itself (F11 is Show Desktop; older systems had F10 and F12 for
+// Expose and Dashboard). Cmd with Option types nothing.
+func macDebugKeys() []Binding {
+	return []Binding{
+		{CmdStepOver, "O", cmd | alt, false},
+		{CmdStepInto, "I", cmd | alt, false},
+		{CmdStepOut, "U", cmd | alt, false},
+		{CmdGoReferences, "E", cmd | alt, false},
+		{CmdEditContextMenu, "K", cmd | alt, false},
+	}
+}
+
 // caretMods are the modifiers of Add Caret Above and Below (with the up
 // and down arrows): Ctrl+Alt, and Cmd+Alt on a Mac, as in VS Code.
 func caretMods(mac bool) key.Modifiers {
@@ -195,7 +212,23 @@ func jetbrainsBindings(mac bool) []Binding {
 	if mac {
 		mod = cmd
 	}
-	b := []Binding{
+	var b []Binding
+	if mac {
+		// Run and debug as in the VS Code keymap on a Mac (Xcode's Cmd+R),
+		// so Replace moves from Cmd+R to Cmd+Alt+F there too. Cmd+Alt+R is
+		// Resume Program in IntelliJ's macOS keymap. The menu bar is
+		// Option+F10: F10 may belong to macOS.
+		b = append(macDebugKeys(),
+			Binding{CmdRun, "R", cmd, false},
+			Binding{CmdDebug, "R", cmd | shift, false},
+			Binding{CmdStop, ".", cmd | alt, false},
+			Binding{CmdContinue, "R", cmd | alt, false},
+			Binding{CmdEditReplace, "F", cmd | alt, false},
+			Binding{CmdEditReplaceInFiles, "F", cmd | alt | shift, false},
+			Binding{CmdViewMenu, key.NameF10, alt, false},
+		)
+	}
+	b = append(b, []Binding{
 		{CmdBuild, key.NameF9, mod, false},
 		{CmdRun, key.NameF10, shift, false},
 		{CmdDebug, key.NameF9, shift, false},
@@ -248,12 +281,10 @@ func jetbrainsBindings(mac bool) []Binding {
 		// Reformat Code of the JetBrains IDEs.
 		{CmdEditFormat, "L", mod | alt, false},
 		{CmdEditFind, "F", mod, false},
-		{CmdEditReplace, "R", mod, false},
 		{CmdEditFindNext, key.NameF3, 0, false},
 		{CmdEditFindPrev, key.NameF3, shift, false},
 		{CmdEditFindInFiles, "F", mod | shift, false},
-		{CmdEditReplaceInFiles, "R", mod | shift, false},
-	}
+	}...)
 	if mac {
 		return append(b,
 			Binding{CmdFileClose, "W", cmd, false},
@@ -269,6 +300,8 @@ func jetbrainsBindings(mac bool) []Binding {
 		)
 	}
 	return append(b,
+		Binding{CmdEditReplace, "R", ctrl, false},
+		Binding{CmdEditReplaceInFiles, "R", ctrl | shift, false},
 		Binding{CmdFileClose, key.NameF4, ctrl, false},
 		Binding{CmdEditAddNextOccurrence, "J", alt, false},
 		Binding{CmdGoAddress, "G", ctrl | shift, false},

@@ -946,7 +946,9 @@ finding what would break there too.
 The window is drawn by PageZero, so it looks the same on all three systems.
 
 - **Menu bar:** File, Edit, Selection, View, Go, Build, Debug, Tools, Music,
-  Help. Alt or F10 focuses it; arrows, Enter and Esc work. Menu items that
+  Help. On Windows and Linux a tap of Alt focuses it, and so does Alt+F10
+  (F10 in the JetBrains keymap); on a Mac, Option+F10 in both keymaps (Option
+  alone types characters there). Arrows, Enter and Esc work. Menu items that
   cannot run now are greyed out. Every item is a command that is also in the
   command palette. While a menu is open, pointing at another title opens its
   menu; the row under the pointer and the row chosen with the arrow keys are
@@ -1021,7 +1023,7 @@ The window is drawn by PageZero, so it looks the same on all three systems.
   modified and deleted lines compared with HEAD, using your `git` program
   (`View > Show Git Changes in Gutter`). `Git > Compare with HEAD` opens a
   read-only HEAD version in a split to the right.
-- **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10): documentation
+- **Context menu** (right-click, Ctrl+click on a Mac, Shift+F10; Cmd+Alt+K on a Mac): documentation
   of memory cells (section 13), go to definition and references, editing
   commands, compare with HEAD.
 - **Navigation** (Go menu):
@@ -1638,7 +1640,8 @@ plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
 **Stepping:** Step Over F10, Step Into F11, Step Out Shift+F11, Run to Cursor
-Ctrl+F10 (Cmd+F10 on a Mac). In C and Prog8 files the steps work by source line when the debug
+Ctrl+F10. On a Mac: Cmd+Alt+O, Cmd+Alt+I, Cmd+Alt+U and Cmd+F10 (the F-keys
+work too where macOS leaves them; F11 is Show Desktop there). In C and Prog8 files the steps work by source line when the debug
 information has a line map, otherwise by instruction. BASIC programs step line
 by line and stop at BASIC errors (`?SYNTAX ERROR` shows the error and line).
 The status bar says why the program stopped (breakpoint, watchpoint, step,
@@ -2487,7 +2490,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | F1 | Help on the word at the caret |
 | Mod+. | Quick Fix (BASIC assistant) |
 | Shift+F10 | Show Context Menu |
-| Alt+F10 | Focus Menu Bar |
+| Alt+F10 (also a tap of Alt on Windows and Linux) | Focus Menu Bar |
 
 The commands without a key (SID, music, profiler, Ultimate, trust, 6502
 panel, memory map, help panel, the other Git commands) are in the menus and the palette.
@@ -2506,6 +2509,13 @@ from the table above:
 | Cmd+Shift+R (and F5) | F5 | Start Debugging / Continue |
 | Cmd+Alt+. (and Shift+F5) | Shift+F5 | Stop |
 | Cmd+F10 | Ctrl+F10 | Run to Cursor |
+| Cmd+Alt+O (and F10) | F10 | Step Over |
+| Cmd+Alt+I (and F11) | F11 | Step Into |
+| Cmd+Alt+U (and Shift+F11) | Shift+F11 | Step Out |
+| Cmd+Alt+B (and F12) | F12 | Go to Definition |
+| Cmd+Alt+E (and Shift+F12) | Shift+F12 | Find References |
+| Cmd+Alt+K (and Shift+F10) | Shift+F10 | Show Context Menu |
+| Option+F10 | Alt+F10, a tap of Alt | Focus Menu Bar |
 | Cmd+L | Ctrl+G | Go to Line |
 | Cmd+Alt+G | Ctrl+Shift+Y | Go to Address |
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
@@ -2516,8 +2526,12 @@ from the table above:
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
 macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W
-closes a tab, Cmd+Shift+F10 shows the context menu, Cmd+D adds the next
-occurrence, Cmd+Alt+G goes to an address and Cmd+Alt+J to a BASIC line.
+closes a tab, Cmd+D adds the next occurrence, Cmd+Alt+G goes to an address and
+Cmd+Alt+J to a BASIC line. Running, stepping and the context menu use the same
+Mac keys as the VS Code keymap (Cmd+R, Cmd+Shift+R, Cmd+Alt+., Cmd+Alt+O, I, U,
+E, K; Go to Definition stays Cmd+B), Cmd+Alt+R resumes as in IntelliJ, Replace
+moves from Cmd+R to Cmd+Alt+F (Replace in Files Cmd+Alt+Shift+F), and the menu
+bar is Option+F10 (F10 may belong to macOS).
 
 In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
 has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;

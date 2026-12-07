@@ -12,6 +12,10 @@ const shiftMod = key.ModShortcut | key.ModShift
 func TestVimShiftGivesTheCommandBack(t *testing.T) {
 	vs, _ := Preset(PresetVSCode)
 	jb, _ := Preset(PresetJetBrains)
+	jbR := CmdEditReplaceInFiles
+	if runtime.GOOS == "darwin" {
+		jbR = CmdDebug // Cmd+R runs and Cmd+Shift+R debugs on a Mac
+	}
 	for _, tc := range []struct {
 		km   *Keymap
 		name key.Name
@@ -36,7 +40,7 @@ func TestVimShiftGivesTheCommandBack(t *testing.T) {
 		{jb, "B", CmdGoDefinition},
 		{jb, "A", CmdViewPalette},
 		{jb, "N", CmdGoQuickOpen},
-		{jb, "R", CmdEditReplaceInFiles},
+		{jb, "R", jbR},
 	} {
 		got, ok := tc.km.VimShift(tc.name, shiftMod)
 		if !ok || got != tc.want {
@@ -125,6 +129,9 @@ func TestVimShadowed(t *testing.T) {
 			tc.want["R"] = CmdRun
 		} else if tc.preset == PresetVSCode {
 			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is the Git panel
+		}
+		if runtime.GOOS == "darwin" && tc.preset == PresetJetBrains {
+			tc.want["R"] = CmdRun // Cmd+Shift+R is Start Debugging
 		}
 		if runtime.GOOS != "darwin" && tc.preset == PresetJetBrains {
 			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is Go to Address

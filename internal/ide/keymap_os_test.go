@@ -123,3 +123,48 @@ func TestMacPresetsKeepEveryCommandAndRunWithoutFn(t *testing.T) {
 		t.Errorf("vscode/windows: Run shows %q", got)
 	}
 }
+
+// macFKeysTaken are F-keys macOS takes in its default settings or kept from
+// older systems in the settings of upgraded Macs: F11 is Show Desktop, F10
+// and F12 (and with Shift) were Expose's application windows and the
+// Dashboard. A Mac binding may use them only as a second key of a command,
+// never as the key a menu shows.
+var macFKeysTaken = []struct {
+	name key.Name
+	mods key.Modifiers
+}{
+	{key.NameF10, 0}, {key.NameF10, shift}, {key.NameF11, 0}, {key.NameF12, 0}, {key.NameF12, shift},
+}
+
+func TestMacMenusShowNoTakenOrFnKeysForDebugging(t *testing.T) {
+	for _, p := range []string{PresetVSCode, PresetJetBrains} {
+		k, _ := PresetFor(p, true)
+		for _, b := range k.Bindings() {
+			first := k.Keys(b.Command)[0]
+			for _, f := range macFKeysTaken {
+				if first.Name == f.name && first.Modifiers == f.mods {
+					t.Errorf("%s/macos: the menu shows %s for %s, which macOS may take", p, FormatKey(first.Name, first.Modifiers, true), b.Command)
+				}
+			}
+		}
+		// These need no Fn on a Mac laptop.
+		for _, c := range []Command{CmdRun, CmdDebug, CmdStop, CmdStepOver, CmdStepInto, CmdStepOut, CmdGoDefinition, CmdGoReferences, CmdEditContextMenu} {
+			ks := k.Keys(c)
+			if len(ks) == 0 {
+				if c == CmdRun || c == CmdDebug {
+					continue // JetBrains: Shift+F10 and Shift+F9, as in IntelliJ
+				}
+				t.Errorf("%s/macos: %s has no key", p, c)
+				continue
+			}
+			if n := ks[0].Name; len(n) >= 2 && n[0] == 'F' && p == PresetVSCode || len(n) >= 2 && n[0] == 'F' && c != CmdRun && c != CmdDebug {
+				t.Errorf("%s/macos: %s shows %s, an F-key", p, c, FormatKey(n, ks[0].Modifiers, true))
+			}
+		}
+		if p == PresetJetBrains {
+			if got := k.Shortcut(CmdContinue); got != "Alt+Cmd+R" {
+				t.Errorf("jetbrains/macos: Resume shows %q", got)
+			}
+		}
+	}
+}
