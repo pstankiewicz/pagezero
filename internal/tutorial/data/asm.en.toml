@@ -65,12 +65,14 @@ text = "The program was run"
 [[step]]
 chapter = "2. Raster bar"
 title = "Set up the interrupt"
-text = """A raster interrupt makes the VIC call your code when the beam reaches a line. Replace your code with the set-up: stop interrupts, allow raster ones, pick line 100, point the KERNAL's IRQ vector at your routine, allow interrupts again:
+text = """A raster interrupt makes the VIC call your code when the beam reaches a line. Replace your code with the set-up: stop interrupts, switch the timer interrupts off, make raster line bit 8 zero (write $1b to $D011: without it a line below 256 may never come), allow raster ones, pick line 100, point the KERNAL's IRQ vector at your routine, allow interrupts again:
 
         sei
         lda #$7f
         sta $dc0d
         lda $dc0d
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a
         lda #100
@@ -86,6 +88,8 @@ solution = """        sei
         lda #$7f
         sta $dc0d
         lda $dc0d
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a
         lda #100
@@ -99,15 +103,16 @@ forever jmp forever
 """
 [step.goal]
 kind = "text"
-match = "sei*$d01a*$d012*cli"
-text = "The set-up with SEI, $D01A, $D012 and CLI is in the program"
+match = "sei*$d011*$d01a*$d012*cli"
+text = "The set-up with SEI, $D011, $D01A, $D012 and CLI is in the program"
 
 [[step]]
 title = "The two handlers"
-text = """Each handler must acknowledge the interrupt by writing 1 to $D019, or it fires again at once (the assistant warns about that). The first starts the bar at line 100 and asks for the second at line 150; the second ends it and goes back. Both leave through $EA81, which restores the registers the KERNAL saved:
+text = """Each handler must acknowledge the interrupt by writing 1 to $D019, or it fires again at once (the assistant warns about that). The first starts the bar at line 100, counts the frames in $C000 (so you can watch it run) and asks for the second at line 150; the second ends it and goes back. Both leave through $EA81, which restores the registers the KERNAL saved:
 
 irq1    lda #$01
         sta $d019
+        inc $c000
         lda #$02
         sta $d020
         lda #150
@@ -130,6 +135,7 @@ irq2    lda #$01
         jmp $ea81"""
 solution = """irq1    lda #$01
         sta $d019
+        inc $c000
         lda #$02
         sta $d020
         lda #150

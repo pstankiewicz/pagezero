@@ -28,6 +28,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The scaffold comments of the tutorial projects follow the language of the
   interface.
 
+### Fixed
+
+- The assembler tutorial's raster interrupt did not fire in VICE: the program
+  never wrote `$D011`, so raster line bit 8 could stay set and line 100 never
+  came (the first interrupt only ran because of a pending flag). The set-up
+  now writes `$1b` to `$D011` (English and Polish text), the first handler
+  counts frames in `$C000`, and the real-VICE test fails when the interrupt
+  fires only once.
+
 ## [1.0.0] - 2026-12-07
 
 First stable release: a standalone IDE for the Commodore 64 in one native

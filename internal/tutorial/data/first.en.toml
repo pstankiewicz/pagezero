@@ -224,48 +224,32 @@ start   sei
         jsr music_init
         lda #$7f
         sta $dc0d       ; no timer interrupts
-        sta $dd0d
         lda $dc0d
-        lda $dd0d
-        lda #$35
-        sta $01       ; I/O and RAM only: the vector at $fffe is ours
         lda #$1b
-        sta $d011
+        sta $d011       ; raster line bit 8 = 0
         lda #$01
         sta $d01a       ; raster interrupts on
         lda #250
         sta $d012       ; at line 250
         lda #<irq
-        sta $fffe
+        sta $0314
         lda #>irq
-        sta $ffff
-        lda #$ff
-        sta $d019
+        sta $0315
         cli
 loop    jmp loop
 
-irq     pha
-        txa
-        pha
-        tya
-        pha
-        lda #$ff
+irq     lda #$01
         sta $d019       ; acknowledge
         jsr music_play
         inc $d000       ; move the sprite
-        pla
-        tay
-        pla
-        tax
-        pla
-        rti
+        jmp $ea81
 
         !source "music.asm"
 
         * = $2000
 sprite  !binary "sprite.bin"
 
-The interrupt plays the tune and moves the sprite one pixel each frame. Use Insert solution if you like."""
+The KERNAL calls the address in $0314/$0315 at every interrupt, so you point that vector at irq and leave through $EA81, which restores the registers. Writing $1b to $D011 makes raster line bit 8 zero: without it line 250 may never come. The interrupt plays the tune and moves the sprite one pixel each frame. Use Insert solution if you like."""
 replace = true
 solution = """start   sei
         lda #$80
@@ -281,11 +265,7 @@ solution = """start   sei
         jsr music_init
         lda #$7f
         sta $dc0d
-        sta $dd0d
         lda $dc0d
-        lda $dd0d
-        lda #$35
-        sta $01
         lda #$1b
         sta $d011
         lda #$01
@@ -293,29 +273,17 @@ solution = """start   sei
         lda #250
         sta $d012
         lda #<irq
-        sta $fffe
+        sta $0314
         lda #>irq
-        sta $ffff
-        lda #$ff
-        sta $d019
+        sta $0315
         cli
 loop    jmp loop
 
-irq     pha
-        txa
-        pha
-        tya
-        pha
-        lda #$ff
+irq     lda #$01
         sta $d019
         jsr music_play
         inc $d000
-        pla
-        tay
-        pla
-        tax
-        pla
-        rti
+        jmp $ea81
 
         !source "music.asm"
 
@@ -325,7 +293,7 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "jsr music_init*sta$fffe*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
+match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
 text = "The interrupt calls music_play, music.asm is included and the sprite file is still there"
 
 [[step]]

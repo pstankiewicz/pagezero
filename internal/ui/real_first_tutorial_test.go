@@ -194,11 +194,24 @@ func TestRealVICEFirstTutorial(t *testing.T) {
 	if !ok {
 		t.Fatal("no label irq")
 	}
-	if lo, hi := peek(0xFFFE), peek(0xFFFF); lo|hi<<8 != int(irq.Addr) {
+	if lo, hi := peek(0x0314), peek(0x0315); lo|hi<<8 != int(irq.Addr) {
 		t.Errorf("the IRQ vector is $%02x%02x, the handler is at $%04X", hi, lo, irq.Addr)
 	}
 	if v := peek(0xD01A); v&1 != 1 {
 		t.Errorf("raster interrupts are not enabled: $D01A = %02x", v)
+	}
+
+	// The interrupt fires again and again in a plain run too (a one-shot
+	// interrupt would leave the counter and the sprite where they are).
+	counts, xs := map[int]bool{}, map[int]bool{}
+	for i := 0; i < 40; i++ {
+		h.frame()
+		counts[peek(0xC000)] = true
+		xs[peek(0xD000)] = true
+		time.Sleep(50 * time.Millisecond)
+	}
+	if len(counts) < 4 || len(xs) < 20 {
+		t.Errorf("the interrupt does not keep firing: %d counter values, %d sprite positions", len(counts), len(xs))
 	}
 
 	// 5. The debugger.

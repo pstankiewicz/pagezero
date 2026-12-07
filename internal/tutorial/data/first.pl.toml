@@ -224,48 +224,32 @@ start   sei
         jsr music_init
         lda #$7f
         sta $dc0d       ; bez przerwań zegarów
-        sta $dd0d
         lda $dc0d
-        lda $dd0d
-        lda #$35
-        sta $01       ; tylko I/O i RAM: wektor pod $fffe jest nasz
         lda #$1b
-        sta $d011
+        sta $d011       ; bit 8 linii rastra = 0
         lda #$01
         sta $d01a       ; przerwania rastra włączone
         lda #250
         sta $d012       ; w linii 250
         lda #<irq
-        sta $fffe
+        sta $0314
         lda #>irq
-        sta $ffff
-        lda #$ff
-        sta $d019
+        sta $0315
         cli
 loop    jmp loop
 
-irq     pha
-        txa
-        pha
-        tya
-        pha
-        lda #$ff
+irq     lda #$01
         sta $d019       ; potwierdź
         jsr music_play
         inc $d000       ; rusz duszka
-        pla
-        tay
-        pla
-        tax
-        pla
-        rti
+        jmp $ea81
 
         !source "music.asm"
 
         * = $2000
 sprite  !binary "sprite.bin"
 
-Przerwanie gra melodię i przesuwa duszka o piksel na ramkę. Możesz użyć Insert solution."""
+KERNAL woła adres z $0314/$0315 przy każdym przerwaniu, więc kierujesz ten wektor na irq i wychodzisz przez $EA81, który odtwarza rejestry. Zapis $1b do $D011 zeruje bit 8 linii rastra: bez niego linia 250 może nigdy nie nadejść. Przerwanie gra melodię i przesuwa duszka o piksel na ramkę. Możesz użyć Insert solution."""
 replace = true
 solution = """start   sei
         lda #$80
@@ -281,11 +265,7 @@ solution = """start   sei
         jsr music_init
         lda #$7f
         sta $dc0d
-        sta $dd0d
         lda $dc0d
-        lda $dd0d
-        lda #$35
-        sta $01
         lda #$1b
         sta $d011
         lda #$01
@@ -293,29 +273,17 @@ solution = """start   sei
         lda #250
         sta $d012
         lda #<irq
-        sta $fffe
+        sta $0314
         lda #>irq
-        sta $ffff
-        lda #$ff
-        sta $d019
+        sta $0315
         cli
 loop    jmp loop
 
-irq     pha
-        txa
-        pha
-        tya
-        pha
-        lda #$ff
+irq     lda #$01
         sta $d019
         jsr music_play
         inc $d000
-        pla
-        tay
-        pla
-        tax
-        pla
-        rti
+        jmp $ea81
 
         !source "music.asm"
 
@@ -325,7 +293,7 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "jsr music_init*sta$fffe*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
+match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
 text = "Przerwanie woła music_play, music.asm jest dołączony, a plik duszka nadal jest"
 
 [[step]]
