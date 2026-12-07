@@ -1018,6 +1018,13 @@ Rules the editor enforces, because the C64 works so:
 - NUFLI: the colours (screens and sprite colour tables) are those of the
   file; drawing sets or clears bitmap and sprite bits, and a colour is
   accepted only when it can appear at that pixel without changing any other.
+  The underlay sprites are two pixels wide per bit, so their colour can be
+  painted only next to a pixel the bitmap keeps. A new NUFLI picture starts
+  with three colours you choose: ink and paper for the bitmap, and the
+  underlay colour.
+- NUFLI uses all 200 lines, including the last three: its picture starts
+  three raster lines higher than other pictures, so every line pair gets its
+  own colours, and its displayer opens the top and bottom borders for that.
 
 **Machine view and editor view.** The original editors save colours for
 lines 197-199 in screens 5-7 and show them in their own previews, but no C64
@@ -1027,8 +1034,15 @@ the picture as its author saw it in the editor. Files are never changed by
 the choice of view.
 
 **Export with a displayer** makes a `.prg` that shows the picture on a PAL
-C64 (`RUN`): FLI, AFLI and IFLI get PageZero's own cycle-exact display code;
-it shows exactly the machine view.
+C64 (`RUN`): FLI, AFLI, IFLI and NUFLI get PageZero's own cycle-exact
+display code; it shows exactly the machine view. A NUFLI file keeps the
+NUFLI Editor's display code, but PageZero never runs it: the export writes
+its own, made for the picture, which updates only the sprite colours that
+change. A picture whose colour changes need more processor time in a line
+pair than the C64 has is refused, and the message names the line. Even a
+picture that changes all six sprite colour tables in every line pair fits,
+as long as it leaves the NUFLI Editor's eight sprite-moving table entries
+free, as the editor's own files do.
 
 ## 14b. Programmer's tools
 
