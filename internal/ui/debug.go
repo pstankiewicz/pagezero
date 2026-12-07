@@ -265,6 +265,7 @@ func (s *state) pollDebug() {
 		d.gen, d.state = ds.Gen, state
 		if ds.Stopped() {
 			d.note = ""
+			d.disAt = false // the disassembly follows PC again
 			s.showStop(ds.Stop)
 			s.refreshDebug()
 		} else {

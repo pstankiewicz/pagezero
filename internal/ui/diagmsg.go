@@ -14,7 +14,7 @@ func (s *state) errText(err error) string {
 	if !errors.As(err, &me) {
 		return err.Error()
 	}
-	data := map[string]any{}
+	data := map[string]any{"Arg1": ""}
 	for i, a := range me.Args {
 		data["Arg"+string(rune('1'+i))] = a
 	}
@@ -31,6 +31,17 @@ func (s *state) errText(err error) string {
 		return s.tr.TF("watch_syntax", data)
 	case "watch_length":
 		return s.tr.TF("watch_length", data)
+	case "mark_kind":
+		return s.tr.TF("mark_kind", data)
+	case "mark_order":
+		return s.tr.TF("mark_order", data)
+	case "mark_full":
+		return s.tr.TF("mark_full", data)
+	case "mark_syntax":
+		return s.tr.TF("mark_syntax", data)
+	case "watchx_empty", "watchx_too_long", "watchx_syntax", "watchx_unknown", "watchx_div_zero", "watchx_addr",
+		"watchx_read", "watchx_format", "watchx_reads", "watchx_no_value", "watchx_full":
+		return s.watchErrText(me.Key, data["Arg1"].(string), me.Text)
 	case "watch_range_order":
 		return s.tr.TF("watch_range_order", data)
 	}

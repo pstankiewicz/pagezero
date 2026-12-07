@@ -42,6 +42,7 @@ const (
 	tabProfile
 	tabTimeline
 	tabSID
+	tabWatch
 	numTabs
 )
 
@@ -78,6 +79,9 @@ type debugUI struct {
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
 	memAddr uint16
+	// disAt: the disassembly shows from disAddr, not from PC.
+	disAt   bool
+	disAddr uint16
 	// memMoved: the memory view scrolled or was given a new address, so it
 	// must be read again.
 	memMoved bool
@@ -263,6 +267,10 @@ func (d *debugUI) scroll(dy float32) {
 	if d.tab == tabMemory {
 		d.memAddr = uint16(int(d.memAddr) + n*16)
 		d.memMoved = true
+		return
+	}
+	if d.tab == tabDisasm {
+		d.scrollDisasm(n / 3)
 		return
 	}
 	d.top[d.tab] = max(d.top[d.tab]+n, 0)
