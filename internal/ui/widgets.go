@@ -5,14 +5,17 @@ import (
 	"image/color"
 
 	"gioui.org/f32"
+	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+	"golang.org/x/image/math/fixed"
 )
 
 // The drawing helpers of the IDE shell. Everything is drawn by hand with
@@ -101,15 +104,42 @@ func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
 	if s.wcache == nil || len(s.wcache) > 4000 {
 		s.wcache = map[textKey]int{}
 	}
-	lb := material.Label(s.th, size, txt)
-	lb.MaxLines = 1
-	g := gtx
-	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-	m := op.Record(gtx.Ops)
-	d := lb.Layout(g)
-	m.Stop()
-	s.wcache[k] = d.Size.X
-	return d.Size.X
+	w := measureLine(gtx, s.th, txt, size)
+	s.wcache[k] = w
+	return w
+}
+
+// measureLine returns the width material.Label gives txt on one line
+// (MaxLines 1, no width limit): the logical bounds of its glyphs. It only
+// shapes the text; laying out a label would also build the outline of every
+// glyph, which measuring does not need.
+func measureLine(gtx layout.Context, th *material.Theme, txt string, size unit.Sp) int {
+	sh := th.Shaper
+	sh.LayoutString(text.Parameters{
+		Font:     font.Font{Typeface: th.Face},
+		PxPerEm:  fixed.I(gtx.Sp(size)),
+		MaxLines: 1,
+		MaxWidth: 1 << 20,
+		Locale:   gtx.Locale,
+	}, txt)
+	first, lines := true, 0
+	minX, maxX := 0, 0
+	for g, ok := sh.NextGlyph(); ok; g, ok = sh.NextGlyph() {
+		// As widget.Label: the first line only, up to its paragraph end.
+		if g.Flags&text.FlagLineBreak != 0 {
+			lines++
+		}
+		l, r := g.X.Floor(), (g.X + g.Advance).Ceil()
+		if first {
+			first, minX, maxX = false, l, r
+		} else {
+			minX, maxX = min(minX, l), max(maxX, r)
+		}
+		if lines == 1 && g.Flags&text.FlagParagraphBreak != 0 {
+			break
+		}
+	}
+	return min(max(maxX-minX, 0), 1<<20)
 }
 
 // textSpy, when set (tests only), sees every text the window draws through

@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/guide"
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/problems"
@@ -35,6 +36,21 @@ type guideUI struct {
 	never     hit
 	closeBox  hit
 	rowH      int
+
+	// The shown hint's text and its lines, made again only when the hint,
+	// the language or the width changes, so a frame does not shape the text.
+	hintID    string
+	hintTr    *i18n.Localizer
+	hintText  string
+	hintKey   wrapKey
+	hintLines []string
+}
+
+// wrapKey is what the lines of a hint depend on besides its text.
+type wrapKey struct {
+	w, max int
+	sp     unit.Sp
+	ppsp   float32
 }
 
 // guideInit makes the engine on the first frame.
@@ -155,7 +171,7 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 	neverW := s.textW(gtx, neverLbl, menuTextSp) + 2*pad
 	// A text that does not fit on one line goes on a second (and a third)
 	// line; the strip grows with it.
-	lines := s.wrapW(gtx, s.guideText(id), menuTextSp, w-closeW-neverW-2*pad, 3)
+	lines := s.hintLines(gtx, id, w-closeW-neverW-2*pad)
 	lineH := h
 	h = lineH + (len(lines)-1)*gtx.Dp(18)
 	size := image.Pt(w, h)
@@ -210,26 +226,98 @@ func (s *state) resetGuide() {
 	s.status = s.tr.T("guide_reset")
 }
 
+// hintLines returns the lines of hint id at most w pixels wide, from the
+// cache when nothing they depend on has changed (the keymap is fixed while
+// the window is open).
+func (s *state) hintLines(gtx layout.Context, id string, w int) []string {
+	g := &s.gd
+	if id != g.hintID || s.tr != g.hintTr {
+		g.hintID, g.hintTr = id, s.tr
+		g.hintText = s.guideText(id)
+		g.hintLines = nil
+	}
+	k := wrapKey{w: w, max: 3, sp: menuTextSp, ppsp: gtx.Metric.PxPerSp}
+	if g.hintLines == nil || k != g.hintKey {
+		g.hintKey = k
+		g.hintLines = s.wrapW(gtx, g.hintText, k.sp, k.w, k.max)
+	}
+	return g.hintLines
+}
+
 // wrapW breaks text into at most max lines of at most w pixels, at spaces; the
-// last line keeps what does not fit (it is cut when drawn).
+// last line keeps what does not fit (it is cut when drawn). It measures each
+// word once and adds the widths; only a line whose sum is near the limit is
+// measured as a whole, so the work and the memory are linear in the text.
 func (s *state) wrapW(gtx layout.Context, text string, sp unit.Sp, w, max int) []string {
 	var out []string
-	words := strings.Fields(text)
-	cur := ""
-	for _, wd := range words {
-		next := wd
-		if cur != "" {
-			next = cur + " " + wd
+	spaceW := s.textW(gtx, "a b", sp) - s.textW(gtx, "ab", sp)
+	// The current line is text[start:end], curW wide as far as known: the
+	// sum of measured widths, each rounded up by at most a pixel and kerned
+	// differently in the line, so off by up to a few pixels per part added
+	// (n) since the line was last measured as a whole.
+	start, end, curW, n := -1, 0, 0, 0
+	for i := 0; i < len(text); {
+		// The next word: text[i:j].
+		for i < len(text) && isWrapSpace(text[i]) {
+			i++
 		}
-		if cur != "" && s.textW(gtx, next, sp) > w && len(out) < max-1 {
-			out = append(out, cur)
-			cur = wd
+		if i == len(text) {
+			break
+		}
+		j := i
+		for j < len(text) && !isWrapSpace(text[j]) {
+			j++
+		}
+		wordW := s.textW(gtx, text[i:j], sp)
+		if start < 0 {
+			start, end, curW, n = i, j, wordW, 1
+			i = j
 			continue
 		}
-		cur = next
+		est, slack := curW+spaceW+wordW, 2*(n+2)
+		over := est > w+slack
+		if !over && est >= w-slack {
+			est = s.textW(gtx, oneSpaced(text[start:j]), sp)
+			over, n = est > w, 0
+		}
+		if over && len(out) < max-1 {
+			out = append(out, oneSpaced(text[start:end]))
+			start, end, curW, n = i, j, wordW, 1
+		} else {
+			end, curW, n = j, est, n+2
+		}
+		i = j
 	}
-	if cur != "" || len(out) == 0 {
-		out = append(out, cur)
+	if start >= 0 {
+		out = append(out, oneSpaced(text[start:end]))
+	}
+	if len(out) == 0 {
+		out = append(out, "")
 	}
 	return out
+}
+
+// isWrapSpace reports ASCII white space, where lines may break. A no-break
+// space does not break.
+func isWrapSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
+}
+
+// oneSpaced returns words separated by white space as they are drawn: with
+// one space between them. A text that is so already is returned as it is.
+func oneSpaced(s string) string {
+	for i := 0; i < len(s); i++ {
+		if isWrapSpace(s[i]) && (s[i] != ' ' || i+1 < len(s) && isWrapSpace(s[i+1])) {
+			var b strings.Builder
+			b.Grow(len(s))
+			for k, f := range strings.FieldsFunc(s, func(r rune) bool { return r < 0x80 && isWrapSpace(byte(r)) }) {
+				if k > 0 {
+					b.WriteByte(' ')
+				}
+				b.WriteString(f)
+			}
+			return b.String()
+		}
+	}
+	return s
 }
