@@ -153,7 +153,13 @@ appdir=$out/AppDir
 install_tree "$appdir"
 cp "$tools/pagezero.desktop" "$appdir/pagezero.desktop"
 cp /build/assets/icons/pagezero-256.png "$appdir/pagezero.png"
-ln -s usr/bin/pagezero "$appdir/AppRun"
+# AppRun starts the binary from inside the mounted (or extracted) image.
+cat > "$appdir/AppRun" <<'APPRUN'
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/usr/bin/pagezero" "$@"
+APPRUN
+chmod 755 "$appdir/AppRun"
 mkdir -p "$appdir/usr/share/doc/pagezero"
 install -m644 /build/LICENSE /build/THIRD_PARTY_NOTICES.md "$licenses" "$appdir/usr/share/doc/pagezero/"
 install -m644 /build/docs/manual.md "$appdir/usr/share/doc/pagezero/MANUAL.md"
@@ -187,6 +193,29 @@ if [ -f "$tool" ]; then
     "$tcopy" "$appdir" "$image"
   fi
   file "$image"
+  # Smoke test: extract the image like a user without FUSE would and run the
+  # binary through AppRun; check the desktop entry and icon at the top.
+  smoke=$work/smoke
+  rm -rf "$smoke"
+  mkdir -p "$smoke"
+  probe=$smoke/probe.AppImage
+  cp "$image" "$probe"
+  chmod +x "$probe"
+  if ! (cd "$smoke" && "$probe" --appimage-extract >/dev/null 2>&1); then
+    # Same emulator quirk as above: the kernel refuses the type-2 magic.
+    # Only this copy is changed; the shipped image keeps the magic.
+    dd if=/dev/zero of="$probe" bs=1 seek=8 count=3 conv=notrunc 2>/dev/null
+    (cd "$smoke" && "$probe" --appimage-extract >/dev/null)
+  fi
+  got=$("$smoke/squashfs-root/AppRun" -version)
+  echo "AppImage smoke test: $got"
+  case "$got" in
+    *"$VERSION") ;;
+    *) echo "AppImage reports \"$got\", want version $VERSION" >&2; exit 1 ;;
+  esac
+  for f in pagezero.desktop pagezero.png .DirIcon; do
+    [ -e "$smoke/squashfs-root/$f" ] || { echo "AppImage lacks $f" >&2; exit 1; }
+  done
 else
   echo "appimagetool-$appimage_arch.AppImage not found in tools/release/linux: AppDir prepared, no AppImage built" >&2
 fi

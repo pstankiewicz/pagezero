@@ -143,7 +143,14 @@ AppImage: the tool prepares `.stage/<v>/linux-<arch>/AppDir`. To get the
 `.AppImage`, download `appimagetool-x86_64.AppImage` and
 `appimagetool-aarch64.AppImage` from the appimagetool releases and put them
 in `tools/release/linux/` (git-ignored); the next run uses them
-(extract-and-run, no FUSE needed). `build.sh` checks the tool's sha256 against the pinned appimagetool 1.9.1 values, works on a copy for the container's architecture (x86_64 for amd64, aarch64 for arm64) and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. appimagetool downloads the AppImage runtime for the target architecture from GitHub while it builds, so the AppImage step needs network access inside the container (the runtime is not checksum-pinned). The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
+(extract-and-run, no FUSE needed). `AppRun` is a small shell script that
+starts `usr/bin/pagezero`; the image also has the `.desktop` file, the 256 px
+icon (`pagezero.png`, `.DirIcon`) and the hicolor icons from `assets/icons`.
+After building, `build.sh` extracts the image and runs `AppRun -version`
+(a smoke test: the version must match, the desktop file and icon must be
+there); the build fails otherwise. The smoke test uses a copy of the image
+with the type-2 magic zeroed when the emulator refuses to exec it; the
+shipped image is not changed. `build.sh` checks the tool's sha256 against the pinned appimagetool 1.9.1 values, works on a copy for the container's architecture (x86_64 for amd64, aarch64 for arm64) and, if the emulator refuses to exec it, zeroes the 3 AppImage type-2 magic bytes at ELF offset 8 in that copy. appimagetool downloads the AppImage runtime for the target architecture from GitHub while it builds, so the AppImage step needs network access inside the container (the runtime is not checksum-pinned). The image needs `xauth` (for `xvfb-run`) and `file` (for `appimagetool`). Gio loads X11, Wayland and
 GL libraries from the host, so the AppImage depends on the host's graphics
 stack like the other packages. The oldest supported system is Debian 12
 (glibc 2.36).
