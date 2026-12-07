@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/font"
@@ -42,6 +43,7 @@ type helpUI struct {
 	focusReq bool
 
 	rowH, cw int
+	rowW     int // width of measureCols characters
 	metric   unit.Metric
 	closeBox image.Rectangle
 	insBox   image.Rectangle
@@ -79,14 +81,28 @@ func (h *helpUI) measure(gtx layout.Context, th *material.Theme) {
 	}
 	h.metric = gtx.Metric
 	h.rowH = gtx.Dp(18)
-	lb := material.Label(th, shellTextSp, "MMMMMMMMMM")
+	lb := material.Label(th, shellTextSp, strings.Repeat("M", measureCols))
 	lb.Font = view.MonoFont
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 	m := op.Record(gtx.Ops)
 	dims := lb.Layout(g)
 	m.Stop()
-	h.cw = max(dims.Size.X/10, 1)
+	h.cw = max((dims.Size.X+measureCols/2)/measureCols, 1)
+	h.rowW = max(dims.Size.X, 1)
+}
+
+// measureCols is how many characters the width of the font is measured on:
+// a single cell is rounded to whole pixels, which makes a long line overrun
+// its panel.
+const measureCols = 100
+
+// colsIn is how many characters fit in w pixels.
+func (h *helpUI) colsIn(w int) int {
+	if h.rowW == 0 {
+		return w / max(h.cw, 1)
+	}
+	return w * measureCols / h.rowW
 }
 
 func (h *helpUI) filters() []event.Filter {
@@ -165,7 +181,7 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	headH := h.rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, headH+helpRows*h.rowH)
 	pad := gtx.Dp(8)
-	cols := max((size.X-2*pad)/h.cw, 20)
+	cols := max(h.colsIn(size.X-2*pad), 20)
 	if h.lines == nil || h.lineCols != cols {
 		h.lines = langedit.Hover{Markdown: h.md}.WrappedLines(cols, maxHelpLines)
 		h.lineCols = cols

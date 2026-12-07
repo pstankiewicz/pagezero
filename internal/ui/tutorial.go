@@ -344,7 +344,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	}
 	text(cl.Min.X+gtx.Dp(8), 0, "x", false, colDim)
 
-	cols := max((size.X-2*pad)/cw, 16)
+	cols := max(s.help.colsIn(size.X-2*pad), 16)
 	y := headH + pad
 	if t.run == nil {
 		text(pad, y, s.tr.T("tut_choose"), true, colText)
