@@ -11,6 +11,7 @@ package ui
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 // XDND (version 5) target on its own connection to the X server.
 //
@@ -31,7 +32,7 @@ typedef struct {
 	Atom selection, typeList, uriList, actionCopy, prop, incr;
 	long version;
 	int accept;
-	volatile int stop;
+	int wake[2]; // pipe: a byte written to wake[1] ends the loop
 } pz_x11;
 
 static int (*pz_prev_handler)(Display *, XErrorEvent *);
@@ -56,6 +57,11 @@ static pz_x11 *pz_x11_open(void *gioDisplay, unsigned long top) {
 	}
 	h->dpy = XOpenDisplay(gioDisplay != NULL ? XDisplayString((Display *)gioDisplay) : NULL);
 	if (h->dpy == NULL) {
+		free(h);
+		return NULL;
+	}
+	if (pipe(h->wake) != 0) {
+		XCloseDisplay(h->dpy);
 		free(h);
 		return NULL;
 	}
@@ -91,7 +97,10 @@ static pz_x11 *pz_x11_open(void *gioDisplay, unsigned long top) {
 }
 
 static void pz_x11_stop(pz_x11 *h) {
-	h->stop = 1;
+	char c = 1;
+	if (write(h->wake[1], &c, 1) < 0) {
+		// the loop also ends when the connection breaks
+	}
 }
 
 static void pz_x11_close(pz_x11 *h) {
@@ -99,6 +108,8 @@ static void pz_x11_close(pz_x11 *h) {
 		pz_all = NULL;
 	}
 	XCloseDisplay(h->dpy);
+	close(h->wake[0]);
+	close(h->wake[1]);
 	free(h);
 }
 
@@ -157,23 +168,20 @@ static int pz_offers_uris(pz_x11 *h, XClientMessageEvent *c) {
 }
 
 // pz_x11_next handles events until a drop is complete. It returns 1 with the
-// text/uri-list in out (NUL terminated), 0 after about half a second without
-// a result (so that the caller can look at its own state), and -1 when the
-// connection is to be closed.
+// text/uri-list in out (NUL terminated) and -1 when the target is stopped or
+// the connection breaks. It sleeps in poll on the connection and on the wake
+// pipe, with no timeout: an idle program has no wakeups from here.
 static int pz_x11_next(pz_x11 *h, char *out, int cap) {
 	Display *d = h->dpy;
 	for (;;) {
 		while (XPending(d) == 0) {
-			if (h->stop) {
-				return -1;
-			}
-			struct pollfd p = {ConnectionNumber(d), POLLIN, 0};
-			int r = poll(&p, 1, 500);
+			struct pollfd p[2] = {{ConnectionNumber(d), POLLIN, 0}, {h->wake[0], POLLIN, 0}};
+			int r = poll(p, 2, -1);
 			if (r < 0 && errno != EINTR) {
 				return -1;
 			}
-			if (r <= 0) {
-				return 0;
+			if (r > 0 && (p[1].revents != 0 || (p[0].revents & (POLLERR | POLLHUP | POLLNVAL)))) {
+				return -1;
 			}
 		}
 		XEvent ev;
@@ -248,7 +256,6 @@ import (
 	"unsafe"
 
 	"gioui.org/app"
-	"gioui.org/io/event"
 )
 
 var x11Drop struct {
@@ -257,13 +264,9 @@ var x11Drop struct {
 	h   *C.pz_x11
 }
 
-// nativeDropListen starts the XDND target when the X11 view event arrives and
+// x11DropListen starts the XDND target when the X11 view event arrives and
 // stops it when the window goes.
-func nativeDropListen(ev event.Event, deliver func([]string)) {
-	v, ok := ev.(app.X11ViewEvent)
-	if !ok {
-		return
-	}
+func x11DropListen(v app.X11ViewEvent, deliver func([]string)) {
 	x11Drop.mu.Lock()
 	defer x11Drop.mu.Unlock()
 	if !v.Valid() {
@@ -302,7 +305,7 @@ func x11Loop(h *C.pz_x11, deliver func([]string)) {
 			if paths := parseURIList(C.GoString(buf)); len(paths) > 0 {
 				deliver(paths)
 			}
-		case -1:
+		default:
 			return
 		}
 	}

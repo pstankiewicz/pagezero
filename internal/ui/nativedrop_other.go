@@ -1,4 +1,4 @@
-//go:build !(darwin && !ios) && !windows && !(linux && !android && !nox11 && cgo)
+//go:build !(darwin && !ios) && !windows && !(linux && !android && cgo)
 
 package ui
 
