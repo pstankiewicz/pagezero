@@ -401,6 +401,8 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	}
 	ws.Expanded = s.exp.openDirs()
 	ws.Breakpoints = s.ctl.Breakpoints.Export()
+	ws.Watches = s.ctl.Watches.Export()
+	ws.DataMarks = s.ctl.DataMarks.Export()
 	return ws
 }
 
@@ -555,6 +557,8 @@ func (s *state) openFolderPath(dir string) {
 	s.askUnsaved(func() {
 		s.saveSession()
 		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Watches.Restore(nil)
+		s.ctl.DataMarks.Restore(nil)
 		s.resetTabs()
 		s.ws, s.wsLoaded = ide.Workspace{}, false
 		s.probs.Set(nil)

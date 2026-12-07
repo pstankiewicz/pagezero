@@ -111,6 +111,8 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 	}
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
+		s.ctl.Watches.Restore(rs.Watches)
+		s.ctl.DataMarks.Restore(rs.DataMarks)
 	}
 	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
 	if ws.Err != nil {

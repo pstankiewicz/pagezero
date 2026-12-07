@@ -132,6 +132,9 @@ type Debug struct {
 	measCancel context.CancelFunc
 	prof       profState
 	tline      timelineState
+	watches    *Watches   // the project's watch expressions, or nil
+	marks      *DataMarks // the project's data marks, or nil
+	memo       watchMemo
 
 	syncMu  sync.Mutex
 	applied map[int]*applied // store id → what the session holds

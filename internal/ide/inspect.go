@@ -37,8 +37,11 @@ type Request struct {
 	// Memory: the address of the first byte and how many to read.
 	MemAddr uint16
 	MemLen  int
-	// Disasm: how many instructions from PC.
+	// Disasm: how many instructions from PC, or from DisasmFrom when
+	// DisasmAt is set.
 	DisasmRows int
+	DisasmAt   bool
+	DisasmFrom uint16
 	// History: how many instructions before the stop (default and maximum
 	// as in the settings). It is read once per stop, see [Debug.Fetch].
 	HistoryLen int
@@ -46,6 +49,15 @@ type Request struct {
 	// sidregs.go); none means the one at $D400.
 	SIDChips []uint16
 }
+
+// The parts of a snapshot added after the first panels: the watch
+// expressions, the locals, the heat map and memory shown as graphics.
+const (
+	WantWatch Want = 1 << (10 + iota)
+	WantLocals
+	WantHeat
+	WantMemGfx
+)
 
 // StackRow is one frame of the call stack, named.
 type StackRow struct {
@@ -120,6 +132,9 @@ type Snapshot struct {
 	// has them: the locals with static storage of the function PC is in, then
 	// the globals.
 	CVars []CVarRow
+	// Watches are the watch expressions of the project, evaluated at the
+	// stop (WantWatch).
+	Watches []WatchRow
 	// SID holds the registers of the SID chips asked for with WantSID.
 	SID    []SIDRegs
 	Points []debugger.Point
@@ -164,7 +179,7 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 		d.fetchStack(ctx, &snap)
 	}
 	if req.Want&WantDisasm != 0 {
-		d.fetchDisasm(ctx, &snap, req.DisasmRows)
+		d.fetchDisasm(ctx, &snap, req.DisasmRows, req.DisasmAt, req.DisasmFrom)
 	}
 	if req.Want&WantHistory != 0 {
 		d.fetchHistory(ctx, &snap, req.HistoryLen)
@@ -186,6 +201,9 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	}
 	if req.Want&WantScreen != 0 {
 		d.fetchScreen(ctx, &snap)
+	}
+	if req.Want&WantWatch != 0 {
+		d.fetchWatches(ctx, &snap)
 	}
 	if req.Want&WantVars != 0 {
 		d.fetchVars(ctx, &snap)
@@ -225,13 +243,17 @@ func (d *Debug) nameOf(addr uint16) string {
 	return ""
 }
 
-func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int) {
+func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int, at bool, fromAddr uint16) {
 	if rows <= 0 {
 		return
 	}
 	pc := snap.Regs.PC
-	n := min(rows*3, 0x10000-int(pc))
-	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, pc, n)
+	from := pc
+	if at {
+		from = fromAddr
+	}
+	n := min(rows*3, 0x10000-int(from))
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, from, n)
 	if err != nil {
 		snap.fail(WantDisasm, err)
 		return
@@ -240,7 +262,7 @@ func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int) {
 	if d.info != nil {
 		labels = d.info.LabelAt
 	}
-	ins := m6502.Disassemble(mv.Data, pc, rows, labels)
+	ins := m6502.DisassembleWith(mv.Data, from, rows, labels, newMarker(d.marks, d.info))
 	snap.Disasm = make([]DisasmRow, len(ins))
 	for i, in := range ins {
 		r := DisasmRow{Instr: in, Current: in.Addr == pc}
