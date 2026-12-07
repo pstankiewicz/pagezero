@@ -1247,8 +1247,19 @@ block used by no file; click a sector to select its file), and a toolbar.
 - Keys in the list: Up, Down, Home, End, Page Up, Page Down, F2 rename,
   Delete delete, Enter or a double click enters a 1581 partition, Backspace
   goes back.
-- Tapes (`.t64`, `.tap`) and partitions are read only: you can look at them
-  and export files, not change them. A `.tap` lists the files of the standard
+- Tapes (`.t64`, `.tap`) are read only: you can look at them and export
+  files, not change them. A partition of a writable `.d81` is a disk of its
+  own: Enter opens it, and everything below (import, rename, delete, REL
+  files) works inside it and is undone with the same undo list.
+- New... creates a partition (on the root of a `.d81`: name, then the number of
+  tracks, at least 3) or a relative file (name, record length 1 to 254, number
+  of records). Delete on a partition entry removes it and frees its tracks.
+- Records... (button and context menu, on a REL entry) opens the record
+  editor: Up and Down (or Previous and Next) step through the records, the
+  field holds the record as hex bytes (`48 45 4C`, `$48,$45`) or as text after
+  a double quote (`"HELLO`), Enter or Write stores it (zero padded to the
+  record length; one undo step), Esc closes. The number after the last record
+  adds a record. A `.tap` lists the files of the standard
   KERNAL loader and shows anything else as an "unknown block"; a damaged
   file (bad checksum in both copies) is marked. Exporting a sequential file
   from a tape gives the whole last block: the tape does not say where the data
@@ -1275,8 +1286,8 @@ with a record length and a number of records (`CreateREL`), and records are
 read and written by number (`ReadRecord`, `WriteRecord`; a record beyond the
 end makes the file grow). The side sectors are written the way the drives'
 DOS does: up to 700 data blocks on a `.d64` and `.d71`, up to 3000 on a
-`.d81`, which also gets the super side sector. The disk tab does not offer
-these yet; they are in the library. With VICE installed, running
+`.d81`, which also gets the super side sector. The disk tab offers all of
+this (New..., Records..., Delete on a partition). With VICE installed, running
 `PAGEZERO_VICE_TESTS=1 go test ./internal/disk` makes c1541 `validate` images
 with REL files, which would rewrite the BAM if the side sectors were wrong. The `.t64` reader copes with the common broken headers
 (entry count 0, wrong end address, cut-off data) as VICE does; the `.tap`
@@ -1543,15 +1554,16 @@ These items of the design are not implemented in this version:
 - Hot reload of a running program, VICE snapshots, the
   table generator, calculator, hex editor and the other small tools of the
   design's tool list, and the 6502 performance lint.
-- Disk images: partitions and REL files in the disk tab (the library writes
-  them), and decoding turbo tape formats (they show as unknown blocks);
+- Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
 - Dragging tabs between groups and a scrolling tab strip.
-- Dropping files from the file manager onto the window: the receiving code
-  (a `.sid` is added like `Music > Add Tune`) is in place, but Gio 0.10.3
-  does not deliver OS file drops on any system (see
-  `docs/notes/gio-drag-drop.md`), so nothing arrives yet. Use `Music > Add
-  Tune` or the explorer.
+- Dropping files from the file manager onto the window works on macOS,
+  Windows and Linux with X11 (a `.sid` is added like `Music > Add Tune`; other
+  files are ignored with a message). It is built on the window's native
+  handle because Gio 0.10.3 has no file drop (`docs/notes/gio-drag-drop.md`).
+  On Wayland there is no drop (Gio keeps the seat and the data device to
+  itself); use `Music > Add Tune` or the explorer, or build with the
+  `nowayland` tag to run through XWayland, which has the drop.
 - Other machines than the C64 (C128, VIC-20, Plus/4).
 - Apple notarization and Windows code signing.
 

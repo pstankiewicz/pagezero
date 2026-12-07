@@ -72,9 +72,22 @@ accept only local files).
 
 A tune and any other file can still be opened with File > Open, the recent
 list, the explorer, the command palette (quick open) and the HVSC browser. Drag and drop of files onto the window is listed under
-"Not done" in `docs/sid.md` and is to be built when Gio has it. PageZero now has the receiving side (`internal/ui/filedrop.go`: a
-`transfer.TargetFilter` for `text/uri-list`, a bounded URI-list parser, and a
-`.sid` is added like `Music > Add Tune`; tested with synthetic events). It
-never fires with Gio 0.10.3. No platform
-code is added to PageZero for it: it would be cgo or system calls per
-platform, in a part of the window that Gio owns.
+"Not done" in `docs/sid.md` and is to be built when Gio has it. PageZero now receives drops itself, from the native window handle that
+`app.ViewEvent` gives (`internal/ui/nativedrop*.go`):
+
+- macOS: the methods of `NSDraggingDestination` are added to Gio's view class
+  at run time and the view registers for `NSPasteboardTypeFileURL`.
+- Windows: `DragAcceptFiles` and a window procedure that answers
+  `WM_DROPFILES` and forwards the rest to Gio's.
+- X11: XDND version 5 on a second connection. The Gio window gets `XdndAware`
+  and an `XdndProxy` naming a window of that connection, because messages sent
+  to the Gio window would go to Gio's connection.
+- Wayland: not done. Gio's `WaylandViewEvent` gives the display and the
+  surface, but the seat and the data-device manager are private to Gio. A drop
+  target needs its own registry, a seat, a `wl_data_device` and an event queue
+  dispatched on a thread of its own next to Gio's dispatch on the same
+  `wl_display`, and it can only be tried with a compositor and a real drag
+  source. A build with `-tags nowayland` uses X11 (XWayland) and has the drop.
+
+All of them hand the paths to one queue that the UI drains each frame, so the
+caps and the `.sid` rules are those of `dropPaths`.

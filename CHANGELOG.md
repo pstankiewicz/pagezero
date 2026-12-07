@@ -17,7 +17,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Portability check with quick fixes in the Problems panel (Ctrl+. or Cmd+.),
   run before an export and on demand.
 - `File > Settings` dialog: tool paths with Detect, VICE options, language.
-- `.sid` drop handling (receiving side; Gio 0.10.3 sends no OS file drops).
+- Files dropped from the file manager onto the window (macOS NSView, Windows
+  `WM_DROPFILES`, X11 XDND); a `.sid` is added to the project. Not on Wayland.
+- Disk tab: create and delete 1581 partitions (and edit inside them), create
+  REL files, record editor.
+- The packer uses the `tools.exomizer` key of the settings dialog.
 - `.d81` partitions can be created, written and deleted, and REL files created,
   read and written, in the disk library (`internal/disk`).
 

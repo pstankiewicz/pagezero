@@ -415,3 +415,19 @@ VICE tests are opt-in (`PAGEZERO_VICE_TESTS=1`, VICE with `-sounddev dummy`;
 ROMs come from the local VICE install, never from the repo). The headless
 screenshots run with `PZ_SHOTS=<dir> go test ./internal/ui -run
 TestShellScreenshots`.
+
+## F5 project work (branch f5-project)
+
+- `internal/pzpack` (`.pzproj` export and import with validation),
+  `internal/portable` (portability check, quick fixes in the Problems panel),
+  `internal/ui/settings_dialog.go` (settings dialog; `tools.exomizer` is the one
+  key, shared with `internal/build/pack.go` after merging f5-build).
+- Disk: `.d81` partitions and REL files in `internal/disk` and in the disk tab
+  (`internal/ui/disk_rel_ui.go`: New..., Records... editor; partitions of a
+  writable image are entered with `PartitionRW`, so edits are undoable).
+- Native file drop: `internal/ui/nativedrop*.go` per OS (see
+  `docs/notes/gio-drag-drop.md`). Verified: the Go glue by tests; X11 with an
+  XDND source script on Xvfb in a Linux container; Windows and macOS only
+  compile (vet), no real drop was made. Manual test for the owner: drag a
+  `.sid` from Finder or Explorer onto the window with a project open; the tune
+  appears under Music. Wayland has no drop.
