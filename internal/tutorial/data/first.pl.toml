@@ -211,7 +211,7 @@ title = "Graj z przerwania rastra"
 text = """Wołaj music_play raz na ramkę z przerwania rastra, tak jak robi to C64: VIC woła Twoją procedurę, gdy promień dojdzie do wybranej linii. Zastąp swój kod pod zalążkiem całym programem (duszek zostaje):
 
 start   sei
-        lda #$80        ; dane duszka pod $2000
+        lda #$80       ; dane duszka pod $2000
         sta $07f8
         lda #7
         sta $d027
@@ -224,23 +224,41 @@ start   sei
         jsr music_init
         lda #$7f
         sta $dc0d       ; bez przerwań zegarów
+        sta $dd0d
         lda $dc0d
+        lda $dd0d
+        lda #$35
+        sta $01       ; tylko I/O i RAM: wektor pod $fffe jest nasz
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a       ; przerwania rastra włączone
         lda #250
         sta $d012       ; w linii 250
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
+        sta $ffff
+        lda #$ff
+        sta $d019
         cli
 loop    jmp loop
 
-irq     lda #$01
+irq     pha
+        txa
+        pha
+        tya
+        pha
+        lda #$ff
         sta $d019       ; potwierdź
         jsr music_play
         inc $d000       ; rusz duszka
-        jmp $ea81
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
 
         !source "music.asm"
 
@@ -263,23 +281,41 @@ solution = """start   sei
         jsr music_init
         lda #$7f
         sta $dc0d
+        sta $dd0d
         lda $dc0d
+        lda $dd0d
+        lda #$35
+        sta $01
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a
         lda #250
         sta $d012
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
+        sta $ffff
+        lda #$ff
+        sta $d019
         cli
 loop    jmp loop
 
-irq     lda #$01
+irq     pha
+        txa
+        pha
+        tya
+        pha
+        lda #$ff
         sta $d019
         jsr music_play
         inc $d000
-        jmp $ea81
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
 
         !source "music.asm"
 
@@ -289,7 +325,7 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
+match = "jsr music_init*sta$fffe*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
 text = "Przerwanie woła music_play, music.asm jest dołączony, a plik duszka nadal jest"
 
 [[step]]

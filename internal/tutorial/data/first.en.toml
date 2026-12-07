@@ -211,7 +211,7 @@ title = "Play it from a raster interrupt"
 text = """Call music_play once per frame from a raster interrupt, the way the C64 does it: the VIC calls your routine when the beam reaches a raster line. Replace your code below the stub with the whole program (the sprite stays):
 
 start   sei
-        lda #$80        ; sprite data at $2000
+        lda #$80       ; sprite data at $2000
         sta $07f8
         lda #7
         sta $d027
@@ -224,23 +224,41 @@ start   sei
         jsr music_init
         lda #$7f
         sta $dc0d       ; no timer interrupts
+        sta $dd0d
         lda $dc0d
+        lda $dd0d
+        lda #$35
+        sta $01       ; I/O and RAM only: the vector at $fffe is ours
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a       ; raster interrupts on
         lda #250
         sta $d012       ; at line 250
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
+        sta $ffff
+        lda #$ff
+        sta $d019
         cli
 loop    jmp loop
 
-irq     lda #$01
+irq     pha
+        txa
+        pha
+        tya
+        pha
+        lda #$ff
         sta $d019       ; acknowledge
         jsr music_play
         inc $d000       ; move the sprite
-        jmp $ea81
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
 
         !source "music.asm"
 
@@ -263,23 +281,41 @@ solution = """start   sei
         jsr music_init
         lda #$7f
         sta $dc0d
+        sta $dd0d
         lda $dc0d
+        lda $dd0d
+        lda #$35
+        sta $01
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a
         lda #250
         sta $d012
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
+        sta $ffff
+        lda #$ff
+        sta $d019
         cli
 loop    jmp loop
 
-irq     lda #$01
+irq     pha
+        txa
+        pha
+        tya
+        pha
+        lda #$ff
         sta $d019
         jsr music_play
         inc $d000
-        jmp $ea81
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
 
         !source "music.asm"
 
@@ -289,7 +325,7 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
+match = "jsr music_init*sta$fffe*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
 text = "The interrupt calls music_play, music.asm is included and the sprite file is still there"
 
 [[step]]
