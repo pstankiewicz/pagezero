@@ -1161,6 +1161,11 @@ the mode is off, nothing of it is loaded.
       in the output become line breaks of the buffer. An unescaped `!` in the
       command is the previous command (`\!` is a literal `!`); `%` and `#`
       are not expanded.
+      The command runs in the background: the window stays usable and the
+      status bar says it is running. `Esc` or `Ctrl-C` stops it. The result
+      is applied when it ends, but only if the text has not changed since
+      the command started (otherwise it is dropped, with a message). While a
+      command runs, another `!` is refused.
     - `:{range}!cmd` is the same without the motion; `:!cmd` (no range) runs
       the command and shows what it writes.
     - `gq{motion}` (also `gqq`, `gqgq`, and `gq` on a selection) formats the

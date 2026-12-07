@@ -35,8 +35,9 @@ const (
 
 // ShellFunc runs the shell command line cmd in dir ("" for the current
 // directory) with input on its stdin. It returns the stdout of the command
-// and, when it did not succeed, what went wrong.
-type ShellFunc func(cmd, dir string, input []byte, timeout time.Duration) ([]byte, *ShellFail)
+// and, when it did not succeed, what went wrong. It stops the command when
+// ctx is done (MsgFilterCancelled).
+type ShellFunc func(ctx context.Context, cmd, dir string, input []byte, timeout time.Duration) ([]byte, *ShellFail)
 
 // ShellFail says why a command did not succeed.
 type ShellFail struct {
@@ -69,14 +70,14 @@ func (c *capBuffer) Write(p []byte) (int, error) {
 }
 
 // RunShell is the ShellFunc of the editor.
-func RunShell(cmdText, dir string, input []byte, timeout time.Duration) ([]byte, *ShellFail) {
+func RunShell(parent context.Context, cmdText, dir string, input []byte, timeout time.Duration) ([]byte, *ShellFail) {
 	if len(input) > maxShellInput || len(cmdText) > maxShellCmd {
 		return nil, &ShellFail{ID: MsgFilterTooBig}
 	}
 	if strings.IndexByte(cmdText, 0) >= 0 {
 		return nil, &ShellFail{ID: MsgInvalidArgument, S: "NUL"}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := shellCommand(ctx, cmdText)
 	if dir != "" {
@@ -95,6 +96,8 @@ func RunShell(cmdText, dir string, input []byte, timeout time.Duration) ([]byte,
 	switch {
 	case out.over || errOut.over:
 		return nil, &ShellFail{ID: MsgFilterTooBig}
+	case parent.Err() != nil:
+		return nil, &ShellFail{ID: MsgFilterCancelled}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return nil, &ShellFail{ID: MsgFilterTimeout, N: int(timeout / time.Second)}
 	case err != nil:

@@ -42,6 +42,7 @@ func (s *state) vimShared() *vim.Shared {
 		return s.vim.sh
 	}
 	sh := vim.NewShared()
+	sh.Wake = s.wake // "!" filters run in the background; nil: inside the key
 	ids := make([]string, len(ide.AllCommands))
 	for i, c := range ide.AllCommands {
 		ids[i] = string(c)

@@ -192,6 +192,9 @@ func (e *Editor) vimTick(gtx layout.Context) {
 	if m == nil {
 		return
 	}
+	if m.PollShell() {
+		e.vimAfter(gtx)
+	}
 	if due, ok := m.Deadline(); ok && !gtx.Now.Before(due) {
 		m.Timeout()
 		e.vimAfter(gtx)

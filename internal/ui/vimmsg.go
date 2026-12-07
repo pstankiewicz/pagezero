@@ -69,6 +69,14 @@ func (s *state) vimMsgText(m vim.Msg) string {
 		return s.tr.T("vim_msg_filter_too_big")
 	case vim.MsgFilterNotText:
 		return s.tr.T("vim_msg_filter_not_text")
+	case vim.MsgFilterRunning:
+		return s.tr.TF("vim_msg_filter_running", a)
+	case vim.MsgFilterBusy:
+		return s.tr.T("vim_msg_filter_busy")
+	case vim.MsgFilterCancelled:
+		return s.tr.T("vim_msg_filter_cancelled")
+	case vim.MsgFilterStale:
+		return s.tr.T("vim_msg_filter_stale")
 	case vim.MsgNotSupported:
 		return s.tr.TF("vim_msg_not_supported", a)
 	case vim.MsgSearchHitBottom:

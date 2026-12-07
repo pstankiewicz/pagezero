@@ -1,6 +1,7 @@
 package vim
 
 import (
+	"context"
 	"runtime"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ type fakeShell struct {
 	inputs []string
 }
 
-func (f *fakeShell) run(cmd, dir string, in []byte, to time.Duration) ([]byte, *ShellFail) {
+func (f *fakeShell) run(_ context.Context, cmd, dir string, in []byte, to time.Duration) ([]byte, *ShellFail) {
 	f.cmds = append(f.cmds, cmd)
 	f.inputs = append(f.inputs, string(in))
 	switch cmd {
@@ -265,7 +266,7 @@ func TestFilterText(t *testing.T) {
 
 // The real shell: "sort" reads stdin and exists in sh and in cmd.
 func TestRunShellReal(t *testing.T) {
-	out, fail := RunShell("sort", "", []byte("b\na\n"), 5*time.Second)
+	out, fail := RunShell(context.Background(), "sort", "", []byte("b\na\n"), 5*time.Second)
 	if fail != nil {
 		t.Fatal(fail)
 	}
@@ -273,7 +274,7 @@ func TestRunShellReal(t *testing.T) {
 	if got != "a\nb\n" {
 		t.Fatalf("got %q", got)
 	}
-	_, fail = RunShell("exit 3", "", nil, 5*time.Second)
+	_, fail = RunShell(context.Background(), "exit 3", "", nil, 5*time.Second)
 	if fail == nil || fail.ID != MsgFilterFailed {
 		t.Fatalf("fail %+v", fail)
 	}
@@ -285,7 +286,7 @@ func TestRunShellTimeout(t *testing.T) {
 		cmd = "ping -n 30 127.0.0.1"
 	}
 	start := time.Now()
-	_, fail := RunShell(cmd, "", nil, 300*time.Millisecond)
+	_, fail := RunShell(context.Background(), cmd, "", nil, 300*time.Millisecond)
 	if fail == nil || fail.ID != MsgFilterTimeout {
 		t.Fatalf("fail %+v", fail)
 	}
@@ -298,20 +299,20 @@ func TestRunShellOutputCap(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs yes")
 	}
-	_, fail := RunShell("yes", "", nil, 10*time.Second)
+	_, fail := RunShell(context.Background(), "yes", "", nil, 10*time.Second)
 	if fail == nil || fail.ID != MsgFilterTooBig {
 		t.Fatalf("fail %+v", fail)
 	}
 }
 
 func TestRunShellLimits(t *testing.T) {
-	if _, fail := RunShell(strings.Repeat("x", maxShellCmd+1), "", nil, time.Second); fail == nil || fail.ID != MsgFilterTooBig {
+	if _, fail := RunShell(context.Background(), strings.Repeat("x", maxShellCmd+1), "", nil, time.Second); fail == nil || fail.ID != MsgFilterTooBig {
 		t.Fatalf("long command: %+v", fail)
 	}
-	if _, fail := RunShell("sort", "", make([]byte, maxShellInput+1), time.Second); fail == nil || fail.ID != MsgFilterTooBig {
+	if _, fail := RunShell(context.Background(), "sort", "", make([]byte, maxShellInput+1), time.Second); fail == nil || fail.ID != MsgFilterTooBig {
 		t.Fatalf("big input: %+v", fail)
 	}
-	if _, fail := RunShell("a\x00b", "", nil, time.Second); fail == nil {
+	if _, fail := RunShell(context.Background(), "a\x00b", "", nil, time.Second); fail == nil {
 		t.Fatal("NUL in the command")
 	}
 }

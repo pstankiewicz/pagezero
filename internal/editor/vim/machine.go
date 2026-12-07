@@ -136,6 +136,10 @@ type Shared struct {
 	// run again.
 	Shell      ShellFunc
 	lastFilter string
+	// Wake, when set, makes Shell run on a goroutine: Wake is called from
+	// it when the command ends (the window redraws and calls PollShell).
+	// Nil runs the command inside the key that started it.
+	Wake func()
 
 	findChar   rune // the last f, t, F or T
 	findKind   rune
@@ -243,6 +247,8 @@ type Machine struct {
 	lastMacro byte      // the register @@ runs
 	visOp     bool      // an operator works on what visual mode selected
 
+	job *shellJob // the command running in the background
+
 	lms     []*lineMarks // lines :g and :normal still have to visit
 	glob    *globalState // what the commands of :g report
 	exDepth int
@@ -268,6 +274,7 @@ func New(h Host, sh *Shared) *Machine {
 
 // Close detaches the machine from its buffer.
 func (m *Machine) Close() {
+	m.CancelShell()
 	if m.unlisten != nil {
 		m.unlisten()
 		m.unlisten = nil
@@ -473,6 +480,9 @@ func (m *Machine) reset() {
 // dispatch runs one key in the current mode. It reports false when the key
 // failed (a beep in Vim).
 func (m *Machine) dispatch(k Key) bool {
+	if m.job != nil && (k.R == KeyEsc && k.Mod == 0 || k.Ctrl('c')) {
+		return m.CancelShell()
+	}
 	if k.R == KeyNop && k.Mod == 0 {
 		return true
 	}
