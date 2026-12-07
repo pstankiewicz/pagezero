@@ -602,7 +602,10 @@ undocumented opcodes where the assembler does not take them. A target is checked
 whole: names the other files define (also the files it includes) and a CPU
 directive in any of them count for every file, so an undefined label or an
 undocumented opcode is reported in the file that uses it. If an include
-cannot be found, only the file's own text is used. A build lists the same
+cannot be found, only the file's own text is used. Includes are looked up
+the way the assembler does when the build runs it in the folder of the entry
+source: ACME and DASM relative to that folder, KickAssembler, 64tass and ca65
+also relative to the including file. A build lists the same
 findings as warnings or info; they never stop a build.
 
 C: a pointer to `$D000-$DFFF` without `volatile`, large local arrays (fix:

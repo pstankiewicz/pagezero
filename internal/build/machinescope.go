@@ -115,6 +115,24 @@ func TargetDialect(t *project.Target, src []byte) mcassist.Dialect {
 	return mcassist.Detect(src)
 }
 
+// includeBases are the folders an include of the file abs is looked up in,
+// as the assemblers do it when the build runs them in the folder of the
+// entry source (no include or library folder is passed for assemblers; a
+// target's include_dirs are for C): ACME and DASM search the working folder
+// only, KickAssembler, 64tass and ca65 search the folder of the including
+// file as well. For an assembler the reader cannot tell (zpasm, auto) both
+// count.
+func includeBases(d mcassist.Dialect, entryDir, abs string) []string {
+	switch d {
+	case mcassist.ACME, mcassist.DASM:
+		return []string{entryDir}
+	}
+	if dir := filepath.Dir(abs); dir != entryDir {
+		return []string{dir, entryDir}
+	}
+	return []string{entryDir}
+}
+
 // scopeFiles are the sources of a target and what they include, entry
 // sources first; whole is false when an include could not be found.
 func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs Files) (files []string, scans map[string]mcassist.Scan, d mcassist.Dialect, whole bool) {
@@ -142,6 +160,7 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 	if len(queue) == 0 {
 		return nil, nil, mcassist.Generic, false
 	}
+	entryDir := filepath.Dir(queue[0])
 	d = mcassist.DialectOf(t.Assembler)
 	if d == mcassist.Generic {
 		if data, ok := fs.Read(queue[0]); ok {
@@ -160,7 +179,7 @@ func (m *MachineScope) scopeFiles(p *project.Project, t *project.Target, fs File
 		scans[abs] = sc
 		for _, inc := range sc.Includes {
 			found := ""
-			for _, base := range []string{filepath.Dir(abs), p.Root} {
+			for _, base := range includeBases(d, entryDir, abs) {
 				cand := filepath.Join(base, filepath.FromSlash(strings.ReplaceAll(inc, `\`, "/")))
 				if _, ok := p.Rel(cand); !ok {
 					continue // never outside the project

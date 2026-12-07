@@ -63,6 +63,38 @@ func TestMachineDiagnosticsWithAMissingInclude(t *testing.T) {
 	}
 }
 
+// An include is looked up as the assembler does it when the build runs it in
+// the folder of the entry source. Verified with the real tools: ACME and DASM
+// find a nested include only relative to that folder, KickAssembler, 64tass
+// and ca65 also relative to the including file.
+func TestMachineScopeIncludeFolders(t *testing.T) {
+	files := map[string]string{
+		"src/main.asm":  "* = $0801\n jsr lib\n rts\n!source \"inc/a.asm\"\n",
+		"src/inc/a.asm": "lib jsr deep\n rts\n!source \"b.asm\"\n",
+		"src/inc/b.asm": "deep rts\n",
+	}
+	for _, c := range []struct {
+		assembler string
+		found     int // files the scope reaches
+		whole     bool
+	}{
+		{"acme", 2, false}, // b.asm is not in src/: ACME fails on it too
+		{"dasm", 2, false},
+		{"kickass", 3, true},
+		{"64tass", 3, true},
+		{"ca65", 3, true},
+		{"auto", 2, false}, // `!source` is ACME syntax
+	} {
+		t.Run(c.assembler, func(t *testing.T) {
+			p := newProject(t, "[[targets]]\nassembler = \""+c.assembler+"\"\nsources = [\"src/main.asm\"]\n", files)
+			got, _, _, whole := (&MachineScope{}).scopeFiles(p, &p.Targets[0], DiskFiles{})
+			if len(got) != c.found || whole != c.whole {
+				t.Errorf("%d files (%v), whole %v; want %d, %v", len(got), got, whole, c.found, c.whole)
+			}
+		})
+	}
+}
+
 func TestMachineScopeOptionsForAFileOutsideTheTargets(t *testing.T) {
 	p := newProject(t, "[[targets]]\nassembler = \"acme\"\nsources = [\"main.asm\"]\n", map[string]string{
 		"main.asm": "* = $0801\n rts\n", "other.asm": " jsr x\n",
