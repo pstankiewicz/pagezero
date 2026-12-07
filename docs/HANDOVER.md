@@ -299,7 +299,18 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   slow loop hint; the performance lint itself lives on `f5-tools`, not here.
 - `internal/tutorial` + `internal/ui/tutorial.go`: tutorials as TOML in
   `internal/tutorial/data`, the side panel, goals; `Controller.ReadMemory`
-  reads a byte of the running VICE for memory goals.
+  reads a byte of the running VICE for memory goals (it resumes the CPU after
+  the read: a monitor command stops it, and a stopped machine never starts the
+  autostarted program; `internal/vice/real_boot_read_test.go` covers that).
+- Helpref also has `simons.txt` and `tsb.txt` (`helpref.BASICDialect`), the
+  `* =` page, and hover pages for directives (`langedit` asm provider).
+- Opt-in real tests: `PAGEZERO_REAL_TOOLS=1` (`internal/helpref/real_test.go`,
+  tool paths in `PAGEZERO_DASM`, `_JAVA`, `_KICK`, `_PROG8`, `_OSCAR`) and
+  `PAGEZERO_VICE_TESTS=1` (abbreviations in `internal/lang/basic`, tutorials
+  in `internal/ui/real_tutorial_test.go`). `PZ_SHOTS=<dir>` also writes the
+  tutorial screenshot.
+- The BASIC tokenizer follows the ROM (first keyword of the table wins);
+  petcat differs there, so the petcat comparison fuzz skips such sources.
 
 ## Release and packaging
 

@@ -26,6 +26,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   assembler: border flash, raster bar, sprite, debugger). Goals are checked
   automatically, including a memory value read from the running VICE; the
   project is made in a new or empty folder.
+- Help pages for the words of Simons' BASIC and TSB (also `$`, `%` and `@`);
+  F1 on `* =` opens the origin page; hovering a directive shows its page.
+- DASM directives in completion.
+- Opt-in tests against the real tools (`PAGEZERO_REAL_TOOLS=1`: every help
+  example is assembled or compiled) and against a real VICE
+  (`PAGEZERO_VICE_TESTS=1`: BASIC abbreviations, both tutorials end to end,
+  reads during the boot).
 
 ## [1.0.0] - unreleased
 
@@ -266,6 +273,15 @@ assemblers, VICE integration, a debugger and graphics editors.
 
 ### Fixed
 
+- BASIC tokenizer: an abbreviation takes the first keyword of the ROM
+  table, so `pO` is POKE (it was POS) and `pR` is PRINT#, and `?` is stored
+  as PRINT. Checked against a real VICE for every abbreviation.
+- Reading a byte of a program that only runs (no debugger) left the emulated
+  CPU stopped; a read during the start kept the program from starting. The
+  read now resumes the machine.
+- The hint strip and the tutorial and help panels wrapped text one character
+  too wide (the width of a character was rounded down); the strip now
+  wraps to a second line instead of cutting the text.
 - Colodore palette now matches VICE 3.10.
 - A caret set before the first layout scrolls into view.
 - The emulator slot is freed before the process is reported as exited.

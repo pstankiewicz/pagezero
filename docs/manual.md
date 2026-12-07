@@ -636,7 +636,7 @@ runs are not watched; the debugger stops at the same places by itself.
 a 6502 mnemonic (also an undocumented one), an assembler directive or a word
 of the oscar64 or Prog8 library. The help panel shows what it does, its syntax,
 the common errors and an example. For a BASIC keyword the page also has the
-token value and the abbreviation (`pO` is P and Shift+O); for an opcode a
+token value and the abbreviation (`pO` is P and Shift+O; it is the one the C64 itself takes, so `pO` is POKE and `pR` is PRINT#); the words of Simons' BASIC and TSB have pages in files of those dialects, also the `$`, `%` and `@` signs; for an opcode a
 table of the addressing modes with the opcode byte, the size, the cycles
 (with the page-crossing and branch extras) and the flags, and the pitfalls,
 for example `JMP ($xxFF)`. Directives are looked up in the assembler of the
@@ -644,7 +644,7 @@ target (ACME, 64tass, KickAssembler, ca65 or DASM; the one the text looks like
 when the target names none). The header of the panel has **Insert example**
 (also Help > Insert Example at Caret): it pastes the example at the caret, with
 the directives written for the assembler of the file. On a memory address F1
-still opens the memory cell, as in section 13.
+still opens the memory cell, as in section 13. F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion.
 
 **Hints.** A quiet row under the editor names the next step: start a project,
 write code, build, run, try the debugger. After events it says more: the first
@@ -653,7 +653,7 @@ interrupt handler that does not acknowledge `$D019`, and a slow loop flagged by
 the performance lint. **Don't show again** hides a hint for good, the x hides it
 for now. Help > Show Hints turns the row off (setting `[guide] enabled =
 false` in the user settings); Help > Show Hidden Hints Again brings the hidden
-ones back. A hint never takes the keyboard focus.
+ones back. A hint never takes the keyboard focus. A long hint goes on a second line.
 
 **Tutorials.** Help > Tutorials opens a panel to the right of the editor with
 the tutorials: BASIC (hello, border colours, loops, a sprite) and assembler
@@ -664,7 +664,7 @@ never touches your projects. Each step says what to do and shows its goal with
 a check mark that is set by itself when the goal is met: the text is in the
 file, a build succeeded, the program was run, the debugger started, the
 program stopped at a breakpoint, or a byte of the running machine (read from
-VICE about twice a second, only while such a step is open) has the value
+VICE about twice a second, only while such a step is open; the read lets the program go on) has the value
 expected. **Next** moves on without the check, **Insert solution** types the
 step's code for you, **Tutorials** goes back to the list. The tutorials are
 available in English and Polish.

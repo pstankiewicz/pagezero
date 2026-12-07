@@ -127,7 +127,7 @@ Każdy język ma ten sam poziom wsparcia: kolorowanie, diagnostyka, build jednym
 
 | Język | Pliki | Toolchain | Wbudowane | Debug na poziomie źródła |
 | --- | --- | --- | --- | --- |
-| BASIC V2 | `.bas` (tekst petcat) | własny tokenizer (bajt w bajt z `petcat -w2`), detokenizer, renumber | tak | linie BASIC, zmienne, błędy (`?SYNTAX ERROR`) |
+| BASIC V2 | `.bas` (tekst petcat) | własny tokenizer (jak `petcat -w2` poza miejscami, w których ROM C64 działa inaczej: skrót bierze pierwsze słowo tablicy ROM, więc `pO` to POKE, a `?` to PRINT; sprawdzone w VICE), detokenizer, renumber | tak | linie BASIC, zmienne, błędy (`?SYNTAX ERROR`) |
 | Strukturalny BASIC | `.sbas` | własny kompilator → numerowany BASIC V2 | tak | linia źródła ↔ linia BASIC, długie nazwy ↔ 2-literowe |
 | Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` lub dyrektywa `#dialect` | własny tokenizer z tabelą tokenów dialektu ($64 xx dla Simons') | tak | jak BASIC V2 + słowa dialektu w helpie |
 | BASIC 3.5 / 7.0 (słowa) | dyrektywa `#dialect` | tylko jako składnia do przenoszenia kodu C16/C128 | tak | nie (cel: C64) |
@@ -278,7 +278,7 @@ Cała dokumentacja jest wbudowana i działa offline: F1 na dowolnym słowie otwi
 - KERNAL i BASIC ROM: procedury (`CHROUT` `$FFD2` …), wejście/wyjście w rejestrach.
 - Dyrektywy każdego asemblera, biblioteki cc65/oscar64, Prog8.
 - Treść pisana własnymi słowami lub z licencją pozwalającą na dołączenie; źródła podane.
-- **Strona pomocy z przykładem**: F1 na słowie kluczowym BASIC-a, rozkazie 6502 (także nielegalnym), dyrektywie (ACME, 64tass, KickAssembler, ca65, DASM), słowie biblioteki oscar64 lub Prog8 otwiera stronę z opisem, składnią, typowymi błędami i przykładem; przycisk „Wstaw przykład” wkleja go w miejscu kursora w dialekcie pliku. Teksty po angielsku i po polsku; dane wczytywane leniwie.
+- **Strona pomocy z przykładem**: F1 na słowie kluczowym BASIC-a, rozkazie 6502 (także nielegalnym), dyrektywie (ACME, 64tass, KickAssembler, ca65, DASM), słowie biblioteki oscar64 lub Prog8 otwiera stronę z opisem, składnią, typowymi błędami i przykładem; przycisk „Wstaw przykład” wkleja go w miejscu kursora w dialekcie pliku. Słowa Simons' BASIC i TSB też mają strony (oraz `$`, `%` i `@`), `* =` otwiera stronę początku programu, a najechanie na dyrektywę pokazuje jej stronę. Teksty po angielsku i po polsku; dane wczytywane leniwie.
 
 **Prowadzenie programisty**
 

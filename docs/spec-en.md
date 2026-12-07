@@ -127,7 +127,7 @@ Every language has the same level of support: highlighting, diagnostics, one-key
 
 | Language | Files | Toolchain | Built in | Source-level debugging |
 | --- | --- | --- | --- | --- |
-| BASIC V2 | `.bas` (petcat text) | own tokenizer (byte for byte identical to `petcat -w2`), detokenizer, renumber | yes | BASIC lines, variables, errors (`?SYNTAX ERROR`) |
+| BASIC V2 | `.bas` (petcat text) | own tokenizer (identical to `petcat -w2` except where the C64 ROM differs: an abbreviation takes the first keyword of the ROM table, so `pO` is POKE, and `?` is PRINT; confirmed against VICE), detokenizer, renumber | yes | BASIC lines, variables, errors (`?SYNTAX ERROR`) |
 | Structured BASIC | `.sbas` | own compiler → numbered BASIC V2 | yes | source line ↔ BASIC line, long names ↔ 2-letter names |
 | Simons' BASIC, TSB (Tuned Simons' BASIC) | `.sbs`, `.tsb` or the `#dialect` directive | own tokenizer with the dialect's token table ($64 xx for Simons') | yes | like BASIC V2 + dialect words in help |
 | BASIC 3.5 / 7.0 (words) | `#dialect` directive | only as syntax for porting C16/C128 code | yes | no (target: C64) |
@@ -278,7 +278,7 @@ All documentation is built in and works offline: F1 on any word opens its descri
 - KERNAL and BASIC ROM: routines (`CHROUT` `$FFD2` …), input/output in registers.
 - Directives of every assembler, cc65/oscar64 libraries, Prog8.
 - Content written in our own words or under a licence that permits inclusion; sources given.
-- **Help page with an example**: F1 on a BASIC keyword, a 6502 opcode (also an undocumented one), a directive (ACME, 64tass, KickAssembler, ca65, DASM) or a word of the oscar64 or Prog8 library opens a page with the description, syntax, common errors and an example; the "Insert example" button pastes it at the caret in the dialect of the file. Texts in English and Polish; the data is loaded lazily.
+- **Help page with an example**: F1 on a BASIC keyword, a 6502 opcode (also an undocumented one), a directive (ACME, 64tass, KickAssembler, ca65, DASM) or a word of the oscar64 or Prog8 library opens a page with the description, syntax, common errors and an example; the "Insert example" button pastes it at the caret in the dialect of the file. The words of Simons' BASIC and TSB have pages too (and `$`, `%` and `@`), `* =` opens the origin page, and hovering a directive shows its page. Texts in English and Polish; the data is loaded lazily.
 
 **Guiding the programmer**
 
