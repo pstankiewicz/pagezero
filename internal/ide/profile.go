@@ -158,12 +158,57 @@ func profileMessage(err error) string {
 	return clip(err.Error())
 }
 
-// ProfileStart starts the profiler: VICE's own when it has one (every cycle
-// is counted from now on), else sampling of the CPU history. The program
-// keeps running. It does nothing while the profiler is on.
-func (d *Debug) ProfileStart() {
+// autoProfile starts VICE's profiler when the session starts, so that the
+// counts (and the heat map's exact executes) cover the whole run: it costs the
+// emulation nothing measurable. A VICE without a profiler is left alone, with
+// no message and no sampling; the Profiler tab starts that when asked.
+func (d *Debug) autoProfile() {
 	d.mu.Lock()
 	if d.closed || d.prof.busy || d.prof.mode != ProfileIdle {
+		d.mu.Unlock()
+		return
+	}
+	d.prof.busy = true
+	d.wg.Add(1)
+	d.mu.Unlock()
+	go func() {
+		defer d.wg.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		err := d.sess.ProfileStart(ctx)
+		cancel()
+		d.mu.Lock()
+		d.prof.busy = false
+		if err == nil && d.prof.mode == ProfileIdle {
+			d.prof.mode = ProfileCounting
+		}
+		d.mu.Unlock()
+		d.notify()
+	}()
+}
+
+// restartProfiler clears the counts of the profiler run when it is counting
+// (VICE's "prof on" starts it again). The Profiler tab's restart and the heat
+// map's reset both come here: there is one run per session.
+func (d *Debug) restartProfiler() {
+	d.mu.Lock()
+	counting := d.prof.mode == ProfileCounting && !d.closed
+	d.mu.Unlock()
+	if !counting {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	_ = d.sess.ProfileStart(ctx)
+}
+
+// ProfileStart starts the profiler: VICE's own when it has one (every cycle
+// is counted from now on), else sampling of the CPU history. The program
+// keeps running. The session's profiler run starts with the session; while it
+// is counting, this restarts it, which clears the counts of the Profiler tab
+// and of the heat map's exact layer alike. It does nothing while sampling.
+func (d *Debug) ProfileStart() {
+	d.mu.Lock()
+	if d.closed || d.prof.busy || d.prof.mode == ProfileSampling {
 		d.mu.Unlock()
 		return
 	}
@@ -196,6 +241,9 @@ func (d *Debug) ProfileStart() {
 			d.prof.cancel = nil
 		} else {
 			d.prof.mode = ProfileCounting
+			d.heat.mu.Lock()
+			d.heat.exactOK = false // the counts begin again: collect them afresh
+			d.heat.mu.Unlock()
 		}
 		d.mu.Unlock()
 		d.notify()

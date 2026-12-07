@@ -288,6 +288,10 @@ type Controller struct {
 	// Breakpoints are the breakpoints of the project session. They outlive
 	// debug sessions; the UI edits them and calls SyncBreakpoints.
 	Breakpoints Breakpoints
+	// Watches are the watch expressions of the project session; DataMarks
+	// the ranges the user marked as data, code or text in the disassembly.
+	Watches   Watches
+	DataMarks DataMarks
 }
 
 // NewController returns a Controller. wake is called (from any goroutine)
@@ -781,6 +785,8 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		}, false)
 	}
 	d = newDebug(ds, &c.Breakpoints, res.Debug, basic, notify)
+	d.watches = &c.Watches
+	d.marks = &c.DataMarks
 	d.SetHistoryLength(set.Debug.History())
 	d.SetMeasureCalls(set.Debug.Calls())
 	d.SetTimelineCaptures(set.Profiler.Captures())
@@ -789,6 +795,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 		d.timing = mach.NTSC
 	}
 	d.start()
+	d.autoProfile()
 	if basic {
 		c.Breakpoints.Resolve(opt.BasicLines)
 	} else {

@@ -218,6 +218,7 @@ func (s *state) pollDebug() {
 	if ds.Active && !s.wasActive {
 		s.wasActive = true
 		s.sessionN++
+		s.captureView()
 		s.dbg = nil // a new session gets a new dock
 	}
 	s.keepSync(ds, st.Result)
@@ -226,6 +227,7 @@ func (s *state) pollDebug() {
 		if s.dbg != nil {
 			s.clearExec()
 			if !s.keep.any() {
+				s.captureView()
 				s.dbg = nil
 			} else if !s.dbg.retained {
 				// The profiler results stay in a dock of their own.
@@ -241,8 +243,12 @@ func (s *state) pollDebug() {
 		s.dbg = newDebugUI()
 		s.dbg.gen = ds.Gen
 		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
+		if s.view != nil {
+			s.dbg.hg.apply(*s.view)
+		}
 	}
 	d := s.dbg
+	s.updateChangeWatch(ds)
 	if snap := d.take(); snap != nil {
 		d.busy = false
 		if snap.Live {
@@ -257,6 +263,7 @@ func (s *state) pollDebug() {
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
 			d.snap, d.have = *snap, true
+			d.takeHeatGfx(snap)
 			if snap.Screen != nil && snap.Screen != d.screenImg {
 				d.screenImg = snap.Screen
 				d.screenOp = paint.NewImageOp(snap.Screen)
@@ -279,6 +286,7 @@ func (s *state) pollDebug() {
 		d.gen, d.state = ds.Gen, state
 		if ds.Stopped() {
 			d.note = ""
+			d.disAt = false // the disassembly follows PC again
 			s.showStop(ds.Stop)
 			s.refreshDebug()
 		} else {
@@ -442,6 +450,8 @@ func (s *state) reasonText(r debugger.Reason) string {
 		return s.tr.T("dbg_reason_basicerror")
 	case debugger.ReasonStart:
 		return s.tr.T("dbg_reason_start")
+	case debugger.ReasonBasicVar:
+		return s.tr.T("dbg_reason_basicvar")
 	}
 	return s.tr.T("dbg_reason_other")
 }
@@ -476,4 +486,13 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 func hex4(v uint16) string {
 	const digits = "0123456789ABCDEF"
 	return string([]byte{digits[v>>12], digits[v>>8&15], digits[v>>4&15], digits[v&15]})
+}
+
+// captureView keeps the Heat map and Graphics settings of the dock that is
+// about to go, for the next one and for the saved session.
+func (s *state) captureView() {
+	if s.dbg != nil {
+		v := s.dbg.hg.export()
+		s.view = &v
+	}
 }

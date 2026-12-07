@@ -89,6 +89,37 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   column selection, folding and a minimap.
 - Parity with the C64 Studio plugin: its ported tests pass.
 
+**Debugger inspection (F5)**
+
+- Watch tab: editable watch expressions (symbols, address arithmetic, `b()`,
+  `w()`, signed `sb()`/`sw()`, pointer dereference `p()`/`pw()`, registers, and
+  C64 formats such as `bin`, `bcd`, `flags`, `scr40`, `pet16`, `bytes8`,
+  `float`) evaluated at every stop, changed values highlighted, saved with the
+  project's session.
+- BASIC variable watchpoint (`var A$`, `N%(2)`, or a bare name in a BASIC
+  program): the storage is found in the BASIC variable table at run time and
+  followed when BASIC moves it; the program stops at the end of the statement
+  that changed the value, with the BASIC line.
+- Disassembly: mark ranges as data, words, PETSCII or screen-code text, or code;
+  saved in the session and used by the Disassembly tab, which can also start at
+  any address.
+- Heat map tab: reads, writes and executes per address, counted from the CPU
+  history by replaying it on the 6502 core; reset or fade. Two whole-run layers,
+  each labelled: exact executes from VICE's profiler and the changes seen
+  between snapshots of RAM polled while the program runs (about 4% emulation
+  cost); the history gives the sampled reads and writes. VICE's profiler now
+  starts with every debug session (no measurable cost) and is shared: the
+  Profiler tab's Restart and the Heat map's Reset counts are one action.
+- Graphics tab: memory shown as characters, sprites or bitmaps, hires or
+  multicolour, at any address, updated at every stop. The heat view and the
+  picture settings are saved with the workspace; the dock's tab strip scrolls
+  when the tabs do not fit.
+- Locals tab: the locals and parameters of the current C function; cc65 stack
+  locals are found (the frame comes from running the function on a copy of
+  memory, following both ways of each branch; the register argument, the
+  highest stack argument and `-Or` register variables included), and so are
+  oscar64 stack locals (recursion, large frames), next to llvm-mos locals.
+
 **Completeness (F4)**
 
 - SID: reSIDfp emulation (6581, 8580) of PSID and RSID files with several

@@ -1,0 +1,330 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/paint"
+	"gioui.org/widget"
+
+	"pagezero/internal/c64/memgfx"
+	"pagezero/internal/heat"
+	"pagezero/internal/ide"
+)
+
+// heatGfxUI is the state of the heat map and memory graphics tabs.
+type heatGfxUI struct {
+	heatMode  heat.Mode
+	heatFade  bool
+	heatReset bool // clear the counts at the next fetch
+	heatImg   image.Image
+	heatOp    paint.ImageOp
+
+	gfx       ide.GfxRequest
+	gfxImg    image.Image
+	gfxOp     paint.ImageOp
+	gfxInit   bool
+	screenAt  bool
+	screenAdr uint16
+}
+
+// export is the part of the tabs' state that is saved with the workspace.
+func (g *heatGfxUI) export() ide.DebugViewState {
+	v := ide.DebugViewState{HeatMode: int(g.heatMode), HeatFade: g.heatFade}
+	if g.gfxInit {
+		o := g.gfx.Opts
+		v.GfxMode, v.Cols, v.Rows = int(o.Mode), o.Cols, o.Rows
+		v.FG, v.BG, v.MC1, v.MC2 = int(o.FG), int(o.BG), int(o.MC1), int(o.MC2)
+		v.Addr, v.ScreenAt, v.ScreenAddr = int(g.gfx.Addr), g.screenAt, int(g.screenAdr)
+	}
+	return v
+}
+
+// apply sets the state saved with the workspace. A view saved before the
+// Graphics tab was opened (Cols 0) leaves its settings at the defaults.
+func (g *heatGfxUI) apply(v ide.DebugViewState) {
+	g.heatMode, g.heatFade = heat.Mode(v.HeatMode), v.HeatFade
+	if v.Cols == 0 {
+		return
+	}
+	g.initGfx()
+	o := &g.gfx.Opts
+	o.Mode, o.Cols, o.Rows = memgfx.Mode(v.GfxMode), v.Cols, v.Rows
+	o.FG, o.BG, o.MC1, o.MC2 = uint8(v.FG), uint8(v.BG), uint8(v.MC1), uint8(v.MC2)
+	g.gfx.Addr, g.screenAt, g.screenAdr = uint16(v.Addr), v.ScreenAt, uint16(v.ScreenAddr)
+}
+
+func (g *heatGfxUI) initGfx() {
+	if g.gfxInit {
+		return
+	}
+	g.gfxInit = true
+	g.gfx = ide.GfxRequest{Addr: 0x2000, Opts: memgfx.Options{Mode: memgfx.Chars, Cols: 16, Rows: 8, FG: 1, BG: 0, MC1: 11, MC2: 12}}
+	g.screenAdr = 0x0400
+}
+
+// gfxRowBytes is how many bytes one row of the picture takes.
+func (g *heatGfxUI) gfxRowBytes() int {
+	o := g.gfx.Opts
+	switch o.Mode {
+	case memgfx.Sprites, memgfx.SpritesMulti:
+		return max(o.Cols, 1) * 64
+	case memgfx.Bitmap, memgfx.BitmapMulti:
+		return 320
+	}
+	return max(o.Cols, 1) * 8
+}
+
+// requestHeatGfx adds what the heat map and graphics tabs need.
+func (s *state) requestHeatGfx(r *ide.Request) {
+	d := s.dbg
+	g := &d.hg
+	switch d.tab {
+	case tabHeat:
+		r.Want |= ide.WantHeat
+		r.Heat = ide.HeatRequest{Mode: g.heatMode, Fade: g.heatFade, Reset: g.heatReset}
+		g.heatReset = false
+	case tabGfx:
+		g.initGfx()
+		r.Want |= ide.WantMemGfx
+		r.Gfx = g.gfx
+		r.Gfx.ScreenAt, r.Gfx.ScreenAddr = g.screenAt, g.screenAdr
+	}
+}
+
+// takeHeatGfx keeps the images of a finished fetch as textures.
+func (d *debugUI) takeHeatGfx(snap *ide.Snapshot) {
+	g := &d.hg
+	if snap.Heat != nil && image.Image(snap.Heat) != g.heatImg {
+		g.heatImg, g.heatOp = snap.Heat, paint.NewImageOp(snap.Heat)
+		g.heatOp.Filter = paint.FilterNearest
+	}
+	if snap.Gfx != nil && image.Image(snap.Gfx) != g.gfxImg {
+		g.gfxImg, g.gfxOp = snap.Gfx, paint.NewImageOp(snap.Gfx)
+		g.gfxOp.Filter = paint.FilterNearest
+	}
+}
+
+// drawPicture draws the image in the area, scaled to fit and not blurred,
+// and returns the rectangle it covers (in the painter's coordinates).
+func (s *state) drawPicture(pp *dockPainter, area image.Rectangle, img image.Image, o paint.ImageOp) image.Rectangle {
+	b := img.Bounds()
+	if b.Empty() || area.Empty() {
+		return image.Rectangle{}
+	}
+	scale := min(area.Dx()/b.Dx(), area.Dy()/b.Dy())
+	size := image.Pt(b.Dx()*max(scale, 1), b.Dy()*max(scale, 1))
+	if scale < 1 { // smaller than the picture: let Gio shrink it
+		f := float64(area.Dx()) / float64(b.Dx())
+		if g := float64(area.Dy()) / float64(b.Dy()); g < f {
+			f = g
+		}
+		size = image.Pt(int(float64(b.Dx())*f), int(float64(b.Dy())*f))
+		o.Filter = paint.FilterLinear // nearest would drop whole rows of a heat map
+	}
+	rect := image.Rectangle{Min: area.Min, Max: area.Min.Add(size)}
+	g := pp.gtx
+	g.Constraints = layout.Exact(size)
+	func() {
+		defer op.Offset(pp.org.Add(area.Min)).Push(g.Ops).Pop()
+		widget.Image{Src: o, Fit: widget.Fill, Position: layout.NW}.Layout(g)
+	}()
+	return rect
+}
+
+// ---- heat map ----
+
+func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+	d := s.dbg
+	g := &d.hg
+	side := min(r.Dy(), r.Dx()/2)
+	if snap.Heat != nil {
+		rect := s.drawPicture(pp, image.Rect(0, 0, side, side), g.heatImg, g.heatOp)
+		pp.zone(rect, func() {
+			if a, ok := heatAddr(rect, d.mouse.Sub(pp.org)); ok {
+				d.memAddr, d.memMoved = a, true
+				d.tab = tabMemory
+			}
+		})
+		if a, ok := heatAddr(rect, d.mouse.Sub(pp.org)); ok {
+			c := s.ctl.Debug().HeatAt(a)
+			pp.cols(side, 4, 2, s.tr.TF("dbg_heat_at", map[string]any{"Addr": fmt.Sprintf("$%04X", a), "R": c.Read, "W": c.Write, "X": c.Exec, "E": c.Exact, "C": c.Changed}), colText)
+		}
+	}
+	x := side/d.cw + 2
+	mode := s.heatModeName(g.heatMode)
+	line := func(row int, text string, act func()) {
+		pp.cols(0, row, x, text, colAccent)
+		pp.zone(image.Rect(x*d.cw, row*d.rowH, (x+len([]rune(text)))*d.cw, (row+1)*d.rowH), act)
+	}
+	line(0, s.tr.TF("dbg_heat_mode", map[string]any{"Mode": mode}), func() { g.heatMode = (g.heatMode + 1) % heat.NumModes; s.refreshDebug() })
+	fade := s.tr.T("dbg_off")
+	if g.heatFade {
+		fade = s.tr.T("dbg_on")
+	}
+	line(1, s.tr.TF("dbg_heat_fade", map[string]any{"State": fade}), func() { g.heatFade = !g.heatFade })
+	line(2, s.tr.T("dbg_heat_reset"), func() { g.heatReset = true; s.refreshDebug() })
+	totalText := s.tr.TF("dbg_heat_total", map[string]any{"N": snap.HeatTotal})
+	switch g.heatMode {
+	case heat.ModeExactExecs:
+		totalText = s.tr.TF("dbg_heat_total_exact", map[string]any{"N": snap.HeatTotal})
+	case heat.ModeChanges:
+		totalText = s.tr.TF("dbg_heat_total_changes", map[string]any{"N": snap.HeatTotal})
+	}
+	pp.cols(0, 3, x, totalText, colDim)
+	pp.cols(0, 6, x, s.tr.T("dbg_heat_help1"), colDim)
+	pp.cols(0, 7, x, s.tr.T("dbg_heat_help2"), colDim)
+	pp.cols(0, 8, x, s.tr.T("dbg_heat_help3"), colDim)
+	pp.cols(0, 9, x, s.tr.T("dbg_heat_help4"), colDim)
+	if msg, ok := snap.Errs[ide.WantHeat]; ok {
+		pp.cols(0, 5, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
+	}
+}
+
+// heatAddr maps a point over the heat picture to the address under it.
+func heatAddr(rect image.Rectangle, p image.Point) (uint16, bool) {
+	if !p.In(rect) || rect.Dx() == 0 || rect.Dy() == 0 {
+		return 0, false
+	}
+	x := (p.X - rect.Min.X) * 256 / rect.Dx()
+	y := (p.Y - rect.Min.Y) * 256 / rect.Dy()
+	return uint16(min(y, 255)<<8 | min(x, 255)), true
+}
+
+// ---- memory as graphics ----
+
+func (s *state) heatModeName(m heat.Mode) string {
+	switch m {
+	case heat.ModeWrites:
+		return s.tr.T("dbg_heat_writes")
+	case heat.ModeReads:
+		return s.tr.T("dbg_heat_reads")
+	case heat.ModeExecs:
+		return s.tr.T("dbg_heat_execs")
+	case heat.ModeExactExecs:
+		return s.tr.T("dbg_heat_exact")
+	case heat.ModeChanges:
+		return s.tr.T("dbg_heat_changes")
+	}
+	return s.tr.T("dbg_heat_all")
+}
+
+func (s *state) gfxModeName(m memgfx.Mode) string {
+	switch m {
+	case memgfx.CharsMulti:
+		return s.tr.T("dbg_gfx_chars_mc")
+	case memgfx.Sprites:
+		return s.tr.T("dbg_gfx_sprites")
+	case memgfx.SpritesMulti:
+		return s.tr.T("dbg_gfx_sprites_mc")
+	case memgfx.Bitmap:
+		return s.tr.T("dbg_gfx_bitmap")
+	case memgfx.BitmapMulti:
+		return s.tr.T("dbg_gfx_bitmap_mc")
+	}
+	return s.tr.T("dbg_gfx_chars")
+}
+
+func (s *state) layoutGfx(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
+	d := s.dbg
+	g := &d.hg
+	g.initGfx()
+	// the settings need about 30 columns; the picture takes the rest, but at
+	// least two fifths
+	side := max(min(r.Dx()*3/5, r.Dx()-30*d.cw), r.Dx()*2/5)
+	if snap.Gfx != nil {
+		// the settings go right of the picture, not of the space kept for it
+		if rect := s.drawPicture(pp, image.Rect(0, 0, side, r.Dy()), g.gfxImg, g.gfxOp); !rect.Empty() {
+			side = rect.Max.X
+		}
+	}
+	x := side/d.cw + 2
+	o := &g.gfx.Opts
+	line := func(row int, text string, act func()) {
+		pp.cols(0, row, x, text, colAccent)
+		pp.zone(image.Rect(x*d.cw, row*d.rowH, (x+len([]rune(text)))*d.cw, (row+1)*d.rowH), act)
+	}
+	line(0, s.tr.TF("dbg_gfx_mode", map[string]any{"Mode": s.gfxModeName(o.Mode)}), func() {
+		o.Mode = (o.Mode + 1) % memgfx.NumModes
+		o.Cols, o.Rows = 0, 0
+		if o.Mode == memgfx.Chars || o.Mode == memgfx.CharsMulti {
+			o.Cols, o.Rows = 16, 8
+		} else if o.Mode == memgfx.Sprites || o.Mode == memgfx.SpritesMulti {
+			o.Cols, o.Rows = 8, 2
+		}
+		s.refreshDebug()
+	})
+	line(1, s.tr.TF("dbg_gfx_addr", map[string]any{"Addr": fmt.Sprintf("$%04X", g.gfx.Addr)}), func() {
+		s.dbg.ask(s.tr.T("dbg_prompt_addr"), fmt.Sprintf("$%04X", g.gfx.Addr), func(t string) {
+			v, err := ide.ParseAddr(s.debugInfo(), t)
+			if err != nil {
+				s.dbg.note = s.errText(err)
+				return
+			}
+			s.dbg.note, g.gfx.Addr, d.memMoved = "", v, true
+		})
+	})
+	if o.Mode != memgfx.Bitmap && o.Mode != memgfx.BitmapMulti {
+		line(2, s.tr.TF("dbg_gfx_size", map[string]any{"Cols": o.Cols, "Rows": o.Rows}), func() {
+			s.dbg.ask(s.tr.T("dbg_prompt_gfx_size"), fmt.Sprintf("%d %d", o.Cols, o.Rows), func(t string) {
+				var c, rw int
+				if n, _ := fmt.Sscanf(strings.TrimSpace(t), "%d %d", &c, &rw); n != 2 || c < 1 || rw < 1 {
+					s.dbg.note = s.tr.TF("dbg_err_value", map[string]any{"Text": strings.TrimSpace(t)})
+					return
+				}
+				s.dbg.note, o.Cols, o.Rows, d.memMoved = "", c, rw, true
+			})
+		})
+	}
+	cycle := func(c *uint8) func() { return func() { *c = (*c + 1) & 15; d.memMoved = true } }
+	line(3, s.tr.TF("dbg_gfx_bg", map[string]any{"N": o.BG}), cycle(&o.BG))
+	line(4, s.tr.TF("dbg_gfx_fg", map[string]any{"N": o.FG}), cycle(&o.FG))
+	line(5, s.tr.TF("dbg_gfx_mc1", map[string]any{"N": o.MC1}), cycle(&o.MC1))
+	line(6, s.tr.TF("dbg_gfx_mc2", map[string]any{"N": o.MC2}), cycle(&o.MC2))
+	if o.Mode == memgfx.Bitmap || o.Mode == memgfx.BitmapMulti {
+		state := s.tr.T("dbg_off")
+		if g.screenAt {
+			state = fmt.Sprintf("$%04X", g.screenAdr)
+		}
+		line(7, s.tr.TF("dbg_gfx_screen", map[string]any{"State": state}), func() {
+			s.dbg.ask(s.tr.T("dbg_prompt_gfx_screen"), fmt.Sprintf("$%04X", g.screenAdr), func(t string) {
+				t = strings.TrimSpace(t)
+				if t == "" || t == "-" {
+					g.screenAt, d.memMoved = false, true
+					return
+				}
+				v, err := ide.ParseAddr(s.debugInfo(), t)
+				if err != nil {
+					s.dbg.note = s.errText(err)
+					return
+				}
+				s.dbg.note, g.screenAt, g.screenAdr, d.memMoved = "", true, v, true
+			})
+		})
+	}
+	pp.cols(0, 8, x, s.tr.T("dbg_gfx_help1"), colDim)
+	pp.cols(0, 9, x, s.tr.T("dbg_gfx_help2"), colDim)
+}
+
+// scrollGfx moves the address by whole picture rows.
+func (d *debugUI) scrollGfx(n int) {
+	g := &d.hg
+	g.initGfx()
+	a := int(g.gfx.Addr) + n*g.gfxRowBytes()
+	g.gfx.Addr = uint16(max(min(a, 0xFFFF), 0))
+	d.memMoved = true
+}
+
+// updateChangeWatch runs the poller of the heat map's changes layer only while
+// that layer is on screen and the program runs: nothing is read otherwise.
+func (s *state) updateChangeWatch(ds ide.DebugStatus) {
+	dbg := s.ctl.Debug()
+	if dbg == nil || s.dbg == nil {
+		return
+	}
+	d := s.dbg
+	dbg.WatchChanges(ds.Active && !ds.Stopped() && !d.hidden && !d.retained && d.tab == tabHeat && d.hg.heatMode == heat.ModeChanges)
+}

@@ -107,6 +107,13 @@ type WorkspaceState struct {
 	// Breakpoints are the breakpoints of the project, with their conditions,
 	// ignore counts and log messages.
 	Breakpoints []BreakpointState `json:"breakpoints,omitempty"`
+	// Watches are the watch expressions of the debugger, in order.
+	Watches []string `json:"watches,omitempty"`
+	// DataMarks are the ranges marked as data, code or text in the
+	// disassembly.
+	DataMarks []DataMarkState `json:"data_marks,omitempty"`
+	// DebugView is the state of the Heat map and Graphics tabs.
+	DebugView *DebugViewState `json:"debug_view,omitempty"`
 }
 
 // BreakpointState is one saved breakpoint: what the user set, not what the
@@ -368,6 +375,9 @@ func (w *WorkspaceState) validate() {
 	sort.Strings(ex)
 	w.Expanded = ex
 	w.Breakpoints = cleanBreakpoints(w.Breakpoints)
+	w.Watches = cleanWatches(w.Watches)
+	w.DataMarks = cleanDataMarks(w.DataMarks)
+	w.DebugView = cleanDebugView(w.DebugView)
 }
 
 // SaveSession writes the session atomically: a temporary file in the same

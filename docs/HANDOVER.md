@@ -176,8 +176,8 @@ deleted. Worktrees live under `.claude/worktrees/agent-*`.
   - stepping by source line (`internal/debugger/linestep.go`, branch
     `f3-cstep`): over, into and out by line for C and Prog8 files, chosen by
     the step commands when PC is on a line of such a file; C globals and
-    static locals in the Variables tab. Open: locals on the C stack (the debug
-    files give only an offset);
+    static locals in the Variables tab. cc65 stack locals were added in F5 (see
+    `docs/c-compilers.md`, "cc65 stack locals");
   - built-in `.d64` writer and reader (`internal/disk`, branch `f3-d64`): `.d64`
     targets in `pagezero.toml` (`programs`, `files`, `disk_name`, `disk_id`,
     `tracks`) are built by `internal/build/disk.go`, no c1541. d71, d81, t64 and

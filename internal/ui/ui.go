@@ -119,6 +119,7 @@ type state struct {
 	snapsErr  error
 	snapDirty bool
 
+	view  *ide.DebugViewState // the Heat map and Graphics settings, saved with the workspace
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
 
 	tr         *i18n.Localizer

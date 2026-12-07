@@ -1,8 +1,15 @@
 # Profiler and raster timeline
 
 Two tools of the debug dock (tabs "Profiler" and "Raster timeline"), both
-working on a running debug session (F5). Nothing runs, and the emulator is
-never stopped, until the user starts one; idle CPU is unchanged.
+working on a running debug session (F5). The raster timeline runs only when
+asked. VICE's profiler is the exception: it is started with every debug
+session (on a VICE that has one), because it costs the emulation nothing
+measurable (0.1 % in `TestRealHeatLayers`) and then the Profiler tab and the
+Heat map's exact execution layer cover the whole run. There is one profiler
+run per session, shared: the Profiler tab's Restart (the Start command, while
+counting) and the Heat map's Reset counts are the same action and clear both.
+Stop shows the result and switches `prof` off; the Heat map's exact layer then
+starts it again the next time it is shown.
 
 - Debug menu and palette: Start Profiler, Stop Profiler and Show Result, Show
   Profile So Far, Clear Profile, Copy Profile as CSV, Capture Raster Timeline,
@@ -36,7 +43,8 @@ only estimate.
 Flow, all under the session's internal hold (the CPU is stopped for the length
 of a few commands and let go again; the UI sees no stop):
 
-1. Start: `prof on` (clears the counts), the program runs on.
+1. Start (done for you at the start of the session; again as Restart): `prof on`
+   (clears the counts), the program runs on.
 2. Stop, or Show So Far: `prof flat 1000` (functions, self cycles), then
    `prof disass <function>` for the hottest functions (at most 128, until
    99.99 % of the cycles are covered), then `prof off` on Stop.

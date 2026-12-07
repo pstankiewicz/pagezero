@@ -19,6 +19,7 @@ func (s *state) dockTabNames() []string {
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
 		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
 		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_snapshots"),
+		s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_locals"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"),
 	}
 }
 
@@ -45,12 +46,17 @@ func (s *state) dbgMessage() string {
 func (s *state) request() ide.Request {
 	d := s.dbg
 	r := ide.Request{Want: ide.WantRegs | ide.WantPoints}
+	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch {
+		r.Want |= ide.WantWatch
+	}
+	s.requestHeatGfx(&r)
 	switch d.tab {
 	case tabStack:
 		r.Want |= ide.WantStack
 	case tabDisasm:
 		r.Want |= ide.WantDisasm
 		r.DisasmRows = dockRows
+		r.DisasmAt, r.DisasmFrom = d.disAt, d.disAddr
 	case tabMemory:
 		r.Want |= ide.WantMemory
 		r.MemAddr, r.MemLen = d.memAddr, dockRows*16
@@ -60,6 +66,8 @@ func (s *state) request() ide.Request {
 		r.Want |= ide.WantScreen
 	case tabVars:
 		r.Want |= ide.WantVars
+	case tabLocals:
+		r.Want |= ide.WantLocals
 	case tabSID:
 		r.Want |= ide.WantSID
 		r.SIDChips = s.musicChips()
@@ -147,6 +155,14 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutHistory(pp, r, snap)
 	case tabSID:
 		s.layoutSIDTab(pp, r, snap)
+	case tabWatch:
+		s.layoutWatch(pp, r, snap)
+	case tabLocals:
+		s.layoutLocals(pp, r, snap)
+	case tabHeat:
+		s.layoutHeat(pp, r, snap)
+	case tabGfx:
+		s.layoutGfx(pp, r, snap)
 	}
 }
 
@@ -154,6 +170,7 @@ func tabError(snap *ide.Snapshot, t dockTab) (string, bool) {
 	w := map[dockTab]ide.Want{
 		tabStack: ide.WantStack, tabDisasm: ide.WantDisasm, tabMemory: ide.WantMemory,
 		tabIO: ide.WantIO, tabScreen: ide.WantScreen, tabVars: ide.WantVars, tabSID: ide.WantSID,
+		tabGfx: ide.WantMemGfx, tabLocals: ide.WantLocals,
 	}[t]
 	if w == 0 {
 		return "", false
@@ -378,6 +395,8 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			c = colDim
 		}
 		pp.cols(0, i, 2, fmt.Sprintf("$%04X", in.Addr), colDim)
+		markAddr := in.Addr
+		pp.zone(image.Rect(2*d.cw, y, 8*d.cw, y+d.rowH), func() { s.askMark(markAddr) })
 		var b strings.Builder
 		for k := 0; k < in.Size && k < len(in.Bytes); k++ {
 			fmt.Fprintf(&b, "%02X ", in.Bytes[k])
@@ -397,9 +416,18 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			}
 			pp.cols(0, i, col+24, loc, colDim)
 			file, line := in.File, in.Line
-			pp.zone(image.Rect(0, y, r.Dx(), y+d.rowH), func() { s.showSource(file, line) })
+			pp.zone(image.Rect(9*d.cw, y, r.Dx(), y+d.rowH), func() { s.showSource(file, line) })
 		}
 	}
+	// The buttons at the top right.
+	pc, gotoLbl := s.tr.T("dbg_btn_pc"), s.tr.T("dbg_btn_goto")
+	x := r.Dx() - (len([]rune(pc))+len([]rune(gotoLbl))+4)*d.cw
+	pp.fill(image.Rect(x-d.cw, 0, r.Dx(), d.rowH), colBg)
+	pp.cols(0, 0, x/d.cw, gotoLbl, colAccent)
+	pp.zone(image.Rect(x, 0, x+len([]rune(gotoLbl))*d.cw, d.rowH), func() { s.askDisasmAddr() })
+	x += (len([]rune(gotoLbl)) + 2) * d.cw
+	pp.cols(0, 0, x/d.cw, pc, colAccent)
+	pp.zone(image.Rect(x, 0, x+len([]rune(pc))*d.cw, d.rowH), func() { d.disAt = false; s.refreshDebug() })
 }
 
 // ---- memory ----

@@ -388,7 +388,57 @@ func ldLocals(csyms []ldCSym, scopeName map[int64]string, syms []ldSym) []Local 
 			break
 		}
 	}
+	markCC65Frames(out)
 	return out
+}
+
+// markCC65Frames marks the stack variables of each function (class auto with
+// an offset) and gives them sizes. In cc65 the locals sit below the frame
+// (offsets -n .. -1, the topmost ends at 0) and the stack arguments above it
+// (the first at 1), so a local reaches up to the next higher offset, and an
+// argument up to the next one; the last argument's size is not known.
+func markCC65Frames(ls []Local) {
+	for i := range ls {
+		if ls[i].Class == "reg" && ls[i].HasOffset && !ls[i].HasAddr {
+			ls[i].RegBank = true // a register variable (-Or): in the register bank
+			// they are placed downward from the top of the bank (6 bytes), so one
+			// reaches up to the next one above it
+			top := 6
+			for j := range ls {
+				if ls[j].Func == ls[i].Func && ls[j].Class == "reg" && ls[j].HasOffset && ls[j].Offset > ls[i].Offset && ls[j].Offset < top {
+					top = ls[j].Offset
+				}
+			}
+			ls[i].Size = max(min(top-ls[i].Offset, 6), 0)
+			continue
+		}
+		if ls[i].Class == "auto" && !ls[i].HasOffset && !ls[i].HasAddr {
+			ls[i].CC65Frame, ls[i].CC65RegArg = true, true // the argument passed in registers
+			ls[i].HasOffset, ls[i].Offset = true, 0
+			continue
+		}
+		if ls[i].Class != "auto" || !ls[i].HasOffset {
+			continue
+		}
+		fn := ls[i].Func
+		// the nearest offset above this one in the same function
+		next, found := 0, false
+		if ls[i].Offset < 0 {
+			next, found = 0, true
+		}
+		for j := range ls {
+			if ls[j].Func == fn && ls[j].Class == "auto" && ls[j].HasOffset && ls[j].Offset > ls[i].Offset && (!found || ls[j].Offset < next) {
+				if ls[i].Offset < 0 && ls[j].Offset > 0 {
+					continue // an argument is not the end of a local
+				}
+				next, found = ls[j].Offset, true
+			}
+		}
+		ls[i].CC65Frame = true
+		if found {
+			ls[i].Size = min(next-ls[i].Offset, 64)
+		}
+	}
 }
 
 // appendIDs appends the ids of "1+22+3" to dst. Anything that is not an

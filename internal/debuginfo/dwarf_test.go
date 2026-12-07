@@ -32,7 +32,7 @@ func TestELFDwarf(t *testing.T) {
 	if l, ok := in.LineAt(0x0818); !ok || l.Line != 11 { // the non-statement row stays inside line 11
 		t.Errorf("LineAt 0818: %+v %v", l, ok)
 	}
-	if len(in.Functions) != 2 || in.Functions[0] != (Function{"main", 0x080d, 0x0834}) || in.Functions[1] != (Function{"bump", 0x0834, 0x0848}) {
+	if len(in.Functions) != 2 || in.Functions[0] != (Function{"main", 0x080d, 0x0834, 0}) || in.Functions[1] != (Function{"bump", 0x0834, 0x0848, 0}) {
 		t.Errorf("functions: %+v", in.Functions)
 	}
 	if f, ok := in.FunctionAt(0x083f); !ok || f.Name != "bump" {

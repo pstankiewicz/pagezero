@@ -70,7 +70,7 @@ func TestOscar64RealO0(t *testing.T) {
 		if len(in.Warnings) != 0 {
 			t.Fatalf("%+v: warnings %v", v, in.Warnings)
 		}
-		if len(in.Functions) != 2 || in.Functions[0] != (Function{"main", 0x880, 0x8AB}) || in.Functions[1] != (Function{"add", 0x8AB, 0x8BF}) {
+		if len(in.Functions) != 2 || noBody(in.Functions[0]) != (Function{"main", 0x880, 0x8AB, 0}) || noBody(in.Functions[1]) != (Function{"add", 0x8AB, 0x8BF, 0}) {
 			t.Errorf("%+v: functions %+v", v, in.Functions)
 		}
 		add, ok := in.Lookup("add")
@@ -215,4 +215,10 @@ func TestLLVMRealO2(t *testing.T) {
 	if len(in.Variables) != 0 {
 		t.Errorf("variables %+v", in.Variables)
 	}
+}
+
+// noBody drops the oscar64 body start, which these tests do not look at.
+func noBody(f Function) Function {
+	f.Body = 0
+	return f
 }

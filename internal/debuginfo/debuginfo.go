@@ -65,6 +65,9 @@ type Segment struct {
 type Function struct {
 	Name       string // the C name, without ld65's leading underscore
 	Start, End uint16 // End is exclusive; 0 means $10000
+	// Body is the address of the first instruction that belongs to a source
+	// line, after the prologue (oscar64; 0 when the file does not say).
+	Body uint16
 }
 
 // Variable is a C global or static variable from a debug file.
@@ -109,6 +112,19 @@ type Local struct {
 	// has no value. Addr and Offset are not set then.
 	Loc  *Location
 	Size int // bytes, 0 when the tool does not say
+	// CC65Frame marks a cc65 stack variable: Offset is relative to the frame
+	// the compiler tracks (the software stack pointer after the callee pushed
+	// its last argument) and the sizes come from the gaps between offsets,
+	// since the debug file's type table is empty. See ide/cc65frame.go.
+	CC65Frame bool
+	// CC65RegArg marks the last argument of a cc65 function, which is passed
+	// in registers and pushed first by the function itself: the debug file
+	// gives it no offset; it is at offset 0 and its size is the bytes the
+	// push moved the stack pointer by.
+	CC65RegArg bool
+	// RegBank marks a cc65 register variable (-Or): Offset is from the
+	// zero-page register bank (the label "regbank").
+	RegBank bool
 }
 
 // Location is where a variable is, by code address (a pointer in Local keeps

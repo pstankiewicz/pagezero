@@ -37,8 +37,14 @@ type Request struct {
 	// Memory: the address of the first byte and how many to read.
 	MemAddr uint16
 	MemLen  int
-	// Disasm: how many instructions from PC.
+	// Disasm: how many instructions from PC, or from DisasmFrom when
+	// DisasmAt is set.
 	DisasmRows int
+	DisasmAt   bool
+	// Gfx and Heat say what WantMemGfx and WantHeat draw.
+	Gfx        GfxRequest
+	Heat       HeatRequest
+	DisasmFrom uint16
 	// History: how many instructions before the stop (default and maximum
 	// as in the settings). It is read once per stop, see [Debug.Fetch].
 	HistoryLen int
@@ -50,6 +56,15 @@ type Request struct {
 	// asks only at the rate of the user's setting.
 	Live bool
 }
+
+// The parts of a snapshot added after the first panels: the watch
+// expressions, the locals, the heat map and memory shown as graphics.
+const (
+	WantWatch Want = 1 << (10 + iota)
+	WantLocals
+	WantHeat
+	WantMemGfx
+)
 
 // StackRow is one frame of the call stack, named.
 type StackRow struct {
@@ -127,6 +142,17 @@ type Snapshot struct {
 	// has them: the locals with static storage of the function PC is in, then
 	// the globals.
 	CVars []CVarRow
+	// Locals are the locals and parameters of the function the stop is in
+	// (WantLocals), as far as the debug information gives their places.
+	Locals []CVarRow
+	// Watches are the watch expressions of the project, evaluated at the
+	// stop (WantWatch).
+	Watches []WatchRow
+	// Heat is the heat map (WantHeat) and HeatTotal the instructions counted
+	// in it; Gfx is the memory drawn as graphics (WantMemGfx).
+	Heat      *image.NRGBA
+	HeatTotal uint64
+	Gfx       *image.NRGBA
 	// SID holds the registers of the SID chips asked for with WantSID.
 	SID    []SIDRegs
 	Points []debugger.Point
@@ -176,7 +202,7 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 		d.fetchStack(ctx, &snap)
 	}
 	if req.Want&WantDisasm != 0 {
-		d.fetchDisasm(ctx, &snap, req.DisasmRows)
+		d.fetchDisasm(ctx, &snap, req.DisasmRows, req.DisasmAt, req.DisasmFrom)
 	}
 	if req.Want&WantHistory != 0 {
 		d.fetchHistory(ctx, &snap, req.HistoryLen)
@@ -191,8 +217,27 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	if req.Want&WantScreen != 0 {
 		d.fetchScreen(ctx, &snap)
 	}
+	if req.Want&WantHeat != 0 {
+		d.fetchHeat(ctx, &snap, req.Heat)
+	}
+	if req.Want&WantMemGfx != 0 {
+		d.fetchGfx(ctx, &snap, req.Gfx)
+	}
+	if req.Want&WantWatch != 0 {
+		d.fetchWatches(ctx, &snap)
+	}
 	if req.Want&WantVars != 0 {
 		d.fetchVars(ctx, &snap)
+	}
+	if req.Want&WantLocals != 0 {
+		if snap.CVars == nil && !d.basic {
+			d.fetchCVars(ctx, &snap)
+		}
+		for _, v := range snap.CVars {
+			if v.Local {
+				snap.Locals = append(snap.Locals, v)
+			}
+		}
 	}
 	return snap
 }
@@ -250,13 +295,17 @@ func (d *Debug) nameOf(addr uint16) string {
 	return ""
 }
 
-func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int) {
+func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int, at bool, fromAddr uint16) {
 	if rows <= 0 {
 		return
 	}
 	pc := snap.Regs.PC
-	n := min(rows*3, 0x10000-int(pc))
-	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, pc, n)
+	from := pc
+	if at {
+		from = fromAddr
+	}
+	n := min(rows*3, 0x10000-int(from))
+	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, from, n)
 	if err != nil {
 		snap.fail(WantDisasm, err)
 		return
@@ -265,7 +314,7 @@ func (d *Debug) fetchDisasm(ctx context.Context, snap *Snapshot, rows int) {
 	if d.dinfo() != nil {
 		labels = d.dinfo().LabelAt
 	}
-	ins := m6502.Disassemble(mv.Data, pc, rows, labels)
+	ins := m6502.DisassembleWith(mv.Data, from, rows, labels, newMarker(d.marks, d.info))
 	snap.Disasm = make([]DisasmRow, len(ins))
 	for i, in := range ins {
 		r := DisasmRow{Instr: in, Current: in.Addr == pc}
@@ -432,8 +481,44 @@ func (d *Debug) fetchCVars(ctx context.Context, snap *Snapshot) bool {
 		frame := d.frameReadiness(ctx, f, locals)
 		callsKnown, calls := false, true
 		params := d.paramPlaces(ctx, f, locals, snap.Regs.PC)
+		var cc cc65State
 		for i, l := range locals {
 			switch {
+			case l.CC65Frame:
+				if len(rows) >= debugger.MaxVariables {
+					break
+				}
+				if !cc.done {
+					cc.frame, cc.ok = d.cc65Base(ctx, f, snap.Regs.PC, locals)
+					cc.done = true
+				}
+				size := l.Size
+				if cc.ok {
+					switch {
+					case l.CC65RegArg:
+						size = cc.frame.argSize
+					case size < 1 && l.Offset > 0 && cc.frame.argsKnown:
+						// the highest argument: what the function pops, less the
+						// arguments below it
+						size = min(cc.frame.argsTotal-(l.Offset-cc.frame.argSize), 64)
+					}
+				}
+				if !cc.ok || size < 1 {
+					rows = append(rows, CVarRow{Name: l.Name, Func: f.Name, Local: true, Unavailable: true, Gone: true})
+					sizes = append(sizes, 0)
+					break
+				}
+				add(l.Name, f.Name, uint16(int(cc.frame.base)+l.Offset), size, true)
+			case l.RegBank:
+				if len(rows) >= debugger.MaxVariables {
+					break
+				}
+				if rb, ok := d.regBank(); ok && l.Size > 0 && int(rb)+l.Offset+l.Size <= 0x100 {
+					add(l.Name, f.Name, rb+uint16(l.Offset), l.Size, true)
+				} else {
+					rows = append(rows, CVarRow{Name: l.Name, Func: f.Name, Local: true, Unavailable: true, Gone: true})
+					sizes = append(sizes, 0)
+				}
 			case l.Loc != nil:
 				if len(rows) >= debugger.MaxVariables {
 					break
@@ -550,12 +635,20 @@ type frameState struct {
 	locals     uint16 // the frame register is set up from here on
 	params     uint16 // and the arguments are stored in their slots from here on
 	paramsKnow bool   // the stores of all arguments were found
+	// gaps are address ranges [lo, hi) where the frame register is being
+	// changed back (an epilogue): nothing is shown there.
+	gaps [][2]uint16
 }
 
 // ready reports whether a frame-relative local can be read at pc.
 func (f frameState) ready(l debuginfo.Local, pc uint16) bool {
 	if !f.known || !(l.HasFrameReg) {
 		return false
+	}
+	for _, g := range f.gaps {
+		if pc >= g[0] && pc < g[1] {
+			return false
+		}
 	}
 	if l.Class == "param" {
 		return f.paramsKnow && pc >= f.params
@@ -591,12 +684,18 @@ func (d *Debug) frameReadiness(ctx context.Context, f debuginfo.Function, locals
 		end = 0x10000
 	}
 	n := min(end-int(f.Start), maxCodeScan)
+	if f.Body != 0 { // oscar64: the whole function is needed
+		n = min(end-int(f.Start), maxFrameScan)
+	}
 	if n <= 0 {
 		return frameState{}
 	}
 	mv, err := d.sess.ReadMemory(ctx, debugger.BankCPU, f.Start, n)
 	if err != nil || len(mv.Data) == 0 {
 		return frameState{}
+	}
+	if f.Body != 0 { // oscar64: the line table says where the prologue ends
+		return oscarFrame(mv.Data, f, reg, n == end-int(f.Start))
 	}
 	facts := analyzeCode(mv.Data, f.Start)
 	st := frameState{known: true, locals: max(facts.writeEnd[reg], facts.writeEnd[reg+1]), paramsKnow: true}

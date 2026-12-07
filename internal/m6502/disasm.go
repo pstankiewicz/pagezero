@@ -37,6 +37,25 @@ type DataMarker interface {
 	DataEnd(addr uint16) (end uint32, ok bool)
 }
 
+// DataStyle says how a data range is written.
+type DataStyle uint8
+
+// Data styles: bytes (".byte"), little-endian words (".word"), PETSCII text
+// (".text") and text in screen codes (".screen"). A byte that has no
+// printable form in a text range is written with ".byte".
+const (
+	DataBytes DataStyle = iota
+	DataWords
+	DataText
+	DataScreen
+)
+
+// StyledMarker is a DataMarker that also says how its data is written.
+type StyledMarker interface {
+	DataMarker
+	StyleAt(addr uint16) DataStyle
+}
+
 // DataRanges is a DataMarker made of address ranges. The zero value is
 // empty and ready to use.
 type DataRanges struct {
@@ -120,9 +139,13 @@ func DisassembleWith(mem []byte, addr uint16, n int, labels func(uint16) (string
 		in.Label, _ = name(pc)
 		if end, ok := dataEndAt(data, pc); ok {
 			room := max(1, min(dataLineBytes, len(mem)-off, int(end)-int(pc)))
-			decodeData(&in, mem[off:off+room])
+			style := DataBytes
+			if sm, ok := data.(StyledMarker); ok {
+				style = sm.StyleAt(pc)
+			}
+			decodeDataStyled(&in, mem[off:off+room], style)
 			out = append(out, in)
-			off += room
+			off += in.Size
 			continue
 		}
 		op := Opcodes[mem[off]]
@@ -175,6 +198,77 @@ func decodeData(in *Instr, b []byte) {
 		buf = append(buf, '$', hexDigit[c>>4], hexDigit[c&15])
 	}
 	in.Text = string(buf)
+}
+
+// decodeDataStyled writes a data line in a style. Words take pairs of bytes
+// (a lone last byte is a ".byte"); text takes the run of printable bytes at
+// the start of b, or the run of the others as ".byte".
+func decodeDataStyled(in *Instr, b []byte, style DataStyle) {
+	switch style {
+	case DataWords:
+		if len(b) < 2 {
+			decodeData(in, b)
+			return
+		}
+		b = b[:len(b)&^1]
+		in.Data = true
+		in.Size = len(b)
+		copy(in.Bytes[:], b)
+		buf := append(make([]byte, 0, 6+6*len(b)/2), ".word "...)
+		for i := 0; i+1 < len(b); i += 2 {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			w := uint16(b[i]) | uint16(b[i+1])<<8
+			buf = append(buf, '$', hexDigit[w>>12&15], hexDigit[w>>8&15], hexDigit[w>>4&15], hexDigit[w&15])
+		}
+		in.Text = string(buf)
+	case DataText, DataScreen:
+		screen := style == DataScreen
+		printable := textRune(b[0], screen) != 0
+		n := 1
+		for n < len(b) && (textRune(b[n], screen) != 0) == printable {
+			n++
+		}
+		if !printable {
+			decodeData(in, b[:n])
+			return
+		}
+		in.Data = true
+		in.Size = n
+		copy(in.Bytes[:], b[:n])
+		directive := ".text \""
+		if screen {
+			directive = ".screen \""
+		}
+		buf := append(make([]byte, 0, len(directive)+n+1), directive...)
+		for _, c := range b[:n] {
+			buf = append(buf, byte(textRune(c, screen)))
+		}
+		buf = append(buf, '"')
+		in.Text = string(buf)
+	default:
+		decodeData(in, b)
+	}
+}
+
+// textRune is the ASCII character a byte shows as in text, or 0. PETSCII:
+// $20-$5A as in ASCII except the quote. Screen codes: $01-$1A are the
+// letters, $20-$3F as in ASCII except the quote.
+func textRune(c byte, screen bool) rune {
+	if screen {
+		switch {
+		case c >= 1 && c <= 26:
+			return rune('A' + c - 1)
+		case c >= 0x20 && c <= 0x3F && c != '"':
+			return rune(c)
+		}
+		return 0
+	}
+	if c >= 0x20 && c <= 0x5A && c != '"' {
+		return rune(c)
+	}
+	return 0
 }
 
 const hexDigit = "0123456789abcdef"

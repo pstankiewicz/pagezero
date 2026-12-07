@@ -148,6 +148,17 @@ Facts to know:
   `volatile` local counts up from hit to hit (parameters: see below). A
   variable the compiler keeps in a register has no location in `-O2` code and
   no row; before the prologue of a function has run the value is the caller's.
+- oscar64 stack locals and parameters (recursive functions, large frames): the
+  debug file gives `base`, the zero-page pair that holds the software stack
+  pointer (`$23` on the C64; `$25`, the frame pointer, in a function with a
+  large frame), and the offset from it. The loader keeps both
+  (`Local.FrameReg`, `Local.Offset`) and the first address of the function's
+  first source line as `Function.Body` (the end of the prologue). A value is
+  shown from `Body` on and not after the first write of the pointer behind it
+  up to the next `RTS` (the epilogue); the function's code is read in full
+  (`internal/ide/oscarframe.go`), and when it has data bytes or a write with
+  no return after it nothing is shown. Checked in x64sc with a recursive
+  function at every level (`TestRealOscar64StackLocals`, SP and FP frames).
 - oscar64 parameters: the debug file names a zero-page cell for every
   parameter (`P0` = `$0D` and up), but the compiler does not always pass them
   there: a lone byte or word parameter can come in A (and X) with its cell never
@@ -369,3 +380,41 @@ check_on_save = true             # compile a saved .c file with cc65 (see below)
   checked against a real clangd with each compiler's headers (no false error on
   a program using them, an error found, `vic.` and `VIC.` complete their
   members): `PAGEZERO_CLANGD_TESTS=1 go test ./internal/lsp -run RealClangd`.
+
+## cc65 stack locals
+
+cc65 pushes each local on its software stack (`sp`) as it is declared, and the
+`csym` records give an offset from the frame (the `sp` after the callee pushed
+the argument it takes in registers): `x offs=-2`, the first stack argument
+`offs=4`. The type table of the debug file is empty, so sizes come from other
+places:
+
+- a local reaches up to the next higher offset (the topmost ends at 0);
+- the argument cc65 passes in A/X (and sreg) is the last one; it has no offset
+  in the file and is pushed first by the function itself: it is at offset 0 and
+  its size is how far that push moved `sp`;
+- the highest stack argument has nothing above it; the function's own return
+  pops all its locals and arguments, so a second run of the code to the return
+  gives the net bytes of stack arguments, and the highest one is that total
+  less the arguments below it;
+- a register variable (`sc=reg`, `-Or`) is in the zero-page register bank (the
+  label `regbank` of the link's label file) at its offset; the variables are
+  placed down from the top of the 6-byte bank, so one reaches up to the next.
+
+At a stop `sp` is lower than the frame by what the function has pushed so far,
+and the pushes are made by library helpers (`pusha`, `pushax`, `decsp4`,
+`subysp` ...) whose names the debug file lacks. `internal/ide/cc65frame.go`
+therefore runs the function's code from its start to the stop on the 6502 core
+against a copy of memory with a known `sp`. At a branch inside the function both
+ways are followed; the frame is used only when every way that reaches the stop
+moved `sp` by the same amount (so a push after a branch or in a nested block is
+counted, and a stop that the ways disagree on shows "not available"). The
+address of `sp` is the label `sp` of the label file (`$02` on the C64 when the
+file has none).
+
+Checked against cc65 2.19 and x64sc by `TestRealCC65Locals` and
+`TestRealCC65LocalsMore` (a `long` register argument, `int` highest argument, a
+stop in a nested block, a register variable at `-Or`). What cannot be done:
+the variables of a nested block are not in cc65's debug file at all (only the
+function level is listed), so they have no row; cc65 accepts declarations only
+at the start of a block (C89), so there are no "later" function-level locals.
