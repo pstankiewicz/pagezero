@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"pagezero/internal/c64/memgfx"
 	"pagezero/internal/debugger"
@@ -19,7 +20,27 @@ type heatState struct {
 	m    heat.Map
 	gen  uint64 // the stop last sampled
 	done bool
+
+	// The exact layer: the profiler was started by the heat map (so its counts
+	// begin when the map first showed them), and the stop last collected at.
+	profOn   bool
+	exactGen uint64
+	exactOK  bool
+	// The changes layer: RAM as last seen, for the diff; the stop last diffed
+	// at; and the poller that diffs while the program runs.
+	prev      []byte
+	changeGen uint64
+	changeOK  bool
+	watching  uint64 // the token of the running poller, 0 for none
+	watchStop context.CancelFunc
+	nextWatch uint64
+	diffMu    sync.Mutex
 }
+
+// changeEvery is how often RAM is read while the program runs for the changes
+// layer: a 64 KB read halts the emulator for the time of the read, four times
+// a second.
+var changeEvery = 250 * time.Millisecond
 
 // GfxRequest says what the memory graphics tab draws.
 type GfxRequest struct {
@@ -47,12 +68,139 @@ func (d *Debug) HeatAt(addr uint16) heat.Counts {
 	return d.heat.m.At(addr)
 }
 
-// HeatReset clears the heat map; the next stop starts counting again.
+// HeatReset clears the heat map; the next stop starts counting again. The
+// exact layer restarts the profiler at the next stop it is shown.
 func (d *Debug) HeatReset() {
 	d.heat.mu.Lock()
 	d.heat.m.Reset()
+	d.heat.prev, d.heat.profOn, d.heat.exactOK, d.heat.changeOK = nil, false, false, false
 	d.heat.mu.Unlock()
 	d.bump()
+}
+
+// readRAM reads the 64 KB of RAM under ROM and I/O (no side effects).
+func (d *Debug) readRAM(ctx context.Context) ([]byte, error) {
+	mem := make([]byte, 0, 0x10000)
+	for _, base := range []uint16{0, 0x8000} {
+		mv, err := d.sess.ReadMemory(ctx, debugger.BankRAM, base, 0x8000)
+		if err != nil {
+			return nil, err
+		}
+		mem = append(mem, mv.Data...)
+	}
+	return mem, nil
+}
+
+// diffRAM reads RAM and counts the bytes that changed since the last read.
+// The first read is the baseline.
+func (d *Debug) diffRAM(ctx context.Context) error {
+	h := &d.heat
+	h.diffMu.Lock()
+	defer h.diffMu.Unlock()
+	cur, err := d.readRAM(ctx)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	if h.prev != nil {
+		h.m.AddChanges(h.prev, cur)
+	}
+	h.prev = cur
+	h.mu.Unlock()
+	return nil
+}
+
+// WatchChanges starts or stops the poller of the changes layer: while the
+// program runs, RAM is read every changeEvery and the bytes that changed are
+// counted. The poller ends by itself when the program stops or a read fails;
+// call it again when the program runs on. It is not started for a layer that
+// is not shown, so nothing polls while the heat map is not looking.
+func (d *Debug) WatchChanges(on bool) {
+	h := &d.heat
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !on {
+		if h.watchStop != nil {
+			h.watchStop()
+			h.watchStop, h.watching = nil, 0
+		}
+		return
+	}
+	if h.watching != 0 || d.sess.State() != debugger.Running {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	h.nextWatch++
+	token := h.nextWatch
+	h.watching, h.watchStop = token, cancel
+	go func() {
+		defer func() {
+			h.mu.Lock()
+			if h.watching == token {
+				h.watching, h.watchStop = 0, nil
+			}
+			h.mu.Unlock()
+		}()
+		t := time.NewTicker(changeEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			if d.sess.State() != debugger.Running {
+				return
+			}
+			rctx, c := context.WithTimeout(ctx, callTimeout)
+			err := d.diffRAM(rctx)
+			c()
+			if err != nil {
+				return
+			}
+		}
+	}()
+}
+
+// ErrNoExactHeat says the emulator has no profiler to count executions with.
+var ErrNoExactHeat = errors.New("the emulator has no profiler: no exact execution counts")
+
+// collectExact starts the profiler when the heat map has not yet, and takes the
+// exact execution counts of every instruction since it started.
+func (d *Debug) collectExact(ctx context.Context) error {
+	h := &d.heat
+	h.mu.Lock()
+	on := h.profOn
+	h.mu.Unlock()
+	if !on {
+		if err := d.sess.ProfileStart(ctx); err != nil {
+			if errors.Is(err, debugger.ErrUnsupported) || errors.Is(err, debugger.ErrNoTextMonitor) {
+				return ErrNoExactHeat
+			}
+			return err
+		}
+		h.mu.Lock()
+		h.profOn = true
+		h.mu.Unlock()
+	}
+	p, err := d.sess.ProfileCollect(ctx, false)
+	if err != nil || p == nil {
+		h.mu.Lock()
+		h.profOn = false // somebody switched it off: start again at the next stop
+		h.mu.Unlock()
+		if err == nil {
+			err = ErrNoExactHeat
+		}
+		return err
+	}
+	addrs, counts := make([]uint16, 0, len(p.Instrs)), make([]uint64, 0, len(p.Instrs))
+	for _, in := range p.Instrs {
+		addrs, counts = append(addrs, in.Addr), append(counts, in.Count)
+	}
+	h.mu.Lock()
+	h.m.SetExact(addrs, counts)
+	h.mu.Unlock()
+	return nil
 }
 
 // ErrHeatEmpty says the emulator's history is still empty: let the program
@@ -99,11 +247,32 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 		d.heat.mu.Lock()
 		d.heat.m.Reset()
 		d.heat.done = false
+		d.heat.prev, d.heat.profOn, d.heat.exactOK, d.heat.changeOK = nil, false, false, false
 		d.heat.mu.Unlock()
 	}
 	d.heat.mu.Lock()
 	need := !d.heat.done || d.heat.gen != snap.Gen
+	needExact := req.Mode == heat.ModeExactExecs && (!d.heat.exactOK || d.heat.exactGen != snap.Gen)
+	needChanges := req.Mode == heat.ModeChanges && (!d.heat.changeOK || d.heat.changeGen != snap.Gen)
 	d.heat.mu.Unlock()
+	if needExact {
+		if err := d.collectExact(ctx); err != nil {
+			snap.fail(WantHeat, err)
+		} else {
+			d.heat.mu.Lock()
+			d.heat.exactGen, d.heat.exactOK = snap.Gen, true
+			d.heat.mu.Unlock()
+		}
+	}
+	if needChanges {
+		if err := d.diffRAM(ctx); err != nil {
+			snap.fail(WantHeat, err)
+		} else {
+			d.heat.mu.Lock()
+			d.heat.changeGen, d.heat.changeOK = snap.Gen, true
+			d.heat.mu.Unlock()
+		}
+	}
 	if need {
 		if _, err := d.SampleHeat(ctx, req.Fade); err != nil {
 			snap.fail(WantHeat, err)
@@ -115,7 +284,14 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 	}
 	d.heat.mu.Lock()
 	snap.Heat = d.heat.m.Image(req.Mode)
-	snap.HeatTotal = d.heat.m.Total()
+	switch req.Mode {
+	case heat.ModeExactExecs:
+		snap.HeatTotal = d.heat.m.ExactTotal()
+	case heat.ModeChanges:
+		snap.HeatTotal = d.heat.m.ChangedTotal()
+	default:
+		snap.HeatTotal = d.heat.m.Total()
+	}
 	d.heat.mu.Unlock()
 }
 

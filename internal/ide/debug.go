@@ -262,6 +262,7 @@ func (d *Debug) Close() {
 	d.mu.Unlock()
 	d.CancelMeasure()
 	d.cancelProfiling()
+	d.WatchChanges(false)
 	d.sess.Close()
 	d.wg.Wait()
 }

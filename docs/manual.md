@@ -887,17 +887,34 @@ reports. `[Go to]` shows the disassembly from any address, `[PC]` goes back; the
 wheel moves it.
 
 **Heat map.** The Heat map tab draws the 64 KB as 256 by 256 pixels (row = high
-byte) with writes in red, reads in green and executes in blue, brighter for
-more. VICE has no access counters (its monitor `memmapshow` and `memmapzap`
-only keep "ever accessed" flags, and Homebrew's x64sc 3.10 is built without
-memmap support: the commands answer nothing), so the counts come from the CPU history
-before each stop (the last 8192 instructions), replayed on the 6502 core with
-the registers recorded for each instruction, once per instruction. It is a
-sample of what ran, not a complete count; the operand bytes and pointers are
-read from memory at the stop. Hover shows the counts, a click opens the address
-in the Memory tab. `[Show]` picks all, writes, reads or executes, `[Fade]` dims
-old counts at each stop, `[Reset counts]` clears them. Needs VICE 3.10 (the
-history command with registers).
+byte), brighter for more. `[Show]` cycles through layers, and each is labelled
+with what it is:
+
+- *sampled accesses* (all, writes, reads, executes: writes red, reads green,
+  executes blue). VICE has no access counters, so these come from the CPU
+  history before each stop (the last 8192 instructions), replayed on the 6502
+  core with the registers recorded for each instruction. It is a sample of what
+  ran, not a complete count; operands and pointers are read from memory at the
+  stop. Needs VICE 3.10 (the history command with registers).
+- *executes, exact (profiler, whole run)*: VICE's own profiler (`prof`) counts
+  every executed instruction, so the numbers are exact and cost the emulation
+  nothing measurable (0.1% in a measurement on the development machine). The
+  profiler is started the first time this layer is shown, so the counts begin
+  there (or at the last start of the profiler tab, which restarts it); show it
+  early in a run to cover the run. Reads and writes cannot be counted exactly:
+  VICE's `memmapshow` only keeps "ever accessed" flags, and Homebrew's x64sc
+  3.10 is built without memmap support (the commands answer nothing).
+- *changes seen (RAM polled)*: the bytes that differ between snapshots of RAM,
+  taken at every stop and, while the program runs and this layer is shown, four
+  times a second (a 64 KB read halts the emulator for the read; measured loss
+  about 4% of the emulation, with nothing polled when the layer is not shown).
+  It is a lower bound of the writes: a byte written twice between two
+  snapshots counts once, one written back to its old value not at all, and
+  only RAM is seen (not I/O).
+
+Hover shows all the counts of an address, a click opens it in the Memory tab,
+`[Fade]` dims the sampled and changed counts at each stop, `[Reset counts]`
+clears them (and restarts the profiler).
 
 **Memory as graphics.** The Graphics tab draws memory at an address as
 characters, sprites or a bitmap, hires or multicolour, in C64 colours; the

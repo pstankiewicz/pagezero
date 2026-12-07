@@ -151,7 +151,7 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		})
 		if a, ok := heatAddr(rect, d.mouse.Sub(pp.org)); ok {
 			c := s.ctl.Debug().HeatAt(a)
-			pp.cols(side, 4, 2, s.tr.TF("dbg_heat_at", map[string]any{"Addr": fmt.Sprintf("$%04X", a), "R": c.Read, "W": c.Write, "X": c.Exec}), colText)
+			pp.cols(side, 4, 2, s.tr.TF("dbg_heat_at", map[string]any{"Addr": fmt.Sprintf("$%04X", a), "R": c.Read, "W": c.Write, "X": c.Exec, "E": c.Exact, "C": c.Changed}), colText)
 		}
 	}
 	x := side/d.cw + 2
@@ -167,10 +167,18 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	}
 	line(1, s.tr.TF("dbg_heat_fade", map[string]any{"State": fade}), func() { g.heatFade = !g.heatFade })
 	line(2, s.tr.T("dbg_heat_reset"), func() { g.heatReset = true; s.refreshDebug() })
-	pp.cols(0, 3, x, s.tr.TF("dbg_heat_total", map[string]any{"N": snap.HeatTotal}), colDim)
+	totalText := s.tr.TF("dbg_heat_total", map[string]any{"N": snap.HeatTotal})
+	switch g.heatMode {
+	case heat.ModeExactExecs:
+		totalText = s.tr.TF("dbg_heat_total_exact", map[string]any{"N": snap.HeatTotal})
+	case heat.ModeChanges:
+		totalText = s.tr.TF("dbg_heat_total_changes", map[string]any{"N": snap.HeatTotal})
+	}
+	pp.cols(0, 3, x, totalText, colDim)
 	pp.cols(0, 6, x, s.tr.T("dbg_heat_help1"), colDim)
 	pp.cols(0, 7, x, s.tr.T("dbg_heat_help2"), colDim)
 	pp.cols(0, 8, x, s.tr.T("dbg_heat_help3"), colDim)
+	pp.cols(0, 9, x, s.tr.T("dbg_heat_help4"), colDim)
 	if msg, ok := snap.Errs[ide.WantHeat]; ok {
 		pp.cols(0, 5, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
 	}
@@ -196,6 +204,10 @@ func (s *state) heatModeName(m heat.Mode) string {
 		return s.tr.T("dbg_heat_reads")
 	case heat.ModeExecs:
 		return s.tr.T("dbg_heat_execs")
+	case heat.ModeExactExecs:
+		return s.tr.T("dbg_heat_exact")
+	case heat.ModeChanges:
+		return s.tr.T("dbg_heat_changes")
 	}
 	return s.tr.T("dbg_heat_all")
 }
@@ -301,4 +313,15 @@ func (d *debugUI) scrollGfx(n int) {
 	a := int(g.gfx.Addr) + n*g.gfxRowBytes()
 	g.gfx.Addr = uint16(max(min(a, 0xFFFF), 0))
 	d.memMoved = true
+}
+
+// updateChangeWatch runs the poller of the heat map's changes layer only while
+// that layer is on screen and the program runs: nothing is read otherwise.
+func (s *state) updateChangeWatch(ds ide.DebugStatus) {
+	dbg := s.ctl.Debug()
+	if dbg == nil || s.dbg == nil {
+		return
+	}
+	d := s.dbg
+	dbg.WatchChanges(ds.Active && !ds.Stopped() && !d.hidden && !d.retained && d.tab == tabHeat && d.hg.heatMode == heat.ModeChanges)
 }

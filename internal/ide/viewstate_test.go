@@ -1,13 +1,17 @@
 package ide
 
-import "testing"
+import (
+	"testing"
+
+	"pagezero/internal/heat"
+)
 
 func TestCleanDebugView(t *testing.T) {
 	if cleanDebugView(nil) != nil {
 		t.Error("nil became a view")
 	}
 	got := cleanDebugView(&DebugViewState{HeatMode: 99, GfxMode: -4, Cols: 500, Rows: -1, FG: 40, BG: -2, MC1: 16, MC2: 15, Addr: 0x12345, ScreenAddr: -7})
-	want := DebugViewState{HeatMode: 3, GfxMode: 0, Cols: 32, Rows: 0, FG: 15, BG: 0, MC1: 15, MC2: 15, Addr: 0xFFFF, ScreenAddr: 0}
+	want := DebugViewState{HeatMode: int(heat.NumModes) - 1, GfxMode: 0, Cols: 32, Rows: 0, FG: 15, BG: 0, MC1: 15, MC2: 15, Addr: 0xFFFF, ScreenAddr: 0}
 	if *got != want {
 		t.Errorf("got %+v, want %+v", *got, want)
 	}

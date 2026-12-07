@@ -244,6 +244,7 @@ func (s *state) pollDebug() {
 		}
 	}
 	d := s.dbg
+	s.updateChangeWatch(ds)
 	if snap := d.take(); snap != nil {
 		d.busy = false
 		if snap.Gen == ds.Gen && ds.Stopped() {

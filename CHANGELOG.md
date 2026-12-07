@@ -53,7 +53,10 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
   saved in the session and used by the Disassembly tab, which can also start at
   any address.
 - Heat map tab: reads, writes and executes per address, counted from the CPU
-  history by replaying it on the 6502 core; reset or fade.
+  history by replaying it on the 6502 core; reset or fade. Two whole-run layers,
+  each labelled: exact executes from VICE's profiler and the changes seen
+  between snapshots of RAM polled while the program runs (about 4% emulation
+  cost); the history gives the sampled reads and writes.
 - Graphics tab: memory shown as characters, sprites or bitmaps, hires or
   multicolour, at any address, updated at every stop. The heat view and the
   picture settings are saved with the workspace; the dock's tab strip scrolls

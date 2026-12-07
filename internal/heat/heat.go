@@ -13,6 +13,12 @@
 //
 // Consecutive samples overlap; instructions are counted once, by their cycle
 // counter. The counts can be reset, or faded so that old activity dims.
+//
+// Two more layers are not from the history and are labelled as what they are:
+// exact executes of the whole run (from VICE's profiler, set with SetExact)
+// and the changes seen between snapshots of RAM taken while the program runs
+// (AddChanges: a lower bound, a byte written twice between two snapshots, or
+// written back to its old value, counts once or not at all).
 package heat
 
 import (
@@ -33,17 +39,23 @@ type Item struct {
 // Map holds the counts. The zero value is ready to use.
 type Map struct {
 	reads, writes, execs []uint32
+	changed, exact       []uint32
+	exactTotal           uint64
+	changedTotal         uint64
 	lastClock            uint64
 	have                 bool
 	total                uint64 // instructions replayed
 }
 
-// Counts of one address.
-type Counts struct{ Read, Write, Exec uint32 }
+// Counts of one address: Read, Write and Exec are sampled from the history;
+// Exact is the profiler's exact number of executions of an instruction that
+// starts here; Changed is how many times a snapshot found the byte changed.
+type Counts struct{ Read, Write, Exec, Exact, Changed uint32 }
 
 func (m *Map) alloc() {
 	if m.reads == nil {
 		m.reads, m.writes, m.execs = make([]uint32, 0x10000), make([]uint32, 0x10000), make([]uint32, 0x10000)
+		m.changed, m.exact = make([]uint32, 0x10000), make([]uint32, 0x10000)
 	}
 }
 
@@ -58,15 +70,55 @@ func (m *Map) At(addr uint16) Counts {
 	if m.reads == nil {
 		return Counts{}
 	}
-	return Counts{m.reads[addr], m.writes[addr], m.execs[addr]}
+	return Counts{m.reads[addr], m.writes[addr], m.execs[addr], m.exact[addr], m.changed[addr]}
 }
+
+// SetExact replaces the exact execution counts: counts[i] executions of the
+// instruction at addrs[i] (more than one entry for an address are added).
+func (m *Map) SetExact(addrs []uint16, counts []uint64) {
+	m.alloc()
+	clear(m.exact)
+	m.exactTotal = 0
+	for i, a := range addrs {
+		if i >= len(counts) {
+			break
+		}
+		v := min(counts[i], math.MaxUint32)
+		m.exact[a] = uint32(min(uint64(m.exact[a])+v, math.MaxUint32))
+		m.exactTotal += counts[i]
+	}
+}
+
+// ExactTotal is the number of instructions the exact layer counted.
+func (m *Map) ExactTotal() uint64 { return m.exactTotal }
+
+// AddChanges counts the bytes that differ between two 64 KiB snapshots of RAM
+// and returns how many did.
+func (m *Map) AddChanges(prev, cur []byte) int {
+	if len(prev) < 0x10000 || len(cur) < 0x10000 {
+		return 0
+	}
+	m.alloc()
+	n := 0
+	for i := 0; i < 0x10000; i++ {
+		if prev[i] != cur[i] {
+			inc(m.changed, uint16(i))
+			n++
+		}
+	}
+	m.changedTotal += uint64(n)
+	return n
+}
+
+// ChangedTotal is the number of changes seen since the last reset.
+func (m *Map) ChangedTotal() uint64 { return m.changedTotal }
 
 // Fade scales every count by num/den (0 <= num < den), so old activity dims.
 func (m *Map) Fade(num, den uint32) {
 	if m.reads == nil || den == 0 || num >= den {
 		return
 	}
-	for _, p := range [][]uint32{m.reads, m.writes, m.execs} {
+	for _, p := range [][]uint32{m.reads, m.writes, m.execs, m.changed} {
 		for i, v := range p {
 			p[i] = uint32(uint64(v) * uint64(num) / uint64(den))
 		}
@@ -148,6 +200,8 @@ const (
 	ModeWrites
 	ModeReads
 	ModeExecs
+	ModeExactExecs // exact executes of the whole run (profiler), blue
+	ModeChanges    // changes seen between snapshots of RAM, violet
 	NumModes
 )
 
@@ -158,11 +212,13 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 	if m.reads == nil {
 		return img
 	}
-	var maxv [3]uint32
+	var maxv [5]uint32
 	for i := 0; i < 0x10000; i++ {
 		maxv[0] = max(maxv[0], m.writes[i])
 		maxv[1] = max(maxv[1], m.reads[i])
 		maxv[2] = max(maxv[2], m.execs[i])
+		maxv[3] = max(maxv[3], m.exact[i])
+		maxv[4] = max(maxv[4], m.changed[i])
 	}
 	level := func(v, mx uint32) uint8 {
 		if v == 0 || mx == 0 {
@@ -181,6 +237,12 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 			c = color.NRGBA{0, r, r / 3, 255}
 		case ModeExecs:
 			c = color.NRGBA{x / 3, x / 2, x, 255}
+		case ModeExactExecs:
+			e := level(m.exact[i], maxv[3])
+			c = color.NRGBA{e / 3, e / 2, e, 255}
+		case ModeChanges:
+			e := level(m.changed[i], maxv[4])
+			c = color.NRGBA{e, e / 4, e, 255}
 		default:
 			c = color.NRGBA{w, r, x, 255}
 		}

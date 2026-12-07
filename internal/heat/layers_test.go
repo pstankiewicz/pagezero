@@ -1,0 +1,70 @@
+package heat
+
+import "testing"
+
+func TestExactLayer(t *testing.T) {
+	var m Map
+	m.SetExact([]uint16{0x0810, 0x0813, 0x0810}, []uint64{1000, 5, 24})
+	if c := m.At(0x0810); c.Exact != 1024 || c.Exec != 0 {
+		t.Errorf("$0810: %+v", c)
+	}
+	if m.ExactTotal() != 1029 {
+		t.Errorf("total %d", m.ExactTotal())
+	}
+	// a second set replaces the first
+	m.SetExact([]uint16{0x0900}, []uint64{1 << 40})
+	if c := m.At(0x0810); c.Exact != 0 {
+		t.Errorf("old counts stayed: %+v", c)
+	}
+	if c := m.At(0x0900); c.Exact != 1<<32-1 {
+		t.Errorf("a huge count is not capped: %+v", c)
+	}
+	img := m.Image(ModeExactExecs)
+	o := (0x09)*img.Stride + 0x00*4
+	if img.Pix[o+2] == 0 || img.Pix[o+0] != img.Pix[o+2]/3 {
+		t.Errorf("exact pixel %v", img.Pix[o:o+4])
+	}
+	// the exact layer is not in the sampled modes
+	if all := m.Image(ModeAll); all.Pix[o+2] != 0 {
+		t.Error("exact counts show in the sampled view")
+	}
+	// a damaged call (fewer counts than addresses) does not panic
+	m.SetExact([]uint16{1, 2, 3}, []uint64{1})
+}
+
+func TestChangedLayer(t *testing.T) {
+	var m Map
+	a, b := make([]byte, 0x10000), make([]byte, 0x10000)
+	b[0x0400], b[0x0401], b[0xFFFF] = 1, 2, 3
+	if n := m.AddChanges(a, b); n != 3 {
+		t.Fatalf("%d changes", n)
+	}
+	copy(a, b)
+	b[0x0400] = 9
+	m.AddChanges(a, b)
+	if c := m.At(0x0400); c.Changed != 2 {
+		t.Errorf("$0400: %+v", c)
+	}
+	if c := m.At(0x0401); c.Changed != 1 {
+		t.Errorf("$0401: %+v", c)
+	}
+	if m.ChangedTotal() != 4 {
+		t.Errorf("total %d", m.ChangedTotal())
+	}
+	if n := m.AddChanges(a[:100], b); n != 0 {
+		t.Error("a short snapshot was compared")
+	}
+	m.Fade(1, 2)
+	if c := m.At(0x0400); c.Changed != 1 {
+		t.Errorf("fade: %+v", c)
+	}
+	img := m.Image(ModeChanges)
+	o := 0x04 * img.Stride
+	if img.Pix[o] == 0 || img.Pix[o+2] != img.Pix[o] {
+		t.Errorf("changes pixel %v", img.Pix[o:o+4])
+	}
+	m.Reset()
+	if m.ChangedTotal() != 0 || m.At(0x0400).Changed != 0 {
+		t.Error("reset kept changes")
+	}
+}
