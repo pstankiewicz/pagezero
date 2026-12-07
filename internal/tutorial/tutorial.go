@@ -1,0 +1,345 @@
+// Package tutorial holds the interactive tutorials of the Help menu. A
+// tutorial is data: a TOML file per language embedded in the binary (data/
+// <id>.<lang>.toml) with steps. Each step has a text, a goal and a check of
+// that goal that runs by itself while the user works: text in the editor
+// buffer, a successful build, a run, the debugger, a breakpoint hit or a
+// value read from the running emulator.
+//
+// The files are parsed when the list or a tutorial is asked for, not at
+// start-up. Texts are capped; the matcher is linear in the buffer.
+package tutorial
+
+import (
+	"embed"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/BurntSushi/toml"
+)
+
+//go:embed data/*.toml
+var dataFS embed.FS
+
+// Limits on what a data file can hold.
+const (
+	MaxSteps    = 60
+	MaxFileSize = 64 << 10
+	MaxMatch    = 200
+	MaxBuffer   = 256 << 10
+)
+
+// Goal kinds.
+const (
+	GoalText       = "text"       // the buffer matches Match
+	GoalBuild      = "build"      // a build succeeded since the step began
+	GoalRun        = "run"        // the program was run since the step began
+	GoalDebug      = "debug"      // a debug session started since the step began
+	GoalBreakpoint = "breakpoint" // the program stopped at a breakpoint since the step began
+	GoalMem        = "mem"        // the byte at Addr in the running machine is Value
+	GoalRead       = "read"       // nothing to do: the user goes on by choice (Next)
+)
+
+// Project kinds a tutorial starts in.
+const (
+	KindBasic = "basic"
+	KindAsm   = "asm"
+)
+
+// Goal is what a step waits for.
+type Goal struct {
+	Kind  string `toml:"kind"`
+	Match string `toml:"match"` // for GoalText: see Match
+	Addr  int    `toml:"addr"`  // for GoalMem
+	Value int    `toml:"value"` // for GoalMem
+	Text  string `toml:"text"`  // the goal in words, shown with its check mark
+}
+
+// Step is one step of a tutorial.
+type Step struct {
+	Chapter  string `toml:"chapter"` // set on the first step of a chapter
+	Title    string `toml:"title"`
+	Text     string `toml:"text"`
+	Goal     Goal   `toml:"goal"`
+	Solution string `toml:"solution"` // what to type, for a user who is stuck
+	// Replace says the solution replaces the whole program below the start of
+	// the file (the scaffold) instead of being added to it.
+	Replace bool `toml:"replace"`
+}
+
+// Tutorial is a tutorial in one language.
+type Tutorial struct {
+	ID      string `toml:"id"`
+	Kind    string `toml:"kind"` // KindBasic or KindAsm: the project it starts in
+	Title   string `toml:"title"`
+	Summary string `toml:"summary"`
+	Steps   []Step `toml:"step"`
+}
+
+// Info is a line of the list of tutorials.
+type Info struct {
+	ID, Kind, Title, Summary string
+}
+
+var (
+	mu    sync.Mutex
+	cache = map[string]*Tutorial{}
+)
+
+// IDs lists the tutorials, in the order of their file names.
+func IDs() []string {
+	ents, _ := dataFS.ReadDir("data")
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range ents {
+		id, _, ok := strings.Cut(e.Name(), ".")
+		if ok && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// List describes every tutorial in a language.
+func List(lang string) []Info {
+	var out []Info
+	for _, id := range IDs() {
+		if t, err := Load(id, lang); err == nil {
+			out = append(out, Info{t.ID, t.Kind, t.Title, t.Summary})
+		}
+	}
+	return out
+}
+
+// Load reads a tutorial ("pl" or anything else for English), once.
+func Load(id, lang string) (*Tutorial, error) {
+	if strings.HasPrefix(strings.ToLower(lang), "pl") {
+		lang = "pl"
+	} else {
+		lang = "en"
+	}
+	key := id + "." + lang
+	mu.Lock()
+	defer mu.Unlock()
+	if t, ok := cache[key]; ok {
+		return t, nil
+	}
+	b, err := dataFS.ReadFile("data/" + key + ".toml")
+	if err != nil {
+		return nil, fmt.Errorf("tutorial %q: %w", key, err)
+	}
+	t, err := parse(b)
+	if err != nil {
+		return nil, fmt.Errorf("tutorial %q: %w", key, err)
+	}
+	cache[key] = t
+	return t, nil
+}
+
+func parse(b []byte) (*Tutorial, error) {
+	if len(b) > MaxFileSize {
+		return nil, fmt.Errorf("file is over %d bytes", MaxFileSize)
+	}
+	var t Tutorial
+	if _, err := toml.Decode(string(b), &t); err != nil {
+		return nil, err
+	}
+	if t.ID == "" || t.Title == "" || len(t.Steps) == 0 || len(t.Steps) > MaxSteps {
+		return nil, fmt.Errorf("a tutorial needs an id, a title and 1 to %d steps", MaxSteps)
+	}
+	if t.Kind != KindBasic && t.Kind != KindAsm {
+		return nil, fmt.Errorf("unknown kind %q", t.Kind)
+	}
+	for i := range t.Steps {
+		g := &t.Steps[i].Goal
+		if g.Kind == "" {
+			g.Kind = GoalRead
+		}
+		switch g.Kind {
+		case GoalText:
+			if g.Match == "" || len(g.Match) > MaxMatch {
+				return nil, fmt.Errorf("step %d: a text goal needs a match of up to %d bytes", i+1, MaxMatch)
+			}
+		case GoalMem:
+			if g.Addr < 0 || g.Addr > 0xFFFF || g.Value < 0 || g.Value > 0xFF {
+				return nil, fmt.Errorf("step %d: address or value out of range", i+1)
+			}
+		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalRead:
+		default:
+			return nil, fmt.Errorf("step %d: unknown goal %q", i+1, g.Kind)
+		}
+	}
+	return &t, nil
+}
+
+// ---- the matcher ----
+
+// Match reports whether text holds the pattern: letter case, spaces, tabs
+// and carriage returns do not matter, and "*" stands for any text (also
+// none, also over lines). The fragments between the stars must be found in
+// order. The work is linear in the text for each fragment; the text is cut
+// at MaxBuffer.
+func Match(pattern, text string) bool {
+	if len(text) > MaxBuffer {
+		text = text[:MaxBuffer]
+	}
+	if len(pattern) > MaxMatch {
+		return false
+	}
+	t := squash(text)
+	pos := 0
+	for _, frag := range strings.Split(squash(pattern), "*") {
+		if frag == "" {
+			continue
+		}
+		i := strings.Index(t[pos:], frag)
+		if i < 0 {
+			return false
+		}
+		pos += i + len(frag)
+	}
+	return true
+}
+
+// squash lower-cases the text and drops spaces, tabs and carriage returns.
+func squash(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == ' ' || c == '\t' || c == '\r':
+		case c >= 'A' && c <= 'Z':
+			b.WriteByte(c + 32)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// ---- running a tutorial ----
+
+// Facts is what the window knows. The counters only grow; a step looks at
+// how much they grew since it began.
+type Facts struct {
+	Text      string // the buffer of the file being edited
+	Builds    uint64 // successful builds
+	Runs      uint64 // runs started
+	Debugs    uint64 // debug sessions started
+	BPHits    uint64 // stops at a breakpoint
+	Mem       func(addr int) (value int, ok bool)
+	MemActive bool // an emulator runs, so Mem can answer
+}
+
+// Run is a tutorial in progress.
+type Run struct {
+	T    *Tutorial
+	Step int   // the current step; len(Steps) when finished
+	base Facts // the counters when the step began
+}
+
+// Start begins a tutorial at its first step.
+func Start(t *Tutorial, f Facts) *Run {
+	return &Run{T: t, base: f}
+}
+
+// Done reports whether every step is finished.
+func (r *Run) Done() bool { return r.Step >= len(r.T.Steps) }
+
+// Cur is the current step, nil when done.
+func (r *Run) Cur() *Step {
+	if r.Done() {
+		return nil
+	}
+	return &r.T.Steps[r.Step]
+}
+
+// Met reports whether a goal holds in the facts, counting from the base.
+func (r *Run) met(g Goal, f Facts) bool {
+	switch g.Kind {
+	case GoalText:
+		return Match(g.Match, f.Text)
+	case GoalBuild:
+		return f.Builds > r.base.Builds
+	case GoalRun:
+		return f.Runs > r.base.Runs
+	case GoalDebug:
+		return f.Debugs > r.base.Debugs
+	case GoalBreakpoint:
+		return f.BPHits > r.base.BPHits
+	case GoalMem:
+		if f.Mem == nil || !f.MemActive {
+			return false
+		}
+		v, ok := f.Mem(g.Addr)
+		return ok && v == g.Value
+	}
+	return false // GoalRead waits for Next
+}
+
+// Wants says what the current step needs the window to supply, so it reads
+// the emulator's memory only when a step asks for it.
+func (r *Run) Wants() (mem bool) {
+	s := r.Cur()
+	return s != nil && s.Goal.Kind == GoalMem
+}
+
+// Update checks the goal of the current step and moves on while goals hold.
+// It reports whether the step changed.
+func (r *Run) Update(f Facts) bool {
+	moved := false
+	for !r.Done() && r.met(r.Cur().Goal, f) {
+		r.Step++
+		r.base = f
+		moved = true
+	}
+	if !moved {
+		return false
+	}
+	return true
+}
+
+// Met reports whether the current step's goal holds now, for its check mark.
+func (r *Run) Met(f Facts) bool { return !r.Done() && r.met(r.Cur().Goal, f) }
+
+// Next moves past the current step by the user's choice (a "read" step, or a
+// step that cannot be checked).
+func (r *Run) Next(f Facts) {
+	if !r.Done() {
+		r.Step++
+		r.base = f
+	}
+}
+
+// Back goes to the previous step.
+func (r *Run) Back(f Facts) {
+	if r.Step > 0 {
+		r.Step--
+		r.base = f
+	}
+}
+
+// Scaffold is the file a tutorial project starts with: a project file and a
+// source. The folder of a tutorial is always new or empty.
+type File struct {
+	Path string
+	Data string
+}
+
+// Scaffold returns the files of the scratch project for a kind.
+func Scaffold(kind, name string) []File {
+	switch kind {
+	case KindAsm:
+		return []File{
+			{"pagezero.toml", "name = \"" + name + "\"\nmachine = \"c64\"\n\n[[targets]]\nname = \"main\"\nlanguage = \"asm\"\nassembler = \"zpasm\"\nsources = [\"src/main.asm\"]\n"},
+			{"src/main.asm", "; Tutorial program. The first lines start it from BASIC (SYS 2061);\n; your code goes below them.\n* = $0801\n!byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00\n\n"},
+		}
+	}
+	return []File{
+		{"pagezero.toml", "name = \"" + name + "\"\nmachine = \"c64\"\n\n[[targets]]\nname = \"main\"\nlanguage = \"basic\"\nsources = [\"src/main.bas\"]\n"},
+		{"src/main.bas", "10 rem tutorial program\n"},
+	}
+}

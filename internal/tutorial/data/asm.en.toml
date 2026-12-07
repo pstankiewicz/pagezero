@@ -1,0 +1,288 @@
+id = "asm"
+kind = "asm"
+title = "Assembler: border flash, raster bar, sprite, debugger"
+summary = "Four chapters in 6502 assembler with the built-in assembler: flash the border, draw a raster bar with an interrupt, move a sprite, and use the debugger."
+
+[[step]]
+chapter = "1. Border flash"
+title = "The stub and your code"
+text = """src/main.asm is open. Its first lines are a BASIC stub: RUN starts BASIC, which executes SYS 2061, which jumps to your code right below the stub. Add the loop that changes the border colour (register $D020) forever:
+
+loop    inc $d020
+        jmp loop
+
+Write instructions indented and labels in the first column. Press F1 on INC to read about it."""
+solution = """loop    inc $d020
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "inc$d020*jmp"
+text = "A loop with INC $D020 and JMP is in the program"
+
+[[step]]
+title = "Build"
+text = "Build the program. The assistant checks the code while you type and lists mistakes in the Problems panel."
+[step.goal]
+kind = "build"
+text = "The build succeeds"
+
+[[step]]
+title = "Run"
+text = "Run it: the border flickers too fast to see. That is the point of the next step."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Slow it down"
+text = """Add a delay loop that counts X down from 0 (256 rounds) before the jump. Replace your loop with:
+
+loop    inc $d020
+        ldx #$00
+wait    dex
+        bne wait
+        jmp loop"""
+replace = true
+solution = """loop    inc $d020
+        ldx #$00
+wait    dex
+        bne wait
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "dex*bne*jmp"
+text = "A DEX and BNE delay loop is before the JMP"
+
+[[step]]
+title = "Build and run again"
+text = "Build and run. The hover over an instruction shows its bytes and cycles; the gutter shows the address of each line."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+chapter = "2. Raster bar"
+title = "Set up the interrupt"
+text = """A raster interrupt makes the VIC call your code when the beam reaches a line. Replace your code with the set-up: stop interrupts, allow raster ones, pick line 100, point the KERNAL's IRQ vector at your routine, allow interrupts again:
+
+        sei
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #$01
+        sta $d01a
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        cli
+forever jmp forever"""
+replace = true
+solution = """        sei
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #$01
+        sta $d01a
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        cli
+forever jmp forever
+"""
+[step.goal]
+kind = "text"
+match = "sei*$d01a*$d012*cli"
+text = "The set-up with SEI, $D01A, $D012 and CLI is in the program"
+
+[[step]]
+title = "The two handlers"
+text = """Each handler must acknowledge the interrupt by writing 1 to $D019, or it fires again at once (the assistant warns about that). The first starts the bar at line 100 and asks for the second at line 150; the second ends it and goes back. Both leave through $EA81, which restores the registers the KERNAL saved:
+
+irq1    lda #$01
+        sta $d019
+        lda #$02
+        sta $d020
+        lda #150
+        sta $d012
+        lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        jmp $ea81
+irq2    lda #$01
+        sta $d019
+        lda #$00
+        sta $d020
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        jmp $ea81"""
+solution = """irq1    lda #$01
+        sta $d019
+        lda #$02
+        sta $d020
+        lda #150
+        sta $d012
+        lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        jmp $ea81
+irq2    lda #$01
+        sta $d019
+        lda #$00
+        sta $d020
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        jmp $ea81
+"""
+[step.goal]
+kind = "text"
+match = "irq1*sta$d019*jmp$ea81*irq2*sta$d019*jmp$ea81"
+text = "Both handlers acknowledge $D019 and leave through $EA81"
+
+[[step]]
+title = "Build and run"
+text = "Build and run. A red band should sit in the border and stay put."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Is the interrupt on?"
+text = "PageZero reads $D01A from the running machine. A 1 there means the raster interrupt is enabled."
+[step.goal]
+kind = "mem"
+addr = 53274
+value = 1
+text = "Memory $D01A holds 1 in the running machine"
+
+[[step]]
+chapter = "3. Sprite"
+title = "Switch a sprite on"
+text = """Replace the program. First the sprite shape: 63 bytes of $FF at $2000 (a solid block), pointer value 128 = $2000 / 64 in $07F8, then position, enable, and a loop that moves it once per frame:
+
+        ldx #62
+fill    lda #$ff
+        sta $2000,x
+        dex
+        bpl fill
+        lda #128
+        sta $07f8
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+loop    lda $d012
+        cmp #$ff
+        bne loop
+        inc $d000
+        jmp loop"""
+replace = true
+solution = """        ldx #62
+fill    lda #$ff
+        sta $2000,x
+        dex
+        bpl fill
+        lda #128
+        sta $07f8
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+loop    lda $d012
+        cmp #$ff
+        bne loop
+        inc $d000
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "$d015*$d012*inc$d000*jmp"
+text = "The program enables sprite 0 and moves it with INC $D000"
+
+[[step]]
+title = "Build and run"
+text = "Build and run: the square moves to the right and wraps at the 8 bit edge of its X position."
+[step.goal]
+kind = "run"
+text = "The program was run"
+
+[[step]]
+title = "Sprite on?"
+text = "The check reads $D015 from the machine. 1 means sprite 0 is switched on."
+[step.goal]
+kind = "mem"
+addr = 53269
+value = 1
+text = "Memory $D015 holds 1 in the running machine"
+
+[[step]]
+chapter = "4. The debugger"
+title = "A small program to watch"
+text = """Replace the program with a counter you can watch while it runs:
+
+start   ldx #$00
+loop    inx
+        stx $d020
+        jmp loop"""
+replace = true
+solution = """start   ldx #$00
+loop    inx
+        stx $d020
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "inx*stx$d020*jmp"
+text = "The counter loop is in the program"
+
+[[step]]
+title = "Build"
+text = "Build it first; the debugger needs the built program and its symbols."
+[step.goal]
+kind = "build"
+text = "The build succeeds"
+
+[[step]]
+title = "Set a breakpoint"
+text = "Click in the gutter next to the INX line, or press the Toggle Breakpoint key with the caret on it. A red dot marks the line."
+[step.goal]
+kind = "read"
+text = "A breakpoint is set on the INX line (choose Next)"
+
+[[step]]
+title = "Start debugging"
+text = "Start the debugger (Debug in the menu). VICE starts with the program and the debug dock opens below the editor."
+[step.goal]
+kind = "debug"
+text = "A debug session was started"
+
+[[step]]
+title = "Hit the breakpoint"
+text = "The program runs until it reaches the INX line, then stops: the line is highlighted and the dock shows the registers, the stack and the disassembly. Press Continue to run on; it stops at the line again."
+[step.goal]
+kind = "breakpoint"
+text = "The program stopped at your breakpoint"
+
+[[step]]
+title = "Step and look"
+text = "Step over (F10) or into (F11) once: X goes up by one in the registers. Stop the session when you are done. You have used the whole cycle: write, build, run, debug."
+[step.goal]
+kind = "read"
+text = "Choose Next to finish"

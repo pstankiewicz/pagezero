@@ -1,0 +1,288 @@
+id = "asm"
+kind = "asm"
+title = "Asembler: migająca ramka, pasek rastra, duszek, debugger"
+summary = "Cztery rozdziały w asemblerze 6502 z wbudowanym asemblerem: miganie ramką, pasek rastra z przerwaniem, ruch duszka i praca z debuggerem."
+
+[[step]]
+chapter = "1. Migająca ramka"
+title = "Zalążek i twój kod"
+text = """Plik src/main.asm jest otwarty. Jego pierwsze linie to zalążek w BASIC-u: RUN uruchamia BASIC, który wykonuje SYS 2061, a to skacze do twojego kodu tuż pod zalążkiem. Dodaj pętlę, która bez końca zmienia kolor ramki (rejestr $D020):
+
+loop    inc $d020
+        jmp loop
+
+Instrukcje pisz z wcięciem, a etykiety w pierwszej kolumnie. Naciśnij F1 na INC, by o nim poczytać."""
+solution = """loop    inc $d020
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "inc$d020*jmp"
+text = "W programie jest pętla z INC $D020 i JMP"
+
+[[step]]
+title = "Zbuduj"
+text = "Zbuduj program. Asystent sprawdza kod podczas pisania i wypisuje błędy w panelu Problemów."
+[step.goal]
+kind = "build"
+text = "Budowanie się udaje"
+
+[[step]]
+title = "Uruchom"
+text = "Uruchom: ramka miga zbyt szybko, by to zobaczyć. O to chodzi w następnym kroku."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Zwolnij"
+text = """Dodaj pętlę opóźniającą, która odlicza X od 0 (256 rund) przed skokiem. Zastąp swoją pętlę taką:
+
+loop    inc $d020
+        ldx #$00
+wait    dex
+        bne wait
+        jmp loop"""
+replace = true
+solution = """loop    inc $d020
+        ldx #$00
+wait    dex
+        bne wait
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "dex*bne*jmp"
+text = "Pętla opóźniająca DEX i BNE jest przed JMP"
+
+[[step]]
+title = "Zbuduj i uruchom ponownie"
+text = "Zbuduj i uruchom. Podpowiedź nad instrukcją pokazuje jej bajty i cykle; margines pokazuje adres każdej linii."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+chapter = "2. Pasek rastra"
+title = "Ustaw przerwanie"
+text = """Przerwanie rastra sprawia, że VIC wywołuje twój kod, gdy promień dojdzie do linii. Zastąp kod ustawieniami: zablokuj przerwania, zezwól na rastrowe, wybierz linię 100, skieruj wektor IRQ KERNAL-a na swoją procedurę i znów zezwól na przerwania:
+
+        sei
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #$01
+        sta $d01a
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        cli
+forever jmp forever"""
+replace = true
+solution = """        sei
+        lda #$7f
+        sta $dc0d
+        lda $dc0d
+        lda #$01
+        sta $d01a
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        cli
+forever jmp forever
+"""
+[step.goal]
+kind = "text"
+match = "sei*$d01a*$d012*cli"
+text = "W programie są ustawienia z SEI, $D01A, $D012 i CLI"
+
+[[step]]
+title = "Dwie procedury"
+text = """Każda procedura musi potwierdzić przerwanie zapisem 1 do $D019, inaczej wywoła się znowu od razu (asystent o tym ostrzega). Pierwsza zaczyna pasek w linii 100 i prosi o drugą w linii 150; druga go kończy i wraca. Obie wychodzą przez $EA81, które przywraca rejestry zachowane przez KERNAL:
+
+irq1    lda #$01
+        sta $d019
+        lda #$02
+        sta $d020
+        lda #150
+        sta $d012
+        lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        jmp $ea81
+irq2    lda #$01
+        sta $d019
+        lda #$00
+        sta $d020
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        jmp $ea81"""
+solution = """irq1    lda #$01
+        sta $d019
+        lda #$02
+        sta $d020
+        lda #150
+        sta $d012
+        lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        jmp $ea81
+irq2    lda #$01
+        sta $d019
+        lda #$00
+        sta $d020
+        lda #100
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        jmp $ea81
+"""
+[step.goal]
+kind = "text"
+match = "irq1*sta$d019*jmp$ea81*irq2*sta$d019*jmp$ea81"
+text = "Obie procedury potwierdzają $D019 i wychodzą przez $EA81"
+
+[[step]]
+title = "Zbuduj i uruchom"
+text = "Zbuduj i uruchom. Czerwony pas powinien tkwić w ramce nieruchomo."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Czy przerwanie działa?"
+text = "PageZero czyta $D01A z działającej maszyny. 1 oznacza, że przerwanie rastra jest włączone."
+[step.goal]
+kind = "mem"
+addr = 53274
+value = 1
+text = "Pamięć $D01A zawiera 1 w działającej maszynie"
+
+[[step]]
+chapter = "3. Duszek"
+title = "Włącz duszka"
+text = """Zastąp program. Najpierw kształt duszka: 63 bajty $FF pod $2000 (pełny kwadrat), wskaźnik 128 = $2000 / 64 w $07F8, potem pozycja, włączenie i pętla, która porusza duszka raz na ramkę:
+
+        ldx #62
+fill    lda #$ff
+        sta $2000,x
+        dex
+        bpl fill
+        lda #128
+        sta $07f8
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+loop    lda $d012
+        cmp #$ff
+        bne loop
+        inc $d000
+        jmp loop"""
+replace = true
+solution = """        ldx #62
+fill    lda #$ff
+        sta $2000,x
+        dex
+        bpl fill
+        lda #128
+        sta $07f8
+        lda #100
+        sta $d001
+        lda #1
+        sta $d015
+loop    lda $d012
+        cmp #$ff
+        bne loop
+        inc $d000
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "$d015*$d012*inc$d000*jmp"
+text = "Program włącza duszka 0 i porusza go przez INC $D000"
+
+[[step]]
+title = "Zbuduj i uruchom"
+text = "Zbuduj i uruchom: kwadrat sunie w prawo i zawija się na krawędzi 8-bitowej pozycji X."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Duszek włączony?"
+text = "Sprawdzenie czyta $D015 z maszyny. 1 oznacza, że duszek 0 jest włączony."
+[step.goal]
+kind = "mem"
+addr = 53269
+value = 1
+text = "Pamięć $D015 zawiera 1 w działającej maszynie"
+
+[[step]]
+chapter = "4. Debugger"
+title = "Mały program do podglądu"
+text = """Zastąp program licznikiem, który możesz obserwować podczas działania:
+
+start   ldx #$00
+loop    inx
+        stx $d020
+        jmp loop"""
+replace = true
+solution = """start   ldx #$00
+loop    inx
+        stx $d020
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+match = "inx*stx$d020*jmp"
+text = "W programie jest pętla licznika"
+
+[[step]]
+title = "Zbuduj"
+text = "Najpierw zbuduj; debugger potrzebuje zbudowanego programu i jego symboli."
+[step.goal]
+kind = "build"
+text = "Budowanie się udaje"
+
+[[step]]
+title = "Ustaw punkt przerwania"
+text = "Kliknij na marginesie obok linii z INX albo naciśnij klawisz Przełącz punkt przerwania z kursorem w tej linii. Czerwona kropka oznacza linię."
+[step.goal]
+kind = "read"
+text = "Punkt przerwania jest ustawiony na linii INX (wybierz Dalej)"
+
+[[step]]
+title = "Zacznij debugowanie"
+text = "Uruchom debugger (Debuguj w menu). VICE startuje z programem, a pod edytorem otwiera się panel debugowania."
+[step.goal]
+kind = "debug"
+text = "Sesja debugowania została uruchomiona"
+
+[[step]]
+title = "Trafienie w punkt przerwania"
+text = "Program działa, aż dojdzie do linii INX i staje: linia jest podświetlona, a panel pokazuje rejestry, stos i deasemblację. Kontynuuj, by ruszyć dalej; zatrzyma się znowu w tej linii."
+[step.goal]
+kind = "breakpoint"
+text = "Program zatrzymał się na twoim punkcie przerwania"
+
+[[step]]
+title = "Krok i podgląd"
+text = "Wykonaj krok (F10) lub wejdź (F11) raz: w rejestrach X rośnie o jeden. Zatrzymaj sesję, gdy skończysz. Przeszedłeś cały cykl: pisz, buduj, uruchom, debuguj."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, by zakończyć"

@@ -1,0 +1,121 @@
+id = "basic"
+kind = "basic"
+title = "BASIC: powitanie, kolory, pętle i duszek"
+summary = "Cztery krótkie rozdziały w BASIC V2: wypisz tekst, zmień kolor ramki, zapętl program i pokaż duszka na ekranie."
+
+[[step]]
+chapter = "1. Powitanie"
+title = "Twoja pierwsza linia"
+text = """Program w BASIC-u to lista ponumerowanych linii. Plik src/main.bas jest otwarty w edytorze i ma jedną linię komentarza. Dodaj drugą linię, która wypisze tekst:
+
+20 print "hello, world"
+
+Wpisz ją pod pierwszą linią (albo wstaw rozwiązanie)."""
+solution = '20 print "hello, world"'
+[step.goal]
+kind = "text"
+match = 'print*"hello'
+text = "W programie jest linia z PRINT i twoim tekstem"
+
+[[step]]
+title = "Zbuduj"
+text = "Budowanie zamienia tekst w program dla C64 (tokeny, tak jak BASIC je przechowuje). Naciśnij klawisz Budowania albo użyj menu Budowanie. Błędy byłyby podkreślone i wypisane w panelu Problemów."
+[step.goal]
+kind = "build"
+text = "Budowanie się udaje"
+
+[[step]]
+title = "Uruchom"
+text = "Uruchomienie startuje VICE z twoim programem. Na ekranie powinien być twój tekst. Zamknij VICE lub naciśnij Stop, gdy już popatrzysz."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+chapter = "2. Kolory"
+title = "Ramka i tło"
+text = """Kolory ekranu leżą w pamięci: adres 53280 to ramka, a 53281 tło. POKE wpisuje tam liczbę od 0 do 15. Dodaj:
+
+30 poke 53280,2:poke 53281,6
+
+Naciśnij F1 na POKE, by o nim poczytać i wkleić przykład."""
+solution = "30 poke 53280,2:poke 53281,6"
+[step.goal]
+kind = "text"
+match = "poke53280*poke53281"
+text = "Oba kolory są ustawione przez POKE"
+
+[[step]]
+title = "Zobacz efekt"
+text = "Uruchom program jeszcze raz: czerwona ramka, niebieskie tło. Najedź na 53280, by zobaczyć, czym jest ta komórka pamięci."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony ponownie"
+
+[[step]]
+chapter = "3. Pętle"
+title = "Policz kolory"
+text = """FOR ... NEXT powtarza linie. Ta pętla przeprowadza ramkę przez wszystkie 16 kolorów, z małą pustą pętlą w środku jako opóźnieniem:
+
+40 for c=0 to 15
+50 poke 53280,c
+60 for t=1 to 100:next t
+70 next c"""
+solution = """40 for c=0 to 15
+50 poke 53280,c
+60 for t=1 to 100:next t
+70 next c"""
+[step.goal]
+kind = "text"
+match = "for*next*next"
+text = "W programie jest pętla FOR z jej NEXT"
+
+[[step]]
+title = "Obejrzyj kolory"
+text = "Uruchom. Asystent w edytorze ostrzega przed pomyłkami, np. NEXT bez FOR, już podczas pisania."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+chapter = "4. Duszek"
+title = "Zrób kształt duszka"
+text = """Duszek to obrazek 24 na 21 punktów, czyli 63 bajty, który układ VIC rysuje w dowolnym miejscu. Umieść kształt pod adresem 12288 (pełny kwadrat), powiedz duszkowi 0, gdzie jest (blok 192 = 12288 / 64), nadaj mu kolor i miejsce, i włącz go:
+
+100 for i=0 to 62:poke 12288+i,255:next i
+110 poke 2040,192
+120 poke 53287,1
+130 poke 53248,100:poke 53249,100
+140 poke 53269,1"""
+solution = """100 for i=0 to 62:poke 12288+i,255:next i
+110 poke 2040,192
+120 poke 53287,1
+130 poke 53248,100:poke 53249,100
+140 poke 53269,1"""
+[step.goal]
+kind = "text"
+match = "poke53269"
+text = "Program włącza duszka 0 (POKE 53269)"
+
+[[step]]
+title = "Zbuduj i uruchom"
+text = "Zbuduj i uruchom. Biały kwadrat powinien stać na ekranie."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Sprawdź duszka z zewnątrz"
+text = "Gdy emulator działa, PageZero czyta pamięć $D015 (53269): rejestr z przełącznikami duszków. Wartość 1 znaczy, że duszek 0 jest włączony."
+[step.goal]
+kind = "mem"
+addr = 53269
+value = 1
+text = "Pamięć 53269 zawiera 1 w działającej maszynie"
+
+[[step]]
+title = "Koniec"
+text = "To cały cykl: pisz, buduj, uruchom, patrz. Naciśnij F1 na dowolnym słowie BASIC-a, by zobaczyć jego stronę z przykładem, a pozostałe samouczki znajdziesz w menu Pomoc."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, by zakończyć"
