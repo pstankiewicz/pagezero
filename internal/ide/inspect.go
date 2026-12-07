@@ -41,6 +41,9 @@ type Request struct {
 	// DisasmAt is set.
 	DisasmRows int
 	DisasmAt   bool
+	// Gfx and Heat say what WantMemGfx and WantHeat draw.
+	Gfx        GfxRequest
+	Heat       HeatRequest
 	DisasmFrom uint16
 	// History: how many instructions before the stop (default and maximum
 	// as in the settings). It is read once per stop, see [Debug.Fetch].
@@ -135,6 +138,11 @@ type Snapshot struct {
 	// Watches are the watch expressions of the project, evaluated at the
 	// stop (WantWatch).
 	Watches []WatchRow
+	// Heat is the heat map (WantHeat) and HeatTotal the instructions counted
+	// in it; Gfx is the memory drawn as graphics (WantMemGfx).
+	Heat      *image.NRGBA
+	HeatTotal uint64
+	Gfx       *image.NRGBA
 	// SID holds the registers of the SID chips asked for with WantSID.
 	SID    []SIDRegs
 	Points []debugger.Point
@@ -201,6 +209,12 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 	}
 	if req.Want&WantScreen != 0 {
 		d.fetchScreen(ctx, &snap)
+	}
+	if req.Want&WantHeat != 0 {
+		d.fetchHeat(ctx, &snap, req.Heat)
+	}
+	if req.Want&WantMemGfx != 0 {
+		d.fetchGfx(ctx, &snap, req.Gfx)
 	}
 	if req.Want&WantWatch != 0 {
 		d.fetchWatches(ctx, &snap)
