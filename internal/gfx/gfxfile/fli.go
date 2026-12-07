@@ -40,8 +40,6 @@ func fliFileLen(mode gfx.FLIMode) int {
 	switch mode {
 	case gfx.IFLI:
 		return IFLILen
-	case gfx.NUFLI:
-		return NUFLILen
 	}
 	return FLILen
 }
@@ -53,8 +51,6 @@ func fliName(mode gfx.FLIMode) string {
 		return "AFLI"
 	case gfx.IFLI:
 		return "IFLI"
-	case gfx.NUFLI:
-		return "NUFLI"
 	}
 	return "FLI"
 }
@@ -88,7 +84,7 @@ func ReadFLIBin(mode gfx.FLIMode, d []byte) (*gfx.FLI, error) {
 		return nil, err
 	}
 	n := mode.Frames()
-	var bitmap, screens, lineBg []byte
+	var bitmap, screens []byte
 	org := &fliOrigin{}
 	for i := 0; i < n; i++ {
 		blk := d[i*FLIBlockLen : (i+1)*FLIBlockLen]
@@ -100,11 +96,8 @@ func ReadFLIBin(mode gfx.FLIMode, d []byte) (*gfx.FLI, error) {
 		}
 	}
 	colour := append([]byte(nil), d[fliColourOff:fliColourOff+1000]...)
-	if mode == gfx.NUFLI {
-		lineBg = append(lineBg, d[2*FLIBlockLen:]...)
-	}
 	tail := d[fliTailOff:]
-	m, err := gfx.NewFLIFrom(mode, bitmap, screens, colour, lineBg, tail[0], tail[1])
+	m, err := gfx.NewFLIFrom(mode, gfx.FLIData{Bitmap: bitmap, Screens: screens, Colour: colour, Border: tail[0], Background: tail[1]})
 	if err == nil {
 		m.Origin = org
 	}
@@ -138,13 +131,6 @@ func WriteFLIBin(m *gfx.FLI) []byte {
 		copy(blk[fliBitmapOff:], bitmap[i*8000:(i+1)*8000])
 		blk[fliTailOff], blk[fliTailOff+1] = regs[0], regs[1]
 		out = append(out, blk...)
-	}
-	if m.Mode() == gfx.NUFLI {
-		for f := 0; f < 2; f++ {
-			for y := 0; y < 200; y++ {
-				out = append(out, m.LineBackground(f, y))
-			}
-		}
 	}
 	return out
 }

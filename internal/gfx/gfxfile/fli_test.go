@@ -19,9 +19,6 @@ func randomFLI(mode gfx.FLIMode, seed int64) *gfx.FLI {
 		f.SetFrame(rng.Intn(f.Frames()))
 		_ = f.Set(rng.Intn(w), rng.Intn(h), rng.Intn(16))
 	}
-	if mode == gfx.NUFLI {
-		_ = f.SetLineBackground(1, 30, 60, 5)
-	}
 	f.SetFrame(0)
 	return f
 }
@@ -30,7 +27,7 @@ func TestFLIFileLengths(t *testing.T) {
 	for _, tc := range []struct {
 		m   gfx.FLIMode
 		len int
-	}{{gfx.AFLI, 17409}, {gfx.FLIMulti, 17409}, {gfx.IFLI, 34816}, {gfx.NUFLI, 35216}} {
+	}{{gfx.AFLI, 17409}, {gfx.FLIMulti, 17409}, {gfx.IFLI, 34816}} {
 		b := WriteFLI(randomFLI(tc.m, 1), FLILoadAddr)
 		if len(b) != tc.len {
 			t.Errorf("%v: %d bytes, want %d", tc.m, len(b), tc.len)
@@ -42,7 +39,7 @@ func TestFLIFileLengths(t *testing.T) {
 }
 
 func TestFLIRoundTrip(t *testing.T) {
-	for _, m := range []gfx.FLIMode{gfx.AFLI, gfx.FLIMulti, gfx.IFLI, gfx.NUFLI} {
+	for _, m := range []gfx.FLIMode{gfx.AFLI, gfx.FLIMulti, gfx.IFLI} {
 		f := randomFLI(m, 2)
 		b := WriteFLI(f, FLILoadAddr)
 		g, load, err := ReadFLI(m, b)
@@ -90,7 +87,7 @@ func TestFLIReadRefusesBadSize(t *testing.T) {
 	if _, _, err := ReadFLI(gfx.IFLI, make([]byte, 17409)); err == nil {
 		t.Error("an IFLI of one block accepted")
 	}
-	if _, err := ReadFLIBin(gfx.NUFLI, nil); err == nil {
+	if _, err := ReadFLIBin(gfx.IFLI, nil); err == nil {
 		t.Error("empty file accepted")
 	}
 }
