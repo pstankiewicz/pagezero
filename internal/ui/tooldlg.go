@@ -1,0 +1,636 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"io"
+	"strconv"
+	"strings"
+
+	"gioui.org/io/clipboard"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/c64/screen"
+	"pagezero/internal/editor/buffer"
+	"pagezero/internal/editor/view"
+	"pagezero/internal/gfx/source"
+	"pagezero/internal/ide"
+	"pagezero/internal/tools"
+)
+
+// The tool dialogs: a small form (text fields and choices), a preview of the
+// result and the buttons that put it into the code or on the clipboard. The
+// table generator, the gradient designer, the text converter and the
+// calculator are all one toolDlg with their own fields and their own compute
+// function; the maths is in package tools.
+
+type tdField struct {
+	key  string         // message ID of the label
+	ed   *widget.Editor // a text field, or nil for a choice
+	opts []string       // translated choices
+	idx  int
+	tag  hit // keyboard tag of a choice
+	row  hit // click area
+}
+
+type toolDlg struct {
+	kind   string
+	title  string
+	fields []*tdField
+	focus  int
+	req    bool // set the focus on the field next frame
+	dirty  bool
+
+	compute func(d *toolDlg)
+	// the result
+	out    []string // preview lines
+	text   string   // what Insert and Copy use
+	note   string   // translated message, an error when err is set
+	err    bool
+	swatch []int // colours to show as bars
+
+	scrim, box, bIns, bCopy, bClose hit
+}
+
+func (f *tdField) value() string {
+	if f.ed != nil {
+		return strings.TrimSpace(f.ed.Text())
+	}
+	return ""
+}
+
+func (s *state) textField(key, initial string) *tdField {
+	f := &tdField{key: key, ed: new(widget.Editor)}
+	f.ed.SingleLine, f.ed.Submit = true, true
+	f.ed.SetText(initial)
+	return f
+}
+
+func (s *state) choiceField(key string, idx int, opts ...string) *tdField {
+	return &tdField{key: key, opts: opts, idx: idx}
+}
+
+// num reads a field as a number; a bad one gives def and false.
+func (f *tdField) num(def float64) (float64, bool) {
+	v, err := tools.EvalString(f.value(), nil)
+	if err != nil {
+		return def, false
+	}
+	return v, true
+}
+
+func (f *tdField) intval(def int) (int, bool) {
+	v, ok := f.num(float64(def))
+	if !ok || v != float64(int(v)) {
+		return def, false
+	}
+	return int(v), true
+}
+
+func (s *state) registerToolCommands() {
+	s.disp.On(ide.CmdToolTable, func() { s.openTool("table") })
+	s.disp.On(ide.CmdToolGradient, func() { s.openTool("gradient") })
+	s.disp.On(ide.CmdToolText, func() { s.openTool("text") })
+	s.disp.On(ide.CmdToolCalc, func() { s.openTool("calc") })
+	s.disp.On(ide.CmdToolHex, func() { s.askHexOpen(false) })
+	s.disp.On(ide.CmdToolDisasm, func() { s.askHexOpen(true) })
+	s.disp.On(ide.CmdToolLint, s.runLint)
+	s.disp.On(ide.CmdToolLintClear, s.clearLint)
+}
+
+// dialectFields is the list of syntaxes: the one of the file being edited
+// first, then each of them.
+func (s *state) syntaxField() *tdField {
+	opts := []string{s.tr.T("tool_syntax_file")}
+	for _, d := range tools.Dialects() {
+		opts = append(opts, tools.DialectName(d))
+	}
+	return s.choiceField(s.tr.T("tool_syntax"), 0, opts...)
+}
+
+// currentDialect is the syntax of the document in the focused editor.
+func (s *state) currentDialect() source.Dialect {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		return source.ACME
+	}
+	buf := t.od.doc.Buf
+	head := string(buf.Slice(0, min(buf.Len(), 32<<10), nil))
+	d := source.DialectFor(t.od.doc.Path, head)
+	if !d.IsAsm() && d != source.C && d != source.BASIC {
+		return source.ACME
+	}
+	if d == "" {
+		return source.ACME
+	}
+	return d
+}
+
+func (td *toolDlg) dialect(s *state, f *tdField) source.Dialect {
+	if f.idx == 0 {
+		return s.currentDialect()
+	}
+	return tools.Dialects()[f.idx-1]
+}
+
+func (s *state) openTool(kind string) {
+	s.closeMenus()
+	s.pal.open = false
+	td := &toolDlg{kind: kind, req: true, dirty: true}
+	switch kind {
+	case "table":
+		td.title = s.tr.T("cmd_tools_table")
+		td.fields = []*tdField{
+			s.choiceField(s.tr.T("tbl_kind"), 0, s.tr.T("tbl_sine"), s.tr.T("tbl_cosine"), s.tr.T("tbl_expr"), s.tr.T("tbl_linear")),
+			s.textField(s.tr.T("tbl_expr_f"), "x*2"),
+			s.textField(s.tr.T("tbl_size"), "256"),
+			s.textField(s.tr.T("tbl_amp"), "127.5"),
+			s.textField(s.tr.T("tbl_off"), "127.5"),
+			s.textField(s.tr.T("tbl_periods"), "1"),
+			s.choiceField(s.tr.T("tbl_type"), 0, s.tr.T("tbl_ubyte"), s.tr.T("tbl_sbyte"), s.tr.T("tbl_uword"), s.tr.T("tbl_sword")),
+			s.choiceField(s.tr.T("tbl_split"), 0, s.tr.T("tool_off"), s.tr.T("tool_on")),
+			s.textField(s.tr.T("tool_name"), "sine"),
+			s.syntaxField(),
+		}
+		td.compute = s.computeTable
+	case "gradient":
+		td.title = s.tr.T("cmd_tools_gradient")
+		td.fields = []*tdField{
+			s.textField(s.tr.T("grad_stops"), "blue"),
+			s.textField(s.tr.T("grad_hold"), "1"),
+			s.choiceField(s.tr.T("grad_mirror"), 1, s.tr.T("tool_off"), s.tr.T("tool_on")),
+			s.textField(s.tr.T("grad_length"), "0"),
+			s.textField(s.tr.T("tool_name"), "colours"),
+			s.syntaxField(),
+		}
+		td.compute = s.computeGradient
+	case "text":
+		td.title = s.tr.T("cmd_tools_text")
+		td.fields = []*tdField{
+			s.textField(s.tr.T("txt_text"), "HELLO {red}WORLD"),
+			s.choiceField(s.tr.T("txt_mode"), 0, s.tr.T("txt_petscii"), s.tr.T("txt_screen"), s.tr.T("txt_decode")),
+			s.choiceField(s.tr.T("txt_set"), 0, s.tr.T("txt_upper"), s.tr.T("txt_lower")),
+			s.choiceField(s.tr.T("txt_braces"), 1, s.tr.T("tool_off"), s.tr.T("tool_on")),
+			s.textField(s.tr.T("txt_pad_start"), "0"),
+			s.textField(s.tr.T("txt_pad_end"), "0"),
+			s.choiceField(s.tr.T("txt_term"), 0, s.tr.T("txt_term_none"), "$00", "$FF", s.tr.T("txt_term_bit7")),
+			s.textField(s.tr.T("tool_name"), "text"),
+			s.syntaxField(),
+		}
+		td.compute = s.computeText
+	case "calc":
+		td.title = s.tr.T("cmd_tools_calc")
+		td.fields = []*tdField{
+			s.textField(s.tr.T("calc_expr"), "$d018 + 1"),
+			s.choiceField(s.tr.T("calc_bits"), 1, "8", "16"),
+			s.choiceField(s.tr.T("calc_clock"), 0, "PAL", "NTSC"),
+		}
+		td.compute = s.computeCalc
+	}
+	s.td = td
+}
+
+func (s *state) closeTool() {
+	s.td = nil
+	s.refocus()
+}
+
+func (s *state) emitOpts(td *toolDlg, name, syn *tdField, word, signed bool) tools.EmitOpts {
+	return tools.EmitOpts{Dialect: td.dialect(s, syn), Name: name.value(), Word: word, Signed: signed}
+}
+
+func (s *state) computeTable(td *toolDlg) {
+	f := td.fields
+	td.out, td.text, td.note, td.err = nil, "", "", false
+	fail := func(msg string) { td.note, td.err = msg, true }
+	size, ok := f[2].intval(0)
+	if !ok {
+		fail(s.tr.T("tbl_bad_size"))
+		return
+	}
+	amp, ok1 := f[3].num(0)
+	off, ok2 := f[4].num(0)
+	per, ok3 := f[5].num(1)
+	if !ok1 || !ok2 || !ok3 {
+		fail(s.tr.T("tool_bad_number"))
+		return
+	}
+	spec := tools.TableSpec{Kind: tools.TableKind(f[0].idx), Expr: f[1].value(), Size: size, Amplitude: amp, Offset: off, Periods: per,
+		Word: f[6].idx >= 2, Signed: f[6].idx == 1 || f[6].idx == 3}
+	tb, err := tools.Generate(spec)
+	if err != nil {
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		return
+	}
+	lo, hi := spec.Range()
+	td.out = append(td.out, tb.Chart(lo, hi, 64, 8)...)
+	o := s.emitOpts(td, f[8], f[9], spec.Word, spec.Signed)
+	if f[7].idx == 1 && spec.Word {
+		td.text = tools.EmitSplit(tb.Values, o)
+	} else {
+		td.text = tools.Emit(tb.Values, o)
+	}
+	td.out = append(td.out, "")
+	td.out = append(td.out, strings.Split(strings.TrimRight(td.text, "\n"), "\n")...)
+	if tb.Clipped > 0 {
+		td.note = s.tr.TF("tbl_clipped", map[string]any{"N": tb.Clipped})
+	}
+}
+
+func (s *state) computeGradient(td *toolDlg) {
+	f := td.fields
+	td.out, td.text, td.note, td.err, td.swatch = nil, "", "", false, nil
+	hold, ok1 := f[1].intval(1)
+	length, ok2 := f[3].intval(0)
+	if !ok1 || !ok2 {
+		td.note, td.err = s.tr.T("tool_bad_number"), true
+		return
+	}
+	vals, err := tools.Gradient(tools.GradientSpec{Stops: f[0].value(), Hold: hold, Mirror: f[2].idx == 1, Length: length})
+	if err != nil {
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		return
+	}
+	td.swatch = vals
+	td.text = tools.Emit(vals, s.emitOpts(td, f[4], f[5], false, false))
+	td.out = strings.Split(strings.TrimRight(td.text, "\n"), "\n")
+	td.note = s.tr.TF("grad_count", map[string]any{"N": len(vals)})
+}
+
+func (s *state) computeText(td *toolDlg) {
+	f := td.fields
+	td.out, td.text, td.note, td.err = nil, "", "", false
+	lower := f[2].idx == 1
+	if f[1].idx == 2 { // bytes to text
+		b, err := tools.ParseBytes(f[0].value())
+		if err != nil {
+			td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+			return
+		}
+		td.text = tools.Decode(b, false, lower)
+		td.out = []string{td.text}
+		return
+	}
+	ps, ok1 := f[4].intval(0)
+	pe, ok2 := f[5].intval(0)
+	if !ok1 || !ok2 {
+		td.note, td.err = s.tr.T("tool_bad_number"), true
+		return
+	}
+	spec := tools.TextSpec{Text: f[0].ed.Text(), Screen: f[1].idx == 1, Lower: lower, Braces: f[3].idx == 1,
+		PadStart: ps, PadEnd: pe, Terminator: -1}
+	switch f[6].idx {
+	case 1:
+		spec.Terminator = 0
+	case 2:
+		spec.Terminator = 0xFF
+	case 3:
+		spec.Bit7 = true
+	}
+	b, err := tools.Convert(spec)
+	if err != nil {
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		return
+	}
+	vals := make([]int, len(b))
+	for i, c := range b {
+		vals[i] = int(c)
+	}
+	td.text = tools.Emit(vals, s.emitOpts(td, f[7], f[8], false, false))
+	td.out = strings.Split(strings.TrimRight(td.text, "\n"), "\n")
+	td.note = s.tr.TF("txt_count", map[string]any{"N": len(b)})
+}
+
+func (s *state) computeCalc(td *toolDlg) {
+	f := td.fields
+	td.out, td.text, td.note, td.err = nil, "", "", false
+	bits := 8
+	if f[1].idx == 1 {
+		bits = 16
+	}
+	r, err := tools.Calc(f[0].value(), tools.CalcOpts{Bits: bits, NTSC: f[2].idx == 1})
+	if err != nil {
+		td.note, td.err = s.tr.TF("tool_error", map[string]any{"Err": err}), true
+		return
+	}
+	td.text = r.Hex()
+	line := func(txt string) { td.out = append(td.out, txt) }
+	td.out = append(td.out, "  hex   "+r.Hex(), "  dec   "+r.Dec(), "  "+s.tr.T("calc_signed")+"   "+r.SignedDec(), "  bin   "+r.Bin())
+	if r.ASCII != 0 {
+		td.out = append(td.out, "  char  '"+string(r.ASCII)+"'")
+	}
+	line(s.tr.TF("calc_vic", map[string]any{"Bank": r.Bank, "Base": strconv.Itoa(r.Bank * 0x4000), "Bits": r.BankBits, "Off": strconv.Itoa(r.Offset)}))
+	if r.PointerOK {
+		line(s.tr.TF("calc_sprite", map[string]any{"Ptr": r.SpritePointer}))
+	}
+	if bits == 8 {
+		line(s.tr.TF("calc_d018", map[string]any{"Screen": strconv.Itoa(r.Screen), "Charset": strconv.Itoa(r.Charset)}))
+	}
+	if r.Wrapped {
+		td.note = s.tr.TF("calc_wrapped", map[string]any{"Exact": r.Exact, "Bits": bits})
+	} else if r.Fraction {
+		td.note = s.tr.T("calc_fraction")
+	}
+}
+
+// insertAtCaret puts text into the shown code document at the caret, on
+// lines of its own, as one undo step.
+func (s *state) insertAtCaret(txt string) bool {
+	t := s.fgroup().cur()
+	if t == nil || t.od == nil {
+		s.status = s.tr.T("tool_no_editor")
+		return false
+	}
+	buf := t.od.doc.Buf
+	at := t.ed.CaretOffset()
+	if at > 0 && buf.ByteAt(at-1) != '\n' {
+		txt = "\n" + txt
+	}
+	if !strings.HasSuffix(txt, "\n") {
+		txt += "\n"
+	}
+	if _, err := buf.Edit(at, at, []byte(txt), buffer.Other); err != nil {
+		s.status = s.tr.TF("tool_error", map[string]any{"Err": err})
+		return false
+	}
+	if hl := t.od.ed.HL; hl != nil {
+		hl.Reset()
+	}
+	t.ed.SetCaret(at + len(txt))
+	return true
+}
+
+func (s *state) toolInsert() {
+	td := s.td
+	if td == nil || td.text == "" {
+		return
+	}
+	if s.insertAtCaret(td.text) {
+		s.status = s.tr.T("tool_inserted")
+		s.closeTool()
+	}
+}
+
+func (s *state) toolCopy() {
+	if td := s.td; td != nil && td.text != "" {
+		s.gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(td.text))})
+		s.status = s.tr.T("tool_copied")
+	}
+}
+
+func (s *state) layoutTool(gtx layout.Context) {
+	td := s.td
+	if td == nil {
+		return
+	}
+	win := gtx.Constraints.Max
+	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	_ = area(gtx, &td.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
+
+	// The editors' events: any change recomputes the result.
+	for _, f := range td.fields {
+		if f.ed == nil {
+			continue
+		}
+		for {
+			ev, ok := f.ed.Update(gtx)
+			if !ok {
+				break
+			}
+			switch ev.(type) {
+			case widget.ChangeEvent:
+				td.dirty = true
+			case widget.SubmitEvent:
+				s.toolInsert()
+				if s.td == nil {
+					return
+				}
+			}
+		}
+	}
+	if td.focus >= len(td.fields) {
+		td.focus = 0
+	}
+	cur := td.fields[td.focus]
+	var ftag event.Tag = &cur.tag
+	if cur.ed != nil {
+		ftag = cur.ed
+	}
+	if td.req {
+		// The tag is known to the router only after it was drawn once: ask
+		// again until the focus is there.
+		if gtx.Focused(ftag) {
+			td.req = false
+		} else {
+			gtx.Execute(key.FocusCmd{Tag: ftag})
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	fs := []event.Filter{
+		key.Filter{Focus: ftag, Name: key.NameEscape},
+		key.Filter{Focus: ftag, Name: key.NameTab, Optional: key.ModShift},
+		key.Filter{Focus: ftag, Name: key.NameUpArrow},
+		key.Filter{Focus: ftag, Name: key.NameDownArrow},
+	}
+	if cur.ed == nil {
+		fs = append(fs, key.FocusFilter{Target: ftag})
+	}
+	if cur.ed == nil {
+		for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameSpace, key.NameReturn, key.NameEnter} {
+			fs = append(fs, key.Filter{Focus: ftag, Name: n})
+		}
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		n := len(td.fields)
+		switch ke.Name {
+		case key.NameEscape:
+			s.closeTool()
+			return
+		case key.NameTab:
+			if ke.Modifiers.Contain(key.ModShift) {
+				td.focus = (td.focus + n - 1) % n
+			} else {
+				td.focus = (td.focus + 1) % n
+			}
+			td.req = true
+		case key.NameUpArrow:
+			td.focus = (td.focus + n - 1) % n
+			td.req = true
+		case key.NameDownArrow:
+			td.focus = (td.focus + 1) % n
+			td.req = true
+		case key.NameLeftArrow:
+			cur.idx = (cur.idx + len(cur.opts) - 1) % len(cur.opts)
+			td.dirty = true
+		case key.NameRightArrow, key.NameSpace:
+			cur.idx = (cur.idx + 1) % len(cur.opts)
+			td.dirty = true
+		case key.NameReturn, key.NameEnter:
+			s.toolInsert()
+			if s.td == nil {
+				return
+			}
+		}
+	}
+	if td.dirty {
+		td.dirty = false
+		td.compute(td)
+	}
+
+	// The box.
+	titleSp, bodySp, monoSp := unit.Sp(14), unit.Sp(13), unit.Sp(12)
+	pad, gap := gtx.Dp(16), gtx.Dp(8)
+	rowH := gtx.Dp(26)
+	boxW := min(gtx.Dp(720), win.X-2*gtx.Dp(16))
+	innerW := boxW - 2*pad
+	labelW := gtx.Dp(190)
+	titleH, lineH, btnH := s.textH(gtx, titleSp), s.textH(gtx, monoSp), gtx.Dp(28)
+	fixed := 2*pad + titleH + gap + len(td.fields)*(rowH+gtx.Dp(2)) + gap + lineH + gap + btnH
+	if len(td.swatch) > 0 {
+		fixed += gtx.Dp(24) + gap
+	}
+	nOut := max(min((win.Y-fixed-gtx.Dp(24))/lineH, len(td.out)), 0)
+	boxH := fixed + nOut*lineH
+	y0 := max((win.Y-boxH)/4, 0)
+	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
+	_ = area(gtx, &td.box, box, pointer.Press, pointer.CursorDefault)
+	fill(gtx, box, colPopup)
+	outline(gtx, box, colBorder)
+
+	x0, y := box.Min.X+pad, box.Min.Y+pad
+	s.drawText(gtx, image.Pt(x0, y), td.title, titleSp, colText, innerW)
+	y += titleH + gap
+	for i, f := range td.fields {
+		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
+		for _, pe := range area(gtx, &f.row, r, pointer.Press, pointer.CursorPointer) {
+			if pe.Kind == pointer.Press {
+				td.focus, td.req = i, true
+				if f.ed == nil {
+					if pe.Buttons.Contain(pointer.ButtonSecondary) {
+						f.idx = (f.idx + len(f.opts) - 1) % len(f.opts)
+					} else {
+						f.idx = (f.idx + 1) % len(f.opts)
+					}
+					td.dirty = true
+				}
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		focused := i == td.focus
+		if f.ed != nil && gtx.Focused(f.ed) && !focused {
+			td.focus = i
+			focused = true
+		}
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), f.key, bodySp, colDim, labelW)
+		in := image.Rect(x0+labelW, y, box.Max.X-pad, y+rowH)
+		fill(gtx, in, colBg)
+		if focused {
+			outline(gtx, in, colFocus)
+		}
+		if f.ed != nil {
+			func() {
+				defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
+				g := gtx
+				g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+				m := material.Editor(s.th, f.ed, "")
+				m.TextSize, m.Color = bodySp, colText
+				m.Layout(g)
+			}()
+		} else {
+			cl := clip.Rect(in).Push(gtx.Ops)
+			event.Op(gtx.Ops, &f.tag)
+			cl.Pop()
+			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), "< "+f.opts[f.idx]+" >", bodySp, colText, in.Dx())
+		}
+		y += rowH + gtx.Dp(2)
+	}
+	y += gap
+	// The message.
+	if td.note != "" {
+		c := colDim
+		if td.err {
+			c = colError
+		}
+		s.drawText(gtx, image.Pt(x0, y), td.note, bodySp, c, innerW)
+	}
+	y += lineH + gap
+	if len(td.swatch) > 0 {
+		pal := s.palette()
+		w := max(min(innerW/len(td.swatch), gtx.Dp(14)), 1)
+		for i, c := range td.swatch {
+			if (i+1)*w > innerW {
+				break
+			}
+			fill(gtx, image.Rect(x0+i*w, y, x0+(i+1)*w, y+gtx.Dp(24)), paletteColour(pal, c))
+		}
+		y += gtx.Dp(24) + gap
+	}
+	for i := 0; i < nOut; i++ {
+		s.monoText(gtx, image.Pt(x0, y), td.out[i], monoSp, colText, innerW)
+		y += lineH
+	}
+	y = box.Max.Y - pad - btnH
+	bx := x0
+	for _, b := range []struct {
+		label string
+		tag   *hit
+		act   func()
+	}{
+		{s.tr.T("tool_insert"), &td.bIns, s.toolInsert},
+		{s.tr.T("tool_copy"), &td.bCopy, s.toolCopy},
+		{s.tr.T("btn_close"), &td.bClose, s.closeTool},
+	} {
+		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
+		r := image.Rect(bx, y, bx+bw, y+btnH)
+		for _, pe := range area(gtx, b.tag, r, pointer.Press, pointer.CursorPointer) {
+			if pe.Kind == pointer.Press {
+				b.act()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		fill(gtx, r, colHover)
+		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(16), y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, colText, 0)
+		bx += bw + gap
+		if s.td == nil {
+			return
+		}
+	}
+}
+
+func paletteColour(p *screen.Palette, c int) color.NRGBA { return p[c&15] }
+
+// monoText draws one line in the monospace font.
+func (s *state) monoText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) {
+	if txt == "" {
+		return
+	}
+	lb := material.Label(s.th, size, txt)
+	lb.Color, lb.MaxLines, lb.Font = c, 1, view.MonoFont
+	wmax := maxW
+	if wmax <= 0 {
+		wmax = 1 << 20
+	}
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(wmax, 1<<16)}
+	defer op.Offset(p).Push(gtx.Ops).Pop()
+	if maxW > 0 {
+		defer clip.Rect{Max: image.Pt(maxW, 1<<16)}.Push(gtx.Ops).Pop()
+	}
+	lb.Layout(g)
+}

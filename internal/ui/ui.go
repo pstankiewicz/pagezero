@@ -178,6 +178,9 @@ type state struct {
 	fb      findBar
 	modal   *modalState
 	np      newProject
+	binReq  bool               // the hex tab takes the keyboard on the next frame
+	td      *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
+	lint    []problems.Problem // findings of the 6502 performance lint
 	dlg     dialogs
 	version string
 	wcache  map[textKey]int
@@ -275,6 +278,7 @@ func newState(opts Options, wake func()) *state {
 	s.panel.init()
 	s.registerCommands()
 	s.registerGfxCommands()
+	s.registerToolCommands()
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
 	s.registerSIDCommands()
@@ -538,6 +542,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutNewProject(gtx)
+	s.layoutTool(gtx)
 	s.layoutModal(gtx)
 	if s.ed.Buf.Version() != version && s.status != "" {
 		s.status = ""

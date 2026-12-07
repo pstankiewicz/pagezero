@@ -96,6 +96,19 @@ const (
 	CmdGfxExportPointers Command = "gfx.exportPointers"
 	CmdGfxCloseTab       Command = "gfx.closeTab"
 
+	// The built-in tools of the Tools menu. The first four open a dialog;
+	// CmdToolHex and CmdToolDisasm open a file in the hex or the disassembly
+	// view; CmdToolLint checks the shown assembler file for slow code and
+	// CmdToolLintClear removes its findings from the Problems panel.
+	CmdToolTable     Command = "tools.table"
+	CmdToolGradient  Command = "tools.gradient"
+	CmdToolText      Command = "tools.text"
+	CmdToolCalc      Command = "tools.calc"
+	CmdToolHex       Command = "tools.hex"
+	CmdToolDisasm    Command = "tools.disasm"
+	CmdToolLint      Command = "tools.lint"
+	CmdToolLintClear Command = "tools.lintClear"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
@@ -214,6 +227,7 @@ var AllCommands = []Command{
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
+	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdEditContextMenu,
 	CmdHelpAbout, CmdHelpKeymap,
 }

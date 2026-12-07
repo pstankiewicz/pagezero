@@ -102,6 +102,12 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return session
 	case ide.CmdPreviewOptimize:
 		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
+	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolCalc, ide.CmdToolGradient:
+		return true
+	case ide.CmdToolLint:
+		return code
+	case ide.CmdToolLintClear:
+		return len(s.lint) > 0
 	case ide.CmdGfxExportPNG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
@@ -233,7 +239,10 @@ func (s *state) initMenu() {
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
-			return cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG, ide.CmdGfxExportPointers)
+			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolCalc), sepItem,
+				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
+				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
+				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxExportPNG, ide.CmdGfxExportPointers))
 		}},
 		{s.tr.T("menu_music"), func() []menuItem {
 			return join(cmds(ide.CmdMusicToggle, ide.CmdSFXToggle), sepItem,

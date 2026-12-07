@@ -124,6 +124,8 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 		s.layoutImport(gtx)
 	case t.gt != nil:
 		s.layoutGfxTab(gtx, t.gt, focused)
+	case t.bt != nil:
+		s.layoutBinTab(gtx, t.bt, focused)
 	default:
 		od := t.od
 		if t.ed != od.ed {

@@ -208,6 +208,22 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_timeline_cancel")
 	case ide.CmdGfxEditAtCaret:
 		return s.tr.T("cmd_gfx_editAtCaret")
+	case ide.CmdToolTable:
+		return s.tr.T("cmd_tools_table")
+	case ide.CmdToolGradient:
+		return s.tr.T("cmd_tools_gradient")
+	case ide.CmdToolText:
+		return s.tr.T("cmd_tools_text")
+	case ide.CmdToolCalc:
+		return s.tr.T("cmd_tools_calc")
+	case ide.CmdToolHex:
+		return s.tr.T("cmd_tools_hex")
+	case ide.CmdToolDisasm:
+		return s.tr.T("cmd_tools_disasm")
+	case ide.CmdToolLint:
+		return s.tr.T("cmd_tools_lint")
+	case ide.CmdToolLintClear:
+		return s.tr.T("cmd_tools_lintClear")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
 	case ide.CmdGfxOpen:

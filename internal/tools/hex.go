@@ -47,6 +47,8 @@ type HexDoc struct {
 	undo  []hexEdit
 	redo  []hexEdit
 	clean int // len(undo) when the document was last saved; -1: not reachable
+	// Ver counts the changes, for views that cache what they derive.
+	Ver   uint64
 	group int
 	// A byte being typed one digit at a time: the second digit goes to the
 	// same byte and into the same undo step.
@@ -162,6 +164,7 @@ func (d *HexDoc) set(off int, v byte, same bool) error {
 		d.group++
 	}
 	d.data[off] = v
+	d.Ver++
 	d.push(hexEdit{off: off, old: old, new: v, group: d.group})
 	return nil
 }
@@ -233,6 +236,7 @@ func (d *HexDoc) Undo() (off int, ok bool) {
 	for n > 0 && d.undo[n-1].group == g {
 		e := d.undo[n-1]
 		d.data[e.off] = e.old
+		d.Ver++
 		d.redo = append(d.redo, e)
 		off = e.off
 		n--
@@ -251,6 +255,7 @@ func (d *HexDoc) Redo() (off int, ok bool) {
 	for n > 0 && d.redo[n-1].group == g {
 		e := d.redo[n-1]
 		d.data[e.off] = e.new
+		d.Ver++
 		d.undo = append(d.undo, e)
 		off = e.off
 		n--

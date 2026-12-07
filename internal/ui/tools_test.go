@@ -1,0 +1,145 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gioui.org/io/key"
+
+	"pagezero/internal/ide"
+	"pagezero/internal/toolchain"
+)
+
+func TestToolTableInsertsAtCaret(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	s.runCommand(ide.CmdToolTable)
+	h.frame()
+	if s.td == nil || !strings.Contains(s.td.text, "!byte") || len(s.td.out) < 9 {
+		t.Fatalf("dialog %+v", s.td)
+	}
+	// A bad size shows an error and nothing to insert.
+	s.td.fields[2].ed.SetText("0")
+	h.frame()
+	if !s.td.err || s.td.text != "" {
+		t.Fatalf("bad size: %q %v", s.td.note, s.td.err)
+	}
+	s.td.fields[2].ed.SetText("4")
+	s.td.fields[3].ed.SetText("100")
+	s.td.fields[4].ed.SetText("100")
+	h.frame()
+	want := "sine\n        !byte $64, $C8, $64, $00\n"
+	if s.td.text != want {
+		t.Fatalf("got %q want %q", s.td.text, want)
+	}
+	h.press(key.NameReturn, 0)
+	h.frame()
+	if s.td != nil || !strings.Contains(string(s.doc.Buf.Bytes()), want) {
+		t.Fatalf("dialog open %v, text %q status %q focus %d", s.td != nil, s.doc.Buf.Bytes(), s.status, s.td.focus)
+	}
+}
+
+func TestToolDialogsOpenAndCompute(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	for _, c := range []ide.Command{ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolCalc} {
+		s.runCommand(c)
+		h.frame()
+		if s.td == nil || s.td.text == "" || s.td.err {
+			t.Fatalf("%s: %+v", c, s.td)
+		}
+		h.press(key.NameEscape, 0)
+		h.frame()
+		if s.td != nil {
+			t.Fatalf("%s: Escape did not close", c)
+		}
+	}
+	s.runCommand(ide.CmdToolCalc)
+	h.frame()
+	s.td.fields[0].ed.SetText("$ff + 1")
+	s.td.fields[1].idx = 0
+	h.frame()
+	if !strings.Contains(s.td.note, "wraps") {
+		t.Fatalf("note %q", s.td.note)
+	}
+}
+
+func TestHexTabEditsAndSaves(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	p := filepath.Join(t.TempDir(), "a.prg")
+	if err := os.WriteFile(p, []byte{0x01, 0x08, 0xA9, 0x00, 0x8D, 0x20, 0xD0, 0x60}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !s.openPath(p) {
+		t.Fatal("not opened")
+	}
+	h.frame()
+	cur := s.fgroup().cur()
+	if cur == nil || cur.bt == nil || cur.bt.disasm {
+		t.Fatalf("tab %+v", cur)
+	}
+	bt := cur.bt
+	bt.cur = 3
+	h.press("E", 0)
+	h.press("5", 0)
+	h.frame()
+	if bt.doc.At(3) != 0xE5 || !bt.doc.Modified() {
+		t.Fatalf("byte %02x", bt.doc.At(3))
+	}
+	h.press("Z", key.ModShortcut)
+	h.frame()
+	if bt.doc.At(3) != 0 {
+		t.Fatalf("undo: %02x", bt.doc.At(3))
+	}
+	h.press(key.NameTab, 0)
+	h.frame()
+	if !bt.disasm || len(bt.listing().Lines) != 3 {
+		t.Fatalf("disasm %v lines %v", bt.disasm, bt.list)
+	}
+	h.press("D", 0)
+	h.frame()
+	if bt.listing().Lines[0].Kind != 1 {
+		t.Fatalf("mark: %+v", bt.listing().Lines[0])
+	}
+	bt.doc.Set(3, 1)
+	if !s.saveBin(bt) {
+		t.Fatal("save")
+	}
+	if got, _ := os.ReadFile(p); got[3] != 1 {
+		t.Fatalf("file %x", got)
+	}
+}
+
+func TestLintCommandFillsProblems(t *testing.T) {
+	h := newHarness(t, "", nil)
+	s := h.s
+	p := filepath.Join(t.TempDir(), "x.asm")
+	if err := os.WriteFile(p, []byte("* = $1000\nloop lda $2010,x\n dex\n bne loop\n jsr loop\n rts\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.openPath(p)
+	h.frame()
+	if !isAsm(s.cur) {
+		t.Skip("document is not seen as assembler")
+	}
+	s.runCommand(ide.CmdToolLint)
+	h.frame()
+	n := 0
+	for i := range s.probs.Len() {
+		p := s.probs.At(i)
+		if p.Severity == toolchain.Warning || p.Severity == toolchain.Info {
+			n++
+		}
+	}
+	if n < 2 {
+		t.Fatalf("hints %d, status %q", n, s.status)
+	}
+	s.runCommand(ide.CmdToolLintClear)
+	h.frame()
+	if len(s.lint) != 0 {
+		t.Fatal("not cleared")
+	}
+}
