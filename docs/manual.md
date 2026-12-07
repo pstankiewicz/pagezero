@@ -883,8 +883,8 @@ large files, are left alone and counted.
 
 ### 9.1 The Git panel
 
-`Git > Toggle Git Panel` (Ctrl/Cmd+Shift+G) opens a panel under the editor
-with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
+`Git > Toggle Git Panel` (Ctrl+Shift+G; also Ctrl on a Mac, where
+Cmd+Shift+G is Find Previous) opens a panel under the editor with three tabs: **Changes**, **Branches** and **History**. It uses the `git`
 program of `tools.git` (or `git` in PATH) and nothing else: there is no git
 library in PageZero.
 
@@ -1542,7 +1542,7 @@ Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
-| Mod+Shift+G | Toggle Git Panel |
+| Ctrl+Shift+G (also on a Mac) | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
 | Mod+N, Mod+O | New File, Open File |

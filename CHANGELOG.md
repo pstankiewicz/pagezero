@@ -73,7 +73,7 @@ and F4. A user manual (`docs/manual.md`, `MANUAL.md` in every package) is new.
 - 6502 panel for assembler, BASIC, structured BASIC, C and Prog8: cycles, bytes,
   raster budget, compiler comparison, optimisation level, cc65 runtime help.
 - Git change markers in the gutter and Compare with HEAD.
-- Git panel (Git menu, Ctrl/Cmd+Shift+G): status with ahead/behind, staged,
+- Git panel (Git menu, Ctrl+Shift+G, also on a Mac): status with ahead/behind, staged,
   unstaged, untracked and conflicted files, stage, unstage and discard, diffs,
   commit and amend, pull (fast-forward only by default, `[git] pull` for
   rebase or merge), push with set-upstream, fetch with cancel, branches

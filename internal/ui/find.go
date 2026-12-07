@@ -471,19 +471,6 @@ func (s *state) countText() string {
 	return s.tr.TF("find_total", map[string]any{"Total": itoa(n) + plus})
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var d [20]byte
-	i := len(d)
-	for ; n > 0; n /= 10 {
-		i--
-		d[i] = byte('0' + n%10)
-	}
-	return string(d[i:])
-}
-
 // ---- drawing ----
 
 // barButton draws a button in r and reports a click.

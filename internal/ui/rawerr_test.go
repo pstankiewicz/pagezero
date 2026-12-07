@@ -18,6 +18,7 @@ var rawErrorUses = map[string]int{
 	"diskcmd.go":    1, // the last resort of diskErr, after every known disk error has its own message
 	"find.go":       1,
 	"gfx_import.go": 1,
+	"gitpanel.go":   2, // the text of git itself, or of the system when git cannot start
 	"memmap.go":     1,
 	"music.go":      2,
 	"preview.go":    3,

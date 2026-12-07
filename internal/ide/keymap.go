@@ -54,7 +54,7 @@ const (
 var vscodeBindings = []Binding{
 	{CmdBuild, "B", mod | shift, false},
 	{CmdToggleProblems, "M", mod | shift, false},
-	{CmdGitToggle, "G", mod | shift, false},
+	gitToggleKey(),
 	{CmdRun, key.NameF5, ctrl, false},
 	{CmdStop, key.NameF5, shift, false},
 	{CmdDebug, key.NameF5, 0, false},
@@ -124,6 +124,15 @@ func vscodeReplace() Binding {
 		return Binding{CmdEditReplace, "F", mod | alt, false}
 	}
 	return Binding{CmdEditReplace, "H", mod, false}
+}
+
+// gitToggleKey is Ctrl+Shift+G, as in VS Code. On macOS Cmd+Shift+G is Find
+// Previous, so the Git panel takes the real Control key there, as VS Code does.
+func gitToggleKey() Binding {
+	if runtime.GOOS == "darwin" {
+		return Binding{CmdGitToggle, "G", ctrl | shift, false}
+	}
+	return Binding{CmdGitToggle, "G", mod | shift, false}
 }
 
 // findNextMac and findPrevMac are Cmd+G and Cmd+Shift+G on macOS. Elsewhere
