@@ -68,7 +68,8 @@ chips = [
   it. Put your own copy in the project and name it with `eapi = "path"` in the
   target (`easyflash` only). The file is checked: 768 bytes, or 770 with a
   PRG load address of `$C000` (or `$B800`), and the signature `eapi` in its
-  first four bytes. It is placed in the ROMH chip of bank 0 at `$B800` (offset
+  first four bytes, in ASCII (`$65 $61 $70 $69`) or PETSCII (`$45 $41 $50 $49`, what
+  `!pet "eapi"` writes). The check was not verified against a real EAPI file. It is placed in the ROMH chip of bank 0 at `$B800` (offset
   `$1800`; the CPU sees it at `$F800` in Ultimax mode), where programs and
   libraries look for it. It is a normal input for overlap checks: boot code
   must not use `$B800-$BAFF`. Without `eapi` nothing is added; placing the

@@ -338,7 +338,7 @@ func (b *Builder) Cartridge() (*Cartridge, error) {
 // The EasyFlash API (EAPI) is code the programmer calls to write the flash.
 // It is 768 bytes, built to run at $C000, and sits in the ROMH chip of bank 0
 // at $B800 (offset $1800; $F800 in Ultimax mode). The image starts with the
-// signature "eapi". PageZero never carries it: the project supplies the file.
+// signature "eapi", in ASCII or in PETSCII ($45 $41 $50 $49). PageZero never carries it: the project supplies the file.
 const (
 	EAPISize = 768
 	EAPIAddr = 0xB800
@@ -357,7 +357,8 @@ func ParseEAPI(data []byte) ([]byte, error) {
 	if len(data) != EAPISize {
 		return nil, fail(CodeEAPI, "%d bytes (768, or 770 with a load address)", len(data))
 	}
-	if string(data[:4]) != "eapi" {
+	if sig := string(data[:4]); sig != "eapi" && sig != "EAPI" {
+		// "eapi" is $65 $61 $70 $69; !pet "eapi" gives $45 $41 $50 $49.
 		return nil, fail(CodeEAPI, "no \"eapi\" signature at the start")
 	}
 	return data, nil

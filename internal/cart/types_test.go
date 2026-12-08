@@ -257,6 +257,22 @@ func TestEAPI(t *testing.T) {
 	}
 }
 
+func TestEAPIPetscii(t *testing.T) {
+	img := eapiImage()
+	copy(img, []byte{0x45, 0x41, 0x50, 0x49})
+	if _, err := ParseEAPI(img); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := NewBuilder(KindEasyFlash, "x")
+	if err := b.PlaceEAPI(append([]byte{0x00, 0xC0}, img...)); err != nil {
+		t.Fatal(err)
+	}
+	copy(img, []byte{0x45, 0x41, 0x50, 0x4A})
+	if _, err := ParseEAPI(img); err == nil {
+		t.Fatal("accepted")
+	}
+}
+
 func TestEAPIRejects(t *testing.T) {
 	img := eapiImage()
 	badSig := append([]byte(nil), img...)
