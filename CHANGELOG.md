@@ -94,6 +94,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   KDE), and Format in the JetBrains keymap is Alt+Shift+F, as in the VS Code
   keymap (Ctrl+Alt+L locks the screen on Ubuntu and Xfce and is AltGr+L on
   Windows). macOS is unchanged.
+- Import as NUFLI chooses the layers of the mode line by line, like the other
+  FLI modes: the ink and paper of each 8x2 cell, the colour of each underlay
+  sprite for every pair of lines and the colours of the sprites over the bug
+  cells, then each sprite and bitmap bit. It no longer converts as a hires
+  bitmap first; the preview and the error are those of the picture as it
+  renders.
+- Sample harness: `PAGEZERO_GFX_SAMPLES` now also reads CharPad `.ctm` files
+  (versions 1-7 must write back byte for byte; versions 8 and 9 are logged).
+  CharPad Pro versions 8 and 9 are still refused: no layout is documented.
 
 ## [1.1.0] - 2026-12-08
 

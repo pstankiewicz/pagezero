@@ -237,6 +237,17 @@ Some design points that are easy to miss:
   exporter), KickAssembler warnings and DASM and the Windows path shapes of
   the Java tools, oscar64 and llvm-mos on Windows and Linux, C++ sources and
   locals the C compilers keep in registers.
+- **Graphics sample files.** NUFLI, FLI Designer 2 and CharPad are tested with
+  synthetic files only; CharPad Pro versions 8 and 9 are refused because no
+  layout of them is documented (the Subchrist Software site refused an
+  automated download, and nothing was guessed). To check real files, put them
+  in a folder outside the repository (never commit them) and run
+  `PAGEZERO_GFX_SAMPLES=/path/to/folder go test ./internal/gfx/gfxfile
+  ./internal/gfx/display -run Samples -v`. Every `.nuf`/`.nup`, FLI-family and
+  `.ctm` (versions 1-7) file must read and be written back byte for byte;
+  `.ctm` files of version 8 or 9 are only logged; the display test also
+  shows the FLI and NUFLI files in VICE and compares the screen with Render
+  (it needs the VICE settings of the other real tests).
 - **Git panel**: tested with git 2.55 on macOS against local repositories only;
   not tried with real GitHub or ssh logins, credential helpers or Git for
   Windows. Not done: adding or removing submodules, cherry-pick, interactive
