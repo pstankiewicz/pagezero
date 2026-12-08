@@ -29,7 +29,7 @@ func TestArgs(t *testing.T) {
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",
 		"-sounddev", "dummy",
-		"-model", "c64", "+warp", "+autostart-warp",
+		"-model", "c64", "+warp", "-raminitrandomchance", "0", "+autostart-warp",
 		"-autostartprgmode", "1",
 		"-VICIIfilter", "0",
 		"-autostart", "/my games/a.prg",
@@ -42,7 +42,7 @@ func TestArgs(t *testing.T) {
 	got = c.args(1, 0, Program{Path: `C:\Users\me\my game.d64`, Kind: KindDisk})
 	want = []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:1",
-		"-model", "ntsc", "+warp", "-autostart-warp",
+		"-model", "ntsc", "+warp", "-raminitrandomchance", "0", "-autostart-warp",
 		"-autostart", `C:\Users\me\my game.d64`,
 	}
 	if !slices.Equal(got, want) {

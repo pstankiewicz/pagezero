@@ -250,6 +250,9 @@ func (p Program) resolve() (Program, error) {
 //	-model c64|ntsc        video standard (sets the VIC-II and CIA variants too)
 //	+warp                  never start in warp
 //	-autostart-warp / +autostart-warp   warp while booting, or not
+//	-raminitrandomchance 0 power-on RAM without random bit flips: every reset
+//	                       gives the same RAM, so the run time watch can compare
+//	                       the program's memory with a snapshot taken earlier
 //	-autostartprgmode 1    inject PRGs into RAM instead of the host file system
 //	                       (also for a PRG autostarted later, Config.InjectPRG)
 //	-cartcrt FILE          the BASIC dialect extension, when the program needs one
@@ -272,7 +275,7 @@ func (c Config) args(port, textPort int, p Program) []string {
 	if c.Model != "" {
 		model = c.Model
 	}
-	a = append(a, "-model", model, "+warp")
+	a = append(a, "-model", model, "+warp", "-raminitrandomchance", "0")
 	if c.WarpUntilStart {
 		a = append(a, "-autostart-warp")
 	} else {
