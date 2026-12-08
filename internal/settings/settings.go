@@ -114,12 +114,17 @@ const MaxUltimateTimeout = 120
 
 // Ultimate says where an Ultimate 64 or 1541 Ultimate II+ is, for running a
 // program on real hardware. It is a user setting only: a project file never
-// names a host. The password is stored as plain text in the settings file.
+// names a host. A password written in the settings file is moved to the
+// system credential store on first use (see ResolveUltimatePassword); where
+// the system has none (Linux) it stays in the file as plain text.
 type Ultimate struct {
 	// Host is "host" or "host:port" on the local network.
 	Host string `toml:"host"`
 	// Password is sent as the X-Password header when not empty.
 	Password string `toml:"password"`
+	// Secret is the password as resolved from the credential store. It is
+	// never read from or written to the settings file.
+	Secret string `toml:"-"`
 	// TimeoutSeconds bounds one request; 0 means the default (10 s).
 	TimeoutSeconds int `toml:"timeout_seconds"`
 }
@@ -515,7 +520,11 @@ func (u Ultimate) validate() error {
 
 // Config returns the client configuration.
 func (u Ultimate) Config() ultimate.Config {
-	return ultimate.Config{Host: u.Host, Password: u.Password, Timeout: time.Duration(u.TimeoutSeconds) * time.Second}
+	pw := u.Secret
+	if pw == "" {
+		pw = u.Password
+	}
+	return ultimate.Config{Host: u.Host, Password: pw, Timeout: time.Duration(u.TimeoutSeconds) * time.Second}
 }
 
 func checkValue(v string) error {

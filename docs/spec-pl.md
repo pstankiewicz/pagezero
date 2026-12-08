@@ -239,7 +239,7 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 - F5 debug, Ctrl+F5 uruchom, Shift+F5 stop (na macOS, gdzie system zajmuje Ctrl+F1 do Ctrl+F8, a klawisze F wymagają Fn: Cmd+Shift+R lub F5 debug, Cmd+R uruchom, Cmd+Alt+. lub Shift+F5 stop; na macOS IDE nie używa klawisza Control poza Ctrl+Tab, a menu pokazują klawisze aktywnej mapy); autostart przez wstrzyknięcie do RAM albo z `.d64` (prawdziwe ładowanie z dysku), PAL/NTSC, warp do startu programu.
 - **Hot reload**: przebudowa i wgranie zmienionych segmentów do pamięci działającego VICE bez resetu, opcjonalny skok pod adres.
 - **Snapshoty**: zapis i przywrócenie stanu VICE jednym klawiszem („wróć do chwili przed błędem”), lista snapshotów w projekcie.
-- **Prawdziwy sprzęt**: wysyłka `.prg` do Ultimate 64 / U2+ przez jego REST API w sieci lokalnej (adres w ustawieniach użytkownika). Bez debugowania, tylko uruchomienie.
+- **Prawdziwy sprzęt**: wysyłka `.prg` do Ultimate 64 / U2+ przez jego REST API w sieci lokalnej (adres w ustawieniach użytkownika; hasło trafia do pęku kluczy macOS albo Menedżera poświadczeń Windows, a na Linuksie zostaje w pliku ustawień). Test „reset i uruchomienie” potwierdza przez API, że maszyna uruchamia program. Bez debugowania, tylko uruchomienie.
 
 **Zatrzymywanie** (z C64 Studio + nowe)
 

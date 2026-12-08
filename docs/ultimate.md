@@ -15,10 +15,23 @@ password = ""              # optional, sent as the X-Password header
 timeout_seconds = 10       # per request, 0 = 10, at most 120
 ```
 
-**The password is stored as plain text** in the settings file. The file is
-written with mode 0600 where the OS supports it, but anyone who can read it
-has the password. Use a password that you use nowhere else, or leave it empty
-and run the device without one on a network you trust.
+**Where the password is kept.** On macOS it lives in the Keychain (generic
+password, service `PageZero`, account `ultimate`) and on Windows in the
+Credential Manager (generic credential `PageZero/ultimate`). Write the
+password in `ultimate.password` of `settings.toml`; the next time an Ultimate
+command runs, PageZero moves it into the store and removes the line from the
+file (only that line is removed; every other byte of the file, including comments and line endings, stays). To
+change the password, write the new one in the file again. To remove it, delete
+the entry in Keychain Access or with `cmdkey /delete:PageZero/ultimate`.
+**On Linux there is no keychain support** (the Secret Service needs a D-Bus
+client that PageZero does not carry): the password stays in the settings file
+as plain text, written with mode 0600 but readable by anyone who can read the
+file. The status line says so once per session. If the store cannot be used (locked, refused),
+the password in the file keeps working and the status line warns. The
+password is never logged or put in an error text. Code: `internal/secret`
+(backend behind the `Store` interface; tests use `secret.Fake`; the real-store
+test runs only with `PAGEZERO_KEYCHAIN_TESTS=1` and touches only a test
+service name that it deletes).
 
 ## Commands
 
@@ -26,7 +39,14 @@ and run the device without one on a network you trust.
   Build and Run, then sends the output. No default key; bind one in
   `keymap.toml`.
 - Build > Test Ultimate Connection (`ultimate.test`): calls `/v1/version`.
-- Both are also in the command palette. Shift+F5 (Stop) cancels a send or a
+- Build > Check Ultimate (Reset and Run) (`ultimate.check`): calls
+  `/v1/version`, clears one byte of RAM at $C000, resets the machine, waits
+  for the READY prompt, sends a 20-byte PRG (`10 SYS 2061`, then
+  `LDA #$5A / STA $C000 / RTS`) with `run_prg` and reads $C000 back until it
+  holds $5A. It fails with a clear message when the machine does not come
+  back or the program did not run. It uses the memory calls of the API, like
+  the disk boot. Tested against a fake server only (`internal/ultimate/check_test.go`).
+- All three are also in the command palette. Shift+F5 (Stop) cancels a send or a
   test in progress; it cannot stop a program that is already running on the
   device (reset the machine).
 

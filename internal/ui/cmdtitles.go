@@ -192,6 +192,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_run_ultimate")
 	case ide.CmdTestUltimate:
 		return s.tr.T("cmd_ultimate_test")
+	case ide.CmdCheckUltimate:
+		return s.tr.T("cmd_ultimate_check")
 	case ide.CmdDebug:
 		return s.tr.T("cmd_debug")
 	case ide.CmdContinue:
