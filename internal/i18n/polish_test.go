@@ -1,0 +1,189 @@
+package i18n
+
+import (
+	"sort"
+	"testing"
+
+	"github.com/BurntSushi/toml"
+)
+
+// sameInPolish lists the messages whose Polish text is, on purpose, the
+// English text: proper names, technical tokens, words Polish C64 and IDE
+// users use as they are, and texts made of placeholders only. Any other
+// message that equals its English text is an untranslated string.
+var sameInPolish = map[string]bool{
+	"window_title":                true,
+	"severity_info":               true,
+	"dbg_tab_io":                  true,
+	"dbg_btn_watch":               true,
+	"dbg_lbl_log":                 true,
+	"dbg_reason_breakpoint":       true,
+	"dbg_reason_watchpoint":       true,
+	"dbg_reason_brk":              true,
+	"dbg_reason_irq":              true,
+	"dbg_reason_nmi":              true,
+	"gfx_anim_pingpong":           true,
+	"gfx_anim_stop":               true,
+	"gfx_dither_bayer2":           true,
+	"gfx_dither_bayer4":           true,
+	"gfx_dither_bayer8":           true,
+	"gfx_dither_fs":               true,
+	"gfx_expand_x":                true,
+	"gfx_expand_y":                true,
+	"gfx_grid_raster":             true,
+	"gfx_imp_sprite":              true,
+	"gfx_imp_sprite_mc":           true,
+	"gfx_pen_mc1":                 true,
+	"gfx_pen_mc2":                 true,
+	"gfx_sprite":                  true,
+	"gfx_sprite_add":              true,
+	"gfx_sprite_remove":           true,
+	"gfx_text_ecm":                true,
+	"memmap_rom_basic":            true,
+	"memmap_rom_kernal":           true,
+	"memmap_rom_char":             true,
+	"memmap_rom_io":               true,
+	"memmap_port":                 true,
+	"btn_ok":                      true,
+	"explorer_error":              true,
+	"git_head_title":              true,
+	"template_simons_basic_title": true,
+	"template_tsb_title":          true,
+	"template_prog8_title":        true,
+	"preview_title":               true,
+	"preview_sum_bytes":           true,
+	"lsp_status_ready":            true,
+	"c_hover_c64":                 true,
+	"lang_hover_sbas_const":       true,
+	"lang_hover_sbas_sub":         true,
+	"lang_hover_petscii":          true,
+	"lang_hover_c64":              true,
+	"prg_title":                   true,
+	"dbg_tab_profile":             true,
+	"prof_btn_start":              true,
+	"prof_btn_restart":            true,
+	"prof_btn_stop":               true,
+	"prof_error":                  true,
+	"prof_head_pct":               true,
+	"memmap_tune_routines":        true,
+	"dbg_tab_sid":                 true,
+	"music_row":                   true,
+	"music_row_bad":               true,
+	"music_info":                  true,
+	"music_act_tracker":           true,
+	"sfx_file_problem":            true,
+	"sfx_err_syntax":              true,
+	"sfx_err_range":               true,
+	"sfx_f_attack":                true,
+	"sfx_f_decay":                 true,
+	"sfx_f_sustain":               true,
+	"sfx_f_release":               true,
+	"sid_chip":                    true,
+	"memdoc_col_lines":            true,
+	"memdoc_kind_cart":            true,
+	"memdoc_layer_cart":           true,
+	"memdoc_layer_ram":            true,
+	"assist_help_word":            true,
+	"menu_sid":                    true,
+	"sid_tab_hvsc":                true,
+	"sid_info_format":             true,
+	"sid_one_sid":                 true,
+	"sid_speed_vbi":               true,
+	"sid_speed_cia":               true,
+	"sid_stop":                    true,
+	"sid_loop_a":                  true,
+	"sid_loop_b":                  true,
+	"sid_clock_pal":               true,
+	"sid_clock_ntsc":              true,
+	"sid_auto":                    true,
+	"sid_chip_n":                  true,
+	"sid_pan":                     true,
+	"sid_pan_l":                   true,
+	"sid_mono":                    true,
+	"sid_hv_stil":                 true,
+	"sid_kbd_attack":              true,
+	"sid_kbd_decay":               true,
+	"sid_kbd_sustain":             true,
+	"sid_kbd_release":             true,
+	"sid_kbd_cutoff":              true,
+	"disk_btn_sep":                true,
+	"disk_btn_id":                 true,
+	"disk_sep_choose":             true,
+	"find_opt_case":               true,
+	"find_opt_word":               true,
+	"find_opt_regex":              true,
+	"find_btn_close":              true,
+	"findfiles_file":              true,
+	"bas_port_h_close":            true,
+	"bas_rt_plain":                true,
+	"sb_asm_err":                  true,
+	"diag_in_file":                true,
+	"menu_git":                    true,
+	"git_title":                   true,
+	"git_btn_fetch":               true,
+	"git_btn_pull":                true,
+	"git_btn_push":                true,
+	"git_commit_title":            true,
+	"git_tab_stash":               true,
+	"git_btn_stash_pop":           true,
+	"git_tag_kind":                true,
+	"git_stash_kind":              true,
+	"git_btn_rebase":              true,
+	"git_mod_ok":                  true,
+	"git_rebase_title":            true,
+	"git_rebase_yes":              true,
+	"vim_config_error":            true,
+	"vim_problem_toml":            true,
+	"vim_listing_title":           true,
+	"vim_mode_normal":             true,
+	"vim_mode_insert":             true,
+	"vim_mode_insert_normal":      true,
+	"vim_mode_replace":            true,
+	"vim_mode_visual":             true,
+	"vim_mode_visual_line":        true,
+	"vim_mode_visual_block":       true,
+	"vim_mode_pending":            true,
+	"vim_msg_line_number":         true,
+	"dbg_btn_pc":                  true,
+	"tool_error":                  true,
+	"tbl_off":                     true,
+	"txt_petscii":                 true,
+	"gfx_tm_hires":                true,
+	"gfx_tm_ecm":                  true,
+	"gfx_tm_version":              true,
+	"gfx_fli_mode_afli":           true,
+	"gfx_mux_yscroll":             true,
+	"gfx_imp_afli":                true,
+	"gfx_imp_fli":                 true,
+	"gfx_imp_ifli":                true,
+	"gfx_imp_nufli":               true,
+	"gfx_tm_tag":                  true,
+}
+
+// TestPolishIsTranslated fails for a Polish message equal to its English
+// text unless it is listed in sameInPolish, and for a listed one that is
+// no longer equal (the list must not go stale).
+func TestPolishIsTranslated(t *testing.T) {
+	var en, pl map[string]string
+	if _, err := toml.Decode(enTOML, &en); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toml.Decode(plTOML, &pl); err != nil {
+		t.Fatal(err)
+	}
+	var bad []string
+	for k, v := range en {
+		if pl[k] == v && !sameInPolish[k] {
+			bad = append(bad, k)
+		}
+	}
+	sort.Strings(bad)
+	for _, k := range bad {
+		t.Errorf("%s is English in pl.toml: %q (translate it, or list it in sameInPolish)", k, en[k])
+	}
+	for k := range sameInPolish {
+		if v, ok := en[k]; !ok || pl[k] != v {
+			t.Errorf("sameInPolish lists %s, which is translated or gone", k)
+		}
+	}
+}
