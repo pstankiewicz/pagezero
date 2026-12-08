@@ -121,6 +121,18 @@ this measurement; the traced runs point at focus changes). The usual peak is
 about 9 MB lower; the worst case (a focus change during the run) is the same
 as before.
 
+## Full screen (1.2, 2026-12-08)
+
+The cap of two drawables made every full screen transition stall. Gio drew a
+frame at the old size in `windowWillEnterFullScreen:` (and
+`windowWillExitFullScreen:`), presented inside the open Core Animation
+transaction; AppKit resized the view in the same run loop turn and the frame
+at the new size waited in `nextDrawable` for 1.0 s on the main thread, with
+the stretched snapshot of the old size on screen. Instrumented runs: 1.0 s in
+each of 4 transitions with the cap; none (0.4 ms) without the cap or with the
+fix. The fix (vendored Gio, `pagezero-macos-fullscreen.patch`) only marks the
+view for display there, so one frame is drawn, at the new size. The cap stays.
+
 ## Not checked
 
 - A real window with real input after a focus change or resize: the tests

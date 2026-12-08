@@ -1,0 +1,98 @@
+--- a/app/fullscreen_test.go
++++ b/app/fullscreen_test.go
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: Unlicense OR MIT
++
++package app
++
++import (
++	"os"
++	"strings"
++	"testing"
++)
++
++// TestFullScreenTransitionsDoNotDraw guards the PageZero patch for the macOS
++// full screen transitions (see PAGEZERO.md): windowWillEnterFullScreen: and
++// windowWillExitFullScreen: must ask for a redraw, not draw a frame
++// synchronously. A synchronous frame at the old size, followed by AppKit's
++// resize in the same run loop turn, made the frame at the new size wait one
++// second for a drawable with a limit of two drawables. The handlers need a
++// real window and a Metal layer, so the check reads the source; it fails
++// when a Gio upgrade brings back the synchronous draw.
++func TestFullScreenTransitionsDoNotDraw(t *testing.T) {
++	src, err := os.ReadFile("os_macos.m")
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, sel := range []string{"windowWillEnterFullScreen:", "windowWillExitFullScreen:"} {
++		body, ok := methodBody(string(src), sel)
++		if !ok {
++			t.Errorf("%s: method not found in os_macos.m", sel)
++			continue
++		}
++		if strings.Contains(body, "gio_onDraw(") {
++			t.Errorf("%s draws synchronously (gio_onDraw); it must only mark the view for display", sel)
++		}
++		if !strings.Contains(body, "setNeedsDisplay:YES") {
++			t.Errorf("%s does not mark the view for display", sel)
++		}
++	}
++}
++
++// methodBody returns the text between the braces of the Objective-C method
++// whose declaration contains sel. It scans by hand and counts braces; the
++// handlers it is used for contain no braces in strings or comments.
++func methodBody(src, sel string) (string, bool) {
++	i := strings.Index(src, "- (void)"+sel)
++	if i < 0 {
++		return "", false
++	}
++	open := strings.IndexByte(src[i:], '{')
++	if open < 0 {
++		return "", false
++	}
++	start := i + open + 1
++	depth := 1
++	for j := start; j < len(src); j++ {
++		switch src[j] {
++		case '{':
++			depth++
++		case '}':
++			depth--
++			if depth == 0 {
++				return src[start:j], true
++			}
++		}
++	}
++	return "", false
++}
+--- a/app/os_macos.m
++++ b/app/os_macos.m
+@@ -34,15 +34,25 @@
+   GioView *view = (GioView *)window.contentView;
+ 	gio_onDraw(view.handle);
+ }
++// PageZero: the full screen transitions ask for a redraw instead of drawing
++// right away. A frame drawn here, at the old size, is presented with the
++// Core Animation transaction that is still open, and AppKit resizes the
++// view in the same turn of the run loop. The frame at the new size then
++// needs another drawable while the window server holds the one on screen
++// and the open transaction holds the new one; with PageZero's limit of two
++// drawables, nextDrawable blocked the main thread for one second (on
++// entering and on leaving full screen) and the stretched snapshot of the
++// old size stayed until then. setNeedsDisplay draws one frame, at the new
++// size, when the transaction is committed.
+ - (void)windowWillEnterFullScreen:(NSNotification *)notification {
+ 	NSWindow *window = (NSWindow *)[notification object];
+   GioView *view = (GioView *)window.contentView;
+-	gio_onDraw(view.handle);
++	[view setNeedsDisplay:YES];
+ }
+ - (void)windowWillExitFullScreen:(NSNotification *)notification {
+ 	NSWindow *window = (NSWindow *)[notification object];
+   GioView *view = (GioView *)window.contentView;
+-	gio_onDraw(view.handle);
++	[view setNeedsDisplay:YES];
+ }
+ - (void)windowDidChangeScreen:(NSNotification *)notification {
+ 	NSWindow *window = (NSWindow *)[notification object];

@@ -368,7 +368,10 @@ screen. The changes are `third_party/gioui.org/pagezero-wayland-dnd.patch` and
 without the input method (new files `app/keyrepeat.go` and
 `app/keyrepeat_test.go`, `third_party/gioui.org/pagezero-macos-keyrepeat.patch`)
 and skips the redraw on a screen change when the scale stays the same
-(`third_party/gioui.org/pagezero-macos-screenchange.patch`). `widget/editor.go`
+(`third_party/gioui.org/pagezero-macos-screenchange.patch`), and asks for a
+redraw instead of drawing at the start of a full screen transition (new file
+`app/fullscreen_test.go`, `third_party/gioui.org/pagezero-macos-fullscreen.patch`).
+`widget/editor.go`
 gives an editor an accessible name (`Editor.SemanticLabel`,
 `third_party/gioui.org/pagezero-editor-label.patch`). The notices of the
 original files are kept.
