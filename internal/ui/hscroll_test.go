@@ -78,6 +78,11 @@ func TestScrollPositionIsRestoredWithTheSession(t *testing.T) {
 	s := h.s
 	s.openPath(file)
 	h.frame()
+	// A text file wraps by default; this tab scrolls sideways instead.
+	if !s.ed.Wrap() {
+		t.Fatal("a .txt file does not wrap by default")
+	}
+	s.runCommand(ide.CmdViewWordWrap)
 	s.ed.SetView(120, 40)
 	h.frame()
 	if s.ed.Top() != 120 || s.ed.Left() != 40 {
@@ -99,7 +104,7 @@ func TestScrollPositionIsRestoredWithTheSession(t *testing.T) {
 	h2.waitFor("restored", func() bool { return h2.s.wsLoaded && h2.s.groupCount() >= 1 && len(h2.s.groups()[0].tabs) > 1 })
 	h2.frame()
 	tb := find(h2)
-	if tb == nil || tb.ed.Top() != 120 || tb.ed.Left() != 40 {
+	if tb == nil || tb.ed.Top() != 120 || tb.ed.Left() != 40 || tb.ed.Wrap() {
 		t.Fatalf("restored view %v", tb)
 	}
 

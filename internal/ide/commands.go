@@ -210,6 +210,9 @@ const (
 	CmdViewFoldAll   Command = "view.foldAll"
 	CmdViewUnfoldAll Command = "view.unfoldAll"
 	CmdViewMinimap   Command = "view.minimap"
+	// CmdViewWordWrap turns soft word wrap on or off in the focused view
+	// (each tab keeps its own; the session remembers it).
+	CmdViewWordWrap Command = "view.wordWrap"
 	// CmdViewAsmInfo shows or hides the address, cycles and bytes columns
 	// of the gutter in assembler files.
 	CmdViewAsmInfo Command = "view.asmInfo"
@@ -291,7 +294,7 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,

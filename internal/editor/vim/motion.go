@@ -219,6 +219,20 @@ func (m *Machine) motion(name string, arg Key, count int, from int, op string) (
 		}
 		r.pos = p
 	case "j", "k", "<Down>", "<Up>", "<C-n>", "<C-p>", "gj", "gk":
+		if sh, ok := m.h.(ScreenHost); ok && (name == "gj" || name == "gk") {
+			dir := n
+			if name == "gk" {
+				dir = -n
+			}
+			if p, ok := sh.StepScreen(from, dir); ok {
+				// Screen rows of a wrapped line: an exclusive motion.
+				if p == from {
+					return r, false
+				}
+				r.pos = p
+				break
+			}
+		}
 		dir := 1
 		if name == "k" || name == "<Up>" || name == "<C-p>" || name == "gk" {
 			dir = -1

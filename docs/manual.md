@@ -460,6 +460,7 @@ petscii_glyphs = true         # {clr} and friends in strings as C64 characters
 petscii_charset = "lower"     # "lower" or "upper"
 vim = false                   # the Vim mode, see "Vim mode" in section 9
 inlay_hints = true            # hints after the lines: addresses, values, BASIC names
+word_wrap = "text"            # new tabs wrap long lines: "text" (text and Markdown), "on", "off"
 
 [format]                      # Edit > Format Document
 asm_mnemonic = 8              # columns, 0-based
@@ -1117,7 +1118,28 @@ The one exception is the menu bar on a Mac, which is the system's.
   occurrences, Alt+Up/Down add a caret above or below, Esc goes back to
   one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
-- Long lines scroll sideways (there is no wrapping): swipe sideways on a
+- **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
+  are shown on as many rows as they need instead of scrolling sideways. A
+  line breaks after a space or a tab; a word wider than the view breaks
+  anywhere. The rows after the first keep the indentation of the line (in
+  BASIC also the line number), up to half the width. Each tab has its own
+  setting and the session remembers it; a split view starts like the view it
+  came from. New tabs follow `[editor] word_wrap` in `settings.toml`:
+  `"text"` (the default) wraps plain text and Markdown files and not code,
+  `"on"` wraps every file, `"off"` none. While wrapping:
+  - Up and Down move by screen row, and so do Page Up and Page Down, the
+    wheel, and Add Caret Above and Below.
+  - Home goes to the start of the row, a second Home to the first non-blank
+    of the line (then its start); End goes to the end of the row, a second
+    End to the end of the line (as in VS Code).
+  - The line number, breakpoints, the lightbulb, the assembler columns and
+    the fold marker are on the first row of a line; the change bar and the
+    heat map cover all its rows. The fold "…" marker and the inlay hint come
+    after the last row.
+  - In Vim mode `j` and `k` still move by line, as in Vim; `gj` and `gk`
+    move by screen row.
+  - The minimap keeps one row per line.
+- Without word wrap, long lines scroll sideways: swipe sideways on a
   trackpad, or hold Shift and turn the wheel. The caret is always kept in
   view, with a few columns of margin (typing, arrows, Home and End, search,
   go to line, jump to an error). The line numbers and the other gutter
@@ -1318,7 +1340,7 @@ the mode is off, nothing of it is loaded.
     an underline in replace and operator-pending mode.
 - **Motions and text objects:**
   - `h j k l w b e W B E ge 0 ^ $ f t F T ; , % gg G { } ( ) H M L * # n N`
-    and counts.
+    and counts. With word wrap on, `gj` and `gk` move by screen row.
   - The operators `d c y > < = g~ gu gU g?`, and `.` to repeat. In
     assembler files `=` aligns the lines in the columns of Format Document.
   - The filter `!`, the formatters `gq` and `gw`, and `zf`:
@@ -2894,6 +2916,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
+| Alt+Z (Cmd+Alt+Z on a Mac) | Word Wrap |
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |
 | Mod+P | Go to File |
@@ -2942,6 +2965,7 @@ from the table above:
 | Cmd+Alt+F | Ctrl+H | Replace |
 | Cmd+U | Ctrl+Shift+I | Run 6502 Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Caret Above, Below |
+| Cmd+Alt+Z | Alt+Z | Word Wrap |
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
 macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W

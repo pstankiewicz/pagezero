@@ -138,14 +138,12 @@ func (e *Editor) hoverTick(now time.Time) time.Time {
 // pointOnText reports whether pt is over a character of its line, not past
 // the end of it.
 func (e *Editor) pointOnText(pt image.Point) bool {
-	line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
-	if line >= e.Buf.Lines() {
+	g, ok := e.screenRow(max(pt.Y, 0) / e.lineH)
+	if !ok {
 		return false
 	}
-	e.line = e.Buf.Line(line, e.line[:0])
-	e.layoutLine(e.line)
-	col := (max(pt.X-e.gutterW, 0)*64)/int(e.advance) + e.left
-	return col < e.colOf[len(e.line)]
+	col := (max(pt.X-e.gutterW, 0)*64)/int(e.advance) + g.base
+	return col < e.colOf[g.hi]
 }
 
 // hoverKey closes the help when a key is pressed.
@@ -164,12 +162,10 @@ func (e *Editor) drawHover(gtx, tgtx layout.Context, label widget.Label, text, b
 	switch {
 	case h.info != nil:
 		lines = h.info.Lines
-		line, _ := e.Buf.LineOf(h.info.Start)
-		row := e.visIndex(line) - e.visIndex(e.top)
-		if row < 0 || row >= e.visLines {
+		x, row, ok := e.screenPos(h.info.Start, false)
+		if !ok {
 			return
 		}
-		x := e.gutterW + int(e.colX(e.displayCol(h.info.Start)))
 		anchor = image.Pt(x, row*e.lineH)
 	case h.hasTip:
 		lines = []HoverLine{{Text: h.tip}}

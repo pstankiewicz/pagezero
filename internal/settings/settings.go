@@ -236,6 +236,10 @@ type Editor struct {
 	// InlayHints shows short hints after a line (the address of a label, the
 	// value of a constant, the BASIC name of a variable); on by default.
 	InlayHints bool `toml:"inlay_hints"`
+	// WordWrap says which files open with soft word wrap on: "text" (the
+	// default: plain text and Markdown, not code), "on" (all) or "off"
+	// (none). Word Wrap in the View menu changes it for one tab.
+	WordWrap string `toml:"word_wrap"`
 }
 
 // Guide holds the hint strip of the editor (next steps and hints after

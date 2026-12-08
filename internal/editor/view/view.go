@@ -187,6 +187,7 @@ type Editor struct {
 	dragAt time.Time
 
 	folds    foldState
+	wrap     wrapState
 	find     findState
 	mm       minimap
 	chord    bool // Ctrl+K was pressed: the next key completes a chord
@@ -277,6 +278,9 @@ func (e *Editor) Close() {
 // onChange follows an edit of the buffer.
 func (e *Editor) onChange(ed buffer.Edit) {
 	e.widestStale = true
+	if e.wrap.on {
+		e.wrap.idx.edited(ed)
+	}
 	e.shiftFolds(ed)
 	e.shiftFind(ed)
 	e.mmEdited(ed)
@@ -306,7 +310,7 @@ func (e *Editor) shiftCarets(ed buffer.Edit) {
 	for i := range e.carets {
 		c := &e.carets[i]
 		c.anchor, c.head = fix(c.anchor), fix(c.head)
-		c.pref = -1
+		c.pref, c.end = -1, false
 	}
 	e.normalize()
 	e.box = nil
@@ -493,12 +497,16 @@ func (e *Editor) ensureVisible() {
 // ensureLineVisible scrolls vertically so the primary caret is on screen.
 func (e *Editor) ensureLineVisible() {
 	p := e.prim()
+	if e.wrap.on {
+		e.ensureRowVisible(*p)
+		return
+	}
 	line, _ := e.Buf.LineOf(p.head)
 	tv, lv := e.visIndex(e.top), e.visIndex(line)
 	if lv < tv {
-		e.top = line
+		e.setTop(line)
 	} else if lv >= tv+e.visLines {
-		e.top = e.lineOfVis(lv - e.visLines + 1)
+		e.setTop(e.lineOfVis(lv - e.visLines + 1))
 	}
 }
 
@@ -508,8 +516,25 @@ const (
 	marginRight = 8
 )
 
+// ensureRowVisible scrolls a wrapping view so the row of cursor c is on
+// screen. It walks at most a screen of rows.
+func (e *Editor) ensureRowVisible(c cursor) {
+	ln, k := e.offsetRow(c.head, c.end)
+	if before(ln, k, e.top, e.wrap.topSub) {
+		e.top, e.wrap.topSub = ln, k
+		return
+	}
+	if e.rowsBetween(e.top, e.wrap.topSub, ln, k, e.visLines) >= e.visLines {
+		e.top, e.wrap.topSub, _ = e.stepRows(ln, k, -(e.visLines - 1))
+	}
+}
+
 // ensureColVisible scrolls sideways so the primary caret is on screen.
 func (e *Editor) ensureColVisible() {
+	if e.wrap.on {
+		e.left = 0
+		return
+	}
 	col := e.displayCol(e.prim().head)
 	e.widest = max(e.widest, col+1)
 	if col < e.left {
@@ -527,9 +552,13 @@ func (e *Editor) Top() int { return e.top }
 // column. Both are clamped to the text, a column also once the width of the
 // lines is known (at the next layout).
 func (e *Editor) SetView(top, left int) {
-	e.top = top
+	e.reveal = false // the position asked for wins over a pending reveal
+	e.setTop(top)
 	e.clampTop()
 	e.left = max(left, 0)
+	if e.wrap.on {
+		e.left = 0
+	}
 	e.widestStale = true
 }
 
@@ -543,6 +572,9 @@ func (e *Editor) maxLeft() int { return max(e.widest-e.visCols+marginRight, 0) }
 // ScrollCols scrolls the text n display columns to the left (n > 0: the view
 // moves right), within the width of the lines seen so far.
 func (e *Editor) ScrollCols(n int) {
+	if e.wrap.on {
+		return // nothing is wider than the view
+	}
 	nl := e.left + n
 	if n > 0 {
 		nl = min(nl, max(e.maxLeft(), e.left))
@@ -556,21 +588,41 @@ func (e *Editor) SetLeft(col int) { e.ScrollCols(col - e.left) }
 
 // clampTop keeps the top line on a visible line of the text.
 func (e *Editor) clampTop() {
-	e.top = min(max(e.top, 0), max(e.Buf.Lines()-1, 0))
-	if r, ok := e.hiddenAt(e.top); ok {
-		e.top = r.s - 1
+	top := min(max(e.top, 0), max(e.Buf.Lines()-1, 0))
+	if r, ok := e.hiddenAt(top); ok {
+		top = r.s - 1
+	}
+	if top != e.top {
+		e.setTop(top)
+	}
+	if e.wrap.on {
+		e.wrap.topSub = min(max(e.wrap.topSub, 0), e.rowCount(e.top)-1)
+	} else {
+		e.wrap.topSub = 0
 	}
 }
 
-// scrollLines scrolls n visible lines (negative: up).
+// scrollLines scrolls n visible lines (negative: up), screen rows when
+// wrapping.
 func (e *Editor) scrollLines(n int) {
-	e.top = e.stepVisible(e.top, n)
+	if e.wrap.on {
+		e.top, e.wrap.topSub, _ = e.stepRows(e.top, e.wrap.topSub, n)
+	} else {
+		e.top = e.stepVisible(e.top, n)
+	}
 	e.clampTop()
 }
 
 // lineAtRow returns the buffer line shown in screen row row; Lines() when the
 // row is below the text.
 func (e *Editor) lineAtRow(row int) int {
+	if e.wrap.on {
+		ln, _, rest := e.stepRows(e.top, e.wrap.topSub, max(row, 0))
+		if rest != 0 {
+			return e.Buf.Lines()
+		}
+		return ln
+	}
 	v := e.visIndex(e.top) + max(row, 0)
 	if v >= e.visTotal() {
 		return e.Buf.Lines()
@@ -598,6 +650,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	textW := e.size.X - e.mm.w
 	e.visLines = max(e.size.Y/e.lineH, 1)
 	e.visCols = max((textW-e.gutterW)*64/int(e.advance), 1)
+	e.wrapSync()
 
 	if e.reveal {
 		e.reveal = false
@@ -642,20 +695,16 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 
 	e.drawn = 0
 	seen := 0 // widest line drawn
-	ln := e.top
-	for row := 0; row <= e.visLines && ln < lines; row, ln = row+1, e.nextVisible(ln) {
-		y := row * e.lineH
+	left := e.left
+	e.wrap.shown = 0
+	ln, sub := e.top, e.wrap.topSub
+	for row := 0; row <= e.visLines && ln < lines; ln, sub = e.nextVisible(ln), 0 {
 		start := e.Buf.LineStart(ln)
-		e.line = e.Buf.Line(ln, e.line[:0])
+		starts, indent := e.lineRows(ln)
 		end := start + len(e.line)
-		e.layoutLine(e.line)
 		seen = max(seen, e.colOf[len(e.colOf)-1])
+		e.wrap.shown++
 
-		textRect := func(c0, c1 int) clip.Rect {
-			x0 := e.gutterW + int(e.colX(c0))
-			x1 := e.gutterW + int(e.colX(c1))
-			return clip.Rect{Min: image.Pt(min(max(x0, e.gutterW), textW), y), Max: image.Pt(min(max(x1, e.gutterW), textW), y+e.lineH)}
-		}
 		for si < len(e.carets) && e.carets[si].hi() < start {
 			si++
 		}
@@ -666,161 +715,215 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				curLine = true
 			}
 		}
-		if ln+1 == e.Exec {
-			paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
-		}
-		if ln+1 == e.Band {
-			c := e.Style.Selection
-			c.A /= 2
-			paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
-		}
-		if e.Marks != nil {
-			e.drawMark(gtx, e.Marks(ln), ln+1 == e.Exec, y)
-		}
-		if e.Bulb != nil && e.Bulb(ln) {
-			e.drawBulb(gtx, y)
-		}
-		if e.Change != nil {
-			e.drawChange(gtx, e.Change(ln), y)
-		}
-		if e.Heat != nil {
-			e.drawHeat(gtx, e.Heat(ln), y, textW)
-		}
-		if curLine && ln+1 != e.Exec {
-			paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
-		}
 		for hli < len(hl) && hl[hli].End <= start {
 			hli++
 		}
-		for k := hli; k < len(hl) && hl[k].Start <= end; k++ {
-			a, b := max(hl[k].Start, start)-start, min(hl[k].End, end)-start
-			if b > a {
-				paint.FillShape(gtx.Ops, e.Style.FindMatch, textRect(e.colOf[a], e.colOf[b]).Op())
-			}
-		}
-		for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
-			c := e.carets[k]
-			if c.empty() || c.hi() < start {
-				continue
-			}
-			a := max(c.lo(), start) - start
-			b := min(c.hi(), end) - start
-			c1 := e.colOf[b]
-			if c.hi() > end {
-				c1++ // the newline is selected too
-			}
-			paint.FillShape(gtx.Ops, e.Style.Selection, textRect(e.colOf[a], c1).Op())
-		}
-
-		// Line number and fold marker.
-		num := itoa(ln + 1)
-		if n, ok := e.vimLineNumber(ln, curLn); ok {
-			num = itoa(n)
-		}
-		nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
-		e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
-		if e.Info != nil {
-			e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
-		}
 		folded := e.IsFolded(ln)
-		if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
-			e.drawFoldMarker(gtx, folded, y)
-		}
-
-		// Text, token by token.
-		tclip := clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Push(gtx.Ops)
 		e.toks = e.toks[:0]
 		if e.HL != nil {
 			e.toks = e.HL.Line(e.Buf, ln, e.toks)
 		}
-		pos := 0
-		draw := func(s, t int, k syntax.Kind) {
-			if s >= t || e.colOf[t] <= e.left || e.colOf[s] > e.left+e.visCols+1 {
-				return
-			}
-			if e.colOf[t]-e.colOf[s] > 2*e.visCols+16 {
-				// A long run: shape only the characters in view (one more
-				// on each side), not the whole of it.
-				s, t = e.visibleRun(s, t)
-			}
-			x := float32(e.gutterW) + e.colX(e.colOf[s])
-			e.drawn += e.dispOf[t] - e.dispOf[s]
-			e.drawText(tgtx, label, string(e.disp[e.dispOf[s]:e.dispOf[t]]), x, y, mats[k])
+		var mark Mark
+		if e.Marks != nil {
+			mark = e.Marks(ln)
 		}
-		for _, t := range e.toks {
-			if t.Start < pos || t.End > len(e.line) {
-				continue // defensive: a lexer bug must not crash the editor
-			}
-			draw(pos, t.Start, syntax.Plain)
-			draw(t.Start, t.End, t.Kind)
-			pos = t.End
+		var change ChangeMark
+		if e.Change != nil {
+			change = e.Change(ln)
 		}
-		draw(pos, len(e.line), syntax.Plain)
+		var heat float32
+		if e.Heat != nil {
+			heat = e.Heat(ln)
+		}
+		e.sq = e.sq[:0]
 		if e.Squiggles != nil {
-			e.drawSquiggles(gtx, ln, y, textW)
+			e.sq = e.Squiggles(ln, e.sq)
 		}
-		if e.Inlay != nil && !folded {
-			if hint := e.Inlay(ln); hint != "" {
-				x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
-				e.drawText(tgtx, label, hint, x, y, gutterMat)
+
+		for k := min(sub, len(starts)-1); k < len(starts) && row <= e.visLines; k, row = k+1, row+1 {
+			g := e.rowGeomOf(ln, k, starts, indent)
+			e.left = g.base
+			y := row * e.lineH
+			// lo and hi bound the bytes of the row; an offset at hi belongs to
+			// the next row unless this one is the last or it has the end flag.
+			lo, hi := g.lo, g.hi
+			onRow := func(off int, endFlag bool) bool {
+				return off >= lo && off <= hi && rowOf(starts, off, endFlag) == k
 			}
-		}
+			textRect := func(c0, c1 int) clip.Rect {
+				x0 := e.gutterW + int(e.colX(c0))
+				x1 := e.gutterW + int(e.colX(c1))
+				return clip.Rect{Min: image.Pt(min(max(x0, e.gutterW), textW), y), Max: image.Pt(min(max(x1, e.gutterW), textW), y+e.lineH)}
+			}
+			if ln+1 == e.Exec {
+				paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+			}
+			if ln+1 == e.Band {
+				c := e.Style.Selection
+				c.A /= 2
+				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+			}
+			if k == 0 && e.Marks != nil {
+				e.drawMark(gtx, mark, ln+1 == e.Exec, y)
+			}
+			if k == 0 && e.Bulb != nil && e.Bulb(ln) {
+				e.drawBulb(gtx, y)
+			}
+			if e.Change != nil {
+				m := change
+				if k > 0 {
+					m &^= ChangeDelAbove
+				}
+				if !g.last {
+					m &^= ChangeDelBelow
+				}
+				e.drawChange(gtx, m, y)
+			}
+			if e.Heat != nil {
+				e.drawHeat(gtx, heat, y, textW)
+			}
+			if curLine && ln+1 != e.Exec {
+				paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+			}
+			for m := hli; m < len(hl) && hl[m].Start <= end; m++ {
+				a, b := max(hl[m].Start-start, lo), min(hl[m].End-start, hi)
+				if b > a {
+					paint.FillShape(gtx.Ops, e.Style.FindMatch, textRect(e.colOf[a], e.colOf[b]).Op())
+				}
+			}
+			for m := si; m < len(e.carets) && e.carets[m].lo() <= end; m++ {
+				c := e.carets[m]
+				if c.empty() || c.hi() < start {
+					continue
+				}
+				a := max(c.lo()-start, lo)
+				b := min(c.hi()-start, hi)
+				nl := g.last && c.hi() > end // the newline is selected too
+				if b < a || b == a && !nl {
+					continue
+				}
+				c1 := e.colOf[b]
+				if nl {
+					c1++
+				}
+				paint.FillShape(gtx.Ops, e.Style.Selection, textRect(e.colOf[a], c1).Op())
+			}
 
-		// A collapsed fold shows a marker after the header text.
-		if folded {
-			x := e.gutterW + int(e.colX(e.colOf[len(e.line)])) + int(e.advance)/64
-			w := 3 * int(e.advance) / 64
-			rc := clip.Rect{Min: image.Pt(x, y+e.lineH/6), Max: image.Pt(x+w, y+e.lineH-e.lineH/6)}
-			bg := e.Style.Selection
-			bg.A = 0x90
-			paint.FillShape(gtx.Ops, bg, rc.Op())
-			e.drawText(tgtx, label, "…", float32(x)+float32(e.advance)/64, y, gutterMat)
-		}
+			// Line number and fold marker, on the first row of the line.
+			if k == 0 {
+				num := itoa(ln + 1)
+				if n, ok := e.vimLineNumber(ln, curLn); ok {
+					num = itoa(n)
+				}
+				nx := e.gutterW - foldW - infoW - gtx.Dp(8) - len(num)*int(e.gutAdv)/64 - int(e.gutAdv)/64
+				e.drawGutterText(tgtx, label, num, float32(nx), y, gutterMat)
+				if e.Info != nil {
+					e.drawInfo(tgtx, label, gutterMat, e.Info(ln), y, e.gutterW-foldW)
+				}
+				if folded || fold.Foldable(e.Buf, e.folds.rules, ln) {
+					e.drawFoldMarker(gtx, folded, y)
+				}
+			}
 
-		// Carets.
-		if e.focused {
-			shape, vat, visual := e.vimCaret()
-			drawCaret := func(at int) {
-				x := e.gutterW + int(e.colX(e.colOf[at-start]))
-				if x < e.gutterW {
+			// Text, token by token.
+			tclip := clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Push(gtx.Ops)
+			draw := func(s, t int, kind syntax.Kind) {
+				s, t = max(s, lo), min(t, hi)
+				if s >= t || e.colOf[t] <= e.left || e.colOf[s] > e.left+e.visCols+1 {
 					return
 				}
-				w := max(gtx.Dp(2), 1)
-				top := y
-				col := e.Style.Caret
-				if shape != vim.ShapeBar {
-					// A block over the character, or an underline under it.
-					c2 := e.colOf[at-start] + 1
-					if at < end {
-						_, n := utf8.DecodeRune(e.line[at-start:])
-						c2 = max(e.colOf[min(at-start+max(n, 1), len(e.line))], c2)
-					}
-					w = max(int(e.colX(c2))-int(e.colX(e.colOf[at-start])), 1)
-					if shape == vim.ShapeUnderline {
-						top = y + e.lineH - max(e.lineH/6, 2)
-					} else {
-						col.A = 0x90
-					}
+				if e.colOf[t]-e.colOf[s] > 2*e.visCols+16 {
+					// A long run: shape only the characters in view (one more
+					// on each side), not the whole of it.
+					s, t = e.visibleRun(s, t)
 				}
-				paint.FillShape(gtx.Ops, col, clip.Rect{Min: image.Pt(x, top), Max: image.Pt(x+w, y+e.lineH)}.Op())
+				x := float32(e.gutterW) + e.colX(e.colOf[s])
+				e.drawn += e.dispOf[t] - e.dispOf[s]
+				e.drawText(tgtx, label, string(e.disp[e.dispOf[s]:e.dispOf[t]]), x, y, mats[kind])
 			}
-			if visual {
-				if vat >= start && vat <= end {
-					drawCaret(vat)
+			pos := 0
+			for _, t := range e.toks {
+				if t.Start < pos || t.End > len(e.line) {
+					continue // defensive: a lexer bug must not crash the editor
 				}
-			} else {
-				for k := si; k < len(e.carets) && e.carets[k].lo() <= end; k++ {
-					c := e.carets[k]
-					if c.head < start || c.head > end {
-						continue
-					}
-					drawCaret(c.head)
+				if t.Start >= hi {
+					break
+				}
+				draw(pos, t.Start, syntax.Plain)
+				draw(t.Start, t.End, t.Kind)
+				pos = t.End
+			}
+			draw(pos, hi, syntax.Plain)
+			if len(e.sq) > 0 {
+				e.drawSquiggles(gtx, lo, hi, g.last, y, textW)
+			}
+			if g.last && e.Inlay != nil && !folded {
+				if hint := e.Inlay(ln); hint != "" {
+					x := float32(e.gutterW) + e.colX(e.colOf[len(e.line)]) + 2*float32(e.advance)/64
+					e.drawText(tgtx, label, hint, x, y, gutterMat)
 				}
 			}
+
+			// A collapsed fold shows a marker after the header text.
+			if g.last && folded {
+				x := e.gutterW + int(e.colX(e.colOf[len(e.line)])) + int(e.advance)/64
+				w := 3 * int(e.advance) / 64
+				rc := clip.Rect{Min: image.Pt(x, y+e.lineH/6), Max: image.Pt(x+w, y+e.lineH-e.lineH/6)}
+				bg := e.Style.Selection
+				bg.A = 0x90
+				paint.FillShape(gtx.Ops, bg, rc.Op())
+				e.drawText(tgtx, label, "…", float32(x)+float32(e.advance)/64, y, gutterMat)
+			}
+
+			// Carets.
+			if e.focused {
+				shape, vat, visual := e.vimCaret()
+				drawCaret := func(at int) {
+					x := e.gutterW + int(e.colX(e.colOf[at-start]))
+					if x < e.gutterW {
+						return
+					}
+					w := max(gtx.Dp(2), 1)
+					top := y
+					col := e.Style.Caret
+					if shape != vim.ShapeBar {
+						// A block over the character, or an underline under it.
+						c2 := e.colOf[at-start] + 1
+						if at < end {
+							_, n := utf8.DecodeRune(e.line[at-start:])
+							c2 = max(e.colOf[min(at-start+max(n, 1), len(e.line))], c2)
+						}
+						w = max(int(e.colX(c2))-int(e.colX(e.colOf[at-start])), 1)
+						if shape == vim.ShapeUnderline {
+							top = y + e.lineH - max(e.lineH/6, 2)
+						} else {
+							col.A = 0x90
+						}
+					}
+					paint.FillShape(gtx.Ops, col, clip.Rect{Min: image.Pt(x, top), Max: image.Pt(x+w, y+e.lineH)}.Op())
+				}
+				if visual {
+					if vat >= start && vat <= end && onRow(vat-start, false) {
+						drawCaret(vat)
+					}
+				} else {
+					for m := si; m < len(e.carets) && e.carets[m].lo() <= end; m++ {
+						c := e.carets[m]
+						if c.head < start || c.head > end || !onRow(c.head-start, c.end) {
+							continue
+						}
+						drawCaret(c.head)
+					}
+				}
+			}
+			tclip.Pop()
 		}
-		tclip.Pop()
 	}
-	if e.widestStale {
+	e.left = left
+	if e.wrap.on {
+		// Nothing scrolls sideways while wrapping.
+		e.widestStale, e.widest, e.left = false, 0, 0
+	} else if e.widestStale {
 		// An edit: measure again from what is on screen and the caret.
 		e.widestStale = false
 		e.widest = max(seen, e.displayCol(e.prim().head)) + 1

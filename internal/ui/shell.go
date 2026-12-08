@@ -79,6 +79,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
+	d.On(ide.CmdViewWordWrap, s.toggleWrap)
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
@@ -463,6 +464,8 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
 					ts.Top, ts.Left = t.ed.Top(), t.ed.Left()
+					wrap := t.ed.Wrap()
+					ts.Wrap = &wrap
 				}
 				gs.Tabs = append(gs.Tabs, ts)
 			}
@@ -617,6 +620,9 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 	t := &tab{od: od, ed: s.viewFor(od)}
 	if len(ts.Folds) > 0 {
 		t.ed.SetFoldedLines(ts.Folds)
+	}
+	if ts.Wrap != nil {
+		t.ed.SetWrap(*ts.Wrap)
 	}
 	if ts.Top > 0 || ts.Left > 0 {
 		t.ed.SetView(ts.Top, ts.Left)

@@ -118,6 +118,14 @@ type Host interface {
 	Format(src []byte) ([]byte, bool)
 }
 
+// ScreenHost is a Host whose view can wrap lines: gj and gk then move by
+// screen rows instead of lines.
+type ScreenHost interface {
+	// StepScreen moves n screen rows (negative: up) from offset pos and
+	// returns the new offset; ok is false when lines are not wrapped.
+	StepScreen(pos, n int) (int, bool)
+}
+
 // Shared is the Vim state of a window, shared by every editor view.
 type Shared struct {
 	Opt  Options
