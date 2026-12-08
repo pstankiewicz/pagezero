@@ -76,6 +76,15 @@ func (s *state) askExportBins() {
 		s.status = s.tr.T("gfx_bins_only_tiles")
 		return
 	}
+	// A CharPad file of the open project is exported with the dialog that
+	// also writes the [[tiles]] entry.
+	if p := s.ws.Project; p != nil && t.ed.File.Path != "" {
+		if rel, ok := p.Rel(t.ed.File.Path); ok && strings.EqualFold(filepath.Ext(rel), ".ctm") {
+			cfg, out := tilesExportDefaults(p, rel)
+			s.askExportTiles(v, rel, cfg, out)
+			return
+		}
+	}
 	s.ask(s.tr.T("gfx_bins_prompt"), baseWith(t, ""), nil, func(text string) {
 		abs, err := s.resolveUserPath(text)
 		var files []string
