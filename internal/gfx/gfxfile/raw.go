@@ -38,12 +38,16 @@ func checkLen(format string, b []byte, want ...int) error {
 	return bad(format, "length is %d bytes, expected %v", len(b), want)
 }
 
-// ReadCharsetBin reads a raw charset: exactly 2048 bytes.
+// ReadCharsetBin reads a raw charset: N x 8 bytes for 1 to 256 characters.
+// A shorter set fills the first characters of the editor's 256; the rest stay
+// empty and are not written back (see the editor's file information).
 func ReadCharsetBin(b []byte, multi bool) (*gfx.Charset, error) {
-	if err := checkLen("charset .bin", b, gfx.CharsetBytes); err != nil {
-		return nil, err
+	if len(b) == 0 || len(b)%8 != 0 || len(b) > gfx.CharsetBytes {
+		return nil, bad("charset .bin", "length is %d bytes, expected a multiple of 8 up to %d", len(b), gfx.CharsetBytes)
 	}
-	return gfx.NewCharsetFrom(b, multi)
+	full := make([]byte, gfx.CharsetBytes)
+	copy(full, b)
+	return gfx.NewCharsetFrom(full, multi)
 }
 
 // WriteCharsetBin writes the 2048 bytes of a charset.

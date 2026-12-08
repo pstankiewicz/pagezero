@@ -125,6 +125,7 @@ func NewTileMapEmpty() *TileMap {
 
 func (t *TileMap) init() {
 	t.Core.init(PartData)
+	t.capHistory(HistoryCap)
 	t.parts[PartMeta] = make([]byte, tmMetaLen)
 }
 
@@ -198,6 +199,7 @@ func (t *TileMap) Load(d TileMapData) error {
 	t.parts[PartTileName] = append([]byte(nil), d.TileNames...)
 	t.parts[PartMap] = append([]byte(nil), d.Map...)
 	t.mapW = d.MapW
+	t.bumpAll()
 	t.ClearHistory()
 	t.ClearChanges()
 	return nil
@@ -235,37 +237,67 @@ func nilIfEmpty(b []byte) []byte {
 
 // ---- snapshots for structural edits ----
 
+// HistoryCap is the most memory the undo and redo steps of a project may
+// hold; the oldest steps are dropped beyond it, so that a huge map cannot make
+// the history grow without bound.
+const HistoryCap = 32 << 20
+
+// tmSnap holds the parts a structural edit may change (has says which).
 type tmSnap struct {
 	parts [numParts][]byte
+	has   [numParts]bool
 	mapW  int
 }
 
-func (t *TileMap) snap() *tmSnap {
+func (t *TileMap) snap(ps []Part) *tmSnap {
 	s := &tmSnap{mapW: t.mapW}
-	for p := range t.parts {
+	for _, p := range ps {
 		s.parts[p] = append([]byte(nil), t.parts[p]...)
+		s.has[p] = true
 	}
 	return s
 }
 
 func (t *TileMap) restore(s *tmSnap) {
 	for p := range t.parts {
-		t.parts[p] = append([]byte(nil), s.parts[p]...)
+		if s.has[p] {
+			t.parts[p] = append([]byte(nil), s.parts[p]...)
+			t.gens[p]++
+		}
 	}
 	t.mapW = s.mapW
 }
 
-// structural runs f as one undoable step; on an error nothing changes.
-func (t *TileMap) structural(f func() error) error {
-	before := t.snap()
+func (s *tmSnap) bytes() int {
+	n := 0
+	for p := range s.parts {
+		n += len(s.parts[p])
+	}
+	return n
+}
+
+// structural runs f as one undoable step; on an error nothing changes. ps
+// are the parts f may change (the meta part is always included); only the
+// ones that did change are kept in the step.
+func (t *TileMap) structural(ps []Part, f func() error) error {
+	ps = append([]Part{PartMeta}, ps...)
+	before := t.snap(ps)
 	if err := f(); err != nil {
 		t.restore(before)
 		return err
 	}
-	after := t.snap()
+	after := t.snap(ps)
+	for _, p := range ps {
+		if bytes.Equal(before.parts[p], after.parts[p]) {
+			before.parts[p], after.parts[p] = nil, nil
+			before.has[p], after.has[p] = false, false
+		}
+	}
+	t.bumpAll()
 	t.open = append(t.open, entry{fn: &fnPair{
 		undo: func() { t.restore(before) },
 		redo: func() { t.restore(after) },
+		size: before.bytes() + after.bytes(),
 	}})
 	if t.depth == 0 {
 		t.commit()
@@ -502,7 +534,7 @@ func (t *TileMap) AddChar() (int, error) {
 	if n >= MaxTileChars {
 		return 0, ErrRange
 	}
-	err := t.structural(func() error {
+	err := t.structural([]Part{PartData, PartColour}, func() error {
 		t.parts[PartData] = append(t.parts[PartData], make([]byte, 8)...)
 		t.parts[PartColour] = append(t.parts[PartColour], t.defaultAttr())
 		return nil
@@ -524,7 +556,11 @@ func (t *TileMap) DeleteChar(i int) error {
 	if i < 0 || i >= t.Chars() || t.Chars() < 2 {
 		return ErrRange
 	}
-	return t.structural(func() error {
+	ps := []Part{PartData, PartColour, PartTiles}
+	if !t.TileSystem() {
+		ps = append(ps, PartMap)
+	}
+	return t.structural(ps, func() error {
 		d := t.parts[PartData]
 		t.parts[PartData] = append(d[:i*8:i*8], d[i*8+8:]...)
 		a := t.parts[PartColour]
@@ -665,7 +701,7 @@ func (t *TileMap) SetTileName(tile int, name string) error {
 			return ErrRange
 		}
 	}
-	return t.structural(func() error {
+	return t.structural([]Part{PartTileName}, func() error {
 		n := t.names()
 		for len(n) < t.Tiles() {
 			n = append(n, nil)
@@ -687,7 +723,7 @@ func (t *TileMap) AddTile() (int, error) {
 	}
 	n := t.Tiles()
 	w, h := t.TileSize()
-	err := t.structural(func() error {
+	err := t.structural([]Part{PartTiles, PartCellAttr, PartTileColour, PartTileTag, PartTileName}, func() error {
 		t.parts[PartTiles] = append(t.parts[PartTiles], make([]byte, 2*w*h)...)
 		if len(t.parts[PartCellAttr]) > 0 {
 			t.parts[PartCellAttr] = append(t.parts[PartCellAttr], make([]byte, w*h)...)
@@ -714,7 +750,7 @@ func (t *TileMap) DeleteTile(i int) error {
 	}
 	w, h := t.TileSize()
 	cut := func(b []byte, unit int) []byte { return append(b[:i*unit:i*unit], b[(i+1)*unit:]...) }
-	return t.structural(func() error {
+	return t.structural([]Part{PartTiles, PartCellAttr, PartTileColour, PartTileTag, PartTileName, PartMap}, func() error {
 		t.parts[PartTiles] = cut(t.parts[PartTiles], 2*w*h)
 		if len(t.parts[PartCellAttr]) > 0 {
 			t.parts[PartCellAttr] = cut(t.parts[PartCellAttr], w*h)
@@ -799,7 +835,7 @@ func (t *TileMap) ResizeMap(w, h int) error {
 		return ErrRange
 	}
 	ow, oh := t.MapSize()
-	return t.structural(func() error {
+	return t.structural([]Part{PartMap}, func() error {
 		nm := make([]byte, 2*w*h)
 		for y := 0; y < min(h, oh); y++ {
 			copy(nm[2*y*w:2*(y*w+min(w, ow))], t.parts[PartMap][2*y*ow:])
@@ -905,7 +941,7 @@ func (t *TileMap) cellColour(tile, k, ch int) int {
 		if t.Version() >= 5 {
 			return int(t.CharAttr(ch) & 15)
 		}
-		if tile >= 0 && k < len(t.parts[PartCellAttr]) {
+		if tile >= 0 && tile < t.Tiles() && k < len(t.parts[PartCellAttr]) {
 			return int(t.parts[PartCellAttr][tile*t.cellsPerTile()+k] & 15)
 		}
 	}
@@ -955,6 +991,13 @@ func (t *TileMap) drawChar(dst []uint8, stride, ox, oy, ch, col int) {
 	}
 }
 
+// DrawChar draws character ch in colour col at (ox, oy) of a picture of
+// colour indexes that is stride pixels wide; the picture must have room for
+// the 8x8 pixels.
+func (t *TileMap) DrawChar(dst []uint8, stride, ox, oy, ch, col int) {
+	t.drawChar(dst, stride, ox, oy, ch, col)
+}
+
 // RenderChar draws character ch in colour col (8x8 pixels of colour indexes).
 func (t *TileMap) RenderChar(ch, col int) []uint8 {
 	out := make([]uint8, 64)
@@ -993,23 +1036,32 @@ func (t *TileMap) RenderMap(x, y, cw, ch int) (pix []uint8, w, h int) {
 	pix = make([]uint8, w*h)
 	for j := 0; j < ch; j++ {
 		for i := 0; i < cw; i++ {
-			v := t.MapCell(x+i, y+j)
-			if v < 0 {
-				continue
-			}
-			for cy := 0; cy < th; cy++ {
-				for cx := 0; cx < tw; cx++ {
-					c, k, tile := v, 0, -1
-					if t.TileSystem() {
-						tile, k = v, cy*tw+cx
-						c = t.TileCell(v, cx, cy)
-					}
-					t.drawChar(pix, w, 8*(i*tw+cx), 8*(j*th+cy), c, t.cellColour(tile, k, c))
-				}
-			}
+			t.DrawMapCell(pix, w, 8*i*tw, 8*j*th, x+i, y+j)
 		}
 	}
 	return
+}
+
+// DrawMapCell draws map cell (mx, my) (a tile, or a character without tiles)
+// into a picture of colour indexes that is stride pixels wide, with its top
+// left corner at (ox, oy). Nothing is drawn beyond the map. The picture must
+// have room for the whole cell.
+func (t *TileMap) DrawMapCell(dst []uint8, stride, ox, oy, mx, my int) {
+	v := t.MapCell(mx, my)
+	if v < 0 {
+		return
+	}
+	if !t.TileSystem() {
+		t.drawChar(dst, stride, ox, oy, v, t.cellColour(-1, 0, v))
+		return
+	}
+	tw, th := t.TileSize()
+	for cy := 0; cy < th; cy++ {
+		for cx := 0; cx < tw; cx++ {
+			c := t.TileCell(v, cx, cy)
+			t.drawChar(dst, stride, ox+8*cx, oy+8*cy, c, t.cellColour(v, cy*tw+cx, c))
+		}
+	}
 }
 
 // ---- raw exports ----

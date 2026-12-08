@@ -87,6 +87,14 @@
 //	song = "music/title.sng"
 //	tracker = "goattracker"
 //
+// A CharPad project is exported to files an assembler or a C compiler
+// includes (see Tiles); the build writes them again when the .ctm is newer:
+//
+//	[[tiles]]
+//	file = "gfx/level.ctm"
+//	out = "gfx/level"
+//	include = "acme"
+//
 //	[profiles.debug]
 //	defines = { DEBUG = 1 }
 //
@@ -297,6 +305,7 @@ type Project struct {
 	DefaultProfile string `toml:"default_profile"`
 	Targets        []Target
 	Music          []Music
+	Tiles          []Tiles
 	// SIDChips are the base addresses of the SID chips besides the one at
 	// $D400 that VICE gets for a run (see sidchips.go). Addresses only.
 	SIDChips []int              `toml:"sid_chips"`
@@ -310,6 +319,7 @@ type rawProject struct {
 	DefaultProfile string             `toml:"default_profile"`
 	Targets        []Target           `toml:"targets"`
 	Music          []Music            `toml:"music"`
+	Tiles          []Tiles            `toml:"tiles"`
 	SIDChips       []int              `toml:"sid_chips"`
 	Profiles       map[string]Profile `toml:"profiles"`
 }
@@ -410,7 +420,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 
 	p := &Project{
 		Root: root, Name: raw.Name, Machine: raw.Machine, DefaultProfile: raw.DefaultProfile,
-		Targets: raw.Targets, Music: raw.Music, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
+		Targets: raw.Targets, Music: raw.Music, Tiles: raw.Tiles, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
 	}
 	add := func(field, key, arg, format string, args ...any) {
 		issues = append(issues, newIssue(field, key, arg, format, args...))
@@ -690,6 +700,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 	}
 	checkMusic(p.Music, root, fold, add, addErr)
+	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
 	for i := range p.Targets {
 		t := &p.Targets[i]

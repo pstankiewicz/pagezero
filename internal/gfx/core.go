@@ -116,7 +116,14 @@ type entry struct {
 	fn       *fnPair
 }
 
-type fnPair struct{ undo, redo func() }
+// fnPair is a structural step; size is the memory its snapshots hold.
+type fnPair struct {
+	undo, redo func()
+	size       int
+}
+
+// entryBytes is the memory counted for one byte poke of the history.
+const entryBytes = 16
 
 // Core is the byte store, undo history and change tracking shared by all
 // models; models embed it.
@@ -128,6 +135,46 @@ type Core struct {
 	undo, redo [][]entry
 	open       []entry
 	depth      int
+
+	// gens counts the changes of each part; users that cache what they drew
+	// compare them (see Gen).
+	gens [numParts]uint32
+	// histCap, when positive, is the most memory the undo and redo steps may
+	// hold; the oldest undo steps are dropped beyond it (see capHistory).
+	// histBytes is what they hold, trimmed the number of steps dropped.
+	histCap, histBytes, trimmed int
+}
+
+// Gen is a counter of the changes made to a part (by edits, undo, redo and
+// loading); it only grows.
+func (c *Core) Gen(p Part) uint32 { return c.gens[p] }
+
+// Gens is the change counters of all parts, indexed by Part.
+type Gens [numParts]uint32
+
+// Gens returns the change counters of all parts.
+func (c *Core) Gens() Gens { return c.gens }
+
+func (c *Core) bumpAll() {
+	for p := range c.gens {
+		c.gens[p]++
+	}
+}
+
+// capHistory limits the memory of the undo history to n bytes (0 for no
+// limit). The step just made is always kept.
+func (c *Core) capHistory(n int) { c.histCap = n }
+
+func stepBytes(st []entry) int {
+	n := 0
+	for _, e := range st {
+		if e.fn != nil {
+			n += e.fn.size + entryBytes
+		} else {
+			n += entryBytes
+		}
+	}
+	return n
 }
 
 func (c *Core) init(live ...Part) {
@@ -160,6 +207,7 @@ func (c *Core) poke(p Part, off int, v byte) {
 		return
 	}
 	c.parts[p][off] = v
+	c.gens[p]++
 	c.markDirty(p, off)
 	c.open = append(c.open, entry{off: int32(off), part: p, old: old, new: v})
 	if c.depth == 0 {
@@ -169,6 +217,7 @@ func (c *Core) poke(p Part, off int, v byte) {
 
 // do runs redo now and records the pair for undo/redo (structural edits).
 func (c *Core) do(redo, undo func()) {
+	c.bumpAll()
 	redo()
 	c.open = append(c.open, entry{fn: &fnPair{undo: undo, redo: redo}})
 	if c.depth == 0 {
@@ -180,9 +229,21 @@ func (c *Core) commit() {
 	if len(c.open) == 0 {
 		return
 	}
+	if c.histCap > 0 {
+		for _, st := range c.redo {
+			c.histBytes -= stepBytes(st)
+		}
+		c.histBytes += stepBytes(c.open)
+	}
 	c.undo = append(c.undo, c.open)
 	c.redo = nil
 	c.open = nil
+	for c.histCap > 0 && c.histBytes > c.histCap && len(c.undo) > 1 {
+		c.histBytes -= stepBytes(c.undo[0])
+		c.undo[0] = nil
+		c.undo = c.undo[1:]
+		c.trimmed++
+	}
 }
 
 // Begin opens an undo group; everything until the matching End is one step.
@@ -212,6 +273,7 @@ func (c *Core) Abort() {
 
 func (c *Core) apply(e entry, undo bool) {
 	if e.fn != nil {
+		c.bumpAll()
 		if undo {
 			e.fn.undo()
 		} else {
@@ -224,6 +286,7 @@ func (c *Core) apply(e entry, undo bool) {
 		v = e.old
 	}
 	c.parts[e.part][e.off] = v
+	c.gens[e.part]++
 	c.markDirty(e.part, int(e.off))
 }
 
@@ -256,14 +319,27 @@ func (c *Core) Redo() bool {
 	return true
 }
 
-// UndoDepth and RedoDepth are the numbers of steps available.
-func (c *Core) UndoDepth() int { return len(c.undo) }
+// UndoDepth is the position in the history: the number of steps made and not
+// undone, counting the oldest ones dropped by the memory cap. It tells
+// whether anything changed since a position was noted. UndoSteps is the
+// number of steps that can be undone.
+func (c *Core) UndoDepth() int { return c.trimmed + len(c.undo) }
+
+// UndoSteps is the number of steps available to Undo.
+func (c *Core) UndoSteps() int { return len(c.undo) }
 
 // RedoDepth is the number of undone steps that can be redone.
 func (c *Core) RedoDepth() int { return len(c.redo) }
 
 // ClearHistory forgets all undo and redo steps.
-func (c *Core) ClearHistory() { c.undo, c.redo, c.open, c.depth = nil, nil, nil, 0 }
+func (c *Core) ClearHistory() {
+	c.undo, c.redo, c.open, c.depth = nil, nil, nil, 0
+	c.histBytes, c.trimmed = 0, 0
+}
+
+// HistoryBytes is the memory held by the undo and redo steps (only counted
+// when a cap is set).
+func (c *Core) HistoryBytes() int { return c.histBytes }
 
 // Bytes returns a copy of a part.
 func (c *Core) Bytes(p Part) []byte {

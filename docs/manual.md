@@ -1969,7 +1969,9 @@ or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is.
+it is; a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+256) and is saved with the same size (a size that is also a whole number of
+sprites, such as 64 or 512 bytes, still opens as sprites).
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
 multicolour and ECM), sprite sets (hires and multicolour, X and Y expansion,
@@ -2119,8 +2121,10 @@ are marked.
 ![The tile and map editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/tilemap.png)
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
-(`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
-as `4x4 40x25`, `0x0` for a map of characters). Three areas:
+(`Tools > New Tile/Map Project...` makes a new one: type tile size and map size
+such as `4x4 40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2` or
+`4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
+sends the typed sizes, any N x M is allowed). Four areas:
 
 - **Character** (left): the pixels of the selected character, drawn with the
   usual tools. Pick the character on the **sheet** (middle, top; the wheel
@@ -2130,6 +2134,53 @@ as `4x4 40x25`, `0x0` for a map of characters). Three areas:
 - **Map** (right): a click or a drag puts the selected tile (or, without tiles,
   the selected character); a right click picks the tile; the wheel scrolls
   (Shift for sideways); `Map zoom` and `Char grid` help to see it.
+- **Tile sheet** (right, below the map): all tiles as they look with their
+  characters and colours; the wheel scrolls. A click selects a tile, Shift+click
+  selects the range from the previous tile.
+
+**A charset with colours.** The `Charset project` button of the new project
+question makes a project with no tiles (`0x0`), multicolour mode and a colour
+per character. This is the way to edit a character set with hires or
+multicolour per character and a colour for each: a character colour of 8 to 15
+is multicolour, 0 to 7 hires. The map then holds characters (a screen layout
+to try them on).
+
+Tile operations (row under the map tools; each is one undo step, and they work
+on every tile of the selected range): `Copy tile` and `Paste tile`,
+`Duplicate tile` (appends copies and selects them), `Flip tile H`, `Flip tile V`,
+`Rotate tile` and `Rotate back`. Rotating needs square tiles; 2x1 and 1x2 are
+refused with a message. These move the cells only. With the checkbox
+`Turn chars too` (off by default) the characters themselves are mirrored or
+turned as well: an identical character that exists is reused, otherwise a new
+one is added (the status bar says how many); when there is no room for it the
+operation is refused. Multicolour characters can be mirrored but not rotated.
+
+**Use and Optimise.** Characters that no tile on the map shows, and tiles
+that are not on the map, are dimmed on the sheets, and the info lines say
+"used Nx" (cells) or "unused". A line under the character sheet gives the
+characters and tiles in use and the size of the `.bin` exports. `Optimise`
+cleans the project: it removes unused characters and tiles, merges characters
+that are the same (the same image and material, and with the colour per
+character the same colour, so a hires and a multicolour character stay apart),
+merges tiles that are the same (the same characters, the same colour with the
+colour per tile, the same cell colours with the colour per cell, the same tag;
+the name of the first stays), and renumbers the tiles and the map; the map
+looks as before. The first press only says what would change, the second does
+it, as one undo step, and the status bar tells "N chars, M tiles removed, X
+bytes saved". Any other change cancels the question. In a project without
+tiles the map holds the characters, so the characters that are not on the map
+count as unused. A C64 screen addresses 256 characters (64 in ECM), so a
+warning follows when more remain. The undo history of a tile project holds at
+most 32 MB; beyond that the oldest steps are forgotten (a huge map cannot
+make memory grow without bound).
+
+Map keys, when the map was clicked last: the arrows scroll by a cell (`h`, `j`,
+`k`, `l` with the Vim-style option), Shift a screen at a time, Home goes to the
+top left and End to the far corner. `[` and `]` select the previous and next
+tile, `,` and `.` the previous and next character. `Frame 40x25` and
+`Frame 38x24` draw a screen frame from the top left of the view (38x24 is the
+visible part with scroll borders). The `Map size` field takes a size such as
+`40x25` (Enter).
 
 Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
 per tile, per character; in versions 1-4 per tile cell), and the colours in
@@ -2144,10 +2195,113 @@ selection or the top left of the view). Under the tile are its name, its tag
 Zoom buttons for the sheet, the tile and the map. Every edit, including adding
 and removing characters and tiles and resizing the map, is one undo step.
 
-`Tools > Export Tiles as .bin Files...` writes `name_chars.bin`,
-`name_attribs.bin`, `name_tiles.bin` and `name_map.bin` (bytes while there are
-at most 256 characters, tiles or cells, else 16 bit little endian), as raw
-data for your own code. `Export Graphics as Program` shows the map from the
+`Tools > Export Tiles as .bin Files...` writes raw data for your own code:
+`name_chars.bin`, `name_attribs.bin`, `name_tiles.bin`, `name_map.bin`,
+`name_tilecolours.bin` (colouring method per tile) and `name_tiletags.bin`
+(file versions 6 and 7); values are bytes while there are at most 256
+characters, tiles or cells, else 16 bit little endian. For a `.ctm` inside the
+project folder the command opens a strip with the base name (a path in the
+project, `gfx/level` by default) and buttons that cycle through the choices:
+
+- `Map: rows` or `columns` - the map cell after cell along a row, or down a
+  column (handy for column-wise scrolling).
+- `Tiles: interleaved` or `planar` - interleaved is tile after tile, each with
+  its cells left to right and top to bottom; planar is all first cells, then
+  all second cells and so on, so that tile *n* is at index *n* of each plane
+  (`lda tiles_1,x`).
+- `Include: acme`, `64tass`, `kickass`, `ca65`, `dasm`, `c` or none - also
+  writes `name.inc` (`name.h` for C), which names every part with a label and
+  defines the sizes.
+
+`Export` (or Enter) writes the files and saves a `[[tiles]]` entry in
+`pagezero.toml`:
+
+```toml
+[[tiles]]
+file = "gfx/level.ctm"      # the CharPad project
+out = "gfx/level"           # base name of the generated files
+map = "rows"                # rows or columns
+tiles = "interleaved"       # interleaved or planar
+include = "acme"            # acme, 64tass, kickass, ca65, dasm, c or ""
+```
+
+From then on every build writes the files again, inside PageZero and before
+the assembler or compiler runs, when the `.ctm` (or the project file) is newer
+than them; a problem shows in the Problems panel with the `.ctm` as its file.
+The paths follow the rules of all project paths (relative, no `..`, no drive
+letters), and the entry names no program. F4 on a `!binary "level_map.bin"`
+line (or `.incbin`, `incbin`, `.import binary`, `.binary`) opens the `.ctm` it
+comes from, with the view on the area of that part; without an entry, the
+name `level_map.bin` finds `level.ctm` next to it.
+
+*A worked example.* Export `gfx/level.ctm` with `Include: acme`, then:
+
+```
+* = $2000
+!source "gfx/level.inc"       ; level_chars, level_attribs, level_tiles, level_map ...
+* = $0801
+    ...
+    lda level_map,x           ; LEVEL_MAP_W, LEVEL_TILE_W, LEVEL_NUM_TILES ... are defined too
+```
+
+The include file holds `LEVEL_TILE_W`, `LEVEL_TILE_H`, `LEVEL_MAP_W`,
+`LEVEL_MAP_H`, `LEVEL_NUM_CHARS`, `LEVEL_NUM_TILES`, `LEVEL_COLOUR_METHOD`
+(0 global, 1 per tile, 2 per character), `LEVEL_TILE_VALUE_SIZE` and
+`LEVEL_MAP_VALUE_SIZE` (1 or 2 bytes), `LEVEL_MAP_COLUMNS` and
+`LEVEL_TILES_PLANAR` (0 or 1), and a label with the data after it for each
+part. The files carry the line "Generated by PageZero, do not edit". The file
+names in the include are plain names next to it: 64tass, KickAssembler, ca65
+and zpasm look them up next to the including file; ACME and DASM look in the
+folder they run in (the folder of the target's first source), so keep `out` in
+that folder for them.
+
+For C (cc65, oscar64) the header has the same numbers as `#define`s and the
+parts as arrays written out as data (neither compiler has `#embed`). Define
+`LEVEL_DATA` in one source file before the `#include` to put the arrays there;
+the other files only see `extern` declarations.
+
+**Live in VICE.** The row under the tile name has `Live in VICE` and an
+address. With a running program the character images are written to that
+address and every change sends only the bytes that changed (undo, adding and
+removing characters and Optimise too). The address is the label
+`<out>_chars` of the project's `[[tiles]]` entry in the last build when
+there is one, else `$2000`; type another number or label and press Enter.
+The map and the tiles are not sent, because where a game keeps its screen is
+its own layout. The button `Colours` (off by default) also writes the colour
+of every character to colour RAM, to the `Colour RAM` address (`$D800`)
+plus the character number, because the screen that shows the characters is
+not known; the row says so. Tests of this use VICE with
+`-sounddev dummy`.
+
+**Picture import.** `Tools > Import Picture...` (or dropping a PNG, JPEG or
+GIF) has the targets `Tiles` (hires) and `Tiles MC` (multicolour) next to the
+bitmap ones; with a tile project open they are chosen for you. The picture is
+converted as a 320x200 bitmap with the palette, dithering, fit and background
+you pick, cut into 8x8 characters, and the project is built from it: the
+colours follow the colouring method (one colour; per tile; per character, where
+a multicolour project may also make a character hires), characters that are
+the same are kept once (with the colour per character, only with the same
+colour), the characters are grouped into tiles of the project's tile size
+(tiles that are the same are kept once) and the map names the tiles. The
+dialog shows the picture as the project will draw it, with the number of
+characters, tiles and the map size; over 256 characters (64 in ECM) it warns.
+`Apply` replaces the characters, tiles and map of the open project in one undo
+step (the tile size, colouring method and file version stay, the mode becomes
+hires or multicolour); with no tile project open it makes a new one with 2x2
+tiles and a colour per character. Pictures with more detail than the C64 has
+characters for need fewer colours or a coarser fit.
+
+**Tile size.** The `Tile size` field next to `Map size` takes a size such as
+`1x1`. Enter asks first (the status bar says the new map size and tile count
+and that tiles the map does not show are dropped); Enter again does it as one
+undo step. The map is laid out as the grid of characters it shows and cut into
+tiles of the new size, so 2x2 to 1x1 splits and 1x1 to 2x2 groups, and tiles
+that come out the same are kept once. It is refused when the grid does not
+divide by the new size, and, with the colour per tile, when tiles of different
+colours would become one tile. A new tile takes the tag and name of the tile
+under its top left cell.
+
+`Export Graphics as Program` shows the map from the
 cell at the top left of the view as a 40x25 text screen in the project's mode
 (it needs at most 256 characters).
 

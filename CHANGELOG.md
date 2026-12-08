@@ -10,6 +10,53 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Tile/map projects: live edit in VICE (the characters go to a chosen
+  address, default the `<out>_chars` label of the `[[tiles]]` entry or
+  $2000, changed bytes only; the colour of each character goes to colour
+  RAM plus the character number only if switched on; the map is not sent);
+  picture import (the import dialog has `Tiles` and `Tiles MC`: the picture
+  is converted, cut into characters and tiles of the project's size with
+  duplicates kept once, one undo step, counts shown, warning over 256
+  characters); a `Tile size` field that regroups the tiles (2x2 to 1x1 by
+  splitting, 1x1 to 2x2 by grouping, refused when the map does not divide,
+  asks first, one undo step).
+- Tile exports: `[[tiles]]` entries in `pagezero.toml` (`file`, `out`, `map`
+  rows or columns, `tiles` interleaved or planar, `include`) export a CharPad
+  project to raw parts (now also `_tilecolours.bin` and `_tiletags.bin`) and to
+  a generated include file with labels and constants for ACME/zpasm, 64tass,
+  KickAssembler, ca65 or DASM, or a C header for cc65 and oscar64. The tile
+  editor's export dialog sets the options and writes the entry; a build writes
+  the files again, in-process and atomically, when the `.ctm` is newer; F4 on a
+  `!binary` of a generated part opens its `.ctm`.
+- Tile/map editor: the New Tile/Map Project question has preset buttons
+  (1x1, 2x1, 1x2, 2x2, 4x4, custom size) and a Charset project preset (no
+  tiles, multicolour, colour per character) for editing a charset with hires
+  or multicolour per character. A scrollable tile sheet with click and
+  Shift+click range selection; copy, paste, duplicate, flip and rotate of tiles
+  (each one undo step; an option also turns the characters, reusing identical
+  ones and respecting the character limit); map keys (arrows or hjkl, Shift
+  for a screen, Home/End, `[` `]` tiles, `,` `.` characters), a 40x25 or 38x24
+  screen frame, and a typed map size.
+- Tile/map editor: use counts (unused characters and tiles are dimmed, the
+  info lines say "used Nx", a summary line shows chars and tiles in use and
+  the size of the `.bin` exports) and **Optimise**: it removes unused
+  characters and tiles and merges duplicates (same image, and the same
+  attribute under the colour per character; same cells, and the same colour
+  per tile or per cell colour, and the same tag), renumbers the map, tells
+  "N chars, M tiles removed, X bytes saved" and warns when more than 256
+  characters (64 in ECM) remain. The first press asks what would change, the
+  second does it as one undo step.
+- Tile/map editor: the undo history keeps only the parts that changed (adding
+  a character no longer copies the map) and is capped at 32 MB, dropping the
+  oldest steps, so a huge map cannot grow memory without bound. Painting the
+  map repaints only the changed cells, and the character sheet, tile and tile
+  sheet are drawn again only when their data changed (one cell on a 1920x1080
+  view takes about 5 microseconds).
+- A raw charset `.bin` of N x 8 bytes (1 to 256 characters) opens in the
+  charset editor and is saved with the same size.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

@@ -49,6 +49,16 @@ func (e *Editor) ruleText(ce *gfx.ConstraintError) string {
 		return e.tr.T("gfx_rule_tm_attr")
 	case "gfx_rule_tm_material":
 		return e.tr.T("gfx_rule_tm_material")
+	case "gfx_rule_tm_rot_square":
+		return e.tr.T("gfx_rule_tm_rot_square")
+	case "gfx_rule_tm_rot_multi":
+		return e.tr.T("gfx_rule_tm_rot_multi")
+	case "gfx_rule_tm_char_limit":
+		return e.tr.T("gfx_rule_tm_char_limit")
+	case "gfx_rule_tm_size_div":
+		return e.tr.TF("gfx_rule_tm_size_div", data)
+	case "gfx_rule_tm_size_colour":
+		return e.tr.T("gfx_rule_tm_size_colour")
 	case "gfx_rule_tm_ecm":
 		return e.tr.T("gfx_rule_tm_ecm")
 	case "gfx_rule_nufli_colour":
