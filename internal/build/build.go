@@ -206,7 +206,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if !ok {
 		return nil, toolchain.NewKeyed("bld_profile", fmt.Sprintf("%q", prof), "build: unknown profile %q", prof)
 	}
-	mach, ok := machine.Target(p.Machine)
+	mach, ok := p.MachineProfile()
 	if !ok {
 		return nil, toolchain.NewKeyed("bld_machine", fmt.Sprintf("%q", p.Machine), "build: unknown machine %q", p.Machine)
 	}
@@ -241,6 +241,9 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	res.Language = lang
 	if err := rejectMoSpeed(t, lang); err != nil {
 		return nil, err
+	}
+	if !mach.IsC64() && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart) {
+		return nil, toolchain.NewKeyed("bld_c64_only", string(lang), "build: language %q builds for the C64 only, not for the %s", lang, mach.Name)
 	}
 	debug := prof == project.ProfileDebug
 	if lang == project.LangDisk {

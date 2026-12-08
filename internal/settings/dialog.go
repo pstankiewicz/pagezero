@@ -12,7 +12,7 @@ import (
 // ToolKey describes one program setting the dialog shows.
 type ToolKey struct {
 	// ID is the TOML key in [tools], or "vice" for the [vice] entry of the
-	// default machine (c64).
+	// default machine (c64) and "vice_vic20" for the VIC-20's.
 	ID string
 	// Program is the plain name looked up by Detect.
 	Program string
@@ -21,6 +21,7 @@ type ToolKey struct {
 // ToolKeys lists the programs of the dialog in display order.
 var ToolKeys = []ToolKey{
 	{"vice", machine.Default().ViceBinary},
+	{"vice_vic20", machine.VIC20.ViceBinary},
 	{"java", "java"},
 	{"kickass_jar", "KickAss.jar"},
 	{"acme", "acme"},
@@ -56,6 +57,8 @@ func (s Settings) Tool(id string) string {
 	switch id {
 	case "vice":
 		return s.Vice[machine.Default().ID]
+	case "vice_vic20":
+		return s.Vice[machine.VIC20ID]
 	case "java":
 		return t.Java
 	case "kickass_jar":
@@ -93,7 +96,7 @@ func (s Settings) Tool(id string) string {
 }
 
 // SetTool writes one program setting of the dialog: [tools] <id>, or
-// [vice] c64 for "vice". An empty value means "look it up in PATH".
+// [vice] c64 for "vice", [vice] vic20 for "vice_vic20". An empty value means "look it up in PATH".
 func SetTool(path, id, value string) error {
 	known := false
 	for _, k := range ToolKeys {
@@ -108,6 +111,9 @@ func SetTool(path, id, value string) error {
 	table, key := "tools", id
 	if id == "vice" {
 		table, key = "vice", machine.Default().ID
+	}
+	if id == "vice_vic20" {
+		table, key = "vice", machine.VIC20ID
 	}
 	return editSettingsText(path, func(text string) (string, error) {
 		return setTableKey(text, table, key, tomlString(value)), nil

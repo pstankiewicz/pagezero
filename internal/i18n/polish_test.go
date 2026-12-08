@@ -43,6 +43,7 @@ var sameInPolish = map[string]bool{
 	"memmap_rom_kernal":           true,
 	"memmap_rom_char":             true,
 	"memmap_rom_io":               true,
+	"memmap_rom_expio":            true,
 	"memmap_port":                 true,
 	"btn_ok":                      true,
 	"explorer_error":              true,

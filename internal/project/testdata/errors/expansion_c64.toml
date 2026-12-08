@@ -1,0 +1,7 @@
+name = "v"
+expansion = "8k"
+
+[[targets]]
+name = "main"
+language = "asm"
+sources = []

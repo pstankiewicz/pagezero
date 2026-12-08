@@ -1,0 +1,11 @@
+name = "@NAME@"
+machine = "vic20"
+# The RAM expansion: none, 3k, 8k, 16k, 24k or 32k. It moves BASIC and the
+# screen, so the load address in src/main.asm must follow it.
+expansion = "@EXPANSION@"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]

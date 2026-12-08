@@ -248,6 +248,11 @@ func (s *Session) bankID(name string) (uint16, error) {
 	}
 	s.mu.Lock()
 	id, ok := s.b.banks[name]
+	if !ok && (name == BankRAM || name == BankIO) {
+		// A machine without banking (xvic has only "default" and "cpu"):
+		// its RAM and I/O are what the CPU sees.
+		id, ok = s.b.banks[BankCPU]
+	}
 	s.mu.Unlock()
 	if !ok {
 		return 0, fmt.Errorf("debugger: VICE has no memory bank %q", name)

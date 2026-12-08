@@ -7,8 +7,10 @@
 // long per-cell documentation (package memdoc) is registered under the
 // profile's ID.
 //
-// The C64 is the only target: projects build, run and debug for it. The
-// Plus/4 (BASIC 3.5) and the C128 (BASIC 7.0) are syntax profiles: the spec
+// The C64 and the VIC-20 are targets: projects build, run and debug for
+// them. A VIC-20 profile depends on its RAM expansion (see VIC20For): the
+// BASIC start, the screen and the memory model move with it. The Plus/4
+// (BASIC 3.5) and the C128 (BASIC 7.0) are syntax profiles: the spec
 // takes their BASIC as syntax for porting code to the C64, so their profiles
 // hold what that needs (the BASIC text area, the dialect and, for tests, the
 // emulator) and leave the memory model, I/O registers, memory map and
@@ -78,6 +80,10 @@ type Profile struct {
 	// -model value for PAL ("c64") and ViceModelNTSC the one for NTSC
 	// ("ntsc"), as the emulator's -help lists them.
 	ViceBinary, ViceModel, ViceModelNTSC string
+	// Expansion is the RAM expansion of a machine that has them (the
+	// VIC-20: "none", "3k", ...), "" for the others. ViceMemory is the
+	// emulator's -memory value for it, "" when the option is not given.
+	Expansion, ViceMemory string
 
 	// BasicStart is the load address of a BASIC program (TXTTAB after a
 	// reset). BasicStartAlt are other addresses a BASIC program of the
@@ -198,6 +204,10 @@ type Region struct {
 // Memory is the memory model of a machine: what the memory map shows.
 type Memory struct {
 	Size uint32 // bytes of address space (0x10000)
+	// Fixed is set when the ROM and I/O areas never hide RAM (the VIC-20
+	// has no banking): a program's bytes in such an area are not RAM at
+	// all. Its ROMs are visible with every port value.
+	Fixed bool
 	// PortAddr is the address of the processor port that selects the ROM
 	// banking, PortMask the bits of it that count and DefaultPort its value
 	// after power-on.
@@ -325,7 +335,7 @@ var C128 = Profile{
 	BasicDialect:    "basic7",
 }
 
-var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128}
+var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20}
 
 // Get returns the profile with the given ID, a target or a syntax profile.
 func Get(id string) (Profile, bool) {

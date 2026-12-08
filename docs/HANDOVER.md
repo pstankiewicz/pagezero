@@ -38,7 +38,10 @@ first. User-facing facts are in the [manual](manual.md) and the
 - All phases of the spec roadmap (F0 to F5) are done; the spec's last section
   lists the open questions. The per-requirement status is in
   [`audit-1.0.md`](audit-1.0.md).
-- Not done, by decision: other machines than the C64.
+- VIC-20 (branch `f12-vic20`, audit X11 and decision (c), 2026-12-08): the
+  second runnable target, in `xvic` with a RAM expansion per project
+  (`expansion`). Not done, by decision: running the Plus/4 and the C128
+  (syntax-only profiles); they come later.
 
 ## Working rules
 
@@ -128,6 +131,7 @@ test fixtures, not documentation images.
 | Editor | `internal/editor` (buffer, view, multi-carets, folding, minimap, `vim`), `internal/syntax`, `internal/langedit`, `internal/format`, `internal/search` |
 | Languages | `internal/lang` (BASIC V2, `sbasic`, dialects), `internal/zpasm`, `internal/m6502`, `internal/toolchain`, `internal/build`, `internal/preview`, `internal/gutter`, `internal/lsp`, `internal/cheaders` |
 | Debugger and VICE | `internal/vice`, `internal/debugger`, `internal/debuginfo`, `internal/profiler`, `internal/heat`, `internal/snapshot`, `internal/watch`, `internal/c64` |
+| Machines | `internal/machine` (profiles: C64, VIC-20 runnable; Plus/4, C128 syntax-only), `internal/vic20` (VIC-20 layout per expansion, VIC and VIA registers, memory names) |
 | Memory documentation | `internal/memdoc`, `internal/addrref`, `internal/memmap`, `internal/symidx`, `internal/helpref` |
 | Graphics | `internal/gfx` (models and converters), `internal/ui/gfxed` (editors) |
 | Music and SID | `internal/sid` (engine, cgo), `internal/sidplay`, `internal/sidregs`, `internal/audio`, `internal/music`, `internal/sfx`, `internal/hvsc`, `internal/vicerom` |
@@ -263,6 +267,14 @@ Some design points that are easy to miss:
   formats, trimming the padding of sequential files read from a tape, a
   settings dialog for every setting, scroll sync of the Compare with HEAD view,
   "all added" markers for files not in HEAD.
+- **VIC-20 gaps**: debugging BASIC line by line and the run time watches use
+  C64 ROM addresses, so they are off for a VIC-20 project (VIC-20 BASIC is
+  the C64's shifted by `$2000`, so a port is possible). The machine code
+  assistant's checks and the per-address memory documentation (`memdoc`,
+  `addrref`) are still C64 only. No VIC-20 screen view in the debugger; VIA
+  mirrors are not modelled. A SID panel or graphics editor that is already
+  open stays usable after switching to a VIC-20 project (only its commands
+  are off).
 - The PETSCII glyph table is approximate. The minimap check mark in the View
   menu is not visible in screenshots.
 - The tutorial scaffold of the assembler tutorial has an English comment in

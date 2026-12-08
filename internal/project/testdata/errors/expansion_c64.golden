@@ -1,0 +1,2 @@
+expansion: machine "c64" has no RAM expansions
+targets[0].sources: at least one source is required

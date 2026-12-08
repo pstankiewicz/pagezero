@@ -299,9 +299,13 @@ type Profile struct {
 
 // Project is a validated project.
 type Project struct {
-	Root           string `toml:"-"` // absolute folder holding pagezero.toml
-	Name           string `toml:"name"`
-	Machine        string `toml:"machine"`
+	Root    string `toml:"-"` // absolute folder holding pagezero.toml
+	Name    string `toml:"name"`
+	Machine string `toml:"machine"`
+	// Expansion is the RAM expansion of a VIC-20 project ("none", "3k",
+	// "8k", "16k", "24k", "32k"); "none" when the file names none. Other
+	// machines have none ("").
+	Expansion      string `toml:"expansion"`
 	DefaultProfile string `toml:"default_profile"`
 	Targets        []Target
 	Music          []Music
@@ -316,6 +320,7 @@ type Project struct {
 type rawProject struct {
 	Name           string             `toml:"name"`
 	Machine        string             `toml:"machine"`
+	Expansion      string             `toml:"expansion"`
 	DefaultProfile string             `toml:"default_profile"`
 	Targets        []Target           `toml:"targets"`
 	Music          []Music            `toml:"music"`
@@ -419,7 +424,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	}
 
 	p := &Project{
-		Root: root, Name: raw.Name, Machine: raw.Machine, DefaultProfile: raw.DefaultProfile,
+		Root: root, Name: raw.Name, Machine: raw.Machine, Expansion: raw.Expansion, DefaultProfile: raw.DefaultProfile,
 		Targets: raw.Targets, Music: raw.Music, Tiles: raw.Tiles, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
 	}
 	add := func(field, key, arg, format string, args ...any) {
@@ -445,6 +450,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	} else if !ok {
 		add("machine", "prj_machine", fmt.Sprintf("%q (%s)", p.Machine, strings.Join(machine.IDs(), ", ")), "unknown machine %q (known: %s)", p.Machine, strings.Join(machine.IDs(), ", "))
 	}
+	checkExpansion(p, add)
 	if p.DefaultProfile == "" {
 		p.DefaultProfile = ProfileDebug
 	}
@@ -702,6 +708,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
+	checkC64Only(p, add)
 	for i := range p.Targets {
 		t := &p.Targets[i]
 		for j, pr := range t.Programs {

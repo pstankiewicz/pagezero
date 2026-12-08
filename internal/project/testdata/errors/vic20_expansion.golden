@@ -1,0 +1,2 @@
+expansion: unknown RAM expansion "4k" (none, 3k, 8k, 16k, 24k, 32k)
+targets[0].sources: at least one source is required

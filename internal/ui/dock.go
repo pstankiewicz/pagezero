@@ -482,6 +482,9 @@ func (s *state) tabSlots(x0 int) ([]tabSlot, int) {
 		if d.retained && tab != tabProfile && tab != tabTimeline {
 			continue // without a session only the profiler tabs have anything to show
 		}
+		if !s.tabAvailable(tab) {
+			continue // the machine has no such thing
+		}
 		w := (len([]rune(name)) + 2) * d.cw
 		out = append(out, tabSlot{tab, name, x, w})
 		x += w + d.cw/2

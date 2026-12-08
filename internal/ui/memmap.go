@@ -89,7 +89,7 @@ func (s *state) toggleMemmap() {
 // machineProfile is the project's machine.
 func (s *state) machineProfile() machine.Profile {
 	if s.ws.Project != nil {
-		if p, ok := machine.Target(s.ws.Project.Machine); ok {
+		if p, ok := s.ws.Project.MachineProfile(); ok {
 			return p
 		}
 	}
