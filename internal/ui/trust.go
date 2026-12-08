@@ -254,6 +254,9 @@ func (s *state) applyTrust(dir string, on bool) {
 func (s *state) trustChanged() {
 	s.reloadTrust()
 	s.gitDirty()
+	if root := s.scriptRoot(); s.scr.started && root != "" && (s.trustedBy(root) != "") != s.scr.trusted {
+		s.scriptsReload(false) // project scripts load or go with the trust
+	}
 	p := &s.prev
 	if p.visible && p.svc != nil {
 		p.seenDoc = nil // the next frame decides again: build, or wait

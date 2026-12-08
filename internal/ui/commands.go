@@ -231,6 +231,7 @@ func (s *state) saveAll() bool {
 			return false
 		}
 		s.symSaved(d)
+		s.scriptSaved(d)
 	}
 	return true
 }
@@ -473,13 +474,17 @@ func (s *state) afterPanel(gtx layout.Context) {
 
 // jump shows the place of a problem in the editor, opening its file.
 func (s *state) jump(p problems.Problem) bool {
-	if p.File == "" || s.ws.Project == nil {
-		return false
-	}
-	abs, err := s.ws.Project.Resolve(p.File)
-	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
-		return false
+	abs, ok := s.scriptProblemPath(p)
+	if !ok {
+		if p.File == "" || s.ws.Project == nil {
+			return false
+		}
+		var err error
+		abs, err = s.ws.Project.Resolve(p.File)
+		if err != nil {
+			s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+			return false
+		}
 	}
 	od, err := s.openFile(abs)
 	if err != nil {

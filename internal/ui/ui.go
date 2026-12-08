@@ -215,6 +215,7 @@ type state struct {
 	menu   menuState
 	nm     nativeMenu // the system's menu bar (macOS)
 	pal    palette
+	scr    scriptState        // user scripts (scripts.go)
 	binReq bool               // the hex tab takes the keyboard on the next frame
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
 	lint   []problems.Problem // findings of the 6502 performance lint
@@ -345,6 +346,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerGitCommands()
 	s.registerShellCommands()
 	s.registerFindCommands()
+	s.registerScriptCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -369,6 +371,7 @@ func Run(w *app.Window, opts Options) error {
 	AtExit(s.lspShutdown)
 	AtExit(s.sidShutdown)
 	AtExit(s.gitPanelShutdown)
+	AtExit(s.scriptsShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -604,6 +607,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
+	s.scriptsPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()
