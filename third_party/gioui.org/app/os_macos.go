@@ -394,9 +394,6 @@ type window struct {
 	// cmdKeys is for storing the current key event while
 	// waiting for a doCommandBySelector.
 	cmdKeys cmdKeys
-	// inputHint is the hint of the focused handler (PageZero, see
-	// repeatTypesDirectly).
-	inputHint key.InputHint
 }
 
 type cmdKeys struct {
@@ -592,7 +589,7 @@ func (w *window) EditorStateChanged(old, new editorState) {
 
 func (w *window) ShowTextInput(show bool) {}
 
-func (w *window) SetInputHint(hint key.InputHint) { w.inputHint = hint }
+func (w *window) SetInputHint(_ key.InputHint) {}
 
 func (w *window) SetAnimating(anim bool) {
 	w.anim = anim
@@ -624,7 +621,7 @@ func (w *window) repeatText(event C.CFTypeRef, mods key.Modifiers) (string, bool
 	txt := nsstringToString(chars)
 	C.CFRelease(chars)
 	marked := w.w.EditorState().compose.Start != -1
-	if !repeatTypesDirectly(true, marked, w.inputHint == key.HintText, mods, txt) {
+	if !repeatTypesDirectly(true, marked, mods, txt) {
 		return "", false
 	}
 	return txt, true

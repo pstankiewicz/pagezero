@@ -25,13 +25,10 @@ in `gio_onKeys`, an auto-repeated key down (`isARepeat`) types its characters
 takes, instead of going through `interpretKeyEvents`. Only when
 `repeatTypesDirectly` agrees: no marked text, no Command or Ctrl, and only
 printable characters (not the control characters and private use area
-characters macOS gives arrows, Delete, Return, Tab and the function keys). When
-the focused handler takes text (`key.HintText`), a held letter with accented
-variants (`accentLetters`) also stays with the input method, so the accent
-popup still opens; `SetInputHint` now stores the hint for this (it was a
-no-op). PageZero's editor gives `key.HintAny` in the Vim modes where letters
-are commands. The first press of every key, every repeat while text is marked
-and every key that does not type text go through the input method as before.
+characters macOS gives arrows, Delete, Return, Tab and the function keys). The
+first press of every key (Option letters, dead keys, CJK composition), every
+repeat while text is marked and every key that does not type text go through
+the input method as before.
 The diff is `pagezero-macos-keyrepeat.patch` (apply after
 `pagezero-macos-scale.patch`).
 
@@ -58,10 +55,10 @@ the macOS default), the input method swallows the auto-repeats of a held
 letter inside `interpretKeyEvents`; no `insertText:` follows. A log of a real
 held `j` and `k` showed 130 repeated key downs reaching the view and none
 typing text, with the Vim mode on and off, so holding `j` in Vim's normal mode
-moved the cursor once. Zed types held keys the same way, and also lets its
-Vim normal mode decide. In a text field a held letter without accents now
-repeats and one with accents still opens the popup; in Vim's normal mode
-every held letter repeats.
+moved the cursor once. Zed types held keys the same way. Every held letter
+now repeats, as with press-and-hold off; the accent popup (a held "l" offering
+"ł") is not shown. The owner chose predictable repeats over the popup: accented
+letters come from the Option keys of the layout.
 
 ## Re-applying on a Gio upgrade
 

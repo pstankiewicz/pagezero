@@ -222,6 +222,11 @@ with options ([section 20](#20-language-of-the-interface-english-and-polish)):
     /Applications/PageZero.app/Contents/MacOS/pagezero -version
     /Applications/PageZero.app/Contents/MacOS/pagezero ~/projects/mygame
 
+**Held keys.** A held letter repeats in PageZero, in Vim mode too (hold `j`
+to move down). The press-and-hold accent popup of macOS (hold `l` for `ł`) is
+off in PageZero; type accented letters with the Option keys of your keyboard
+layout (for example Option+A for `ą` on the Polish layout) or with dead keys.
+
 ### 3.2 Windows
 
 **The `.zip`:** unzip the folder anywhere (for example `C:\Tools\PageZero`) and

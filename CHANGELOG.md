@@ -30,6 +30,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- macOS: a held letter did not repeat, so holding `h`, `j`, `k` or `l` in Vim
+  mode moved the cursor once. The press-and-hold input method swallowed the
+  repeats; PageZero now types them itself (a patch of the bundled Gio, see
+  `third_party/gioui.org/PAGEZERO.md`). The accent popup of a held letter is
+  no longer shown: type accented letters with the Option keys or dead keys.
 - The assembler tutorial's raster interrupt did not fire in VICE: the program
   never wrote `$D011`, so raster line bit 8 could stay set and line 100 never
   came (the first interrupt only ran because of a pending flag). The set-up

@@ -54,7 +54,7 @@ func (e *Editor) registerInput(gtx layout.Context) {
 	defer clip.Rect{Max: e.size}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, e)
 	pointer.CursorText.Add(gtx.Ops)
-	key.InputHintOp{Tag: e, Hint: e.inputHint()}.Add(gtx.Ops)
+	key.InputHintOp{Tag: e, Hint: key.HintText}.Add(gtx.Ops)
 }
 
 // Key bindings, besides the usual editing keys (all with the platform's

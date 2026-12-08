@@ -1,15 +1,14 @@
 diff --git a/app/keyrepeat.go b/app/keyrepeat.go
 new file mode 100644
-index 0000000..6153b88
+index 0000000..aa66538
 --- /dev/null
 +++ b/app/keyrepeat.go
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,43 @@
 +// SPDX-License-Identifier: Unlicense OR MIT
 +
 +package app
 +
 +import (
-+	"strings"
 +	"unicode"
 +	"unicode/utf8"
 +
@@ -21,27 +20,20 @@ index 0000000..6153b88
 +// downs of a held letter inside interpretKeyEvents: no insertText follows, so
 +// a held "j" typed one character, and in a Vim mode moved the cursor once.
 +// repeatTypesDirectly decides when a key down bypasses the input method and
-+// its characters are typed as they are.
++// its characters are typed as they are. Held letters thus always repeat; the
++// accent popup of press-and-hold is not shown.
 +
 +// maxRepeatText caps the characters of one repeated key down.
 +const maxRepeatText = 8
 +
-+// accentLetters are the letters press-and-hold offers accented variants of
-+// (the accent popup). Where text is typed, their repeats stay with the input
-+// method so that the popup still opens.
-+const accentLetters = "aceilnosuyzACEILNOSUYZ"
-+
 +// repeatTypesDirectly reports whether a key down types its characters
 +// directly instead of going through the input method: only an auto-repeat,
-+// with no marked text (a composition, a dead key, the accent popup), without
-+// Command or Ctrl, whose characters are all printable. The first press of a
-+// key always goes through the input method, and so does every key that does
-+// not type text (arrows, Delete, Return, Tab and the function keys, which
-+// macOS reports as control characters or in the private use area). When the
-+// focused handler takes text (textHint, key.HintText), a held letter with
-+// accented variants also stays with the input method, for the accent popup;
-+// a handler that does not take text (a Vim normal mode) repeats every key.
-+func repeatTypesDirectly(repeat, marked, textHint bool, mods key.Modifiers, chars string) bool {
++// with no marked text (a composition, a dead key), without Command or Ctrl,
++// whose characters are all printable. The first press of a key always goes
++// through the input method, and so does every key that does not type text
++// (arrows, Delete, Return, Tab and the function keys, which macOS reports as
++// control characters or in the private use area).
++func repeatTypesDirectly(repeat, marked bool, mods key.Modifiers, chars string) bool {
 +	if !repeat || marked || chars == "" || len(chars) > maxRepeatText {
 +		return false
 +	}
@@ -53,17 +45,14 @@ index 0000000..6153b88
 +			return false
 +		}
 +	}
-+	if textHint && len(chars) == 1 && strings.Contains(accentLetters, chars) {
-+		return false
-+	}
 +	return true
 +}
 diff --git a/app/keyrepeat_test.go b/app/keyrepeat_test.go
 new file mode 100644
-index 0000000..fc7986d
+index 0000000..a321b3a
 --- /dev/null
 +++ b/app/keyrepeat_test.go
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,51 @@
 +// SPDX-License-Identifier: Unlicense OR MIT
 +
 +package app
@@ -82,44 +71,41 @@ index 0000000..fc7986d
 +		name   string
 +		repeat bool
 +		marked bool
-+		text   bool
 +		mods   key.Modifiers
 +		chars  string
 +		want   bool
 +	}{
-+		{"held j, Vim normal mode", true, false, false, 0, "j", true},
-+		{"held j, text", true, false, true, 0, "j", true},
-+		{"held l, Vim normal mode", true, false, false, 0, "l", true},
-+		{"held e, Vim normal mode", true, false, false, 0, "e", true},
-+		{"held e, text: accent popup", true, false, true, 0, "e", false},
-+		{"held L, text: accent popup", true, false, true, key.ModShift, "L", false},
-+		{"held K with Shift", true, false, true, key.ModShift, "K", true},
-+		{"held digit", true, false, true, 0, "5", true},
-+		{"held space", true, false, true, 0, " ", true},
-+		{"held Option letter (Polish ą)", true, false, true, key.ModAlt, "ą", true},
-+		{"first press", false, false, false, 0, "j", false},
-+		{"repeat with marked text", true, true, false, 0, "j", false},
-+		{"Command repeat", true, false, false, key.ModCommand, "z", false},
-+		{"Ctrl repeat", true, false, false, key.ModCtrl, "\x04", false},
-+		{"Ctrl with a letter", true, false, false, key.ModCtrl, "d", false},
-+		{"dead key", true, false, true, key.ModAlt, "", false},
-+		{"Delete", true, false, true, 0, "\x7f", false},
-+		{"Return", true, false, true, 0, "\r", false},
-+		{"Tab", true, false, true, 0, "\t", false},
-+		{"Escape", true, false, false, 0, "\x1b", false},
-+		{"left arrow", true, false, false, 0, "", false},
-+		{"F5", true, false, false, 0, "", false},
-+		{"forward delete", true, false, false, 0, "", false},
-+		{"invalid UTF-8", true, false, false, 0, "\xff", false},
-+		{"too long", true, false, false, 0, "abcdefghij", false},
++		{"held j", true, false, 0, "j", true},
++		{"held l (no accent popup)", true, false, 0, "l", true},
++		{"held e (no accent popup)", true, false, 0, "e", true},
++		{"held K with Shift", true, false, key.ModShift, "K", true},
++		{"held digit", true, false, 0, "5", true},
++		{"held space", true, false, 0, " ", true},
++		{"held Option letter (Polish ą)", true, false, key.ModAlt, "ą", true},
++		{"first press", false, false, 0, "j", false},
++		{"first press of an Option letter", false, false, key.ModAlt, "ą", false},
++		{"repeat with marked text", true, true, 0, "j", false},
++		{"Command repeat", true, false, key.ModCommand, "z", false},
++		{"Ctrl repeat", true, false, key.ModCtrl, "\x04", false},
++		{"Ctrl with a letter", true, false, key.ModCtrl, "d", false},
++		{"dead key", true, false, key.ModAlt, "", false},
++		{"Delete", true, false, 0, "\x7f", false},
++		{"Return", true, false, 0, "\r", false},
++		{"Tab", true, false, 0, "\t", false},
++		{"Escape", true, false, 0, "\x1b", false},
++		{"left arrow", true, false, 0, "", false},
++		{"F5", true, false, 0, "", false},
++		{"forward delete", true, false, 0, "", false},
++		{"invalid UTF-8", true, false, 0, "\xff", false},
++		{"too long", true, false, 0, "abcdefghij", false},
 +	} {
-+		if got := repeatTypesDirectly(tc.repeat, tc.marked, tc.text, tc.mods, tc.chars); got != tc.want {
++		if got := repeatTypesDirectly(tc.repeat, tc.marked, tc.mods, tc.chars); got != tc.want {
 +			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 +		}
 +	}
 +}
 diff --git a/app/os_macos.go b/app/os_macos.go
-index b955c0a..cbf1279 100644
+index b955c0a..f5990eb 100644
 --- a/app/os_macos.go
 +++ b/app/os_macos.go
 @@ -329,6 +329,26 @@ static void interpretKeyEvents(CFTypeRef viewRef, CFTypeRef eventRef) {
@@ -149,26 +135,7 @@ index b955c0a..cbf1279 100644
  static int isMiniaturized(CFTypeRef windowRef) {
  	@autoreleasepool {
  		NSWindow *window = (__bridge NSWindow *)windowRef;
-@@ -374,6 +394,9 @@ type window struct {
- 	// cmdKeys is for storing the current key event while
- 	// waiting for a doCommandBySelector.
- 	cmdKeys cmdKeys
-+	// inputHint is the hint of the focused handler (PageZero, see
-+	// repeatTypesDirectly).
-+	inputHint key.InputHint
- }
- 
- type cmdKeys struct {
-@@ -569,7 +592,7 @@ func (w *window) EditorStateChanged(old, new editorState) {
- 
- func (w *window) ShowTextInput(show bool) {}
- 
--func (w *window) SetInputHint(_ key.InputHint) {}
-+func (w *window) SetInputHint(hint key.InputHint) { w.inputHint = hint }
- 
- func (w *window) SetAnimating(anim bool) {
- 	w.anim = anim
-@@ -591,6 +614,22 @@ func (w *window) runOnMain(f func()) {
+@@ -591,6 +611,22 @@ func (w *window) runOnMain(f func()) {
  	})
  }
  
@@ -182,7 +149,7 @@ index b955c0a..cbf1279 100644
 +	txt := nsstringToString(chars)
 +	C.CFRelease(chars)
 +	marked := w.w.EditorState().compose.Start != -1
-+	if !repeatTypesDirectly(true, marked, w.inputHint == key.HintText, mods, txt) {
++	if !repeatTypesDirectly(true, marked, mods, txt) {
 +		return "", false
 +	}
 +	return txt, true
@@ -191,7 +158,7 @@ index b955c0a..cbf1279 100644
  //export gio_onKeys
  func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double, mods C.NSUInteger, keyDown C.bool) {
  	w := windowFor(h)
-@@ -604,7 +643,13 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
+@@ -604,7 +640,13 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
  		ks = key.Press
  		w.cmdKeys.eventStr = str
  		w.cmdKeys.eventMods = kmods
