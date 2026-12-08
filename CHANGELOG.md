@@ -12,7 +12,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
-- 6502 unit tests without VICE (`Build > Run 6502 Tests`, Ctrl+Shift+U, Cmd+U
+- 6502 unit tests without VICE (`Build > Run 6502 Tests`, Ctrl+Shift+I, Cmd+U
   on a Mac). Write a test as a comment next to a routine, for example
   `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 cycles<=40`;
   the IDE assembles the program, runs the routine on its own 6502 core and

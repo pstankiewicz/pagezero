@@ -70,7 +70,7 @@ func vscodeBindings(mac bool) []Binding {
 	if mac {
 		mod = cmd
 	}
-	b := []Binding{{CmdBuild, "B", mod | shift, false}, {CmdAsmTestRun, "U", testMod(mac), false}}
+	b := []Binding{{CmdBuild, "B", mod | shift, false}, testBinding(mac)}
 	if mac {
 		// Xcode's keys first (the menus show the first key), then VS Code's
 		// F-keys. Cmd+. is Quick Fix, so Stop is Cmd+Alt+. (Option types
@@ -193,15 +193,23 @@ func macDebugKeys() []Binding {
 	}
 }
 
-// testMod is the modifier of Run 6502 Tests ("U" for unit tests) in both
-// presets: Cmd+U is Xcode's Test on a Mac; elsewhere Ctrl+Shift+U, which
-// neither preset uses and the Vim mode leaves to the IDE (Vim takes the
-// Ctrl+letter keys there).
-func testMod(mac bool) key.Modifiers {
+// testKey is the key of Run 6502 Tests in both presets. On a Mac it is
+// Cmd+U, Xcode's Test. On Windows and Linux it is Ctrl+Shift+I: Ctrl+Shift+U
+// is taken by IBus and GTK for typing a Unicode code point (and Ctrl+Shift+E
+// for emoji), so it would never reach the window on many Linux desktops.
+// Neither preset uses Ctrl+I or Ctrl+Shift+I, so the Vim mode (which takes
+// Ctrl+letter there) leaves Ctrl+Shift+I to the IDE.
+func testKey(mac bool) (key.Name, key.Modifiers) {
 	if mac {
-		return cmd
+		return "U", cmd
 	}
-	return ctrl | shift
+	return "I", ctrl | shift
+}
+
+// testBinding is the binding of Run 6502 Tests.
+func testBinding(mac bool) Binding {
+	n, m := testKey(mac)
+	return Binding{CmdAsmTestRun, n, m, false}
 }
 
 // caretMods are the modifiers of Add Caret Above and Below (with the up
@@ -241,7 +249,7 @@ func jetbrainsBindings(mac bool) []Binding {
 	}
 	b = append(b, []Binding{
 		{CmdBuild, key.NameF9, mod, false},
-		{CmdAsmTestRun, "U", testMod(mac), false},
+		testBinding(mac),
 		{CmdRun, key.NameF10, shift, false},
 		{CmdDebug, key.NameF9, shift, false},
 		{CmdContinue, key.NameF9, 0, false},

@@ -176,7 +176,7 @@ Wspólne funkcje panelu:
 - wskazanie wiersza podświetla jego linię źródła w edytorze, a kliknięcie wiersza przenosi tam kursor; wiersz instrukcji ma podpowiedź z cyklami i bajtami, a dla wywołania biblioteki uruchomieniowej cc65 (`jsr pushax`, `jmp incsp2` ...) także nazwę i opis procedury;
 - dla C poziom optymalizacji (default, none, size, speed) można zmienić w panelu; startuje od `optimize` celu, każda karta pamięta własny wybór i nigdy nie zmienia projektu.
 
-**Testy jednostkowe 6502** (Build > Uruchom testy 6502, Ctrl+Shift+U, Cmd+U na Macu), bez VICE:
+**Testy jednostkowe 6502** (Build > Uruchom testy 6502, Ctrl+Shift+I, Cmd+U na Macu), bez VICE:
 
 - test to jedna linia komentarza obok procedury, dla każdego asemblera (`;` lub `//`): `; @test "dodaje" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Wartości startowe: rejestry `a x y sp p`, flagi `c z i d v n`, `mem[adres]=bajty`; sprawdzenia to samo plus `cycles` (`= <= >= < >`); `limit=N` zmienia limit cykli (domyślnie 1 000 000). Adresy i wartości mogą być etykietami z `+`/`-` oraz `<`/`>`;
 - program pochodzi z wbudowanego asemblera (razem z niezapisanymi buforami); dla asemblera, którego on nie czyta (KickAssembler, ca65, DASM), z ostatniego buildu: PRG i etykiety z jego pliku etykiet, listingu lub pliku debug;

@@ -1717,9 +1717,11 @@ drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
 ### 10.1 6502 unit tests
 
-`Build > Run 6502 Tests` (Ctrl+Shift+U, Cmd+U on a Mac) tests routines of your
+`Build > Run 6502 Tests` (Ctrl+Shift+I, Cmd+U on a Mac) tests routines of your
 assembler program without VICE. A test is one comment line in the source. The
 IDE runs the routine on its own 6502 core and compares what it leaves behind.
+(The key is not Ctrl+Shift+U on Windows and Linux because IBus and GTK take
+that key for typing Unicode characters on many Linux desktops.)
 
 A worked example. `add16` adds the 16-bit numbers at `$FB` and `$FD` and
 stores the sum at `$FB`:
@@ -1738,7 +1740,7 @@ add16   clc
         rts
 ```
 
-Press Ctrl+Shift+U. The Problems panel lists one row per test:
+Press Ctrl+Shift+I. The Problems panel lists one row per test:
 
 - `Test "adds two words" passed (26 cycles).` (info)
 - `Test "carry out" passed (26 cycles).` (info)
@@ -2691,7 +2693,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
-| Ctrl+Shift+U (Cmd+U on a Mac) | Run 6502 Tests |
+| Ctrl+Shift+I (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
@@ -2758,7 +2760,7 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
-| Cmd+U | Ctrl+Shift+U | Run 6502 Tests |
+| Cmd+U | Ctrl+Shift+I | Run 6502 Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Ctrl+Alt+Up, Ctrl+Alt+Down | Add Caret Above, Below |
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
