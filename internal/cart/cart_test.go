@@ -413,6 +413,9 @@ func TestAgainstCartconv(t *testing.T) {
 		{"ocean 256k", KindOcean, "ocean", 262144},
 		{"ocean 512k", KindOcean, "ocean", 524288},
 		{"easyflash", KindEasyFlash, "easy", 1 << 20},
+		{"dinamic", KindDinamic, "din", 131072},
+		{"funplay", KindFunplay, "fp", 131072},
+		{"gmod2", KindGMod2, "gmod2", 524288},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

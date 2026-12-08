@@ -16,11 +16,14 @@ const (
 	KindMagicDesk Kind = "magic-desk"
 	KindEasyFlash Kind = "easyflash"
 	KindOcean     Kind = "ocean"
+	KindDinamic   Kind = "dinamic"
+	KindFunplay   Kind = "funplay"
+	KindGMod2     Kind = "gmod2"
 )
 
 // Kinds lists every kind.
 func Kinds() []Kind {
-	return []Kind{Kind8K, Kind16K, KindUltimax, KindMagicDesk, KindEasyFlash, KindOcean}
+	return []Kind{Kind8K, Kind16K, KindUltimax, KindMagicDesk, KindEasyFlash, KindOcean, KindDinamic, KindFunplay, KindGMod2}
 }
 
 // ParseKind finds a kind by its name.
@@ -76,6 +79,12 @@ func layoutOf(k Kind) (layout, bool) {
 	case KindOcean:
 		roml.alias = 0xA000
 		return layout{hw: Ocean, exrom: 0, game: 0, maxBank: MaxBanks, wins: []window{roml}}, true
+	case KindDinamic:
+		return layout{hw: Dinamic, exrom: 0, game: 1, maxBank: 16, wins: []window{roml}}, true
+	case KindFunplay:
+		return layout{hw: Funplay, exrom: 0, game: 1, maxBank: 16, wins: []window{roml}}, true
+	case KindGMod2:
+		return layout{hw: GMod2, exrom: 0, game: 1, maxBank: 64, chipType: Flash, wins: []window{roml}}, true
 	case KindEasyFlash:
 		return layout{hw: EasyFlash, exrom: 1, game: 0, maxBank: MaxBanks, spanROMLH: true, chipType: Flash,
 			wins: []window{roml, {name: ChipROMH, base: 0xA000, alias: 0xE000}}}, true
@@ -270,6 +279,16 @@ func (b *Builder) Cartridge() (*Cartridge, error) {
 		if k := (chipKey{0, 1}); b.chips[k] != nil {
 			c.Chips = append(c.Chips, Chip{Type: ctype, Addr: 0xE000, Data: b.chips[k].data})
 		}
+	case KindDinamic, KindFunplay, KindGMod2:
+		// Every bank is written, whole: the image has a fixed size. A Fun Play
+		// packet carries the value written to $DE00, not the position.
+		for bank := 0; bank < b.lay.maxBank; bank++ {
+			num := uint16(bank)
+			if b.kind == KindFunplay {
+				num = FunplayBank(bank)
+			}
+			c.Chips = append(c.Chips, Chip{Type: ctype, Bank: num, Addr: 0x8000, Data: b.buf(bank, 0).data})
+		}
 	case KindMagicDesk, KindOcean:
 		n := 1
 		for n < maxBank+1 {
@@ -314,4 +333,46 @@ func (b *Builder) Cartridge() (*Cartridge, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// The EasyFlash API (EAPI) is code the programmer calls to write the flash.
+// It is 768 bytes, built to run at $C000, and sits in the ROMH chip of bank 0
+// at $B800 (offset $1800; $F800 in Ultimax mode). The image starts with the
+// signature "eapi". PageZero never carries it: the project supplies the file.
+const (
+	EAPISize = 768
+	EAPIAddr = 0xB800
+)
+
+// ParseEAPI checks an EAPI image and returns its 768 bytes. The file may be
+// the raw image or a PRG of it (a 2-byte load address of $C000 or $B800
+// first). Anything else is refused.
+func ParseEAPI(data []byte) ([]byte, error) {
+	if len(data) == EAPISize+2 {
+		if la := int(data[0]) | int(data[1])<<8; la != 0xC000 && la != EAPIAddr {
+			return nil, fail(CodeEAPI, "load address $%04X (expected $C000)", la)
+		}
+		data = data[2:]
+	}
+	if len(data) != EAPISize {
+		return nil, fail(CodeEAPI, "%d bytes (768, or 770 with a load address)", len(data))
+	}
+	if string(data[:4]) != "eapi" {
+		return nil, fail(CodeEAPI, "no \"eapi\" signature at the start")
+	}
+	return data, nil
+}
+
+// PlaceEAPI puts the EasyFlash API image (see ParseEAPI) at $B800 of bank 0,
+// in the ROMH chip. It only exists in an EasyFlash cartridge; its bytes must
+// not overlap other inputs.
+func (b *Builder) PlaceEAPI(image []byte) error {
+	if b.kind != KindEasyFlash {
+		return fail(CodeEAPI, "only an EasyFlash cartridge has it")
+	}
+	data, err := ParseEAPI(image)
+	if err != nil {
+		return err
+	}
+	return b.Place(0, ChipROMH, EAPIAddr, data, "EAPI")
 }
