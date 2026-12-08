@@ -339,8 +339,11 @@ func (l *live) closeWatch() {
 // Controller runs builds and the emulator in the background, one at a time,
 // and publishes what happens as Status snapshots.
 type Controller struct {
-	deps Deps
-	wake func()
+	// plainNoted is set once the "password is in the settings file" note
+	// has been shown.
+	plainNoted atomic.Bool
+	deps       Deps
+	wake       func()
 
 	mu     sync.Mutex
 	runGen uint64 // grows with every watched BASIC run (basicrun.go)
@@ -1108,6 +1111,10 @@ func (c *Controller) ultimateConfig(set *settings.Settings) (cfg ultimate.Config
 		path, _ = c.deps.SettingsPath()
 	}
 	pw, err := set.ResolveUltimatePassword(path, c.deps.Secrets)
+	// The note that the password stays in the file is shown once per session.
+	if pw == settings.PasswordInFile && err == nil && c.plainNoted.Swap(true) {
+		pw = settings.PasswordNone
+	}
 	return set.Ultimate.Config(), pw, err != nil
 }
 

@@ -20,13 +20,13 @@ password, service `PageZero`, account `ultimate`) and on Windows in the
 Credential Manager (generic credential `PageZero/ultimate`). Write the
 password in `ultimate.password` of `settings.toml`; the next time an Ultimate
 command runs, PageZero moves it into the store and removes the line from the
-file (the file is rewritten from what is on disk, so comments are lost). To
+file (only that line is removed; every other byte of the file, including comments and line endings, stays). To
 change the password, write the new one in the file again. To remove it, delete
 the entry in Keychain Access or with `cmdkey /delete:PageZero/ultimate`.
 **On Linux there is no keychain support** (the Secret Service needs a D-Bus
 client that PageZero does not carry): the password stays in the settings file
 as plain text, written with mode 0600 but readable by anyone who can read the
-file. The status line says so. If the store cannot be used (locked, refused),
+file. The status line says so once per session. If the store cannot be used (locked, refused),
 the password in the file keeps working and the status line warns. The
 password is never logged or put in an error text. Code: `internal/secret`
 (backend behind the `Store` interface; tests use `secret.Fake`; the real-store

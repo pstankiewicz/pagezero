@@ -28,7 +28,7 @@ const (
 // ResolveUltimatePassword makes s.Ultimate.Config() carry the password.
 //
 // A password written in the settings file (ultimate.password) is moved into
-// the credential store st and removed from the file at path: this is both the
+// the credential store st and removed from the file at path (only that line: the rest of the file is kept byte for byte): this is both the
 // one-time migration and the way to change the password (write the new one in
 // the file; the next use moves it). Otherwise the password is read from the
 // store. Where st is nil or has no store (secret.ErrUnsupported) the file
@@ -56,16 +56,12 @@ func (s *Settings) ResolveUltimatePassword(path string, st secret.Store) (Passwo
 		if path == "" {
 			return PasswordMigrated, nil
 		}
-		// Rewrite the file from what is on disk, so that nothing else changes.
-		disk, _, err := Load(path)
-		if err != nil {
-			return PasswordMigrated, err
+		// Remove only that line; every other byte of the file stays.
+		removed, err := removeUltimatePassword(path)
+		if err == nil && !removed {
+			err = errors.New("settings: the password line could not be removed from the settings file; remove it by hand")
 		}
-		disk.Ultimate.Password = ""
-		if err := disk.Save(path); err != nil {
-			return PasswordMigrated, err
-		}
-		return PasswordMigrated, nil
+		return PasswordMigrated, err
 	}
 	pw, err := st.Get(secret.Service, secret.AccountUltimate)
 	switch {
