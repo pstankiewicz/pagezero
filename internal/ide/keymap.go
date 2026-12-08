@@ -70,7 +70,7 @@ func vscodeBindings(mac bool) []Binding {
 	if mac {
 		mod = cmd
 	}
-	b := []Binding{{CmdBuild, "B", mod | shift, false}}
+	b := []Binding{{CmdBuild, "B", mod | shift, false}, {CmdAsmTestRun, "U", testMod(mac), false}}
 	if mac {
 		// Xcode's keys first (the menus show the first key), then VS Code's
 		// F-keys. Cmd+. is Quick Fix, so Stop is Cmd+Alt+. (Option types
@@ -193,6 +193,17 @@ func macDebugKeys() []Binding {
 	}
 }
 
+// testMod is the modifier of Run 6502 Tests ("U" for unit tests) in both
+// presets: Cmd+U is Xcode's Test on a Mac; elsewhere Ctrl+Shift+U, which
+// neither preset uses and the Vim mode leaves to the IDE (Vim takes the
+// Ctrl+letter keys there).
+func testMod(mac bool) key.Modifiers {
+	if mac {
+		return cmd
+	}
+	return ctrl | shift
+}
+
 // caretMods are the modifiers of Add Caret Above and Below (with the up
 // and down arrows): Ctrl+Alt, and Cmd+Alt on a Mac, as in VS Code.
 func caretMods(mac bool) key.Modifiers {
@@ -230,6 +241,7 @@ func jetbrainsBindings(mac bool) []Binding {
 	}
 	b = append(b, []Binding{
 		{CmdBuild, key.NameF9, mod, false},
+		{CmdAsmTestRun, "U", testMod(mac), false},
 		{CmdRun, key.NameF10, shift, false},
 		{CmdDebug, key.NameF9, shift, false},
 		{CmdContinue, key.NameF9, 0, false},
