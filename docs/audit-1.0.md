@@ -341,7 +341,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | B9 | Templates: BASIC, sbas+asm, asm IRQ, C (3), Prog8, intro with music and logo | Done | `internal/templates`; `TestBuiltInTemplatesBuild`; real: `templates/real_test.go` (`TestRealTemplateCC65`, `Oscar64`, `LLVMMOS`, `Prog8`, `TestRealAllOtherTemplates`; `PAGEZERO_C_TOOLS`, `PAGEZERO_REAL_TOOLS`) | Built by real compilers in opt-in tests. Here `TestRealTemplateCC65` and `TestRealAllOtherTemplates` passed; the oscar64, llvm-mos and prog8c ones were skipped (not installed). `templates_test.go:150` keeps the structure check |
 | B10 | File inspector: `.prg` info, detokenize/disassemble; `.d64` opens like a folder | Done | `internal/prginfo`, `ui/prginspect.go`, `ui/explorer_disk.go` | |
 | B11 | Git gutter markers + Compare with HEAD | Done | `internal/gitdiff` | No scroll sync of the two views; a file not in HEAD has no markers |
-| B12 | Git panel (status, stage, discard, diff, commit/amend, pull, push, branches, history, merge/rebase, tags, stash, submodules, hunks, clone), user's git and credentials only | Done | `internal/gitrepo` (35 tests, real git, bare remote, HTTP 401 server), `ui/gitpanel*.go` | Git for Windows, real GitHub, ssh, credential helpers not tried. Add/remove submodules, cherry-pick, interactive rebase not done |
+| B12 | Git panel (status, stage, discard, diff, commit/amend, pull, push, branches, history, merge/rebase, tags, stash, submodules, hunks, clone), user's git and credentials only | Done | `internal/gitrepo` (35 tests, real git, bare remote, HTTP 401 server), `ui/gitpanel*.go` | Git for Windows, real GitHub, ssh, credential helpers not tried. Interactive rebase not done. Add/remove submodules, cherry-pick and revert done after 1.0 (X16, `f12-git`) |
 | B13 | `.pzproj` zip, manifest with SHA-256, validated import | Done | `internal/pzpack` (13 tests, fuzz); `walk.go:19` | Ratio cap 500 above 8 MB |
 | B14 | Portability check with quick fixes | Done | `internal/portable` | |
 | B15 | Settings dialog: tool paths with Detect, VICE options, language | Partial | `ui/settings_dialog.go:123` | Common keys only; the rest edited in `settings.toml` (manual 24) |
@@ -477,7 +477,7 @@ their old numbers.
 | O7 | KickAssembler/DASM disassembly export tests exist but never ran (tools were not installed). DASM has a debuginfo loader (`internal/debuginfo/dasm.go`, wired in `internal/build/debug.go`; a real-tool test is gated by `PAGEZERO_DASM`) | HANDOVER |
 | O8 | oscar64 and llvm-mos tested on macOS arm64 only; not their Windows/Linux builds, C++ sources, register-kept locals; inlined calls cannot be stepped into | HANDOVER, manual 25 |
 | O9 | KickAssembler warnings and Windows path shapes unverified | HANDOVER |
-| O10 | Git panel: not tried with real GitHub/ssh, credential helpers, Git for Windows; no add/remove submodule, cherry-pick, revert, interactive rebase | manual 24 and 25 |
+| O10 | Git panel: not tried with real GitHub/ssh, credential helpers, Git for Windows; no interactive rebase (add/remove submodule, cherry-pick, revert done: X16) | manual 24 and 25 |
 | O12 | Debugger: live preview off by default; CPU history needs VICE 3.10 (older: sampling fallback) | CHANGELOG, `docs/profiler.md` |
 | O13 | Disk: no turbo tape decoding; tapes and partitions are read only (partition writes only for 1581 in the disk library); padding of tape sequential files not trimmed | manual 24, HANDOVER |
 | O14 | Cartridges: no EasyFlash API (EAPI), no other hardware types; a debugged cartridge starts by a reset after the points are set | HANDOVER, `docs/cartridges.md` |
@@ -546,7 +546,7 @@ exists. X22 and X23 are new.
 | 16 | X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check. **Done in `f12-ultimate` except the real device**: macOS Keychain and Windows Credential Manager (`internal/secret`, one-time migration out of the settings file; Linux keeps the file, no D-Bus client), `ultimate.check` command (fake server only). The hardware test is still open. | Medium for real-hardware users | S-M | Low |
 | 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets. VIC-20 part done 2026-12-08 (branch `f12-vic20`, decision (c)); Plus/4 and C128 later |
 | 18 | X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |
-| 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule | Low-Medium | S | Low |
+| 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule (DONE in `f12-git`) | Low-Medium | S | Low |
 | 20 | X19 | Accessibility semantics (roles and labels) in the main panels | Medium: reach | L | Medium: Gio support |
 | 21 | X17 | Lua user scripts (gopher-lua sandbox, spec "later phase"): commands and tools, no program execution | Medium: extensibility | L | Medium: sandbox surface |
 

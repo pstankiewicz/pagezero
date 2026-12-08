@@ -257,6 +257,9 @@ type Client struct {
 	Root string
 	// GitDir is the git folder of the work tree ("" when unknown).
 	GitDir string
+	// Project is the folder the panel was opened on (Root or a folder in it);
+	// paths PageZero makes must stay inside it.
+	Project string
 }
 
 // Open finds the work tree that holds dir. It returns a *Error of KindNotRepo
@@ -279,7 +282,12 @@ func Open(ctx context.Context, prog, dir string) (*Client, error) {
 	if !filepath.IsAbs(top) {
 		return nil, &Error{Op: "rev-parse", Kind: KindOther, Code: -1, Msg: "git gave a relative top folder"}
 	}
-	c := &Client{Runner: Runner{Prog: prog, Dir: top}, Root: top}
+	c := &Client{Runner: Runner{Prog: prog, Dir: top}, Root: top, Project: top}
+	if abs, err := filepath.Abs(dir); err == nil {
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			c.Project = real
+		}
+	}
 	if res, err := c.Run(ctx, RunOpts{Limit: 16 << 10, ReadOnly: true}, "rev-parse", "--absolute-git-dir"); err == nil {
 		if g := filepath.Clean(filepath.FromSlash(strings.TrimRight(string(res.Stdout), "\r\n"))); filepath.IsAbs(g) {
 			c.GitDir = g

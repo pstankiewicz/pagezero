@@ -673,6 +673,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	x = button(x, by, s.tr.T("git_btn_new_branch"), true, s.gitNewBranch)
 	x = button(x, by, s.tr.T("git_btn_merge"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitMergeSelected)
 	x = button(x, by, s.tr.T("git_btn_rebase"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, s.gitRebaseSelected)
+	x = button(x, by, s.tr.T("git_btn_history_of"), has, s.gitHistoryOf)
 	button(x, by, s.tr.T("git_btn_delete_branch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Remote, func() {
 		if gp.bsel < len(gp.branches) {
 			s.gitDeleteBranch(gp.branches[gp.bsel])
@@ -715,7 +716,14 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
 	x := button(pad, by, s.tr.T("git_btn_show_commit"), len(gp.commits) > 0, s.gitActivate)
-	button(x, by, s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits)
+	x = button(x, by, s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits)
+	has := len(gp.commits) > 0
+	x = button(x, by, s.tr.T("git_btn_pick"), has && gp.histRef != "", func() { s.gitPickSelected(false) })
+	x = button(x, by, s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) })
+	if gp.histRef != "" {
+		x = button(x, by, s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") })
+		text(x+pad, by, max(w-x-2*pad, 0), s.tr.TF("git_hist_of", map[string]any{"Name": gp.histRef}), colLabel)
+	}
 }
 
 func zoneOf(r image.Rectangle, act func()) zone { return zone{r, act} }
@@ -842,5 +850,7 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 	by := top + vis*rowH
 	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
 	x := button(pad, by, s.tr.T("git_btn_mod_update"), true, func() { s.gitSubmodules(false) })
-	button(x, by, s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) })
+	x = button(x, by, s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) })
+	x = button(x, by, s.tr.T("git_btn_mod_add"), true, s.gitSubmoduleAdd)
+	button(x, by, s.tr.T("git_btn_mod_remove"), len(gp.mods) > 0, s.gitSubmoduleRemove)
 }

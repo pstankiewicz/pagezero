@@ -1700,7 +1700,17 @@ branch is not merged. Names starting with `-` are refused.
 
 **History** lists the commits of the current branch (100 at a time, `More`
 for the next ones); Enter shows the message and the diff of a commit in a
-tab.
+tab. On the Branches tab, `History` shows the commits of the chosen branch
+instead (`Current branch` goes back).
+
+**Cherry-pick and revert.** On the History tab, pick a commit and press
+`Cherry-pick...` to apply its change to the current branch as a new commit.
+This works while the history shows another branch (a commit already on the
+current branch has nothing to pick). `Revert...` makes a new commit that
+undoes the picked commit of the current branch; for a merge commit it undoes
+the merge relative to its first parent. Both ask first and rewrite nothing:
+the history only grows. A conflict leaves the cherry-pick or revert in
+progress (see below).
 
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
 commits.
@@ -1735,9 +1745,22 @@ addresses come from `.gitmodules` and git's own protocol rules apply:
 (`protocol.file.allow`), so PageZero never loosens it. After a fresh clone of
 a project with submodules, run the update once.
 
+`Add...` asks for an address and a folder inside the project, then asks to
+confirm. Allowed addresses are `https://`, `ssh://`, `git@host:path` and
+`file:///local/path`; plain `http://`, `git://`, local paths without
+`file://`, addresses with a password and `transport::` addresses are refused,
+and so is a folder that goes out of the repository or through a link. For a
+`file://` address you typed, PageZero allows git's file transport for that one
+command only. The new submodule and `.gitmodules` are staged, ready to
+commit. `Remove...` (after a confirmation) runs `git submodule deinit`,
+`git rm` and deletes the copy of the submodule's repository under
+`.git/modules`; unpushed work inside it is lost. Only submodules of this
+repository can be removed, not nested ones.
+
 **Merge and rebase in progress.** After a pull with conflicts the panel lists
 the files under Conflicts and shows `merge in progress` or `rebase in
-progress`. Edit the files, stage them (Space), then `Git > Continue Merge or
+progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
+the files, stage them (Space), then `Git > Continue Merge or
 Rebase`, or `Abort` (after a confirmation) to go back.
 
 **No repository.** In a folder that is not a repository the panel offers
@@ -3197,8 +3220,8 @@ These items of the design are not implemented in this version:
   a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
 - Other machines than the C64 and the VIC-20 (the C128 and the Plus/4 are
   syntax only: their BASIC is tokenized, nothing runs).
-- In the Git panel: adding, removing or moving submodules (listing and
-  updating them is done), cherry-pick and revert, interactive rebase.
+- In the Git panel: moving submodules and interactive rebase (listing,
+  updating, adding and removing submodules, cherry-pick and revert are done).
 - Apple notarization and Windows code signing.
 
 ## 25. What was and was not verified

@@ -110,6 +110,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   SID and graphics tabs, C, Prog8, MOSpeed, ca65, packing, cartridges, BASIC
   extensions and tunes; 6502 tests run without the C64 ROMs. BASIC debugging
   and run time watches stay C64 only for now.
+- Git panel: cherry-pick and revert of a commit chosen in the History tab
+  (the Branches tab can show the history of another branch), with conflicts
+  handled by the existing continue and abort.
+- Git panel: add a submodule (https, ssh, `git@host:path` or `file:///`
+  address, folder inside the project) and remove one (deinit, `git rm` and
+  the `.git/modules` entry), both after a confirmation.
 
 ### Changed
 

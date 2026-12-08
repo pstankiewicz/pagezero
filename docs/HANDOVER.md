@@ -261,8 +261,9 @@ Some design points that are easy to miss:
   (it needs the VICE settings of the other real tests).
 - **Git panel**: tested with git 2.55 on macOS against local repositories only;
   not tried with real GitHub or ssh logins, credential helpers or Git for
-  Windows. Not done: adding or removing submodules, cherry-pick, interactive
-  rebase.
+  Windows. Not done: interactive rebase. Cherry-pick, revert and adding or
+  removing submodules (X16) are in `internal/gitrepo/pick.go` and
+  `submodule_edit.go`.
 - **Not done**: the EasyFlash API (EAPI) and other cartridge types, turbo tape
   formats, trimming the padding of sequential files read from a tape, a
   settings dialog for every setting, scroll sync of the Compare with HEAD view,
