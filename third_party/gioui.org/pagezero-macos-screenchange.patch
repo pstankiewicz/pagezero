@@ -1,0 +1,20 @@
+--- a/app/os_macos.go
++++ b/app/os_macos.go
+@@ -797,7 +797,16 @@ func gio_onFocus(h C.uintptr_t, focus C.int) {
+ func gio_onChangeScreen(h C.uintptr_t, did uint64) {
+ 	w := windowFor(h)
+ 	w.displayLink.SetDisplayID(did)
+-	C.setNeedsDisplay(w.view)
++	// PageZero: redraw only when the window's scale is not the one of the
++	// last frame. A new frame at the same scale draws the same pixels, but it
++	// needs a second Metal drawable while the window server still holds the
++	// first one (9 MB at 900x630 dp on a Retina screen). macOS sends this
++	// notification after the first frame of most launches (installing the
++	// menu bar makes it likely), so the redraw was paid at most starts.
++	// Before the first frame w.scale is 0 and the redraw happens as before.
++	if float32(C.getViewBackingScale(w.view)) != w.scale {
++		C.setNeedsDisplay(w.view)
++	}
+ }
+ 
+ //export gio_hasMarkedText

@@ -328,7 +328,10 @@ them, so that drags are not cancelled on wlroots compositors, and
 `app/os_macos.go` converts window sizes with the scale of the window's own
 screen. The changes are `third_party/gioui.org/pagezero-wayland-dnd.patch` and
 `third_party/gioui.org/pagezero-macos-scale.patch`, explained in
-`third_party/gioui.org/PAGEZERO.md`. The notices of the original files are kept.
+`third_party/gioui.org/PAGEZERO.md`. `app/os_macos.go` also skips the redraw
+on a screen change when the scale stays the same
+(`third_party/gioui.org/pagezero-macos-screenchange.patch`). The notices of the
+original files are kept.
 
 The native file and folder dialogs (File > Open File, Open Folder, Save As)
 use `gioui.org/x/explorer` (Unlicense OR MIT, the same terms as Gio itself).
