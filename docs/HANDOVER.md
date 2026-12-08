@@ -24,7 +24,7 @@ first. User-facing facts are in the [manual](manual.md) and the
 - **1.0.0 and 1.1.0 are released** (tags `v1.0.0` 2026-12-07 and `v1.1.0`
   2026-12-08, <https://github.com/pstankiewicz/pagezero/releases>). `main`
   is 1.1.0; the repository is public. `baseVersion` in
-  `tools/release/util.go` is still `1.1.0`.
+  `tools/release/util.go` is `1.2.0` on this branch.
 - **`release-1.2` is the integration branch of everything after 1.1** (not
   released; tag, push and publish are the owner's). Its changelog section is
   `[Unreleased]` in `CHANGELOG.md`. It holds, each merged from a `f12-*`
