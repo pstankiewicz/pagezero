@@ -57,6 +57,9 @@ type Options struct {
 	// LangPinned is set when -lang was given: the settings file then does not
 	// change the language while the app runs.
 	LangPinned bool
+	// SmokeReport is the path of a JSON file that follows the window's state
+	// (see smokereport.go); empty for none. Only the smoke harness sets it.
+	SmokeReport string
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -382,6 +385,10 @@ func Run(w *app.Window, opts Options) error {
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
 	var ops op.Ops
+	var smoke *smokeWriter
+	if opts.SmokeReport != "" {
+		smoke = &smokeWriter{path: opts.SmokeReport}
+	}
 	for {
 		ev := w.Event()
 		s.dlg.listen(ev)
@@ -391,6 +398,11 @@ func Run(w *app.Window, opts Options) error {
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
+			if smoke != nil {
+				r := s.smokeReport()
+				r.Closing = true
+				smoke.write(r)
+			}
 			return e.Err
 		case *app.ClosingEvent:
 			if s.closeRequested() {
@@ -418,6 +430,9 @@ func Run(w *app.Window, opts Options) error {
 				w.Option(app.Title(t))
 			}
 			e.Frame(gtx.Ops)
+			if smoke != nil {
+				smoke.write(s.smokeReport())
+			}
 			// After the frame is handed over: the native menus do not delay it.
 			s.nativeMenuSync()
 			if opts.Bench != nil {
