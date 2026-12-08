@@ -2,6 +2,45 @@ package heat
 
 import "testing"
 
+func TestExactWritesLayer(t *testing.T) {
+	var m Map
+	if c := m.At(0xC000); c.InExactWrites {
+		t.Fatal("range on an empty map")
+	}
+	m.SetExactWrites(0xC000, []uint64{100, 0, 5})
+	if c := m.At(0xC000); !c.InExactWrites || c.ExactWrite != 100 {
+		t.Errorf("%+v", c)
+	}
+	if c := m.At(0xC002); !c.InExactWrites || c.ExactWrite != 5 {
+		t.Errorf("%+v", c)
+	}
+	if c := m.At(0xC003); c.InExactWrites || c.ExactWrite != 0 {
+		t.Errorf("outside: %+v", c)
+	}
+	if m.ExactWritesTotal() != 105 {
+		t.Errorf("total %d", m.ExactWritesTotal())
+	}
+	img := m.Image(ModeExactWrites)
+	hot, zero, out := img.NRGBAAt(0, 0xC0), img.NRGBAAt(1, 0xC0), img.NRGBAAt(3, 0xC0)
+	if hot.R <= zero.R || zero.R == 0 || out.R != 0 {
+		t.Errorf("pixels hot %v zero %v outside %v", hot, zero, out)
+	}
+	// the range is cut at the end of memory; a count above 32 bits saturates
+	m.SetExactWrites(0xFFFF, []uint64{1 << 40, 7})
+	if c := m.At(0xFFFF); c.ExactWrite != 0xFFFFFFFF || m.At(0).InExactWrites {
+		t.Errorf("%+v", c)
+	}
+	m.SetExactWrites(0xC000, nil)
+	if c := m.At(0xC000); c.InExactWrites {
+		t.Error("not cleared")
+	}
+	m.SetExactWrites(0xC000, []uint64{1})
+	m.Reset()
+	if c := m.At(0xC000); c.InExactWrites || m.ExactWritesTotal() != 0 {
+		t.Error("reset")
+	}
+}
+
 func TestExactLayer(t *testing.T) {
 	var m Map
 	m.SetExact([]uint16{0x0810, 0x0813, 0x0810}, []uint64{1000, 5, 24})

@@ -23,6 +23,14 @@ type heatGfxUI struct {
 	heatImg   image.Image
 	heatOp    paint.ImageOp
 
+	// The exact write count (opt-in): the range and whether it is on. It is
+	// not saved with the workspace: it slows the emulation, so it starts off.
+	xwOn  bool
+	xwSet bool
+	xwLo  uint16
+	xwHi  uint16
+	xwErr string
+
 	gfx       ide.GfxRequest
 	gfxImg    image.Image
 	gfxOp     paint.ImageOp
@@ -151,7 +159,11 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		})
 		if a, ok := heatAddr(rect, d.mouse.Sub(pp.org)); ok {
 			c := s.ctl.Debug().HeatAt(a)
-			pp.cols(side, 4, 2, s.tr.TF("dbg_heat_at", map[string]any{"Addr": fmt.Sprintf("$%04X", a), "R": c.Read, "W": c.Write, "X": c.Exec, "E": c.Exact, "C": c.Changed}), colText)
+			at := s.tr.TF("dbg_heat_at", map[string]any{"Addr": fmt.Sprintf("$%04X", a), "R": c.Read, "W": c.Write, "X": c.Exec, "E": c.Exact, "C": c.Changed})
+			if c.InExactWrites {
+				at += s.tr.TF("dbg_heat_at_xw", map[string]any{"N": c.ExactWrite})
+			}
+			pp.cols(side, 4, 2, at, colText)
 		}
 	}
 	x := side/d.cw + 2
@@ -173,15 +185,75 @@ func (s *state) layoutHeat(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 		totalText = s.tr.TF("dbg_heat_total_exact", map[string]any{"N": snap.HeatTotal})
 	case heat.ModeChanges:
 		totalText = s.tr.TF("dbg_heat_total_changes", map[string]any{"N": snap.HeatTotal})
+	case heat.ModeExactWrites:
+		totalText = s.tr.TF("dbg_heat_total_exactw", map[string]any{"N": snap.HeatTotal, "Range": g.xwRangeText(s)})
 	}
 	pp.cols(0, 3, x, totalText, colDim)
-	pp.cols(0, 6, x, s.tr.T("dbg_heat_help1"), colDim)
-	pp.cols(0, 7, x, s.tr.T("dbg_heat_help2"), colDim)
-	pp.cols(0, 8, x, s.tr.T("dbg_heat_help3"), colDim)
-	pp.cols(0, 9, x, s.tr.T("dbg_heat_help4"), colDim)
-	if msg, ok := snap.Errs[ide.WantHeat]; ok {
-		pp.cols(0, 5, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
+	xw := s.tr.T("dbg_off")
+	if g.xwOn {
+		xw = s.tr.T("dbg_on")
 	}
+	line(5, s.tr.TF("dbg_heat_xw", map[string]any{"State": xw}), func() { s.toggleExactWrites() })
+	line(6, s.tr.TF("dbg_heat_xw_range", map[string]any{"Range": g.xwRangeText(s)}), func() { s.askExactRange(false) })
+	if msg, ok := snap.Errs[ide.WantHeat]; ok {
+		pp.cols(0, 7, x, s.tr.TF("dbg_read_error", map[string]any{"Err": msg}), colError)
+	} else if g.xwErr != "" {
+		pp.cols(0, 7, x, g.xwErr, colError)
+	}
+	pp.cols(0, 8, x, s.tr.T("dbg_heat_help1"), colDim)
+	pp.cols(0, 9, x, s.tr.T("dbg_heat_help2"), colDim)
+	pp.cols(0, 10, x, s.tr.T("dbg_heat_help3"), colDim)
+	pp.cols(0, 11, x, s.tr.T("dbg_heat_help4"), colDim)
+	pp.cols(0, 12, x, s.tr.T("dbg_heat_xw_help1"), colDim)
+	pp.cols(0, 13, x, s.tr.T("dbg_heat_xw_help2"), colDim)
+}
+
+// xwRangeText shows the exact write range, or that none is set.
+func (g *heatGfxUI) xwRangeText(s *state) string {
+	if !g.xwSet {
+		return s.tr.T("dbg_heat_xw_unset")
+	}
+	return fmt.Sprintf("$%04X-$%04X", g.xwLo, g.xwHi)
+}
+
+// toggleExactWrites switches the exact write count; with no range yet it asks
+// for one first.
+func (s *state) toggleExactWrites() {
+	g := &s.dbg.hg
+	if g.xwOn {
+		g.xwOn = false
+		return
+	}
+	if !g.xwSet {
+		s.askExactRange(true)
+		return
+	}
+	g.xwOn, g.xwErr = true, ""
+	g.heatMode = heat.ModeExactWrites
+	s.refreshDebug()
+}
+
+// askExactRange asks for the range of the exact write count; turnOn switches
+// the count on when the range is good.
+func (s *state) askExactRange(turnOn bool) {
+	g := &s.dbg.hg
+	initial := ""
+	if g.xwSet {
+		initial = fmt.Sprintf("$%04X-$%04X", g.xwLo, g.xwHi)
+	}
+	s.dbg.ask(s.tr.TF("dbg_prompt_xw_range", map[string]any{"Max": ide.MaxExactWriteBytes}), initial, func(t string) {
+		lo, hi, err := ide.ParseWriteRange(s.debugInfo(), t)
+		if err != nil {
+			g.xwErr = s.errText(err)
+			return
+		}
+		g.xwErr, g.xwSet, g.xwLo, g.xwHi = "", true, lo, hi
+		if turnOn {
+			g.xwOn = true
+			g.heatMode = heat.ModeExactWrites
+		}
+		s.refreshDebug()
+	})
 }
 
 // heatAddr maps a point over the heat picture to the address under it.
@@ -208,6 +280,8 @@ func (s *state) heatModeName(m heat.Mode) string {
 		return s.tr.T("dbg_heat_exact")
 	case heat.ModeChanges:
 		return s.tr.T("dbg_heat_changes")
+	case heat.ModeExactWrites:
+		return s.tr.T("dbg_heat_exactw")
 	}
 	return s.tr.T("dbg_heat_all")
 }
@@ -327,5 +401,12 @@ func (s *state) updateChangeWatch(ds ide.DebugStatus) {
 		return
 	}
 	d := s.dbg
-	dbg.WatchChanges(ds.Active && !ds.Stopped() && !d.hidden && !d.retained && d.tab == tabHeat && d.hg.heatMode == heat.ModeChanges)
+	shown := ds.Active && !d.hidden && !d.retained && d.tab == tabHeat
+	dbg.WatchChanges(shown && !ds.Stopped() && d.hg.heatMode == heat.ModeChanges)
+	// The exact write watchpoints exist only while the layer is on and its tab
+	// is shown (they slow the emulation); they go at once otherwise.
+	g := &d.hg
+	if err := dbg.WatchWrites(shown && g.xwOn && g.xwSet, g.xwLo, g.xwHi); err != nil {
+		g.xwOn, g.xwErr = false, s.errText(err)
+	}
 }

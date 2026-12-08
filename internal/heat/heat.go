@@ -40,6 +40,9 @@ type Item struct {
 type Map struct {
 	reads, writes, execs []uint32
 	changed, exact       []uint32
+	exactW               []uint32 // exact writes of a chosen range (SetExactWrites)
+	exactWLo, exactWHi   int      // the range, empty when Hi < Lo
+	exactWTotal          uint64
 	exactTotal           uint64
 	changedTotal         uint64
 	lastClock            uint64
@@ -50,7 +53,14 @@ type Map struct {
 // Counts of one address: Read, Write and Exec are sampled from the history;
 // Exact is the profiler's exact number of executions of an instruction that
 // starts here; Changed is how many times a snapshot found the byte changed.
-type Counts struct{ Read, Write, Exec, Exact, Changed uint32 }
+// ExactWrite is the exact number of stores to the address, counted by VICE
+// for the range chosen with SetExactWrites; InExactWrites tells whether the
+// address is in that range.
+type Counts struct {
+	Read, Write, Exec, Exact, Changed uint32
+	ExactWrite                        uint32
+	InExactWrites                     bool
+}
 
 func (m *Map) alloc() {
 	if m.reads == nil {
@@ -70,8 +80,38 @@ func (m *Map) At(addr uint16) Counts {
 	if m.reads == nil {
 		return Counts{}
 	}
-	return Counts{m.reads[addr], m.writes[addr], m.execs[addr], m.exact[addr], m.changed[addr]}
+	c := Counts{Read: m.reads[addr], Write: m.writes[addr], Exec: m.execs[addr], Exact: m.exact[addr], Changed: m.changed[addr]}
+	if a := int(addr); m.exactW != nil && a >= m.exactWLo && a <= m.exactWHi {
+		c.InExactWrites, c.ExactWrite = true, m.exactW[a]
+	}
+	return c
 }
+
+// SetExactWrites replaces the exact write layer: counts[i] stores to the
+// address start+i, for the range of the chosen watchpoints (the range is cut
+// at $FFFF). An empty counts clears the layer.
+func (m *Map) SetExactWrites(start uint16, counts []uint64) {
+	m.exactW, m.exactWTotal = nil, 0
+	m.exactWLo, m.exactWHi = 0, -1
+	if len(counts) == 0 {
+		return
+	}
+	m.alloc()
+	m.exactW = make([]uint32, 0x10000)
+	m.exactWLo = int(start)
+	for i, v := range counts {
+		a := int(start) + i
+		if a > 0xFFFF {
+			break
+		}
+		m.exactW[a] = uint32(min(v, math.MaxUint32))
+		m.exactWTotal += v
+		m.exactWHi = a
+	}
+}
+
+// ExactWritesTotal is the number of stores the exact write layer counted.
+func (m *Map) ExactWritesTotal() uint64 { return m.exactWTotal }
 
 // SetExact replaces the exact execution counts: counts[i] executions of the
 // instruction at addrs[i] (more than one entry for an address are added).
@@ -200,8 +240,9 @@ const (
 	ModeWrites
 	ModeReads
 	ModeExecs
-	ModeExactExecs // exact executes of the whole run (profiler), blue
-	ModeChanges    // changes seen between snapshots of RAM, violet
+	ModeExactExecs  // exact executes of the whole run (profiler), blue
+	ModeChanges     // changes seen between snapshots of RAM, violet
+	ModeExactWrites // exact writes of a chosen range (watchpoints), red
 	NumModes
 )
 
@@ -212,13 +253,18 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 	if m.reads == nil {
 		return img
 	}
-	var maxv [5]uint32
+	var maxv [6]uint32
 	for i := 0; i < 0x10000; i++ {
 		maxv[0] = max(maxv[0], m.writes[i])
 		maxv[1] = max(maxv[1], m.reads[i])
 		maxv[2] = max(maxv[2], m.execs[i])
 		maxv[3] = max(maxv[3], m.exact[i])
 		maxv[4] = max(maxv[4], m.changed[i])
+	}
+	if m.exactW != nil {
+		for i := m.exactWLo; i <= m.exactWHi; i++ {
+			maxv[5] = max(maxv[5], m.exactW[i])
+		}
 	}
 	level := func(v, mx uint32) uint8 {
 		if v == 0 || mx == 0 {
@@ -243,6 +289,13 @@ func (m *Map) Image(mode Mode) *image.NRGBA {
 		case ModeChanges:
 			e := level(m.changed[i], maxv[4])
 			c = color.NRGBA{e, e / 4, e, 255}
+		case ModeExactWrites:
+			// the range is outlined in dark red, so it is found among the zeros
+			c = color.NRGBA{0, 0, 0, 255}
+			if m.exactW != nil && i >= m.exactWLo && i <= m.exactWHi {
+				e := level(m.exactW[i], maxv[5])
+				c = color.NRGBA{max(e, 60), e / 3, 0, 255}
+			}
 		default:
 			c = color.NRGBA{w, r, x, 255}
 		}

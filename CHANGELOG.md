@@ -80,6 +80,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   default, code scrolls sideways as before (`[editor] word_wrap`). Arrows,
   Home and End, the mouse, selections, multiple carets, folds, the gutter,
   find, diagnostics and the Vim mode (`gj`, `gk`) follow the screen rows.
+- Heat map: an opt-in exact write count for a range you choose (at most 64
+  bytes). VICE counts every store to the range with non-stopping watchpoints,
+  one per byte, instead of the sampled CPU history. It slows the emulation, so
+  the watchpoints exist only while the layer is on and the tab is shown, and
+  are removed when you switch it off, leave the tab, stop the session or the
+  emulator ends. Sampling stays the default and is unchanged.
 
 ### Changed
 
