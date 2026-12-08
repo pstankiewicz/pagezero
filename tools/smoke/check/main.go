@@ -161,6 +161,15 @@ func (e *env) key(keys ...string) {
 	time.Sleep(300 * time.Millisecond)
 }
 
+// focus gives the keyboard back to the PageZero window (VICE's window takes
+// it when it opens) and clicks into the editor.
+func (e *env) focus() {
+	_, _ = e.xdo("windowactivate", "--sync", e.win)
+	_, _ = e.xdo("windowfocus", e.win)
+	_, _ = e.xdo("mousemove", "700", "400", "click", "1")
+	time.Sleep(300 * time.Millisecond)
+}
+
 func (e *env) shot(name string) {
 	if e.win == "" {
 		return
@@ -348,11 +357,11 @@ func (e *env) x11Checks(loose, other, sid string) error {
 		check("run: Ctrl+F5 starts x64sc (-sounddev dummy)", ok, fmt.Sprintf("status=%q", r.Status))
 		time.Sleep(4 * time.Second)
 		e.shot("03-vice-running")
+		e.focus()
 		e.key("shift+F5")
 		stopped := until(15*time.Second, func() bool { return exec.Command("pgrep", "-x", "x64sc").Run() != nil })
 		check("run: Shift+F5 stops x64sc", stopped, "")
-		_, _ = e.xdo("windowfocus", e.win)
-		_, _ = e.xdo("mousemove", "700", "400", "click", "1")
+		e.focus()
 	}
 
 	// ---- drops: nothing unsaved yet, so a folder drop opens at once ----
@@ -369,8 +378,7 @@ func (e *env) x11Checks(loose, other, sid string) error {
 	e.shot("05-after-folder-drop")
 
 	// ---- close with unsaved changes ----
-	_, _ = e.xdo("windowfocus", e.win)
-	_, _ = e.xdo("mousemove", "700", "400", "click", "1")
+	e.focus()
 	_, _ = e.xdo("type", "--delay", "60", "xyz")
 	r, ok = e.waitReport(5*time.Second, func(r report) bool { return len(r.Unsaved) > 0 })
 	check("edit: typing marks the file unsaved", ok, fmt.Sprintf("unsaved=%v", r.Unsaved))
@@ -465,10 +473,18 @@ func (e *env) startWayland() ([]string, error) {
 }
 
 func (e *env) waylandChecks() error {
-	// Gio talks Wayland when WAYLAND_DISPLAY is set and DISPLAY is not.
-	check("wayland: the window runs under weston (no DISPLAY given)", true, "WAYLAND_DISPLAY=wayland-smoke")
-	// Make the file unsaved without a keyboard: the headless compositor has no
-	// input device, so the window is closed with SIGTERM instead.
-	_ = syscall.SIGTERM
+	// Reaching this point means the Wayland window drew its first frame (the
+	// start check read the report; DISPLAY is not set, so it is not X11). The
+	// headless compositor has no input device and no window close button, so
+	// the close question and the drops are not checked here: SIGTERM only
+	// shows that the process ends cleanly.
+	time.Sleep(time.Second)
+	check("wayland: window alive after the first frames under weston", e.alive(), "WAYLAND_DISPLAY=wayland-smoke, no DISPLAY")
+	_ = e.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-e.exited:
+	case <-time.After(10 * time.Second):
+	}
+	check("wayland: SIGTERM ends the process", !e.alive(), fmt.Sprintf("exit=%d (128+15 expected)", e.exitCode))
 	return nil
 }
