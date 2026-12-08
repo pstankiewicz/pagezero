@@ -10,7 +10,8 @@ startup_ms = 300
 # tight number: on macOS the two-Metal-drawable mode plus the system
 # frameworks (Objective-C, CoreFoundation, ICU, Metal) left no margin at
 # 60 MB. Memory leaks are still not allowed (soak tests guard that).
-ram_no_project_mb = 70
+# Raised to 75 MB on 2026-12-08 for the native macOS menu bar (about 5 MB).
+ram_no_project_mb = 75
 
 # RAM with a 50-file project open (every file in a tab, text coloured,
 # graphics in their editors), MB; measured like ram_no_project_mb.

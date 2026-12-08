@@ -157,7 +157,7 @@ Some design points that are easy to miss:
 | Measure | Budget |
 | --- | --- |
 | Cold start | 300 ms |
-| RAM, no project (macOS lifetime peak footprint) | 70 MB |
+| RAM, no project (macOS lifetime peak footprint) | 75 MB |
 | RAM, 50-file project open (same measure) | 120 MB |
 | Idle CPU | 0.5 % |
 | Idle frame rate | 0.5 fps |
@@ -167,7 +167,8 @@ Some design points that are easy to miss:
 
 - The owner decided to keep measuring the lifetime peak. On 2026-12-07 he
   raised the no-project budget from 60 to 70 MB (usability beats a tight
-  number). Memory leaks are not allowed.
+  number), and on 2026-12-08 to 75 MB for the native macOS menu bar (about
+  5 MB). Memory leaks are not allowed.
 - Last measured (macOS, machine not quiet): no project 58 MB, 50-file project
   88 to 118 MB (the margin to 120 MB is thin), cold start median about 290 ms.
   The no-project run is bimodal (about 53 MB with one drawable, 62 MB with two).
