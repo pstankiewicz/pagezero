@@ -41,11 +41,46 @@ func TestParseKey(t *testing.T) {
 }
 
 func TestFormatKey(t *testing.T) {
-	if got := FormatKey("P", key.ModCtrl|key.ModShift, false); got != "Ctrl+Shift+P" {
-		t.Error(got)
+	cases := []struct {
+		name key.Name
+		mods key.Modifiers
+		mac  bool
+		want string
+	}{
+		{"P", key.ModCtrl | key.ModShift, false, "Ctrl+Shift+P"},
+		{"P", key.ModCommand | key.ModShift, false, "Shift+Meta+P"},
+		{key.NameReturn, key.ModCtrl, false, "Ctrl+Enter"},
+		{key.NameDeleteBackward, key.ModAlt, false, "Alt+Backspace"},
+		// macOS: glyphs in Apple's order (Control, Option, Shift, Command), no plus signs.
+		{"P", key.ModCommand | key.ModShift, true, "⇧⌘P"},
+		{"P", key.ModCtrl | key.ModAlt | key.ModShift | key.ModCommand, true, "⌃⌥⇧⌘P"},
+		{"B", key.ModCommand | key.ModAlt, true, "⌥⌘B"},
+		{key.NameReturn, key.ModCommand, true, "⌘⏎"},
+		{key.NameDeleteBackward, key.ModCommand, true, "⌘⌫"},
+		{key.NameEscape, 0, true, "⎋"},
+		{key.NameUpArrow, key.ModAlt | key.ModCommand, true, "⌥⌘↑"},
+		{key.NameF5, key.ModCommand, true, "⌘F5"},
+		{key.NameSpace, key.ModCommand, true, "⌘Space"},
 	}
-	if got := FormatKey("P", key.ModCommand|key.ModShift, true); got != "Shift+Cmd+P" {
-		t.Error(got)
+	for _, c := range cases {
+		if got := FormatKey(c.name, c.mods, c.mac); got != c.want {
+			t.Errorf("FormatKey(%q, %v, mac=%v) = %q, want %q", c.name, c.mods, c.mac, got, c.want)
+		}
+	}
+}
+
+// Every non-ASCII rune of the macOS labels is in KeyGlyphs, which the symbol
+// font is checked against.
+func TestMacLabelsUseOnlyKnownGlyphs(t *testing.T) {
+	for _, preset := range []string{"vscode", "jetbrains"} {
+		km, _ := PresetFor(preset, true)
+		for _, b := range km.Bindings() {
+			for _, r := range FormatKey(b.Name, b.Modifiers, true) {
+				if r > 0x7f && !strings.ContainsRune(KeyGlyphs, r) {
+					t.Errorf("%s: U+%04X of %s is not in KeyGlyphs", preset, r, b.Command)
+				}
+			}
+		}
 	}
 }
 

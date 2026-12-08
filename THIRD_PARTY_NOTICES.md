@@ -339,4 +339,17 @@ Its platform dependencies are linked only where they are needed:
 The Go Mono and Go Regular fonts embedded in the editor come from
 `golang.org/x/image` and `gioui.org/font/gofont`.
 
+The macOS menus show the key symbols of Apple's own menus (Control, Option,
+Shift, Command, Return, Delete, Escape, Tab, arrows, Page Up and Down, Home
+and End). The Go fonts lack them, so `internal/ui/fontglyph/glyphs.ttf` is a
+subset of 17 glyphs of JetBrains Mono Regular v2.304 (Copyright 2020 The
+JetBrains Mono Project Authors, https://github.com/JetBrains/JetBrainsMono),
+licensed under the SIL Open Font License 1.1; the licence text is
+`internal/ui/fontglyph/OFL.txt`. The subset is a Modified Version in the OFL's
+sense: only glyph outlines and metrics were kept (no layout features, no
+hinting), made with fonttools `pyftsubset`; the exact command is in
+`internal/ui/fontglyph/fontglyph.go`. It is used only for runes the Go fonts
+lack. Source: the release zip `JetBrainsMono-2.304.zip`, sha256
+`6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf`.
+
 No ROM data (C64 KERNAL, BASIC or character ROMs) is part of this repository.

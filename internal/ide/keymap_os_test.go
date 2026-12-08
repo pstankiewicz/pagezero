@@ -102,10 +102,10 @@ func TestMacPresetsKeepEveryCommandAndRunWithoutFn(t *testing.T) {
 	}
 	vs, _ := PresetFor(PresetVSCode, true)
 	for c, want := range map[Command]string{
-		CmdRun:   "Cmd+R",
-		CmdDebug: "Shift+Cmd+R",
-		CmdStop:  "Alt+Cmd+.",
-		CmdBuild: "Shift+Cmd+B",
+		CmdRun:   "\u2318R",
+		CmdDebug: "\u21e7\u2318R",
+		CmdStop:  "\u2325\u2318.",
+		CmdBuild: "\u21e7\u2318B",
 	} {
 		if got := vs.Shortcut(c); got != want {
 			t.Errorf("vscode/macos: %s shows %q, want %q", c, got, want)
@@ -162,7 +162,7 @@ func TestMacMenusShowNoTakenOrFnKeysForDebugging(t *testing.T) {
 			}
 		}
 		if p == PresetJetBrains {
-			if got := k.Shortcut(CmdContinue); got != "Alt+Cmd+R" {
+			if got := k.Shortcut(CmdContinue); got != "\u2325\u2318R" {
 				t.Errorf("jetbrains/macos: Resume shows %q", got)
 			}
 		}

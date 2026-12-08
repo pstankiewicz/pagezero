@@ -553,14 +553,47 @@ func ParseKey(s string) (key.Name, key.Modifiers, error) {
 	return "", 0, fmt.Errorf("unknown key %q in %q", last, s)
 }
 
-// FormatKey writes a key the way menus show it: "Ctrl+Shift+P", or "Shift+Cmd+P" on
-// macOS.
+// macKeyLabels are the glyphs of keys on macOS (Apple's own menu symbols).
+var macKeyLabels = map[key.Name]string{
+	key.NameReturn: "⏎", key.NameEnter: "⏎", key.NameTab: "⇥", key.NameEscape: "⎋",
+	key.NameUpArrow: "↑", key.NameDownArrow: "↓", key.NameLeftArrow: "←",
+	key.NameRightArrow: "→", key.NameHome: "↖", key.NameEnd: "↘",
+	key.NamePageUp: "⇞", key.NamePageDown: "⇟", key.NameDeleteForward: "⌦",
+	key.NameDeleteBackward: "⌫",
+}
+
+// KeyGlyphs lists every rune FormatKey can write on macOS that the Go fonts
+// lack; the font in internal/ui/fontglyph must have all of them.
+const KeyGlyphs = "⌃⌥⇧⌘⏎⇥⎋↑↓←→↖↘⇞⇟⌦⌫"
+
+// FormatKey writes a key the way menus show it: "Ctrl+Shift+P" (Meta+ for the
+// Windows or Super key). On macOS it uses the menu glyphs in Apple's order,
+// with no plus signs: Control, Option, Shift, Command, then the key.
 func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 	label, ok := keyLabels[name]
 	if !ok {
 		label = string(name)
 	}
 	var b strings.Builder
+	if mac {
+		if g, ok := macKeyLabels[name]; ok {
+			label = g
+		}
+		if mods&key.ModCtrl != 0 {
+			b.WriteString("⌃")
+		}
+		if mods&key.ModAlt != 0 {
+			b.WriteString("⌥")
+		}
+		if mods&key.ModShift != 0 {
+			b.WriteString("⇧")
+		}
+		if mods&(key.ModCommand|key.ModSuper) != 0 {
+			b.WriteString("⌘")
+		}
+		b.WriteString(label)
+		return b.String()
+	}
 	if mods&key.ModCtrl != 0 {
 		b.WriteString("Ctrl+")
 	}
@@ -571,12 +604,7 @@ func FormatKey(name key.Name, mods key.Modifiers, mac bool) string {
 		b.WriteString("Shift+")
 	}
 	if mods&(key.ModCommand|key.ModSuper) != 0 {
-		// The embedded fonts have no command key glyph, so words are used.
-		if mac {
-			b.WriteString("Cmd+")
-		} else {
-			b.WriteString("Meta+")
-		}
+		b.WriteString("Meta+")
 	}
 	b.WriteString(label)
 	return b.String()
