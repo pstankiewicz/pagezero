@@ -101,6 +101,7 @@ const (
 	tagNMI
 	tagBasicStep
 	tagBasicErr
+	tagWriteCount // the non-stopping checkpoints of the exact write count
 )
 
 type cpOwner struct {
@@ -566,4 +567,5 @@ func (s *Session) reinstallAll(ctx context.Context, c *binmon.Client) {
 			s.report(err)
 		}
 	}
+	s.reinstallWriteCount(ctx, c)
 }

@@ -1876,6 +1876,25 @@ with what it is:
   It is a lower bound of the writes: a byte written twice between two
   snapshots counts once, one written back to its old value not at all, and
   only RAM is seen (not I/O).
+- *exact writes (watchpoints, chosen range)*: an opt-in layer that counts every
+  store to a small range, none sampled. Click `[Exact range: ...]` and type the
+  range (`$c000`, `$c000-$c01f`, `$0400+40`; a label works too; at most 64
+  bytes), then click `[Exact writes (watchpoints): off]` to switch it on. PageZero
+  sets one VICE watchpoint per byte that counts and does not stop the program,
+  and reads the counts at every stop. Only the range is drawn (dark red for
+  zero writes, brighter for more) and hovering a byte of it shows its count.
+  Only stores are counted (what VICE reports to a store watchpoint), not
+  reads.
+
+  This slows the emulation down: VICE tests every memory access against every
+  watchpoint, so the cost grows with the range and with how much the program
+  writes (a loop that stores often to a 64 byte range can cost a noticeable
+  part of the speed; keep the range small). The watchpoints exist only while
+  the layer is on and the Heat map tab is shown; they are removed when you
+  switch it off, change tab, stop the debug session or when the emulator
+  ends. The counts of a range go on when you come back to the same range; a
+  new range or `[Reset counts]` starts from zero. The setting is not saved
+  with the workspace, so a session always starts with the sampling mode.
 
 Hover shows all the counts of an address, a click opens it in the Memory tab,
 `[Fade]` dims the sampled and changed counts at each stop, `[Reset counts]`

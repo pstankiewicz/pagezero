@@ -61,6 +61,12 @@ type DebugSession interface {
 	History(ctx context.Context, n int) (debugger.History, error)
 	ResetStopwatch(ctx context.Context) error
 	MeasureFunction(ctx context.Context, spec debugger.MeasureSpec) (debugger.MeasureResult, error)
+	// StartWriteCount counts the stores to a small range exactly with
+	// non-stopping watchpoints; WriteCounts reads the counts and
+	// StopWriteCount removes the watchpoints and returns the counts.
+	StartWriteCount(ctx context.Context, start, end uint16) error
+	WriteCounts(ctx context.Context) (*debugger.WriteCounts, error)
+	StopWriteCount(ctx context.Context) (*debugger.WriteCounts, error)
 	ProfileStart(ctx context.Context) error
 	ProfileCollect(ctx context.Context, stop bool) (*profiler.Profile, error)
 	PrepareHistory(ctx context.Context, want int) (int, error)
@@ -274,6 +280,7 @@ func (d *Debug) Close() {
 	d.CancelMeasure()
 	d.cancelProfiling()
 	d.WatchChanges(false)
+	d.stopWrites() // the watchpoints must not outlive the session
 	d.sess.Close()
 	d.wg.Wait()
 }

@@ -244,7 +244,7 @@ Debugger działa na źródle każdego języka i rozmawia z VICE przez monitor bi
 - **Stos wywołań** odtworzony z adresów powrotu JSR na stosie, zmapowany na etykiety i funkcje C.
 - **Historia wykonania**: ostatnie N instrukcji przed zatrzymaniem (historia CPU monitora VICE) ze źródłem.
 - Disassembler od PC z liniami źródła, etykietami i oznaczeniem danych.
-- **Pamięć**: hex + PETSCII/screen code, edycja bajtów, zmiany od ostatniego zatrzymania podświetlone, mapa ciepła zapisów, widok w kolorach C64 (pamięć jako bitmapa/znaki/sprite'y — szukanie grafiki w RAM).
+- **Pamięć**: hex + PETSCII/screen code, edycja bajtów, zmiany od ostatniego zatrzymania podświetlone, mapa ciepła zapisów (próbkowana z historii CPU; opcjonalnie dokładne liczenie zapisów do małego, wybranego zakresu przez watchpointy VICE), widok w kolorach C64 (pamięć jako bitmapa/znaki/sprite'y — szukanie grafiki w RAM).
 - **Rejestry I/O rozpisane na bity**: VIC-II (tryb, bank, scroll, sprite'y), SID (głosy, filtr), CIA 1/2 (timery, porty, bank VIC), `$01` (konfiguracja ROM/RAM).
 - **Ekran**: obraz z pamięci w chwili zatrzymania (wszystkie tryby, sprite'y, ramka) — renderer z C64 Studio przeniesiony do Go.
 - **Zmienne**: globalne C z typami (gdy kompilator je zapisze), zmienne BASIC (float, `%`, `$`, tablice), wyrażenia watch.

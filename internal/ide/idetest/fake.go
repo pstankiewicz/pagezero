@@ -49,6 +49,14 @@ type Session struct {
 	ProfErr    error
 	Capture    debugger.HistoryCapture
 	CaptureErr error
+	// The exact write count: WCErr is what StartWriteCount fails with,
+	// WCCounts what the watchpoints counted (the test sets it), WCActive and
+	// WCRange the watchpoints that are set.
+	WCErr    error
+	WCCounts []uint64
+	WCActive bool
+	WCStart  uint16
+	WCEnd    uint16
 	// LineStep makes CanStepLine true: the program is on a line of a language
 	// with a line map.
 	LineStep bool
@@ -364,6 +372,65 @@ func (s *Session) MeasureFunction(ctx context.Context, spec debugger.MeasureSpec
 		}
 	}
 	return res, err
+}
+
+// StartWriteCount implements ide.DebugSession.
+func (s *Session) StartWriteCount(_ context.Context, start, end uint16) error {
+	s.record("StartWriteCount %04x-%04x", start, end)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.WCErr != nil {
+		return s.WCErr
+	}
+	s.WCActive, s.WCStart, s.WCEnd = true, start, end
+	s.WCCounts = make([]uint64, int(end)-int(start)+1)
+	return nil
+}
+
+// SetWriteCounts sets what the watchpoints have counted.
+func (s *Session) SetWriteCounts(c ...uint64) {
+	s.mu.Lock()
+	s.WCCounts = c
+	s.mu.Unlock()
+}
+
+// WriteCountActive reports whether the watchpoints are set.
+func (s *Session) WriteCountActive() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.WCActive
+}
+
+// WriteCountStart is the first address of the watched range.
+func (s *Session) WriteCountStart() uint16 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.WCStart
+}
+
+func (s *Session) wcLocked() *debugger.WriteCounts {
+	if !s.WCActive {
+		return nil
+	}
+	return &debugger.WriteCounts{Start: s.WCStart, Counts: append([]uint64(nil), s.WCCounts...)}
+}
+
+// WriteCounts implements ide.DebugSession.
+func (s *Session) WriteCounts(context.Context) (*debugger.WriteCounts, error) {
+	s.record("WriteCounts")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.wcLocked(), nil
+}
+
+// StopWriteCount implements ide.DebugSession.
+func (s *Session) StopWriteCount(context.Context) (*debugger.WriteCounts, error) {
+	s.record("StopWriteCount")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.wcLocked()
+	s.WCActive = false
+	return out, nil
 }
 
 // ProfileStart implements ide.DebugSession.

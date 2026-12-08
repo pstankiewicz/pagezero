@@ -34,6 +34,9 @@ type heatState struct {
 	watchStop context.CancelFunc
 	nextWatch uint64
 	diffMu    sync.Mutex
+
+	// The exact write layer: watchpoints on a chosen range (writecount.go).
+	wr writeCountState
 }
 
 // changeEvery is how often RAM is read while the program runs for the changes
@@ -78,6 +81,7 @@ func (d *Debug) HeatReset() {
 	go func() {
 		defer d.wg.Done()
 		d.restartProfiler()
+		d.resetWrites()
 	}()
 	d.bump()
 }
@@ -258,6 +262,7 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 		d.heat.prev, d.heat.exactOK, d.heat.changeOK = nil, false, false
 		d.heat.mu.Unlock()
 		d.restartProfiler()
+		d.resetWrites()
 	}
 	d.heat.mu.Lock()
 	need := !d.heat.done || d.heat.gen != snap.Gen
@@ -282,6 +287,9 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 			d.heat.mu.Unlock()
 		}
 	}
+	if req.Mode == heat.ModeExactWrites {
+		d.fetchExactWrites(ctx, snap)
+	}
 	if need {
 		if _, err := d.SampleHeat(ctx, req.Fade); err != nil {
 			snap.fail(WantHeat, err)
@@ -298,6 +306,8 @@ func (d *Debug) fetchHeat(ctx context.Context, snap *Snapshot, req HeatRequest) 
 		snap.HeatTotal = d.heat.m.ExactTotal()
 	case heat.ModeChanges:
 		snap.HeatTotal = d.heat.m.ChangedTotal()
+	case heat.ModeExactWrites:
+		snap.HeatTotal = d.heat.m.ExactWritesTotal()
 	default:
 		snap.HeatTotal = d.heat.m.Total()
 	}

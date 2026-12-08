@@ -446,7 +446,7 @@ their old numbers.
 | K6 | CR/LF in names are rejected | `internal/project/paths.go:53` (control characters `< 0x20`), `pzpack/pack.go:79` | Matches the safety rule; a rare legal file name on Linux cannot be used |
 | K7 | Simons'/TSB help unverified against real cartridges | `helpref/data/simons.txt`, `tsb.txt`; manual 7.4 | Pages written from documentation; no `PAGEZERO_SIMONS_IMAGE`/`PAGEZERO_TSB_IMAGE` ever set |
 | K8 | CharPad Pro V8/V9 rejected (format undocumented) | `internal/gfx/gfxfile/ctm.go:20` | Only V1-7 load |
-| K9 | Heat-map writes are sampled | `internal/ide/heatgfx.go` (`heatSample`), CHANGELOG "Heat map tab" | Reads and writes come from sampled CPU history; exact executes from `prof`; RAM diffs between polls (about 4 % emulation cost) |
+| K9 | Heat-map writes are sampled (DONE for a chosen range by X8: the opt-in "Exact writes" count) | `internal/ide/heatgfx.go` (`heatSample`), `internal/ide/writecount.go`, `internal/debugger/writecount.go`, CHANGELOG "Heat map tab" | Reads and writes still come from sampled CPU history by default; exact executes from `prof`; RAM diffs between polls (about 4 % emulation cost). The exact write layer counts every store to one range of at most 64 bytes with non-stopping VICE watchpoints; reads stay sampled |
 | K10 | cc65 nested-block locals absent from its debug info | `docs/c-compilers.md` "cc65 stack locals"; manual 1686 | Locals of nested blocks cannot be watched |
 | K11 | NUFLI has no real `.nuf` samples | `gfx/gfxfile/nufli.go`; `PAGEZERO_GFX_SAMPLES` | Reader and writer tested with synthetic data only |
 | K12 | NUFLI import is bitmap-then-place | `ui/gfx_import.go:55` | Converted as a hires bitmap, then laid into NUFLI; the other modes use the per-line quantizer |
@@ -535,7 +535,7 @@ exists. X22 and X23 are new.
 | 9 | X23 | Word wrap (soft wrap) for the editor, a toggle with an own key, for prose, comments and BASIC REM; the sideways scroll stays for code | Medium: long lines are common in BASIC and notes; today there is no wrapping | M | Medium: wrapped lines touch hit testing, folds, the gutter, the minimap and the sideways scroll (`widest`), and the 8 ms key budget |
 | 10 | X6 | Vim: let the user choose which Ctrl keys Vim passes to the IDE (`vim.toml`), and give Go to Line a key (K2) | Medium | S | Low |
 | 11 | X21 | Docs hygiene: regenerate `HANDOVER.md` from the current branch state and remove stale statements (O29) | Medium: next maintainer | S | Low |
-| 12 | X8 | Exact write heat map: count writes through VICE watchpoints for a chosen range instead of sampling | Medium: makes the heat map trustworthy (K9) | M | Medium: slows emulation |
+| 12 | X8 | DONE (branch `f12-heatmap`): Exact write heat map: count writes through VICE watchpoints for a chosen range instead of sampling | Medium: makes the heat map trustworthy (K9) | M | Medium: slows emulation |
 | 13 | X18 | CharPad Pro V8/V9 and NUFLI Editor sample files, once their formats are documented or samples are supplied; a fixture set with real files; per-line NUFLI import instead of bitmap-then-place | Medium: closes K8, K11-K13 | S-M | Low |
 | 14 | X13 | Per-assembler debug loaders for DASM and live gutter for KickAssembler/ca65 from their listings | Medium: removes the "no columns" gap for three assemblers | M | Medium |
 | 15 | X14 | Share one assembly result between the gutter and the 6502 panel (O16) | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |

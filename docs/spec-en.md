@@ -244,7 +244,7 @@ The debugger works on the source of every language and talks to VICE through the
 - **Call stack** reconstructed from the JSR return addresses on the stack, mapped to labels and C functions.
 - **Execution history**: the last N instructions before the stop (VICE monitor CPU history) with source.
 - Disassembler from PC with source lines, labels and data marking.
-- **Memory**: hex + PETSCII/screen code, byte editing, changes since the last stop highlighted, write heat map, view in C64 colours (memory as bitmap/characters/sprites — hunting for graphics in RAM).
+- **Memory**: hex + PETSCII/screen code, byte editing, changes since the last stop highlighted, write heat map (sampled from the CPU history; optionally an exact count of the stores to a small chosen range through VICE watchpoints), view in C64 colours (memory as bitmap/characters/sprites — hunting for graphics in RAM).
 - **I/O registers broken down into bits**: VIC-II (mode, bank, scroll, sprites), SID (voices, filter), CIA 1/2 (timers, ports, VIC bank), `$01` (ROM/RAM configuration).
 - **Screen**: image from memory at the moment of stopping (all modes, sprites, border) — the renderer from C64 Studio ported to Go.
 - **Variables**: C globals with types (when the compiler records them), BASIC variables (float, `%`, `$`, arrays), watch expressions.
