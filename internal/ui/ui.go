@@ -27,6 +27,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/addrref"
+	"pagezero/internal/asmshare"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
@@ -248,6 +249,9 @@ type state struct {
 	gutVer  uint64           // what the last frame saw of the sources
 	gutProj *project.Project // the project the snapshot is for
 	gutDoc  string           // the file the last job was started for
+	// asmShare lets the gutter and the 6502 panel share one zpasm assembly
+	// when they ask for the same one (see asmshare).
+	asmShare *asmshare.Shared
 
 	// Git change markers in the gutter (see gitmarks.go).
 	gitMarks bool // the [editor] git_markers setting
@@ -293,6 +297,8 @@ func newState(opts Options, wake func()) *state {
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.loadLook(settings.Default())
 	s.gut = gutter.New(wake)
+	s.asmShare = asmshare.New()
+	s.gut.SetShared(s.asmShare)
 	s.gitMarks = settings.Default().Editor.GitMarkers
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints

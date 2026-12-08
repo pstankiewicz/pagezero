@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"pagezero/internal/asmshare"
 	"pagezero/internal/lang"
 	"pagezero/internal/machine"
 	"pagezero/internal/zpasm"
@@ -88,8 +89,12 @@ type Chooser interface {
 }
 
 // Builtin returns the providers that run inside PageZero.
-func Builtin() []Provider {
-	return []Provider{Asm{}, SBasic{}, Basic{}}
+func Builtin() []Provider { return BuiltinShared(nil) }
+
+// BuiltinShared is Builtin with an assembler provider that shares its
+// assemblies through sh (see asmshare).
+func BuiltinShared(sh *asmshare.Shared) []Provider {
+	return []Provider{Asm{Shared: sh}, SBasic{}, Basic{}}
 }
 
 // readEntry reads the entry file and enforces MaxSource.

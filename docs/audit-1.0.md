@@ -250,7 +250,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | R3 | Selection sums | Done | `internal/preview` | |
 | R4 | Raster budget (63/65 cycles, badlines) | Done | `internal/machine/machine.go` (`Timing`), `ui/preview.go` | Timing is part of the machine profile |
 | R5 | Diff between versions or compilers | Done | `ui/preview_compare.go` | |
-| R6 | Live compile with debounce, visible only, trusted folder or on demand | Done | `ui/preview.go:427`, `ui/trust.go` | Double assembly with the gutter (known, 3) |
+| R6 | Live compile with debounce, visible only, trusted folder or on demand | Done | `ui/preview.go:427`, `ui/trust.go` | Shares one assembly with the gutter when both ask for the same one (X14) |
 | R7 | Click on an instruction sets a breakpoint at its address | Done | CHANGELOG; `ui/preview.go` | |
 | R8 | Hover lights the source; row tooltip with cc65 runtime routine help | Done | `ui/preview_hover.go`, `ui/preview_runtime.go` | |
 | R9 | C optimisation level per tab | Done | `ui/preview_opt.go` | |
@@ -478,7 +478,7 @@ their old numbers.
 | O13 | Disk: no turbo tape decoding; tapes and partitions are read only (partition writes only for 1581 in the disk library); padding of tape sequential files not trimmed | manual 24, HANDOVER |
 | O14 | Cartridges: no EasyFlash API (EAPI), no other hardware types; a debugged cartridge starts by a reset after the points are set | HANDOVER, `docs/cartridges.md` |
 | O15 | Editor shell: no tab list dropdown (arrows only); the minimap tick in the View menu is not visible in screenshots | HANDOVER, manual 24 |
-| O16 | Double assembly while editing when both the gutter and the 6502 panel are on (each service has its own debounce); both capped at 256 KB | HANDOVER |
+| O16 | Double assembly while editing when both the gutter and the 6502 panel are on (each service has its own debounce); both capped at 256 KB. **Done (X14, branch `f12-sharedasm`):** they share one assembly through `internal/asmshare` when they ask for the same one | HANDOVER |
 | O17 | zpasm memory: 14-15 MB per MB of sparse source, about 40 MB per MB of dense source | HANDOVER |
 | O18 | Memory map reads sources only from the project and open buffers within 512 files of 4 MB | HANDOVER |
 | O19 | Compare with HEAD: no scroll sync; a file not in HEAD shows no markers | HANDOVER |
@@ -538,7 +538,7 @@ exists. X22 and X23 are new.
 | 12 | X8 | Exact write heat map: count writes through VICE watchpoints for a chosen range instead of sampling | Medium: makes the heat map trustworthy (K9) | M | Medium: slows emulation |
 | 13 | X18 | CharPad Pro V8/V9 and NUFLI Editor sample files, once their formats are documented or samples are supplied; a fixture set with real files; per-line NUFLI import instead of bitmap-then-place | Medium: closes K8, K11-K13 | S-M | Low |
 | 14 | X13 | Per-assembler debug loaders for DASM and live gutter for KickAssembler/ca65 from their listings | Medium: removes the "no columns" gap for three assemblers | M | Medium |
-| 15 | X14 | Share one assembly result between the gutter and the 6502 panel (O16) | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |
+| 15 | X14 | Share one assembly result between the gutter and the 6502 panel (O16). **Done (branch `f12-sharedasm`):** `internal/asmshare` records every source read of an assembly and gives the result to the other user only when its options match and its own sources give the same answer to each read, so another entry, defines, dialect or buffer version never gets it | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |
 | 16 | X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check | Medium for real-hardware users | S-M | Low |
 | 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets |
 | 18 | X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |

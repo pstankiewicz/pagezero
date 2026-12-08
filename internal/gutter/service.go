@@ -1,7 +1,7 @@
 package gutter
 
 import (
-	"errors"
+	"context"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pagezero/internal/asmshare"
 	"pagezero/internal/build"
 	"pagezero/internal/project"
 	"pagezero/internal/zpasm"
@@ -57,12 +58,21 @@ type Service struct {
 	pendGen uint64
 	owner   map[string]string // file -> entry that included it last time
 	closed  bool
+	shared  *asmshare.Shared
 }
 
 // New returns a Service. wake is called from a worker goroutine when a new
 // Snapshot is published or the debounce timer fired, so a frame is drawn.
 func New(wake func()) *Service {
 	return &Service{wake: wake, debounce: DefaultDebounce, owner: map[string]string{}}
+}
+
+// SetShared makes the Service share its assemblies with the other live users
+// of zpasm (the 6502 panel). Call it before the first Start.
+func (s *Service) SetShared(sh *asmshare.Shared) {
+	s.mu.Lock()
+	s.shared = sh
+	s.mu.Unlock()
 }
 
 // SetDebounce changes the quiet time before an assembly (tests).
@@ -153,9 +163,10 @@ func (s *Service) work() {
 			return
 		}
 		owner := s.owner[key(job.Doc)]
+		sh := s.shared
 		s.mu.Unlock()
 
-		snap, entry := run(job, gen, owner)
+		snap, entry := runShared(sh, job, gen, owner)
 
 		s.mu.Lock()
 		if entry != "" {
@@ -184,17 +195,35 @@ func (s *Service) work() {
 // builds the snapshot. entry is the entry that included the document ("" when
 // the document was assembled on its own).
 func run(job *Job, gen uint64, owner string) (snap *Snapshot, entry string) {
+	return runShared(nil, job, gen, owner)
+}
+
+// runShared is run with sh, which shares an assembly with the 6502 panel
+// when it asks for the same one; nil assembles alone.
+func runShared(sh *asmshare.Shared, job *Job, gen uint64, owner string) (snap *Snapshot, entry string) {
 	if job.TooBig {
 		return &Snapshot{Gen: gen, TooBig: true}, ""
 	}
+	r, c, over := assembleJob(sh, job, owner)
+	if r == nil {
+		return nil, ""
+	}
+	if c.Entry != job.Doc {
+		entry = c.Entry
+	}
+	if over {
+		// Too big: publish an empty snapshot, so that the columns of an
+		// earlier, smaller version of the program do not stay.
+		return &Snapshot{Gen: gen, Entry: c.Entry, TooBig: true}, entry
+	}
+	return newSnapshot(r, c.Entry, gen), entry
+}
+
+// assembleJob assembles the candidates of the job in order until one reads
+// the document, the sources are over MaxSourceBytes or the last one was
+// tried. r is nil when there is no candidate.
+func assembleJob(sh *asmshare.Shared, job *Job, owner string) (r *zpasm.Result, c Candidate, over bool) {
 	src := &overlay{buf: make(map[string]string, len(job.Buffers)), disk: build.ProjectSource(job.Project)}
-	defer func() {
-		if src.over && snap != nil {
-			// Too big: publish an empty snapshot, so that the columns of an
-			// earlier, smaller version of the program do not stay.
-			snap = &Snapshot{Gen: snap.Gen, Entry: snap.Entry, TooBig: true}
-		}
-	}()
 	for name, text := range job.Buffers {
 		src.buf[key(name)] = text
 	}
@@ -208,18 +237,14 @@ func run(job *Job, gen uint64, owner string) (snap *Snapshot, entry string) {
 		if len(head) > 32*1024 {
 			head = head[:32*1024]
 		}
-		src.total = 0 // the head is read again by the assembler
 		dialect := build.ZPAsmDialect(c.Kind, string(head), strings.ToLower(filepath.Ext(c.Entry)))
-		r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines})
-		last := i == len(cands)-1
-		if last || src.over || covers(r, job.Doc) {
-			if c.Entry != job.Doc {
-				entry = c.Entry
-			}
-			return newSnapshot(r, c.Entry, gen), entry
+		opt := zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines}
+		r, over, _ := sh.Assemble(context.Background(), opt, MaxSourceBytes)
+		if over || i == len(cands)-1 || covers(r, job.Doc) {
+			return r, c, over
 		}
 	}
-	return nil, ""
+	return nil, Candidate{}, false
 }
 
 // covers reports whether the assembly read the file.
@@ -233,60 +258,40 @@ func covers(r *zpasm.Result, doc string) bool {
 }
 
 // overlay reads unsaved buffers first and the project files after them.
+// asmshare counts the bytes against MaxSourceBytes.
 type overlay struct {
-	buf   map[string]string
-	disk  zpasm.Source
-	total int  // bytes handed out so far
-	over  bool // MaxSourceBytes was passed
+	buf  map[string]string
+	disk zpasm.Source
 }
 
 func (o *overlay) ReadFile(name string) ([]byte, error) {
-	var data []byte
 	if s, ok := o.buf[key(name)]; ok {
-		data = []byte(s)
-	} else if o.disk == nil {
+		return []byte(s), nil
+	}
+	if o.disk == nil {
 		return nil, fs.ErrNotExist
-	} else {
-		var err error
-		if data, err = o.disk.ReadFile(name); err != nil {
-			return nil, err
-		}
 	}
-	if o.total += len(data); o.total > MaxSourceBytes {
-		o.over = true
-		return nil, errTooBig
-	}
-	return data, nil
+	return o.disk.ReadFile(name)
 }
 
 // ReadString implements zpasm.StringSource: an unsaved buffer is returned
-// without a copy. The accounting is the one of ReadFile.
+// without a copy.
 func (o *overlay) ReadString(name string) (string, error) {
-	var data string
 	if s, ok := o.buf[key(name)]; ok {
-		data = s
-	} else if o.disk == nil {
+		return s, nil
+	}
+	if o.disk == nil {
 		return "", fs.ErrNotExist
-	} else if ss, ok := o.disk.(zpasm.StringSource); ok {
-		var err error
-		if data, err = ss.ReadString(name); err != nil {
-			return "", err
-		}
-	} else {
-		b, err := o.disk.ReadFile(name)
-		if err != nil {
-			return "", err
-		}
-		data = string(b)
 	}
-	if o.total += len(data); o.total > MaxSourceBytes {
-		o.over = true
-		return "", errTooBig
+	if ss, ok := o.disk.(zpasm.StringSource); ok {
+		return ss.ReadString(name)
 	}
-	return data, nil
+	b, err := o.disk.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
-
-var errTooBig = errors.New("too much source for the gutter")
 
 // Assemble assembles the job's document once, in the caller's goroutine, the
 // way the gutter does (the entry that includes it, unsaved buffers first),
@@ -297,29 +302,9 @@ func Assemble(job Job) *zpasm.Result {
 	if job.Project == nil || job.TooBig {
 		return nil
 	}
-	src := &overlay{buf: make(map[string]string, len(job.Buffers)), disk: build.ProjectSource(job.Project)}
-	for name, text := range job.Buffers {
-		src.buf[key(name)] = text
+	r, _, over := assembleJob(nil, &job, "")
+	if over {
+		return nil
 	}
-	var defines map[string]int64
-	if prof, ok := job.Project.Profiles[job.Project.DefaultProfile]; ok {
-		defines = prof.Defines
-	}
-	cands := Candidates(job.Project, job.Doc, "")
-	for i, c := range cands {
-		head, _ := src.ReadFile(c.Entry)
-		if len(head) > 32*1024 {
-			head = head[:32*1024]
-		}
-		src.total = 0
-		dialect := build.ZPAsmDialect(c.Kind, string(head), strings.ToLower(filepath.Ext(c.Entry)))
-		r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines})
-		if src.over {
-			return nil
-		}
-		if i == len(cands)-1 || covers(r, job.Doc) {
-			return r
-		}
-	}
-	return nil
+	return r
 }

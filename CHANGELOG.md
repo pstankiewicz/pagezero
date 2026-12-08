@@ -10,6 +10,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- With both the assembler columns of the gutter and the 6502 panel on, an
+  edit of an assembler file is assembled once instead of twice: the second
+  of them takes the result of the first when it would read exactly the same
+  sources with the same options. What both show is unchanged.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

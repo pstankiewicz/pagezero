@@ -166,7 +166,7 @@ func (s *state) togglePreview() {
 		return
 	}
 	if p.svc == nil {
-		providers := append(preview.Builtin(), preview.External(s.previewTools())...)
+		providers := append(preview.BuiltinShared(s.asmShare), preview.External(s.previewTools())...)
 		p.svc = preview.NewService(preview.Config{Providers: providers, Wake: s.wake})
 		p.iter.SingleLine = true
 		p.iter.Filter = "0123456789"
