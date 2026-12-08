@@ -176,6 +176,15 @@ Wspólne funkcje panelu:
 - wskazanie wiersza podświetla jego linię źródła w edytorze, a kliknięcie wiersza przenosi tam kursor; wiersz instrukcji ma podpowiedź z cyklami i bajtami, a dla wywołania biblioteki uruchomieniowej cc65 (`jsr pushax`, `jmp incsp2` ...) także nazwę i opis procedury;
 - dla C poziom optymalizacji (default, none, size, speed) można zmienić w panelu; startuje od `optimize` celu, każda karta pamięta własny wybór i nigdy nie zmienia projektu.
 
+**Testy jednostkowe 6502** (Build > Uruchom testy 6502, Ctrl+Shift+U, Cmd+U na Macu), bez VICE:
+
+- test to jedna linia komentarza obok procedury, dla każdego asemblera (`;` lub `//`): `; @test "dodaje" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Wartości startowe: rejestry `a x y sp p`, flagi `c z i d v n`, `mem[adres]=bajty`; sprawdzenia to samo plus `cycles` (`= <= >= < >`); `limit=N` zmienia limit cykli (domyślnie 1 000 000). Adresy i wartości mogą być etykietami z `+`/`-` oraz `<`/`>`;
+- program pochodzi z wbudowanego asemblera (razem z niezapisanymi buforami); dla asemblera, którego on nie czyta (KickAssembler, ca65, DASM), z ostatniego buildu: PRG i etykiety z jego pliku etykiet, listingu lub pliku debug;
+- każdy test działa na rdzeniu 6502 IDE (wszystkie 256 opkodów, co do cyklu) w świeżej pamięci 64 KB: ustawia się rejestry i pamięć, procedura jest wywoływana z adresem powrotu na stosie i działa do swojego RTS; potem porównuje się rejestry, flagi, pamięć i cykle;
+- nieskończona pętla zatrzymuje się na limicie cykli; BRK, opkod JAM i skok w pamięć, której program nie wypełnia, to błędy z adresem;
+- BASIC i KERNAL tylko z VICE użytkownika, przygotowane jak po resecie i przełączane przez `$01`; bez nich test, który wywołuje obszar ROM, jest zgłaszany jako „wymaga ROM-ów” (ostrzeżenie, nie porażka). Bez VIC, CIA, SID i przerwań: I/O to zwykła pamięć, liczy się tylko linia rastra;
+- wyniki to wiersze panelu Problems (zaliczony: info; niezaliczony: błąd z wartością oczekiwaną i rzeczywistą oraz cyklami; wymaga ROM-ów: ostrzeżenie); kliknięcie przenosi do linii testu. Dyrektywy czyta liniowy skaner, z limitami długości linii, liczby testów (1000), bajtów na element (256) i limitu cykli.
+
 ## Grafika
 
 Jeden silnik rysowania obsługuje każdy tryb VIC-II z jego prawdziwymi ograniczeniami kolorów: edytor nie pozwoli narysować czegoś, czego C64 nie wyświetli, i pokazuje konflikty kolorów w komórce na czerwono.
@@ -338,7 +347,7 @@ Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnow
 
 - [x] **Licencja**: zdecydowane — GPL-3.0-or-later (i tak wymusza ją reSIDfp/libsidplayfp).
 - [ ] **Nazwa**: zdecydowane — PageZero („ZeroPage” zajmuje aplikacja do markdown na iOS). Przed publikacją zostaje sprawdzenie GitHuba (ścieżka modułu Go), znaków towarowych i domen.
-- [x] **Własny emulator?** Zdecydowane: nie, VICE zostaje jedynym emulatorem (dobry, stabilny, działa). Mały rdzeń 6502 do testów jednostkowych procedur asm (wejście → wyjście → cykle) to osobny pomysł na fazę 4, nie emulator.
+- [x] **Własny emulator?** Zdecydowane: nie, VICE zostaje jedynym emulatorem (dobry, stabilny, działa). Mały rdzeń 6502 do testów jednostkowych procedur asm (wejście → wyjście → cykle) to nie emulator; jest zrobiony, zob. „Testy jednostkowe 6502” przy podglądzie 6502.
 - [x] **Kompilator BASIC → 6502 (zpbc)**: zdecydowane — najpierw MOSpeed, bo tak jest szybciej. To gotowy kompilator, więc piszemy tylko adapter: uruchomienie, błędy, podgląd wygenerowanego asemblera i mapowanie linii (o ile da się je odczytać z jego wyjścia). Własny zpbc dopiero, jeśli MOSpeed nie wystarczy.
 - [x] **Java jako zależność** (KickAssembler, Prog8, MOSpeed): zdecydowane — tylko opcjonalna, wykrywana z ustawień użytkownika.
 - [x] **Na żywo podczas działania programu**: zmierzone (VICE 3.x, x64sc, PAL, program zliczający pętle; `PAGEZERO_VICE_TESTS=1 go test ./internal/vice -run RealLiveReadCost -v`). Jeden odczyt razem z następującym po nim wznowieniem trwa 11-13 ms niezależnie od rozmiaru (średnio; 95. percentyl 20-26 ms, najgorszy 37 ms): kosztem jest uścisk dłoni stop-i-ruszaj monitora, nie kopiowanie. Utracona emulacja: 1 KB przy 10 odczytach/s ok. 0-1,4 %, 1 KB przy 25/s 2,4 %, 64 KB przy 10/s 1,9 %, 64 KB przy 25/s 4,7 % (szum ok. 1,5 %). Czyli tanio: zdecydowane, podgląd na żywo kart Pamięć i Ekran wchodzi, domyślnie wyłączony (`[debug] live_preview`, `live_preview_hz` 1-25, domyślnie 5; karta Ekran robi cztery odczyty na odświeżenie). Czyta tylko gdy program działa, dok jest widoczny i wybrana jest jedna z tych kart.
