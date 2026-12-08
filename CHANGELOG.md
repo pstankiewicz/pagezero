@@ -30,6 +30,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Opening a single file from your home folder (`pagezero ~/file.asm`) no
+  longer walks the whole home folder on the first keystroke, which made macOS
+  ask for access to Photos, Music and other folders. Go to File, Go to Symbol,
+  Find in Files and the picture list of the graphics import now refuse a home
+  folder, a folder above it and a disk or drive root, and show "This folder is
+  too large to index: open a project folder". They also never enter the macOS
+  privacy-protected folders (Library, Music, Pictures, Movies, Desktop,
+  Documents, Downloads, Applications, iCloud Drive, /Volumes) from outside, and
+  stop at 10,000 folders or 16 levels deep, saying "Index truncated" when a
+  limit cut the list.
 - The assembler tutorial's raster interrupt did not fire in VICE: the program
   never wrote `$D011`, so raster line bit 8 could stay set and line 100 never
   came (the first interrupt only ran because of a pending flag). The set-up
