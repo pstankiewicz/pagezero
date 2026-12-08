@@ -1465,6 +1465,9 @@ has the keyboard:
 | Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
 
+In Vim mode the menus and the palette show the key that works: Ctrl+Shift+letter,
+or no key for a command that lost its key.
+
 A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
 command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,
 a Vim command, or `:name` with the command's identifier. A command line that

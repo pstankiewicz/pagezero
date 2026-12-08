@@ -882,7 +882,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		hgt += rowH
 		tw := s.textW(gtx, s.itemTitle(it), menuTextSp)
 		if it.cmd != "" {
-			if sc := s.keymap.Shortcut(it.cmd); sc != "" {
+			if sc := s.shortcut(it.cmd); sc != "" {
 				tw += gap + s.textW(gtx, sc, menuTextSp)
 			}
 		}
@@ -1028,7 +1028,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		}
 		s.drawText(gtx, image.Pt(r.Min.X+pad-gtx.Dp(3), ty), s.itemTitle(it), menuTextSp, c, r.Dx()-pad)
 		if it.cmd != "" {
-			if sc := s.keymap.Shortcut(it.cmd); sc != "" {
+			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)
 				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, colDim, 0)
 			}

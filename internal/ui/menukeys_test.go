@@ -46,8 +46,8 @@ func TestEveryMenuShortcutRunsItsCommand(t *testing.T) {
 	for _, preset := range []string{ide.PresetVSCode, ide.PresetJetBrains} {
 		for _, mac := range []bool{true, false} {
 			for _, vimOn := range []bool{false, true} {
-				if vimOn && mac != hostMac {
-					continue
+				if vimOn && mac && !hostMac {
+					continue // the Mac keys need the Mac's Command key
 				}
 				name := preset + map[bool]string{true: "/macos", false: "/windows-linux"}[mac] + map[bool]string{true: "/vim", false: ""}[vimOn]
 				t.Run(name, func(t *testing.T) { checkMenuKeys(t, preset, mac, vimOn) })
@@ -57,6 +57,12 @@ func TestEveryMenuShortcutRunsItsCommand(t *testing.T) {
 }
 
 func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
+	if vimOn && !mac {
+		// Play Windows and Linux whatever the host is.
+		oldOS, oldMod := vimShiftOS, vimShortcutMod
+		vimShiftOS, vimShortcutMod = true, key.ModCtrl
+		defer func() { vimShiftOS, vimShortcutMod = oldOS, oldMod }()
+	}
 	h, _, _ := vimWindow(t, "")
 	s := h.s
 	if vimOn {
@@ -85,18 +91,31 @@ func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
 	checked := 0
 	for _, c := range menuCommands(s) {
 		label := km.Shortcut(c)
+		if vimOn && !mac {
+			label = s.shortcut(c) // the key that works in the Vim mode
+		}
 		keys := km.Keys(c)
-		if label == "" {
-			if len(keys) > 0 {
-				t.Errorf("%s has keys but no label", c)
+		if len(keys) == 0 {
+			if label != "" && km.Shortcut(c) != label {
+				t.Errorf("%s: the Vim mode changes a chord hint", c)
+			}
+			continue // no key, or a Ctrl+K chord, which the editor handles
+		}
+		b := keys[0]
+		if vimOn && !mac && label == "" {
+			// Vim takes this Ctrl+letter and Ctrl+Shift+letter is another
+			// command (VimShadowed, in the manual), or it is Ctrl+punctuation, which
+			// Vim takes: the menu shows no key.
+			if len(b.Name) == 1 && b.Name[0] >= 'A' && b.Name[0] <= 'Z' && !vimShadows(km, b) {
+				t.Errorf("%s: no key in the Vim mode, but it is not shadowed", c)
 			}
 			continue
 		}
-		if len(keys) == 0 {
-			continue // a Ctrl+K chord, which the editor handles
+		want := ide.FormatKey(b.Name, b.Modifiers, mac)
+		if vimOn && !mac && b.Modifiers == key.ModCtrl && vimCtrlKey(b.Name) {
+			want = ide.FormatKey(b.Name, key.ModCtrl|key.ModShift, mac)
 		}
-		b := keys[0]
-		if want := ide.FormatKey(b.Name, b.Modifiers, mac); label != want {
+		if label != want {
 			t.Errorf("%s: the menu shows %q, its key is %q", c, label, want)
 		}
 		if b.Local {
@@ -104,9 +123,6 @@ func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
 		}
 		mods := b.Modifiers
 		if vimOn && !mac && mods == key.ModCtrl && vimCtrlKey(b.Name) {
-			if _, ok := km.VimShift(b.Name, key.ModCtrl|key.ModShift); !ok {
-				continue // shadowed: listed in the manual
-			}
 			mods |= key.ModShift
 		}
 		ran = ran[:0]
@@ -161,4 +177,15 @@ func TestOptionShortcutTypesNothing(t *testing.T) {
 	if got := string(s.ed.Buf.Bytes()); !strings.Contains(got, "ą") {
 		t.Fatalf("Option+A did not type: %q", got)
 	}
+}
+
+// vimShadows reports whether b is one of the Ctrl+letter bindings the Vim
+// mode cannot give back.
+func vimShadows(km *ide.Keymap, b ide.Binding) bool {
+	for _, sb := range km.VimShadowed() {
+		if sb.Name == b.Name && sb.Command == b.Command {
+			return true
+		}
+	}
+	return false
 }

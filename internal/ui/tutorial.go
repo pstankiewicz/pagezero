@@ -298,7 +298,7 @@ func (s *state) tutInsertSolution() {
 func (s *state) tutKeys(text string) string {
 	return expandKeys(text, func(id string) (string, bool) {
 		c := ide.Command(id)
-		if k := s.keymap.Shortcut(c); k != "" {
+		if k := s.shortcut(c); k != "" {
 			return k, true
 		}
 		if t := s.cmdTitle(c); t != "" {

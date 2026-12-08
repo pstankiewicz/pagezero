@@ -263,7 +263,7 @@ func (s *state) runKeys() map[string]any {
 
 // keyOrTitle is a command's key, or its menu title when it has none.
 func (s *state) keyOrTitle(c ide.Command) string {
-	if k := s.keymap.Shortcut(c); k != "" {
+	if k := s.shortcut(c); k != "" {
 		return k
 	}
 	return s.cmdTitle(c)

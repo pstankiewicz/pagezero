@@ -173,7 +173,7 @@ func (s *state) refilter() {
 	} else {
 		for _, r := range ide.RankFuzzy(p.query, p.titles, palMax) {
 			c := ide.AllCommands[r.Index]
-			p.items = append(p.items, palItem{cmd: c, title: p.titles[r.Index], shortcut: s.keymap.Shortcut(c), enabled: s.cmdEnabled(c)})
+			p.items = append(p.items, palItem{cmd: c, title: p.titles[r.Index], shortcut: s.shortcut(c), enabled: s.cmdEnabled(c)})
 		}
 	}
 	p.sel = min(p.sel, max(len(p.items)-1, 0))

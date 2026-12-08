@@ -82,6 +82,11 @@ The full steps are in `MANUAL.md` (in every package) and `docs/manual.md`.
 
 ### Fixed
 
+- On Windows and Linux in the Vim mode the menus, the palette and the tutorial
+  messages showed Ctrl+letter keys that Vim takes (Ctrl+F for Find, Ctrl+G for
+  Go to Line). They now show the key that works (Ctrl+Shift+letter) or no key
+  when the command has none there. The menu key test now plays Windows and
+  Linux on a Mac too.
 - The question about several unsaved files said "1 files have unsaved
   changes" for a single file; one file now has its own wording (English and
   Polish).
