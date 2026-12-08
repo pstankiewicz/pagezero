@@ -1,0 +1,28 @@
+name = "v"
+machine = "vic20"
+expansion = "16k"
+sid_chips = [0xD420]
+
+[[targets]]
+name = "main"
+language = "c"
+sources = []
+
+[[targets]]
+name = "b"
+language = "basic"
+dialect = "simons"
+compiler = "mospeed"
+sources = []
+
+[[targets]]
+name = "a"
+language = "asm"
+assembler = "ca65"
+pack = "exomizer"
+sources = []
+
+[[targets]]
+name = "cart"
+output = "build/x.crt"
+sources = []

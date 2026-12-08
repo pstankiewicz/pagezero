@@ -51,6 +51,12 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_machine", args), true
 	case "prj_machine_syntax":
 		return s.tr.TF("prj_machine_syntax", args), true
+	case "prj_expansion":
+		return s.tr.TF("prj_expansion", args), true
+	case "prj_expansion_machine":
+		return s.tr.TF("prj_expansion_machine", args), true
+	case "prj_c64_only":
+		return s.tr.TF("prj_c64_only", args), true
 	case "prj_default_profile":
 		return s.tr.T("prj_default_profile"), true
 	case "prj_profile":
@@ -289,6 +295,9 @@ var prjKeys = []string{
 	"prj_name",
 	"prj_machine",
 	"prj_machine_syntax",
+	"prj_expansion",
+	"prj_expansion_machine",
+	"prj_c64_only",
 	"prj_default_profile",
 	"prj_profile",
 	"prj_define",
