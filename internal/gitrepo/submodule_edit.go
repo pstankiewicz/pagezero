@@ -79,6 +79,12 @@ func ValidSubmoduleURL(u string) error {
 // checkInsideRoot refuses a path whose existing part has a symbolic link
 // (or is not a folder), so what git creates stays inside the work tree.
 func (c *Client) checkInsideRoot(path string) error {
+	if c.Project != "" {
+		rel, err := filepath.Rel(c.Project, filepath.Join(c.Root, filepath.FromSlash(path)))
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return usage("path", "the path is outside the project folder")
+		}
+	}
 	cur := c.Root
 	for _, el := range strings.Split(path, "/") {
 		cur = filepath.Join(cur, el)
