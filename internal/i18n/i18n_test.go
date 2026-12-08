@@ -94,10 +94,10 @@ func TestLocaleFilesListed(t *testing.T) {
 	}
 	listed := map[string]string{}
 	for _, f := range localeFiles {
-		listed[f.name] = f.data
+		listed[f.name] = f.text()
 	}
 	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ".toml")
+		name, ok := strings.CutSuffix(e.Name(), ".toml") // the .toml.z files are checked by zdata
 		if !ok {
 			continue
 		}

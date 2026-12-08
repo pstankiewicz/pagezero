@@ -165,10 +165,10 @@ var sameInPolish = map[string]bool{
 // no longer equal (the list must not go stale).
 func TestPolishIsTranslated(t *testing.T) {
 	var en, pl map[string]string
-	if _, err := toml.Decode(enTOML, &en); err != nil {
+	if _, err := toml.Decode(localeFiles[0].text(), &en); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := toml.Decode(plTOML, &pl); err != nil {
+	if _, err := toml.Decode(localeFiles[1].text(), &pl); err != nil {
 		t.Fatal(err)
 	}
 	var bad []string

@@ -11,12 +11,12 @@ import (
 // on every embedded locale file.
 func TestParseMessagesMatchesTOML(t *testing.T) {
 	for _, f := range localeFiles {
-		got, err := parseMessages(f.data)
+		got, err := parseMessages(f.text())
 		if err != nil {
 			t.Fatalf("%s: %v", f.name, err)
 		}
 		var raw map[string]any
-		if err := toml.Unmarshal([]byte(f.data), &raw); err != nil {
+		if err := toml.Unmarshal([]byte(f.text()), &raw); err != nil {
 			t.Fatalf("%s: toml: %v", f.name, err)
 		}
 		want := make(map[string]string, len(raw))

@@ -217,6 +217,7 @@ func internalKind(k string) bool { return k == "code" || k == "data" || k == "ta
 type File struct {
 	Name string // for error messages
 	Data string
+	Z    []byte // the deflated data (see zdata) when Data is empty
 }
 
 // Source is the data of one machine.
