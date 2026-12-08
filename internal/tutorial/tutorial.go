@@ -17,9 +17,11 @@ import (
 	"sync"
 
 	"github.com/BurntSushi/toml"
+
+	"pagezero/internal/zdata"
 )
 
-//go:embed data/*.toml
+//go:embed data/*.toml.z
 var dataFS embed.FS
 
 // Limits on what a data file can hold.
@@ -136,7 +138,7 @@ func IDs() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, e := range ents {
-		id, _, ok := strings.Cut(e.Name(), ".")
+		id, _, ok := strings.Cut(strings.TrimSuffix(e.Name(), ".z"), ".")
 		if ok && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
@@ -175,7 +177,11 @@ func Load(id, lang string) (*Tutorial, error) {
 	if t, ok := cache[key]; ok {
 		return t, nil
 	}
-	b, err := dataFS.ReadFile("data/" + key + ".toml")
+	z, err := dataFS.ReadFile("data/" + key + ".toml.z")
+	if err != nil {
+		return nil, fmt.Errorf("tutorial %q: %w", key, err)
+	}
+	b, err := zdata.Inflate(z)
 	if err != nil {
 		return nil, fmt.Errorf("tutorial %q: %w", key, err)
 	}

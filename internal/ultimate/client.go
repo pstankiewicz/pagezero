@@ -10,6 +10,7 @@
 package ultimate
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -17,17 +18,29 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/netip"
+	"net/textproto"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
+// HTTP methods used. The client speaks just enough HTTP/1.1 for the device
+// (see roundTrip); linking net/http would add its TLS and HTTP/2 stacks to a
+// binary that never needs them.
+const (
+	methodGet  = "GET"
+	methodPost = "POST"
+	methodPut  = "PUT"
+)
+
 // Limits.
 const (
+	// maxHeader bounds the status line and headers of an answer.
+	maxHeader = 16 << 10
 	// MaxFileSize is the largest file that is sent (an .d81 image is 800 KB).
 	MaxFileSize = 4 << 20
 	// MaxResponse is the most that is read from an answer.
@@ -59,10 +72,10 @@ type Config struct {
 
 // Client is a connection to one device. It is safe for concurrent use.
 type Client struct {
-	base     string // http://host:port
+	addr     string // host:port
 	password string
 	timeout  time.Duration
-	hc       *http.Client
+	dialer   *net.Dialer
 
 	// poll is the pause between two reads of the screen while waiting for
 	// the READY prompt; prompt bounds each such wait. Tests shorten both.
@@ -87,22 +100,13 @@ func New(cfg Config) (*Client, error) {
 	}
 	to = min(to, MaxTimeout)
 	d := &net.Dialer{Timeout: to, Control: lanOnly}
-	tr := &http.Transport{
-		Proxy:                  nil,
-		DialContext:            d.DialContext,
-		DisableKeepAlives:      true,
-		MaxResponseHeaderBytes: 16 << 10,
-	}
 	return &Client{
-		base:     "http://" + addr,
+		addr:     addr,
 		password: cfg.Password,
 		timeout:  to,
 		poll:     250 * time.Millisecond,
 		prompt:   20 * time.Second,
-		hc: &http.Client{
-			Transport:     tr,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		dialer:   d,
 	}, nil
 }
 
@@ -121,7 +125,7 @@ func lanOnly(_, address string, _ syscall.RawConn) error {
 
 // Version asks the device for its API version: the connection check.
 func (c *Client) Version(ctx context.Context) (string, error) {
-	body, err := c.do(ctx, http.MethodGet, "/v1/version", nil, nil, "")
+	body, err := c.do(ctx, methodGet, "/v1/version", nil, nil, "")
 	if err != nil {
 		return "", err
 	}
@@ -190,58 +194,146 @@ func (c *Client) Run(ctx context.Context, name string, data []byte) (Kind, error
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body []byte, ctype string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	u := c.base + path
+	target := path
 	if len(q) > 0 {
-		u += "?" + q.Encode()
+		target += "?" + q.Encode()
 	}
-	var rd io.Reader
-	if body != nil {
-		rd = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, u, rd)
-	if err != nil {
-		return nil, fmt.Errorf("ultimate: %w", err)
-	}
-	if ctype != "" {
-		req.Header.Set("Content-Type", ctype)
-	}
-	if c.password != "" {
-		req.Header.Set("X-Password", c.password)
-	}
-	req.Header.Set("User-Agent", "PageZero")
-	resp, err := c.hc.Do(req)
+	status, ans, err := c.roundTrip(ctx, method, target, body, ctype)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctxErr(ctx)
 		}
-		return nil, transportErr(err)
-	}
-	defer resp.Body.Close()
-	if resp.ContentLength > MaxResponse {
-		return nil, ErrBigAnswer
-	}
-	ans, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse+1))
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctxErr(ctx)
+		if errors.Is(err, ErrBigAnswer) {
+			return nil, err
 		}
 		return nil, transportErr(err)
-	}
-	if len(ans) > MaxResponse {
-		return nil, ErrBigAnswer
 	}
 	switch {
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
+	case status >= 300 && status < 400:
 		return nil, ErrRedirected
-	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized:
+	case status == 403 || status == 401:
 		return nil, ErrUnauth
-	case resp.StatusCode < 200 || resp.StatusCode >= 300:
-		return nil, &StatusError{Code: resp.StatusCode, Text: deviceErrors(ans)}
+	case status < 200 || status >= 300:
+		return nil, &StatusError{Code: status, Text: deviceErrors(ans)}
 	}
 	if t := deviceErrors(ans); t != "" {
-		return nil, &StatusError{Code: resp.StatusCode, Text: t}
+		return nil, &StatusError{Code: status, Text: t}
 	}
 	return ans, nil
+}
+
+// roundTrip sends one HTTP/1.1 request on a fresh connection (no keep-alive,
+// no redirects, no proxy) and reads the status and the body, which is capped
+// at MaxResponse. The deadline of ctx bounds the whole exchange.
+func (c *Client) roundTrip(ctx context.Context, method, target string, body []byte, ctype string) (int, []byte, error) {
+	conn, err := c.dialer.DialContext(ctx, "tcp", c.addr)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer conn.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
+	defer stop()
+
+	var h bytes.Buffer
+	fmt.Fprintf(&h, "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: PageZero\r\nConnection: close\r\n", method, target, c.addr)
+	if ctype != "" {
+		fmt.Fprintf(&h, "Content-Type: %s\r\n", ctype)
+	}
+	if c.password != "" {
+		fmt.Fprintf(&h, "X-Password: %s\r\n", c.password)
+	}
+	if body != nil {
+		fmt.Fprintf(&h, "Content-Length: %d\r\n", len(body))
+	}
+	h.WriteString("\r\n")
+	if _, err := conn.Write(h.Bytes()); err != nil {
+		return 0, nil, err
+	}
+	if len(body) > 0 {
+		if _, err := conn.Write(body); err != nil {
+			return 0, nil, err
+		}
+	}
+
+	tp := textproto.NewReader(bufio.NewReaderSize(io.LimitReader(conn, maxHeader+MaxResponse+1<<10), 4096))
+	line, err := tp.ReadLine()
+	if err != nil {
+		return 0, nil, err
+	}
+	proto, rest, ok := strings.Cut(line, " ")
+	if !ok || !strings.HasPrefix(proto, "HTTP/1.") || len(rest) < 3 {
+		return 0, nil, errors.New("not an HTTP answer")
+	}
+	status, err := strconv.Atoi(rest[:3])
+	if err != nil {
+		return 0, nil, errors.New("not an HTTP answer")
+	}
+	hdr, err := tp.ReadMIMEHeader()
+	if err != nil {
+		return 0, nil, err
+	}
+	if status < 200 && status >= 100 {
+		return 0, nil, errors.New("unexpected interim answer")
+	}
+	br := tp.R
+	var ans []byte
+	switch {
+	case strings.EqualFold(hdr.Get("Transfer-Encoding"), "chunked"):
+		ans, err = readChunked(br)
+	case hdr.Get("Content-Length") != "":
+		n, perr := strconv.ParseInt(strings.TrimSpace(hdr.Get("Content-Length")), 10, 64)
+		if perr != nil || n < 0 {
+			return 0, nil, errors.New("bad Content-Length")
+		}
+		if n > MaxResponse {
+			return 0, nil, ErrBigAnswer
+		}
+		ans = make([]byte, n)
+		_, err = io.ReadFull(br, ans)
+	default: // until the device closes the connection
+		ans, err = io.ReadAll(io.LimitReader(br, MaxResponse+1))
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	if len(ans) > MaxResponse {
+		return 0, nil, ErrBigAnswer
+	}
+	return status, ans, nil
+}
+
+// readChunked reads a chunked body, giving up with ErrBigAnswer past
+// MaxResponse bytes.
+func readChunked(br *bufio.Reader) ([]byte, error) {
+	var out []byte
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			return nil, err
+		}
+		sz, _, _ := strings.Cut(strings.TrimSpace(line), ";")
+		n, err := strconv.ParseInt(sz, 16, 32)
+		if err != nil || n < 0 {
+			return nil, errors.New("bad chunk")
+		}
+		if n == 0 {
+			return out, nil // trailers are ignored
+		}
+		if int64(len(out))+n > MaxResponse {
+			return nil, ErrBigAnswer
+		}
+		start := len(out)
+		out = append(out, make([]byte, n)...)
+		if _, err := io.ReadFull(br, out[start:]); err != nil {
+			return nil, err
+		}
+		if _, err := br.Discard(2); err != nil { // CRLF after the chunk
+			return nil, err
+		}
+	}
 }
 
 // ctxErr is context.Canceled for a cancelled call, and a timeout error for a
