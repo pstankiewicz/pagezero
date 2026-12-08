@@ -1,6 +1,7 @@
 package gutter
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/asmshare"
 	"pagezero/internal/project"
+	"pagezero/internal/zpasm"
 )
 
 // newProject writes files (slash names) and a pagezero.toml with one target
@@ -301,5 +304,44 @@ func TestTooMuchSourceShowsNothing(t *testing.T) {
 	snap, _ := run(&Job{Project: p, Doc: "main.asm", Buffers: map[string]string{"main.asm": big}}, 7, "")
 	if snap == nil || !snap.TooBig || snap.Gen != 7 || snap.Cell("main.asm", 2) != (Cell{}) {
 		t.Fatalf("snapshot %+v", snap)
+	}
+}
+
+// A shared assembly of an older text of the include is not used; one of the
+// same sources is, and gives the same cells as an assembly of its own.
+func TestSharedAssembly(t *testing.T) {
+	files := map[string]string{
+		"main.asm":     "!source \"lib/util.asm\"\n* = $c000\n jsr util\n",
+		"lib/util.asm": "* = $0900\nutil:\n rts\n",
+	}
+	p := newProject(t, "auto", []string{"main.asm"}, files)
+	job := &Job{Project: p, Doc: "lib/util.asm", Buffers: map[string]string{"lib/util.asm": "* = $0900\nutil:\n nop\n rts\n"}}
+	alone, _ := run(job, 1, "")
+
+	sh := asmshare.New()
+	sh.SetKeep(true) // the 6502 panel is on too
+	// Another caller assembled the saved include, the version before the
+	// unsaved one.
+	stale := zpasm.MapSource{"main.asm": files["main.asm"], "lib/util.asm": files["lib/util.asm"]}
+	if _, _, err := sh.Assemble(context.Background(), zpasm.Options{Entry: "main.asm", Files: stale}, MaxSourceBytes); err != nil {
+		t.Fatal(err)
+	}
+	snap, entry := runShared(sh, job, 1, "")
+	if entry != "main.asm" || sh.Reused() != 0 {
+		t.Fatalf("entry %q, reused %d", entry, sh.Reused())
+	}
+	if c := snap.Cell("lib/util.asm", 3); !c.OK || c.Addr != 0x901 {
+		t.Fatalf("the stale assembly was used: %+v", c)
+	}
+	again, _ := runShared(sh, job, 2, "main.asm")
+	if sh.Reused() != 1 {
+		t.Fatalf("reused %d, want 1", sh.Reused())
+	}
+	for _, f := range []string{"main.asm", "lib/util.asm"} {
+		for line := range 5 {
+			if a, b, c := alone.Cell(f, line), snap.Cell(f, line), again.Cell(f, line); a != b || a != c {
+				t.Fatalf("%s:%d: alone %+v, shared %+v and %+v", f, line, a, b, c)
+			}
+		}
 	}
 }

@@ -154,8 +154,15 @@ Some design points that are easy to miss:
   the running VICE and resume the CPU afterwards.
 - **zpasm** is used when no ACME or 64tass is installed (an installed one
   wins when the project names no assembler; the owner decided to keep that).
-  The gutter and the 6502 panel are capped at 256 KB of source and each
-  assembles on its own (an edit assembles twice when both are open).
+  The gutter and the 6502 panel are capped at 256 KB of source and share
+  one assembly through `internal/asmshare` when they ask for the same one:
+  it records every source read and hands the result to the second user only
+  when its options are the same and its own sources give the same answer to
+  each read (so an included file, another dialect or another buffer version
+  get their own assembly, as before). Both pass the default profile's
+  defines, like the build. A finished result is kept only
+  while both are on, until the other one took it or for 2 s at most
+  (`asmshare.Linger`); with one of them on nothing is kept.
 
 ## Budgets and memory
 

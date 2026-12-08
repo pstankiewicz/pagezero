@@ -110,6 +110,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Sample harness: `PAGEZERO_GFX_SAMPLES` now also reads CharPad `.ctm` files
   (versions 1-7 must write back byte for byte; versions 8 and 9 are logged).
   CharPad Pro versions 8 and 9 are still refused: no layout is documented.
+- With both the assembler columns of the gutter and the 6502 panel on, an
+  edit of an assembler file is assembled once instead of twice: the second
+  of them takes the result of the first when it would read exactly the same
+  sources with the same options. What both show is unchanged.
+
+### Fixed
+
+- The 6502 panel assembles with the defines of the project's default profile,
+  as the gutter columns and the build do. Before, a symbol defined only there
+  was reported as not defined in the panel.
 
 ## [1.1.0] - 2026-12-08
 
