@@ -168,7 +168,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
 		ide.CmdEditFindSelectAll, ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindInSelection, ide.CmdEditFindPreserveCase,
-		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll:
+		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewWordWrap:
 		return code
 	case ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
 		return s.exp.rootPath() != ""
@@ -288,7 +288,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_view"), func() []menuItem {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
 				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
@@ -699,6 +699,9 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.dbgStatus.Stops.NMI
 	case ide.CmdViewMinimap:
 		return s.minimap
+	case ide.CmdViewWordWrap:
+		t := s.fgroup().cur()
+		return t != nil && t.od != nil && t.ed.Wrap()
 	case ide.CmdViewAsmInfo:
 		return s.asmInfo
 	case ide.CmdViewGitMarkers:

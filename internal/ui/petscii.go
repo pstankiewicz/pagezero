@@ -24,10 +24,11 @@ import (
 
 // editorLook is the state of the settings that change how editors draw text.
 type editorLook struct {
-	pixelFont     bool // [editor] pixel_font
-	petsciiGlyphs bool // [editor] petscii_glyphs
-	petsciiLower  bool // [editor] petscii_charset is not "upper"
-	petsciiKeys   bool // the C64 keyboard mode (a session setting)
+	pixelFont     bool   // [editor] pixel_font
+	wordWrap      string // [editor] word_wrap
+	petsciiGlyphs bool   // [editor] petscii_glyphs
+	petsciiLower  bool   // [editor] petscii_charset is not "upper"
+	petsciiKeys   bool   // the C64 keyboard mode (a session setting)
 	format        settings.Format
 	pick          petPicker
 }
@@ -76,6 +77,7 @@ func (s *state) loadLook(set settings.Settings) {
 	s.look.petsciiGlyphs = set.Editor.PetsciiGlyphs
 	s.look.petsciiLower = !strings.EqualFold(set.Editor.PetsciiCharset, "upper")
 	s.look.format = set.Format
+	s.look.wordWrap = set.Editor.WordWrap
 }
 
 func (s *state) setPixelFont(on, save bool) {

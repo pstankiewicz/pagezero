@@ -790,6 +790,9 @@ func (s *state) splitWith(right bool, od *openDoc, keepFocus bool) bool {
 		ng.tabs = []*tab{{dt: t.dt.diskModel.newView()}}
 	} else {
 		ng.tabs = []*tab{{od: od, ed: s.viewFor(od)}}
+		if t := g.cur(); t != nil && t.od == od && t.ed != nil {
+			ng.tabs[0].ed.SetWrap(t.ed.Wrap()) // the new view wraps as the one it came from
+		}
 	}
 	if right {
 		row := s.grid.rows[s.grid.fr]

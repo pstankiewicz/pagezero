@@ -123,6 +123,7 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdEditCollapseCarets, key.NameEscape, 0, true},
 		Binding{CmdViewFold, "[", mod | shift, true},
 		Binding{CmdViewUnfold, "]", mod | shift, true},
+		Binding{CmdViewWordWrap, "Z", wrapMods(mac), false},
 		Binding{CmdViewExplorer, "B", mod, false},
 		Binding{CmdViewPalette, "P", mod | shift, false},
 		Binding{CmdGoQuickOpen, "P", mod, false},
@@ -202,6 +203,16 @@ func caretMods(mac bool) key.Modifiers {
 	return ctrl | alt
 }
 
+// wrapMods are the modifiers of Word Wrap (with Z): Alt, as in VS Code, and
+// Cmd+Alt on a Mac, where Option+Z alone types a character. The Vim mode
+// takes neither: it uses Ctrl.
+func wrapMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt
+	}
+	return alt
+}
+
 // The JetBrains preset follows IntelliJ's default keymap where PageZero has
 // the command: Shift+F10 runs, Shift+F9 debugs, F9 resumes, F8 and F7 step,
 // Ctrl+Shift+A is "Find Action" (the palette), Ctrl+Shift+N opens a file. On
@@ -264,6 +275,7 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdEditCollapseCarets, key.NameEscape, 0, true},
 		{CmdViewFold, "[", mod | shift, true},
 		{CmdViewUnfold, "]", mod | shift, true},
+		{CmdViewWordWrap, "Z", wrapMods(mac), false},
 		{CmdViewExplorer, "1", alt, false},
 		{CmdViewPalette, "A", mod | shift, false},
 		{CmdGoQuickOpen, "N", mod | shift, false},
@@ -672,7 +684,7 @@ preset = "vscode"
 # problems.prev, file.new, file.open, file.openFolder, file.save,
 # file.saveAs, file.saveAll, file.close, file.closeAll, view.explorer,
 # view.palette, view.splitRight, view.splitDown, view.closeGroup,
-# view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap,
+# view.menu, view.fold, view.unfold, view.foldAll, view.unfoldAll, view.minimap, view.wordWrap,
 # view.asmInfo, view.gitMarkers, view.languageEn, view.languagePl,
 # view.pixelFont, view.petsciiGlyphs,
 # edit.petsciiKeys, edit.petsciiPicker, edit.format, edit.vim, git.compare,

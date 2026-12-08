@@ -24,6 +24,9 @@ type cursor struct {
 	anchor, head int  // byte offsets; the selection is between them
 	pref         int  // display column kept by up/down moves, -1 for none
 	prim         bool // the primary cursor
+	// end shows a head at a break of a wrapped line at the end of the row
+	// before the break instead of at the start of the next one.
+	end bool
 }
 
 func (c cursor) lo() int     { return min(c.anchor, c.head) }
@@ -184,6 +187,7 @@ func (e *Editor) moveCursor(c *cursor, off int, extend bool) {
 		c.anchor = c.head
 	}
 	c.pref = -1
+	c.end = false
 }
 
 // settleHead keeps a move out of folded lines: a move that lands in hidden
@@ -521,6 +525,14 @@ func (e *Editor) addCaretsVertically(dir int) {
 	added := make([]cursor, 0, n)
 	for i := 0; i < n; i++ {
 		c := e.carets[i]
+		if e.wrap.on {
+			off, end, pref, ok := e.vertTarget(c, dir)
+			e.carets[i].pref = pref
+			if ok {
+				added = append(added, cursor{anchor: off, head: off, pref: pref, prim: c.prim, end: end})
+			}
+			continue
+		}
 		if c.pref < 0 {
 			c.pref = e.displayCol(c.head)
 			e.carets[i].pref = c.pref

@@ -41,13 +41,10 @@ func (e *Editor) pressContext(pt image.Point) {
 // CaretPoint returns the bottom left corner of the primary caret in the
 // editor's coordinates. ok is false when the caret is not on screen.
 func (e *Editor) CaretPoint() (pt image.Point, ok bool) {
-	off := e.CaretOffset()
-	line, _ := e.Buf.LineOf(off)
-	row := e.visIndex(line) - e.visIndex(e.top)
-	if row < 0 || row >= e.visLines {
+	x, row, ok := e.screenPos(e.CaretOffset(), e.prim().end)
+	if !ok || e.visLines <= 0 {
 		return image.Point{}, false
 	}
-	x := e.gutterW + int(e.colX(e.displayCol(off)))
 	return image.Pt(min(max(x, e.gutterW), max(e.size.X-1, 0)), (row+1)*e.lineH), true
 }
 

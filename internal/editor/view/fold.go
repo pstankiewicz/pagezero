@@ -272,7 +272,7 @@ func (e *Editor) foldsChanged() {
 	e.invalidateFolds()
 	e.pullOutOfFolds()
 	if r, ok := e.hiddenAt(e.top); ok {
-		e.top = r.s - 1
+		e.setTop(r.s - 1)
 	}
 	e.mm.dirty = true
 	e.ensureVisible()

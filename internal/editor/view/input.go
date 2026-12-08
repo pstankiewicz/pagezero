@@ -262,15 +262,16 @@ func (e *Editor) dragStep(gtx layout.Context) {
 	switch e.drag {
 	case dragText:
 		p := e.prim()
-		p.head = e.settleHead(p.head, e.offsetAt(pt))
-		p.pref = -1
+		off, end := e.hitAt(pt)
+		p.head = e.settleHead(p.head, off)
+		p.pref, p.end = -1, end && p.head == off
 		e.normalize()
 		e.ensureLineVisible()
 	case dragBox:
 		if e.box != nil {
-			line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
+			line, col := e.boxPoint(pt)
 			e.box.hLine = min(line, e.Buf.Lines()-1)
-			e.box.hCol = e.colAt(pt.X)
+			e.box.hCol = col
 			e.applyBox()
 		}
 	}
@@ -287,6 +288,19 @@ func abs(n int) int {
 // edge and not limited to the length of the line.
 func (e *Editor) colAt(x int) int {
 	return e.left + (max(x-e.gutterW, 0)*64+int(e.advance)/2)/int(e.advance)
+}
+
+// boxPoint returns the line and display column of a column selection under
+// a point: with wrapping, the column of the line on the row under it.
+func (e *Editor) boxPoint(pt image.Point) (line, col int) {
+	if !e.wrap.on {
+		return e.lineAtRow(max(pt.Y, 0) / e.lineH), e.colAt(pt.X)
+	}
+	g, ok := e.screenRow(max(pt.Y, 0) / e.lineH)
+	if !ok {
+		return e.Buf.Lines(), e.colAt(pt.X)
+	}
+	return g.ln, max(e.colAtRow(g, pt.X), 0)
 }
 
 func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
@@ -359,7 +373,7 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 	case pointer.Scroll:
 		e.HideHover()
 		dx, dy := ev.Scroll.X, ev.Scroll.Y
-		if ev.Modifiers.Contain(key.ModShift) && dx == 0 {
+		if ev.Modifiers.Contain(key.ModShift) && dx == 0 && !e.wrap.on {
 			dx, dy = dy, 0 // Shift+wheel scrolls sideways
 		}
 		e.scrollAcc += int(dy)
@@ -378,28 +392,32 @@ func (e *Editor) pointer(gtx layout.Context, ev pointer.Event) {
 // pressText handles a primary-button press in the text area.
 func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
 	alt, shift := mods.Contain(key.ModAlt), mods.Contain(key.ModShift)
-	line := e.lineAtRow(max(pt.Y, 0) / e.lineH)
 	e.drag = dragText
 	e.dragPt, e.dragAt = pt, time.Time{}
 	switch {
 	case alt && shift: // column selection
+		line, col := e.boxPoint(pt)
 		line = min(line, e.Buf.Lines()-1)
-		col := e.colAt(pt.X)
 		e.box = &box{line, col, line, col}
 		e.drag = dragBox
 		e.applyBox()
 	case alt:
-		e.AddCaret(e.offsetAt(pt))
+		off, end := e.hitAt(pt)
+		e.AddCaret(off)
+		if p := e.prim(); p.empty() && p.head == off {
+			p.end = end
+		}
 	case shift:
 		e.box = nil
 		e.CollapseCarets()
 		p := e.prim()
-		p.head = e.settleHead(p.head, e.offsetAt(pt))
-		p.pref = -1
+		off, end := e.hitAt(pt)
+		p.head = e.settleHead(p.head, off)
+		p.pref, p.end = -1, end && p.head == off
 	default:
-		off := e.offsetAt(pt)
+		off, end := e.hitAt(pt)
 		e.box = nil
-		e.carets = append(e.carets[:0], cursor{anchor: off, head: off, pref: -1, prim: true})
+		e.carets = append(e.carets[:0], cursor{anchor: off, head: off, pref: -1, prim: true, end: end})
 		e.primary = 0
 		if mods.Contain(key.ModShortcut) {
 			e.events = append(e.events, DefinitionEvent{Offset: off})
@@ -409,14 +427,8 @@ func (e *Editor) pressText(mods key.Modifiers, pt image.Point) {
 
 // offsetAt returns the text offset under a point of the widget.
 func (e *Editor) offsetAt(p image.Point) int {
-	line := e.lineAtRow(max(p.Y, 0) / e.lineH)
-	if line >= e.Buf.Lines() {
-		return e.Buf.Len()
-	}
-	col := e.colAt(p.X)
-	e.line = e.Buf.Line(line, e.line[:0])
-	e.layoutLine(e.line)
-	return e.Buf.LineStart(line) + e.offsetAtCol(col)
+	off, _ := e.hitAt(p)
+	return off
 }
 
 func (e *Editor) command(gtx layout.Context, ev key.Event) {
@@ -500,15 +512,19 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	case key.NameDownArrow:
 		e.moveLines(1, shift)
 	case key.NamePageUp:
-		e.top = e.stepVisible(e.top, -(e.visLines - 1))
+		e.scrollLines(-(e.visLines - 1))
 		e.moveLines(-(e.visLines - 1), shift)
 	case key.NamePageDown:
-		e.top = e.stepVisible(e.top, e.visLines-1)
+		e.scrollLines(e.visLines - 1)
 		e.moveLines(e.visLines-1, shift)
 	case key.NameHome:
 		e.eachCursor(func(c *cursor) {
 			if short {
 				e.moveCursor(c, 0, shift)
+				return
+			}
+			if off, ok := e.wrapHome(*c); ok {
+				e.moveCursor(c, off, shift)
 				return
 			}
 			line, _ := e.Buf.LineOf(c.head)
@@ -527,6 +543,11 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 		e.eachCursor(func(c *cursor) {
 			if short {
 				e.moveCursor(c, e.Buf.Len(), shift)
+				return
+			}
+			if off, ok := e.wrapEnd(*c); ok {
+				e.moveCursor(c, off, shift)
+				c.end = c.head == off
 				return
 			}
 			line, _ := e.Buf.LineOf(c.head)
@@ -602,6 +623,16 @@ func isBlank(c byte) bool { return c == ' ' || c == '\t' }
 
 // moveLines moves every caret n visible lines, keeping its display column.
 func (e *Editor) moveLines(n int, extend bool) {
+	if e.wrap.on {
+		e.eachCursor(func(c *cursor) {
+			off, end, pref, _ := e.vertTarget(*c, n)
+			c.head, c.end, c.pref = off, end, pref
+			if !extend {
+				c.anchor = c.head
+			}
+		})
+		return
+	}
 	e.eachCursor(func(c *cursor) {
 		if c.pref < 0 {
 			c.pref = e.displayCol(c.head)
