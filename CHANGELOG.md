@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Windows and Linux keys the desktop takes: Add Caret Above and Below are
+  Alt+Up and Alt+Down (Ctrl+Alt+Up and Down switch workspaces on GNOME and
+  KDE; Windows keeps them as a second key), and Format in the JetBrains keymap
+  is Ctrl+Shift+Alt+L (Ctrl+Alt+L locks the screen on Ubuntu and Xfce).
+  macOS is unchanged.
+
 ### Added
 
 - Vim mode on Windows and Linux: Find, Toggle Explorer, Go to File, Go to

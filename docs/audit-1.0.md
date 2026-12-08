@@ -439,7 +439,7 @@ their old numbers.
 
 | # | Point | Where it shows | Impact / note |
 | --- | --- | --- | --- |
-| K2 | Vim mode takes Ctrl+letter on Windows and Linux; Ctrl+G (Go to Line) has no key in Vim mode there | `ide/keymap.go` `VimShift`, `VimShadowed`; manual lists the shadowed keys; HANDOVER "Open points" | Workaround Ctrl+Shift+letter, except where the keymap binds that itself. Needs real Windows/Linux keyboards (4) |
+| K2 | Vim mode takes Ctrl+letter on Windows and Linux; Ctrl+G (Go to Line) has no key in Vim mode there | `ide/keymap.go` `VimShift`, `VimShadowed`; manual lists the shadowed keys; HANDOVER "Open points" | DONE (f12-vimkeys): Alt+letter for the shadowed commands (`Keymap.VimAlt`) and `ide_keys` in `vim.toml`. Needs real Windows/Linux keyboards (4) |
 | K3 | Power-on RAM pattern follows VICE (x64sc) | `internal/sid/c64.go:164` | The code comment is right: runs of 4 bytes of `$FF`/`$00` as VICE x64sc leaves them at power-on (the earlier draft said libsidplayfp; only the reset path is "as in libsidplayfp and vsid"). VICE's random bit flips are not modelled |
 | K4 | PSID without user ROMs uses a stand-in KERNAL | `internal/sid/c64.go:9`, `sid/engine.go:53,195` | IRQ chain stub only; tunes that call real KERNAL routines may differ. No ROM data in the repo (rule) |
 | K5 | `.pzproj` zip ratio cap is 500 | `internal/pzpack/walk.go:19-22` (`MaxRatio = 500`, applies from `RatioFloor` 8 MB) | A legitimate, very compressible file above 8 MB can be refused |
@@ -533,7 +533,7 @@ exists. X22 and X23 are new.
 | 7 | X20 | Notarization and Windows signing pipeline as a documented script once the owner has the certificates | High for adoption | S | Low (owner buys the certificates) |
 | 8 | X7 | 6502 unit-test runner: run an asm routine in `internal/m6502` with inputs from the source, report registers, memory and cycles in the Problems/test panel (the spec's phase 4 idea) | High: unique for a C64 IDE, reuses the SID core and zpasm; no VICE needed | M | Medium: cycle accuracy outside the CPU core |
 | 9 | X23 | Word wrap (soft wrap) for the editor, a toggle with an own key, for prose, comments and BASIC REM; the sideways scroll stays for code | Medium: long lines are common in BASIC and notes; today there is no wrapping | M | Medium: wrapped lines touch hit testing, folds, the gutter, the minimap and the sideways scroll (`widest`), and the 8 ms key budget |
-| 10 | X6 | Vim: let the user choose which Ctrl keys Vim passes to the IDE (`vim.toml`), and give Go to Line a key (K2) | Medium | S | Low |
+| 10 | X6 | Vim: let the user choose which Ctrl keys Vim passes to the IDE (`vim.toml`), and give Go to Line a key (K2) | Medium | S | Low (DONE, f12-vimkeys) |
 | 11 | X21 | Docs hygiene: regenerate `HANDOVER.md` from the current branch state and remove stale statements (O29) | Medium: next maintainer | S | Low |
 | 12 | X8 | Exact write heat map: count writes through VICE watchpoints for a chosen range instead of sampling | Medium: makes the heat map trustworthy (K9) | M | Medium: slows emulation |
 | 13 | X18 | CharPad Pro V8/V9 and NUFLI Editor sample files, once their formats are documented or samples are supplied; a fixture set with real files; per-line NUFLI import instead of bitmap-then-place | Medium: closes K8, K11-K13 | S-M | Low |

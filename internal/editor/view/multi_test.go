@@ -518,12 +518,15 @@ func TestHighlightFollowsMultiCaretEdits(t *testing.T) {
 	check("undo a third time")
 }
 
-// Add Caret Below is Ctrl+Alt+Down, and Cmd+Alt+Down on a Mac, where the
-// IDE's keys use no Control key; a Mac takes Ctrl+Alt+Down as well.
+// Add Caret Below is Alt+Down on Windows and Linux (Ctrl+Alt+Down is
+// the desktop's, but works where it arrives) and Cmd+Alt+Down on a Mac, where
+// the IDE's keys use no Control key; a Mac takes Ctrl+Alt+Down as well.
 func TestAddCaretBelowKeys(t *testing.T) {
 	mods := []key.Modifiers{key.ModCtrl | key.ModAlt}
 	if runtime.GOOS == "darwin" {
 		mods = append(mods, key.ModCommand|key.ModAlt)
+	} else {
+		mods = append(mods, key.ModAlt)
 	}
 	for _, m := range mods {
 		h := newHarness(t, "")

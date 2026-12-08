@@ -1113,7 +1113,7 @@ The one exception is the menu bar on a Mac, which is the system's.
 - Piece-table buffer, unlimited undo, large files, line endings (LF, CRLF) kept
   as the file has them.
 - Multiple carets (Mod+D adds the next occurrence, Mod+Shift+L all
-  occurrences, Ctrl+Alt+Up/Down add a caret above or below, Esc goes back to
+  occurrences, Alt+Up/Down add a caret above or below, Esc goes back to
   one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
 - Long lines scroll sideways (there is no wrapping): swipe sideways on a
@@ -2649,7 +2649,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Alt+Enter in the find bar | Select All Matches |
 | Mod+Shift+F | Find in Files |
 | Esc | Close the find bar |
-| Ctrl+Alt+Up, Ctrl+Alt+Down, Esc | Add Caret Above, Below, Single Caret |
+| Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
 | Mod+B | Toggle Explorer |
@@ -2698,7 +2698,7 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
-| Cmd+Alt+Up, Cmd+Alt+Down | Ctrl+Alt+Up, Ctrl+Alt+Down | Add Caret Above, Below |
+| Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Caret Above, Below |
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
 macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W
