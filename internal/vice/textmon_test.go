@@ -17,7 +17,7 @@ func TestArgsTextMonitor(t *testing.T) {
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",
 		"-remotemonitor", "-remotemonitoraddress", "ip4://127.0.0.1:4712",
-		"-model", "c64", "+warp", "+autostart-warp",
+		"-model", "c64", "+warp", "-raminitrandomchance", "0", "+autostart-warp",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)
