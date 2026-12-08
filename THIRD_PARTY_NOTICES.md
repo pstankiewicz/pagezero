@@ -322,14 +322,16 @@ are listed in `go.mod` and `go.sum` and are not copied into this repository.
 
 Gio itself is not taken from the module cache: `third_party/gioui.org` is a copy
 of `gioui.org` v0.10.3 (Unlicense OR MIT; the license text is in its `LICENSE`)
-that the root `go.mod` uses through a `replace`. **It is modified** in two
-files: `app/os_wayland.go` keeps the drag and drop offers instead of destroying
-them, so that drags are not cancelled on wlroots compositors, and
+that the root `go.mod` uses through a `replace`. **It is modified**:
+`app/os_wayland.go` keeps the drag and drop offers instead of destroying them,
+so that drags are not cancelled on wlroots compositors, and
 `app/os_macos.go` converts window sizes with the scale of the window's own
 screen. The changes are `third_party/gioui.org/pagezero-wayland-dnd.patch` and
 `third_party/gioui.org/pagezero-macos-scale.patch`, explained in
-`third_party/gioui.org/PAGEZERO.md`. `app/os_macos.go` also skips the redraw
-on a screen change when the scale stays the same
+`third_party/gioui.org/PAGEZERO.md`. `app/os_macos.go` also types held keys
+without the input method (new files `app/keyrepeat.go` and
+`app/keyrepeat_test.go`, `third_party/gioui.org/pagezero-macos-keyrepeat.patch`)
+and skips the redraw on a screen change when the scale stays the same
 (`third_party/gioui.org/pagezero-macos-screenchange.patch`). The notices of the
 original files are kept.
 
