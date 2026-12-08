@@ -55,6 +55,22 @@ func buildCart(ctx context.Context, p *project.Project, t *project.Target, outpu
 		return fmt.Errorf("build: %w", err)
 	}
 
+	if t.EAPI != "" {
+		abs, err := p.Resolve(t.EAPI)
+		if err != nil {
+			return fmt.Errorf("build: eapi %q: %w", t.EAPI, err)
+		}
+		img, err := readLimited(abs)
+		if err != nil {
+			res.addKeyed(KeyCartRead, t.EAPI+": "+err.Error(), fmt.Sprintf("cannot read %s: %v", t.EAPI, err))
+			return nil
+		}
+		if err := b.PlaceEAPI(img); err != nil {
+			res.addCartError(t.EAPI, err)
+			return nil
+		}
+	}
+
 	// Build every program once, even when several inputs use it.
 	built := map[string][]byte{}
 	infos := map[string]*debuginfo.Info{}
