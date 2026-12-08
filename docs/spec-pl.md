@@ -84,7 +84,7 @@ Procesy: IDE (UI + rdzeń, praca w gorutynach), VICE (osobny proces), opcjonalni
 
 Jeden rdzeń edytora obsługuje każdy język; języki dokładają tylko lekser, analizę i akcje. Bez limitu 8 slotów podświetleń z Untitled 3000: dekoracje są własne i nieograniczone.
 
-- **Podstawy**: wiele kursorów, zaznaczenie kolumnowe, nieograniczone undo z grupowaniem, szukaj/zamień z regex (bezpieczny silnik: `regexp` z Go, RE2, liniowy), zwijanie bloków, minimapa, podział widoku 2×2, zakładki, sesja przywracana po restarcie.
+- **Podstawy**: wiele kursorów, zaznaczenie kolumnowe, nieograniczone undo z grupowaniem, szukaj/zamień z regex (bezpieczny silnik: `regexp` z Go, RE2, liniowy), zwijanie bloków, minimapa, miękkie zawijanie wierszy (przełącznik na zakładkę, domyślnie włączony dla plików tekstowych; długie wiersze kodu przewijają się w bok), podział widoku 2×2, zakładki, sesja przywracana po restarcie.
 - **Rynna (gutter)** z kolumnami: numer linii, cykle 6502 (`4`, `4+`, `2+`), bajty, adres z listingu, breakpoint (kropka; romb gdy warunek), znacznik zmian względem gita.
 - **Inlay hints**: adres pod etykietą, rozmiar bloku danych, nazwa koloru przy `poke 53280,`, wartość stałej, krótka nazwa zmiennej BASIC (`score` → `SC`).
 - **Hover** jak w C64 Studio: opkod z wszystkimi trybami adresowania i flagami, liczba w hex/dec/bin z mapą pamięci C64, słowo kluczowe BASIC z tokenem, kod sterujący PETSCII.

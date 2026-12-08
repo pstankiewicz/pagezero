@@ -552,6 +552,7 @@ func (e *Editor) Top() int { return e.top }
 // column. Both are clamped to the text, a column also once the width of the
 // lines is known (at the next layout).
 func (e *Editor) SetView(top, left int) {
+	e.reveal = false // the position asked for wins over a pending reveal
 	e.setTop(top)
 	e.clampTop()
 	e.left = max(left, 0)

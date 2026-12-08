@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Soft word wrap in the editor: `View > Word Wrap` (Alt+Z, Cmd+Alt+Z on a
+  Mac), per tab and kept in the session. Text and Markdown files wrap by
+  default, code scrolls sideways as before (`[editor] word_wrap`). Arrows,
+  Home and End, the mouse, selections, multiple carets, folds, the gutter,
+  find, diagnostics and the Vim mode (`gj`, `gk`) follow the screen rows.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole
