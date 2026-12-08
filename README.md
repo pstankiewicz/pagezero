@@ -3,8 +3,8 @@
 [![Release](https://img.shields.io/github/v/release/pstankiewicz/pagezero)](https://github.com/pstankiewicz/pagezero/releases/latest)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 
-**A lightweight, standalone IDE for the Commodore 64. Everything for the C64.
-Nothing else.**
+**A lightweight, standalone IDE for the Commodore 64 (and, since 1.2, the
+VIC-20). Everything for the C64. Nothing else.**
 
 One native program for macOS, Windows and Linux: edit, build, run and debug
 C64 programs in BASIC, 6502 assembly, C or Prog8, draw graphics, play SID
@@ -28,7 +28,8 @@ synthetic data.*
 | --- | --- |
 | **Editor** | Syntax colouring, multiple carets, folding, minimap, split views, command palette, C64 font and PETSCII input, a 6502 preview with cycle counts, a memory map |
 | **Vim mode** | Optional modal editing: motions, operators, registers, macros, `:` commands |
-| **Languages and assemblers** | BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler and ca65; C with cc65, oscar64 and llvm-mos; Prog8 |
+| **Scripts and tests** | Lua scripts that add editor commands (sandboxed); 6502 unit tests without VICE |
+| **Languages and assemblers** | VIC-20 projects (`xvic`, RAM expansions); BASIC V2, structured BASIC, Simons' BASIC and TSB; a built-in 6502 assembler (zpasm); ACME, 64tass, KickAssembler and ca65; C with cc65, oscar64 and llvm-mos; Prog8 |
 | **Debugger and VICE** | Source-level debugging over VICE's binary monitor: breakpoints, stepping, registers, memory, call stack, variables, watches, history; a profiler and a raster timeline |
 | **Graphics** | Sprite, character, bitmap, FLI and NUFLI, tile/map (CharPad) and screen editors; a sprite multiplexer; exports as programs, C or bytes |
 | **Music and SID** | A SID player with a built-in engine, an HVSC browser, a SID keyboard, tracker integration, a sound effects editor, SID register view while debugging |
@@ -126,7 +127,7 @@ For Windows packages see [Release and packaging](docs/release.md).
 ```sh
 go build -o dist/pagezero ./cmd/pagezero
 dist/pagezero game.bas                    # open a file or a project folder
-go test ./...
+go test ./...                             # or: go run ./tools/verify
 go run ./tools/bench -bin dist/pagezero   # the lightness budgets
 ```
 
@@ -141,8 +142,10 @@ and builds and tests on Linux, Windows and macOS runners.
 
 Version **1.1.0** (2026-12-08); see the
 [changelog](CHANGELOG.md). 1.1 added a tutorial that walks you through your
-first project, the native macOS menu bar and more. Not done yet: Apple notarization and Windows code
-signing, other machines than the C64. The manual's last section,
+first project, the native macOS menu bar and more. The branch `release-1.2`
+(unreleased) adds the VIC-20, tile/map projects, Lua scripts, word wrap and
+more (`[Unreleased]` in the changelog). Not done yet: Apple notarization and
+Windows code signing, running the C128 and the Plus/4 (syntax only). The manual's last section,
 [What was and was not verified](docs/manual.md#25-what-was-and-was-not-verified),
 says which parts were tried on real systems and tools.
 

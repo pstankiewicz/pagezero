@@ -5,7 +5,7 @@
 
 Wersja końcowa 1.0 · 2026-12-03 · źródło: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
 
-PageZero to samodzielne IDE wyłącznie pod C64: jeden natywny plik wykonywalny, start poniżej 300 ms, a w środku wszystko od BASIC V2 po C, grafikę, SID i debugger na VICE. Specyfikacja bazuje na tym, co już działa w pluginie C64 Studio (c64\_asm) dla Untitled 3000, i opisuje docelowy produkt bez edytora-gospodarza. To wersja końcowa 1.0: wszystkie decyzje są zamknięte poza jednym punktem na końcu dokumentu (sprawdzenie nazwy).
+PageZero to samodzielne IDE pod C64 (od 1.2 także VIC-20 jako drugi cel): jeden natywny plik wykonywalny, start poniżej 300 ms, a w środku wszystko od BASIC V2 po C, grafikę, SID i debugger na VICE. Specyfikacja bazuje na tym, co już działa w pluginie C64 Studio (c64\_asm) dla Untitled 3000, i opisuje docelowy produkt bez edytora-gospodarza. To wersja końcowa 1.0: wszystkie decyzje są zamknięte poza jednym punktem na końcu dokumentu (sprawdzenie nazwy).
 
 ## Nazwa i założenia
 
@@ -68,7 +68,7 @@ Go + Gio. Go jest autorowi bliższy, kompiluje się w sekundy i daje jeden plik 
 | VICE | proces zewnętrzny, monitor binarny po TCP 127.0.0.1 | sprawdzone w C64 Studio |
 | Konfiguracja | TOML: użytkownika + projektu | projekt bez prawa wyboru programów |
 | Lokalizacja | go-i18n, pliki TOML per język w `embed.FS` | patrz zasada o języku |
-| Skrypty użytkownika | gopher-lua (czysty Go, Lua 5.1, piaskownica) | bez cgo; zrobione po 1.1 (zob. Pomoc i narzędzia) |
+| Skrypty użytkownika | gopher-lua (czysty Go, Lua 5.1, piaskownica) | bez cgo; zrobione w 1.2 (zob. Pomoc i narzędzia) |
 | Testy | `go test`, pliki golden, testy UI Gio renderowane bez okna, testy z prawdziwymi narzędziami pomijane bez narzędzi | ta sama dyscyplina co w pluginie |
 
 **Trzy platformy to wymóg, nie cel.** Wszystko kompiluje się i działa na Windows, Linux i macOS (amd64 i arm64):
@@ -344,7 +344,7 @@ _Roadmapa (diagram w dokumencie źródłowym):_
 4. **F3 Języki**: wbudowany zpasm, C (cc65, oscar64, llvm-mos), Prog8, panel 6502, mapa pamięci. Bramka: parytet z C64 Studio.
 5. **F4 Pełnia**: SID, SFX i HVSC, Simons' BASIC i TSB, profiler i oś rastra, MOSpeed (BASIC → 6502), Ultimate 64, `.crt`. Bramka: wydanie 1.0.
 
-Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnować 300 ms i 70 MB od początku, niż odchudzać gotowe IDE. Parytet = przechodzą przeniesione testy C64 Studio.
+Bramka „budżety lekkości w CI” przychodzi pierwsza celowo: łatwiej pilnować 300 ms i 75 MB od początku, niż odchudzać gotowe IDE. Parytet = przechodzą przeniesione testy C64 Studio.
 
 ## Otwarte pytania
 
