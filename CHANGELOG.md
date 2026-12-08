@@ -10,6 +10,26 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- On macOS the menus are in the system menu bar at the top of the screen,
+  with the keys drawn as ⌘, ⌥, ⇧ and ⌃; the window no longer has a menu bar
+  of its own. About PageZero, Settings… (Cmd+,) and Quit PageZero (Cmd+Q) are
+  in the PageZero menu with Services, Hide, Hide Others and Show All; a
+  Window menu has Minimize, Zoom, Full Screen and Bring All to Front; the
+  Help menu has the macOS search field. Keys work as before: the window's
+  keymap handles them, so the Vim and PETSCII keyboard modes and the
+  editor's own keys are unchanged. Windows and Linux are unchanged.
+- Dropping onto the window from Finder, Explorer or a Linux file manager
+  opens more than `.sid` tunes: a text or source file opens in a tab (as
+  File > Open, also from outside the project), a folder opens as the project
+  (after the question about unsaved files), and a PNG, JPEG or GIF opens the
+  picture import with it. Several files open one by one; one folder and one
+  picture per drop, the status bar names the rest.
+- Closing the window (the close button, Alt+F4) asks about unsaved files
+  like File > Exit and Cmd+Q; Cancel keeps the window open. Before, the
+  window closed without asking and unsaved changes were lost.
+
 ### Added
 
 - Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
@@ -30,6 +50,29 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Cmd+Q on a Mac quit at once: unsaved files were lost without a question
+  and VICE was not stopped. Quitting (Cmd+Q, Quit in the Dock, logout,
+  restart) now asks about unsaved files like File > Exit and ends through the
+  normal exit; Cancel keeps PageZero open.
+- Dropping files from the Finder onto the window could hang PageZero on a
+  Mac (the drop woke the window on AppKit's main thread, where Gio's
+  wakeup takes a lock it already holds). The wakeup now runs on its own
+  goroutine on every system.
+- Opening a single file from your home folder (`pagezero ~/file.asm`) no
+  longer walks the whole home folder on the first keystroke, which made macOS
+  ask for access to Photos, Music and other folders. Go to File, Go to Symbol,
+  Find in Files and the picture list of the graphics import now refuse a home
+  folder, a folder above it and a disk or drive root, and show "This folder is
+  too large to index: open a project folder". They also never enter the macOS
+  privacy-protected folders (Library, Music, Pictures, Movies, Desktop,
+  Documents, Downloads, Applications, iCloud Drive, /Volumes) from outside, and
+  stop at 10,000 folders or 16 levels deep, saying "Index truncated" when a
+  limit cut the list.
+- macOS: a held letter did not repeat, so holding `h`, `j`, `k` or `l` in Vim
+  mode moved the cursor once. The press-and-hold input method swallowed the
+  repeats; PageZero now types them itself (a patch of the bundled Gio, see
+  `third_party/gioui.org/PAGEZERO.md`). The accent popup of a held letter is
+  no longer shown: type accented letters with the Option keys or dead keys.
 - The assembler tutorial's raster interrupt did not fire in VICE: the program
   never wrote `$D011`, so raster line bit 8 could stay set and line 100 never
   came (the first interrupt only ran because of a pending flag). The set-up

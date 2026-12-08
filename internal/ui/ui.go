@@ -168,7 +168,13 @@ type state struct {
 	setd    settingsUI
 	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
 	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
-	pk      packState        // project package and portability check (project_pack.go)
+	// afterLoad runs once the project being discovered is loaded (the files
+	// of a drop that also opened a folder).
+	afterLoad func()
+	// closeOK lets the next close of the window through without asking
+	// (closereq.go).
+	closeOK bool
+	pk      packState // project package and portability check (project_pack.go)
 
 	help helpUI  // the help panel
 	gd   guideUI // the hint strip
@@ -204,6 +210,7 @@ type state struct {
 	grid   grid
 	exp    projectTree
 	menu   menuState
+	nm     nativeMenu // the system's menu bar (macOS)
 	pal    palette
 	binReq bool               // the hex tab takes the keyboard on the next frame
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
@@ -380,10 +387,15 @@ func Run(w *app.Window, opts Options) error {
 		s.dlg.listen(ev)
 		limitDrawables(ev)
 		s.nativeDropEvent(ev)
+		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
 			return e.Err
+		case *app.ClosingEvent:
+			if s.closeRequested() {
+				e.Abort()
+			}
 		case app.ConfigEvent:
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
@@ -406,6 +418,8 @@ func Run(w *app.Window, opts Options) error {
 				w.Option(app.Title(t))
 			}
 			e.Frame(gtx.Ops)
+			// After the frame is handed over: the native menus do not delay it.
+			s.nativeMenuSync()
 			if opts.Bench != nil {
 				opts.Bench.frameDone()
 			}
@@ -584,6 +598,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.handleKeys(gtx)
 	s.dropFrame()
 	s.nativeDropFrame()
+	s.nativeMenuFrame()
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]

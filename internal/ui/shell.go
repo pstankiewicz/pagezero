@@ -41,11 +41,12 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdTrustFolder, s.trustFolder)
 	d.On(ide.CmdUntrustFolder, s.untrustFolder)
 	d.On(ide.CmdFileExit, func() {
-		s.askUnsaved(func() {
-			if s.closeWindow != nil {
-				s.closeWindow()
-			}
-		})
+		if s.nm.on() {
+			// macOS quits: the same way as Quit in the Dock (nativeTerminate).
+			s.nm.be.terminate()
+			return
+		}
+		s.askUnsaved(s.closeNow)
 	})
 
 	edit := func(name key.Name, mods key.Modifiers) func() {
@@ -638,7 +639,12 @@ func (s *state) isPristine() bool {
 // ---- switching the workspace ----
 
 // openFolderPath makes a folder the workspace.
-func (s *state) openFolderPath(dir string) {
+func (s *state) openFolderPath(dir string) { s.openFolderThen(dir, nil) }
+
+// openFolderThen opens a folder as the project, as File > Open Folder does,
+// and runs then once the project is loaded (not when the user cancels the
+// question about unsaved files).
+func (s *state) openFolderThen(dir string, then func()) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": err})
@@ -660,6 +666,7 @@ func (s *state) openFolderPath(dir string) {
 		s.panel.reset()
 		s.recordRecent(abs, true)
 		s.argExplicit = true
+		s.afterLoad = then
 		s.discover(abs)
 	})
 }

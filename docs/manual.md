@@ -222,6 +222,11 @@ with options ([section 20](#20-language-of-the-interface-english-and-polish)):
     /Applications/PageZero.app/Contents/MacOS/pagezero -version
     /Applications/PageZero.app/Contents/MacOS/pagezero ~/projects/mygame
 
+**Held keys.** A held letter repeats in PageZero, in Vim mode too (hold `j`
+to move down). The press-and-hold accent popup of macOS (hold `l` for `ł`) is
+off in PageZero; type accented letters with the Option keys of your keyboard
+layout (for example Option+A for `ą` on the Polish layout) or with dead keys.
+
 ### 3.2 Windows
 
 **The `.zip`:** unzip the folder anywhere (for example `C:\Tools\PageZero`) and
@@ -383,7 +388,8 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 
 ## 6. Settings
 
-Settings are a TOML text file. `File > Settings` opens a dialog for the most
+Settings are a TOML text file. `File > Settings` (on a Mac `PageZero >
+Settings…`, Cmd+,) opens a dialog for the most
 used ones (see 6.1); everything else you edit in the file with any text
 editor (it can be opened inside PageZero with `File > Open File`). Restart
 PageZero after you change the file (the debugger and profiler options are
@@ -510,6 +516,8 @@ args = ["{in}", "{out}"]
 mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 ### 6.1 The settings dialog (`File > Settings`)
+
+On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
@@ -1034,16 +1042,51 @@ finding what would break there too.
 ## 9. The window and the editor
 
 The window is drawn by PageZero, so it looks the same on all three systems.
+The one exception is the menu bar on a Mac, which is the system's.
 
-- **Menu bar:** File, Edit, Selection, View, Go, Build, Debug, Tools, Music,
-  Help. On Windows and Linux a tap of Alt focuses it, and so does Alt+F10
-  (F10 in the JetBrains keymap); on a Mac, Option+F10 in both keymaps (Option
-  alone types characters there). Arrows, Enter and Esc work. Menu items that
-  cannot run now are greyed out. Every item is a command that is also in the
-  command palette. While a menu is open, pointing at another title opens its
-  menu; the row under the pointer and the row chosen with the arrow keys are
-  one highlight. A menu taller than the window scrolls (mouse wheel, or the
-  arrow keys; small arrows show there is more).
+- **Menu bar:** File, Edit, Selection, View, Go, Build, Debug, Git, Tools,
+  Music, Help. Menu items that cannot run now are greyed out. Every item is a
+  command that is also in the command palette, and shows the key of the
+  keymap in use.
+  - On Windows and Linux the bar is at the top of the window. A tap of Alt
+    focuses it, and so does Alt+F10 (F10 in the JetBrains keymap). Arrows,
+    Enter and Esc work. While a menu is open, pointing at another title opens
+    its menu; the row under the pointer and the row chosen with the arrow keys
+    are one highlight. A menu taller than the window scrolls (mouse wheel, or
+    the arrow keys; small arrows show there is more).
+  - On a Mac the menus are in the macOS menu bar at the top of the screen,
+    with the keys drawn as ⌘, ⌥, ⇧ and ⌃. The window has no menu bar of its
+    own. The **PageZero** menu has About PageZero, Settings… (Cmd+,),
+    Services, Hide PageZero (Cmd+H), Hide Others, Show All and Quit PageZero
+    (Cmd+Q); these are not repeated in File and Help. A **Window** menu
+    before Help has Minimize (Cmd+M), Zoom, Toggle Full Screen (Ctrl+Cmd+F)
+    and Bring All to Front. Help has the macOS search field, which finds menu
+    items. The keyboard reaches the menu bar with macOS's own Ctrl+F2 (System
+    Settings > Keyboard > Keyboard navigation); Focus Menu Bar is not used
+    there. While a dialog of the window is open, the IDE's items are greyed
+    out.
+  - Quitting (Quit PageZero, Cmd+Q, Quit in the Dock, logging out or
+    restarting the Mac) asks about unsaved files first, as File > Exit does
+    on the other systems, and stops VICE. Cancel keeps PageZero open (a
+    logout or restart is then cancelled).
+- **Closing the window** with its close button (the red button on a Mac, the
+  X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
+  Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
+  session is saved, VICE is stopped and PageZero ends (on a Mac too).
+- **Dropping files** from Finder, Explorer or a Linux file manager onto the
+  window:
+  - a `.sid` is added to the project's music, like `Music > Add Tune`;
+  - a text or source file opens in a tab, as with `File > Open` (also from
+    outside the project; a disk image, `.prg` or graphics file opens in its
+    own view);
+  - a folder opens as the project, as with `File > Open Folder`, after the
+    question about unsaved files; files dropped with it open once it is
+    loaded;
+  - a PNG, JPEG or GIF opens `Tools > Import Picture` with that file;
+  - anything else is named in the status bar.
+
+  Several files open one after another. One drop opens one folder (the
+  first) and imports one picture; the status bar names what was skipped.
 - **Command palette:** Ctrl/Cmd+Shift+P, fuzzy search of every command with its
   shortcut. **Go to File:** Ctrl/Cmd+P opens a project file by name.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
@@ -2592,7 +2635,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | F1 | Help on the word at the caret |
 | Mod+. | Quick Fix (BASIC assistant) |
 | Shift+F10 | Show Context Menu |
-| Alt+F10 (also a tap of Alt on Windows and Linux) | Focus Menu Bar |
+| Alt+F10 (also a tap of Alt on Windows and Linux) | Focus Menu Bar (Windows and Linux) |
 
 The commands without a key (SID, music, profiler, Ultimate, trust, 6502
 panel, memory map, help panel, the other Git commands) are in the menus and the palette.
@@ -2617,7 +2660,9 @@ from the table above:
 | Cmd+Alt+B (and F12) | F12 | Go to Definition |
 | Cmd+Alt+E (and Shift+F12) | Shift+F12 | Find References |
 | Cmd+Alt+K (and Shift+F10) | Shift+F10 | Show Context Menu |
-| Option+F10 | Alt+F10, a tap of Alt | Focus Menu Bar |
+| Ctrl+F2 (macOS's own key) | Alt+F10, a tap of Alt | Focus Menu Bar |
+| Cmd+Q | (File > Exit) | Quit, asking about unsaved files |
+| Cmd+, | (File > Settings) | Settings |
 | Cmd+L | Ctrl+G | Go to Line |
 | Cmd+Alt+G | Ctrl+Shift+Y | Go to Address |
 | Cmd+Alt+J | Ctrl+Shift+J | Go to BASIC Line |
@@ -2631,9 +2676,9 @@ macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W
 closes a tab, Cmd+D adds the next occurrence, Cmd+Alt+G goes to an address and
 Cmd+Alt+J to a BASIC line. Running, stepping and the context menu use the same
 Mac keys as the VS Code keymap (Cmd+R, Cmd+Shift+R, Cmd+Alt+., Cmd+Alt+O, I, U,
-E, K; Go to Definition stays Cmd+B), Cmd+Alt+R resumes as in IntelliJ, Replace
-moves from Cmd+R to Cmd+Alt+F (Replace in Files Cmd+Alt+Shift+F), and the menu
-bar is Option+F10 (F10 may belong to macOS).
+E, K; Go to Definition stays Cmd+B), Cmd+Alt+R resumes as in IntelliJ, and Replace
+moves from Cmd+R to Cmd+Alt+F (Replace in Files Cmd+Alt+Shift+F). The menu bar
+is the macOS one (Ctrl+F2 reaches it from the keyboard).
 
 In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
 has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;
@@ -2737,7 +2782,8 @@ start-up errors there (on Windows there is no console window).
 - **A feature is missing.** See [section 24](#24-not-in-this-version).
 
 When asking for help, give the PageZero version (`pagezero -version`, or
-`Help > About PageZero`), your system, and the text of the message.
+`Help > About PageZero`; on a Mac `PageZero > About PageZero`), your system,
+and the text of the message.
 
 ## 23. Uninstalling
 
@@ -2764,8 +2810,8 @@ These items of the design are not implemented in this version:
   tapes are read only.
 - Dropping files from the file manager onto the window works on macOS,
   Windows and Linux (X11 and Wayland, including Sway and other wlroots
-  compositors; a `.sid` is added like `Music > Add Tune`, other files are
-  ignored with a message). It is built on the window's native handle because
+  compositors; see [section 9](#9-the-window-and-the-editor) for what a drop
+  does). It is built on the window's native handle because
   Gio 0.10.3 has no file drop ([`docs/notes/gio-drag-drop.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/notes/gio-drag-drop.md)); PageZero ships
   a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
 - Other machines than the C64 (C128, VIC-20, Plus/4).

@@ -89,6 +89,8 @@ type menuState struct {
 	hover   int    // the title the pointer is in, -1 for none
 	// litTitles are the titles the last frame painted highlighted (for tests).
 	litTitles []int
+	// gen counts the builds of tops (initMenu): a new language.
+	gen int
 }
 
 func (m *menuState) active() bool { return m.pop != nil || m.hot >= 0 }
@@ -219,6 +221,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.sid.sess != nil && s.sid.sess.Tune() != nil
 	case ide.CmdSIDStop:
 		return s.sid.sess != nil && s.sid.sess.State() != sid.Stopped
+	case ide.CmdViewMenu:
+		return !s.nm.on()
 	}
 	return true
 }
@@ -257,6 +261,7 @@ func (s *state) initMenu() {
 	m := &s.menu
 	m.open, m.hot, m.hover = -1, -1, -1
 	m.hits = nil
+	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
 			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder),
@@ -412,6 +417,9 @@ func (s *state) closeMenus() {
 // focusMenuBar puts the keyboard on the menu bar (Alt, F10).
 func (s *state) focusMenuBar() {
 	m := &s.menu
+	if s.nm.on() {
+		return // the menu bar is the system's
+	}
 	if m.hot >= 0 || m.pop != nil {
 		s.closeMenus()
 		return
@@ -753,6 +761,9 @@ func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
 // layoutMenuBar draws the bar and returns its height.
 func (s *state) layoutMenuBar(gtx layout.Context) int {
 	m := &s.menu
+	if s.nm.on() {
+		return 0 // the menus are in the system's menu bar
+	}
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(menuBarDp)
 	fill(gtx, image.Rect(0, 0, w, h), colBar)

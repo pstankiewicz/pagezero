@@ -35,7 +35,12 @@ type dropQueue struct {
 const maxDropBatches = 16
 
 // push checks and queues the paths of one drop and asks for a frame. It is
-// safe to call from any goroutine or thread.
+// safe to call from any goroutine or thread, and it never waits for the
+// window: the wakeup runs on a goroutine of its own. On macOS push runs on
+// the main thread, and Gio's Invalidate called there deadlocks (it holds the
+// window's invalidation lock while the wakeup, run at once on the main
+// thread, takes it again; see nmQueue). The lock here is only held to
+// append.
 func (q *dropQueue) push(paths []string) {
 	ok := cleanDropPaths(paths)
 	if len(ok) == 0 {
@@ -48,7 +53,7 @@ func (q *dropQueue) push(paths []string) {
 	wake := q.wake
 	q.mu.Unlock()
 	if wake != nil {
-		wake()
+		go wake()
 	}
 }
 
