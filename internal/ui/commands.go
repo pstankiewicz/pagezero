@@ -349,6 +349,15 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
 	case ide.KindNotC64:
 		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName})
+	case ide.KindC64Only:
+		data := map[string]any{"Name": st.DialectName, "Machine": st.MachineName}
+		switch st.C64Only {
+		case ide.C64OnlyDialect:
+			return s.tr.TF("status_c64_only_dialect", data)
+		case ide.C64OnlyBasicDebug:
+			return s.tr.TF("status_c64_only_basic_debug", data)
+		}
+		return s.tr.TF("status_c64_only_ultimate", data)
 	case ide.KindNoDialect:
 		path := st.SettingsPath
 		if path == "" {

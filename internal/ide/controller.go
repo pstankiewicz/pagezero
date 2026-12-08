@@ -250,7 +250,30 @@ const (
 	KindSnapshotSaved         // a VICE snapshot was saved, Status.Snapshot
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
+	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
 )
+
+// What a KindC64Only status refused (Status.C64Only).
+const (
+	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
+	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
+	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
+)
+
+// isMachineDialect reports whether id is the BASIC of another machine
+// (BASIC 3.5, 7.0), which nothing runs.
+func isMachineDialect(id string) bool {
+	d, ok := basic.DialectByID(id)
+	return ok && d.IsMachine()
+}
+
+// dialectName is the display name of a BASIC dialect ID.
+func dialectName(id string) string {
+	if d, ok := basic.DialectByID(id); ok {
+		return d.Name
+	}
+	return id
+}
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
 // UI redraws and refreshes the Problems panel only when it moved.
@@ -287,6 +310,10 @@ type Status struct {
 	// is set but unusable ("" when it is not set). SettingsKey and
 	// SettingsPath say where to set it ("dialects.simons").
 	DialectName, DialectWhy string
+
+	// For KindC64Only: what was refused (C64OnlyDialect, ...) and the short
+	// name of the project's machine ("VIC-20").
+	C64Only, MachineName string
 
 	// For KindReloaded and KindReloadRestarted: what the hot reload did.
 	Reload ReloadInfo
@@ -493,6 +520,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	if job.Ultimate {
 		job.Run = false
+		if job.Project != nil && !job.Project.IsC64() {
+			// The Ultimate 64 and the Ultimate II+ are C64 hardware.
+			name := job.Project.Machine
+			if m, ok := job.Project.MachineProfile(); ok {
+				name = m.ShortName
+			}
+			return func(st *Status) { st.Kind = KindC64Only; st.C64Only = C64OnlyUltimate; st.MachineName = name }
+		}
 	}
 	if job.Run {
 		c.endSession() // a second run replaces the first
@@ -569,9 +604,28 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.publish(built, false)
 
-	mach, ok := machine.Target(job.Project.Machine)
+	mach, ok := job.Project.MachineProfile()
 	if !ok {
 		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
+	}
+	if !mach.IsC64() {
+		// Only the C64 has the BASIC extensions and the BASIC debugger's
+		// ROM hooks.
+		feature := ""
+		switch {
+		case res.Dialect != "" && !isMachineDialect(res.Dialect):
+			feature = C64OnlyDialect
+		case job.Debug && isBasic(res):
+			feature = C64OnlyBasicDebug
+		}
+		if feature != "" {
+			return func(st *Status) {
+				st.Kind = KindC64Only
+				st.C64Only = feature
+				st.DialectName = dialectName(res.Dialect)
+				st.MachineName = mach.ShortName
+			}
+		}
 	}
 	exe, err := set.ViceProgram(mach.ID, mach.ViceBinary)
 	if err != nil {
@@ -583,14 +637,22 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
-	chips, err := ProjectSIDChips(job.Project)
-	if err != nil {
-		return func(st *Status) {
-			st.Kind = KindBadSIDChips
-			st.Err = err
+	var chips []uint16
+	if mach.IsC64() {
+		chips, err = ProjectSIDChips(job.Project)
+		if err != nil {
+			return func(st *Status) {
+				st.Kind = KindBadSIDChips
+				st.Err = err
+			}
 		}
 	}
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
+	if !mach.IsC64() {
+		// The emulator's own model names and the RAM expansion (xvic).
+		cfg.Model = mach.ViceModelFor(set.Emulator.NTSC())
+		cfg.Memory = mach.ViceMemory
+	}
 	// VICE runs in the project folder: what the user saves from VICE's own
 	// menus under a default name lands next to the project, not in the
 	// IDE's working directory. Without a root it runs in the home folder.
@@ -624,8 +686,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.
-	watched := job.Run && !job.Debug && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
-	watchedMC := job.Run && !job.Debug && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
+	// The watches know the C64's ROM and memory; on another machine a run
+	// is not watched.
+	watched := job.Run && !job.Debug && mach.IsC64() && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
+	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
 	// A watched run and a debug session start VICE without the program and
@@ -759,7 +823,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
-		so := startOptions(res)
+		so := startOptions(res, mach)
 		so.Inject = loader != ""
 		var err error
 		if res.Language == project.LangCart {
@@ -811,7 +875,7 @@ func dialectCartridge(set settings.Settings, id string) (vice.Cartridge, string,
 // startOptions tells the debugger where a machine code program begins (the
 // SYS of its BASIC stub), so that watchpoints wait for it and the KERNAL's own
 // start-up does not hit them. BASIC programs have no such address.
-func startOptions(res *build.Result) debugger.AutostartOptions {
+func startOptions(res *build.Result, mach machine.Profile) debugger.AutostartOptions {
 	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
 		return debugger.AutostartOptions{}
 	}
@@ -822,7 +886,7 @@ func startOptions(res *build.Result) debugger.AutostartOptions {
 	defer f.Close()
 	head := make([]byte, 64)
 	n, _ := io.ReadFull(f, head)
-	addr, ok := basic.SysAddress(head[:n])
+	addr, ok := basic.SysAddressAt(head[:n], mach.BasicStart)
 	return debugger.AutostartOptions{StartAddr: addr, HasStartAddr: ok}
 }
 

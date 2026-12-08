@@ -106,6 +106,9 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return en
 	}
+	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
+		return false
+	}
 	switch c {
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		return hasProject
@@ -225,6 +228,19 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return !s.nm.on()
 	}
 	return true
+}
+
+// c64OnlyCommand reports whether a command works with what only a C64 has:
+// the Ultimate, the SID player and the graphics editors (sprites, VIC-II
+// character sets, bitmaps, FLI). They are off in a project for another
+// machine.
+func c64OnlyCommand(c ide.Command) bool {
+	switch c {
+	case ide.CmdRunUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard,
+		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
+		return true
+	}
+	return false
 }
 
 // runCommand runs a command if it is available.

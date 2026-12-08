@@ -84,6 +84,12 @@ func (s *state) romName(id string) string {
 		return s.tr.T("memmap_rom_char")
 	case "io":
 		return s.tr.T("memmap_rom_io")
+	case "color":
+		return s.tr.T("memmap_rom_color")
+	case "expio":
+		return s.tr.T("memmap_rom_expio")
+	case "nomem":
+		return s.tr.T("memmap_rom_nomem")
 	}
 	return id
 }
@@ -96,6 +102,8 @@ func (s *state) regionName(id string) string {
 		return s.tr.T("memmap_region_stack")
 	case "system":
 		return s.tr.T("memmap_region_system")
+	case "screen":
+		return s.tr.T("memmap_region_screen")
 	}
 	return id
 }
@@ -250,7 +258,9 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 	}
 	m := mm.m
 	if m != nil {
-		chip(s.tr.TF("memmap_port", map[string]any{"Port": fmt.Sprintf("%02X", m.Port)}), s.memmapStepPort)
+		if mm.mach.Memory.PortMask != 0 { // a machine with ROM banking
+			chip(s.tr.TF("memmap_port", map[string]any{"Port": fmt.Sprintf("%02X", m.Port)}), s.memmapStepPort)
+		}
 		if mm.mach.Memory.VICBanks > 1 {
 			chip(s.tr.TF("memmap_vic", map[string]any{"Bank": m.VIC.Bank}), s.memmapStepBank)
 		}
@@ -433,6 +443,10 @@ func (s *state) drawTooltip(gtx layout.Context, panel image.Point) {
 			lines = append(lines, s.tuneRoutines(sg))
 		}
 		for _, id := range sg.UnderROM {
+			if mm.mach.Memory.Fixed {
+				lines = append(lines, s.tr.TF("memmap_in_area", map[string]any{"Area": s.romName(id)}))
+				continue
+			}
 			lines = append(lines, s.tr.TF("memmap_under", map[string]any{"ROM": s.romName(id)}))
 		}
 		if sg.OutsideVIC {

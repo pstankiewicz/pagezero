@@ -183,6 +183,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_profile", args), true
 	case "bld_machine":
 		return s.tr.TF("bld_machine", args), true
+	case "bld_c64_only":
+		return s.tr.TF("bld_c64_only", args), true
 	case "bld_source_file":
 		return s.tr.TF("bld_source_file", args), true
 	case "bld_replace":
@@ -384,6 +386,7 @@ var prjKeys = []string{
 	"bld_no_target",
 	"bld_profile",
 	"bld_machine",
+	"bld_c64_only",
 	"bld_source_file",
 	"bld_replace",
 	"bld_no_compiler",
