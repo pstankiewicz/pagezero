@@ -189,8 +189,8 @@ A single drawing engine handles every VIC-II mode with its real colour restricti
 | Multicolor bitmap | 160×200, 3 colours per cell + background | Koala `.koa` (10003 B), Advanced Art Studio `.ocp`, PNG |
 | FLI / AFLI | screen colour changed every line | `.fli`, `.afl` + ready-made displayer |
 | IFLI / NUFLI (interlace) | preview with 50 Hz flicker and averaged colour | `.ifl`, `.nuf` + displayer |
-| Character set | 256 × 8×8, hires/multicolor | `.bin`, `.64c`, source (as in C64 Studio) |
-| Tiles and maps | N×M character tiles, map of any size, colour per tile or character | CharPad `.ctm`, `.bin` |
+| Character set | 256 × 8×8, hires/multicolor; `.bin` of N × 8 bytes (N 1–256) keeps its size | `.bin`, `.64c`, source (as in C64 Studio) |
+| Tiles and maps | N×M character tiles (presets 1×1 to 4×4, any size, or none: a charset with colours), tile sheet, copy/paste/duplicate/flip/rotate of tiles, map of any size with keyboard scrolling and a screen frame, colour per tile or character | CharPad `.ctm`, `.bin` |
 | Sprites | 24×21 hires, 12×21 MC, X/Y expansion, hires overlays on MC, animations | SpritePad `.spd`, `.bin`, source |
 
 Drawing tools: pencil, line, rectangle, ellipse, fill, select/copy/paste, shift with wrap-around, mirrors, rotations, colour swap, preview layers (character grid, cell grid, raster), unlimited undo.

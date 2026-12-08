@@ -189,8 +189,8 @@ Jeden silnik rysowania obsługuje każdy tryb VIC-II z jego prawdziwymi ogranicz
 | Bitmapa multicolor | 160×200, 3 kolory na komórkę + tło | Koala `.koa` (10003 B), Advanced Art Studio `.ocp`, PNG |
 | FLI / AFLI | kolor ekranu zmieniany co linię | `.fli`, `.afl` + gotowy displayer |
 | IFLI / NUFLI (interlace) | podgląd z miganiem 50 Hz i uśrednionym kolorem | `.ifl`, `.nuf` + displayer |
-| Zestaw znaków | 256 × 8×8, hires/multicolor | `.bin`, `.64c`, źródło (jak w C64 Studio) |
-| Kafelki i mapy | kafelki N×M znaków, mapa dowolnej wielkości, kolor na kafelek lub znak | CharPad `.ctm`, `.bin` |
+| Zestaw znaków | 256 × 8×8, hires/multicolor; `.bin` z N × 8 bajtów (N 1–256) zachowuje rozmiar | `.bin`, `.64c`, źródło (jak w C64 Studio) |
+| Kafelki i mapy | kafelki N×M znaków (wzory 1×1 do 4×4, dowolny rozmiar albo brak: zestaw znaków z kolorami), lista kafelków, kopiuj/wklej/duplikuj/odbij/obróć kafelek, mapa dowolnej wielkości z przewijaniem klawiaturą i ramką ekranu, kolor na kafelek lub znak | CharPad `.ctm`, `.bin` |
 | Sprite'y | 24×21 hires, 12×21 MC, powiększenia X/Y, nakładki hires na MC, animacje | SpritePad `.spd`, `.bin`, źródło |
 
 Narzędzia rysowania: ołówek, linia, prostokąt, elipsa, wypełnienie, zaznaczenie/kopiuj/wklej, przesuń z zawijaniem, odbicia, obroty, zamiana kolorów, warstwy podglądu (siatka znaków, komórek, rastra), undo bez limitu.

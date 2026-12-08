@@ -1966,7 +1966,8 @@ or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is.
+it is; a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+256) and is saved with the same size.
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
 multicolour and ECM), sprite sets (hires and multicolour, X and Y expansion,
@@ -2116,8 +2117,10 @@ are marked.
 ![The tile and map editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/tilemap.png)
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
-(`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
-as `4x4 40x25`, `0x0` for a map of characters). Three areas:
+(`Tools > New Tile/Map Project...` makes a new one: type tile size and map size
+such as `4x4 40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2` or
+`4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
+sends the typed sizes, any N x M is allowed). Four areas:
 
 - **Character** (left): the pixels of the selected character, drawn with the
   usual tools. Pick the character on the **sheet** (middle, top; the wheel
@@ -2127,6 +2130,34 @@ as `4x4 40x25`, `0x0` for a map of characters). Three areas:
 - **Map** (right): a click or a drag puts the selected tile (or, without tiles,
   the selected character); a right click picks the tile; the wheel scrolls
   (Shift for sideways); `Map zoom` and `Char grid` help to see it.
+- **Tile sheet** (right, below the map): all tiles as they look with their
+  characters and colours; the wheel scrolls. A click selects a tile, Shift+click
+  selects the range from the previous tile.
+
+**A charset with colours.** The `Charset project` button of the new project
+question makes a project with no tiles (`0x0`), multicolour mode and a colour
+per character. This is the way to edit a character set with hires or
+multicolour per character and a colour for each: a character colour of 8 to 15
+is multicolour, 0 to 7 hires. The map then holds characters (a screen layout
+to try them on).
+
+Tile operations (row under the map tools; each is one undo step, and they work
+on every tile of the selected range): `Copy tile` and `Paste tile`,
+`Duplicate tile` (appends copies and selects them), `Flip tile H`, `Flip tile V`,
+`Rotate tile` and `Rotate back`. Rotating needs square tiles; 2x1 and 1x2 are
+refused with a message. These move the cells only. With the checkbox
+`Turn chars too` (off by default) the characters themselves are mirrored or
+turned as well: an identical character that exists is reused, otherwise a new
+one is added (the status bar says how many); when there is no room for it the
+operation is refused. Multicolour characters can be mirrored but not rotated.
+
+Map keys, when the map was clicked last: the arrows scroll by a cell (`h`, `j`,
+`k`, `l` with the Vim-style option), Shift a screen at a time, Home goes to the
+top left and End to the far corner. `[` and `]` select the previous and next
+tile, `,` and `.` the previous and next character. `Frame 40x25` and
+`Frame 38x24` draw a screen frame from the top left of the view (38x24 is the
+visible part with scroll borders). The `Map size` field takes a size such as
+`40x25` (Enter).
 
 Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
 per tile, per character; in versions 1-4 per tile cell), and the colours in

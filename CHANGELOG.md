@@ -32,6 +32,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Tile/map editor: the New Tile/Map Project question has preset buttons
+  (1x1, 2x1, 1x2, 2x2, 4x4, custom size) and a Charset project preset (no
+  tiles, multicolour, colour per character) for editing a charset with hires
+  or multicolour per character. A scrollable tile sheet with click and
+  Shift+click range selection; copy, paste, duplicate, flip and rotate of tiles
+  (each one undo step; an option also turns the characters, reusing identical
+  ones and respecting the character limit); map keys (arrows or hjkl, Shift
+  for a screen, Home/End, `[` `]` tiles, `,` `.` characters), a 40x25 or 38x24
+  screen frame, and a typed map size.
+- A raw charset `.bin` of N x 8 bytes (1 to 256 characters) opens in the
+  charset editor and is saved with the same size.
 - Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
   Tutorials, first in the list, English and Polish). It builds a whole small
   project with the built-in assembler, so only VICE is needed: draw a sprite
