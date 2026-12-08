@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -44,6 +45,19 @@ type tileState struct {
 	nameInit    bool
 	depth0      int
 
+	// The tile sheet below the map, the tile operations and the map keys.
+	anchor    int // other end of the selected range of tiles, -1 for none
+	tsScroll  int // first visible row of the tile sheet
+	tileClip  *gfx.TileClip
+	turnChars bool // flip and rotate turn the characters too
+	mapFocus  bool // the map was clicked last: the arrow keys scroll it
+	frame     int  // screen frame over the map: 0 off, 1 40x25, 2 38x24
+	viewW     int  // map cells visible in the last frame
+	viewH     int
+	sizeEd    widget.Editor
+	sizeRev   int
+	sizeInit  bool
+
 	// What the pictures were drawn for.
 	key   tileKey
 	valid bool
@@ -54,6 +68,10 @@ type tileState struct {
 	// editor.
 	sheetR, tileR, mapR image.Rectangle
 	sheetZ, tileZ       int
+	tsR                 image.Rectangle // the tile sheet
+	tsP                 paint.ImageOp
+	tsZ, tsCols, tsRows int
+	tsCellW, tsCellH    int // size of a tile cell of the sheet in screen pixels, with the gap
 	mapCellPx           int // screen pixels of one map cell
 }
 
@@ -61,6 +79,8 @@ type tileKey struct {
 	rev, scroll, tile, mx, my, mz int
 	sheetRows, tw, th, vw, vh     int
 	sz, tz                        int
+	tsScroll, tsCols, tsRows      int
+	tsZ                           int
 }
 
 // MapTool is what a click or drag on the map does.
@@ -83,6 +103,8 @@ type mapClip struct {
 func (t *tileState) init(m *gfx.TileMap) {
 	t.mapZoom, t.sheetZoom = 2, 3
 	t.nameEd.SingleLine, t.nameEd.Submit = true, true
+	t.sizeEd.SingleLine, t.sizeEd.Submit = true, true
+	t.anchor = -1
 	t.cellColour = int(m.Colours()[gfx.TileChar])
 }
 
@@ -90,6 +112,9 @@ func (t *tileState) init(m *gfx.TileMap) {
 func (t *tileState) clamp(m *gfx.TileMap) {
 	t.char = min(max(t.char, 0), m.Chars()-1)
 	t.tile = min(max(t.tile, 0), max(m.Tiles()-1, 0))
+	if t.anchor >= m.Tiles() {
+		t.anchor = -1
+	}
 	mw, mh := m.MapSize()
 	t.mapX = min(max(t.mapX, 0), max(mw-1, 0))
 	t.mapY = min(max(t.mapY, 0), max(mh-1, 0))
@@ -339,14 +364,37 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	}
 	t.tileR = image.Rect(b.Min.X+4, tileTop, min(b.Min.X+4+8*tw*t.tileZ, b.Max.X-4), min(tileTop+8*thh*t.tileZ, b.Max.Y-22))
 	t.mapCellPx = 8 * tw * t.mapZoom
-	mr := image.Rect(c.Min.X+4, c.Min.Y+4, c.Max.X-4, c.Max.Y-22)
+	// The tile sheet takes the lower part of the right column.
+	mapBottom := c.Max.Y - 22
+	t.tsR, t.tsRows, t.tsCols = image.Rectangle{}, 0, 0
+	if e.tm.TileSystem() {
+		area := min(c.Dy()*30/100, c.Dy()-120)
+		// The largest zoom (up to 4) that leaves room for two rows.
+		for z := max(1, min(64/(8*max(tw, thh)), 4)); ; z-- {
+			t.tsZ = z
+			t.tsCellW, t.tsCellH = 8*tw*z+z, 8*thh*z+z
+			if z == 1 || area >= 2*t.tsCellH {
+				break
+			}
+		}
+		if rows := area / t.tsCellH; rows >= 1 && c.Dx() >= t.tsCellW+8 {
+			t.tsRows = min(rows, (e.tm.Tiles()+max((c.Dx()-8)/t.tsCellW, 1)-1)/max((c.Dx()-8)/t.tsCellW, 1))
+			t.tsCols = max((c.Dx()-8)/t.tsCellW, 1)
+			t.tsR = image.Rect(c.Min.X+4, c.Max.Y-4-t.tsRows*t.tsCellH, c.Min.X+4+t.tsCols*t.tsCellW, c.Max.Y-4)
+			mapBottom = t.tsR.Min.Y - 22
+		}
+	}
+	mr := image.Rect(c.Min.X+4, c.Min.Y+4, c.Max.X-4, mapBottom)
 	t.mapR = mr
 	vw := max(mr.Dx()/t.mapCellPx, 1)
 	vh := max(mr.Dy()/(8*thh*t.mapZoom), 1)
 	mw, mh := e.tm.MapSize()
+	t.viewW, t.viewH = vw, vh
 	vw, vh = min(vw, mw-t.mapX), min(vh, mh-t.mapY)
+	t.tsScroll = min(max(t.tsScroll, 0), max(e.tilesTotalRows()-t.tsRows, 0))
 
-	k := tileKey{e.rev, t.sheetScroll, t.tile, t.mapX, t.mapY, t.mapZoom, rows, tw, thh, vw, vh, t.sheetZ, t.tileZ}
+	k := tileKey{e.rev, t.sheetScroll, t.tile, t.mapX, t.mapY, t.mapZoom, rows, tw, thh, vw, vh, t.sheetZ, t.tileZ,
+		t.tsScroll, t.tsCols, t.tsRows, t.tsZ}
 	if !t.valid || k != t.key {
 		t.key, t.valid = k, true
 		e.buildTilePictures(rows, vw, vh)
@@ -355,6 +403,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	e.tileSheetInput(gtx)
 	e.tileCellInput(gtx)
 	e.tileMapInput(gtx)
+	e.tileListInput(gtx)
 
 	drawImage(gtx, t.sheet, t.sheetR.Min, float32(t.sheetZ), float32(t.sheetZ))
 	if r := t.sheetScroll; t.char/16 >= r && t.char/16 < r+rows {
@@ -397,6 +446,31 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		r := dragRect(t.dragA, t.dragB)
 		outline(gtx, cellRect(r.Min.X, r.Min.Y, r.Max.X, r.Max.Y), colSelect, 2)
 	}
+	if t.frame > 0 {
+		z := t.mapZoom
+		fr := image.Rect(0, 0, 40*8*z, 25*8*z)
+		if t.frame == 2 {
+			fr = image.Rect(8*z, 4*z, 39*8*z, 24*8*z+4*z)
+		}
+		func() {
+			defer clip.Rect(mr).Push(gtx.Ops).Pop()
+			outline(gtx, fr.Add(mr.Min), colFrame, 2)
+		}()
+	}
+	if !t.tsR.Empty() {
+		drawImage(gtx, t.tsP, t.tsR.Min, float32(t.tsZ), float32(t.tsZ))
+		lo, hi := e.tileRange()
+		for i := max(lo, t.tsScroll*t.tsCols); i <= hi && i < (t.tsScroll+t.tsRows)*t.tsCols; i++ {
+			col, row := i%t.tsCols, i/t.tsCols-t.tsScroll
+			o := t.tsR.Min.Add(image.Pt(col*t.tsCellW, row*t.tsCellH))
+			cell := image.Rectangle{Min: o, Max: o.Add(image.Pt(t.tsCellW-t.tsZ, t.tsCellH-t.tsZ))}
+			if i == t.tile {
+				outline(gtx, cell, colSelect, 2)
+			} else {
+				outline(gtx, cell, colFrame, 1)
+			}
+		}
+	}
 	text(gtx, th, e.tr.TF("gfx_tm_map_info", map[string]any{"W": mw, "H": mh, "X": t.mapX, "Y": t.mapY}),
 		image.Pt(c.Min.X+4, mr.Max.Y+3), colDim, 12)
 }
@@ -432,6 +506,304 @@ func (e *Editor) buildTilePictures(rows, vw, vh int) {
 	}
 	pix, w, h := e.tm.RenderMap(t.mapX, t.mapY, vw, vh)
 	t.mapP = e.pictureOf(pix, w, h)
+	t.tsP = paint.ImageOp{}
+	if !t.tsR.Empty() {
+		tw, th := e.tm.TileSize()
+		// One pixel between the tiles stays transparent.
+		img := image.NewNRGBA(image.Rect(0, 0, t.tsCols*(8*tw+1), t.tsRows*(8*th+1)))
+		var pal [16][4]uint8
+		for i := range pal {
+			c := e.rgb(i)
+			pal[i] = [4]uint8{c.R, c.G, c.B, 255}
+		}
+		for i := 0; i < t.tsCols*t.tsRows; i++ {
+			n := t.tsScroll*t.tsCols + i
+			if n >= e.tm.Tiles() {
+				break
+			}
+			pix, w, h := e.tm.RenderTile(n)
+			ox, oy := i%t.tsCols*(8*tw+1), i/t.tsCols*(8*th+1)
+			for y := 0; y < h; y++ {
+				o := img.PixOffset(ox, oy+y)
+				for x := 0; x < w; x++ {
+					copy(img.Pix[o+4*x:o+4*x+4], pal[pix[y*w+x]&15][:])
+				}
+			}
+		}
+		t.tsP = newOp(img)
+	}
+}
+
+// tilesTotalRows is the number of rows of the tile sheet.
+func (e *Editor) tilesTotalRows() int {
+	if e.tiles.tsCols < 1 {
+		return 0
+	}
+	return (e.tm.Tiles() + e.tiles.tsCols - 1) / e.tiles.tsCols
+}
+
+// tileRange is the first and last tile of the selection: the tile alone, or
+// the tiles between the one clicked first and the one clicked with Shift.
+func (e *Editor) tileRange() (lo, hi int) {
+	t := &e.tiles
+	if t.anchor < 0 {
+		return t.tile, t.tile
+	}
+	return min(t.anchor, t.tile), max(t.anchor, t.tile)
+}
+
+// TileRange returns the first and last selected tile.
+func (e *Editor) TileRange() (first, last int) { return e.tileRange() }
+
+// SelectTileRange selects the tiles from..to (either way round); the
+// operations on tiles work on all of them and the last one is the one edited.
+func (e *Editor) SelectTileRange(from, to int) {
+	if e.tm == nil || !e.tm.TileSystem() {
+		return
+	}
+	n := e.tm.Tiles()
+	if from < 0 || to < 0 || from >= n || to >= n {
+		return
+	}
+	e.tiles.anchor, e.tiles.tile = from, to
+	if from == to {
+		e.tiles.anchor = -1
+	}
+	e.rev++
+}
+
+// tileListInput handles the tile sheet: a click selects a tile, a click with
+// Shift extends the selection to a range, the wheel scrolls.
+func (e *Editor) tileListInput(gtx layout.Context) {
+	t := &e.tiles
+	if t.tsR.Empty() {
+		return
+	}
+	st := op.Offset(t.tsR.Min).Push(gtx.Ops)
+	evs := e.area(gtx, "tlist", t.tsR.Size(), true)
+	st.Pop()
+	for _, ev := range evs {
+		switch ev.Kind {
+		case pointer.Scroll:
+			if ev.Scroll.Y > 0 {
+				t.tsScroll++
+			} else if ev.Scroll.Y < 0 {
+				t.tsScroll--
+			}
+			t.tsScroll = min(max(t.tsScroll, 0), max(e.tilesTotalRows()-t.tsRows, 0))
+			gtx.Execute(op.InvalidateCmd{})
+		case pointer.Press:
+			gtx.Execute(key.FocusCmd{Tag: e})
+			p := ev.Position.Round()
+			if p.X < 0 || p.Y < 0 || p.X%t.tsCellW >= t.tsCellW-t.tsZ || p.Y%t.tsCellH >= t.tsCellH-t.tsZ {
+				continue
+			}
+			col := p.X / t.tsCellW
+			i := (p.Y/t.tsCellH+t.tsScroll)*t.tsCols + col
+			if col < t.tsCols && i < e.tm.Tiles() {
+				e.pickTile(i, ev.Modifiers.Contain(key.ModShift))
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+	}
+}
+
+// pickTile selects tile i; with extend the tiles between the previous
+// selection and i are selected.
+func (e *Editor) pickTile(i int, extend bool) {
+	t := &e.tiles
+	t.mapFocus = false
+	switch {
+	case extend && t.anchor >= 0:
+		t.tile = i
+	case extend:
+		t.anchor, t.tile = t.tile, i
+	default:
+		t.anchor, t.tile = -1, i
+	}
+	if t.anchor == t.tile {
+		t.anchor = -1
+	}
+	e.rev++
+}
+
+// ---- tile operations ----
+
+// CopyTile copies the selected tile (its cells, colour and tag).
+func (e *Editor) CopyTile() {
+	c, err := e.tm.TileContent(e.tiles.tile)
+	if err != nil {
+		e.refuse(err)
+		return
+	}
+	e.tiles.tileClip = &c
+	e.msg = ""
+}
+
+// PasteTile puts the copied tile into the selected tile as one undo step.
+func (e *Editor) PasteTile() {
+	c, i := e.tiles.tileClip, e.tiles.tile
+	if c == nil {
+		return
+	}
+	e.assign(func() error { return e.tm.SetTileContent(i, *c) })
+}
+
+// DuplicateTile appends a copy of each selected tile as one undo step and
+// selects the copies.
+func (e *Editor) DuplicateTile() {
+	lo, hi := e.tileRange()
+	e.assign(func() error {
+		n, err := e.tm.DuplicateTiles(lo, hi)
+		if err == nil {
+			e.tiles.anchor, e.tiles.tile = -1, n+hi-lo
+			if hi > lo {
+				e.tiles.anchor = n
+			}
+		}
+		return err
+	})
+}
+
+// FlipTile mirrors the selected tiles (cells, and with TurnChars the
+// characters) as one undo step.
+func (e *Editor) FlipTile(horizontal bool) {
+	lo, hi := e.tileRange()
+	added := 0
+	e.assign(func() (err error) {
+		added, err = e.tm.FlipTiles(lo, hi, horizontal, e.tiles.turnChars)
+		return err
+	})
+	e.sayCharsAdded(added)
+}
+
+// RotateTile turns the selected square tiles a quarter turn clockwise (or
+// back) as one undo step; tiles of other shapes are refused.
+func (e *Editor) RotateTile(clockwise bool) {
+	lo, hi := e.tileRange()
+	added := 0
+	e.assign(func() (err error) {
+		added, err = e.tm.RotateTiles(lo, hi, clockwise, e.tiles.turnChars)
+		return err
+	})
+	e.sayCharsAdded(added)
+}
+
+func (e *Editor) sayCharsAdded(n int) {
+	if n > 0 && e.msg == "" {
+		e.msg = e.tr.TF("gfx_tm_chars_added", map[string]any{"N": n})
+	}
+}
+
+// SetTurnChars chooses whether flipping and rotating tiles also turns the
+// characters (which may add characters).
+func (e *Editor) SetTurnChars(on bool) { e.tiles.turnChars = on; e.rev++ }
+
+// TurnChars reports the option set by SetTurnChars.
+func (e *Editor) TurnChars() bool { return e.tiles.turnChars }
+
+// SetMapSize sets the size of the map as one undo step.
+func (e *Editor) SetMapSize(w, h int) {
+	e.assign(func() error { return e.tm.ResizeMap(w, h) })
+	e.tiles.clamp(e.tm)
+}
+
+func (e *Editor) toggleFrame(f int) {
+	if e.tiles.frame == f {
+		f = 0
+	}
+	e.SetFrame(f)
+}
+
+// SetFrame shows a screen frame over the map: 0 none, 1 for 40x25
+// characters, 2 for 38x24 (the visible part with scroll borders).
+func (e *Editor) SetFrame(f int) { e.tiles.frame = min(max(f, 0), 2); e.rev++ }
+
+// Frame returns what SetFrame set.
+func (e *Editor) Frame() int { return e.tiles.frame }
+
+// ScrollMap moves the first visible map cell by (dx, dy) cells.
+func (e *Editor) ScrollMap(dx, dy int) {
+	t := &e.tiles
+	t.mapX, t.mapY = t.mapX+dx, t.mapY+dy
+	t.clamp(e.tm)
+	e.rev++
+}
+
+// tileHJKL is h, j, k or l of the Vim mode in a tile project: they scroll the
+// map when it has the focus (Shift: a screen), else they move the character
+// on the sheet.
+func (e *Editor) tileHJKL(ke key.Event) {
+	t := &e.tiles
+	if t.mapFocus {
+		name := map[key.Name]key.Name{"H": key.NameLeftArrow, "L": key.NameRightArrow, "K": key.NameUpArrow, "J": key.NameDownArrow}[ke.Name]
+		ke.Name = name
+		e.mapKey(ke)
+		return
+	}
+	dx, dy := 0, 0
+	switch ke.Name {
+	case "H":
+		dx = -1
+	case "L":
+		dx = 1
+	case "K":
+		dy = -1
+	case "J":
+		dy = 1
+	}
+	t.char = min(max(t.char+dx+16*dy, 0), e.tm.Chars()-1)
+	e.sel = nil
+	e.rev++
+}
+
+// mapKey handles the keys of the tile editor: the arrows, Home and End scroll
+// the map when it has the focus (Shift: a screen), [ and ] choose the
+// previous and next tile, comma and full stop the previous and next character.
+func (e *Editor) mapKey(ke key.Event) {
+	t := &e.tiles
+	shift := ke.Modifiers.Contain(key.ModShift)
+	step := func(dx, dy int) {
+		if shift {
+			dx, dy = dx*max(t.viewW, 1), dy*max(t.viewH, 1)
+		}
+		e.ScrollMap(dx, dy)
+	}
+	mw, mh := e.tm.MapSize()
+	switch ke.Name {
+	case key.NameLeftArrow:
+		step(-1, 0)
+	case key.NameRightArrow:
+		step(1, 0)
+	case key.NameUpArrow:
+		step(0, -1)
+	case key.NameDownArrow:
+		step(0, 1)
+	case key.NameHome:
+		t.mapX, t.mapY = 0, 0
+		e.rev++
+	case key.NameEnd:
+		t.mapX, t.mapY = max(mw-t.viewW, 0), max(mh-t.viewH, 0)
+		t.clamp(e.tm)
+		e.rev++
+	case "[", "]":
+		if e.tm.TileSystem() {
+			d := 1
+			if ke.Name == "[" {
+				d = -1
+			}
+			t.tile, t.anchor = min(max(t.tile+d, 0), e.tm.Tiles()-1), -1
+			e.rev++
+		}
+	case ",", ".":
+		d := 1
+		if ke.Name == "," {
+			d = -1
+		}
+		t.char = min(max(t.char+d, 0), e.tm.Chars()-1)
+		e.sel = nil
+		e.rev++
+	}
 }
 
 // ---- input ----
@@ -461,7 +833,7 @@ func (e *Editor) tileSheetInput(gtx layout.Context) {
 			}
 			ch := (p.Y/(8*t.sheetZ)+t.sheetScroll)*16 + p.X/(8*t.sheetZ)
 			if p.X/(8*t.sheetZ) < 16 && ch >= 0 && ch < e.tm.Chars() {
-				t.char, e.sel = ch, nil
+				t.char, e.sel, t.mapFocus = ch, nil, false
 				e.rev++
 				gtx.Execute(key.FocusCmd{Tag: e})
 				gtx.Execute(op.InvalidateCmd{})
@@ -504,6 +876,7 @@ func (e *Editor) tileCellInput(gtx layout.Context) {
 		switch ev.Kind {
 		case pointer.Press:
 			gtx.Execute(key.FocusCmd{Tag: e})
+			t.mapFocus = false
 			if !in {
 				continue
 			}
@@ -564,6 +937,7 @@ func (e *Editor) tileMapInput(gtx layout.Context) {
 			t.clamp(e.tm)
 		case pointer.Press:
 			gtx.Execute(key.FocusCmd{Tag: e})
+			t.mapFocus = true
 			if !in {
 				continue
 			}
@@ -681,8 +1055,23 @@ func (e *Editor) tileItems() [][]item {
 		{id: "tmts", label: tr.T("gfx_tm_tool_select"), on: e.tiles.mapTool == MapSelect, act: func() { e.SetMapTool(MapSelect) }},
 		{id: "tmcp", label: tr.T("gfx_tm_copy"), act: e.CopyMap},
 		{id: "tmps", label: tr.T("gfx_tm_paste"), act: e.PasteMap},
+		{id: "tmf40", label: tr.T("gfx_tm_frame40"), on: e.tiles.frame == 1, act: func() { e.toggleFrame(1) }},
+		{id: "tmf38", label: tr.T("gfx_tm_frame38"), on: e.tiles.frame == 2, act: func() { e.toggleFrame(2) }},
 	}
-	return [][]item{row1, row2, row3, row4}
+	rows := [][]item{row1, row2, row3, row4}
+	if t.TileSystem() {
+		rows = append(rows, []item{
+			{id: "ttcp", label: tr.T("gfx_tm_tile_copy"), act: e.CopyTile},
+			{id: "ttps", label: tr.T("gfx_tm_tile_paste"), act: e.PasteTile},
+			{id: "ttdup", label: tr.T("gfx_tm_tile_dup"), act: e.DuplicateTile},
+			{id: "ttfh", label: tr.T("gfx_tm_tile_fliph"), act: func() { e.FlipTile(true) }},
+			{id: "ttfv", label: tr.T("gfx_tm_tile_flipv"), act: func() { e.FlipTile(false) }},
+			{id: "ttrot", label: tr.T("gfx_tm_tile_rot"), act: func() { e.RotateTile(true) }},
+			{id: "ttrotl", label: tr.T("gfx_tm_tile_rotl"), act: func() { e.RotateTile(false) }},
+			{id: "ttch", label: tr.T("gfx_tm_tile_chars"), on: e.tiles.turnChars, act: func() { e.SetTurnChars(!e.tiles.turnChars) }},
+		})
+	}
+	return rows
 }
 
 // tileTargets are the colours the palette strip assigns in a tile/map
@@ -916,9 +1305,60 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 		}) + gtx.Dp(8)
 	}
 	mat := int(tm.CharAttr(t.char) >> 4)
-	e.row(gtx, th, x, y, h, []item{
+	x = e.row(gtx, th, x, y, h, []item{
 		{id: "tmatd", label: "-", w: 26, act: func() { e.SetCharMaterial(mat - 1) }},
 		{id: "tmat", label: e.tr.TF("gfx_tm_material", map[string]any{"N": mat}), w: 110},
 		{id: "tmati", label: "+", w: 26, act: func() { e.SetCharMaterial(mat + 1) }},
-	})
+	}) + gtx.Dp(8)
+
+	// The size of the map, typed as WxH.
+	mw, mh := tm.MapSize()
+	if !t.sizeInit || (t.sizeRev != e.rev && !gtx.Focused(&t.sizeEd)) {
+		t.sizeInit, t.sizeRev = true, e.rev
+		t.sizeEd.SetText(itoa(mw) + "x" + itoa(mh))
+	}
+	for {
+		ev, ok := t.sizeEd.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := ev.(widget.SubmitEvent); ok {
+			if w, hh, ok := parseMapSize(t.sizeEd.Text()); ok {
+				e.SetMapSize(w, hh)
+			} else {
+				e.msg = e.tr.T("gfx_tm_map_size_usage")
+			}
+			t.sizeRev = -1
+		}
+	}
+	text(gtx, th, e.tr.T("gfx_tm_map_size"), image.Pt(x, y+3), colDim, 12)
+	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_map_size")))*7 + 8))
+	e.editorBox(gtx, th, image.Rect(x, y, x+gtx.Dp(90), y+h), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+}
+
+// parseMapSize reads "WxH" (or "W x H", "WXH", "W*H") with W and H from 1 to
+// 9999.
+func parseMapSize(s string) (w, h int, ok bool) {
+	s = strings.TrimSpace(s)
+	i := strings.IndexAny(s, "xX*")
+	if i <= 0 || i == len(s)-1 {
+		return 0, 0, false
+	}
+	num := func(t string) (int, bool) {
+		t = strings.TrimSpace(t)
+		if len(t) == 0 || len(t) > 4 {
+			return 0, false
+		}
+		n := 0
+		for k := 0; k < len(t); k++ {
+			if t[k] < '0' || t[k] > '9' {
+				return 0, false
+			}
+			n = n*10 + int(t[k]-'0')
+		}
+		return n, n > 0
+	}
+	w, ok1 := num(s[:i])
+	h, ok2 := num(s[i+1:])
+	return w, h, ok1 && ok2
 }

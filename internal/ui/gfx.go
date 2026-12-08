@@ -512,7 +512,11 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	}
 	x = lbl(a.label, x)
 	if a.hasText {
-		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(420), size.X-gtx.Dp(8)), h-gtx.Dp(3))
+		width := 420
+		if len(a.buttons) > 0 {
+			width = 150
+		}
+		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), h-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, colBg, clip.Rect(r).Op())
 		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
 		g := gtx
@@ -522,7 +526,10 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		m.Color = colText
 		m.Layout(g)
 		st.Pop()
-		return layout.Dimensions{Size: size}
+		if len(a.buttons) == 0 {
+			return layout.Dimensions{Size: size}
+		}
+		x = r.Max.X + gtx.Dp(8)
 	}
 	for i, b := range a.buttons {
 		w := gtx.Dp(unit.Dp(len([]rune(b.label))*7 + 18))

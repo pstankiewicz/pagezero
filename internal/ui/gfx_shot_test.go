@@ -75,6 +75,21 @@ func TestGraphicsScreenshots(t *testing.T) {
 	h.frame()
 	h.shot(t, dir, "gfx-tiles-tools.png")
 
+	// The tile sheet with a range selected, the screen frame over the map
+	// and the New Tile/Map Project question with its presets.
+	ed.SetMapTool(gfxed.MapPaint)
+	ed.SetMapZoom(2)
+	ed.SelectTileRange(1, 3)
+	ed.SetFrame(1)
+	h.frame()
+	h.frame()
+	h.shot(t, dir, "gfx-tiles-sheet.png")
+	h.s.disp.Do(ide.CmdGfxNewTiles)
+	h.frame()
+	h.frame()
+	h.shot(t, dir, "gfx-new-tiles.png")
+	h.s.closeAsk()
+
 	// IFLI picture with coloured bands, the blend view.
 	h.s.disp.Do(ide.CmdGfxNewFLI)
 	answer(t, h, "ifli")

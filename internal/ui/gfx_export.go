@@ -114,9 +114,34 @@ func parseSize(s string) (w, h int, ok bool) {
 	return w, h, ok1 && ok2
 }
 
-// askNewTiles asks for the tile and map sizes and opens an empty project.
+// newTilesFrom opens an empty project of tw x th tile cells (0x0: none) with
+// a map of the size in the text (its second word; 40x25 when it has none).
+func (s *state) newTilesFrom(text string, tw, th int, charset bool) {
+	mw, mh := 40, 25
+	if f := strings.Fields(text); len(f) > 1 {
+		if w, h, ok := parseSize(f[1]); ok && w > 0 && h > 0 {
+			mw, mh = w, h
+		}
+	}
+	var ed *gfxed.Editor
+	var err error
+	if charset {
+		ed, err = gfxed.NewCharsetProject(s.tr, mw, mh)
+	} else {
+		ed, err = gfxed.NewTiles(s.tr, gfx.TileHires, tw, th, mw, mh)
+	}
+	if err != nil {
+		s.status = s.tr.TF("error_open", map[string]any{"Name": text, "Err": err})
+		return
+	}
+	ed.Name = s.tr.T("gfx_kind_tiles")
+	s.addGfx(ed)
+}
+
+// askNewTiles asks for the tile and map sizes (typed, or a preset button)
+// and opens an empty project.
 func (s *state) askNewTiles() {
-	s.ask(s.tr.T("gfx_new_tiles_prompt"), "4x4 40x25", nil, func(text string) {
+	submit := func(text string) {
 		f := strings.Fields(text)
 		if len(f) != 2 {
 			s.status = s.tr.T("gfx_new_tiles_usage")
@@ -135,7 +160,18 @@ func (s *state) askNewTiles() {
 		}
 		ed.Name = s.tr.T("gfx_kind_tiles")
 		s.addGfx(ed)
-	})
+	}
+	var a *askStrip
+	text := func() string { return strings.TrimSpace(a.ed.Text()) }
+	preset := func(tw, th int) askButton {
+		return askButton{label: itoa(tw) + "x" + itoa(th), act: func() { s.newTilesFrom(text(), tw, th, false) }}
+	}
+	s.ask(s.tr.T("gfx_new_tiles_prompt"), "4x4 40x25", []askButton{
+		preset(1, 1), preset(2, 1), preset(1, 2), preset(2, 2), preset(4, 4),
+		{label: s.tr.T("gfx_new_tiles_custom"), act: func() { submit(text()) }},
+		{label: s.tr.T("gfx_new_tiles_charset"), act: func() { s.newTilesFrom(text(), 0, 0, true) }},
+	}, submit)
+	a = s.gfx.ask
 }
 
 // askNewFLI asks which mode and opens an empty picture of it.

@@ -63,9 +63,20 @@ func (e *Editor) filters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameDeleteForward},
 		key.Filter{Focus: e, Name: key.NameEscape},
 	}
+	// Shift moves a screen at a time in the map of a tile project.
+	var opt key.Modifiers
+	if e.Kind == KindTiles {
+		opt = key.ModShift
+		for _, n := range []key.Name{key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd} {
+			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: key.ModShift})
+		}
+		for _, n := range []key.Name{"[", "]", ",", "."} {
+			fs = append(fs, key.Filter{Focus: e, Name: n})
+		}
+	}
 	if e.HJKL {
 		for _, n := range []key.Name{"H", "J", "K", "L"} {
-			fs = append(fs, key.Filter{Focus: e, Name: n})
+			fs = append(fs, key.Filter{Focus: e, Name: n, Optional: opt})
 		}
 	}
 	return fs
@@ -117,8 +128,22 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 			continue
 		}
 		switch ke.Name {
+		case key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow, key.NameHome, key.NameEnd:
+			if e.Kind == KindTiles && e.tiles.mapFocus {
+				e.mapKey(ke)
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		case "[", "]", ",", ".":
+			if e.Kind == KindTiles {
+				e.mapKey(ke)
+				gtx.Execute(op.InvalidateCmd{})
+			}
 		case "H", "J", "K", "L":
-			e.moveHJKL(ke.Name)
+			if e.Kind == KindTiles {
+				e.tileHJKL(ke)
+			} else {
+				e.moveHJKL(ke.Name)
+			}
 			gtx.Execute(op.InvalidateCmd{})
 		case "Z":
 			if ke.Modifiers.Contain(key.ModShift) {
