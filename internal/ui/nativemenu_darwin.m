@@ -5,6 +5,7 @@
 
 #include "nativemenu_darwin.h"
 #include "_cgo_export.h"
+#import <objc/runtime.h>
 
 // PZMenu is a menu of the bar. The bar itself (pzBar) passes a key on only
 // to the menus whose items act on their keys (pzPerforms: the application,
@@ -193,6 +194,47 @@ static NSData *pz_nm_state_data(pz_nm_row *rows, int n) {
 	return st;
 }
 
+// pz_should_terminate is applicationShouldTerminate: of Gio's application
+// delegate, added at run time (Gio does not implement it). Quit in the
+// Dock, logout and restart come here. The answer comes later: the IDE asks
+// about unsaved files on its own goroutine. When the user agrees, the
+// window closes and the process ends through the IDE's Exit (VICE stopped);
+// otherwise pz_nm_reply_terminate(0) answers no. Nothing here waits for Go.
+static NSApplicationTerminateReply pz_should_terminate(id self, SEL _cmd, NSApplication *app) {
+	if (pzItems == nil) {
+		return NSTerminateNow; // no IDE yet
+	}
+	// The question needs the window: a hidden or minimized one draws nothing.
+	if (NSApp.isHidden) {
+		[NSApp unhide:nil];
+	}
+	for (NSWindow *w in NSApp.windows) {
+		if (w.isMiniaturized) {
+			[w deminiaturize:nil];
+		}
+	}
+	pzNativeTerminate();
+	return NSTerminateLater;
+}
+
+static void pz_nm_hook_terminate(void) {
+	static BOOL done;
+	id del = NSApp.delegate;
+	if (done || del == nil) {
+		return;
+	}
+	done = YES;
+	char types[16];
+	snprintf(types, sizeof types, "%s@:@", @encode(NSApplicationTerminateReply));
+	class_addMethod([del class], @selector(applicationShouldTerminate:), (IMP)pz_should_terminate, types);
+}
+
+void pz_nm_reply_terminate(int ok) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		[NSApp replyToApplicationShouldTerminate:ok ? YES : NO];
+	});
+}
+
 void pz_nm_install(uint32_t gen, pz_nm_row *rows, int n) {
 	@autoreleasepool {
 		NSArray *data = pz_nm_data(rows, n);
@@ -208,6 +250,7 @@ void pz_nm_install(uint32_t gen, pz_nm_row *rows, int n) {
 			pzItems = items;
 			pzState = st;
 			pzGen = gen;
+			pz_nm_hook_terminate();
 		});
 	}
 }

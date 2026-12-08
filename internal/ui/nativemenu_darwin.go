@@ -87,6 +87,24 @@ func pzNativeMenuAction(tag C.uint64_t) {
 	}
 }
 
+func (darwinMenu) replyTerminate(ok bool) {
+	v := 0
+	if ok {
+		v = 1
+	}
+	C.pz_nm_reply_terminate(C.int(v))
+}
+
+// pzNativeTerminate is called on the main thread when macOS asks to quit.
+// Like the others it only queues and never blocks.
+//
+//export pzNativeTerminate
+func pzNativeTerminate() {
+	if q := nmSink.Load(); q != nil {
+		q.push(nmTerminateTag)
+	}
+}
+
 //export pzNativeMenuOpened
 func pzNativeMenuOpened() {
 	if q := nmSink.Load(); q != nil {

@@ -10,6 +10,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- On macOS the menus are in the system menu bar at the top of the screen,
+  with the keys drawn as ⌘, ⌥, ⇧ and ⌃; the window no longer has a menu bar
+  of its own. About PageZero, Settings… (Cmd+,) and Quit PageZero (Cmd+Q) are
+  in the PageZero menu with Services, Hide, Hide Others and Show All; a
+  Window menu has Minimize, Zoom, Full Screen and Bring All to Front; the
+  Help menu has the macOS search field. Keys work as before: the window's
+  keymap handles them, so the Vim and PETSCII keyboard modes and the
+  editor's own keys are unchanged. Windows and Linux are unchanged.
+
 ### Added
 
 - Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
@@ -29,6 +40,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   interface.
 
 ### Fixed
+
+- Cmd+Q on a Mac quit at once: unsaved files were lost without a question
+  and VICE was not stopped. Quitting (Cmd+Q, Quit in the Dock, logout,
+  restart) now asks about unsaved files like File > Exit and ends through the
+  normal exit; Cancel keeps PageZero open.
+- Dropping files from the Finder onto the window could hang PageZero on a
+  Mac (the drop woke the window on AppKit's main thread, where Gio's
+  wakeup takes a lock it already holds). The wakeup now runs on its own
+  goroutine on every system.
 
 - The assembler tutorial's raster interrupt did not fire in VICE: the program
   never wrote `$D011`, so raster line bit 8 could stay set and line 100 never

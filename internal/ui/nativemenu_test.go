@@ -20,7 +20,10 @@ import (
 type fakeMenu struct {
 	installs []fakeInstall
 	updates  [][]byte
+	replies  []bool
 }
+
+func (f *fakeMenu) replyTerminate(ok bool) { f.replies = append(f.replies, ok) }
 
 type fakeInstall struct {
 	gen   uint32
@@ -515,5 +518,70 @@ func TestNMQueueNeverBlocks(t *testing.T) {
 	case <-woke:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no wakeup")
+	}
+}
+
+// TestNativeTerminate: macOS asks to quit (Dock, logout). With nothing
+// unsaved the window closes at once; with an unsaved file the IDE asks, and
+// Cancel answers "no" to macOS, Don't Save closes the window. Under another
+// dialog the request is refused.
+func TestNativeTerminate(t *testing.T) {
+	h, f := nativeHarness(t)
+	s := h.s
+	closed := 0
+	s.closeWindow = func() { closed++ }
+
+	s.nm.q.push(nmTerminateTag)
+	h.frame()
+	if closed != 1 || len(f.replies) != 0 || !s.nm.quitting {
+		t.Fatalf("nothing unsaved: closed %d, replies %v, quitting %v", closed, f.replies, s.nm.quitting)
+	}
+	s.nm.q.push(nmTerminateTag) // asked again while closing: nothing new
+	h.frame()
+	if closed != 1 || len(f.replies) != 0 {
+		t.Fatalf("second request: closed %d, replies %v", closed, f.replies)
+	}
+
+	// An unsaved file, then Cancel.
+	s.nm.quitAsked, s.nm.quitting = false, false
+	h.typeText("x")
+	if len(s.unsavedNames()) == 0 {
+		t.Fatal("nothing unsaved after typing")
+	}
+	s.nm.q.push(nmTerminateTag)
+	h.frame()
+	if s.modal == nil || closed != 1 {
+		t.Fatalf("no question about unsaved files (closed %d)", closed)
+	}
+	s.cancelModal()
+	h.frame()
+	if closed != 1 || len(f.replies) != 1 || f.replies[0] || s.nm.quitAsked {
+		t.Fatalf("cancel: closed %d, replies %v", closed, f.replies)
+	}
+
+	// Again, and Don't Save.
+	s.nm.q.push(nmTerminateTag)
+	h.frame()
+	if s.modal == nil {
+		t.Fatal("no question the second time")
+	}
+	for i, b := range s.modal.btns {
+		if !b.def && !b.cancel {
+			s.answerModal(i)
+			break
+		}
+	}
+	h.frame()
+	if closed != 2 || len(f.replies) != 1 {
+		t.Fatalf("don't save: closed %d, replies %v", closed, f.replies)
+	}
+
+	// Under another dialog: refused.
+	s.nm.quitAsked, s.nm.quitting = false, false
+	s.showModal("title", "message", modalBtn{label: "OK"})
+	s.nm.q.push(nmTerminateTag)
+	h.frame()
+	if len(f.replies) != 2 || f.replies[1] || closed != 2 {
+		t.Fatalf("under a dialog: closed %d, replies %v", closed, f.replies)
 	}
 }

@@ -99,6 +99,10 @@ type nmBackend interface {
 	install(gen uint32, rows []nmRow, state []byte)
 	// update sets the state of the rows of generation gen.
 	update(gen uint32, state []byte)
+	// replyTerminate answers macOS's question whether the application may
+	// quit (applicationShouldTerminate:, answered later). Only "no" is sent:
+	// a "yes" quits through the window closing and Exit instead.
+	replyTerminate(ok bool)
 }
 
 // nativeMenu is the state of the native menu bar.
@@ -112,7 +116,13 @@ type nativeMenu struct {
 	mgen   int      // s.menu.gen the rows were made from
 	recent []string // the recent folders and files the rows show
 	q      *nmQueue
+	// quitAsked: macOS asked to quit (Dock, logout, restart) and waits for
+	// the answer; quitting: the user agreed and the window is closing.
+	quitAsked, quitting bool
 }
+
+// nmTerminateTag is what the platform queues when macOS asks to quit.
+const nmTerminateTag = ^uint64(0)
 
 // on reports whether the native bar replaces the drawn one.
 func (n *nativeMenu) on() bool { return n.be != nil }
@@ -198,6 +208,10 @@ func (s *state) nativeMenuFrame() {
 		return
 	}
 	for _, tag := range s.nm.q.take() {
+		if tag == nmTerminateTag {
+			s.nativeTerminate()
+			continue
+		}
 		gen, i := nmUntag(tag)
 		if gen != s.nm.gen || i < 0 || i >= len(s.nm.rows) {
 			continue // the menus were rebuilt since
@@ -213,6 +227,36 @@ func (s *state) nativeMenuFrame() {
 			r.item.act()
 		}
 	}
+	// The question about unsaved files was answered with Cancel (or saving
+	// failed): the application stays, and macOS learns it.
+	if n := &s.nm; n.quitAsked && !n.quitting && s.modal == nil {
+		n.quitAsked = false
+		n.be.replyTerminate(false)
+	}
+}
+
+// nativeTerminate handles macOS's request to quit (Quit in the Dock,
+// logout, restart): the same as File > Exit, which asks about unsaved files
+// and closes the window; the process then ends through Exit, which stops
+// VICE and runs the other AtExit functions. With a dialog of the window
+// open the request is refused.
+func (s *state) nativeTerminate() {
+	n := &s.nm
+	if n.quitAsked || n.quitting {
+		return // asked already
+	}
+	if s.nmBlocked() {
+		n.be.replyTerminate(false)
+		return
+	}
+	n.quitAsked = true
+	s.closeMenus()
+	s.askUnsaved(func() {
+		n.quitting = true
+		if s.closeWindow != nil {
+			s.closeWindow()
+		}
+	})
 }
 
 // nativeMenuSync brings the native bar up to date after a frame: it rebuilds
