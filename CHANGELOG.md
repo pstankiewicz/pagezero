@@ -58,8 +58,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   charset editor and is saved with the same size.
 - Vim mode on Windows and Linux: Find, Toggle Explorer, Go to File, Go to
   Line (and Undo) had no key there, because Ctrl+Shift+letter runs another
-  command. They now have Alt+letter (Alt+F, Alt+B, Alt+P, Alt+G, Alt+Z), shown
-  in the menus. macOS is unchanged.
+  command. They now have Alt+letter (Alt+F, Alt+B, Alt+P, Alt+G), or
+  Alt+Shift+letter when Alt+letter is another command's (Undo is on
+  Alt+Shift+Z, because Alt+Z is Word Wrap), shown in the menus. macOS is
+  unchanged.
 - `ide_keys` in `vim.toml` (`ide_keys = ["ctrl+p", "ctrl+f"]`) hands Ctrl keys
   to the IDE instead of Vim, in every mode. Bad entries are reported in the
   status bar.

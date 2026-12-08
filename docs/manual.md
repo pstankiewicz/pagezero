@@ -1496,7 +1496,8 @@ A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
 command of Ctrl+letter then gets **Alt+letter** in Vim mode (Alt+F for Find,
 Alt+B, Alt+P, Alt+G ...). Vim does not use Alt, so no Vim key is lost. A letter
 that already has its own Alt binding keeps it, and `"Alt+F" = ""` in
-`keymap.toml` frees it. These keys always work and need no setup; macOS is
+`keymap.toml` frees it; the command then gets **Alt+Shift+letter** (Undo is
+on Alt+Shift+Z, because Alt+Z is Word Wrap). These keys always work and need no setup; macOS is
 unchanged (the IDE uses Cmd there). They also work with `:name` (the
 command's identifier) and the palette. With the VS Code keymap:
 
@@ -1506,7 +1507,7 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
 | Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
-| Ctrl+Z | Undo | Redo | Alt+Z | `u` (Vim undo), `Edit > Undo` |
+| Ctrl+Z | Undo | Redo | Alt+Shift+Z (Alt+Z is Word Wrap) | `u` (Vim undo), `Edit > Undo` |
 
 Go to Line is on Alt+G in Vim mode; `:42` and `42G` also jump to a line
 (`G` alone goes to the last line).
@@ -1521,7 +1522,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 | Ctrl+G | Go to Line | Go to Address | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+N | New File | Go to File | Alt+N | `:enew`, `File > New File` |
 | Ctrl+R | Replace | Replace in Files | Alt+R | `:s`, `:edit.replace` |
-| Ctrl+Z | Undo | Redo | Alt+Z | `u`, `Edit > Undo` |
+| Ctrl+Z | Undo | Redo | Alt+Shift+Z | `u`, `Edit > Undo` |
 
 In both keymaps:
 

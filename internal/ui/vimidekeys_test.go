@@ -46,6 +46,17 @@ func TestVimAltRunsShadowedCommands(t *testing.T) {
 			t.Errorf("Alt+%s ran %v, want %s", n, *ran, want)
 		}
 	}
+	// Alt+Z is Word Wrap in the Vim mode too; Undo is on Alt+Shift+Z.
+	for _, tc := range []struct {
+		mods key.Modifiers
+		want ide.Command
+	}{{key.ModAlt, ide.CmdViewWordWrap}, {key.ModAlt | key.ModShift, ide.CmdEditUndo}} {
+		*ran = (*ran)[:0]
+		h.press("Z", tc.mods)
+		if len(*ran) != 1 || (*ran)[0] != tc.want {
+			t.Errorf("Z %v ran %v, want %s", tc.mods, *ran, tc.want)
+		}
+	}
 	// Without ide_keys Ctrl+P is Vim's: no command runs.
 	*ran = (*ran)[:0]
 	h.press("P", key.ModCtrl)

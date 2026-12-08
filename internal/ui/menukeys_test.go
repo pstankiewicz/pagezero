@@ -41,7 +41,8 @@ func menuCommands(s *state) []ide.Command {
 // their key. In the Vim mode on Windows and Linux, Vim takes Ctrl+letter
 // (documented in the manual, "Keys Vim takes from the IDE"); there the key
 // checked is Ctrl+Shift+letter, which gives the command back, or Alt+letter
-// for the commands whose Ctrl+Shift+letter is another command (VimShadowed).
+// (Alt+Shift+letter when Alt+letter has a command of its own) for the
+// commands whose Ctrl+Shift+letter is another command (VimShadowed).
 func TestEveryMenuShortcutRunsItsCommand(t *testing.T) {
 	hostMac := runtime.GOOS == "darwin"
 	for _, preset := range []string{ide.PresetVSCode, ide.PresetJetBrains} {
@@ -112,9 +113,15 @@ func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
 			}
 			continue
 		}
+		// A shadowed command is on Alt+letter, or Alt+Shift+letter when
+		// Alt+letter is another command's (Undo: Alt+Z is Word Wrap).
+		altMods := key.ModAlt
+		if _, ok := km.VimAlt(b.Name, altMods); !ok {
+			altMods |= key.ModShift
+		}
 		want := ide.FormatKey(b.Name, b.Modifiers, mac)
 		if shadowed {
-			want = ide.FormatKey(b.Name, key.ModAlt, mac)
+			want = ide.FormatKey(b.Name, altMods, mac)
 		} else if vimOn && !mac && b.Modifiers == key.ModCtrl && vimCtrlKey(b.Name) {
 			want = ide.FormatKey(b.Name, key.ModCtrl|key.ModShift, mac)
 		}
@@ -126,7 +133,7 @@ func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
 		}
 		mods := b.Modifiers
 		if shadowed {
-			mods = key.ModAlt
+			mods = altMods
 		} else if vimOn && !mac && mods == key.ModCtrl && vimCtrlKey(b.Name) {
 			mods |= key.ModShift
 		}

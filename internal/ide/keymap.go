@@ -497,12 +497,13 @@ func (k *Keymap) VimShift(name key.Name, mods key.Modifiers) (Command, bool) {
 // runs another command (VimShadowed), so it has no key there otherwise. Only
 // Windows and Linux (the keymap's own, not the host's) have it. A letter
 // with a binding of its own with Alt keeps it, and keymap.toml frees it with
-// "Alt+X" = "".
+// "Alt+X" = ""; the command then gets Alt+Shift+letter instead, when that key
+// is free too (Undo, whose Alt+Z is Word Wrap, is on Alt+Shift+Z).
 func (k *Keymap) VimAlt(name key.Name, mods key.Modifiers) (Command, bool) {
-	if k.mac || mods != key.ModAlt || len(name) != 1 || name[0] < 'A' || name[0] > 'Z' || name == "S" {
+	if k.mac || len(name) != 1 || name[0] < 'A' || name[0] > 'Z' || name == "S" {
 		return "", false
 	}
-	if _, own := k.byKey[chord{name, key.ModAlt}]; own || k.freed[chord{name, key.ModAlt}] {
+	if m := k.vimAltMods(name); m == 0 || mods != m {
 		return "", false
 	}
 	shifted, ok := k.byKey[chord{name, key.ModCtrl | key.ModShift}]
@@ -513,12 +514,26 @@ func (k *Keymap) VimAlt(name key.Name, mods key.Modifiers) (Command, bool) {
 	return "", false
 }
 
+// vimAltMods returns the modifiers VimAlt uses with a letter: Alt, else
+// Alt+Shift when Alt+letter has a binding of its own or is freed, else 0
+// (neither is free).
+func (k *Keymap) vimAltMods(name key.Name) key.Modifiers {
+	for _, m := range []key.Modifiers{key.ModAlt, key.ModAlt | key.ModShift} {
+		if _, own := k.byKey[chord{name, m}]; !own && !k.freed[chord{name, m}] {
+			return m
+		}
+	}
+	return 0
+}
+
 // VimAltFilters deliver the keys of VimAlt to the window.
 func (k *Keymap) VimAltFilters() []event.Filter {
 	var fs []event.Filter
 	for c := byte('A'); c <= 'Z'; c++ {
-		if _, ok := k.VimAlt(key.Name(string(c)), key.ModAlt); ok {
-			fs = append(fs, key.Filter{Name: key.Name(string(c)), Required: key.ModAlt})
+		n := key.Name(string(c))
+		m := k.vimAltMods(n)
+		if _, ok := k.VimAlt(n, m); ok {
+			fs = append(fs, key.Filter{Name: n, Required: m})
 		}
 	}
 	return fs
@@ -528,8 +543,8 @@ func (k *Keymap) VimAltFilters() []event.Filter {
 // Linux Vim takes Ctrl+letter, so a command whose key is Ctrl+letter shows
 // the key that runs it there: Ctrl+letter itself when pass says Vim hands
 // that key to the IDE (vim.toml "ide_keys"; nil: none), else
-// Ctrl+Shift+letter (VimShift), else Alt+letter (VimAlt, for the commands
-// VimShadowed lists), or no key. Other keys, and macOS, show what Shortcut
+// Ctrl+Shift+letter (VimShift), else Alt+letter or Alt+Shift+letter (VimAlt,
+// for the commands VimShadowed lists), or no key. Other keys, and macOS, show what Shortcut
 // shows.
 func (k *Keymap) ShortcutVim(c Command, pass func(key.Name) bool) string {
 	bs := k.Keys(c)
@@ -549,8 +564,10 @@ func (k *Keymap) ShortcutVim(c Command, pass func(key.Name) bool) string {
 	if got, ok := k.VimShift(b.Name, key.ModCtrl|key.ModShift); ok && got == c {
 		return FormatKey(b.Name, key.ModCtrl|key.ModShift, false)
 	}
-	if got, ok := k.VimAlt(b.Name, key.ModAlt); ok && got == c {
-		return FormatKey(b.Name, key.ModAlt, false)
+	if m := k.vimAltMods(b.Name); m != 0 {
+		if got, ok := k.VimAlt(b.Name, m); ok && got == c {
+			return FormatKey(b.Name, m, false)
+		}
 	}
 	return ""
 }

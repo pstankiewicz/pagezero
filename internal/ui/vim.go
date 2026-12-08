@@ -209,11 +209,11 @@ func (s *state) vimShift(gtx layout.Context, ke key.Event) bool {
 	return s.vimEditor(gtx).VimKey(gtx, ke)
 }
 
-// vimAlt runs the IDE command of Alt+letter in the Vim mode: the commands
-// whose Ctrl+letter Vim takes and whose Ctrl+Shift+letter is another command
-// (keymap VimAlt).
+// vimAlt runs the IDE command of Alt+letter (Alt+Shift+letter when Alt+letter
+// has a command of its own) in the Vim mode: the commands whose Ctrl+letter
+// Vim takes and whose Ctrl+Shift+letter is another command (keymap VimAlt).
 func (s *state) vimAlt(gtx layout.Context, ke key.Event) bool {
-	if ke.State != key.Press || ke.Modifiers != key.ModAlt || !s.vimShiftActive(gtx) {
+	if ke.State != key.Press || ke.Modifiers&^key.ModShift != key.ModAlt || !s.vimShiftActive(gtx) {
 		return false
 	}
 	c, ok := s.keymap.VimAlt(ke.Name, ke.Modifiers)

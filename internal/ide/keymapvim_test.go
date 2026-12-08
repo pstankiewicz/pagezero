@@ -35,7 +35,8 @@ func TestShortcutVim(t *testing.T) {
 }
 
 // ide_keys: a Ctrl key Vim hands over shows as itself; a Local binding
-// (undo) is the editor's and is not handed over.
+// (undo) is the editor's and is not handed over. Alt+Z is Word Wrap, so Undo
+// is on Alt+Shift+Z.
 func TestShortcutVimPass(t *testing.T) {
 	km, _ := PresetFor(PresetVSCode, false)
 	pass := func(n key.Name) bool { return n == "P" || n == "Z" }
@@ -45,8 +46,11 @@ func TestShortcutVimPass(t *testing.T) {
 	if got := km.ShortcutVim(CmdEditFind, pass); got != "Alt+F" {
 		t.Errorf("find: %q", got)
 	}
-	if got := km.ShortcutVim(CmdEditUndo, pass); got != "Alt+Z" {
+	if got := km.ShortcutVim(CmdEditUndo, pass); got != "Alt+Shift+Z" {
 		t.Errorf("undo (local): %q", got)
+	}
+	if got := km.ShortcutVim(CmdViewWordWrap, pass); got != "Alt+Z" {
+		t.Errorf("word wrap: %q", got)
 	}
 }
 
@@ -69,13 +73,31 @@ func TestVimAlt(t *testing.T) {
 			t.Errorf("%s %v: %q %v", tc.name, tc.mods, got, ok)
 		}
 	}
+	// Alt+Z is Word Wrap: Undo, shadowed too, is on Alt+Shift+Z.
+	if _, ok := km.VimAlt("Z", key.ModAlt); ok {
+		t.Error("Alt+Z is Word Wrap, not Undo")
+	}
+	if got, ok := km.VimAlt("Z", key.ModAlt|key.ModShift); !ok || got != CmdEditUndo {
+		t.Errorf("Alt+Shift+Z: %q %v", got, ok)
+	}
 	if n, want := len(km.VimAltFilters()), len(km.VimShadowed()); n != want {
 		t.Errorf("%d filters for %d shadowed keys", n, want)
 	}
-	// A key of its own with Alt is not taken.
+	// A key of its own with Alt is not taken; Alt+Shift is used instead, and
+	// with both taken the command has no Vim Alt key.
 	km.Set(Binding{Command: CmdBuild, Name: "G", Modifiers: key.ModAlt})
 	if _, ok := km.VimAlt("G", key.ModAlt); ok {
 		t.Error("Alt+G has a binding of its own")
+	}
+	if got, ok := km.VimAlt("G", key.ModAlt|key.ModShift); !ok || got != CmdGoLine {
+		t.Errorf("Alt+Shift+G: %q %v", got, ok)
+	}
+	km.Set(Binding{Command: CmdRun, Name: "G", Modifiers: key.ModAlt | key.ModShift})
+	if _, ok := km.VimAlt("G", key.ModAlt|key.ModShift); ok {
+		t.Error("Alt+Shift+G has a binding of its own")
+	}
+	if got := km.ShortcutVim(CmdGoLine, nil); got != "" {
+		t.Errorf("go to line with both Alt keys taken: %q", got)
 	}
 	mac, _ := PresetFor(PresetVSCode, true)
 	if _, ok := mac.VimAlt("F", key.ModAlt); ok {
