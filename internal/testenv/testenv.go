@@ -60,6 +60,11 @@ func init() {
 		"XDG_STATE_HOME":  filepath.Join(root, "state"),
 	}
 	for k, v := range set {
+		// The folders exist for the whole run: code falls back to the home
+		// folder as a working directory.
+		if err := os.MkdirAll(v, 0o755); err != nil {
+			panic("testenv: " + err.Error())
+		}
 		if err := os.Setenv(k, v); err != nil {
 			panic("testenv: " + err.Error())
 		}
@@ -77,7 +82,7 @@ func removeStale() {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), prefix) {
 			continue
 		}
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 24*time.Hour {
 			_ = os.RemoveAll(filepath.Join(os.TempDir(), e.Name()))
 		}
 	}
