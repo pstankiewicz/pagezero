@@ -32,6 +32,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Tile/map projects: live edit in VICE (the characters go to a chosen
+  address, default the `<out>_chars` label of the `[[tiles]]` entry or
+  $2000, changed bytes only; the colour of each character goes to colour
+  RAM plus the character number only if switched on; the map is not sent);
+  picture import (the import dialog has `Tiles` and `Tiles MC`: the picture
+  is converted, cut into characters and tiles of the project's size with
+  duplicates kept once, one undo step, counts shown, warning over 256
+  characters); a `Tile size` field that regroups the tiles (2x2 to 1x1 by
+  splitting, 1x1 to 2x2 by grouping, refused when the map does not divide,
+  asks first, one undo step).
 - Tile exports: `[[tiles]]` entries in `pagezero.toml` (`file`, `out`, `map`
   rows or columns, `tiles` interleaved or planar, `include`) export a CharPad
   project to raw parts (now also `_tilecolours.bin` and `_tiletags.bin`) and to

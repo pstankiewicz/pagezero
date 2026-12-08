@@ -2257,6 +2257,47 @@ parts as arrays written out as data (neither compiler has `#embed`). Define
 `LEVEL_DATA` in one source file before the `#include` to put the arrays there;
 the other files only see `extern` declarations.
 
+**Live in VICE.** The row under the tile name has `Live in VICE` and an
+address. With a running program the character images are written to that
+address and every change sends only the bytes that changed (undo, adding and
+removing characters and Optimise too). The address is the label
+`<out>_chars` of the project's `[[tiles]]` entry in the last build when
+there is one, else `$2000`; type another number or label and press Enter.
+The map and the tiles are not sent, because where a game keeps its screen is
+its own layout. The button `Colours` (off by default) also writes the colour
+of every character to colour RAM, to the `Colour RAM` address (`$D800`)
+plus the character number, because the screen that shows the characters is
+not known; the row says so. Tests of this use VICE with
+`-sounddev dummy`.
+
+**Picture import.** `Tools > Import Picture...` (or dropping a PNG, JPEG or
+GIF) has the targets `Tiles` (hires) and `Tiles MC` (multicolour) next to the
+bitmap ones; with a tile project open they are chosen for you. The picture is
+converted as a 320x200 bitmap with the palette, dithering, fit and background
+you pick, cut into 8x8 characters, and the project is built from it: the
+colours follow the colouring method (one colour; per tile; per character, where
+a multicolour project may also make a character hires), characters that are
+the same are kept once (with the colour per character, only with the same
+colour), the characters are grouped into tiles of the project's tile size
+(tiles that are the same are kept once) and the map names the tiles. The
+dialog shows the picture as the project will draw it, with the number of
+characters, tiles and the map size; over 256 characters (64 in ECM) it warns.
+`Apply` replaces the characters, tiles and map of the open project in one undo
+step (the tile size, colouring method and file version stay, the mode becomes
+hires or multicolour); with no tile project open it makes a new one with 2x2
+tiles and a colour per character. Pictures with more detail than the C64 has
+characters for need fewer colours or a coarser fit.
+
+**Tile size.** The `Tile size` field next to `Map size` takes a size such as
+`1x1`. Enter asks first (the status bar says the new map size and tile count
+and that tiles the map does not show are dropped); Enter again does it as one
+undo step. The map is laid out as the grid of characters it shows and cut into
+tiles of the new size, so 2x2 to 1x1 splits and 1x1 to 2x2 groups, and tiles
+that come out the same are kept once. It is refused when the grid does not
+divide by the new size, and, with the colour per tile, when tiles of different
+colours would become one tile. A new tile takes the tag and name of the tile
+under its top left cell.
+
 `Export Graphics as Program` shows the map from the
 cell at the top left of the view as a 40x25 text screen in the project's mode
 (it needs at most 256 characters).
