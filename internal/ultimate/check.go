@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http"
 	"time"
 )
 
@@ -49,7 +48,7 @@ func (c *Client) Check(ctx context.Context) (CheckResult, error) {
 	if err := c.writeMem(ctx, screenAddr, []byte{marker}); err != nil {
 		return res, err
 	}
-	if _, err := c.do(ctx, http.MethodPut, "/v1/machine:reset", nil, nil, ""); err != nil {
+	if _, err := c.do(ctx, methodPut, "/v1/machine:reset", nil, nil, ""); err != nil {
 		return res, err
 	}
 	if err := c.waitReady(ctx, 1, true); err != nil {
