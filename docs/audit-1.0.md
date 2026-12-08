@@ -544,7 +544,7 @@ exists. X22 and X23 are new.
 | 18 | X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |
 | 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule | Low-Medium | S | Low |
 | 20 | X19 | Accessibility semantics (roles and labels) in the main panels | Medium: reach | L | Medium: Gio support |
-| 21 | X17 | Lua user scripts (gopher-lua sandbox, spec "later phase"): commands and tools, no program execution | Medium: extensibility | L | Medium: sandbox surface |
+| 21 | X17 | Lua user scripts (gopher-lua sandbox, spec "later phase"): commands and tools, no program execution. **Done** on branch `f12-lua` (2026-12-08): `internal/scripts`, `internal/ui/scripts.go`, manual 14c; +0.80 MiB stripped binary (24.77 MiB) | Medium: extensibility | L | Medium: sandbox surface |
 
 ## Podsumowanie (PL)
 
