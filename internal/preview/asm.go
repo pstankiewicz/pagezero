@@ -34,7 +34,7 @@ func (a Asm) Build(ctx context.Context, req Request) (*Listing, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	opt := zpasm.Options{Dialect: req.Dialect, Entry: req.Entry, Files: req.Files, MaxFileSize: MaxAsmSource}
+	opt := zpasm.Options{Dialect: req.Dialect, Entry: req.Entry, Files: req.Files, Defines: req.Defines, MaxFileSize: MaxAsmSource}
 	r, over, err := a.Shared.Assemble(ctx, opt, MaxAsmSource)
 	if err != nil {
 		return nil, err

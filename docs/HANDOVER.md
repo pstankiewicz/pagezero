@@ -155,8 +155,9 @@ Some design points that are easy to miss:
   one assembly through `internal/asmshare` when they ask for the same one:
   it records every source read and hands the result to the second user only
   when its options are the same and its own sources give the same answer to
-  each read (so an included file, defines, another dialect or another buffer
-  version get their own assembly, as before). A finished result is kept only
+  each read (so an included file, another dialect or another buffer version
+  get their own assembly, as before). Both pass the default profile's
+  defines, like the build. A finished result is kept only
   while both are on, until the other one took it or for 2 s at most
   (`asmshare.Linger`); with one of them on nothing is kept.
 

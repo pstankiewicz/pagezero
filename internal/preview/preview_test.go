@@ -247,6 +247,19 @@ func TestTooLarge(t *testing.T) {
 	}
 }
 
+// The assembler provider passes the request's defines (the default profile's,
+// as the gutter and the build use).
+func TestAsmDefines(t *testing.T) {
+	req := Request{Entry: "d.asm", Files: files{"d.asm": "* = $c000\n lda #BORDER\n"}, Defines: map[string]int64{"BORDER": 5}}
+	l, err := Asm{}.Build(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Errors != 0 || len(l.Rows) != 1 || l.Rows[0].Text != "LDA #$05" {
+		t.Fatalf("errors %d, rows %+v", l.Errors, l.Rows)
+	}
+}
+
 func TestAsmLiveCap(t *testing.T) {
 	big := strings.Repeat("nop\n", MaxAsmSource/4+1)
 	_, err := Asm{}.Build(context.Background(), Request{Entry: "x.asm", Files: files{"x.asm": big}})
