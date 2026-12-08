@@ -86,6 +86,7 @@ type gitPanel struct {
 	branches     []gitrepo.Branch
 	bsel, btop   int
 	commits      []gitrepo.Commit
+	histRef      string // the branch the history shows; "" is the current one
 	csel, ctop   int
 	moreCommits  bool
 	tags         []gitrepo.Tag
@@ -183,6 +184,7 @@ func (gp *gitPanel) reset(root string) {
 	gp.sel, gp.top, gp.bsel, gp.btop, gp.csel, gp.ctop = 0, 0, 0, 0, 0, 0
 	gp.tsel, gp.ttop, gp.ssel, gp.stop = 0, 0, 0, 0
 	gp.mods, gp.msel, gp.mtop = nil, 0, 0
+	gp.histRef = ""
 	gp.note, gp.errText = "", ""
 }
 
@@ -224,6 +226,7 @@ func (s *state) gitRefresh() {
 	}
 	gen, tab := gp.gen, gp.tab
 	keep := max(len(gp.commits), gitrepo.PageSize)
+	histRef := gp.histRef
 	s.gitWorker().Submit(&gitrepo.Job{Name: "status", Key: "status", Run: func(ctx context.Context) (any, error) {
 		prog := s.gitProgram()
 		if prog == "" {
@@ -250,7 +253,7 @@ func (s *state) gitRefresh() {
 			}
 		case gitTabHistory:
 			for len(d.commits) < keep {
-				page, err := c.Log(ctx, len(d.commits), gitrepo.PageSize)
+				page, err := c.LogRef(ctx, histRef, len(d.commits), gitrepo.PageSize)
 				if err != nil {
 					return nil, err
 				}
@@ -406,6 +409,8 @@ func (s *state) gitErrText(err error) string {
 			return s.tr.T("git_err_name")
 		case "exists":
 			return s.tr.T("git_err_exists")
+		case "submodule":
+			return s.tr.T("git_err_not_submodule")
 		}
 	}
 	if ge.Msg == "" {
@@ -773,16 +778,16 @@ func (s *state) gitShowCommit(cm gitrepo.Commit) {
 
 func (s *state) gitMoreCommits() {
 	gp := &s.gp
-	skip := len(gp.commits)
+	skip, ref := len(gp.commits), gp.histRef
 	gen := gp.gen
 	c := gp.client
 	if c == nil {
 		return
 	}
 	s.gitWorker().Submit(&gitrepo.Job{Name: "log", Run: func(ctx context.Context) (any, error) {
-		return c.Log(ctx, skip, gitrepo.PageSize)
+		return c.LogRef(ctx, ref, skip, gitrepo.PageSize)
 	}, Done: func(v any, err error) {
-		if gen != gp.gen || err != nil {
+		if gen != gp.gen || ref != gp.histRef || err != nil {
 			if err != nil {
 				s.gitNote(s.gitErrText(err), true)
 			}

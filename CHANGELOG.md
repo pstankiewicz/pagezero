@@ -10,6 +10,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Git panel: cherry-pick and revert of a commit chosen in the History tab
+  (the Branches tab can show the history of another branch), with conflicts
+  handled by the existing continue and abort.
+- Git panel: add a submodule (https, ssh, `git@host:path` or `file:///`
+  address, folder inside the project) and remove one (deinit, `git rm` and
+  the `.git/modules` entry), both after a confirmation.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

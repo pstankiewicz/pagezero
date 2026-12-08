@@ -119,6 +119,9 @@ type RunOpts struct {
 	ReadOnly bool
 	// OKCodes are exit codes besides 0 that are not failures.
 	OKCodes []int
+	// Config are "key=value" settings given to this one call (git -c), after
+	// the fixed ones. Only literals of this package go here, never user text.
+	Config []string
 }
 
 // Result is the output of a call.
@@ -195,6 +198,9 @@ func (r Runner) Run(ctx context.Context, o RunOpts, args ...string) (Result, err
 	full := make([]string, 0, len(args)+12)
 	full = append(full, "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "color.ui=false",
 		"-c", "core.quotepath=off", "-c", "protocol.ext.allow=never", "--no-pager")
+	for _, kv := range o.Config {
+		full = append(full, "-c", kv)
+	}
 	if r.Dir != "" {
 		full = append(full, "-C", r.Dir)
 	}
