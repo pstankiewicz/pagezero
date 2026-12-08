@@ -175,6 +175,26 @@ func (e *Editor) SelectTile(i int) {
 	}
 }
 
+// FocusTilePart puts the view on the area a generated file comes from: the
+// map for "map", the tile (and its sheet) for the tile parts, the character
+// sheet for "chars" and "attribs". It reports whether the editor is a
+// tile/map project.
+func (e *Editor) FocusTilePart(part string) bool {
+	if e.tm == nil {
+		return false
+	}
+	switch part {
+	case "map":
+		e.tiles.mapFocus = true
+	case "tiles", "tilecolours", "tiletags":
+		e.tiles.mapFocus = false
+		e.SelectTile(0)
+	default:
+		e.tiles.mapFocus = false
+	}
+	return true
+}
+
 // SetMapOrigin scrolls the map view to cell (x, y).
 func (e *Editor) SetMapOrigin(x, y int) {
 	if e.tm == nil {
