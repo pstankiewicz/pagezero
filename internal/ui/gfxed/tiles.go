@@ -59,6 +59,16 @@ type tileState struct {
 	sizeEd    widget.Editor
 	sizeRev   int
 	sizeInit  bool
+	// The tile size field and the change it asked about (see SetTileSize).
+	tsizeEd   widget.Editor
+	tsizeRev  int
+	tsizeInit bool
+	sizePlan  *[2]int
+	sizeGens  gfx.Gens
+	// Live editing: what was written last (see tiles_live.go), and whether
+	// the character colours are written too.
+	liveData, liveCol []byte
+	liveColours       bool
 
 	// What the pictures were drawn for: each is drawn again only when the
 	// parts it shows (see Core.Gen), the view or the palette changed.
@@ -125,6 +135,7 @@ func (t *tileState) init(m *gfx.TileMap) {
 	t.mapZoom, t.sheetZoom = 2, 3
 	t.nameEd.SingleLine, t.nameEd.Submit = true, true
 	t.sizeEd.SingleLine, t.sizeEd.Submit = true, true
+	t.tsizeEd.SingleLine, t.tsizeEd.Submit = true, true
 	t.anchor = -1
 	t.cellColour = int(m.Colours()[gfx.TileChar])
 }
@@ -1640,7 +1651,36 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 	}
 	text(gtx, th, e.tr.T("gfx_tm_map_size"), image.Pt(x, y+3), colDim, 12)
 	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_map_size")))*7 + 8))
-	e.editorBox(gtx, th, image.Rect(x, y, x+gtx.Dp(90), y+h), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	box := image.Rect(x, y, x+gtx.Dp(90), y+h)
+	e.editorBox(gtx, th, box, &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	if !tm.TileSystem() {
+		return
+	}
+
+	// The size of the tiles, typed as WxH: Enter asks, Enter again changes.
+	x = box.Max.X + gtx.Dp(12)
+	tw, thh := tm.TileSize()
+	if !t.tsizeInit || (t.tsizeRev != e.rev && !gtx.Focused(&t.tsizeEd)) {
+		t.tsizeInit, t.tsizeRev = true, e.rev
+		t.tsizeEd.SetText(itoa(tw) + "x" + itoa(thh))
+	}
+	for {
+		ev, ok := t.tsizeEd.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := ev.(widget.SubmitEvent); ok {
+			if w, hh, ok := parseMapSize(t.tsizeEd.Text()); ok && w <= gfx.MaxTileSide && hh <= gfx.MaxTileSide {
+				e.SetTileSize(w, hh)
+			} else {
+				e.msg = e.tr.T("gfx_tm_tsize_usage")
+			}
+			t.tsizeRev = -1
+		}
+	}
+	text(gtx, th, e.tr.T("gfx_tm_tile_size"), image.Pt(x, y+3), colDim, 12)
+	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_tile_size")))*7 + 8))
+	e.editorBox(gtx, th, image.Rect(x, y, x+gtx.Dp(70), y+h), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"))
 }
 
 // parseMapSize reads "WxH" (or "W x H", "WXH", "W*H") with W and H from 1 to

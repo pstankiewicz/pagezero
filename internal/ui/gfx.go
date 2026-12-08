@@ -23,6 +23,7 @@ import (
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/live"
 	"pagezero/internal/ide"
+	"pagezero/internal/tilegen"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -152,6 +153,11 @@ func (s *state) wireGfx(t *gfxTab) {
 		return int(a), err
 	}
 	ed.FontsFn = s.fonts
+	if ed.Kind == gfxed.KindTiles {
+		// The character set of a project that has a [[tiles]] entry is the
+		// label the generated include file gives it, as the last build knows it.
+		ed.LabelAddr = func() (int, bool) { return s.labelAddr(s.tilesCharsLabel(ed.File.Path)) }
+	}
 	if ed.Kind == gfxed.KindScreen {
 		ed.SetFonts(s.fonts())
 	}
@@ -581,4 +587,22 @@ func (t *gfxTab) doc() *document.Document {
 		return nil
 	}
 	return t.link.od.doc
+}
+
+// tilesCharsLabel is the label of the character images in the include file of
+// the [[tiles]] entry of the .ctm file abs, or "".
+func (s *state) tilesCharsLabel(abs string) string {
+	p := s.ws.Project
+	if p == nil || abs == "" {
+		return ""
+	}
+	rel, ok := p.Rel(abs)
+	if !ok {
+		return ""
+	}
+	e, ok := p.TilesByFile(rel)
+	if !ok || e.Include == "" {
+		return ""
+	}
+	return tilegen.Prefix(e.Out) + "_chars"
 }

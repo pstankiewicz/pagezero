@@ -60,6 +60,10 @@ var impTargets = []impTarget{
 	{"fli", gfxed.KindFLI, true, gfxed.TargetFLI},
 	{"ifli", gfxed.KindFLI, true, gfxed.TargetIFLI},
 	{"nufli", gfxed.KindNUFLI, false, gfxed.TargetNUFLI},
+	// A tile/map project: the picture is cut into characters, tiles and a
+	// map (see gfx_import_tiles.go).
+	{"tiles", gfxed.KindTiles, false, 0},
+	{"tiles_mc", gfxed.KindTiles, true, 0},
 }
 
 var impDithers = []convert.Dither{convert.DitherNone, convert.DitherFloydSteinberg, convert.DitherBayer2, convert.DitherBayer4, convert.DitherBayer8}
@@ -74,6 +78,7 @@ type importResult struct {
 	preview *image.NRGBA
 	bm      *convert.Bitmap
 	fli     *convert.FLIResult
+	tiles   *tilesResult
 	sp      *convert.Sprite
 	tx      *convert.Text
 	err     error
@@ -95,6 +100,7 @@ type importDlg struct {
 	bg                       int
 	romHalf                  int
 	note                     string
+	tp                       tileParams // the tile project a picture goes into
 
 	res    *importResult
 	after  paint.ImageOp
@@ -152,6 +158,11 @@ func (s *state) startImport() {
 		case gfxed.KindFLI, gfxed.KindNUFLI:
 			if tg, ok := t.ed.Target(); ok {
 				d.target = 6 + int(tg)
+			}
+		case gfxed.KindTiles:
+			d.target = 10
+			if t.ed.Model().(*gfx.TileMap).Mode() == gfx.TileMulti {
+				d.target = 11
 			}
 		}
 	}
@@ -306,6 +317,7 @@ func (s *state) runImport() {
 	t := impTargets[d.target]
 	o := d.options()
 	d.note = ""
+	d.tp = s.tileImportParams()
 	if t.kind == gfxed.KindScreen {
 		rom, err := s.charROM()
 		if err != nil || len(rom) < ide.CharROMSize {
@@ -318,14 +330,14 @@ func (s *state) runImport() {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	d.busy = true
-	gen, target, img := d.gen, d.target, d.img
+	gen, target, img, tp := d.gen, d.target, d.img, d.tp
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
 				cancel()
 			}
 		}()
-		res := convertPicture(ctx, img, impTargets[target], o)
+		res := convertPicture(ctx, img, impTargets[target], o, tp)
 		res.gen, res.target = gen, target
 		if ctx.Err() != nil {
 			return
@@ -337,7 +349,10 @@ func (s *state) runImport() {
 	}()
 }
 
-func convertPicture(ctx context.Context, img image.Image, t impTarget, o convert.Options) *importResult {
+func convertPicture(ctx context.Context, img image.Image, t impTarget, o convert.Options, tp tileParams) *importResult {
+	if t.kind == gfxed.KindTiles {
+		return convertTiles(ctx, img, t, o, tp)
+	}
 	res := &importResult{}
 	if t.kind == gfxed.KindFLI {
 		// The colours of every line are chosen within the limits of the mode.
@@ -412,6 +427,10 @@ func (s *state) applyImport() {
 	d.close()
 	s.gfx.imp = nil
 	s.closeAsk()
+	if t.kind == gfxed.KindTiles {
+		s.applyTilesImport(res, d.path)
+		return
+	}
 	cur := s.curGfx()
 	if cur != nil && cur.ed.Kind == t.kind && s.sameTarget(cur.ed, t) {
 		if err := cur.ed.Edit(func() error { return s.fillEditor(cur.ed, res, t) }); err != nil {
@@ -754,6 +773,12 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 		msg = tr.T("gfx_import_converting")
 	case d.res != nil && d.res.err != nil:
 		msg = s.tr.TF("gfx_import_failed", map[string]any{"Err": d.res.err})
+	case d.res != nil && d.res.tiles != nil:
+		r := d.res.tiles.rep
+		msg = s.tr.TF("gfx_import_tiles_result", map[string]any{"Chars": r.Chars, "Tiles": r.Tiles, "W": r.MapW, "H": r.MapH, "Error": formatErr(d.res.errv)})
+		if r.Over {
+			msg += " " + s.tr.TF("gfx_tm_imp_warn", map[string]any{"N": r.Chars, "Limit": r.CharLimit})
+		}
 	case d.res != nil:
 		msg = s.tr.TF("gfx_import_error", map[string]any{"Error": formatErr(d.res.errv)})
 	}
@@ -848,8 +873,12 @@ func impTargetLabel(tr interface{ T(string) string }, i int) string {
 		return tr.T("gfx_imp_fli")
 	case 8:
 		return tr.T("gfx_imp_ifli")
+	case 9:
+		return tr.T("gfx_imp_nufli")
+	case 10:
+		return tr.T("gfx_imp_tiles")
 	}
-	return tr.T("gfx_imp_nufli")
+	return tr.T("gfx_imp_tiles_mc")
 }
 
 func impDitherLabel(tr interface{ T(string) string }, i int) string {

@@ -235,6 +235,8 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 		if e.Kind == KindTiles {
 			e.layoutTileMeta(gtx, th, y, rowH-2)
 			y += rowH
+			e.layoutLive(gtx, th, y, rowH-2)
+			y += rowH
 		}
 	} else if e.canLive() {
 		e.layoutLive(gtx, th, y, rowH-2)
@@ -594,6 +596,7 @@ func (e *Editor) handleAddrEditors(gtx layout.Context) {
 		if _, ok := ev.(widget.SubmitEvent); ok && e.ResolveAddr != nil {
 			if a, err := e.ResolveAddr(strings.TrimSpace(e.scrEd.Text())); err == nil {
 				e.ScreenAddr = a
+				e.tiles.liveCol = nil
 			} else {
 				e.msg = e.tr.TF("gfx_addr_error", map[string]any{"Err": err})
 			}
@@ -618,6 +621,16 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
 	box := image.Rect(x, y, x+gtx.Dp(120), y+h)
 	e.editorBox(gtx, th, box, &e.addrEd, e.tr.T("gfx_live_addr_hint"))
 	x = box.Max.X + gtx.Dp(8)
+	if e.Kind == KindTiles {
+		// The characters go to the address; the colours only when asked.
+		x = e.row(gtx, th, x, y, h, []item{{id: "livecol", label: e.tr.T("gfx_live_colours"), on: e.tiles.liveColours,
+			act: func() { e.SetLiveColours(!e.tiles.liveColours) }}}) + gtx.Dp(8)
+		text(gtx, th, e.tr.T("gfx_live_colour_addr"), image.Pt(x, y+3), colDim, 12)
+		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_colour_addr")))*7 + 8))
+		box2 := image.Rect(x, y, x+gtx.Dp(100), y+h)
+		e.editorBox(gtx, th, box2, &e.scrEd, "")
+		x = box2.Max.X + gtx.Dp(8)
+	}
 	if e.Kind == KindBitmap {
 		text(gtx, th, e.tr.T("gfx_live_screen"), image.Pt(x, y+3), colDim, 12)
 		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_screen")))*7 + 8))
@@ -630,6 +643,9 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
 		state = e.tr.T("gfx_live_active")
 	}
 	text(gtx, th, state, image.Pt(x, y+3), colDim, 12)
+	if e.Kind == KindTiles {
+		text(gtx, th, e.tr.T("gfx_live_tiles_hint"), image.Pt(x+gtx.Dp(unit.Dp(len([]rune(state))*7+16)), y+3), colDim, 12)
+	}
 }
 
 func (e *Editor) editorBox(gtx layout.Context, th *material.Theme, r image.Rectangle, ed *widget.Editor, hint string) {
