@@ -2152,6 +2152,25 @@ turned as well: an identical character that exists is reused, otherwise a new
 one is added (the status bar says how many); when there is no room for it the
 operation is refused. Multicolour characters can be mirrored but not rotated.
 
+**Use and Optimise.** Characters that no tile on the map shows, and tiles
+that are not on the map, are dimmed on the sheets, and the info lines say
+"used Nx" (cells) or "unused". A line under the character sheet gives the
+characters and tiles in use and the size of the `.bin` exports. `Optimise`
+cleans the project: it removes unused characters and tiles, merges characters
+that are the same (the same image and material, and with the colour per
+character the same colour, so a hires and a multicolour character stay apart),
+merges tiles that are the same (the same characters, the same colour with the
+colour per tile, the same cell colours with the colour per cell, the same tag;
+the name of the first stays), and renumbers the tiles and the map; the map
+looks as before. The first press only says what would change, the second does
+it, as one undo step, and the status bar tells "N chars, M tiles removed, X
+bytes saved". Any other change cancels the question. In a project without
+tiles the map holds the characters, so the characters that are not on the map
+count as unused. A C64 screen addresses 256 characters (64 in ECM), so a
+warning follows when more remain. The undo history of a tile project holds at
+most 32 MB; beyond that the oldest steps are forgotten (a huge map cannot
+make memory grow without bound).
+
 Map keys, when the map was clicked last: the arrows scroll by a cell (`h`, `j`,
 `k`, `l` with the Vim-style option), Shift a screen at a time, Home goes to the
 top left and End to the far corner. `[` and `]` select the previous and next

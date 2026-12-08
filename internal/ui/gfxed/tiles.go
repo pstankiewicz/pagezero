@@ -3,6 +3,7 @@ package gfxed
 import (
 	"errors"
 	"image"
+	"image/color"
 	"path/filepath"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
 )
 
@@ -58,12 +60,31 @@ type tileState struct {
 	sizeRev   int
 	sizeInit  bool
 
-	// What the pictures were drawn for.
-	key   tileKey
-	valid bool
-	sheet paint.ImageOp
-	tileP paint.ImageOp
-	mapP  paint.ImageOp
+	// What the pictures were drawn for: each is drawn again only when the
+	// parts it shows (see Core.Gen), the view or the palette changed.
+	kSheet, kTile, kMap, kTS picKey
+	okSheet, okTile, okMap   bool
+	okTS                     bool
+	sheet                    paint.ImageOp
+	tileP                    paint.ImageOp
+	mapP                     paint.ImageOp
+	mapImg                   *image.RGBA // the map picture, kept to paint single cells into
+	// The map cells changed since the map picture was made, when the edit
+	// said which they are (see noteMapCells); dirtyFrom and dirtyTo are the
+	// change counters of the map before the first and after the last of them.
+	dirty              []image.Rectangle
+	dirtyFrom, dirtyTo uint32
+	dirtyAll           bool
+	pix                []uint8 // scratch picture of colour indexes
+	// Counts of the pictures drawn from scratch, for tests.
+	sheetBuilds, mapBuilds int
+	// What the sheets say about use: the counts, and what they were made for.
+	usageChars, usageTiles []int
+	usageKey               [4]uint32
+	usageOK                bool
+	// optimise asks twice: the plan is kept after the first press.
+	optPlan *gfx.OptimiseReport
+	optGens gfx.Gens
 	// Where the three areas were drawn in the last frame, relative to the
 	// editor.
 	sheetR, tileR, mapR image.Rectangle
@@ -75,12 +96,12 @@ type tileState struct {
 	mapCellPx           int // screen pixels of one map cell
 }
 
-type tileKey struct {
-	rev, scroll, tile, mx, my, mz int
-	sheetRows, tw, th, vw, vh     int
-	sz, tz                        int
-	tsScroll, tsCols, tsRows      int
-	tsZ                           int
+// picKey says what a picture was drawn for: the change counters of the parts
+// it shows (the others zero), the palette and a few numbers of the view.
+type picKey struct {
+	g                  gfx.Gens
+	pal                *screen.Palette
+	n0, n1, n2, n3, n4 int
 }
 
 // MapTool is what a click or drag on the map does.
@@ -175,8 +196,9 @@ func (e *Editor) mapValue() int {
 // PutMapCell puts the selected tile (or character) at a map cell as one undo
 // step.
 func (e *Editor) PutMapCell(x, y int) {
-	v := e.mapValue()
+	v, gen := e.mapValue(), e.tm.Gen(gfx.PartMap)
 	e.assign(func() error { return e.tm.SetMapCell(x, y, v) })
+	e.noteMapCells(image.Rect(x, y, x+1, y+1), gen)
 }
 
 // PutTileCell puts the selected character at cell (x, y) of the selected tile
@@ -322,18 +344,6 @@ func (e *Editor) renderTileChar(img *image.NRGBA) {
 	}
 }
 
-// pictureOf makes an image of colour indexes.
-func (e *Editor) pictureOf(pix []uint8, w, h int) paint.ImageOp {
-	img := image.NewNRGBA(image.Rect(0, 0, max(w, 1), max(h, 1)))
-	for i, c := range pix {
-		if i >= w*h {
-			break
-		}
-		img.SetNRGBA(i%w, i/w, e.rgb(int(c)))
-	}
-	return newOp(img)
-}
-
 // layoutTiles draws the body of the tile/map editor: the character canvas,
 // the character sheet and the selected tile, and the map.
 func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.Rectangle) {
@@ -357,7 +367,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	if e.tm.TileSystem() {
 		tw, thh = e.tm.TileSize()
 	}
-	tileTop := t.sheetR.Max.Y + 44
+	tileTop := t.sheetR.Max.Y + 62
 	t.tileZ = max(1, min(min((b.Dx()-8)/(8*tw), (b.Max.Y-tileTop-22)/(8*thh)), 16))
 	if t.tileZoom > 0 {
 		t.tileZ = min(t.tileZ, t.tileZoom)
@@ -393,12 +403,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	vw, vh = min(vw, mw-t.mapX), min(vh, mh-t.mapY)
 	t.tsScroll = min(max(t.tsScroll, 0), max(e.tilesTotalRows()-t.tsRows, 0))
 
-	k := tileKey{e.rev, t.sheetScroll, t.tile, t.mapX, t.mapY, t.mapZoom, rows, tw, thh, vw, vh, t.sheetZ, t.tileZ,
-		t.tsScroll, t.tsCols, t.tsRows, t.tsZ}
-	if !t.valid || k != t.key {
-		t.key, t.valid = k, true
-		e.buildTilePictures(rows, vw, vh)
-	}
+	e.syncTilePictures(rows, vw, vh)
 
 	e.tileSheetInput(gtx)
 	e.tileCellInput(gtx)
@@ -411,13 +416,26 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		cell := image.Rectangle{Min: o, Max: o.Add(image.Pt(8*t.sheetZ, 8*t.sheetZ))}
 		outline(gtx, cell, colSelect, 1)
 	}
-	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars()}),
+	uc, ut := e.usage()
+	// Characters that nothing shows are dimmed.
+	for i := range rows * 16 {
+		ch := t.sheetScroll*16 + i
+		if ch >= len(uc) {
+			break
+		}
+		if uc[ch] == 0 {
+			o := t.sheetR.Min.Add(image.Pt(i%16*8*t.sheetZ, i/16*8*t.sheetZ))
+			fill(gtx, image.Rectangle{Min: o, Max: o.Add(image.Pt(8*t.sheetZ, 8*t.sheetZ))}, colUnused)
+		}
+	}
+	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc, t.char)}),
 		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), colDim, 12)
+	text(gtx, th, e.usageSummary(uc, ut), image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim, 12)
 
 	if e.tm.TileSystem() {
 		fill(gtx, t.tileR, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))
 		drawImage(gtx, t.tileP, t.tileR.Min, float32(t.tileZ), float32(t.tileZ))
-		text(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile)}),
+		text(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile), "Uses": e.usesText(ut, t.tile)}),
 			image.Pt(b.Min.X+4, tileTop-20), colDim, 12)
 	} else {
 		text(gtx, th, e.tr.T("gfx_tm_no_tiles"), image.Pt(b.Min.X+4, tileTop-20), colDim, 12)
@@ -464,6 +482,9 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 			col, row := i%t.tsCols, i/t.tsCols-t.tsScroll
 			o := t.tsR.Min.Add(image.Pt(col*t.tsCellW, row*t.tsCellH))
 			cell := image.Rectangle{Min: o, Max: o.Add(image.Pt(t.tsCellW-t.tsZ, t.tsCellH-t.tsZ))}
+			if i < len(ut) && ut[i] == 0 {
+				fill(gtx, cell, colUnused)
+			}
 			if i == t.tile {
 				outline(gtx, cell, colSelect, 2)
 			} else {
@@ -475,63 +496,322 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		image.Pt(c.Min.X+4, mr.Max.Y+3), colDim, 12)
 }
 
+// colUnused dims what nothing uses.
+var colUnused = color.NRGBA{A: 150}
+
+// usage returns how much each character and tile is used (see
+// gfx.TileMap.Usage). It is worked out again when the map, the tiles or the
+// characters changed, but not in the middle of a stroke on the map.
+func (e *Editor) usage() (chars, tiles []int) {
+	t := &e.tiles
+	g := e.tm.Gens()
+	key := [4]uint32{g[gfx.PartMap], g[gfx.PartTiles], g[gfx.PartData], g[gfx.PartMeta]}
+	if !t.usageOK || (key != t.usageKey && t.painting == 0) {
+		t.usageChars, t.usageTiles = e.tm.Usage()
+		t.usageKey, t.usageOK = key, true
+	}
+	return t.usageChars, t.usageTiles
+}
+
+// Usage returns the number of cells that use each character and each tile
+// (see gfx.TileMap.Usage).
+func (e *Editor) Usage() (chars, tiles []int) {
+	if e.tm == nil {
+		return nil, nil
+	}
+	return e.usage()
+}
+
+func (e *Editor) usesText(uses []int, i int) string {
+	if i < 0 || i >= len(uses) || uses[i] == 0 {
+		return e.tr.T("gfx_tm_unused")
+	}
+	return e.tr.TF("gfx_tm_used", map[string]any{"N": uses[i]})
+}
+
+func countUsed(uses []int) (n int) {
+	for _, u := range uses {
+		if u > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// usageSummary is the line under the character sheet: what is in use, and the
+// size of the exports.
+func (e *Editor) usageSummary(chars, tiles []int) string {
+	m := map[string]any{"CU": countUsed(chars), "CN": e.tm.Chars(), "B": e.tm.DataBytes()}
+	if !e.tm.TileSystem() {
+		return e.tr.TF("gfx_tm_usage_nt", m)
+	}
+	m["TU"], m["TN"] = countUsed(tiles), e.tm.Tiles()
+	return e.tr.TF("gfx_tm_usage", m)
+}
+
+// ---- optimise ----
+
+// OptimiseTiles is the Optimise button. The first press says what would
+// change (the question); the second, when nothing changed meanwhile, does it
+// as one undo step. See gfx.TileMap.Optimise.
+func (e *Editor) OptimiseTiles() {
+	t := &e.tiles
+	if t.optPlan != nil && t.optGens == e.tm.Gens() {
+		e.OptimiseNow()
+		return
+	}
+	t.optPlan = nil
+	rep := e.tm.PlanOptimise()
+	e.rev++
+	if rep.Nothing() {
+		e.msg = e.tr.T("gfx_tm_opt_nothing")
+		return
+	}
+	t.optPlan, t.optGens = &rep, e.tm.Gens()
+	args := map[string]any{
+		"Chars": rep.CharsRemoved, "CharsDup": rep.CharsDup, "CharsUnused": rep.CharsRemoved - rep.CharsDup,
+		"Tiles": rep.TilesRemoved, "TilesDup": rep.TilesDup, "TilesUnused": rep.TilesRemoved - rep.TilesDup,
+		"Bytes": rep.BytesSaved}
+	if e.tm.TileSystem() {
+		e.msg = e.tr.TF("gfx_tm_opt_ask", args)
+	} else {
+		e.msg = e.tr.TF("gfx_tm_opt_ask_nt", args)
+	}
+	e.addOptWarn(rep)
+}
+
+func (e *Editor) addOptWarn(rep gfx.OptimiseReport) {
+	if rep.Over {
+		e.msg += " " + e.tr.TF("gfx_tm_opt_warn", map[string]any{"N": rep.CharsLeft, "Limit": rep.CharLimit})
+	}
+}
+
+// OptimisePending reports that the Optimise question was asked and is waiting
+// for the second press.
+func (e *Editor) OptimisePending() bool {
+	return e.tiles.optPlan != nil && e.tiles.optGens == e.tm.Gens()
+}
+
+// OptimiseNow optimises without asking.
+func (e *Editor) OptimiseNow() {
+	t := &e.tiles
+	t.optPlan = nil
+	var rep gfx.OptimiseReport
+	e.assign(func() (err error) { rep, err = e.tm.Optimise(); return err })
+	if rep.Nothing() {
+		return
+	}
+	if t.char < len(rep.CharMap) {
+		t.char = max(rep.CharMap[t.char], 0)
+	}
+	if t.tile < len(rep.TileMap) {
+		t.tile = max(rep.TileMap[t.tile], 0)
+	}
+	t.anchor, t.mapSel = -1, nil
+	t.clamp(e.tm)
+	e.msg = e.tr.TF("gfx_tm_opt_done", map[string]any{"Chars": rep.CharsRemoved, "Tiles": rep.TilesRemoved, "Bytes": rep.BytesSaved})
+	e.addOptWarn(rep)
+}
+
 func hex4(v int) string {
 	const hex = "0123456789ABCDEF"
 	return "$" + string([]byte{hex[v>>12&15], hex[v>>8&15], hex[v>>4&15], hex[v&15]})
 }
 
-func (e *Editor) buildTilePictures(rows, vw, vh int) {
+// palTable is the palette as bytes of NRGBA pixels.
+func (e *Editor) palTable() (pal [16][4]uint8) {
+	for i := range pal {
+		c := e.rgb(i)
+		pal[i] = [4]uint8{c.R, c.G, c.B, 255}
+	}
+	return pal
+}
+
+// newRGBAOp makes an image operation of a picture that is kept by the editor:
+// Gio uses an RGBA image as it is, where it copies any other kind. The
+// pictures are opaque or transparent black, which RGBA holds as it is.
+func newRGBAOp(img *image.RGBA) paint.ImageOp {
+	op := paint.NewImageOp(img)
+	op.Filter = paint.FilterNearest
+	return op
+}
+
+// putPixels copies a picture of colour indexes (stride pixels wide, w x h of
+// it) into img with its top left corner at (ox, oy), writing Pix directly.
+func putPixels(img *image.RGBA, pal *[16][4]uint8, pix []uint8, stride, w, h, ox, oy int) {
+	for y := 0; y < h; y++ {
+		row := pix[y*stride : y*stride+w]
+		o := img.PixOffset(ox, oy+y)
+		dst := img.Pix[o : o+4*w]
+		for x, c := range row {
+			copy(dst[4*x:4*x+4], pal[c&15][:])
+		}
+	}
+}
+
+// pictureOf makes an image of colour indexes.
+func (e *Editor) pictureOf(pix []uint8, w, h int) paint.ImageOp {
+	img := image.NewRGBA(image.Rect(0, 0, max(w, 1), max(h, 1)))
+	pal := e.palTable()
+	if w > 0 && h > 0 && len(pix) >= w*h {
+		putPixels(img, &pal, pix, w, w, h, 0, 0)
+	}
+	return newRGBAOp(img)
+}
+
+// gensOf keeps the change counters of the given parts and zeroes the rest.
+func (e *Editor) gensOf(ps ...gfx.Part) (o gfx.Gens) {
+	g := e.tm.Gens()
+	for _, p := range ps {
+		o[p] = g[p]
+	}
+	return o
+}
+
+// syncTilePictures draws again what changed since the last frame: the
+// character sheet when characters, attributes or colours changed, the tile
+// and the tile sheet when tiles did, and the map picture when anything it
+// shows did. When only map cells changed and the edit named them (see
+// noteMapCells) just those cells are painted into the picture.
+func (e *Editor) syncTilePictures(rows, vw, vh int) {
 	t := &e.tiles
+	chars := []gfx.Part{gfx.PartData, gfx.PartColour, gfx.PartRegs, gfx.PartMeta}
+	withTiles := []gfx.Part{gfx.PartData, gfx.PartColour, gfx.PartRegs, gfx.PartMeta, gfx.PartTiles, gfx.PartCellAttr, gfx.PartTileColour}
+	withMap := append(withTiles[:7:7], gfx.PartMap)
 	// The sheet: the visible rows of the character sheet, each character in
 	// its own colour.
-	img := image.NewNRGBA(image.Rect(0, 0, 128, 8*rows))
+	if k := (picKey{g: e.gensOf(chars...), pal: e.pal, n0: t.sheetScroll, n1: rows}); !t.okSheet || k != t.kSheet {
+		t.kSheet, t.okSheet = k, true
+		e.buildSheet(rows)
+	}
+	if e.tm.TileSystem() {
+		if k := (picKey{g: e.gensOf(withTiles...), pal: e.pal, n0: t.tile}); !t.okTile || k != t.kTile {
+			t.kTile, t.okTile = k, true
+			pix, w, h := e.tm.RenderTile(t.tile)
+			t.tileP = e.pictureOf(pix, w, h)
+		}
+	}
+	km := picKey{g: e.gensOf(withMap...), pal: e.pal, n0: t.mapX, n1: t.mapY, n2: vw, n3: vh}
+	if !t.okMap || km != t.kMap {
+		if !t.okMap || !e.paintDirtyCells(km) {
+			e.buildMap(vw, vh)
+		}
+		t.kMap, t.okMap = km, true
+	}
+	t.dirty, t.dirtyAll = t.dirty[:0], false
+	if t.tsR.Empty() {
+		t.tsP, t.okTS = paint.ImageOp{}, false
+		return
+	}
+	if k := (picKey{g: e.gensOf(withTiles...), pal: e.pal, n0: t.tsScroll, n1: t.tsCols, n2: t.tsRows, n3: t.tsZ}); !t.okTS || k != t.kTS {
+		t.kTS, t.okTS = k, true
+		e.buildTileSheet()
+	}
+}
+
+func (e *Editor) buildSheet(rows int) {
+	t := &e.tiles
+	t.sheetBuilds++
+	img := image.NewRGBA(image.Rect(0, 0, 128, 8*rows))
+	pal := e.palTable()
+	var pix [64]uint8
 	for r := 0; r < rows; r++ {
 		for c := 0; c < 16; c++ {
 			ch := (t.sheetScroll+r)*16 + c
 			if ch >= e.tm.Chars() {
 				continue
 			}
-			pix := e.tm.RenderChar(ch, charColour(e.tm, ch))
-			for y := 0; y < 8; y++ {
-				for x := 0; x < 8; x++ {
-					img.SetNRGBA(c*8+x, r*8+y, e.rgb(int(pix[y*8+x])))
-				}
-			}
+			e.tm.DrawChar(pix[:], 8, 0, 0, ch, charColour(e.tm, ch))
+			putPixels(img, &pal, pix[:], 8, 8, 8, c*8, r*8)
 		}
 	}
-	t.sheet = newOp(img)
-	if e.tm.TileSystem() {
-		pix, w, h := e.tm.RenderTile(t.tile)
-		t.tileP = e.pictureOf(pix, w, h)
-	}
+	t.sheet = newRGBAOp(img)
+}
+
+// buildMap draws the visible cells of the map from scratch.
+func (e *Editor) buildMap(vw, vh int) {
+	t := &e.tiles
+	t.mapBuilds++
 	pix, w, h := e.tm.RenderMap(t.mapX, t.mapY, vw, vh)
-	t.mapP = e.pictureOf(pix, w, h)
-	t.tsP = paint.ImageOp{}
-	if !t.tsR.Empty() {
-		tw, th := e.tm.TileSize()
-		// One pixel between the tiles stays transparent.
-		img := image.NewNRGBA(image.Rect(0, 0, t.tsCols*(8*tw+1), t.tsRows*(8*th+1)))
-		var pal [16][4]uint8
-		for i := range pal {
-			c := e.rgb(i)
-			pal[i] = [4]uint8{c.R, c.G, c.B, 255}
-		}
-		for i := 0; i < t.tsCols*t.tsRows; i++ {
-			n := t.tsScroll*t.tsCols + i
-			if n >= e.tm.Tiles() {
-				break
-			}
-			pix, w, h := e.tm.RenderTile(n)
-			ox, oy := i%t.tsCols*(8*tw+1), i/t.tsCols*(8*th+1)
-			for y := 0; y < h; y++ {
-				o := img.PixOffset(ox, oy+y)
-				for x := 0; x < w; x++ {
-					copy(img.Pix[o+4*x:o+4*x+4], pal[pix[y*w+x]&15][:])
-				}
-			}
-		}
-		t.tsP = newOp(img)
+	w, h = max(w, 1), max(h, 1)
+	if t.mapImg == nil || t.mapImg.Rect.Dx() != w || t.mapImg.Rect.Dy() != h {
+		t.mapImg = image.NewRGBA(image.Rect(0, 0, w, h))
 	}
+	pal := e.palTable()
+	if len(pix) >= w*h {
+		putPixels(t.mapImg, &pal, pix, w, w, h, 0, 0)
+	}
+	t.mapP = newRGBAOp(t.mapImg)
+}
+
+// noteMapCells tells the editor that only the map cells of r (Max exclusive)
+// were changed since gen, the counter of the map before the edit, so that the
+// map picture is mended in place instead of drawn again.
+func (e *Editor) noteMapCells(r image.Rectangle, gen uint32) {
+	t := &e.tiles
+	if len(t.dirty) == 0 {
+		t.dirtyFrom = gen
+	} else if gen != t.dirtyTo {
+		t.dirtyAll = true // something else changed the map in between
+	}
+	if len(t.dirty) < 64 {
+		t.dirty = append(t.dirty, r)
+	} else {
+		t.dirtyAll = true
+	}
+	t.dirtyTo = e.tm.Gen(gfx.PartMap)
+}
+
+// paintDirtyCells paints the noted map cells into the map picture when they
+// are the only change (nk is the new key). It reports false when the picture
+// has to be drawn again.
+func (e *Editor) paintDirtyCells(nk picKey) bool {
+	t := &e.tiles
+	old := t.kMap
+	nk.g[gfx.PartMap] = old.g[gfx.PartMap]
+	if nk != old || t.dirtyAll || len(t.dirty) == 0 || t.mapImg == nil ||
+		t.dirtyFrom != old.g[gfx.PartMap] || t.dirtyTo != e.tm.Gen(gfx.PartMap) {
+		return false
+	}
+	tw, th := 1, 1
+	if e.tm.TileSystem() {
+		tw, th = e.tm.TileSize()
+	}
+	cw, ch := 8*tw, 8*th
+	if cap(t.pix) < cw*ch {
+		t.pix = make([]uint8, cw*ch)
+	}
+	pix := t.pix[:cw*ch]
+	pal := e.palTable()
+	vis := image.Rect(t.mapX, t.mapY, t.mapX+t.mapImg.Rect.Dx()/cw, t.mapY+t.mapImg.Rect.Dy()/ch)
+	for _, r := range t.dirty {
+		r = r.Intersect(vis)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				e.tm.DrawMapCell(pix, cw, 0, 0, x, y)
+				putPixels(t.mapImg, &pal, pix, cw, cw, ch, (x-t.mapX)*cw, (y-t.mapY)*ch)
+			}
+		}
+	}
+	t.mapP = newRGBAOp(t.mapImg)
+	return true
+}
+
+func (e *Editor) buildTileSheet() {
+	t := &e.tiles
+	tw, th := e.tm.TileSize()
+	// One pixel between the tiles stays transparent.
+	img := image.NewRGBA(image.Rect(0, 0, t.tsCols*(8*tw+1), t.tsRows*(8*th+1)))
+	pal := e.palTable()
+	for i := 0; i < t.tsCols*t.tsRows; i++ {
+		n := t.tsScroll*t.tsCols + i
+		if n >= e.tm.Tiles() {
+			break
+		}
+		pix, w, h := e.tm.RenderTile(n)
+		putPixels(img, &pal, pix, w, w, h, i%t.tsCols*(8*tw+1), i/t.tsCols*(8*th+1))
+	}
+	t.tsP = newRGBAOp(img)
 }
 
 // tilesTotalRows is the number of rows of the tile sheet.
@@ -982,9 +1262,12 @@ func (e *Editor) tileMapInput(gtx layout.Context) {
 }
 
 func (e *Editor) paintMap(x, y int) {
+	gen := e.tm.Gen(gfx.PartMap)
 	if err := e.tm.SetMapCell(x, y, e.mapValue()); err != nil {
 		e.refuse(err)
+		return
 	}
+	e.noteMapCells(image.Rect(x, y, x+1, y+1), gen)
 }
 
 func (e *Editor) pickMap(x, y int) {
@@ -1069,7 +1352,10 @@ func (e *Editor) tileItems() [][]item {
 			{id: "ttrot", label: tr.T("gfx_tm_tile_rot"), act: func() { e.RotateTile(true) }},
 			{id: "ttrotl", label: tr.T("gfx_tm_tile_rotl"), act: func() { e.RotateTile(false) }},
 			{id: "ttch", label: tr.T("gfx_tm_tile_chars"), on: e.tiles.turnChars, act: func() { e.SetTurnChars(!e.tiles.turnChars) }},
+			{id: "topt", label: tr.T("gfx_tm_optimise"), on: e.OptimisePending(), act: e.OptimiseTiles},
 		})
+	} else {
+		rows = append(rows, []item{{id: "topt", label: tr.T("gfx_tm_optimise"), on: e.OptimisePending(), act: e.OptimiseTiles}})
 	}
 	return rows
 }
@@ -1151,8 +1437,9 @@ func (e *Editor) SelectMapCells(r image.Rectangle) {
 // FillMapRect fills the cells of r (Max exclusive) with the selected tile (or
 // character without tiles) as one undo step.
 func (e *Editor) FillMapRect(r image.Rectangle) {
-	v := e.mapValue()
+	v, gen := e.mapValue(), e.tm.Gen(gfx.PartMap)
 	e.assign(func() error { return e.tm.FillMap(r.Min.X, r.Min.Y, r.Dx(), r.Dy(), v) })
+	e.noteMapCells(r, gen)
 }
 
 // FloodMap replaces the cells connected to (x, y) that have its value with the

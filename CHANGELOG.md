@@ -41,6 +41,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   ones and respecting the character limit); map keys (arrows or hjkl, Shift
   for a screen, Home/End, `[` `]` tiles, `,` `.` characters), a 40x25 or 38x24
   screen frame, and a typed map size.
+- Tile/map editor: use counts (unused characters and tiles are dimmed, the
+  info lines say "used Nx", a summary line shows chars and tiles in use and
+  the size of the `.bin` exports) and **Optimise**: it removes unused
+  characters and tiles and merges duplicates (same image, and the same
+  attribute under the colour per character; same cells, and the same colour
+  per tile or per cell colour, and the same tag), renumbers the map, tells
+  "N chars, M tiles removed, X bytes saved" and warns when more than 256
+  characters (64 in ECM) remain. The first press asks what would change, the
+  second does it as one undo step.
+- Tile/map editor: the undo history keeps only the parts that changed (adding
+  a character no longer copies the map) and is capped at 32 MB, dropping the
+  oldest steps, so a huge map cannot grow memory without bound. Painting the
+  map repaints only the changed cells, and the character sheet, tile and tile
+  sheet are drawn again only when their data changed (one cell on a 1920x1080
+  view takes about 5 microseconds).
 - A raw charset `.bin` of N x 8 bytes (1 to 256 characters) opens in the
   charset editor and is saved with the same size.
 - Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
