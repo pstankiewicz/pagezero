@@ -448,7 +448,8 @@ func (e *Editor) command(gtx layout.Context, ev key.Event) {
 	}
 	// Carets above and below, column selection by keyboard.
 	if arrow && alt {
-		caretKey := ev.Modifiers.Contain(key.ModCtrl) || runtime.GOOS == "darwin" && short
+		caretKey := ev.Modifiers.Contain(key.ModCtrl) || runtime.GOOS == "darwin" && short ||
+			runtime.GOOS != "darwin" && ev.Modifiers == key.ModAlt
 		if caretKey && !shift && (ev.Name == key.NameUpArrow || ev.Name == key.NameDownArrow) {
 			e.box = nil
 			if ev.Name == key.NameUpArrow {

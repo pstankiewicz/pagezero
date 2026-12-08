@@ -140,6 +140,10 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code
 	case ide.CmdToolLintClear:
 		return len(s.lint) > 0
+	case ide.CmdAsmTestRun:
+		return code && !s.asmt.running
+	case ide.CmdAsmTestClear:
+		return len(s.asmt.probs) > 0 || s.asmt.running
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
@@ -303,6 +307,7 @@ func (s *state) initMenu() {
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
 			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate), sepItem,
+				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {

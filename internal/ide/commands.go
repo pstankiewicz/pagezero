@@ -137,6 +137,12 @@ const (
 	CmdToolLint      Command = "tools.lint"
 	CmdToolLintClear Command = "tools.lintClear"
 
+	// CmdAsmTestRun runs the 6502 unit tests (the "; @test" directives of
+	// the program's sources) on the built-in CPU core, without VICE, and
+	// lists the results in the Problems panel; CmdAsmTestClear removes them.
+	CmdAsmTestRun   Command = "test.run"
+	CmdAsmTestClear Command = "test.clear"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
@@ -289,6 +295,7 @@ var AllCommands = []Command{
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdAsmTestRun, CmdAsmTestClear,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

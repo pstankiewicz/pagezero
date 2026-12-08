@@ -40,7 +40,8 @@ func menuCommands(s *state) []ide.Command {
 // handled by the focused editor; this test checks only that their label is
 // their key. In the Vim mode on Windows and Linux, Vim takes Ctrl+letter
 // (documented in the manual, "Keys Vim takes from the IDE"); there the key
-// checked is Ctrl+Shift+letter, which gives the command back.
+// checked is Ctrl+Shift+letter, which gives the command back, or Alt+letter
+// for the commands whose Ctrl+Shift+letter is another command (VimShadowed).
 func TestEveryMenuShortcutRunsItsCommand(t *testing.T) {
 	hostMac := runtime.GOOS == "darwin"
 	for _, preset := range []string{ide.PresetVSCode, ide.PresetJetBrains} {
@@ -102,27 +103,31 @@ func checkMenuKeys(t *testing.T, preset string, mac, vimOn bool) {
 			continue // no key, or a Ctrl+K chord, which the editor handles
 		}
 		b := keys[0]
+		shadowed := vimOn && !mac && len(b.Name) == 1 && b.Name[0] >= 'A' && b.Name[0] <= 'Z' && vimShadows(km, b)
 		if vimOn && !mac && label == "" {
-			// Vim takes this Ctrl+letter and Ctrl+Shift+letter is another
-			// command (VimShadowed, in the manual), or it is Ctrl+punctuation, which
-			// Vim takes: the menu shows no key.
-			if len(b.Name) == 1 && b.Name[0] >= 'A' && b.Name[0] <= 'Z' && !vimShadows(km, b) {
-				t.Errorf("%s: no key in the Vim mode, but it is not shadowed", c)
+			// Ctrl+punctuation, which Vim takes: the menu shows no key. Every
+			// Ctrl+letter has one (Ctrl+Shift, or Alt for VimShadowed).
+			if len(b.Name) == 1 && b.Name[0] >= 'A' && b.Name[0] <= 'Z' {
+				t.Errorf("%s: no key in the Vim mode", c)
 			}
 			continue
 		}
 		want := ide.FormatKey(b.Name, b.Modifiers, mac)
-		if vimOn && !mac && b.Modifiers == key.ModCtrl && vimCtrlKey(b.Name) {
+		if shadowed {
+			want = ide.FormatKey(b.Name, key.ModAlt, mac)
+		} else if vimOn && !mac && b.Modifiers == key.ModCtrl && vimCtrlKey(b.Name) {
 			want = ide.FormatKey(b.Name, key.ModCtrl|key.ModShift, mac)
 		}
 		if label != want {
 			t.Errorf("%s: the menu shows %q, its key is %q", c, label, want)
 		}
-		if b.Local {
+		if b.Local && !shadowed {
 			continue
 		}
 		mods := b.Modifiers
-		if vimOn && !mac && mods == key.ModCtrl && vimCtrlKey(b.Name) {
+		if shadowed {
+			mods = key.ModAlt
+		} else if vimOn && !mac && mods == key.ModCtrl && vimCtrlKey(b.Name) {
 			mods |= key.ModShift
 		}
 		ran = ran[:0]
