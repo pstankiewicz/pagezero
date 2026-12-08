@@ -68,7 +68,7 @@ Go + Gio. Go jest autorowi bliższy, kompiluje się w sekundy i daje jeden plik 
 | VICE | proces zewnętrzny, monitor binarny po TCP 127.0.0.1 | sprawdzone w C64 Studio |
 | Konfiguracja | TOML: użytkownika + projektu | projekt bez prawa wyboru programów |
 | Lokalizacja | go-i18n, pliki TOML per język w `embed.FS` | patrz zasada o języku |
-| Skrypty użytkownika | gopher-lua (czysty Go, piaskownica), faza późniejsza | bez cgo |
+| Skrypty użytkownika | gopher-lua (czysty Go, Lua 5.1, piaskownica) | bez cgo; zrobione po 1.1 (zob. Pomoc i narzędzia) |
 | Testy | `go test`, pliki golden, testy UI Gio renderowane bez okna, testy z prawdziwymi narzędziami pomijane bez narzędzi | ta sama dyscyplina co w pluginie |
 
 **Trzy platformy to wymóg, nie cel.** Wszystko kompiluje się i działa na Windows, Linux i macOS (amd64 i arm64):
@@ -311,6 +311,7 @@ Cała dokumentacja jest wbudowana i działa offline: F1 na dowolnym słowie otwi
 - Edytor hex dowolnych plików z podglądem jako grafika.
 - Disassembler `.prg` z interaktywnym oznaczaniem kodu i danych, eksport do źródła.
 - Lint wydajności 6502: przejście przez granicę strony w ciasnej pętli, `JSR`+`RTS` zamiast `JMP`, nieużywane etykiety.
+- **Skrypty użytkownika (Lua)**: pliki `.lua` w folderze `scripts` folderu konfiguracji użytkownika i projektu rejestrują polecenia (`pz.command`), które pojawiają się w palecie poleceń i w Narzędzia > Skrypty. Skrypty projektu wczytujemy tylko z zaufanego folderu; projekt nigdy nie wskazuje programu, a skrypt nie może żadnego uruchomić. Piaskownica: Lua 5.1 tylko z podstawowymi funkcjami (bez wczytywania plików i modułów), `string`, `table` i `math`; bez `os`, `io`, `debug`, `package` i `coroutine`. Każde uruchomienie ma świeży stan, limit czasu (3 s dla polecenia, 1 s przy wczytywaniu), limit pamięci, ograniczony stos wywołań oraz ograniczone napisy i wyjście. API `pz` czyta i zastępuje tekst i zaznaczenie pokazanego pliku (zmiana trafia do edytora w wątku okna jako jeden krok cofania i tylko wtedy, gdy plik nie zmienił się w czasie działania skryptu), pokazuje komunikat na pasku stanu, czyta pliki i listuje foldery projektu (tylko do odczytu, ścieżki nigdy nie wychodzą poza folder projektu) i podaje symbole pliku. Błędy i wypisane wiersze trafiają do panelu Problemy z plikiem i wierszem.
 
 ## Co przenosimy z C64 Studio
 

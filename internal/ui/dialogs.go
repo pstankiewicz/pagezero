@@ -280,6 +280,7 @@ func (s *state) saveDoc(od *openDoc) bool {
 	s.gitSaved(od)
 	s.csCheckOnSave(od)
 	s.symSaved(od)
+	s.scriptSaved(od)
 	s.previewSaved()
 	return true
 }

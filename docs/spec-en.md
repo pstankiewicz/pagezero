@@ -68,7 +68,7 @@ Go + Gio. Go is closer to the author, compiles in seconds and produces a single 
 | VICE | external process, binary monitor over TCP 127.0.0.1 | proven in C64 Studio |
 | Configuration | TOML: user + project | project has no right to choose programs |
 | Localization | go-i18n, TOML files per language in `embed.FS` | see the language principle |
-| User scripts | gopher-lua (pure Go, sandbox), later phase | no cgo |
+| User scripts | gopher-lua (pure Go, Lua 5.1, sandbox) | no cgo; done after 1.1 (see Help and tools) |
 | Tests | `go test`, golden files, Gio UI tests rendered without a window, tests with real tools skipped when the tools are missing | same discipline as in the plugin |
 
 **Three platforms are a requirement, not a goal.** Everything compiles and runs on Windows, Linux and macOS (amd64 and arm64):
@@ -311,6 +311,7 @@ All documentation is built in and works offline: F1 on any word opens its descri
 - Hex editor for arbitrary files with a preview as graphics.
 - `.prg` disassembler with interactive code/data marking, export to source.
 - 6502 performance lint: page boundary crossing in a tight loop, `JSR`+`RTS` instead of `JMP`, unused labels.
+- **User scripts (Lua)**: `.lua` files in the `scripts` folder of the user's config folder and of the project register commands (`pz.command`) that appear in the command palette and in Tools > Scripts. Project scripts load only from a trusted folder; a project never names a program and a script cannot start one. Sandbox: Lua 5.1 with only the basic functions (no file or module loading), `string`, `table` and `math`; no `os`, `io`, `debug`, `package` or `coroutine`. Each run has a fresh state, a time limit (3 s for a command, 1 s for loading), a memory limit, a bounded call stack and capped strings and output. The `pz` API reads and replaces the text and the selection of the shown file (applied on the window's goroutine as one undo step, only when the file did not change during the run), shows a status message, reads files and lists folders of the project (read-only, paths never leave the project folder) and lists the symbols of a file. Errors and printed lines go to the Problems panel with file and line.
 
 ## What we carry over from C64 Studio
 

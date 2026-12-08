@@ -30,6 +30,11 @@ first. User-facing facts are in the [manual](manual.md) and the
   Cmd+Q ask about unsaved files (singular and plural wording), drop of files,
   folders and pictures, key repeat on a Mac, home-folder indexing guard,
   Polish menus, documentation review. See `CHANGELOG.md` `[1.1.0]`.
+- **Lua user scripts (X17)** are on branch `f12-lua` (not in a release yet):
+  `internal/scripts` (sandbox, `pz` API, limits) and `internal/ui/scripts.go`
+  (loading, trust gating, palette and Tools > Scripts, Problems). Manual
+  section 14c. gopher-lua adds about 0.8 MiB to the stripped binary (see
+  Budgets and memory).
 - `tools/smoke` is a Linux window smoke harness (with the `-smoke-report`
   flag, a Windows script and a checklist); see its README.
 - Open: the Windows build has never been run on a real Windows (only
@@ -138,11 +143,27 @@ test fixtures, not documentation images.
 | Media | `internal/disk`, `internal/cart`, `internal/prginfo`, `internal/ultimate` |
 | Projects and Git | `internal/project`, `internal/templates`, `internal/pzpack`, `internal/portable`, `internal/gitrepo` (the user's `git`, no library), `internal/gitdiff` |
 | Help | `internal/guide` (hint strip), `internal/tutorial`, `internal/helpref` |
+| Scripts | `internal/scripts` (gopher-lua sandbox and the `pz` API, no UI), `internal/ui/scripts.go` |
 | Support | `internal/i18n` (EN and PL TOML), `internal/settings` (including trusted folders), `internal/noregexp`, `internal/leakcheck`, `internal/procstat` |
 | Tools | `tools/bench`, `tools/release`, `tools/icons` |
 | Vendored | `third_party/gioui.org` (Gio with patches), `third_party/libresidfp`, `third_party/miniaudio`; sha256 sums and licences in `third_party/README.md` and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) |
 
 Some design points that are easy to miss:
+
+- **Lua scripts** (`internal/scripts`): every load and run gets a fresh
+  `LState` with only base (no `dofile`, `loadfile`, `require`, `module`,
+  `getfenv`, `setfenv`, `collectgarbage`), `string`, `table` and `math`.
+  gopher-lua's own pattern matcher recurses once per matched character (a
+  fatal Go stack overflow on long strings) and cannot be interrupted, so
+  `find`, `match`, `gmatch`, `gsub` are a port of Lua 5.1's matcher with a
+  depth limit and a deadline check; `string.rep`, `string.format` (gopher-lua
+  passes the format to `fmt.Sprintf` unchecked) and `table.concat` are
+  bounded too. Time limit through `L.SetContext`; memory through a 5 ms watch
+  of `runtime/metrics` heap bytes (coarse: one huge concatenation can overshoot
+  before it fires). A run edits a copy of the text; the window applies the
+  result as one undo step only if the buffer version is unchanged. Project
+  scripts need a trusted folder; nothing is read or started without a
+  `scripts` folder.
 
 - **Trusted folders** (`internal/settings/trust.go`, `internal/ui/trust.go`):
   a list in the user's settings only; a project file never trusts itself.
@@ -181,6 +202,11 @@ Some design points that are easy to miss:
 | Key p99 | 8 ms |
 | Binary size, each release package | 25 MB |
 
+- Binary: main at 1.1.0 is 25,132,242 bytes stripped (23.97 MiB, macOS
+  arm64, `go build -trimpath -ldflags='-s -w'`); with the Lua scripts
+  (`f12-lua`) 25,975,906 bytes (24.77 MiB), +0.80 MiB, of which gopher-lua is
+  about 0.65 MiB. That leaves about 0.23 MiB to the 25 MiB budget before the
+  other open branches.
 - The owner decided to keep measuring the lifetime peak. On 2026-12-07 he
   raised the no-project budget from 60 to 70 MB (usability beats a tight
   number), and on 2026-12-08 to 75 MB for the native macOS menu bar (about

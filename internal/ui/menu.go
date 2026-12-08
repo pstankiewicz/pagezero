@@ -252,6 +252,10 @@ func (s *state) runCommand(c ide.Command) {
 	if !s.cmdEnabled(c) {
 		return
 	}
+	if c.IsScript() {
+		s.runScriptCmd(c)
+		return
+	}
 	if !s.disp.Do(c) {
 		s.status = s.tr.TF("status_no_command", map[string]any{"Name": string(c)})
 	}
@@ -354,6 +358,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
+				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
 				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins))
 		}},

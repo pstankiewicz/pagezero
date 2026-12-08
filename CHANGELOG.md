@@ -127,6 +127,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   and the editor. Names are translated (English and Polish). Gio hands them
   to the OS only on Android, so no desktop screen reader reads them yet; see
   the manual, section 20.1. Nothing changes on screen.
+- User scripts in Lua (gopher-lua, Lua 5.1): `.lua` files in the `scripts`
+  folder of your config folder and of the project add commands to the command
+  palette and to `Tools > Scripts`. A script can read and replace the text and
+  the selection, insert text, show a status message, read project files and
+  list the symbols of a file. Scripts run in a sandbox with no `os`, `io` or
+  module loading, so they cannot start programs or write files; project
+  scripts load only from a trusted folder. A run has a time and memory limit,
+  never blocks the window, and its change is one undo step. Errors and `print`
+  output go to the Problems panel with the file and line. See manual section
+  14c.
 
 ### Changed
 

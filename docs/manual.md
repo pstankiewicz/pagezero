@@ -62,6 +62,7 @@ Contents:
     - 14.5 [Exports as a program, as C and as bytes](#145-exports-as-a-program-as-c-and-as-bytes)
     - 14.6 [The same asset in two groups](#146-the-same-asset-in-two-groups)
 - 14b. [Programmer's tools](#14b-programmers-tools)
+- 14c. [User scripts (Lua)](#14c-user-scripts-lua)
 15. [Music and SID](#15-music-and-sid)
     - 15.1 [The SID panel (`View > SID`)](#151-the-sid-panel-view--sid)
     - 15.2 [HVSC browser](#152-hvsc-browser)
@@ -2665,6 +2666,145 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   Unused labels are found in the sources whatever the assembler is. `Clear Performance
   Hints` removes them.
 
+## 14c. User scripts (Lua)
+
+You can add your own commands to PageZero with small Lua scripts: change the
+selected text, insert generated tables, collect labels, read a project file.
+Scripts run in a sandbox: they cannot start a program, cannot write files,
+and can read only files of the open project.
+
+**Where scripts live.** PageZero reads every `.lua` file (at most 64 per
+folder) directly in two folders:
+
+- your own scripts: the `scripts` folder of your config folder
+  (`~/Library/Application Support/pagezero/scripts` on a Mac,
+  `%AppData%\pagezero\scripts` on Windows, `~/.config/pagezero/scripts` on
+  Linux, see [section 21](#21-where-files-live));
+- the project's scripts: the `scripts` folder of the project. They are loaded
+  only when you trust the project folder
+  ([section 18](#18-trusted-folders)): a script you have not read could
+  change your files when you run its command. Until then the status bar says
+  how many were not loaded.
+
+Scripts are read when a project opens, when you trust or stop trusting its
+folder, when you save a `.lua` file in one of the two folders, and with
+`Tools > Scripts > Reload Scripts`. `Tools > Scripts > Show Loaded Scripts`
+lists every script found with its state (its number of commands, an error,
+or "not trusted"); choose one to open it. Nothing is read or started when
+neither folder exists.
+
+**Commands.** A script registers commands; they appear in the command palette
+(`Mod+Shift+P`) as `Script: <title>` and in `Tools > Scripts`:
+
+```lua
+-- scripts/case.lua
+pz.command("upper", "Upper Case Selection", function()
+  local text = pz.selection()
+  if text == "" then
+    pz.status("Select some text first")
+    return
+  end
+  pz.replace_selection(text:upper())
+end)
+```
+
+A command works on a copy of the text of the shown file. When it finishes,
+its changes are put into the file as one undo step (Undo takes them back),
+but only if you did not edit the file while it ran; otherwise nothing is
+changed and the status bar says so. The window keeps working while a script
+runs; one script command runs at a time.
+
+**Limits.** A command may run for 3 seconds and the top level of a script
+(what runs when it is loaded) for 1 second; a script that uses about 128 MB
+more memory, calls itself more than about 200 levels deep or makes a string
+over 16 MB is stopped. The error goes to the Problems panel.
+
+**Errors and output.** Errors (a syntax error, `error(...)`, a call of
+something that is `nil`, a stopped script) and the lines `print` writes go to
+the Problems panel with the script's file and line; Enter or a click opens
+the script there. `print` keeps at most 200 lines of one run.
+
+**The language.** Scripts are Lua 5.1 (gopher-lua). They have the basic
+functions (`assert`, `error`, `pcall`, `xpcall`, `ipairs`, `pairs`, `next`,
+`select`, `type`, `tostring`, `tonumber`, `unpack`, `rawget`, `rawset`,
+`rawequal`, `getmetatable`, `setmetatable`, `print`, and `load` and
+`loadstring` for Lua source text) and the `string`, `table` and `math`
+libraries. There is no `os`, `io`, `debug`, `package`, `require`, `dofile`,
+`loadfile`, `coroutine`, `string.dump` or `collectgarbage`, and no `utf8`
+library (Lua 5.1 has none). Lua patterns work as in Lua 5.1; a pattern that
+backtracks for too long is stopped like any other slow script. Each run
+starts from a fresh state: global variables are not kept between runs.
+
+**The `pz` table.** Positions are byte positions starting at 1, as
+`string.sub` uses them.
+
+| Function | What it does |
+| --- | --- |
+| `pz.command(id, title, fn)` | registers a command: `id` is 1 to 40 letters, digits, `_`, `-` or `.`, unique in the script; `title` is what the palette shows; `fn` runs when the command is chosen. At most 32 per script. |
+| `pz.text()` | the whole text of the shown file |
+| `pz.set_text(s)` | replaces the whole text |
+| `pz.selection()` | the selected text, its first and its last position; with nothing selected, `""`, the caret position and one less |
+| `pz.replace_selection(s)` | replaces the selection (or inserts at the caret) and selects the new text |
+| `pz.insert(s)` | inserts at the caret (replacing the selection) and puts the caret after it |
+| `pz.caret()` | the caret's line and column, both from 1 (the column counts bytes) |
+| `pz.file()` | the shown file's path in the project (`src/main.asm`), its name when it is outside the project, or `nil` |
+| `pz.status(msg)` | shows a message in the status bar when the command ends |
+| `pz.read_file(path)` | the text of a project file (at most 4 MB), or `nil` and a message |
+| `pz.list_files([folder])` | the names in a project folder (the project folder itself by default), sorted, folders with a `/` at the end, at most 1000; or `nil` and a message |
+| `pz.symbols([path])` | the labels, constants, macros and functions of the shown file, or of a project file: a list of tables with `name`, `kind` (`label`, `const`, `macro`, `func`, `line`, `block`, `var`, `type`), `line` and `col` |
+
+The editor functions (`text`, `set_text`, `selection`, `replace_selection`,
+`insert`, `caret`) work only inside a command and when a text file is shown;
+otherwise they raise an error. Text uses `\n` line ends whatever the file has
+on disk; PageZero writes the file's own line ends when you save it.
+
+**Paths** for `read_file`, `list_files` and `symbols` follow the rules of
+project paths ([section 8](#8-projects-pagezerotoml)): relative, with `/`
+between folders, no `..`, no drive letter, colon or backslash. A path that
+leads outside the project folder, also through a symbolic link, is refused;
+so are devices and other files that are not plain files. Without a project
+nothing can be read.
+
+**More examples.**
+
+```lua
+-- Insert a table of the labels of the shown file as comments.
+pz.command("labels", "List Labels as Comments", function()
+  local out = {}
+  for _, s in ipairs(pz.symbols()) do
+    if s.kind == "label" then
+      out[#out + 1] = string.format("; %-16s line %d", s.name, s.line)
+    end
+  end
+  pz.insert(table.concat(out, "\n") .. "\n")
+end)
+
+-- Count the lines of every source in src/.
+pz.command("count", "Count Source Lines", function()
+  local total = 0
+  for _, name in ipairs(pz.list_files("src") or {}) do
+    local text = pz.read_file("src/" .. name)
+    if text then
+      local _, n = text:gsub("\n", "")
+      print(name, n)
+      total = total + n
+    end
+  end
+  pz.status("Lines in src: " .. total)
+end)
+
+-- Turn the selected decimal numbers into $hex.
+pz.command("tohex", "Decimal to Hex", function()
+  local s = pz.selection()
+  pz.replace_selection((s:gsub("%d+", function(d)
+    return string.format("$%02x", tonumber(d))
+  end)))
+end)
+```
+
+A project file never names a program to run, and neither does a script:
+there is no way for a script to start one.
+
 ## 15. Music and SID
 
 ![The SID player](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/sid-player.png)
@@ -2978,6 +3118,10 @@ zpasm, run no project code and need no trust.
 The Git panel ([section 9.1](#91-the-git-panel)) also needs a trusted folder: a repository can name
 programs in its own configuration.
 
+The Lua scripts in the project's `scripts` folder are loaded only from a
+trusted folder ([section 14c](#14c-user-scripts-lua)); your own scripts in the
+config folder are always loaded.
+
 `File > Trust Project Folder...` (after a confirmation) adds the folder to
 `[trust] folders` in your settings; a folder is trusted with everything below
 it. `Stop Trusting Project Folder` removes it. A project file can never trust
@@ -3179,7 +3323,7 @@ key (section 19).
 
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Settings, `keymap.toml`, `vim.toml`, `session.json` | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
+| Settings, `keymap.toml`, `vim.toml`, `session.json`, your `scripts` folder | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
 | Cache (HVSC index, clangd flags) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
 | The program | `/Applications/PageZero.app` | where you unzipped it, or `%LOCALAPPDATA%\Programs\PageZero` | `/usr/bin/pagezero` (deb) or where you put it |
 

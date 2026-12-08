@@ -38,6 +38,7 @@ type palItem struct {
 	line     int // a reference: the 0-based line and column it goes to
 	col      int
 	file     string // a project-relative file the reference or symbol is in; "" for the shown file
+	abs      string // a file outside the project to open (a user script)
 }
 
 type palette struct {
@@ -52,7 +53,8 @@ type palette struct {
 	box    hit
 	hits   [palRows]*hit
 	idx    *ide.FileIndex
-	titles []string // translated titles of AllCommands
+	titles []string      // translated titles of the commands in cmds
+	cmds   []ide.Command // AllCommands and the commands of scripts
 	query  string
 	line   int // the 1-based line typed after the file name ("main.asm:40"), 0 for none
 
@@ -112,9 +114,14 @@ func (s *state) openPalette(files bool) {
 	if files {
 		s.ensureIndex()
 	} else {
-		p.titles = p.titles[:0]
+		p.titles, p.cmds = p.titles[:0], p.cmds[:0]
 		for _, c := range ide.AllCommands {
 			p.titles = append(p.titles, s.cmdTitle(c))
+			p.cmds = append(p.cmds, c)
+		}
+		for _, c := range s.scr.order {
+			p.titles = append(p.titles, s.cmdTitle(c))
+			p.cmds = append(p.cmds, c)
 		}
 	}
 	s.refilter()
@@ -172,7 +179,7 @@ func (s *state) refilter() {
 		}
 	} else {
 		for _, r := range ide.RankFuzzy(p.query, p.titles, palMax) {
-			c := ide.AllCommands[r.Index]
+			c := p.cmds[r.Index]
 			p.items = append(p.items, palItem{cmd: c, title: p.titles[r.Index], shortcut: s.shortcut(c), enabled: s.cmdEnabled(c)})
 		}
 	}
@@ -192,7 +199,9 @@ func (s *state) paletteRun(i int) {
 	if p.refMode {
 		p.open = false
 		s.refocus()
-		if it.file != "" {
+		if it.abs != "" {
+			s.openPath(it.abs)
+		} else if it.file != "" {
 			s.openFileLine(it.file, it.line+1, it.col)
 		} else if t := s.fgroup().cur(); t != nil && t.od != nil {
 			gotoPos(t.ed, it.line, it.col)
