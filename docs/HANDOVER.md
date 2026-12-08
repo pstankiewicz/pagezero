@@ -177,6 +177,13 @@ Some design points that are easy to miss:
 - What was done about RAM, so it is not rediscovered:
   - `internal/ui/metallayer_darwin.go` caps the Metal layer at 2 drawables and
     the default window is 900x630 dp (`docs/notes/macos-drawables-ram.md`);
+  - the second drawable (9 MB) came from a redraw Gio made on
+    `windowDidChangeScreen:`, which macOS sends after the first frame of most
+    launches (more often with the native menu bar). The vendored Gio now
+    redraws on a screen change only when the scale changes
+    (`pagezero-macos-screenchange.patch`); the usual no-project peak dropped
+    from about 62.5 to about 53.5 MB. The native menu bar itself costs about
+    4.2 MB (numbers in `docs/notes/macos-drawables-ram.md`);
   - the Gio macOS Configure scale bug (window grew to 1800x891 pt, 38 MB) is
     fixed in `third_party/gioui.org` (`pagezero-macos-scale.patch`,
     `docs/notes/gio-macos-configure-scale.md`);
@@ -195,7 +202,8 @@ Some design points that are easy to miss:
   ([`release.md`](release.md)).
 - Gio is vendored in `third_party/gioui.org` with a small set of patches
   (`PAGEZERO.md` there lists them; re-apply them on a Gio upgrade):
-  the macOS scale fix and a one-file Wayland patch so wlroots does not cancel
+  the macOS scale fix, the macOS key repeat, no redraw on a screen change at
+  the same scale, and a one-file Wayland patch so wlroots does not cancel
   drags. Gio 0.10.3 has no file drop; PageZero drops files through the native
   window handle (`internal/ui/nativedrop*.go`, `docs/notes/gio-drag-drop.md`).
 - Vim mode is PageZero's own engine (`internal/editor/vim`); on Windows and
