@@ -217,6 +217,12 @@ func (p *dockPainter) zone(r image.Rectangle, act func()) {
 	p.d.zones = append(p.d.zones, zone{r.Add(p.org), act})
 }
 
+// zoneS is zone with a semantic description for the same rectangle.
+func (p *dockPainter) zoneS(r image.Rectangle, act func(), d sem) {
+	p.zone(r, act)
+	semOnly(p.gtx, r.Add(p.org), d)
+}
+
 func (p *dockPainter) fill(r image.Rectangle, c color.NRGBA) {
 	paint.FillShape(p.gtx.Ops, c, clip.Rect(r.Add(p.org)).Op())
 }
@@ -363,6 +369,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	defer clip.Rect{Max: dims}.Push(gtx.Ops).Pop()
 	pp := &dockPainter{gtx: gtx, th: th, d: d, size: size}
 	pp.fill(image.Rectangle{Max: dims}, colBg)
+	sem{label: s.tr.T("a11y_dock"), desc: s.tr.T("a11y_panel")}.add(gtx.Ops)
 	event.Op(gtx.Ops, &d.tag)
 
 	// The tab strip on top.
@@ -524,9 +531,9 @@ func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, strip
 			rc = colText
 		}
 		pp.text(left.Min.X+d.cw/2, 1, aw, "<", lc)
-		pp.zone(left, func() { d.tabScroll = max(d.tabScroll-step, 0) })
+		pp.zoneS(left, func() { d.tabScroll = max(d.tabScroll-step, 0) }, sem{role: roleButton, label: s.tr.T("a11y_tabs_prev"), disabled: d.tabScroll == 0})
 		pp.text(right.Min.X+d.cw/2, 1, aw, ">", rc)
-		pp.zone(right, func() { d.tabScroll = min(d.tabScroll+step, maxScroll) })
+		pp.zoneS(right, func() { d.tabScroll = min(d.tabScroll+step, maxScroll) }, sem{role: roleButton, label: s.tr.T("a11y_tabs_next"), disabled: d.tabScroll >= maxScroll})
 	} else {
 		d.tabScroll = 0
 	}
@@ -544,7 +551,7 @@ func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, strip
 			}
 			pp.text(x+d.cw, 1, sl.w, sl.name, c)
 			if vis := r.Intersect(area); !vis.Empty() {
-				pp.zone(vis, func() { s.selectTab(tab) })
+				pp.zoneS(vis, func() { s.selectTab(tab) }, sem{role: roleTab, label: sl.name, selected: tab == d.tab})
 			}
 		}
 	}()

@@ -6,7 +6,6 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
-	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -81,12 +80,7 @@ func areaEvents(gtx layout.Context, tag *hit, kinds pointer.Kind, horiz bool) []
 
 // areaOp registers the pointer area of a tag at r; see areaEvents.
 func areaOp(gtx layout.Context, tag *hit, r image.Rectangle, cursor pointer.Cursor) {
-	st := op.Offset(r.Min).Push(gtx.Ops)
-	cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
-	cursor.Add(gtx.Ops)
-	event.Op(gtx.Ops, tag)
-	cl.Pop()
-	st.Pop()
+	areaOpS(gtx, tag, r, cursor, sem{})
 }
 
 // fill paints a rectangle.
@@ -228,12 +222,12 @@ type splitter struct {
 // drag draws nothing: it registers the bar's pointer area at r and returns
 // the distance in pixels the bar should move along the axis (x when
 // vertical, else y), and whether the drag ended.
-func (sp *splitter) drag(gtx layout.Context, r image.Rectangle, vertical bool) (delta int, ended bool) {
+func (sp *splitter) drag(gtx layout.Context, r image.Rectangle, vertical bool, label string) (delta int, ended bool) {
 	cur := pointer.CursorRowResize
 	if vertical {
 		cur = pointer.CursorColResize
 	}
-	evs := area(gtx, &sp.tag, r, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel, cur)
+	evs := areaS(gtx, &sp.tag, r, pointer.Press|pointer.Drag|pointer.Release|pointer.Cancel, cur, btnSem(label))
 	pos := func(p f32.Point) float32 {
 		if vertical {
 			return p.X

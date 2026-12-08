@@ -107,6 +107,10 @@ func rgb(c uint32) color.NRGBA {
 
 // Editor is the state of one editor view on a buffer.
 type Editor struct {
+	// SemanticLabel is the accessible name of the text area (the file's
+	// name); the owner sets it.
+	SemanticLabel string
+
 	// CtrlClickMenu makes Ctrl+click a right click, as on macOS, where Gio
 	// reports it as a primary press with Ctrl held. On by default there.
 	CtrlClickMenu bool

@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/io/transfer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -55,6 +56,12 @@ func (e *Editor) registerInput(gtx layout.Context) {
 	event.Op(gtx.Ops, e)
 	pointer.CursorText.Add(gtx.Ops)
 	key.InputHintOp{Tag: e, Hint: key.HintText}.Add(gtx.Ops)
+	// Accessibility: a text editor with a name. The text itself is not
+	// exposed; Gio has no text interface for assistive technology.
+	semantic.Editor.Add(gtx.Ops)
+	if e.SemanticLabel != "" {
+		semantic.LabelOp(e.SemanticLabel).Add(gtx.Ops)
+	}
 }
 
 // Key bindings, besides the usual editing keys (all with the platform's

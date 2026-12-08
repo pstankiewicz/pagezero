@@ -144,7 +144,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 		if b.on {
 			cur = pointer.CursorPointer
 		}
-		for _, pe := range area(gtx, t.hitFor(b.id), r, pointer.Press, cur) {
+		for _, pe := range areaS(gtx, t.hitFor(b.id), r, pointer.Press, cur, sem{role: roleButton, label: b.label, disabled: !b.on}) {
 			if pe.Kind == pointer.Press && b.on && pe.Buttons == pointer.ButtonPrimary {
 				clicked = b.act
 			}
@@ -206,7 +206,7 @@ func (s *state) layoutDiskList(gtx layout.Context, t *diskTab, r image.Rectangle
 		}
 	}
 	// The pointer: wheel and clicks anywhere in the list.
-	for _, pe := range area(gtx, &t.listTag, r, pointer.Press|pointer.Scroll, pointer.CursorDefault) {
+	for _, pe := range areaS(gtx, &t.listTag, r, pointer.Press|pointer.Scroll, pointer.CursorDefault, sem{label: s.tr.T("a11y_disk_dir"), desc: s.tr.T("a11y_tree")}) {
 		switch pe.Kind {
 		case pointer.Scroll:
 			t.scroll = min(max(t.scroll+int(pe.Scroll.Y)/rowH, 0), max(len(t.ents)-vis, 0))
@@ -306,7 +306,7 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 	ox, oy := r.Min.X+pad+labelW, r.Min.Y+pad
 	grid := image.Rect(ox, oy, ox+maxSpt*cs, oy+len(t.bam)*cs)
 	hoverT, hoverS := -1, -1
-	for _, pe := range area(gtx, &t.bamTag, grid, pointer.Press|pointer.Move|pointer.Leave, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &t.bamTag, grid, pointer.Press|pointer.Move|pointer.Leave, pointer.CursorPointer, sem{label: s.tr.T("a11y_disk_bam"), desc: s.tr.T("a11y_panel")}) {
 		tr, sc := int(pe.Position.Y)/cs, int(pe.Position.X)/cs
 		if pe.Kind == pointer.Leave || tr < 0 || tr >= len(t.bam) || sc < 0 || sc >= len(t.bam[tr].Used) {
 			t.bamSel = [2]int{-1, -1}

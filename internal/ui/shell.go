@@ -308,7 +308,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
 		func() {
 			fill(gtx, bar, colBorder)
-			if d, ended := s.exp.bar.drag(gtx, bar, true); d != 0 || ended {
+			if d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
 				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
 				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
 				if ended {

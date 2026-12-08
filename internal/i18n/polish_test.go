@@ -13,6 +13,10 @@ import (
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
 	"window_title":                true,
+	"a11y_menu":                   true,
+	"a11y_panel":                  true,
+	"a11y_dock":                   true,
+	"a11y_panel_git":              true,
 	"severity_info":               true,
 	"dbg_tab_io":                  true,
 	"dbg_btn_watch":               true,

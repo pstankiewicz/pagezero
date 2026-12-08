@@ -296,7 +296,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	boxH := pad + s.textH(gtx, titleSp) + gap + s.textH(gtx, bodySp) + gap + lines*s.textH(gtx, bodySp) + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
-	_ = area(gtx, &r.box, box, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rec_title")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -323,6 +323,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+		r.ed.SemanticLabel = s.tr.T("disk_rec_title")
 		m := material.Editor(s.th, &r.ed, "")
 		m.TextSize, m.Color = bodySp, colText
 		m.Layout(g)
@@ -350,7 +351,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
 		br := image.Rect(x-w, y, x, y+btnH)
 		x -= w + gap
-		for _, pe := range area(gtx, b.hit, br, pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, b.hit, br, pointer.Press, pointer.CursorPointer, btnSem(b.label)) {
 			if pe.Kind == pointer.Press {
 				b.act()
 				gtx.Execute(op.InvalidateCmd{})

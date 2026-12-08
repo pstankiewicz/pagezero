@@ -708,6 +708,7 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	}
 
 	gtx.Constraints = layout.Exact(size)
+	semOnly(gtx, image.Rectangle{Max: size}, sem{label: s.tr.T("a11y_status"), desc: strings.TrimSpace(msg + "   " + strings.Join(right, "   "))})
 	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		// The shell's one text size (see shellTextSp): every size is a set of
 		// glyph outlines the GPU code keeps.

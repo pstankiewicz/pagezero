@@ -390,7 +390,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
 	text(pad, 0, s.tr.T("tut_title"), true, colText)
 	cl := image.Rect(size.X-gtx.Dp(28), 0, size.X, headH)
-	for _, ev := range area(gtx, &t.btnClose, cl, pointer.Press, pointer.CursorPointer) {
+	for _, ev := range areaS(gtx, &t.btnClose, cl, pointer.Press, pointer.CursorPointer, btnSem(s.tr.T("btn_close"))) {
 		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 			t.visible = false
 			s.focus = true
@@ -407,7 +407,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 			lines := langedit.Hover{Markdown: in.Summary}.WrappedLines(cols, 6)
 			h := rowH * (len(lines) + 1)
 			r := image.Rect(0, y, size.X, y+h+pad/2)
-			for _, ev := range area(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer) {
+			for _, ev := range areaS(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer, btnSem(in.Title)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 					s.chooseTutorial(in)
 				}
@@ -490,7 +490,7 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 		w := (len([]rune(label)) + 2) * cw
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
 		fill(gtx, rect, colHover)
-		for _, ev := range area(gtx, tag, rect, pointer.Press, pointer.CursorPointer) {
+		for _, ev := range areaS(gtx, tag, rect, pointer.Press, pointer.CursorPointer, btnSem(label)) {
 			if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 				act()
 				gtx.Execute(op.InvalidateCmd{})
