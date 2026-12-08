@@ -1,6 +1,6 @@
 # Handover
 
-State of PageZero as of 2026-12-07, for whoever continues the work. Read this
+State of PageZero as of 2026-12-08 (branch `release-1.2`), for whoever continues the work. Read this
 file, [`CLAUDE.md`](../CLAUDE.md) (working rules) and
 [`docs/spec-en.md`](spec-en.md) (or the original [`spec-pl.md`](spec-pl.md))
 first. User-facing facts are in the [manual](manual.md) and the
@@ -21,32 +21,39 @@ first. User-facing facts are in the [manual](manual.md) and the
 
 ## Current state
 
-- **1.0.0 is released** (2026-12-07, tag `v1.0.0`,
-  <https://github.com/pstankiewicz/pagezero/releases/tag/v1.0.0>). `main` is
-  the release; the repository is public.
-- **1.1.0 is prepared** (2026-12-08, branch `release-1.1`; tag, push and
-  publish are the owner's). New in 1.1: the first-project tutorial (manual
-  section 7.8), native macOS menu bar and Cmd keys, closing the window and
-  Cmd+Q ask about unsaved files (singular and plural wording), drop of files,
-  folders and pictures, key repeat on a Mac, home-folder indexing guard,
-  Polish menus, documentation review. See `CHANGELOG.md` `[1.1.0]`.
-- **Lua user scripts (X17)** are on branch `f12-lua` (not in a release yet):
-  `internal/scripts` (sandbox, `pz` API, limits) and `internal/ui/scripts.go`
-  (loading, trust gating, palette and Tools > Scripts, Problems). Manual
-  section 14c. gopher-lua adds about 0.8 MiB to the stripped binary (see
-  Budgets and memory).
-- `tools/smoke` is a Linux window smoke harness (with the `-smoke-report`
-  flag, a Windows script and a checklist); see its README.
+- **1.0.0 and 1.1.0 are released** (tags `v1.0.0` 2026-12-07 and `v1.1.0`
+  2026-12-08, <https://github.com/pstankiewicz/pagezero/releases>). `main`
+  is 1.1.0; the repository is public. `baseVersion` in
+  `tools/release/util.go` is still `1.1.0`.
+- **`release-1.2` is the integration branch of everything after 1.1** (not
+  released; tag, push and publish are the owner's). Its changelog section is
+  `[Unreleased]` in `CHANGELOG.md`. It holds, each merged from a `f12-*`
+  branch: tile/map projects (CharPad: `[[tiles]]` exports through
+  `internal/tilegen`, import, optimise, tile size, charset projects), Vim
+  keys on Windows and Linux and `ide_keys`, soft word wrap, the exact heat map
+  write count (VICE watchpoints), NUFLI and the graphics sample harness
+  (`PAGEZERO_GFX_SAMPLES`), the Ultimate password in the system keychain
+  (`internal/secret`) and the Ultimate check, one shared assembly for the
+  gutter and the 6502 panel (`internal/asmshare`), 6502 unit tests without
+  VICE (`internal/asmtest`), the VIC-20 as a second runnable target
+  (`internal/vic20`), cherry-pick, revert and submodule add and remove in the
+  Git panel, the cartridge types Dinamic, Fun Play and GMod2 and the
+  EasyFlash EAPI image, accessibility semantics (X19; Gio gives them to the
+  OS only on Android), and Lua user scripts (X17: `internal/scripts`,
+  `internal/ui/scripts.go`, manual section 14c).
+- `tools/verify` runs all local checks in one command; `tools/smoke` is a
+  Linux window smoke harness (with the `-smoke-report` flag, a Windows script
+  and a checklist, see its README); `tools/zdata` regenerates the compressed
+  embedded help and locale data (run `go run ./tools/zdata` after changing a
+  locale, help or tutorial file).
 - Open: the Windows build has never been run on a real Windows (only
   cross-built and vetted); Wayland input is untested; no notarization and no
   Windows code signing (no paid accounts).
 - All phases of the spec roadmap (F0 to F5) are done; the spec's last section
-  lists the open questions. The per-requirement status is in
+  lists the open questions. The per-requirement status of 1.0 is in
   [`audit-1.0.md`](audit-1.0.md).
-- VIC-20 (branch `f12-vic20`, audit X11 and decision (c), 2026-12-08): the
-  second runnable target, in `xvic` with a RAM expansion per project
-  (`expansion`). Not done, by decision: running the Plus/4 and the C128
-  (syntax-only profiles); they come later.
+- Not done, by decision: running the Plus/4 and the C128 (syntax-only
+  profiles); they come later.
 
 ## Working rules
 
@@ -76,15 +83,15 @@ The full text is in [`CLAUDE.md`](../CLAUDE.md). The ones that matter most:
 
 All on the developer's Mac. One command runs all of it and prints a summary
 (including how many opt-in real tests were skipped and why):
-`go run ./tools/verify` (`-quick`, `-all`, `-bench=false`; see
+`go run ./tools/verify` (`-quick`, `-all`, `-bench=false`, `-race-pkgs`; see
 [`release.md`](release.md)). The single commands:
 
 ```sh
 gofmt -l .
 go vet ./...
 GOOS=windows go vet ./...
-go test ./...
-go test -race ./...
+go test -count=1 -p 1 ./...
+go test -race ./...   # tools/verify races the concurrency-heavy packages
 go run ./tools/bench -bin <stripped build of ./cmd/pagezero>
 ```
 
@@ -92,9 +99,12 @@ go run ./tools/bench -bin <stripped build of ./cmd/pagezero>
   `TestAssembleSpeed`, `TestManyLinesAreLinear`, `TestOscar64DebugPathological`,
   `TestAsmInfoKeyPath`); run them with `go test -p 1 ./...` or alone.
 - Opt-in tests that use real programs: `PAGEZERO_VICE_TESTS=1` (VICE with
-  `-sounddev dummy`), `PAGEZERO_REAL_TOOLS=1` (assemblers; tool paths in
-  `PAGEZERO_DASM`, `_JAVA`, `_KICK`, `_PROG8`, `_OSCAR`),
-  `PAGEZERO_PREVIEW_TOOLS=1`, `PAGEZERO_CLANGD_TESTS=1`. See the doc of the
+  `-sounddev dummy`), `PAGEZERO_REAL_TOOLS=1` and `PAGEZERO_ASM_TOOLS=1`
+  (assemblers; tool paths in `PAGEZERO_DASM`, `PAGEZERO_JAVA`,
+  `PAGEZERO_KICKASS_JAR`, `PAGEZERO_PROG8C`), `PAGEZERO_C_TOOLS=1`
+  (`PAGEZERO_OSCAR64`, `PAGEZERO_LLVM_MOS`), `PAGEZERO_PREVIEW_TOOLS=1`,
+  `PAGEZERO_CLANGD_TESTS=1`, `PAGEZERO_MOSPEED_TESTS=1`,
+  `PAGEZERO_KEYCHAIN_TESTS=1`, `PAGEZERO_AUDIO_TESTS=1`. See the doc of the
   area for the exact commands.
 - The soak tests (`internal/ui/soak_test.go`, opt-in
   `internal/ide/soak_vice_test.go`) guard against leaks with
@@ -134,18 +144,18 @@ test fixtures, not documentation images.
 | --- | --- |
 | Window and shell | `cmd/pagezero`, `internal/ui` (explorer, tabs, splits, palette, dialogs, docks, panels), `internal/ide` (commands, controller, session, settings glue) |
 | Editor | `internal/editor` (buffer, view, multi-carets, folding, minimap, `vim`), `internal/syntax`, `internal/langedit`, `internal/format`, `internal/search` |
-| Languages | `internal/lang` (BASIC V2, `sbasic`, dialects), `internal/zpasm`, `internal/m6502`, `internal/toolchain`, `internal/build`, `internal/preview`, `internal/gutter`, `internal/lsp`, `internal/cheaders` |
+| Languages | `internal/lang` (BASIC V2, `sbasic`, dialects), `internal/zpasm`, `internal/asmshare`, `internal/asmtest` (6502 unit tests), `internal/m6502`, `internal/toolchain`, `internal/build`, `internal/preview`, `internal/gutter`, `internal/lsp`, `internal/cheaders`, `internal/problems` |
 | Debugger and VICE | `internal/vice`, `internal/debugger`, `internal/debuginfo`, `internal/profiler`, `internal/heat`, `internal/snapshot`, `internal/watch`, `internal/c64` |
 | Machines | `internal/machine` (profiles: C64, VIC-20 runnable; Plus/4, C128 syntax-only), `internal/vic20` (VIC-20 layout per expansion, VIC and VIA registers, memory names) |
 | Memory documentation | `internal/memdoc`, `internal/addrref`, `internal/memmap`, `internal/symidx`, `internal/helpref` |
-| Graphics | `internal/gfx` (models and converters), `internal/ui/gfxed` (editors) |
+| Graphics | `internal/gfx` (models and converters, tile maps), `internal/tilegen` (`[[tiles]]` exports), `internal/ui/gfxed` (editors) |
 | Music and SID | `internal/sid` (engine, cgo), `internal/sidplay`, `internal/sidregs`, `internal/audio`, `internal/music`, `internal/sfx`, `internal/hvsc`, `internal/vicerom` |
 | Media | `internal/disk`, `internal/cart`, `internal/prginfo`, `internal/ultimate` |
-| Projects and Git | `internal/project`, `internal/templates`, `internal/pzpack`, `internal/portable`, `internal/gitrepo` (the user's `git`, no library), `internal/gitdiff` |
-| Help | `internal/guide` (hint strip), `internal/tutorial`, `internal/helpref` |
+| Projects and Git | `internal/project`, `internal/templates`, `internal/pzpack`, `internal/portable`, `internal/walkguard` (folders a walker skips), `internal/gitrepo` (the user's `git`, no library), `internal/gitdiff` |
+| Help | `internal/guide` (hint strip), `internal/tutorial` |
 | Scripts | `internal/scripts` (gopher-lua sandbox and the `pz` API, no UI), `internal/ui/scripts.go` |
-| Support | `internal/i18n` (EN and PL TOML), `internal/settings` (including trusted folders), `internal/noregexp`, `internal/leakcheck`, `internal/procstat` |
-| Tools | `tools/bench`, `tools/release`, `tools/icons` |
+| Support | `internal/i18n` (EN and PL TOML), `internal/settings` (including trusted folders), `internal/tools` (programmer's tools logic), `internal/secret` (system keychain), `internal/zdata` (compressed embedded data), `internal/testenv`, `internal/noregexp`, `internal/leakcheck`, `internal/procstat` |
+| Tools | `tools/verify`, `tools/bench`, `tools/release`, `tools/smoke`, `tools/zdata`, `tools/icons` |
 | Vendored | `third_party/gioui.org` (Gio with patches), `third_party/libresidfp`, `third_party/miniaudio`; sha256 sums and licences in `third_party/README.md` and [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) |
 
 Some design points that are easy to miss:
@@ -202,16 +212,19 @@ Some design points that are easy to miss:
 | Key p99 | 8 ms |
 | Binary size, each release package | 25 MB |
 
-- Binary: main at 1.1.0 is 25,132,242 bytes stripped (23.97 MiB, macOS
-  arm64, `go build -trimpath -ldflags='-s -w'`); with the Lua scripts
-  (`f12-lua`) 25,975,906 bytes (24.77 MiB), +0.80 MiB, of which gopher-lua is
-  about 0.65 MiB. That leaves about 0.23 MiB to the 25 MiB budget before the
-  other open branches.
+- Binary: `release-1.2` (with the Lua scripts) is 22,834,642 bytes stripped
+  (21.78 MiB; macOS arm64, Go 1.27.4,
+  `go build -trimpath -ldflags='-s -w'`, 2026-12-08). Earlier notes gave
+  23.97 MiB for 1.1.0 and +0.80 MiB for gopher-lua (about 0.65 MiB of it);
+  those were measured with another toolchain, so compare sizes only from the
+  same build. The budget is 25 MiB for each release package; run
+  `tools/bench -packages` on the real packages.
 - The owner decided to keep measuring the lifetime peak. On 2026-12-07 he
   raised the no-project budget from 60 to 70 MB (usability beats a tight
   number), and on 2026-12-08 to 75 MB for the native macOS menu bar (about
   5 MB). Memory leaks are not allowed.
-- Last measured (macOS, machine not quiet): no project 58 MB, 50-file project
+- Last measured before 1.1 (macOS, machine not quiet; measure again on
+  `release-1.2`, which added the VIC-20, tiles, scripts and more): no project 58 MB, 50-file project
   88 to 118 MB (the margin to 120 MB is thin), cold start median about 290 ms.
   The no-project run is bimodal (about 53 MB with one drawable, 62 MB with two).
 - What was done about RAM, so it is not rediscovered:
@@ -243,8 +256,9 @@ Some design points that are easy to miss:
 - Gio is vendored in `third_party/gioui.org` with a small set of patches
   (`PAGEZERO.md` there lists them; re-apply them on a Gio upgrade):
   the macOS scale fix, the macOS key repeat, no redraw on a screen change at
-  the same scale, and a one-file Wayland patch so wlroots does not cancel
-  drags. Gio 0.10.3 has no file drop; PageZero drops files through the native
+  the same scale, the editor accessibility label, and a one-file Wayland
+  patch so wlroots does not cancel drags (the `.patch` files are next to
+  `PAGEZERO.md`). Gio 0.10.3 has no file drop; PageZero drops files through the native
   window handle (`internal/ui/nativedrop*.go`, `docs/notes/gio-drag-drop.md`).
 - Vim mode is PageZero's own engine (`internal/editor/vim`); on Windows and
   Linux Vim takes the Ctrl+letter keys and Ctrl+Shift+letter runs the IDE
@@ -268,8 +282,10 @@ Some design points that are easy to miss:
 - **Real keyboard and mouse input** in the window was driven only by headless
   tests with synthetic events; real-window visual checks of the debugger and
   the graphics editors are not done.
-- **Not tried with the real thing**: Ultimate 64 and U2+ (a fake server only;
-  the settings password is plain text), Simons' BASIC and TSB images, the
+- **Not tried with the real thing**: Ultimate 64 and U2+ (a fake server only,
+  also for the reset-and-run check; the password is in the macOS Keychain or
+  the Windows Credential Manager, in the settings file on Linux; the Windows
+  backend was only cross-built), Simons' BASIC and TSB images, the
   GoatTracker and CheeseCutter editors (SID-Wizard has no command-line
   exporter), KickAssembler warnings and DASM and the Windows path shapes of
   the Java tools, oscar64 and llvm-mos on Windows and Linux, C++ sources and
@@ -287,10 +303,11 @@ Some design points that are easy to miss:
   (it needs the VICE settings of the other real tests).
 - **Git panel**: tested with git 2.55 on macOS against local repositories only;
   not tried with real GitHub or ssh logins, credential helpers or Git for
-  Windows. Not done: interactive rebase. Cherry-pick, revert and adding or
-  removing submodules (X16) are in `internal/gitrepo/pick.go` and
+  Windows. Not done: interactive rebase and moving submodules. Cherry-pick, revert
+  and adding or removing submodules (X16) are in `internal/gitrepo/pick.go` and
   `submodule_edit.go`.
-- **Not done**: further cartridge types (EAPI, Dinamic, Fun Play and GMod2 are done), turbo tape
+- **Not done**: further cartridge types (Dinamic, Fun Play, GMod2 and the
+  EasyFlash EAPI image are done; PageZero does not ship an EAPI), turbo tape
   formats, trimming the padding of sequential files read from a tape, a
   settings dialog for every setting, scroll sync of the Compare with HEAD view,
   "all added" markers for files not in HEAD.
@@ -307,8 +324,8 @@ Some design points that are easy to miss:
 - The tutorial scaffold of the assembler tutorial has an English comment in
   the Polish interface (seen while making the screenshots).
 - The audit's file list names some paths that no longer exist
-  (`tools/real_test.go`, `tools/real_lint_test.go`, `tools/verify`); it is a
-  record of 1.0 and was left as it was.
+  (`tools/real_test.go`, `tools/real_lint_test.go`); it is a record of 1.0 and
+  was left as it was. `tools/verify` exists now.
 
 ## Reference documents
 
@@ -339,6 +356,8 @@ are merged into `main` through `release-1.0`.
 | F4 | Ultimate 64, `.crt`, Simons' BASIC and TSB, MOSpeed, real Java tools, SID engine and UI, profiler, music, memory-cell documentation (`f4-integration` to `f4-integration4`) |
 | F5 | Git panel, programmer's tools, disk formats and REL, Vim mode, guidance and tutorials, projects (`.pzproj`), settings dialog, leak tests, RAM work |
 | 1.0 | `release-1.0` integration, audit, user manual, packaging, publication |
+| 1.1 | `release-1.1`: tutorial, native macOS menu bar, Polish menus, drop of files, smoke harness (`f11-*` branches) |
+| 1.2 (open) | `release-1.2`: `f12-*` branches merged (tiles, Vim keys, word wrap, heat map, gfx formats, Ultimate keychain, shared assembly, 6502 tests, VIC-20, Git, cartridges, accessibility, Lua scripts, verify, docs) |
 
 The phase gates and what each branch held in detail are in the Git history
 (`git log --merges`). Old `ci-fix-m*` and `worktree-agent-*` branches are

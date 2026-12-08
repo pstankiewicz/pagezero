@@ -104,7 +104,7 @@ disk images, cartridges and the graphics editors need nothing else besides
 VICE for running.
 
 Memory and speed goals of the program: it starts in under 300 ms, uses under
-70 MB of RAM without a project (under 120 MB with a 50-file project) and uses
+75 MB of RAM without a project (under 120 MB with a 50-file project) and uses
 no CPU when idle.
 
 ## 2. The packages
@@ -3394,12 +3394,6 @@ These items of the design are not implemented in this version:
   chosen in `View > Language`, see [section 20](#20-language-of-the-interface-english-and-polish)).
 - Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
-- Dropping files from the file manager onto the window works on macOS,
-  Windows and Linux (X11 and Wayland, including Sway and other wlroots
-  compositors; see [section 9](#9-the-window-and-the-editor) for what a drop
-  does). It is built on the window's native handle because
-  Gio 0.10.3 has no file drop ([`docs/notes/gio-drag-drop.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/notes/gio-drag-drop.md)); PageZero ships
-  a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
 - Other machines than the C64 and the VIC-20 (the C128 and the Plus/4 are
   syntax only: their BASIC is tokenized, nothing runs).
 - In the Git panel: moving submodules and interactive rebase (listing,
@@ -3408,7 +3402,7 @@ These items of the design are not implemented in this version:
 
 ## 25. What was and was not verified
 
-Honest status of the 1.0 build, taken from [`docs/HANDOVER.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/HANDOVER.md) and
+Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/HANDOVER.md) and
 [`docs/release.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/release.md):
 
 - Run and tested on **macOS**: the editor, builds, VICE launch and debugging,

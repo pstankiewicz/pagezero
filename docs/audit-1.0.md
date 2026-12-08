@@ -7,6 +7,10 @@ measured again (section 2.1).
 Spec: `docs/spec-en.md` (final 1.0, dated 2026-12-03). Nothing in the code was
 changed for this audit.
 
+Note (2026-12-08): this is the record of 1.0. Later changes are marked in
+place (sections 4 and 5); the no-project RAM budget is 75 MB since 2026-12-08
+(native macOS menu bar), not the 70 MB named in the rows below.
+
 ## 0. How to read this
 
 - **Status**: `Done` (code present and tested), `Partial` (works but with a
@@ -488,14 +492,14 @@ their old numbers.
 | O19 | Compare with HEAD: no scroll sync; a file not in HEAD shows no markers | HANDOVER |
 | O20 | Vim: no Vimscript expressions; RE2 has no back-references or look-around; hjkl in the memory view needs a click on the dock first | HANDOVER, `search/vim.go` |
 | O21 | Settings dialog covers the common keys only | manual 24 |
-| O22 | Machines: only the C64 runs. Plus/4 and C128 have syntax profiles (BASIC 3.5/7.0), VIC-20 has none | manual 24, spec, `internal/machine` |
-| O23 | No accessibility semantics in any panel (keyboard only) | HANDOVER (Git panel note) |
+| O22 | Machines: the C64 and (since 2026-12-08, `release-1.2`) the VIC-20 run. Plus/4 and C128 have syntax profiles only (BASIC 3.5/7.0) | manual 24, spec, `internal/machine` |
+| O23 | No accessibility semantics in any panel (keyboard only). Done in `release-1.2` (X19): roles and names exist; Gio hands them to the OS only on Android, so no desktop screen reader reads them | HANDOVER, manual 20.1 |
 | O24 | Timing-sensitive tests fail on a loaded machine (`TestKeyLatency1MB`, `TestAssembleSpeed`, `TestManyLinesAreLinear`, `TestOscar64DebugPathological`, `TestAsmInfoKeyPath`) | HANDOVER |
 | O25 | Gio macOS: invalid cgo Handle panic with no active display, worked around by `WaitForDisplay`; a race remains; not filed upstream | HANDOVER, `docs/notes/gio-macos-handle-panic.md` |
-| O26 | Vendored Gio (`third_party/gioui.org`, v0.10.3) carries two patches (Wayland drag offers, macOS `Configure` scale) to re-apply on every Gio upgrade | `third_party/gioui.org/PAGEZERO.md` |
+| O26 | Vendored Gio (`third_party/gioui.org`, v0.10.3) carries five patches (Wayland drag offers, macOS `Configure` scale, macOS key repeat, no redraw on a screen change, editor accessibility label) to re-apply on every Gio upgrade | `third_party/gioui.org/PAGEZERO.md` |
 | O27 | Real-window visual checks of the debugger and graphics editors were never done by hand | HANDOVER |
 | O28 | The PETSCII glyph table is approximate | HANDOVER |
-| O29 | Docs are partly stale: the top of HANDOVER (dated 2026-12-05) still names `f4-integration3` as the newest branch | this audit |
+| O29 | Docs are partly stale: the top of HANDOVER (dated 2026-12-05) still names `f4-integration3` as the newest branch. **Done (X21, branch `f12-docs`, 2026-12-08):** HANDOVER was regenerated for `release-1.2` and the README, manual and spec were swept | this audit |
 | O30 | The spec says "CI builds and tests every commit on native runners"; `.github/workflows/ci.yml` still triggers on push but Actions minutes are used up, so there is no CI evidence | CLAUDE.md, `.github/workflows/ci.yml` |
 
 ## 4. Owner manual checks
@@ -528,17 +532,17 @@ exists. X22 and X23 are new.
 
 | Rank | # | Proposal | Value | Cost | Risk |
 | --- | --- | --- | --- | --- | --- |
-| 1 | X1 | One local `tools/verify` command that runs gofmt, vet (host and windows), tests, race, bench and prints how many opt-in real tests were skipped and why | High: replaces the missing CI, makes the "run for real" gaps visible in one line | S | Low |
+| 1 | X1 | **Done (`tools/verify`):** One local `tools/verify` command that runs gofmt, vet (host and windows), tests, race, bench and prints how many opt-in real tests were skipped and why | High: replaces the missing CI, makes the "run for real" gaps visible in one line | S | Low |
 | 2 | X2 | Release-time CI only: a workflow dispatched by hand or by a tag that builds the three systems (no push trigger) | High: first evidence of Windows/Linux runtime; spec asks for native runners | S | Low-Medium: Actions minutes, secrets |
 | 3 | X3 | Smoke harness for Windows and Linux (scripted: start the binary, open a project, build a template, quit; capture the window title and exit code) run in a VM or a runner | High: closes O1 and K18 | M | Medium: flaky display setup |
 | 4 | X9 | Trim memory: lazy decode of graphics editors and syntax caches, and a smaller default window or less system-framework heap ; gives back room under the 70 MB no-project budget (K15, decision (a)) | Medium: the budget was raised to 70 MB, so this is margin, not a fix | M | Medium: touches many editors |
 | 5 | X10 | Cold-start work: measure start phases, move non-essential setup after the first frame, report the numbers in the bench output (K16) | Medium-High: median 269-278 ms of 300 | M | Low |
-| 6 | X22 | Binary size reduction: the arm64 slice is 23.95 MiB of 25; find what the size is made of (symbol sizes, embedded help and locale data, cgo SID and audio), drop or compress what is not needed | Medium: margin is about 1 MiB and every feature adds to it | M | Low-Medium |
+| 6 | X22 | **Done (`f12-size`; `release-1.2` stripped arm64 binary is 21.78 MiB on 2026-12-08):** Binary size reduction: the arm64 slice is 23.95 MiB of 25; find what the size is made of (symbol sizes, embedded help and locale data, cgo SID and audio), drop or compress what is not needed | Medium: margin is about 1 MiB and every feature adds to it | M | Low-Medium |
 | 7 | X20 | Notarization and Windows signing pipeline as a documented script once the owner has the certificates | High for adoption | S | Low (owner buys the certificates) |
-| 8 | X7 | 6502 unit-test runner: run an asm routine in `internal/m6502` with inputs from the source, report registers, memory and cycles in the Problems/test panel (the spec's phase 4 idea) | High: unique for a C64 IDE, reuses the SID core and zpasm; no VICE needed | M | Medium: cycle accuracy outside the CPU core |
-| 9 | X23 | Word wrap (soft wrap) for the editor, a toggle with an own key, for prose, comments and BASIC REM; the sideways scroll stays for code (done after 1.1: `View > Word Wrap`) | Medium: long lines are common in BASIC and notes; today there is no wrapping | M | Medium: wrapped lines touch hit testing, folds, the gutter, the minimap and the sideways scroll (`widest`), and the 8 ms key budget |
+| 8 | X7 | **Done (`internal/asmtest`, manual 10.1):** 6502 unit-test runner: run an asm routine in `internal/m6502` with inputs from the source, report registers, memory and cycles in the Problems/test panel (the spec's phase 4 idea) | High: unique for a C64 IDE, reuses the SID core and zpasm; no VICE needed | M | Medium: cycle accuracy outside the CPU core |
+| 9 | X23 | **Done:** Word wrap (soft wrap) for the editor, a toggle with an own key, for prose, comments and BASIC REM; the sideways scroll stays for code (done after 1.1: `View > Word Wrap`) | Medium: long lines are common in BASIC and notes; today there is no wrapping | M | Medium: wrapped lines touch hit testing, folds, the gutter, the minimap and the sideways scroll (`widest`), and the 8 ms key budget |
 | 10 | X6 | Vim: let the user choose which Ctrl keys Vim passes to the IDE (`vim.toml`), and give Go to Line a key (K2) | Medium | S | Low (DONE, f12-vimkeys) |
-| 11 | X21 | Docs hygiene: regenerate `HANDOVER.md` from the current branch state and remove stale statements (O29) | Medium: next maintainer | S | Low |
+| 11 | X21 | **Done (`f12-docs`, 2026-12-08):** Docs hygiene: regenerate `HANDOVER.md` from the current branch state and remove stale statements (O29) | Medium: next maintainer | S | Low |
 | 12 | X8 | DONE (branch `f12-heatmap`): Exact write heat map: count writes through VICE watchpoints for a chosen range instead of sampling | Medium: makes the heat map trustworthy (K9) | M | Medium: slows emulation |
 | 13 | X18 | CharPad Pro V8/V9 and NUFLI Editor sample files, once their formats are documented or samples are supplied; a fixture set with real files; per-line NUFLI import instead of bitmap-then-place | Medium: closes K8, K11-K13 | S-M | Low. Done: per-line NUFLI import (K12), sample harness for NUFLI, FLI and `.ctm` (`PAGEZERO_GFX_SAMPLES`, HANDOVER). Open: V8/V9 (no documented layout found; the Subchrist site answered 403 to a plain request and nothing was guessed), real `.nuf`/`.fli` samples |
 | 14 | X13 | Per-assembler debug loaders for DASM and live gutter for KickAssembler/ca65 from their listings | Medium: removes the "no columns" gap for three assemblers | M | Medium. Done: the DASM, KickAssembler and ld65 loaders exist and feed the gutter addresses of the last build (CRLF and Windows path tests added). Live columns for edited buffers declined by the owner on 2026-12-08: columns appear after a build |

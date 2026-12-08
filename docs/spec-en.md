@@ -5,7 +5,7 @@
 
 Final version 1.0 · 2026-12-03 · source: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
 
-PageZero is a standalone IDE for the C64 only: a single native executable, startup under 300 ms, and inside it everything from BASIC V2 to C, graphics, SID and a VICE-based debugger. The specification builds on what already works in the C64 Studio plugin (c64\_asm) for Untitled 3000, and describes the target product without a host editor. This is the final version 1.0: all decisions are closed except one point at the end of the document (the name check).
+PageZero is a standalone IDE for the C64 (and, since 1.2, the VIC-20 as a second target): a single native executable, startup under 300 ms, and inside it everything from BASIC V2 to C, graphics, SID and a VICE-based debugger. The specification builds on what already works in the C64 Studio plugin (c64\_asm) for Untitled 3000, and describes the target product without a host editor. This is the final version 1.0: all decisions are closed except one point at the end of the document (the name check).
 
 ## Name and principles
 
@@ -68,7 +68,7 @@ Go + Gio. Go is closer to the author, compiles in seconds and produces a single 
 | VICE | external process, binary monitor over TCP 127.0.0.1 | proven in C64 Studio |
 | Configuration | TOML: user + project | project has no right to choose programs |
 | Localization | go-i18n, TOML files per language in `embed.FS` | see the language principle |
-| User scripts | gopher-lua (pure Go, Lua 5.1, sandbox) | no cgo; done after 1.1 (see Help and tools) |
+| User scripts | gopher-lua (pure Go, Lua 5.1, sandbox) | no cgo; done in 1.2 (see Help and tools) |
 | Tests | `go test`, golden files, Gio UI tests rendered without a window, tests with real tools skipped when the tools are missing | same discipline as in the plugin |
 
 **Three platforms are a requirement, not a goal.** Everything compiles and runs on Windows, Linux and macOS (amd64 and arm64):
@@ -344,7 +344,7 @@ _Roadmap (diagram in the source document):_
 4. **F3 Languages**: built-in zpasm, C (cc65, oscar64, llvm-mos), Prog8, 6502 panel, memory map. Gate: parity with C64 Studio.
 5. **F4 Completeness**: SID, SFX and HVSC, Simons' BASIC and TSB, profiler and raster timeline, MOSpeed (BASIC → 6502), Ultimate 64, `.crt`. Gate: release 1.0.
 
-The "lightness budgets in CI" gate comes first on purpose: it is easier to guard 300 ms and 70 MB from the start than to slim down a finished IDE. Parity = the ported C64 Studio tests pass.
+The "lightness budgets in CI" gate comes first on purpose: it is easier to guard 300 ms and 75 MB from the start than to slim down a finished IDE. Parity = the ported C64 Studio tests pass.
 
 ## Open questions
 
