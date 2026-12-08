@@ -3,7 +3,7 @@
 This directory is a copy of the Gio module `gioui.org` at **v0.10.3** (the
 version in `go.mod`), used through a `replace` directive in the root `go.mod`.
 License: Unlicense OR MIT, see `LICENSE`. Everything is unchanged except the
-two files named below.
+files named below.
 
 ## What changed
 
@@ -18,6 +18,22 @@ root, apply with `patch -p1`).
 pixel size to points with the scale of the window's own screen
 (`backingScale`, the view's window) instead of `NSScreen.mainScreen`. The diff
 is `pagezero-macos-scale.patch`.
+
+`app/os_macos.go` and the new `app/keyrepeat.go` (with `app/keyrepeat_test.go`):
+in `gio_onKeys`, an auto-repeated key down (`isARepeat`) types its characters
+(`[event characters]`) directly with `EditorInsert`, the path `insertText:`
+takes, instead of going through `interpretKeyEvents`. Only when
+`repeatTypesDirectly` agrees: no marked text, no Command or Ctrl, and only
+printable characters (not the control characters and private use area
+characters macOS gives arrows, Delete, Return, Tab and the function keys). When
+the focused handler takes text (`key.HintText`), a held letter with accented
+variants (`accentLetters`) also stays with the input method, so the accent
+popup still opens; `SetInputHint` now stores the hint for this (it was a
+no-op). PageZero's editor gives `key.HintAny` in the Vim modes where letters
+are commands. The first press of every key, every repeat while text is marked
+and every key that does not type text go through the input method as before.
+The diff is `pagezero-macos-keyrepeat.patch` (apply after
+`pagezero-macos-scale.patch`).
 
 ## Why
 
@@ -37,13 +53,24 @@ title) resized the window to twice its width on a Retina screen, with
 drawables of 3600x1782 px (2 x 24.9 MB instead of 2 x 9 MB). See
 `docs/notes/gio-macos-configure-scale.md`.
 
+The key repeat change: with press-and-hold on (`ApplePressAndHoldEnabled`,
+the macOS default), the input method swallows the auto-repeats of a held
+letter inside `interpretKeyEvents`; no `insertText:` follows. A log of a real
+held `j` and `k` showed 130 repeated key downs reaching the view and none
+typing text, with the Vim mode on and off, so holding `j` in Vim's normal mode
+moved the cursor once. Zed types held keys the same way, and also lets its
+Vim normal mode decide. In a text field a held letter without accents now
+repeats and one with accents still opens the popup; in Vim's normal mode
+every held letter repeats.
+
 ## Re-applying on a Gio upgrade
 
 1. Copy the new module over this directory (for example
    `cp -R $(go list -m -f '{{.Dir}}' gioui.org@vX.Y.Z)/. third_party/gioui.org/`
    after `chmod -R u+w`), keeping `PAGEZERO.md` and the patches.
-2. From this directory run `patch -p1 < pagezero-wayland-dnd.patch` and
-   `patch -p1 < pagezero-macos-scale.patch`. If one does not apply, redo the
+2. From this directory run `patch -p1 < pagezero-wayland-dnd.patch`,
+   `patch -p1 < pagezero-macos-scale.patch` and
+   `patch -p1 < pagezero-macos-keyrepeat.patch`. If one does not apply, redo the
    change by hand as described above and regenerate the patch with `diff -ru`
    against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run

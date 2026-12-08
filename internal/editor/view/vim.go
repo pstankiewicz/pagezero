@@ -222,6 +222,20 @@ func (e *Editor) vimInserting() bool {
 	return md == vim.Insert || md == vim.Replace
 }
 
+// inputHint tells the platform whether keys type text: not in the Vim modes
+// where letters are commands (normal, visual, operator pending). On macOS a
+// held letter then repeats instead of waiting for the accent popup.
+func (e *Editor) inputHint() key.InputHint {
+	if m := e.vim.m; m != nil {
+		switch m.Mode() {
+		case vim.Insert, vim.Replace, vim.CmdLine:
+		default:
+			return key.HintAny
+		}
+	}
+	return key.HintText
+}
+
 // vimClicked tells the Vim mode the pointer moved the cursor.
 func (e *Editor) vimClicked() {
 	if e.vim.m != nil {

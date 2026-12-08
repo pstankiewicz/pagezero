@@ -329,6 +329,26 @@ static void interpretKeyEvents(CFTypeRef viewRef, CFTypeRef eventRef) {
 	}
 }
 
+static int isRepeatKey(CFTypeRef eventRef) {
+	@autoreleasepool {
+		NSEvent *event = (__bridge NSEvent *)eventRef;
+		return [event isARepeat] ? 1 : 0;
+	}
+}
+
+// eventCharacters returns the characters the key types, with the modifiers
+// applied. The caller releases the string.
+static CFTypeRef eventCharacters(CFTypeRef eventRef) {
+	@autoreleasepool {
+		NSEvent *event = (__bridge NSEvent *)eventRef;
+		NSString *s = [event characters];
+		if (s == nil) {
+			s = @"";
+		}
+		return CFBridgingRetain(s);
+	}
+}
+
 static int isMiniaturized(CFTypeRef windowRef) {
 	@autoreleasepool {
 		NSWindow *window = (__bridge NSWindow *)windowRef;
@@ -374,6 +394,9 @@ type window struct {
 	// cmdKeys is for storing the current key event while
 	// waiting for a doCommandBySelector.
 	cmdKeys cmdKeys
+	// inputHint is the hint of the focused handler (PageZero, see
+	// repeatTypesDirectly).
+	inputHint key.InputHint
 }
 
 type cmdKeys struct {
@@ -569,7 +592,7 @@ func (w *window) EditorStateChanged(old, new editorState) {
 
 func (w *window) ShowTextInput(show bool) {}
 
-func (w *window) SetInputHint(_ key.InputHint) {}
+func (w *window) SetInputHint(hint key.InputHint) { w.inputHint = hint }
 
 func (w *window) SetAnimating(anim bool) {
 	w.anim = anim
@@ -591,6 +614,22 @@ func (w *window) runOnMain(f func()) {
 	})
 }
 
+// repeatText returns the text an auto-repeated key down types directly,
+// without the input method (see repeatTypesDirectly).
+func (w *window) repeatText(event C.CFTypeRef, mods key.Modifiers) (string, bool) {
+	if C.isRepeatKey(event) == 0 {
+		return "", false
+	}
+	chars := C.eventCharacters(event)
+	txt := nsstringToString(chars)
+	C.CFRelease(chars)
+	marked := w.w.EditorState().compose.Start != -1
+	if !repeatTypesDirectly(true, marked, w.inputHint == key.HintText, mods, txt) {
+		return "", false
+	}
+	return txt, true
+}
+
 //export gio_onKeys
 func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double, mods C.NSUInteger, keyDown C.bool) {
 	w := windowFor(h)
@@ -604,7 +643,13 @@ func gio_onKeys(h C.uintptr_t, event C.CFTypeRef, cstr C.CFTypeRef, ti C.double,
 		ks = key.Press
 		w.cmdKeys.eventStr = str
 		w.cmdKeys.eventMods = kmods
-		C.interpretKeyEvents(w.view, event)
+		if txt, ok := w.repeatText(event, kmods); ok {
+			// PageZero: the press-and-hold input method swallows the
+			// auto-repeats of a held letter, so they are typed here.
+			w.w.EditorInsert(txt)
+		} else {
+			C.interpretKeyEvents(w.view, event)
+		}
 	}
 	for _, k := range str {
 		if n, ok := convertKey(k); ok {

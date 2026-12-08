@@ -175,3 +175,36 @@ func TestVimKeyOf(t *testing.T) {
 		}
 	}
 }
+
+// TestVimInputHint: the editor tells the platform it takes text only where
+// letters type (macOS then repeats a held hjkl in normal mode instead of
+// waiting for the accent popup).
+func TestVimInputHint(t *testing.T) {
+	hint := func(h *harness) key.InputHint {
+		hn, _ := h.router.TextInputHint()
+		return hn
+	}
+	if h := newHarness(t, "abc"); hint(h) != key.HintText {
+		t.Errorf("without Vim: %v, want text", hint(h))
+	}
+	h := vimHarness(t, "abc\ndef")
+	for _, step := range []struct {
+		keys string
+		want key.InputHint
+	}{
+		{"", key.HintAny},
+		{"i", key.HintText},
+		{"<Esc>", key.HintAny},
+		{"v", key.HintAny},
+		{"<Esc>d", key.HintAny},
+		{"<Esc>R", key.HintText},
+		{"<Esc>:", key.HintText},
+		{"<Esc>", key.HintAny},
+	} {
+		h.vimType(step.keys)
+		h.frame()
+		if got := hint(h); got != step.want {
+			t.Errorf("after %q: %v, want %v", step.keys, got, step.want)
+		}
+	}
+}
