@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Cartridge targets: the types `dinamic` (128K), `funplay` (128K) and `gmod2`
+  (512K), byte for byte as `cartconv` writes them.
+- EasyFlash: `eapi = "path"` places your own EasyFlash API image at `$B800` of
+  bank 0 after checking its size and `eapi` signature. PageZero still does not
+  ship it.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

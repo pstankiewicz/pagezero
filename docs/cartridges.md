@@ -18,6 +18,9 @@ VICE documentation and was compared with `cartconv` output.
 | `ultimax` | normal (0) | 1 / 0 | 8K at `$8000` (ROML) and 8K at `$E000` (ROMH), only those used |
 | `magic-desk` | Magic Desk (19) | 0 / 1 | 8K banks at `$8000`, the bank count rounded up to a power of two (up to 64) |
 | `ocean` | Ocean type 1 (5) | 0 / 0 (0 / 1 with 64 banks) | 16, 32 or 64 banks of 8K, rounded up from the highest bank; banks 16-31 of 32 sit at `$A000` |
+| `dinamic` | Dinamic (17) | 0 / 1 | 16 banks of 8K at `$8000` (128K, always all 16) |
+| `funplay` | Fun Play / Power Play (7) | 0 / 1 | 16 banks of 8K at `$8000` (128K, always all 16). You use the logical banks 0-15; the packets carry the value written to `$DE00` (0, 8, 16 ... 56, then 1, 9 ... 57), as `cartconv` writes them |
+| `gmod2` | GMod2 (60) | 0 / 1 | 64 banks of 8K at `$8000` (512K, always all 64), flash chips |
 | `easyflash` | EasyFlash (32) | 1 / 0 | per used bank: ROML 8K at `$8000` and ROMH 8K at `$A000`, flash chips (up to 64 banks) |
 
 Everything an input does not cover is filled with `$FF`, as in erased flash.
@@ -33,6 +36,7 @@ name = "cart"
 language = "cart"              # or an output that ends in .crt
 output = "build/game.crt"      # default: build/<name>.crt
 cart_type = "easyflash"        # see the table; default "8k"
+eapi = "lib/eapi.bin"          # easyflash only: your EAPI image, see below
 cart_name = "my game"          # up to 32 printable ASCII characters
 chips = [
   { target = "rom" },                                   # bank 0, at the PRG's load address
@@ -60,9 +64,21 @@ chips = [
   something must be placed there (`crt_no_boot` otherwise). The templates show
   the boot code: copy a stub to RAM, write `$DE00` (bank) and `$DE02`
   (`$87`: LED on, 16K mode), then `jmp ($FFFC)`.
-- The EasyFlash API (EAPI) is not included: it is somebody else's code. If you
-  need it, put the EAPI image in the project and place it with
-  `{ path = "eapi.bin", address = 0xB800 }` in bank 0 (ROMH).
+- The EasyFlash API (EAPI) is somebody else's code, so PageZero does not ship
+  it. Put your own copy in the project and name it with `eapi = "path"` in the
+  target (`easyflash` only). The file is checked: 768 bytes, or 770 with a
+  PRG load address of `$C000` (or `$B800`), and the signature `eapi` in its
+  first four bytes. It is placed in the ROMH chip of bank 0 at `$B800` (offset
+  `$1800`; the CPU sees it at `$F800` in Ultimax mode), where programs and
+  libraries look for it. It is a normal input for overlap checks: boot code
+  must not use `$B800-$BAFF`. Without `eapi` nothing is added; placing the
+  image by hand with `{ path = "eapi.bin", address = 0xB800 }` still works but
+  is not checked. A project never names a program to run, and nothing is
+  downloaded.
+- Startup layout of an EasyFlash image: bank 0 ROML (`$8000`) is free (the
+  normal 16K-mode program), bank 0 ROMH holds the Ultimax boot code with the
+  vectors at `$FFFA-$FFFF` (offset `$1FFA`) and, with `eapi`, the EAPI at
+  `$B800`. Chips of banks that hold no input are not written.
 - All paths stay inside the project folder (the same checks as every other
   path); the output is written to a temporary file and renamed, and a symbolic
   link at the output is refused.
@@ -108,7 +124,7 @@ screen memory.
 
 - `go test ./internal/cart`: round trips, strict rejects, a fuzz target.
 - `PAGEZERO_VICE_TESTS=1 go test ./internal/cart -run Cartconv`: byte for byte
-  against `cartconv` (skipped when it is not installed).
-- `PAGEZERO_VICE_TESTS=1 go test ./internal/vice -run Cartridge` and
+  against `cartconv`, every type (skipped when it is not installed).
+- `PAGEZERO_VICE_TESTS=1 go test ./internal/vice -run 'Cartridge|CartTypes|EAPI'` (the new types and an EasyFlash image with a stand-in EAPI) and
   `./internal/templates -run RealVICE`: boot in a real VICE (`-sounddev dummy`,
   ROMs from the local VICE install only, none in the repository).

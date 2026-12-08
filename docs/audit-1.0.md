@@ -332,7 +332,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | B4 | Incremental build with dependency graph; all errors in Problems | Done | `build/incr.go`, `deps.go`, `stamps.go` | |
 | B5 | `.d64 .d71 .d81`: create, directory edit, import/export, BAM, 1581 partitions, REL | Done | `internal/disk`; fuzz; real: `disk/c1541_test.go` | |
 | B6 | `.t64`, `.tap` read-only | Done | `internal/disk` | Turbo tape shows as unknown blocks |
-| B7 | `.crt`: 8K, 16K, Ultimax, Magic Desk, EasyFlash banks, Ocean; templates | Done | `internal/cart/crt.go`; real: `templates/cart_vice_test.go`, `debugger/real_cart_test.go` | No EAPI, no other hardware types |
+| B7 | `.crt`: 8K, 16K, Ultimax, Magic Desk, EasyFlash banks, Ocean; templates | Done | `internal/cart/crt.go`; real: `templates/cart_vice_test.go`, `debugger/real_cart_test.go` | X12 done: `eapi` field, Dinamic, Fun Play, GMod2; other hardware types are still missing |
 | B8 | Packers: exomizer sfx with start address, others from settings, sizes in status bar | Done | `build/pack.go`; real: `ide/real_exomizer_test.go` | |
 | B9 | Templates: BASIC, sbas+asm, asm IRQ, C (3), Prog8, intro with music and logo | Done | `internal/templates`; `TestBuiltInTemplatesBuild`; real: `templates/real_test.go` (`TestRealTemplateCC65`, `Oscar64`, `LLVMMOS`, `Prog8`, `TestRealAllOtherTemplates`; `PAGEZERO_C_TOOLS`, `PAGEZERO_REAL_TOOLS`) | Built by real compilers in opt-in tests. Here `TestRealTemplateCC65` and `TestRealAllOtherTemplates` passed; the oscar64, llvm-mos and prog8c ones were skipped (not installed). `templates_test.go:150` keeps the structure check |
 | B10 | File inspector: `.prg` info, detokenize/disassemble; `.d64` opens like a folder | Done | `internal/prginfo`, `ui/prginspect.go`, `ui/explorer_disk.go` | |
@@ -476,7 +476,7 @@ their old numbers.
 | O10 | Git panel: not tried with real GitHub/ssh, credential helpers, Git for Windows; no add/remove submodule, cherry-pick, revert, interactive rebase | manual 24 and 25 |
 | O12 | Debugger: live preview off by default; CPU history needs VICE 3.10 (older: sampling fallback) | CHANGELOG, `docs/profiler.md` |
 | O13 | Disk: no turbo tape decoding; tapes and partitions are read only (partition writes only for 1581 in the disk library); padding of tape sequential files not trimmed | manual 24, HANDOVER |
-| O14 | Cartridges: no EasyFlash API (EAPI), no other hardware types; a debugged cartridge starts by a reset after the points are set | HANDOVER, `docs/cartridges.md` |
+| O14 | Cartridges: X12 done (EAPI by `eapi`, plus Dinamic, Fun Play, GMod2); other hardware types are still missing; a debugged cartridge starts by a reset after the points are set | HANDOVER, `docs/cartridges.md` |
 | O15 | Editor shell: no tab list dropdown (arrows only); the minimap tick in the View menu is not visible in screenshots | HANDOVER, manual 24 |
 | O16 | Double assembly while editing when both the gutter and the 6502 panel are on (each service has its own debounce); both capped at 256 KB | HANDOVER |
 | O17 | zpasm memory: 14-15 MB per MB of sparse source, about 40 MB per MB of dense source | HANDOVER |
@@ -541,7 +541,7 @@ exists. X22 and X23 are new.
 | 15 | X14 | Share one assembly result between the gutter and the 6502 panel (O16) | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |
 | 16 | X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check | Medium for real-hardware users | S-M | Low |
 | 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets |
-| 18 | X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |
+| 18 | X12 | **Done (f12-cart)**: EasyFlash EAPI (`eapi` field, checked, at `$B800` of bank 0) and the types Dinamic, Fun Play, GMod2 | Low-Medium for cart authors | M | Medium |
 | 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule | Low-Medium | S | Low |
 | 20 | X19 | Accessibility semantics (roles and labels) in the main panels | Medium: reach | L | Medium: Gio support |
 | 21 | X17 | Lua user scripts (gopher-lua sandbox, spec "later phase"): commands and tools, no program execution | Medium: extensibility | L | Medium: sandbox surface |

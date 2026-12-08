@@ -227,7 +227,7 @@ Some design points that are easy to miss:
   not tried with real GitHub or ssh logins, credential helpers or Git for
   Windows. Not done: adding or removing submodules, cherry-pick, interactive
   rebase.
-- **Not done**: the EasyFlash API (EAPI) and other cartridge types, turbo tape
+- **Not done**: further cartridge types (EAPI, Dinamic, Fun Play and GMod2 are done), turbo tape
   formats, trimming the padding of sequential files read from a tape, a
   settings dialog for every setting, scroll sync of the Compare with HEAD view,
   "all added" markers for files not in HEAD.

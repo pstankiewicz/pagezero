@@ -263,7 +263,7 @@ A project is a folder with a `pagezero.toml` file; one build assembles code in a
 - **Memory map (visual)**: 64 KB as a bar with segments of code, data, graphics, music, screen, character sets; VIC banks and the `$01` configuration (where ROM is visible, where RAM underneath); collisions in red; dragging a segment changes its address in the source.
 - **Incremental build**: a file dependency graph (`include`, `!binary`, `#include`), rebuilding only what changed; errors from all tools in one Problems panel.
 - **Built-in disk images** (no c1541): `.d64`, `.d71`, `.d81` — creation, directory editing (PETSCII names, separators, order), file import/export, BAM view, 1581 partitions and REL files; `.t64`, `.tap` read-only.
-- **Cartridge**: `.crt` for 8K, 16K, Ultimax, Magic Desk, EasyFlash (with banks), Ocean; starter templates.
+- **Cartridge**: `.crt` for 8K, 16K, Ultimax, Magic Desk, EasyFlash (with banks, optional EAPI), Ocean, Dinamic, Fun Play, GMod2; starter templates.
 - **Packers and crunchers**: exomizer (sfx with a start address), optionally others from settings; size before/after in the status bar.
 - **Project templates**: BASIC game, structured BASIC + asm inserts, asm demo with a raster IRQ, C (cc65 / oscar64 / llvm-mos), Prog8, intro with music and a logo.
 - **File inspector**: opening any `.prg` shows the load address, the BASIC SYS, detokenization or a disassembler; a `.d64` opens like a folder.

@@ -2506,19 +2506,22 @@ A cartridge target:
 [[targets]]
 name = "cart"
 output = "build/game.crt"       # or language = "cart"
-cart_type = "easyflash"         # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean
+cart_type = "easyflash"         # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean, dinamic, funplay, gmod2
 cart_name = "my game"           # up to 32 ASCII characters
 chips = [
   { target = "rom" },                                  # bank 0, at the PRG's load address
   { bank = 1, chip = "romh", path = "data/x.bin" },    # a file
   { bank = 1, path = "data/y.bin", address = 0x8100 },
 ]
+eapi = "lib/eapi.bin"           # easyflash only, optional
 ```
 
 Build and Run on a program that is an input of a cartridge target builds and
 runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The
-EasyFlash API (EAPI) is not included; add your own image as a chip input if you
-need it. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
+EasyFlash API (EAPI) is not shipped; give your own image with `eapi = "path"`
+and it is checked (768 bytes, signature `eapi`) and placed at `$B800` of bank 0.
+`dinamic`, `funplay` and `gmod2` are fixed-size (128K, 128K, 512K) and always
+write every bank. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
 a working setup. [`docs/cartridges.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/cartridges.md) has the details.
 
 ### 16.3 The `.prg` inspector
