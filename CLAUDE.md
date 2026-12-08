@@ -26,9 +26,10 @@ original) for the spec.
   Sonnet agents, one git worktree per agent, and reviews their diffs against
   the spec and these rules. Independent pieces run in parallel. An
   integration branch merges them.
-- Verify locally only: `gofmt`, `go vet` (host and `GOOS=windows`),
-  `go test`, `go test -race` and `tools/bench`. GitHub Actions minutes are
-  used up, so do not push to trigger CI and do not chase CI failures.
+- Verify locally with one command: `go run ./tools/verify` (`-quick`, `-all`,
+  `-bench=false`); it runs gofmt, go vet (host and `GOOS=windows`), `go test`,
+  `go test -race` and `tools/bench`. GitHub Actions minutes are used up, so
+  do not push to trigger CI and do not chase CI failures.
 - Keep the budgets: startup 300 ms, RAM 75 MB without a project and 120 MB
   with a 50-file project (macOS lifetime peak), idle CPU 0.5 %, binary 25 MB.
   Do not change how the bench measures. Usability comes before tight numbers,
