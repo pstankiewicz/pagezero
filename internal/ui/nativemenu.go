@@ -100,9 +100,20 @@ type nmBackend interface {
 	// update sets the state of the rows of generation gen.
 	update(gen uint32, state []byte)
 	// replyTerminate answers macOS's question whether the application may
-	// quit (applicationShouldTerminate:, answered later). Only "no" is sent:
-	// a "yes" quits through the window closing and Exit instead.
+	// quit (applicationShouldTerminate:, answered later). After a "yes"
+	// macOS ends the process.
 	replyTerminate(ok bool)
+	// terminate asks macOS to quit the application ([NSApp terminate:]),
+	// which comes back as a request (nmTerminateTag).
+	terminate()
+}
+
+// nmBeforeQuit runs before the application answers "yes" to macOS: the
+// session is saved, VICE stopped and the other AtExit functions run, as
+// Exit does on the other systems. A variable for tests.
+var nmBeforeQuit = func(s *state) {
+	s.saveSession()
+	runAtExit()
 }
 
 // nativeMenu is the state of the native menu bar.
@@ -235,11 +246,17 @@ func (s *state) nativeMenuFrame() {
 	}
 }
 
-// nativeTerminate handles macOS's request to quit (Quit in the Dock,
-// logout, restart): the same as File > Exit, which asks about unsaved files
-// and closes the window; the process then ends through Exit, which stops
-// VICE and runs the other AtExit functions. With a dialog of the window
-// open the request is refused.
+// nativeTerminate handles macOS's request to quit: Quit PageZero (Cmd+Q)
+// and File > Exit come here too (through [NSApp terminate:]), and so do
+// Quit in the Dock, logout and restart. It asks about unsaved files. Every
+// request ends with one answer: "no" (Cancel, a failed save, a dialog of
+// the window already open) or "yes" after nmBeforeQuit; macOS then ends the
+// process.
+//
+// The window is not closed on the way: macOS waits for the answer in a run
+// loop of its own, and a closed window is freed only after that wait, so
+// Gio's DestroyEvent (which ends Run and calls Exit elsewhere) would never
+// come and the process would stay without a window.
 func (s *state) nativeTerminate() {
 	n := &s.nm
 	if n.quitAsked || n.quitting {
@@ -253,9 +270,8 @@ func (s *state) nativeTerminate() {
 	s.closeMenus()
 	s.askUnsaved(func() {
 		n.quitting = true
-		if s.closeWindow != nil {
-			s.closeWindow()
-		}
+		nmBeforeQuit(s)
+		n.be.replyTerminate(true)
 	})
 }
 

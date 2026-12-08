@@ -24,4 +24,5 @@ enum {
 void pz_nm_install(uint32_t gen, pz_nm_row *rows, int n);
 void pz_nm_update(uint32_t gen, unsigned char *state, int n);
 void pz_nm_reply_terminate(int ok);
+void pz_nm_terminate(void);
 int pz_nm_probe(pz_nm_row *rows, int n, const char *chars, unsigned long mods, char *out, int outLen);

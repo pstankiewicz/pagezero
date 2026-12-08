@@ -195,11 +195,12 @@ static NSData *pz_nm_state_data(pz_nm_row *rows, int n) {
 }
 
 // pz_should_terminate is applicationShouldTerminate: of Gio's application
-// delegate, added at run time (Gio does not implement it). Quit in the
-// Dock, logout and restart come here. The answer comes later: the IDE asks
-// about unsaved files on its own goroutine. When the user agrees, the
-// window closes and the process ends through the IDE's Exit (VICE stopped);
-// otherwise pz_nm_reply_terminate(0) answers no. Nothing here waits for Go.
+// delegate, added at run time (Gio does not implement it). Every quit comes
+// here: Quit PageZero, Cmd+Q and File > Exit (pz_nm_terminate), Quit in the
+// Dock, logout and restart. The answer comes later: the IDE asks about
+// unsaved files on its own goroutine, stops VICE and answers with
+// pz_nm_reply_terminate; after a yes AppKit ends the process. Nothing here
+// waits for Go.
 static NSApplicationTerminateReply pz_should_terminate(id self, SEL _cmd, NSApplication *app) {
 	if (pzItems == nil) {
 		return NSTerminateNow; // no IDE yet
@@ -229,10 +230,24 @@ static void pz_nm_hook_terminate(void) {
 	class_addMethod([del class], @selector(applicationShouldTerminate:), (IMP)pz_should_terminate, types);
 }
 
+// pz_nm_reply_terminate answers the pending request. AppKit waits for the
+// answer in a nested run loop; the block is queued for the common modes, so
+// it runs there as well as in the default mode.
 void pz_nm_reply_terminate(int ok) {
-	dispatch_async(dispatch_get_main_queue(), ^{
+	CFRunLoopRef rl = CFRunLoopGetMain();
+	CFRunLoopPerformBlock(rl, kCFRunLoopCommonModes, ^{
 		[NSApp replyToApplicationShouldTerminate:ok ? YES : NO];
 	});
+	CFRunLoopWakeUp(rl);
+}
+
+// pz_nm_terminate starts a quit, as Quit in the Dock does.
+void pz_nm_terminate(void) {
+	CFRunLoopRef rl = CFRunLoopGetMain();
+	CFRunLoopPerformBlock(rl, kCFRunLoopCommonModes, ^{
+		[NSApp terminate:nil];
+	});
+	CFRunLoopWakeUp(rl);
 }
 
 void pz_nm_install(uint32_t gen, pz_nm_row *rows, int n) {

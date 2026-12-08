@@ -41,6 +41,11 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdTrustFolder, s.trustFolder)
 	d.On(ide.CmdUntrustFolder, s.untrustFolder)
 	d.On(ide.CmdFileExit, func() {
+		if s.nm.on() {
+			// macOS quits: the same way as Quit in the Dock (nativeTerminate).
+			s.nm.be.terminate()
+			return
+		}
 		s.askUnsaved(func() {
 			if s.closeWindow != nil {
 				s.closeWindow()

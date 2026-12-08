@@ -19,6 +19,12 @@ func AtExit(f func()) {
 
 // Exit runs the AtExit functions and ends the process.
 func Exit(code int) {
+	runAtExit()
+	os.Exit(code)
+}
+
+// runAtExit runs the AtExit functions; each runs once.
+func runAtExit() {
 	exitMu.Lock()
 	fs := exitFuncs
 	exitFuncs = nil
@@ -26,5 +32,4 @@ func Exit(code int) {
 	for _, f := range fs {
 		f()
 	}
-	os.Exit(code)
 }

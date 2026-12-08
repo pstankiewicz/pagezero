@@ -95,6 +95,8 @@ func (darwinMenu) replyTerminate(ok bool) {
 	C.pz_nm_reply_terminate(C.int(v))
 }
 
+func (darwinMenu) terminate() { C.pz_nm_terminate() }
+
 // pzNativeTerminate is called on the main thread when macOS asks to quit.
 // Like the others it only queues and never blocks.
 //

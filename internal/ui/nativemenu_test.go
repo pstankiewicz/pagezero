@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,9 +23,12 @@ type fakeMenu struct {
 	installs []fakeInstall
 	updates  [][]byte
 	replies  []bool
+	quits    int // terminate calls
 }
 
 func (f *fakeMenu) replyTerminate(ok bool) { f.replies = append(f.replies, ok) }
+
+func (f *fakeMenu) terminate() { f.quits++ }
 
 type fakeInstall struct {
 	gen   uint32
@@ -521,45 +526,67 @@ func TestNMQueueNeverBlocks(t *testing.T) {
 	}
 }
 
-// TestNativeTerminate: macOS asks to quit (Dock, logout). With nothing
-// unsaved the window closes at once; with an unsaved file the IDE asks, and
-// Cancel answers "no" to macOS, Don't Save closes the window. Under another
-// dialog the request is refused.
+// TestNativeTerminate: macOS asks to quit (Dock, logout, Cmd+Q). Every
+// request ends with exactly one answer: "yes" after the session is saved
+// and VICE stopped (nmBeforeQuit), or "no". The window is never closed on
+// the way: during macOS's wait it would not be freed, and the process would
+// stay without a window.
 func TestNativeTerminate(t *testing.T) {
 	h, f := nativeHarness(t)
 	s := h.s
-	closed := 0
+	closed, before := 0, 0
 	s.closeWindow = func() { closed++ }
+	old := nmBeforeQuit
+	nmBeforeQuit = func(*state) { before++ }
+	defer func() { nmBeforeQuit = old }()
+	reset := func() { s.nm.quitAsked, s.nm.quitting = false, false; f.replies = nil; before = 0 }
+	answer := func(want bool) {
+		t.Helper()
+		if len(f.replies) != 1 || f.replies[0] != want {
+			t.Fatalf("replies %v, want [%v]", f.replies, want)
+		}
+		if b := before > 0; b != want || before > 1 {
+			t.Fatalf("before-quit ran %d times, answer %v", before, want)
+		}
+		if closed != 0 {
+			t.Fatalf("the window was closed %d times", closed)
+		}
+	}
 
+	// Nothing unsaved: yes at once; a second request while quitting: nothing.
 	s.nm.q.push(nmTerminateTag)
 	h.frame()
-	if closed != 1 || len(f.replies) != 0 || !s.nm.quitting {
-		t.Fatalf("nothing unsaved: closed %d, replies %v, quitting %v", closed, f.replies, s.nm.quitting)
-	}
-	s.nm.q.push(nmTerminateTag) // asked again while closing: nothing new
+	answer(true)
+	s.nm.q.push(nmTerminateTag)
 	h.frame()
-	if closed != 1 || len(f.replies) != 0 {
-		t.Fatalf("second request: closed %d, replies %v", closed, f.replies)
+	answer(true)
+
+	// File > Exit (and Quit PageZero, Cmd+Q) goes through macOS.
+	reset()
+	s.runCommand(ide.CmdFileExit)
+	if f.quits != 1 || s.modal != nil || len(f.replies) != 0 {
+		t.Fatalf("file.exit: %d terminate calls, modal %v, replies %v", f.quits, s.modal != nil, f.replies)
 	}
 
-	// An unsaved file, then Cancel.
-	s.nm.quitAsked, s.nm.quitting = false, false
+	// An unsaved file, then Cancel: no.
 	h.typeText("x")
 	if len(s.unsavedNames()) == 0 {
 		t.Fatal("nothing unsaved after typing")
 	}
 	s.nm.q.push(nmTerminateTag)
 	h.frame()
-	if s.modal == nil || closed != 1 {
-		t.Fatalf("no question about unsaved files (closed %d)", closed)
+	if s.modal == nil || len(f.replies) != 0 {
+		t.Fatalf("no question about unsaved files (replies %v)", f.replies)
 	}
 	s.cancelModal()
 	h.frame()
-	if closed != 1 || len(f.replies) != 1 || f.replies[0] || s.nm.quitAsked {
-		t.Fatalf("cancel: closed %d, replies %v", closed, f.replies)
+	answer(false)
+	if s.nm.quitAsked {
+		t.Fatal("still asking after Cancel")
 	}
 
-	// Again, and Don't Save.
+	// Again, Don't Save: yes.
+	reset()
 	s.nm.q.push(nmTerminateTag)
 	h.frame()
 	if s.modal == nil {
@@ -572,16 +599,57 @@ func TestNativeTerminate(t *testing.T) {
 		}
 	}
 	h.frame()
-	if closed != 2 || len(f.replies) != 1 {
-		t.Fatalf("don't save: closed %d, replies %v", closed, f.replies)
-	}
+	answer(true)
 
-	// Under another dialog: refused.
-	s.nm.quitAsked, s.nm.quitting = false, false
+	// Under another dialog: no.
+	reset()
 	s.showModal("title", "message", modalBtn{label: "OK"})
 	s.nm.q.push(nmTerminateTag)
 	h.frame()
-	if len(f.replies) != 2 || f.replies[1] || closed != 2 {
-		t.Fatalf("under a dialog: closed %d, replies %v", closed, f.replies)
+	answer(false)
+	s.cancelModal()
+}
+
+// TestNativeTerminateSave: quitting with an unsaved file and Save All saves
+// it and answers yes.
+func TestNativeTerminateSave(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	p := filepath.Join(t.TempDir(), "a.asm")
+	if err := os.WriteFile(p, []byte("\trts\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, p, nil)
+	f := &fakeMenu{}
+	h.s.nm.be = f
+	h.s.nm.q = newNMQueue()
+	h.s.nm.q.setWake(func() {})
+	s := h.s
+	before := 0
+	old := nmBeforeQuit
+	nmBeforeQuit = func(*state) { before++ }
+	defer func() { nmBeforeQuit = old }()
+	h.typeText("x")
+	if len(s.unsavedNames()) != 1 {
+		t.Fatalf("unsaved %v", s.unsavedNames())
+	}
+	s.nm.q.push(nmTerminateTag)
+	h.frame()
+	if s.modal == nil {
+		t.Fatal("no question about the unsaved file")
+	}
+	for i, b := range s.modal.btns {
+		if b.def {
+			s.answerModal(i)
+			break
+		}
+	}
+	h.frame()
+	if len(f.replies) != 1 || !f.replies[0] || before != 1 {
+		t.Fatalf("replies %v, before-quit %d", f.replies, before)
+	}
+	if data, _ := os.ReadFile(p); !strings.Contains(string(data), "x") {
+		t.Errorf("not saved: %q", data)
 	}
 }
