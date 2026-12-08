@@ -7,18 +7,15 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"pagezero/internal/walkguard"
 )
 
 // Limits of the project file index.
 const (
 	MaxIndexFiles = 20000
-	maxIndexDepth = 16
+	maxIndexDepth = walkguard.MaxDepth
 )
-
-// skippedTree names folders the index does not enter.
-var skippedTree = map[string]bool{
-	".git": true, ".hg": true, ".svn": true, "node_modules": true, "__pycache__": true,
-}
 
 // FileIndex is the list of files for quick open. It is built once, off the
 // UI goroutine, and capped; Files is safe to call while it is being built.
@@ -27,6 +24,7 @@ type FileIndex struct {
 	files     []string // slash paths relative to Root
 	done      bool
 	truncated bool
+	refused   bool
 	started   bool
 	Root      string
 }
@@ -41,6 +39,15 @@ func (x *FileIndex) Start(root string, dim map[string]bool, done func()) {
 	}
 	x.started = true
 	x.Root = root
+	if walkguard.Refused(root) {
+		// A home folder or a disk root is not walked (see walkguard).
+		x.refused, x.done = true, true
+		x.mu.Unlock()
+		if done != nil {
+			done()
+		}
+		return
+	}
 	x.mu.Unlock()
 	go func() {
 		defer func() {
@@ -68,6 +75,14 @@ func (x *FileIndex) Files() (files []string, done, truncated bool) {
 	return x.files, x.done, x.truncated
 }
 
+// Refused reports whether the root is too large to index (a home folder or a
+// disk root), so the index stays empty.
+func (x *FileIndex) Refused() bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.refused
+}
+
 // Started reports whether Start was called.
 func (x *FileIndex) Started() bool {
 	x.mu.Lock()
@@ -79,13 +94,20 @@ func (x *FileIndex) Started() bool {
 // It skips version-control folders, dependencies and dim folders, and does
 // not follow symbolic links.
 func scanFiles(root string, dim map[string]bool) ([]string, bool) {
+	if walkguard.Refused(root) {
+		return nil, true
+	}
 	type item struct {
 		dir   string
 		depth int
 	}
 	var out []string
 	queue := []item{{root, 0}}
-	for len(queue) > 0 {
+	for dirs := 0; len(queue) > 0; dirs++ {
+		if dirs >= walkguard.MaxDirs {
+			sort.Strings(out)
+			return out, true
+		}
 		it := queue[0]
 		queue = queue[1:]
 		des, err := os.ReadDir(it.dir)
@@ -97,7 +119,7 @@ func scanFiles(root string, dim map[string]bool) ([]string, bool) {
 			p := filepath.Join(it.dir, name)
 			switch {
 			case de.IsDir():
-				if skippedTree[name] || skipped[name] || dim[p] || it.depth+1 > maxIndexDepth {
+				if walkguard.SkipTree[name] || skipped[name] || dim[p] || it.depth+1 > maxIndexDepth || walkguard.Skip(root, p) {
 					continue
 				}
 				queue = append(queue, item{p, it.depth + 1})

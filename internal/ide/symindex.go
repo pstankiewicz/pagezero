@@ -10,6 +10,7 @@ import (
 
 	"pagezero/internal/project"
 	"pagezero/internal/symidx"
+	"pagezero/internal/walkguard"
 )
 
 // Limits of the project symbol index.
@@ -45,6 +46,7 @@ type SymbolIndex struct {
 	started   bool
 	done      bool
 	truncated bool
+	refused   bool
 	total     int
 	files     map[string]*symEntry // by foldKey(rel)
 	gen       uint64
@@ -92,6 +94,14 @@ func (x *SymbolIndex) Done() (done, truncated bool) {
 	return x.done, x.truncated
 }
 
+// Refused reports whether the root is too large to index (a home folder or a
+// disk root), so the index stays empty.
+func (x *SymbolIndex) Refused() bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.refused
+}
+
 // Start builds the index in a goroutine (once). dim lists absolute folders
 // left out (the build output). done is called when the build ends.
 func (x *SymbolIndex) Start(root string, dim map[string]bool, done func()) {
@@ -102,6 +112,15 @@ func (x *SymbolIndex) Start(root string, dim map[string]bool, done func()) {
 	}
 	x.started, x.root = true, root
 	x.files = map[string]*symEntry{}
+	if walkguard.Refused(root) {
+		x.refused, x.done = true, true
+		x.gen++
+		x.mu.Unlock()
+		if done != nil {
+			done()
+		}
+		return
+	}
 	x.mu.Unlock()
 	go func() {
 		defer func() {
@@ -114,7 +133,12 @@ func (x *SymbolIndex) Start(root string, dim map[string]bool, done func()) {
 				done()
 			}
 		}()
-		list, _ := scanFiles(root, dim)
+		list, cut := scanFiles(root, dim)
+		if cut {
+			x.mu.Lock()
+			x.truncated = true
+			x.mu.Unlock()
+		}
 		n := 0
 		for _, rel := range list {
 			if symidx.LangOf(rel) == "" {

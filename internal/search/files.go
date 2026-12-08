@@ -15,24 +15,20 @@ import (
 	"unicode/utf8"
 
 	"pagezero/internal/project"
+	"pagezero/internal/walkguard"
 )
 
 // Limits of find in files.
 const (
-	MaxFileSize    = 2 << 20 // larger files are skipped
-	MaxFiles       = 20000   // files looked at
-	MaxDepth       = 16      // folder depth below the root
-	MaxFileMatches = 1000    // matches listed per file
-	MaxTotalHits   = 5000    // matches listed in all
-	maxLineText    = 240     // bytes of the line shown for a match
-	binaryProbe    = 8000    // bytes looked at to tell a binary file
-	maxFileSpans   = 20000   // matches counted per file
+	MaxFileSize    = 2 << 20            // larger files are skipped
+	MaxFiles       = 20000              // files looked at
+	MaxDepth       = walkguard.MaxDepth // folder depth below the root
+	MaxFileMatches = 1000               // matches listed per file
+	MaxTotalHits   = 5000               // matches listed in all
+	maxLineText    = 240                // bytes of the line shown for a match
+	binaryProbe    = 8000               // bytes looked at to tell a binary file
+	maxFileSpans   = 20000              // matches counted per file
 )
-
-// skippedTree names folders find in files does not enter.
-var skippedTree = map[string]bool{
-	".git": true, ".hg": true, ".svn": true, "node_modules": true, "__pycache__": true,
-}
 
 // EOL is the line ending style of a file.
 type EOL uint8
@@ -76,6 +72,7 @@ type Stats struct {
 	SkippedLarge   int  // files over MaxFileSize left out
 	SkippedUnread  int  // files that could not be read
 	Truncated      bool // a limit stopped the search
+	Refused        bool // the root is a home folder or a disk root: not searched
 	Done           bool
 	Err            error
 	MixedEOLInList int // listed files that mix line endings (not rewritten)
@@ -142,10 +139,22 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 		depth int
 	}
 	root := filepath.Clean(opts.Root)
+	if walkguard.Refused(root) {
+		r.mu.Lock()
+		r.stats.Refused = true
+		r.mu.Unlock()
+		return
+	}
 	queue := []item{{root, 0}}
 	seen := 0
-	for len(queue) > 0 {
+	for dirs := 0; len(queue) > 0; dirs++ {
 		if ctx.Err() != nil {
+			return
+		}
+		if dirs >= walkguard.MaxDirs {
+			r.mu.Lock()
+			r.stats.Truncated = true
+			r.mu.Unlock()
 			return
 		}
 		it := queue[0]
@@ -164,7 +173,7 @@ func (r *Run) walk(ctx context.Context, m *Matcher, opts FilesOptions, wake func
 			case de.Type()&fs.ModeSymlink != 0:
 				continue // a link may lead out of the root
 			case de.IsDir():
-				if skippedTree[name] || opts.Skip[p] || it.depth+1 > MaxDepth {
+				if walkguard.SkipTree[name] || opts.Skip[p] || it.depth+1 > MaxDepth || walkguard.Skip(root, p) {
 					continue
 				}
 				if rel, err := filepath.Rel(root, p); err == nil && opts.Globs.SkipDir(filepath.ToSlash(rel)) {

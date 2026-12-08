@@ -314,7 +314,17 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	if nrows == 0 {
 		nrows = 1 // the "no results" row
 	}
+	cut := false // a limit cut the index: say so under the rows
+	if p.files && p.idx != nil {
+		_, _, cut = p.idx.Files()
+	} else if p.syms && s.sym.idx != nil {
+		_, cut = s.sym.idx.Done()
+	}
+	cut = cut && len(p.items) > 0
 	boxH := inputH + nrows*rowH + gtx.Dp(4)
+	if cut {
+		boxH += rowH
+	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
 	_ = area(gtx, &p.box, box, pointer.Press, pointer.CursorDefault)
 	fill(gtx, box, colPopup)
@@ -351,11 +361,15 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		if p.files && p.idx != nil {
 			if _, done, _ := p.idx.Files(); !done {
 				msg = s.tr.T("palette_indexing")
+			} else if p.idx.Refused() {
+				msg = s.tr.T("too_large_to_index")
 			}
 		}
 		if p.syms {
 			if done, _ := s.sym.idx.Done(); !done {
 				msg = s.tr.T("palette_indexing")
+			} else if s.sym.idx.Refused() {
+				msg = s.tr.T("too_large_to_index")
 			}
 		}
 		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, palTextSp, rowH)), msg, palTextSp, colDim, 0)
@@ -399,5 +413,8 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			s.drawText(gtx, image.Pt(r.Min.X+pad, ty), it.title, palTextSp, c, r.Dx()-2*pad-sw-gtx.Dp(12))
 		}
 		y += rowH
+	}
+	if cut {
+		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.T("palette_index_cut"), tabTextSp, colDim, box.Dx()-2*pad)
 	}
 }
