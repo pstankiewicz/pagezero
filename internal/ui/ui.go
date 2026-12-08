@@ -166,7 +166,13 @@ type state struct {
 	setd    settingsUI
 	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
 	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
-	pk      packState        // project package and portability check (project_pack.go)
+	// afterLoad runs once the project being discovered is loaded (the files
+	// of a drop that also opened a folder).
+	afterLoad func()
+	// closeOK lets the next close of the window through without asking
+	// (closereq.go).
+	closeOK bool
+	pk      packState // project package and portability check (project_pack.go)
 
 	help helpUI  // the help panel
 	gd   guideUI // the hint strip
@@ -384,6 +390,10 @@ func Run(w *app.Window, opts Options) error {
 		case app.DestroyEvent:
 			s.saveSession()
 			return e.Err
+		case *app.ClosingEvent:
+			if s.closeRequested() {
+				e.Abort()
+			}
 		case app.ConfigEvent:
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))

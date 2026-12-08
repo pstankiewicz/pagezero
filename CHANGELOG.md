@@ -20,6 +20,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   Help menu has the macOS search field. Keys work as before: the window's
   keymap handles them, so the Vim and PETSCII keyboard modes and the
   editor's own keys are unchanged. Windows and Linux are unchanged.
+- Dropping onto the window from Finder, Explorer or a Linux file manager
+  opens more than `.sid` tunes: a text or source file opens in a tab (as
+  File > Open, also from outside the project), a folder opens as the project
+  (after the question about unsaved files), and a PNG, JPEG or GIF opens the
+  picture import with it. Several files open one by one; one folder and one
+  picture per drop, the status bar names the rest.
+- Closing the window (the close button, Alt+F4) asks about unsaved files
+  like File > Exit and Cmd+Q; Cancel keeps the window open. Before, the
+  window closed without asking and unsaved changes were lost.
 
 ### Added
 

@@ -1065,6 +1065,24 @@ The one exception is the menu bar on a Mac, which is the system's.
     restarting the Mac) asks about unsaved files first, as File > Exit does
     on the other systems, and stops VICE. Cancel keeps PageZero open (a
     logout or restart is then cancelled).
+- **Closing the window** with its close button (the red button on a Mac, the
+  X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
+  Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
+  session is saved, VICE is stopped and PageZero ends (on a Mac too).
+- **Dropping files** from Finder, Explorer or a Linux file manager onto the
+  window:
+  - a `.sid` is added to the project's music, like `Music > Add Tune`;
+  - a text or source file opens in a tab, as with `File > Open` (also from
+    outside the project; a disk image, `.prg` or graphics file opens in its
+    own view);
+  - a folder opens as the project, as with `File > Open Folder`, after the
+    question about unsaved files; files dropped with it open once it is
+    loaded;
+  - a PNG, JPEG or GIF opens `Tools > Import Picture` with that file;
+  - anything else is named in the status bar.
+
+  Several files open one after another. One drop opens one folder (the
+  first) and imports one picture; the status bar names what was skipped.
 - **Command palette:** Ctrl/Cmd+Shift+P, fuzzy search of every command with its
   shortcut. **Go to File:** Ctrl/Cmd+P opens a project file by name.
 - **Explorer** (left, Ctrl/Cmd+B toggles it): the project tree, folders first,
@@ -2788,8 +2806,8 @@ These items of the design are not implemented in this version:
   tapes are read only.
 - Dropping files from the file manager onto the window works on macOS,
   Windows and Linux (X11 and Wayland, including Sway and other wlroots
-  compositors; a `.sid` is added like `Music > Add Tune`, other files are
-  ignored with a message). It is built on the window's native handle because
+  compositors; see [section 9](#9-the-window-and-the-editor) for what a drop
+  does). It is built on the window's native handle because
   Gio 0.10.3 has no file drop ([`docs/notes/gio-drag-drop.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/notes/gio-drag-drop.md)); PageZero ships
   a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
 - Other machines than the C64 (C128, VIC-20, Plus/4).
