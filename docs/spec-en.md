@@ -121,6 +121,7 @@ By default the editor works like a modern IDE (VS Code-style shortcuts). Vim mod
 - **Ex commands mapped to the IDE**: `:w :q :e :sp :vs :bn`, as well as `:build`, `:run`, `:debug`, `:renumber`, `:dis $c000` etc. Every command from the palette is available as `:name`.
 - **C64-specific objects**: `il` / `al` (BASIC line with its number), `ib` (`!byte` data block), `]l` / `[l` (next/previous label), `gd` (definition), `K` (help for the word under the cursor), `Ctrl-A` / `Ctrl-X` on `$hex` and `%bin` numbers.
 - **Configuration**: `~/.config/pagezero/vim.toml` with `map` / `noremap` / `set` and a leader key. Optional import of a `.vimrc` subset (only mappings and options, no Vimscript).
+- **Keys on Windows and Linux**: Vim takes Ctrl+letter; Ctrl+Shift+letter runs the IDE command of Ctrl+letter, and where that key is taken (Find, Explorer, Go to File, Go to Line ...) Alt+letter does. `ide_keys = ["ctrl+p"]` in `vim.toml` hands chosen Ctrl keys to the IDE. Menus show the key that works. macOS uses Cmd and is unchanged. Go to Line is also `:N` / `NG`.
 - **Cooperation with the rest of the IDE**: multiple carets from visual block mode, relative line numbers next to the cycles column, `hjkl` in graphics editors and in the memory view (optional).
 - **Own implementation**, without Neovim as a background process: it preserves the lightness budgets and responds without delay. Compatibility is checked with a key → buffer state test suite.
 

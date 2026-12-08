@@ -441,12 +441,46 @@ func (k *Keymap) VimShift(name key.Name, mods key.Modifiers) (Command, bool) {
 	return c, ok
 }
 
+// VimAlt returns the command of Alt with a letter while the Vim mode has the
+// keyboard: the command whose Ctrl+letter Vim takes and whose Ctrl+Shift+letter
+// runs another command (VimShadowed), so it has no key there otherwise. Only
+// Windows and Linux (the keymap's own, not the host's) have it. A letter
+// with a binding of its own with Alt keeps it, and keymap.toml frees it with
+// "Alt+X" = "".
+func (k *Keymap) VimAlt(name key.Name, mods key.Modifiers) (Command, bool) {
+	if k.mac || mods != key.ModAlt || len(name) != 1 || name[0] < 'A' || name[0] > 'Z' || name == "S" {
+		return "", false
+	}
+	if _, own := k.byKey[chord{name, key.ModAlt}]; own || k.freed[chord{name, key.ModAlt}] {
+		return "", false
+	}
+	shifted, ok := k.byKey[chord{name, key.ModCtrl | key.ModShift}]
+	plain, ok2 := k.byKey[chord{name, key.ModCtrl}]
+	if ok && ok2 && shifted != plain {
+		return plain, true
+	}
+	return "", false
+}
+
+// VimAltFilters deliver the keys of VimAlt to the window.
+func (k *Keymap) VimAltFilters() []event.Filter {
+	var fs []event.Filter
+	for c := byte('A'); c <= 'Z'; c++ {
+		if _, ok := k.VimAlt(key.Name(string(c)), key.ModAlt); ok {
+			fs = append(fs, key.Filter{Name: key.Name(string(c)), Required: key.ModAlt})
+		}
+	}
+	return fs
+}
+
 // ShortcutVim is Shortcut while the Vim mode has the keyboard. On Windows and
 // Linux Vim takes Ctrl+letter, so a command whose key is Ctrl+letter shows
-// the key that runs it there: Ctrl+Shift+letter (VimShift), or no key when
-// that key runs another command (VimShadowed). Other keys, and macOS, show
-// what Shortcut shows.
-func (k *Keymap) ShortcutVim(c Command) string {
+// the key that runs it there: Ctrl+letter itself when pass says Vim hands
+// that key to the IDE (vim.toml "ide_keys"; nil: none), else
+// Ctrl+Shift+letter (VimShift), else Alt+letter (VimAlt, for the commands
+// VimShadowed lists), or no key. Other keys, and macOS, show what Shortcut
+// shows.
+func (k *Keymap) ShortcutVim(c Command, pass func(key.Name) bool) string {
 	bs := k.Keys(c)
 	if k.mac || len(bs) == 0 {
 		return k.Shortcut(c)
@@ -458,14 +492,21 @@ func (k *Keymap) ShortcutVim(c Command) string {
 	if n := b.Name[0]; !(n >= 'A' && n <= 'Z' || strings.IndexByte(`[]\^_@`, n) >= 0) {
 		return k.Shortcut(c)
 	}
+	if pass != nil && !b.Local && pass(b.Name) {
+		return k.Shortcut(c)
+	}
 	if got, ok := k.VimShift(b.Name, key.ModCtrl|key.ModShift); ok && got == c {
 		return FormatKey(b.Name, key.ModCtrl|key.ModShift, false)
+	}
+	if got, ok := k.VimAlt(b.Name, key.ModAlt); ok && got == c {
+		return FormatKey(b.Name, key.ModAlt, false)
 	}
 	return ""
 }
 
 // VimShadowed lists the shortcut+letter bindings that VimShift cannot give
-// back, because shortcut+Shift+letter runs another command of its own.
+// back, because shortcut+Shift+letter runs another command of its own (on
+// Windows and Linux VimAlt gives them Alt+letter).
 // Ctrl+S is not among them: the Vim mode leaves it to the IDE.
 func (k *Keymap) VimShadowed() []Binding {
 	var out []Binding

@@ -1466,32 +1466,39 @@ has the keyboard:
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
 
 In Vim mode the menus and the palette show the key that works: Ctrl+Shift+letter,
-or no key for a command that lost its key.
+Alt+letter (below), or the plain Ctrl+letter for a key you hand to the IDE
+(`ide_keys`, below).
 
 A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
-command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,
-a Vim command, or `:name` with the command's identifier. A command line that
-starts with `:` runs it. With the VS Code keymap:
+command of Ctrl+letter then gets **Alt+letter** in Vim mode (Alt+F for Find,
+Alt+B, Alt+P, Alt+G ...). Vim does not use Alt, so no Vim key is lost. A letter
+that already has its own Alt binding keeps it, and `"Alt+F" = ""` in
+`keymap.toml` frees it. These keys always work and need no setup; macOS is
+unchanged (the IDE uses Cmd there). They also work with `:name` (the
+command's identifier) and the palette. With the VS Code keymap:
 
-| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
-| --- | --- | --- | --- |
-| Ctrl+B | Toggle Explorer | Build | `View > Explorer`, `:view.explorer` |
-| Ctrl+F | Find | Find in Files | `/` (Vim search), `Edit > Find`, `:edit.find` |
-| Ctrl+G | Go to Line | Toggle Git Panel | `:N` (Vim), `:go.line`, the palette |
-| Ctrl+P | Go to File | Command Palette | `:go.quickOpen`, the palette |
-| Ctrl+Z | Undo | Redo | `u` (Vim undo), `Edit > Undo` |
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Key in Vim mode | Also |
+| --- | --- | --- | --- | --- |
+| Ctrl+B | Toggle Explorer | Build | Alt+B | `:view.explorer` |
+| Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
+| Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
+| Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
+| Ctrl+Z | Undo | Redo | Alt+Z | `u` (Vim undo), `Edit > Undo` |
+
+Go to Line is on Alt+G in Vim mode; `:42` and `42G` also jump to a line
+(`G` alone goes to the last line).
 
 With the JetBrains keymap, Ctrl+Shift+letter likewise runs the command of
 Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys keep their own commands:
 
-| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
-| --- | --- | --- | --- |
-| Ctrl+A | Select All | Command Palette | `ggVG`, `Edit > Select All`, `:edit.selectAll` |
-| Ctrl+F | Find | Find in Files | `/`, `Edit > Find`, `:edit.find` |
-| Ctrl+G | Go to Line | Go to Address | `:N` (Vim), `:go.line`, the palette |
-| Ctrl+N | New File | Go to File | `:enew`, `File > New File` |
-| Ctrl+R | Replace | Replace in Files | `:s`, `Edit > Replace`, `:edit.replace` |
-| Ctrl+Z | Undo | Redo | `u`, `Edit > Undo` |
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Key in Vim mode | Also |
+| --- | --- | --- | --- | --- |
+| Ctrl+A | Select All | Command Palette | Alt+A | `ggVG`, `:edit.selectAll` |
+| Ctrl+F | Find | Find in Files | Alt+F | `/`, `:edit.find` |
+| Ctrl+G | Go to Line | Go to Address | Alt+G | `:N` or `NG` (Vim), `:go.line` |
+| Ctrl+N | New File | Go to File | Alt+N | `:enew`, `File > New File` |
+| Ctrl+R | Replace | Replace in Files | Alt+R | `:s`, `:edit.replace` |
+| Ctrl+Z | Undo | Redo | Alt+Z | `u`, `Edit > Undo` |
 
 In both keymaps:
 
@@ -1517,6 +1524,24 @@ For example, with the VS Code keymap:
 "Shift+F2" = "go.quickOpen"
 ```
 
+**Handing Ctrl keys to the IDE.** If you prefer the IDE's Ctrl+P to Vim's
+Ctrl-P, list the keys in `vim.toml`:
+
+```toml
+ide_keys = ["ctrl+p", "ctrl+f"]
+```
+
+- Each listed key runs the IDE command of that key, as without Vim, in every
+  mode (insert, the command line and visual too). Vim loses that key; the
+  rest of the Ctrl keys stay Vim's. The menus show the plain key.
+- The key is `ctrl+` and a letter, in any case (`Ctrl+P`, `ctrl-p`). Anything
+  else is a problem in the status bar and is skipped; at most 64 entries are
+  read.
+- It applies to the keys the IDE binds as a global shortcut. Copy, Paste,
+  Undo and the other editor keys (Local) stay Vim's.
+- The list is read with the rest of `vim.toml`, the first time the mode is on.
+- Ctrl+Shift+letter and Alt+letter keep working.
+
 You can also map a Vim key to a command in `vim.toml`:
 
 ```toml
@@ -1535,6 +1560,7 @@ set = ["ignorecase", "smartcase", "shiftwidth=4", "relativenumber"]
 nnoremap = ["<Leader>b :build<CR>", "Y y$"]
 inoremap = ["jk <Esc>"]
 vimrc = "~/.vimrc"                # optional, read first; vim.toml wins
+ide_keys = ["ctrl+p"]             # Ctrl keys Vim hands to the IDE (Windows, Linux)
 ```
 
 - The mapping keys are `map`, `noremap`, `nmap`, `nnoremap`, `vmap`,
@@ -2684,7 +2710,9 @@ moves from Cmd+R to Cmd+Alt+F (Replace in Files Cmd+Alt+Shift+F). The menu bar
 is the macOS one (Ctrl+F2 reaches it from the keyboard).
 
 In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
-has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;
+has the keyboard, and Ctrl+Shift+letter (Alt+letter for Find, Explorer, Go to
+File and Go to Line, whose Ctrl+Shift key is taken) runs the IDE command of
+Ctrl+letter, or `ide_keys` in `vim.toml` hands chosen Ctrl keys to the IDE;
 see "Keys Vim takes from the IDE" in [section 9](#9-the-window-and-the-editor).
 
 **Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens

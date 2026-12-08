@@ -200,7 +200,9 @@ Some design points that are easy to miss:
   window handle (`internal/ui/nativedrop*.go`, `docs/notes/gio-drag-drop.md`).
 - Vim mode is PageZero's own engine (`internal/editor/vim`); on Windows and
   Linux Vim takes the Ctrl+letter keys and Ctrl+Shift+letter runs the IDE
-  command (`Keymap.VimShift`, `VimShadowed`).
+  command (`Keymap.VimShift`, `VimShadowed`); where that key is taken the
+  command gets Alt+letter (`Keymap.VimAlt`), and `vim.toml` `ide_keys` hands
+  Ctrl keys to the IDE (`Shared.PassesToIDE`, `state.vimPasses`).
 - Project files never name programs; programs come from the user's settings.
 - The macOS build is ad-hoc signed; the owner signs it himself.
 - The Gio macOS "invalid cgo Handle" panic with no active display is worked

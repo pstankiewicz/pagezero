@@ -121,6 +121,7 @@ Domyślnie edytor działa jak współczesne IDE (skróty w stylu VS Code). Tryb 
 - **Komendy ex mapowane na IDE**: `:w :q :e :sp :vs :bn`, a także `:build`, `:run`, `:debug`, `:renumber`, `:dis $c000` itp. Każda komenda z palety jest dostępna jako `:nazwa`.
 - **Obiekty specyficzne dla C64**: `il` / `al` (linia BASIC z numerem), `ib` (blok danych `!byte`), `]l` / `[l` (następna/poprzednia etykieta), `gd` (definicja), `K` (help słowa pod kursorem), `Ctrl-A` / `Ctrl-X` na liczbach `$hex` i `%bin`.
 - **Konfiguracja**: `~/.config/pagezero/vim.toml` z `map` / `noremap` / `set` i klawiszem leader. Opcjonalnie import podzbioru `.vimrc` (tylko mapowania i opcje, bez Vimscript).
+- **Klawisze na Windows i Linuksie**: Vim zajmuje Ctrl+litera; Ctrl+Shift+litera uruchamia komendę IDE z Ctrl+litera, a tam gdzie ten klawisz jest zajęty (Znajdź, Eksplorator, Idź do pliku, Idź do linii ...) robi to Alt+litera. `ide_keys = ["ctrl+p"]` w `vim.toml` oddaje wybrane klawisze Ctrl do IDE. Menu pokazują klawisz, który działa. macOS używa Cmd i nic się nie zmienia. Idź do linii to także `:N` / `NG`.
 - **Współpraca z resztą IDE**: wiele kursorów z trybu visual block, relatywne numery linii obok kolumny cykli, `hjkl` w edytorach grafiki i w widoku pamięci (opcjonalnie).
 - **Własna implementacja**, bez Neovima jako procesu w tle: zachowuje budżety lekkości i reaguje bez opóźnień. Zgodność sprawdzana zestawem testów klawisz → stan bufora.
 

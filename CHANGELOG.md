@@ -10,6 +10,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Vim mode on Windows and Linux: Find, Toggle Explorer, Go to File, Go to
+  Line (and Undo) had no key there, because Ctrl+Shift+letter runs another
+  command. They now have Alt+letter (Alt+F, Alt+B, Alt+P, Alt+G, Alt+Z), shown
+  in the menus. macOS is unchanged.
+- `ide_keys` in `vim.toml` (`ide_keys = ["ctrl+p", "ctrl+f"]`) hands Ctrl keys
+  to the IDE instead of Vim, in every mode. Bad entries are reported in the
+  status bar.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

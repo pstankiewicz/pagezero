@@ -122,7 +122,9 @@ type Host interface {
 type Shared struct {
 	Opt  Options
 	regs registers
-	maps []mapping
+	// ideKeys are the letters whose Ctrl key goes to the IDE (ide_keys).
+	ideKeys [26]bool
+	maps    []mapping
 
 	lastSearch  string       // the last search pattern
 	searchDir   int          // 1 forward (/), -1 backward (?)
