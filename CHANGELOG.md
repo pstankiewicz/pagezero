@@ -32,6 +32,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Tile exports: `[[tiles]]` entries in `pagezero.toml` (`file`, `out`, `map`
+  rows or columns, `tiles` interleaved or planar, `include`) export a CharPad
+  project to raw parts (now also `_tilecolours.bin` and `_tiletags.bin`) and to
+  a generated include file with labels and constants for ACME/zpasm, 64tass,
+  KickAssembler, ca65 or DASM, or a C header for cc65 and oscar64. The tile
+  editor's export dialog sets the options and writes the entry; a build writes
+  the files again, in-process and atomically, when the `.ctm` is newer; F4 on a
+  `!binary` of a generated part opens its `.ctm`.
 - Tile/map editor: the New Tile/Map Project question has preset buttons
   (1x1, 2x1, 1x2, 2x2, 4x4, custom size) and a Charset project preset (no
   tiles, multicolour, colour per character) for editing a charset with hires
