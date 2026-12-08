@@ -49,6 +49,7 @@ Contents:
 9. [The window and the editor](#9-the-window-and-the-editor)
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
+    - 10.1 [6502 unit tests](#101-6502-unit-tests)
 11. [Debugger](#11-debugger)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
@@ -1740,6 +1741,92 @@ drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
 **Help panel** (`View > Toggle Help Panel`, F1): [section 13](#13-documentation-of-every-memory-cell).
 
+### 10.1 6502 unit tests
+
+`Build > Run 6502 Tests` (Ctrl+Shift+I, Cmd+U on a Mac) tests routines of your
+assembler program without VICE. A test is one comment line in the source. The
+IDE runs the routine on its own 6502 core and compares what it leaves behind.
+(The key is not Ctrl+Shift+U on Windows and Linux because IBus and GTK take
+that key for typing Unicode characters on many Linux desktops.)
+
+A worked example. `add16` adds the 16-bit numbers at `$FB` and `$FD` and
+stores the sum at `$FB`:
+
+```asm
+* = $c000
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0 cycles<=30
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=1
+add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+```
+
+Press Ctrl+Shift+I. The Problems panel lists one row per test:
+
+- `Test "adds two words" passed (26 cycles).` (info)
+- `Test "carry out" passed (26 cycles).` (info)
+
+Change `cycles<=30` to `cycles<=20` and run again. The row turns into an error:
+`Test "adds two words" failed (26 cycles): cycles = 26, expected <= 20`. A click
+on a row (or F8) puts the caret on the test's line. `Build > Clear 6502 Test
+Results` removes the rows.
+
+**The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
+`//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
+the start values, `expect` and the checks:
+
+```
+; @test "name" call <routine> [start values] [expect <checks>]
+```
+
+- The routine is a label of the program or an address (`call $c000`,
+  `call add16`, `call table+2`).
+- Registers: `a=`, `x=`, `y=`, `sp=`, `p=`, each one byte. Flags: `c=`, `z=`,
+  `i=`, `d=`, `v=`, `n=`, each 0 or 1.
+- Memory: `mem[address]=byte,byte,...`, at most 256 bytes per item. The address
+  can be a label: `mem[ptr]=<buffer,>buffer` stores the low and the high byte of
+  `buffer`.
+- Numbers: `$ff`, `0xff`, `%1010`, `255`, a label, `label+1`, `<label`,
+  `>label`.
+- Checks after `expect`: the same register, flag and memory items, and
+  `cycles=N`, `cycles<=N`, `cycles>=N`, `cycles<N`, `cycles>N`.
+- `limit=N` (before `expect`) changes the cycle limit, 1,000,000 by default
+  (at most 100,000,000).
+- Keywords may be in any case; blanks around `=`, `,`, `<=` are allowed; a `;`
+  after the items starts a comment.
+- A test without `expect` only checks that the routine returns.
+
+**How a test runs.** The program is assembled with the built-in assembler,
+with your unsaved changes, and loaded into a fresh 64 KB memory for every test.
+A, X and Y start at 0, SP at `$FF`, the flags with only I set. The runner pushes
+a return address, sets the start values and runs the routine until its RTS.
+The cycles are counted from the routine's first instruction to its RTS,
+included; the JSR that would call it (6 cycles) is not. A project of
+KickAssembler, ca65 or DASM, which the built-in assembler does not read, is
+tested on its last build: build a PRG target first, and the labels come from
+the label, listing or debug file of that build.
+
+**What stops a test.** A routine that does not return within the limit (an
+endless loop), a BRK, a JAM opcode (the other undocumented opcodes run as on a
+real 6510), and a jump into memory the program does not fill are errors with
+the address where it stopped.
+
+**The ROMs.** When VICE is set up ([section 5](#5-vice-and-the-roms)), the
+BASIC and KERNAL ROMs are read from it and set up as after a reset (screen,
+vectors), so a routine may call `CHROUT` and the test can check the screen at
+`$0400`. The `$01` port banks them in and out as on a C64. Without VICE, a test
+that calls into the BASIC or KERNAL area is listed as a warning, "needs the
+ROMs", and does not fail. PageZero never ships ROMs.
+
+**Not emulated.** There is no VIC, CIA or SID: the I/O area is plain memory
+(what a test writes there, it reads back), only the raster line `$D012` counts,
+and no interrupt comes.
+
 ## 11. Debugger
 
 ![The debugger stopped at a breakpoint, with the registers and the I/O chips](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/debugger.png)
@@ -2632,6 +2719,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
+| Ctrl+Shift+I (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
@@ -2698,6 +2786,7 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
+| Cmd+U | Ctrl+Shift+I | Run 6502 Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Caret Above, Below |
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's

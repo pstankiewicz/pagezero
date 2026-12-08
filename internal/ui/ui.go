@@ -218,6 +218,7 @@ type state struct {
 	binReq bool               // the hex tab takes the keyboard on the next frame
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
 	lint   []problems.Problem // findings of the 6502 performance lint
+	asmt   asmTestState       // the 6502 unit tests
 	sym    symState
 	refJob *refJob
 	// infoOverride replaces the build's address map in tests.
@@ -338,6 +339,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerToolCommands()
+	s.registerAsmTestCommands()
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
 	s.registerProjectCommands()

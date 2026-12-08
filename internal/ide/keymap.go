@@ -70,7 +70,7 @@ func vscodeBindings(mac bool) []Binding {
 	if mac {
 		mod = cmd
 	}
-	b := []Binding{{CmdBuild, "B", mod | shift, false}}
+	b := []Binding{{CmdBuild, "B", mod | shift, false}, testBinding(mac)}
 	if mac {
 		// Xcode's keys first (the menus show the first key), then VS Code's
 		// F-keys. Cmd+. is Quick Fix, so Stop is Cmd+Alt+. (Option types
@@ -193,13 +193,48 @@ func macDebugKeys() []Binding {
 	}
 }
 
+// testKey is the key of Run 6502 Tests in both presets. On a Mac it is
+// Cmd+U, Xcode's Test. On Windows and Linux it is Ctrl+Shift+I: Ctrl+Shift+U
+// is taken by IBus and GTK for typing a Unicode code point (and Ctrl+Shift+E
+// for emoji), so it would never reach the window on many Linux desktops.
+// Neither preset uses Ctrl+I or Ctrl+Shift+I, so the Vim mode (which takes
+// Ctrl+letter there) leaves Ctrl+Shift+I to the IDE.
+func testKey(mac bool) (key.Name, key.Modifiers) {
+	if mac {
+		return "U", cmd
+	}
+	return "I", ctrl | shift
+}
+
+// testBinding is the binding of Run 6502 Tests.
+func testBinding(mac bool) Binding {
+	n, m := testKey(mac)
+	return Binding{CmdAsmTestRun, n, m, false}
+}
+
 // caretMods are the modifiers of Add Caret Above and Below (with the up
-// and down arrows): Ctrl+Alt, and Cmd+Alt on a Mac, as in VS Code.
+// and down arrows): Cmd+Alt on a Mac, as in VS Code, and Alt alone on Windows
+// and Linux (Shift+Alt is the column selection; Ctrl+Alt+Up and Down switch
+// workspaces on GNOME and KDE).
 func caretMods(mac bool) key.Modifiers {
 	if mac {
 		return cmd | alt
 	}
-	return ctrl | alt
+	return alt
+}
+
+func formatKey(mac bool) key.Name {
+	if mac {
+		return "L"
+	}
+	return "F"
+}
+
+func formatMods(mac bool) key.Modifiers {
+	if mac {
+		return cmd | alt
+	}
+	return alt | shift
 }
 
 // The JetBrains preset follows IntelliJ's default keymap where PageZero has
@@ -230,6 +265,7 @@ func jetbrainsBindings(mac bool) []Binding {
 	}
 	b = append(b, []Binding{
 		{CmdBuild, key.NameF9, mod, false},
+		testBinding(mac),
 		{CmdRun, key.NameF10, shift, false},
 		{CmdDebug, key.NameF9, shift, false},
 		{CmdContinue, key.NameF9, 0, false},
@@ -278,8 +314,11 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdHelpSymbol, key.NameF1, 0, false},
 		{CmdTabNext, key.NameTab, ctrl, false},
 		{CmdTabPrev, key.NameTab, ctrl | shift, false},
-		// Reformat Code of the JetBrains IDEs.
-		{CmdEditFormat, "L", mod | alt, false},
+		// Reformat Code of the JetBrains IDEs on a Mac. Ctrl+Alt+L locks the
+		// screen on Ubuntu and Xfce and is AltGr+L on Windows, and
+		// Ctrl+Shift+Alt+L is AltGr+Shift+L (a capital L with a stroke), so
+		// Windows and Linux use VS Code's Alt+Shift+F.
+		{CmdEditFormat, formatKey(mac), formatMods(mac), false},
 		{CmdEditFind, "F", mod, false},
 		{CmdEditFindNext, key.NameF3, 0, false},
 		{CmdEditFindPrev, key.NameF3, shift, false},

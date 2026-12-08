@@ -28,6 +28,29 @@ func FindCharROM(exe string) ([]byte, error) {
 	return b, nil
 }
 
+// C64ROMs returns the BASIC, KERNAL and (when there is one) character ROM
+// images of the emulator set in the settings for the C64, for the 6502 test
+// runner. An error means the BASIC or KERNAL image was not found.
+func (c *Controller) C64ROMs() (basic, kernal, chargen []byte, err error) {
+	set, err := c.deps.LoadSettings()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	mach := machine.C64
+	exe, err := set.ViceProgram(mach.ID, mach.ViceBinary)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if basic, err = vicerom.Find(exe, vicerom.Basic); err != nil {
+		return nil, nil, nil, err
+	}
+	if kernal, err = vicerom.Find(exe, vicerom.Kernal); err != nil {
+		return nil, nil, nil, err
+	}
+	chargen, _ = vicerom.Find(exe, vicerom.Chargen)
+	return basic, kernal, chargen, nil
+}
+
 // CharROM returns the character ROM of the emulator set in the settings for
 // the C64.
 func (c *Controller) CharROM() ([]byte, error) {

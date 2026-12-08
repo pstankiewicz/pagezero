@@ -177,6 +177,15 @@ Common panel features:
 - pointing at a row lights its source line in the editor, and a click on the row moves the caret there; an instruction row has a tooltip with its cycles and bytes, and for a call into the cc65 runtime library (`jsr pushax`, `jmp incsp2` ...) the name and a description of the routine;
 - for C, the optimisation level (default, none, size, speed) can be changed in the panel; it starts at the `optimize` of the target, each tab keeps its own, and it never changes the project.
 
+**6502 unit tests** (Build > Run 6502 Tests, Ctrl+Shift+I, Cmd+U on a Mac), without VICE:
+
+- a test is one comment line next to the routine, for every assembler (`;` or `//`): `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Start values: registers `a x y sp p`, flags `c z i d v n`, `mem[address]=bytes`; checks the same plus `cycles` (`= <= >= < >`); `limit=N` changes the cycle limit (1,000,000 by default). Addresses and values may be labels with `+`/`-` and `<`/`>`;
+- the program comes from the built-in assembler (unsaved buffers included); for an assembler it cannot read (KickAssembler, ca65, DASM) from the last build: the PRG and the labels of its label, listing or debug file;
+- every test runs on the 6502 core of the IDE (all 256 opcodes, cycle exact) in a fresh 64 KB memory: registers and memory are set, the routine is called with a return address on the stack and runs to its RTS; then registers, flags, memory and cycles are compared;
+- an endless loop stops at the cycle limit, BRK, a JAM opcode and a jump into memory the program does not fill are errors with the address;
+- BASIC and KERNAL only from the user's VICE, set up as after a reset and banked by `$01`; without them a test that calls into the ROM area is reported as "needs the ROMs" (a warning, not a failure). No VIC, CIA, SID or interrupts: I/O is plain memory, only the raster line counts;
+- the results are rows of the Problems panel (passed: info; failed: error with expected and actual values and the cycles; needs the ROMs: warning); a click goes to the test's line. Directives are read by a linear scanner, with limits on the line length, the number of tests (1000), the bytes per item (256) and the cycle limit.
+
 ## Graphics
 
 A single drawing engine handles every VIC-II mode with its real colour restrictions: the editor will not let you draw something the C64 cannot display, and shows colour conflicts in a cell in red.
@@ -339,7 +348,7 @@ The "lightness budgets in CI" gate comes first on purpose: it is easier to guard
 
 - [x] **Licence**: decided — GPL-3.0-or-later (reSIDfp/libsidplayfp enforces it anyway).
 - [ ] **Name**: decided — PageZero ("ZeroPage" is taken by a markdown app for iOS). Before publication, what remains is checking GitHub (the Go module path), trademarks and domains.
-- [x] **Own emulator?** Decided: no, VICE remains the only emulator (good, stable, works). A small 6502 core for unit-testing asm routines (input → output → cycles) is a separate idea for phase 4, not an emulator.
+- [x] **Own emulator?** Decided: no, VICE remains the only emulator (good, stable, works). A small 6502 core for unit-testing asm routines (input → output → cycles) is not an emulator; it is in, see "6502 unit tests" under the 6502 preview.
 - [x] **BASIC → 6502 compiler (zpbc)**: decided — MOSpeed first, because it is faster that way. It is a ready-made compiler, so we only write an adapter: running, errors, a preview of the generated assembly and line mapping (as far as it can be read from its output). Our own zpbc only if MOSpeed is not enough.
 - [x] **Java as a dependency** (KickAssembler, Prog8, MOSpeed): decided — optional only, detected from user settings.
 - [x] **Live while the program runs**: measured (VICE 3.x, x64sc, PAL, a program counting loops; `PAGEZERO_VICE_TESTS=1 go test ./internal/vice -run RealLiveReadCost -v`). One read, with the resume that follows it, takes 11-13 ms whatever its size (mean; 95th percentile 20-26 ms, worst 37 ms): the cost is the stop-and-go handshake of the monitor, not the copy. Emulation lost: 1 KB at 10 reads/s about 0-1.4 %, 1 KB at 25/s 2.4 %, 64 KB at 10/s 1.9 %, 64 KB at 25/s 4.7 % (noise about 1.5 %). So it is cheap: decided, the live preview of the Memory and Screen tabs is in, off by default (`[debug] live_preview`, `live_preview_hz` 1-25, default 5; the Screen tab makes four reads per refresh). It reads only while the program runs, the dock is shown and one of those tabs is selected.

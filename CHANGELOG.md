@@ -14,9 +14,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 - Windows and Linux keys the desktop takes: Add Caret Above and Below are
   Alt+Up and Alt+Down (Ctrl+Alt+Up and Down switch workspaces on GNOME and
-  KDE; Windows keeps them as a second key), and Format in the JetBrains keymap
-  is Ctrl+Shift+Alt+L (Ctrl+Alt+L locks the screen on Ubuntu and Xfce).
-  macOS is unchanged.
+  KDE), and Format in the JetBrains keymap is Alt+Shift+F, as in the VS Code
+  keymap (Ctrl+Alt+L locks the screen on Ubuntu and Xfce and is AltGr+L on
+  Windows). macOS is unchanged.
 
 ### Added
 
@@ -27,6 +27,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - `ide_keys` in `vim.toml` (`ide_keys = ["ctrl+p", "ctrl+f"]`) hands Ctrl keys
   to the IDE instead of Vim, in every mode. Bad entries are reported in the
   status bar.
+- 6502 unit tests without VICE (`Build > Run 6502 Tests`, Ctrl+Shift+I, Cmd+U
+  on a Mac). Write a test as a comment next to a routine, for example
+  `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 cycles<=40`;
+  the IDE assembles the program, runs the routine on its own 6502 core and
+  lists each test in the Problems panel with the expected and actual values
+  and the cycles. Endless loops stop at a cycle limit; BRK, JAM and jumps into
+  empty memory are reported. With VICE set up, tests may call the KERNAL and
+  BASIC ROMs; without it such a test is marked "needs the ROMs". Works for
+  every assembler: projects the built-in assembler cannot read are tested on
+  their last build. See section 10.1 of the manual.
 
 ## [1.1.0] - 2026-12-08
 
