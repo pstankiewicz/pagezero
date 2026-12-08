@@ -10,6 +10,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+- Import as NUFLI chooses the layers of the mode line by line, like the other
+  FLI modes: the ink and paper of each 8x2 cell, the colour of each underlay
+  sprite for every pair of lines and the colours of the sprites over the bug
+  cells, then each sprite and bitmap bit. It no longer converts as a hires
+  bitmap first; the preview and the error are those of the picture as it
+  renders.
+- Sample harness: `PAGEZERO_GFX_SAMPLES` now also reads CharPad `.ctm` files
+  (versions 1-7 must write back byte for byte; versions 8 and 9 are logged).
+  CharPad Pro versions 8 and 9 are still refused: no layout is documented.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

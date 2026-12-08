@@ -52,10 +52,9 @@ var impTargets = []impTarget{
 	{"sprite_mc", gfxed.KindSprites, true, 0},
 	{"text", gfxed.KindScreen, false, 0},
 	{"text_mc", gfxed.KindScreen, true, 0},
-	// AFLI, FLI and IFLI are converted line by line within the limits of the
-	// mode. NUFLI is converted as a hires bitmap and then laid into the
-	// picture, which keeps the colours the mode can hold (cells that do not
-	// fit are marked).
+	// AFLI, FLI, IFLI and NUFLI are converted line by line within the limits
+	// of the mode (NUFLI: ink and paper of each 8x2 cell and the colours of
+	// the sprite underlay).
 	{"afli", gfxed.KindFLI, false, gfxed.TargetAFLI},
 	{"fli", gfxed.KindFLI, true, gfxed.TargetFLI},
 	{"ifli", gfxed.KindFLI, true, gfxed.TargetIFLI},
@@ -74,6 +73,7 @@ type importResult struct {
 	preview *image.NRGBA
 	bm      *convert.Bitmap
 	fli     *convert.FLIResult
+	nu      *convert.NUFLIResult
 	sp      *convert.Sprite
 	tx      *convert.Text
 	err     error
@@ -356,8 +356,17 @@ func convertPicture(ctx context.Context, img image.Image, t impTarget, o convert
 		res.fli, res.errv, res.preview = r, r.Error, r.Preview
 		return res
 	}
+	if t.kind == gfxed.KindNUFLI {
+		r, err := convert.ConvertNUFLI(ctx, img, o)
+		if err != nil {
+			res.err = err
+			return res
+		}
+		res.nu, res.errv, res.preview = r, r.Error, r.Preview
+		return res
+	}
 	switch t.kind {
-	case gfxed.KindBitmap, gfxed.KindNUFLI:
+	case gfxed.KindBitmap:
 		var r *convert.BitmapResult
 		var err error
 		if t.multi {
@@ -538,13 +547,9 @@ func (s *state) newImported(res *importResult, t impTarget) (*gfxed.Editor, erro
 		}
 		return ed, err
 	case gfxed.KindNUFLI:
-		bm, err := gfx.NewBitmapFrom(t.multi, res.bm.Bitmap[:], res.bm.Screen[:], res.bm.Colour[:], 14, res.bm.Background)
-		if err != nil {
-			return nil, err
-		}
-		ed, bad, err := gfxed.NewFromColours(s.tr, t.fli, gfxed.BitmapColours(bm))
-		if err == nil && len(bad) > 0 {
-			ed.SetStatus(s.tr.TF("gfx_convert_marked", map[string]any{"N": len(bad)}))
+		ed, err := gfxed.NewEditor(s.tr, res.nu.Model)
+		if err == nil && res.nu.Unplaced > 0 {
+			ed.SetStatus(s.tr.TF("gfx_convert_unplaced", map[string]any{"N": res.nu.Unplaced}))
 		}
 		return ed, err
 	case gfxed.KindBitmap:

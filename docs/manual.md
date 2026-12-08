@@ -2110,9 +2110,14 @@ Importing a picture as AFLI, FLI or IFLI chooses the colours of every line
 within the limits of the mode: the two screen colours of each line, the colour
 RAM colour of each cell and (FLI, IFLI) the background, by least error on the
 palette you picked; dithering works inside those colours. IFLI chooses both
-frames so that their blend matches the picture. Importing as NUFLI converts as
-a hires bitmap first and places that in the picture, so cells that do not fit
-are marked.
+frames so that their blend matches the picture. Importing as NUFLI chooses the
+layers of the mode: the ink and paper of each 8x2 cell, the colour of each of
+the six underlay sprites for every pair of lines, and the colours of the two
+sprites over the FLI bug cells at the left edge; every pixel then takes the
+nearest of the colours it can show (dithering works among those). The preview
+and the error are those of the picture as the C64 shows it. A few pixels over
+the bug cells can miss the colour chosen, because the sprites there share
+their bits more widely; the status bar gives their number.
 
 ### 14.3 Tile/map projects (CharPad)
 
