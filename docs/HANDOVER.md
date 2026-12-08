@@ -24,19 +24,21 @@ first. User-facing facts are in the [manual](manual.md) and the
 - **1.0.0 is released** (2026-12-07, tag `v1.0.0`,
   <https://github.com/pstankiewicz/pagezero/releases/tag/v1.0.0>). `main` is
   the release; the repository is public.
-- **1.1 is in progress** (local branches, none merged yet):
-  - `f11-tutorial`: the first-project tutorial (manual section 7.8, tutorial
-    data in `internal/tutorial/data`, `CHANGELOG.md` `[Unreleased]`);
-  - `f11-docs`: documentation review (README, manual, specs, showcase
-    screenshots, this file);
-  - `f11-fixes`: fixes found after 1.0.
-  Merge them into an integration branch with `--no-ff`; merging into `main`
-  is the owner's call.
+- **1.1.0 is prepared** (2026-12-08, branch `release-1.1`; tag, push and
+  publish are the owner's). New in 1.1: the first-project tutorial (manual
+  section 7.8), native macOS menu bar and Cmd keys, closing the window and
+  Cmd+Q ask about unsaved files (singular and plural wording), drop of files,
+  folders and pictures, key repeat on a Mac, home-folder indexing guard,
+  Polish menus, documentation review. See `CHANGELOG.md` `[1.1.0]`.
+- `tools/smoke` is a Linux window smoke harness (with the `-smoke-report`
+  flag, a Windows script and a checklist); see its README.
+- Open: the Windows build has never been run on a real Windows (only
+  cross-built and vetted); Wayland input is untested; no notarization and no
+  Windows code signing (no paid accounts).
 - All phases of the spec roadmap (F0 to F5) are done; the spec's last section
   lists the open questions. The per-requirement status is in
   [`audit-1.0.md`](audit-1.0.md).
-- Not done, by decision: Apple notarization and Windows code signing (no
-  paid accounts), other machines than the C64.
+- Not done, by decision: other machines than the C64.
 
 ## Working rules
 

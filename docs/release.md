@@ -16,11 +16,11 @@ them. The exit status is 1 when a requested system failed or was skipped.
 
 `-version X` sets it. By default it comes from
 `git describe --tags --always --dirty`. While the repository has no tags the
-result is `1.0.0-dev+<shortsha>` (with `.dirty` appended for a modified
+result is `1.1.0-dev+<shortsha>` (with `.dirty` appended for a modified
 tree); with a tag, the tag without its leading `v`. The value is embedded
 with `-ldflags "-X main.version=..."` and printed by `pagezero -version`.
-The `1.0.0` base is `baseVersion` in `tools/release/util.go`; change it when
-the next release number changes. The `.deb` uses `1.0.0~dev+<sha>` so a
+The `1.1.0` base is `baseVersion` in `tools/release/util.go`; change it when
+the next release number changes. The `.deb` uses `1.1.0~dev+<sha>` so a
 development build sorts before the release.
 
 ## Prerequisites

@@ -1,6 +1,6 @@
 # PageZero user manual
 
-Version 1.0.0. PageZero is a standalone IDE for the Commodore 64: an editor,
+Version 1.1.0. PageZero is a standalone IDE for the Commodore 64: an editor,
 BASIC, assembler, C and Prog8 builds, a debugger on top of the VICE emulator,
 graphics editors, a SID player, music tools and more, in one native program.
 The program contains no C64 ROM and no emulator; it uses your own VICE.
@@ -1464,6 +1464,9 @@ has the keyboard:
 | Ctrl+W | Ctrl+Shift+W | Close Tab | window commands |
 | Ctrl+D | Ctrl+Shift+D | Add Next Occurrence | half a page down |
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
+
+In Vim mode the menus and the palette show the key that works: Ctrl+Shift+letter,
+or no key for a command that lost its key.
 
 A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
 command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,

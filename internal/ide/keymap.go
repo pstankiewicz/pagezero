@@ -441,20 +441,47 @@ func (k *Keymap) VimShift(name key.Name, mods key.Modifiers) (Command, bool) {
 	return c, ok
 }
 
+// ShortcutVim is Shortcut while the Vim mode has the keyboard. On Windows and
+// Linux Vim takes Ctrl+letter, so a command whose key is Ctrl+letter shows
+// the key that runs it there: Ctrl+Shift+letter (VimShift), or no key when
+// that key runs another command (VimShadowed). Other keys, and macOS, show
+// what Shortcut shows.
+func (k *Keymap) ShortcutVim(c Command) string {
+	bs := k.Keys(c)
+	if k.mac || len(bs) == 0 {
+		return k.Shortcut(c)
+	}
+	b := bs[0]
+	if b.Modifiers != key.ModCtrl || len(b.Name) != 1 || b.Name == "S" {
+		return k.Shortcut(c)
+	}
+	if n := b.Name[0]; !(n >= 'A' && n <= 'Z' || strings.IndexByte(`[]\^_@`, n) >= 0) {
+		return k.Shortcut(c)
+	}
+	if got, ok := k.VimShift(b.Name, key.ModCtrl|key.ModShift); ok && got == c {
+		return FormatKey(b.Name, key.ModCtrl|key.ModShift, false)
+	}
+	return ""
+}
+
 // VimShadowed lists the shortcut+letter bindings that VimShift cannot give
 // back, because shortcut+Shift+letter runs another command of its own.
 // Ctrl+S is not among them: the Vim mode leaves it to the IDE.
 func (k *Keymap) VimShadowed() []Binding {
 	var out []Binding
+	mod := key.ModCtrl // the keymap's own shortcut key, not the host's
+	if k.mac {
+		mod = key.ModCommand
+	}
 	for c := byte('A'); c <= 'Z'; c++ {
 		if c == 'S' {
 			continue
 		}
 		name := key.Name(string(c))
-		shifted, ok := k.byKey[chord{name, key.ModShortcut | key.ModShift}]
-		plain, ok2 := k.byKey[chord{name, key.ModShortcut}]
+		shifted, ok := k.byKey[chord{name, mod | key.ModShift}]
+		plain, ok2 := k.byKey[chord{name, mod}]
 		if ok && ok2 && shifted != plain {
-			out = append(out, Binding{Command: plain, Name: name, Modifiers: key.ModShortcut})
+			out = append(out, Binding{Command: plain, Name: name, Modifiers: mod})
 		}
 	}
 	return out

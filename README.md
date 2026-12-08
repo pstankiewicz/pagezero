@@ -139,9 +139,9 @@ and builds and tests on Linux, Windows and macOS runners.
 
 ## Status
 
-Version **1.0.0** (2026-12-07) is the first stable release; see the
-[changelog](CHANGELOG.md). Next is 1.1, which adds a tutorial that walks you
-through your first project. Not done yet: Apple notarization and Windows code
+Version **1.1.0** (2026-12-08); see the
+[changelog](CHANGELOG.md). 1.1 added a tutorial that walks you through your
+first project, the native macOS menu bar and more. Not done yet: Apple notarization and Windows code
 signing, other machines than the C64. The manual's last section,
 [What was and was not verified](docs/manual.md#25-what-was-and-was-not-verified),
 says which parts were tried on real systems and tools.

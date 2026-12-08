@@ -143,7 +143,7 @@ func slowLint(ps []problems.Problem) bool {
 // guideText is the text of a hint with the keys of the commands in it.
 func (s *state) guideText(id string) string {
 	key := func(c ide.Command) string {
-		if sc := s.keymap.Shortcut(c); sc != "" {
+		if sc := s.shortcut(c); sc != "" {
 			return sc
 		}
 		return s.cmdTitle(c)

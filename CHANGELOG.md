@@ -10,6 +10,47 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+First update after 1.0.0. It adds a tutorial that walks you through a whole
+first project (a sprite, a tune and the debugger), a native macOS menu bar with
+Cmd keys, questions about unsaved files when you close the window or quit,
+drag and drop of more than tunes, key repeat on a Mac, a guard against
+indexing the home folder, Polish menus and a documentation review.
+
+Install: macOS has a universal `.dmg`; Windows has a zip and a per-user
+`setup.exe` for amd64 and arm64; Linux has a `tar.gz`, a `.deb` and an AppImage
+for amd64 and arm64. VICE is installed separately (PageZero never ships ROMs).
+The macOS build is ad-hoc signed and not notarized, so allow the first start by
+hand: try to open the app once, then open System Settings > Privacy & Security
+and click `Open Anyway`; or run
+`xattr -dr com.apple.quarantine /Applications/PageZero.app`. The Windows files
+are not signed, so SmartScreen may ask: click `More info`, then `Run anyway`.
+The full steps are in `MANUAL.md` (in every package) and `docs/manual.md`.
+
+### Added
+
+- Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
+  Tutorials, first in the list, English and Polish). It builds a whole small
+  project with the built-in assembler, so only VICE is needed: draw a sprite
+  in the graphics editor (F4 on a `!binary` line), include it at an aligned
+  address and set the sprite pointer, play an original tune from a raster
+  interrupt (the player ships in the project; a note on using your own `.sid`
+  with Insert Player Code), run in VICE, debug with a breakpoint in the
+  interrupt, look at the sprite registers in the I/O tab, step, change a pixel
+  live in VICE and export the project as a `.pzproj` package.
+- New tutorial goals, all checked by the IDE: a text in a named project file,
+  a project file with drawn (non-zero) bytes, a breakpoint set, a step taken,
+  a debug dock tab shown, a package exported, and a byte of the running
+  machine that changes. A tutorial can add its own files to the project.
+- The scaffold comments of the tutorial projects follow the language of the
+  interface.
+- Tutorial key names come from the active keymap and the operating system
+  (`{key:command}` placeholders), so a Mac reader sees Cmd keys.
+- `tools/smoke`: a Linux window smoke harness (and the `-smoke-report` flag)
+  for checking a build on a real display, with a Windows script and a
+  checklist.
+
 ### Changed
 
 - On macOS the menus are in the system menu bar at the top of the screen,
@@ -29,26 +70,26 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Closing the window (the close button, Alt+F4) asks about unsaved files
   like File > Exit and Cmd+Q; Cancel keeps the window open. Before, the
   window closed without asking and unsaved changes were lost.
-
-### Added
-
-- Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
-  Tutorials, first in the list, English and Polish). It builds a whole small
-  project with the built-in assembler, so only VICE is needed: draw a sprite
-  in the graphics editor (F4 on a `!binary` line), include it at an aligned
-  address and set the sprite pointer, play an original tune from a raster
-  interrupt (the player ships in the project; a note on using your own `.sid`
-  with Insert Player Code), run in VICE, debug with a breakpoint in the
-  interrupt, look at the sprite registers in the I/O tab, step, change a pixel
-  live in VICE and export the project as a `.pzproj` package.
-- New tutorial goals, all checked by the IDE: a text in a named project file,
-  a project file with drawn (non-zero) bytes, a breakpoint set, a step taken,
-  a debug dock tab shown, a package exported, and a byte of the running
-  machine that changes. A tutorial can add its own files to the project.
-- The scaffold comments of the tutorial projects follow the language of the
-  interface.
+- The Polish interface translates the Build and Debug menus, the Git buttons
+  and leftover English strings; accepted loanwords (sprite, rebase, stash,
+  ADSR and so on) stay in English.
+- VICE starts with `-raminitrandomchance 0`, so the run time watch snapshot
+  stays valid.
+- Tests run with isolated user folders (HOME, XDG, APPDATA), so the real
+  settings never leak in; the soak tests run ten cycles under `-race`.
+- The no-project RAM budget is 75 MB (the native macOS menu bar costs about
+  5 MB).
 
 ### Fixed
+
+- On Windows and Linux in the Vim mode the menus, the palette and the tutorial
+  messages showed Ctrl+letter keys that Vim takes (Ctrl+F for Find, Ctrl+G for
+  Go to Line). They now show the key that works (Ctrl+Shift+letter) or no key
+  when the command has none there. The menu key test now plays Windows and
+  Linux on a Mac too.
+- The question about several unsaved files said "1 files have unsaved
+  changes" for a single file; one file now has its own wording (English and
+  Polish).
 
 - Cmd+Q on a Mac quit at once: unsaved files were lost without a question
   and VICE was not stopped. Quitting (Cmd+Q, Quit in the Dock, logout,
