@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -45,6 +46,7 @@ func nativeHarness(t *testing.T) (*harness, *fakeMenu) {
 	h := newHarness(t, "", nil)
 	f := &fakeMenu{}
 	h.s.nm.be = f
+	h.s.nm.q = newNMQueue()
 	h.s.nm.q.setWake(func() {})
 	h.frame()
 	h.s.nativeMenuSync()
@@ -480,4 +482,38 @@ func BenchmarkNativeMenuState(b *testing.B) {
 		st = s.nativeMenuState(rows, st[:0])
 	}
 	b.ReportMetric(float64(len(rows)), "rows")
+}
+
+// TestNMQueueNeverBlocks: AppKit's main thread pushes and pokes the queue.
+// It must not wait for the window's wakeup: on the main thread Gio's
+// Invalidate takes the window's lock twice and deadlocks (the hang of the
+// first prototype). Here the wakeup blocks until released; push and poke
+// must still return at once, and the wakeup must still happen.
+func TestNMQueueNeverBlocks(t *testing.T) {
+	q := newNMQueue()
+	release := make(chan struct{})
+	woke := make(chan struct{}, 4*maxNMQueue)
+	q.setWake(func() { <-release; woke <- struct{}{} })
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 2*maxNMQueue; i++ {
+			q.push(nmTag(1, i))
+		}
+		q.poke()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("push or poke waited for the wakeup")
+	}
+	if n := len(q.take()); n != maxNMQueue {
+		t.Errorf("queue kept %d, want %d", n, maxNMQueue)
+	}
+	close(release)
+	select {
+	case <-woke:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no wakeup")
+	}
 }

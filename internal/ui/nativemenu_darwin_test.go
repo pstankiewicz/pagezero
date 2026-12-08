@@ -6,16 +6,36 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/ide"
 )
+
+// TestNativeMenuCallbacksNeverBlock calls what AppKit calls when a menu
+// opens, while the window's wakeup cannot finish: it must return. (Calling
+// the wakeup on the main thread deadlocked the first prototype.)
+func TestNativeMenuCallbacksNeverBlock(t *testing.T) {
+	q := newNMQueue()
+	release := make(chan struct{})
+	defer close(release)
+	q.setWake(func() { <-release })
+	nmSink.Store(q)
+	defer nmSink.Store(nil)
+	done := make(chan struct{})
+	go func() { pzNativeMenuOpened(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("menuWillOpen waited for the wakeup")
+	}
+}
 
 // TestNativeMenuAppKit builds the real NSMenu bar from the rows (without
 // installing it) and checks the items AppKit sees, and which keys the bar
 // acts on: only the standard items' keys; the IDE's keys go to the window.
 func TestNativeMenuAppKit(t *testing.T) {
 	h, f := nativeHarness(t)
-	nmSink.Store(&h.s.nm.q)
+	nmSink.Store(h.s.nm.q)
 	defer nmSink.Store(nil)
 	in := f.installs[0]
 	dump, _ := nmProbe(in.rows, in.state, "", 0)

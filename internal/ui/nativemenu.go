@@ -2,7 +2,6 @@ package ui
 
 import (
 	"slices"
-	"sync"
 	"sync/atomic"
 
 	"gioui.org/io/event"
@@ -112,57 +111,64 @@ type nativeMenu struct {
 	km     *ide.Keymap
 	mgen   int      // s.menu.gen the rows were made from
 	recent []string // the recent folders and files the rows show
-	q      nmQueue
+	q      *nmQueue
 }
 
 // on reports whether the native bar replaces the drawn one.
 func (n *nativeMenu) on() bool { return n.be != nil }
 
 // nmQueue passes chosen items from the main thread to the UI goroutine.
+//
+// Its methods never block their caller, which is AppKit's main thread. The
+// main thread must not wait for anything of Go: in particular it must not
+// call the window's Invalidate. Gio's Invalidate holds the window's
+// invalidation lock while it wakes the event loop, and on the main thread
+// that wakeup runs at once and takes the same lock again (Window.Invalidate,
+// eventLoop.Invalidate, runOnMain, eventLoop.FlushEvents, Window.nextEvent):
+// the main thread deadlocks and the application hangs. So the wakeup goes
+// to a goroutine of its own, from where Gio dispatches it to the main thread
+// asynchronously.
 type nmQueue struct {
-	mu   sync.Mutex
-	tags []uint64
-	wake func()
+	tags chan uint64
+	wake atomic.Pointer[func()]
 }
 
 // maxNMQueue bounds the items queued before a frame takes them.
 const maxNMQueue = 16
 
-// push queues a chosen item and asks for a frame; safe from any thread.
+func newNMQueue() *nmQueue { return &nmQueue{tags: make(chan uint64, maxNMQueue)} }
+
+// push queues a chosen item, dropping it when the queue is full, and asks
+// for a frame. It never blocks.
 func (q *nmQueue) push(tag uint64) {
-	q.mu.Lock()
-	if len(q.tags) < maxNMQueue {
-		q.tags = append(q.tags, tag)
+	select {
+	case q.tags <- tag:
+	default:
 	}
-	wake := q.wake
-	q.mu.Unlock()
-	if wake != nil {
-		wake()
-	}
+	q.poke()
 }
 
-// poke asks for a frame (a menu opens: its state is refreshed).
+// poke asks for a frame (a menu opens: its state is refreshed). It never
+// blocks: see nmQueue.
 func (q *nmQueue) poke() {
-	q.mu.Lock()
-	wake := q.wake
-	q.mu.Unlock()
-	if wake != nil {
-		wake()
+	if w := q.wake.Load(); w != nil {
+		go (*w)()
 	}
 }
 
-func (q *nmQueue) setWake(f func()) {
-	q.mu.Lock()
-	q.wake = f
-	q.mu.Unlock()
-}
+func (q *nmQueue) setWake(f func()) { q.wake.Store(&f) }
 
+// take returns the queued items.
 func (q *nmQueue) take() []uint64 {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	out := q.tags
-	q.tags = nil
-	return out
+	var out []uint64
+	for {
+		select {
+		case t := <-q.tags:
+			out = append(out, t)
+		default:
+			return out
+		}
+	}
 }
 
 // nmSink is the queue of the window; the platform code pushes to it.
@@ -178,8 +184,9 @@ func nmUntag(tag uint64) (gen uint32, row int) { return uint32(tag >> 32), int(u
 func (s *state) nativeMenuEvent(ev event.Event) {
 	if be := nativeMenuListen(ev); be != nil && s.nm.be == nil {
 		s.nm.be = be
+		s.nm.q = newNMQueue()
 		s.nm.q.setWake(s.wake)
-		nmSink.Store(&s.nm.q)
+		nmSink.Store(s.nm.q)
 		s.closeMenus()
 	}
 }
