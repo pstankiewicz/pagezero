@@ -541,7 +541,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	boxH := fixed + nOut*lineH
 	y0 := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, y0, (win.X+boxW)/2, y0+boxH)
-	_ = area(gtx, &td.box, box, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &td.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(td.title))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -550,7 +550,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	y += titleH + gap
 	for i, f := range td.fields {
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range area(gtx, &f.row, r, pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, &f.row, r, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: s.tr.T(f.key), selected: i == td.focus}) {
 			if pe.Kind == pointer.Press {
 				td.focus, td.req = i, true
 				if f.ed == nil {
@@ -580,6 +580,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 				defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 				g := gtx
 				g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+				f.ed.SemanticLabel = s.tr.T(f.key)
 				m := material.Editor(s.th, f.ed, "")
 				m.TextSize, m.Color = bodySp, colText
 				m.Layout(g)
@@ -634,7 +635,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	} {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
 		r := image.Rect(bx, y, bx+bw, y+btnH)
-		for _, pe := range area(gtx, b.tag, r, pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, b.tag, r, pointer.Press, pointer.CursorPointer, btnSem(b.label)) {
 			if pe.Kind == pointer.Press {
 				b.act()
 				gtx.Execute(op.InvalidateCmd{})

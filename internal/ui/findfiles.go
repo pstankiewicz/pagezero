@@ -267,6 +267,7 @@ func (s *state) layoutFileResults(gtx layout.Context) {
 	}
 	f.top = min(max(f.top, 0), max(len(f.rows)-findFileRows, 0))
 	cl := clip.Rect{Max: size}.Push(gtx.Ops)
+	panelSem(s.tr.T("a11y_find_results"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &b.list)
 	cl.Pop()
 

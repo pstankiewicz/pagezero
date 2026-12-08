@@ -29,6 +29,7 @@ const panelRows = 8
 // built only while the panel is visible.
 type panelText struct {
 	Title, Counts, Empty, More string
+	Panel                      string // the accessible role word, "panel"
 	Error, Warning, Info       string
 	// Message returns the text of a problem: translated when PageZero
 	// reported it itself (Key set), else the tool's own text.
@@ -127,6 +128,7 @@ func (p *problemsPanel) reveal(i int) {
 func (s *state) panelText() panelText {
 	return panelText{
 		Title:   s.tr.T("problems_title"),
+		Panel:   s.tr.T("a11y_panel"),
 		Counts:  s.tr.TF("problems_counts", map[string]any{"Errors": s.probs.Errors, "Warnings": s.probs.Warnings}),
 		Empty:   s.tr.T("problems_empty"),
 		More:    s.tr.TF("problems_more", map[string]any{"N": s.probs.Dropped}),
@@ -227,6 +229,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	st := view.DefaultStyle
 	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
+	panelSem(tx.Title, tx.Panel).add(gtx.Ops)
 	event.Op(gtx.Ops, p)
 
 	label := func(x, y, w int, txt string, c color.NRGBA) {

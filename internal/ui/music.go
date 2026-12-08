@@ -808,6 +808,7 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 	size := image.Pt(W, m.height())
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	m.box(gtx, image.Rectangle{Max: size}, colBg)
+	panelSem(s.tr.T("a11y_panel_music"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &m.tag)
 
 	rh, pad := m.rowH, gtx.Dp(8)

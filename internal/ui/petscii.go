@@ -231,7 +231,7 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 	gridR := image.Rect(box.Min.X, box.Min.Y+head, box.Max.X, box.Max.Y)
-	for _, pe := range area(gtx, &p.grid, gridR, pointer.Press|pointer.Move, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &p.grid, gridR, pointer.Press|pointer.Move, pointer.CursorPointer, panelSem(s.cmdTitle(ide.CmdEditPetsciiPicker), s.tr.T("a11y_dialog"))) {
 		i := int(pe.Position.Y)/cell*petCols + int(pe.Position.X)/cell
 		if pe.Position.X < 0 || pe.Position.Y < 0 || i >= len(entries) {
 			continue

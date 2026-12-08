@@ -3140,6 +3140,41 @@ in both.
   `/Applications/PageZero.app/Contents/MacOS/pagezero -lang pl`.
 - An unknown language falls back to English.
 
+### 20.1 Accessibility (screen readers)
+
+PageZero describes its widgets to assistive technology: every menu, menu
+item, tab, project tree row, button, check box, text field, dialog, panel
+and the status bar has a role and a name, and the names follow the language
+of the interface (section 20). Nothing changes on screen.
+
+What reaches your screen reader depends on the system, because PageZero is
+drawn with Gio, which hands these descriptions to the operating system only
+on some platforms:
+
+- **macOS**: the menu bar is the system's own menu bar and VoiceOver reads
+  it. The window itself (editor, tabs, tree, dialogs) is not exposed:
+  Gio has no macOS accessibility backend, so VoiceOver sees one unnamed
+  view.
+- **Windows**: not exposed. Gio has no UI Automation backend, so NVDA,
+  Narrator and JAWS cannot read the window.
+- **Linux**: not exposed. Gio has no AT-SPI backend, so Orca cannot read the
+  window.
+- **Android**: Gio does pass the descriptions to TalkBack, but PageZero
+  does not run on Android.
+
+So on the desktop the descriptions are in place but nothing reads them yet;
+they will work when Gio gets a backend for your system. The text of the
+editor is not described even then (Gio has no text interface for assistive
+technology); the editor only has a name and the role "editor". The
+debugger panels and other panels that draw their own lists and tables have a
+name and the role "panel" as a whole, not per row; the project tree, the
+tabs, the menus, the dialogs and the find bar have a node per row or
+button. Check boxes in menus say that they are on, but a menu item that is
+off is described as a button.
+
+Every command can be run from the keyboard, with the command palette or a
+key (section 19).
+
 ## 21. Where files live
 
 | What | macOS | Windows | Linux |

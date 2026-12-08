@@ -326,7 +326,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		boxH += rowH
 	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
-	_ = area(gtx, &p.box, box, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &p.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("a11y_palette")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -348,6 +348,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		if p.syms {
 			hint = s.tr.T("palette_hint_symbols")
 		}
+		p.ed.SemanticLabel = s.tr.T("a11y_palette")
 		m := material.Editor(s.th, &p.ed, hint)
 		m.TextSize, m.Color = palTextSp, colText
 		m.HintColor = colDim
@@ -382,7 +383,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		it := p.items[idx]
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range area(gtx, p.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, p.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleButton, label: it.title, desc: it.shortcut, selected: idx == p.sel, disabled: !it.enabled}) {
 			switch pe.Kind {
 			case pointer.Enter:
 				p.sel = idx

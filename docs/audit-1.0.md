@@ -547,7 +547,7 @@ exists. X22 and X23 are new.
 | 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets. VIC-20 part done 2026-12-08 (branch `f12-vic20`, decision (c)); Plus/4 and C128 later |
 | 18 | X12 | **Done (f12-cart)**: EasyFlash EAPI (`eapi` field, checked, at `$B800` of bank 0) and the types Dinamic, Fun Play, GMod2 | Low-Medium for cart authors | M | Medium |
 | 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule (DONE in `f12-git`) | Low-Medium | S | Low |
-| 20 | X19 | Accessibility semantics (roles and labels) in the main panels | Medium: reach | L | Medium: Gio support |
+| 20 | X19 | ~~Accessibility semantics (roles and labels) in the main panels~~ **Done in `f12-a11y`**: roles, names and state in menus, tabs, tree, find bar, dialogs, dock tabs, panels, status bar and editor (`internal/ui/semantics.go`, test `semantics_test.go`). Gio reaches the OS only on Android, so no desktop screen reader reads them yet (manual 20.1) | Medium: reach | L | Medium: Gio support |
 | 21 | X17 | Lua user scripts (gopher-lua sandbox, spec "later phase"): commands and tools, no program execution | Medium: extensibility | L | Medium: sandbox surface |
 
 ## Podsumowanie (PL)

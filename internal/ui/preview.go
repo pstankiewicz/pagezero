@@ -665,6 +665,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	st := view.DefaultStyle
 	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
+	panelSem(s.tr.T("a11y_panel_preview"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &p.tag)
 
 	text := func(x, y, w int, txt string, c color.NRGBA, mono bool) {

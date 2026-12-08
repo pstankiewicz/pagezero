@@ -648,7 +648,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		msg := s.tr.T("explorer_empty")
 		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, colDim, size.X-gtx.Dp(20))
 		btn := image.Rect(gtx.Dp(10), hh+gtx.Dp(34), size.X-gtx.Dp(10), hh+gtx.Dp(60))
-		for _, pe := range area(gtx, &e.openBtn, btn, pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, &e.openBtn, btn, pointer.Press, pointer.CursorPointer, btnSem(s.cmdTitle(ide.CmdFileOpenFolder))) {
 			if pe.Kind == pointer.Press {
 				s.runCommand(ide.CmdFileOpenFolder)
 			}
@@ -695,7 +695,8 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	}
 
 	// Mouse.
-	for _, pe := range area(gtx, &e.tag, list, pointer.Press|pointer.Scroll|pointer.Drag|pointer.Release|pointer.Cancel, pointer.CursorDefault) {
+	for _, pe := range areaS(gtx, &e.tag, list, pointer.Press|pointer.Scroll|pointer.Drag|pointer.Release|pointer.Cancel, pointer.CursorDefault,
+		sem{label: s.tr.T("explorer_title"), desc: s.tr.T("a11y_tree")}) {
 		switch pe.Kind {
 		case pointer.Drag:
 			if e.drag.src == nil {
@@ -770,6 +771,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		rw := e.rows[i]
 		y := hh + (i-e.top)*rowH
 		r := image.Rect(0, y, size.X, y+rowH)
+		semOnly(gtx, r, s.treeRowSem(rw.n, rw.n == e.sel || e.multi[rw.n]))
 		if rw.n == e.sel || e.multi[rw.n] {
 			c := colHover
 			if focused {

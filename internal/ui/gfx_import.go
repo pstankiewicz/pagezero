@@ -653,6 +653,11 @@ func (s *state) btnRow(gtx layout.Context, hits map[string]*barHit, x, y, h int,
 			}
 		}
 		cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
+		lbl := it.label
+		if lbl == "" {
+			lbl = it.id
+		}
+		sem{role: roleButton, label: lbl, selected: it.on, disabled: it.disabled}.add(gtx.Ops)
 		event.Op(gtx.Ops, hit)
 		cl.Pop()
 		st.Pop()

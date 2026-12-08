@@ -300,7 +300,7 @@ func (s *state) layoutBinTab(gtx layout.Context, t *binTab, focused bool) layout
 
 	// Pointer: click moves the cursor, the wheel scrolls.
 	bodyR := image.Rect(0, rowH, size.X, size.Y)
-	for _, pe := range area(gtx, &t.body, bodyR, pointer.Press|pointer.Scroll, pointer.CursorText) {
+	for _, pe := range areaS(gtx, &t.body, bodyR, pointer.Press|pointer.Scroll, pointer.CursorText, sem{role: roleEdit, label: t.title()}) {
 		switch pe.Kind {
 		case pointer.Scroll:
 			t.top = min(max(t.top+int(pe.Scroll.Y/float32(rowH)*3+sign(pe.Scroll.Y)), 0), max(t.lineCount()-1, 0))

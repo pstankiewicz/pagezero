@@ -39,6 +39,11 @@ last frame (`w.scale`, 0 before the first frame). The diff is
 `pagezero-macos-screenchange.patch` (apply after
 `pagezero-macos-keyrepeat.patch`).
 
+`widget/editor.go`: `Editor.SemanticLabel`, a string written as the
+accessible name (`semantic.LabelOp`) next to the editor's own
+`semantic.Editor` class. The text fields of the find bar and the dialogs use
+it (accessibility, audit X19). The diff is `pagezero-editor-label.patch`.
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -84,8 +89,9 @@ move to a screen with another scale still redraws. See
    after `chmod -R u+w`), keeping `PAGEZERO.md` and the patches.
 2. From this directory run `patch -p1 < pagezero-wayland-dnd.patch`,
    `patch -p1 < pagezero-macos-scale.patch`,
-   `patch -p1 < pagezero-macos-keyrepeat.patch` and
-   `patch -p1 < pagezero-macos-screenchange.patch`. If one does not apply, redo the
+   `patch -p1 < pagezero-macos-keyrepeat.patch`,
+   `patch -p1 < pagezero-macos-screenchange.patch` and
+   `patch -p1 < pagezero-editor-label.patch`. If one does not apply, redo the
    change by hand as described above and regenerate the patch with `diff -ru`
    against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run

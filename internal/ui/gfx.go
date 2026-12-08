@@ -573,6 +573,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 			}
 		}
 		cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
+		btnSem(b.label).add(gtx.Ops)
 		event.Op(gtx.Ops, hit)
 		cl.Pop()
 		st.Pop()

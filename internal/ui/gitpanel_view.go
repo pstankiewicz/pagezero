@@ -321,6 +321,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	fill(gtx, image.Rectangle{Max: size}, colBg)
 	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
+	panelSem(s.tr.T("a11y_panel_git"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &gp.tag)
 
 	pad := gtx.Dp(8)
@@ -612,6 +613,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(er.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(4))))
+		gp.msg.SemanticLabel = s.tr.T("git_message_hint")
 		m := material.Editor(s.th, &gp.msg, s.tr.T("git_message_hint"))
 		m.TextSize = unit.Sp(13)
 		m.Color = colText

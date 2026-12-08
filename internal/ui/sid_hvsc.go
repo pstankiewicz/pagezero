@@ -575,6 +575,7 @@ func (s *state) hvscEditor(p *sidPainter, r image.Rectangle) {
 		g := gtx
 		g.Constraints = layout.Exact(image.Pt(max(r.Dx()-u.cw, 10), r.Dy()))
 		defer offsetOp(gtx, image.Pt(r.Min.X+u.cw/2, r.Min.Y))()
+		h.search.SemanticLabel = s.tr.T("sid_hv_search_hint")
 		ed := material.Editor(s.th, &h.search, s.tr.T("sid_hv_search_hint"))
 		ed.TextSize = 12
 		ed.Font = view.MonoFont

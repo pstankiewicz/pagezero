@@ -121,6 +121,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - EasyFlash: `eapi = "path"` places your own EasyFlash API image at `$B800` of
   bank 0 after checking its size and `eapi` signature. PageZero still does not
   ship it.
+- Accessibility semantics (audit item X19): roles, names, selected and
+  enabled state for menus and menu items, tabs, the project tree, the find
+  bar, dialogs (buttons, fields), the dock tabs, the panels, the status bar
+  and the editor. Names are translated (English and Polish). Gio hands them
+  to the OS only on Android, so no desktop screen reader reads them yet; see
+  the manual, section 20.1. Nothing changes on screen.
 
 ### Changed
 

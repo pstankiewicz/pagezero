@@ -240,6 +240,7 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	mmFill(gtx, image.Rectangle{Max: size}, colBg)
+	panelSem(s.tr.T("a11y_panel_memmap"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &mm.tag)
 
 	// The header: the title, the banking chips and the legend.

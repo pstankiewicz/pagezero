@@ -831,7 +831,7 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	m.litTitles = m.litTitles[:0]
 	for i, title := range m.titles {
 		r := m.rects[i]
-		areaOp(gtx, m.hits[i], r, pointer.CursorDefault)
+		areaOpS(gtx, m.hits[i], r, pointer.CursorDefault, sem{role: roleButton, label: title, desc: s.tr.T("a11y_menu"), selected: m.open == i})
 		bg := colBar
 		if m.open == i || m.hot == i {
 			bg = colSel
@@ -873,7 +873,7 @@ func (s *state) layoutMenuOverlay(gtx layout.Context) {
 	if m.ctx {
 		top = 0
 	}
-	for _, pe := range area(gtx, &m.scrim, image.Rect(0, top, win.X, win.Y), pointer.Press, pointer.CursorDefault) {
+	for _, pe := range areaS(gtx, &m.scrim, image.Rect(0, top, win.X, win.Y), pointer.Press, pointer.CursorDefault, btnSem(s.tr.T("a11y_menu_close"))) {
 		if pe.Kind == pointer.Press {
 			s.closeMenus()
 			gtx.Execute(op.InvalidateCmd{})
@@ -1020,7 +1020,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// Drawing.
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
-	areaOp(gtx, p.hits[len(p.items)], box, pointer.CursorDefault)
+	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
@@ -1034,8 +1034,8 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), colBorder)
 			continue
 		}
-		areaOp(gtx, p.hits[i], r, pointer.CursorDefault)
 		enabled := s.enabledItem(it)
+		areaOpS(gtx, p.hits[i], r, pointer.CursorDefault, s.itemSem(it, enabled))
 		if p.sel == i && enabled {
 			fill(gtx, r, colSel)
 			p.lit = append(p.lit, i)

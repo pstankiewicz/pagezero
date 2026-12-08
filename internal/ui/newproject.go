@@ -284,7 +284,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	boxH := expH + pad + titleH + gap + s.textH(gtx, bodySp) + gap/2 + len(np.list)*rowH + gap + descH + gap +
 		fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/4, 0), (win.X+boxW)/2, max((win.Y-boxH)/4, 0)+boxH)
-	_ = area(gtx, &np.box, box, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -297,7 +297,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 
 	for i, t := range np.list {
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range area(gtx, np.rows[i], r, pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, np.rows[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: i == np.sel}) {
 			if pe.Kind == pointer.Press {
 				np.sel = i
 				gtx.Execute(op.InvalidateCmd{})
@@ -355,6 +355,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+		np.ed.SemanticLabel = s.tr.T("newproj_name")
 		m := material.Editor(s.th, &np.ed, "")
 		m.TextSize, m.Color = bodySp, colText
 		m.Layout(g)
@@ -366,7 +367,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	bl := s.tr.T("newproj_browse")
 	bw := s.textW(gtx, bl, bodySp) + 2*gtx.Dp(14)
 	br := image.Rect(box.Max.X-pad-bw, y, box.Max.X-pad, y+fieldH)
-	for _, pe := range area(gtx, &np.browse, br, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &np.browse, br, pointer.Press, pointer.CursorPointer, btnSem(bl)) {
 		if pe.Kind == pointer.Press {
 			s.browseNewProject()
 			gtx.Execute(op.InvalidateCmd{})
@@ -390,7 +391,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kw := s.textW(gtx, kl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	kr := image.Rect(cr.Min.X-gap-kw, y, cr.Min.X-gap, y+btnH)
-	for _, pe := range area(gtx, &np.create, cr, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &np.create, cr, pointer.Press, pointer.CursorPointer, btnSem(cl)) {
 		if pe.Kind == pointer.Press {
 			s.createProject()
 			gtx.Execute(op.InvalidateCmd{})
@@ -399,7 +400,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			}
 		}
 	}
-	for _, pe := range area(gtx, &np.cancel, kr, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &np.cancel, kr, pointer.Press, pointer.CursorPointer, btnSem(kl)) {
 		if pe.Kind == pointer.Press {
 			s.closeNewProject()
 			gtx.Execute(op.InvalidateCmd{})

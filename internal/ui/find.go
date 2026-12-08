@@ -475,8 +475,23 @@ func (s *state) countText() string {
 
 // barButton draws a button in r and reports a click.
 func (s *state) barButton(gtx layout.Context, h *hit, r image.Rectangle, label string, on, enabled bool) bool {
+	return s.barControl(gtx, h, r, label, label, false, on, enabled)
+}
+
+// barToggle is barButton for an option that is on or off; acc is its
+// accessible name when the label is only a glyph ("Aa").
+func (s *state) barToggle(gtx layout.Context, h *hit, r image.Rectangle, label, acc string, on bool) bool {
+	return s.barControl(gtx, h, r, label, acc, true, on, true)
+}
+
+// barControl draws a button or a toggle; acc is what a screen reader says.
+func (s *state) barControl(gtx layout.Context, h *hit, r image.Rectangle, label, acc string, toggle, on, enabled bool) bool {
 	clicked := false
-	for _, pe := range area(gtx, h, r, pointer.Press|pointer.Enter|pointer.Leave, pointer.CursorPointer) {
+	d := sem{role: roleButton, label: acc, disabled: !enabled}
+	if toggle {
+		d.role, d.selected = roleCheck, on
+	}
+	for _, pe := range areaS(gtx, h, r, pointer.Press|pointer.Enter|pointer.Leave, pointer.CursorPointer, d) {
 		if pe.Kind == pointer.Press && enabled {
 			clicked = true
 		}
@@ -513,6 +528,7 @@ func (s *state) barInput(gtx layout.Context, ed *widget.Editor, r image.Rectangl
 	defer op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 	g := gtx
 	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(4))))
+	ed.SemanticLabel = hint
 	m := material.Editor(s.th, ed, hint)
 	m.TextSize, m.Color, m.HintColor = findTextSp, colText, colDim
 	m.Layout(g)
@@ -625,7 +641,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		x -= bw + gap
 		return r
 	}
-	if s.barButton(gtx, b.hits[0], place(s.tr.T("find_btn_close")), s.tr.T("find_btn_close"), false, true) {
+	if s.barControl(gtx, b.hits[0], place(s.tr.T("find_btn_close")), s.tr.T("find_btn_close"), s.tr.T("a11y_find_close"), false, false, true) {
 		s.closeFind()
 		return layout.Dimensions{Size: size}
 	}
@@ -661,13 +677,13 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 
 	// Left to right: the pattern, the options.
 	opts := []struct {
-		label string
-		on    bool
-		cmd   int
+		label, acc string
+		on         bool
+		cmd        int
 	}{
-		{s.tr.T("find_opt_case"), b.opts.Case, 0},
-		{s.tr.T("find_opt_word"), b.opts.Word, 1},
-		{s.tr.T("find_opt_regex"), b.opts.Regex, 2},
+		{s.tr.T("find_opt_case"), s.tr.T("a11y_find_case"), b.opts.Case, 0},
+		{s.tr.T("find_opt_word"), s.tr.T("a11y_find_word"), b.opts.Word, 1},
+		{s.tr.T("find_opt_regex"), s.tr.T("a11y_find_regex"), b.opts.Regex, 2},
 	}
 	ox := pad
 	hint := s.tr.T("find_hint")
@@ -679,7 +695,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	ox += inW + gap
 	for i, o := range opts {
 		r := image.Rect(ox, y, ox+gtx.Dp(32), y+btnH)
-		if s.barButton(gtx, b.hits[4+i], r, o.label, o.on, true) {
+		if s.barToggle(gtx, b.hits[4+i], r, o.label, o.acc, o.on) {
 			s.toggleOpt(o.cmd)
 		}
 		ox += gtx.Dp(32) + gap
@@ -687,7 +703,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	if !b.files {
 		lbl := s.tr.T("find_opt_selection")
 		r := image.Rect(ox, y, ox+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y+btnH)
-		if s.barButton(gtx, b.hits[7], r, lbl, b.inSel, true) {
+		if s.barToggle(gtx, b.hits[7], r, lbl, lbl, b.inSel) {
 			s.toggleInSelection()
 		}
 	}
@@ -711,7 +727,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			rx = r.Max.X + gap
 			lbl = s.tr.T("find_opt_preserve")
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[10], r, lbl, b.preserve, true) {
+			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, b.preserve) {
 				s.togglePreserve()
 			}
 		} else {
@@ -729,7 +745,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 			rx = r.Max.X + gap
 			lbl = s.tr.T("find_opt_preserve")
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[10], r, lbl, b.preserve, true) {
+			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, b.preserve) {
 				s.togglePreserve()
 			}
 		}

@@ -137,7 +137,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	btnH, gap := gtx.Dp(28), gtx.Dp(12)
 	boxH := pad + titleH + gap + md.Size.Y + gap*2 + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/3, 0), (win.X+boxW)/2, max((win.Y-boxH)/3, 0)+boxH)
-	_ = area(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault) // also takes the key focus
+	_ = areaS(gtx, &m.tag, box, pointer.Press, pointer.CursorDefault, s.dlgSem(m.title)) // also takes the key focus
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -158,7 +158,7 @@ func (s *state) layoutModal(gtx layout.Context) {
 	y := box.Max.Y - pad - btnH
 	for i, b := range m.btns {
 		r := image.Rect(x, y, x+bw[i], y+btnH)
-		for _, pe := range area(gtx, m.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, m.hits[i], r, pointer.Press|pointer.Enter, pointer.CursorPointer, sem{role: roleButton, label: b.label, selected: m.sel == i}) {
 			switch pe.Kind {
 			case pointer.Enter:
 				m.sel = i
