@@ -39,6 +39,11 @@ last frame (`w.scale`, 0 before the first frame). The diff is
 `pagezero-macos-screenchange.patch` (apply after
 `pagezero-macos-keyrepeat.patch`).
 
+`app/os_macos.m` (with the new `app/fullscreen_test.go`): the window
+delegate's `windowWillEnterFullScreen:` and `windowWillExitFullScreen:` mark
+the view for display (`setNeedsDisplay:YES`) instead of drawing a frame
+synchronously (`gio_onDraw`). The diff is `pagezero-macos-fullscreen.patch`.
+
 `widget/editor.go`: `Editor.SemanticLabel`, a string written as the
 accessible name (`semantic.LabelOp`) next to the editor's own
 `semantic.Editor` class. The text fields of the find bar and the dialogs use
@@ -82,6 +87,19 @@ frame at the same scale draws the same pixels, so the redraw is skipped; a
 move to a screen with another scale still redraws. See
 `docs/notes/macos-drawables-ram.md`.
 
+The full screen change: a full screen transition started with a frame at the
+old size, drawn and presented inside the Core Animation transaction that was
+still open; AppKit then resized the view in the same turn of the run loop and
+the frame at the new size needed a third drawable. With PageZero's limit of
+two drawables (`internal/ui/metallayer_darwin.go`), `nextDrawable` blocked the
+main thread for 1.0 s on entering and on leaving full screen, and the
+stretched snapshot of the old size stayed until then (instrumented runs:
+1.0 s in every transition, 1.55 s from `windowWillEnterFullScreen:` to
+`windowDidEnterFullScreen:`; 0.4 ms and 0.57 s without the synchronous frame,
+the same as with three drawables). The old-size frame was the same picture
+again (the window mode is not full screen yet when the notification comes),
+so asking for a redraw gives one frame, at the new size.
+
 ## Re-applying on a Gio upgrade
 
 1. Copy the new module over this directory (for example
@@ -90,7 +108,8 @@ move to a screen with another scale still redraws. See
 2. From this directory run `patch -p1 < pagezero-wayland-dnd.patch`,
    `patch -p1 < pagezero-macos-scale.patch`,
    `patch -p1 < pagezero-macos-keyrepeat.patch`,
-   `patch -p1 < pagezero-macos-screenchange.patch` and
+   `patch -p1 < pagezero-macos-screenchange.patch`,
+   `patch -p1 < pagezero-macos-fullscreen.patch` and
    `patch -p1 < pagezero-editor-label.patch`. If one does not apply, redo the
    change by hand as described above and regenerate the patch with `diff -ru`
    against the pristine module.

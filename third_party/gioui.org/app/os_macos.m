@@ -34,15 +34,25 @@ __attribute__ ((visibility ("hidden"))) CALayer *gio_layerFactory(BOOL presentWi
   GioView *view = (GioView *)window.contentView;
 	gio_onDraw(view.handle);
 }
+// PageZero: the full screen transitions ask for a redraw instead of drawing
+// right away. A frame drawn here, at the old size, is presented with the
+// Core Animation transaction that is still open, and AppKit resizes the
+// view in the same turn of the run loop. The frame at the new size then
+// needs another drawable while the window server holds the one on screen
+// and the open transaction holds the new one; with PageZero's limit of two
+// drawables, nextDrawable blocked the main thread for one second (on
+// entering and on leaving full screen) and the stretched snapshot of the
+// old size stayed until then. setNeedsDisplay draws one frame, at the new
+// size, when the transaction is committed.
 - (void)windowWillEnterFullScreen:(NSNotification *)notification {
 	NSWindow *window = (NSWindow *)[notification object];
   GioView *view = (GioView *)window.contentView;
-	gio_onDraw(view.handle);
+	[view setNeedsDisplay:YES];
 }
 - (void)windowWillExitFullScreen:(NSNotification *)notification {
 	NSWindow *window = (NSWindow *)[notification object];
   GioView *view = (GioView *)window.contentView;
-	gio_onDraw(view.handle);
+	[view setNeedsDisplay:YES];
 }
 - (void)windowDidChangeScreen:(NSNotification *)notification {
 	NSWindow *window = (NSWindow *)[notification object];

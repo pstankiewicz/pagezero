@@ -161,6 +161,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- macOS: entering and leaving full screen shows the window at its new size
+  right away. Before, the stretched picture of the old size stayed for more
+  than a second: the frame drawn at the start of the transition took the
+  second of the two Metal drawables, and the frame at the new size waited one
+  second for a free one (vendored Gio, `pagezero-macos-fullscreen.patch`).
 - The 6502 panel assembles with the defines of the project's default profile,
   as the gutter columns and the build do. Before, a symbol defined only there
   was reported as not defined in the panel.
