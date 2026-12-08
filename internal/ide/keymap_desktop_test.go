@@ -56,15 +56,16 @@ func TestWindowsLinuxPresetsAvoidDesktopKeys(t *testing.T) {
 	}
 }
 
-// Run 6502 Tests has a key in both presets: Cmd+U on a Mac, Ctrl+Shift+I on
-// Windows and Linux, which the Vim mode leaves to the IDE.
+// Run 6502 Tests has a key in both presets: Cmd+U on a Mac, Ctrl+Shift+T on
+// Windows and Linux, which the Vim mode leaves to the IDE (Go to Symbol, whose
+// Ctrl+T Vim takes, moves to Alt+T).
 func TestRunTestsKey(t *testing.T) {
 	for _, p := range []string{PresetVSCode, PresetJetBrains} {
 		for _, c := range []struct {
 			mac  bool
 			name key.Name
 			mods key.Modifiers
-		}{{true, "U", cmd}, {false, "I", ctrl | shift}} {
+		}{{true, "U", cmd}, {false, "T", ctrl | shift}} {
 			km, _ := PresetFor(p, c.mac)
 			ks := km.Keys(CmdAsmTestRun)
 			if len(ks) != 1 || ks[0].Name != c.name || ks[0].Modifiers != c.mods {
@@ -72,7 +73,10 @@ func TestRunTestsKey(t *testing.T) {
 			}
 			if !c.mac {
 				if got, ok := km.VimShift(c.name, c.mods); !ok || got != CmdAsmTestRun {
-					t.Errorf("%s: in Vim mode Ctrl+Shift+I runs %q", p, got)
+					t.Errorf("%s: in Vim mode Ctrl+Shift+T runs %q", p, got)
+				}
+				if got, ok := km.VimAlt("T", alt); !ok || got != CmdGoSymbol {
+					t.Errorf("%s: in Vim mode Alt+T runs %q", p, got)
 				}
 			}
 		}

@@ -75,7 +75,7 @@ Install: the same packages and first-start steps as 1.1.0 (see below and
 - `ide_keys` in `vim.toml` (`ide_keys = ["ctrl+p", "ctrl+f"]`) hands Ctrl keys
   to the IDE instead of Vim, in every mode. Bad entries are reported in the
   status bar.
-- 6502 unit tests without VICE (`Build > Run 6502 Tests`, Ctrl+Shift+I, Cmd+U
+- 6502 unit tests without VICE (`Build > Run 6502 Tests`, Ctrl+Shift+T, Cmd+U
   on a Mac). Write a test as a comment next to a routine, for example
   `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 cycles<=40`;
   the IDE assembles the program, runs the routine on its own 6502 core and

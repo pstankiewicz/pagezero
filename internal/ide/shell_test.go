@@ -103,17 +103,27 @@ func TestPresetsHaveNoDuplicateKeys(t *testing.T) {
 
 // The graphics shortcuts must not collide with VS Code's.
 func TestVSCodePresetAvoidsOldCollisions(t *testing.T) {
-	k := DefaultKeymap()
-	for _, l := range []key.Name{"O", "E", "W", "I"} {
-		if c, ok := k.Match(key.Event{Name: l, Modifiers: key.ModShortcut | key.ModShift, State: key.Press}); ok {
-			t.Errorf("Mod+Shift+%s is bound to %s", l, c)
+	// Every OS flavour of the preset is checked, not only the host's.
+	for _, pc := range presetCases() {
+		if pc.preset != PresetVSCode {
+			continue
 		}
-	}
-	if c, _ := k.Match(key.Event{Name: key.NameF4, State: key.Press}); c != CmdGfxEditAtCaret {
-		t.Errorf("F4 = %q", c)
-	}
-	if c, _ := k.Match(key.Event{Name: "P", Modifiers: key.ModShortcut | key.ModShift, State: key.Press}); c != CmdViewPalette {
-		t.Errorf("palette = %q", c)
+		k, _ := PresetFor(pc.preset, pc.mac)
+		mod := ctrl
+		if pc.mac {
+			mod = cmd
+		}
+		for _, l := range []key.Name{"O", "E", "W", "I"} {
+			if c, ok := k.Match(key.Event{Name: l, Modifiers: mod | shift, State: key.Press}); ok {
+				t.Errorf("%s: Mod+Shift+%s is bound to %s", pc.name, l, c)
+			}
+		}
+		if c, _ := k.Match(key.Event{Name: key.NameF4, State: key.Press}); c != CmdGfxEditAtCaret {
+			t.Errorf("%s: F4 = %q", pc.name, c)
+		}
+		if c, _ := k.Match(key.Event{Name: "P", Modifiers: mod | shift, State: key.Press}); c != CmdViewPalette {
+			t.Errorf("%s: palette = %q", pc.name, c)
+		}
 	}
 }
 

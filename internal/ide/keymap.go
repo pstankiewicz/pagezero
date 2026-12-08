@@ -195,16 +195,17 @@ func macDebugKeys() []Binding {
 }
 
 // testKey is the key of Run 6502 Tests in both presets. On a Mac it is
-// Cmd+U, Xcode's Test. On Windows and Linux it is Ctrl+Shift+I: Ctrl+Shift+U
-// is taken by IBus and GTK for typing a Unicode code point (and Ctrl+Shift+E
-// for emoji), so it would never reach the window on many Linux desktops.
-// Neither preset uses Ctrl+I or Ctrl+Shift+I, so the Vim mode (which takes
-// Ctrl+letter there) leaves Ctrl+Shift+I to the IDE.
+// Cmd+U, Xcode's Test. On Windows and Linux it is Ctrl+Shift+T (T for Test):
+// Ctrl+Shift+U is taken by IBus and GTK for typing a Unicode code point (and
+// Ctrl+Shift+E for emoji), so it would never reach the window on many Linux
+// desktops, and Ctrl+Shift+I is Format Document and the developer tools in
+// VS Code. Ctrl+T is Go to Symbol, so in the Vim mode (which takes
+// Ctrl+letter there) Go to Symbol moves to Alt+T (VimAlt).
 func testKey(mac bool) (key.Name, key.Modifiers) {
 	if mac {
 		return "U", cmd
 	}
-	return "I", ctrl | shift
+	return "T", ctrl | shift
 }
 
 // testBinding is the binding of Run 6502 Tests.
