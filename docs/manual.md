@@ -1967,7 +1967,8 @@ sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
 it is; a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
-256) and is saved with the same size.
+256) and is saved with the same size (a size that is also a whole number of
+sprites, such as 64 or 512 bytes, still opens as sprites).
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
 multicolour and ECM), sprite sets (hires and multicolour, X and Y expansion,

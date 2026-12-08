@@ -12,12 +12,12 @@ import (
 // A raw charset of N x 8 bytes opens as a charset and is written back with
 // the same size.
 func TestShortCharsetBinOpensAndKeepsItsSize(t *testing.T) {
-	for _, n := range []int{1, 7, 64, 255, 256} {
+	for _, n := range []int{1, 3, 25, 255, 256} {
 		if !hasCharsetChoice(Choices(n * 8)) {
 			t.Fatalf("%d characters: no charset choice", n)
 		}
 	}
-	for _, size := range []int{0, 7, 2049, 2056} {
+	for _, size := range []int{0, 7, 2049, 2056, 512} {
 		if hasCharsetChoice(Choices(size)) {
 			t.Fatalf("%d bytes offered as a charset", size)
 		}

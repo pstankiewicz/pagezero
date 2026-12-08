@@ -117,7 +117,9 @@ func (e *AmbiguousError) Error() string {
 // Choices lists the ways a raw .bin file of size bytes can be read.
 func Choices(size int) []Choice {
 	var cs []Choice
-	if size > 0 && size <= gfx.CharsetBytes && size%8 == 0 {
+	// A short charset is offered when the size is not also one of sprites
+	// (a multiple of 63 or 64 bytes): those open as sprites, as before.
+	if size == gfx.CharsetBytes || (size > 0 && size < gfx.CharsetBytes && size%8 == 0 && size%gfx.SpriteBlock != 0 && size%gfx.SpriteBytes != 0) {
 		cs = append(cs,
 			Choice{ID: "gfx_choice_charset", Kind: KindCharset},
 			Choice{ID: "gfx_choice_charset_mc", Kind: KindCharset, Multi: true})
