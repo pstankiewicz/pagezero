@@ -38,7 +38,7 @@ text = """The screen colours live in memory: address 53280 is the border and 532
 
 30 poke 53280,2:poke 53281,6
 
-Press F1 on POKE to read about it and paste an example."""
+Press {key:help.symbol} on POKE to read about it and paste an example."""
 solution = "30 poke 53280,2:poke 53281,6"
 [step.goal]
 kind = "text"
@@ -115,7 +115,7 @@ text = "Memory 53269 holds 1 in the running machine"
 
 [[step]]
 title = "Done"
-text = "That is the cycle: write, build, run, look. Press F1 on any BASIC word for its page with an example, and open the other tutorials in the Help menu."
+text = "That is the cycle: write, build, run, look. Press {key:help.symbol} on any BASIC word for its page with an example, and open the other tutorials in the Help menu."
 [step.goal]
 kind = "read"
 text = "Choose Next to finish"

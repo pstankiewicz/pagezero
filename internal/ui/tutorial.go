@@ -292,6 +292,49 @@ func (s *state) tutInsertSolution() {
 	s.focus = true
 }
 
+// tutKeys replaces every {key:<command id>} in a tutorial text with the key
+// of that command in the active keymap on this OS, formatted as in the menus.
+// A command without a key shows its menu title; an unknown id stays as it is.
+func (s *state) tutKeys(text string) string {
+	return expandKeys(text, func(id string) (string, bool) {
+		c := ide.Command(id)
+		if k := s.keymap.Shortcut(c); k != "" {
+			return k, true
+		}
+		if t := s.cmdTitle(c); t != "" {
+			return t, true
+		}
+		return "", false
+	})
+}
+
+// expandKeys is the linear scanner behind tutKeys.
+func expandKeys(text string, lookup func(id string) (string, bool)) string {
+	const open = "{key:"
+	var b strings.Builder
+	for {
+		i := strings.Index(text, open)
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(text[i:], '}')
+		if j < 0 || j > len(open)+64 || strings.ContainsAny(text[i+len(open):i+j], "{ \n") {
+			b.WriteString(text[:i+len(open)])
+			text = text[i+len(open):]
+			continue
+		}
+		b.WriteString(text[:i])
+		if k, ok := lookup(text[i+len(open) : i+j]); ok {
+			b.WriteString(k)
+		} else {
+			b.WriteString(text[i : i+j+1])
+		}
+		text = text[i+j+1:]
+	}
+	b.WriteString(text)
+	return b.String()
+}
+
 // tutText turns the text of a step into the markdown subset: paragraphs of
 // code (lines that start with a line number, have a run of spaces or are
 // indented) are indented so they are kept as they are.
@@ -394,7 +437,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		text(pad, y, st.Chapter, true, colAccent)
 		y += rowH
 	}
-	text(pad, y, s.tr.TF("tut_step", map[string]any{"N": r.Step + 1, "Max": len(r.T.Steps)})+"  "+st.Title, true, colText)
+	text(pad, y, s.tr.TF("tut_step", map[string]any{"N": r.Step + 1, "Max": len(r.T.Steps)})+"  "+s.tutKeys(st.Title), true, colText)
 	y += rowH + pad/2
 
 	// Buttons first: they decide the room for the text.
@@ -404,12 +447,12 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	if r.Met(f) {
 		goal, gc = "[x] ", colAccent
 	}
-	goalLines := langedit.Hover{Markdown: goal + st.Goal.Text}.WrappedLines(cols, 4)
+	goalLines := langedit.Hover{Markdown: goal + s.tutKeys(st.Goal.Text)}.WrappedLines(cols, 4)
 	if st.Goal.Kind == tutorial.GoalMem && !f.MemActive {
 		goalLines = append(goalLines, langedit.HoverLine{Text: s.tr.T("tut_mem_wait")})
 	}
 	goalTop := btnTop - (len(goalLines)+1)*rowH
-	lines := langedit.Hover{Markdown: tutText(st.Text)}.WrappedLines(cols, 200)
+	lines := langedit.Hover{Markdown: tutText(s.tutKeys(st.Text))}.WrappedLines(cols, 200)
 	room := max((goalTop-y)/rowH, 1)
 	t.top = min(max(t.top, 0), max(len(lines)-room, 0))
 	for _, ev := range area(gtx, &t.scrollAr, image.Rect(0, y, size.X, goalTop), pointer.Scroll, pointer.CursorDefault) {

@@ -797,6 +797,9 @@ expected. **Next** moves on without the check, **Insert solution** types the
 step's code for you (into `src/main.asm`, whatever tab is shown),
 **Tutorials** goes back to the list. The tutorials are available in English
 and Polish, and the comments they write into the project follow the language.
+The keys named in the steps are not fixed text: they are taken from the active
+keymap and the OS, so a step shows the key the menu shows (Cmd+R on a Mac,
+Ctrl+F5 on Windows and Linux, other keys in the JetBrains keymap).
 
 **Your first project** is the tutorial to start with. It needs only VICE and
 takes about half an hour. It makes a project with the built-in assembler, a
@@ -807,18 +810,19 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
 2. switching sprite 0 on, then including the sprite file at `$2000` with
    `!binary` (a sprite address is a multiple of 64; the pointer at `$07F8`
    holds `$2000 / 64 = $80`);
-3. drawing the sprite: the caret on the `!binary` line and **F4** open the
+3. drawing the sprite: the caret on the `!binary` line and the key of Tools > Edit Data at Caret in
+   Graphics Editor (F4 on Windows and Linux) open the
    sprite editor on the file, and every change is saved to it at once; the step
    is done when the file has pixels in it;
-4. building and running (Ctrl+F5), and a check that `$D015` is 1 in VICE;
+4. building and running (the key shown in the Build menu), and a check that `$D015` is 1 in VICE;
 5. the tune: `music_init` once, `music_play` once per frame from a raster
    interrupt (the step checks that the player's counter at `$C000` changes in
    the running machine). To use your own tune, drag a `.sid` file in or use
    Music > Add Tune to Project and Music > Insert Player Code at Caret (15.4);
-6. debugging: a breakpoint on the `jsr music_play` line, Debug (F5), the stop
+6. debugging: a breakpoint on the `jsr music_play` line, Debug (the key shown in the Debug menu), the stop
    in the interrupt, the I/O tab with the sprite registers `$D000`, `$D001`,
    `$D015`, `$D027`, and a step;
-7. changing a pixel live: remove the breakpoint, continue, F4 on the
+7. changing a pixel live: remove the breakpoint, continue, the Edit Data at Caret key on the
    `!binary` line, **Live in VICE** with the address `sprite`, and click a
    pixel (the step is done when the first byte of the sprite in VICE changes);
 8. File > Export Project Package (`.pzproj`).

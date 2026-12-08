@@ -11,7 +11,7 @@ text = """src/main.asm is open. Its first lines are a BASIC stub: RUN starts BAS
 loop    inc $d020
         jmp loop
 
-Write instructions indented and labels in the first column. Press F1 on INC to read about it."""
+Write instructions indented and labels in the first column. Press {key:help.symbol} on INC to read about it."""
 solution = """loop    inc $d020
         jmp loop
 """
@@ -289,7 +289,7 @@ text = "The program stopped at your breakpoint"
 
 [[step]]
 title = "Step and look"
-text = "Step over (F10) or into (F11) once: X goes up by one in the registers. Stop the session when you are done. You have used the whole cycle: write, build, run, debug."
+text = "Step over ({key:stepOver}) or into ({key:stepInto}) once: X goes up by one in the registers. Stop the session when you are done. You have used the whole cycle: write, build, run, debug."
 [step.goal]
 kind = "read"
 text = "Choose Next to finish"

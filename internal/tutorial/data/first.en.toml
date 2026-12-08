@@ -100,7 +100,7 @@ chapter = "1. The project"
 title = "What is in the project"
 text = """PageZero made a small project for you. Look at the explorer on the left: src/main.asm is open (a BASIC stub that starts your program with SYS 2061), src/music.asm holds a short tune and its player, and src/sprite.bin is an empty sprite: 64 bytes of zeros, waiting for your drawing.
 
-The project uses the built-in assembler, so nothing but VICE is needed. Build it once (Ctrl+Shift+B, or Build > Build) to see that the stub assembles."""
+The project uses the built-in assembler, so nothing but VICE is needed. Build it once ({key:build}, or Build > Build) to see that the stub assembles."""
 [step.goal]
 kind = "build"
 text = "The build succeeds"
@@ -122,7 +122,7 @@ start   lda #$80        ; sprite data at $2000
         sta $d015       ; switch sprite 0 on
 loop    jmp loop
 
-The last line waits forever so the program stays alive. Press F1 on LDA or STA to read about them."""
+The last line waits forever so the program stays alive. Press {key:help.symbol} on LDA or STA to read about them."""
 solution = """start   lda #$80
         sta $07f8
         lda #7
@@ -148,7 +148,7 @@ text = """The picture must be in the program at $2000. A sprite needs an address
         * = $2000       ; 128 * 64
 sprite  !binary "sprite.bin"
 
-!binary puts the bytes of a file into the program. Press F1 on !binary for its page."""
+!binary puts the bytes of a file into the program. Press {key:help.symbol} on !binary for its page."""
 solution = """
         * = $2000
 sprite  !binary "sprite.bin"
@@ -161,7 +161,7 @@ text = "src/main.asm puts sprite.bin at $2000 with !binary"
 
 [[step]]
 title = "Draw the sprite"
-text = """Put the caret on the !binary line and press F4 (Tools > Edit Data at Caret in Graphics Editor). The sprite editor opens on sprite.bin. Click squares to draw, for example a ball or a face. Every change is saved to the file at once.
+text = """Put the caret on the !binary line and press {key:gfx.editAtCaret} (Tools > Edit Data at Caret in Graphics Editor). The sprite editor opens on sprite.bin. Click squares to draw, for example a ball or a face. Every change is saved to the file at once.
 
 Close the editor tab when you are happy with it."""
 [step.goal]
@@ -180,7 +180,7 @@ text = "The build succeeds"
 
 [[step]]
 title = "Run in VICE"
-text = "Run it with Ctrl+F5 (Build > Build and Run). VICE starts and your sprite sits on the screen."
+text = "Run it with {key:run} (Build > Build and Run). VICE starts and your sprite sits on the screen."
 [step.goal]
 kind = "run"
 text = "The program was run"
@@ -298,7 +298,7 @@ text = "The interrupt calls music_play, music.asm is included and the sprite fil
 
 [[step]]
 title = "Build and run"
-text = "Build and run (Ctrl+F5). The sprite moves and the tune plays; the sound goes to VICE, so turn your volume up a little."
+text = "Build and run ({key:run}). The sprite moves and the tune plays; the sound goes to VICE, so turn your volume up a little."
 [step.goal]
 kind = "run"
 text = "The program was run"
@@ -314,14 +314,14 @@ text = "The note counter at $C000 changes in the running machine"
 [[step]]
 chapter = "4. The debugger"
 title = "A breakpoint in the interrupt"
-text = """Click in the gutter next to the jsr music_play line, or put the caret on it and press F9. A red dot marks the line: the program will stop there each time the interrupt runs."""
+text = """Click in the gutter next to the jsr music_play line, or put the caret on it and press {key:breakpoint.toggle}. A red dot marks the line: the program will stop there each time the interrupt runs."""
 [step.goal]
 kind = "breakpoints"
 text = "A breakpoint is set"
 
 [[step]]
 title = "Start debugging"
-text = "Start the debugger with F5 (Debug > Start Debugging). VICE restarts with the program and the debug dock opens under the editor."
+text = "Start the debugger with {key:debug} (Debug > Start Debugging). VICE restarts with the program and the debug dock opens under the editor."
 [step.goal]
 kind = "debug"
 text = "A debug session was started"
@@ -335,7 +335,7 @@ text = "The program stopped at your breakpoint"
 
 [[step]]
 title = "Look at the sprite registers"
-text = """Click the I/O tab of the dock. The VIC-II rows list the registers of the video chip: $D000 and $D001 are the position of sprite 0, $D015 switches the sprites on, $D027 is the colour. Click a row with a + to see its bits. Press F1 on a register address in the code for its page."""
+text = """Click the I/O tab of the dock. The VIC-II rows list the registers of the video chip: $D000 and $D001 are the position of sprite 0, $D015 switches the sprites on, $D027 is the colour. Click a row with a + to see its bits. Press {key:help.symbol} on a register address in the code for its page."""
 [step.goal]
 kind = "panel"
 match = "io"
@@ -343,14 +343,14 @@ text = "The I/O tab of the dock is shown"
 
 [[step]]
 title = "Step"
-text = "Step over (F10) once: the program runs the JSR and stops at the next line. Step into (F11) on the JSR enters music_play."
+text = "Step over ({key:stepOver}) once: the program runs the JSR and stops at the next line. Step into ({key:stepInto}) on the JSR enters music_play."
 [step.goal]
 kind = "step"
 text = "You stepped once"
 
 [[step]]
 title = "Change a pixel while it runs"
-text = """Remove the breakpoint (F9 on its line) and choose Continue so the program runs again. Then put the caret on the !binary line, press F4, switch Live in VICE on and type sprite as the address (the label of your sprite). Click a pixel in the top left corner: the sprite on the C64 changes while it moves."""
+text = """Remove the breakpoint ({key:breakpoint.toggle} on its line) and choose Continue so the program runs again. Then put the caret on the !binary line, press {key:gfx.editAtCaret}, switch Live in VICE on and type sprite as the address (the label of your sprite). Click a pixel in the top left corner: the sprite on the C64 changes while it moves."""
 [step.goal]
 kind = "memchange"
 addr = 8192
@@ -359,7 +359,7 @@ text = "The first byte of the sprite at $2000 changes in the running machine"
 [[step]]
 chapter = "5. Save the project"
 title = "One file for the whole project"
-text = """Stop the debugger (Shift+F5). Then choose File > Export Project Package (.pzproj) and save the file. It holds the whole project in one zip file that you can mail or copy to another computer, and File > Import Project Package opens it again."""
+text = """Stop the debugger ({key:stop}). Then choose File > Export Project Package (.pzproj) and save the file. It holds the whole project in one zip file that you can mail or copy to another computer, and File > Import Project Package opens it again."""
 [step.goal]
 kind = "export"
 text = "A .pzproj package was written"
