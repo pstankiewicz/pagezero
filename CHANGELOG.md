@@ -10,6 +10,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+Second update after 1.0.0. It adds tile/map projects (live edit in VICE,
+exports for six assemblers and C, picture import), VIC-20 projects, 6502 unit
+tests without VICE, soft word wrap, user scripts in Lua, more Git panel
+actions, more cartridge types, Ultimate checks and accessibility semantics.
+
+Install: the same packages and first-start steps as 1.1.0 (see below and
+`MANUAL.md`).
+
 ### Added
 
 - Tile/map projects: live edit in VICE (the characters go to a chosen
