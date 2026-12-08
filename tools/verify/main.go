@@ -27,12 +27,14 @@ import (
 	"time"
 )
 
-// defaultRacePkgs are the concurrency-heavy packages (goroutines, locks,
-// atomics): the UI, editor, IDE, VICE, debugger, language servers and audio.
-const defaultRacePkgs = "./internal/ui/...,./internal/ide/...,./internal/editor/...,./internal/vice/...," +
-	"./internal/debugger/...,./internal/lsp/...,./internal/preview/...,./internal/build/...," +
-	"./internal/sid/...,./internal/sidplay/...,./internal/audio/...,./internal/ultimate/...," +
-	"./internal/gitrepo/...,./internal/leakcheck/...,./cmd/pagezero"
+// quickRacePkgs is the default race list: the concurrency-heavy packages that
+// run in a few minutes. allRacePkgs (-race-pkgs=all) adds the slow ones
+// (ui about 270 s, editor/view 120 s, preview 85 s, build 60 s, sid 50 s).
+const quickRacePkgs = "./internal/ide/...,./internal/editor/buffer,./internal/editor/vim,./internal/vice/...," +
+	"./internal/debugger/...,./internal/lsp/...,./internal/sidplay/...,./internal/audio/...,./internal/ultimate/...," +
+	"./internal/gitrepo/...,./internal/leakcheck/...,./internal/ui/gfxed,./cmd/pagezero"
+
+const allRacePkgs = quickRacePkgs + ",./internal/ui/...,./internal/editor/...,./internal/preview/...,./internal/build/...,./internal/sid/..."
 
 // Statuses of a step.
 const (
@@ -75,7 +77,7 @@ type verifier struct {
 
 func main() {
 	quick := flag.Bool("quick", false, "gofmt, vet and tests only (no race, no bench)")
-	racePkgs := flag.String("race-pkgs", defaultRacePkgs, "comma-separated packages for go test -race")
+	racePkgs := flag.String("race-pkgs", quickRacePkgs, "comma-separated packages for go test -race, or \"all\" for the full list (adds the slow ui, editor/view, preview, build, sid)")
 	race := flag.Bool("race", true, "run the race tests")
 	bench := flag.Bool("bench", true, "build a stripped binary and run tools/bench")
 	benchPkgs := flag.String("bench-packages", "none", "value of the bench -packages flag")
@@ -118,7 +120,7 @@ func main() {
 
 	if !*quick {
 		if *race {
-			args := append([]string{"go", "test", "-json", "-race", "-count=1", "-p", "1"}, splitList(*racePkgs)...)
+			args := append([]string{"go", "test", "-json", "-race", "-count=1", "-p", "1"}, splitList(raceList(*racePkgs))...)
 			v.run(step{name: "race", args: args, testing: true, timeout: 60 * time.Minute})
 		}
 		if *bench {
@@ -329,4 +331,12 @@ func (v *verifier) report(asJSON bool, w io.Writer) bool {
 	}
 	fmt.Fprintf(w, "\n%s; logs in %s\n", verdict, v.logDir)
 	return ok
+}
+
+// raceList expands "all" to the full race package list.
+func raceList(s string) string {
+	if strings.TrimSpace(s) == "all" {
+		return allRacePkgs
+	}
+	return s
 }

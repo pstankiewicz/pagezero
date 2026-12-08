@@ -245,6 +245,8 @@ end). The exit status is 1 when a step failed.
 
 - `-quick`: gofmt, vet and tests only.
 - `-race=false`, `-race-pkgs a,b`: skip the race step or change its packages.
+  The default list takes a few minutes; `-race-pkgs=all` adds the slow ones
+  (ui, editor/view, preview, build, sid; about 10 minutes more).
 - `-bench=false`, `-bench-packages DIR`: skip the bench, or check the release
   packages in DIR (default `none`). The bench needs an awake display: when the
   app gets no window the step is reported as `SKIP display asleep`.

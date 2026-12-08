@@ -87,3 +87,12 @@ func TestTail(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestRaceList(t *testing.T) {
+	if raceList("all") != allRacePkgs || raceList("./a") != "./a" {
+		t.Fatal("raceList")
+	}
+	if !strings.Contains(allRacePkgs, "./internal/ui/...") || strings.Contains(quickRacePkgs, "./internal/ui/...") {
+		t.Fatal("race lists")
+	}
+}
