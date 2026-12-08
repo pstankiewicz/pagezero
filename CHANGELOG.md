@@ -10,6 +10,24 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- VIC-20 projects: `machine = "vic20"` builds for the VIC-20 and runs and
+  debugs in VICE's `xvic` (setting `vice.vic20`, found like `x64sc`). The new
+  project key `expansion` (`none`, `3k`, `8k`, `16k`, `24k`, `32k`) selects
+  the RAM expansion; PageZero passes it to `xvic -memory` and knows where
+  BASIC, the screen and the colour RAM are for each one.
+- The memory map, the I/O panel, the hover and the heat map know the VIC-20:
+  its ROM, I/O and empty areas per expansion, the VIC (6560/6561) and the two
+  6522 VIAs with their registers and bits, and its PAL and NTSC timing.
+- A `VIC-20 machine code (hello)` template; the New project dialog asks for
+  the RAM expansion and writes the load address, the `SYS` line and the
+  screen addresses for it.
+- In a VIC-20 project, what only a C64 has is off: the SID panel, the
+  graphics editors, the Ultimate, the debugger's screen, SID and graphics
+  tabs, C, Prog8, MOSpeed, ca65, packing, cartridges, BASIC extensions and
+  tunes. BASIC debugging and run time watches stay C64 only for now.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

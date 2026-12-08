@@ -46,6 +46,7 @@ Contents:
     - 8.5 [Packing a program (exomizer and others)](#85-packing-a-program-exomizer-and-others)
     - 8.6 [Incremental build](#86-incremental-build)
     - 8.7 [One file for a project (`.pzproj`) and portability](#87-one-file-for-a-project-pzproj-and-portability)
+    - 8.8 [VIC-20 projects](#88-vic-20-projects)
 9. [The window and the editor](#9-the-window-and-the-editor)
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
@@ -357,6 +358,11 @@ Windows example: `c64 = 'C:\Tools\GTK3VICE-3.10\bin\x64sc.exe'` (use single
 quotes so that backslashes stay as they are). Check with `which x64sc`
 (macOS, Linux) or `where x64sc` (Windows).
 
+A VIC-20 project ([section 8.8](#88-vic-20-projects)) runs in VICE's `xvic`,
+found the same way: the setting `vice.vic20`, else the plain name `xvic`
+(`xvic.exe`) in `PATH` and the folders above. `xvic` comes with every VICE
+install.
+
 **ROMs.** PageZero ships no ROM. When a feature needs a ROM image, PageZero
 reads it from the data directory of the same VICE installation, from the
 folder `C64` there (`chargen`, `basic`, `kernal`). This is used for the
@@ -424,6 +430,7 @@ language = ""                 # "en" or "pl"; empty means the system language (s
 
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
+vic20 = "/path/to/xvic"       # the emulator for the machine "vic20" (section 8.8)
 
 [emulator]
 video = "pal"                 # "pal" (default) or "ntsc"
@@ -521,7 +528,7 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and the program paths: VICE (`x64sc`), Java, `KickAss.jar`, ACME,
+stops with a run time error, on by default) and the program paths: VICE (`x64sc`, and `xvic` for the VIC-20), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
 sidreloc, clangd and git. Click a row to select it. For a program, type the
 path in the field and press Enter or Save, or press **Detect**: PageZero looks
@@ -847,7 +854,8 @@ message says that programs are set in your user settings.
 
 ```toml
 name = "demo"                 # default: the folder name
-machine = "c64"               # the only machine a project builds and runs for
+machine = "c64"               # "c64" (the default) or "vic20" (section 8.8)
+expansion = "8k"              # VIC-20 only: none, 3k, 8k, 16k, 24k, 32k (default none)
 default_profile = "debug"     # "debug" or "release"
 sid_chips = [0xD420, 0xDE00]  # extra SID chips for VICE, addresses only (section 15.7)
 
@@ -912,6 +920,7 @@ A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-mus
 | Prog8 | prog8c and Java |
 | Intro with music and a logo | nothing |
 | 8K cartridge, EasyFlash cartridge with two banks | nothing |
+| VIC-20 machine code (hello), with a choice of RAM expansion | nothing (VICE's `xvic` to run) |
 
 The templates that need a compiler or Java were not built here with those
 tools; the ones that need nothing build with the built-in tools.
@@ -1038,6 +1047,44 @@ A project can be moved to another computer as a single file.
 
 A project in a Git repository needs none of this to travel; the check is for
 finding what would break there too.
+
+### 8.8 VIC-20 projects
+
+A project with `machine = "vic20"` builds for the Commodore VIC-20 and runs
+in VICE's `xvic` ([section 5](#5-vice-and-the-roms)). The RAM expansion of the
+project, `expansion`, decides where BASIC, the screen and the colour RAM are,
+as the VIC-20's KERNAL arranges them at power-on:
+
+- `none` (the default): BASIC from `$1001` to `$1DFF`, screen at `$1E00`,
+  colour RAM at `$9600`;
+- `3k`: 3 KiB at `$0400`; BASIC from `$0401`, the screen stays at `$1E00`;
+- `8k`, `16k`, `24k`: 8 KiB blocks from `$2000`; BASIC from `$1201` to
+  `$3FFF`, `$5FFF` or `$7FFF`, screen at `$1000`, colour RAM at `$9400`;
+- `32k`: as `24k`, plus 8 KiB of RAM at `$A000` that BASIC does not use.
+
+PageZero starts `xvic` with the matching `-memory` option and the VIC-20
+model of your video setting (`vic20pal` or `vic20ntsc`). A BASIC target is
+tokenized for the BASIC start of the expansion. An assembler program sets its
+own load address: the template `VIC-20 machine code (hello)`
+([section 8.3](#83-templates)) asks for the expansion and writes the right
+address, the `10 SYS` line and the screen and colour addresses into the
+source. If you change `expansion` later, change those addresses too.
+
+What works on a VIC-20 project: building (BASIC V2, structured BASIC, the
+assemblers except ca65), running, debugging machine code (breakpoints,
+stepping, watchpoints, memory, call stack, history, profiler, heat map), the
+memory map with the VIC-20's areas (character ROM, I/O, colour RAM, the
+expansion's empty blocks marked "no RAM", BASIC and KERNAL ROMs), the I/O
+panel and the hover with the VIC (6560/6561, `$9000-$900F`) and the two 6522
+VIAs (`$9110` and `$9120`), bit by bit, and the timing of the VIC-20 (71
+cycles and 312 lines PAL, 65 cycles and 261 lines NTSC).
+
+What is for the C64 only and is off in a VIC-20 project: C and Prog8, MOSpeed,
+ca65, packing, cartridges, Simons' BASIC and TSB, tunes and SID chips (a
+`pagezero.toml` with them shows a problem), the SID panel, the graphics
+editors, the Ultimate, the C64 screen, SID and graphics tabs of the debugger,
+the run time watch of a plain run and debugging BASIC line by line (a BASIC
+program runs, but `Debug` says that BASIC is debugged on the C64 only).
 
 ## 9. The window and the editor
 
@@ -2817,7 +2864,8 @@ These items of the design are not implemented in this version:
   does). It is built on the window's native handle because
   Gio 0.10.3 has no file drop ([`docs/notes/gio-drag-drop.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/notes/gio-drag-drop.md)); PageZero ships
   a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
-- Other machines than the C64 (C128, VIC-20, Plus/4).
+- Other machines than the C64 and the VIC-20 (the C128 and the Plus/4 are
+  syntax only: their BASIC is tokenized, nothing runs).
 - In the Git panel: adding, removing or moving submodules (listing and
   updating them is done), cherry-pick and revert, interactive rebase.
 - Apple notarization and Windows code signing.

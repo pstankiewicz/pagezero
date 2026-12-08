@@ -66,9 +66,13 @@ limits named in brackets.
 - (b) **Key choices made during integration (E37, 4).** VS Code preset: Go to
   Address = Ctrl+Shift+Y. macOS: Git panel = Ctrl+Shift+G (Cmd+Shift+G stays
   Find Previous). Opening a `.prg` shows the inspector.
-- (c) **VIC-20 profile (C7).** The spec names `xvic`; `internal/machine` has
-  C64, Plus/4 and C128 only. Add a syntax-only VIC-20 profile or leave it for
-  after 1.0.
+- (c) **VIC-20 profile (C7). Decided 2026-12-08.** The owner chose a VIC-20
+  profile now and Plus/4 and C128 running later. Done on branch `f12-vic20`
+  (X11, VIC-20 part): `machine = "vic20"` runs and debugs in `xvic`, the
+  project key `expansion` (none, 3K, 8K, 16K, 24K, 32K) maps to
+  `xvic -memory`, `internal/vic20` holds the memory layout per expansion and
+  the VIC and VIA registers, a template asks for the expansion, and what only
+  a C64 has is off in a VIC-20 project. Plus/4 and C128 stay syntax-only.
 - (d) **The two Gio patches (A4).** Wayland drag offers and the macOS
   `Configure` scale. Report both upstream (then the vendored copy can go on a
   later Gio release) or keep them local.
@@ -370,7 +374,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | C4 | Licence GPL-3.0-or-later | Done | `LICENSE`, `third_party/README.md` | |
 | C5 | Name check (GitHub module path, trademarks, domains) | Missing | spec `[ ]` | Owner (4) |
 | C6 | Java optional only | Done | settings | |
-| C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine/machine.go` (`C64`, `Plus4`, `C128`), imported by 17 packages (`vice`, `build`, `debugger`, `ide`, `project`, `settings`, `memdoc`, `memmap`, `lang/basic`, `ui`, ...); `machine_test.go` | Package 15 is in: the profile owns the VICE program and `-model`, BASIC facts, I/O registers, the hover memory map, graphics modes and timing. The C64 is the only runnable target; Plus/4 and C128 are syntax-only. VIC-20 has no profile although the spec names `xvic` (decision (c)) |
+| C7 | Machine profile for C128/VIC-20/Plus/4 later | Partial | `internal/machine/machine.go` (`C64`, `Plus4`, `C128`), imported by 17 packages (`vice`, `build`, `debugger`, `ide`, `project`, `settings`, `memdoc`, `memmap`, `lang/basic`, `ui`, ...); `machine_test.go` | Package 15 is in: the profile owns the VICE program and `-model`, BASIC facts, I/O registers, the hover memory map, graphics modes and timing. The C64 is the only runnable target; Plus/4 and C128 are syntax-only. VIC-20 has no profile although the spec names `xvic` (decision (c)). Since 2026-12-08 (`f12-vic20`) the VIC-20 is a second runnable target (`internal/machine/vic20.go`, `internal/vic20`) |
 
 ### 1.15 Audit-time opt-in run
 
@@ -458,7 +462,7 @@ their old numbers.
 | K23 | Sideways scroll ends at the widest line seen so far | manual (editing section); `view/hscroll_test.go` | The lines on screen and the caret's line are measured; scroll down to bring a wider line into range |
 | K17 | Wayland drop tested only on Sway | `ui/nativedrop_wayland.go`, `docs/notes/gio-drag-drop.md`; patched Gio in `third_party/gioui.org` (first patch) | GNOME (Mutter) and KDE (KWin) untested |
 | K18 | AppImage not tried on a real desktop | `tools/release/linux/build.sh`; release.md | Smoke-tested in a container only |
-| K19 | VIC-20 has no machine profile | `internal/machine` (`C64`, `Plus4`, `C128`) | The spec names `xvic`. Plus/4 and C128 are syntax-only: nothing is run for them. Decision (c) |
+| K19 | VIC-20 has no machine profile | `internal/machine` (`C64`, `Plus4`, `C128`) | The spec names `xvic`. Plus/4 and C128 are syntax-only: nothing is run for them. Decision (c). Closed 2026-12-08 for the VIC-20 (`f12-vic20`); Plus/4 and C128 later |
 
 ### 3.2 Other limits (from HANDOVER, manual 24 and 25, CHANGELOG)
 
@@ -540,7 +544,7 @@ exists. X22 and X23 are new.
 | 14 | X13 | Per-assembler debug loaders for DASM and live gutter for KickAssembler/ca65 from their listings | Medium: removes the "no columns" gap for three assemblers | M | Medium |
 | 15 | X14 | Share one assembly result between the gutter and the 6502 panel (O16) | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |
 | 16 | X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check | Medium for real-hardware users | S-M | Low |
-| 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets |
+| 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets. VIC-20 part done 2026-12-08 (branch `f12-vic20`, decision (c)); Plus/4 and C128 later |
 | 18 | X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |
 | 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule | Low-Medium | S | Low |
 | 20 | X19 | Accessibility semantics (roles and labels) in the main panels | Medium: reach | L | Medium: Gio support |
@@ -562,7 +566,7 @@ margines i trzeba go zmierzyć jeszcze raz na cichej maszynie przed wydaniem.
 
 Decyzja (a) z sekcji 0.2 zapadła 2026-12-07: budżet RAM bez projektu to 70 MB, bez wycieków pamięci (testy soak).
 Do Twojej decyzji (sekcja 0.2): (b) skróty z integracji: Go to Address = Ctrl+Shift+Y, Git na macOS = Ctrl+Shift+G, `.prg` otwiera
-inspektor; (c) profil VIC-20; (d) zgłosić dwie łatki Gio do upstreamu czy nie; (e) lista kart (dropdown).
+inspektor; (c) profil VIC-20 (zdecydowane 2026-12-08: VIC-20 teraz, gałąź `f12-vic20`; Plus/4 i C128 później); (d) zgłosić dwie łatki Gio do upstreamu czy nie; (e) lista kart (dropdown).
 
 Do sprawdzenia ręcznie (sekcja 4): klawiatura w trybie C64, wygląd czcionki, uruchomienie na Windows i Linux, nazwa i znak towarowy,
 przegląd polskich komunikatów, drop `.sid`, Ctrl+Shift w Vimie, Gatekeeper na macOS, świeży bench.
