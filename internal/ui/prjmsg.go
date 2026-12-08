@@ -237,6 +237,22 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_music_song_ext", args), true
 	case "prj_music_no_song":
 		return s.tr.T("prj_music_no_song"), true
+	case "prj_tiles_many":
+		return s.tr.TF("prj_tiles_many", args), true
+	case "prj_tiles_file":
+		return s.tr.TF("prj_tiles_file", args), true
+	case "prj_tiles_out":
+		return s.tr.TF("prj_tiles_out", args), true
+	case "prj_tiles_dup":
+		return s.tr.TF("prj_tiles_dup", args), true
+	case "prj_tiles_map":
+		return s.tr.TF("prj_tiles_map", args), true
+	case "prj_tiles_layout":
+		return s.tr.TF("prj_tiles_layout", args), true
+	case "prj_tiles_include":
+		return s.tr.TF("prj_tiles_include", args), true
+	case "bld_tiles":
+		return s.tr.TF("bld_tiles", args), true
 	case "prj_pack":
 		return s.tr.TF("prj_pack", args), true
 	case "prj_pack_lang":
@@ -348,6 +364,14 @@ var prjKeys = []string{
 	"prj_music_song",
 	"prj_music_song_ext",
 	"prj_music_no_song",
+	"prj_tiles_many",
+	"prj_tiles_file",
+	"prj_tiles_out",
+	"prj_tiles_dup",
+	"prj_tiles_map",
+	"prj_tiles_layout",
+	"prj_tiles_include",
+	"bld_tiles",
 	"prj_pack",
 	"prj_pack_lang",
 	"prj_pack_start",

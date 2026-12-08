@@ -211,6 +211,12 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		return nil, toolchain.NewKeyed("bld_machine", fmt.Sprintf("%q", p.Machine), "build: unknown machine %q", p.Machine)
 	}
 
+	// The files the project exports from its CharPad files come first: the
+	// sources include them, and the incremental key hashes them.
+	if diags := RegenerateTiles(p); len(diags) > 0 {
+		return &Result{Target: t.Name, Profile: prof, Diagnostics: diags, Duration: time.Since(start)}, nil
+	}
+
 	sources := make([]string, len(t.Sources))
 	for i, s := range t.Sources {
 		abs, err := p.Resolve(s)

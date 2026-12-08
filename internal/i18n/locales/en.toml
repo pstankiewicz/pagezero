@@ -1254,6 +1254,14 @@ prj_music_tracker = "A song needs a known tracker ID (goattracker, sidwizard, ch
 prj_music_song = "The song and the tune are the same file."
 prj_music_song_ext = "The song file of this tracker ends in {{.Value}}."
 prj_music_no_song = "A tracker needs the song file it edits."
+prj_tiles_many = "Too many [[tiles]] entries (limit {{.Value}})."
+prj_tiles_file = "A [[tiles]] entry needs the CharPad project, a .ctm file inside the project {{.Value}}"
+prj_tiles_out = "A [[tiles]] entry needs \"out\", the base name of the generated files, inside the project {{.Value}}"
+prj_tiles_dup = "The base name {{.Value}} is used by two [[tiles]] entries."
+prj_tiles_map = "The map layout is \"rows\" or \"columns\", not {{.Value}}."
+prj_tiles_layout = "The tile layout is \"interleaved\" or \"planar\", not {{.Value}}."
+prj_tiles_include = "Unknown include {{.Value}}; use acme, 64tass, kickass, ca65, dasm, c or \"\"."
+bld_tiles = "The tile files could not be generated: {{.Value}}"
 
 # Music panel, sound effects editor, SID registers
 menu_music = "Music"

@@ -1255,6 +1255,14 @@ prj_music_tracker = "Plik utworu wymaga znanego trackera (goattracker, sidwizard
 prj_music_song = "Plik utworu trackera i plik .sid to ten sam plik."
 prj_music_song_ext = "Plik utworu tego trackera kończy się na {{.Value}}."
 prj_music_no_song = "Tracker wymaga pliku utworu, który edytuje."
+prj_tiles_many = "Za dużo wpisów [[tiles]] (limit {{.Value}})."
+prj_tiles_file = "Wpis [[tiles]] wymaga projektu CharPad, czyli pliku .ctm wewnątrz projektu {{.Value}}"
+prj_tiles_out = "Wpis [[tiles]] wymaga pola \"out\", czyli nazwy bazowej generowanych plików, wewnątrz projektu {{.Value}}"
+prj_tiles_dup = "Nazwa bazowa {{.Value}} występuje w dwóch wpisach [[tiles]]."
+prj_tiles_map = "Układ mapy to \"rows\" albo \"columns\", a nie {{.Value}}."
+prj_tiles_layout = "Układ kafli to \"interleaved\" albo \"planar\", a nie {{.Value}}."
+prj_tiles_include = "Nieznany include {{.Value}}; użyj acme, 64tass, kickass, ca65, dasm, c albo \"\"."
+bld_tiles = "Nie udało się wygenerować plików kafli: {{.Value}}"
 
 # Music panel, sound effects editor, SID registers
 menu_music = "Muzyka"
