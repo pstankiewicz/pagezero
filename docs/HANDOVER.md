@@ -64,7 +64,10 @@ The full text is in [`CLAUDE.md`](../CLAUDE.md). The ones that matter most:
 
 ## How to verify, bench and release
 
-All on the developer's Mac:
+All on the developer's Mac. One command runs all of it and prints a summary
+(including how many opt-in real tests were skipped and why):
+`go run ./tools/verify` (`-quick`, `-all`, `-bench=false`; see
+[`release.md`](release.md)). The single commands:
 
 ```sh
 gofmt -l .

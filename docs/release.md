@@ -226,9 +226,31 @@ The exact sequence for 0.3.0:
 
 ## Checks before a release
 
-    gofmt -l .
-    go vet ./...
-    GOOS=windows go vet ./...
-    go test ./...
+    go run ./tools/verify -all
     go run ./tools/release
     (cd dist/release/<version> && shasum -a 256 -c SHA256SUMS)
+
+### `tools/verify`
+
+`go run ./tools/verify` is the local replacement for CI. It runs, in order:
+`gofmt -l` (cmd, internal, tools, third_party/gioui.org), `go vet ./...` on
+the host and with `GOOS=windows` and `GOOS=linux`, `go test -count=1 -p 1
+./...`, the tests of the patched Gio module (`./app/ ./io/...`), `go test
+-race` on the concurrency-heavy packages, and the bench (a stripped build, then
+`tools/bench -packages none`). It prints one line per step (PASS, FAIL or
+SKIP, duration, counts), the tail of every failed step, and how many tests
+were skipped because an opt-in variable was not set. Full output of each step
+is in the log directory (a new directory under the temp dir, printed at the
+end). The exit status is 1 when a step failed.
+
+- `-quick`: gofmt, vet and tests only.
+- `-race=false`, `-race-pkgs a,b`: skip the race step or change its packages.
+- `-bench=false`, `-bench-packages DIR`: skip the bench, or check the release
+  packages in DIR (default `none`). The bench needs an awake display: when the
+  app gets no window the step is reported as `SKIP display asleep`.
+- `-vice`, `-real`, `-asm`, `-c`, `-all`: also run the full test suite with
+  `PAGEZERO_VICE_TESTS`, `PAGEZERO_REAL_TOOLS`, `PAGEZERO_ASM_TOOLS` or
+  `PAGEZERO_C_TOOLS` set to 1 (VICE runs with `-sounddev dummy`, as the tests
+  do). Tool paths such as `PAGEZERO_DASM` or `PAGEZERO_KICKASS_JAR` still come
+  from your environment.
+- `-json`: the summary as JSON; `-log-dir DIR`: keep the logs there.
