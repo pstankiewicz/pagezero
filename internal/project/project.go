@@ -71,13 +71,14 @@
 //	[[targets]]
 //	name = "cart"
 //	output = "build/game.crt"
-//	cart_type = "8k"               # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean
+//	cart_type = "8k"               # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean, dinamic, funplay, gmod2
 //	cart_name = "my game"          # up to 32 ASCII characters; default: the target name
 //	chips = [
 //	  { target = "rom" },                                  # bank 0, at the PRG's load address
 //	  { bank = 1, chip = "romh", path = "data/x.bin" },    # a file, at the start of the chip
 //	  { bank = 1, path = "data/y.bin", address = 0x8100 },
 //	]
+//	eapi = "lib/eapi.bin"          # easyflash only: your EAPI image, placed at $B800 of bank 0
 //
 // A tune of the project (see Music) is listed with its tracker song, if any;
 // a tracker is named by ID and its programs are in the user's settings:
@@ -225,6 +226,9 @@ type Target struct {
 	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
 	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
 	Chips    []CartInput `toml:"chips"`     // what goes where
+	// EAPI is a file of the project with the EasyFlash API image (768 bytes,
+	// "eapi" first); only for cart_type "easyflash". It goes to $B800 of bank 0.
+	EAPI string `toml:"eapi"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -261,6 +265,7 @@ const (
 	KeyCartFields  = "crt_cfg_fields"
 	KeyCartSources = "crt_cfg_sources"
 	KeyCartMany    = "crt_cfg_many"
+	KeyCartEAPI    = "crt_cfg_eapi"
 )
 
 // DiskProgram puts the PRG of another target on a disk.
@@ -606,8 +611,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				t.Sources = nil
 			}
 			checkCart(t, field, root, fold, add, addErr)
-		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 {
-			add(field, KeyCartFields, "", "cart_type, cart_name and chips apply to language \"cart\" only")
+		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 || t.EAPI != "" {
+			add(field, KeyCartFields, "", "cart_type, cart_name, chips and eapi apply to language \"cart\" only")
 		}
 		if len(t.Sources) == 0 && t.Language != LangDisk && t.Language != LangCart {
 			add(field+".sources", "prj_no_sources", "", "at least one source is required")
@@ -765,6 +770,13 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 	}
 	if _, err := cart.NewBuilder(cart.Kind8K, t.CartName); err != nil {
 		add(field+".cart_name", KeyCartName, t.CartName, fmt.Sprintf("invalid cartridge name %q (up to %d printable ASCII characters)", t.CartName, cart.MaxNameLen))
+	}
+	if t.EAPI != "" {
+		if ok && kind != cart.KindEasyFlash {
+			add(field+".eapi", KeyCartEAPI, t.EAPI, "eapi applies to cart_type \"easyflash\" only")
+		} else if _, err := resolveIn(root, t.EAPI, fold); err != nil {
+			addErr(field+".eapi", err)
+		}
 	}
 	if len(t.Chips) == 0 {
 		add(field+".chips", KeyCartNoInput, "", "a cartridge target needs at least one entry in chips")

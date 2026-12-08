@@ -65,6 +65,9 @@ programs = [{ target = "rom" }]
 		{"neither", `chips = [{ bank = 0 }]`, "exactly one of target and path", "crt_cfg_input"},
 		{"bank", `chips = [{ target = "rom", bank = 1 }]`, "bank 1 does not exist", "crt_cfg_bank"},
 		{"bank negative", "cart_type = \"ocean\"\nchips = [{ target = \"rom\", bank = -1 }]", "bank -1", "crt_cfg_bank"},
+		{"bank 16 dinamic", "cart_type = \"dinamic\"\nchips = [{ target = \"rom\", bank = 16 }]", "bank 16", "crt_cfg_bank"},
+		{"bank 64 gmod2", "cart_type = \"gmod2\"\nchips = [{ target = \"rom\", bank = 64 }]", "bank 64", "crt_cfg_bank"},
+		{"chip romh funplay", "cart_type = \"funplay\"\nchips = [{ target = \"rom\", chip = \"romh\" }]", "no chip", "crt_cfg_chip"},
 		{"bank 64", "cart_type = \"easyflash\"\nchips = [{ target = \"rom\", bank = 64 }]", "bank 64", "crt_cfg_bank"},
 		{"chip", `chips = [{ target = "rom", chip = "romh" }]`, `no chip "romh"`, "crt_cfg_chip"},
 		{"chip unknown", "cart_type = \"16k\"\nchips = [{ target = \"rom\", chip = \"chip3\" }]", `no chip "chip3"`, "crt_cfg_chip"},
@@ -76,6 +79,10 @@ programs = [{ target = "rom" }]
 		{"absolute", `chips = [{ path = "/etc/passwd" }]`, "absolute", ""},
 		{"backslash", `chips = [{ path = 'data\x.bin' }]`, "backslash", ""},
 		{"drive", `chips = [{ path = "C:/x.bin" }]`, "", ""},
+		{"eapi other type", "eapi = \"e.bin\"\nchips = [{ target = \"rom\" }]", "easyflash", "crt_cfg_eapi"},
+		{"eapi outside", "cart_type = \"easyflash\"\neapi = \"../e.bin\"\nchips = [{ target = \"rom\" }]", "..", ""},
+		{"eapi absolute", "cart_type = \"easyflash\"\neapi = \"/e.bin\"\nchips = [{ target = \"rom\" }]", "absolute", ""},
+		{"eapi backslash", "cart_type = \"easyflash\"\neapi = 'a\\e.bin'\nchips = [{ target = \"rom\" }]", "backslash", ""},
 		{"sources", "sources = [\"a.asm\"]\nchips = [{ target = \"rom\" }]", "no sources", "crt_cfg_sources"},
 		{"output", "output = \"build/x.prg\"\nchips = [{ target = \"rom\" }]", "writes a .crt file", ""},
 		{"assembler", "assembler = \"acme\"\nchips = [{ target = \"rom\" }]", "assembler cannot be set", ""},
@@ -108,6 +115,10 @@ func TestCartFieldsOnOtherTargets(t *testing.T) {
 	_, err := parse([]byte("[[targets]]\nname = \"m\"\nsources = [\"a.asm\"]\ncart_type = \"8k\"\n"), t.TempDir(), false)
 	if err == nil || !strings.Contains(err.Error(), "apply to language") {
 		t.Fatalf("got %v", err)
+	}
+	_, err = parse([]byte("[[targets]]\nname = \"m\"\nsources = [\"a.asm\"]\neapi = \"e.bin\"\n"), t.TempDir(), false)
+	if err == nil || !strings.Contains(err.Error(), "apply to language") {
+		t.Fatalf("eapi on a program: %v", err)
 	}
 	// An output that ends in .crt makes the target a cartridge.
 	p, err := parse([]byte("[[targets]]\nname = \"m\"\noutput = \"o.CRT\"\nchips = [{ path = \"a.bin\" }]\n"), t.TempDir(), false)

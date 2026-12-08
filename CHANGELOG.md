@@ -116,6 +116,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Git panel: add a submodule (https, ssh, `git@host:path` or `file:///`
   address, folder inside the project) and remove one (deinit, `git rm` and
   the `.git/modules` entry), both after a confirmation.
+- Cartridge targets: the types `dinamic` (128K), `funplay` (128K) and `gmod2`
+  (512K), byte for byte as `cartconv` writes them.
+- EasyFlash: `eapi = "path"` places your own EasyFlash API image at `$B800` of
+  bank 0 after checking its size and `eapi` signature. PageZero still does not
+  ship it.
 
 ### Changed
 
