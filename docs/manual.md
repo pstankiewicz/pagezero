@@ -1560,6 +1560,7 @@ command's identifier) and the palette. With the VS Code keymap:
 | Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
 | Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
+| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z (Alt+Z is Word Wrap) | `u` (Vim undo), `Edit > Undo` |
 
 Go to Line is on Alt+G in Vim mode; `:42` and `42G` also jump to a line
@@ -1575,6 +1576,7 @@ Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys
 | Ctrl+G | Go to Line | Go to Address | Alt+G | `:N` or `NG` (Vim), `:go.line` |
 | Ctrl+N | New File | Go to File | Alt+N | `:enew`, `File > New File` |
 | Ctrl+R | Replace | Replace in Files | Alt+R | `:s`, `:edit.replace` |
+| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
 | Ctrl+Z | Undo | Redo | Alt+Shift+Z | `u`, `Edit > Undo` |
 
 In both keymaps:
@@ -1842,7 +1844,7 @@ drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
 ### 10.1 6502 unit tests
 
-`Build > Run 6502 Tests` (Ctrl+Shift+I, Cmd+U on a Mac) tests routines of your
+`Build > Run 6502 Tests` (Ctrl+Shift+T, Cmd+U on a Mac) tests routines of your
 assembler program without VICE. A test is one comment line in the source. The
 IDE runs the routine on its own 6502 core and compares what it leaves behind.
 (The key is not Ctrl+Shift+U on Windows and Linux because IBus and GTK take
@@ -1865,7 +1867,7 @@ add16   clc
         rts
 ```
 
-Press Ctrl+Shift+I. The Problems panel lists one row per test:
+Press Ctrl+Shift+T. The Problems panel lists one row per test:
 
 - `Test "adds two words" passed (26 cycles).` (info)
 - `Test "carry out" passed (26 cycles).` (info)
@@ -3148,7 +3150,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
-| Ctrl+Shift+I (Cmd+U on a Mac) | Run 6502 Tests |
+| Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
@@ -3216,7 +3218,7 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
-| Cmd+U | Ctrl+Shift+I | Run 6502 Tests |
+| Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
 | Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Caret Above, Below |
 | Cmd+Alt+Z | Alt+Z | Word Wrap |
 

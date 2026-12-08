@@ -177,7 +177,7 @@ Common panel features:
 - pointing at a row lights its source line in the editor, and a click on the row moves the caret there; an instruction row has a tooltip with its cycles and bytes, and for a call into the cc65 runtime library (`jsr pushax`, `jmp incsp2` ...) the name and a description of the routine;
 - for C, the optimisation level (default, none, size, speed) can be changed in the panel; it starts at the `optimize` of the target, each tab keeps its own, and it never changes the project.
 
-**6502 unit tests** (Build > Run 6502 Tests, Ctrl+Shift+I, Cmd+U on a Mac), without VICE:
+**6502 unit tests** (Build > Run 6502 Tests, Ctrl+Shift+T, Cmd+U on a Mac), without VICE:
 
 - a test is one comment line next to the routine, for every assembler (`;` or `//`): `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Start values: registers `a x y sp p`, flags `c z i d v n`, `mem[address]=bytes`; checks the same plus `cycles` (`= <= >= < >`); `limit=N` changes the cycle limit (1,000,000 by default). Addresses and values may be labels with `+`/`-` and `<`/`>`;
 - the program comes from the built-in assembler (unsaved buffers included); for an assembler it cannot read (KickAssembler, ca65, DASM) from the last build: the PRG and the labels of its label, listing or debug file;
