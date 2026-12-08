@@ -34,8 +34,11 @@ const (
 	CmdStop             Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
-	CmdRunUltimate    Command = "run.ultimate"
-	CmdTestUltimate   Command = "ultimate.test"
+	CmdRunUltimate  Command = "run.ultimate"
+	CmdTestUltimate Command = "ultimate.test"
+	// CmdCheckUltimate resets the Ultimate, runs a tiny program on it and
+	// confirms through the API that it ran.
+	CmdCheckUltimate  Command = "ultimate.check"
 	CmdToggleProblems Command = "problems.toggle"
 	CmdTogglePreview  Command = "preview.toggle"
 	// CmdPreviewOptimize opens the menu of optimisation levels of the 6502
@@ -288,7 +291,7 @@ var AllCommands = []Command{
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

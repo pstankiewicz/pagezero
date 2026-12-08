@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+- Ultimate: the password is kept in the macOS Keychain or the Windows
+  Credential Manager instead of the settings file; a password written in
+  `ultimate.password` is moved there once and removed from the file. Linux has
+  no keychain support and keeps it in the file (the status line says so).
+- Ultimate: `Build > Check Ultimate (Reset and Run)` (`ultimate.check`) resets
+  the machine, runs a tiny test program and confirms through the API that it
+  ran. Tested against a fake server only, not on a real device.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

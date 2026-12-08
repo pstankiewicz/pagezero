@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
+	"pagezero/internal/secret"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/ultimate"
@@ -55,6 +56,12 @@ type Deps struct {
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
 	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// UltimateCheck resets the machine and runs a tiny program on it.
+	UltimateCheck func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// Secrets is the credential store of the Ultimate password. Nil means
+	// none: the password stays where the settings file has it. DefaultDeps
+	// sets the system store.
+	Secrets secret.Store
 	// WaitLoader waits until the loader PRG that VICE autostarted (the disk
 	// version of a BASIC extension) has finished and the BASIC prompt is up.
 	WaitLoader func(ctx context.Context, s Session, loader string) error
@@ -83,6 +90,7 @@ func DefaultDeps() Deps {
 			return s, err
 		},
 		SettingsPath: settings.Path,
+		Secrets:      secret.Default(),
 		Build:        build.Build,
 		Launch: func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
 			s, err := vice.Launch(ctx, cfg, prog)
@@ -241,6 +249,8 @@ const (
 	KindNoUltimate            // ultimate.host is not set
 	KindTesting               // checking the connection to the Ultimate
 	KindTestOK                // the Ultimate answered, Status.Version
+	KindChecking              // resetting the Ultimate and running a test program
+	KindCheckOK               // the test program ran on the Ultimate, Status.Version
 	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName): syntax for porting, a C64 does not run it
 	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
@@ -282,6 +292,11 @@ type Status struct {
 	// For KindSent: what was sent. For KindTestOK: the API version.
 	Sent    ultimate.Kind
 	Version string
+	// For the Ultimate kinds: where the password is kept (see
+	// settings.ResolveUltimatePassword), and whether the credential store
+	// failed.
+	Password     settings.PasswordState
+	PasswordWarn bool
 
 	// For KindNoDialect: the dialect's name, and the reason when the image
 	// is set but unusable ("" when it is not set). SettingsKey and
@@ -1070,14 +1085,30 @@ func (c *Controller) sendUltimate(ctx context.Context, set settings.Settings, re
 	if run == nil {
 		run = realUltimateRun
 	}
-	k, err := run(ctx, set.Ultimate.Config(), res.Output, data)
+	cfg, pw, warn := c.ultimateConfig(&set)
+	note := func(st *Status) { st.Password, st.PasswordWarn = pw, warn }
+	k, err := run(ctx, cfg, res.Output, data)
 	if ctx.Err() != nil {
 		return func(st *Status) { st.Kind = KindCancelled }
 	}
 	if err != nil {
-		return fail(err)
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; note(st) }
 	}
-	return func(st *Status) { st.Kind = KindSent; st.Sent = k }
+	return func(st *Status) { st.Kind = KindSent; st.Sent = k; note(st) }
+}
+
+// ultimateConfig returns the client configuration of the settings with the
+// password resolved through the credential store (see
+// settings.ResolveUltimatePassword): a password in the settings file is moved
+// there once. warn is true when the store failed; the password is never
+// logged or put in an error.
+func (c *Controller) ultimateConfig(set *settings.Settings) (cfg ultimate.Config, pw settings.PasswordState, warn bool) {
+	path := ""
+	if c.deps.SettingsPath != nil {
+		path, _ = c.deps.SettingsPath()
+	}
+	pw, err := set.ResolveUltimatePassword(path, c.deps.Secrets)
+	return set.Ultimate.Config(), pw, err != nil
 }
 
 func realUltimateRun(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error) {
@@ -1086,6 +1117,15 @@ func realUltimateRun(ctx context.Context, cfg ultimate.Config, name string, data
 		return 0, err
 	}
 	return cl.Run(ctx, name, data)
+}
+
+func realUltimateCheck(ctx context.Context, cfg ultimate.Config) (string, error) {
+	cl, err := ultimate.New(cfg)
+	if err != nil {
+		return "", err
+	}
+	r, err := cl.Check(ctx)
+	return r.Version, err
 }
 
 func realUltimateVersion(ctx context.Context, cfg ultimate.Config) (string, error) {
@@ -1117,6 +1157,18 @@ func readCapped(path string, max int) ([]byte, error) {
 // background; the result is KindTestOK or KindUltimateFailed. It returns
 // ErrBusy while a job is running. Stop cancels it.
 func (c *Controller) TestUltimate() error {
+	return c.probeUltimate(KindTesting, c.testUltimate)
+}
+
+// CheckUltimate resets the Ultimate of the settings, runs a tiny program on
+// it and checks through the API that it ran, in the background; the result is
+// KindCheckOK or KindUltimateFailed. It returns ErrBusy while a job is
+// running. Stop cancels it.
+func (c *Controller) CheckUltimate() error {
+	return c.probeUltimate(KindChecking, c.checkUltimate)
+}
+
+func (c *Controller) probeUltimate(start Kind, probe func(context.Context) func(*Status)) error {
 	c.mu.Lock()
 	if c.busy || c.shut {
 		c.mu.Unlock()
@@ -1126,7 +1178,7 @@ func (c *Controller) TestUltimate() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.mu.Unlock()
-	c.publish(func(st *Status) { st.Kind = KindTesting }, false)
+	c.publish(func(st *Status) { st.Kind = start }, false)
 	go func() {
 		var final func(*Status)
 		func() {
@@ -1135,7 +1187,7 @@ func (c *Controller) TestUltimate() error {
 					final = func(st *Status) { st.Kind = KindUltimateFailed; st.Err = fmt.Errorf("internal error: %v", r) }
 				}
 			}()
-			final = c.testUltimate(ctx)
+			final = probe(ctx)
 		}()
 		cancel()
 		c.publish(final, true)
@@ -1160,12 +1212,41 @@ func (c *Controller) testUltimate(ctx context.Context) func(*Status) {
 	if ver == nil {
 		ver = realUltimateVersion
 	}
-	v, err := ver(ctx, set.Ultimate.Config())
+	cfg, pw, warn := c.ultimateConfig(&set)
+	v, err := ver(ctx, cfg)
 	if ctx.Err() != nil {
 		return func(st *Status) { st.Kind = KindCancelled }
 	}
 	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
+	}
+	return func(st *Status) { st.Kind = KindTestOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
+}
+
+func (c *Controller) checkUltimate(ctx context.Context) func(*Status) {
+	set, err := c.deps.LoadSettings()
+	if err != nil {
 		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
 	}
-	return func(st *Status) { st.Kind = KindTestOK; st.Version = v }
+	if set.Ultimate.Host == "" {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoUltimate
+			st.SettingsKey = "ultimate.host"
+			st.SettingsPath = path
+		}
+	}
+	check := c.deps.UltimateCheck
+	if check == nil {
+		check = realUltimateCheck
+	}
+	cfg, pw, warn := c.ultimateConfig(&set)
+	v, err := check(ctx, cfg)
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
+	}
+	return func(st *Status) { st.Kind = KindCheckOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
 }

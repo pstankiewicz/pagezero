@@ -2553,19 +2553,25 @@ network (firmware 3.x REST API). There is no debugging on the device.
 ```toml
 [ultimate]
 host = "192.168.1.64"      # host or host:port, default port 80
-password = ""              # optional, sent as X-Password
+password = ""              # optional, sent as X-Password; moved to the keychain on use (not on Linux)
 timeout_seconds = 10
 ```
 
 `Build > Build and Run on Ultimate` builds the target and sends the output
 (`.prg` is run, `.crt` is started, a disk image is mounted in drive A and
 loaded and run). `Build > Test Ultimate Connection` checks the connection.
-Neither has a default key; bind one in `keymap.toml` (commands `run.ultimate`
-and `ultimate.test`). Shift+F5 cancels a send; it cannot stop a program that
+`Build > Check Ultimate (Reset and Run)` resets the machine, runs a tiny
+test program and confirms through the API that it ran. None has a default
+key; bind one in `keymap.toml` (commands `run.ultimate`, `ultimate.test` and
+`ultimate.check`). Shift+F5 cancels a send; it cannot stop a program that
 already runs on the device.
 
-The password is stored as plain text in the settings file, so use one that
-you use nowhere else. Only addresses on the local network are accepted, over
+On macOS the password is kept in the Keychain and on Windows in the
+Credential Manager. Write it in `password` once; the next time an Ultimate
+command runs, PageZero moves it into the store and removes it from the
+settings file (write a new one in the file to change it). On Linux there is
+no keychain support: the password stays in the settings file as plain text,
+so use one that you use nowhere else, and the status line says so. Only addresses on the local network are accepted, over
 plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 
 ## 18. Trusted folders
@@ -2844,7 +2850,8 @@ Honest status of the 1.0 build, taken from [`docs/HANDOVER.md`](https://github.c
   asks for a login. Real GitHub or ssh logins, credential helpers and Git for
   Windows were not tried.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
-  server), Simons' BASIC and TSB images, the editors of GoatTracker and
+  server; this includes the reset-and-run check), the Windows Credential
+  Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
 - Real keyboard and mouse input in the window was driven only by headless
   tests that send synthetic events. No one has tried it by hand on a real

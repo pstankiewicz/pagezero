@@ -302,7 +302,7 @@ Row ids are `Section.Number`. Spec section names are in the headings.
 | D1 | F5/Ctrl+F5/Shift+F5; injection or `.d64` autostart; PAL/NTSC; warp | Done | `ide/controller.go:593`, `ide/debug.go`; real: `debugger/real_inject_test.go`, `ide/real_debug_test.go` | A `.prg` of a watched run or a debug session is injected into RAM (an 8 KB program took about 22 s to start from the emulated drive, now about 5 s); disk images and programs behind a BASIC extension loader still use the drive. The VICE program and `-model` come from the machine profile |
 | D2 | Hot reload without reset, optional jump | Done | `ide/hotreload.go:186`; real: `ide/real_reload_test.go` | |
 | D3 | Snapshots with a list in the project | Done | `internal/snapshot`, `ide/snapshot.go`; `ide/snapshot_test.go` | Real-VICE restore not located among the real tests (unverified) |
-| D4 | Ultimate 64 / U2+ via REST, run only | Partial | `internal/ultimate` (21 tests) | Fake server only, never on a device; settings password stored in plain text |
+| D4 | Ultimate 64 / U2+ via REST, run only | Partial | `internal/ultimate` (21 tests) | Fake server only, never on a device; password in the macOS Keychain / Windows Credential Manager since X15 (plain text in the settings file on Linux) |
 | D5 | Breakpoints on asm, C, Prog8, BASIC, `.sbas` lines | Done | `debugger/points.go`, `ide/breakpoints.go` | |
 | D6 | Conditions, ignore count, logpoints | Done | `debugger/points.go`, `ide/session.go:25`; `debugger/misc_test.go` | |
 | D7 | Watchpoints r/w/x on address, range, label, C global, BASIC variable | Done | `debugger/basicwatch.go`, `ide/watches.go`; real: `real_basicvar_test.go` | |
@@ -467,7 +467,7 @@ their old numbers.
 | O1 | Windows and Linux: built and cross-checked only; program, installer, audio output never run on a real desktop. macOS arm64 is the only platform run by hand | manual 25, release.md |
 | O2 | Real keyboard and mouse input never tried: all UI tests send synthetic Gio events (shortcuts the OS keeps, IME, touchpad gestures untested) | manual 25 |
 | O3 | Not notarized (macOS), not code signed (Windows); builds are ad-hoc signed | release.md:63, manual 24 |
-| O4 | Ultimate 64 / U2+ run target checked against a fake server only; the settings password is plain text | HANDOVER, `docs/ultimate.md` |
+| O4 | Ultimate 64 / U2+ run target checked against a fake server only; the password is plain text in the settings file on Linux only (X15) | HANDOVER, `docs/ultimate.md` |
 | O5 | Simons' BASIC / TSB programs never run from a real extension image | manual 25 |
 | O6 | GoatTracker and CheeseCutter editors never run; SID-Wizard has no command-line exporter | HANDOVER, `docs/music.md` |
 | O7 | KickAssembler/DASM disassembly export tests exist but never ran (tools were not installed); DASM has no debuginfo loader | HANDOVER |
@@ -539,7 +539,7 @@ exists. X22 and X23 are new.
 | 13 | X18 | CharPad Pro V8/V9 and NUFLI Editor sample files, once their formats are documented or samples are supplied; a fixture set with real files; per-line NUFLI import instead of bitmap-then-place | Medium: closes K8, K11-K13 | S-M | Low |
 | 14 | X13 | Per-assembler debug loaders for DASM and live gutter for KickAssembler/ca65 from their listings | Medium: removes the "no columns" gap for three assemblers | M | Medium |
 | 15 | X14 | Share one assembly result between the gutter and the 6502 panel (O16) | Low-Medium: halves work while typing | S-M | Medium: the earlier attempt was judged unsafe |
-| 16 | X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check | Medium for real-hardware users | S-M | Low |
+| 16 | X15 | Ultimate: store the password in the OS keychain, test on a real device, add a "reset and run" check. **Done in `f12-ultimate` except the real device**: macOS Keychain and Windows Credential Manager (`internal/secret`, one-time migration out of the settings file; Linux keeps the file, no D-Bus client), `ultimate.check` command (fake server only). The hardware test is still open. | Medium for real-hardware users | S-M | Low |
 | 17 | X11 | VIC-20 profile (`xvic`) and, later, running Plus/4 and C128: memory model, I/O registers and help on top of the existing syntax profiles | Medium: spec says "eventually yes" | L | High: memory data, VICE differences, budgets |
 | 18 | X12 | EasyFlash EAPI and the missing cartridge types | Low-Medium for cart authors | M | Medium |
 | 19 | X16 | Git panel: cherry-pick, revert, add/remove submodule | Low-Medium | S | Low |
