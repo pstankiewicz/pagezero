@@ -225,8 +225,24 @@ func (s *state) askOpen() {
 	s.ask(s.tr.T("gfx_open_prompt"), "", nil, func(text string) { s.openGfxFile(text) })
 }
 
+// gfxRefused reports, in the status bar, that the project's machine has no
+// VIC-II: the graphics editors (sprites, character sets, tiles, bitmaps, FLI)
+// and the picture import are the C64's. The commands are off then
+// (c64OnlyCommand); this covers the explorer, drops and typed paths.
+func (s *state) gfxRefused() bool {
+	m := s.machineProfile()
+	if m.IsC64() {
+		return false
+	}
+	s.status = s.tr.TF("status_c64_only_gfx", map[string]any{"Machine": m.ShortName})
+	return true
+}
+
 // openGfxFile opens a graphics file: path may be typed by the user.
 func (s *state) openGfxFile(path string) {
+	if s.gfxRefused() {
+		return
+	}
 	abs, err := s.resolveUserPath(path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})

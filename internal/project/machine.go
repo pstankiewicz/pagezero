@@ -48,7 +48,7 @@ var c64Dialects = map[string]bool{"simons": true, "tsb": true, "tsbneo": true}
 // checkC64Only reports what only a C64 project can have when the project
 // is for another machine: tunes and extra SID chips, C and Prog8 (their
 // libraries and link settings are the C64's), cartridges, BASIC extensions,
-// MOSpeed, the packer and the ca65 link configuration.
+// MOSpeed, the packer, the ca65 link configuration and tile exports.
 func checkC64Only(p *Project, add addFunc) {
 	if p.IsC64() {
 		return
@@ -65,6 +65,9 @@ func checkC64Only(p *Project, add addFunc) {
 	}
 	if len(p.SIDChips) > 0 {
 		only("sid_chips", "sid_chips")
+	}
+	if len(p.Tiles) > 0 {
+		only("tiles", "tiles") // CharPad projects of VIC-II characters
 	}
 	for i := range p.Targets {
 		t := &p.Targets[i]

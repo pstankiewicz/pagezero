@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pagezero/internal/ide"
@@ -21,7 +22,17 @@ func TestVIC20ProjectHidesC64Only(t *testing.T) {
 	if m.ID != "vic20" || m.Expansion != "8k" || m.BasicStart != 0x1201 {
 		t.Fatalf("profile %s %s $%04X", m.ID, m.Expansion, m.BasicStart)
 	}
-	for _, c := range []ide.Command{ide.CmdRunUltimate, ide.CmdToggleSID, ide.CmdSIDHVSC, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxEditAtCaret} {
+	// The graphics editors and the picture import (tiles, charsets too) are
+	// refused however they are reached: explorer, drop or typed path.
+	h.s.openGfxFile(filepath.Join(root, "level.ctm"))
+	if len(h.s.gfx.tabs) != 0 || !strings.Contains(h.s.status, "VIC-II") {
+		t.Errorf("graphics file: %d tabs, status %q", len(h.s.gfx.tabs), h.s.status)
+	}
+	h.s.startImport()
+	if h.s.gfx.imp != nil {
+		t.Error("the picture import opened")
+	}
+	for _, c := range []ide.Command{ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDHVSC, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxEditAtCaret} {
 		if h.s.cmdEnabled(c) {
 			t.Errorf("%s is on", c)
 		}

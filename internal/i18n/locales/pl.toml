@@ -32,6 +32,7 @@ status_not_c64 = "{{.Name}} jest dla innej maszyny: PageZero go tokenizuje i spr
 status_c64_only_dialect = "{{.Name}} to rozszerzenie C64; ten projekt jest na {{.Machine}}."
 status_c64_only_basic_debug = "Programy w BASIC-u debuguje się tylko na C64. Na {{.Machine}} użyj „Zbuduj i uruchom” albo debuguj kod maszynowy."
 status_c64_only_ultimate = "Ultimate to sprzęt dla C64; ten projekt jest na {{.Machine}}."
+status_c64_only_gfx = "Edytory grafiki są dla VIC-II w C64; ten projekt jest na {{.Machine}}."
 status_no_dialect = "Program wymaga {{.Name}}, ale nie ustawiono jego obrazu. Ustaw {{.Key}} w pliku {{.Path}} na swój plik .crt"
 status_no_dialect_bad = "Nie można użyć obrazu {{.Name}} ({{.Why}}). Sprawdź {{.Key}} w pliku {{.Path}}"
 status_dialect_why_relative = "ścieżka nie jest bezwzględna"

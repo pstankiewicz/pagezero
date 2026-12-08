@@ -105,9 +105,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   the RAM expansion and writes the load address, the `SYS` line and the
   screen addresses for it.
 - In a VIC-20 project, what only a C64 has is off: the SID panel, the
-  graphics editors, the Ultimate, the debugger's screen, SID and graphics
-  tabs, C, Prog8, MOSpeed, ca65, packing, cartridges, BASIC extensions and
-  tunes. BASIC debugging and run time watches stay C64 only for now.
+  graphics editors (also from the explorer or a drop) and the picture
+  import, tile exports, the Ultimate (Run and Check), the debugger's screen,
+  SID and graphics tabs, C, Prog8, MOSpeed, ca65, packing, cartridges, BASIC
+  extensions and tunes; 6502 tests run without the C64 ROMs. BASIC debugging
+  and run time watches stay C64 only for now.
 
 ### Changed
 

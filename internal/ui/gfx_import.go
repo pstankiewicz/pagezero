@@ -133,7 +133,7 @@ func (d *importDlg) close() {
 
 // startImport opens the import dialog.
 func (s *state) startImport() {
-	if s.gfx.imp != nil {
+	if s.gfx.imp != nil || s.gfxRefused() {
 		return
 	}
 	d := &importDlg{scanning: true, hits: map[string]*barHit{}}

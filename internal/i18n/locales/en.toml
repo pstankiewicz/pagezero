@@ -32,6 +32,7 @@ status_not_c64 = "{{.Name}} is for another machine: PageZero tokenizes and check
 status_c64_only_dialect = "{{.Name}} is a C64 extension; this project is for the {{.Machine}}."
 status_c64_only_basic_debug = "BASIC programs are debugged on the C64 only. On the {{.Machine}}, use Build and Run, or debug machine code."
 status_c64_only_ultimate = "The Ultimate is C64 hardware; this project is for the {{.Machine}}."
+status_c64_only_gfx = "The graphics editors are for the C64's VIC-II; this project is for the {{.Machine}}."
 status_no_dialect = "The program needs {{.Name}}, whose image is not set. Set {{.Key}} in {{.Path}} to your .crt file"
 status_no_dialect_bad = "The image of {{.Name}} cannot be used ({{.Why}}). Check {{.Key}} in {{.Path}}"
 status_dialect_why_relative = "the path is not absolute"

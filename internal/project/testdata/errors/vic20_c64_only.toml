@@ -26,3 +26,7 @@ sources = []
 name = "cart"
 output = "build/x.crt"
 sources = []
+
+[[tiles]]
+file = "gfx/level.ctm"
+out = "gfx/level"

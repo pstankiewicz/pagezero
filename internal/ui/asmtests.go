@@ -117,7 +117,9 @@ func (s *state) runAsmTests() {
 	s.asmt.running, s.asmt.cancel = true, cancel
 	s.status = s.tr.T("t65_running")
 	roms := s.asmt.roms
-	if roms == nil {
+	if roms == nil && s.machineProfile().IsC64() {
+		// The C64's BASIC and KERNAL; another machine's tests run without
+		// ROMs (a ROM call is reported, not run in the wrong ROM).
 		roms = s.ctl.C64ROMs
 	}
 	s.bg(func() func() {

@@ -1074,7 +1074,8 @@ source. If you change `expansion` later, change those addresses too.
 
 What works on a VIC-20 project: building (BASIC V2, structured BASIC, the
 assemblers except ca65), running, debugging machine code (breakpoints,
-stepping, watchpoints, memory, call stack, history, profiler, heat map), the
+stepping, watchpoints, memory, call stack, history, profiler, heat map with
+its exact write count), the
 memory map with the VIC-20's areas (character ROM, I/O, colour RAM, the
 expansion's empty blocks marked "no RAM", BASIC and KERNAL ROMs), the I/O
 panel and the hover with the VIC (6560/6561, `$9000-$900F`) and the two 6522
@@ -1082,11 +1083,15 @@ VIAs (`$9110` and `$9120`), bit by bit, and the timing of the VIC-20 (71
 cycles and 312 lines PAL, 65 cycles and 261 lines NTSC).
 
 What is for the C64 only and is off in a VIC-20 project: C and Prog8, MOSpeed,
-ca65, packing, cartridges, Simons' BASIC and TSB, tunes and SID chips (a
-`pagezero.toml` with them shows a problem), the SID panel, the graphics
-editors, the Ultimate, the C64 screen, SID and graphics tabs of the debugger,
-the run time watch of a plain run and debugging BASIC line by line (a BASIC
-program runs, but `Debug` says that BASIC is debugged on the C64 only).
+ca65, packing, cartridges, Simons' BASIC and TSB, tunes, SID chips and tile
+exports (`[[tiles]]`) (a `pagezero.toml` with them shows a problem), the SID
+panel, the graphics editors and the picture import (also a graphics file
+opened from the explorer or dropped: the status bar says why), the Ultimate
+(Run and Check), the C64 screen, SID and graphics tabs of the debugger, the
+run time watch of a plain run and debugging BASIC line by line (a BASIC
+program runs, but `Debug` says that BASIC is debugged on the C64 only). 6502
+tests run without the C64 ROMs, so a test that calls a ROM routine is
+marked "needs the ROMs" or reports a jump into empty memory.
 
 ## 9. The window and the editor
 
