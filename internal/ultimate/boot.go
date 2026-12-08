@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -40,7 +39,7 @@ const marker = 0xAA
 // the body parser in MicroHttpServer c-version/lib/multipart.c); raw is the
 // direct path there. See docs/ultimate.md.
 func (c *Client) upload(ctx context.Context, path string, q url.Values, data []byte) ([]byte, error) {
-	return c.do(ctx, http.MethodPost, path, q, data, "application/octet-stream")
+	return c.do(ctx, methodPost, path, q, data, "application/octet-stream")
 }
 
 // writeMem writes up to 128 bytes (the documented limit) to C64 memory.
@@ -49,7 +48,7 @@ func (c *Client) writeMem(ctx context.Context, addr int, data []byte) error {
 		return errors.New("ultimate: bad memory write")
 	}
 	q := url.Values{"address": {fmt.Sprintf("%04X", addr)}, "data": {strings.ToUpper(hex.EncodeToString(data))}}
-	_, err := c.do(ctx, http.MethodPut, "/v1/machine:writemem", q, nil, "")
+	_, err := c.do(ctx, methodPut, "/v1/machine:writemem", q, nil, "")
 	return err
 }
 
@@ -59,7 +58,7 @@ func (c *Client) readMem(ctx context.Context, addr, n int) ([]byte, error) {
 		return nil, errors.New("ultimate: bad memory read")
 	}
 	q := url.Values{"address": {fmt.Sprintf("%04X", addr)}, "length": {fmt.Sprint(n)}}
-	b, err := c.do(ctx, http.MethodGet, "/v1/machine:readmem", q, nil, "")
+	b, err := c.do(ctx, methodGet, "/v1/machine:readmem", q, nil, "")
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +146,7 @@ func (c *Client) bootDisk(ctx context.Context) error {
 	if err := c.writeMem(ctx, screenAddr, []byte{marker}); err != nil {
 		return err
 	}
-	if _, err := c.do(ctx, http.MethodPut, "/v1/machine:reset", nil, nil, ""); err != nil {
+	if _, err := c.do(ctx, methodPut, "/v1/machine:reset", nil, nil, ""); err != nil {
 		return err
 	}
 	if err := c.waitReady(ctx, 1, true); err != nil {
