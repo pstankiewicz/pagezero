@@ -35,6 +35,7 @@ func main() {
 	benchReport := flag.String("bench-report", "", "path of the JSON bench report")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	showLibs := flag.Bool("version-libs", false, "print the versions of the bundled SID emulation and audio libraries and exit")
+	smokeReport := flag.String("smoke-report", "", "write the window's state (tabs, project, open question) to this JSON file as it changes (for tools/smoke)")
 	lang := flag.String("lang", "", "UI language (BCP 47 tag, e.g. en or pl); default: [ui] language in settings.toml, else the system")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: pagezero [flags] [file | project folder]")
@@ -114,7 +115,7 @@ func main() {
 	// signal still ends the process through the handler above).
 	ui.WaitForDisplay(os.Stderr)
 
-	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version, LangPinned: *lang != ""}
+	opts := ui.Options{Tr: tr, Path: flag.Arg(0), Version: version, LangPinned: *lang != "", SmokeReport: *smokeReport}
 	if !bench {
 		opts.Config = ide.DefaultUserConfig()
 	}
