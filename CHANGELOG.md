@@ -10,6 +10,153 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+First update after 1.0.0. It adds a tutorial that walks you through a whole
+first project (a sprite, a tune and the debugger), a native macOS menu bar with
+Cmd keys, questions about unsaved files when you close the window or quit,
+drag and drop of more than tunes, key repeat on a Mac, a guard against
+indexing the home folder, Polish menus and a documentation review.
+
+Install: macOS has a universal `.dmg`; Windows has a zip and a per-user
+`setup.exe` for amd64 and arm64; Linux has a `tar.gz`, a `.deb` and an AppImage
+for amd64 and arm64. VICE is installed separately (PageZero never ships ROMs).
+The macOS build is ad-hoc signed and not notarized, so allow the first start by
+hand: try to open the app once, then open System Settings > Privacy & Security
+and click `Open Anyway`; or run
+`xattr -dr com.apple.quarantine /Applications/PageZero.app`. The Windows files
+are not signed, so SmartScreen may ask: click `More info`, then `Run anyway`.
+The full steps are in `MANUAL.md` (in every package) and `docs/manual.md`.
+
+### Added
+
+- Tutorial "Your first project: a sprite, a tune and the debugger" (Help >
+  Tutorials, first in the list, English and Polish). It builds a whole small
+  project with the built-in assembler, so only VICE is needed: draw a sprite
+  in the graphics editor (F4 on a `!binary` line), include it at an aligned
+  address and set the sprite pointer, play an original tune from a raster
+  interrupt (the player ships in the project; a note on using your own `.sid`
+  with Insert Player Code), run in VICE, debug with a breakpoint in the
+  interrupt, look at the sprite registers in the I/O tab, step, change a pixel
+  live in VICE and export the project as a `.pzproj` package.
+- New tutorial goals, all checked by the IDE: a text in a named project file,
+  a project file with drawn (non-zero) bytes, a breakpoint set, a step taken,
+  a debug dock tab shown, a package exported, and a byte of the running
+  machine that changes. A tutorial can add its own files to the project.
+- The scaffold comments of the tutorial projects follow the language of the
+  interface.
+- Tutorial key names come from the active keymap and the operating system
+  (`{key:command}` placeholders), so a Mac reader sees Cmd keys.
+- `tools/smoke`: a Linux window smoke harness (and the `-smoke-report` flag)
+  for checking a build on a real display, with a Windows script and a
+  checklist.
+
+### Changed
+
+- On macOS the menus are in the system menu bar at the top of the screen,
+  with the keys drawn as ⌘, ⌥, ⇧ and ⌃; the window no longer has a menu bar
+  of its own. About PageZero, Settings… (Cmd+,) and Quit PageZero (Cmd+Q) are
+  in the PageZero menu with Services, Hide, Hide Others and Show All; a
+  Window menu has Minimize, Zoom, Full Screen and Bring All to Front; the
+  Help menu has the macOS search field. Keys work as before: the window's
+  keymap handles them, so the Vim and PETSCII keyboard modes and the
+  editor's own keys are unchanged. Windows and Linux are unchanged.
+- Dropping onto the window from Finder, Explorer or a Linux file manager
+  opens more than `.sid` tunes: a text or source file opens in a tab (as
+  File > Open, also from outside the project), a folder opens as the project
+  (after the question about unsaved files), and a PNG, JPEG or GIF opens the
+  picture import with it. Several files open one by one; one folder and one
+  picture per drop, the status bar names the rest.
+- Closing the window (the close button, Alt+F4) asks about unsaved files
+  like File > Exit and Cmd+Q; Cancel keeps the window open. Before, the
+  window closed without asking and unsaved changes were lost.
+- The Polish interface translates the Build and Debug menus, the Git buttons
+  and leftover English strings; accepted loanwords (sprite, rebase, stash,
+  ADSR and so on) stay in English.
+- VICE starts with `-raminitrandomchance 0`, so the run time watch snapshot
+  stays valid.
+- Tests run with isolated user folders (HOME, XDG, APPDATA), so the real
+  settings never leak in; the soak tests run ten cycles under `-race`.
+- The no-project RAM budget is 75 MB (the native macOS menu bar costs about
+  5 MB).
+
+### Fixed
+
+- On Windows and Linux in the Vim mode the menus, the palette and the tutorial
+  messages showed Ctrl+letter keys that Vim takes (Ctrl+F for Find, Ctrl+G for
+  Go to Line). They now show the key that works (Ctrl+Shift+letter) or no key
+  when the command has none there. The menu key test now plays Windows and
+  Linux on a Mac too.
+- The question about several unsaved files said "1 files have unsaved
+  changes" for a single file; one file now has its own wording (English and
+  Polish).
+
+- Cmd+Q on a Mac quit at once: unsaved files were lost without a question
+  and VICE was not stopped. Quitting (Cmd+Q, Quit in the Dock, logout,
+  restart) now asks about unsaved files like File > Exit and ends through the
+  normal exit; Cancel keeps PageZero open.
+- Dropping files from the Finder onto the window could hang PageZero on a
+  Mac (the drop woke the window on AppKit's main thread, where Gio's
+  wakeup takes a lock it already holds). The wakeup now runs on its own
+  goroutine on every system.
+- Opening a single file from your home folder (`pagezero ~/file.asm`) no
+  longer walks the whole home folder on the first keystroke, which made macOS
+  ask for access to Photos, Music and other folders. Go to File, Go to Symbol,
+  Find in Files and the picture list of the graphics import now refuse a home
+  folder, a folder above it and a disk or drive root, and show "This folder is
+  too large to index: open a project folder". They also never enter the macOS
+  privacy-protected folders (Library, Music, Pictures, Movies, Desktop,
+  Documents, Downloads, Applications, iCloud Drive, /Volumes) from outside, and
+  stop at 10,000 folders or 16 levels deep, saying "Index truncated" when a
+  limit cut the list.
+- macOS: a held letter did not repeat, so holding `h`, `j`, `k` or `l` in Vim
+  mode moved the cursor once. The press-and-hold input method swallowed the
+  repeats; PageZero now types them itself (a patch of the bundled Gio, see
+  `third_party/gioui.org/PAGEZERO.md`). The accent popup of a held letter is
+  no longer shown: type accented letters with the Option keys or dead keys.
+- The assembler tutorial's raster interrupt did not fire in VICE: the program
+  never wrote `$D011`, so raster line bit 8 could stay set and line 100 never
+  came (the first interrupt only ran because of a pending flag). The set-up
+  now writes `$1b` to `$D011` (English and Polish text), the first handler
+  counts frames in `$C000`, and the real-VICE test fails when the interrupt
+  fires only once.
+- Menus follow the pointer on the next frame. A frame used to paint a row
+  before it handled the pointer entering a later row, and then waited for
+  the next input, so moving down a menu left several rows highlighted. Leaving
+  a row (onto a separator, a greyed out row or out of the menu) now clears it,
+  and the arrow keys and the pointer share one highlight. The menu bar shows
+  the arrow keys' title in the same frame.
+- Moving the pointer along the menu bar with a menu open switches menus at
+  once, also when the open menu (View, Debug, Git) is taller than the window:
+  such a menu used to be moved up over the bar and swallowed the pointer
+  there. Long menus now stay below the bar and scroll.
+- Build and Run had no working key on a Mac: the menu showed Ctrl+F5, which
+  macOS takes for itself ("Move focus to the window toolbar"), with or without
+  the Vim mode. On macOS the keymaps now use Cmd and no Control key except
+  Ctrl+Tab: Build and Run is Cmd+R, Start Debugging Cmd+Shift+R (F5 still
+  works), Stop Cmd+Alt+. (Shift+F5 still works), Run to Cursor Cmd+F10, Go to
+  Line Cmd+L, Go to Address Cmd+Alt+G, Go to BASIC Line Cmd+Alt+J, the Git
+  panel Cmd+9, Add Caret Above and Below Cmd+Alt+Up and Down, and Find Next and
+  Previous show Cmd+G and Cmd+Shift+G. The JetBrains keymap follows IntelliJ's
+  macOS keymap (Cmd+F9 build, Cmd+F2 stop, Cmd+F8 breakpoint, Cmd+W close tab,
+  Cmd+Shift+F10 context menu, Cmd+D add next occurrence). Windows and Linux are
+  unchanged. The messages that name the run keys take them from the keymap.
+- Stepping and navigation on a Mac no longer depend on F-keys, which need Fn on
+  a laptop and which macOS may take (F11 is Show Desktop; upgraded Macs can
+  keep F10 and F12 for Expose and Dashboard). Both keymaps show Step Over
+  Cmd+Alt+O, Step Into Cmd+Alt+I, Step Out Cmd+Alt+U, Find References
+  Cmd+Alt+E and Show Context Menu Cmd+Alt+K; the VS Code keymap has Go to
+  Definition on Cmd+Alt+B. The F-keys still work as second keys. In the
+  JetBrains keymap on a Mac, Build and Run is Cmd+R and Start Debugging
+  Cmd+Shift+R as in the VS Code one, Resume is Cmd+Alt+R (IntelliJ's), Stop
+  Cmd+Alt+., Replace Cmd+Alt+F, Replace in Files Cmd+Alt+Shift+F, and the menu
+  bar Option+F10. The debugger's status line names the keys of the keymap.
+- An Option shortcut on a Mac (Option+Shift+F, Format) no longer also types
+  its character ("Ï") into the editor.
+- The manual said Alt or F10 focuses the menu bar; it is a tap of Alt or
+  Alt+F10 on Windows and Linux (F10 in the JetBrains keymap) and Option+F10 on
+  a Mac.
+
 ## [1.0.0] - 2026-12-07
 
 First stable release: a standalone IDE for the Commodore 64 in one native

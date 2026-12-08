@@ -105,6 +105,10 @@ func (s *state) poll() {
 
 // applyWorkspace is called on the UI goroutine when discovery is done.
 func (s *state) applyWorkspace(ws ide.Workspace) {
+	if f := s.afterLoad; f != nil {
+		s.afterLoad = nil
+		defer f()
+	}
 	s.ws, s.wsLoaded = ws, true
 	root := s.workspaceRoot(ws, s.arg)
 	rs := s.sess.Workspace(root)

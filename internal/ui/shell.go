@@ -41,11 +41,12 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdTrustFolder, s.trustFolder)
 	d.On(ide.CmdUntrustFolder, s.untrustFolder)
 	d.On(ide.CmdFileExit, func() {
-		s.askUnsaved(func() {
-			if s.closeWindow != nil {
-				s.closeWindow()
-			}
-		})
+		if s.nm.on() {
+			// macOS quits: the same way as Quit in the Dock (nativeTerminate).
+			s.nm.be.terminate()
+			return
+		}
+		s.askUnsaved(s.closeNow)
 	})
 
 	edit := func(name key.Name, mods key.Modifiers) func() {
@@ -254,9 +255,31 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.pal.open && c != ide.CmdViewPalette && c != ide.CmdGoQuickOpen && c != ide.CmdGoSymbol && !isFindCommand(c) {
 			continue
 		}
+		s.dropOptionText(gtx, ke)
 		// A key runs the handler even when the menu would grey the item out:
 		// the handler says why it cannot do its work.
 		s.disp.Do(c)
+	}
+}
+
+// optionTypesOS is whether Option (Alt) with a key also types a character:
+// macOS does (Option+Shift+F is "Ï"). Tests set it.
+var optionTypesOS = runtime.GOOS == "darwin"
+
+// dropOptionText keeps the character an Option shortcut also typed out of
+// the editors (only the focused one gets text). macOS hands the text over
+// before the key, in the same frame, and the editors read their events after
+// the window's keys; each forgets the request at the end of its frame.
+func (s *state) dropOptionText(gtx layout.Context, ke key.Event) {
+	if !optionTypesOS || !ke.Modifiers.Contain(key.ModAlt) || ke.Modifiers.Contain(key.ModCommand) || ke.Modifiers.Contain(key.ModCtrl) {
+		return
+	}
+	for _, g := range s.groups() {
+		for _, t := range g.tabs {
+			if t.ed != nil {
+				t.ed.DropText(gtx)
+			}
+		}
 	}
 }
 
@@ -616,7 +639,12 @@ func (s *state) isPristine() bool {
 // ---- switching the workspace ----
 
 // openFolderPath makes a folder the workspace.
-func (s *state) openFolderPath(dir string) {
+func (s *state) openFolderPath(dir string) { s.openFolderThen(dir, nil) }
+
+// openFolderThen opens a folder as the project, as File > Open Folder does,
+// and runs then once the project is loaded (not when the user cancels the
+// question about unsaved files).
+func (s *state) openFolderThen(dir string, then func()) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": dir, "Err": err})
@@ -638,6 +666,7 @@ func (s *state) openFolderPath(dir string) {
 		s.panel.reset()
 		s.recordRecent(abs, true)
 		s.argExplicit = true
+		s.afterLoad = then
 		s.discover(abs)
 	})
 }

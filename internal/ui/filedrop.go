@@ -3,6 +3,7 @@ package ui
 import (
 	"io"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -92,27 +93,92 @@ func (s *state) handleDrop(d transfer.DataEvent) {
 	s.dropPaths(parseURIList(string(data)))
 }
 
-// dropPaths handles dropped files: a .sid is added to the project like the
-// Music > Add Tune command does (a copy in music/ when it is outside the
-// project, an entry in [[music]], the memory map and the include and player
-// commands follow from that entry). Other files are ignored with a message.
+// dropPaths handles dropped files and folders (the paths are absolute and
+// checked by cleanDropPaths or parseURIList):
+//
+//   - a folder opens as the project, as File > Open Folder does (it asks
+//     about unsaved files first); only the first folder of a drop counts,
+//     and the files of the same drop open once it is loaded;
+//   - a .sid is added to the project like Music > Add Tune (a copy in music/
+//     when it is outside the project, an entry in [[music]]);
+//   - a picture the graphics import reads (PNG, JPEG, GIF) opens the import
+//     with that file; one per drop;
+//   - any other file opens as File > Open File opens it: a C64 graphics file
+//     in its editor, a disk image, a program, or text in a tab, with the
+//     same size limit; a file outside the project is fine.
+//
+// What cannot be opened is named in the status line.
 func (s *state) dropPaths(paths []string) {
-	added := false
+	folder, extraFolders := "", 0
+	var files []string
 	for _, p := range paths {
-		if strings.EqualFold(filepath.Ext(p), ".sid") {
-			if !added {
+		st, err := os.Stat(p)
+		switch {
+		case err != nil:
+			s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(p), "Err": err})
+		case st.IsDir():
+			if folder == "" {
+				folder = p
+			} else {
+				extraFolders++
+			}
+		case st.Mode().IsRegular():
+			files = append(files, p)
+		default:
+			s.status = s.tr.TF("status_drop_ignored", map[string]any{"Name": filepath.Base(p)})
+		}
+	}
+	if folder == "" {
+		s.dropFiles(files)
+		return
+	}
+	s.openFolderThen(folder, func() { s.dropFiles(files) })
+	if extraFolders > 0 {
+		s.status = s.tr.TF("status_drop_one_folder", map[string]any{"Name": filepath.Base(folder)})
+	}
+}
+
+// isImportPicture reports whether the graphics import reads the file (and
+// the graphics editors do not open it themselves).
+func isImportPicture(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".png", ".jpg", ".jpeg", ".gif":
+		return true
+	}
+	return false
+}
+
+// dropFiles opens dropped files (see dropPaths).
+func (s *state) dropFiles(files []string) {
+	musicOpened, picture := false, ""
+	for _, p := range files {
+		switch {
+		case strings.EqualFold(filepath.Ext(p), ".sid"):
+			if !musicOpened {
 				s.openMusic(musicTabTunes)
-				added = true
+				musicOpened = true
 			}
 			if s.ws.Project == nil || s.ws.Implicit {
 				s.mus.note = s.tr.T("music_no_project")
 				s.status = s.mus.note
-				return
+				continue
 			}
 			s.musicAddPath(p)
 			s.status = s.mus.note
-			continue
+		case isImportPicture(p) && !s.isGfxArg(p):
+			if picture != "" || s.gfx.imp != nil {
+				s.status = s.tr.TF("status_drop_one_picture", map[string]any{"Name": filepath.Base(p)})
+				continue
+			}
+			picture = p
+			s.startImport()
+			if a := s.gfx.ask; a != nil {
+				a.ed.SetText(p)
+				a.ed.SetCaret(len(p), len(p))
+			}
+			s.loadImage(p)
+		default:
+			s.openPath(p)
 		}
-		s.status = s.tr.TF("status_drop_ignored", map[string]any{"Name": filepath.Base(p)})
 	}
 }

@@ -140,6 +140,19 @@ func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
 // Ctrl+letter. On macOS the IDE's shortcuts are on Cmd. Tests set it.
 var vimShiftOS = runtime.GOOS != "darwin"
 
+// vimShortcutMod is the shortcut key vimShift looks up; tests set it to play
+// Windows and Linux on a Mac.
+var vimShortcutMod = key.ModShortcut
+
+// shortcut is the key text of a command for menus and messages: in the Vim
+// mode it is the key that works there (ShortcutVim).
+func (s *state) shortcut(c ide.Command) string {
+	if s.vim.on {
+		return s.keymap.ShortcutVim(c)
+	}
+	return s.keymap.Shortcut(c)
+}
+
 // vimShiftFilters deliver Ctrl+Shift+letter to the window while the Vim
 // mode has the keyboard (vimShift).
 var vimShiftFilters = func() []event.Filter {
@@ -179,7 +192,7 @@ func (s *state) vimShift(gtx layout.Context, ke key.Event) bool {
 	if len(ke.Name) != 1 || ke.Name[0] < 'A' || ke.Name[0] > 'Z' {
 		return false
 	}
-	if c, ok := s.keymap.VimShift(ke.Name, key.ModShortcut|key.ModShift); ok {
+	if c, ok := s.keymap.VimShift(ke.Name, vimShortcutMod|key.ModShift); ok {
 		s.disp.Do(c)
 		return true
 	}

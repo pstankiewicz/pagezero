@@ -243,6 +243,7 @@ func (s *state) doExport(root, out, name string) {
 				s.status = s.tr.TF("status_pack_export_failed", map[string]any{"Err": err})
 				return
 			}
+			s.tut.exports++
 			s.status = s.tr.TF("status_pack_exported", map[string]any{"File": filepath.Base(out), "Files": len(res.Manifest.Files), "Skipped": len(res.Skipped)})
 			s.recordRecent(out, false)
 		}

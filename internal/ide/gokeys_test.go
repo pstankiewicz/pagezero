@@ -5,7 +5,8 @@ import "testing"
 // TestPresetKeysDoNotClash checks the raw binding lists: Keymap.Set would
 // silently replace the earlier command of a shared key.
 func TestPresetKeysDoNotClash(t *testing.T) {
-	for name, binds := range map[string][]Binding{"vscode": vscodeBindings, "jetbrains": jetbrainsBindings} {
+	for _, c := range presetCases() {
+		name, binds := c.name, c.binds
 		seen := map[chord]Command{}
 		for _, b := range binds {
 			k := chord{b.Name, b.Modifiers}
@@ -14,7 +15,7 @@ func TestPresetKeysDoNotClash(t *testing.T) {
 			}
 			seen[k] = b.Command
 		}
-		km := newKeymap(binds)
+		km := newKeymapFor(binds, c.mac)
 		for _, c := range []Command{CmdGoAddress, CmdGoBasicLine, CmdGoSymbol, CmdGoLine} {
 			if km.Shortcut(c) == "" {
 				t.Errorf("%s: %s has no key", name, c)

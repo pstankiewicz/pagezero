@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestCleanDropPaths(t *testing.T) {
@@ -48,6 +49,41 @@ func TestDropQueueWakesAndBounds(t *testing.T) {
 	}
 	if len(q.take()) != 0 {
 		t.Error("take did not empty the queue")
+	}
+}
+
+// TestDropQueueNeverWaitsForTheWakeup: the platform pushes on its own thread
+// (AppKit's main thread on macOS), where waiting for the window's wakeup
+// deadlocks (Gio's Invalidate on the main thread takes its lock twice). The
+// wakeup here blocks until released; push must return at once and the
+// wakeup must still happen.
+func TestDropQueueNeverWaitsForTheWakeup(t *testing.T) {
+	abs := filepath.Join(t.TempDir(), "a.sid")
+	var q dropQueue
+	release := make(chan struct{})
+	woke := make(chan struct{}, 1)
+	q.setWake(func() {
+		<-release
+		select {
+		case woke <- struct{}{}:
+		default:
+		}
+	})
+	done := make(chan struct{})
+	go func() { q.push([]string{abs}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("push waited for the wakeup")
+	}
+	if n := len(q.take()); n != 1 {
+		t.Errorf("queued %d batches, want 1", n)
+	}
+	close(release)
+	select {
+	case <-woke:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no wakeup")
 	}
 }
 

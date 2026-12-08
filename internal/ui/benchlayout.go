@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"time"
 
-	"gioui.org/font/gofont"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -39,7 +38,7 @@ func BenchLayout(path string, keys int, reportPath string) error {
 	}
 	openMS := msSince(t0)
 
-	shaper := text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), view.MonoFaces()...)))
+	shaper := text.NewShaper(text.NoSystemFonts(), text.WithCollection(textFaces()))
 	ed := view.New(doc.Buf, doc.HL, shaper)
 	var router input.Router
 	var ops op.Ops

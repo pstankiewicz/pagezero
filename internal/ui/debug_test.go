@@ -226,7 +226,7 @@ func TestStepKeysReachTheSession(t *testing.T) {
 	// Run to cursor.
 	r.stopAt(1)
 	r.s.ed.SetCaret(r.s.doc.Buf.LineStart(2))
-	r.press(key.NameF10, key.ModCtrl)
+	r.press(key.NameF10, runToCursorMods)
 	waitFake(t, "run to cursor", func() bool { return r.fake.Count("AddBreakpoint a.bas:3") > 0 && r.fake.Count("Continue") == 2 })
 }
 

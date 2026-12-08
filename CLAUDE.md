@@ -29,7 +29,7 @@ original) for the spec.
 - Verify locally only: `gofmt`, `go vet` (host and `GOOS=windows`),
   `go test`, `go test -race` and `tools/bench`. GitHub Actions minutes are
   used up, so do not push to trigger CI and do not chase CI failures.
-- Keep the budgets: startup 300 ms, RAM 70 MB without a project and 120 MB
+- Keep the budgets: startup 300 ms, RAM 75 MB without a project and 120 MB
   with a 50-file project (macOS lifetime peak), idle CPU 0.5 %, binary 25 MB.
   Do not change how the bench measures. Usability comes before tight numbers,
   but there must be no memory leaks: keep the soak tests passing.

@@ -28,6 +28,7 @@ import (
 	"pagezero/internal/gfx/convert"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/walkguard"
 )
 
 // Import turns a picture into C64 graphics. The dialog replaces the editor
@@ -176,7 +177,7 @@ func (s *state) startImport() {
 // scanPictures lists the pictures below root (a few levels, bounded), as
 // paths relative to it.
 func scanPictures(root string) []string {
-	if root == "" {
+	if root == "" || walkguard.Refused(root) {
 		return nil
 	}
 	var out []string
@@ -191,7 +192,7 @@ func scanPictures(root string) []string {
 		}
 		rel, _ := filepath.Rel(root, p)
 		if de.IsDir() {
-			if rel != "." && (strings.HasPrefix(de.Name(), ".") || strings.Count(rel, string(filepath.Separator)) >= 4) {
+			if rel != "." && (strings.HasPrefix(de.Name(), ".") || walkguard.SkipTree[de.Name()] || walkguard.Skip(root, p) || strings.Count(rel, string(filepath.Separator)) >= 4) {
 				return filepath.SkipDir
 			}
 			return nil

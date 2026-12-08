@@ -8,6 +8,7 @@ import (
 
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
 )
@@ -723,6 +724,15 @@ func (s *state) unsavedNames() []string {
 	return out
 }
 
+// unsavedMessage is the question text for n unsaved files named in list:
+// one file gets its own singular wording, several get the count.
+func unsavedMessage(tr *i18n.Localizer, n int, list string) string {
+	if n == 1 {
+		return tr.TF("modal_unsaved_one", map[string]any{"Names": list})
+	}
+	return tr.TF("modal_unsaved_many", map[string]any{"N": n, "Names": list})
+}
+
 // askUnsaved runs then at once when nothing is unsaved; otherwise it asks:
 // save all, discard, or cancel.
 func (s *state) askUnsaved(then func()) {
@@ -735,7 +745,7 @@ func (s *state) askUnsaved(then func()) {
 	if len(names) > 6 {
 		list += ", …"
 	}
-	s.showModal(s.tr.T("modal_unsaved_title"), s.tr.TF("modal_unsaved_many", map[string]any{"N": len(names), "Names": list}),
+	s.showModal(s.tr.T("modal_unsaved_title"), unsavedMessage(s.tr, len(names), list),
 		modalBtn{label: s.tr.T("btn_save_all"), def: true, act: func() {
 			if s.saveAll() && len(s.unsavedNames()) == 0 {
 				then()

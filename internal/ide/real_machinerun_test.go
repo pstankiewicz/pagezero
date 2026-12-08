@@ -104,7 +104,13 @@ func TestRealVICEMachineRunTimeErrors(t *testing.T) {
 				}
 			}
 			if ev == nil {
-				t.Fatalf("no %v event in %+v", c.kind, st.Runtime)
+				var got []debugger.MachineEvent
+				for _, re := range st.Runtime {
+					if re.Machine != nil {
+						got = append(got, *re.Machine)
+					}
+				}
+				t.Fatalf("no %v event in %+v", c.kind, got)
 			}
 			if c.line > 0 && (file != "a.asm" || line != c.line) {
 				t.Fatalf("at %s:%d, want a.asm:%d (event %+v)", file, line, c.line, ev)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gioui.org/app"
+	"gioui.org/font"
 	"gioui.org/font/gofont"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -40,6 +41,7 @@ import (
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/snapshot"
+	"pagezero/internal/ui/fontglyph"
 )
 
 // Options configures Run.
@@ -55,6 +57,9 @@ type Options struct {
 	// LangPinned is set when -lang was given: the settings file then does not
 	// change the language while the app runs.
 	LangPinned bool
+	// SmokeReport is the path of a JSON file that follows the window's state
+	// (see smokereport.go); empty for none. Only the smoke harness sets it.
+	SmokeReport string
 }
 
 // openDoc is a document and its editor view. Documents stay open (with their
@@ -166,7 +171,13 @@ type state struct {
 	setd    settingsUI
 	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
 	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
-	pk      packState        // project package and portability check (project_pack.go)
+	// afterLoad runs once the project being discovered is loaded (the files
+	// of a drop that also opened a folder).
+	afterLoad func()
+	// closeOK lets the next close of the window through without asking
+	// (closereq.go).
+	closeOK bool
+	pk      packState // project package and portability check (project_pack.go)
 
 	help helpUI  // the help panel
 	gd   guideUI // the hint strip
@@ -202,6 +213,7 @@ type state struct {
 	grid   grid
 	exp    projectTree
 	menu   menuState
+	nm     nativeMenu // the system's menu bar (macOS)
 	pal    palette
 	binReq bool               // the hex tab takes the keyboard on the next frame
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
@@ -260,7 +272,7 @@ type state struct {
 func newState(opts Options, wake func()) *state {
 	th := material.NewTheme()
 	// Embedded fonts only: scanning system fonts costs startup time.
-	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(append(gofont.Regular(), view.MonoFaces()...)))
+	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(textFaces()))
 	th.Palette.Bg = view.DefaultStyle.Gutter
 	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
 	th.TextSize = 13
@@ -373,15 +385,29 @@ func Run(w *app.Window, opts Options) error {
 	s.dlg.attach(w)
 	s.closeWindow = func() { w.Perform(system.ActionClose) }
 	var ops op.Ops
+	var smoke *smokeWriter
+	if opts.SmokeReport != "" {
+		smoke = &smokeWriter{path: opts.SmokeReport}
+	}
 	for {
 		ev := w.Event()
 		s.dlg.listen(ev)
 		limitDrawables(ev)
 		s.nativeDropEvent(ev)
+		s.nativeMenuEvent(ev)
 		switch e := ev.(type) {
 		case app.DestroyEvent:
 			s.saveSession()
+			if smoke != nil {
+				r := s.smokeReport()
+				r.Closing = true
+				smoke.write(r)
+			}
 			return e.Err
+		case *app.ClosingEvent:
+			if s.closeRequested() {
+				e.Abort()
+			}
 		case app.ConfigEvent:
 			if t, ok := ts.Focus(e.Config.Focused); ok {
 				w.Option(app.Title(t))
@@ -404,6 +430,11 @@ func Run(w *app.Window, opts Options) error {
 				w.Option(app.Title(t))
 			}
 			e.Frame(gtx.Ops)
+			if smoke != nil {
+				smoke.write(s.smokeReport())
+			}
+			// After the frame is handed over: the native menus do not delay it.
+			s.nativeMenuSync()
 			if opts.Bench != nil {
 				opts.Bench.frameDone()
 			}
@@ -582,6 +613,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.handleKeys(gtx)
 	s.dropFrame()
 	s.nativeDropFrame()
+	s.nativeMenuFrame()
 	for len(s.edQueue) > 0 {
 		f := s.edQueue[0]
 		s.edQueue = s.edQueue[1:]
@@ -604,6 +636,8 @@ func (s *state) layout(gtx layout.Context) {
 	s.gutterFrame()
 	s.refsFrame()
 	s.gitFrame()
+	// The menu keys go first: the bar, drawn next, shows what they did.
+	s.menuKeys(gtx)
 	s.layoutShell(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
@@ -694,4 +728,11 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 		)
 	})
 	return layout.Dimensions{Size: size}
+}
+
+// textFaces is the font collection of the UI: the Go fonts, the editor's mono
+// font, and last the symbol font, which the shaper uses only for runes the
+// others lack (the macOS key glyphs in the menus).
+func textFaces() []font.FontFace {
+	return append(append(gofont.Regular(), view.MonoFaces()...), fontglyph.Faces()...)
 }

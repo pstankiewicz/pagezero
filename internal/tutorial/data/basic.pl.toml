@@ -38,7 +38,7 @@ text = """Kolory ekranu leżą w pamięci: adres 53280 to ramka, a 53281 tło. P
 
 30 poke 53280,2:poke 53281,6
 
-Naciśnij F1 na POKE, by o nim poczytać i wkleić przykład."""
+Naciśnij {key:help.symbol} na POKE, by o nim poczytać i wkleić przykład."""
 solution = "30 poke 53280,2:poke 53281,6"
 [step.goal]
 kind = "text"
@@ -115,7 +115,7 @@ text = "Pamięć 53269 zawiera 1 w działającej maszynie"
 
 [[step]]
 title = "Koniec"
-text = "To cały cykl: pisz, buduj, uruchom, patrz. Naciśnij F1 na dowolnym słowie BASIC-a, by zobaczyć jego stronę z przykładem, a pozostałe samouczki znajdziesz w menu Pomoc."
+text = "To cały cykl: pisz, buduj, uruchom, patrz. Naciśnij {key:help.symbol} na dowolnym słowie BASIC-a, by zobaczyć jego stronę z przykładem, a pozostałe samouczki znajdziesz w menu Pomoc."
 [step.goal]
 kind = "read"
 text = "Wybierz Dalej, by zakończyć"

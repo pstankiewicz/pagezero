@@ -11,7 +11,7 @@ text = """Plik src/main.asm jest otwarty. Jego pierwsze linie to zalążek w BAS
 loop    inc $d020
         jmp loop
 
-Instrukcje pisz z wcięciem, a etykiety w pierwszej kolumnie. Naciśnij F1 na INC, by o nim poczytać."""
+Instrukcje pisz z wcięciem, a etykiety w pierwszej kolumnie. Naciśnij {key:help.symbol} na INC, by o nim poczytać."""
 solution = """loop    inc $d020
         jmp loop
 """
@@ -65,12 +65,14 @@ text = "Program został uruchomiony"
 [[step]]
 chapter = "2. Pasek rastra"
 title = "Ustaw przerwanie"
-text = """Przerwanie rastra sprawia, że VIC wywołuje twój kod, gdy promień dojdzie do linii. Zastąp kod ustawieniami: zablokuj przerwania, zezwól na rastrowe, wybierz linię 100, skieruj wektor IRQ KERNAL-a na swoją procedurę i znów zezwól na przerwania:
+text = """Przerwanie rastra sprawia, że VIC wywołuje twój kod, gdy promień dojdzie do linii. Zastąp kod ustawieniami: zablokuj przerwania, wyłącz przerwania zegarów, wyzeruj bit 8 linii rastra (zapisz $1b do $D011: bez tego linia poniżej 256 może nigdy nie nadejść), zezwól na rastrowe, wybierz linię 100, skieruj wektor IRQ KERNAL-a na swoją procedurę i znów zezwól na przerwania:
 
         sei
         lda #$7f
         sta $dc0d
         lda $dc0d
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a
         lda #100
@@ -86,6 +88,8 @@ solution = """        sei
         lda #$7f
         sta $dc0d
         lda $dc0d
+        lda #$1b
+        sta $d011
         lda #$01
         sta $d01a
         lda #100
@@ -99,15 +103,16 @@ forever jmp forever
 """
 [step.goal]
 kind = "text"
-match = "sei*$d01a*$d012*cli"
-text = "W programie są ustawienia z SEI, $D01A, $D012 i CLI"
+match = "sei*$d011*$d01a*$d012*cli"
+text = "W programie są ustawienia z SEI, $D011, $D01A, $D012 i CLI"
 
 [[step]]
 title = "Dwie procedury"
-text = """Każda procedura musi potwierdzić przerwanie zapisem 1 do $D019, inaczej wywoła się znowu od razu (asystent o tym ostrzega). Pierwsza zaczyna pasek w linii 100 i prosi o drugą w linii 150; druga go kończy i wraca. Obie wychodzą przez $EA81, które przywraca rejestry zachowane przez KERNAL:
+text = """Każda procedura musi potwierdzić przerwanie zapisem 1 do $D019, inaczej wywoła się znowu od razu (asystent o tym ostrzega). Pierwsza zaczyna pasek w linii 100, liczy ramki pod $C000 (żeby było widać, że działa) i prosi o drugą w linii 150; druga go kończy i wraca. Obie wychodzą przez $EA81, które przywraca rejestry zachowane przez KERNAL:
 
 irq1    lda #$01
         sta $d019
+        inc $c000
         lda #$02
         sta $d020
         lda #150
@@ -130,6 +135,7 @@ irq2    lda #$01
         jmp $ea81"""
 solution = """irq1    lda #$01
         sta $d019
+        inc $c000
         lda #$02
         sta $d020
         lda #150
@@ -283,7 +289,7 @@ text = "Program zatrzymał się na twoim punkcie przerwania"
 
 [[step]]
 title = "Krok i podgląd"
-text = "Wykonaj krok (F10) lub wejdź (F11) raz: w rejestrach X rośnie o jeden. Zatrzymaj sesję, gdy skończysz. Przeszedłeś cały cykl: pisz, buduj, uruchom, debuguj."
+text = "Wykonaj krok ({key:stepOver}) lub wejdź ({key:stepInto}) raz: w rejestrach X rośnie o jeden. Zatrzymaj sesję, gdy skończysz. Przeszedłeś cały cykl: pisz, buduj, uruchom, debuguj."
 [step.goal]
 kind = "read"
 text = "Wybierz Dalej, by zakończyć"

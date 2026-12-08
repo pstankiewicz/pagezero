@@ -127,6 +127,9 @@ func (s *state) filesSummary() string {
 	if !f.st.Done {
 		return s.tr.TF("findfiles_running", map[string]any{"Matches": f.st.Matches})
 	}
+	if f.st.Refused {
+		return s.tr.T("too_large_to_index")
+	}
 	if f.st.Matches == 0 {
 		return s.tr.T("findfiles_none")
 	}
