@@ -79,6 +79,7 @@ func (s *state) registerShellCommands() {
 	onEd(ide.CmdViewFoldAll, (*view.Editor).FoldAll)
 	onEd(ide.CmdViewUnfoldAll, (*view.Editor).UnfoldAll)
 	d.On(ide.CmdViewMinimap, func() { s.setMinimap(!s.minimap, true) })
+	d.On(ide.CmdViewWordWrap, s.toggleWrap)
 	d.On(ide.CmdViewAsmInfo, func() { s.setAsmInfo(!s.asmInfo, true) })
 	d.On(ide.CmdViewInlayHints, func() { s.setInlay(!s.inlay, true) })
 	d.On(ide.CmdViewGitMarkers, func() { s.setGitMarkers(!s.gitMarks, true) })
@@ -229,6 +230,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 	}
 	if s.vimShiftActive(gtx) {
 		fs = append(fs[:len(fs):len(fs)], vimShiftFilters...)
+		fs = append(fs, s.keymap.VimAltFilters()...)
 	}
 	for {
 		ev, ok := gtx.Event(fs...)
@@ -245,7 +247,7 @@ func (s *state) handleKeys(gtx layout.Context) {
 		if s.modal != nil || s.np.open || s.setd.open || s.disk.rel.open || s.td != nil || ke.State != key.Press {
 			continue
 		}
-		if s.vimShift(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
+		if s.vimShift(gtx, ke) || s.vimAlt(gtx, ke) || s.vimForward(gtx, ke) || s.petsciiForward(gtx, ke) {
 			continue
 		}
 		c, ok := s.keymap.Match(ke)
@@ -308,7 +310,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		bar := image.Rect(sbw, menuH, sbw+sw, menuH+bodyH)
 		func() {
 			fill(gtx, bar, colBorder)
-			if d, ended := s.exp.bar.drag(gtx, bar, true); d != 0 || ended {
+			if d, ended := s.exp.bar.drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
 				w := s.exp.width + int(float32(d)/gtx.Metric.PxPerDp)
 				s.exp.width = min(max(w, expMinW), int(float32(win.X/2)/gtx.Metric.PxPerDp))
 				if ended {
@@ -462,6 +464,8 @@ func (s *state) snapshot() *ide.WorkspaceState {
 				if t.od != nil {
 					ts.Folds = t.ed.FoldedLines()
 					ts.Top, ts.Left = t.ed.Top(), t.ed.Left()
+					wrap := t.ed.Wrap()
+					ts.Wrap = &wrap
 				}
 				gs.Tabs = append(gs.Tabs, ts)
 			}
@@ -616,6 +620,9 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 	t := &tab{od: od, ed: s.viewFor(od)}
 	if len(ts.Folds) > 0 {
 		t.ed.SetFoldedLines(ts.Folds)
+	}
+	if ts.Wrap != nil {
+		t.ed.SetWrap(*ts.Wrap)
 	}
 	if ts.Top > 0 || ts.Left > 0 {
 		t.ed.SetView(ts.Top, ts.Left)

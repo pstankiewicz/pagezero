@@ -166,7 +166,7 @@ func (s *state) togglePreview() {
 		return
 	}
 	if p.svc == nil {
-		providers := append(preview.Builtin(), preview.External(s.previewTools())...)
+		providers := append(preview.BuiltinShared(s.asmShare), preview.External(s.previewTools())...)
 		p.svc = preview.NewService(preview.Config{Providers: providers, Wake: s.wake})
 		p.iter.SingleLine = true
 		p.iter.Filter = "0123456789"
@@ -267,6 +267,13 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 			return string(data), nil
 		}
 	}
+	// The defines of the default profile, as the gutter and the build use.
+	var defines map[string]int64
+	if p := s.ws.Project; p != nil {
+		if prof, ok := p.Profiles[p.DefaultProfile]; ok {
+			defines = prof.Defines
+		}
+	}
 	head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 32*1024), nil)
 	dialect := pzbuild.ZPAsmDialect(toolchain.ZPAsm, string(head), strings.ToLower(filepath.Ext(entry)))
 	return preview.Request{
@@ -274,6 +281,7 @@ func (s *state) previewRequest(od *openDoc, entry string) preview.Request {
 		Files:   overlaySource{mem: mem, disk: disk},
 		Machine: s.machineProfile(),
 		Dialect: dialect,
+		Defines: defines,
 		Options: s.previewOptions(od, entry),
 	}
 }
@@ -657,6 +665,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	st := view.DefaultStyle
 	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
+	panelSem(s.tr.T("a11y_panel_preview"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &p.tag)
 
 	text := func(x, y, w int, txt string, c color.NRGBA, mono bool) {

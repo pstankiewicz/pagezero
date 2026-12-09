@@ -12,6 +12,11 @@
 //   - Ocean type 1 (5): 16, 32 or 64 banks of 8K ($8000; banks 16 to 31 of a
 //     32-bank cartridge at $A000, as cartconv writes them); GAME is 1 for
 //     64 banks;
+//   - Dinamic (17): 16 banks of 8K at $8000 (128K), 8K mode;
+//   - Fun Play / Power Play (7): 16 banks of 8K at $8000 (128K), 8K mode; the
+//     bank numbers of the packets are the values written to $DE00 (see
+//     FunplayBank);
+//   - GMod2 (60): 64 banks of 8K at $8000 (512K flash), 8K mode;
 //   - EasyFlash (32): up to 64 banks, each with an 8K ROML chip at $8000 and
 //     an 8K ROMH chip at $A000 ($E000 is accepted when reading), flash chips.
 //
@@ -35,8 +40,11 @@ type Hardware uint16
 const (
 	Generic   Hardware = 0
 	Ocean     Hardware = 5
+	Funplay   Hardware = 7
+	Dinamic   Hardware = 17
 	MagicDesk Hardware = 19
 	EasyFlash Hardware = 32
+	GMod2     Hardware = 60
 )
 
 // ChipType is the type field of a CHIP packet.
@@ -106,6 +114,7 @@ const (
 	CodeOutside    Code = "crt_outside"
 	CodeBankCount  Code = "crt_bank_count"
 	CodeUnknownTyp Code = "crt_unknown_type"
+	CodeEAPI       Code = "crt_bad_eapi"
 )
 
 // Error is a problem with a cartridge. Arg is the one value of the message
@@ -147,6 +156,7 @@ var english = map[Code]string{
 	CodeOutside:    "does not fit the cartridge's memory at that address",
 	CodeBankCount:  "bad number of banks",
 	CodeUnknownTyp: "unknown cartridge type",
+	CodeEAPI:       "bad EasyFlash API image",
 }
 
 func fail(c Code, format string, args ...any) *Error {
@@ -324,11 +334,71 @@ func (c *Cartridge) Validate() error {
 			return fail(CodeMode, "EXROM %d, GAME %d", c.Exrom, c.Game)
 		}
 		return nil
+	case Dinamic, GMod2:
+		if c.Exrom != 0 || c.Game != 1 {
+			return fail(CodeMode, "EXROM %d, GAME %d", c.Exrom, c.Game)
+		}
+		n, err := c.uniformBanks(false)
+		if err != nil {
+			return err
+		}
+		if want := fixedBanks(c.Hardware); n != want {
+			return fail(CodeBankCount, "%d (%d)", n, want)
+		}
+		return nil
+	case Funplay:
+		return c.validateFunplay()
 	case EasyFlash:
 		return c.validateEasyFlash()
 	}
 	return fail(CodeHardware, "%d", uint16(c.Hardware))
 }
+
+// fixedBanks is the number of banks of a type that has exactly one size.
+func fixedBanks(h Hardware) int {
+	if h == GMod2 {
+		return 64
+	}
+	return 16
+}
+
+// FunplayBank returns the bank number a Fun Play packet carries for the
+// logical bank 0 to 15 (the 8K block at that position of the 128K image): the
+// value written to $DE00 to select it, as cartconv writes it.
+func FunplayBank(logical int) uint16 {
+	return uint16(logical&7)<<3 | uint16(logical>>3&1)
+}
+
+func (c *Cartridge) validateFunplay() error {
+	if c.Exrom != 0 || c.Game != 1 {
+		return fail(CodeMode, "EXROM %d, GAME %d", c.Exrom, c.Game)
+	}
+	if len(c.Chips) != 16 {
+		return fail(CodeBankCount, "%d (16)", len(c.Chips))
+	}
+	want := map[uint16]bool{}
+	for i := 0; i < 16; i++ {
+		want[FunplayBank(i)] = true
+	}
+	for _, ch := range c.Chips {
+		if len(ch.Data) != BankSize {
+			return fail(CodeSize, "bank %d: %d bytes (8192)", ch.Bank, len(ch.Data))
+		}
+		if ch.Addr != 0x8000 {
+			return fail(CodeAddress, "bank %d at $%04X (expected $8000)", ch.Bank, ch.Addr)
+		}
+		if _, ok := want[ch.Bank]; !ok {
+			if !isFunplayRegister(ch.Bank) {
+				return fail(CodeBank, "%d (not a Fun Play bank number)", ch.Bank)
+			}
+			return fail(CodeDuplicate, "bank %d", ch.Bank)
+		}
+		delete(want, ch.Bank)
+	}
+	return nil
+}
+
+func isFunplayRegister(b uint16) bool { return b < 64 && b&7 < 2 }
 
 func (c *Cartridge) validateGeneric() error {
 	mode := [2]byte{c.Exrom, c.Game}

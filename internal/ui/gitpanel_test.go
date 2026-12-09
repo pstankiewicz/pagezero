@@ -21,6 +21,19 @@ import (
 	"pagezero/internal/settings"
 )
 
+// gitQuietConfig writes a global git config that switches off the automatic
+// gc and maintenance a commit may start in the background: it can still be
+// writing under .git/objects when the test ends and t.TempDir is removed
+// ("directory not empty").
+func gitQuietConfig(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(p, []byte("[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // gitEnvUI isolates the git of the tests from the machine's configuration.
 func gitEnvUI(t *testing.T) string {
 	t.Helper()
@@ -29,7 +42,7 @@ func gitEnvUI(t *testing.T) string {
 		t.Skip("git is not installed")
 	}
 	for k, v := range map[string]string{
-		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_CONFIG_GLOBAL": gitQuietConfig(t), "GIT_CONFIG_SYSTEM": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME": "Tester", "GIT_AUTHOR_EMAIL": "t@example.com",
 		"GIT_COMMITTER_NAME": "Tester", "GIT_COMMITTER_EMAIL": "t@example.com",
 		"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "init.defaultBranch", "GIT_CONFIG_VALUE_0": "main",

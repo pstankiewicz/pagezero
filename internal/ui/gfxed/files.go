@@ -84,6 +84,9 @@ type FileInfo struct {
 	Load   uint16 // load address of .64c, Koala, Art Studio and OCP files
 	// BinColour: a raw screen file had colour bytes after the screen codes.
 	BinColour bool
+	// BinChars is the number of characters of a raw charset file shorter than
+	// 256 (0 for a whole set); only these are written back.
+	BinChars int
 	// Petmate keeps the screens of the project; Screen is the one edited.
 	Petmate []gfxfile.PetmateScreen
 	Screen  int
@@ -114,7 +117,9 @@ func (e *AmbiguousError) Error() string {
 // Choices lists the ways a raw .bin file of size bytes can be read.
 func Choices(size int) []Choice {
 	var cs []Choice
-	if size == gfx.CharsetBytes {
+	// A short charset is offered when the size is not also one of sprites
+	// (a multiple of 63 or 64 bytes): those open as sprites, as before.
+	if size == gfx.CharsetBytes || (size > 0 && size < gfx.CharsetBytes && size%8 == 0 && size%gfx.SpriteBlock != 0 && size%gfx.SpriteBytes != 0) {
 		cs = append(cs,
 			Choice{ID: "gfx_choice_charset", Kind: KindCharset},
 			Choice{ID: "gfx_choice_charset_mc", Kind: KindCharset, Multi: true})
@@ -268,6 +273,10 @@ func readBin(fi *FileInfo, data []byte, choice *Choice) (any, error) {
 func BuildBin(fi *FileInfo, data []byte, c Choice) (any, error) {
 	switch c.Kind {
 	case KindCharset:
+		fi.BinChars = 0
+		if len(data) < gfx.CharsetBytes {
+			fi.BinChars = len(data) / 8
+		}
 		return gfxfile.ReadCharsetBin(data, c.Multi)
 	case KindScreen:
 		fi.BinColour = len(data) == 2*gfx.Cells
@@ -292,7 +301,11 @@ func (e *Editor) Encode(path string) ([]byte, Format, error) {
 	case FormatBin:
 		switch m := e.model().(type) {
 		case *gfx.Charset:
-			return gfxfile.WriteCharsetBin(m), f, nil
+			b := gfxfile.WriteCharsetBin(m)
+			if n := e.File.BinChars; n > 0 && e.File.Format == FormatBin && n*8 < len(b) {
+				b = b[:n*8]
+			}
+			return b, f, nil
 		case *gfx.TextScreen:
 			return gfxfile.WriteScreenBin(m, e.File.BinColour || e.File.Format != FormatBin), f, nil
 		case *gfx.SpriteSet:

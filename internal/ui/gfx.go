@@ -23,6 +23,7 @@ import (
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/live"
 	"pagezero/internal/ide"
+	"pagezero/internal/tilegen"
 	"pagezero/internal/ui/gfxed"
 )
 
@@ -152,6 +153,11 @@ func (s *state) wireGfx(t *gfxTab) {
 		return int(a), err
 	}
 	ed.FontsFn = s.fonts
+	if ed.Kind == gfxed.KindTiles {
+		// The character set of a project that has a [[tiles]] entry is the
+		// label the generated include file gives it, as the last build knows it.
+		ed.LabelAddr = func() (int, bool) { return s.labelAddr(s.tilesCharsLabel(ed.File.Path)) }
+	}
 	if ed.Kind == gfxed.KindScreen {
 		ed.SetFonts(s.fonts())
 	}
@@ -219,8 +225,24 @@ func (s *state) askOpen() {
 	s.ask(s.tr.T("gfx_open_prompt"), "", nil, func(text string) { s.openGfxFile(text) })
 }
 
+// gfxRefused reports, in the status bar, that the project's machine has no
+// VIC-II: the graphics editors (sprites, character sets, tiles, bitmaps, FLI)
+// and the picture import are the C64's. The commands are off then
+// (c64OnlyCommand); this covers the explorer, drops and typed paths.
+func (s *state) gfxRefused() bool {
+	m := s.machineProfile()
+	if m.IsC64() {
+		return false
+	}
+	s.status = s.tr.TF("status_c64_only_gfx", map[string]any{"Machine": m.ShortName})
+	return true
+}
+
 // openGfxFile opens a graphics file: path may be typed by the user.
 func (s *state) openGfxFile(path string) {
+	if s.gfxRefused() {
+		return
+	}
 	abs, err := s.resolveUserPath(path)
 	if err != nil {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": path, "Err": err})
@@ -512,7 +534,11 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 	}
 	x = lbl(a.label, x)
 	if a.hasText {
-		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(420), size.X-gtx.Dp(8)), h-gtx.Dp(3))
+		width := 420
+		if len(a.buttons) > 0 {
+			width = 150
+		}
+		r := image.Rect(x, gtx.Dp(3), min(x+gtx.Dp(unit.Dp(width)), size.X-gtx.Dp(8)), h-gtx.Dp(3))
 		paint.FillShape(gtx.Ops, colBg, clip.Rect(r).Op())
 		st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops)
 		g := gtx
@@ -522,7 +548,10 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		m.Color = colText
 		m.Layout(g)
 		st.Pop()
-		return layout.Dimensions{Size: size}
+		if len(a.buttons) == 0 {
+			return layout.Dimensions{Size: size}
+		}
+		x = r.Max.X + gtx.Dp(8)
 	}
 	for i, b := range a.buttons {
 		w := gtx.Dp(unit.Dp(len([]rune(b.label))*7 + 18))
@@ -544,6 +573,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 			}
 		}
 		cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
+		btnSem(b.label).add(gtx.Ops)
 		event.Op(gtx.Ops, hit)
 		cl.Pop()
 		st.Pop()
@@ -574,4 +604,22 @@ func (t *gfxTab) doc() *document.Document {
 		return nil
 	}
 	return t.link.od.doc
+}
+
+// tilesCharsLabel is the label of the character images in the include file of
+// the [[tiles]] entry of the .ctm file abs, or "".
+func (s *state) tilesCharsLabel(abs string) string {
+	p := s.ws.Project
+	if p == nil || abs == "" {
+		return ""
+	}
+	rel, ok := p.Rel(abs)
+	if !ok {
+		return ""
+	}
+	e, ok := p.TilesByFile(rel)
+	if !ok || e.Include == "" {
+		return ""
+	}
+	return tilegen.Prefix(e.Out) + "_chars"
 }

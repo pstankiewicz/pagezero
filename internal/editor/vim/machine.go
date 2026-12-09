@@ -118,11 +118,21 @@ type Host interface {
 	Format(src []byte) ([]byte, bool)
 }
 
+// ScreenHost is a Host whose view can wrap lines: gj and gk then move by
+// screen rows instead of lines.
+type ScreenHost interface {
+	// StepScreen moves n screen rows (negative: up) from offset pos and
+	// returns the new offset; ok is false when lines are not wrapped.
+	StepScreen(pos, n int) (int, bool)
+}
+
 // Shared is the Vim state of a window, shared by every editor view.
 type Shared struct {
 	Opt  Options
 	regs registers
-	maps []mapping
+	// ideKeys are the letters whose Ctrl key goes to the IDE (ide_keys).
+	ideKeys [26]bool
+	maps    []mapping
 
 	lastSearch  string       // the last search pattern
 	searchDir   int          // 1 forward (/), -1 backward (?)

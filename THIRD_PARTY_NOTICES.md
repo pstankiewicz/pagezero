@@ -314,6 +314,42 @@ instruction, none ends inside one, no routine lacks an entry) when the ROM
 images of a VICE installation are present, and in every run that every entry
 has a text of its own in both languages.
 
+## gopher-lua and Lua 5.1 (user scripts)
+
+User scripts (`internal/scripts`) run on **gopher-lua v1.1.1**
+(https://github.com/yuin/gopher-lua), a Lua 5.1 interpreter in Go, linked as a
+Go module (not copied into this repository). Its licence:
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2015 Yusuke Inuzuka
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The pattern matcher and `string.format` of the sandbox
+(`internal/scripts/strlib.go`) are a Go port of the matching code of
+`lstrlib.c` of **Lua 5.1.5** (https://www.lua.org), Copyright (C) 1994-2012
+Lua.org, PUC-Rio, under the same MIT terms as above (with that copyright
+line). The port adds a depth limit, a deadline check and size limits.
+
 ## Go modules and embedded fonts
 
 The binary links Go modules (Gio, BurntSushi/toml, go-i18n, golang.org/x/*,
@@ -322,13 +358,23 @@ are listed in `go.mod` and `go.sum` and are not copied into this repository.
 
 Gio itself is not taken from the module cache: `third_party/gioui.org` is a copy
 of `gioui.org` v0.10.3 (Unlicense OR MIT; the license text is in its `LICENSE`)
-that the root `go.mod` uses through a `replace`. **It is modified** in two
-files: `app/os_wayland.go` keeps the drag and drop offers instead of destroying
-them, so that drags are not cancelled on wlroots compositors, and
+that the root `go.mod` uses through a `replace`. **It is modified**:
+`app/os_wayland.go` keeps the drag and drop offers instead of destroying them,
+so that drags are not cancelled on wlroots compositors, and
 `app/os_macos.go` converts window sizes with the scale of the window's own
 screen. The changes are `third_party/gioui.org/pagezero-wayland-dnd.patch` and
 `third_party/gioui.org/pagezero-macos-scale.patch`, explained in
-`third_party/gioui.org/PAGEZERO.md`. The notices of the original files are kept.
+`third_party/gioui.org/PAGEZERO.md`. `app/os_macos.go` also types held keys
+without the input method (new files `app/keyrepeat.go` and
+`app/keyrepeat_test.go`, `third_party/gioui.org/pagezero-macos-keyrepeat.patch`)
+and skips the redraw on a screen change when the scale stays the same
+(`third_party/gioui.org/pagezero-macos-screenchange.patch`), and asks for a
+redraw instead of drawing at the start of a full screen transition (new file
+`app/fullscreen_test.go`, `third_party/gioui.org/pagezero-macos-fullscreen.patch`).
+`widget/editor.go`
+gives an editor an accessible name (`Editor.SemanticLabel`,
+`third_party/gioui.org/pagezero-editor-label.patch`). The notices of the
+original files are kept.
 
 The native file and folder dialogs (File > Open File, Open Folder, Save As)
 use `gioui.org/x/explorer` (Unlicense OR MIT, the same terms as Gio itself).

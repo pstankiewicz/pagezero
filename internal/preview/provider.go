@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"pagezero/internal/asmshare"
 	"pagezero/internal/lang"
 	"pagezero/internal/machine"
 	"pagezero/internal/zpasm"
@@ -27,6 +28,9 @@ type Request struct {
 	Machine machine.Profile
 	// Dialect is the assembler syntax for the assembler provider.
 	Dialect zpasm.Dialect
+	// Defines are the numeric symbols of the project's default profile for
+	// the assembler provider, as the gutter and the build pass them.
+	Defines map[string]int64
 	// Options is for providers that run an external tool: the compiler and
 	// its flags from the project (never taken from project files as a program
 	// name; see the spec). Unused by the built-in providers.
@@ -88,8 +92,12 @@ type Chooser interface {
 }
 
 // Builtin returns the providers that run inside PageZero.
-func Builtin() []Provider {
-	return []Provider{Asm{}, SBasic{}, Basic{}}
+func Builtin() []Provider { return BuiltinShared(nil) }
+
+// BuiltinShared is Builtin with an assembler provider that shares its
+// assemblies through sh (see asmshare).
+func BuiltinShared(sh *asmshare.Shared) []Provider {
+	return []Provider{Asm{Shared: sh}, SBasic{}, Basic{}}
 }
 
 // readEntry reads the entry file and enforces MaxSource.

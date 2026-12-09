@@ -274,13 +274,16 @@ func (h vimHost) Redo() bool {
 	return h.e.Buf.Version() != v
 }
 
-func (h vimHost) View() (top, rows int) { return h.e.top, max(h.e.visLines, 1) }
+func (h vimHost) View() (top, rows int) { return h.e.top, h.e.linesOnScreen() }
 
 func (h vimHost) SetTop(line int) {
-	h.e.top = min(max(line, 0), h.e.Buf.Lines()-1)
+	h.e.setTop(min(max(line, 0), h.e.Buf.Lines()-1))
 }
 
 func (h vimHost) StepVisible(line, n int) int { return h.e.stepVisible(line, n) }
+
+// StepScreen moves n screen rows for gj and gk (vim.ScreenHost).
+func (h vimHost) StepScreen(pos, n int) (int, bool) { return h.e.StepScreen(pos, n) }
 
 func (h vimHost) Fold(op vim.FoldOp, line int) {
 	e := h.e

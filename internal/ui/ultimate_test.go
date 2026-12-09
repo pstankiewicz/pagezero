@@ -8,6 +8,7 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
+	"pagezero/internal/settings"
 	"pagezero/internal/ultimate"
 )
 
@@ -26,6 +27,11 @@ func TestUltimateMessages(t *testing.T) {
 			{Kind: ide.KindUltimateFailed, Err: errors.New("x")},
 			{Kind: ide.KindTesting},
 			{Kind: ide.KindTestOK, Version: "0.1"},
+			{Kind: ide.KindChecking},
+			{Kind: ide.KindCheckOK, Version: "0.1"},
+			{Kind: ide.KindCheckOK, Version: "0.1", Password: settings.PasswordMigrated},
+			{Kind: ide.KindSent, Password: settings.PasswordInFile},
+			{Kind: ide.KindTestOK, PasswordWarn: true},
 			{Kind: ide.KindNoUltimate, SettingsKey: "ultimate.host", SettingsPath: "/x/settings.toml"},
 		}
 		for _, st := range sts {
@@ -35,12 +41,12 @@ func TestUltimateMessages(t *testing.T) {
 			}
 		}
 		for _, e := range []error{ultimate.ErrUnauth, ultimate.ErrTimeout, ultimate.ErrTooLarge, ultimate.ErrBadFile,
-			ultimate.ErrRedirected, ultimate.ErrBigAnswer, ultimate.ErrNoAddress, ultimate.ErrNoPrompt, fmt.Errorf("wrapped: %w", ultimate.ErrUnauth)} {
+			ultimate.ErrRedirected, ultimate.ErrBigAnswer, ultimate.ErrNoAddress, ultimate.ErrNoPrompt, ultimate.ErrCheckFailed, fmt.Errorf("wrapped: %w", ultimate.ErrUnauth)} {
 			if got := s.ultimateErr(e); got == "" || strings.HasPrefix(got, "ultimate_err_") || strings.HasPrefix(got, "ultimate:") {
 				t.Errorf("%s %v: %q", lang, e, got)
 			}
 		}
-		for _, c := range []ide.Command{ide.CmdRunUltimate, ide.CmdTestUltimate} {
+		for _, c := range []ide.Command{ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate} {
 			if got := s.cmdTitle(c); got == "" || strings.HasPrefix(got, "cmd_") {
 				t.Errorf("%s %s: %q", lang, c, got)
 			}

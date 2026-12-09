@@ -141,7 +141,7 @@ func newIncr(p *project.Project, t *project.Target, lang project.Language, profi
 	if err != nil {
 		return in
 	}
-	w("target", string(tj), "profile", profile, "lang", string(lang), "machine", p.Machine,
+	w("target", string(tj), "profile", profile, "lang", string(lang), "machine", p.Machine, "expansion", p.Expansion,
 		"debug", strconv.FormatBool(debug), "fold", strconv.FormatBool(project.FoldCase()))
 	names := make([]string, 0, len(prof.Defines))
 	for n := range prof.Defines {

@@ -2,9 +2,11 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -15,6 +17,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"pagezero/internal/machine"
 	"pagezero/internal/templates"
 )
 
@@ -36,6 +39,11 @@ type newProject struct {
 	create hit
 	cancel hit
 	rows   []*hit
+	// exp is the chosen RAM expansion (an index into the template's
+	// Expansions) of a template for a machine that has them; expBtn
+	// cycles it.
+	exp    int
+	expBtn hit
 	// last remembers the parent folder between uses of the dialog.
 	last string
 }
@@ -100,7 +108,11 @@ func (s *state) createProject() {
 		return
 	}
 	name := np.ed.Text()
-	dir, err := templates.Create(np.list[np.sel].ID, name, np.parent)
+	var opt templates.Options
+	if exps := np.list[np.sel].Expansions(); len(exps) > 0 {
+		opt.Expansion = exps[min(max(np.exp, 0), len(exps)-1)]
+	}
+	dir, err := templates.CreateWith(np.list[np.sel].ID, name, np.parent, opt)
 	if err != nil {
 		np.err = s.newProjectError(err)
 		return
@@ -114,6 +126,20 @@ func (s *state) browseNewProject() {
 	s.ask1(s.dlg.chooseFolder, func(p string) {
 		s.np.parent, s.np.err = p, ""
 	})
+}
+
+// expansionText names a RAM expansion of the VIC-20 in the dialog, with the
+// address BASIC (and the program) starts at.
+func (s *state) expansionText(exp string) string {
+	m, ok := machine.VIC20For(exp)
+	if !ok {
+		return exp
+	}
+	load := fmt.Sprintf("$%04X", m.BasicStart)
+	if exp == "none" {
+		return s.tr.TF("newproj_exp_none", map[string]any{"Load": load})
+	}
+	return s.tr.TF("newproj_exp_size", map[string]any{"Size": strings.TrimSuffix(exp, "k"), "Load": load})
 }
 
 // templateTitle and templateDesc are the translated texts of a template.
@@ -144,6 +170,8 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_cart_8k_title")
 	case "cart-easyflash":
 		return s.tr.T("template_cart_easyflash_title")
+	case "vic20-asm":
+		return s.tr.T("template_vic20_asm_title")
 	}
 	return id
 }
@@ -174,6 +202,8 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_cart_8k_desc")
 	case "cart-easyflash":
 		return s.tr.T("template_cart_easyflash_desc")
+	case "vic20-asm":
+		return s.tr.T("template_vic20_asm_desc")
 	}
 	return ""
 }
@@ -242,10 +272,19 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	titleH := s.textH(gtx, titleSp)
 	descH := 2 * s.textH(gtx, descSp)
 	btnH := gtx.Dp(28)
-	boxH := pad + titleH + gap + s.textH(gtx, bodySp) + gap/2 + len(np.list)*rowH + gap + descH + gap +
+	// A template for a machine with RAM expansions gets a row to pick one.
+	var exps []string
+	if np.sel >= 0 && np.sel < len(np.list) {
+		exps = np.list[np.sel].Expansions()
+	}
+	expH := 0
+	if len(exps) > 0 {
+		expH = fieldH + gap
+	}
+	boxH := expH + pad + titleH + gap + s.textH(gtx, bodySp) + gap/2 + len(np.list)*rowH + gap + descH + gap +
 		fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/4, 0), (win.X+boxW)/2, max((win.Y-boxH)/4, 0)+boxH)
-	_ = area(gtx, &np.box, box, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -258,7 +297,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 
 	for i, t := range np.list {
 		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range area(gtx, np.rows[i], r, pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, np.rows[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: i == np.sel}) {
 			if pe.Kind == pointer.Press {
 				np.sel = i
 				gtx.Execute(op.InvalidateCmd{})
@@ -290,6 +329,23 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	}
 	y += descH + gap
 
+	// The RAM expansion: a button that steps through them.
+	if len(exps) > 0 {
+		np.exp = min(max(np.exp, 0), len(exps)-1)
+		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, colDim, labelW)
+		label := s.expansionText(exps[np.exp])
+		er := image.Rect(x0+labelW, y, x0+labelW+s.textW(gtx, label, bodySp)+2*gtx.Dp(14), y+fieldH)
+		for _, pe := range area(gtx, &np.expBtn, er, pointer.Press, pointer.CursorPointer) {
+			if pe.Kind == pointer.Press {
+				np.exp = (np.exp + 1) % len(exps)
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
+		fill(gtx, er, colHover)
+		s.drawText(gtx, image.Pt(er.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), label, bodySp, colText, 0)
+		y += expH
+	}
+
 	// The name.
 	s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_name"), bodySp, colDim, labelW)
 	in := image.Rect(x0+labelW, y, box.Max.X-pad, y+fieldH)
@@ -299,6 +355,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+		np.ed.SemanticLabel = s.tr.T("newproj_name")
 		m := material.Editor(s.th, &np.ed, "")
 		m.TextSize, m.Color = bodySp, colText
 		m.Layout(g)
@@ -310,7 +367,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	bl := s.tr.T("newproj_browse")
 	bw := s.textW(gtx, bl, bodySp) + 2*gtx.Dp(14)
 	br := image.Rect(box.Max.X-pad-bw, y, box.Max.X-pad, y+fieldH)
-	for _, pe := range area(gtx, &np.browse, br, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &np.browse, br, pointer.Press, pointer.CursorPointer, btnSem(bl)) {
 		if pe.Kind == pointer.Press {
 			s.browseNewProject()
 			gtx.Execute(op.InvalidateCmd{})
@@ -334,7 +391,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kw := s.textW(gtx, kl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	kr := image.Rect(cr.Min.X-gap-kw, y, cr.Min.X-gap, y+btnH)
-	for _, pe := range area(gtx, &np.create, cr, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &np.create, cr, pointer.Press, pointer.CursorPointer, btnSem(cl)) {
 		if pe.Kind == pointer.Press {
 			s.createProject()
 			gtx.Execute(op.InvalidateCmd{})
@@ -343,7 +400,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			}
 		}
 	}
-	for _, pe := range area(gtx, &np.cancel, kr, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &np.cancel, kr, pointer.Press, pointer.CursorPointer, btnSem(kl)) {
 		if pe.Kind == pointer.Press {
 			s.closeNewProject()
 			gtx.Execute(op.InvalidateCmd{})

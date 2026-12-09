@@ -1,0 +1,12 @@
+targets[0].sources: at least one source is required
+targets[1].sources: at least one source is required
+targets[2].sources: at least one source is required
+targets[3].chips: a cartridge target needs at least one entry in chips
+sid_chips: sid_chips is for C64 projects only, not for machine "vic20"
+tiles: tiles is for C64 projects only, not for machine "vic20"
+targets[0].language: c is for C64 projects only, not for machine "vic20"
+targets[1].dialect: simons is for C64 projects only, not for machine "vic20"
+targets[1].compiler: mospeed is for C64 projects only, not for machine "vic20"
+targets[2].assembler: ca65 is for C64 projects only, not for machine "vic20"
+targets[2].pack: pack is for C64 projects only, not for machine "vic20"
+targets[3].language: cart is for C64 projects only, not for machine "vic20"

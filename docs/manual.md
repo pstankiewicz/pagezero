@@ -46,9 +46,11 @@ Contents:
     - 8.5 [Packing a program (exomizer and others)](#85-packing-a-program-exomizer-and-others)
     - 8.6 [Incremental build](#86-incremental-build)
     - 8.7 [One file for a project (`.pzproj`) and portability](#87-one-file-for-a-project-pzproj-and-portability)
+    - 8.8 [VIC-20 projects](#88-vic-20-projects)
 9. [The window and the editor](#9-the-window-and-the-editor)
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
+    - 10.1 [6502 unit tests](#101-6502-unit-tests)
 11. [Debugger](#11-debugger)
 12. [Profiler and raster timeline](#12-profiler-and-raster-timeline)
 13. [Documentation of every memory cell](#13-documentation-of-every-memory-cell)
@@ -60,6 +62,7 @@ Contents:
     - 14.5 [Exports as a program, as C and as bytes](#145-exports-as-a-program-as-c-and-as-bytes)
     - 14.6 [The same asset in two groups](#146-the-same-asset-in-two-groups)
 - 14b. [Programmer's tools](#14b-programmers-tools)
+- 14c. [User scripts (Lua)](#14c-user-scripts-lua)
 15. [Music and SID](#15-music-and-sid)
     - 15.1 [The SID panel (`View > SID`)](#151-the-sid-panel-view--sid)
     - 15.2 [HVSC browser](#152-hvsc-browser)
@@ -101,7 +104,7 @@ disk images, cartridges and the graphics editors need nothing else besides
 VICE for running.
 
 Memory and speed goals of the program: it starts in under 300 ms, uses under
-70 MB of RAM without a project (under 120 MB with a 50-file project) and uses
+75 MB of RAM without a project (under 120 MB with a 50-file project) and uses
 no CPU when idle.
 
 ## 2. The packages
@@ -357,6 +360,11 @@ Windows example: `c64 = 'C:\Tools\GTK3VICE-3.10\bin\x64sc.exe'` (use single
 quotes so that backslashes stay as they are). Check with `which x64sc`
 (macOS, Linux) or `where x64sc` (Windows).
 
+A VIC-20 project ([section 8.8](#88-vic-20-projects)) runs in VICE's `xvic`,
+found the same way: the setting `vice.vic20`, else the plain name `xvic`
+(`xvic.exe`) in `PATH` and the folders above. `xvic` comes with every VICE
+install.
+
 **ROMs.** PageZero ships no ROM. When a feature needs a ROM image, PageZero
 reads it from the data directory of the same VICE installation, from the
 folder `C64` there (`chargen`, `basic`, `kernal`). This is used for the
@@ -424,6 +432,7 @@ language = ""                 # "en" or "pl"; empty means the system language (s
 
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
+vic20 = "/path/to/xvic"       # the emulator for the machine "vic20" (section 8.8)
 
 [emulator]
 video = "pal"                 # "pal" (default) or "ntsc"
@@ -459,6 +468,7 @@ petscii_glyphs = true         # {clr} and friends in strings as C64 characters
 petscii_charset = "lower"     # "lower" or "upper"
 vim = false                   # the Vim mode, see "Vim mode" in section 9
 inlay_hints = true            # hints after the lines: addresses, values, BASIC names
+word_wrap = "text"            # new tabs wrap long lines: "text" (text and Markdown), "on", "off"
 
 [format]                      # Edit > Format Document
 asm_mnemonic = 8              # columns, 0-based
@@ -521,7 +531,7 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and the program paths: VICE (`x64sc`), Java, `KickAss.jar`, ACME,
+stops with a run time error, on by default) and the program paths: VICE (`x64sc`, and `xvic` for the VIC-20), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
 sidreloc, clangd and git. Click a row to select it. For a program, type the
 path in the field and press Enter or Save, or press **Detect**: PageZero looks
@@ -847,7 +857,8 @@ message says that programs are set in your user settings.
 
 ```toml
 name = "demo"                 # default: the folder name
-machine = "c64"               # the only machine a project builds and runs for
+machine = "c64"               # "c64" (the default) or "vic20" (section 8.8)
+expansion = "8k"              # VIC-20 only: none, 3k, 8k, 16k, 24k, 32k (default none)
 default_profile = "debug"     # "debug" or "release"
 sid_chips = [0xD420, 0xDE00]  # extra SID chips for VICE, addresses only (section 15.7)
 
@@ -912,6 +923,7 @@ A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-mus
 | Prog8 | prog8c and Java |
 | Intro with music and a logo | nothing |
 | 8K cartridge, EasyFlash cartridge with two banks | nothing |
+| VIC-20 machine code (hello), with a choice of RAM expansion | nothing (VICE's `xvic` to run) |
 
 The templates that need a compiler or Java were not built here with those
 tools; the ones that need nothing build with the built-in tools.
@@ -1039,6 +1051,49 @@ A project can be moved to another computer as a single file.
 A project in a Git repository needs none of this to travel; the check is for
 finding what would break there too.
 
+### 8.8 VIC-20 projects
+
+A project with `machine = "vic20"` builds for the Commodore VIC-20 and runs
+in VICE's `xvic` ([section 5](#5-vice-and-the-roms)). The RAM expansion of the
+project, `expansion`, decides where BASIC, the screen and the colour RAM are,
+as the VIC-20's KERNAL arranges them at power-on:
+
+- `none` (the default): BASIC from `$1001` to `$1DFF`, screen at `$1E00`,
+  colour RAM at `$9600`;
+- `3k`: 3 KiB at `$0400`; BASIC from `$0401`, the screen stays at `$1E00`;
+- `8k`, `16k`, `24k`: 8 KiB blocks from `$2000`; BASIC from `$1201` to
+  `$3FFF`, `$5FFF` or `$7FFF`, screen at `$1000`, colour RAM at `$9400`;
+- `32k`: as `24k`, plus 8 KiB of RAM at `$A000` that BASIC does not use.
+
+PageZero starts `xvic` with the matching `-memory` option and the VIC-20
+model of your video setting (`vic20pal` or `vic20ntsc`). A BASIC target is
+tokenized for the BASIC start of the expansion. An assembler program sets its
+own load address: the template `VIC-20 machine code (hello)`
+([section 8.3](#83-templates)) asks for the expansion and writes the right
+address, the `10 SYS` line and the screen and colour addresses into the
+source. If you change `expansion` later, change those addresses too.
+
+What works on a VIC-20 project: building (BASIC V2, structured BASIC, the
+assemblers except ca65), running, debugging machine code (breakpoints,
+stepping, watchpoints, memory, call stack, history, profiler, heat map with
+its exact write count), the
+memory map with the VIC-20's areas (character ROM, I/O, colour RAM, the
+expansion's empty blocks marked "no RAM", BASIC and KERNAL ROMs), the I/O
+panel and the hover with the VIC (6560/6561, `$9000-$900F`) and the two 6522
+VIAs (`$9110` and `$9120`), bit by bit, and the timing of the VIC-20 (71
+cycles and 312 lines PAL, 65 cycles and 261 lines NTSC).
+
+What is for the C64 only and is off in a VIC-20 project: C and Prog8, MOSpeed,
+ca65, packing, cartridges, Simons' BASIC and TSB, tunes, SID chips and tile
+exports (`[[tiles]]`) (a `pagezero.toml` with them shows a problem), the SID
+panel, the graphics editors and the picture import (also a graphics file
+opened from the explorer or dropped: the status bar says why), the Ultimate
+(Run and Check), the C64 screen, SID and graphics tabs of the debugger, the
+run time watch of a plain run and debugging BASIC line by line (a BASIC
+program runs, but `Debug` says that BASIC is debugged on the C64 only). 6502
+tests run without the C64 ROMs, so a test that calls a ROM routine is
+marked "needs the ROMs" or reports a jump into empty memory.
+
 ## 9. The window and the editor
 
 The window is drawn by PageZero, so it looks the same on all three systems.
@@ -1113,10 +1168,31 @@ The one exception is the menu bar on a Mac, which is the system's.
 - Piece-table buffer, unlimited undo, large files, line endings (LF, CRLF) kept
   as the file has them.
 - Multiple carets (Mod+D adds the next occurrence, Mod+Shift+L all
-  occurrences, Ctrl+Alt+Up/Down add a caret above or below, Esc goes back to
+  occurrences, Alt+Up/Down add a caret above or below, Esc goes back to
   one), column selection, code folding (Mod+Shift+[ and ], Mod+K Mod+0 and
   Mod+K Mod+J for all), a minimap (`View > Show Minimap`), auto-indent.
-- Long lines scroll sideways (there is no wrapping): swipe sideways on a
+- **Word wrap** (`View > Word Wrap`, Alt+Z; Cmd+Alt+Z on a Mac): long lines
+  are shown on as many rows as they need instead of scrolling sideways. A
+  line breaks after a space or a tab; a word wider than the view breaks
+  anywhere. The rows after the first keep the indentation of the line (in
+  BASIC also the line number), up to half the width. Each tab has its own
+  setting and the session remembers it; a split view starts like the view it
+  came from. New tabs follow `[editor] word_wrap` in `settings.toml`:
+  `"text"` (the default) wraps plain text and Markdown files and not code,
+  `"on"` wraps every file, `"off"` none. While wrapping:
+  - Up and Down move by screen row, and so do Page Up and Page Down, the
+    wheel, and Add Caret Above and Below.
+  - Home goes to the start of the row, a second Home to the first non-blank
+    of the line (then its start); End goes to the end of the row, a second
+    End to the end of the line (as in VS Code).
+  - The line number, breakpoints, the lightbulb, the assembler columns and
+    the fold marker are on the first row of a line; the change bar and the
+    heat map cover all its rows. The fold "…" marker and the inlay hint come
+    after the last row.
+  - In Vim mode `j` and `k` still move by line, as in Vim; `gj` and `gk`
+    move by screen row.
+  - The minimap keeps one row per line.
+- Without word wrap, long lines scroll sideways: swipe sideways on a
   trackpad, or hold Shift and turn the wheel. The caret is always kept in
   view, with a few columns of margin (typing, arrows, Home and End, search,
   go to line, jump to an error). The line numbers and the other gutter
@@ -1317,7 +1393,7 @@ the mode is off, nothing of it is loaded.
     an underline in replace and operator-pending mode.
 - **Motions and text objects:**
   - `h j k l w b e W B E ge 0 ^ $ f t F T ; , % gg G { } ( ) H M L * # n N`
-    and counts.
+    and counts. With word wrap on, `gj` and `gk` move by screen row.
   - The operators `d c y > < = g~ gu gU g?`, and `.` to repeat. In
     assembler files `=` aligns the lines in the columns of Format Document.
   - The filter `!`, the formatters `gq` and `gw`, and `zf`:
@@ -1466,32 +1542,42 @@ has the keyboard:
 | Ctrl+H | Ctrl+Shift+H | Replace | (nothing) |
 
 In Vim mode the menus and the palette show the key that works: Ctrl+Shift+letter,
-or no key for a command that lost its key.
+Alt+letter (below), or the plain Ctrl+letter for a key you hand to the IDE
+(`ide_keys`, below).
 
 A Ctrl+Shift+letter that the keymap already binds keeps its own command. The
-command of Ctrl+letter then has no key in Vim mode. Use the menus, the palette,
-a Vim command, or `:name` with the command's identifier. A command line that
-starts with `:` runs it. With the VS Code keymap:
+command of Ctrl+letter then gets **Alt+letter** in Vim mode (Alt+F for Find,
+Alt+B, Alt+P, Alt+G ...). Vim does not use Alt, so no Vim key is lost. A letter
+that already has its own Alt binding keeps it, and `"Alt+F" = ""` in
+`keymap.toml` frees it; the command then gets **Alt+Shift+letter** (Undo is
+on Alt+Shift+Z, because Alt+Z is Word Wrap). These keys always work and need no setup; macOS is
+unchanged (the IDE uses Cmd there). They also work with `:name` (the
+command's identifier) and the palette. With the VS Code keymap:
 
-| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
-| --- | --- | --- | --- |
-| Ctrl+B | Toggle Explorer | Build | `View > Explorer`, `:view.explorer` |
-| Ctrl+F | Find | Find in Files | `/` (Vim search), `Edit > Find`, `:edit.find` |
-| Ctrl+G | Go to Line | Toggle Git Panel | `:N` (Vim), `:go.line`, the palette |
-| Ctrl+P | Go to File | Command Palette | `:go.quickOpen`, the palette |
-| Ctrl+Z | Undo | Redo | `u` (Vim undo), `Edit > Undo` |
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Key in Vim mode | Also |
+| --- | --- | --- | --- | --- |
+| Ctrl+B | Toggle Explorer | Build | Alt+B | `:view.explorer` |
+| Ctrl+F | Find | Find in Files | Alt+F | `/` (Vim search), `:edit.find` |
+| Ctrl+G | Go to Line | Toggle Git Panel | Alt+G | `:N` or `NG` (Vim), `:go.line` |
+| Ctrl+P | Go to File | Command Palette | Alt+P | `:go.quickOpen` |
+| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
+| Ctrl+Z | Undo | Redo | Alt+Shift+Z (Alt+Z is Word Wrap) | `u` (Vim undo), `Edit > Undo` |
+
+Go to Line is on Alt+G in Vim mode; `:42` and `42G` also jump to a line
+(`G` alone goes to the last line).
 
 With the JetBrains keymap, Ctrl+Shift+letter likewise runs the command of
 Ctrl+letter (Copy, Paste, Cut, Go to Definition on Ctrl+Shift+B ...). These keys keep their own commands:
 
-| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Reach the lost command with |
-| --- | --- | --- | --- |
-| Ctrl+A | Select All | Command Palette | `ggVG`, `Edit > Select All`, `:edit.selectAll` |
-| Ctrl+F | Find | Find in Files | `/`, `Edit > Find`, `:edit.find` |
-| Ctrl+G | Go to Line | Go to Address | `:N` (Vim), `:go.line`, the palette |
-| Ctrl+N | New File | Go to File | `:enew`, `File > New File` |
-| Ctrl+R | Replace | Replace in Files | `:s`, `Edit > Replace`, `:edit.replace` |
-| Ctrl+Z | Undo | Redo | `u`, `Edit > Undo` |
+| Ctrl+letter | Lost command | Ctrl+Shift+letter keeps | Key in Vim mode | Also |
+| --- | --- | --- | --- | --- |
+| Ctrl+A | Select All | Command Palette | Alt+A | `ggVG`, `:edit.selectAll` |
+| Ctrl+F | Find | Find in Files | Alt+F | `/`, `:edit.find` |
+| Ctrl+G | Go to Line | Go to Address | Alt+G | `:N` or `NG` (Vim), `:go.line` |
+| Ctrl+N | New File | Go to File | Alt+N | `:enew`, `File > New File` |
+| Ctrl+R | Replace | Replace in Files | Alt+R | `:s`, `:edit.replace` |
+| Ctrl+T | Go to Symbol in Project | Run 6502 Tests | Alt+T | `:go.symbol` |
+| Ctrl+Z | Undo | Redo | Alt+Shift+Z | `u`, `Edit > Undo` |
 
 In both keymaps:
 
@@ -1517,6 +1603,24 @@ For example, with the VS Code keymap:
 "Shift+F2" = "go.quickOpen"
 ```
 
+**Handing Ctrl keys to the IDE.** If you prefer the IDE's Ctrl+P to Vim's
+Ctrl-P, list the keys in `vim.toml`:
+
+```toml
+ide_keys = ["ctrl+p", "ctrl+f"]
+```
+
+- Each listed key runs the IDE command of that key, as without Vim, in every
+  mode (insert, the command line and visual too). Vim loses that key; the
+  rest of the Ctrl keys stay Vim's. The menus show the plain key.
+- The key is `ctrl+` and a letter, in any case (`Ctrl+P`, `ctrl-p`). Anything
+  else is a problem in the status bar and is skipped; at most 64 entries are
+  read.
+- It applies to the keys the IDE binds as a global shortcut. Copy, Paste,
+  Undo and the other editor keys (Local) stay Vim's.
+- The list is read with the rest of `vim.toml`, the first time the mode is on.
+- Ctrl+Shift+letter and Alt+letter keep working.
+
 You can also map a Vim key to a command in `vim.toml`:
 
 ```toml
@@ -1535,6 +1639,7 @@ set = ["ignorecase", "smartcase", "shiftwidth=4", "relativenumber"]
 nnoremap = ["<Leader>b :build<CR>", "Y y$"]
 inoremap = ["jk <Esc>"]
 vimrc = "~/.vimrc"                # optional, read first; vim.toml wins
+ide_keys = ["ctrl+p"]             # Ctrl keys Vim hands to the IDE (Windows, Linux)
 ```
 
 - The mapping keys are `map`, `noremap`, `nmap`, `nnoremap`, `vmap`,
@@ -1598,7 +1703,17 @@ branch is not merged. Names starting with `-` are refused.
 
 **History** lists the commits of the current branch (100 at a time, `More`
 for the next ones); Enter shows the message and the diff of a commit in a
-tab.
+tab. On the Branches tab, `History` shows the commits of the chosen branch
+instead (`Current branch` goes back).
+
+**Cherry-pick and revert.** On the History tab, pick a commit and press
+`Cherry-pick...` to apply its change to the current branch as a new commit.
+This works while the history shows another branch (a commit already on the
+current branch has nothing to pick). `Revert...` makes a new commit that
+undoes the picked commit of the current branch; for a merge commit it undoes
+the merge relative to its first parent. Both ask first and rewrite nothing:
+the history only grows. A conflict leaves the cherry-pick or revert in
+progress (see below).
 
 **Commit with the keyboard.** Ctrl/Cmd+Enter in the commit message box
 commits.
@@ -1633,9 +1748,22 @@ addresses come from `.gitmodules` and git's own protocol rules apply:
 (`protocol.file.allow`), so PageZero never loosens it. After a fresh clone of
 a project with submodules, run the update once.
 
+`Add...` asks for an address and a folder inside the project, then asks to
+confirm. Allowed addresses are `https://`, `ssh://`, `git@host:path` and
+`file:///local/path`; plain `http://`, `git://`, local paths without
+`file://`, addresses with a password and `transport::` addresses are refused,
+and so is a folder that goes out of the repository or through a link. For a
+`file://` address you typed, PageZero allows git's file transport for that one
+command only. The new submodule and `.gitmodules` are staged, ready to
+commit. `Remove...` (after a confirmation) runs `git submodule deinit`,
+`git rm` and deletes the copy of the submodule's repository under
+`.git/modules`; unpushed work inside it is lost. Only submodules of this
+repository can be removed, not nested ones.
+
 **Merge and rebase in progress.** After a pull with conflicts the panel lists
 the files under Conflicts and shows `merge in progress` or `rebase in
-progress`. Edit the files, stage them (Space), then `Git > Continue Merge or
+progress` (likewise `cherry-pick in progress` and `revert in progress`). Edit
+the files, stage them (Space), then `Git > Continue Merge or
 Rebase`, or `Abort` (after a confirmation) to go back.
 
 **No repository.** In a folder that is not a repository the panel offers
@@ -1713,6 +1841,92 @@ ROM configuration, collisions in red, zoom, a click to jump to the source and a
 drag to move a segment. Tunes of the project and cartridge banks appear in it.
 
 **Help panel** (`View > Toggle Help Panel`, F1): [section 13](#13-documentation-of-every-memory-cell).
+
+### 10.1 6502 unit tests
+
+`Build > Run 6502 Tests` (Ctrl+Shift+T, Cmd+U on a Mac) tests routines of your
+assembler program without VICE. A test is one comment line in the source. The
+IDE runs the routine on its own 6502 core and compares what it leaves behind.
+(The key is not Ctrl+Shift+U on Windows and Linux because IBus and GTK take
+that key for typing Unicode characters on many Linux desktops.)
+
+A worked example. `add16` adds the 16-bit numbers at `$FB` and `$FD` and
+stores the sum at `$FB`:
+
+```asm
+* = $c000
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0 cycles<=30
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=1
+add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+```
+
+Press Ctrl+Shift+T. The Problems panel lists one row per test:
+
+- `Test "adds two words" passed (26 cycles).` (info)
+- `Test "carry out" passed (26 cycles).` (info)
+
+Change `cycles<=30` to `cycles<=20` and run again. The row turns into an error:
+`Test "adds two words" failed (26 cycles): cycles = 26, expected <= 20`. A click
+on a row (or F8) puts the caret on the test's line. `Build > Clear 6502 Test
+Results` removes the rows.
+
+**The format.** A comment that starts with `;` (ACME, 64tass, ca65, DASM) or
+`//` (KickAssembler), then `@test`, the name in quotes, `call` and the routine,
+the start values, `expect` and the checks:
+
+```
+; @test "name" call <routine> [start values] [expect <checks>]
+```
+
+- The routine is a label of the program or an address (`call $c000`,
+  `call add16`, `call table+2`).
+- Registers: `a=`, `x=`, `y=`, `sp=`, `p=`, each one byte. Flags: `c=`, `z=`,
+  `i=`, `d=`, `v=`, `n=`, each 0 or 1.
+- Memory: `mem[address]=byte,byte,...`, at most 256 bytes per item. The address
+  can be a label: `mem[ptr]=<buffer,>buffer` stores the low and the high byte of
+  `buffer`.
+- Numbers: `$ff`, `0xff`, `%1010`, `255`, a label, `label+1`, `<label`,
+  `>label`.
+- Checks after `expect`: the same register, flag and memory items, and
+  `cycles=N`, `cycles<=N`, `cycles>=N`, `cycles<N`, `cycles>N`.
+- `limit=N` (before `expect`) changes the cycle limit, 1,000,000 by default
+  (at most 100,000,000).
+- Keywords may be in any case; blanks around `=`, `,`, `<=` are allowed; a `;`
+  after the items starts a comment.
+- A test without `expect` only checks that the routine returns.
+
+**How a test runs.** The program is assembled with the built-in assembler,
+with your unsaved changes, and loaded into a fresh 64 KB memory for every test.
+A, X and Y start at 0, SP at `$FF`, the flags with only I set. The runner pushes
+a return address, sets the start values and runs the routine until its RTS.
+The cycles are counted from the routine's first instruction to its RTS,
+included; the JSR that would call it (6 cycles) is not. A project of
+KickAssembler, ca65 or DASM, which the built-in assembler does not read, is
+tested on its last build: build a PRG target first, and the labels come from
+the label, listing or debug file of that build.
+
+**What stops a test.** A routine that does not return within the limit (an
+endless loop), a BRK, a JAM opcode (the other undocumented opcodes run as on a
+real 6510), and a jump into memory the program does not fill are errors with
+the address where it stopped.
+
+**The ROMs.** When VICE is set up ([section 5](#5-vice-and-the-roms)), the
+BASIC and KERNAL ROMs are read from it and set up as after a reset (screen,
+vectors), so a routine may call `CHROUT` and the test can check the screen at
+`$0400`. The `$01` port banks them in and out as on a C64. Without VICE, a test
+that calls into the BASIC or KERNAL area is listed as a warning, "needs the
+ROMs", and does not fail. PageZero never ships ROMs.
+
+**Not emulated.** There is no VIC, CIA or SID: the I/O area is plain memory
+(what a test writes there, it reads back), only the raster line `$D012` counts,
+and no interrupt comes.
 
 ## 11. Debugger
 
@@ -1876,6 +2090,25 @@ with what it is:
   It is a lower bound of the writes: a byte written twice between two
   snapshots counts once, one written back to its old value not at all, and
   only RAM is seen (not I/O).
+- *exact writes (watchpoints, chosen range)*: an opt-in layer that counts every
+  store to a small range, none sampled. Click `[Exact range: ...]` and type the
+  range (`$c000`, `$c000-$c01f`, `$0400+40`; a label works too; at most 64
+  bytes), then click `[Exact writes (watchpoints): off]` to switch it on. PageZero
+  sets one VICE watchpoint per byte that counts and does not stop the program,
+  and reads the counts at every stop. Only the range is drawn (dark red for
+  zero writes, brighter for more) and hovering a byte of it shows its count.
+  Only stores are counted (what VICE reports to a store watchpoint), not
+  reads.
+
+  This slows the emulation down: VICE tests every memory access against every
+  watchpoint, so the cost grows with the range and with how much the program
+  writes (a loop that stores often to a 64 byte range can cost a noticeable
+  part of the speed; keep the range small). The watchpoints exist only while
+  the layer is on and the Heat map tab is shown; they are removed when you
+  switch it off, change tab, stop the debug session or when the emulator
+  ends. The counts of a range go on when you come back to the same range; a
+  new range or `[Reset counts]` starts from zero. The setting is not saved
+  with the workspace, so a session always starts with the sampling mode.
 
 Hover shows all the counts of an address, a click opens it in the Memory tab,
 `[Fade]` dims the sampled and changed counts at each stop, `[Reset counts]`
@@ -1969,7 +2202,9 @@ or the explorer) opens a file by its extension: `.bin`, `.64c` (character
 sets), `.koa`, `.kla`, `.koala` (Koala bitmaps), `.art`, `.hpi` (Art Studio
 hires), `.ocp` (Advanced Art Studio), `.petmate` (PETSCII screens), `.spd`
 (SpritePad sprites), `.ctm` (CharPad tile/map projects) and the FLI and NUFLI files of 14.1. A raw `.bin` that can be read in several ways asks what
-it is.
+it is; a charset `.bin` may have any number of characters (N x 8 bytes, 1 to
+256) and is saved with the same size (a size that is also a whole number of
+sprites, such as 64 or 512 bytes, still opens as sprites).
 
 Kinds of asset: charsets (hires and multicolour), text screens (standard,
 multicolour and ECM), sprite sets (hires and multicolour, X and Y expansion,
@@ -2110,17 +2345,24 @@ Importing a picture as AFLI, FLI or IFLI chooses the colours of every line
 within the limits of the mode: the two screen colours of each line, the colour
 RAM colour of each cell and (FLI, IFLI) the background, by least error on the
 palette you picked; dithering works inside those colours. IFLI chooses both
-frames so that their blend matches the picture. Importing as NUFLI converts as
-a hires bitmap first and places that in the picture, so cells that do not fit
-are marked.
+frames so that their blend matches the picture. Importing as NUFLI chooses the
+layers of the mode: the ink and paper of each 8x2 cell, the colour of each of
+the six underlay sprites for every pair of lines, and the colours of the two
+sprites over the FLI bug cells at the left edge; every pixel then takes the
+nearest of the colours it can show (dithering works among those). The preview
+and the error are those of the picture as the C64 shows it. A few pixels over
+the bug cells can miss the colour chosen, because the sprites there share
+their bits more widely; the status bar gives their number.
 
 ### 14.3 Tile/map projects (CharPad)
 
 ![The tile and map editor](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/tilemap.png)
 
 `.ctm` files of CharPad versions 1 to 7 open as a tile/map editor
-(`Tools > New Tile/Map Project...` makes a new one: tile size and map size such
-as `4x4 40x25`, `0x0` for a map of characters). Three areas:
+(`Tools > New Tile/Map Project...` makes a new one: type tile size and map size
+such as `4x4 40x25`, or press a preset button `1x1`, `2x1`, `1x2`, `2x2` or
+`4x4` (the map size is taken from the text, 40x25 without one); `Custom size`
+sends the typed sizes, any N x M is allowed). Four areas:
 
 - **Character** (left): the pixels of the selected character, drawn with the
   usual tools. Pick the character on the **sheet** (middle, top; the wheel
@@ -2130,6 +2372,53 @@ as `4x4 40x25`, `0x0` for a map of characters). Three areas:
 - **Map** (right): a click or a drag puts the selected tile (or, without tiles,
   the selected character); a right click picks the tile; the wheel scrolls
   (Shift for sideways); `Map zoom` and `Char grid` help to see it.
+- **Tile sheet** (right, below the map): all tiles as they look with their
+  characters and colours; the wheel scrolls. A click selects a tile, Shift+click
+  selects the range from the previous tile.
+
+**A charset with colours.** The `Charset project` button of the new project
+question makes a project with no tiles (`0x0`), multicolour mode and a colour
+per character. This is the way to edit a character set with hires or
+multicolour per character and a colour for each: a character colour of 8 to 15
+is multicolour, 0 to 7 hires. The map then holds characters (a screen layout
+to try them on).
+
+Tile operations (row under the map tools; each is one undo step, and they work
+on every tile of the selected range): `Copy tile` and `Paste tile`,
+`Duplicate tile` (appends copies and selects them), `Flip tile H`, `Flip tile V`,
+`Rotate tile` and `Rotate back`. Rotating needs square tiles; 2x1 and 1x2 are
+refused with a message. These move the cells only. With the checkbox
+`Turn chars too` (off by default) the characters themselves are mirrored or
+turned as well: an identical character that exists is reused, otherwise a new
+one is added (the status bar says how many); when there is no room for it the
+operation is refused. Multicolour characters can be mirrored but not rotated.
+
+**Use and Optimise.** Characters that no tile on the map shows, and tiles
+that are not on the map, are dimmed on the sheets, and the info lines say
+"used Nx" (cells) or "unused". A line under the character sheet gives the
+characters and tiles in use and the size of the `.bin` exports. `Optimise`
+cleans the project: it removes unused characters and tiles, merges characters
+that are the same (the same image and material, and with the colour per
+character the same colour, so a hires and a multicolour character stay apart),
+merges tiles that are the same (the same characters, the same colour with the
+colour per tile, the same cell colours with the colour per cell, the same tag;
+the name of the first stays), and renumbers the tiles and the map; the map
+looks as before. The first press only says what would change, the second does
+it, as one undo step, and the status bar tells "N chars, M tiles removed, X
+bytes saved". Any other change cancels the question. In a project without
+tiles the map holds the characters, so the characters that are not on the map
+count as unused. A C64 screen addresses 256 characters (64 in ECM), so a
+warning follows when more remain. The undo history of a tile project holds at
+most 32 MB; beyond that the oldest steps are forgotten (a huge map cannot
+make memory grow without bound).
+
+Map keys, when the map was clicked last: the arrows scroll by a cell (`h`, `j`,
+`k`, `l` with the Vim-style option), Shift a screen at a time, Home goes to the
+top left and End to the far corner. `[` and `]` select the previous and next
+tile, `,` and `.` the previous and next character. `Frame 40x25` and
+`Frame 38x24` draw a screen frame from the top left of the view (38x24 is the
+visible part with scroll borders). The `Map size` field takes a size such as
+`40x25` (Enter).
 
 Buttons: Hires, Multicolour or ECM mode; the colouring method (one colour,
 per tile, per character; in versions 1-4 per tile cell), and the colours in
@@ -2144,10 +2433,113 @@ selection or the top left of the view). Under the tile are its name, its tag
 Zoom buttons for the sheet, the tile and the map. Every edit, including adding
 and removing characters and tiles and resizing the map, is one undo step.
 
-`Tools > Export Tiles as .bin Files...` writes `name_chars.bin`,
-`name_attribs.bin`, `name_tiles.bin` and `name_map.bin` (bytes while there are
-at most 256 characters, tiles or cells, else 16 bit little endian), as raw
-data for your own code. `Export Graphics as Program` shows the map from the
+`Tools > Export Tiles as .bin Files...` writes raw data for your own code:
+`name_chars.bin`, `name_attribs.bin`, `name_tiles.bin`, `name_map.bin`,
+`name_tilecolours.bin` (colouring method per tile) and `name_tiletags.bin`
+(file versions 6 and 7); values are bytes while there are at most 256
+characters, tiles or cells, else 16 bit little endian. For a `.ctm` inside the
+project folder the command opens a strip with the base name (a path in the
+project, `gfx/level` by default) and buttons that cycle through the choices:
+
+- `Map: rows` or `columns` - the map cell after cell along a row, or down a
+  column (handy for column-wise scrolling).
+- `Tiles: interleaved` or `planar` - interleaved is tile after tile, each with
+  its cells left to right and top to bottom; planar is all first cells, then
+  all second cells and so on, so that tile *n* is at index *n* of each plane
+  (`lda tiles_1,x`).
+- `Include: acme`, `64tass`, `kickass`, `ca65`, `dasm`, `c` or none - also
+  writes `name.inc` (`name.h` for C), which names every part with a label and
+  defines the sizes.
+
+`Export` (or Enter) writes the files and saves a `[[tiles]]` entry in
+`pagezero.toml`:
+
+```toml
+[[tiles]]
+file = "gfx/level.ctm"      # the CharPad project
+out = "gfx/level"           # base name of the generated files
+map = "rows"                # rows or columns
+tiles = "interleaved"       # interleaved or planar
+include = "acme"            # acme, 64tass, kickass, ca65, dasm, c or ""
+```
+
+From then on every build writes the files again, inside PageZero and before
+the assembler or compiler runs, when the `.ctm` (or the project file) is newer
+than them; a problem shows in the Problems panel with the `.ctm` as its file.
+The paths follow the rules of all project paths (relative, no `..`, no drive
+letters), and the entry names no program. F4 on a `!binary "level_map.bin"`
+line (or `.incbin`, `incbin`, `.import binary`, `.binary`) opens the `.ctm` it
+comes from, with the view on the area of that part; without an entry, the
+name `level_map.bin` finds `level.ctm` next to it.
+
+*A worked example.* Export `gfx/level.ctm` with `Include: acme`, then:
+
+```
+* = $2000
+!source "gfx/level.inc"       ; level_chars, level_attribs, level_tiles, level_map ...
+* = $0801
+    ...
+    lda level_map,x           ; LEVEL_MAP_W, LEVEL_TILE_W, LEVEL_NUM_TILES ... are defined too
+```
+
+The include file holds `LEVEL_TILE_W`, `LEVEL_TILE_H`, `LEVEL_MAP_W`,
+`LEVEL_MAP_H`, `LEVEL_NUM_CHARS`, `LEVEL_NUM_TILES`, `LEVEL_COLOUR_METHOD`
+(0 global, 1 per tile, 2 per character), `LEVEL_TILE_VALUE_SIZE` and
+`LEVEL_MAP_VALUE_SIZE` (1 or 2 bytes), `LEVEL_MAP_COLUMNS` and
+`LEVEL_TILES_PLANAR` (0 or 1), and a label with the data after it for each
+part. The files carry the line "Generated by PageZero, do not edit". The file
+names in the include are plain names next to it: 64tass, KickAssembler, ca65
+and zpasm look them up next to the including file; ACME and DASM look in the
+folder they run in (the folder of the target's first source), so keep `out` in
+that folder for them.
+
+For C (cc65, oscar64) the header has the same numbers as `#define`s and the
+parts as arrays written out as data (neither compiler has `#embed`). Define
+`LEVEL_DATA` in one source file before the `#include` to put the arrays there;
+the other files only see `extern` declarations.
+
+**Live in VICE.** The row under the tile name has `Live in VICE` and an
+address. With a running program the character images are written to that
+address and every change sends only the bytes that changed (undo, adding and
+removing characters and Optimise too). The address is the label
+`<out>_chars` of the project's `[[tiles]]` entry in the last build when
+there is one, else `$2000`; type another number or label and press Enter.
+The map and the tiles are not sent, because where a game keeps its screen is
+its own layout. The button `Colours` (off by default) also writes the colour
+of every character to colour RAM, to the `Colour RAM` address (`$D800`)
+plus the character number, because the screen that shows the characters is
+not known; the row says so. Tests of this use VICE with
+`-sounddev dummy`.
+
+**Picture import.** `Tools > Import Picture...` (or dropping a PNG, JPEG or
+GIF) has the targets `Tiles` (hires) and `Tiles MC` (multicolour) next to the
+bitmap ones; with a tile project open they are chosen for you. The picture is
+converted as a 320x200 bitmap with the palette, dithering, fit and background
+you pick, cut into 8x8 characters, and the project is built from it: the
+colours follow the colouring method (one colour; per tile; per character, where
+a multicolour project may also make a character hires), characters that are
+the same are kept once (with the colour per character, only with the same
+colour), the characters are grouped into tiles of the project's tile size
+(tiles that are the same are kept once) and the map names the tiles. The
+dialog shows the picture as the project will draw it, with the number of
+characters, tiles and the map size; over 256 characters (64 in ECM) it warns.
+`Apply` replaces the characters, tiles and map of the open project in one undo
+step (the tile size, colouring method and file version stay, the mode becomes
+hires or multicolour); with no tile project open it makes a new one with 2x2
+tiles and a colour per character. Pictures with more detail than the C64 has
+characters for need fewer colours or a coarser fit.
+
+**Tile size.** The `Tile size` field next to `Map size` takes a size such as
+`1x1`. Enter asks first (the status bar says the new map size and tile count
+and that tiles the map does not show are dropped); Enter again does it as one
+undo step. The map is laid out as the grid of characters it shows and cut into
+tiles of the new size, so 2x2 to 1x1 splits and 1x1 to 2x2 groups, and tiles
+that come out the same are kept once. It is refused when the grid does not
+divide by the new size, and, with the colour per tile, when tiles of different
+colours would become one tile. A new tile takes the tag and name of the tile
+under its top left cell.
+
+`Export Graphics as Program` shows the map from the
 cell at the top left of the view as a 40x25 text screen in the project's mode
 (it needs at most 256 characters).
 
@@ -2275,6 +2667,145 @@ expressions: `$d018`, `40*25`, `0x10 << 2`.
   the check reads the program and the address map the real assembler wrote.
   Unused labels are found in the sources whatever the assembler is. `Clear Performance
   Hints` removes them.
+
+## 14c. User scripts (Lua)
+
+You can add your own commands to PageZero with small Lua scripts: change the
+selected text, insert generated tables, collect labels, read a project file.
+Scripts run in a sandbox: they cannot start a program, cannot write files,
+and can read only files of the open project.
+
+**Where scripts live.** PageZero reads every `.lua` file (at most 64 per
+folder) directly in two folders:
+
+- your own scripts: the `scripts` folder of your config folder
+  (`~/Library/Application Support/pagezero/scripts` on a Mac,
+  `%AppData%\pagezero\scripts` on Windows, `~/.config/pagezero/scripts` on
+  Linux, see [section 21](#21-where-files-live));
+- the project's scripts: the `scripts` folder of the project. They are loaded
+  only when you trust the project folder
+  ([section 18](#18-trusted-folders)): a script you have not read could
+  change your files when you run its command. Until then the status bar says
+  how many were not loaded.
+
+Scripts are read when a project opens, when you trust or stop trusting its
+folder, when you save a `.lua` file in one of the two folders, and with
+`Tools > Scripts > Reload Scripts`. `Tools > Scripts > Show Loaded Scripts`
+lists every script found with its state (its number of commands, an error,
+or "not trusted"); choose one to open it. Nothing is read or started when
+neither folder exists.
+
+**Commands.** A script registers commands; they appear in the command palette
+(`Mod+Shift+P`) as `Script: <title>` and in `Tools > Scripts`:
+
+```lua
+-- scripts/case.lua
+pz.command("upper", "Upper Case Selection", function()
+  local text = pz.selection()
+  if text == "" then
+    pz.status("Select some text first")
+    return
+  end
+  pz.replace_selection(text:upper())
+end)
+```
+
+A command works on a copy of the text of the shown file. When it finishes,
+its changes are put into the file as one undo step (Undo takes them back),
+but only if you did not edit the file while it ran; otherwise nothing is
+changed and the status bar says so. The window keeps working while a script
+runs; one script command runs at a time.
+
+**Limits.** A command may run for 3 seconds and the top level of a script
+(what runs when it is loaded) for 1 second; a script that uses about 128 MB
+more memory, calls itself more than about 200 levels deep or makes a string
+over 16 MB is stopped. The error goes to the Problems panel.
+
+**Errors and output.** Errors (a syntax error, `error(...)`, a call of
+something that is `nil`, a stopped script) and the lines `print` writes go to
+the Problems panel with the script's file and line; Enter or a click opens
+the script there. `print` keeps at most 200 lines of one run.
+
+**The language.** Scripts are Lua 5.1 (gopher-lua). They have the basic
+functions (`assert`, `error`, `pcall`, `xpcall`, `ipairs`, `pairs`, `next`,
+`select`, `type`, `tostring`, `tonumber`, `unpack`, `rawget`, `rawset`,
+`rawequal`, `getmetatable`, `setmetatable`, `print`, and `load` and
+`loadstring` for Lua source text) and the `string`, `table` and `math`
+libraries. There is no `os`, `io`, `debug`, `package`, `require`, `dofile`,
+`loadfile`, `coroutine`, `string.dump` or `collectgarbage`, and no `utf8`
+library (Lua 5.1 has none). Lua patterns work as in Lua 5.1; a pattern that
+backtracks for too long is stopped like any other slow script. Each run
+starts from a fresh state: global variables are not kept between runs.
+
+**The `pz` table.** Positions are byte positions starting at 1, as
+`string.sub` uses them.
+
+| Function | What it does |
+| --- | --- |
+| `pz.command(id, title, fn)` | registers a command: `id` is 1 to 40 letters, digits, `_`, `-` or `.`, unique in the script; `title` is what the palette shows; `fn` runs when the command is chosen. At most 32 per script. |
+| `pz.text()` | the whole text of the shown file |
+| `pz.set_text(s)` | replaces the whole text |
+| `pz.selection()` | the selected text, its first and its last position; with nothing selected, `""`, the caret position and one less |
+| `pz.replace_selection(s)` | replaces the selection (or inserts at the caret) and selects the new text |
+| `pz.insert(s)` | inserts at the caret (replacing the selection) and puts the caret after it |
+| `pz.caret()` | the caret's line and column, both from 1 (the column counts bytes) |
+| `pz.file()` | the shown file's path in the project (`src/main.asm`), its name when it is outside the project, or `nil` |
+| `pz.status(msg)` | shows a message in the status bar when the command ends |
+| `pz.read_file(path)` | the text of a project file (at most 4 MB), or `nil` and a message |
+| `pz.list_files([folder])` | the names in a project folder (the project folder itself by default), sorted, folders with a `/` at the end, at most 1000; or `nil` and a message |
+| `pz.symbols([path])` | the labels, constants, macros and functions of the shown file, or of a project file: a list of tables with `name`, `kind` (`label`, `const`, `macro`, `func`, `line`, `block`, `var`, `type`), `line` and `col` |
+
+The editor functions (`text`, `set_text`, `selection`, `replace_selection`,
+`insert`, `caret`) work only inside a command and when a text file is shown;
+otherwise they raise an error. Text uses `\n` line ends whatever the file has
+on disk; PageZero writes the file's own line ends when you save it.
+
+**Paths** for `read_file`, `list_files` and `symbols` follow the rules of
+project paths ([section 8](#8-projects-pagezerotoml)): relative, with `/`
+between folders, no `..`, no drive letter, colon or backslash. A path that
+leads outside the project folder, also through a symbolic link, is refused;
+so are devices and other files that are not plain files. Without a project
+nothing can be read.
+
+**More examples.**
+
+```lua
+-- Insert a table of the labels of the shown file as comments.
+pz.command("labels", "List Labels as Comments", function()
+  local out = {}
+  for _, s in ipairs(pz.symbols()) do
+    if s.kind == "label" then
+      out[#out + 1] = string.format("; %-16s line %d", s.name, s.line)
+    end
+  end
+  pz.insert(table.concat(out, "\n") .. "\n")
+end)
+
+-- Count the lines of every source in src/.
+pz.command("count", "Count Source Lines", function()
+  local total = 0
+  for _, name in ipairs(pz.list_files("src") or {}) do
+    local text = pz.read_file("src/" .. name)
+    if text then
+      local _, n = text:gsub("\n", "")
+      print(name, n)
+      total = total + n
+    end
+  end
+  pz.status("Lines in src: " .. total)
+end)
+
+-- Turn the selected decimal numbers into $hex.
+pz.command("tohex", "Decimal to Hex", function()
+  local s = pz.selection()
+  pz.replace_selection((s:gsub("%d+", function(d)
+    return string.format("$%02x", tonumber(d))
+  end)))
+end)
+```
+
+A project file never names a program to run, and neither does a script:
+there is no way for a script to start one.
 
 ## 15. Music and SID
 
@@ -2506,19 +3037,22 @@ A cartridge target:
 [[targets]]
 name = "cart"
 output = "build/game.crt"       # or language = "cart"
-cart_type = "easyflash"         # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean
+cart_type = "easyflash"         # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean, dinamic, funplay, gmod2
 cart_name = "my game"           # up to 32 ASCII characters
 chips = [
   { target = "rom" },                                  # bank 0, at the PRG's load address
   { bank = 1, chip = "romh", path = "data/x.bin" },    # a file
   { bank = 1, path = "data/y.bin", address = 0x8100 },
 ]
+eapi = "lib/eapi.bin"           # easyflash only, optional
 ```
 
 Build and Run on a program that is an input of a cartridge target builds and
 runs the cartridge (`-cartcrt`). Debug starts it under the debugger. The
-EasyFlash API (EAPI) is not included; add your own image as a chip input if you
-need it. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
+EasyFlash API (EAPI) is not shipped; give your own image with `eapi = "path"`
+and it is checked (768 bytes, signature `eapi`) and placed at `$B800` of bank 0.
+`dinamic`, `funplay` and `gmod2` are fixed-size (128K, 128K, 512K) and always
+write every bank. Templates "8K cartridge" and "EasyFlash cartridge with two banks" show
 a working setup. [`docs/cartridges.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/cartridges.md) has the details.
 
 ### 16.3 The `.prg` inspector
@@ -2553,19 +3087,25 @@ network (firmware 3.x REST API). There is no debugging on the device.
 ```toml
 [ultimate]
 host = "192.168.1.64"      # host or host:port, default port 80
-password = ""              # optional, sent as X-Password
+password = ""              # optional, sent as X-Password; moved to the keychain on use (not on Linux)
 timeout_seconds = 10
 ```
 
 `Build > Build and Run on Ultimate` builds the target and sends the output
 (`.prg` is run, `.crt` is started, a disk image is mounted in drive A and
 loaded and run). `Build > Test Ultimate Connection` checks the connection.
-Neither has a default key; bind one in `keymap.toml` (commands `run.ultimate`
-and `ultimate.test`). Shift+F5 cancels a send; it cannot stop a program that
+`Build > Check Ultimate (Reset and Run)` resets the machine, runs a tiny
+test program and confirms through the API that it ran. None has a default
+key; bind one in `keymap.toml` (commands `run.ultimate`, `ultimate.test` and
+`ultimate.check`). Shift+F5 cancels a send; it cannot stop a program that
 already runs on the device.
 
-The password is stored as plain text in the settings file, so use one that
-you use nowhere else. Only addresses on the local network are accepted, over
+On macOS the password is kept in the Keychain and on Windows in the
+Credential Manager. Write it in `password` once; the next time an Ultimate
+command runs, PageZero moves it into the store and removes it from the
+settings file (write a new one in the file to change it). On Linux there is
+no keychain support: the password stays in the settings file as plain text,
+so use one that you use nowhere else, and the status line says so. Only addresses on the local network are accepted, over
 plain HTTP. This was tested only against a fake server ([section 25](#25-what-was-and-was-not-verified)).
 
 ## 18. Trusted folders
@@ -2579,6 +3119,10 @@ zpasm, run no project code and need no trust.
 
 The Git panel ([section 9.1](#91-the-git-panel)) also needs a trusted folder: a repository can name
 programs in its own configuration.
+
+The Lua scripts in the project's `scripts` folder are loaded only from a
+trusted folder ([section 14c](#14c-user-scripts-lua)); your own scripts in the
+config folder are always loaded.
 
 `File > Trust Project Folder...` (after a confirmation) adds the folder to
 `[trust] folders` in your settings; a folder is trusted with everything below
@@ -2606,6 +3150,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | F9 | Toggle Breakpoint |
 | F10, F11, Shift+F11, Ctrl+F10 | Step Over, Step Into, Step Out, Run to Cursor |
 | Mod+Shift+M | Toggle Problems |
+| Ctrl+Shift+T (Cmd+U on a Mac) | Run 6502 Tests |
 | Ctrl+Shift+G | Toggle Git Panel |
 | F8, Shift+F8 | Next, Previous Problem |
 | F4, Shift+F4 | Edit Data at Caret in Graphics Editor, Import Picture |
@@ -2623,9 +3168,10 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | Alt+Enter in the find bar | Select All Matches |
 | Mod+Shift+F | Find in Files |
 | Esc | Close the find bar |
-| Ctrl+Alt+Up, Ctrl+Alt+Down, Esc | Add Caret Above, Below, Single Caret |
+| Alt+Up, Alt+Down, Esc | Add Caret Above, Below, Single Caret |
 | Mod+Shift+[, Mod+Shift+] | Fold, Unfold |
 | Mod+K then Mod+0, Mod+K then Mod+J | Fold All, Unfold All |
+| Alt+Z (Cmd+Alt+Z on a Mac) | Word Wrap |
 | Mod+B | Toggle Explorer |
 | Mod+Shift+P | Command Palette |
 | Mod+P | Go to File |
@@ -2672,7 +3218,9 @@ from the table above:
 | Cmd+9 | Ctrl+Shift+G | Toggle Git Panel |
 | Cmd+G, Cmd+Shift+G (and F3, Shift+F3) | F3, Shift+F3 | Find Next, Find Previous |
 | Cmd+Alt+F | Ctrl+H | Replace |
-| Cmd+Alt+Up, Cmd+Alt+Down | Ctrl+Alt+Up, Ctrl+Alt+Down | Add Caret Above, Below |
+| Cmd+U | Ctrl+Shift+T | Run 6502 Tests |
+| Cmd+Alt+Up, Cmd+Alt+Down | Alt+Up, Alt+Down | Add Caret Above, Below |
+| Cmd+Alt+Z | Alt+Z | Word Wrap |
 
 In the JetBrains keymap on a Mac, Cmd takes the place of Ctrl as in IntelliJ's
 macOS keymap: Cmd+F9 builds, Cmd+F2 stops, Cmd+F8 toggles a breakpoint, Cmd+W
@@ -2684,7 +3232,9 @@ moves from Cmd+R to Cmd+Alt+F (Replace in Files Cmd+Alt+Shift+F). The menu bar
 is the macOS one (Ctrl+F2 reaches it from the keyboard).
 
 In the Vim mode on Windows and Linux, Vim takes Ctrl+letter while an editor
-has the keyboard, and Ctrl+Shift+letter runs the IDE command of Ctrl+letter;
+has the keyboard, and Ctrl+Shift+letter (Alt+letter for Find, Explorer, Go to
+File and Go to Line, whose Ctrl+Shift key is taken) runs the IDE command of
+Ctrl+letter, or `ide_keys` in `vim.toml` hands chosen Ctrl keys to the IDE;
 see "Keys Vim takes from the IDE" in [section 9](#9-the-window-and-the-editor).
 
 **Other keymaps.** `Help > Keyboard Shortcuts File` creates and opens
@@ -2736,11 +3286,46 @@ in both.
   `/Applications/PageZero.app/Contents/MacOS/pagezero -lang pl`.
 - An unknown language falls back to English.
 
+### 20.1 Accessibility (screen readers)
+
+PageZero describes its widgets to assistive technology: every menu, menu
+item, tab, project tree row, button, check box, text field, dialog, panel
+and the status bar has a role and a name, and the names follow the language
+of the interface (section 20). Nothing changes on screen.
+
+What reaches your screen reader depends on the system, because PageZero is
+drawn with Gio, which hands these descriptions to the operating system only
+on some platforms:
+
+- **macOS**: the menu bar is the system's own menu bar and VoiceOver reads
+  it. The window itself (editor, tabs, tree, dialogs) is not exposed:
+  Gio has no macOS accessibility backend, so VoiceOver sees one unnamed
+  view.
+- **Windows**: not exposed. Gio has no UI Automation backend, so NVDA,
+  Narrator and JAWS cannot read the window.
+- **Linux**: not exposed. Gio has no AT-SPI backend, so Orca cannot read the
+  window.
+- **Android**: Gio does pass the descriptions to TalkBack, but PageZero
+  does not run on Android.
+
+So on the desktop the descriptions are in place but nothing reads them yet;
+they will work when Gio gets a backend for your system. The text of the
+editor is not described even then (Gio has no text interface for assistive
+technology); the editor only has a name and the role "editor". The
+debugger panels and other panels that draw their own lists and tables have a
+name and the role "panel" as a whole, not per row; the project tree, the
+tabs, the menus, the dialogs and the find bar have a node per row or
+button. Check boxes in menus say that they are on, but a menu item that is
+off is described as a button.
+
+Every command can be run from the keyboard, with the command palette or a
+key (section 19).
+
 ## 21. Where files live
 
 | What | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| Settings, `keymap.toml`, `vim.toml`, `session.json` | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
+| Settings, `keymap.toml`, `vim.toml`, `session.json`, your `scripts` folder | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
 | Cache (HVSC index, clangd flags) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
 | The program | `/Applications/PageZero.app` | where you unzipped it, or `%LOCALAPPDATA%\Programs\PageZero` | `/usr/bin/pagezero` (deb) or where you put it |
 
@@ -2811,20 +3396,15 @@ These items of the design are not implemented in this version:
   chosen in `View > Language`, see [section 20](#20-language-of-the-interface-english-and-polish)).
 - Disk images: decoding turbo tape formats (they show as unknown blocks);
   tapes are read only.
-- Dropping files from the file manager onto the window works on macOS,
-  Windows and Linux (X11 and Wayland, including Sway and other wlroots
-  compositors; see [section 9](#9-the-window-and-the-editor) for what a drop
-  does). It is built on the window's native handle because
-  Gio 0.10.3 has no file drop ([`docs/notes/gio-drag-drop.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/notes/gio-drag-drop.md)); PageZero ships
-  a copy of Gio with a small Wayland fix (`third_party/gioui.org`).
-- Other machines than the C64 (C128, VIC-20, Plus/4).
-- In the Git panel: adding, removing or moving submodules (listing and
-  updating them is done), cherry-pick and revert, interactive rebase.
+- Other machines than the C64 and the VIC-20 (the C128 and the Plus/4 are
+  syntax only: their BASIC is tokenized, nothing runs).
+- In the Git panel: moving submodules and interactive rebase (listing,
+  updating, adding and removing submodules, cherry-pick and revert are done).
 - Apple notarization and Windows code signing.
 
 ## 25. What was and was not verified
 
-Honest status of the 1.0 build, taken from [`docs/HANDOVER.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/HANDOVER.md) and
+Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/HANDOVER.md) and
 [`docs/release.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/release.md):
 
 - Run and tested on **macOS**: the editor, builds, VICE launch and debugging,
@@ -2844,7 +3424,8 @@ Honest status of the 1.0 build, taken from [`docs/HANDOVER.md`](https://github.c
   asks for a login. Real GitHub or ssh logins, credential helpers and Git for
   Windows were not tried.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
-  server), Simons' BASIC and TSB images, the editors of GoatTracker and
+  server; this includes the reset-and-run check), the Windows Credential
+  Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
   CheeseCutter, SID-Wizard.
 - Real keyboard and mouse input in the window was driven only by headless
   tests that send synthetic events. No one has tried it by hand on a real

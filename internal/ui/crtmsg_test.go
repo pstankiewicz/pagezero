@@ -17,13 +17,13 @@ func TestCartridgeMessagesTranslated(t *testing.T) {
 		buildres.KeyCartRead, buildres.KeyCartShort,
 		project.KeyCartType, project.KeyCartName, project.KeyCartNoInput, project.KeyCartInput,
 		project.KeyCartChip, project.KeyCartBank, project.KeyCartAddress, project.KeyCartTarget,
-		project.KeyCartFields, project.KeyCartSources, project.KeyCartMany,
+		project.KeyCartFields, project.KeyCartSources, project.KeyCartMany, project.KeyCartEAPI,
 	}
 	for _, c := range []cart.Code{
 		cart.CodeSignature, cart.CodeTruncated, cart.CodeTooBig, cart.CodeHeader, cart.CodeName,
 		cart.CodeHardware, cart.CodeMode, cart.CodeChip, cart.CodeSize, cart.CodeAddress, cart.CodeBank,
 		cart.CodeDuplicate, cart.CodeMissing, cart.CodeNoChips, cart.CodeTrailing, cart.CodeNoBoot,
-		cart.CodeOverlap, cart.CodeOutside, cart.CodeBankCount, cart.CodeUnknownTyp,
+		cart.CodeOverlap, cart.CodeOutside, cart.CodeBankCount, cart.CodeUnknownTyp, cart.CodeEAPI,
 	} {
 		keys = append(keys, string(c))
 	}

@@ -22,6 +22,7 @@ import (
 //	nnoremap = ["<Leader>b :build<CR>", "Y y$"]
 //	inoremap = ["jk <Esc>"]
 //	vimrc = "~/.vimrc"
+//	ide_keys = ["ctrl+p", "ctrl+f"]
 
 // ConfigProblem is something wrong in vim.toml or the .vimrc it names. The
 // window shows it translated: Msg says what (MsgUnknownOption with the
@@ -60,6 +61,31 @@ type Config struct {
 	// Vimrc is a .vimrc to read options and mappings from ("~/" is the home
 	// directory). It is read before the rest of this file, which wins.
 	Vimrc string `toml:"vimrc"`
+	// IDEKeys are the Ctrl keys ("ctrl+p") Vim hands to the IDE, in every
+	// mode: the IDE's command runs instead of Vim's key.
+	IDEKeys []string `toml:"ide_keys"`
+}
+
+// maxIDEKeys bounds the entries of ide_keys read (there are 26 letters).
+const maxIDEKeys = 64
+
+// ParseIDEKey reads "ctrl+p" (also "ctrl-p", any case, spaces around) and
+// returns the letter, 'A' to 'Z'.
+func ParseIDEKey(s string) (byte, bool) {
+	s = strings.ToLower(strings.TrimSpace(clip(s, 32)))
+	if len(s) != 6 || !strings.HasPrefix(s, "ctrl") || (s[4] != '+' && s[4] != '-') {
+		return 0, false
+	}
+	if c := s[5]; c >= 'a' && c <= 'z' {
+		return c - 'a' + 'A', true
+	}
+	return 0, false
+}
+
+// PassesToIDE reports whether Ctrl with the letter (a key name, "P") is one
+// ide_keys hands to the IDE.
+func (sh *Shared) PassesToIDE(name string) bool {
+	return sh != nil && len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z' && sh.ideKeys[name[0]-'A']
 }
 
 const (
@@ -183,6 +209,20 @@ func (sh *Shared) ApplyConfig(c Config) []ConfigProblem {
 			add("leader", c.Leader, MsgInvalidArgument, "")
 		} else {
 			sh.Opt.Leader = c.Leader
+		}
+	}
+	if c.IDEKeys != nil {
+		sh.ideKeys = [26]bool{}
+	}
+	for i, s := range c.IDEKeys {
+		if i >= maxIDEKeys {
+			add("ide_keys", s, MsgTooManyLines, "")
+			break
+		}
+		if l, ok := ParseIDEKey(s); ok {
+			sh.ideKeys[l-'A'] = true
+		} else {
+			add("ide_keys", s, MsgInvalidArgument, "")
 		}
 	}
 	n := 0

@@ -3,9 +3,13 @@ package ide
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"pagezero/internal/secret"
+	"pagezero/internal/settings"
 	"pagezero/internal/ultimate"
 )
 
@@ -129,5 +133,76 @@ func TestTestUltimate(t *testing.T) {
 	}
 	r.set.Ultimate.Host = ""
 	_ = r.ctl.TestUltimate()
+	r.wait("no host", func(s Status) bool { return !s.Busy && s.Kind == KindNoUltimate })
+}
+
+func TestUltimatePasswordMovesToStore(t *testing.T) {
+	r, ch := ultRig(t)
+	path := filepath.Join(t.TempDir(), "settings.toml")
+	if err := os.WriteFile(path, []byte("[ultimate]\nhost = \"192.168.1.64\"\npassword = \"pw\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := &secret.Fake{}
+	r.ctl.deps.SettingsPath = func() (string, error) { return path, nil }
+	r.ctl.deps.Secrets = store
+	r.startUltimate()
+	st := r.wait("sent", idle)
+	if st.Kind != KindSent || st.Password != settings.PasswordMigrated || st.PasswordWarn {
+		t.Fatalf("status %+v", st)
+	}
+	if s := <-ch; s.cfg.Password != "pw" {
+		t.Fatalf("sent with %q", s.cfg.Password)
+	}
+	if v, _ := store.Get(secret.Service, secret.AccountUltimate); v != "pw" {
+		t.Fatalf("store has %q", v)
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), "pw") {
+		t.Fatalf("password still in the file:\n%s", raw)
+	}
+	// Later the password comes from the store alone.
+	r.set.Ultimate.Password = ""
+	r.startUltimate()
+	st = r.wait("sent again", func(s Status) bool { return !s.Busy && s.Kind == KindSent && s.Password == settings.PasswordInStore })
+	if s := <-ch; s.cfg.Password != "pw" {
+		t.Fatalf("sent with %q (%+v)", s.cfg.Password, st)
+	}
+}
+
+func TestUltimateStoreFailureWarns(t *testing.T) {
+	r, ch := ultRig(t)
+	r.ctl.deps.Secrets = &secret.Fake{Err: errors.New("locked")}
+	r.startUltimate()
+	st := r.wait("sent", idle)
+	if st.Kind != KindSent || !st.PasswordWarn || st.Password != settings.PasswordInFile {
+		t.Fatalf("status %+v", st)
+	}
+	if s := <-ch; s.cfg.Password != "pw" {
+		t.Fatalf("the file password was not used: %q", s.cfg.Password)
+	}
+}
+
+func TestCheckUltimate(t *testing.T) {
+	r, _ := ultRig(t)
+	r.ctl.deps.UltimateCheck = func(_ context.Context, cfg ultimate.Config) (string, error) {
+		if cfg.Host != "192.168.1.64" || cfg.Password != "pw" {
+			return "", errors.New("bad config")
+		}
+		return "0.2", nil
+	}
+	if err := r.ctl.CheckUltimate(); err != nil {
+		t.Fatal(err)
+	}
+	st := r.wait("ok", idle)
+	if st.Kind != KindCheckOK || st.Version != "0.2" {
+		t.Fatalf("status %+v", st)
+	}
+	r.ctl.deps.UltimateCheck = func(context.Context, ultimate.Config) (string, error) { return "", ultimate.ErrCheckFailed }
+	_ = r.ctl.CheckUltimate()
+	if st := r.wait("failed", func(s Status) bool { return !s.Busy && s.Kind == KindUltimateFailed }); !errors.Is(st.Err, ultimate.ErrCheckFailed) {
+		t.Fatalf("status %+v", st)
+	}
+	r.set.Ultimate.Host = ""
+	_ = r.ctl.CheckUltimate()
 	r.wait("no host", func(s Status) bool { return !s.Busy && s.Kind == KindNoUltimate })
 }

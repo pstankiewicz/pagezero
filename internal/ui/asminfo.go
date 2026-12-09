@@ -124,6 +124,9 @@ func (s *state) gutterFrame() {
 			}
 		}
 	}
+	// A finished assembly is kept for the other user only while both the
+	// columns and the 6502 panel are on.
+	s.asmShare.SetKeep(s.asmInfo && s.prev.visible)
 	if !s.asmInfo || s.cur == nil {
 		return
 	}

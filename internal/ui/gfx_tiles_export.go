@@ -1,0 +1,95 @@
+package ui
+
+import (
+	"path/filepath"
+	"strings"
+
+	"pagezero/internal/project"
+	"pagezero/internal/ui/gfxed"
+)
+
+// The export dialog of a tile/map project that is part of a project folder:
+// the base name of the files, the map and tile layouts and the include file.
+// It writes the files and the [[tiles]] entry, so the build writes them again
+// when the CharPad file changes.
+
+// nextOf returns the value after cur in list, wrapping round.
+func nextOf(list []string, cur string) string {
+	for i, v := range list {
+		if v == cur {
+			return list[(i+1)%len(list)]
+		}
+	}
+	return list[0]
+}
+
+// askExportTiles asks for the export of the project of the tab; rel is the
+// project-relative path of its .ctm file.
+func (s *state) askExportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, text string) {
+	var a *askStrip
+	cur := func() string {
+		if a != nil {
+			return strings.TrimSpace(a.ed.Text())
+		}
+		return text
+	}
+	again := func(c project.Tiles) { s.askExportTiles(v, rel, c, cur()) }
+	inc := cfg.Include
+	if inc == "" {
+		inc = s.tr.T("gfx_tiles_no_include")
+	}
+	btns := []askButton{
+		{label: s.tr.TF("gfx_tiles_map", map[string]any{"Value": cfg.Map}), act: func() {
+			c := cfg
+			c.Map = nextOf([]string{project.MapRows, project.MapColumns}, cfg.Map)
+			again(c)
+		}},
+		{label: s.tr.TF("gfx_tiles_tiles", map[string]any{"Value": cfg.Tiles}), act: func() {
+			c := cfg
+			c.Tiles = nextOf([]string{project.TilesInterleaved, project.TilesPlanar}, cfg.Tiles)
+			again(c)
+		}},
+		{label: s.tr.TF("gfx_tiles_include", map[string]any{"Value": inc}), act: func() {
+			c := cfg
+			c.Include = nextOf(append([]string{""}, project.TileIncludes...), cfg.Include)
+			again(c)
+		}},
+		{label: s.tr.T("gfx_tiles_export"), act: func() { s.exportTiles(v, rel, cfg, cur()) }},
+	}
+	s.ask(s.tr.T("gfx_tiles_prompt"), text, btns, func(out string) { s.exportTiles(v, rel, cfg, out) })
+	a = s.gfx.ask
+}
+
+// exportTiles saves the [[tiles]] entry and writes its files.
+func (s *state) exportTiles(v *gfxed.Editor, rel string, cfg project.Tiles, out string) {
+	p := s.ws.Project
+	cfg.File, cfg.Out = rel, strings.TrimSpace(out)
+	fail := func(err error) {
+		s.status = s.tr.TF("gfx_tiles_failed", map[string]any{"Err": err})
+	}
+	if err := project.SetTiles(p.Root, cfg); err != nil {
+		fail(err)
+		return
+	}
+	base, err := p.Resolve(cfg.Out)
+	if err != nil {
+		fail(err)
+		return
+	}
+	files, err := v.ExportTiles(base, cfg)
+	if err != nil {
+		fail(err)
+		return
+	}
+	s.reloadProject()
+	s.status = s.tr.TF("gfx_tiles_exported", map[string]any{"Count": len(files), "Name": filepath.Base(files[0])})
+}
+
+// tilesExportDefaults returns the entry the dialog starts with: the project's
+// own entry for the file, else the defaults with the base name of the file.
+func tilesExportDefaults(p *project.Project, rel string) (project.Tiles, string) {
+	if e, ok := p.TilesByFile(rel); ok {
+		return *e, e.Out
+	}
+	return project.Tiles{Map: project.MapRows, Tiles: project.TilesInterleaved, Include: "acme"}, strings.TrimSuffix(rel, filepath.Ext(rel))
+}

@@ -51,6 +51,9 @@ type Editor struct {
 	// user interaction. If set to true, the editor will allow selecting text
 	// and copying it interactively, but not modifying it.
 	ReadOnly bool
+	// SemanticLabel is the accessible name of the editor (PageZero). It is
+	// written with the editor's semantic class when it is not empty.
+	SemanticLabel string
 	// Submit enabled translation of carriage return keys to SubmitEvents.
 	// If not enabled, carriage returns are inserted as newlines in the text.
 	Submit bool
@@ -780,6 +783,9 @@ func (e *Editor) layout(gtx layout.Context, textMaterial, selectMaterial op.Call
 		e.showCaret = !blinking || dt%timePerBlink < timePerBlink/2
 	}
 	semantic.Editor.Add(gtx.Ops)
+	if e.SemanticLabel != "" {
+		semantic.LabelOp(e.SemanticLabel).Add(gtx.Ops)
+	}
 	if e.Len() > 0 {
 		e.paintSelection(gtx, selectMaterial)
 		e.paintText(gtx, textMaterial)

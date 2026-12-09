@@ -71,13 +71,14 @@
 //	[[targets]]
 //	name = "cart"
 //	output = "build/game.crt"
-//	cart_type = "8k"               # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean
+//	cart_type = "8k"               # 8k (default), 16k, ultimax, magic-desk, easyflash, ocean, dinamic, funplay, gmod2
 //	cart_name = "my game"          # up to 32 ASCII characters; default: the target name
 //	chips = [
 //	  { target = "rom" },                                  # bank 0, at the PRG's load address
 //	  { bank = 1, chip = "romh", path = "data/x.bin" },    # a file, at the start of the chip
 //	  { bank = 1, path = "data/y.bin", address = 0x8100 },
 //	]
+//	eapi = "lib/eapi.bin"          # easyflash only: your EAPI image, placed at $B800 of bank 0
 //
 // A tune of the project (see Music) is listed with its tracker song, if any;
 // a tracker is named by ID and its programs are in the user's settings:
@@ -86,6 +87,14 @@
 //	file = "music/title.sid"
 //	song = "music/title.sng"
 //	tracker = "goattracker"
+//
+// A CharPad project is exported to files an assembler or a C compiler
+// includes (see Tiles); the build writes them again when the .ctm is newer:
+//
+//	[[tiles]]
+//	file = "gfx/level.ctm"
+//	out = "gfx/level"
+//	include = "acme"
 //
 //	[profiles.debug]
 //	defines = { DEBUG = 1 }
@@ -217,6 +226,9 @@ type Target struct {
 	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
 	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
 	Chips    []CartInput `toml:"chips"`     // what goes where
+	// EAPI is a file of the project with the EasyFlash API image (768 bytes,
+	// "eapi" first); only for cart_type "easyflash". It goes to $B800 of bank 0.
+	EAPI string `toml:"eapi"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -253,6 +265,7 @@ const (
 	KeyCartFields  = "crt_cfg_fields"
 	KeyCartSources = "crt_cfg_sources"
 	KeyCartMany    = "crt_cfg_many"
+	KeyCartEAPI    = "crt_cfg_eapi"
 )
 
 // DiskProgram puts the PRG of another target on a disk.
@@ -291,12 +304,17 @@ type Profile struct {
 
 // Project is a validated project.
 type Project struct {
-	Root           string `toml:"-"` // absolute folder holding pagezero.toml
-	Name           string `toml:"name"`
-	Machine        string `toml:"machine"`
+	Root    string `toml:"-"` // absolute folder holding pagezero.toml
+	Name    string `toml:"name"`
+	Machine string `toml:"machine"`
+	// Expansion is the RAM expansion of a VIC-20 project ("none", "3k",
+	// "8k", "16k", "24k", "32k"); "none" when the file names none. Other
+	// machines have none ("").
+	Expansion      string `toml:"expansion"`
 	DefaultProfile string `toml:"default_profile"`
 	Targets        []Target
 	Music          []Music
+	Tiles          []Tiles
 	// SIDChips are the base addresses of the SID chips besides the one at
 	// $D400 that VICE gets for a run (see sidchips.go). Addresses only.
 	SIDChips []int              `toml:"sid_chips"`
@@ -307,9 +325,11 @@ type Project struct {
 type rawProject struct {
 	Name           string             `toml:"name"`
 	Machine        string             `toml:"machine"`
+	Expansion      string             `toml:"expansion"`
 	DefaultProfile string             `toml:"default_profile"`
 	Targets        []Target           `toml:"targets"`
 	Music          []Music            `toml:"music"`
+	Tiles          []Tiles            `toml:"tiles"`
 	SIDChips       []int              `toml:"sid_chips"`
 	Profiles       map[string]Profile `toml:"profiles"`
 }
@@ -409,8 +429,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	}
 
 	p := &Project{
-		Root: root, Name: raw.Name, Machine: raw.Machine, DefaultProfile: raw.DefaultProfile,
-		Targets: raw.Targets, Music: raw.Music, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
+		Root: root, Name: raw.Name, Machine: raw.Machine, Expansion: raw.Expansion, DefaultProfile: raw.DefaultProfile,
+		Targets: raw.Targets, Music: raw.Music, Tiles: raw.Tiles, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
 	}
 	add := func(field, key, arg, format string, args ...any) {
 		issues = append(issues, newIssue(field, key, arg, format, args...))
@@ -435,6 +455,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	} else if !ok {
 		add("machine", "prj_machine", fmt.Sprintf("%q (%s)", p.Machine, strings.Join(machine.IDs(), ", ")), "unknown machine %q (known: %s)", p.Machine, strings.Join(machine.IDs(), ", "))
 	}
+	checkExpansion(p, add)
 	if p.DefaultProfile == "" {
 		p.DefaultProfile = ProfileDebug
 	}
@@ -590,8 +611,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				t.Sources = nil
 			}
 			checkCart(t, field, root, fold, add, addErr)
-		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 {
-			add(field, KeyCartFields, "", "cart_type, cart_name and chips apply to language \"cart\" only")
+		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 || t.EAPI != "" {
+			add(field, KeyCartFields, "", "cart_type, cart_name, chips and eapi apply to language \"cart\" only")
 		}
 		if len(t.Sources) == 0 && t.Language != LangDisk && t.Language != LangCart {
 			add(field+".sources", "prj_no_sources", "", "at least one source is required")
@@ -690,7 +711,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 	}
 	checkMusic(p.Music, root, fold, add, addErr)
+	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
+	checkC64Only(p, add)
 	for i := range p.Targets {
 		t := &p.Targets[i]
 		for j, pr := range t.Programs {
@@ -747,6 +770,13 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 	}
 	if _, err := cart.NewBuilder(cart.Kind8K, t.CartName); err != nil {
 		add(field+".cart_name", KeyCartName, t.CartName, fmt.Sprintf("invalid cartridge name %q (up to %d printable ASCII characters)", t.CartName, cart.MaxNameLen))
+	}
+	if t.EAPI != "" {
+		if ok && kind != cart.KindEasyFlash {
+			add(field+".eapi", KeyCartEAPI, t.EAPI, "eapi applies to cart_type \"easyflash\" only")
+		} else if _, err := resolveIn(root, t.EAPI, fold); err != nil {
+			addErr(field+".eapi", err)
+		}
 	}
 	if len(t.Chips) == 0 {
 		add(field+".chips", KeyCartNoInput, "", "a cartridge target needs at least one entry in chips")

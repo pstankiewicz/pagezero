@@ -38,17 +38,25 @@ var squiggleColors = [...]color.NRGBA{
 	SquiggleInfo:    rgb(0x61afef),
 }
 
-// drawSquiggles underlines the diagnostics of line ln (drawn at pixel row y).
-// layoutLine must have run for the line.
-func (e *Editor) drawSquiggles(gtx layout.Context, ln, y, textW int) {
-	e.sq = e.Squiggles(ln, e.sq[:0])
+// drawSquiggles underlines the diagnostics in e.sq on the row [lo, hi] of the
+// laid-out line (drawn at pixel row y; last: the last row of the line).
+func (e *Editor) drawSquiggles(gtx layout.Context, lo, hi int, last bool, y, textW int) {
 	for _, s := range e.sq {
 		a := min(max(s.Start, 0), len(e.line))
 		b := s.End
 		if b < 0 || b > len(e.line) {
 			b = len(e.line)
 		}
-		c0, c1 := e.colOf[a], e.colOf[max(b, a)]
+		b = max(b, a)
+		if a == b {
+			// An empty range shows one column wide, on the row of its offset.
+			if a < lo || a > hi || a == hi && !last {
+				continue
+			}
+		} else if a, b = max(a, lo), min(b, hi); b <= a {
+			continue
+		}
+		c0, c1 := e.colOf[a], e.colOf[b]
 		if c1 <= c0 {
 			c1 = c0 + 1
 		}
@@ -264,11 +272,11 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	if c == nil || e.visLines <= 0 {
 		return
 	}
-	line, _ := e.Buf.LineOf(e.CaretOffset())
-	row := e.visIndex(line) - e.visIndex(e.top)
-	if row < 0 || row >= e.visLines {
+	_, row, ok := e.screenPos(e.CaretOffset(), e.prim().end)
+	if !ok {
 		return
 	}
+	ax, _, aok := e.screenPos(c.anchor, false)
 	n := min(len(c.items), popupRows)
 	cols := 12
 	for _, it := range c.items {
@@ -283,6 +291,9 @@ func (e *Editor) drawCompletion(gtx, tgtx layout.Context, label widget.Label, te
 	w := min(cols*adv+2*pad, textW-e.gutterW)
 	h := n * e.lineH
 	x := e.gutterW + int(e.colX(e.displayCol(c.anchor)))
+	if e.wrap.on && aok {
+		x = ax
+	}
 	x = min(max(x, e.gutterW), max(textW-w, e.gutterW))
 	y := (row + 1) * e.lineH
 	if y+h > e.size.Y && row*e.lineH-h >= 0 {

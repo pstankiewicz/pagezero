@@ -295,11 +295,18 @@ func TestCTMConvertVersions(t *testing.T) {
 // TestCTMSamples reads the CharPad projects of a folder the user names (they
 // are never part of the repository) and writes each back byte for byte:
 //
-//	PAGEZERO_CTM_SAMPLES=/path/to/ctm go test ./internal/gfx/gfxfile -run CTMSamples -v
+//	PAGEZERO_GFX_SAMPLES=/path/to/pictures go test ./internal/gfx/gfxfile -run CTMSamples -v
+//
+// PAGEZERO_CTM_SAMPLES names a folder of its own and is read first. A file of
+// version 8 or 9 (CharPad Pro) is refused on purpose, as no layout of it is
+// documented; the test logs it and goes on.
 func TestCTMSamples(t *testing.T) {
 	dir := os.Getenv("PAGEZERO_CTM_SAMPLES")
 	if dir == "" {
-		t.Skip("set PAGEZERO_CTM_SAMPLES to a folder of CharPad .ctm files")
+		dir = os.Getenv("PAGEZERO_GFX_SAMPLES")
+	}
+	if dir == "" {
+		t.Skip("set PAGEZERO_GFX_SAMPLES (or PAGEZERO_CTM_SAMPLES) to a folder of CharPad .ctm files")
 	}
 	versions := map[int]int{}
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
@@ -316,6 +323,14 @@ func TestCTMSamples(t *testing.T) {
 		}
 		name := filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 		tm, err := ReadCTM(b)
+		if len(b) >= 4 && IsCTM(b) && b[3] > 7 {
+			if err == nil {
+				t.Errorf("%s: version %d was read, but no layout is documented", name, b[3])
+			} else {
+				t.Logf("%s: version %d is not read (%v)", name, b[3], err)
+			}
+			return nil
+		}
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			return nil
@@ -338,6 +353,6 @@ func TestCTMSamples(t *testing.T) {
 	}
 	t.Logf("read and wrote back %v (version: files)", versions)
 	if len(versions) == 0 {
-		t.Error("no .ctm files in " + dir)
+		t.Skip("no readable .ctm files in " + dir)
 	}
 }

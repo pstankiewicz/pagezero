@@ -509,6 +509,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	p := &sidPainter{gtx: gtx, th: s.th, u: u}
 	p.fill(image.Rectangle{Max: size}, colBg)
+	panelSem(s.tr.T("a11y_panel_sid"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &u.tag)
 
 	// The splitter on top: drag it, or focus it and press Up and Down.
@@ -517,7 +518,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 		top = gtx.Dp(sidSplitDp)
 		bar := image.Rect(0, 0, size.X, top)
 		p.fill(bar, colBorder)
-		if d, ended := u.bar.drag(gtx, bar, false); d != 0 || ended {
+		if d, ended := u.bar.drag(gtx, bar, false, s.tr.T("a11y_splitter")); d != 0 || ended {
 			if d != 0 {
 				u.heightDp = max(int(float32(h-d)/gtx.Metric.PxPerDp), 1)
 			}

@@ -191,6 +191,7 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, colBar, clip.Rect{Max: image.Pt(size.X, headH)}.Op())
+	panelSem(s.tr.T("a11y_panel_help"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, h)
 
 	text := func(x, y, w int, txt string, bold bool, c color.NRGBA) {

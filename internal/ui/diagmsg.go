@@ -46,6 +46,8 @@ func (s *state) errText(err error) string {
 		return s.watchErrText(me.Key, data["Arg1"].(string), me.Text)
 	case "watch_range_order":
 		return s.tr.TF("watch_range_order", data)
+	case "xw_size":
+		return s.tr.TF("xw_size", data)
 	}
 	return me.Text
 }

@@ -13,6 +13,10 @@ import (
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
 	"window_title":                true,
+	"a11y_menu":                   true,
+	"a11y_panel":                  true,
+	"a11y_dock":                   true,
+	"a11y_panel_git":              true,
 	"severity_info":               true,
 	"dbg_tab_io":                  true,
 	"dbg_btn_watch":               true,
@@ -43,6 +47,7 @@ var sameInPolish = map[string]bool{
 	"memmap_rom_kernal":           true,
 	"memmap_rom_char":             true,
 	"memmap_rom_io":               true,
+	"memmap_rom_expio":            true,
 	"memmap_port":                 true,
 	"btn_ok":                      true,
 	"explorer_error":              true,
@@ -132,6 +137,12 @@ var sameInPolish = map[string]bool{
 	"git_mod_ok":                  true,
 	"git_rebase_title":            true,
 	"git_rebase_yes":              true,
+	"git_btn_pick":                true,
+	"git_btn_revert":              true,
+	"git_pick_title":              true,
+	"git_pick_yes":                true,
+	"git_revert_title":            true,
+	"git_revert_yes":              true,
 	"vim_config_error":            true,
 	"vim_problem_toml":            true,
 	"vim_listing_title":           true,
@@ -165,10 +176,10 @@ var sameInPolish = map[string]bool{
 // no longer equal (the list must not go stale).
 func TestPolishIsTranslated(t *testing.T) {
 	var en, pl map[string]string
-	if _, err := toml.Decode(enTOML, &en); err != nil {
+	if _, err := toml.Decode(localeFiles[0].text(), &en); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := toml.Decode(plTOML, &pl); err != nil {
+	if _, err := toml.Decode(localeFiles[1].text(), &pl); err != nil {
 		t.Fatal(err)
 	}
 	var bad []string

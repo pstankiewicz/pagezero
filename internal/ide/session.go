@@ -86,6 +86,9 @@ type TabState struct {
 	// first visible display column. Both are clamped when restored.
 	Top  int `json:"top,omitempty"`
 	Left int `json:"left,omitempty"`
+	// Wrap is whether the tab wraps long lines; nil (an older session)
+	// leaves the default of the file's language.
+	Wrap *bool `json:"wrap,omitempty"`
 }
 
 // GroupState is one editor group.

@@ -223,6 +223,9 @@ func NewEditor(tr Translator, model any) (*Editor, error) {
 		e.Kind, e.tm, e.h = KindTiles, m, m
 		e.ink = 1
 		e.tiles.init(m)
+		// Live: the characters go to $2000 unless a label says better, and
+		// the colours (when asked for) to the start of colour RAM.
+		e.LiveAddr, e.ScreenAddr = defaultCharsAddr, live.ColourRAM
 	case *gfx.FLI:
 		e.Kind, e.fl, e.h = KindFLI, m, m
 		e.ink, e.paper = 1, 0
@@ -329,8 +332,16 @@ func (e *Editor) commit() {
 	}
 	if e.Live && e.Push != nil {
 		m := e.liveMap()
-		if w := m.Writes(e.h.TakeChanges()); len(w) > 0 {
+		var w []live.Write
+		if e.Kind == KindTiles {
+			e.h.ClearChanges()
+			w = e.tileLiveWrites()
+		} else {
+			w = m.Writes(e.h.TakeChanges())
+		}
+		if len(w) > 0 {
 			if err := e.Push(w); err != nil {
+				e.tiles.liveData, e.tiles.liveCol = nil, nil
 				e.msg = e.tr.TF("gfx_live_error", map[string]any{"Err": err})
 			}
 		}
@@ -344,7 +355,7 @@ func (e *Editor) commit() {
 
 // canLive reports whether the kind can be written to a running emulator.
 func (e *Editor) canLive() bool {
-	return e.Kind != KindTiles && e.Kind != KindFLI && e.Kind != KindNUFLI
+	return e.Kind != KindFLI && e.Kind != KindNUFLI
 }
 
 // liveMap is where the parts of the asset are in C64 memory.
@@ -353,6 +364,14 @@ func (e *Editor) liveMap() live.Map {
 	m := live.NewMap(e.LiveAddr, hasData)
 	if e.Kind == KindBitmap {
 		m.Screen = e.ScreenAddr
+	}
+	if e.Kind == KindTiles {
+		// Only the characters, and the colours when the user opted in: the
+		// screen, the map and the VIC-II registers of a game are its own.
+		m.Screen, m.Regs, m.Colour = live.Unset, live.Unset, live.Unset
+		if e.tiles.liveColours {
+			m.Colour = e.ScreenAddr
+		}
 	}
 	return m
 }
@@ -380,7 +399,12 @@ func (e *Editor) SetLive(on bool) {
 			return
 		}
 		w := e.liveMap().All(e.h.Bytes)
+		if e.Kind == KindTiles {
+			e.tiles.liveData, e.tiles.liveCol = nil, nil
+			w = e.tileLiveWrites()
+		}
 		if err := e.Push(w); err != nil {
+			e.tiles.liveData, e.tiles.liveCol = nil, nil
 			e.msg = e.tr.TF("gfx_live_error", map[string]any{"Err": err})
 			return
 		}
@@ -401,6 +425,7 @@ func (e *Editor) SetLiveAddr(text string) error {
 		return err
 	}
 	e.LiveAddr = a
+	e.tiles.liveData, e.tiles.liveCol = nil, nil // the next write sends everything
 	e.addrEd.SetText(formatAddr(a))
 	e.addrFed = true
 	return nil

@@ -170,6 +170,9 @@ func (s *state) dropFiles(files []string) {
 				s.status = s.tr.TF("status_drop_one_picture", map[string]any{"Name": filepath.Base(p)})
 				continue
 			}
+			if s.gfxRefused() {
+				continue
+			}
 			picture = p
 			s.startImport()
 			if a := s.gfx.ask; a != nil {

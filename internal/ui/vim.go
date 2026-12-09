@@ -116,7 +116,8 @@ func (s *state) setVim(on, save bool) {
 // window would take: in the Vim mode Ctrl-R, Ctrl-O, Ctrl-V ... are Vim's.
 // Keys with Shift or Alt (Ctrl+Alt is AltGr on Windows), function keys,
 // Ctrl+digit, Ctrl-S and Ctrl-Space stay the IDE's, and so do the macOS
-// Command shortcuts.
+// Command shortcuts, and the Ctrl keys of vim.toml ide_keys (in every mode,
+// insert too) as far as the IDE binds them.
 func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
 	if ke.State != key.Press {
 		return false
@@ -131,6 +132,9 @@ func (s *state) vimForward(gtx layout.Context, ke key.Event) bool {
 	}
 	if !vimCtrlKey(ke.Name) {
 		return false
+	}
+	if s.vimPasses(ke.Name) {
+		return false // vim.toml ide_keys: the IDE's command, not Vim's key
 	}
 	return ed.VimKey(gtx, ke)
 }
@@ -148,9 +152,15 @@ var vimShortcutMod = key.ModShortcut
 // mode it is the key that works there (ShortcutVim).
 func (s *state) shortcut(c ide.Command) string {
 	if s.vim.on {
-		return s.keymap.ShortcutVim(c)
+		return s.keymap.ShortcutVim(c, func(n key.Name) bool { return s.vimPasses(n) })
 	}
 	return s.keymap.Shortcut(c)
+}
+
+// vimPasses reports whether vim.toml ide_keys hands Ctrl with the key to the
+// IDE. Only on Windows and Linux, where Vim takes Ctrl+letter.
+func (s *state) vimPasses(n key.Name) bool {
+	return vimShiftOS && s.vim.sh.PassesToIDE(string(n))
 }
 
 // vimShiftFilters deliver Ctrl+Shift+letter to the window while the Vim
@@ -197,6 +207,20 @@ func (s *state) vimShift(gtx layout.Context, ke key.Event) bool {
 		return true
 	}
 	return s.vimEditor(gtx).VimKey(gtx, ke)
+}
+
+// vimAlt runs the IDE command of Alt+letter (Alt+Shift+letter when Alt+letter
+// has a command of its own) in the Vim mode: the commands whose Ctrl+letter
+// Vim takes and whose Ctrl+Shift+letter is another command (keymap VimAlt).
+func (s *state) vimAlt(gtx layout.Context, ke key.Event) bool {
+	if ke.State != key.Press || ke.Modifiers&^key.ModShift != key.ModAlt || !s.vimShiftActive(gtx) {
+		return false
+	}
+	c, ok := s.keymap.VimAlt(ke.Name, ke.Modifiers)
+	if ok {
+		s.disp.Do(c)
+	}
+	return ok
 }
 
 // vimCtrlKey reports whether Ctrl with the key is one Vim uses: a letter or

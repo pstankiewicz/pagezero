@@ -106,6 +106,9 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	if en, ok := s.petsciiCmdEnabled(c); ok {
 		return en
 	}
+	if c64OnlyCommand(c) && !s.machineProfile().IsC64() {
+		return false
+	}
 	switch c {
 	case ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdRunUltimate:
 		return hasProject
@@ -140,6 +143,10 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code
 	case ide.CmdToolLintClear:
 		return len(s.lint) > 0
+	case ide.CmdAsmTestRun:
+		return code && !s.asmt.running
+	case ide.CmdAsmTestClear:
+		return len(s.asmt.probs) > 0 || s.asmt.running
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
@@ -168,7 +175,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		ide.CmdEditAddNextOccurrence, ide.CmdEditSelectAllOccurrences, ide.CmdEditAddCaretAbove, ide.CmdEditAddCaretBelow,
 		ide.CmdEditCollapseCarets, ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev,
 		ide.CmdEditFindSelectAll, ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindInSelection, ide.CmdEditFindPreserveCase,
-		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll:
+		ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewWordWrap:
 		return code
 	case ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles:
 		return s.exp.rootPath() != ""
@@ -227,9 +234,26 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	return true
 }
 
+// c64OnlyCommand reports whether a command works with what only a C64 has:
+// the Ultimate, the SID player and the graphics editors (sprites, VIC-II
+// character sets, bitmaps, FLI). They are off in a project for another
+// machine.
+func c64OnlyCommand(c ide.Command) bool {
+	switch c {
+	case ide.CmdRunUltimate, ide.CmdCheckUltimate, ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard,
+		ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI:
+		return true
+	}
+	return false
+}
+
 // runCommand runs a command if it is available.
 func (s *state) runCommand(c ide.Command) {
 	if !s.cmdEnabled(c) {
+		return
+	}
+	if c.IsScript() {
+		s.runScriptCmd(c)
 		return
 	}
 	if !s.disp.Do(c) {
@@ -288,7 +312,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_view"), func() []menuItem {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
 				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
@@ -302,7 +326,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate), sepItem,
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
+				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
@@ -333,6 +358,7 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
+				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,
 				cmds(ide.CmdGfxEditAtCaret, ide.CmdGfxImport, ide.CmdGfxOpen, ide.CmdGfxNewTiles, ide.CmdGfxNewFLI, ide.CmdGfxConvertFLI), sepItem,
 				cmds(ide.CmdGfxExportPNG, ide.CmdGfxExportPointers, ide.CmdGfxExportPRG, ide.CmdGfxExportC, ide.CmdGfxExportBins))
 		}},
@@ -699,6 +725,9 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.dbgStatus.Stops.NMI
 	case ide.CmdViewMinimap:
 		return s.minimap
+	case ide.CmdViewWordWrap:
+		t := s.fgroup().cur()
+		return t != nil && t.od != nil && t.ed.Wrap()
 	case ide.CmdViewAsmInfo:
 		return s.asmInfo
 	case ide.CmdViewGitMarkers:
@@ -807,7 +836,7 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	m.litTitles = m.litTitles[:0]
 	for i, title := range m.titles {
 		r := m.rects[i]
-		areaOp(gtx, m.hits[i], r, pointer.CursorDefault)
+		areaOpS(gtx, m.hits[i], r, pointer.CursorDefault, sem{role: roleButton, label: title, desc: s.tr.T("a11y_menu"), selected: m.open == i})
 		bg := colBar
 		if m.open == i || m.hot == i {
 			bg = colSel
@@ -849,7 +878,7 @@ func (s *state) layoutMenuOverlay(gtx layout.Context) {
 	if m.ctx {
 		top = 0
 	}
-	for _, pe := range area(gtx, &m.scrim, image.Rect(0, top, win.X, win.Y), pointer.Press, pointer.CursorDefault) {
+	for _, pe := range areaS(gtx, &m.scrim, image.Rect(0, top, win.X, win.Y), pointer.Press, pointer.CursorDefault, btnSem(s.tr.T("a11y_menu_close"))) {
 		if pe.Kind == pointer.Press {
 			s.closeMenus()
 			gtx.Execute(op.InvalidateCmd{})
@@ -996,7 +1025,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// Drawing.
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
-	areaOp(gtx, p.hits[len(p.items)], box, pointer.CursorDefault)
+	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
@@ -1010,8 +1039,8 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), colBorder)
 			continue
 		}
-		areaOp(gtx, p.hits[i], r, pointer.CursorDefault)
 		enabled := s.enabledItem(it)
+		areaOpS(gtx, p.hits[i], r, pointer.CursorDefault, s.itemSem(it, enabled))
 		if p.sel == i && enabled {
 			fill(gtx, r, colSel)
 			p.lit = append(p.lit, i)

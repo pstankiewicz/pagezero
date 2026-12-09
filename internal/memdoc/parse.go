@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pagezero/internal/machine"
+	"pagezero/internal/zdata"
 )
 
 // Limits on what the parser accepts. The data is embedded and checked by a
@@ -100,6 +101,9 @@ func (p *parser) errf(format string, args ...any) error {
 func (s *Set) parse(f File) error {
 	p := &parser{f: f, set: s}
 	data := f.Data
+	if f.Z != nil {
+		data = zdata.String(f.Z)
+	}
 	for len(data) > 0 {
 		var line string
 		if i := strings.IndexByte(data, '\n'); i >= 0 {

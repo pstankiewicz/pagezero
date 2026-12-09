@@ -279,7 +279,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	boxH := pad + s.textH(gtx, titleSp) + gap + rows*rowH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
-	_ = area(gtx, &st.box, box, pointer.Press, pointer.CursorDefault)
+	_ = areaS(gtx, &st.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title")))
 	fill(gtx, box, colPopup)
 	outline(gtx, box, colBorder)
 
@@ -304,7 +304,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		right := box.Max.X - pad
 		if r.kind == setTool {
 			dr := image.Rect(right-detW, y+1, right, y+rowH-1)
-			for _, pe := range area(gtx, st.detect[i], dr, pointer.Press, pointer.CursorPointer) {
+			for _, pe := range areaS(gtx, st.detect[i], dr, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: detLabel + " " + s.settingsLabel(r)}) {
 				if pe.Kind == pointer.Press {
 					s.settingsDetect(i)
 					gtx.Execute(op.InvalidateCmd{})
@@ -314,7 +314,8 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			s.drawText(gtx, image.Pt(dr.Min.X+gtx.Dp(10), y+s.vcenter(gtx, bodySp, rowH)), detLabel, bodySp, colText, 0)
 			right = dr.Min.X - gap
 		}
-		for _, pe := range area(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer) {
+		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer,
+			sem{role: roleButton, label: s.settingsLabel(r), desc: s.settingsValue(r), selected: i == st.sel}) {
 			if pe.Kind == pointer.Press {
 				s.settingsSelect(i)
 				if r.kind != setTool {
@@ -338,6 +339,9 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
+		if st.sel < len(st.rows) {
+			st.ed.SemanticLabel = s.settingsLabel(st.rows[st.sel])
+		}
 		m := material.Editor(s.th, &st.ed, "")
 		m.TextSize, m.Color = bodySp, colText
 		m.Layout(g)
@@ -353,13 +357,13 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	sr := image.Rect(cr.Min.X-gap-sw, y, cr.Min.X-gap, y+btnH)
-	for _, pe := range area(gtx, &st.save, sr, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &st.save, sr, pointer.Press, pointer.CursorPointer, btnSem(sl)) {
 		if pe.Kind == pointer.Press {
 			s.settingsSave()
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	for _, pe := range area(gtx, &st.close, cr, pointer.Press, pointer.CursorPointer) {
+	for _, pe := range areaS(gtx, &st.close, cr, pointer.Press, pointer.CursorPointer, btnSem(cl)) {
 		if pe.Kind == pointer.Press {
 			s.closeSettings()
 			gtx.Execute(op.InvalidateCmd{})

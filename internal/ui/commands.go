@@ -31,6 +31,7 @@ func (s *state) registerCommands() {
 	s.disp.On(ide.CmdStop, s.stop)
 	s.disp.On(ide.CmdRunUltimate, func() { s.startJob(jobUltimate) })
 	s.disp.On(ide.CmdTestUltimate, s.testUltimate)
+	s.disp.On(ide.CmdCheckUltimate, s.checkUltimate)
 	s.disp.On(ide.CmdToggleProblems, s.toggleProblems)
 	s.disp.On(ide.CmdTogglePreview, s.togglePreview)
 	s.disp.On(ide.CmdPreviewOptimize, s.previewOptMenu)
@@ -231,6 +232,7 @@ func (s *state) saveAll() bool {
 			return false
 		}
 		s.symSaved(d)
+		s.scriptSaved(d)
 	}
 	return true
 }
@@ -238,6 +240,15 @@ func (s *state) saveAll() bool {
 // testUltimate checks the connection to the Ultimate of the settings.
 func (s *state) testUltimate() {
 	if err := s.ctl.TestUltimate(); err != nil {
+		s.status = s.tr.T("status_build_busy")
+		return
+	}
+	s.poll()
+}
+
+// checkUltimate resets the Ultimate, runs a tiny program and checks it ran.
+func (s *state) checkUltimate() {
+	if err := s.ctl.CheckUltimate(); err != nil {
 		s.status = s.tr.T("status_build_busy")
 		return
 	}
@@ -316,17 +327,21 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindSent:
 		switch st.Sent {
 		case ultimate.KindCRT:
-			return s.tr.T("status_ultimate_sent_crt")
+			return s.tr.T("status_ultimate_sent_crt") + s.passwordNote(st)
 		case ultimate.KindDisk:
-			return s.tr.T("status_ultimate_sent_disk")
+			return s.tr.T("status_ultimate_sent_disk") + s.passwordNote(st)
 		}
-		return s.tr.T("status_ultimate_sent")
+		return s.tr.T("status_ultimate_sent") + s.passwordNote(st)
 	case ide.KindUltimateFailed:
-		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)})
+		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)}) + s.passwordNote(st)
 	case ide.KindTesting:
 		return s.tr.T("status_ultimate_testing")
 	case ide.KindTestOK:
-		return s.tr.TF("status_ultimate_ok", map[string]any{"Version": st.Version})
+		return s.tr.TF("status_ultimate_ok", map[string]any{"Version": st.Version}) + s.passwordNote(st)
+	case ide.KindChecking:
+		return s.tr.T("status_ultimate_checking")
+	case ide.KindCheckOK:
+		return s.tr.TF("status_ultimate_check_ok", map[string]any{"Version": st.Version}) + s.passwordNote(st)
 	case ide.KindNoUltimate:
 		path := st.SettingsPath
 		if path == "" {
@@ -349,6 +364,15 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
 	case ide.KindNotC64:
 		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName})
+	case ide.KindC64Only:
+		data := map[string]any{"Name": st.DialectName, "Machine": st.MachineName}
+		switch st.C64Only {
+		case ide.C64OnlyDialect:
+			return s.tr.TF("status_c64_only_dialect", data)
+		case ide.C64OnlyBasicDebug:
+			return s.tr.TF("status_c64_only_basic_debug", data)
+		}
+		return s.tr.TF("status_c64_only_ultimate", data)
 	case ide.KindNoDialect:
 		path := st.SettingsPath
 		if path == "" {
@@ -370,6 +394,20 @@ func packPercent(from, to int) int {
 		return 0
 	}
 	return (to*100 + from/2) / from
+}
+
+// passwordNote is a sentence (with a leading space) about where the Ultimate
+// password is kept, when that is news or a problem; empty otherwise.
+func (s *state) passwordNote(st ide.Status) string {
+	switch {
+	case st.PasswordWarn:
+		return " " + s.tr.T("ultimate_note_store_failed")
+	case st.Password == settings.PasswordMigrated:
+		return " " + s.tr.T("ultimate_note_migrated")
+	case st.Password == settings.PasswordInFile:
+		return " " + s.tr.T("ultimate_note_in_file")
+	}
+	return ""
 }
 
 // ultimateErr is the reason an Ultimate call failed, in the UI's language
@@ -394,6 +432,8 @@ func (s *state) ultimateErr(err error) string {
 		return s.tr.T("ultimate_err_no_prompt")
 	case errors.Is(err, ultimate.ErrNoAddress):
 		return s.tr.T("ultimate_err_no_address")
+	case errors.Is(err, ultimate.ErrCheckFailed):
+		return s.tr.T("ultimate_err_check_failed")
 	}
 	return firstLine(err)
 }
@@ -473,13 +513,17 @@ func (s *state) afterPanel(gtx layout.Context) {
 
 // jump shows the place of a problem in the editor, opening its file.
 func (s *state) jump(p problems.Problem) bool {
-	if p.File == "" || s.ws.Project == nil {
-		return false
-	}
-	abs, err := s.ws.Project.Resolve(p.File)
-	if err != nil {
-		s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
-		return false
+	abs, ok := s.scriptProblemPath(p)
+	if !ok {
+		if p.File == "" || s.ws.Project == nil {
+			return false
+		}
+		var err error
+		abs, err = s.ws.Project.Resolve(p.File)
+		if err != nil {
+			s.status = s.tr.TF("error_open", map[string]any{"Name": p.File, "Err": err})
+			return false
+		}
 	}
 	od, err := s.openFile(abs)
 	if err != nil {

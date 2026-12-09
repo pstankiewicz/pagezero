@@ -32,6 +32,23 @@ the input method as before.
 The diff is `pagezero-macos-keyrepeat.patch` (apply after
 `pagezero-macos-scale.patch`).
 
+`app/os_macos.go`, in `gio_onChangeScreen` (`windowDidChangeScreen:`): the
+display link still moves to the new display, but the view is marked for
+display only when the window's backing scale differs from the scale of the
+last frame (`w.scale`, 0 before the first frame). The diff is
+`pagezero-macos-screenchange.patch` (apply after
+`pagezero-macos-keyrepeat.patch`).
+
+`app/os_macos.m` (with the new `app/fullscreen_test.go`): the window
+delegate's `windowWillEnterFullScreen:` and `windowWillExitFullScreen:` mark
+the view for display (`setNeedsDisplay:YES`) instead of drawing a frame
+synchronously (`gio_onDraw`). The diff is `pagezero-macos-fullscreen.patch`.
+
+`widget/editor.go`: `Editor.SemanticLabel`, a string written as the
+accessible name (`semantic.LabelOp`) next to the editor's own
+`semantic.Editor` class. The text fields of the find bar and the dialogs use
+it (accessibility, audit X19). The diff is `pagezero-editor-label.patch`.
+
 ## Why
 
 PageZero takes dropped files with its own `wl_data_device` on a second event
@@ -60,14 +77,40 @@ now repeats, as with press-and-hold off; the accent popup (a held "l" offering
 "ł") is not shown. The owner chose predictable repeats over the popup: accented
 letters come from the Option keys of the layout.
 
+The screen change: macOS sends `windowDidChangeScreen:` shortly after the
+first frame of most launches (in 6 of 8 runs with PageZero's native menu bar
+installed, in 1 of 8 without it), with the window still on the same screen.
+Gio answered with a full redraw, and that second frame needs a second Metal
+drawable while the window server still holds the first: 9 MB more at the
+default window size, in the lifetime peak that the RAM budget measures. A
+frame at the same scale draws the same pixels, so the redraw is skipped; a
+move to a screen with another scale still redraws. See
+`docs/notes/macos-drawables-ram.md`.
+
+The full screen change: a full screen transition started with a frame at the
+old size, drawn and presented inside the Core Animation transaction that was
+still open; AppKit then resized the view in the same turn of the run loop and
+the frame at the new size needed a third drawable. With PageZero's limit of
+two drawables (`internal/ui/metallayer_darwin.go`), `nextDrawable` blocked the
+main thread for 1.0 s on entering and on leaving full screen, and the
+stretched snapshot of the old size stayed until then (instrumented runs:
+1.0 s in every transition, 1.55 s from `windowWillEnterFullScreen:` to
+`windowDidEnterFullScreen:`; 0.4 ms and 0.57 s without the synchronous frame,
+the same as with three drawables). The old-size frame was the same picture
+again (the window mode is not full screen yet when the notification comes),
+so asking for a redraw gives one frame, at the new size.
+
 ## Re-applying on a Gio upgrade
 
 1. Copy the new module over this directory (for example
    `cp -R $(go list -m -f '{{.Dir}}' gioui.org@vX.Y.Z)/. third_party/gioui.org/`
    after `chmod -R u+w`), keeping `PAGEZERO.md` and the patches.
 2. From this directory run `patch -p1 < pagezero-wayland-dnd.patch`,
-   `patch -p1 < pagezero-macos-scale.patch` and
-   `patch -p1 < pagezero-macos-keyrepeat.patch`. If one does not apply, redo the
+   `patch -p1 < pagezero-macos-scale.patch`,
+   `patch -p1 < pagezero-macos-keyrepeat.patch`,
+   `patch -p1 < pagezero-macos-screenchange.patch`,
+   `patch -p1 < pagezero-macos-fullscreen.patch` and
+   `patch -p1 < pagezero-editor-label.patch`. If one does not apply, redo the
    change by hand as described above and regenerate the patch with `diff -ru`
    against the pristine module.
 3. Change the version in the root `go.mod` and in this file, run

@@ -27,6 +27,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"pagezero/internal/machine"
 	"pagezero/internal/project"
 )
 
@@ -55,6 +56,9 @@ type Template struct {
 	// Needs is the program a build needs besides PageZero, "" when the
 	// built-in tools are enough.
 	Needs string
+	// Machine is the machine of the project, "" for the C64. A machine with
+	// RAM expansions makes the template take Options.Expansion.
+	Machine string
 
 	dir  string            // folder inside files/
 	vars map[string]string // placeholders other than @NAME@
@@ -73,6 +77,7 @@ var all = []Template{
 	{ID: "intro", dir: "intro"},
 	{ID: "cart-8k", dir: "cart-8k"},
 	{ID: "cart-easyflash", dir: "cart-easyflash"},
+	{ID: "vic20-asm", dir: "vic20-asm", Machine: machine.VIC20ID},
 }
 
 // All lists the templates in the order the dialog shows them.
@@ -123,10 +128,19 @@ type File struct {
 
 // Files returns the files of the template for a project called name, in a
 // fixed order. Every path is checked with the rules of project files.
-func (t Template) Files(name string) ([]File, error) {
+func (t Template) Files(name string) ([]File, error) { return t.FilesWith(name, Options{}) }
+
+// FilesWith is Files with the options of a template that has them (the RAM
+// expansion of a VIC-20 template). An option the template does not take is
+// an error.
+func (t Template) FilesWith(name string, o Options) ([]File, error) {
+	vars, err := t.optionVars(o)
+	if err != nil {
+		return nil, err
+	}
 	root := path.Join("files", t.dir)
 	out := []File{{Path: ".gitignore", Data: []byte(GitIgnore)}}
-	err := fs.WalkDir(files, root, func(p string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(files, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -140,6 +154,9 @@ func (t Template) Files(name string) ([]File, error) {
 		}
 		s := strings.ReplaceAll(string(data), "@NAME@", name)
 		for k, v := range t.vars {
+			s = strings.ReplaceAll(s, k, v)
+		}
+		for k, v := range vars {
 			s = strings.ReplaceAll(s, k, v)
 		}
 		out = append(out, File{Path: rel, Data: []byte(s)})
@@ -186,6 +203,11 @@ func ValidateName(name string) error {
 // absolute path. Nothing that exists is changed: the folder must be new, or
 // empty.
 func Create(id, name, parent string) (string, error) {
+	return CreateWith(id, name, parent, Options{})
+}
+
+// CreateWith is Create with the template's options.
+func CreateWith(id, name, parent string, o Options) (string, error) {
 	t, ok := Get(id)
 	if !ok {
 		return "", fmt.Errorf("%w %q", ErrNoTemplate, id)
@@ -203,7 +225,7 @@ func Create(id, name, parent string) (string, error) {
 	if st, err := os.Stat(parent); err != nil || !st.IsDir() {
 		return "", ErrNoParent
 	}
-	fl, err := t.Files(name)
+	fl, err := t.FilesWith(name, o)
 	if err != nil {
 		return "", err
 	}

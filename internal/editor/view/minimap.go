@@ -236,7 +236,7 @@ func (e *Editor) mmDraw(gtx layout.Context) {
 
 	// The part of the text on screen.
 	y0 := (e.visIndex(e.top) - m.top) * m.cellH
-	y1 := y0 + e.visLines*m.cellH
+	y1 := y0 + e.linesOnScreen()*m.cellH
 	y0, y1 = max(y0, 0), min(y1, h)
 	if y1 > y0 {
 		c := e.Style.Selection
@@ -296,8 +296,8 @@ func (e *Editor) mmScroll(y int) {
 	if m.rows <= 0 {
 		return
 	}
-	v := m.top + min(max(y, 0)/m.cellH, m.rows-1) - e.visLines/2
+	v := m.top + min(max(y, 0)/m.cellH, m.rows-1) - e.linesOnScreen()/2
 	v = min(max(v, 0), e.visTotal()-1)
-	e.top = e.lineOfVis(v)
+	e.setTop(e.lineOfVis(v))
 	e.clampTop()
 }

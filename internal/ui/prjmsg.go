@@ -51,6 +51,12 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_machine", args), true
 	case "prj_machine_syntax":
 		return s.tr.TF("prj_machine_syntax", args), true
+	case "prj_expansion":
+		return s.tr.TF("prj_expansion", args), true
+	case "prj_expansion_machine":
+		return s.tr.TF("prj_expansion_machine", args), true
+	case "prj_c64_only":
+		return s.tr.TF("prj_c64_only", args), true
 	case "prj_default_profile":
 		return s.tr.T("prj_default_profile"), true
 	case "prj_profile":
@@ -177,6 +183,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("bld_profile", args), true
 	case "bld_machine":
 		return s.tr.TF("bld_machine", args), true
+	case "bld_c64_only":
+		return s.tr.TF("bld_c64_only", args), true
 	case "bld_source_file":
 		return s.tr.TF("bld_source_file", args), true
 	case "bld_replace":
@@ -237,6 +245,22 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_music_song_ext", args), true
 	case "prj_music_no_song":
 		return s.tr.T("prj_music_no_song"), true
+	case "prj_tiles_many":
+		return s.tr.TF("prj_tiles_many", args), true
+	case "prj_tiles_file":
+		return s.tr.TF("prj_tiles_file", args), true
+	case "prj_tiles_out":
+		return s.tr.TF("prj_tiles_out", args), true
+	case "prj_tiles_dup":
+		return s.tr.TF("prj_tiles_dup", args), true
+	case "prj_tiles_map":
+		return s.tr.TF("prj_tiles_map", args), true
+	case "prj_tiles_layout":
+		return s.tr.TF("prj_tiles_layout", args), true
+	case "prj_tiles_include":
+		return s.tr.TF("prj_tiles_include", args), true
+	case "bld_tiles":
+		return s.tr.TF("bld_tiles", args), true
 	case "prj_pack":
 		return s.tr.TF("prj_pack", args), true
 	case "prj_pack_lang":
@@ -289,6 +313,9 @@ var prjKeys = []string{
 	"prj_name",
 	"prj_machine",
 	"prj_machine_syntax",
+	"prj_expansion",
+	"prj_expansion_machine",
+	"prj_c64_only",
 	"prj_default_profile",
 	"prj_profile",
 	"prj_define",
@@ -348,6 +375,14 @@ var prjKeys = []string{
 	"prj_music_song",
 	"prj_music_song_ext",
 	"prj_music_no_song",
+	"prj_tiles_many",
+	"prj_tiles_file",
+	"prj_tiles_out",
+	"prj_tiles_dup",
+	"prj_tiles_map",
+	"prj_tiles_layout",
+	"prj_tiles_include",
+	"bld_tiles",
 	"prj_pack",
 	"prj_pack_lang",
 	"prj_pack_start",
@@ -375,6 +410,7 @@ var prjKeys = []string{
 	"bld_no_target",
 	"bld_profile",
 	"bld_machine",
+	"bld_c64_only",
 	"bld_source_file",
 	"bld_replace",
 	"bld_no_compiler",

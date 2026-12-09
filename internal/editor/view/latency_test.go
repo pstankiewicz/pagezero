@@ -95,42 +95,52 @@ func TestKeyLatency1MB(t *testing.T) {
 			}
 			h.frame()
 			h.frame()
-			// Other test packages run at the same time, and a pause of the
-			// machine hits a few of the 300 keys. A slow editor is slow in
-			// every round, so the best of a few rounds is the editor's own
-			// p99.
-			const keys = 300
-			var p50, p99, max float64
-			for round := 0; round < 4; round++ {
-				times := make([]float64, 0, keys)
-				for i := 0; i < keys; i++ {
-					start := time.Now()
-					h.router.Queue(key.EditEvent{Text: "x"})
-					h.frame()
-					times = append(times, float64(time.Since(start))/float64(time.Millisecond))
-				}
-				sort.Float64s(times)
-				r50, r99 := times[len(times)/2], times[len(times)*99/100]
-				if round == 0 || r99 < p99 {
-					p50, p99, max = r50, r99, times[len(times)-1]
-				}
-				if r99 <= 8 {
-					break
-				}
-			}
+			p50, p99, max := measureKeys(h)
 			t.Logf("key to layout: p50 %.2f ms, p99 %.2f ms, max %.2f ms", p50, p99, max)
-			limit := 30.0
-			switch {
-			case os.Getenv("PAGEZERO_STRICT_LATENCY") != "":
-				limit = 8
-			case raceEnabled:
-				limit = 300
-			}
-			if p99 > limit {
+			if limit := latencyLimit(); p99 > limit {
 				t.Errorf("p99 %.2f ms is over the %.0f ms budget", p99, limit)
 			}
 		})
 	}
+}
+
+// measureKeys types 300 keys and returns the 50th and 99th percentile and
+// the slowest of the time from a key to the end of the layout, in ms. Other
+// test packages run at the same time, and a pause of the machine hits a few
+// of the keys. A slow editor is slow in every round, so the best of a few
+// rounds is the editor's own p99.
+func measureKeys(h *harness) (p50, p99, max float64) {
+	const keys = 300
+	for round := 0; round < 4; round++ {
+		times := make([]float64, 0, keys)
+		for i := 0; i < keys; i++ {
+			start := time.Now()
+			h.router.Queue(key.EditEvent{Text: "x"})
+			h.frame()
+			times = append(times, float64(time.Since(start))/float64(time.Millisecond))
+		}
+		sort.Float64s(times)
+		r50, r99 := times[len(times)/2], times[len(times)*99/100]
+		if round == 0 || r99 < p99 {
+			p50, p99, max = r50, r99, times[len(times)-1]
+		}
+		if r99 <= 8 {
+			break
+		}
+	}
+	return p50, p99, max
+}
+
+// latencyLimit is the p99 a test enforces: the 8 ms budget with
+// PAGEZERO_STRICT_LATENCY set, else 30 ms (300 ms under the race detector).
+func latencyLimit() float64 {
+	switch {
+	case os.Getenv("PAGEZERO_STRICT_LATENCY") != "":
+		return 8
+	case raceEnabled:
+		return 300
+	}
+	return 30
 }
 
 // TestFirstFrame1MBWithMinimap checks that the minimap adds little to the

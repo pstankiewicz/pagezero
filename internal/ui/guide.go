@@ -180,13 +180,13 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 
 	cl := image.Rect(w-closeW, 0, w, h)
 	nv := image.Rect(cl.Min.X-neverW, 0, cl.Min.X, h)
-	for _, ev := range area(gtx, &g.closeBox, cl, pointer.Press, pointer.CursorPointer) {
+	for _, ev := range areaS(gtx, &g.closeBox, cl, pointer.Press, pointer.CursorPointer, btnSem(s.tr.T("btn_close"))) {
 		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 			s.guideInit().Skip(id)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	for _, ev := range area(gtx, &g.never, nv, pointer.Press, pointer.CursorPointer) {
+	for _, ev := range areaS(gtx, &g.never, nv, pointer.Press, pointer.CursorPointer, btnSem(neverLbl)) {
 		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
 			s.guideInit().Never(id)
 			s.sess.GuideDone = s.gd.eng.Done()

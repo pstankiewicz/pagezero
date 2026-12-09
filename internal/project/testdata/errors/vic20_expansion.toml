@@ -1,0 +1,8 @@
+name = "v"
+machine = "vic20"
+expansion = "4k"
+
+[[targets]]
+name = "main"
+language = "asm"
+sources = []

@@ -51,6 +51,12 @@ type Config struct {
 	// file.
 	Model string
 
+	// Memory, when not empty, is the -memory value of xvic (the VIC-20's
+	// RAM expansion: "none", "3k", "8k", "16k", "24k" or "1,2,3,5"). It
+	// comes from the machine profile, never from a project file, and only
+	// the values ValidMemory accepts are taken.
+	Memory string
+
 	// WarpUntilStart runs the machine at full speed while VICE boots and
 	// loads the program (VICE's own default), then drops to 100 %. When
 	// false, the emulation stays at 100 % throughout, as the C64 Studio
@@ -171,6 +177,9 @@ func (c *Config) validate() error {
 	if c.Model != "" && (strings.HasPrefix(c.Model, "-") || strings.ContainsAny(c.Model, "\x00\r\n \t")) {
 		return errors.New("vice: bad model name")
 	}
+	if c.Memory != "" && !ValidMemory(c.Memory) {
+		return fmt.Errorf("vice: bad memory configuration %q", c.Memory)
+	}
 	if strings.ContainsAny(c.SoundDevice, "\x00\r\n") {
 		return errors.New("vice: bad sound device name")
 	}
@@ -247,7 +256,9 @@ func (p Program) resolve() (Program, error) {
 //	    the debugger channel; loopback only, port chosen by the IDE
 //	-remotemonitor -remotemonitoraddress ip4://127.0.0.1:PORT
 //	    the text monitor, only when Config.TextMonitor is set (debugging)
-//	-model c64|ntsc        video standard (sets the VIC-II and CIA variants too)
+//	-model c64|ntsc        video standard (sets the VIC-II and CIA variants too);
+//	                       the machine's own model names for other emulators
+//	-memory SPEC           the VIC-20's RAM expansion (xvic only, Config.Memory)
 //	+warp                  never start in warp
 //	-autostart-warp / +autostart-warp   warp while booting, or not
 //	-raminitrandomchance 0 power-on RAM without random bit flips: every reset
@@ -276,6 +287,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 		model = c.Model
 	}
 	a = append(a, "-model", model, "+warp", "-raminitrandomchance", "0")
+	if c.Memory != "" && ValidMemory(c.Memory) {
+		a = append(a, "-memory", c.Memory)
+	}
 	if c.WarpUntilStart {
 		a = append(a, "-autostart-warp")
 	} else {
@@ -301,6 +315,17 @@ func (c Config) args(port, textPort int, p Program) []string {
 		a = append(a, "-autostart", p.Path)
 	}
 	return a
+}
+
+// ValidMemory reports whether v is an xvic -memory value PageZero passes:
+// the one of a VIC-20 expansion of package machine.
+func ValidMemory(v string) bool {
+	for _, e := range machine.Expansions(machine.VIC20ID) {
+		if p, ok := machine.VIC20For(e); ok && p.ViceMemory == v {
+			return true
+		}
+	}
+	return false
 }
 
 // freePort asks the OS for a free loopback TCP port. There is a short window

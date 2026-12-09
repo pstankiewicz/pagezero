@@ -34,8 +34,11 @@ const (
 	CmdStop             Command = "stop"
 	// CmdRunUltimate builds and sends the program to the Ultimate of the
 	// settings; CmdTestUltimate only checks the connection.
-	CmdRunUltimate    Command = "run.ultimate"
-	CmdTestUltimate   Command = "ultimate.test"
+	CmdRunUltimate  Command = "run.ultimate"
+	CmdTestUltimate Command = "ultimate.test"
+	// CmdCheckUltimate resets the Ultimate, runs a tiny program on it and
+	// confirms through the API that it ran.
+	CmdCheckUltimate  Command = "ultimate.check"
 	CmdToggleProblems Command = "problems.toggle"
 	CmdTogglePreview  Command = "preview.toggle"
 	// CmdPreviewOptimize opens the menu of optimisation levels of the 6502
@@ -137,6 +140,12 @@ const (
 	CmdToolLint      Command = "tools.lint"
 	CmdToolLintClear Command = "tools.lintClear"
 
+	// CmdAsmTestRun runs the 6502 unit tests (the "; @test" directives of
+	// the program's sources) on the built-in CPU core, without VICE, and
+	// lists the results in the Problems panel; CmdAsmTestClear removes them.
+	CmdAsmTestRun   Command = "test.run"
+	CmdAsmTestClear Command = "test.clear"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
@@ -204,6 +213,9 @@ const (
 	CmdViewFoldAll   Command = "view.foldAll"
 	CmdViewUnfoldAll Command = "view.unfoldAll"
 	CmdViewMinimap   Command = "view.minimap"
+	// CmdViewWordWrap turns soft word wrap on or off in the focused view
+	// (each tab keeps its own; the session remembers it).
+	CmdViewWordWrap Command = "view.wordWrap"
 	// CmdViewAsmInfo shows or hides the address, cycles and bytes columns
 	// of the gutter in assembler files.
 	CmdViewAsmInfo Command = "view.asmInfo"
@@ -285,10 +297,11 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdAsmTestRun, CmdAsmTestClear,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

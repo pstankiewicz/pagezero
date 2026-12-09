@@ -61,10 +61,22 @@ func ParseLog(data []byte, limit int) []Commit {
 // Log reads up to n commits of the current branch after skipping skip of
 // them. A repository without a commit has an empty history.
 func (c *Client) Log(ctx context.Context, skip, n int) ([]Commit, error) {
+	return c.LogRef(ctx, "", skip, n)
+}
+
+// LogRef is Log for the branch ref ("" for the current one): a local or a
+// remote-tracking branch, so a commit of another branch can be picked.
+func (c *Client) LogRef(ctx context.Context, ref string, skip, n int) ([]Commit, error) {
 	n = min(max(n, 1), PageSize)
 	skip = min(max(skip, 0), MaxCommits)
-	res, err := c.Run(ctx, RunOpts{Limit: 4 << 20, ReadOnly: true},
-		"log", "-z", logFormat, "--max-count="+strconv.Itoa(n), "--skip="+strconv.Itoa(skip))
+	args := []string{"log", "-z", logFormat, "--max-count=" + strconv.Itoa(n), "--skip=" + strconv.Itoa(skip)}
+	if ref != "" {
+		if err := ValidRef(ref); err != nil {
+			return nil, err
+		}
+		args = append(args, ref, "--")
+	}
+	res, err := c.Run(ctx, RunOpts{Limit: 4 << 20, ReadOnly: true}, args...)
 	if err != nil {
 		if strings.Contains(err.Error(), "does not have any commits yet") {
 			return nil, nil

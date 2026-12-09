@@ -80,10 +80,20 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		}
 		return
 	}
+	// The write count's checkpoints never stop the CPU; a report of one that
+	// reaches a stop is no cause of it.
+	kept := hits[:0:0]
+	for _, h := range hits {
+		if o, ok := s.cps[h.Number]; ok && o.tag == tagWriteCount {
+			continue
+		}
+		kept = append(kept, h)
+	}
+	hits = kept
 	op := s.op
 	var userStops, logs []*point
 	var bvHits []bvHit
-	var tags [8]bool
+	var tags [9]bool
 	var tagPoint []int
 	unknown := false
 	for _, h := range hits {
@@ -271,7 +281,7 @@ func (s *Session) stopRegisters(ctx context.Context, b *binding, raw []binmon.Re
 }
 
 // classifyTags decides about a stop that no user point explains.
-func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [8]bool, irq interruptStops, regs Registers, stopAtStart bool) decision {
+func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding, op *operation, tags [9]bool, irq interruptStops, regs Registers, stopAtStart bool) decision {
 	var d decision
 	switch {
 	case tags[tagBasicErr]:

@@ -7,8 +7,12 @@ package basic
 //
 // Only the first 64 bytes are looked at, and at most five digits are read, so
 // a hostile file costs nothing.
-func SysAddress(prg []byte) (uint16, bool) {
-	if len(prg) < 9 || uint16(prg[0])|uint16(prg[1])<<8 != V2.LoadAddress() {
+func SysAddress(prg []byte) (uint16, bool) { return SysAddressAt(prg, V2.LoadAddress()) }
+
+// SysAddressAt is SysAddress for a machine whose BASIC programs load at
+// load (the VIC-20: $1001, $0401 or $1201 by its RAM expansion).
+func SysAddressAt(prg []byte, load uint16) (uint16, bool) {
+	if len(prg) < 9 || uint16(prg[0])|uint16(prg[1])<<8 != load {
 		return 0, false
 	}
 	line := prg[6:]

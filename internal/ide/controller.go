@@ -19,6 +19,7 @@ import (
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/machine"
 	"pagezero/internal/project"
+	"pagezero/internal/secret"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/ultimate"
@@ -55,6 +56,12 @@ type Deps struct {
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
 	UltimateVersion func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// UltimateCheck resets the machine and runs a tiny program on it.
+	UltimateCheck func(ctx context.Context, cfg ultimate.Config) (string, error)
+	// Secrets is the credential store of the Ultimate password. Nil means
+	// none: the password stays where the settings file has it. DefaultDeps
+	// sets the system store.
+	Secrets secret.Store
 	// WaitLoader waits until the loader PRG that VICE autostarted (the disk
 	// version of a BASIC extension) has finished and the BASIC prompt is up.
 	WaitLoader func(ctx context.Context, s Session, loader string) error
@@ -83,6 +90,7 @@ func DefaultDeps() Deps {
 			return s, err
 		},
 		SettingsPath: settings.Path,
+		Secrets:      secret.Default(),
 		Build:        build.Build,
 		Launch: func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error) {
 			s, err := vice.Launch(ctx, cfg, prog)
@@ -241,6 +249,8 @@ const (
 	KindNoUltimate            // ultimate.host is not set
 	KindTesting               // checking the connection to the Ultimate
 	KindTestOK                // the Ultimate answered, Status.Version
+	KindChecking              // resetting the Ultimate and running a test program
+	KindCheckOK               // the test program ran on the Ultimate, Status.Version
 	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName): syntax for porting, a C64 does not run it
 	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
@@ -250,7 +260,30 @@ const (
 	KindSnapshotSaved         // a VICE snapshot was saved, Status.Snapshot
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
+	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
 )
+
+// What a KindC64Only status refused (Status.C64Only).
+const (
+	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
+	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
+	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
+)
+
+// isMachineDialect reports whether id is the BASIC of another machine
+// (BASIC 3.5, 7.0), which nothing runs.
+func isMachineDialect(id string) bool {
+	d, ok := basic.DialectByID(id)
+	return ok && d.IsMachine()
+}
+
+// dialectName is the display name of a BASIC dialect ID.
+func dialectName(id string) string {
+	if d, ok := basic.DialectByID(id); ok {
+		return d.Name
+	}
+	return id
+}
 
 // Status is a snapshot of the controller. Seq grows with every change, so the
 // UI redraws and refreshes the Problems panel only when it moved.
@@ -282,11 +315,20 @@ type Status struct {
 	// For KindSent: what was sent. For KindTestOK: the API version.
 	Sent    ultimate.Kind
 	Version string
+	// For the Ultimate kinds: where the password is kept (see
+	// settings.ResolveUltimatePassword), and whether the credential store
+	// failed.
+	Password     settings.PasswordState
+	PasswordWarn bool
 
 	// For KindNoDialect: the dialect's name, and the reason when the image
 	// is set but unusable ("" when it is not set). SettingsKey and
 	// SettingsPath say where to set it ("dialects.simons").
 	DialectName, DialectWhy string
+
+	// For KindC64Only: what was refused (C64OnlyDialect, ...) and the short
+	// name of the project's machine ("VIC-20").
+	C64Only, MachineName string
 
 	// For KindReloaded and KindReloadRestarted: what the hot reload did.
 	Reload ReloadInfo
@@ -324,8 +366,11 @@ func (l *live) closeWatch() {
 // Controller runs builds and the emulator in the background, one at a time,
 // and publishes what happens as Status snapshots.
 type Controller struct {
-	deps Deps
-	wake func()
+	// plainNoted is set once the "password is in the settings file" note
+	// has been shown.
+	plainNoted atomic.Bool
+	deps       Deps
+	wake       func()
 
 	mu     sync.Mutex
 	runGen uint64 // grows with every watched BASIC run (basicrun.go)
@@ -493,6 +538,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	if job.Ultimate {
 		job.Run = false
+		if job.Project != nil && !job.Project.IsC64() {
+			// The Ultimate 64 and the Ultimate II+ are C64 hardware.
+			name := job.Project.Machine
+			if m, ok := job.Project.MachineProfile(); ok {
+				name = m.ShortName
+			}
+			return func(st *Status) { st.Kind = KindC64Only; st.C64Only = C64OnlyUltimate; st.MachineName = name }
+		}
 	}
 	if job.Run {
 		c.endSession() // a second run replaces the first
@@ -569,9 +622,28 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	c.publish(built, false)
 
-	mach, ok := machine.Target(job.Project.Machine)
+	mach, ok := job.Project.MachineProfile()
 	if !ok {
 		return fail(fmt.Errorf("unknown machine %q", job.Project.Machine))
+	}
+	if !mach.IsC64() {
+		// Only the C64 has the BASIC extensions and the BASIC debugger's
+		// ROM hooks.
+		feature := ""
+		switch {
+		case res.Dialect != "" && !isMachineDialect(res.Dialect):
+			feature = C64OnlyDialect
+		case job.Debug && isBasic(res):
+			feature = C64OnlyBasicDebug
+		}
+		if feature != "" {
+			return func(st *Status) {
+				st.Kind = KindC64Only
+				st.C64Only = feature
+				st.DialectName = dialectName(res.Dialect)
+				st.MachineName = mach.ShortName
+			}
+		}
 	}
 	exe, err := set.ViceProgram(mach.ID, mach.ViceBinary)
 	if err != nil {
@@ -583,14 +655,22 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
-	chips, err := ProjectSIDChips(job.Project)
-	if err != nil {
-		return func(st *Status) {
-			st.Kind = KindBadSIDChips
-			st.Err = err
+	var chips []uint16
+	if mach.IsC64() {
+		chips, err = ProjectSIDChips(job.Project)
+		if err != nil {
+			return func(st *Status) {
+				st.Kind = KindBadSIDChips
+				st.Err = err
+			}
 		}
 	}
 	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
+	if !mach.IsC64() {
+		// The emulator's own model names and the RAM expansion (xvic).
+		cfg.Model = mach.ViceModelFor(set.Emulator.NTSC())
+		cfg.Memory = mach.ViceMemory
+	}
 	// VICE runs in the project folder: what the user saves from VICE's own
 	// menus under a default name lands next to the project, not in the
 	// IDE's working directory. Without a root it runs in the home folder.
@@ -624,8 +704,10 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.
-	watched := job.Run && !job.Debug && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
-	watchedMC := job.Run && !job.Debug && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
+	// The watches know the C64's ROM and memory; on another machine a run
+	// is not watched.
+	watched := job.Run && !job.Debug && mach.IsC64() && isBasic(res) && c.deps.WatchBasic != nil && c.deps.StartProgram != nil
+	watchedMC := job.Run && !job.Debug && mach.IsC64() && isMachine(res) && loader == "" && c.deps.WatchMachine != nil && c.deps.StartProgram != nil &&
 		strings.EqualFold(filepath.Ext(res.Output), ".prg")
 	cfg.JamMonitor = watchedMC
 	// A watched run and a debug session start VICE without the program and
@@ -759,7 +841,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
-		so := startOptions(res)
+		so := startOptions(res, mach)
 		so.Inject = loader != ""
 		var err error
 		if res.Language == project.LangCart {
@@ -811,7 +893,7 @@ func dialectCartridge(set settings.Settings, id string) (vice.Cartridge, string,
 // startOptions tells the debugger where a machine code program begins (the
 // SYS of its BASIC stub), so that watchpoints wait for it and the KERNAL's own
 // start-up does not hit them. BASIC programs have no such address.
-func startOptions(res *build.Result) debugger.AutostartOptions {
+func startOptions(res *build.Result, mach machine.Profile) debugger.AutostartOptions {
 	if res.Language == project.LangBASIC || res.Language == project.LangSBASIC {
 		return debugger.AutostartOptions{}
 	}
@@ -822,7 +904,7 @@ func startOptions(res *build.Result) debugger.AutostartOptions {
 	defer f.Close()
 	head := make([]byte, 64)
 	n, _ := io.ReadFull(f, head)
-	addr, ok := basic.SysAddress(head[:n])
+	addr, ok := basic.SysAddressAt(head[:n], mach.BasicStart)
 	return debugger.AutostartOptions{StartAddr: addr, HasStartAddr: ok}
 }
 
@@ -1070,14 +1152,34 @@ func (c *Controller) sendUltimate(ctx context.Context, set settings.Settings, re
 	if run == nil {
 		run = realUltimateRun
 	}
-	k, err := run(ctx, set.Ultimate.Config(), res.Output, data)
+	cfg, pw, warn := c.ultimateConfig(&set)
+	note := func(st *Status) { st.Password, st.PasswordWarn = pw, warn }
+	k, err := run(ctx, cfg, res.Output, data)
 	if ctx.Err() != nil {
 		return func(st *Status) { st.Kind = KindCancelled }
 	}
 	if err != nil {
-		return fail(err)
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; note(st) }
 	}
-	return func(st *Status) { st.Kind = KindSent; st.Sent = k }
+	return func(st *Status) { st.Kind = KindSent; st.Sent = k; note(st) }
+}
+
+// ultimateConfig returns the client configuration of the settings with the
+// password resolved through the credential store (see
+// settings.ResolveUltimatePassword): a password in the settings file is moved
+// there once. warn is true when the store failed; the password is never
+// logged or put in an error.
+func (c *Controller) ultimateConfig(set *settings.Settings) (cfg ultimate.Config, pw settings.PasswordState, warn bool) {
+	path := ""
+	if c.deps.SettingsPath != nil {
+		path, _ = c.deps.SettingsPath()
+	}
+	pw, err := set.ResolveUltimatePassword(path, c.deps.Secrets)
+	// The note that the password stays in the file is shown once per session.
+	if pw == settings.PasswordInFile && err == nil && c.plainNoted.Swap(true) {
+		pw = settings.PasswordNone
+	}
+	return set.Ultimate.Config(), pw, err != nil
 }
 
 func realUltimateRun(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error) {
@@ -1086,6 +1188,15 @@ func realUltimateRun(ctx context.Context, cfg ultimate.Config, name string, data
 		return 0, err
 	}
 	return cl.Run(ctx, name, data)
+}
+
+func realUltimateCheck(ctx context.Context, cfg ultimate.Config) (string, error) {
+	cl, err := ultimate.New(cfg)
+	if err != nil {
+		return "", err
+	}
+	r, err := cl.Check(ctx)
+	return r.Version, err
 }
 
 func realUltimateVersion(ctx context.Context, cfg ultimate.Config) (string, error) {
@@ -1117,6 +1228,18 @@ func readCapped(path string, max int) ([]byte, error) {
 // background; the result is KindTestOK or KindUltimateFailed. It returns
 // ErrBusy while a job is running. Stop cancels it.
 func (c *Controller) TestUltimate() error {
+	return c.probeUltimate(KindTesting, c.testUltimate)
+}
+
+// CheckUltimate resets the Ultimate of the settings, runs a tiny program on
+// it and checks through the API that it ran, in the background; the result is
+// KindCheckOK or KindUltimateFailed. It returns ErrBusy while a job is
+// running. Stop cancels it.
+func (c *Controller) CheckUltimate() error {
+	return c.probeUltimate(KindChecking, c.checkUltimate)
+}
+
+func (c *Controller) probeUltimate(start Kind, probe func(context.Context) func(*Status)) error {
 	c.mu.Lock()
 	if c.busy || c.shut {
 		c.mu.Unlock()
@@ -1126,7 +1249,7 @@ func (c *Controller) TestUltimate() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.mu.Unlock()
-	c.publish(func(st *Status) { st.Kind = KindTesting }, false)
+	c.publish(func(st *Status) { st.Kind = start }, false)
 	go func() {
 		var final func(*Status)
 		func() {
@@ -1135,7 +1258,7 @@ func (c *Controller) TestUltimate() error {
 					final = func(st *Status) { st.Kind = KindUltimateFailed; st.Err = fmt.Errorf("internal error: %v", r) }
 				}
 			}()
-			final = c.testUltimate(ctx)
+			final = probe(ctx)
 		}()
 		cancel()
 		c.publish(final, true)
@@ -1160,12 +1283,41 @@ func (c *Controller) testUltimate(ctx context.Context) func(*Status) {
 	if ver == nil {
 		ver = realUltimateVersion
 	}
-	v, err := ver(ctx, set.Ultimate.Config())
+	cfg, pw, warn := c.ultimateConfig(&set)
+	v, err := ver(ctx, cfg)
 	if ctx.Err() != nil {
 		return func(st *Status) { st.Kind = KindCancelled }
 	}
 	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
+	}
+	return func(st *Status) { st.Kind = KindTestOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
+}
+
+func (c *Controller) checkUltimate(ctx context.Context) func(*Status) {
+	set, err := c.deps.LoadSettings()
+	if err != nil {
 		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err }
 	}
-	return func(st *Status) { st.Kind = KindTestOK; st.Version = v }
+	if set.Ultimate.Host == "" {
+		path, _ := c.deps.SettingsPath()
+		return func(st *Status) {
+			st.Kind = KindNoUltimate
+			st.SettingsKey = "ultimate.host"
+			st.SettingsPath = path
+		}
+	}
+	check := c.deps.UltimateCheck
+	if check == nil {
+		check = realUltimateCheck
+	}
+	cfg, pw, warn := c.ultimateConfig(&set)
+	v, err := check(ctx, cfg)
+	if ctx.Err() != nil {
+		return func(st *Status) { st.Kind = KindCancelled }
+	}
+	if err != nil {
+		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
+	}
+	return func(st *Status) { st.Kind = KindCheckOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
 }

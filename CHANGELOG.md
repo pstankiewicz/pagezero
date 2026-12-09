@@ -10,6 +10,176 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+Second update after 1.0.0. It adds tile/map projects (live edit in VICE,
+exports for six assemblers and C, picture import), VIC-20 projects, 6502 unit
+tests without VICE, soft word wrap, user scripts in Lua, more Git panel
+actions, more cartridge types, Ultimate checks and accessibility semantics.
+
+Install: the same packages and first-start steps as 1.1.0 (see below and
+`MANUAL.md`).
+
+### Added
+
+- Tile/map projects: live edit in VICE (the characters go to a chosen
+  address, default the `<out>_chars` label of the `[[tiles]]` entry or
+  $2000, changed bytes only; the colour of each character goes to colour
+  RAM plus the character number only if switched on; the map is not sent);
+  picture import (the import dialog has `Tiles` and `Tiles MC`: the picture
+  is converted, cut into characters and tiles of the project's size with
+  duplicates kept once, one undo step, counts shown, warning over 256
+  characters); a `Tile size` field that regroups the tiles (2x2 to 1x1 by
+  splitting, 1x1 to 2x2 by grouping, refused when the map does not divide,
+  asks first, one undo step).
+- Tile exports: `[[tiles]]` entries in `pagezero.toml` (`file`, `out`, `map`
+  rows or columns, `tiles` interleaved or planar, `include`) export a CharPad
+  project to raw parts (now also `_tilecolours.bin` and `_tiletags.bin`) and to
+  a generated include file with labels and constants for ACME/zpasm, 64tass,
+  KickAssembler, ca65 or DASM, or a C header for cc65 and oscar64. The tile
+  editor's export dialog sets the options and writes the entry; a build writes
+  the files again, in-process and atomically, when the `.ctm` is newer; F4 on a
+  `!binary` of a generated part opens its `.ctm`.
+- Tile/map editor: the New Tile/Map Project question has preset buttons
+  (1x1, 2x1, 1x2, 2x2, 4x4, custom size) and a Charset project preset (no
+  tiles, multicolour, colour per character) for editing a charset with hires
+  or multicolour per character. A scrollable tile sheet with click and
+  Shift+click range selection; copy, paste, duplicate, flip and rotate of tiles
+  (each one undo step; an option also turns the characters, reusing identical
+  ones and respecting the character limit); map keys (arrows or hjkl, Shift
+  for a screen, Home/End, `[` `]` tiles, `,` `.` characters), a 40x25 or 38x24
+  screen frame, and a typed map size.
+- Tile/map editor: use counts (unused characters and tiles are dimmed, the
+  info lines say "used Nx", a summary line shows chars and tiles in use and
+  the size of the `.bin` exports) and **Optimise**: it removes unused
+  characters and tiles and merges duplicates (same image, and the same
+  attribute under the colour per character; same cells, and the same colour
+  per tile or per cell colour, and the same tag), renumbers the map, tells
+  "N chars, M tiles removed, X bytes saved" and warns when more than 256
+  characters (64 in ECM) remain. The first press asks what would change, the
+  second does it as one undo step.
+- Tile/map editor: the undo history keeps only the parts that changed (adding
+  a character no longer copies the map) and is capped at 32 MB, dropping the
+  oldest steps, so a huge map cannot grow memory without bound. Painting the
+  map repaints only the changed cells, and the character sheet, tile and tile
+  sheet are drawn again only when their data changed (one cell on a 1920x1080
+  view takes about 5 microseconds).
+- A raw charset `.bin` of N x 8 bytes (1 to 256 characters) opens in the
+  charset editor and is saved with the same size.
+- Vim mode on Windows and Linux: Find, Toggle Explorer, Go to File, Go to
+  Line (and Undo) had no key there, because Ctrl+Shift+letter runs another
+  command. They now have Alt+letter (Alt+F, Alt+B, Alt+P, Alt+G), or
+  Alt+Shift+letter when Alt+letter is another command's (Undo is on
+  Alt+Shift+Z, because Alt+Z is Word Wrap), shown in the menus. macOS is
+  unchanged.
+- `ide_keys` in `vim.toml` (`ide_keys = ["ctrl+p", "ctrl+f"]`) hands Ctrl keys
+  to the IDE instead of Vim, in every mode. Bad entries are reported in the
+  status bar.
+- 6502 unit tests without VICE (`Build > Run 6502 Tests`, Ctrl+Shift+T, Cmd+U
+  on a Mac). Write a test as a comment next to a routine, for example
+  `; @test "adds" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 cycles<=40`;
+  the IDE assembles the program, runs the routine on its own 6502 core and
+  lists each test in the Problems panel with the expected and actual values
+  and the cycles. Endless loops stop at a cycle limit; BRK, JAM and jumps into
+  empty memory are reported. With VICE set up, tests may call the KERNAL and
+  BASIC ROMs; without it such a test is marked "needs the ROMs". Works for
+  every assembler: projects the built-in assembler cannot read are tested on
+  their last build. See section 10.1 of the manual.
+- Soft word wrap in the editor: `View > Word Wrap` (Alt+Z, Cmd+Alt+Z on a
+  Mac), per tab and kept in the session. Text and Markdown files wrap by
+  default, code scrolls sideways as before (`[editor] word_wrap`). Arrows,
+  Home and End, the mouse, selections, multiple carets, folds, the gutter,
+  find, diagnostics and the Vim mode (`gj`, `gk`) follow the screen rows.
+- Heat map: an opt-in exact write count for a range you choose (at most 64
+  bytes). VICE counts every store to the range with non-stopping watchpoints,
+  one per byte, instead of the sampled CPU history. It slows the emulation, so
+  the watchpoints exist only while the layer is on and the tab is shown, and
+  are removed when you switch it off, leave the tab, stop the session or the
+  emulator ends. Sampling stays the default and is unchanged.
+- Ultimate: the password is kept in the macOS Keychain or the Windows
+  Credential Manager instead of the settings file; a password written in
+  `ultimate.password` is moved there once and removed from the file. Linux has
+  no keychain support and keeps it in the file (the status line says so).
+- Ultimate: `Build > Check Ultimate (Reset and Run)` (`ultimate.check`) resets
+  the machine, runs a tiny test program and confirms through the API that it
+  ran. Tested against a fake server only, not on a real device.
+- VIC-20 projects: `machine = "vic20"` builds for the VIC-20 and runs and
+  debugs in VICE's `xvic` (setting `vice.vic20`, found like `x64sc`). The new
+  project key `expansion` (`none`, `3k`, `8k`, `16k`, `24k`, `32k`) selects
+  the RAM expansion; PageZero passes it to `xvic -memory` and knows where
+  BASIC, the screen and the colour RAM are for each one.
+- The memory map, the I/O panel, the hover and the heat map know the VIC-20:
+  its ROM, I/O and empty areas per expansion, the VIC (6560/6561) and the two
+  6522 VIAs with their registers and bits, and its PAL and NTSC timing.
+- A `VIC-20 machine code (hello)` template; the New project dialog asks for
+  the RAM expansion and writes the load address, the `SYS` line and the
+  screen addresses for it.
+- In a VIC-20 project, what only a C64 has is off: the SID panel, the
+  graphics editors (also from the explorer or a drop) and the picture
+  import, tile exports, the Ultimate (Run and Check), the debugger's screen,
+  SID and graphics tabs, C, Prog8, MOSpeed, ca65, packing, cartridges, BASIC
+  extensions and tunes; 6502 tests run without the C64 ROMs. BASIC debugging
+  and run time watches stay C64 only for now.
+- Git panel: cherry-pick and revert of a commit chosen in the History tab
+  (the Branches tab can show the history of another branch), with conflicts
+  handled by the existing continue and abort.
+- Git panel: add a submodule (https, ssh, `git@host:path` or `file:///`
+  address, folder inside the project) and remove one (deinit, `git rm` and
+  the `.git/modules` entry), both after a confirmation.
+- Cartridge targets: the types `dinamic` (128K), `funplay` (128K) and `gmod2`
+  (512K), byte for byte as `cartconv` writes them.
+- EasyFlash: `eapi = "path"` places your own EasyFlash API image at `$B800` of
+  bank 0 after checking its size and `eapi` signature. PageZero still does not
+  ship it.
+- Accessibility semantics (audit item X19): roles, names, selected and
+  enabled state for menus and menu items, tabs, the project tree, the find
+  bar, dialogs (buttons, fields), the dock tabs, the panels, the status bar
+  and the editor. Names are translated (English and Polish). Gio hands them
+  to the OS only on Android, so no desktop screen reader reads them yet; see
+  the manual, section 20.1. Nothing changes on screen.
+- User scripts in Lua (gopher-lua, Lua 5.1): `.lua` files in the `scripts`
+  folder of your config folder and of the project add commands to the command
+  palette and to `Tools > Scripts`. A script can read and replace the text and
+  the selection, insert text, show a status message, read project files and
+  list the symbols of a file. Scripts run in a sandbox with no `os`, `io` or
+  module loading, so they cannot start programs or write files; project
+  scripts load only from a trusted folder. A run has a time and memory limit,
+  never blocks the window, and its change is one undo step. Errors and `print`
+  output go to the Problems panel with the file and line. See manual section
+  14c.
+
+### Changed
+
+- Windows and Linux keys the desktop takes: Add Caret Above and Below are
+  Alt+Up and Alt+Down (Ctrl+Alt+Up and Down switch workspaces on GNOME and
+  KDE), and Format in the JetBrains keymap is Alt+Shift+F, as in the VS Code
+  keymap (Ctrl+Alt+L locks the screen on Ubuntu and Xfce and is AltGr+L on
+  Windows). macOS is unchanged.
+- Import as NUFLI chooses the layers of the mode line by line, like the other
+  FLI modes: the ink and paper of each 8x2 cell, the colour of each underlay
+  sprite for every pair of lines and the colours of the sprites over the bug
+  cells, then each sprite and bitmap bit. It no longer converts as a hires
+  bitmap first; the preview and the error are those of the picture as it
+  renders.
+- Sample harness: `PAGEZERO_GFX_SAMPLES` now also reads CharPad `.ctm` files
+  (versions 1-7 must write back byte for byte; versions 8 and 9 are logged).
+  CharPad Pro versions 8 and 9 are still refused: no layout is documented.
+- With both the assembler columns of the gutter and the 6502 panel on, an
+  edit of an assembler file is assembled once instead of twice: the second
+  of them takes the result of the first when it would read exactly the same
+  sources with the same options. What both show is unchanged.
+
+### Fixed
+
+- macOS: entering and leaving full screen shows the window at its new size
+  right away. Before, the stretched picture of the old size stayed for more
+  than a second: the frame drawn at the start of the transition took the
+  second of the two Metal drawables, and the frame at the new size waited one
+  second for a free one (vendored Gio, `pagezero-macos-fullscreen.patch`).
+- The 6502 panel assembles with the defines of the project's default profile,
+  as the gutter columns and the build do. Before, a symbol defined only there
+  was reported as not defined in the panel.
+
 ## [1.1.0] - 2026-12-08
 
 First update after 1.0.0. It adds a tutorial that walks you through a whole

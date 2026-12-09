@@ -24,8 +24,21 @@ func (s *state) dockTabNames() []string {
 }
 
 func (s *state) selectTab(t dockTab) {
+	if !s.tabAvailable(t) {
+		t = tabStack
+	}
 	s.dbg.tab = t
 	s.refreshDebug()
+}
+
+// tabAvailable reports whether the project's machine has what a tab shows:
+// the C64 screen, the SID and the VIC-II graphics modes are the C64's.
+func (s *state) tabAvailable(t dockTab) bool {
+	switch t {
+	case tabScreen, tabSID, tabGfx:
+		return s.machineProfile().IsC64()
+	}
+	return true
 }
 
 // dbgMessage is the text at the bottom of the dock when no prompt is open.
@@ -45,6 +58,9 @@ func (s *state) dbgMessage() string {
 // request says what the visible panels need at a stop.
 func (s *state) request() ide.Request {
 	d := s.dbg
+	if !s.tabAvailable(d.tab) {
+		d.tab = tabStack // the tab of a C64 session, now on another machine
+	}
 	r := ide.Request{Want: ide.WantRegs | ide.WantPoints}
 	if s.ctl.Watches.Len() > 0 || d.tab == tabWatch {
 		r.Want |= ide.WantWatch

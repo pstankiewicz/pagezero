@@ -21,28 +21,33 @@ import (
 
 	goi18n "github.com/nicksnyder/go-i18n/v2/i18n"
 	"golang.org/x/text/language"
+
+	"pagezero/internal/zdata"
 )
 
 // Base is the language every message must exist in.
 var Base = language.English
 
-//go:embed locales/en.toml
-var enTOML string
+//go:embed locales/en.toml.z
+var enTOMLz []byte
 
-//go:embed locales/pl.toml
-var plTOML string
+//go:embed locales/pl.toml.z
+var plTOMLz []byte
 
 // locale is one embedded language file.
 type locale struct {
 	name string // file name without .toml, a BCP 47 tag
-	data string
+	z    []byte // the file, deflated (see zdata)
 }
+
+// text inflates the file. The result is not kept.
+func (l locale) text() string { return zdata.String(l.z) }
 
 // localeFiles lists the embedded languages. A test checks that it names
 // every file in locales/.
 var localeFiles = []locale{
-	{"en", enTOML},
-	{"pl", plTOML},
+	{"en", enTOMLz},
+	{"pl", plTOMLz},
 }
 
 // Localizer translates message IDs for one language. It is safe for
@@ -73,7 +78,7 @@ func localeTags() ([]language.Tag, error) {
 
 // readLocale parses the embedded file of language i of localeFiles.
 func readLocale(i int) (map[string]string, error) {
-	m, err := parseMessages(localeFiles[i].data)
+	m, err := parseMessages(localeFiles[i].text())
 	if err != nil {
 		return nil, fmt.Errorf("i18n: locales/%s.toml: %w", localeFiles[i].name, err)
 	}

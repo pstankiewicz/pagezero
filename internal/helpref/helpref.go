@@ -21,9 +21,10 @@ import (
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/m6502"
+	"pagezero/internal/zdata"
 )
 
-//go:embed data/*.txt
+//go:embed data/*.txt.z
 var dataFS embed.FS
 
 // Dialects of the assembler directives, as the assembler settings name them.
@@ -59,10 +60,9 @@ func load(name string) *file {
 	if f, ok := loaded[name]; ok {
 		return f
 	}
-	b, err := dataFS.ReadFile("data/" + name + ".txt")
-	f := parse(string(b))
-	if err != nil {
-		f = parse("")
+	f := parse("")
+	if z, err := dataFS.ReadFile("data/" + name + ".txt.z"); err == nil {
+		f = parse(zdata.String(z))
 	}
 	loaded[name] = f
 	return f

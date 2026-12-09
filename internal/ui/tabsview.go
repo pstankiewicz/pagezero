@@ -59,7 +59,7 @@ func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
 			if c == 0 && len(row) == 2 {
 				bar := image.Rect(x, y, x+sw, y+h)
 				fill(gtx, bar, colBorder)
-				if d, ended := g.vbar[r].drag(gtx, bar, true); d != 0 || ended {
+				if d, ended := g.vbar[r].drag(gtx, bar, true, s.tr.T("a11y_splitter")); d != 0 || ended {
 					g.colRatio[r] = clampRatio(g.colRatio[r] + float64(d)/float64(size.X-sw))
 					if ended {
 						s.touch()
@@ -72,7 +72,7 @@ func (s *state) layoutGrid(gtx layout.Context) layout.Dimensions {
 		if r == 0 && nrows == 2 {
 			bar := image.Rect(0, y, size.X, y+sw)
 			fill(gtx, bar, colBorder)
-			if d, ended := g.hbar.drag(gtx, bar, false); d != 0 || ended {
+			if d, ended := g.hbar.drag(gtx, bar, false, s.tr.T("a11y_splitter")); d != 0 || ended {
 				g.rowRatio = clampRatio(g.rowRatio + float64(d)/float64(size.Y-sw))
 				if ended {
 					s.touch()
@@ -107,7 +107,7 @@ func (s *state) layoutGroup(gtx layout.Context, g *group, focused bool, org imag
 	// A click anywhere in the group focuses it; the click goes on to
 	// whatever is below.
 	pass := pointer.PassOp{}.Push(gtx.Ops)
-	for _, pe := range area(gtx, &g.bodyTag, image.Rectangle{Max: size}, pointer.Press, pointer.CursorDefault) {
+	for _, pe := range areaS(gtx, &g.bodyTag, image.Rectangle{Max: size}, pointer.Press, pointer.CursorDefault, panelSem(s.tr.T("a11y_group"), s.tr.T("a11y_panel"))) {
 		if pe.Kind == pointer.Press && !focused {
 			s.focusGroup(g)
 			gtx.Execute(op.InvalidateCmd{})
@@ -143,6 +143,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 			t.ed.CompleteTriggers = "!"
 		}
 		t.ed.FilePath = od.doc.Path
+		t.ed.SemanticLabel = s.tabTitle(t)
 		s.assistBulb(od, t.ed)
 		t.ed.Layout(gtx)
 		for _, ev := range t.ed.Events() {
@@ -265,7 +266,8 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 		if vis.Empty() {
 			continue
 		}
-		evs := areaX(gtx, g.hits[i], vis, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel|pointer.Scroll, pointer.CursorPointer)
+		evs := areaXS(gtx, g.hits[i], vis, pointer.Press|pointer.Release|pointer.Drag|pointer.Enter|pointer.Leave|pointer.Cancel|pointer.Scroll, pointer.CursorPointer,
+			sem{role: roleTab, label: s.tabTitle(g.tabs[i]), selected: i == g.active})
 		for _, pe := range evs {
 			pe.Position.X += float32(vis.Min.X - r.Min.X) // relative to the whole tab
 			switch pe.Kind {
@@ -376,13 +378,14 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			r     image.Rectangle
 			tag   *hit
 			label string
+			name  string // the i18n key of the accessible label
 			d     int
 			on    bool
 		}{
-			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", -step, g.scroll > 0},
-			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", step, g.scroll < maxScroll},
+			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", "a11y_tabs_prev", -step, g.scroll > 0},
+			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", "a11y_tabs_next", step, g.scroll < maxScroll},
 		} {
-			for _, pe := range areaX(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer) {
+			for _, pe := range areaXS(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: s.tr.T(a.name), disabled: !a.on}) {
 				switch pe.Kind {
 				case pointer.Press:
 					scrollBy(a.d)

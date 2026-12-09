@@ -142,8 +142,8 @@ func (e *Editor) selectSpan(s, t int) {
 	if e.visLines > 0 {
 		if _, hidden := e.hiddenAt(line); !hidden {
 			tv, lv := e.visIndex(e.top), e.visIndex(line)
-			if lv < tv || lv >= tv+e.visLines {
-				e.top = e.lineOfVis(max(lv-e.visLines/2, 0))
+			if n := e.linesOnScreen(); lv < tv || lv >= tv+n {
+				e.setTop(e.lineOfVis(max(lv-n/2, 0)))
 			}
 		}
 	}

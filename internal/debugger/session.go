@@ -143,7 +143,8 @@ type Session struct {
 	basicErr   *basicErrState
 	startAddr  uint16
 	startCP    uint32
-	startWait  bool // watchpoints wait for the program start
+	startWait  bool        // watchpoints wait for the program start
+	wc         *writeCount // the exact write count, or nil
 	cache      memCache
 	exitErr    error
 
@@ -291,6 +292,19 @@ func (s *Session) Version() binmon.Version {
 // Close ends the session; the emulator keeps running and the connection stays
 // open (they belong to the launcher).
 func (s *Session) Close() {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	hasWC := s.wc != nil
+	s.mu.Unlock()
+	if hasWC {
+		// The emulator keeps running: leave none of the write count behind.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*s.opt.CallTimeout)
+		_, _ = s.StopWriteCount(ctx)
+		cancel()
+	}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()

@@ -86,6 +86,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_unfoldAll")
 	case ide.CmdViewMinimap:
 		return s.tr.T("cmd_view_minimap")
+	case ide.CmdViewWordWrap:
+		return s.tr.T("cmd_view_wordWrap")
 	case ide.CmdViewInlayHints:
 		return s.tr.T("cmd_view_inlayHints")
 	case ide.CmdViewAsmInfo:
@@ -190,6 +192,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_run_ultimate")
 	case ide.CmdTestUltimate:
 		return s.tr.T("cmd_ultimate_test")
+	case ide.CmdCheckUltimate:
+		return s.tr.T("cmd_ultimate_check")
 	case ide.CmdDebug:
 		return s.tr.T("cmd_debug")
 	case ide.CmdContinue:
@@ -268,6 +272,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_tools_lint")
 	case ide.CmdToolLintClear:
 		return s.tr.T("cmd_tools_lintClear")
+	case ide.CmdAsmTestRun:
+		return s.tr.T("cmd_test_run")
+	case ide.CmdAsmTestClear:
+		return s.tr.T("cmd_test_clear")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
 	case ide.CmdGfxOpen:
@@ -320,6 +328,9 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return t
 	}
 	if t, ok := s.gitCmdTitle(c); ok {
+		return t
+	}
+	if t, ok := s.scriptCmdTitleFixed(c); ok {
 		return t
 	}
 	return string(c)

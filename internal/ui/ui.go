@@ -27,6 +27,7 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/addrref"
+	"pagezero/internal/asmshare"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
@@ -215,9 +216,11 @@ type state struct {
 	menu   menuState
 	nm     nativeMenu // the system's menu bar (macOS)
 	pal    palette
+	scr    scriptState        // user scripts (scripts.go)
 	binReq bool               // the hex tab takes the keyboard on the next frame
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
 	lint   []problems.Problem // findings of the 6502 performance lint
+	asmt   asmTestState       // the 6502 unit tests
 	sym    symState
 	refJob *refJob
 	// infoOverride replaces the build's address map in tests.
@@ -248,6 +251,9 @@ type state struct {
 	gutVer  uint64           // what the last frame saw of the sources
 	gutProj *project.Project // the project the snapshot is for
 	gutDoc  string           // the file the last job was started for
+	// asmShare lets the gutter and the 6502 panel share one zpasm assembly
+	// when they ask for the same one (see asmshare).
+	asmShare *asmshare.Shared
 
 	// Git change markers in the gutter (see gitmarks.go).
 	gitMarks bool // the [editor] git_markers setting
@@ -293,6 +299,8 @@ func newState(opts Options, wake func()) *state {
 	s.asmInfo = settings.Default().Editor.AsmInfo
 	s.loadLook(settings.Default())
 	s.gut = gutter.New(wake)
+	s.asmShare = asmshare.New()
+	s.gut.SetShared(s.asmShare)
 	s.gitMarks = settings.Default().Editor.GitMarkers
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
@@ -338,6 +346,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerCommands()
 	s.registerGfxCommands()
 	s.registerToolCommands()
+	s.registerAsmTestCommands()
 	s.registerMemmapCommands()
 	s.registerMusicCommands()
 	s.registerProjectCommands()
@@ -345,6 +354,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerGitCommands()
 	s.registerShellCommands()
 	s.registerFindCommands()
+	s.registerScriptCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
@@ -369,6 +379,7 @@ func Run(w *app.Window, opts Options) error {
 	AtExit(s.lspShutdown)
 	AtExit(s.sidShutdown)
 	AtExit(s.gitPanelShutdown)
+	AtExit(s.scriptsShutdown)
 	if opts.Bench != nil {
 		opts.Bench.window = w
 	}
@@ -496,6 +507,7 @@ func (s *state) newEditor(od *openDoc) *view.Editor {
 	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
+	e.SetWrap(s.wrapDefault(od.doc.Lang.ID))
 	s.styleEditor(e, od)
 	s.applyVim(e)
 	e.Squiggles = func(line int, dst []view.Squiggle) []view.Squiggle { return s.lspSquiggles(od, line, dst) }
@@ -604,6 +616,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.gtx = gtx
 	defer func() { s.gtx = layout.Context{} }()
 	s.poll()
+	s.scriptsPoll()
 	s.lspPoll()
 	s.assistPoll()
 	s.csPoll()
@@ -708,6 +721,7 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	}
 
 	gtx.Constraints = layout.Exact(size)
+	semOnly(gtx, image.Rectangle{Max: size}, sem{label: s.tr.T("a11y_status"), desc: strings.TrimSpace(msg + "   " + strings.Join(right, "   "))})
 	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		// The shell's one text size (see shellTextSp): every size is a set of
 		// glyph outlines the GPU code keeps.

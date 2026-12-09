@@ -31,7 +31,7 @@ func TestC64(t *testing.T) {
 	if _, ok := Get("nope"); ok {
 		t.Fatal("unknown machine found")
 	}
-	if ids := IDs(); len(ids) != 1 || ids[0] != "c64" {
+	if ids := IDs(); len(ids) != 2 || ids[0] != "c64" || ids[1] != "vic20" {
 		t.Fatalf("IDs = %v", ids)
 	}
 	if d := Default(); d.ID != "c64" {
@@ -116,7 +116,7 @@ func TestSyntaxProfiles(t *testing.T) {
 	if p, ok := Target("c64"); !ok || p.ID != "c64" {
 		t.Fatal("c64 is no target")
 	}
-	if all := All(); len(all) != 3 || all[0].ID != "c128" || all[1].ID != "c64" || all[2].ID != "plus4" {
+	if all := All(); len(all) != 4 || all[0].ID != "c128" || all[1].ID != "c64" || all[2].ID != "plus4" || all[3].ID != "vic20" {
 		t.Fatalf("All = %v", all)
 	}
 }
