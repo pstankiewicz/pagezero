@@ -38,6 +38,7 @@ Contents:
     - 7.6 [The BASIC assistant](#76-the-basic-assistant)
     - 7.7 [The machine code assistant](#77-the-machine-code-assistant)
     - 7.8 [Help pages, hints and tutorials](#78-help-pages-hints-and-tutorials)
+    - 7.9 [Tools and emulators](#79-tools-and-emulators)
 8. [Projects (`pagezero.toml`)](#8-projects-pagezerotoml)
     - 8.1 [Top level](#81-top-level)
     - 8.2 [Targets](#82-targets)
@@ -323,7 +324,9 @@ needs a VICE with the binary monitor. The profiler ([section 12](#12-profiler-an
 execution history need the CPU history command of VICE 3.10. Use 3.10 or later
 for everything.
 
-**Installing VICE.**
+**Installing VICE.** `Tools > Tools and Emulators…` installs it for you
+(Homebrew on macOS, winget or the official zip on Windows) or shows the
+command for your Linux distribution; see [section 7.9](#79-tools-and-emulators). By hand:
 
 - macOS: `brew install vice`, or the application bundles from the VICE website
   (vice-emu.sourceforge.io). For a bundle, give the program inside it, that
@@ -544,6 +547,9 @@ simons = ""
 tsb = ""
 tsbneo = ""
 
+[images]                      # your own images of languages planned for later, see section 7.9
+comal80 = ""                  # also logo, oxford_pascal, pascal64, durexforth
+
 [trackers.goattracker]        # also sidwizard and cheesecutter, see section 15.6
 program = ""
 exporter = ""
@@ -580,7 +586,9 @@ Every language has syntax colouring, diagnostics, a one-key build, and (where
 the toolchain gives line information) source-level debugging and the 6502
 panel. These need no installation: BASIC V2, structured BASIC, Simons' BASIC,
 TSB, and the built-in assembler zpasm. Everything else needs the external tool
-named in the table; set its path in `[tools]` or put it on your `PATH`.
+named in the table; set its path in `[tools]` or put it on your `PATH`, or
+let `Tools > Tools and Emulators…` install or locate it
+([section 7.9](#79-tools-and-emulators)).
 
 | Language | Files | Tool | Built in |
 | --- | --- | --- | --- |
@@ -729,6 +737,9 @@ The design, with the name mangling and the stack, is in
 `src/procs.sbas`, with its own build target.
 
 ### 7.5 Other external programs
+
+All of these are listed, with their state, in `Tools > Tools and Emulators…`
+([section 7.9](#79-tools-and-emulators)).
 
 - `tools.sidreloc`: relocates a tune ([section 15.5](#155-music-in-the-project)).
 - Trackers in `[trackers.*]` ([section 15.6](#156-trackers)) and their exporters.
@@ -931,6 +942,91 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
    `!binary` line, **Live in VICE** with the address `sprite`, and click a
    pixel (the step is done when the first byte of the sprite in VICE changes);
 8. File > Export Project Package (`.pzproj`).
+
+### 7.9 Tools and emulators
+
+`Tools > Tools and Emulators…` (also in the command palette) lists every
+external program and data file PageZero can use: the VICE emulators (C64,
+VIC-20, Plus/4, C128) and the C64 ROMs of your VICE, the assemblers, the C
+compilers, Prog8, MOSpeed, the Java runtime, exomizer, clangd, git,
+sidreloc, the trackers and their exporters, your HVSC folder, the images of
+the BASIC extensions (Simons' BASIC, TSB, TSB Neo) and the images of the
+languages planned for later versions (COMAL 80, C64 Logo, Oxford Pascal,
+Pascal 64, durexForth).
+
+Each row shows the state of the tool: **found** (with its version, when the
+tool tells it), **missing**, **too old** (VICE before 3.10, Java before 11)
+or **set, but not working** (the path in the settings is not there, is not a
+program, or the program does not answer like the tool; the macOS `java`
+stub is one). The checks run when the window opens and when you press
+**Check Again**: PageZero runs each program once with its version option
+(for example `x64sc --version`, `acme --version`, `java -version`), with a
+time limit of 5 seconds (10 for Java), and reads at most 8 KB of its output.
+Jars, images, trackers and other programs with a window are never started to
+look at them: for those PageZero only checks that the file is there. Under
+the list the window shows what the selected tool is for, its licence, the
+settings key it uses and the path that was found.
+
+The buttons for the selected tool:
+
+- **Install with Homebrew** (macOS) or **Install with winget** (Windows): a
+  box shows the exact command (`brew install vice`, `winget install --id
+  VICE-Team.VICE.GTK3 --exact --source winget --disable-interactivity
+  --accept-source-agreements`) and the licence, and the command runs only
+  when you press Install. It runs without a shell and without input, and its
+  output appears in the log pane of the window (the last 2000 lines are
+  kept). **Cancel Install** stops it. Afterwards PageZero looks for the
+  program again; a Homebrew formula that stays out of `PATH` (`openjdk`,
+  `llvm` for clangd) or a winget package whose folder is not yet in
+  PageZero's `PATH` is found in the package manager's own folder and its
+  path is saved in your settings. Some winget installers (Git, the Java
+  runtime) show a Windows administrator prompt of their own.
+- **Command (apt)**, **Command (dnf)**, **Command (scoop)**: PageZero does
+  not run these. apt and dnf need administrator rights, and PageZero never
+  runs `sudo` and never asks for a password; Scoop is a PowerShell script,
+  and PageZero starts no shell. The box shows the command (for example
+  `sudo apt install vice`) with **Copy Command**; run it in a terminal, then
+  press Check Again. Debian and Ubuntu ship VICE without the Commodore ROMs,
+  so VICE from apt cannot start a C64 until you add them.
+- **Download *version***: for free tools with an official release that may be
+  passed on (DASM, durexForth, the Prog8 jar, the MOSpeed jar, oscar64 and
+  VICE for Windows). The box shows the address, the size, the SHA-256 the
+  file must have, the folder it goes to and the licence. PageZero downloads
+  only that https address (redirects only to https), at most 256 MB,
+  checks the size and the SHA-256 before anything is unpacked, and unpacks
+  zip or tar.gz archives into its own tools folder (see
+  [section 21](#21-where-files-live)), refusing entries that would leave the
+  folder and links. No administrator rights are needed. Then it sets the
+  tool's key in your settings to the installed program. An install of the
+  same release is reused; a folder PageZero did not make is never replaced.
+- **Locate…**: a file dialog (a folder dialog for the HVSC); the path you
+  pick is written to your `settings.toml` under the tool's key (only that
+  line changes). This is the only way for commercial software (Simons' BASIC,
+  TSB, COMAL 80, C64 Logo, Oxford Pascal, Pascal 64): PageZero has no
+  install for it, use your own copy. Kick Assembler, llvm-mos, sidreloc,
+  SID-Wizard and CheeseCutter have no install method either: get them from
+  their homepage and locate them.
+- **Use This Path**: when a tool was found outside `PATH`, saves that path.
+- **Open Homepage**: opens the tool's official page in your browser.
+- **Check Again**: checks every tool again.
+
+**macOS and quarantine.** A file downloaded by a browser carries the
+"downloaded from the internet" mark (quarantine), and macOS refuses to start
+a downloaded program that Apple has not notarized; most C64 tools are not.
+PageZero marks what it downloads in the same way, so a download through
+PageZero is not less protected than one through a browser. After installing
+a program it asks whether to remove the mark from the files it has just put
+in its tools folder; it never removes it without asking, and never from
+anything else. Programs from Homebrew are not affected.
+
+**When a tool is missing.** When a run or a build stops because VICE, an
+assembler, a C compiler, Java, prog8c, MOSpeed, exomizer or a BASIC extension
+image is not set up, the status bar message has an **Install or Locate…**
+button at its right end. It opens this window on that tool.
+
+**No network otherwise.** PageZero looks for updates of nothing and sends
+nothing: the network is used only for an install you confirmed, and only for
+the address shown in the box.
 
 ## 8. Projects (`pagezero.toml`)
 
@@ -3576,6 +3672,7 @@ key (section 19).
 | --- | --- | --- | --- |
 | Settings, `keymap.toml`, `vim.toml`, `session.json`, your `scripts` folder | `~/Library/Application Support/pagezero/` | `%AppData%\pagezero\` | `~/.config/pagezero/` (`$XDG_CONFIG_HOME`) |
 | Cache (HVSC index, clangd flags) | `~/Library/Caches/pagezero/` | `%LocalAppData%\pagezero\` | `~/.cache/pagezero/` (`$XDG_CACHE_HOME`) |
+| Tools installed by the Tools window ([7.9](#79-tools-and-emulators)) | `~/Library/Application Support/pagezero/tools/` | `%LocalAppData%\pagezero\tools\` | `~/.local/share/pagezero/tools/` (`$XDG_DATA_HOME`) |
 | The program | `/Applications/PageZero.app` | where you unzipped it, or `%LOCALAPPDATA%\Programs\PageZero` | `/usr/bin/pagezero` (deb) or where you put it |
 
 Your projects are wherever you made them; build output is in the project's
@@ -3594,9 +3691,12 @@ start-up errors there (on Windows there is no console window).
   ([section 3.2](#32-windows)).
 - **"The VICE emulator is not set."** [Section 5](#5-vice-and-the-roms): set `vice.c64`. On a Mac,
   VICE is not in `PATH` or the usual folders listed there; install it or give
-  its full path.
+  its full path. The **Install or Locate…** button of the message opens
+  `Tools > Tools and Emulators…` on VICE ([section 7.9](#79-tools-and-emulators)).
 - **A tool is "not found" (assembler, cc65, Java ...).** A message names the
-  missing piece in the Problems panel, the build or the 6502 panel. Set its
+  missing piece in the Problems panel, the build or the 6502 panel; the
+  status bar has an **Install or Locate…** button for it
+  ([section 7.9](#79-tools-and-emulators)). Or set its
   path in `[tools]` (absolute path, or a plain name that is in `PATH`). For
   cc65 also check `ca65`, `ld65` and `cc65_home`; for Prog8, Java and
   `64tass`.

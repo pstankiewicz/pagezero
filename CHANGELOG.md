@@ -12,6 +12,23 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Tools and Emulators window (`Tools > Tools and Emulators…`, also in the
+  palette, English and Polish): every external program and data file
+  PageZero supports, with its state (found with version and path, missing,
+  too old, not working), licence and homepage. Free tools install with
+  Homebrew or winget after a confirmation that shows the exact command (the
+  output streams into the window), apt, dnf and Scoop commands are shown and
+  copied, and DASM, durexForth, the Prog8 and MOSpeed jars, oscar64 and VICE
+  for Windows can be downloaded from their official https release, checked
+  against a pinned SHA-256 before they are unpacked into PageZero's own tools
+  folder. Commercial software (Simons' BASIC, TSB, COMAL 80, C64 Logo, Oxford
+  Pascal, Pascal 64) is located, never installed. Locate writes the path to
+  the settings file. On macOS downloads are marked as quarantined and
+  PageZero asks before removing the mark. A "not found" message for VICE, an
+  assembler, a compiler, Java, prog8c, MOSpeed, exomizer or a BASIC extension
+  image gets an Install or Locate… button. New settings table `[images]` for
+  the images of languages planned later.
+
 - Code coverage (`Debug > Start Code Coverage`, `Stop Code Coverage`, `Clear
   Code Coverage`, the Coverage dock tab, `View > Show Code Coverage`): VICE's
   profiler counts every executed instruction, so the set of lines that ran is
