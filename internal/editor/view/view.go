@@ -56,6 +56,9 @@ type Style struct {
 	// HeatCold and HeatHot are the ends of the colour scale of the profiler's
 	// heat map.
 	HeatCold, HeatHot color.NRGBA
+	// CoverHit and CoverMiss are the colours of the code coverage markers: a
+	// line that ran, and code that never ran.
+	CoverHit, CoverMiss color.NRGBA
 	// FindMatch is the background of the matches of find (see SetFind); it is
 	// translucent, so the selection and the current line show through.
 	FindMatch color.NRGBA
@@ -81,6 +84,8 @@ var DefaultStyle = func() Style {
 		ChangeDeleted:  rgb(0xe06c75),
 		HeatCold:       rgb(0xe5c07b),
 		HeatHot:        rgb(0xe06c75),
+		CoverHit:       rgb(0x4caf50),
+		CoverMiss:      rgb(0xd9534f),
 		FindMatch:      color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0x55},
 	}
 	s.Kinds = [syntax.NumKinds]color.NRGBA{
@@ -159,6 +164,11 @@ type Editor struct {
 	// line number and a tint over the line. It runs for the visible lines on
 	// every frame, so it must be cheap and must not block.
 	Heat func(line int) float32
+	// Coverage, when set, says for a 0-based line whether it ran (CoverHit),
+	// is code that never ran (CoverMiss) or has no code (0, the usual case):
+	// a thin bar next to the line number. It runs for the visible lines on
+	// every frame, so it must be cheap and must not block.
+	Coverage func(line int) CoverMark
 
 	// Bulb, when set, adds a column to the gutter, after the breakpoint
 	// column, and says whether a 0-based line has quick fixes: such a line
@@ -740,6 +750,10 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 		if e.Heat != nil {
 			heat = e.Heat(ln)
 		}
+		var cover CoverMark
+		if e.Coverage != nil {
+			cover = e.Coverage(ln)
+		}
 		e.sq = e.sq[:0]
 		if e.Squiggles != nil {
 			e.sq = e.Squiggles(ln, e.sq)
@@ -786,6 +800,9 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 			if e.Heat != nil {
 				e.drawHeat(gtx, heat, y, textW)
+			}
+			if k == 0 && cover != CoverNone {
+				e.drawCoverage(gtx, cover, y)
 			}
 			if curLine && ln+1 != e.Exec {
 				paint.FillShape(gtx.Ops, e.Style.CurrentLine, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())

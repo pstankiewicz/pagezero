@@ -122,7 +122,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.ctl.Status().Busy || s.ctl.SessionRunning()
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
-		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot,
+		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
 		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdHotReloadJump, ide.CmdSnapshotList:
 		return session
 	case ide.CmdRestartProgram:
@@ -133,6 +133,10 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.keep.a != nil
 	case ide.CmdTimelineClear:
 		return s.keep.tl != nil
+	case ide.CmdCoverageStop:
+		return session && s.dbgStatus.Coverage.Mode == ide.CoverageRunning && !s.dbgStatus.Coverage.Busy
+	case ide.CmdCoverageClear:
+		return s.keep.cov != nil || s.dbgStatus.Coverage.Mode == ide.CoverageRunning
 	case ide.CmdToggleBreakpoint, ide.CmdGfxEditAtCaret:
 		return code && s.gfx.imp == nil
 	case ide.CmdToggleDebugDock:
@@ -316,7 +320,7 @@ func (s *state) initMenu() {
 		{s.tr.T("menu_view"), func() []menuItem {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
-				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
+				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
 				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
@@ -343,7 +347,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList), sepItem,
 				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
 				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
-				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear))
+				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear), sepItem,
+				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear))
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
 			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,
@@ -738,6 +743,8 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.gitMarks
 	case ide.CmdViewInlayHints:
 		return s.inlay
+	case ide.CmdViewCoverage:
+		return !s.keep.covHide
 	case ide.CmdViewLanguageEn:
 		return s.langIs("en")
 	case ide.CmdViewLanguagePl:

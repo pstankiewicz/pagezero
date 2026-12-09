@@ -254,6 +254,14 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_profile_clear")
 	case ide.CmdProfileCopyCSV:
 		return s.tr.T("cmd_profile_copyCSV")
+	case ide.CmdCoverageStart:
+		return s.tr.T("cmd_coverage_start")
+	case ide.CmdCoverageStop:
+		return s.tr.T("cmd_coverage_stop")
+	case ide.CmdCoverageClear:
+		return s.tr.T("cmd_coverage_clear")
+	case ide.CmdViewCoverage:
+		return s.tr.T("cmd_view_coverage")
 	case ide.CmdTimelineCapture:
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:

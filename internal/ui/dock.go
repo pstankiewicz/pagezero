@@ -48,6 +48,7 @@ const (
 	tabLocals
 	tabHeat
 	tabGfx
+	tabCoverage
 	numTabs
 )
 
@@ -380,7 +381,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
 	// The profiler tabs are wide and have no use for the registers.
-	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots {
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots || d.tab == tabCoverage {
 		regW = -gtx.Dp(6)
 	}
 	// The picture tabs need the width: in a narrow window the registers give
@@ -486,7 +487,7 @@ func (s *state) tabSlots(x0 int) ([]tabSlot, int) {
 	x := x0
 	for i, name := range s.dockTabNames() {
 		tab := dockTab(i)
-		if d.retained && tab != tabProfile && tab != tabTimeline {
+		if d.retained && tab != tabProfile && tab != tabTimeline && tab != tabCoverage {
 			continue // without a session only the profiler tabs have anything to show
 		}
 		if !s.tabAvailable(tab) {
