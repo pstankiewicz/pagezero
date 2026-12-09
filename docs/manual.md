@@ -1148,6 +1148,11 @@ The one exception is the menu bar on a Mac, which is the system's.
   loaded when a folder opens. Arrow keys, Enter, Left and Right. Right-click:
   new file, new folder, rename, delete (to the trash where possible, otherwise
   after a confirmation), reveal in Finder or Explorer, copy path, refresh. The
+  context menu of the root folder also has `Close Folder` (the same as
+  `File > Close Folder` and the command palette): it asks about unsaved files,
+  closes the tabs and the project, and leaves the IDE as at a first start with
+  no folder; the next start does not reopen the folder, which stays in
+  `File > Open Recent`. Nothing is deleted on disk. The
   separator can be dragged. Paths never leave the project folder.
 - **Tabs:** one per document, with a change marker, a close button, middle
   click to close, Ctrl+Tab and Ctrl+Shift+Tab to switch. Closing a changed

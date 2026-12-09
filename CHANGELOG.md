@@ -10,6 +10,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `File > Close Folder` (`file.closeFolder`, also in the command palette and in
+  the context menu of the explorer root): closes the open folder and the
+  session no longer reopens it on the next start. The folder stays in Open
+  Recent and nothing is deleted on disk.
+
 ## [1.2.0] - 2026-12-08
 
 Second update after 1.0.0. It adds tile/map projects (live edit in VICE,

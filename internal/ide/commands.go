@@ -156,6 +156,9 @@ const (
 	CmdFileSaveAll    Command = "file.saveAll"
 	CmdFileClose      Command = "file.close"
 	CmdFileCloseAll   Command = "file.closeAll"
+	// CmdFileCloseFolder closes the open folder (the project) and leaves the
+	// IDE in its no-folder state. Nothing is deleted on disk.
+	CmdFileCloseFolder Command = "file.closeFolder"
 	// CmdTrustFolder and CmdUntrustFolder add the project folder to the
 	// user's trusted folders and take it off (see settings.Trust).
 	CmdTrustFolder   Command = "project.trust"
@@ -290,7 +293,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,

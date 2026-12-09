@@ -38,6 +38,7 @@ func (s *state) registerShellCommands() {
 	})
 	d.On(ide.CmdFileClose, s.closeActive)
 	d.On(ide.CmdFileCloseAll, s.closeAllTabs)
+	d.On(ide.CmdFileCloseFolder, s.closeFolder)
 	d.On(ide.CmdTrustFolder, s.trustFolder)
 	d.On(ide.CmdUntrustFolder, s.untrustFolder)
 	d.On(ide.CmdFileExit, func() {
@@ -675,6 +676,33 @@ func (s *state) openFolderThen(dir string, then func()) {
 		s.argExplicit = true
 		s.afterLoad = then
 		s.discover(abs)
+	})
+}
+
+// closeFolder closes the open folder the way openFolderThen replaces it,
+// but leaves the no-folder state of a first start. The session forgets the
+// folder (it stays in Open Recent). Nothing is deleted on disk. Cancel in the
+// question about unsaved files keeps everything.
+func (s *state) closeFolder() {
+	if s.exp.rootPath() == "" {
+		return
+	}
+	s.askUnsaved(func() {
+		s.saveSession() // the folder's own state, for when it is opened again
+		s.ctl.Breakpoints.Restore(nil)
+		s.ctl.Watches.Restore(nil)
+		s.ctl.DataMarks.Restore(nil)
+		s.view = nil
+		s.resetTabs()
+		s.ws, s.wsLoaded = ide.Workspace{}, false
+		s.wsCh, s.afterLoad = nil, nil
+		s.probs.Set(nil)
+		s.panel.reset()
+		s.argExplicit = false
+		s.sess.Last = ""
+		s.setExplorerRoot("", nil)
+		s.discover("")
+		s.saveSession()
 	})
 }
 

@@ -586,7 +586,10 @@ func (s *state) expMenu(n *node, at image.Point) {
 		{label: s.tr.T("explorer_new_file"), act: func() { s.exp.sel = n; s.expNew(false) }},
 		{label: s.tr.T("explorer_new_folder"), act: func() { s.exp.sel = n; s.expNew(true) }},
 	}
-	if n != s.exp.root {
+	if n == s.exp.root {
+		items = append(items, menuItem{sep: true},
+			menuItem{label: s.cmdTitle(ide.CmdFileCloseFolder), act: func() { s.runCommand(ide.CmdFileCloseFolder) }})
+	} else {
 		items = append(items, menuItem{sep: true},
 			menuItem{label: s.tr.T("explorer_rename"), act: func() { s.expRename(n) }},
 			menuItem{label: s.tr.T("explorer_delete"), act: func() { s.expDelete(n) }})
