@@ -508,6 +508,53 @@ func TestSplitScreenInVICE(t *testing.T) {
 	}
 }
 
+// The multicolour pictures are drawn: at finish the byte of X 8-11, Y 40 is
+// $05 (pairs 00 00 01 01) in both steps, and in step 02 the cell's screen
+// byte gave white (1) the high nibble.
+func TestMulticolorBitmapInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("multicolor-bitmap"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			l, ok := res.Debug.Lookup("finish")
+			if !ok {
+				t.Fatal("no label finish")
+			}
+			stops(t, exe, res.Output, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+				get := func(a uint16) byte {
+					m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: a, End: a})
+					if err != nil || len(m) != 1 {
+						t.Fatalf("read $%04X: %v", a, err)
+					}
+					return m[0]
+				}
+				if b := get(0x2650); b != 0x05 {
+					t.Fatalf("$2650 = $%02X, want $05", b)
+				}
+				if step == "02" {
+					if b := get(0x04ca); b != 0x10 {
+						t.Fatalf("$04CA = $%02X, want $10", b)
+					}
+				}
+				return ""
+			})
+		})
+	}
+}
+
 // sideBorders runs prg in VICE for a few seconds and returns, for each
 // raster line, the colours of one pixel in the left and one in the right
 // side border as "left/right" (palette indices 0-15).

@@ -1,0 +1,478 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: multicolor-bitmap
+order: 43
+title.en: Multicolour bitmap and colour assignment
+title.pl: Bitmapa wielokolorowa i przydział kolorów
+summary.en: 160 by 200 pixels with two bits each: the background, two colours from the screen memory and one from the colour RAM, chosen per 4 by 8 cell. Plotting a bit pair, then plotting a colour by finding or assigning its place in the cell, and what happens when a cell runs out of places.
+summary.pl: 160 na 200 pikseli po dwa bity: tło, dwa kolory z pamięci ekranu i jeden z pamięci kolorów, wybierane dla każdej komórki 4 na 8. Stawianie pary bitów, potem stawianie koloru przez znalezienie albo przydzielenie mu miejsca w komórce, i co się dzieje, gdy w komórce zabraknie miejsc.
+tags: bitmap, graphics, vic-ii, colour, tables
+machine: c64
+addresses: $d011, $d016, $d018, $d021, $2000-$3f3f, $0400-$07e7, $d800-$dbe7
+mnemonics: and, ora, lsr
+related: bitmap-plot, split-screen
+
+== idea.en
+Bit 4 of `$d016` with bitmap mode on gives the multicolour bitmap. The memory is the same 8,000 bytes as in [[bitmap-plot]], but each byte holds four pixels of two bits, so a pixel is twice as wide and the screen is 160 by 200. The two bits choose the colour:
+
+- `00`: the background colour in `$d021`, the same for the whole screen;
+- `01`: the high nibble of the cell's byte in the screen memory;
+- `10`: the low nibble of that byte;
+- `11`: the cell's byte in the colour RAM at `$d800`.
+
+So every 4 by 8 cell can show the background and three colours of its own. A converter from a picture, on a PC or on the C64, has to give each cell at most three colours besides the background; where a cell needs more, something has to give.
+
+== idea.pl
+Bit 4 `$d016` przy włączonym trybie bitmapy daje bitmapę wielokolorową. Pamięć to te same 8000 bajtów co w [[bitmap-plot]], ale każdy bajt trzyma cztery piksele po dwa bity, więc piksel jest dwa razy szerszy, a ekran ma 160 na 200. Dwa bity wybierają kolor:
+
+- `00`: kolor tła z `$d021`, ten sam dla całego ekranu;
+- `01`: starsza połówka bajtu komórki w pamięci ekranu;
+- `10`: młodsza połówka tego bajtu;
+- `11`: bajt komórki w pamięci kolorów pod `$d800`.
+
+Każda komórka 4 na 8 może więc pokazać tło i trzy własne kolory. Konwerter obrazu, na PC albo na C64, musi dać każdej komórce najwyżej trzy kolory poza tłem; gdy komórka potrzebuje więcej, coś musi ustąpić.
+
+== steps.en
+### 1. Bit pairs
+The tables of [[bitmap-plot]] become: the start of line Y, the offset of pixel X (X / 4 * 8, up to 312, so two bytes), a mask that clears the pair at X mod 4, and the 16 values of the four pairs at the four places. `plot` takes X (0-159), Y and a pair 0-3. All cells get the same three colours (red and yellow from the screen memory, light blue from the colour RAM, black background); the demo draws bands of the four pairs, 10 pixels wide.
+
+@code 01
+
+@shot 01
+
+### 2. Plotting a colour
+`plotc` takes a colour 0-15 instead of a pair. Black is the background, pair `00`. Otherwise it looks for the colour in the cell's two screen nibbles and its colour RAM byte; if it is not there, it takes the first free place (a nibble that is still 0) and writes the colour there. The upper bands are 16 colours, 10 pixels each: a cell on a boundary needs two colours and gets them. The diagonal stripes below need more than three colours in many cells: there the colour RAM is overwritten, and every pixel of pair `11` in that cell changes colour with it. That is colour clash.
+
+@code 02
+
+@shot 02
+
+The cost of looking up the cell: a new colour takes more than twice the cycles of `plot`, and the evolution table counts the plot alone, without the drawing loop.
+
+== steps.pl
+### 1. Pary bitów
+Tablice z [[bitmap-plot]] zamieniają się w: początek linii Y, przesunięcie piksela X (X / 4 * 8, do 312, więc dwa bajty), maskę zerującą parę w miejscu X mod 4 i 16 wartości czterech par na czterech miejscach. `plot` bierze X (0-159), Y i parę 0-3. Wszystkie komórki dostają te same trzy kolory (czerwony i żółty z pamięci ekranu, jasnoniebieski z pamięci kolorów, czarne tło); demo rysuje pasy czterech par, po 10 pikseli.
+
+@code 01
+
+@shot 01
+
+### 2. Stawianie koloru
+`plotc` bierze kolor 0-15 zamiast pary. Czarny to tło, para `00`. W przeciwnym razie szuka koloru w dwóch połówkach bajtu ekranu komórki i w jej bajcie pamięci kolorów; jeśli go tam nie ma, bierze pierwsze wolne miejsce (połówkę, która wciąż jest 0) i wpisuje tam kolor. Górne pasy to 16 kolorów po 10 pikseli: komórka na granicy potrzebuje dwóch kolorów i je dostaje. Ukośne paski poniżej potrzebują w wielu komórkach więcej niż trzech kolorów: tam pamięć kolorów jest nadpisywana, a razem z nią zmienia kolor każdy piksel pary `11` w tej komórce. To jest color clash.
+
+@code 02
+
+@shot 02
+
+Koszt sprawdzania komórki: nowy kolor zajmuje ponad dwa razy więcej cykli niż `plot`, a tabela ewolucji liczy samo stawianie, bez pętli rysującej.
+
+== pitfalls.en
+- The upper nibble of the colour RAM is not stored; reads return noise there, so mask with `AND #$0f`.
+- `$d021` is one colour for all cells: pick it as the most common colour of the picture, it costs no place in any cell.
+- A converter that picks the cell's three colours before plotting (the most frequent ones, or the nearest by a palette distance) avoids clash in the order of drawing; this step assigns them first come, first served.
+- In bitmap mode the screen memory is not text: printing to it with the KERNAL changes cell colours.
+
+== pitfalls.pl
+- Starsza połówka pamięci kolorów nie jest pamiętana; odczyty zwracają tam szum, więc maskuj przez `AND #$0f`.
+- `$d021` to jeden kolor dla wszystkich komórek: wybierz najczęstszy kolor obrazu, nie zajmuje on miejsca w żadnej komórce.
+- Konwerter, który wybiera trzy kolory komórki przed rysowaniem (najczęstsze albo najbliższe według odległości w palecie), unika clashu wynikającego z kolejności rysowania; ten krok przydziela je w kolejności zgłoszeń.
+- W trybie bitmapy pamięć ekranu to nie tekst: wypisywanie na nią przez KERNAL zmienia kolory komórek.
+
+== evolution
+evo: 01 test=plot cycles=81 size=50
+en: Plot a bit pair
+pl: Postawienie pary bitów
+evo: 02 test=newcolour cycles=212 size=153
+en: Plot a colour new to its cell
+pl: Postawienie koloru nowego w komórce
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 3: multi-color bit map mode
+- MOS 6567/6569 VIC-II data sheet: multicolor bitmap mode (BMM and MCM)
+
+=== steps/01/src/main.asm
+; Multicolour bitmap, step 01: bit pairs
+;
+; Bands of the four bit pairs. Reset the machine to get back.
+;
+; Built-in assembler, ACME syntax.
+
+BITMAP  = $2000
+SCREEN  = $0400
+xx      = $fb               ; X, 0-159
+yy      = $fc               ; Y, 0-199
+ptr     = $22               ; and $23
+tmp     = $24
+done    = $02               ; $ff when the picture is finished
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+pair    = $fd               ; 0-3
+
+start   lda #0
+        sta done
+        lda #$27            ; pair 01 red, pair 10 yellow
+        ldx #14             ; pair 11 light blue
+        jsr init
+        lda #40
+        sta yy
+yloop   lda #0
+        sta xx
+xloop   ldx xx
+        lda band,x
+        sta pair
+        jsr plot
+        inc xx
+        lda xx
+        cmp #160
+        bne xloop
+        inc yy
+        lda yy
+        cmp #160
+        bne yloop
+        lda #$ff
+        sta done
+finish  jmp finish
+
+; @test "plot" call plot mem[$fb]=10,40,1 expect mem[$2650]=$04 cycles=81
+; @test "last" call plot mem[$fb]=159,199,3 expect mem[$3f3f]=$03
+; [routine]
+plot    ldy yy
+        ldx xx
+        lda ylo,y           ; the byte of X, Y
+        clc
+        adc xlo,x
+        sta ptr
+        lda yhi,y
+        adc xhi,x
+        sta ptr+1
+        txa
+        and #3              ; the place of the pair in the byte
+        sta tmp
+        lda pair
+        asl
+        asl
+        ora tmp
+        tax                 ; X = pair * 4 + place
+        ldy #0
+        lda (ptr),y
+        ldy tmp
+        and clear,y         ; clear the old pair ...
+        ora bits,x          ; ... and put in the new one
+        ldy #0
+        sta (ptr),y
+        rts
+; [/routine]
+
+; Multicolour bitmap at $2000, cleared; screen and colour RAM set to A and X
+; (Y is 0 after the clear loop).
+init    sta tmp
+        stx tmp+1
+        lda #$3b            ; bitmap mode
+        sta $d011
+        lda #$18            ; multicolour, 40 columns
+        sta $d016
+        lda #$18            ; screen at $0400, bitmap at $2000
+        sta $d018
+        lda #0
+        sta $d021           ; the background: black
+        sta $d020
+        sta ptr
+        lda #>BITMAP
+        sta ptr+1
+        lda #0
+        tay
+        ldx #$20            ; 32 pages
+-       sta (ptr),y
+        iny
+        bne -
+        inc ptr+1
+        dex
+        bne -
+-       lda tmp
+        sta SCREEN,y
+        sta SCREEN + $100,y
+        sta SCREEN + $200,y
+        sta SCREEN + $2e8,y
+        lda tmp+1
+        sta $d800,y
+        sta $d900,y
+        sta $da00,y
+        sta $dae8,y
+        iny
+        bne -
+        rts
+
+; The start of line Y.
+ylo
+!for i, 0, 199 {
+        !byte <(BITMAP + (i >> 3) * 320 + (i & 7))
+}
+yhi
+!for i, 0, 199 {
+        !byte >(BITMAP + (i >> 3) * 320 + (i & 7))
+}
+; The offset of pixel X: X / 4 * 8.
+xlo
+!for i, 0, 159 {
+        !byte <((i >> 2) * 8)
+}
+xhi
+!for i, 0, 159 {
+        !byte >((i >> 2) * 8)
+}
+clear   !byte $3f, $cf, $f3, $fc
+; Pair p at place q: index p * 4 + q.
+bits
+!for i, 0, 15 {
+        !byte (i >> 2) << (6 - (i & 3) * 2)
+}
+
+; The pair of each X: bands 10 pixels wide.
+band
+!for i, 0, 159 {
+        !byte int(i / 10) & 3
+}
+
+=== steps/02/src/main.asm
+; Multicolour bitmap, step 02: plotting a colour
+;
+; Bands of 16 colours, and diagonal stripes that need more colours than a
+; cell has. Reset the machine to get back.
+;
+; Built-in assembler, ACME syntax.
+
+BITMAP  = $2000
+SCREEN  = $0400
+xx      = $fb               ; X, 0-159
+yy      = $fc               ; Y, 0-199
+ptr     = $22               ; and $23
+tmp     = $24
+done    = $02               ; $ff when the picture is finished
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+colour  = $fd               ; 0-15; 0 is the background
+pair    = $fe
+sptr    = $26               ; the cell's row in the screen memory
+cptr    = $28               ; ... and in the colour RAM
+
+start   lda #0
+        sta done
+        lda #0              ; every place in every cell free
+        ldx #0
+        jsr init
+        lda #40             ; bands: 16 colours, 10 pixels each
+        sta yy
+-       lda #0
+        sta xx
+--      ldx xx
+        lda band,x
+        sta colour
+        jsr plotc
+        inc xx
+        lda xx
+        cmp #160
+        bne --
+        inc yy
+        lda yy
+        cmp #120
+        bne -
+-       lda #0              ; stripes: (X + Y) / 3, 16 colours
+        sta xx
+--      lda xx
+        clc
+        adc yy
+        tax
+        lda stripe,x
+        sta colour
+        jsr plotc
+        inc xx
+        lda xx
+        cmp #160
+        bne --
+        inc yy
+        lda yy
+        cmp #184
+        bne -
+        lda #$ff
+        sta done
+finish  jmp finish
+
+; Finds the pair of the colour in the cell of X, Y, or gives the colour a
+; place there, then plots the pair.
+; @test "newcolour" call plotc mem[$fb]=10,40,1 expect mem[$04ca]=$10 mem[$2650]=$04 cycles=212
+; @test "second" call plotc mem[$fb]=10,40,7 mem[$04ca]=$10 expect mem[$04ca]=$17 mem[$2650]=$08
+; @test "known" call plotc mem[$fb]=10,40,7 mem[$04ca]=$17 expect mem[$04ca]=$17 mem[$2650]=$08
+; @test "clash" call plotc mem[$fb]=10,40,5 mem[$04ca]=$12 mem[$d8ca]=3 expect mem[$d8ca]=5 mem[$2650]=$0c
+; @test "background" call plotc mem[$fb]=10,40,0 mem[$2650]=$ff expect mem[$2650]=$f3
+; [routine]
+plotc   ldy yy
+        lda rowlo,y
+        sta sptr
+        sta cptr
+        lda rowhi,y
+        sta sptr+1
+        clc
+        adc #>($d800 - SCREEN)
+        sta cptr+1
+        lda xx
+        lsr
+        lsr
+        tay                 ; the column of the cell
+        ldx #0
+        lda colour
+        beq found           ; the background: pair 00
+        inx
+        lda (sptr),y
+        lsr
+        lsr
+        lsr
+        lsr
+        cmp colour
+        beq found           ; the high nibble: pair 01
+        inx
+        lda (sptr),y
+        and #$0f
+        cmp colour
+        beq found           ; the low nibble: pair 10
+        inx
+        lda (cptr),y
+        and #$0f
+        cmp colour
+        beq found           ; the colour RAM: pair 11
+        lda (sptr),y        ; new in this cell: the first free place
+        and #$f0
+        bne +
+        lda colour
+        asl
+        asl
+        asl
+        asl
+        ora (sptr),y
+        sta (sptr),y
+        ldx #1
+        bne found
++       lda (sptr),y
+        and #$0f
+        bne +
+        lda (sptr),y
+        ora colour
+        sta (sptr),y
+        ldx #2
+        bne found
++       lda colour          ; the colour RAM: free, or the cell is full and
+        sta (cptr),y        ; every pixel of pair 11 here changes (clash)
+        ldx #3
+found   stx pair
+
+plot    ldy yy
+        ldx xx
+        lda ylo,y           ; the byte of X, Y
+        clc
+        adc xlo,x
+        sta ptr
+        lda yhi,y
+        adc xhi,x
+        sta ptr+1
+        txa
+        and #3              ; the place of the pair in the byte
+        sta tmp
+        lda pair
+        asl
+        asl
+        ora tmp
+        tax                 ; X = pair * 4 + place
+        ldy #0
+        lda (ptr),y
+        ldy tmp
+        and clear,y         ; clear the old pair ...
+        ora bits,x          ; ... and put in the new one
+        ldy #0
+        sta (ptr),y
+        rts
+; [/routine]
+
+; Multicolour bitmap at $2000, cleared; screen and colour RAM set to A and X
+; (Y is 0 after the clear loop).
+init    sta tmp
+        stx tmp+1
+        lda #$3b            ; bitmap mode
+        sta $d011
+        lda #$18            ; multicolour, 40 columns
+        sta $d016
+        lda #$18            ; screen at $0400, bitmap at $2000
+        sta $d018
+        lda #0
+        sta $d021           ; the background: black
+        sta $d020
+        sta ptr
+        lda #>BITMAP
+        sta ptr+1
+        lda #0
+        tay
+        ldx #$20            ; 32 pages
+-       sta (ptr),y
+        iny
+        bne -
+        inc ptr+1
+        dex
+        bne -
+-       lda tmp
+        sta SCREEN,y
+        sta SCREEN + $100,y
+        sta SCREEN + $200,y
+        sta SCREEN + $2e8,y
+        lda tmp+1
+        sta $d800,y
+        sta $d900,y
+        sta $da00,y
+        sta $dae8,y
+        iny
+        bne -
+        rts
+
+; The start of line Y.
+ylo
+!for i, 0, 199 {
+        !byte <(BITMAP + (i >> 3) * 320 + (i & 7))
+}
+yhi
+!for i, 0, 199 {
+        !byte >(BITMAP + (i >> 3) * 320 + (i & 7))
+}
+; The offset of pixel X: X / 4 * 8.
+xlo
+!for i, 0, 159 {
+        !byte <((i >> 2) * 8)
+}
+xhi
+!for i, 0, 159 {
+        !byte >((i >> 2) * 8)
+}
+clear   !byte $3f, $cf, $f3, $fc
+; Pair p at place q: index p * 4 + q.
+bits
+!for i, 0, 15 {
+        !byte (i >> 2) << (6 - (i & 3) * 2)
+}
+
+; The start of the cell row of line Y in the screen memory.
+rowlo
+!for i, 0, 199 {
+        !byte <(SCREEN + (i >> 3) * 40)
+}
+rowhi
+!for i, 0, 199 {
+        !byte >(SCREEN + (i >> 3) * 40)
+}
+; The colour of each X in the bands, and of X + Y in the stripes.
+band
+!for i, 0, 159 {
+        !byte int(i / 10) & 15
+}
+stripe
+!for i, 0, 255 {
+        !byte int(i / 3) & 15
+}

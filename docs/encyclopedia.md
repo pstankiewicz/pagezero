@@ -179,7 +179,10 @@ mnemonic.
   step is checked on the screen (border colour above the band, background
   in it, on both sides); the joystick step runs under the game test driver
   (`internal/gametest`) with right held for 20 frames, and the keyboard
-  step gets port B latched as an output with one row low.
+  step gets port B latched as an output with one row low; the split screen
+  steps are stopped at the `$d011` store (lines 146, or 0, 66 and 226);
+  the multicolour steps are stopped at `finish` and a bitmap byte and a
+  cell colour are checked.
 - `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
   cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
   of delay and prints the line and cycle at a label in VICE for each.
