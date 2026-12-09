@@ -95,7 +95,7 @@ text = "The program was run again"
 [[step]]
 chapter = "3. Where is everything"
 title = "The memory map"
-text = """Open View > Toggle Memory Map ({key:memmap.toggle}). The 64 KB is one bar. It shows the segments of your build (the code at $0801, the data of glyph), the four VIC banks of 16 KB, and the $01 ROM configuration. The VIC sees only one bank at a time: the screen at $0400 and the charset at $3000 are both in bank 0 ($0000-$3FFF), which is why $D018 alone was enough. A click on a segment jumps to its source; a collision would be red."""
+text = """Open View > Toggle Memory Map. The 64 KB is one bar. It shows the segments of your build (the code at $0801, the data of glyph), the four VIC banks of 16 KB, and the $01 ROM configuration. The VIC sees only one bank at a time: the screen at $0400 and the charset at $3000 are both in bank 0 ($0000-$3FFF), which is why $D018 alone was enough. A click on a segment jumps to its source; a collision would be red."""
 [step.goal]
 kind = "view"
 match = "memmap"

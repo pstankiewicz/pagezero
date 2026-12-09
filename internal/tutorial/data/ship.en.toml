@@ -38,7 +38,7 @@ text = "The loop with INC $D021 is in the program"
 
 [[step]]
 title = "Write the disk image"
-text = "Choose Build > Rebuild All ({key:rebuildAll}). It builds every target: the program build/main.prg and then the disk image build/ship.d64 with the program on it as hello. PageZero writes disk images itself, with no c1541."
+text = "Choose Build > Rebuild All. It builds every target: the program build/main.prg and then the disk image build/ship.d64 with the program on it as hello. PageZero writes disk images itself, with no c1541."
 [step.goal]
 kind = "file"
 file = "build/ship.d64"
@@ -64,7 +64,7 @@ text = "The .prg inspector is shown"
 
 [[step]]
 title = "Get the source back"
-text = "With the inspector shown, choose Build > Export PRG Disassembly as Source ({key:prg.exportSource}). It writes build/main.asm next to the program and opens it: handy for programs you have only as a .prg. An existing file is never overwritten."
+text = "With the inspector shown, choose Build > Export PRG Disassembly as Source. It writes build/main.asm next to the program and opens it: handy for programs you have only as a .prg. An existing file is never overwritten."
 [step.goal]
 kind = "file"
 file = "build/main.asm"
@@ -74,7 +74,7 @@ text = "build/main.asm exists"
 [[step]]
 chapter = "3. One file"
 title = "Export a project package"
-text = "Choose File > Export Project Package ({key:project.export}) and pick a place. The whole project goes into one .pzproj file (without .git, build/ and what .gitignore leaves out), with a manifest, which you can send to someone and open with File > Import Project Package. Packing the program itself with a cruncher needs an external packer such as exomizer, so it is not part of this tutorial: see section 8.5 of the manual."
+text = "Choose File > Export Project Package and pick a place. The whole project goes into one .pzproj file (without .git, build/ and what .gitignore leaves out), with a manifest, which you can send to someone and open with File > Import Project Package. Packing the program itself with a cruncher needs an external packer such as exomizer, so it is not part of this tutorial: see section 8.5 of the manual."
 [step.goal]
 kind = "export"
 text = "A project package was written"

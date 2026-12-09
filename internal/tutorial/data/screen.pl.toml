@@ -95,7 +95,7 @@ text = "Program został uruchomiony ponownie"
 [[step]]
 chapter = "3. Gdzie co leży"
 title = "Mapa pamięci"
-text = """Otwórz Widok > Przełącz mapę pamięci ({key:memmap.toggle}). 64 KB to jeden pasek. Widać na nim segmenty Twojego programu (kod pod $0801, dane glyph), cztery banki VIC po 16 KB i konfigurację ROM portu $01. VIC widzi naraz tylko jeden bank: ekran pod $0400 i zestaw znaków pod $3000 leżą oba w banku 0 ($0000-$3FFF), dlatego wystarczył sam $D018. Kliknięcie segmentu przenosi do jego źródła; kolizja byłaby czerwona."""
+text = """Otwórz Widok > Przełącz mapę pamięci. 64 KB to jeden pasek. Widać na nim segmenty Twojego programu (kod pod $0801, dane glyph), cztery banki VIC po 16 KB i konfigurację ROM portu $01. VIC widzi naraz tylko jeden bank: ekran pod $0400 i zestaw znaków pod $3000 leżą oba w banku 0 ($0000-$3FFF), dlatego wystarczył sam $D018. Kliknięcie segmentu przenosi do jego źródła; kolizja byłaby czerwona."""
 [step.goal]
 kind = "view"
 match = "memmap"

@@ -62,7 +62,7 @@ text = "Karta Pamięć jest pokazana"
 
 [[step]]
 title = "Podgląd"
-text = "Otwórz kartę Podgląd i dodaj dwa wyrażenia przez [+ Watch expression]: b($c100) (bajt pod $C100) oraz x. Są liczone przy każdym zatrzymaniu i zapisywane z projektem. Kontynuuj ({key:continue}) kilka razy: wartość pod $C100 nigdy się nie zmienia."
+text = "Otwórz kartę Podgląd i dodaj dwa wyrażenia przez [+ Watch expression]: b($c100) (bajt pod $C100) oraz x. Są liczone przy każdym zatrzymaniu i zapisywane z projektem. Kontynuuj ({key:debug}) kilka razy: wartość pod $C100 nigdy się nie zmienia."
 [step.goal]
 kind = "panel"
 match = "watch"

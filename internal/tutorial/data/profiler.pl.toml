@@ -52,7 +52,7 @@ text = "Sesja debugowania została uruchomiona"
 [[step]]
 chapter = "2. Pomiar"
 title = "Pokaż profil"
-text = "Wybierz Debugowanie > Zatrzymaj profiler i pokaż wynik ({key:profile.stop}). Margines edytora dostaje mapę ciepła: gorące wiersze są jasne. Karta Profiler wylicza najgorętsze procedury."
+text = "Wybierz Debugowanie > Zatrzymaj profiler i pokaż wynik. Margines edytora dostaje mapę ciepła: gorące wiersze są jasne. Karta Profiler wylicza najgorętsze procedury."
 [step.goal]
 kind = "profile"
 text = "Pobrano wynik profilera"
@@ -66,7 +66,7 @@ text = "Wybierz Dalej, gdy znajdziesz wolną procedurę"
 
 [[step]]
 title = "Oś rastra"
-text = "Wybierz Debugowanie > Nagraj oś rastra ({key:timeline.capture}). PageZero kilka razy na chwilę zatrzymuje program i rysuje dla jednej ramki, która procedura zajmuje które linie rastra (312 w PAL, 263 w NTSC). Najazd pokazuje procedurę i jej linie, kliknięcie otwiera źródło. Potrzebny jest VICE 3.10. Ten program nie synchronizuje się z ramką, więc slow zajmuje prawie każdą linię."
+text = "Wybierz Debugowanie > Nagraj oś rastra. PageZero kilka razy na chwilę zatrzymuje program i rysuje dla jednej ramki, która procedura zajmuje które linie rastra (312 w PAL, 263 w NTSC). Najazd pokazuje procedurę i jej linie, kliknięcie otwiera źródło. Potrzebny jest VICE 3.10. Ten program nie synchronizuje się z ramką, więc slow zajmuje prawie każdą linię."
 [step.goal]
 kind = "timeline"
 text = "Nagrano oś rastra"
@@ -112,7 +112,7 @@ text = "slow używa teraz LDY #$01"
 
 [[step]]
 title = "Zmierz jeszcze raz"
-text = "Zatrzymaj sesję ({key:stop}), uruchom debugger ponownie ({key:debug}), pozwól biec kilka sekund i pokaż wynik ({key:profile.stop}). Profil jest nowy: slow jest teraz dużo mniejsze, a fast ma większy udział w znacznie krótszej pętli."
+text = "Zatrzymaj sesję ({key:stop}), uruchom debugger ponownie ({key:debug}), pozwól biec kilka sekund i pokaż wynik. Profil jest nowy: slow jest teraz dużo mniejsze, a fast ma większy udział w znacznie krótszej pętli."
 [step.goal]
 kind = "profile"
 text = "Pobrano nowy wynik profilera"

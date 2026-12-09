@@ -52,7 +52,7 @@ text = "A debug session was started"
 [[step]]
 chapter = "2. Measuring"
 title = "Show the profile"
-text = "Choose Debug > Stop Profiler and Show Result ({key:profile.stop}). The editor gutter gets a heat map: the hot lines are bright. The Profiler tab lists the hottest routines."
+text = "Choose Debug > Stop Profiler and Show Result. The editor gutter gets a heat map: the hot lines are bright. The Profiler tab lists the hottest routines."
 [step.goal]
 kind = "profile"
 text = "A profiler result was taken"
@@ -66,7 +66,7 @@ text = "Choose Next when you have found the slow routine"
 
 [[step]]
 title = "The raster timeline"
-text = "Choose Debug > Capture Raster Timeline ({key:timeline.capture}). PageZero stops the program briefly several times and draws, for one frame, which routine occupies which raster lines (312 PAL, 263 NTSC). Hover for the routine and its lines, click to open the source. This needs VICE 3.10. This program has no frame sync, so slow owns almost every line."
+text = "Choose Debug > Capture Raster Timeline. PageZero stops the program briefly several times and draws, for one frame, which routine occupies which raster lines (312 PAL, 263 NTSC). Hover for the routine and its lines, click to open the source. This needs VICE 3.10. This program has no frame sync, so slow owns almost every line."
 [step.goal]
 kind = "timeline"
 text = "A raster timeline was captured"
@@ -112,7 +112,7 @@ text = "slow now uses LDY #$01"
 
 [[step]]
 title = "Measure again"
-text = "Stop the session ({key:stop}), start the debugger again ({key:debug}), let it run a few seconds and show the result ({key:profile.stop}). The profile is new: slow is much smaller now, and fast has a larger share of a much shorter loop."
+text = "Stop the session ({key:stop}), start the debugger again ({key:debug}), let it run a few seconds and show the result. The profile is new: slow is much smaller now, and fast has a larger share of a much shorter loop."
 [step.goal]
 kind = "profile"
 text = "A new profiler result was taken"

@@ -66,7 +66,7 @@ text = "The second test is in the program"
 
 [[step]]
 title = "Watch it fail"
-text = "Run the tests ({key:test.run}). The row of the second test is an error: it names the item that differs and gives the value the routine left and the one the test expected (the carry). A click on the row, or F8, puts the caret on the test's line."
+text = "Run the tests ({key:test.run}). The row of the second test is an error: it names the item that differs and gives the value the routine left and the one the test expected (the carry). A click on the row puts the caret on the test's line."
 [step.goal]
 kind = "testsfail"
 text = "A run of the tests had a failing test"

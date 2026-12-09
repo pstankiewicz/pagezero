@@ -66,7 +66,7 @@ text = "Drugi test jest w programie"
 
 [[step]]
 title = "Zobacz, jak pada"
-text = "Uruchom testy ({key:test.run}). Wiersz drugiego testu jest błędem: wskazuje element, który się różni, oraz wartość zostawioną przez procedurę i oczekiwaną przez test (przeniesienie). Kliknięcie wiersza albo F8 ustawia kursor w wierszu testu."
+text = "Uruchom testy ({key:test.run}). Wiersz drugiego testu jest błędem: wskazuje element, który się różni, oraz wartość zostawioną przez procedurę i oczekiwaną przez test (przeniesienie). Kliknięcie wiersza ustawia kursor w wierszu testu."
 [step.goal]
 kind = "testsfail"
 text = "W przebiegu testów był test, który nie przeszedł"

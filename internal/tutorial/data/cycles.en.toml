@@ -37,7 +37,7 @@ text = "Choose Next when you have read the gutter"
 
 [[step]]
 title = "The 6502 panel"
-text = "Open the panel with the machine code of the file: View > Toggle 6502 Preview ({key:preview.toggle}). Every source line has its row with the bytes and cycles; a click on a row moves the caret to the line and the other way round. (If it is open already, close it and open it again.)"
+text = "Open the panel with the machine code of the file: View > Toggle 6502 Preview. Every source line has its row with the bytes and cycles; a click on a row moves the caret to the line and the other way round. (If it is open already, close it and open it again.)"
 [step.goal]
 kind = "view"
 match = "preview"

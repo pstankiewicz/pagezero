@@ -38,7 +38,7 @@ text = "Pętla z INC $D021 jest w programie"
 
 [[step]]
 title = "Zapisz obraz dysku"
-text = "Wybierz Budowanie > Przebuduj wszystko ({key:rebuildAll}). Buduje każdy cel: program build/main.prg, a potem obraz dysku build/ship.d64 z programem jako hello. PageZero zapisuje obrazy dysków sam, bez c1541."
+text = "Wybierz Budowanie > Przebuduj wszystko. Buduje każdy cel: program build/main.prg, a potem obraz dysku build/ship.d64 z programem jako hello. PageZero zapisuje obrazy dysków sam, bez c1541."
 [step.goal]
 kind = "file"
 file = "build/ship.d64"
@@ -64,7 +64,7 @@ text = "Inspektor .prg jest pokazany"
 
 [[step]]
 title = "Odzyskaj źródło"
-text = "Przy pokazanym inspektorze wybierz Budowanie > Eksportuj deasemblację PRG jako źródło ({key:prg.exportSource}). Zapisuje build/main.asm obok programu i otwiera go: przydatne dla programów, które masz tylko jako .prg. Istniejący plik nigdy nie jest nadpisywany."
+text = "Przy pokazanym inspektorze wybierz Budowanie > Eksportuj deasemblację PRG jako źródło. Zapisuje build/main.asm obok programu i otwiera go: przydatne dla programów, które masz tylko jako .prg. Istniejący plik nigdy nie jest nadpisywany."
 [step.goal]
 kind = "file"
 file = "build/main.asm"
@@ -74,7 +74,7 @@ text = "build/main.asm istnieje"
 [[step]]
 chapter = "3. Jeden plik"
 title = "Eksport paczki projektu"
-text = "Wybierz Plik > Eksportuj paczkę projektu ({key:project.export}) i wskaż miejsce. Cały projekt trafia do jednego pliku .pzproj (bez .git, build/ i tego, co pomija .gitignore), z manifestem; możesz go komuś wysłać i otworzyć przez Plik > Importuj paczkę projektu. Pakowanie samego programu crunchem wymaga zewnętrznego pakera, takiego jak exomizer, więc nie jest częścią tego samouczka: zobacz rozdział 8.5 podręcznika."
+text = "Wybierz Plik > Eksportuj paczkę projektu i wskaż miejsce. Cały projekt trafia do jednego pliku .pzproj (bez .git, build/ i tego, co pomija .gitignore), z manifestem; możesz go komuś wysłać i otworzyć przez Plik > Importuj paczkę projektu. Pakowanie samego programu crunchem wymaga zewnętrznego pakera, takiego jak exomizer, więc nie jest częścią tego samouczka: zobacz rozdział 8.5 podręcznika."
 [step.goal]
 kind = "export"
 text = "Paczka projektu została zapisana"

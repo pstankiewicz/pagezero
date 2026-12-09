@@ -37,7 +37,7 @@ text = "Wybierz Dalej, gdy przeczytasz margines"
 
 [[step]]
 title = "Panel 6502"
-text = "Otwórz panel z kodem maszynowym pliku: Widok > Pokaż lub ukryj podgląd 6502 ({key:preview.toggle}). Każdy wiersz źródła ma w nim swój wiersz z bajtami i cyklami; kliknięcie wiersza przenosi kursor do linii i odwrotnie. (Jeśli jest już otwarty, zamknij go i otwórz jeszcze raz.)"
+text = "Otwórz panel z kodem maszynowym pliku: Widok > Pokaż lub ukryj podgląd 6502. Każdy wiersz źródła ma w nim swój wiersz z bajtami i cyklami; kliknięcie wiersza przenosi kursor do linii i odwrotnie. (Jeśli jest już otwarty, zamknij go i otwórz jeszcze raz.)"
 [step.goal]
 kind = "view"
 match = "preview"

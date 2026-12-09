@@ -62,7 +62,7 @@ text = "The Memory tab is shown"
 
 [[step]]
 title = "A watch"
-text = "Open the Watch tab and add two expressions with [+ Watch expression]: b($c100) (the byte at $C100) and x. They are evaluated at every stop and saved with the project. Continue ({key:continue}) a few times: the value at $C100 never changes."
+text = "Open the Watch tab and add two expressions with [+ Watch expression]: b($c100) (the byte at $C100) and x. They are evaluated at every stop and saved with the project. Continue ({key:debug}) a few times: the value at $C100 never changes."
 [step.goal]
 kind = "panel"
 match = "watch"

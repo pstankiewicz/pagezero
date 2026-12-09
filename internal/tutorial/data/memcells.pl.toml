@@ -28,7 +28,7 @@ kind = "text"
 text = "LDA #$05 i STA $D020 są w programie"
 
 [[step]]
-title = "F1 na liczbie"
+title = "Pomoc na liczbie"
 text = "Ustaw kursor na $d020 i naciśnij {key:help.symbol}. Panel pomocy otworzy się pod edytorem z pełną stroną komórki: jej nazwą (EXTCOL), opisem, tabelą bitów (liczą się tylko bity 0 do 3, pozostałe czytają się jako 1) i tym, czym komórka jest w każdej konfiguracji $01."
 [step.goal]
 kind = "helpcell"
@@ -70,7 +70,7 @@ file = "src/main.asm"
 text = "Stała border = $D020 jest użyta w STA"
 
 [[step]]
-title = "F1 na etykiecie"
+title = "Pomoc na etykiecie"
 text = "Ustaw kursor na border w wierszu sta border i naciśnij {key:help.symbol}. PageZero idzie za stałą do $D020 i pokazuje tę samą stronę. To samo działa dla bloków rejestrów z nagłówków C (VIC.bordercolor), dla Prog8 (c64.EXTCOL), dla nazwy kodowej komórki (EXTCOL) i dla wyrażeń takich jak $d000+32."
 [step.goal]
 kind = "helpcell"

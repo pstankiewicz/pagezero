@@ -28,7 +28,7 @@ kind = "text"
 text = "LDA #$05 and STA $D020 are in the program"
 
 [[step]]
-title = "F1 on a number"
+title = "Help on a number"
 text = "Put the caret on $d020 and press {key:help.symbol}. The help panel opens under the editor with the full page of the cell: its name (EXTCOL), what it does, a table of its bits (only bits 0 to 3 count, the others read as 1) and what the cell is in each $01 configuration."
 [step.goal]
 kind = "helpcell"
@@ -70,7 +70,7 @@ file = "src/main.asm"
 text = "The constant border = $D020 is used by a STA"
 
 [[step]]
-title = "F1 on a label"
+title = "Help on a label"
 text = "Put the caret on border in the line sta border and press {key:help.symbol}. PageZero follows the constant to $D020 and shows the same page. The same works for the register blocks of C headers (VIC.bordercolor), for Prog8 (c64.EXTCOL), for the code name of a cell (EXTCOL) and for expressions such as $d000+32."
 [step.goal]
 kind = "helpcell"
