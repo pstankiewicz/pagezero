@@ -1658,6 +1658,7 @@ memdoc_mirror = "Lustro {{.Addr}}: rejestry {{.Chip}} powtarzają się co {{.Per
 memdoc_always = "Przy każdym ustawieniu $01 CPU widzi: {{.Layer}}."
 memdoc_banking_plus4 = "Po włączeniu CPU widzi: {{.Layer}}. Zapis do $FF3F przełącza $8000-$FFFF na RAM, a zapis do $FF3E przywraca ROM-y; we/wy $FD00-$FF3F widać zawsze. Zapis pod adres ROM-u trafia do RAM-u pod nim."
 memdoc_banking_x16 = "CPU widzi: {{.Layer}}. $9F00-$9FFF to zawsze we/wy. $A000-$BFFF pokazuje bank RAM ustawiony w $00, a $C000-$FFFF bank ROM ustawiony w $01 (0 KERNAL, 4 BASIC); PageZero opisuje okna, nie bank, który w nich jest."
+memdoc_banking_mega65 = "CPU widzi: {{.Layer}}. W trybie MEGA65 $D000-$DFFF to we/wy (tryb we/wy MEGA65 po zapisie $47, $53 do $D02F), a $E000-$FFFF KERNAL. MAP i $D030 mogą to zmienić, a 28-bitowej przestrzeni adresów nie widać; PageZero opisuje widok domyślny."
 memdoc_banking_c128 = "W konfiguracji po włączeniu ($FF00 = $00, bank 15 BASIC-a) CPU widzi: {{.Layer}}. Rejestr konfiguracji MMU pod $FF00 (i $D500) przełącza każdy obszar między ROM-em, we/wy i RAM-em oraz wybiera bank RAM. Zapis pod adres ROM-u trafia do RAM-u pod nim."
 memdoc_offset = "bajt {{.N}} z {{.Total}} ({{.Range}})"
 memdoc_roles_line = "$01 wybiera: {{.List}}"

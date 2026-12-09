@@ -1657,6 +1657,7 @@ memdoc_mirror = "Mirror of {{.Addr}}: the {{.Chip}} registers repeat every {{.Pe
 memdoc_always = "In every setting of $01 the CPU sees: {{.Layer}}."
 memdoc_banking_plus4 = "After power-on the CPU sees: {{.Layer}}. A write to $FF3F switches $8000-$FFFF to RAM and a write to $FF3E brings the ROMs back; the I/O at $FD00-$FF3F always shows. A write to a ROM address goes to the RAM under it."
 memdoc_banking_x16 = "The CPU sees: {{.Layer}}. $9F00-$9FFF is always I/O. $A000-$BFFF shows the RAM bank set in $00 and $C000-$FFFF the ROM bank set in $01 (0 KERNAL, 4 BASIC); PageZero documents the windows, not the bank in them."
+memdoc_banking_mega65 = "The CPU sees: {{.Layer}}. In MEGA65 mode $D000-$DFFF is I/O (MEGA65 I/O mode after the knock $47, $53 at $D02F) and $E000-$FFFF the KERNAL. MAP and $D030 can change that, and the 28-bit address space is not shown; PageZero documents the default view."
 memdoc_banking_c128 = "In the power-on configuration ($FF00 = $00, bank 15 of BASIC) the CPU sees: {{.Layer}}. The MMU's configuration register at $FF00 (and $D500) switches each area between ROM, I/O and RAM and picks the RAM bank. A write to a ROM address goes to the RAM under it."
 memdoc_offset = "byte {{.N}} of {{.Total}} ({{.Range}})"
 memdoc_roles_line = "$01 selects: {{.List}}"

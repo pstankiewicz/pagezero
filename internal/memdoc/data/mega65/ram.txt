@@ -1,0 +1,46 @@
+# MEGA65: the RAM of bank 0 the CPU sees in MEGA65 mode (layer ram). Source:
+# the MEGA65 Book (memory map chapter) and internal/mega65. BASIC 65 keeps
+# its program in bank 0 from $2001 and its variables in bank 1; the KERNAL
+# and BASIC 65 use the zero page and $0200-$1FFF, documented as areas.
+
+@ ram 0000 D6510 reg:rw
+en Processor port direction register (as on the C64's 6510): a 1 bit makes the bit of $01 an output.
+pl Rejestr kierunku portu procesora (jak w 6510 C64): bit 1 czyni odpowiedni bit $01 wyjściem.
+b 7-0 -
+en Direction of the port bits.
+pl Kierunek bitów portu.
+
+@ ram 0001 R6510 reg:rw
+en Processor port (as on the C64's 6510): in C64 mode its low bits choose the C64 ROM banking. In MEGA65 mode the ROM banking is set by MAP and $D030 instead.
+pl Port procesora (jak w 6510 C64): w trybie C64 młodsze bity wybierają bankowanie ROM-u C64. W trybie MEGA65 bankowanie ustawiają MAP i $D030.
+b 7-0 -
+en The port bits.
+pl Bity portu.
+
+@ ram 0002-00FF - sys
+en Zero page (the 45GS02's base page when B is 0): variables of the KERNAL and BASIC 65. The 45GS02 can move its base page with TAB, so machine code can keep its own.
+pl Strona zerowa (strona bazowa 45GS02, gdy B wynosi 0): zmienne KERNAL-a i BASIC-a 65. 45GS02 może przenieść stronę bazową rozkazem TAB, więc kod maszynowy może mieć własną.
+
+@ ram 0100-01FF - stack
+en Stack page (8-bit stack; the 45GS02 can also use a 16-bit stack with CLE/SEE and TSY/TYS).
+pl Strona stosu (stos 8-bitowy; 45GS02 może też używać stosu 16-bitowego przez CLE/SEE i TSY/TYS).
+
+@ ram 0200-07FF - sys
+en Buffers, tables and vectors of the KERNAL and BASIC 65.
+pl Bufory, tablice i wektory KERNAL-a i BASIC-a 65.
+
+@ ram 0800-0FFF - screen
+en Screen RAM of the 80-column text screen in MEGA65 mode (80 x 25 = 2000 bytes from $0800); the colours are in the colour RAM ($D800 and $FF80000).
+pl Pamięć ekranu 80-kolumnowego trybu tekstowego MEGA65 (80 x 25 = 2000 bajtów od $0800); kolory są w pamięci kolorów ($D800 i $FF80000).
+
+@ ram 1000-1FFF - sys
+en Used by the KERNAL and BASIC 65 in MEGA65 mode (key and function-key buffers and more); leave it alone.
+pl Używane przez KERNAL i BASIC 65 w trybie MEGA65 (bufory klawiszy, klawiszy funkcyjnych i inne); nie ruszaj.
+
+@ ram 2000 - sys
+en The zero byte before the BASIC program.
+pl Bajt zerowy przed programem BASIC-a.
+
+@ ram 2001-F6FF - basic
+en BASIC 65 program text in bank 0 (the variables are in bank 1). A machine-code program loaded at $2001 starts with a BASIC line such as 10 BANK 0:SYS 8209.
+pl Tekst programu BASIC-a 65 w banku 0 (zmienne są w banku 1). Program w kodzie maszynowym ładowany pod $2001 zaczyna się wierszem BASIC-a, na przykład 10 BANK 0:SYS 8209.
