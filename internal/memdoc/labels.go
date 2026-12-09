@@ -12,6 +12,10 @@ func (l Labels) layerLabel(x Layer) string {
 		return l.T("memdoc_layer_char")
 	case LayerIO:
 		return l.T("memdoc_layer_io")
+	case LayerColor:
+		return l.T("memdoc_layer_color")
+	case LayerExpIO:
+		return l.T("memdoc_layer_expio")
 	case LayerCart:
 		return l.T("memdoc_layer_cart")
 	}

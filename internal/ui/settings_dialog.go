@@ -190,6 +190,17 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_warp")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
+	case setTool:
+		switch r.id {
+		case "vice":
+			return s.tr.T("settings_vice_c64")
+		case "vice_vic20":
+			return s.tr.T("settings_vice_vic20")
+		case "vice_plus4":
+			return s.tr.T("settings_vice_plus4")
+		case "vice_c128":
+			return s.tr.T("settings_vice_c128")
+		}
 	}
 	return r.id
 }

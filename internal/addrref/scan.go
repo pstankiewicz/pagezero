@@ -5,6 +5,7 @@ import (
 
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/machine"
 )
 
 // Scan reads a whole document for the names it defines: constants, labels,
@@ -12,6 +13,23 @@ import (
 // dialect of a BASIC document (nil is BASIC V2). A document over MaxChars
 // is not read.
 func Scan(lang string, d *basic.Dialect, t Text) *Doc {
+	return ScanFor(lang, d, nil, t)
+}
+
+// ScanFor is Scan for a document of a project for the machine m. A BASIC
+// dialect that is the BASIC of another machine (3.5, 7.0) brings its own;
+// for any other BASIC (V2 and its extensions) m says where the program and
+// its variables are, which matters on the VIC-20. A nil m is the C64.
+func ScanFor(lang string, d *basic.Dialect, m *machine.Profile, t Text) *Doc {
+	doc := scan(lang, d, t)
+	if m != nil && !d.IsMachine() {
+		mm := *m
+		doc.mach = &mm
+	}
+	return doc
+}
+
+func scan(lang string, d *basic.Dialect, t Text) *Doc {
 	m := d.Machine()
 	doc := &Doc{lang: lang, mach: &m, r: rulesFor(lang), version: t.Version(),
 		defs: map[string][]*def{}, labels: map[string]bool{}, vars: map[string]*bvar{}, numIdx: map[int]int{}}

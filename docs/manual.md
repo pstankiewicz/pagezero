@@ -944,7 +944,7 @@ message says that programs are set in your user settings.
 
 ```toml
 name = "demo"                 # default: the folder name
-machine = "c64"               # "c64" (the default) or "vic20" (section 8.8)
+machine = "c64"               # "c64" (the default), "vic20" (section 8.8), "plus4" or "c128" (section 8.9)
 expansion = "8k"              # VIC-20 only: none, 3k, 8k, 16k, 24k, 32k (default none)
 default_profile = "debug"     # "debug" or "release"
 sid_chips = [0xD420, 0xDE00]  # extra SID chips for VICE, addresses only (section 15.7)

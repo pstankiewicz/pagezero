@@ -76,6 +76,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - A crash leaves its Go stack in `crash.log` in the PageZero folder (it is
   removed at a normal exit when empty), since an app started from the Finder
   has no stderr.
+- VIC-20 projects: F1, the hover and the context menu "Memory cell" now use
+  the VIC-20's own documentation (zero page, page 2 and 3, the VIC, both
+  VIAs, the colour RAM, the KERNAL jump table; English and Polish) instead of
+  the C64's, and the BASIC scan knows the VIC-20's program area.
+- The hover of a number names the colour in the palette of the project's
+  machine: the VIC-20's 16 colours (8 usable for characters), the Plus/4's
+  TED hue and luminance, the C64's names for the C64 and the C128, in
+  English and Polish.
+- The settings dialog showed `vice_vic20`, `vice_plus4` and `vice_c128`; the
+  rows now read "VICE (VIC-20)" and so on.
+- The manual's project example lists every machine and its section.
 
 ### Changed
 

@@ -1,0 +1,487 @@
+# Commodore VIC-20: RAM, $0000-$FFFF (layer ram). Zero page, page 2 and page 3
+# follow the VIC-20 Programmer's Reference Guide memory map. Where the RAM
+# lies depends on the expansion (see the entries of $0400-$0FFF and above).
+
+@ ram 0000 USRPOK var
+en JMP opcode ($4C) of the USR function.
+pl Kod rozkazu JMP ($4C) funkcji USR.
+
+@ ram 0001-0002 USRADD ptr
+en Address of the machine code routine that USR calls.
+pl Adres procedury w kodzie maszynowym wywoływanej przez USR.
+
+@ ram 0003-0004 ADRAY1 vec
+en Vector: routine that converts a floating point number to an integer.
+pl Wektor: procedura zamieniająca liczbę zmiennoprzecinkową na całkowitą.
+
+@ ram 0005-0006 ADRAY2 vec
+en Vector: routine that converts an integer to a floating point number.
+pl Wektor: procedura zamieniająca liczbę całkowitą na zmiennoprzecinkową.
+
+@ ram 0007-0013 - var
+en BASIC work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0014-0015 LINNUM var
+en Integer value: a line number, or the address of POKE, WAIT and SYS.
+pl Wartość całkowita: numer wiersza albo adres dla POKE, WAIT i SYS.
+
+@ ram 0016-002A - var
+en BASIC work area; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 002B-002C TXTTAB ptr
+en Pointer to the start of the BASIC program text: $1001 on an unexpanded VIC-20 or with 3K, $1201 with 8K or more.
+pl Wskaźnik początku tekstu programu w BASIC-u: $1001 bez rozszerzenia lub z 3K, $1201 z 8K lub więcej.
+
+@ ram 002D-002E VARTAB ptr
+en Pointer to the start of the simple variables, right after the program.
+pl Wskaźnik początku zmiennych prostych, tuż za programem.
+
+@ ram 002F-0030 ARYTAB ptr
+en Pointer to the start of the arrays.
+pl Wskaźnik początku tablic.
+
+@ ram 0031-0032 STREND ptr
+en Pointer to the end of the arrays: the start of free memory.
+pl Wskaźnik końca tablic: początek wolnej pamięci.
+
+@ ram 0033-0034 FRETOP ptr
+en Pointer to the bottom of string storage; strings grow down from MEMSIZ.
+pl Wskaźnik dołu obszaru łańcuchów; łańcuchy rosną w dół od MEMSIZ.
+
+@ ram 0035-0036 FRESPC ptr
+en Pointer to the string made last.
+pl Wskaźnik ostatnio utworzonego łańcucha.
+
+@ ram 0037-0038 MEMSIZ ptr
+en Pointer to the top of BASIC memory: $1E00 on an unexpanded VIC-20, the end of the expansion otherwise.
+pl Wskaźnik końca pamięci BASIC-a: $1E00 bez rozszerzenia, w przeciwnym razie koniec rozszerzenia.
+
+@ ram 0039-003A CURLIN var
+en Number of the BASIC line being run; a high byte of $FF means direct mode.
+pl Numer wykonywanego wiersza BASIC-a; starszy bajt $FF oznacza tryb bezpośredni.
+
+@ ram 003B-003C OLDLIN var
+en Number of the BASIC line where the program stopped (for CONT).
+pl Numer wiersza BASIC-a, w którym program się zatrzymał (dla CONT).
+
+@ ram 003D-003E OLDTXT ptr
+en Pointer to the statement to continue with after CONT.
+pl Wskaźnik instrukcji, od której CONT wznowi program.
+
+@ ram 003F-0040 DATLIN var
+en Number of the line of the DATA statement being read.
+pl Numer wiersza instrukcji DATA, z której trwa czytanie.
+
+@ ram 0041-0042 DATPTR ptr
+en Pointer to the DATA item READ takes next.
+pl Wskaźnik pozycji DATA, którą pobierze następne READ.
+
+@ ram 0043-0044 INPPTR ptr
+en Pointer to the source of INPUT, GET or READ.
+pl Wskaźnik źródła dla INPUT, GET lub READ.
+
+@ ram 0045-0060 - var
+en BASIC work area: variable names and pointers; PageZero has no documentation of each byte here yet.
+pl Obszar roboczy BASIC-a: nazwy zmiennych i wskaźniki; PageZero nie ma jeszcze opisu każdego bajtu.
+
+@ ram 0061-0066 FAC1 var
+en Floating point accumulator 1.
+pl Akumulator zmiennoprzecinkowy 1.
+
+@ ram 0067-0068 - var
+en BASIC work area.
+pl Obszar roboczy BASIC-a.
+
+@ ram 0069-006E FAC2 var
+en Floating point accumulator 2.
+pl Akumulator zmiennoprzecinkowy 2.
+
+@ ram 006F-0072 - var
+en BASIC work area.
+pl Obszar roboczy BASIC-a.
+
+@ ram 0073-0079 CHRGET var
+en CHRGET: the routine that reads the next BASIC character, copied from ROM at start-up.
+pl CHRGET: procedura czytająca następny znak BASIC-a, skopiowana z ROM-u przy starcie.
+
+@ ram 007A-007B TXTPTR ptr
+en Pointer to the BASIC character being read; it lives inside CHRGET.
+pl Wskaźnik czytanego znaku BASIC-a; leży wewnątrz CHRGET.
+
+@ ram 007C-008A CHRGET var
+en The rest of CHRGET.
+pl Reszta CHRGET.
+
+@ ram 008B-008F RNDX var
+en Seed of the random number generator (RND).
+pl Ziarno generatora liczb losowych (RND).
+
+@ ram 0090 STATUS var
+en KERNAL I/O status word, the ST of BASIC: end of file, time-out and device errors.
+pl Słowo stanu we/wy KERNAL-a, czyli ST w BASIC-u: koniec pliku, przekroczenie czasu i błędy urządzenia.
+
+@ ram 0091 STKEY var
+en STOP key flag, set by the keyboard scan.
+pl Znacznik klawisza STOP, ustawiany przez skanowanie klawiatury.
+
+@ ram 0092-0097 - var
+en KERNAL work area for tape and serial bus.
+pl Obszar roboczy KERNAL-a dla magnetofonu i magistrali szeregowej.
+
+@ ram 0098 LDTND var
+en Number of open files.
+pl Liczba otwartych plików.
+
+@ ram 0099 DFLTN var
+en Current input device: 0 is the keyboard.
+pl Bieżące urządzenie wejściowe: 0 to klawiatura.
+
+@ ram 009A DFLTO var
+en Current output device: 3 is the screen.
+pl Bieżące urządzenie wyjściowe: 3 to ekran.
+
+@ ram 009B-009F - var
+en KERNAL work area for the tape.
+pl Obszar roboczy KERNAL-a dla magnetofonu.
+
+@ ram 00A0-00A2 TIME var
+en Jiffy clock (TI): three bytes, counted up 60 times a second by the IRQ.
+pl Zegar jiffy (TI): trzy bajty, zwiększane przez IRQ 60 razy na sekundę.
+
+@ ram 00A3-00B1 - var
+en KERNAL work area for the tape and the serial bus.
+pl Obszar roboczy KERNAL-a dla magnetofonu i magistrali szeregowej.
+
+@ ram 00B2-00B3 TAPE1 ptr
+en Pointer to the start of the tape buffer ($033C).
+pl Wskaźnik początku bufora magnetofonu ($033C).
+
+@ ram 00B4-00B6 - var
+en KERNAL work area for the tape.
+pl Obszar roboczy KERNAL-a dla magnetofonu.
+
+@ ram 00B7 FNLEN var
+en Length of the current file name.
+pl Długość bieżącej nazwy pliku.
+
+@ ram 00B8 LA var
+en Current logical file number.
+pl Bieżący numer pliku logicznego.
+
+@ ram 00B9 SA var
+en Current secondary address.
+pl Bieżący adres wtórny.
+
+@ ram 00BA FA var
+en Current device number.
+pl Bieżący numer urządzenia.
+
+@ ram 00BB-00BC FNADR ptr
+en Pointer to the current file name.
+pl Wskaźnik bieżącej nazwy pliku.
+
+@ ram 00BD-00C4 - var
+en KERNAL work area for the tape and the serial bus.
+pl Obszar roboczy KERNAL-a dla magnetofonu i magistrali szeregowej.
+
+@ ram 00C5 LSTX var
+en Key pressed at the last keyboard scan (64 = none).
+pl Klawisz z ostatniego skanowania klawiatury (64 = brak).
+
+@ ram 00C6 NDX var
+en Number of characters in the keyboard buffer.
+pl Liczba znaków w buforze klawiatury.
+
+@ ram 00C7 RVS var
+en Reverse-mode flag: 18 = characters are printed reversed.
+pl Znacznik odwrócenia: 18 = znaki są wypisywane w negatywie.
+
+@ ram 00C8-00CA - var
+en Screen editor work area: end of the line, input source.
+pl Obszar roboczy edytora ekranowego: koniec wiersza, źródło wejścia.
+
+@ ram 00CB SFDX var
+en Key being pressed now (64 = none).
+pl Klawisz naciśnięty w tej chwili (64 = brak).
+
+@ ram 00CC BLNSW var
+en Cursor blink enable: 0 = the cursor blinks.
+pl Miganie kursora: 0 = kursor miga.
+
+@ ram 00CD-00D0 - var
+en Screen editor work area: cursor blink counter and the character under the cursor.
+pl Obszar roboczy edytora ekranowego: licznik migania i znak pod kursorem.
+
+@ ram 00D1-00D2 PNT ptr
+en Pointer to the start of the screen line the cursor is on.
+pl Wskaźnik początku wiersza ekranu, w którym jest kursor.
+
+@ ram 00D3 PNTR var
+en Cursor column on the current logical line.
+pl Kolumna kursora w bieżącym wierszu logicznym.
+
+@ ram 00D4 - var
+en Quote mode flag: not zero inside quotation marks.
+pl Znacznik trybu cudzysłowu: różny od zera wewnątrz cudzysłowu.
+
+@ ram 00D5 LNMX var
+en Length of the current logical line minus one: 21, 43, 65 or 87 (the VIC-20 screen is 22 columns wide).
+pl Długość bieżącego wiersza logicznego minus jeden: 21, 43, 65 lub 87 (ekran VIC-20 ma 22 kolumny).
+
+@ ram 00D6 TBLX var
+en Cursor row.
+pl Wiersz kursora.
+
+@ ram 00D7 - var
+en Screen code of the last character printed.
+pl Kod ekranowy ostatnio wypisanego znaku.
+
+@ ram 00D8 INSRT var
+en Number of inserts outstanding.
+pl Liczba oczekujących wstawień.
+
+@ ram 00D9-00F0 LDTB1 var
+en Screen line link table: which screen lines continue the line before.
+pl Tablica łączenia wierszy ekranu: które wiersze są ciągiem poprzedniego.
+
+@ ram 00F1-00F2 - var
+en Screen editor work area.
+pl Obszar roboczy edytora ekranowego.
+
+@ ram 00F3-00F4 USER ptr
+en Pointer to the colour RAM of the current screen line.
+pl Wskaźnik pamięci kolorów bieżącego wiersza ekranu.
+
+@ ram 00F5-00FA - var
+en Keyboard decoding table pointer and work bytes.
+pl Wskaźnik tablicy dekodowania klawiatury i bajty robocze.
+
+@ ram 00FB-00FE - free
+en Free zero page bytes: BASIC and the KERNAL leave them alone.
+pl Wolne bajty strony zerowej: BASIC i KERNAL ich nie używają.
+
+@ ram 00FF - var
+en Work byte of the floating point to string conversion.
+pl Bajt roboczy konwersji liczby na tekst.
+
+@ ram 0100-01FF - stack
+en The processor stack, growing down from $01FF. The start of it ($0100-$010A) is the work area of the floating point to string conversion.
+pl Stos procesora, rosnący w dół od $01FF. Jego początek ($0100-$010A) jest obszarem roboczym konwersji liczby na tekst.
+
+@ ram 0200-0258 BUF buf
+en BASIC input buffer: the line being typed, up to 88 characters.
+pl Bufor wejściowy BASIC-a: wpisywany wiersz, do 88 znaków.
+
+@ ram 0259-0262 LAT var
+en Table of the logical file numbers of the open files.
+pl Tabela numerów plików logicznych otwartych plików.
+
+@ ram 0263-026C FAT var
+en Table of the device numbers of the open files.
+pl Tabela numerów urządzeń otwartych plików.
+
+@ ram 026D-0276 SAT var
+en Table of the secondary addresses of the open files.
+pl Tabela adresów wtórnych otwartych plików.
+
+@ ram 0277-0280 KEYD buf
+en Keyboard buffer: up to 10 characters; the count is in $C6.
+pl Bufor klawiatury: do 10 znaków; liczba znaków jest w $C6.
+
+@ ram 0281-0282 MEMSTR ptr
+en Pointer to the bottom of memory for the operating system: $1000 or $0400.
+pl Wskaźnik początku pamięci dla systemu operacyjnego: $1000 lub $0400.
+
+@ ram 0283-0284 MEMSIZ ptr
+en Pointer to the top of memory for the operating system.
+pl Wskaźnik końca pamięci dla systemu operacyjnego.
+
+@ ram 0285 - var
+en Serial bus time-out flag.
+pl Znacznik przekroczenia czasu magistrali szeregowej.
+
+@ ram 0286 COLOR var
+en Current text colour, 0-7 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow).
+pl Bieżący kolor tekstu, 0-7 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 fioletowy, 5 zielony, 6 niebieski, 7 żółty).
+
+@ ram 0287 GDCOL var
+en Colour of the character under the cursor.
+pl Kolor znaku pod kursorem.
+
+@ ram 0288 HIBASE var
+en High byte of the screen memory address: $1E on an unexpanded VIC-20, $10 with 8K or more.
+pl Starszy bajt adresu pamięci ekranu: $1E bez rozszerzenia, $10 z 8K lub więcej.
+
+@ ram 0289 XMAX var
+en Size of the keyboard buffer.
+pl Rozmiar bufora klawiatury.
+
+@ ram 028A RPTFLG var
+en Key repeat: 0 = only the cursor keys, space and DEL, 128 = all keys, 64 = none.
+pl Powtarzanie klawiszy: 0 = tylko klawisze kursora, spacja i DEL, 128 = wszystkie, 64 = żaden.
+
+@ ram 028B-028C - var
+en Key repeat counters.
+pl Liczniki powtarzania klawiszy.
+
+@ ram 028D SHFLAG var
+en State of SHIFT (1), Commodore (2) and CTRL (4).
+pl Stan klawiszy SHIFT (1), Commodore (2) i CTRL (4).
+
+@ ram 028E-0290 - var
+en Keyboard decoding work area.
+pl Obszar roboczy dekodowania klawiatury.
+
+@ ram 0291 MODE var
+en Case switching with SHIFT and Commodore: 0 = enabled, 128 = locked.
+pl Przełączanie wielkości liter klawiszami SHIFT i Commodore: 0 = włączone, 128 = zablokowane.
+
+@ ram 0292-02FF - var
+en RS-232 buffers and work area, and unused bytes.
+pl Bufory i obszar roboczy RS-232 oraz bajty nieużywane.
+
+@ ram 0300-0301 IERROR vec
+en Vector: BASIC error message ($C43A).
+pl Wektor: komunikat błędu BASIC-a ($C43A).
+
+@ ram 0302-0303 IMAIN vec
+en Vector: BASIC warm start, the main loop ($C483).
+pl Wektor: ciepły start BASIC-a, pętla główna ($C483).
+
+@ ram 0304-0305 ICRNCH vec
+en Vector: tokenize a BASIC line ($C57C).
+pl Wektor: tokenizacja wiersza BASIC-a ($C57C).
+
+@ ram 0306-0307 IQPLOP vec
+en Vector: list a BASIC token ($C71A).
+pl Wektor: listowanie tokenu BASIC-a ($C71A).
+
+@ ram 0308-0309 IGONE vec
+en Vector: execute the next BASIC statement ($C7E4).
+pl Wektor: wykonanie następnej instrukcji BASIC-a ($C7E4).
+
+@ ram 030A-030B IEVAL vec
+en Vector: evaluate an arithmetic element ($CE86).
+pl Wektor: obliczenie elementu wyrażenia ($CE86).
+
+@ ram 030C SAREG var
+en A register for SYS: loaded before the call, saved after it.
+pl Rejestr A dla SYS: ładowany przed wywołaniem i zapisywany po nim.
+
+@ ram 030D SXREG var
+en X register for SYS.
+pl Rejestr X dla SYS.
+
+@ ram 030E SYREG var
+en Y register for SYS.
+pl Rejestr Y dla SYS.
+
+@ ram 030F SPREG var
+en Status register for SYS.
+pl Rejestr stanu dla SYS.
+
+@ ram 0310-0313 - var
+en USR jump instruction and work bytes.
+pl Instrukcja skoku USR i bajty robocze.
+
+@ ram 0314-0315 CINV vec
+en Vector: the IRQ handler ($EABF). Change it to run your own code 60 times a second.
+pl Wektor: obsługa IRQ ($EABF). Zmień go, by uruchamiać własny kod 60 razy na sekundę.
+
+@ ram 0316-0317 CBINV vec
+en Vector: the BRK handler ($FED2).
+pl Wektor: obsługa BRK ($FED2).
+
+@ ram 0318-0319 NMINV vec
+en Vector: the NMI handler ($FEAD).
+pl Wektor: obsługa NMI ($FEAD).
+
+@ ram 031A-031B IOPEN vec
+en Vector: KERNAL OPEN.
+pl Wektor: OPEN w KERNAL-u.
+
+@ ram 031C-031D ICLOSE vec
+en Vector: KERNAL CLOSE.
+pl Wektor: CLOSE w KERNAL-u.
+
+@ ram 031E-031F ICHKIN vec
+en Vector: KERNAL CHKIN.
+pl Wektor: CHKIN w KERNAL-u.
+
+@ ram 0320-0321 ICKOUT vec
+en Vector: KERNAL CHKOUT.
+pl Wektor: CHKOUT w KERNAL-u.
+
+@ ram 0322-0323 ICLRCH vec
+en Vector: KERNAL CLRCHN.
+pl Wektor: CLRCHN w KERNAL-u.
+
+@ ram 0324-0325 IBASIN vec
+en Vector: KERNAL CHRIN.
+pl Wektor: CHRIN w KERNAL-u.
+
+@ ram 0326-0327 IBSOUT vec
+en Vector: KERNAL CHROUT.
+pl Wektor: CHROUT w KERNAL-u.
+
+@ ram 0328-0329 ISTOP vec
+en Vector: KERNAL STOP.
+pl Wektor: STOP w KERNAL-u.
+
+@ ram 032A-032B IGETIN vec
+en Vector: KERNAL GETIN.
+pl Wektor: GETIN w KERNAL-u.
+
+@ ram 032C-032D ICLALL vec
+en Vector: KERNAL CLALL.
+pl Wektor: CLALL w KERNAL-u.
+
+@ ram 032E-032F USRCMD vec
+en Vector: user command (points to BRK by default).
+pl Wektor: polecenie użytkownika (domyślnie wskazuje BRK).
+
+@ ram 0330-0331 ILOAD vec
+en Vector: KERNAL LOAD.
+pl Wektor: LOAD w KERNAL-u.
+
+@ ram 0332-0333 ISAVE vec
+en Vector: KERNAL SAVE.
+pl Wektor: SAVE w KERNAL-u.
+
+@ ram 0334-033B - var
+en Unused bytes.
+pl Bajty nieużywane.
+
+@ ram 033C-03FB TBUFFR buf
+en Cassette buffer: free for short routines and data when the tape is not used.
+pl Bufor magnetofonu: wolny na krótkie procedury i dane, gdy nie używasz magnetofonu.
+
+@ ram 03FC-03FF - var
+en Unused bytes.
+pl Bajty nieużywane.
+
+@ ram 0400-0FFF - exp
+en RAM of the 3K expansion (when it is plugged in; without it nothing answers here). With 3K the BASIC program starts at $0401.
+pl RAM rozszerzenia 3K (gdy jest włożone; bez niego nic tu nie odpowiada). Przy 3K program BASIC-a zaczyna się od $0401.
+
+@ ram 1000-11FF - screen
+en With 8K or more of expansion: the screen memory (22 x 23 characters at $1000), and the colour RAM is at $9400. Unexpanded, the BASIC text starts at $1001.
+pl Przy rozszerzeniu 8K lub większym: pamięć ekranu (22 x 23 znaki od $1000), a pamięć kolorów jest pod $9400. Bez rozszerzenia tekst BASIC-a zaczyna się od $1001.
+
+@ ram 1200-1DFF - basic
+en BASIC program and variables. With 8K or more of expansion the program starts at $1201; unexpanded it starts at $1001 and the program area runs to the screen at $1E00.
+pl Program i zmienne BASIC-a. Przy rozszerzeniu 8K lub większym program zaczyna się od $1201; bez rozszerzenia od $1001, a obszar programu sięga do ekranu pod $1E00.
+
+@ ram 1E00-1FFF - screen
+en Unexpanded VIC-20 and 3K: the screen memory (22 x 23 characters at $1E00), with the colour RAM at $9600. With 8K or more this is BASIC memory.
+pl VIC-20 bez rozszerzenia i z 3K: pamięć ekranu (22 x 23 znaki od $1E00), pamięć kolorów pod $9600. Przy 8K lub więcej jest to pamięć BASIC-a.
+
+@ ram 2000-7FFF - exp
+en RAM of the expansion blocks 1-3 ($2000-$3FFF, $4000-$5FFF, $6000-$7FFF), 8 KiB each, when they are plugged in; nothing answers here otherwise.
+pl RAM bloków rozszerzenia 1-3 ($2000-$3FFF, $4000-$5FFF, $6000-$7FFF), po 8 KiB, gdy są włożone; w przeciwnym razie nic tu nie odpowiada.
+
+@ ram A000-BFFF - exp
+en Block 5: 8 KiB of expansion RAM, or a cartridge ROM (an autostart cartridge has the signature "A0CBM" at $A004).
+pl Blok 5: 8 KiB RAM-u rozszerzenia albo ROM kartridża (kartridż z autostartem ma sygnaturę "A0CBM" pod $A004).

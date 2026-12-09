@@ -1,0 +1,187 @@
+# Commodore VIC-20: the character ROM, BASIC V2 and the KERNAL (layers char,
+# basic, kernal). The jump table follows the VIC-20 Programmer's Reference
+# Guide and the KERNAL jump table every Commodore 8-bit shares.
+
+@ char 8000-8FFF - chargen
+en Character ROM: four sets of 128 characters of 8 bytes each. $8000 upper case and graphics, $8400 upper and lower case, $8800 and $8C00 the same two sets reversed. The VIC reads it through $9005 (0 = $8000, 1 = $8400, 2 = $8800, 3 = $8C00).
+pl ROM znaków: cztery zestawy po 128 znaków po 8 bajtów. $8000 wielkie litery i grafika, $8400 wielkie i małe litery, $8800 i $8C00 te same dwa zestawy w negatywie. VIC czyta go przez $9005 (0 = $8000, 1 = $8400, 2 = $8800, 3 = $8C00).
+
+@ basic C000-DFFF - code
+en BASIC V2 ROM: the interpreter (8 KiB), the same as the Commodore 64's with a few changes. It starts with the cold and warm start vectors at $C000 and $C002.
+pl ROM BASIC-a V2: interpreter (8 KiB), taki sam jak w Commodore 64 z kilkoma zmianami. Zaczyna się wektorami zimnego i ciepłego startu pod $C000 i $C002.
+
+@ kernal E000-FF80 - code
+en KERNAL ROM: the screen editor, the serial bus, tape and RS-232 routines, the keyboard scan, the interrupt handlers and the start-up code.
+pl ROM KERNAL-a: edytor ekranowy, magistrala szeregowa, obsługa magnetofonu i RS-232, skanowanie klawiatury, obsługa przerwań i kod startowy.
+
+@ kernal FF81-FF83 CINT jmp
+en Initialise the screen editor and the VIC chip.
+pl Inicjalizuje edytor ekranowy i układ VIC.
+
+@ kernal FF84-FF86 IOINIT jmp
+en Initialise the input and output: the VIAs, the interrupt timer and the serial bus.
+pl Inicjalizuje wejście i wyjście: układy VIA, zegar przerwań i magistralę szeregową.
+
+@ kernal FF87-FF89 RAMTAS jmp
+en Test the RAM, set up the pointers and the tape buffer.
+pl Testuje RAM, ustawia wskaźniki i bufor magnetofonu.
+
+@ kernal FF8A-FF8C RESTOR jmp
+en Restore the default I/O vectors.
+pl Przywraca domyślne wektory we/wy.
+
+@ kernal FF8D-FF8F VECTOR jmp
+en Read or set the I/O vectors.
+pl Odczytuje lub ustawia wektory we/wy.
+
+@ kernal FF90-FF92 SETMSG jmp
+en Control the KERNAL messages.
+pl Steruje komunikatami KERNAL-a.
+
+@ kernal FF93-FF95 SECOND jmp
+en Send a secondary address after LISTEN.
+pl Wysyła adres wtórny po LISTEN.
+
+@ kernal FF96-FF98 TKSA jmp
+en Send a secondary address after TALK.
+pl Wysyła adres wtórny po TALK.
+
+@ kernal FF99-FF9B MEMTOP jmp
+en Read or set the top of RAM.
+pl Odczytuje lub ustawia koniec RAM-u.
+
+@ kernal FF9C-FF9E MEMBOT jmp
+en Read or set the bottom of RAM.
+pl Odczytuje lub ustawia początek RAM-u.
+
+@ kernal FF9F-FFA1 SCNKEY jmp
+en Scan the keyboard.
+pl Skanuje klawiaturę.
+
+@ kernal FFA2-FFA4 SETTMO jmp
+en Set the serial bus time-out flag.
+pl Ustawia znacznik przekroczenia czasu magistrali szeregowej.
+
+@ kernal FFA5-FFA7 ACPTR jmp
+en Read a byte from the serial bus.
+pl Odczytuje bajt z magistrali szeregowej.
+
+@ kernal FFA8-FFAA CIOUT jmp
+en Write a byte to the serial bus.
+pl Zapisuje bajt na magistralę szeregową.
+
+@ kernal FFAB-FFAD UNTLK jmp
+en Send UNTALK.
+pl Wysyła UNTALK.
+
+@ kernal FFAE-FFB0 UNLSN jmp
+en Send UNLISTEN.
+pl Wysyła UNLISTEN.
+
+@ kernal FFB1-FFB3 LISTEN jmp
+en Send LISTEN to a device.
+pl Wysyła LISTEN do urządzenia.
+
+@ kernal FFB4-FFB6 TALK jmp
+en Send TALK to a device.
+pl Wysyła TALK do urządzenia.
+
+@ kernal FFB7-FFB9 READST jmp
+en Read the I/O status word.
+pl Odczytuje słowo stanu we/wy.
+
+@ kernal FFBA-FFBC SETLFS jmp
+en Set the logical file number, the device and the secondary address.
+pl Ustawia numer pliku logicznego, urządzenie i adres wtórny.
+
+@ kernal FFBD-FFBF SETNAM jmp
+en Set the file name.
+pl Ustawia nazwę pliku.
+
+@ kernal FFC0-FFC2 OPEN jmp
+en Open a logical file.
+pl Otwiera plik logiczny.
+
+@ kernal FFC3-FFC5 CLOSE jmp
+en Close a logical file.
+pl Zamyka plik logiczny.
+
+@ kernal FFC6-FFC8 CHKIN jmp
+en Open a channel for input.
+pl Otwiera kanał wejściowy.
+
+@ kernal FFC9-FFCB CHKOUT jmp
+en Open a channel for output.
+pl Otwiera kanał wyjściowy.
+
+@ kernal FFCC-FFCE CLRCHN jmp
+en Restore the default input and output channels.
+pl Przywraca domyślne kanały wejścia i wyjścia.
+
+@ kernal FFCF-FFD1 CHRIN jmp
+en Read a character from the input channel.
+pl Czyta znak z kanału wejściowego.
+
+@ kernal FFD2-FFD4 CHROUT jmp
+en Write a character to the output channel.
+pl Wypisuje znak na kanał wyjściowy.
+
+@ kernal FFD5-FFD7 LOAD jmp
+en Load RAM from a device.
+pl Wczytuje RAM z urządzenia.
+
+@ kernal FFD8-FFDA SAVE jmp
+en Save RAM to a device.
+pl Zapisuje RAM na urządzenie.
+
+@ kernal FFDB-FFDD SETTIM jmp
+en Set the jiffy clock.
+pl Ustawia zegar jiffy.
+
+@ kernal FFDE-FFE0 RDTIM jmp
+en Read the jiffy clock.
+pl Odczytuje zegar jiffy.
+
+@ kernal FFE1-FFE3 STOP jmp
+en Check whether the STOP key is pressed.
+pl Sprawdza, czy klawisz STOP jest wciśnięty.
+
+@ kernal FFE4-FFE6 GETIN jmp
+en Get a character from the keyboard buffer or the input device.
+pl Pobiera znak z bufora klawiatury lub urządzenia wejściowego.
+
+@ kernal FFE7-FFE9 CLALL jmp
+en Close all files and restore the default channels.
+pl Zamyka wszystkie pliki i przywraca domyślne kanały.
+
+@ kernal FFEA-FFEC UDTIM jmp
+en Increment the jiffy clock; the IRQ calls it.
+pl Zwiększa zegar jiffy; wywołuje go IRQ.
+
+@ kernal FFED-FFEF SCREEN jmp
+en Return the screen size: columns in X and rows in Y.
+pl Zwraca rozmiar ekranu: kolumny w X i wiersze w Y.
+
+@ kernal FFF0-FFF2 PLOT jmp
+en Read (carry set) or set the cursor position: row in X, column in Y.
+pl Odczytuje (przeniesienie ustawione) lub ustawia pozycję kursora: wiersz w X, kolumna w Y.
+
+@ kernal FFF3-FFF5 IOBASE jmp
+en Return the address of the I/O block ($9110) in X and Y.
+pl Zwraca adres bloku we/wy ($9110) w X i Y.
+
+@ kernal FFF6-FFF9 - code
+en Unused KERNAL bytes (the ROM signature).
+pl Nieużywane bajty KERNAL-a (sygnatura ROM-u).
+
+@ kernal FFFA-FFFB NMI vec
+en Hardware vector: the address the CPU jumps to on an NMI (the RESTORE key, the user port).
+pl Wektor sprzętowy: adres, pod który procesor skacze przy NMI (klawisz RESTORE, port użytkownika).
+
+@ kernal FFFC-FFFD RESET vec
+en Hardware vector: the address the CPU starts at after a reset.
+pl Wektor sprzętowy: adres, od którego procesor startuje po resecie.
+
+@ kernal FFFE-FFFF IRQ vec
+en Hardware vector: the address the CPU jumps to on an IRQ or a BRK.
+pl Wektor sprzętowy: adres, pod który procesor skacze przy IRQ lub BRK.

@@ -64,7 +64,8 @@ func (s *state) memScan(od *openDoc) (*addrref.Doc, *basic.Dialect) {
 	if od.memDoc != nil && od.memDoc.Version() == od.doc.Buf.Version() && od.memLang == lang {
 		return od.memDoc, dia
 	}
-	od.memDoc, od.memLang = addrref.Scan(lang, dia, od.doc.Buf), lang
+	prof := s.machineProfile()
+	od.memDoc, od.memLang = addrref.ScanFor(lang, dia, &prof, od.doc.Buf), lang
 	return od.memDoc, dia
 }
 
