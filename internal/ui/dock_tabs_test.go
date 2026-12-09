@@ -36,7 +36,7 @@ func TestDockTabStripScrolls(t *testing.T) {
 	if d.tabScroll != 0 {
 		t.Fatalf("the first tab is selected but the strip is scrolled by %d", d.tabScroll)
 	}
-	d.tab = tabCoverage // the last tab
+	d.tab = tabRewind // the last tab
 	r.frame()
 	r.frame()
 	if d.tabScroll <= 0 {
@@ -44,7 +44,7 @@ func TestDockTabStripScrolls(t *testing.T) {
 	}
 	slots, end := r.s.tabSlots(8)
 	last := slots[len(slots)-1]
-	if last.tab != tabCoverage || last.x+last.w-d.tabScroll > 700 || end <= 700 {
+	if last.tab != tabRewind || last.x+last.w-d.tabScroll > 700 || end <= 700 {
 		t.Errorf("the last tab is not in view: slot %+v scroll %d end %d", last, d.tabScroll, end)
 	}
 	// the left arrow scrolls back

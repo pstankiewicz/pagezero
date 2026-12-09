@@ -76,6 +76,14 @@ const (
 	CmdToggleBreakpoint Command = "breakpoint.toggle"
 	CmdToggleDebugDock  Command = "debug.panels.toggle"
 
+	// Reverse debugging (docs/reverse-debugging.md): one instruction back (one
+	// BASIC line in BASIC), back over a subroutine that just returned, back to
+	// the caret's line or a breakpoint, and the Rewind tab of the dock.
+	CmdStepBack     Command = "debug.stepBack"
+	CmdStepBackOver Command = "debug.stepBackOver"
+	CmdRunBack      Command = "debug.runBack"
+	CmdRewindList   Command = "debug.rewind"
+
 	// The snapshot commands save the state of VICE under a time stamp,
 	// restore the newest one, and show the list (a tab of the debug dock).
 	CmdSnapshotSave    Command = "snapshot.save"
@@ -326,6 +334,7 @@ var AllCommands = []Command{
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,

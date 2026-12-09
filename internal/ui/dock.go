@@ -49,6 +49,7 @@ const (
 	tabHeat
 	tabGfx
 	tabCoverage
+	tabRewind
 	numTabs
 )
 
@@ -381,7 +382,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
 	// The profiler tabs are wide and have no use for the registers.
-	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots || d.tab == tabCoverage {
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots || d.tab == tabCoverage || d.tab == tabRewind {
 		regW = -gtx.Dp(6)
 	}
 	// The picture tabs need the width: in a narrow window the registers give
