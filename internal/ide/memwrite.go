@@ -98,7 +98,7 @@ func (c *Controller) drainWrites() {
 		if l == nil {
 			err = ErrNoSession
 		} else {
-			err = writeSession(l, job)
+			err = c.writeSession(l, job)
 		}
 		if err != nil {
 			c.wmu.Lock()
@@ -109,7 +109,7 @@ func (c *Controller) drainWrites() {
 	}
 }
 
-func writeSession(l *live, job memJob) error {
+func (c *Controller) writeSession(l *live, job memJob) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	if l.dbg != nil {
@@ -119,8 +119,8 @@ func writeSession(l *live, job memJob) error {
 	if !ok {
 		return errors.New("ide: the emulator session has no monitor connection")
 	}
-	l.monMu.Lock()
-	defer l.monMu.Unlock()
+	c.mon.Lock()
+	defer c.mon.Unlock()
 	// The write stops the CPU in the monitor; Resume lets the program go on.
 	defer func() { _ = m.Client().Resume(context.WithoutCancel(ctx)) }()
 	return m.Client().MemorySet(ctx, binmon.MemMain, 0, job.addr, job.data, false)

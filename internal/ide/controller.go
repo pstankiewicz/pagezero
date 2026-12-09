@@ -392,9 +392,6 @@ type live struct {
 	machine string
 	lastWin vice.Geometry // guarded by winMu
 	winMu   sync.Mutex
-	// monMu keeps a hot reload's monitor job of a plain run and the live
-	// memory writes apart: each ends by letting the CPU run.
-	monMu sync.Mutex
 }
 
 func (l *live) closeWatch() {
@@ -419,6 +416,15 @@ type Controller struct {
 	cancel context.CancelFunc
 	sess   *live
 	shut   bool
+
+	// mon is held by every job that talks to a plain run's emulator through
+	// the binary monitor and then lets the CPU run (Resume): live memory
+	// writes and reads, the window tracking, sound, snapshots, program
+	// starts, the run watches' stops and the hold of a hot reload. Any
+	// monitor command stops the CPU, so without it one job's Resume could
+	// land inside another's hold. A debug session holds the CPU through its
+	// own session instead. Lock order: mon before mu.
+	mon sync.Mutex
 
 	// The queue of memory writes (see WriteMemory).
 	wmu  sync.Mutex
@@ -811,6 +817,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		sess = reused.sess
 		reused.closeWatch()
 		var err error
+		c.mon.Lock()
 		if c.deps.SetSound != nil {
 			sctx, scancel := context.WithTimeout(ctx, callTimeout)
 			_ = c.deps.SetSound(sctx, sess, set.Emulator.Sound)
@@ -825,6 +832,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if err == nil && !watched && !watchedMC {
 			err = c.deps.StartProgram(ctx, sess, res.Output)
 		}
+		c.mon.Unlock()
 		if err != nil {
 			_ = sess.Stop()
 			if ctx.Err() != nil {
@@ -872,6 +880,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				return errors.New("ide: loading an extension from a PRG is not available")
 			}
 		}
+		c.mon.Lock()
 		err := wait(ctx, sess, loader)
 		if err == nil && !job.Debug {
 			if watched {
@@ -885,6 +894,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 			err = run(ctx, sess, res.Output)
 		}
+		c.mon.Unlock()
 		if err != nil {
 			_ = sess.Stop()
 			if ctx.Err() != nil {
@@ -894,8 +904,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	if watched && loader == "" {
+		c.mon.Lock()
 		watch = c.startWatch(ctx, sess, res, set)
-		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+		err := c.deps.StartProgram(ctx, sess, res.Output)
+		c.mon.Unlock()
+		if err != nil {
 			if watch != nil {
 				watch.Close()
 			}
@@ -907,8 +920,11 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 	}
 	if watchedMC {
+		c.mon.Lock()
 		mwatch := c.startMachineWatch(ctx, sess, res)
-		if err := c.deps.StartProgram(ctx, sess, res.Output); err != nil {
+		err := c.deps.StartProgram(ctx, sess, res.Output)
+		c.mon.Unlock()
+		if err != nil {
 			if mwatch != nil {
 				mwatch.Close()
 			}

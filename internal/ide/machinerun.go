@@ -57,6 +57,7 @@ func (c *Controller) startMachineWatch(ctx context.Context, sess Session, res *b
 		return nil
 	}
 	opt := debugger.MachineWatchOptions{
+		Lock:   &c.mon,
 		Loaded: loaded,
 		Notify: func(ev debugger.MachineEvent) {
 			e := ev

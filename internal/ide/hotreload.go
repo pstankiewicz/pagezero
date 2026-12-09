@@ -714,9 +714,9 @@ func (c *Controller) held(ctx context.Context, l *live, f func(debugger.Halted) 
 	if err != nil {
 		return err
 	}
-	// Live graphics writes resume the CPU after each write: they wait.
-	l.monMu.Lock()
-	defer l.monMu.Unlock()
+	// Every other monitor job of the run ends with a Resume: they wait.
+	c.mon.Lock()
+	defer c.mon.Unlock()
 	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	banks, err := cl.BanksAvailable(ctx)
 	if err != nil {
@@ -808,8 +808,8 @@ func (c *Controller) jump(ctx context.Context, l *live, addr uint16) error {
 	if err != nil {
 		return err
 	}
-	l.monMu.Lock()
-	defer l.monMu.Unlock()
+	c.mon.Lock()
+	defer c.mon.Unlock()
 	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	return setPC(ctx, cl, addr)
 }

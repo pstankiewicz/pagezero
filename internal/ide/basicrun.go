@@ -55,6 +55,7 @@ func (c *Controller) startWatch(ctx context.Context, sess Session, res *build.Re
 	lines := NewBasicLines(res.Debug)
 	structured := res.Language == project.LangSBASIC
 	opt := debugger.BasicWatchOptions{
+		Lock:    &c.mon,
 		Dialect: res.Dialect != "",
 		Hold:    set.Debug.BasicErrorStop,
 		Notify: func(ev debugger.BasicRunEvent) {
