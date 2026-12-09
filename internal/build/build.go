@@ -440,7 +440,7 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	}
 	req := toolchain.Request{
 		Root: p.Root, Sources: sources, Output: output, Defines: defines,
-		DebugInfo: debug, FoldCase: project.FoldCase(),
+		DebugInfo: debug, FoldCase: project.FoldCase(), CPU: machineCPU(p),
 	}
 	plan, err := adapter.Plan(req, *programs)
 	if err != nil {

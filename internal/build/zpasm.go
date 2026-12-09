@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/zpasm"
@@ -79,6 +80,15 @@ func (s projectSource) ReadFile(name string) ([]byte, error) {
 	return data, nil
 }
 
+// machineCPU is the processor of the project's machine for the assemblers
+// ("65c02"), empty for the 6502 family.
+func machineCPU(p *project.Project) string {
+	if m, ok := p.MachineProfile(); ok && m.CPU == toolchain.CPU65C02 {
+		return m.CPU
+	}
+	return ""
+}
+
 // buildZPAsm assembles with the built-in assembler and writes the PRG, the
 // VICE label file and the zpasm debug file.
 func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t *project.Target, sources []string, output string,
@@ -111,7 +121,8 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: entry, Files: src, Defines: defines})
+	cpu, _ := m6502.ParseCPU(machineCPU(p))
+	r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: entry, Files: src, Defines: defines, CPU: cpu})
 	for _, d := range r.Diagnostics {
 		sev := toolchain.Error
 		if d.Severity == zpasm.SevWarning {

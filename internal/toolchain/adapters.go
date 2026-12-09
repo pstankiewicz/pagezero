@@ -37,6 +37,9 @@ func newPlan(k Kind, r Request, arts Artifacts, steps ...Command) Plan {
 
 // ---- ACME ----
 
+// CPU65C02 is Request.CPU for the 65C02.
+const CPU65C02 = "65c02"
+
 type acmeAdapter struct{}
 
 func (acmeAdapter) Kind() Kind   { return ACME }
@@ -57,6 +60,9 @@ func (acmeAdapter) Plan(r Request, p Programs) (Plan, error) {
 	a := Artifacts{PRG: r.Output, Labels: b + ".vs", Listing: b + ".lst", Symbols: b + ".sym"}
 	// -l too: a source's !sl "../x" would otherwise write its symbol list anywhere.
 	args := []string{"--format", "cbm", "--outfile", a.PRG, "--vicelabels", a.Labels, "-l", a.Symbols, "--report", a.Listing}
+	if r.CPU == CPU65C02 {
+		args = append(args, "--cpu", "65c02")
+	}
 	for _, d := range defs {
 		args = append(args, "-D"+d.name+"="+strconv.FormatInt(d.value, 10))
 	}
@@ -157,6 +163,9 @@ func (tassAdapter) Plan(r Request, p Programs) (Plan, error) {
 	b := base(r.Output)
 	a := Artifacts{PRG: r.Output, Labels: b + ".vs", Listing: b + ".lst"}
 	args := []string{"--cbm-prg", "-a", "-o", a.PRG, "--vice-labels", "-l", a.Labels, "-L", a.Listing, "--line-numbers"}
+	if r.CPU == CPU65C02 {
+		args = append(args, "--m65c02")
+	}
 	for _, d := range defs {
 		args = append(args, "-D", d.name+"="+strconv.FormatInt(d.value, 10))
 	}
@@ -353,7 +362,8 @@ func (ca65Adapter) Kind() Kind   { return CA65 }
 func (ca65Adapter) Name() string { return "ca65/ld65" }
 
 // Plan assembles every source with ca65 and links the objects with ld65 using
-// cc65's stock c64-asm.cfg and its BASIC start header (__EXEHDR__, from c64.lib).
+// cc65's stock c64-asm.cfg and its BASIC start header (__EXEHDR__, from c64.lib);
+// for the 65C02 (Commander X16) cx16-asm.cfg and cx16.lib, the same layout.
 // The entry source (Sources[0]) is linked first: the header's SYS enters the
 // start of the first object's CODE segment.
 func (ca65Adapter) Plan(r Request, p Programs) (Plan, error) {
@@ -373,6 +383,10 @@ func (ca65Adapter) Plan(r Request, p Programs) (Plan, error) {
 		a.DebugInfo = b + ".dbg"
 	}
 	objDir := b + ".obj"
+	target := "c64"
+	if r.CPU == CPU65C02 {
+		target = "cx16" // ca65's cx16 target assembles for the 65C02
+	}
 	var steps []Command
 	var objects []string
 	used := map[string]int{}
@@ -385,7 +399,7 @@ func (ca65Adapter) Plan(r Request, p Programs) (Plan, error) {
 		}
 		used[key]++
 		obj := filepath.Join(objDir, name+".o")
-		args := []string{"-t", "c64"}
+		args := []string{"-t", target}
 		if r.DebugInfo {
 			args = append(args, "-g")
 		}
@@ -398,7 +412,7 @@ func (ca65Adapter) Plan(r Request, p Programs) (Plan, error) {
 		objects = append(objects, obj)
 	}
 	link := []string{
-		"-C", filepath.Join(p.CC65Home, "cfg", "c64-asm.cfg"), "-u", "__EXEHDR__",
+		"-C", filepath.Join(p.CC65Home, "cfg", target+"-asm.cfg"), "-u", "__EXEHDR__",
 		"--lib-path", filepath.Join(p.CC65Home, "lib"), "--cfg-path", filepath.Join(p.CC65Home, "cfg"),
 		"-o", a.PRG, "-Ln", a.Labels, "-m", a.Map,
 	}
@@ -406,7 +420,7 @@ func (ca65Adapter) Plan(r Request, p Programs) (Plan, error) {
 		link = append(link, "--dbgfile", a.DebugInfo)
 	}
 	link = append(link, objects...)
-	link = append(link, filepath.Join(p.CC65Home, "lib", "c64.lib"))
+	link = append(link, filepath.Join(p.CC65Home, "lib", target+".lib"))
 	steps = append(steps, Command{Path: p.Ld65, Args: link, Dir: r.dir(), Tool: "ld65", NeedsPrevious: true})
 	pl := newPlan(CA65, r, a, steps...)
 	pl.Dirs = append(pl.Dirs, objDir)

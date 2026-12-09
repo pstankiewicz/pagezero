@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -130,13 +131,14 @@ func ClassifySource(path string) SourceType {
 	return SrcOther
 }
 
-// validateC checks what every C compiler needs of a Request.
-func (r Request) validateC() error {
+// validateC checks what every C compiler needs of a Request. machines are
+// the machines the compiler builds for besides the C64.
+func (r Request) validateC(machines ...string) error {
 	if err := r.validate(); err != nil {
 		return err
 	}
-	if r.Machine != "" && r.Machine != "c64" {
-		return fmt.Errorf("machine %q is not supported by the C build yet (c64 only)", r.Machine)
+	if r.Machine != "" && r.Machine != "c64" && !slices.Contains(machines, r.Machine) {
+		return fmt.Errorf("machine %q is not supported by this C compiler (c64 only)", r.Machine)
 	}
 	for _, d := range r.IncludeDirs {
 		if !filepath.IsAbs(d) {
@@ -178,14 +180,14 @@ func (cc65Adapter) Name() string { return "cc65" }
 
 // Plan compiles each C source to assembly with cc65 (kept in <output>.gen/),
 // assembles that and the assembly sources with ca65 (objects in
-// <output>.obj/) and links everything with ld65 for the c64 target together
-// with c64.lib. The result is the same program cl65 builds, in steps whose
-// output can be told apart.
+// <output>.obj/) and links everything with ld65 for the c64 target (cx16 for
+// the Commander X16) together with its library. The result is the same
+// program cl65 builds, in steps whose output can be told apart.
 func (cc65Adapter) Plan(r Request, p Programs) (Plan, error) {
 	if err := checkCompiler(CC65, p); err != nil {
 		return Plan{}, err
 	}
-	if err := r.validateC(); err != nil {
+	if err := r.validateC("x16"); err != nil {
 		return Plan{}, err
 	}
 	for _, s := range r.Sources {
@@ -205,9 +207,13 @@ func (cc65Adapter) Plan(r Request, p Programs) (Plan, error) {
 	objDir, genDir := b+".obj", b+".gen"
 	names := stemNames(r.Sources)
 
+	target := "c64"
+	if r.Machine == "x16" {
+		target = "cx16" // cc65's Commander X16 target: 65C02, cx16.h, cx16.lib
+	}
 	var cflags, asflags []string
-	cflags = append(cflags, "-t", "c64")
-	asflags = append(asflags, "-t", "c64")
+	cflags = append(cflags, "-t", target)
+	asflags = append(asflags, "-t", target)
 	if r.DebugInfo {
 		cflags = append(cflags, "-g")
 		asflags = append(asflags, "-g")
@@ -246,14 +252,14 @@ func (cc65Adapter) Plan(r Request, p Programs) (Plan, error) {
 		}
 	}
 	link := []string{
-		"-t", "c64", "--lib-path", filepath.Join(p.CC65Home, "lib"), "--cfg-path", filepath.Join(p.CC65Home, "cfg"),
+		"-t", target, "--lib-path", filepath.Join(p.CC65Home, "lib"), "--cfg-path", filepath.Join(p.CC65Home, "cfg"),
 		"-o", a.PRG, "-Ln", a.Labels, "-m", a.Map,
 	}
 	if a.DebugInfo != "" {
 		link = append(link, "--dbgfile", a.DebugInfo)
 	}
 	link = append(link, objects...)
-	link = append(link, "c64.lib")
+	link = append(link, target+".lib")
 	steps := append(compile, assemble...)
 	steps = append(steps, Command{Path: p.Ld65, Args: link, Dir: r.dir(), Tool: "ld65", NeedsPrevious: true})
 	pl := newPlan(CC65, r, a, steps...)

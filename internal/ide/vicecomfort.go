@@ -158,7 +158,7 @@ func (c *Controller) ToggleSound() (on, applied bool, err error) {
 	c.mu.Lock()
 	l := c.sess
 	c.mu.Unlock()
-	if l != nil && c.deps.SetSound != nil {
+	if l != nil && l.sig != x16Sig && c.deps.SetSound != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()
 		c.mon.Lock()

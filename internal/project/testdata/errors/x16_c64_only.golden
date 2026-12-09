@@ -1,0 +1,5 @@
+sid_chips: sid_chips is for C64 projects only, not for machine "x16"
+targets[0].compiler: oscar64 is for C64 projects only, not for machine "x16"
+targets[2].dialect: tsb is for C64 projects only, not for machine "x16"
+targets[3].pack: pack is for C64 projects only, not for machine "x16"
+targets[4].language: prog8 is for C64 projects only, not for machine "x16"

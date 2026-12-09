@@ -91,6 +91,7 @@ var sameInPolish = map[string]bool{
 	"settings_vice_vic20":         true,
 	"settings_vice_plus4":         true,
 	"settings_vice_c128":          true,
+	"settings_vice_x16":           true,
 	"memdoc_layer_ram":            true,
 	"assist_help_word":            true,
 	"menu_sid":                    true,
