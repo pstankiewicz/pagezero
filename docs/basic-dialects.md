@@ -235,3 +235,97 @@ that have it and, for words with a V2 way (SCNCLR, COLOR, GRAPHIC, DO/LOOP, ELSE
 VOL, SOUND, JOY, POT, SLEEP, INSTR, DIRECTORY, DLOAD, DSAVE, DOPEN, DCLOSE), gives
 a hint (`bas_port_h_<id>`); SCNCLR also has the quick fix PRINT CHR$(147). A
 plain variable spelled like a word (`box=1`), text, REM and DATA are not flagged.
+
+## Structured BASIC: procedures, functions and blocks
+
+Design of the second version of the `.sbas` language
+(`internal/lang/sbasic`). Everything of the first version compiles to the
+same listing (golden tests in `internal/lang/sbasic/testdata`, among them the
+1.x template as `template_v1.sbas`).
+
+New words and where they count:
+
+- `proc`, `function`, `local`, `select`, `case` and `repeat` are words only
+  at the start of a line (after an optional label) and in their own form:
+  `proc name`, `function name`, `local name`, `select case`, `case` not
+  followed by `=`, `repeat` alone. Anywhere else they stay names, so a 1.x
+  program with a variable `case` or `local` compiles as before.
+- In a Simons' BASIC or TSB program `proc`, `end proc` and `local` stay the
+  dialect's words (PROC, END PROC, LOCAL); write `sub` or `function` there.
+  `repeat` is structured BASIC's in every dialect (Simons' REPEAT needs UNTIL,
+  which structured BASIC already owned).
+- Closing words: `end proc`, `end function`, `end select`, `end while` (as
+  well as `wend`), `until cond` (closes `repeat`). `else if` is `elseif`.
+- `exit` leaves the innermost `do`, `while`, `repeat` or `for`; `exit do`,
+  `exit while`, `exit repeat`, `exit for`, `exit sub`, `exit proc` and
+  `exit function` name the block.
+
+Procedures and functions:
+
+- `proc name(a, b$)` … `end proc` and `function name(x)` … `end function`. A
+  function's type is the suffix of its name (`function pad$(s$, n)`).
+  `return expr` sets the value and returns; a function that runs off its end
+  returns 0 or "".
+- Calls: `name(1, "x")` or `call name(1, "x")` as a statement (a function's
+  value is then dropped), and `name(...)` inside any expression for a
+  function. A proc in an expression, a wrong argument count and an unknown
+  name are errors.
+- Parameters and `local a, b$ = "x"` variables are scalars of that procedure:
+  each gets its own two-letter BASIC name (mangled name `proc.a`, shown by
+  hover, inlay hints and `Result.SourceName`). `local` is a statement: it sets
+  the variable to its value (0 or "" without one) where it stands, and the
+  name is local in the whole procedure. Every other name is global, as in
+  BASIC. `x(…)` is always the global array `x`.
+- Arguments are passed by copy: the caller assigns them to the parameters and
+  does a GOSUB (when an argument reads a parameter that is assigned before it,
+  all arguments go through temporaries first). A function leaves its value in
+  `name.return`.
+- Old `sub` stays as it was: its parameters are global variables.
+
+Function calls in expressions are hoisted:
+
+- Before the statement, every call runs in source order, the arguments of a
+  call before the call (`f(g(1), h(2)) + k(3)` runs g, h, f, k). Each value
+  goes to a temporary of the calling procedure (`proc#1`, `#1` in the main
+  program); the last call's value is read directly.
+- Conditions of `if`, `elseif`, `while`, `do while`, `loop until`, `until` and
+  `case` call their functions every time the condition is tested. Calls after
+  THEN of a one-line IF run only when the condition holds (the line becomes
+  an IF block). DEF FN cannot call a function.
+- Statements that hold calls are emitted one statement per piece, so packing
+  keeps every generated line within the 80 characters of the screen editor.
+
+Recursion is allowed:
+
+- The call graph (procs, functions and subs; an edge for every call in a
+  body) is split into strongly connected components. A call to a callee in
+  the caller's own component (direct or mutual recursion) saves the caller's
+  parameters, locals and live temporaries on a software stack before it and
+  restores them after it: `#stack(…)` for numbers, `#stack$(…)` for strings
+  and the pointer `#sp`. Calls that cannot recurse cost nothing extra.
+- The stack is DIMensioned in the first line of a program that needs it, for
+  32 nested calls. The C64's own GOSUB stack is the real limit (about 24
+  levels with no FOR open); past it BASIC stops with ?OUT OF MEMORY ERROR.
+
+Blocks added:
+
+- `repeat` … `until cond`.
+- `select case expr` … `case a, b` / `case 1 to 5` / `case is > 9` /
+  `case else` … `end select`: the value is computed once (into a temporary
+  unless it is a variable or a constant) and the cases are tested in order;
+  nothing falls through. Statements between `select case` and the first
+  `case` are an error.
+
+Limits and checks:
+
+- `include` paths are resolved from the including file and must stay inside
+  the project folder (`Options.Root`, set by the build); Windows paths and
+  CRLF work as everywhere.
+- Errors carry the file, line and column, with EN and PL messages (`sb_*`
+  keys). A program over line 63999 is an error; a line LIST shows wider than
+  80 characters (only possible when one source statement is that long) is
+  reported as before.
+- Debugging: every generated piece maps to the source line of its statement,
+  so breakpoints, stepping and the 6502/BASIC panel work as before;
+  `Result.Scopes` lists the procedures with their parameters and locals for
+  the editor.
