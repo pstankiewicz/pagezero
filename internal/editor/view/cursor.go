@@ -338,6 +338,12 @@ func (e *Editor) deleteRanges(pick func(c cursor) (from, to int)) {
 
 // newline inserts a line break with the indentation of the line, per cursor.
 func (e *Editor) newline() {
+	if e.autoOn() {
+		if r, ok := e.autoNewline(e.carets[0]); ok {
+			e.replaceAll([]repl{r}, buffer.Other)
+			return
+		}
+	}
 	rs := make([]repl, len(e.carets))
 	for i, c := range e.carets {
 		line, _ := e.Buf.LineOf(c.lo())

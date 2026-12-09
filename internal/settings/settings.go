@@ -245,6 +245,26 @@ type Editor struct {
 	// default: plain text and Markdown, not code), "on" (all) or "off"
 	// (none). Word Wrap in the View menu changes it for one tab.
 	WordWrap string `toml:"word_wrap"`
+	// AutoNumber makes Enter at the end of a numbered BASIC line start the
+	// next line with the next line number (on by default); AutoNumberStep is
+	// the distance between the numbers (0: [DefaultAutoNumberStep], at most
+	// [MaxAutoNumberStep]).
+	AutoNumber     bool `toml:"auto_number"`
+	AutoNumberStep int  `toml:"auto_number_step"`
+}
+
+// Limits of Editor.AutoNumberStep.
+const (
+	DefaultAutoNumberStep = 10
+	MaxAutoNumberStep     = 1000
+)
+
+// AutoStep returns the step of the automatic BASIC line numbers.
+func (e Editor) AutoStep() int {
+	if e.AutoNumberStep <= 0 {
+		return DefaultAutoNumberStep
+	}
+	return min(e.AutoNumberStep, MaxAutoNumberStep)
 }
 
 // Guide holds the hint strip of the editor (next steps and hints after
@@ -349,7 +369,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
+	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -440,6 +460,9 @@ func (s Settings) Validate() error {
 	}
 	if err := checkValue(s.Emulator.HotReloadJump); err != nil {
 		return fmt.Errorf("settings: emulator.hot_reload_jump: %w", err)
+	}
+	if n := s.Editor.AutoNumberStep; n < 0 || n > MaxAutoNumberStep {
+		return fmt.Errorf("settings: editor.auto_number_step %d must be between 1 and %d", n, MaxAutoNumberStep)
 	}
 	if n := s.LSP.IdleSeconds; n < 0 || n > MaxLSPIdleSeconds {
 		return fmt.Errorf("settings: lsp.idle_seconds %d must be between 0 and %d", n, MaxLSPIdleSeconds)

@@ -469,6 +469,8 @@ petscii_charset = "lower"     # "lower" or "upper"
 vim = false                   # the Vim mode, see "Vim mode" in section 9
 inlay_hints = true            # hints after the lines: addresses, values, BASIC names
 word_wrap = "text"            # new tabs wrap long lines: "text" (text and Markdown), "on", "off"
+auto_number = true            # BASIC: Enter at the end of a numbered line starts the next number
+auto_number_step = 10         # the distance of the automatic line numbers, 1 to 1000
 
 [format]                      # Edit > Format Document
 asm_mnemonic = 8              # columns, 0-based
@@ -1305,6 +1307,19 @@ The one exception is the menu bar on a Mac, which is the system's.
   around the number (`"a",$93,"b"`); KickAssembler's `.text` takes no list of
   values, so there the editor says so and the code is typed only outside a
   string.
+- **Automatic line numbers (BASIC):** in a BASIC file (BASIC V2 and the
+  dialects), Enter at the end of a numbered line starts the next line with
+  the next number and a space (`10 print 1` then Enter gives `20 `), like the
+  `AUTO` command of the extended BASICs. The step is `auto_number_step` in
+  `[editor]` (10 by default, 1 to 1000). When the next number would reach the
+  following line, the middle of the gap is used (`10` and `15` give `12`);
+  without a free number the new line has none. Numbers stop at 63999. Enter on
+  a line that holds only its number (`40 `) takes the number away and ends
+  the run. Enter inside a line splits it as before. The number belongs to the
+  same undo step as the line break. In Vim mode it works for Enter in insert
+  mode and for `o` and `O`. `Edit > Auto Line Numbers (BASIC)` (also in the
+  command palette) turns it on or off and keeps the choice in `auto_number`;
+  it is on by default. To renumber a whole program use `:renumber` in Vim mode.
 - `Edit > Format Document` (Alt+Shift+F) formats the shown file in one undo
   step. **Assembler:** labels stay in column 0, instructions and directives
   move to the mnemonic column, operands and `;` comments to their columns

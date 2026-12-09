@@ -303,7 +303,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdEditFind, ide.CmdEditReplace, ide.CmdEditFindNext, ide.CmdEditFindPrev, ide.CmdEditFindInSelection,
 					ide.CmdEditFindCase, ide.CmdEditFindWord, ide.CmdEditFindRegex, ide.CmdEditFindPreserveCase), sepItem,
 				cmds(ide.CmdEditFindInFiles, ide.CmdEditReplaceInFiles), sepItem,
-				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditVim), sepItem,
+				cmds(ide.CmdEditFormat, ide.CmdEditPetsciiKeys, ide.CmdEditPetsciiPicker, ide.CmdEditAutoNumber, ide.CmdEditVim), sepItem,
 				cmds(ide.CmdEditContextMenu, ide.CmdQuickFix))
 		}},
 		{s.tr.T("menu_selection"), func() []menuItem {
@@ -744,6 +744,8 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.look.pixelFont
 	case ide.CmdViewPetsciiGlyphs:
 		return s.look.petsciiGlyphs
+	case ide.CmdEditAutoNumber:
+		return s.look.autoNumber
 	case ide.CmdEditPetsciiKeys:
 		return s.look.petsciiKeys
 	case ide.CmdEditVim:
