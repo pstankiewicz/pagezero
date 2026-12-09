@@ -1208,6 +1208,18 @@ the order of `sources`, and the `start` line if there is one. A variable
 `STARTUP` made in a source (`MAKE "STARTUP [SPIRAL]`) runs when the file is
 read, as in Logo itself. Errors Logo prints stay on the C64 screen.
 
+**Fast boot.** While the interpreter of a guest language boots, VICE runs
+at a 10000 percent speed limit (about 13 times real time on a laptop), and
+PageZero sets it back to 100 percent through the monitor before your program
+starts: for Logo after `READ` has finished and before the `start` line is
+typed, for the others once the keys that load the program have been typed.
+Measured with real copies: Logo takes 11 s to the point where the program is
+read instead of 1 min 45 s, COMAL 80 2 s instead of 4 s. Turn it off with
+`[emulator] fast_guest_boot = false` or in the settings dialog. VICE 3.10 has no
+warp resource for the monitor, so the speed limit stands in for it; turning
+off the true drive emulation (`+drive8truedrive`) makes Logo's loader fail
+and is not used.
+
 **Verified.** The whole flow was run against a real Commodore 64 Logo
 Language Disk (`logo.d64`, one PRG `logo` of 151 blocks) in VICE 3.10: the
 `LOAD"LOGO",8` and `RUN` lines, the READY wait, the banner `welcome to logo!`,

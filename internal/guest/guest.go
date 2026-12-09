@@ -51,6 +51,9 @@ type Spec struct {
 	// disk); the problems it returns are build errors. No start wrapper is
 	// written then. start is the command to run last, "" for none.
 	TypedKeys func(srcs []Source, start string) (keys string, problems []string)
+	// StartLast makes the start line a Run.Last of its own: the IDE types it
+	// once the keys have been read and the emulator is back at normal speed.
+	StartLast bool
 	// Encode converts a source text to the contents of its disk file and
 	// counts the characters it could not represent.
 	Encode func(src []byte) (data []byte, bad int)
@@ -100,6 +103,9 @@ type Run struct {
 	Boot      []Step
 	ImageDisk bool
 	Timeout   time.Duration
+	// Last, when not empty, is typed after Keys have been processed and the
+	// warp mode of the boot is off (the start command of the program).
+	Last string
 }
 
 // Problem is a thing wrong with one source file; Key is a message key of the
@@ -156,7 +162,14 @@ func BuildDisk(s Spec, label string, srcs []Source, start string) ([]byte, Run, 
 	main := DiskName(srcs[0].Path)
 	run.Keys = s.keys(main)
 	if s.TypedKeys != nil {
-		keys, tp := s.TypedKeys(srcs, start)
+		st := start
+		if s.StartLast {
+			st = ""
+			if start != "" {
+				run.Last = strings.ToUpper(start) + "\n"
+			}
+		}
+		keys, tp := s.TypedKeys(srcs, st)
 		run.Keys = keys
 		for _, m := range tp {
 			probs = append(probs, Problem{Path: srcs[0].Path, Key: "bld_guest_typed", Arg: m, Msg: m})

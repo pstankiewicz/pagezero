@@ -87,3 +87,38 @@ func (s *Session) TypeWhenReady(ctx context.Context, ready, keys string, timeout
 	}
 	return seen, nil
 }
+
+// WaitSettled waits until the text screen has not changed for a second (the
+// reverse video of a blinking cursor is ignored), or for at most max. A guest
+// language uses it to know that the interpreter has finished reading the
+// program before the emulator leaves warp mode.
+func (s *Session) WaitSettled(ctx context.Context, max time.Duration) error {
+	_ = s.client.Resume(ctx)
+	deadline := time.Now().Add(max)
+	var last []byte
+	same := 0
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		mem, err := s.client.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: screenStart, End: screenStart + screenSize - 1})
+		_ = s.client.Resume(ctx)
+		if err == nil {
+			cur := make([]byte, len(mem))
+			for i, c := range mem {
+				cur[i] = c &^ 0x80
+			}
+			if string(cur) == string(last) {
+				same++
+			} else {
+				same = 0
+			}
+			last = cur
+			if same >= 5 {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(ReadyPoll):
+		}
+	}
+	return ctx.Err()
+}
