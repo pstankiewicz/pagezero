@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"net/http"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -60,7 +59,7 @@ type xtUI struct {
 	// The outside world; tests replace these.
 	check    func(context.Context, extools.Tool, extools.Env) extools.State
 	runner   extools.Runner
-	client   *http.Client
+	get      extools.Getter
 	toolsDir func() (string, error)
 	openURL  func(string) error
 	goos     string
@@ -88,8 +87,8 @@ func (s *state) xtInit() *xtUI {
 		if x.openURL == nil {
 			x.openURL = extools.OpenURL
 		}
-		if x.client == nil {
-			x.client = extools.NewClient(nil)
+		if x.get == nil {
+			x.get = extools.Curl(nil)
 		}
 		if x.goos == "" {
 			x.goos = runtime.GOOS
@@ -378,7 +377,7 @@ func (s *state) xtInstall(t extools.Tool, r extools.Recipe) {
 	x.log.Reset()
 	ctx, cancel := context.WithCancel(context.Background())
 	x.cancel = cancel
-	runner, client, toolsDir := x.runner, x.client, x.toolsDir
+	runner, get, toolsDir := x.runner, x.get, x.toolsDir
 	go func() {
 		defer cancel()
 		var bin, dest string
@@ -395,7 +394,7 @@ func (s *state) xtInstall(t extools.Tool, r extools.Recipe) {
 					return
 				}
 				dest = filepath.Join(dir, r.Dir)
-				bin, err = extools.Install(ctx, client, r, dir, &x.log)
+				bin, err = extools.Install(ctx, get, r, dir, &x.log)
 				if err == nil {
 					err = extools.MarkQuarantine(dest)
 				}

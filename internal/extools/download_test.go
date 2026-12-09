@@ -16,6 +16,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"pagezero/internal/extools/extoolstest"
 )
 
 type zipEntry struct {
@@ -54,7 +56,7 @@ func sum(b []byte) string {
 
 // server serves files over a local TLS server; "/redirect-http" sends the
 // client to a plain http address.
-func server(t *testing.T, files map[string][]byte) (*httptest.Server, *http.Client) {
+func server(t *testing.T, files map[string][]byte) (*httptest.Server, Getter) {
 	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -73,7 +75,7 @@ func server(t *testing.T, files map[string][]byte) (*httptest.Server, *http.Clie
 		w.Write(b)
 	}))
 	t.Cleanup(srv.Close)
-	return srv, NewClient(srv.Client())
+	return srv, extoolstest.Getter(srv.Client())
 }
 
 func TestInstallZip(t *testing.T) {
@@ -206,7 +208,7 @@ func TestFetchLimits(t *testing.T) {
 	if err := Fetch(ctx, client, srv.URL+"/big", sum(big), 100, 1<<20, filepath.Join(dir, "b"), nil); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("exact size: %v", err)
 	}
-	if err := Fetch(ctx, client, srv.URL+"/redirect-http", sum(big), 0, 1<<20, filepath.Join(dir, "c"), nil); !errors.Is(err, ErrNotHTTPS) {
+	if err := Fetch(ctx, client, srv.URL+"/redirect-http", sum(big), 0, 1<<20, filepath.Join(dir, "c"), nil); !errors.Is(err, extoolstest.ErrNotHTTPS) {
 		t.Errorf("redirect to http: %v", err)
 	}
 	if err := Fetch(ctx, client, "http://127.0.0.1:1/x", sum(big), 0, 1<<20, filepath.Join(dir, "d"), nil); !errors.Is(err, ErrNotHTTPS) {
@@ -253,11 +255,11 @@ func TestInstallRefusesBadRecipe(t *testing.T) {
 		{Method: Download, Dir: "a/b", Binary: "a"},
 		{Method: Download, Dir: "a", Binary: "../a"},
 	} {
-		if _, err := Install(context.Background(), http.DefaultClient, r, t.TempDir(), &log); err == nil {
+		if _, err := Install(context.Background(), nil, r, t.TempDir(), &log); err == nil {
 			t.Errorf("%+v accepted", r)
 		}
 	}
-	if _, err := Install(context.Background(), http.DefaultClient, Recipe{Method: Download, Dir: "a", Binary: "a"}, "relative", &log); err == nil {
+	if _, err := Install(context.Background(), nil, Recipe{Method: Download, Dir: "a", Binary: "a"}, "relative", &log); err == nil {
 		t.Error("relative tools folder accepted")
 	}
 }

@@ -992,6 +992,8 @@ The buttons for the selected tool:
   passed on (DASM, durexForth, the Prog8 jar, the MOSpeed jar, oscar64 and
   VICE for Windows). The box shows the address, the size, the SHA-256 the
   file must have, the folder it goes to and the licence. PageZero downloads
+  with the system's `curl` (part of macOS, of Windows 10 and later and of
+  almost every Linux; started with an argument list, never through a shell),
   only that https address (redirects only to https), at most 256 MB,
   checks the size and the SHA-256 before anything is unpacked, and unpacks
   zip or tar.gz archives into its own tools folder (see

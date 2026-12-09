@@ -10,14 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 )
 
 // Limits of a download.
@@ -30,6 +27,8 @@ const (
 	// MaxEntries caps the number of entries of an archive.
 	MaxEntries   = 20000
 	maxRedirects = 10
+	// downloadTimeout bounds one download.
+	downloadTimeout = 10 * 60 // seconds
 )
 
 // Errors of a download.
@@ -41,33 +40,17 @@ var (
 	ErrLink         = errors.New("the archive has a link; links are not unpacked")
 )
 
-// NewClient returns the HTTP client of downloads: it follows at most ten
-// redirects and only to https addresses, and gives up after 10 minutes.
-// base may be nil; tests pass the client of their local TLS server.
-func NewClient(base *http.Client) *http.Client {
-	c := &http.Client{Timeout: 10 * time.Minute}
-	if base != nil {
-		c.Transport = base.Transport
-	}
-	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if len(via) >= maxRedirects {
-			return errors.New("too many redirects")
-		}
-		if req.URL.Scheme != "https" {
-			return ErrNotHTTPS
-		}
-		return nil
-	}
-	return c
-}
+// Getter opens the body of an https address for reading. Close must stop
+// the transfer. PageZero's own is Curl (the system's curl program, so the
+// binary carries no TLS stack); tests use a local TLS server.
+type Getter func(ctx context.Context, rawURL string, max int64) (io.ReadCloser, error)
 
 // Fetch downloads rawURL into the file dst (created, never overwritten
 // through a link) and checks its size and its SHA-256 against want. At most
 // max bytes are read; size, when above 0, must match exactly. dst is
 // removed when anything fails.
-func Fetch(ctx context.Context, client *http.Client, rawURL, want string, size, max int64, dst string, progress io.Writer) (err error) {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
+func Fetch(ctx context.Context, get Getter, rawURL, want string, size, max int64, dst string, progress io.Writer) (err error) {
+	if CheckURL(rawURL) != nil {
 		return ErrNotHTTPS
 	}
 	if len(want) != 64 {
@@ -76,21 +59,11 @@ func Fetch(ctx context.Context, client *http.Client, rawURL, want string, size, 
 	if size > max {
 		return ErrTooLarge
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	body, err := get(ctx, rawURL, max)
 	if err != nil {
 		return err
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the server answered %s", resp.Status)
-	}
-	if resp.ContentLength > max || size > 0 && resp.ContentLength > 0 && resp.ContentLength != size {
-		return ErrTooLarge
-	}
+	defer body.Close()
 	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -108,12 +81,15 @@ func Fetch(ctx context.Context, client *http.Client, rawURL, want string, size, 
 	if progress != nil {
 		w = io.MultiWriter(w, &progressWriter{out: progress, total: size})
 	}
-	n, err := io.Copy(w, io.LimitReader(resp.Body, max+1))
+	n, err := io.Copy(w, io.LimitReader(body, max+1))
+	if n > max || size > 0 && n > size {
+		return ErrTooLarge
+	}
 	if err != nil {
 		return err
 	}
-	if n > max || size > 0 && n != size {
-		return ErrTooLarge
+	if size > 0 && n != size {
+		return fmt.Errorf("%w: %d bytes, not %d", ErrTooLarge, n, size)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(want) {
 		return ErrHashMismatch
@@ -334,7 +310,7 @@ func fileMode(m os.FileMode) os.FileMode {
 // the same release left (it holds the marker with the same SHA-256) is used
 // again without a download. Nothing is written outside toolsDir, and no
 // administrator rights are needed.
-func Install(ctx context.Context, client *http.Client, r Recipe, toolsDir string, log *Log) (string, error) {
+func Install(ctx context.Context, get Getter, r Recipe, toolsDir string, log *Log) (string, error) {
 	if r.Method != Download {
 		return "", ErrNotRunnable
 	}
@@ -367,7 +343,7 @@ func Install(ctx context.Context, client *http.Client, r Recipe, toolsDir string
 	defer os.RemoveAll(tmp)
 	archive := filepath.Join(tmp, "download")
 	log.Printf("Downloading %s", r.URL)
-	if err := Fetch(ctx, client, r.URL, r.SHA256, r.Size, MaxDownload, archive, log); err != nil {
+	if err := Fetch(ctx, get, r.URL, r.SHA256, r.Size, MaxDownload, archive, log); err != nil {
 		log.Printf("")
 		return "", err
 	}

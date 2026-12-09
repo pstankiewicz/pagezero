@@ -15,7 +15,7 @@ func TestRealDownloads(t *testing.T) {
 	if os.Getenv("PAGEZERO_EXTOOLS_NET") != "1" {
 		t.Skip("set PAGEZERO_EXTOOLS_NET=1 to download the pinned releases")
 	}
-	client := NewClient(nil)
+	get := Curl(nil)
 	done := map[string]bool{}
 	for _, tl := range All() {
 		for _, r := range tl.Recipes {
@@ -24,7 +24,7 @@ func TestRealDownloads(t *testing.T) {
 			}
 			done[r.URL] = true
 			var log Log
-			p, err := Install(context.Background(), client, r, t.TempDir(), &log)
+			p, err := Install(context.Background(), get, r, t.TempDir(), &log)
 			if err != nil {
 				t.Errorf("%s %s: %v\n%s", tl.ID, r.URL, err, log.Text())
 				continue

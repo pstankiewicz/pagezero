@@ -23,6 +23,7 @@ import (
 	"gioui.org/io/pointer"
 
 	"pagezero/internal/extools"
+	"pagezero/internal/extools/extoolstest"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
@@ -230,7 +231,7 @@ func TestToolsDownloadInstall(t *testing.T) {
 	defer srv.Close()
 	sum := sha256.Sum256(body)
 	tools := t.TempDir()
-	s.xt.client = extools.NewClient(srv.Client())
+	s.xt.get = extoolstest.Getter(srv.Client())
 	s.xt.toolsDir = func() (string, error) { return tools, nil }
 	tl := extools.Tool{ID: "dasm", Name: "DASM", Kind: extools.KindFile, Setting: "tools.dasm"}
 	r := extools.Recipe{Method: extools.Download, URL: srv.URL + "/d.zip", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(body)),

@@ -19,8 +19,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   Homebrew or winget after a confirmation that shows the exact command (the
   output streams into the window), apt, dnf and Scoop commands are shown and
   copied, and DASM, durexForth, the Prog8 and MOSpeed jars, oscar64 and VICE
-  for Windows can be downloaded from their official https release, checked
-  against a pinned SHA-256 before they are unpacked into PageZero's own tools
+  for Windows can be downloaded (with the system curl) from their official
+  https release, checked against a pinned SHA-256 before they are unpacked into PageZero's own tools
   folder. Commercial software (Simons' BASIC, TSB, COMAL 80, C64 Logo, Oxford
   Pascal, Pascal 64) is located, never installed. Locate writes the path to
   the settings file. On macOS downloads are marked as quarantined and
