@@ -138,6 +138,7 @@ func (s DebugStatus) Stopped() bool { return s.Active && s.State == debugger.Sto
 type Debug struct {
 	sess   DebugSession
 	bps    *Breakpoints
+	gate   syncGate                       // breakpoint syncs before run commands (syncgate.go)
 	infoP  atomic.Pointer[debuginfo.Info] // see dinfo; replaced by Apply Changes
 	basic  bool
 	notify func() // the controller publishes the new status
@@ -335,10 +336,10 @@ func (d *Debug) do(f func(ctx context.Context) error) {
 // Continue lets the program run.
 func (d *Debug) Continue() {
 	if ds, ok := d.onDrive(); ok {
-		d.do(ds.DriveContinue)
+		d.doRun(ds.DriveContinue)
 		return
 	}
-	d.do(d.sess.Continue)
+	d.doRun(d.sess.Continue)
 }
 
 // Pause stops the running program; during a measurement it cancels it.
@@ -357,11 +358,11 @@ func (d *Debug) StepOver() {
 	}
 	switch {
 	case d.basic:
-		d.do(d.sess.BasicStep)
+		d.doRun(d.sess.BasicStep)
 	case d.sess.CanStepLine():
 		d.stepLine(debugger.StepOver)
 	default:
-		d.do(d.sess.StepOver)
+		d.doRun(d.sess.StepOver)
 	}
 }
 
@@ -373,11 +374,11 @@ func (d *Debug) StepInto() {
 	}
 	switch {
 	case d.basic:
-		d.do(d.sess.BasicStep)
+		d.doRun(d.sess.BasicStep)
 	case d.sess.CanStepLine():
 		d.stepLine(debugger.StepInto)
 	default:
-		d.do(d.sess.StepInto)
+		d.doRun(d.sess.StepInto)
 	}
 }
 
@@ -389,31 +390,31 @@ func (d *Debug) StepOut() {
 	}
 	switch {
 	case d.basic:
-		d.do(d.sess.BasicStep)
+		d.doRun(d.sess.BasicStep)
 	case d.sess.CanStepLine():
 		d.stepLine(debugger.StepOut)
 	default:
-		d.do(d.sess.StepOut)
+		d.doRun(d.sess.StepOut)
 	}
 }
 
 func (d *Debug) stepLine(mode debugger.StepMode) {
-	d.do(func(ctx context.Context) error { return d.sess.StepLine(ctx, mode) })
+	d.doRun(func(ctx context.Context) error { return d.sess.StepLine(ctx, mode) })
 }
 
 // RunToLine runs until the line is reached (run to cursor).
 func (d *Debug) RunToLine(file string, line int) {
 	if ds, ok := d.driveSess(); ok && !d.basic && d.bps != nil && d.bps.lineUnitOf(file) != 0 {
 		// A line of drive code: run the drive to it.
-		d.do(func(ctx context.Context) error { return ds.DriveRunToLine(ctx, file, line) })
+		d.doRun(func(ctx context.Context) error { return ds.DriveRunToLine(ctx, file, line) })
 		return
 	}
 	if !d.basic {
-		d.do(func(ctx context.Context) error { return d.sess.RunToLine(ctx, file, line) })
+		d.doRun(func(ctx context.Context) error { return d.sess.RunToLine(ctx, file, line) })
 		return
 	}
 	// BASIC: a one-shot breakpoint on the line, removed at the next stop.
-	d.do(func(ctx context.Context) error {
+	d.doRun(func(ctx context.Context) error {
 		p, err := d.sess.AddBreakpoint(ctx, debugger.BreakpointSpec{File: file, Line: line, Basic: true})
 		if err != nil {
 			return err
@@ -427,11 +428,11 @@ func (d *Debug) RunToLine(file string, line int) {
 
 // StepFrame runs the program until the next frame (the raster comes round to
 // its line again) and stops there.
-func (d *Debug) StepFrame() { d.do(d.sess.StepFrame) }
+func (d *Debug) StepFrame() { d.doRun(d.sess.StepFrame) }
 
 // RunToRaster runs until the raster beam reaches a line (0 to 511).
 func (d *Debug) RunToRaster(line int) {
-	d.do(func(ctx context.Context) error { return d.sess.RunToRaster(ctx, line) })
+	d.doRun(func(ctx context.Context) error { return d.sess.RunToRaster(ctx, line) })
 }
 
 // InterruptKind names an interrupt entry the program can stop at.
@@ -475,10 +476,10 @@ func (d *Debug) ToggleStopOn(k InterruptKind) {
 // RunToAddr runs until the CPU reaches addr.
 func (d *Debug) RunToAddr(addr uint16) {
 	if ds, ok := d.onDrive(); ok {
-		d.do(func(ctx context.Context) error { return ds.DriveRunTo(ctx, addr) })
+		d.doRun(func(ctx context.Context) error { return ds.DriveRunTo(ctx, addr) })
 		return
 	}
-	d.do(func(ctx context.Context) error { return d.sess.RunTo(ctx, addr) })
+	d.doRun(func(ctx context.Context) error { return d.sess.RunTo(ctx, addr) })
 }
 
 // ---- editing what the panels show ----
@@ -510,7 +511,9 @@ func (d *Debug) WriteMemory(addr uint16, data []byte) {
 // condition, ignore count, log message or enabled state changed, and removes
 // the ones the store dropped. Call it after every change of the store.
 func (d *Debug) SyncBreakpoints() {
+	d.gate.begin() // now: a run command asked for after this waits for it
 	d.do(func(ctx context.Context) error {
+		defer d.gate.end()
 		d.syncMu.Lock()
 		defer d.syncMu.Unlock()
 		defer d.notify()

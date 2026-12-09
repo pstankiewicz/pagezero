@@ -194,11 +194,7 @@ func TestRealDriveDebug(t *testing.T) {
 	if ctl.ToggleBreakpoint("src/drive.asm", inxLine) {
 		t.Fatal("breakpoint not removed")
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for len(d.sess.Points()) != 1 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond) // the removal reaches VICE
-	}
-	gen = st.Debug.Gen
+	gen = st.Debug.Gen // the removal reaches VICE before the Continue (syncgate.go)
 	d.Continue()
 	st = r.waitStop("the C64 side", gen)
 	r.wantStop("done", st, "src/main.asm", doneLine, debugger.ReasonBreakpoint)

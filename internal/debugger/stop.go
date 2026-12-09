@@ -222,9 +222,11 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		d.noClock = !d.publish && s.wantHold
 		s.mu.Unlock()
 		stop = s.buildStop(ctx, b, regs, d)
-		if !d.noClock {
+		if !d.noClock && !stop.HasDrive {
 			// A stop that will be published: record it for rewinding before
-			// anyone can act on it.
+			// anyone can act on it. Not a stop shown for a drive: recording
+			// takes binary commands, which let the drive run on (drive.go),
+			// and the timeline is the computer's.
 			if !d.publish {
 				stop.Reason = ReasonOther
 			}

@@ -106,7 +106,7 @@ func (d *Debug) onDrive() (DriveSession, bool) {
 func (d *Debug) driveStep(mode debugger.StepMode) bool {
 	ds, ok := d.onDrive()
 	if ok {
-		d.do(func(ctx context.Context) error { return ds.DriveStep(ctx, mode) })
+		d.doRun(func(ctx context.Context) error { return ds.DriveStep(ctx, mode) })
 	}
 	return ok
 }

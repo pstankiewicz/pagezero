@@ -66,6 +66,7 @@ func (d *Debug) doRewind(f func(ctx context.Context, r Rewinder) error) error {
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), rewindTimeout)
 		defer cancel()
+		d.gate.wait(ctx) // breakpoint changes first (syncgate.go)
 		if err := f(ctx, r); err != nil && !errors.Is(err, debugger.ErrNotStopped) {
 			d.mu.Lock()
 			d.rwErr = err
