@@ -1180,39 +1180,42 @@ Without it, Run shows the "Install or Locate…" message.
 name = "main"
 language = "logo"             # also picked by .lgo and .logo sources
 sources = ["src/main.lgo"]
-start = "spiral"              # optional: a command line typed last
+start = "spiral"              # optional: a command line typed after the sources are read
 ```
 
 The output is `build/<name>.d64`, C64 only. Sources are text: procedures
-`TO name :input ... END`, other lines typed as commands, `;` comments. The
+`TO name :input ... END` and `MAKE` lines (what `SAVE` writes), `;` comments;
+put what must run in a `STARTUP` variable or in `start`. The
 template "Logo square and spiral" is a starting point.
 
-**Why the sources are typed.** The tutorial documents `SAVE "NAME` and
-`READ "NAME` (files `NAME.LOGO`), but not the type or the bytes of such a
-file, so PageZero does not write files for `READ`. Logo's procedure editor
-can only be left with Ctrl-C or RUN/STOP, which the emulator's keyboard feed
-cannot send. So Run types the program at the prompt instead, and a
-`TO ... END` definition becomes the reference guide's `DEFINE`:
-`DEFINE "SQUARE [[:S] [REPEAT 4 [FD :S RT 90]]]` (the inputs first, then one
-list per line of the procedure). Comments, blank lines and `END` are dropped,
-and everything is typed in capitals (so text in lists prints in capitals).
+**What the build writes.** The tutorial documents `SAVE "NAME` and
+`READ "NAME` (files `NAME.LOGO`) but not the file. Checked with a real
+Language Disk (see below): a file written by `SAVE` is a PRG file named
+`NAME.LOGO` whose first two bytes are `$00 $20` and whose text is PETSCII with
+one `$0D` to a line, the letters being the unshifted capitals `$41`-`$5A`.
+PageZero writes your sources the same way (`src/main.lgo` becomes
+`MAIN.LOGO`; lower case letters become capitals, tabs become spaces, line
+breaks become `$0D`, a character outside ASCII becomes `?`), so `READ` takes
+them as it takes its own files. A source name longer than 11 characters is a
+build error (Logo adds `.LOGO` to a name of 16 at most).
 
 **What Run does.** VICE starts with the Language Disk read only on unit 8 and
-the built disk on unit 9 (the sources as SEQ text files `NAME.LOGO`, for you
-to look at after `SETDISK 9` and `CATALOG`; Logo never reads them). PageZero
-waits for the READY prompt, types `LOAD"LOGO",8` and `RUN`, waits for the
-banner "WELCOME TO LOGO!" (loading takes one to two minutes; PageZero waits up
-to four) and types the lines of your sources, then `start`.
+the built disk on unit 9 (`-drive9type 1541 -9`). PageZero waits for the
+READY prompt, types `LOAD"LOGO",8` and `RUN`, waits for the banner
+"WELCOME TO LOGO!" (about two minutes in VICE with the true drive; PageZero
+waits up to four), then types `SETDISK 9`, `READ "MAIN` for every source in
+the order of `sources`, and the `start` line if there is one. A variable
+`STARTUP` made in a source (`MAKE "STARTUP [SPIRAL]`) runs when the file is
+read, as in Logo itself. Errors Logo prints stay on the C64 screen.
 
-**Limits.** Logo takes at most 255 characters on a typed line. A procedure
-whose `DEFINE` line is longer, a line longer than that, and a line whose
-`[ ]` do not close on it are build errors that name the procedure or line;
-split the procedure into smaller ones. `STARTUP` is not used. The whole flow
-(the `LOAD"LOGO",8` file name, the `welcome to logo` banner, the typing speed
-and the error texts) is written from the tutorial and **has not been tried
-against a real Language Disk**: a test needs your own copy
-(`PAGEZERO_VICE_TESTS=1 PAGEZERO_LOGO=<disk.d64> go test ./internal/vice -run
-RealVICELogo`). Errors Logo prints stay on the C64 screen.
+**Verified.** The whole flow was run against a real Commodore 64 Logo
+Language Disk (`logo.d64`, one PRG `logo` of 151 blocks) in VICE 3.10: the
+`LOAD"LOGO",8` and `RUN` lines, the READY wait, the banner `welcome to logo!`,
+`SETDISK 9` and `READ "MAIN` (Logo printed `SQUARE DEFINED`), a `STARTUP`
+variable (it ran), comments after `;` (kept and printed back by `PO`), source
+in lower case, and the typing speed of the keyboard feed all worked.
+Test it with your own copy: `PAGEZERO_VICE_TESTS=1
+PAGEZERO_LOGO=<disk.d64> go test ./internal/vice -run RealVICELogo`.
 
 **Editor support.** Colouring (primitives, `TO` and `END`, procedure names,
 `:variables`, `"words`, numbers, `;` comments), folding of `TO ... END`, the
@@ -1220,8 +1223,7 @@ outline and Go to Symbol for procedures and global `MAKE` variables,
 completion and hover for the primitives (and their abbreviations) and your
 procedures, F1 pages (English and Polish), and these checks (warnings and
 errors in the Problems panel, never blocking a build): `TO` without `END`,
-`END` without `TO`, `[` not closed on its line, `]` without `[`, a line over
-255 characters, and a word that is neither a primitive nor a procedure of the
+`END` without `TO`, `[` not closed on its line, `]` without `[`, and a word that is neither a primitive nor a procedure of the
 file (a warning: it can come from a file you `READ`).
 
 ### 7.11 COMAL 80

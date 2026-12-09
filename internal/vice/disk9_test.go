@@ -22,11 +22,9 @@ func TestDisk8RODisk9Args(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := cfg.args(1, 0, Program{})
-	if i := slices.Index(got, "-attach8ro"); i < 0 || got[i+1] != d8 {
-		t.Errorf("no -attach8ro: %q", got)
-	}
-	if slices.Contains(got, "-8") {
-		t.Errorf("-8 with Disk8RO: %q", got)
+	i := slices.Index(got, "-attach8ro")
+	if i < 0 || got[i+1] != "-8" || got[i+2] != d8 {
+		t.Errorf("-attach8ro must come right before -8 <disk>: %q", got)
 	}
 	if i := slices.Index(got, "-9"); i < 0 || got[i+1] != d9 {
 		t.Errorf("no -9: %q", got)

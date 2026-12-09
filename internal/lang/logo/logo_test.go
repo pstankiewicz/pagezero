@@ -78,19 +78,14 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-func TestScript(t *testing.T) {
-	lines, probs := Script([][]byte{[]byte(sample)})
-	want := []string{`DEFINE "SQUARE [[:SIZE] [REPEAT 4 [FD :SIZE RT 90]]]`, "DRAW", "SQUARE 50"}
-	if len(probs) != 0 || strings.Join(lines, "|") != strings.Join(want, "|") {
-		t.Errorf("%q %v", lines, probs)
-	}
-	_, probs = Script([][]byte{[]byte("TO A\n" + strings.Repeat("FD 1 ", 60) + "\nEND\n")})
-	if len(probs) != 1 {
-		t.Errorf("long procedure: %v", probs)
-	}
-	_, probs = Script([][]byte{[]byte("REPEAT 4 [FD 1\n")})
-	if len(probs) != 1 {
-		t.Errorf("open bracket: %v", probs)
+func TestEncode(t *testing.T) {
+	// The bytes of a file Logo's own SAVE wrote (measured with a real
+	// Language Disk): $00 $20, then upper case PETSCII text, $0D per line.
+	got, bad := Encode([]byte("to square :s\r\n  repeat 4 [fd :s rt 90]\n\u00e9"))
+	want := []byte{0x00, 0x20}
+	want = append(want, "TO SQUARE :S\r  REPEAT 4 [FD :S RT 90]\r?\r"...)
+	if string(got) != string(want) || bad != 1 {
+		t.Errorf("% x bad %d", got, bad)
 	}
 }
 

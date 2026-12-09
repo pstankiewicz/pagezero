@@ -30,7 +30,7 @@ func TestBuildLogoDiskAndKeys(t *testing.T) {
 	if g == nil || g.Image != "logo" || !g.ImageDisk || len(g.Boot) != 1 || g.Ready != "welcome to logo" {
 		t.Fatalf("guest %+v", g)
 	}
-	if want := "DEFINE \"SQUARE [[:S] [REPEAT 4 [FD :S RT 90]]]\nDRAW\nSQUARE\n"; g.Keys != want {
+	if want := "SETDISK 9\nREAD \"MAIN\nSQUARE\n"; g.Keys != want {
 		t.Errorf("keys %q want %q", g.Keys, want)
 	}
 	img, err := os.ReadFile(res.Output)
@@ -41,31 +41,27 @@ func TestBuildLogoDiskAndKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Entries) != 1 || d.Entries[0].Type != disk.SEQ || disk.ASCII(d.Entries[0].Name) != "main.logo" {
+	if len(d.Entries) != 1 || d.Entries[0].Type != disk.PRG || disk.ASCII(d.Entries[0].Name) != "main.logo" {
 		t.Fatalf("entries %+v", d.Entries)
 	}
-	if !strings.HasPrefix(string(d.Entries[0].Data), "TO SQUARE") {
+	if !strings.HasPrefix(string(d.Entries[0].Data), "\x00\x20; ") && !strings.HasPrefix(string(d.Entries[0].Data), "\x00\x20TO SQUARE") {
 		t.Errorf("data %q", d.Entries[0].Data)
 	}
 }
 
-func TestBuildLogoProblems(t *testing.T) {
-	long := "TO BIG\n" + strings.Repeat("FD 10 ", 50) + "\nEND\n"
-	p := newProject(t, logoProject, map[string]string{"src/Main.lgo": long})
+func TestBuildLogoLongName(t *testing.T) {
+	p := newProject(t, strings.Replace(logoProject, "src/Main.lgo", "src/averylongname.lgo", 1), map[string]string{"src/averylongname.lgo": "TO A\nEND\n"})
 	res, err := Build(context.Background(), p, "main", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.OK {
-		t.Fatalf("a procedure too long to type built: %+v", res.Diagnostics)
+		t.Fatalf("a name Logo cannot read built: %+v", res.Diagnostics)
 	}
-	found := false
 	for _, d := range res.Diagnostics {
 		if d.Key == "bld_guest_typed" {
-			found = true
+			return
 		}
 	}
-	if !found {
-		t.Errorf("diagnostics %+v", res.Diagnostics)
-	}
+	t.Errorf("diagnostics %+v", res.Diagnostics)
 }

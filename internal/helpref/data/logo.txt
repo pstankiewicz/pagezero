@@ -233,8 +233,8 @@ ex:
   PRINT BITAND 13 7
 = define, text
 syn: DEFINE "name [[inputs] [line] ...] | TEXT "name
-en: DEFINE makes a procedure from lists: first the inputs, then one list per line. TEXT gives a procedure as such a list. PageZero types your TO definitions as DEFINE lines.
-pl: DEFINE tworzy procedurę z list: najpierw argumenty, potem jedna lista na linię. TEXT zwraca procedurę w takiej postaci. PageZero wpisuje twoje definicje TO jako linie DEFINE.
+en: DEFINE makes a procedure from lists: first the inputs, then one list per line. TEXT gives a procedure as such a list.
+pl: DEFINE tworzy procedurę z list: najpierw argumenty, potem jedna lista na linię. TEXT zwraca procedurę w takiej postaci.
 err.en: Each line given to DEFINE must be shorter than 255 characters.
 err.pl: Każda linia dla DEFINE musi być krótsza niż 255 znaków.
 ex:
@@ -250,8 +250,8 @@ ex:
   PO SQUARE
 = catalog, dos, erasefile, read, save, readpict, savepict, setdisk, bload, bsave
 syn: SAVE "name | READ "name | SETDISK device
-en: Disk: SAVE and READ write and read NAME.LOGO (a quote before the name, no closing quote, no .LOGO), READ runs the variable STARTUP when it is a list, CATALOG lists the disk, ERASEFILE deletes, SETDISK chooses the drive, DOS sends a disk command. PageZero's Run does not use READ; it types your sources.
-pl: Dysk: SAVE i READ zapisują i czytają NAZWA.LOGO (cudzysłów przed nazwą, bez zamykającego, bez .LOGO), READ uruchamia zmienną STARTUP, gdy jest listą, CATALOG wypisuje dysk, ERASEFILE kasuje, SETDISK wybiera stację, DOS wysyła polecenie dysku. Run w PageZero nie używa READ; wpisuje twoje źródła.
+en: Disk: SAVE and READ write and read NAME.LOGO (a quote before the name, no closing quote, no .LOGO), READ runs the variable STARTUP when it is a list, CATALOG lists the disk, ERASEFILE deletes, SETDISK chooses the drive, DOS sends a disk command. Run in PageZero puts your sources on a disk as NAME.LOGO and types SETDISK 9 and READ.
+pl: Dysk: SAVE i READ zapisują i czytają NAZWA.LOGO (cudzysłów przed nazwą, bez zamykającego, bez .LOGO), READ uruchamia zmienną STARTUP, gdy jest listą, CATALOG wypisuje dysk, ERASEFILE kasuje, SETDISK wybiera stację, DOS wysyła polecenie dysku. Run w PageZero zapisuje twoje źródła na dysku jako NAZWA.LOGO i wpisuje SETDISK 9 oraz READ.
 err.en: Without the quote Logo takes the name for a procedure.
 err.pl: Bez cudzysłowu Logo uzna nazwę za procedurę.
 ex:
