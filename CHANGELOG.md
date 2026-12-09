@@ -41,6 +41,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   second of running (files in a private temporary folder, `[debug]
   rewind_memory_mb`, default 64); points in between are reached by a
   deterministic replay, checked against the recorded registers and cycle.
+  Run Back finds breakpoints in the CPU history of a replay that does not
+  stop (it stops at every hit only for load and store watchpoints,
+  conditions and BASIC line breakpoints).
   `[debug] rewind = false` turns it off. See `docs/reverse-debugging.md`.
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457

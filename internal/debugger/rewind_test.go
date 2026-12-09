@@ -30,6 +30,7 @@ type simCPU struct {
 	// short makes the first advance after an undump run one instruction
 	// fewer, as VICE now and then does.
 	short, restored bool
+	stops           int // advances a checkpoint stopped
 }
 
 type simState struct {
@@ -105,6 +106,7 @@ func (m *simCPU) advance(_ context.Context, n int) (bool, error) {
 	m.restored = false
 	for i := 0; i < n; i++ {
 		if i > 0 && m.on && m.bps[m.S.PC] {
+			m.stops++
 			return true, nil
 		}
 		m.step()
@@ -330,6 +332,117 @@ func TestRewindRunBack(t *testing.T) {
 	e.m.bps = map[uint16]bool{0x99: true}
 	if err := e.p.runBack(ctx); !errors.Is(err, ErrRewindNotFound) {
 		t.Fatalf("no hit: %v", err)
+	}
+}
+
+// lastBefore runs a fresh machine n instructions (after the first step)
+// and returns the registers the last time it was about to run pc (and
+// sp, when set).
+func lastBefore(n int, pc uint16, sp int) (Registers, bool) {
+	m := newSim(8)
+	m.step()
+	var last Registers
+	found := false
+	for i := 0; i < n; i++ {
+		if m.S.PC == pc && (sp < 0 || int(m.S.SP) == sp) {
+			last, _ = m.registers(context.Background())
+			found = true
+		}
+		m.step()
+	}
+	return last, found
+}
+
+// The scanning Run Back: the hits are read from the history of a replay
+// that never stops at a checkpoint, with every history size it uses, with
+// the short first Advance after an undump, over several intervals.
+func TestRewindRunBackScan(t *testing.T) {
+	for _, histCap := range []int{minScanHistory, 100, 4096} {
+		for _, short := range []bool{false, true} {
+			e := newSimEnv(t, histCap)
+			e.m.short = short
+			ctx := context.Background()
+			e.m.step()
+			e.record(RewindStop)
+			e.m.advance(ctx, 400)
+			e.record(RewindPeriodic)
+			e.m.advance(ctx, 300)
+			e.record(RewindPeriodic)
+			e.m.advance(ctx, 57)
+			e.record(RewindStop)
+			want, _ := lastBefore(757, 0x20, -1)
+			e.p.match = func(h rwHist) bool { return h.PC == 0x20 }
+			if err := e.p.runBack(ctx); err != nil {
+				t.Fatalf("cap %d short %v: %v", histCap, short, err)
+			}
+			if got := e.regs(); !sameRegs(got, want) {
+				t.Fatalf("cap %d short %v: at %+v, want %+v", histCap, short, got, want)
+			}
+			// Again from there: the hit before (Y one less).
+			if err := e.p.runBack(ctx); err != nil {
+				t.Fatalf("cap %d short %v, second: %v", histCap, short, err)
+			}
+			if got := e.regs(); got.PC != 0x20 || got.Y != want.Y-1 {
+				t.Fatalf("cap %d short %v, second: at %+v, want Y %d", histCap, short, got, want.Y-1)
+			}
+			if e.m.stops != 0 {
+				t.Fatalf("cap %d short %v: %d checkpoint stops", histCap, short, e.m.stops)
+			}
+			// Nothing to find.
+			e.p.match = func(h rwHist) bool { return h.PC == 0x99 }
+			if err := e.p.runBack(ctx); !errors.Is(err, ErrRewindNotFound) {
+				t.Fatalf("cap %d short %v, no hit: %v", histCap, short, err)
+			}
+		}
+	}
+}
+
+// The hit only the newest interval has, right at its start, and a hit
+// before the first recorded point is not found.
+func TestRewindRunBackScanEdges(t *testing.T) {
+	e := newSimEnv(t, 4096)
+	ctx := context.Background()
+	e.m.step()
+	e.record(RewindStop)
+	e.m.advance(ctx, 30)
+	e.record(RewindStop)
+	at, _ := e.m.registers(ctx)
+	e.m.advance(ctx, 1)
+	e.record(RewindStop)
+	// The CPU was about to run the instruction at the second point.
+	e.p.match = func(h rwHist) bool { return h.PC == at.PC && h.X == at.X && h.Y == at.Y }
+	if err := e.p.runBack(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.regs(); !sameRegs(got, at) {
+		t.Fatalf("at %+v, want %+v", got, at)
+	}
+	// The first instruction ran before anything was recorded.
+	e.p.match = func(h rwHist) bool { return h.Clock == 1000 }
+	if err := e.p.runBack(ctx); !errors.Is(err, ErrRewindNotFound) {
+		t.Fatalf("before the first point: %v", err)
+	}
+}
+
+// A history shorter than minScanHistory: the search stops at checkpoints.
+func TestRewindRunBackScanFallback(t *testing.T) {
+	e := newSimEnv(t, 16)
+	ctx := context.Background()
+	e.m.step()
+	e.record(RewindStop)
+	e.m.advance(ctx, 157)
+	e.record(RewindStop)
+	want, _ := lastBefore(157, 0x20, -1)
+	e.p.match = func(h rwHist) bool { return h.PC == 0x20 }
+	e.m.bps[0x20] = true
+	if err := e.p.runBack(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.regs(); !sameRegs(got, want) {
+		t.Fatalf("at %+v, want %+v", got, want)
+	}
+	if e.m.stops == 0 {
+		t.Fatal("the fallback did not stop at a checkpoint")
 	}
 }
 

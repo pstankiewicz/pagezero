@@ -489,13 +489,43 @@ func (s *Session) runBackTo(ctx context.Context, spec searchSpec) error {
 			m.cps = append(m.cps, cp.Number)
 			return nil
 		}
+		addrSet := map[uint16]bool{}
+		for _, a := range spec.addrs {
+			addrSet[a] = true
+		}
+		p.entryHit = func(e *RewindEntry) bool {
+			switch {
+			case spec.basic:
+				return e.Reason == ReasonBasicLine
+			case spec.hasSP:
+				return addrSet[e.PC] && e.Registers.SP == spec.sp
+			}
+			return addrSet[e.PC] || e.Reason == ReasonBreakpoint || e.Reason == ReasonWatchpoint
+		}
+		if ranges, ok := s.scanRanges(spec); ok {
+			if len(ranges) == 0 {
+				return ErrRewindNotFound
+			}
+			p.match = func(h rwHist) bool {
+				if spec.hasSP && h.SP != spec.sp {
+					return false
+				}
+				for _, r := range ranges {
+					if h.PC >= r[0] && h.PC <= r[1] {
+						return true
+					}
+				}
+				return false
+			}
+			return p.runBack(ctx)
+		}
+
+		// The fallback: stop at every hit of checkpoints.
 		cond := ""
 		if spec.hasSP {
 			cond = fmt.Sprintf("SP == $%02x", spec.sp)
 		}
-		addrSet := map[uint16]bool{}
 		for _, a := range spec.addrs {
-			addrSet[a] = true
 			if err := set(binmon.CheckpointSpec{Start: a, End: a, Op: binmon.OpExec, Stop: true}, cond); err != nil {
 				return err
 			}
@@ -521,21 +551,52 @@ func (s *Session) runBackTo(ctx context.Context, spec searchSpec) error {
 		if len(m.cps) == 0 {
 			return ErrRewindNotFound
 		}
-		p.entryHit = func(e *RewindEntry) bool {
-			switch {
-			case spec.basic:
-				return e.Reason == ReasonBasicLine
-			case spec.hasSP:
-				return addrSet[e.PC] && e.Registers.SP == spec.sp
-			}
-			return addrSet[e.PC] || e.Reason == ReasonBreakpoint || e.Reason == ReasonWatchpoint
-		}
 		err := p.runBack(ctx)
 		dctx, cancel := context.WithTimeout(context.Background(), s.opt.CallTimeout)
 		_ = m.search(dctx, false)
 		cancel()
 		return err
 	})
+}
+
+// scanRanges returns the address ranges a Run Back search can find in the
+// CPU history (instructions that start there), and false when something
+// of the search shows only at a checkpoint: a memory access, a condition,
+// the BASIC line through CURLIN or a BASIC line point.
+func (s *Session) scanRanges(spec searchSpec) ([][2]uint16, bool) {
+	var ranges [][2]uint16
+	for _, a := range spec.addrs {
+		ranges = append(ranges, [2]uint16{a, a})
+	}
+	switch {
+	case spec.basic && s.opt.BasicByCurLin:
+		return nil, false
+	case spec.basic:
+		ranges = append(ranges, [2]uint16{basicLineHook, basicLineHook})
+	case !spec.hasSP:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, pt := range s.points {
+			if !pt.Enabled || !pt.installed || pt.Log != "" {
+				continue
+			}
+			switch {
+			case pt.Kind != PointBreak && pt.Kind != PointWatch && pt.Kind != PointBasicLine:
+				continue
+			case pt.Condition != "":
+				return nil, false
+			case pt.Kind == PointBreak:
+				for _, a := range pt.Addrs {
+					ranges = append(ranges, [2]uint16{a, a})
+				}
+			case pt.Kind == PointWatch && pt.Mode == binmon.OpExec && pt.Start <= pt.End:
+				ranges = append(ranges, [2]uint16{pt.Start, pt.End})
+			default:
+				return nil, false
+			}
+		}
+	}
+	return ranges, true
 }
 
 // RewindTo restores a recorded point (exact: the whole machine).

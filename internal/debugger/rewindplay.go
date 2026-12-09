@@ -45,9 +45,18 @@ type player struct {
 	// current Run Back search (an advance never reports the checkpoint it
 	// starts on).
 	entryHit func(e *RewindEntry) bool
+	// match, when set, makes Run Back find its hits in the CPU history of
+	// a replay that does not stop (searchIntervalScan): it tells whether
+	// the instruction of an item is a hit. Without it the search stops at
+	// checkpoints (searchInterval), the fallback for what the history
+	// cannot show (memory accesses, conditions).
+	match func(h rwHist) bool
 	// replayed counts the cycles run during a search.
 	replayed uint64
 }
+
+// minScanHistory is the shortest CPU history a scanning Run Back uses.
+const minScanHistory = 64
 
 func (p *player) lastItems(ctx context.Context, n int) ([]rwHist, bool, error) {
 	n = min(max(n, 1), max(p.histCap, 1))
@@ -535,7 +544,13 @@ func (p *player) runBack(ctx context.Context) error {
 		if s == nil {
 			return ErrRewindNotFound
 		}
-		hit, found, err := p.searchInterval(ctx, s, end, cur)
+		var hit rewindTarget
+		var found bool
+		if p.match != nil && p.histCap >= minScanHistory {
+			hit, found, err = p.searchIntervalScan(ctx, s, end, cur)
+		} else {
+			hit, found, err = p.searchInterval(ctx, s, end, cur)
+		}
 		if err != nil {
 			return err
 		}
@@ -553,6 +568,67 @@ func (p *player) runBack(ctx context.Context) error {
 		}
 		end = s.K
 	}
+}
+
+// searchIntervalScan replays from s up to end without a checkpoint and
+// reads the CPU history after every chunk: the newest item that matches
+// before cur is the hit. A hot loop with a breakpoint costs one history
+// read per chunk instead of one stop (and a few commands) per hit, which
+// VICE does not always survive by the thousand.
+func (p *player) searchIntervalScan(ctx context.Context, s *RewindEntry, end, cur uint64) (rewindTarget, bool, error) {
+	var best rewindTarget
+	found := false
+	if err := p.m.search(ctx, false); err != nil {
+		return best, false, err
+	}
+	if err := p.restore(ctx, s); err != nil {
+		return best, false, err
+	}
+	limit := max(min(maxAdvance, p.histCap-1), 1)
+	k := s.K
+	for k < end {
+		if err := ctx.Err(); err != nil {
+			return best, false, err
+		}
+		// At least two cycles an instruction: a chunk rarely runs far past
+		// end, and never past what the history holds.
+		chunk := int(min(max((end-k)/2, 1), uint64(limit)))
+		if _, err := p.adv(ctx, chunk); err != nil {
+			return best, false, err
+		}
+		tr, atMarker, err := p.lastItems(ctx, chunk+1)
+		if err != nil {
+			return best, false, err
+		}
+		// The items of this chunk follow the instruction at k (or the
+		// restored point, when the history starts there).
+		start := len(tr)
+		for start > 0 && tr[start-1].Clock > k {
+			start--
+		}
+		if start == len(tr) || tr[len(tr)-1].Clock <= k {
+			return best, false, fmt.Errorf("%w: the CPU does not move (a JAM?)", ErrRewindDiverged)
+		}
+		if start == 0 && !(atMarker && k == s.K) {
+			return best, false, fmt.Errorf("%w: the CPU history does not hold a whole chunk", ErrRewindTooFar)
+		}
+		prev := k
+		for i := start; i < len(tr); i++ {
+			if i > start {
+				prev = tr[i-1].Clock
+			}
+			if prev < cur && prev <= end && p.match(tr[i]) {
+				best, found = rewindTarget{K: prev, Regs: tr[i].regs(), HasRegs: true}, true
+			}
+		}
+		nk := tr[len(tr)-1].Clock
+		p.replayed += nk - k
+		k = nk
+		if p.replayed > maxRunBackCycles {
+			break
+		}
+	}
+	return best, found, nil
 }
 
 // searchInterval replays from s up to end with the search checkpoints on

@@ -57,8 +57,9 @@ Forth), which have no VICE debug session of PageZero's.
 - The finished feature (`TestRealRewind`): Step Back 2 to 5.5 ms per step
   between single steps; Step Back after 0.7 s of free running 15 to 17 ms;
   Run Back to a breakpoint that the loop hits every 21 cycles 1.6 to 2.1 s
-  (every hit of the search is a stop and a round trip). 32 recorded points
-  took 6.2 MB.
+  with a stop per hit, 12 to 56 ms with the history scan (20 runs, no hang;
+  with stops VICE hung in about one run of eight). 32 recorded
+  points took 6.2 MB.
 
 ## Options considered
 
@@ -163,13 +164,29 @@ count re-executed code. `Speed` is raised during the replay.
 - **Run Back to Cursor or Breakpoint** (`debug.runBack`): to the most recent
   earlier position where the CPU was about to run the caret's line or hit an
   enabled breakpoint or watchpoint. It searches the timeline backwards, one
-  interval between two entries at a time: restore the older entry, enable
-  only the search checkpoints, advance in chunks to the newer entry and note
-  every hit (K, PC, registers). The newest hit before the start position is
-  the target, reached with `reach`. Conditions are VICE's; ignore counts are
-  not applied (every hit counts). The search is bounded: 20 million cycles of
-  replay (about 20 seconds of C64 time), 20,000 hits and the command's
-  timeout. Not found: back to the start position, with a message.
+  interval between two entries at a time: restore the older entry and replay
+  to the newer one. The newest hit before the start position is the target,
+  reached with `reach` (one more replay). Two ways to find the hits:
+  - **History scan** (the usual way): the replay runs with no checkpoint in
+    chunks of at most the history size and reads the CPU history after
+    each chunk; an item whose PC is a search address (and whose SP matches,
+    for Step Back Over) is a hit, its K is the item before. It never stops
+    per hit. Used when everything searched is an execute address: the
+    caret's line, breakpoints and execute watchpoints without a condition,
+    the BASIC line hook, the JSR of Step Back Over.
+  - **Checkpoint stops** (the fallback): only the search checkpoints are
+    enabled and every hit is a stop (K, registers). Used for what the
+    history cannot show: load and store watchpoints, conditions, BASIC line
+    points, the BASIC line through CURLIN, or a history shorter than 64
+    items. A breakpoint in a hot loop means thousands of stops, each a few
+    commands; VICE 3.10 now and then stops answering in such a storm (about
+    one Run Back in eight in `TestRealRewind` before the scan), which is
+    why the scan exists.
+
+  Ignore counts are not applied (every hit counts). The search is bounded:
+  20 million cycles of replay (about 20 seconds of C64 time), 20,000 hits
+  (checkpoint stops) and the command's timeout. Not found: back to the start
+  position, with a message.
 - **Rewind tab**: the timeline, newest first: K (cycles), PC, the reason,
   the source line; the current position is marked. A click restores that
   entry (exact). The tab's header shows the count, the space used and the cap.

@@ -3010,7 +3010,9 @@ program runs, and can go back:
 - `Debug > Run Back to Cursor or Breakpoint` (Alt+Shift+F5; JetBrains
   Alt+Shift+F9; macOS Cmd+Alt+Shift+R) goes back to the last time the
   program was about to run the caret's line or hit an enabled breakpoint or
-  watchpoint. It searches at most about 20 seconds of C64 time back.
+  watchpoint. It searches at most about 20 seconds of C64 time back. With a
+  load or store watchpoint, a condition or a BASIC line breakpoint enabled it
+  has to stop at every hit on the way and is much slower in a busy loop.
 - The **Rewind** tab of the dock (`Debug > Rewind List`) lists the recorded
   points, newest first, with the cycle, PC, why it was recorded and the
   source line; `>` marks where you are. A click goes there exactly.
