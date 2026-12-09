@@ -26,6 +26,10 @@ type DriveSession interface {
 // ErrNoDriveDebug says the session cannot debug a drive.
 var ErrNoDriveDebug = errors.New("ide: this session cannot debug a drive")
 
+// ErrRewindDrive says reverse debugging works on the computer only: switch
+// the target back first.
+var ErrRewindDrive = errors.New("ide: reverse debugging works on the computer, not on a drive")
+
 func (d *Debug) driveSess() (DriveSession, bool) {
 	ds, ok := d.sess.(DriveSession)
 	return ds, ok

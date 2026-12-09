@@ -55,6 +55,9 @@ func (d *Debug) doRewind(f func(ctx context.Context, r Rewinder) error) error {
 	if r == nil {
 		return ErrNoRewind
 	}
+	if _, ok := d.onDrive(); ok {
+		return ErrRewindDrive // the timeline is the computer's
+	}
 	go func() {
 		defer func() {
 			if p := recover(); p != nil {
