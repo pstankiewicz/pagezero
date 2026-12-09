@@ -1,0 +1,103 @@
+id = "detective"
+kind = "asm"
+order = 9
+title = "Detektyw debuggera"
+summary = "Mały program ma błąd. Znajdź go breakpointami, krokami, podglądem, widokiem pamięci, dokładną mapą ciepła zapisów i oznaczaniem danych, napraw go, a PageZero sprawdzi bajt w działającej maszynie."
+
+[[file]]
+path = "src/main.asm"
+text = """; Detektyw debuggera. Ten program ma skopiować 8 bajtów z "table"
+; pod $C100, tak żeby $C100 zawierało pierwszy bajt tablicy: $2A.
+; Nie zawiera. Znajdź dlaczego.
+* = $0801
+!byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00
+
+start   ldx #$08
+copy    lda table,x
+        sta $c100,x
+        dex
+        bne copy
+done    jmp done
+
+table   !byte $2a, $11, $22, $33, $44, $55, $66, $77
+"""
+
+[[step]]
+chapter = "1. Miejsce zbrodni"
+title = "Uruchom program"
+text = "Ten samouczek przygotował program z błędem: src/main.asm ma skopiować 8 bajtów z table pod $C100, tak żeby $C100 zawierało $2A. Uruchom go ({key:run}). Nic na ekranie nie mówi, czy się udało. Dowiesz się tego z debuggera."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Breakpoint w pętli"
+text = "Zatrzymaj program ({key:stop}). Ustaw breakpoint w wierszu lda table,x: kliknij na marginesie obok niego albo naciśnij {key:breakpoint.toggle} z kursorem w tym wierszu."
+[step.goal]
+kind = "breakpoints"
+text = "Breakpoint jest ustawiony"
+
+[[step]]
+chapter = "2. Śledztwo"
+title = "Zatrzymaj się na breakpoincie"
+text = "Uruchom debugger ({key:debug}). Program biegnie do breakpointu i staje. Panel pokazuje rejestry: przy pierwszym zatrzymaniu X wynosi 8."
+[step.goal]
+kind = "breakpoint"
+text = "Program zatrzymał się na Twoim breakpoincie"
+
+[[step]]
+title = "Krok"
+text = "Wykonaj kilka kroków ({key:stepOver}) i patrz na X w rejestrach (zmienione są podświetlone). Pętla odlicza X w dół. Zatrzymaj się, gdy X dojdzie do 1, i przyjrzyj się kolejnym wierszom."
+[step.goal]
+kind = "step"
+text = "Debugger wykonał krok"
+
+[[step]]
+title = "Widok pamięci"
+text = "Otwórz kartę Pamięć panelu i przejdź pod adres $C100. Bajty zmienione od ostatniego zatrzymania są podświetlone: widać, jak tablica wchodzi bajt po bajcie. Spójrz na pierwszy bajt, pod $C100: co w nim jest?"
+[step.goal]
+kind = "panel"
+match = "memory"
+text = "Karta Pamięć jest pokazana"
+
+[[step]]
+title = "Podgląd"
+text = "Otwórz kartę Podgląd i dodaj dwa wyrażenia przez [+ Watch expression]: b($c100) (bajt pod $C100) oraz x. Są liczone przy każdym zatrzymaniu i zapisywane z projektem. Kontynuuj ({key:continue}) kilka razy: wartość pod $C100 nigdy się nie zmienia."
+[step.goal]
+kind = "panel"
+match = "watch"
+text = "Karta Podgląd jest pokazana"
+
+[[step]]
+title = "Dokładna mapa ciepła zapisów"
+text = """Otwórz kartę Mapa ciepła. Kliknij [Exact range: ...] i wpisz $c100-$c108, potem włącz [Exact writes (watchpoints)] i pozwól programowi biec dalej. Ta warstwa liczy każdy pojedynczy zapis do zakresu, bez próbkowania. Najedź na bajty: $C100 ma 0 zapisów, a $C108, jeden bajt za końcem kopiowania, ma jeden. Pętla zapisuje złe bajty: nigdy nie zapisuje pierwszego i idzie o jeden za daleko.
+
+Po wszystkim wyłącz warstwę, bo spowalnia emulację."""
+[step.goal]
+kind = "panel"
+match = "heat"
+text = "Karta Mapa ciepła jest pokazana"
+
+[[step]]
+title = "Oznacz dane"
+text = "Otwórz kartę Deasembler. Bajty table są pokazane jako instrukcje, co zasłania, czym są. Kliknij adres table i wpisz data +8: zakres zostanie oznaczony jako dane i pokazany jako wiersze .byte (zapisuje się z projektem)."
+[step.goal]
+kind = "panel"
+match = "disasm"
+text = "Karta Deasembler jest pokazana"
+
+[[step]]
+chapter = "3. Naprawa"
+title = "Napraw błąd i udowodnij to"
+text = """Indeks biegnie od 8 w dół do 1: pomija table[0] i czyta table[8], poza tablicą. Ma biec od 7 w dół do 0. Zatrzymaj sesję ({key:stop}) i zmień dwa wiersze:
+
+start   ldx #$07
+        ...
+        bpl copy
+
+(LDX #$07 zamiast #$08 i BPL zamiast BNE, żeby skopiować też X = 0.) Możesz usunąć breakpoint, potem uruchom ({key:run}). PageZero czyta $C100 z działającego VICE i czeka na $2A."""
+[step.goal]
+kind = "mem"
+addr = 49408
+value = 42
+text = "Pamięć $C100 zawiera $2A w działającej maszynie"

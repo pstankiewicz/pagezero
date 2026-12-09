@@ -1,0 +1,125 @@
+id = "profiler"
+kind = "asm"
+order = 10
+title = "Profiler i oś rastra"
+summary = "Dowiedz się, która procedura zjada czas: dokładny profiler VICE z mapą ciepła w edytorze, oś rastra pokazująca, która procedura zajmuje które linie rastra, potem przyspiesz wolną procedurę i zmierz jeszcze raz."
+
+[[step]]
+chapter = "1. Wolny program"
+title = "Dwie procedury"
+text = """Wpisz pętlę główną, która woła szybką i wolną procedurę:
+
+start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$08
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts"""
+solution = """start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$08
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "Pętla główna z fast i slow jest w programie"
+
+[[step]]
+title = "Debuguj i pozwól biec"
+text = "Uruchom debugger ({key:debug}). Profiler samego VICE startuje razem z sesją i liczy dokładnie każdy cykl procesora, bez mierzalnego kosztu. Pozwól programowi biec kilka sekund."
+[step.goal]
+kind = "debug"
+text = "Sesja debugowania została uruchomiona"
+
+[[step]]
+chapter = "2. Pomiar"
+title = "Pokaż profil"
+text = "Wybierz Debugowanie > Zatrzymaj profiler i pokaż wynik ({key:profile.stop}). Margines edytora dostaje mapę ciepła: gorące wiersze są jasne. Karta Profiler wylicza najgorętsze procedury."
+[step.goal]
+kind = "profile"
+text = "Pobrano wynik profilera"
+
+[[step]]
+title = "Przeczytaj wynik"
+text = "Na karcie Profiler kliknij nagłówek kolumny, żeby posortować. Procedura slow zabiera prawie wszystkie cykle; fast to ułamek. Kliknięcie wiersza otwiera źródło procedury. Kopiuj profil jako CSV z menu Debugowanie kopiuje tabelę do arkusza."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, gdy znajdziesz wolną procedurę"
+
+[[step]]
+title = "Oś rastra"
+text = "Wybierz Debugowanie > Nagraj oś rastra ({key:timeline.capture}). PageZero kilka razy na chwilę zatrzymuje program i rysuje dla jednej ramki, która procedura zajmuje które linie rastra (312 w PAL, 263 w NTSC). Najazd pokazuje procedurę i jej linie, kliknięcie otwiera źródło. Potrzebny jest VICE 3.10. Ten program nie synchronizuje się z ramką, więc slow zajmuje prawie każdą linię."
+[step.goal]
+kind = "timeline"
+text = "Nagrano oś rastra"
+
+[[step]]
+chapter = "3. Naprawa"
+title = "Przyspiesz slow"
+text = """slow liczy 8 razy po 256 obiegów. Tyle pracy nie jest potrzebne. Zastąp program wersją, która liczy 1 raz po 256:
+
+start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$01
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts"""
+replace = true
+solution = """start   jsr fast
+        jsr slow
+        jmp start
+fast    ldx #$20
+fl      dex
+        bne fl
+        rts
+slow    ldy #$01
+        ldx #$00
+sl      dex
+        bne sl
+        dey
+        bne sl
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "slow używa teraz LDY #$01"
+
+[[step]]
+title = "Zmierz jeszcze raz"
+text = "Zatrzymaj sesję ({key:stop}), uruchom debugger ponownie ({key:debug}), pozwól biec kilka sekund i pokaż wynik ({key:profile.stop}). Profil jest nowy: slow jest teraz dużo mniejsze, a fast ma większy udział w znacznie krótszej pętli."
+[step.goal]
+kind = "profile"
+text = "Pobrano nowy wynik profilera"
+
+[[step]]
+title = "Czego się nauczyłeś"
+text = "Najpierw mierz, potem optymalizuj gorącą procedurę. Profil i oś rastra zostają do Debugowanie > Wyczyść profil i Wyczyść oś rastra albo do przebudowy, która przesuwa kod. Rozdział 12 podręcznika ma szczegóły, a karta Mapa ciepła panelu pokazuje też dokładne wykonane instrukcje całego przebiegu."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, aby zakończyć"

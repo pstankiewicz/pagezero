@@ -1,5 +1,6 @@
 id = "asm"
 kind = "asm"
+order = 3
 title = "Assembler: border flash, raster bar, sprite, debugger"
 summary = "Four chapters in 6502 assembler with the built-in assembler: flash the border, draw a raster bar with an interrupt, move a sprite, and use the debugger."
 

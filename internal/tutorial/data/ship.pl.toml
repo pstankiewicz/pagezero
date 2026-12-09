@@ -1,0 +1,80 @@
+id = "ship"
+kind = "asm"
+order = 8
+title = "Wydaj program: dysk, inspektor, paczka"
+summary = "Zamień program w obraz dysku .d64 wbudowanym zapisem dysków, zajrzyj do dysku i do .prg wbudowanymi przeglądarkami i zapisz cały projekt w jednym pliku .pzproj. Bez zewnętrznych narzędzi."
+
+[[file]]
+path = "pagezero.toml"
+text = '''name = "ship"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "disk"
+output = "build/ship.d64"
+disk_name = "ship it"
+programs = [{ target = "main", name = "hello" }]
+'''
+
+[[step]]
+chapter = "1. Dysk"
+title = "Program do wydania"
+text = """Projekt ma dwa cele, jak widać w pagezero.toml: main, czyli program, i disk, czyli obraz .d64 z tym programem. Najpierw napisz coś do wydania. Wpisz na końcu src/main.asm:
+
+loop    inc $d021
+        jmp loop"""
+solution = """loop    inc $d021
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+text = "Pętla z INC $D021 jest w programie"
+
+[[step]]
+title = "Zapisz obraz dysku"
+text = "Wybierz Budowanie > Przebuduj wszystko ({key:rebuildAll}). Buduje każdy cel: program build/main.prg, a potem obraz dysku build/ship.d64 z programem jako hello. PageZero zapisuje obrazy dysków sam, bez c1541."
+[step.goal]
+kind = "file"
+file = "build/ship.d64"
+min = 1024
+text = "build/ship.d64 istnieje"
+
+[[step]]
+title = "Zajrzyj do dysku"
+text = "Otwórz build/ship.d64 z eksploratora. Karta dysku pokazuje po lewej katalog (hello, PRG), a po prawej BAM: każdy sektor w kolorze pliku, do którego należy. Kliknij hello, żeby zobaczyć jego sektory."
+[step.goal]
+kind = "view"
+match = "disk"
+text = "Obraz dysku jest pokazany w karcie dysku"
+
+[[step]]
+chapter = "2. Wnętrze programu"
+title = "Inspektor .prg"
+text = "Otwórz build/main.prg z eksploratora. Plik .prg otwiera się w inspektorze tylko do odczytu zamiast jako tekst: adres wczytania, rozmiar, typ (program BASIC z SYS, czyli zalążek Twojego programu w asemblerze), listing BASIC, deasemblacja od punktu wejścia i zrzut szesnastkowy."
+[step.goal]
+kind = "view"
+match = "prg"
+text = "Inspektor .prg jest pokazany"
+
+[[step]]
+title = "Odzyskaj źródło"
+text = "Przy pokazanym inspektorze wybierz Budowanie > Eksportuj deasemblację PRG jako źródło ({key:prg.exportSource}). Zapisuje build/main.asm obok programu i otwiera go: przydatne dla programów, które masz tylko jako .prg. Istniejący plik nigdy nie jest nadpisywany."
+[step.goal]
+kind = "file"
+file = "build/main.asm"
+min = 1
+text = "build/main.asm istnieje"
+
+[[step]]
+chapter = "3. Jeden plik"
+title = "Eksport paczki projektu"
+text = "Wybierz Plik > Eksportuj paczkę projektu ({key:project.export}) i wskaż miejsce. Cały projekt trafia do jednego pliku .pzproj (bez .git, build/ i tego, co pomija .gitignore), z manifestem; możesz go komuś wysłać i otworzyć przez Plik > Importuj paczkę projektu. Pakowanie samego programu crunchem wymaga zewnętrznego pakera, takiego jak exomizer, więc nie jest częścią tego samouczka: zobacz rozdział 8.5 podręcznika."
+[step.goal]
+kind = "export"
+text = "Paczka projektu została zapisana"

@@ -1,5 +1,6 @@
 id = "basic"
 kind = "basic"
+order = 2
 title = "BASIC: hello, colours, loops and a sprite"
 summary = "Four short chapters in BASIC V2: print text, change the border colour, loop, and move a sprite onto the screen."
 
@@ -10,7 +11,7 @@ text = """A BASIC program is a list of numbered lines. The file src/main.bas is 
 
 20 print "hello, world"
 
-Type it below the first line (or press Insert solution)."""
+Type it below the first line (or press Insert solution). If Edit > Auto Line Numbers (BASIC) is on, Enter at the end of a numbered line already writes the next number: then type only the text after it."""
 solution = '20 print "hello, world"'
 [step.goal]
 kind = "text"

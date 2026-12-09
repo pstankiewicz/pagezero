@@ -1,0 +1,80 @@
+id = "ship"
+kind = "asm"
+order = 8
+title = "Ship it: disk, inspector, package"
+summary = "Turn a program into a .d64 disk image with the built-in disk writer, look inside the disk and the .prg with the built-in viewers, and save the whole project as one .pzproj file. No external tools."
+
+[[file]]
+path = "pagezero.toml"
+text = '''name = "ship"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "disk"
+output = "build/ship.d64"
+disk_name = "ship it"
+programs = [{ target = "main", name = "hello" }]
+'''
+
+[[step]]
+chapter = "1. A disk"
+title = "A program to ship"
+text = """The project has two targets, as pagezero.toml shows: main, the program, and disk, a .d64 image with the program on it. First write something to ship. Type at the end of src/main.asm:
+
+loop    inc $d021
+        jmp loop"""
+solution = """loop    inc $d021
+        jmp loop
+"""
+[step.goal]
+kind = "text"
+text = "The loop with INC $D021 is in the program"
+
+[[step]]
+title = "Write the disk image"
+text = "Choose Build > Rebuild All ({key:rebuildAll}). It builds every target: the program build/main.prg and then the disk image build/ship.d64 with the program on it as hello. PageZero writes disk images itself, with no c1541."
+[step.goal]
+kind = "file"
+file = "build/ship.d64"
+min = 1024
+text = "build/ship.d64 exists"
+
+[[step]]
+title = "Look inside the disk"
+text = "Open build/ship.d64 from the explorer. A disk tab shows the directory on the left (hello, a PRG) and the BAM on the right: every sector coloured by the file that owns it. Click hello to see its sectors lit."
+[step.goal]
+kind = "view"
+match = "disk"
+text = "A disk image is shown in a disk tab"
+
+[[step]]
+chapter = "2. Inside a program"
+title = "The .prg inspector"
+text = "Open build/main.prg from the explorer. A .prg opens in a read-only inspector instead of as text: its load address, size, the type (a BASIC program with a SYS, which is the stub of your assembler program), the BASIC listing, the disassembly from the entry point and a hex dump."
+[step.goal]
+kind = "view"
+match = "prg"
+text = "The .prg inspector is shown"
+
+[[step]]
+title = "Get the source back"
+text = "With the inspector shown, choose Build > Export PRG Disassembly as Source ({key:prg.exportSource}). It writes build/main.asm next to the program and opens it: handy for programs you have only as a .prg. An existing file is never overwritten."
+[step.goal]
+kind = "file"
+file = "build/main.asm"
+min = 1
+text = "build/main.asm exists"
+
+[[step]]
+chapter = "3. One file"
+title = "Export a project package"
+text = "Choose File > Export Project Package ({key:project.export}) and pick a place. The whole project goes into one .pzproj file (without .git, build/ and what .gitignore leaves out), with a manifest, which you can send to someone and open with File > Import Project Package. Packing the program itself with a cruncher needs an external packer such as exomizer, so it is not part of this tutorial: see section 8.5 of the manual."
+[step.goal]
+kind = "export"
+text = "A project package was written"

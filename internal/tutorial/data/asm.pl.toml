@@ -1,5 +1,6 @@
 id = "asm"
 kind = "asm"
+order = 3
 title = "Asembler: migająca ramka, pasek rastra, duszek, debugger"
 summary = "Cztery rozdziały w asemblerze 6502 z wbudowanym asemblerem: miganie ramką, pasek rastra z przerwaniem, ruch duszka i praca z debuggerem."
 
