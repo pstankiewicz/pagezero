@@ -12,9 +12,11 @@ import (
 // in the header, and no page is left for a word no machine has.
 func TestMachinePagesCoverEveryWord(t *testing.T) {
 	seen := map[string]bool{}
-	for _, d := range []*basic.Dialect{basic.BASIC35, basic.BASIC7} {
+	for _, d := range []*basic.Dialect{basic.BASIC35, basic.BASIC7, basic.X16} {
 		for _, w := range d.Words() {
-			seen[w.Text] = true
+			if d != basic.X16 {
+				seen[w.Text] = true
+			}
 			for _, lang := range []string{"en", "pl"} {
 				doc, ok := BASICDialect(lang, d.ID, w.Text)
 				if !ok {
@@ -38,6 +40,14 @@ func TestMachinePagesCoverEveryWord(t *testing.T) {
 	if _, ok := BASICDialect("en", "basic35", "dopen"); ok {
 		t.Error("DOPEN is not a BASIC 3.5 word")
 	}
+	for _, k := range Keys(x16Src) {
+		if _, ok := basic.X16.Lookup(k); !ok {
+			t.Errorf("X16 page %q is for no word", k)
+		}
+	}
+	if doc, ok := BASICDialect("en", "x16", "color"); !ok || !strings.Contains(doc.Markdown, "$CE $8D") || strings.Contains(doc.Markdown, "BASIC 3.5") {
+		t.Errorf("x16 color: %+v", doc)
+	}
 	if _, ok := BASICDialect("en", "basic7", "rlum"); ok {
 		t.Error("RLUM is not a BASIC 7.0 word")
 	}
@@ -45,7 +55,7 @@ func TestMachinePagesCoverEveryWord(t *testing.T) {
 
 // The numbered examples tokenize in their dialect without a diagnostic.
 func TestMachineExamplesTokenize(t *testing.T) {
-	for _, d := range []*basic.Dialect{basic.BASIC35, basic.BASIC7} {
+	for _, d := range []*basic.Dialect{basic.BASIC35, basic.BASIC7, basic.X16} {
 		for _, w := range d.Words() {
 			doc, ok := BASICDialect("en", d.ID, w.Text)
 			if !ok || doc.Example == "" || doc.Example[0] < '0' || doc.Example[0] > '9' {

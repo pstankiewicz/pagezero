@@ -29,6 +29,10 @@ func buildC(ctx context.Context, p *project.Project, t *project.Target, sources 
 	if err != nil {
 		return err
 	}
+	if p.Machine == "x16" && (t.Compiler == "" || t.Compiler == "auto") {
+		// cc65 is the one C compiler checked against the Commander X16.
+		kind = toolchain.CC65
+	}
 	adapter, _ := toolchain.CompilerByKind(kind)
 	if err := toolchain.CheckCompiler(kind, *programs); err != nil {
 		return fmt.Errorf("%w: %w", ErrCompilerMissing, err)

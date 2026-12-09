@@ -2,6 +2,7 @@ package zpasm
 
 import (
 	"fmt"
+	"pagezero/internal/m6502"
 	"strings"
 )
 
@@ -232,10 +233,13 @@ func tassCPU(a *asm, c *dctx) int32 {
 		a.errTok(st.OpTok, "usage: .cpu \"6502\"")
 		return c.i + 1
 	}
-	switch strings.ToLower(st.Args[0].Text) {
-	case "6502", "6502i", "6510", "default":
+	switch v, ok := m6502.ParseCPU(st.Args[0].Text); {
+	case !ok:
+		a.errTok(&st.Args[0], "zpasm supports the NMOS 6502/6510 (illegal opcodes included), the 65C02 and the WDC 65C02 (w65c02)")
+	case strings.EqualFold(st.Args[0].Text, "default"):
+		a.cpu = a.opt.CPU // the CPU of the command line, the machine's
 	default:
-		a.errTok(&st.Args[0], "zpasm supports only the NMOS 6502/6510 (illegal opcodes included)")
+		a.cpu = v
 	}
 	return c.i + 1
 }

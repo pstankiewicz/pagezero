@@ -1,0 +1,128 @@
+# Commander X16: RAM (layer ram). Source: X16 Programmer's Reference Guide,
+# chapter 8 (Memory Map) and chapter 5 (KERNAL: the API registers r0-r15).
+# The X16 relocates the zero page variables of the KERNAL and BASIC with its
+# linker; the guide documents areas, not each byte, and so does this file.
+
+@ ram 0000 RAM_BANK var
+en RAM bank register: the bank (0-255) shown in the window $A000-$BFFF. Bank 0 holds the KERNAL's and CMDR-DOS's variables; the KERNAL selects bank 1 for the user at start-up. 0 after a reset.
+pl Rejestr banku RAM: bank (0-255) widoczny w oknie $A000-$BFFF. Bank 0 trzyma zmienne KERNAL-a i CMDR-DOS; KERNAL przy starcie wybiera bank 1 dla użytkownika. 0 po resecie.
+
+@ ram 0001 ROM_BANK var
+en ROM bank register: the bank shown in the window $C000-$FFFF. 0 KERNAL, 4 BASIC (the bank a BASIC program runs with), 32-255 cartridge. Every system bank has the KERNAL jump table, so KERNAL calls work from any of them.
+pl Rejestr banku ROM: bank widoczny w oknie $C000-$FFFF. 0 KERNAL, 4 BASIC (bank, z którym działa program BASIC-a), 32-255 kartridż. Każdy bank systemowy ma tablicę skoków KERNAL-a, więc wywołania KERNAL-a działają z każdego z nich.
+
+@ ram 0002-0003 r0 ptr
+en KERNAL API register r0 (16 bits, low byte first): an argument or result of the KERNAL's own calls. r11-r15 are saved by the KERNAL's interrupt handler; r0-r5 carry the arguments of most calls.
+pl Rejestr API KERNAL-a r0 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a. r11-r15 zachowuje obsługa przerwań KERNAL-a; r0-r5 niosą argumenty większości wywołań.
+
+@ ram 0004-0005 r1 ptr
+en KERNAL API register r1 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r1 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0006-0007 r2 ptr
+en KERNAL API register r2 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r2 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0008-0009 r3 ptr
+en KERNAL API register r3 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r3 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 000A-000B r4 ptr
+en KERNAL API register r4 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r4 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 000C-000D r5 ptr
+en KERNAL API register r5 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r5 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 000E-000F r6 ptr
+en KERNAL API register r6 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r6 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0010-0011 r7 ptr
+en KERNAL API register r7 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r7 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0012-0013 r8 ptr
+en KERNAL API register r8 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r8 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0014-0015 r9 ptr
+en KERNAL API register r9 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r9 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0016-0017 r10 ptr
+en KERNAL API register r10 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r10 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0018-0019 r11 ptr
+en KERNAL API register r11 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r11 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 001A-001B r12 ptr
+en KERNAL API register r12 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r12 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 001C-001D r13 ptr
+en KERNAL API register r13 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r13 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 001E-001F r14 ptr
+en KERNAL API register r14 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r14 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0020-0021 r15 ptr
+en KERNAL API register r15 (16 bits, low byte first): an argument or result of the KERNAL's own calls.
+pl Rejestr API KERNAL-a r15 (16 bitów, najpierw młodszy bajt): argument lub wynik wywołań KERNAL-a.
+
+@ ram 0022-007F - free
+en Zero page free for the user.
+pl Strona zerowa wolna dla użytkownika.
+
+@ ram 0080-009C - sys
+en Zero page used by the KERNAL and CMDR-DOS.
+pl Strona zerowa używana przez KERNAL i CMDR-DOS.
+
+@ ram 009D-00A8 - sys
+en Zero page reserved for CMDR-DOS and BASIC.
+pl Strona zerowa zarezerwowana dla CMDR-DOS i BASIC-a.
+
+@ ram 00A9-00D3 - sys
+en Zero page used by the math library (and BASIC). A machine code program that does not use the math library may use it.
+pl Strona zerowa używana przez bibliotekę matematyczną (i BASIC). Program w kodzie maszynowym, który nie używa biblioteki matematycznej, może z niej korzystać.
+
+@ ram 00D4-00FF - basic
+en Zero page used by BASIC; a machine code program that does not return to BASIC may use it.
+pl Strona zerowa używana przez BASIC; program w kodzie maszynowym, który nie wraca do BASIC-a, może z niej korzystać.
+
+@ ram 0100-01FF - stack
+en CPU stack.
+pl Stos procesora.
+
+@ ram 0200-03FF - sys
+en KERNAL and BASIC variables and vectors (the IRQ vector CINV is at $0314, as on the C64).
+pl Zmienne i wektory KERNAL-a i BASIC-a (wektor IRQ CINV jest pod $0314, jak w C64).
+
+@ ram 0400-07FF - free
+en Free RAM for machine code or data, the X16's counterpart of the C64's $C000-$CFFF: a good place for helper routines called from BASIC.
+pl Wolny RAM na kod maszynowy lub dane, odpowiednik obszaru $C000-$CFFF w C64: dobre miejsce na procedury pomocnicze wywoływane z BASIC-a.
+
+@ ram 0800 - basic
+en The zero byte in front of the BASIC program.
+pl Bajt zerowy przed programem w BASIC-u.
+
+@ ram 0801-9EFF - basic
+en BASIC program text, then its variables, arrays and strings; free for machine code when BASIC is not used. A PRG built for the X16 usually loads at $0801 with a BASIC line that starts it (SYS 2061).
+pl Tekst programu w BASIC-u, a za nim zmienne, tablice i łańcuchy; wolne dla kodu maszynowego, gdy BASIC nie jest używany. PRG dla X16 zwykle ładuje się pod $0801 z linią BASIC-a, która go uruchamia (SYS 2061).
+
+@ ram 9F00-9FFF - unused
+en No RAM: the I/O area is here (VIAs, VERA, YM2151, expansion I/O).
+pl Brak RAM-u: tu jest obszar we/wy (VIA, VERA, YM2151, we/wy rozszerzeń).
+
+@ ram A000-BFFF - buf
+en Banked RAM window: 8 KB of the RAM bank set in $00 (up to 256 banks, 2 MB). Bank 0 belongs to the KERNAL ($A000-$BEFF; $BF00-$BFFF passes parameters between programs); banks 1-255 are the user's (on a 512 KB machine banks 64-255 are missing).
+pl Okno banków RAM: 8 KB banku RAM ustawionego w $00 (do 256 banków, 2 MB). Bank 0 należy do KERNAL-a ($A000-$BEFF; $BF00-$BFFF służy do przekazywania parametrów między programami); banki 1-255 są użytkownika (w maszynie z 512 KB brakuje banków 64-255).
+
+@ ram C000-FFFF - unused
+en No RAM: the window into the ROM banks (the bank in $01). Cartridge banks 32-255 may be RAM.
+pl Brak RAM-u: okno banków ROM (bank z $01). Banki kartridża 32-255 mogą być RAM-em.

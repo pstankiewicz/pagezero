@@ -242,7 +242,9 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if err := rejectMoSpeed(t, lang); err != nil {
 		return nil, err
 	}
-	if !mach.IsC64() && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart) {
+	// C builds for the X16 too, with cc65's cx16 target (see buildC).
+	cOK := lang == project.LangC && mach.ID == "x16"
+	if !mach.IsC64() && !cOK && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart) {
 		return nil, toolchain.NewKeyed("bld_c64_only", string(lang), "build: language %q builds for the C64 only, not for the %s", lang, mach.Name)
 	}
 	debug := prof == project.ProfileDebug
@@ -440,7 +442,7 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	}
 	req := toolchain.Request{
 		Root: p.Root, Sources: sources, Output: output, Defines: defines,
-		DebugInfo: debug, FoldCase: project.FoldCase(),
+		DebugInfo: debug, FoldCase: project.FoldCase(), CPU: MachineCPU(p),
 	}
 	plan, err := adapter.Plan(req, *programs)
 	if err != nil {

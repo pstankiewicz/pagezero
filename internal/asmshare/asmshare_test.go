@@ -389,7 +389,7 @@ func TestOptionsFieldsCovered(t *testing.T) {
 	for i := range ty.NumField() {
 		names = append(names, ty.Field(i).Name)
 	}
-	if got := strings.Join(names, ","); got != "Dialect,Entry,Files,Defines,MaxPasses,MaxStatements,MaxFileSize" {
+	if got := strings.Join(names, ","); got != "Dialect,Entry,Files,Defines,MaxPasses,MaxStatements,MaxFileSize,CPU" {
 		t.Fatalf("zpasm.Options has the fields %s: add the new ones to asmshare.key", got)
 	}
 }

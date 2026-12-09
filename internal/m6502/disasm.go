@@ -117,6 +117,13 @@ func Disassemble(mem []byte, addr uint16, n int, labels func(uint16) (string, bo
 // shown as ".byte" lines of up to 8 bytes (never across the range's end),
 // not decoded.
 func DisassembleWith(mem []byte, addr uint16, n int, labels func(uint16) (string, bool), data DataMarker) []Instr {
+	return DisassembleCPU(NMOS6502, mem, addr, n, labels, data)
+}
+
+// DisassembleCPU is DisassembleWith for a CPU variant: the 65C02 decodes
+// its own instructions and modes (STZ, (zp), BBR0 zp,label).
+func DisassembleCPU(cpu Variant, mem []byte, addr uint16, n int, labels func(uint16) (string, bool), data DataMarker) []Instr {
+	table := TableFor(cpu)
 	if n > maxDisasm {
 		n = maxDisasm
 	}
@@ -148,7 +155,7 @@ func DisassembleWith(mem []byte, addr uint16, n int, labels func(uint16) (string
 			off += in.Size
 			continue
 		}
-		op := Opcodes[mem[off]]
+		op := table[mem[off]]
 		size := int(op.Size)
 		if off+size > len(mem) { // cut short
 			decodeData(&in, mem[off:])
@@ -319,6 +326,13 @@ func formatInstr(in *Instr, pc, lo, word uint16, name func(uint16) (string, bool
 		operand = "(" + addr(lo, true) + "),Y"
 	case Relative:
 		operand = addr(pc+2+uint16(int16(int8(lo))), false)
+	case IndirectZP:
+		operand = "(" + addr(lo, true) + ")"
+	case IndirectAbsX:
+		operand = "(" + addr(word, false) + ",X)"
+	case ZeroPageRelative:
+		zp := addr(lo, true)
+		operand = zp + "," + addr(pc+3+uint16(int16(int8(word>>8))), false)
 	}
 	if operand == "" {
 		return op.Mnemonic

@@ -133,6 +133,11 @@ type Options struct {
 	MaxStatements int
 	// MaxFileSize bounds one source file (default 4 MB).
 	MaxFileSize int
+	// CPU is the processor the source is for at its start (the machine's:
+	// the 65C02 on the Commander X16); !cpu and .cpu change it. A file
+	// for the NMOS 6502 that does not name "65c02" anywhere reads the
+	// 65C02's mnemonics (STZ, BRA, ...) as labels, as before.
+	CPU m6502.Variant
 }
 
 // MaxLiveSource bounds the total source text (the entry and everything it

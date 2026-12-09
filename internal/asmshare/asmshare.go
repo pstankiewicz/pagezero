@@ -34,6 +34,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pagezero/internal/m6502"
 	"pagezero/internal/zpasm"
 )
 
@@ -117,10 +118,11 @@ type key struct {
 	maxFile    int
 	limit      int
 	hasDefines bool
+	cpu        m6502.Variant
 }
 
 func keyOf(opt *zpasm.Options, limit int) key {
-	k := key{entry: opt.Entry, dialect: opt.Dialect, maxPasses: opt.MaxPasses, maxStmts: opt.MaxStatements, limit: limit}
+	k := key{entry: opt.Entry, dialect: opt.Dialect, maxPasses: opt.MaxPasses, maxStmts: opt.MaxStatements, limit: limit, cpu: opt.CPU}
 	// A per-file cap at or over the total limit never acts: the limit
 	// refuses such a file first.
 	if opt.MaxFileSize > 0 && (limit <= 0 || opt.MaxFileSize < limit) {
@@ -135,7 +137,7 @@ func keyOf(opt *zpasm.Options, limit int) key {
 func (k *key) equal(o *key) bool {
 	return k.entry == o.entry && k.dialect == o.dialect && k.maxPasses == o.maxPasses &&
 		k.maxStmts == o.maxStmts && k.maxFile == o.maxFile && k.limit == o.limit &&
-		k.hasDefines == o.hasDefines && maps.Equal(k.defines, o.defines)
+		k.hasDefines == o.hasDefines && maps.Equal(k.defines, o.defines) && k.cpu == o.cpu
 }
 
 // read is one answer of a source: a text (ReadString) or bytes (ReadFile),

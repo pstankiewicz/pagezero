@@ -43,6 +43,7 @@ const (
 	simonsSrc = "simons"
 	tsbSrc    = "tsb"
 	cbmSrc    = "cbm"
+	x16Src    = "x16"
 	sbasSrc   = "sbasic"
 )
 
@@ -235,9 +236,18 @@ func Structured(lang, word string) (Doc, bool) {
 	return Doc{Title: strings.ToUpper(e.keys[0]), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
 }
 
-// machinePage is the page of a word of BASIC 3.5 or 7.0.
+// machineSrc is the data file of a machine's BASIC: the X16's words have
+// pages of their own (COLOR, CHAR, JOY ... mean other things there).
+func machineSrc(d *basic.Dialect) string {
+	if d == basic.X16 {
+		return x16Src
+	}
+	return cbmSrc
+}
+
+// machinePage is the page of a word of BASIC 3.5, 7.0 or the X16's BASIC.
 func machinePage(lang string, d *basic.Dialect, w string) (Doc, bool) {
-	f, lbl := load(cbmSrc), load(lblSrc)
+	f, lbl := load(machineSrc(d)), load(lblSrc)
 	e := f.index[w]
 	x, own := d.Lookup(w)
 	if e == nil || !own {
@@ -267,7 +277,7 @@ func Summary(lang string, d *basic.Dialect, word string) string {
 	if _, ok := d.Lookup(word); !ok {
 		return ""
 	}
-	e := load(cbmSrc).index[word]
+	e := load(machineSrc(d)).index[word]
 	if e == nil {
 		return ""
 	}

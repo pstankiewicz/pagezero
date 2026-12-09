@@ -180,6 +180,10 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_c128_basic_title")
 	case "c128-asm":
 		return s.tr.T("template_c128_asm_title")
+	case "x16-basic":
+		return s.tr.T("template_x16_basic_title")
+	case "x16-asm":
+		return s.tr.T("template_x16_asm_title")
 	}
 	return id
 }
@@ -220,6 +224,10 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_c128_basic_desc")
 	case "c128-asm":
 		return s.tr.T("template_c128_asm_desc")
+	case "x16-basic":
+		return s.tr.T("template_x16_basic_desc")
+	case "x16-asm":
+		return s.tr.T("template_x16_asm_desc")
 	}
 	return ""
 }

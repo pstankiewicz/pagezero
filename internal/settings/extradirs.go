@@ -37,6 +37,9 @@ func standardDirs(root, goos string) []string {
 			"/Applications/VICE*.app/Contents/MacOS",
 			"/Applications/VICE*/bin",
 			"/Applications/VICE*/x64sc.app/Contents/MacOS",
+			// The Commander X16 emulator's macOS zip unpacks to a folder
+			// with x16emu and its ROM.
+			"/Applications/x16emu*",
 		} {
 			m, err := filepath.Glob(filepath.Join(root, pat))
 			if err != nil {

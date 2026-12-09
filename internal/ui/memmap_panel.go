@@ -90,6 +90,8 @@ func (s *state) romName(id string) string {
 		return s.tr.T("memmap_rom_expio")
 	case "nomem":
 		return s.tr.T("memmap_rom_nomem")
+	case "rombank":
+		return s.tr.T("memmap_rom_rombank")
 	}
 	return id
 }
@@ -104,6 +106,8 @@ func (s *state) regionName(id string) string {
 		return s.tr.T("memmap_region_system")
 	case "screen":
 		return s.tr.T("memmap_region_screen")
+	case "rambank":
+		return s.tr.T("memmap_region_rambank")
 	}
 	return id
 }

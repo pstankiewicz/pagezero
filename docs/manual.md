@@ -49,6 +49,7 @@ Contents:
     - 8.7 [One file for a project (`.pzproj`) and portability](#87-one-file-for-a-project-pzproj-and-portability)
     - 8.8 [VIC-20 projects](#88-vic-20-projects)
     - 8.9 [Plus/4 and C128 projects](#89-plus4-and-c128-projects)
+    - 8.10 [Commander X16 projects](#810-commander-x16-projects)
 9. [The window and the editor](#9-the-window-and-the-editor)
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
@@ -1117,6 +1118,7 @@ A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-mus
 | VIC-20 machine code (hello), with a choice of RAM expansion | nothing (VICE's `xvic` to run) |
 | Plus/4 BASIC 3.5 (bouncing ball), Plus/4 machine code (hello) | nothing (VICE's `xplus4` to run) |
 | C128 BASIC 7.0 (bouncing ball), C128 machine code (hello) | nothing (VICE's `x128` to run) |
+| Commander X16 BASIC (bouncing ball), Commander X16 machine code (VERA hello) | nothing (x16emu to run, [section 8.10](#810-commander-x16-projects)) |
 
 The templates that need a compiler or Java were not built here with those
 tools; the ones that need nothing build with the built-in tools.
@@ -1349,6 +1351,68 @@ import, the Ultimate, the C64 screen, SID and graphics tabs of the debugger,
 the run time watch of a plain run and debugging BASIC line by line. The
 machine code assistant leaves out its checks that know the C64's memory map
 (writes under its ROMs, its interrupt sources, segments over its ROMs).
+
+### 8.10 Commander X16 projects
+
+A project with `machine = "x16"` builds for the Commander X16 and runs in
+the X16's own emulator, `x16emu` (not VICE; get it from the X16 community's
+releases, version r49 or later; its ROM comes with it and is never part of
+PageZero). Set the program in `File > Settings` (`x16emu (Commander X16)`) or
+in `settings.toml` as `[vice] x16 = "..."`, the table that holds the
+emulators; without it PageZero looks for `x16emu` in `PATH`, the Homebrew
+folders and, on macOS, `/Applications/x16emu*`.
+
+- **CPU.** The X16 has a 65C02. The built-in assembler takes the 65C02
+  instructions (`BRA`, `STZ`, `PHX`, `TRB`, `TSB`, `RMB`/`SMB`, `BBR`/`BBS`,
+  `WAI`, `STP`, `(zp)`, `JMP (abs,X)`, `INC`/`DEC` of A) without a `!cpu` line; ACME
+  gets `--cpu 65c02`, 64tass `--m65c02`, and ca65 assembles and links with
+  cc65's `cx16` target (`cx16-asm.cfg`, `cx16.lib`, the same `$0801` BASIC
+  stub as on the C64). The gutter's cycle counts are the 6502's.
+- **BASIC.** A `.bas` file of an X16 project is X16 BASIC without a
+  `#dialect` line: BASIC V2 plus the X16's words (`SCREEN`, `COLOR`,
+  `LOCATE`, `CLS`, `VPOKE`, `VPEEK`, `FMNOTE`, `PSGNOTE`, `BLOAD`, `SLEEP`,
+  `SPRITE`, `MOVSPR`, `TILE`, `HEX$`, `MOD` and the rest), tokenized as the
+  X16 ROM does: `$CE` and a second byte. The editor colours them, completion
+  offers them and F1 has a page for each, in English and Polish. The program
+  loads at `$0801`.
+- **C.** C builds with cc65's `cx16` target (`#include <cx16.h>`); oscar64
+  and llvm-mos were not checked against the X16, so a target that names
+  them is refused.
+- **Run.** PageZero starts `x16emu -prg <file> -run -scale 2`, in the
+  project folder (`-fsroot`), with `-sound none` when the sound is off.
+  Shift+F5 stops it and a second run replaces it. Restart Program starts it
+  again with the last build. x16emu takes a PRG only: a disk or cartridge
+  target is refused.
+- **Debug.** x16emu has no remote interface: no monitor socket and no GDB
+  stub (its `-testbench` mode has no breakpoints or stepping). PageZero's
+  debugger therefore does not work with the X16. `Debug` starts x16emu with
+  its own debugger on (`-debug`), stopped at the address of the first
+  enabled breakpoint of the build when there is one; step, look at memory
+  and set more breakpoints there (F12 opens it, the `STP` instruction
+  breaks into it). PageZero's debugger panels stay empty, and the status
+  bar says so. Debugging BASIC line by line is refused as on the other
+  machines.
+- **Memory documentation.** F1 and the hover describe the X16's cells in
+  English and Polish: the zero page (RAM and ROM bank registers at `$00`
+  and `$01`, the KERNAL's virtual registers `r0`-`r15` at `$02`-`$21`, the
+  user area `$22`-`$7F`), the memory map (BASIC `$0801`-`$9EFF`, the I/O
+  area, banked RAM at `$A000`-`$BFFF`, banked ROM at `$C000`-`$FFFF`), the
+  KERNAL jump table (also the X16's own calls at `$FEA8` and up), the two
+  VIAs, VERA (every register, with the `DCSEL` pages), the YM2151 and the
+  emulator's registers at `$9FB0`.
+- **Memory map, I/O panel, completion.** The memory map shows the I/O
+  area, the banked RAM window and the banked ROM; the I/O panel and the
+  completion of register names (`VERA_ADDR_L`, `VIA1_PRA`, `YM_DATA`) use
+  the X16's chips. The timing is VGA at 8 MHz (254 cycles, 525 lines).
+- **Templates.** `Commander X16 BASIC (bouncing ball)` and `Commander X16
+  machine code (VERA hello)`, which writes its text straight into VERA's
+  text screen ([section 8.3](#83-templates)).
+
+What is for the C64 only is off in an X16 project as on the VIC-20
+([section 8.8](#88-vic-20-projects)), except C (with cc65) and ca65: Prog8,
+MOSpeed, packing, cartridges, Simons' BASIC and TSB, tunes, SID chips and
+tile exports, the SID panel and SID tools, the graphics editors, the
+Ultimate and everything of PageZero's debugger (see Debug above).
 
 ## 9. The window and the editor
 
@@ -3811,8 +3875,13 @@ These items of the design are not implemented in this version:
 - Disk images: decoding turbo tape formats (they show as unknown blocks) and
   writing them; a `.tap` is written, not edited (a `.t64` is edited in the
   disk tab).
-- Other machines than the C64, the VIC-20, the Plus/4 and the C128 (C128
-  mode); the C128's VDC screen and its Z80 are not shown by the debugger.
+- Other machines than the C64, the VIC-20, the Plus/4, the C128 (C128
+  mode) and the Commander X16; the C128's VDC screen and its Z80 are not
+  shown by the debugger.
+- Debugging Commander X16 programs in PageZero: x16emu has no remote
+  interface, so `Debug` starts x16emu's own debugger
+  ([section 8.10](#810-commander-x16-projects)). oscar64 and llvm-mos for
+  the X16, and 65C02 cycle counts in the gutter.
 - In the Git panel: moving submodules and interactive rebase (listing,
   updating, adding and removing submodules, cherry-pick and revert are done).
 - Apple notarization and Windows code signing.
@@ -3842,6 +3911,12 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   `x128` on macOS (the templates under the debugger, a BASIC program of each
   machine, documented cells read back from the running machine). Real
   machines were not tried.
+- **Commander X16** projects were built with the built-in assembler, ACME
+  0.97, 64tass 1.60, ca65 and cc65 2.18 (`cx16` target); the X16 BASIC
+  tokens were checked against the token tables of the x16-rom source. x16emu
+  was **not** run by the developers (it was not installed on the test
+  machine): the launch was tested with a stand-in script, and the test with
+  the real emulator (`PAGEZERO_X16_TESTS=1`) has not been run yet.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and

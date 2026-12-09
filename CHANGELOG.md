@@ -29,6 +29,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   image gets an Install or Locate… button. New settings table `[images]` for
   the images of languages planned later.
 
+- Commander X16 projects (`machine = "x16"`), run in x16emu (`[vice] x16`
+  in the settings, `x16emu (Commander X16)` in `File > Settings`): X16 BASIC
+  (V2 plus the X16 ROM's `$CE` words) with colouring, completion and help in
+  English and Polish; the 65C02 in the built-in assembler (opcodes, cycles,
+  disassembly, `!cpu 65c02` / `.cpu "65c02"` for any machine) and the CPU
+  options of ACME, 64tass and ca65 (`cx16` target); C with cc65's `cx16`
+  target; BASIC and VERA machine code templates; memory documentation, the
+  memory map and the I/O panel with the X16's banked RAM and ROM, VIAs,
+  VERA and YM2151. x16emu has no remote interface: `Debug` starts its own
+  debugger at the first breakpoint, and PageZero's debugger stays off. What
+  only a C64 does is refused, as on the VIC-20.
 - Code coverage (`Debug > Start Code Coverage`, `Stop Code Coverage`, `Clear
   Code Coverage`, the Coverage dock tab, `View > Show Code Coverage`): VICE's
   profiler counts every executed instruction, so the set of lines that ran is

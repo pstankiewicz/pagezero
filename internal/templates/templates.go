@@ -82,6 +82,8 @@ var all = []Template{
 	{ID: "plus4-asm", dir: "plus4-asm", Machine: machine.Plus4ID},
 	{ID: "c128-basic", dir: "c128-basic", Machine: machine.C128ID},
 	{ID: "c128-asm", dir: "c128-asm", Machine: machine.C128ID},
+	{ID: "x16-basic", dir: "x16-basic", Machine: machine.X16ID},
+	{ID: "x16-asm", dir: "x16-asm", Machine: machine.X16ID},
 }
 
 // All lists the templates in the order the dialog shows them.

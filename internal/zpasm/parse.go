@@ -60,6 +60,7 @@ type srcFile struct {
 	path  string // project-relative, slash separated
 	dir   string
 	text  string
+	cmos  bool // read the 65C02's mnemonics (see Options.CPU)
 	toks  []Token
 	stmts []Stmt
 	errs  []Diagnostic // lexer and block structure errors
@@ -88,13 +89,13 @@ func (f *srcFile) errAt(line, col int32, msg string) {
 }
 
 // parseFile lexes and splits a file into statements.
-func parseFile(path, text string, d Dialect) *srcFile {
-	f := &srcFile{path: path, text: text}
+func parseFile(path, text string, d Dialect, cmos bool) *srcFile {
+	f := &srcFile{path: path, text: text, cmos: cmos}
 	if i := strings.LastIndexByte(path, '/'); i >= 0 {
 		f.dir = path[:i]
 	}
 	var lerrs []lexErr
-	f.toks, lerrs = lex(text, d)
+	f.toks, lerrs = lexCPU(text, d, cmos)
 	for _, e := range lerrs {
 		f.errAt(e.line, e.col, e.msg)
 	}
@@ -194,7 +195,7 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		t := &seg[0]
 		switch {
 		case t.Kind == tIdent && !(d == ACME && t.Text[0] == '!') && !(d == Tass64 && t.Text[0] == '.' && isDirectiveName(t.Text)) &&
-			!isMnemonic(t.Text):
+			!isMnemonicCPU(t.Text, f.cmos):
 			st.Label = t
 			i = 1
 			if d == Tass64 && i < len(seg) && seg[i].is(":") && seg[i].Flags&fSpace == 0 {
@@ -242,7 +243,7 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 			st.Kind = kMacroCall
 			st.Op = r0.Text[1:]
 		}
-	case r0.Kind == tIdent && isMnemonic(r0.Text):
+	case r0.Kind == tIdent && isMnemonicCPU(r0.Text, f.cmos):
 		st.Kind = kInstr
 		st.Op = lowerASCII(r0.Text)
 		st.Args = rest[1:]
