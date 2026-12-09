@@ -14,6 +14,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_file_open")
 	case ide.CmdFileOpenFolder:
 		return s.tr.T("cmd_file_openFolder")
+	case ide.CmdFilePrgToProject:
+		return s.tr.T("cmd_file_prgToProject")
 	case ide.CmdFileCloseFolder:
 		return s.tr.T("cmd_file_closeFolder")
 	case ide.CmdFileSave:
