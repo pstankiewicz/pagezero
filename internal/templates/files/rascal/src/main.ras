@@ -2,8 +2,7 @@ program Hello;
 var
 	i : byte = 0;
 
-// Turbo Rascal, built by TRSE: set tools.trse in the settings (Tools window)
-// and start TRSE once, so that it writes its settings.
+// Turbo Rascal, built by TRSE: set tools.trse in the settings (Tools window).
 
 begin
 	ClearScreen(key_space, screen_char_loc);

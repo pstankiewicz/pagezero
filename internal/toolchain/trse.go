@@ -14,22 +14,26 @@ import (
 //
 //	trse -cli op=project project=<file.trse> input_file=<main.ras>
 //
-// read from TRSE's own source (source/misc/cli.cpp, sourcebuilder.cpp):
+// checked against the TRSE nightly build of 2026-12 (macOS arm64):
 //   - the parameters are name=value words (no spaces around "="); "op" and
 //     "input_file" are required, "project" is the project file (an INI file
-//     with at least "system = C64"), "settings" optionally names a trse.ini;
-//     without it TRSE reads trse.ini of its settings folder, which exists
-//     once TRSE has been started as a window at least once;
-//   - the working directory is the project folder: units (@use) and
-//     included files are looked for there, and input_file is relative to it;
+//     with at least "system = C64"), "settings" names a trse.ini. Without
+//     "settings" TRSE reads the trse.ini a windowed run wrote, and when there
+//     is none prints "Could not load TRSE settings!" and exits with status 0;
+//     PageZero therefore always passes its own (TrseSettingsText);
+//   - the working directory is the project folder: units (@use "x" reads
+//     x.tru) and included files are looked for there, and input_file is
+//     relative to it;
 //   - the program is written next to the source with the extension changed
 //     (main.ras gives main.prg), with main.asm, and main.sym (VICE labels,
 //     "al  $0810 .name") when the project says output_debug_symbols = 1;
 //   - nothing is printed on success but "Compiling ..."; on failure the exit
 //     status is 1 and the text holds "Error during parsing" (or "... build
-//     (codegen) :"), optionally " in file : <name>", then "Fatal error  on
-//     line: N" and the message on the next line; warnings read
-//     "Warning at line N in file 'name': text".
+//     (codegen) :"), optionally " in file : <name>", then "Fatal error on
+//     line: N" and the message on the next line, followed by "Parse time:";
+//     the whole block is printed twice. A source that compiles but cannot be
+//     assembled prints no error text but "QIODevice::read ...". Warnings
+//     read "Warning at line N in file 'name': text".
 
 // TRSE is the identifier of the TRSE toolchain (the diagnostic tool is
 // "trse").
@@ -50,8 +54,8 @@ type TrseRequest struct {
 	Output string
 	// ProjectFile is the absolute path of the .trse project file.
 	ProjectFile string
-	// Settings is the absolute path of a trse.ini to use, or empty for the
-	// one TRSE finds itself.
+	// Settings is the absolute path, inside Root, of the trse.ini to use
+	// (see TrseSettingsText), or empty for the one TRSE finds itself.
 	Settings string
 }
 
@@ -96,6 +100,12 @@ func TrseProjectText() string {
 	}, "\n")
 }
 
+// TrseSettingsText is the trse.ini PageZero passes with settings=: without a
+// settings file the CLI stops with "Could not load TRSE settings!" (and exit
+// status 0) until TRSE has run as a window, and its default assembler, DASM,
+// is not part of the download. OrgAsm is built into TRSE.
+func TrseSettingsText() string { return "assembler = OrgAsm\n" }
+
 // PlanTrse builds the single step: trse in the project folder.
 func PlanTrse(r TrseRequest, t TrseTools) (Plan, TrseFiles, error) {
 	var zero TrseFiles
@@ -128,10 +138,11 @@ func PlanTrse(r TrseRequest, t TrseTools) (Plan, TrseFiles, error) {
 	}
 	args := []string{"-cli", "op=project", "project=" + prj, "input_file=" + src}
 	if r.Settings != "" {
-		if !filepath.IsAbs(r.Settings) || strings.ContainsAny(r.Settings, " =\t") {
-			return Plan{}, zero, errors.New("the TRSE settings path cannot be used")
+		set, err := rel(r.Settings)
+		if err != nil {
+			return Plan{}, zero, err
 		}
-		args = append(args, "settings="+r.Settings)
+		args = append(args, "settings="+set)
 	}
 	f := TrseNames(r.Source)
 	a := Artifacts{PRG: r.Output, Labels: f.Sym}
@@ -175,23 +186,40 @@ func TrseParse(output string, m Mapper, main string) []Diagnostic {
 			_, n, _ := strings.Cut(line, "on line:")
 			ln, _ := strconv.Atoi(strings.TrimSpace(n))
 			msg := ""
+			// an error in a unit is reported on the line of its @use; a line
+			// names the unit and the line inside it
+			uf, uln := "", 0
 			for j := i + 1; j < len(lines); j++ {
 				t := strings.TrimSpace(stripANSI(lines[j]))
+				// the timing text follows the message, on its line or at the
+				// end of it
+				last := false
+				if k := strings.Index(t, "Parse time:"); k >= 0 {
+					t, last = strings.TrimSpace(t[:k]), true
+				}
 				if t == "" {
-					if msg != "" {
+					if msg != "" || last {
 						break
 					}
 					continue
 				}
-				if strings.HasPrefix(t, "Fatal error") || strings.HasPrefix(t, "Error during") {
+				if strings.HasPrefix(t, "Fatal error") || strings.HasPrefix(t, "Error during parsing") {
 					break
+				}
+				if r, ok := strings.CutPrefix(t, "Error during compiling the Turbo Rascal Unit file :"); ok {
+					if name, after, ok := strings.Cut(strings.TrimSpace(r), "' on line "); ok {
+						uf = strings.TrimPrefix(name, "'") + ".tru"
+						uln, _ = strconv.Atoi(strings.TrimSpace(after))
+					}
+					i = j
+					continue
 				}
 				if msg != "" {
 					msg += " "
 				}
 				msg += t
 				i = j
-				if len(msg) > 400 {
+				if last || len(msg) > 400 {
 					break
 				}
 			}
@@ -201,6 +229,9 @@ func TrseParse(output string, m Mapper, main string) []Diagnostic {
 			f := file
 			if f == "" {
 				f = main
+			}
+			if uf != "" {
+				f, ln = uf, uln
 			}
 			c.add(f, ln, 0, Error, msg)
 			file = ""
@@ -229,5 +260,23 @@ func TrseParse(output string, m Mapper, main string) []Diagnostic {
 			c.add(f, ln, 0, Warning, rest)
 		}
 	}
-	return c.out
+	return dedupe(c.out)
+}
+
+// dedupe drops repeated diagnostics: TRSE prints a failure once per pass.
+func dedupe(ds []Diagnostic) []Diagnostic {
+	out := ds[:0]
+	for _, d := range ds {
+		dup := false
+		for _, o := range out {
+			if o == d {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, d)
+		}
+	}
+	return out
 }

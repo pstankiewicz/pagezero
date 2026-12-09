@@ -10,6 +10,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+- TRSE builds no longer need TRSE to have been started as a window: PageZero
+  passes its own minimal `trse.ini` (`settings=`, OrgAsm assembler). Checked
+  against the real TRSE nightly: errors are no longer shown twice or with the
+  "Parse time" text, and an error inside a `.tru` unit points to the unit.
+  The real X16 templates were checked in x16emu r49.
+
 ### Added
 
 - Commodore 64 Logo as a second guest language (`.lgo`, `.logo`; target
