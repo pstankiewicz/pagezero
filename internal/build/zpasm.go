@@ -80,9 +80,9 @@ func (s projectSource) ReadFile(name string) ([]byte, error) {
 	return data, nil
 }
 
-// machineCPU is the processor of the project's machine for the assemblers
+// MachineCPU is the processor of the project's machine for the assemblers
 // ("65c02"), empty for the 6502 family.
-func machineCPU(p *project.Project) string {
+func MachineCPU(p *project.Project) string {
 	if m, ok := p.MachineProfile(); ok && m.CPU == toolchain.CPU65C02 {
 		return m.CPU
 	}
@@ -121,7 +121,7 @@ func buildZPAsm(ctx context.Context, p *project.Project, kind toolchain.Kind, t 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	cpu, _ := m6502.ParseCPU(machineCPU(p))
+	cpu, _ := m6502.ParseCPU(MachineCPU(p))
 	r := zpasm.Assemble(zpasm.Options{Dialect: dialect, Entry: entry, Files: src, Defines: defines, CPU: cpu})
 	for _, d := range r.Diagnostics {
 		sev := toolchain.Error
