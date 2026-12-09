@@ -812,7 +812,9 @@ path. Cancel starts nothing. Where the system has no folder window, a text
 field asks for the path instead (a temporary folder is suggested). It never
 writes into a folder that has files and never touches your projects. Each step says what to do and shows its goal with
 a check mark that is set by itself when the goal is met: the text is in the
-file, a build succeeded, the program was run, the debugger started, the
+file (when a step asks you to type code, all of it must be there and the last
+line must be finished with Enter, so the step does not move on while you are
+still typing; case and spaces do not matter), a build succeeded, the program was run, the debugger started, the
 program stopped at a breakpoint, or a byte of the running machine (read from
 VICE about twice a second, only while such a step is open; the read lets the program go on) has the value
 expected. **Next** moves on without the check, **Insert solution** types the
@@ -3376,6 +3378,12 @@ start-up errors there (on Windows there is no console window).
   names the key in `pagezero.toml`.
 - **Keyboard: Alt+Gr letters.** Ctrl+Alt is not used for shortcuts that matter
   on Windows, so Polish letters can be typed.
+- **PageZero closed by itself (a crash).** The Go stack of the crash is
+  appended to `crash.log` in the PageZero folder (macOS:
+  `~/Library/Application Support/pagezero`, Windows: `%AppData%\pagezero`,
+  Linux: `~/.config/pagezero`). The file holds only the stack, not your
+  files; it is removed again at a normal exit when empty and started afresh
+  when it grows over 256 KB. Attach it when you report the crash.
 - **A feature is missing.** See [section 24](#24-not-in-this-version).
 
 When asking for help, give the PageZero version (`pagezero -version`, or

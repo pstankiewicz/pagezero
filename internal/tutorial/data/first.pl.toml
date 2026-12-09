@@ -138,7 +138,6 @@ loop    jmp loop
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "#$80*sta$07f8*sta$d015*jmp"
 text = "Wskaźnik $07F8 jest ustawiony, a duszek 0 włączony w src/main.asm"
 
 [[step]]
@@ -156,7 +155,6 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "=$2000*!binary\"sprite.bin\""
 text = "src/main.asm wkłada sprite.bin pod $2000 przez !binary"
 
 [[step]]
@@ -293,7 +291,6 @@ sprite  !binary "sprite.bin"
 [step.goal]
 kind = "text"
 file = "src/main.asm"
-match = "jsr music_init*sta$0314*jsr music_play*!source\"music.asm\"*!binary\"sprite.bin\""
 text = "Przerwanie woła music_play, music.asm jest dołączony, a plik duszka nadal jest"
 
 [[step]]
