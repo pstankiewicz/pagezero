@@ -35,7 +35,6 @@ var english = map[string]string{
 	"cml_mixed":      "this line has no line number, the others have: it gets the next one",
 	"cml_number_max": "line number %s is over 9999",
 	"cml_number_ord": "line number %s does not follow the one before it",
-	"cml_group":      "COMAL",
 }
 
 // Keys lists the message keys, sorted (for the tests of the locales).

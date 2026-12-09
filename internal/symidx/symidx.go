@@ -60,6 +60,7 @@ const (
 	LangProg8  = "prog8"
 	LangForth  = "forth"
 	LangRascal = "rascal"
+	LangComal  = "comal"
 )
 
 // Symbol is one definition.
@@ -99,6 +100,8 @@ func LangOf(name string) string {
 		return LangProg8
 	case ".fs", ".fth", ".4th":
 		return LangForth
+	case ".cml":
+		return LangComal
 	case ".ras", ".tru":
 		return LangRascal
 	}
@@ -107,7 +110,7 @@ func LangOf(name string) string {
 
 // FoldsCase says names of the language are compared without case.
 func FoldsCase(lang string) bool {
-	return lang == LangSBasic || lang == LangBasic || lang == LangRascal || lang == LangForth
+	return lang == LangSBasic || lang == LangBasic || lang == LangRascal || lang == LangForth || lang == LangComal
 }
 
 // Scan reads a file. name is only used for its extension. A file of another
@@ -134,6 +137,8 @@ func Scan(name string, src []byte) *Info {
 		scanForth(s, src)
 	case LangRascal:
 		scanRascal(s, src)
+	case LangComal:
+		scanComal(s, src)
 	}
 	return in
 }

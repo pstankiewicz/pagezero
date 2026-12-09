@@ -24,6 +24,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   warnings), the template "durexForth hello". Errors printed by durexForth
   are not parsed. The pattern (`internal/guest`) is meant for COMAL 80,
   Logo and Pascal.
+- COMAL 80, the second language that runs inside the emulator (`.cml`;
+  target `language = "comal"`; C64 only; the cartridge is commercial and is
+  located with `images.comal80`). Sources are written without line numbers
+  and the build numbers them (10, 20, ...) for the interpreter's `ENTER`,
+  keeping a map back to the source lines; numbered sources are accepted.
+  Run types `enter "MAIN"` and `run`. Editor: colouring, folding of all block
+  pairs, outline of `PROC` and `FUNC`, completion, hover, F1 pages (English
+  and Polish), light checks (unbalanced blocks, stray `ELSE`/`WHEN`, `EXIT`
+  and `RETURN` placement, unclosed strings, line numbers), the template
+  "COMAL hello". COMAL 0.14 (disk, copyrighted) is not supported.
 - Commander X16 projects use the 65C02 opcode data everywhere, not only in
   the assembler: gutter and tip cycle counts, hover tables, completion
   (`stz`, `bra`, `phx`, ... in an X16 project only), Tools > Check 6502

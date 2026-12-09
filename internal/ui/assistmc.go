@@ -8,6 +8,7 @@ import (
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/comal"
 	"pagezero/internal/lang/forth"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/langedit"
@@ -31,6 +32,8 @@ func mcKind(od *openDoc) string {
 		return "c"
 	case "forth":
 		return "forth"
+	case "comal":
+		return "comal"
 	}
 	return ""
 }
@@ -48,6 +51,9 @@ func mcRun(kind string, p *project.Project, path string, src []byte, fs pzbuild.
 	}
 	if kind == "forth" {
 		return forth.Check(src)
+	}
+	if kind == "comal" {
+		return comal.Check(src)
 	}
 	return mcassist.Asm(src, asmOptionsFor(p, path, src, fs, scope))
 }

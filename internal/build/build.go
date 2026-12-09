@@ -250,7 +250,7 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	}
 	// C builds for the X16 too, with cc65's cx16 target (see buildC).
 	cOK := lang == project.LangC && mach.ID == "x16"
-	if !mach.IsC64() && !cOK && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart || lang == project.LangForth) {
+	if !mach.IsC64() && !cOK && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart || lang == project.LangForth || lang == project.LangComal) {
 		return nil, toolchain.NewKeyed("bld_c64_only", string(lang), "build: language %q builds for the C64 only, not for the %s", lang, mach.Name)
 	}
 	debug := prof == project.ProfileDebug
@@ -264,6 +264,14 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 
 	if lang == project.LangForth {
 		if err := buildForth(ctx, p, t, sources, output, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangComal {
+		if err := buildComal(ctx, p, t, sources, output, res); err != nil {
 			return nil, err
 		}
 		res.Duration = time.Since(start)
@@ -398,6 +406,8 @@ func languageOf(path string) project.Language {
 		return project.LangProg8
 	case ".fs", ".fth", ".4th":
 		return project.LangForth
+	case ".cml":
+		return project.LangComal
 	case ".ras":
 		return project.LangTrse
 	}

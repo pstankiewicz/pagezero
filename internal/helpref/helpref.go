@@ -38,6 +38,7 @@ const (
 	Prog8  = "prog8"
 	Forth  = "forth"
 	Rascal = "rascal"
+	Comal  = "comal"
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
@@ -442,6 +443,8 @@ func dialectLabel(d string) string {
 		return "durexForth"
 	case Rascal:
 		return "Turbo Rascal"
+	case Comal:
+		return "COMAL 80"
 	}
 	return d
 }
@@ -463,6 +466,9 @@ func ForthWord(lang, word string) (Doc, bool) {
 	}
 	return Doc{}, false
 }
+
+// ComalWord returns the page of a COMAL 80 keyword or package procedure.
+func ComalWord(lang, word string) (Doc, bool) { return lookup(lang, Comal, word, "COMAL 80") }
 
 // RascalWord returns the page of a Turbo Rascal statement, directive or
 // built-in method.

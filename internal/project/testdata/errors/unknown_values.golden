@@ -2,5 +2,5 @@ machine: unknown machine "c65" (known: c128, c64, plus4, vic20, x16)
 default_profile: must be "debug" or "release"
 profiles.beta: unknown profile (only "debug" and "release" exist)
 profiles.debug.defines: invalid symbol name "bad name"
-targets[0].language: unknown language "cobol" (auto, asm, basic, sbasic, c, prog8, trse, forth, disk, cart)
+targets[0].language: unknown language "cobol" (auto, asm, basic, sbasic, c, prog8, trse, forth, comal, disk, cart)
 targets[0].assembler: unknown assembler "masm" (auto, zpasm, zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm)

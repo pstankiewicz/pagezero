@@ -1,0 +1,231 @@
+# COMAL 80 (the cartridge for the C64, revision 2.01): structure words, common orders and the package procedures. Written for PageZero from the COMAL 80 manual for the Commodore 64; the texts are our own.
+= proc, endproc
+syn: PROC name[(params)] [CLOSED] ... ENDPROC [name]
+en: Defines a procedure. Call it by its name, with the arguments in parentheses. CLOSED makes every variable of the procedure local (without it the procedure sees the variables of its caller). REF before a parameter passes the variable itself, not a copy. A procedure can be written anywhere in the program.
+pl: Definiuje procedurę. Wywołuje się ją po nazwie, z argumentami w nawiasach. CLOSED czyni wszystkie zmienne procedury lokalnymi (bez niego procedura widzi zmienne wywołującego). REF przed parametrem przekazuje samą zmienną, a nie kopię. Procedurę można napisać w dowolnym miejscu programu.
+err.en: Names may contain an apostrophe (start'graphics). ENDPROC ends the procedure; a missing one is reported by the checks.
+err.pl: Nazwy mogą zawierać apostrof (start'graphics). ENDPROC kończy procedurę; jego brak zgłaszają testy.
+ex:
+  PROC polygon(sides, length) CLOSED
+    FOR i:=1 TO sides DO
+      forward(length)
+      right(360/sides)
+    ENDFOR i
+  ENDPROC polygon
+= func, endfunc, return
+syn: FUNC name[(params)] [CLOSED] ... RETURN value ... ENDFUNC [name]
+en: Defines a function: a procedure that gives back a value with RETURN. The name of a function that returns a string ends with $.
+pl: Definiuje funkcję: procedurę, która zwraca wartość przez RETURN. Nazwa funkcji zwracającej napis kończy się znakiem $.
+err.en: RETURN works only inside a function.
+err.pl: RETURN działa tylko wewnątrz funkcji.
+ex:
+  FUNC square(x) CLOSED
+    RETURN x*x
+  ENDFUNC square
+  PRINT square(7)
+= if, then, elif, else, endif
+syn: IF cond THEN ... [ELIF cond THEN ...] [ELSE ...] ENDIF
+en: Runs the lines under the first condition that is true. With a statement after THEN on the same line the IF is a single line and needs no ENDIF. Conditions use = <> < > <= >= and AND, OR, NOT.
+pl: Wykonuje linie pod pierwszym spełnionym warunkiem. Z instrukcją po THEN w tej samej linii IF jest jednoliniowy i nie potrzebuje ENDIF. Warunki używają = <> < > <= >= oraz AND, OR, NOT.
+err.en: The block form needs ENDIF; the single-line form must not have one.
+err.pl: Forma blokowa wymaga ENDIF; forma jednoliniowa nie może go mieć.
+ex:
+  IF score>100 THEN
+    PRINT "high"
+  ELIF score>50 THEN
+    PRINT "middle"
+  ELSE
+    PRINT "low"
+  ENDIF
+= for, to, step, do, endfor
+syn: FOR var:=a TO b [STEP n] DO ... ENDFOR [var]
+en: Counts a variable from a to b. STEP changes the increment (it may be negative). With a statement after DO on the same line the loop is a single line and needs no ENDFOR. Naming the variable after ENDFOR is optional and checked by the interpreter.
+pl: Liczy zmienną od a do b. STEP zmienia przyrost (może być ujemny). Z instrukcją po DO w tej samej linii pętla jest jednoliniowa i nie potrzebuje ENDFOR. Nazwa zmiennej po ENDFOR jest opcjonalna i sprawdzana przez interpreter.
+ex:
+  FOR i:=10 TO 1 STEP -1 DO
+    PRINT i
+  ENDFOR i
+= while, endwhile
+syn: WHILE cond DO ... ENDWHILE
+en: Repeats the lines while the condition is true; the condition is tested first, so the body may never run. A statement after DO on the same line makes a single-line loop without ENDWHILE.
+pl: Powtarza linie, dopóki warunek jest prawdziwy; warunek jest sprawdzany na początku, więc ciało może się nie wykonać. Instrukcja po DO w tej samej linii tworzy pętlę jednoliniową bez ENDWHILE.
+ex:
+  WHILE KEY$=CHR$(0) DO NULL
+= repeat, until
+syn: REPEAT ... UNTIL cond
+en: Runs the lines once, then again until the condition becomes true. The body always runs at least once.
+pl: Wykonuje linie raz, potem ponownie, aż warunek stanie się prawdziwy. Ciało zawsze wykonuje się co najmniej raz.
+ex:
+  REPEAT
+    INPUT "Number: ": n
+  UNTIL n>0
+= loop, exit, endloop
+syn: LOOP ... [EXIT [WHEN cond]] ... ENDLOOP
+en: A loop that runs until an EXIT is reached. EXIT WHEN leaves the loop when the condition is true.
+pl: Pętla działająca, aż zostanie wykonane EXIT. EXIT WHEN opuszcza pętlę, gdy warunek jest prawdziwy.
+err.en: EXIT works only inside LOOP.
+err.pl: EXIT działa tylko wewnątrz LOOP.
+ex:
+  LOOP
+    INPUT "Number: ": n
+    EXIT WHEN n=0
+    PRINT n*n
+  ENDLOOP
+= case, of, when, otherwise, endcase
+syn: CASE expr OF  WHEN v1, v2 ...  [OTHERWISE ...] ENDCASE
+en: Chooses between several branches by the value of an expression. Each WHEN lists the values it takes; OTHERWISE runs when none matched.
+pl: Wybiera jedną z gałęzi według wartości wyrażenia. Każde WHEN wymienia wartości, które obsługuje; OTHERWISE wykonuje się, gdy żadna nie pasowała.
+ex:
+  CASE key OF
+  WHEN 1, 2
+    PRINT "low"
+  OTHERWISE
+    PRINT "other"
+  ENDCASE
+= trap, handler, endtrap, err, errtext$
+syn: TRAP ... HANDLER ... ENDTRAP
+en: Runs the lines between TRAP and HANDLER; when a run time error happens there, the lines after HANDLER run instead of the program stopping. ERR gives the error number and ERRTEXT$ the text. TRAP ESC+ and TRAP ESC- are different: they switch the STOP key on and off.
+pl: Wykonuje linie między TRAP a HANDLER; gdy wystąpi tam błąd wykonania, zamiast zatrzymania programu wykonują się linie po HANDLER. ERR podaje numer błędu, a ERRTEXT$ jego opis. TRAP ESC+ i TRAP ESC- to co innego: włączają i wyłączają klawisz STOP.
+ex:
+  TRAP
+    OPEN FILE 2, "data", READ
+  HANDLER
+    PRINT "no such file"
+  ENDTRAP
+= closed, import, external, ref
+syn: PROC name(REF p) CLOSED;  IMPORT name;  PROC name EXTERNAL "file"
+en: CLOSED hides the caller's variables from a procedure; IMPORT, written inside it, lets it see the named ones. REF passes a parameter by reference. EXTERNAL says the procedure is in another file on the disk and has no body here.
+pl: CLOSED ukrywa zmienne wywołującego przed procedurą; IMPORT, napisane w jej wnętrzu, pozwala widzieć wskazane zmienne. REF przekazuje parametr przez referencję. EXTERNAL oznacza, że procedura jest w innym pliku na dysku i nie ma tu ciała.
+= goto
+syn: GOTO label
+en: Jumps to a label, a name followed by a colon at the start of a line. Structured COMAL needs it rarely.
+pl: Skacze do etykiety, czyli nazwy zakończonej dwukropkiem na początku linii. Strukturalny COMAL rzadko go potrzebuje.
+= print, zone, tab, at
+syn: PRINT [AT row,col:] [USING fmt:] items;  ZONE width
+en: Writes values to the screen. A comma moves to the next zone (ZONE sets its width), a semicolon joins the items, a trailing semicolon stays on the line. PRINT AT row,col: puts the text at a screen position.
+pl: Wypisuje wartości na ekran. Przecinek przechodzi do następnej strefy (ZONE ustawia jej szerokość), średnik łączy elementy, średnik na końcu zostaje w tej samej linii. PRINT AT wiersz,kol: umieszcza tekst w podanym miejscu ekranu.
+ex:
+  PRINT "Total: ", total
+  PRINT AT 5,10: "hello"
+= input
+syn: INPUT ["prompt":] var[, var ...];  INPUT AT row,col,len ["prompt":] var
+en: Reads values from the keyboard into variables. The prompt is followed by a colon. A string variable needs a DIM first.
+pl: Czyta wartości z klawiatury do zmiennych. Po tekście zachęty stawia się dwukropek. Zmienna napisowa wymaga wcześniejszego DIM.
+ex:
+  DIM name$ OF 20
+  INPUT "Name: ": name$
+= dim, of
+syn: DIM name$ OF length;  DIM array(n)
+en: Reserves room for a string (its longest length) or for an array. A string cannot be longer than its DIM.
+pl: Rezerwuje miejsce na napis (jego największą długość) lub tablicę. Napis nie może być dłuższy niż jego DIM.
+ex:
+  DIM text$ OF 40, table(100)
+= read, data, restore, eod
+syn: DATA v1, v2 ...;  READ var, ...;  RESTORE [label]
+en: DATA lines hold values; READ takes them in order and RESTORE starts again from the first (or from a label). EOD is true when all the data has been read.
+pl: Linie DATA zawierają wartości; READ pobiera je po kolei, a RESTORE zaczyna od początku (lub od etykiety). EOD jest prawdziwe, gdy wszystkie dane zostały odczytane.
+ex:
+  WHILE NOT EOD DO
+    READ a
+    PRINT a
+  ENDWHILE
+  DATA 3, 1, 4, 1, 5
+= use, link, discard
+syn: USE package;  LINK "file";  DISCARD
+en: USE activates a package of procedures and functions: graphics, turtle, sprites, sound, system, font, paddles, joysticks or lightpen (english and dansk choose the language of the error messages). A package must be activated before its words are used in a program. DISCARD removes the packages and machine code modules that were loaded; LINK loads a machine code module.
+pl: USE włącza pakiet procedur i funkcji: graphics, turtle, sprites, sound, system, font, paddles, joysticks lub lightpen (english i dansk wybierają język komunikatów o błędach). Pakiet trzeba włączyć, zanim jego słowa zostaną użyte w programie. DISCARD usuwa wczytane pakiety i moduły kodu maszynowego; LINK wczytuje moduł kodu maszynowego.
+ex:
+  USE graphics
+  graphicscreen(0)
+= new, auto, renum, scan
+syn: NEW;  AUTO [start[,step]];  RENUM [start[,step]];  SCAN
+en: Commands of the editor in the emulator: NEW clears the program, AUTO numbers the lines you type, RENUM renumbers the program and SCAN checks the structure. PageZero numbers the lines itself when it builds, so you rarely need them.
+pl: Polecenia edytora w emulatorze: NEW czyści program, AUTO numeruje wpisywane linie, RENUM przenumerowuje program, a SCAN sprawdza strukturę. PageZero numeruje linie samo podczas budowania, więc rzadko są potrzebne.
+= enter, merge, list, display
+syn: ENTER "file";  MERGE ["file"];  LIST ["file"];  DISPLAY
+en: LIST to a file name writes the program to disk as a sequential file of numbered lines; ENTER reads such a file back and replaces the program in memory; MERGE adds it to the program. PageZero writes your source in that format and types ENTER and RUN for you. DISPLAY lists without line numbers and its files cannot be read back by ENTER.
+pl: LIST z nazwą pliku zapisuje program na dysk jako plik sekwencyjny z numerowanymi liniami; ENTER wczytuje taki plik i zastępuje program w pamięci; MERGE dołącza go do programu. PageZero zapisuje twoje źródło w tym formacie i wpisuje za ciebie ENTER oraz RUN. DISPLAY listuje bez numerów linii, a jego plików nie da się wczytać z powrotem przez ENTER.
+= run, chain, load, save
+syn: RUN;  CHAIN "file";  LOAD "file";  SAVE "file"
+en: RUN starts the program in memory. SAVE and LOAD keep a program in compact binary form (not readable by ENTER); CHAIN loads a saved program and runs it.
+pl: RUN uruchamia program w pamięci. SAVE i LOAD zapisują program w zwartej postaci binarnej (ENTER jej nie czyta); CHAIN wczytuje zapisany program i go uruchamia.
+= open, close, file, append, random, create, unit
+syn: OPEN FILE n, "name", READ|WRITE|APPEND|RANDOM len;  CLOSE [FILE n]
+en: Opens a disk or tape file under a number. PRINT FILE, INPUT FILE, READ FILE and WRITE FILE then use that number. Close every file you opened. CREATE makes a new random access file and UNIT selects the device.
+pl: Otwiera plik dyskowy lub taśmowy pod numerem. Potem PRINT FILE, INPUT FILE, READ FILE i WRITE FILE używają tego numeru. Zamknij każdy otwarty plik. CREATE tworzy nowy plik o dostępie swobodnym, a UNIT wybiera urządzenie.
+ex:
+  OPEN FILE 2, "data", WRITE
+  PRINT FILE 2: "hello"
+  CLOSE FILE 2
+= div, mod, in, and, or, not, bitand, bitor, bitxor
+syn: a DIV b;  a MOD b;  s1$ IN s2$;  BITAND, BITOR, BITXOR
+en: DIV is integer division and MOD the remainder. s1$ IN s2$ gives the position of s1$ inside s2$ (0 when it is not there). AND, OR and NOT join conditions (AND THEN and OR ELSE stop as soon as the answer is known); BITAND, BITOR and BITXOR work on the bits of integers.
+pl: DIV to dzielenie całkowite, a MOD reszta. s1$ IN s2$ daje pozycję s1$ w s2$ (0, gdy go tam nie ma). AND, OR i NOT łączą warunki (AND THEN i OR ELSE przerywają, gdy odpowiedź jest już znana); BITAND, BITOR i BITXOR działają na bitach liczb całkowitych.
+= peek, poke, sys
+syn: PEEK(addr);  POKE addr, value;  SYS addr
+en: Read a memory byte, write a memory byte, call machine code. Addresses are those of the C64. Writing to the wrong place can crash the machine.
+pl: Odczyt bajtu pamięci, zapis bajtu pamięci, wywołanie kodu maszynowego. Adresy są takie jak w C64. Zapis w złym miejscu może zawiesić maszynę.
+ex:
+  POKE 53280, 2
+= null, stop, end
+syn: NULL;  STOP;  END
+en: NULL does nothing (a body for a loop that only waits). STOP halts the program and may be continued with CON; END ends it.
+pl: NULL nic nie robi (ciało pętli, która tylko czeka). STOP zatrzymuje program, który można wznowić przez CON; END kończy go.
+= key$, esc, time, rnd, randomize
+syn: KEY$;  ESC;  TIME;  RND[(a,b)];  RANDOMIZE
+en: KEY$ gives the key pressed, or CHR$(0) when none. ESC is true after the STOP key was pressed (with TRAP ESC-). TIME counts the jiffies. RND gives a random number, with two arguments a whole number from a to b. RANDOMIZE starts the sequence from a new place.
+pl: KEY$ daje naciśnięty klawisz lub CHR$(0), gdy żadnego nie naciśnięto. ESC jest prawdziwe po naciśnięciu klawisza STOP (przy TRAP ESC-). TIME liczy jiffy. RND daje liczbę losową, z dwoma argumentami liczbę całkowitą od a do b. RANDOMIZE zaczyna ciąg w nowym miejscu.
+= len, ord, chr$, str$, val, spc$
+syn: LEN(s$);  ORD(c$);  CHR$(n);  STR$(n);  VAL(s$);  SPC$(n)
+en: Functions of strings: the length, the code of the first character, the character of a code, a number as text, a text as a number, and n spaces. Part of a string is taken with s$(from:to).
+pl: Funkcje napisów: długość, kod pierwszego znaku, znak o danym kodzie, liczba jako tekst, tekst jako liczba i n spacji. Fragment napisu bierze się przez s$(od:do).
+= graphicscreen, textscreen, splitscreen, fullscreen, clearscreen
+syn: GRAPHICSCREEN(mode);  TEXTSCREEN;  SPLITSCREEN;  FULLSCREEN;  CLEARSCREEN
+en: Package graphics or turtle (USE graphics, USE turtle). Choose which screen is shown: the text screen, the graphics screen with a few text lines (split) or the whole graphics screen. GRAPHICSCREEN picks the mode (0 high resolution, 1 multicolour) and CLEARSCREEN clears it.
+pl: Pakiet graphics lub turtle (USE graphics, USE turtle). Wybierają, który ekran jest widoczny: tekstowy, graficzny z kilkoma liniami tekstu (split) albo cały graficzny. GRAPHICSCREEN wybiera tryb (0 wysoka rozdzielczość, 1 wielokolorowy), a CLEARSCREEN go czyści.
+ex:
+  USE graphics
+  graphicscreen(0)
+  fullscreen
+= plot, moveto, drawto, circle, fill, paint, pencolor, background, border
+syn: PLOT x,y;  MOVETO x,y;  DRAWTO x,y;  CIRCLE r;  FILL x,y;  PENCOLOR c
+en: Package graphics or turtle. Draw with absolute coordinates: a point, a move without drawing, a line from the current position, a circle, a fill of an area. PENCOLOR, BACKGROUND and BORDER set the colours (0 to 15).
+pl: Pakiet graphics lub turtle. Rysowanie we współrzędnych bezwzględnych: punkt, ruch bez rysowania, linia od bieżącej pozycji, okrąg, wypełnienie obszaru. PENCOLOR, BACKGROUND i BORDER ustawiają kolory (0 do 15).
+ex:
+  USE graphics
+  graphicscreen(0)
+  pencolor(1)
+  moveto(10,10)
+  drawto(100,80)
+= forward, back, left, right, penup, pendown, home, setheading, showturtle, hideturtle, fd, bk, lt, rt, pu, pd, ht, cs
+syn: FORWARD n;  BACK n;  LEFT deg;  RIGHT deg;  PENUP;  PENDOWN;  HOME
+en: Package turtle (USE turtle). Relative drawing: the turtle moves forward or back by a length and turns by degrees; with the pen down it draws. HOME returns it to the centre. FD, BK, LT, RT, PU, PD, HT and CS are short forms.
+pl: Pakiet turtle (USE turtle). Rysowanie względne: żółw idzie naprzód lub do tyłu o długość i obraca się o stopnie; z opuszczonym piórem rysuje. HOME wraca do środka. FD, BK, LT, RT, PU, PD, HT i CS to formy skrócone.
+ex:
+  USE turtle
+  FOR i:=1 TO 4 DO
+    forward(50)
+    right(90)
+  ENDFOR i
+= define, identify, spritepos, spritecolor, spritesize, showsprite, hidesprite, movesprite, spritecollision
+syn: DEFINE n, image$;  IDENTIFY sprite, n;  SPRITEPOS sprite, x, y;  SHOWSPRITE sprite
+en: Package sprites (USE sprites). DEFINE stores a 64 character image under a number (0 to 31), IDENTIFY gives a sprite (0 to 7) that image, and SPRITEPOS, SPRITECOLOR, SPRITESIZE, SHOWSPRITE, HIDESPRITE and MOVESPRITE place and move it. SPRITECOLLISION and DATACOLLISION test collisions.
+pl: Pakiet sprites (USE sprites). DEFINE zapisuje 64-znakowy obraz pod numerem (0 do 31), IDENTIFY nadaje spriteowi (0 do 7) ten obraz, a SPRITEPOS, SPRITECOLOR, SPRITESIZE, SHOWSPRITE, HIDESPRITE i MOVESPRITE ustawiają go i przesuwają. SPRITECOLLISION i DATACOLLISION sprawdzają kolizje.
+= volume, note, gate, soundtype, adsr, play, playscore, stopplay, frequency
+syn: VOLUME 0..15;  NOTE voice, "c4";  GATE voice, 1|0;  SOUNDTYPE voice, 1..4;  ADSR voice, a, d, s, r
+en: Package sound (USE sound), the SID chip. VOLUME sets the common level, SOUNDTYPE the waveform of a voice (1 triangle, 2 sawtooth, 3 square, 4 noise), ADSR the envelope, NOTE the pitch and GATE starts and stops the note. PLAY plays a note by its code and PLAYSCORE and STOPPLAY run a score in the background.
+pl: Pakiet sound (USE sound), układ SID. VOLUME ustawia wspólną głośność, SOUNDTYPE kształt fali głosu (1 trójkąt, 2 piła, 3 prostokąt, 4 szum), ADSR obwiednię, NOTE wysokość, a GATE włącza i wyłącza dźwięk. PLAY gra nutę o podanym kodzie, a PLAYSCORE i STOPPLAY uruchamiają partyturę w tle.
+ex:
+  USE sound
+  volume(15)
+  soundtype(1,3)
+  note(1,"c4")
+  gate(1,1)
+= inkey$, textcolors, settime, keywords'in'upper'case, def'key, free
+syn: INKEY$;  TEXTCOLORS border, background, text;  FREE
+en: Package system (USE system). Settings of the screen and keyboard and information about the machine: the colours of the text screen, whether keywords are listed in capitals, the function key texts, the free memory and the key pressed.
+pl: Pakiet system (USE system). Ustawienia ekranu i klawiatury oraz informacje o maszynie: kolory ekranu tekstowego, czy słowa kluczowe są listowane wielkimi literami, teksty klawiszy funkcyjnych, wolna pamięć i naciśnięty klawisz.
+= paddle, joystick
+syn: PADDLE port, a, b, abutton, bbutton;  JOYSTICK port, direction, button
+en: Packages paddles and joysticks (USE paddles, USE joysticks). They read the control ports into the variables you give: the paddle values and buttons, or the direction and the fire button of a joystick.
+pl: Pakiety paddles i joysticks (USE paddles, USE joysticks). Czytają porty sterujące do podanych zmiennych: wartości i przyciski wiosełek albo kierunek i przycisk ognia joysticka.

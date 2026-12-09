@@ -119,6 +119,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("prj_output_cart"), true
 	case "prj_output_forth":
 		return s.tr.T("prj_output_forth"), true
+	case "prj_output_comal":
+		return s.tr.T("prj_output_comal"), true
 	case "prj_start":
 		return s.tr.T("prj_start"), true
 	case "prj_output_ext":
@@ -377,6 +379,7 @@ var prjKeys = []string{
 	"prj_output_disk",
 	"prj_output_cart",
 	"prj_output_forth",
+	"prj_output_comal",
 	"prj_start",
 	"prj_output_ext",
 	"prj_output_overwrites",
