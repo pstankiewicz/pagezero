@@ -18,6 +18,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- File > Open .prg as Project: turns a program file into an editable project
+  that builds back to the same bytes (built-in assembler, ACME or 64tass; a
+  pure BASIC program becomes a `.bas` project). The code is found from the
+  SYS targets and the interrupt vectors the code installs, labels and the
+  names of the memory documentation (`CHROUT`, `EXTCOL`) are added, the rest
+  is data, and the project is built and compared with the original. An
+  optional trace in VICE (profiler) marks the instructions that ran as
+  code. The machine is guessed (C64, VIC-20, Plus/4, C128, X16) or chosen.
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457
   for Windows and macOS). The MEGA65 ROM is the user's own
