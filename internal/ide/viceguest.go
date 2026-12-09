@@ -29,3 +29,21 @@ func waitSettled(ctx context.Context, s Session, max time.Duration) error {
 	}
 	return t.WaitSettled(ctx, max)
 }
+
+// volumeOf reads the sound volume of a running emulator.
+func volumeOf(ctx context.Context, s Session) (int, error) {
+	c, err := monitorOf(s)
+	if err != nil {
+		return 0, err
+	}
+	return vice.Volume(ctx, c)
+}
+
+// setVolume sets the sound volume of a running emulator.
+func setVolume(ctx context.Context, s Session, v int) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	return vice.SetVolume(ctx, c, v)
+}

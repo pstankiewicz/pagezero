@@ -30,6 +30,7 @@ func TestRealVICELogo(t *testing.T) {
 	}
 	cfg := realConfig(t)
 	cfg.Warp = os.Getenv("PAGEZERO_LOGO_SLOW") == ""
+	// silent boot, as in the IDE; the sound comes back with the speed
 	src := guest.Source{Path: "main.lgo", Data: []byte("; a square, in lower case\nto square :s\n  repeat 4 [fd :s rt 90] ; four sides\nend\nmake \"startup [print [startup ran]]\n")}
 	img, run, probs := guest.BuildDisk(logo.Guest, "test", []guest.Source{src}, "draw square 40")
 	if len(probs) > 0 {
@@ -51,6 +52,19 @@ func TestRealVICELogo(t *testing.T) {
 	defer s.Stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
+	// The fast boot is silent: the volume goes to 0 (the Sound resource at 0
+	// made VICE hang now and then at this speed) and comes back with the speed.
+	userVolume, err := Volume(ctx, s.Client())
+	_ = s.Client().Resume(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Warp {
+		if err := SetVolume(ctx, s.Client(), 0); err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Client().Resume(ctx)
+	}
 	dump := func(label string) string {
 		mem, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: screenStart, End: screenStart + screenSize - 1})
 		_ = s.Client().Resume(ctx)
@@ -71,12 +85,12 @@ func TestRealVICELogo(t *testing.T) {
 	}
 	for _, st := range run.Boot {
 		if _, err := s.TypeWhenReady(ctx, st.Ready, st.Keys, st.Timeout); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%v\nemulator output:\n%s", err, s.Output())
 		}
 	}
-	seen, err := s.TypeWhenReady(ctx, run.Ready, run.Keys, run.Timeout)
+	seen, err := s.TypeWhenReady(ctx, run.Ready, run.Keys, 60*time.Second)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v\nemulator output:\n%s", err, s.Output())
 	}
 	if !seen {
 		t.Fatal("the Logo banner never showed")
@@ -86,11 +100,28 @@ func TestRealVICELogo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("program read after %v", time.Since(began).Round(time.Second))
+	volume := func() int {
+		v, err := Volume(ctx, s.Client())
+		_ = s.Client().Resume(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
 	if cfg.Warp {
+		if v := volume(); v != 0 {
+			t.Errorf("volume %d during the fast boot, want 0 (muted)", v)
+		}
 		if err := SetWarp(ctx, s.Client(), false); err != nil {
 			t.Fatal(err)
 		}
+		if err := SetVolume(ctx, s.Client(), userVolume); err != nil {
+			t.Fatal(err)
+		}
 		_ = s.Client().Resume(ctx)
+	}
+	if v := volume(); v != userVolume || v == 0 {
+		t.Errorf("volume %d when the start line runs, want the user's %d", v, userVolume)
 	}
 	if w := warp(); w != 100 {
 		t.Fatalf("Speed %d when the start line runs, want 100", w)
