@@ -155,6 +155,7 @@ type Debug struct {
 	temp       int        // id of the one-shot breakpoint of a BASIC run to cursor, or 0
 	timing     machine.Timing
 	mach       machine.Profile // the project's machine: its I/O chips for the I/O panel
+	guest      bool            // a guest language: no drive debugging
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc

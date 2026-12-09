@@ -20,6 +20,8 @@ func (l Labels) layerLabel(x Layer) string {
 		return l.T("memdoc_layer_cart")
 	case LayerROMBank:
 		return l.T("memdoc_layer_rombank")
+	case LayerDOS:
+		return l.T("memdoc_layer_dos")
 	}
 	return l.T("memdoc_layer_ram")
 }

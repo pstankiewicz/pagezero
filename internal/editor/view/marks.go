@@ -18,6 +18,9 @@ const (
 	MarkCond          // filled diamond
 	MarkBreakOff      // hollow dot: disabled, or the line has no address
 	MarkCondOff       // hollow diamond
+	// MarkDrive is added to a mark of a breakpoint in a disk drive's CPU: it
+	// is drawn as a square (a diamond stays a diamond).
+	MarkDrive Mark = 0x80
 )
 
 // drawMark paints the mark and, on the line the debugger stopped on, an
@@ -32,6 +35,8 @@ func (e *Editor) drawMark(gtx layout.Context, m Mark, exec bool, y int) {
 	cx, cy := float32(size)/2, float32(y)+float32(e.lineH)/2
 	rf := float32(r)
 	col := e.Style.Breakpoint
+	drive := m&MarkDrive != 0
+	m &^= MarkDrive
 	hollow := m == MarkBreakOff || m == MarkCondOff
 	diamond := m == MarkCond || m == MarkCondOff
 	if m != MarkNone {
@@ -42,6 +47,12 @@ func (e *Editor) drawMark(gtx layout.Context, m Mark, exec bool, y int) {
 			path.LineTo(f32.Pt(cx+rf, cy))
 			path.LineTo(f32.Pt(cx, cy+rf))
 			path.LineTo(f32.Pt(cx-rf, cy))
+			path.Close()
+		} else if drive {
+			path.MoveTo(f32.Pt(cx-rf, cy-rf))
+			path.LineTo(f32.Pt(cx+rf, cy-rf))
+			path.LineTo(f32.Pt(cx+rf, cy+rf))
+			path.LineTo(f32.Pt(cx-rf, cy+rf))
 			path.Close()
 		} else {
 			// A circle from four quarter arcs.

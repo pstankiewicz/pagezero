@@ -13,17 +13,18 @@ import (
 // it is not shown at all. A new use must be checked the same way (translate
 // it with a message key, as errText does) and then added here.
 var rawErrorUses = map[string]int{
-	"commands.go":   2,
-	"diagmsg.go":    1,
-	"diskcmd.go":    1, // the last resort of diskErr, after every known disk error has its own message
-	"find.go":       1,
-	"gfx_import.go": 1,
-	"gitpanel.go":   2, // the text of git itself, or of the system when git cannot start
-	"memmap.go":     1,
-	"music.go":      2,
-	"preview.go":    3,
-	"prgproject.go": 1, // the text of the OS or of the build tool
-	"sid_panel.go":  2,
+	"commands.go":    2,
+	"diagmsg.go":     1,
+	"diskcmd.go":     1, // the last resort of diskErr, after every known disk error has its own message
+	"drive_debug.go": 2, // VICE's own answer when switching the target fails in an unknown way
+	"find.go":        1,
+	"gfx_import.go":  1,
+	"gitpanel.go":    2, // the text of git itself, or of the system when git cannot start
+	"memmap.go":      1,
+	"music.go":       2,
+	"preview.go":     3,
+	"prgproject.go":  1, // the text of the OS or of the build tool
+	"sid_panel.go":   2,
 }
 
 func TestNoNewRawErrorTextsInTheUI(t *testing.T) {

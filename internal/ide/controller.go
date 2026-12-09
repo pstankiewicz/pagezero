@@ -1298,6 +1298,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	d.SetMeasureCalls(set.Debug.Calls())
 	d.SetTimelineCaptures(set.Profiler.Captures())
 	d.mach = mach
+	d.guest = res.Guest != nil
 	d.timing = mach.Timing(set.Emulator.NTSC())
 	d.start()
 	d.autoProfile()

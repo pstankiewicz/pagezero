@@ -1,0 +1,204 @@
+# Commodore 1541 disk drive: the two 6522 VIAs (layer io). VIA 1 at
+# $1800-$180F talks to the serial bus, VIA 2 at $1C00-$1C0F drives the disk
+# mechanism. Each repeats every 16 bytes up to $1BFF and $1FFF. Written for
+# PageZero from the 6522 data sheet and the 1541 schematics and ROM.
+
+mirror io 1800 1BFF 10 VIA 1
+mirror io 1C00 1FFF 10 VIA 2
+
+@ io 1800 VIA1PB reg:rw
+en VIA 1 port B: the serial bus. The outputs are inverted: writing 1 pulls the line low. Fast loaders use bits 1 and 3 to send two bits at a time.
+pl Port B układu VIA 1: magistrala szeregowa. Wyjścia są odwrócone: wpisanie 1 ściąga linię w dół. Szybkie loadery przesyłają bitami 1 i 3 po dwa bity naraz.
+b 7 ATNIN
+en ATN in: 1 while the computer holds ATN low (it also raises the CA1 interrupt).
+pl Wejście ATN: 1, gdy komputer trzyma ATN w stanie niskim (zgłasza też przerwanie CA1).
+b 6-5 DEVSEL
+en Device number jumpers: 0 to 3 for devices 8 to 11.
+pl Zworki numeru urządzenia: 0 do 3 dla urządzeń 8 do 11.
+b 4 ATNACK
+en ATN acknowledge: answers ATN automatically through the DATA line.
+pl Potwierdzenie ATN: odpowiada na ATN samoczynnie przez linię DATA.
+b 3 CLKOUT
+en CLOCK out: 1 pulls the CLOCK line low.
+pl Wyjście CLOCK: 1 ściąga linię CLOCK w dół.
+b 2 CLKIN
+en CLOCK in: 1 while the CLOCK line is low.
+pl Wejście CLOCK: 1, gdy linia CLOCK jest w stanie niskim.
+b 1 DATAOUT
+en DATA out: 1 pulls the DATA line low.
+pl Wyjście DATA: 1 ściąga linię DATA w dół.
+b 0 DATAIN
+en DATA in: 1 while the DATA line is low.
+pl Wejście DATA: 1, gdy linia DATA jest w stanie niskim.
+
+@ io 1801 VIA1PA reg:rw
+en VIA 1 port A: not connected on a stock 1541; parallel cables (SpeedDOS, Dolphin DOS) use it for 8-bit transfers.
+pl Port A układu VIA 1: niepodłączony w standardowym 1541; kable równoległe (SpeedDOS, Dolphin DOS) używają go do przesyłania 8 bitów naraz.
+
+@ io 1802 VIA1DDRB reg:rw
+en VIA 1 data direction of port B: 1 makes a bit an output (the DOS sets $1A: bits 1, 3 and 4).
+pl Kierunek danych portu B układu VIA 1: 1 czyni bit wyjściem (DOS ustawia $1A: bity 1, 3 i 4).
+
+@ io 1803 VIA1DDRA reg:rw
+en VIA 1 data direction of port A.
+pl Kierunek danych portu A układu VIA 1.
+
+@ io 1804 VIA1T1CL reg:rw
+en VIA 1 timer 1, low byte (reading it clears the timer 1 interrupt).
+pl Zegar 1 układu VIA 1, młodszy bajt (odczyt kasuje przerwanie zegara 1).
+
+@ io 1805 VIA1T1CH reg:rw
+en VIA 1 timer 1, high byte; writing it starts the timer.
+pl Zegar 1 układu VIA 1, starszy bajt; zapis uruchamia zegar.
+
+@ io 1806 VIA1T1LL reg:rw
+en VIA 1 timer 1 latch, low byte.
+pl Zatrzask zegara 1 układu VIA 1, młodszy bajt.
+
+@ io 1807 VIA1T1LH reg:rw
+en VIA 1 timer 1 latch, high byte.
+pl Zatrzask zegara 1 układu VIA 1, starszy bajt.
+
+@ io 1808 VIA1T2CL reg:rw
+en VIA 1 timer 2, low byte.
+pl Zegar 2 układu VIA 1, młodszy bajt.
+
+@ io 1809 VIA1T2CH reg:rw
+en VIA 1 timer 2, high byte.
+pl Zegar 2 układu VIA 1, starszy bajt.
+
+@ io 180A VIA1SR reg:rw
+en VIA 1 shift register (unused by the DOS).
+pl Rejestr przesuwny układu VIA 1 (nieużywany przez DOS).
+
+@ io 180B VIA1ACR reg:rw
+en VIA 1 auxiliary control: timer modes, shift register mode, port latching.
+pl Rejestr sterujący pomocniczy układu VIA 1: tryby zegarów, tryb rejestru przesuwnego, zatrzaskiwanie portów.
+
+@ io 180C VIA1PCR reg:rw
+en VIA 1 peripheral control: the edges of CA1 (ATN) and CB1, the modes of CA2 and CB2.
+pl Rejestr sterujący peryferiów układu VIA 1: zbocza CA1 (ATN) i CB1, tryby CA2 i CB2.
+
+@ io 180D VIA1IFR reg:rw
+en VIA 1 interrupt flags; bit 1 is ATN (CA1). Writing 1 to a bit clears it.
+pl Flagi przerwań układu VIA 1; bit 1 to ATN (CA1). Wpisanie 1 do bitu kasuje go.
+b 7 IRQ
+en Any enabled interrupt is pending.
+pl Czeka któreś z włączonych przerwań.
+b 6 T1
+en Timer 1 ran out.
+pl Zegar 1 doliczył do końca.
+b 5 T2
+en Timer 2 ran out.
+pl Zegar 2 doliczył do końca.
+b 4 CB1
+en Edge on CB1.
+pl Zbocze na CB1.
+b 3 CB2
+en Edge on CB2.
+pl Zbocze na CB2.
+b 2 SR
+en Shift register done.
+pl Rejestr przesuwny skończył.
+b 1 CA1
+en Edge on CA1: ATN from the computer.
+pl Zbocze na CA1: ATN od komputera.
+b 0 CA2
+en Edge on CA2.
+pl Zbocze na CA2.
+
+@ io 180E VIA1IER reg:rw
+en VIA 1 interrupt enable: write with bit 7 set to enable the bits written as 1, with bit 7 clear to disable them. Fast loaders often disable the ATN interrupt.
+pl Włączanie przerwań układu VIA 1: zapis z ustawionym bitem 7 włącza bity wpisane jako 1, ze skasowanym je wyłącza. Szybkie loadery często wyłączają przerwanie ATN.
+
+@ io 180F VIA1PA2 reg:rw
+en VIA 1 port A without handshake.
+pl Port A układu VIA 1 bez potwierdzania.
+
+@ io 1C00 VIA2PB reg:rw
+en VIA 2 port B: the disk mechanism.
+pl Port B układu VIA 2: mechanizm napędu.
+b 7 SYNC
+en SYNC: 0 while the head is over a SYNC mark (ten or more 1 bits).
+pl SYNC: 0, gdy głowica jest nad znacznikiem SYNC (dziesięć lub więcej bitów 1).
+b 6-5 DENSITY
+en Bit rate of the zone: 3 for tracks 1-17, 2 for 18-24, 1 for 25-30, 0 for 31 and above.
+pl Szybkość bitowa strefy: 3 dla ścieżek 1-17, 2 dla 18-24, 1 dla 25-30, 0 dla 31 i dalszych.
+b 4 WPROT
+en Write protect sense: 0 when the disk is write protected.
+pl Czujnik zabezpieczenia przed zapisem: 0, gdy dysk jest zabezpieczony.
+b 3 LED
+en The drive LED: 1 = on.
+pl Dioda napędu: 1 = świeci.
+b 2 MOTOR
+en Spindle motor: 1 = on.
+pl Silnik napędu: 1 = włączony.
+b 1-0 STEP
+en Stepper motor phase: adding 1 moves the head a half track inwards (to higher tracks), subtracting 1 a half track outwards.
+pl Faza silnika krokowego: dodanie 1 przesuwa głowicę o pół ścieżki do środka (ku wyższym ścieżkom), odjęcie 1 o pół ścieżki na zewnątrz.
+
+@ io 1C01 VIA2PA reg:rw
+en VIA 2 port A: the GCR byte read from or written to the disk. A byte is ready when the CPU's overflow flag gets set (BVC * loops wait for it); clear it with CLV.
+pl Port A układu VIA 2: bajt GCR odczytany z dysku lub do zapisania. Bajt jest gotowy, gdy ustawi się flaga przepełnienia procesora (czekają na nią pętle BVC *); kasuje się ją rozkazem CLV.
+
+@ io 1C02 VIA2DDRB reg:rw
+en VIA 2 data direction of port B (the DOS sets $6F: bits 0-3, 5 and 6 out).
+pl Kierunek danych portu B układu VIA 2 (DOS ustawia $6F: bity 0-3, 5 i 6 jako wyjścia).
+
+@ io 1C03 VIA2DDRA reg:rw
+en VIA 2 data direction of port A: $00 to read from the disk, $FF to write.
+pl Kierunek danych portu A układu VIA 2: $00 do odczytu z dysku, $FF do zapisu.
+
+@ io 1C04 VIA2T1CL reg:rw
+en VIA 2 timer 1, low byte. Timer 1 makes the interrupt in which the controller runs the job queue.
+pl Zegar 1 układu VIA 2, młodszy bajt. Zegar 1 zgłasza przerwanie, w którym sterownik wykonuje kolejkę zadań.
+
+@ io 1C05 VIA2T1CH reg:rw
+en VIA 2 timer 1, high byte; writing it starts the timer.
+pl Zegar 1 układu VIA 2, starszy bajt; zapis uruchamia zegar.
+
+@ io 1C06 VIA2T1LL reg:rw
+en VIA 2 timer 1 latch, low byte.
+pl Zatrzask zegara 1 układu VIA 2, młodszy bajt.
+
+@ io 1C07 VIA2T1LH reg:rw
+en VIA 2 timer 1 latch, high byte.
+pl Zatrzask zegara 1 układu VIA 2, starszy bajt.
+
+@ io 1C08 VIA2T2CL reg:rw
+en VIA 2 timer 2, low byte.
+pl Zegar 2 układu VIA 2, młodszy bajt.
+
+@ io 1C09 VIA2T2CH reg:rw
+en VIA 2 timer 2, high byte.
+pl Zegar 2 układu VIA 2, starszy bajt.
+
+@ io 1C0A VIA2SR reg:rw
+en VIA 2 shift register (unused by the DOS).
+pl Rejestr przesuwny układu VIA 2 (nieużywany przez DOS).
+
+@ io 1C0B VIA2ACR reg:rw
+en VIA 2 auxiliary control: timer modes and port A latching (the DOS latches the bytes from the disk).
+pl Rejestr sterujący pomocniczy układu VIA 2: tryby zegarów i zatrzaskiwanie portu A (DOS zatrzaskuje bajty z dysku).
+
+@ io 1C0C VIA2PCR reg:rw
+en VIA 2 peripheral control: CA2 enables the byte-ready signal to the CPU's SO pin, CB2 switches the head between reading and writing.
+pl Rejestr sterujący peryferiów układu VIA 2: CA2 włącza sygnał gotowości bajtu do wejścia SO procesora, CB2 przełącza głowicę między odczytem a zapisem.
+b 7-5 CB2
+en Head mode: 111 read, 110 write.
+pl Tryb głowicy: 111 odczyt, 110 zapis.
+b 3-1 CA2
+en Byte ready to SO: 111 enabled, 110 disabled.
+pl Gotowość bajtu do SO: 111 włączona, 110 wyłączona.
+
+@ io 1C0D VIA2IFR reg:rw
+en VIA 2 interrupt flags; bit 6 is the controller's timer interrupt. Writing 1 to a bit clears it.
+pl Flagi przerwań układu VIA 2; bit 6 to przerwanie zegara sterownika. Wpisanie 1 do bitu kasuje go.
+
+@ io 1C0E VIA2IER reg:rw
+en VIA 2 interrupt enable: write with bit 7 set to enable the bits written as 1, with bit 7 clear to disable them.
+pl Włączanie przerwań układu VIA 2: zapis z ustawionym bitem 7 włącza bity wpisane jako 1, ze skasowanym je wyłącza.
+
+@ io 1C0F VIA2PA2 reg:rw
+en VIA 2 port A without handshake.
+pl Port A układu VIA 2 bez potwierdzania.

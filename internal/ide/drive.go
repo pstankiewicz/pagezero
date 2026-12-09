@@ -35,7 +35,7 @@ func (d *Debug) driveSess() (DriveSession, bool) {
 // machine-code program on a C64, VICE's text monitor attached).
 func (d *Debug) DriveDebug() bool {
 	_, ok := d.driveSess()
-	return ok && !d.basic && d.mach.ID == "c64"
+	return ok && !d.basic && !d.guest && d.mach.ID == "c64"
 }
 
 // TargetUnit is the drive (8 to 11) the debugger shows and steps, or 0 for

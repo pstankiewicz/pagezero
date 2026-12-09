@@ -128,6 +128,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.sess.Last = root
 		s.recordRecent(root, true)
 	}
+	s.ctl.Breakpoints.SetProject(ws.Project) // its drive code makes drive breakpoints
 	if rs != nil {
 		s.ctl.Breakpoints.Restore(rs.Breakpoints)
 		s.ctl.Watches.Restore(rs.Watches)
