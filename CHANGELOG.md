@@ -72,9 +72,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   illegal opcodes; then stable raster (double interrupt), raster bars and a
   sprite multiplexer with a sorting evolution, smooth scrolling with double
   buffering, bitmap plotting, SID basics, KERNAL load and save (from a disk
-  image the step builds), opening the top and bottom border. F1 on a memory cell or mnemonic lists related
-  entries. `tools/encshots` makes the screenshots; format in
-  `docs/encyclopedia.md`.
+  image the step builds), opening the top and bottom border and the side
+  borders, joystick and keyboard matrix, split screen, multicolour bitmap
+  with colour assignment per cell, FLI, a music player in the interrupt,
+  decrunching (RLE, then LZ with a window), a sine scroller, how fast
+  loaders work (with the KERNAL's load timed by the CIA clock). F1 on a memory cell or mnemonic lists related entries.
+  `tools/encshots` makes the screenshots; format in `docs/encyclopedia.md`.
 - The binary and package size budget is 40 MB (was 25 MB).
 
 - VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and

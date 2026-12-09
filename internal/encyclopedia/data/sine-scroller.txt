@@ -1,0 +1,306 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: sine-scroller
+order: 38
+title.en: Sine scroller with sprites
+title.pl: Sinusowy przewijak na sprite'ach
+summary.en: A sine table computed by the assembler with !for and sin(), used first to bob one sprite, then to move eight letter sprites along a wave while they scroll a message across the screen.
+summary.pl: Tablica sinusa liczona przez asembler przez !for i sin(), użyta najpierw do kołysania jednym sprite'em, a potem do prowadzenia ośmiu sprite'ów z literami po fali, gdy przewijają napis przez ekran.
+tags: sprites, tables, demo effects, scrolling
+machine: c64
+addresses: $d000-$d010, $d015, $d017, $d01d, $d027-$d02e, $07f8-$07ff, $0001, $d000-$d7ff
+mnemonics: lda, sta, rol
+related: sprite-basics, smooth-scroll, raster-bars
+
+== idea.en
+Computing a sine on a 6502 is slow; looking it up is four cycles. The assembler can compute the table while it builds the program: ACME's `!for` repeats a line for each index, and `sin()` and `int()` work on floating point numbers. One period over 256 entries means the index simply wraps around in a byte:
+
+`!byte int(150.5 + 40 * sin(float(i) * 3.14159265 / 128))`
+
+gives values from 110 to 190, rounded to the nearest whole number (adding 0.5 before `int`, which cuts towards zero, works because every value is positive). Any wave the effect needs, with any amplitude and offset, is one such line.
+
+== idea.pl
+Liczenie sinusa na 6502 jest wolne; odczyt z tablicy to cztery cykle. Asembler może policzyć tablicę podczas budowania programu: `!for` w ACME powtarza wiersz dla każdego indeksu, a `sin()` i `int()` działają na liczbach zmiennoprzecinkowych. Jeden okres na 256 pozycji oznacza, że indeks po prostu zawija się w bajcie:
+
+`!byte int(150.5 + 40 * sin(float(i) * 3.14159265 / 128))`
+
+daje wartości od 110 do 190, zaokrąglone do najbliższej liczby całkowitej (dodanie 0,5 przed `int`, który obcina w stronę zera, działa, bo wszystkie wartości są dodatnie). Każda fala, której potrzebuje efekt, z dowolną amplitudą i przesunięciem, to jeden taki wiersz.
+
+== steps.en
+### 1. One sprite on the wave
+A ball moves one pixel to the right per frame; its Y is the table entry at its X, so it follows one period of the wave across 256 pixels.
+
+@code 01
+
+### 2. Eight letters
+Eight sprites, 40 pixels apart, each showing one letter of the message, move one pixel left per frame. Their X has 9 bits (low bytes in `xlo`, high bits in `xhi`, combined into `$d010` every frame). A sprite's Y is the table entry at its X plus a phase that grows every frame, so the wave also travels. When a sprite reaches X = 0 it jumps to X = 320, behind the last one, and takes the next letter: `letter` makes the character ROM visible at `$d000` for a moment (bit 2 of `$01`) and copies the 8 bytes of the character into the left column of the sprite's shape; the sprites are doubled in both directions, so a letter is 16 by 16 pixels.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Jeden sprite na fali
+Piłka przesuwa się o piksel w prawo na ramkę; jej Y to pozycja tablicy pod jej X, więc przez 256 pikseli idzie po jednym okresie fali.
+
+@code 01
+
+### 2. Osiem liter
+Osiem sprite'ów co 40 pikseli, każdy z jedną literą napisu, przesuwa się o piksel w lewo na ramkę. Ich X ma 9 bitów (młodsze bajty w `xlo`, starsze bity w `xhi`, składane w każdej ramce do `$d010`). Y sprite'a to pozycja tablicy pod jego X plus faza, która rośnie co ramkę, więc fala też się przesuwa. Gdy sprite dojdzie do X = 0, skacze na X = 320, za ostatni, i bierze następną literę: `letter` na chwilę udostępnia ROM znaków pod `$d000` (bit 2 `$01`) i kopiuje 8 bajtów znaku do lewej kolumny kształtu sprite'a; sprite'y są podwojone w obu kierunkach, więc litera ma 16 na 16 pikseli.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- `int()` cuts towards zero: for a wave that goes negative, add an offset first or round with `floor(x + 0.5)`.
+- Interrupts must be off while the character ROM is switched in: the I/O registers are gone from `$d000` meanwhile.
+- More than eight letters on a line need a multiplexer ([[sprite-multiplexer]]) or a character-based scroller.
+- A table with a period of 256 keeps the index in one byte; other periods need a compare and a wrap.
+
+== pitfalls.pl
+- `int()` obcina w stronę zera: dla fali schodzącej poniżej zera dodaj najpierw przesunięcie albo zaokrąglaj przez `floor(x + 0.5)`.
+- Przerwania muszą być wyłączone, gdy ROM znaków jest włączony: rejestry wejścia-wyjścia znikają wtedy spod `$d000`.
+- Więcej niż osiem liter w linii wymaga multipleksera ([[sprite-multiplexer]]) albo przewijaka opartego na znakach.
+- Tablica z okresem 256 trzyma indeks w jednym bajcie; inne okresy wymagają porównania i zawinięcia.
+
+== refs
+- ACME Crossassembler documentation: !for and the mathematical functions
+- Commodore 64 Programmer's Reference Guide, chapter 3: sprites, and the memory map with the character ROM at $D000
+
+=== steps/01/src/main.asm
+; Sine scroller, step 01: one sprite on the wave
+;
+; A ball follows the sine table across the screen. Reset the machine to
+; stop it.
+;
+; Built-in assembler, ACME syntax.
+
+xpos    = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544
+        ldx #62
+-       lda ball,x
+        sta $0340,x         ; the shape in block 13
+        dex
+        bpl -
+        lda #13
+        sta $07f8
+        lda #1
+        sta $d027
+        sta $d015
+        lda #0
+        sta $d010
+        sta xpos
+frame   lda #250
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        jsr place
+        inc xpos
+        jmp frame
+
+; @test "middle" call place mem[$fb]=0 expect mem[$d000]=0,150
+; @test "top" call place mem[$fb]=64 expect mem[$d000]=64,190
+; @test "bottom" call place mem[$fb]=192 expect mem[$d000]=192,110
+place   ldx xpos
+        stx $d000
+        lda sine,x          ; Y from the table: 4 cycles
+        sta $d001
+        rts
+
+ball    !byte $00, $3c, $00, $01, $ff, $80, $03, $ff, $c0
+        !byte $0f, $ff, $f0, $0f, $ff, $f0, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $0f, $ff, $f0, $0f, $ff, $f0
+        !byte $03, $ff, $c0, $01, $ff, $80, $00, $3c, $00
+
+; One period of 256 entries, 110 to 190, made by the assembler.
+        !align 255, 0
+sine
+!for i, 0, 255 {
+        !byte int(150.5 + 40 * sin(float(i) * 3.14159265 / 128))
+}
+
+=== steps/02/src/main.asm
+; Sine scroller, step 02: eight letters
+;
+; A message scrolls across the screen on a travelling wave. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+N       = 8
+SHAPES  = $2000             ; blocks 128-135 of bank 0
+xlo     = $c000             ; X of each sprite, low bytes ...
+xhi     = $c008             ; ... and bit 8
+msgpos  = $fb               ; the next letter of the message
+phase   = $fc
+ptr     = $fd               ; and $fe
+save    = $02
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544
+        sei                 ; no interrupts: the character ROM is switched in
+        lda #0
+        tax
+-       sta SHAPES,x        ; empty shapes
+        sta SHAPES + $100,x
+        inx
+        bne -
+        sta msgpos
+        sta phase
+        ldx #N-1
+-       txa
+        clc
+        adc #128
+        sta $07f8,x         ; pointers to blocks 128-135
+        lda colours,x
+        sta $d027,x
+        lda startlo,x       ; X = 24 + 40 * i
+        sta xlo,x
+        lda starthi,x
+        sta xhi,x
+        dex
+        bpl -
+        ldx #0
+-       jsr letter          ; the first eight letters, in order
+        inx
+        cpx #N
+        bne -
+        lda #$ff
+        sta $d015
+        sta $d017           ; double height ...
+        sta $d01d           ; ... and width
+frame   lda #250
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        jsr move
+        jsr place
+        inc phase
+        inc phase
+        jmp frame
+
+; One pixel left; at X = 0 the sprite goes to X = 320 with the next letter.
+move    ldx #N-1
+-       lda xlo,x
+        bne +
+        dec xhi,x           ; 256 -> 255
++       dec xlo,x
+        lda xlo,x
+        ora xhi,x
+        bne +
+        lda #<320
+        sta xlo,x
+        lda #>320
+        sta xhi,x
+        jsr letter
++       dex
+        bpl -
+        rts
+
+; X and Y of all sprites into the VIC-II.
+; @test "wave" call place mem[$c000]=0,60,0,0,0,0,0,10 mem[$c008]=1,0,0,0,0,0,0,1 mem[$fc]=4 expect mem[$d000]=0,154,60,190 mem[$d010]=$81
+place   ldx #N-1
+        ldy #(N-1)*2
+        lda #0
+        sta ptr             ; the ninth bits, collected
+-       lda xlo,x
+        sta $d000,y
+        clc
+        adc phase           ; Y from the table at X + phase
+        stx ptr+1
+        tax
+        lda sine,x
+        ldx ptr+1
+        sta $d001,y
+        lda xhi,x
+        lsr                 ; bit 8 into the carry ...
+        rol ptr             ; ... and into the collected bits
+        dey
+        dey
+        dex
+        bpl -
+        lda ptr
+        sta $d010
+        rts
+
+; Copies the next letter of the message into the shape of sprite X.
+letter  stx save
+        ldy msgpos
+        lda message,y
+        bne +
+        ldy #0              ; 0: the message starts again
+        sty msgpos
+        lda message
++       inc msgpos
+        ldy #0              ; the character's 8 bytes: $d000 + code * 8
+        sty ptr+1
+        asl
+        rol ptr+1
+        asl
+        rol ptr+1
+        asl
+        rol ptr+1
+        sta ptr
+        lda ptr+1
+        clc
+        adc #$d0
+        sta ptr+1
+        txa                 ; the shape: SHAPES + 64 * X, written into the
+        lsr                 ; store below (self-modifying code)
+        ror
+        ror
+        and #$c0
+        sta shape+1
+        txa
+        lsr
+        lsr
+        clc
+        adc #>SHAPES
+        sta shape+2
+        lda $01
+        pha
+        and #%11111011      ; character ROM in at $d000
+        sta $01
+        ldy #7
+        ldx #21
+-       lda (ptr),y
+shape   sta SHAPES,x        ; row Y, left byte: offset 3 * Y
+        dex
+        dex
+        dex
+        dey
+        bpl -
+        pla
+        sta $01             ; I/O back
+        ldx save
+        rts
+
+startlo
+!for i, 0, 7 {
+        !byte <(24 + 40 * i)
+}
+starthi
+!for i, 0, 7 {
+        !byte >(24 + 40 * i)
+}
+colours !byte 1, 7, 13, 3, 15, 10, 14, 5
+message !scr "pagezero encyclopedia: a sine scroller on eight sprites ... "
+        !byte 0
+
+; One period of 256 entries, 110 to 190, made by the assembler.
+        !align 255, 0
+sine
+!for i, 0, 255 {
+        !byte int(150.5 + 40 * sin(float(i) * 3.14159265 / 128))
+}

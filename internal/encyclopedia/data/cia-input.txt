@@ -1,0 +1,200 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: cia-input
+order: 65
+title.en: Joystick and keyboard matrix (CIA 1)
+title.pl: Joystick i matryca klawiatury (CIA 1)
+summary.en: Reading joystick port 2 from $dc00 bit by bit, and scanning the 8 by 8 keyboard matrix yourself: one column low on port A, the rows read from port B, every key at once.
+summary.pl: Odczyt portu joysticka 2 z $dc00 bit po bicie i samodzielne skanowanie matrycy klawiatury 8 na 8: jedna kolumna w stanie niskim na porcie A, wiersze odczytane z portu B, wszystkie klawisze naraz.
+tags: cia, input, joystick, keyboard, sprites
+machine: c64
+addresses: $dc00-$dc03, $d000-$d001, $d027, $0400-$07e7
+mnemonics: lsr, bcs
+related: sprite-basics, kernal-load-save
+
+== idea.en
+CIA 1 has two 8-bit ports. Port A (`$dc00`) and port B (`$dc01`) are wired to the keyboard matrix: 8 columns on port A, 8 rows on port B, a key connects one column to one row. The joysticks share the same lines: port 2 the low five bits of `$dc00`, port 1 those of `$dc01`. Everything is active low: a bit reads 0 while the switch is closed.
+
+For the joystick the bits are up, down, left, right and fire, from bit 0 to bit 4. For the keyboard the program drives one column low (port A is the output, `$dc02` = `$ff`), reads port B, and each 0 bit is a pressed key in that column. The KERNAL does exactly that in its interrupt, sixty times a second, and puts at most one new character into a buffer; scanning the matrix yourself gives every key that is down, including Shift and Control as separate keys.
+
+== idea.pl
+CIA 1 ma dwa 8-bitowe porty. Port A (`$dc00`) i port B (`$dc01`) są podłączone do matrycy klawiatury: 8 kolumn na porcie A, 8 wierszy na porcie B, klawisz łączy jedną kolumnę z jednym wierszem. Joysticki dzielą te same linie: port 2 to pięć młodszych bitów `$dc00`, port 1 te same bity `$dc01`. Wszystko działa stanem niskim: bit czyta się jako 0, gdy styk jest zwarty.
+
+Dla joysticka bity to góra, dół, lewo, prawo i fire, od bitu 0 do bitu 4. Dla klawiatury program ustawia jedną kolumnę w stan niski (port A jest wyjściem, `$dc02` = `$ff`), czyta port B, a każdy bit 0 to wciśnięty klawisz w tej kolumnie. KERNAL robi dokładnie to w swoim przerwaniu, sześćdziesiąt razy na sekundę, i wkłada do bufora najwyżej jeden nowy znak; samodzielne skanowanie matrycy daje każdy wciśnięty klawisz, także Shift i Control jako osobne klawisze.
+
+== steps.en
+### 1. Joystick in port 2
+Once a frame `joy` shifts `$dc00` right five times; each bit falls into the carry, and a clear carry means that direction is pressed. The sprite moves one pixel per frame and per direction, so diagonals work, and turns red while fire is held.
+
+@code 01
+
+@shot 01
+
+The unit tests set `$dc00` as plain memory: `$f7` is right pressed, `$ee` is up and fire. The smoke test runs the step in VICE with the joystick held right for 20 frames (written into CIA 1 the way the game tests do it) and checks that X has grown by 20.
+
+### 2. The keyboard matrix on the screen
+With interrupts off, so the KERNAL's scan does not change port A in the middle, `scan` drives each column low in turn and draws the 8 row bits as `.` and `*` into an 8 by 8 grid: column c is screen column 2c + 4, row r is screen row r + 4. Hold several keys and they all show; Return is column 0 row 1, Space column 7 row 4, the left Shift column 1 row 7.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Joystick w porcie 2
+Raz na ramkę `joy` przesuwa `$dc00` pięć razy w prawo; każdy bit wpada do przeniesienia, a wyzerowane przeniesienie znaczy, że ten kierunek jest wciśnięty. Sprite przesuwa się o piksel na ramkę w każdym kierunku, więc działają przekątne, i robi się czerwony, gdy fire jest trzymany.
+
+@code 01
+
+@shot 01
+
+Testy jednostkowe ustawiają `$dc00` jak zwykłą pamięć: `$f7` to wciśnięte prawo, `$ee` góra i fire. Test dymny uruchamia krok w VICE z joystickiem trzymanym w prawo przez 20 ramek (wpisywanym do CIA 1 tak, jak robią to testy gier) i sprawdza, że X urósł o 20.
+
+### 2. Matryca klawiatury na ekranie
+Przy wyłączonych przerwaniach, żeby skanowanie KERNAL-a nie zmieniało portu A w trakcie, `scan` ustawia po kolei każdą kolumnę w stan niski i rysuje 8 bitów wierszy jako `.` i `*` w siatce 8 na 8: kolumna c to kolumna ekranu 2c + 4, wiersz r to wiersz ekranu r + 4. Przytrzymaj kilka klawiszy, a pokażą się wszystkie; Return to kolumna 0 wiersz 1, spacja kolumna 7 wiersz 4, lewy Shift kolumna 1 wiersz 7.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- Joystick 1 sits on the keyboard rows: moving it looks like key presses to the KERNAL and to a matrix scan, and keys look like joystick 1. Games read port 2 for the main player.
+- Read the keyboard with the KERNAL's interrupt off, or between its scans; otherwise it can change the column on port A between your write and your read.
+- Two keys in different columns and rows can make a third look pressed (ghosting); the matrix has no diodes.
+- Do not leave `$dc00` driving columns low while reading joystick 2: a pressed key pulls a joystick bit low too.
+
+== pitfalls.pl
+- Joystick 1 siedzi na wierszach klawiatury: jego ruch wygląda dla KERNAL-a i dla skanowania matrycy jak wciśnięcia klawiszy, a klawisze jak joystick 1. Gry czytają port 2 dla głównego gracza.
+- Czytaj klawiaturę z wyłączonym przerwaniem KERNAL-a albo między jego skanowaniami; inaczej może on zmienić kolumnę na porcie A między twoim zapisem a odczytem.
+- Dwa klawisze w różnych kolumnach i wierszach mogą sprawić, że trzeci wygląda na wciśnięty (ghosting); matryca nie ma diod.
+- Nie zostawiaj `$dc00` z kolumnami w stanie niskim, gdy czytasz joystick 2: wciśnięty klawisz ściąga wtedy w dół także bit joysticka.
+
+== refs
+- MOS 6526 CIA data sheet: ports A and B, data direction registers
+- Commodore 64 Programmer's Reference Guide, chapter 5 and appendix: the keyboard matrix and the game ports
+
+=== steps/01/src/main.asm
+; CIA input, step 01: joystick in port 2
+;
+; Moves a ball with the joystick in port 2; red while fire is held. Reset
+; the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+xpos    = $fb
+ypos    = $fd
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        ldx #62
+-       lda ball,x
+        sta $0340,x         ; the shape in block 13
+        dex
+        bpl -
+        lda #13
+        sta $07f8
+        lda #1
+        sta $d027
+        sta $d015
+        lda #0
+        sta $d010
+        lda #160
+        sta xpos
+        lda #140
+        sta ypos
+frame   lda #250            ; once a frame
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        jsr joy
+        lda xpos
+        sta $d000
+        lda ypos
+        sta $d001
+        jmp frame
+
+; @test "right" call joy mem[$dc00]=$f7 mem[$fb]=100 mem[$fd]=100 expect mem[$fb]=101 mem[$fd]=100 mem[$d027]=1
+; @test "up and fire" call joy mem[$dc00]=$ee mem[$fb]=100 mem[$fd]=100 expect mem[$fb]=100 mem[$fd]=99 mem[$d027]=2
+; @test "nothing" call joy mem[$dc00]=$ff mem[$fb]=100 mem[$fd]=100 expect mem[$fb]=100 mem[$fd]=100 mem[$d027]=1
+joy     lda $dc00
+        lsr                 ; bit 0: up (0 = pressed)
+        bcs +
+        dec ypos
++       lsr                 ; bit 1: down
+        bcs +
+        inc ypos
++       lsr                 ; bit 2: left
+        bcs +
+        dec xpos
++       lsr                 ; bit 3: right
+        bcs +
+        inc xpos
++       lsr                 ; bit 4: fire
+        lda #1              ; white, or ...
+        bcs +
+        lda #2              ; ... red while fire is held
++       sta $d027
+        rts
+
+ball    !byte $00, $3c, $00, $01, $ff, $80, $03, $ff, $c0
+        !byte $0f, $ff, $f0, $0f, $ff, $f0, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $0f, $ff, $f0, $0f, $ff, $f0
+        !byte $03, $ff, $c0, $01, $ff, $80, $00, $3c, $00
+
+=== steps/02/src/main.asm
+; CIA input, step 02: the keyboard matrix on the screen
+;
+; Shows the 8 by 8 matrix; hold keys to see them. Reset the machine to
+; stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN  = $0400
+rows    = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544
+        ldx #39
+-       lda title,x
+        sta SCREEN + 40,x
+        dex
+        bpl -
+        sei                 ; no KERNAL keyboard scan from now on
+frame   lda #250
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        jsr scan
+        jmp frame
+
+; @test "row 4" call scan mem[$dc01]=$ef expect mem[$0544]=$2a mem[$0552]=$2a mem[$051c]=$2e
+; @test "none" call scan mem[$dc01]=$ff expect mem[$0544]=$2e mem[$05bc]=$2e
+scan    ldx #0              ; the column
+col     lda colmask,x       ; this column low, the others high
+        sta $dc00
+        lda $dc01           ; its 8 rows: 0 = pressed
+        sta rows
+        txa
+        asl
+        tay                 ; Y = 2 * the column
+!for r, 0, 7 {
+        lda #$2e            ; "."
+        lsr rows
+        bcs +
+        lda #$2a            ; "*"
++       sta SCREEN + (r + 4) * 40 + 4,y
+}
+        inx
+        cpx #8
+        bne col
+        rts
+
+colmask !byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f
+title   !scr "keyboard matrix: columns pa0-pa7 across "
