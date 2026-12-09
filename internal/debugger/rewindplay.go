@@ -71,16 +71,16 @@ func (p *player) lastK(ctx context.Context) (uint64, bool, error) {
 	}
 	p.rw.mu.Lock()
 	defer p.rw.mu.Unlock()
-	return kOf(items, p.rw.mark, p.rw.baseK, p.rw.base)
+	return kOf(items, p.rw.mark, p.rw.baseK, p.rw.base, p.rw.ran)
 }
 
 // kOf is the K the newest history item gives.
-func kOf(items []rwHist, m marker, baseK uint64, base bool) (uint64, bool, error) {
+func kOf(items []rwHist, m marker, baseK uint64, base, ran bool) (uint64, bool, error) {
 	if len(items) == 0 {
 		return 0, false, nil
 	}
 	it := items[len(items)-1]
-	if m.is(it) {
+	if m.is(it) && !ran {
 		return baseK, base, nil
 	}
 	if it.Blank {
@@ -103,9 +103,17 @@ func (p *player) restore(ctx context.Context, e *RewindEntry) error {
 	if len(items) == 1 && !items[0].Blank {
 		p.rw.mark = marker{valid: true, clock: items[0].Clock, pc: items[0].PC}
 	}
-	p.rw.baseK, p.rw.base = e.K, true
+	p.rw.baseK, p.rw.base, p.rw.ran = e.K, true, false
 	p.rw.mu.Unlock()
 	return nil
+}
+
+// adv runs the machine and notes that it ran since the restore.
+func (p *player) adv(ctx context.Context, n int) (bool, error) {
+	p.rw.mu.Lock()
+	p.rw.ran = true
+	p.rw.mu.Unlock()
+	return p.m.advance(ctx, n)
 }
 
 // advanceN runs exactly n instructions (in chunks), with no checkpoint
@@ -113,7 +121,7 @@ func (p *player) restore(ctx context.Context, e *RewindEntry) error {
 func (p *player) advanceN(ctx context.Context, n int) error {
 	for n > 0 {
 		c := min(n, maxAdvance)
-		if _, err := p.m.advance(ctx, c); err != nil {
+		if _, err := p.adv(ctx, c); err != nil {
 			return err
 		}
 		n -= c
@@ -186,7 +194,7 @@ func (p *player) scanCount(ctx context.Context, s *RewindEntry, kt uint64) (n in
 		}
 		chunk := int(min((kt-k)/8, uint64(limit)))
 		chunk = max(chunk, 1)
-		if _, err := p.m.advance(ctx, chunk); err != nil {
+		if _, err := p.adv(ctx, chunk); err != nil {
 			return 0, false, err
 		}
 		total += chunk
@@ -484,7 +492,7 @@ func (p *player) searchInterval(ctx context.Context, s *RewindEntry, end, cur ui
 			return best, false, err
 		}
 		chunk := int(min(max((end-k)/8, 1), maxAdvance))
-		hit, err := p.m.advance(ctx, chunk)
+		hit, err := p.adv(ctx, chunk)
 		if err != nil {
 			return best, false, err
 		}

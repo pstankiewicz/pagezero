@@ -350,6 +350,10 @@ type rwState struct {
 	base  bool   // baseK is known (and mark belongs to it)
 	curK  uint64 // K of the current public stop
 	cur   bool
+	// ran: the CPU ran since the last restore, so the newest history item
+	// is new even when it equals the marker (a replay can pass the exact
+	// point the marker was taken at).
+	ran bool
 }
 
 func newRWState(opt RewindOptions) *rwState {

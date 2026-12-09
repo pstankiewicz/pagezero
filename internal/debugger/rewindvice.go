@@ -186,7 +186,7 @@ func (s *Session) rwHereK(ctx context.Context, c *binmon.Client, b *binding) (ui
 	h := convertHistory(items, b.regs)
 	s.rw.mu.Lock()
 	defer s.rw.mu.Unlock()
-	k, ok, _ := kOf(h, s.rw.mark, s.rw.baseK, s.rw.base)
+	k, ok, _ := kOf(h, s.rw.mark, s.rw.baseK, s.rw.base, s.rw.ran)
 	return k, ok
 }
 
@@ -262,7 +262,7 @@ func (s *Session) rwBeforeRun() {
 	if s.rw.cur {
 		s.rw.tl.truncateAfter(s.rw.curK)
 	}
-	s.rw.cur = false
+	s.rw.cur, s.rw.ran = false, true
 	s.rw.mu.Unlock()
 }
 
@@ -278,7 +278,7 @@ func (s *Session) rwClear(ctx context.Context, c *binmon.Client) {
 	}
 	s.rw.mu.Lock()
 	s.rw.tl.clear()
-	s.rw.cur, s.rw.base = false, false
+	s.rw.cur, s.rw.base, s.rw.ran = false, false, true
 	s.rw.mark = marker{}
 	if len(h) == 1 && !h[0].Blank {
 		s.rw.mark = marker{valid: true, clock: h[0].Clock, pc: h[0].PC}
@@ -335,7 +335,7 @@ func (s *Session) rwHistoryReset(ctx context.Context, c *binmon.Client) {
 	if len(h) == 1 && !h[0].Blank {
 		s.rw.mark = marker{valid: true, clock: h[0].Clock, pc: h[0].PC}
 	}
-	s.rw.baseK, s.rw.base = s.rw.curK, s.rw.cur
+	s.rw.baseK, s.rw.base, s.rw.ran = s.rw.curK, s.rw.cur, false
 }
 
 // rwTicker records the running program every RewindOptions.Every.
