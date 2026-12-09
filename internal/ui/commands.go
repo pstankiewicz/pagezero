@@ -106,7 +106,7 @@ func (s *state) poll() {
 	s.xtNoteStatus(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
-		s.askTrustToBuild()
+		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE))
 	}
 }
 

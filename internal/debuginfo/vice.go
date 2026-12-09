@@ -24,6 +24,7 @@ func (b *Builder) ParseVICELabels(data []byte) {
 		if i := bytes.LastIndexByte(addrText, ':'); i >= 0 {
 			addrText = addrText[i+1:]
 		}
+		addrText = bytes.TrimPrefix(addrText, []byte("$")) // TRSE writes "al  $0810 .name"
 		addr, ok := parseHex(addrText)
 		if !ok || addr > 0xFFFF {
 			return true

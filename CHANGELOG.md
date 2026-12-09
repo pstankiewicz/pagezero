@@ -23,6 +23,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   r49 for Windows, and "emulator not found" in an X16 project offers
   Install or Locate.
 
+- Turbo Rascal (`.ras` programs and `.tru` units, the language of TRSE) as
+  an editor language: colouring, folding, symbol list and go to symbol,
+  completion of keywords, `@directives` and C64 built-in methods, F1 pages
+  (English and Polish), and a light syntax check on save (unclosed strings and
+  comments, `begin`/`case`/`record` without `end`, a missing `;`, unknown
+  directives; checked on the 1044 example files of the TRSE repository with
+  no findings). `language = "trse"` builds with the TRSE command line
+  (`tools.trse` or PATH; trusted folders only, since TRSE can run programs a
+  source names), maps its errors to Problems, runs the `.prg` in VICE and
+  reads the `.sym` labels. The Tools window lists TRSE (locate only), and
+  New Project has a Turbo Rascal hello template. PageZero has no Rascal
+  compiler of its own.
 - Tools and Emulators window (`Tools > Tools and Emulators…`, also in the
   palette, English and Polish): every external program and data file
   PageZero supports, with its state (found with version and path, missing,

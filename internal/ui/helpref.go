@@ -83,6 +83,8 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		return helpref.C(lang, refWordAt(text, col, "_#"))
 	case "prog8":
 		return helpref.Prog8Word(lang, refWordAt(text, col, "_.%"))
+	case "rascal":
+		return helpref.RascalWord(lang, refWordAt(text, col, "_@"))
 	}
 	return helpref.Doc{}, false
 }
