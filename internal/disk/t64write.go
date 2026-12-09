@@ -46,6 +46,8 @@ var (
 	ErrNotAPRG   = errors.New("not a PRG: a load address is missing")
 	ErrTapeLarge = errors.New("the tape would be too big")
 	ErrTapeName  = errors.New("tape name is longer than 24 characters")
+	// ErrTapePRGOnly is for a file of another type put on a tape.
+	ErrTapePRGOnly = errors.New("only PRG files can go on a tape")
 )
 
 // TapeName converts a tape name (up to 24 characters).

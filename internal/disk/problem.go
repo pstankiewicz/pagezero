@@ -27,6 +27,7 @@ const (
 	KeyTapeLarge  = "disk_tape_too_large"
 	KeyTapeFull   = "disk_tape_full"
 	KeyTapeBig    = "disk_tape_big"
+	KeyTapePRG    = "disk_tape_prg_only"
 )
 
 type charKind int
@@ -98,6 +99,8 @@ func Problem(err error) *toolchain.Keyed {
 		return &toolchain.Keyed{Key: KeyDirFull, Msg: err.Error()}
 	case errors.Is(err, ErrTapeName):
 		return &toolchain.Keyed{Key: KeyTapeName, Msg: err.Error()}
+	case errors.Is(err, ErrTapePRGOnly):
+		return &toolchain.Keyed{Key: KeyTapePRG, Msg: err.Error()}
 	case errors.Is(err, ErrNoData):
 		return &toolchain.Keyed{Key: KeyTapeNoData, Msg: err.Error()}
 	case errors.Is(err, ErrNotAPRG):

@@ -26,6 +26,10 @@ const (
 // diskDelta is one edit as the sectors it changed.
 type diskDelta struct {
 	parts []diskPart
+	// A .t64 is rebuilt as a whole by every change, so its undo steps hold
+	// the whole container before and after (whole is set).
+	whole          bool
+	oldAll, newAll []byte
 }
 
 type diskPart struct {
@@ -40,6 +44,7 @@ type diskModel struct {
 	path string
 	vol  disk.Volume // the container as opened
 	img  *disk.Image // the image being edited (nil for a tape)
+	tape *disk.Tape  // the .t64 being edited (nil for anything else)
 
 	undo, redo []diskDelta
 	savedPos   int // len(undo) when saved; -1: no state of the undo list is the saved one
@@ -106,6 +111,9 @@ func diskTabFrom(path string, data []byte) (*diskTab, error) {
 	if im, ok := v.(*disk.Image); ok {
 		m.img = im
 	}
+	if tp, ok := v.(*disk.Tape); ok {
+		m.tape = tp
+	}
 	return m.newView(), nil
 }
 
@@ -146,11 +154,18 @@ func (d *diskTab) title() string {
 	return n
 }
 
-func (d *diskModel) modified() bool { return d.img != nil && d.savedPos != len(d.undo) }
+func (d *diskModel) modified() bool {
+	return (d.img != nil || d.tape != nil) && d.savedPos != len(d.undo)
+}
 
 // writable tells whether the directory shown can be edited: the root of an
-// image, or a partition of one (partitions write through to the image).
-func (d *diskTab) writable() bool {
+// image, or a partition of one (partitions write through to the image), or a
+// .t64.
+func (d *diskTab) writable() bool { return d.tape != nil || d.imgWritable() }
+
+// imgWritable is writable for a disk image only: what needs a BAM, a type, a
+// lock flag or a disk ID.
+func (d *diskTab) imgWritable() bool {
 	im := d.image()
 	return d.img != nil && im != nil && !im.ReadOnly()
 }
@@ -231,7 +246,7 @@ func (d *diskTab) leave() bool {
 // edit runs one change of the image. Everything it changed can be undone; if
 // it fails nothing is changed.
 func (d *diskTab) edit(f func(im *disk.Image) error) error {
-	if !d.writable() {
+	if !d.imgWritable() {
 		return disk.ErrReadOnly
 	}
 	data := d.img.Bytes() // the partition views share these bytes
@@ -250,6 +265,30 @@ func (d *diskTab) edit(f func(im *disk.Image) error) error {
 	if len(delta.parts) == 0 {
 		return nil
 	}
+	d.push(delta)
+	return nil
+}
+
+// editTape runs one change of the .t64. If it fails the tape is as it was.
+func (d *diskTab) editTape(f func(t *disk.Tape) error) error {
+	if d.tape == nil || len(d.trail) > 0 {
+		return disk.ErrReadOnly
+	}
+	before := append([]byte(nil), d.tape.Bytes()...)
+	if err := f(d.tape); err != nil {
+		_ = d.tape.Restore(before)
+		return err
+	}
+	after := append([]byte(nil), d.tape.Bytes()...)
+	if string(before) != string(after) {
+		d.push(diskDelta{whole: true, oldAll: before, newAll: after})
+	}
+	d.refreshAll()
+	return nil
+}
+
+// push records a change in the undo list.
+func (d *diskModel) push(delta diskDelta) {
 	if d.savedPos > len(d.undo) {
 		d.savedPos = -1
 	}
@@ -262,11 +301,18 @@ func (d *diskTab) edit(f func(im *disk.Image) error) error {
 		}
 	}
 	d.redo = nil
-	d.refreshAll()
-	return nil
 }
 
 func (d *diskModel) apply(dl diskDelta, forward bool) {
+	if dl.whole {
+		b := dl.oldAll
+		if forward {
+			b = dl.newAll
+		}
+		_ = d.tape.Restore(append([]byte(nil), b...))
+		d.refreshAll()
+		return
+	}
 	data := d.img.Bytes()
 	for _, p := range dl.parts {
 		if forward {
@@ -337,6 +383,9 @@ func (d *diskTab) importFile(path string) (int, error) {
 // step). A file that cannot be added is skipped; the first error is returned
 // with the number added. When nothing could be added the image is unchanged.
 func (d *diskTab) importFiles(paths []string) (added int, first error) {
+	if d.tape != nil {
+		return d.importFilesTape(paths)
+	}
 	type item struct {
 		name []byte
 		typ  disk.FileType
@@ -403,6 +452,9 @@ func readImportFile(path string) ([]byte, error) {
 
 // importEntries puts the files of other images on this disk as one change.
 func (d *diskTab) importEntries(names [][]byte, types []disk.FileType, datas [][]byte) (added int, first error) {
+	if d.tape != nil {
+		return d.importEntriesTape(names, types, datas)
+	}
 	at := -1
 	err := d.edit(func(im *disk.Image) error {
 		for i := range names {
@@ -432,6 +484,21 @@ func (d *diskTab) importEntries(names [][]byte, types []disk.FileType, datas [][
 
 func (d *diskTab) importData(name []byte, typ disk.FileType, data []byte) (int, error) {
 	at := -1
+	if d.tape != nil {
+		if typ != disk.PRG {
+			return -1, disk.ErrTapePRGOnly
+		}
+		err := d.editTape(func(t *disk.Tape) error {
+			i, err := t.AddFile(name, data)
+			at = i
+			return err
+		})
+		if err != nil {
+			return -1, err
+		}
+		d.sel = at
+		return at, nil
+	}
 	err := d.edit(func(im *disk.Image) error {
 		i, err := im.AddFile(name, typ, data)
 		at = i
@@ -502,10 +569,16 @@ func writeNew(dir, name string, data []byte) (string, error) {
 
 // save writes the image to its file, atomically.
 func (d *diskModel) save() error {
-	if d.img == nil {
+	var data []byte
+	switch {
+	case d.img != nil:
+		data = d.img.Bytes()
+	case d.tape != nil:
+		data = d.tape.Bytes()
+	default:
 		return disk.ErrReadOnly
 	}
-	if err := gfxed.WriteFileAtomic(d.path, d.img.Bytes()); err != nil {
+	if err := gfxed.WriteFileAtomic(d.path, data); err != nil {
 		return err
 	}
 	d.savedPos = len(d.undo)
@@ -514,3 +587,67 @@ func (d *diskModel) save() error {
 
 // kindOf tells the line under the title.
 func (d *diskModel) kindLabel() string { return strings.ToUpper(d.vol.Kind()) }
+
+// importFilesTape puts host files on the .t64 as one change; only PRG files
+// go on a tape.
+func (d *diskTab) importFilesTape(paths []string) (added int, first error) {
+	var names [][]byte
+	var types []disk.FileType
+	var datas [][]byte
+	for _, p := range paths {
+		name, typ := disk.FromHostName(filepath.Base(p))
+		data, err := readImportFile(p)
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		names, types, datas = append(names, name), append(types, typ), append(datas, data)
+	}
+	if len(names) == 0 {
+		return 0, first
+	}
+	n, err := d.importEntriesTape(names, types, datas)
+	if first == nil {
+		first = err
+	}
+	return n, first
+}
+
+// importEntriesTape puts files on the .t64 as one change (one undo step).
+// What is not a PRG is skipped; the first error is returned with the number
+// added.
+func (d *diskTab) importEntriesTape(names [][]byte, types []disk.FileType, datas [][]byte) (added int, first error) {
+	at := -1
+	err := d.editTape(func(t *disk.Tape) error {
+		for i := range names {
+			if types[i] != disk.PRG {
+				if first == nil {
+					first = disk.ErrTapePRGOnly
+				}
+				continue
+			}
+			j, err := t.AddFile(names[i], datas[i])
+			if err != nil {
+				if first == nil {
+					first = err
+				}
+				continue
+			}
+			added++
+			at = j
+		}
+		if added == 0 {
+			return first
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if at >= 0 {
+		d.sel = at
+	}
+	return added, first
+}

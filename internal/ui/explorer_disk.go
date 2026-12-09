@@ -27,7 +27,7 @@ func (n *node) writable() bool {
 		return false
 	}
 	switch n.kind {
-	case "d64", "d71", "d81":
+	case "d64", "d71", "d81", "t64":
 		return len(n.part) == 0
 	}
 	return false

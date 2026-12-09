@@ -94,7 +94,7 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	switch {
 	case len(t.trail) > 0 && !t.writable():
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_partition"))
-	case t.img == nil:
+	case t.img == nil && t.tape == nil:
 		s.drawRight(gtx, size.X-pad, gtx.Dp(3), s.tr.T("disk_ro_tape"))
 	}
 
@@ -103,21 +103,22 @@ func (s *state) layoutDiskTab(gtx layout.Context, t *diskTab, focused bool) layo
 	fill(gtx, bar, colTabIdle)
 	fill(gtx, image.Rect(0, bar.Max.Y-1, size.X, bar.Max.Y), colBorder)
 	w := t.writable()
+	wi := t.imgWritable()
 	has := t.sel >= 0 && t.sel < len(t.ents)
 	file := has && !t.ents[t.sel].IsSeparator()
 	btns := []diskBtn{
 		{"import", s.tr.T("disk_btn_import"), w, func() { s.diskImportDialog(t) }},
-		{"new", s.tr.T("disk_btn_new"), w, func() { s.diskNew(t) }},
+		{"new", s.tr.T("disk_btn_new"), wi, func() { s.diskNew(t) }},
 		{"export", s.tr.T("disk_btn_export"), file, func() { s.diskExportDialog(t) }},
 		{"rename", s.tr.T("disk_btn_rename"), w && has, func() { s.diskRename(t) }},
-		{"type", s.tr.T("disk_btn_type"), w && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) }},
-		{"lock", s.tr.T("disk_btn_lock"), w && has, func() { s.diskToggleLock(t) }},
+		{"type", s.tr.T("disk_btn_type"), wi && file && t.ents[t.sel].Type <= disk.USR, func() { s.diskCycleType(t) }},
+		{"lock", s.tr.T("disk_btn_lock"), wi && has, func() { s.diskToggleLock(t) }},
 		{"up", s.tr.T("disk_btn_up"), w && has && t.sel > 0, func() { s.diskMove(t, -1) }},
 		{"down", s.tr.T("disk_btn_down"), w && has && t.sel < len(t.ents)-1, func() { s.diskMove(t, 1) }},
-		{"sep", s.tr.T("disk_btn_sep"), w, func() { s.diskSeparator(t) }},
+		{"sep", s.tr.T("disk_btn_sep"), wi, func() { s.diskSeparator(t) }},
 		{"delete", s.tr.T("disk_btn_delete"), w && has, func() { s.diskDelete(t) }},
 		{"name", s.tr.T("disk_btn_name"), w, func() { s.diskRenameDisk(t) }},
-		{"id", s.tr.T("disk_btn_id"), w, func() { s.diskSetID(t) }},
+		{"id", s.tr.T("disk_btn_id"), wi, func() { s.diskSetID(t) }},
 		{"undo", s.tr.T("disk_btn_undo"), w && len(t.undo) > 0, func() { s.diskUndo(t) }},
 		{"redo", s.tr.T("disk_btn_redo"), w && len(t.redo) > 0, func() { s.diskRedo(t) }},
 		{"save", s.tr.T("disk_btn_save"), t.modified(), func() { s.saveDiskTab(t) }},
