@@ -18,6 +18,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Debugging drive code: `[debug] drive_code = ["src/drive.asm"]` in
+  `pagezero.toml` marks sources assembled for the 1541's CPU (`!pseudopc`,
+  `.logical`); breakpoints on their lines are drive 8 breakpoints (squares in
+  the gutter, `[8]` in the Breakpoints panel, saved with the unit).
+  `debug.switchTarget` (palette, Debug menu, the Registers panel's button)
+  switches between Computer, Drive 8 and Drive 9; the drive's registers,
+  disassembly with source lines, memory, steps and Continue go to the drive
+  through VICE's text monitor. Hover and F1 explain the drive's memory with
+  new 1541 documentation (VIAs with every bit, job codes, DOS zero page,
+  buffers; EN and PL). Needs true drive emulation, which PageZero offers to
+  turn on for the session. ACME's report is now read at the logical
+  addresses of `!pseudopc` blocks.
+
 - Import from C64 Studio and CBM prg Studio: command `file.importProject`
   (File menu and palette) reads a C64 Studio solution (`.s64`) or project
   (`.c64`) or a CBM prg Studio project (`.cbmprj`) and writes a PageZero

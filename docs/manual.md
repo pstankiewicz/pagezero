@@ -3085,6 +3085,65 @@ function until its epilogue.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
 
+### 11.y Debugging drive code
+
+A fast loader or a disk copier runs part of its code inside the 1541: the C64
+sends it to the drive's RAM with `M-W` and starts it with `M-E`. PageZero can
+debug that code at source level.
+
+**Mark the drive code.** Put the drive part in files of its own, assemble it
+at the drive's address and name the files in `pagezero.toml`:
+
+```toml
+[debug]
+drive_code = ["src/drive.asm"]
+```
+
+```asm
+drvcode
+!pseudopc $0500 {           ; ACME and zpasm; 64tass: .logical $0500 ... .here
+!source "drive.asm"
+}
+```
+
+The whole file is drive code: its lines map to drive 8's addresses and not to
+the computer's. A breakpoint on such a line is a drive breakpoint: a square
+in the gutter and `[8]` in the Breakpoints panel. Breakpoints are saved with
+their drive.
+
+**Switch the target.** `Debug: Switch Target` (palette, Debug menu, or the
+`[Computer]` button at the top of the Registers panel) goes round Computer,
+Drive 8 and Drive 9 (when attached). When a drive breakpoint stops the
+program, the target becomes that drive by itself. While a drive is the
+target:
+
+- the Registers panel shows the drive's CPU (read only);
+- the disassembly starts at the drive's PC, with the drive code's lines;
+- the memory view shows the drive's memory, and hover and F1 explain it with
+  the 1541 documentation: VIA 1 ($1800, serial bus) and VIA 2 ($1C00, disk
+  mechanism) with every bit, the job queue ($00-$05) and its job codes, the
+  DOS zero page, the buffers $0300-$07FF and the DOS ROM;
+- Step Into, Step Over, Step Out, Continue and Run to Cursor act on the
+  drive. A step lets the whole machine (computer and drive) run until the
+  drive has executed one instruction; VICE always runs both CPUs together.
+
+The screen, I/O, SID, stack and variable panels keep showing the computer.
+
+**Requirements.** Drive debugging needs VICE's true drive emulation for the
+drive. When it is off, PageZero offers to turn it on for this session (your
+settings stay as they are). It works for machine-code programs on the C64; it
+is not available for BASIC, guest languages, the X16 or the MEGA65.
+
+**Limits.** VICE's binary monitor lets the drive catch up with the computer
+before every command it receives, so PageZero reads and steps the drive
+through the text monitor. Some actions taken while stopped in drive code
+(changing breakpoints, reading the computer's memory, switching to the
+computer) still go through the binary monitor and let the drive run on a few
+cycles to a frame; the registers shown are those of the stop until the next
+one. Drive memory cannot be edited. The C64 side and the drive code may not
+use the same addresses for their own lines in one build: an address belongs
+to one line.
+
 ### 11.x VIC lines
 
 The dock tab **VIC lines** shows what the VIC-II is told on every raster line

@@ -587,3 +587,21 @@ func TestACMEReportPseudoPC(t *testing.T) {
 		t.Errorf("got\n%swant\n%s", got, want)
 	}
 }
+
+// With a .logical block 64tass adds a PC column (empty outside the block);
+// the lines inside are recorded at their logical addresses (64tass 1.60).
+func TestTass64ListingLogical(t *testing.T) {
+	text := "; 64tass Turbo Assembler Macro V1.60.3243 listing file\n" +
+		";Line\t;Offset\t;PC\t;Hex\t\t;Monitor\t;Source\n" +
+		":1\t;******  Processing input file: t.asm\n" +
+		"2\t.0801\t\tea\t\tnop\t\t        nop\n" +
+		"4\t.0802\t0500\ta9 00\t\tlda #$00\tdl      lda #0\n" +
+		"5\t.0804\t0502\te8\t\tinx\t\t        inx\n" +
+		"6\t.0805\t0503\t4c 00 05\tjmp $0500\t        jmp dl\n" +
+		"8\t.0808\t\t60\t\trts\t\t        rts\n"
+	in := parse(t, proj(), Tass64Listing, text)
+	want := "0500-0502 t.asm:4\n0502-0503 t.asm:5\n0503-0506 t.asm:6\n0801-0802 t.asm:2\n0808-0809 t.asm:8\n"
+	if got := dump(in); got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+}

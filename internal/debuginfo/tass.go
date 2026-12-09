@@ -97,7 +97,20 @@ func tassLine(line []byte) (ln int, kind byte, addr, size uint32, ok bool) {
 	if !good || a > 0xFFFF {
 		return
 	}
-	f2, _, _ := bytes.Cut(rest, []byte("\t"))
+	f2, rest, _ := bytes.Cut(rest, []byte("\t"))
+	// With a .logical block in the source 64tass adds a PC column after the
+	// offset: empty outside the blocks, the logical address inside, where
+	// the CPU runs the code (drive code, code copied before it runs).
+	if len(f2) == 0 || len(f2) == 4 && hexVal(f2[2]) >= 0 && hexVal(f2[3]) >= 0 {
+		if len(f2) == 4 {
+			pc, good := parseHex(f2)
+			if !good {
+				return
+			}
+			a = pc
+		}
+		f2, _, _ = bytes.Cut(rest, []byte("\t"))
+	}
 	// hex pairs separated by single spaces
 	n := uint32(0)
 	for i := 0; i+1 < len(f2); i += 3 {
