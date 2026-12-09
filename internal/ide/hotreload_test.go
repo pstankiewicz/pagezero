@@ -19,10 +19,15 @@ func TestPlanReloadChangedRuns(t *testing.T) {
 	old := img(0x0800, 1, 2, 3, 4, 5, 6)
 	cur := img(0x0800, 1, 9, 3, 8, 8, 6)
 	p := PlanReload(old, cur, ReloadOK)
-	if p.Reason != ReloadOK || len(p.Chunks) != 2 || p.Bytes() != 3 {
+	if p.Reason != ReloadOK || len(p.Runs) != 2 || p.Bytes() != 3 {
 		t.Fatalf("plan %+v", p)
 	}
-	if p.Chunks[0].Addr != 0x0801 || !slices.Equal(p.Chunks[0].Data, []byte{9}) || p.Chunks[1].Addr != 0x0803 || !slices.Equal(p.Chunks[1].Data, []byte{8, 8}) {
+	if p.Runs[0] != (ReloadRun{0x0801, 0x0802}) || p.Runs[1] != (ReloadRun{0x0803, 0x0805}) {
+		t.Fatalf("runs %+v", p.Runs)
+	}
+	// Two ranges one byte apart are written in one go; the byte between them
+	// is the old one (memory is put back as it is at the write).
+	if len(p.Chunks) != 1 || p.Chunks[0].Addr != 0x0801 || !slices.Equal(p.Chunks[0].Data, []byte{9, 3, 8, 8}) || !slices.Equal(p.Chunks[0].Old, []byte{2, 3, 4, 5}) {
 		t.Fatalf("chunks %+v", p.Chunks)
 	}
 	if p.Chunks[0].Bank != "cpu" {

@@ -51,6 +51,9 @@ type DebugSession interface {
 	SetRegister(ctx context.Context, name string, value uint16) error
 	ReadMemory(ctx context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error)
 	WriteMemory(ctx context.Context, bank string, addr uint16, data []byte) error
+	// WithHalted runs a short job while the CPU is held (hot reload reads the
+	// PC and memory and writes the changes in one pause).
+	WithHalted(ctx context.Context, f func(debugger.Halted) error) error
 	// SetDebugInfo replaces the source information after a hot reload.
 	SetDebugInfo(lines, basic debugger.Lines, table *debugger.LineTable)
 	// SaveSnapshot and LoadSnapshot save and restore the state of VICE in a

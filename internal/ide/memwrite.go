@@ -119,6 +119,8 @@ func writeSession(l *live, job memJob) error {
 	if !ok {
 		return errors.New("ide: the emulator session has no monitor connection")
 	}
+	l.monMu.Lock()
+	defer l.monMu.Unlock()
 	// The write stops the CPU in the monitor; Resume lets the program go on.
 	defer func() { _ = m.Client().Resume(context.WithoutCancel(ctx)) }()
 	return m.Client().MemorySet(ctx, binmon.MemMain, 0, job.addr, job.data, false)

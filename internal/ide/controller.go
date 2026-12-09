@@ -285,6 +285,7 @@ const (
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
 	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
+	KindReloadRefused         // Apply Changes found the change unsafe and wrote nothing, Status.Reload.Reason says why
 )
 
 // What a KindC64Only status refused (Status.C64Only).
@@ -357,7 +358,8 @@ type Status struct {
 	// is ("C128"); MachineName is the project's.
 	DialectMachine string
 
-	// For KindReloaded and KindReloadRestarted: what the hot reload did.
+	// For KindReloaded, KindReloadRestarted and KindReloadRefused: what the
+	// hot reload did, or why it did not.
 	Reload ReloadInfo
 	// For KindSnapshotSaved and KindSnapshotRestored: the name of the
 	// snapshot.
@@ -390,6 +392,9 @@ type live struct {
 	machine string
 	lastWin vice.Geometry // guarded by winMu
 	winMu   sync.Mutex
+	// monMu keeps a hot reload's monitor job of a plain run and the live
+	// memory writes apart: each ends by letting the CPU run.
+	monMu sync.Mutex
 }
 
 func (l *live) closeWatch() {

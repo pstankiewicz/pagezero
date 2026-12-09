@@ -59,6 +59,10 @@ type Segment struct {
 	Name  string
 	Start uint32
 	Size  uint32
+	// Writable is set when the tool says the program writes to the segment
+	// (ld65's types rw, bss and zp); false when it is read-only or the tool
+	// does not say.
+	Writable bool
 }
 
 // Function is a C function from a debug file.

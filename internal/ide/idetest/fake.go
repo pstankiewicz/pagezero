@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"pagezero/internal/debugger"
@@ -60,6 +61,9 @@ type Session struct {
 	// LineStep makes CanStepLine true: the program is on a line of a language
 	// with a line map.
 	LineStep bool
+	// HaltPC is the PC WithHalted reports while the program runs (a stopped
+	// program reports the PC of its stop).
+	HaltPC uint16
 }
 
 // New returns a running session.
@@ -233,6 +237,15 @@ func (s *Session) RunToLine(_ context.Context, file string, line int) error {
 	return s.cmd(fmt.Sprintf("RunToLine %s:%d", file, line), true)
 }
 func (s *Session) Autostart(_ context.Context, path string, _ debugger.AutostartOptions) error {
+	// A PRG is put into Mem at its load address, as VICE injects it.
+	if strings.EqualFold(filepath.Ext(path), ".prg") {
+		if data, err := os.ReadFile(path); err == nil && len(data) > 2 {
+			load := int(data[0]) | int(data[1])<<8
+			s.mu.Lock()
+			copy(s.Mem[load:], data[2:])
+			s.mu.Unlock()
+		}
+	}
 	return s.cmd("Autostart", false)
 }
 func (s *Session) Reset(_ context.Context, hard bool) error {
@@ -283,6 +296,36 @@ func (s *Session) WriteMemory(_ context.Context, bank string, addr uint16, data 
 	copy(s.Mem[addr:], data)
 	s.mu.Unlock()
 	return nil
+}
+
+// WithHalted implements ide.DebugSession: the job reads and writes Mem; its
+// writes are recorded like WriteMemory's.
+func (s *Session) WithHalted(_ context.Context, f func(debugger.Halted) error) error {
+	s.record("WithHalted")
+	if s.Fail != nil {
+		return s.Fail
+	}
+	return f(held{s})
+}
+
+type held struct{ s *Session }
+
+func (h held) PC() (uint16, error) {
+	h.s.mu.Lock()
+	defer h.s.mu.Unlock()
+	if h.s.state == debugger.Stopped && h.s.last != nil {
+		return h.s.last.PC, nil
+	}
+	return h.s.HaltPC, nil
+}
+
+func (h held) Read(bank string, addr uint16, n int) ([]byte, error) {
+	v, err := h.s.ReadMemory(context.Background(), bank, addr, n)
+	return v.Data, err
+}
+
+func (h held) Write(bank string, addr uint16, data []byte) error {
+	return h.s.WriteMemory(context.Background(), bank, addr, data)
 }
 
 // SetDebugInfo implements ide.DebugSession.

@@ -296,6 +296,13 @@ func TestLd65Small(t *testing.T) {
 	if _, ok := in.LineAt(0x900); ok { // exact: no looking back into the code
 		t.Error("900 has a line")
 	}
+	// ld65's segment types: ro is read-only, rw (and bss, zp) the program
+	// writes to (hot reload refuses to patch those).
+	for _, sg := range in.Segments() {
+		if want := sg.Name != "CODE"; sg.Writable != want {
+			t.Errorf("segment %s writable %v", sg.Name, sg.Writable)
+		}
+	}
 	wantF := []Function{{"f", 0x810, 0x819, 0}, {"main", 0x819, 0x82C, 0}} // main: no span, the label's size
 	if !reflect.DeepEqual(in.Functions, wantF) {
 		t.Errorf("functions %v", in.Functions)
