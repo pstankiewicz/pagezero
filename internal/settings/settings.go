@@ -236,6 +236,40 @@ func (p Profiler) Captures() int {
 	return min(p.TimelineCaptures, MaxTimelineCaptures)
 }
 
+// Limits of the game tests (package gametest).
+const (
+	DefaultGameTestFrames = 60000
+	MaxGameTestFrames     = 1000000
+	DefaultGameTestKB     = 512
+	MaxGameTestKB         = 8192
+)
+
+// GameTest holds the caps of the recorded-input game tests.
+type GameTest struct {
+	// MaxFrames is the longest a recording or a replay may run, in frames
+	// (50 a second on PAL): 0 for the default, at most [MaxGameTestFrames].
+	MaxFrames int `toml:"max_frames"`
+	// MaxFileKB is the largest test file read, in KiB: 0 for the default,
+	// at most [MaxGameTestKB].
+	MaxFileKB int `toml:"max_file_kb"`
+}
+
+// Frames returns the frame cap.
+func (g GameTest) Frames() int {
+	if g.MaxFrames <= 0 {
+		return DefaultGameTestFrames
+	}
+	return min(g.MaxFrames, MaxGameTestFrames)
+}
+
+// FileBytes returns the file size cap in bytes.
+func (g GameTest) FileBytes() int {
+	if g.MaxFileKB <= 0 {
+		return DefaultGameTestKB << 10
+	}
+	return min(g.MaxFileKB, MaxGameTestKB) << 10
+}
+
 // Editor holds text editor settings.
 type Editor struct {
 	// Minimap shows the overview strip at the right edge of the editor
@@ -370,6 +404,7 @@ type Settings struct {
 	Run      Run      `toml:"run"`
 	Debug    Debug    `toml:"debug"`
 	Profiler Profiler `toml:"profiler"`
+	GameTest GameTest `toml:"gametest"`
 	Editor   Editor   `toml:"editor"`
 	Format   Format   `toml:"format"`
 	SID      SID      `toml:"sid"`
@@ -527,6 +562,12 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
 		return fmt.Errorf("settings: profiler.timeline_captures %d must be between 0 and %d", n, MaxTimelineCaptures)
+	}
+	if n := s.GameTest.MaxFrames; n < 0 || n > MaxGameTestFrames {
+		return fmt.Errorf("settings: gametest.max_frames %d must be between 0 and %d", n, MaxGameTestFrames)
+	}
+	if n := s.GameTest.MaxFileKB; n < 0 || n > MaxGameTestKB {
+		return fmt.Errorf("settings: gametest.max_file_kb %d must be between 0 and %d", n, MaxGameTestKB)
 	}
 	if err := s.Trust.validate(); err != nil {
 		return err

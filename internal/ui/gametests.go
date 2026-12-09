@@ -1,0 +1,333 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"pagezero/internal/gametest"
+	"pagezero/internal/ide"
+	"pagezero/internal/problems"
+	"pagezero/internal/toolchain"
+)
+
+// The recorded-input game tests (package gametest). Run 6502 Tests also
+// replays every tests/*.gametest.toml of the project in VICE and lists one
+// row per test in the Problems panel (passed: info; failed: one error row per
+// failed assertion, with the frame and the difference). Record Game starts
+// the built program in VICE and records the play until Stop Recording, then
+// writes the test file.
+
+// gameTestState is the state of the game tests.
+type gameTestState struct {
+	probs   []problems.Problem // the last results
+	running bool
+	cancel  context.CancelFunc
+	rec     *gameRec // the recording in progress
+}
+
+// gameRec is a recording in progress.
+type gameRec struct {
+	stop    chan struct{}
+	capture chan struct{}
+	once    sync.Once
+}
+
+func (r *gameRec) end() { r.once.Do(func() { close(r.stop) }) }
+
+// gameTestDir is the folder of the test files, in the project.
+const gameTestDir = "tests"
+
+func (s *state) registerGameTestCommands() {
+	s.disp.On(ide.CmdGameTestRecord, s.recordGame)
+	s.disp.On(ide.CmdGameTestStop, func() {
+		if s.gt.rec != nil {
+			s.gt.rec.end()
+		}
+	})
+	s.disp.On(ide.CmdGameTestAddAssert, func() {
+		if s.gt.rec == nil {
+			return
+		}
+		select {
+		case s.gt.rec.capture <- struct{}{}:
+			s.status = s.tr.T("gt_assert_added")
+		default:
+		}
+	})
+}
+
+// gameTestFiles lists the test files of a project folder, in name order.
+func gameTestFiles(root string) []string {
+	ents, err := os.ReadDir(filepath.Join(root, gameTestDir))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range ents {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), gametest.Suffix) && len(out) < 200 {
+			out = append(out, gameTestDir+"/"+e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// gameProgram returns the PRG of the last successful build.
+func (s *state) gameProgram() (path string, ok bool) {
+	res := s.ctl.Status().Result
+	if res == nil || !res.OK || res.Output == "" || !strings.EqualFold(filepath.Ext(res.Output), ".prg") {
+		return "", false
+	}
+	return res.Output, true
+}
+
+// runGameTests replays the game tests of the project in the background.
+// Nothing happens (and nothing is said) for a project without test files.
+func (s *state) runGameTests() {
+	p := s.ws.Project
+	if p == nil || s.gt.running {
+		return
+	}
+	files := gameTestFiles(p.Root)
+	if len(files) == 0 {
+		return
+	}
+	mach, ok := p.MachineProfile()
+	if !ok {
+		return
+	}
+	env, caps, err := s.ctl.GameTestEnv(mach)
+	if err != nil {
+		s.gt.probs = []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", err.Error())}
+		s.lspRefreshDiags()
+		return
+	}
+	prgPath, ok := s.gameProgram()
+	if !ok {
+		s.status = s.tr.T("gt_build_first")
+		return
+	}
+	env.WorkDir = p.Root
+	ctx, cancel := context.WithCancel(context.Background())
+	s.gt.running, s.gt.cancel = true, cancel
+	root := p.Root
+	s.bg(func() func() {
+		probs, pass, fail := runGameTestJob(ctx, env, root, prgPath, files, caps.Frames(), caps.FileBytes())
+		return func() {
+			cancel()
+			s.gt.running, s.gt.cancel = false, nil
+			s.gt.probs = probs
+			if fail > 0 {
+				s.tut.testFails++
+			} else if pass > 0 {
+				s.tut.testPasses++
+			}
+			s.lspRefreshDiags()
+			s.panel.visible = true
+			s.status = s.tr.TF("gt_done", map[string]any{"Pass": pass, "Fail": fail})
+		}
+	})
+}
+
+// runGameTestJob replays the files one after the other.
+func runGameTestJob(ctx context.Context, env gametest.Env, root, prgPath string, files []string, maxFrames, maxBytes int) (probs []problems.Problem, pass, fail int) {
+	prg, err := readCapped(prgPath, maxTestPRG)
+	if err != nil {
+		return []problems.Problem{gameProblem("", toolchain.Error, "gt_err", "", err.Error())}, 0, 1
+	}
+	for _, rel := range files {
+		if ctx.Err() != nil {
+			break
+		}
+		data, err := readCapped(filepath.Join(root, filepath.FromSlash(rel)), int64(maxBytes))
+		var t *gametest.Test
+		if err == nil {
+			t, err = gametest.ParseMax(data, maxBytes)
+		}
+		if err != nil {
+			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", rel, err.Error()))
+			fail++
+			continue
+		}
+		name := t.Name
+		if name == "" {
+			name = strings.TrimSuffix(filepath.Base(rel), gametest.Suffix)
+		}
+		if t.Snapshot != "" {
+			// A snapshot is a file of the project; the path never leaves it.
+			sp, err := safeProjectPath(root, t.Snapshot)
+			if err != nil {
+				probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, err.Error()))
+				fail++
+				continue
+			}
+			t.Snapshot = sp
+		}
+		start := time.Now()
+		res, err := gametest.Run(ctx, env, prg, t, maxFrames)
+		if err == nil {
+			err = res.Err
+		}
+		switch {
+		case err != nil:
+			probs = append(probs, gameProblem(rel, toolchain.Error, "gt_err", name, err.Error()))
+			fail++
+		case len(res.Failures) > 0:
+			fail++
+			for _, f := range res.Failures {
+				probs = append(probs, gameProblem(rel, toolchain.Error, "gt_fail", name,
+					strconv.Itoa(f.Frame), f.What, f.Got, f.Want))
+			}
+		default:
+			pass++
+			probs = append(probs, gameProblem(rel, toolchain.Info, "gt_pass", name,
+				strconv.Itoa(res.Frames), strconv.Itoa(res.Asserts), time.Since(start).Round(time.Millisecond).String()))
+		}
+	}
+	return probs, pass, fail
+}
+
+// safeProjectPath resolves a path written in a test file inside the project.
+func safeProjectPath(root, rel string) (string, error) {
+	if rel == "" || filepath.IsAbs(rel) || strings.Contains(rel, ":") {
+		return "", errors.New("the path must be inside the project")
+	}
+	p := filepath.Join(root, filepath.FromSlash(strings.ReplaceAll(rel, `\`, "/")))
+	back, err := filepath.Rel(root, p)
+	if err != nil || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) {
+		return "", errors.New("the path must be inside the project")
+	}
+	return p, nil
+}
+
+// gameProblem makes a row; Message is the English text for logs and tests.
+func gameProblem(file string, sev toolchain.Severity, key string, args ...string) problems.Problem {
+	p := problems.Problem{File: file, Line: 1, Col: 1, Severity: sev, Tool: "game test", Key: key, Arg: toolchain.PackArgs(args)}
+	p.Message = "game test " + key + ": " + strings.Join(args, " ")
+	return p
+}
+
+// gameTestMessage translates a game test row; ok is false for other rows.
+func (s *state) gameTestMessage(p problems.Problem) (string, bool) {
+	if !strings.HasPrefix(p.Key, "gt_") {
+		return "", false
+	}
+	a := p.ArgList()
+	arg := func(i int) string {
+		if i < len(a) {
+			return a[i]
+		}
+		return ""
+	}
+	switch p.Key {
+	case "gt_pass":
+		return s.tr.TF("gt_pass", map[string]any{"Name": arg(0), "Frames": arg(1), "Asserts": arg(2), "Time": arg(3)}), true
+	case "gt_fail":
+		return s.tr.TF("gt_fail", map[string]any{"Name": arg(0), "Frame": arg(1), "What": arg(2), "Got": arg(3), "Want": arg(4)}), true
+	case "gt_err":
+		return s.tr.TF("gt_err", map[string]any{"Name": arg(0), "Err": arg(1)}), true
+	}
+	return "", false
+}
+
+// recordGame starts the built program in VICE and records the play.
+func (s *state) recordGame() {
+	p := s.ws.Project
+	switch {
+	case p == nil:
+		s.status = s.tr.T("gt_no_project")
+		return
+	case s.gt.rec != nil:
+		return
+	case s.gt.running:
+		s.status = s.tr.T("t65_running")
+		return
+	}
+	mach, ok := p.MachineProfile()
+	if !ok {
+		return
+	}
+	env, caps, err := s.ctl.GameTestEnv(mach)
+	if err != nil {
+		s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
+		return
+	}
+	prgPath, ok := s.gameProgram()
+	if !ok {
+		s.status = s.tr.T("gt_build_first")
+		return
+	}
+	prg, err := readCapped(prgPath, maxTestPRG)
+	if err != nil {
+		s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
+		return
+	}
+	env.WorkDir = p.Root
+	rec := &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
+	s.gt.rec = rec
+	s.status = s.tr.T("gt_recording")
+	root, target := p.Root, s.ctl.Status().Target
+	s.bg(func() func() {
+		ctx := context.Background()
+		t, err := gametest.RecordSession(ctx, env, prg, gametest.Test{Target: target}, caps.Frames(), rec.stop, rec.capture, nil)
+		rec.end()
+		var rel string
+		if t != nil && (err == nil || len(t.Inputs) > 0) {
+			var werr error
+			if rel, werr = writeRecordedTest(root, t); werr != nil && err == nil {
+				err = werr
+			}
+		}
+		return func() {
+			s.gt.rec = nil
+			switch {
+			case rel == "":
+				s.status = s.tr.TF("gt_cannot", map[string]any{"Err": fmt.Sprint(err)})
+			default:
+				s.status = s.tr.TF("gt_recorded", map[string]any{"Path": rel, "Frames": t.Frames})
+				s.openPath(filepath.Join(root, filepath.FromSlash(rel)))
+			}
+		}
+	})
+}
+
+// writeRecordedTest writes the test as tests/play.gametest.toml, or play-2,
+// play-3 and so on when the name is taken. It returns the path in the
+// project.
+func writeRecordedTest(root string, t *gametest.Test) (string, error) {
+	data, err := t.Write()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, gameTestDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	for i := 1; i < 1000; i++ {
+		name := "play"
+		if i > 1 {
+			name = fmt.Sprintf("play-%d", i)
+		}
+		f, err := os.OpenFile(filepath.Join(dir, name+gametest.Suffix), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, werr := f.Write(data)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		return gameTestDir + "/" + name + gametest.Suffix, werr
+	}
+	return "", errors.New("too many recorded tests")
+}

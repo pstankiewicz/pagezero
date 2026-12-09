@@ -154,7 +154,11 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdAsmTestRun:
 		return code && !s.asmt.running
 	case ide.CmdAsmTestClear:
-		return len(s.asmt.probs) > 0 || s.asmt.running
+		return len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running
+	case ide.CmdGameTestRecord:
+		return s.ws.Project != nil && s.gt.rec == nil && !s.gt.running
+	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
+		return s.gt.rec != nil
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
@@ -337,7 +341,7 @@ func (s *state) initMenu() {
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
 			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
-				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear), sepItem,
+				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
