@@ -56,6 +56,10 @@ type BasicWatchOptions struct {
 	CallTimeout time.Duration
 	// Vars bounds the variables read; nil takes small defaults.
 	Vars *basicvars.Options
+	// Lock, when set, is held while a stop is handled, up to the Resume:
+	// the IDE's other monitor jobs take it too, so none lets the CPU run
+	// in the middle of another.
+	Lock sync.Locker
 }
 
 // The addresses the watch stops at.
@@ -191,6 +195,10 @@ func (w *BasicWatch) loop() {
 // stopped handles a stop at one of the checkpoints: it reads what the
 // report needs and lets the program go on.
 func (w *BasicWatch) stopped(cp uint32, regs []binmon.RegisterValue) {
+	if w.opt.Lock != nil {
+		w.opt.Lock.Lock()
+		defer w.opt.Lock.Unlock()
+	}
 	w.mu.Lock()
 	closed := w.closed
 	w.count++

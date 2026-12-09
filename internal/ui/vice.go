@@ -9,12 +9,12 @@ import (
 	"pagezero/internal/snapshot"
 )
 
-// This file connects hot reload and the VICE snapshots to the window: the
+// This file connects Apply Changes and the VICE snapshots to the window: the
 // commands, the status messages and the Snapshots tab of the debug dock.
 
 func (s *state) registerViceCommands() {
-	s.disp.On(ide.CmdHotReload, func() { s.hotReload(ide.ReloadOptions{Setting: true}) })
-	s.disp.On(ide.CmdHotReloadJump, s.askReloadJump)
+	s.disp.On(ide.CmdApplyChanges, func() { s.applyChanges(ide.ReloadOptions{Setting: true}) })
+	s.disp.On(ide.CmdApplyChangesJump, s.askApplyJump)
 	s.disp.On(ide.CmdRestartProgram, s.restartProgram)
 	s.disp.On(ide.CmdToggleViceSound, s.toggleViceSound)
 	s.disp.On(ide.CmdSnapshotSave, func() { s.saveSnapshot("") })
@@ -22,15 +22,59 @@ func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdSnapshotList, s.showSnapshots)
 }
 
-func (s *state) hotReload(opt ide.ReloadOptions) {
-	switch err := s.ctl.HotReload(opt); {
+// applyChanges saves the open files and writes what changed into the running
+// program (Apply Changes to Running Program). An unsafe change is refused; the
+// strip above the status bar then offers Restart Program (and, for data the
+// program writes to, to apply it anyway). opt.Setting continues at
+// emulator.hot_reload_jump of the settings, opt.Jump at an address or label.
+func (s *state) applyChanges(opt ide.ReloadOptions) {
+	if !s.ctl.SessionRunning() {
+		s.status = s.tr.TF("status_apply_no_session", s.runKeys())
+		return
+	}
+	if !s.saveAll() {
+		return
+	}
+	switch err := s.ctl.ApplyChanges(opt); {
 	case err == nil:
+		s.applyAsk, s.applyOpt = true, opt
 		s.poll()
 	case errors.Is(err, ide.ErrBusy):
 		s.status = s.tr.T("status_build_busy")
 	default:
-		s.status = s.tr.TF("status_reload_no_session", s.runKeys())
+		s.status = s.tr.TF("status_apply_no_session", s.runKeys())
 	}
+}
+
+// applySaved is called after a project file was saved: with [run]
+// hot_reload_on_save the changes go into the running program at the next
+// poll (one apply for a burst of saves). A refusal is only reported.
+func (s *state) applySaved(od *openDoc) {
+	if s.relPath(od) != "" && s.ctl.SessionRunning() {
+		s.applyPending = true
+	}
+}
+
+// pollApply starts a pending apply on save; while a job runs it waits.
+func (s *state) pollApply() {
+	if !s.applyPending {
+		return
+	}
+	if err := s.ctl.ApplyOnSave(); !errors.Is(err, ide.ErrBusy) {
+		s.applyPending = false
+	}
+}
+
+// askApplyRefused offers what can be done about a refused change.
+func (s *state) askApplyRefused(r ide.ReloadInfo) {
+	btns := []askButton{{label: s.tr.T("apply_btn_restart"), act: s.restartProgram}}
+	if r.Reason.Forceable() {
+		opt := s.applyOpt
+		opt.Force = true
+		btns = append(btns, askButton{label: s.tr.T("apply_btn_force"), act: func() { s.applyChanges(opt) }})
+	}
+	btns = append(btns, askButton{label: s.tr.T("apply_btn_cancel"), act: func() {}})
+	s.ask(s.tr.TF("apply_ask_refused", map[string]any{"Why": s.reloadWhy(r)}), "", btns, nil)
 }
 
 // restartProgram resets the emulator and runs the last program again; with
@@ -63,16 +107,15 @@ func (s *state) toggleViceSound() {
 	}
 }
 
-// askReloadJump asks where to continue and reloads.
-func (s *state) askReloadJump() {
-	if s.dbg == nil || s.ctl.Debug() == nil {
-		s.status = s.tr.TF("status_reload_no_session", s.runKeys())
+// askApplyJump asks where to continue and applies the changes (Apply Changes
+// and Jump); it works in a plain run and while debugging.
+func (s *state) askApplyJump() {
+	if !s.ctl.SessionRunning() {
+		s.status = s.tr.TF("status_apply_no_session", s.runKeys())
 		return
 	}
-	s.dbg.hidden = false
-	s.dbg.ask(s.tr.T("dbg_prompt_reload_jump"), "", func(text string) {
-		s.dbg.note = ""
-		s.hotReload(ide.ReloadOptions{Jump: text})
+	s.ask(s.tr.T("apply_prompt_jump"), "", nil, func(text string) {
+		s.applyChanges(ide.ReloadOptions{Jump: text})
 	})
 }
 
@@ -170,9 +213,23 @@ func (s *state) snapshotErrText(err error) string {
 	return firstLine(err)
 }
 
-// reloadWhy is the reason a hot reload was not possible.
-func (s *state) reloadWhy(r ide.ReloadReason) string {
-	switch r {
+// reloadWhy is the reason Apply Changes refused.
+func (s *state) reloadWhy(info ide.ReloadInfo) string {
+	data := map[string]any{"Name": info.Detail, "At": fmt.Sprintf("%04X", info.At), "To": fmt.Sprintf("%04X", info.To),
+		"From": fmt.Sprintf("%04X", info.At)}
+	switch info.Reason {
+	case ide.ReloadPacked:
+		return s.tr.T("reload_why_packed")
+	case ide.ReloadLabelMoved:
+		return s.tr.TF("reload_why_label", data)
+	case ide.ReloadPC:
+		return s.tr.TF("reload_why_pc", data)
+	case ide.ReloadIRQ:
+		return s.tr.TF("reload_why_irq", data)
+	case ide.ReloadWritable:
+		return s.tr.TF("reload_why_writable", data)
+	case ide.ReloadRuntimeData:
+		return s.tr.TF("reload_why_runtime", data)
 	case ide.ReloadBASIC:
 		return s.tr.T("reload_why_basic")
 	case ide.ReloadLoadAddress:
@@ -192,16 +249,22 @@ func (s *state) describeVice(st ide.Status) string {
 		r := st.Reload
 		data := map[string]any{"Bytes": r.Bytes, "Chunks": r.Chunks, "Addr": fmt.Sprintf("%04X", r.Jump)}
 		switch {
-		case r.Bytes == 0 && !r.Jumped:
-			return s.tr.T("status_reload_nothing")
 		case r.Jumped:
-			return s.tr.TF("status_reload_ok_jump", data)
+			return s.tr.TF("status_apply_ok_jump", data)
+		case r.Bytes == 0:
+			return s.tr.T("status_apply_nothing")
+		case r.Forced:
+			return s.tr.TF("status_apply_ok_forced", data)
 		}
-		return s.tr.TF("status_reload_ok", data)
-	case ide.KindReloadRestarted:
-		return s.tr.TF("status_reload_restarted", map[string]any{"Why": s.reloadWhy(st.Reload.Reason)})
+		return s.tr.TF("status_apply_ok", data)
+	case ide.KindReloadRefused:
+		if s.applyAsk {
+			s.applyAsk = false
+			s.askApplyRefused(st.Reload)
+		}
+		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload)})
 	case ide.KindReloadFailed:
-		return s.tr.TF("status_reload_failed", map[string]any{"Err": s.errText(st.Err)})
+		return s.tr.TF("status_apply_failed", map[string]any{"Err": s.errText(st.Err)})
 	case ide.KindSnapshotSaved:
 		s.snapDirty = true
 		return s.tr.TF("status_snapshot_saved", map[string]any{"Name": st.Snapshot})

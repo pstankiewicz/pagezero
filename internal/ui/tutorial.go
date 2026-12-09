@@ -322,7 +322,7 @@ func (s *state) tutInsertSolution() {
 // A command without a key shows its menu title; an unknown id stays as it is.
 func (s *state) tutKeys(text string) string {
 	return expandKeys(text, func(id string) (string, bool) {
-		c := ide.Command(id)
+		c := ide.Canonical(ide.Command(id))
 		if k := s.shortcut(c); k != "" {
 			return k, true
 		}

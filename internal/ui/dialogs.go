@@ -282,6 +282,7 @@ func (s *state) saveDoc(od *openDoc) bool {
 	s.symSaved(od)
 	s.scriptSaved(od)
 	s.previewSaved()
+	s.applySaved(od)
 	return true
 }
 

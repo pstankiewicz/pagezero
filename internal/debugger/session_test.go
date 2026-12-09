@@ -614,6 +614,63 @@ func TestMemoryCacheAndChangedBytes(t *testing.T) {
 	}
 }
 
+// WithHalted reads the PC and memory and writes in one hold of the CPU: a
+// stopped program stays stopped (the write shows in the cache), a running one
+// is paused for the job and goes on, without a stop being reported.
+func TestWithHalted(t *testing.T) {
+	s, f, _ := attach(t, Options{})
+	ctx := ctxT(t, 10*time.Second)
+	f.poke(0x0400, 1, 2, 3)
+	f.stopPlain(0x0810)
+	s.WaitStopped(ctx)
+	if _, err := s.ReadMemory(ctx, "", 0x0400, 3); err != nil {
+		t.Fatal(err)
+	}
+	err := s.WithHalted(ctx, func(h Halted) error {
+		pc, err := h.PC()
+		if err != nil || pc != 0x0810 {
+			t.Errorf("pc %04x %v", pc, err)
+		}
+		b, err := h.Read(BankCPU, 0x0400, 3)
+		if err != nil || !bytes.Equal(b, []byte{1, 2, 3}) {
+			t.Errorf("read %v %v", b, err)
+		}
+		if _, err := h.Read(BankCPU, 0xFFFF, 2); err == nil {
+			t.Error("a read past $FFFF was accepted")
+		}
+		if err := h.Write(BankCPU, 0xFFFF, []byte{1, 2}); err == nil {
+			t.Error("a write past $FFFF was accepted")
+		}
+		return h.Write(BankRAM, 0x0401, []byte{9})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.mem[0x0401] != 9 || s.State() != Stopped {
+		t.Fatalf("mem %d state %v", f.mem[0x0401], s.State())
+	}
+	if v, _ := s.ReadMemory(ctx, "", 0x0400, 3); !bytes.Equal(v.Data, []byte{1, 9, 3}) {
+		t.Fatalf("cache %v", v.Data)
+	}
+	if err := s.Continue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running", f.isRunning)
+	err = s.WithHalted(ctx, func(h Halted) error { return h.Write(BankCPU, 0x0402, []byte{7}) })
+	if err != nil || f.mem[0x0402] != 7 {
+		t.Fatalf("running write: %v", err)
+	}
+	waitFor(t, "running again", f.isRunning)
+	if s.State() != Running {
+		t.Fatal("the job left the program stopped")
+	}
+	want := errors.New("job failed")
+	if err := s.WithHalted(ctx, func(Halted) error { return want }); !errors.Is(err, want) {
+		t.Fatalf("error %v", err)
+	}
+	waitFor(t, "running after a failed job", f.isRunning)
+}
+
 func TestSetRegister(t *testing.T) {
 	s, f, evs := attach(t, Options{})
 	ctx := ctxT(t, 5*time.Second)

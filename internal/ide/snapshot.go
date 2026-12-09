@@ -25,7 +25,7 @@ func (c *Controller) SaveSnapshot(st *snapshot.Store, name, note string) error {
 		if err != nil {
 			return failSnapshot(err)
 		}
-		if err := dump(ctx, l, p.Path); err != nil {
+		if err := c.dump(ctx, l, p.Path); err != nil {
 			st.Abort(p)
 			return failSnapshot(err)
 		}
@@ -56,7 +56,7 @@ func (c *Controller) RestoreSnapshot(st *snapshot.Store, id string) error {
 				}
 			}
 		}
-		if err := undump(ctx, l, path); err != nil {
+		if err := c.undump(ctx, l, path); err != nil {
 			return failSnapshot(err)
 		}
 		return func(s *Status) { s.Kind = KindSnapshotRestored; s.Snapshot = name }
@@ -91,7 +91,7 @@ func (c *Controller) snapshotJob(f func(ctx context.Context, l *live) func(*Stat
 	return nil
 }
 
-func dump(ctx context.Context, l *live, path string) error {
+func (c *Controller) dump(ctx context.Context, l *live, path string) error {
 	if l.dbg != nil {
 		return l.dbg.sess.SaveSnapshot(ctx, path)
 	}
@@ -99,11 +99,13 @@ func dump(ctx context.Context, l *live, path string) error {
 	if err != nil {
 		return err
 	}
+	c.mon.Lock()
+	defer c.mon.Unlock()
 	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	return cl.Dump(ctx, path, false, true)
 }
 
-func undump(ctx context.Context, l *live, path string) error {
+func (c *Controller) undump(ctx context.Context, l *live, path string) error {
 	if l.dbg != nil {
 		err := l.dbg.sess.LoadSnapshot(ctx, path)
 		l.dbg.mu.Lock()
@@ -116,6 +118,8 @@ func undump(ctx context.Context, l *live, path string) error {
 	if err != nil {
 		return err
 	}
+	c.mon.Lock()
+	defer c.mon.Unlock()
 	defer func() { _ = cl.Resume(context.WithoutCancel(ctx)) }()
 	return cl.Undump(ctx, path)
 }

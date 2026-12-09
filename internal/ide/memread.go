@@ -35,6 +35,8 @@ func (c *Controller) ReadMemory(addr uint16) (byte, error) {
 	if !ok {
 		return 0, errors.New("ide: the emulator session has no monitor connection")
 	}
+	c.mon.Lock()
+	defer c.mon.Unlock()
 	b, err := m.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: addr, End: addr})
 	// The monitor stops the CPU while it answers; a program that only runs
 	// (no debugger) must go on, or the check would freeze what it reads.

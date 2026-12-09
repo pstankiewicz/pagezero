@@ -51,7 +51,10 @@ type DebugSession interface {
 	SetRegister(ctx context.Context, name string, value uint16) error
 	ReadMemory(ctx context.Context, bank string, addr uint16, n int) (debugger.MemoryView, error)
 	WriteMemory(ctx context.Context, bank string, addr uint16, data []byte) error
-	// SetDebugInfo replaces the source information after a hot reload.
+	// WithHalted runs a short job while the CPU is held (Apply Changes reads the
+	// PC and memory and writes the changes in one pause).
+	WithHalted(ctx context.Context, f func(debugger.Halted) error) error
+	// SetDebugInfo replaces the source information after Apply Changes.
 	SetDebugInfo(lines, basic debugger.Lines, table *debugger.LineTable)
 	// SaveSnapshot and LoadSnapshot save and restore the state of VICE in a
 	// file at an absolute path.
@@ -128,7 +131,7 @@ func (s DebugStatus) Stopped() bool { return s.Active && s.State == debugger.Sto
 type Debug struct {
 	sess   DebugSession
 	bps    *Breakpoints
-	infoP  atomic.Pointer[debuginfo.Info] // see dinfo; replaced by a hot reload
+	infoP  atomic.Pointer[debuginfo.Info] // see dinfo; replaced by Apply Changes
 	basic  bool
 	notify func() // the controller publishes the new status
 

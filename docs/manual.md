@@ -418,6 +418,9 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 - Build > Restart Program (also in the palette, no default key) resets the
   machine and starts the last built program again, without a build. Without a
   running VICE it does a normal Run.
+- Build > Apply Changes to Running Program (Alt+F5, also in the palette)
+  writes your edits into the program that runs, without a reset; see
+  [Apply Changes to Running Program](#11-debugger) in the debugger section.
 
 ## 6. Settings
 
@@ -468,6 +471,9 @@ confirm_on_exit = false       # true: VICE asks before its window closes
 sound = true                  # false: VICE starts muted (Toggle VICE Sound)
 reuse = true                  # Run reuses the running VICE when the options match
 remember_window = true        # reopen the VICE window where it was
+
+[run]
+hot_reload_on_save = false    # true: saving a project file applies the change to the running program
 
 [tools]                       # each empty value means "look it up in PATH by its name"
 acme = ""
@@ -2111,19 +2117,70 @@ the debugger. Shift+F5 stops. On a Mac: Cmd+Shift+R (or F5) debugs, Cmd+R runs,
 Cmd+Alt+. (or Shift+F5) stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
-**Hot reload.** `Debug > Hot Reload` (Alt+F5) rebuilds the running program and
-writes only the bytes that changed into the memory of the running VICE: no
-reset, the program keeps its state, and the breakpoints stay (they move to the
-new addresses of their lines). Code under the BASIC ROM, the I/O area and the
-KERNAL is written to the RAM bank. The status bar says how many bytes went in.
-`Debug > Hot Reload and Jump to...` asks for an address or a label and makes the
-program continue there; `emulator.hot_reload_jump` in `settings.toml` does the
-same for every Alt+F5. A reload is possible only while the new build has the
-layout of the one in memory: same load address, same size and same segments.
-Otherwise (and for BASIC programs, disks and cartridges) the program is
-restarted the normal way and the status bar says why. It also works with Ctrl+F5
-(Cmd+R) runs, but without the debugger there are no breakpoints to keep. A failed build
-leaves the program as it was.
+**Apply Changes to Running Program.** `Build > Apply Changes to Running
+Program` (Alt+F5, also in the palette) saves the open files, builds
+(incrementally) and writes only the bytes that differ from the program that
+was loaded into the running VICE: no reset, the program keeps its state. It
+works in a plain run (Ctrl+F5, Cmd+R) and while debugging, stopped or running.
+A failed build leaves the program as it was. `Build > Apply Changes and Jump
+to...` asks for an address or a label and makes the program continue there;
+`emulator.hot_reload_jump` in `settings.toml` does the same for every Alt+F5.
+It replaced the older Hot Reload command, which restarted the program by
+itself when a change was unsafe; a keymap or Vim configuration that names
+`debug.hotReload` or `debug.hotReloadJump` gets the new commands. How it
+writes:
+
+- PageZero keeps the image it loaded (or last patched) for each run and
+  compares the new build with it byte by byte. Code under the BASIC ROM, the
+  I/O area and the KERNAL is written to the RAM bank. Changed ranges at most 8 bytes
+  apart are written in one monitor command; the bytes between them are
+  written back as memory holds them, so nothing the program stored there is
+  lost.
+- Everything is worked out before the CPU is touched. Then the CPU is held
+  once: PageZero reads the PC, the interrupt vectors and the memory under the
+  changes, checks the rules below, writes, and lets the CPU go. A program that
+  was stopped in the debugger stays stopped.
+- Breakpoints stay on their source lines: after the write they are set again
+  on the addresses the new build gives those lines.
+- The status bar says how much was written ("5 bytes in 2 ranges"), and the
+  Problems panel keeps an entry until the next build.
+
+It refuses, writes nothing and says why, when:
+
+- the build is not a plain PRG of machine code: BASIC (its lines are linked
+  by pointers in memory), a disk or tape image, a cartridge, a program behind
+  a BASIC extension, or a packed PRG (memory holds what the unpacker made of
+  it);
+- the layout moved: another load address, another size, segments that moved
+  or changed size, or a label inside the program at another address (code was
+  inserted or removed, so a return address on the stack or a vector the
+  program set could point into the middle of an instruction). A constant whose
+  value changed is not a label inside the program and does not count;
+- at the moment of the write the PC is inside a changed range;
+- the CPU is inside an interrupt handler that changed (this rule and the one
+  before are skipped by Apply Changes and Jump, which leaves that code): the handlers are the
+  targets of the IRQ, BRK and NMI vectors at `$0314`-`$0319` and of the CPU's
+  vectors at `$FFFA`/`$FFFE` (as the CPU sees them), each up to the next label
+  (a C function up to its end);
+- a change is in data the program writes to: a segment the tool marks as
+  written (ld65's `rw`, `bss` and `zp` segments), or bytes the program has
+  changed since they were loaded (self-modifying code and variables).
+
+A refusal shows a strip above the status bar with Restart Program and Cancel;
+for the data rules it also offers Apply anyway, which writes the new values
+over what the program stored. The program is never restarted without asking.
+With `[run] hot_reload_on_save = true` in `settings.toml` every save of a
+project file while a program runs applies the change the same way; a refusal
+then only shows in the status bar and the Problems panel.
+
+What works: zpasm, ACME, 64tass, KickAssembler and ca65/ld65 (their label
+files or debug files give the labels; ca65 also gives the segment types), and
+the C compilers' PRGs as long as the layout stays. Edits that keep the size
+(a constant, an operand, a table value, swapping instructions of the same
+total length) apply; inserting or removing code changes the layout and needs
+Restart Program. A label that two scopes share is not compared. On a plain
+run another monitor user (the window position tracker) can let the CPU run
+between its own commands, but never inside the patch.
 
 **Snapshots.** Alt+F6 (`Debug > Save VICE Snapshot`) saves the whole state of
 the machine; Alt+F7 restores the newest one: "go back to the moment before the
@@ -3389,7 +3446,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | --- | --- |
 | Mod+Shift+B | Build |
 | Ctrl+F5 | Build and Run |
-| Alt+F5 | Hot Reload |
+| Alt+F5 | Apply Changes to Running Program |
 | Alt+F6 | Save VICE Snapshot |
 | Alt+F7 | Restore Last VICE Snapshot |
 | Shift+F5 | Stop |

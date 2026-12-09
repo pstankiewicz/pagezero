@@ -20,6 +20,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   and in total, and a stop writes `build/coverage.info` (LCOV) for CI. Works
   for every toolchain with debug information and on all four machines. BASIC
   lines are not followed (the interpreter runs, not the program).
+- Apply Changes to Running Program (Build menu, Alt+F5, palette):
+  rebuild and write only the changed bytes into the program running in VICE,
+  without a reset, in a plain run and while debugging (stopped or running).
+  The CPU is held once for the check and the write; close ranges are merged;
+  breakpoints follow their lines. It refuses with a reason and offers Restart
+  Program when the build is not a plain unpacked PRG, the layout or a label
+  moved, the PC is in the changed code or in a changed interrupt handler, or
+  the change is in data the program writes to (that one can be forced). The
+  status bar and the Problems panel say what was written. Apply Changes and
+  Jump continues at an address or label. Optional `[run] hot_reload_on_save`.
 
 - Writing tapes. A `.t64` is edited in the disk tab like a disk (import PRG
   files, rename, move, delete, undo, save, drag and drop in the explorer). A
@@ -98,6 +108,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The manual's project example lists every machine and its section.
 
 ### Changed
+
+- Hot Reload is replaced by Apply Changes to Running Program, on the same
+  key (Alt+F5); Hot Reload and Jump is now Apply Changes and Jump, in the
+  Build menu. An unsafe change is no longer restarted by itself: it is
+  refused with the reason and Restart Program is offered. The old command IDs
+  (`debug.hotReload`, `debug.hotReloadJump`) still work in `keymap.toml`, the
+  Vim configuration and tutorials. A packed PRG is no longer patched (the
+  bytes in memory are the unpacked program).
 
 - Help > Tutorials: a step that asks for typed code waits for all of the
   solution and for Enter at the end of its last line, instead of passing on

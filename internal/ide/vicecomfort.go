@@ -51,6 +51,13 @@ func isCartRun(res *build.Result) bool {
 
 // captureWindow remembers where the window of l is now.
 func (c *Controller) captureWindow(l *live) {
+	c.mon.Lock()
+	defer c.mon.Unlock()
+	c.captureWindowLocked(l)
+}
+
+// captureWindowLocked is captureWindow for a caller that holds c.mon.
+func (c *Controller) captureWindowLocked(l *live) {
 	if l == nil || l.machine == "" || c.deps.ReadWindow == nil || c.deps.SaveWindow == nil {
 		return
 	}
@@ -97,13 +104,21 @@ func (c *Controller) trackWindow(l *live) {
 			held := l.dbg != nil || l.watch != nil
 			c.mu.Unlock()
 			if !held {
-				c.captureWindow(l)
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				c.resume(ctx, l.sess)
-				cancel()
+				c.pollWindow(l)
 			}
 		}
 	}
+}
+
+// pollWindow reads the window of a plain run and lets the CPU go on, both
+// under c.mon: a hold of Apply Changes is never cut short by this Resume.
+func (c *Controller) pollWindow(l *live) {
+	c.mon.Lock()
+	defer c.mon.Unlock()
+	c.captureWindowLocked(l)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	c.resume(ctx, l.sess)
+	cancel()
 }
 
 // Restart resets the emulator and starts the last built program again,
@@ -146,6 +161,8 @@ func (c *Controller) ToggleSound() (on, applied bool, err error) {
 	if l != nil && c.deps.SetSound != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()
+		c.mon.Lock()
+		defer c.mon.Unlock()
 		if err := c.deps.SetSound(ctx, l.sess, on); err != nil {
 			return on, false, err
 		}

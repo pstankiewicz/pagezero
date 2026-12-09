@@ -19,10 +19,15 @@ func TestPlanReloadChangedRuns(t *testing.T) {
 	old := img(0x0800, 1, 2, 3, 4, 5, 6)
 	cur := img(0x0800, 1, 9, 3, 8, 8, 6)
 	p := PlanReload(old, cur, ReloadOK)
-	if p.Reason != ReloadOK || len(p.Chunks) != 2 || p.Bytes() != 3 {
+	if p.Reason != ReloadOK || len(p.Runs) != 2 || p.Bytes() != 3 {
 		t.Fatalf("plan %+v", p)
 	}
-	if p.Chunks[0].Addr != 0x0801 || !slices.Equal(p.Chunks[0].Data, []byte{9}) || p.Chunks[1].Addr != 0x0803 || !slices.Equal(p.Chunks[1].Data, []byte{8, 8}) {
+	if p.Runs[0] != (ReloadRun{0x0801, 0x0802}) || p.Runs[1] != (ReloadRun{0x0803, 0x0805}) {
+		t.Fatalf("runs %+v", p.Runs)
+	}
+	// Two ranges one byte apart are written in one go; the byte between them
+	// is the old one (memory is put back as it is at the write).
+	if len(p.Chunks) != 1 || p.Chunks[0].Addr != 0x0801 || !slices.Equal(p.Chunks[0].Data, []byte{9, 3, 8, 8}) || !slices.Equal(p.Chunks[0].Old, []byte{2, 3, 4, 5}) {
 		t.Fatalf("chunks %+v", p.Chunks)
 	}
 	if p.Chunks[0].Bank != "cpu" {
@@ -114,7 +119,7 @@ func TestHotReloadWritesOnlyTheChange(t *testing.T) {
 	defer r.ctl.Shutdown()
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 7))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("reload", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
@@ -128,11 +133,11 @@ func TestHotReloadWritesOnlyTheChange(t *testing.T) {
 		t.Fatalf("breakpoints were not put on the new build: %q", fake.Calls())
 	}
 	if len(r.launches) != 1 {
-		t.Fatal("hot reload started another emulator")
+		t.Fatal("Apply Changes started another emulator")
 	}
 	// Nothing changed: nothing written.
 	seq = st.Seq
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st = r.wait("second reload", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
@@ -145,7 +150,7 @@ func TestHotReloadJump(t *testing.T) {
 	r, fake := startAsmDebug(t)
 	defer r.ctl.Shutdown()
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 2))
-	if err := r.ctl.HotReload(ReloadOptions{Jump: "$0810"}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{Jump: "$0810"}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("reload", func(st Status) bool { return st.Kind == KindReloaded && !st.Busy })
@@ -158,7 +163,7 @@ func TestHotReloadJump(t *testing.T) {
 	// A bad address is an error and writes nothing more.
 	before := fake.Count("WriteMemory")
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 3))
-	if err := r.ctl.HotReload(ReloadOptions{Jump: "nowhere"}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{Jump: "nowhere"}); err != nil {
 		t.Fatal(err)
 	}
 	st = r.wait("bad jump", func(st Status) bool { return st.Kind == KindReloadFailed && !st.Busy })
@@ -167,29 +172,28 @@ func TestHotReloadJump(t *testing.T) {
 	}
 }
 
-func TestHotReloadFallsBackToRestart(t *testing.T) {
-	r, _ := startAsmDebug(t)
+func TestApplyChangesRefusesASizeChange(t *testing.T) {
+	r, fake := startAsmDebug(t)
 	defer r.ctl.Shutdown()
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 1)+"        nop\n")
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	st := r.wait("restart", func(st Status) bool { return st.Kind == KindReloadRestarted && !st.Busy })
-	if st.Reload.Reason != ReloadSize {
-		t.Fatalf("reload %+v", st.Reload)
+	st := r.wait("refused", func(st Status) bool { return st.Kind == KindReloadRefused && !st.Busy })
+	if st.Reload.Reason != ReloadSize || len(r.progs) != 1 || fake.Count("Autostart") != 1 || !st.Running {
+		t.Fatalf("reload %+v calls %q", st.Reload, fake.Calls())
 	}
-	r.wait("second launch", func(Status) bool { return len(r.progs) == 2 })
 }
 
 func TestHotReloadNeedsARunningProgramAndAGoodBuild(t *testing.T) {
 	r := newRig(t, map[string]string{"main.asm": fmt.Sprintf(asmSrc, 1)}, asmProject)
-	if err := r.ctl.HotReload(ReloadOptions{}); !errors.Is(err, ErrNoReload) {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); !errors.Is(err, ErrNoReload) {
 		t.Fatalf("without a program: %v", err)
 	}
 	r, fake := startAsmDebug(t)
 	defer r.ctl.Shutdown()
 	writeSrc(t, r, "        * = $0810\n        bogus\n")
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("failed build", func(st Status) bool { return st.Kind == KindBuildFailed && !st.Busy })
@@ -198,18 +202,18 @@ func TestHotReloadNeedsARunningProgramAndAGoodBuild(t *testing.T) {
 	}
 }
 
-func TestHotReloadOfABASICProgramRestarts(t *testing.T) {
+func TestApplyChangesRefusesABASICProgram(t *testing.T) {
 	r := newRig(t, map[string]string{"a.bas": "10 print 1\n"}, basicProject)
 	fake := idetest.New()
 	r.attachFn = func(debugger.Options) (DebugSession, error) { return fake, nil }
 	r.startDebug()
 	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy && st.Kind == KindRunning })
 	defer r.ctl.Shutdown()
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	st := r.wait("restart", func(st Status) bool { return st.Kind == KindReloadRestarted && !st.Busy })
-	if st.Reload.Reason != ReloadBASIC {
+	st := r.wait("refused", func(st Status) bool { return st.Kind == KindReloadRefused && !st.Busy })
+	if st.Reload.Reason != ReloadBASIC || fake.Count("Autostart") != 1 {
 		t.Fatalf("reload %+v", st.Reload)
 	}
 }

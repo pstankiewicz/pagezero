@@ -94,7 +94,7 @@ type Emulator struct {
 	// WarpUntilStart runs the emulator at full speed while it boots and
 	// loads the program.
 	WarpUntilStart bool `toml:"warp_until_start"`
-	// HotReloadJump is where a hot reload makes the program continue: an
+	// HotReloadJump is where Apply Changes (Alt+F5) makes the program continue: an
 	// address ($0810) or a label of the program. Empty means the program
 	// goes on where it was. It is a user setting only.
 	HotReloadJump string `toml:"hot_reload_jump"`
@@ -347,11 +347,20 @@ type Git struct {
 	Pull string `toml:"pull"`
 }
 
+// Run holds how runs in the emulator behave.
+type Run struct {
+	// HotReloadOnSave applies the changes of a saved project file to the
+	// running program (Apply Changes to Running Program) when one runs.
+	// Off by default; an unsafe change is refused, never restarted.
+	HotReloadOnSave bool `toml:"hot_reload_on_save"`
+}
+
 // Settings is the whole settings file.
 type Settings struct {
 	UI       UI       `toml:"ui"`
 	Tools    Tools    `toml:"tools"`
 	Emulator Emulator `toml:"emulator"`
+	Run      Run      `toml:"run"`
 	Debug    Debug    `toml:"debug"`
 	Profiler Profiler `toml:"profiler"`
 	Editor   Editor   `toml:"editor"`

@@ -97,7 +97,7 @@ func vscodeBindings(mac bool) []Binding {
 		Binding{CmdStepInto, key.NameF11, 0, false},
 		Binding{CmdStepOut, key.NameF11, shift, false},
 		Binding{CmdStepFrame, key.NameF7, 0, false},
-		Binding{CmdHotReload, key.NameF5, alt, false},
+		Binding{CmdApplyChanges, key.NameF5, alt, false},
 		Binding{CmdSnapshotSave, key.NameF6, alt, false},
 		Binding{CmdSnapshotRestore, key.NameF7, alt, false},
 		Binding{CmdNextProblem, key.NameF8, 0, false},
@@ -292,7 +292,7 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdPrevProblem, key.NameF2, shift, false},
 		{CmdGfxEditAtCaret, key.NameF4, 0, false},
 		{CmdGfxImport, key.NameF4, shift, false},
-		{CmdHotReload, key.NameF5, alt, false},
+		{CmdApplyChanges, key.NameF5, alt, false},
 		{CmdSnapshotSave, key.NameF6, alt, false},
 		{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
 
@@ -828,7 +828,7 @@ func ParseKeymap(data []byte) (*Keymap, []string, error) {
 			warn = append(warn, err.Error())
 			continue
 		}
-		cmd := Command(strings.TrimSpace(f.Keys[s]))
+		cmd := Canonical(Command(strings.TrimSpace(f.Keys[s])))
 		if cmd == "" {
 			k.Unbind(name, mods)
 			if k.freed == nil {
