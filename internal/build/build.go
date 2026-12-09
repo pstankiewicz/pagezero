@@ -92,6 +92,8 @@ type Options struct {
 	Programs *toolchain.Programs
 	// Prog8Tools overrides the programs of a Prog8 build (for tests).
 	Prog8Tools *toolchain.Prog8Tools
+	// TrseTools overrides the program of a TRSE build (for tests).
+	TrseTools *toolchain.TrseTools
 	// MoSpeedTools overrides the programs of a MOSpeed build (for tests).
 	MoSpeedTools *toolchain.MoSpeedTools
 	// Incremental skips a target whose inputs did not change since its last
@@ -321,6 +323,10 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 		if err := buildProg8(ctx, p, t, sources, output, opts, res); err != nil {
 			return nil, err
 		}
+	case project.LangTrse:
+		if err := buildTrse(ctx, p, t, sources, output, opts, res); err != nil {
+			return nil, err
+		}
 	default:
 		if err := buildAsm(ctx, p, t, sources, output, profile.Defines, debug, opts, res); err != nil {
 			return nil, err
@@ -352,6 +358,8 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 func attachDebug(p *project.Project, lang project.Language, sources []string, output string, debug bool, res *Result) {
 	if res.OK && lang == project.LangProg8 {
 		res.Debug = prog8DebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
+	} else if res.OK && lang == project.LangTrse {
+		res.Debug = trseDebugInfo(p, res.Artifacts, filepath.Dir(sources[0]))
 	} else if res.OK && res.Debug == nil && lang != project.LangBASIC && lang != project.LangSBASIC {
 		dir := filepath.Dir(sources[0])
 		if toolchain.Kind(res.Tool) == toolchain.ZPAsm {
@@ -374,6 +382,8 @@ func languageOf(path string) project.Language {
 		return project.LangC
 	case ".p8":
 		return project.LangProg8
+	case ".ras":
+		return project.LangTrse
 	}
 	return project.LangASM
 }

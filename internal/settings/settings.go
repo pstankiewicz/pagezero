@@ -67,6 +67,9 @@ type Tools struct {
 	// Prog8c is the Prog8 compiler: the path of its jar (needs Java) or of a
 	// launcher; empty means "prog8c" in PATH.
 	Prog8c string `toml:"prog8c"`
+	// Trse is the TRSE program (Turbo Rascal SE) that builds .ras projects;
+	// empty means "trse" in PATH.
+	Trse string `toml:"trse"`
 	// MoSpeedJar is the absolute path of MOSpeed's jar (basicv2.jar); it
 	// needs Java (tools.java). Empty means MOSpeed is not set up.
 	MoSpeedJar string `toml:"mospeed_jar"`
@@ -536,7 +539,7 @@ func (s Settings) Validate() error {
 	for name, v := range map[string]string{
 		"tools.acme": s.Tools.Acme, "tools.64tass": s.Tools.Tass64, "tools.kickass_jar": s.Tools.KickAssJar,
 		"tools.java": s.Tools.Java, "tools.ca65": s.Tools.Ca65, "tools.ld65": s.Tools.Ld65,
-		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c, "tools.mospeed_jar": s.Tools.MoSpeedJar,
+		"tools.cl65": s.Tools.Cl65, "tools.cc65_home": s.Tools.CC65Home, "tools.dasm": s.Tools.Dasm, "tools.prog8c": s.Tools.Prog8c, "tools.trse": s.Tools.Trse, "tools.mospeed_jar": s.Tools.MoSpeedJar,
 		"tools.default_assembler": s.Tools.DefaultAssembler,
 		"tools.cc65":              s.Tools.CC65, "tools.oscar64": s.Tools.Oscar64, "tools.llvm_mos": s.Tools.LLVMMOS,
 		"tools.default_compiler": s.Tools.DefaultCompiler, "tools.clangd": s.Tools.Clangd, "tools.git": s.Tools.Git,

@@ -38,6 +38,7 @@ var ToolKeys = []ToolKey{
 	{"oscar64", "oscar64"},
 	{"llvm_mos", "mos-c64-clang"},
 	{"prog8c", "prog8c"},
+	{"trse", "trse"},
 	{"exomizer", "exomizer"},
 	{"sidreloc", "sidreloc"},
 	{"clangd", "clangd"},
@@ -87,6 +88,8 @@ func (s Settings) Tool(id string) string {
 		return t.LLVMMOS
 	case "prog8c":
 		return t.Prog8c
+	case "trse":
+		return t.Trse
 	case "exomizer":
 		return t.Exomizer
 	case "sidreloc":
