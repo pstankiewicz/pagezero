@@ -137,6 +137,28 @@ func TestFold(t *testing.T) {
 	}
 }
 
+func TestFoldIgnoresCommentWords(t *testing.T) {
+	src := lines{
+		"procedure a;",
+		"begin",
+		"  (* old code:",
+		"  end;",
+		"  begin",
+		"  *)",
+		"  { end",
+		"  end }",
+		"  x := 1",
+		"end;",
+	}
+	got := map[fold.Region]bool{}
+	for _, r := range fold.Regions(src, fold.RulesFor("pascal")) {
+		got[r] = true
+	}
+	if !got[fold.Region{Start: 0, End: 8}] || len(got) != 1 {
+		t.Errorf("regions %v", got)
+	}
+}
+
 func TestLanguage(t *testing.T) {
 	if lang.ForPath("A.PAS").ID != "pascal" {
 		t.Error("language")

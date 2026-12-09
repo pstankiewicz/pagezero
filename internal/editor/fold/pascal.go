@@ -2,6 +2,46 @@ package fold
 
 import "bytes"
 
+// maskPascal blanks the comments of a line, following a comment that goes
+// over lines (state kept in the machine), so that begin and end inside it do
+// not count. Strings are skipped.
+func (m *machine) maskPascal(line []byte) []byte {
+	out := make([]byte, len(line))
+	copy(out, line)
+	var q byte
+	for i := 0; i < len(out); i++ {
+		c := out[i]
+		switch {
+		case m.pasState == 1:
+			out[i] = ' '
+			if c == '}' {
+				m.pasState = 0
+			}
+		case m.pasState == 2:
+			out[i] = ' '
+			if c == '*' && i+1 < len(out) && out[i+1] == ')' {
+				out[i+1] = ' '
+				i++
+				m.pasState = 0
+			}
+		case q != 0:
+			if c == q {
+				q = 0
+			}
+		case c == '\'' || c == '"':
+			q = c
+		case c == '{':
+			out[i] = ' '
+			m.pasState = 1
+		case c == '(' && i+1 < len(out) && out[i+1] == '*':
+			out[i], out[i+1] = ' ', ' '
+			i++
+			m.pasState = 2
+		}
+	}
+	return out
+}
+
 // stripPascalComment cuts the leading BASIC line number of a Pascal 64
 // source, the { } and (* *) comments that sit on the line (an open one to
 // the end of the line) outside strings, and the blanks around the rest.

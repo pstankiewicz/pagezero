@@ -1321,8 +1321,7 @@ sources = ["src/main.pas"]
 
 The output is `build/<name>.d64`; C64 only.
 
-**Oxford Pascal** (Limbic Systems UK, 1984, also sold by Oxford Computer
-Systems) is a disk: `LOAD"*",8` and `RUN` start a system with a line editor
+**Oxford Pascal** (Limbic Systems UK, 1984) is a disk: `LOAD"*",8` and `RUN` start a system with a line editor
 and a resident compiler that compiles to p-code. It follows Jensen and Wirth
 with a few extensions: `$` hex constants, `PEEK`, `POKE`, `VDU`, sound
 (`ENVEL`, `VOICE`, `VOLUME`), graphics (`BORDER`, `SCREEN`, `PEN`, `PAPER`,

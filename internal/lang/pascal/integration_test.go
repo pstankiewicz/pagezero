@@ -26,6 +26,17 @@ func TestHelpPages(t *testing.T) {
 	}
 }
 
+func TestAutoLanguagePascalDialect(t *testing.T) {
+	dir := t.TempDir()
+	toml := "name=\"a\"\n[[targets]]\ndialect=\"oxford\"\nsources=[\"m.pas\"]\n"
+	if err := os.WriteFile(filepath.Join(dir, "pagezero.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := project.Load(dir); err != nil {
+		t.Errorf("auto language with a .pas main: %v", err)
+	}
+}
+
 func TestProjectValidation(t *testing.T) {
 	dir := t.TempDir()
 	write := func(toml string) error {

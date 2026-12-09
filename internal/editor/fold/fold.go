@@ -372,14 +372,15 @@ type hintEntry struct {
 
 // machine turns lines into regions in one pass.
 type machine struct {
-	rules   Rules
-	indents []indentEntry
-	hints   []hintEntry
-	pending bool // line pstart may start an indentation region
-	pstart  int
-	pindent int
-	lastNB  int // last line that is not blank
-	out     []Region
+	rules    Rules
+	indents  []indentEntry
+	hints    []hintEntry
+	pasState byte // Pascal: 0 code, 1 inside { }, 2 inside (* *)
+	pending  bool // line pstart may start an indentation region
+	pstart   int
+	pindent  int
+	lastNB   int // last line that is not blank
+	out      []Region
 
 	target int // find only the region starting here; -1 for all
 	found  bool
@@ -401,6 +402,9 @@ func (m *machine) emit(start, end int) {
 
 // feed processes line i.
 func (m *machine) feed(i int, line []byte) {
+	if m.rules&Pascal != 0 {
+		line = m.maskPascal(line)
+	}
 	li := classify(line, m.rules)
 	if li.blank {
 		if i == m.target {

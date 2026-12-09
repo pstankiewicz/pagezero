@@ -1,5 +1,5 @@
 // Package pascal supports Pascal sources (.pas) for the C64 in two dialects
-// of the 1980s: Oxford Pascal (Limbic Systems / Oxford Computer Systems, a
+// of the 1980s: Oxford Pascal (Limbic Systems UK, a
 // p-code compiler for the C64, 1984) and Pascal 64 (Data Becker, sold by
 // Abacus as PASCAL 64, a compiler that reads a BASIC program). It has the
 // word table, a scanner, the colouring lexer, the definitions of a file

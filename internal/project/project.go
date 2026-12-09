@@ -585,7 +585,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		default:
 			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, logo, comal, pascal, disk, cart)", t.Language)
 		}
-		if t.Dialect != "" && t.Language == LangPascal {
+		pasDialect := t.Language == LangPascal || t.Language == LangAuto && len(t.Sources) > 0 && strings.EqualFold(filepath.Ext(t.Sources[0]), ".pas")
+		if t.Dialect != "" && pasDialect {
 			if !pascal.ValidDialect(t.Dialect) {
 				add(field+".dialect", "prj_dialect_pascal", fmt.Sprintf("%q", t.Dialect), "unknown Pascal dialect %q (oxford, pascal64)", t.Dialect)
 			}
