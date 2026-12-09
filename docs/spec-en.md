@@ -266,6 +266,7 @@ The debugger works on the source of every language and talks to VICE through the
 
 - Cycle stopwatch between stops; "how many cycles/raster lines does this function take" in one click (breakpoint at entry and RTS).
 - **Profiler**: the VICE profiler (`prof` of the text monitor, VICE 3.8 and later: every cycle counted); on an older VICE, sampling of the CPU history. The result is a heat map on the source and a list of the hottest functions. See `docs/profiler.md`.
+- **Code coverage**: which source lines ran, from the same VICE profiler (`prof flat` and `prof disass` of every function that ran, so the set is exact, not sampled; VICE 3.8 and later, no fallback). Addresses are mapped to lines with the debug information of every toolchain; a line is code unless the information marks it as data, it is BASIC, or its text is a data directive. Gutter: green bar for lines that ran, red for code that never ran; per-file and total percentage in the Coverage tab; `build/coverage.info` in LCOV format on stop. Commands `Start/Stop/Clear Code Coverage`, `View > Show Code Coverage`; no default key. Costs nothing while off; while on it is the profiler run that is on from the start of a debug session anyway, and the read at Stop takes one monitor command per function that ran.
 - **Raster timeline**: for one frame, which routines (IRQ, music player, logic) occupy which lines — a chart of 312 PAL (263 NTSC) lines, built from the CPU history of the binary monitor, cycle exact; the time of the music player routine is shown in raster lines.
 
 ## Project, build, media

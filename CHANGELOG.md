@@ -12,6 +12,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Code coverage (`Debug > Start Code Coverage`, `Stop Code Coverage`, `Clear
+  Code Coverage`, the Coverage dock tab, `View > Show Code Coverage`): VICE's
+  profiler counts every executed instruction, so the set of lines that ran is
+  exact (VICE 3.8 or later). The gutter gets a green bar for lines that ran
+  and a red one for code that never ran; the tab lists the percentage per file
+  and in total, and a stop writes `build/coverage.info` (LCOV) for CI. Works
+  for every toolchain with debug information and on all four machines. BASIC
+  lines are not followed (the interpreter runs, not the program).
+
 - Writing tapes. A `.t64` is edited in the disk tab like a disk (import PRG
   files, rename, move, delete, undo, save, drag and drop in the explorer). A
   disk target whose output ends in `.t64` or `.tap` builds a tape from

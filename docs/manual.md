@@ -2337,6 +2337,46 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
 - The results stay after the session ends and are cleared with `Clear Profile`
   and `Clear Raster Timeline`, or when the code moves after a rebuild.
 - Tunes of the project are known to the profiler: time in a tune's memory is
+
+### 12.1 Code coverage
+
+Which source lines ran during a debug session. `Debug > Start Code Coverage`
+restarts VICE's profiler (so the Profiler tab's counts and the Heat map's exact
+layer start again with it), let the program run through what you want to test,
+then `Stop Code Coverage` reads every instruction that ran. The commands are
+also in the palette and the Coverage tab (buttons Start, Stop, Clear); they
+have no default key.
+
+- **Gutter:** a thin green bar next to the line number for a line that ran, a
+  red bar for code that never ran, nothing for lines without code.
+  `View > Show Code Coverage` hides and shows the bars. They go off when a
+  rebuild moved the code.
+- **Summary:** the Coverage tab lists every file with its percentage of code
+  lines that ran and the total; a click opens the file at its first line that
+  never ran. A stop also writes `build/coverage.info` in LCOV format
+  (project-relative paths, one `DA:line,count` per code line, where the count
+  is the highest execution count of an instruction of the line), which genhtml,
+  Codecov and similar tools read.
+- **Data source and its limits:** the exact execution counts of VICE's
+  profiler (`prof flat` and `prof disass` for every function that ran, up to
+  2048). Nothing that ran is missed (no sampling), but it needs VICE 3.8 or
+  later: on an older VICE coverage says so and does nothing. Cycles of
+  interrupts are counted too. The profiler counts what runs from the CPU's
+  point of view, so code that is copied and run elsewhere (self-modifying or
+  relocated code) is attributed to the addresses it ran at; a line of the
+  build whose bytes moved will show as never run.
+- **What is a code line:** a line the debug information gives addresses to,
+  except lines marked as data (64tass), lines whose text is a data directive
+  (`!byte`, `.word`, `.text`, `dc.b` and the like) and BASIC lines: the BASIC
+  interpreter runs, not the program's bytes, so BASIC programs have no
+  coverage. A line with several pieces (a C statement, a macro) ran when any
+  piece ran. It works with every toolchain that gives line information (zpasm,
+  ACME, 64tass, KickAssembler, ca65, DASM, C through cc65, oscar64 and
+  llvm-mos, Prog8) and on the C64, VIC-20, Plus/4 and C128.
+- **Cost:** nothing while it is off (the profiler runs from the start of the
+  session anyway, with no measurable cost). The read at Stop halts the
+  emulator for one monitor command per function that ran, typically well under
+  a second; the program goes on afterwards.
   attributed to the tune.
 
 ## 13. Documentation of every memory cell
