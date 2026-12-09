@@ -3,6 +3,8 @@ package zpasm
 import (
 	"strings"
 	"unsafe"
+
+	"pagezero/internal/m6502"
 )
 
 type stmtKind uint8
@@ -195,7 +197,7 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		t := &seg[0]
 		switch {
 		case t.Kind == tIdent && !(d == ACME && t.Text[0] == '!') && !(d == Tass64 && t.Text[0] == '.' && isDirectiveName(t.Text)) &&
-			!isMnemonicCPU(t.Text, f.cmos):
+			(!isMnemonicCPU(t.Text, f.cmos) || mnemonicAsName(seg, d)):
 			st.Label = t
 			i = 1
 			if d == Tass64 && i < len(seg) && seg[i].is(":") && seg[i].Flags&fSpace == 0 {
@@ -262,6 +264,21 @@ func (f *srcFile) addStmtOpen(seg []Token, first, open bool, d Dialect) {
 		f.errAt(r0.Line, int32(r0.Col), "syntax error: unexpected "+tokenText(r0))
 	}
 	f.stmts = append(f.stmts, st)
+}
+
+// mnemonicAsName reports whether the mnemonic that starts seg in column 0 is
+// a symbol name after all: it is assigned to ("top = $10"), or it stands alone
+// and cannot be an instruction because it has no operand-less form ("top:").
+func mnemonicAsName(seg []Token, d Dialect) bool {
+	if len(seg) > 1 && seg[1].Kind == tOp && isAssignOp(seg[1].Text, d) {
+		return true
+	}
+	// tass allows a colon after a label
+	if len(seg) > 2 || len(seg) == 2 && !(d == Tass64 && seg[1].is(":")) {
+		return false
+	}
+	m := mnTable[lowerASCII(seg[0].Text)]
+	return m != nil && m.modes[m6502.Implied] < 0 && m.modes[m6502.Accumulator] < 0
 }
 
 func isAssignOp(op string, d Dialect) bool {

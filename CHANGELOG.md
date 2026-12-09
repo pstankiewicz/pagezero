@@ -262,6 +262,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- zpasm: `top = $10` and a `top:` label gave "syntax error" because a column-0
+  mnemonic was always an instruction. Any mnemonic can now be assigned
+  (`top = $10`, `and = 1`), and one with no operand-less form (`top`, `lda`)
+  alone on a line is a label. Mnemonics that need no operand (`rts`, `inx`)
+  in column 0 stay instructions. In 64tass mode `pi`, `true` and `false` are
+  built-in constants, and defining them now says "'X' is a reserved word and
+  cannot be a symbol name" instead of being silently ignored.
 - Help > Tutorials: pressing Next on the last step closed the app (a nil
   pointer in the button row of the panel). The panel now finishes normally.
 - A crash leaves its Go stack in `crash.log` in the PageZero folder (it is
