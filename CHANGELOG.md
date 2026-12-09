@@ -18,6 +18,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Reverse debugging in VICE debug sessions: Step Back (one instruction, or
+  one BASIC line), Step Back Over (over a subroutine or interrupt that just
+  returned), Run Back to Cursor or Breakpoint, and the Rewind tab with the
+  recorded points. A VICE snapshot is recorded at every stop and every
+  second of running (files in a private temporary folder, `[debug]
+  rewind_memory_mb`, default 64); points in between are reached by a
+  deterministic replay, checked against the recorded registers and cycle.
+  `[debug] rewind = false` turns it off. See `docs/reverse-debugging.md`.
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457
   for Windows and macOS). The MEGA65 ROM is the user's own

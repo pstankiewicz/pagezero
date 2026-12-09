@@ -44,6 +44,11 @@ Forth), which have no VICE debug session of PageZero's.
   for their duration and put the old value back.
 - Replay is deterministic: the same undump plus the same `Advance` gives the
   same registers, raster position and clock every time.
+- The finished feature (`TestRealRewind`): Step Back 2 to 5.5 ms per step
+  between single steps; Step Back after 0.7 s of free running 15 to 17 ms;
+  Run Back to a breakpoint that the loop hits every 21 cycles 1.6 to 2.1 s
+  (every hit of the search is a stop and a round trip). 32 recorded points
+  took 6.2 MB.
 
 ## Options considered
 
