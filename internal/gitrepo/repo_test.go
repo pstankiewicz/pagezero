@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -614,6 +615,21 @@ func TestWorker(t *testing.T) {
 			return s, nil
 		}
 	}
+	// A result is visible to Poll a moment before the worker goroutine
+	// clears its running job, so Busy needs a short wait to go idle.
+	idle := func() {
+		t.Helper()
+		end := time.Now().Add(5 * time.Second)
+		for {
+			if j, _ := w.Busy(); j == nil {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatal("still busy")
+			}
+			runtime.Gosched()
+		}
+	}
 	gate := make(chan struct{})
 	w.Submit(&Job{Name: "first", Run: func(ctx context.Context) (any, error) { <-gate; return "first", nil }})
 	w.Submit(&Job{Name: "r1", Key: "refresh", Run: rec("r1")})
@@ -641,9 +657,7 @@ func TestWorker(t *testing.T) {
 	if strings.Join(got, ",") != "first,r2,x" {
 		t.Fatalf("order %v", got)
 	}
-	if j, _ := w.Busy(); j != nil {
-		t.Fatal("still busy")
-	}
+	idle()
 
 	// Cancel stops the running job and drops the waiting ones.
 	started := make(chan struct{})
@@ -684,17 +698,30 @@ func TestWorker(t *testing.T) {
 
 	// A panic in a job is an error, not a crash.
 	w.Submit(&Job{Name: "boom", Run: func(context.Context) (any, error) { panic("x") }})
-	select {
-	case <-woke:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no result of the panicking job")
+	// woke is buffered and may hold tokens left by earlier jobs (wake runs
+	// after the result is queued, so an earlier Poll can take a result whose
+	// token is still to come). A token is only a hint: poll until the result.
+	var f []Finished
+	deadline = time.After(5 * time.Second)
+	for len(f) == 0 {
+		select {
+		case <-woke:
+		case <-deadline:
+			t.Fatal("no result of the panicking job")
+		}
+		f = append(f, w.Poll()...)
 	}
-	if f := w.Poll(); len(f) != 1 || f[0].Err == nil {
+	if len(f) != 1 || f[0].Job.Name != "boom" || f[0].Err == nil {
 		t.Fatalf("panic result %+v", f)
 	}
 	w.Close()
 	w.Submit(&Job{Name: "late", Run: rec("late")})
-	if j, _ := w.Busy(); j != nil {
-		t.Fatal("a closed worker took a job")
+	idle()
+	mu.Lock()
+	for _, o := range order {
+		if o == "late" {
+			t.Error("a closed worker took a job")
+		}
 	}
+	mu.Unlock()
 }
