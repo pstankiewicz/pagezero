@@ -168,6 +168,8 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_durexforth_title")
 	case "comal-hello":
 		return s.tr.T("template_comal_hello_title")
+	case "pascal-hello":
+		return s.tr.T("template_pascal_hello_title")
 	case "logo":
 		return s.tr.T("template_logo_title")
 	case "rascal":
@@ -220,6 +222,8 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_durexforth_desc")
 	case "comal-hello":
 		return s.tr.T("template_comal_hello_desc")
+	case "pascal-hello":
+		return s.tr.T("template_pascal_hello_desc")
 	case "logo":
 		return s.tr.T("template_logo_desc")
 	case "rascal":
