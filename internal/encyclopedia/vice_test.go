@@ -123,9 +123,86 @@ func TestStableRasterInVICE(t *testing.T) {
 	}
 }
 
+// The multiplexer keeps the list order sorted by Y: each time the main
+// loop starts a frame (after move and sort), order is a permutation of the
+// 16 virtual sprites in Y order, and all eight hardware sprites are on.
+func TestMultiplexerInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("sprite-multiplexer"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			l, ok := res.Debug.Lookup("main")
+			if !ok {
+				t.Fatal("no label main")
+			}
+			stops(t, exe, res.Output, uint16(l.Addr), 10, func(ctx context.Context, c *binmon.Client) string {
+				m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xc000, End: 0xc03f})
+				if err != nil || len(m) < 64 {
+					t.Fatalf("read: %v", err)
+				}
+				seen := map[byte]bool{}
+				for k := 0; k < 16; k++ {
+					v := m[0x30+k]
+					if v > 15 || seen[v] {
+						t.Fatalf("order % X is not a permutation", m[0x30:0x40])
+					}
+					seen[v] = true
+					if k > 0 && m[v] < m[m[0x30+k-1]] {
+						t.Fatalf("order % X is not sorted by Y % X", m[0x30:0x40], m[:16])
+					}
+				}
+				on, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xd015, End: 0xd015})
+				if err != nil || len(on) != 1 || on[0] != 0xff {
+					t.Fatalf("$d015 = % X, want FF", on)
+				}
+				return ""
+			})
+		})
+	}
+}
+
 // sample stops n times at addr and returns the raster line and cycle of
 // each stop as "line:cycle".
 func sample(t *testing.T, exe, prg string, addr uint16, n int) []string {
+	var ids map[uint8]string
+	return stops(t, exe, prg, addr, n, func(ctx context.Context, c *binmon.Client) string {
+		if ids == nil {
+			meta, _ := c.RegistersAvailable(ctx, binmon.MemMain)
+			ids = map[uint8]string{}
+			for _, m := range meta {
+				ids[m.ID] = m.Name
+			}
+		}
+		vals, _ := c.Registers(ctx, binmon.MemMain)
+		lin, cyc := 0, 0
+		for _, v := range vals {
+			switch ids[v.ID] {
+			case "LIN":
+				lin = int(v.Value)
+			case "CYC":
+				cyc = int(v.Value)
+			}
+		}
+		return fmt.Sprintf("%d:%d", lin, cyc)
+	})
+}
+
+// stops runs prg in VICE, stops n times when it is about to execute addr
+// and returns what fn reports at each stop.
+func stops(t *testing.T, exe, prg string, addr uint16, n int, fn func(context.Context, *binmon.Client) string) []string {
 	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir()}
 	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: prg})
 	if err != nil {
@@ -136,11 +213,6 @@ func sample(t *testing.T, exe, prg string, addr uint16, n int) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	c := s.Client()
-	meta, _ := c.RegistersAvailable(ctx, binmon.MemMain)
-	ids := map[uint8]string{}
-	for _, m := range meta {
-		ids[m.ID] = m.Name
-	}
 	if _, err := c.CheckpointSet(ctx, binmon.CheckpointSpec{Start: addr, End: addr, Op: binmon.OpExec, Stop: true, Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -154,17 +226,7 @@ func sample(t *testing.T, exe, prg string, addr uint16, n int) []string {
 				continue
 			}
 			if st, ok := ev.(binmon.Stopped); ok && st.PC == addr {
-				vals, _ := c.Registers(ctx, binmon.MemMain)
-				lin, cyc := 0, 0
-				for _, v := range vals {
-					switch ids[v.ID] {
-					case "LIN":
-						lin = int(v.Value)
-					case "CYC":
-						cyc = int(v.Value)
-					}
-				}
-				out = append(out, fmt.Sprintf("%d:%d", lin, cyc))
+				out = append(out, fn(ctx, c))
 				_ = c.Resume(ctx)
 			}
 		case <-ctx.Done():

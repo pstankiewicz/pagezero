@@ -9,7 +9,7 @@ tags: sprites, vic-ii, animation
 machine: c64
 addresses: $d000-$d010, $d015, $d017, $d01d, $d027-$d02e, $07f8-$07ff, $d012
 mnemonics: sta, rol
-related: raster-irq, charset
+related: raster-irq, charset, sprite-multiplexer
 
 == idea.en
 The VIC-II draws eight sprites over (or under) the screen: 24 by 21 pixels each, 63 bytes of shape (3 bytes a row), stored in a 64-byte block of the VIC-II's bank. The last 8 bytes of the screen memory (`$07f8-$07ff` for a screen at `$0400`) are the sprite pointers: the number of the 64-byte block each sprite shows, so block 13 is `$0340`.

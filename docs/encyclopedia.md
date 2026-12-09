@@ -163,7 +163,13 @@ mnemonic.
 - embedded size report (`TestEmbeddedSize`, cap 1 MB);
 - UI render test with synthetic entries (rows, search, links, Back, scroll);
 - `PAGEZERO_VICE_TESTS=1`: nine steps run in x64sc and a memory condition is
-  checked for each.
+  checked for each; the double interrupt of three steps is stopped at its
+  label `stable` in 20 frames, which must show the same raster line and
+  cycle; the multiplexer is stopped at `main` in 10 frames, where `order`
+  must be a permutation sorted by Y.
+- `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
+  cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
+  of delay and prints the line and cycle at a label in VICE for each.
 
 ## Content
 
@@ -172,9 +178,12 @@ division; random numbers; zero page and self-modifying code; raster
 interrupt basics; sprite basics; character sets and custom fonts; illegal
 opcodes (LAX, SAX, DCP).
 
-Next batches, in this order: stable raster (double IRQ), raster bars, sprite
-multiplexer (sort evolution: bubble, insertion on an index array, then the
-display), smooth scrolling (hardware scroll and character shift, then
+Second batch (3 entries): stable raster (double interrupt, screen off);
+raster bars (polling, stable 63-cycle loop, moving bars); sprite
+multiplexer (16 sprites on 8; selection sort, then insertion sort on last
+frame's order; the border shows the sort time).
+
+Next batches, in this order: smooth scrolling (hardware scroll and character shift, then
 double buffering), bitmap plotting (naive address arithmetic to tables),
 SID basics (ADSR and a sound effect), KERNAL file load and save (a step with
 a disk target), opening the top and bottom border, then the side border if

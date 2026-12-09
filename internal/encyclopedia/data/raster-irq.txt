@@ -9,7 +9,7 @@ tags: raster, irq, vic-ii, interrupts
 machine: c64
 addresses: $d011-$d012, $d019-$d01a, $d020-$d021, $dc0d, $dd0d, $0314-$0315, $ea31, $ea81
 mnemonics: sei, cli, rti
-related: screen-clear, charset
+related: screen-clear, charset, stable-raster, raster-bars
 
 == idea.en
 The VIC-II draws the picture line by line, 312 lines a frame on a PAL machine, 50 frames a second. The number of the line it is drawing can be read from `$d012` (bit 8 is bit 7 of `$d011`). Whatever the CPU writes to a colour register takes effect from that moment on the line being drawn, so a change at the right moment splits the screen.
