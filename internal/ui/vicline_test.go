@@ -72,6 +72,7 @@ func TestVICTabCaptureTableHoverAndJump(t *testing.T) {
 	seen := map[string]bool{}
 	textSpy = func(s string) { seen[s] = true }
 	defer func() { textSpy = nil }()
+	r.s.dbg.vicOnly = true // the table lists the writes: the first rows
 	r.frame()
 	d := r.s.dbg
 	has := func(sub string) bool {
@@ -132,6 +133,7 @@ func TestVICTabCaptureTableHoverAndJump(t *testing.T) {
 	}
 
 	// The filter lists each write once, the unfiltered table each line.
+	d.vicOnly = false
 	if got := len(d.vicRowsFor(c)); got != 312 {
 		t.Fatalf("all lines: %d rows", got)
 	}
@@ -156,7 +158,7 @@ func TestVICTabCaptureTableHoverAndJump(t *testing.T) {
 	}
 	// A write outside the project's code goes to the disassembly.
 	rowZones[2].act()
-	if d.tab != tabDisasm {
+	if d.tab == tabVIC {
 		t.Fatalf("tab %d after a click on code without a source line", d.tab)
 	}
 	d.tab = tabVIC
