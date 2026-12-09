@@ -104,13 +104,13 @@ func BuildDisk(s Spec, label string, srcs []Source, start string) ([]byte, Run, 
 		}
 	}
 	main := DiskName(srcs[0].Path)
-	run.Keys = s.Command + " " + main + "\n"
+	run.Keys = s.Command + " " + typed(main) + "\n"
 	if start != "" && s.StartLoader != "" && s.WrapperText != nil {
 		data, _ := s.Encode([]byte(s.WrapperText(main, start)))
 		if err := w.Add(s.StartLoader, s.Type, data); err != nil {
 			probs = append(probs, Problem{Path: srcs[0].Path, Key: "bld_guest_loader", Arg: s.StartLoader, Msg: err.Error()})
 		}
-		run.Keys = s.Command + " " + s.StartLoader + "\n"
+		run.Keys = s.Command + " " + typed(s.StartLoader) + "\n"
 	}
 	if len(probs) > 0 {
 		return nil, run, probs

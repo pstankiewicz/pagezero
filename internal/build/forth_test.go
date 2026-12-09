@@ -28,7 +28,7 @@ func TestBuildForthDisk(t *testing.T) {
 	if err != nil || !res.OK {
 		t.Fatalf("err=%v res=%+v", err, res)
 	}
-	if res.Guest == nil || res.Guest.Keys != "include pzstart\n" || res.Guest.Image != "durexforth" {
+	if res.Guest == nil || res.Guest.Keys != "include PZSTART\n" || res.Guest.Image != "durexforth" {
 		t.Fatalf("guest %+v", res.Guest)
 	}
 	img, err := os.ReadFile(res.Output)
@@ -65,7 +65,7 @@ func TestBuildForthNoStartTypesInclude(t *testing.T) {
 		"src/Main.fs": ": go ;\n", "src/lib.fth": "\n",
 	})
 	res, err := Build(context.Background(), p, "main", Options{})
-	if err != nil || !res.OK || res.Guest.Keys != "include main\n" {
+	if err != nil || !res.OK || res.Guest.Keys != "include MAIN\n" {
 		t.Fatalf("err=%v res=%+v", err, res)
 	}
 }

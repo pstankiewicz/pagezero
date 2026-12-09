@@ -49,9 +49,13 @@ func ScreenText(mem []byte) string {
 // uses it to start its program: the interpreter has no other way to be told.
 func (s *Session) TypeWhenReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error) {
 	seen := false
+	// A read through the monitor stops the CPU until it is resumed; the
+	// machine also waits for the first resume after the start.
+	_ = s.client.Resume(ctx)
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) && ctx.Err() == nil {
 		mem, err := s.client.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: screenStart, End: screenStart + screenSize - 1})
+		_ = s.client.Resume(ctx)
 		if err == nil && strings.Contains(ScreenText(mem), ready) {
 			seen = true
 			break
@@ -70,11 +74,15 @@ func (s *Session) TypeWhenReady(ctx context.Context, ready, keys string, timeout
 		return seen, ctx.Err()
 	case <-time.After(300 * time.Millisecond):
 	}
+	// A line feed byte is not the Return key in PETSCII; a carriage return
+	// is (measured with VICE 3.10: the monitor does not interpret "\n").
+	keys = strings.ReplaceAll(keys, "\n", "\r")
 	for len(keys) > 0 {
 		n := min(len(keys), binmon.MaxKeyboardFeed)
 		if err := s.client.KeyboardFeed(ctx, keys[:n]); err != nil {
 			return seen, err
 		}
+		_ = s.client.Resume(ctx)
 		keys = keys[n:]
 	}
 	return seen, nil
