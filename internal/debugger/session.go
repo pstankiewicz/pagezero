@@ -112,7 +112,7 @@ type Options struct {
 type Session struct {
 	opt Options
 	// dset is the source information: Options.Lines, BasicLines and
-	// LineTable at first, replaced by SetDebugInfo after a hot reload.
+	// LineTable at first, replaced by SetDebugInfo after Apply Changes.
 	dset atomic.Pointer[debugSet]
 
 	opMu sync.Mutex // serialises operations that talk to VICE
@@ -662,7 +662,7 @@ func (s *Session) lineTable() *LineTable { return s.dset.Load().table }
 
 // SetDebugInfo replaces the source information (see Options.Lines,
 // Options.BasicLines and Options.LineTable) after the program in memory was
-// replaced by a hot reload. Points keep the addresses they have: the caller
+// replaced by Apply Changes. Points keep the addresses they have: the caller
 // removes and adds again the ones whose line moved.
 func (s *Session) SetDebugInfo(lines, basic Lines, table *LineTable) {
 	s.dset.Store(&debugSet{lines: lines, basic: basic, table: table})

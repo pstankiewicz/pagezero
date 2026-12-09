@@ -53,7 +53,7 @@ func TestNativeMenuAppKit(t *testing.T) {
 		fmt.Sprintf("1\tQuit PageZero\t0071\t%d\t1\t0", nsCommand),
 		fmt.Sprintf("1\tBuild\t0062\t%d\t", nsCommand|nsShift),
 		fmt.Sprintf("1\tMinimize\t006D\t%d\t", nsCommand),
-		fmt.Sprintf("1\tHot Reload\tF708\t%d\t", nsOption),
+		fmt.Sprintf("1\tApply Changes to Running Program\tF708\t%d\t", nsOption),
 	}
 	for _, w := range want {
 		if !strings.Contains(dump, "\n"+w) {

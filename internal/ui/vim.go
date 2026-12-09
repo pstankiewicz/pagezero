@@ -43,9 +43,12 @@ func (s *state) vimShared() *vim.Shared {
 	}
 	sh := vim.NewShared()
 	sh.Wake = s.wake // "!" filters run in the background; nil: inside the key
-	ids := make([]string, len(ide.AllCommands))
-	for i, c := range ide.AllCommands {
-		ids[i] = string(c)
+	ids := make([]string, 0, len(ide.AllCommands))
+	for _, c := range ide.AllCommands {
+		ids = append(ids, string(c))
+	}
+	for _, c := range ide.CommandAliases() { // old IDs keep working
+		ids = append(ids, string(c))
 	}
 	sh.SetCommands(ids)
 	s.vim.sh = sh
@@ -256,7 +259,7 @@ func (s *state) vimAfterEvents(e *view.Editor) {
 func (s *state) vimCommand(g *group, t *tab, c vim.Command) {
 	od := t.od
 	if c.Palette {
-		cmd := ide.Command(c.Name)
+		cmd := ide.Canonical(ide.Command(c.Name))
 		if !s.cmdEnabled(cmd) {
 			s.status = s.tr.TF("vim_cmd_unavailable", map[string]any{"Name": c.Name})
 			return

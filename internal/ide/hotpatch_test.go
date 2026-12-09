@@ -17,7 +17,7 @@ import (
 	"pagezero/internal/toolchain"
 )
 
-// The safety rules of hot reload and Apply Changes to Running Program, one
+// The safety rules of Apply Changes to Running Program, one
 // refusal each, and the diff and merge of the changed ranges.
 
 func infoWith(syms []debuginfo.Symbol, segs []debuginfo.Segment) *debuginfo.Info {
@@ -290,11 +290,11 @@ func TestApplyChangesWritesAndKeepsAProblemsEntry(t *testing.T) {
 	r, fake := applyRig(t)
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 6))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("applied", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
-	if st.Reload.Bytes != 1 || st.Reload.Chunks != 1 || st.Reload.Writes != 1 || !st.Reload.Strict || st.Reload.Forced {
+	if st.Reload.Bytes != 1 || st.Reload.Chunks != 1 || st.Reload.Writes != 1 || st.Reload.Forced {
 		t.Fatalf("reload %+v", st.Reload)
 	}
 	if fake.Count("WithHalted") != 1 || fake.Count("WriteMemory cpu 0811 06") != 1 || fake.Mem[0x0811] != 6 {
@@ -310,7 +310,7 @@ func TestApplyChangesRefusesInsteadOfRestarting(t *testing.T) {
 	r, fake := applyRig(t)
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 1)+"        nop\n")
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("refused", func(st Status) bool { return st.Kind == KindReloadRefused && st.Seq > seq && !st.Busy })
@@ -330,7 +330,7 @@ func TestApplyChangesRefusesAtThePC(t *testing.T) {
 	r.wait("stopped", func(st Status) bool { return st.Debug.Stopped() })
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 4))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("refused", func(st Status) bool { return st.Kind == KindReloadRefused && st.Seq > seq && !st.Busy })
@@ -339,7 +339,7 @@ func TestApplyChangesRefusesAtThePC(t *testing.T) {
 	}
 	fake.StopAt(0x0810, debugger.ReasonPause, "", 0)
 	seq = r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st = r.wait("applied", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
@@ -360,7 +360,7 @@ func TestApplyChangesRefusesInAChangedInterruptHandler(t *testing.T) {
 	fake.HaltPC = 0x0818                            // in the handler, at jmp $ea31
 	writeSrc(t, r, fmt.Sprintf(src, 2))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("refused", func(st Status) bool { return st.Kind == KindReloadRefused && st.Seq > seq && !st.Busy })
@@ -370,7 +370,7 @@ func TestApplyChangesRefusesInAChangedInterruptHandler(t *testing.T) {
 	// Outside the handler it goes in.
 	fake.HaltPC = 0x0810
 	seq = r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	r.wait("applied", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
@@ -384,7 +384,7 @@ func TestApplyChangesRuntimeDataNeedsForce(t *testing.T) {
 	fake.Mem[0x0811] = 0x99 // the program changed its own operand
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 5))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.wait("refused", func(st Status) bool { return st.Kind == KindReloadRefused && st.Seq > seq && !st.Busy })
@@ -392,30 +392,12 @@ func TestApplyChangesRuntimeDataNeedsForce(t *testing.T) {
 		t.Fatalf("status %+v", st.Reload)
 	}
 	seq = st.Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true, Force: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
 	st = r.wait("forced", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
 	if !st.Reload.Forced || fake.Mem[0x0811] != 5 {
 		t.Fatalf("status %+v", st.Reload)
-	}
-}
-
-// Hot Reload (not strict) keeps restarting an unsafe change, now with the new
-// rules too.
-func TestHotReloadRestartsOnRuntimeData(t *testing.T) {
-	r, fake := applyRig(t)
-	fake.Mem[0x0811] = 0x99
-	writeSrc(t, r, fmt.Sprintf(asmSrc, 5))
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	st := r.wait("restart", func(st Status) bool { return st.Kind == KindReloadRestarted && !st.Busy })
-	if st.Reload.Reason != ReloadRuntimeData {
-		t.Fatalf("reload %+v", st.Reload)
-	}
-	if d := st.Diagnostics[len(st.Diagnostics)-1]; d.Key != "hot_patch_restarted" {
-		t.Fatalf("problems entry %+v", d)
 	}
 }
 
@@ -442,7 +424,7 @@ func TestApplyChangesMovesBreakpoints(t *testing.T) {
 	r.ctl.Breakpoints.Toggle("main.asm", 3)
 	adds := fake.Count("AddBreakpoint")
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	r.wait("applied", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
@@ -469,7 +451,7 @@ func TestApplyOnSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := r.wait("applied", func(st Status) bool { return st.Kind == KindReloaded && st.Seq > seq && !st.Busy })
-	if !st.Reload.Strict || fake.Mem[0x0811] != 3 {
+	if fake.Mem[0x0811] != 3 {
 		t.Fatalf("status %+v", st.Reload)
 	}
 	r.ctl.Stop()

@@ -297,7 +297,7 @@ func TestLd65Small(t *testing.T) {
 		t.Error("900 has a line")
 	}
 	// ld65's segment types: ro is read-only, rw (and bss, zp) the program
-	// writes to (hot reload refuses to patch those).
+	// writes to (Apply Changes refuses to patch those).
 	for _, sg := range in.Segments() {
 		if want := sg.Name != "CODE"; sg.Writable != want {
 			t.Errorf("segment %s writable %v", sg.Name, sg.Writable)

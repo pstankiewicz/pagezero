@@ -16,7 +16,7 @@ import (
 )
 
 // A tiny stand-in for VICE's binary monitor, enough for the plain-run hold of
-// a hot reload, a window poll and a resume: it logs every command in the
+// Apply Changes, a window poll and a resume: it logs every command in the
 // order it got them and can keep the answer to one memory read back until
 // the test lets it go.
 type logMonitor struct {
@@ -120,7 +120,7 @@ type monSession struct {
 
 func (s monSession) Client() *binmon.Client { return s.cl }
 
-// A window poll that comes while a hot reload holds the CPU of a plain run
+// A window poll that comes while Apply Changes holds the CPU of a plain run
 // waits: its Resume (and its own command) come only after the patch is
 // written, so the CPU never runs between the check and the write.
 func TestWindowPollWaitsForThePatch(t *testing.T) {
@@ -158,7 +158,7 @@ func TestWindowPollWaitsForThePatch(t *testing.T) {
 
 	writeSrc(t, r, fmt.Sprintf(asmSrc, 7))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	select {

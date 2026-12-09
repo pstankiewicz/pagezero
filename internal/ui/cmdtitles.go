@@ -222,10 +222,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_toggle_vice_sound")
 	case ide.CmdApplyChanges:
 		return s.tr.T("cmd_apply_changes")
-	case ide.CmdHotReload:
-		return s.tr.T("cmd_hot_reload")
-	case ide.CmdHotReloadJump:
-		return s.tr.T("cmd_hot_reload_jump")
+	case ide.CmdApplyChangesJump:
+		return s.tr.T("cmd_apply_changes_jump")
 	case ide.CmdSnapshotSave:
 		return s.tr.T("cmd_snapshot_save")
 	case ide.CmdSnapshotRestore:

@@ -15,9 +15,11 @@ import (
 	"pagezero/internal/vice/binmon"
 )
 
-// Hot reload rebuilds the program that runs in VICE and writes only the bytes
-// that changed into the emulator's memory: no reset, the breakpoints stay and
-// the program goes on from where it was (or from an address the user gave).
+// Apply Changes to Running Program rebuilds the program that runs in VICE and
+// writes only the bytes that changed into the emulator's memory: no reset, the
+// breakpoints stay and the program goes on from where it was (or from an
+// address the user gave). It replaced the older Hot Reload command, which
+// restarted the program on its own when a change was unsafe.
 //
 // It is safe only when nothing the program is doing at that moment can see
 // half of a change. The rules, checked in this order (see docs/manual.md,
@@ -38,12 +40,11 @@ import (
 //     loaded (they are data it writes to).
 //
 // The two data rules can be overridden (ReloadOptions.Force); the others
-// cannot. What happens to an unsafe change depends on the command: Hot Reload
-// restarts the program and says why, Apply Changes (ReloadOptions.Strict)
-// writes nothing and says why (KindReloadRefused), so the user can choose
-// Restart Program.
+// cannot. An unsafe change is never written and never restarts the program:
+// the outcome says why (KindReloadRefused), so the user can choose Restart
+// Program.
 
-// ReloadReason says why a hot reload was not possible.
+// ReloadReason says why Apply Changes refused a change.
 type ReloadReason int
 
 // The reasons. New ones are added at the end: the values are compared by
@@ -92,7 +93,7 @@ func ReloadReasonByID(id string) ReloadReason {
 	return ReloadNoImage
 }
 
-// ReloadInfo is the outcome of the last hot reload, part of [Status] for the
+// ReloadInfo is the outcome of the last Apply Changes, part of [Status] for the
 // reload Kinds.
 type ReloadInfo struct {
 	Bytes  int // changed bytes written to memory
@@ -101,19 +102,17 @@ type ReloadInfo struct {
 	// Jumped says the program was sent to Jump.
 	Jumped bool
 	Jump   uint16
-	// Reason is why the program was restarted instead (KindReloadRestarted)
-	// or why nothing was written (KindReloadRefused). Detail names the label
-	// or segment of the reason, At and To are its addresses (see the
-	// reasons).
+	// Reason is why nothing was written (KindReloadRefused). Detail names
+	// the label or segment of the reason, At and To are its addresses (see
+	// the reasons).
 	Reason ReloadReason
 	Detail string
 	At, To uint16
-	// Strict is set for Apply Changes; Forced when the user overrode a data
-	// rule.
-	Strict, Forced bool
+	// Forced is set when the user overrode a data rule.
+	Forced bool
 }
 
-// ReloadOptions tells HotReload where to continue and how careful to be.
+// ReloadOptions tells ApplyChanges where to continue and how careful to be.
 type ReloadOptions struct {
 	// Jump is an address, a label or a number to continue at after the
 	// upload; empty means no jump.
@@ -121,9 +120,6 @@ type ReloadOptions struct {
 	// Setting uses emulator.hot_reload_jump of the user's settings instead
 	// of Jump.
 	Setting bool
-	// Strict refuses an unsafe change (KindReloadRefused) instead of
-	// restarting the program: Apply Changes to Running Program.
-	Strict bool
 	// Force writes a change in data the program writes to (a reason whose
 	// Forceable is true) instead of refusing it.
 	Force bool
@@ -144,7 +140,7 @@ type ReloadChunk struct {
 // ReloadRun is a range of changed bytes, [Start, End).
 type ReloadRun struct{ Start, End int }
 
-// ReloadPlan is what a hot reload would write, or why it cannot.
+// ReloadPlan is what Apply Changes would write, or why it cannot.
 type ReloadPlan struct {
 	Reason ReloadReason
 	Detail string
@@ -457,15 +453,14 @@ func (p ReloadPlan) atStop(pc uint16, checkPC bool, handlers []ReloadRun, mem []
 	return out, why, forced
 }
 
-// ErrNoReload is returned by HotReload when there is nothing to reload into.
+// ErrNoReload is returned by ApplyChanges when there is nothing to apply to.
 var ErrNoReload = errors.New("ide: no program is running")
 
-// HotReload rebuilds the running program and writes what changed into the
-// emulator, in the background; the outcome is KindReloaded,
-// KindReloadRestarted, KindReloadRefused (opt.Strict) or an error kind. It
-// returns ErrBusy while a job is running and ErrNoReload without a running
-// program.
-func (c *Controller) HotReload(opt ReloadOptions) error {
+// ApplyChanges rebuilds the running program and writes what changed into the
+// emulator, in the background; the outcome is KindReloaded, KindReloadRefused
+// or an error kind. It returns ErrBusy while a job is running and ErrNoReload
+// without a running program.
+func (c *Controller) ApplyChanges(opt ReloadOptions) error {
 	c.mu.Lock()
 	if c.busy || c.shut {
 		c.mu.Unlock()
@@ -487,8 +482,7 @@ func (c *Controller) HotReload(opt ReloadOptions) error {
 }
 
 // ApplyOnSave applies the saved changes to the running program when the
-// user's settings ask for it ([run] hot_reload_on_save): Apply Changes, which
-// refuses an unsafe change. It returns ErrNoReload when there is nothing to
+// user's settings ask for it ([run] hot_reload_on_save). It returns ErrNoReload when there is nothing to
 // do (the setting is off or nothing runs) and ErrBusy while a job is running.
 func (c *Controller) ApplyOnSave() error {
 	if !c.SessionRunning() {
@@ -498,7 +492,7 @@ func (c *Controller) ApplyOnSave() error {
 	if err != nil || !set.Run.HotReloadOnSave {
 		return ErrNoReload
 	}
-	return c.HotReload(ReloadOptions{Strict: true})
+	return c.ApplyChanges(ReloadOptions{})
 }
 
 func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) func(*Status) {
@@ -549,18 +543,15 @@ func (c *Controller) reload(ctx context.Context, l *live, opt ReloadOptions) fun
 		why = curWhy
 	}
 	plan := PlanReload(old, cur, why)
-	info := ReloadInfo{Strict: opt.Strict, Forced: opt.Force && plan.Reason.Forceable()}
+	info := ReloadInfo{Forced: opt.Force && plan.Reason.Forceable()}
 	unsafe := func(p ReloadPlan) func(*Status) {
 		info.Reason, info.Detail, info.At, info.To = p.Reason, p.Detail, p.At, p.To
-		if opt.Strict {
-			return func(st *Status) {
-				built(st)
-				st.Kind = KindReloadRefused
-				st.Reload = info
-				st.Diagnostics = append(append([]toolchain.Diagnostic(nil), res.Diagnostics...), reloadDiag(info))
-			}
+		return func(st *Status) {
+			built(st)
+			st.Kind = KindReloadRefused
+			st.Reload = info
+			st.Diagnostics = append(append([]toolchain.Diagnostic(nil), res.Diagnostics...), reloadDiag(info))
 		}
-		return c.reloadRestart(ctx, job, info)
 	}
 	if plan.Reason != ReloadOK && !info.Forced {
 		return unsafe(plan)
@@ -666,41 +657,21 @@ func readVectors(h debugger.Halted) []uint16 {
 	return out
 }
 
-// reloadDiag is the Problems entry of a hot reload: what was written, or why
+// reloadDiag is the Problems entry of Apply Changes: what was written, or why
 // nothing was. Its Arg holds the reason's ID, the detail, the two addresses
 // and the counts (see the UI's diagMessage).
 func reloadDiag(r ReloadInfo) toolchain.Diagnostic {
 	args := []string{r.Reason.ID(), r.Detail, fmt.Sprintf("%04X", r.At), fmt.Sprintf("%04X", r.To),
 		fmt.Sprint(r.Bytes), fmt.Sprint(r.Chunks)}
 	d := toolchain.Diagnostic{Severity: toolchain.Info, Tool: "pagezero", Arg: toolchain.PackArgs(args)}
-	switch {
-	case r.Reason == ReloadOK:
+	if r.Reason == ReloadOK {
 		d.Key = "hot_patch_applied"
 		d.Message = fmt.Sprintf("Applied changes to the running program: %d bytes in %d ranges.", r.Bytes, r.Chunks)
-	case r.Strict:
+	} else {
 		d.Key = "hot_patch_refused"
 		d.Message = fmt.Sprintf("Changes not applied to the running program (%s); restart the program to run them.", r.Reason.ID())
-	default:
-		d.Key = "hot_patch_restarted"
-		d.Message = fmt.Sprintf("Hot reload was not possible (%s); the program was restarted.", r.Reason.ID())
 	}
 	return d
-}
-
-// reloadRestart restarts the program the normal way and says why.
-func (c *Controller) reloadRestart(ctx context.Context, job Job, info ReloadInfo) func(*Status) {
-	final := c.run(ctx, job)
-	return func(st *Status) {
-		if final != nil {
-			final(st)
-		}
-		if st.Kind == KindRunning {
-			st.Kind = KindReloadRestarted
-			st.Reload = info
-			st.Diagnostics = append(append([]toolchain.Diagnostic(nil), st.Diagnostics...), reloadDiag(info))
-			st.DiagSeq++
-		}
-	}
 }
 
 // held runs f while the CPU of the running emulator is held: through the

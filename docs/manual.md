@@ -418,8 +418,8 @@ Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"nt
 - Build > Restart Program (also in the palette, no default key) resets the
   machine and starts the last built program again, without a build. Without a
   running VICE it does a normal Run.
-- Build > Apply Changes to Running Program (also in the palette, no default
-  key) writes your edits into the program that runs, without a reset; see
+- Build > Apply Changes to Running Program (Alt+F5, also in the palette)
+  writes your edits into the program that runs, without a reset; see
   [Apply Changes to Running Program](#11-debugger) in the debugger section.
 
 ## 6. Settings
@@ -2117,30 +2117,22 @@ the debugger. Shift+F5 stops. On a Mac: Cmd+Shift+R (or F5) debugs, Cmd+R runs,
 Cmd+Alt+. (or Shift+F5) stops. F6 pauses a running program. A debugged
 cartridge is started by a reset once the breakpoints are set.
 
-**Hot reload.** `Debug > Hot Reload` (Alt+F5) rebuilds the running program and
-writes only the bytes that changed into the memory of the running VICE: no
-reset, the program keeps its state, and the breakpoints stay (they move to the
-new addresses of their lines). Code under the BASIC ROM, the I/O area and the
-KERNAL is written to the RAM bank. The status bar says how many bytes went in.
-`Debug > Hot Reload and Jump to...` asks for an address or a label and makes the
-program continue there; `emulator.hot_reload_jump` in `settings.toml` does the
-same for every Alt+F5. A reload is possible only while the new build has the
-layout of the one in memory: same load address, same size and same segments.
-Otherwise (and for BASIC programs, disks and cartridges) the program is
-restarted the normal way and the status bar says why. It also works with Ctrl+F5
-(Cmd+R) runs, but without the debugger there are no breakpoints to keep. A failed build
-leaves the program as it was. Hot Reload checks the same safety rules as
-Apply Changes (below); where Apply Changes refuses, Hot Reload restarts.
-
 **Apply Changes to Running Program.** `Build > Apply Changes to Running
-Program` (also in the palette; no default key, so it collides with nothing in
-the VS Code and JetBrains keymaps) saves the open files, builds (incrementally)
-and writes only the bytes that differ from the program that was loaded into
-the running VICE. It works in a plain run and while debugging, stopped or
-running. How it writes:
+Program` (Alt+F5, also in the palette) saves the open files, builds
+(incrementally) and writes only the bytes that differ from the program that
+was loaded into the running VICE: no reset, the program keeps its state. It
+works in a plain run (Ctrl+F5, Cmd+R) and while debugging, stopped or running.
+A failed build leaves the program as it was. `Build > Apply Changes and Jump
+to...` asks for an address or a label and makes the program continue there;
+`emulator.hot_reload_jump` in `settings.toml` does the same for every Alt+F5.
+It replaced the older Hot Reload command, which restarted the program by
+itself when a change was unsafe; a keymap or Vim configuration that names
+`debug.hotReload` or `debug.hotReloadJump` gets the new commands. How it
+writes:
 
 - PageZero keeps the image it loaded (or last patched) for each run and
-  compares the new build with it byte by byte. Changed ranges at most 8 bytes
+  compares the new build with it byte by byte. Code under the BASIC ROM, the
+  I/O area and the KERNAL is written to the RAM bank. Changed ranges at most 8 bytes
   apart are written in one monitor command; the bytes between them are
   written back as memory holds them, so nothing the program stored there is
   lost.
@@ -2165,7 +2157,8 @@ It refuses, writes nothing and says why, when:
   program set could point into the middle of an instruction). A constant whose
   value changed is not a label inside the program and does not count;
 - at the moment of the write the PC is inside a changed range;
-- the CPU is inside an interrupt handler that changed: the handlers are the
+- the CPU is inside an interrupt handler that changed (this rule and the one
+  before are skipped by Apply Changes and Jump, which leaves that code): the handlers are the
   targets of the IRQ, BRK and NMI vectors at `$0314`-`$0319` and of the CPU's
   vectors at `$FFFA`/`$FFFE` (as the CPU sees them), each up to the next label
   (a C function up to its end);
@@ -3413,7 +3406,7 @@ for new bindings because Windows treats it as AltGr (Polish letters).
 | --- | --- |
 | Mod+Shift+B | Build |
 | Ctrl+F5 | Build and Run |
-| Alt+F5 | Hot Reload |
+| Alt+F5 | Apply Changes to Running Program |
 | Alt+F6 | Save VICE Snapshot |
 | Alt+F7 | Restore Last VICE Snapshot |
 | Shift+F5 | Stop |

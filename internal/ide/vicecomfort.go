@@ -111,7 +111,7 @@ func (c *Controller) trackWindow(l *live) {
 }
 
 // pollWindow reads the window of a plain run and lets the CPU go on, both
-// under c.mon: a hot reload's hold is never cut short by this Resume.
+// under c.mon: a hold of Apply Changes is never cut short by this Resume.
 func (c *Controller) pollWindow(l *live) {
 	c.mon.Lock()
 	defer c.mon.Unlock()

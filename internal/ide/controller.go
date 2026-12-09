@@ -278,14 +278,13 @@ const (
 	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName) of another machine (Status.DialectMachine) than the project's (Status.MachineName)
 	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
-	KindReloaded              // hot reload wrote the changes into the running program, Status.Reload
-	KindReloadRestarted       // hot reload was not possible, the program was restarted, Status.Reload.Reason says why
-	KindReloadFailed          // hot reload failed, Status.Err
+	KindReloaded              // Apply Changes wrote the changes into the running program, Status.Reload
+	KindReloadFailed          // Apply Changes failed, Status.Err
 	KindSnapshotSaved         // a VICE snapshot was saved, Status.Snapshot
 	KindSnapshotRestored      // a VICE snapshot was restored, Status.Snapshot
 	KindSnapshotFailed        // saving or restoring a snapshot failed, Status.Err
 	KindC64Only               // the project is for another machine and asked for what only a C64 does (Status.C64Only, MachineName)
-	KindReloadRefused         // Apply Changes found the change unsafe and wrote nothing, Status.Reload.Reason says why
+	KindReloadRefused         // Apply Changes found the change unsafe and wrote nothing (the program runs on), Status.Reload.Reason says why
 )
 
 // What a KindC64Only status refused (Status.C64Only).
@@ -358,8 +357,8 @@ type Status struct {
 	// is ("C128"); MachineName is the project's.
 	DialectMachine string
 
-	// For KindReloaded, KindReloadRestarted and KindReloadRefused: what the
-	// hot reload did, or why it did not.
+	// For KindReloaded and KindReloadRefused: what Apply Changes did, or why
+	// it did not.
 	Reload ReloadInfo
 	// For KindSnapshotSaved and KindSnapshotRestored: the name of the
 	// snapshot.
@@ -378,7 +377,7 @@ type live struct {
 	dbg   *Debug       // nil unless debugging
 	byUs  atomic.Bool  // we are stopping it on purpose
 
-	// What was started, for hot reload and snapshots; the fields below are
+	// What was started, for Apply Changes and snapshots; the fields below are
 	// guarded by the controller's mutex.
 	job Job
 	res *build.Result
@@ -420,7 +419,7 @@ type Controller struct {
 	// mon is held by every job that talks to a plain run's emulator through
 	// the binary monitor and then lets the CPU run (Resume): live memory
 	// writes and reads, the window tracking, sound, snapshots, program
-	// starts, the run watches' stops and the hold of a hot reload. Any
+	// starts, the run watches' stops and the hold of Apply Changes. Any
 	// monitor command stops the CPU, so without it one job's Resume could
 	// land inside another's hold. A debug session holds the CPU through its
 	// own session instead. Lock order: mon before mu.
@@ -938,7 +937,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			watch = mwatch
 		}
 	}
-	job.Restart = false // a hot reload of this run must build
+	job.Restart = false // Apply Changes on this run must build
 	img, why := imageOf(res)
 	l := reused
 	if l == nil {

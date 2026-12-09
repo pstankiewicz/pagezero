@@ -89,12 +89,9 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("bld_pack_bigger", data), true
 	case "hot_patch_applied":
 		return s.tr.TF("hot_patch_applied", data), true
-	case "hot_patch_refused", "hot_patch_restarted":
+	case "hot_patch_refused":
 		data["Why"] = s.reloadWhy(reloadInfoOf(args))
-		if key == "hot_patch_refused" {
-			return s.tr.TF("hot_patch_refused", data), true
-		}
-		return s.tr.TF("hot_patch_restarted", data), true
+		return s.tr.TF("hot_patch_refused", data), true
 	case "bas_dialect_word":
 		return s.tr.TF("bas_dialect_word", data), true
 	case "bas_port_word":
@@ -352,7 +349,7 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 	return s.mcMessage(key, args)
 }
 
-// reloadInfoOf reads the reason of a hot reload back from the values of its
+// reloadInfoOf reads the reason of a refused Apply Changes back from the values of its
 // Problems entry: the reason's ID, the detail and two addresses in hex.
 func reloadInfoOf(args []string) ide.ReloadInfo {
 	arg := func(i int) string {

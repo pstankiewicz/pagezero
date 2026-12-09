@@ -367,7 +367,7 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
 	case ide.KindReloadRefused:
 		return s.describeVice(st)
-	case ide.KindReloaded, ide.KindReloadRestarted, ide.KindReloadFailed,
+	case ide.KindReloaded, ide.KindReloadFailed,
 		ide.KindSnapshotSaved, ide.KindSnapshotRestored, ide.KindSnapshotFailed:
 		if st.Debug.Active && st.Debug.Stopped() {
 			return s.describeDebug(st.Debug)

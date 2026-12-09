@@ -14,7 +14,7 @@ import (
 	"pagezero/internal/vice/binmon"
 )
 
-// Hot reload and snapshots against a real VICE:
+// Apply Changes and snapshots against a real VICE:
 //
 //	PAGEZERO_VICE_TESTS=1 go test ./internal/ide/ -run RealReload -v
 //
@@ -116,7 +116,7 @@ func testReload(t *testing.T, debug bool) {
 	// Same size, one byte changed: no restart, the new value shows up.
 	r.src(9)
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.waitKind("reload", KindReloaded, seq)
@@ -131,7 +131,7 @@ func testReload(t *testing.T, debug bool) {
 	// With a jump to the loop label the program goes on from there.
 	r.src(5)
 	seq = r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Jump: "loop"}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{Jump: "loop"}); err != nil {
 		t.Fatal(err)
 	}
 	st = r.waitKind("reload with jump", KindReloaded, seq)
@@ -143,20 +143,20 @@ func testReload(t *testing.T, debug bool) {
 		t.Fatalf("the program was restarted (start count %d)", got)
 	}
 
-	// A bigger program cannot be patched: it is restarted, with the reason.
+	// A bigger program cannot be patched: it is refused, with the reason,
+	// and the old program runs on.
 	writeFile(t, r.prj.Root, "main.asm", fmt.Sprintf(reloadSrc, 3)+"        nop\n")
 	seq = r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	st = r.waitKind("restart", KindReloadRestarted, seq)
+	st = r.waitKind("refused", KindReloadRefused, seq)
 	if st.Reload.Reason != ReloadSize {
 		t.Fatalf("reload %+v", st.Reload)
 	}
-	if debug {
-		read = r.debugReader()
+	if got := read(0xC100); got != 5 || read(0xC101) != 1 {
+		t.Fatalf("after a refusal: $C100 %d", got)
 	}
-	r.waitMem("restarted", read, 0xC100, 3)
 }
 
 func TestRealReloadDebug(t *testing.T) { testReload(t, true) }
@@ -176,7 +176,7 @@ func TestRealReloadKeepsBreakpoints(t *testing.T) {
 
 	r.src(4)
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	r.waitKind("reload", KindReloaded, seq)

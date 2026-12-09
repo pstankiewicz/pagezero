@@ -44,11 +44,11 @@ func testApplyChanges(t *testing.T, debug bool) {
 
 	writeFile(t, r.prj.Root, "main.asm", fmt.Sprintf(applySrc, 5))
 	seq := r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.waitKind("apply", KindReloaded, seq)
-	if st.Reload.Bytes != 1 || st.Reload.Chunks != 1 || !st.Reload.Strict {
+	if st.Reload.Bytes != 1 || st.Reload.Chunks != 1 {
 		t.Fatalf("apply %+v", st.Reload)
 	}
 	r.waitMem("new colour used", read, 0xC100, 5)
@@ -78,7 +78,7 @@ func testApplyChanges(t *testing.T, debug bool) {
 	// A bigger program is refused, nothing restarts: the old program runs on.
 	writeFile(t, r.prj.Root, "main.asm", fmt.Sprintf(applySrc, 7)+"        nop\n")
 	seq = r.ctl.Status().Seq
-	if err := r.ctl.HotReload(ReloadOptions{Strict: true}); err != nil {
+	if err := r.ctl.ApplyChanges(ReloadOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st = r.waitKind("refused", KindReloadRefused, seq)

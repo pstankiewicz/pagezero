@@ -164,6 +164,7 @@ type state struct {
 	// applyAsk: the outcome of Apply Changes (the command) offers what to do
 	// about a refusal; applyPending: a saved file waits to be applied.
 	applyAsk, applyPending bool
+	applyOpt               ide.ReloadOptions // of the last Apply Changes, for "apply anyway"
 	diagSeq                uint64
 	probs                  *problems.List
 	panel                  problemsPanel
