@@ -610,6 +610,8 @@ func (s *state) tutPanel() string {
 		return "gfx"
 	case tabCoverage:
 		return "coverage"
+	case tabVIC:
+		return "vic"
 	}
 	return ""
 }

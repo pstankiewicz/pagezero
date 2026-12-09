@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/profiler"
+	"pagezero/internal/vicline"
 )
 
 // Session implements ide.DebugSession without a VICE.
@@ -50,6 +51,10 @@ type Session struct {
 	ProfErr    error
 	Capture    debugger.HistoryCapture
 	CaptureErr error
+	// VIC is what CaptureVICFrame returns (its Initial, Writes and Timing
+	// are used) and VICErr what it fails with.
+	VIC    *vicline.Capture
+	VICErr error
 	// The exact write count: WCErr is what StartWriteCount fails with,
 	// WCCounts what the watchpoints counted (the test sets it), WCActive and
 	// WCRange the watchpoints that are set.
@@ -513,6 +518,22 @@ func (s *Session) CaptureHistory(_ context.Context, n int) (debugger.HistoryCapt
 		return debugger.HistoryCapture{}, s.CaptureErr
 	}
 	return s.Capture, nil
+}
+
+// CaptureVICFrame implements ide.DebugSession: it serves VIC (a copy, as the
+// IDE annotates what it gets), or VICErr.
+func (s *Session) CaptureVICFrame(_ context.Context, opt vicline.Options) (*vicline.Capture, error) {
+	s.record("CaptureVICFrame %dx%d", opt.Timing.Lines, opt.Timing.CyclesPerLine)
+	if s.VICErr != nil {
+		return nil, s.VICErr
+	}
+	if s.VIC == nil {
+		return nil, nil
+	}
+	c := *s.VIC
+	c.Writes = append([]vicline.Write(nil), s.VIC.Writes...)
+	vicline.Build(&c)
+	return &c, nil
 }
 
 // AddBreakpoint implements ide.DebugSession.

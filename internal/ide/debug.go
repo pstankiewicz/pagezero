@@ -14,6 +14,7 @@ import (
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/machine"
 	"pagezero/internal/profiler"
+	"pagezero/internal/vicline"
 )
 
 // DebugSession is what the IDE needs from a debugger session;
@@ -74,6 +75,8 @@ type DebugSession interface {
 	ProfileCollect(ctx context.Context, stop bool) (*profiler.Profile, error)
 	CoverageCollect(ctx context.Context) (*profiler.Profile, error)
 	PrepareHistory(ctx context.Context, want int) (int, error)
+	// CaptureVICFrame records one frame of VIC-II register writes.
+	CaptureVICFrame(ctx context.Context, opt vicline.Options) (*vicline.Capture, error)
 	CaptureHistory(ctx context.Context, n int) (debugger.HistoryCapture, error)
 
 	AddBreakpoint(ctx context.Context, spec debugger.BreakpointSpec) (debugger.Point, error)
@@ -119,6 +122,8 @@ type DebugStatus struct {
 	Timeline TimelineState
 	// Coverage is the code coverage run.
 	Coverage CoverageState
+	// VIC is the VIC-II frame view.
+	VIC VICState
 	// RewindErr is why the last rewind command failed (see Debug.StepBack).
 	RewindErr error
 }
@@ -158,6 +163,7 @@ type Debug struct {
 	prof       profState
 	tline      timelineState
 	cov        covState
+	vic        vicDebugState
 	rwErr      error      // why the last rewind command failed; cleared when the CPU runs
 	watches    *Watches   // the project's watch expressions, or nil
 	marks      *DataMarks // the project's data marks, or nil
@@ -203,7 +209,7 @@ func (d *Debug) Status() DebugStatus {
 	ds := DebugStatus{
 		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
-		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(),
+		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(), VIC: d.vicStateLocked(),
 		RewindErr: d.rwErr,
 	}
 	// A result is fresh while the stop it ended at is the current one.
@@ -290,6 +296,7 @@ func (d *Debug) Close() {
 	d.closed = true
 	d.mu.Unlock()
 	d.CancelMeasure()
+	d.CancelVIC()
 	d.cancelProfiling()
 	d.WatchChanges(false)
 	d.stopWrites() // the watchpoints must not outlive the session

@@ -18,6 +18,22 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
+  palette) that run a VICE C64 or C128 session for one frame and show, per
+  raster line, the VIC-II registers, bad lines, interrupt lines and every
+  register write with its cycle and the source line that made it. Strip view,
+  click to open the code, hover, only-writes filter, copy as text. Capped at
+  2000 writes and 20 s.
+
+- File > Open .prg as Project: turns a program file into an editable project
+  that builds back to the same bytes (built-in assembler, ACME or 64tass; a
+  pure BASIC program becomes a `.bas` project). The code is found from the
+  SYS targets and the interrupt vectors the code installs, labels and the
+  names of the memory documentation (`CHROUT`, `EXTCOL`) are added, the rest
+  is data, and the project is built and compared with the original. An
+  optional trace in VICE (profiler) marks the instructions that ran as
+  code. The machine is guessed (C64, VIC-20, Plus/4, C128, X16) or chosen.
+
 - Reverse debugging in VICE debug sessions: Step Back (one instruction, or
   one BASIC line), Step Back Over (over a subroutine or interrupt that just
   returned), Run Back to Cursor or Breakpoint, and the Rewind tab with the
@@ -38,6 +54,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   and Polish. Run only: PageZero's debugger, C and ca65 are refused for the
   MEGA65.
 
+- Fast boot of guest languages (Logo, COMAL 80, durexForth, Oxford Pascal):
+  VICE runs at a 10000 percent speed limit while the interpreter boots and
+  reads your program, and the limit goes back to 100 percent before the
+  program starts (for Logo: before the `start` line); the boot is muted and
+  the sound comes back with the speed unless `sound` is off. Setting
+  `[emulator] fast_guest_boot` (default on; also in the settings dialog).
+  Measured with real disks: Logo banner after 1 min 45 s without it, 11 s
+  with it; COMAL 80 4.0 s against 2.0 s.
 - Pascal for the C64 (`.pas`; target `language = "pascal"`, `dialect =
   "oxford"` (default) or `"pascal64"`; C64 only). Oxford Pascal (Limbic
   Systems, 1984) runs inside the emulator as a guest language: the disk you

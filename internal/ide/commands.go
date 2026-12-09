@@ -122,6 +122,13 @@ const (
 	CmdTimelineCancel  Command = "timeline.cancel"
 	CmdTimelineClear   Command = "timeline.clear"
 
+	// The VIC-II frame view: record one frame of VIC register writes and
+	// show them per raster line with the code that made them; drop the
+	// result; copy it as text. They have no default key.
+	CmdCaptureVICFrame Command = "debug.captureVICFrame"
+	CmdVICClear        Command = "debug.clearVICFrame"
+	CmdVICCopy         Command = "debug.copyVICFrame"
+
 	// Code coverage: start a run, stop it (which reads which instructions
 	// ran and marks the lines in the gutter), drop the result, and show or
 	// hide the gutter markers. They have no default key.
@@ -176,11 +183,13 @@ const (
 	CmdFileNewProject Command = "file.newProject"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
-	CmdFileSave       Command = "file.save"
-	CmdFileSaveAs     Command = "file.saveAs"
-	CmdFileSaveAll    Command = "file.saveAll"
-	CmdFileClose      Command = "file.close"
-	CmdFileCloseAll   Command = "file.closeAll"
+	// CmdFilePrgToProject turns a .prg file into an editable project.
+	CmdFilePrgToProject Command = "file.prgToProject"
+	CmdFileSave         Command = "file.save"
+	CmdFileSaveAs       Command = "file.saveAs"
+	CmdFileSaveAll      Command = "file.saveAll"
+	CmdFileClose        Command = "file.close"
+	CmdFileCloseAll     Command = "file.closeAll"
 	// CmdFileCloseFolder closes the open folder (the project) and leaves the
 	// IDE in its no-folder state. Nothing is deleted on disk.
 	CmdFileCloseFolder Command = "file.closeFolder"
@@ -321,7 +330,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,
@@ -338,6 +347,7 @@ var AllCommands = []Command{
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
+	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,

@@ -90,6 +90,15 @@ type Deps struct {
 	// emulator shows its banner (ready, lower case) and types keys into it;
 	// timeout bounds the wait (0: guestReadyWait).
 	TypeGuest func(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error
+	// SetWarp turns the warp mode of a running emulator on or off;
+	// WaitSettled waits until the screen stops changing (the program
+	// has been read), at most max.
+	SetWarp func(ctx context.Context, s Session, on bool) error
+	// Volume and SetVolume read and set the sound volume of a running
+	// emulator (the fast boot of a guest language is silent).
+	Volume      func(ctx context.Context, s Session) (int, error)
+	SetVolume   func(ctx context.Context, s Session, v int) error
+	WaitSettled func(ctx context.Context, s Session, max time.Duration) error
 	// ResetMachine soft-resets a running emulator (Restart Program).
 	ResetMachine func(ctx context.Context, s Session) error
 	// SetSound turns the sound of a running emulator on or off.
@@ -114,6 +123,10 @@ func DefaultDeps() Deps {
 	return Deps{
 		ResetMachine: resetMachine,
 		SetSound:     setSound,
+		SetWarp:      setWarp,
+		Volume:       volumeOf,
+		SetVolume:    setVolume,
+		WaitSettled:  waitSettled,
 		Resume:       resumeMachine,
 		ReadWindow:   readWindow,
 		LoadWindow:   func(m string) vice.Geometry { return LoadWindow(uc.WindowPath(), m) },
@@ -147,6 +160,10 @@ func DefaultDeps() Deps {
 // guestReadyWait bounds the wait for the interpreter's banner; after it the
 // keys are typed anyway.
 const guestReadyWait = 15 * time.Second
+
+// guestSettleMax bounds the wait for the program of a guest language to be
+// read before the start line is typed.
+const guestSettleMax = 90 * time.Second
 
 func typeGuest(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error {
 	t, ok := s.(interface {
@@ -782,7 +799,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 		}
 	}
-	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips,
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, Warp: res.Guest != nil && set.Emulator.FastGuestBoot && c.deps.SetWarp != nil, TextMonitor: job.Debug, SIDChips: chips,
 		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound}
 	trackWindow := set.Emulator.RememberWindow && c.deps.ReadWindow != nil
 	if trackWindow && c.deps.LoadWindow != nil {
@@ -1032,6 +1049,17 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if g := res.Guest; g != nil && c.deps.TypeGuest != nil {
 		c.mon.Lock()
 		var err error
+		// The fast boot is silent: the volume goes to 0 now and back to the
+		// user's value with the speed (never when the user has sound off).
+		userVolume := -1
+		if cfg.Warp && set.Emulator.Sound && c.deps.Volume != nil && c.deps.SetVolume != nil {
+			if v, verr := c.deps.Volume(ctx, sess); verr == nil && v > 0 {
+				if c.deps.SetVolume(ctx, sess, 0) == nil {
+					userVolume = v
+				}
+			}
+			c.resume(ctx, sess)
+		}
 		for _, st := range g.Boot {
 			if err = c.deps.TypeGuest(ctx, sess, st.Ready, st.Keys, st.Timeout); err != nil {
 				break
@@ -1039,6 +1067,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		if err == nil {
 			err = c.deps.TypeGuest(ctx, sess, g.Ready, g.Keys, g.Timeout)
+		}
+		// The boot ran in warp (cfg.Warp). With a start line of its own, wait
+		// until the program has been read; then back to normal speed.
+		if err == nil && cfg.Warp {
+			err = c.endGuestBoot(ctx, sess, g.Last != "", userVolume)
+		}
+		if err == nil && g.Last != "" {
+			err = c.deps.TypeGuest(ctx, sess, "", g.Last, time.Millisecond)
 		}
 		c.mon.Unlock()
 		if err != nil {
@@ -1586,4 +1622,25 @@ func (c *Controller) checkUltimate(ctx context.Context) func(*Status) {
 		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
 	}
 	return func(st *Status) { st.Kind = KindCheckOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
+}
+
+// endGuestBoot ends the fast boot of a guest language: with settle it first
+// waits until the program has been read, then the speed limit goes back to
+// 100 percent and, when volume is not negative (the user's volume, saved
+// when the boot was muted), the sound comes back at the same moment. A
+// negative volume leaves the sound alone: the user had it off.
+func (c *Controller) endGuestBoot(ctx context.Context, sess Session, settle bool, volume int) error {
+	if settle && c.deps.WaitSettled != nil {
+		_ = c.deps.WaitSettled(ctx, sess, guestSettleMax)
+	}
+	if err := c.deps.SetWarp(ctx, sess, false); err != nil {
+		return err
+	}
+	if volume >= 0 && c.deps.SetVolume != nil {
+		if err := c.deps.SetVolume(ctx, sess, volume); err != nil {
+			return err
+		}
+	}
+	c.resume(ctx, sess)
+	return nil
 }

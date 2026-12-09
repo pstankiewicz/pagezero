@@ -97,6 +97,10 @@ type Emulator struct {
 	// WarpUntilStart runs the emulator at full speed while it boots and
 	// loads the program.
 	WarpUntilStart bool `toml:"warp_until_start"`
+	// FastGuestBoot runs the emulator in warp while the interpreter of a
+	// guest language (Logo, COMAL, Forth, Pascal) boots and reads the
+	// program, and at normal speed once the program starts. On by default.
+	FastGuestBoot bool `toml:"fast_guest_boot"`
 	// HotReloadJump is where Apply Changes (Alt+F5) makes the program continue: an
 	// address ($0810) or a label of the program. Empty means the program
 	// goes on where it was. It is a user setting only.
@@ -406,7 +410,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, Rewind: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.
