@@ -20,8 +20,10 @@ type BasicOptions struct {
 const maxBasicLine = 4000
 
 // SBasic formats structured BASIC (.sbas): blocks (if/elseif/else/end if,
-// do/while/loop/wend, for/next, sub/end sub) are indented, runs of blanks
-// between tokens become one space and keywords get the configured case. Text
+// do/while/loop/wend/end while, repeat/until, for/next, sub/end sub,
+// proc/end proc, function/end function, select case/case/end select) are
+// indented, runs of blanks between tokens become one space and keywords get
+// the configured case. Text
 // of strings, comments, REM, DATA and asm blocks, the order of the lines and
 // the line breaks are never changed.
 func SBasic(src []byte, o BasicOptions) []byte {
@@ -71,16 +73,22 @@ func SBasic(src []byte, o BasicOptions) []byte {
 		}
 		rest := toks[head:]
 		kind := classify(rest)
-		if kind == blockClose || kind == blockMid {
+		switch kind {
+		case blockClose, blockMid:
 			depth = max(depth-1, 0)
+		case blockEndSelect:
+			depth = max(depth-2, 0)
 		}
 		pad := depth * ind
 		if label {
 			pad = 0
 		}
 		emit(strings.Repeat(" ", pad) + body)
-		if kind == blockOpen || kind == blockMid {
+		switch kind {
+		case blockOpen, blockMid:
 			depth++
+		case blockSelect: // the cases one level in, their bodies two
+			depth += 2
 		}
 		if kind == blockAsm {
 			inAsm = true
@@ -97,6 +105,8 @@ const (
 	blockMid
 	blockClose
 	blockAsm
+	blockSelect    // SELECT CASE: opens two levels
+	blockEndSelect // END SELECT: closes them
 )
 
 func isKw(t sbasic.Token, w string) bool { return t.Kind == sbasic.TokKeyword && t.Text == w }
@@ -109,8 +119,18 @@ func classify(t []sbasic.Token) blockKind {
 	}
 	h := t[0]
 	switch {
-	case isWd(h, "sub"), isWd(h, "do"), isWd(h, "while"):
+	case isWd(h, "sub"), isWd(h, "do"), isWd(h, "while"), isWd(h, "proc"), isWd(h, "function"), isWd(h, "repeat"):
 		return blockOpen
+	case isWd(h, "select"):
+		return blockSelect
+	case isWd(h, "case"):
+		return blockMid
+	case isKw(h, "end") && len(t) == 2 && isWd(t[1], "select"):
+		return blockEndSelect
+	case isWd(h, "until"):
+		return blockClose
+	case isKw(h, "end") && len(t) == 2 && (isWd(t[1], "proc") || isWd(t[1], "function") || isWd(t[1], "while")):
+		return blockClose
 	case isWd(h, "asm"):
 		return blockAsm
 	case isKw(h, "if") && len(t) > 2 && isKw(t[len(t)-1], "then"):

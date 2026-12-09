@@ -24,6 +24,18 @@ func TestSBasicIdempotentAndCase(t *testing.T) {
 	}
 }
 
+func TestSBasicVersion2Blocks(t *testing.T) {
+	src := "function f(a)\nlocal b\nselect case a\ncase 1, 2\nb = 1\ncase else\nrepeat\nb = b + 1\nuntil b > 3\nend select\nreturn b\nend function\nproc p()\nwhile x\nx = x - 1\nend while\nend proc\ncase = 1\n"
+	want := "function f(a)\n  local b\n  select case a\n    case 1, 2\n      b = 1\n    case else\n      repeat\n        b = b + 1\n      until b > 3\n  end select\n  return b\nend function\nproc p()\n  while x\n    x = x - 1\n  end while\nend proc\ncase = 1\n"
+	got := string(SBasic([]byte(src), BasicOptions{}))
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if again := string(SBasic([]byte(got), BasicOptions{})); again != got {
+		t.Fatalf("not idempotent:\n%s", again)
+	}
+}
+
 func TestSBasicContinuationAndAsm(t *testing.T) {
 	src := "if a then\nprint 1, \\\n2\nend if\n"
 	got := string(SBasic([]byte(src), BasicOptions{}))

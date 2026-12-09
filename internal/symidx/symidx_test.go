@@ -62,6 +62,8 @@ func TestScanSBasic(t *testing.T) {
 	if len(in.Includes) != 1 || in.Includes[0] != "lib.sbas" {
 		t.Errorf("includes %v", in.Includes)
 	}
+	in = Scan("b.sbas", []byte("proc Plot(x)\nend proc\nfunction pad$(s$)\nend function\nproc = 1\n"))
+	check(t, in, []want{{"Plot", KindFunc, 0}, {"pad$", KindFunc, 2}})
 }
 
 const cSrc = `#include "defs.h"
