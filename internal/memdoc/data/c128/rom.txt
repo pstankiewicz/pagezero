@@ -1,0 +1,284 @@
+# Commodore 128 (C128 mode): the BASIC 7.0 ROM, the screen editor ROM and the
+# KERNAL ROM (layers basic, kernal). The jump table was checked against the
+# KERNAL of VICE (318020-05).
+
+@ basic 4000-7FFF - code
+en BASIC 7.0 ROM, low half: the interpreter. The MMU switches it out for RAM when $FF00 bit 1 is set.
+pl ROM BASIC-a 7.0, dolna połowa: interpreter. MMU zamienia go na RAM, gdy ustawiony jest bit 1 $FF00.
+
+@ basic 8000-AFFF - code
+en BASIC 7.0 ROM, high half: graphics, sound and the rest of the interpreter. The MMU switches it out when $FF00 bits 2-3 are not 00.
+pl ROM BASIC-a 7.0, górna połowa: grafika, dźwięk i reszta interpretera. MMU go wyłącza, gdy bity 2-3 $FF00 nie są 00.
+
+@ basic B000-BFFF - code
+en The machine language monitor (MONITOR) in the BASIC ROM.
+pl Monitor kodu maszynowego (MONITOR) w ROM-ie BASIC-a.
+
+@ kernal C000-CFFF - code
+en Screen editor ROM: the 40- and 80-column editors and their jump table at $C000.
+pl ROM edytora ekranowego: edytory 40- i 80-kolumnowy oraz ich tablica skoków pod $C000.
+
+@ kernal E000-FEFF - code
+en KERNAL ROM: start-up, the serial bus, tape and disk routines, the interrupt handlers.
+pl ROM KERNAL-a: start, obsługa magistrali szeregowej, magnetofonu i dysku, obsługa przerwań.
+
+@ kernal FF05-FF46 - code
+en KERNAL ROM: the entries of NMI, RESET and IRQ, which save the MMU configuration and switch to the system bank.
+pl ROM KERNAL-a: wejścia NMI, RESET i IRQ, które zapamiętują konfigurację MMU i przełączają na bank systemowy.
+
+@ kernal FF47-FF49 SPIN_SPOUT jmp
+en C128 jump table: set up the fast serial bus for input or output.
+pl Tablica skoków C128: ustawia szybką magistralę szeregową na wejście lub wyjście.
+
+@ kernal FF4A-FF4C CLOSE_ALL jmp
+en C128 jump table: close all files of the device in A.
+pl Tablica skoków C128: zamyka wszystkie pliki urządzenia z A.
+
+@ kernal FF4D-FF4F C64MODE jmp
+en C128 jump table: switch to C64 mode (no way back without a reset).
+pl Tablica skoków C128: przełącza w tryb C64 (bez powrotu poza resetem).
+
+@ kernal FF50-FF52 DMA_CALL jmp
+en C128 jump table: send a command to a DMA device such as a RAM expansion unit.
+pl Tablica skoków C128: wysyła polecenie do urządzenia DMA, na przykład rozszerzenia RAM.
+
+@ kernal FF53-FF55 BOOT_CALL jmp
+en C128 jump table: boot a program from the disk in a drive.
+pl Tablica skoków C128: uruchamia program z dysku w stacji.
+
+@ kernal FF56-FF58 PHOENIX jmp
+en C128 jump table: start the function ROMs and cartridges, else boot the disk.
+pl Tablica skoków C128: uruchamia ROM-y funkcyjne i cartridge'e, a jeśli ich brak, startuje z dysku.
+
+@ kernal FF59-FF5B LKUPLA jmp
+en C128 jump table: find a logical file number in the table of open files.
+pl Tablica skoków C128: szuka numeru pliku logicznego w tablicy otwartych plików.
+
+@ kernal FF5C-FF5E LKUPSA jmp
+en C128 jump table: find a secondary address in the table of open files.
+pl Tablica skoków C128: szuka adresu wtórnego w tablicy otwartych plików.
+
+@ kernal FF5F-FF61 SWAPPER jmp
+en C128 jump table: switch the editor between the 40- and 80-column screens.
+pl Tablica skoków C128: przełącza edytor między ekranem 40- i 80-kolumnowym.
+
+@ kernal FF62-FF64 DLCHR jmp
+en C128 jump table: copy the character set from ROM into the VDC's RAM.
+pl Tablica skoków C128: kopiuje zestaw znaków z ROM-u do RAM-u VDC.
+
+@ kernal FF65-FF67 PFKEY jmp
+en C128 jump table: define a function key.
+pl Tablica skoków C128: definiuje klawisz funkcyjny.
+
+@ kernal FF68-FF6A SETBNK jmp
+en C128 jump table: set the bank of LOAD and SAVE (A) and of the file name (X).
+pl Tablica skoków C128: ustawia bank dla LOAD i SAVE (A) i bank nazwy pliku (X).
+
+@ kernal FF6B-FF6D GETCFG jmp
+en C128 jump table: return in A the MMU configuration of the bank in X.
+pl Tablica skoków C128: zwraca w A konfigurację MMU dla banku z X.
+
+@ kernal FF6E-FF70 JSRFAR jmp
+en C128 jump table: call a routine in another bank (the bank and address in $02-$04).
+pl Tablica skoków C128: wywołuje procedurę w innym banku (bank i adres w $02-$04).
+
+@ kernal FF71-FF73 JMPFAR jmp
+en C128 jump table: jump to another bank (the bank and address in $02-$04).
+pl Tablica skoków C128: skacze do innego banku (bank i adres w $02-$04).
+
+@ kernal FF74-FF76 INDFET jmp
+en C128 jump table: read a byte from any bank.
+pl Tablica skoków C128: czyta bajt z dowolnego banku.
+
+@ kernal FF77-FF79 INDSTA jmp
+en C128 jump table: write a byte to any bank.
+pl Tablica skoków C128: zapisuje bajt do dowolnego banku.
+
+@ kernal FF7A-FF7C INDCMP jmp
+en C128 jump table: compare A with a byte of any bank.
+pl Tablica skoków C128: porównuje A z bajtem dowolnego banku.
+
+@ kernal FF7D-FF7F PRIMM jmp
+en C128 jump table: print the text that follows the JSR, up to a 0 byte, and return after it.
+pl Tablica skoków C128: wypisuje tekst następujący po JSR aż do bajtu 0 i wraca za niego.
+
+@ kernal FF80 - data
+en KERNAL version byte.
+pl Bajt wersji KERNAL-a.
+
+@ kernal FF81-FF83 CINT jmp
+en Initialise the screen editor and the video chip.
+pl Inicjuje edytor ekranowy i układ wideo.
+
+@ kernal FF84-FF86 IOINIT jmp
+en Initialise the I/O chips and the interrupts.
+pl Inicjuje układy we/wy i przerwania.
+
+@ kernal FF87-FF89 RAMTAS jmp
+en Clear the system RAM and set the memory pointers.
+pl Czyści systemowy RAM i ustawia wskaźniki pamięci.
+
+@ kernal FF8A-FF8C RESTOR jmp
+en Restore the default vectors at $0314.
+pl Przywraca domyślne wektory od $0314.
+
+@ kernal FF8D-FF8F VECTOR jmp
+en Read or set the vectors at $0314 from a table (carry set: read).
+pl Odczytuje lub ustawia wektory od $0314 z tabeli (przeniesienie ustawione: odczyt).
+
+@ kernal FF90-FF92 SETMSG jmp
+en Set the KERNAL message mode from A.
+pl Ustawia tryb komunikatów KERNAL-a z A.
+
+@ kernal FF93-FF95 SECOND jmp
+en Send a secondary address after LISTEN.
+pl Wysyła adres wtórny po LISTEN.
+
+@ kernal FF96-FF98 TKSA jmp
+en Send a secondary address after TALK.
+pl Wysyła adres wtórny po TALK.
+
+@ kernal FF99-FF9B MEMTOP jmp
+en Read or set the top of RAM (carry set: read into X and Y).
+pl Odczytuje lub ustawia górną granicę RAM (przeniesienie ustawione: odczyt do X i Y).
+
+@ kernal FF9C-FF9E MEMBOT jmp
+en Read or set the bottom of RAM (carry set: read into X and Y).
+pl Odczytuje lub ustawia dolną granicę RAM (przeniesienie ustawione: odczyt do X i Y).
+
+@ kernal FF9F-FFA1 KEY jmp
+en Scan the keyboard and put a pressed key in the keyboard queue.
+pl Skanuje klawiaturę i wstawia wciśnięty klawisz do kolejki klawiatury.
+
+@ kernal FFA2-FFA4 SETTMO jmp
+en Set the IEEE-488 time-out flag.
+pl Ustawia znacznik limitu czasu IEEE-488.
+
+@ kernal FFA5-FFA7 ACPTR jmp
+en Read a byte from the serial bus into A.
+pl Czyta bajt z magistrali szeregowej do A.
+
+@ kernal FFA8-FFAA CIOUT jmp
+en Send the byte in A to the serial bus.
+pl Wysyła bajt z A na magistralę szeregową.
+
+@ kernal FFAB-FFAD UNTLK jmp
+en Send UNTALK to the serial bus.
+pl Wysyła UNTALK na magistralę szeregową.
+
+@ kernal FFAE-FFB0 UNLSN jmp
+en Send UNLISTEN to the serial bus.
+pl Wysyła UNLISTEN na magistralę szeregową.
+
+@ kernal FFB1-FFB3 LISTEN jmp
+en Send LISTEN to the device in A.
+pl Wysyła LISTEN do urządzenia z A.
+
+@ kernal FFB4-FFB6 TALK jmp
+en Send TALK to the device in A.
+pl Wysyła TALK do urządzenia z A.
+
+@ kernal FFB7-FFB9 READST jmp
+en Read the I/O status word (ST) into A.
+pl Odczytuje słowo stanu we/wy (ST) do A.
+
+@ kernal FFBA-FFBC SETLFS jmp
+en Set the logical file (A), the device (X) and the secondary address (Y).
+pl Ustawia plik logiczny (A), urządzenie (X) i adres wtórny (Y).
+
+@ kernal FFBD-FFBF SETNAM jmp
+en Set the file name: its length in A, its address in X (low) and Y (high).
+pl Ustawia nazwę pliku: długość w A, adres w X (młodszy bajt) i Y (starszy).
+
+@ kernal FFC0-FFC2 OPEN jmp
+en Open the logical file set by SETLFS and SETNAM.
+pl Otwiera plik logiczny ustawiony przez SETLFS i SETNAM.
+
+@ kernal FFC3-FFC5 CLOSE jmp
+en Close the logical file in A.
+pl Zamyka plik logiczny z A.
+
+@ kernal FFC6-FFC8 CHKIN jmp
+en Take the input from the logical file in X.
+pl Ustawia wejście na plik logiczny z X.
+
+@ kernal FFC9-FFCB CHKOUT jmp
+en Send the output to the logical file in X.
+pl Ustawia wyjście na plik logiczny z X.
+
+@ kernal FFCC-FFCE CLRCHN jmp
+en Restore the default input (keyboard) and output (screen).
+pl Przywraca domyślne wejście (klawiatura) i wyjście (ekran).
+
+@ kernal FFCF-FFD1 CHRIN jmp
+en Read a character from the current input into A.
+pl Czyta znak z bieżącego wejścia do A.
+
+@ kernal FFD2-FFD4 CHROUT jmp
+en Write the character in A to the current output (the screen by default).
+pl Wypisuje znak z A na bieżące wyjście (domyślnie ekran).
+
+@ kernal FFD5-FFD7 LOAD jmp
+en Load (A = 0) or verify a file into memory.
+pl Wczytuje (A = 0) lub weryfikuje plik w pamięci.
+
+@ kernal FFD8-FFDA SAVE jmp
+en Save memory to a file.
+pl Zapisuje pamięć do pliku.
+
+@ kernal FFDB-FFDD SETTIM jmp
+en Set the jiffy clock from A, X and Y.
+pl Ustawia zegar systemowy z A, X i Y.
+
+@ kernal FFDE-FFE0 RDTIM jmp
+en Read the jiffy clock into A, X and Y.
+pl Odczytuje zegar systemowy do A, X i Y.
+
+@ kernal FFE1-FFE3 STOP jmp
+en Check the STOP key: zero flag set when it is down.
+pl Sprawdza klawisz STOP: znacznik zera ustawiony, gdy jest wciśnięty.
+
+@ kernal FFE4-FFE6 GETIN jmp
+en Get a character from the keyboard queue into A (0: none).
+pl Pobiera znak z kolejki klawiatury do A (0: brak).
+
+@ kernal FFE7-FFE9 CLALL jmp
+en Close all files and restore the default input and output.
+pl Zamyka wszystkie pliki i przywraca domyślne wejście i wyjście.
+
+@ kernal FFEA-FFEC UDTIM jmp
+en Advance the jiffy clock and check the STOP key (the IRQ calls it).
+pl Zwiększa zegar systemowy i sprawdza klawisz STOP (wywołuje to IRQ).
+
+@ kernal FFED-FFEF SCRORG jmp
+en Return the size of the screen: columns in X, rows in Y.
+pl Zwraca rozmiar ekranu: kolumny w X, wiersze w Y.
+
+@ kernal FFF0-FFF2 PLOT jmp
+en Read (carry set) or set the cursor position: row in X, column in Y.
+pl Odczytuje (przeniesienie ustawione) lub ustawia pozycję kursora: wiersz w X, kolumna w Y.
+
+@ kernal FFF3-FFF5 IOBASE jmp
+en Return the address of the I/O area in X and Y.
+pl Zwraca adres obszaru we/wy w X i Y.
+
+@ kernal FFF6-FFF7 - data
+en Unused bytes of the KERNAL ROM.
+pl Nieużywane bajty ROM-u KERNAL-a.
+
+@ kernal FFF8-FFF9 SYSTEM vec
+en System vector: where a reset goes on in C128 mode after the hardware is set up.
+pl Wektor systemowy: dokąd reset przechodzi w trybie C128 po przygotowaniu sprzętu.
+
+@ kernal FFFA-FFFB NMI vec
+en Hardware vector: the address the CPU jumps to on an NMI.
+pl Wektor sprzętowy: adres, pod który procesor skacze przy NMI.
+
+@ kernal FFFC-FFFD RESET vec
+en Hardware vector: the address the CPU starts at after a reset.
+pl Wektor sprzętowy: adres, od którego procesor startuje po resecie.
+
+@ kernal FFFE-FFFF IRQ vec
+en Hardware vector: the address the CPU jumps to on an IRQ or a BRK.
+pl Wektor sprzętowy: adres, pod który procesor skacze przy IRQ lub BRK.
+

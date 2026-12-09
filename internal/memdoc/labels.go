@@ -18,6 +18,18 @@ func (l Labels) layerLabel(x Layer) string {
 	return l.T("memdoc_layer_ram")
 }
 
+// bankingNote is the translated banking note of a machine (Source.Banking).
+// Every ID is written out so that the locale check sees it is used.
+func (l Labels) bankingNote(id string, data map[string]any) string {
+	switch id {
+	case "memdoc_banking_plus4":
+		return l.TF("memdoc_banking_plus4", data)
+	case "memdoc_banking_c128":
+		return l.TF("memdoc_banking_c128", data)
+	}
+	return ""
+}
+
 // kindLabel is the translated name of a kind of cell; "" for an unknown one.
 func (l Labels) kindLabel(k string) string {
 	switch k {

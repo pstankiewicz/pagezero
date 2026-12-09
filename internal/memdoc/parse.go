@@ -21,7 +21,7 @@ const (
 
 // build parses the data files of a machine into a Set.
 func build(id string, src Source, prof machine.Profile) (*Set, error) {
-	s := &Set{Machine: id, Profile: prof, layers: map[Layer][]*Entry{}, names: map[string][]NameHit{}}
+	s := &Set{Machine: id, Profile: prof, banking: src.Banking, layers: map[Layer][]*Entry{}, names: map[string][]NameHit{}}
 	for _, f := range src.Files {
 		if err := s.parse(f); err != nil {
 			return nil, err
