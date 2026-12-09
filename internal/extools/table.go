@@ -1,0 +1,304 @@
+package extools
+
+// The table of tools. Every recipe here was checked against the package
+// site or the release itself on 2026-12-09 (see Recipe.Verified); a
+// download recipe's SHA-256 was computed from a downloaded copy and matched
+// the hash the publisher (GitHub release digest or the winget manifest)
+// gives. Change a pinned release only together with its hash.
+
+const (
+	brewAPI   = "formulae.brew.sh API (formula exists, version, licence)"
+	wingetGH  = "microsoft/winget-pkgs manifests on GitHub"
+	scoopGH   = "ScoopInstaller bucket manifest on GitHub"
+	debianPkg = "packages.debian.org (trixie) and sources.debian.org"
+	ubuntuPkg = "packages.ubuntu.com (noble)"
+	fedoraPkg = "mdapi.fedoraproject.org (rawhide)"
+	ghDigest  = "downloaded; SHA-256 matches the GitHub release digest"
+
+	maxImage = 4 << 20   // a cartridge or disk image
+	maxJar   = 256 << 20 // a jar
+)
+
+var viceSearchWin = []string{"%LOCALAPPDATA%/Microsoft/WinGet/Packages/VICE-Team.VICE.GTK3_*/GTK3VICE-*/bin"}
+
+func brew(pkgs ...string) Recipe {
+	return Recipe{Method: Brew, OS: "darwin", Packages: pkgs, Verified: brewAPI}
+}
+
+func winget(id string, search ...string) Recipe {
+	return Recipe{Method: Winget, OS: "windows", Packages: []string{id}, SearchAfter: search, Verified: wingetGH}
+}
+
+func apt(verified string, pkgs ...string) Recipe {
+	return Recipe{Method: Apt, OS: "linux", Packages: pkgs, Verified: verified}
+}
+
+func dnf(pkgs ...string) Recipe {
+	return Recipe{Method: Dnf, OS: "linux", Packages: pkgs, Verified: fedoraPkg}
+}
+
+func scoop(bucket string, pkgs ...string) Recipe {
+	return Recipe{Method: Scoop, OS: "windows", Packages: pkgs, Bucket: bucket, Verified: scoopGH}
+}
+
+func execProbe(parse func(string) string, args ...string) Probe {
+	return Probe{Kind: ProbeExec, Args: args, Parse: parse}
+}
+
+func fileProbe(max int64) Probe { return Probe{Kind: ProbeFile, MaxSize: max} }
+
+// viceDownload is the official Windows build of VICE 3.10 (the archive the
+// winget package installs).
+func viceDownload(exe string) Recipe {
+	return Recipe{
+		Method: Download, OS: "windows", Version: "3.10", Format: FormatZip,
+		URL:    "https://github.com/VICE-Team/svn-mirror/releases/download/3.10.0/GTK3VICE-3.10-win64.zip",
+		SHA256: "beb3791d90e98f7e012c0028f26fbaa6545c8fce676f852a67f8ad893dee9d08", Size: 47330416,
+		Dir: "vice-3.10", Binary: "GTK3VICE-3.10-win64/bin/" + exe,
+		Verified: "downloaded; SHA-256 matches the winget manifest of VICE-Team.VICE.GTK3 3.10",
+	}
+}
+
+func vice(id, machine, exe string) Tool {
+	aptVice := apt(debianPkg+"; "+ubuntuPkg, "vice")
+	aptVice.NoteKey = "xt_note_apt_vice"
+	return Tool{
+		ID: id, Name: "VICE " + exe + " (" + machine + ")", Group: GroupEmulator, Kind: KindProgram,
+		Setting: Setting("vice." + map[string]string{"x64sc": "c64", "xvic": "vic20", "xplus4": "plus4", "x128": "c128"}[exe]),
+		Program: exe, Probe: execProbe(ParseVICE, "--version"), MinVersion: "3.10",
+		Licence: "GPL-2.0-or-later", Homepage: "https://vice-emu.sourceforge.io/",
+		Recipes: []Recipe{brew("vice"), winget("VICE-Team.VICE.GTK3", viceSearchWin...), viceDownload(exe + ".exe"), aptVice},
+	}
+}
+
+func dasmDownload(goos, osName, sum string, size int64, bin string) Recipe {
+	return Recipe{
+		Method: Download, OS: goos, Version: "2.20.18", Format: FormatZip,
+		URL:    "https://github.com/dasm-assembler/dasm/releases/download/v2.20.18/dasm-v2.20.18-" + osName + ".zip",
+		SHA256: sum, Size: size, Dir: "dasm-2.20.18", Binary: bin, Verified: ghDigest,
+	}
+}
+
+func prog8Jar(goos string) Recipe {
+	return Recipe{
+		Method: Download, OS: goos, Version: "14.0", Format: FormatFile,
+		URL:    "https://github.com/irmen/prog8/releases/download/v14.0/prog8c-14.0-all.jar",
+		SHA256: "3f842d1647e1fef88927fe85fd05de826ed634e31107032eeca72fdc682dbc3c", Size: 8185998,
+		Dir: "prog8-14.0", Binary: "prog8c-14.0-all.jar", NoteKey: "xt_note_needs_java", Verified: ghDigest,
+	}
+}
+
+func mospeedJar(goos string) Recipe {
+	return Recipe{
+		Method: Download, OS: goos, Version: "1.0.7.3", Format: FormatFile,
+		URL:    "https://raw.githubusercontent.com/EgonOlsen71/basicv2/1.0.7.3/dist/basicv2.jar",
+		SHA256: "41bb9ea106847a92d54ef90110e8a4b3244369458afe16e5b68dcfe8cf5f3a2a", Size: 1413687,
+		Dir: "mospeed-1.0.7.3", Binary: "basicv2.jar", NoteKey: "xt_note_needs_java",
+		Verified: "downloaded from the 1.0.7.3 tag of the BasicV2 repository; SHA-256 computed locally",
+	}
+}
+
+func durexCRT(goos string) Recipe {
+	return Recipe{
+		Method: Download, OS: goos, Version: "5.0.0", Format: FormatFile,
+		URL:    "https://github.com/jkotlinski/durexforth/releases/download/v5.0.0/durexforth-v5_0_0.crt",
+		SHA256: "834f0140bb914f89e0fbec66aedea2d276deb323c67c301d5087b471c8eb1e14", Size: 16480,
+		Dir: "durexforth-5.0.0", Binary: "durexforth-v5_0_0.crt",
+		Verified: "downloaded from the v5.0.0 GitHub release; SHA-256 computed locally (the release has no digest); licence MIT (LICENSE.txt)",
+	}
+}
+
+func all3(f func(goos string) Recipe) []Recipe {
+	return []Recipe{f("darwin"), f("windows"), f("linux")}
+}
+
+var table = func() []Tool {
+	cc65Recipes := []Recipe{brew("cc65"), scoop("", "cc65"), apt(debianPkg+"; "+ubuntuPkg, "cc65"), dnf("cc65", "cc65-devel")}
+	javaBrew := brew("openjdk")
+	javaBrew.SearchAfter = []string{"/opt/homebrew/opt/openjdk/bin", "/usr/local/opt/openjdk/bin"}
+	javaBrew.NoteKey = "xt_note_brew_keg"
+	clangdBrew := brew("llvm")
+	clangdBrew.SearchAfter = []string{"/opt/homebrew/opt/llvm/bin", "/usr/local/opt/llvm/bin"}
+	clangdBrew.NoteKey = "xt_note_brew_keg"
+	gitWinget := winget("Git.Git", "%ProgramFiles%/Git/cmd")
+	gitWinget.NoteKey = "xt_note_winget_admin"
+	javaWinget := winget("EclipseAdoptium.Temurin.21.JRE", "%ProgramFiles%/Eclipse Adoptium/jre-21*/bin")
+	javaWinget.NoteKey = "xt_note_winget_admin"
+	needsJava := []string{"java"}
+	return []Tool{
+		vice("vice_c64", "C64", "x64sc"),
+		vice("vice_vic20", "VIC-20", "xvic"),
+		vice("vice_plus4", "Plus/4", "xplus4"),
+		vice("vice_c128", "C128", "x128"),
+		{
+			ID: "vice_roms", Name: "C64 ROMs (from VICE)", Group: GroupEmulator, Kind: KindFile,
+			Setting: "vice.c64", Probe: Probe{Kind: ProbeROM},
+			Licence: "Commodore ROM images, supplied with VICE (see VICE's documentation)", Homepage: "https://vice-emu.sourceforge.io/",
+			WhereKey: "xt_where_roms",
+		},
+		{
+			ID: "acme", Name: "ACME", Group: GroupAssembler, Kind: KindProgram, Setting: "tools.acme", Program: "acme",
+			Probe: execProbe(ParseACME, "--version"), Licence: "GPL-2.0-or-later", Homepage: "https://sourceforge.net/projects/acme-crossass/",
+			Recipes: []Recipe{brew("acme"), apt(debianPkg, "acme")},
+		},
+		{
+			ID: "tass64", Name: "64tass", Group: GroupAssembler, Kind: KindProgram, Setting: "tools.64tass", Program: "64tass",
+			Probe: execProbe(ParseVWord, "--version"), Licence: "GPL-2.0-or-later", Homepage: "https://tass64.sourceforge.net/",
+			Recipes: []Recipe{brew("tass64"), apt(debianPkg+"; "+ubuntuPkg, "64tass"), dnf("64tass")},
+		},
+		{
+			ID: "kickass", Name: "Kick Assembler", Group: GroupAssembler, Kind: KindJar, Setting: "tools.kickass_jar",
+			Probe: fileProbe(maxJar), Licence: "Freeware (closed source)", Homepage: "https://theweb.dk/KickAssembler/",
+			Needs: needsJava,
+		},
+		{
+			ID: "cc65", Name: "cc65 (C compiler)", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.cc65", Program: "cc65",
+			Probe: execProbe(ParseVWord, "--version"), Licence: "Zlib", Homepage: "https://cc65.github.io/", Recipes: cc65Recipes,
+		},
+		{
+			ID: "ca65", Name: "ca65 (cc65 assembler)", Group: GroupAssembler, Kind: KindProgram, Setting: "tools.ca65", Program: "ca65",
+			Probe: execProbe(ParseVWord, "--version"), Licence: "Zlib", Homepage: "https://cc65.github.io/", Recipes: cc65Recipes,
+		},
+		{
+			ID: "ld65", Name: "ld65 (cc65 linker)", Group: GroupAssembler, Kind: KindProgram, Setting: "tools.ld65", Program: "ld65",
+			Probe: execProbe(ParseVWord, "--version"), Licence: "Zlib", Homepage: "https://cc65.github.io/", Recipes: cc65Recipes,
+		},
+		{
+			ID: "dasm", Name: "DASM", Group: GroupAssembler, Kind: KindProgram, Setting: "tools.dasm", Program: "dasm",
+			Probe: execProbe(ParseDASM), Licence: "GPL-2.0-or-later", Homepage: "https://dasm-assembler.github.io/",
+			Recipes: []Recipe{
+				brew("dasm"),
+				dasmDownload("darwin", "macos", "85646bee3ebbf33444b7241fae8869cfebf5509d8b1ae78cc7b3a059e82b3a38", 50016, "dasm"),
+				dasmDownload("windows", "windows", "bccad44636054cf4cf35c941eeadb7fc12ad7fe68bdc8c0d4c32e5f920930906", 64935, "dasm.exe"),
+				dasmDownload("linux", "linux", "44e67abd9d742b3269574a6c6e3fc455ef53fffe5ff81d9e8e8afc15b88767c5", 58876, "dasm"),
+				apt(debianPkg+"; "+ubuntuPkg, "dasm"),
+			},
+		},
+		{
+			ID: "oscar64", Name: "Oscar64", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.oscar64", Program: "oscar64",
+			Probe: execProbe(ParseOscar64, "-v"), Licence: "GPL-3.0-only", Homepage: "https://github.com/drmortalwombat/oscar64",
+			Recipes: []Recipe{
+				brew("oscar64"),
+				{
+					Method: Download, OS: "windows", Version: "1.32.273", Format: FormatZip,
+					URL:    "https://github.com/drmortalwombat/oscar64/releases/download/v1.32.273/oscar64.zip",
+					SHA256: "a68d255ab63f6aac12acd234689f6f4e4e5ebe6a04cae06a69072c9792d08ac8", Size: 1257573,
+					Dir: "oscar64-1.32.273", Binary: "oscar64/bin/oscar64.exe", Verified: ghDigest,
+				},
+			},
+		},
+		{
+			ID: "llvm_mos", Name: "llvm-mos (mos-c64-clang)", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.llvm_mos", Program: "mos-c64-clang",
+			Probe: execProbe(ParseClang, "--version"), Licence: "Apache-2.0 WITH LLVM-exception", Homepage: "https://github.com/llvm-mos/llvm-mos-sdk",
+		},
+		{
+			ID: "prog8c", Name: "Prog8 (prog8c)", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.prog8c", Program: "prog8c",
+			Probe: execProbe(ParseProg8, "-version"), Licence: "GPL-3.0-only", Homepage: "https://prog8.readthedocs.io/",
+			Needs: needsJava, Recipes: append([]Recipe{brew("prog8")}, all3(prog8Jar)...),
+		},
+		{
+			ID: "mospeed", Name: "MOSpeed (basicv2.jar)", Group: GroupCompiler, Kind: KindJar, Setting: "tools.mospeed_jar",
+			Probe: fileProbe(maxJar), Licence: "Unlicense", Homepage: "https://github.com/EgonOlsen71/basicv2",
+			Needs: needsJava, Recipes: all3(mospeedJar),
+		},
+		{
+			ID: "java", Name: "Java runtime", Group: GroupRuntime, Kind: KindProgram, Setting: "tools.java", Program: "java",
+			Probe:   Probe{Kind: ProbeExec, Args: []string{"-version"}, Parse: ParseJava, Timeout: 10e9, NeedVersion: true},
+			Licence: "GPL-2.0-only WITH Classpath-exception-2.0", Homepage: "https://adoptium.net/", MinVersion: "11",
+			Recipes: []Recipe{javaBrew, javaWinget, scoop("java", "java/temurin21-jre"),
+				apt(debianPkg+"; "+ubuntuPkg, "default-jre-headless"), dnf("java-25-openjdk-headless")},
+		},
+		{
+			ID: "exomizer", Name: "Exomizer", Group: GroupSupport, Kind: KindProgram, Setting: "tools.exomizer", Program: "exomizer",
+			Probe: execProbe(ParseExomizer), Licence: "Zlib AND GPL-3.0-or-later WITH Bison-exception-2.2", Homepage: "https://bitbucket.org/magli143/exomizer/",
+			Recipes: []Recipe{brew("exomizer")},
+		},
+		{
+			ID: "clangd", Name: "clangd", Group: GroupSupport, Kind: KindProgram, Setting: "tools.clangd", Program: "clangd",
+			Probe: execProbe(ParseClang, "--version"), Licence: "Apache-2.0 WITH LLVM-exception", Homepage: "https://clangd.llvm.org/",
+			Recipes: []Recipe{clangdBrew,
+				winget("LLVM.clangd", "%LOCALAPPDATA%/Microsoft/WinGet/Links", "%LOCALAPPDATA%/Microsoft/WinGet/Packages/LLVM.clangd_*/clangd_*/bin"),
+				scoop("", "llvm"), apt(debianPkg, "clangd"), dnf("clang-tools-extra")},
+		},
+		{
+			ID: "git", Name: "Git", Group: GroupSupport, Kind: KindProgram, Setting: "tools.git", Program: "git",
+			Probe: execProbe(ParseGit, "--version"), Licence: "GPL-2.0-only", Homepage: "https://git-scm.com/",
+			Recipes: []Recipe{brew("git"), gitWinget, scoop("", "git"), apt(debianPkg+"; "+ubuntuPkg, "git"), dnf("git")},
+		},
+		{
+			ID: "sidreloc", Name: "sidreloc", Group: GroupMusic, Kind: KindProgram, Setting: "tools.sidreloc", Program: "sidreloc",
+			Probe: fileProbe(0), Licence: "MIT", Homepage: "https://www.linusakesson.net/software/sidreloc/",
+		},
+		{
+			ID: "goattracker", Name: "GoatTracker 2", Group: GroupMusic, Kind: KindProgram, Setting: "trackers.goattracker.program",
+			Probe: fileProbe(0), Licence: "GPL-2.0", Homepage: "https://sourceforge.net/projects/goattracker2/",
+			Recipes: []Recipe{apt(debianPkg+"; "+ubuntuPkg, "goattracker")},
+		},
+		{
+			ID: "gt2reloc", Name: "gt2reloc (GoatTracker)", Group: GroupMusic, Kind: KindProgram, Setting: "trackers.goattracker.exporter",
+			Probe: fileProbe(0), Licence: "GPL-2.0", Homepage: "https://sourceforge.net/projects/goattracker2/",
+		},
+		{
+			ID: "sidwizard", Name: "SID-Wizard", Group: GroupMusic, Kind: KindProgram, Setting: "trackers.sidwizard.program",
+			Probe: fileProbe(0), Licence: "Public domain", Homepage: "https://sourceforge.net/projects/sid-wizard/",
+		},
+		{
+			ID: "cheesecutter", Name: "CheeseCutter", Group: GroupMusic, Kind: KindProgram, Setting: "trackers.cheesecutter.program",
+			Probe: fileProbe(0), Licence: "GPL-2.0", Homepage: "https://github.com/theyamo/CheeseCutter",
+		},
+		{
+			ID: "ct2util", Name: "ct2util (CheeseCutter)", Group: GroupMusic, Kind: KindProgram, Setting: "trackers.cheesecutter.exporter",
+			Probe: fileProbe(0), Licence: "GPL-2.0", Homepage: "https://github.com/theyamo/CheeseCutter",
+		},
+		{
+			ID: "hvsc", Name: "High Voltage SID Collection", Group: GroupData, Kind: KindFolder, Setting: "sid.hvsc_path",
+			Probe: Probe{Kind: ProbeFolder, Marker: "DOCUMENTS"}, Licence: "Free collection; see its DOCUMENTS folder", Homepage: "https://www.hvsc.c64.org/",
+		},
+		{
+			ID: "simons", Name: "Simons' BASIC", Group: GroupLanguage, Kind: KindFile, Setting: "dialects.simons",
+			Probe: fileProbe(maxImage), Licence: "Commercial (Commodore, 1983)", Access: LocateOnly,
+		},
+		{
+			ID: "tsb", Name: "TSB (Tuned Simons' BASIC)", Group: GroupLanguage, Kind: KindFile, Setting: "dialects.tsb",
+			Probe: fileProbe(maxImage), Licence: "Proprietary", Access: LocateOnly,
+		},
+		{
+			ID: "tsbneo", Name: "TSB Neo", Group: GroupLanguage, Kind: KindFile, Setting: "dialects.tsbneo",
+			Probe: fileProbe(maxImage), Licence: "Proprietary", Access: LocateOnly,
+		},
+		{
+			ID: "comal80", Name: "COMAL 80", Group: GroupLanguage, Kind: KindFile, Setting: "images.comal80",
+			Probe: fileProbe(maxImage), Licence: "Commercial (UniComal)", Access: LocateOnly,
+		},
+		{
+			ID: "logo", Name: "C64 Logo", Group: GroupLanguage, Kind: KindFile, Setting: "images.logo",
+			Probe: fileProbe(maxImage), Licence: "Commercial (Commodore)", Access: LocateOnly,
+		},
+		{
+			ID: "oxford_pascal", Name: "Oxford Pascal", Group: GroupLanguage, Kind: KindFile, Setting: "images.oxford_pascal",
+			Probe: fileProbe(maxImage), Licence: "Commercial (Oxford Computer Systems)", Access: LocateOnly,
+		},
+		{
+			ID: "pascal64", Name: "Pascal 64", Group: GroupLanguage, Kind: KindFile, Setting: "images.pascal64",
+			Probe: fileProbe(maxImage), Licence: "Commercial (Data Becker)", Access: LocateOnly,
+		},
+		{
+			ID: "durexforth", Name: "durexForth", Group: GroupLanguage, Kind: KindFile, Setting: "images.durexforth",
+			Probe: fileProbe(maxImage), Licence: "MIT", Homepage: "https://github.com/jkotlinski/durexforth",
+			Recipes: all3(durexCRT),
+		},
+	}
+}()
+
+// All returns the tools in display order (grouped by Group).
+func All() []Tool {
+	out := make([]Tool, 0, len(table))
+	for _, g := range Groups {
+		for _, t := range table {
+			if t.Group == g {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
