@@ -79,6 +79,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prj_assembler_lang", args), true
 	case "prj_dialect":
 		return s.tr.TF("prj_dialect", args), true
+	case "prj_dialect_pascal":
+		return s.tr.TF("prj_dialect_pascal", args), true
 	case "prj_dialect_lang":
 		return s.tr.T("prj_dialect_lang"), true
 	case "prj_basic_start":
@@ -121,6 +123,8 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("prj_output_forth"), true
 	case "prj_output_comal":
 		return s.tr.T("prj_output_comal"), true
+	case "prj_output_pascal":
+		return s.tr.T("prj_output_pascal"), true
 	case "prj_start":
 		return s.tr.T("prj_start"), true
 	case "prj_output_ext":
@@ -359,6 +363,7 @@ var prjKeys = []string{
 	"prj_assembler",
 	"prj_assembler_lang",
 	"prj_dialect",
+	"prj_dialect_pascal",
 	"prj_dialect_lang",
 	"prj_basic_start",
 	"prj_basic_start_lang",
@@ -380,6 +385,7 @@ var prjKeys = []string{
 	"prj_output_cart",
 	"prj_output_forth",
 	"prj_output_comal",
+	"prj_output_pascal",
 	"prj_start",
 	"prj_output_ext",
 	"prj_output_overwrites",
