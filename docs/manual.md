@@ -605,6 +605,7 @@ let `Tools > Tools and Emulators…` install or locate it
 | 6502 assembly | `.asm`, `.s`, `.a`, `.tas`, `.inc`, `.a65`, `.65s` | zpasm; or ACME, 64tass, KickAssembler, ca65/ld65, DASM | zpasm |
 | C | `.c`, `.h` | cc65, oscar64, llvm-mos | no |
 | Prog8 | `.p8` | prog8c (Java), which runs 64tass | no |
+| Forth (durexForth) | `.fs`, `.fth`, `.4th` | none: runs inside VICE with the durexForth cartridge you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
 | BASIC to machine code | `.bas` | MOSpeed (Java), optional | no |
 
 ### 7.1 Assemblers
@@ -1036,6 +1037,77 @@ button at its right end. It opens this window on that tool.
 nothing: the network is used only for an install you confirmed, and only for
 the address shown in the box.
 
+### 7.10 durexForth and languages that run inside the C64
+
+durexForth (Forth for the C64, MIT licence) is the first language of a kind
+PageZero does not compile: its interpreter runs inside the emulator. COMAL 80,
+Logo and Pascal will follow the same pattern. The build only writes a disk;
+the program is loaded and run by the interpreter in VICE.
+
+**Setting up.** Download `durexforth-v5_0_0.crt` with
+`Tools > Tools and Emulators…` (the entry durexForth), or set `images.durexforth`
+in the settings file to your own copy. Without it, Run shows the "Install or
+Locate…" message.
+
+**A project.** Choose the template "durexForth hello", or write:
+
+```toml
+[[targets]]
+name = "main"
+language = "forth"            # also picked by .fs, .fth and .4th sources
+sources = ["src/main.fs", "src/lib.fs"]   # the first is loaded; all go on the disk
+start = "cycle"               # optional: a word to run after main is loaded
+```
+
+The output is `build/<name>.d64`. Only the C64 is supported; a Forth target in
+a VIC-20, Plus/4 or C128 project is refused with a clear message.
+
+**What the build does.** Every source goes on the disk as a PRG file named like
+the source without its extension, in lower case (`src/Main.fs` becomes `main`;
+two sources with the same name, or a name over 16 characters, are errors).
+durexForth reads source files as PRG files: it skips the first two bytes (the
+load address), then reads PETSCII text, one line to each carriage return. The
+build writes the load address `$0801`, turns ASCII letters into the PETSCII
+letters durexForth wants (a to z become `$41`-`$5A`, A to Z become `$C1`-`$DA`;
+durexForth folds both to lower case when it looks a word up), line breaks (LF,
+CRLF, CR) into one `$0D`, tabs into spaces, and the pound sign into `$5C`
+(the same byte as the backslash comment). A character outside ASCII becomes `?`
+with a warning. When `start` is set the build adds a file `pzstart` with
+`include main` and the start word, so an error in main stops before the start
+word runs.
+
+**What Run does.** VICE starts with the cartridge (`-cartcrt`) and the disk on
+unit 8 (`-8`, no autostart). PageZero reads the screen RAM through the
+monitor until the banner "durexforth" shows (15 seconds at most), then types
+`include MAIN` (or `include PZSTART`) and Return into the keyboard buffer. The
+name is typed in capitals because VICE's keyboard buffer turns lower case
+ASCII into shifted PETSCII letters and capitals into the unshifted letters
+of the disk's names; typing `include main` by hand on the C64 works as usual.
+Press RESTORE in the emulator to stop a program that never ends. Run does not
+use the debugger, "Apply Changes" or the reuse of a running emulator for these
+targets.
+
+**Errors.** durexForth prints its errors (`?`, `62, file not found`...) on the
+C64 screen. PageZero does not parse them: they are shown in the emulator
+window only. The light checks below run before the build and while you type.
+
+**Editor support.** Colouring (definitions, known words, assembler mnemonics,
+numbers in the current base with the prefixes `$`, `%` and `#` and `'c'`, `\`
+and `( )` comments also over several lines, strings of `s"`, `."`, `abort"`
+and `.(`), folding of `: ... ;` and `code ... end-code`, the outline and Go to
+Symbol for defined words, completion of the words of durexForth and of your
+own, hover with the stack effect, F1 pages for the core words (English and
+Polish), and these checks (warnings in the Problems panel, never blocking a
+build): `:` without `;`, `if`/`else`/`then`, `do`/`loop`,
+`begin`/`until`/`again`/`while`/`repeat` and `case`/`of`/`endof`/`endcase` that
+do not match, control words outside a definition (durexForth allows them in
+compile mode only), a `(` comment or a string that is not closed, and a word
+that is not defined. The last one is a warning because words can come from a
+file you include; modules of the cartridge's disk (`gfx`, `sprite`, `sid`...)
+are not on your disk: durexForth's own `.d64` has them, and you can copy those
+files into your project. The old `;code` is gone in durexForth 5: end a code
+word with `rts,` and `end-code`.
+
 ## 8. Projects (`pagezero.toml`)
 
 A project is a folder with a `pagezero.toml` file. Open the folder with
@@ -1067,7 +1139,7 @@ The debug profile asks for debug information, release does not.
 [[targets]]
 name = "main"
 output = "build/main.prg"     # default: build/<name>.prg
-language = "auto"             # auto, asm, basic, sbasic, c, prog8, disk, cart
+language = "auto"             # auto, asm, basic, sbasic, c, prog8, forth, disk, cart
 assembler = "auto"            # auto, zpasm, zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm
 sources = ["src/main.asm"]    # entry source first; link order for ca65 and C
 

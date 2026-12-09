@@ -12,6 +12,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- durexForth, the first language whose interpreter runs inside the emulator
+  (`.fs`, `.fth`, `.4th`; target `language = "forth"`, optional `start`
+  word; C64 only). The build writes a `.d64` with the sources as PRG files
+  in the PETSCII text durexForth reads; Run starts VICE with the durexForth
+  cartridge of `images.durexforth` (or the "Install or Locate…" message),
+  attaches the disk and types `include` into the keyboard buffer once the
+  banner shows. Editor: colouring, folding, outline, completion, hover, F1
+  pages (English and Polish), light checks (unbalanced `: ;`, `if`,
+  `do`, `begin`, `case`, unclosed comments and strings, undefined words as
+  warnings), the template "durexForth hello". Errors printed by durexForth
+  are not parsed. The pattern (`internal/guest`) is meant for COMAL 80,
+  Logo and Pascal.
+
 - Tools and Emulators window (`Tools > Tools and Emulators…`, also in the
   palette, English and Polish): every external program and data file
   PageZero supports, with its state (found with version and path, missing,
