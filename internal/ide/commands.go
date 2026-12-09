@@ -85,6 +85,12 @@ const (
 	CmdSnapshotRestore Command = "snapshot.restore"
 	CmdSnapshotList    Command = "snapshot.list"
 
+	// CmdRestartProgram resets the emulator and runs the last built program
+	// again without a build; CmdToggleViceSound mutes or unmutes VICE. Neither
+	// has a default key.
+	CmdRestartProgram  Command = "run.restart"
+	CmdToggleViceSound Command = "vice.toggleSound"
+
 	// The cycle stopwatch: CmdStopwatchReset zeroes it, CmdMeasureFunction
 	// measures the function at the caret (or the selected call-stack row) and
 	// CmdMeasureCancel ends a measurement under way. They have no default key.
@@ -306,7 +312,7 @@ var AllCommands = []Command{
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,

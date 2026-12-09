@@ -125,6 +125,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot,
 		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdHotReloadJump, ide.CmdSnapshotList:
 		return session
+	case ide.CmdRestartProgram:
+		return hasProject
 	case ide.CmdHotReload, ide.CmdSnapshotSave, ide.CmdSnapshotRestore:
 		return s.ctl.SessionRunning()
 	case ide.CmdProfileClear, ide.CmdProfileCopyCSV:
@@ -328,7 +330,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdNextProblem, ide.CmdPrevProblem))
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
-			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
+			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
 				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},

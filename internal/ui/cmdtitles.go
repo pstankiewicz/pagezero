@@ -216,6 +216,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_step_frame")
 	case ide.CmdRunToRaster:
 		return s.tr.T("cmd_run_to_raster")
+	case ide.CmdRestartProgram:
+		return s.tr.T("cmd_restart_program")
+	case ide.CmdToggleViceSound:
+		return s.tr.T("cmd_toggle_vice_sound")
 	case ide.CmdHotReload:
 		return s.tr.T("cmd_hot_reload")
 	case ide.CmdHotReloadJump:
