@@ -394,6 +394,28 @@ anything in that folder, and starting VICE writes nothing to it.
 Emulator settings ([section 6](#6-settings)): `[emulator] video = "pal"` or `"ntsc"`, and
 `warp_until_start = true`.
 
+**VICE comfort.**
+
+- Closing the VICE window quits at once, without VICE's question (PageZero
+  starts VICE with `+confirmonexit`). Set `[emulator] confirm_on_exit = true`
+  to get the question back.
+- Run reuses the VICE it started when it is still running and was started with
+  the same options: the new program is loaded and started through the monitor
+  instead of opening a second window. A different video standard, extension,
+  SID setup or project, a cartridge, and the debugger always start a fresh
+  VICE. Set `[emulator] reuse = false` to always start a new one.
+- The position and size of the VICE window are remembered per machine in
+  `vice-window.json` next to `settings.toml` (never in your own VICE
+  configuration) and passed with `-windowxpos`, `-windowypos`, `-windowwidth`
+  and `-windowheight`. They are read from VICE every few seconds and when it is
+  stopped. Set `[emulator] remember_window = false` to switch it off.
+- Build > Toggle VICE Sound (also in the palette) mutes or unmutes the running
+  VICE and saves the choice as `[emulator] sound` (default `true`), which
+  is also what the next VICE starts with.
+- Build > Restart Program (also in the palette, no default key) resets the
+  machine and starts the last built program again, without a build. Without a
+  running VICE it does a normal Run.
+
 ## 6. Settings
 
 Settings are a TOML text file. `File > Settings` (on a Mac `PageZero >
@@ -437,6 +459,10 @@ vic20 = "/path/to/xvic"       # the emulator for the machine "vic20" (section 8.
 [emulator]
 video = "pal"                 # "pal" (default) or "ntsc"
 warp_until_start = false      # run at full speed until the program has started
+confirm_on_exit = false       # true: VICE asks before its window closes
+sound = true                  # false: VICE starts muted (Toggle VICE Sound)
+reuse = true                  # Run reuses the running VICE when the options match
+remember_window = true        # reopen the VICE window where it was
 
 [tools]                       # each empty value means "look it up in PATH by its name"
 acme = ""

@@ -12,6 +12,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- VICE comfort: closing the VICE window no longer asks for confirmation
+  (`[emulator] confirm_on_exit`); Run reuses a running VICE with the same
+  options instead of starting another (`reuse`); the VICE window position and
+  size are remembered in `vice-window.json` (`remember_window`); commands
+  Toggle VICE Sound (`[emulator] sound`) and Restart Program (reset and run
+  the last built program again without a build), in the Build menu and the
+  palette, with no default keys.
 - Automatic BASIC line numbers: Enter at the end of a numbered BASIC line
   starts the next line with the next number (step 10 by default), takes a
   number that stands alone away, and picks a number inside the gap when the
