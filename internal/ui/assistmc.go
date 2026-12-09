@@ -11,6 +11,7 @@ import (
 	"pagezero/internal/lang/forth"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/langedit"
+	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 )
 
@@ -68,11 +69,13 @@ func asmOptionsFor(p *project.Project, path string, src []byte, fs pzbuild.Files
 		}
 		return opt
 	}
+	cpu, _ := m6502.ParseCPU(pzbuild.MachineCPU(p)) // the 65C02 of an X16 project
 	if opt, ok := scope.AsmOptions(p, path, src, fs); ok {
 		opt.NotC64 = !p.IsC64()
+		opt.CPU = cpu
 		return opt
 	}
-	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src), NotC64: !p.IsC64()}
+	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src), NotC64: !p.IsC64(), CPU: cpu}
 	for i := range p.Targets {
 		if d := mcassist.DialectOf(p.Targets[i].Assembler); d != mcassist.Generic && opt.Dialect == mcassist.Generic {
 			opt.Dialect = d

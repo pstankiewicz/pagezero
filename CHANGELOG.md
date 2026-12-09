@@ -24,6 +24,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   warnings), the template "durexForth hello". Errors printed by durexForth
   are not parsed. The pattern (`internal/guest`) is meant for COMAL 80,
   Logo and Pascal.
+- Commander X16 projects use the 65C02 opcode data everywhere, not only in
+  the assembler: gutter and tip cycle counts, hover tables, completion
+  (`stz`, `bra`, `phx`, ... in an X16 project only), Tools > Check 6502
+  Performance, the disassembly of binary files and PRGs (with the CPU line in
+  the exported source), and F1 pages for `STZ`, `BRA`, `PHX`, `PHY`, `PLX`,
+  `PLY`, `TRB` and `TSB` in English and Polish.
+- `x16emu` in the Tools and Emulators window (settings key `vice.x16`,
+  BSD-2-Clause): version read with `-version`, a pinned download of release
+  r49 for Windows, and "emulator not found" in an X16 project offers
+  Install or Locate.
 
 - Turbo Rascal (`.ras` programs and `.tru` units, the language of TRSE) as
   an editor language: colouring, folding, symbol list and go to symbol,

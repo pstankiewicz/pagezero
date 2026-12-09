@@ -14,6 +14,7 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/gfx/source"
 	"pagezero/internal/ide"
+	"pagezero/internal/m6502"
 	"pagezero/internal/machine"
 	"pagezero/internal/memmap"
 	"pagezero/internal/problems"
@@ -94,6 +95,13 @@ func (s *state) machineProfile() machine.Profile {
 		}
 	}
 	return machine.Default()
+}
+
+// cpuVariant is the processor of the project's machine: the 65C02 of the
+// Commander X16, else the 6502.
+func (s *state) cpuVariant() m6502.Variant {
+	v, _ := m6502.ParseCPU(s.machineProfile().CPU)
+	return v
 }
 
 // refreshMemmap builds the map when the last build is not the one it was

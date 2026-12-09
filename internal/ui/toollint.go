@@ -32,6 +32,7 @@ func (s *state) runLint() {
 	}
 	od := t.od
 	rel := s.relPath(od)
+	cpu := s.cpuVariant()
 	var (
 		finds []tools.Finding
 		files []string
@@ -48,12 +49,12 @@ func (s *state) runLint() {
 		if source.DialectFor(od.doc.Path, text) == source.Tass64 {
 			d = zpasm.Tass64
 		}
-		r = zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "lint.asm", Files: zpasm.MapSource{"lint.asm": text}})
+		r = zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "lint.asm", Files: zpasm.MapSource{"lint.asm": text}, CPU: cpu})
 		read = func(string) (string, bool) { return text, true }
 	}
 	switch {
 	case r != nil && r.OK():
-		finds, files = tools.Lint(r), r.Files
+		finds, files = tools.LintCPU(cpu, r), r.Files
 	case rel != "" && s.ws.Project != nil:
 		res := s.ctl.Status().Result
 		if res == nil || !res.OK || res.Output == "" || res.Debug == nil || res.Language != project.LangASM {
@@ -75,7 +76,7 @@ func (s *state) runLint() {
 			}
 			return line >= 1 && line <= len(ls) && tools.LineStartsInstruction(strings.TrimRight(ls[line-1], "\r"))
 		}
-		finds, files = tools.LintBinary(prg, res.Debug, isInstr), res.Debug.Files()
+		finds, files = tools.LintBinaryCPU(cpu, prg, res.Debug, isInstr), res.Debug.Files()
 	default:
 		s.status = s.tr.T("lint_errors")
 		return

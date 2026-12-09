@@ -18,7 +18,7 @@ func (s *sline) operandSpan() (int, int) { return s.opCol, s.opCol + len(s.opera
 func (u *unit) checkBranches() {
 	for i := range u.lines {
 		s := &u.lines[i]
-		if s.kind != kInstr || s.macro || !isBranch(s.mn) || s.operand == "" {
+		if s.kind != kInstr || s.macro || !(isBranch(s.mn) || s.mn == "BRA" && u.opt.CPU != m6502.NMOS6502) || s.operand == "" {
 			continue
 		}
 		target := strings.TrimSpace(s.operand)
@@ -48,6 +48,10 @@ func (u *unit) checkBranches() {
 		c0, c1 := s.operandSpan()
 		f := mk(i, c0, c1, Error, CodeBranchRange, "mc_branch_range", "mc_why_branch", "",
 			s.mn, target, strconv.Itoa(dist))
+		if s.mn == "BRA" { // always taken: no opposite branch to jump over
+			u.add(f)
+			continue
+		}
 		inv := invertBranch(s.mn)
 		jmp := u.styled(i, "jmp")
 		text := u.styled(i, inv) + " *+5" + s.eol + u.indentOf(i) + jmp + " " + s.operand
@@ -258,7 +262,7 @@ func (u *unit) checkAbsForZP(i int, s *sline) {
 	if err != nil || v > 0xFF {
 		return
 	}
-	in, ok := asm.Lookup(s.mn)
+	in, ok := asm.LookupCPU(u.opt.CPU, s.mn)
 	if !ok {
 		return
 	}

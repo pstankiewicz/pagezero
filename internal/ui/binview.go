@@ -18,6 +18,7 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/gfx/source"
+	"pagezero/internal/m6502"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
 )
@@ -28,6 +29,7 @@ import (
 
 type binTab struct {
 	doc    *tools.HexDoc
+	cpu    m6502.Variant // the processor of the project when the file was opened
 	disasm bool
 	cur    int // hex: byte offset; disasm: line index
 	anchor int // disasm: the other end of a selection
@@ -74,7 +76,7 @@ func (s *state) openBin(path string, disasm bool) bool {
 		s.status = s.tr.TF("error_open", map[string]any{"Name": filepath.Base(path), "Err": err})
 		return false
 	}
-	bt := &binTab{doc: doc}
+	bt := &binTab{doc: doc, cpu: s.cpuVariant()}
 	bt.setMode(disasm && doc.IsPRG())
 	s.insertTab(s.fgroup(), &tab{bt: bt})
 	s.recordRecent(path, false)
@@ -102,7 +104,7 @@ func (t *binTab) listing() *tools.Listing {
 		if t.marks == nil {
 			t.marks = tools.NewMarks(max(t.doc.Len()-2, 0))
 		}
-		t.list, _ = tools.Disassemble(t.doc.Bytes(), t.marks)
+		t.list, _ = tools.DisassembleCPU(t.cpu, t.doc.Bytes(), t.marks)
 		t.listVer, t.marksN = t.doc.Ver, 0
 	}
 	return t.list

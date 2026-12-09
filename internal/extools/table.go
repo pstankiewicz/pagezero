@@ -131,6 +131,21 @@ var table = func() []Tool {
 		vice("vice_plus4", "Plus/4", "xplus4"),
 		vice("vice_c128", "C128", "x128"),
 		{
+			// The Commander X16 emulator (not VICE). "-version" prints the
+			// release and exits before the window opens (src/main.c). Only
+			// the Windows x64 zip is pinned: the macOS and Linux zips are
+			// per processor and a recipe has no processor.
+			ID: "x16emu", Name: "x16emu (Commander X16)", Group: GroupEmulator, Kind: KindProgram, Setting: "vice.x16",
+			Program: "x16emu", Probe: execProbe(ParseX16, "-version"),
+			Licence: "BSD-2-Clause", Homepage: "https://github.com/X16Community/x16-emulator",
+			Recipes: []Recipe{{
+				Method: Download, OS: "windows", Version: "r49", Format: FormatZip,
+				URL:    "https://github.com/X16Community/x16-emulator/releases/download/r49/x16emu_win64-r49.zip",
+				SHA256: "051047e59d86149e23471dce93f9f5511ef1e70897ac3a61b5b5a9c2cd397a1e", Size: 11215806,
+				Dir: "x16emu-r49", Binary: "x16emu.exe", Verified: ghDigest + "; the zip holds x16emu.exe and rom.bin side by side",
+			}},
+		},
+		{
 			ID: "vice_roms", Name: "C64 ROMs (from VICE)", Group: GroupEmulator, Kind: KindFile,
 			Setting: "vice.c64", Probe: Probe{Kind: ProbeROM},
 			Licence: "Commodore ROM images, supplied with VICE (see VICE's documentation)", Homepage: "https://vice-emu.sourceforge.io/",

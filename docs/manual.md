@@ -1001,7 +1001,14 @@ compilers, Prog8, MOSpeed, the Java runtime, exomizer, clangd, git,
 sidreloc, the trackers and their exporters, your HVSC folder, the images of
 the BASIC extensions (Simons' BASIC, TSB, TSB Neo) and the images of the
 languages planned for later versions (COMAL 80, C64 Logo, Oxford Pascal,
-Pascal 64, durexForth).
+Pascal 64, durexForth). The X16's emulator is listed as `x16emu (Commander
+X16)` (settings key `[vice] x16`, licence BSD-2-Clause, release r49 or
+later); its version is read with `x16emu -version`, which prints the release
+and exits without opening a window. Only Windows has a download (the x64 zip
+of release r49 with its ROM beside the program); on macOS and Linux, take
+the zip for your processor from the project's release page and use Locate.
+When a run needs x16emu and it is not set, the status bar offers **Install or
+Locate…** as for VICE.
 
 Each row shows the state of the tool: **found** (with its version, when the
 tool tells it), **missing**, **too old** (VICE before 3.10, Java before 11)
@@ -1038,8 +1045,8 @@ The buttons for the selected tool:
   press Check Again. Debian and Ubuntu ship VICE without the Commodore ROMs,
   so VICE from apt cannot start a C64 until you add them.
 - **Download *version***: for free tools with an official release that may be
-  passed on (DASM, durexForth, the Prog8 jar, the MOSpeed jar, oscar64 and
-  VICE for Windows). The box shows the address, the size, the SHA-256 the
+  passed on (DASM, durexForth, the Prog8 jar, the MOSpeed jar, oscar64,
+  VICE for Windows and x16emu for Windows). The box shows the address, the size, the SHA-256 the
   file must have, the folder it goes to and the licence. PageZero downloads
   with the system's `curl` (part of macOS, of Windows 10 and later and of
   almost every Linux; started with an argument list, never through a shell),
@@ -1480,7 +1487,17 @@ folders and, on macOS, `/Applications/x16emu*`.
   `WAI`, `STP`, `(zp)`, `JMP (abs,X)`, `INC`/`DEC` of A) without a `!cpu` line; ACME
   gets `--cpu 65c02`, 64tass `--m65c02`, and ca65 assembles and links with
   cc65's `cx16` target (`cx16-asm.cfg`, `cx16.lib`, the same `$0801` BASIC
-  stub as on the C64). The gutter's cycle counts are the 6502's.
+  stub as on the C64). The 65C02 is used everywhere the instructions are
+  read: the gutter's cycle counts and sizes (`BRA` 3, +1 across a page;
+  `JMP (abs)` 6; `ASL abs,X` 6+), the cycle tip and hover tables of the
+  editor, completion (`stz`, `bra`, `phx` ... are offered only in an X16
+  project), the listing preview, Tools > Check 6502 Performance (a loop with
+  `BRA` across a page is reported), the disassembly of a binary file and of
+  a PRG in the program inspector (and the source it exports, with the CPU
+  line of the assembler), and F1 pages for `STZ`, `BRA`, `PHX`, `PHY`, `PLX`,
+  `PLY`, `TRB` and `TSB`, in English and Polish. The Rockwell and WDC
+  instructions (`RMB`, `SMB`, `BBR`, `BBS`, `WAI`, `STP`) are assembled, but
+  have no F1 page.
 - **BASIC.** A `.bas` file of an X16 project is X16 BASIC without a
   `#dialect` line: BASIC V2 plus the X16's words (`SCREEN`, `COLOR`,
   `LOCATE`, `CLS`, `VPOKE`, `VPEEK`, `FMNOTE`, `PSGNOTE`, `BLOAD`, `SLEEP`,

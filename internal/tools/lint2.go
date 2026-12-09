@@ -22,6 +22,11 @@ const maxLintItems = 70000
 // its bytes decode exactly to documented instructions, and isInstr (when not
 // nil) agrees that the line starts with an instruction.
 func LintBinary(prg []byte, info *debuginfo.Info, isInstr func(file string, line int) bool) []Finding {
+	return LintBinaryCPU(m6502.NMOS6502, prg, info, isInstr)
+}
+
+// LintBinaryCPU is LintBinary for a CPU variant.
+func LintBinaryCPU(cpu m6502.Variant, prg []byte, info *debuginfo.Info, isInstr func(file string, line int) bool) []Finding {
 	if len(prg) < 3 || info == nil {
 		return nil
 	}
@@ -43,7 +48,7 @@ func LintBinary(prg []byte, info *debuginfo.Info, isInstr func(file string, line
 				ok = false
 				break
 			}
-			op := m6502.Opcodes[prg[off]]
+			op := m6502.TableFor(cpu)[prg[off]]
 			size := int(op.Size)
 			if op.Illegal || op.Jam || a+size > end || off+size > len(prg) {
 				ok = false
@@ -65,7 +70,7 @@ func LintBinary(prg []byte, info *debuginfo.Info, isInstr func(file string, line
 			}
 		}
 	}
-	return lintItems(items, labels)
+	return lintItems(cpu, items, labels)
 }
 
 // LineStartsInstruction tells whether a source line, after an optional label,
@@ -78,7 +83,7 @@ func LineStartsInstruction(line string) bool {
 	}
 	// A label at column 0, with or without a colon, then the instruction.
 	w, n := wordAt(line, i)
-	if i == 0 && w != "" && !m6502.IsMnemonicFold([]byte(w)) {
+	if i == 0 && w != "" && !isMnemonic(w) {
 		i = skipSpace(line, n)
 		if i < len(line) && line[i] == ':' {
 			i = skipSpace(line, i+1)
@@ -88,7 +93,7 @@ func LineStartsInstruction(line string) bool {
 		// a mnemonic at column 0 is a label in some assemblers; accept it
 		return true
 	}
-	return w != "" && m6502.IsMnemonicFold([]byte(w))
+	return w != "" && isMnemonic(w)
 }
 
 func skipSpace(s string, i int) int {
@@ -204,7 +209,7 @@ func labelDef(line string) (string, bool) {
 		return "", false
 	}
 	w, n := wordAt(line, 0)
-	if line[0] == '_' || m6502.IsMnemonicFold([]byte(w)) {
+	if line[0] == '_' || isMnemonic(w) {
 		return "", false
 	}
 	i := skipSpace(line, n)
@@ -234,4 +239,10 @@ func labelDef(line string) (string, bool) {
 		}
 	}
 	return w, true
+}
+
+// isMnemonic reports whether w is a mnemonic of the 6502 or of the 65C02
+// (the Commander X16's STZ, BRA, ...), in any case.
+func isMnemonic(w string) bool {
+	return m6502.IsMnemonicFold([]byte(w)) || m6502.IsCMOSMnemonicFold([]byte(w))
 }

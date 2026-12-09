@@ -43,6 +43,10 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // ParseVICE reads "x64sc (VICE 3.10)" or "x64sc (VICE 3.10 SVN r46520)".
 func ParseVICE(out string) string { return versionAfter(out, "(VICE ") }
 
+// ParseX16 reads the release of x16emu's "-version" output:
+// `### Release 49 ("Name")`, optionally followed by a Git revision.
+func ParseX16(out string) string { return versionAfter(out, "Release ") }
+
 // ParseACME reads `This is ACME, release 0.97 ("Zem"), 28 June 2020`.
 func ParseACME(out string) string { return versionAfter(out, "ACME, release ") }
 
