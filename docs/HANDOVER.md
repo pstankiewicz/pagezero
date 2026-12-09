@@ -58,6 +58,16 @@ first. User-facing facts are in the [manual](manual.md) and the
   `internal/memdoc/data/{plus4,c128}`). Not modelled: TED cycle stealing,
   the C128's 2 MHz mode, VDC screen and Z80; banking is shown as the
   power-on configuration plus a note.
+- The Commander X16 is a runnable target since f13-x16 (`internal/x16`,
+  profile in `internal/machine/x16.go`, memdoc data in
+  `internal/memdoc/data/x16`, X16 BASIC in
+  `internal/lang/basic/machine_x16.go`, the 65C02 in `internal/m6502/cmos.go`
+  and zpasm, the launcher in `internal/x16emu`, the run path in
+  `internal/ide/x16run.go`). It runs in x16emu, not VICE; x16emu has no
+  remote interface, so Debug only starts x16emu's own debugger. The test
+  with the real x16emu (`PAGEZERO_X16_TESTS=1`) has not been run: x16emu was
+  not installed. Open: oscar64 and llvm-mos for the X16, 65C02 cycles in the
+  gutter, the 6502 panel's disassembly of 65C02 code.
 
 ## Working rules
 
@@ -150,7 +160,7 @@ test fixtures, not documentation images.
 | Editor | `internal/editor` (buffer, view, multi-carets, folding, minimap, `vim`), `internal/syntax`, `internal/langedit`, `internal/format`, `internal/search` |
 | Languages | `internal/lang` (BASIC V2, `sbasic`, dialects), `internal/zpasm`, `internal/asmshare`, `internal/asmtest` (6502 unit tests), `internal/m6502`, `internal/toolchain`, `internal/build`, `internal/preview`, `internal/gutter`, `internal/lsp`, `internal/cheaders`, `internal/problems` |
 | Debugger and VICE | `internal/vice`, `internal/debugger`, `internal/debuginfo`, `internal/profiler`, `internal/heat`, `internal/snapshot`, `internal/watch`, `internal/c64` |
-| Machines | `internal/machine` (profiles: C64, VIC-20, Plus/4, C128, all runnable), `internal/vic20` (VIC-20 layout per expansion, VIC and VIA registers, memory names), `internal/plus4` (TED, ACIA, 6529 latches, memory names), `internal/c128` (MMU, VDC ports, VIC-IIe extras, memory names) |
+| Machines | `internal/machine` (profiles: C64, VIC-20, Plus/4, C128, Commander X16, all runnable), `internal/vic20` (VIC-20 layout per expansion, VIC and VIA registers, memory names), `internal/plus4` (TED, ACIA, 6529 latches, memory names), `internal/c128` (MMU, VDC ports, VIC-IIe extras, memory names), `internal/x16` (VIAs, VERA, YM2151, emulator registers, KERNAL calls, memory names), `internal/x16emu` (x16emu launcher) |
 | Memory documentation | `internal/memdoc`, `internal/addrref`, `internal/memmap`, `internal/symidx`, `internal/helpref` |
 | Graphics | `internal/gfx` (models and converters, tile maps), `internal/tilegen` (`[[tiles]]` exports), `internal/ui/gfxed` (editors) |
 | Music and SID | `internal/sid` (engine, cgo), `internal/sidplay`, `internal/sidregs`, `internal/audio`, `internal/music`, `internal/sfx`, `internal/hvsc`, `internal/vicerom` |
