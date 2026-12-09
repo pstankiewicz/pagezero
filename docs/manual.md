@@ -931,7 +931,7 @@ Other keys of a target:
 | `dialect` | BASIC | `v2`, `simons`, `tsb`, `tsbneo`, `basic35`, `basic7` |
 | `mospeed_options` | BASIC with MOSpeed | for example `["nlangopt=true", "compactlevel=4"]` |
 | `pack`, `pack_start`, `pack_options` | targets that write a `.prg` | pack the program after the build, [section 8.5](#85-packing-a-program-exomizer-and-others) |
-| `disk_name`, `disk_id`, `tracks`, `programs`, `files` | disk targets | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
+| `disk_name`, `disk_id`, `tracks`, `programs`, `files`, `tape_ntsc` | disk and tape targets (the output `.d64`, `.d71`, `.d81`, `.t64` or `.tap`) | [section 16.1](#161-disk-images-d64-d71-d81-and-tapes-t64-tap) |
 | `cart_type`, `cart_name`, `chips` | cartridge targets | [section 16.2](#162-cartridges-crt) |
 
 All paths are inside the project folder; `..`, absolute paths and links
@@ -3010,6 +3010,40 @@ files = [{ path = "data/level1.bin", name = "level1", type = "seq" }]  # prg, se
 | `.d71` | 70 | 1328 | two sides; BAM on 18/0 and track 53 |
 | `.d81` | 80 of 40 sectors | 3160 | header 40/0, BAM 40/1-2, directory from 40/3, up to 296 entries |
 
+**Tape targets.** A target whose `output` ends in `.t64` or `.tap` (or
+`language = "disk"` with such an output) writes a tape with the same
+`programs` and `files` lists. Only PRG files go on a tape (`files` entries
+have type `prg`); a program may be up to $10000 minus its load address long.
+Run attaches the tape and autostarts it (VICE types `LOAD` and `RUN`).
+
+```toml
+[[targets]]
+name = "tape"
+output = "build/game.t64"       # or build/game.tap
+disk_name = "my tape"           # .t64 only: the tape name, up to 24 characters
+tape_ntsc = false               # .tap only: NTSC pulse lengths (default PAL)
+programs = [{ target = "main", name = "game" }]
+files = [{ path = "data/level1.prg", name = "level1" }]
+```
+
+- `.t64` (the C64S format): a 64 byte header with the tape name, a table of
+  32 byte entries (type, start and end address, offset, name) and the data.
+  PRG entries are written as closed PRGs (`$82`). Entries that are not tape
+  files (memory snapshots) in a tape you edit are kept.
+- `.tap` (version 1, `C64-TAPE-RAW`): the standard CBM KERNAL tape format,
+  not a turbo loader. Each file is a header block (type `$01` for a program
+  that starts at `$0801`, else `$03`; start and end address; the name padded
+  with spaces to 192 bytes) and a data block, and every block is recorded
+  twice, with the countdown `$89` to `$81` (first copy) and `$09` to `$01`
+  (repeat), a parity bit per byte and an XOR checksum. The leader of short
+  pulses lasts 10 seconds before the first block and 2 seconds before the
+  others. The pulse bytes are short `$30`, medium `$42` and long `$56` for a
+  PAL machine; `tape_ntsc` scales them for the NTSC clock. A program loaded
+  from a `.tap` is therefore slow: real tape speed.
+- The format sources are the C64-Wiki page "Datassette Encoding" and the
+  chapter "The emulator file formats" of the VICE manual; the details are in
+  the comments of `internal/disk/tapwrite.go` and `t64write.go`.
+
 Every image is checked when it is read: links out of range, loops and
 cross-linked chains are reported as errors and never hang the program.
 
@@ -3033,8 +3067,11 @@ block used by no file; click a sector to select its file), and a toolbar.
 - Keys in the list: Up, Down, Home, End, Page Up, Page Down, F2 rename,
   Delete delete, Enter or a double click enters a 1581 partition, Backspace
   goes back.
-- Tapes (`.t64`, `.tap`) are read only: you can look at them and export
-  files, not change them. A partition of a writable `.d81` is a disk of its
+- A `.t64` tape is edited like a disk: Import (PRG files only), Export,
+  Rename, Move up, Move down, Delete, Name (the tape name), Undo, Redo and
+  Save work; New, Type, Lock, Separator and ID do not apply. A `.tap` is read
+  only: you can look at it and export files, not change it (write one with a
+  tape target). A partition of a writable `.d81` is a disk of its
   own: Enter opens it, and everything below (import, rename, delete, REL
   files) works inside it and is undone with the same undo list.
 - New... creates a partition (on the root of a `.d81`: name, then the number of
@@ -3062,7 +3099,9 @@ undo step. A split shows the same image in both groups.
 Changes made this way go to the disk tab of the image (opened if needed), so
 they are undoable and are written when you save.
 
-The library (package `internal/disk`) does the same without the window:
+The library (package `internal/disk`) does the same without the window
+(`NewT64`, `Tape.AddFile`, `Delete`, `Rename`, `Move`, `SetName` for tapes;
+`NewTapWriter` for `.tap`):
 images are created, edited in place, and their BAM is read per sector with the
 owner of every used block. A `.d81` partition (a CBM entry) can be created
 (`CreatePartition`: whole tracks, at least 3, taken from a free run), written
@@ -3451,8 +3490,9 @@ These items of the design are not implemented in this version:
 - A settings dialog for every setting (the common ones are in `File >
   Settings`; the rest is edited in `settings.toml`; the language is also
   chosen in `View > Language`, see [section 20](#20-language-of-the-interface-english-and-polish)).
-- Disk images: decoding turbo tape formats (they show as unknown blocks);
-  tapes are read only.
+- Disk images: decoding turbo tape formats (they show as unknown blocks) and
+  writing them; a `.tap` is written, not edited (a `.t64` is edited in the
+  disk tab).
 - Other machines than the C64 and the VIC-20 (the C128 and the Plus/4 are
   syntax only: their BASIC is tokenized, nothing runs).
 - In the Git panel: moving submodules and interactive rebase (listing,
