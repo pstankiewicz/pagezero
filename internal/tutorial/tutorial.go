@@ -46,8 +46,25 @@ const (
 	GoalStep        = "step"        // the debugger stepped since the step began
 	GoalPanel       = "panel"       // the debug dock shows the panel named in Match
 	GoalExport      = "export"      // a project package (.pzproj) was written since the step began
+	GoalView        = "view"        // the view named in Match is shown (see the View constants)
+	GoalHelpCell    = "helpcell"    // the help panel shows the documentation of the memory cell at Addr
+	GoalTestsPass   = "testspass"   // a run of the 6502 tests passed since the step began
+	GoalTestsFail   = "testsfail"   // a run of the 6502 tests had a failing test since the step began
+	GoalProfile     = "profile"     // a profiler result was taken since the step began
+	GoalTimeline    = "timeline"    // a raster timeline was captured since the step began
 	GoalRead        = "read"        // nothing to do: the user goes on by choice (Next)
 )
+
+// Views a GoalView can wait for (Facts.Views).
+const (
+	ViewPreview = "preview" // the 6502 panel
+	ViewMemMap  = "memmap"  // the memory map
+	ViewHelp    = "help"    // the help panel
+	ViewDisk    = "disk"    // the tab shown is a disk image or tape
+	ViewPRG     = "prg"     // the tab shown is the inspector of a .prg
+)
+
+var knownViews = map[string]bool{ViewPreview: true, ViewMemMap: true, ViewHelp: true, ViewDisk: true, ViewPRG: true}
 
 // Project kinds a tutorial starts in.
 const (
@@ -241,6 +258,14 @@ func parse(b []byte) (*Tutorial, error) {
 			if g.Value&^g.mask() != 0 {
 				return nil, fmt.Errorf("step %d: the value has bits outside the mask", i+1)
 			}
+		case GoalView:
+			if !knownViews[g.Match] {
+				return nil, fmt.Errorf("step %d: unknown view %q", i+1, g.Match)
+			}
+		case GoalHelpCell:
+			if g.Addr < 0 || g.Addr > 0xFFFF {
+				return nil, fmt.Errorf("step %d: address out of range", i+1)
+			}
 		case GoalMemChange:
 			if g.Addr < 0 || g.Addr > 0xFFFF {
 				return nil, fmt.Errorf("step %d: address out of range", i+1)
@@ -253,7 +278,8 @@ func parse(b []byte) (*Tutorial, error) {
 			if g.Match == "" || len(g.Match) > MaxMatch {
 				return nil, fmt.Errorf("step %d: a panel goal needs a panel name", i+1)
 			}
-		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalBreakpoints, GoalStep, GoalExport, GoalRead:
+		case GoalBuild, GoalRun, GoalDebug, GoalBreakpoint, GoalBreakpoints, GoalStep, GoalExport, GoalRead,
+			GoalTestsPass, GoalTestsFail, GoalProfile, GoalTimeline:
 		default:
 			return nil, fmt.Errorf("step %d: unknown goal %q", i+1, g.Kind)
 		}
@@ -361,6 +387,17 @@ type Facts struct {
 	BPHits  uint64 // stops at a breakpoint
 	Steps   uint64 // stops after a step
 	Exports uint64 // project packages written
+	// TestPasses and TestFails count the runs of the 6502 tests that passed
+	// (some test, none failed) and that had a failing test; Profiles and
+	// Timelines count the profiler results and the raster timelines taken.
+	TestPasses, TestFails uint64
+	Profiles, Timelines   uint64
+	// Views names the views that are shown now (the View constants).
+	Views []string
+	// HelpCell is the address of the memory cell the help panel shows, when
+	// HelpCellOK.
+	HelpCell   int
+	HelpCellOK bool
 	// Breakpoints is how many breakpoints are set now; Panel names the panel
 	// of the debug dock that is shown ("" when there is none).
 	Breakpoints int
@@ -458,6 +495,23 @@ func (r *Run) met(g Goal, f Facts) bool {
 		return f.Exports > r.base.Exports
 	case GoalPanel:
 		return f.Panel != "" && f.Panel == g.Match
+	case GoalView:
+		for _, v := range f.Views {
+			if v == g.Match {
+				return true
+			}
+		}
+		return false
+	case GoalHelpCell:
+		return f.HelpCellOK && f.HelpCell == g.Addr
+	case GoalTestsPass:
+		return f.TestPasses > r.base.TestPasses
+	case GoalTestsFail:
+		return f.TestFails > r.base.TestFails
+	case GoalProfile:
+		return f.Profiles > r.base.Profiles
+	case GoalTimeline:
+		return f.Timelines > r.base.Timelines
 	case GoalMemChange:
 		if f.Mem == nil || !f.MemActive {
 			return false

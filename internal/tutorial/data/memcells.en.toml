@@ -1,0 +1,99 @@
+id = "memcells"
+kind = "asm"
+order = 4
+title = "Every memory cell explained"
+summary = "All 65536 addresses of the C64 are documented offline, with the meaning of every bit. Reach the pages from a hex number, a decimal number in BASIC, a label and the $01 port. Nothing is run: VICE is not needed."
+
+[[file]]
+path = "src/demo.bas"
+text = """10 rem a BASIC file of the project
+20 poke 53281,6
+30 print peek(53280)
+"""
+
+[[step]]
+chapter = "1. A register"
+title = "Write to the border"
+text = """PageZero has the documentation of every memory cell built in, offline, in English and Polish. First write something to look at. Type at the end of src/main.asm:
+
+        lda #$05
+        sta $d020
+
+$D020 is the border colour register of the VIC chip."""
+solution = """        lda #$05
+        sta $d020
+"""
+[step.goal]
+kind = "text"
+text = "LDA #$05 and STA $D020 are in the program"
+
+[[step]]
+title = "F1 on a number"
+text = "Put the caret on $d020 and press {key:help.symbol}. The help panel opens under the editor with the full page of the cell: its name (EXTCOL), what it does, a table of its bits (only bits 0 to 3 count, the others read as 1) and what the cell is in each $01 configuration."
+[step.goal]
+kind = "helpcell"
+addr = 53280
+text = "The help panel shows the cell $D020"
+
+[[step]]
+title = "Hover and the context menu"
+text = """There are two quicker ways. Rest the mouse pointer on $d020: a short form of the page pops up. Right click it: the context menu has an item "Memory cell: $D020 ..." for every reference on the line, and it opens the same page.
+
+Try both, then choose Next."""
+[step.goal]
+kind = "read"
+text = "Choose Next when you have tried hover and the menu"
+
+[[step]]
+chapter = "2. Other ways to name a cell"
+title = "A decimal number in BASIC"
+text = "A cell can be written in any notation, in any language. Open src/demo.bas from the explorer (or with quick open). Line 20 has POKE 53281,6: put the caret on 53281 and press {key:help.symbol}. It is the same kind of page, now for $D021, the background colour. The arguments of PEEK, POKE, SYS and WAIT are all understood."
+[step.goal]
+kind = "helpcell"
+addr = 53281
+text = "The help panel shows the cell $D021"
+
+[[step]]
+title = "Give the border a name"
+text = """Go back to src/main.asm. A constant or label that resolves to an address works as well. Add at the end:
+
+border  = $d020
+        lda #$00
+        sta border"""
+solution = """border  = $d020
+        lda #$00
+        sta border
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+text = "The constant border = $D020 is used by a STA"
+
+[[step]]
+title = "F1 on a label"
+text = "Put the caret on border in the line sta border and press {key:help.symbol}. PageZero follows the constant to $D020 and shows the same page. The same works for the register blocks of C headers (VIC.bordercolor), for Prog8 (c64.EXTCOL), for the code name of a cell (EXTCOL) and for expressions such as $d000+32."
+[step.goal]
+kind = "helpcell"
+addr = 53280
+text = "The help panel shows the cell $D020 again"
+
+[[step]]
+chapter = "3. The $01 port"
+title = "The processor port"
+text = """The cell at address 1 decides which ROMs and which I/O area the CPU sees. Add a line that reads it:
+
+        lda $01"""
+solution = """        lda $01
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+text = "LDA $01 is in the program"
+
+[[step]]
+title = "The eight configurations"
+text = "Put the caret on $01 and press {key:help.symbol}. The page explains bits 0 to 5 and has the table of the eight memory configurations of the $01 port, with the power-on one in bold: what an address like $A000, $D000 or $E000 is in each of them (RAM, ROM, I/O, character ROM). When a value cannot be known without running the program, the page says so instead of guessing. The same documentation covers all 65536 addresses: zero page, stack, vectors, screen, colour RAM, the ROMs and I/O. Section 13 of the manual lists every way in."
+[step.goal]
+kind = "helpcell"
+addr = 1
+text = "The help panel shows the cell $01"

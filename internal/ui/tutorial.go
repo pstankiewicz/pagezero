@@ -50,6 +50,8 @@ type tutUI struct {
 	// Counters the goals look at; they only grow.
 	builds, runs, debugs, bpHits uint64
 	steps, exports               uint64
+	testPasses, testFails        uint64
+	profiles, timelines          uint64
 	lastKind                     ide.Kind
 	dbgWas                       bool
 	stopSeq                      uint64
@@ -178,7 +180,10 @@ func (s *state) beginTutorial(id, dir string) {
 func (s *state) tutFacts() tutorial.Facts {
 	t := &s.tut
 	f := tutorial.Facts{Builds: t.builds, Runs: t.runs, Debugs: t.debugs, BPHits: t.bpHits,
-		Steps: t.steps, Exports: t.exports, Breakpoints: s.ctl.Breakpoints.Len(), Panel: s.tutPanel()}
+		Steps: t.steps, Exports: t.exports, Breakpoints: s.ctl.Breakpoints.Len(), Panel: s.tutPanel(),
+		TestPasses: t.testPasses, TestFails: t.testFails, Profiles: t.profiles, Timelines: t.timelines}
+	f.Views = s.tutViews()
+	f.HelpCell, f.HelpCellOK = s.help.cellAddr()
 	if s.doc != nil && s.doc.Buf.Len() <= tutorial.MaxBuffer {
 		f.Text = string(s.doc.Buf.Bytes())
 	}
@@ -539,6 +544,30 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 	})
 }
 
+// tutViews names the views that are shown, for the goals that wait for the
+// user to open one.
+func (s *state) tutViews() []string {
+	var v []string
+	if s.prev.visible {
+		v = append(v, tutorial.ViewPreview)
+	}
+	if s.mm.visible {
+		v = append(v, tutorial.ViewMemMap)
+	}
+	if s.help.visible {
+		v = append(v, tutorial.ViewHelp)
+	}
+	if t := s.fgroup().cur(); t != nil {
+		switch {
+		case t.dt != nil:
+			v = append(v, tutorial.ViewDisk)
+		case t.od != nil && t.od.prg != nil:
+			v = append(v, tutorial.ViewPRG)
+		}
+	}
+	return v
+}
+
 // tutPanel names the panel of the debug dock that is shown, for the goals
 // that wait for the user to open one; "" when there is no dock.
 func (s *state) tutPanel() string {
@@ -561,6 +590,24 @@ func (s *state) tutPanel() string {
 		return "points"
 	case tabSID:
 		return "sid"
+	case tabVars:
+		return "vars"
+	case tabHistory:
+		return "history"
+	case tabProfile:
+		return "profile"
+	case tabTimeline:
+		return "timeline"
+	case tabSnapshots:
+		return "snapshots"
+	case tabWatch:
+		return "watch"
+	case tabLocals:
+		return "locals"
+	case tabHeat:
+		return "heat"
+	case tabGfx:
+		return "gfx"
 	}
 	return ""
 }

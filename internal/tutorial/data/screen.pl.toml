@@ -1,0 +1,110 @@
+id = "screen"
+kind = "asm"
+order = 6
+title = "Znaki i ekran"
+summary = "Zaprojektuj własny znak w edytorze grafiki, każ układowi VIC narysować nim cały ekran, sprawdź rejestry VIC w działającej maszynie i obejrzyj program na mapie pamięci razem z bankiem VIC. Potrzebny tylko VICE."
+
+[[file]]
+path = "src/glyph.bin"
+zeros = 8
+
+[[step]]
+chapter = "1. Twój własny znak"
+title = "Program"
+text = """C64 rysuje ekran z kodów znaków. Każdy kod to obrazek z 8 bajtów, po jednym na wiersz 8 pikseli. Ten program kopiuje jeden nowy obrazek, 8 bajtów z pliku glyph.bin, do znaku 1 zestawu znaków pod $3000, mówi układowi VIC, żeby go użył ($D018 = $1C: ekran pod $0400, zestaw znaków pod $3000) i wypełnia ekran znakiem 1. Wpisz go na końcu src/main.asm:
+
+        ldx #$07
+copy    lda glyph,x
+        sta $3008,x
+        dex
+        bpl copy
+        lda #$1c
+        sta $d018
+        lda #$01
+        ldx #$00
+fill    sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $0700,x
+        inx
+        bne fill
+forever jmp forever
+glyph   !binary "glyph.bin"
+
+Ostatni wiersz wstawia bajty glyph.bin zaraz za kodem. Etykieta glyph to adres, z którego czyta pętla kopiująca."""
+solution = """        ldx #$07
+copy    lda glyph,x
+        sta $3008,x
+        dex
+        bpl copy
+        lda #$1c
+        sta $d018
+        lda #$01
+        ldx #$00
+fill    sta $0400,x
+        sta $0500,x
+        sta $0600,x
+        sta $0700,x
+        inx
+        bne fill
+forever jmp forever
+glyph   !binary "glyph.bin"
+"""
+[step.goal]
+kind = "text"
+file = "src/main.asm"
+text = "Program kopiuje glyph.bin, ustawia $D018 i wypełnia ekran"
+
+[[step]]
+title = "Uruchom"
+text = "Uruchom program ({key:run}). Ekran wygląda na pusty: znak 1 to nadal 8 zerowych bajtów, czyli 64 zgaszone piksele, powtórzone w całych 1000 miejscach."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony"
+
+[[step]]
+title = "Zapytaj VIC"
+text = "PageZero czyta z działającego VICE rejestr $D018, rejestr sterowania pamięcią układu VIC. Wartość $1C oznacza: ekran pod $0400, zestaw znaków pod $3000. (Bit 0 nie jest używany, więc nie jest porównywany.)"
+[step.goal]
+kind = "mem"
+addr = 53272
+value = 28
+mask = 254
+text = "Pamięć $D018 zawiera $1C w działającej maszynie"
+
+[[step]]
+chapter = "2. Rysowanie"
+title = "Otwórz edytor znaków"
+text = """Ustaw kursor na wierszu z !binary i naciśnij {key:gfx.editAtCaret} (Narzędzia > Edytuj dane pod kursorem w edytorze grafiki). Edytor znaków otworzy się na pliku glyph.bin. Jeśli zapyta, czym są dane, wybierz zestaw znaków. Klikaj kratki, żeby narysować obrazek, na przykład cegłę albo uśmiechniętą buźkę. Każda zmiana trafia do pliku od razu.
+
+Edytor zna prawdziwe ograniczenia VIC: w trybie wielokolorowym odmawia kolorów, które nie mieszczą się w komórce, i mówi, których."""
+[step.goal]
+kind = "file"
+file = "src/glyph.bin"
+min = 8
+nonzero = true
+text = "W glyph.bin są narysowane piksele"
+
+[[step]]
+title = "Zobacz to na ekranie"
+text = "Uruchom program jeszcze raz ({key:run}). Cały ekran jest teraz wyłożony Twoim znakiem."
+[step.goal]
+kind = "run"
+text = "Program został uruchomiony ponownie"
+
+[[step]]
+chapter = "3. Gdzie co leży"
+title = "Mapa pamięci"
+text = """Otwórz Widok > Przełącz mapę pamięci ({key:memmap.toggle}). 64 KB to jeden pasek. Widać na nim segmenty Twojego programu (kod pod $0801, dane glyph), cztery banki VIC po 16 KB i konfigurację ROM portu $01. VIC widzi naraz tylko jeden bank: ekran pod $0400 i zestaw znaków pod $3000 leżą oba w banku 0 ($0000-$3FFF), dlatego wystarczył sam $D018. Kliknięcie segmentu przenosi do jego źródła; kolizja byłaby czerwona."""
+[step.goal]
+kind = "view"
+match = "memmap"
+text = "Mapa pamięci jest pokazana"
+
+[[step]]
+title = "Pamięć jako znaki"
+text = "Uruchom debugger ({key:debug}). W panelu debuggera otwórz kartę Grafika: rysuje pamięć jako znaki, duszki albo bitmapę. Ustaw znaki pod adresem $3000: zobaczysz swój obrazek jako znak 1, obok pustych, a obrazek odświeża się przy każdym zatrzymaniu programu."
+[step.goal]
+kind = "panel"
+match = "gfx"
+text = "Karta Grafika panelu debuggera jest pokazana"

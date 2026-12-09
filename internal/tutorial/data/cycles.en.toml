@@ -1,0 +1,115 @@
+id = "cycles"
+kind = "asm"
+order = 5
+title = "Cycles and the raster budget"
+summary = "See what every line of assembler costs before you build: the live gutter, the 6502 panel, sums of a selection and the budget of one raster line, with the badline toggle. Finish with a delay loop that fits one raster line."
+
+[[step]]
+chapter = "1. Cost without building"
+title = "A delay routine"
+text = """A PAL raster line lasts 63 cycles of the 6510. Type a routine that waits a little and a main loop that calls it:
+
+start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts"""
+solution = """start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "The main loop and the delay routine are in the program"
+
+[[step]]
+title = "The live gutter"
+text = "Look at the gutter, left of the code. Each line shows its address, its cycles and its bytes, and they follow your typing about 150 ms after you stop. Nothing was built. DEX shows 2 cycles, BNE 3 (2 when it falls through), RTS 6. Hover over an instruction for its bytes and cycles too."
+[step.goal]
+kind = "read"
+text = "Choose Next when you have read the gutter"
+
+[[step]]
+title = "The 6502 panel"
+text = "Open the panel with the machine code of the file: View > Toggle 6502 Preview ({key:preview.toggle}). Every source line has its row with the bytes and cycles; a click on a row moves the caret to the line and the other way round. (If it is open already, close it and open it again.)"
+[step.goal]
+kind = "view"
+match = "preview"
+text = "The 6502 panel is shown"
+
+[[step]]
+title = "Add up a selection"
+text = "Select the lines from delay to rts in the editor (or the rows in the panel). The panel shows the sum of the cycles and bytes of the selection. A loop makes it a little less obvious: DEX and BNE run eleven times, and the last BNE costs 2 instead of 3. The routine takes 2 + 11 * 2 + 10 * 3 + 2 + 6 = 62 cycles, and the sum in the panel shows the same, with no arithmetic by you."
+[step.goal]
+kind = "read"
+text = "Choose Next when you have seen the sum of the selection"
+
+[[step]]
+title = "The raster budget"
+text = "Select only the loop (dex and bne). The panel compares the cycles of a loop iteration and the number of iterations with the raster lines of a PAL or NTSC frame. It also has a badline toggle: on a badline the VIC takes about 40 of the 63 cycles for itself, and the budget shrinks to what is left. Switch it on and off and watch the numbers."
+[step.goal]
+kind = "read"
+text = "Choose Next when you have tried the badline toggle"
+
+[[step]]
+chapter = "2. A routine that fits"
+title = "One step too long"
+text = """The routine with $0b takes 62 cycles: it fits inside one raster line of 63 cycles, and it is the longest counter that does. Make it one step longer and see what the sum says. Replace the program with:
+
+start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0c
+wait    dex
+        bne wait
+        rts"""
+replace = true
+solution = """start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0c
+wait    dex
+        bne wait
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "The delay uses LDX #$0C"
+
+[[step]]
+title = "Back within the budget"
+text = """The routine now takes 67 cycles: more than one raster line, as the sum shows. A routine that must fit a line has to be measured, not guessed. Go back to $0b:
+
+start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts"""
+replace = true
+solution = """start   jsr delay
+        inc $d020
+        jmp start
+delay   ldx #$0b
+wait    dex
+        bne wait
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "The delay is LDX #$0B again, 62 cycles"
+
+[[step]]
+title = "Run it"
+text = "Run the program ({key:run}). The border colour counts up too fast to see, so PageZero reads $D020 from the running VICE and waits for it to change."
+[step.goal]
+kind = "memchange"
+addr = 53280
+text = "Memory $D020 changes in the running machine"
