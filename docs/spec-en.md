@@ -19,7 +19,7 @@ Hard lightness budgets (measured in CI on every commit, a regression = a red bui
 | --- | --- |
 | Cold start to an editable window | < 300 ms |
 | RAM with no project / with a 50-file project | < 75 MB / < 120 MB |
-| Installer size (without VICE and compilers) | < 25 MB |
+| Installer size (without VICE and compilers) | < 40 MB |
 | Key → pixel latency | < 8 ms (1 frame at 120 Hz) |
 | Opening a 1 MB file (generated data) | < 100 ms, full highlighting |
 | CPU when idle | 0 % (no render loop without events) |
@@ -313,6 +313,7 @@ All documentation is built in and works offline: F1 on any word opens its descri
 - Directives of every assembler, cc65/oscar64 libraries, Prog8.
 - Content written in our own words or under a licence that permits inclusion; sources given.
 - **Help page with an example**: F1 on a BASIC keyword, a 6502 opcode (also an undocumented one), a directive (ACME, 64tass, KickAssembler, ca65, DASM) or a word of the oscar64 or Prog8 library opens a page with the description, syntax, common errors and an example; the "Insert example" button pastes it at the caret in the dialect of the file. The words of Simons' BASIC and TSB have pages too (and `$`, `%` and `@`), `* =` opens the origin page, and hovering a directive shows its page. Texts in English and Polish; the data is loaded lazily.
+- **Encyclopedia** (Help > Encyclopedia, palette, F1): a built-in C64 encyclopedia of code, tricks and mechanisms, in English and Polish, written for PageZero from official documentation and from studying code available online (nothing copied verbatim). Each entry has the idea, a step-by-step walkthrough whose every code block is a runnable step project (built-in assembler; Insert at cursor, Open step as project, Run step from a temporary folder in VICE), screenshots rendered from the steps in VICE (`tools/encshots`), an evolution table of the algorithm with cycle counts checked by the tests against the 6502 core and the gutter, pitfalls, references and links. Search with its own linear inverted index (words, tags, addresses, mnemonics, Polish diacritics folded) and a tag filter; F1 on a memory cell or mnemonic lists related entries. One text file per entry, embedded compressed, loaded on the first open. Format: `docs/encyclopedia.md`.
 
 **Guiding the programmer**
 

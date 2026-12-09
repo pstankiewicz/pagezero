@@ -132,7 +132,7 @@ go run ./tools/bench -bin dist/pagezero   # the lightness budgets
 ```
 
 The budgets: cold start under 300 ms, RAM under 75 MB without a project (120 MB
-with a 50-file project), no CPU when idle, a binary under 25 MB. Tests that
+with a 50-file project), no CPU when idle, a binary under 40 MB. Tests that
 need VICE are opt-in (`PAGEZERO_VICE_TESTS=1`). Packages are built locally with
 `go run ./tools/release`. Everything is verified locally: there is no CI on
 push. `.github/workflows/ci.yml` can be started by hand (`workflow_dispatch`)

@@ -1,0 +1,161 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: charset
+order: 40
+title.en: Character sets and custom fonts
+title.pl: Zestawy znaków i własne czcionki
+summary.en: How the VIC-II finds its font through $d018, switching to the lower-case set, and copying the ROM font to RAM to redefine characters.
+summary.pl: Jak VIC-II znajduje czcionkę przez $d018, przełączanie na zestaw z małymi literami i kopiowanie czcionki z ROM-u do RAM-u, by zmieniać znaki.
+tags: vic-ii, charset, font, screen
+machine: c64
+addresses: $d018, $d000-$d7ff, $0001, $0400-$07e7
+mnemonics: lda, sta
+related: zero-page-smc, screen-clear
+
+== idea.en
+Every character on the text screen is a screen code (0-255) that indexes a font of 8 bytes per character: 2048 bytes. Register `$d018` tells the VIC-II where the screen and the font are inside its 16 KB bank: bits 7-4 give the screen in steps of 1 KB, bits 3-1 the font in steps of 2 KB. At power-on it holds `$15`: screen at `$0400`, font at `$1000`, where the VIC-II sees the upper-case character ROM (in banks 0 and 2 the ROM shows through at `$1000-$1fff` for the VIC-II only). `$17` points at `$1800`, the second half of the ROM with lower-case letters.
+
+To change the look of characters, copy the ROM font to RAM, point `$d018` at the copy and change the bytes you like.
+
+== idea.pl
+Każdy znak na ekranie tekstowym to kod ekranowy (0-255), który wskazuje w czcionce 8 bajtów na znak: 2048 bajtów. Rejestr `$d018` mówi VIC-II, gdzie w jego 16-kilobajtowym banku są ekran i czcionka: bity 7-4 podają ekran w krokach po 1 KB, bity 3-1 czcionkę w krokach po 2 KB. Po włączeniu jest tam `$15`: ekran pod `$0400`, czcionka pod `$1000`, gdzie VIC-II widzi ROM znaków z wielkimi literami (w bankach 0 i 2 ROM prześwituje pod `$1000-$1fff` tylko dla VIC-II). `$17` wskazuje `$1800`, drugą połowę ROM-u z małymi literami.
+
+Żeby zmienić wygląd znaków, skopiuj czcionkę z ROM-u do RAM-u, skieruj `$d018` na kopię i zmień wybrane bajty.
+
+== steps.en
+### 1. Upper and lower case
+The program prints a line with the KERNAL and switches between the two halves of the ROM font every time a key is pressed: the same screen codes, another font.
+
+@code 01
+
+### 2. A font of your own
+The ROM font is copied to `$3000` with the I/O switched out (the CPU sees the character ROM at `$d000` only when bit 2 of `$01` is 0), the "@" (screen code 0) becomes a smiling face, and `$d018` gets `$1c`: screen still at `$0400` (1 in bits 7-4), font at `$3000` (6 in bits 3-1). The top row shows the new character.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Wielkie i małe litery
+Program wypisuje wiersz przez KERNAL i przełącza dwie połowy czcionki z ROM-u przy każdym naciśnięciu klawisza: te same kody ekranowe, inna czcionka.
+
+@code 01
+
+### 2. Własna czcionka
+Czcionka z ROM-u jest kopiowana pod `$3000` przy wyłączonym I/O (procesor widzi ROM znaków pod `$d000` tylko, gdy bit 2 `$01` jest 0), „@” (kod ekranowy 0) staje się uśmiechniętą buźką, a `$d018` dostaje `$1c`: ekran dalej pod `$0400` (1 w bitach 7-4), czcionka pod `$3000` (6 w bitach 3-1). Górny wiersz pokazuje nowy znak.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- Switch off interrupts while the character ROM is switched in: the KERNAL's interrupt handler would read the ROM instead of the I/O chips.
+- The VIC-II sees the character ROM at `$1000` and `$1800` in banks 0 and 2, so a font of your own cannot live there; `$2000-$3fff` is a usual place.
+- BASIC variables grow from the end of the program upwards; a font at `$3000` under a long BASIC program gets overwritten. Lower the top of BASIC or put the font above it.
+- SHIFT and the Commodore key together switch the case in the KERNAL by changing `$d018`; with a font of your own, block it with `LDA #$80 : STA $0291`.
+
+== pitfalls.pl
+- Wyłącz przerwania na czas włączenia ROM-u znaków: procedura przerwania KERNAL-a czytałaby ROM zamiast układów I/O.
+- VIC-II widzi ROM znaków pod `$1000` i `$1800` w bankach 0 i 2, więc własna czcionka nie może tam leżeć; `$2000-$3fff` to zwykłe miejsce.
+- Zmienne BASIC-a rosną od końca programu w górę; czcionkę pod `$3000` długi program w BASIC-u nadpisze. Obniż koniec pamięci BASIC-a albo połóż czcionkę wyżej.
+- SHIFT razem z klawiszem Commodore przełącza w KERNAL-u wielkość liter, zmieniając `$d018`; przy własnej czcionce zablokuj to przez `LDA #$80 : STA $0291`.
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 3: programmable characters, register 24 ($D018), the character ROM
+- MOS 6567/6569 VIC-II data sheet: memory pointers and the character generator
+
+=== steps/01/src/main.asm
+; Character sets, step 01: the two halves of the ROM font
+;
+; Prints a line, then every key switches $d018 between $15 (upper case and
+; graphics) and $17 (lower and upper case). RUN/STOP+RESTORE ends it.
+;
+; Built-in assembler, ACME syntax.
+
+CHROUT  = $ffd2             ; KERNAL: print the character in A
+GETIN   = $ffe4             ; KERNAL: a key from the buffer, 0 when none
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #0
+-       lda text,x
+        beq wait
+        jsr CHROUT
+        inx
+        bne -
+wait    jsr GETIN
+        beq wait
+        lda $d018
+        eor #%00000010      ; font at $1000 or $1800
+        sta $d018
+        jmp wait
+
+text    !byte 147, 13       ; clear the screen, new line
+        !text "PRESS A KEY TO SWITCH THE FONT", 13, 0
+
+=== steps/02/src/main.asm
+; Character sets, step 02: a font of your own at $3000
+;
+; Copies the ROM font to RAM, turns "@" (screen code 0) into a smiling face
+; and shows a row of it. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+FONT    = $3000
+SCREEN  = $0400
+COLOURS = $d800
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda $01
+        pha
+        and #%11111011      ; the character ROM at $d000 for the CPU
+        sta $01
+        ldx #0
+-       lda $d000,x         ; 8 pages of 256 bytes
+        sta FONT,x
+        lda $d100,x
+        sta FONT+$100,x
+        lda $d200,x
+        sta FONT+$200,x
+        lda $d300,x
+        sta FONT+$300,x
+        lda $d400,x
+        sta FONT+$400,x
+        lda $d500,x
+        sta FONT+$500,x
+        lda $d600,x
+        sta FONT+$600,x
+        lda $d700,x
+        sta FONT+$700,x
+        inx
+        bne -
+        pla
+        sta $01             ; the I/O back
+        cli
+        ldx #7
+-       lda smiley,x        ; character 0 gets the new shape
+        sta FONT,x
+        dex
+        bpl -
+        lda #$1c            ; screen $0400, font $3000
+        sta $d018
+        ldx #39
+-       lda #0              ; a row of the new character ...
+        sta SCREEN+40*12,x
+        lda #7              ; ... in yellow
+        sta COLOURS+40*12,x
+        dex
+        bpl -
+        jmp *
+
+smiley  !byte %00111100
+        !byte %01000010
+        !byte %10100101
+        !byte %10000001
+        !byte %10100101
+        !byte %10011001
+        !byte %01000010
+        !byte %00111100

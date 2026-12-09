@@ -166,7 +166,7 @@ test fixtures, not documentation images.
 | Music and SID | `internal/sid` (engine, cgo), `internal/sidplay`, `internal/sidregs`, `internal/audio`, `internal/music`, `internal/sfx`, `internal/hvsc`, `internal/vicerom` |
 | Media | `internal/disk`, `internal/cart`, `internal/prginfo`, `internal/ultimate` |
 | Projects and Git | `internal/project`, `internal/templates`, `internal/pzpack`, `internal/portable`, `internal/walkguard` (folders a walker skips), `internal/gitrepo` (the user's `git`, no library), `internal/gitdiff` |
-| Help | `internal/guide` (hint strip), `internal/tutorial` |
+| Help | `internal/guide` (hint strip), `internal/tutorial`, `internal/encyclopedia` (entries, index, step projects; `internal/ui/encwin.go`, `tools/encshots`, `docs/encyclopedia.md`) |
 | Scripts | `internal/scripts` (gopher-lua sandbox and the `pz` API, no UI), `internal/ui/scripts.go` |
 | Support | `internal/i18n` (EN and PL TOML), `internal/settings` (including trusted folders), `internal/tools` (programmer's tools logic), `internal/extools` (the Tools and Emulators window's list of external programs: version probes, install recipes, the package manager runner and the checked downloader, which runs the system curl so the binary links no TLS (net/http cost 3.3 MB); `PAGEZERO_EXTOOLS_NET=1` downloads the small pinned releases again), `internal/secret` (system keychain), `internal/zdata` (compressed embedded data), `internal/testenv`, `internal/noregexp`, `internal/leakcheck`, `internal/procstat` |
 | Tools | `tools/verify`, `tools/bench`, `tools/release`, `tools/smoke`, `tools/zdata`, `tools/icons` |
@@ -224,14 +224,15 @@ Some design points that are easy to miss:
 | Idle frame rate | 0.5 fps |
 | Open 1 MB file and colour it | 100 ms |
 | Key p99 | 8 ms |
-| Binary size, each release package | 25 MB |
+| Binary size, each release package | 40 MB |
 
 - Binary: `release-1.2` (with the Lua scripts) is 22,834,642 bytes stripped
   (21.78 MiB; macOS arm64, Go 1.27.4,
   `go build -trimpath -ldflags='-s -w'`, 2026-12-08). Earlier notes gave
   23.97 MiB for 1.1.0 and +0.80 MiB for gopher-lua (about 0.65 MiB of it);
   those were measured with another toolchain, so compare sizes only from the
-  same build. The budget is 25 MiB for each release package; run
+  same build. The budget is 40 MiB for each release package (raised from 25 by the
+  owner on 2026-12-09 for the encyclopedia and examples); run
   `tools/bench -packages` on the real packages.
 - The owner decided to keep measuring the lifetime peak. On 2026-12-07 he
   raised the no-project budget from 60 to 70 MB (usability beats a tight

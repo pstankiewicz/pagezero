@@ -189,6 +189,7 @@ type state struct {
 	gd   guideUI // the hint strip
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
+	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
@@ -667,6 +668,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
+	s.layoutEncyclopedia(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)

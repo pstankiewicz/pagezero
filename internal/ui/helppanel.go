@@ -49,6 +49,11 @@ type helpUI struct {
 	insBox   image.Rectangle
 	insReq   bool
 	example  string // paste-ready text of the page shown, "" when it has none
+	// encQuery, when not empty, is what the Encyclopedia button searches
+	// for: the page shown has related entries.
+	encQuery string
+	encBox   image.Rectangle
+	encReq   bool
 	// cell is the address of the memory cell the panel documents, plus one
 	// (0: the panel shows something else).
 	cell int
@@ -68,6 +73,7 @@ func (s *state) showHelp(title, md string) {
 	h := &s.help
 	h.visible, h.title, h.md, h.lines, h.top = true, title, md, nil, 0
 	h.example = ""
+	h.encQuery = ""
 	h.cell = 0
 }
 
@@ -169,6 +175,9 @@ func (h *helpUI) update(gtx layout.Context) {
 				if ev.Buttons == pointer.ButtonPrimary && h.example != "" && ev.Position.Round().In(h.insBox) {
 					h.insReq = true
 				}
+				if ev.Buttons == pointer.ButtonPrimary && h.encQuery != "" && ev.Position.Round().In(h.encBox) {
+					h.encReq = true
+				}
 			case pointer.Scroll:
 				switch {
 				case ev.Scroll.Y > 0:
@@ -229,7 +238,17 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	} else {
 		h.insBox = image.Rectangle{}
 	}
-	text(pad, 0, size.X-closeW-pad-insW, h.title, true, colText)
+	encW := 0
+	if h.encQuery != "" {
+		lbl := s.tr.T("help_open_encyclopedia")
+		encW = (len([]rune(lbl)) + 2) * h.cw
+		h.encBox = image.Rect(size.X-closeW-insW-encW, 0, size.X-closeW-insW, headH)
+		paint.FillShape(gtx.Ops, colHover, clip.Rect{Min: h.encBox.Min, Max: h.encBox.Max}.Op())
+		text(h.encBox.Min.X+h.cw, 0, encW, lbl, false, colAccent)
+	} else {
+		h.encBox = image.Rectangle{}
+	}
+	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, colText)
 	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
 	text(size.X-closeW+gtx.Dp(6), 0, closeW, "x", false, colDim)
 	for i := 0; i < helpRows && h.top+i < len(h.lines); i++ {
@@ -270,6 +289,11 @@ func (s *state) afterHelp(gtx layout.Context) {
 	if s.help.insReq {
 		s.help.insReq = false
 		s.insertHelpExample()
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if s.help.encReq {
+		s.help.encReq = false
+		s.openEncyclopedia(s.help.encQuery)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if s.help.closeReq {

@@ -1,0 +1,217 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: division
+order: 21
+title.en: 16-bit division
+title.pl: Dzielenie 16-bitowe
+summary.en: Dividing a 16-bit number by a byte: repeated subtraction, the binary long division that always takes 16 rounds, and its unrolled form.
+summary.pl: Dzielenie liczby 16-bitowej przez bajt: wielokrotne odejmowanie, dzielenie pisemne w dwójkowym, które zawsze ma 16 rund, i jego rozwinięta postać.
+tags: maths, division, optimisation, unrolling
+machine: c64
+addresses: $fb-$fd
+mnemonics: sbc, asl, rol, cmp
+related: multiply
+
+== idea.en
+Division is long division in binary. Shift the dividend into a remainder one bit at a time, from the top; whenever the remainder is at least the divisor, subtract it and write a 1 into the quotient. Sixteen bits of dividend mean sixteen rounds, whatever the numbers are.
+
+The naive alternative, subtracting the divisor until nothing is left, is easy to write and correct, but its time grows with the quotient: 50000 / 7 takes over seven thousand rounds.
+
+== idea.pl
+Dzielenie to dzielenie pisemne w dwójkowym. Wsuwaj dzielną do reszty po jednym bicie, od góry; gdy reszta jest co najmniej równa dzielnikowi, odejmij go i wpisz 1 do ilorazu. Szesnaście bitów dzielnej to szesnaście rund, niezależnie od liczb.
+
+Naiwna alternatywa, odejmowanie dzielnika aż nic nie zostanie, jest łatwa i poprawna, ale jej czas rośnie z ilorazem: 50000 / 7 to ponad siedem tysięcy rund.
+
+== steps.en
+### 1. Repeated subtraction
+Count how many times the divisor fits. Each round is a 16-bit subtraction and a 16-bit increment.
+
+@code 01
+
+After `RUN`: `PRINT PEEK(251)+256*PEEK(252)` shows the quotient 7142 and the remainder 6 is in A. The tests run 50000 / 7 and 100 / 10; look at the cycles of the first one.
+
+### 2. Long division
+The dividend in `num` is shifted left; its top bit moves into A, the remainder. When A reaches the divisor, the divisor is subtracted and the bit that just became free at the bottom of `num` gets the quotient bit (`INC`). The quotient grows in `num` as the dividend leaves it. A carry out of the remainder (a 9-bit remainder) means it is certainly larger than the divisor.
+
+@code 02
+
+### 3. Unrolled, for divisors below 128
+When the divisor is below 128 the remainder never needs a ninth bit, so the `BCS` goes. `!for` repeats the round 16 times and the counter goes as well. Use it where the divisor is known to be small: dividing by 10 to print a number, by 40 to find a screen row.
+
+@code 03
+
+== steps.pl
+### 1. Wielokrotne odejmowanie
+Policz, ile razy mieści się dzielnik. Każda runda to odejmowanie 16-bitowe i zwiększenie 16-bitowe.
+
+@code 01
+
+Po `RUN`: `PRINT PEEK(251)+256*PEEK(252)` pokazuje iloraz 7142, a reszta 6 jest w A. Testy liczą 50000 / 7 i 100 / 10; zobacz cykle pierwszego.
+
+### 2. Dzielenie pisemne
+Dzielna w `num` przesuwa się w lewo; jej górny bit trafia do A, czyli reszty. Gdy A dorówna dzielnikowi, dzielnik jest odejmowany, a bit, który właśnie zwolnił się na dole `num`, dostaje bit ilorazu (`INC`). Iloraz rośnie w `num`, gdy dzielna z niego wychodzi. Przeniesienie z reszty (reszta 9-bitowa) znaczy, że na pewno jest większa od dzielnika.
+
+@code 02
+
+### 3. Rozwinięte, dla dzielników poniżej 128
+Gdy dzielnik jest mniejszy od 128, reszta nigdy nie potrzebuje dziewiątego bitu, więc `BCS` znika. `!for` powtarza rundę 16 razy i licznik też znika. Używaj tego tam, gdzie dzielnik jest na pewno mały: dzielenie przez 10 przy wypisywaniu liczby, przez 40 przy szukaniu wiersza ekranu.
+
+@code 03
+
+== pitfalls.en
+- Division by 0: the long division returns a quotient of $FFFF and the dividend as remainder garbage, repeated subtraction never ends. Check the divisor first.
+- Step 3 gives wrong results for divisors of 128 and more, with no warning: keep the restriction next to the call.
+- For a constant divisor, multiplying by its reciprocal (a table or shifts and adds) is faster still; see [[multiply]].
+
+== pitfalls.pl
+- Dzielenie przez 0: dzielenie pisemne zwraca iloraz $FFFF i przypadkową resztę, a wielokrotne odejmowanie nigdy się nie kończy. Sprawdź najpierw dzielnik.
+- Krok 3 daje złe wyniki dla dzielników od 128 w górę, bez ostrzeżenia: trzymaj to ograniczenie przy wywołaniu.
+- Dla stałego dzielnika jeszcze szybsze jest mnożenie przez odwrotność (tablica albo przesunięcia i dodawania); zob. [[multiply]].
+
+== evolution
+evo: 01 test=div cycles=221638 loop=30 size=42
+en: Repeated subtraction
+pl: Wielokrotne odejmowanie
+evo: 02 test=div cycles=472 loop=31 size=23
+en: Long division, 16 rounds
+pl: Dzielenie pisemne, 16 rund
+evo: 03 test=div cycles=359 size=211
+en: Unrolled, divisor below 128
+pl: Rozwinięte, dzielnik poniżej 128
+
+== refs
+- MCS6500 Microcomputer Family Programming Manual: SBC, CMP and the carry flag as "no borrow"
+- Binary long division (restoring division), as in any textbook on computer arithmetic
+
+=== steps/01/src/main.asm
+; 16-bit division, step 01: repeated subtraction
+;
+; Divides num (16 bits) by den; the quotient ends in num, the remainder in
+; A. After RUN: PRINT PEEK(251)+256*PEEK(252)
+;
+; Built-in assembler, ACME syntax.
+
+num     = $fb               ; the dividend, then the quotient (two bytes)
+den     = $fd               ; the divisor
+quot    = $fe               ; the quotient while counting (two bytes)
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #<50000
+        sta num
+        lda #>50000
+        sta num+1
+        lda #7
+        sta den
+        jmp div16           ; its RTS returns to BASIC
+
+; @test "div" call div16 mem[$fb]=$50,$c3,7 expect mem[$fb]=$e6,$1b a=6 cycles=221638
+; @test "small" call div16 mem[$fb]=100,0,10 expect mem[$fb]=10,0 a=0
+; [routine]
+div16   lda #0
+        sta quot
+        sta quot+1
+; [loop]
+-       lda num             ; num - den ...
+        sec
+        sbc den
+        tax
+        lda num+1
+        sbc #0
+        bcc done            ; ... below zero: done
+        sta num+1
+        stx num
+        inc quot
+        bne -
+; [/loop]
+        inc quot+1
+        jmp -
+done    lda quot+1
+        sta num+1
+        ldx quot
+        lda num             ; the remainder
+        stx num
+        rts
+; [/routine]
+
+=== steps/02/src/main.asm
+; 16-bit division, step 02: long division in 16 rounds
+;
+; Divides num (16 bits) by den; the quotient ends in num, the remainder in
+; A. After RUN: PRINT PEEK(251)+256*PEEK(252)
+;
+; Built-in assembler, ACME syntax.
+
+num     = $fb               ; the dividend, then the quotient (two bytes)
+den     = $fd               ; the divisor
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #<50000
+        sta num
+        lda #>50000
+        sta num+1
+        lda #7
+        sta den
+        jmp div16           ; its RTS returns to BASIC
+
+; @test "div" call div16 mem[$fb]=$50,$c3,7 expect mem[$fb]=$e6,$1b a=6 cycles=472
+; @test "small" call div16 mem[$fb]=100,0,10 expect mem[$fb]=10,0 a=0
+; @test "big divisor" call div16 mem[$fb]=$ff,$ff,200 expect mem[$fb]=$47,$01 a=135
+; [routine]
+div16   lda #0              ; the remainder
+        ldx #16
+; [loop]
+-       asl num             ; dividend and quotient left ...
+        rol num+1
+        rol                 ; ... the top bit into the remainder
+        bcs +               ; a 9-bit remainder is above any divisor
+        cmp den
+        bcc ++
++       sbc den             ; carry is set on both ways here
+        inc num             ; quotient bit 1
+++      dex
+        bne -
+; [/loop]
+        rts
+; [/routine]
+
+=== steps/03/src/main.asm
+; 16-bit division, step 03: unrolled, for divisors below 128
+;
+; Divides num (16 bits) by den (1 to 127); the quotient ends in num, the
+; remainder in A. After RUN: PRINT PEEK(251)+256*PEEK(252)
+;
+; Built-in assembler, ACME syntax.
+
+num     = $fb               ; the dividend, then the quotient (two bytes)
+den     = $fd               ; the divisor, 1 to 127
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #<50000
+        sta num
+        lda #>50000
+        sta num+1
+        lda #7
+        sta den
+        jmp div16           ; its RTS returns to BASIC
+
+; @test "div" call div16 mem[$fb]=$50,$c3,7 expect mem[$fb]=$e6,$1b a=6 cycles=359
+; @test "by ten" call div16 mem[$fb]=$39,$30,10 expect mem[$fb]=$d2,$04 a=5
+; [routine]
+div16   lda #0              ; the remainder
+!for i, 1, 16 {
+        asl num
+        rol num+1
+        rol
+        cmp den
+        bcc +
+        sbc den
+        inc num
++
+}
+        rts
+; [/routine]

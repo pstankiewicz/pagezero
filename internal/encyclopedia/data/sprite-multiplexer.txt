@@ -1,0 +1,517 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: sprite-multiplexer
+order: 34
+title.en: Sprite multiplexer and sorting
+title.pl: Multiplekser sprite'ów i sortowanie
+summary.en: Sixteen sprites from eight: sort the virtual sprites by Y every frame, then let raster interrupts move each hardware sprite further down once it has been drawn. The sort goes from a selection sort to an insertion sort that reuses the last frame's order.
+summary.pl: Szesnaście sprite'ów z ośmiu: sortuj wirtualne sprite'y po Y w każdej ramce, a potem niech przerwania rastra przesuwają każdy sprite sprzętowy niżej, gdy już został narysowany. Sortowanie przechodzi od sortowania przez wybór do sortowania przez wstawianie, które korzysta z kolejności z poprzedniej ramki.
+tags: sprites, raster, irq, vic-ii, sorting, demo effects
+machine: c64
+addresses: $d000-$d00f, $d012, $d015, $d019-$d01a, $d020, $d027-$d02e, $07f8-$07ff, $0314-$0315
+mnemonics: cmp, bcs, inx, dex
+related: sprite-basics, raster-irq, raster-bars
+
+== idea.en
+The VIC-II reads a sprite's Y register when the beam reaches that line, and after the sprite's 21 lines it is done with it. A sprite can therefore be moved further down once it has been drawn and shown a second time in the same frame. A multiplexer keeps a list of virtual sprites, more than eight, and hands them to the eight hardware sprites from top to bottom.
+
+That needs the virtual sprites in Y order every frame, so a multiplexer is mostly a sorting problem: the sort runs once a frame on objects that have moved only a little since the last frame. The display part is simple: the frame starts with the first eight sorted sprites, and before sorted sprite k (from 8 on) a raster interrupt puts it into hardware sprite k mod 8, which by then has finished showing sorted sprite k - 8.
+
+== idea.pl
+VIC-II odczytuje rejestr Y sprite'a, gdy promień dochodzi do tej linii, a po 21 liniach sprite'a jest już z nim gotowy. Sprite'a można więc po narysowaniu przesunąć niżej i pokazać drugi raz w tej samej ramce. Multiplekser trzyma listę wirtualnych sprite'ów, więcej niż osiem, i przydziela je ośmiu sprite'om sprzętowym od góry do dołu.
+
+Do tego potrzebne są wirtualne sprite'y w kolejności Y w każdej ramce, więc multiplekser to głównie problem sortowania: sortowanie działa raz na ramkę na obiektach, które od poprzedniej ramki ruszyły się tylko trochę. Część wyświetlająca jest prosta: ramka zaczyna się od pierwszych ośmiu posortowanych sprite'ów, a przed posortowanym sprite'em k (od 8 wzwyż) przerwanie rastra wstawia go do sprite'a sprzętowego k mod 8, który do tej pory skończył już pokazywać posortowany sprite k - 8.
+
+== steps.en
+### 1. Sixteen sprites, selection sort
+Sixteen balls in two groups of eight wave up and down; inside each group their order by Y changes all the time. Every frame the main program waits for line 220, below the last sprite, moves the balls and sorts the list `order` by Y with a selection sort: for each place, find the smallest of the rest and swap it in. The border is red while it works, so the red band shows the cost.
+
+The interrupt at line 20 shows sorted sprites 0 to 7, then schedules itself 4 lines above each following sprite. When the next one is already that close, it is shown at once; after sprite 15 the interrupt goes back to line 20.
+
+@code 01
+
+@shot 01
+
+The selection sort always makes 120 comparisons. The test `moved` (last frame's order with two pairs of neighbours swapped) takes 3,446 cycles, about 55 lines of the red band; the reversed list takes 3,942. The work hardly depends on how much the order changed.
+
+### 2. Insertion sort on last frame's order
+The list `order` is not rebuilt; it keeps last frame's order, which is almost right. The insertion sort takes each sprite and moves it up while the one above it is lower on the screen; a sprite that did not change places costs one comparison. The test `moved` takes 792 cycles, under a quarter of the selection sort, about 13 lines of red. The worst case, the reversed list, takes 3,517 cycles, still a little less than the selection sort on the same list, and objects do not turn the whole order round in one frame anyway.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Szesnaście sprite'ów, sortowanie przez wybór
+Szesnaście piłek w dwóch grupach po osiem faluje w górę i w dół; wewnątrz każdej grupy ich kolejność według Y ciągle się zmienia. W każdej ramce program główny czeka na linię 220, pod ostatnim sprite'em, przesuwa piłki i sortuje listę `order` według Y przez wybór: dla każdego miejsca znajduje najmniejszy z pozostałych i zamienia go na to miejsce. W czasie pracy ramka jest czerwona, więc czerwony pas pokazuje koszt.
+
+Przerwanie na linii 20 pokazuje posortowane sprite'y od 0 do 7, a potem ustawia się 4 linie nad każdym następnym sprite'em. Gdy następny jest już tak blisko, pokazuje go od razu; po sprite'cie 15 przerwanie wraca na linię 20.
+
+@code 01
+
+@shot 01
+
+Sortowanie przez wybór zawsze wykonuje 120 porównań. Test `moved` (kolejność z poprzedniej ramki z dwiema parami sąsiadów zamienionymi) zajmuje 3446 cykli, około 55 linii czerwonego pasa; odwrócona lista zajmuje 3942. Praca prawie nie zależy od tego, jak bardzo zmieniła się kolejność.
+
+### 2. Sortowanie przez wstawianie na kolejności z poprzedniej ramki
+Lista `order` nie jest budowana od nowa; zostaje w niej kolejność z poprzedniej ramki, prawie dobra. Sortowanie przez wstawianie bierze każdego sprite'a i przesuwa go w górę, dopóki ten nad nim jest niżej na ekranie; sprite, który nie zmienił miejsca, kosztuje jedno porównanie. Test `moved` zajmuje 792 cykle, mniej niż jedną czwartą sortowania przez wybór, około 13 linii czerwieni. Najgorszy przypadek, odwrócona lista, zajmuje 3517 cykli, nadal trochę mniej niż sortowanie przez wybór na tej samej liście, a obiekty i tak nie odwracają całej kolejności w jednej ramce.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- More than eight sprites on one line cannot be shown: hardware sprite k mod 8 is still busy. Here the two groups never come closer than 40 lines; a game has to drop or flicker the sprites that do not fit.
+- The interrupt that moves a sprite must come after the line where its previous use ended (Y + 21) and before its new Y; when sprites are close together, several are set in one interrupt.
+- Sort and move while no sprite is being shown (here from line 220), or the interrupt reads a half-sorted list.
+- X positions above 255 need the bits in `$d010`; these steps keep X below 256 to stay short.
+
+== pitfalls.pl
+- Więcej niż ośmiu sprite'ów w jednej linii nie da się pokazać: sprite sprzętowy k mod 8 jest jeszcze zajęty. Tutaj obie grupy nigdy nie zbliżają się na mniej niż 40 linii; gra musi pominąć albo migać sprite'ami, które się nie mieszczą.
+- Przerwanie, które przenosi sprite'a, musi przyjść po linii, w której skończyło się jego poprzednie użycie (Y + 21), i przed jego nowym Y; gdy sprite'y są blisko siebie, w jednym przerwaniu ustawia się kilka.
+- Sortuj i przesuwaj, gdy żaden sprite nie jest pokazywany (tu od linii 220), bo inaczej przerwanie przeczyta w połowie posortowaną listę.
+- Pozycje X powyżej 255 wymagają bitów w `$d010`; te kroki trzymają X poniżej 256, żeby zostały krótkie.
+
+== evolution
+evo: 01 test=moved cycles=3446 loop=27 size=64
+en: Selection sort, every frame from scratch
+pl: Sortowanie przez wybór, w każdej ramce od zera
+evo: 02 test=moved cycles=792 loop=24 size=44
+en: Insertion sort on last frame's order
+pl: Sortowanie przez wstawianie na kolejności z poprzedniej ramki
+
+== refs
+- MOS 6567/6569 VIC-II data sheet: sprite display, when the Y register is compared
+- Commodore 64 Programmer's Reference Guide, chapter 3: sprite registers and pointers
+- D. E. Knuth, The Art of Computer Programming, vol. 3: straight insertion and straight selection
+
+=== steps/01/src/main.asm
+; Sprite multiplexer, step 01: sixteen sprites, selection sort
+;
+; Sixteen balls on eight hardware sprites. The red band in the border is
+; the time the move and the sort take. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+N       = 16                ; virtual sprites
+FIRST     = 20                ; the first interrupt of a frame, in the border
+ypos    = $c000             ; Y of each virtual sprite
+xpos    = $c010             ; X (below 256 here)
+col     = $c020             ; colour
+order   = $c030             ; the virtual sprites sorted by Y
+next    = $fe               ; the sorted position the interrupt shows next
+trig    = $02
+phase   = $03
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        ldx #62
+-       lda ball,x
+        sta $0340,x         ; the shape in block 13
+        dex
+        bpl -
+        ldx #7
+        lda #13
+-       sta $07f8,x
+        dex
+        bpl -
+        ldx #N-1
+-       txa
+        sta order,x
+        lda xstart,x
+        sta xpos,x
+        lda colours,x
+        sta col,x
+        dex
+        bpl -
+        lda #0
+        sta phase
+        sta $d010
+        jsr move
+        lda #$ff
+        sta $d015
+        lda $d011
+        and #$7f            ; interrupt lines below 256
+        sta $d011
+        lda #FIRST
+        sta $d012
+        lda #<frame
+        sta $0314
+        lda #>frame
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+main    lda #220            ; below the last sprite (Y 190 + 21 lines)
+-       cmp $d012
+        bne -
+        lda #2
+        sta $d020           ; red while moving and sorting
+        jsr move
+        jsr sort
+        lda #14
+        sta $d020
+        jmp main
+
+; Two groups of eight balls wave up and down.
+move    ldx #N-1
+-       txa
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc phase
+        tay
+        lda sine,y
+        clc
+        adc ybase,x
+        sta ypos,x
+        dex
+        bpl -
+        inc phase
+        inc phase
+        rts
+
+pos     = $fb
+min     = $fc
+miny    = $fd
+
+; Sorts the list order by Y: selection sort.
+; @test "moved" call sort mem[$c000]=70, 75, 80, 84, 88, 91, 94, 96, 150, 155, 160, 164, 168, 171, 174, 176 mem[$c030]=0, 1, 2, 4, 3, 5, 6, 7, 8, 9, 10, 12, 11, 13, 14, 15 expect mem[$c030]=0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 cycles=3446
+; @test "reversed" call sort mem[$c000]=70, 75, 80, 84, 88, 91, 94, 96, 150, 155, 160, 164, 168, 171, 174, 176 mem[$c030]=15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0 expect mem[$c030]=0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 cycles=3942
+; [routine]
+sort    lda #0
+        sta pos
+outer   ldx pos             ; fill place pos with the smallest of the rest
+        stx min
+        ldy order,x
+        lda ypos,y
+        sta miny
+; [loop]
+inner   inx
+        cpx #N
+        beq place
+        ldy order,x
+        lda ypos,y
+        cmp miny
+        bcs inner
+        sta miny            ; a new smallest
+        stx min
+        bcc inner           ; always: the compare cleared the carry
+; [/loop]
+place   ldx pos
+        ldy min
+        lda order,x         ; swap places pos and min
+        pha
+        lda order,y
+        sta order,x
+        pla
+        sta order,y
+        inc pos
+        lda pos
+        cmp #N-1
+        bne outer
+        rts
+; [/routine]
+
+; The first interrupt of a frame: sorted sprites 0 to 7.
+frame   lda #0
+        sta next
+-       ldx next
+        jsr show
+        inc next
+        lda next
+        cmp #8
+        bne -
+        lda #<plex
+        sta $0314
+        lda #>plex
+        sta $0315
+        jmp sched
+
+; The interrupt above each further sprite.
+plex    ldx next
+        jsr show
+        inc next
+sched   ldx next
+        cpx #N
+        beq last
+        ldy order,x
+        lda ypos,y
+        sec
+        sbc #4              ; 4 lines above the sprite
+        sta trig
+        lda $d012
+        clc
+        adc #2
+        cmp trig            ; that close already: show it now
+        bcs plex
+        lda trig
+        sta $d012
+        jmp done
+last    lda #<frame
+        sta $0314
+        lda #>frame
+        sta $0315
+        lda #FIRST
+        sta $d012
+done    lda #1
+        sta $d019
+        jmp $ea81
+
+; Puts the virtual sprite at sorted position X into hardware sprite X mod 8.
+show    ldy order,x
+        txa
+        and #7
+        asl
+        tax                 ; X = 2 * the hardware sprite
+        lda ypos,y
+        sta $d001,x
+        lda xpos,y
+        sta $d000,x
+        txa
+        lsr
+        tax
+        lda col,y
+        sta $d027,x
+        rts
+
+ybase   !byte 70, 70, 70, 70, 70, 70, 70, 70
+        !byte 150, 150, 150, 150, 150, 150, 150, 150
+xstart  !byte 40, 68, 96, 124, 152, 180, 208, 236
+        !byte 54, 82, 110, 138, 166, 194, 222, 250
+colours !byte 1, 7, 13, 3, 15, 10, 5, 14
+        !byte 2, 8, 7, 4, 12, 1, 3, 13
+ball    !byte $00, $3c, $00, $01, $ff, $80, $03, $ff, $c0
+        !byte $0f, $ff, $f0, $0f, $ff, $f0, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $0f, $ff, $f0, $0f, $ff, $f0
+        !byte $03, $ff, $c0, $01, $ff, $80, $00, $3c, $00
+        !align 255, 0
+sine
+!for i, 0, 255 {
+        !byte int(20.5 + 20 * sin(float(i) * 3.14159265 / 128))
+}
+
+=== steps/02/src/main.asm
+; Sprite multiplexer, step 02: insertion sort on last frame's order
+;
+; The same balls; the red band in the border is much shorter. Reset
+; the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+N       = 16                ; virtual sprites
+FIRST     = 20                ; the first interrupt of a frame, in the border
+ypos    = $c000             ; Y of each virtual sprite
+xpos    = $c010             ; X (below 256 here)
+col     = $c020             ; colour
+order   = $c030             ; the virtual sprites sorted by Y
+next    = $fe               ; the sorted position the interrupt shows next
+trig    = $02
+phase   = $03
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        ldx #62
+-       lda ball,x
+        sta $0340,x         ; the shape in block 13
+        dex
+        bpl -
+        ldx #7
+        lda #13
+-       sta $07f8,x
+        dex
+        bpl -
+        ldx #N-1
+-       txa
+        sta order,x
+        lda xstart,x
+        sta xpos,x
+        lda colours,x
+        sta col,x
+        dex
+        bpl -
+        lda #0
+        sta phase
+        sta $d010
+        jsr move
+        lda #$ff
+        sta $d015
+        lda $d011
+        and #$7f            ; interrupt lines below 256
+        sta $d011
+        lda #FIRST
+        sta $d012
+        lda #<frame
+        sta $0314
+        lda #>frame
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+main    lda #220            ; below the last sprite (Y 190 + 21 lines)
+-       cmp $d012
+        bne -
+        lda #2
+        sta $d020           ; red while moving and sorting
+        jsr move
+        jsr sort
+        lda #14
+        sta $d020
+        jmp main
+
+; Two groups of eight balls wave up and down.
+move    ldx #N-1
+-       txa
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc phase
+        tay
+        lda sine,y
+        clc
+        adc ybase,x
+        sta ypos,x
+        dex
+        bpl -
+        inc phase
+        inc phase
+        rts
+
+pos     = $fb
+cur     = $fc
+cury    = $fd
+
+; Sorts the list order by Y: insertion sort, starting from last frame's
+; order, which is almost sorted already.
+; @test "moved" call sort mem[$c000]=70, 75, 80, 84, 88, 91, 94, 96, 150, 155, 160, 164, 168, 171, 174, 176 mem[$c030]=0, 1, 2, 4, 3, 5, 6, 7, 8, 9, 10, 12, 11, 13, 14, 15 expect mem[$c030]=0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 cycles=792
+; @test "reversed" call sort mem[$c000]=70, 75, 80, 84, 88, 91, 94, 96, 150, 155, 160, 164, 168, 171, 174, 176 mem[$c030]=15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0 expect mem[$c030]=0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 cycles=3517
+; [routine]
+sort    ldx #1
+nextin  stx pos
+        ldy order,x         ; the sprite to insert
+        sty cur
+        lda ypos,y
+        sta cury
+; [loop]
+back    ldy order-1,x       ; the one above it in the list
+        lda cury
+        cmp ypos,y
+        bcs put             ; not higher on the screen: its place is here
+        tya
+        sta order,x         ; move the one above down a place
+        dex
+        bne back
+; [/loop]
+put     lda cur
+        sta order,x
+        ldx pos
+        inx
+        cpx #N
+        bne nextin
+        rts
+; [/routine]
+
+; The first interrupt of a frame: sorted sprites 0 to 7.
+frame   lda #0
+        sta next
+-       ldx next
+        jsr show
+        inc next
+        lda next
+        cmp #8
+        bne -
+        lda #<plex
+        sta $0314
+        lda #>plex
+        sta $0315
+        jmp sched
+
+; The interrupt above each further sprite.
+plex    ldx next
+        jsr show
+        inc next
+sched   ldx next
+        cpx #N
+        beq last
+        ldy order,x
+        lda ypos,y
+        sec
+        sbc #4              ; 4 lines above the sprite
+        sta trig
+        lda $d012
+        clc
+        adc #2
+        cmp trig            ; that close already: show it now
+        bcs plex
+        lda trig
+        sta $d012
+        jmp done
+last    lda #<frame
+        sta $0314
+        lda #>frame
+        sta $0315
+        lda #FIRST
+        sta $d012
+done    lda #1
+        sta $d019
+        jmp $ea81
+
+; Puts the virtual sprite at sorted position X into hardware sprite X mod 8.
+show    ldy order,x
+        txa
+        and #7
+        asl
+        tax                 ; X = 2 * the hardware sprite
+        lda ypos,y
+        sta $d001,x
+        lda xpos,y
+        sta $d000,x
+        txa
+        lsr
+        tax
+        lda col,y
+        sta $d027,x
+        rts
+
+ybase   !byte 70, 70, 70, 70, 70, 70, 70, 70
+        !byte 150, 150, 150, 150, 150, 150, 150, 150
+xstart  !byte 40, 68, 96, 124, 152, 180, 208, 236
+        !byte 54, 82, 110, 138, 166, 194, 222, 250
+colours !byte 1, 7, 13, 3, 15, 10, 5, 14
+        !byte 2, 8, 7, 4, 12, 1, 3, 13
+ball    !byte $00, $3c, $00, $01, $ff, $80, $03, $ff, $c0
+        !byte $0f, $ff, $f0, $0f, $ff, $f0, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $3f, $ff, $fc
+        !byte $3f, $ff, $fc, $3f, $ff, $fc, $1f, $ff, $f8
+        !byte $1f, $ff, $f8, $0f, $ff, $f0, $0f, $ff, $f0
+        !byte $03, $ff, $c0, $01, $ff, $80, $00, $3c, $00
+        !align 255, 0
+sine
+!for i, 0, 255 {
+        !byte int(20.5 + 20 * sin(float(i) * 3.14159265 / 128))
+}

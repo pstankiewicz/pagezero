@@ -101,6 +101,10 @@ notes about the other tools, not that it is proven absent from them.
   macros and charset and sprite projects, and writes an `IMPORT.md` report;
   CBM prg Studio assembler sources still need porting by hand.
 
+- A built-in, searchable C64 encyclopedia in English and Polish whose every
+  code block is a runnable project and whose cycle tables are checked
+  against the code by the tests (7.8b).
+
 ## Where others are ahead
 
 - A built-in emulator. TRSE, 8bitworkshop and Retro Debugger carry their own

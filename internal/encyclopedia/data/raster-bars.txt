@@ -1,0 +1,361 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: raster-bars
+order: 33
+title.en: Raster bars
+title.pl: Paski rastrowe
+summary.en: Colour bars that change once per raster line: from polling $d012, with ragged edges, to a stable interrupt with a 63-cycle loop, to bars that move every frame.
+summary.pl: Kolorowe paski zmieniane w każdej linii rastra: od odpytywania $d012 z poszarpanymi krawędziami, przez stabilne przerwanie z pętlą 63-cyklową, do pasków, które ruszają się w każdej ramce.
+tags: raster, irq, vic-ii, timing, demo effects
+machine: c64
+addresses: $d011-$d012, $d019-$d01a, $d020, $0314-$0315
+mnemonics: nop, sta, lda
+related: stable-raster, raster-irq
+
+== idea.en
+A raster bar is a colour register changed on every line while the beam draws: one colour per line, a table of colours makes a gradient. The change has to land at the same point of every line, at best in the invisible part at the end of the line, so the bars have clean edges. That makes raster bars the first real use of [[stable-raster]].
+
+The screen is off in these steps (bit 4 of `$d011`): the whole picture shows the border colour and no line loses cycles to the VIC-II, so every line has 63 cycles and one loop pass can take exactly one line.
+
+== idea.pl
+Pasek rastrowy to rejestr koloru zmieniany w każdej linii podczas rysowania: jeden kolor na linię, a tablica kolorów daje gradient. Zmiana musi trafiać w ten sam punkt każdej linii, najlepiej w niewidoczną część na jej końcu, żeby paski miały czyste krawędzie. Dlatego paski rastrowe to pierwsze prawdziwe zastosowanie [[stable-raster]].
+
+W tych krokach ekran jest wyłączony (bit 4 `$d011`): cały obraz ma kolor ramki i żadna linia nie traci cykli na rzecz VIC-II, więc każda ma 63 cykle i jeden obieg pętli może trwać dokładnie jedną linię.
+
+== steps.en
+### 1. Polling the raster line
+The simplest bars: wait until `$d012` changes, then store the next colour. The loop sees the new line up to 9 cycles late, different on every line, so the left edge of each colour is ragged; and the CPU spends all its time waiting.
+
+@code 01
+
+@shot 01
+
+### 2. A stable interrupt and a 63-cycle loop
+The double interrupt of [[stable-raster]] starts the loop at the same cycle every frame. One pass is `LDA colours,X : STA $d020`, 24 NOPs and the loop counter: 62 cycles as the gutter adds them up, 63 with the taken branch. The edges are straight.
+
+@code 02
+
+@shot 02
+
+### 3. Moving bars
+Between frames, `draw` clears a 64-line colour table and copies a 14-line gradient into it at a position taken from a sine table; the interrupt shows the table as before. Drawing costs a few hundred cycles a frame, done in the main program while the beam is elsewhere.
+
+@code 03
+
+== steps.pl
+### 1. Odpytywanie linii rastra
+Najprostsze paski: czekaj, aż `$d012` się zmieni, potem zapisz następny kolor. Pętla widzi nową linię do 9 cykli za późno, w każdej linii inaczej, więc lewa krawędź każdego koloru jest poszarpana; a procesor cały czas czeka.
+
+@code 01
+
+@shot 01
+
+### 2. Stabilne przerwanie i pętla 63-cyklowa
+Podwójne przerwanie z [[stable-raster]] uruchamia pętlę w każdej ramce w tym samym cyklu. Obieg to `LDA colours,X : STA $d020`, 24 NOP-y i licznik pętli: 62 cykle według guttera, 63 z wykonanym skokiem. Krawędzie są proste.
+
+@code 02
+
+@shot 02
+
+### 3. Ruchome paski
+Między ramkami `draw` czyści 64-liniową tablicę kolorów i kopiuje do niej 14-liniowy gradient w miejscu wziętym z tablicy sinusa; przerwanie pokazuje tablicę jak wcześniej. Rysowanie kosztuje kilkaset cykli na ramkę i odbywa się w programie głównym, gdy promień jest gdzie indziej.
+
+@code 03
+
+== pitfalls.en
+- With the screen on, every eighth line is a bad line with only 23 cycles for the CPU; a loop of 63 cycles drifts by 40 cycles there. Bars over text need a different pass for bad lines.
+- A table read that crosses a page costs one more cycle and breaks the timing; the tables are aligned with `!align`.
+- Changing the table while the interrupt shows it tears the bars; draw while the beam is outside the bars (here the main program waits for line 250).
+
+== pitfalls.pl
+- Przy włączonym ekranie co ósma linia jest bad line z tylko 23 cyklami dla procesora; pętla 63-cyklowa rozjeżdża się tam o 40 cykli. Paski pod tekstem potrzebują innego obiegu w bad lines.
+- Odczyt z tablicy przez granicę strony kosztuje cykl więcej i psuje czas; tablice są wyrównane przez `!align`.
+- Zmiana tablicy, gdy przerwanie ją pokazuje, rozrywa paski; rysuj, gdy promień jest poza paskami (tu program główny czeka na linię 250).
+
+== evolution
+evo: 02 test=bars cycles=2029 loop=62
+en: Stable start, one 63-cycle pass a line
+pl: Stabilny start, obieg 63 cykle na linię
+evo: 03 test=draw cycles=911 size=31
+en: Moving bars: drawing the table each frame
+pl: Ruchome paski: rysowanie tablicy w każdej ramce
+
+== refs
+- MOS 6567/6569 VIC-II data sheet: raster counter, display enable (DEN) and bad lines
+- Commodore 64 Programmer's Reference Guide, chapter 3: raster register and colour registers
+
+=== steps/01/src/main.asm
+; Raster bars, step 01: polling the raster line
+;
+; 32 lines of colours from line 100. The edges are ragged. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+LINE    = 100
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda $d011
+        and #%01101111      ; screen off, line < 256
+        sta $d011
+frame   lda #LINE
+-       cmp $d012           ; wait for the first line
+        bne -
+        ldx #0
+next    lda $d012
+-       cmp $d012           ; wait until the line changes ...
+        beq -
+        lda colours,x       ; ... then the next colour
+        sta $d020
+        inx
+        cpx #32
+        bne next
+        jmp frame
+
+        !align 255, 0
+colours !byte 0, 6, 14, 3, 1, 3, 14, 6, 0, 9, 2, 8, 10, 7, 1, 7
+        !byte 10, 8, 2, 9, 0, 11, 12, 15, 1, 15, 12, 11, 0, 5, 13, 0
+
+=== steps/02/src/main.asm
+; Raster bars, step 02: a stable interrupt and a 63-cycle loop
+;
+; 32 lines of colours from line 103, with straight edges. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+LINE    = 100
+savesp  = $fb
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda $d011
+        and #%01101111      ; screen off, line < 256
+        sta $d011
+        lda #LINE
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+; The double interrupt (see the entry "Stable raster").
+irq1    lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        lda #LINE+2
+        sta $d012
+        lda #1
+        sta $d019
+        tsx
+        stx savesp
+        cli
+!for i, 1, 34 {
+        nop
+}
+irq2    ldx savesp
+        txs
+; [wait]
+!for i, 1, 14 {
+        nop
+}
+; [/wait]
+        lda $d012
+        cmp $d012
+        beq stable
+stable
+!for i, 1, 14 {
+        nop                 ; the colour changes at the end of the line
+}
+        jsr bars
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #LINE
+        sta $d012
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; @test "bars" call bars expect cycles=2029
+bars    ldx #0
+; [loop]
+-       lda colours,x       ; 4
+        sta $d020           ; 4
+        nop                 ; 48 cycles of waiting
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        nop
+        inx                 ; 2
+        cpx #32             ; 2
+        bne -               ; 3 when taken: 63
+; [/loop]
+        lda #0
+        sta $d020
+        rts
+
+        !align 255, 0
+colours !byte 0, 6, 14, 3, 1, 3, 14, 6, 0, 9, 2, 8, 10, 7, 1, 7
+        !byte 10, 8, 2, 9, 0, 11, 12, 15, 1, 15, 12, 11, 0, 5, 13, 0
+
+=== steps/03/src/main.asm
+; Raster bars, step 03: bars that move
+;
+; Every frame the main program draws a gradient into a 64-line colour table
+; at a place taken from a sine table; the interrupt shows the table. Reset
+; the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+LINE    = 100
+savesp  = $fb
+phase   = $fc
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda $d011
+        and #%01101111      ; screen off, line < 256
+        sta $d011
+        lda #LINE
+        sta $d012
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        lda #0
+        sta phase
+        cli
+main    lda #250            ; draw below the bars
+-       cmp $d012
+        bne -
+        jsr draw
+        inc phase
+        jmp main
+
+; @test "draw" call draw mem[$fc]=0 expect cycles=911
+; [routine]
+draw    lda #0              ; clear the table
+        ldx #63
+-       sta table,x
+        dex
+        bpl -
+        ldx phase           ; where the bar starts this frame
+        lda sine,x
+        tax
+        ldy #0
+-       lda bar,y           ; copy the gradient
+        sta table,x
+        inx
+        iny
+        cpy #14
+        bne -
+        rts
+; [/routine]
+
+; The double interrupt (see the entry "Stable raster").
+irq1    lda #<irq2
+        sta $0314
+        lda #>irq2
+        sta $0315
+        lda #LINE+2
+        sta $d012
+        lda #1
+        sta $d019
+        tsx
+        stx savesp
+        cli
+!for i, 1, 34 {
+        nop
+}
+irq2    ldx savesp
+        txs
+; [wait]
+!for i, 1, 14 {
+        nop
+}
+; [/wait]
+        lda $d012
+        cmp $d012
+        beq stable
+stable
+!for i, 1, 14 {
+        nop                 ; the colour changes at the end of the line
+}
+        jsr bars
+        lda #<irq1
+        sta $0314
+        lda #>irq1
+        sta $0315
+        lda #LINE
+        sta $d012
+        lda #1
+        sta $d019
+        jmp $ea81
+
+bars    ldx #0
+-       lda table,x         ; 4
+        sta $d020           ; 4
+!for i, 1, 24 {
+        nop                 ; 48 cycles of waiting
+}
+        inx                 ; 2
+        cpx #64             ; 2
+        bne -               ; 3 when taken: 63
+        lda #0
+        sta $d020
+        rts
+
+        !align 255, 0
+table   !fill 64, 0
+bar     !byte 9, 2, 8, 10, 15, 7, 1, 1, 7, 15, 10, 8, 2, 9
+        !align 255, 0
+sine
+!for i, 0, 255 {
+        !byte 25 + int(24.5 * sin(float(i) * 3.14159265 / 128))
+}
