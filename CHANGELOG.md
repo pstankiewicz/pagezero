@@ -12,6 +12,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Apply Changes to Running Program (Build menu and palette, no default key):
+  rebuild and write only the changed bytes into the program running in VICE,
+  without a reset, in a plain run and while debugging (stopped or running).
+  The CPU is held once for the check and the write; close ranges are merged;
+  breakpoints follow their lines. It refuses with a reason and offers Restart
+  Program when the build is not a plain unpacked PRG, the layout or a label
+  moved, the PC is in the changed code or in a changed interrupt handler, or
+  the change is in data the program writes to (that one can be forced). The
+  status bar and the Problems panel say what was written. Optional
+  `[run] hot_reload_on_save`. Hot Reload (Alt+F5) checks the same rules and
+  restarts instead; it no longer writes into a packed PRG.
+
 - Writing tapes. A `.t64` is edited in the disk tab like a disk (import PRG
   files, rename, move, delete, undo, save, drag and drop in the explorer). A
   disk target whose output ends in `.t64` or `.tap` builds a tape from
