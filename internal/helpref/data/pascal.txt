@@ -1,0 +1,163 @@
+# Pascal for the C64: standard Pascal plus the extensions of Oxford Pascal (Limbic Systems, 1984) and Pascal 64 (Data Becker, 1984). Written for PageZero from the two manuals; the texts are our own.
+= program
+syn: PROGRAM name [(input, output)];
+en: Starts a program. Oxford Pascal and Pascal 64 both let you leave the line out; standard Pascal needs it. The block that follows ends with END and a full stop.
+pl: Zaczyna program. Oxford Pascal i Pascal 64 pozwalają pominąć tę linię; standardowy Pascal jej wymaga. Blok, który następuje, kończy się słowem END i kropką.
+ex:
+  program hello;
+  begin
+    writeln('Hello')
+  end.
+= var, const, type, label
+syn: VAR name {, name}: type;   CONST name = value;   TYPE name = type;   LABEL number;
+en: The declaration parts, in this order before the procedures and the program block. VAR gives variables a type, CONST names a value, TYPE names a type, LABEL lists the targets of GOTO. A variable has no value until you assign one.
+pl: Części deklaracji, w tej kolejności przed procedurami i blokiem programu. VAR nadaje zmiennym typ, CONST nazywa wartość, TYPE nazywa typ, LABEL wymienia cele GOTO. Zmienna nie ma wartości, dopóki jej nie przypiszesz.
+ex:
+  const max = 10;
+  type row = array[1..max] of integer;
+  var i: integer; r: row;
+= procedure, function, forward
+syn: PROCEDURE name [(params)]; block;   FUNCTION name [(params)]: type; block;   ... forward;
+en: A procedure is called as a statement, a function is used in an expression and gets its value by assigning to its own name. Parameters with VAR are passed by reference. FORWARD announces a procedure whose body comes later.
+pl: Procedurę wywołuje się jako instrukcję, funkcję używa się w wyrażeniu, a jej wartość ustawia się przypisaniem do jej własnej nazwy. Parametry z VAR są przekazywane przez referencję. FORWARD zapowiada procedurę, której treść jest dalej.
+ex:
+  function sq(x: integer): integer;
+  begin
+    sq := x * x
+  end;
+= extern, external
+syn: PROCEDURE name; extern;   (Oxford Pascal)   PROCEDURE name; external;   (Pascal 64)
+en: Declares a procedure whose body is in another file (Oxford Pascal, disk mode only, with the linker) or in machine code. The Oxford Pascal run of PageZero uses the resident compiler, which has neither.
+pl: Deklaruje procedurę, której treść jest w innym pliku (Oxford Pascal, tylko tryb dyskowy, z linkerem) lub w kodzie maszynowym. Uruchamianie Oxford Pascala w PageZero używa kompilatora rezydentnego, który nie ma żadnego z tych.
+= begin, end
+syn: BEGIN statement {; statement} END
+en: Groups statements into one. The main program ends with END and a full stop, every other END is followed by a semicolon or another word. BEGIN, CASE and RECORD each need their END; the checks report one that is missing.
+pl: Grupuje instrukcje w jedną. Program główny kończy się słowem END i kropką, każde inne END ma po sobie średnik lub inne słowo. BEGIN, CASE i RECORD potrzebują każde swojego END; testy zgłaszają brakujące.
+ex:
+  begin
+    x := 1;
+    y := 2
+  end
+= if, then, else
+syn: IF condition THEN statement [ELSE statement]
+en: Runs the statement after THEN when the condition is true, else the one after ELSE. There is no semicolon before ELSE. Pascal 64 accepts one, as its manual writes it.
+pl: Wykonuje instrukcję po THEN, gdy warunek jest prawdziwy, w przeciwnym razie tę po ELSE. Przed ELSE nie ma średnika. Pascal 64 go przyjmuje, tak jak pisze jego podręcznik.
+ex:
+  if x > 0 then writeln('plus') else writeln('no')
+= case, of
+syn: CASE expression OF value {, value}: statement; ... END
+en: Chooses a statement by the value of an ordinal expression. A record may also have a variant part that starts with CASE; it shares the END of the record.
+pl: Wybiera instrukcję według wartości wyrażenia porządkowego. Rekord może też mieć część wariantową zaczynającą się od CASE; dzieli ona END rekordu.
+ex:
+  case n of
+    1: writeln('one');
+    2: writeln('two')
+  end
+= while, do
+syn: WHILE condition DO statement
+en: Repeats the statement as long as the condition is true; it is tested before every pass.
+pl: Powtarza instrukcję, dopóki warunek jest prawdziwy; sprawdza go przed każdym przebiegiem.
+ex:
+  while i < 10 do i := i + 1
+= repeat, until
+syn: REPEAT statement {; statement} UNTIL condition
+en: Repeats the statements until the condition is true; it is tested after every pass, so the loop runs at least once. No BEGIN is needed.
+pl: Powtarza instrukcje, aż warunek stanie się prawdziwy; sprawdza go po każdym przebiegu, więc pętla wykona się co najmniej raz. BEGIN nie jest potrzebne.
+ex:
+  repeat i := i + 1 until i > 9
+= for, to, downto
+syn: FOR variable := start TO end DO statement   FOR ... DOWNTO ...
+en: Counts the variable up (TO) or down (DOWNTO) from start to end, running the statement each time. Do not change the variable inside the loop.
+pl: Liczy zmienną w górę (TO) lub w dół (DOWNTO) od początku do końca, wykonując za każdym razem instrukcję. Nie zmieniaj zmiennej wewnątrz pętli.
+ex:
+  for i := 1 to 10 do write(i)
+= goto
+syn: GOTO label
+en: Jumps to a label declared with LABEL and written in front of a statement as label: statement. Pascal 64 also takes a name as a label.
+pl: Skacze do etykiety zadeklarowanej przez LABEL i zapisanej przed instrukcją jako etykieta: instrukcja. Pascal 64 przyjmuje też nazwę jako etykietę.
+= with
+syn: WITH record DO statement
+en: Lets the field names of a record be used without the record name inside the statement.
+pl: Pozwala używać nazw pól rekordu bez nazwy rekordu wewnątrz instrukcji.
+= record, array, set, file, packed, of
+syn: RECORD field: type; ... END   ARRAY [range] OF type   SET OF type   FILE OF type   PACKED ...
+en: The structured types. A record holds fields of different types, an array holds elements of one type under an index range, a set holds values of a small ordinal type, a file is a sequence on disk. PACKED asks the compiler to save space.
+pl: Typy strukturalne. Rekord zawiera pola różnych typów, tablica elementy jednego typu pod zakresem indeksu, zbiór wartości małego typu porządkowego, plik to ciąg na dysku. PACKED prosi kompilator o oszczędzanie miejsca.
+ex:
+  type point = record x, y: integer end;
+= and, or, not, div, mod, in
+syn: a AND b   a OR b   NOT a   a DIV b   a MOD b   x IN set
+en: The word operators: logic, integer division, remainder and set membership. Pascal 64 wants blanks around the ones written as words.
+pl: Operatory zapisane słowami: logika, dzielenie całkowite, reszta i przynależność do zbioru. Pascal 64 wymaga spacji wokół tych zapisanych słowami.
+= integer, real, boolean, char, text, string
+syn: INTEGER   REAL   BOOLEAN   CHAR   TEXT   STRING
+en: The standard types. Oxford Pascal INTEGER is 16 bit (MAXINT 32767), TEXT is a text file, CHAR is ASCII. Pascal 64 has REAL and STRING of any length; the statements INTEGER and REAL there switch its fast integer mode on and off.
+pl: Typy standardowe. INTEGER w Oxford Pascalu ma 16 bitów (MAXINT 32767), TEXT to plik tekstowy, CHAR to ASCII. Pascal 64 ma REAL i STRING dowolnej długości; instrukcje INTEGER i REAL włączają tam i wyłączają szybki tryb całkowity.
+= true, false, nil, maxint, error
+syn: TRUE   FALSE   NIL   MAXINT   ERROR
+en: Standard constants. NIL is the empty pointer, MAXINT the largest integer (Oxford Pascal). In Pascal 64 ERROR is the file of the drive's error channel.
+pl: Stałe standardowe. NIL to pusty wskaźnik, MAXINT największa liczba całkowita (Oxford Pascal). W Pascalu 64 ERROR to plik kanału błędów stacji.
+= write, writeln
+syn: WRITE(item {, item})   WRITELN[(item {, item})]
+en: Prints values to the screen (or to a text file given first). WRITELN ends the line. A value may be followed by :width to set its field width.
+pl: Wypisuje wartości na ekran (lub do pliku tekstowego podanego pierwszy). WRITELN kończy linię. Po wartości może być :szerokość, ustawiająca szerokość pola.
+ex:
+  writeln('x = ', x:5)
+= read, readln, get, put
+syn: READ(var {, var})   READLN[(var ...)]   GET(file)   PUT(file)
+en: READ takes values from the keyboard (or a text file given first); READLN also skips the rest of the line. GET and PUT move a file by one element.
+pl: READ pobiera wartości z klawiatury (lub z pliku tekstowego podanego pierwszy); READLN pomija też resztę linii. GET i PUT przesuwają plik o jeden element.
+= reset, rewrite, close, eof, eoln
+syn: RESET(file [, name])   REWRITE(file [, name])   CLOSE(file)   EOF(file)   EOLN(file)
+en: RESET opens a file for reading, REWRITE for writing, CLOSE closes it (an extension of both dialects). EOF and EOLN tell the end of the file and of the line. Oxford Pascal resident mode has text files only.
+pl: RESET otwiera plik do czytania, REWRITE do pisania, CLOSE go zamyka (rozszerzenie obu dialektów). EOF i EOLN mówią o końcu pliku i linii. Tryb rezydentny Oxford Pascala ma tylko pliki tekstowe.
+= page
+syn: PAGE
+en: Clears the screen.
+pl: Czyści ekran.
+= new, dispose, pack, unpack
+syn: NEW(pointer)   DISPOSE(pointer)   PACK(...)   UNPACK(...)
+en: NEW makes a variable on the heap and sets the pointer to it, DISPOSE frees it (it does nothing in Oxford Pascal resident mode). PACK and UNPACK copy between an array and a packed array (Oxford Pascal disk mode only).
+pl: NEW tworzy zmienną na stercie i ustawia na nią wskaźnik, DISPOSE ją zwalnia (w trybie rezydentnym Oxford Pascala nic nie robi). PACK i UNPACK kopiują między tablicą a tablicą spakowaną (tylko tryb dyskowy Oxford Pascala).
+= abs, sqr, sqrt, sin, cos, arctan, exp, ln
+syn: ABS(x)   SQR(x)   SQRT(x)   SIN(x)   COS(x)   ARCTAN(x)   EXP(x)   LN(x)
+en: The standard arithmetic functions. The angle is in radians. Pascal 64 adds TAN.
+pl: Standardowe funkcje arytmetyczne. Kąt jest w radianach. Pascal 64 dodaje TAN.
+= trunc, round, ord, chr, succ, pred, odd
+syn: TRUNC(x)   ROUND(x)   ORD(c)   CHR(n)   SUCC(x)   PRED(x)   ODD(n)
+en: Conversions and neighbours. TRUNC cuts the fraction, ROUND rounds, ORD gives the code of a character, CHR the character of a code, SUCC and PRED the next and the previous value, ODD tells an odd number.
+pl: Konwersje i sąsiedzi. TRUNC obcina część ułamkową, ROUND zaokrągla, ORD daje kod znaku, CHR znak kodu, SUCC i PRED następną i poprzednią wartość, ODD wskazuje liczbę nieparzystą.
+= peek, poke
+syn: PEEK(address)   POKE(address, value)
+en: Reads or writes a memory byte. The two dialects both have them (Pascal 64 as statements with no brackets too). Use them with care: a wrong address can wreck the program.
+pl: Czyta lub zapisuje bajt pamięci. Oba dialekty je mają. Używaj ostrożnie: zły adres może zniszczyć program.
+ex:
+  poke($d020, 0)
+= origin, vdu, getkey
+syn: ORIGIN(pointer, address)   VDU(row, col, char)   GETKEY
+en: Oxford Pascal. ORIGIN points a pointer at a memory address, VDU stores a character in the screen at a row and column, GETKEY reads a key at once (CHR(0) when none).
+pl: Oxford Pascal. ORIGIN ustawia wskaźnik na adres pamięci, VDU zapisuje znak na ekranie w wierszu i kolumnie, GETKEY czyta klawisz od razu (CHR(0), gdy brak).
+= border, screen, pen, paper, ink, hires, window, plot, examine
+syn: BORDER(c)  SCREEN(c)  PEN(c)  PAPER(c)  INK(c)  HIRES(0|1)  WINDOW(line)  PLOT(op,x,y,x1,y1)  EXAMINE(x,y)
+en: Oxford Pascal graphics. The first three set colours (0 to 15) of the border, screen and text; PAPER and INK the colours of the hi-resolution screen, HIRES switches it, WINDOW sets its text lines, PLOT does the drawing by the code in its first argument, EXAMINE reads a point. Pascal 64 has its own PLOT x,y.
+pl: Grafika Oxford Pascala. Pierwsze trzy ustawiają kolory (0 do 15) ramki, ekranu i tekstu; PAPER i INK kolory ekranu wysokiej rozdzielczości, HIRES go przełącza, WINDOW ustawia jego linie tekstu, PLOT rysuje według kodu w pierwszym argumencie, EXAMINE czyta punkt. Pascal 64 ma własne PLOT x,y.
+= envel, voice, volume
+syn: ENVEL(v,a,d,s,r)   VOICE(v,freq,wave,duration)   VOLUME(level)
+en: Oxford Pascal sound. ENVEL sets the envelope of voice 1 to 3 and must come before VOICE, which starts the note (wave 0 to 3: triangle, sawtooth, pulse, noise). VOLUME sets the master volume 0 to 15.
+pl: Dźwięk Oxford Pascala. ENVEL ustawia obwiednię głosu 1 do 3 i musi być przed VOICE, które zaczyna nutę (fala 0 do 3: trójkąt, piła, prostokąt, szum). VOLUME ustawia głośność główną 0 do 15.
+= wrhex, wrhex2, rdhex, andb, orb, xorb, notb, shl, shr
+syn: WRHEX(f,n)  WRHEX2(f,n)  RDHEX(f)  ANDB(a,b)  ORB(a,b)  XORB(a,b)  NOTB(a)  SHL(x,n)  SHR(x,n)
+en: Oxford Pascal hexadecimal input and output and the 16 bit logic functions. SHL and SHR shift by n bits. Hex constants are written $FF.
+pl: Szesnastkowe wejście i wyjście Oxford Pascala oraz 16-bitowe funkcje logiczne. SHL i SHR przesuwają o n bitów. Stałe szesnastkowe zapisuje się $FF.
+= iotrap, ioerror, restore, random, hours, minutes, seconds, settime, chain
+syn: IOTRAP(false)  IOERROR  RESTORE(bool)  RANDOM  HOURS  MINUTES  SECONDS  SETTIME(h,m,s)  CHAIN(name)
+en: Oxford Pascal. IOTRAP turns the run-time messages of read errors off, IOERROR then tells the error; RESTORE enables the RESTORE key; RANDOM gives 0 to 255; HOURS, MINUTES, SECONDS read the 64 clock and SETTIME sets it; CHAIN starts another program (disk mode).
+pl: Oxford Pascal. IOTRAP wyłącza komunikaty o błędach odczytu, IOERROR podaje wtedy błąd; RESTORE włącza klawisz RESTORE; RANDOM daje 0 do 255; HOURS, MINUTES, SECONDS czytają zegar 64, a SETTIME go ustawia; CHAIN uruchamia inny program (tryb dyskowy).
+= sys, seek, exit, graphic, screenclear, unplot, sprite, interrupt, fillchar, str, listinit, sst
+syn: SYS addr  SEEK(f,rec[,byte])  EXIT  GRAPHIC 1|0  SCREENCLEAR  PLOT x,y  UNPLOT x,y  SPRITE addr,"bits"  INTERRUPT proc  FILLCHAR(s,c)  STR(n,s)
+en: Pascal 64. SYS runs machine code, SEEK selects a record of a relative file, EXIT leaves a procedure, GRAPHIC switches the hi-resolution screen, SCREENCLEAR clears it, PLOT and UNPLOT set and erase a point, SPRITE writes a bit pattern, INTERRUPT runs a procedure beside the main program, FILLCHAR fills a string, STR converts a number to a string, LISTINIT erases all lists, SST writes a symbol table for the Assembler/Monitor 64.
+pl: Pascal 64. SYS uruchamia kod maszynowy, SEEK wybiera rekord pliku względnego, EXIT wychodzi z procedury, GRAPHIC przełącza ekran wysokiej rozdzielczości, SCREENCLEAR go czyści, PLOT i UNPLOT ustawiają i kasują punkt, SPRITE zapisuje wzór bitów, INTERRUPT uruchamia procedurę obok programu głównego, FILLCHAR wypełnia napis, STR zamienia liczbę na napis, LISTINIT kasuje wszystkie listy, SST zapisuje tablicę symboli dla Assembler/Monitor 64.
+= tan, rnd, length, val
+syn: TAN(x)   RND(x)   LENGTH(s)   VAL(s)
+en: Pascal 64 functions. TAN is the tangent (radians), RND a random number, LENGTH the length of a string, VAL the value of a string of digits.
+pl: Funkcje Pascala 64. TAN to tangens (radiany), RND liczba losowa, LENGTH długość napisu, VAL wartość napisu z cyfr.

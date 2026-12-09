@@ -8,8 +8,9 @@ import "bytes"
 // and a record or class open a region that the next "end" closes. Words in
 // comments are not read; ";" is a statement separator here, not a comment.
 
-// classifyRascal reads the structure of a Rascal line.
-func classifyRascal(line []byte) lineInfo {
+// classifyPas reads the structure of a Rascal or Pascal line; strip cuts the
+// comments of the dialect.
+func classifyPas(line []byte, strip func([]byte) []byte) lineInfo {
 	var li lineInfo
 	i, ind := 0, 0
 	for ; i < len(line); i++ {
@@ -22,7 +23,7 @@ func classifyRascal(line []byte) lineInfo {
 		}
 	}
 	li.indent = ind
-	body := stripRascalComment(line[i:])
+	body := strip(line[i:])
 	if len(body) == 0 || body[0] == '@' {
 		li.blank = len(body) == 0
 		return li

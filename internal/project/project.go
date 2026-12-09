@@ -120,6 +120,7 @@ import (
 	"pagezero/internal/cart"
 	"pagezero/internal/disk"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/pascal"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
@@ -146,6 +147,7 @@ const (
 	LangForth   Language = "forth"
 	LangLogo    Language = "logo" // C64 Logo, runs inside the emulator
 	LangComal   Language = "comal"
+	LangPascal  Language = "pascal" // Oxford Pascal runs inside the emulator; Pascal 64 is editor only
 	defaultName          = "main"
 )
 
@@ -574,16 +576,21 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			if t.Language == LangCart {
 				t.Output = "build/" + t.Name + ".crt"
 			}
-			if t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal {
+			if t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal || t.Language == LangPascal {
 				t.Output = "build/" + t.Name + ".d64"
 			}
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth, LangLogo, LangComal:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth, LangLogo, LangComal, LangPascal:
 		default:
-			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, logo, comal, disk, cart)", t.Language)
+			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, logo, comal, pascal, disk, cart)", t.Language)
 		}
-		if t.Dialect != "" {
+		pasDialect := t.Language == LangPascal || t.Language == LangAuto && len(t.Sources) > 0 && strings.EqualFold(filepath.Ext(t.Sources[0]), ".pas")
+		if t.Dialect != "" && pasDialect {
+			if !pascal.ValidDialect(t.Dialect) {
+				add(field+".dialect", "prj_dialect_pascal", fmt.Sprintf("%q", t.Dialect), "unknown Pascal dialect %q (oxford, pascal64)", t.Dialect)
+			}
+		} else if t.Dialect != "" {
 			if _, ok := basic.DialectByID(t.Dialect); !ok {
 				add(field+".dialect", "prj_dialect", fmt.Sprintf("%q", t.Dialect), "unknown BASIC dialect %q (v2, simons, tsb, tsbneo, basic35, basic7)", t.Dialect)
 			} else if t.Language != LangBASIC && t.Language != LangAuto {
@@ -602,7 +609,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "prj_assembler", fmt.Sprintf("%q (%s)", t.Assembler, strings.Join(Assemblers, ", ")), "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal || t.Language == LangPascal) {
 			add(field+".assembler", "prj_assembler_lang", fmt.Sprintf("%q", t.Language), "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {
@@ -693,7 +700,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 					add(field+".output", "prj_output_forth", "", "a forth target writes a .d64 file")
 				case t.Language == LangComal && ext != ".d64":
 					add(field+".output", "prj_output_comal", "", "a comal target writes a .d64 file")
-				case t.Language != LangDisk && t.Language != LangCart && t.Language != LangForth && t.Language != LangLogo && t.Language != LangComal && ext != ".prg":
+				case t.Language == LangPascal && ext != ".d64":
+					add(field+".output", "prj_output_pascal", "", "a pascal target writes a .d64 file")
+				case t.Language != LangDisk && t.Language != LangCart && t.Language != LangForth && t.Language != LangLogo && t.Language != LangComal && t.Language != LangPascal && ext != ".prg":
 					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71, .d81, .t64 or .tap for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {

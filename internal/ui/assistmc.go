@@ -12,6 +12,7 @@ import (
 	"pagezero/internal/lang/forth"
 	"pagezero/internal/lang/logo"
 	"pagezero/internal/lang/mcassist"
+	"pagezero/internal/lang/pascal"
 	"pagezero/internal/langedit"
 	"pagezero/internal/m6502"
 	"pagezero/internal/project"
@@ -37,6 +38,8 @@ func mcKind(od *openDoc) string {
 		return "logo"
 	case "comal":
 		return "comal"
+	case "pascal":
+		return "pascal"
 	}
 	return ""
 }
@@ -60,6 +63,9 @@ func mcRun(kind string, p *project.Project, path string, src []byte, fs pzbuild.
 	}
 	if kind == "comal" {
 		return comal.Check(src)
+	}
+	if kind == "pascal" {
+		return pascal.Check(src)
 	}
 	return mcassist.Asm(src, asmOptionsFor(p, path, src, fs, scope))
 }
