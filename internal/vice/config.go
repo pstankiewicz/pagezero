@@ -117,6 +117,13 @@ type Config struct {
 	// file; empty attaches nothing.
 	Disk8 string
 
+	// Disk8RO attaches Disk8 read only (-attach8ro): the disk of an
+	// interpreter that the program must not write to.
+	Disk8RO bool
+
+	// Disk9 is a disk image attached to unit 9 at start (-9), read write.
+	Disk9 string
+
 	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
 	// second free loopback port; [Session.TextAddr] is its address. Only the
 	// debugger wants it (for the CPU history, which the binary monitor
@@ -229,12 +236,15 @@ func (c *Config) validate() error {
 	if _, err := SIDArgs(c.SIDChips); err != nil {
 		return err
 	}
-	if c.Disk8 != "" {
-		if !filepath.IsAbs(c.Disk8) || strings.ContainsAny(c.Disk8, "\x00\r\n") {
-			return fmt.Errorf("vice: disk path %q is not an absolute path", c.Disk8)
+	for _, d := range []string{c.Disk8, c.Disk9} {
+		if d == "" {
+			continue
 		}
-		if st, err := os.Stat(c.Disk8); err != nil || !st.Mode().IsRegular() {
-			return fmt.Errorf("vice: disk %q is not a file", c.Disk8)
+		if !filepath.IsAbs(d) || strings.ContainsAny(d, "\x00\r\n") {
+			return fmt.Errorf("vice: disk path %q is not an absolute path", d)
+		}
+		if st, err := os.Stat(d); err != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("vice: disk %q is not a file", d)
 		}
 	}
 	for _, a := range c.ExtraArgs {
@@ -367,7 +377,14 @@ func (c Config) args(port, textPort int, p Program) []string {
 		a = append(a, cart...)
 	}
 	if c.Disk8 != "" {
-		a = append(a, "-8", c.Disk8)
+		if c.Disk8RO {
+			a = append(a, "-attach8ro", c.Disk8)
+		} else {
+			a = append(a, "-8", c.Disk8)
+		}
+	}
+	if c.Disk9 != "" {
+		a = append(a, "-9", c.Disk9)
 	}
 	if sid, err := SIDArgs(c.SIDChips); err == nil {
 		a = append(a, sid...)
