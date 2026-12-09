@@ -44,12 +44,14 @@ const (
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
+	op45   = "opcodes45"
 
-	simonsSrc = "simons"
-	tsbSrc    = "tsb"
-	cbmSrc    = "cbm"
-	x16Src    = "x16"
-	sbasSrc   = "sbasic"
+	simonsSrc  = "simons"
+	tsbSrc     = "tsb"
+	cbmSrc     = "cbm"
+	x16Src     = "x16"
+	basic65Src = "basic65"
+	sbasSrc    = "sbasic"
 )
 
 // Dialects lists the assemblers that have directive pages.
@@ -242,10 +244,14 @@ func Structured(lang, word string) (Doc, bool) {
 }
 
 // machineSrc is the data file of a machine's BASIC: the X16's words have
-// pages of their own (COLOR, CHAR, JOY ... mean other things there).
+// pages of their own (COLOR, CHAR, JOY ... mean other things there), and so
+// have BASIC 65's (only the main ones; the others have no page).
 func machineSrc(d *basic.Dialect) string {
-	if d == basic.X16 {
+	switch d {
+	case basic.X16:
 		return x16Src
+	case basic.BASIC65:
+		return basic65Src
 	}
 	return cbmSrc
 }
@@ -321,11 +327,20 @@ func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (D
 
 // OpcodeCPU is Opcode for a CPU variant. On the 65C02 (Commander X16) the
 // table is the 65C02's, and the pages of STZ, BRA, PHX and the others exist;
-// on the 6502 those mnemonics have no page.
+// on the 6502 those mnemonics have no page. On the 45GS02 (MEGA65) the table
+// adds the prefixed opcodes, and its own words have pages.
 func OpcodeCPU(cpu m6502.Variant, lang, dialect, word string, titleOf func(mnemonic string) string) (Doc, bool) {
 	lang = Lang(lang)
 	f, lbl := load(opSrc), load(lblSrc)
-	e := f.index[strings.ToLower(strings.TrimSpace(word))]
+	w := strings.ToLower(strings.TrimSpace(word))
+	e := f.index[w]
+	// The 45GS02's own words (and its STZ, which stores Z) have pages of
+	// their own, with their own titles; on another CPU they have none.
+	if cpu == m6502.M45GS02 {
+		if f45 := load(op45); f45.index[w] != nil {
+			f, e, titleOf = f45, f45.index[w], nil
+		}
+	}
 	if e == nil || cpu == m6502.NMOS6502 && IsCMOSPage(e.keys[0]) {
 		return Doc{}, false
 	}
@@ -396,6 +411,25 @@ func opcodeTable(cpu m6502.Variant, main string, lbl *file, lang string) (table,
 		}
 		syn := strings.TrimSpace(main + " " + o.Mode.Syntax())
 		b.WriteString("| " + asm.ModeName(o.Mode) + " | `" + syn + "` | $" + hex2(code) + mark + " | " + strconv.Itoa(int(o.Size)) + " | " + cyc + " |\n")
+	}
+	if cpu == m6502.M45GS02 {
+		// The prefixed forms: [zp],Z after $EA, the Q instructions after
+		// $42 $42.
+		for i := range m6502.Prefixed45GS02 {
+			o := &m6502.Prefixed45GS02[i]
+			if o.Mnemonic != main {
+				continue
+			}
+			if !haveFlags {
+				fl, haveFlags = o.Flags, true
+			}
+			code := ""
+			for _, p := range m6502.PrefixBytes(o.Prefix) {
+				code += "$" + hex2(int(p)) + " "
+			}
+			syn := strings.TrimSpace(main + " " + o.Mode.Syntax())
+			b.WriteString("| " + asm.ModeName(o.Mode) + " | `" + syn + "` | " + code + "$" + hex2(int(o.Code)) + " | " + strconv.Itoa(int(o.Size)) + " | " + m6502.CyclesString(int(o.Cycles)) + " |\n")
+		}
 	}
 	if haveFlags {
 		flags = strings.Join(strings.Split(fl.String(), ""), " ")

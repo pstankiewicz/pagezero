@@ -75,7 +75,8 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		}
 		dial := s.asmDialect(od)
 		cpu := s.cpuVariant()
-		if m6502.IsMnemonic(strings.ToLower(w)) || cpu != m6502.NMOS6502 && m6502.IsCMOSMnemonicFold([]byte(w)) {
+		if m6502.IsMnemonic(strings.ToLower(w)) || cpu != m6502.NMOS6502 && m6502.IsCMOSMnemonicFold([]byte(w)) ||
+			cpu == m6502.M45GS02 && m6502.Is45GS02MnemonicFold([]byte(w)) {
 			return helpref.OpcodeCPU(cpu, lang, dial, w, s.opcodeTitle)
 		}
 		return helpref.Directive(lang, dial, w)

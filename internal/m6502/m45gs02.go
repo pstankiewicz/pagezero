@@ -312,6 +312,8 @@ func buildM45Only() map[string]bool {
 	}
 	for code := range Opcodes {
 		delete(m, lowerASCII(Opcodes[code].Mnemonic))
+		// ASR is also the name some assemblers give the NMOS ALR.
+		delete(m, lowerASCII(Opcodes[code].Alias))
 	}
 	return m
 }

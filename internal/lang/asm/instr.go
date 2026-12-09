@@ -143,6 +143,10 @@ func buildTab(v m6502.Variant) instrTab {
 				}
 			}
 		}
+		// The 45GS02's STZ stores the Z register (zero only while Z is 0).
+		if in := t.byName["STZ"]; in != nil {
+			in.Title = "Store Z (45GS02)"
+		}
 	}
 	for name, in := range t.byName {
 		// Insertion sort by mode: at most 8 entries.

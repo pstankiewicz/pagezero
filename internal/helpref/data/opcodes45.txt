@@ -1,0 +1,309 @@
+# 45GS02 (MEGA65) opcodes: the words the 45GS02 adds to the 65C02, and STZ,
+# which stores Z there. Modes, bytes and cycles are read from internal/m6502
+# (MEGA65 Book, 45GS02 appendix); the texts are our own and short.
+= ldz
+syn: LDZ operand
+title.en: Load Z
+title.pl: Ładuj Z
+en: Loads the Z register. Z is also the index of the (zp),Z mode, so keep it 0 when (zp),Z should act like the 6502's (zp).
+pl: Ładuje rejestr Z. Z jest też indeksem trybu (zp),Z, więc trzymaj w nim 0, gdy (zp),Z ma działać jak (zp) 6502.
+= stz
+syn: STZ address
+title.en: Store Z
+title.pl: Zapisz Z
+en: On the 45GS02 STZ stores the Z register, not zero as on the 65C02: it stores zero only while Z is 0 (as after a reset).
+pl: Na 45GS02 STZ zapisuje rejestr Z, a nie zero jak na 65C02: zapisuje zero tylko wtedy, gdy Z wynosi 0 (jak po resecie).
+= cpz
+syn: CPZ operand
+title.en: Compare with Z
+title.pl: Porównaj z Z
+en: Compares Z with the operand and sets carry, zero and negative like CPX.
+pl: Porównuje Z z argumentem i ustawia C, Z i N jak CPX.
+= inz
+syn: INZ
+title.en: Increment Z
+title.pl: Zwiększ Z
+en: Adds 1 to Z.
+pl: Dodaje 1 do Z.
+= dez
+syn: DEZ
+title.en: Decrement Z
+title.pl: Zmniejsz Z
+en: Subtracts 1 from Z.
+pl: Odejmuje 1 od Z.
+= phz
+syn: PHZ
+title.en: Push Z
+title.pl: Odłóż Z
+en: Pushes Z on the stack.
+pl: Odkłada Z na stos.
+= plz
+syn: PLZ
+title.en: Pull Z
+title.pl: Zdejmij Z
+en: Pulls Z from the stack.
+pl: Zdejmuje Z ze stosu.
+= taz
+syn: TAZ
+title.en: Transfer A to Z
+title.pl: Przenieś A do Z
+en: Copies A to Z.
+pl: Kopiuje A do Z.
+= tza
+syn: TZA
+title.en: Transfer Z to A
+title.pl: Przenieś Z do A
+en: Copies Z to A.
+pl: Kopiuje Z do A.
+= tab
+syn: TAB
+title.en: Transfer A to B
+title.pl: Przenieś A do B
+en: Copies A to B, the base page register: zero page modes then address the page B (TAB with A = $00 is the usual zero page).
+pl: Kopiuje A do B, rejestru strony bazowej: tryby strony zerowej adresują wtedy stronę B (TAB z A = $00 to zwykła strona zerowa).
+= tba
+syn: TBA
+title.en: Transfer B to A
+title.pl: Przenieś B do A
+en: Copies B, the base page register, to A.
+pl: Kopiuje B, rejestr strony bazowej, do A.
+= tsy
+syn: TSY
+title.en: Transfer SPH to Y
+title.pl: Przenieś SPH do Y
+en: Copies the high byte of the stack pointer to Y.
+pl: Kopiuje starszy bajt wskaźnika stosu do Y.
+= tys
+syn: TYS
+title.en: Transfer Y to SPH
+title.pl: Przenieś Y do SPH
+en: Copies Y to the high byte of the stack pointer.
+pl: Kopiuje Y do starszego bajtu wskaźnika stosu.
+= cle
+syn: CLE
+title.en: Clear E
+title.pl: Wyczyść E
+en: Clears the E flag: the stack pointer becomes 16 bits wide.
+pl: Czyści flagę E: wskaźnik stosu staje się 16-bitowy.
+= see
+syn: SEE
+title.en: Set E
+title.pl: Ustaw E
+en: Sets the E flag: an 8-bit stack in one page, as on the 6502 (the state after a reset).
+pl: Ustawia flagę E: 8-bitowy stos na jednej stronie, jak na 6502 (stan po resecie).
+= neg
+syn: NEG
+title.en: Negate A
+title.pl: Zaneguj A
+en: Negates A (two's complement: 0 minus A). Two NEG before an instruction make it a 32-bit Q instruction.
+pl: Zmienia znak A (uzupełnienie do dwóch: 0 minus A). Dwa NEG przed instrukcją czynią z niej 32-bitową instrukcję Q.
+= asr
+syn: ASR [operand]
+title.en: Arithmetic shift right
+title.pl: Przesunięcie arytmetyczne w prawo
+en: Shifts right and keeps bit 7 (the sign); bit 0 goes to carry.
+pl: Przesuwa w prawo i zachowuje bit 7 (znak); bit 0 trafia do C.
+= inw
+syn: INW zp
+title.en: Increment word
+title.pl: Zwiększ słowo
+en: Adds 1 to the 16-bit word at zp and zp+1; sets zero and negative from the whole word.
+pl: Dodaje 1 do 16-bitowego słowa pod zp i zp+1; ustawia Z i N według całego słowa.
+= dew
+syn: DEW zp
+title.en: Decrement word
+title.pl: Zmniejsz słowo
+en: Subtracts 1 from the 16-bit word at zp and zp+1.
+pl: Odejmuje 1 od 16-bitowego słowa pod zp i zp+1.
+= asw
+syn: ASW address
+title.en: Arithmetic shift word left
+title.pl: Przesuń słowo w lewo
+en: Shifts the 16-bit word at address left; bit 15 goes to carry.
+pl: Przesuwa 16-bitowe słowo pod adresem w lewo; bit 15 trafia do C.
+= row
+syn: ROW address
+title.en: Rotate word left
+title.pl: Obróć słowo w lewo
+en: Rotates the 16-bit word at address left through carry.
+pl: Obraca 16-bitowe słowo pod adresem w lewo przez C.
+= phw
+syn: PHW #word | PHW address
+title.en: Push word
+title.pl: Odłóż słowo
+en: Pushes a 16-bit word: the immediate value or the word at address.
+pl: Odkłada na stos 16-bitowe słowo: wartość natychmiastową albo słowo spod adresu.
+= rtn
+syn: RTN #n
+title.en: Return and drop n bytes
+title.pl: Powrót i zdjęcie n bajtów
+en: Returns from a subroutine like RTS and then drops n more bytes from the stack (the arguments the caller pushed).
+pl: Wraca z podprogramu jak RTS, a potem zdejmuje ze stosu jeszcze n bajtów (argumenty odłożone przez wywołującego).
+= bsr
+syn: BSR label
+title.en: Branch to subroutine
+title.pl: Skok do podprogramu
+en: Calls a subroutine like JSR, with a 16-bit relative offset, so the code stays relocatable.
+pl: Wywołuje podprogram jak JSR, z 16-bitowym przesunięciem względnym, więc kod pozostaje przesuwalny.
+= map
+syn: MAP
+title.en: Set the memory map
+title.pl: Ustaw mapę pamięci
+en: Sets the memory map from A, X, Y and Z (the offsets of the 8 KB blocks); interrupts stay off until EOM.
+pl: Ustawia mapę pamięci z A, X, Y i Z (przesunięcia bloków 8 KB); przerwania są wyłączone do EOM.
+= eom
+syn: EOM
+title.en: End of mapping
+title.pl: Koniec mapowania
+en: End of mapping: lets interrupts in again after MAP. $EA is the 6502's NOP; on the 45GS02 it is also the prefix that turns (zp),Z into the flat [zp],Z.
+pl: Koniec mapowania: po MAP znów dopuszcza przerwania. $EA to NOP 6502; na 45GS02 to także przedrostek, który zmienia (zp),Z w płaskie [zp],Z.
+= lbpl
+syn: LBPL label
+title.en: Long branch if plus
+title.pl: Długi skok, gdy plus
+en: Branches if plus (N clear), with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy plus (N wyczyszczona), z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbmi
+syn: LBMI label
+title.en: Long branch if minus
+title.pl: Długi skok, gdy minus
+en: Branches if minus (N set), with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy minus (N ustawiona), z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbvc
+syn: LBVC label
+title.en: Long branch if overflow clear
+title.pl: Długi skok, gdy V wyczyszczona
+en: Branches if overflow clear, with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy V wyczyszczona, z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbvs
+syn: LBVS label
+title.en: Long branch if overflow set
+title.pl: Długi skok, gdy V ustawiona
+en: Branches if overflow set, with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy V ustawiona, z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbcc
+syn: LBCC label
+title.en: Long branch if carry clear
+title.pl: Długi skok, gdy C wyczyszczona
+en: Branches if carry clear, with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy C wyczyszczona, z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbcs
+syn: LBCS label
+title.en: Long branch if carry set
+title.pl: Długi skok, gdy C ustawiona
+en: Branches if carry set, with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy C ustawiona, z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbne
+syn: LBNE label
+title.en: Long branch if not equal
+title.pl: Długi skok, gdy różne
+en: Branches if not equal (Z clear), with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy różne (Z wyczyszczona), z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbeq
+syn: LBEQ label
+title.en: Long branch if equal
+title.pl: Długi skok, gdy równe
+en: Branches if equal (Z set), with a 16-bit offset: any target in the 64 KB.
+pl: Skacze, gdy równe (Z ustawiona), z 16-bitowym przesunięciem: dowolny cel w 64 KB.
+= lbra
+syn: LBRA label
+title.en: Long branch always
+title.pl: Długi skok zawsze
+en: Branches always, with a 16-bit offset: a relocatable JMP.
+pl: Skacze zawsze, z 16-bitowym przesunięciem: przesuwalny JMP.
+= ldq
+syn: LDQ operand
+title.en: Load Q
+title.pl: Ładuj Q
+en: Loads 32 bits into Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Ładuje 32 bity do Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= stq
+syn: STQ address
+title.en: Store Q
+title.pl: Zapisz Q
+en: Stores the 32 bits of Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Zapisuje 32 bity Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= adcq
+syn: ADCQ operand
+title.en: Add to Q
+title.pl: Dodaj do Q
+en: Adds 32 bits and carry to Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Dodaje 32 bity i C do Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= sbcq
+syn: SBCQ operand
+title.en: Subtract from Q
+title.pl: Odejmij od Q
+en: Subtracts 32 bits and the borrow from Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Odejmuje 32 bity i pożyczkę od Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= andq
+syn: ANDQ operand
+title.en: AND with Q
+title.pl: AND z Q
+en: ANDs 32 bits into Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Iloczyn logiczny 32 bitów z Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= orq
+syn: ORQ operand
+title.en: OR with Q
+title.pl: OR z Q
+en: ORs 32 bits into Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Suma logiczna 32 bitów z Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= eorq
+syn: EORQ operand
+title.en: Exclusive OR with Q
+title.pl: EOR z Q
+en: Exclusive-ORs 32 bits into Q. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Różnica symetryczna 32 bitów z Q. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= cpq
+syn: CPQ operand
+title.en: Compare with Q
+title.pl: Porównaj z Q
+en: Compares Q with 32 bits and sets the flags like CMP. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Porównuje Q z 32 bitami i ustawia flagi jak CMP. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= bitq
+syn: BITQ address
+title.en: Test bits with Q
+title.pl: Testuj bity z Q
+en: Tests 32 bits against Q like BIT. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Testuje 32 bity względem Q jak BIT. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= aslq
+syn: ASLQ [address]
+title.en: Shift Q left
+title.pl: Przesuń Q w lewo
+en: Shifts 32 bits left. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Przesuwa 32 bity w lewo. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= lsrq
+syn: LSRQ [address]
+title.en: Shift Q right
+title.pl: Przesuń Q w prawo
+en: Shifts 32 bits right. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Przesuwa 32 bity w prawo. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= rolq
+syn: ROLQ [address]
+title.en: Rotate Q left
+title.pl: Obróć Q w lewo
+en: Rotates 32 bits left through carry. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Obraca 32 bity w lewo przez C. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= rorq
+syn: RORQ [address]
+title.en: Rotate Q right
+title.pl: Obróć Q w prawo
+en: Rotates 32 bits right through carry. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Obraca 32 bity w prawo przez C. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= asrq
+syn: ASRQ [address]
+title.en: Arithmetic shift Q right
+title.pl: Przesunięcie arytmetyczne Q w prawo
+en: Shifts 32 bits right and keeps the sign. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Przesuwa 32 bity w prawo z zachowaniem znaku. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= inq
+syn: INQ [address]
+title.en: Increment Q
+title.pl: Zwiększ Q
+en: Adds 1 to 32 bits. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Dodaje 1 do 32 bitów. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
+= deq
+syn: DEQ [address]
+title.en: Decrement Q
+title.pl: Zmniejsz Q
+en: Subtracts 1 from 32 bits. Q is A, X, Y and Z as one 32-bit number (A the low byte). The assembler writes the NEG NEG ($42 $42) prefix.
+pl: Odejmuje 1 od 32 bitów. Q to A, X, Y i Z jako jedna liczba 32-bitowa (A to najmłodszy bajt). Asembler dopisuje przedrostek NEG NEG ($42 $42).
