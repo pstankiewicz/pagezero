@@ -123,7 +123,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdDebugSwitchTarget, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
-		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame:
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame,
+		ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList:
 		return session
 	case ide.CmdRestartProgram:
 		return hasProject
@@ -154,7 +155,11 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdAsmTestRun:
 		return code && !s.asmt.running
 	case ide.CmdAsmTestClear:
-		return len(s.asmt.probs) > 0 || s.asmt.running
+		return len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running
+	case ide.CmdGameTestRecord:
+		return s.ws.Project != nil && s.gt.rec == nil && !s.gt.running
+	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
+		return s.gt.rec != nil
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:
 		return gfxTab
 	case ide.CmdGfxExportPointers:
@@ -337,12 +342,13 @@ func (s *state) initMenu() {
 		}},
 		{s.tr.T("menu_build"), func() []menuItem {
 			return join(cmds(ide.CmdBuild, ide.CmdRebuild, ide.CmdRebuildAll, ide.CmdRun, ide.CmdStop, ide.CmdRestartProgram, ide.CmdApplyChanges, ide.CmdApplyChangesJump, ide.CmdToggleViceSound, ide.CmdRunUltimate, ide.CmdTestUltimate, ide.CmdCheckUltimate), sepItem,
-				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear), sepItem,
+				cmds(ide.CmdAsmTestRun, ide.CmdAsmTestClear, ide.CmdGameTestRecord, ide.CmdGameTestStop, ide.CmdGameTestAddAssert), sepItem,
 				cmds(ide.CmdPrgExportListing, ide.CmdPrgExportSource))
 		}},
 		{s.tr.T("menu_debug"), func() []menuItem {
 			return join(cmds(ide.CmdDebug, ide.CmdContinue, ide.CmdPause), sepItem,
 				cmds(ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut, ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdDebugSwitchTarget), sepItem,
+				cmds(ide.CmdStepBack, ide.CmdStepBackOver, ide.CmdRunBack, ide.CmdRewindList), sepItem,
 				cmds(ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI), sepItem,
 				cmds(ide.CmdToggleBreakpoint), sepItem,
 				cmds(ide.CmdSnapshotSave, ide.CmdSnapshotRestore, ide.CmdSnapshotList), sepItem,
@@ -379,7 +385,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdMusicTracker, ide.CmdMusicExport, ide.CmdMusicSIDChips), sepItem, cmds(ide.CmdSFXExport))
 		}},
 		{s.tr.T("menu_help"), func() []menuItem {
-			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpKeymap, ide.CmdHelpAbout)
+			return cmds(ide.CmdHelpSymbol, ide.CmdHelpInsertExample, ide.CmdHelpTutorials, ide.CmdHelpExamples, ide.CmdHelpEncyclopedia, ide.CmdHelpGuidance, ide.CmdHelpResetHints, ide.CmdHelpKeymap, ide.CmdHelpAbout)
 		}},
 	}
 	m.titles = make([]string, len(m.tops))

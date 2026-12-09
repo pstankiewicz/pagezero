@@ -212,6 +212,14 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_stepInto")
 	case ide.CmdStepOut:
 		return s.tr.T("cmd_stepOut")
+	case ide.CmdStepBack:
+		return s.tr.T("cmd_debug_stepBack")
+	case ide.CmdStepBackOver:
+		return s.tr.T("cmd_debug_stepBackOver")
+	case ide.CmdRunBack:
+		return s.tr.T("cmd_debug_runBack")
+	case ide.CmdRewindList:
+		return s.tr.T("cmd_debug_rewind")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
 	case ide.CmdStepFrame:
@@ -302,6 +310,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_test_run")
 	case ide.CmdAsmTestClear:
 		return s.tr.T("cmd_test_clear")
+	case ide.CmdGameTestRecord:
+		return s.tr.T("cmd_test_recordGame")
+	case ide.CmdGameTestStop:
+		return s.tr.T("cmd_test_stopRecording")
+	case ide.CmdGameTestAddAssert:
+		return s.tr.T("cmd_test_addAssertion")
 	case ide.CmdGfxImport:
 		return s.tr.T("cmd_gfx_import")
 	case ide.CmdGfxOpen:
@@ -336,6 +350,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_resetHints")
 	case ide.CmdHelpExamples:
 		return s.tr.T("cmd_help_examples")
+	case ide.CmdHelpEncyclopedia:
+		return s.tr.T("cmd_help_encyclopedia")
 	case ide.CmdHelpTutorials:
 		return s.tr.T("cmd_help_tutorials")
 	case ide.CmdHelpInsertExample:

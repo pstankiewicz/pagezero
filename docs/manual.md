@@ -1042,6 +1042,42 @@ A test builds all of them, and checks that the assembly ones give the same
 bytes with the real ACME or 64tass when those are installed. The sources are
 embedded deflated (about 38 KB in the binary).
 
+### 7.8b Encyclopedia
+
+**Help > Encyclopedia** (also in the command palette) opens a built-in C64
+encyclopedia of code, tricks and mechanisms, in English and Polish. Type in
+the search box to find entries by words, tags, addresses (`$d012`, `d012`
+or `53266`) or mnemonics (`lax`); Polish letters can be typed without
+diacritics. The tag button narrows the list. Up and Down move in the list,
+Page Up and Page Down scroll the entry, Escape closes the window.
+
+An entry has a short summary, the idea, a step-by-step walkthrough, an
+evolution table, pitfalls, references and related entries. Links open the
+linked entry; **Back** returns. Screenshots show the step running in VICE.
+
+Every code block is the whole source of a step, and every step is a small
+project that builds with the built-in assembler. Under each block:
+
+- **Insert at cursor** puts the code at the caret of the editor shown.
+- **Open step as project** asks for a folder (an empty folder is used as it
+  is, a folder with files gets the subfolder `pagezero-<entry>-<step>`), writes
+  the step there and opens it.
+- **Run step** builds the step in a temporary folder and runs it in VICE. The
+  open project is not changed.
+
+The evolution table compares the steps: the cycles the routine takes (the
+same number the step's `; @test` line checks with Run 6502 Tests), the
+cycles of one pass of its loop as the gutter adds them up, and its size in
+bytes. The numbers are checked against the code by PageZero's own tests.
+
+When **F1** shows a memory cell or a mnemonic that an entry is about, the
+help page ends with "In the encyclopedia" and the entries' titles, and the
+panel has an **Encyclopedia** button that opens the window searching for it.
+
+The encyclopedia is read from the program the first time the window opens;
+until then it uses no memory. The format of the entries is in
+`docs/encyclopedia.md`.
+
 ### 7.9 Tools and emulators
 
 `Tools > Tools and Emulators…` (also in the command palette) lists every
@@ -3076,6 +3112,42 @@ function or label) runs it with a breakpoint at its entry and its RTS and
 reports cycles, raster lines and frames (the average over
 `debug.measure_calls` calls); F6 cancels.
 
+**Going back (rewind).** In a VICE debug session of machine code or BASIC,
+PageZero records a VICE snapshot at every stop and every second while the
+program runs, and can go back:
+
+- `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
+  Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
+  the start of the previous line.
+- `Debug > Step Back Over` (Alt+Shift+F10; JetBrains Alt+Shift+F8; macOS
+  Cmd+Alt+Shift+O) goes back over a subroutine that has just returned (to its
+  JSR) or an interrupt that has just ended; elsewhere it is Step Back.
+- `Debug > Run Back to Cursor or Breakpoint` (Alt+Shift+F5; JetBrains
+  Alt+Shift+F9; macOS Cmd+Alt+Shift+R) goes back to the last time the
+  program was about to run the caret's line or hit an enabled breakpoint or
+  watchpoint. It searches at most about 20 seconds of C64 time back. With a
+  load or store watchpoint, a condition or a BASIC line breakpoint enabled it
+  has to stop at every hit on the way and is much slower in a busy loop.
+- The **Rewind** tab of the dock (`Debug > Rewind List`) lists the recorded
+  points, newest first, with the cycle, PC, why it was recorded and the
+  source line; `>` marks where you are. A click goes there exactly.
+
+After going back, the registers, memory, disassembly and source line show
+the machine as it was; running or stepping from there continues from that
+point (the recorded points after it are dropped). Going back to an
+instruction between two recorded points replays the program from the
+earlier point at full speed; this is exact unless something came from
+outside the machine since then: keys typed or a joystick moved in the VICE
+window, or a change made in VICE's own monitor or menus. PageZero checks
+the registers and the cycle after every replay; if they differ it says the
+replay diverged and stays where it was. The snapshots are files in a private
+temporary folder (about 190 KB each for a C64 with the 1541 emulated),
+deleted when the session ends; `[debug] rewind_memory_mb` (default 64)
+bounds them and `[debug] rewind = false` turns rewinding off. The profiler
+counts replayed instructions again, and Run Back ignores ignore counts.
+Not available for the Commander X16, the MEGA65 and the guest languages.
+Design and measurements: [`docs/reverse-debugging.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/reverse-debugging.md).
+
 **Known limits.** cc65 stack locals are found by running the start of the
 function on a copy of memory (both ways of each branch, see
 [`docs/c-compilers.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/c-compilers.md)); the variables of a nested block are not in cc65's debug
@@ -4651,3 +4723,14 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   input methods, touchpad gestures) to differ.
 
 Report problems with the version, the system and the message text.
+
+### 10.1a Game tests (recorded input)
+
+`Build > Record Game Test` starts the built program in VICE and records your
+joystick and typed keys frame by frame; `Build > Stop Recording` writes
+`tests/play.gametest.toml`. Add assertions (`Build > Add Screen Assertion to
+Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
+run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
+replayed in VICE and the Problems panel shows the frame and the difference of a
+failed assertion. The format, the method and the limits are in
+[game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.

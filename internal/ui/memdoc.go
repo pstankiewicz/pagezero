@@ -1,15 +1,18 @@
 package ui
 
 import (
+	"fmt"
 	"image"
 	"strings"
 
 	"pagezero/internal/addrref"
 	"pagezero/internal/cheaders"
 	"pagezero/internal/editor/view"
+	"pagezero/internal/encyclopedia"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/langedit"
+	"pagezero/internal/m6502"
 	"pagezero/internal/memdoc"
 )
 
@@ -316,6 +319,7 @@ func (s *state) showMemRef(od *openDoc, r addrref.Ref) {
 	s.showHelp(title, s.memMarkdown(od, r, false))
 	if r.Known {
 		s.help.cell = r.Addr + 1
+		s.encRelated(encyclopedia.RelatedToAddress(r.Addr), fmt.Sprintf("$%04x", r.Addr))
 	}
 }
 
@@ -337,6 +341,11 @@ func (s *state) helpSymbol() {
 	}
 	if d, ok := s.helpRefAt(od, off); ok {
 		s.showDoc(d)
+		if od.doc.Lang.ID == "asm" {
+			if m := strings.ToLower(d.Title); m6502.IsMnemonic(m) {
+				s.encRelated(encyclopedia.RelatedToMnemonic(m), m)
+			}
+		}
 		return
 	}
 	if p := s.langProvider(od); p != nil {

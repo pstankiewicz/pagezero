@@ -1,0 +1,190 @@
+# The encyclopedia
+
+Help > Encyclopedia is a built-in, searchable C64 encyclopedia of code,
+tricks and mechanisms, in English and Polish. Every entry explains an idea,
+walks through runnable steps, shows how an algorithm evolves with exact cycle
+counts, lists pitfalls and references, and links to related entries.
+Package `internal/encyclopedia` holds the data, the parser, the validation and
+the search index; `internal/ui/encwin.go` is the window; `tools/encshots`
+makes the screenshots.
+
+## Content rules
+
+- Written for PageZero, in our own words, from official documentation (the
+  C64 Programmer's Reference Guide, the VIC-II, SID and CIA data sheets, the
+  KERNAL documentation, 6502 references) and from studying code that is
+  available online. Nothing is copied verbatim, code included. Material under
+  a licence that allows inclusion would need an attribution in
+  `THIRD_PARTY_NOTICES.md`; the first batch uses none.
+- Every code block is the whole main source of a step, and every step is a
+  real PageZero project that builds with the built-in assembler (ACME syntax)
+  and runs unchanged. There are no excerpts. ACME and 64tass variants are not
+  written by hand; the tests compare every step with a real ACME build when
+  ACME is installed.
+- Polish may be shorter than English but complete. Loanwords stay (sprite,
+  raster, IRQ).
+
+## Format
+
+One file per entry: `internal/encyclopedia/data/<id>.txt`, embedded deflated
+as `<id>.txt.z` (a new entry needs an empty `.z` file once; then
+`go run ./tools/zdata`). Lines starting with `#` in the header are comments.
+
+```
+id: raster-irq
+order: 30                      # place in the list
+title.en: Raster interrupts: the basics
+title.pl: Przerwania rastra: podstawy
+summary.en: ...
+summary.pl: ...
+tags: raster, irq, vic-ii
+machine: c64
+addresses: $d011-$d012, $d019   # F1 on these cells lists the entry
+mnemonics: sei, cli, rti        # F1 on these mnemonics lists the entry
+related: screen-clear, charset
+
+== idea.en / == idea.pl
+== steps.en / == steps.pl
+== pitfalls.en / == pitfalls.pl
+== evolution
+evo: 02 test=clear cycles=6257 loop=24 size=18
+en: Four slices of 250, STA abs,X
+pl: Cztery części po 250, STA abs,X
+== refs
+- C64 Programmer's Reference Guide, chapter 3
+
+=== steps/01/src/main.asm
+(the source of step 01)
+=== steps/02/src/main.asm
+...
+```
+
+The text sections use a small markup read line by line: `### Title` is a
+subheading, `- ` a bullet, `@code NN` the main source of step NN as a code
+block, `@shot NN` the screenshot of step NN, anything else a paragraph
+(lines up to a blank one are joined). Inside paragraphs `[[id]]` links to an
+entry (shown with its title) and backticks mark code.
+
+A step is the folder `steps/NN/` of the entry. It must have `src/main.asm`;
+`pagezero.toml` (one target `main`, `assembler = "zpasm"`) and `README.md` are
+generated when the step has none. A step that needs a disk target brings its
+own `pagezero.toml`.
+
+## Evolution tables and cycle counts
+
+Each `evo:` row names a step and a `@test` of that step's source (the 6502
+unit-test directive of `internal/asmtest`, so the user can run it with Run
+6502 Tests). The numbers are checked by `TestEvolutionMatchesTheCode`:
+
+- `cycles=` is what the test's routine takes from its first instruction to
+  its RTS, run on the 6502 core of the unit tests (the `@test` line also has
+  `cycles=N`, so the user sees the same number).
+- `loop=` is the sum of the gutter's cycle column over the lines between the
+  markers `; [loop]` and `; [/loop]` of the source, computed by the gutter's
+  own service: the base cycles of one pass, without the extra cycle of a
+  taken branch or a page cross.
+- `size=` is the bytes between `; [routine]` and `; [/routine]`.
+
+The marker lines are hidden in code blocks and in Insert at cursor. After a
+code change, `PAGEZERO_ENC_FIX=1 go test ./internal/encyclopedia -run
+Evolution` writes the measured numbers into the rows and the `@test` lines
+(then run `go run ./tools/zdata`); prose that quotes a number is checked by
+hand.
+
+## Screenshots
+
+`go run ./tools/encshots [-entry id]` builds every step named by `@shot`,
+runs it in x64sc (sound on the dummy device, the binary monitor on
+127.0.0.1), waits (`-wait`, default 6 s), reads the screen with the monitor's
+display command and saves `data/shots/<id>-<step>.png`: the 320x200 picture
+with 32 and 24 pixels of border, 16-colour palettized (4 bits a pixel, Pepto
+colours). The first nine shots are 0.4 to 2.8 KB each. The tool is run by
+hand, never by the tests; the images come only from the entries' own code.
+
+## Loading and memory
+
+Nothing is read at start-up. `encyclopedia.Load` inflates and parses every
+entry and builds the index the first time the window opens (a few
+milliseconds for the first batch). `encyclopedia.Headers` inflates each file
+only up to its first section and keeps the metadata, for F1; it does not
+load the catalogue (tested). The window keeps the decoded screenshots of the
+shown entry only. The first batch: about 76 KB of text, 36 KB embedded
+(6 KB of it screenshots).
+
+## Search
+
+An inverted index built at load (`index.go`): every word of the titles,
+summaries, tags, text, evolution labels and step code points to the entries
+that have it, weighted by where it was found (title 20, tag 12, metadata
+addresses and mnemonics 10, summary 6, heading 4, text 2, code 1). Words are
+lower case with Polish diacritics folded (`zrodlo` finds `źródło`).
+Addresses are kept as `$xxxx`; a query of `d012`, `53266` or `0xd012` also
+searches `$d012`. Address ranges of the metadata are indexed address by
+address up to 256 addresses. In code, mnemonics count only in instruction
+position. A query matches entries that have every word; the last word also
+matches as a prefix (binary search in the sorted keys). The rank is the sum
+of the scores, then the entry order. Everything is a linear scan; no regular
+expressions.
+
+## Window
+
+Help > Encyclopedia (command `help.encyclopedia`, also in the palette): a
+search box, a tag filter (click to cycle), the list, and the entry as
+monospace text that scrolls (wheel, Page Up/Down; Up/Down move in the list).
+Sections: summary, the idea, step by step (code blocks and screenshots),
+evolution table, pitfalls, references, related entries. Links open the
+linked entry; Back returns. Each code block has:
+
+- **Insert at cursor**: the code at the caret of the shown editor;
+- **Open step as project**: the native folder dialog; an empty folder is used
+  as it is, a folder with files gets the subfolder `pagezero-<id>-<step>`;
+- **Run step**: the step is written to a temporary folder and built and run
+  in VICE through the normal run path; the open project is not changed. The
+  previous run's folder is removed at the next run.
+
+F1 on a memory cell or a mnemonic whose entry metadata names it appends "In
+the encyclopedia" with the titles to the help page, and the panel gets an
+Encyclopedia button that opens the window searching for that address or
+mnemonic.
+
+## Tests
+
+- format and validation: both titles and summaries, tags, machine, every
+  section in both languages, valid links and related entries, every `@code`
+  and `@shot` names an existing step and every step is shown in both
+  languages, screenshots exist, safe step paths;
+- every step builds with the built-in assembler, and with ACME to the same
+  bytes when ACME is on PATH;
+- every `@test` passes; evolution numbers match the code (above);
+- search: ranking, AND and prefix, addresses in several forms, mnemonics,
+  diacritics, a linear-time check on a large input;
+- lazy load: `Headers` does not load; the UI test with a synthetic catalogue
+  does not load the embedded one;
+- embedded size report (`TestEmbeddedSize`, cap 1 MB);
+- UI render test with synthetic entries (rows, search, links, Back, scroll);
+- `PAGEZERO_VICE_TESTS=1`: nine steps run in x64sc and a memory condition is
+  checked for each; the double interrupt of three steps is stopped at its
+  label `stable` in 20 frames, which must show the same raster line and
+  cycle; the multiplexer is stopped at `main` in 10 frames, where `order`
+  must be a permutation sorted by Y.
+- `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
+  cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
+  of delay and prints the line and cycle at a label in VICE for each.
+
+## Content
+
+First batch (9 entries): fast screen clear; 8-bit multiplication; 16-bit
+division; random numbers; zero page and self-modifying code; raster
+interrupt basics; sprite basics; character sets and custom fonts; illegal
+opcodes (LAX, SAX, DCP).
+
+Second batch (3 entries): stable raster (double interrupt, screen off);
+raster bars (polling, stable 63-cycle loop, moving bars); sprite
+multiplexer (16 sprites on 8; selection sort, then insertion sort on last
+frame's order; the border shows the sort time).
+
+Next batches, in this order: smooth scrolling (hardware scroll and character shift, then
+double buffering), bitmap plotting (naive address arithmetic to tables),
+SID basics (ADSR and a sound effect), KERNAL file load and save (a step with
+a disk target), opening the top and bottom border, then the side border if
+it can be verified in VICE.

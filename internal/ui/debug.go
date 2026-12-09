@@ -37,6 +37,7 @@ func (s *state) registerDebugCommands() {
 	s.registerViceCommands()
 	s.registerMeasureCommands()
 	s.registerProfileCommands()
+	s.registerRewindCommands()
 }
 
 // toggleStopOn turns the stop at BRK, IRQ or NMI on or off.
@@ -457,6 +458,8 @@ func (s *state) reasonText(r debugger.Reason) string {
 		return s.tr.T("dbg_reason_start")
 	case debugger.ReasonBasicVar:
 		return s.tr.T("dbg_reason_basicvar")
+	case debugger.ReasonRewind:
+		return s.tr.T("dbg_reason_rewind")
 	}
 	return s.tr.T("dbg_reason_other")
 }

@@ -79,6 +79,14 @@ const (
 	CmdToggleBreakpoint  Command = "breakpoint.toggle"
 	CmdToggleDebugDock   Command = "debug.panels.toggle"
 
+	// Reverse debugging (docs/reverse-debugging.md): one instruction back (one
+	// BASIC line in BASIC), back over a subroutine that just returned, back to
+	// the caret's line or a breakpoint, and the Rewind tab of the dock.
+	CmdStepBack     Command = "debug.stepBack"
+	CmdStepBackOver Command = "debug.stepBackOver"
+	CmdRunBack      Command = "debug.runBack"
+	CmdRewindList   Command = "debug.rewind"
+
 	// The snapshot commands save the state of VICE under a time stamp,
 	// restore the newest one, and show the list (a tab of the debug dock).
 	CmdSnapshotSave    Command = "snapshot.save"
@@ -172,6 +180,15 @@ const (
 	// lists the results in the Problems panel; CmdAsmTestClear removes them.
 	CmdAsmTestRun   Command = "test.run"
 	CmdAsmTestClear Command = "test.clear"
+
+	// The recorded-input game tests (package gametest). Run 6502 Tests also
+	// replays the tests/*.gametest.toml files of the project. Record Game
+	// starts the built program in VICE and records the play; Stop Recording
+	// ends it and writes the test file; Add Assertion adds a check of the
+	// current screen to the recording.
+	CmdGameTestRecord    Command = "test.recordGame"
+	CmdGameTestStop      Command = "test.stopRecording"
+	CmdGameTestAddAssert Command = "test.addAssertion"
 
 	// The File menu.
 	CmdFileNew        Command = "file.new"
@@ -315,6 +332,8 @@ const (
 	CmdHelpTutorials  Command = "help.tutorials"
 	// CmdHelpExamples opens the Examples window.
 	CmdHelpExamples Command = "help.examples"
+	// CmdHelpEncyclopedia opens the Encyclopedia window.
+	CmdHelpEncyclopedia Command = "help.encyclopedia"
 
 	// CmdEditContextMenu opens the editor's context menu at the caret (the
 	// keyboard way to a right click).
@@ -338,8 +357,9 @@ var AllCommands = []Command{
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
-	CmdAsmTestRun, CmdAsmTestClear,
+	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
@@ -348,7 +368,7 @@ var AllCommands = []Command{
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
-	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

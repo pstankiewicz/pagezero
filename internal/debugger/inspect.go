@@ -191,6 +191,7 @@ func (s *Session) SetRegister(ctx context.Context, name string, value uint16) er
 	s.mu.Unlock()
 	s.broadcast()
 	s.emit(Event{Kind: EventStopped, State: Stopped, Stop: &cp})
+	s.rwModified(cctx, c)
 	return nil
 }
 
@@ -371,6 +372,7 @@ func (s *Session) WriteMemory(ctx context.Context, bank string, addr uint16, dat
 		}
 	}
 	s.mu.Unlock()
+	s.rwModified(cctx, c)
 	return nil
 }
 
@@ -396,13 +398,19 @@ func (s *Session) WithHalted(ctx context.Context, f func(h Halted) error) error 
 	}
 	cctx, cancel := s.callCtx(ctx)
 	defer cancel()
-	return f(&heldCPU{s: s, c: c, ctx: cctx})
+	h := &heldCPU{s: s, c: c, ctx: cctx}
+	err = f(h)
+	if h.wrote {
+		s.rwModified(cctx, c)
+	}
+	return err
 }
 
 type heldCPU struct {
-	s   *Session
-	c   *binmon.Client
-	ctx context.Context
+	s     *Session
+	c     *binmon.Client
+	ctx   context.Context
+	wrote bool // memory was written: the rewind timeline needs a new point
 }
 
 func (h *heldCPU) PC() (uint16, error) {
@@ -435,6 +443,7 @@ func (h *heldCPU) Write(bank string, addr uint16, data []byte) error {
 	if err := h.c.MemorySet(h.ctx, binmon.MemMain, id, addr, data, false); err != nil {
 		return err
 	}
+	h.wrote = true
 	h.s.mu.Lock()
 	for a := int(addr); a < int(addr)+len(data); a++ {
 		k := cacheKey{id, uint8(a >> 8)}

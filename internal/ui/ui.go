@@ -189,6 +189,7 @@ type state struct {
 	gd   guideUI // the hint strip
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
+	enc  encWin  // the encyclopedia window
 	sid  sidUI   // the SID panel: player, HVSC browser, keyboard
 
 	// The C language server (clangd), see lsp.go.
@@ -227,6 +228,7 @@ type state struct {
 	td     *toolDlg           // the open tool dialog (tables, gradients, text, calculator)
 	lint   []problems.Problem // findings of the 6502 performance lint
 	asmt   asmTestState       // the 6502 unit tests
+	gt     gameTestState      // the recorded-input game tests
 	sym    symState
 	refJob *refJob
 	// infoOverride replaces the build's address map in tests.
@@ -666,6 +668,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutExamples(gtx)
+	s.layoutEncyclopedia(gtx)
 	s.layoutSettings(gtx)
 	s.layoutTools(gtx)
 	s.layoutRecords(gtx)

@@ -31,6 +31,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   turn on for the session. ACME's report is now read at the logical
   addresses of `!pseudopc` blocks.
 
+- Recorded-input game tests: `Build > Record Game Test` records a play session
+  (joystick and typed keys, frame by frame) in VICE into
+  `tests/*.gametest.toml`; Run 6502 Tests replays these files
+  deterministically and checks memory, screen text, registers and the PC at
+  given frames, with the frame and the difference of a failure in the Problems
+  panel. Joystick input is written through CIA 1 (VICE has no monitor command
+  for it). Caps in `[gametest]` of the settings. See `docs/game-tests.md`.
+
 - Import from C64 Studio and CBM prg Studio: command `file.importProject`
   (File menu and palette) reads a C64 Studio solution (`.s64`) or project
   (`.c64`) or a CBM prg Studio project (`.cbmprj`) and writes a PageZero
@@ -51,6 +59,22 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   (into a new subfolder when the chosen one is not empty) and "Run" (from a
   temporary folder). English and Polish titles. Embedded deflated: about 38 KB
   in the binary (24.44 MB to 24.52 MB with the window).
+
+- **Encyclopedia** (Help > Encyclopedia, palette, F1): a built-in C64
+  encyclopedia in English and Polish with search (words, tags, addresses,
+  mnemonics; Polish letters without diacritics), a tag filter, links and
+  Back. Every code block is a runnable step project: Insert at cursor, Open
+  step as project, Run step (temporary folder, VICE; the open project stays).
+  Screenshots from the steps running in VICE; evolution tables with cycle
+  counts checked against the code by the tests. First nine entries: fast
+  screen clear, 8-bit multiplication, 16-bit division, random numbers, zero
+  page and self-modifying code, raster interrupts, sprites, character sets,
+  illegal opcodes; then stable raster (double interrupt), raster bars and a
+  sprite multiplexer with a sorting evolution. F1 on a memory cell or
+  mnemonic lists related entries. `tools/encshots` makes the screenshots;
+  format in `docs/encyclopedia.md`.
+- The binary and package size budget is 40 MB (was 25 MB).
+
 - VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
   palette) that run a VICE C64 or C128 session for one frame and show, per
   raster line, the VIC-II registers, bad lines, interrupt lines and every
@@ -66,6 +90,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   is data, and the project is built and compared with the original. An
   optional trace in VICE (profiler) marks the instructions that ran as
   code. The machine is guessed (C64, VIC-20, Plus/4, C128, X16) or chosen.
+
+- Reverse debugging in VICE debug sessions: Step Back (one instruction, or
+  one BASIC line), Step Back Over (over a subroutine or interrupt that just
+  returned), Run Back to Cursor or Breakpoint, and the Rewind tab with the
+  recorded points. A VICE snapshot is recorded at every stop and every
+  second of running (files in a private temporary folder, `[debug]
+  rewind_memory_mb`, default 64); points in between are reached by a
+  deterministic replay, checked against the recorded registers and cycle.
+  Run Back finds breakpoints in the CPU history of a replay that does not
+  stop (it stops at every hit only for load and store watchpoints,
+  conditions and BASIC line breakpoints).
+  `[debug] rewind = false` turns it off. See `docs/reverse-debugging.md`.
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457
   for Windows and macOS). The MEGA65 ROM is the user's own

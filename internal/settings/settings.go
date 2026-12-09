@@ -174,6 +174,12 @@ type Debug struct {
 	// stops with a run time error (BASIC or machine code). On by default;
 	// the error is marked at its source line either way.
 	ErrorHelp bool `toml:"error_help"`
+	// Rewind records a timeline of VICE snapshots while debugging, for Step
+	// Back, Step Back Over, Run Back and the Rewind tab (see
+	// docs/reverse-debugging.md). On by default. RewindMemoryMB bounds the
+	// snapshot files (on disk, not in memory): 0 for 64, 8 to 1024.
+	Rewind         bool `toml:"rewind"`
+	RewindMemoryMB int  `toml:"rewind_memory_mb"`
 }
 
 // Limits of Debug.LivePreviewHz.
@@ -234,6 +240,40 @@ func (p Profiler) Captures() int {
 		return DefaultTimelineCaptures
 	}
 	return min(p.TimelineCaptures, MaxTimelineCaptures)
+}
+
+// Limits of the game tests (package gametest).
+const (
+	DefaultGameTestFrames = 60000
+	MaxGameTestFrames     = 1000000
+	DefaultGameTestKB     = 512
+	MaxGameTestKB         = 8192
+)
+
+// GameTest holds the caps of the recorded-input game tests.
+type GameTest struct {
+	// MaxFrames is the longest a recording or a replay may run, in frames
+	// (50 a second on PAL): 0 for the default, at most [MaxGameTestFrames].
+	MaxFrames int `toml:"max_frames"`
+	// MaxFileKB is the largest test file read, in KiB: 0 for the default,
+	// at most [MaxGameTestKB].
+	MaxFileKB int `toml:"max_file_kb"`
+}
+
+// Frames returns the frame cap.
+func (g GameTest) Frames() int {
+	if g.MaxFrames <= 0 {
+		return DefaultGameTestFrames
+	}
+	return min(g.MaxFrames, MaxGameTestFrames)
+}
+
+// FileBytes returns the file size cap in bytes.
+func (g GameTest) FileBytes() int {
+	if g.MaxFileKB <= 0 {
+		return DefaultGameTestKB << 10
+	}
+	return min(g.MaxFileKB, MaxGameTestKB) << 10
 }
 
 // Editor holds text editor settings.
@@ -370,6 +410,7 @@ type Settings struct {
 	Run      Run      `toml:"run"`
 	Debug    Debug    `toml:"debug"`
 	Profiler Profiler `toml:"profiler"`
+	GameTest GameTest `toml:"gametest"`
 	Editor   Editor   `toml:"editor"`
 	Format   Format   `toml:"format"`
 	SID      SID      `toml:"sid"`
@@ -404,7 +445,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -527,6 +568,12 @@ func (s Settings) Validate() error {
 	}
 	if n := s.Profiler.TimelineCaptures; n < 0 || n > MaxTimelineCaptures {
 		return fmt.Errorf("settings: profiler.timeline_captures %d must be between 0 and %d", n, MaxTimelineCaptures)
+	}
+	if n := s.GameTest.MaxFrames; n < 0 || n > MaxGameTestFrames {
+		return fmt.Errorf("settings: gametest.max_frames %d must be between 0 and %d", n, MaxGameTestFrames)
+	}
+	if n := s.GameTest.MaxFileKB; n < 0 || n > MaxGameTestKB {
+		return fmt.Errorf("settings: gametest.max_file_kb %d must be between 0 and %d", n, MaxGameTestKB)
 	}
 	if err := s.Trust.validate(); err != nil {
 		return err

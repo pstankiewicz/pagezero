@@ -22,6 +22,7 @@ const (
 	opBasicStep               // run to the next BASIC line
 	opLine                    // a step by source lines (see linestep.go)
 	opDrive                   // a step of a drive's CPU through the text monitor (drive.go)
+	opRewind                  // a rewind command drives the CPU (see rewindvice.go)
 )
 
 // operation is what the session asked the CPU to do since the last stop.
@@ -221,6 +222,14 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		d.noClock = !d.publish && s.wantHold
 		s.mu.Unlock()
 		stop = s.buildStop(ctx, b, regs, d)
+		if !d.noClock {
+			// A stop that will be published: record it for rewinding before
+			// anyone can act on it.
+			if !d.publish {
+				stop.Reason = ReasonOther
+			}
+			s.rwRecord(ctx, c, b, RewindStop, stop, regs, false)
+		}
 	}
 
 	// Phase 3: decide under the lock whether to publish, hold or go on.
@@ -457,6 +466,7 @@ func (s *Session) publishInitialStop(ctx context.Context) error {
 		return err
 	}
 	st := s.buildStop(ctx, s.b, regs, decision{reason: ReasonPause})
+	s.rwRecord(cctx, s.b.c, s.b, RewindStop, st, regs, false)
 	s.mu.Lock()
 	s.seq++
 	st.Seq = s.seq
