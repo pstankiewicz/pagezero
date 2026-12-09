@@ -145,6 +145,13 @@ func SetEmulatorWarp(path string, on bool) error {
 	})
 }
 
+// SetEmulatorFastGuestBoot writes "fast_guest_boot" in [emulator].
+func SetEmulatorFastGuestBoot(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "fast_guest_boot", fmt.Sprint(on)), nil
+	})
+}
+
 // SetEmulatorSound writes "sound" in [emulator]: whether VICE starts with
 // its sound on.
 func SetEmulatorSound(path string, on bool) error {

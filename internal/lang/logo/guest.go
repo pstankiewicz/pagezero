@@ -29,6 +29,7 @@ var Guest = guest.Spec{
 	Ready:     "welcome to logo",
 	Timeout:   4 * time.Minute,
 	TypedKeys: typedKeys,
+	StartLast: true,
 }
 
 // maxName is the longest source name: Logo adds ".LOGO" to a file name of at

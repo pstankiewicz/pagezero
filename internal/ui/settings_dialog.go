@@ -26,6 +26,7 @@ const (
 	setLang
 	setVideo
 	setWarp
+	setFastGuest
 	setErrHelp
 )
 
@@ -57,7 +58,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setErrHelp})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
 	for _, k := range settings.ToolKeys {
 		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
 	}
@@ -167,6 +168,8 @@ func (s *state) settingsToggle(i int) {
 		}
 	case setWarp:
 		err = settings.SetEmulatorWarp(path, !st.set.Emulator.WarpUntilStart)
+	case setFastGuest:
+		err = settings.SetEmulatorFastGuestBoot(path, !st.set.Emulator.FastGuestBoot)
 	case setErrHelp:
 		err = settings.SetDebugErrorHelp(path, !st.set.Debug.ErrorHelp)
 	default:
@@ -188,6 +191,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_video")
 	case setWarp:
 		return s.tr.T("settings_warp")
+	case setFastGuest:
+		return s.tr.T("settings_fast_guest")
 	case setErrHelp:
 		return s.tr.T("settings_error_help")
 	case setTool:
@@ -222,6 +227,11 @@ func (s *state) settingsValue(r setRow) string {
 		return "PAL"
 	case setWarp:
 		if st.set.Emulator.WarpUntilStart {
+			return s.tr.T("settings_on")
+		}
+		return s.tr.T("settings_off")
+	case setFastGuest:
+		if st.set.Emulator.FastGuestBoot {
 			return s.tr.T("settings_on")
 		}
 		return s.tr.T("settings_off")
