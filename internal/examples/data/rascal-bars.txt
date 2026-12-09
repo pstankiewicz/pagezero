@@ -1,0 +1,45 @@
+=== pagezero.toml
+name = "rascal-bars"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "trse"
+sources = ["src/main.ras"]
+=== README.md
+# Turbo Rascal: raster bars
+
+Needs TRSE (Turbo Rascal Syntax Error) to build: set `tools.trse` in the
+settings, or use Tools > Tools and Emulators. The example is listed without
+TRSE, but it does not build.
+
+What it teaches:
+- a Turbo Rascal program: `program`, `var`, `begin` ... `end.`
+- `WaitForRaster` to follow the beam line by line
+- changing `screen_bg_col` inside the loop: one colour per line
+- `PrintString` and `MoveTo` for text
+
+Things to try:
+- change the divisor 8 for wider or narrower bars
+- set `screen_bg_col` and the border (`screen_fg_col`) at once
+- see the Turbo Rascal template (File > New Project) for a plain hello
+=== src/main.ras
+program RascalBars;
+var
+	i, j : byte = 0;
+
+// Turbo Rascal, built by TRSE: set tools.trse in the settings (Tools window).
+// The border and background follow the raster line, which makes bars.
+
+begin
+	ClearScreen(key_space, screen_char_loc);
+	MoveTo(10, 11, hi(screen_char_loc));
+	PrintString("TURBO RASCAL RASTER BARS", 0, 40);
+	while (true) do begin
+		for j := 0 to 255 do begin
+			WaitForRaster(j);
+			screen_bg_col := (j + i) / 8 & 15;
+		end;
+		i := i + 1;
+	end;
+end.

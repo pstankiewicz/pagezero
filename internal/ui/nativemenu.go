@@ -461,7 +461,7 @@ func nmTidy(rows []nmRow) []nmRow {
 // nmBlocked reports whether a dialog in the window takes the input: then the
 // IDE's items are greyed out, as the keys and the drawn bar are blocked.
 func (s *state) nmBlocked() bool {
-	return s.modal != nil || s.np.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil || s.enc.open
+	return s.modal != nil || s.np.open || s.exw.open || s.enc.open || s.setd.open || s.xt.open || s.disk.rel.open || s.td != nil
 }
 
 // nativeMenuState appends the state of each row to out.

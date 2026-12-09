@@ -1,0 +1,220 @@
+=== pagezero.toml
+name = "music-player"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Music player
+
+A small player with `init` and `play`, and a tune of its own.
+
+What it teaches:
+- the structure of nearly every C64 tune: init once, play every frame
+- calling play from a raster interrupt below the screen
+- measuring the player: the border colour is changed around the call
+- a step sequencer: two note tables, a frame counter, a gate toggle that
+  restarts the envelope
+- the SID frequency table (PAL) and how a note number indexes it
+
+The tune is 32 steps and loops. Voice 1 plays the melody with a pulse wave,
+voice 2 the bass with a saw wave.
+
+Things to try:
+- change `SPEED` for another tempo
+- write a new melody: the numbers are semitones, 12 to an octave
+- set the length of a step per note instead of one fixed `SPEED`
+- the music tools of PageZero can play and edit real SID tunes (manual,
+  section 15)
+=== src/main.asm
+; Music player driver
+;
+; The usual way to play music on a C64: a player with two entry points,
+; init (prepare tune number A) and play (call it once per frame, from a
+; raster interrupt). This program is the "driver" that calls them. The
+; player and the tune are in player.asm, which keeps the HVSC convention:
+; init at the start of the player, play three bytes later.
+;
+; The border turns light grey while play runs, so you can see how much of the
+; frame it takes: the height of the grey band is the cost.
+;
+; Built-in assembler, ACME syntax.
+
+VIC_D011    = $d011
+VIC_RASTER  = $d012
+VIC_IRQ     = $d019
+VIC_IRQMASK = $d01a
+BORDER      = $d020
+CIA1_ICR    = $dc0d
+CIA2_ICR    = $dd0d
+IRQ_VECTOR  = $0314
+KERNAL_EXIT = $ea81
+CHROUT      = $ffd2
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93
+        jsr CHROUT
+        ldx #0
+title   lda text,x
+        beq setup
+        jsr CHROUT
+        inx
+        bne title
+setup   lda #0          ; tune number 0
+        jsr init
+        sei
+        lda #$7f
+        sta CIA1_ICR    ; the player is called by the raster interrupt only
+        sta CIA2_ICR
+        lda CIA1_ICR
+        lda CIA2_ICR
+        lda #<irq
+        sta IRQ_VECTOR
+        lda #>irq
+        sta IRQ_VECTOR+1
+        lda #$1b
+        sta VIC_D011
+        lda #$f0        ; below the screen: the player is free to take its time
+        sta VIC_RASTER
+        lda #$01
+        sta VIC_IRQMASK
+        lda #$ff
+        sta VIC_IRQ
+        cli
+main    jmp main
+
+irq     lda #$ff
+        sta VIC_IRQ
+        lda #$0f        ; light grey while the player works
+        sta BORDER
+        jsr play
+        lda #$0e        ; light blue again
+        sta BORDER
+        jmp KERNAL_EXIT
+
+text    !text "MUSIC PLAYER", 13, 13
+        !text "TWO VOICES, 32 STEPS, LOOPING", 0
+
+        !source "player.asm"
+=== src/player.asm
+; A tiny two voice player and its tune.
+;
+; init: A = tune number (this player has one tune). Sets up the SID.
+; play: call once per frame. Every SPEED frames it starts the next step of
+;       the tune: one note for voice 1 (pulse wave, the melody) and one for
+;       voice 2 (saw wave, the bass). A step with 254 in it is a rest.
+;
+; Notes are numbers: 0 = C2, 12 = C3, 24 = C4, 36 would be C5. The tables
+; freq_lo and freq_hi hold the SID frequency of each (PAL clock).
+
+SPEED       = 7         ; frames per step: 50 / 7 steps a second, about 107 beats a minute
+STEPS       = 32
+REST        = 254
+
+SID         = $d400
+V1_FREQ_LO  = SID
+V1_FREQ_HI  = SID + 1
+V1_PW_LO    = SID + 2
+V1_PW_HI    = SID + 3
+V1_CONTROL  = SID + 4
+V1_AD       = SID + 5
+V1_SR       = SID + 6
+V2_FREQ_LO  = SID + 7
+V2_FREQ_HI  = SID + 8
+V2_CONTROL  = SID + 11
+V2_AD       = SID + 12
+V2_SR       = SID + 13
+SID_VOLUME  = SID + 24
+
+; Entry points: a jump table, as in .sid files.
+init    jmp init_tune
+play    jmp play_frame
+
+init_tune
+        ldx #24
+clear   lda #0          ; a quiet SID
+        sta SID,x
+        dex
+        bpl clear
+        lda #$08
+        sta V1_PW_HI    ; square wave
+        lda #$09
+        sta V1_AD       ; fast attack, medium decay
+        lda #$a8
+        sta V1_SR       ; sustain 10, release 8
+        lda #$05
+        sta V2_AD
+        lda #$f4
+        sta V2_SR
+        lda #$0f
+        sta SID_VOLUME
+        lda #0
+        sta step
+        sta frames      ; the first call to play starts step 0
+        rts
+
+play_frame
+        lda frames
+        beq next_step
+        dec frames
+        cmp #1
+        bne return
+        lda #$40        ; the last frame of a step: gates off, so the next
+        sta V1_CONTROL  ; note starts its envelope again
+        lda #$20
+        sta V2_CONTROL
+return  rts
+
+next_step
+        lda #SPEED - 1
+        sta frames
+        ldx step
+        lda melody,x    ; --- voice 1 ---
+        cmp #REST
+        beq bass_note
+        tay
+        lda freq_lo,y
+        sta V1_FREQ_LO
+        lda freq_hi,y
+        sta V1_FREQ_HI
+        lda #$41        ; pulse wave, gate on
+        sta V1_CONTROL
+bass_note
+        lda bass,x      ; --- voice 2 ---
+        cmp #REST
+        beq advance
+        tay
+        lda freq_lo,y
+        sta V2_FREQ_LO
+        lda freq_hi,y
+        sta V2_FREQ_HI
+        lda #$21        ; saw wave, gate on
+        sta V2_CONTROL
+advance inx
+        cpx #STEPS
+        bcc keep
+        ldx #0          ; the tune loops
+keep    stx step
+        rts
+
+step    !byte 0
+frames  !byte 0
+
+; The tune: C major, a rising and falling figure over C, G, F and G.
+melody  !byte 28, 254, 31, 254, 33, 31, 28, 254, 26, 254, 29, 254, 31, 29, 26, 254
+        !byte 24, 254, 28, 254, 31, 28, 24, 254, 26, 254, 31, 254, 28, 254, 254, 254
+bass    !byte 12, 254, 12, 254, 12, 254, 12, 254, 7, 254, 7, 254, 7, 254, 7, 254
+        !byte 5, 254, 5, 254, 5, 254, 5, 254, 7, 254, 7, 254, 7, 254, 7, 254
+
+; SID frequencies for C2 to B4 (PAL): hz * 16777216 / 985248
+freq_lo !byte $5a, $9c, $e2, $2d, $7b, $cf, $27, $85, $e8, $51, $c1, $37
+        !byte $b4, $38, $c4, $59, $f7, $9d, $4e, $0a, $d0, $a2, $81, $6d
+        !byte $67, $70, $89, $b2, $ed, $3b, $9c, $13, $a0, $45, $02, $da
+freq_hi !byte $04, $04, $04, $05, $05, $05, $06, $06, $06, $07, $07, $08
+        !byte $08, $09, $09, $0a, $0a, $0b, $0c, $0d, $0d, $0e, $0f, $10
+        !byte $11, $12, $13, $14, $15, $17, $18, $1a, $1b, $1d, $1f, $20

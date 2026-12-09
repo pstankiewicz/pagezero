@@ -96,10 +96,14 @@ notes about the other tools, not that it is proven absent from them.
 - Polish and English interface, screen reader accessibility and trusted
   folders (sections 18 and 20).
 - VIC-20 projects (section 8.8).
+- Switching: `file.importProject` imports C64 Studio solutions and projects
+  (`.s64`, `.c64`) and CBM prg Studio projects (`.cbmprj`), including BASIC
+  macros and charset and sprite projects, and writes an `IMPORT.md` report;
+  CBM prg Studio assembler sources still need porting by hand.
 
 - A built-in, searchable C64 encyclopedia in English and Polish whose every
   code block is a runnable project and whose cycle tables are checked
-  against the code by the tests (7.8a).
+  against the code by the tests (7.8b).
 
 ## Where others are ahead
 
@@ -113,6 +117,8 @@ notes about the other tools, not that it is proven absent from them.
   MEGA65 and in one case the 65816 (reported); PageZero runs the C64 and the
   VIC-20, and understands C128 and Plus/4 syntax only.
 - TRSE has a far larger sample library and a high-level language (reported).
+  PageZero has 27 examples in a browsable window (`Help > Examples...`), each
+  opening as a real project; the library is small, not large.
 - VS64 has the whole VS Code ecosystem (reported).
 - Browser IDEs need no installation (reported).
 - Signed and notarized builds: the macOS build of PageZero is signed ad hoc

@@ -44,6 +44,9 @@ func (s *state) problemMessage(d problems.Problem) string {
 	if txt, ok := s.asmTestMessage(d); ok {
 		return txt
 	}
+	if txt, ok := s.gameTestMessage(d); ok {
+		return txt
+	}
 	if txt, ok := s.diagMessage(d.Key, d.ArgList()); ok {
 		if d.Where != "" {
 			return s.tr.TF("diag_in_file", map[string]any{"File": d.Where, "Text": txt})

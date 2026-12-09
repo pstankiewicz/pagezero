@@ -1,0 +1,80 @@
+=== pagezero.toml
+name = "c-hello-sprite"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "c"
+compiler = "cc65"
+optimize = "default"
+sources = ["src/main.c"]
+=== README.md
+# C with cc65: hello and a sprite
+
+Prints a line and moves a sprite sideways. Needs the cc65 compiler.
+
+What it teaches:
+- a C project: `language = "c"`, `compiler = "cc65"` in `pagezero.toml`
+- `<c64.h>`: the `VIC` structure with the sprite registers, the colours
+- `<conio.h>`: `clrscr`, `cputs`, `textcolor`, `bgcolor`
+- a sprite shape as a `const` array, copied to the sprite block at `$0340`
+- writing a hardware register through a `volatile` pointer
+
+Things to try:
+- move the sprite with the joystick: add `<joystick.h>` and use `joy_read`
+- switch to `optimize = "size"` and compare the size of the build output
+- see how the compiler turned the loop into 6502 code in the build listing
+=== src/main.c
+/* Hello and a sprite, in C for cc65.
+ *
+ * <c64.h> declares VIC, the structure of the VIC-II registers, and the
+ * colour constants. cputs prints text. The sprite shape is copied to the
+ * block at $0340 (block 13) and sprite 0 is moved in a loop. */
+
+#include <c64.h>
+#include <conio.h>
+#include <string.h>
+
+#define SPRITE_BLOCK 13
+#define SPRITE_POINTER (*(volatile unsigned char *)0x07f8)
+
+/* 21 rows of 3 bytes: a ring */
+static const unsigned char shape[63] = {
+    0x00, 0x3c, 0x00, 0x01, 0xff, 0x80, 0x07, 0xff, 0xe0,
+    0x0f, 0xc3, 0xf0, 0x1f, 0x00, 0xf8, 0x3e, 0x00, 0x7c,
+    0x3c, 0x00, 0x3c, 0x7c, 0x00, 0x3e, 0x78, 0x00, 0x1e,
+    0x78, 0x00, 0x1e, 0x78, 0x00, 0x1e, 0x78, 0x00, 0x1e,
+    0x7c, 0x00, 0x3e, 0x3c, 0x00, 0x3c, 0x3e, 0x00, 0x7c,
+    0x1f, 0x00, 0xf8, 0x0f, 0xc3, 0xf0, 0x07, 0xff, 0xe0,
+    0x01, 0xff, 0x80, 0x00, 0x3c, 0x00, 0x00, 0x00, 0x00
+};
+
+int main(void)
+{
+    unsigned char x = 24, y = 90;
+    signed char dx = 1;
+    unsigned int wait;
+
+    clrscr();
+    bgcolor(COLOR_BLUE);
+    bordercolor(COLOR_LIGHTBLUE);
+    textcolor(COLOR_WHITE);
+    cputs("hello from c on the c64\r\n");
+
+    memcpy((void *)0x0340, shape, sizeof shape);
+    SPRITE_POINTER = SPRITE_BLOCK;
+    VIC.spr_color[0] = COLOR_YELLOW;
+    VIC.spr_ena = 0x01;
+    VIC.spr_pos[0].y = y;
+
+    for (;;) {
+        x = (unsigned char)(x + dx);
+        if (x >= 230 || x <= 24) {
+            dx = (signed char)-dx;
+        }
+        VIC.spr_pos[0].x = x;
+        for (wait = 0; wait < 400; ++wait) {
+        }
+    }
+    return 0;
+}

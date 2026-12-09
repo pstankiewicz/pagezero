@@ -1,0 +1,129 @@
+=== pagezero.toml
+name = "keyboard-cia"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Keyboard matrix through the CIA
+
+Shows the keyboard as it is wired: 8 columns by 8 rows.
+
+What it teaches:
+- how the CIA reads the keyboard: port A picks a column, port B reads rows
+- 0 means selected, and 0 means pressed: why the program inverts the bits
+- reading several keys at once, and SHIFT or CTRL on their own
+- why the KERNAL interrupt is disabled while the program reads the matrix
+
+Press a key and see which cell lights up. The position of a key in the
+matrix is in the C64 manuals (and in the memory documentation of `$dc00`).
+
+Things to try:
+- turn the cells into a lookup table that gives each key a letter
+- add joystick port 1: it shares `$dc01` with the keyboard rows
+- read the matrix inside a raster interrupt instead of once per frame in
+  the main loop
+=== src/main.asm
+; Reading the keyboard matrix through the CIA
+;
+; The keys are a matrix of 8 columns by 8 rows. CIA 1 port A ($dc00) picks
+; a column (a 0 bit selects it), port B ($dc01) reads the rows (a 0 bit is a
+; key pressed in that column). Reading the matrix yourself sees keys the
+; KERNAL buffer does not: SHIFT, CTRL and several keys at once.
+;
+; The program shows the matrix as 8 by 8 cells and lights those you press.
+; RUN/STOP (column 7, row 7) leaves it.
+;
+; The KERNAL interrupt also uses port A, so it is switched off (SEI).
+;
+; Built-in assembler, ACME syntax.
+
+CIA1_PORTA  = $dc00     ; column select (output)
+CIA1_PORTB  = $dc01     ; rows (input)
+VIC_RASTER  = $d012
+CHROUT      = $ffd2
+SCREEN      = $0400
+GRID        = SCREEN + 6 * 40 + 12  ; the top left cell of the picture
+CELL_OFF    = 46                    ; screen code of "."
+CELL_ON     = 160                   ; reverse space: a solid block
+
+col     = $fb           ; the column being read
+bits    = $fc           ; its rows, 1 = pressed
+ptr     = $fd           ; where the cell goes on the screen
+quit    = $ff
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93
+        jsr CHROUT
+        ldx #0
+title   lda text,x
+        beq begin
+        jsr CHROUT
+        inx
+        bne title
+begin   sei             ; no KERNAL scan: it would fight us for port A
+        lda #0
+        sta quit
+
+frame   lda VIC_RASTER
+        cmp #250
+        bne frame
+        lda #0
+        sta col
+scan    ldx col
+        lda select,x
+        sta CIA1_PORTA  ; choose the column
+        lda CIA1_PORTB  ; the first read is not reliable: the lines need time
+        lda CIA1_PORTB
+        eor #$ff        ; now 1 means pressed
+        sta bits
+        cpx #7
+        bne cells
+        and #$80        ; column 7, row 7: RUN/STOP
+        beq cells
+        sta quit
+cells   lda col         ; ptr = GRID + col * 2
+        asl
+        clc
+        adc #<GRID
+        sta ptr
+        lda #>GRID
+        adc #0
+        sta ptr+1
+        ldx #8
+row     lsr bits        ; the lowest row first, into the carry
+        lda #CELL_OFF
+        bcc put
+        lda #CELL_ON
+put     ldy #0
+        sta (ptr),y
+        clc
+        lda ptr
+        adc #40         ; the next row is 40 characters further
+        sta ptr
+        bcc same
+        inc ptr+1
+same    dex
+        bne row
+        inc col
+        lda col
+        cmp #8
+        bne scan
+        lda quit
+        beq frame
+        lda #$ff
+        sta CIA1_PORTA  ; no column selected, as the KERNAL leaves it
+        cli
+        rts
+
+; The value for port A that selects column 0 to 7: all bits 1 but one.
+select  !byte $fe, $fd, $fb, $f7, $ef, $df, $bf, $7f
+
+text    !text "KEYBOARD MATRIX", 13, 13
+        !text "COLUMNS 0-7 ACROSS, ROWS 0-7 DOWN", 13
+        !text "PRESS KEYS. RUN/STOP QUITS.", 0

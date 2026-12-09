@@ -18,6 +18,35 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Recorded-input game tests: `Build > Record Game Test` records a play session
+  (joystick and typed keys, frame by frame) in VICE into
+  `tests/*.gametest.toml`; Run 6502 Tests replays these files
+  deterministically and checks memory, screen text, registers and the PC at
+  given frames, with the frame and the difference of a failure in the Problems
+  panel. Joystick input is written through CIA 1 (VICE has no monitor command
+  for it). Caps in `[gametest]` of the settings. See `docs/game-tests.md`.
+
+- Import from C64 Studio and CBM prg Studio: command `file.importProject`
+  (File menu and palette) reads a C64 Studio solution (`.s64`) or project
+  (`.c64`) or a CBM prg Studio project (`.cbmprj`) and writes a PageZero
+  project into a new folder: `pagezero.toml` (target, assembler, sources,
+  configurations as debug and release profiles with their defines), the
+  sources, BASIC files with the `{CLR}`, `{RVS ON}`, `{3 DOWN}` macros turned
+  into PageZero escapes, C64 Studio charset and sprite projects as raw
+  `.bin` files, and `IMPORT.md` listing what was mapped, converted, copied
+  as it is, skipped and warned about. The originals are not changed and
+  paths that leave the project folder are refused.
+
+- Example library: `Help > Examples...` opens a window with 27 small,
+  commented, runnable projects (C64 assembly techniques such as a raster bar,
+  stable raster, sprite multiplexer, smooth scroller, bitmap plotting, SID
+  effects and a music player; BASIC V2, structured BASIC, C with cc65, and X16,
+  Plus/4, VIC-20, Turbo Rascal, durexForth, COMAL and Logo). Search, filters by
+  machine, language and topic, a README and source preview, "Open as Project"
+  (into a new subfolder when the chosen one is not empty) and "Run" (from a
+  temporary folder). English and Polish titles. Embedded deflated: about 38 KB
+  in the binary (24.44 MB to 24.52 MB with the window).
+
 - **Encyclopedia** (Help > Encyclopedia, palette, F1): a built-in C64
   encyclopedia in English and Polish with search (words, tags, addresses,
   mnemonics; Polish letters without diacritics), a tag filter, links and

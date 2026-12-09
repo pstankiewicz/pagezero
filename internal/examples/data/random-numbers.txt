@@ -1,0 +1,95 @@
+=== pagezero.toml
+name = "random-numbers"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Random numbers from the SID
+
+A cheap and good random number generator: the noise of SID voice 3.
+
+What it teaches:
+- setting up voice 3: maximum frequency, noise waveform
+- reading `$d41b`: the oscillator of voice 3 as a random byte
+- picking a random screen address from random bytes
+- a routine (`random`) that the rest of the program calls
+
+Things to try:
+- throw a die: take random bytes until one is below 252, then divide
+  by 42 (see the example "multiply-divide" for a division routine)
+- compare with a software generator (an LFSR or a linear congruential one):
+  they need no SID, but they repeat after a fixed number of steps
+- use `$d41b` and `$d41c` (the envelope of voice 3) to make slow, smooth
+  changes
+=== src/main.asm
+; Random numbers from the SID
+;
+; Voice 3 of the SID can play noise. Its oscillator runs at the frequency
+; you set; the noise waveform comes from a shift register that is clocked
+; by it, and register $d41b gives the upper eight bits of voice 3's
+; oscillator output. With the frequency at maximum and the noise waveform
+; selected, every read of $d41b is a new random byte. The voice makes no
+; sound: its gate stays off, so its envelope stays at zero.
+;
+; The program fills the screen with random characters in random colours,
+; one at a time, forever.
+;
+; Built-in assembler, ACME syntax.
+
+V3_FREQ_LO  = $d40e
+V3_FREQ_HI  = $d40f
+V3_CONTROL  = $d412
+V3_OSC      = $d41b     ; reading it gives the random byte
+SCREEN      = $0400
+COLOUR_RAM  = $d800
+
+ptr     = $fb           ; the cell: a screen address
+cptr    = $fd           ; the same cell in colour RAM
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$ff
+        sta V3_FREQ_LO
+        sta V3_FREQ_HI  ; the fastest noise
+        lda #$80
+        sta V3_CONTROL  ; noise waveform, gate off: no sound
+        lda #$93
+        jsr $ffd2       ; clear the screen
+
+forever jsr random
+        and #$03        ; a screen page: 0 to 3
+        sta ptr+1
+        sta cptr+1
+        jsr random
+        sta ptr         ; and a byte in it
+        sta cptr
+        lda ptr+1
+        cmp #3
+        bne inside
+        lda ptr
+        cmp #$e8        ; the screen ends at $07e7: the last page is short
+        bcs forever
+inside  lda ptr+1
+        clc
+        adc #>SCREEN
+        sta ptr+1
+        lda cptr+1
+        clc
+        adc #>COLOUR_RAM
+        sta cptr+1
+        jsr random
+        ldy #0
+        sta (ptr),y     ; a random character
+        jsr random
+        and #$0f
+        sta (cptr),y    ; and a random colour
+        jmp forever
+
+; Return a random byte in A.
+random  lda V3_OSC
+        rts

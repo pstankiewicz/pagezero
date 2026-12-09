@@ -1003,7 +1003,46 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
    pixel (the step is done when the first byte of the sprite in VICE changes);
 8. File > Export Project Package (`.pzproj`).
 
-### 7.8a Encyclopedia
+### 7.8a The example library (`Help > Examples...`)
+
+PageZero carries 27 small, commented, runnable projects, each teaching one
+technique. `Help > Examples...` (or `Help: Examples...` in the palette) opens
+the window.
+
+- The list shows the title in the language of the interface. The search box
+  looks in the title, the description and the id. Three buttons filter by
+  machine, language and topic; each click goes to the next value, and "all"
+  clears the filter. Up and Down move in the list.
+- The right side shows the description and a preview of the README or, with
+  the second button, of the main source. An example that needs a program or an
+  image PageZero does not carry (cc65, TRSE, the durexForth cartridge, the
+  COMAL 80 cartridge, the Logo Language Disk) says so; it is still listed and
+  can be read and opened.
+- **Open as Project...** asks for a folder in the native dialog and copies the
+  example into it, then opens it as the project. A folder that is not empty
+  gets a new subfolder `pagezero-example-<id>` (with `-2`, `-3`, ... when it
+  exists); nothing is ever overwritten and no path leaves the folder.
+- **Run** copies the example to a new temporary folder, opens it and starts
+  the build and run, as `Build > Build and Run` does. It needs VICE (or the
+  emulator of the machine) for the machines that run.
+
+The examples: for the C64 in assembly, a raster bar, a stable raster (double
+interrupt), a sprite moved by the joystick, a simple sprite multiplexer, a
+smooth scroller, a custom character set, plotting in the hires bitmap, SID
+sound effects, a music player with its own tune, the keyboard through the
+KERNAL and through the CIA, loading a file from disk, random numbers from the
+SID, multiplication and division, and 16 bit math macros in 64tass syntax;
+in BASIC V2, PETSCII art, a sprite and sound; in structured BASIC,
+procedures; in C (cc65), hello and a sprite; and one each for the Commander
+X16 (VERA text), the Plus/4 (TED colours) and the VIC-20 (hello), and for
+Turbo Rascal, durexForth, COMAL and Logo.
+
+Every example that needs no external program builds with the built-in tools.
+A test builds all of them, and checks that the assembly ones give the same
+bytes with the real ACME or 64tass when those are installed. The sources are
+embedded deflated (about 38 KB in the binary).
+
+### 7.8b Encyclopedia
 
 **Help > Encyclopedia** (also in the command palette) opens a built-in C64
 encyclopedia of code, tricks and mechanisms, in English and Polish. Type in
@@ -1926,6 +1965,46 @@ everything of PageZero's debugger: Prog8, MOSpeed, packing, cartridges,
 Simons' BASIC and TSB, the guest languages, tunes, SID chips and tile
 exports, the SID panel and SID tools, the graphics editors and the
 Ultimate.
+
+### 8.12 Moving from C64 Studio or CBM prg Studio
+
+`File > Import from C64 Studio / CBM prg Studio...` (command
+`file.importProject`) turns a project of one of these IDEs into a PageZero
+project. Pick the project file, then a folder. An empty or new folder is used
+as it is; a folder with files gets a subfolder named after the project. The
+new project is opened, and `IMPORT.md` in it says what happened. The original
+files are not changed.
+
+What is read:
+
+- **C64 Studio** (`.s64` solution, `.c64` project; the solution names the
+  projects, a project names the files). A solution with several projects
+  becomes one folder with a subfolder and a target per project. The main file
+  of the project becomes the target, its assembler type is mapped (ACME and
+  the C64 Studio assembler to `acme`, DASM, Kick Assembler and 64tass to their
+  IDs; others to `auto` with a warning), the configurations become the
+  profiles `debug` and `release` with their pre-defines (numbers only), the
+  machine type becomes `machine`. Build events, tools and breakpoints are
+  never imported: a project file cannot make PageZero run anything.
+- **CBM prg Studio** (`.cbmprj`). The build list becomes the source list in
+  the same order, the executable name the output. The assembler of CBM prg
+  Studio has its own syntax, so the sources need porting; this is stated in
+  the report.
+- **BASIC files**: the macros inside strings (`{CLR}`, `{HOME}`, `{RVS ON}`,
+  `{RED}`, `{3 DOWN}`, `{DOWN*3}`, `{65}` ...) become the escapes of the
+  BASIC tokenizer (`{clr}`, `{home}`, `{rvon}`, `{red}`, `{3 down}`), capital
+  letters become the lower case letters PageZero uses for the C64's normal
+  letters, and a line that starts with `#` becomes a `;` comment. Unknown
+  macros stay as they are and are counted in the report.
+- **Graphics**: a C64 Studio charset or sprite project (version 2 layout)
+  becomes a `.bin` (8 bytes per character, 64 per sprite) that the built-in
+  editors open; colours, names and layers are lost. Maps, screens and the CBM
+  prg Studio `.cst`, `.spt` and `.scr` files are copied as they are and listed
+  in the report, so you can export them from the old IDE.
+
+Absolute and Windows paths (`C:\dev\x.asm`) are shortened when they lie in
+the folder the project recorded for itself, and refused otherwise; so are
+paths with `..`. Files over 16 MB and project files over 4 MB are refused.
 
 ## 9. The window and the editor
 
@@ -4549,3 +4628,14 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   input methods, touchpad gestures) to differ.
 
 Report problems with the version, the system and the message text.
+
+### 10.1a Game tests (recorded input)
+
+`Build > Record Game Test` starts the built program in VICE and records your
+joystick and typed keys frame by frame; `Build > Stop Recording` writes
+`tests/play.gametest.toml`. Add assertions (`Build > Add Screen Assertion to
+Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
+run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
+replayed in VICE and the Problems panel shows the frame and the difference of a
+failed assertion. The format, the method and the limits are in
+[game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.
