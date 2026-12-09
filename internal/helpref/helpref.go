@@ -43,6 +43,7 @@ const (
 	simonsSrc = "simons"
 	tsbSrc    = "tsb"
 	cbmSrc    = "cbm"
+	sbasSrc   = "sbasic"
 )
 
 // Dialects lists the assemblers that have directive pages.
@@ -217,6 +218,21 @@ func BASICDialect(lang, dialect, word string) (Doc, bool) {
 		return Doc{Title: strings.ToUpper(w), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
 	}
 	return Doc{}, false
+}
+
+// Structured returns the page of a word of structured BASIC (.sbas) that
+// BASIC V2 does not have: "proc", "end function", "select case", "until" ...
+func Structured(lang, word string) (Doc, bool) {
+	lang = Lang(lang)
+	w := strings.ToLower(strings.Join(strings.Fields(word), " "))
+	f, lbl := load(sbasSrc), load(lblSrc)
+	e := f.index[w]
+	if e == nil {
+		return Doc{}, false
+	}
+	head := "**" + strings.ToUpper(e.keys[0]) + "** · structured BASIC"
+	ex := exampleOf(e, "")
+	return Doc{Title: strings.ToUpper(e.keys[0]), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
 }
 
 // machinePage is the page of a word of BASIC 3.5 or 7.0.

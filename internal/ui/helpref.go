@@ -6,6 +6,7 @@ import (
 
 	"pagezero/internal/helpref"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/m6502"
 	"pagezero/internal/toolchain"
 )
@@ -61,6 +62,8 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 			return helpref.Doc{}, false
 		}
 		return helpref.BASIC(lang, basic.Keywords[pc.Value-0x80].Text)
+	case "sbasic":
+		return sbasicHelpAt(lang, string(text), col)
 	case "asm":
 		if originAt(text, col) {
 			return helpref.Directive(lang, s.asmDialect(od), "*=")
@@ -79,6 +82,36 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		return helpref.C(lang, refWordAt(text, col, "_#"))
 	case "prog8":
 		return helpref.Prog8Word(lang, refWordAt(text, col, "_.%"))
+	}
+	return helpref.Doc{}, false
+}
+
+// sbasicHelpAt finds the page for the word at col of a structured BASIC
+// line: a word of structured BASIC (two-word forms such as END PROC and
+// SELECT CASE included), else a BASIC V2 keyword.
+func sbasicHelpAt(lang, text string, col int) (helpref.Doc, bool) {
+	toks := sbasic.ScanLine(text)
+	for i, tk := range toks {
+		if col < tk.Col || col > tk.End {
+			continue
+		}
+		switch tk.Kind {
+		case sbasic.TokWord:
+			if i > 0 && (toks[i-1].Text == "end" || toks[i-1].Text == "exit" || toks[i-1].Text == "select") {
+				if doc, ok := helpref.Structured(lang, toks[i-1].Text+" "+tk.Text); ok {
+					return doc, true
+				}
+			}
+			return helpref.Structured(lang, tk.Text)
+		case sbasic.TokKeyword:
+			if i+1 < len(toks) && toks[i+1].Kind == sbasic.TokWord {
+				if doc, ok := helpref.Structured(lang, tk.Text+" "+toks[i+1].Text); ok {
+					return doc, true
+				}
+			}
+			return helpref.BASIC(lang, tk.Text)
+		}
+		return helpref.Doc{}, false
 	}
 	return helpref.Doc{}, false
 }
