@@ -63,7 +63,17 @@ func (e *DialectImageError) Unwrap() error { return e.Err }
 // (a cartridge file the user supplies; PageZero never ships one). The path
 // must be absolute, an existing regular file of at most MaxDialectImage bytes.
 func (s Settings) DialectImage(id string) (string, error) {
-	p := s.Dialects[id]
+	return checkImagePath(id, s.Dialects[id])
+}
+
+// ImageFile returns the image of a language that runs inside the emulator
+// (images.<id>: durexforth, comal80, ...), checked like a dialect image: the
+// error is a *DialectImageError naming the ID.
+func (s Settings) ImageFile(id string) (string, error) {
+	return checkImagePath(id, s.Images[id])
+}
+
+func checkImagePath(id, p string) (string, error) {
 	if p == "" {
 		return "", &DialectImageError{Dialect: id, Err: ErrDialectImageNotSet}
 	}

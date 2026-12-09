@@ -117,6 +117,10 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("prj_output_disk"), true
 	case "prj_output_cart":
 		return s.tr.T("prj_output_cart"), true
+	case "prj_output_forth":
+		return s.tr.T("prj_output_forth"), true
+	case "prj_start":
+		return s.tr.T("prj_start"), true
 	case "prj_output_ext":
 		return s.tr.T("prj_output_ext"), true
 	case "prj_output_overwrites":
@@ -372,6 +376,8 @@ var prjKeys = []string{
 	"prj_source_dup",
 	"prj_output_disk",
 	"prj_output_cart",
+	"prj_output_forth",
+	"prj_start",
 	"prj_output_ext",
 	"prj_output_overwrites",
 	"prj_output_same",

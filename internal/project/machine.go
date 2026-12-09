@@ -73,7 +73,7 @@ func checkC64Only(p *Project, add addFunc) {
 		t := &p.Targets[i]
 		field := fmt.Sprintf("targets[%d]", i)
 		switch t.Language {
-		case LangC, LangProg8, LangCart:
+		case LangC, LangProg8, LangCart, LangForth:
 			only(field+".language", string(t.Language))
 		}
 		if c64Dialects[strings.ToLower(t.Dialect)] {

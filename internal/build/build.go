@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"pagezero/internal/guest"
 	"path/filepath"
 	"strings"
 	"time"
@@ -130,8 +131,11 @@ type Result struct {
 	Files      int
 	BlocksFree int
 	// Banks and Cart describe a cartridge target's image.
-	Banks       int
-	Cart        *CartResult
+	Banks int
+	Cart  *CartResult
+	// Guest is set by a build of a language that runs inside the emulator
+	// (durexForth): what the IDE does after the build to run the disk.
+	Guest       *guest.Run
 	OK          bool
 	Tool        string // assembler or compiler used
 	Diagnostics []toolchain.Diagnostic
@@ -242,12 +246,20 @@ func Build(ctx context.Context, p *project.Project, targetName string, opts Opti
 	if err := rejectMoSpeed(t, lang); err != nil {
 		return nil, err
 	}
-	if !mach.IsC64() && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart) {
+	if !mach.IsC64() && (lang == project.LangC || lang == project.LangProg8 || lang == project.LangCart || lang == project.LangForth) {
 		return nil, toolchain.NewKeyed("bld_c64_only", string(lang), "build: language %q builds for the C64 only, not for the %s", lang, mach.Name)
 	}
 	debug := prof == project.ProfileDebug
 	if lang == project.LangDisk {
 		if err := buildDisk(ctx, p, t, output, opts, res); err != nil {
+			return nil, err
+		}
+		res.Duration = time.Since(start)
+		return res, nil
+	}
+
+	if lang == project.LangForth {
+		if err := buildForth(ctx, p, t, sources, output, res); err != nil {
 			return nil, err
 		}
 		res.Duration = time.Since(start)
@@ -374,6 +386,8 @@ func languageOf(path string) project.Language {
 		return project.LangC
 	case ".p8":
 		return project.LangProg8
+	case ".fs", ".fth", ".4th":
+		return project.LangForth
 	}
 	return project.LangASM
 }

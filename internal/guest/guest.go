@@ -1,0 +1,124 @@
+// Package guest is the pattern for a language whose interpreter runs inside
+// the emulator (durexForth now; COMAL 80, Logo and Pascal follow). PageZero
+// does not compile such a language. The build writes a disk image with the
+// project's source files converted to what the interpreter reads, and a Run
+// that says what the IDE does next: start VICE with the interpreter's image
+// (a cartridge the user supplies, settings key images.<ID>), attach the disk
+// as unit 8, wait until the interpreter shows its prompt, and type the
+// command that loads and starts the program into the keyboard buffer.
+//
+// What the interpreter prints on its screen is not parsed; an error shows up
+// in the emulator window only (see ReadScreenLine for the one optional
+// exception).
+package guest
+
+import (
+	"fmt"
+	"path"
+	"strings"
+
+	"pagezero/internal/disk"
+)
+
+// Spec describes one language of this kind.
+type Spec struct {
+	ID    string // "forth"
+	Name  string // "durexForth"
+	Image string // the settings key images.<Image> of the interpreter
+	// Exts are the source file extensions, lower case with the dot.
+	Exts []string
+	// Encode converts a source text to the contents of its disk file and
+	// counts the characters it could not represent.
+	Encode func(src []byte) (data []byte, bad int)
+	// Type is the file type on the disk (the interpreter reads PRG or SEQ).
+	Type disk.FileType
+	// Ready is lower case text the screen shows when the interpreter is up
+	// (the boot banner); the IDE types after it appears or after Timeout.
+	Ready string
+	// Command is what is typed to load the main file, e.g. "include main".
+	Command string
+	// StartLoader, when not empty, is the name of the wrapper file the build
+	// writes when the project names a start word; it holds Command and the
+	// word, and Command is typed with this name.
+	StartLoader string
+	// WrapperText is the text of the wrapper file for the main file and the
+	// start word.
+	WrapperText func(main, start string) string
+}
+
+// Source is one file of the project to put on the disk.
+type Source struct {
+	Path string // project-relative, slash-separated
+	Data []byte
+}
+
+// Run says how the IDE starts the program inside the interpreter.
+type Run struct {
+	ID    string // Spec.ID
+	Name  string // Spec.Name
+	Image string // the settings key images.<Image>
+	Keys  string // typed into the keyboard buffer once the interpreter is ready
+	Ready string // see Spec.Ready
+}
+
+// Problem is a thing wrong with one source file; Key is a message key of the
+// build (bld_guest_*), Arg its value.
+type Problem struct {
+	Path, Key, Arg, Msg string
+}
+
+// DiskName is the name a source gets on the disk: its file name without the
+// extension, in lower case (the interpreters read lower case names).
+func DiskName(p string) string {
+	base := path.Base(strings.ReplaceAll(p, `\`, "/"))
+	if i := strings.LastIndexByte(base, '.'); i > 0 {
+		base = base[:i]
+	}
+	return strings.ToLower(base)
+}
+
+// BuildDisk writes the disk image of a program: every source as a file named
+// by DiskName (the first source is the main file), and the wrapper file when
+// start is not empty. label is the name of the disk. It returns the image,
+// the Run and the problems; with problems there is no image.
+func BuildDisk(s Spec, label string, srcs []Source, start string) ([]byte, Run, []Problem) {
+	var probs []Problem
+	run := Run{ID: s.ID, Name: s.Name, Image: s.Image, Ready: s.Ready}
+	if len(srcs) == 0 {
+		return nil, run, []Problem{{Key: "bld_guest_no_source", Msg: "no source files"}}
+	}
+	w, err := disk.New(disk.Options{Name: label, ID: "01", Format: disk.D64})
+	if err != nil {
+		return nil, run, []Problem{{Key: "bld_guest_disk", Arg: err.Error(), Msg: err.Error()}}
+	}
+	for _, src := range srcs {
+		name := DiskName(src.Path)
+		data, _ := s.Encode(src.Data)
+		if err := w.Add(name, s.Type, data); err != nil {
+			k := disk.Problem(err)
+			arg := k.Arg
+			if arg == "" {
+				arg = src.Path
+			}
+			probs = append(probs, Problem{Path: src.Path, Key: k.Key, Arg: arg, Msg: fmt.Sprintf("%s: %v", src.Path, err)})
+		}
+	}
+	main := DiskName(srcs[0].Path)
+	run.Keys = s.Command + " " + main + "\n"
+	if start != "" && s.StartLoader != "" && s.WrapperText != nil {
+		data, _ := s.Encode([]byte(s.WrapperText(main, start)))
+		if err := w.Add(s.StartLoader, s.Type, data); err != nil {
+			probs = append(probs, Problem{Path: srcs[0].Path, Key: "bld_guest_loader", Arg: s.StartLoader, Msg: err.Error()})
+		}
+		run.Keys = s.Command + " " + s.StartLoader + "\n"
+	}
+	if len(probs) > 0 {
+		return nil, run, probs
+	}
+	img, err := w.Image()
+	if err != nil {
+		k := disk.Problem(err)
+		return nil, run, []Problem{{Key: k.Key, Arg: k.Arg, Msg: err.Error()}}
+	}
+	return img, run, nil
+}
