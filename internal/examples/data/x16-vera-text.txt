@@ -1,0 +1,95 @@
+=== README.md
+# Commander X16: text through VERA
+
+Writes a line of text straight into the video RAM of the VERA chip, one
+colour per letter.
+
+What it teaches:
+- the VERA address ports: `ADDR_L/M/H` and the auto increment
+- the text layer: two bytes per cell, the character and the colours
+- finding the map in video RAM from the layer 1 map base register
+- the 65C02 instruction `stz`
+- the BASIC stub that starts the program with `SYS`
+
+Run needs the x16emu emulator (see the manual, section 8.10). The build
+works without it.
+
+Things to try:
+- change `TEXT_ROW` and `TEXT_COL`
+- print on a second row: set the address again
+- write a character in an inverted colour: put a nonzero background colour
+  in the high nibble
+=== pagezero.toml
+name = "x16-vera-text"
+machine = "x16"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== src/main.asm
+; Commander X16: coloured text through VERA (ACME syntax, 65C02 on).
+;
+; The X16 has no memory mapped screen: the text screen lives in the video
+; RAM of the VERA chip, reached through two ports. Set an address in
+; ADDR_L/M/H (and an auto increment in the top bits of ADDR_H), then every
+; read or write of DATA0 moves on by one step. Layer 1 is the text layer:
+; each cell is two bytes, the character (screen code), then the colours:
+; background in the high nibble and foreground in the low one.
+;
+; This prints a line of text with a different colour for every letter.
+
+VERA_ADDR_L = $9f20
+VERA_ADDR_M = $9f21
+VERA_ADDR_H = $9f22
+VERA_DATA0  = $9f23
+VERA_CTRL   = $9f25
+L1_MAPBASE  = $9f35     ; layer 1 map base, address bits 16-9
+
+TEXT_ROW    = 12        ; the row of the text
+TEXT_COL    = 10        ; and its first column
+
+        * = $0801
+        !byte <next, >next, $0a, $00, $9e, $32, $30, $36, $31, $00     ; 10 SYS 2061
+next    !byte $00, $00
+
+start   stz VERA_CTRL   ; address port 0
+        lda L1_MAPBASE  ; the map starts at L1_MAPBASE * 512 ...
+        asl
+        sta mapmid      ; ... bits 15-8 of it
+        lda #0
+        rol
+        sta maphigh     ; bit 16
+        ; the address of the cell (TEXT_ROW, TEXT_COL): map + TEXT_ROW * 256 + TEXT_COL * 2
+        ; (the default text screen is 128 cells wide, 2 bytes each)
+        lda mapmid
+        clc
+        adc #TEXT_ROW
+        sta VERA_ADDR_M
+        lda #TEXT_COL * 2
+        sta VERA_ADDR_L
+        lda maphigh
+        adc #0
+        ora #$10        ; step 1 after each access
+        sta VERA_ADDR_H
+        ldx #0
+        ldy #1          ; the colour of the first letter
+print   lda message,x
+        beq done
+        sta VERA_DATA0  ; the character
+        sty VERA_DATA0  ; its colours: black background, colour in Y
+        iny
+        cpy #16
+        bcc same
+        ldy #1
+same    inx
+        bne print
+done    rts
+
+mapmid  !byte 0
+maphigh !byte 0
+
+; Screen codes: A to Z are 1 to 26 (the assembler converts the lower case).
+message !scr "hello from vera, with a colour for every letter"
+        !byte 0

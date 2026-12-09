@@ -1,0 +1,47 @@
+=== pagezero.toml
+name = "forth-border"
+machine = "c64"
+
+# durexForth runs inside the emulator: the build writes a disk with the
+# sources, and Run starts the durexForth cartridge (set images.durexforth in
+# the settings, or use Tools > Tools and Emulators), loads main and runs
+# the start word.
+[[targets]]
+name = "main"
+language = "forth"
+sources = ["src/main.fs"]
+start = "cycle"
+=== README.md
+# durexForth: screen and border
+
+Fills the screen with a pattern in all colours and cycles the border.
+Needs your own copy of the durexForth cartridge image (`images.durexforth`).
+
+What it teaches:
+- Forth words: `: name ... ;`, stack comments `( in -- out )`
+- `do` ... `loop` with the loop index `i`
+- `c!` to write a byte to a memory address: screen, colour memory, border
+- the `start` key of the project: the word that runs after loading
+
+Things to try:
+- change the character 81 (a ball) to another screen code
+- make `pause` shorter or longer
+- write a word that draws a frame around the screen
+=== src/main.fs
+\ durexForth: fill the screen with a pattern and cycle the border colour.
+\ $0400 is the screen, $d800 the colour memory, $d020 the border.
+
+: screen! ( char -- ) 1000 0 do dup $0400 i + c! loop drop ;
+
+: colours! ( -- ) 1000 0 do i 15 and $d800 i + c! loop ;
+
+: pause ( -- ) 3000 0 do loop ;
+
+: cycle ( -- )
+  81 screen! colours!
+  begin
+    16 0 do
+      i $d020 c!
+      pause
+    loop
+  again ;

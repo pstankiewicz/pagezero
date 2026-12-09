@@ -1,0 +1,42 @@
+=== pagezero.toml
+name = "comal-tables"
+machine = "c64"
+
+# COMAL 80 runs inside the emulator: the build numbers the lines of the
+# sources and writes them to a disk, and Run starts the COMAL 80 cartridge
+# (set images.comal80 in the settings, or use Tools > Tools and Emulators;
+# you need your own copy of the cartridge image), types ENTER "MAIN" and RUN.
+[[targets]]
+name = "main"
+language = "comal"
+sources = ["src/main.cml"]
+=== README.md
+# COMAL 80: multiplication tables
+
+Needs your own copy of the COMAL 80 cartridge image (`images.comal80`).
+
+What it teaches:
+- COMAL's structured style: `PROC` ... `ENDPROC`, `FOR` ... `ENDFOR`, `:=`
+- a procedure with a parameter
+- that the build numbers the lines, so the source has none
+- `//` comments
+
+Things to try:
+- print the table for one number typed with `INPUT`
+- use `WHILE` ... `ENDWHILE` instead of `FOR`
+- see the COMAL template (File > New Project) for turtle graphics
+=== src/main.cml
+// COMAL: multiplication tables and a procedure with a parameter.
+// No line numbers are needed: the build numbers the lines for ENTER.
+PROC table(n)
+  PRINT "table of", n
+  FOR i:=1 TO 10 DO
+    PRINT i, "x", n, "=", i*n
+  ENDFOR i
+ENDPROC table
+//
+FOR t:=2 TO 4 DO
+  table(t)
+  PRINT
+ENDFOR t
+PRINT "done"

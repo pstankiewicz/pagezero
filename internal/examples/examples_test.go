@@ -73,7 +73,7 @@ func extract(t *testing.T, id string) *project.Project {
 func TestEveryExampleBuilds(t *testing.T) {
 	for _, e := range examples.All() {
 		t.Run(e.ID, func(t *testing.T) {
-			if e.Needs != "" {
+			if e.Needs != "" && e.Language != "c" {
 				t.Skipf("needs %s", e.Needs)
 			}
 			s := settings.Default()

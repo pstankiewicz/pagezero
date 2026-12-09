@@ -1,0 +1,42 @@
+=== pagezero.toml
+name = "logo-flower"
+machine = "c64"
+
+# C64 Logo runs inside the emulator: Run starts the Language Disk you own
+# (set images.logo in the settings, or use Tools > Tools and Emulators),
+# attaches the built disk as unit 9, and reads the source with READ.
+[[targets]]
+name = "main"
+language = "logo"
+sources = ["src/main.lgo"]
+start = "flower"
+=== README.md
+# Logo: a flower
+
+Turtle graphics: a petal made of small steps and turns, repeated twelve times.
+Needs your own copy of the Commodore 64 Logo Language Disk (`images.logo`).
+
+What it teaches:
+- procedures with `TO` ... `END` and a parameter (`:SIZE`)
+- `REPEAT` nested in `REPEAT`
+- turtle moves: `FD` forward, `RT` right
+- that the project starts the procedure named by `start`
+
+Starting Logo takes a while in the emulator.
+
+Things to try:
+- more petals: `REPEAT 24 [PETAL 30 RT 15]`
+- bigger petals: change the 30
+- a spiral: add to the step size in every turn
+=== src/main.lgo
+; A flower from petals. Needs your own copy of the Commodore 64 Logo
+; Language Disk (images.logo).
+
+TO PETAL :SIZE
+  REPEAT 2 [REPEAT 18 [FD :SIZE / 10 RT 5] RT 90]
+END
+
+TO FLOWER
+  DRAW
+  REPEAT 12 [PETAL 30 RT 30]
+END

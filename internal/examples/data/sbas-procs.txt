@@ -1,0 +1,79 @@
+=== pagezero.toml
+name = "sbas-procs"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "sbasic"
+sources = ["src/main.sbas"]
+=== README.md
+# Structured BASIC: procedures and functions
+
+BASIC without line numbers: `proc`, `function`, `const`, `local`, `repeat`
+and `select case`.
+
+What it teaches:
+- `proc name(a, b)` ... `end proc`, called as `name(1, 2)`
+- `function name(x)` ... `return value`, also recursive (`factorial`)
+- a `$` at the end of a function name returns a string
+- `const` names for addresses and colours
+- `local` variables that belong to one procedure
+- `{clr}` and `{down}`: control characters written as words
+
+The build compiles the file to numbered BASIC V2 (open the build output or
+the listing to see what it did to the names).
+
+Things to try:
+- add a `proc` that prints a title centred on the screen
+- watch the stack: `factorial(12)` nests twelve calls deep, and the C64 allows
+  about 20
+- see the structured BASIC template (File > New Project) for a second example
+=== src/main.sbas
+' Structured BASIC procedures: no line numbers, names instead of GOSUB.
+' The build turns this into an ordinary numbered BASIC V2 program.
+const screen = 1024
+const colours = 55296
+const white = 1
+const yellow = 7
+
+' A procedure does something; its parameters and locals are its own.
+proc box(x, y, w, h, colour)
+  local r, c
+  for r = y to y + h - 1
+    for c = x to x + w - 1
+      poke screen + r * 40 + c, 160
+      poke colours + r * 40 + c, colour
+    next c
+  next r
+end proc
+
+' A function gives a value back, and can call itself.
+function factorial(n)
+  if n <= 1 then return 1
+  return n * factorial(n - 1)
+end function
+
+' A string function: "-" repeated n times.
+function line$(n)
+  local s$
+  repeat
+    s$ = s$ + "-"
+    n = n - 1
+  until n <= 0
+  return s$
+end function
+
+print "{clr}structured basic"
+print line$(19)
+for i = 1 to 6
+  print "factorial("; i; ") ="; factorial(i)
+next i
+box(2, 10, 12, 5, white)
+box(6, 12, 12, 5, yellow)
+
+select case factorial(5)
+  case 120
+    print "{down}5! is 120"
+  case else
+    print "{down}something is wrong"
+end select

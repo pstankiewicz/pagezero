@@ -114,7 +114,7 @@ func (s *state) exPreviewLines() []string {
 	w.prevKey, w.preview = k, nil
 	fl, err := examples.Files(e.ID)
 	if err != nil {
-		w.preview = []string{err.Error()}
+		w.preview = []string{s.tr.TF("examples_error", map[string]any{"Err": err})}
 		return w.preview
 	}
 	want := "README.md"
