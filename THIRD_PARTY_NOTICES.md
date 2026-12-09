@@ -182,6 +182,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## C64 Studio (Georg Rottensteiner)
+
+C64 Studio (https://github.com/GeorgRottensteiner/C64Studio) is licensed under
+the MIT License, Copyright (c) 2011 - 2019 Georg Rottensteiner.
+
+- Ported: `internal/foreignproj`. The reader of C64 Studio project and
+  solution files (`c64studio.go`) follows the chunk layout of
+  `C64Studio/Project/Project.cs`, `Solution.cs` and
+  `Common/Common/FileChunk.cs`, and its enumerations of
+  `Common/Types/Types.cs` and `CompileTargetType.cs`. The table of BASIC
+  macro names (`c64s_macros.go`) is derived from the key table in
+  `Common/Types/Types.cs`, and the macro count rule from
+  `BasicFileParser.DetermineMacroCount`. The Go code is new, bounded and has
+  no regular expressions.
+
 ## petcat (VICE)
 
 `petcat` from VICE (GPL-2.0-or-later) is the reference for the BASIC V2 text
