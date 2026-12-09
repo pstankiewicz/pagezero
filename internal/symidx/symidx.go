@@ -58,6 +58,7 @@ const (
 	LangSBasic = "sbasic"
 	LangC      = "c"
 	LangProg8  = "prog8"
+	LangForth  = "forth"
 )
 
 // Symbol is one definition.
@@ -95,12 +96,14 @@ func LangOf(name string) string {
 		return LangC
 	case ".p8":
 		return LangProg8
+	case ".fs", ".fth", ".4th":
+		return LangForth
 	}
 	return ""
 }
 
 // FoldsCase says names of the language are compared without case.
-func FoldsCase(lang string) bool { return lang == LangSBasic || lang == LangBasic }
+func FoldsCase(lang string) bool { return lang == LangSBasic || lang == LangBasic || lang == LangForth }
 
 // Scan reads a file. name is only used for its extension. A file of another
 // language, or one over MaxFileBytes, gives nil.
@@ -122,6 +125,8 @@ func Scan(name string, src []byte) *Info {
 		scanC(s, src, strings.EqualFold(path.Ext(name), ".h"))
 	case LangProg8:
 		scanProg8(s, src)
+	case LangForth:
+		scanForth(s, src)
 	}
 	return in
 }

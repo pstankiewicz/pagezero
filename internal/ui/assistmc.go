@@ -8,6 +8,7 @@ import (
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/lang/forth"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/langedit"
 	"pagezero/internal/project"
@@ -27,6 +28,8 @@ func mcKind(od *openDoc) string {
 		return "asm"
 	case "c":
 		return "c"
+	case "forth":
+		return "forth"
 	}
 	return ""
 }
@@ -41,6 +44,9 @@ func (s *state) mcCheck(od *openDoc, kind string, src []byte) []basic.Finding {
 func mcRun(kind string, p *project.Project, path string, src []byte, fs pzbuild.Files, scope *pzbuild.MachineScope) []basic.Finding {
 	if kind == "c" {
 		return mcassist.C(src)
+	}
+	if kind == "forth" {
+		return forth.Check(src)
 	}
 	return mcassist.Asm(src, asmOptionsFor(p, path, src, fs, scope))
 }
@@ -121,6 +127,9 @@ var mcGroups = map[string]string{
 // mcGroupTag is the tag of a machine code finding in the Problems panel, ""
 // for a key that is not one of them.
 func (s *state) mcGroupTag(key string) string {
+	if strings.HasPrefix(key, "fth_") {
+		return s.tr.T("fth_group")
+	}
 	if strings.HasPrefix(key, "mcrt_") {
 		return s.tr.T("assist_group_run")
 	}
@@ -145,7 +154,7 @@ func (s *state) mcGroupTag(key string) string {
 
 // isMCKey reports a message key of the machine code assistant.
 func isMCKey(key string) bool {
-	return strings.HasPrefix(key, "mc_") || strings.HasPrefix(key, "mcrt_")
+	return strings.HasPrefix(key, "mc_") || strings.HasPrefix(key, "mcrt_") || strings.HasPrefix(key, "fth_")
 }
 
 // explainMachine explains an error of a machine code program: the finding

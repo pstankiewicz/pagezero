@@ -1,0 +1,12 @@
+name = "@NAME@"
+machine = "c64"
+
+# durexForth runs inside the emulator: the build writes a disk with the
+# sources, and Run starts the durexForth cartridge (set images.durexforth in
+# the settings, or use Tools > Tools and Emulators), loads main and runs
+# the start word.
+[[targets]]
+name = "main"
+language = "forth"
+sources = ["src/main.fs"]
+start = "cycle"

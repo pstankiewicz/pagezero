@@ -12,6 +12,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"fth_group": true, "template_durexforth_title": true,
 	"window_title":                true,
 	"a11y_menu":                   true,
 	"a11y_panel":                  true,
