@@ -266,6 +266,12 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_timeline_capture")
 	case ide.CmdTimelineClear:
 		return s.tr.T("cmd_timeline_clear")
+	case ide.CmdCaptureVICFrame:
+		return s.tr.T("cmd_vic_capture")
+	case ide.CmdVICClear:
+		return s.tr.T("cmd_vic_clear")
+	case ide.CmdVICCopy:
+		return s.tr.T("cmd_vic_copy")
 	case ide.CmdTimelineCancel:
 		return s.tr.T("cmd_timeline_cancel")
 	case ide.CmdGfxEditAtCaret:

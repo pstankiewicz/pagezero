@@ -123,7 +123,7 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdContinue, ide.CmdPause, ide.CmdStepOver, ide.CmdStepInto, ide.CmdStepOut,
 		ide.CmdRunToCursor, ide.CmdStepFrame, ide.CmdRunToRaster, ide.CmdStopOnBRK, ide.CmdStopOnIRQ, ide.CmdStopOnNMI, ide.CmdMeasureFunction, ide.CmdMeasureCancel, ide.CmdStopwatchReset,
 		ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdCoverageStart,
-		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList:
+		ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdSnapshotList, ide.CmdCaptureVICFrame:
 		return session
 	case ide.CmdRestartProgram:
 		return hasProject
@@ -133,6 +133,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.keep.a != nil
 	case ide.CmdTimelineClear:
 		return s.keep.tl != nil
+	case ide.CmdVICClear, ide.CmdVICCopy:
+		return session && s.dbgStatus.VIC.Capture != nil
 	case ide.CmdCoverageStop:
 		return session && s.dbgStatus.Coverage.Mode == ide.CoverageRunning && !s.dbgStatus.Coverage.Busy
 	case ide.CmdCoverageClear:
@@ -347,6 +349,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdStopwatchReset, ide.CmdMeasureFunction, ide.CmdMeasureCancel), sepItem,
 				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear), sepItem,
+				cmds(ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear), sepItem,
 				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear))
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {

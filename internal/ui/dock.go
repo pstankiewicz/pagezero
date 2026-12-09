@@ -22,6 +22,7 @@ import (
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 	"pagezero/internal/syntax"
+	"pagezero/internal/vicline"
 )
 
 // The debug dock is the area under the editor that exists only while a debug
@@ -49,6 +50,7 @@ const (
 	tabHeat
 	tabGfx
 	tabCoverage
+	tabVIC
 	numTabs
 )
 
@@ -111,6 +113,13 @@ type debugUI struct {
 	tlFrame     int
 	tlView      *timelineView
 	tlHoverLine int
+	// The VIC lines tab: only the lines with writes, the line under the
+	// pointer, and the rows of the table for the capture and filter shown.
+	vicOnly     bool
+	vicHover    int
+	vicC        *vicline.Capture
+	vicRowsOnly bool
+	vicRowList  []vicRow
 	mouse       image.Point
 
 	hg heatGfxUI
@@ -134,7 +143,7 @@ type prompt struct {
 }
 
 func newDebugUI() *debugUI {
-	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800, profDesc: true, tlFrame: -1, tlHoverLine: -1}
+	d := &debugUI{ioOpen: map[uint16]bool{}, memAddr: 0x0800, profDesc: true, tlFrame: -1, tlHoverLine: -1, vicHover: -1}
 	d.prompt.ed.SingleLine = true
 	d.prompt.ed.Submit = true
 	return d
@@ -381,7 +390,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	// The registers at the left, the active tab at the right.
 	regW := 30 * d.cw
 	// The profiler tabs are wide and have no use for the registers.
-	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots || d.tab == tabCoverage {
+	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots || d.tab == tabCoverage || d.tab == tabVIC {
 		regW = -gtx.Dp(6)
 	}
 	// The picture tabs need the width: in a narrow window the registers give
