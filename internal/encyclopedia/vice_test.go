@@ -555,10 +555,48 @@ func TestMulticolorBitmapInVICE(t *testing.T) {
 	}
 }
 
-// sideBorders runs prg in VICE for a few seconds and returns, for each
-// raster line, the colours of one pixel in the left and one in the right
-// side border as "left/right" (palette indices 0-15).
-func sideBorders(t *testing.T, exe, prg string, lines []int) []string {
+// FLI gives each line its own colours and the bitmap still goes on line by
+// line: on 8 lines in a row, the pixel in the middle of a cell (set in 7 of
+// the 8 pattern lines) has 7 different colours and black once, and the
+// left pixel (set in 2 of them) shows on exactly 2 lines.
+func TestFLIInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	p := extractStep(t, catalogue(t).Get("fli"), "02")
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	px := grab(t, exe, res.Output)
+	mid, left := map[byte]bool{}, 0
+	black := 0
+	for l := 100; l < 108; l++ {
+		c := px(l, 10*8+4)
+		if c == 0 {
+			black++
+		} else {
+			mid[c] = true
+		}
+		if px(l, 10*8) != 0 {
+			left++
+		}
+	}
+	if len(mid) != 7 || black != 1 || left != 2 {
+		t.Fatalf("lines 100-107: middle colours %v and %d black, left pixel on %d lines; want 7 colours, 1 black, 2", mid, black, left)
+	}
+}
+
+// grab runs prg in VICE for a few seconds and returns the colour (0-15) of
+// a pixel by raster line and X inside the text area (negative or above 319
+// for the side borders).
+func grab(t *testing.T, exe, prg string) func(line, x int) byte {
 	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir()}
 	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: prg})
 	if err != nil {
@@ -574,14 +612,23 @@ func sideBorders(t *testing.T, exe, prg string, lines []int) []string {
 	}
 	w, h := int(d.DebugWidth), int(d.DebugHeight)
 	x0, y0 := int(d.InnerX), int(d.InnerY)-1 // the text area starts on line 51
+	return func(line, x int) byte {
+		px, py := x0+x, y0+line-51
+		if py < 0 || py >= h || px < 0 || px >= w || len(d.Pixels) < w*h {
+			t.Fatalf("line %d, x %d is outside the %dx%d picture", line, x, w, h)
+		}
+		return d.Pixels[py*w+px] & 15
+	}
+}
+
+// sideBorders runs prg in VICE for a few seconds and returns, for each
+// raster line, the colours of one pixel in the left and one in the right
+// side border as "left/right" (palette indices 0-15).
+func sideBorders(t *testing.T, exe, prg string, lines []int) []string {
+	px := grab(t, exe, prg)
 	var out []string
 	for _, l := range lines {
-		y := y0 + l - 51
-		xl, xr := x0-16, x0+int(d.InnerWidth)+16
-		if y < 0 || y >= h || xl < 0 || xr >= w || len(d.Pixels) < w*h {
-			t.Fatalf("line %d is outside the %dx%d picture", l, w, h)
-		}
-		out = append(out, fmt.Sprintf("%d/%d", d.Pixels[y*w+xl]&15, d.Pixels[y*w+xr]&15))
+		out = append(out, fmt.Sprintf("%d/%d", px(l, -16), px(l, 320+16)))
 	}
 	return out
 }

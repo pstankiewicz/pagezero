@@ -1,0 +1,245 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: fli
+order: 44
+title.en: FLI: new colours on every line
+title.pl: FLI: nowe kolory w każdej linii
+summary.en: Flexible Line Interpretation: forcing a bad line on every raster line with $d011 and pointing $d018 at another of eight screens, so the bitmap gets new cell colours on each line instead of every eighth. Timed in VICE, with the three-column FLI bug.
+summary.pl: Flexible Line Interpretation: wymuszanie bad line w każdej linii rastra przez $d011 i kierowanie $d018 na inny z ośmiu ekranów, żeby bitmapa dostawała nowe kolory komórek w każdej linii zamiast co ósmą. Czas dobrany w VICE, z trzykolumnowym błędem FLI.
+tags: bitmap, graphics, vic-ii, raster, timing, colour, demo effects
+machine: c64
+addresses: $d011, $d012, $d018, $dd00, $4000-$5fff, $6000-$7f3f
+mnemonics: sta, bit, nop
+related: bitmap-plot, multicolor-bitmap, stable-raster, split-screen
+
+== idea.en
+The VIC-II reads the colours of a row of cells from the screen memory on a bad line, the first line of each character row, and keeps them for the eight lines of the row. A bad line happens wherever the low three bits of the raster line equal the vertical scroll in `$d011`. Writing a new scroll value on every line therefore makes every line a bad line, and if `$d018` points at a different screen each time, every line reads its own colours.
+
+The write has to come at the right moment. Too early in the line, and the VIC-II also starts the cell again, so every line shows the first bitmap line of its cell. After cycle 14 it does not, the bitmap goes on line by line, but the first three character fetches of the line are already lost: the three leftmost columns show the colour of the bus, light grey on most machines. That is the FLI bug; pictures leave those columns empty or cover them with sprites.
+
+== idea.pl
+VIC-II czyta kolory wiersza komórek z pamięci ekranu w bad line, pierwszej linii każdego wiersza znaków, i trzyma je przez osiem linii wiersza. Bad line zdarza się wszędzie tam, gdzie trzy najmłodsze bity linii rastra są równe przesunięciu pionowemu w `$d011`. Zapis nowej wartości przesunięcia w każdej linii robi więc z każdej linii bad line, a jeśli `$d018` za każdym razem wskazuje inny ekran, każda linia czyta własne kolory.
+
+Zapis musi przyjść we właściwej chwili. Za wcześnie w linii, a VIC-II zaczyna też komórkę od nowa, więc każda linia pokazuje pierwszą linię bitmapy swojej komórki. Po cyklu 14 już nie, bitmapa idzie dalej linia po linii, ale pierwsze trzy pobrania znaków w linii są już stracone: trzy skrajne lewe kolumny pokazują kolor szyny, na większości maszyn jasnoszary. To jest błąd FLI; obrazy zostawiają te kolumny puste albo zakrywają je sprite'ami.
+
+== steps.en
+### 1. A bitmap with eight screens
+The VIC-II's bank is moved to `$4000-$7fff` (`$dd00`), the bitmap is at `$6000` and eight screens at `$4000`, `$4400` ... `$5c00`, screen k giving colour 2k + 1 to the set pixels. Each line of a cell has its own pattern. Without FLI only screen 0 is used: every set pixel is white, the colours change per cell at most.
+
+@code 01
+
+@shot 01
+
+### 2. FLI
+An interrupt at line 45 waits for line 48 and then runs 202 blocks, one per line, made by `!for`: `$d018` gets screen l mod 8, `$d011` gets bitmap mode with the scroll l mod 8, and 11 cycles of `BIT` and `NOP` between them put the `$d011` write just after cycle 14. Each forced bad line stops the CPU until the fetch is over, so every block starts at the same cycle of its line: after the first line, the loop keeps its own time and needs no stable raster. The set pixels now change colour on every line. The shapes are shifted by half a cell against step 1: the forced bad lines start before line 51, so the cell lines count from there.
+
+@code 02
+
+@shot 02
+
+The 11 cycles were found in VICE by building the step with 0, 4, 8, 10, 11, 12, 14 and 16 cycles of padding: with 10 every line shows the first line of its cell, with 11 the picture is right and the bug is three columns wide, with 12 it is four. The smoke test reads the screen: eight lines in a row have eight different colours, and the last pixel of a cell, set only in its first line, shows on exactly one of them.
+
+== steps.pl
+### 1. Bitmapa z ośmioma ekranami
+Bank VIC-II jest przeniesiony na `$4000-$7fff` (`$dd00`), bitmapa jest pod `$6000`, a osiem ekranów pod `$4000`, `$4400` ... `$5c00`; ekran k daje zapalonym pikselom kolor 2k + 1. Każda linia komórki ma własny wzór. Bez FLI używany jest tylko ekran 0: każdy zapalony piksel jest biały, kolory zmieniają się co najwyżej co komórkę.
+
+@code 01
+
+@shot 01
+
+### 2. FLI
+Przerwanie w linii 45 czeka na linię 48, a potem wykonuje 202 bloki, po jednym na linię, zrobione przez `!for`: `$d018` dostaje ekran l mod 8, `$d011` tryb bitmapy z przesunięciem l mod 8, a 11 cykli `BIT` i `NOP` między nimi ustawia zapis `$d011` tuż po cyklu 14. Każda wymuszona bad line zatrzymuje procesor do końca pobierania, więc każdy blok zaczyna się w tym samym cyklu swojej linii: po pierwszej linii pętla sama trzyma czas i nie potrzebuje stabilnego rastra. Zapalone piksele zmieniają teraz kolor w każdej linii. Kształty są przesunięte o pół komórki względem kroku 1: wymuszone bad lines zaczynają się przed linią 51, więc linie komórek liczą się od tego miejsca.
+
+@code 02
+
+@shot 02
+
+11 cykli znaleziono w VICE, budując krok z 0, 4, 8, 10, 11, 12, 14 i 16 cyklami wypełnienia: przy 10 każda linia pokazuje pierwszą linię swojej komórki, przy 11 obraz jest dobry, a błąd ma trzy kolumny, przy 12 cztery. Test dymny czyta ekran: osiem kolejnych linii ma osiem różnych kolorów, a ostatni piksel komórki, zapalony tylko w jej pierwszej linii, widać dokładnie w jednej z nich.
+
+== pitfalls.en
+- Bad lines only exist on lines 48-247: the last cell row of the screen cannot be FLI from line 248 on.
+- The CPU has about 23 cycles a line left; FLI pictures in games or demos leave little time for anything else in the area they cover.
+- Eight screens and a bitmap fill most of a 16 KB VIC-II bank; with sprites over the bug columns, their shapes must fit in the rest.
+- The colour RAM is not part of FLI: in multicolour FLI the third colour still changes only per cell.
+
+== pitfalls.pl
+- Bad lines istnieją tylko w liniach 48-247: ostatni wiersz komórek ekranu nie może mieć FLI od linii 248.
+- Procesorowi zostaje około 23 cykli na linię; obrazy FLI w grach i demach zostawiają mało czasu na cokolwiek innego w obszarze, który zajmują.
+- Osiem ekranów i bitmapa zajmują większość 16-kilobajtowego banku VIC-II; ze sprite'ami nad kolumnami błędu ich kształty muszą zmieścić się w reszcie.
+- Pamięć kolorów nie należy do FLI: w wielokolorowym FLI trzeci kolor nadal zmienia się tylko co komórkę.
+
+== refs
+- C. Bauer, The MOS 6567/6569 video controller (VIC-II) and its application in the Commodore 64: bad lines, the counters VC and RC, and FLI
+- MOS 6526 CIA data sheet: port A of CIA 2 and the VIC-II bank
+
+=== steps/01/src/main.asm
+; FLI, step 01: a bitmap with eight screens
+;
+; Only screen 0 is shown: the colours change per cell at most. Reset the
+; machine to get back.
+;
+; Built-in assembler, ACME syntax.
+
+BANK    = $4000             ; VIC-II bank 1
+BITMAP  = $6000
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        jsr init
+        jmp *
+
+; Bank 1, the bitmap (line k of every cell = pattern k) and the 8 screens.
+init    lda $dd00
+        and #%11111100
+        ora #%00000010      ; VIC-II bank 1: $4000-$7fff
+        sta $dd00
+        lda #<BITMAP
+        sta $fb
+        lda #>BITMAP
+        sta $fc
+        ldx #$20            ; 32 pages
+        ldy #0
+-       tya
+        and #7              ; the line inside the cell
+        sty $fe
+        tay
+        lda pattern,y
+        ldy $fe
+        sta ($fb),y
+        iny
+        bne -
+        inc $fc
+        dex
+        bne -
+        ldx #0
+-
+!for k, 0, 7 {
+        lda #(k * 2 + 1) << 4   ; screen k: colour 2k + 1 on black
+        sta BANK + k * $400,x
+        sta BANK + k * $400 + $100,x
+        sta BANK + k * $400 + $200,x
+        sta BANK + k * $400 + $2e8,x
+}
+        inx
+        beq +
+        jmp -
++       lda #0
+        sta $d020
+        sta $d021
+        lda #$3b            ; bitmap mode, scroll 3
+        sta $d011
+        lda #$08            ; screen 0, bitmap at $6000
+        sta $d018
+        rts
+
+pattern !byte $ff, $7e, $3c, $18, $18, $3c, $7e, $81
+
+=== steps/02/src/main.asm
+; FLI, step 02: a bad line and a screen per line
+;
+; The same bitmap with new colours on every line. Reset the machine to get
+; back.
+;
+; Built-in assembler, ACME syntax.
+
+BANK    = $4000             ; VIC-II bank 1
+BITMAP  = $6000
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        jsr init
+        lda #45
+        sta $d012
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+irq     lda #$3b
+        sta $d011
+        lda #$08
+        sta $d018
+        lda #48
+-       cmp $d012
+        bne -
+; One block per line: the screen, then the scroll that makes it a bad line.
+!for l, 49, 250 {
+        lda #((l & 7) << 4) | $08
+        sta $d018
+        lda #$38 | (l & 7)
+        bit $ea             ; 11 cycles: the write lands after cycle 14
+        nop
+        nop
+        nop
+        nop
+        sta $d011
+}
+        lda #$3b            ; scroll 3 again for the next frame
+        sta $d011
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; Bank 1, the bitmap (line k of every cell = pattern k) and the 8 screens.
+init    lda $dd00
+        and #%11111100
+        ora #%00000010      ; VIC-II bank 1: $4000-$7fff
+        sta $dd00
+        lda #<BITMAP
+        sta $fb
+        lda #>BITMAP
+        sta $fc
+        ldx #$20            ; 32 pages
+        ldy #0
+-       tya
+        and #7              ; the line inside the cell
+        sty $fe
+        tay
+        lda pattern,y
+        ldy $fe
+        sta ($fb),y
+        iny
+        bne -
+        inc $fc
+        dex
+        bne -
+        ldx #0
+-
+!for k, 0, 7 {
+        lda #(k * 2 + 1) << 4   ; screen k: colour 2k + 1 on black
+        sta BANK + k * $400,x
+        sta BANK + k * $400 + $100,x
+        sta BANK + k * $400 + $200,x
+        sta BANK + k * $400 + $2e8,x
+}
+        inx
+        beq +
+        jmp -
++       lda #0
+        sta $d020
+        sta $d021
+        lda #$3b            ; bitmap mode, scroll 3
+        sta $d011
+        lda #$08            ; screen 0, bitmap at $6000
+        sta $d018
+        rts
+
+pattern !byte $ff, $7e, $3c, $18, $18, $3c, $7e, $81

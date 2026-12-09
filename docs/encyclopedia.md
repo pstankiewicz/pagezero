@@ -182,7 +182,8 @@ mnemonic.
   step gets port B latched as an output with one row low; the split screen
   steps are stopped at the `$d011` store (lines 146, or 0, 66 and 226);
   the multicolour steps are stopped at `finish` and a bitmap byte and a
-  cell colour are checked.
+  cell colour are checked; FLI is checked on the screen (seven colours and
+  black in eight lines in a row, the left pixel of the cell on two).
 - `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
   cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
   of delay and prints the line and cycle at a label in VICE for each.
