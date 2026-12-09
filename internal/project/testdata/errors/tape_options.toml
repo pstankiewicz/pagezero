@@ -1,0 +1,37 @@
+name = "p"
+
+[[targets]]
+name = "main"
+sources = ["main.bas"]
+language = "basic"
+
+[[targets]]
+name = "t1"
+output = "build/t1.t64"
+disk_name = "0123456789012345678901234"
+disk_id = "01"
+tracks = 35
+tape_ntsc = true
+programs = [{ target = "main" }, { target = "main" }]
+files = [{ path = "ok.bin", type = "seq" }]
+
+[[targets]]
+name = "t2"
+output = "build/t2.tap"
+disk_name = "named"
+programs = [{ target = "t2" }]
+
+[[targets]]
+name = "t3"
+output = "build/t3.tap"
+
+[[targets]]
+name = "d1"
+output = "build/d1.d64"
+tape_ntsc = true
+programs = [{ target = "main" }]
+
+[[targets]]
+name = "t4"
+output = "build/t4.t64"
+programs = [{ target = "t1" }]

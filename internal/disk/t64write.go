@@ -33,6 +33,7 @@ import (
 // Limits of the .t64 writer.
 const (
 	MaxTapeName = 24
+	MaxT64Files = maxT64Items
 	t64Sig      = "C64S tape image file"
 	t64FileType = 0x82
 )

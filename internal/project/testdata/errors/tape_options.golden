@@ -1,0 +1,11 @@
+targets[1]: disk_id, tracks and error_info do not apply to a tape
+targets[1].tape_ntsc: tape_ntsc applies to a .tap output only
+targets[1].disk_name: tape name is longer than 24 characters
+targets[1].programs[1].name: the name "main" is already used by targets[1].programs[0].name
+targets[1].files[0].type: only PRG files can go on a tape, not "seq"
+targets[2].disk_name: a .tap has no tape name; disk_name applies to a .t64
+targets[2].programs[0].target: a disk cannot hold itself
+targets[3]: a tape target needs at least one entry in programs or files
+targets[4].tape_ntsc: tape_ntsc applies to a .tap output only
+targets[2].programs[0].target: target "t2" is a disk; a disk cannot hold a disk
+targets[5].programs[0].target: target "t1" is a disk; a disk cannot hold a disk
