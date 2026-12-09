@@ -14,13 +14,19 @@ func Asm(src []byte, opt AsmOptions) []Finding {
 	u.checkImmediate()
 	u.checkMissingHash()
 	u.checkZeroPage()
-	u.checkWrites()
+	if !opt.NotC64 {
+		u.checkWrites()
+	}
 	u.checkSubroutines()
 	u.checkUnreachable()
 	u.checkLabels()
-	u.checkHandlers()
+	if !opt.NotC64 {
+		u.checkHandlers()
+	}
 	u.checkSMC()
-	u.checkSegments()
+	if !opt.NotC64 {
+		u.checkSegments()
+	}
 	u.checkIllegal()
 	return finish(u.out)
 }

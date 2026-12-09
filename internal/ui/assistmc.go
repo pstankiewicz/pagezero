@@ -63,9 +63,10 @@ func asmOptionsFor(p *project.Project, path string, src []byte, fs pzbuild.Files
 		return opt
 	}
 	if opt, ok := scope.AsmOptions(p, path, src, fs); ok {
+		opt.NotC64 = !p.IsC64()
 		return opt
 	}
-	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src)}
+	opt := mcassist.AsmOptions{Dialect: mcassist.Detect(src), NotC64: !p.IsC64()}
 	for i := range p.Targets {
 		if d := mcassist.DialectOf(p.Targets[i].Assembler); d != mcassist.Generic && opt.Dialect == mcassist.Generic {
 			opt.Dialect = d

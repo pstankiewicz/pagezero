@@ -74,6 +74,11 @@ type AsmOptions struct {
 	// ROM says the code is the image of a cartridge: it sits in the ROM
 	// areas on purpose, so the segment checks are off.
 	ROM bool
+	// NotC64 says the program is for another machine (the VIC-20, Plus/4
+	// or C128): the checks that know the C64's memory map and chips (writes
+	// under its ROMs and to its unused registers, the acknowledge of its
+	// interrupt sources, segments over its ROM and I/O areas) are off.
+	NotC64 bool
 }
 
 // MaxSniffLines bounds the lines Detect reads.

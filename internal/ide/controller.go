@@ -251,7 +251,7 @@ const (
 	KindTestOK                // the Ultimate answered, Status.Version
 	KindChecking              // resetting the Ultimate and running a test program
 	KindCheckOK               // the test program ran on the Ultimate, Status.Version
-	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName): syntax for porting, a C64 does not run it
+	KindNotC64                // the program is BASIC 3.5 or 7.0 (Status.DialectName) of another machine (Status.DialectMachine) than the project's (Status.MachineName)
 	KindNoDialect             // the program needs a BASIC extension (Simons' BASIC, TSB) whose image is not set or not usable
 	KindBadSIDChips           // the SID chips of the project cannot be given to VICE, Status.Err is a *music.ChipError
 	KindReloaded              // hot reload wrote the changes into the running program, Status.Reload
@@ -329,6 +329,9 @@ type Status struct {
 	// For KindC64Only: what was refused (C64OnlyDialect, ...) and the short
 	// name of the project's machine ("VIC-20").
 	C64Only, MachineName string
+	// For KindNotC64: the short name of the machine whose BASIC the program
+	// is ("C128"); MachineName is the project's.
+	DialectMachine string
 
 	// For KindReloaded and KindReloadRestarted: what the hot reload did.
 	Reload ReloadInfo
@@ -670,6 +673,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// The emulator's own model names and the RAM expansion (xvic).
 		cfg.Model = mach.ViceModelFor(set.Emulator.NTSC())
 		cfg.Memory = mach.ViceMemory
+		cfg.ExtraArgs = append(append([]string(nil), mach.ViceArgs...), cfg.ExtraArgs...)
 	}
 	// VICE runs in the project folder: what the user saves from VICE's own
 	// menus under a default name lands next to the project, not in the
@@ -678,13 +682,20 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		cfg.WorkDir = job.Project.Root
 	}
 	loader := "" // the PRG or .d64 that installs the extension, when it is not a cartridge
+	own := false // the machine's own BASIC (3.5 on the Plus/4, 7.0 on the C128)
 	if d, ok := basic.DialectByID(res.Dialect); ok && d.IsMachine() {
-		return func(st *Status) {
-			st.Kind = KindNotC64
-			st.DialectName = d.Name
+		dm := d.Machine()
+		if dm.ID != mach.ID {
+			return func(st *Status) {
+				st.Kind = KindNotC64
+				st.DialectName = d.Name
+				st.DialectMachine = dm.ShortName
+				st.MachineName = mach.ShortName
+			}
 		}
+		own = true
 	}
-	if res.Dialect != "" {
+	if res.Dialect != "" && !own {
 		cart, loaderPath, miss := dialectCartridge(set, res.Dialect)
 		if miss != nil {
 			path, _ := c.deps.SettingsPath()

@@ -1,0 +1,6 @@
+name = "p"
+machine = "plus4"
+expansion = "16k"
+
+[[targets]]
+sources = ["a.asm"]

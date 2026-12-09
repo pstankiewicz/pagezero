@@ -8,9 +8,9 @@ import (
 )
 
 // The hover of an address takes the memory map of the machine: the C64's
-// for BASIC V2 (unchanged text), none for BASIC 3.5 and 7.0, whose profiles
-// are syntax only, so a POKE 53280 there is no longer called the C64's
-// border colour.
+// for BASIC V2 (unchanged text), the Plus/4's for BASIC 3.5 and the C128's
+// for BASIC 7.0, so a POKE 53280 there is not called the C64's border colour
+// (on the Plus/4 it is the character set in the KERNAL ROM).
 func TestHoverAddressFollowsTheMachine(t *testing.T) {
 	for _, c := range []struct {
 		src  string
@@ -28,6 +28,11 @@ func TestHoverAddressFollowsTheMachine(t *testing.T) {
 		if got := strings.Contains(h.Markdown, "C64: EXTCOL"); got != c.want {
 			t.Errorf("%q: memory map %v, want %v: %q", c.src, got, c.want, h.Markdown)
 		}
+	}
+	// BASIC 3.5 takes the Plus/4's map: 65305 is the TED's border colour.
+	p4 := "#dialect basic35\n10 poke 65305,0\n"
+	if h, ok := For("basic", Env{Suffix: ".bas"}).Hover(buf(p4), at(p4, "65305", 1)); !ok || !strings.Contains(h.Markdown, "Plus/4: EXTCOL") {
+		t.Errorf("plus4 hover %q", h.Markdown)
 	}
 	// The assembler takes the project's machine.
 	src := "lda $d020\n"
@@ -50,7 +55,10 @@ func TestRegisterItemsFollowTheMachine(t *testing.T) {
 	if c64 := registerItems(machine.C64); !has(c64, "VIC_EXTCOL", "$D020") || len(c64) != 109 {
 		t.Errorf("C64 registers: %d items", len(c64))
 	}
-	if p4 := registerItems(machine.Plus4); len(p4) != 0 {
+	if p4 := registerItems(machine.Plus4); !has(p4, "TED_EXTCOL", "$FF19") || has(p4, "VIC_EXTCOL", "$D020") {
 		t.Errorf("the Plus/4 profile has %d register items", len(p4))
+	}
+	if c128 := registerItems(machine.C128); !has(c128, "VIC_EXTCOL", "$D020") || !has(c128, "MMU_CR", "$D500") || !has(c128, "VDC_VDCADR", "$D600") {
+		t.Errorf("the C128 profile has %d register items", len(c128))
 	}
 }

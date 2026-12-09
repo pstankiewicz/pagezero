@@ -33,3 +33,18 @@ func TestVIC20Project(t *testing.T) {
 		t.Fatalf("default machine: %+v", p)
 	}
 }
+
+// Plus/4 and C128 projects are valid; their profile is the machine's own.
+func TestPlus4AndC128Projects(t *testing.T) {
+	for id, start := range map[string]uint16{"plus4": 0x1001, "c128": 0x1C01} {
+		data := "name = \"p\"\r\nmachine = \"" + id + "\"\r\n[[targets]]\r\nname = \"main\"\r\nlanguage = \"basic\"\r\nsources = [\"src/main.bas\"]\r\n"
+		p, err := parse([]byte(data), t.TempDir(), false)
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		m, ok := p.MachineProfile()
+		if !ok || m.ID != id || m.BasicStart != start || p.IsC64() || p.Expansion != "" {
+			t.Errorf("%s: profile %s $%04X", id, m.ID, m.BasicStart)
+		}
+	}
+}

@@ -106,7 +106,7 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 	}
 	rel, _ := req.Project.Rel(src)
 
-	dialect := basic.DialectForPath(src)
+	dialect := basic.DialectForMachine(src, req.Machine) // BASIC 3.5 in a Plus/4 project
 	if id := req.Target.Dialect; id != "" {
 		if d, ok := basic.DialectByID(id); ok {
 			dialect = d
@@ -148,11 +148,11 @@ func (BASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Compi
 		}
 		res.Diagnostics = append(res.Diagnostics, td)
 	}
-	if dialect.IsMachine() {
+	if dm := dialect.Machine(); dialect.IsMachine() && dm.ID != req.Machine.ID {
 		res.Diagnostics = append(res.Diagnostics, toolchain.Diagnostic{
 			File: rel, Line: 1, Col: 1, Severity: toolchain.Info, Tool: tool, Key: "bld_machine_dialect",
-			Message: dialect.Name + " is for another machine: the program is written with its load address, but a C64 does not run it.",
-			Arg:     toolchain.PackArgs([]string{dialect.Name}),
+			Message: dialect.Name + " is the BASIC of the " + dm.ShortName + ": the program is written with its load address, but this project runs on the " + req.Machine.ShortName + ".",
+			Arg:     toolchain.PackArgs([]string{dialect.Name, dm.ShortName, req.Machine.ShortName}),
 		})
 	}
 	if basic.HasErrors(diags) {

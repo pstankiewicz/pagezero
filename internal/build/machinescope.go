@@ -217,6 +217,7 @@ func (m *MachineScope) AsmOptions(p *project.Project, abs string, src []byte, fs
 		}
 		files, scans, d, whole := m.scopeFiles(p, t, fs)
 		if opt, ok := optionsFor(abs, src, files, scans, d, whole, cartInput(p, t)); ok {
+			opt.NotC64 = !p.IsC64()
 			return opt, true
 		}
 	}
@@ -325,6 +326,7 @@ func machineDiagnostics(p *project.Project, t *project.Target, lang project.Lang
 			continue
 		}
 		if opt, ok := optionsFor(abs, data, files, scans, d, whole, cartInput(p, t)); ok {
+			opt.NotC64 = !p.IsC64()
 			add(abs, mcassist.Asm(data, opt))
 		}
 	}
