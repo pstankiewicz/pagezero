@@ -1,0 +1,119 @@
+=== pagezero.toml
+name = "custom-charset"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Custom character set
+
+Eight new characters in a copy of the ROM character set.
+
+What it teaches:
+- how the VIC-II finds its characters: `$d018`, and the 8 bytes per character
+- switching the character ROM in at `$d000` to copy it (and the interrupt
+  that has to stay off meanwhile)
+- screen codes against PETSCII
+- keeping the font in RAM so single characters can change
+
+Things to try:
+- draw your own pictures: eight bytes make one character
+- change the first line of `pictures` and run again
+- point `CHARSET` at `$2800` and `$d018` at `$1a`
+- the graphics editors of PageZero can draw a whole set (manual, section 14)
+=== src/main.asm
+; Custom character set
+;
+; The VIC-II draws text from a character set of 256 characters of 8 bytes
+; (one bit per pixel). It normally reads the set from the ROM. Here the
+; program copies the ROM set to RAM at $2000, replaces eight characters
+; (screen codes 0-7, normally "@" and A-G) with its own pictures and tells
+; the VIC-II to use the copy: bits 1-3 of $d018 say where the set is, in
+; steps of $0800.
+;
+; Built-in assembler, ACME syntax.
+
+CHARSET     = $2000     ; a place in RAM the VIC-II can see (bank 0)
+SCREEN      = $0400
+VIC_D018    = $d018     ; bits 4-7: screen, bits 1-3: character set
+CPU_PORT    = $01       ; bit 2 = 0: the character ROM shows at $d000
+CHAR_ROM    = $d000
+CHROUT      = $ffd2
+CLEAR_CODE  = 147
+
+src     = $fb           ; zero page pointers
+dst     = $fd
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #CLEAR_CODE
+        jsr CHROUT
+        ; --- copy the ROM set (8 pages of 256 bytes) to RAM ---
+        sei             ; the I/O area is gone while the ROM shows
+        lda CPU_PORT
+        and #%11111011
+        sta CPU_PORT
+        lda #<CHAR_ROM
+        sta src
+        lda #>CHAR_ROM
+        sta src+1
+        lda #<CHARSET
+        sta dst
+        lda #>CHARSET
+        sta dst+1
+        ldx #8
+        ldy #0
+page    lda (src),y
+        sta (dst),y
+        iny
+        bne page
+        inc src+1
+        inc dst+1
+        dex
+        bne page
+        lda CPU_PORT
+        ora #%00000100  ; I/O is back
+        sta CPU_PORT
+        cli
+        ; --- put our own characters over screen codes 0-7 ---
+        ldx #8*8-1
+glyph   lda pictures,x
+        sta CHARSET,x
+        dex
+        bpl glyph
+        ; --- tell the VIC-II: screen at $0400, set at $2000 ---
+        lda #$18        ; screen = 1 * $0400, set = 4 * $0800
+        sta VIC_D018
+        ; --- show the new characters in the middle of the screen ---
+        ldx #0
+show    txa
+        sta SCREEN + 11 * 40 + 16,x     ; one row of the eight
+        sta SCREEN + 13 * 40 + 16,x     ; and the same again
+        inx
+        cpx #8
+        bne show
+        ldx #0
+title   lda text,x
+        beq done
+        sta SCREEN + 8 * 40 + 10,x      ; letters need screen codes
+        inx
+        bne title
+done    rts             ; the text screen stays, BASIC says READY
+
+; Eight pictures, eight bytes each: a set bit is a lit pixel.
+pictures
+        !byte $00, $6c, $fe, $fe, $7c, $38, $10, $00     ; heart
+        !byte $3c, $42, $a5, $81, $a5, $99, $42, $3c     ; smiley
+        !byte $ff, $80, $80, $ff, $10, $10, $ff, $80     ; brick
+        !byte $18, $3c, $7e, $3c, $7e, $ff, $18, $18     ; tree
+        !byte $18, $3c, $7e, $ff, $bd, $bd, $a5, $ff     ; house
+        !byte $10, $10, $fe, $7c, $38, $6c, $44, $00     ; star
+        !byte $3c, $42, $99, $a5, $a5, $99, $42, $3c     ; coin
+        !byte $7e, $ff, $bd, $bd, $ff, $ff, $ff, $a5     ; ghost
+
+text    !scr "my own characters"
+        !byte 0

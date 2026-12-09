@@ -1,0 +1,108 @@
+=== pagezero.toml
+name = "raster-bar"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Raster bar
+
+A coloured bar that bounces up and down the screen, drawn by a raster
+interrupt.
+
+What it teaches:
+- how to ask the VIC-II for an interrupt at a raster line (`$d012`, `$d01a`)
+- why the CIA timer interrupts are switched off first
+- changing `$d020` and `$d021` once per line while the beam is drawing
+- a table (here a sine) that moves the next interrupt line
+
+Things to try:
+- change `BAR_COLOURS` and the `colours` table for a taller or different bar
+- stop the program in the debugger and look at the VIC lines panel
+- the edges of the bar jitter a little: the interrupt does not start on an
+  exact cycle. The example "stable-raster" removes that.
+
+Reset the machine to stop it.
+=== src/main.asm
+; Raster bar
+;
+; A raster interrupt fires when the beam reaches a line we choose. The
+; handler then changes the border and background colour once for every line
+; the beam draws, so a coloured bar appears. The line of the next interrupt
+; comes from a sine table, which makes the bar bounce.
+;
+; Built-in assembler, ACME syntax.
+
+BAR_COLOURS = 14        ; how many lines high the bar is
+VIC_D011    = $d011     ; control register 1, bit 7 is bit 8 of the raster line
+VIC_RASTER  = $d012     ; the raster line (a write sets the interrupt line)
+VIC_IRQ     = $d019     ; interrupt flags: write a 1 to clear one
+VIC_IRQMASK = $d01a     ; interrupt enable
+BORDER      = $d020
+BACKGROUND  = $d021
+CIA1_ICR    = $dc0d     ; CIA interrupt control (the timer that scans the keys)
+CIA2_ICR    = $dd0d
+IRQ_VECTOR  = $0314     ; the KERNAL calls this after it saved the registers
+KERNAL_EXIT = $ea81     ; pulls the registers and returns from the interrupt
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei
+        lda #$7f
+        sta CIA1_ICR    ; no timer interrupts: only the raster one is left
+        sta CIA2_ICR
+        lda CIA1_ICR    ; reading acknowledges anything pending
+        lda CIA2_ICR
+        lda #<irq
+        sta IRQ_VECTOR
+        lda #>irq
+        sta IRQ_VECTOR+1
+        lda #$1b
+        sta VIC_D011    ; the usual value; bit 7 = 0: lines 0-255
+        lda sine
+        sta VIC_RASTER
+        lda #$01
+        sta VIC_IRQMASK ; ask for a raster interrupt
+        lda #$ff
+        sta VIC_IRQ     ; clear what is pending
+        cli
+main    jmp main        ; nothing to do: the interrupt draws the bar
+
+irq     lda #$ff
+        sta VIC_IRQ     ; acknowledge, or the interrupt would fire again
+        ldx #0
+next    lda colours,x
+        ldy VIC_RASTER
+wait    cpy VIC_RASTER  ; wait until the beam is on the next line
+        beq wait
+        sta BORDER
+        sta BACKGROUND
+        inx
+        cpx #BAR_COLOURS
+        bne next
+        lda #$0e        ; light blue border
+        sta BORDER
+        lda #$06        ; blue background
+        sta BACKGROUND
+        inc phase       ; move on in the sine table
+        lda phase
+        and #$3f
+        sta phase
+        tax
+        lda sine,x
+        sta VIC_RASTER  ; the line of the next interrupt
+        jmp KERNAL_EXIT
+
+phase   !byte 0
+
+colours !byte $0b, $04, $0e, $03, $01, $01, $03, $0e, $04, $0b, $06, $06, $06, $06
+
+; 64 steps of 130 + 70 * sin(a): the first line of the bar
+sine    !byte $82, $88, $8f, $96, $9c, $a2, $a8, $ae, $b3, $b8, $bc, $bf, $c2, $c4, $c6, $c7
+        !byte $c8, $c7, $c6, $c4, $c2, $bf, $bc, $b8, $b3, $ae, $a8, $a2, $9c, $96, $8f, $88
+        !byte $82, $7b, $74, $6d, $67, $61, $5b, $55, $50, $4b, $47, $44, $41, $3f, $3d, $3c
+        !byte $3c, $3c, $3d, $3f, $41, $44, $47, $4b, $50, $55, $5b, $61, $67, $6d, $74, $7b

@@ -29,6 +29,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   as it is, skipped and warned about. The originals are not changed and
   paths that leave the project folder are refused.
 
+- Example library: `Help > Examples...` opens a window with 27 small,
+  commented, runnable projects (C64 assembly techniques such as a raster bar,
+  stable raster, sprite multiplexer, smooth scroller, bitmap plotting, SID
+  effects and a music player; BASIC V2, structured BASIC, C with cc65, and X16,
+  Plus/4, VIC-20, Turbo Rascal, durexForth, COMAL and Logo). Search, filters by
+  machine, language and topic, a README and source preview, "Open as Project"
+  (into a new subfolder when the chosen one is not empty) and "Run" (from a
+  temporary folder). English and Polish titles. Embedded deflated: about 38 KB
+  in the binary (24.44 MB to 24.52 MB with the window).
 - VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
   palette) that run a VICE C64 or C128 session for one frame and show, per
   raster line, the VIC-II registers, bad lines, interrupt lines and every

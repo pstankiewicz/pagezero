@@ -1,0 +1,48 @@
+=== pagezero.toml
+name = "petscii-art"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "basic"
+sources = ["src/main.bas"]
+=== README.md
+# PETSCII art in BASIC
+
+Two pictures drawn by nested loops: a diagonal rainbow and a random maze.
+
+What it teaches:
+- screen memory (1024) and colour memory (55296): one byte per cell
+- screen codes: 160 is a solid block, 77 and 78 are the diagonal lines
+- `(x+y) and 15` as a cheap way to cycle through the 16 colours
+- `rnd(1)` and `int` to pick one of two characters
+- waiting for a key with `get`
+
+Press a key to go from one picture to the next.
+
+Things to try:
+- change the 77 in line 160 for other characters (there are 256)
+- draw a frame around the screen with a single loop
+- use `print` with `chr$` colour codes instead of `poke` for the colours
+=== src/main.bas
+10 rem petscii art: two pictures made with loops and poke
+20 rem screen memory starts at 1024, colour memory at 55296
+30 poke 53280,0:poke 53281,0:print chr$(147);
+40 rem picture 1: solid blocks (screen code 160) in a diagonal rainbow
+50 for y=0 to 24
+60 for x=0 to 39
+70 poke 1024+y*40+x,160
+80 poke 55296+y*40+x,(x+y) and 15
+90 next x
+100 next y
+110 get a$:if a$="" then 110
+120 rem picture 2: the classic maze, a / or a \ picked at random
+130 print chr$(147);
+140 for y=0 to 24
+150 for x=0 to 39
+160 poke 1024+y*40+x,77+int(rnd(1)*2)
+170 poke 55296+y*40+x,5+int(rnd(1)*3)
+180 next x
+190 next y
+200 get a$:if a$="" then 200
+210 print chr$(147);"bye"

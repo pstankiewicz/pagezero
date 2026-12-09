@@ -1,0 +1,102 @@
+=== pagezero.toml
+name = "plus4-colours"
+machine = "plus4"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Plus/4: the TED colour table
+
+All 16 colours in 8 luminances, as blocks on the text screen.
+
+What it teaches:
+- the Plus/4 memory layout: BASIC at `$1001`, screen `$0c00`, attributes `$0800`
+- the attribute byte: colour (bits 0-3), luminance (bits 4-6), flash (bit 7)
+- why the Plus/4 has more colours than the C64: 16 hues times 8 luminances
+- two parallel pointers stepping through screen and attribute memory
+
+Run needs VICE's `xplus4`; the build works without it.
+
+Things to try:
+- set bit 7 of an attribute and watch the cell flash
+- change `BGCOL0` ($ff15) and `BORDER` ($ff19) to colours with a luminance
+  (the value is the same as an attribute: luminance in bits 4-6)
+- draw your own picture: a table of attribute bytes, one per cell
+=== src/main.asm
+; Commodore Plus/4: the TED colours (ACME syntax).
+;
+; The TED has 16 colours in 8 luminances: 121 different colours together
+; (colour 0, black, has only one). Every character of the screen has an
+; attribute byte: the colour in bits 0-3, the luminance in bits 4-6 and
+; flashing in bit 7. The screen is at $0c00 and its attributes at $0800.
+;
+; The program fills the screen with a table: 16 colours across (two
+; characters wide each), the 8 luminances down.
+
+SCREEN  = $0c00
+ATTR    = $0800
+BORDER  = $ff19
+BGCOL0  = $ff15
+CHROUT  = $ffd2
+SOLID   = 160           ; reverse space: a solid block
+
+ptr     = $fb           ; the cell in the screen
+aptr    = $fd           ; the same cell in the attributes
+
+        * = $1001
+        !byte <next, >next, $0a, $00, $9e, $34, $31, $30, $39, $00     ; 10 SYS 4109
+next    !byte $00, $00
+
+start   lda #$93
+        jsr CHROUT      ; clear the screen
+        lda #$00
+        sta BGCOL0      ; black background
+        sta BORDER
+        lda #<(SCREEN + 3 * 40 + 4)
+        sta ptr
+        lda #>(SCREEN + 3 * 40 + 4)
+        sta ptr+1
+        lda #<(ATTR + 3 * 40 + 4)
+        sta aptr
+        lda #>(ATTR + 3 * 40 + 4)
+        sta aptr+1
+        ldx #0          ; the luminance, 0 to 7
+rows    ldy #0          ; the cell in the row, 0 to 31
+        lda #0
+        sta colour
+cells   lda #SOLID
+        sta (ptr),y
+        txa
+        asl
+        asl
+        asl
+        asl             ; luminance into bits 4-6
+        ora colour
+        sta (aptr),y
+        iny
+        tya
+        lsr             ; two cells for every colour
+        sta colour
+        cpy #32
+        bne cells
+        clc             ; the next row: 40 further
+        lda ptr
+        adc #40
+        sta ptr
+        bcc a1
+        inc ptr+1
+a1      clc
+        lda aptr
+        adc #40
+        sta aptr
+        bcc a2
+        inc aptr+1
+a2      inx
+        cpx #8
+        bne rows
+        rts
+
+colour  !byte 0

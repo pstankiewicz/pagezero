@@ -1,0 +1,196 @@
+=== README.md
+# Multiplication and division
+
+Shift and add multiplication, shift and subtract division, and printing a
+number in decimal.
+
+What it teaches:
+- long multiplication in binary: add the multiplicand for every 1 bit
+- long division in binary: shift in a bit, subtract the divisor if it fits
+- 8 bit by 8 bit to 16 bit, and 16 bit by 8 bit with a remainder
+- printing in decimal by dividing by 10 and printing the remainders backwards
+- macros with parameters (+print16, +say)
+
+Things to try:
+- a 16 bit by 16 bit multiplication
+- a faster multiplication with a table of squares
+- print numbers with leading spaces so that they line up
+=== pagezero.toml
+name = "multiply-divide"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== src/main.asm
+; Multiplication and division
+;
+; The 6502 can only add and subtract. Multiplying and dividing are done by
+; shifting and adding, the way you do long multiplication on paper, in
+; binary. Both routines take 8 passes (16 for the division) and need no
+; tables.
+;
+;   mul8    hi:lo = lo * m2         8 bit by 8 bit, 16 bit result
+;   div16   hi:lo = hi:lo / m2      16 bit by 8 bit, remainder in rem
+;
+; print_dec uses div16 to print a number in decimal: divide by 10 again and
+; again, and print the remainders in reverse order.
+;
+; Built-in assembler, ACME syntax.
+
+CHROUT      = $ffd2
+
+lo          = $fb       ; a 16 bit value: low and high byte
+hi          = $fc
+m2          = $fd       ; the other factor, or the divisor
+rem         = $fe       ; the remainder of a division
+ptr         = $f9       ; for print_text: two more free zero page bytes
+
+; Load a 16 bit constant into hi:lo and print it.
+!macro print16 .value {
+        lda #<.value
+        sta lo
+        lda #>.value
+        sta hi
+        jsr print_dec
+}
+
+; Print a text and go on.
+!macro say .text {
+        lda #<.text
+        ldy #>.text
+        jsr print_text
+}
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93
+        jsr CHROUT
+
+        ; 123 * 45
+        +print16 123
+        +say times
+        +print16 45
+        +say equals
+        lda #123
+        sta lo
+        lda #45
+        sta m2
+        jsr mul8
+        jsr print_dec
+        lda #13
+        jsr CHROUT
+
+        ; 5535 / 45
+        +print16 5535
+        +say divided
+        +print16 45
+        +say equals
+        lda #<5535
+        sta lo
+        lda #>5535
+        sta hi
+        lda #45
+        sta m2
+        jsr div16
+        jsr print_dec
+        lda #13
+        jsr CHROUT
+
+        ; 5000 / 7 has a remainder
+        +print16 5000
+        +say divided
+        +print16 7
+        +say equals
+        lda #<5000
+        sta lo
+        lda #>5000
+        sta hi
+        lda #7
+        sta m2
+        jsr div16
+        jsr print_dec
+        +say remainder
+        lda rem
+        sta lo
+        lda #0
+        sta hi
+        jsr print_dec
+        lda #13
+        jsr CHROUT
+        rts
+
+; hi:lo = lo * m2. The multiplier is shifted out of lo while the product is
+; shifted in; every 1 bit of the multiplier adds the multiplicand.
+mul8    lda #0          ; the high byte of the product
+        ldx #8
+        lsr lo          ; the lowest bit of the multiplier into the carry
+mloop   bcc mskip
+        clc
+        adc m2          ; this bit is set: add the multiplicand
+mskip   ror             ; shift the product right, the carry comes in on top
+        ror lo          ; and its lowest bit into lo, the next multiplier bit out
+        dex
+        bne mloop
+        sta hi
+        rts
+
+; hi:lo = hi:lo / m2, rem = hi:lo mod m2. Each pass shifts the next bit of the
+; dividend into rem and subtracts the divisor when it fits: the quotient bit.
+div16   lda #0
+        sta rem
+        ldx #16
+dloop   asl lo          ; dividend (and the quotient behind it) one bit left
+        rol hi
+        rol rem         ; the top bit of the dividend into rem
+        bcs dsub        ; rem overflowed 8 bits: it is surely not below m2
+        lda rem
+        cmp m2
+        bcc dnext       ; rem < m2: the quotient bit stays 0
+dsub    lda rem
+        sbc m2          ; the carry is set here
+        sta rem
+        inc lo          ; the quotient bit is 1 (bit 0 of lo is free after the asl)
+dnext   dex
+        bne dloop
+        rts
+
+; Print hi:lo in decimal. It is destroyed.
+print_dec
+        ldy #0          ; the number of characters
+pdiv    lda #10
+        sta m2
+        jsr div16       ; hi:lo = the rest of the number, rem = the last figure
+        lda rem
+        pha             ; the last figure goes first on the stack
+        iny
+        lda lo
+        ora hi
+        bne pdiv
+pshow   pla
+        clc
+        adc #'0'
+        jsr CHROUT
+        dey
+        bne pshow
+        rts
+
+; Print the text at A (low) / Y (high), up to the 0 byte.
+print_text
+        sta ptr
+        sty ptr+1
+        ldy #0
+tnext   lda (ptr),y
+        beq tdone
+        jsr CHROUT
+        iny
+        bne tnext
+tdone   rts
+
+times       !text " * ", 0
+divided     !text " / ", 0
+equals      !text " = ", 0
+remainder   !text " REMAINDER ", 0

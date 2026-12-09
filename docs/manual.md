@@ -1003,6 +1003,45 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
    pixel (the step is done when the first byte of the sprite in VICE changes);
 8. File > Export Project Package (`.pzproj`).
 
+### 7.8a The example library (`Help > Examples...`)
+
+PageZero carries 27 small, commented, runnable projects, each teaching one
+technique. `Help > Examples...` (or `Help: Examples...` in the palette) opens
+the window.
+
+- The list shows the title in the language of the interface. The search box
+  looks in the title, the description and the id. Three buttons filter by
+  machine, language and topic; each click goes to the next value, and "all"
+  clears the filter. Up and Down move in the list.
+- The right side shows the description and a preview of the README or, with
+  the second button, of the main source. An example that needs a program or an
+  image PageZero does not carry (cc65, TRSE, the durexForth cartridge, the
+  COMAL 80 cartridge, the Logo Language Disk) says so; it is still listed and
+  can be read and opened.
+- **Open as Project...** asks for a folder in the native dialog and copies the
+  example into it, then opens it as the project. A folder that is not empty
+  gets a new subfolder `pagezero-example-<id>` (with `-2`, `-3`, ... when it
+  exists); nothing is ever overwritten and no path leaves the folder.
+- **Run** copies the example to a new temporary folder, opens it and starts
+  the build and run, as `Build > Build and Run` does. It needs VICE (or the
+  emulator of the machine) for the machines that run.
+
+The examples: for the C64 in assembly, a raster bar, a stable raster (double
+interrupt), a sprite moved by the joystick, a simple sprite multiplexer, a
+smooth scroller, a custom character set, plotting in the hires bitmap, SID
+sound effects, a music player with its own tune, the keyboard through the
+KERNAL and through the CIA, loading a file from disk, random numbers from the
+SID, multiplication and division, and 16 bit math macros in 64tass syntax;
+in BASIC V2, PETSCII art, a sprite and sound; in structured BASIC,
+procedures; in C (cc65), hello and a sprite; and one each for the Commander
+X16 (VERA text), the Plus/4 (TED colours) and the VIC-20 (hello), and for
+Turbo Rascal, durexForth, COMAL and Logo.
+
+Every example that needs no external program builds with the built-in tools.
+A test builds all of them, and checks that the assembly ones give the same
+bytes with the real ACME or 64tass when those are installed. The sources are
+embedded deflated (about 38 KB in the binary).
+
 ### 7.9 Tools and emulators
 
 `Tools > Tools and Emulators…` (also in the command palette) lists every

@@ -1,0 +1,154 @@
+=== pagezero.toml
+name = "sid-effect"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# SID sound effect
+
+A laser and an explosion, made with one SID voice.
+
+What it teaches:
+- the registers of a SID voice: frequency, pulse width, control, ADSR
+- the gate bit: set it to start the envelope, clear it to start the release
+- an effect as a loop that changes a register once per frame
+- pulse and noise waveforms, and a decay that ends a sound by itself
+
+Things to try:
+- change the start pitch and the step of `laser` for another sound
+- make the pulse width move every frame for a "fat" sound
+- add a third effect: a coin sound is two notes in quick succession
+- the sound effects editor (Music menu) can design effects and export them
+=== src/main.asm
+; SID sound effects
+;
+; Two effects, both made by changing a register once per frame:
+;
+;   laser:     a pulse wave whose pitch falls from high to low
+;   explosion: noise whose pitch falls slowly, with a decay that fades it
+;
+; Press SPACE or the fire button of joystick 2 for the laser and any other
+; key for the explosion. RUN/STOP leaves the program.
+;
+; A SID voice has seven registers: frequency (2 bytes), pulse width
+; (2 bytes), control (waveform and the gate bit that starts the envelope),
+; attack/decay and sustain/release. Voice 1 starts at $d400.
+;
+; Built-in assembler, ACME syntax.
+
+V1_FREQ_LO  = $d400
+V1_FREQ_HI  = $d401
+V1_PW_LO    = $d402
+V1_PW_HI    = $d403
+V1_CONTROL  = $d404
+V1_AD       = $d405     ; attack in the high nibble, decay in the low one
+V1_SR       = $d406     ; sustain in the high nibble, release in the low one
+SID_VOLUME  = $d418     ; bits 0-3: master volume
+
+WAVE_PULSE  = $40
+WAVE_NOISE  = $80
+GATE        = $01
+
+VIC_RASTER  = $d012
+JOY2        = $dc00
+GETIN       = $ffe4
+CHROUT      = $ffd2
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93
+        jsr CHROUT
+        ldx #0
+print   lda message,x
+        beq ready
+        jsr CHROUT
+        inx
+        bne print
+ready   lda #$0f
+        sta SID_VOLUME  ; full volume
+
+loop    lda JOY2
+        and #$10
+        bne keys
+        jsr laser       ; the fire button
+        jmp loop
+keys    jsr GETIN
+        beq loop        ; no key
+        cmp #3
+        beq quit        ; RUN/STOP
+        cmp #' '
+        bne boom
+        jsr laser
+        jmp loop
+boom    jsr explosion
+        jmp loop
+quit    lda #0
+        sta SID_VOLUME
+        rts
+
+; Pulse wave, pitch from $3000 down to $0400 in steps of $0200.
+laser   lda #$00
+        sta V1_CONTROL  ; gate off first: the envelope starts again
+        sta V1_PW_LO
+        lda #$08
+        sta V1_PW_HI    ; a square wave (50 %)
+        lda #$00
+        sta V1_AD       ; attack at once, no decay
+        lda #$f4
+        sta V1_SR       ; stay at full level, short release
+        lda #0
+        sta V1_FREQ_LO
+        lda #WAVE_PULSE | GATE
+        sta V1_CONTROL
+        ldx #$30
+zap     stx V1_FREQ_HI
+        jsr frame
+        dex
+        dex
+        cpx #$04
+        bcs zap
+        lda #WAVE_PULSE ; gate off: the release starts
+        sta V1_CONTROL
+        jsr frame
+        rts
+
+; Noise, pitch from $1800 down to $0100, and the sound dies by itself.
+explosion
+        lda #$00
+        sta V1_CONTROL
+        lda #$0a
+        sta V1_AD       ; attack 0, decay 10 (about 1.5 seconds)
+        lda #$00
+        sta V1_SR       ; sustain 0: after the decay it is silent
+        lda #0
+        sta V1_FREQ_LO
+        lda #WAVE_NOISE | GATE
+        sta V1_CONTROL
+        ldx #$18
+rumble  stx V1_FREQ_HI
+        jsr frame
+        jsr frame
+        dex
+        bne rumble
+        lda #WAVE_NOISE
+        sta V1_CONTROL
+        rts
+
+; Wait for the start of the next frame (line 250), once.
+frame   lda VIC_RASTER
+        cmp #250
+        beq frame       ; still in this frame's line 250
+wait    lda VIC_RASTER
+        cmp #250
+        bne wait
+        rts
+
+message !text "SID SOUND EFFECTS", 13, 13
+        !text "SPACE OR FIRE: LASER", 13
+        !text "ANY OTHER KEY: EXPLOSION", 13
+        !text "RUN/STOP: QUIT", 13, 0

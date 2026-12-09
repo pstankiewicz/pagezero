@@ -1,0 +1,146 @@
+=== pagezero.toml
+name = "math16-macros"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm-64tass"
+sources = ["src/main.asm"]
+=== README.md
+# 16 bit math with macros
+
+Add, subtract, increment and copy 16 bit numbers with four macros, written
+in 64tass syntax.
+
+What it teaches:
+- how a 16 bit operation is built from 8 bit ones: carry from low to high
+- macros with parameters (`.macro a, b, c`, used as `\a`) and calling them
+  with `#name`
+- using the carry flag as the result of a macro (overflow of `add16`)
+- a macro with a local label (`skip`)
+- the assembler setting `zpasm-64tass`: the built-in assembler in the
+  64tass dialect, with no external program
+
+The program lists the Fibonacci numbers in hex until the 16 bit sum
+overflows.
+
+Things to try:
+- write `cmp16 a, b` that leaves the carry set when a >= b
+- write `shl16` and `shr16`
+- print the numbers in decimal (see the example "multiply-divide")
+=== src/main.asm
+; 16 bit math with macros (64tass syntax)
+;
+; The 6502 works on 8 bits. A 16 bit add is two 8 bit adds with the carry
+; passed from the low byte to the high byte. Macros hide that: write
+; "#add16 a, b, c" and the assembler pastes the six instructions.
+;
+;   add16 a, b, c    c = a + b   (the carry is set when the sum overflows)
+;   sub16 a, b, c    c = a - b   (the carry is clear when b was larger)
+;   inc16 a          a = a + 1
+;   mov16 a, b       b = a
+;
+; The program prints the Fibonacci numbers, in hex, until the next one no
+; longer fits in 16 bits: add16 reports it in the carry flag. At the end it
+; prints how many numbers there were and how far the biggest one that fits
+; (the next one, not shown) is from 65535 (sub16).
+;
+; Built-in assembler, 64tass syntax. Macro parameters are \a, \b and \c;
+; a macro is called with # in front of its name.
+
+CHROUT  = $ffd2
+
+add16   .macro a, b, c
+        clc
+        lda \a
+        adc \b
+        sta \c
+        lda \a+1
+        adc \b+1
+        sta \c+1
+        .endm
+
+sub16   .macro a, b, c
+        sec
+        lda \a
+        sbc \b
+        sta \c
+        lda \a+1
+        sbc \b+1
+        sta \c+1
+        .endm
+
+inc16   .macro a
+        inc \a
+        bne skip
+        inc \a+1
+skip
+        .endm
+
+mov16   .macro a, b
+        lda \a
+        sta \b
+        lda \a+1
+        sta \b+1
+        .endm
+
+; Print a 16 bit variable as $hhhh and a space.
+show    .macro a
+        lda #'$'
+        jsr CHROUT
+        lda \a+1
+        jsr print_hex
+        lda \a
+        jsr print_hex
+        lda #' '
+        jsr CHROUT
+        .endm
+
+        * = $0801
+        .byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$93
+        jsr CHROUT
+loop    #show fib_a
+        #inc16 count
+        #add16 fib_a, fib_b, fib_c      ; the next number
+        bcs overflow
+        #mov16 fib_b, fib_a
+        #mov16 fib_c, fib_b
+        jmp loop
+
+overflow
+        lda #13
+        jsr CHROUT
+        lda #13
+        jsr CHROUT
+        #show count
+        #sub16 limit, fib_b, rest
+        #show rest
+        lda #13
+        jsr CHROUT
+        rts
+
+; Print A as two hex characters.
+print_hex
+        pha
+        lsr
+        lsr
+        lsr
+        lsr
+        jsr nibble
+        pla
+        and #$0f
+nibble  cmp #$0a
+        bcc number
+        adc #$06
+number  adc #$30
+        jmp CHROUT
+
+fib_a   .word 0
+fib_b   .word 1
+fib_c   .word 0
+count   .word 0
+rest    .word 0
+limit   .word $ffff

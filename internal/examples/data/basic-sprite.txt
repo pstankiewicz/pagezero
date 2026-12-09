@@ -1,0 +1,46 @@
+=== pagezero.toml
+name = "basic-sprite"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "basic"
+sources = ["src/main.bas"]
+=== README.md
+# A sprite in BASIC
+
+A white ball bounces around the screen. The program is all BASIC: no
+machine code.
+
+What it teaches:
+- sprite data: 21 rows of 3 bytes, stored in `data` lines and poked in
+- the sprite pointer (2040) and the block it points to (block 13 = 832)
+- the VIC-II registers: position (`v` and `v+1`), colour (`v+39`), enable (`v+21`)
+- moving with `x=x+dx` and bouncing by flipping the sign
+
+Things to try:
+- change `dx` and `dy` for another speed (BASIC is slow: it is a slow ball)
+- switch on sprite 1 too: poke 2041, `v+2`, `v+3`, and bit 1 of `v+21`
+- double the size with `poke v+23,1` and `poke v+29,1`
+- for a fast sprite see the assembly examples
+=== src/main.bas
+10 rem a sprite in basic: a ball that bounces around the screen
+20 v=53248:rem the vic-ii registers start here
+30 rem the shape: 63 bytes, read from the data lines below, into block 13
+40 for i=0 to 62:read d:poke 832+i,d:next i
+50 poke 2040,13:rem sprite 0 takes its shape from block 13 (13*64=832)
+60 poke v+39,1:rem colour of sprite 0: white
+70 poke v+21,1:rem switch sprite 0 on
+80 x=100:y=100:dx=3:dy=2
+90 x=x+dx:y=y+dy
+100 if x<24 or x>250 then dx=-dx
+110 if y<50 or y>220 then dy=-dy
+120 poke v,x:poke v+1,y:rem position: x (0-255 here) and y
+130 goto 90
+200 data 0,60,0,1,255,128,7,255,224
+210 data 15,255,240,28,31,248,60,31,252
+220 data 124,31,254,124,31,254,124,31,254
+230 data 127,255,254,255,255,255,127,255,254
+240 data 127,255,254,127,255,254,127,255,254
+250 data 63,255,252,31,255,248,15,255,240
+260 data 7,255,224,1,255,128,0,60,0
