@@ -15,14 +15,20 @@ const (
 	maxT64Items = 1024
 )
 
-// Tape is a .t64 file. It is read only.
+// Tape is a .t64 file. A tape that was read is edited with AddFile, Delete,
+// Rename, Move and SetName (see t64write.go), which rebuild the file; until
+// then its bytes are the bytes that were read.
 type Tape struct {
 	data    []byte
 	name    []byte
 	entries []Entry
-	start   []int // load addresses
-	off     []int // data offsets
-	size    []int // data sizes
+	start   []int    // load addresses
+	off     []int    // data offsets
+	size    []int    // data sizes
+	kind    []byte   // entry type of the file (1: a tape file, 3: a snapshot)
+	ftype   []byte   // the 1541 file type byte
+	end     []int    // end address as the entry has it
+	raw     [][]byte // data of an entry that is not a tape file (a snapshot), kept when the tape is rebuilt
 }
 
 // OpenT64 reads a .t64. It copes with the headers real tools write badly:
@@ -42,7 +48,7 @@ func OpenT64(data []byte) (*Tape, error) {
 		capN = maxN
 	}
 	type raw struct {
-		kind       byte
+		kind, ft   byte
 		start, end int
 		off        int
 		name       []byte
@@ -64,7 +70,7 @@ func OpenT64(data []byte) (*Tape, error) {
 		if off >= t64Header && off < tableEnd && off > p {
 			tableEnd = off
 		}
-		items = append(items, raw{e[0], le16(e[2:]), le16(e[4:]), off, trimTape(e[16:32])})
+		items = append(items, raw{e[0], e[1], le16(e[2:]), le16(e[4:]), off, trimTape(e[16:32])})
 	}
 	// Data sizes: the end address, limited by the next file and the end of the
 	// file; when the end address is useless, everything up to the next file.
@@ -100,12 +106,20 @@ func OpenT64(data []byte) (*Tape, error) {
 				sz = 0xFFFF
 			}
 		}
+		var rawd []byte
+		if it.kind != 1 && it.off >= t64Header && it.off < len(data) {
+			rawd = data[it.off:nextAfter(it.off)]
+		}
+		t.raw = append(t.raw, rawd)
 		e.Size = sz
 		e.Blocks = (sz + blockPayload - 1) / blockPayload
 		t.entries = append(t.entries, e)
 		t.start = append(t.start, it.start)
 		t.off = append(t.off, it.off)
 		t.size = append(t.size, sz)
+		t.kind = append(t.kind, it.kind)
+		t.ftype = append(t.ftype, it.ft)
+		t.end = append(t.end, it.end)
 	}
 	return t, nil
 }
@@ -116,8 +130,8 @@ func (t *Tape) Kind() string { return "t64" }
 // Title implements Volume.
 func (t *Tape) Title() []byte { return t.name }
 
-// Writable implements Volume: a .t64 is read only.
-func (t *Tape) Writable() bool { return false }
+// Writable implements Volume: a .t64 can be edited.
+func (t *Tape) Writable() bool { return true }
 
 // Entries implements Volume.
 func (t *Tape) Entries() ([]Entry, error) { return append([]Entry(nil), t.entries...), nil }
