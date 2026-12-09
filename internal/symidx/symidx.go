@@ -103,7 +103,9 @@ func LangOf(name string) string {
 }
 
 // FoldsCase says names of the language are compared without case.
-func FoldsCase(lang string) bool { return lang == LangSBasic || lang == LangBasic || lang == LangRascal }
+func FoldsCase(lang string) bool {
+	return lang == LangSBasic || lang == LangBasic || lang == LangRascal
+}
 
 // Scan reads a file. name is only used for its extension. A file of another
 // language, or one over MaxFileBytes, gives nil.

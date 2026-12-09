@@ -33,6 +33,7 @@ Contents:
     - 7.1 [Assemblers](#71-assemblers)
     - 7.2 [C](#72-c)
     - 7.3 [Prog8 and MOSpeed (Java)](#73-prog8-and-mospeed-java)
+    - 7.3a [Turbo Rascal (TRSE)](#73a-turbo-rascal-trse)
     - 7.4 [BASIC dialects](#74-basic-dialects)
     - 7.5 [Other external programs](#75-other-external-programs)
     - 7.6 [The BASIC assistant](#76-the-basic-assistant)
@@ -677,6 +678,46 @@ is refused. MOSpeed needs Java 11 or later.
   generated assembly. Only a list of safe MOSpeed options is accepted;
   see [`docs/mospeed.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/mospeed.md).
 
+### 7.3a Turbo Rascal (TRSE)
+
+Turbo Rascal is the Pascal-like language of TRSE (Turbo Rascal SE, GPL-3.0,
+<https://github.com/leuat/TRSE>). PageZero has no Rascal compiler of its own:
+it colours, folds and checks `.ras` programs and `.tru` units, and builds
+them by calling the TRSE command line.
+
+- **Editor**: colouring (keywords and types in any case, `$hex` and `%binary`
+  numbers, strings that may span lines such as the text of `asm("...")`,
+  `//` and `/* */` comments, `@directives`), folding of procedures and
+  `begin` ... `end` blocks, the symbol list and go to symbol (program or
+  unit, procedures, functions, `var` and `const` names, `@use` files),
+  completion of keywords, `@directives` and built-in methods, and F1 pages
+  for the common statements, directives and C64 methods.
+- **Check on save**: PageZero's own light check reports a string or `/*`
+  comment that is never closed, `begin`, `case` or `record` without `end` (and
+  `end` without a block), a missing `;` before a line that starts a
+  statement or a procedure, and an unknown `@directive` (a warning). It is
+  conservative: a file with `@else`, a fragment without `program` or `unit`,
+  and `asm ... end;` blocks are not counted. It never starts TRSE.
+- **Build**: `language = "trse"` (or a `.ras` main file with `language =
+  "auto"`), one main source per target. Set `tools.trse` to the `trse`
+  program (the Tools window finds it; it does not install it) or put it in
+  `PATH`, and start TRSE once as a window: its command line reads the
+  `trse.ini` that TRSE writes then. PageZero runs
+  `trse -cli op=project project=<file.trse> input_file=<main.ras>` in the
+  project folder, using the first `*.trse` file there, or a project file it
+  writes into `build/` (C64 defaults, debug symbols on; the machine may be
+  C64, VIC-20, Plus/4 or C128). TRSE writes the `.prg`, `.asm` and `.sym`
+  next to the source; the program is moved to the target's output.
+  TRSE errors (`Fatal error on line: N`, `Warning at line N`) become
+  Problems with file and line.
+- **Trust**: TRSE can run programs a source names (`@execute`), so it is
+  built only in a trusted folder; the question appears on the first build
+  (File > Trust Project Folder).
+- **Debugging**: Run starts the program in VICE. TRSE gives no source lines, so
+  breakpoints on `.ras` lines are not available; the labels of the `.sym` file
+  are loaded (names in the disassembly and the memory views).
+- **Template**: New Project > Turbo Rascal hello (needs TRSE).
+
 ### 7.4 BASIC dialects
 
 BASIC V2 is the default. Simons' BASIC, TSB (Tuned Simons' BASIC, 1986) and
@@ -1067,7 +1108,7 @@ The debug profile asks for debug information, release does not.
 [[targets]]
 name = "main"
 output = "build/main.prg"     # default: build/<name>.prg
-language = "auto"             # auto, asm, basic, sbasic, c, prog8, disk, cart
+language = "auto"             # auto, asm, basic, sbasic, c, prog8, trse, disk, cart
 assembler = "auto"            # auto, zpasm, zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm
 sources = ["src/main.asm"]    # entry source first; link order for ca65 and C
 
