@@ -27,12 +27,17 @@ const (
 	IndirectX
 	IndirectY
 	Relative // branches
+	// The 65C02's modes.
+	IndirectZP       // (zp)
+	IndirectAbsX     // JMP (nnnn,X)
+	ZeroPageRelative // BBR0 zp,label
 )
 
 var modeSize = [...]uint8{
 	Implied: 1, Accumulator: 1, Immediate: 2, ZeroPage: 2, ZeroPageX: 2,
 	ZeroPageY: 2, Absolute: 3, AbsoluteX: 3, AbsoluteY: 3, Indirect: 3,
 	IndirectX: 2, IndirectY: 2, Relative: 2,
+	IndirectZP: 2, IndirectAbsX: 3, ZeroPageRelative: 3,
 }
 
 var modeSyntax = [...]string{
@@ -40,6 +45,7 @@ var modeSyntax = [...]string{
 	ZeroPageX: "nn,X", ZeroPageY: "nn,Y", Absolute: "nnnn", AbsoluteX: "nnnn,X",
 	AbsoluteY: "nnnn,Y", Indirect: "(nnnn)", IndirectX: "(nn,X)",
 	IndirectY: "(nn),Y", Relative: "label",
+	IndirectZP: "(nn)", IndirectAbsX: "(nnnn,X)", ZeroPageRelative: "nn,label",
 }
 
 // Size is the instruction length in bytes (1 to 3), opcode included.
@@ -110,6 +116,9 @@ type Opcode struct {
 	Flags    Flags // flags the instruction changes
 	Illegal  bool  // undocumented
 	Jam      bool  // halts the CPU (KIL / JAM)
+	// WDC marks the 65C02 instructions of the WDC and Rockwell parts only:
+	// RMB, SMB, BBR, BBS, WAI and STP (Opcodes65C02).
+	WDC bool
 }
 
 // CyclesText is the cycles as the gutter shows them: "4", "4+" or "2+".
@@ -254,6 +263,7 @@ func init() {
 		Opcodes[code] = o
 	}
 	buildDecodeTable()
+	buildCMOS()
 }
 
 // splitSpec splits a matrix entry on single spaces.

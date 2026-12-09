@@ -1,0 +1,7 @@
+name = "@NAME@"
+machine = "x16"
+
+[[targets]]
+name = "main"
+language = "basic"
+sources = ["src/main.bas"]

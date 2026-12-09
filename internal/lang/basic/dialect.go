@@ -70,6 +70,9 @@ var (
 	// syntax for moving code, not programs for a C64.
 	BASIC35 = newMachineDialect("basic35", "BASIC 3.5", []string{"3.5", "basic3.5", "c16", "plus4"}, &machine.Plus4, table35)
 	BASIC7  = newMachineDialect("basic7", "BASIC 7.0", []string{"7", "7.0", "basic7.0", "c128"}, &machine.C128, table7)
+	// X16 is the BASIC of the Commander X16: BASIC V2 and the X16's words
+	// behind the prefix $CE (see machine_x16.go).
+	X16 = newMachineDialect("x16", "X16 BASIC", []string{"cx16", "commanderx16", "basicx16"}, &machine.X16, tableX16)
 )
 
 func newMachineDialect(id, name string, aliases []string, p *machine.Profile, t *machineTable) *Dialect {
@@ -77,7 +80,7 @@ func newMachineDialect(id, name string, aliases []string, p *machine.Profile, t 
 }
 
 // Dialects lists every dialect, V2 first.
-func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo, BASIC35, BASIC7} }
+func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo, BASIC35, BASIC7, X16} }
 
 // DialectByID finds a dialect by its ID or one of its aliases (case is
 // ignored).
@@ -189,8 +192,9 @@ func (d *Dialect) Words() []Word {
 				out = append(out, Word{Text: w, Sub: byte(b), Token: uint16(b)})
 			}
 		}
-		for _, g := range []byte{0xce, 0xfe} {
-			for n := 2; n < 0x100; n++ {
+		for _, gr := range d.mt.groups {
+			g := gr.prefix
+			for n := 0; n < 0x100; n++ {
 				if w, ok := d.mt.text(uint16(g)<<8 | uint16(n)); ok {
 					out = append(out, Word{Text: w, Sub: byte(n), Token: uint16(g)<<8 | uint16(n)})
 				}

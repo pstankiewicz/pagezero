@@ -11,6 +11,7 @@ import (
 
 	"pagezero/internal/asmshare"
 	"pagezero/internal/build"
+	"pagezero/internal/m6502"
 	"pagezero/internal/project"
 	"pagezero/internal/zpasm"
 )
@@ -231,6 +232,7 @@ func assembleJob(sh *asmshare.Shared, job *Job, owner string) (r *zpasm.Result, 
 	if prof, ok := job.Project.Profiles[job.Project.DefaultProfile]; ok {
 		defines = prof.Defines
 	}
+	cpu, _ := m6502.ParseCPU(build.MachineCPU(job.Project)) // the 65C02 of an X16 project
 	cands := Candidates(job.Project, job.Doc, owner)
 	for i, c := range cands {
 		head, _ := src.ReadFile(c.Entry)
@@ -238,7 +240,7 @@ func assembleJob(sh *asmshare.Shared, job *Job, owner string) (r *zpasm.Result, 
 			head = head[:32*1024]
 		}
 		dialect := build.ZPAsmDialect(c.Kind, string(head), strings.ToLower(filepath.Ext(c.Entry)))
-		opt := zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines}
+		opt := zpasm.Options{Dialect: dialect, Entry: c.Entry, Files: src, Defines: defines, CPU: cpu}
 		r, over, _ := sh.Assemble(context.Background(), opt, MaxSourceBytes)
 		if over || i == len(cands)-1 || covers(r, job.Doc) {
 			return r, c, over

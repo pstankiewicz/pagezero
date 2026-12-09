@@ -166,6 +166,8 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_prog8_title")
 	case "durexforth":
 		return s.tr.T("template_durexforth_title")
+	case "rascal":
+		return s.tr.T("template_rascal_title")
 	case "intro":
 		return s.tr.T("template_intro_title")
 	case "cart-8k":
@@ -182,6 +184,10 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_c128_basic_title")
 	case "c128-asm":
 		return s.tr.T("template_c128_asm_title")
+	case "x16-basic":
+		return s.tr.T("template_x16_basic_title")
+	case "x16-asm":
+		return s.tr.T("template_x16_asm_title")
 	}
 	return id
 }
@@ -208,6 +214,8 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_prog8_desc")
 	case "durexforth":
 		return s.tr.T("template_durexforth_desc")
+	case "rascal":
+		return s.tr.T("template_rascal_desc")
 	case "intro":
 		return s.tr.T("template_intro_desc")
 	case "cart-8k":
@@ -224,6 +232,10 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_c128_basic_desc")
 	case "c128-asm":
 		return s.tr.T("template_c128_asm_desc")
+	case "x16-basic":
+		return s.tr.T("template_x16_basic_desc")
+	case "x16-asm":
+		return s.tr.T("template_x16_asm_desc")
 	}
 	return ""
 }

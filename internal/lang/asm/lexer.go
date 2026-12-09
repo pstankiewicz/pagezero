@@ -92,7 +92,7 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 				}
 			case isUpstart(word):
 				kind = syntax.Directive // KickAssembler's BasicUpstart2(start)
-			case m6502.IsMnemonicFold(word):
+			case m6502.IsMnemonicFold(word) || m6502.IsCMOSMnemonicFold(word): // the 65C02's too (Commander X16)
 				kind = syntax.Opcode
 				// KickAssembler and 64tass suffixes: lda.w, jmp.abs
 				if i+1 < len(line) && line[i] == '.' && syntax.IsIdentStart(line[i+1]) {

@@ -18,6 +18,8 @@ func (l Labels) layerLabel(x Layer) string {
 		return l.T("memdoc_layer_expio")
 	case LayerCart:
 		return l.T("memdoc_layer_cart")
+	case LayerROMBank:
+		return l.T("memdoc_layer_rombank")
 	}
 	return l.T("memdoc_layer_ram")
 }
@@ -30,6 +32,8 @@ func (l Labels) bankingNote(id string, data map[string]any) string {
 		return l.TF("memdoc_banking_plus4", data)
 	case "memdoc_banking_c128":
 		return l.TF("memdoc_banking_c128", data)
+	case "memdoc_banking_x16":
+		return l.TF("memdoc_banking_x16", data)
 	}
 	return ""
 }

@@ -34,7 +34,8 @@ func (a Asm) Build(ctx context.Context, req Request) (*Listing, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	opt := zpasm.Options{Dialect: req.Dialect, Entry: req.Entry, Files: req.Files, Defines: req.Defines, MaxFileSize: MaxAsmSource}
+	cpu, _ := m6502.ParseCPU(req.machine().CPU) // the 65C02 of an X16 project
+	opt := zpasm.Options{Dialect: req.Dialect, Entry: req.Entry, Files: req.Files, Defines: req.Defines, MaxFileSize: MaxAsmSource, CPU: cpu}
 	r, over, err := a.Shared.Assemble(ctx, opt, MaxAsmSource)
 	if err != nil {
 		return nil, err

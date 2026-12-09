@@ -26,6 +26,7 @@ import (
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
+	"pagezero/internal/x16emu"
 )
 
 // ErrBusy is returned by Start while a build or launch is still running: the
@@ -49,8 +50,12 @@ type Deps struct {
 	Launch       func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error)
 	// Attach starts a debugger session on a launched emulator.
 	Attach func(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error)
-	// Shutdown stops the emulator of the whole process (vice.Shutdown).
-	Shutdown  func() error
+	// Shutdown stops the emulators of the whole process (vice.Shutdown and
+	// x16emu.Shutdown).
+	Shutdown func() error
+	// LaunchX16 starts x16emu for a Commander X16 project. Nil means
+	// x16emu.Launch.
+	LaunchX16 func(cfg x16emu.Config) (Session, error)
 	Compilers map[project.Language]build.Compiler
 	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
 	// connection. Nil means the real client.
@@ -123,7 +128,7 @@ func DefaultDeps() Deps {
 			return s, nil
 		},
 		Attach:       attachVICE,
-		Shutdown:     vice.Shutdown,
+		Shutdown:     shutdownAll(vice.Shutdown),
 		Compilers:    builtin.Compilers(),
 		WaitLoader:   waitLoader,
 		RunLoaded:    runLoaded,
@@ -311,6 +316,7 @@ const (
 	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
+	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu, which takes a PRG
 )
 
 // isMachineDialect reports whether id is the BASIC of another machine
@@ -387,6 +393,14 @@ type Status struct {
 	// RuntimeSeq grows with each.
 	Runtime    []RuntimeEvent
 	RuntimeSeq uint64
+
+	// X16 is set when the last run went to x16emu (a Commander X16
+	// project) rather than VICE: KindLaunching, KindRunning, KindExited,
+	// KindCrashed and KindNoVice then speak of x16emu. X16Debug is set when
+	// that run started x16emu's own debugger, stopped at X16DebugAt when
+	// X16HasAt.
+	X16, X16Debug, X16HasAt bool
+	X16DebugAt              uint16
 }
 
 // live is the running emulator and who ended it.
@@ -731,9 +745,13 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		path, _ := c.deps.SettingsPath()
 		return func(st *Status) {
 			st.Kind = KindNoVice
+			st.X16 = !mach.IsVICE()
 			st.SettingsKey = "vice." + mach.ID
 			st.SettingsPath = path
 		}
+	}
+	if !mach.IsVICE() {
+		return c.runX16(ctx, job, set, res, mach, exe)
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
 	var chips []uint16
@@ -818,7 +836,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
-	c.publish(func(st *Status) { st.Kind = KindLaunching; st.Runtime = nil; st.RuntimeSeq++ }, false)
+	c.publish(func(st *Status) { st.Kind = KindLaunching; st.X16 = false; st.Runtime = nil; st.RuntimeSeq++ }, false)
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.

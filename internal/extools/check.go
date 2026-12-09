@@ -104,6 +104,8 @@ func SettingValue(s settings.Settings, key Setting) string {
 			return t.Git
 		case "prog8c":
 			return t.Prog8c
+		case "trse":
+			return t.Trse
 		case "mospeed_jar":
 			return t.MoSpeedJar
 		case "sidreloc":

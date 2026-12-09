@@ -43,6 +43,7 @@ var missingKeyTool = map[string]string{
 	pzbuild.KeyProg8BadJava:   "java",
 	pzbuild.KeyProg8NoCompile: "prog8c",
 	pzbuild.KeyProg8NoTass:    "tass64",
+	pzbuild.KeyTrseNoProgram:  "trse",
 	pzbuild.KeyMoSpeedNoJar:   "mospeed",
 	pzbuild.KeyMoSpeedBadJar:  "mospeed",
 	pzbuild.KeyMoSpeedNoJava:  "java",

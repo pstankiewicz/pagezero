@@ -24,8 +24,15 @@ func TestSettingsRowLabelsTranslated(t *testing.T) {
 				t.Errorf("%s: row %d/%q shows %q", lang, r.kind, r.id, got)
 			}
 		}
-		// Rows that name a program keep its own name, the VICE rows name the machine.
+		// Rows that name a program keep its own name, the VICE rows name the
+		// machine; the X16 row names x16emu, which is not VICE.
 		for _, k := range settings.ToolKeys {
+			if k.ID == "vice_x16" {
+				if got := s.settingsLabel(setRow{kind: setTool, id: k.ID}); !strings.HasPrefix(got, "x16emu (") {
+					t.Errorf("%s: %s label %q", lang, k.ID, got)
+				}
+				continue
+			}
 			if strings.HasPrefix(k.ID, "vice") {
 				got := s.settingsLabel(setRow{kind: setTool, id: k.ID})
 				if !strings.HasPrefix(got, "VICE (") {

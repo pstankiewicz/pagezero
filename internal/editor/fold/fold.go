@@ -39,6 +39,7 @@ const (
 	Asm                      // assembler block directives
 	SBasic                   // structured BASIC blocks
 	Forth                    // : ... ; and code ... end-code
+	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
 )
 
 // RulesFor returns the rules for a language ID of package lang. Unknown
@@ -50,6 +51,8 @@ func RulesFor(langID string) Rules {
 		return Indent | Braces | Asm
 	case "sbasic":
 		return Indent | SBasic
+	case "rascal":
+		return Rascal
 	case "basic":
 		return 0 // numbered lines have no structure to fold
 	case "text":
@@ -80,6 +83,9 @@ const (
 	kSub
 	kAsm
 	kSelect
+	kPasProc  // Rascal procedure or function
+	kPasBlock // Rascal begin, case, record
+	kPasEnd   // Rascal end (closes the innermost block)
 )
 
 // lineInfo is what one line says about regions.
@@ -91,6 +97,8 @@ type lineInfo struct {
 	// reopen is set when the line both ends a block and starts another of
 	// the same kind (else, "} else {").
 	reopen bool
+	// beginSame is set on a Rascal procedure line that holds its begin.
+	beginSame bool
 }
 
 const tabStop = 8
@@ -98,6 +106,9 @@ const tabStop = 8
 // classify reads the structure of a line.
 func classify(line []byte, r Rules) lineInfo {
 	var li lineInfo
+	if r&Rascal != 0 {
+		return classifyRascal(line)
+	}
 	i, ind := 0, 0
 	for ; i < len(line); i++ {
 		if line[i] == ' ' {
@@ -332,6 +343,7 @@ type indentEntry struct{ start, indent int }
 type hintEntry struct {
 	start int
 	kind  kind
+	begun bool // a Rascal procedure whose begin was seen
 }
 
 // machine turns lines into regions in one pass.
@@ -387,14 +399,21 @@ func (m *machine) feed(i int, line []byte) {
 			m.emit(e.start, m.lastNB)
 		}
 	}
-	if li.close != kNone {
+	if li.close == kPasEnd {
+		m.closePas(i)
+	} else if li.close != kNone {
 		m.closeHint(li.close, i)
 	}
-	if li.open != kNone {
+	if li.open == kPasBlock && m.beginOfProc() {
+		// "procedure ... begin": the procedure region holds the begin
+	} else if li.open != kNone {
+		if li.open == kPasProc {
+			m.dropForward()
+		}
 		if li.open == kZone {
 			m.closeZone()
 		}
-		m.hints = append(m.hints, hintEntry{i, li.open})
+		m.hints = append(m.hints, hintEntry{i, li.open, li.beginSame})
 	} else if m.rules&Indent != 0 {
 		m.pending, m.pstart, m.pindent = true, i, li.indent
 	}

@@ -140,6 +140,7 @@ const (
 	LangSBASIC  Language = "sbasic"
 	LangC       Language = "c"
 	LangProg8   Language = "prog8"
+	LangTrse    Language = "trse" // Turbo Rascal, built by TRSE
 	LangDisk    Language = "disk"
 	LangCart    Language = "cart"
 	LangForth   Language = "forth"
@@ -576,9 +577,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			}
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangDisk, LangCart, LangForth:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth:
 		default:
-			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, forth, disk, cart)", t.Language)
+			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, disk, cart)", t.Language)
 		}
 		if t.Dialect != "" {
 			if _, ok := basic.DialectByID(t.Dialect); !ok {
@@ -599,7 +600,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "prj_assembler", fmt.Sprintf("%q (%s)", t.Assembler, strings.Join(Assemblers, ", ")), "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth) {
 			add(field+".assembler", "prj_assembler_lang", fmt.Sprintf("%q", t.Language), "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {

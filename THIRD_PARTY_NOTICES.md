@@ -314,6 +314,50 @@ instruction, none ends inside one, no routine lacks an entry) when the ROM
 images of a VICE installation are present, and in every run that every entry
 has a text of its own in both languages.
 
+## Commander X16 (`internal/x16`, X16 BASIC, x16emu)
+
+The X16 BASIC word lists in `internal/lang/basic/machine_x16.go` (the order
+of the statements and functions, which gives their token numbers) were taken
+from the token tables of the x16-rom source (`basic/token2.s` and the
+`reslst2`/`reslst3` tables), which are among the BASIC *additions* that the
+x16-rom licence puts under the 2-clause BSD licence:
+
+    Copyright (c) 2019 Michael Steil
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+    IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+    TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+    PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+    TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+    PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+    LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+No code of the Commodore KERNAL or the Microsoft BASIC in the x16-rom
+(commercial licences) was copied. The KERNAL call names and addresses
+(`internal/x16/kernal.go`), the register names of the VIAs, VERA, the YM2151
+and the emulator, and the memory map are facts about the machine, taken from
+the X16 documentation (`x16-docs`, which states no licence) and the x16-rom
+include files; the help pages and memory descriptions in English and Polish
+were written for PageZero. The x16emu options and its lack of a remote
+debugging interface were read from the x16-emulator source (2-clause BSD,
+same copyright). PageZero only starts x16emu as a separate program; no ROM
+image is part of this repository.
+
 ## gopher-lua and Lua 5.1 (user scripts)
 
 User scripts (`internal/scripts`) run on **gopher-lua v1.1.1**

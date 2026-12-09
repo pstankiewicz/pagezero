@@ -24,17 +24,3 @@ var Guest = guest.Spec{
 		return "include " + main + "\n" + start + "\n"
 	},
 }
-
-// ValidStartWord reports whether s can be typed as the one word that starts
-// the program: 1 to 31 printable ASCII characters, no blanks.
-func ValidStartWord(s string) bool {
-	if s == "" || len(s) > 31 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] <= ' ' || s[i] >= 0x7F {
-			return false
-		}
-	}
-	return true
-}

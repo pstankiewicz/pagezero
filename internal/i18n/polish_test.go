@@ -13,6 +13,7 @@ import (
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
 	"fth_group": true, "template_durexforth_title": true,
+	"template_rascal_title":       true,
 	"window_title":                true,
 	"a11y_menu":                   true,
 	"a11y_panel":                  true,
@@ -92,6 +93,7 @@ var sameInPolish = map[string]bool{
 	"settings_vice_vic20":         true,
 	"settings_vice_plus4":         true,
 	"settings_vice_c128":          true,
+	"settings_vice_x16":           true,
 	"memdoc_layer_ram":            true,
 	"assist_help_word":            true,
 	"menu_sid":                    true,

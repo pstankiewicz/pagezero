@@ -14,7 +14,7 @@ import (
 type ToolKey struct {
 	// ID is the TOML key in [tools], or "vice" for the [vice] entry of the
 	// default machine (c64) and "vice_<machine>" for another machine's
-	// ("vice_vic20", "vice_plus4", "vice_c128").
+	// ("vice_vic20", "vice_plus4", "vice_c128"; "vice_x16" is x16emu).
 	ID string
 	// Program is the plain name looked up by Detect.
 	Program string
@@ -26,6 +26,7 @@ var ToolKeys = []ToolKey{
 	{"vice_vic20", machine.VIC20.ViceBinary},
 	{"vice_plus4", machine.Plus4.ViceBinary},
 	{"vice_c128", machine.C128.ViceBinary},
+	{"vice_x16", machine.X16.ViceBinary},
 	{"java", "java"},
 	{"kickass_jar", "KickAss.jar"},
 	{"acme", "acme"},
@@ -38,6 +39,7 @@ var ToolKeys = []ToolKey{
 	{"oscar64", "oscar64"},
 	{"llvm_mos", "mos-c64-clang"},
 	{"prog8c", "prog8c"},
+	{"trse", "trse"},
 	{"exomizer", "exomizer"},
 	{"sidreloc", "sidreloc"},
 	{"clangd", "clangd"},
@@ -61,7 +63,7 @@ func (s Settings) Tool(id string) string {
 	switch id {
 	case "vice":
 		return s.Vice[machine.Default().ID]
-	case "vice_vic20", "vice_plus4", "vice_c128":
+	case "vice_vic20", "vice_plus4", "vice_c128", "vice_x16":
 		return s.Vice[strings.TrimPrefix(id, "vice_")]
 	case "java":
 		return t.Java
@@ -87,6 +89,8 @@ func (s Settings) Tool(id string) string {
 		return t.LLVMMOS
 	case "prog8c":
 		return t.Prog8c
+	case "trse":
+		return t.Trse
 	case "exomizer":
 		return t.Exomizer
 	case "sidreloc":

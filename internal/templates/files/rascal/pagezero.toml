@@ -1,0 +1,7 @@
+name = "@NAME@"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "trse"
+sources = ["src/main.ras"]

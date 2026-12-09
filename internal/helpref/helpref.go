@@ -37,6 +37,7 @@ const (
 	Oscar  = "oscar64"
 	Prog8  = "prog8"
 	Forth  = "forth"
+	Rascal = "rascal"
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
@@ -44,6 +45,7 @@ const (
 	simonsSrc = "simons"
 	tsbSrc    = "tsb"
 	cbmSrc    = "cbm"
+	x16Src    = "x16"
 	sbasSrc   = "sbasic"
 )
 
@@ -236,9 +238,18 @@ func Structured(lang, word string) (Doc, bool) {
 	return Doc{Title: strings.ToUpper(e.keys[0]), Markdown: markdown(f, lbl, lang, head, e, ex), Example: ex}, true
 }
 
-// machinePage is the page of a word of BASIC 3.5 or 7.0.
+// machineSrc is the data file of a machine's BASIC: the X16's words have
+// pages of their own (COLOR, CHAR, JOY ... mean other things there).
+func machineSrc(d *basic.Dialect) string {
+	if d == basic.X16 {
+		return x16Src
+	}
+	return cbmSrc
+}
+
+// machinePage is the page of a word of BASIC 3.5, 7.0 or the X16's BASIC.
 func machinePage(lang string, d *basic.Dialect, w string) (Doc, bool) {
-	f, lbl := load(cbmSrc), load(lblSrc)
+	f, lbl := load(machineSrc(d)), load(lblSrc)
 	e := f.index[w]
 	x, own := d.Lookup(w)
 	if e == nil || !own {
@@ -268,7 +279,7 @@ func Summary(lang string, d *basic.Dialect, word string) string {
 	if _, ok := d.Lookup(word); !ok {
 		return ""
 	}
-	e := load(cbmSrc).index[word]
+	e := load(machineSrc(d)).index[word]
 	if e == nil {
 		return ""
 	}
@@ -421,6 +432,8 @@ func dialectLabel(d string) string {
 		return "Prog8"
 	case Forth:
 		return "durexForth"
+	case Rascal:
+		return "Turbo Rascal"
 	}
 	return d
 }
@@ -442,6 +455,10 @@ func ForthWord(lang, word string) (Doc, bool) {
 	}
 	return Doc{}, false
 }
+
+// RascalWord returns the page of a Turbo Rascal statement, directive or
+// built-in method.
+func RascalWord(lang, word string) (Doc, bool) { return lookup(lang, Rascal, word, "Turbo Rascal") }
 
 func lookup(lang, source, word, what string) (Doc, bool) {
 	lang = Lang(lang)

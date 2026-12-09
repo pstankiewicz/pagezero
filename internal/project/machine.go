@@ -72,8 +72,17 @@ func checkC64Only(p *Project, add addFunc) {
 	for i := range p.Targets {
 		t := &p.Targets[i]
 		field := fmt.Sprintf("targets[%d]", i)
+		x16 := p.Machine == "x16"
 		switch t.Language {
-		case LangC, LangProg8, LangCart, LangForth:
+		case LangC:
+			// The Commander X16 builds C with cc65's cx16 target; the
+			// other compilers are not checked against it.
+			if !x16 {
+				only(field+".language", string(t.Language))
+			} else if t.Compiler != "" && t.Compiler != "auto" && t.Compiler != "cc65" {
+				only(field+".compiler", t.Compiler)
+			}
+		case LangProg8, LangCart, LangForth:
 			only(field+".language", string(t.Language))
 		}
 		if c64Dialects[strings.ToLower(t.Dialect)] {
@@ -82,8 +91,8 @@ func checkC64Only(p *Project, add addFunc) {
 		if t.Compiler == CompilerMoSpeed {
 			only(field+".compiler", CompilerMoSpeed)
 		}
-		if t.Assembler == "ca65" {
-			only(field+".assembler", "ca65")
+		if t.Assembler == "ca65" && !x16 {
+			only(field+".assembler", "ca65") // the X16 links with cx16-asm.cfg
 		}
 		if t.Pack != "" {
 			only(field+".pack", "pack")

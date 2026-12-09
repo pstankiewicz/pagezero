@@ -81,6 +81,13 @@ type Profile struct {
 	// VIC-20: "none", "3k", ...), "" for the others. ViceMemory is the
 	// emulator's -memory value for it, "" when the option is not given.
 	Expansion, ViceMemory string
+	// Emulator is the kind of emulator: EmulatorVICE ("") or EmulatorX16.
+	// ViceBinary is the program name either way.
+	Emulator string
+	// CPU is the processor of the machine for the assemblers: "" for the
+	// 6502 family's NMOS parts (6502, 6510, 7501, 8502), "65c02" for the
+	// 65C02.
+	CPU string
 	// ViceArgs are fixed emulator options the machine needs (the C128:
 	// +go64, so a saved C64-mode setting never starts it as a C64). They
 	// come from the profile, never from a project file.
@@ -167,6 +174,10 @@ func (p Profile) NextGfxMode(m memgfx.Mode) memgfx.Mode {
 	}
 	return p.GfxModes[0]
 }
+
+// IsVICE reports whether the machine runs in a VICE emulator (all but the
+// Commander X16).
+func (p Profile) IsVICE() bool { return p.Emulator == EmulatorVICE }
 
 // IsBasicStart reports whether a BASIC program of the machine loads at addr.
 func (p Profile) IsBasicStart(addr uint16) bool {
@@ -298,7 +309,7 @@ func portTable(f func(lo, hi, ch bool) bool) uint16 {
 	return m
 }
 
-var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20}
+var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20, X16.ID: &X16}
 
 // Get returns the profile with the given ID, a target or a syntax profile.
 func Get(id string) (Profile, bool) {
@@ -345,8 +356,12 @@ func All() []Profile {
 
 // ForBasicStart returns the profile whose BASIC of its own (not BASIC V2)
 // loads programs at addr: $1001 the Plus/4, $1C01 and $4001 the C128. The
-// C64's $0801, the VIC-20's addresses and any other address give false.
+// C64's $0801 (the X16's too), the VIC-20's addresses and any other address
+// give false.
 func ForBasicStart(addr uint16) (Profile, bool) {
+	if C64.IsBasicStart(addr) {
+		return Profile{}, false
+	}
 	for _, p := range All() {
 		if p.BasicDialect != "v2" && p.IsBasicStart(addr) {
 			return p, true

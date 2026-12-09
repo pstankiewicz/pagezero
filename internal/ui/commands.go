@@ -106,7 +106,7 @@ func (s *state) poll() {
 	s.xtNoteStatus(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
-		s.askTrustToBuild()
+		s.askTrustToBuild(errors.Is(st.Err, pzbuild.ErrNeedsTrustTRSE))
 	}
 }
 
@@ -323,17 +323,29 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindError:
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
+		if st.X16 {
+			return s.tr.T("status_x16_launching")
+		}
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
 		if st.Debug.Active {
 			return s.describeDebug(st.Debug)
 		}
+		if st.X16 {
+			return s.x16RunText(st)
+		}
 		return s.tr.T("status_running")
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
 	case ide.KindExited:
+		if st.X16 {
+			return s.tr.T("status_x16_exited")
+		}
 		return s.tr.T("status_vice_exited")
 	case ide.KindCrashed:
+		if st.X16 {
+			return s.tr.TF("status_x16_failed", map[string]any{"Err": firstLine(st.Err)})
+		}
 		return s.tr.TF("status_vice_failed", map[string]any{"Err": firstLine(st.Err)})
 	case ide.KindSending:
 		return s.tr.T("status_ultimate_sending")
@@ -366,6 +378,9 @@ func (s *state) describe(st ide.Status) string {
 		if path == "" {
 			path = "settings.toml"
 		}
+		if st.X16 {
+			return s.tr.TF("status_no_x16emu", map[string]any{"Key": st.SettingsKey, "Path": path})
+		}
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
 	case ide.KindReloadRefused:
 		return s.describeVice(st)
@@ -386,6 +401,8 @@ func (s *state) describe(st ide.Status) string {
 			return s.tr.TF("status_c64_only_dialect", data)
 		case ide.C64OnlyBasicDebug:
 			return s.tr.TF("status_c64_only_basic_debug", data)
+		case ide.C64OnlyNotPRG:
+			return s.tr.TF("status_x16_not_prg", data)
 		}
 		return s.tr.TF("status_c64_only_ultimate", data)
 	case ide.KindNoDialect:
@@ -400,6 +417,18 @@ func (s *state) describe(st ide.Status) string {
 		return s.tr.TF("status_no_dialect", data)
 	}
 	return ""
+}
+
+// x16RunText is the status of a run in x16emu: a plain run, or a debug run
+// in x16emu's own debugger, which PageZero does not drive.
+func (s *state) x16RunText(st ide.Status) string {
+	switch {
+	case st.X16Debug && st.X16HasAt:
+		return s.tr.TF("status_x16_debug_at", map[string]any{"Addr": fmt.Sprintf("%04X", st.X16DebugAt)})
+	case st.X16Debug:
+		return s.tr.T("status_x16_debug")
+	}
+	return s.tr.T("status_x16_running")
 }
 
 // packPercent is the size after packing as a share of the size before, rounded

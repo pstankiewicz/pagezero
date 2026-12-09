@@ -75,6 +75,7 @@ var all = []Template{
 	{ID: "c-llvm-mos", dir: "c", Needs: "llvm-mos", vars: map[string]string{"@COMPILER@": "llvm-mos"}},
 	{ID: "prog8", dir: "prog8", Needs: "prog8c"},
 	{ID: "durexforth", dir: "durexforth", Needs: "the durexForth cartridge"},
+	{ID: "rascal", dir: "rascal", Needs: "trse"},
 	{ID: "intro", dir: "intro"},
 	{ID: "cart-8k", dir: "cart-8k"},
 	{ID: "cart-easyflash", dir: "cart-easyflash"},
@@ -83,6 +84,8 @@ var all = []Template{
 	{ID: "plus4-asm", dir: "plus4-asm", Machine: machine.Plus4ID},
 	{ID: "c128-basic", dir: "c128-basic", Machine: machine.C128ID},
 	{ID: "c128-asm", dir: "c128-asm", Machine: machine.C128ID},
+	{ID: "x16-basic", dir: "x16-basic", Machine: machine.X16ID},
+	{ID: "x16-asm", dir: "x16-asm", Machine: machine.X16ID},
 }
 
 // All lists the templates in the order the dialog shows them.
