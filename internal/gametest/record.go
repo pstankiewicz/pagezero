@@ -23,6 +23,9 @@ type RecordOptions struct {
 	MaxFrames int
 	// Stop ends the recording at the next frame boundary when it is closed.
 	Stop <-chan struct{}
+	// Capture, when it receives, adds an assertion on the screen as it is at
+	// the next frame boundary (the "add assertion" helper of the IDE).
+	Capture <-chan struct{}
 	// Progress, when set, is called with the frame number every 50 frames.
 	Progress func(frame int)
 }
@@ -96,6 +99,13 @@ func Record(ctx context.Context, s Sampler, o RecordOptions) (*Test, error) {
 			o.Progress(frame)
 		}
 		select {
+		case <-o.Capture:
+			if a := screenAssert(ctx, s, frame); a != nil && len(t.Asserts) < MaxEvents {
+				t.Asserts = append(t.Asserts, *a)
+			}
+		default:
+		}
+		select {
 		case <-o.Stop:
 			return finish(ctx, s, t, frame), nil
 		default:
@@ -126,21 +136,31 @@ func feedable(b []byte) string {
 }
 
 // finish sets the final frame and adds a screen assertion from the screen
-// as it is then: its longest line of text.
+// as it is then.
 func finish(ctx context.Context, s Sampler, t *Test, frame int) *Test {
 	t.Frames = frame
-	if mem, err := s.Read(ctx, 0x0400, 1000); err == nil {
-		best := ""
-		for _, l := range bytes.Split([]byte(ScreenText(mem)), []byte("\n")) {
-			if l := string(bytes.TrimSpace(l)); len(l) > len(best) {
-				best = l
-			}
-		}
-		if len(best) >= 3 {
-			t.Asserts = append(t.Asserts, Assert{Frame: frame, Screen: best})
-		}
+	if a := screenAssert(ctx, s, frame); a != nil {
+		t.Asserts = append(t.Asserts, *a)
 	}
 	return t
+}
+
+// screenAssert makes an assertion of the longest line of text on the screen.
+func screenAssert(ctx context.Context, s Sampler, frame int) *Assert {
+	mem, err := s.Read(ctx, 0x0400, 1000)
+	if err != nil {
+		return nil
+	}
+	best := ""
+	for _, l := range bytes.Split([]byte(ScreenText(mem)), []byte("\n")) {
+		if l := string(bytes.TrimSpace(l)); len(l) > len(best) {
+			best = l
+		}
+	}
+	if len(best) < 3 {
+		return nil
+	}
+	return &Assert{Frame: frame, Screen: best}
 }
 
 // AddAssertion appends an assertion made from the machine's current state

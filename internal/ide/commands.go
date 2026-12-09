@@ -170,6 +170,15 @@ const (
 	CmdAsmTestRun   Command = "test.run"
 	CmdAsmTestClear Command = "test.clear"
 
+	// The recorded-input game tests (package gametest). Run 6502 Tests also
+	// replays the tests/*.gametest.toml files of the project. Record Game
+	// starts the built program in VICE and records the play; Stop Recording
+	// ends it and writes the test file; Add Assertion adds a check of the
+	// current screen to the recording.
+	CmdGameTestRecord    Command = "test.recordGame"
+	CmdGameTestStop      Command = "test.stopRecording"
+	CmdGameTestAddAssert Command = "test.addAssertion"
+
 	// The File menu.
 	CmdFileNew        Command = "file.new"
 	CmdFileNewProject Command = "file.newProject"
@@ -333,7 +342,7 @@ var AllCommands = []Command{
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
-	CmdAsmTestRun, CmdAsmTestClear,
+	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

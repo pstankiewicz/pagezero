@@ -146,8 +146,11 @@ var (
 
 // Parse reads a test file. Unknown keys, frames out of order or beyond the
 // limit, and unreadable values are errors. CRLF is accepted.
-func Parse(data []byte) (*Test, error) {
-	if len(data) > MaxFileSize {
+func Parse(data []byte) (*Test, error) { return ParseMax(data, MaxFileSize) }
+
+// ParseMax is [Parse] with a lower or higher cap on the file size.
+func ParseMax(data []byte, max int) (*Test, error) {
+	if len(data) > max {
 		return nil, ErrTooBig
 	}
 	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
