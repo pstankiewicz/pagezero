@@ -1,0 +1,244 @@
+# Turbo Rascal (TRSE) basics and the built-in methods of the C64 target. Written for PageZero from the language as TRSE documents it; the arguments are b byte, i integer, a address or pointer, n constant number, s string, p procedure.
+= program, unit
+syn: program Name; var ... begin ... end.
+en: A program starts with program and a name, then the var section (variables, constants, @use lines), then procedures, then the main block between begin and end. with a full stop. A unit (.tru file) is the same without a main block: it starts with unit and ends with end.
+pl: Program zaczyna się od program i nazwy, potem sekcja var (zmienne, stałe, linie @use), potem procedury, na końcu blok główny między begin i end z kropką. Unit (plik .tru) jest taki sam bez bloku głównego: zaczyna się od unit i kończy end.
+err.en: Names are not case sensitive. A procedure must be defined before it is called, or declared first without a body (a forward declaration).
+err.pl: Wielkość liter w nazwach nie ma znaczenia. Procedura musi być zdefiniowana przed wywołaniem albo zadeklarowana wcześniej bez ciała (deklaracja forward).
+ex:
+  program Hello;
+  var
+      i : byte = 0;
+  begin
+      ClearScreen(32, $0400);
+  end.
+= var, const
+syn: var name : type [= value];   const NAME = value;
+en: Declares variables: byte (0-255), integer (0-65535), long, string, pointer (two bytes in the zero page), array[n] of type, boolean. Variables are memory locations, so all of them are global even inside a procedure. const gives a name to a number.
+pl: Deklaruje zmienne: byte (0-255), integer (0-65535), long, string, pointer (dwa bajty na zero page), array[n] of type, boolean. Zmienne to miejsca w pamięci, więc wszystkie są globalne, także w procedurze. const nadaje nazwę liczbie.
+err.en: A pointer cannot get a starting value in its declaration; assign it in the main block.
+err.pl: Wskaźnik nie może dostać wartości w deklaracji; przypisz ją w bloku głównym.
+ex:
+  var
+      lives : byte = 3;
+      score : integer = 1000;
+      screen : pointer;
+      table : array[4] of byte = (1, 2, 3, 4);
+= procedure, function
+syn: procedure Name(args); begin ... end;   function Name(args) : type; begin ... end;
+en: Defines a routine. Arguments are written like variables: a : byte, b : integer. A function returns a value with return. Put a procedure above the code that calls it, or declare it before with just its header and a semicolon.
+pl: Definiuje podprogram. Argumenty zapisuje się jak zmienne: a : byte, b : integer. Funkcja zwraca wartość przez return. Procedurę umieść nad kodem, który ją wywołuje, albo zadeklaruj wcześniej samym nagłówkiem ze średnikiem.
+ex:
+  procedure Border(c : byte);
+  begin
+      screen_bg_col := c;
+  end;
+= begin, end
+syn: begin ... end;
+en: Starts and ends a block of statements. The main block ends with end. (full stop); every other block ends with end; (semicolon). A case statement and a record also end with end.
+pl: Zaczyna i kończy blok instrukcji. Blok główny kończy się end. (z kropką); każdy inny blok kończy się end; (ze średnikiem). Instrukcja case i record także kończą się end.
+= if, then, else
+syn: if cond then stmt [else stmt];
+en: Runs a statement when the condition is true. Use begin ... end for several statements. Conditions: =, <>, <, >, <=, >=, combined with and, or and parentheses.
+pl: Wykonuje instrukcję, gdy warunek jest prawdziwy. Kilka instrukcji ujmij w begin ... end. Warunki: =, <>, <, >, <=, >=, łączone przez and, or i nawiasy.
+err.en: Put the parts of a compound condition in parentheses: if (a = 1) and (b = 2) then.
+err.pl: Części warunku złożonego ujmij w nawiasy: if (a = 1) and (b = 2) then.
+ex:
+  if (i > 5) and (j = 0) then begin
+      i := 0;
+  end else
+      j := j + 1;
+= for, to, downto, do, step
+syn: for i := a to b [step n] do stmt;
+en: Counts a variable from a to b. step changes the increment. A byte counter cannot pass 255, so for a longer loop use an integer or a while loop.
+pl: Liczy zmienną od a do b. step zmienia przyrost. Licznik typu byte nie przekroczy 255, więc dla dłuższej pętli użyj integer albo while.
+ex:
+  for i := 0 to 39 do
+      screenmemory[i] := 1;
+= while
+syn: while cond do stmt;
+en: Repeats a statement while the condition is true. while (true) do never ends: the usual main loop.
+pl: Powtarza instrukcję, dopóki warunek jest prawdziwy. while (true) do nie kończy się nigdy: zwykła pętla główna.
+ex:
+  while (true) do begin
+      WaitForRaster(250);
+  end;
+= repeat, until
+syn: repeat stmts until cond;
+en: Runs the statements once and then again until the condition is true.
+pl: Wykonuje instrukcje raz, a potem powtarza, aż warunek będzie prawdziwy.
+= case, of
+syn: case x of v1: stmt; v2: begin ... end; else stmt; end;
+en: Picks the statement whose value matches x. else is optional and takes the rest. The case statement is closed by end; an else block that ends with its own end; closes it too.
+pl: Wybiera instrukcję, której wartość pasuje do x. else jest opcjonalne i obejmuje resztę. Instrukcję case zamyka end; blok else zakończony własnym end; też ją zamyka.
+= asm
+syn: asm("lines of assembly");
+en: Puts assembly into the program as it is. The text is a string that can span lines; the first column is for labels. Inline blocks written asm ... end; also exist.
+pl: Wstawia assembler do programu bez zmian. Tekst jest napisem, który może zajmować wiele linii; pierwsza kolumna jest na etykiety. Istnieją też bloki asm ... end;.
+ex:
+  asm("
+          lda #$00
+          sta $d020
+  ");
+= incbin, incsid
+syn: name : array[n] of byte = incbin("file.bin", $address);
+en: Includes a binary file at an address in the program (incsid does the same for a SID file). The path is relative to the project folder.
+pl: Dołącza plik binarny pod adresem w programie (incsid robi to samo dla pliku SID). Ścieżka jest względna do folderu projektu.
+= interrupt, inline
+syn: procedure Name(); interrupt;   procedure Name() inline;
+en: interrupt makes the routine end with rti, for IRQ handlers. inline pastes the body at every call instead of a jsr.
+pl: interrupt kończy podprogram rozkazem rti, dla obsługi IRQ. inline wkleja ciało w każdym wywołaniu zamiast jsr.
+= @use, use
+syn: @use "unit"
+en: Brings in a unit: a .tru file looked for in the project folder and in TRSE's own units folder for the system. Use its names as Unit::name.
+pl: Dołącza unit: plik .tru szukany w folderze projektu i w katalogu units TRSE dla danego systemu. Jego nazw używa się jako Unit::nazwa.
+ex:
+  @use "tables/luminosities"
+= @define, define, @ifdef, @ifndef, @else, @endif, @if
+syn: @define NAME value   @ifdef NAME ... @else ... @endif
+en: Compile time switches and constants. @define gives a name a value that @NAME expands to. @ifdef, @ifndef and @if keep or drop the lines up to @else and @endif.
+pl: Przełączniki i stałe czasu kompilacji. @define nadaje nazwie wartość, na którą rozwija się @NAZWA. @ifdef, @ifndef i @if zachowują lub pomijają linie do @else i @endif.
+ex:
+  @define DEBUG 1
+  @ifdef DEBUG
+      screen_bg_col := red;
+  @endif
+= @include, include
+syn: @include "file.ras"
+en: Pastes another source file here, as if its text were written at this place.
+pl: Wkleja w tym miejscu inny plik źródłowy, tak jakby jego tekst był tu wpisany.
+= @projectsettings, projectsettings
+syn: @projectsettings "name" value
+en: Overrides a project setting from the source, for example the start address or whether the BASIC SYS line is written.
+pl: Zmienia ustawienie projektu ze źródła, na przykład adres startu albo czy zapisywana jest linia SYS BASIC-a.
+ex:
+  @projectsettings "startaddress" $2000
+= @donotremove, donotremove
+syn: @donotremove name
+en: Keeps a variable or procedure in the program although nothing uses it; TRSE otherwise removes unused symbols.
+pl: Zachowuje zmienną lub procedurę w programie, mimo że nic jej nie używa; TRSE inaczej usuwa nieużywane symbole.
+= @startblock, @endblock, startblock, endblock
+syn: @startblock $4000 "name" ... @endblock
+en: Places the code between the two lines at a fixed address, as a separate block of the program.
+pl: Umieszcza kod między dwiema liniami pod stałym adresem, jako osobny blok programu.
+= @userdata, userdata
+syn: @userdata start end "name"
+en: Reserves a memory range so that TRSE does not place code or variables in it.
+pl: Rezerwuje zakres pamięci, żeby TRSE nie umieszczał w nim kodu ani zmiennych.
+= @ignoremethod, ignoremethod
+syn: @ignoremethod "Method"
+en: Skips the initialisation code of a built-in method that the program does not need.
+pl: Pomija kod inicjalizacji wbudowanej metody, której program nie potrzebuje.
+= Poke, poke
+syn: Poke(a, b, b)
+en: Writes the value (third argument) to the address in the first argument plus the second. Writing an array element does the same.
+pl: Zapisuje wartość (trzeci argument) pod adres z pierwszego argumentu plus drugi. Zapis elementu tablicy robi to samo.
+ex:
+  Poke(^$D020, 0, red);
+= Peek, peek
+syn: Peek(a, b)
+en: Reads the byte at the address in the first argument plus the second.
+pl: Czyta bajt spod adresu z pierwszego argumentu plus drugi.
+= MemCpy, memcpy, MemCpyFast, MemCpyUnroll
+syn: MemCpy(a from, b fromIndex, a to, b count)
+en: Copies up to 256 bytes from one address to another. MemCpy is the slowest and the smallest; MemCpyFast and MemCpyUnroll are faster and bigger.
+pl: Kopiuje do 256 bajtów z jednego adresu pod drugi. MemCpy jest najwolniejsze i najmniejsze; MemCpyFast i MemCpyUnroll są szybsze i większe.
+ex:
+  MemCpy(^$D800, 0, colours, 160);
+= Fill, fill, FillFast
+syn: Fill(a, b value, b count)
+en: Fills memory from an address with a value for the given number of bytes (up to 256).
+pl: Wypełnia pamięć od adresu wartością na podaną liczbę bajtów (do 256).
+ex:
+  Fill(^$D800, 0, 40);
+= ClearScreen, clearscreen
+syn: ClearScreen(b value, a address)
+en: Fills a screen area with a value: the character code for the screen at screen_char_loc, a colour for the colour RAM at screen_col_loc.
+pl: Wypełnia obszar ekranu wartością: kodem znaku dla ekranu pod screen_char_loc, kolorem dla pamięci kolorów pod screen_col_loc.
+ex:
+  ClearScreen(key_space, screen_char_loc);
+  ClearScreen(black, screen_col_loc);
+= MoveTo, moveto, initmoveto
+syn: MoveTo(b x, b y, b screenHigh)
+en: Sets the screenmemory pointer to a character position. The third argument is the high byte of the screen: hi(screen_char_loc) for the text screen or $d8 for the colour RAM.
+pl: Ustawia wskaźnik screenmemory na pozycję znaku. Trzeci argument to starszy bajt ekranu: hi(screen_char_loc) dla ekranu tekstowego lub $d8 dla pamięci kolorów.
+ex:
+  MoveTo(4, 5, hi(screen_char_loc));
+= PrintString, printstring
+syn: PrintString(s, b shift, b maxLength)
+en: Prints a zero terminated string at the screenmemory pointer. The second argument shifts the start inside the string, the third limits the length.
+pl: Wypisuje napis zakończony zerem w miejscu wskaźnika screenmemory. Drugi argument przesuwa początek w napisie, trzeci ogranicza długość.
+ex:
+  MoveTo(0, 0, hi(screen_char_loc));
+  PrintString("HELLO", 0, 40);
+= PrintDecimal, printdecimal, PrintNumber, initprintdecimal
+syn: PrintDecimal(i, n digits)
+en: Prints a number as decimal digits at the screenmemory pointer. Call initprintdecimal() once before.
+pl: Wypisuje liczbę jako cyfry dziesiętne w miejscu wskaźnika screenmemory. Wywołaj wcześniej raz initprintdecimal().
+= Loop, loop
+syn: Loop()
+en: Never returns: an endless jump to itself. Put it at the end of a program that is driven by an interrupt.
+pl: Nigdy nie wraca: nieskończony skok do samego siebie. Umieść na końcu programu sterowanego przerwaniem.
+= RasterIRQ, rasterirq, StartIRQ, startirq, CloseIRQ, closeirq
+syn: RasterIRQ(p handler, b line, n kernal);  StartIRQ(n);  CloseIRQ()
+en: RasterIRQ makes the procedure run when the raster reaches a line. The handler starts with StartIRQ and ends with CloseIRQ. The last argument tells whether the KERNAL stays on (1) or is switched off (0).
+pl: RasterIRQ uruchamia procedurę, gdy promień dojdzie do linii. Procedura zaczyna się od StartIRQ i kończy na CloseIRQ. Ostatni argument mówi, czy KERNAL zostaje włączony (1) czy wyłączony (0).
+ex:
+  procedure Raster();
+  begin
+      StartIRQ(1);
+      screen_bg_col := red;
+      CloseIRQ();
+  end;
+  begin
+      RasterIRQ(Raster(), 100, 1);
+      Loop();
+  end.
+= WaitForRaster, waitforraster, WaitNoRaster, WaitForVerticalBlank
+syn: WaitForRaster(b line)
+en: Waits until the raster beam reaches the line. WaitForVerticalBlank waits for the next frame.
+pl: Czeka, aż promień dojdzie do linii. WaitForVerticalBlank czeka na następną ramkę.
+= Hi, hi, Lo, lo
+syn: Hi(a)  Lo(a)
+en: Hi gives the high byte of an address or integer, Lo the low byte.
+pl: Hi daje starszy bajt adresu lub liczby całkowitej, Lo młodszy.
+= Inc, inc, Dec, dec
+syn: Inc(a);  Dec(a)
+en: Adds one to a variable or subtracts one from it; with a count (Inc(x, n)) it adds n.
+pl: Dodaje jeden do zmiennej lub odejmuje jeden; z liczbą (Inc(x, n)) dodaje n.
+= Random, random, Rand, initrandom, initrandom256
+syn: Random()  initrandom256(a)
+en: Random returns a pseudo random byte. Call initrandom() or initrandom256() once before, so that the table or generator exists.
+pl: Random zwraca pseudolosowy bajt. Wywołaj wcześniej raz initrandom() lub initrandom256(), żeby tablica lub generator istniały.
+= Joystick, joystick, initjoystick, ReadJoy1, ReadJoy2, initJoy1, initJoy2
+syn: initjoystick();  ReadJoy2();  Joystick(n)
+en: initjoystick() prepares the routines, ReadJoy1 and ReadJoy2 read a port; then test joystick_up, joystick_down, joystick_left, joystick_right and joystick_button.
+pl: initjoystick() przygotowuje procedury, ReadJoy1 i ReadJoy2 czytają port; potem sprawdza się joystick_up, joystick_down, joystick_left, joystick_right i joystick_button.
+= SetBank, setbank, SetScreenLocation, SetCharsetLocation, SetBitmapMode, SetTextMode, SetMultiColorMode, SetRegularColorMode
+syn: SetBank(b);  SetScreenLocation(n);  SetCharsetLocation(n);  SetBitmapMode();  SetTextMode()
+en: Set up the VIC-II: the 16 KB bank, where the screen and the character set live, and the display mode.
+pl: Ustawiają VIC-II: 16 KB bank, miejsce ekranu i zestawu znaków oraz tryb wyświetlania.
+= ScreenOn, ScreenOff, screenon, screenoff, ScrollX, ScrollY, hideborderx, hidebordery
+syn: ScreenOn();  ScreenOff();  ScrollX(b);  ScrollY(b)
+en: Switch the display on or off and set the hardware scroll registers (0-7).
+pl: Włączają lub wyłączają obraz i ustawiają sprzętowe rejestry przewijania (0-7).
+= SpritePos, spritepos, SetSpriteLoc
+syn: SpritePos(ib x, b y, b sprite);  SetSpriteLoc(b number, b location, n bank)
+en: SpritePos puts a sprite at x and y (x may be an integer, to pass 255). SetSpriteLoc points the sprite to its data block.
+pl: SpritePos ustawia sprite w x i y (x może być integer, aby przekroczyć 255). SetSpriteLoc kieruje sprite na blok danych.
+= InitSid, initsid, PlaySound, ClearSound
+syn: InitSid(a);  PlaySound(b,b,b,b,b,b,b);  ClearSound()
+en: InitSid starts a tune included with incsid (call its play address from an interrupt). PlaySound and ClearSound drive a voice by hand.
+pl: InitSid uruchamia melodię dołączoną przez incsid (adres odtwarzania wywołuj z przerwania). PlaySound i ClearSound sterują głosem ręcznie.
+= Swap, swap, min, max, abs, Abs, Sqrt, mod
+syn: Swap(b, b);  min(b, b);  max(b, b);  Abs(ib);  Sqrt(ib);  mod(ib, b)
+en: Small helpers: swap two variables, the smaller or larger of two bytes, the absolute value, the square root and the remainder.
+pl: Małe pomocniki: zamiana dwóch zmiennych, mniejszy lub większy z dwóch bajtów, wartość bezwzględna, pierwiastek i reszta z dzielenia.
+= Call, call, ToPointer, int2ptr
+syn: Call(a);  ToPointer(b, b)
+en: Call jumps to a subroutine at an address (jsr). ToPointer builds a pointer from a low and a high byte.
+pl: Call wykonuje podprogram pod adresem (jsr). ToPointer buduje wskaźnik z młodszego i starszego bajtu.
+= screen_bg_col, screen_fg_col, screen_char_loc, screen_col_loc, screenmemory
+syn: screen_bg_col := red;
+en: Built-in names of the C64 target: screen_bg_col and screen_fg_col are $D021 and $D020, screen_char_loc the text screen ($0400), screen_col_loc the colour RAM ($D800), and screenmemory is the pointer that MoveTo sets. The colours are named black, white, red, cyan, purple, green, blue, yellow and so on.
+pl: Wbudowane nazwy celu C64: screen_bg_col i screen_fg_col to $D021 i $D020, screen_char_loc to ekran tekstowy ($0400), screen_col_loc to pamięć kolorów ($D800), a screenmemory to wskaźnik ustawiany przez MoveTo. Kolory mają nazwy black, white, red, cyan, purple, green, blue, yellow i tak dalej.
