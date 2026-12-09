@@ -51,10 +51,14 @@ const (
 	LayerChar   Layer = "char"
 	LayerIO     Layer = "io"
 	LayerCart   Layer = "cart"
+	// The VIC-20 has the colour RAM and the expansion I/O blocks apart from
+	// the C64's I/O area.
+	LayerColor Layer = "color"
+	LayerExpIO Layer = "expio"
 )
 
 // layerOrder is the order layers are listed in.
-var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerCart}
+var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerColor, LayerExpIO, LayerCart}
 
 // Languages are the languages of the documentation, in the order of the
 // text array of an Entry. A language is added here and in every data file.

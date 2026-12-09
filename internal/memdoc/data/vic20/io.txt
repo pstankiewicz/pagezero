@@ -1,0 +1,610 @@
+# Commodore VIC-20: the I/O area $9000-$9FFF (layers io, color, expio): the
+# VIC (6560 NTSC, 6561 PAL), the two 6522 VIAs, the colour RAM and the
+# expansion I/O blocks. Generated once, then edited by hand. The register
+# names are those of the VIC-20 Programmer's Reference Guide.
+
+@ io 9000 VICCR0 reg:rw
+en Horizontal position of the screen (left edge) and interlace.
+pl Pozioma pozycja ekranu (lewa krawędź) i przeplot.
+b 7 INTERLACE
+en Interlace scan: 1 = on.
+pl Skanowanie z przeplotem: 1 = włączone.
+b 6-0 HPOS
+en Left edge of the screen, in steps of 4 pixels.
+pl Lewa krawędź ekranu, w krokach po 4 piksele.
+
+@ io 9001 VICCR1 reg:rw
+en Vertical position of the screen (top edge), in steps of 2 raster lines.
+pl Pionowa pozycja ekranu (górna krawędź), w krokach po 2 linie rastra.
+
+@ io 9002 VICCR2 reg:rw
+en Number of columns, and bit 9 of the screen address.
+pl Liczba kolumn i bit 9 adresu ekranu.
+b 7 VM9
+en Screen address bit 9 (+$0200); also selects the colour RAM: $9400 (0) or $9600 (1).
+pl Bit 9 adresu ekranu (+$0200); wybiera też pamięć kolorów: $9400 (0) lub $9600 (1).
+b 6-0 COLUMNS
+en Number of text columns (22 by default).
+pl Liczba kolumn tekstu (domyślnie 22).
+
+@ io 9003 VICCR3 reg:rw
+en Number of rows, character height and bit 0 of the raster line.
+pl Liczba wierszy, wysokość znaku i bit 0 linii rastra.
+b 7 RASTER0
+en Raster line, bit 0 (read only).
+pl Linia rastra, bit 0 (tylko odczyt).
+b 6-1 ROWS
+en Number of text rows (23 by default).
+pl Liczba wierszy tekstu (domyślnie 23).
+b 0 CHAR16
+en Character height: 0 = 8x8, 1 = 8x16.
+pl Wysokość znaku: 0 = 8x8, 1 = 8x16.
+
+@ io 9004 VICCR4 reg:ro
+en Raster line, bits 8-1: the line being drawn, divided by 2. Poll it to time effects.
+pl Linia rastra, bity 8-1: rysowana linia podzielona przez 2. Odpytuj go, by zgrać efekty w czasie.
+
+@ io 9005 VICCR5 reg:rw
+en Memory pointers: the screen (high nybble) and the character memory (low nybble).
+pl Wskaźniki pamięci: ekran (starsza połówka) i pamięć znaków (młodsza połówka).
+b 7-4 SCREEN
+en Screen memory in 1 KiB steps, coded like the character memory; $9002 bit 7 adds $0200.
+pl Pamięć ekranu w krokach po 1 KiB, kodowana jak pamięć znaków; bit 7 z $9002 dodaje $0200.
+b 3-0 CHARS
+en Character memory: 0-3 the character ROM at $8000, $8400, $8800 and $8C00; 12-15 RAM at $1000, $1400, $1800 and $1C00.
+pl Pamięć znaków: 0-3 ROM znaków pod $8000, $8400, $8800 i $8C00; 12-15 RAM pod $1000, $1400, $1800 i $1C00.
+
+@ io 9006 VICCR6 reg:ro
+en Light pen, horizontal position.
+pl Pióro świetlne, pozycja pozioma.
+
+@ io 9007 VICCR7 reg:ro
+en Light pen, vertical position.
+pl Pióro świetlne, pozycja pionowa.
+
+@ io 9008 VICCR8 reg:ro
+en Paddle X (potentiometer 1): the digitized value.
+pl Wiosło X (potencjometr 1): zdigitalizowana wartość.
+
+@ io 9009 VICCR9 reg:ro
+en Paddle Y (potentiometer 2): the digitized value.
+pl Wiosło Y (potencjometr 2): zdigitalizowana wartość.
+
+@ io 900A VICCRA reg:rw
+en Sound: Low voice (oscillator 1).
+pl Dźwięk: Głos niski (oscylator 1).
+b 7 ON
+en Voice on: 1 = sounding.
+pl Głos włączony: 1 = gra.
+b 6-0 FREQ
+en Frequency: a higher value is a higher pitch.
+pl Częstotliwość: wyższa wartość to wyższy dźwięk.
+
+@ io 900B VICCRB reg:rw
+en Sound: Middle voice (oscillator 2).
+pl Dźwięk: Głos średni (oscylator 2).
+b 7 ON
+en Voice on: 1 = sounding.
+pl Głos włączony: 1 = gra.
+b 6-0 FREQ
+en Frequency: a higher value is a higher pitch.
+pl Częstotliwość: wyższa wartość to wyższy dźwięk.
+
+@ io 900C VICCRC reg:rw
+en Sound: High voice (oscillator 3).
+pl Dźwięk: Głos wysoki (oscylator 3).
+b 7 ON
+en Voice on: 1 = sounding.
+pl Głos włączony: 1 = gra.
+b 6-0 FREQ
+en Frequency: a higher value is a higher pitch.
+pl Częstotliwość: wyższa wartość to wyższy dźwięk.
+
+@ io 900D VICCRD reg:rw
+en Sound: Noise generator.
+pl Dźwięk: Generator szumu.
+b 7 ON
+en Voice on: 1 = sounding.
+pl Głos włączony: 1 = gra.
+b 6-0 FREQ
+en Frequency: a higher value is a higher pitch.
+pl Częstotliwość: wyższa wartość to wyższy dźwięk.
+
+@ io 900E VICCRE reg:rw
+en Volume of all sound (low nybble) and the auxiliary colour (high nybble).
+pl Głośność całego dźwięku (młodsza połówka) i kolor dodatkowy (starsza połówka).
+b 7-4 AUX
+en Auxiliary colour of multicolour characters, 0-15 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 light orange, 10 pink, 11 light cyan, 12 light purple, 13 light green, 14 light blue, 15 light yellow).
+pl Kolor dodatkowy znaków wielokolorowych, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 jasnopomarańczowy, 10 różowy, 11 jasnocyjanowy, 12 jasnopurpurowy, 13 jasnozielony, 14 jasnoniebieski, 15 jasnożółty).
+b 3-0 VOLUME
+en Volume of all voices, 0-15.
+pl Głośność wszystkich głosów, 0-15.
+
+@ io 900F VICCRF reg:rw
+en Border colour, reverse mode and background colour. POKE 36879,8 gives a black screen and border, 27 the normal one.
+pl Kolor ramki, tryb negatywu i kolor tła. POKE 36879,8 daje czarny ekran i ramkę, 27 zwykłe kolory.
+b 7-4 BACKGROUND
+en Background colour, 0-15 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 light orange, 10 pink, 11 light cyan, 12 light purple, 13 light green, 14 light blue, 15 light yellow).
+pl Kolor tła, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 jasnopomarańczowy, 10 różowy, 11 jasnocyjanowy, 12 jasnopurpurowy, 13 jasnozielony, 14 jasnoniebieski, 15 jasnożółty).
+b 3 NORMAL
+en Character mode: 1 = normal, 0 = inverted for the whole screen.
+pl Tryb znaków: 1 = normalny, 0 = negatyw na całym ekranie.
+b 2-0 BORDER
+en Border colour, 0-7 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow).
+pl Kolor ramki, 0-7 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty).
+
+@ io 9010-90FF - unused
+en Not used: the VIC answers only at $9000-$900F.
+pl Nieużywane: VIC odpowiada tylko pod $9000-$900F.
+
+@ io 9100-910F - unused
+en Not used.
+pl Nieużywane.
+
+@ io 9110 VIA1PB reg:rw
+en 6522 VIA 1 port B: the user port lines (RS-232) with handshake on CB1 and CB2.
+pl Port B układu 6522 VIA 1: linie portu użytkownika (RS-232) z potwierdzaniem na CB1 i CB2.
+b 7 PB7
+en User port line PB 7.
+pl Linia portu użytkownika PB 7.
+b 6 PB6
+en User port line PB 6.
+pl Linia portu użytkownika PB 6.
+b 5 PB5
+en User port line PB 5.
+pl Linia portu użytkownika PB 5.
+b 4 PB4
+en User port line PB 4.
+pl Linia portu użytkownika PB 4.
+b 3 PB3
+en User port line PB 3.
+pl Linia portu użytkownika PB 3.
+b 2 PB2
+en User port line PB 2.
+pl Linia portu użytkownika PB 2.
+b 1 PB1
+en User port line PB 1.
+pl Linia portu użytkownika PB 1.
+b 0 PB0
+en User port line PB 0.
+pl Linia portu użytkownika PB 0.
+
+@ io 9111 VIA1PA reg:rw
+en 6522 VIA 1 port A (with handshake on CA1 and CA2): the serial bus lines, the joystick (up, down, left, fire) and the cassette switch.
+pl Port A układu 6522 VIA 1 (z potwierdzaniem na CA1 i CA2): linie magistrali szeregowej, joystick (góra, dół, lewo, ogień) i przełącznik magnetofonu.
+b 7 ATNOUT
+en Serial bus ATN out.
+pl Wyjście ATN magistrali szeregowej.
+b 6 CASSW
+en Cassette switch (0 = a key is pressed).
+pl Przełącznik magnetofonu (0 = klawisz wciśnięty).
+b 5 FIRE
+en Joystick fire (0 = pressed).
+pl Ogień joysticka (0 = wciśnięty).
+b 4 LEFT
+en Joystick left (0 = pressed).
+pl Joystick w lewo (0 = wciśnięty).
+b 3 DOWN
+en Joystick down (0 = pressed).
+pl Joystick w dół (0 = wciśnięty).
+b 2 UP
+en Joystick up (0 = pressed).
+pl Joystick w górę (0 = wciśnięty).
+b 1 DATA
+en Serial bus DATA in.
+pl Wejście DATA magistrali szeregowej.
+b 0 CLK
+en Serial bus CLK in.
+pl Wejście CLK magistrali szeregowej.
+
+@ io 9112 VIA1DDRB reg:rw
+en 6522 VIA 1: data direction register of port B.
+pl 6522 VIA 1: rejestr kierunku portu B.
+b 7 PB7
+en Port B line 7: 1 = output, 0 = input.
+pl Linia 7 portu B: 1 = wyjście, 0 = wejście.
+b 6 PB6
+en Port B line 6: 1 = output, 0 = input.
+pl Linia 6 portu B: 1 = wyjście, 0 = wejście.
+b 5 PB5
+en Port B line 5: 1 = output, 0 = input.
+pl Linia 5 portu B: 1 = wyjście, 0 = wejście.
+b 4 PB4
+en Port B line 4: 1 = output, 0 = input.
+pl Linia 4 portu B: 1 = wyjście, 0 = wejście.
+b 3 PB3
+en Port B line 3: 1 = output, 0 = input.
+pl Linia 3 portu B: 1 = wyjście, 0 = wejście.
+b 2 PB2
+en Port B line 2: 1 = output, 0 = input.
+pl Linia 2 portu B: 1 = wyjście, 0 = wejście.
+b 1 PB1
+en Port B line 1: 1 = output, 0 = input.
+pl Linia 1 portu B: 1 = wyjście, 0 = wejście.
+b 0 PB0
+en Port B line 0: 1 = output, 0 = input.
+pl Linia 0 portu B: 1 = wyjście, 0 = wejście.
+
+@ io 9113 VIA1DDRA reg:rw
+en 6522 VIA 1: data direction register of port A.
+pl 6522 VIA 1: rejestr kierunku portu A.
+b 7 PA7
+en Port A line 7: 1 = output, 0 = input.
+pl Linia 7 portu A: 1 = wyjście, 0 = wejście.
+b 6 PA6
+en Port A line 6: 1 = output, 0 = input.
+pl Linia 6 portu A: 1 = wyjście, 0 = wejście.
+b 5 PA5
+en Port A line 5: 1 = output, 0 = input.
+pl Linia 5 portu A: 1 = wyjście, 0 = wejście.
+b 4 PA4
+en Port A line 4: 1 = output, 0 = input.
+pl Linia 4 portu A: 1 = wyjście, 0 = wejście.
+b 3 PA3
+en Port A line 3: 1 = output, 0 = input.
+pl Linia 3 portu A: 1 = wyjście, 0 = wejście.
+b 2 PA2
+en Port A line 2: 1 = output, 0 = input.
+pl Linia 2 portu A: 1 = wyjście, 0 = wejście.
+b 1 PA1
+en Port A line 1: 1 = output, 0 = input.
+pl Linia 1 portu A: 1 = wyjście, 0 = wejście.
+b 0 PA0
+en Port A line 0: 1 = output, 0 = input.
+pl Linia 0 portu A: 1 = wyjście, 0 = wejście.
+
+@ io 9114 VIA1T1CL reg:rw
+en 6522 VIA 1: timer 1 low byte. A read gives the counter and clears the timer 1 interrupt, a write sets the latch.
+pl 6522 VIA 1: młodszy bajt licznika 1. Odczyt daje stan licznika i kasuje przerwanie licznika 1, zapis ustawia zatrzask.
+
+@ io 9115 VIA1T1CH reg:rw
+en 6522 VIA 1: timer 1 high byte. A write loads the latch into the counter and starts it.
+pl 6522 VIA 1: starszy bajt licznika 1. Zapis ładuje zatrzask do licznika i uruchamia go.
+
+@ io 9116 VIA1T1LL reg:rw
+en 6522 VIA 1: timer 1 latch, low byte.
+pl 6522 VIA 1: zatrzask licznika 1, młodszy bajt.
+
+@ io 9117 VIA1T1LH reg:rw
+en 6522 VIA 1: timer 1 latch, high byte.
+pl 6522 VIA 1: zatrzask licznika 1, starszy bajt.
+
+@ io 9118 VIA1T2CL reg:rw
+en 6522 VIA 1: timer 2 low byte. A read gives the counter and clears the timer 2 interrupt, a write sets the latch.
+pl 6522 VIA 1: młodszy bajt licznika 2. Odczyt daje stan licznika i kasuje przerwanie licznika 2, zapis ustawia zatrzask.
+
+@ io 9119 VIA1T2CH reg:rw
+en 6522 VIA 1: timer 2 high byte. A write starts the timer.
+pl 6522 VIA 1: starszy bajt licznika 2. Zapis uruchamia licznik.
+
+@ io 911A VIA1SR reg:rw
+en 6522 VIA 1: shift register.
+pl 6522 VIA 1: rejestr przesuwny.
+
+@ io 911B VIA1ACR reg:rw
+en 6522 VIA 1: auxiliary control register: timer modes, shift register mode and input latching.
+pl 6522 VIA 1: pomocniczy rejestr sterujący: tryby liczników, rejestru przesuwnego i zatrzaskiwanie wejść.
+b 7-6 T1MODE
+en Timer 1 mode: 0 one-shot, 1 continuous, 2 one-shot with PB7 output, 3 continuous with a PB7 square wave.
+pl Tryb licznika 1: 0 jednorazowy, 1 ciągły, 2 jednorazowy z wyjściem PB7, 3 ciągły z falą prostokątną na PB7.
+b 5 T2MODE
+en Timer 2 mode: 0 timed interrupt, 1 counts pulses on PB6.
+pl Tryb licznika 2: 0 przerwanie czasowe, 1 zlicza impulsy na PB6.
+b 4-2 SRMODE
+en Shift register mode (0 off, 1-3 shift in, 4-7 shift out).
+pl Tryb rejestru przesuwnego (0 wyłączony, 1-3 wejście, 4-7 wyjście).
+b 1 PBLATCH
+en Latch port B on CB1.
+pl Zatrzaskuj port B na CB1.
+b 0 PALATCH
+en Latch port A on CA1.
+pl Zatrzaskuj port A na CA1.
+
+@ io 911C VIA1PCR reg:rw
+en 6522 VIA 1: peripheral control register: the active edges and modes of CA1, CA2, CB1 and CB2.
+pl 6522 VIA 1: rejestr sterowania urządzeniami: aktywne zbocza i tryby CA1, CA2, CB1 i CB2.
+b 7-5 CB2
+en CB2 control.
+pl Sterowanie CB2.
+b 4 CB1
+en CB1 active edge: 0 negative, 1 positive.
+pl Aktywne zbocze CB1: 0 opadające, 1 narastające.
+b 3-1 CA2
+en CA2 control.
+pl Sterowanie CA2.
+b 0 CA1
+en CA1 active edge: 0 negative, 1 positive.
+pl Aktywne zbocze CA1: 0 opadające, 1 narastające.
+
+@ io 911D VIA1IFR reg:rw
+en 6522 VIA 1: interrupt flag register. The chip's interrupt line drives the NMI.
+pl 6522 VIA 1: rejestr flag przerwań. Linia przerwania układu wyzwala NMI.
+b 7 IRQ
+en At least one interrupt flag is set (read only).
+pl Co najmniej jedna flaga przerwania jest ustawiona (tylko odczyt).
+b 6 T1
+en Timer 1 time-out.
+pl Koniec odliczania licznika 1.
+b 5 T2
+en Timer 2 time-out.
+pl Koniec odliczania licznika 2.
+b 4 CB1
+en CB1 active edge.
+pl Aktywne zbocze CB1.
+b 3 CB2
+en CB2 active edge.
+pl Aktywne zbocze CB2.
+b 2 SR
+en Shift register: 8 bits shifted.
+pl Rejestr przesuwny: przesunięto 8 bitów.
+b 1 CA1
+en CA1 active edge.
+pl Aktywne zbocze CA1.
+b 0 CA2
+en CA2 active edge.
+pl Aktywne zbocze CA2.
+
+@ io 911E VIA1IER reg:rw
+en 6522 VIA 1: interrupt enable register. Bit 7 chooses whether the other bits written as 1 are set or cleared.
+pl 6522 VIA 1: rejestr zezwoleń na przerwania. Bit 7 wybiera, czy wpisane jedynki w innych bitach ustawiają, czy kasują zezwolenia.
+b 7 SET
+en 1 = the bits written as 1 are set, 0 = they are cleared.
+pl 1 = wpisane jedynki ustawiają bity, 0 = kasują je.
+b 6 T1
+en Timer 1 time-out.
+pl Koniec odliczania licznika 1.
+b 5 T2
+en Timer 2 time-out.
+pl Koniec odliczania licznika 2.
+b 4 CB1
+en CB1 active edge.
+pl Aktywne zbocze CB1.
+b 3 CB2
+en CB2 active edge.
+pl Aktywne zbocze CB2.
+b 2 SR
+en Shift register: 8 bits shifted.
+pl Rejestr przesuwny: przesunięto 8 bitów.
+b 1 CA1
+en CA1 active edge.
+pl Aktywne zbocze CA1.
+b 0 CA2
+en CA2 active edge.
+pl Aktywne zbocze CA2.
+
+@ io 911F VIA1PANH reg:rw
+en 6522 VIA 1: port A without handshake: the same lines as port A.
+pl 6522 VIA 1: port A bez potwierdzania: te same linie co port A.
+
+@ io 9120 VIA2PB reg:rw
+en 6522 VIA 2 port B: the keyboard columns (a 0 bit selects a column, written) and the joystick right line.
+pl Port B układu 6522 VIA 2: kolumny klawiatury (bit 0 wybiera kolumnę, zapis) i linia joysticka w prawo.
+b 7 COL7
+en Keyboard column 7 (output); as an input the joystick right line (0 = pressed).
+pl Kolumna 7 klawiatury (wyjście); jako wejście linia joysticka w prawo (0 = wciśnięty).
+b 6-0 COLUMNS
+en Keyboard columns 0-6 (0 = selected); bit 3 is also the cassette write line.
+pl Kolumny 0-6 klawiatury (0 = wybrana); bit 3 jest też linią zapisu na magnetofon.
+
+@ io 9121 VIA2PA reg:rw
+en 6522 VIA 2 port A: the keyboard rows (read: 0 = a key is down in a selected column).
+pl Port A układu 6522 VIA 2: wiersze klawiatury (odczyt: 0 = klawisz wciśnięty w wybranej kolumnie).
+b 7 ROW7
+en Keyboard row 7.
+pl Wiersz klawiatury 7.
+b 6 ROW6
+en Keyboard row 6.
+pl Wiersz klawiatury 6.
+b 5 ROW5
+en Keyboard row 5.
+pl Wiersz klawiatury 5.
+b 4 ROW4
+en Keyboard row 4.
+pl Wiersz klawiatury 4.
+b 3 ROW3
+en Keyboard row 3.
+pl Wiersz klawiatury 3.
+b 2 ROW2
+en Keyboard row 2.
+pl Wiersz klawiatury 2.
+b 1 ROW1
+en Keyboard row 1.
+pl Wiersz klawiatury 1.
+b 0 ROW0
+en Keyboard row 0.
+pl Wiersz klawiatury 0.
+
+@ io 9122 VIA2DDRB reg:rw
+en 6522 VIA 2: data direction register of port B.
+pl 6522 VIA 2: rejestr kierunku portu B.
+b 7 PB7
+en Port B line 7: 1 = output, 0 = input.
+pl Linia 7 portu B: 1 = wyjście, 0 = wejście.
+b 6 PB6
+en Port B line 6: 1 = output, 0 = input.
+pl Linia 6 portu B: 1 = wyjście, 0 = wejście.
+b 5 PB5
+en Port B line 5: 1 = output, 0 = input.
+pl Linia 5 portu B: 1 = wyjście, 0 = wejście.
+b 4 PB4
+en Port B line 4: 1 = output, 0 = input.
+pl Linia 4 portu B: 1 = wyjście, 0 = wejście.
+b 3 PB3
+en Port B line 3: 1 = output, 0 = input.
+pl Linia 3 portu B: 1 = wyjście, 0 = wejście.
+b 2 PB2
+en Port B line 2: 1 = output, 0 = input.
+pl Linia 2 portu B: 1 = wyjście, 0 = wejście.
+b 1 PB1
+en Port B line 1: 1 = output, 0 = input.
+pl Linia 1 portu B: 1 = wyjście, 0 = wejście.
+b 0 PB0
+en Port B line 0: 1 = output, 0 = input.
+pl Linia 0 portu B: 1 = wyjście, 0 = wejście.
+
+@ io 9123 VIA2DDRA reg:rw
+en 6522 VIA 2: data direction register of port A.
+pl 6522 VIA 2: rejestr kierunku portu A.
+b 7 PA7
+en Port A line 7: 1 = output, 0 = input.
+pl Linia 7 portu A: 1 = wyjście, 0 = wejście.
+b 6 PA6
+en Port A line 6: 1 = output, 0 = input.
+pl Linia 6 portu A: 1 = wyjście, 0 = wejście.
+b 5 PA5
+en Port A line 5: 1 = output, 0 = input.
+pl Linia 5 portu A: 1 = wyjście, 0 = wejście.
+b 4 PA4
+en Port A line 4: 1 = output, 0 = input.
+pl Linia 4 portu A: 1 = wyjście, 0 = wejście.
+b 3 PA3
+en Port A line 3: 1 = output, 0 = input.
+pl Linia 3 portu A: 1 = wyjście, 0 = wejście.
+b 2 PA2
+en Port A line 2: 1 = output, 0 = input.
+pl Linia 2 portu A: 1 = wyjście, 0 = wejście.
+b 1 PA1
+en Port A line 1: 1 = output, 0 = input.
+pl Linia 1 portu A: 1 = wyjście, 0 = wejście.
+b 0 PA0
+en Port A line 0: 1 = output, 0 = input.
+pl Linia 0 portu A: 1 = wyjście, 0 = wejście.
+
+@ io 9124 VIA2T1CL reg:rw
+en 6522 VIA 2: timer 1 low byte. A read gives the counter and clears the timer 1 interrupt, a write sets the latch. On VIA 2 timer 1 drives the IRQ 60 times a second.
+pl 6522 VIA 2: młodszy bajt licznika 1. Odczyt daje stan licznika i kasuje przerwanie licznika 1, zapis ustawia zatrzask. Na VIA 2 licznik 1 wyzwala IRQ 60 razy na sekundę.
+
+@ io 9125 VIA2T1CH reg:rw
+en 6522 VIA 2: timer 1 high byte. A write loads the latch into the counter and starts it.
+pl 6522 VIA 2: starszy bajt licznika 1. Zapis ładuje zatrzask do licznika i uruchamia go.
+
+@ io 9126 VIA2T1LL reg:rw
+en 6522 VIA 2: timer 1 latch, low byte.
+pl 6522 VIA 2: zatrzask licznika 1, młodszy bajt.
+
+@ io 9127 VIA2T1LH reg:rw
+en 6522 VIA 2: timer 1 latch, high byte.
+pl 6522 VIA 2: zatrzask licznika 1, starszy bajt.
+
+@ io 9128 VIA2T2CL reg:rw
+en 6522 VIA 2: timer 2 low byte. A read gives the counter and clears the timer 2 interrupt, a write sets the latch.
+pl 6522 VIA 2: młodszy bajt licznika 2. Odczyt daje stan licznika i kasuje przerwanie licznika 2, zapis ustawia zatrzask.
+
+@ io 9129 VIA2T2CH reg:rw
+en 6522 VIA 2: timer 2 high byte. A write starts the timer.
+pl 6522 VIA 2: starszy bajt licznika 2. Zapis uruchamia licznik.
+
+@ io 912A VIA2SR reg:rw
+en 6522 VIA 2: shift register.
+pl 6522 VIA 2: rejestr przesuwny.
+
+@ io 912B VIA2ACR reg:rw
+en 6522 VIA 2: auxiliary control register: timer modes, shift register mode and input latching.
+pl 6522 VIA 2: pomocniczy rejestr sterujący: tryby liczników, rejestru przesuwnego i zatrzaskiwanie wejść.
+b 7-6 T1MODE
+en Timer 1 mode: 0 one-shot, 1 continuous, 2 one-shot with PB7 output, 3 continuous with a PB7 square wave.
+pl Tryb licznika 1: 0 jednorazowy, 1 ciągły, 2 jednorazowy z wyjściem PB7, 3 ciągły z falą prostokątną na PB7.
+b 5 T2MODE
+en Timer 2 mode: 0 timed interrupt, 1 counts pulses on PB6.
+pl Tryb licznika 2: 0 przerwanie czasowe, 1 zlicza impulsy na PB6.
+b 4-2 SRMODE
+en Shift register mode (0 off, 1-3 shift in, 4-7 shift out).
+pl Tryb rejestru przesuwnego (0 wyłączony, 1-3 wejście, 4-7 wyjście).
+b 1 PBLATCH
+en Latch port B on CB1.
+pl Zatrzaskuj port B na CB1.
+b 0 PALATCH
+en Latch port A on CA1.
+pl Zatrzaskuj port A na CA1.
+
+@ io 912C VIA2PCR reg:rw
+en 6522 VIA 2: peripheral control register: the active edges and modes of CA1, CA2, CB1 and CB2.
+pl 6522 VIA 2: rejestr sterowania urządzeniami: aktywne zbocza i tryby CA1, CA2, CB1 i CB2.
+b 7-5 CB2
+en CB2 control.
+pl Sterowanie CB2.
+b 4 CB1
+en CB1 active edge: 0 negative, 1 positive.
+pl Aktywne zbocze CB1: 0 opadające, 1 narastające.
+b 3-1 CA2
+en CA2 control.
+pl Sterowanie CA2.
+b 0 CA1
+en CA1 active edge: 0 negative, 1 positive.
+pl Aktywne zbocze CA1: 0 opadające, 1 narastające.
+
+@ io 912D VIA2IFR reg:rw
+en 6522 VIA 2: interrupt flag register. The chip's interrupt line drives the IRQ.
+pl 6522 VIA 2: rejestr flag przerwań. Linia przerwania układu wyzwala IRQ.
+b 7 IRQ
+en At least one interrupt flag is set (read only).
+pl Co najmniej jedna flaga przerwania jest ustawiona (tylko odczyt).
+b 6 T1
+en Timer 1 time-out.
+pl Koniec odliczania licznika 1.
+b 5 T2
+en Timer 2 time-out.
+pl Koniec odliczania licznika 2.
+b 4 CB1
+en CB1 active edge.
+pl Aktywne zbocze CB1.
+b 3 CB2
+en CB2 active edge.
+pl Aktywne zbocze CB2.
+b 2 SR
+en Shift register: 8 bits shifted.
+pl Rejestr przesuwny: przesunięto 8 bitów.
+b 1 CA1
+en CA1 active edge.
+pl Aktywne zbocze CA1.
+b 0 CA2
+en CA2 active edge.
+pl Aktywne zbocze CA2.
+
+@ io 912E VIA2IER reg:rw
+en 6522 VIA 2: interrupt enable register. Bit 7 chooses whether the other bits written as 1 are set or cleared.
+pl 6522 VIA 2: rejestr zezwoleń na przerwania. Bit 7 wybiera, czy wpisane jedynki w innych bitach ustawiają, czy kasują zezwolenia.
+b 7 SET
+en 1 = the bits written as 1 are set, 0 = they are cleared.
+pl 1 = wpisane jedynki ustawiają bity, 0 = kasują je.
+b 6 T1
+en Timer 1 time-out.
+pl Koniec odliczania licznika 1.
+b 5 T2
+en Timer 2 time-out.
+pl Koniec odliczania licznika 2.
+b 4 CB1
+en CB1 active edge.
+pl Aktywne zbocze CB1.
+b 3 CB2
+en CB2 active edge.
+pl Aktywne zbocze CB2.
+b 2 SR
+en Shift register: 8 bits shifted.
+pl Rejestr przesuwny: przesunięto 8 bitów.
+b 1 CA1
+en CA1 active edge.
+pl Aktywne zbocze CA1.
+b 0 CA2
+en CA2 active edge.
+pl Aktywne zbocze CA2.
+
+@ io 912F VIA2PANH reg:rw
+en 6522 VIA 2: port A without handshake: the same lines as port A.
+pl 6522 VIA 2: port A bez potwierdzania: te same linie co port A.
+
+@ io 9130-93FF - unused
+en Not used: the VIAs and the VIC answer only at their own 16 addresses.
+pl Nieużywane: VIA i VIC odpowiadają tylko pod własnymi 16 adresami.
+
+@ color 9400-97FF - color
+en Colour RAM: 4 bits of colour for each screen character (0-7 on a normal screen, the high bit selects multicolour). It is at $9600 on an unexpanded VIC-20 and with 3K, and at $9400 with 8K or more; $9002 bit 7 selects which. Only the low 4 bits of each byte exist.
+pl Pamięć kolorów: 4 bity koloru na każdy znak ekranu (0-7 na zwykłym ekranie, najwyższy bit włącza tryb wielokolorowy). Leży pod $9600 bez rozszerzenia i z 3K, a pod $9400 przy 8K lub więcej; wybiera to bit 7 z $9002. Istnieją tylko młodsze 4 bity każdego bajtu.
+
+@ expio 9800-9BFF IO2 exp
+en Expansion I/O block 2: unused unless a cartridge answers here (for example a RAM or I/O card).
+pl Blok we/wy rozszerzeń 2: nieużywany, chyba że odpowiada tu kartridż (na przykład karta RAM lub we/wy).
+
+@ expio 9C00-9FFF IO3 exp
+en Expansion I/O block 3: unused unless a cartridge answers here.
+pl Blok we/wy rozszerzeń 3: nieużywany, chyba że odpowiada tu kartridż.
