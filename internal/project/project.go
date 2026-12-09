@@ -46,9 +46,12 @@
 //	mospeed_options = ["nlangopt=true", "compactlevel=4"]
 //	sources = ["src/main.bas"]
 //
-// A disk target (language "disk", or an output that ends in .d64, .d71 or
-// .d81) writes a disk image with the built-in disk writer; the extension of
-// the output chooses the format. It lists the targets whose PRG goes
+// A disk target (language "disk", or an output that ends in .d64, .d71,
+// .d81, .t64 or .tap) writes a disk image or a tape with the built-in
+// writers; the extension of the output chooses the format. A tape (.t64 or
+// .tap) holds PRG files only; disk_name is the tape name of a .t64 (up to 24
+// characters), tape_ntsc picks the NTSC timing of a .tap, and disk_id, tracks
+// and error_info do not apply. It lists the targets whose PRG goes
 // on the disk and the data files, and needs no sources:
 //
 //	[[targets]]
@@ -222,6 +225,8 @@ type Target struct {
 	ErrorInfo bool          `toml:"error_info"` // append the error bytes to the image
 	Programs  []DiskProgram `toml:"programs"`   // PRG outputs of other targets
 	Files     []DiskFile    `toml:"files"`      // data files of the project
+	// TapeNTSC records a .tap with NTSC pulse lengths (default PAL).
+	TapeNTSC bool `toml:"tape_ntsc"`
 	// The next three apply to cartridge targets (language "cart").
 	CartType string      `toml:"cart_type"` // see cart.Kinds; default "8k"
 	CartName string      `toml:"cart_name"` // up to 32 ASCII characters; default: the target name
@@ -291,6 +296,20 @@ func (t *Target) DiskFormat() disk.Format {
 }
 
 func isDiskExt(ext string) bool { _, ok := disk.FormatForExt(ext); return ok }
+
+// TapeFormat is "t64" or "tap" when the output of a disk target is a tape,
+// else "".
+func (t *Target) TapeFormat() string { return tapeExt(filepath.Ext(t.Output)) }
+
+func tapeExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".t64":
+		return "t64"
+	case ".tap":
+		return "tap"
+	}
+	return ""
+}
 
 // MaxDiskFiles bounds the files of one disk target (of the .d64 and .d71
 // formats; a .d81 holds more).
@@ -520,7 +539,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		if t.Language == "" {
 			t.Language = LangAuto
 		}
-		if _, isDisk := disk.FormatForExt(filepath.Ext(t.Output)); t.Language == LangAuto && isDisk {
+		if _, isDisk := disk.FormatForExt(filepath.Ext(t.Output)); t.Language == LangAuto && (isDisk || tapeExt(filepath.Ext(t.Output)) != "") {
 			t.Language = LangDisk
 		}
 		if t.Language == LangAuto && strings.EqualFold(filepath.Ext(t.Output), ".crt") {
@@ -602,8 +621,8 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				t.Sources = nil
 			}
 			checkDisk(t, field, root, fold, add, addErr)
-		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || len(t.Programs) > 0 || len(t.Files) > 0 {
-			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, programs and files apply to language \"disk\" only")
+		} else if t.DiskName != "" || t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo || t.TapeNTSC || len(t.Programs) > 0 || len(t.Files) > 0 {
+			add(field, "prj_disk_fields", "", "disk_name, disk_id, tracks, error_info, tape_ntsc, programs and files apply to language \"disk\" only")
 		}
 		if t.Language == LangCart {
 			if len(t.Sources) > 0 {
@@ -639,12 +658,12 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 				addErr(field+".output", err)
 			} else {
 				switch ext := strings.ToLower(filepath.Ext(t.Output)); {
-				case t.Language == LangDisk && !isDiskExt(ext):
-					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64, .d71 or .d81 file")
+				case t.Language == LangDisk && !isDiskExt(ext) && tapeExt(ext) == "":
+					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64, .d71, .d81, .t64 or .tap file")
 				case t.Language == LangCart && ext != ".crt":
 					add(field+".output", "prj_output_cart", "", "a cartridge target writes a .crt file")
 				case t.Language != LangDisk && t.Language != LangCart && ext != ".prg":
-					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71 or .d81 for disk targets, .crt for cartridge targets) are supported")
+					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71, .d81, .t64 or .tap for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {
 					if samePath(s, t.Output, fold) {
@@ -815,6 +834,13 @@ func checkCart(t *Target, field, root string, fold bool, add addFunc, addErr fun
 
 // checkDisk validates the disk fields of a target and fills in defaults.
 func checkDisk(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.TapeFormat() != "" {
+		checkTape(t, field, root, fold, add, addErr)
+		return
+	}
+	if t.TapeNTSC {
+		add(field+".tape_ntsc", "prj_tape_ntsc", "", "tape_ntsc applies to a .tap output only")
+	}
 	if t.DiskName == "" {
 		t.DiskName = t.Name
 		if len(t.DiskName) > disk.MaxNameLen {
@@ -1007,4 +1033,94 @@ func errIssue(field string, err error) Issue {
 		return Issue{Field: field, Message: err.Error(), Key: k.Key, Arg: k.Arg}
 	}
 	return Issue{Field: field, Message: err.Error()}
+}
+
+// checkTape validates a target whose output is a .t64 or a .tap and fills in
+// defaults. A tape holds PRG files only.
+func checkTape(t *Target, field, root string, fold bool, add addFunc, addErr func(field string, err error)) {
+	if t.DiskID != "" || t.Tracks != 0 || t.ErrorInfo {
+		add(field, "prj_tape_fields", "", "disk_id, tracks and error_info do not apply to a tape")
+	}
+	switch t.TapeFormat() {
+	case "t64":
+		if t.DiskName == "" {
+			t.DiskName = t.Name
+			if len(t.DiskName) > disk.MaxTapeName {
+				t.DiskName = t.DiskName[:disk.MaxTapeName]
+			}
+		}
+		if t.TapeNTSC {
+			add(field+".tape_ntsc", "prj_tape_ntsc", "", "tape_ntsc applies to a .tap output only")
+		}
+		if _, err := disk.TapeName(t.DiskName); err != nil {
+			addErr(field+".disk_name", disk.Problem(err))
+		}
+	case "tap":
+		if t.DiskName != "" {
+			add(field+".disk_name", "prj_tap_name", "", "a .tap has no tape name; disk_name applies to a .t64")
+		}
+	}
+	if len(t.Programs)+len(t.Files) == 0 {
+		add(field, "prj_tape_empty", "", "a tape target needs at least one entry in programs or files")
+	}
+	if max := MaxTapeFiles(t.TapeFormat()); len(t.Programs)+len(t.Files) > max {
+		add(field, "prj_tape_many", fmt.Sprint(max), "too many files on a tape (limit %d)", max)
+		return
+	}
+	names := map[string]string{}
+	use := func(f, name string) {
+		pn, err := disk.FileName(name)
+		if err != nil {
+			addErr(f, disk.Problem(err))
+			return
+		}
+		if prev, dup := names[string(pn)]; dup {
+			add(f, "prj_disk_name_used", fmt.Sprintf("%q (%s)", name, prev), "the name %q is already used by %s", name, prev)
+			return
+		}
+		names[string(pn)] = f
+	}
+	for j := range t.Programs {
+		pr := &t.Programs[j]
+		f := fmt.Sprintf("%s.programs[%d]", field, j)
+		if pr.Target == "" {
+			add(f+".target", "prj_disk_target_required", "", "a target name is required")
+			continue
+		}
+		if samePath(pr.Target, t.Name, fold) {
+			add(f+".target", "prj_disk_self", "", "a disk cannot hold itself")
+		}
+		if pr.Name == "" {
+			pr.Name = pr.Target
+		}
+		use(f+".name", pr.Name)
+	}
+	for j := range t.Files {
+		df := &t.Files[j]
+		f := fmt.Sprintf("%s.files[%d]", field, j)
+		if _, err := resolveIn(root, df.Path, fold); err != nil {
+			addErr(f+".path", err)
+			continue
+		}
+		base := df.Path[strings.LastIndexByte(df.Path, '/')+1:]
+		if df.Name == "" {
+			df.Name = strings.TrimSuffix(base, filepath.Ext(base))
+		}
+		if df.Type == "" {
+			df.Type = "prg"
+		}
+		if !strings.EqualFold(df.Type, "prg") {
+			add(f+".type", "prj_tape_type", fmt.Sprintf("%q", df.Type), "only PRG files can go on a tape, not %q", df.Type)
+		}
+		use(f+".name", df.Name)
+	}
+}
+
+// MaxTapeFiles bounds the files of a tape target of the format ("t64" or
+// "tap").
+func MaxTapeFiles(format string) int {
+	if format == "tap" {
+		return disk.MaxTapeFiles
+	}
+	return disk.MaxT64Files
 }

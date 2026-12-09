@@ -21,6 +21,13 @@ const (
 	KeyDirFull    = "disk_dir_full"
 	KeyDuplicate  = "disk_duplicate"
 	KeyOtherProbl = "disk_other"
+	KeyTapeName   = "disk_tape_name_long"
+	KeyTapeNoData = "disk_tape_no_data"
+	KeyTapeNoPRG  = "disk_tape_not_prg"
+	KeyTapeLarge  = "disk_tape_too_large"
+	KeyTapeFull   = "disk_tape_full"
+	KeyTapeBig    = "disk_tape_big"
+	KeyTapePRG    = "disk_tape_prg_only"
 )
 
 type charKind int
@@ -90,6 +97,20 @@ func Problem(err error) *toolchain.Keyed {
 		return &toolchain.Keyed{Key: KeyDiskFull, Arg: arg, Msg: err.Error()}
 	case errors.Is(err, ErrDirFull):
 		return &toolchain.Keyed{Key: KeyDirFull, Msg: err.Error()}
+	case errors.Is(err, ErrTapeName):
+		return &toolchain.Keyed{Key: KeyTapeName, Msg: err.Error()}
+	case errors.Is(err, ErrTapePRGOnly):
+		return &toolchain.Keyed{Key: KeyTapePRG, Msg: err.Error()}
+	case errors.Is(err, ErrNoData):
+		return &toolchain.Keyed{Key: KeyTapeNoData, Msg: err.Error()}
+	case errors.Is(err, ErrNotAPRG):
+		return &toolchain.Keyed{Key: KeyTapeNoPRG, Msg: err.Error()}
+	case errors.Is(err, ErrTooLarge):
+		return &toolchain.Keyed{Key: KeyTapeLarge, Msg: err.Error()}
+	case errors.Is(err, ErrTapeFull), errors.Is(err, ErrTapFiles):
+		return &toolchain.Keyed{Key: KeyTapeFull, Msg: err.Error()}
+	case errors.Is(err, ErrTapeLarge), errors.Is(err, ErrTapLarge):
+		return &toolchain.Keyed{Key: KeyTapeBig, Msg: err.Error()}
 	case errors.Is(err, ErrDuplicate):
 		return &toolchain.Keyed{Key: KeyDuplicate, Arg: arg, Msg: err.Error()}
 	}

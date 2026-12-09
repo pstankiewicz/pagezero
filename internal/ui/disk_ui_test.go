@@ -206,17 +206,13 @@ func TestDiskImportExportDialogs(t *testing.T) {
 
 func TestDiskTapeAndPartitionAreReadOnly(t *testing.T) {
 	root := writeProject(t, map[string]string{"a.asm": "nop\n"})
-	tape := make([]byte, 0x40+2*32)
-	copy(tape, "C64S tape image file")
-	tape[0x22], tape[0x24] = 2, 1
-	e0 := tape[0x40:]
-	e0[0], e0[1], e0[2], e0[3], e0[4], e0[5], e0[8] = 1, 0x82, 0x01, 0x08, 0x05, 0x08, byte(len(tape))
-	for i := 16; i < 32; i++ {
-		e0[i] = 0x20
+	tw := disk.NewTapWriter(disk.TapOptions{})
+	hello, _ := disk.FileName("hello")
+	if err := tw.AddFile(hello, []byte{0x01, 0x08, 1, 2, 3, 4}); err != nil {
+		t.Fatal(err)
 	}
-	copy(e0[16:], "HELLO")
-	tape = append(tape, 1, 2, 3, 4)
-	if err := os.WriteFile(filepath.Join(root, "t.t64"), tape, 0o644); err != nil {
+	tape, _ := tw.Bytes()
+	if err := os.WriteFile(filepath.Join(root, "t.tap"), tape, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// A disk with a partition.
@@ -242,7 +238,7 @@ func TestDiskTapeAndPartitionAreReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newHarness(t, root, nil)
-	h.s.openPath(filepath.Join(root, "t.t64"))
+	h.s.openPath(filepath.Join(root, "t.tap"))
 	h.frame()
 	d := h.s.disk.cur
 	if d == nil || d.writable() || len(d.ents) != 1 {
@@ -684,5 +680,80 @@ func TestParseRecord(t *testing.T) {
 		if (err == nil) != c.ok || string(got) != c.want {
 			t.Errorf("%q: %q %v", c.in, got, err)
 		}
+	}
+}
+
+func TestDiskT64Edits(t *testing.T) {
+	root := writeProject(t, map[string]string{"a.asm": "nop\n"})
+	tp, err := disk.NewT64([]byte("TAPE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range []string{"one", "two"} {
+		name, _ := disk.FileName(n)
+		if _, err := tp.AddFile(name, []byte{0x01, 0x08, byte(i), 2, 3}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(root, "t.t64")
+	if err := os.WriteFile(path, tp.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prg := filepath.Join(root, "new.prg")
+	if err := os.WriteFile(prg, []byte{0x00, 0xC0, 9, 9, 9}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seq := filepath.Join(root, "data.seq")
+	if err := os.WriteFile(seq, []byte("text"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, root, nil)
+	h.s.openPath(path)
+	h.frame()
+	d := h.s.disk.cur
+	if d == nil || !d.writable() || d.imgWritable() || len(d.ents) != 2 {
+		t.Fatalf("tape tab %+v", d)
+	}
+	h.s.diskImportMany(d, []string{prg})
+	if h.diskNames(d) != "one,two,new" || len(d.undo) != 1 || !d.modified() {
+		t.Fatalf("import: %s undo %d", h.diskNames(d), len(d.undo))
+	}
+	if added, _ := d.importFiles([]string{seq}); added != 0 {
+		t.Error("a SEQ file went on a tape")
+	}
+	d.sel = 0
+	h.s.diskMove(d, 1)
+	if h.diskNames(d) != "two,one,new" {
+		t.Fatalf("move: %s", h.diskNames(d))
+	}
+	d.sel = 1
+	h.s.diskDelete(d)
+	if h.diskNames(d) != "two,new" {
+		t.Fatalf("delete: %s", h.diskNames(d))
+	}
+	h.s.diskUndo(d)
+	h.s.diskUndo(d)
+	if h.diskNames(d) != "one,two,new" {
+		t.Fatalf("undo: %s", h.diskNames(d))
+	}
+	h.s.diskRedo(d)
+	h.s.diskRedo(d)
+	if h.diskNames(d) != "two,new" {
+		t.Fatalf("redo: %s", h.diskNames(d))
+	}
+	h.s.diskCycleType(d) // not for a tape
+	if !h.s.saveDiskTab(d) || d.modified() {
+		t.Fatal("not saved")
+	}
+	saved, _ := os.ReadFile(path)
+	v, err := disk.Load(path, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ents, _ := v.Entries(); len(ents) != 2 || disk.ASCII(ents[1].Name) != "new" {
+		t.Errorf("saved tape: %+v", ents)
+	}
+	if b, _ := v.Export(1); !bytes.Equal(b, []byte{0x00, 0xC0, 9, 9, 9}) {
+		t.Errorf("saved data % x", b)
 	}
 }

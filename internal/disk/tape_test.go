@@ -60,7 +60,7 @@ func TestT64(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Kind() != "t64" || v.Writable() || string(v.Title()) != "TEST TAPE" {
+	if v.Kind() != "t64" || !v.Writable() || string(v.Title()) != "TEST TAPE" {
 		t.Errorf("%s %v %q", v.Kind(), v.Writable(), v.Title())
 	}
 	ents, err := v.Entries()

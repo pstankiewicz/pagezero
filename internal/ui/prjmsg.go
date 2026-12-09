@@ -175,6 +175,32 @@ func (s *state) prjMessage(key, arg string) (string, bool) {
 		return s.tr.T("disk_dir_full"), true
 	case "disk_duplicate":
 		return s.tr.TF("disk_duplicate", args), true
+	case "prj_tape_fields":
+		return s.tr.T("prj_tape_fields"), true
+	case "prj_tape_ntsc":
+		return s.tr.T("prj_tape_ntsc"), true
+	case "prj_tap_name":
+		return s.tr.T("prj_tap_name"), true
+	case "prj_tape_empty":
+		return s.tr.T("prj_tape_empty"), true
+	case "disk_tape_name_long":
+		return s.tr.T("disk_tape_name_long"), true
+	case "disk_tape_no_data":
+		return s.tr.T("disk_tape_no_data"), true
+	case "disk_tape_not_prg":
+		return s.tr.T("disk_tape_not_prg"), true
+	case "disk_tape_too_large":
+		return s.tr.T("disk_tape_too_large"), true
+	case "disk_tape_full":
+		return s.tr.T("disk_tape_full"), true
+	case "disk_tape_big":
+		return s.tr.T("disk_tape_big"), true
+	case "disk_tape_prg_only":
+		return s.tr.T("disk_tape_prg_only"), true
+	case "prj_tape_many":
+		return s.tr.TF("prj_tape_many", args), true
+	case "prj_tape_type":
+		return s.tr.TF("prj_tape_type", args), true
 	case "disk_other":
 		return s.tr.TF("disk_other", args), true
 	case "bld_no_target":
@@ -407,6 +433,19 @@ var prjKeys = []string{
 	"disk_dir_full",
 	"disk_duplicate",
 	"disk_other",
+	"prj_tape_fields",
+	"prj_tape_ntsc",
+	"prj_tap_name",
+	"prj_tape_empty",
+	"disk_tape_name_long",
+	"disk_tape_no_data",
+	"disk_tape_not_prg",
+	"disk_tape_too_large",
+	"disk_tape_full",
+	"disk_tape_big",
+	"disk_tape_prg_only",
+	"prj_tape_many",
+	"prj_tape_type",
 	"bld_no_target",
 	"bld_profile",
 	"bld_machine",

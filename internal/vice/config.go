@@ -126,12 +126,15 @@ const (
 	// KindCart is attached as a cartridge image (-cartcrt); the machine
 	// starts it by itself.
 	KindCart
+	// KindTape is attached as a tape image (.t64, .tap) and loaded from the
+	// emulated datasette (VICE autostart presses play).
+	KindTape
 )
 
 // Program is what to run. An empty Path starts the emulator with no program,
 // which is what the debugger wants when it sets breakpoints first.
 type Program struct {
-	Path string // .prg, .d64, .d71 or .d81
+	Path string // .prg, .d64, .d71, .d81, .t64 or .tap
 	Kind Kind
 }
 
@@ -239,10 +242,12 @@ func (p Program) resolve() (Program, error) {
 			p.Kind = KindPRG
 		case ".d64", ".d71", ".d81":
 			p.Kind = KindDisk
+		case ".t64", ".tap":
+			p.Kind = KindTape
 		case ".crt":
 			p.Kind = KindCart
 		default:
-			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71, .d81 or .crt", filepath.Base(abs))
+			return p, fmt.Errorf("vice: cannot run %q: expected .prg, .d64, .d71, .d81, .t64, .tap or .crt", filepath.Base(abs))
 		}
 	}
 	return p, nil

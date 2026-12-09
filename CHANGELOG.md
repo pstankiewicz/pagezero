@@ -12,6 +12,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Writing tapes. A `.t64` is edited in the disk tab like a disk (import PRG
+  files, rename, move, delete, undo, save, drag and drop in the explorer). A
+  disk target whose output ends in `.t64` or `.tap` builds a tape from
+  `programs` and `files`; a `.tap` is the standard KERNAL tape format (header
+  and data blocks recorded twice, PAL or `tape_ntsc`), which the reader
+  decodes byte for byte and a real x64sc loads and runs. Run attaches the
+  tape and autostarts it. Turbo tape formats are not written.
 - Seven new tutorials (ten in all, listed from the easiest): Every memory
   cell explained, Cycles and the raster budget, Characters and a screen, 6502
   unit tests, Ship it (disk image, `.prg` inspector, package), Debugger

@@ -26,7 +26,7 @@ import (
 // diskNew asks what to create: a partition (on the root of a .d81) or a
 // relative file.
 func (s *state) diskNew(t *diskTab) {
-	if !t.writable() {
+	if !t.imgWritable() {
 		s.diskFail(disk.ErrReadOnly)
 		return
 	}
