@@ -12,6 +12,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Structured BASIC (`.sbas`) procedures and functions: `proc name(a, b$)` …
+  `end proc` and `function name(x)` … `return value` … `end function`, with
+  parameters and `local` variables that get their own two-letter BASIC names,
+  calls as `name(…)` or `call name(…)`, functions inside expressions (calls
+  run before the statement, left to right) and recursion (the caller's
+  locals are saved on a software stack only for calls that can come back).
+  New blocks `repeat` … `until`, `select case` / `case a, b` / `case 1 to 5`
+  / `case is > 9` / `case else` / `end select`, `end while`, `exit repeat`,
+  `exit proc`, `exit function`. An `include` outside the project folder is a
+  clear error. Hover, inlay hints, completion, formatter, folding, go to
+  symbol and F1 pages (EN, PL) know the new words; the structured BASIC
+  template has an example `src/procs.sbas`. Every 1.x program compiles to the
+  same listing.
 - Automatic BASIC line numbers: Enter at the end of a numbered BASIC line
   starts the next line with the next number (step 10 by default), takes a
   number that stands alone away, and picks a number inside the gap when the

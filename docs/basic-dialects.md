@@ -304,8 +304,13 @@ Recursion is allowed:
   restores them after it: `#stack(…)` for numbers, `#stack$(…)` for strings
   and the pointer `#sp`. Calls that cannot recurse cost nothing extra.
 - The stack is DIMensioned in the first line of a program that needs it, for
-  32 nested calls. The C64's own GOSUB stack is the real limit (about 24
-  levels with no FOR open); past it BASIC stops with ?OUT OF MEMORY ERROR.
+  32 nested calls. The C64's own GOSUB stack is the real limit: in VICE 3.10
+  a recursion 21 calls deep under one open FOR ran and 22 stopped with
+  ?OUT OF MEMORY ERROR (each FOR takes the room of more than three GOSUBs).
+- `TestRealVICEProceduresRun` (`PAGEZERO_VICE_TESTS=1`) runs a compiled
+  program with recursion, mutual recursion, string locals, SELECT CASE,
+  REPEAT and a recursive call inside a FOR in x64sc (`-sounddev dummy`,
+  `-debugcart`): the program writes its count of failed checks to $D7FF.
 
 Blocks added:
 
