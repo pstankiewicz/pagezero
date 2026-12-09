@@ -1,5 +1,7 @@
 package sbasic
 
+import "strings"
+
 // systemNames are the C64's own TI, TI$ and ST.
 var systemNames = map[string]bool{"ti": true, "st": true}
 
@@ -152,7 +154,14 @@ func (c *compiler) checkAssigned() {
 	warned := map[string]bool{}
 	for _, d := range c.subs {
 		for _, p := range d.params {
-			assigned[p.text] = true
+			if d.kind == dSub {
+				assigned[p.text] = true
+			} else {
+				assigned[mangle(d, p.text)] = true
+			}
+		}
+		if d.kind == dFunc {
+			assigned[resultName(d)] = true
 		}
 	}
 	for _, it := range c.items {
@@ -199,7 +208,7 @@ func (c *compiler) assignStatement(stmt []tok, assigned, warned map[string]bool)
 		switch {
 		case targets[k]:
 			assigned[t.text] = true
-		case !assigned[t.text] && !warned[t.text] && !systemNames[stem(t.text)]:
+		case !assigned[t.text] && !warned[t.text] && !systemNames[stem(t.text)] && !strings.Contains(t.text, "#"):
 			if k > 0 && isKw(stmt[k-1], "fn") {
 				continue
 			}

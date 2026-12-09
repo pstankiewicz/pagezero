@@ -1,0 +1,38 @@
+' Procedures and functions: parameters and locals of their own, values
+' in expressions, recursion, select case and repeat.
+const screen = 1024
+
+function fib(n)
+  if n < 2 then return n
+  return fib(n - 1) + fib(n - 2)
+end function
+
+function stars$(n)
+  local s$
+  repeat
+    s$ = s$ + "*"
+    n = n - 1
+  until n <= 0
+  return s$
+end function
+
+proc show(label$, value)
+  local text$ = label$ + ":"
+  print text$; value; stars$(value)
+end proc
+
+proc mark(x, y)
+  poke screen + y * 40 + x, 81
+end proc
+
+print "{clr}procedures and functions"
+for i = 1 to 8
+  show("fib" + str$(i), fib(i))
+next i
+mark(39, 0)
+select case fib(7)
+  case 13
+    print "fib(7) is 13"
+  case else
+    print "?"
+end select

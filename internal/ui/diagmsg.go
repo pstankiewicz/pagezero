@@ -301,6 +301,40 @@ func (s *state) diagMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("sb_arg_count", data), true
 	case "sb_arg_missing":
 		return s.tr.TF("sb_arg_missing", data), true
+	case "sb_proc_syntax":
+		return s.tr.TF("sb_proc_syntax", data), true
+	case "sb_func_syntax":
+		return s.tr.TF("sb_func_syntax", data), true
+	case "sb_proc_nested":
+		return s.tr.TF("sb_proc_nested", data), true
+	case "sb_local_syntax":
+		return s.tr.TF("sb_local_syntax", data), true
+	case "sb_local_again":
+		return s.tr.TF("sb_local_again", data), true
+	case "sb_local_clash":
+		return s.tr.TF("sb_local_clash", data), true
+	case "sb_local_outside":
+		return s.tr.TF("sb_local_outside", data), true
+	case "sb_func_return":
+		return s.tr.TF("sb_func_return", data), true
+	case "sb_proc_return":
+		return s.tr.TF("sb_proc_return", data), true
+	case "sb_proc_value":
+		return s.tr.TF("sb_proc_value", data), true
+	case "sb_no_proc":
+		return s.tr.TF("sb_no_proc", data), true
+	case "sb_fn_call":
+		return s.tr.TF("sb_fn_call", data), true
+	case "sb_case_first":
+		return s.tr.TF("sb_case_first", data), true
+	case "sb_case_after_else":
+		return s.tr.TF("sb_case_after_else", data), true
+	case "sb_case_value":
+		return s.tr.TF("sb_case_value", data), true
+	case "sb_select_value":
+		return s.tr.TF("sb_select_value", data), true
+	case "sb_inc_outside":
+		return s.tr.TF("sb_inc_outside", data), true
 	case "bld_machine_dialect":
 		return s.tr.TF("bld_machine_dialect", data), true
 	case "bld_not_converted":

@@ -1,0 +1,26 @@
+' Structured BASIC: no line numbers, labels, named constants, subs and
+' blocks. An asm block holds machine code as hex bytes.
+const border = 53280
+const white = 1
+const lightblue = 14
+
+sub pause(n)
+  for i = 1 to n
+  next i
+end sub
+
+print "{clr}structured basic + machine code"
+print "any key flashes the border, q quits"
+
+do
+  get key$
+  if key$ <> "" and key$ <> "q" then
+    asm $c000
+      ee 20 d0   ; inc $d020
+      60         ; rts
+    end asm
+    call pause(20)
+  end if
+loop until key$ = "q"
+
+poke border, lightblue

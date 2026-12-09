@@ -6,6 +6,8 @@
 // !macro / .macro … .endm, .if … .endif), braces at the end and start of
 // lines ({ … }, also !if cond { … }) and the structured BASIC blocks
 // (if … end if, do … loop, while … wend, for … next, sub … end sub,
+// proc … end proc, function … end function, repeat … until,
+// select case … end select,
 // asm … end asm).
 //
 // Everything is linear in the number of lines looked at and uses no regular
@@ -74,6 +76,7 @@ const (
 	kFor
 	kSub
 	kAsm
+	kSelect
 )
 
 // lineInfo is what one line says about regions.
@@ -251,6 +254,20 @@ func basicHints(body []byte, li *lineInfo) {
 		li.close = kFor
 	case "sub":
 		li.open = kSub
+	case "proc", "function": // only with a name: "proc = 1" is a variable
+		if len(w2) > 0 && (w2[0] >= 'a' && w2[0] <= 'z' || w2[0] == '_') {
+			li.open = kSub
+		}
+	case "repeat":
+		if len(w2) == 0 {
+			li.open = kRepeat
+		}
+	case "until":
+		li.close = kRepeat
+	case "select":
+		if string(w2) == "case" {
+			li.open = kSelect
+		}
 	case "asm":
 		li.open = kAsm
 	case "end":
@@ -259,8 +276,12 @@ func basicHints(body []byte, li *lineInfo) {
 			li.close = kIf
 		case "for":
 			li.close = kFor
-		case "sub":
+		case "sub", "proc", "function":
 			li.close = kSub
+		case "select":
+			li.close = kSelect
+		case "while":
+			li.close = kWhile
 		case "asm":
 			li.close = kAsm
 		}

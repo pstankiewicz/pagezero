@@ -23,7 +23,8 @@ func scanBasic(s *scanner, src []byte) {
 	})
 }
 
-// scanSBasic lists the labels ("name:") and subs ("sub name") of a structured
+// scanSBasic lists the labels ("name:"), subs, procs and functions ("sub
+// name", "proc name", "function name$") of a structured
 // BASIC file and its include lines.
 func scanSBasic(s *scanner, src []byte) {
 	lines(src, func(n int, row string) {
@@ -36,10 +37,13 @@ func scanSBasic(s *scanner, src []byte) {
 		switch {
 		case e < len(row) && row[e] == ':':
 			s.add(row[i:e], KindLabel, n, i, "")
-		case word == "sub":
+		case word == "sub" || word == "proc" || word == "function":
 			k := skipSpace(row, e)
 			if f := ident(row, k); f > k {
-				s.add(row[k:f], KindFunc, n, k, "sub")
+				if word == "function" && f < len(row) && row[f] == '$' {
+					f++
+				}
+				s.add(row[k:f], KindFunc, n, k, word)
 			}
 		case word == "include":
 			if name, ok := quoted(row[e:]); ok {

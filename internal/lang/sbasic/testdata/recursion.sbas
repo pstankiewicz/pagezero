@@ -1,0 +1,37 @@
+' Recursion: direct, mutual, with string locals; plain calls save nothing.
+function fib(n)
+  if n < 2 then return n
+  return fib(n - 1) + fib(n - 2)
+end function
+
+function is_even(n)
+  if n = 0 then return 1
+  return is_odd(n - 1)
+end function
+
+function is_odd(n)
+  if n = 0 then return 0
+  return is_even(n - 1)
+end function
+
+function rev$(s$)
+  local first$
+  if len(s$) < 2 then return s$
+  first$ = left$(s$, 1)
+  return rev$(mid$(s$, 2)) + first$
+end function
+
+proc count_down(n)
+  if n < 0 then exit proc
+  print n;
+  count_down(n - 1)
+end proc
+
+proc twice(a, b)
+  print a, b
+end proc
+
+print fib(10)
+print is_even(7); rev$("pagezero")
+count_down(5)
+twice(fib(3), fib(4))

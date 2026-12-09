@@ -51,6 +51,8 @@ func TestRegions(t *testing.T) {
 		{"sbasic sub and asm", "sbasic", "SUB draw(a)\n  print a\nEND SUB\nasm $c000\n  60\nend asm", []Region{{0, 1}, {3, 4}}},
 		{"sbasic label and comments", "sbasic", "main:\n  ' note\n  do\n    x\n  loop\n", []Region{{0, 4}, {2, 3}}},
 		{"sbasic nested if in do", "sbasic", "do\n  if a then\n    b\n  end if\nloop", []Region{{0, 3}, {1, 2}}},
+		{"sbasic proc and function", "sbasic", "proc p(a)\n  print a\nend proc\nfunction f(x)\n  return x\nEND FUNCTION\nproc = 1", []Region{{0, 1}, {3, 4}}},
+		{"sbasic repeat select while", "sbasic", "repeat\n  select case x\n    case 1\n      y\n  end select\nuntil x\nwhile a\n  b\nend while", []Region{{0, 4}, {1, 3}, {2, 3}, {6, 7}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rules := RulesFor(tc.lang)

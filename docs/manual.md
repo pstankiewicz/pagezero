@@ -674,6 +674,29 @@ If the setting is missing or the file is unusable, nothing starts and the
 status bar names the key to set. This was not tried with a real Simons' BASIC
 or TSB image ([section 25](#25-what-was-and-was-not-verified)).
 
+**Structured BASIC procedures and functions.** A `.sbas` file can define
+`proc name(a, b$)` … `end proc` and `function name(x)` … `return value` …
+`end function` (a `$` at the end of a function's name returns a string).
+Call them as `name(1, "x")` or `call name(1, "x")`; a function also works
+inside any expression (`print fib(10) + 1`). Parameters and `local a, b$ =
+"x"` variables belong to the procedure: each gets its own two-letter BASIC
+name, which hover and the inlay hints show. All other names are global, as in
+BASIC. The calls of a statement run before it, left to right, arguments
+first; a call after THEN of a one-line IF runs only when the condition holds.
+Recursion works: a call that can come back to its caller saves the caller's
+parameters and locals on a small stack (`#stack()` in the listing), but the
+C64 itself allows only about 20 nested calls (then ?OUT OF MEMORY ERROR).
+New blocks: `repeat` … `until cond`, `select case value` with `case 1, 2`,
+`case 3 to 9`, `case is > 9` and `case else` … `end select`, `end while` as
+well as `wend`, and `exit repeat`, `exit proc`, `exit function`. The words
+`proc`, `function`, `local`, `select`, `case` and `repeat` count only at the
+start of a line, so older programs that use them as variable names compile
+as before. In a Simons' BASIC or TSB program PROC, END PROC and LOCAL stay
+the dialect's words. `include` must name a file inside the project folder.
+The design, with the name mangling and the stack, is in
+`docs/basic-dialects.md`; the structured BASIC template has an example,
+`src/procs.sbas`, with its own build target.
+
 ### 7.5 Other external programs
 
 - `tools.sidreloc`: relocates a tune ([section 15.5](#155-music-in-the-project)).
@@ -1351,7 +1374,7 @@ The one exception is the menu bar on a Mac, which is the system's.
   (`[format] asm_mnemonic = 8`, `asm_operand = 16`, `asm_comment = 32`). Text
   of operands and comments is never changed; comment-only lines, assignments,
   `*=` lines, block comments and lines it cannot read safely stay as they
-  are. **Structured BASIC:** blocks (`if`/`elseif`/`else`/`end if`, `do`/`while`/
+  are. **Structured BASIC:** blocks (`if`/`elseif`/`else`/`end if`, `do`/`while`/`repeat`/`select case`/`proc`/`function`/
   `loop`/`wend`, `for`/`next`, `sub`/`end sub`) are indented (`[format]
   basic_indent = 2`), runs of blanks between tokens become one space and
   keywords get a case (`basic_keyword_case = "lower"`, `"upper"` or `"keep"`);

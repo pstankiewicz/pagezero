@@ -1,0 +1,43 @@
+' Every block of structured BASIC 1.x, nested.
+n = 0
+for i = 1 to 3
+  if i = 1 then
+    print "one"
+  elseif i = 2 then
+    print "two"
+  else if i = 3 then
+    print "three"
+  else
+    print "other"
+  end if
+  do while n < 10
+    n = n + i
+    if n > 7 then exit do
+  loop
+  while n > 0
+    n = n - 2
+    if n = 3 then
+      exit while
+    endif
+  wend
+  do
+    n = n + 1
+    if n > 20 then exit
+  loop until n > 12
+  do
+    n = n - 1
+  loop while n > 5
+end for
+for j = 1 to 2 : print j : next j
+k = 0
+outer:
+  for a = 1 to 3
+    for b = 1 to 3
+      if a * b = 4 then exit for
+      k = k + 1
+    next b
+  next a
+if k > 0 then goto done
+print "never"
+done:
+  print k

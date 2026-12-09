@@ -95,7 +95,7 @@ func (p *basicProv) analyse(t Text) bool {
 	p.ver, p.have = t.Version(), true
 	p.prog, p.res, p.vars, p.scan = nil, nil, nil, nil
 	if p.sbas {
-		r, _ := sbasic.Compile(src, sbasic.Options{Path: "main.sbas", Dialect: p.dialectOf(t)})
+		r, _ := sbasic.Compile(src, sbasic.Options{Path: sbasMain, Dialect: p.dialectOf(t)})
 		p.res = &r
 		return true
 	}
@@ -318,6 +318,31 @@ func basicNumber(s string) (int, bool) {
 	return int(n), true
 }
 
+// sbasMain is the path a structured file is analysed as.
+const sbasMain = "main.sbas"
+
+// sbasWords are the words of structured BASIC the completion offers.
+var sbasWords = []string{
+	"do", "loop", "while", "wend", "end while", "until", "repeat", "exit do", "exit", "else", "elseif", "else if", "end if",
+	"const", "sub", "end sub", "call", "include", "proc", "end proc", "exit proc", "function", "end function",
+	"local", "select case", "case", "case else", "end select",
+}
+
+// sbasLocalOwner returns the PROC or FUNCTION whose parameter or local a
+// name written on a line (1-based) of the analysed file is, or "".
+func sbasLocalOwner(res *sbasic.Result, line int, name string) string {
+	if res == nil {
+		return ""
+	}
+	low := strings.ToLower(name)
+	for _, s := range res.Subs {
+		if s.File == sbasMain && s.Line <= line && (line <= s.End || s.End == 0) && s.Owns(low) {
+			return s.Name
+		}
+	}
+	return ""
+}
+
 func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool) {
 	if !p.analyse(t) {
 		return Hover{}, false
@@ -391,6 +416,10 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 			}
 		}
 	case sbasic.TokName:
+		if s, ok := res.Subs[tk.Text]; ok && (s.Kind == "proc" || s.Kind == "function") {
+			h.Markdown = p.env.TF("lang_hover_sbas_proc", map[string]any{"Name": s.Name, "Kind": s.Kind, "Params": strings.Join(s.Params, ", ")})
+			return h, true
+		}
 		if line, ok := res.Labels[tk.Text]; ok {
 			h.Markdown = p.env.TF("lang_hover_sbas_label", map[string]any{"Name": tk.Text, "N": line})
 			return h, true
@@ -401,6 +430,12 @@ func (p *basicProv) hoverSBas(t Text, text []byte, col, start int) (Hover, bool)
 		}
 		if s, ok := res.Subs[tk.Text]; ok {
 			h.Markdown = p.env.TF("lang_hover_sbas_sub", map[string]any{"Name": s.Name, "Params": strings.Join(s.Params, ", ")})
+			return h, true
+		}
+		line, _ := t.LineOf(start)
+		if owner := sbasLocalOwner(res, line+1, tk.Text); owner != "" {
+			h.Markdown = p.env.TF("lang_hover_sbas_local", map[string]any{"Name": tk.Text, "Proc": owner,
+				"Basic": strings.ToUpper(res.BasicNameAt(sbasMain, line+1, tk.Text))})
 			return h, true
 		}
 		h.Markdown = p.env.TF("lang_hover_sbas_name", map[string]any{"Name": tk.Text, "Basic": strings.ToUpper(res.BasicName(tk.Text))})
@@ -475,7 +510,7 @@ func (p *basicProv) Complete(t Text, off int) (Completion, bool) {
 		items = append(items, Item{Label: kw.Text, Detail: "$" + hex2(int(kw.Token)) + "  " + p.v2Help(kw.Text), Insert: kw.Text})
 	}
 	if p.sbas {
-		for _, w := range []string{"do", "loop", "while", "wend", "until", "exit do", "else", "elseif", "end if", "const", "sub", "end sub", "call", "include"} {
+		for _, w := range sbasWords {
 			items = append(items, Item{Label: w, Detail: p.env.TF("lang_detail_structured", nil), Insert: w})
 		}
 		own := map[string]bool{}
@@ -559,10 +594,13 @@ func (p *basicProv) quickLabels(t Text) []string {
 		switch {
 		case i > 0 && i < len(s) && s[i] == ':':
 			name = strings.ToLower(s[:i])
-		case strings.EqualFold(s[:min(i, 3)], "sub") && i == 3 && len(s) > 4:
-			rest := strings.TrimLeft(s[3:], " \t")
+		case (strings.EqualFold(s[:i], "sub") || strings.EqualFold(s[:i], "proc") || strings.EqualFold(s[:i], "function")) && len(s) > i+1:
+			rest := strings.TrimLeft(s[i:], " \t")
 			j := 0
 			for j < len(rest) && (rest[j] == '_' || rest[j] >= 'a' && rest[j] <= 'z' || rest[j] >= 'A' && rest[j] <= 'Z' || j > 0 && rest[j] >= '0' && rest[j] <= '9') {
+				j++
+			}
+			if j > 0 && j < len(rest) && rest[j] == '$' && strings.EqualFold(s[:i], "function") {
 				j++
 			}
 			name = strings.ToLower(rest[:j])

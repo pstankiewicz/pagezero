@@ -1,0 +1,19 @@
+10 <- testdata/template_v1.sbas:7[0,7)
+20 <- testdata/template_v1.sbas:8[0,12) testdata/template_v1.sbas:9[13,19) testdata/template_v1.sbas:10[20,26)
+30 <- testdata/template_v1.sbas:12[0,43)
+40 <- testdata/template_v1.sbas:13[0,42)
+50 <- testdata/template_v1.sbas:16[0,7) testdata/template_v1.sbas:17[8,42)
+60 <- testdata/template_v1.sbas:18[0,45)
+70 <- testdata/template_v1.sbas:18[0,75)
+80 <- testdata/template_v1.sbas:18[0,18)
+90 <- testdata/template_v1.sbas:22[0,13)
+100 <- testdata/template_v1.sbas:24[0,21)
+110 <- testdata/template_v1.sbas:26[0,13)
+name asm.b = ab
+name asm.i = ai
+name asm.p = as
+name asm.q = am
+name i = i
+name key = ke
+name n = n
+label pause = 20
