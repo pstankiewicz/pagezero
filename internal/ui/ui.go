@@ -235,6 +235,7 @@ type state struct {
 	modal        *modalState
 	np           newProject
 	dlg          dialogs
+	prgp         prgProjectState
 	version      string
 	wcache       map[textKey]int
 	mainOrg      image.Point // window position of the editor area
@@ -628,6 +629,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.csPoll()
 	s.expPoll()
 	s.pollDialogs()
+	s.pollPRGProject()
 	s.sidFrame(gtx)
 	s.handleKeys(gtx)
 	s.dropFrame()

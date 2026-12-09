@@ -175,11 +175,13 @@ const (
 	CmdFileNewProject Command = "file.newProject"
 	CmdFileOpen       Command = "file.open"
 	CmdFileOpenFolder Command = "file.openFolder"
-	CmdFileSave       Command = "file.save"
-	CmdFileSaveAs     Command = "file.saveAs"
-	CmdFileSaveAll    Command = "file.saveAll"
-	CmdFileClose      Command = "file.close"
-	CmdFileCloseAll   Command = "file.closeAll"
+	// CmdFilePrgToProject turns a .prg file into an editable project.
+	CmdFilePrgToProject Command = "file.prgToProject"
+	CmdFileSave         Command = "file.save"
+	CmdFileSaveAs       Command = "file.saveAs"
+	CmdFileSaveAll      Command = "file.saveAll"
+	CmdFileClose        Command = "file.close"
+	CmdFileCloseAll     Command = "file.closeAll"
 	// CmdFileCloseFolder closes the open folder (the project) and leaves the
 	// IDE in its no-folder state. Nothing is deleted on disk.
 	CmdFileCloseFolder Command = "file.closeFolder"
@@ -320,7 +322,7 @@ const (
 // AllCommands lists every command in the order the palette shows them when
 // nothing is typed.
 var AllCommands = []Command{
-	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
+	CmdFileNew, CmdFileNewProject, CmdFileOpen, CmdFileOpenFolder, CmdFilePrgToProject, CmdFileCloseFolder, CmdFileSave, CmdFileSaveAs, CmdFileSaveAll, CmdFileClose, CmdFileCloseAll, CmdTrustFolder, CmdUntrustFolder, CmdFileExit,
 	CmdEditUndo, CmdEditRedo, CmdEditCut, CmdEditCopy, CmdEditPaste, CmdEditSelectAll,
 	CmdEditFind, CmdEditReplace, CmdEditFindNext, CmdEditFindPrev, CmdEditFindSelectAll,
 	CmdEditFindCase, CmdEditFindWord, CmdEditFindRegex, CmdEditFindInSelection, CmdEditFindPreserveCase, CmdEditFindInFiles, CmdEditReplaceInFiles,

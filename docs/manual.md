@@ -81,6 +81,7 @@ Contents:
     - 16.1 [Disk images (`.d64`, `.d71`, `.d81`) and tapes (`.t64`, `.tap`)](#161-disk-images-d64-d71-d81-and-tapes-t64-tap)
     - 16.2 [Cartridges (`.crt`)](#162-cartridges-crt)
     - 16.3 [The `.prg` inspector](#163-the-prg-inspector)
+    - 16.4 [Open .prg as Project](#164-open-prg-as-project)
 17. [Ultimate 64 and 1541 Ultimate II+](#17-ultimate-64-and-1541-ultimate-ii)
 18. [Trusted folders](#18-trusted-folders)
 19. [Keyboard shortcuts](#19-keyboard-shortcuts)
@@ -4047,6 +4048,75 @@ files next to the program (the V2 listing as `name.bas`, another dialect as
 data). An existing file is never overwritten; a number is added to the name.
 The new file opens in a tab. A file larger than 64 KB and a load address, or
 shorter than two bytes, is refused.
+
+### 16.4 Open .prg as Project
+
+`File > Open .prg as Project…` turns an existing program file into an
+editable project that builds back to the same bytes. It asks for:
+
+1. the `.prg` file (system dialog);
+2. the folder for the project (system dialog). An empty or new folder is used
+   as it is; a folder with files gets a new subfolder named after the
+   program (`name`, `name-2`, ...). Nothing that exists is changed;
+3. the assembler: Built-in (zpasm, ACME syntax), ACME or 64tass (the two
+   must be installed). KickAssembler is not offered;
+4. the machine: Auto, C64, VIC-20, Plus/4, C128 or X16;
+5. when VICE is set up, whether to run the program in VICE first (No, 10 s
+   or 30 s).
+
+What is made:
+
+- `pagezero.toml` (the machine, and for a VIC-20 its RAM expansion; the
+  target `main`), `.gitignore` and a `README.md` that says what was imported,
+  its size and CRC-32, the limits and every note below. The program file
+  itself is not copied into the project.
+- A program that is only BASIC lines becomes `src/main.bas`, listed with the
+  detokenizer (the machine's own BASIC, or Simons' BASIC, TSB or TSBneo when
+  one of them reads the file without unknown tokens and tokenizes back to the
+  same bytes).
+- Anything else becomes `src/main.asm` (plus `src/equates.asm`). The BASIC
+  stub stays as `!byte` rows with its listing in a comment. The code is found
+  from the entry points: the `SYS` target(s), the load address of a program
+  with no stub, the addresses a program stores into the IRQ, BRK and NMI
+  vectors (`lda #<irq / sta $0314 / lda #>irq / sta $0315`; those two loads
+  are written as `#<irq` and `#>irq`) and, with a trace, every instruction
+  that ran. From there the walk follows `JSR`, `JMP` and branches and stops
+  at `RTS`, `RTI`, `BRK` and `JMP`. An indirect jump is reported and not
+  followed. Everything not reached is data: `!byte` rows of eight bytes,
+  `!text` for runs of four or more printable characters (not for 64tass),
+  and `!fill` for runs of eight or more equal bytes. Labels: `start`,
+  `sub_xxxx` (a `JSR` target), `loc_xxxx` (a jump or branch target) and
+  `data_xxxx` (read or written by absolute addressing, or half of an address
+  pair). Addresses outside the program get the names of the memory
+  documentation (`CHROUT`, `EXTCOL`, `CINV+1`) from `equates.asm`.
+- Undocumented opcodes are never taken as code. An instruction that reads a
+  zero page address through the absolute form (`ad 20 00`) is written as bytes
+  with the instruction in a comment, because an assembler would encode it
+  shorter.
+
+After writing, the project is built and the result compared with the
+original. The status line says it builds to the same bytes, or names the
+first note (a different byte, a failed build, or that the assembler is not
+installed). The new project opens with `src/main.asm` or `src/main.bas`.
+
+The trace starts the program in VICE with the profiler on (no sound), lets it
+run for the chosen time and takes every instruction that ran as code. It
+sees only what the program does in that time: code behind a key, the joystick
+or a later moment is not found and stays data, and the first moments of the
+start-up can be missed. The machine is the guessed or chosen one; a machine
+without VICE (X16) is not traced.
+
+The machine is guessed from the load address and the chips the code
+touches: `$1C01` and `$4001` are a C128, `$1201` and `$0401` a VIC-20, `$1001`
+a Plus/4 or a VIC-20 (BASIC 3.5 tokens, then the TED against the VIC and the
+VIAs decide), `$0801` a C64, or an X16 when the code touches VERA (`$9F00`)
+and no C64 chip. Choose the machine when the guess is wrong.
+
+Limits: code reached only through jump tables, indirect jumps or return
+addresses pushed by hand is data unless a trace saw it; data inside code (a
+string after a `JSR`) can make the code behind it look wrong; a BASIC listing
+that does not tokenize back to the original bytes is a close reading, and the
+README says so.
 
 ## 17. Ultimate 64 and 1541 Ultimate II+
 
