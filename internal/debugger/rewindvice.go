@@ -154,13 +154,14 @@ func (m *viceMachine) search(ctx context.Context, on bool) error {
 // trustedSuffix).
 func (s *Session) trustedRaw(items []binmon.HistoryItem, rm regMap) []binmon.HistoryItem {
 	var m marker
+	ran := false
 	if s.rw != nil {
 		s.rw.mu.Lock()
-		m = s.rw.mark
+		m, ran = s.rw.mark, s.rw.ran
 		s.rw.mu.Unlock()
 	}
 	h := convertHistory(items, rm)
-	tr, _ := trustedSuffix(h, m)
+	tr, _ := trustedSuffix(h, m, ran)
 	return items[len(items)-len(tr):]
 }
 

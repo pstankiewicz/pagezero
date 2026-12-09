@@ -56,9 +56,9 @@ func (p *player) lastItems(ctx context.Context, n int) ([]rwHist, bool, error) {
 		return nil, false, err
 	}
 	p.rw.mu.Lock()
-	m := p.rw.mark
+	m, ran := p.rw.mark, p.rw.ran
 	p.rw.mu.Unlock()
-	tr, at := trustedSuffix(items, m)
+	tr, at := trustedSuffix(items, m, ran)
 	return tr, at, nil
 }
 
@@ -98,22 +98,78 @@ func (p *player) restore(ctx context.Context, e *RewindEntry) error {
 	if err := p.m.undump(ctx, e.path); err != nil {
 		return err
 	}
+	regs, err := p.m.registers(ctx)
+	if err != nil {
+		return err
+	}
 	p.rw.mu.Lock()
 	p.rw.mark = marker{}
 	if len(items) == 1 && !items[0].Blank {
-		p.rw.mark = marker{valid: true, clock: items[0].Clock, pc: items[0].PC}
+		p.rw.mark = marker{valid: true, clock: items[0].Clock, pc: items[0].PC, back: e.K < items[0].Clock}
 	}
-	p.rw.baseK, p.rw.base, p.rw.ran = e.K, true, false
+	p.rw.baseK, p.rw.base, p.rw.ran, p.rw.baseRegs = e.K, true, false, regs
 	p.rw.mu.Unlock()
 	return nil
 }
 
 // adv runs the machine and notes that it ran since the restore.
+//
+// VICE's first Advance after an undump now and then runs one instruction
+// fewer than asked, so Advance(1) runs none. Nothing in the history shows
+// that (the newest item is still the marker, which a replay could also
+// reach), so after the first advance since a restore that stopped no
+// checkpoint, the CPU is checked to be still at the restored point: the
+// marker on top of the history and the very same registers and raster
+// position. Then the advance is repeated once. A shortfall of one in a
+// longer advance is made up by advanceTo, and the scans go by the clock.
 func (p *player) adv(ctx context.Context, n int) (bool, error) {
 	p.rw.mu.Lock()
+	first := !p.rw.ran
 	p.rw.ran = true
 	p.rw.mu.Unlock()
-	return p.m.advance(ctx, n)
+	hit, err := p.m.advance(ctx, n)
+	if err != nil || hit || !first {
+		return hit, err
+	}
+	idle, err := p.idle(ctx)
+	if err != nil || !idle {
+		return false, err
+	}
+	hit, err = p.m.advance(ctx, n)
+	if err != nil || hit {
+		return hit, err
+	}
+	if idle, err = p.idle(ctx); err != nil {
+		return false, err
+	} else if idle {
+		return false, fmt.Errorf("%w: the CPU does not move", ErrRewindDiverged)
+	}
+	return false, nil
+}
+
+// idle reports that the CPU has not run since the last restore.
+func (p *player) idle(ctx context.Context) (bool, error) {
+	items, err := p.m.history(ctx, 1)
+	if err != nil {
+		return false, err
+	}
+	p.rw.mu.Lock()
+	m, want := p.rw.mark, p.rw.baseRegs
+	p.rw.mu.Unlock()
+	if len(items) == 0 || items[0].Blank {
+		if m.valid {
+			return false, nil
+		}
+	} else if !m.is(items[0]) {
+		return false, nil
+	}
+	regs, err := p.m.registers(ctx)
+	if err != nil {
+		return false, err
+	}
+	same := sameRegs(regs, want) && regs.HasRaster == want.HasRaster &&
+		regs.Raster == want.Raster && regs.Cycle == want.Cycle
+	return same, nil
 }
 
 // advanceN runs exactly n instructions (in chunks), with no checkpoint
@@ -125,6 +181,34 @@ func (p *player) advanceN(ctx context.Context, n int) error {
 			return err
 		}
 		n -= c
+	}
+	return nil
+}
+
+// maxShortfall bounds the instructions advanceTo adds when the emulator
+// ran fewer than asked.
+const maxShortfall = 4
+
+// advanceTo runs n instructions towards the position with K kt. VICE's
+// first Advance after an undump now and then runs one instruction fewer
+// than asked (seen after a pause, with the same snapshot and count both
+// ways), so a run that ended short of kt goes on one instruction at a time,
+// a few at most; verify then checks the position is exactly kt.
+func (p *player) advanceTo(ctx context.Context, n int, kt uint64) error {
+	if err := p.advanceN(ctx, n); err != nil {
+		return err
+	}
+	for range maxShortfall {
+		k, ok, err := p.lastK(ctx)
+		if err != nil {
+			return err
+		}
+		if !ok || k >= kt {
+			return nil
+		}
+		if _, err := p.adv(ctx, 1); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -254,7 +338,7 @@ func (p *player) reach(ctx context.Context, t rewindTarget) error {
 	if err := p.restore(ctx, s); err != nil {
 		return err
 	}
-	if err := p.advanceN(ctx, n); err != nil {
+	if err := p.advanceTo(ctx, n, t.K); err != nil {
 		return err
 	}
 	return p.verify(ctx, t)
@@ -345,7 +429,7 @@ func (p *player) reachFrom(ctx context.Context, s *RewindEntry, t rewindTarget) 
 		if err := p.restore(ctx, s); err != nil {
 			return err
 		}
-		if err := p.advanceN(ctx, n); err != nil {
+		if err := p.advanceTo(ctx, n, t.K); err != nil {
 			return err
 		}
 	}
@@ -506,11 +590,10 @@ func (p *player) searchInterval(ctx context.Context, s *RewindEntry, end, cur ui
 		p.replayed += nk - k
 		k = nk
 		if hit && k < cur && k <= end {
-			regs, err := p.m.registers(ctx)
-			if err != nil {
-				return best, false, err
-			}
-			best, found = rewindTarget{K: k, Regs: regs, HasRegs: true}, true
+			// Only the K: a search can stop thousands of times, and every
+			// command to VICE counts (reach checks the K, deterministic
+			// replay does the rest).
+			best, found = rewindTarget{K: k}, true
 			hits++
 			if hits > maxRunBackHits {
 				return best, false, fmt.Errorf("%w: more than %d hits", ErrRewindTooFar, maxRunBackHits)

@@ -27,6 +27,9 @@ type simCPU struct {
 	histCap int
 	bps     map[uint16]bool
 	on      bool
+	// short makes the first advance after an undump run one instruction
+	// fewer, as VICE now and then does.
+	short, restored bool
 }
 
 type simState struct {
@@ -91,10 +94,15 @@ func (m *simCPU) undump(_ context.Context, path string) error {
 		return err
 	}
 	m.S = s
+	m.restored = true
 	return nil
 }
 
 func (m *simCPU) advance(_ context.Context, n int) (bool, error) {
+	if m.short && m.restored {
+		n--
+	}
+	m.restored = false
 	for i := 0; i < n; i++ {
 		if i > 0 && m.on && m.bps[m.S.PC] {
 			return true, nil
@@ -200,6 +208,55 @@ func TestRewindStepBackReplays(t *testing.T) {
 	}
 }
 
+// VICE's first Advance after an undump sometimes runs one instruction
+// fewer than asked: the replay makes up the difference and lands exactly.
+func TestRewindStepBackShortAdvance(t *testing.T) {
+	for _, histCap := range []int{4096, 16} {
+		e := newSimEnv(t, histCap)
+		e.m.short = true
+		ctx := context.Background()
+		e.m.step()
+		e.record(RewindStop)
+		const n = 300
+		e.m.advance(ctx, n)
+		e.record(RewindStop)
+		want := trace(n + 1)
+		for i := 0; i < 40; i++ {
+			if err := e.p.stepBack(ctx); err != nil {
+				t.Fatalf("cap %d, step %d: %v", histCap, i, err)
+			}
+			if got, w := e.regs(), want[n-i]; !sameRegs(got, w) {
+				t.Fatalf("cap %d, back %d: %+v, want %+v", histCap, i+1, got, w)
+			}
+		}
+	}
+}
+
+// The same with a stop recorded at every step: each Step Back replays a
+// single instruction from the point before, where the short Advance(1)
+// runs nothing at all.
+func TestRewindStepBackShortSingle(t *testing.T) {
+	e := newSimEnv(t, 4096)
+	e.m.short = true
+	ctx := context.Background()
+	e.m.step()
+	e.record(RewindStop)
+	const n = 12
+	for i := 0; i < n; i++ {
+		e.m.advance(ctx, 1)
+		e.record(RewindStop)
+	}
+	want := trace(n + 1)
+	for i := 0; i < n; i++ {
+		if err := e.p.stepBack(ctx); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		if got, w := e.regs(), want[n-i]; !sameRegs(got, w) {
+			t.Fatalf("back %d: %+v, want %+v", i+1, got, w)
+		}
+	}
+}
+
 func TestRewindStepBackToStart(t *testing.T) {
 	e := newSimEnv(t, 4096)
 	ctx := context.Background()
@@ -297,19 +354,34 @@ func TestRewindDivergence(t *testing.T) {
 func TestTrustedSuffix(t *testing.T) {
 	h := func(c uint64) rwHist { return rwHist{Clock: c, PC: uint16(c)} }
 	items := []rwHist{h(10), h(20), h(30), h(5), h(9)}
-	if tr, at := trustedSuffix(items, marker{}); len(tr) != 2 || tr[0].Clock != 5 || at {
+	if tr, at := trustedSuffix(items, marker{}, false); len(tr) != 2 || tr[0].Clock != 5 || at {
 		t.Fatalf("backward step: %v %v", tr, at)
 	}
 	items = []rwHist{h(10), h(20), h(30), h(40)}
-	if tr, at := trustedSuffix(items, marker{valid: true, clock: 20, pc: 20}); len(tr) != 2 || !at {
+	if tr, at := trustedSuffix(items, marker{valid: true, clock: 20, pc: 20}, false); len(tr) != 2 || !at {
 		t.Fatalf("marker: %v %v", tr, at)
 	}
 	items = []rwHist{h(10), {Blank: true}, h(30)}
-	if tr, _ := trustedSuffix(items, marker{}); len(tr) != 1 {
+	if tr, _ := trustedSuffix(items, marker{}, false); len(tr) != 1 {
 		t.Fatalf("blank: %v", tr)
 	}
-	if tr, _ := trustedSuffix([]rwHist{h(1), h(2)}, marker{}); len(tr) != 2 {
+	if tr, _ := trustedSuffix([]rwHist{h(1), h(2)}, marker{}, false); len(tr) != 2 {
 		t.Fatalf("all: %v", tr)
+	}
+	// Restored to 10 with the marker at 30: the replay passes 30 again. Only
+	// the 30 the clock steps back after is the marker.
+	back := marker{valid: true, clock: 30, pc: 30, back: true}
+	items = []rwHist{h(10), h(20), h(30), h(20), h(30), h(40)}
+	if tr, at := trustedSuffix(items, back, true); len(tr) != 3 || tr[0].Clock != 20 || !at {
+		t.Fatalf("replayed marker: %v %v", tr, at)
+	}
+	items = []rwHist{h(10), h(20), h(30), h(20), h(30)}
+	if tr, at := trustedSuffix(items, back, true); len(tr) != 2 || !at {
+		t.Fatalf("replay ends on the marker: %v %v", tr, at)
+	}
+	items = []rwHist{h(10), h(20), h(30)}
+	if tr, at := trustedSuffix(items, back, false); len(tr) != 0 || !at {
+		t.Fatalf("nothing ran: %v %v", tr, at)
 	}
 }
 

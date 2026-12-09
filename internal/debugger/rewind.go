@@ -296,6 +296,9 @@ type marker struct {
 	valid bool
 	clock uint64
 	pc    uint16
+	// back: the restore went to a point before the marker (its K is
+	// lower than the marker's clock).
+	back bool
 }
 
 func (m marker) is(it rwHist) bool {
@@ -305,16 +308,27 @@ func (m marker) is(it rwHist) bool {
 // trustedSuffix returns the items after the last cut: the marker, an empty
 // item, or a step where the clock does not grow. atMarker reports that the
 // cut was the marker, so the items start right at the restored point.
-func trustedSuffix(items []rwHist, m marker) (out []rwHist, atMarker bool) {
+//
+// A replay after a restore to an earlier point (m.back) reproduces the
+// items of the abandoned future exactly, the marker's among them. Once the
+// CPU ran (ran), an item equal to the marker is therefore the marker only
+// where the clock steps back right after it, the restore's own step: the
+// first instruction after the restored point starts no later than any
+// instruction after it on the same path, the marker's included.
+func trustedSuffix(items []rwHist, m marker, ran bool) (out []rwHist, atMarker bool) {
+	strict := m.back && ran
 	for i := len(items) - 1; i >= 0; i-- {
 		it := items[i]
 		if it.Blank {
 			return items[i+1:], false
 		}
-		if m.is(it) {
+		if m.is(it) && (!strict || (i+1 < len(items) && items[i+1].Clock <= it.Clock)) {
 			return items[i+1:], true
 		}
-		if i > 0 && !items[i-1].Blank && !m.is(items[i-1]) && items[i-1].Clock >= it.Clock {
+		if i > 0 && !items[i-1].Blank && items[i-1].Clock >= it.Clock {
+			if m.is(items[i-1]) {
+				continue // the marker, next round
+			}
 			return items[i:], false
 		}
 	}
@@ -354,6 +368,9 @@ type rwState struct {
 	// is new even when it equals the marker (a replay can pass the exact
 	// point the marker was taken at).
 	ran bool
+	// baseRegs are the registers right after the last restore by the
+	// debugger, raster position included (see player.adv).
+	baseRegs Registers
 }
 
 func newRWState(opt RewindOptions) *rwState {

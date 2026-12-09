@@ -31,10 +31,20 @@ Forth), which have no VICE debug session of PageZero's.
 - The CPU history is not reset by an undump: the items of the abandoned
   future stay in the ring and the new ones follow them, so the clock goes
   backwards inside the ring. The strict parser rejected such a history.
-- `Advance(n)` right after an undump runs exactly n instructions, and so does
-  one after a stop that a step ended. The first `Advance` after the monitor
-  was entered by a command (a pause) runs none. Replays therefore always
-  start from an undump.
+- `Advance(n)` right after an undump runs n instructions, and so does one
+  after a stop that a step ended. The first `Advance` after the monitor was
+  entered by a command (a pause) runs none. Replays therefore always start
+  from an undump. Even so, the first `Advance` after an undump now and then
+  runs n - 1, so `Advance(1)` runs none: in about one of three runs of
+  `TestRealRewind`, a replay from the same snapshot with the same count
+  ended one instruction early (no stray stop event), or a one-instruction
+  replay did not move and the marker on top of the history was taken for a
+  new item ("the target is too far back"). The replay therefore checks after
+  the first advance since a restore whether the CPU is still at the
+  restored point (the marker on top of the history, the same registers and
+  raster position) and then advances once more; a replay to a counted
+  target that ends short runs on one instruction at a time (at most 4), and
+  the check of the clock and the registers still decides.
 - `Advance` stops early at an enabled execute checkpoint (a checkpoint-hit
   event, then the stop) and does not stop at the checkpoint of the address it
   starts from.
