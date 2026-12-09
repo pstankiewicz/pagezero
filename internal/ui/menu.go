@@ -181,6 +181,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return s.exp.rootPath() != ""
 	case ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileClose, ide.CmdFileCloseAll:
 		return s.fgroup().cur() != nil
+	case ide.CmdFileCloseFolder:
+		return s.exp.rootPath() != ""
 	case ide.CmdTrustFolder:
 		d := s.trustTarget()
 		return d != "" && s.trustedBy(d) == ""
@@ -288,7 +290,7 @@ func (s *state) initMenu() {
 	m.gen++
 	m.tops = []menuTop{
 		{s.tr.T("menu_file"), func() []menuItem {
-			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder),
+			return join(cmds(ide.CmdFileNew, ide.CmdFileNewProject, ide.CmdFileOpen, ide.CmdFileOpenFolder, ide.CmdFileCloseFolder),
 				[]menuItem{{label: s.tr.T("menu_open_recent"), sub: s.recentItems}}, sepItem,
 				cmds(ide.CmdFileSave, ide.CmdFileSaveAs, ide.CmdFileSaveAll), sepItem,
 				cmds(ide.CmdFileClose, ide.CmdFileCloseAll), sepItem,
