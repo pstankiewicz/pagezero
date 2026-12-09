@@ -10,6 +10,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Help > Tutorials: the folder for the tutorial project is picked in the
+  native folder window instead of typed. An empty folder is used as it is; a
+  folder with files gets the subfolder `pagezero-tutorial-<id>`. Without a
+  native window the text prompt stays.
+
 ## [1.2.0] - 2026-12-08
 
 Second update after 1.0.0. It adds tile/map projects (live edit in VICE,

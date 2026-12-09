@@ -90,16 +90,36 @@ func (s *state) openTutorials() {
 	t.top = 0
 }
 
-// chooseTutorial asks where the scratch project goes.
+// chooseTutorial asks where the scratch project goes: in the native folder
+// dialog when there is one, else (tests, platforms without a dialog) in the
+// text strip with a temporary folder as the default.
 func (s *state) chooseTutorial(info tutorial.Info) {
-	def := filepath.Join(os.TempDir(), "pagezero-tutorial-"+info.ID)
-	for i := 2; i < 50 && !dirFree(def); i++ {
-		def = filepath.Join(os.TempDir(), "pagezero-tutorial-"+info.ID+"-"+strconv.Itoa(i))
+	if s.dlg.chooseFolder != nil {
+		s.ask1(s.dlg.chooseFolder, func(p string) {
+			s.beginTutorial(info.ID, tutorialTarget(strings.TrimSpace(p), info.ID))
+		})
+		return
 	}
+	def := tutorialTarget(os.TempDir(), info.ID)
 	s.ask(s.tr.T("tut_where"), def, nil, func(p string) {
 		s.closeAsk()
 		s.beginTutorial(info.ID, strings.TrimSpace(p))
 	})
+}
+
+// tutorialTarget is the folder a tutorial works in when the user picked
+// dir: dir itself when it does not exist or is empty, else a new subfolder
+// pagezero-tutorial-<id> (with -2, -3, ... when taken). Nothing is created.
+// An empty dir stays empty, so beginTutorial refuses it.
+func tutorialTarget(dir, id string) string {
+	if dir == "" || dirFree(dir) {
+		return dir
+	}
+	sub := filepath.Join(dir, "pagezero-tutorial-"+id)
+	for i := 2; i < 50 && !dirFree(sub); i++ {
+		sub = filepath.Join(dir, "pagezero-tutorial-"+id+"-"+strconv.Itoa(i))
+	}
+	return sub
 }
 
 // dirFree reports whether a folder does not exist or is empty.
