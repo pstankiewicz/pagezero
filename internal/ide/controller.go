@@ -93,7 +93,11 @@ type Deps struct {
 	// SetWarp turns the warp mode of a running emulator on or off;
 	// WaitSettled waits until the screen stops changing (the program
 	// has been read), at most max.
-	SetWarp     func(ctx context.Context, s Session, on bool) error
+	SetWarp func(ctx context.Context, s Session, on bool) error
+	// Volume and SetVolume read and set the sound volume of a running
+	// emulator (the fast boot of a guest language is silent).
+	Volume      func(ctx context.Context, s Session) (int, error)
+	SetVolume   func(ctx context.Context, s Session, v int) error
 	WaitSettled func(ctx context.Context, s Session, max time.Duration) error
 	// ResetMachine soft-resets a running emulator (Restart Program).
 	ResetMachine func(ctx context.Context, s Session) error
@@ -120,6 +124,8 @@ func DefaultDeps() Deps {
 		ResetMachine: resetMachine,
 		SetSound:     setSound,
 		SetWarp:      setWarp,
+		Volume:       volumeOf,
+		SetVolume:    setVolume,
 		WaitSettled:  waitSettled,
 		Resume:       resumeMachine,
 		ReadWindow:   readWindow,
@@ -1043,6 +1049,17 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if g := res.Guest; g != nil && c.deps.TypeGuest != nil {
 		c.mon.Lock()
 		var err error
+		// The fast boot is silent: the volume goes to 0 now and back to the
+		// user's value with the speed (never when the user has sound off).
+		userVolume := -1
+		if cfg.Warp && set.Emulator.Sound && c.deps.Volume != nil && c.deps.SetVolume != nil {
+			if v, verr := c.deps.Volume(ctx, sess); verr == nil && v > 0 {
+				if c.deps.SetVolume(ctx, sess, 0) == nil {
+					userVolume = v
+				}
+			}
+			c.resume(ctx, sess)
+		}
 		for _, st := range g.Boot {
 			if err = c.deps.TypeGuest(ctx, sess, st.Ready, st.Keys, st.Timeout); err != nil {
 				break
@@ -1054,13 +1071,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		// The boot ran in warp (cfg.Warp). With a start line of its own, wait
 		// until the program has been read; then back to normal speed.
 		if err == nil && cfg.Warp {
-			if g.Last != "" && c.deps.WaitSettled != nil {
-				_ = c.deps.WaitSettled(ctx, sess, guestSettleMax)
-			}
-			err = c.deps.SetWarp(ctx, sess, false)
-			if err == nil {
-				err = resumeMachine(ctx, sess)
-			}
+			err = c.endGuestBoot(ctx, sess, g.Last != "", userVolume)
 		}
 		if err == nil && g.Last != "" {
 			err = c.deps.TypeGuest(ctx, sess, "", g.Last, time.Millisecond)
@@ -1608,4 +1619,25 @@ func (c *Controller) checkUltimate(ctx context.Context) func(*Status) {
 		return func(st *Status) { st.Kind = KindUltimateFailed; st.Err = err; st.Password, st.PasswordWarn = pw, warn }
 	}
 	return func(st *Status) { st.Kind = KindCheckOK; st.Version = v; st.Password, st.PasswordWarn = pw, warn }
+}
+
+// endGuestBoot ends the fast boot of a guest language: with settle it first
+// waits until the program has been read, then the speed limit goes back to
+// 100 percent and, when volume is not negative (the user's volume, saved
+// when the boot was muted), the sound comes back at the same moment. A
+// negative volume leaves the sound alone: the user had it off.
+func (c *Controller) endGuestBoot(ctx context.Context, sess Session, settle bool, volume int) error {
+	if settle && c.deps.WaitSettled != nil {
+		_ = c.deps.WaitSettled(ctx, sess, guestSettleMax)
+	}
+	if err := c.deps.SetWarp(ctx, sess, false); err != nil {
+		return err
+	}
+	if volume >= 0 && c.deps.SetVolume != nil {
+		if err := c.deps.SetVolume(ctx, sess, volume); err != nil {
+			return err
+		}
+	}
+	c.resume(ctx, sess)
+	return nil
 }
