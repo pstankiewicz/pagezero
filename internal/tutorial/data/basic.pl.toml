@@ -1,5 +1,6 @@
 id = "basic"
 kind = "basic"
+order = 2
 title = "BASIC: powitanie, kolory, pętle i duszek"
 summary = "Cztery krótkie rozdziały w BASIC V2: wypisz tekst, zmień kolor ramki, zapętl program i pokaż duszka na ekranie."
 
@@ -10,7 +11,7 @@ text = """Program w BASIC-u to lista ponumerowanych linii. Plik src/main.bas jes
 
 20 print "hello, world"
 
-Wpisz ją pod pierwszą linią (albo wstaw rozwiązanie)."""
+Wpisz ją pod pierwszą linią (albo wstaw rozwiązanie). Jeśli Edycja > Automatyczne numery linii (BASIC) jest włączone, Enter na końcu numerowanej linii sam wpisuje następny numer: wtedy wpisz tylko tekst po nim."""
 solution = '20 print "hello, world"'
 [step.goal]
 kind = "text"

@@ -308,6 +308,9 @@ func (s *state) showMemRef(od *openDoc, r addrref.Ref) {
 		title = s.tr.TF("mem_menu_cell", map[string]any{"What": s.memWhat(r)})
 	}
 	s.showHelp(title, s.memMarkdown(od, r, false))
+	if r.Known {
+		s.help.cell = r.Addr + 1
+	}
 }
 
 // helpSymbol is F1: the memory cell at the caret in the help panel; failing

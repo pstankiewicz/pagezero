@@ -1,0 +1,116 @@
+id = "tests"
+kind = "asm"
+order = 7
+title = "Testy jednostkowe 6502"
+summary = "Przetestuj procedurę asemblera bez VICE: napisz procedurę, umieść test w komentarzu, uruchom testy jednym klawiszem, napraw test, który nie przechodzi. Testy biegną na własnym rdzeniu 6502 PageZero."
+
+[[step]]
+chapter = "1. Procedura i jej test"
+title = "Procedura do przetestowania"
+text = """Wpisz procedurę, która dodaje 16-bitową liczbę spod $FD/$FE do tej spod $FB/$FC i zostawia sumę pod $FB/$FC:
+
+add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+
+W każdej liczbie niższy adres trzyma młodszy bajt."""
+solution = """add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+"""
+[step.goal]
+kind = "text"
+text = "Procedura add16 jest w programie"
+
+[[step]]
+title = "Test to komentarz"
+text = """Test to jeden wiersz komentarza. Wskazuje procedurę do wywołania, wartości początkowe i to, co ma być prawdą po jej wykonaniu. Dopisz na końcu ten wiersz:
+
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+
+Wstawia $01FF pod $FB i $0201 pod $FD, wywołuje add16 i oczekuje $0400 pod $FB oraz zerowego przeniesienia."""
+solution = """; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+"""
+[step.goal]
+kind = "text"
+text = "Wiersz testu jest w programie"
+
+[[step]]
+title = "Uruchom testy"
+text = "Naciśnij {key:test.run} (Budowanie > Uruchom testy 6502). PageZero składa program z Twoimi niezapisanymi zmianami, ładuje go do świeżej pamięci 64 KB i uruchamia procedurę na własnym rdzeniu 6502, bez VICE. Panel problemów pokazuje jeden wiersz na test: zaliczony, z liczbą cykli."
+[step.goal]
+kind = "testspass"
+text = "Przebieg testów zakończył się powodzeniem"
+
+[[step]]
+chapter = "2. Test, który nie przechodzi"
+title = "Błędny test"
+text = """Dopisz drugi test. Dodaje $FFFF i $0001, co daje $0000 z przeniesieniem, ale ten wiersz oczekuje braku przeniesienia:
+
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=0"""
+solution = """; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=0
+"""
+[step.goal]
+kind = "text"
+text = "Drugi test jest w programie"
+
+[[step]]
+title = "Zobacz, jak pada"
+text = "Uruchom testy ({key:test.run}). Wiersz drugiego testu jest błędem: wskazuje element, który się różni, oraz wartość zostawioną przez procedurę i oczekiwaną przez test (przeniesienie). Kliknięcie wiersza ustawia kursor w wierszu testu."
+[step.goal]
+kind = "testsfail"
+text = "W przebiegu testów był test, który nie przeszedł"
+
+[[step]]
+title = "Popraw test"
+text = """Procedura jest dobra, a test zły: z $FFFF + $0001 przeniesienie rzeczywiście wychodzi. Zmień ostatni element drugiego testu na c=1. Cały program ma wyglądać tak:
+
+add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=1"""
+replace = true
+solution = """add16   clc
+        lda $fb
+        adc $fd
+        sta $fb
+        lda $fc
+        adc $fe
+        sta $fc
+        rts
+; @test "adds two words" call add16 mem[$fb]=$ff,$01 mem[$fd]=$01,$02 expect mem[$fb]=$00,$04 c=0
+; @test "carry out" call add16 mem[$fb]=$ff,$ff mem[$fd]=$01,$00 expect mem[$fb]=$00,$00 c=1
+"""
+[step.goal]
+kind = "text"
+text = "Drugi test oczekuje c=1"
+
+[[step]]
+title = "Wszystko zielone"
+text = "Uruchom testy jeszcze raz ({key:test.run}). Oba wiersze przechodzą."
+[step.goal]
+kind = "testspass"
+text = "Przebieg testów zakończył się powodzeniem"
+
+[[step]]
+title = "Więcej sprawdzeń"
+text = "Test może też ograniczać cykle: dopisz cycles<=20 po c=0 pierwszego testu i uruchom ponownie; wiersz nie przejdzie i pokaże prawdziwą liczbę (26 cykli) oraz limit. Rejestry (a=, x=, y=), flagi (z=, n=, v=) i pamięć działają tak samo w wartościach początkowych i po expect. Budowanie > Wyczyść wyniki testów 6502 usuwa wiersze. Rozdział 10.1 podręcznika ma cały format, a runner czyta też ROM-y BASIC i KERNAL z Twojego VICE, więc procedura może wołać CHROUT."
+[step.goal]
+kind = "read"
+text = "Wybierz Dalej, aby zakończyć"

@@ -43,12 +43,14 @@ func (s *state) keepSync(ds ide.DebugStatus, res *buildres.Result) {
 	if ds.Active {
 		if p := ds.Profile; p.Analysis != nil && (k.aSess != s.sessionN || k.aGen != p.Gen) {
 			k.a, k.aSess, k.aGen, k.aInfo = p.Analysis, s.sessionN, p.Gen, info
+			s.tut.profiles++
 			k.aStale = res != nil && res.OK && res.Debug != nil && !ide.SameLayout(info, res.Debug)
 		} else if p.Analysis == nil && k.a != nil && k.aSess == s.sessionN && k.aGen != p.Gen {
 			k.a = nil // cleared in the session
 		}
 		if t := ds.Timeline; t.Timeline != nil && (k.tlSess != s.sessionN || k.tlGen != t.Gen) {
 			k.tl, k.tlSess, k.tlGen, k.tlInfo = t.Timeline, s.sessionN, t.Gen, info
+			s.tut.timelines++
 			k.tlStale = res != nil && res.OK && res.Debug != nil && !ide.SameLayout(info, res.Debug)
 		}
 	}

@@ -12,6 +12,16 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Seven new tutorials (ten in all, listed from the easiest): Every memory
+  cell explained, Cycles and the raster budget, Characters and a screen, 6502
+  unit tests, Ship it (disk image, `.prg` inspector, package), Debugger
+  detective and Profiler and raster timeline. They teach the IDE (memory
+  cell help, live gutter, 6502 panel, memory map, debugger tabs, heat map,
+  profiler, disk and `.prg` viewers), in English and Polish, and need only
+  VICE. New step goals: a view shown, the help panel on a memory cell, a
+  6502 test run that passes or fails, a profiler result, a raster timeline;
+  the dock tabs Watch, Heat map, Graphics and others can be waited for.
+  `docs/competition.md` compares PageZero with other C64 tools.
 - Automatic BASIC line numbers: Enter at the end of a numbered BASIC line
   starts the next line with the next number (step 10 by default), takes a
   number that stands alone away, and picks a number inside the gap when the

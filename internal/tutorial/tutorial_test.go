@@ -126,6 +126,8 @@ func TestSolutionsReachTheEnd(t *testing.T) {
 				}
 				p.files[p.main] = head + body
 				dirty = true
+			case GoalMem:
+				memVal = st.Goal.Value
 			case GoalBuild:
 				f.Builds++
 			case GoalRun:
@@ -142,6 +144,24 @@ func TestSolutionsReachTheEnd(t *testing.T) {
 				f.Breakpoints = 1
 			case GoalPanel:
 				f.Panel = st.Goal.Match
+			case GoalView:
+				if r.Met(p.facts(f)) {
+					t.Errorf("%s: step %q is met before the user does anything", id, st.Title)
+				}
+				f.Views = []string{st.Goal.Match}
+			case GoalHelpCell:
+				if r.Met(p.facts(f)) {
+					t.Errorf("%s: step %q is met before the user does anything", id, st.Title)
+				}
+				f.HelpCell, f.HelpCellOK = st.Goal.Addr, true
+			case GoalTestsPass:
+				f.TestPasses++
+			case GoalTestsFail:
+				f.TestFails++
+			case GoalProfile:
+				f.Profiles++
+			case GoalTimeline:
+				f.Timelines++
 			case GoalFile:
 				if r.Met(p.facts(f)) {
 					t.Errorf("%s: step %q is met before the user does anything", id, st.Title)

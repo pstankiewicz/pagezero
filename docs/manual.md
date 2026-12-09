@@ -804,8 +804,33 @@ false` in the user settings); Help > Show Hidden Hints Again brings the hidden
 ones back. A hint never takes the keyboard focus. A long hint goes on a second line.
 
 **Tutorials.** Help > Tutorials opens a panel to the right of the editor with
-the tutorials: BASIC (hello, border colours, loops, a sprite) and assembler
-(border flash, a raster bar interrupt, a moving sprite, the debugger). Choosing
+ten tutorials, from the easiest: Your first project (below); BASIC (hello,
+border colours, loops, a sprite); assembler (border flash, a raster bar
+interrupt, a moving sprite, the debugger); Every memory cell explained
+([section 13](#13-documentation-of-every-memory-cell): F1, hover and the
+context menu on `$D020`, `53281` in a BASIC file, a label, the `$01`
+configurations); Cycles and the raster budget (the live gutter, the 6502
+panel, sums of a selection, the badline toggle, a delay loop that fits one
+raster line, [section 10](#10-the-6502-panel-memory-map-and-gutter)); Characters
+and a screen (a character drawn in the graphics editor, the VIC registers
+read from the running machine, the memory map with the VIC banks, the Graphics
+tab of the debugger); 6502 unit tests ([section 10.1](#101-6502-unit-tests):
+a routine, a test, a failing test made to pass); Ship it (a `.d64` from the
+build, the disk image browser, the `.prg` inspector, Export Project Package;
+packing needs an external packer, see [section 8.5](#85-packing-a-program-exomizer-and-others),
+so it is not part of it); Debugger detective (a program with a bug, found with
+breakpoints, stepping, a watch, the memory view, the exact write heat map and
+data marks; the step is done when the byte in the running machine is right,
+[section 11](#11-debugger)); Profiler and raster timeline (find the slow
+routine, fix it, measure again, [section 12](#12-profiler-and-raster-timeline)).
+All need only VICE and the built-in tools. A step can wait, besides what is
+listed below, for a view to be shown (the 6502 panel, the memory map, the
+help panel, a disk image tab, the `.prg` inspector), for the help panel to
+show a given memory cell, for a run of the 6502 tests to pass or to fail, and
+for a profiler result or a raster timeline. If Edit > Auto Line Numbers
+(BASIC) is on, Enter at the end of a numbered BASIC line writes the next
+number and a step wants only the text after it; the steps work with it on and
+off. Choosing
 one opens the folder window (as File > Open Folder does) to pick where the
 project goes, and makes a small project in it. An empty folder is used as it
 is; in a folder that has files the tutorial makes the subfolder

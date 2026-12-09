@@ -49,6 +49,17 @@ type helpUI struct {
 	insBox   image.Rectangle
 	insReq   bool
 	example  string // paste-ready text of the page shown, "" when it has none
+	// cell is the address of the memory cell the panel documents, plus one
+	// (0: the panel shows something else).
+	cell int
+}
+
+// cellAddr is the address of the memory cell the visible panel documents.
+func (h *helpUI) cellAddr() (addr int, ok bool) {
+	if !h.visible || h.cell == 0 {
+		return 0, false
+	}
+	return h.cell - 1, true
 }
 
 // showHelp opens the panel with a title and a text in the markdown subset of
@@ -57,6 +68,7 @@ func (s *state) showHelp(title, md string) {
 	h := &s.help
 	h.visible, h.title, h.md, h.lines, h.top = true, title, md, nil, 0
 	h.example = ""
+	h.cell = 0
 }
 
 // toggleHelp shows or hides the panel. Shown without anything to say it

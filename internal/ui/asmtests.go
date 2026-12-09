@@ -133,6 +133,11 @@ func (s *state) runAsmTests() {
 			}
 			s.asmt.probs = probs
 			s.asmt.pass, s.asmt.fail, s.asmt.rom = pass, fail, rom
+			if fail > 0 {
+				s.tut.testFails++
+			} else if pass > 0 {
+				s.tut.testPasses++
+			}
 			s.lspRefreshDiags()
 			if len(probs) == 0 {
 				s.status = s.tr.T("t65_none")
