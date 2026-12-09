@@ -46,6 +46,8 @@ func TestStepsRunInVICE(t *testing.T) {
 		{"charset", "02", 0x3000, []byte{0x3c, 0x42, 0xa5}},
 		{"zero-page-smc", "03", 0x3000, []byte{0x3c, 0x66}},
 		{"illegal-opcodes", "03", 0x00fb, []byte{5}},
+		{"bitmap-plot", "01", 0x2f04, []byte{0xff}}, // the axis, X 0-7
+		{"bitmap-plot", "02", 0x303c, []byte{0xff}}, // the axis, X 312-319
 	}
 	for _, tc := range cases {
 		t.Run(tc.id+"/"+tc.step, func(t *testing.T) {
