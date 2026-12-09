@@ -12,6 +12,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Automatic BASIC line numbers: Enter at the end of a numbered BASIC line
+  starts the next line with the next number (step 10 by default), takes a
+  number that stands alone away, and picks a number inside the gap when the
+  next line is close. Works in Vim insert mode, `o` and `O` too. Settings
+  `[editor] auto_number` (on by default) and `auto_number_step` (1 to 1000);
+  command `edit.autoNumber` (Edit > Auto Line Numbers (BASIC), palette).
 - `File > Close Folder` (`file.closeFolder`, also in the command palette and in
   the context menu of the explorer root): closes the open folder and the
   session no longer reopens it on the next start. The folder stays in Open

@@ -93,6 +93,7 @@ Jeden rdzeń edytora obsługuje każdy język; języki dokładają tylko lekser,
 - **Diagnostyka na żywo** (squiggle, F8, panel Problems): błędy kompilatora + własne sprawdzenia (np. BASIC: GOTO w próżnię, zmienne kolidujące na 2 literach, słowo kluczowe w nazwie).
 - **Font i znaki**: wbudowany font w stylu C64 (własny, nie z ROM) jako opcja; PETSCII graficzne w stringach pokazywane jako glify, wpisywane przez paletę lub skróty CBM/Shift.
 - **Formatowanie**: auto-wcięcia, wyrównanie kolumn asemblera (etykieta / instrukcja / operand / komentarz), formatter strukturalnego BASIC.
+- **Automatyczne numery linii BASIC** (BASIC V2 i dialekty; `[editor] auto_number`, domyślnie włączone; `auto_number_step`, domyślnie 10, od 1 do 1000; `Edit > Auto Line Numbers (BASIC)`): Enter na końcu ponumerowanej linii zaczyna następną linię kolejnym numerem i spacją; gdy ten numer dosięgałby następnej linii, bierze się środek luki, a gdy nie ma miejsca, nie wstawia się numeru (najwyższy to 63999). Enter w linii zawierającej tylko numer usuwa ten numer. Enter w środku linii dzieli ją jak zwykle. Numer należy do tego samego kroku cofania co Enter; tryb wstawiania Vim, `o` i `O` robią to samo.
 - **Paleta komend** (Ctrl+Shift+P) i w pełni przemapowywalne skróty; preset klawiszy VS Code / JetBrains.
 
 ### Okno IDE

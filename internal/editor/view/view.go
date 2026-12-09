@@ -107,6 +107,7 @@ func rgb(c uint32) color.NRGBA {
 
 // Editor is the state of one editor view on a buffer.
 type Editor struct {
+	autoNum autoNum // automatic BASIC line numbers (SetAutoNumber)
 	// SemanticLabel is the accessible name of the text area (the file's
 	// name); the owner sets it.
 	SemanticLabel string

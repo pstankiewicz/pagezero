@@ -252,6 +252,9 @@ func (h vimHost) Type(text string) {
 
 func (h vimHost) Newline() { h.e.newline() }
 
+// AutoNumber gives o and O the automatic BASIC line number of the new line.
+func (h vimHost) AutoNumber(off int, above bool) string { return h.e.autoNumberText(off, above) }
+
 func (h vimHost) DeleteBack() {
 	e := h.e
 	e.deleteRanges(func(c cursor) (int, int) { return e.runeLeft(c.head), c.head })

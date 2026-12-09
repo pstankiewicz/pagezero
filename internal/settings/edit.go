@@ -40,6 +40,11 @@ func SetEditorInlayHints(path string, on bool) error {
 	return setEditorBool(path, "inlay_hints", on)
 }
 
+// SetEditorAutoNumber writes "auto_number = on" in the [editor] table.
+func SetEditorAutoNumber(path string, on bool) error {
+	return setEditorBool(path, "auto_number", on)
+}
+
 // SetEditorGitMarkers writes "git_markers = on" in the [editor] table, like
 // SetEditorMinimap does for the minimap.
 func SetEditorGitMarkers(path string, on bool) error {

@@ -93,6 +93,7 @@ A single editor core handles every language; languages add only a lexer, analysi
 - **Live diagnostics** (squiggle, F8, Problems panel): compiler errors + own checks (e.g. BASIC: GOTO into the void, variables colliding on 2 letters, keyword inside a name).
 - **Font and characters**: built-in C64-style font (our own, not from ROM) as an option; graphic PETSCII in strings shown as glyphs, entered via the palette or CBM/Shift shortcuts.
 - **Formatting**: auto-indent, assembler column alignment (label / instruction / operand / comment), structured BASIC formatter.
+- **Automatic BASIC line numbers** (BASIC V2 and the dialects; `[editor] auto_number`, on by default; `auto_number_step`, 10 by default, 1 to 1000; `Edit > Auto Line Numbers (BASIC)`): Enter at the end of a numbered line starts the next line with the next number and a space; when that number would reach the next line, the middle of the gap is used, or no number if there is no room (63999 is the highest). Enter on a line that holds only its number removes the number. Enter inside a line splits it as usual. The number is part of the Enter's undo step; Vim insert mode, `o` and `O` do the same.
 - **Command palette** (Ctrl+Shift+P) and fully remappable shortcuts; VS Code / JetBrains key presets.
 
 ### IDE window
