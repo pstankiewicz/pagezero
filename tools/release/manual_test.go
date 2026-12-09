@@ -65,7 +65,7 @@ func TestReadmesHaveRunSteps(t *testing.T) {
 		"Open Anyway", "Privacy & Security", "Touch ID", "xattr -dr com.apple.quarantine /Applications/PageZero.app",
 		"codesign -dv", "spctl -a -vv", "macOS 13", "right-click", "After each update", "ad-hoc",
 	} {
-		if !strings.Contains(macReadme, want) {
+		if !strings.Contains(macReadme(), want) {
 			t.Errorf("macOS README lacks %q", want)
 		}
 	}

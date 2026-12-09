@@ -214,7 +214,23 @@ Flags: `-draft` (default true; `-draft=false` publishes at once) and
 such as `1.0.0-rc.1`; `-prerelease=false` to clear it). A draft is visible
 only to people with write access; review the notes and files on GitHub and
 press Publish there. The release notes are the body of the `CHANGELOG.md`
-section; a missing or empty section stops the run.
+section, followed by a fixed `## Installing` section for every version: the
+steps to start the unsigned apps (macOS Gatekeeper with Open Anyway and
+`xattr -dr com.apple.quarantine /Applications/PageZero.app`, Windows
+SmartScreen, Linux `.deb` and `.tar.gz`) and how to check `SHA256SUMS`. The
+macOS part comes from the same data as `README.txt` in the DMG
+(`tools/release/install.go`), so they cannot drift. A missing or empty
+changelog section stops the run.
+
+To rewrite the notes of a release that is already published, without
+building, tagging or uploading anything:
+
+    go run ./tools/release -version X.Y.Z -update-notes
+
+It prints the notes, asks `Proceed? [y/N]` (`-yes` skips the question) and
+runs `gh release edit vX.Y.Z --notes-file <notes>`. It needs `gh` logged in
+and the `## [X.Y.Z]` section in `CHANGELOG.md`; it cannot be combined with
+`-publish` or `-publish-only`.
 
 The exact sequence for 0.3.0:
 
