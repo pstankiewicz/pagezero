@@ -7,6 +7,7 @@ import (
 
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/editor/buffer"
+	"pagezero/internal/project"
 )
 
 // Breakpoint is a breakpoint the user set on a source line. It belongs to
@@ -30,6 +31,12 @@ type Breakpoint struct {
 	// line to its new address.
 	SrcFile string
 	SrcLine int
+
+	// Unit is the disk drive (8 to 11) whose CPU the breakpoint is for; 0 for
+	// the computer. A line breakpoint is a drive 8 one when its file is drive
+	// code ([debug] drive_code); an address breakpoint keeps the target it
+	// was set for.
+	Unit int
 
 	// Set by the last build and the debugger; not part of what the user set.
 	Resolved bool   // the line has code in the last build
@@ -59,6 +66,72 @@ type Breakpoints struct {
 	// addrLines is the last debug information there was (a failed build does
 	// not take it away): the address breakpoints follow it.
 	addrLines Lines
+	// driveProj is the project whose drive code files ([debug] drive_code)
+	// make line breakpoints drive 8 ones (nil: none).
+	driveProj *project.Project
+}
+
+// DriveUnit is the drive of the project's drive code.
+const DriveUnit = 8
+
+// SetProject tells the store the open project: the line breakpoints in its
+// drive code files are drive 8 breakpoints. nil: no drive code.
+func (s *Breakpoints) SetProject(p *project.Project) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p == s.driveProj {
+		return
+	}
+	s.driveProj = p
+	for _, b := range s.items {
+		if !b.ByAddr {
+			b.Unit = s.lineUnit(b.File)
+		}
+	}
+	s.seq++
+}
+
+// DriveCode says whether a file is drive code of the project set with
+// SetProject; nil without drive code.
+func (s *Breakpoints) DriveCode() func(file string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.driveProj; p != nil && len(p.Debug.DriveCode) > 0 {
+		return p.IsDriveCode
+	}
+	return nil
+}
+
+// lineUnitOf is lineUnit with the lock: the drive a file's code runs on.
+func (s *Breakpoints) lineUnitOf(file string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lineUnit(file)
+}
+
+// LineUnit is the drive (8) whose CPU runs a file's code, or 0 for the
+// computer.
+func (s *Breakpoints) LineUnit(file string) int { return s.lineUnitOf(file) }
+
+func (s *Breakpoints) lineUnit(file string) int {
+	if s.driveProj.IsDriveCode(file) {
+		return DriveUnit
+	}
+	return 0
+}
+
+// findAddr finds the address breakpoint of a unit.
+func (s *Breakpoints) findAddr(unit int, addr uint16) int {
+	i := sort.Search(len(s.items), func(i int) bool {
+		b := s.items[i]
+		return b.File > "" || b.File == "" && b.Line >= int(addr)
+	})
+	for ; i < len(s.items) && s.items[i].File == "" && s.items[i].Line == int(addr); i++ {
+		if s.items[i].Unit == unit {
+			return i
+		}
+	}
+	return -1
 }
 
 // Lines is the part of a debuginfo.Info the breakpoints need, as adapted by
@@ -113,7 +186,7 @@ func (s *Breakpoints) Toggle(file string, line int) bool {
 		return false
 	}
 	s.next++
-	b := &Breakpoint{ID: s.next, File: file, Line: line}
+	b := &Breakpoint{ID: s.next, File: file, Line: line, Unit: s.lineUnit(file)}
 	b.Resolved = s.lines == nil || len(s.lines.AddrsOf(file, line)) > 0
 	s.insert(b)
 	return true
@@ -121,26 +194,38 @@ func (s *Breakpoints) Toggle(file string, line int) bool {
 
 // ToggleAddr adds a breakpoint on an instruction address or removes the one
 // that is there. It reports whether there is one now.
-func (s *Breakpoints) ToggleAddr(addr uint16) bool {
+func (s *Breakpoints) ToggleAddr(addr uint16) bool { return s.ToggleAddrUnit(addr, 0) }
+
+// ToggleAddrUnit is ToggleAddr for the CPU of a drive (unit 8 to 11; 0 is
+// the computer): the address is the drive's.
+func (s *Breakpoints) ToggleAddrUnit(addr uint16, unit int) bool {
+	if unit != 0 && (unit < 8 || unit > 11) {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seq++
-	if i := s.find("", int(addr)); i >= 0 {
+	if i := s.findAddr(unit, addr); i >= 0 {
 		s.items = append(s.items[:i], s.items[i+1:]...)
 		return false
 	}
 	s.next++
-	b := &Breakpoint{ID: s.next, Line: int(addr), ByAddr: true, Resolved: true}
-	s.linkSource(b)
+	b := &Breakpoint{ID: s.next, Line: int(addr), ByAddr: true, Resolved: true, Unit: unit}
+	if unit == 0 {
+		s.linkSource(b)
+	}
 	s.insert(b)
 	return true
 }
 
-// GetAddr returns the breakpoint on an instruction address.
-func (s *Breakpoints) GetAddr(addr uint16) (Breakpoint, bool) {
+// GetAddr returns the breakpoint on an instruction address of the computer.
+func (s *Breakpoints) GetAddr(addr uint16) (Breakpoint, bool) { return s.GetAddrUnit(addr, 0) }
+
+// GetAddrUnit returns the breakpoint on an address of a unit's CPU.
+func (s *Breakpoints) GetAddrUnit(addr uint16, unit int) (Breakpoint, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if i := s.find("", int(addr)); i >= 0 {
+	if i := s.findAddr(unit, addr); i >= 0 {
 		return *s.items[i], true
 	}
 	return Breakpoint{}, false
@@ -190,7 +275,7 @@ func (s *Breakpoints) Export() []BreakpointState {
 	var out []BreakpointState
 	for _, b := range s.items {
 		out = append(out, BreakpointState{File: b.File, Line: b.Line, Condition: b.Condition,
-			Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled, Addr: b.ByAddr})
+			Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled, Addr: b.ByAddr, Unit: b.Unit})
 	}
 	return out
 }
@@ -207,12 +292,15 @@ func (s *Breakpoints) Restore(saved []BreakpointState) {
 		if st.Addr {
 			file = ""
 		}
-		if st.Line < 1 && !st.Addr || s.find(file, st.Line) >= 0 {
+		if st.Line < 1 && !st.Addr || !st.Addr && s.find(file, st.Line) >= 0 || st.Addr && s.findAddr(st.Unit, uint16(st.Line)) >= 0 {
 			continue
 		}
 		s.next++
 		b := &Breakpoint{ID: s.next, File: file, Line: st.Line, Condition: st.Condition,
-			Ignore: st.Ignore, Log: st.Log, Disabled: st.Disabled, ByAddr: st.Addr}
+			Ignore: st.Ignore, Log: st.Log, Disabled: st.Disabled, ByAddr: st.Addr, Unit: st.Unit}
+		if !st.Addr {
+			b.Unit = s.lineUnit(file)
+		}
 		b.Resolved = st.Addr || s.lines == nil || len(s.lines.AddrsOf(file, st.Line)) > 0
 		s.insert(b)
 	}
@@ -320,15 +408,28 @@ func (s *Breakpoints) Shift(file string, e buffer.Edit) {
 // A breakpoint on an address follows its source line: the address of the line
 // in the new build is its new address. When the line has no code any more it
 // stays where it was and is marked as not resolved.
-func (s *Breakpoints) Resolve(lines Lines) {
+func (s *Breakpoints) Resolve(lines Lines) { s.ResolveDrive(lines, nil) }
+
+// ResolveDrive is Resolve with the drive code's lines apart (see
+// NewDriveLines): drive 8 line breakpoints are resolved against drive.
+func (s *Breakpoints) ResolveDrive(lines, drive Lines) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lines = lines
 	moved := false
 	for _, b := range s.items {
 		b.Err = ""
+		if b.ByAddr && b.Unit != 0 {
+			b.Resolved = true // a drive address: no source line to follow
+			continue
+		}
 		if !b.ByAddr {
-			b.Resolved = lines == nil || len(lines.AddrsOf(b.File, b.Line)) > 0
+			b.Unit = s.lineUnit(b.File)
+			l := lines
+			if b.Unit != 0 && lines != nil {
+				l = drive
+			}
+			b.Resolved = lines == nil || l != nil && len(l.AddrsOf(b.File, b.Line)) > 0
 			continue
 		}
 		if lines == nil {
@@ -363,7 +464,7 @@ func (s *Breakpoints) Resolve(lines Lines) {
 		s.addrLines = lines
 	}
 	for _, b := range s.items {
-		if b.ByAddr && b.SrcFile == "" {
+		if b.ByAddr && b.Unit == 0 && b.SrcFile == "" {
 			s.linkSource(b) // from the new build
 		}
 	}
@@ -390,7 +491,7 @@ func (s *Breakpoints) restoreOrder() {
 	})
 	out := s.items[:0]
 	for _, b := range s.items {
-		if n := len(out); n > 0 && b.ByAddr && out[n-1].ByAddr && out[n-1].Line == b.Line {
+		if n := len(out); n > 0 && b.ByAddr && out[n-1].ByAddr && out[n-1].Line == b.Line && out[n-1].Unit == b.Unit {
 			continue
 		}
 		out = append(out, b)

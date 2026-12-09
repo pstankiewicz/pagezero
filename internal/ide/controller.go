@@ -264,6 +264,9 @@ func attachVICE(ctx context.Context, s Session, opt debugger.Options) (DebugSess
 			if opt.Clock == nil {
 				opt.Clock = tm
 			}
+			if opt.Drive == nil {
+				opt.Drive = tm // drive debugging reads and steps through it
+			}
 		}
 	}
 	d, err := debugger.Attach(ctx, m.Client(), opt)
@@ -527,6 +530,7 @@ func (c *Controller) Start(job Job) error {
 	if job.Project == nil {
 		return errors.New("ide: no project")
 	}
+	c.Breakpoints.SetProject(job.Project)
 	c.mu.Lock()
 	if c.busy || c.shut {
 		c.mu.Unlock()
@@ -1213,7 +1217,8 @@ func (c *Controller) resolveBreakpoints(res *build.Result) {
 		c.Breakpoints.Resolve(NewBasicLines(res.Debug))
 		return
 	}
-	c.Breakpoints.Resolve(NewLines(res.Debug))
+	drive := c.Breakpoints.DriveCode()
+	c.Breakpoints.ResolveDrive(NewComputerLines(res.Debug, drive), NewDriveLines(res.Debug, drive))
 }
 
 // Debug returns the running debug session, or nil.
@@ -1260,6 +1265,10 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	opt := debugger.Options{}
 	if res.Debug != nil {
 		opt.Lines = NewLines(res.Debug)
+		if drive := c.Breakpoints.DriveCode(); drive != nil && !basic {
+			opt.Lines = NewComputerLines(res.Debug, drive)
+			opt.DriveLines = NewDriveLines(res.Debug, drive)
+		}
 		if !basic {
 			opt.LineTable = NewLineTable(res.Debug)
 		}
@@ -1295,7 +1304,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	if basic {
 		c.Breakpoints.Resolve(opt.BasicLines)
 	} else {
-		c.Breakpoints.Resolve(opt.Lines)
+		c.Breakpoints.ResolveDrive(opt.Lines, opt.DriveLines)
 	}
 	d.syncMu.Lock()
 	err = d.syncLocked(actx)
