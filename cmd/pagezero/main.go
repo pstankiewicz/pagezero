@@ -20,6 +20,7 @@ import (
 	"pagezero/internal/ui"
 	"pagezero/internal/vice"
 	"pagezero/internal/x16emu"
+	"pagezero/internal/xmega65"
 )
 
 // version is the release version. Release builds set it with
@@ -108,7 +109,7 @@ func main() {
 
 	// On macOS nothing but the IDE can end VICE when the IDE ends, so stop it
 	// on every way out: a normal exit and the signals that end the process.
-	ui.AtExit(func() { _ = vice.Shutdown(); x16emu.Shutdown() })
+	ui.AtExit(func() { _ = vice.Shutdown(); x16emu.Shutdown(); xmega65.Shutdown() })
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {

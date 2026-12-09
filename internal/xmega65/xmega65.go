@@ -1,0 +1,191 @@
+// Package xmega65 starts xmega65, the MEGA65 emulator of the Xemu project
+// (github.com/lgblgblgb/xemu), with a built program.
+//
+// Xemu's only remote interface for the MEGA65 is the "uartmon" serial
+// monitor (-uartmon): a line protocol with memory reads and writes, the
+// registers, trace mode and one breakpoint. On macOS and Linux it listens
+// on a Unix socket; on Windows only on a TCP port bound to every network
+// interface, which PageZero's rule of 127.0.0.1-only monitors does not
+// allow. Its TCP "umon" is marked not working in Xemu's own help. So
+// PageZero runs programs in xmega65 and does not drive a debugger (see
+// docs/manual.md).
+//
+// The options come from xmega65 -h of the Xemu release 20261205130457
+// (master): -prg <file> loads a PRG and starts it, choosing C64 or MEGA65
+// mode from its load address ($0801 or $2001); -rom <file> overrides the
+// ROM Hyppo loaded; -besure skips the "are you sure" questions; -nosound
+// mutes it; -fastboot boots without sleeping.
+package xmega65
+
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Config says how to start xmega65.
+type Config struct {
+	// Exe is the absolute path of xmega65.
+	Exe string
+	// PRG is the absolute path of the program.
+	PRG string
+	// ROM is the absolute path of the MEGA65 ROM (MEGA65.ROM, 128 KB):
+	// Xemu runs a placeholder ROM without one.
+	ROM string
+	// WorkDir is the folder xmega65 runs in. Empty: the current one.
+	WorkDir string
+	// Mute starts it without sound (-nosound).
+	Mute bool
+	// Extra are options for tests (-headless, -sleepless); never from a
+	// project file.
+	Extra []string
+}
+
+// Args returns the command line options of cfg, without the program name.
+func Args(cfg Config) ([]string, error) {
+	if cfg.PRG == "" {
+		return nil, errors.New("xmega65: no program")
+	}
+	if !strings.EqualFold(filepath.Ext(cfg.PRG), ".prg") {
+		return nil, fmt.Errorf("xmega65: %s is no .prg", filepath.Base(cfg.PRG))
+	}
+	if cfg.ROM == "" {
+		return nil, errors.New("xmega65: no MEGA65 ROM")
+	}
+	args := []string{"-besure", "-fastboot", "-rom", cfg.ROM, "-prg", cfg.PRG}
+	if cfg.Mute {
+		args = append(args, "-nosound")
+	}
+	return append(args, cfg.Extra...), nil
+}
+
+// Process is a running xmega65. It is safe for use by several goroutines.
+type Process struct {
+	cmd     *exec.Cmd
+	out     *tail
+	exited  chan struct{}
+	waitErr error
+	stop    sync.Once
+	stopped atomic.Bool
+}
+
+var (
+	runningMu sync.Mutex
+	running   = map[*Process]bool{}
+)
+
+// Launch starts xmega65 and returns once the process runs.
+func Launch(cfg Config) (*Process, error) {
+	if !filepath.IsAbs(cfg.Exe) {
+		return nil, fmt.Errorf("xmega65: %q is not an absolute path", cfg.Exe)
+	}
+	args, err := Args(cfg)
+	if err != nil {
+		return nil, err
+	}
+	out := &tail{}
+	cmd := exec.Command(cfg.Exe, args...)
+	cmd.Dir = cfg.WorkDir
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = 2 * time.Second
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("xmega65: %w", err)
+	}
+	p := &Process{cmd: cmd, out: out, exited: make(chan struct{})}
+	runningMu.Lock()
+	running[p] = true
+	runningMu.Unlock()
+	go func() {
+		p.waitErr = cmd.Wait()
+		runningMu.Lock()
+		delete(running, p)
+		runningMu.Unlock()
+		close(p.exited)
+	}()
+	return p, nil
+}
+
+// Stop ends the emulator and waits a little for it.
+func (p *Process) Stop() error {
+	p.stop.Do(func() {
+		p.stopped.Store(true)
+		select {
+		case <-p.exited:
+			return
+		default:
+		}
+		_ = p.cmd.Process.Kill()
+		select {
+		case <-p.exited:
+		case <-time.After(5 * time.Second):
+		}
+	})
+	return nil
+}
+
+// Exited is closed when the process has ended.
+func (p *Process) Exited() <-chan struct{} { return p.exited }
+
+// ExitErr is why the process ended: nil when the user closed it (or Stop
+// did), else the wait error. Valid after Exited.
+func (p *Process) ExitErr() error {
+	select {
+	case <-p.exited:
+	default:
+		return nil
+	}
+	if p.stopped.Load() {
+		return nil
+	}
+	return p.waitErr
+}
+
+// Output is the last few KiB the emulator printed (Xemu logs a lot).
+func (p *Process) Output() string { return p.out.String() }
+
+// Shutdown stops every xmega65 this process started (the IDE quits).
+func Shutdown() {
+	runningMu.Lock()
+	ps := make([]*Process, 0, len(running))
+	for p := range running {
+		ps = append(ps, p)
+	}
+	runningMu.Unlock()
+	for _, p := range ps {
+		_ = p.Stop()
+	}
+}
+
+const tailSize = 8 << 10
+
+// tail keeps the last tailSize bytes written to it: memory use is bounded
+// whatever the emulator prints.
+type tail struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+func (t *tail) Write(b []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := len(b)
+	if len(b) > tailSize {
+		b = b[len(b)-tailSize:]
+	}
+	t.buf = append(t.buf, b...)
+	if over := len(t.buf) - tailSize; over > 0 {
+		t.buf = append(t.buf[:0], t.buf[over:]...)
+	}
+	return n, nil
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.ToValidUTF8(string(t.buf), "?")
+}

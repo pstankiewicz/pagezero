@@ -10,6 +10,7 @@ import (
 	"pagezero/internal/machine"
 	"pagezero/internal/settings"
 	"pagezero/internal/x16emu"
+	"pagezero/internal/xmega65"
 )
 
 // x16Sig is the launch signature of an x16emu session. No VICE run has it,
@@ -26,10 +27,12 @@ func launchX16(cfg x16emu.Config) (Session, error) {
 	return p, nil
 }
 
-// shutdownAll stops the emulators of the whole process: VICE's and x16emu.
+// shutdownAll stops the emulators of the whole process: VICE's, x16emu and
+// xmega65.
 func shutdownAll(vice func() error) func() error {
 	return func() error {
 		x16emu.Shutdown()
+		xmega65.Shutdown()
 		if vice != nil {
 			return vice()
 		}
@@ -88,7 +91,12 @@ func (c *Controller) runX16(ctx context.Context, job Job, set settings.Settings,
 	if job.Debug {
 		cfg.DebugAt, cfg.HasAt = c.firstBreakpoint(res)
 	}
-	c.publish(func(st *Status) { st.Kind = KindLaunching; st.X16 = true; st.Runtime = nil; st.RuntimeSeq++ }, false)
+	c.publish(func(st *Status) {
+		st.Kind = KindLaunching
+		st.X16, st.MEGA65 = true, false
+		st.Runtime = nil
+		st.RuntimeSeq++
+	}, false)
 	launch := c.deps.LaunchX16
 	if launch == nil {
 		launch = launchX16
@@ -116,7 +124,7 @@ func (c *Controller) runX16(ctx context.Context, job Job, set settings.Settings,
 	debugAt, hasAt := cfg.DebugAt, cfg.HasAt
 	return func(st *Status) {
 		st.Kind = KindRunning
-		st.X16 = true
+		st.X16, st.MEGA65 = true, false
 		st.X16Debug = job.Debug
 		st.X16DebugAt, st.X16HasAt = debugAt, hasAt
 	}

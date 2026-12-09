@@ -27,6 +27,7 @@ import (
 	"pagezero/internal/vice/basicload"
 	"pagezero/internal/vice/binmon"
 	"pagezero/internal/x16emu"
+	"pagezero/internal/xmega65"
 )
 
 // ErrBusy is returned by Start while a build or launch is still running: the
@@ -50,13 +51,16 @@ type Deps struct {
 	Launch       func(ctx context.Context, cfg vice.Config, prog vice.Program) (Session, error)
 	// Attach starts a debugger session on a launched emulator.
 	Attach func(ctx context.Context, s Session, opt debugger.Options) (DebugSession, error)
-	// Shutdown stops the emulators of the whole process (vice.Shutdown and
-	// x16emu.Shutdown).
+	// Shutdown stops the emulators of the whole process (vice.Shutdown,
+	// x16emu.Shutdown and xmega65.Shutdown).
 	Shutdown func() error
 	// LaunchX16 starts x16emu for a Commander X16 project. Nil means
 	// x16emu.Launch.
 	LaunchX16 func(cfg x16emu.Config) (Session, error)
-	Compilers map[project.Language]build.Compiler
+	// LaunchMEGA65 starts xmega65 for a MEGA65 project. Nil means
+	// xmega65.Launch.
+	LaunchMEGA65 func(cfg xmega65.Config) (Session, error)
+	Compilers    map[project.Language]build.Compiler
 	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
@@ -320,7 +324,8 @@ const (
 	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
-	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu, which takes a PRG
+	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu or xmega65, which take a PRG
+	C64OnlyDebugger   = "debugger"    // PageZero's debugger in xmega65, which has no interface it can drive
 )
 
 // isMachineDialect reports whether id is the BASIC of another machine
@@ -405,6 +410,11 @@ type Status struct {
 	// X16HasAt.
 	X16, X16Debug, X16HasAt bool
 	X16DebugAt              uint16
+	// MEGA65 is set when the last run went to xmega65 (a MEGA65 project):
+	// KindLaunching, KindRunning, KindExited, KindCrashed and KindNoVice
+	// then speak of xmega65, KindNoDialect of the MEGA65 ROM, and
+	// KindC64Only of what xmega65 does not do.
+	MEGA65 bool
 }
 
 // live is the running emulator and who ended it.
@@ -749,12 +759,16 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		path, _ := c.deps.SettingsPath()
 		return func(st *Status) {
 			st.Kind = KindNoVice
-			st.X16 = !mach.IsVICE()
+			st.X16 = mach.Emulator == machine.EmulatorX16
+			st.MEGA65 = mach.Emulator == machine.EmulatorMEGA65
 			st.SettingsKey = "vice." + mach.ID
 			st.SettingsPath = path
 		}
 	}
-	if !mach.IsVICE() {
+	switch mach.Emulator {
+	case machine.EmulatorMEGA65:
+		return c.runMEGA65(ctx, job, set, res, mach, exe)
+	case machine.EmulatorX16:
 		return c.runX16(ctx, job, set, res, mach, exe)
 	}
 	// The text monitor gives the debugger the CPU history; a plain run has no use for it.
@@ -846,7 +860,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
-	c.publish(func(st *Status) { st.Kind = KindLaunching; st.X16 = false; st.Runtime = nil; st.RuntimeSeq++ }, false)
+	c.publish(func(st *Status) {
+		st.Kind = KindLaunching
+		st.X16, st.MEGA65 = false, false
+		st.Runtime = nil
+		st.RuntimeSeq++
+	}, false)
 	// A plain run of a BASIC program is watched for its run time errors:
 	// VICE starts without it, the watch sets its checkpoints, and then the
 	// program starts.

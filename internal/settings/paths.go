@@ -14,11 +14,14 @@ const (
 	ImageDurexForth   = "durexforth"
 	ImageOxfordPascal = "oxford_pascal"
 	ImagePascal64     = "pascal64"
+	// ImageMEGA65ROM is the MEGA65 ROM (MEGA65.ROM) that xmega65 runs:
+	// copyrighted, so the user supplies it; the free Open-ROMs fit too.
+	ImageMEGA65ROM = "mega65_rom"
 )
 
 // ImageIDs lists the IDs of [images] in display order.
 func ImageIDs() []string {
-	return []string{ImageCOMAL80, ImageLogo, ImageDurexForth, ImageOxfordPascal, ImagePascal64}
+	return []string{ImageCOMAL80, ImageLogo, ImageDurexForth, ImageOxfordPascal, ImagePascal64, ImageMEGA65ROM}
 }
 
 // KnownImage reports whether id is an [images] ID.

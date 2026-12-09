@@ -202,6 +202,8 @@ func (s *state) settingsLabel(r setRow) string {
 			return s.tr.T("settings_vice_c128")
 		case "vice_x16":
 			return s.tr.T("settings_vice_x16")
+		case "vice_mega65":
+			return s.tr.T("settings_vice_mega65")
 		}
 	}
 	return r.id

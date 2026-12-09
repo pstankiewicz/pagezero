@@ -323,6 +323,9 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindError:
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
+		if st.MEGA65 {
+			return s.tr.T("status_mega65_launching")
+		}
 		if st.X16 {
 			return s.tr.T("status_x16_launching")
 		}
@@ -331,6 +334,9 @@ func (s *state) describe(st ide.Status) string {
 		if st.Debug.Active {
 			return s.describeDebug(st.Debug)
 		}
+		if st.MEGA65 {
+			return s.tr.T("status_mega65_running")
+		}
 		if st.X16 {
 			return s.x16RunText(st)
 		}
@@ -338,11 +344,17 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindStopped:
 		return s.tr.T("status_stopped")
 	case ide.KindExited:
+		if st.MEGA65 {
+			return s.tr.T("status_mega65_exited")
+		}
 		if st.X16 {
 			return s.tr.T("status_x16_exited")
 		}
 		return s.tr.T("status_vice_exited")
 	case ide.KindCrashed:
+		if st.MEGA65 {
+			return s.tr.TF("status_mega65_failed", map[string]any{"Err": firstLine(st.Err)})
+		}
 		if st.X16 {
 			return s.tr.TF("status_x16_failed", map[string]any{"Err": firstLine(st.Err)})
 		}
@@ -378,6 +390,9 @@ func (s *state) describe(st ide.Status) string {
 		if path == "" {
 			path = "settings.toml"
 		}
+		if st.MEGA65 {
+			return s.tr.TF("status_no_xmega65", map[string]any{"Key": st.SettingsKey, "Path": path})
+		}
 		if st.X16 {
 			return s.tr.TF("status_no_x16emu", map[string]any{"Key": st.SettingsKey, "Path": path})
 		}
@@ -402,7 +417,12 @@ func (s *state) describe(st ide.Status) string {
 		case ide.C64OnlyBasicDebug:
 			return s.tr.TF("status_c64_only_basic_debug", data)
 		case ide.C64OnlyNotPRG:
+			if st.MEGA65 {
+				return s.tr.TF("status_mega65_not_prg", data)
+			}
 			return s.tr.TF("status_x16_not_prg", data)
+		case ide.C64OnlyDebugger:
+			return s.tr.TF("status_mega65_no_debugger", data)
 		}
 		return s.tr.TF("status_c64_only_ultimate", data)
 	case ide.KindNoDialect:
@@ -411,6 +431,9 @@ func (s *state) describe(st ide.Status) string {
 			path = "settings.toml"
 		}
 		data := map[string]any{"Name": st.DialectName, "Key": st.SettingsKey, "Path": path, "Why": s.dialectWhy(st.DialectWhy)}
+		if st.MEGA65 && st.DialectWhy == "" {
+			return s.tr.TF("status_no_mega65_rom", data)
+		}
 		if st.DialectWhy != "" {
 			return s.tr.TF("status_no_dialect_bad", data)
 		}
