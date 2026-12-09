@@ -125,7 +125,13 @@ func (n *namer) equates(machineName string) []byte {
 		w = max(w, len(e.name))
 	}
 	for _, e := range list {
-		fmt.Fprintf(&b, "%-*s = $%04X\n", w, e.name, e.addr)
+		// ACME takes a value written with four digits for a 16-bit address,
+		// even when it is below $100: a zero page name has two.
+		val := fmt.Sprintf("$%04X", e.addr)
+		if e.addr < 0x100 {
+			val = fmt.Sprintf("$%02X", e.addr)
+		}
+		fmt.Fprintf(&b, "%-*s = %s\n", w, e.name, val)
 	}
 	return []byte(b.String())
 }

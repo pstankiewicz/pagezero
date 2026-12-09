@@ -108,7 +108,7 @@ func (a *analysis) run(off int) {
 			return
 		}
 		op := a.tbl[a.data[off]]
-		if !a.cpu.Available(&op) {
+		if op.Illegal || !a.cpu.Available(&op) { // undocumented opcodes stay data: assemblers differ on them
 			a.warn("bad_opcode", a.load+off)
 			return
 		}

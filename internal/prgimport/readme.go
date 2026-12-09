@@ -81,7 +81,7 @@ func readme(p *Project, o Options) string {
 	b.WriteString("\n## How it was found\n\n")
 	if p.Kind == KindAsm {
 		b.WriteString("The code was found by following the program from its entry points (the SYS target of the BASIC line, the load address and the interrupt vectors the code sets) through JSR, JMP and branches. A path ends at RTS, RTI, BRK and JMP. Everything that was not reached is data: `!byte` rows, `!text` for runs of printable characters and `!fill` for runs of the same byte. Labels stand where a jump, a branch or an address pair (`#<label`, `#>label`) points.\n\n")
-		b.WriteString("Limits: code that is only reached through a jump table, an indirect jump or a return address pushed by hand is not found without a trace and stays data (it still assembles to the same bytes). Data in the middle of code (a string after a JSR, for example) can make the code after it look wrong. Self-modifying code is written as it is stored.\n\n")
+		b.WriteString("Limits: code that is only reached through a jump table, an indirect jump or a return address pushed by hand is not found without a trace and stays data (it still assembles to the same bytes). Data in the middle of code (a string after a JSR, for example) can make the code after it look wrong. Undocumented (illegal) opcodes are not taken as code, so they stay data. Self-modifying code is written as it is stored.\n\n")
 	} else {
 		b.WriteString("The BASIC lines were listed with the detokenizer (the same text `petcat` writes) and are tokenized again by the build.\n\n")
 	}

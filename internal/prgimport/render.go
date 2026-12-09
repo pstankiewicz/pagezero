@@ -10,8 +10,11 @@ import (
 // syntax is how one assembler spells the directives the source uses.
 type syntax struct {
 	byteDir, textDir, fillDir string
-	include                   func(file string) string
-	cpu                       func(cpu string) string
+	// accumulator is the operand of an instruction on the accumulator: ACME
+	// takes none (INC and DEC included), 64tass wants "a".
+	accumulator string
+	include     func(file string) string
+	cpu         func(cpu string) string
 }
 
 var (
@@ -21,7 +24,7 @@ var (
 		cpu:     func(c string) string { return "!cpu " + c },
 	}
 	tassSyntax = syntax{
-		byteDir: ".byte", textDir: "", fillDir: ".fill", // 64tass maps text through its encoding: bytes instead
+		accumulator: "a", byteDir: ".byte", textDir: "", fillDir: ".fill", // 64tass maps text through its encoding: bytes instead
 		include: func(f string) string { return fmt.Sprintf(".include %q", f) },
 		cpu:     func(c string) string { return fmt.Sprintf(".cpu %q", c) },
 	}
@@ -121,7 +124,9 @@ func (r *renderer) instr(off int) {
 	var operand string
 	raw := false
 	switch op.Mode {
-	case m6502.Implied, m6502.Accumulator:
+	case m6502.Implied:
+	case m6502.Accumulator:
+		operand = r.syn.accumulator
 	case m6502.Immediate:
 		operand = "#" + hex2(lo)
 		if h, ok := a.halves[off]; ok {
