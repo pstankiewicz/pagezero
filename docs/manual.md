@@ -608,6 +608,7 @@ let `Tools > Tools and Emulators…` install or locate it
 | C | `.c`, `.h` | cc65, oscar64, llvm-mos | no |
 | Prog8 | `.p8` | prog8c (Java), which runs 64tass | no |
 | Forth (durexForth) | `.fs`, `.fth`, `.4th` | none: runs inside VICE with the durexForth cartridge you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
+| Logo (Commodore 64 Logo) | `.lgo`, `.logo` | none: runs inside VICE from the Language Disk you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
 | BASIC to machine code | `.bas` | MOSpeed (Java), optional | no |
 
 ### 7.1 Assemblers
@@ -1157,6 +1158,63 @@ are not on your disk: durexForth's own `.d64` has them, and you can copy those
 files into your project. The old `;code` is gone in durexForth 5: end a code
 word with `rts,` and `end-code`.
 
+#### Commodore 64 Logo
+
+Commodore 64 Logo (Terrapin, 1983) runs inside the emulator the same way, but
+its interpreter is the Language Disk, which is commercial: PageZero ships
+nothing of it and never downloads it. Locate your own copy as a `.d64`
+(`images.logo`, or `Tools > Tools and Emulators…`, the entry C64 Logo).
+Without it, Run shows the "Install or Locate…" message.
+
+```toml
+[[targets]]
+name = "main"
+language = "logo"             # also picked by .lgo and .logo sources
+sources = ["src/main.lgo"]
+start = "spiral"              # optional: a command line typed last
+```
+
+The output is `build/<name>.d64`, C64 only. Sources are text: procedures
+`TO name :input ... END`, other lines typed as commands, `;` comments. The
+template "Logo square and spiral" is a starting point.
+
+**Why the sources are typed.** The tutorial documents `SAVE "NAME` and
+`READ "NAME` (files `NAME.LOGO`), but not the type or the bytes of such a
+file, so PageZero does not write files for `READ`. Logo's procedure editor
+can only be left with Ctrl-C or RUN/STOP, which the emulator's keyboard feed
+cannot send. So Run types the program at the prompt instead, and a
+`TO ... END` definition becomes the reference guide's `DEFINE`:
+`DEFINE "SQUARE [[:S] [REPEAT 4 [FD :S RT 90]]]` (the inputs first, then one
+list per line of the procedure). Comments, blank lines and `END` are dropped,
+and everything is typed in capitals (so text in lists prints in capitals).
+
+**What Run does.** VICE starts with the Language Disk read only on unit 8 and
+the built disk on unit 9 (the sources as SEQ text files `NAME.LOGO`, for you
+to look at after `SETDISK 9` and `CATALOG`; Logo never reads them). PageZero
+waits for the READY prompt, types `LOAD"LOGO",8` and `RUN`, waits for the
+banner "WELCOME TO LOGO!" (loading takes one to two minutes; PageZero waits up
+to four) and types the lines of your sources, then `start`.
+
+**Limits.** Logo takes at most 255 characters on a typed line. A procedure
+whose `DEFINE` line is longer, a line longer than that, and a line whose
+`[ ]` do not close on it are build errors that name the procedure or line;
+split the procedure into smaller ones. `STARTUP` is not used. The whole flow
+(the `LOAD"LOGO",8` file name, the `welcome to logo` banner, the typing speed
+and the error texts) is written from the tutorial and **has not been tried
+against a real Language Disk**: a test needs your own copy
+(`PAGEZERO_VICE_TESTS=1 PAGEZERO_LOGO=<disk.d64> go test ./internal/vice -run
+RealVICELogo`). Errors Logo prints stay on the C64 screen.
+
+**Editor support.** Colouring (primitives, `TO` and `END`, procedure names,
+`:variables`, `"words`, numbers, `;` comments), folding of `TO ... END`, the
+outline and Go to Symbol for procedures and global `MAKE` variables,
+completion and hover for the primitives (and their abbreviations) and your
+procedures, F1 pages (English and Polish), and these checks (warnings and
+errors in the Problems panel, never blocking a build): `TO` without `END`,
+`END` without `TO`, `[` not closed on its line, `]` without `[`, a line over
+255 characters, and a word that is neither a primitive nor a procedure of the
+file (a warning: it can come from a file you `READ`).
+
 ## 8. Projects (`pagezero.toml`)
 
 A project is a folder with a `pagezero.toml` file. Open the folder with
@@ -1188,7 +1246,7 @@ The debug profile asks for debug information, release does not.
 [[targets]]
 name = "main"
 output = "build/main.prg"     # default: build/<name>.prg
-language = "auto"             # auto, asm, basic, sbasic, c, prog8, trse, forth, disk, cart
+language = "auto"             # auto, asm, basic, sbasic, c, prog8, trse, forth, logo, disk, cart
 assembler = "auto"            # auto, zpasm, zpasm-acme, zpasm-64tass, acme, 64tass, kickass, ca65, dasm
 sources = ["src/main.asm"]    # entry source first; link order for ca65 and C
 

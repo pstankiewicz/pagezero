@@ -83,8 +83,9 @@ type Deps struct {
 	// errors of the CPU); StartProgram starts it.
 	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
 	// TypeGuest waits until the interpreter of a language that runs inside the
-	// emulator shows its banner (ready, lower case) and types keys into it.
-	TypeGuest func(ctx context.Context, s Session, ready, keys string) error
+	// emulator shows its banner (ready, lower case) and types keys into it;
+	// timeout bounds the wait (0: guestReadyWait).
+	TypeGuest func(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error
 	// ResetMachine soft-resets a running emulator (Restart Program).
 	ResetMachine func(ctx context.Context, s Session) error
 	// SetSound turns the sound of a running emulator on or off.
@@ -143,14 +144,17 @@ func DefaultDeps() Deps {
 // keys are typed anyway.
 const guestReadyWait = 15 * time.Second
 
-func typeGuest(ctx context.Context, s Session, ready, keys string) error {
+func typeGuest(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error {
 	t, ok := s.(interface {
 		TypeWhenReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error)
 	})
 	if !ok {
 		return errors.New("ide: the emulator session cannot type")
 	}
-	_, err := t.TypeWhenReady(ctx, ready, keys, guestReadyWait)
+	if timeout <= 0 {
+		timeout = guestReadyWait
+	}
+	_, err := t.TypeWhenReady(ctx, ready, keys, timeout)
 	return err
 }
 
@@ -830,8 +834,14 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 				st.DialectName, st.DialectWhy = g.Name, why
 			}
 		}
-		cfg.Cartridge = vice.Cartridge{Path: img}
-		cfg.Disk8 = res.Output
+		if g.ImageDisk {
+			// The interpreter loads from a disk: that disk is unit 8, read
+			// only, and the built disk is unit 9.
+			cfg.Disk8, cfg.Disk8RO, cfg.Disk9 = img, true, res.Output
+		} else {
+			cfg.Cartridge = vice.Cartridge{Path: img}
+			cfg.Disk8 = res.Output
+		}
 	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
@@ -1002,7 +1012,15 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	}
 	if g := res.Guest; g != nil && c.deps.TypeGuest != nil {
 		c.mon.Lock()
-		err := c.deps.TypeGuest(ctx, sess, g.Ready, g.Keys)
+		var err error
+		for _, st := range g.Boot {
+			if err = c.deps.TypeGuest(ctx, sess, st.Ready, st.Keys, st.Timeout); err != nil {
+				break
+			}
+		}
+		if err == nil {
+			err = c.deps.TypeGuest(ctx, sess, g.Ready, g.Keys, g.Timeout)
+		}
 		c.mon.Unlock()
 		if err != nil {
 			_ = sess.Stop()

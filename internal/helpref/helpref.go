@@ -37,6 +37,7 @@ const (
 	Oscar  = "oscar64"
 	Prog8  = "prog8"
 	Forth  = "forth"
+	Logo   = "logo"
 	Rascal = "rascal"
 	lblSrc = "labels"
 	basSrc = "basic"
@@ -440,6 +441,8 @@ func dialectLabel(d string) string {
 		return "Prog8"
 	case Forth:
 		return "durexForth"
+	case Logo:
+		return "C64 Logo"
 	case Rascal:
 		return "Turbo Rascal"
 	}
@@ -463,6 +466,10 @@ func ForthWord(lang, word string) (Doc, bool) {
 	}
 	return Doc{}, false
 }
+
+// LogoWord returns the page of a Commodore 64 Logo primitive (long name or
+// abbreviation, any case).
+func LogoWord(lang, word string) (Doc, bool) { return lookup(lang, Logo, word, "C64 Logo") }
 
 // RascalWord returns the page of a Turbo Rascal statement, directive or
 // built-in method.

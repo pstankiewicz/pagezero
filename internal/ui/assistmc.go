@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/forth"
+	"pagezero/internal/lang/logo"
 	"pagezero/internal/lang/mcassist"
 	"pagezero/internal/langedit"
 	"pagezero/internal/m6502"
@@ -31,6 +32,8 @@ func mcKind(od *openDoc) string {
 		return "c"
 	case "forth":
 		return "forth"
+	case "logo":
+		return "logo"
 	}
 	return ""
 }
@@ -48,6 +51,9 @@ func mcRun(kind string, p *project.Project, path string, src []byte, fs pzbuild.
 	}
 	if kind == "forth" {
 		return forth.Check(src)
+	}
+	if kind == "logo" {
+		return logo.Check(src)
 	}
 	return mcassist.Asm(src, asmOptionsFor(p, path, src, fs, scope))
 }
@@ -132,6 +138,9 @@ var mcGroups = map[string]string{
 func (s *state) mcGroupTag(key string) string {
 	if strings.HasPrefix(key, "fth_") {
 		return s.tr.T("fth_group")
+	}
+	if strings.HasPrefix(key, "lgo_") {
+		return s.tr.T("lgo_group")
 	}
 	if strings.HasPrefix(key, "mcrt_") {
 		return s.tr.T("assist_group_run")

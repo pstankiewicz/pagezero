@@ -75,6 +75,7 @@ var all = []Template{
 	{ID: "c-llvm-mos", dir: "c", Needs: "llvm-mos", vars: map[string]string{"@COMPILER@": "llvm-mos"}},
 	{ID: "prog8", dir: "prog8", Needs: "prog8c"},
 	{ID: "durexforth", dir: "durexforth", Needs: "the durexForth cartridge"},
+	{ID: "logo", dir: "logo", Needs: "the C64 Logo Language Disk"},
 	{ID: "rascal", dir: "rascal", Needs: "trse"},
 	{ID: "intro", dir: "intro"},
 	{ID: "cart-8k", dir: "cart-8k"},

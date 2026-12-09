@@ -1,0 +1,12 @@
+; Squares and a spiral for the turtle. Needs your own copy of the
+; Commodore 64 Logo Language Disk (images.logo).
+
+TO SQUARE :SIZE
+  REPEAT 4 [FD :SIZE RT 90]
+END
+
+TO SPIRAL
+  DRAW
+  MAKE "SIZE 5
+  REPEAT 30 [SQUARE :SIZE RT 12 MAKE "SIZE :SIZE + 3]
+END
