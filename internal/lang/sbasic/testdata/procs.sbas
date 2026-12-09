@@ -1,0 +1,46 @@
+' Procedures and functions: own parameters and locals, calls in expressions.
+const WIDTH = 40
+
+function square(x)
+  return x * x
+end function
+
+function pad$(s$, n)
+  local out$ = s$
+  while len(out$) < n
+    out$ = " " + out$
+  end while
+  return out$
+end function
+
+function max2(a, b)
+  if a > b then return a
+  return b
+end function
+
+proc show(label$, value)
+  local text$
+  text$ = pad$(label$, 8) + ":"
+  print text$; value
+end proc
+
+proc plot(x, y)
+  poke 1024 + y * WIDTH + x, 81
+end proc
+
+x = 3 : y = 4
+show("square", square(x + 1))
+call show("sum", square(x) + square(y))
+plot(x, y)
+z = max2(square(2), max2(x, y)) * 2 + square(y)
+print pad$(str$(z), 6); square(square(2))
+if x < y then show("smaller", x)
+if square(x) > 5 then print "big"
+s = 0
+while square(s) < 50
+  s = s + 1
+wend
+do
+  s = s - 1
+loop until square(s) < 10
+print "done"

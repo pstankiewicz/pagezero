@@ -1,0 +1,37 @@
+10 <- testdata/blocks2.sbas:2[0,7)
+20 <- testdata/blocks2.sbas:4[0,61)
+30 <- testdata/blocks2.sbas:5[0,11)
+40 <- testdata/blocks2.sbas:6[0,31)
+50 <- testdata/blocks2.sbas:7[0,12)
+60 <- testdata/blocks2.sbas:9[0,11)
+70 <- testdata/blocks2.sbas:11[0,4) testdata/blocks2.sbas:11[5,11)
+80 <- testdata/blocks2.sbas:13[0,3)
+90 <- testdata/blocks2.sbas:15[0,5) testdata/blocks2.sbas:16[6,12) testdata/blocks2.sbas:17[13,32)
+100 <- testdata/blocks2.sbas:18[0,10) testdata/blocks2.sbas:19[11,19)
+110 <- testdata/blocks2.sbas:19[0,30)
+120 <- testdata/blocks2.sbas:20[0,19) testdata/blocks2.sbas:21[20,40)
+130 <- testdata/blocks2.sbas:22[0,8)
+140 <- testdata/blocks2.sbas:22[0,20)
+150 <- testdata/blocks2.sbas:23[0,10) testdata/blocks2.sbas:24[11,19)
+160 <- testdata/blocks2.sbas:26[0,18)
+170 <- testdata/blocks2.sbas:27[0,10)
+180 <- testdata/blocks2.sbas:30[0,7) testdata/blocks2.sbas:30[8,16) testdata/blocks2.sbas:30[17,44)
+190 <- testdata/blocks2.sbas:31[0,3)
+200 <- testdata/blocks2.sbas:32[0,18)
+210 <- testdata/blocks2.sbas:33[0,5)
+220 <- testdata/blocks2.sbas:35[0,5) testdata/blocks2.sbas:36[6,26)
+230 <- testdata/blocks2.sbas:37[0,18)
+240 <- testdata/blocks2.sbas:38[0,18)
+250 <- testdata/blocks2.sbas:39[0,10) testdata/blocks2.sbas:40[11,19)
+260 <- testdata/blocks2.sbas:40[0,18)
+270 <- testdata/blocks2.sbas:41[0,12) testdata/blocks2.sbas:42[13,21)
+280 <- testdata/blocks2.sbas:43[0,8)
+290 <- testdata/blocks2.sbas:45[0,8)
+300 <- testdata/blocks2.sbas:46[0,7) testdata/blocks2.sbas:46[8,16) testdata/blocks2.sbas:46[17,22) testdata/blocks2.sbas:46[23,30) testdata/blocks2.sbas:46[31,39) testdata/blocks2.sbas:46[40,51)
+name #1 = aa
+name #case = ca
+name i = i
+name n = n
+name score.k = sc
+name score.return = so
+label score = 20

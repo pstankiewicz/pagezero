@@ -271,6 +271,12 @@ var softWords = map[string]bool{
 // repeat. A dialect's own PROC, END PROC and LOCAL stay its keywords; a
 // dialect's REPEAT alone on its line is structured BASIC's.
 func promote(toks []tok) {
+	for i := 0; i+1 < len(toks); i++ {
+		if n := &toks[i+1]; isWord(toks[i], "exit") && n.kind == kName &&
+			(n.text == "proc" || n.text == "function" || n.text == "repeat") {
+			n.kind = kWord
+		}
+	}
 	s := 0
 	if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
 		s = 2
@@ -307,9 +313,6 @@ func promote(toks []tok) {
 		t.kind = kWord
 	case isKw(*t, "end") && n1 != nil && n1.kind == kName && s+2 == len(toks) &&
 		(n1.text == "proc" || n1.text == "function" || n1.text == "select"):
-		n1.kind = kWord
-	case isWord(*t, "exit") && n1 != nil && n1.kind == kName &&
-		(n1.text == "proc" || n1.text == "function" || n1.text == "repeat"):
 		n1.kind = kWord
 	}
 }

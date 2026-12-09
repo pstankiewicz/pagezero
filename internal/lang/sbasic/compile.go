@@ -752,7 +752,9 @@ func (c *compiler) expression(toks []tok) []tok {
 				out = append(out, mk(k, v, t))
 				continue
 			}
-			if _, ok := c.labelTok[t.text]; ok {
+			if d := c.subs[t.text]; d != nil && d.kind == dProc {
+				c.problem(t, Error, CodeSub, "sb_proc_value", t.text)
+			} else if _, ok := c.labelTok[t.text]; ok {
 				c.fail(t, "sb_label_value", t.text)
 			}
 		}
