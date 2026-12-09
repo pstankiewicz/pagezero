@@ -59,7 +59,7 @@ func (s *state) memScan(od *openDoc) (*addrref.Doc, *basic.Dialect) {
 	var dia *basic.Dialect
 	if lang == addrref.LangBasic {
 		head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 2000), nil)
-		dia = basic.ResolveDialect(head, basic.DialectForPath(od.doc.Path))
+		dia = basic.ResolveDialect(head, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 	}
 	if od.memDoc != nil && od.memDoc.Version() == od.doc.Buf.Version() && od.memLang == lang {
 		return od.memDoc, dia

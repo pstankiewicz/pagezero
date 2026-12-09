@@ -34,6 +34,12 @@ func TestHoverAddressFollowsTheMachine(t *testing.T) {
 	if h, ok := For("basic", Env{Suffix: ".bas"}).Hover(buf(p4), at(p4, "65305", 1)); !ok || !strings.Contains(h.Markdown, "Plus/4: EXTCOL") {
 		t.Errorf("plus4 hover %q", h.Markdown)
 	}
+	// Without #dialect a Plus/4 project's BASIC is BASIC 3.5.
+	plain := "10 poke 65305,0\n"
+	env := Env{Suffix: ".bas", Machine: func() machine.Profile { return machine.Plus4 }}
+	if h, ok := For("basic", env).Hover(buf(plain), at(plain, "65305", 1)); !ok || !strings.Contains(h.Markdown, "Plus/4: EXTCOL") {
+		t.Errorf("plus4 project hover %q", h.Markdown)
+	}
 	// The assembler takes the project's machine.
 	src := "lda $d020\n"
 	h, ok := For("asm", Env{Suffix: ".asm", Machine: func() machine.Profile { return machine.C64 }}).Hover(buf(src), at(src, "$d020", 2))

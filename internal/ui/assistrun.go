@@ -193,7 +193,7 @@ func (s *state) explainRuntime(res *pzbuild.Result, od *openDoc, re ide.RuntimeE
 	case !re.Structured && od != nil:
 		src = od.doc.Buf.Bytes()
 		if d == nil {
-			d = basic.DialectForPath(od.doc.Path)
+			d = basic.DialectForMachine(od.doc.Path, s.machineProfile())
 		}
 	}
 	x := basic.ExplainError(src, d, e)

@@ -78,7 +78,11 @@ func (p *basicProv) dialectOf(t Text) *basic.Dialect {
 		head = append(head, '\n')
 	}
 	p.dver, p.dhave = t.Version(), true
-	p.dcur = basic.ResolveDialect(head, p.dialect)
+	def := p.dialect
+	if def.IsV2() && !p.sbas {
+		def = basic.DialectFor(p.env.machine()) // BASIC 3.5 in a Plus/4 project
+	}
+	p.dcur = basic.ResolveDialect(head, def)
 	return p.dcur
 }
 
@@ -273,8 +277,7 @@ func (p *basicProv) targetMarkdown(t Text, number int) string {
 }
 
 // machineOf is the machine whose memory a program in dialect d addresses:
-// the Plus/4 or the C128 for BASIC 3.5 and 7.0 (syntax profiles, with no
-// memory map), else the project's machine.
+// the Plus/4 or the C128 for BASIC 3.5 and 7.0, else the project's machine.
 func (p *basicProv) machineOf(d *basic.Dialect) machine.Profile {
 	if d.IsMachine() {
 		return d.Machine()

@@ -1,0 +1,8 @@
+name = "@NAME@"
+machine = "plus4"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
