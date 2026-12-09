@@ -77,6 +77,9 @@ type Deps struct {
 	// WatchMachine does the same for an assembler or C program (run time
 	// errors of the CPU); StartProgram starts it.
 	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
+	// TypeGuest waits until the interpreter of a language that runs inside the
+	// emulator shows its banner (ready, lower case) and types keys into it.
+	TypeGuest func(ctx context.Context, s Session, ready, keys string) error
 	// ResetMachine soft-resets a running emulator (Restart Program).
 	ResetMachine func(ctx context.Context, s Session) error
 	// SetSound turns the sound of a running emulator on or off.
@@ -127,7 +130,23 @@ func DefaultDeps() Deps {
 		WatchBasic:   watchBasic,
 		WatchMachine: watchMachine,
 		StartProgram: startProgram,
+		TypeGuest:    typeGuest,
 	}
+}
+
+// guestReadyWait bounds the wait for the interpreter's banner; after it the
+// keys are typed anyway.
+const guestReadyWait = 15 * time.Second
+
+func typeGuest(ctx context.Context, s Session, ready, keys string) error {
+	t, ok := s.(interface {
+		TypeWhenReady(ctx context.Context, ready, keys string, timeout time.Duration) (bool, error)
+	})
+	if !ok {
+		return errors.New("ide: the emulator session cannot type")
+	}
+	_, err := t.TypeWhenReady(ctx, ready, keys, guestReadyWait)
+	return err
 }
 
 func watchBasic(ctx context.Context, s Session, opt debugger.BasicWatchOptions) (BasicWatcher, error) {
@@ -772,6 +791,30 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		cfg.Cartridge, loader = cart, loaderPath
 	}
+	if g := res.Guest; g != nil {
+		// A language that runs inside the emulator: its interpreter is the
+		// cartridge, the built disk is unit 8, and the keys come once it is up.
+		if job.Debug {
+			return fail(errors.New("the debugger does not run programs of " + g.Name))
+		}
+		img, err := set.ImageFile(g.Image)
+		if err != nil {
+			path, _ := c.deps.SettingsPath()
+			why := ""
+			var de *settings.DialectImageError
+			if errors.As(err, &de) && de.Err == settings.ErrDialectImageBad {
+				why = de.Why
+			}
+			return func(st *Status) {
+				st.Kind = KindNoDialect
+				st.SettingsKey = "images." + g.Image
+				st.SettingsPath = path
+				st.DialectName, st.DialectWhy = g.Name, why
+			}
+		}
+		cfg.Cartridge = vice.Cartridge{Path: img}
+		cfg.Disk8 = res.Output
+	}
 	if set.Emulator.NTSC() {
 		cfg.Video = vice.NTSC
 	}
@@ -799,7 +842,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 	// through the monitor instead.
 	sig := launchSig(cfg, res, loader)
 	var reused *live
-	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && !isCartRun(res) && c.deps.StartProgram != nil {
+	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && !isCartRun(res) && res.Guest == nil && c.deps.StartProgram != nil {
 		if l := c.reusable(); l != nil && l.sig == sig {
 			reused = l
 		}
@@ -845,6 +888,8 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		switch {
 		case loader != "":
 			prog = vice.Program{Path: loader} // the program follows once the loader is done
+		case res.Guest != nil:
+			prog = vice.Program{} // the interpreter is the cartridge, the disk is attached
 		case job.Debug && res.Language != project.LangCart:
 			prog = vice.Program{} // the debugger sets its points first, then starts the program
 		case watched, watchedMC:
@@ -935,6 +980,18 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		if mwatch != nil {
 			watch = mwatch
+		}
+	}
+	if g := res.Guest; g != nil && c.deps.TypeGuest != nil {
+		c.mon.Lock()
+		err := c.deps.TypeGuest(ctx, sess, g.Ready, g.Keys)
+		c.mon.Unlock()
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
 		}
 	}
 	job.Restart = false // Apply Changes on this run must build
