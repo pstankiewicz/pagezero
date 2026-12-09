@@ -18,6 +18,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
+  palette) that run a VICE C64 or C128 session for one frame and show, per
+  raster line, the VIC-II registers, bad lines, interrupt lines and every
+  register write with its cycle and the source line that made it. Strip view,
+  click to open the code, hover, only-writes filter, copy as text. Capped at
+  2000 writes and 20 s.
+
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457
   for Windows and macOS). The MEGA65 ROM is the user's own
