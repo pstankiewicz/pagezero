@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"pagezero/internal/vice/binmon"
 )
 
 // State of the debugged machine.
@@ -162,6 +164,16 @@ type Stop struct {
 	CyclesSince uint64
 	HasCycles   bool
 	HasSince    bool
+
+	// Space is the CPU the stop is shown for: the computer, or the drive
+	// that is the session's target (see drive.go). With HasDrive, Drive holds
+	// that drive's registers (Registers stays the computer's), DriveChanged
+	// what changed since the drive's previous stop, and File and Line are
+	// the drive code's line.
+	Space        binmon.MemSpace
+	Drive        Registers
+	DriveChanged RegChanged
+	HasDrive     bool
 }
 
 // EventKind distinguishes the events of a session.
