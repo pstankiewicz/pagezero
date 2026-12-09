@@ -51,6 +51,21 @@ func TestEveryEntryHasBothLanguages(t *testing.T) {
 	}
 }
 
+// The Turbo Rascal pages are short: both texts and a syntax line, a note and
+// an example only where they help.
+func TestRascalEntries(t *testing.T) {
+	f := load(Rascal)
+	if len(f.entries) < 40 {
+		t.Fatalf("%d entries", len(f.entries))
+	}
+	for _, e := range f.entries {
+		k := e.keys[0]
+		if e.text["en"] == "" || e.text["pl"] == "" || e.text["pl"] == e.text["en"] || e.syntax == "" {
+			t.Errorf("rascal/%s: needs a syntax line and different en and pl texts", k)
+		}
+	}
+}
+
 func TestAbbreviations(t *testing.T) {
 	for kw, want := range map[string]string{"poke": "pO", "print": "?", "goto": "gO", "for": "fO", "list": "lI", "print#": "pR"} {
 		if got := Abbreviation(kw); got != want {
@@ -165,6 +180,12 @@ func TestLookupForms(t *testing.T) {
 	}
 	if _, ok := C("en", "#pragma stacksize"); !ok {
 		t.Error("oscar pragma")
+	}
+	if d, ok := RascalWord("pl", "@use"); !ok || d.Markdown == "" {
+		t.Error("rascal @use")
+	}
+	if _, ok := RascalWord("en", "PrintString"); !ok {
+		t.Error("rascal PrintString")
 	}
 	if _, ok := Prog8Word("en", "%import"); !ok {
 		t.Error("prog8 %import")

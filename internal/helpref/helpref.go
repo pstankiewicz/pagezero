@@ -36,6 +36,7 @@ const (
 	DASM   = "dasm"
 	Oscar  = "oscar64"
 	Prog8  = "prog8"
+	Rascal = "rascal"
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
@@ -428,6 +429,8 @@ func dialectLabel(d string) string {
 		return "oscar64"
 	case Prog8:
 		return "Prog8"
+	case Rascal:
+		return "Turbo Rascal"
 	}
 	return d
 }
@@ -437,6 +440,10 @@ func C(lang, word string) (Doc, bool) { return lookup(lang, Oscar, word, "oscar6
 
 // Prog8Word returns the page of a Prog8 statement or library routine.
 func Prog8Word(lang, word string) (Doc, bool) { return lookup(lang, Prog8, word, "Prog8") }
+
+// RascalWord returns the page of a Turbo Rascal statement, directive or
+// built-in method.
+func RascalWord(lang, word string) (Doc, bool) { return lookup(lang, Rascal, word, "Turbo Rascal") }
 
 func lookup(lang, source, word, what string) (Doc, bool) {
 	lang = Lang(lang)

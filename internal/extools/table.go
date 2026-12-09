@@ -197,6 +197,13 @@ var table = func() []Tool {
 			Needs: needsJava, Recipes: append([]Recipe{brew("prog8")}, all3(prog8Jar)...),
 		},
 		{
+			// Locate only: TRSE is a Qt program with no verified command
+			// line version probe (running it without -cli opens its window)
+			// and no pinned download is checked, so nothing is run or fetched.
+			ID: "trse", Name: "Turbo Rascal SE (TRSE)", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.trse", Program: "trse",
+			Probe: fileProbe(0), Licence: "GPL-3.0-only", Homepage: "https://github.com/leuat/TRSE",
+		},
+		{
 			ID: "mospeed", Name: "MOSpeed (basicv2.jar)", Group: GroupCompiler, Kind: KindJar, Setting: "tools.mospeed_jar",
 			Probe: fileProbe(maxJar), Licence: "Unlicense", Homepage: "https://github.com/EgonOlsen71/basicv2",
 			Needs: needsJava, Recipes: all3(mospeedJar),

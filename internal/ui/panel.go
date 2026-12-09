@@ -67,6 +67,8 @@ func (s *state) keyedMessage(key, arg string) (string, bool) {
 		return s.tr.TF("prog8_bad_java", args), true
 	case "prog8_no_prog8c":
 		return s.tr.T("prog8_no_prog8c"), true
+	case "trse_no_program":
+		return s.tr.T("trse_no_program"), true
 	case "prog8_no_64tass":
 		return s.tr.T("prog8_no_64tass"), true
 	case "prog8_bad_jar":

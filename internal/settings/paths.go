@@ -59,7 +59,7 @@ func SetPath(path, key, value string) error {
 var toolsPathKeys = map[string]bool{
 	"acme": true, "64tass": true, "kickass_jar": true, "java": true, "ca65": true, "ld65": true,
 	"cl65": true, "cc65": true, "cc65_home": true, "oscar64": true, "llvm_mos": true, "dasm": true,
-	"clangd": true, "git": true, "prog8c": true, "mospeed_jar": true, "sidreloc": true, "exomizer": true,
+	"clangd": true, "git": true, "prog8c": true, "trse": true, "mospeed_jar": true, "sidreloc": true, "exomizer": true,
 }
 
 // pathKey splits a dotted key into the TOML table and the key in it, and

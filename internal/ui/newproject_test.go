@@ -19,7 +19,7 @@ func TestNewProjectDialogCreatesAndOpens(t *testing.T) {
 	s.np.last = parent
 	s.runCommand(ide.CmdFileNewProject)
 	h.frame()
-	if !s.np.open || s.np.parent != parent || len(s.np.list) != 19 {
+	if !s.np.open || s.np.parent != parent || len(s.np.list) != 20 {
 		t.Fatalf("dialog: open %v parent %q templates %d", s.np.open, s.np.parent, len(s.np.list))
 	}
 	// An empty name is refused and the dialog stays.

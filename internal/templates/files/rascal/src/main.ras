@@ -1,0 +1,17 @@
+program Hello;
+var
+	i : byte = 0;
+
+// Turbo Rascal, built by TRSE: set tools.trse in the settings (Tools window)
+// and start TRSE once, so that it writes its settings.
+
+begin
+	ClearScreen(key_space, screen_char_loc);
+	MoveTo(14, 12, hi(screen_char_loc));
+	PrintString("HELLO FROM TURBO RASCAL", 0, 40);
+	while (true) do begin
+		screen_bg_col := i & 15;
+		i := i + 1;
+		WaitForRaster(250);
+	end;
+end.
