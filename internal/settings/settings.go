@@ -379,11 +379,16 @@ type Settings struct {
 	// A project names a packer by ID only (pack = "myid"); the program and
 	// its arguments are here, never in the project.
 	Packers map[string]Packer `toml:"packers"`
+	// Images maps the ID of a language system that runs inside the emulator
+	// ("comal80", "logo", "durexforth", "oxford_pascal", "pascal64") to the
+	// image the user supplies for it (a .crt, .d64 or .prg). It is a user
+	// setting only, like Dialects; PageZero never ships such an image.
+	Images map[string]string `toml:"images"`
 }
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
 }
 
 // Path returns the location of the settings file for this OS.
@@ -448,6 +453,9 @@ func Parse(data []byte) (Settings, []string, error) {
 	}
 	if s.Packers == nil {
 		s.Packers = map[string]Packer{}
+	}
+	if s.Images == nil {
+		s.Images = map[string]string{}
 	}
 	if err := s.Validate(); err != nil {
 		return Default(), unknown, err
@@ -532,6 +540,14 @@ func (s Settings) Validate() error {
 	for id, v := range s.Vice {
 		if err := checkValue(v); err != nil {
 			return fmt.Errorf("settings: vice.%s: %w", id, err)
+		}
+	}
+	for id, v := range s.Images {
+		if !KnownImage(id) {
+			return fmt.Errorf("settings: images.%s: unknown language image (%s)", id, strings.Join(ImageIDs(), ", "))
+		}
+		if err := checkValue(v); err != nil {
+			return fmt.Errorf("settings: images.%s: %w", id, err)
 		}
 	}
 	return nil
