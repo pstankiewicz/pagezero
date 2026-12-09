@@ -6,7 +6,7 @@ import (
 )
 
 func TestMemoryOption(t *testing.T) {
-	got := Config{Model: "vic20pal", Memory: "8k"}.args(1, 0, Program{})
+	got := Config{ConfirmOnExit: true, Model: "vic20pal", Memory: "8k"}.args(1, 0, Program{})
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:1",
 		"-model", "vic20pal", "+warp", "-raminitrandomchance", "0", "-memory", "8k", "+autostart-warp",

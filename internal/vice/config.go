@@ -67,6 +67,19 @@ type Config struct {
 	// VICE can hang in audio initialisation on machines without a device.
 	SoundDevice string
 
+	// ConfirmOnExit keeps VICE's own question when its window is closed.
+	// False (the zero value) passes +confirmonexit, so closing the window
+	// quits at once.
+	ConfirmOnExit bool
+
+	// Mute starts VICE with its sound off (+sound). A running VICE is
+	// muted through the monitor instead, see [SetSound].
+	Mute bool
+
+	// Window is where VICE's first window opens; an invalid (zero) Window
+	// leaves the placement to VICE.
+	Window Geometry
+
 	// WorkDir is VICE's working directory, an absolute path: where VICE
 	// saves what the user saves from its own menus under a relative or
 	// default name (screenshots, snapshots, new disk images), and what
@@ -111,6 +124,24 @@ type Config struct {
 	// StopTimeout is how long [Session.Stop] waits for VICE to quit before
 	// killing it. Default 3 s.
 	StopTimeout time.Duration
+}
+
+// Geometry is the position and size of VICE's window in pixels, as VICE's
+// resources Window0Xpos, Window0Ypos, Window0Width and Window0Height hold
+// them. The zero value means "not known".
+type Geometry struct{ X, Y, W, H int }
+
+// Limits of a window geometry that is taken from a file.
+const (
+	minWindowSize = 64
+	maxWindowSize = 16384
+	maxWindowPos  = 65536
+)
+
+// Valid reports whether g is a size and position worth passing to VICE.
+func (g Geometry) Valid() bool {
+	return g.W >= minWindowSize && g.W <= maxWindowSize && g.H >= minWindowSize && g.H <= maxWindowSize &&
+		g.X >= -maxWindowPos && g.X <= maxWindowPos && g.Y >= -maxWindowPos && g.Y <= maxWindowPos
 }
 
 // Kind of a program file.
@@ -269,6 +300,11 @@ func (p Program) resolve() (Program, error) {
 //	-cartcrt FILE          the BASIC dialect extension, when the program needs one
 //	                       (-cartsimon FILE for a raw Simons' BASIC image)
 //	-sounddev NAME         only when asked (tests: dummy)
+//	+confirmonexit         closing the window quits without a question
+//	                       (unless Config.ConfirmOnExit)
+//	+sound                 start muted (Config.Mute)
+//	-windowxpos/-windowypos/-windowwidth/-windowheight
+//	                       the remembered window (Config.Window)
 //	-cartcrt FILE          a cartridge image, instead of -autostart
 //	-autostart FILE        the program
 func (c Config) args(port, textPort int, p Program) []string {
@@ -280,6 +316,16 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if c.SoundDevice != "" {
 		a = append(a, "-sounddev", c.SoundDevice)
+	}
+	if !c.ConfirmOnExit {
+		a = append(a, "+confirmonexit")
+	}
+	if c.Mute {
+		a = append(a, "+sound")
+	}
+	if c.Window.Valid() {
+		a = append(a, "-windowxpos", strconv.Itoa(c.Window.X), "-windowypos", strconv.Itoa(c.Window.Y),
+			"-windowwidth", strconv.Itoa(c.Window.W), "-windowheight", strconv.Itoa(c.Window.H))
 	}
 	// The default machine's model for the video standard (x64sc: c64, ntsc).
 	model := machine.Default().ViceModelFor(c.Video == NTSC)

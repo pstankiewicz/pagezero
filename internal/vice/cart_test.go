@@ -14,7 +14,7 @@ import (
 )
 
 func TestArgsCart(t *testing.T) {
-	c := Config{SoundDevice: "dummy"}
+	c := Config{ConfirmOnExit: true, SoundDevice: "dummy"}
 	got := c.args(4711, 0, Program{Path: "/my games/a.crt", Kind: KindCart})
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",
