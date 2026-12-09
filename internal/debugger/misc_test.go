@@ -114,4 +114,13 @@ func TestParseStopwatch(t *testing.T) {
 	if !textAnswered([]byte("x\n(C:$e5cf) ")) || textAnswered([]byte("Stopwatch: 1")) || textAnswered(nil) {
 		t.Error("textAnswered")
 	}
+	// The prompt of a drive as the default device (measured with VICE 3.10).
+	for _, in := range []string{"Stopwatch:    3211981\n(8:$0503) ", "x\n(9:$0500) ", "x\n(10:$0500)", "x\n(11:$ffff) "} {
+		if !textAnswered([]byte(in)) {
+			t.Errorf("drive prompt %q not taken", in)
+		}
+	}
+	if textAnswered([]byte("x\n(7:$0500) ")) {
+		t.Error("prompt of device 7 taken")
+	}
 }

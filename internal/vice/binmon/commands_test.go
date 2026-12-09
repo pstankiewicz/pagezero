@@ -456,3 +456,31 @@ func TestValidateCondition(t *testing.T) {
 		}
 	}
 }
+
+// A drive checkpoint carries the memory space as a ninth request byte, and
+// the answer must name the same space (layout measured with VICE 3.10 and
+// a checkpoint in drive 8's memory).
+func TestCheckpointSetDriveSpace(t *testing.T) {
+	const drive8 = "01000000 00 0205 0205 01 01 04 00 00000000 00000000 00 01"
+	c := serve(t,
+		scripted{CmdCheckpointSet, "0205 0205 01 01 04 00 01", []reply{{uint8(CmdCheckpointGet), 0, drive8}}},
+		scripted{CmdCheckpointSet, "0205 0205 01 01 04 00 01", []reply{{uint8(CmdCheckpointGet), 0, "01000000 00 0205 0205 01 01 04 00 00000000 00000000 00 00"}}},
+		scripted{CmdCheckpointSet, "0205 0205 01 01 04 00 02", []reply{{uint8(CmdCheckpointGet), 0, "01000000 00 0205 0205 01 01 04 00 00000000 00000000 00"}}},
+	)
+	ctx := ctxTimeout(t, 5e9)
+	cp, err := c.CheckpointSet(ctx, CheckpointSpec{Start: 0x0502, End: 0x0502, Op: OpExec, Stop: true, Enabled: true, Space: MemDrive8})
+	if err != nil || cp.MemSpace != MemDrive8 {
+		t.Fatalf("%+v %v", cp, err)
+	}
+	// VICE answered for the computer: refused.
+	if _, err := c.CheckpointSet(ctx, CheckpointSpec{Start: 0x0502, End: 0x0502, Op: OpExec, Stop: true, Enabled: true, Space: MemDrive8}); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("wrong space accepted: %v", err)
+	}
+	// A VICE that does not report the space cannot be trusted with a drive.
+	if _, err := c.CheckpointSet(ctx, CheckpointSpec{Start: 0x0502, End: 0x0502, Op: OpExec, Stop: true, Enabled: true, Space: MemDrive9}); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("unreported space accepted: %v", err)
+	}
+	if _, err := c.CheckpointSet(ctx, CheckpointSpec{Start: 1, End: 1, Op: OpExec, Space: 7}); err == nil {
+		t.Fatal("memory space 7 accepted")
+	}
+}
