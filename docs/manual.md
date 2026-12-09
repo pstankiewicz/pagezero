@@ -1003,6 +1003,42 @@ sprite file (`src/sprite.bin`, 64 bytes), and walks through:
    pixel (the step is done when the first byte of the sprite in VICE changes);
 8. File > Export Project Package (`.pzproj`).
 
+### 7.8a Encyclopedia
+
+**Help > Encyclopedia** (also in the command palette) opens a built-in C64
+encyclopedia of code, tricks and mechanisms, in English and Polish. Type in
+the search box to find entries by words, tags, addresses (`$d012`, `d012`
+or `53266`) or mnemonics (`lax`); Polish letters can be typed without
+diacritics. The tag button narrows the list. Up and Down move in the list,
+Page Up and Page Down scroll the entry, Escape closes the window.
+
+An entry has a short summary, the idea, a step-by-step walkthrough, an
+evolution table, pitfalls, references and related entries. Links open the
+linked entry; **Back** returns. Screenshots show the step running in VICE.
+
+Every code block is the whole source of a step, and every step is a small
+project that builds with the built-in assembler. Under each block:
+
+- **Insert at cursor** puts the code at the caret of the editor shown.
+- **Open step as project** asks for a folder (an empty folder is used as it
+  is, a folder with files gets the subfolder `pagezero-<entry>-<step>`), writes
+  the step there and opens it.
+- **Run step** builds the step in a temporary folder and runs it in VICE. The
+  open project is not changed.
+
+The evolution table compares the steps: the cycles the routine takes (the
+same number the step's `; @test` line checks with Run 6502 Tests), the
+cycles of one pass of its loop as the gutter adds them up, and its size in
+bytes. The numbers are checked against the code by PageZero's own tests.
+
+When **F1** shows a memory cell or a mnemonic that an entry is about, the
+help page ends with "In the encyclopedia" and the entries' titles, and the
+panel has an **Encyclopedia** button that opens the window searching for it.
+
+The encyclopedia is read from the program the first time the window opens;
+until then it uses no memory. The format of the entries is in
+`docs/encyclopedia.md`.
+
 ### 7.9 Tools and emulators
 
 `Tools > Tools and Emulators…` (also in the command palette) lists every

@@ -1,6 +1,7 @@
 package encyclopedia
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -98,4 +99,22 @@ func TestHeadersDoNotLoad(t *testing.T) {
 	if loads.Load() != before {
 		t.Error("Headers loaded the catalogue")
 	}
+}
+
+// The heap the loaded encyclopedia keeps, for the size report; run alone
+// (go test -run TestLoadHeap -v) for a meaningful number.
+func TestLoadHeap(t *testing.T) {
+	if Loaded() {
+		t.Skip("already loaded by another test")
+	}
+	var a, b runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&a)
+	start := time.Now()
+	c := Load()
+	d := time.Since(start)
+	runtime.GC()
+	runtime.ReadMemStats(&b)
+	t.Logf("Load: %d entries in %v, %d KB kept on the heap", len(c.All()), d, (int64(b.HeapAlloc)-int64(a.HeapAlloc))/1024)
+	runtime.KeepAlive(c)
 }

@@ -97,6 +97,10 @@ notes about the other tools, not that it is proven absent from them.
   folders (sections 18 and 20).
 - VIC-20 projects (section 8.8).
 
+- A built-in, searchable C64 encyclopedia in English and Polish whose every
+  code block is a runnable project and whose cycle tables are checked
+  against the code by the tests (7.8a).
+
 ## Where others are ahead
 
 - A built-in emulator. TRSE, 8bitworkshop and Retro Debugger carry their own

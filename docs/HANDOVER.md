@@ -166,7 +166,7 @@ test fixtures, not documentation images.
 | Music and SID | `internal/sid` (engine, cgo), `internal/sidplay`, `internal/sidregs`, `internal/audio`, `internal/music`, `internal/sfx`, `internal/hvsc`, `internal/vicerom` |
 | Media | `internal/disk`, `internal/cart`, `internal/prginfo`, `internal/ultimate` |
 | Projects and Git | `internal/project`, `internal/templates`, `internal/pzpack`, `internal/portable`, `internal/walkguard` (folders a walker skips), `internal/gitrepo` (the user's `git`, no library), `internal/gitdiff` |
-| Help | `internal/guide` (hint strip), `internal/tutorial` |
+| Help | `internal/guide` (hint strip), `internal/tutorial`, `internal/encyclopedia` (entries, index, step projects; `internal/ui/encwin.go`, `tools/encshots`, `docs/encyclopedia.md`) |
 | Scripts | `internal/scripts` (gopher-lua sandbox and the `pz` API, no UI), `internal/ui/scripts.go` |
 | Support | `internal/i18n` (EN and PL TOML), `internal/settings` (including trusted folders), `internal/tools` (programmer's tools logic), `internal/extools` (the Tools and Emulators window's list of external programs: version probes, install recipes, the package manager runner and the checked downloader, which runs the system curl so the binary links no TLS (net/http cost 3.3 MB); `PAGEZERO_EXTOOLS_NET=1` downloads the small pinned releases again), `internal/secret` (system keychain), `internal/zdata` (compressed embedded data), `internal/testenv`, `internal/noregexp`, `internal/leakcheck`, `internal/procstat` |
 | Tools | `tools/verify`, `tools/bench`, `tools/release`, `tools/smoke`, `tools/zdata`, `tools/icons` |

@@ -18,6 +18,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- **Encyclopedia** (Help > Encyclopedia, palette, F1): a built-in C64
+  encyclopedia in English and Polish with search (words, tags, addresses,
+  mnemonics; Polish letters without diacritics), a tag filter, links and
+  Back. Every code block is a runnable step project: Insert at cursor, Open
+  step as project, Run step (temporary folder, VICE; the open project stays).
+  Screenshots from the steps running in VICE; evolution tables with cycle
+  counts checked against the code by the tests. First nine entries: fast
+  screen clear, 8-bit multiplication, 16-bit division, random numbers, zero
+  page and self-modifying code, raster interrupts, sprites, character sets,
+  illegal opcodes. F1 on a memory cell or mnemonic lists related entries.
+  `tools/encshots` makes the screenshots; format in `docs/encyclopedia.md`.
+- The binary and package size budget is 40 MB (was 25 MB).
+
 - VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
   palette) that run a VICE C64 or C128 session for one frame and show, per
   raster line, the VIC-II registers, bad lines, interrupt lines and every
