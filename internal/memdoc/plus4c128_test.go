@@ -23,7 +23,7 @@ func machineSet(t *testing.T, id string) *Set {
 // covered in RAM and in every ROM and I/O layer the memory model shows,
 // both languages written out, every register bit documented once.
 func TestPlus4AndC128Data(t *testing.T) {
-	for _, id := range []string{machine.Plus4ID, machine.C128ID} {
+	for _, id := range []string{machine.Plus4ID, machine.C128ID, machine.X16ID} {
 		s := machineSet(t, id)
 		for a := 0; a < 0x10000; a++ {
 			c := s.Cell(uint16(a))
@@ -71,7 +71,7 @@ func TestPlus4AndC128Data(t *testing.T) {
 // The registers of the I/O panel (the machine profile's chips) are the
 // registers of the documentation, by name and access.
 func TestPlus4AndC128AgreeWithRegisterPanel(t *testing.T) {
-	for _, p := range []machine.Profile{machine.Plus4, machine.C128} {
+	for _, p := range []machine.Profile{machine.Plus4, machine.C128, machine.X16} {
 		s := machineSet(t, p.ID)
 		for _, chip := range p.IO {
 			for i := range chip.Regs {

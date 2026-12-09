@@ -1,0 +1,1070 @@
+# Commander X16: the I/O area $9F00-$9FFF (layer io): the two 65C22 VIAs,
+# the VERA, the YM2151, expansion I/O and x16emu's registers. Generated once
+# from internal/x16 (the I/O panel's chips), then edited by hand. Source: X16
+# Programmer's Reference Guide (chapters 8, 9, 11, 12) and the x16emu README.
+
+@ io 9F00 PRB reg:rw
+en VIA#1 (65C22): Port B data.
+pl VIA#1 (65C22): Dane portu B.
+b 7 SERDATAI
+en Serial bus DATA in.
+pl Magistrala szeregowa, DATA wejście.
+b 6 SERCLKI
+en Serial bus CLK in.
+pl Magistrala szeregowa, CLK wejście.
+b 5 SERDATAO
+en Serial bus DATA out.
+pl Magistrala szeregowa, DATA wyjście.
+b 4 SERCLKO
+en Serial bus CLK out.
+pl Magistrala szeregowa, CLK wyjście.
+b 3 SERATNO
+en Serial bus ATN out.
+pl Magistrala szeregowa, ATN wyjście.
+b 2-0 -
+en Unused.
+pl Nieużywane.
+
+@ io 9F01 PRA reg:rw
+en VIA#1 (65C22): Port A data (with handshake).
+pl VIA#1 (65C22): Dane portu A (z potwierdzeniem).
+b 7 NESDAT0
+en SNES controller 0 data.
+pl Dane kontrolera SNES 0.
+b 6 NESDAT1
+en SNES controller 1 data.
+pl Dane kontrolera SNES 1.
+b 5 NESDAT2
+en SNES controller 2 data.
+pl Dane kontrolera SNES 2.
+b 4 NESDAT3
+en SNES controller 3 data.
+pl Dane kontrolera SNES 3.
+b 3 NESCLK
+en SNES clock (all controllers).
+pl Zegar SNES (wszystkie kontrolery).
+b 2 NESLATCH
+en SNES latch (all controllers).
+pl Zatrzask SNES (wszystkie kontrolery).
+b 1 I2CCLK
+en I2C clock.
+pl Zegar I2C.
+b 0 I2CDATA
+en I2C data.
+pl Dane I2C.
+
+@ io 9F02 DDRB reg:rw
+en VIA#1 (65C22): Port B direction: 1 = output.
+pl VIA#1 (65C22): Kierunek portu B: 1 = wyjście.
+b 7 DB7
+en Direction of PB 7.
+pl Kierunek PB7.
+b 6 DB6
+en Direction of PB 6.
+pl Kierunek PB6.
+b 5 DB5
+en Direction of PB 5.
+pl Kierunek PB5.
+b 4 DB4
+en Direction of PB 4.
+pl Kierunek PB4.
+b 3 DB3
+en Direction of PB 3.
+pl Kierunek PB3.
+b 2 DB2
+en Direction of PB 2.
+pl Kierunek PB2.
+b 1 DB1
+en Direction of PB 1.
+pl Kierunek PB1.
+b 0 DB0
+en Direction of PB 0.
+pl Kierunek PB0.
+
+@ io 9F03 DDRA reg:rw
+en VIA#1 (65C22): Port A direction: 1 = output.
+pl VIA#1 (65C22): Kierunek portu A: 1 = wyjście.
+b 7 DA7
+en Direction of PA 7.
+pl Kierunek PA7.
+b 6 DA6
+en Direction of PA 6.
+pl Kierunek PA6.
+b 5 DA5
+en Direction of PA 5.
+pl Kierunek PA5.
+b 4 DA4
+en Direction of PA 4.
+pl Kierunek PA4.
+b 3 DA3
+en Direction of PA 3.
+pl Kierunek PA3.
+b 2 DA2
+en Direction of PA 2.
+pl Kierunek PA2.
+b 1 DA1
+en Direction of PA 1.
+pl Kierunek PA1.
+b 0 DA0
+en Direction of PA 0.
+pl Kierunek PA0.
+
+@ io 9F04 T1CL reg:rw
+en VIA#1 (65C22): Timer 1: read the counter low byte (clears the T1 flag), write the latch low byte.
+pl VIA#1 (65C22): Licznik 1: odczyt młodszego bajtu licznika (zeruje flagę T1), zapis młodszego bajtu zatrzasku.
+b 7-0 T1L
+en Low byte.
+pl Młodszy bajt.
+
+@ io 9F05 T1CH reg:rw
+en VIA#1 (65C22): Timer 1 counter high byte: a write loads the latch into the counter and starts it.
+pl VIA#1 (65C22): Starszy bajt licznika 1: zapis ładuje zatrzask do licznika i go uruchamia.
+b 7-0 T1H
+en High byte.
+pl Starszy bajt.
+
+@ io 9F06 T1LL reg:rw
+en VIA#1 (65C22): Timer 1 latch, low byte.
+pl VIA#1 (65C22): Zatrzask licznika 1, młodszy bajt.
+b 7-0 T1LL
+en Low byte.
+pl Młodszy bajt.
+
+@ io 9F07 T1LH reg:rw
+en VIA#1 (65C22): Timer 1 latch, high byte.
+pl VIA#1 (65C22): Zatrzask licznika 1, starszy bajt.
+b 7-0 T1LH
+en High byte.
+pl Starszy bajt.
+
+@ io 9F08 T2CL reg:rw
+en VIA#1 (65C22): Timer 2: read the counter low byte (clears the T2 flag), write the latch low byte.
+pl VIA#1 (65C22): Licznik 2: odczyt młodszego bajtu licznika (zeruje flagę T2), zapis młodszego bajtu zatrzasku.
+b 7-0 T2L
+en Low byte.
+pl Młodszy bajt.
+
+@ io 9F09 T2CH reg:rw
+en VIA#1 (65C22): Timer 2 counter high byte: a write starts the timer.
+pl VIA#1 (65C22): Starszy bajt licznika 2: zapis uruchamia licznik.
+b 7-0 T2H
+en High byte.
+pl Starszy bajt.
+
+@ io 9F0A SR reg:rw
+en VIA#1 (65C22): Shift register.
+pl VIA#1 (65C22): Rejestr przesuwny.
+b 7-0 SR
+en Shift register.
+pl Rejestr przesuwny.
+
+@ io 9F0B ACR reg:rw
+en VIA#1 (65C22): Auxiliary control: timer modes, shift register, latching.
+pl VIA#1 (65C22): Sterowanie pomocnicze: tryby liczników, rejestr przesuwny, zatrzaski.
+b 7 T1PB7
+en Timer 1 drives PB7: 0 off, 1 on.
+pl Licznik 1 steruje PB7: 0 wył., 1 wł.
+b 6 T1FREE
+en Timer 1 mode: 0 one shot, 1 free running.
+pl Tryb licznika 1: 0 jednorazowy, 1 ciągły.
+b 5 T2CNT
+en Timer 2 mode: 0 one shot, 1 counts PB6 pulses.
+pl Tryb licznika 2: 0 jednorazowy, 1 liczy impulsy PB6.
+b 4-2 SRMODE
+en Shift register mode (0 off).
+pl Tryb rejestru przesuwnego (0 wyłączony).
+b 1 PBLATCH
+en Latch port B on CB1.
+pl Zatrzaskiwanie portu B na CB1.
+b 0 PALATCH
+en Latch port A on CA1.
+pl Zatrzaskiwanie portu A na CA1.
+
+@ io 9F0C PCR reg:rw
+en VIA#1 (65C22): Peripheral control: CA1, CA2, CB1, CB2 modes.
+pl VIA#1 (65C22): Sterowanie peryferiami: tryby CA1, CA2, CB1, CB2.
+b 7-5 CB2
+en CB2 control.
+pl Sterowanie CB2.
+b 4 CB1
+en CB1 edge: 1 = rising.
+pl Zbocze CB1: 1 = narastające.
+b 3-1 CA2
+en CA2 control.
+pl Sterowanie CA2.
+b 0 CA1
+en CA1 edge: 1 = rising.
+pl Zbocze CA1: 1 = narastające.
+
+@ io 9F0D IFR reg:rw
+en VIA#1 (65C22): Interrupt flags: write 1 to a bit to clear it.
+pl VIA#1 (65C22): Flagi przerwań: zapis 1 do bitu go zeruje.
+b 7 IRQ
+en Any enabled flag is set.
+pl Ustawiona jest któraś włączona flaga.
+b 6 T1
+en Timer 1.
+pl Licznik 1.
+b 5 T2
+en Timer 2.
+pl Licznik 2.
+b 4 CB1
+en CB1 edge.
+pl Zbocze CB1.
+b 3 CB2
+en CB2 edge.
+pl Zbocze CB2.
+b 2 SR
+en Shift register done.
+pl Rejestr przesuwny gotowy.
+b 1 CA1
+en CA1 edge.
+pl Zbocze CA1.
+b 0 CA2
+en CA2 edge.
+pl Zbocze CA2.
+
+@ io 9F0E IER reg:rw
+en VIA#1 (65C22): Interrupt enable: write bit 7 = 1 to set the 1 bits, bit 7 = 0 to clear them.
+pl VIA#1 (65C22): Włączenie przerwań: zapis z bitem 7 = 1 ustawia bity równe 1, z bitem 7 = 0 je zeruje.
+b 7 SET
+en Set (1) or clear (0) the bits written as 1.
+pl Ustawia (1) lub zeruje (0) bity zapisane jako 1.
+b 6 T1
+en Timer 1.
+pl Licznik 1.
+b 5 T2
+en Timer 2.
+pl Licznik 2.
+b 4 CB1
+en CB1 edge.
+pl Zbocze CB1.
+b 3 CB2
+en CB2 edge.
+pl Zbocze CB2.
+b 2 SR
+en Shift register done.
+pl Rejestr przesuwny gotowy.
+b 1 CA1
+en CA1 edge.
+pl Zbocze CA1.
+b 0 CA2
+en CA2 edge.
+pl Zbocze CA2.
+
+@ io 9F0F PRA_NH reg:rw
+en VIA#1 (65C22): Port A data without handshake.
+pl VIA#1 (65C22): Dane portu A bez potwierdzenia.
+b 7 NESDAT0
+en SNES controller 0 data.
+pl Dane kontrolera SNES 0.
+b 6 NESDAT1
+en SNES controller 1 data.
+pl Dane kontrolera SNES 1.
+b 5 NESDAT2
+en SNES controller 2 data.
+pl Dane kontrolera SNES 2.
+b 4 NESDAT3
+en SNES controller 3 data.
+pl Dane kontrolera SNES 3.
+b 3 NESCLK
+en SNES clock (all controllers).
+pl Zegar SNES (wszystkie kontrolery).
+b 2 NESLATCH
+en SNES latch (all controllers).
+pl Zatrzask SNES (wszystkie kontrolery).
+b 1 I2CCLK
+en I2C clock.
+pl Zegar I2C.
+b 0 I2CDATA
+en I2C data.
+pl Dane I2C.
+
+@ io 9F10 PRB reg:rw
+en VIA#2 (65C22): Port B data. VIA#2 is free for user programs (x16emu emulates it with -via2).
+pl VIA#2 (65C22): Dane portu B. VIA#2 jest wolny dla programów użytkownika (x16emu emuluje go z -via2).
+b 7 PB7
+en Port B line 7.
+pl Linia 7 portu B.
+b 6 PB6
+en Port B line 6.
+pl Linia 6 portu B.
+b 5 PB5
+en Port B line 5.
+pl Linia 5 portu B.
+b 4 PB4
+en Port B line 4.
+pl Linia 4 portu B.
+b 3 PB3
+en Port B line 3.
+pl Linia 3 portu B.
+b 2 PB2
+en Port B line 2.
+pl Linia 2 portu B.
+b 1 PB1
+en Port B line 1.
+pl Linia 1 portu B.
+b 0 PB0
+en Port B line 0.
+pl Linia 0 portu B.
+
+@ io 9F11 PRA reg:rw
+en VIA#2 (65C22): Port A data (with handshake).
+pl VIA#2 (65C22): Dane portu A (z potwierdzeniem).
+b 7 PA7
+en Port A line 7.
+pl Linia 7 portu A.
+b 6 PA6
+en Port A line 6.
+pl Linia 6 portu A.
+b 5 PA5
+en Port A line 5.
+pl Linia 5 portu A.
+b 4 PA4
+en Port A line 4.
+pl Linia 4 portu A.
+b 3 PA3
+en Port A line 3.
+pl Linia 3 portu A.
+b 2 PA2
+en Port A line 2.
+pl Linia 2 portu A.
+b 1 PA1
+en Port A line 1.
+pl Linia 1 portu A.
+b 0 PA0
+en Port A line 0.
+pl Linia 0 portu A.
+
+@ io 9F12 DDRB reg:rw
+en VIA#2 (65C22): Port B direction: 1 = output.
+pl VIA#2 (65C22): Kierunek portu B: 1 = wyjście.
+b 7 DB7
+en Direction of PB 7.
+pl Kierunek PB7.
+b 6 DB6
+en Direction of PB 6.
+pl Kierunek PB6.
+b 5 DB5
+en Direction of PB 5.
+pl Kierunek PB5.
+b 4 DB4
+en Direction of PB 4.
+pl Kierunek PB4.
+b 3 DB3
+en Direction of PB 3.
+pl Kierunek PB3.
+b 2 DB2
+en Direction of PB 2.
+pl Kierunek PB2.
+b 1 DB1
+en Direction of PB 1.
+pl Kierunek PB1.
+b 0 DB0
+en Direction of PB 0.
+pl Kierunek PB0.
+
+@ io 9F13 DDRA reg:rw
+en VIA#2 (65C22): Port A direction: 1 = output.
+pl VIA#2 (65C22): Kierunek portu A: 1 = wyjście.
+b 7 DA7
+en Direction of PA 7.
+pl Kierunek PA7.
+b 6 DA6
+en Direction of PA 6.
+pl Kierunek PA6.
+b 5 DA5
+en Direction of PA 5.
+pl Kierunek PA5.
+b 4 DA4
+en Direction of PA 4.
+pl Kierunek PA4.
+b 3 DA3
+en Direction of PA 3.
+pl Kierunek PA3.
+b 2 DA2
+en Direction of PA 2.
+pl Kierunek PA2.
+b 1 DA1
+en Direction of PA 1.
+pl Kierunek PA1.
+b 0 DA0
+en Direction of PA 0.
+pl Kierunek PA0.
+
+@ io 9F14 T1CL reg:rw
+en VIA#2 (65C22): Timer 1: read the counter low byte (clears the T1 flag), write the latch low byte.
+pl VIA#2 (65C22): Licznik 1: odczyt młodszego bajtu licznika (zeruje flagę T1), zapis młodszego bajtu zatrzasku.
+b 7-0 T1L
+en Low byte.
+pl Młodszy bajt.
+
+@ io 9F15 T1CH reg:rw
+en VIA#2 (65C22): Timer 1 counter high byte: a write loads the latch into the counter and starts it.
+pl VIA#2 (65C22): Starszy bajt licznika 1: zapis ładuje zatrzask do licznika i go uruchamia.
+b 7-0 T1H
+en High byte.
+pl Starszy bajt.
+
+@ io 9F16 T1LL reg:rw
+en VIA#2 (65C22): Timer 1 latch, low byte.
+pl VIA#2 (65C22): Zatrzask licznika 1, młodszy bajt.
+b 7-0 T1LL
+en Low byte.
+pl Młodszy bajt.
+
+@ io 9F17 T1LH reg:rw
+en VIA#2 (65C22): Timer 1 latch, high byte.
+pl VIA#2 (65C22): Zatrzask licznika 1, starszy bajt.
+b 7-0 T1LH
+en High byte.
+pl Starszy bajt.
+
+@ io 9F18 T2CL reg:rw
+en VIA#2 (65C22): Timer 2: read the counter low byte (clears the T2 flag), write the latch low byte.
+pl VIA#2 (65C22): Licznik 2: odczyt młodszego bajtu licznika (zeruje flagę T2), zapis młodszego bajtu zatrzasku.
+b 7-0 T2L
+en Low byte.
+pl Młodszy bajt.
+
+@ io 9F19 T2CH reg:rw
+en VIA#2 (65C22): Timer 2 counter high byte: a write starts the timer.
+pl VIA#2 (65C22): Starszy bajt licznika 2: zapis uruchamia licznik.
+b 7-0 T2H
+en High byte.
+pl Starszy bajt.
+
+@ io 9F1A SR reg:rw
+en VIA#2 (65C22): Shift register.
+pl VIA#2 (65C22): Rejestr przesuwny.
+b 7-0 SR
+en Shift register.
+pl Rejestr przesuwny.
+
+@ io 9F1B ACR reg:rw
+en VIA#2 (65C22): Auxiliary control: timer modes, shift register, latching.
+pl VIA#2 (65C22): Sterowanie pomocnicze: tryby liczników, rejestr przesuwny, zatrzaski.
+b 7 T1PB7
+en Timer 1 drives PB7: 0 off, 1 on.
+pl Licznik 1 steruje PB7: 0 wył., 1 wł.
+b 6 T1FREE
+en Timer 1 mode: 0 one shot, 1 free running.
+pl Tryb licznika 1: 0 jednorazowy, 1 ciągły.
+b 5 T2CNT
+en Timer 2 mode: 0 one shot, 1 counts PB6 pulses.
+pl Tryb licznika 2: 0 jednorazowy, 1 liczy impulsy PB6.
+b 4-2 SRMODE
+en Shift register mode (0 off).
+pl Tryb rejestru przesuwnego (0 wyłączony).
+b 1 PBLATCH
+en Latch port B on CB1.
+pl Zatrzaskiwanie portu B na CB1.
+b 0 PALATCH
+en Latch port A on CA1.
+pl Zatrzaskiwanie portu A na CA1.
+
+@ io 9F1C PCR reg:rw
+en VIA#2 (65C22): Peripheral control: CA1, CA2, CB1, CB2 modes.
+pl VIA#2 (65C22): Sterowanie peryferiami: tryby CA1, CA2, CB1, CB2.
+b 7-5 CB2
+en CB2 control.
+pl Sterowanie CB2.
+b 4 CB1
+en CB1 edge: 1 = rising.
+pl Zbocze CB1: 1 = narastające.
+b 3-1 CA2
+en CA2 control.
+pl Sterowanie CA2.
+b 0 CA1
+en CA1 edge: 1 = rising.
+pl Zbocze CA1: 1 = narastające.
+
+@ io 9F1D IFR reg:rw
+en VIA#2 (65C22): Interrupt flags: write 1 to a bit to clear it.
+pl VIA#2 (65C22): Flagi przerwań: zapis 1 do bitu go zeruje.
+b 7 IRQ
+en Any enabled flag is set.
+pl Ustawiona jest któraś włączona flaga.
+b 6 T1
+en Timer 1.
+pl Licznik 1.
+b 5 T2
+en Timer 2.
+pl Licznik 2.
+b 4 CB1
+en CB1 edge.
+pl Zbocze CB1.
+b 3 CB2
+en CB2 edge.
+pl Zbocze CB2.
+b 2 SR
+en Shift register done.
+pl Rejestr przesuwny gotowy.
+b 1 CA1
+en CA1 edge.
+pl Zbocze CA1.
+b 0 CA2
+en CA2 edge.
+pl Zbocze CA2.
+
+@ io 9F1E IER reg:rw
+en VIA#2 (65C22): Interrupt enable: write bit 7 = 1 to set the 1 bits, bit 7 = 0 to clear them.
+pl VIA#2 (65C22): Włączenie przerwań: zapis z bitem 7 = 1 ustawia bity równe 1, z bitem 7 = 0 je zeruje.
+b 7 SET
+en Set (1) or clear (0) the bits written as 1.
+pl Ustawia (1) lub zeruje (0) bity zapisane jako 1.
+b 6 T1
+en Timer 1.
+pl Licznik 1.
+b 5 T2
+en Timer 2.
+pl Licznik 2.
+b 4 CB1
+en CB1 edge.
+pl Zbocze CB1.
+b 3 CB2
+en CB2 edge.
+pl Zbocze CB2.
+b 2 SR
+en Shift register done.
+pl Rejestr przesuwny gotowy.
+b 1 CA1
+en CA1 edge.
+pl Zbocze CA1.
+b 0 CA2
+en CA2 edge.
+pl Zbocze CA2.
+
+@ io 9F1F PRA_NH reg:rw
+en VIA#2 (65C22): Port A data without handshake.
+pl VIA#2 (65C22): Dane portu A bez potwierdzenia.
+b 7 PA7
+en Port A line 7.
+pl Linia 7 portu A.
+b 6 PA6
+en Port A line 6.
+pl Linia 6 portu A.
+b 5 PA5
+en Port A line 5.
+pl Linia 5 portu A.
+b 4 PA4
+en Port A line 4.
+pl Linia 4 portu A.
+b 3 PA3
+en Port A line 3.
+pl Linia 3 portu A.
+b 2 PA2
+en Port A line 2.
+pl Linia 2 portu A.
+b 1 PA1
+en Port A line 1.
+pl Linia 1 portu A.
+b 0 PA0
+en Port A line 0.
+pl Linia 0 portu A.
+
+@ io 9F20 ADDRx_L reg:rw
+en VERA: VRAM address bits 7-0 of the data port chosen by ADDRSEL ($9F25 bit 0).
+pl VERA: Bity 7-0 adresu w VRAM portu danych wybranego przez ADDRSEL (bit 0 $9F25).
+b 7-0 ADDR
+en Bits 7-0.
+pl Bity 7-0.
+
+@ io 9F21 ADDRx_M reg:rw
+en VERA: VRAM address bits 15-8 of the data port chosen by ADDRSEL.
+pl VERA: Bity 15-8 adresu w VRAM portu danych wybranego przez ADDRSEL.
+b 7-0 ADDR
+en Bits 15-8.
+pl Bity 15-8.
+
+@ io 9F22 ADDRx_H reg:rw
+en VERA: VRAM address bit 16 and the step after each access of the data port.
+pl VERA: Bit 16 adresu w VRAM i krok po każdym dostępie przez port danych.
+b 7-4 INCR
+en Address increment: 0 0, 1 1, 2 2, 3 4, 4 8, 5 16, 6 32, 7 64, 8 128, 9 256, 10 512, 11 40, 12 80, 13 160, 14 320, 15 640.
+pl Krok adresu: 0 0, 1 1, 2 2, 3 4, 4 8, 5 16, 6 32, 7 64, 8 128, 9 256, 10 512, 11 40, 12 80, 13 160, 14 320, 15 640.
+b 3 DECR
+en Direction of the step: 0 up, 1 down.
+pl Kierunek kroku: 0 w górę, 1 w dół.
+b 2 NIBINC
+en Nibble increment (4-bit mode).
+pl Krok półbajtu (tryb 4-bitowy).
+b 1 NIBADDR
+en Nibble address (4-bit mode).
+pl Adres półbajtu (tryb 4-bitowy).
+b 0 ADDR16
+en VRAM address bit 16.
+pl Bit 16 adresu w VRAM.
+
+@ io 9F23 DATA0 reg:rw
+en VERA: VRAM data port 0: reads or writes the byte at address 0, then steps it.
+pl VERA: Port danych 0 VRAM: czyta lub zapisuje bajt pod adresem 0, potem przesuwa adres.
+b 7-0 DATA
+en VRAM byte.
+pl Bajt VRAM.
+
+@ io 9F24 DATA1 reg:rw
+en VERA: VRAM data port 1: reads or writes the byte at address 1, then steps it.
+pl VERA: Port danych 1 VRAM: czyta lub zapisuje bajt pod adresem 1, potem przesuwa adres.
+b 7-0 DATA
+en VRAM byte.
+pl Bajt VRAM.
+
+@ io 9F25 CTRL reg:rw
+en VERA: Reset, the register bank of $9F29-$9F2C (DCSEL) and the data port address (ADDRSEL).
+pl VERA: Reset, bank rejestrów $9F29-$9F2C (DCSEL) i adres portu danych (ADDRSEL).
+b 7 RESET
+en Write 1: reset the VERA.
+pl Zapis 1: resetuje VERA.
+b 6-1 DCSEL
+en Bank of $9F29-$9F2C: 0 video, 1 active area, 2-6 FX, 63 version.
+pl Bank $9F29-$9F2C: 0 obraz, 1 obszar aktywny, 2-6 FX, 63 wersja.
+b 0 ADDRSEL
+en Address registers of data port 0 or 1.
+pl Rejestry adresu portu danych 0 lub 1.
+
+@ io 9F26 IEN reg:rw
+en VERA: Interrupt enable, and bit 8 of the IRQ line and of the scan line.
+pl VERA: Włączenie przerwań oraz bit 8 linii przerwania i linii obrazu.
+b 7 IRQLINE8
+en Bit 8 of the IRQ line (write).
+pl Bit 8 linii przerwania (zapis).
+b 6 SCANLINE8
+en Bit 8 of the current scan line (read).
+pl Bit 8 bieżącej linii obrazu (odczyt).
+b 5-4 -
+en Unused.
+pl Nieużywane.
+b 3 AFLOW
+en Audio FIFO low.
+pl Kolejka FIFO dźwięku prawie pusta.
+b 2 SPRCOL
+en Sprite collision.
+pl Kolizja sprite'ów.
+b 1 LINE
+en Line interrupt.
+pl Przerwanie linii.
+b 0 VSYNC
+en Vertical sync.
+pl Synchronizacja pionowa.
+
+@ io 9F27 ISR reg:rw
+en VERA: Interrupt status: write 1 to VSYNC, LINE or SPRCOL to acknowledge it.
+pl VERA: Stan przerwań: zapis 1 do VSYNC, LINE lub SPRCOL potwierdza przerwanie.
+b 7-4 SPRCOLS
+en Collision mask of the colliding sprites.
+pl Maska kolizji zderzających się sprite'ów.
+b 3 AFLOW
+en Audio FIFO low.
+pl Kolejka FIFO dźwięku prawie pusta.
+b 2 SPRCOL
+en Sprite collision.
+pl Kolizja sprite'ów.
+b 1 LINE
+en Line interrupt.
+pl Przerwanie linii.
+b 0 VSYNC
+en Vertical sync.
+pl Synchronizacja pionowa.
+
+@ io 9F28 IRQLINE_L reg:rw
+en VERA: Write: IRQ line bits 7-0. Read: current scan line bits 7-0 (SCANLINE_L).
+pl VERA: Zapis: bity 7-0 linii przerwania. Odczyt: bity 7-0 bieżącej linii obrazu (SCANLINE_L).
+b 7-0 LINE
+en Bits 7-0.
+pl Bity 7-0.
+
+@ io 9F29 DC_VIDEO reg:rw
+en VERA: With DCSEL=0: outputs and layers (DCSEL=1: DC_HSTART; 2-6: FX registers; 63: "V").
+pl VERA: Przy DCSEL=0: wyjścia i warstwy (DCSEL=1: DC_HSTART; 2-6: rejestry FX; 63: "V").
+b 7 FIELD
+en Current field (interlaced).
+pl Bieżące półobrazy (przeplot).
+b 6 SPRITES
+en Sprites on.
+pl Sprite'y włączone.
+b 5 LAYER1
+en Layer 1 on.
+pl Warstwa 1 włączona.
+b 4 LAYER0
+en Layer 0 on.
+pl Warstwa 0 włączona.
+b 3 240P
+en NTSC/RGB: 240p progressive.
+pl NTSC/RGB: 240p bez przeplotu.
+b 2 CHROMAOFF
+en NTSC: no chroma; RGB: HV sync.
+pl NTSC: bez chrominancji; RGB: synchronizacja HV.
+b 1-0 OUTPUT
+en Output mode: 0 off, 1 VGA, 2 NTSC, 3 RGB interlaced.
+pl Tryb wyjścia: 0 wył., 1 VGA, 2 NTSC, 3 RGB interlaced.
+
+@ io 9F2A DC_HSCALE reg:rw
+en VERA: With DCSEL=0: horizontal scale of the active display ($80 = 1:1, $40 = 2x).
+pl VERA: Przy DCSEL=0: skala pozioma obszaru aktywnego ($80 = 1:1, $40 = 2x).
+b 7-0 HSCALE
+en Scale.
+pl Skala.
+
+@ io 9F2B DC_VSCALE reg:rw
+en VERA: With DCSEL=0: vertical scale of the active display ($80 = 1:1, $40 = 2x).
+pl VERA: Przy DCSEL=0: skala pionowa obszaru aktywnego ($80 = 1:1, $40 = 2x).
+b 7-0 VSCALE
+en Scale.
+pl Skala.
+
+@ io 9F2C DC_BORDER reg:rw
+en VERA: With DCSEL=0: border colour (palette index).
+pl VERA: Przy DCSEL=0: kolor ramki (numer koloru palety).
+b 7-0 BORDER
+en Palette index 0-255.
+pl Numer koloru palety 0-255.
+
+@ io 9F2D L0_CONFIG reg:rw
+en VERA: Layer 0: map size, colour depth, bitmap mode.
+pl VERA: Warstwa 0: rozmiar mapy, głębia kolorów, tryb bitmapy.
+b 7-6 MAPH
+en Map height: 0 32, 1 64, 2 128, 3 256.
+pl Wysokość mapy: 0 32, 1 64, 2 128, 3 256.
+b 5-4 MAPW
+en Map width: 0 32, 1 64, 2 128, 3 256.
+pl Szerokość mapy: 0 32, 1 64, 2 128, 3 256.
+b 3 T256C
+en 1 bpp tiles: 256 foreground colours.
+pl Kafelki 1 bpp: 256 kolorów pierwszego planu.
+b 2 BITMAP
+en Bitmap mode instead of tiles.
+pl Tryb bitmapy zamiast kafelków.
+b 1-0 DEPTH
+en Colour depth: 0 1 bpp, 1 2 bpp, 2 4 bpp, 3 8 bpp.
+pl Głębia kolorów: 0 1 bpp, 1 2 bpp, 2 4 bpp, 3 8 bpp.
+
+@ io 9F2E L0_MAPBASE reg:rw
+en VERA: Layer 0: map base address in VRAM, bits 16-9.
+pl VERA: Warstwa 0: adres mapy w VRAM, bity 16-9.
+b 7-0 MAPBASE
+en VRAM address / 512.
+pl Adres w VRAM / 512.
+
+@ io 9F2F L0_TILEBASE reg:rw
+en VERA: Layer 0: tile base address in VRAM (bits 16-11) and tile size.
+pl VERA: Warstwa 0: adres kafelków w VRAM (bity 16-11) i rozmiar kafelka.
+b 7-2 TILEBASE
+en VRAM address / 2048.
+pl Adres w VRAM / 2048.
+b 1 TILEH
+en Tile height: 0 8, 1 16.
+pl Wysokość kafelka: 0 8, 1 16.
+b 0 TILEW
+en Tile width: 0 8, 1 16.
+pl Szerokość kafelka: 0 8, 1 16.
+
+@ io 9F30 L0_HSCROLL_L reg:rw
+en VERA: Layer 0: horizontal scroll, bits 7-0.
+pl VERA: Warstwa 0: przewijanie poziome, bity 7-0.
+b 7-0 HSCROLL
+en Bits 7-0.
+pl Bity 7-0.
+
+@ io 9F31 L0_HSCROLL_H reg:rw
+en VERA: Layer 0: horizontal scroll, bits 11-8.
+pl VERA: Warstwa 0: przewijanie poziome, bity 11-8.
+b 7-4 -
+en Unused.
+pl Nieużywane.
+b 3-0 HSCROLL
+en Bits 11-8.
+pl Bity 11-8.
+
+@ io 9F32 L0_VSCROLL_L reg:rw
+en VERA: Layer 0: vertical scroll, bits 7-0.
+pl VERA: Warstwa 0: przewijanie pionowe, bity 7-0.
+b 7-0 VSCROLL
+en Bits 7-0.
+pl Bity 7-0.
+
+@ io 9F33 L0_VSCROLL_H reg:rw
+en VERA: Layer 0: vertical scroll, bits 11-8.
+pl VERA: Warstwa 0: przewijanie pionowe, bity 11-8.
+b 7-4 -
+en Unused.
+pl Nieużywane.
+b 3-0 VSCROLL
+en Bits 11-8.
+pl Bity 11-8.
+
+@ io 9F34 L1_CONFIG reg:rw
+en VERA: Layer 1: map size, colour depth, bitmap mode.
+pl VERA: Warstwa 1: rozmiar mapy, głębia kolorów, tryb bitmapy.
+b 7-6 MAPH
+en Map height: 0 32, 1 64, 2 128, 3 256.
+pl Wysokość mapy: 0 32, 1 64, 2 128, 3 256.
+b 5-4 MAPW
+en Map width: 0 32, 1 64, 2 128, 3 256.
+pl Szerokość mapy: 0 32, 1 64, 2 128, 3 256.
+b 3 T256C
+en 1 bpp tiles: 256 foreground colours.
+pl Kafelki 1 bpp: 256 kolorów pierwszego planu.
+b 2 BITMAP
+en Bitmap mode instead of tiles.
+pl Tryb bitmapy zamiast kafelków.
+b 1-0 DEPTH
+en Colour depth: 0 1 bpp, 1 2 bpp, 2 4 bpp, 3 8 bpp.
+pl Głębia kolorów: 0 1 bpp, 1 2 bpp, 2 4 bpp, 3 8 bpp.
+
+@ io 9F35 L1_MAPBASE reg:rw
+en VERA: Layer 1: map base address in VRAM, bits 16-9.
+pl VERA: Warstwa 1: adres mapy w VRAM, bity 16-9.
+b 7-0 MAPBASE
+en VRAM address / 512.
+pl Adres w VRAM / 512.
+
+@ io 9F36 L1_TILEBASE reg:rw
+en VERA: Layer 1: tile base address in VRAM (bits 16-11) and tile size.
+pl VERA: Warstwa 1: adres kafelków w VRAM (bity 16-11) i rozmiar kafelka.
+b 7-2 TILEBASE
+en VRAM address / 2048.
+pl Adres w VRAM / 2048.
+b 1 TILEH
+en Tile height: 0 8, 1 16.
+pl Wysokość kafelka: 0 8, 1 16.
+b 0 TILEW
+en Tile width: 0 8, 1 16.
+pl Szerokość kafelka: 0 8, 1 16.
+
+@ io 9F37 L1_HSCROLL_L reg:rw
+en VERA: Layer 1: horizontal scroll, bits 7-0.
+pl VERA: Warstwa 1: przewijanie poziome, bity 7-0.
+b 7-0 HSCROLL
+en Bits 7-0.
+pl Bity 7-0.
+
+@ io 9F38 L1_HSCROLL_H reg:rw
+en VERA: Layer 1: horizontal scroll, bits 11-8.
+pl VERA: Warstwa 1: przewijanie poziome, bity 11-8.
+b 7-4 -
+en Unused.
+pl Nieużywane.
+b 3-0 HSCROLL
+en Bits 11-8.
+pl Bity 11-8.
+
+@ io 9F39 L1_VSCROLL_L reg:rw
+en VERA: Layer 1: vertical scroll, bits 7-0.
+pl VERA: Warstwa 1: przewijanie pionowe, bity 7-0.
+b 7-0 VSCROLL
+en Bits 7-0.
+pl Bity 7-0.
+
+@ io 9F3A L1_VSCROLL_H reg:rw
+en VERA: Layer 1: vertical scroll, bits 11-8.
+pl VERA: Warstwa 1: przewijanie pionowe, bity 11-8.
+b 7-4 -
+en Unused.
+pl Nieużywane.
+b 3-0 VSCROLL
+en Bits 11-8.
+pl Bity 11-8.
+
+@ io 9F3B AUDIO_CTRL reg:rw
+en VERA: PCM audio: FIFO state, format and volume.
+pl VERA: Dźwięk PCM: stan kolejki FIFO, format i głośność.
+b 7 FIFO
+en Read: FIFO full. Write 1: empty the FIFO.
+pl Odczyt: kolejka FIFO pełna. Zapis 1: opróżnia kolejkę.
+b 6 FIFOEMPTY
+en Read: FIFO empty.
+pl Odczyt: kolejka FIFO pusta.
+b 5 16BIT
+en 16-bit samples.
+pl Próbki 16-bitowe.
+b 4 STEREO
+en Stereo samples.
+pl Próbki stereo.
+b 3-0 VOLUME
+en PCM volume 0-15.
+pl Głośność PCM 0-15.
+
+@ io 9F3C AUDIO_RATE reg:rw
+en VERA: PCM sample rate: 128 = 48828 Hz, 0 stops playback.
+pl VERA: Częstotliwość próbkowania PCM: 128 = 48828 Hz, 0 zatrzymuje odtwarzanie.
+b 7-0 RATE
+en Rate 0-128.
+pl Częstotliwość 0-128.
+
+@ io 9F3D AUDIO_DATA reg:wo
+en VERA: PCM FIFO: each write adds a byte.
+pl VERA: Kolejka FIFO PCM: każdy zapis dodaje bajt.
+b 7-0 DATA
+en Sample byte.
+pl Bajt próbki.
+
+@ io 9F3E SPI_DATA reg:rw
+en VERA: SD card SPI: the byte to send or the byte received.
+pl VERA: SPI karty SD: bajt do wysłania lub odebrany.
+b 7-0 DATA
+en SPI byte.
+pl Bajt SPI.
+
+@ io 9F3F SPI_CTRL reg:rw
+en VERA: SD card SPI control.
+pl VERA: Sterowanie SPI karty SD.
+b 7 BUSY
+en A transfer is running.
+pl Trwa transmisja.
+b 6-3 -
+en Unused.
+pl Nieużywane.
+b 2 AUTOTX
+en Auto-transmit on read.
+pl Automatyczne nadawanie przy odczycie.
+b 1 SLOW
+en Slow clock (390 kHz).
+pl Wolny zegar (390 kHz).
+b 0 SELECT
+en Select the SD card.
+pl Wybór karty SD.
+
+@ io 9F40 YM_ADDR reg:wo
+en YM2151: YM2151 register number for the next write to $9F41.
+pl YM2151: Numer rejestru YM2151 dla następnego zapisu do $9F41.
+b 7-0 REG
+en Register number $00-$FF.
+pl Numer rejestru $00-$FF.
+
+@ io 9F41 YM_DATA reg:rw
+en YM2151: Write: value of the YM2151 register selected at $9F40. Read: status (wait while BUSY is set before the next write).
+pl YM2151: Zapis: wartość rejestru YM2151 wybranego w $9F40. Odczyt: stan (przed kolejnym zapisem czekaj, aż BUSY się wyzeruje).
+b 7 BUSY
+en The chip is still taking the last write.
+pl Układ wciąż przyjmuje ostatni zapis.
+b 6-2 -
+en Unused.
+pl Nieużywane.
+b 1 TB
+en Timer B overflowed.
+pl Licznik B się przepełnił.
+b 0 TA
+en Timer A overflowed.
+pl Licznik A się przepełnił.
+
+@ io 9F42-9FAF - exp
+en Expansion I/O: memory mapped I/O of expansion cards and cartridges (IO3-IO7); $9F42-$9F5F is not available.
+pl We/wy rozszerzeń: we/wy kart rozszerzeń i kartridży mapowane w pamięci (IO3-IO7); $9F42-$9F5F jest niedostępne.
+
+@ io 9FB0 EMU_DEBUG reg:rw
+en x16emu: Debugger on (1) or off (0), overriding -debug. Only in the emulator; on the real machine this is expansion I/O.
+pl x16emu: Debugger włączony (1) lub wyłączony (0), niezależnie od -debug. Tylko w emulatorze; w prawdziwym komputerze to we/wy rozszerzeń.
+b 7-0 EMU_DEBUG
+en Debugger on (1) or off (0), overriding -debug.
+pl Debugger włączony (1) lub wyłączony (0), niezależnie od -debug.
+
+@ io 9FB1 EMU_VLOG reg:rw
+en x16emu: Log VRAM accesses to the console (1).
+pl x16emu: Zapis dostępów do VRAM na konsolę (1).
+b 7-0 EMU_VLOG
+en Log VRAM accesses to the console (1).
+pl Zapis dostępów do VRAM na konsolę (1).
+
+@ io 9FB2 EMU_KLOG reg:rw
+en x16emu: Log keyboard events to the console (1).
+pl x16emu: Zapis zdarzeń klawiatury na konsolę (1).
+b 7-0 EMU_KLOG
+en Log keyboard events to the console (1).
+pl Zapis zdarzeń klawiatury na konsolę (1).
+
+@ io 9FB3 EMU_ECHO reg:rw
+en x16emu: Echo of BSOUT to the console: 0 off, 1 raw, 2 cooked, 3 ISO.
+pl x16emu: Echo BSOUT na konsolę: 0 wyłączone, 1 surowe, 2 przetworzone, 3 ISO.
+b 7-0 EMU_ECHO
+en Echo of BSOUT to the console: 0 off, 1 raw, 2 cooked, 3 ISO.
+pl Echo BSOUT na konsolę: 0 wyłączone, 1 surowe, 2 przetworzone, 3 ISO.
+
+@ io 9FB4 EMU_SAVEX reg:rw
+en x16emu: Save a dump on exit (1) when PC reaches $FFFF.
+pl x16emu: Zapis zrzutu przy wyjściu (1), gdy PC dojdzie do $FFFF.
+b 7-0 EMU_SAVEX
+en Save a dump on exit (1) when PC reaches $FFFF.
+pl Zapis zrzutu przy wyjściu (1), gdy PC dojdzie do $FFFF.
+
+@ io 9FB5 EMU_GIF reg:rw
+en x16emu: GIF recorder: 0 pause, 1 one frame, 2 record (needs -gif).
+pl x16emu: Nagrywanie GIF: 0 pauza, 1 jedna klatka, 2 nagrywanie (wymaga -gif).
+b 7-0 EMU_GIF
+en GIF recorder: 0 pause, 1 one frame, 2 record (needs -gif).
+pl Nagrywanie GIF: 0 pauza, 1 jedna klatka, 2 nagrywanie (wymaga -gif).
+
+@ io 9FB6 EMU_WAV reg:rw
+en x16emu: WAV recorder: 0 pause, 1 record, 2 start on sound (needs -wav).
+pl x16emu: Nagrywanie WAV: 0 pauza, 1 nagrywanie, 2 start przy dźwięku (wymaga -wav).
+b 7-0 EMU_WAV
+en WAV recorder: 0 pause, 1 record, 2 start on sound (needs -wav).
+pl Nagrywanie WAV: 0 pauza, 1 nagrywanie, 2 start przy dźwięku (wymaga -wav).
+
+@ io 9FB7 EMU_NOKEYS reg:rw
+en x16emu: 1: the emulator leaves its command keys to the program.
+pl x16emu: 1: emulator zostawia swoje klawisze poleceń programowi.
+b 7-0 EMU_NOKEYS
+en 1: the emulator leaves its command keys to the program.
+pl 1: emulator zostawia swoje klawisze poleceń programowi.
+
+@ io 9FB8 EMU_CLK0 reg:rw
+en x16emu: Read: latch the CPU clock counter, bits 7-0. Write: reset it.
+pl x16emu: Odczyt: zatrzaskuje licznik cykli procesora, bity 7-0. Zapis: zeruje go.
+b 7-0 EMU_CLK0
+en Read: latch the CPU clock counter, bits 7-0. Write: reset it.
+pl Odczyt: zatrzaskuje licznik cykli procesora, bity 7-0. Zapis: zeruje go.
+
+@ io 9FB9 EMU_CLK1 reg:rw
+en x16emu: Read: latched clock bits 15-8. Write: print "User debug 1: $xx".
+pl x16emu: Odczyt: zatrzaśnięte bity 15-8 licznika. Zapis: wypisuje "User debug 1: $xx".
+b 7-0 EMU_CLK1
+en Read: latched clock bits 15-8. Write: print "User debug 1: $xx".
+pl Odczyt: zatrzaśnięte bity 15-8 licznika. Zapis: wypisuje "User debug 1: $xx".
+
+@ io 9FBA EMU_CLK2 reg:rw
+en x16emu: Read: latched clock bits 23-16. Write: print "User debug 2: $xx".
+pl x16emu: Odczyt: zatrzaśnięte bity 23-16 licznika. Zapis: wypisuje "User debug 2: $xx".
+b 7-0 EMU_CLK2
+en Read: latched clock bits 23-16. Write: print "User debug 2: $xx".
+pl Odczyt: zatrzaśnięte bity 23-16 licznika. Zapis: wypisuje "User debug 2: $xx".
+
+@ io 9FBB EMU_CLK3 reg:rw
+en x16emu: Read: latched clock bits 31-24. Write: print the character on the console.
+pl x16emu: Odczyt: zatrzaśnięte bity 31-24 licznika. Zapis: wypisuje znak na konsolę.
+b 7-0 EMU_CLK3
+en Read: latched clock bits 31-24. Write: print the character on the console.
+pl Odczyt: zatrzaśnięte bity 31-24 licznika. Zapis: wypisuje znak na konsolę.
+
+@ io 9FBC EMU_UNUSED reg:rw
+en x16emu: Unused.
+pl x16emu: Nieużywane.
+b 7-0 EMU_UNUSED
+en Unused.
+pl Nieużywane.
+
+@ io 9FBD EMU_KEYMAP reg:rw
+en x16emu: Keymap index of -keymap.
+pl x16emu: Numer układu klawiatury z -keymap.
+b 7-0 EMU_KEYMAP
+en Keymap index of -keymap.
+pl Numer układu klawiatury z -keymap.
+
+@ io 9FBE EMU_ID1 reg:rw
+en x16emu: Reads $31 ("1") under the emulator.
+pl x16emu: W emulatorze czyta się $31 ("1").
+b 7-0 EMU_ID1
+en Reads $31 ("1") under the emulator.
+pl W emulatorze czyta się $31 ("1").
+
+@ io 9FBF EMU_ID2 reg:rw
+en x16emu: Reads $36 ("6") under the emulator.
+pl x16emu: W emulatorze czyta się $36 ("6").
+b 7-0 EMU_ID2
+en Reads $36 ("6") under the emulator.
+pl W emulatorze czyta się $36 ("6").
+
+@ io 9FC0-9FFF - exp
+en Expansion I/O: memory mapped I/O of expansion cards and cartridges (IO3-IO7); $9F42-$9F5F is not available.
+pl We/wy rozszerzeń: we/wy kart rozszerzeń i kartridży mapowane w pamięci (IO3-IO7); $9F42-$9F5F jest niedostępne.
+

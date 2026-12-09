@@ -55,10 +55,12 @@ const (
 	// the C64's I/O area.
 	LayerColor Layer = "color"
 	LayerExpIO Layer = "expio"
+	// The Commander X16's window into its ROM banks ($C000-$FFFF).
+	LayerROMBank Layer = "rombank"
 )
 
 // layerOrder is the order layers are listed in.
-var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerColor, LayerExpIO, LayerCart}
+var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerColor, LayerExpIO, LayerROMBank, LayerCart}
 
 // Languages are the languages of the documentation, in the order of the
 // text array of an Entry. A language is added here and in every data file.
