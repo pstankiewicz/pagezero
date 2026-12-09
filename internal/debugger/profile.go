@@ -188,6 +188,7 @@ func (s *Session) prepareHistoryLocked(ctx context.Context, c *binmon.Client, wa
 	if err := c.SetResourceInt(ctx, "MonitorChisLines", want); err != nil {
 		return 0, historyErr(err)
 	}
+	s.rwHistoryReset(ctx, c)
 	return want, nil
 }
 
@@ -218,16 +219,19 @@ func (s *Session) CaptureHistory(ctx context.Context, n int) (HistoryCapture, er
 	if err != nil {
 		return hc, err
 	}
-	items, err := c.CPUHistory(cctx, binmon.MemMain, min(n, size))
+	items, err := c.CPUHistoryLoose(cctx, binmon.MemMain, min(n, size))
 	if err != nil {
 		return hc, historyErr(err)
-	}
-	if len(items) < 2 {
-		return hc, ErrHistoryEmpty
 	}
 	s.mu.Lock()
 	b := s.b
 	s.mu.Unlock()
+	// After a rewind the history also holds the abandoned future: only the
+	// part after the last cut is this timeline.
+	items = s.trustedRaw(items, b.regs)
+	if len(items) < 2 {
+		return hc, ErrHistoryEmpty
+	}
 	vals, err := c.Registers(cctx, binmon.MemMain)
 	if err != nil {
 		return hc, err

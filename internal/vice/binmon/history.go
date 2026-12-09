@@ -46,6 +46,8 @@ type HistoryItem struct {
 	// the opcode is reliable; the operand bytes are read from memory, which
 	// may have changed since.
 	Bytes []byte
+	// Blank marks an empty item of a loose read ([Client.CPUHistoryLoose]).
+	Blank bool
 }
 
 // Register returns the value of the register with that id.
@@ -137,6 +139,90 @@ func ParseCPUHistory(body []byte, max int) ([]HistoryItem, error) {
 		}
 		prev = clock
 		out = append(out, HistoryItem{Registers: regs[first:len(regs):len(regs)], Clock: clock, Bytes: it[q:]})
+	}
+	if i != len(body) {
+		return nil, malformed("history answer has %d trailing bytes", len(body)-i)
+	}
+	return out, nil
+}
+
+// CPUHistoryLoose is [Client.CPUHistory] without the order checks: VICE keeps
+// its history over a snapshot restore, so the items of an abandoned future
+// stay in it and the clock goes backwards where the new ones start, and a
+// history that was just resized can hold empty or shuffled items. The caller
+// decides which part to trust (the debugger cuts at the last backward step,
+// empty item or restore marker). Empty items (clock 0, or no opcode) are
+// returned with Blank set.
+func (c *Client) CPUHistoryLoose(ctx context.Context, space MemSpace, count int) ([]HistoryItem, error) {
+	if !space.valid() {
+		return nil, fmt.Errorf("binmon: invalid memory space %d", space)
+	}
+	if count < 1 || count > MaxHistoryItems {
+		return nil, fmt.Errorf("binmon: history of %d instructions, want 1..%d", count, MaxHistoryItems)
+	}
+	body := make([]byte, 5)
+	body[0] = byte(space)
+	binary.LittleEndian.PutUint32(body[1:], uint32(count))
+	m, err := c.Call(ctx, CmdCPUHistoryGet, body)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCPUHistoryLoose(m.Body, count)
+}
+
+// ParseCPUHistoryLoose decodes a history answer like [ParseCPUHistory] but
+// accepts clocks that go backwards and marks an item Blank, instead of
+// failing, when its clock is 0 or its instruction bytes are missing. The
+// structure (sizes, register lists, nothing after the last item) is checked
+// as strictly.
+func ParseCPUHistoryLoose(body []byte, max int) ([]HistoryItem, error) {
+	if len(body) < 4 {
+		return nil, malformed("history answer is %d bytes", len(body))
+	}
+	n := int(binary.LittleEndian.Uint32(body))
+	if n > max || n > MaxHistoryItems {
+		return nil, malformed("history answer announces %d items, asked for %d", n, max)
+	}
+	out := make([]HistoryItem, 0, n)
+	regs := make([]RegisterValue, 0, 8*n)
+	i := 4
+	for k := 0; k < n; k++ {
+		if i >= len(body) {
+			return nil, malformed("history answer is cut short at item %d", k)
+		}
+		size := int(body[i])
+		if size < 2 || i+1+size > len(body) {
+			return nil, malformed("history item %d has size %d", k, size)
+		}
+		it := body[i+1 : i+1+size]
+		i += 1 + size
+		rc := int(binary.LittleEndian.Uint16(it))
+		if rc > maxHistoryRegisters {
+			return nil, malformed("history item %d lists %d registers", k, rc)
+		}
+		q := 2
+		first := len(regs)
+		for r := 0; r < rc; r++ {
+			if q >= len(it) {
+				return nil, malformed("history item %d is cut short in its registers", k)
+			}
+			rs := int(it[q])
+			if rs < 3 || q+1+rs > len(it) {
+				return nil, malformed("history item %d register %d has size %d", k, r, rs)
+			}
+			regs = append(regs, RegisterValue{ID: it[q+1], Value: binary.LittleEndian.Uint16(it[q+2:])})
+			q += 1 + rs
+		}
+		item := HistoryItem{Registers: regs[first:len(regs):len(regs)]}
+		if q+8+1 <= len(it) {
+			item.Clock = binary.LittleEndian.Uint64(it[q:])
+			bl := int(it[q+8])
+			if rest := it[q+9:]; bl >= 1 && bl <= 8 && bl == len(rest) {
+				item.Bytes = rest
+			}
+		}
+		item.Blank = item.Clock == 0 || len(item.Bytes) == 0
+		out = append(out, item)
 	}
 	if i != len(body) {
 		return nil, malformed("history answer has %d trailing bytes", len(body)-i)
