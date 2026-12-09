@@ -609,6 +609,7 @@ let `Tools > Tools and Emulators…` install or locate it
 | Prog8 | `.p8` | prog8c (Java), which runs 64tass | no |
 | Forth (durexForth) | `.fs`, `.fth`, `.4th` | none: runs inside VICE with the durexForth cartridge you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
 | Logo (Commodore 64 Logo) | `.lgo`, `.logo` | none: runs inside VICE from the Language Disk you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
+| COMAL (COMAL 80) | `.cml` | none: runs inside VICE from the COMAL 80 cartridge you supply ([section 7.11](#711-comal-80)) | yes (builds a disk) |
 | BASIC to machine code | `.bas` | MOSpeed (Java), optional | no |
 
 ### 7.1 Assemblers
@@ -1214,6 +1215,91 @@ errors in the Problems panel, never blocking a build): `TO` without `END`,
 `END` without `TO`, `[` not closed on its line, `]` without `[`, a line over
 255 characters, and a word that is neither a primitive nor a procedure of the
 file (a warning: it can come from a file you `READ`).
+
+### 7.11 COMAL 80
+
+COMAL 80 is the second language that runs inside the emulator (see 7.10 for the
+pattern). It is the structured BASIC successor of the Danish schools: `PROC`,
+`FUNC`, `IF`/`ELIF`/`ELSE`/`ENDIF`, `FOR`, `WHILE`, `REPEAT`/`UNTIL`, `LOOP`/
+`EXIT`, `CASE`, `TRAP`/`HANDLER`, and packages (`USE turtle`, `USE graphics`,
+`USE sprites`, `USE sound`, `USE system`, `USE font`, `USE paddles`,
+`USE joysticks`, `USE lightpen`). PageZero supports the COMAL 80 cartridge for
+the C64 (revision 2.01, the Commodore COMAL 80 of 1985).
+
+**Setting up.** The cartridge is commercial software (copyright Commodore Data
+A/S and UniComal ApS; its manual forbids copying it), so PageZero does not
+download it: use `Tools > Tools and Emulators…` (the entry COMAL 80, Locate…) or
+set `images.comal80` to your own cartridge image (`.crt`, or a raw ROM image
+VICE accepts). Without it, Run shows the "Install or Locate…" message.
+COMAL 0.14, the disk-loaded version, is not supported: it loads from a boot
+disk and is not a cartridge, and its licence is not clearly free (the quick
+guide says copyright 1984 COMAL Users Group U.S.A.).
+
+**A project.** Choose the template "COMAL hello", or write:
+
+```toml
+[[targets]]
+name = "main"
+language = "comal"            # also picked by .cml sources
+sources = ["src/main.cml", "src/lib.cml"]   # the first is entered and run; all go on the disk
+```
+
+The output is `build/<name>.d64`; C64 only. `.cml` is the extension of PageZero
+for COMAL sources (`.lst` is not used: it is also what assemblers write).
+
+**Line numbers.** COMAL's `ENTER` command reads a sequential file of numbered
+lines, the file the `LIST "name"` command writes (line numbers 1 to 9999; the
+interpreter's own `AUTO` and `RENUM` are not needed). You write the source
+without line numbers, like Structured BASIC, and the build numbers it:
+`0010`, `0020`, `0030` and so on for every line that is not blank (blank lines
+are dropped; the step is 10, and shrinks to 5, 2 or 1 for a program of over
+999 lines; over 9999 lines is an error pointing at the first line that does
+not fit). A source whose first line already has a line number is passed on as
+it is, with the numbers it has; a line without a number there gets the number
+after the one before it. The leading blanks of a line are removed (COMAL
+indents the listing by itself). The build keeps the map from the numbers back
+to the source lines (`comal.Number`); an error the interpreter prints on the
+screen names its line number, and you read the source line from the table:
+with the plain step, number N is the line N/10 that is not blank. Other
+sources of the target are numbered the same way, from 10 each, and are on
+the disk for `MERGE`.
+
+**What the build does.** Every source goes on the disk as a SEQ file named
+like the source without its extension, in lower case. The text is ASCII,
+lines end in `$0D`, a tab becomes a blank, and a character outside ASCII
+becomes `?` with a warning. Case is kept as you wrote it.
+
+**What Run does.** VICE starts with the cartridge and the disk on unit 8. When
+the screen shows the banner "COMAL 80" (15 seconds at most), PageZero types
+`enter "MAIN"` and Return, then `run` and Return. Errors the interpreter prints
+are not parsed; the debugger does not run COMAL programs.
+
+**Not verified.** These points come from the COMAL 80 manual and were not
+tested against a real cartridge, because the cartridge cannot be downloaded:
+that `ENTER` accepts upper and lower case keywords in the disk file as it does
+at the keyboard, that the typed `run` survives the load that `enter` starts
+(the keyboard buffer holds a few characters), and that the banner is matched
+as "comal 80". The test `TestRealVICEComal` in `internal/vice` runs the whole
+chain with your cartridge when you set `PAGEZERO_VICE_TESTS=1` and
+`PAGEZERO_COMAL=/path/to/cartridge`.
+
+**Editor support.** Colouring (structure words, other orders and package
+procedures, operator words, numbers, strings, `//` comments and line numbers),
+folding of every block (`PROC`, `FUNC`, `IF`, `FOR`, `WHILE`, `REPEAT`, `LOOP`,
+`CASE`, `TRAP`; the one-line forms of `IF`, `FOR` and `WHILE` and an
+`EXTERNAL` procedure are no blocks), the outline and Go to Symbol for `PROC`
+and `FUNC`, completion of the words and of your own procedures, hover, F1 pages
+(English and Polish), and these checks (warnings and errors in the Problems
+panel, never blocking a build): a block that is not closed, a closer that does
+not match, `ELIF`, `ELSE`, `WHEN`, `OTHERWISE` or `HANDLER` outside its block,
+a second `ELSE`, `EXIT` outside `LOOP`, `RETURN` outside `FUNC`, a string that
+is not closed, a character outside ASCII, and in numbered sources a line
+number over 9999, out of order, or missing on some lines.
+
+**Versions.** COMAL 0.14 (disk) has built-in graphics and sprites and no
+`USE`, `IMPORT`, `EXTERNAL`, `TRAP`/`HANDLER`, `RETURN` or `EXIT` in its keyword
+list; the 2.01 cartridge puts graphics (`graphics`, `turtle`), sprites,
+sound, system, font and the control ports in packages that `USE` activates.
 
 ## 8. Projects (`pagezero.toml`)
 

@@ -41,6 +41,7 @@ const (
 	Forth                    // : ... ; and code ... end-code
 	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
 	Logo                     // TO ... END
+	Comal                    // COMAL 80: PROC, FUNC, IF, FOR, WHILE, REPEAT, LOOP, CASE, TRAP blocks
 )
 
 // RulesFor returns the rules for a language ID of package lang. Unknown
@@ -62,6 +63,8 @@ func RulesFor(langID string) Rules {
 		return Forth
 	case "logo":
 		return Logo
+	case "comal":
+		return Comal
 	}
 	return Indent | Braces | Asm
 }
@@ -124,6 +127,10 @@ func classify(line []byte, r Rules) lineInfo {
 	}
 	li.indent = ind
 	body := line[i:]
+	if r&Comal != 0 {
+		comalHints(body, &li)
+		return li
+	}
 	if r&Logo != 0 {
 		if len(body) == 0 || body[0] == ';' {
 			li.blank = true

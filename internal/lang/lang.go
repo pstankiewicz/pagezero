@@ -8,6 +8,7 @@ import (
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/clang"
+	"pagezero/internal/lang/comal"
 	"pagezero/internal/lang/forth"
 	"pagezero/internal/lang/logo"
 	"pagezero/internal/lang/prog8"
@@ -33,6 +34,7 @@ var (
 	Assembly    = Language{ID: "asm", Name: "6502 assembly", Lexer: asm.Lexer{}}
 	Prog8       = Language{ID: "prog8", Name: "Prog8", Lexer: prog8.Lexer{}}
 	Forth       = Language{ID: "forth", Name: "durexForth", Lexer: forth.Lexer{}}
+	Comal       = Language{ID: "comal", Name: "COMAL 80", Lexer: comal.Lexer{}}
 	Logo        = Language{ID: "logo", Name: "C64 Logo", Lexer: logo.Lexer{}}
 	Rascal      = Language{ID: "rascal", Name: "Turbo Rascal", Lexer: rascal.Lexer{}}
 	C           = Language{ID: "c", Name: "C", Lexer: clang.Lexer{}}
@@ -57,6 +59,8 @@ func ForPath(path string) Language {
 		return Forth
 	case ".lgo", ".logo":
 		return Logo
+	case ".cml":
+		return Comal
 	case ".ras", ".tru":
 		return Rascal
 	case ".c", ".h":

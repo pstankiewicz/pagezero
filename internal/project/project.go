@@ -145,6 +145,7 @@ const (
 	LangCart    Language = "cart"
 	LangForth   Language = "forth"
 	LangLogo    Language = "logo" // C64 Logo, runs inside the emulator
+	LangComal   Language = "comal"
 	defaultName          = "main"
 )
 
@@ -573,14 +574,14 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			if t.Language == LangCart {
 				t.Output = "build/" + t.Name + ".crt"
 			}
-			if t.Language == LangForth || t.Language == LangLogo {
+			if t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal {
 				t.Output = "build/" + t.Name + ".d64"
 			}
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth, LangLogo:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth, LangLogo, LangComal:
 		default:
-			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, logo, disk, cart)", t.Language)
+			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, logo, comal, disk, cart)", t.Language)
 		}
 		if t.Dialect != "" {
 			if _, ok := basic.DialectByID(t.Dialect); !ok {
@@ -601,7 +602,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "prj_assembler", fmt.Sprintf("%q (%s)", t.Assembler, strings.Join(Assemblers, ", ")), "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth || t.Language == LangLogo) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth || t.Language == LangLogo || t.Language == LangComal) {
 			add(field+".assembler", "prj_assembler_lang", fmt.Sprintf("%q", t.Language), "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {
@@ -690,7 +691,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 					add(field+".output", "prj_output_cart", "", "a cartridge target writes a .crt file")
 				case (t.Language == LangForth || t.Language == LangLogo) && ext != ".d64":
 					add(field+".output", "prj_output_forth", "", "a forth target writes a .d64 file")
-				case t.Language != LangDisk && t.Language != LangCart && t.Language != LangForth && t.Language != LangLogo && ext != ".prg":
+				case t.Language == LangComal && ext != ".d64":
+					add(field+".output", "prj_output_comal", "", "a comal target writes a .d64 file")
+				case t.Language != LangDisk && t.Language != LangCart && t.Language != LangForth && t.Language != LangLogo && t.Language != LangComal && ext != ".prg":
 					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71, .d81, .t64 or .tap for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {
