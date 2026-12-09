@@ -1888,6 +1888,46 @@ Simons' BASIC and TSB, the guest languages, tunes, SID chips and tile
 exports, the SID panel and SID tools, the graphics editors and the
 Ultimate.
 
+### 8.12 Moving from C64 Studio or CBM prg Studio
+
+`File > Import from C64 Studio / CBM prg Studio...` (command
+`file.importProject`) turns a project of one of these IDEs into a PageZero
+project. Pick the project file, then a folder. An empty or new folder is used
+as it is; a folder with files gets a subfolder named after the project. The
+new project is opened, and `IMPORT.md` in it says what happened. The original
+files are not changed.
+
+What is read:
+
+- **C64 Studio** (`.s64` solution, `.c64` project; the solution names the
+  projects, a project names the files). A solution with several projects
+  becomes one folder with a subfolder and a target per project. The main file
+  of the project becomes the target, its assembler type is mapped (ACME and
+  the C64 Studio assembler to `acme`, DASM, Kick Assembler and 64tass to their
+  IDs; others to `auto` with a warning), the configurations become the
+  profiles `debug` and `release` with their pre-defines (numbers only), the
+  machine type becomes `machine`. Build events, tools and breakpoints are
+  never imported: a project file cannot make PageZero run anything.
+- **CBM prg Studio** (`.cbmprj`). The build list becomes the source list in
+  the same order, the executable name the output. The assembler of CBM prg
+  Studio has its own syntax, so the sources need porting; this is stated in
+  the report.
+- **BASIC files**: the macros inside strings (`{CLR}`, `{HOME}`, `{RVS ON}`,
+  `{RED}`, `{3 DOWN}`, `{DOWN*3}`, `{65}` ...) become the escapes of the
+  BASIC tokenizer (`{clr}`, `{home}`, `{rvon}`, `{red}`, `{3 down}`), capital
+  letters become the lower case letters PageZero uses for the C64's normal
+  letters, and a line that starts with `#` becomes a `;` comment. Unknown
+  macros stay as they are and are counted in the report.
+- **Graphics**: a C64 Studio charset or sprite project (version 2 layout)
+  becomes a `.bin` (8 bytes per character, 64 per sprite) that the built-in
+  editors open; colours, names and layers are lost. Maps, screens and the CBM
+  prg Studio `.cst`, `.spt` and `.scr` files are copied as they are and listed
+  in the report, so you can export them from the old IDE.
+
+Absolute and Windows paths (`C:\dev\x.asm`) are shortened when they lie in
+the folder the project recorded for itself, and refused otherwise; so are
+paths with `..`. Files over 16 MB and project files over 4 MB are refused.
+
 ## 9. The window and the editor
 
 The window is drawn by PageZero, so it looks the same on all three systems.

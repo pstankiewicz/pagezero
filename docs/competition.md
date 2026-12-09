@@ -96,6 +96,10 @@ notes about the other tools, not that it is proven absent from them.
 - Polish and English interface, screen reader accessibility and trusted
   folders (sections 18 and 20).
 - VIC-20 projects (section 8.8).
+- Switching: `file.importProject` imports C64 Studio solutions and projects
+  (`.s64`, `.c64`) and CBM prg Studio projects (`.cbmprj`), including BASIC
+  macros and charset and sprite projects, and writes an `IMPORT.md` report;
+  CBM prg Studio assembler sources still need porting by hand.
 
 ## Where others are ahead
 
