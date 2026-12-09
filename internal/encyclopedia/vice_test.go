@@ -174,6 +174,57 @@ func TestMultiplexerInVICE(t *testing.T) {
 	}
 }
 
+// The double-buffered scroller flips to a complete back buffer: each time
+// flip is about to switch screens, the hidden screen holds rows 0-23 of
+// the shown one, one character to the left, and the shown screen alternates.
+func TestDoubleBufferInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	p := extractStep(t, catalogue(t).Get("smooth-scroll"), "02")
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	l, ok := res.Debug.Lookup("flip")
+	if !ok {
+		t.Fatal("no label flip")
+	}
+	fronts := stops(t, exe, res.Output, uint16(l.Addr), 4, func(ctx context.Context, c *binmon.Client) string {
+		get := func(lo, hi uint16) []byte {
+			m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: lo, End: hi})
+			if err != nil || len(m) != int(hi-lo)+1 {
+				t.Fatalf("read $%04X: %v", lo, err)
+			}
+			return m
+		}
+		front := get(0xfb, 0xfb)[0]
+		shown, back := get(0x0400, 0x07e7), get(0x0c00, 0x0fe7)
+		if front == 1 {
+			shown, back = back, shown
+		}
+		for r := 0; r < 24; r++ {
+			for col := 0; col < 39; col++ {
+				if back[r*40+col] != shown[r*40+col+1] {
+					t.Fatalf("front %d: row %d column %d is $%02X, want $%02X", front, r, col, back[r*40+col], shown[r*40+col+1])
+				}
+			}
+		}
+		return fmt.Sprint(front)
+	})
+	for i := 1; i < len(fronts); i++ {
+		if fronts[i] == fronts[i-1] {
+			t.Fatalf("the shown screen did not alternate: %v", fronts)
+		}
+	}
+}
+
 // sample stops n times at addr and returns the raster line and cycle of
 // each stop as "line:cycle".
 func sample(t *testing.T, exe, prg string, addr uint16, n int) []string {

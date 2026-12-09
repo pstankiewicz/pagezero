@@ -1,0 +1,264 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: smooth-scroll
+order: 41
+title.en: Smooth scrolling and double buffering
+title.pl: Płynne przewijanie i podwójne buforowanie
+summary.en: Scrolling the text screen pixel by pixel with the fine scroll bits of $d016, shifting the characters every eighth frame, and spreading that shift over two frames with a second screen and a flip of $d018.
+summary.pl: Przewijanie ekranu tekstowego piksel po pikselu bitami przesunięcia w $d016, przesuwanie znaków co ósmą ramkę i rozłożenie tego przesunięcia na dwie ramki dzięki drugiemu ekranowi i przełączeniu $d018.
+tags: scrolling, vic-ii, screen, double buffering
+machine: c64
+addresses: $d012, $d016, $d018, $0400-$07e7, $0c00-$0fe7
+mnemonics: lda, sta, dec, eor
+related: screen-clear, charset, raster-irq
+
+== idea.en
+The VIC-II can move the whole text screen 0 to 7 pixels to the right: bits 0-2 of `$d016`. Scrolling left means counting those bits down from 7 to 0 once a frame; at the next step, the characters themselves move one place left and the fine scroll goes back to 7. The pixel moves are free, the character move every eighth frame is the work: 24 rows of 39 bytes.
+
+Bit 3 of `$d016` cleared switches to 38 columns: the border covers the first and the last column, so the new characters appear behind it instead of popping in at the edge.
+
+== idea.pl
+VIC-II potrafi przesunąć cały ekran tekstowy o 0 do 7 pikseli w prawo: bity 0-2 `$d016`. Przewijanie w lewo to odliczanie tych bitów od 7 do 0 raz na ramkę; w następnym kroku same znaki przesuwają się o jedno miejsce w lewo, a przesunięcie wraca na 7. Ruchy o piksel są za darmo, pracą jest przesunięcie znaków co ósmą ramkę: 24 wiersze po 39 bajtów.
+
+Wyzerowany bit 3 `$d016` włącza 38 kolumn: ramka zakrywa pierwszą i ostatnią kolumnę, więc nowe znaki pojawiają się za nią, a nie wyskakują na krawędzi.
+
+== steps.en
+### 1. Fine scroll and a shift every eighth frame
+Once a frame, below the text area, the fine scroll goes one pixel down. When it wraps from 0 to 7, `shift` moves 24 rows one character left (two loops of 12 rows, unrolled with `!for` inside a macro) and `column` writes the new column 39 from a diagonal of the message.
+
+@code 01
+
+The shift takes 9,246 cycles, half of a PAL frame, in one frame of every eight. Started at line 251 it stays ahead of the beam, but a game that needs most of its frames for itself would drop a frame there; with the colour RAM moved too, it would not fit at all.
+
+### 2. Double buffering
+A second screen at `$0c00` is the back buffer. Two frames after a flip, `upper` copies rows 0-11 of the shown screen one character to the left into the back buffer; two frames later, `lower` does rows 12-23 and the new column. When the fine scroll wraps, `flip` points `$d018` at the back buffer, in the same frame and the same place as the `$d016` write. The back buffer is invisible while it is filled, so the copy can run at any time of the frame, and the heaviest frame takes 4,742 cycles instead of 9,246.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Przesunięcie o piksel i przesuwanie znaków co ósmą ramkę
+Raz na ramkę, pod polem tekstu, przesunięcie zmniejsza się o piksel. Gdy przechodzi z 0 na 7, `shift` przesuwa 24 wiersze o znak w lewo (dwie pętle po 12 wierszy, rozwinięte przez `!for` w makrze), a `column` wpisuje nową kolumnę 39 z przekątnej napisu.
+
+@code 01
+
+Przesunięcie trwa 9246 cykli, pół ramki PAL, w jednej ramce na osiem. Uruchomione od linii 251 wyprzedza promień, ale gra, która potrzebuje większości ramek dla siebie, zgubiłaby tu ramkę; z przesuwaniem pamięci kolorów w ogóle by się nie zmieściło.
+
+### 2. Podwójne buforowanie
+Drugi ekran pod `$0c00` to bufor tylny. Dwie ramki po przełączeniu `upper` kopiuje wiersze 0-11 pokazywanego ekranu o znak w lewo do bufora tylnego; dwie ramki później `lower` robi wiersze 12-23 i nową kolumnę. Gdy przesunięcie się zawija, `flip` kieruje `$d018` na bufor tylny, w tej samej ramce i w tym samym miejscu co zapis `$d016`. Bufor tylny jest niewidoczny, gdy się go wypełnia, więc kopiowanie może działać w dowolnej chwili ramki, a najcięższa ramka trwa 4742 cykle zamiast 9246.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- The colour RAM at `$d800` cannot be double buffered: there is only one. Scrollers with colours move the colour RAM in the frame of the flip, racing the beam, or use one colour per row.
+- Write `$d016` and `$d018` in the same frame, outside the text area; otherwise one frame shows the new screen at the old fine scroll, a jump of 8 pixels.
+- The wait for line 250 must also wait for the line to end: a frame with little work comes back to the wait while line 250 is still drawn and would count twice.
+- With a screen at `$0c00`, the sprite pointers move to `$0ff8-$0fff`.
+
+== pitfalls.pl
+- Pamięci kolorów pod `$d800` nie da się podwójnie buforować: jest tylko jedna. Przewijaki z kolorami przesuwają ją w ramce przełączenia, ścigając się z promieniem, albo używają jednego koloru na wiersz.
+- Zapisuj `$d016` i `$d018` w tej samej ramce, poza polem tekstu; inaczej jedna ramka pokaże nowy ekran ze starym przesunięciem, skok o 8 pikseli.
+- Czekanie na linię 250 musi też poczekać na jej koniec: ramka z małą ilością pracy wraca do czekania, gdy linia 250 wciąż jest rysowana, i liczyłaby się dwa razy.
+- Z ekranem pod `$0c00` wskaźniki sprite'ów przenoszą się pod `$0ff8-$0fff`.
+
+== evolution
+evo: 01 test=shift cycles=9246
+en: Shift the whole screen in one frame
+pl: Przesunięcie całego ekranu w jednej ramce
+evo: 02 test=lower cycles=4742
+en: Double buffer: the heavier of the two copy frames
+pl: Podwójny bufor: cięższa z dwóch ramek kopiowania
+
+== refs
+- MOS 6567/6569 VIC-II data sheet: horizontal scroll (XSCROLL), 38-column mode (CSEL), video matrix base in $D018
+- Commodore 64 Programmer's Reference Guide, chapter 3: smooth scrolling and screen memory location
+
+=== steps/01/src/main.asm
+; Smooth scrolling, step 01: fine scroll and a shift every eighth frame
+;
+; The screen scrolls left a pixel a frame. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN  = $0400
+pos     = $fc               ; where in the message the new column starts
+xs      = $fd               ; the fine scroll, 7 to 0
+
+; Copies rows .r0 to .r0+11 of .src one character to the left into .dst.
+!macro copyrows .src, .dst, .r0 {
+        ldx #0
+-
+!for r, .r0, .r0 + 11 {
+        lda .src + r * 40 + 1,x
+        sta .dst + r * 40,x
+}
+        inx
+        cpx #39
+        bne -
+}
+
+; Writes the new column 39 of .dst.
+!macro column .dst {
+        lda pos
+        and #31
+        tax
+!for r, 0, 23 {
+        lda message + r,x
+        sta .dst + r * 40 + 39
+}
+}
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        lda #0
+        sta pos
+        lda #7
+        sta xs
+main    lda #250            ; below the text area
+-       cmp $d012
+        bne -
+-       cmp $d012           ; and until that line is over
+        beq -
+        dec xs
+        lda xs
+        and #7
+        sta xs
+        ora #%11000000      ; 38 columns
+        sta $d016
+        lda xs
+        cmp #7
+        bne main
+        jsr shift
+        jmp main
+
+; @test "shift" call shift mem[$fc]=0 mem[$0401]=$41 expect mem[$0400]=$41 mem[$0427]=$13 cycles=9246
+shift   +copyrows SCREEN, SCREEN, 0
+        +copyrows SCREEN, SCREEN, 12
+        +column SCREEN
+        inc pos
+        rts
+
+message !scr "smooth scrolling with pagezero. smooth scrolling with pagezero. "
+
+=== steps/02/src/main.asm
+; Smooth scrolling, step 02: double buffering
+;
+; The same scroll; the shift is copied into a second screen over two
+; frames and shown by switching $d018. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN0 = $0400             ; $d018 = $15
+SCREEN1 = $0c00             ; $d018 = $35
+front   = $fb               ; the screen shown: 0 or 1
+pos     = $fc
+xs      = $fd
+
+; Copies rows .r0 to .r0+11 of .src one character to the left into .dst.
+!macro copyrows .src, .dst, .r0 {
+        ldx #0
+-
+!for r, .r0, .r0 + 11 {
+        lda .src + r * 40 + 1,x
+        sta .dst + r * 40,x
+}
+        inx
+        cpx #39
+        bne -
+}
+
+; Writes the new column 39 of .dst.
+!macro column .dst {
+        lda pos
+        and #31
+        tax
+!for r, 0, 23 {
+        lda message + r,x
+        sta .dst + r * 40 + 39
+}
+}
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr $e544           ; clear the screen
+        sei
+        ldx #0
+        lda #$20            ; clear the second screen
+-       sta SCREEN1,x
+        sta SCREEN1 + $100,x
+        sta SCREEN1 + $200,x
+        sta SCREEN1 + $2e8,x
+        inx
+        bne -
+        lda #0
+        sta pos
+        sta front
+        lda #$15
+        sta $d018
+        lda #7
+        sta xs
+main    lda #250            ; below the text area
+-       cmp $d012
+        bne -
+-       cmp $d012           ; and until that line is over
+        beq -
+        dec xs
+        lda xs
+        and #7
+        sta xs
+        cmp #7
+        bne +
+        jsr flip            ; the new screen ...
++       lda xs
+        ora #%11000000      ; ... and the fine scroll in the same frame
+        sta $d016
+        lda xs
+        cmp #5
+        bne +
+        jsr upper
++       lda xs
+        cmp #3
+        bne main
+        jsr lower
+        jmp main
+
+flip    lda front
+        eor #1
+        sta front
+        bne +
+        lda #$15
+        sta $d018
+        rts
++       lda #$35
+        sta $d018
+        rts
+
+; @test "upper" call upper mem[$fb]=0 mem[$0401]=$41 expect mem[$0c00]=$41
+upper   lda front
+        beq upper0
+        jmp upper1
+upper0  +copyrows SCREEN0, SCREEN1, 0
+        rts
+upper1  +copyrows SCREEN1, SCREEN0, 0
+        rts
+
+; @test "lower" call lower mem[$fb]=0 mem[$fc]=0 mem[$0791]=$41 expect mem[$0b90]=0 mem[$0f90]=$41 cycles=4742
+lower   lda front
+        beq lower0
+        jmp lower1
+lower0  +copyrows SCREEN0, SCREEN1, 12
+        +column SCREEN1
+        inc pos
+        rts
+lower1  +copyrows SCREEN1, SCREEN0, 12
+        +column SCREEN0
+        inc pos
+        rts
+
+message !scr "smooth scrolling with pagezero. smooth scrolling with pagezero. "
