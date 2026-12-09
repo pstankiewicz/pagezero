@@ -164,7 +164,7 @@ func (s *state) assistCheck(od *openDoc, d *assistDoc) {
 	} else if sbas {
 		d.finds = sbasic.Assist(src, nil)
 	} else {
-		d.finds = basic.Assist(src, basic.DialectForPath(od.doc.Path))
+		d.finds = basic.Assist(src, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 	}
 	d.rel = s.relPath(od)
 	d.rt = keepRuntime(d.rt, d.ver)

@@ -59,7 +59,7 @@ func (s *state) memScan(od *openDoc) (*addrref.Doc, *basic.Dialect) {
 	var dia *basic.Dialect
 	if lang == addrref.LangBasic {
 		head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 2000), nil)
-		dia = basic.ResolveDialect(head, basic.DialectForPath(od.doc.Path))
+		dia = basic.ResolveDialect(head, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 	}
 	if od.memDoc != nil && od.memDoc.Version() == od.doc.Buf.Version() && od.memLang == lang {
 		return od.memDoc, dia
@@ -128,12 +128,11 @@ func (s *state) memRefs(od *openDoc, off int) []addrref.Ref {
 	if doc == nil {
 		return nil
 	}
-	if dia.IsMachine() {
-		// BASIC 3.5 and 7.0 address the memory of a Plus/4 or a C128, which
-		// the project machine's documentation does not describe.
-		if _, ok := memdoc.For(dia.Machine().ID); !ok {
-			return nil
-		}
+	if dia.IsMachine() && dia.Machine().ID != s.machineProfile().ID {
+		// BASIC 3.5 and 7.0 address the memory of a Plus/4 or a C128; in a
+		// project for another machine the documentation at hand is not
+		// theirs.
+		return nil
 	}
 	return doc.Resolve(od.doc.Buf, off, s.memEnv(), dia)
 }

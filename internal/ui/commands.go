@@ -370,7 +370,7 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindBadSIDChips:
 		return s.tr.TF("status_sid_chips", map[string]any{"Why": s.chipErrText(st.Err)})
 	case ide.KindNotC64:
-		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName})
+		return s.tr.TF("status_not_c64", map[string]any{"Name": st.DialectName, "Machine": st.DialectMachine, "Project": st.MachineName})
 	case ide.KindC64Only:
 		data := map[string]any{"Name": st.DialectName, "Machine": st.MachineName}
 		switch st.C64Only {

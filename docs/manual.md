@@ -47,6 +47,7 @@ Contents:
     - 8.6 [Incremental build](#86-incremental-build)
     - 8.7 [One file for a project (`.pzproj`) and portability](#87-one-file-for-a-project-pzproj-and-portability)
     - 8.8 [VIC-20 projects](#88-vic-20-projects)
+    - 8.9 [Plus/4 and C128 projects](#89-plus4-and-c128-projects)
 9. [The window and the editor](#9-the-window-and-the-editor)
     - 9.1 [The Git panel](#91-the-git-panel)
 10. [The 6502 panel, memory map and gutter](#10-the-6502-panel-memory-map-and-gutter)
@@ -363,7 +364,9 @@ quotes so that backslashes stay as they are). Check with `which x64sc`
 A VIC-20 project ([section 8.8](#88-vic-20-projects)) runs in VICE's `xvic`,
 found the same way: the setting `vice.vic20`, else the plain name `xvic`
 (`xvic.exe`) in `PATH` and the folders above. `xvic` comes with every VICE
-install.
+install. Plus/4 and C128 projects ([section 8.9](#89-plus4-and-c128-projects))
+use `xplus4` (setting `vice.plus4`) and `x128` (setting `vice.c128`) the
+same way.
 
 **ROMs.** PageZero ships no ROM. When a feature needs a ROM image, PageZero
 reads it from the data directory of the same VICE installation, from the
@@ -455,6 +458,8 @@ language = ""                 # "en" or "pl"; empty means the system language (s
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
 vic20 = "/path/to/xvic"       # the emulator for the machine "vic20" (section 8.8)
+plus4 = "/path/to/xplus4"     # the emulator for the machine "plus4" (section 8.9)
+c128 = "/path/to/x128"        # the emulator for the machine "c128" (section 8.9)
 
 [emulator]
 video = "pal"                 # "pal" (default) or "ntsc"
@@ -559,7 +564,7 @@ On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
-stops with a run time error, on by default) and the program paths: VICE (`x64sc`, and `xvic` for the VIC-20), Java, `KickAss.jar`, ACME,
+stops with a run time error, on by default) and the program paths: VICE (`x64sc`, `xvic` for the VIC-20, `xplus4` for the Plus/4 and `x128` for the C128), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
 sidreloc, clangd and git. Click a row to select it. For a program, type the
 path in the field and press Enter or Save, or press **Detect**: PageZero looks
@@ -1006,6 +1011,8 @@ A music entry (`[[music]]`) lists a tune of the project ([section 15.5](#155-mus
 | Intro with music and a logo | nothing |
 | 8K cartridge, EasyFlash cartridge with two banks | nothing |
 | VIC-20 machine code (hello), with a choice of RAM expansion | nothing (VICE's `xvic` to run) |
+| Plus/4 BASIC 3.5 (bouncing ball), Plus/4 machine code (hello) | nothing (VICE's `xplus4` to run) |
+| C128 BASIC 7.0 (bouncing ball), C128 machine code (hello) | nothing (VICE's `x128` to run) |
 
 The templates that need a compiler or Java were not built here with those
 tools; the ones that need nothing build with the built-in tools.
@@ -1175,6 +1182,69 @@ run time watch of a plain run and debugging BASIC line by line (a BASIC
 program runs, but `Debug` says that BASIC is debugged on the C64 only). 6502
 tests run without the C64 ROMs, so a test that calls a ROM routine is
 marked "needs the ROMs" or reports a jump into empty memory.
+
+### 8.9 Plus/4 and C128 projects
+
+A project with `machine = "plus4"` builds for the Commodore Plus/4 (also the
+C16 and C116 with enough RAM) and runs in VICE's `xplus4`; one with
+`machine = "c128"` builds for the Commodore 128 in C128 mode and runs in
+`x128` ([section 5](#5-vice-and-the-roms)). The C128's C64 mode is a C64: a
+project for it says `machine = "c64"`. Set the programs in `File > Settings` or in
+`settings.toml` (`[vice] plus4 = ...`, `c128 = ...`); without them PageZero
+looks for `xplus4` and `x128` where it looks for `x64sc`.
+
+- **BASIC.** A `.bas` file of a Plus/4 project is BASIC 3.5, of a C128
+  project BASIC 7.0, without a `#dialect` line: the editor, the checks, the
+  help and the build all read it so. It is tokenized for `$1001` (Plus/4) or
+  `$1C01` (C128; a target can set `basic_start = 0x4001` for a program saved
+  after `GRAPHIC`). `dialect = "v2"` or `#dialect v2` takes plain BASIC V2,
+  which both machines run. BASIC 7.0 in a Plus/4 project (or 3.5 in a C128
+  one) keeps its own machine's load address; the build notes it and `Run`
+  says which machine the program is for.
+- **Machine code.** The program sets its own load address. The templates
+  `Plus/4 machine code (hello)` and `C128 machine code (hello)`
+  ([section 8.3](#83-templates)) start with a `10 SYS` line at `$1001`
+  (`SYS 4109`) and `$1C01` (`SYS 7181`). On the C128, `SYS` calls the code
+  with BASIC, the KERNAL and the I/O switched in (`$FF00 = $00`).
+- **Run.** PageZero starts `xplus4` with `-model plus4` or `plus4ntsc`, and
+  `x128` with `-model c128` or `ntsc` and `+go64` (so a C64-mode setting
+  saved in VICE never starts the machine as a C64). A `.prg` is autostarted
+  as on the C64.
+- **Debug.** Machine code is debugged as on the C64: breakpoints, stepping,
+  watchpoints, memory, call stack, history, profiler and heat map. The
+  binary monitor's banks are those of the emulator: on the C128 the memory
+  views read `cpu` (what the CPU sees now), `ram` (RAM bank 0) and `io`; on
+  the Plus/4 `cpu`, `ram` and `io`.
+- **Memory documentation.** F1 and the hover describe the machine's own
+  cells, in English and Polish: on the Plus/4 the zero page cells, vectors
+  and buffers that matter, the attribute and screen memory at `$0800` and
+  `$0C00`, the BASIC 3.5 and KERNAL ROMs with the jump table (also `PRIMM`
+  and `MONITOR`), the TED (`$FF00-$FF1F`, every bit), the ROM/RAM switch at
+  `$FF3E`/`$FF3F`, the ACIA and the 6529 latches; on the C128 the zero page
+  (`JSRFAR` parameters, `MODE`, the BASIC pointers of banks 0 and 1), the
+  memory map of bank 0 (screen at `$0400`, BASIC stack, sprite shapes,
+  function keys, free RAM at `$1300`), the BASIC 7.0, editor and KERNAL ROMs
+  with the C128 jump table, the VIC-II with the VIC-IIe's `$D02F` and
+  `$D030`, the SID, the MMU at `$D500` and `$FF00`, the VDC ports at
+  `$D600`/`$D601` and the CIAs. Neither machine banks through `$01`: the
+  documentation shows the power-on configuration and says how the TED or the
+  MMU switches it.
+- **Memory map, I/O panel, completion.** The memory map shows the
+  machine's ROM and I/O areas in the power-on configuration (a program under
+  a ROM is marked so) and has no `$01` to step. The I/O panel and the
+  completion of register names (`TED_EXTCOL`, `MMU_CR`, `VDC_VDCADR`) use the
+  machine's chips. The timing is the TED's (114 cycles, 312 lines PAL, 262
+  NTSC; the cycles the TED takes on character rows are not counted) or the
+  VIC-IIe's at 1 MHz (as the C64).
+
+What is for the C64 only and is off in Plus/4 and C128 projects is the same
+as for the VIC-20 ([section 8.8](#88-vic-20-projects)): C and Prog8, MOSpeed,
+ca65, packing, cartridges, Simons' BASIC and TSB, tunes, SID chips and tile
+exports, the SID panel and SID tools, the graphics editors and the picture
+import, the Ultimate, the C64 screen, SID and graphics tabs of the debugger,
+the run time watch of a plain run and debugging BASIC line by line. The
+machine code assistant leaves out its checks that know the C64's memory map
+(writes under its ROMs, its interrupt sources, segments over its ROMs).
 
 ## 9. The window and the editor
 
@@ -3542,8 +3612,8 @@ These items of the design are not implemented in this version:
 - Disk images: decoding turbo tape formats (they show as unknown blocks) and
   writing them; a `.tap` is written, not edited (a `.t64` is edited in the
   disk tab).
-- Other machines than the C64 and the VIC-20 (the C128 and the Plus/4 are
-  syntax only: their BASIC is tokenized, nothing runs).
+- Other machines than the C64, the VIC-20, the Plus/4 and the C128 (C128
+  mode); the C128's VDC screen and its Z80 are not shown by the debugger.
 - In the Git panel: moving submodules and interactive rebase (listing,
   updating, adding and removing submodules, cherry-pick and revert are done).
 - Apple notarization and Windows code signing.
@@ -3569,6 +3639,10 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   repositories and a local bare repository (`file://`), including a server that
   asks for a login. Real GitHub or ssh logins, credential helpers and Git for
   Windows were not tried.
+- **Plus/4 and C128** projects were run against VICE 3.10's `xplus4` and
+  `x128` on macOS (the templates under the debugger, a BASIC program of each
+  machine, documented cells read back from the running machine). Real
+  machines were not tried.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and

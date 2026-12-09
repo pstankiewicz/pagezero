@@ -272,6 +272,9 @@ func portList(ps []int) string {
 // rolesLine is the one-line summary of the hover: which layer shows for
 // which values of the processor port. Empty when only one layer can show.
 func (s *Set) rolesLine(c Cell, o Options) string {
+	if s.banking != "" {
+		return "" // one configuration only; the full text has the note
+	}
 	order, ports := groupRoles(c)
 	if len(order) < 2 {
 		return ""
@@ -289,6 +292,10 @@ func (s *Set) rolesTable(c Cell, o Options) string {
 		return ""
 	}
 	l := o.L
+	if s.banking != "" {
+		order, _ := groupRoles(c)
+		return l.bankingNote(s.banking, map[string]any{"Layer": l.layerLabel(order[0])})
+	}
 	if order, _ := groupRoles(c); len(order) == 1 {
 		// The same layer in every setting: one line says so.
 		return l.TF("memdoc_always", map[string]any{"Layer": l.layerLabel(order[0])})

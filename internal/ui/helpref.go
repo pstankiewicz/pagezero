@@ -32,7 +32,7 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 	switch od.doc.Lang.ID {
 	case "basic":
 		head := od.doc.Buf.Slice(0, min(od.doc.Buf.Len(), 2000), nil)
-		d := basic.ResolveDialect(head, basic.DialectForPath(od.doc.Path))
+		d := basic.ResolveDialect(head, basic.DialectForMachine(od.doc.Path, s.machineProfile()))
 		l := basic.CrunchDialect(text, d)
 		pc, ok := l.PieceAt(col)
 		if !ok || pc.Kind != basic.PieceKeyword {

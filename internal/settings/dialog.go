@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"strings"
 
 	"pagezero/internal/machine"
 )
@@ -12,7 +13,8 @@ import (
 // ToolKey describes one program setting the dialog shows.
 type ToolKey struct {
 	// ID is the TOML key in [tools], or "vice" for the [vice] entry of the
-	// default machine (c64) and "vice_vic20" for the VIC-20's.
+	// default machine (c64) and "vice_<machine>" for another machine's
+	// ("vice_vic20", "vice_plus4", "vice_c128").
 	ID string
 	// Program is the plain name looked up by Detect.
 	Program string
@@ -22,6 +24,8 @@ type ToolKey struct {
 var ToolKeys = []ToolKey{
 	{"vice", machine.Default().ViceBinary},
 	{"vice_vic20", machine.VIC20.ViceBinary},
+	{"vice_plus4", machine.Plus4.ViceBinary},
+	{"vice_c128", machine.C128.ViceBinary},
 	{"java", "java"},
 	{"kickass_jar", "KickAss.jar"},
 	{"acme", "acme"},
@@ -57,8 +61,8 @@ func (s Settings) Tool(id string) string {
 	switch id {
 	case "vice":
 		return s.Vice[machine.Default().ID]
-	case "vice_vic20":
-		return s.Vice[machine.VIC20ID]
+	case "vice_vic20", "vice_plus4", "vice_c128":
+		return s.Vice[strings.TrimPrefix(id, "vice_")]
 	case "java":
 		return t.Java
 	case "kickass_jar":
@@ -96,7 +100,7 @@ func (s Settings) Tool(id string) string {
 }
 
 // SetTool writes one program setting of the dialog: [tools] <id>, or
-// [vice] c64 for "vice", [vice] vic20 for "vice_vic20". An empty value means "look it up in PATH".
+// [vice] c64 for "vice", [vice] vic20 for "vice_vic20" (and so on). An empty value means "look it up in PATH".
 func SetTool(path, id, value string) error {
 	known := false
 	for _, k := range ToolKeys {
@@ -112,8 +116,8 @@ func SetTool(path, id, value string) error {
 	if id == "vice" {
 		table, key = "vice", machine.Default().ID
 	}
-	if id == "vice_vic20" {
-		table, key = "vice", machine.VIC20ID
+	if m, ok := strings.CutPrefix(id, "vice_"); ok {
+		table, key = "vice", m
 	}
 	return editSettingsText(path, func(text string) (string, error) {
 		return setTableKey(text, table, key, tomlString(value)), nil

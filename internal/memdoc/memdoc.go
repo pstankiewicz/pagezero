@@ -150,6 +150,7 @@ func (m *Mirror) Fold(addr uint16) uint16 { return m.Lo + (addr-m.Lo)%m.Period }
 type Set struct {
 	Machine string
 	Profile machine.Profile
+	banking string // see Source.Banking
 
 	layers  map[Layer][]*Entry // sorted by Lo, no overlaps inside a layer
 	mirrors []Mirror
@@ -224,6 +225,12 @@ type File struct {
 type Source struct {
 	// Files are the data files, in the order they are read.
 	Files []File
+	// Banking is the message ID of the note on a machine whose banking is
+	// no processor port (the Plus/4, the C128): its cells are documented
+	// for the power-on configuration, and the note replaces the table of
+	// the processor port settings. It takes {{.Layer}}, the layer the CPU
+	// sees after power-on. Empty for the C64.
+	Banking string
 }
 
 var (

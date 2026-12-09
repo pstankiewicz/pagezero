@@ -172,6 +172,14 @@ func (s *state) templateTitle(id string) string {
 		return s.tr.T("template_cart_easyflash_title")
 	case "vic20-asm":
 		return s.tr.T("template_vic20_asm_title")
+	case "plus4-basic":
+		return s.tr.T("template_plus4_basic_title")
+	case "plus4-asm":
+		return s.tr.T("template_plus4_asm_title")
+	case "c128-basic":
+		return s.tr.T("template_c128_basic_title")
+	case "c128-asm":
+		return s.tr.T("template_c128_asm_title")
 	}
 	return id
 }
@@ -204,6 +212,14 @@ func (s *state) templateDesc(id string) string {
 		return s.tr.T("template_cart_easyflash_desc")
 	case "vic20-asm":
 		return s.tr.T("template_vic20_asm_desc")
+	case "plus4-basic":
+		return s.tr.T("template_plus4_basic_desc")
+	case "plus4-asm":
+		return s.tr.T("template_plus4_asm_desc")
+	case "c128-basic":
+		return s.tr.T("template_c128_basic_desc")
+	case "c128-asm":
+		return s.tr.T("template_c128_asm_desc")
 	}
 	return ""
 }

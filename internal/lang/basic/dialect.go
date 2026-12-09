@@ -108,6 +108,17 @@ func DialectForPath(path string) *Dialect {
 	return V2
 }
 
+// DialectForMachine is the dialect of a file of a project for machine m
+// when the source has no #dialect directive: the one of its extension
+// (Simons' BASIC, TSB), else the machine's own BASIC (BASIC 3.5 on the
+// Plus/4, 7.0 on the C128, V2 on the C64 and the VIC-20).
+func DialectForMachine(path string, m machine.Profile) *Dialect {
+	if d := DialectForPath(path); !d.IsV2() {
+		return d
+	}
+	return DialectFor(m)
+}
+
 // IsV2 reports whether d adds no words to BASIC V2 and keeps its tokens.
 func (d *Dialect) IsV2() bool { return d == nil || (len(d.words) == 0 && d.mt == nil) }
 
