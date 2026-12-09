@@ -487,6 +487,12 @@ func buildAsm(ctx context.Context, p *project.Project, t *project.Target, source
 	if kind == toolchain.KickAss && !opts.Trusted {
 		return ErrNeedsTrust
 	}
+	// ca65 links with cc65's C64 or X16 layout ($0801); no MEGA65 layout
+	// was checked, so a MEGA65 target is refused rather than built at the
+	// wrong address.
+	if kind == toolchain.CA65 && MachineCPU(p) == toolchain.CPU45GS02 {
+		return toolchain.NewKeyed("bld_c64_only", "ca65", "build: ca65 is not set up for the MEGA65 (its layouts load at $0801)")
+	}
 	if kind.IsBuiltin() {
 		return buildZPAsm(ctx, p, kind, t, sources, output, defines, res)
 	}

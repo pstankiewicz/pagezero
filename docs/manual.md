@@ -1790,6 +1790,90 @@ MOSpeed, packing, cartridges, Simons' BASIC and TSB, tunes, SID chips and
 tile exports, the SID panel and SID tools, the graphics editors, the
 Ultimate and everything of PageZero's debugger (see Debug above).
 
+### 8.11 MEGA65 projects
+
+A project with `machine = "mega65"` builds for the MEGA65 and runs in
+`xmega65`, the MEGA65 emulator of the Xemu project (not VICE; GPL-2.0,
+github.com/lgblgblgb/xemu). Set the program in `File > Settings`
+(`xmega65 (MEGA65)`) or in `settings.toml` as `[vice] mega65 = "..."`;
+without it PageZero looks for `xmega65` in `PATH` and the usual folders.
+The Tools window installs the Xemu build 20261205130457 for Windows (x64
+zip) and macOS (universal zip), each checked against its pinned SHA-256;
+on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
+
+- **ROM.** xmega65 needs a MEGA65 ROM, and the ROM is never part of
+  PageZero. `MEGA65.ROM` is copyrighted: copy it from your MEGA65's SD card
+  or download it from files.mega65.org with your MEGA65 account, and set
+  `[images] mega65_rom = "/path/MEGA65.ROM"` (or locate it in the Tools
+  window, entry `MEGA65 ROM`). Without it Run is refused and the status bar
+  names the key. The free Open-ROMs (github.com/MEGA65/open-roms,
+  `bin/mega65.rom`, LGPL-3.0) load too, but run C64-mode programs only, not
+  BASIC 65 or programs at `$2001`; PageZero does not install them for you.
+- **CPU.** The MEGA65 has a 45GS02 (the 65CE02 of the C65 with 32-bit
+  extensions). The built-in assembler takes all of it without a `!cpu`
+  line: the Z and B registers (`LDZ`, `STZ` (which stores Z), `TAB`, `TAZ`
+  ...), 16-bit branches (`LBNE`, `LBRA`, `BSR`), the word instructions
+  (`INW`, `DEW`, `ASW`, `ROW`, `PHW #word`), `(zp),Z`, `(d,SP),Y`, `MAP` and
+  `EOM`, the flat 32-bit pointers `[zp],Z` (written with the `$EA` prefix)
+  and the quad instructions on Q = A, X, Y, Z (`LDQ`, `STQ`, `ADCQ`, `ASLQ`
+  ..., written with the `$42 $42` prefix). In a C64 project they are errors
+  that name the CPU line to use (`!cpu m65`). ACME gets `--cpu m65` and
+  64tass `--m45gs02`; the built-in assembler's encoding of every opcode was
+  checked against ACME 0.97. Kick Assembler and DASM build too, as plain
+  6502 code. The 45GS02 is used for the gutter's sizes and cycle counts
+  (the MEGA65 Book's table, at 40.5 MHz; the C64 and C65 speeds differ),
+  the hover and cycle tip, completion, the listing preview and the
+  disassembly of a binary file or PRG (the prefixes are decoded). F1 has a
+  page for each 45GS02 instruction, with the prefixed opcodes in the table,
+  in English and Polish.
+- **BASIC.** A `.bas` file of a MEGA65 project is BASIC 65 without a
+  `#dialect` line (also `#dialect basic65`, `mega65`, `basic10` or `c65`):
+  BASIC V2, the C65's BASIC 10 words and the MEGA65's own, tokenized as
+  the ROM does (single bytes from `$CC`, then `$CE nn` and `$FE nn`), and
+  checked byte for byte against VICE's `petcat -w65`. The program loads at
+  `$2001`. The editor colours the words and completion offers them; F1 has
+  a page for the main ones (`BORDER`, `BACKGROUND`, `FOREGROUND`, `SLEEP`,
+  `BANK`, `SPEED`, `DO`/`LOOP`, `BEGIN`/`BEND`, the disk, sound, sprite and
+  drawing words, `WPOKE`, `DMA` and more), in English and Polish; the other
+  words have no page yet.
+- **Run.** PageZero starts `xmega65 -besure -fastboot -rom <ROM> -prg
+  <file>`, in the project folder, with `-nosound` when the sound is off.
+  Xemu picks the mode from the load address: `$2001` starts the program in
+  MEGA65 mode, `$0801` in C64 mode. Its output is kept to the last 8 KB.
+  Shift+F5 stops it, a second run replaces it and Restart Program starts it
+  again with the last build. xmega65 takes a PRG only here: a disk or
+  cartridge target is refused.
+- **Debug.** Not available. Xemu's only remote interface for the MEGA65 is
+  the `uartmon` serial monitor: on Windows it listens on a TCP port of every
+  network interface (PageZero's monitors listen on 127.0.0.1 only), and it
+  takes one breakpoint. PageZero therefore runs MEGA65 programs and does
+  not debug them: `Debug` is refused with a message, and so is debugging
+  BASIC line by line.
+- **Memory documentation.** F1 and the hover describe the MEGA65's cells
+  in MEGA65 mode, in English and Polish: the processor port at `$00`/`$01`,
+  the zero page, stack, system area and screen (`$0800`), the BASIC 65
+  program area `$2001`-`$F6FF`, the I/O area in MEGA65 I/O mode (VIC-II and
+  the VIC-III/VIC-IV registers up to `$D07F` with the screen, colour and
+  character pointers and the CPU speed bits, the palette RAM, the four SIDs
+  at `$D400`-`$D47F`, DMAgic at `$D700`, the hardware multiplier and
+  divider at `$D768`, colour RAM and the CIAs) and the KERNAL window with
+  the C64 jump table. The 28-bit address space and `MAP` banking are not
+  modelled; the other I/O blocks are documented as areas that point to the
+  MEGA65 Book.
+- **Memory map and completion.** The memory map shows the I/O and KERNAL
+  windows and the reserved areas; completion of register names (`KEY`,
+  `VIC4_CTRLC`, `ADDRLSBTRIG`, `MULTINA0`) uses the MEGA65's chips.
+- **Templates.** `MEGA65 BASIC 65 (hello)` and `MEGA65 machine code (45GS02
+  hello)`, which writes its text into the screen through a 32-bit pointer
+  (`LDQ`, `STQ`, `STA [zp],Z`) ([section 8.3](#83-templates)).
+
+What is for the C64 only is off in a MEGA65 project as on the VIC-20
+([section 8.8](#88-vic-20-projects)), and so are C, ca65, TRSE and
+everything of PageZero's debugger: Prog8, MOSpeed, packing, cartridges,
+Simons' BASIC and TSB, the guest languages, tunes, SID chips and tile
+exports, the SID panel and SID tools, the graphics editors and the
+Ultimate.
+
 ## 9. The window and the editor
 
 The window is drawn by PageZero, so it looks the same on all three systems.
@@ -4252,12 +4336,16 @@ These items of the design are not implemented in this version:
   writing them; a `.tap` is written, not edited (a `.t64` is edited in the
   disk tab).
 - Other machines than the C64, the VIC-20, the Plus/4, the C128 (C128
-  mode) and the Commander X16; the C128's VDC screen and its Z80 are not
+  mode), the Commander X16 and the MEGA65; the C128's VDC screen and its Z80 are not
   shown by the debugger.
 - Debugging Commander X16 programs in PageZero: x16emu has no remote
   interface, so `Debug` starts x16emu's own debugger
   ([section 8.10](#810-commander-x16-projects)). oscar64 and llvm-mos for
   the X16, and 65C02 cycle counts in the gutter.
+- Debugging MEGA65 programs: xmega65's only remote interface (`uartmon`)
+  is not safe to use from PageZero ([section 8.11](#811-mega65-projects)).
+  C and ca65 for the MEGA65, its 28-bit address space and `MAP` banking in
+  the memory documentation, and F1 pages for every BASIC 65 word.
 - In the Git panel: moving submodules and interactive rebase (listing,
   updating, adding and removing submodules, cherry-pick and revert are done).
 - Apple notarization and Windows code signing.
@@ -4294,6 +4382,14 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   templates build, load from `-prg`, run (the BASIC one loops, the machine
   code one returns to `READY.`), and `-debug <addr>` is accepted and stops at
   the breakpoint. Screen contents were not compared.
+- **MEGA65** projects were built with the built-in assembler (every
+  45GS02 opcode, also the prefixed ones, compared with ACME 0.97 `--cpu
+  m65`); the BASIC 65 tokens were compared with VICE 3.10's `petcat -w65`.
+  xmega65 of the Xemu build 20261205130457 (macOS, arm64) was started for
+  real with PageZero's options (`PAGEZERO_MEGA65_TESTS=1`, with the free
+  Open-ROMs and a C64-mode program) and stopped again. The MEGA65 ROM
+  itself (`MEGA65.ROM`) was not available, so BASIC 65 programs and the
+  templates were not run in the emulator, and no real MEGA65 was tried.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and
