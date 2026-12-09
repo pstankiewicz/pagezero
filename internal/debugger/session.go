@@ -106,6 +106,9 @@ type Options struct {
 	// routine in the KERNAL ROM ($E38B). With the BASIC V2 ROM visible the
 	// default hooks are used, which are exact (see basicLineHook).
 	BasicByCurLin bool
+	// Rewind records the timeline that the reverse commands (StepBack,
+	// StepBackOver, RunBack, RewindTo) go back in; off by default.
+	Rewind RewindOptions
 }
 
 // Session is a debugging session on one VICE instance.
@@ -147,6 +150,9 @@ type Session struct {
 	wc         *writeCount // the exact write count, or nil
 	cache      memCache
 	exitErr    error
+
+	rw     *rwState                   // the rewind timeline; nil when off
+	replay atomic.Pointer[replayWait] // set while a rewind drives the CPU
 
 	events *pump
 	done   chan struct{}
@@ -192,6 +198,9 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		cache:    memCache{pages: map[cacheKey][]byte{}},
 	}
 	s.dset.Store(&debugSet{lines: opt.Lines, basic: opt.BasicLines, table: opt.LineTable})
+	if opt.Rewind.Enabled {
+		s.rw = newRWState(opt.Rewind)
+	}
 	b, err := s.bind(ctx, c, opt.Halted)
 	if err != nil {
 		return nil, err
@@ -205,6 +214,15 @@ func Attach(ctx context.Context, c *binmon.Client, opt Options) (*Session, error
 		}
 	}
 	go s.loop(b)
+	if s.rw != nil {
+		every := opt.Rewind.Every
+		if every == 0 {
+			every = DefaultRewindEvery
+		}
+		if every > 0 {
+			go s.rwTicker(every)
+		}
+	}
 	return s, nil
 }
 
@@ -319,6 +337,7 @@ func (s *Session) Close() {
 	b.detach.Store(true)
 	s.finish()
 	s.events.abort()
+	s.rwClose()
 	if s.opt.History != nil {
 		closeSource(s.opt.History)
 	}
@@ -517,6 +536,9 @@ func (s *Session) loop(b *binding) {
 			s.report(err)
 			continue
 		}
+		if s.routeReplay(b, ev) {
+			continue // a rewind drives the CPU: its stops are its own
+		}
 		switch e := ev.(type) {
 		case binmon.CheckpointHit:
 			if e.Checkpoint.Hit {
@@ -570,6 +592,7 @@ func (s *Session) onResumed(b *binding) {
 	s.cpuHalted = false
 	external := s.state == Stopped
 	if external { // something outside the session resumed the CPU
+		s.rwBeforeRun()
 		s.state = Running
 		s.cache.invalidate()
 		s.op = nil

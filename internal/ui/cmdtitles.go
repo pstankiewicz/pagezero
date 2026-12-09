@@ -212,6 +212,14 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_stepInto")
 	case ide.CmdStepOut:
 		return s.tr.T("cmd_stepOut")
+	case ide.CmdStepBack:
+		return s.tr.T("cmd_debug_stepBack")
+	case ide.CmdStepBackOver:
+		return s.tr.T("cmd_debug_stepBackOver")
+	case ide.CmdRunBack:
+		return s.tr.T("cmd_debug_runBack")
+	case ide.CmdRewindList:
+		return s.tr.T("cmd_debug_rewind")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
 	case ide.CmdStepFrame:

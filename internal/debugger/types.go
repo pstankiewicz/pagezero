@@ -50,11 +50,12 @@ const (
 	ReasonBasicError               // the BASIC interpreter raised an error
 	ReasonStart                    // the program reached its start address
 	ReasonBasicVar                 // a watched BASIC variable changed
+	ReasonRewind                   // a rewind command arrived here (see StepBack)
 )
 
 var reasonNames = [...]string{
 	"other", "pause", "breakpoint", "watchpoint", "step", "run to cursor", "BRK", "IRQ", "NMI",
-	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable",
+	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable", "rewind",
 }
 
 func (r Reason) String() string {

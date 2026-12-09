@@ -174,6 +174,12 @@ type Debug struct {
 	// stops with a run time error (BASIC or machine code). On by default;
 	// the error is marked at its source line either way.
 	ErrorHelp bool `toml:"error_help"`
+	// Rewind records a timeline of VICE snapshots while debugging, for Step
+	// Back, Step Back Over, Run Back and the Rewind tab (see
+	// docs/reverse-debugging.md). On by default. RewindMemoryMB bounds the
+	// snapshot files (on disk, not in memory): 0 for 64, 8 to 1024.
+	Rewind         bool `toml:"rewind"`
+	RewindMemoryMB int  `toml:"rewind_memory_mb"`
 }
 
 // Limits of Debug.LivePreviewHz.
@@ -439,7 +445,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true, FastGuestBoot: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Images: map[string]string{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true, Rewind: true}}
 }
 
 // Path returns the location of the settings file for this OS.

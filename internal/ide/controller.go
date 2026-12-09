@@ -1258,6 +1258,9 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	}
 	basic := res.Language == project.LangBASIC || res.Language == project.LangSBASIC
 	opt := debugger.Options{}
+	// Rewind needs the CPU to be the program's: a guest language runs its own
+	// interpreter, whose replay means nothing at the source.
+	opt.Rewind = debugger.RewindOptions{Enabled: set.Debug.Rewind && res.Guest == nil, MemoryBytes: int64(set.Debug.RewindMemoryMB) << 20}
 	if res.Debug != nil {
 		opt.Lines = NewLines(res.Debug)
 		if !basic {

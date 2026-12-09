@@ -19,7 +19,7 @@ func (s *state) dockTabNames() []string {
 		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
 		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
 		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_snapshots"),
-		s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_locals"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"), s.tr.T("dbg_tab_coverage"), s.tr.T("dbg_tab_vic"),
+		s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_locals"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"), s.tr.T("dbg_tab_coverage"), s.tr.T("dbg_tab_vic"), s.tr.T("dbg_tab_rewind"),
 	}
 }
 
@@ -146,6 +146,8 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		return
 	case tabVIC:
 		s.layoutVIC(pp, r)
+	case tabRewind:
+		s.layoutRewind(pp, r)
 		return
 	}
 	if !s.dbgStatus.Stopped() && !(d.have && d.liveSnap && s.liveTab()) {

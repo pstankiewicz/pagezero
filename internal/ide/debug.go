@@ -124,6 +124,8 @@ type DebugStatus struct {
 	Coverage CoverageState
 	// VIC is the VIC-II frame view.
 	VIC VICState
+	// RewindErr is why the last rewind command failed (see Debug.StepBack).
+	RewindErr error
 }
 
 // Stopped reports whether the program is stopped and can be inspected.
@@ -162,6 +164,7 @@ type Debug struct {
 	tline      timelineState
 	cov        covState
 	vic        vicDebugState
+	rwErr      error      // why the last rewind command failed; cleared when the CPU runs
 	watches    *Watches   // the project's watch expressions, or nil
 	marks      *DataMarks // the project's data marks, or nil
 	memo       watchMemo
@@ -207,6 +210,7 @@ func (d *Debug) Status() DebugStatus {
 		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
 		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(), VIC: d.vicStateLocked(),
+		RewindErr: d.rwErr,
 	}
 	// A result is fresh while the stop it ended at is the current one.
 	ds.Measure.Fresh = ds.Measure.Done && d.stop != nil && d.stop.Seq == ds.Measure.Seq
@@ -240,6 +244,7 @@ func (d *Debug) events() {
 		case debugger.EventResumed:
 			d.state = debugger.Running
 			d.err = ""
+			d.rwErr = nil
 		case debugger.EventExited:
 			d.state = debugger.Exited
 			d.gen++
