@@ -115,7 +115,7 @@ en Volume of all sound (low nybble) and the auxiliary colour (high nybble).
 pl Głośność całego dźwięku (młodsza połówka) i kolor dodatkowy (starsza połówka).
 b 7-4 AUX
 en Auxiliary colour of multicolour characters, 0-15 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 light orange, 10 pink, 11 light cyan, 12 light purple, 13 light green, 14 light blue, 15 light yellow).
-pl Kolor dodatkowy znaków wielokolorowych, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 jasnopomarańczowy, 10 różowy, 11 jasnocyjanowy, 12 jasnopurpurowy, 13 jasnozielony, 14 jasnoniebieski, 15 jasnożółty).
+pl Kolor dodatkowy znaków wielokolorowych, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 fioletowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 jasnopomarańczowy, 10 różowy, 11 jasnocyjanowy, 12 jasnofioletowy, 13 jasnozielony, 14 jasnoniebieski, 15 jasnożółty).
 b 3-0 VOLUME
 en Volume of all voices, 0-15.
 pl Głośność wszystkich głosów, 0-15.
@@ -125,13 +125,13 @@ en Border colour, reverse mode and background colour. POKE 36879,8 gives a black
 pl Kolor ramki, tryb negatywu i kolor tła. POKE 36879,8 daje czarny ekran i ramkę, 27 zwykłe kolory.
 b 7-4 BACKGROUND
 en Background colour, 0-15 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 light orange, 10 pink, 11 light cyan, 12 light purple, 13 light green, 14 light blue, 15 light yellow).
-pl Kolor tła, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 jasnopomarańczowy, 10 różowy, 11 jasnocyjanowy, 12 jasnopurpurowy, 13 jasnozielony, 14 jasnoniebieski, 15 jasnożółty).
+pl Kolor tła, 0-15 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 fioletowy, 5 zielony, 6 niebieski, 7 żółty, 8 pomarańczowy, 9 jasnopomarańczowy, 10 różowy, 11 jasnocyjanowy, 12 jasnofioletowy, 13 jasnozielony, 14 jasnoniebieski, 15 jasnożółty).
 b 3 NORMAL
 en Character mode: 1 = normal, 0 = inverted for the whole screen.
 pl Tryb znaków: 1 = normalny, 0 = negatyw na całym ekranie.
 b 2-0 BORDER
 en Border colour, 0-7 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow).
-pl Kolor ramki, 0-7 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty).
+pl Kolor ramki, 0-7 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 fioletowy, 5 zielony, 6 niebieski, 7 żółty).
 
 @ io 9010-90FF - unused
 en Not used: the VIC answers only at $9000-$900F.

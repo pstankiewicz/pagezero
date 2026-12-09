@@ -304,7 +304,7 @@ pl Znacznik przekroczenia czasu magistrali szeregowej.
 
 @ ram 0286 COLOR var
 en Current text colour, 0-7 (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow).
-pl Bieżący kolor tekstu, 0-7 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 purpurowy, 5 zielony, 6 niebieski, 7 żółty).
+pl Bieżący kolor tekstu, 0-7 (0 czarny, 1 biały, 2 czerwony, 3 cyjan, 4 fioletowy, 5 zielony, 6 niebieski, 7 żółty).
 
 @ ram 0287 GDCOL var
 en Colour of the character under the cursor.

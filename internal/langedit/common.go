@@ -46,8 +46,8 @@ func numberMarkdown(env Env, m machine.Profile, token string, v int) string {
 			md += "\n\n" + env.TF("lang_hover_c64", map[string]any{"Machine": m.ShortName, "What": what})
 		}
 	}
-	if v >= 0 && v <= 15 {
-		md += "\n\n" + env.TF("lang_hover_colour", map[string]any{"Name": colourName(v)})
+	if c := colourHover(env, m, v); c != "" {
+		md += "\n\n" + c
 	}
 	return md
 }
