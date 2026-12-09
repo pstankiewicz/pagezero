@@ -174,6 +174,7 @@ type state struct {
 	mm                     memmapUI // the memory map panel
 	mus                    musicUI  // the music panel (music.go)
 	setd                   settingsUI
+	xt                     xtUI             // the Tools and Emulators window
 	dropTag                struct{ _ byte } // receives dropped files (filedrop.go)
 	dropq                  dropQueue        // files dropped from the OS (nativedrop.go)
 	// afterLoad runs once the project being discovered is loaded (the files
@@ -662,6 +663,7 @@ func (s *state) layout(gtx layout.Context) {
 	s.layoutPetPicker(gtx)
 	s.layoutNewProject(gtx)
 	s.layoutSettings(gtx)
+	s.layoutTools(gtx)
 	s.layoutRecords(gtx)
 	s.layoutTool(gtx)
 	s.layoutModal(gtx)
@@ -726,6 +728,9 @@ func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
 	}
 
 	gtx.Constraints = layout.Exact(size)
+	if lw := s.xtMissingLink(gtx, size); lw > 0 {
+		gtx.Constraints = layout.Exact(image.Pt(size.X-lw, size.Y))
+	}
 	semOnly(gtx, image.Rectangle{Max: size}, sem{label: s.tr.T("a11y_status"), desc: strings.TrimSpace(msg + "   " + strings.Join(right, "   "))})
 	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		// The shell's one text size (see shellTextSp): every size is a set of

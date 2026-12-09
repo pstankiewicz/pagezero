@@ -363,7 +363,7 @@ func (s *state) initMenu() {
 				cmds(ide.CmdGitInit, ide.CmdGitClone))
 		}},
 		{s.tr.T("menu_tools"), func() []menuItem {
-			return join(cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
+			return join(cmds(ide.CmdToolsWindow), sepItem, cmds(ide.CmdToolTable, ide.CmdToolGradient, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc), sepItem,
 				cmds(ide.CmdToolHex, ide.CmdToolDisasm), sepItem,
 				cmds(ide.CmdToolLint, ide.CmdToolLintClear), sepItem,
 				[]menuItem{{label: s.tr.T("menu_scripts"), sub: s.scriptMenu}}, sepItem,

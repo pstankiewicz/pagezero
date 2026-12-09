@@ -63,6 +63,7 @@ func (s *state) registerProjectCommands() {
 	d.On(ide.CmdProjectPortability, func() { s.portCheck(nil) })
 	d.On(ide.CmdProjectPortFix, s.portFixAll)
 	d.On(ide.CmdSettingsOpen, s.openSettings)
+	d.On(ide.CmdToolsWindow, func() { s.openTools("") })
 }
 
 func (s *state) projectCmdTitle(c ide.Command) (string, bool) {
@@ -77,6 +78,8 @@ func (s *state) projectCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_project_portabilityFix"), true
 	case ide.CmdSettingsOpen:
 		return s.tr.T("cmd_settings_open"), true
+	case ide.CmdToolsWindow:
+		return s.tr.T("cmd_tools_window"), true
 	}
 	return "", false
 }
