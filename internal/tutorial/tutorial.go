@@ -68,6 +68,11 @@ type Goal struct {
 	Min     int    `toml:"min"`     // for GoalFile: the least size in bytes
 	NonZero bool   `toml:"nonzero"` // for GoalFile: some byte is not zero (a drawn sprite)
 	Text    string `toml:"text"`    // the goal in words, shown with its check mark
+	// Line is set by the loader on a text goal of a step with a solution: the
+	// user types the code, so the goal holds only when all of the solution is
+	// there and its last line is finished with Enter. Match is then made from
+	// the solution.
+	Line bool `toml:"-"`
 }
 
 // mask is the bits of a memory goal that are compared.
@@ -213,9 +218,17 @@ func parse(b []byte) (*Tutorial, error) {
 		if g.Kind == "" {
 			g.Kind = GoalRead
 		}
+		if g.Kind == GoalText && t.Steps[i].Solution != "" {
+			// The code to type is the solution: no hand-written pattern that
+			// a part of it could satisfy.
+			g.Match, g.Line = SolutionPattern(t.Steps[i].Solution), true
+			if len(g.Match) > MaxFileSize {
+				return nil, fmt.Errorf("step %d: the solution is too long", i+1)
+			}
+		}
 		switch g.Kind {
 		case GoalText:
-			if g.Match == "" || len(g.Match) > MaxMatch {
+			if g.Match == "" || !g.Line && len(g.Match) > MaxMatch {
 				return nil, fmt.Errorf("step %d: a text goal needs a match of up to %d bytes", i+1, MaxMatch)
 			}
 			if g.File != "" && !SafePath(g.File) {
@@ -278,11 +291,32 @@ func SafePath(p string) bool {
 // order. The work is linear in the text for each fragment; the text is cut
 // at MaxBuffer.
 func Match(pattern, text string) bool {
-	if len(text) > MaxBuffer {
-		text = text[:MaxBuffer]
-	}
 	if len(pattern) > MaxMatch {
 		return false
+	}
+	return match(pattern, text, false)
+}
+
+// SolutionPattern makes the pattern of a typed-code goal from the solution:
+// its lines, one fragment each (blank lines left out), in order.
+func SolutionPattern(solution string) string {
+	var lines []string
+	for _, l := range strings.Split(solution, "\n") {
+		if l = squash(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "*")
+}
+
+// MatchLine is Match for typed code: the pattern also has to be finished
+// with Enter, that is, a line break follows the last fragment. A line that
+// is typed only in part, or not yet ended, does not hold.
+func MatchLine(pattern, text string) bool { return match(pattern, text, true) }
+
+func match(pattern, text string, ended bool) bool {
+	if len(text) > MaxBuffer {
+		text = text[:MaxBuffer]
 	}
 	t := squash(text)
 	pos := 0
@@ -296,7 +330,7 @@ func Match(pattern, text string) bool {
 		}
 		pos += i + len(frag)
 	}
-	return true
+	return !ended || strings.IndexByte(t[pos:], '\n') >= 0
 }
 
 // squash lower-cases the text and drops spaces, tabs and carriage returns.
@@ -396,9 +430,9 @@ func (r *Run) met(g Goal, f Facts) bool {
 				return false
 			}
 			data, ok := f.File(g.File)
-			return ok && Match(g.Match, string(data))
+			return ok && r.matchText(g, string(data))
 		}
-		return Match(g.Match, f.Text)
+		return r.matchText(g, f.Text)
 	case GoalFile:
 		if f.File == nil {
 			return false
@@ -453,6 +487,14 @@ func (r *Run) met(g Goal, f Facts) bool {
 		return ok && v&g.mask() == g.Value
 	}
 	return false // GoalRead waits for Next
+}
+
+// matchText checks a text goal: typed code must be complete and ended.
+func (r *Run) matchText(g Goal, text string) bool {
+	if g.Line {
+		return MatchLine(g.Match, text)
+	}
+	return Match(g.Match, text)
 }
 
 // Wants says what the current step needs the window to supply, so it reads

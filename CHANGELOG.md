@@ -17,8 +17,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   session no longer reopens it on the next start. The folder stays in Open
   Recent and nothing is deleted on disk.
 
+### Fixed
+
+- Help > Tutorials: pressing Next on the last step closed the app (a nil
+  pointer in the button row of the panel). The panel now finishes normally.
+- A crash leaves its Go stack in `crash.log` in the PageZero folder (it is
+  removed at a normal exit when empty), since an app started from the Finder
+  has no stderr.
+
 ### Changed
 
+- Help > Tutorials: a step that asks for typed code waits for all of the
+  solution and for Enter at the end of its last line, instead of passing on
+  its first words. The goal line says so.
 - Help > Tutorials: the folder for the tutorial project is picked in the
   native folder window instead of typed. An empty folder is used as it is; a
   folder with files gets the subfolder `pagezero-tutorial-<id>`. Without a

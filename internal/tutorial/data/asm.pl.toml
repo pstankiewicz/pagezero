@@ -17,7 +17,6 @@ solution = """loop    inc $d020
 """
 [step.goal]
 kind = "text"
-match = "inc$d020*jmp"
 text = "W programie jest pętla z INC $D020 i JMP"
 
 [[step]]
@@ -52,7 +51,6 @@ wait    dex
 """
 [step.goal]
 kind = "text"
-match = "dex*bne*jmp"
 text = "Pętla opóźniająca DEX i BNE jest przed JMP"
 
 [[step]]
@@ -103,7 +101,6 @@ forever jmp forever
 """
 [step.goal]
 kind = "text"
-match = "sei*$d011*$d01a*$d012*cli"
 text = "W programie są ustawienia z SEI, $D011, $D01A, $D012 i CLI"
 
 [[step]]
@@ -159,7 +156,6 @@ irq2    lda #$01
 """
 [step.goal]
 kind = "text"
-match = "irq1*sta$d019*jmp$ea81*irq2*sta$d019*jmp$ea81"
 text = "Obie procedury potwierdzają $D019 i wychodzą przez $EA81"
 
 [[step]]
@@ -220,7 +216,6 @@ loop    lda $d012
 """
 [step.goal]
 kind = "text"
-match = "$d015*$d012*inc$d000*jmp"
 text = "Program włącza duszka 0 i porusza go przez INC $D000"
 
 [[step]]
@@ -256,7 +251,6 @@ loop    inx
 """
 [step.goal]
 kind = "text"
-match = "inx*stx$d020*jmp"
 text = "W programie jest pętla licznika"
 
 [[step]]

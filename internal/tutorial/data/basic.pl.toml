@@ -14,7 +14,6 @@ Wpisz ją pod pierwszą linią (albo wstaw rozwiązanie)."""
 solution = '20 print "hello, world"'
 [step.goal]
 kind = "text"
-match = 'print*"hello'
 text = "W programie jest linia z PRINT i twoim tekstem"
 
 [[step]]
@@ -42,7 +41,6 @@ Naciśnij {key:help.symbol} na POKE, by o nim poczytać i wkleić przykład."""
 solution = "30 poke 53280,2:poke 53281,6"
 [step.goal]
 kind = "text"
-match = "poke53280*poke53281"
 text = "Oba kolory są ustawione przez POKE"
 
 [[step]]
@@ -67,7 +65,6 @@ solution = """40 for c=0 to 15
 70 next c"""
 [step.goal]
 kind = "text"
-match = "for*next*next"
 text = "W programie jest pętla FOR z jej NEXT"
 
 [[step]]
@@ -94,7 +91,6 @@ solution = """100 for i=0 to 62:poke 12288+i,255:next i
 140 poke 53269,1"""
 [step.goal]
 kind = "text"
-match = "poke53269"
 text = "Program włącza duszka 0 (POKE 53269)"
 
 [[step]]

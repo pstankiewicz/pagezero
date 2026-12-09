@@ -12,6 +12,7 @@ import (
 	"gioui.org/app"
 
 	"pagezero/internal/audio"
+	"pagezero/internal/crashlog"
 	"pagezero/internal/i18n"
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
@@ -79,6 +80,14 @@ func main() {
 	}
 
 	startCPUProfile()
+
+	// A crash of the app started from the Finder or the Start menu has no
+	// stderr to land on: keep its stack in crash.log in the PageZero folder.
+	if !bench {
+		if cfg := ide.DefaultUserConfig(); cfg != nil {
+			ui.AtExit(crashlog.Install(cfg.Dir))
+		}
+	}
 
 	// Precedence: -lang flag, then [ui] language in settings.toml, then the
 	// system. A bad settings file is reported by the IDE later; here it only

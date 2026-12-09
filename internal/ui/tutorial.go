@@ -467,7 +467,11 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	if r.Met(f) {
 		goal, gc = "[x] ", colAccent
 	}
-	goalLines := langedit.Hover{Markdown: goal + s.tutKeys(st.Goal.Text)}.WrappedLines(cols, 4)
+	goalText := s.tutKeys(st.Goal.Text)
+	if st.Goal.Line {
+		goalText += " " + s.tr.T("tut_enter")
+	}
+	goalLines := langedit.Hover{Markdown: goal + goalText}.WrappedLines(cols, 5)
 	if st.Goal.Kind == tutorial.GoalMem && !f.MemActive {
 		goalLines = append(goalLines, langedit.HoverLine{Text: s.tr.T("tut_mem_wait")})
 	}
@@ -524,7 +528,8 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 	}
 	if !r.Done() {
 		btn(&t.btnNext, s.tr.T("tut_next"), func() { r.Next(s.tutFacts()); t.top = 0 })
-		if r.Cur().Solution != "" {
+		// Next above may have finished the tutorial: Cur is nil then.
+		if cur := r.Cur(); cur != nil && cur.Solution != "" {
 			btn(&t.btnIns, s.tr.T("tut_insert"), s.tutInsertSolution)
 		}
 	}
