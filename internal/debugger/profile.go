@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"time"
 
 	"pagezero/internal/profiler"
 	"pagezero/internal/vice/binmon"
@@ -91,6 +92,17 @@ func (s *Session) ProfileStart(ctx context.Context) error {
 // program is stopped for the time of the reads (a few commands) and runs on
 // afterwards if it ran before.
 func (s *Session) ProfileCollect(ctx context.Context, stop bool) (*profiler.Profile, error) {
+	return s.profileCollect(ctx, stop, profiler.Collect, 4)
+}
+
+// CoverageCollect reads every instruction the profiler counted (see
+// [profiler.CollectAll]) and lets the profiler go on. The program is stopped
+// for the time of the reads, one monitor command per function that ran.
+func (s *Session) CoverageCollect(ctx context.Context) (*profiler.Profile, error) {
+	return s.profileCollect(ctx, false, profiler.CollectAll, 16)
+}
+
+func (s *Session) profileCollect(ctx context.Context, stop bool, collect func(context.Context, profiler.Runner) (*profiler.Profile, error), timeouts time.Duration) (*profiler.Profile, error) {
 	tc := s.opt.Text
 	if tc == nil {
 		return nil, ErrNoTextMonitor
@@ -102,9 +114,9 @@ func (s *Session) ProfileCollect(ctx context.Context, stop bool) (*profiler.Prof
 	if err != nil {
 		return nil, err
 	}
-	cctx, cancel := context.WithTimeout(ctx, 4*s.opt.CallTimeout)
+	cctx, cancel := context.WithTimeout(ctx, timeouts*s.opt.CallTimeout)
 	defer cancel()
-	p, err := profiler.Collect(cctx, tc)
+	p, err := collect(cctx, tc)
 	if err != nil {
 		if errors.Is(err, profiler.ErrUnsupported) {
 			return nil, fmt.Errorf("%w: %v", ErrUnsupported, err)

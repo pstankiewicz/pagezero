@@ -448,6 +448,15 @@ func (s *Session) ProfileCollect(_ context.Context, stop bool) (*profiler.Profil
 	return s.Prof, nil
 }
 
+// CoverageCollect implements ide.DebugSession.
+func (s *Session) CoverageCollect(context.Context) (*profiler.Profile, error) {
+	s.record("CoverageCollect")
+	if s.ProfErr != nil {
+		return nil, s.ProfErr
+	}
+	return s.Prof, nil
+}
+
 // PrepareHistory implements ide.DebugSession.
 func (s *Session) PrepareHistory(_ context.Context, want int) (int, error) {
 	s.record("PrepareHistory %d", want)
