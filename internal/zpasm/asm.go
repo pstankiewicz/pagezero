@@ -658,6 +658,12 @@ func (a *asm) symbolValue(t *Token) Value {
 // current scope.
 func (a *asm) defineSymbol(t *Token, v Value, isAddr, isVar bool) {
 	name := t.Text
+	if a.dialect == Tass64 {
+		if _, ok := a.constant(name); ok {
+			a.errTok(t, "'"+name+"' is a reserved word and cannot be a symbol name")
+			return
+		}
+	}
 	var tab *scope
 	key := name
 	if a.dialect == ACME {
