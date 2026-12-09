@@ -156,6 +156,11 @@ func listings(prg []byte) []Listing {
 // data, at most maxInstr lines (0 means no more than 4096). It returns nil
 // when the entry is not known.
 func (in *Info) Disassemble(maxInstr int) []m6502.Instr {
+	return in.DisassembleCPU(m6502.NMOS6502, maxInstr)
+}
+
+// DisassembleCPU is Disassemble for a CPU variant (the 65C02 of the X16).
+func (in *Info) DisassembleCPU(cpu m6502.Variant, maxInstr int) []m6502.Instr {
 	if !in.HasEntry {
 		return nil
 	}
@@ -163,7 +168,7 @@ func (in *Info) Disassemble(maxInstr int) []m6502.Instr {
 		maxInstr = 4096
 	}
 	off := int(in.Entry) - int(in.Load)
-	return m6502.Disassemble(in.data[off:], in.Entry, maxInstr, nil)
+	return m6502.DisassembleCPU(cpu, in.data[off:], in.Entry, maxInstr, nil, nil)
 }
 
 // DisasmText formats instructions as assembler source: an "* = $addr" line

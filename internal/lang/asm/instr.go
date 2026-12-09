@@ -57,51 +57,84 @@ var instrTitles = map[string]string{
 	"STY": "Store Y", "TAX": "Transfer A to X", "TAY": "Transfer A to Y",
 	"TSX": "Transfer stack pointer to X", "TXA": "Transfer X to A",
 	"TXS": "Transfer X to stack pointer", "TYA": "Transfer Y to A",
+	// The 65C02's.
+	"BRA": "Branch always (65C02)", "PHX": "Push X (65C02)", "PHY": "Push Y (65C02)", "PLX": "Pull X (65C02)", "PLY": "Pull Y (65C02)",
+	"STZ": "Store zero (65C02)", "TRB": "Test and reset bits with A (65C02)", "TSB": "Test and set bits with A (65C02)",
+	"WAI": "Wait for an interrupt", "STP": "Stop the processor",
 }
 
-var (
-	instrs     = map[string]*Instr{}
-	instrNames []string // sorted by mnemonic
-)
+// instrTab is the instruction table of one CPU variant.
+type instrTab struct {
+	byName map[string]*Instr
+	names  []string // sorted by mnemonic
+}
+
+var tabs [3]instrTab // by m6502.Variant
 
 func init() {
+	for v := range tabs {
+		tabs[v] = buildTab(m6502.Variant(v))
+	}
+}
+
+// buildTab makes the table of a variant from its opcode matrix, without the
+// undocumented opcodes and, for the 65C02, without the WDC-only
+// instructions unless the variant is the WDC one.
+func buildTab(v m6502.Variant) instrTab {
+	t := instrTab{byName: map[string]*Instr{}}
+	matrix := m6502.TableFor(v)
 	for code := 0; code < 256; code++ {
-		o := m6502.Opcodes[code]
-		if o.Illegal || o.Jam || o.Mnemonic == "" {
+		o := matrix[code]
+		if o.Illegal || o.Jam || o.Mnemonic == "" || !v.Available(&o) {
 			continue
 		}
-		in := instrs[o.Mnemonic]
+		in := t.byName[o.Mnemonic]
 		if in == nil {
 			in = &Instr{Name: o.Mnemonic, Title: instrTitles[o.Mnemonic], Flags: o.Flags, Branch: o.Mode == m6502.Relative}
-			instrs[o.Mnemonic] = in
+			t.byName[o.Mnemonic] = in
 		}
 		in.Modes = append(in.Modes, InstrMode{Mode: o.Mode, Opcode: o.Code, Cycles: int(o.Cycles), Size: int(o.Size), Page: o.Extra == m6502.ExtraPage})
 	}
-	for name, in := range instrs {
+	for name, in := range t.byName {
 		// Insertion sort by mode: at most 8 entries.
 		for i := 1; i < len(in.Modes); i++ {
 			for j := i; j > 0 && in.Modes[j].Mode < in.Modes[j-1].Mode; j-- {
 				in.Modes[j], in.Modes[j-1] = in.Modes[j-1], in.Modes[j]
 			}
 		}
-		instrNames = append(instrNames, name)
+		t.names = append(t.names, name)
 	}
-	for i := 1; i < len(instrNames); i++ {
-		for j := i; j > 0 && instrNames[j] < instrNames[j-1]; j-- {
-			instrNames[j], instrNames[j-1] = instrNames[j-1], instrNames[j]
+	for i := 1; i < len(t.names); i++ {
+		for j := i; j > 0 && t.names[j] < t.names[j-1]; j-- {
+			t.names[j], t.names[j-1] = t.names[j-1], t.names[j]
 		}
 	}
+	return t
+}
+
+func tabFor(v m6502.Variant) *instrTab {
+	if int(v) >= len(tabs) {
+		v = m6502.NMOS6502
+	}
+	return &tabs[v]
 }
 
 // Lookup returns the instruction with an upper case mnemonic.
-func Lookup(upper string) (*Instr, bool) {
-	in, ok := instrs[upper]
+func Lookup(upper string) (*Instr, bool) { return LookupCPU(m6502.NMOS6502, upper) }
+
+// LookupCPU is Lookup for a CPU variant: the 65C02 has STZ, BRA, PHX and
+// more, and its own cycle counts.
+func LookupCPU(v m6502.Variant, upper string) (*Instr, bool) {
+	in, ok := tabFor(v).byName[upper]
 	return in, ok
 }
 
 // Mnemonics lists the documented mnemonics, upper case, in alphabetical
 // order.
-func Mnemonics() []string { return instrNames }
+func Mnemonics() []string { return MnemonicsCPU(m6502.NMOS6502) }
+
+// MnemonicsCPU is Mnemonics for a CPU variant.
+func MnemonicsCPU(v m6502.Variant) []string { return tabFor(v).names }
 
 // ModeName is the short name of an addressing mode ("imm", "zp", "absx").
 func ModeName(m m6502.Mode) string {
@@ -115,5 +148,5 @@ var modeNames = [...]string{
 	m6502.Implied: "imp", m6502.Accumulator: "acc", m6502.Immediate: "imm", m6502.ZeroPage: "zp",
 	m6502.ZeroPageX: "zpx", m6502.ZeroPageY: "zpy", m6502.Absolute: "abs", m6502.AbsoluteX: "absx",
 	m6502.AbsoluteY: "absy", m6502.Indirect: "ind", m6502.IndirectX: "indx", m6502.IndirectY: "indy",
-	m6502.Relative: "rel",
+	m6502.Relative: "rel", m6502.IndirectZP: "izp", m6502.IndirectAbsX: "iax", m6502.ZeroPageRelative: "zpr",
 }

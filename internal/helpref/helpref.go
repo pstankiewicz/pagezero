@@ -311,10 +311,17 @@ func Abbreviation(keyword string) string {
 // the page's own. The table of modes, bytes, cycles and flags is built from
 // the opcode matrix.
 func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (Doc, bool) {
+	return OpcodeCPU(m6502.NMOS6502, lang, dialect, word, titleOf)
+}
+
+// OpcodeCPU is Opcode for a CPU variant. On the 65C02 (Commander X16) the
+// table is the 65C02's, and the pages of STZ, BRA, PHX and the others exist;
+// on the 6502 those mnemonics have no page.
+func OpcodeCPU(cpu m6502.Variant, lang, dialect, word string, titleOf func(mnemonic string) string) (Doc, bool) {
 	lang = Lang(lang)
 	f, lbl := load(opSrc), load(lblSrc)
 	e := f.index[strings.ToLower(strings.TrimSpace(word))]
-	if e == nil {
+	if e == nil || cpu == m6502.NMOS6502 && IsCMOSPage(e.keys[0]) {
 		return Doc{}, false
 	}
 	main := strings.ToUpper(e.keys[0])
@@ -338,7 +345,7 @@ func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (D
 	ex := opcodeExample(e, dialect)
 	md := markdown(f, lbl, lang, head, e, ex)
 	// The table goes after the head, before the prose.
-	tbl, flags, illegal := opcodeTable(main, lbl, lang)
+	tbl, flags, illegal := opcodeTable(cpu, main, lbl, lang)
 	var b strings.Builder
 	b.WriteString(head + "\n\n")
 	if flags != "" {
@@ -355,18 +362,19 @@ func Opcode(lang, dialect, word string, titleOf func(mnemonic string) string) (D
 }
 
 // opcodeTable lists the opcodes of a mnemonic from the matrix.
-func opcodeTable(main string, lbl *file, lang string) (table, flags string, illegal bool) {
+func opcodeTable(cpu m6502.Variant, main string, lbl *file, lang string) (table, flags string, illegal bool) {
+	matrix := m6502.TableFor(cpu)
 	var b strings.Builder
 	b.WriteString("| " + lbl.label("mode", lang) + " | " + lbl.label("syntax", lang) + " | " + lbl.label("opcode", lang) +
 		" | " + lbl.label("bytes", lang) + " | " + lbl.label("cycles", lang) + " |\n|---|---|---|---|---|\n")
 	var fl m6502.Flags
 	haveFlags := false
 	for code := 0; code < 256; code++ {
-		o := m6502.Opcodes[code]
-		if o.Mnemonic != main {
+		o := matrix[code]
+		if o.Mnemonic != main || cpu != m6502.NMOS6502 && !cpu.Available(&o) {
 			continue
 		}
-		if !haveFlags || !o.Illegal && !illegalFirst(main) {
+		if !haveFlags || !o.Illegal && !illegalFirst(matrix, main) {
 			fl, haveFlags = o.Flags, true
 		}
 		mark := ""
@@ -395,9 +403,9 @@ func opcodeTable(main string, lbl *file, lang string) (table, flags string, ille
 
 // illegalFirst reports whether the mnemonic exists only as undocumented
 // opcodes (so their flags are the ones to show).
-func illegalFirst(main string) bool {
+func illegalFirst(matrix *[256]m6502.Opcode, main string) bool {
 	for code := 0; code < 256; code++ {
-		if o := m6502.Opcodes[code]; o.Mnemonic == main && !o.Illegal {
+		if o := matrix[code]; o.Mnemonic == main && !o.Illegal {
 			return false
 		}
 	}
@@ -534,3 +542,7 @@ func wordText(d string) string {
 	}
 	return ".word"
 }
+
+// IsCMOSPage reports whether a page of the opcode reference is of an
+// instruction that only the 65C02 has (STZ, BRA, ...).
+func IsCMOSPage(main string) bool { return m6502.IsCMOSMnemonicFold([]byte(main)) }

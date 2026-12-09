@@ -14,6 +14,7 @@ import (
 
 	"pagezero/internal/helpref"
 	"pagezero/internal/lang/asm"
+	"pagezero/internal/m6502"
 	"pagezero/internal/machine"
 	"pagezero/internal/toolchain"
 )
@@ -34,8 +35,15 @@ type asmProv struct {
 	rows  []string
 	sver  uint64
 	shave bool
-	is6   bool   // a .s file that is 6502 code
-	dial  string // the dialect of the directive list
+	is6   bool          // a .s file that is 6502 code
+	dial  string        // the dialect of the directive list
+	cpuOf m6502.Variant // the processor prog was read for
+}
+
+// cpu is the processor of the project's machine: the 65C02 on the X16.
+func (p *asmProv) cpu() m6502.Variant {
+	v, _ := m6502.ParseCPU(p.env.machine().CPU)
+	return v
 }
 
 func newAsm(env Env) *asmProv { return &asmProv{env: env} }
@@ -97,7 +105,8 @@ func (p *asmProv) parsed(t Text) bool {
 	if t.Len() > MaxLiveChars {
 		return false
 	}
-	if p.have && p.ver == t.Version() {
+	cpu := p.cpu()
+	if p.have && p.ver == t.Version() && p.cpuOf == cpu {
 		return true
 	}
 	src := t.Bytes()
@@ -117,8 +126,8 @@ func (p *asmProv) parsed(t Text) bool {
 		p.rows = append(p.rows, string(row))
 		start = end + 1
 	}
-	p.prog = asm.ParseRows(p.rows)
-	p.ver, p.have = t.Version(), true
+	p.prog = asm.ParseRowsCPU(cpu, p.rows)
+	p.ver, p.have, p.cpuOf = t.Version(), true, cpu
 	return true
 }
 
@@ -190,7 +199,7 @@ func (p *asmProv) Hover(t Text, off int) (Hover, bool) {
 	}
 	token := row[s:e]
 	h := Hover{Start: start + s, End: start + e}
-	if in, isIns := asm.Lookup(strings.ToUpper(token)); isIns && ln.Mnemonic != nil && ln.Mnemonic.Start == s {
+	if in, isIns := asm.LookupCPU(p.cpu(), strings.ToUpper(token)); isIns && ln.Mnemonic != nil && ln.Mnemonic.Start == s {
 		h.Markdown = p.instructionMarkdown(in, ln)
 		return h, true
 	}
@@ -242,7 +251,7 @@ func (p *asmProv) instructionMarkdown(in *asm.Instr, ln *asm.Line) string {
 		if m.Page {
 			cyc += p.env.TF("lang_hover_plus_page", nil)
 		}
-		if in.Branch {
+		if in.Branch && !m.Page { // BRA takes 3, one more across a page
 			cyc = p.env.TF("lang_hover_branch_cycles", nil)
 		}
 		name := asm.ModeName(m.Mode)
@@ -277,8 +286,8 @@ func (p *asmProv) Complete(t Text, off int) (Completion, bool) {
 		k--
 	}
 	items := make([]Item, 0, 256)
-	for _, name := range asm.Mnemonics() {
-		in, _ := asm.Lookup(name)
+	for _, name := range asm.MnemonicsCPU(p.cpu()) {
+		in, _ := asm.LookupCPU(p.cpu(), name)
 		low := strings.ToLower(name)
 		items = append(items, Item{Label: low, Detail: p.title(in), Insert: low})
 	}
@@ -484,7 +493,7 @@ func (p *asmProv) Cycles(t Text, line int) (Tip, bool) {
 		return Tip{}, false
 	}
 	ln := &p.prog.Lines[line]
-	c, ok := asm.LineCycles(ln, p.prog.Symbols)
+	c, ok := asm.LineCyclesCPU(p.cpu(), ln, p.prog.Symbols)
 	if !ok {
 		return Tip{}, false
 	}

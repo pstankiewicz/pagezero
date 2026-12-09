@@ -43,6 +43,7 @@ type Finding struct {
 }
 
 type lintCtx struct {
+	cpu    m6502.Variant
 	items  []litem
 	byAddr map[int]int // address -> index of the first instruction there
 	labels map[int]string
@@ -58,7 +59,11 @@ type lintCtx struct {
 // (zp,X) and (zp),Y modes and indexed read-modify-write instructions, and
 // very short routines called with JSR that could be inlined. Everywhere it
 // reports JSR followed by RTS, which a JMP does in a fraction of the time.
-func Lint(r *zpasm.Result) []Finding {
+func Lint(r *zpasm.Result) []Finding { return LintCPU(m6502.NMOS6502, r) }
+
+// LintCPU is Lint for a CPU variant: the opcodes of the program are read from
+// the matrix and the cycle counts of that CPU (65C02 on the Commander X16).
+func LintCPU(cpu m6502.Variant, r *zpasm.Result) []Finding {
 	var items []litem
 	for _, it := range r.Items {
 		if it.Kind == zpasm.ItemInstr && len(it.Bytes) > 0 {
@@ -73,7 +78,7 @@ func Lint(r *zpasm.Result) []Finding {
 			}
 		}
 	}
-	return lintItems(items, labels)
+	return lintItems(cpu, items, labels)
 }
 
 // litem is an instruction with its place in the source, whatever tool made it.
@@ -85,8 +90,8 @@ type litem struct {
 	Opcode    byte
 }
 
-func lintItems(items []litem, labels map[int]string) []Finding {
-	c := &lintCtx{items: items, byAddr: map[int]int{}, labels: labels, seen: map[string]bool{}}
+func lintItems(cpu m6502.Variant, items []litem, labels map[int]string) []Finding {
+	c := &lintCtx{cpu: cpu, items: items, byAddr: map[int]int{}, labels: labels, seen: map[string]bool{}}
 	for i, it := range c.items {
 		if _, ok := c.byAddr[it.Addr]; !ok {
 			c.byAddr[it.Addr] = i
@@ -102,6 +107,9 @@ func lintItems(items []litem, labels map[int]string) []Finding {
 	return c.out
 }
 
+// op is the description of an opcode on the program's CPU.
+func (c *lintCtx) op(code byte) m6502.Opcode { return m6502.TableFor(c.cpu)[code] }
+
 func (c *lintCtx) name(addr int) string {
 	if n, ok := c.labels[addr]; ok {
 		return n
@@ -110,8 +118,8 @@ func (c *lintCtx) name(addr int) string {
 }
 
 // jumpTarget returns where a branch or JMP goes.
-func jumpTarget(it litem) (int, bool) {
-	op := m6502.Opcodes[it.Opcode]
+func (c *lintCtx) jumpTarget(it litem) (int, bool) {
+	op := c.op(it.Opcode)
 	switch {
 	case op.Mode == m6502.Relative && len(it.Bytes) == 2:
 		return (it.Addr + 2 + int(int8(it.Bytes[1]))) & 0xFFFF, true
@@ -125,7 +133,7 @@ func (c *lintCtx) markHot() {
 	c.hot = make([]bool, len(c.items))
 	loops := 0
 	for i, it := range c.items {
-		t, ok := jumpTarget(it)
+		t, ok := c.jumpTarget(it)
 		if !ok || t > it.Addr || loops >= 4096 {
 			continue
 		}
@@ -140,7 +148,7 @@ func (c *lintCtx) markHot() {
 	}
 	// Raster code: the instruction that acknowledges the interrupt.
 	for i, it := range c.items {
-		if !acksRaster(it) {
+		if !c.acksRaster(it) {
 			continue
 		}
 		start := i
@@ -160,14 +168,14 @@ func (c *lintCtx) markHot() {
 }
 
 // acksRaster: a write of $D019 (the VIC interrupt flags).
-func acksRaster(it litem) bool {
+func (c *lintCtx) acksRaster(it litem) bool {
 	if len(it.Bytes) != 3 {
 		return false
 	}
 	if int(it.Bytes[1])|int(it.Bytes[2])<<8 != 0xD019 {
 		return false
 	}
-	switch m6502.Opcodes[it.Opcode].Mnemonic {
+	switch c.op(it.Opcode).Mnemonic {
 	case "STA", "STX", "STY", "INC", "DEC", "LSR", "ASL", "ROL", "ROR":
 		return true
 	}
@@ -184,7 +192,7 @@ func (c *lintCtx) add(it litem, warn bool, code, text string, args ...string) {
 }
 
 func (c *lintCtx) instr(it litem) string {
-	op := m6502.Opcodes[it.Opcode]
+	op := c.op(it.Opcode)
 	s := op.Mnemonic
 	switch len(it.Bytes) {
 	case 2:
@@ -215,7 +223,7 @@ func isRMW(m string) bool {
 
 func (c *lintCtx) check(i int) {
 	it := c.items[i]
-	op := m6502.Opcodes[it.Opcode]
+	op := c.op(it.Opcode)
 	if op.Illegal || op.Jam {
 		return
 	}
@@ -232,8 +240,8 @@ func (c *lintCtx) check(i int) {
 		return
 	}
 	switch {
-	case op.Extra == m6502.ExtraBranch:
-		if t, ok := jumpTarget(it); ok && t>>8 != (it.Addr+2)>>8 {
+	case op.Mode == m6502.Relative: // BRA too: always taken
+		if t, ok := c.jumpTarget(it); ok && t>>8 != (it.Addr+2)>>8 {
 			c.add(it, true, LintBranchPage, "branch to "+c.name(t)+" crosses a page: 4 cycles when taken instead of 3",
 				c.name(t), "4")
 		}
@@ -250,7 +258,7 @@ func (c *lintCtx) check(i int) {
 	case op.Mode == m6502.IndirectY && op.Extra == m6502.ExtraPage:
 		c.add(it, false, LintSlowMode, c.instr(it)+" takes "+strconv.Itoa(int(op.Cycles))+"+ cycles; an absolute,Y table is 1 cycle faster",
 			c.instr(it), strconv.Itoa(int(op.Cycles)))
-	case isRMW(op.Mnemonic) && op.Mode == m6502.AbsoluteX:
+	case c.cpu == m6502.NMOS6502 && isRMW(op.Mnemonic) && op.Mode == m6502.AbsoluteX: // 7 cycles on the NMOS 6502 only
 		c.add(it, false, LintRMWIndexed, c.instr(it)+" takes 7 cycles; zero page,X takes 6",
 			c.instr(it))
 	}
@@ -271,7 +279,7 @@ func (c *lintCtx) check(i int) {
 				}
 				return
 			}
-			xo := m6502.Opcodes[x.Opcode]
+			xo := c.op(x.Opcode)
 			if xo.Mode == m6502.Relative || xo.Mnemonic == "JMP" || xo.Mnemonic == "JSR" || xo.Mnemonic == "RTI" || xo.Mnemonic == "BRK" {
 				return
 			}

@@ -108,7 +108,7 @@ func (s *state) prgReport(in *prginfo.Info) string {
 		}
 	}
 	const maxLines = 4096
-	if ins := in.Disassemble(maxLines); len(ins) > 0 {
+	if ins := in.DisassembleCPU(s.cpuVariant(), maxLines); len(ins) > 0 {
 		b.WriteByte('\n')
 		line(s.tr.TF("prg_sec_disasm", map[string]any{"Value": fmt.Sprintf("%04X", in.Entry)}))
 		b.WriteString(prginfo.DisasmText(ins, true))
@@ -198,7 +198,7 @@ func (s *state) prgExportSource() {
 	if v == nil {
 		return
 	}
-	ins := v.info.Disassemble(0)
+	ins := v.info.DisassembleCPU(s.cpuVariant(), 0)
 	if len(ins) == 0 {
 		s.status = s.tr.T("prg_export_no_code")
 		return

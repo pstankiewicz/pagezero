@@ -5,6 +5,7 @@ import (
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/lang/asm"
+	"pagezero/internal/m6502"
 )
 
 // TestOpcodeTitles checks that every instruction has a title in both languages
@@ -16,8 +17,8 @@ func TestOpcodeTitles(t *testing.T) {
 	}
 	en := &asmProv{env: Env{}}
 	p := &asmProv{env: Env{Tr: pl.TF}}
-	for _, name := range asm.Mnemonics() {
-		in, _ := asm.Lookup(name)
+	for _, name := range asm.MnemonicsCPU(m6502.CMOS65C02) {
+		in, _ := asm.LookupCPU(m6502.CMOS65C02, name)
 		if in.Title == "" {
 			continue // illegal opcodes have no title
 		}

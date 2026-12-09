@@ -597,7 +597,7 @@ func (s *state) restoreTab(ts ide.TabState) *tab {
 		if err != nil {
 			return nil
 		}
-		bt := &binTab{doc: doc}
+		bt := &binTab{doc: doc, cpu: s.cpuVariant()}
 		bt.setMode(false)
 		return &tab{bt: bt}
 	}

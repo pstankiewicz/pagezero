@@ -85,6 +85,9 @@ type Listing struct {
 	// Labels names the addresses that code refers to, for the lines that
 	// start there.
 	Labels map[int]string
+	// CPU is the processor the bytes are read for (the zero value is the
+	// NMOS 6502).
+	CPU m6502.Variant
 }
 
 // basicEnd finds the end of the BASIC program at the start of a program
@@ -117,13 +120,19 @@ func basicEnd(mem []byte) int {
 // be nil. The BASIC program at the start of a $0801 program is data unless a
 // code mark says otherwise.
 func Disassemble(prg []byte, marks *Marks) (*Listing, error) {
+	return DisassembleCPU(m6502.NMOS6502, prg, marks)
+}
+
+// DisassembleCPU is Disassemble for a CPU variant: the opcodes of the 65C02
+// (Commander X16) are its own, with their cycles and addressing modes.
+func DisassembleCPU(cpu m6502.Variant, prg []byte, marks *Marks) (*Listing, error) {
 	if len(prg) < 2 {
 		return nil, ErrNotPRG
 	}
 	if len(prg) > MaxPRG {
 		prg = prg[:MaxPRG]
 	}
-	l := &Listing{Load: int(prg[0]) | int(prg[1])<<8, Mem: prg[2:]}
+	l := &Listing{Load: int(prg[0]) | int(prg[1])<<8, Mem: prg[2:], CPU: cpu}
 	if l.Load+len(l.Mem) > 0x10000 {
 		l.Mem = l.Mem[:0x10000-l.Load]
 	}
@@ -176,7 +185,7 @@ func (l *Listing) build(data, auto []bool, breaks map[int]bool) {
 		addr := l.Load + off
 		ln := Line{Addr: addr, Off: off, Target: -1}
 		if !data[off] {
-			op := m6502.Opcodes[l.Mem[off]]
+			op := m6502.TableFor(l.CPU)[l.Mem[off]]
 			size := int(op.Size)
 			ok := off+size <= n
 			for k := 1; ok && k < size; k++ {
@@ -218,10 +227,12 @@ func (l *Listing) build(data, auto []bool, breaks map[int]bool) {
 func target(m m6502.Mode, v, addr int) int {
 	switch m {
 	case m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.IndirectX, m6502.IndirectY,
-		m6502.Absolute, m6502.AbsoluteX, m6502.AbsoluteY, m6502.Indirect:
+		m6502.Absolute, m6502.AbsoluteX, m6502.AbsoluteY, m6502.Indirect, m6502.IndirectZP, m6502.IndirectAbsX:
 		return v
 	case m6502.Relative:
 		return (addr + 2 + int(int8(v))) & 0xFFFF
+	case m6502.ZeroPageRelative: // BBR0 zp,label: the branch is the second operand byte
+		return (addr + 3 + int(int8(v>>8))) & 0xFFFF
 	}
 	return -1
 }
@@ -239,9 +250,11 @@ func (l *Listing) Text(ln Line) string {
 
 // hasZeroPage tells whether a mnemonic has a zero page form for a mode, so
 // that an absolute operand below $100 must be forced to stay absolute.
-var hasZP = func() map[string][2]bool {
+var hasZP = [...]map[string][2]bool{hasZPOf(m6502.NMOS6502), hasZPOf(m6502.CMOS65C02), hasZPOf(m6502.W65C02)}
+
+func hasZPOf(cpu m6502.Variant) map[string][2]bool {
 	m := map[string][2]bool{}
-	for _, o := range m6502.Opcodes {
+	for _, o := range m6502.TableFor(cpu) {
 		v := m[o.Mnemonic]
 		switch o.Mode {
 		case m6502.ZeroPage:
@@ -252,7 +265,7 @@ var hasZP = func() map[string][2]bool {
 		m[o.Mnemonic] = v
 	}
 	return m
-}()
+}
 
 func (l *Listing) operandName(v int, zp bool) string {
 	if zp {
@@ -296,7 +309,7 @@ func (l *Listing) render(d source.Dialect, ln Line, export bool) string {
 		a = l.operandName(ln.Value, false)
 		suffix := map[m6502.Mode]string{m6502.Absolute: "", m6502.AbsoluteX: ",x", m6502.AbsoluteY: ",y"}[op.Mode]
 		a += suffix
-		zp := hasZP[op.Mnemonic]
+		zp := hasZP[min(int(l.CPU), len(hasZP)-1)][op.Mnemonic]
 		switch op.Mode {
 		case m6502.Absolute:
 			force = zp[0]
@@ -316,6 +329,12 @@ func (l *Listing) render(d source.Dialect, ln Line, export bool) string {
 		a = "(" + hexDigits(ln.Value, 2, "$") + "),y"
 	case m6502.Relative:
 		a = l.operandName(ln.Target, false)
+	case m6502.IndirectZP:
+		a = "(" + hexDigits(ln.Value, 2, "$") + ")"
+	case m6502.IndirectAbsX:
+		a = "(" + l.operandName(ln.Value, false) + ",x)"
+	case m6502.ZeroPageRelative:
+		a = hexDigits(ln.Value&0xFF, 2, "$") + "," + l.operandName(ln.Target, false)
 	}
 	if force {
 		switch d {
@@ -373,11 +392,24 @@ func (l *Listing) ExportSource(o ExportOpts) string {
 	b.WriteString(cm + " Disassembly of " + Name(o.Name) + " (" + strconv.Itoa(len(l.Mem)) + " bytes)\n")
 	switch d {
 	case source.CA65:
+		if l.CPU != m6502.NMOS6502 {
+			b.WriteString("        .pc02\n")
+		}
 		b.WriteString("        .org " + hexDigits(l.Load, 4, "$") + "\n")
 	case source.DASM:
-		b.WriteString("        processor 6502\n")
+		b.WriteString("        processor " + l.CPU.String() + "\n")
 		b.WriteString("        org " + hexDigits(l.Load, 4, "$") + "\n")
 	default:
+		if l.CPU != m6502.NMOS6502 {
+			switch d {
+			case source.Tass64:
+				b.WriteString("        .cpu \"" + l.CPU.String() + "\"\n")
+			case source.KickAss:
+				b.WriteString("        .cpu _" + l.CPU.String() + "\n")
+			default:
+				b.WriteString("        !cpu " + l.CPU.String() + "\n")
+			}
+		}
 		b.WriteString("* = " + hexDigits(l.Load, 4, "$") + "\n")
 	}
 	for _, ln := range l.Lines {

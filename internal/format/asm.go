@@ -268,7 +268,7 @@ func asmLabel(w, dialect string) bool {
 	if name[0] == '.' && len(name) > 1 && asm.IsDirective(name) && !strings.HasSuffix(w, ":") {
 		return false
 	}
-	if dialect != "dasm" && !strings.HasSuffix(w, ":") && m6502.IsMnemonicFold([]byte(name)) {
+	if dialect != "dasm" && !strings.HasSuffix(w, ":") && (m6502.IsMnemonicFold([]byte(name)) || m6502.IsCMOSMnemonicFold([]byte(name))) {
 		return false
 	}
 	return true

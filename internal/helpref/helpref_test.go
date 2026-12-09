@@ -88,6 +88,35 @@ func TestOpcodesCoverTheMatrix(t *testing.T) {
 	}
 }
 
+func TestOpcodePagesOfThe65C02(t *testing.T) {
+	for code := 0; code < 256; code++ {
+		o := m6502.Opcodes65C02[code]
+		if o.Illegal || o.WDC || o.Mnemonic == "" || !IsCMOSPage(o.Mnemonic) {
+			continue
+		}
+		d, ok := OpcodeCPU(m6502.CMOS65C02, "en", ACME, o.Mnemonic, nil)
+		if !ok {
+			t.Errorf("no page for %s ($%02X)", o.Mnemonic, code)
+			continue
+		}
+		if !strings.Contains(d.Markdown, "$"+hex2(code)) {
+			t.Errorf("%s: opcode $%02X not in the table", o.Mnemonic, code)
+		}
+		if _, ok := OpcodeCPU(m6502.NMOS6502, "en", ACME, o.Mnemonic, nil); ok {
+			t.Errorf("%s has a page on the NMOS 6502", o.Mnemonic)
+		}
+		if _, ok := OpcodeCPU(m6502.CMOS65C02, "pl", Tass, o.Mnemonic, nil); !ok {
+			t.Errorf("%s: no Polish page", o.Mnemonic)
+		}
+	}
+	// JMP has the 65C02's 6 cycles and (abs,X) there, 5 and no (abs,X) on the NMOS.
+	n, _ := OpcodeCPU(m6502.NMOS6502, "en", ACME, "jmp", nil)
+	c, _ := OpcodeCPU(m6502.CMOS65C02, "en", ACME, "jmp", nil)
+	if strings.Contains(n.Markdown, "$7C") || !strings.Contains(c.Markdown, "$7C") {
+		t.Error("JMP (abs,X) table")
+	}
+}
+
 func TestExpand(t *testing.T) {
 	cases := []struct{ d, want string }{
 		{ACME, "* = $c000 !byte 1"}, {Tass, "* = $c000 .byte 1"}, {Kick, "*=$c000 .byte 1"},
@@ -112,7 +141,11 @@ func standalone(ex string) bool {
 
 func assembles(t *testing.T, name, src string, d zpasm.Dialect) {
 	t.Helper()
-	r := zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "a.asm", Files: zpasm.MapSource{"a.asm": src}})
+	cpu := m6502.NMOS6502
+	if i := strings.IndexByte(name, '/'); i >= 0 && IsCMOSPage(name[i+1:]) {
+		cpu = m6502.CMOS65C02 // the pages of STZ, BRA, ... are written for the X16
+	}
+	r := zpasm.Assemble(zpasm.Options{Dialect: d, Entry: "a.asm", Files: zpasm.MapSource{"a.asm": src}, CPU: cpu})
 	for _, dg := range r.Diagnostics {
 		if dg.Severity == zpasm.SevError {
 			t.Errorf("%s: %v\n%s", name, dg, src)
