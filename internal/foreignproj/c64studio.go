@@ -462,6 +462,9 @@ func (res *Result) addC64SProject(p *c64sProject, root, prefix string, first boo
 		if last.Dst == dst && last.Kind == "editor" {
 			last.Note = c64sEditorNote(e.typ)
 		}
+		if last.Dst == dst && last.Data == nil {
+			res.convertEditorFile(len(res.Files)-1, e.typ)
+		}
 		switch e.typ {
 		case etASM:
 			sources = append(sources, dst)

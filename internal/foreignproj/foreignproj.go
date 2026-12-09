@@ -44,6 +44,7 @@ type File struct {
 	Dst     string // slash separated path below the target folder
 	Kind    string // asm, basic, text, binary, or an editor kind
 	Convert bool   // BASIC macros are converted
+	Data    []byte // when set, written instead of the original
 	Note    string // why it is not converted, when it is not
 }
 
@@ -347,10 +348,13 @@ func Write(r *Result, dir string) error {
 			continue
 		}
 		seen[strings.ToLower(rel)] = true
-		data, err := readCapped(f.Src, MaxSourceFile)
-		if err != nil {
-			r.warn("%s: not copied (%v)", rel, err)
-			continue
+		data := f.Data
+		if data == nil {
+			var err error
+			if data, err = readCapped(f.Src, MaxSourceFile); err != nil {
+				r.warn("%s: not copied (%v)", rel, err)
+				continue
+			}
 		}
 		if f.Convert {
 			out, warns := ConvertBASIC(data)
