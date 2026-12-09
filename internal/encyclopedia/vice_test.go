@@ -463,6 +463,51 @@ func TestCIAInputInVICE(t *testing.T) {
 	})
 }
 
+// The splits come on their lines: the store to $d011 at the label switch
+// is on line 146 (step 01), and on lines 0, 66 and 226 in turn (step 02).
+func TestSplitScreenInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, tc := range []struct {
+		step  string
+		lines map[string]bool
+	}{
+		{"01", map[string]bool{"146": true}},
+		{"02", map[string]bool{"0": true, "66": true, "226": true}},
+	} {
+		t.Run(tc.step, func(t *testing.T) {
+			p := extractStep(t, c.Get("split-screen"), tc.step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			l, ok := res.Debug.Lookup("switch")
+			if !ok {
+				t.Fatal("no label switch")
+			}
+			seen := map[string]bool{}
+			for _, g := range sample(t, exe, res.Output, uint16(l.Addr), 21) {
+				line, _, _ := strings.Cut(g, ":")
+				if !tc.lines[line] {
+					t.Fatalf("$d011 written at line:cycle %s", g)
+				}
+				seen[line] = true
+			}
+			if len(seen) != len(tc.lines) {
+				t.Fatalf("splits seen on lines %v, want %v", seen, tc.lines)
+			}
+		})
+	}
+}
+
 // sideBorders runs prg in VICE for a few seconds and returns, for each
 // raster line, the colours of one pixel in the left and one in the right
 // side border as "left/right" (palette indices 0-15).

@@ -1,0 +1,331 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: split-screen
+order: 37
+title.en: Split screen: text and bitmap
+title.pl: Podzielony ekran: tekst i bitmapa
+summary.en: A raster interrupt changes $d011 and $d018 at a row boundary, so text and a bitmap share the screen; then a table of splits drives any number of mode changes per frame.
+summary.pl: Przerwanie rastra zmienia $d011 i $d018 na granicy wiersza, więc tekst i bitmapa dzielą ekran; potem tablica podziałów steruje dowolną liczbą zmian trybu w ramce.
+tags: raster, irq, vic-ii, bitmap, screen
+machine: c64
+addresses: $d011, $d012, $d018, $d019-$d01a, $0314-$0315, $0400-$07e7, $2000-$3f3f
+mnemonics: sta, lda
+related: raster-irq, bitmap-plot, charset
+
+== idea.en
+The VIC-II decides the mode of each line from `$d011` (bit 5: bitmap) and `$d018` (where the screen, the character set and the bitmap are) at the moment it draws the line. A raster interrupt that writes both registers in the last line of a character row therefore turns the rows below into a bitmap and leaves the rows above as text. A second interrupt near the top of the frame switches back.
+
+Both modes can share one video matrix: in text mode `$0400` holds the characters, in bitmap mode the colours of the cells. The text rows and the bitmap rows use different parts of it, so the same `$0400` serves both halves.
+
+== idea.pl
+VIC-II ustala tryb każdej linii z `$d011` (bit 5: bitmapa) i `$d018` (gdzie są ekran, zestaw znaków i bitmapa) w chwili rysowania linii. Przerwanie rastra, które zapisuje oba rejestry w ostatniej linii wiersza znaków, zmienia więc wiersze poniżej w bitmapę, a powyżej zostawia tekst. Drugie przerwanie blisko początku ramki przełącza z powrotem.
+
+Oba tryby mogą dzielić jedną matrycę wideo: w trybie tekstowym `$0400` trzyma znaki, w trybie bitmapy kolory komórek. Wiersze tekstu i wiersze bitmapy używają różnych jej części, więc ten sam `$0400` obsługuje obie połowy.
+
+== steps.en
+### 1. Two interrupts
+Rows 0-11 are text, rows 12-24 a bitmap at `$2000` filled with a pattern and coloured by column. The interrupt at line 146, the last line of row 11, writes `$3b` to `$d011` (bitmap mode) and `$18` to `$d018` (bitmap at `$2000`), and moves itself to line 0; there it writes `$1b` and `$15` (text, the ROM character set) and moves back to line 146.
+
+@code 01
+
+@shot 01
+
+The smoke test stops at the label `switch` in 20 frames: the write must come on line 146 every time.
+
+### 2. A table of splits
+Each entry of three tables is one split: the line, the value for `$d011` and the value for `$d018`. One interrupt handler applies the current entry and asks for the line of the next one. The step has a text status bar of two rows at the top, a bitmap in rows 2-21 and three text rows at the bottom; more splits are just more entries.
+
+@code 02
+
+@shot 02
+
+== steps.pl
+### 1. Dwa przerwania
+Wiersze 0-11 to tekst, wiersze 12-24 to bitmapa pod `$2000`, wypełniona wzorem i pokolorowana kolumnami. Przerwanie w linii 146, ostatniej linii wiersza 11, zapisuje `$3b` do `$d011` (tryb bitmapy) i `$18` do `$d018` (bitmapa pod `$2000`) i przestawia się na linię 0; tam zapisuje `$1b` i `$15` (tekst, zestaw znaków z ROM-u) i wraca na linię 146.
+
+@code 01
+
+@shot 01
+
+Test dymny zatrzymuje się przy etykiecie `switch` w 20 ramkach: zapis musi za każdym razem przypaść na linię 146.
+
+### 2. Tablica podziałów
+Każda pozycja trzech tablic to jeden podział: linia, wartość dla `$d011` i wartość dla `$d018`. Jedna procedura przerwania stosuje bieżącą pozycję i zamawia linię następnej. Krok ma u góry tekstowy pasek stanu z dwóch wierszy, bitmapę w wierszach 2-21 i trzy wiersze tekstu na dole; więcej podziałów to po prostu więcej pozycji.
+
+@code 02
+
+@shot 02
+
+== pitfalls.en
+- The write is not cycle-exact: with the KERNAL's interrupt entry it lands somewhere in the second half of the line. Put the split on the last line of a character row, so the change is in the border and the next line, the bad line of the new row, starts in the new mode.
+- Bits 0-2 of `$d011` (vertical scroll) and bit 7 (bit 8 of the raster line) are in the same register: write the whole value, keeping both right.
+- A bitmap needs its colours in the video matrix: in the rows that show text, those bytes are characters, so a bitmap cannot use the same rows of `$0400` that the text uses.
+- With interrupts from the KERNAL's timer still on, a split can come a line late now and then; turn the CIA interrupt off, as here.
+
+== pitfalls.pl
+- Zapis nie jest dokładny co do cyklu: z wejściem do przerwania w KERNAL-u wypada gdzieś w drugiej połowie linii. Ustaw podział na ostatniej linii wiersza znaków, żeby zmiana wypadła w ramce, a następna linia, bad line nowego wiersza, zaczęła się już w nowym trybie.
+- Bity 0-2 `$d011` (przesunięcie pionowe) i bit 7 (bit 8 linii rastra) są w tym samym rejestrze: zapisuj całą wartość i pilnuj obu.
+- Bitmapa potrzebuje kolorów w matrycy wideo: w wierszach z tekstem te bajty to znaki, więc bitmapa nie może używać tych samych wierszy `$0400`, których używa tekst.
+- Gdy przerwania z timera KERNAL-a są nadal włączone, podział może czasem przyjść linię później; wyłącz przerwanie CIA, jak tutaj.
+
+== refs
+- MOS 6567/6569 VIC-II data sheet: display modes, $D011 and $D018, raster interrupt
+- Commodore 64 Programmer's Reference Guide, chapter 3: bit map mode and the memory pointers
+
+=== steps/01/src/main.asm
+; Split screen, step 01: two interrupts
+;
+; Text in rows 0-11, a bitmap in rows 12-24. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN  = $0400
+BITMAP  = $2000
+ptr     = $fd               ; and $fe
+count   = $fc
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+SPLIT   = 146               ; the last line of row 11
+
+start   jsr $e544           ; clear the screen
+        ldx #39
+-       lda line1,x
+        sta SCREEN + 2 * 40,x
+        lda line2,x
+        sta SCREEN + 4 * 40,x
+        dex
+        bpl -
+        jsr fill
+        sei
+        lda #$7f
+        sta $dc0d           ; no CIA interrupts
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #$1b
+        sta $d011
+        lda #SPLIT
+        sta $d012
+        lda #<tobitmap
+        sta $0314
+        lda #>tobitmap
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+; Line 146: the rows below are a bitmap.
+tobitmap
+        lda #$3b            ; bitmap mode, 25 rows, scroll 3
+switch  sta $d011
+        lda #$18            ; video matrix $0400, bitmap $2000
+        sta $d018
+        lda #0
+        sta $d012
+        lda #<totext
+        sta $0314
+        lda #>totext
+        sta $0315
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; Line 0: text again for the top of the next frame.
+totext  lda #$1b            ; text mode
+        sta $d011
+        lda #$15            ; video matrix $0400, characters from ROM
+        sta $d018
+        lda #SPLIT
+        sta $d012
+        lda #<tobitmap
+        sta $0314
+        lda #>tobitmap
+        sta $0315
+        lda #1
+        sta $d019
+        jmp $ea81
+
+; The bitmap rows 12-24: a pattern, and colours by column.
+fill    lda #<(BITMAP + 12 * 320)
+        sta ptr
+        lda #>(BITMAP + 12 * 320)
+        sta ptr+1
+        lda #17            ; pages of bitmap (13 rows of 320 bytes)
+        sta count
+        ldy #0
+-       tya
+        and #7              ; the line inside the cell
+        tax
+        lda pattern,x
+        sta (ptr),y
+        iny
+        bne -
+        inc ptr+1
+        dec count
+        bne -
+        ldx #39
+-       txa                 ; colour (column mod 8) + 1 on black
+        and #7
+        clc
+        adc #1
+        asl
+        asl
+        asl
+        asl
+        sta SCREEN + 12 * 40,x
+        sta SCREEN + 13 * 40,x
+        sta SCREEN + 14 * 40,x
+        sta SCREEN + 15 * 40,x
+        sta SCREEN + 16 * 40,x
+        sta SCREEN + 17 * 40,x
+        sta SCREEN + 18 * 40,x
+        sta SCREEN + 19 * 40,x
+        sta SCREEN + 20 * 40,x
+        sta SCREEN + 21 * 40,x
+        sta SCREEN + 22 * 40,x
+        sta SCREEN + 23 * 40,x
+        sta SCREEN + 24 * 40,x
+        dex
+        bpl -
+        rts
+
+pattern !byte $81, $42, $24, $18, $18, $24, $42, $81
+
+line1   !scr "    text above, a bitmap below: two     "
+line2   !scr "    raster interrupts per frame         "
+
+=== steps/02/src/main.asm
+; Split screen, step 02: a table of splits
+;
+; A text status bar on top, a bitmap in rows 2-21 and text in rows 22-24.
+; Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SCREEN  = $0400
+BITMAP  = $2000
+ptr     = $fd               ; and $fe
+count   = $fc
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+idx     = $fb               ; the split applied next
+SPLITS  = 3
+
+start   jsr $e544
+        ldx #39
+-       lda status,x
+        sta SCREEN,x
+        lda bottom,x
+        sta SCREEN + 23 * 40,x
+        dex
+        bpl -
+        jsr fill
+        sei
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #0
+        sta idx
+        lda lines
+        sta $d012
+        lda #$1b
+        sta $d011
+        lda #<irq
+        sta $0314
+        lda #>irq
+        sta $0315
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+        jmp *
+
+irq     jsr apply
+        jmp $ea81
+
+; Applies split idx and asks for the line of the next one.
+; @test "to bitmap" call apply mem[$fb]=1 expect mem[$d011]=$3b mem[$d018]=$18 mem[$fb]=2 mem[$d012]=226
+; @test "wraps" call apply mem[$fb]=2 expect mem[$d011]=$1b mem[$d018]=$15 mem[$fb]=0 mem[$d012]=0
+apply   ldx idx
+        lda d011s,x
+switch  sta $d011
+        lda d018s,x
+        sta $d018
+        inx
+        cpx #SPLITS
+        bne +
+        ldx #0
++       stx idx
+        lda lines,x
+        sta $d012
+        lda #1
+        sta $d019
+        rts
+
+; One split per column: the last line of the row above, $d011, $d018.
+lines   !byte 0,   66,  226
+d011s   !byte $1b, $3b, $1b
+d018s   !byte $15, $18, $15
+
+; The bitmap rows 2-21: a pattern, and colours by column.
+fill    lda #<(BITMAP + 2 * 320)
+        sta ptr
+        lda #>(BITMAP + 2 * 320)
+        sta ptr+1
+        lda #25            ; pages of bitmap (20 rows of 320 bytes)
+        sta count
+        ldy #0
+-       tya
+        and #7              ; the line inside the cell
+        tax
+        lda pattern,x
+        sta (ptr),y
+        iny
+        bne -
+        inc ptr+1
+        dec count
+        bne -
+        ldx #39
+-       txa                 ; colour (column mod 8) + 1 on black
+        and #7
+        clc
+        adc #1
+        asl
+        asl
+        asl
+        asl
+        sta SCREEN + 2 * 40,x
+        sta SCREEN + 3 * 40,x
+        sta SCREEN + 4 * 40,x
+        sta SCREEN + 5 * 40,x
+        sta SCREEN + 6 * 40,x
+        sta SCREEN + 7 * 40,x
+        sta SCREEN + 8 * 40,x
+        sta SCREEN + 9 * 40,x
+        sta SCREEN + 10 * 40,x
+        sta SCREEN + 11 * 40,x
+        sta SCREEN + 12 * 40,x
+        sta SCREEN + 13 * 40,x
+        sta SCREEN + 14 * 40,x
+        sta SCREEN + 15 * 40,x
+        sta SCREEN + 16 * 40,x
+        sta SCREEN + 17 * 40,x
+        sta SCREEN + 18 * 40,x
+        sta SCREEN + 19 * 40,x
+        sta SCREEN + 20 * 40,x
+        sta SCREEN + 21 * 40,x
+        dex
+        bpl -
+        rts
+
+pattern !byte $81, $42, $24, $18, $18, $24, $42, $81
+
+status  !scr " status bar: text rows 0-1, split table "
+bottom  !scr " and text again in rows 22-24           "
