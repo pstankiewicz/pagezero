@@ -12,7 +12,7 @@ import (
 )
 
 func TestArgsTextMonitor(t *testing.T) {
-	c := Config{TextMonitor: true}
+	c := Config{ConfirmOnExit: true, TextMonitor: true}
 	got := c.args(4711, 4712, Program{})
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",

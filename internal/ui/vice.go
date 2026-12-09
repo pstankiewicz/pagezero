@@ -15,6 +15,8 @@ import (
 func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdHotReload, func() { s.hotReload(ide.ReloadOptions{Setting: true}) })
 	s.disp.On(ide.CmdHotReloadJump, s.askReloadJump)
+	s.disp.On(ide.CmdRestartProgram, s.restartProgram)
+	s.disp.On(ide.CmdToggleViceSound, s.toggleViceSound)
 	s.disp.On(ide.CmdSnapshotSave, func() { s.saveSnapshot("") })
 	s.disp.On(ide.CmdSnapshotRestore, s.restoreLatestSnapshot)
 	s.disp.On(ide.CmdSnapshotList, s.showSnapshots)
@@ -28,6 +30,36 @@ func (s *state) hotReload(opt ide.ReloadOptions) {
 		s.status = s.tr.T("status_build_busy")
 	default:
 		s.status = s.tr.TF("status_reload_no_session", s.runKeys())
+	}
+}
+
+// restartProgram resets the emulator and runs the last program again; with
+// no emulator running it is a plain Run.
+func (s *state) restartProgram() {
+	switch err := s.ctl.Restart(); {
+	case err == nil:
+		s.poll()
+	case errors.Is(err, ide.ErrBusy):
+		s.status = s.tr.T("status_build_busy")
+	default:
+		s.startJob(jobRun)
+	}
+}
+
+// toggleViceSound mutes or unmutes VICE.
+func (s *state) toggleViceSound() {
+	on, applied, err := s.ctl.ToggleSound()
+	switch {
+	case err != nil:
+		s.status = s.tr.TF("status_vice_sound_failed", map[string]any{"Err": s.errText(err)})
+	case on && applied:
+		s.status = s.tr.T("status_vice_sound_on")
+	case applied:
+		s.status = s.tr.T("status_vice_sound_off")
+	case on:
+		s.status = s.tr.T("status_vice_sound_on_next")
+	default:
+		s.status = s.tr.T("status_vice_sound_off_next")
 	}
 }
 

@@ -77,6 +77,19 @@ type Deps struct {
 	// WatchMachine does the same for an assembler or C program (run time
 	// errors of the CPU); StartProgram starts it.
 	WatchMachine func(ctx context.Context, s Session, opt debugger.MachineWatchOptions) (MachineWatcher, error)
+	// ResetMachine soft-resets a running emulator (Restart Program).
+	ResetMachine func(ctx context.Context, s Session) error
+	// SetSound turns the sound of a running emulator on or off.
+	SetSound func(ctx context.Context, s Session, on bool) error
+	// Resume lets a running emulator go on after a monitor command (a
+	// resource read or write stops the CPU until then).
+	Resume func(ctx context.Context, s Session) error
+	// ReadWindow reads the position and size of the emulator window;
+	// LoadWindow and SaveWindow keep them between runs, per machine ID.
+	// Without ReadWindow the window is not remembered.
+	ReadWindow func(ctx context.Context, s Session) (vice.Geometry, error)
+	LoadWindow func(machine string) vice.Geometry
+	SaveWindow func(machine string, g vice.Geometry)
 }
 
 // BasicWatcher is a running watch of a BASIC program (*debugger.BasicWatch).
@@ -84,7 +97,14 @@ type BasicWatcher interface{ Close() }
 
 // DefaultDeps returns the real settings, build, compilers and VICE.
 func DefaultDeps() Deps {
+	uc := DefaultUserConfig()
 	return Deps{
+		ResetMachine: resetMachine,
+		SetSound:     setSound,
+		Resume:       resumeMachine,
+		ReadWindow:   readWindow,
+		LoadWindow:   func(m string) vice.Geometry { return LoadWindow(uc.WindowPath(), m) },
+		SaveWindow:   func(m string, g vice.Geometry) { _ = SaveWindow(uc.WindowPath(), m, g) },
 		LoadSettings: func() (settings.Settings, error) {
 			s, _, err := settings.LoadDefault()
 			return s, err
@@ -224,6 +244,10 @@ type Job struct {
 	// RebuildAll builds every target of the project again, not only Target
 	// (it implies Rebuild).
 	RebuildAll bool
+	// Restart runs the program of the running emulator again without a
+	// build: a soft reset and an autostart through the monitor. It is
+	// started by Restart; Project and Target come from the running job.
+	Restart bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -355,6 +379,14 @@ type live struct {
 	res *build.Result
 	img *prgImage    // the program in memory; nil when it cannot be reloaded into
 	why ReloadReason // then why
+
+	// sig says how the emulator was started (see launchSig); a run reuses
+	// the emulator only when its own signature is the same. machine is the
+	// machine ID of the remembered window, empty when it is not tracked.
+	sig     string
+	machine string
+	lastWin vice.Geometry // guarded by winMu
+	winMu   sync.Mutex
 }
 
 func (l *live) closeWatch() {
@@ -452,6 +484,7 @@ func (c *Controller) Stop() bool {
 			if l.dbg != nil {
 				l.dbg.Close()
 			}
+			c.captureWindow(l)
 			l.closeWatch()
 			_ = l.sess.Stop()
 			c.publish(func(st *Status) { st.Kind = KindStopped; st.Debug = DebugStatus{} }, false)
@@ -478,6 +511,7 @@ func (c *Controller) Shutdown() {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
+		c.captureWindow(l)
 		l.closeWatch()
 		_ = l.sess.Stop()
 	}
@@ -547,12 +581,27 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			return func(st *Status) { st.Kind = KindC64Only; st.C64Only = C64OnlyUltimate; st.MachineName = name }
 		}
 	}
-	if job.Run {
-		c.endSession() // a second run replaces the first
-	}
 	set, err := c.deps.LoadSettings()
 	if err != nil {
 		return fail(err)
+	}
+	buildFn := c.deps.Build
+	if job.Restart {
+		// Restart Program builds nothing: it starts the last result again.
+		l := c.reusable()
+		if l == nil || l.res == nil {
+			return fail(ErrNoSession)
+		}
+		last := l.res
+		buildFn = func(context.Context, *project.Project, string, build.Options) (*build.Result, error) {
+			return last, nil
+		}
+		job.Run, job.Debug, job.Ultimate = true, false, false
+	}
+	// A second run replaces the first, unless the emulator can be reused
+	// (that is decided once the build and the options are known).
+	if job.Run && !job.Restart && !(set.Emulator.Reuse && !job.Debug && !job.Ultimate) {
+		c.endSession()
 	}
 	c.publish(func(st *Status) { st.Kind = KindBuilding; st.Target = job.Target }, false)
 	bopts := build.Options{Settings: set, Compilers: c.deps.Compilers, Trusted: job.Trusted,
@@ -572,7 +621,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			if name == job.Target {
 				continue
 			}
-			r, err := c.deps.Build(ctx, job.Project, name, bopts)
+			r, err := buildFn(ctx, job.Project, name, bopts)
 			if ctx.Err() != nil {
 				return cancelled
 			}
@@ -583,7 +632,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			othersFailed = othersFailed || !r.OK
 		}
 	}
-	res, err := c.deps.Build(ctx, job.Project, job.Target, bopts)
+	res, err := buildFn(ctx, job.Project, job.Target, bopts)
 	if ctx.Err() != nil {
 		return cancelled
 	}
@@ -665,7 +714,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 		}
 	}
-	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips}
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips,
+		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound}
+	trackWindow := set.Emulator.RememberWindow && c.deps.ReadWindow != nil
+	if trackWindow && c.deps.LoadWindow != nil {
+		cfg.Window = c.deps.LoadWindow(mach.ID)
+	}
 	if !mach.IsC64() {
 		// The emulator's own model names and the RAM expansion (xvic).
 		cfg.Model = mach.ViceModelFor(set.Emulator.NTSC())
@@ -719,7 +773,51 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 
 	var sess Session
 	var watch BasicWatcher
-	for attempt := 0; ; attempt++ {
+	// The emulator of the last run is reused when it is still there and was
+	// started with the same options: the program is loaded and started
+	// through the monitor instead.
+	sig := launchSig(cfg, res, loader)
+	var reused *live
+	if (set.Emulator.Reuse || job.Restart) && !job.Debug && loader == "" && !isCartRun(res) && c.deps.StartProgram != nil {
+		if l := c.reusable(); l != nil && l.sig == sig {
+			reused = l
+		}
+	}
+	if reused != nil {
+		// This run owns the emulator now, as after a launch; it is
+		// handed back to the controller at the end.
+		c.mu.Lock()
+		if c.sess == reused {
+			c.sess = nil
+		}
+		reused.byUs.Store(true)
+		c.mu.Unlock()
+		sess = reused.sess
+		reused.closeWatch()
+		var err error
+		if c.deps.SetSound != nil {
+			sctx, scancel := context.WithTimeout(ctx, callTimeout)
+			_ = c.deps.SetSound(sctx, sess, set.Emulator.Sound)
+			c.resume(sctx, sess)
+			scancel()
+		}
+		if job.Restart && c.deps.ResetMachine != nil {
+			rctx, rcancel := context.WithTimeout(ctx, callTimeout)
+			err = c.deps.ResetMachine(rctx, sess)
+			rcancel()
+		}
+		if err == nil && !watched && !watchedMC {
+			err = c.deps.StartProgram(ctx, sess, res.Output)
+		}
+		if err != nil {
+			_ = sess.Stop()
+			if ctx.Err() != nil {
+				return cancelled
+			}
+			return c.crashed(err, err.Error())
+		}
+	}
+	for attempt := 0; reused == nil; attempt++ {
 		prog := vice.Program{Path: res.Output} // the kind follows the extension: .prg or .d64
 		switch {
 		case loader != "":
@@ -731,6 +829,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		// A cartridge is attached at launch (-cartcrt) and starts by itself;
 		// the debugger resets the machine once its points are set.
+		if attempt == 0 {
+			c.endSession() // the emulator that could not be reused
+		}
 		sess, err = c.deps.Launch(ctx, cfg, prog)
 		// The previous session may still be shutting down (its slot is
 		// freed when its process ends); wait for it instead of failing.
@@ -805,8 +906,18 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			watch = mwatch
 		}
 	}
-	l := &live{sess: sess, watch: watch, job: job, res: res}
-	l.img, l.why = imageOf(res)
+	job.Restart = false // a hot reload of this run must build
+	img, why := imageOf(res)
+	l := reused
+	if l == nil {
+		l = &live{sess: sess, sig: sig}
+		if trackWindow {
+			l.machine = mach.ID
+		}
+	}
+	c.mu.Lock()
+	l.watch, l.job, l.res, l.img, l.why = watch, job, res, img, why
+	c.mu.Unlock()
 	if job.Debug {
 		dbg, err := c.startDebug(ctx, sess, res, set, mach)
 		if err != nil {
@@ -830,6 +941,9 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		return cancelled
 	}
 	c.sess = l
+	if reused != nil {
+		l.byUs.Store(false)
+	}
 	c.mu.Unlock()
 	c.publish(func(st *Status) {
 		st.Kind = KindRunning
@@ -837,7 +951,12 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			st.Debug = l.dbg.Status()
 		}
 	}, false)
-	go c.watch(l)
+	if reused == nil {
+		go c.watch(l)
+		if l.machine != "" {
+			go c.trackWindow(l)
+		}
+	}
 	if l.dbg != nil {
 		// Now the program starts: the points are in place.
 		actx, acancel := context.WithTimeout(ctx, callTimeout)
@@ -1025,6 +1144,7 @@ func (c *Controller) endSession() {
 		if l.dbg != nil {
 			l.dbg.Close()
 		}
+		c.captureWindow(l)
 		l.closeWatch()
 		_ = l.sess.Stop()
 	}

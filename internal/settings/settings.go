@@ -98,6 +98,20 @@ type Emulator struct {
 	// address ($0810) or a label of the program. Empty means the program
 	// goes on where it was. It is a user setting only.
 	HotReloadJump string `toml:"hot_reload_jump"`
+	// ConfirmOnExit keeps the emulator's own question when its window is
+	// closed. Off (the default): closing the window quits at once.
+	ConfirmOnExit bool `toml:"confirm_on_exit"`
+	// Sound is whether the emulator starts with sound on (the default).
+	// The command Toggle VICE Sound flips it and applies it to the
+	// running emulator.
+	Sound bool `toml:"sound"`
+	// Reuse makes Run reuse the emulator of the last run when it is still
+	// there and was started with the same options (the default), instead
+	// of quitting it and starting another.
+	Reuse bool `toml:"reuse"`
+	// RememberWindow reopens the emulator window where and as large as it
+	// was last time (the default).
+	RememberWindow bool `toml:"remember_window"`
 }
 
 // NTSC reports whether the video standard is NTSC.
@@ -369,7 +383,7 @@ type Settings struct {
 
 // Default returns the settings used when no file exists.
 func Default() Settings {
-	return Settings{Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
+	return Settings{Emulator: Emulator{Sound: true, Reuse: true, RememberWindow: true}, Vice: map[string]string{}, Dialects: map[string]string{}, Trackers: map[string]Tracker{}, Packers: map[string]Packer{}, Editor: Editor{AsmInfo: true, GitMarkers: true, PetsciiGlyphs: true, InlayHints: true, AutoNumber: true, AutoNumberStep: DefaultAutoNumberStep}, LSP: LSP{CheckOnSave: true}, Guide: Guide{Enabled: true}, Debug: Debug{ErrorHelp: true}}
 }
 
 // Path returns the location of the settings file for this OS.

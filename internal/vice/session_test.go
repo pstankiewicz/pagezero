@@ -24,7 +24,7 @@ func writeFile(t *testing.T, dir, name string) string {
 }
 
 func TestArgs(t *testing.T) {
-	c := Config{SoundDevice: "dummy", ExtraArgs: []string{"-VICIIfilter", "0"}}
+	c := Config{ConfirmOnExit: true, SoundDevice: "dummy", ExtraArgs: []string{"-VICIIfilter", "0"}}
 	got := c.args(4711, 0, Program{Path: "/my games/a.prg", Kind: KindPRG})
 	want := []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:4711",
@@ -38,7 +38,7 @@ func TestArgs(t *testing.T) {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 
-	c = Config{Video: NTSC, WarpUntilStart: true}
+	c = Config{ConfirmOnExit: true, Video: NTSC, WarpUntilStart: true}
 	got = c.args(1, 0, Program{Path: `C:\Users\me\my game.d64`, Kind: KindDisk})
 	want = []string{
 		"-binarymonitor", "-binarymonitoraddress", "ip4://127.0.0.1:1",
