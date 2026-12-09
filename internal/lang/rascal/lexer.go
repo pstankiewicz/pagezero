@@ -79,7 +79,8 @@ func (Lexer) Lex(line []byte, in syntax.State, dst []syntax.Token) ([]syntax.Tok
 			i++
 			closed := false
 			for i < n {
-				if line[i] == '\\' && i+1 < n && line[i+1] == '"' {
+				// as TRSE reads it, "\" is a backslash: no escape first
+				if line[i] == '\\' && i > start+1 && i+1 < n && line[i+1] == '"' {
 					i += 2
 					continue
 				}

@@ -104,7 +104,9 @@ func Scan(src []byte) ([]Tok, []ScanError) {
 			i++
 			closed := false
 			for i < n {
-				if src[i] == '\\' && i+1 < n && src[i+1] == '"' {
+				// \" is an escape unless the backslash is the first byte of
+				// the string, as TRSE reads it ("\" is a backslash).
+				if src[i] == '\\' && i > s+1 && i+1 < n && src[i+1] == '"' {
 					i += 2
 					continue
 				}
@@ -172,6 +174,29 @@ func Scan(src []byte) ([]Tok, []ScanError) {
 				i++
 			}
 			push(TIdent, s, i, line, ls)
+			if i-s == 3 && lower(string(src[s:i])) == "asm" {
+				// "asm" without "(" opens a block of raw assembly up to its
+				// "end": it is not Rascal and is skipped.
+				j := i
+				for j < n && (src[j] == ' ' || src[j] == '\t' || src[j] == '\r' || src[j] == '\n') {
+					j++
+				}
+				if j < n && src[j] != '(' {
+					for i < n {
+						if src[i] == '\n' {
+							line++
+							ls = i + 1
+							first = true
+						}
+						if (src[i] == 'e' || src[i] == 'E') && i+3 <= n && lower(string(src[i:i+3])) == "end" &&
+							(i+3 == n || !isIdentByte(src[i+3])) && (i == 0 || !isIdentByte(src[i-1])) && endsWithSemicolon(src, i+3) {
+							i += 3 // the end of the asm block is not a Rascal end
+							break
+						}
+						i++
+					}
+				}
+			}
 		default:
 			s := i
 			i++
@@ -195,3 +220,12 @@ func isIdentStartByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
 }
 func isIdentByte(c byte) bool { return isIdentStartByte(c) || isDigitByte(c) }
+
+// endsWithSemicolon reports whether the next byte after blanks is ";", which
+// is how the "end;" of an asm block differs from the word "end" in its text.
+func endsWithSemicolon(src []byte, i int) bool {
+	for i < len(src) && (src[i] == ' ' || src[i] == '\t' || src[i] == '\r') {
+		i++
+	}
+	return i < len(src) && src[i] == ';'
+}
