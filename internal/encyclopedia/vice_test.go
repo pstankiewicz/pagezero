@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/build"
 	"pagezero/internal/build/builtin"
+	"pagezero/internal/gametest"
 	"pagezero/internal/settings"
 	"pagezero/internal/vice"
 	"pagezero/internal/vice/binmon"
@@ -344,6 +345,122 @@ func TestSideBorderInVICE(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("left/right border colours on lines 240, 255, 270, 285: %v, want %v", got, want)
 	}
+}
+
+// Joystick and keyboard. Step 01 runs under the game test driver, which
+// writes the joystick state into CIA 1 every frame: right held for 20
+// frames moves the ball 20 pixels. Step 02 cannot get a real key press
+// through the monitor, so the test latches port B as an output with row 4
+// low; every column then reads row 4 as pressed, and the grid must show it.
+func TestCIAInputInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	build1 := func(t *testing.T, step string) (string, uint16) {
+		p := extractStep(t, c.Get("cia-input"), step)
+		res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+			Settings: settings.Default(), Compilers: builtin.Compilers(),
+		})
+		if err != nil || !res.OK {
+			t.Fatalf("build: %v", err)
+		}
+		l, ok := res.Debug.Lookup("frame")
+		if !ok {
+			t.Fatal("no label frame")
+		}
+		return res.Output, uint16(l.Addr)
+	}
+	t.Run("01", func(t *testing.T) {
+		out, _ := build1(t, "01")
+		prg, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, err := gametest.Entry(prg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir()}
+		s, err := vice.Launch(context.Background(), cfg, vice.Program{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Stop()
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
+		d, err := gametest.NewDriver(ctx, s.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close(ctx)
+		if err := d.Boot(ctx, prg, entry); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 10; i++ { // the program starts
+			if err := d.NextFrame(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		x0, err := d.Read(ctx, 0xfb, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.SetJoy(ctx, 2, 0x08); err != nil { // right
+			t.Fatal(err)
+		}
+		for i := 0; i < 20; i++ {
+			if err := d.NextFrame(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		x1, err := d.Read(ctx, 0xfb, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if moved := int(x1[0]) - int(x0[0]); moved < 19 || moved > 21 {
+			t.Fatalf("X went from %d to %d with right held for 20 frames", x0[0], x1[0])
+		}
+	})
+	t.Run("02", func(t *testing.T) {
+		prg, frame := build1(t, "02")
+		var got []byte
+		k := 0
+		stops(t, exe, prg, frame, 3, func(ctx context.Context, c *binmon.Client) string {
+			k++
+			switch k {
+			case 1: // port B latched low on row 4, then made an output
+				if err := c.MemorySet(ctx, binmon.MemMain, 0, 0xdc01, []byte{0xef}, true); err != nil {
+					t.Fatal(err)
+				}
+				if err := c.MemorySet(ctx, binmon.MemMain, 0, 0xdc03, []byte{0xff}, true); err != nil {
+					t.Fatal(err)
+				}
+			case 3:
+				m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x0400, End: 0x07e7})
+				if err != nil || len(m) != 1000 {
+					t.Fatalf("read: %v", err)
+				}
+				got = m
+			}
+			return ""
+		})
+		for col := 0; col < 8; col++ {
+			for row := 0; row < 8; row++ {
+				want := byte(0x2e)
+				if row == 4 {
+					want = 0x2a
+				}
+				if g := got[(row+4)*40+4+2*col]; g != want {
+					t.Fatalf("column %d row %d shows $%02X, want $%02X", col, row, g, want)
+				}
+			}
+		}
+	})
 }
 
 // sideBorders runs prg in VICE for a few seconds and returns, for each
