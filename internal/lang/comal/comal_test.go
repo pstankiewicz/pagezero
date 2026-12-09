@@ -50,7 +50,7 @@ func TestCheck(t *testing.T) {
 	for _, x := range f {
 		keys[x.Key] = true
 	}
-	for _, k := range []string{"cml_mismatch", "cml_string"} {
+	for _, k := range []string{"cml_unexpected", "cml_unclosed", "cml_string"} {
 		if !keys[k] {
 			t.Errorf("missing %s in %+v", k, f)
 		}
