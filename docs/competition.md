@@ -109,6 +109,8 @@ notes about the other tools, not that it is proven absent from them.
   MEGA65 and in one case the 65816 (reported); PageZero runs the C64 and the
   VIC-20, and understands C128 and Plus/4 syntax only.
 - TRSE has a far larger sample library and a high-level language (reported).
+  PageZero has 27 examples in a browsable window (`Help > Examples...`), each
+  opening as a real project; the library is small, not large.
 - VS64 has the whole VS Code ecosystem (reported).
 - Browser IDEs need no installation (reported).
 - Signed and notarized builds: the macOS build of PageZero is signed ad hoc

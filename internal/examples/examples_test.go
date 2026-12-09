@@ -124,3 +124,26 @@ func TestExtractIsSafe(t *testing.T) {
 }
 
 func defaultSettings() settings.Settings { return settings.Default() }
+
+// The examples are embedded deflated; the binary has a size budget, so the
+// total is capped (about 38 KB at the time of writing).
+func TestEmbeddedSizeStaysSmall(t *testing.T) {
+	ents, err := os.ReadDir("data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".z") {
+			st, err := e.Info()
+			if err != nil {
+				t.Fatal(err)
+			}
+			total += int(st.Size())
+		}
+	}
+	t.Logf("embedded examples: %d bytes", total)
+	if total > 150<<10 {
+		t.Errorf("embedded examples take %d bytes", total)
+	}
+}
