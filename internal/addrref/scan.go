@@ -5,6 +5,7 @@ import (
 
 	"pagezero/internal/lang/asm"
 	"pagezero/internal/lang/basic"
+	"pagezero/internal/m6502"
 	"pagezero/internal/machine"
 )
 
@@ -21,7 +22,11 @@ func Scan(lang string, d *basic.Dialect, t Text) *Doc {
 // for any other BASIC (V2 and its extensions) m says where the program and
 // its variables are, which matters on the VIC-20. A nil m is the C64.
 func ScanFor(lang string, d *basic.Dialect, m *machine.Profile, t Text) *Doc {
-	doc := scan(lang, d, t)
+	cpu := m6502.NMOS6502
+	if m != nil {
+		cpu, _ = m6502.ParseCPU(m.CPU) // the 65C02 of an X16 project
+	}
+	doc := scan(lang, d, t, cpu)
 	if m != nil && !d.IsMachine() {
 		mm := *m
 		doc.mach = &mm
@@ -29,9 +34,9 @@ func ScanFor(lang string, d *basic.Dialect, m *machine.Profile, t Text) *Doc {
 	return doc
 }
 
-func scan(lang string, d *basic.Dialect, t Text) *Doc {
+func scan(lang string, d *basic.Dialect, t Text, cpu m6502.Variant) *Doc {
 	m := d.Machine()
-	doc := &Doc{lang: lang, mach: &m, r: rulesFor(lang), version: t.Version(),
+	doc := &Doc{lang: lang, cpu: cpu, mach: &m, r: rulesFor(lang), version: t.Version(),
 		defs: map[string][]*def{}, labels: map[string]bool{}, vars: map[string]*bvar{}, numIdx: map[int]int{}}
 	if t.Len() > MaxChars {
 		doc.tooBig = true
@@ -113,7 +118,7 @@ var defDirectives = map[string]bool{
 var equWords = map[string]bool{"equ": true, ".equ": true, ".set": true, ".var": true, "=": true, ".eq": true, "set": true}
 
 // parseAsmLine finds the parts of an assembly line.
-func parseAsmLine(line []byte) asmLine {
+func parseAsmLine(cpu m6502.Variant, line []byte) asmLine {
 	end := commentStart(line)
 	l := asmLine{toks: lex(line, 0, end, rulesFor(LangAsm)), label: -1, op: -1, nameTok: -1}
 	toks := l.toks
@@ -125,7 +130,7 @@ func parseAsmLine(line []byte) asmLine {
 	if toks[0].kind == tIdent && toks[0].s == 0 || toks[0].kind == tIdent && i+1 < len(toks) && toks[1].isOp(":") {
 		first := toks[0]
 		low := strings.ToLower(first.text)
-		_, isInstr := asm.Lookup(strings.ToUpper(first.text))
+		_, isInstr := asm.LookupCPU(cpu, strings.ToUpper(first.text))
 		next := token{}
 		if len(toks) > 1 {
 			next = toks[1]
@@ -161,7 +166,7 @@ func parseAsmLine(line []byte) asmLine {
 		return l
 	}
 	low := strings.ToLower(t.text)
-	if _, ok := asm.Lookup(strings.ToUpper(t.text)); ok && t.text[0] != '.' {
+	if _, ok := asm.LookupCPU(cpu, strings.ToUpper(t.text)); ok && t.text[0] != '.' {
 		l.op, l.instr = i, true
 		return l
 	}
@@ -179,7 +184,7 @@ func parseAsmLine(line []byte) asmLine {
 var includeWords = map[string]bool{".include": true, "!source": true, "!src": true, ".import": true, "#import": true, "include": true, ".incbin": false}
 
 func (d *Doc) scanAsm(n int, line []byte) {
-	l := parseAsmLine(line)
+	l := parseAsmLine(d.cpu, line)
 	if len(l.toks) == 0 {
 		return
 	}

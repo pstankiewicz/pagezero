@@ -12,6 +12,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Commander X16 projects use the 65C02 opcode data everywhere, not only in
+  the assembler: gutter and tip cycle counts, hover tables, completion
+  (`stz`, `bra`, `phx`, ... in an X16 project only), Tools > Check 6502
+  Performance, the disassembly of binary files and PRGs (with the CPU line in
+  the exported source), and F1 pages for `STZ`, `BRA`, `PHX`, `PHY`, `PLX`,
+  `PLY`, `TRB` and `TSB` in English and Polish.
+- `x16emu` in the Tools and Emulators window (settings key `vice.x16`,
+  BSD-2-Clause): version read with `-version`, a pinned download of release
+  r49 for Windows, and "emulator not found" in an X16 project offers
+  Install or Locate.
+
 - Tools and Emulators window (`Tools > Tools and Emulators…`, also in the
   palette, English and Polish): every external program and data file
   PageZero supports, with its state (found with version and path, missing,

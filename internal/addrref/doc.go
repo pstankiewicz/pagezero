@@ -19,6 +19,7 @@ package addrref
 import (
 	"strings"
 
+	"pagezero/internal/m6502"
 	"pagezero/internal/machine"
 )
 
@@ -60,6 +61,7 @@ type bvar struct {
 // belongs to one version of the text.
 type Doc struct {
 	lang     string
+	cpu      m6502.Variant    // the processor of the project (65C02 on the X16)
 	mach     *machine.Profile // the machine of the BASIC dialect (the C64 for the others)
 	r        rules
 	version  uint64

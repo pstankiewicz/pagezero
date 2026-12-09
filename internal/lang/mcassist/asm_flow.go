@@ -67,7 +67,7 @@ func (u *unit) walk(start int, calls map[int]bool) region {
 				}
 			}
 			switch s.mn {
-			case "RTS", "RTI", "JMP":
+			case "RTS", "RTI", "JMP", "BRA":
 				if i >= maxT {
 					r.end, r.term = i, s.mn
 					return r
@@ -714,7 +714,7 @@ func (u *unit) checkSMC() {
 		if t < 0 {
 			continue
 		}
-		size := exactSize(&u.lines[t], u.prog.Symbols)
+		size := exactSize(u.opt.CPU, &u.lines[t], u.prog.Symbols)
 		if size == 0 || k > 0 && k < size {
 			continue
 		}
@@ -723,19 +723,19 @@ func (u *unit) checkSMC() {
 }
 
 // exactSize is the size of an instruction line when it is certain, else 0.
-func exactSize(s *sline, syms map[string]int) int {
+func exactSize(cpu m6502.Variant, s *sline, syms map[string]int) int {
 	if s.illegal || !s.l.HasMode {
 		return 0
 	}
 	switch s.l.Mode {
 	case m6502.Implied, m6502.Accumulator:
 		return 1
-	case m6502.Immediate, m6502.IndirectX, m6502.IndirectY, m6502.Relative:
+	case m6502.Immediate, m6502.IndirectX, m6502.IndirectY, m6502.Relative, m6502.IndirectZP:
 		return 2
-	case m6502.Indirect:
+	case m6502.Indirect, m6502.IndirectAbsX, m6502.ZeroPageRelative:
 		return 3
 	case m6502.ZeroPage, m6502.ZeroPageX, m6502.ZeroPageY, m6502.Absolute, m6502.AbsoluteX, m6502.AbsoluteY:
-		in, ok := asm.Lookup(s.mn)
+		in, ok := asm.LookupCPU(cpu, s.mn)
 		if !ok {
 			return 0
 		}

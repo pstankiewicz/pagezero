@@ -17,6 +17,7 @@ func TestSetPathWritesEachKind(t *testing.T) {
 	for _, kv := range [][2]string{
 		{"tools.64tass", "/opt/homebrew/bin/64tass"},
 		{"vice.c64", win},
+		{"vice.x16", "/opt/x16emu/x16emu"},
 		{"dialects.simons", "/roms/simons.crt"},
 		{"images.durexforth", "/tools/durexforth.crt"},
 		{"trackers.goattracker.program", "/opt/gt/goattrk2"},
@@ -31,7 +32,7 @@ func TestSetPathWritesEachKind(t *testing.T) {
 	if err != nil || len(unknown) > 0 {
 		t.Fatalf("load: %v %v", err, unknown)
 	}
-	if s.Tools.Acme != "/x/acme" || s.Tools.Tass64 != "/opt/homebrew/bin/64tass" || s.Vice["c64"] != win ||
+	if s.Tools.Acme != "/x/acme" || s.Tools.Tass64 != "/opt/homebrew/bin/64tass" || s.Vice["c64"] != win || s.Vice["x16"] != "/opt/x16emu/x16emu" ||
 		s.Dialects["simons"] != "/roms/simons.crt" || s.Images["durexforth"] != "/tools/durexforth.crt" ||
 		s.Trackers["goattracker"].Program != "/opt/gt/goattrk2" || s.Trackers["goattracker"].Exporter != "/opt/gt/gt2reloc" ||
 		s.SID.HVSCPath != "/data/C64Music" {

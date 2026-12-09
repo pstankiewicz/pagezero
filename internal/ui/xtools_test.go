@@ -262,6 +262,7 @@ func TestMissingToolMapping(t *testing.T) {
 		want string
 	}{
 		{ide.Status{Kind: ide.KindNoVice, SettingsKey: "vice.vic20"}, "vice_vic20"},
+		{ide.Status{Kind: ide.KindNoVice, X16: true, SettingsKey: "vice.x16"}, "x16emu"},
 		{ide.Status{Kind: ide.KindNoDialect, SettingsKey: "dialects.simons"}, "simons"},
 		{ide.Status{Kind: ide.KindError, Err: fmt.Errorf("build: %w", &toolchain.CompilerProblem{Kind: toolchain.ACME, Part: toolchain.PartTool})}, "acme"},
 		{ide.Status{Kind: ide.KindError, Err: &toolchain.CompilerProblem{Kind: toolchain.KickAss, Part: toolchain.PartJava}}, "java"},
