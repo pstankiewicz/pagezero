@@ -310,6 +310,8 @@ const (
 	CmdHelpGuidance   Command = "help.guidance"
 	CmdHelpResetHints Command = "help.resetHints"
 	CmdHelpTutorials  Command = "help.tutorials"
+	// CmdHelpEncyclopedia opens the Encyclopedia window.
+	CmdHelpEncyclopedia Command = "help.encyclopedia"
 
 	// CmdEditContextMenu opens the editor's context menu at the caret (the
 	// keyboard way to a right click).
@@ -343,7 +345,7 @@ var AllCommands = []Command{
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
-	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
+	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
 }
 

@@ -1,0 +1,223 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: screen-clear
+order: 10
+title.en: Fast screen clear
+title.pl: Szybkie czyszczenie ekranu
+summary.en: Filling the 1000 bytes of screen memory, from a pointer loop that costs 28 cycles a byte to a fully unrolled fill at 4 cycles a byte.
+summary.pl: Wypełnianie 1000 bajtów pamięci ekranu: od pętli ze wskaźnikiem za 28 cykli na bajt do w pełni rozwiniętego wypełniania za 4 cykle na bajt.
+tags: screen, loops, optimisation, unrolling
+machine: c64
+addresses: $0400-$07e7, $d800-$dbe7, $fb-$fe
+mnemonics: sta, dex, bne
+
+== idea.en
+The text screen is 1000 bytes of RAM (40 columns by 25 rows) at `$0400`, and each character cell has a colour nibble in the colour RAM at `$d800`. Clearing the screen means writing the same byte 1000 times. The KERNAL routine behind `PRINT CHR$(147)` does it line by line and takes about 30,000 cycles, almost two frames; games and demos clear or fill the screen far more often than that, so the loop is worth tuning.
+
+Every version below writes 1000 bytes with `STA`. They differ in what happens around each store: how the address is formed and how often the loop counter is checked. A store to an absolute address takes 4 cycles, `STA abs,X` 5, `STA (zp),Y` 6. The rest is loop overhead, and that is what we remove step by step.
+
+== idea.pl
+Ekran tekstowy to 1000 bajtów RAM (40 kolumn na 25 wierszy) pod `$0400`, a każda komórka ma półbajt koloru w pamięci kolorów pod `$d800`. Wyczyszczenie ekranu to zapisanie tego samego bajtu 1000 razy. Procedura KERNAL-a stojąca za `PRINT CHR$(147)` robi to wiersz po wierszu i zajmuje około 30 000 cykli, prawie dwie ramki; gry i dema czyszczą lub wypełniają ekran znacznie częściej, więc pętla jest warta dopracowania.
+
+Każda wersja poniżej zapisuje 1000 bajtów instrukcją `STA`. Różnią się tym, co dzieje się wokół zapisu: jak powstaje adres i jak często sprawdzany jest licznik pętli. Zapis pod adres bezwzględny trwa 4 cykle, `STA abs,X` 5, `STA (zp),Y` 6. Reszta to narzut pętli i to go usuwamy krok po kroku.
+
+== steps.en
+### 1. A pointer and a 16-bit counter
+The most direct translation of "for each of the 1000 bytes": a 16-bit pointer in zero page (`$fb`/`$fc`) and a 16-bit counter. Every byte pays for the store, the pointer increment and the counter test.
+
+@code 01
+
+The `; @test` line is a 6502 unit test (Run 6502 Tests): it calls `clear` with A = `$51` and checks the first and last cell and the exact cycle count. About 28 cycles a byte, and only 6 of them are the store itself.
+
+### 2. Index registers instead of a counter
+`STA abs,X` adds X to a fixed address for free. Splitting the screen into four slices of 250 bytes lets one 8-bit counter cover all of it: each pass stores into all four slices, so the loop runs 250 times instead of 1000. `DEX` sets the zero flag before the stores (stores do not change flags), so `BNE` after the last store still tests X, and the pass with X = 0 is stored too.
+
+@code 02
+
+@shot 02
+
+### 3. Unrolled
+The loop overhead (`DEX`, `BNE`) is now 5 of 25 cycles a pass. Unrolling removes it completely: the assembler writes 1000 `STA` instructions with `!for`. It is the fastest way to fill memory with a constant, 4 cycles a byte, and it costs 3000 bytes of code. Demos use it for colour RAM effects that must finish within a few raster lines.
+
+@code 03
+
+== steps.pl
+### 1. Wskaźnik i licznik 16-bitowy
+Najprostsze przełożenie „dla każdego z 1000 bajtów”: 16-bitowy wskaźnik na stronie zerowej (`$fb`/`$fc`) i 16-bitowy licznik. Każdy bajt płaci za zapis, zwiększenie wskaźnika i sprawdzenie licznika.
+
+@code 01
+
+Wiersz `; @test` to test jednostkowy 6502 (Run 6502 Tests): wywołuje `clear` z A = `$51` i sprawdza pierwszą i ostatnią komórkę oraz dokładną liczbę cykli. Około 28 cykli na bajt, a tylko 6 z nich to sam zapis.
+
+### 2. Rejestry indeksowe zamiast licznika
+`STA abs,X` dodaje X do stałego adresu za darmo. Podział ekranu na cztery części po 250 bajtów pozwala objąć cały ekran jednym 8-bitowym licznikiem: każdy obieg zapisuje do wszystkich czterech części, więc pętla wykonuje się 250 razy zamiast 1000. `DEX` ustawia flagę zera przed zapisami (zapisy nie zmieniają flag), więc `BNE` po ostatnim zapisie dalej sprawdza X, a obieg z X = 0 też jest zapisany.
+
+@code 02
+
+@shot 02
+
+### 3. Rozwinięcie pętli
+Narzut pętli (`DEX`, `BNE`) to teraz 5 z 25 cykli obiegu. Rozwinięcie usuwa go całkowicie: asembler wypisuje 1000 instrukcji `STA` przez `!for`. To najszybszy sposób wypełnienia pamięci stałą, 4 cykle na bajt, kosztem 3000 bajtów kodu. Dema używają go do efektów w pamięci kolorów, które muszą się zmieścić w kilku liniach rastra.
+
+@code 03
+
+== pitfalls.en
+- Clearing `$0400-$07ff` (four whole pages) is shorter to write but also overwrites `$07f8-$07ff`, the sprite pointers. Stop at `$07e7`.
+- On newer KERNALs a cleared screen leaves the colour RAM at the background colour, so characters you poke into the screen stay invisible. Fill `$d800` too.
+- An unrolled fill is fast but 3000 bytes long; the 250-pass loop of step 2 is the usual compromise.
+- When the fill must not be seen half done, run it while the raster is in the lower border, or draw into a second screen and switch with `$d018`.
+
+== pitfalls.pl
+- Czyszczenie `$0400-$07ff` (czterech pełnych stron) jest krótsze w zapisie, ale nadpisuje też `$07f8-$07ff`, wskaźniki sprite'ów. Zatrzymaj się na `$07e7`.
+- W nowszych KERNAL-ach wyczyszczony ekran zostawia w pamięci kolorów kolor tła, więc znaki wpisane wprost do ekranu są niewidoczne. Wypełnij też `$d800`.
+- Rozwinięte wypełnianie jest szybkie, ale ma 3000 bajtów; pętla 250 obiegów z kroku 2 to zwykły kompromis.
+- Gdy wypełnianie nie może być widoczne w połowie, rób je, gdy raster jest w dolnej ramce, albo rysuj do drugiego ekranu i przełącz `$d018`.
+
+== evolution
+evo: 01 test=clear cycles=28071 loop=35
+en: Pointer and 16-bit counter
+pl: Wskaźnik i licznik 16-bitowy
+evo: 02 test=clear cycles=6257 loop=24 size=18
+en: Four slices of 250, STA abs,X
+pl: Cztery części po 250, STA abs,X
+evo: 03 test=clear cycles=4006 size=3001
+en: Fully unrolled, 1000 STA abs
+pl: W pełni rozwinięte, 1000 x STA abs
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 3 (screen memory) and appendix G (screen and colour memory maps)
+- MOS 6510 data sheet: instruction timing of the addressing modes
+
+=== steps/01/src/main.asm
+; Fast screen clear, step 01: a pointer and a 16-bit counter
+;
+; Fills the 1000 bytes of the screen with the byte in A. Every byte costs
+; the store plus the pointer and counter work around it.
+;
+; Built-in assembler, ACME syntax. Reset the machine to stop it.
+
+SCREEN  = $0400
+COLOURS = $d800
+ptr     = $fb               ; two free zero-page bytes: the address to write
+count   = $fd               ; and two more: the bytes left
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #0              ; colour RAM: light green everywhere
+        lda #13
+-       sta COLOURS,x
+        sta COLOURS+250,x
+        sta COLOURS+500,x
+        sta COLOURS+750,x
+        inx
+        cpx #250
+        bne -
+        lda #$51            ; screen code of a ball
+        jsr clear
+        jmp *               ; stay here so the screen is kept
+
+; @test "clear" call clear a=$51 expect mem[$0400]=$51 mem[$07e7]=$51 cycles=28071
+; [routine]
+clear   ldx #<SCREEN
+        stx ptr
+        ldx #>SCREEN
+        stx ptr+1
+        ldx #<1000
+        stx count
+        ldx #>1000
+        stx count+1
+        ldy #0
+; [loop]
+next    sta (ptr),y         ; 6 cycles: the store itself
+        inc ptr             ; move the pointer on
+        bne +
+        inc ptr+1
++       ldx count           ; count down the 16-bit counter
+        bne +
+        dec count+1
++       dec count
+        bne next
+; [/loop]
+        ldx count+1
+        bne next
+        rts
+; [/routine]
+
+=== steps/02/src/main.asm
+; Fast screen clear, step 02: four slices of 250 bytes and STA abs,X
+;
+; One 8-bit counter covers the whole screen: every pass stores into each
+; quarter. The loop runs 250 times instead of 1000.
+;
+; Built-in assembler, ACME syntax. Reset the machine to stop it.
+
+SCREEN  = $0400
+COLOURS = $d800
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #7              ; colour RAM: yellow everywhere
+        jsr fillcol
+        lda #$51            ; screen code of a ball
+        jsr clear
+        jmp *               ; stay here so the screen is kept
+
+; @test "clear" call clear a=$51 expect mem[$0400]=$51 mem[$04fa]=$51 mem[$07e7]=$51 cycles=6257
+; [routine]
+clear   ldx #250
+; [loop]
+-       dex                 ; sets Z for the BNE below: STA does not touch flags
+        sta SCREEN,x
+        sta SCREEN+250,x
+        sta SCREEN+500,x
+        sta SCREEN+750,x
+        bne -
+; [/loop]
+        rts
+; [/routine]
+
+; The same loop for the colour RAM.
+fillcol ldx #250
+-       dex
+        sta COLOURS,x
+        sta COLOURS+250,x
+        sta COLOURS+500,x
+        sta COLOURS+750,x
+        bne -
+        rts
+
+=== steps/03/src/main.asm
+; Fast screen clear, step 03: fully unrolled
+;
+; The assembler writes one STA for every byte of the screen: no counter, no
+; branch, 4 cycles a byte, 3000 bytes of code.
+;
+; Built-in assembler, ACME syntax. Reset the machine to stop it.
+
+SCREEN  = $0400
+COLOURS = $d800
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #250            ; colour RAM: light red everywhere
+        lda #10
+-       dex
+        sta COLOURS,x
+        sta COLOURS+250,x
+        sta COLOURS+500,x
+        sta COLOURS+750,x
+        bne -
+        lda #$51            ; screen code of a ball
+        jsr clear
+        jmp *               ; stay here so the screen is kept
+
+; @test "clear" call clear a=$51 expect mem[$0400]=$51 mem[$0600]=$51 mem[$07e7]=$51 cycles=4006
+; [routine]
+clear
+!for i, 0, 999 {
+        sta SCREEN+i
+}
+        rts
+; [/routine]
