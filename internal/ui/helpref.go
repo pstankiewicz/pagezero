@@ -87,6 +87,8 @@ func (s *state) helpRefAt(od *openDoc, off int) (helpref.Doc, bool) {
 		return helpref.ForthWord(lang, forthWordAtCol(text, col))
 	case "comal":
 		return helpref.ComalWord(lang, refWordAt(text, col, "'$"))
+	case "logo":
+		return helpref.LogoWord(lang, refWordAt(text, col, "?."))
 	case "rascal":
 		return helpref.RascalWord(lang, refWordAt(text, col, "_@"))
 	}

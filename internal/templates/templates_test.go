@@ -33,7 +33,7 @@ func create(t *testing.T, id string) *project.Project {
 }
 
 func TestEveryTemplateInstantiatesAndLoads(t *testing.T) {
-	if len(templates.All()) != 22 {
+	if len(templates.All()) != 23 {
 		t.Fatalf("%d templates", len(templates.All()))
 	}
 	for _, tpl := range templates.All() {

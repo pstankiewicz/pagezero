@@ -40,6 +40,7 @@ const (
 	SBasic                   // structured BASIC blocks
 	Forth                    // : ... ; and code ... end-code
 	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
+	Logo                     // TO ... END
 	Comal                    // COMAL 80: PROC, FUNC, IF, FOR, WHILE, REPEAT, LOOP, CASE, TRAP blocks
 )
 
@@ -60,6 +61,8 @@ func RulesFor(langID string) Rules {
 		return Indent
 	case "forth":
 		return Forth
+	case "logo":
+		return Logo
 	case "comal":
 		return Comal
 	}
@@ -126,6 +129,14 @@ func classify(line []byte, r Rules) lineInfo {
 	body := line[i:]
 	if r&Comal != 0 {
 		comalHints(body, &li)
+		return li
+	}
+	if r&Logo != 0 {
+		if len(body) == 0 || body[0] == ';' {
+			li.blank = true
+			return li
+		}
+		logoHints(body, &li)
 		return li
 	}
 	if r&Forth != 0 {

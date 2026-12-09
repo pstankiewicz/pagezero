@@ -284,7 +284,7 @@ func (s *state) describe(st ide.Status) string {
 			}
 			return s.tr.TF("status_build_tape", data)
 		}
-		if r.Language == project.LangDisk || r.Language == project.LangForth || r.Language == project.LangComal {
+		if r.Language == project.LangDisk || r.Language == project.LangForth || r.Language == project.LangLogo || r.Language == project.LangComal {
 			data["Files"], data["Free"] = r.Files, r.BlocksFree
 			if st.Warnings > 0 {
 				return s.tr.TF("status_build_disk_warnings", data)

@@ -12,6 +12,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Commodore 64 Logo as a second guest language (`.lgo`, `.logo`; target
+  `language = "logo"`, optional `start`; C64 only). The interpreter is the
+  Language Disk you own (`images.logo`, read only on unit 8). Because the
+  format of Logo's SAVE files is undocumented and its editor cannot be left
+  from the keyboard feed, Run types `LOAD"LOGO",8`, `RUN`, waits for "WELCOME
+  TO LOGO!" and types your sources as command lines, each `TO ... END` as a
+  `DEFINE` (at most 255 characters per line, capitals only). The build disk
+  (unit 9) holds text copies. Editor: colouring, folding of `TO ... END`,
+  outline, completion, hover, F1 pages (English and Polish), light checks, the
+  template "Logo square and spiral". The guest pattern gained multi-step
+  typing, a per-spec timeout and a read-only interpreter disk. Not tried
+  against a real Language Disk; `PAGEZERO_LOGO` enables a real-VICE test.
 - durexForth, the first language whose interpreter runs inside the emulator
   (`.fs`, `.fth`, `.4th`; target `language = "forth"`, optional `start`
   word; C64 only). The build writes a `.d64` with the sources as PRG files

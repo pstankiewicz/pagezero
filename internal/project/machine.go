@@ -82,7 +82,7 @@ func checkC64Only(p *Project, add addFunc) {
 			} else if t.Compiler != "" && t.Compiler != "auto" && t.Compiler != "cc65" {
 				only(field+".compiler", t.Compiler)
 			}
-		case LangProg8, LangCart, LangForth, LangComal:
+		case LangProg8, LangCart, LangForth, LangLogo, LangComal:
 			only(field+".language", string(t.Language))
 		}
 		if c64Dialects[strings.ToLower(t.Dialect)] {
