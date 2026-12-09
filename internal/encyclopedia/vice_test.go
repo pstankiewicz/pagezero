@@ -292,6 +292,51 @@ func TestKernalFilesInVICE(t *testing.T) {
 	}
 }
 
+// The KERNAL timing step loads its 2,000-byte file from the disk image and
+// measures it with the time-of-day clock: no error, the last byte in place,
+// and a time that is plausible for the KERNAL's serial protocol.
+func TestFastLoaderTimingInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	p := extractStep(t, catalogue(t).Get("fast-loader"), "01")
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	if filepath.Ext(res.Output) != ".d64" {
+		t.Fatalf("output %s, want the disk image", res.Output)
+	}
+	l, ok := res.Debug.Lookup("finish")
+	if !ok {
+		t.Fatal("no label finish")
+	}
+	stops(t, exe, res.Output, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+		st, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xfb, End: 0xfd})
+		if err != nil || len(st) != 3 {
+			t.Fatalf("read: %v", err)
+		}
+		last, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xc000 + 1999, End: 0xc000 + 1999})
+		if err != nil || len(last) != 1 {
+			t.Fatalf("read: %v", err)
+		}
+		if st[2] != 0 || last[0] != 0x55 {
+			t.Fatalf("error %d, last byte $%02X", st[2], last[0])
+		}
+		if st[0] < 2 || st[0] >= 30 || st[1] > 9 {
+			t.Fatalf("load took %d.%d s", st[0], st[1])
+		}
+		t.Logf("KERNAL load of 2000 bytes: %d.%d s", st[0], st[1])
+		return ""
+	})
+}
+
 // The border is opened on time: at the label opened (the store that
 // switches to 24 rows) the raster is on line 249 or 250 in 20 frames, after
 // the 24-row compare at 247 and before the 25-row one at 251.
