@@ -19,7 +19,7 @@ Hard lightness budgets (measured in CI on every commit, a regression = a red bui
 | --- | --- |
 | Cold start to an editable window | < 300 ms |
 | RAM with no project / with a 50-file project | < 75 MB / < 120 MB |
-| Installer size (without VICE and compilers) | < 25 MB |
+| Installer size (without VICE and compilers) | < 40 MB |
 | Key → pixel latency | < 8 ms (1 frame at 120 Hz) |
 | Opening a 1 MB file (generated data) | < 100 ms, full highlighting |
 | CPU when idle | 0 % (no render loop without events) |

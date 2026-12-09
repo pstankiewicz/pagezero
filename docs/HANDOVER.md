@@ -224,14 +224,15 @@ Some design points that are easy to miss:
 | Idle frame rate | 0.5 fps |
 | Open 1 MB file and colour it | 100 ms |
 | Key p99 | 8 ms |
-| Binary size, each release package | 25 MB |
+| Binary size, each release package | 40 MB |
 
 - Binary: `release-1.2` (with the Lua scripts) is 22,834,642 bytes stripped
   (21.78 MiB; macOS arm64, Go 1.27.4,
   `go build -trimpath -ldflags='-s -w'`, 2026-12-08). Earlier notes gave
   23.97 MiB for 1.1.0 and +0.80 MiB for gopher-lua (about 0.65 MiB of it);
   those were measured with another toolchain, so compare sizes only from the
-  same build. The budget is 25 MiB for each release package; run
+  same build. The budget is 40 MiB for each release package (raised from 25 by the
+  owner on 2026-12-09 for the encyclopedia and examples); run
   `tools/bench -packages` on the real packages.
 - The owner decided to keep measuring the lifetime peak. On 2026-12-07 he
   raised the no-project budget from 60 to 70 MB (usability beats a tight

@@ -79,11 +79,11 @@ verify`, and the budget bench from inside the bundle
 dist/release/<v>/verify/bench-macos-<arch>.json`; switch off with
 `-mac-bench=false`). A bench over budget is reported but does not fail the
 build: the numbers are noisy on a busy machine, and each slice of the
-universal binary is about 24 MiB stripped (23.8 MiB for arm64); the 25 MB
+universal binary is about 24 MiB stripped (23.8 MiB for arm64); the 40 MB
 budget is for one slice. The bench also measures RAM with a 50-file
 project; to check the size of the finished packages run
 `go run ./tools/bench -bin <binary> -packages dist/release/<v>` (the DMG is
-about 18.7 MB; the package sizes are checked against 25 MB, and formats that
+about 18.7 MB; the package sizes are checked against 40 MB, and formats that
 were not built are skipped). The bench needs an active display: with the
 screen asleep or locked the app waits for one and the bench times out.
 

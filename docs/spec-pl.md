@@ -19,7 +19,7 @@ Twarde budżety lekkości (mierzone w CI na każdym commicie, regres = czerwony 
 | --- | --- |
 | Zimny start do edytowalnego okna | < 300 ms |
 | RAM bez projektu / z projektem 50 plików | < 75 MB / < 120 MB |
-| Rozmiar instalki (bez VICE i kompilatorów) | < 25 MB |
+| Rozmiar instalki (bez VICE i kompilatorów) | < 40 MB |
 | Opóźnienie klawisz → piksel | < 8 ms (1 klatka 120 Hz) |
 | Otwarcie pliku 1 MB (wygenerowane dane) | < 100 ms, pełne kolorowanie |
 | CPU w bezczynności | 0 % (brak pętli renderowania bez zdarzeń) |
