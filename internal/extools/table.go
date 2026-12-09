@@ -299,7 +299,7 @@ var table = func() []Tool {
 		},
 		{
 			ID: "oxford_pascal", Name: "Oxford Pascal", Group: GroupLanguage, Kind: KindFile, Setting: "images.oxford_pascal",
-			Probe: fileProbe(maxImage), Licence: "Commercial (Oxford Computer Systems)", Access: LocateOnly,
+			Probe: fileProbe(maxImage), Licence: "Commercial (Limbic Systems UK, 1984)", Access: LocateOnly,
 		},
 		{
 			ID: "pascal64", Name: "Pascal 64", Group: GroupLanguage, Kind: KindFile, Setting: "images.pascal64",

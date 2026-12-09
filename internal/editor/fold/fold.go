@@ -31,7 +31,7 @@ type Text interface {
 type Region struct{ Start, End int }
 
 // Rules selects the sources of regions.
-type Rules uint8
+type Rules uint16
 
 const (
 	Indent Rules = 1 << iota // deeper indentation
@@ -41,6 +41,7 @@ const (
 	Forth                    // : ... ; and code ... end-code
 	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
 	Logo                     // TO ... END
+	Pascal                   // Pascal: as Rascal, with { } and (* *) comments and BASIC line numbers
 	Comal                    // COMAL 80: PROC, FUNC, IF, FOR, WHILE, REPEAT, LOOP, CASE, TRAP blocks
 )
 
@@ -65,6 +66,8 @@ func RulesFor(langID string) Rules {
 		return Logo
 	case "comal":
 		return Comal
+	case "pascal":
+		return Pascal
 	}
 	return Indent | Braces | Asm
 }
@@ -113,7 +116,10 @@ const tabStop = 8
 func classify(line []byte, r Rules) lineInfo {
 	var li lineInfo
 	if r&Rascal != 0 {
-		return classifyRascal(line)
+		return classifyPas(line, stripRascalComment)
+	}
+	if r&Pascal != 0 {
+		return classifyPas(line, stripPascalComment)
 	}
 	i, ind := 0, 0
 	for ; i < len(line); i++ {
@@ -366,14 +372,15 @@ type hintEntry struct {
 
 // machine turns lines into regions in one pass.
 type machine struct {
-	rules   Rules
-	indents []indentEntry
-	hints   []hintEntry
-	pending bool // line pstart may start an indentation region
-	pstart  int
-	pindent int
-	lastNB  int // last line that is not blank
-	out     []Region
+	rules    Rules
+	indents  []indentEntry
+	hints    []hintEntry
+	pasState byte // Pascal: 0 code, 1 inside { }, 2 inside (* *)
+	pending  bool // line pstart may start an indentation region
+	pstart   int
+	pindent  int
+	lastNB   int // last line that is not blank
+	out      []Region
 
 	target int // find only the region starting here; -1 for all
 	found  bool
@@ -395,6 +402,9 @@ func (m *machine) emit(start, end int) {
 
 // feed processes line i.
 func (m *machine) feed(i int, line []byte) {
+	if m.rules&Pascal != 0 {
+		line = m.maskPascal(line)
+	}
 	li := classify(line, m.rules)
 	if li.blank {
 		if i == m.target {

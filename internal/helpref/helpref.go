@@ -40,6 +40,7 @@ const (
 	Logo   = "logo"
 	Rascal = "rascal"
 	Comal  = "comal"
+	Pascal = "pascal"
 	lblSrc = "labels"
 	basSrc = "basic"
 	opSrc  = "opcodes"
@@ -448,6 +449,8 @@ func dialectLabel(d string) string {
 		return "Turbo Rascal"
 	case Comal:
 		return "COMAL 80"
+	case Pascal:
+		return "Pascal"
 	}
 	return d
 }
@@ -476,6 +479,10 @@ func ComalWord(lang, word string) (Doc, bool) { return lookup(lang, Comal, word,
 // LogoWord returns the page of a Commodore 64 Logo primitive (long name or
 // abbreviation, any case).
 func LogoWord(lang, word string) (Doc, bool) { return lookup(lang, Logo, word, "C64 Logo") }
+
+// PascalWord returns the page of a Pascal word (standard, Oxford Pascal or
+// Pascal 64).
+func PascalWord(lang, word string) (Doc, bool) { return lookup(lang, Pascal, word, "Pascal") }
 
 // RascalWord returns the page of a Turbo Rascal statement, directive or
 // built-in method.

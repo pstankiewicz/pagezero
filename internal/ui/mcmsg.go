@@ -165,6 +165,9 @@ func (s *state) mcMessage(key string, args []string) (string, bool) {
 	case "mcrt_why_io":
 		return s.tr.TF("mcrt_why_io", data), true
 	}
+	if t, ok := s.pascalMessage(key, args); ok {
+		return t, true
+	}
 	if t, ok := s.comalMessage(key, args); ok {
 		return t, true
 	}

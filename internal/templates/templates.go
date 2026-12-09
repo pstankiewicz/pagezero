@@ -77,6 +77,7 @@ var all = []Template{
 	{ID: "durexforth", dir: "durexforth", Needs: "the durexForth cartridge"},
 	{ID: "logo", dir: "logo", Needs: "the C64 Logo Language Disk"},
 	{ID: "comal-hello", dir: "comal-hello", Needs: "the COMAL 80 cartridge"},
+	{ID: "pascal-hello", dir: "pascal-hello", Needs: "the Oxford Pascal disk"},
 	{ID: "rascal", dir: "rascal", Needs: "trse"},
 	{ID: "intro", dir: "intro"},
 	{ID: "cart-8k", dir: "cart-8k"},
