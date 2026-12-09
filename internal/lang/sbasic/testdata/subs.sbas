@@ -1,0 +1,21 @@
+' Subs of structured BASIC 1.x: global parameters, temporaries, exit sub.
+const MAX = 5
+const TITLE = "subs"
+print TITLE
+call show(1, "a")
+call swap(b, a)
+call nothing()
+end
+
+sub show(value, label$)
+  if value > MAX then exit sub
+  print label$; value
+end sub
+
+sub swap(a, b)
+  print a; b
+end sub
+
+sub nothing
+  print "nothing"
+end sub

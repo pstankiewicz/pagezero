@@ -1,0 +1,12 @@
+' Names that later versions use as words stay variables here.
+proc = 1
+function = 2
+local = 3
+select = 4
+case = 5
+repeat = 6
+result = proc + function + local + select + case + repeat
+print result
+case(1) = 7
+dim case(3)
+print case(1), case
