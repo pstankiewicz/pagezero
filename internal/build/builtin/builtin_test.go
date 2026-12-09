@@ -285,4 +285,23 @@ func TestSBASICIncludeCannotLeaveProject(t *testing.T) {
 	if res.OK {
 		t.Fatal("an include outside the project folder must fail")
 	}
+	found := false
+	for _, d := range res.Diagnostics {
+		found = found || d.Key == "sb_inc_outside" && d.Line == 1
+	}
+	if !found {
+		t.Errorf("no sb_inc_outside on line 1: %+v", res.Diagnostics)
+	}
+	// ../ out of the project is refused by the compiler too
+	p = newProject(t, "[[targets]]\nlanguage = \"sbasic\"\nsources = [\"main.sbas\"]\n", map[string]string{
+		"main.sbas": "include \"..\\\\x.sbas\"\r\nprint 2\r\n",
+	})
+	res = buildTarget(t, p)
+	found = false
+	for _, d := range res.Diagnostics {
+		found = found || d.Key == "sb_inc_outside"
+	}
+	if res.OK || !found {
+		t.Errorf("..\\x.sbas: %+v", res.Diagnostics)
+	}
 }

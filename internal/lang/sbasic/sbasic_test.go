@@ -110,7 +110,7 @@ func TestProblemTable(t *testing.T) {
 		{"word in statement", "print do\n", "1: DO cannot be used inside"},
 		{"label suffix", "a$:\nend\n", "1: a label cannot end with $"},
 		{"call arity", "sub f(a)\nend sub\ncall f(1, 2)\n", "3: f takes 1 arguments, not 2"},
-		{"call unknown", "call g(1)\n", "1: there is no sub g"},
+		{"call unknown", "call g(1)\n", "1: there is no sub, proc or function g"},
 		{"asm unclosed", "asm\n60\n", "1: ASM without its END ASM"},
 		{"asm assembly", "asm\nlda #0\nend asm\n", "1: asm holds assembly"},
 		{"asm empty", "asm\nend asm\n", "1: the asm block is empty"},

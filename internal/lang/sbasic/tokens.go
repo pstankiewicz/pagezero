@@ -40,6 +40,7 @@ func ScanLineDialect(line string, d *basic.Dialect) []Token {
 		line = line[:maxScanLine]
 	}
 	toks, _ := scanLine(nil, line, 0, 0, false, infoFor(d))
+	promote(toks)
 	out := make([]Token, 0, len(toks))
 	for _, t := range toks {
 		k := TokError

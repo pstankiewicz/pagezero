@@ -61,6 +61,7 @@ func (SBASIC) Compile(ctx context.Context, req build.CompileRequest) (build.Comp
 	out, sdiags := sbasic.Compile(data, sbasic.Options{
 		Dialect:     dialect,
 		Path:        src,
+		Root:        p.Root,
 		FS:          projectFS{p},
 		LoadAddress: int(req.Machine.BasicStart),
 	})

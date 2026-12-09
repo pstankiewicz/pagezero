@@ -2,6 +2,7 @@ package sbasic
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"pagezero/internal/lang/basic"
@@ -65,12 +66,39 @@ var english = map[string]string{
 	"sb_no_label":        "there is no label %s",
 	"sb_inside_stmt":     "%s cannot be used inside a statement",
 	"sb_label_missing":   "a label is missing",
-	"sb_exit_outside":    "EXIT outside DO … LOOP / WHILE … WEND / FOR / SUB",
+	"sb_exit_outside":    "EXIT outside DO … LOOP / WHILE … WEND / REPEAT … UNTIL / FOR / SUB / PROC / FUNCTION",
 	"sb_call_syntax":     "call NAME(arguments)",
 	"sb_args_close":      "the argument list has no closing parenthesis",
-	"sb_no_sub":          "there is no sub %s",
+	"sb_no_sub":          "there is no sub, proc or function %s",
 	"sb_arg_count":       "%s takes %s arguments, not %s",
 	"sb_arg_missing":     "an argument is missing",
+	"sb_proc_syntax":     "proc NAME(parameters)",
+	"sb_func_syntax":     "function NAME(parameters)",
+	"sb_proc_nested":     "a %s cannot be inside a SUB, PROC or FUNCTION",
+	"sb_local_syntax":    "local NAME [= value], NAME …",
+	"sb_local_again":     "%s is already a parameter or local of %s",
+	"sb_local_clash":     "%s is a label or a const: a parameter or local needs another name",
+	"sb_local_outside":   "LOCAL belongs inside a PROC or FUNCTION",
+	"sb_func_return":     "RETURN in a FUNCTION needs a value: return expression",
+	"sb_proc_return":     "a PROC returns no value: write a FUNCTION",
+	"sb_proc_value":      "%s is a PROC: it has no value",
+	"sb_no_proc":         "there is no proc or function %s",
+	"sb_fn_call":         "DEF FN cannot call a FUNCTION",
+	"sb_case_first":      "a CASE must come first in SELECT CASE",
+	"sb_case_after_else": "CASE ELSE must be the last CASE",
+	"sb_case_value":      "CASE value, value TO value or IS < value",
+	"sb_select_value":    "SELECT CASE needs a value",
+	"sb_inc_outside":     "%s is outside the project folder",
+}
+
+// MessageKeys lists the keys of every message the compiler reports itself.
+func MessageKeys() []string {
+	keys := make([]string, 0, len(english))
+	for k := range english {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // text returns the English text of a message key with its arguments.

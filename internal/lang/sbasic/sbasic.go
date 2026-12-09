@@ -142,6 +142,7 @@ type Assembler func(src []byte, origin int) ([]byte, error)
 // Options for Compile. The zero value is usable.
 type Options struct {
 	Path            string    // path of the main source, for messages and include
+	Root            string    // project folder: include must stay inside it ("" does not check)
 	FS              FS        // files for include; nil: include is an error
 	Start, Step     int       // first line number and distance, default 10 and 10
 	NoPack          bool      // one statement per numbered line
@@ -177,11 +178,43 @@ type Ref struct {
 	EndCol int
 }
 
-// Sub is a sub definition.
+// Sub is a SUB, PROC or FUNCTION definition.
 type Sub struct {
 	Name   string
+	Kind   string   // "sub", "proc" or "function"
 	Params []string // as written, lower case, with $ or % suffix
+	Locals []string // PROC and FUNCTION: the LOCAL names, the same way
 	Pos
+	End int // 1-based line of its END in Pos.File, 0 when it has none
+}
+
+// Owns reports whether a name (with its suffix) is a parameter or local of
+// a PROC or FUNCTION: then it has its own BASIC name there.
+func (s Sub) Owns(name string) bool {
+	if s.Kind == "sub" {
+		return false
+	}
+	for _, list := range [][]string{s.Params, s.Locals} {
+		for _, p := range list {
+			if p == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// BasicNameAt is BasicName for a name written on a line (1-based) of a
+// file: inside a PROC or FUNCTION its parameters and locals have their own
+// names.
+func (r *Result) BasicNameAt(file string, line int, name string) string {
+	low := strings.ToLower(name)
+	for _, s := range r.Subs {
+		if s.File == file && s.Line <= line && (line <= s.End || s.End == 0) && s.Owns(low) {
+			return r.BasicName(s.Name + "." + low)
+		}
+	}
+	return r.BasicName(name)
 }
 
 // Result is the compiled program and everything a debugger needs to map

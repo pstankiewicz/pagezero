@@ -25,6 +25,9 @@ const (
 	bLoop
 	bFor
 	bSub
+	bRepeat
+	bSelect
+	bProc // PROC or FUNCTION
 )
 
 type block struct {
@@ -35,11 +38,31 @@ type block struct {
 	hasElse   bool
 	wend      bool // started with WHILE
 	loopVar   *tok // FOR
+	def       *subDef
+	sawCase   bool  // SELECT: a CASE came
+	value     []tok // SELECT: what the cases compare with
 }
 
+// defKind tells SUB (global parameters) from PROC and FUNCTION (their own
+// parameters and locals).
+type defKind uint8
+
+const (
+	dSub defKind = iota
+	dProc
+	dFunc
+)
+
 type subDef struct {
-	name   tok
-	params []tok
+	name    tok
+	params  []tok
+	kind    defKind
+	locals  []tok
+	vars    map[string]bool // PROC, FUNCTION: parameters and locals as written
+	names   map[string]bool // every name the body uses (for the call graph)
+	callees []*subDef
+	scc     int  // strongly connected component of the call graph
+	endTok  *tok // the END SUB / PROC / FUNCTION, nil when missing
 }
 
 type compiler struct {
@@ -66,6 +89,16 @@ type compiler struct {
 	asmNext  int
 	usesAddr bool
 	tempN    int
+
+	defs      []*subDef // in the order of the source
+	scope     *subDef   // the SUB, PROC or FUNCTION being compiled, nil outside
+	hoistN    int       // temporaries of the statement being compiled
+	callsLeft int       // function calls of the statement not emitted yet
+	live      []string  // temporaries that hold a value while calls run
+	extraLive []string  // the SELECT temporary while a CASE is tested
+	slots     int       // largest frame saved on the software stack
+	stackNum  bool      // a frame held a number
+	stackStr  bool      // a frame held a string
 
 	res Result
 }
@@ -170,12 +203,15 @@ func (c *compiler) lexUnits() {
 				out = append(out, t)
 			}
 		}
+		promote(out)
 		c.lines[ui] = out
 	}
 }
 
-// collect finds labels, constants and subs.
+// collect finds labels, constants, subs, procs and functions with their
+// locals, and the call graph.
 func (c *compiler) collect() {
+	var cur *subDef
 	for _, toks := range c.lines {
 		if len(toks) >= 2 && toks[0].kind == kName && toks[1].kind == kColon {
 			name := toks[0].text
@@ -193,7 +229,26 @@ func (c *compiler) collect() {
 		case isWord(toks[0], "const"):
 			c.collectConst(toks)
 		case isWord(toks[0], "sub"):
-			c.collectSub(toks)
+			cur = c.collectSub(toks, dSub)
+		case isWord(toks[0], "proc"):
+			cur = c.collectSub(toks, dProc)
+		case isWord(toks[0], "function"):
+			cur = c.collectSub(toks, dFunc)
+		case isKw(toks[0], "end") && len(toks) == 2 && (isWord(toks[1], "sub") || isWord(toks[1], "proc") || isWord(toks[1], "function")):
+			if cur != nil {
+				end := toks[0]
+				cur.endTok = &end
+			}
+			cur = nil
+		case cur != nil && cur.kind != dSub && isLocalWord(toks[0]):
+			c.collectLocal(cur, toks)
+		}
+		if cur != nil {
+			for _, t := range toks {
+				if t.kind == kName {
+					cur.names[t.text] = true
+				}
+			}
 		}
 	}
 	for name, v := range c.consts {
@@ -202,6 +257,14 @@ func (c *compiler) collect() {
 			c.problem(lt, Error, CodeName, "sb_const_label", name)
 		}
 	}
+	c.checkLocals()
+	c.callGraph()
+}
+
+// isLocalWord reports whether t is LOCAL: structured BASIC's word, or a
+// dialect's keyword of the same spelling inside a PROC or FUNCTION.
+func isLocalWord(t tok) bool {
+	return (t.kind == kWord || t.kind == kKw) && t.text == "local"
 }
 
 func (c *compiler) defineLabel(t tok) bool {
@@ -232,23 +295,32 @@ func (c *compiler) collectConst(toks []tok) {
 	c.consts[toks[1].text] = sb.String()
 }
 
-func (c *compiler) collectSub(toks []tok) {
-	if len(toks) < 2 || toks[1].kind != kName || stem(toks[1].text) != toks[1].text {
-		c.problem(toks[0], Error, CodeSub, "sb_sub_syntax")
-		return
+// collectSub reads the head of a SUB, PROC or FUNCTION. It returns the
+// definition, or nil when the head is wrong.
+func (c *compiler) collectSub(toks []tok, kind defKind) *subDef {
+	if len(toks) < 2 || toks[1].kind != kName || kind != dFunc && stem(toks[1].text) != toks[1].text {
+		key := "sb_sub_syntax"
+		switch kind {
+		case dProc:
+			key = "sb_proc_syntax"
+		case dFunc:
+			key = "sb_func_syntax"
+		}
+		c.problem(toks[0], Error, CodeSub, key)
+		return nil
 	}
-	def := &subDef{name: toks[1]}
+	def := &subDef{name: toks[1], kind: kind, vars: map[string]bool{}, names: map[string]bool{}}
 	rest := toks[2:]
 	if len(rest) > 0 {
 		if !isOp(rest[0], "(") || !isOp(rest[len(rest)-1], ")") {
 			c.problem(rest[0], Error, CodeSub, "sb_sub_parens")
-			return
+			return nil
 		}
 		inner := rest[1 : len(rest)-1]
 		for i := 0; i < len(inner); i += 2 {
 			if inner[i].kind != kName || i+1 < len(inner) && !isOp(inner[i+1], ",") {
 				c.problem(inner[i], Error, CodeSub, "sb_sub_params")
-				return
+				return nil
 			}
 			for _, p := range def.params {
 				if p.text == inner[i].text {
@@ -256,12 +328,17 @@ func (c *compiler) collectSub(toks []tok) {
 				}
 			}
 			def.params = append(def.params, inner[i])
+			if kind != dSub {
+				def.vars[inner[i].text] = true
+			}
 		}
 	}
 	if !c.defineLabel(toks[1]) {
-		return
+		return nil
 	}
 	c.subs[toks[1].text] = def
+	c.defs = append(c.defs, def)
+	return def
 }
 
 // compile runs all passes.
@@ -286,9 +363,16 @@ func (c *compiler) compile() {
 			need = "NEXT / END FOR"
 		case bSub:
 			need = "END SUB"
+		case bRepeat:
+			need = "UNTIL"
+		case bSelect:
+			need = "END SELECT"
+		case bProc:
+			need = "END " + strings.ToUpper(b.head.text)
 		}
 		c.problem(b.head, Error, CodeBlock, "sb_no_end", strings.ToUpper(b.head.text), need)
 	}
+	c.dimStack()
 	c.checkAssigned()
 	c.mapNames()
 	c.number()
@@ -308,16 +392,48 @@ func (c *compiler) line(toks []tok) {
 			return
 		}
 	}
+	toks = c.localize(toks)
 	head := toks[0]
 	word := ""
 	if head.kind == kWord || head.kind == kKw {
 		word = head.text
+	}
+	if b := c.top(); b != nil && b.kind == bSelect && !b.sawCase &&
+		!isWord(head, "case") && !(isKw(head, "end") && len(toks) == 2 && isWord(toks[1], "select")) {
+		c.problem(head, Error, CodeBlock, "sb_case_first")
+		return
 	}
 	switch {
 	case word == "const":
 		return
 	case word == "sub" && head.kind == kWord:
 		c.subStart(toks)
+		return
+	case (word == "proc" || word == "function") && head.kind == kWord:
+		c.procStart(toks)
+		return
+	case isKw(head, "end") && len(toks) == 2 && (isWord(toks[1], "proc") || isWord(toks[1], "function")):
+		c.procEnd(toks)
+		return
+	case word == "select" && head.kind == kWord:
+		c.selectStart(toks)
+		return
+	case word == "case" && head.kind == kWord:
+		c.caseStmt(toks)
+		return
+	case isKw(head, "end") && len(toks) == 2 && isWord(toks[1], "select"):
+		c.selectEnd(toks)
+		return
+	case word == "repeat" && head.kind == kWord:
+		b := &block{kind: bRepeat, head: head, top: c.newLabel(), end: c.newLabel()}
+		c.place(b.top)
+		c.blocks = append(c.blocks, b)
+		return
+	case word == "until" && head.kind == kWord:
+		c.repeatEnd(toks)
+		return
+	case isKw(head, "end") && len(toks) == 2 && isWord(toks[1], "while"):
+		c.loopEnd(toks[:1], "wend")
 		return
 	case word == "if" && head.kind == kKw && isKw(toks[len(toks)-1], "then") && len(toks) > 2:
 		b := &block{kind: bIf, head: head, next: c.newLabel(), end: c.newLabel()}
@@ -350,16 +466,16 @@ func (c *compiler) line(toks []tok) {
 			b.loopVar = &v
 		}
 		c.blocks = append(c.blocks, b)
-		c.statements(toks)
+		c.stmts(toks)
 		return
 	case isKw(head, "next"):
 		c.nextStmt(toks)
 		return
-	case head.kind == kWord && word != "exit" && word != "call":
+	case head.kind == kWord && word != "exit" && word != "call" && word != "local":
 		c.fail(head, "sb_cannot_start", strings.ToUpper(word))
 		return
 	}
-	c.statements(toks)
+	c.stmts(toks)
 }
 
 func hasKw(toks []tok, text string) bool {
@@ -428,6 +544,12 @@ func blockName(b *block) string {
 		return "DO / WHILE"
 	case bFor:
 		return "FOR"
+	case bRepeat:
+		return "REPEAT"
+	case bSelect:
+		return "SELECT CASE"
+	case bProc:
+		return strings.ToUpper(b.head.text)
 	}
 	return "SUB"
 }
@@ -439,13 +561,19 @@ func (c *compiler) subStart(toks []tok) {
 	}
 	if c.hasOpen(bSub) {
 		c.fail(head, "sb_sub_nested")
+	} else if c.hasOpen(bProc) {
+		c.fail(head, "sb_proc_nested", "SUB")
 	}
 	b := &block{kind: bSub, head: head, end: c.newLabel()}
 	if !c.fallsOut() {
 		c.emit([]tok{mk(kKw, "goto", head), c.ref(b.end, head)}, head, true)
 	}
-	if _, ok := c.subs[toks[1].text]; ok {
+	if d, ok := c.subs[toks[1].text]; ok {
 		c.place(toks[1].text)
+		if d.name == toks[1] {
+			c.scope = d
+			b.def = d
+		}
 	}
 	c.blocks = append(c.blocks, b)
 }
@@ -514,6 +642,7 @@ func (c *compiler) endWord(toks []tok, word string) {
 			c.emit([]tok{mk(kKw, "return", head)}, head, true)
 		}
 		c.place(b.end)
+		c.scope = nil
 	default: // end if, endif
 		c.blocks = c.blocks[:len(c.blocks)-1]
 		if b.next != "" {
@@ -578,6 +707,10 @@ func (c *compiler) condJump(cond []tok, label string, at tok, negate bool) {
 	if len(cond) == 0 {
 		c.fail(at, "sb_no_condition")
 		return
+	}
+	if c.hasCalls(cond) {
+		c.hoistRoot(cond)
+		cond = c.hoist(cond)
 	}
 	body := c.expression(cond)
 	toks := []tok{mk(kKw, "if", at)}
@@ -708,6 +841,24 @@ func (c *compiler) statements(toks []tok) {
 			repl, next := c.callStmt(toks, i)
 			out = append(out, repl...)
 			i = next
+		case isKw(t, "return") && startBefore && c.scope != nil && c.scope.kind != dSub:
+			j := i + 1
+			for j < n && toks[j].kind != kColon {
+				j++
+			}
+			switch {
+			case c.scope.kind == dFunc && j == i+1:
+				c.fail(t, "sb_func_return")
+			case c.scope.kind == dProc && j > i+1:
+				c.fail(toks[i+1], "sb_proc_return")
+			case c.scope.kind == dFunc:
+				out = append(out, mk(kName, resultName(c.scope), t), mk(kOp, "=", t))
+				out = append(out, toks[i+1:j]...)
+				out = append(out, mk(kColon, ":", t))
+			}
+			out = append(out, t)
+			lastHead = "return"
+			i = j
 		default:
 			if t.kind == kWord {
 				c.fail(t, "sb_inside_stmt", strings.ToUpper(t.text))
@@ -773,7 +924,7 @@ func (c *compiler) exitStmt(toks []tok, i int) ([]tok, int, string) {
 	what := ""
 	if next < len(toks) && (toks[next].kind == kWord || toks[next].kind == kKw) {
 		switch toks[next].text {
-		case "do", "while", "for", "sub":
+		case "do", "while", "for", "sub", "repeat", "proc", "function":
 			what = toks[next].text
 			next++
 		}
@@ -784,7 +935,9 @@ func (c *compiler) exitStmt(toks []tok, i int) ([]tok, int, string) {
 		if what == "sub" && b.kind == bSub ||
 			(what == "do" || what == "while") && b.kind == bLoop ||
 			what == "for" && b.kind == bFor ||
-			what == "" && (b.kind == bLoop || b.kind == bFor) {
+			what == "repeat" && b.kind == bRepeat ||
+			(what == "proc" || what == "function") && b.kind == bProc && b.head.text == what ||
+			what == "" && (b.kind == bLoop || b.kind == bFor || b.kind == bRepeat) {
 			found = b
 			break
 		}
@@ -793,8 +946,15 @@ func (c *compiler) exitStmt(toks []tok, i int) ([]tok, int, string) {
 		c.problem(t, Error, CodeBlock, "sb_exit_outside")
 		return nil, next, ""
 	}
-	if what == "sub" {
+	switch what {
+	case "sub", "proc":
 		return []tok{mk(kKw, "return", t)}, next, "return"
+	case "function":
+		if found.def == nil {
+			return []tok{mk(kKw, "return", t)}, next, "return"
+		}
+		return []tok{mk(kName, resultName(found.def), t), mk(kOp, "=", t), zeroOf(found.def.name.text, t),
+			mk(kColon, ":", t), mk(kKw, "return", t)}, next, "return"
 	}
 	return []tok{mk(kKw, "goto", t), c.ref(found.end, t)}, next, "goto"
 }
