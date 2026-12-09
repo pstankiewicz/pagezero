@@ -60,6 +60,7 @@ func (s *state) registerProjectCommands() {
 	d := &s.disp
 	d.On(ide.CmdProjectExport, s.projectExport)
 	d.On(ide.CmdProjectImport, s.projectImport)
+	d.On(ide.CmdFileImportProject, s.importForeignProject)
 	d.On(ide.CmdProjectPortability, func() { s.portCheck(nil) })
 	d.On(ide.CmdProjectPortFix, s.portFixAll)
 	d.On(ide.CmdSettingsOpen, s.openSettings)
@@ -72,6 +73,8 @@ func (s *state) projectCmdTitle(c ide.Command) (string, bool) {
 		return s.tr.T("cmd_project_export"), true
 	case ide.CmdProjectImport:
 		return s.tr.T("cmd_project_import"), true
+	case ide.CmdFileImportProject:
+		return s.tr.T("cmd_file_importProject"), true
 	case ide.CmdProjectPortability:
 		return s.tr.T("cmd_project_portability"), true
 	case ide.CmdProjectPortFix:

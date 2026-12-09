@@ -18,6 +18,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Import from C64 Studio and CBM prg Studio: command `file.importProject`
+  (File menu and palette) reads a C64 Studio solution (`.s64`) or project
+  (`.c64`) or a CBM prg Studio project (`.cbmprj`) and writes a PageZero
+  project into a new folder: `pagezero.toml` (target, assembler, sources,
+  configurations as debug and release profiles with their defines), the
+  sources, BASIC files with the `{CLR}`, `{RVS ON}`, `{3 DOWN}` macros turned
+  into PageZero escapes, C64 Studio charset and sprite projects as raw
+  `.bin` files, and `IMPORT.md` listing what was mapped, converted, copied
+  as it is, skipped and warned about. The originals are not changed and
+  paths that leave the project folder are refused.
+
 - VIC lines: a dock tab and command `debug.captureVICFrame` (Debug menu and
   palette) that run a VICE C64 or C128 session for one frame and show, per
   raster line, the VIC-II registers, bad lines, interrupt lines and every
@@ -48,7 +59,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Fast boot of guest languages (Logo, COMAL 80, durexForth, Oxford Pascal):
   VICE runs at a 10000 percent speed limit while the interpreter boots and
   reads your program, and the limit goes back to 100 percent before the
-  program starts (for Logo: before the `start` line). Setting
+  program starts (for Logo: before the `start` line); the boot is muted and
+  the sound comes back with the speed unless `sound` is off. Setting
   `[emulator] fast_guest_boot` (default on; also in the settings dialog).
   Measured with real disks: Logo banner after 1 min 45 s without it, 11 s
   with it; COMAL 80 4.0 s against 2.0 s.
