@@ -705,15 +705,22 @@ them by calling the TRSE command line.
 - **Build**: `language = "trse"` (or a `.ras` main file with `language =
   "auto"`), one main source per target. Set `tools.trse` to the `trse`
   program (the Tools window finds it; it does not install it) or put it in
-  `PATH`, and start TRSE once as a window: its command line reads the
-  `trse.ini` that TRSE writes then. PageZero runs
-  `trse -cli op=project project=<file.trse> input_file=<main.ras>` in the
+  `PATH`. TRSE need not have been started as a window: PageZero writes a
+  minimal `trse.ini` (the built-in OrgAsm assembler) into `build/` and passes
+  it. PageZero runs
+  `trse -cli op=project settings=<trse.ini> project=<file.trse> input_file=<main.ras>` in the
   project folder, using the first `*.trse` file there, or a project file it
   writes into `build/` (C64 defaults, debug symbols on; the machine may be
   C64, VIC-20, Plus/4 or C128). TRSE writes the `.prg`, `.asm` and `.sym`
   next to the source; the program is moved to the target's output.
   TRSE errors (`Fatal error on line: N`, `Warning at line N`) become
-  Problems with file and line.
+  Problems with file and line (an error inside a unit is placed in
+  `<unit>.tru`). TRSE has no version flag, so the Tools window only locates
+  it. Verified with the TRSE nightly of December 2026 (macOS arm64, official
+  release): the template builds to a `.prg`, runs in VICE 3.10 and shows its
+  text; a syntax error and an unknown name are reported with the right file
+  and line; the `.sym` labels load. The nightly's `.app` carries no `units/`
+  folder: units of the TRSE tutorials folder must be copied into the project.
 - **Trust**: TRSE can run programs a source names (`@execute`), so it is
   built only in a trusted folder; the question appears on the first build
   (File > Trust Project Folder).
@@ -4188,9 +4195,10 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
 - **Commander X16** projects were built with the built-in assembler, ACME
   0.97, 64tass 1.60, ca65 and cc65 2.18 (`cx16` target); the X16 BASIC
   tokens were checked against the token tables of the x16-rom source. x16emu
-  was **not** run by the developers (it was not installed on the test
-  machine): the launch was tested with a stand-in script, and the test with
-  the real emulator (`PAGEZERO_X16_TESTS=1`) has not been run yet.
+  r49 (macOS arm64) was run for real (`PAGEZERO_X16_TESTS=1`): both
+  templates build, load from `-prg`, run (the BASIC one loops, the machine
+  code one returns to `READY.`), and `-debug <addr>` is accepted and stops at
+  the breakpoint. Screen contents were not compared.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake
   server; this includes the reset-and-run check), the Windows Credential
   Manager backend (cross-built only), Simons' BASIC and TSB images, the editors of GoatTracker and

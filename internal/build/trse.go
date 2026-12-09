@@ -101,8 +101,18 @@ func buildTrse(ctx context.Context, p *project.Project, t *project.Target, sourc
 	if err != nil {
 		return err
 	}
+	ini := filepath.Join(filepath.Dir(output), "trse.ini")
+	if err := confine(p, ini); err != nil {
+		return fmt.Errorf("build: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(ini), 0o755); err != nil {
+		return fmt.Errorf("build: %w", err)
+	}
+	if err := os.WriteFile(ini, []byte(toolchain.TrseSettingsText()), 0o644); err != nil {
+		return fmt.Errorf("build: %w", err)
+	}
 	plan, files, err := toolchain.PlanTrse(toolchain.TrseRequest{
-		Root: p.Root, Source: sources[0], Output: output, ProjectFile: prj,
+		Root: p.Root, Source: sources[0], Output: output, ProjectFile: prj, Settings: ini,
 	}, *tools)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

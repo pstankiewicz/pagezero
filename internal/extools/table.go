@@ -213,7 +213,8 @@ var table = func() []Tool {
 		},
 		{
 			// Locate only: TRSE is a Qt program with no verified command
-			// line version probe (running it without -cli opens its window)
+			// line version flag (checked: none; "-cli" alone prints usage, and running
+			// it without -cli opens its window)
 			// and no pinned download is checked, so nothing is run or fetched.
 			ID: "trse", Name: "Turbo Rascal SE (TRSE)", Group: GroupCompiler, Kind: KindProgram, Setting: "tools.trse", Program: "trse",
 			Probe: fileProbe(0), Licence: "GPL-3.0-only", Homepage: "https://github.com/leuat/TRSE",
