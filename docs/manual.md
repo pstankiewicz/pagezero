@@ -804,9 +804,13 @@ ones back. A hint never takes the keyboard focus. A long hint goes on a second l
 **Tutorials.** Help > Tutorials opens a panel to the right of the editor with
 the tutorials: BASIC (hello, border colours, loops, a sprite) and assembler
 (border flash, a raster bar interrupt, a moving sprite, the debugger). Choosing
-one asks for a folder (a temporary one is suggested) and makes a small project
-in it; it only writes into a folder that does not exist yet or is empty, and
-never touches your projects. Each step says what to do and shows its goal with
+one opens the folder window (as File > Open Folder does) to pick where the
+project goes, and makes a small project in it. An empty folder is used as it
+is; in a folder that has files the tutorial makes the subfolder
+`pagezero-tutorial-<id>` and works there, and the status line shows the final
+path. Cancel starts nothing. Where the system has no folder window, a text
+field asks for the path instead (a temporary folder is suggested). It never
+writes into a folder that has files and never touches your projects. Each step says what to do and shows its goal with
 a check mark that is set by itself when the goal is met: the text is in the
 file, a build succeeded, the program was run, the debugger started, the
 program stopped at a breakpoint, or a byte of the running machine (read from
