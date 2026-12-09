@@ -1,0 +1,202 @@
+=== pagezero.toml
+name = "bitmap-plot"
+machine = "c64"
+
+[[targets]]
+name = "main"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+=== README.md
+# Plotting in the bitmap
+
+A hires bitmap with a frame and a sine wave, drawn pixel by pixel.
+
+What it teaches:
+- the layout of the hires bitmap: cells of 8 by 8 pixels, 8 bytes per cell
+- the formula for the byte and the bit of a pixel
+- a table with the start of every row of cells, instead of multiplying
+- 16 bit X (0-319) and 8 bit Y in one plot routine
+- `$d011` and `$d018`: bitmap on, bitmap at `$2000`, screen RAM for colours
+
+Press a key to go back to the text screen.
+
+Things to try:
+- draw a line with Bresenham's algorithm
+- use multicolour (`$d016` bit 4): the pixels are then two bits wide
+- clear a pixel instead of setting it: `eor #$ff` the mask and use `and`
+=== src/main.asm
+; Plotting pixels in the hires bitmap
+;
+; In hires bitmap mode every pixel of the 320 by 200 screen is one bit of an
+; 8000 byte bitmap. The bitmap is built from cells of 8 by 8 pixels, cell
+; after cell, row of cells after row of cells, and a cell is 8 bytes, one
+; per pixel line. So the byte of the pixel (x, y) is at
+;
+;     bitmap + (y / 8) * 320 + (x and $f8) + (y and 7)
+;
+; and the pixel is bit 7 - (x and 7) of it. The colours do not live in the
+; bitmap: the screen RAM has one byte per cell, the colour of set pixels in
+; the high nibble and of the others in the low nibble.
+;
+; The program draws a frame and a sine wave, then waits for a key.
+;
+; Built-in assembler, ACME syntax.
+
+BITMAP      = $2000     ; 8000 bytes: the VIC-II reads bank 0, $2000 is allowed
+SCREEN      = $0400
+VIC_D011    = $d011
+VIC_D018    = $d018
+BORDER      = $d020
+CLEAR       = $e544
+GETIN       = $ffe4
+COLOURS     = $1b       ; white pixels (1) on dark grey (11)
+
+xlo     = $fb           ; the point to plot: x (16 bit) and y (in the Y register)
+xhi     = $fc
+ptr     = $fd           ; the address of the byte, found by plot
+ycnt    = $ff
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   jsr make_rows
+        jsr clear_bitmap
+        lda #$3b        ; bitmap mode (bit 5), screen on, 25 rows, scroll 3
+        sta VIC_D011
+        lda #$18        ; screen at $0400, bitmap at $2000
+        sta VIC_D018
+        lda #0
+        sta BORDER
+
+        ; the top and bottom lines and the sine wave: x = 0 ... 319
+        lda #0
+        sta xlo
+        sta xhi
+across  ldy #0
+        jsr plot        ; top
+        ldy #199
+        jsr plot        ; bottom
+        lda xlo
+        and #$3f        ; the table has 64 values: five waves across the screen
+        tax
+        ldy sine,x
+        jsr plot
+        inc xlo
+        bne chk
+        inc xhi
+chk     lda xhi
+        beq across
+        lda xlo
+        cmp #<320
+        bne across
+
+        ; the left and right lines: y = 0 ... 199
+        ldy #0
+down    sty ycnt
+        lda #0
+        sta xlo
+        sta xhi
+        jsr plot        ; x = 0
+        ldy ycnt
+        lda #<319
+        sta xlo
+        lda #>319
+        sta xhi
+        jsr plot        ; x = 319
+        ldy ycnt
+        iny
+        cpy #200
+        bne down
+
+key     jsr GETIN       ; wait for a key, then back to the text screen
+        beq key
+        lda #$1b
+        sta VIC_D011
+        lda #$15
+        sta VIC_D018
+        jmp CLEAR
+
+; Plot the pixel (xlo/xhi, Y).
+plot    tya
+        lsr
+        lsr
+        lsr             ; the row of cells: y / 8
+        tax
+        lda xlo
+        and #$f8
+        clc
+        adc rowlo,x     ; + the address of the row of cells
+        sta ptr
+        lda xhi
+        adc rowhi,x
+        sta ptr+1
+        tya
+        and #$07        ; the pixel line inside the cell
+        tay
+        lda xlo
+        and #$07        ; the pixel inside the byte
+        tax
+        lda (ptr),y
+        ora bits,x
+        sta (ptr),y
+        rts
+
+; The address of each of the 25 rows of cells: BITMAP + row * 320.
+make_rows
+        lda #<BITMAP
+        sta ptr
+        lda #>BITMAP
+        sta ptr+1
+        ldx #0
+rows    lda ptr
+        sta rowlo,x
+        lda ptr+1
+        sta rowhi,x
+        clc
+        lda ptr
+        adc #<320
+        sta ptr
+        lda ptr+1
+        adc #>320
+        sta ptr+1
+        inx
+        cpx #25
+        bne rows
+        rts
+
+; Clear the 8000 byte bitmap (32 pages is a bit more) and set the colours.
+clear_bitmap
+        lda #<BITMAP
+        sta ptr
+        lda #>BITMAP
+        sta ptr+1
+        ldx #32
+        ldy #0
+cpage   lda #0
+cbyte   sta (ptr),y
+        iny
+        bne cbyte
+        inc ptr+1
+        dex
+        bne cpage
+        ldx #0
+colour  lda #COLOURS
+        sta SCREEN,x
+        sta SCREEN+$100,x
+        sta SCREEN+$200,x
+        sta SCREEN+$2e8,x
+        inx
+        bne colour
+        rts
+
+bits    !byte $80, $40, $20, $10, $08, $04, $02, $01
+
+; y = 100 + 80 * sin(a), 64 steps
+sine    !byte 100, 108, 116, 123, 131, 138, 144, 151, 157, 162, 167, 171, 174, 177, 178, 180
+        !byte 180, 180, 178, 177, 174, 171, 167, 162, 157, 151, 144, 138, 131, 123, 116, 108
+        !byte 100, 92, 84, 77, 69, 62, 56, 49, 43, 38, 33, 29, 26, 23, 22, 20
+        !byte 20, 20, 22, 23, 26, 29, 33, 38, 43, 49, 56, 62, 69, 77, 84, 92
+
+rowlo   !fill 25, 0
+rowhi   !fill 25, 0
