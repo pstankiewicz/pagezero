@@ -23,6 +23,8 @@ type InstrMode struct {
 	Cycles int
 	Size   int
 	Page   bool // one more cycle when an indexed address crosses a page
+	// Prefix is the 45GS02 prefix (m6502.PrefixFlat, ...) before Opcode.
+	Prefix uint8
 }
 
 // ModeOf returns the entry of an addressing mode.
@@ -61,6 +63,31 @@ var instrTitles = map[string]string{
 	"BRA": "Branch always (65C02)", "PHX": "Push X (65C02)", "PHY": "Push Y (65C02)", "PLX": "Pull X (65C02)", "PLY": "Pull Y (65C02)",
 	"STZ": "Store zero (65C02)", "TRB": "Test and reset bits with A (65C02)", "TSB": "Test and set bits with A (65C02)",
 	"WAI": "Wait for an interrupt", "STP": "Stop the processor",
+	// The 45GS02's (MEGA65).
+	"LDZ": "Load Z (45GS02)", "CPZ": "Compare with Z (45GS02)", "INZ": "Increment Z (45GS02)", "DEZ": "Decrement Z (45GS02)",
+	"PHZ": "Push Z (45GS02)", "PLZ": "Pull Z (45GS02)", "TAZ": "Transfer A to Z (45GS02)", "TZA": "Transfer Z to A (45GS02)",
+	"TAB": "Transfer A to the base page register B (45GS02)", "TBA": "Transfer B to A (45GS02)",
+	"TSY": "Transfer the stack pointer's high byte to Y (45GS02)", "TYS": "Transfer Y to the stack pointer's high byte (45GS02)",
+	"CLE": "Clear E: 16-bit stack pointer (45GS02)", "SEE": "Set E: 8-bit stack pointer in page 1 (45GS02)",
+	"NEG": "Negate A (two's complement, 45GS02)", "ASR": "Arithmetic shift right, keeps the sign (45GS02)",
+	"INW": "Increment a 16-bit word in the zero page (45GS02)", "DEW": "Decrement a 16-bit word in the zero page (45GS02)",
+	"ASW": "Arithmetic shift left of a 16-bit word (45GS02)", "ROW": "Rotate a 16-bit word left (45GS02)",
+	"PHW": "Push a 16-bit word (45GS02)", "RTN": "Return from subroutine and drop n bytes of the stack (45GS02)",
+	"BSR": "Branch to subroutine, 16-bit offset (45GS02)", "MAP": "Set the memory map from A, X, Y, Z (45GS02)",
+	"EOM":  "End of mapping sequence; the NOP of the 45GS02 ($EA, also the [zp],Z prefix)",
+	"LBPL": "Branch if plus, 16-bit offset (45GS02)", "LBMI": "Branch if minus, 16-bit offset (45GS02)",
+	"LBVC": "Branch if overflow clear, 16-bit offset (45GS02)", "LBVS": "Branch if overflow set, 16-bit offset (45GS02)",
+	"LBRA": "Branch always, 16-bit offset (45GS02)", "LBCC": "Branch if carry clear, 16-bit offset (45GS02)",
+	"LBCS": "Branch if carry set, 16-bit offset (45GS02)", "LBNE": "Branch if not equal, 16-bit offset (45GS02)",
+	"LBEQ": "Branch if equal, 16-bit offset (45GS02)",
+	"LDQ":  "Load Q = A, X, Y, Z (32 bits; NEG NEG prefix, 45GS02)", "STQ": "Store Q (32 bits; NEG NEG prefix, 45GS02)",
+	"ADCQ": "Add with carry, 32 bits (NEG NEG prefix, 45GS02)", "SBCQ": "Subtract with carry, 32 bits (NEG NEG prefix, 45GS02)",
+	"ANDQ": "AND with Q, 32 bits (NEG NEG prefix, 45GS02)", "ORQ": "OR with Q, 32 bits (NEG NEG prefix, 45GS02)",
+	"EORQ": "Exclusive OR with Q, 32 bits (NEG NEG prefix, 45GS02)", "CPQ": "Compare with Q, 32 bits (NEG NEG prefix, 45GS02)",
+	"BITQ": "Test bits with Q, 32 bits (NEG NEG prefix, 45GS02)", "ASLQ": "Arithmetic shift left, 32 bits (NEG NEG prefix, 45GS02)",
+	"LSRQ": "Logical shift right, 32 bits (NEG NEG prefix, 45GS02)", "ROLQ": "Rotate left, 32 bits (NEG NEG prefix, 45GS02)",
+	"RORQ": "Rotate right, 32 bits (NEG NEG prefix, 45GS02)", "ASRQ": "Arithmetic shift right, 32 bits (NEG NEG prefix, 45GS02)",
+	"INQ": "Increment, 32 bits (NEG NEG prefix, 45GS02)", "DEQ": "Decrement, 32 bits (NEG NEG prefix, 45GS02)",
 }
 
 // instrTab is the instruction table of one CPU variant.
@@ -69,7 +96,7 @@ type instrTab struct {
 	names  []string // sorted by mnemonic
 }
 
-var tabs [3]instrTab // by m6502.Variant
+var tabs [4]instrTab // by m6502.Variant
 
 func init() {
 	for v := range tabs {
@@ -94,6 +121,32 @@ func buildTab(v m6502.Variant) instrTab {
 			t.byName[o.Mnemonic] = in
 		}
 		in.Modes = append(in.Modes, InstrMode{Mode: o.Mode, Opcode: o.Code, Cycles: int(o.Cycles), Size: int(o.Size), Page: o.Extra == m6502.ExtraPage})
+	}
+	if v == m6502.M45GS02 {
+		// The prefixed instructions: [zp],Z and the quads. Size counts
+		// the prefix; Opcode is the byte after it.
+		for i := range m6502.Prefixed45GS02 {
+			o := &m6502.Prefixed45GS02[i]
+			in := t.byName[o.Mnemonic]
+			if in == nil {
+				in = &Instr{Name: o.Mnemonic, Title: instrTitles[o.Mnemonic], Flags: o.Flags}
+				t.byName[o.Mnemonic] = in
+			}
+			if _, dup := in.ModeOf(o.Mode); !dup {
+				in.Modes = append(in.Modes, InstrMode{Mode: o.Mode, Opcode: o.Code, Cycles: int(o.Cycles), Size: int(o.Size), Page: o.Extra == m6502.ExtraPage, Prefix: o.Prefix})
+			}
+		}
+		for _, in := range t.byName {
+			for _, m := range in.Modes {
+				if m.Mode == m6502.RelativeWord {
+					in.Branch = true
+				}
+			}
+		}
+		// The 45GS02's STZ stores the Z register (zero only while Z is 0).
+		if in := t.byName["STZ"]; in != nil {
+			in.Title = "Store Z (45GS02)"
+		}
 	}
 	for name, in := range t.byName {
 		// Insertion sort by mode: at most 8 entries.
@@ -149,4 +202,6 @@ var modeNames = [...]string{
 	m6502.ZeroPageX: "zpx", m6502.ZeroPageY: "zpy", m6502.Absolute: "abs", m6502.AbsoluteX: "absx",
 	m6502.AbsoluteY: "absy", m6502.Indirect: "ind", m6502.IndirectX: "indx", m6502.IndirectY: "indy",
 	m6502.Relative: "rel", m6502.IndirectZP: "izp", m6502.IndirectAbsX: "iax", m6502.ZeroPageRelative: "zpr",
+	m6502.IndirectZPZ: "izz", m6502.StackIndirectY: "isy", m6502.RelativeWord: "relw", m6502.ImmediateWord: "immw",
+	m6502.FlatIndirectZ: "flatz", m6502.FlatIndirect: "flat",
 }

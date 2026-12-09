@@ -309,7 +309,7 @@ func portTable(f func(lo, hi, ch bool) bool) uint16 {
 	return m
 }
 
-var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20, X16.ID: &X16}
+var registry = map[string]*Profile{C64.ID: &C64, Plus4.ID: &Plus4, C128.ID: &C128, VIC20.ID: &VIC20, X16.ID: &X16, MEGA65.ID: &MEGA65}
 
 // Get returns the profile with the given ID, a target or a syntax profile.
 func Get(id string) (Profile, bool) {

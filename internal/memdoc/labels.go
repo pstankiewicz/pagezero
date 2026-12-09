@@ -34,6 +34,8 @@ func (l Labels) bankingNote(id string, data map[string]any) string {
 		return l.TF("memdoc_banking_c128", data)
 	case "memdoc_banking_x16":
 		return l.TF("memdoc_banking_x16", data)
+	case "memdoc_banking_mega65":
+		return l.TF("memdoc_banking_mega65", data)
 	}
 	return ""
 }

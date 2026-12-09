@@ -31,7 +31,7 @@ func TestC64(t *testing.T) {
 	if _, ok := Get("nope"); ok {
 		t.Fatal("unknown machine found")
 	}
-	if ids := IDs(); len(ids) != 5 || ids[0] != "c128" || ids[1] != "c64" || ids[2] != "plus4" || ids[3] != "vic20" || ids[4] != "x16" {
+	if ids := IDs(); len(ids) != 6 || ids[0] != "c128" || ids[1] != "c64" || ids[2] != "mega65" || ids[3] != "plus4" || ids[4] != "vic20" || ids[5] != "x16" {
 		t.Fatalf("IDs = %v", ids)
 	}
 	if d := Default(); d.ID != "c64" {
@@ -155,13 +155,13 @@ func TestPlus4AndC128Profiles(t *testing.T) {
 	if p, ok := Target("c64"); !ok || p.ID != "c64" {
 		t.Fatal("c64 is no target")
 	}
-	if all := All(); len(all) != 5 || all[0].ID != "c128" || all[1].ID != "c64" || all[2].ID != "plus4" || all[3].ID != "vic20" || all[4].ID != "x16" {
+	if all := All(); len(all) != 6 || all[0].ID != "c128" || all[1].ID != "c64" || all[2].ID != "mega65" || all[3].ID != "plus4" || all[4].ID != "vic20" || all[5].ID != "x16" {
 		t.Fatalf("All = %v", all)
 	}
 }
 
 func TestForBasicStart(t *testing.T) {
-	for addr, want := range map[uint16]string{0x1001: "plus4", 0x1C01: "c128", 0x4001: "c128", 0x0801: "", 0x2001: "", 0: ""} {
+	for addr, want := range map[uint16]string{0x1001: "plus4", 0x1C01: "c128", 0x4001: "c128", 0x0801: "", 0x2001: "mega65", 0: ""} {
 		p, ok := ForBasicStart(addr)
 		if ok != (want != "") || p.ID != want {
 			t.Errorf("ForBasicStart($%04X) = %q %v, want %q", addr, p.ID, ok, want)

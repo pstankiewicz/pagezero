@@ -185,7 +185,7 @@ func (l *Listing) build(data, auto []bool, breaks map[int]bool) {
 		addr := l.Load + off
 		ln := Line{Addr: addr, Off: off, Target: -1}
 		if !data[off] {
-			op := m6502.TableFor(l.CPU)[l.Mem[off]]
+			op, _ := m6502.DecodeCPU(l.CPU, l.Mem[off:]) // 45GS02 prefixes count as part of the instruction
 			size := int(op.Size)
 			ok := off+size <= n
 			for k := 1; ok && k < size; k++ {
@@ -196,11 +196,12 @@ func (l *Listing) build(data, auto []bool, breaks map[int]bool) {
 				if op.Illegal || op.Jam {
 					ln.Kind = LineIllegal
 				}
-				switch size {
+				pre := len(m6502.PrefixBytes(op.Prefix))
+				switch size - pre {
 				case 2:
-					ln.Value = int(l.Mem[off+1])
+					ln.Value = int(l.Mem[off+pre+1])
 				case 3:
-					ln.Value = int(l.Mem[off+1]) | int(l.Mem[off+2])<<8
+					ln.Value = int(l.Mem[off+pre+1]) | int(l.Mem[off+pre+2])<<8
 				}
 				ln.Target = target(op.Mode, ln.Value, addr)
 				l.Lines = append(l.Lines, ln)
@@ -233,6 +234,10 @@ func target(m m6502.Mode, v, addr int) int {
 		return (addr + 2 + int(int8(v))) & 0xFFFF
 	case m6502.ZeroPageRelative: // BBR0 zp,label: the branch is the second operand byte
 		return (addr + 3 + int(int8(v>>8))) & 0xFFFF
+	case m6502.RelativeWord: // the 45GS02's 16-bit branches
+		return (addr + 2 + v) & 0xFFFF
+	case m6502.IndirectZPZ:
+		return v
 	}
 	return -1
 }
@@ -250,7 +255,7 @@ func (l *Listing) Text(ln Line) string {
 
 // hasZeroPage tells whether a mnemonic has a zero page form for a mode, so
 // that an absolute operand below $100 must be forced to stay absolute.
-var hasZP = [...]map[string][2]bool{hasZPOf(m6502.NMOS6502), hasZPOf(m6502.CMOS65C02), hasZPOf(m6502.W65C02)}
+var hasZP = [...]map[string][2]bool{hasZPOf(m6502.NMOS6502), hasZPOf(m6502.CMOS65C02), hasZPOf(m6502.W65C02), hasZPOf(m6502.M45GS02)}
 
 func hasZPOf(cpu m6502.Variant) map[string][2]bool {
 	m := map[string][2]bool{}
@@ -335,6 +340,18 @@ func (l *Listing) render(d source.Dialect, ln Line, export bool) string {
 		a = "(" + l.operandName(ln.Value, false) + ",x)"
 	case m6502.ZeroPageRelative:
 		a = hexDigits(ln.Value&0xFF, 2, "$") + "," + l.operandName(ln.Target, false)
+	case m6502.IndirectZPZ:
+		a = "(" + hexDigits(ln.Value, 2, "$") + "),z"
+	case m6502.StackIndirectY:
+		a = "(" + hexDigits(ln.Value, 2, "$") + ",sp),y"
+	case m6502.RelativeWord:
+		a = l.operandName(ln.Target, false)
+	case m6502.ImmediateWord:
+		a = "#" + hexDigits(ln.Value, 4, "$")
+	case m6502.FlatIndirectZ:
+		a = "[" + hexDigits(ln.Value, 2, "$") + "],z"
+	case m6502.FlatIndirect:
+		a = "[" + hexDigits(ln.Value, 2, "$") + "]"
 	}
 	if force {
 		switch d {

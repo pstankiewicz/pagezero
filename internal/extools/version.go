@@ -47,6 +47,26 @@ func ParseVICE(out string) string { return versionAfter(out, "(VICE ") }
 // `### Release 49 ("Name")`, optionally followed by a Git revision.
 func ParseX16(out string) string { return versionAfter(out, "Release ") }
 
+// ParseXemu reads the build number of Xemu's "-version" output: the
+// 14-digit date in "VERSION: https://github.com/lgblgblgb/xemu master
+// <commit> 20261205130457 official-build".
+func ParseXemu(out string) string {
+	i := strings.Index(out, "VERSION: ")
+	if i < 0 {
+		return ""
+	}
+	line := out[i:]
+	if j := strings.IndexByte(line, '\n'); j >= 0 {
+		line = line[:j]
+	}
+	for _, f := range strings.Fields(line) {
+		if len(f) == 14 && strings.Trim(f, "0123456789") == "" {
+			return f
+		}
+	}
+	return ""
+}
+
 // ParseACME reads `This is ACME, release 0.97 ("Zem"), 28 June 2020`.
 func ParseACME(out string) string { return versionAfter(out, "ACME, release ") }
 

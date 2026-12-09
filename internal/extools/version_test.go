@@ -20,6 +20,8 @@ func TestParsers(t *testing.T) {
 		{"vice svn", ParseVICE, "x64sc (VICE 3.9 SVN r45000)\r\n", "3.9"},
 		{"x16emu", ParseX16, "### Release 49 (\"Bonn\") 1a2b3c\n", "49"},
 		{"x16emu none", ParseX16, "usage: x16emu\n", ""},
+		{"xemu", ParseXemu, "**** The Evolving MEGA65 emulator from LGB ****\nVERSION: https://github.com/lgblgblgb/xemu master e2a668f809b6e7ab12d689a82d773ff35a0ea002 20261205130457 official-build\nEMULATE: MEGA65\n", "20261205130457"},
+		{"xemu none", ParseXemu, "VERSION: unknown\n20261205130457\n", ""},
 		{"vice none", ParseVICE, "Error - failed to retrieve executable path\n", ""},
 		{"acme", ParseACME, "This is ACME, release 0.97 (\"Zem\"), 28 June 2020\n  Platform independent version.\n", "0.97"},
 		{"64tass", ParseVWord, "64tass Turbo Assembler Macro V1.60.3243\n", "1.60.3243"},

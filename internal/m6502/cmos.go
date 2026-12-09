@@ -26,6 +26,10 @@ const (
 	// W65C02 is the WDC 65C02 with RMB, SMB, BBR, BBS, WAI and STP
 	// (ACME's "w65c02", 64tass's --mw65c02).
 	W65C02
+	// M45GS02 is the 45GS02 of the MEGA65 (ACME's "m65", 64tass's
+	// --m45gs02): the 65CE02's matrix and the prefixed instructions (see
+	// m45gs02.go).
+	M45GS02
 )
 
 // String is the name used in assembler directives: "6502", "65c02",
@@ -36,6 +40,8 @@ func (c Variant) String() string {
 		return "65c02"
 	case W65C02:
 		return "w65c02"
+	case M45GS02:
+		return "45gs02"
 	}
 	return "6502"
 }
@@ -61,6 +67,8 @@ func ParseCPU(s string) (Variant, bool) {
 		return CMOS65C02, true
 	case "w65c02", "r65c02", "wdc65c02":
 		return W65C02, true
+	case "45gs02", "m65", "mega65":
+		return M45GS02, true
 	}
 	return 0, false
 }
@@ -72,8 +80,11 @@ var Opcodes65C02 [256]Opcode
 
 // TableFor returns the opcode matrix of a CPU variant.
 func TableFor(c Variant) *[256]Opcode {
-	if c == NMOS6502 {
+	switch c {
+	case NMOS6502:
 		return &Opcodes
+	case M45GS02:
+		return &Opcodes45GS02
 	}
 	return &Opcodes65C02
 }

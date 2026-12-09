@@ -69,7 +69,7 @@ func TestRegistryConsistent(t *testing.T) {
 			checkRecipe(t, tl, r)
 		}
 	}
-	for _, id := range []string{"vice_c64", "vice_vic20", "vice_plus4", "vice_c128", "x16emu", "acme", "tass64", "kickass", "ca65", "dasm",
+	for _, id := range []string{"vice_c64", "vice_vic20", "vice_plus4", "vice_c128", "x16emu", "xmega65", "mega65_rom", "acme", "tass64", "kickass", "ca65", "dasm",
 		"cc65", "oscar64", "llvm_mos", "prog8c", "mospeed", "java", "exomizer", "clangd", "git", "sidreloc", "goattracker",
 		"sidwizard", "cheesecutter", "hvsc", "vice_roms", "comal80", "logo", "durexforth", "oxford_pascal", "pascal64", "simons"} {
 		if !seen[id] {

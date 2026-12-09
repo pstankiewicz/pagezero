@@ -108,6 +108,16 @@ func durexCRT(goos string) Recipe {
 	}
 }
 
+// xemuZip is a zip of the Xemu master build 20261205130457, with the
+// emulators (and the SDL library) at its top level.
+func xemuZip(goos, name, sum string, size int64, binary string) Recipe {
+	return Recipe{
+		Method: Download, OS: goos, Version: "20261205130457", Format: FormatZip,
+		URL:    "https://github.com/lgblgblgb/xemu/releases/download/20261205130457-master/" + name,
+		SHA256: sum, Size: size, Dir: "xemu-20261205130457", Binary: binary, Verified: ghDigest,
+	}
+}
+
 func all3(f func(goos string) Recipe) []Recipe {
 	return []Recipe{f("darwin"), f("windows"), f("linux")}
 }
@@ -144,6 +154,28 @@ var table = func() []Tool {
 				SHA256: "051047e59d86149e23471dce93f9f5511ef1e70897ac3a61b5b5a9c2cd397a1e", Size: 11215806,
 				Dir: "x16emu-r49", Binary: "x16emu.exe", Verified: ghDigest + "; the zip holds x16emu.exe and rom.bin side by side",
 			}},
+		},
+		{
+			// Xemu's MEGA65 emulator (not VICE). "-version" prints the
+			// build ("VERSION: https://github.com/lgblgblgb/xemu master
+			// <commit> 20261205130457 official-build") and exits with 1
+			// before a window opens. Xemu publishes rolling builds; this
+			// pins the master build of 2026-12-05. The macOS zip is
+			// universal (arm64 and x86_64); Linux has only an amd64 .deb.
+			ID: "xmega65", Name: "xmega65 (MEGA65, Xemu)", Group: GroupEmulator, Kind: KindProgram, Setting: "vice.mega65",
+			Program: "xmega65", Probe: execProbe(ParseXemu, "-version"),
+			Licence: "GPL-2.0-or-later", Homepage: "https://github.com/lgblgblgb/xemu",
+			Recipes: []Recipe{xemuZip("windows", "xemu-binaries-win64.zip", "1e690881ad699522bb1240b7acaca032e10c947c5548f126b7fc4c0041078beb", 2170695, "xmega65.exe"),
+				xemuZip("darwin", "xemu-binaries-osx.zip", "688c344c2307261cb350bb687b124e28a5b35e212ed2be8dd01494d2d43b2b72", 3506028, "xmega65")},
+		},
+		{
+			// The MEGA65 ROM is copyrighted: the user supplies MEGA65.ROM
+			// (from the MEGA65's SD card or files.mega65.org). The free
+			// Open-ROMs (LGPL-3.0) load too but run C64-mode programs only,
+			// so no recipe installs them in its place (xt_where_mega65_rom).
+			ID: "mega65_rom", Name: "MEGA65 ROM", Group: GroupEmulator, Kind: KindFile, Setting: "images.mega65_rom",
+			Probe: fileProbe(maxImage), Licence: "MEGA65 ROM: copyrighted, supplied by the user; Open-ROMs: LGPL-3.0", Access: LocateOnly,
+			Homepage: "https://files.mega65.org/", WhereKey: "xt_where_mega65_rom",
 		},
 		{
 			ID: "vice_roms", Name: "C64 ROMs (from VICE)", Group: GroupEmulator, Kind: KindFile,

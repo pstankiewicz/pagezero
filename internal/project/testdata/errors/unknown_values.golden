@@ -1,4 +1,4 @@
-machine: unknown machine "c65" (known: c128, c64, plus4, vic20, x16)
+machine: unknown machine "c65" (known: c128, c64, mega65, plus4, vic20, x16)
 default_profile: must be "debug" or "release"
 profiles.beta: unknown profile (only "debug" and "release" exist)
 profiles.debug.defines: invalid symbol name "bad name"

@@ -18,6 +18,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
+  mega65`; the Tools window installs the pinned Xemu build 20261205130457
+  for Windows and macOS). The MEGA65 ROM is the user's own
+  (`images.mega65_rom`, locate only; Run is refused without it). BASIC 65
+  tokenizer (checked against petcat -w65) and F1 pages for its main words;
+  the 45GS02 in the built-in assembler (every opcode, also `[zp],Z` and the
+  32-bit quad instructions, compared with ACME 0.97), ACME `--cpu m65` and
+  64tass `--m45gs02`, cycles, hover, disassembly and F1 pages; templates;
+  memory documentation (VIC-IV, four SIDs, DMAgic, math unit) in English
+  and Polish. Run only: PageZero's debugger, C and ca65 are refused for the
+  MEGA65.
+
 - Pascal for the C64 (`.pas`; target `language = "pascal"`, `dialect =
   "oxford"` (default) or `"pascal64"`; C64 only). Oxford Pascal (Limbic
   Systems, 1984) runs inside the emulator as a guest language: the disk you

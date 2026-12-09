@@ -1,0 +1,181 @@
+# MEGA65: the KERNAL window $E000-$FFFF (layer kernal) of the MEGA65 ROM in
+# MEGA65 mode. The ROM keeps the C64 KERNAL jump table at $FF81-$FFF5 and
+# the vectors at $FFFA-$FFFF; those entries are the C64's
+# (internal/memdoc/data/c64/kernal.txt). The C65 calls of the ROM below
+# $FF81 are documented as an area, with a pointer to the MEGA65 Book.
+
+@ kernal E000-FF80 - code
+en The MEGA65 KERNAL (from the C65 ROM, in MEGA65 mode): the editor, the I/O and the C65 calls of its own below the C64 jump table. See the KERNAL appendix of the MEGA65 Book; the ROM changes between releases.
+pl KERNAL MEGA65 (z ROM-u C65, w trybie MEGA65): edytor, we/wy i własne wywołania C65 poniżej tablicy skoków C64. Zobacz dodatek o KERNAL-u w MEGA65 Book; ROM zmienia się między wydaniami.
+
+@ kernal FF81-FF83 CINT jmp
+en CINT: initialises the screen editor and the VIC-II registers and clears the screen. It detects PAL or NTSC from the raster counter and the VIC-II interrupt flag, stores it in TVSFLG, and sets the IRQ timer. Implemented at $FF5B. No input; all registers change. Called from the reset code.
+pl CINT: inicjuje edytor ekranu i rejestry VIC-II oraz czyści ekran. Rozpoznaje PAL lub NTSC z licznika rastra i flagi przerwania VIC-II, zapisuje to w TVSFLG oraz ustawia timer IRQ. Zaimplementowane w $FF5B. Brak wejścia; wszystkie rejestry się zmieniają. Wołane z kodu resetu.
+
+@ kernal FF84-FF86 IOINIT jmp
+en IOINIT: initialises the I/O devices: both CIAs, the SID volume, the serial bus lines and the memory port, and starts the IRQ timer. Implemented at $FDA3. No input; all registers change. Called from the reset code and from the warm start.
+pl IOINIT: inicjuje urządzenia wejścia-wyjścia: oba CIA, głośność SID, linie magistrali szeregowej i port pamięci, oraz uruchamia timer IRQ. Zaimplementowane w $FDA3. Brak wejścia; wszystkie rejestry się zmieniają. Wołane z kodu resetu i z gorącego startu.
+
+@ kernal FF87-FF89 RAMTAS jmp
+en Test the RAM, clear the zero page and $0200-$02FF, set the tape buffer and the screen. Implemented at $FD50.
+pl Test RAM, wyczyszczenie strony zerowej i $0200-$02FF, ustawienie bufora taśmy i ekranu. Zaimplementowane pod $FD50.
+
+@ kernal FF8A-FF8C RESTOR jmp
+en RESTOR: restores the default I/O vectors ($0314 to $0333, sixteen addresses) from the table at $FD30. It is VECTOR with the carry clear and X/Y pointing at that table. Implemented at $FD15. Registers X, Y and A change.
+pl RESTOR: przywraca domyślne wektory wejścia-wyjścia ($0314 do $0333, szesnaście adresów) z tablicy pod $FD30. To VECTOR z carry wyzerowanym i X/Y wskazującymi tę tablicę. Zaimplementowane w $FD15. Rejestry X, Y i A się zmieniają.
+
+@ kernal FF8D-FF8F VECTOR jmp
+en Carry set: copy the vectors to the 32-byte area at X (low) and Y (high). Carry clear: set the vectors from there. Implemented at $FD1A.
+pl Przeniesienie ustawione: skopiowanie wektorów do 32-bajtowego obszaru pod X (młodszy) i Y (starszy). Wyzerowane: ustawienie wektorów stamtąd. Zaimplementowane pod $FD1A.
+
+@ kernal FF90-FF92 SETMSG jmp
+en Control the KERNAL messages: bit 7 of A enables the control messages (SEARCHING, LOADING ...), bit 6 the error messages. Implemented at $FE18.
+pl Sterowanie komunikatami KERNAL-a: bit 7 w A włącza komunikaty sterujące (SEARCHING, LOADING ...), bit 6 komunikaty o błędach. Zaimplementowane pod $FE18.
+
+@ kernal FF93-FF95 SECOND jmp
+en SECOND: sends a secondary address to a device that was told to listen. In: A = the secondary address with $60 added. Call it after LISTEN. Implemented at $EDB9. On a bus error the status (READST) is set.
+pl SECOND: wysyła adres wtórny do urządzenia, które dostało rozkaz słuchania. Wejście: A = adres wtórny z dodanym $60. Wołać po LISTEN. Zaimplementowane w $EDB9. Przy błędzie magistrali ustawiany jest status (READST).
+
+@ kernal FF96-FF98 TKSA jmp
+en TKSA: sends a secondary address to a device that was told to talk and turns the bus around. In: A = the secondary address with $60 added. Call it after TALK. Implemented at $EDC7. On a bus error the status (READST) is set.
+pl TKSA: wysyła adres wtórny do urządzenia, które dostało rozkaz mówienia, i odwraca kierunek magistrali. Wejście: A = adres wtórny z dodanym $60. Wołać po TALK. Zaimplementowane w $EDC7. Przy błędzie magistrali ustawiany jest status (READST).
+
+@ kernal FF99-FF9B MEMTOP jmp
+en Carry set: read the top of memory into X (low) and Y (high). Carry clear: set it from them. Implemented at $FE25.
+pl Przeniesienie ustawione: odczyt szczytu pamięci do X (młodszy) i Y (starszy). Wyzerowane: ustawienie go z nich. Zaimplementowane pod $FE25.
+
+@ kernal FF9C-FF9E MEMBOT jmp
+en Carry set: read the bottom of memory into X and Y. Carry clear: set it from them. Implemented at $FE34.
+pl Przeniesienie ustawione: odczyt dołu pamięci do X i Y. Wyzerowane: ustawienie go z nich. Zaimplementowane pod $FE34.
+
+@ kernal FF9F-FFA1 SCNKEY jmp
+en Scan the keyboard and put the key found in the keyboard buffer. The IRQ routine calls it. Implemented at $EA87.
+pl Skanowanie klawiatury i odłożenie znalezionego klawisza w buforze klawiatury. Wywołuje je procedura IRQ. Zaimplementowane pod $EA87.
+
+@ kernal FFA2-FFA4 SETTMO jmp
+en SETTMO: sets the serial bus timeout flag from A (bit 7 disables the timeout). It has no effect on the C64 serial routines, which use fixed timeouts. Implemented at $FE21.
+pl SETTMO: ustawia znacznik przekroczenia czasu magistrali szeregowej z A (bit 7 wyłącza przekroczenie czasu). Nie wpływa na procedury szeregowe C64, które używają stałych czasów. Zaimplementowane w $FE21.
+
+@ kernal FFA5-FFA7 ACPTR jmp
+en ACPTR: reads a byte from the serial bus after TALK and TKSA. Out: A = the byte; the status (READST) shows end of file (bit 6) or a timeout (bit 1). Interrupts are off during the transfer. Implemented at $EE13.
+pl ACPTR: czyta bajt z magistrali szeregowej po TALK i TKSA. Wyjście: A = bajt; status (READST) pokazuje koniec pliku (bit 6) lub przekroczenie czasu (bit 1). W trakcie transferu przerwania są wyłączone. Zaimplementowane w $EE13.
+
+@ kernal FFA8-FFAA CIOUT jmp
+en CIOUT: sends a byte to the serial bus after LISTEN and SECOND. In: A = the byte. The byte is buffered and sent with the next call or by UNLSN, so the last byte carries the end-of-file flag. Implemented at $EDDD.
+pl CIOUT: wysyła bajt na magistralę szeregową po LISTEN i SECOND. Wejście: A = bajt. Bajt jest buforowany i wysyłany przy następnym wywołaniu lub przez UNLSN, więc ostatni bajt niesie znacznik końca pliku. Zaimplementowane w $EDDD.
+
+@ kernal FFAB-FFAD UNTLK jmp
+en UNTLK: tells the device that is talking to stop, by sending $5F under ATN, and releases the bus. Call it after the last ACPTR. Implemented at $EDEF.
+pl UNTLK: każe mówiącemu urządzeniu przestać, wysyłając $5F przy ATN, i zwalnia magistralę. Wołać po ostatnim ACPTR. Zaimplementowane w $EDEF.
+
+@ kernal FFAE-FFB0 UNLSN jmp
+en UNLSN: tells all listening devices to stop, by sending $3F under ATN after the last buffered byte (sent with the end-of-file flag), and releases the bus. Call it after the last CIOUT. Implemented at $EDFE.
+pl UNLSN: każe wszystkim słuchającym urządzeniom przestać, wysyłając $3F przy ATN po ostatnim zbuforowanym bajcie (wysyłanym ze znacznikiem końca pliku), i zwalnia magistralę. Wołać po ostatnim CIOUT. Zaimplementowane w $EDFE.
+
+@ kernal FFB1-FFB3 LISTEN jmp
+en LISTEN: commands a device on the serial bus to listen. In: A = the device number (4 to 30; the routine adds $20 and sends it under ATN). Follow it with SECOND, then CIOUT for each byte and UNLSN. Implemented at $ED0C.
+pl LISTEN: rozkazuje urządzeniu na magistrali szeregowej słuchać. Wejście: A = numer urządzenia (4 do 30; procedura dodaje $20 i wysyła przy ATN). Potem SECOND, CIOUT dla każdego bajtu i UNLSN. Zaimplementowane w $ED0C.
+
+@ kernal FFB4-FFB6 TALK jmp
+en TALK: commands a device on the serial bus to talk. In: A = the device number (4 to 30; the routine adds $40 and sends it under ATN). Follow it with TKSA, then ACPTR for each byte and UNTLK. Implemented at $ED09.
+pl TALK: rozkazuje urządzeniu na magistrali szeregowej mówić. Wejście: A = numer urządzenia (4 do 30; procedura dodaje $40 i wysyła przy ATN). Potem TKSA, ACPTR dla każdego bajtu i UNTLK. Zaimplementowane w $ED09.
+
+@ kernal FFB7-FFB9 READST jmp
+en READST: returns the I/O status in A: bit 0 write timeout, bit 1 read timeout, bit 4 verify error, bit 6 end of file, bit 7 device not present (for the RS-232 device the RS-232 status instead, which is cleared by the read). Implemented at $FE07.
+pl READST: zwraca status wejścia-wyjścia w A: bit 0 przekroczenie czasu zapisu, bit 1 przekroczenie czasu odczytu, bit 4 błąd weryfikacji, bit 6 koniec pliku, bit 7 brak urządzenia (dla urządzenia RS-232 zamiast tego status RS-232, zerowany przy odczycie). Zaimplementowane w $FE07.
+
+@ kernal FFBA-FFBC SETLFS jmp
+en Set the logical file number (A), the device number (X) and the secondary address (Y) for OPEN, LOAD and SAVE. Implemented at $FE00.
+pl Ustawienie numeru pliku logicznego (A), numeru urządzenia (X) i adresu wtórnego (Y) dla OPEN, LOAD i SAVE. Zaimplementowane pod $FE00.
+
+@ kernal FFBD-FFBF SETNAM jmp
+en Set the file name: A is the length, X (low) and Y (high) the address. Implemented at $FDF9.
+pl Ustawienie nazwy pliku: A to długość, X (młodszy) i Y (starszy) adres. Zaimplementowane pod $FDF9.
+
+@ kernal FFC0-FFC2 OPEN jmp
+en Open a logical file (after SETLFS and SETNAM). On an error the carry is set and A holds the error number. Jumps through the vector IOPEN ($031A).
+pl Otwarcie pliku logicznego (po SETLFS i SETNAM). Przy błędzie przeniesienie jest ustawione, a A zawiera numer błędu. Skacze przez wektor IOPEN ($031A).
+
+@ kernal FFC3-FFC5 CLOSE jmp
+en CLOSE: closes a logical file. In: A = the logical file number. Carry set on an error. It removes the file from the tables and, depending on the device, finishes the file on it (UNLISTEN with the close command, the last tape block, the RS-232 buffers). Jumps through the vector ICLOSE ($031C).
+pl CLOSE: zamyka plik logiczny. Wejście: A = numer pliku logicznego. Carry ustawiony przy błędzie. Usuwa plik z tablic i, zależnie od urządzenia, kończy plik na nim (UNLISTEN z rozkazem zamknięcia, ostatni blok taśmy, bufory RS-232). Skacze przez wektor ICLOSE ($031C).
+
+@ kernal FFC6-FFC8 CHKIN jmp
+en CHKIN: makes an open logical file the input channel for CHRIN and GETIN. In: X = the logical file number. Carry set and A = the error number when the file is not open or cannot be read. For a serial bus device it sends TALK and the secondary address. Jumps through the vector ICHKIN ($031E).
+pl CHKIN: czyni otwarty plik logiczny kanałem wejścia dla CHRIN i GETIN. Wejście: X = numer pliku logicznego. Carry ustawiony i A = numer błędu, gdy plik nie jest otwarty lub nie można go czytać. Dla urządzenia na magistrali szeregowej wysyła TALK i adres wtórny. Skacze przez wektor ICHKIN ($031E).
+
+@ kernal FFC9-FFCB CHKOUT jmp
+en CHKOUT: makes an open logical file the output channel for CHROUT. In: X = the logical file number. Carry set and A = the error number when the file is not open or cannot be written. For a serial bus device it sends LISTEN and the secondary address. Jumps through the vector ICKOUT ($0320).
+pl CHKOUT: czyni otwarty plik logiczny kanałem wyjścia dla CHROUT. Wejście: X = numer pliku logicznego. Carry ustawiony i A = numer błędu, gdy plik nie jest otwarty lub nie można do niego pisać. Dla urządzenia na magistrali szeregowej wysyła LISTEN i adres wtórny. Skacze przez wektor ICKOUT ($0320).
+
+@ kernal FFCC-FFCE CLRCHN jmp
+en Reset the input and output channels to the keyboard and the screen. Jumps through the vector ICLRCH ($0322).
+pl Przywrócenie klawiatury i ekranu jako kanałów wejścia i wyjścia. Skacze przez wektor ICLRCH ($0322).
+
+@ kernal FFCF-FFD1 CHRIN jmp
+en CHRIN: reads a character from the input channel. Out: A = the character (carry set on an error). From the keyboard it waits for a line ended with RETURN and returns it one character per call; from the screen it reads the line under the cursor. Jumps through the vector IBASIN ($0324).
+pl CHRIN: czyta znak z kanału wejścia. Wyjście: A = znak (carry ustawiony przy błędzie). Z klawiatury czeka na wiersz zakończony RETURN i zwraca go po jednym znaku na wywołanie; z ekranu czyta wiersz pod kursorem. Skacze przez wektor IBASIN ($0324).
+
+@ kernal FFD2-FFD4 CHROUT jmp
+en Write the character in A (a PETSCII code) to the output channel, normally the screen. Jumps through the vector IBSOUT ($0326). The registers are kept.
+pl Zapis znaku z A (kod PETSCII) do kanału wyjściowego, zwykle ekranu. Skacze przez wektor IBSOUT ($0326). Rejestry są zachowane.
+
+@ kernal FFD5-FFD7 LOAD jmp
+en Load a file: A = 0 loads, A = 1 verifies; X (low) and Y (high) give the load address when the secondary address is 0. On return X and Y hold the end address and the carry is set on an error. Implemented at $F49E.
+pl Wczytanie pliku: A = 0 wczytuje, A = 1 weryfikuje; X (młodszy) i Y (starszy) dają adres ładowania przy adresie wtórnym 0. Po powrocie X i Y zawierają adres końca, a przeniesienie jest ustawione przy błędzie. Zaimplementowane pod $F49E.
+
+@ kernal FFD8-FFDA SAVE jmp
+en Save memory to a file: A is the zero page address of a pointer to the start, X (low) and Y (high) the address after the last byte. Implemented at $F5DD.
+pl Zapis pamięci do pliku: A to adres w stronie zerowej wskaźnika początku, X (młodszy) i Y (starszy) adres za ostatnim bajtem. Zaimplementowane pod $F5DD.
+
+@ kernal FFDB-FFDD SETTIM jmp
+en SETTIM: sets the jiffy clock (1/60 s counter, 24 hours long). In: A = the high byte, X = the middle and Y = the low byte of the count. Interrupts are disabled for the update. Implemented at $F6E4.
+pl SETTIM: ustawia zegar jiffy (licznik 1/60 s, długości 24 godzin). Wejście: A = starszy, X = środkowy, Y = młodszy bajt licznika. W trakcie zmiany przerwania są wyłączone. Zaimplementowane w $F6E4.
+
+@ kernal FFDE-FFE0 RDTIM jmp
+en RDTIM: reads the jiffy clock. Out: A = the high byte, X = the middle and Y = the low byte of the count of 1/60 s. Interrupts are disabled while it reads so that the three bytes are consistent. Implemented at $F6DD.
+pl RDTIM: czyta zegar jiffy. Wyjście: A = starszy, X = środkowy i Y = młodszy bajt licznika 1/60 s. Przy odczycie przerwania są wyłączone, więc trzy bajty są spójne. Zaimplementowane w $F6DD.
+
+@ kernal FFE1-FFE3 STOP jmp
+en STOP: tests the STOP key. Out: Z set when RUN/STOP was pressed; in that case it resets the channels (CLRCHN) and empties the keyboard queue. Jumps through the vector ISTOP ($0328), which points to $F6ED.
+pl STOP: testuje klawisz STOP. Wyjście: Z ustawione, gdy wciśnięto RUN/STOP; wtedy resetuje kanały (CLRCHN) i opróżnia kolejkę klawiatury. Skacze przez wektor ISTOP ($0328), który wskazuje $F6ED.
+
+@ kernal FFE4-FFE6 GETIN jmp
+en Get a character from the keyboard buffer (or the input device) into A; 0 means none. Jumps through the vector IGETIN ($032A).
+pl Pobranie znaku z bufora klawiatury (lub urządzenia wejściowego) do A; 0 oznacza brak. Skacze przez wektor IGETIN ($032A).
+
+@ kernal FFE7-FFE9 CLALL jmp
+en CLALL: forgets all open files and resets the channels to the keyboard and the screen (CLRCHN). The files are not closed on the devices. Jumps through the vector ICLALL ($032C).
+pl CLALL: zapomina wszystkie otwarte pliki i resetuje kanały na klawiaturę i ekran (CLRCHN). Pliki nie są zamykane na urządzeniach. Skacze przez wektor ICLALL ($032C).
+
+@ kernal FFEA-FFEC UDTIM jmp
+en Advance the jiffy clock and test the STOP key; the IRQ routine calls it 60 times a second. Implemented at $F69B.
+pl Zwiększenie zegara jiffy i sprawdzenie klawisza STOP; procedura IRQ wywołuje je 60 razy na sekundę. Zaimplementowane pod $F69B.
+
+@ kernal FFED-FFEF SCREEN jmp
+en SCREEN: returns the size of the screen. Out: X = 40 (columns), Y = 25 (rows). It does not change the screen. Implemented at $E505.
+pl SCREEN: zwraca rozmiar ekranu. Wyjście: X = 40 (kolumny), Y = 25 (wiersze). Nie zmienia ekranu. Zaimplementowane w $E505.
+
+@ kernal FFF0-FFF2 PLOT jmp
+en Carry set: read the cursor position (X = row, Y = column). Carry clear: set it. Implemented at $E50A.
+pl Przeniesienie ustawione: odczyt pozycji kursora (X = wiersz, Y = kolumna). Wyzerowane: ustawienie jej. Zaimplementowane pod $E50A.
+
+@ kernal FFF3-FFF5 IOBASE jmp
+en Return the base address of the CIA 1 ($DC00) in X (low) and Y (high). Implemented at $E500.
+pl Zwrócenie adresu bazowego CIA 1 ($DC00) w X (młodszy) i Y (starszy). Zaimplementowane pod $E500.
+
+@ kernal FFF6-FFF9 - data
+en Four ASCII bytes, RRBY, between the end of the jump table and the hardware vectors. No code reads or runs them; they look like a signature or padding of the ROM image.
+pl Cztery bajty ASCII, RRBY, między końcem tablicy skoków a wektorami sprzętowymi. Żaden kod ich nie czyta ani nie wykonuje; wyglądają na sygnaturę lub wypełnienie obrazu ROM-u.
+
+@ kernal FFFA-FFFB NMI vec
+en The hardware NMI vector ($FE43). The processor jumps here on a non-maskable interrupt (the RESTORE key and the RS-232 CIA 2 interrupts). The code at $FE43 disables interrupts and jumps through the RAM vector NMINV ($0318), whose default is $FE47.
+pl Sprzętowy wektor NMI ($FE43). Procesor skacze tu przy przerwaniu niemaskowalnym (klawisz RESTORE i przerwania RS-232 z CIA 2). Kod pod $FE43 wyłącza przerwania i skacze przez wektor w RAM-ie NMINV ($0318), którego domyślna wartość to $FE47.
+
+@ kernal FFFC-FFFD RESET vec
+en The hardware RESET vector ($FCE2). The processor jumps here on power-up and on a reset. The code at $FCE2 sets the stack and decimal mode, checks for a cartridge with the CBM80 signature (and starts it through ($8000)) and otherwise initialises the system and starts BASIC.
+pl Sprzętowy wektor RESET ($FCE2). Procesor skacze tu po włączeniu zasilania i przy resecie. Kod pod $FCE2 ustawia stos i tryb dziesiętny, sprawdza, czy jest cartridge z sygnaturą CBM80 (i uruchamia go przez ($8000)), a w przeciwnym razie inicjuje system i uruchamia BASIC.
+
+@ kernal FFFE-FFFF IRQ vec
+en The hardware IRQ and BRK vector. It points to the KERNAL's IRQ routine at $FF48, which jumps through $0314 (or $0316 for BRK).
+pl Sprzętowy wektor IRQ i BRK. Wskazuje procedurę IRQ KERNAL-a pod $FF48, która skacze przez $0314 (lub $0316 dla BRK).

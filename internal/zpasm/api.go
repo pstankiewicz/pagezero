@@ -199,7 +199,7 @@ func (it *Item) CyclesText() string {
 	if it.Kind != ItemInstr {
 		return ""
 	}
-	s := string(rune('0' + it.Cycles))
+	s := m6502.CyclesString(int(it.Cycles))
 	if it.Extra != m6502.ExtraNone {
 		s += "+"
 	}
