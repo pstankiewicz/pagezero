@@ -273,8 +273,24 @@ func mnemonicAsName(seg []Token, d Dialect) bool {
 	if len(seg) > 1 && seg[1].Kind == tOp && isAssignOp(seg[1].Text, d) {
 		return true
 	}
+	if len(seg) > 2 {
+		// "top: lda #1" (tass), "top !byte 1", "top lda #1": a label, then a
+		// statement. "lda top+1" is an instruction with a symbol operand.
+		n := &seg[1]
+		if d == Tass64 && n.is(":") && n.Flags&fSpace == 0 {
+			return true
+		}
+		if n.Kind != tIdent {
+			return false
+		}
+		if len(n.Text) > 1 && (d == ACME && n.Text[0] == '!' || d == Tass64 && n.Text[0] == '.' && isDirectiveName(n.Text)) {
+			return true
+		}
+		o := &seg[2]
+		return isMnemonicCPU(n.Text, false) && (o.Kind != tOp || o.is("#") || o.is("("))
+	}
 	// tass allows a colon after a label
-	if len(seg) > 2 || len(seg) == 2 && !(d == Tass64 && seg[1].is(":")) {
+	if len(seg) == 2 && !(d == Tass64 && seg[1].is(":")) {
 		return false
 	}
 	m := mnTable[lowerASCII(seg[0].Text)]
