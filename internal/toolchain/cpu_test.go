@@ -93,3 +93,30 @@ func TestRealTools65C02(t *testing.T) {
 		})
 	}
 }
+
+// cc65 builds for the X16 with its cx16 target; oscar64 and llvm-mos are
+// not checked against the X16 and refuse it.
+func TestCCompilersForX16(t *testing.T) {
+	root := t.TempDir()
+	p := cPrograms(root)
+	req := cRequest(root)
+	req.Machine = "x16"
+	plan, err := cc65Adapter{}.Plan(req, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range plan.Steps {
+		if !strings.Contains(argString(s), "-t cx16") {
+			t.Errorf("%s: %s", s.Tool, argString(s))
+		}
+	}
+	if link := plan.Steps[len(plan.Steps)-1].Args; link[len(link)-1] != "cx16.lib" {
+		t.Errorf("ld65 args %q", link)
+	}
+	if _, err := (oscar64Adapter{}).Plan(req, p); err == nil {
+		t.Error("oscar64 planned for the X16")
+	}
+	if _, err := (llvmAdapter{}).Plan(req, p); err == nil {
+		t.Error("llvm-mos planned for the X16")
+	}
+}
