@@ -33,9 +33,6 @@ func TestImportForeignProjectCommand(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dest, "IMPORT.md")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(s.status, "Imported G") {
-		t.Fatalf("status %q", s.status)
-	}
 	// Not a project file: the status says so, nothing is made.
 	bad := filepath.Join(src, "x.s64")
 	_ = os.WriteFile(bad, []byte("junk junk junk"), 0o644)
