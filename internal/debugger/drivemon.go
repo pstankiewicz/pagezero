@@ -62,15 +62,20 @@ func (m *TextMonitor) command(ctx context.Context, cmd string, max int) ([]byte,
 	return out, err
 }
 
-// DriveRegisters sends "r 8:" and parses the register line.
+// DriveRegisters sends "r" and parses the register line. VICE's "r" takes no
+// device ("r 8:" is a syntax error), so the drive must be the default device
+// already (see Device); the prompt that ends the answer must say so.
 func (m *TextMonitor) DriveRegisters(ctx context.Context, space binmon.MemSpace) (Registers, error) {
 	p, err := devicePrefix(space)
 	if err != nil || space == binmon.MemMain {
 		return Registers{}, fmt.Errorf("debugger: %d is not a drive", space)
 	}
-	out, err := m.command(ctx, "r "+p+":", 4096)
+	out, err := m.command(ctx, "r", 4096)
 	if err != nil {
 		return Registers{}, err
+	}
+	if !bytes.Contains(out, []byte("("+p+":$")) {
+		return Registers{}, fmt.Errorf("debugger: the monitor is not on drive %s: %q", p, truncate(out, 120))
 	}
 	return parseTextRegisters(out)
 }

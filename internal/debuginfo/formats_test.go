@@ -557,3 +557,33 @@ func TestSBasicLines(t *testing.T) {
 	}
 	b2.AddSBasic(nil, nil) // no result: nothing happens
 }
+
+// ACME 0.97 reports the real addresses of a !pseudopc block; the lines are
+// recorded at the block's logical addresses (drive code at $0500), nested
+// plain blocks and comments do not disturb it, and the code after the block
+// is back at real addresses.
+func TestACMEReportPseudoPC(t *testing.T) {
+	text := "; ******** Source: main.asm\n" +
+		"     1                                  * = $0801\n" +
+		"     2  0801 ea                         nop\n" +
+		"     3                          !pseudopc $0500 { ; to the drive }\n" +
+		"\n" +
+		"; ******** Source: drive.asm\n" +
+		"     1  0802 a900               dl      lda #0\n" +
+		"     2                          !if 1 {\n" +
+		"     3  0804 e8                         inx\n" +
+		"     4                          }\n" +
+		"     5  0805 4c0005                     jmp dl\n" +
+		"\n" +
+		"; ******** Source: main.asm\n" +
+		"     5                          }\n" +
+		"     6  0808 60                         rts\n" +
+		"     7                          !pseudopc base {\n" +
+		"     8  0809 60                         rts\n" +
+		"     9                          }\n"
+	in := parse(t, proj(), ACMEReport, text)
+	want := "0500-0502 drive.asm:1\n0502-0503 drive.asm:3\n0503-0506 drive.asm:5\n0801-0802 main.asm:2\n0808-0809 main.asm:6\n0809-080A main.asm:8\n"
+	if got := dump(in); got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+}

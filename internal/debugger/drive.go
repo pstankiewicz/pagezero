@@ -217,6 +217,10 @@ func (s *Session) addDrive(ctx context.Context, _ *binding, st *Stop) {
 	if !IsDrive(target) || s.opt.Drive == nil {
 		return
 	}
+	if err := s.syncDevice(ctx, target); err != nil {
+		s.report(fmt.Errorf("drive registers: %w", err))
+		return
+	}
 	regs, err := s.opt.Drive.DriveRegisters(ctx, target)
 	if err != nil {
 		s.report(fmt.Errorf("drive registers: %w", err))
