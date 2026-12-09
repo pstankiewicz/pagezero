@@ -46,6 +46,7 @@ func main() {
 	changelog := flag.Bool("changelog", false, "print a CHANGELOG draft of the commits since the last v* tag and exit")
 	doPublish := flag.Bool("publish", false, "after building, tag, push the tag and create a GitHub release with gh")
 	publishOnly := flag.Bool("publish-only", false, "publish the existing dist/release/<version>/ without building (needs -version)")
+	updateNotesOnly := flag.Bool("update-notes", false, "rewrite the notes of the already published release (needs -version): CHANGELOG section plus install steps; builds and tags nothing")
 	draft := flag.Bool("draft", true, "publish: create the release as a draft (-draft=false publishes it directly)")
 	prerelease := flag.Bool("prerelease", true, "publish: mark the release as a pre-release (default true for 0.x and pre-release versions)")
 	yes := flag.Bool("yes", false, "publish: do not ask for confirmation")
@@ -71,6 +72,20 @@ func main() {
 			fatalf("%v", err)
 		}
 		fmt.Print(draftText)
+		return
+	}
+	if *updateNotesOnly {
+		if *version == "" || *publishOnly || *doPublish {
+			fatalf("-update-notes needs -version and cannot be combined with -publish or -publish-only")
+		}
+		root, err := repoRoot()
+		if err != nil {
+			fatalf("%v", err)
+		}
+		err = updateNotes(publishOpts{root: root, version: *version, yes: *yes, in: os.Stdin, out: os.Stdout})
+		if err != nil {
+			fatalf("update-notes: %v", err)
+		}
 		return
 	}
 	if *publishOnly && *version == "" {

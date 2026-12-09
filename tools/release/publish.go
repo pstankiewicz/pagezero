@@ -167,7 +167,7 @@ func publish(o publishOpts) error {
 	if err != nil {
 		return err
 	}
-	notes, err := extractNotes(string(cl), o.version)
+	notes, err := releaseNotes(string(cl), o.version)
 	if err != nil {
 		return err
 	}
@@ -232,14 +232,8 @@ func publish(o publishOpts) error {
 	}
 	fmt.Fprintf(w, "Release notes:\n%s\n", indent(notes))
 
-	if !o.yes {
-		fmt.Fprint(w, "Proceed? [y/N] ")
-		line, _ := bufio.NewReader(o.in).ReadString('\n')
-		switch strings.ToLower(strings.TrimSpace(line)) {
-		case "y", "yes":
-		default:
-			return fmt.Errorf("aborted")
-		}
+	if err := confirm(o); err != nil {
+		return err
 	}
 
 	if !haveTag {
@@ -252,21 +246,14 @@ func publish(o publishOpts) error {
 			return fmt.Errorf("git push of tag: %v", err)
 		}
 	}
-	tmp, err := os.CreateTemp("", "pagezero-notes-*.md")
+	notesFile, cleanup, err := writeNotesFile(notes)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(notes); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
+	defer cleanup()
 	for i, a := range ghArgs {
 		if a == "<notes>" {
-			ghArgs[i] = tmp.Name()
+			ghArgs[i] = notesFile
 		}
 	}
 	if err := run(o.root, nil, "gh", append(ghArgs, files...)...); err != nil {
@@ -310,4 +297,86 @@ func indent(s string) string {
 		lines[i] = "  | " + l
 	}
 	return strings.Join(lines, "\n")
+}
+
+// releaseNotes is the CHANGELOG section of version followed by the fixed
+// install steps, so every release page says how to start the unsigned apps.
+func releaseNotes(changelog, version string) (string, error) {
+	notes, err := extractNotes(changelog, version)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(notes, "\n") + "\n\n" + installNotes(version), nil
+}
+
+// confirm asks "Proceed? [y/N]" unless o.yes is set.
+func confirm(o publishOpts) error {
+	if o.yes {
+		return nil
+	}
+	fmt.Fprint(o.out, "Proceed? [y/N] ")
+	line, _ := bufio.NewReader(o.in).ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return nil
+	}
+	return fmt.Errorf("aborted")
+}
+
+// writeNotesFile writes notes to a temporary file for gh --notes-file.
+func writeNotesFile(notes string) (name string, cleanup func(), err error) {
+	tmp, err := os.CreateTemp("", "pagezero-notes-*.md")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup = func() { os.Remove(tmp.Name()) }
+	if _, err := tmp.WriteString(notes); err != nil {
+		tmp.Close()
+		cleanup()
+		return "", nil, err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	return tmp.Name(), cleanup, nil
+}
+
+// updateNotes rewrites the notes of an already published release (CHANGELOG
+// section plus the install steps) without building, tagging or uploading.
+func updateNotes(o publishOpts) error {
+	tag := "v" + o.version
+	if err := checkPublishVersion(o.version); err != nil {
+		return err
+	}
+	if !have("gh") {
+		return fmt.Errorf("gh not found on PATH: install the GitHub CLI (https://cli.github.com)")
+	}
+	if out, err := exec.Command("gh", "auth", "status").CombinedOutput(); err != nil {
+		return fmt.Errorf("gh is not logged in (run `gh auth login`): %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	cl, err := os.ReadFile(filepath.Join(o.root, "CHANGELOG.md"))
+	if err != nil {
+		return err
+	}
+	notes, err := releaseNotes(string(cl), o.version)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(o.out, "\nRewrite the notes of the published release %s:\n", tag)
+	fmt.Fprintf(o.out, "  gh release edit %s --notes-file <notes>\n", tag)
+	fmt.Fprintf(o.out, "Release notes:\n%s\n", indent(notes))
+	if err := confirm(o); err != nil {
+		return err
+	}
+	file, cleanup, err := writeNotesFile(notes)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	if err := run(o.root, nil, "gh", "release", "edit", tag, "--notes-file", file); err != nil {
+		return fmt.Errorf("gh release edit: %v", err)
+	}
+	fmt.Fprintf(o.out, "\nupdated notes of %s\n", tag)
+	return nil
 }

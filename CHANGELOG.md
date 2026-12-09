@@ -24,6 +24,12 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   folder with files gets the subfolder `pagezero-tutorial-<id>`. Without a
   native window the text prompt stays.
 
+- Every GitHub release's notes now end with an "Installing" section: how to
+  start the unsigned macOS app (Open Anyway, `xattr`), the Windows SmartScreen
+  steps, Linux `.deb` and `.tar.gz` commands and how to check `SHA256SUMS`.
+  The macOS text is shared with the README in the disk image. New release
+  tool flag `-update-notes` rewrites the notes of a published release.
+
 ## [1.2.0] - 2026-12-08
 
 Second update after 1.0.0. It adds tile/map projects (live edit in VICE,
