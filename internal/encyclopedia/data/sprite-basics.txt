@@ -1,0 +1,181 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: sprite-basics
+order: 31
+title.en: Sprites: the basics
+title.pl: Sprite'y: podstawy
+summary.en: Showing a hardware sprite (shape, pointer, position, colour, expansion) and moving it across the whole screen with the ninth X bit.
+summary.pl: Wyświetlanie sprite'a sprzętowego (kształt, wskaźnik, pozycja, kolor, powiększenie) i przesuwanie go przez cały ekran z dziewiątym bitem X.
+tags: sprites, vic-ii, animation
+machine: c64
+addresses: $d000-$d010, $d015, $d017, $d01d, $d027-$d02e, $07f8-$07ff, $d012
+mnemonics: sta, rol
+related: raster-irq, charset
+
+== idea.en
+The VIC-II draws eight sprites over (or under) the screen: 24 by 21 pixels each, 63 bytes of shape (3 bytes a row), stored in a 64-byte block of the VIC-II's bank. The last 8 bytes of the screen memory (`$07f8-$07ff` for a screen at `$0400`) are the sprite pointers: the number of the 64-byte block each sprite shows, so block 13 is `$0340`.
+
+Each sprite has an X and a Y register (`$d000`, `$d001` for sprite 0, then pairs). Y is one byte; X needs 9 bits to reach the right border, and the ninth bits of all eight sprites share `$d010`. `$d015` switches sprites on, `$d027-$d02e` hold their colours, `$d017` and `$d01d` double their height and width.
+
+== idea.pl
+VIC-II rysuje osiem sprite'ów nad ekranem (lub pod nim): każdy 24 na 21 pikseli, 63 bajty kształtu (3 bajty na wiersz), w 64-bajtowym bloku banku VIC-II. Ostatnie 8 bajtów pamięci ekranu (`$07f8-$07ff` dla ekranu pod `$0400`) to wskaźniki sprite'ów: numer 64-bajtowego bloku, który pokazuje każdy sprite, więc blok 13 to `$0340`.
+
+Każdy sprite ma rejestr X i Y (`$d000`, `$d001` dla sprite'a 0, dalej parami). Y to jeden bajt; X potrzebuje 9 bitów, żeby sięgnąć prawej ramki, a dziewiąte bity wszystkich ośmiu sprite'ów dzielą `$d010`. `$d015` włącza sprite'y, `$d027-$d02e` trzymają ich kolory, `$d017` i `$d01d` podwajają wysokość i szerokość.
+
+== steps.en
+### 1. One sprite on the screen
+The shape is copied into block 13 (`$0340`, the cassette buffer, free when no tape is used), pointer 0 is set to 13, then position, colour and the enable bit. A second sprite uses the same shape, doubled in both directions.
+
+@code 01
+
+@shot 01
+
+### 2. Moving across the whole screen
+A 16-bit X position counts from 0 to 343 and wraps. Once a frame (the loop waits for raster line 250, below the picture) the low byte goes to `$d000` and bit 8 into bit 0 of `$d010`. Without the ninth bit the sprite would jump back to the left at X = 256.
+
+@code 02
+
+== steps.pl
+### 1. Jeden sprite na ekranie
+Kształt jest kopiowany do bloku 13 (`$0340`, bufor magnetofonu, wolny, gdy nie używa się taśmy), wskaźnik 0 dostaje 13, potem pozycja, kolor i bit włączenia. Drugi sprite używa tego samego kształtu, powiększonego w obu kierunkach.
+
+@code 01
+
+@shot 01
+
+### 2. Ruch przez cały ekran
+16-bitowa pozycja X liczy od 0 do 343 i się zawija. Raz na ramkę (pętla czeka na linię rastra 250, pod obrazem) młodszy bajt trafia do `$d000`, a bit 8 do bitu 0 `$d010`. Bez dziewiątego bitu sprite wracałby w lewo przy X = 256.
+
+@code 02
+
+== pitfalls.en
+- Sprite coordinates are not screen coordinates: the top left of the text area is X = 24, Y = 50.
+- Clearing the screen memory up to `$07ff` overwrites the sprite pointers (see [[screen-clear]]).
+- Changing position in the middle of the frame tears the sprite; update during the lower border or from a raster interrupt ([[raster-irq]]).
+- The shape must be in the VIC-II's bank, and in banks 0 and 2 not at `$1000-$1fff`, where the VIC-II sees the character ROM.
+
+== pitfalls.pl
+- Współrzędne sprite'ów to nie współrzędne ekranu: lewy górny róg pola tekstu to X = 24, Y = 50.
+- Czyszczenie pamięci ekranu aż do `$07ff` nadpisuje wskaźniki sprite'ów (zob. [[screen-clear]]).
+- Zmiana pozycji w środku ramki rozrywa sprite'a; zmieniaj ją w dolnej ramce albo z przerwania rastra ([[raster-irq]]).
+- Kształt musi być w banku VIC-II, a w bankach 0 i 2 nie pod `$1000-$1fff`, gdzie VIC-II widzi ROM znaków.
+
+== refs
+- Commodore 64 Programmer's Reference Guide, chapter 3: sprite graphics, registers $D000-$D02E, sprite pointers
+- MOS 6567/6569 VIC-II data sheet: sprite registers and coordinates
+
+=== steps/01/src/main.asm
+; Sprites, step 01: a sprite on the screen
+;
+; Sprite 0 normal size, sprite 1 the same shape doubled. Reset the machine
+; to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SHAPE   = $0340             ; block 13 of the VIC-II's bank 0
+POINTERS = $07f8            ; sprite pointers behind the screen at $0400
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #62
+-       lda ball,x          ; the shape into block 13
+        sta SHAPE,x
+        dex
+        bpl -
+        lda #SHAPE/64
+        sta POINTERS        ; sprite 0 shows block 13 ...
+        sta POINTERS+1      ; ... and sprite 1 too
+        lda #100
+        sta $d000           ; sprite 0: X
+        lda #120
+        sta $d001           ; and Y
+        lda #180
+        sta $d002           ; sprite 1
+        lda #110
+        sta $d003
+        lda #0
+        sta $d010           ; ninth X bits: all 0
+        lda #7              ; yellow
+        sta $d027
+        lda #13             ; light green
+        sta $d028
+        lda #%00000010
+        sta $d017           ; sprite 1 twice as high ...
+        sta $d01d           ; ... and twice as wide
+        lda #%00000011
+        sta $d015           ; sprites 0 and 1 on
+        jmp *
+
+; 24 x 21 pixels, 3 bytes a row.
+ball    !byte %00000000, %01111110, %00000000
+        !byte %00000011, %11111111, %11000000
+        !byte %00001111, %11111111, %11110000
+        !byte %00011111, %11111111, %11111000
+        !byte %00111111, %11111111, %11111100
+        !byte %00111111, %11111111, %11111100
+        !byte %01111111, %11111111, %11111110
+        !byte %01111111, %11111111, %11111110
+        !byte %11111111, %11111111, %11111111
+        !byte %11111111, %11111111, %11111111
+        !byte %11111111, %11111111, %11111111
+        !byte %11111111, %11111111, %11111111
+        !byte %11111111, %11111111, %11111111
+        !byte %01111111, %11111111, %11111110
+        !byte %01111111, %11111111, %11111110
+        !byte %00111111, %11111111, %11111100
+        !byte %00111111, %11111111, %11111100
+        !byte %00011111, %11111111, %11111000
+        !byte %00001111, %11111111, %11110000
+        !byte %00000011, %11111111, %11000000
+        !byte %00000000, %01111110, %00000000
+
+=== steps/02/src/main.asm
+; Sprites, step 02: across the whole screen with the ninth X bit
+;
+; Sprite 0 moves from the left border to the right one and starts again.
+; Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+SHAPE   = $0340
+POINTERS = $07f8
+xpos    = $fb               ; 16-bit X position
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #62
+-       lda #$ff            ; a filled square is enough here
+        sta SHAPE,x
+        dex
+        bpl -
+        lda #SHAPE/64
+        sta POINTERS
+        lda #140
+        sta $d001
+        lda #1              ; white
+        sta $d027
+        sta $d015
+        lda #0
+        sta xpos
+        sta xpos+1
+
+frame   lda #250            ; once a frame, below the picture
+-       cmp $d012
+        bne -
+        lda xpos
+        sta $d000
+        lda xpos+1          ; bit 8 of X into bit 0 of $d010
+        sta $d010
+        inc xpos            ; one pixel to the right ...
+        bne +
+        inc xpos+1
++       lda xpos+1          ; ... until 344, then back to 0
+        beq frame
+        lda xpos
+        cmp #344-256
+        bne frame
+        lda #0
+        sta xpos
+        sta xpos+1
+        jmp frame

@@ -22,7 +22,7 @@ import (
 )
 
 // minEntries is how many entries the first content batch has at least.
-const minEntries = 1
+const minEntries = 9
 
 func catalogue(t *testing.T) *encyclopedia.Catalogue {
 	t.Helper()
@@ -120,8 +120,11 @@ func TestStepsMatchACME(t *testing.T) {
 func assemble(t *testing.T, p *project.Project) *zpasm.Result {
 	t.Helper()
 	r := gutter.Assemble(gutter.Job{Project: p, Doc: encyclopedia.MainFile})
-	if r == nil || !r.OK() {
-		t.Fatalf("assembly failed: %+v", r)
+	if r == nil {
+		t.Fatal("nothing assembled")
+	}
+	if !r.OK() {
+		t.Fatalf("assembly failed: %+v", r.Diagnostics)
 	}
 	return r
 }

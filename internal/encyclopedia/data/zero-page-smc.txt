@@ -1,0 +1,190 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: zero-page-smc
+order: 23
+title.en: Zero page and self-modifying code
+title.pl: Strona zerowa i kod samomodyfikujący się
+summary.en: Copying memory three ways: through zero-page pointers, with absolute addresses that the code writes into itself, and page by page with the same trick.
+summary.pl: Kopiowanie pamięci na trzy sposoby: przez wskaźniki na stronie zerowej, przez adresy bezwzględne, które kod wpisuje sam w siebie, i strona po stronie tą samą sztuczką.
+tags: zero page, self-modifying code, memory, optimisation
+machine: c64
+addresses: $02, $fb-$fe
+mnemonics: lda, sta, iny, inx
+related: screen-clear, multiply
+
+== idea.en
+The zero page (`$00-$ff`) is special: an address there is one byte shorter and one cycle faster, and only there can a pair of bytes act as a pointer for `(zp),Y`. BASIC and the KERNAL use most of it; `$fb-$fe` (and `$02`) are left for your programs, which is why every entry here uses them.
+
+A pointer costs time: `LDA (zp),Y` takes 5 cycles and `STA (zp),Y` 6, against 4 and 5 for `abs,X`. Self-modifying code gets the speed of absolute addresses and the flexibility of pointers: the program writes the address it needs into the operand of its own instruction. Since the C64's 6510 has no instruction cache, the change takes effect at once.
+
+== idea.pl
+Strona zerowa (`$00-$ff`) jest wyjątkowa: adres w niej jest o bajt krótszy i o cykl szybszy, i tylko tam para bajtów może być wskaźnikiem dla `(zp),Y`. BASIC i KERNAL używają większości z niej; `$fb-$fe` (i `$02`) są zostawione dla twoich programów, dlatego każde hasło tutaj ich używa.
+
+Wskaźnik kosztuje czas: `LDA (zp),Y` trwa 5 cykli, a `STA (zp),Y` 6, wobec 4 i 5 dla `abs,X`. Kod samomodyfikujący się łączy szybkość adresów bezwzględnych z elastycznością wskaźników: program wpisuje potrzebny adres w argument własnej instrukcji. 6510 w C64 nie ma pamięci podręcznej instrukcji, więc zmiana działa od razu.
+
+== steps.en
+### 1. Two zero-page pointers
+`copy` moves one page (256 bytes) from the address in `src` to the address in `dst`. 16 cycles a byte.
+
+@code 01
+
+### 2. The addresses written into the code
+The high bytes of `src` and `dst` are stored straight into the operands of `LDA $ff00,X` and `STA $ff00,X` (the labels point at the instructions, `+2` is the high byte of the operand). The loop itself is then the absolute version: 14 cycles a byte, and no zero page used.
+
+@code 02
+
+### 3. Many pages
+The same routine copies X pages: after each page it increments the high bytes in its own operands. Here it copies the ROM font (with the I/O switched out) to RAM, 2048 bytes, the first job of every custom character set (see [[charset]]).
+
+@code 03
+
+== steps.pl
+### 1. Dwa wskaźniki na stronie zerowej
+`copy` przenosi jedną stronę (256 bajtów) spod adresu w `src` pod adres w `dst`. 16 cykli na bajt.
+
+@code 01
+
+### 2. Adresy wpisane w kod
+Starsze bajty `src` i `dst` są zapisywane wprost w argumenty `LDA $ff00,X` i `STA $ff00,X` (etykiety wskazują instrukcje, `+2` to starszy bajt argumentu). Sama pętla jest wtedy wersją bezwzględną: 14 cykli na bajt i zero użytych bajtów strony zerowej.
+
+@code 02
+
+### 3. Wiele stron
+Ta sama procedura kopiuje X stron: po każdej zwiększa starsze bajty we własnych argumentach. Tu kopiuje czcionkę z ROM-u (z wyłączonym I/O) do RAM-u, 2048 bajtów, pierwszą pracę każdego własnego zestawu znaków (zob. [[charset]]).
+
+@code 03
+
+== pitfalls.en
+- Self-modifying code cannot run from ROM or a cartridge, and it is hard to read: name the modified operands with labels and comment them.
+- A routine that modifies itself is not re-entrant: do not call it from an interrupt while the main program is inside it.
+- `$fb-$fe` are free only while BASIC and the KERNAL leave them alone; the zero page above `$90` belongs to the KERNAL's I/O.
+- With `(zp),Y` crossing a page costs one more cycle on loads; aligned buffers avoid it.
+
+== pitfalls.pl
+- Kod samomodyfikujący się nie działa z ROM-u ani z kartridża i trudno się go czyta: nazwij modyfikowane argumenty etykietami i opisz je.
+- Procedura, która modyfikuje samą siebie, nie jest wielowejściowa: nie wywołuj jej z przerwania, gdy program główny jest w jej środku.
+- `$fb-$fe` są wolne tylko dopóki BASIC i KERNAL ich nie ruszają; strona zerowa powyżej `$90` należy do wejścia-wyjścia KERNAL-a.
+- Przy `(zp),Y` przejście przez granicę strony kosztuje przy odczycie cykl więcej; wyrównane bufory tego unikają.
+
+== evolution
+evo: 01 test=copy cycles=4103 loop=15 size=10
+en: Zero-page pointers, (zp),Y
+pl: Wskaźniki na stronie zerowej, (zp),Y
+evo: 02 test=copy cycles=3591 loop=13 size=12
+en: Self-modified absolute addresses
+pl: Samomodyfikowane adresy bezwzględne
+
+== refs
+- Commodore 64 Programmer's Reference Guide, appendix: memory map of page zero (free locations $FB-$FE)
+- MCS6500 Microcomputer Family Programming Manual: indirect indexed addressing and its timing
+
+=== steps/01/src/main.asm
+; Zero page and self-modifying code, step 01: two zero-page pointers
+;
+; Copies one page through the pointers src and dst. Here it copies the
+; first page of the screen into its third page. Reset the machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+src     = $fb               ; source address, two bytes
+dst     = $fd               ; target address, two bytes
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$00
+        sta src
+        sta dst
+        lda #$04            ; $0400: the top of the screen
+        sta src+1
+        lda #$06            ; $0600
+        sta dst+1
+        jsr copy
+        jmp *
+
+; @test "copy" call copy mem[$fb]=$00,$c0,$00,$c1 mem[$c000]=1,2,3 mem[$c0ff]=9 expect mem[$c100]=1,2,3 mem[$c1ff]=9 cycles=4103
+; [routine]
+copy    ldy #0
+; [loop]
+-       lda (src),y
+        sta (dst),y
+        iny
+        bne -
+; [/loop]
+        rts
+; [/routine]
+
+=== steps/02/src/main.asm
+; Zero page and self-modifying code, step 02: the addresses in the code
+;
+; The page numbers are written into the operands of the copy loop. Here it
+; copies the first page of the screen into its third page. Reset the
+; machine to stop it.
+;
+; Built-in assembler, ACME syntax.
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   lda #$04            ; from $0400
+        ldy #$06            ; to $0600
+        jsr setup
+        jsr copy
+        jmp *
+
+; setup: A = the source page, Y = the target page.
+setup   sta load+2          ; the high byte of LDA's operand
+        sty store+2         ; the high byte of STA's operand
+        rts
+
+; @test "copy" call copy mem[$c000]=1,2,3 mem[$c0ff]=9 expect mem[$c100]=1,2,3 mem[$c1ff]=9 cycles=3591
+; [routine]
+copy    ldx #0
+; [loop]
+load    lda $c000,x         ; the page is written here by setup
+store   sta $c100,x         ; and here
+        inx
+        bne load
+; [/loop]
+        rts
+; [/routine]
+
+=== steps/03/src/main.asm
+; Zero page and self-modifying code, step 03: many pages
+;
+; Copies the ROM font ($d000-$d7ff, with the I/O switched out) to $3000:
+; 8 pages, the routine moving its own operands on after each page. After
+; RUN, PRINT PEEK(12288) shows 60, the top row of "@".
+;
+; Built-in assembler, ACME syntax.
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   sei                 ; no interrupt while the I/O is switched out
+        lda $01
+        pha
+        and #%11111011      ; bit 2 = 0: the character ROM at $d000
+        sta $01
+        lda #$d0
+        ldy #$30
+        ldx #8
+        jsr copyn
+        pla
+        sta $01             ; the I/O back
+        cli
+        rts
+
+; copyn: A = the source page, Y = the target page, X = the pages.
+; @test "copy" call copyn a=$c0 y=$c4 x=2 mem[$c000]=7 mem[$c1ff]=8 expect mem[$c400]=7 mem[$c5ff]=8
+copyn   sta load+2
+        sty store+2
+        ldy #0
+load    lda $ff00,y
+store   sta $ff00,y
+        iny
+        bne load
+        inc load+2          ; the next page, in the code itself
+        inc store+2
+        dex
+        bne load
+        rts
