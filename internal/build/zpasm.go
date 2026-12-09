@@ -83,7 +83,7 @@ func (s projectSource) ReadFile(name string) ([]byte, error) {
 // MachineCPU is the processor of the project's machine for the assemblers
 // ("65c02"), empty for the 6502 family.
 func MachineCPU(p *project.Project) string {
-	if m, ok := p.MachineProfile(); ok && m.CPU == toolchain.CPU65C02 {
+	if m, ok := p.MachineProfile(); ok && (m.CPU == toolchain.CPU65C02 || m.CPU == toolchain.CPU45GS02) {
 		return m.CPU
 	}
 	return ""

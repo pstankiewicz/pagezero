@@ -888,6 +888,10 @@ template_x16_basic_title = "Commander X16 BASIC (bouncing ball)"
 template_x16_basic_desc = "A bouncing ball in X16 BASIC (SCREEN, COLOR, LOCATE, SLEEP); Q quits. Runs in x16emu."
 template_x16_asm_title = "Commander X16 machine code (VERA hello)"
 template_x16_asm_desc = "A 65C02 program with a BASIC SYS line at $0801: writes a greeting straight into VERA's text screen. Builds with the built-in assembler; runs in x16emu."
+template_mega65_basic_title = "MEGA65 BASIC 65 (hello)"
+template_mega65_basic_desc = "A greeting in BASIC 65 (BORDER, BACKGROUND, FOREGROUND, SLEEP). The program loads at $2001; runs in Xemu's xmega65 with the MEGA65 ROM."
+template_mega65_asm_title = "MEGA65 machine code (45GS02 hello)"
+template_mega65_asm_desc = "A 45GS02 program behind a BASIC 65 line at $2001: writes a greeting into the screen and the border colour through a 32-bit pointer (LDQ, STQ, STA [zp],Z). Builds with the built-in assembler; runs in xmega65."
 
 # Problems of the project file, paths, disks and builds (internal/ui/prjmsg.go).
 path_empty = "The path is empty."

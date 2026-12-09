@@ -37,8 +37,11 @@ func newPlan(k Kind, r Request, arts Artifacts, steps ...Command) Plan {
 
 // ---- ACME ----
 
-// CPU65C02 is Request.CPU for the 65C02.
-const CPU65C02 = "65c02"
+// CPU65C02 is Request.CPU for the 65C02, CPU45GS02 for the MEGA65's 45GS02.
+const (
+	CPU65C02  = "65c02"
+	CPU45GS02 = "45gs02"
+)
 
 type acmeAdapter struct{}
 
@@ -60,8 +63,11 @@ func (acmeAdapter) Plan(r Request, p Programs) (Plan, error) {
 	a := Artifacts{PRG: r.Output, Labels: b + ".vs", Listing: b + ".lst", Symbols: b + ".sym"}
 	// -l too: a source's !sl "../x" would otherwise write its symbol list anywhere.
 	args := []string{"--format", "cbm", "--outfile", a.PRG, "--vicelabels", a.Labels, "-l", a.Symbols, "--report", a.Listing}
-	if r.CPU == CPU65C02 {
+	switch r.CPU {
+	case CPU65C02:
 		args = append(args, "--cpu", "65c02")
+	case CPU45GS02:
+		args = append(args, "--cpu", "m65") // ACME's name of the 45GS02
 	}
 	for _, d := range defs {
 		args = append(args, "-D"+d.name+"="+strconv.FormatInt(d.value, 10))
@@ -163,8 +169,11 @@ func (tassAdapter) Plan(r Request, p Programs) (Plan, error) {
 	b := base(r.Output)
 	a := Artifacts{PRG: r.Output, Labels: b + ".vs", Listing: b + ".lst"}
 	args := []string{"--cbm-prg", "-a", "-o", a.PRG, "--vice-labels", "-l", a.Labels, "-L", a.Listing, "--line-numbers"}
-	if r.CPU == CPU65C02 {
+	switch r.CPU {
+	case CPU65C02:
 		args = append(args, "--m65c02")
+	case CPU45GS02:
+		args = append(args, "--m45gs02")
 	}
 	for _, d := range defs {
 		args = append(args, "-D", d.name+"="+strconv.FormatInt(d.value, 10))

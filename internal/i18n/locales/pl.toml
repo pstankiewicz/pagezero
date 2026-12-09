@@ -888,6 +888,10 @@ template_x16_basic_title = "Commander X16 BASIC (odbijająca się piłka)"
 template_x16_basic_desc = "Odbijająca się piłka w X16 BASIC (SCREEN, COLOR, LOCATE, SLEEP); Q kończy. Działa w x16emu."
 template_x16_asm_title = "Commander X16, kod maszynowy (powitanie przez VERA)"
 template_x16_asm_desc = "Program na 65C02 z linią SYS w BASIC-u pod $0801: wpisuje powitanie prosto do ekranu tekstowego VERA. Buduje się wbudowanym asemblerem; działa w x16emu."
+template_mega65_basic_title = "MEGA65, BASIC 65 (powitanie)"
+template_mega65_basic_desc = "Powitanie w BASIC 65 (BORDER, BACKGROUND, FOREGROUND, SLEEP). Program ładuje się pod $2001; działa w xmega65 z Xemu z ROM-em MEGA65."
+template_mega65_asm_title = "MEGA65, kod maszynowy (powitanie na 45GS02)"
+template_mega65_asm_desc = "Program na 45GS02 za linią BASIC 65 pod $2001: wpisuje powitanie do ekranu i kolor ramki przez 32-bitowy wskaźnik (LDQ, STQ, STA [zp],Z). Buduje się wbudowanym asemblerem; działa w xmega65."
 
 # Problems of the project file, paths, disks and builds (internal/ui/prjmsg.go).
 path_empty = "Ścieżka jest pusta."
