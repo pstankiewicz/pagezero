@@ -12,6 +12,24 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Pascal for the C64 (`.pas`; target `language = "pascal"`, `dialect =
+  "oxford"` (default) or `"pascal64"`; C64 only). Oxford Pascal (Limbic
+  Systems, 1984) runs inside the emulator as a guest language: the disk you
+  own (`images.oxford_pascal`, read only on unit 8) is started with
+  `LOAD"*",8` and `RUN`, and the source is typed into its line editor (first
+  line numbered, blank line, `r`); one source file, at most 80 characters per
+  line, no `{ } | ~` characters. Pascal 64 (Data Becker / Abacus) is editor
+  only because its compiler is driven by questions and disk swaps; Build
+  reports the checks and that there is nothing to run. Editor: colouring
+  (`{ }` and `(* *)` comments over lines, `$` hex, line numbers), folding,
+  outline, completion, hover, F1 pages (English and Polish) for standard
+  Pascal and both dialects, light checks (unclosed `BEGIN`, `CASE`, `RECORD`,
+  `REPEAT`, `END`/`UNTIL` without opener, comments and strings never closed,
+  no `PROGRAM` line as an Info), the template "Pascal hello". Unverified
+  against a real Oxford Pascal disk (none can be downloaded): the sign-on
+  text matched, the case swap of the typed letters and the editor's line
+  limit are from the manual and reasoning; the test `TestRealVICEPascal`
+  (`PAGEZERO_VICE_TESTS=1`, `PAGEZERO_PASCAL`) checks them with your disk.
 - Commodore 64 Logo as a second guest language (`.lgo`, `.logo`; target
   `language = "logo"`, optional `start`; C64 only). The interpreter is the
   Language Disk you own (`images.logo`, read only on unit 8). Because the

@@ -610,6 +610,7 @@ let `Tools > Tools and Emulators…` install or locate it
 | Forth (durexForth) | `.fs`, `.fth`, `.4th` | none: runs inside VICE with the durexForth cartridge you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
 | Logo (Commodore 64 Logo) | `.lgo`, `.logo` | none: runs inside VICE from the Language Disk you supply ([section 7.10](#710-durexforth-and-languages-that-run-inside-the-c64)) | yes (builds a disk) |
 | COMAL (COMAL 80) | `.cml` | none: runs inside VICE from the COMAL 80 cartridge you supply ([section 7.11](#711-comal-80)) | yes (builds a disk) |
+| Pascal (Oxford Pascal, Pascal 64) | `.pas` | none: Oxford Pascal runs inside VICE from the disk you supply, Pascal 64 is editor only ([section 7.12](#712-pascal-oxford-pascal-and-pascal-64)) | Oxford: yes (builds a disk) |
 | BASIC to machine code | `.bas` | MOSpeed (Java), optional | no |
 
 ### 7.1 Assemblers
@@ -1300,6 +1301,101 @@ number over 9999, out of order, or missing on some lines.
 `USE`, `IMPORT`, `EXTERNAL`, `TRAP`/`HANDLER`, `RETURN` or `EXIT` in its keyword
 list; the 2.01 cartridge puts graphics (`graphics`, `turtle`), sprites,
 sound, system, font and the control ports in packages that `USE` activates.
+
+### 7.12 Pascal (Oxford Pascal and Pascal 64)
+
+Pascal sources (`.pas`) have full editor support for two Pascal systems of the
+C64 of 1984. One of them can be run from PageZero (Oxford Pascal, inside the
+emulator, as in 7.10); the other is editor only (Pascal 64). Both manuals
+are on archive.org; PageZero ships neither system.
+
+**Target.**
+
+```toml
+[[targets]]
+name = "main"
+language = "pascal"           # also picked by .pas sources
+dialect = "oxford"            # or "pascal64"; the default is oxford
+sources = ["src/main.pas"]
+```
+
+The output is `build/<name>.d64`; C64 only.
+
+**Oxford Pascal** (Limbic Systems UK, 1984, also sold by Oxford Computer
+Systems) is a disk: `LOAD"*",8` and `RUN` start a system with a line editor
+and a resident compiler that compiles to p-code. It follows Jensen and Wirth
+with a few extensions: `$` hex constants, `PEEK`, `POKE`, `VDU`, sound
+(`ENVEL`, `VOICE`, `VOLUME`), graphics (`BORDER`, `SCREEN`, `PEN`, `PAPER`,
+`INK`, `HIRES`, `PLOT`, `WINDOW`), bit functions (`ANDB`, `SHL`, ...), the
+clock, `_` in names, and string input. Comments are `(* *)`. Its compiler
+has two modes: the resident one (editor, compiler and program in memory,
+text files only) and a disk mode (`DISK`, `PUT`, `COMP`, `EX`, with
+separate files, a linker and disk swaps). PageZero uses the resident mode.
+
+*Setting up.* The disk is commercial software, so PageZero does not download
+it: use `Tools > Tools and Emulators…` (the entry Oxford Pascal, Locate…) or set
+`images.oxford_pascal` to your own `.d64`. Without it, Run shows the
+"Install or Locate…" message.
+
+*What Run does.* VICE starts with your disk read only on unit 8 and the
+build disk on unit 9. PageZero types `LOAD"*",8` and `RUN`, waits for the
+sign-on ("loading..." and then "ready."), and types the program into the
+editor like the manual's first example: the first line with the number 10,
+the other lines without (the editor prompts with the numbers), a blank line
+to end the numbering, and `r`, which compiles and runs. The program output
+stays on the screen. The build disk holds a SEQ text copy of the source for
+reference only: the file format of Oxford Pascal's own `PUT` is not
+documented, so nothing is loaded from the disk.
+
+*What the build checks and refuses.* One source file only (the resident
+compiler has no include). Blank lines and the blanks around a line are
+dropped (a blank line would end the editor's numbering). A line over 80
+characters including its number does not fit the C64 screen editor. The
+characters `{ } | ~` and the backtick have no key on a C64 and are errors.
+Letters are typed with their case swapped: the system starts in lower case
+mode, and the keyboard feed of VICE types an upper case letter as the
+unshifted key.
+
+**Pascal 64** (Data Becker 1983 in Germany; Abacus Software 1984 in the US;
+First Publishing in the UK) is a compiler that reads a BASIC program: you
+write the Pascal text with the BASIC editor and its line numbers, `SAVE` it,
+load the compiler from its disk, answer its questions (name, nesting depth),
+swap disks, run a second program (`LOADER`) to load the result. The
+distribution disk is copy protected, and the compiler is driven by
+questions and disk swaps, which PageZero cannot do reliably, so a target with
+`dialect = "pascal64"` is checked only: Build reports the findings and a
+message that there is nothing to run. Sources may carry BASIC line numbers
+(the editor colours them and checks that they rise); `REM` and `DATA` must not
+appear in the text, and a number at the start of a line (a `CASE` label)
+needs `;` in front, as the manual says. Extensions: `STRING` of any length,
+`PEEK`, `POKE`, `SYS`, `GRAPHIC`, `PLOT`, `UNPLOT`, `SPRITE`, `INTERRUPT`,
+`SEEK` (relative files), `EXIT`, `FILLCHAR`, `STR`, `INTEGER` and `REAL` as
+statements (fast integer mode on and off), `"` strings.
+
+**Editor support.** Colouring (reserved words, standard names, numbers with
+`$`, strings, `{ }` and `(* *)` comments over several lines, line numbers),
+folding (procedures and functions from their header to their `END`, `BEGIN`,
+`CASE`, `RECORD`), the outline and Go to Symbol (program, procedures,
+functions, and the types, constants and variables of the outer level),
+completion and hover with the dialect of each word, F1 pages (English and
+Polish) for standard Pascal and both dialects, and these checks (warnings and
+errors in the Problems panel, never blocking a build): a `BEGIN`, `CASE`,
+`RECORD` or `REPEAT` that is not closed, an `END` or `UNTIL` without or with
+the wrong opener, a comment or string that is not closed, no `PROGRAM` line
+(an Info: both dialects accept it), a character outside ASCII, line numbers
+over 63999 or out of order, and for Oxford Pascal the `{ }` comment it does
+not have and the characters that cannot be typed.
+
+**Not verified.** The Oxford Pascal run was written from the manual and not
+tried against a real disk (the disk cannot be downloaded). Open points: the
+exact sign-on text ("loading..." and "ready." are matched), that the typed
+`r` starts when the editor takes the lines at keyboard-feed speed, the case
+swap above, and the longest line the editor accepts. The test
+`TestRealVICEPascal` in `internal/vice` runs the whole chain with your disk
+when you set `PAGEZERO_VICE_TESTS=1` and `PAGEZERO_PASCAL=/path/to/disk.d64`.
+Free Pascal compilers for the C64 are a different thing (Mad Pascal and
+Turbo Rascal SE are cross compilers); Turbo Rascal is supported through TRSE
+(`.ras`, see 7.3a).
 
 ## 8. Projects (`pagezero.toml`)
 
