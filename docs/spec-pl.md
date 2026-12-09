@@ -185,6 +185,8 @@ Wspólne funkcje panelu:
 - wskazanie wiersza podświetla jego linię źródła w edytorze, a kliknięcie wiersza przenosi tam kursor; wiersz instrukcji ma podpowiedź z cyklami i bajtami, a dla wywołania biblioteki uruchomieniowej cc65 (`jsr pushax`, `jmp incsp2` ...) także nazwę i opis procedury;
 - dla C poziom optymalizacji (default, none, size, speed) można zmienić w panelu; startuje od `optimize` celu, każda karta pamięta własny wybór i nigdy nie zmienia projektu.
 
+**Testy gier z nagranym wejściem** (Build > Nagraj test gry, Zakończ nagrywanie, Dodaj asercję ekranu; odtwarzane przez Uruchom testy 6502): sesja gry (stany joysticka i wpisane klawisze według numeru klatki) jest nagrywana w VICE do `tests/NAZWA.gametest.toml` i odtwarzana deterministycznie (reset zasilania, klatki liczone od monitora BASIC, program wstrzyknięty do RAM) z asercjami na pamięć, tekst ekranu, rejestry i PC w podanych klatkach; błędy pokazują klatkę i różnicę w panelu Problemów. Joystick jest zapisywany przez CIA 1 (monitor nie ma na to polecenia). Tylko C64. Zob. `docs/game-tests.md`.
+
 **Testy jednostkowe 6502** (Build > Uruchom testy 6502, Ctrl+Shift+T, Cmd+U na Macu), bez VICE:
 
 - test to jedna linia komentarza obok procedury, dla każdego asemblera (`;` lub `//`): `; @test "dodaje" call add16 a=$10 mem[$fb]=$01,$02 expect a=$30 c=0 mem[$fd]=$03 cycles<=40`. Wartości startowe: rejestry `a x y sp p`, flagi `c z i d v n`, `mem[adres]=bajty`; sprawdzenia to samo plus `cycles` (`= <= >= < >`); `limit=N` zmienia limit cykli (domyślnie 1 000 000). Adresy i wartości mogą być etykietami z `+`/`-` oraz `<`/`>`;

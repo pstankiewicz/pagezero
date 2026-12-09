@@ -4553,3 +4553,14 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   input methods, touchpad gestures) to differ.
 
 Report problems with the version, the system and the message text.
+
+### 10.1a Game tests (recorded input)
+
+`Build > Record Game Test` starts the built program in VICE and records your
+joystick and typed keys frame by frame; `Build > Stop Recording` writes
+`tests/play.gametest.toml`. Add assertions (`Build > Add Screen Assertion to
+Recording`, or by hand: memory, screen text, registers, PC range at a frame) and
+run them with Ctrl+Shift+T together with the 6502 unit tests: each file is
+replayed in VICE and the Problems panel shows the frame and the difference of a
+failed assertion. The format, the method and the limits are in
+[game-tests.md](game-tests.md). Caps are in `[gametest]` of the settings.

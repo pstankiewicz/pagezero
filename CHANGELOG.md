@@ -18,6 +18,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Recorded-input game tests: `Build > Record Game Test` records a play session
+  (joystick and typed keys, frame by frame) in VICE into
+  `tests/*.gametest.toml`; Run 6502 Tests replays these files
+  deterministically and checks memory, screen text, registers and the PC at
+  given frames, with the frame and the difference of a failure in the Problems
+  panel. Joystick input is written through CIA 1 (VICE has no monitor command
+  for it). Caps in `[gametest]` of the settings. See `docs/game-tests.md`.
+
 - Import from C64 Studio and CBM prg Studio: command `file.importProject`
   (File menu and palette) reads a C64 Studio solution (`.s64`) or project
   (`.c64`) or a CBM prg Studio project (`.cbmprj`) and writes a PageZero
