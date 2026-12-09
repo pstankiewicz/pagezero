@@ -1,19 +1,33 @@
 package ide
 
 import (
-	"runtime"
 	"testing"
 
 	"gioui.org/io/key"
 )
 
+// shiftMod is the host's shortcut key with Shift, for the tests that parse
+// "Mod+" keys.
 const shiftMod = key.ModShortcut | key.ModShift
 
 func TestVimShiftGivesTheCommandBack(t *testing.T) {
-	vs, _ := Preset(PresetVSCode)
-	jb, _ := Preset(PresetJetBrains)
+	// Both kinds of OS are checked on any host.
+	for _, mac := range []bool{false, true} {
+		t.Run(map[bool]string{true: "macos", false: "windows-linux"}[mac], func(t *testing.T) {
+			checkVimShift(t, mac)
+		})
+	}
+}
+
+func checkVimShift(t *testing.T, mac bool) {
+	shiftMod := ctrl | shift
+	if mac {
+		shiftMod = cmd | shift
+	}
+	vs, _ := PresetFor(PresetVSCode, mac)
+	jb, _ := PresetFor(PresetJetBrains, mac)
 	jbR := CmdEditReplaceInFiles
-	if runtime.GOOS == "darwin" {
+	if mac {
 		jbR = CmdDebug // Cmd+R runs and Cmd+Shift+R debugs on a Mac
 	}
 	for _, tc := range []struct {
@@ -56,7 +70,7 @@ func TestVimShiftGivesTheCommandBack(t *testing.T) {
 	if c, ok := vs.VimShift("C", key.ModShortcut); ok {
 		t.Errorf("without Shift: %q", c)
 	}
-	if runtime.GOOS != "darwin" {
+	if !mac {
 		// Ctrl+H (Replace) is a Windows and Linux key. Ctrl+Shift+G and
 		// Ctrl+Shift+Y have their own bindings there (Git panel and Go to
 		// Address in VS Code, Go to Address in JetBrains), which keep
@@ -113,6 +127,15 @@ func TestVimShiftFollowsTheUsersKeymap(t *testing.T) {
 
 // The manual's table of commands that lose their key in the Vim mode.
 func TestVimShadowed(t *testing.T) {
+	// Both kinds of OS are checked on any host.
+	for _, mac := range []bool{false, true} {
+		t.Run(map[bool]string{true: "macos", false: "windows-linux"}[mac], func(t *testing.T) {
+			checkVimShadowed(t, mac)
+		})
+	}
+}
+
+func checkVimShadowed(t *testing.T, mac bool) {
 	for _, tc := range []struct {
 		preset string
 		want   map[key.Name]Command
@@ -120,7 +143,7 @@ func TestVimShadowed(t *testing.T) {
 		{PresetVSCode, map[key.Name]Command{"B": CmdViewExplorer, "F": CmdEditFind, "P": CmdGoQuickOpen, "Z": CmdEditUndo}},
 		{PresetJetBrains, map[key.Name]Command{"A": CmdEditSelectAll, "F": CmdEditFind, "N": CmdFileNew, "R": CmdEditReplace, "Z": CmdEditUndo}},
 	} {
-		if runtime.GOOS == "darwin" && tc.preset == PresetVSCode {
+		if mac && tc.preset == PresetVSCode {
 			// macOS only, where Vim takes no Cmd key: Cmd+G and Cmd+Shift+G
 			// (Find Next, Previous), Cmd+L and Cmd+Shift+L (Go to Line, Select
 			// All Occurrences), Cmd+R and Cmd+Shift+R (Build and Run, Debug).
@@ -128,23 +151,25 @@ func TestVimShadowed(t *testing.T) {
 			tc.want["L"] = CmdGoLine
 			tc.want["R"] = CmdRun
 		} else if tc.preset == PresetVSCode {
-			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is the Git panel
+			tc.want["G"] = CmdGoLine   // Ctrl+Shift+G is the Git panel
+			tc.want["T"] = CmdGoSymbol // Ctrl+Shift+T is Run 6502 Tests
 		}
-		if runtime.GOOS == "darwin" && tc.preset == PresetJetBrains {
+		if mac && tc.preset == PresetJetBrains {
 			tc.want["R"] = CmdRun // Cmd+Shift+R is Start Debugging
 		}
-		if runtime.GOOS != "darwin" && tc.preset == PresetJetBrains {
-			tc.want["G"] = CmdGoLine // Ctrl+Shift+G is Go to Address
+		if !mac && tc.preset == PresetJetBrains {
+			tc.want["G"] = CmdGoLine   // Ctrl+Shift+G is Go to Address
+			tc.want["T"] = CmdGoSymbol // Ctrl+Shift+T is Run 6502 Tests
 		}
-		k, _ := Preset(tc.preset)
+		k, _ := PresetFor(tc.preset, mac)
 		got := k.VimShadowed()
 		if len(got) != len(tc.want) {
-			t.Errorf("%s: %+v", tc.preset, got)
+			t.Errorf("%s mac=%v: %+v", tc.preset, mac, got)
 			continue
 		}
 		for _, b := range got {
 			if tc.want[b.Name] != b.Command {
-				t.Errorf("%s: %s shadows %q", tc.preset, b.Name, b.Command)
+				t.Errorf("%s mac=%v: %s shadows %q", tc.preset, mac, b.Name, b.Command)
 			}
 		}
 	}
