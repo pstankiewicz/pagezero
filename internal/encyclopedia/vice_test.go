@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -283,6 +284,40 @@ func TestKernalFilesInVICE(t *testing.T) {
 				}
 				return ""
 			})
+		})
+	}
+}
+
+// The border is opened on time: at the label opened (the store that
+// switches to 24 rows) the raster is on line 249 or 250 in 20 frames, after
+// the 24-row compare at 247 and before the 25-row one at 251.
+func TestOpenBorderInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("open-border"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			l, ok := res.Debug.Lookup("opened")
+			if !ok {
+				t.Fatal("no label opened")
+			}
+			for _, g := range sample(t, exe, res.Output, uint16(l.Addr), 20) {
+				if !strings.HasPrefix(g, "249:") && !strings.HasPrefix(g, "250:") {
+					t.Fatalf("$d011 written at line:cycle %s", g)
+				}
+			}
 		})
 	}
 }

@@ -100,6 +100,10 @@ display command and saves `data/shots/<id>-<step>.png`: the 320x200 picture
 with 32 and 24 pixels of border, 16-colour palettized (4 bits a pixel, Pepto
 colours). The first nine shots are 0.4 to 2.8 KB each. The tool is run by
 hand, never by the tests; the images come only from the entries' own code.
+Steps that load from a disk need a longer wait (`-wait 25s` for the KERNAL
+entry). The monitor stops the machine in the middle of a frame, and the
+picture can mix lines of two frames: look at every shot, and take it again
+with another `-wait` when it shows a state the program never has.
 
 ## Loading and memory
 
@@ -170,7 +174,8 @@ mnemonic.
   at `flip` 4 times, where the hidden screen must be the shown one shifted
   one character left; the KERNAL steps run from the disk image they build
   and are checked at `finish` (file loaded, error 4 for a missing file,
-  the saved row loaded back).
+  the saved row loaded back); the open border steps are stopped at
+  `opened` in 20 frames, which must be on line 249 or 250.
 - `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
   cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
   of delay and prints the line and cycle at a label in VICE for each.
@@ -196,5 +201,8 @@ sweep); KERNAL load and save (steps with their own `pagezero.toml` whose
 first target is a disk image: LOAD to an address and the error for a
 missing file; scratch on the command channel, SAVE and LOAD back).
 
-Next: opening the top and bottom border, then the side border if it can be
-verified in VICE.
+Then opening the top and bottom border (one interrupt with a wait, then
+two interrupts and sprites crossing the edge). The side border is not
+written yet: it needs a cycle-exact `$d016` write on every line, with bad
+lines and sprites taken into account, and has to be verified in VICE the
+same way as the stable raster.
