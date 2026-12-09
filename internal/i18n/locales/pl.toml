@@ -882,6 +882,10 @@ template_c128_basic_title = "C128 BASIC 7.0 (odbijająca się piłka)"
 template_c128_basic_desc = "Program w BASIC-u 7.0 na Commodore 128 w trybie C128: COLOR, DO i LOOP, CHAR, SOUND i FAST/SLOW. Wbudowany tokenizer; działa w x128."
 template_c128_asm_title = "Kod maszynowy C128 (powitanie)"
 template_c128_asm_desc = "Program na C128 z linią SYS w BASIC-u od $1C01: wypisuje powitanie i ustawia kolory VIC-IIe na ekranie 40-kolumnowym. Buduje się wbudowanym asemblerem; działa w x128."
+template_x16_basic_title = "Commander X16 BASIC (odbijająca się piłka)"
+template_x16_basic_desc = "Odbijająca się piłka w X16 BASIC (SCREEN, COLOR, LOCATE, SLEEP); Q kończy. Działa w x16emu."
+template_x16_asm_title = "Commander X16, kod maszynowy (powitanie przez VERA)"
+template_x16_asm_desc = "Program na 65C02 z linią SYS w BASIC-u pod $0801: wpisuje powitanie prosto do ekranu tekstowego VERA. Buduje się wbudowanym asemblerem; działa w x16emu."
 
 # Problems of the project file, paths, disks and builds (internal/ui/prjmsg.go).
 path_empty = "Ścieżka jest pusta."

@@ -882,6 +882,10 @@ template_c128_basic_title = "C128 BASIC 7.0 (bouncing ball)"
 template_c128_basic_desc = "A BASIC 7.0 program for the Commodore 128 in C128 mode: COLOR, DO and LOOP, CHAR, SOUND and FAST/SLOW. Built-in tokenizer; runs in x128."
 template_c128_asm_title = "C128 machine code (hello)"
 template_c128_asm_desc = "A C128 program with a BASIC SYS line at $1C01: prints a greeting and sets the VIC-IIe colours on the 40-column screen. Builds with the built-in assembler; runs in x128."
+template_x16_basic_title = "Commander X16 BASIC (bouncing ball)"
+template_x16_basic_desc = "A bouncing ball in X16 BASIC (SCREEN, COLOR, LOCATE, SLEEP); Q quits. Runs in x16emu."
+template_x16_asm_title = "Commander X16 machine code (VERA hello)"
+template_x16_asm_desc = "A 65C02 program with a BASIC SYS line at $0801: writes a greeting straight into VERA's text screen. Builds with the built-in assembler; runs in x16emu."
 
 # Problems of the project file, paths, disks and builds (internal/ui/prjmsg.go).
 path_empty = "The path is empty."
