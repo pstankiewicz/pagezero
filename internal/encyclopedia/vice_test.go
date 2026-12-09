@@ -48,11 +48,14 @@ func TestStepsRunInVICE(t *testing.T) {
 		{"charset", "02", 0x3000, []byte{0x3c, 0x42, 0xa5}},
 		{"zero-page-smc", "03", 0x3000, []byte{0x3c, 0x66}},
 		{"illegal-opcodes", "03", 0x00fb, []byte{5}},
-		{"bitmap-plot", "01", 0x2f04, []byte{0xff}}, // the axis, X 0-7
-		{"bitmap-plot", "02", 0x303c, []byte{0xff}}, // the axis, X 312-319
-		{"sid-basics", "01", 0xd404, []byte{0x10}},  // gate off (the monitor reads the last write)
-		{"sid-basics", "02", 0x00fb, []byte{7}},     // all seven notes played
-		{"sid-basics", "03", 0x00fb, []byte{0xff}},  // the sweep finished
+		{"bitmap-plot", "01", 0x2f04, []byte{0xff}},                            // the axis, X 0-7
+		{"bitmap-plot", "02", 0x303c, []byte{0xff}},                            // the axis, X 312-319
+		{"sid-basics", "01", 0xd404, []byte{0x10}},                             // gate off (the monitor reads the last write)
+		{"sid-basics", "02", 0x00fb, []byte{7}},                                // all seven notes played
+		{"sid-basics", "03", 0x00fb, []byte{0xff}},                             // the sweep finished
+		{"decrunch", "01", 0x0630, []byte{0x2a, 0x20, 0x20, 0x20, 0x05, 0x0e}}, // "*   en"
+		{"decrunch", "02", 0x0630, []byte{0x2a, 0x20, 0x20, 0x20, 0x05, 0x0e}},
+		{"decrunch", "02", 0x06a7, []byte{0x2a}}, // the last byte
 	}
 	for _, tc := range cases {
 		t.Run(tc.id+"/"+tc.step, func(t *testing.T) {

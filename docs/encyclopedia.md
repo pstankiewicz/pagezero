@@ -166,7 +166,7 @@ mnemonic.
   does not load the embedded one;
 - embedded size report (`TestEmbeddedSize`, cap 1 MB);
 - UI render test with synthetic entries (rows, search, links, Back, scroll);
-- `PAGEZERO_VICE_TESTS=1`: fourteen steps run in x64sc and a memory condition is
+- `PAGEZERO_VICE_TESTS=1`: seventeen steps run in x64sc and a memory condition is
   checked for each; the double interrupt of three steps is stopped at its
   label `stable` in 20 frames, which must show the same raster line and
   cycle; the multiplexer is stopped at `main` in 10 frames, where `order`

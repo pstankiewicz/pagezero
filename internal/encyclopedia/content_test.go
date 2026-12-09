@@ -22,7 +22,7 @@ import (
 )
 
 // minEntries is how many entries the first content batch has at least.
-const minEntries = 23
+const minEntries = 24
 
 func catalogue(t *testing.T) *encyclopedia.Catalogue {
 	t.Helper()
