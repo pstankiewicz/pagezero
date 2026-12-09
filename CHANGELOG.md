@@ -36,18 +36,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   text matched, the case swap of the typed letters and the editor's line
   limit are from the manual and reasoning; the test `TestRealVICEPascal`
   (`PAGEZERO_VICE_TESTS=1`, `PAGEZERO_PASCAL`) checks them with your disk.
-- Commodore 64 Logo as a second guest language (`.lgo`, `.logo`; target
+- Commodore 64 Logo as a guest language (`.lgo`, `.logo`; target
   `language = "logo"`, optional `start`; C64 only). The interpreter is the
-  Language Disk you own (`images.logo`, read only on unit 8). Because the
-  format of Logo's SAVE files is undocumented and its editor cannot be left
-  from the keyboard feed, Run types `LOAD"LOGO",8`, `RUN`, waits for "WELCOME
-  TO LOGO!" and types your sources as command lines, each `TO ... END` as a
-  `DEFINE` (at most 255 characters per line, capitals only). The build disk
-  (unit 9) holds text copies. Editor: colouring, folding of `TO ... END`,
-  outline, completion, hover, F1 pages (English and Polish), light checks, the
-  template "Logo square and spiral". The guest pattern gained multi-step
-  typing, a per-spec timeout and a read-only interpreter disk. Not tried
-  against a real Language Disk; `PAGEZERO_LOGO` enables a real-VICE test.
+  Language Disk you own (`images.logo`, read only on unit 8). The build writes
+  your sources as the PRG files `NAME.LOGO` that Logo's own SAVE writes
+  (`$00 $20`, PETSCII capitals, `$0D` per line); Run types `LOAD"LOGO",8` and
+  `RUN`, waits for "WELCOME TO LOGO!", then `SETDISK 9`, `READ "NAME` and the
+  start line, so a `STARTUP` variable runs too. Editor: colouring, folding of
+  `TO ... END`, outline, completion, hover, F1 pages (English and Polish),
+  light checks, the template "Logo square and spiral". The guest pattern
+  gained multi-step typing, a per-spec timeout and a read-only interpreter
+  disk on unit 8 with a workspace disk on unit 9. Verified with a real
+  Language Disk; `PAGEZERO_LOGO` enables the real-VICE test.
 - durexForth, the first language whose interpreter runs inside the emulator
   (`.fs`, `.fth`, `.4th`; target `language = "forth"`, optional `start`
   word; C64 only). The build writes a `.d64` with the sources as PRG files

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/disk"
 	"pagezero/internal/guest"
 	"pagezero/internal/lang/logo"
 	"pagezero/internal/vice/binmon"
@@ -30,8 +31,8 @@ func TestRealVICELogo(t *testing.T) {
 		t.Skip("PAGEZERO_LOGO is not set")
 	}
 	cfg := realConfig(t)
-	src := guest.Source{Path: "main.lgo", Data: []byte("TO SQUARE :S\n  REPEAT 4 [FD :S RT 90]\nEND\n")}
-	img, run, probs := guest.BuildDisk(logo.Guest, "test", []guest.Source{src}, "DRAW SQUARE 40")
+	src := guest.Source{Path: "main.lgo", Data: []byte("; a square, in lower case\nto square :s\n  repeat 4 [fd :s rt 90] ; four sides\nend\nmake \"startup [print [startup ran]]\n")}
+	img, run, probs := guest.BuildDisk(logo.Guest, "test", []guest.Source{src}, "draw square 40")
 	if len(probs) > 0 {
 		t.Fatal(probs)
 	}
@@ -47,10 +48,22 @@ func TestRealVICELogo(t *testing.T) {
 	defer s.Stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
+	dump := func(label string) string {
+		mem, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: screenStart, End: screenStart + screenSize - 1})
+		_ = s.Client().Resume(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := ScreenText(mem)
+		t.Logf("%s:\n%s", label, text)
+		return text
+	}
 	for _, st := range run.Boot {
 		if _, err := s.TypeWhenReady(ctx, st.Ready, st.Keys, st.Timeout); err != nil {
 			t.Fatal(err)
 		}
+		time.Sleep(5 * time.Second)
+		dump("after boot keys")
 	}
 	seen, err := s.TypeWhenReady(ctx, run.Ready, run.Keys, run.Timeout)
 	if err != nil {
@@ -59,13 +72,32 @@ func TestRealVICELogo(t *testing.T) {
 	if !seen {
 		t.Fatal("the Logo banner never showed")
 	}
-	time.Sleep(10 * time.Second)
-	mem, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: screenStart, End: screenStart + screenSize - 1})
-	_ = s.Client().Resume(ctx)
-	if err != nil {
-		t.Fatal(err)
+	time.Sleep(15 * time.Second)
+	text := dump("after the program")
+	// What Logo made of the typed DEFINE, and where SAVE writes with
+	// SETDISK 9 (the file type shows in CATALOG).
+	for _, k := range []string{"PO SQUARE\n"} {
+		if err := s.Client().KeyboardFeed(ctx, strings.ReplaceAll(k, "\n", "\r")); err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Client().Resume(ctx)
+		time.Sleep(15 * time.Second)
+		dump("after " + strings.TrimSpace(strings.SplitN(k, "\n", 2)[0]))
 	}
-	if text := ScreenText(mem); strings.Contains(text, "don't know") || strings.Contains(text, "error") {
-		t.Errorf("Logo reported a problem:\n%s", text)
+	_ = s.Stop()
+	if raw, err := os.ReadFile(work); err == nil {
+		if d, err := disk.Read(raw); err == nil {
+			for _, e := range d.Entries {
+				t.Logf("work disk file %q type %v: % x", disk.ASCII(e.Name), e.Type, e.Data)
+			}
+		}
+	}
+	for _, want := range []string{"square defined", "startup ran"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the screen after the program lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "don't know") || strings.Contains(text, "error") {
+		t.Errorf("Logo reported a problem")
 	}
 }

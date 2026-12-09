@@ -57,8 +57,6 @@ func (s *state) forthMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("lgo_bracket_close", data), true
 	case "lgo_unknown":
 		return s.tr.TF("lgo_unknown", data), true
-	case "lgo_long":
-		return s.tr.TF("lgo_long", data), true
 	case "lgo_non_ascii":
 		return s.tr.TF("lgo_non_ascii", data), true
 	case "bld_guest_typed":

@@ -16,8 +16,6 @@ type Finding = basic.Finding
 const (
 	MaxBytes    = 1 << 20
 	MaxFindings = 500
-	// MaxLine is the longest command line Logo takes at its prompt.
-	MaxLine = 255
 )
 
 // Message keys; the window translates them (lgo_*). Each %s is one of the
@@ -29,7 +27,6 @@ var english = map[string]string{
 	"lgo_bracket_open":  "[ is not closed on its line (every line is typed into Logo on its own)",
 	"lgo_bracket_close": "] without [",
 	"lgo_unknown":       "%s is not a Logo primitive or a procedure of this file; it may come from a file you READ",
-	"lgo_long":          "this line is %s characters; Logo takes %s at most",
 	"lgo_non_ascii":     "this character is not ASCII: it is typed as ?",
 	"lgo_group":         "Logo",
 }
@@ -65,8 +62,7 @@ func mk(line, col, end int, sev basic.Severity, key string, args ...string) Find
 var controlWords = map[string]bool{"repeat": true, "run": true, "if": true, "else": true, "iftrue": true, "ift": true, "iffalse": true, "iff": true}
 
 // Check runs the light checks: a TO without its END, END without TO,
-// brackets that do not close on their line, lines too long for Logo's
-// prompt and words that are neither primitives nor procedures of the file
+// brackets that do not close on their line, words that are neither primitives nor procedures of the file
 // (a warning: they may come from a file the program READs). It is linear in
 // the size of the source.
 func Check(src []byte) []Finding {
@@ -88,9 +84,6 @@ func Check(src []byte) []Finding {
 	}
 	openLine, openCol, openEnd, openName := -1, 0, 0, ""
 	Scan(src, func(ln int, text []byte, toks []Token) {
-		if len(text) > MaxLine {
-			add(mk(ln, MaxLine, len(text), basic.Warning, "lgo_long", fmt.Sprint(len(text)), fmt.Sprint(MaxLine)))
-		}
 		for i := 0; i < len(text); i++ {
 			if text[i] >= 0x80 {
 				add(mk(ln, i, i+1, basic.Info, "lgo_non_ascii"))

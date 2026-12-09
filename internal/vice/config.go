@@ -378,13 +378,15 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if c.Disk8 != "" {
 		if c.Disk8RO {
-			a = append(a, "-attach8ro", c.Disk8)
-		} else {
-			a = append(a, "-8", c.Disk8)
+			// -attach8ro takes no value: it makes the next -8 read only
+			// (measured with VICE 3.10).
+			a = append(a, "-attach8ro")
 		}
+		a = append(a, "-8", c.Disk8)
 	}
 	if c.Disk9 != "" {
-		a = append(a, "-9", c.Disk9)
+		// VICE takes -9 only when the drive exists (measured with VICE 3.10).
+		a = append(a, "-drive9type", "1541", "-9", c.Disk9)
 	}
 	if sid, err := SIDArgs(c.SIDChips); err == nil {
 		a = append(a, sid...)

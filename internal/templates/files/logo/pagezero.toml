@@ -3,8 +3,7 @@ machine = "c64"
 
 # C64 Logo runs inside the emulator: Run starts the Language Disk you own
 # (set images.logo in the settings, or use Tools > Tools and Emulators),
-# types the procedures into Logo as DEFINE lines and then the start
-# procedure. A procedure must fit on one 255 character line once typed.
+# attaches the built disk as unit 9, and reads the source with READ.
 [[targets]]
 name = "main"
 language = "logo"
