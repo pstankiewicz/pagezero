@@ -9,6 +9,7 @@ import (
 	"pagezero/internal/lang/basic"
 	"pagezero/internal/lang/clang"
 	"pagezero/internal/lang/prog8"
+	"pagezero/internal/lang/rascal"
 	"pagezero/internal/lang/sbasic"
 	"pagezero/internal/syntax"
 )
@@ -29,6 +30,7 @@ var (
 	TSBasic     = Language{ID: "basic", Name: "TSB", Lexer: basic.Lexer{Dialect: basic.TSB}}
 	Assembly    = Language{ID: "asm", Name: "6502 assembly", Lexer: asm.Lexer{}}
 	Prog8       = Language{ID: "prog8", Name: "Prog8", Lexer: prog8.Lexer{}}
+	Rascal      = Language{ID: "rascal", Name: "Turbo Rascal", Lexer: rascal.Lexer{}}
 	C           = Language{ID: "c", Name: "C", Lexer: clang.Lexer{}}
 	PlainText   = Language{ID: "text", Name: "", Lexer: nil}
 )
@@ -47,6 +49,8 @@ func ForPath(path string) Language {
 		return Structured
 	case ".p8":
 		return Prog8
+	case ".ras", ".tru":
+		return Rascal
 	case ".c", ".h":
 		return C
 	case ".asm", ".s", ".a", ".tas", ".inc", ".a65", ".65s":
