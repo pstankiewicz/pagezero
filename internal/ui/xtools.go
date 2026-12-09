@@ -51,12 +51,11 @@ type xtUI struct {
 	tag, scrim, box, list hit
 	btnHits               []*hit
 
-	log     extools.Log
-	busy    bool
-	cancel  context.CancelFunc
-	ch      chan func()
-	chOnce  sync.Once
-	lastSeq uint64
+	log    extools.Log
+	busy   bool
+	cancel context.CancelFunc
+	ch     chan func()
+	chOnce sync.Once
 
 	// The outside world; tests replace these.
 	check    func(context.Context, extools.Tool, extools.Env) extools.State
@@ -549,8 +548,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 		bp = append(bp, placed{image.Rect(bx, brow*(btnH+gap), bx+w, brow*(btnH+gap)+btnH), b})
 		bx += w + gap
 	}
-	logLines, seq := x.log.Lines()
-	_ = seq
+	logLines, _ := x.log.Lines()
 	const logShown = 8
 	logH := 0
 	if len(logLines) > 0 {
