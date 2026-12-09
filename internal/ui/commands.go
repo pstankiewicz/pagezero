@@ -61,6 +61,7 @@ func (s *state) discover(arg string) {
 // frame: the project and the controller's status.
 func (s *state) poll() {
 	s.pollPack()
+	s.pollXT()
 	if s.wsCh != nil {
 		select {
 		case ws := <-s.wsCh:
@@ -98,6 +99,7 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	s.xtNoteStatus(st)
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 		s.askTrustToBuild()
