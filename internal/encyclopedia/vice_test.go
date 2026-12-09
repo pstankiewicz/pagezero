@@ -48,6 +48,9 @@ func TestStepsRunInVICE(t *testing.T) {
 		{"illegal-opcodes", "03", 0x00fb, []byte{5}},
 		{"bitmap-plot", "01", 0x2f04, []byte{0xff}}, // the axis, X 0-7
 		{"bitmap-plot", "02", 0x303c, []byte{0xff}}, // the axis, X 312-319
+		{"sid-basics", "01", 0xd404, []byte{0x10}},  // gate off (the monitor reads the last write)
+		{"sid-basics", "02", 0x00fb, []byte{7}},     // all seven notes played
+		{"sid-basics", "03", 0x00fb, []byte{0xff}},  // the sweep finished
 	}
 	for _, tc := range cases {
 		t.Run(tc.id+"/"+tc.step, func(t *testing.T) {
@@ -224,6 +227,63 @@ func TestDoubleBufferInVICE(t *testing.T) {
 		if fronts[i] == fronts[i-1] {
 			t.Fatalf("the shown screen did not alternate: %v", fronts)
 		}
+	}
+}
+
+// The KERNAL steps run from the disk image they build: at finish, step 01
+// has loaded "message" to row 10 ($fb = 0) and got error 4 for the missing
+// file ($fc); step 02 has saved row 10 and loaded it back to row 12.
+func TestKernalFilesInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("kernal-load-save"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			if filepath.Ext(res.Output) != ".d64" {
+				t.Fatalf("output %s, want the disk image", res.Output)
+			}
+			l, ok := res.Debug.Lookup("finish")
+			if !ok {
+				t.Fatal("no label finish")
+			}
+			stops(t, exe, res.Output, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+				st, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xfb, End: 0xfc})
+				if err != nil || len(st) != 2 {
+					t.Fatalf("read: %v", err)
+				}
+				scr, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x0400, End: 0x07e7})
+				if err != nil || len(scr) != 1000 {
+					t.Fatalf("read: %v", err)
+				}
+				row10, row12 := scr[400:440], scr[480:520]
+				if st[0] != 0 {
+					t.Fatalf("error %d", st[0])
+				}
+				switch step {
+				case "01":
+					if st[1] != 4 || row10[2] != 0x0c { // "l" of "loaded"
+						t.Fatalf("$fc = %d, row 10 % X", st[1], row10)
+					}
+				case "02":
+					if string(row10) != string(row12) || row10[3] != 0x13 { // "s" of "saved"
+						t.Fatalf("row 10 % X, row 12 % X", row10, row12)
+					}
+				}
+				return ""
+			})
+		})
 	}
 }
 
