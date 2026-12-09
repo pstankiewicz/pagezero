@@ -285,12 +285,13 @@ func (c *compiler) selectStart(toks []tok) {
 		expr = []tok{mk(kNum, "0", head)}
 	}
 	str := isStringExpr(expr)
-	if c.hasCalls(expr) {
+	called := c.hasCalls(expr) // a result variable: a call in a CASE would change it
+	if called {
 		c.hoistRoot(expr)
 		expr = c.hoist(expr)
 	}
 	expr = c.expression(expr)
-	if len(expr) == 1 && (expr[0].kind == kName || expr[0].kind == kNum || expr[0].kind == kStr) {
+	if !called && len(expr) == 1 && (expr[0].kind == kName || expr[0].kind == kNum || expr[0].kind == kStr) {
 		b.value = expr
 	} else {
 		prefix := ""

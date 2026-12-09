@@ -269,3 +269,12 @@ func TestDialectKeepsItsProc(t *testing.T) {
 		t.Errorf("%s", res.Text)
 	}
 }
+
+// A SELECT value that is a call result goes to a temporary: a call in a
+// CASE would change the result variable.
+func TestSelectOfACallKeepsItsValue(t *testing.T) {
+	l := strings.Join(listing(t, "function f(a)\n  return a\nend function\nselect case f(1)\n  case f(2)\n    print 2\nend select\n"), "\n")
+	if !strings.Contains(l, "ca=") {
+		t.Errorf("no temporary:\n%s", l)
+	}
+}
