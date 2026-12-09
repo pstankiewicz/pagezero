@@ -442,4 +442,11 @@ hinting), made with fonttools `pyftsubset`; the exact command is in
 lack. Source: the release zip `JetBrainsMono-2.304.zip`, sha256
 `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf`.
 
+The word list and stack effects of durexForth in `internal/lang/forth/words.go`
+and in the Forth help pages follow the manual of durexForth (Copyright (c)
+2008 Johan Kotlinski, Mats Andren; 2012 Kevin Lee Reno; 2017 Corey Minter; MIT
+licence, https://github.com/jkotlinski/durexforth). The descriptions are
+written for PageZero. The durexForth cartridge itself is never part of
+PageZero; the user supplies it (or downloads it from the Tools window).
+
 No ROM data (C64 KERNAL, BASIC or character ROMs) is part of this repository.

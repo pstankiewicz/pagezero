@@ -38,6 +38,7 @@ const (
 	Braces                   // "{" at the end of a line, "}" at the start of one
 	Asm                      // assembler block directives
 	SBasic                   // structured BASIC blocks
+	Forth                    // : ... ; and code ... end-code
 	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
 )
 
@@ -56,6 +57,8 @@ func RulesFor(langID string) Rules {
 		return 0 // numbered lines have no structure to fold
 	case "text":
 		return Indent
+	case "forth":
+		return Forth
 	}
 	return Indent | Braces | Asm
 }
@@ -118,6 +121,14 @@ func classify(line []byte, r Rules) lineInfo {
 	}
 	li.indent = ind
 	body := line[i:]
+	if r&Forth != 0 {
+		if len(body) == 0 || body[0] == '\\' && (len(body) == 1 || body[1] == ' ') {
+			li.blank = true
+			return li
+		}
+		forthHints(body, &li)
+		return li
+	}
 	if len(body) == 0 || body[0] == ';' || bytes.HasPrefix(body, []byte("//")) || r&SBasic != 0 && body[0] == '\'' {
 		li.blank = true
 		return li

@@ -111,6 +111,12 @@ type Config struct {
 	// Cartridge is an extension image attached at start (Simons' BASIC, TSB).
 	Cartridge Cartridge
 
+	// Disk8 is a disk image attached to unit 8 at start without autostart
+	// (-8): for a language that runs inside the emulator, whose interpreter
+	// (the Cartridge) loads the files itself. An absolute path of an existing
+	// file; empty attaches nothing.
+	Disk8 string
+
 	// TextMonitor also starts VICE's text monitor (-remotemonitor) on a
 	// second free loopback port; [Session.TextAddr] is its address. Only the
 	// debugger wants it (for the CPU history, which the binary monitor
@@ -222,6 +228,14 @@ func (c *Config) validate() error {
 	}
 	if _, err := SIDArgs(c.SIDChips); err != nil {
 		return err
+	}
+	if c.Disk8 != "" {
+		if !filepath.IsAbs(c.Disk8) || strings.ContainsAny(c.Disk8, "\x00\r\n") {
+			return fmt.Errorf("vice: disk path %q is not an absolute path", c.Disk8)
+		}
+		if st, err := os.Stat(c.Disk8); err != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("vice: disk %q is not a file", c.Disk8)
+		}
 	}
 	for _, a := range c.ExtraArgs {
 		if strings.ContainsRune(a, 0) {
@@ -351,6 +365,9 @@ func (c Config) args(port, textPort int, p Program) []string {
 	}
 	if cart, err := c.Cartridge.args(); err == nil {
 		a = append(a, cart...)
+	}
+	if c.Disk8 != "" {
+		a = append(a, "-8", c.Disk8)
 	}
 	if sid, err := SIDArgs(c.SIDChips); err == nil {
 		a = append(a, sid...)

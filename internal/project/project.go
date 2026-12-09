@@ -143,6 +143,7 @@ const (
 	LangTrse    Language = "trse" // Turbo Rascal, built by TRSE
 	LangDisk    Language = "disk"
 	LangCart    Language = "cart"
+	LangForth   Language = "forth"
 	defaultName          = "main"
 )
 
@@ -235,6 +236,10 @@ type Target struct {
 	// EAPI is a file of the project with the EasyFlash API image (768 bytes,
 	// "eapi" first); only for cart_type "easyflash". It goes to $B800 of bank 0.
 	EAPI string `toml:"eapi"`
+	// Start is the word a "forth" target runs after it has loaded its main
+	// source (the first of sources); empty runs nothing more. It is typed
+	// into durexForth inside the emulator, never started on the host.
+	Start string `toml:"start"`
 }
 
 // CartInput puts a built program or a file of the project in a cartridge.
@@ -294,6 +299,19 @@ func (t *Target) DiskFormat() disk.Format {
 		return f
 	}
 	return disk.D64
+}
+
+// validStartWord reports a word that can be typed as the start word.
+func validStartWord(s string) bool {
+	if s == "" || len(s) > 31 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] >= 0x7F {
+			return false
+		}
+	}
+	return true
 }
 
 func isDiskExt(ext string) bool { _, ok := disk.FormatForExt(ext); return ok }
@@ -554,11 +572,14 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 			if t.Language == LangCart {
 				t.Output = "build/" + t.Name + ".crt"
 			}
+			if t.Language == LangForth {
+				t.Output = "build/" + t.Name + ".d64"
+			}
 		}
 		switch t.Language {
-		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart:
+		case LangAuto, LangASM, LangBASIC, LangSBASIC, LangC, LangProg8, LangTrse, LangDisk, LangCart, LangForth:
 		default:
-			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, disk, cart)", t.Language)
+			add(field+".language", "prj_language", fmt.Sprintf("%q", t.Language), "unknown language %q (auto, asm, basic, sbasic, c, prog8, trse, forth, disk, cart)", t.Language)
 		}
 		if t.Dialect != "" {
 			if _, ok := basic.DialectByID(t.Dialect); !ok {
@@ -579,7 +600,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		}
 		if !contains(Assemblers, t.Assembler) {
 			add(field+".assembler", "prj_assembler", fmt.Sprintf("%q (%s)", t.Assembler, strings.Join(Assemblers, ", ")), "unknown assembler %q (%s)", t.Assembler, strings.Join(Assemblers, ", "))
-		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart) {
+		} else if t.Assembler != "auto" && (t.Language == LangBASIC || t.Language == LangSBASIC || t.Language == LangC || t.Language == LangProg8 || t.Language == LangTrse || t.Language == LangDisk || t.Language == LangCart || t.Language == LangForth) {
 			add(field+".assembler", "prj_assembler_lang", fmt.Sprintf("%q", t.Language), "an assembler cannot be set for language %q", t.Language)
 		}
 		if t.Compiler == "" {
@@ -634,6 +655,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 		} else if t.CartType != "" || t.CartName != "" || len(t.Chips) > 0 || t.EAPI != "" {
 			add(field, KeyCartFields, "", "cart_type, cart_name, chips and eapi apply to language \"cart\" only")
 		}
+		if t.Start != "" && (t.Language != LangForth || !validStartWord(t.Start)) {
+			add(field+".start", "prj_start", fmt.Sprintf("%q", t.Start), "start is one word (1 to 31 printable characters) and applies to language \"forth\" only")
+		}
 		if len(t.Sources) == 0 && t.Language != LangDisk && t.Language != LangCart {
 			add(field+".sources", "prj_no_sources", "", "at least one source is required")
 		}
@@ -663,7 +687,9 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 					add(field+".output", "prj_output_disk", "", "a disk target writes a .d64, .d71, .d81, .t64 or .tap file")
 				case t.Language == LangCart && ext != ".crt":
 					add(field+".output", "prj_output_cart", "", "a cartridge target writes a .crt file")
-				case t.Language != LangDisk && t.Language != LangCart && ext != ".prg":
+				case t.Language == LangForth && ext != ".d64":
+					add(field+".output", "prj_output_forth", "", "a forth target writes a .d64 file")
+				case t.Language != LangDisk && t.Language != LangCart && t.Language != LangForth && ext != ".prg":
 					add(field+".output", "prj_output_ext", "", "only .prg outputs (.d64, .d71, .d81, .t64 or .tap for disk targets, .crt for cartridge targets) are supported")
 				}
 				for _, s := range t.Sources {

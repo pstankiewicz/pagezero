@@ -165,5 +165,5 @@ func (s *state) mcMessage(key string, args []string) (string, bool) {
 	case "mcrt_why_io":
 		return s.tr.TF("mcrt_why_io", data), true
 	}
-	return "", false
+	return s.forthMessage(key, args)
 }

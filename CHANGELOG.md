@@ -12,6 +12,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- durexForth, the first language whose interpreter runs inside the emulator
+  (`.fs`, `.fth`, `.4th`; target `language = "forth"`, optional `start`
+  word; C64 only). The build writes a `.d64` with the sources as PRG files
+  in the PETSCII text durexForth reads; Run starts VICE with the durexForth
+  cartridge of `images.durexforth` (or the "Install or Locate…" message),
+  attaches the disk and types `include` into the keyboard buffer once the
+  banner shows. Editor: colouring, folding, outline, completion, hover, F1
+  pages (English and Polish), light checks (unbalanced `: ;`, `if`,
+  `do`, `begin`, `case`, unclosed comments and strings, undefined words as
+  warnings), the template "durexForth hello". Errors printed by durexForth
+  are not parsed. The pattern (`internal/guest`) is meant for COMAL 80,
+  Logo and Pascal.
+
 - Turbo Rascal (`.ras` programs and `.tru` units, the language of TRSE) as
   an editor language: colouring, folding, symbol list and go to symbol,
   completion of keywords, `@directives` and C64 built-in methods, F1 pages

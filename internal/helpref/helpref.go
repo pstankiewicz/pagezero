@@ -36,6 +36,7 @@ const (
 	DASM   = "dasm"
 	Oscar  = "oscar64"
 	Prog8  = "prog8"
+	Forth  = "forth"
 	Rascal = "rascal"
 	lblSrc = "labels"
 	basSrc = "basic"
@@ -429,6 +430,8 @@ func dialectLabel(d string) string {
 		return "oscar64"
 	case Prog8:
 		return "Prog8"
+	case Forth:
+		return "durexForth"
 	case Rascal:
 		return "Turbo Rascal"
 	}
@@ -440,6 +443,18 @@ func C(lang, word string) (Doc, bool) { return lookup(lang, Oscar, word, "oscar6
 
 // Prog8Word returns the page of a Prog8 statement or library routine.
 func Prog8Word(lang, word string) (Doc, bool) { return lookup(lang, Prog8, word, "Prog8") }
+
+// ForthWord returns the page of a durexForth word. An assembler mnemonic is
+// found by its name without the comma and the mode ("lda,#" gives "lda").
+func ForthWord(lang, word string) (Doc, bool) {
+	if d, ok := lookup(lang, Forth, word, "durexForth"); ok {
+		return d, true
+	}
+	if i := strings.IndexByte(word, ','); i > 0 {
+		return lookup(lang, Forth, word[:i], "durexForth")
+	}
+	return Doc{}, false
+}
 
 // RascalWord returns the page of a Turbo Rascal statement, directive or
 // built-in method.
