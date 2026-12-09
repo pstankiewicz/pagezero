@@ -1,0 +1,230 @@
+package ui
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"pagezero/internal/coverage"
+	"pagezero/internal/debuginfo"
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+)
+
+// Code coverage in the window: the commands, the gutter markers and the
+// Coverage tab of the debug dock. The measuring is VICE's profiler (see
+// ide/coverage.go); package coverage ties the instructions that ran to the
+// source lines. Nothing runs until the user starts it, and drawing reads
+// nothing from VICE.
+
+// coverageFile is where a finished run is written, relative to the project,
+// in LCOV format.
+const coverageFile = "build/coverage.info"
+
+// maxCoverageSource bounds a source file read to tell data lines from code.
+const maxCoverageSource = 2 << 20
+
+func (s *state) registerCoverageCommands() {
+	s.disp.On(ide.CmdCoverageStart, s.withProfiler(s.coverageStart))
+	s.disp.On(ide.CmdCoverageStop, s.withProfiler((*ide.Debug).CoverageStop))
+	s.disp.On(ide.CmdCoverageClear, s.coverageClear)
+	s.disp.On(ide.CmdViewCoverage, func() { s.keep.covHide = !s.keep.covHide })
+}
+
+func (s *state) coverageStart(d *ide.Debug) {
+	s.keep.cov = nil // a new run replaces the last result
+	s.keep.covHide = false
+	d.CoverageStart()
+	if s.dbg != nil && !s.dbg.hidden {
+		s.selectTab(tabCoverage)
+	}
+}
+
+func (s *state) coverageClear() {
+	if d := s.ctl.Debug(); d != nil {
+		d.CoverageClear()
+	}
+	s.keep.cov = nil
+}
+
+// coverAt is the coverage mark of a 0-based line of a document.
+func (s *state) coverAt(od *openDoc, line int) view.CoverMark {
+	k := &s.keep
+	if k.cov == nil || k.covHide || k.covStale {
+		return view.CoverNone // no result, hidden, or the code has moved since
+	}
+	rel := s.relPath(od)
+	if rel == "" {
+		return view.CoverNone
+	}
+	switch k.cov.StateOf(rel, line+1) {
+	case coverage.Executed:
+		return view.CoverHit
+	case coverage.Missed:
+		return view.CoverMiss
+	}
+	return view.CoverNone
+}
+
+// coverageSync takes in a new result of the debug session and forgets a
+// cleared one. It runs every frame and costs a few comparisons unless
+// something changed.
+func (s *state) coverageSync(ds ide.DebugStatus, info *debuginfo.Info) {
+	k := &s.keep
+	if !ds.Active {
+		return
+	}
+	c := ds.Coverage
+	switch {
+	case c.Instrs != nil && (k.covSess != s.sessionN || k.covGen != c.Gen):
+		ran := make([]coverage.Ran, 0, len(c.Instrs))
+		for _, in := range c.Instrs {
+			ran = append(ran, coverage.Ran{Addr: in.Addr, Count: in.Count})
+		}
+		rep := coverage.Compute(info, ran, coverage.Options{Source: s.coverageSource})
+		rep.Truncated = rep.Truncated || c.Truncated
+		k.cov, k.covSess, k.covGen, k.covInfo, k.covStale = rep, s.sessionN, c.Gen, info, false
+		s.coverageDone(rep)
+	case c.Instrs == nil && k.cov != nil && k.covSess == s.sessionN && k.covGen != c.Gen:
+		k.cov = nil // cleared in the session
+	}
+}
+
+// coverageDone writes the LCOV file and says what the run found.
+func (s *state) coverageDone(rep *coverage.Report) {
+	code, ran := rep.Total()
+	if code == 0 {
+		s.status = s.tr.T("cov_nocode")
+		return
+	}
+	data := map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code}
+	if p := s.ws.Project; p != nil {
+		if err := writeCoverageFile(p.Root, rep); err != nil {
+			data["Err"] = err
+			s.status = s.tr.TF("status_cov_write_error", data)
+			return
+		}
+		data["File"] = coverageFile
+		s.status = s.tr.TF("status_cov_done_file", data)
+		return
+	}
+	s.status = s.tr.TF("status_cov_done", data)
+}
+
+// writeCoverageFile writes the report as LCOV to build/coverage.info under
+// the project root.
+func writeCoverageFile(root string, rep *coverage.Report) error {
+	path := filepath.Join(root, filepath.FromSlash(coverageFile))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	if err := rep.WriteLCOV(&b); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b.Bytes(), 0o644)
+}
+
+// coverageSource gives the lines of a project file (CRLF or LF) so that data
+// directives are not counted as code; nil when it can not be read.
+func (s *state) coverageSource(rel string) []string {
+	p := s.ws.Project
+	if p == nil {
+		return nil
+	}
+	abs, err := p.Resolve(rel)
+	if err != nil {
+		return nil
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	buf, _ := io.ReadAll(io.LimitReader(f, maxCoverageSource))
+	lines := strings.Split(string(buf), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSuffix(l, "\r")
+	}
+	return lines
+}
+
+func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
+	d := s.dbg
+	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown
+	cs := s.dbgStatus.Coverage
+	live := dbg != nil
+	rep := s.keep.cov
+	running := cs.Mode == ide.CoverageRunning
+	col := s.button(pp, 0, 0, s.tr.T("cov_btn_start"), live && !cs.Busy && s.dbgStatus.Profile.Mode != ide.ProfileSampling, func() { s.coverageStart(dbg) })
+	col = s.button(pp, 0, col, s.tr.T("cov_btn_stop"), live && running && !cs.Busy, func() { dbg.CoverageStop() })
+	col = s.button(pp, 0, col, s.tr.T("cov_btn_clear"), rep != nil || running, s.coverageClear)
+	status, c := "", colDim
+	switch {
+	case cs.Err != "":
+		status, c = s.tr.TF("cov_error", map[string]any{"Err": cs.Err}), colError
+	case cs.Busy:
+		status = s.tr.T("prof_busy")
+	case running:
+		status, c = s.tr.T("cov_running"), colChanged
+	case rep != nil:
+		code, ran := rep.Total()
+		status = s.tr.T("cov_nocode")
+		if code > 0 {
+			status = s.tr.TF("cov_total", map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code})
+		}
+		switch {
+		case s.keep.covStale:
+			status, c = status+" "+s.tr.T("cov_stale"), colError
+		case s.fromEarlier(s.keep.covSess):
+			status += " " + s.tr.T("prof_prior")
+		}
+		if rep.Truncated {
+			status += " " + s.tr.T("cov_truncated")
+		}
+	}
+	pp.cols(0, 0, col+1, status, c)
+	if rep == nil {
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("cov_none"), colDim)
+		return
+	}
+	pp.cols(0, 1, 0, s.tr.T("cov_head_file"), colAccent)
+	pp.cols(0, 1, 50, s.tr.T("cov_head_pct"), colAccent)
+	pp.cols(0, 1, 59, s.tr.T("cov_head_lines"), colAccent)
+	visible := dockRows - 2
+	top := min(d.top[tabCoverage], max(len(rep.Files)-visible, 0))
+	d.top[tabCoverage] = top
+	for i := 0; i < visible && top+i < len(rep.Files); i++ {
+		f := &rep.Files[top+i]
+		row := i + 2
+		pc := strconv.FormatFloat(f.Percent(), 'f', 1, 64) + "%"
+		pp.cols(0, row, 0, clipRunes(f.Path, 48), colText)
+		pp.cols(0, row, 57-len(pc), pc, covColor(f.Percent()))
+		pp.cols(0, row, 59, strconv.Itoa(f.Executed)+"/"+strconv.Itoa(len(f.Lines)), colDim)
+		path := f.Path
+		first := 1
+		for _, l := range f.Lines {
+			if l.Hits == 0 {
+				first = l.Line // the first line that never ran
+				break
+			}
+		}
+		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showSource(path, first) })
+	}
+}
+
+// covColor colours a percentage: green when all ran, red when little did.
+func covColor(p float64) color.NRGBA {
+	switch {
+	case p >= 99.95:
+		return colChanged
+	case p < 50:
+		return colError
+	}
+	return colText
+}

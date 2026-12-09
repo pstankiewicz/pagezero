@@ -232,7 +232,7 @@ func (s *state) pollDebug() {
 			} else if !s.dbg.retained {
 				// The profiler results stay in a dock of their own.
 				s.dbg.retained = true
-				if s.dbg.tab != tabProfile && s.dbg.tab != tabTimeline {
+				if s.dbg.tab != tabProfile && s.dbg.tab != tabTimeline && s.dbg.tab != tabCoverage {
 					s.dbg.tab = tabProfile
 				}
 			}

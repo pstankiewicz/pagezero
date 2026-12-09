@@ -111,6 +111,14 @@ const (
 	CmdTimelineCancel  Command = "timeline.cancel"
 	CmdTimelineClear   Command = "timeline.clear"
 
+	// Code coverage: start a run, stop it (which reads which instructions
+	// ran and marks the lines in the gutter), drop the result, and show or
+	// hide the gutter markers. They have no default key.
+	CmdCoverageStart Command = "coverage.start"
+	CmdCoverageStop  Command = "coverage.stop"
+	CmdCoverageClear Command = "coverage.clear"
+	CmdViewCoverage  Command = "view.coverage"
+
 	// The graphics editors: edit the data block at the caret, import a
 	// picture, open a graphics file, and switch between the open editors and
 	// the code. CmdGfxNextTab and CmdGfxCloseTab are the tab commands under
@@ -318,6 +326,7 @@ var AllCommands = []Command{
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
+	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,

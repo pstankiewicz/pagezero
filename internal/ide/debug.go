@@ -69,6 +69,7 @@ type DebugSession interface {
 	StopWriteCount(ctx context.Context) (*debugger.WriteCounts, error)
 	ProfileStart(ctx context.Context) error
 	ProfileCollect(ctx context.Context, stop bool) (*profiler.Profile, error)
+	CoverageCollect(ctx context.Context) (*profiler.Profile, error)
 	PrepareHistory(ctx context.Context, want int) (int, error)
 	CaptureHistory(ctx context.Context, n int) (debugger.HistoryCapture, error)
 
@@ -113,6 +114,8 @@ type DebugStatus struct {
 	// Profile and Timeline are the profiler and the raster timeline.
 	Profile  ProfileState
 	Timeline TimelineState
+	// Coverage is the code coverage run.
+	Coverage CoverageState
 }
 
 // Stopped reports whether the program is stopped and can be inspected.
@@ -149,6 +152,7 @@ type Debug struct {
 	measCancel context.CancelFunc
 	prof       profState
 	tline      timelineState
+	cov        covState
 	watches    *Watches   // the project's watch expressions, or nil
 	marks      *DataMarks // the project's data marks, or nil
 	memo       watchMemo
@@ -193,7 +197,7 @@ func (d *Debug) Status() DebugStatus {
 	ds := DebugStatus{
 		Active: !d.closed, State: d.state, Stop: d.stop, Gen: d.gen, Basic: d.basic, Err: d.err, Logs: len(d.logs), Stops: d.stops,
 		Timing: d.timing, Measure: d.meas,
-		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(),
+		Profile: d.profileStateLocked(), Timeline: d.timelineStateLocked(), Coverage: d.coverageStateLocked(),
 	}
 	// A result is fresh while the stop it ended at is the current one.
 	ds.Measure.Fresh = ds.Measure.Done && d.stop != nil && d.stop.Seq == ds.Measure.Seq

@@ -505,6 +505,7 @@ func (s *state) add(d *document.Document) *openDoc {
 func (s *state) newEditor(od *openDoc) *view.Editor {
 	e := view.New(od.doc.Buf, od.doc.HL, s.th.Shaper)
 	e.Heat = func(line int) float32 { return s.heatAt(od, line) }
+	e.Coverage = func(line int) view.CoverMark { return s.coverAt(od, line) }
 	e.SetLanguage(od.doc.Lang.ID)
 	e.SetMinimap(s.minimap)
 	e.SetWrap(s.wrapDefault(od.doc.Lang.ID))
