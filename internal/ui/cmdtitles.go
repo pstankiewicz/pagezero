@@ -224,6 +224,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_runToCursor")
 	case ide.CmdStepFrame:
 		return s.tr.T("cmd_step_frame")
+	case ide.CmdDebugSwitchTarget:
+		return s.tr.T("cmd_debug_switch_target")
 	case ide.CmdRunToRaster:
 		return s.tr.T("cmd_run_to_raster")
 	case ide.CmdRestartProgram:

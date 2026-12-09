@@ -55,6 +55,9 @@ func (d *Debug) doRewind(f func(ctx context.Context, r Rewinder) error) error {
 	if r == nil {
 		return ErrNoRewind
 	}
+	if _, ok := d.onDrive(); ok {
+		return ErrRewindDrive // the timeline is the computer's
+	}
 	go func() {
 		defer func() {
 			if p := recover(); p != nil {
@@ -63,6 +66,7 @@ func (d *Debug) doRewind(f func(ctx context.Context, r Rewinder) error) error {
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), rewindTimeout)
 		defer cancel()
+		d.gate.wait(ctx) // breakpoint changes first (syncgate.go)
 		if err := f(ctx, r); err != nil && !errors.Is(err, debugger.ErrNotStopped) {
 			d.mu.Lock()
 			d.rwErr = err

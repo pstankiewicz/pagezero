@@ -33,6 +33,7 @@ func (s *state) registerDebugCommands() {
 	s.disp.On(ide.CmdStopOnNMI, func() { s.toggleStopOn(ide.InterruptNMI) })
 	s.disp.On(ide.CmdToggleBreakpoint, s.toggleBreakpointAtCaret)
 	s.disp.On(ide.CmdToggleDebugDock, s.toggleDock)
+	s.disp.On(ide.CmdDebugSwitchTarget, s.switchDebugTarget)
 	s.registerViceCommands()
 	s.registerMeasureCommands()
 	s.registerProfileCommands()
@@ -195,15 +196,19 @@ func (s *state) markFor(od *openDoc, line int) view.Mark {
 		return view.MarkNone
 	}
 	hollow := bp.Disabled || !bp.Resolved
+	var drive view.Mark
+	if bp.Unit != 0 {
+		drive = view.MarkDrive // a breakpoint in a drive's CPU: square
+	}
 	switch {
 	case bp.Conditional() && hollow:
-		return view.MarkCondOff
+		return view.MarkCondOff | drive
 	case bp.Conditional():
-		return view.MarkCond
+		return view.MarkCond | drive
 	case hollow:
-		return view.MarkBreakOff
+		return view.MarkBreakOff | drive
 	}
-	return view.MarkBreak
+	return view.MarkBreak | drive
 }
 
 // ---- the debug session in the window ----

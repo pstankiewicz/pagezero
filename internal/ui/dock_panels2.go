@@ -260,6 +260,13 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			if len(loc) > 22 {
 				loc = "…" + loc[len(loc)-21:]
 			}
+			if bp.Unit != 0 {
+				// A breakpoint in a drive's CPU: "[8]" in front.
+				loc = "[" + strconv.Itoa(bp.Unit) + "]" + loc
+				if len([]rune(loc)) > 22 {
+					loc = string([]rune(loc)[:21]) + "…"
+				}
+			}
 			pp.cols(0, row, cLoc, loc, locC)
 			file, line := bp.File, bp.Line
 			cell(row, cLoc, 22, func() {

@@ -61,20 +61,23 @@ const (
 	// The debugger. CmdDebug starts a debug session, or continues a stopped
 	// one: F5 does both, like the VS Code preset. The others work on the
 	// running session and do nothing without one.
-	CmdDebug            Command = "debug"
-	CmdContinue         Command = "continue"
-	CmdPause            Command = "pause"
-	CmdStepOver         Command = "stepOver"
-	CmdStepInto         Command = "stepInto"
-	CmdStepOut          Command = "stepOut"
-	CmdRunToCursor      Command = "runToCursor"
-	CmdStepFrame        Command = "stepFrame"
-	CmdRunToRaster      Command = "runToRaster"
-	CmdStopOnBRK        Command = "stopOn.brk"
-	CmdStopOnIRQ        Command = "stopOn.irq"
-	CmdStopOnNMI        Command = "stopOn.nmi"
-	CmdToggleBreakpoint Command = "breakpoint.toggle"
-	CmdToggleDebugDock  Command = "debug.panels.toggle"
+	CmdDebug       Command = "debug"
+	CmdContinue    Command = "continue"
+	CmdPause       Command = "pause"
+	CmdStepOver    Command = "stepOver"
+	CmdStepInto    Command = "stepInto"
+	CmdStepOut     Command = "stepOut"
+	CmdRunToCursor Command = "runToCursor"
+	CmdStepFrame   Command = "stepFrame"
+	// CmdDebugSwitchTarget switches the debugger between the computer and
+	// the disk drives (drive code, see debugger/drive.go).
+	CmdDebugSwitchTarget Command = "debug.switchTarget"
+	CmdRunToRaster       Command = "runToRaster"
+	CmdStopOnBRK         Command = "stopOn.brk"
+	CmdStopOnIRQ         Command = "stopOn.irq"
+	CmdStopOnNMI         Command = "stopOn.nmi"
+	CmdToggleBreakpoint  Command = "breakpoint.toggle"
+	CmdToggleDebugDock   Command = "debug.panels.toggle"
 
 	// Reverse debugging (docs/reverse-debugging.md): one instruction back (one
 	// BASIC line in BASIC), back over a subroutine that just returned, back to
@@ -355,7 +358,7 @@ var AllCommands = []Command{
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear, CmdGameTestRecord, CmdGameTestStop, CmdGameTestAddAssert,
-	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
+	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdDebugSwitchTarget, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdStepBack, CmdStepBackOver, CmdRunBack, CmdRewindList,
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,

@@ -93,6 +93,8 @@ const (
 	// A history of MaxHistory lines is about 80 KiB.
 	historyReadMax = maxHistoryText + 4096
 	stopwatchMax   = 1 << 16
+	// staleMax bounds the unasked text dropped before an answer.
+	staleMax = 64 << 20
 	// hangUpTimeout and hangUpMax bound the wait for VICE to close its side
 	// of a text monitor connection and what is read meanwhile.
 	hangUpTimeout = 2 * time.Second
@@ -216,9 +218,19 @@ func stopwatchAt(conn net.Conn) (uint64, error) {
 	}
 	var ans []byte
 	buf := make([]byte, 8192)
-	for len(ans) <= stopwatchMax {
+	// What came before the answer is dropped as it is read, keeping a tail
+	// that can hold the start of the answer: VICE writes a line for every
+	// checkpoint hit, and a drive that catches up with the computer while
+	// the monitor is open (see drive.go) can pass one thousands of times.
+	for total := 0; total <= staleMax; {
 		k, err := conn.Read(buf)
+		total += k
 		ans = append(ans, buf[:k]...)
+		if i := bytes.Index(ans, []byte("Stopwatch:")); i < 0 && len(ans) > stopwatchMax {
+			ans = append(ans[:0], ans[len(ans)-64:]...)
+		} else if i >= 0 && len(ans)-i > stopwatchMax {
+			break
+		}
 		if bytes.Contains(ans, []byte("Stopwatch:")) && textAnswered(ans) {
 			v, ok := parseStopwatch(ans)
 			if !ok {

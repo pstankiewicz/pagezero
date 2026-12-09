@@ -138,6 +138,7 @@ func (s DebugStatus) Stopped() bool { return s.Active && s.State == debugger.Sto
 type Debug struct {
 	sess   DebugSession
 	bps    *Breakpoints
+	gate   syncGate                       // breakpoint syncs before run commands (syncgate.go)
 	infoP  atomic.Pointer[debuginfo.Info] // see dinfo; replaced by Apply Changes
 	basic  bool
 	notify func() // the controller publishes the new status
@@ -157,6 +158,7 @@ type Debug struct {
 	temp       int        // id of the one-shot breakpoint of a BASIC run to cursor, or 0
 	timing     machine.Timing
 	mach       machine.Profile // the project's machine: its I/O chips for the I/O panel
+	guest      bool            // a guest language: no drive debugging
 	meas       MeasureState
 	measN      int
 	measCancel context.CancelFunc
@@ -182,6 +184,7 @@ type applied struct {
 	ignore   int
 	log      string
 	disabled bool
+	unit     int // the drive the point is in, 0 for the computer
 }
 
 // newDebug wraps an attached session; call start to read its events.
@@ -331,7 +334,13 @@ func (d *Debug) do(f func(ctx context.Context) error) {
 // ---- running ----
 
 // Continue lets the program run.
-func (d *Debug) Continue() { d.do(d.sess.Continue) }
+func (d *Debug) Continue() {
+	if ds, ok := d.onDrive(); ok {
+		d.doRun(ds.DriveContinue)
+		return
+	}
+	d.doRun(d.sess.Continue)
+}
 
 // Pause stops the running program; during a measurement it cancels it.
 func (d *Debug) Pause() {
@@ -344,54 +353,68 @@ func (d *Debug) Pause() {
 // StepOver runs one instruction (a JSR as a whole), one BASIC line, or, on a
 // line of a language with a line map (C, Prog8), one source line.
 func (d *Debug) StepOver() {
+	if d.driveStep(debugger.StepOver) {
+		return
+	}
 	switch {
 	case d.basic:
-		d.do(d.sess.BasicStep)
+		d.doRun(d.sess.BasicStep)
 	case d.sess.CanStepLine():
 		d.stepLine(debugger.StepOver)
 	default:
-		d.do(d.sess.StepOver)
+		d.doRun(d.sess.StepOver)
 	}
 }
 
 // StepInto runs one instruction, one BASIC line, or one source line (into a
 // function of the program, not into library code).
 func (d *Debug) StepInto() {
+	if d.driveStep(debugger.StepInto) {
+		return
+	}
 	switch {
 	case d.basic:
-		d.do(d.sess.BasicStep)
+		d.doRun(d.sess.BasicStep)
 	case d.sess.CanStepLine():
 		d.stepLine(debugger.StepInto)
 	default:
-		d.do(d.sess.StepInto)
+		d.doRun(d.sess.StepInto)
 	}
 }
 
 // StepOut runs until the current subroutine returns (on a source line: into
 // the caller's line); in BASIC, one line.
 func (d *Debug) StepOut() {
+	if d.driveStep(debugger.StepOut) {
+		return
+	}
 	switch {
 	case d.basic:
-		d.do(d.sess.BasicStep)
+		d.doRun(d.sess.BasicStep)
 	case d.sess.CanStepLine():
 		d.stepLine(debugger.StepOut)
 	default:
-		d.do(d.sess.StepOut)
+		d.doRun(d.sess.StepOut)
 	}
 }
 
 func (d *Debug) stepLine(mode debugger.StepMode) {
-	d.do(func(ctx context.Context) error { return d.sess.StepLine(ctx, mode) })
+	d.doRun(func(ctx context.Context) error { return d.sess.StepLine(ctx, mode) })
 }
 
 // RunToLine runs until the line is reached (run to cursor).
 func (d *Debug) RunToLine(file string, line int) {
+	if ds, ok := d.driveSess(); ok && !d.basic && d.bps != nil && d.bps.lineUnitOf(file) != 0 {
+		// A line of drive code: run the drive to it.
+		d.doRun(func(ctx context.Context) error { return ds.DriveRunToLine(ctx, file, line) })
+		return
+	}
 	if !d.basic {
-		d.do(func(ctx context.Context) error { return d.sess.RunToLine(ctx, file, line) })
+		d.doRun(func(ctx context.Context) error { return d.sess.RunToLine(ctx, file, line) })
 		return
 	}
 	// BASIC: a one-shot breakpoint on the line, removed at the next stop.
-	d.do(func(ctx context.Context) error {
+	d.doRun(func(ctx context.Context) error {
 		p, err := d.sess.AddBreakpoint(ctx, debugger.BreakpointSpec{File: file, Line: line, Basic: true})
 		if err != nil {
 			return err
@@ -405,11 +428,11 @@ func (d *Debug) RunToLine(file string, line int) {
 
 // StepFrame runs the program until the next frame (the raster comes round to
 // its line again) and stops there.
-func (d *Debug) StepFrame() { d.do(d.sess.StepFrame) }
+func (d *Debug) StepFrame() { d.doRun(d.sess.StepFrame) }
 
 // RunToRaster runs until the raster beam reaches a line (0 to 511).
 func (d *Debug) RunToRaster(line int) {
-	d.do(func(ctx context.Context) error { return d.sess.RunToRaster(ctx, line) })
+	d.doRun(func(ctx context.Context) error { return d.sess.RunToRaster(ctx, line) })
 }
 
 // InterruptKind names an interrupt entry the program can stop at.
@@ -452,7 +475,11 @@ func (d *Debug) ToggleStopOn(k InterruptKind) {
 
 // RunToAddr runs until the CPU reaches addr.
 func (d *Debug) RunToAddr(addr uint16) {
-	d.do(func(ctx context.Context) error { return d.sess.RunTo(ctx, addr) })
+	if ds, ok := d.onDrive(); ok {
+		d.doRun(func(ctx context.Context) error { return ds.DriveRunTo(ctx, addr) })
+		return
+	}
+	d.doRun(func(ctx context.Context) error { return d.sess.RunTo(ctx, addr) })
 }
 
 // ---- editing what the panels show ----
@@ -484,7 +511,9 @@ func (d *Debug) WriteMemory(addr uint16, data []byte) {
 // condition, ignore count, log message or enabled state changed, and removes
 // the ones the store dropped. Call it after every change of the store.
 func (d *Debug) SyncBreakpoints() {
+	d.gate.begin() // now: a run command asked for after this waits for it
 	d.do(func(ctx context.Context) error {
+		defer d.gate.end()
 		d.syncMu.Lock()
 		defer d.syncMu.Unlock()
 		defer d.notify()
@@ -504,6 +533,15 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 	for _, b := range list {
 		seen[b.ID] = true
 		a := d.applied[b.ID]
+		if a != nil && a.unit != b.Unit {
+			// The project's drive code changed: the point is in the other
+			// CPU's memory now.
+			if err := d.sess.RemovePoint(ctx, a.point); err != nil && !errors.Is(err, debugger.ErrNoSuchPoint) {
+				keep(err)
+			}
+			delete(d.applied, b.ID)
+			a = nil
+		}
 		if a == nil {
 			if !b.Resolved || b.Err != "" {
 				continue
@@ -515,13 +553,19 @@ func (d *Debug) syncLocked(ctx context.Context) error {
 			if b.ByAddr { // an instruction address: no file, no line
 				spec = debugger.BreakpointSpec{Addr: uint16(b.Line), Condition: b.Condition, Ignore: b.Ignore, Log: b.Log, Disabled: b.Disabled}
 			}
+			if b.Unit != 0 {
+				if d.basic {
+					continue // no drive code in a BASIC program
+				}
+				spec.Space = debugger.DriveSpace(b.Unit)
+			}
 			p, err := d.sess.AddBreakpoint(ctx, spec)
 			if err != nil {
 				msg := clip(err.Error())
 				d.bps.UpdateID(b.ID, func(x *Breakpoint) { x.Err = msg })
 				continue
 			}
-			d.applied[b.ID] = &applied{point: p.ID, cond: p.Condition, ignore: b.Ignore, log: b.Log, disabled: b.Disabled}
+			d.applied[b.ID] = &applied{point: p.ID, cond: p.Condition, ignore: b.Ignore, log: b.Log, disabled: b.Disabled, unit: b.Unit}
 			continue
 		}
 		if b.Condition != a.cond {

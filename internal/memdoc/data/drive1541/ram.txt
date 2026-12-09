@@ -1,0 +1,158 @@
+# Commodore 1541 disk drive: the drive's own 6502 address space, RAM part
+# (layer ram). 2 KiB of RAM at $0000-$07FF: the job queue, the DOS variables,
+# the stack, the command buffer and five 256-byte buffers. Written for
+# PageZero from the 1541's DOS 2.6 memory map as published in "Inside
+# Commodore DOS" and the 1541 ROM disassemblies; the addresses are those of
+# the drive's CPU, not the computer's.
+
+@ ram 0000-0005 JOBS var
+en Job queue: one job code per buffer ($00 for the buffer at $0300, $01 for $0400 ... $04 for $0700; $05 belongs to a buffer the 1541 does not have). Write a job code with bit 7 set and the disk controller, run from the VIA 2 timer interrupt, carries it out for the track and sector in HDRS, then replaces it with a return code below $80. Jobs: $80 READ a sector, $90 WRITE, $A0 VERIFY, $B0 SEEK any header, $C0 BUMP (move the head to track 1), $D0 JUMP to the start of the buffer, $E0 EXECUTE the buffer once the head is on the track and the motor is up to speed. Return codes: $01 OK, $02 header not found, $03 no SYNC, $04 data block not found, $05 data checksum error, $07 verify error, $08 write protected, $09 header checksum error, $0B disk ID mismatch, $0F drive not ready.
+pl Kolejka zadań: jeden kod zadania na bufor ($00 dla bufora pod $0300, $01 dla $0400 ... $04 dla $0700; $05 należy do bufora, którego 1541 nie ma). Wpisz kod zadania z ustawionym bitem 7, a sterownik dysku, uruchamiany z przerwania zegara VIA 2, wykona je dla ścieżki i sektora z HDRS i zastąpi je kodem powrotu poniżej $80. Zadania: $80 READ (odczyt sektora), $90 WRITE (zapis), $A0 VERIFY (porównanie), $B0 SEEK (szukanie dowolnego nagłówka), $C0 BUMP (głowica na ścieżkę 1), $D0 JUMP (skok na początek bufora), $E0 EXECUTE (uruchomienie bufora, gdy głowica stoi na ścieżce, a silnik ma obroty). Kody powrotu: $01 OK, $02 nie znaleziono nagłówka, $03 brak SYNC, $04 nie znaleziono bloku danych, $05 błąd sumy kontrolnej danych, $07 błąd porównania, $08 zabezpieczenie przed zapisem, $09 błąd sumy kontrolnej nagłówka, $0B niezgodny identyfikator dysku, $0F napęd niegotowy.
+
+@ ram 0006-0011 HDRS var
+en Track and sector of each job, two bytes per buffer: $06/$07 for the buffer at $0300, $08/$09 for $0400, $0A/$0B for $0500, $0C/$0D for $0600, $0E/$0F for $0700. Set them before writing the job code.
+pl Ścieżka i sektor każdego zadania, po dwa bajty na bufor: $06/$07 dla bufora pod $0300, $08/$09 dla $0400, $0A/$0B dla $0500, $0C/$0D dla $0600, $0E/$0F dla $0700. Ustaw je przed wpisaniem kodu zadania.
+
+@ ram 0012-0013 DSKID var
+en Disk ID (two characters) of the disk in the drive, read from the BAM's header; a job fails with $0B when a header's ID differs.
+pl Identyfikator dysku (dwa znaki) z nagłówka BAM-u; zadanie kończy się kodem $0B, gdy identyfikator w nagłówku sektora jest inny.
+
+@ ram 0016-001A HEADER var
+en The header the controller last read or will write: $16/$17 disk ID, $18 track, $19 sector, $1A header checksum (the exclusive OR of the other four).
+pl Nagłówek ostatnio odczytany lub do zapisania przez sterownik: $16/$17 identyfikator dysku, $18 ścieżka, $19 sektor, $1A suma kontrolna nagłówka (alternatywa wykluczająca pozostałych czterech).
+
+@ ram 001C WPSW var
+en Set when the write protect sense changed, that is when a disk may have been changed.
+pl Ustawiany, gdy zmienił się stan czujnika zabezpieczenia przed zapisem, czyli gdy dysk mógł zostać wymieniony.
+
+@ ram 0020 DRVST var
+en Drive status of the controller: motor on, running down, head stepping.
+pl Stan napędu w sterowniku: silnik włączony, wybiegający, głowica w ruchu.
+
+@ ram 0022 DRVTRK var
+en Track the head is on (0 when it is not known, for example after a reset).
+pl Ścieżka, na której stoi głowica (0, gdy nie wiadomo, np. po resecie).
+
+@ ram 0030-0031 BUFPNT ptr
+en Pointer to the buffer of the job the controller works on.
+pl Wskaźnik bufora zadania, które wykonuje sterownik.
+
+@ ram 0039 - var
+en The header block ID the controller expects after a SYNC ($08).
+pl Identyfikator bloku nagłówka, którego sterownik oczekuje po SYNC ($08).
+
+@ ram 0043 SECTR var
+en Number of sectors on the current track (21, 19, 18 or 17 by zone).
+pl Liczba sektorów na bieżącej ścieżce (21, 19, 18 lub 17 zależnie od strefy).
+
+@ ram 0047 - var
+en The data block ID the controller expects after a SYNC ($07).
+pl Identyfikator bloku danych, którego sterownik oczekuje po SYNC ($07).
+
+@ ram 0077 LSNADR var
+en Listen address on the serial bus: $20 plus the device number.
+pl Adres słuchania na magistrali szeregowej: $20 plus numer urządzenia.
+
+@ ram 0078 TLKADR var
+en Talk address on the serial bus: $40 plus the device number.
+pl Adres mówienia na magistrali szeregowej: $40 plus numer urządzenia.
+
+@ ram 0080 TRACK var
+en Track of the current DOS operation.
+pl Ścieżka bieżącej operacji DOS-u.
+
+@ ram 0081 SECTOR var
+en Sector of the current DOS operation.
+pl Sektor bieżącej operacji DOS-u.
+
+@ ram 0083 SA var
+en Secondary address of the current channel (15 is the command channel).
+pl Adres wtórny bieżącego kanału (15 to kanał poleceń).
+
+@ ram 0014-0015 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 001B - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 001D-001F - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0021 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0023-002F - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0032-0038 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 003A-0042 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0044-0046 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0048-0076 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0079-007F - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0082 - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0084-00FF - var
+en DOS work area; PageZero has no documentation of each byte here yet. A drive program that keeps the DOS running must leave the bytes the DOS uses alone.
+pl Obszar roboczy DOS-u; PageZero nie ma jeszcze opisu każdego bajtu. Program w napędzie, który zostawia DOS działający, nie może ruszać bajtów używanych przez DOS.
+
+@ ram 0100-01FF - stack
+en The drive CPU's stack. The DOS uses its top part; the lower part is often free for drive code.
+pl Stos procesora napędu. DOS używa jego górnej części; dolna część jest często wolna dla kodu w napędzie.
+
+@ ram 0200-0229 CMDBUF buf
+en Command buffer: the last command received on channel 15 (M-W, M-E, U1 ...), up to 41 characters.
+pl Bufor poleceń: ostatnie polecenie odebrane na kanale 15 (M-W, M-E, U1 ...), do 41 znaków.
+
+@ ram 022A-02FF - var
+en DOS variables: channel tables, the error message buffer and the file name tables.
+pl Zmienne DOS-u: tablice kanałów, bufor komunikatu błędu i tablice nazw plików.
+
+@ ram 0300-03FF BUF0 buf
+en Buffer 0 (job queue entry $00). A drive program sent with M-W usually goes into the buffers $0300-$06FF and is started with M-E or with the job codes $D0 / $E0.
+pl Bufor 0 (pozycja $00 kolejki zadań). Program dla napędu wysłany przez M-W trafia zwykle do buforów $0300-$06FF i jest uruchamiany przez M-E albo kodami zadań $D0 / $E0.
+
+@ ram 0400-04FF BUF1 buf
+en Buffer 1 (job queue entry $01).
+pl Bufor 1 (pozycja $01 kolejki zadań).
+
+@ ram 0500-05FF BUF2 buf
+en Buffer 2 (job queue entry $02).
+pl Bufor 2 (pozycja $02 kolejki zadań).
+
+@ ram 0600-06FF BUF3 buf
+en Buffer 3 (job queue entry $03).
+pl Bufor 3 (pozycja $03 kolejki zadań).
+
+@ ram 0700-07FF BUF4 buf
+en Buffer 4 (job queue entry $04). The DOS keeps the BAM of the disk here while files are open.
+pl Bufor 4 (pozycja $04 kolejki zadań). DOS trzyma tu BAM dysku, gdy są otwarte pliki.
+
+@ ram 0800-17FF - unused
+en No memory of its own: the drive decodes the address only in part, so the RAM at $0000-$07FF repeats here.
+pl Brak własnej pamięci: napęd dekoduje adres tylko częściowo, więc RAM z $0000-$07FF powtarza się tutaj.
+
+@ ram 2000-BFFF - unused
+en Not used by a stock 1541: the partial address decoding repeats the RAM and the VIAs here. RAM expansion boards for copiers and fast loaders map memory into part of this range.
+pl Nieużywane w standardowym 1541: częściowe dekodowanie adresu powtarza tu RAM i układy VIA. Karty rozszerzeń RAM dla kopierek i szybkich loaderów umieszczają pamięć w części tego obszaru.

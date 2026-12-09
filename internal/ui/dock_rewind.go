@@ -74,6 +74,8 @@ func (s *state) rewindErrText(err error) string {
 	switch {
 	case errors.Is(err, ide.ErrNoRewind), errors.Is(err, debugger.ErrRewindOff):
 		return s.tr.T("status_rewind_off")
+	case errors.Is(err, ide.ErrRewindDrive):
+		return s.tr.T("status_rewind_drive")
 	case errors.Is(err, debugger.ErrRewindDiverged):
 		return s.tr.T("status_rewind_diverged")
 	case errors.Is(err, debugger.ErrRewindNoEarlier):

@@ -56,6 +56,11 @@ func (s *Session) resumeWith(ctx context.Context, op *operation, send func(ctx c
 // beforeRun does what has to be done while the CPU is still stopped: delete
 // leftovers of an earlier operation and re-read the interrupt vectors.
 func (s *Session) beforeRun(ctx context.Context, c *binmon.Client) {
+	// A drive checkpoint may have made a drive VICE's default device: the
+	// steps and conditions of this operation are the computer's.
+	if err := s.syncDevice(ctx, binmon.MemMain); err != nil {
+		s.report(err)
+	}
 	s.cleanupTemps(ctx, c, nil)
 	s.refreshInterrupts(ctx, c)
 }
@@ -586,6 +591,8 @@ func (s *Session) Rebind(ctx context.Context, c *binmon.Client) error {
 	s.mu.Lock()
 	s.b = nb
 	s.state, s.cpuHalted, s.wantHold, s.op = Running, false, false, nil
+	s.target, s.vmSpace, s.prevDrive = binmon.MemMain, binmon.MemMain, nil
+	s.driveCPs = map[uint32]bool{}
 	s.cache = memCache{pages: map[cacheKey][]byte{}}
 	s.exitErr = nil
 	s.staleTemps = nil

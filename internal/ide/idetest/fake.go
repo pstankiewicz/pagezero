@@ -539,6 +539,9 @@ func (s *Session) CaptureVICFrame(_ context.Context, opt vicline.Options) (*vicl
 // AddBreakpoint implements ide.DebugSession.
 func (s *Session) AddBreakpoint(_ context.Context, spec debugger.BreakpointSpec) (debugger.Point, error) {
 	s.record("AddBreakpoint %s:%d basic=%v cond=%q ignore=%d log=%q off=%v addr=$%04X", spec.File, spec.Line, spec.Basic, spec.Condition, spec.Ignore, spec.Log, spec.Disabled, spec.Addr)
+	if spec.Space != 0 {
+		s.record("AddBreakpoint space=%d", spec.Space)
+	}
 	if s.Fail != nil {
 		return debugger.Point{}, s.Fail
 	}

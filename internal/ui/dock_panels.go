@@ -216,7 +216,12 @@ func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	pad := 8
 	pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), colAccent)
+	s.layoutTargetButton(pp, r, pad)
 	if !s.dbgStatus.Stopped() || !d.have {
+		return
+	}
+	if d.snap.DriveUnit != 0 {
+		s.layoutDriveRegisters(pp, pad)
 		return
 	}
 	regs, ch := d.snap.Regs, d.snap.Change
