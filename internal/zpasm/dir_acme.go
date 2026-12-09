@@ -2,6 +2,7 @@ package zpasm
 
 import (
 	"fmt"
+	"pagezero/internal/m6502"
 )
 
 var acmeDirs map[string]*dirDef
@@ -210,14 +211,24 @@ func acmeSource(a *asm, c *dctx) int32 {
 
 func acmeCPU(a *asm, c *dctx) int32 {
 	st := c.st
-	if len(st.Args) != 1 || st.Args[0].Kind != tIdent && st.Args[0].Kind != tNum {
-		a.errTok(st.OpTok, "usage: !cpu 6502")
+	// "65c02" lexes as a number and a word: join tokens that touch.
+	name := ""
+	for i := range st.Args {
+		t := &st.Args[i]
+		if t.Kind != tIdent && t.Kind != tNum || i > 0 && t.Flags&fSpace != 0 {
+			name = ""
+			break
+		}
+		name += t.Text
+	}
+	if name == "" {
+		a.errTok(st.OpTok, "usage: !cpu 6502 (or 6510, 65c02, w65c02)")
 		return c.i + 1
 	}
-	switch lowerASCII(st.Args[0].Text) {
-	case "6502", "6510", "nmos6502":
-	default:
-		a.errTok(&st.Args[0], "zpasm supports only the NMOS 6502/6510 (illegal opcodes included)")
+	if v, ok := m6502.ParseCPU(name); ok {
+		a.cpu = v
+	} else {
+		a.errTok(&st.Args[0], "zpasm supports the NMOS 6502/6510 (illegal opcodes included), the 65C02 and the WDC 65C02 (w65c02)")
 	}
 	return c.i + 1
 }
