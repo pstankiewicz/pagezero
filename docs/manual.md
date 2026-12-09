@@ -1214,7 +1214,9 @@ PageZero sets it back to 100 percent through the monitor before your program
 starts: for Logo after `READ` has finished and before the `start` line is
 typed, for the others once the keys that load the program have been typed.
 Measured with real copies: Logo takes 11 s to the point where the program is
-read instead of 1 min 45 s, COMAL 80 2 s instead of 4 s. Turn it off with
+read instead of 1 min 45 s, COMAL 80 2 s instead of 4 s. The boot is silent (the SID would only crackle at that speed): the sound
+comes back together with the normal speed, unless `[emulator] sound` is off,
+and then it stays off. Turn the fast boot off with
 `[emulator] fast_guest_boot = false` or in the settings dialog. VICE 3.10 has no
 warp resource for the monitor, so the speed limit stands in for it; turning
 off the true drive emulation (`+drive8truedrive`) makes Logo's loader fail

@@ -33,7 +33,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Fast boot of guest languages (Logo, COMAL 80, durexForth, Oxford Pascal):
   VICE runs at a 10000 percent speed limit while the interpreter boots and
   reads your program, and the limit goes back to 100 percent before the
-  program starts (for Logo: before the `start` line). Setting
+  program starts (for Logo: before the `start` line); the boot is muted and
+  the sound comes back with the speed unless `sound` is off. Setting
   `[emulator] fast_guest_boot` (default on; also in the settings dialog).
   Measured with real disks: Logo banner after 1 min 45 s without it, 11 s
   with it; COMAL 80 4.0 s against 2.0 s.
