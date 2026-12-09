@@ -136,6 +136,17 @@ func setSound(ctx context.Context, s Session, on bool) error {
 	return vice.SetSound(ctx, c, on)
 }
 
+// resumeMachine lets the emulation run again: every monitor command stops
+// the CPU until it is resumed (measured with VICE 3.10: without it the
+// machine stands still after a resource read).
+func resumeMachine(ctx context.Context, s Session) error {
+	c, err := monitorOf(s)
+	if err != nil {
+		return err
+	}
+	return c.Resume(ctx)
+}
+
 // resetMachine soft-resets the running emulator.
 func resetMachine(ctx context.Context, s Session) error {
 	c, err := monitorOf(s)

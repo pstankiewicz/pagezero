@@ -81,6 +81,9 @@ type Deps struct {
 	ResetMachine func(ctx context.Context, s Session) error
 	// SetSound turns the sound of a running emulator on or off.
 	SetSound func(ctx context.Context, s Session, on bool) error
+	// Resume lets a running emulator go on after a monitor command (a
+	// resource read or write stops the CPU until then).
+	Resume func(ctx context.Context, s Session) error
 	// ReadWindow reads the position and size of the emulator window;
 	// LoadWindow and SaveWindow keep them between runs, per machine ID.
 	// Without ReadWindow the window is not remembered.
@@ -98,6 +101,7 @@ func DefaultDeps() Deps {
 	return Deps{
 		ResetMachine: resetMachine,
 		SetSound:     setSound,
+		Resume:       resumeMachine,
 		ReadWindow:   readWindow,
 		LoadWindow:   func(m string) vice.Geometry { return LoadWindow(uc.WindowPath(), m) },
 		SaveWindow:   func(m string, g vice.Geometry) { _ = SaveWindow(uc.WindowPath(), m, g) },
@@ -794,6 +798,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		if c.deps.SetSound != nil {
 			sctx, scancel := context.WithTimeout(ctx, callTimeout)
 			_ = c.deps.SetSound(sctx, sess, set.Emulator.Sound)
+			c.resume(sctx, sess)
 			scancel()
 		}
 		if job.Restart && c.deps.ResetMachine != nil {
