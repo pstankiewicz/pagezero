@@ -62,7 +62,7 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   image the step builds), opening the top and bottom border and the side
   borders, joystick and keyboard matrix, split screen, multicolour bitmap
   with colour assignment per cell, FLI, a music player in the interrupt,
-  decrunching (RLE, then LZ with a window). F1 on a memory cell or mnemonic lists related entries.
+  decrunching (RLE, then LZ with a window), a sine scroller. F1 on a memory cell or mnemonic lists related entries.
   `tools/encshots` makes the screenshots; format in `docs/encyclopedia.md`.
 - The binary and package size budget is 40 MB (was 25 MB).
 

@@ -185,7 +185,9 @@ mnemonic.
   cell colour are checked; FLI is checked on the screen (seven colours and
   black in eight lines in a row, the left pixel of the cell on two); the
   music players are stopped at `play` after a few seconds (every voice
-  past its first note, its waveform in the control register).
+  past its first note, its waveform in the control register); the sine
+  scrollers are stopped at `frame` (sprite 0's Y is the table entry at its
+  X, and in step 02 some sprites have wrapped to the next letters).
 - `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
   cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
   of delay and prints the line and cycle at a label in VICE for each.

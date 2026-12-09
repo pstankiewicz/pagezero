@@ -651,6 +651,58 @@ func TestMusicPlayerInVICE(t *testing.T) {
 	}
 }
 
+// The sine scrollers run: in step 01 the ball's Y is the table entry at its
+// X; in step 02 the sprites have taken more letters than the first eight
+// (some have wrapped) and sprite 0's Y is the entry at its X plus the phase.
+func TestSineScrollerInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("sine-scroller"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			fr, ok1 := res.Debug.Lookup("frame")
+			sine, ok2 := res.Debug.Lookup("sine")
+			if !ok1 || !ok2 {
+				t.Fatal("no label frame or sine")
+			}
+			stops(t, exe, res.Output, uint16(fr.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+				get := func(a uint16) byte {
+					m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: a, End: a})
+					if err != nil || len(m) != 1 {
+						t.Fatalf("read $%04X: %v", a, err)
+					}
+					return m[0]
+				}
+				x, y := get(0xd000), get(0xd001)
+				idx := x
+				if step == "02" {
+					// place ran before phase grew by 2 for the next frame
+					idx = x + get(0xfc) - 2
+					if pos := get(0xfb); pos < 9 {
+						t.Fatalf("message position %d: no sprite has wrapped", pos)
+					}
+				}
+				if want := get(uint16(sine.Addr) + uint16(idx)); y != want {
+					t.Fatalf("sprite 0 at X %d has Y %d, want %d", x, y, want)
+				}
+				return ""
+			})
+		})
+	}
+}
+
 // grab runs prg in VICE for a few seconds and returns the colour (0-15) of
 // a pixel by raster line and X inside the text area (negative or above 319
 // for the side borders).
