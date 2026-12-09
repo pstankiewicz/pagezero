@@ -137,6 +137,14 @@ func SetEmulatorWarp(path string, on bool) error {
 	})
 }
 
+// SetEmulatorSound writes "sound" in [emulator]: whether VICE starts with
+// its sound on.
+func SetEmulatorSound(path string, on bool) error {
+	return editSettingsText(path, func(text string) (string, error) {
+		return setTableKey(text, "emulator", "sound", fmt.Sprint(on)), nil
+	})
+}
+
 // SetDebugErrorHelp writes "error_help" in the [debug] table, touching only
 // that line.
 func SetDebugErrorHelp(path string, on bool) error {
