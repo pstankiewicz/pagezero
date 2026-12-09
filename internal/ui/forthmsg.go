@@ -47,6 +47,22 @@ func (s *state) forthMessage(key string, args []string) (string, bool) {
 		return s.tr.TF("fth_self", data), true
 	case "fth_non_ascii":
 		return s.tr.TF("fth_non_ascii", data), true
+	case "lgo_no_end":
+		return s.tr.TF("lgo_no_end", data), true
+	case "lgo_end_alone":
+		return s.tr.TF("lgo_end_alone", data), true
+	case "lgo_bracket_open":
+		return s.tr.TF("lgo_bracket_open", data), true
+	case "lgo_bracket_close":
+		return s.tr.TF("lgo_bracket_close", data), true
+	case "lgo_unknown":
+		return s.tr.TF("lgo_unknown", data), true
+	case "lgo_long":
+		return s.tr.TF("lgo_long", data), true
+	case "lgo_non_ascii":
+		return s.tr.TF("lgo_non_ascii", data), true
+	case "bld_guest_typed":
+		return s.tr.TF("bld_guest_typed", data), true
 	case "bld_guest_no_source":
 		return s.tr.T("bld_guest_no_source"), true
 	case "bld_guest_disk":

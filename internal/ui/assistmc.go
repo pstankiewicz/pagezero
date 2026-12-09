@@ -139,6 +139,9 @@ func (s *state) mcGroupTag(key string) string {
 	if strings.HasPrefix(key, "fth_") {
 		return s.tr.T("fth_group")
 	}
+	if strings.HasPrefix(key, "lgo_") {
+		return s.tr.T("lgo_group")
+	}
 	if strings.HasPrefix(key, "mcrt_") {
 		return s.tr.T("assist_group_run")
 	}

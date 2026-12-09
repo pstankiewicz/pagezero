@@ -40,6 +40,7 @@ const (
 	SBasic                   // structured BASIC blocks
 	Forth                    // : ... ; and code ... end-code
 	Rascal                   // Turbo Rascal: procedure, begin, case, record ... end
+	Logo                     // TO ... END
 )
 
 // RulesFor returns the rules for a language ID of package lang. Unknown
@@ -59,6 +60,8 @@ func RulesFor(langID string) Rules {
 		return Indent
 	case "forth":
 		return Forth
+	case "logo":
+		return Logo
 	}
 	return Indent | Braces | Asm
 }
@@ -121,6 +124,14 @@ func classify(line []byte, r Rules) lineInfo {
 	}
 	li.indent = ind
 	body := line[i:]
+	if r&Logo != 0 {
+		if len(body) == 0 || body[0] == ';' {
+			li.blank = true
+			return li
+		}
+		logoHints(body, &li)
+		return li
+	}
 	if r&Forth != 0 {
 		if len(body) == 0 || body[0] == '\\' && (len(body) == 1 || body[1] == ' ') {
 			li.blank = true

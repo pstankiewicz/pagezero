@@ -1,0 +1,279 @@
+# Commodore 64 Logo (Terrapin, 1983) primitives. Own texts; the word list follows the Commodore 64 Logo tutorial and reference guide.
+= forward, fd, back, bk
+syn: FORWARD distance | BACK distance
+en: Moves the turtle forward or back by the number of steps, drawing a line when the pen is down.
+pl: Przesuwa żółwia do przodu lub do tyłu o podaną liczbę kroków, rysując linię, gdy pisak jest opuszczony.
+err.en: A negative number typed right after a name needs parentheses: SETXY 50 (-30).
+err.pl: Liczba ujemna wpisana zaraz po nazwie wymaga nawiasów: SETXY 50 (-30).
+ex:
+  DRAW
+  FD 50
+  BK 20
+= right, rt, left, lt
+syn: RIGHT degrees | LEFT degrees
+en: Turns the turtle clockwise (RIGHT) or counter-clockwise (LEFT) by the given degrees.
+pl: Obraca żółwia w prawo (RIGHT) lub w lewo (LEFT) o podaną liczbę stopni.
+err.en: Turning does not move the turtle; the heading is 0 straight up.
+err.pl: Obrót nie przesuwa żółwia; kierunek 0 to prosto w górę.
+ex:
+  REPEAT 4 [FD 50 RT 90]
+= home, setxy, setx, sety, xcor, ycor, heading, setheading, seth, towards
+syn: SETXY x y | SETHEADING degrees | TOWARDS x y
+en: Positions and aims the turtle: HOME goes to the centre pointing up, SETXY, SETX and SETY go to coordinates (0,0 is the centre), SETHEADING aims, XCOR, YCOR and HEADING report, TOWARDS gives the heading to a point.
+pl: Ustawia i kieruje żółwia: HOME wraca na środek skierowany w górę, SETXY, SETX i SETY idą do współrzędnych (0,0 to środek), SETHEADING kieruje, XCOR, YCOR i HEADING podają stan, TOWARDS daje kierunek do punktu.
+err.en: A pen that is down draws a line to the new place; use PENUP first.
+err.pl: Opuszczony pisak rysuje linię do nowego miejsca; najpierw użyj PENUP.
+ex:
+  PENUP
+  SETXY 40 30
+  PENDOWN
+  SETHEADING TOWARDS 0 0
+= clearscreen, cs, draw, nodraw, nd, fullscreen, splitscreen, textscreen, wrap, nowrap, drawstate
+syn: DRAW | CLEARSCREEN | SPLITSCREEN
+en: Screen control: DRAW enters the graphics screen and clears it, CLEARSCREEN clears it without moving the turtle, NODRAW leaves graphics, FULLSCREEN, SPLITSCREEN and TEXTSCREEN choose the layout, WRAP and NOWRAP choose what happens at the edge, DRAWSTATE lists the state.
+pl: Sterowanie ekranem: DRAW wchodzi na ekran graficzny i czyści go, CLEARSCREEN czyści bez ruszania żółwia, NODRAW opuszcza grafikę, FULLSCREEN, SPLITSCREEN i TEXTSCREEN wybierają układ, WRAP i NOWRAP ustalają zachowanie na brzegu, DRAWSTATE podaje stan.
+err.en: A program that draws should start with DRAW.
+err.pl: Program rysujący powinien zaczynać się od DRAW.
+ex:
+  DRAW
+  NOWRAP
+= penup, pu, pendown, pd, penerase, pencolor, pc, background, bg, singlecolor, doublecolor
+syn: PENCOLOR color | BACKGROUND color
+en: Pen and colours: PENUP and PENDOWN lift and lower the pen, PENERASE erases, PENCOLOR and BACKGROUND take a colour number 0 to 15, SINGLECOLOR and DOUBLECOLOR choose the colour mode (both clear the screen).
+pl: Pisak i kolory: PENUP i PENDOWN podnoszą i opuszczają pisak, PENERASE wymazuje, PENCOLOR i BACKGROUND biorą numer koloru 0 do 15, SINGLECOLOR i DOUBLECOLOR wybierają tryb kolorów (oba czyszczą ekran).
+err.en: SINGLECOLOR and DOUBLECOLOR reset the graphics state.
+err.pl: SINGLECOLOR i DOUBLECOLOR przywracają stan grafiki.
+ex:
+  BG 0
+  PC 7
+  REPEAT 4 [FD 40 RT 90]
+= hideturtle, ht, showturtle, st, stampchar
+syn: HIDETURTLE | STAMPCHAR letter
+en: HIDETURTLE and SHOWTURTLE hide and show the turtle; STAMPCHAR stamps a letter at the turtle in the pen colour.
+pl: HIDETURTLE i SHOWTURTLE chowają i pokazują żółwia; STAMPCHAR odbija literę w miejscu żółwia kolorem pisaka.
+err.en: STAMPCHAR is hard to read in DOUBLECOLOR mode.
+err.pl: STAMPCHAR jest nieczytelny w trybie DOUBLECOLOR.
+ex:
+  HT
+  STAMPCHAR "A
+= textbg, textcolor, cleartext, cursor, cursorpos
+syn: CURSOR column row
+en: Text screen: TEXTBG and TEXTCOLOR set colours, CLEARTEXT clears the text, CURSOR places the cursor (columns 0 to 39, rows 0 to 24), CURSORPOS reports it as a list.
+pl: Ekran tekstowy: TEXTBG i TEXTCOLOR ustawiają kolory, CLEARTEXT czyści tekst, CURSOR ustawia kursor (kolumny 0 do 39, wiersze 0 do 24), CURSORPOS podaje go jako listę.
+err.en: CURSOR takes two inputs, CURSORPOS outputs one list.
+err.pl: CURSOR bierze dwa argumenty, CURSORPOS zwraca jedną listę.
+ex:
+  CLEARTEXT
+  CURSOR 10 5
+  PRINT [HELLO]
+= tell, who, setshape, shape
+syn: TELL number | SETSHAPE number
+en: Sprites: TELL chooses the sprite (0 to 7) that gets the following graphics commands, WHO reports it, SETSHAPE and SHAPE set and read its shape number. Sprite 0 is the turtle.
+pl: Sprite'y: TELL wybiera sprite (0 do 7), który dostaje kolejne polecenia graficzne, WHO go podaje, SETSHAPE i SHAPE ustawiają i odczytują numer kształtu. Sprite 0 to żółw.
+err.en: Sprites other than 0 start hidden with the pen up.
+err.pl: Sprite'y inne niż 0 zaczynają ukryte z podniesionym pisakiem.
+ex:
+  TELL 1
+  SHOWTURTLE
+  SETSHAPE 1
+  FD 30
+= repeat
+syn: REPEAT count [commands]
+en: Runs the list of commands the given number of times.
+pl: Wykonuje listę poleceń podaną liczbę razy.
+err.en: The commands must be in square brackets, and the list must close on its line.
+err.pl: Polecenia muszą być w nawiasach kwadratowych, a lista musi się zamknąć w swojej linii.
+ex:
+  REPEAT 36 [FD 5 RT 10]
+= run, toplevel, pause, continue, co
+syn: RUN [commands]
+en: RUN executes a list as a typed command line (at most 255 characters). TOPLEVEL aborts everything and returns to the prompt, PAUSE stops a running procedure and CONTINUE resumes it.
+pl: RUN wykonuje listę jak wpisaną linię poleceń (najwyżej 255 znaków). TOPLEVEL przerywa wszystko i wraca do znaku zachęty, PAUSE zatrzymuje działającą procedurę, a CONTINUE ją wznawia.
+err.en: A list given to RUN may not exceed 255 characters.
+err.pl: Lista dla RUN nie może mieć więcej niż 255 znaków.
+ex:
+  RUN [FD 10 RT 90]
+= stop, output, op, go
+syn: STOP | OUTPUT value | GO label
+en: STOP ends the current procedure, OUTPUT ends it and gives a value to the caller, GO jumps to a label (a name followed by a colon at the start of a line) in the same procedure.
+pl: STOP kończy bieżącą procedurę, OUTPUT kończy ją i oddaje wartość wywołującemu, GO skacze do etykiety (nazwa z dwukropkiem na początku linii) w tej samej procedurze.
+err.en: STOP is not END: END only closes the definition in the editor.
+err.pl: STOP to nie END: END tylko zamyka definicję w edytorze.
+ex:
+  TO DOUBLE :N
+    OUTPUT :N * 2
+  END
+= if, then, else
+syn: IF condition [THEN] action [ELSE action]
+en: Runs the rest of the line when the condition is TRUE, otherwise the part after ELSE. THEN may be left out. The condition and both actions stay on one line.
+pl: Wykonuje resztę linii, gdy warunek jest TRUE, w przeciwnym razie część po ELSE. THEN można pominąć. Warunek i obie akcje zostają w jednej linii.
+err.en: IF has no square brackets around the action in Commodore Logo.
+err.pl: W Commodore Logo IF nie ma nawiasów kwadratowych wokół akcji.
+ex:
+  IF :N > 10 PRINT [BIG] ELSE PRINT [SMALL]
+= test, iftrue, ift, iffalse, iff
+syn: TEST condition | IFTRUE action | IFFALSE action
+en: TEST remembers a condition for the procedure; IFTRUE and IFFALSE run the rest of the line depending on it. Handy to split a long IF over lines.
+pl: TEST zapamiętuje warunek dla procedury; IFTRUE i IFFALSE wykonują resztę linii zależnie od niego. Przydatne do rozbicia długiego IF na linie.
+err.en: The remembered result is local to each procedure.
+err.pl: Zapamiętany wynik jest lokalny dla każdej procedury.
+ex:
+  TEST :X = 0
+  IFTRUE PRINT [ZERO]
+  IFFALSE PRINT [NOT ZERO]
+= make, local, thing, thing?
+syn: MAKE "name value | LOCAL "name | THING "name
+en: MAKE gives a variable a value (the name is quoted), LOCAL makes a variable belong to the procedure, THING reads a variable by a name, THING? tells whether it has a value. :NAME reads it too.
+pl: MAKE nadaje zmiennej wartość (nazwa w cudzysłowie), LOCAL czyni zmienną lokalną dla procedury, THING czyta zmienną po nazwie, THING? mówi, czy ma wartość. :NAZWA też ją czyta.
+err.en: Quote the name for MAKE ("X), put a colon before it to read it (:X).
+err.pl: Nazwę dla MAKE bierz w cudzysłów ("X), a do odczytu dodaj dwukropek (:X).
+ex:
+  MAKE "SIZE 20
+  FD :SIZE
+= print, pr, print1, fprint
+syn: PRINT value | (PRINT a b c)
+en: PRINT shows a value and goes to the next line (a list without its outer brackets), PRINT1 does not end the line, FPRINT keeps the brackets. Several inputs need parentheses.
+pl: PRINT pokazuje wartość i przechodzi do następnej linii (listę bez zewnętrznych nawiasów), PRINT1 nie kończy linii, FPRINT zachowuje nawiasy. Kilka argumentów wymaga nawiasów.
+err.en: Everything is typed in upper case when the program runs.
+err.pl: Podczas uruchomienia wszystko jest wpisywane wielkimi literami.
+ex:
+  PRINT [HELLO WORLD]
+  (PRINT 1 2 3)
+= request, rq, readcharacter, rc, rc?, clearinput
+syn: REQUEST | READCHARACTER
+en: Keyboard input: REQUEST reads a line as a list, READCHARACTER reads one key, RC? says whether a key is waiting, CLEARINPUT drops typed-ahead keys.
+pl: Wejście z klawiatury: REQUEST czyta linię jako listę, READCHARACTER czyta jeden klawisz, RC? mówi, czy czeka klawisz, CLEARINPUT usuwa wpisane z wyprzedzeniem klawisze.
+err.en: REQUEST waits until Return is pressed.
+err.pl: REQUEST czeka na Return.
+ex:
+  MAKE "ANSWER REQUEST
+= ascii, char
+syn: ASCII letter | CHAR number
+en: ASCII gives the code of a character, CHAR the character of a code.
+pl: ASCII podaje kod znaku, CHAR znak o danym kodzie.
+err.en: ASCII takes a single character.
+err.pl: ASCII bierze jeden znak.
+ex:
+  PRINT ASCII "A
+  PRINT CHAR 66
+= joystick, joybutton, paddle, paddlebutton
+syn: JOYSTICK port | JOYBUTTON port
+en: Controllers: JOYSTICK gives -1 for centred or 0 to 7 clockwise from up, JOYBUTTON and PADDLEBUTTON tell whether a button is down, PADDLE gives 0 to 255. Use port 1 for the stick in control port 2.
+pl: Kontrolery: JOYSTICK daje -1 dla środka lub 0 do 7 zgodnie z ruchem zegara od góry, JOYBUTTON i PADDLEBUTTON mówią, czy przycisk jest wciśnięty, PADDLE daje 0 do 255. Użyj portu 1 dla joysticka w porcie 2.
+err.en: Control port 1 interferes with the keyboard.
+err.pl: Port sterujący 1 zakłóca klawiaturę.
+ex:
+  SETHEADING 45 * JOYSTICK 1
+= printer, noprinter
+syn: PRINTER | NOPRINTER
+en: PRINTER sends PRINT output to the serial printer, NOPRINTER goes back to the screen.
+pl: PRINTER kieruje wyjście PRINT na drukarkę szeregową, NOPRINTER wraca na ekran.
+err.en: A missing printer gives a device error.
+err.pl: Brak drukarki daje błąd urządzenia.
+ex:
+  PRINTER
+  PRINT [REPORT]
+  NOPRINTER
+= first, last, butfirst, bf, butlast, bl, item, count
+syn: FIRST thing | BUTFIRST thing | ITEM n thing
+en: Take things apart: FIRST and LAST give the first and last element of a list or letter of a word, BUTFIRST and BUTLAST give the rest, ITEM n gives the nth element, COUNT gives the length.
+pl: Rozbieranie: FIRST i LAST dają pierwszy i ostatni element listy lub literę słowa, BUTFIRST i BUTLAST resztę, ITEM n n-ty element, COUNT długość.
+err.en: FIRST of an empty list is an error.
+err.pl: FIRST pustej listy to błąd.
+ex:
+  PRINT FIRST [A B C]
+  PRINT ITEM 2 [A B C]
+= fput, lput, list, sentence, se, word
+syn: FPUT item list | LIST a b | SENTENCE a b | WORD a b
+en: Build things: FPUT and LPUT add an item at the front or end of a list, LIST makes a list of its inputs, SENTENCE joins lists into one, WORD joins words. More than two inputs need parentheses.
+pl: Budowanie: FPUT i LPUT dodają element na początku lub końcu listy, LIST robi listę z argumentów, SENTENCE łączy listy w jedną, WORD łączy słowa. Więcej niż dwa argumenty wymagają nawiasów.
+err.en: A quoted word needs a space before the closing parenthesis.
+err.pl: Słowo w cudzysłowie wymaga spacji przed nawiasem zamykającym.
+ex:
+  PRINT SENTENCE [A B] [C D]
+= empty?, member?, list?, word?, number?
+syn: EMPTY? thing | MEMBER? thing in | NUMBER? thing
+en: Predicates that give TRUE or FALSE: EMPTY? for an empty word or list, MEMBER? for presence, LIST?, WORD? and NUMBER? for the kind of a thing.
+pl: Predykaty dające TRUE lub FALSE: EMPTY? dla pustego słowa lub listy, MEMBER? dla obecności, LIST?, WORD? i NUMBER? dla rodzaju rzeczy.
+err.en: A number is also a word, so WORD? 5 is TRUE.
+err.pl: Liczba jest też słowem, więc WORD? 5 daje TRUE.
+ex:
+  IF EMPTY? :L STOP
+= allof, anyof, not, true, false
+syn: ALLOF a b | ANYOF a b | NOT value
+en: Logic: ALLOF is TRUE when all inputs are, ANYOF when at least one is, NOT inverts. TRUE and FALSE are the values.
+pl: Logika: ALLOF daje TRUE, gdy wszystkie argumenty są prawdziwe, ANYOF gdy choć jeden, NOT odwraca. TRUE i FALSE to wartości.
+err.en: With more than two inputs wrap the call in parentheses.
+err.pl: Przy więcej niż dwóch argumentach ujmij wywołanie w nawiasy.
+ex:
+  IF ALLOF :X > 0 :Y > 0 PRINT [UPPER RIGHT]
+= abs, integer, round, sqrt, quotient, remainder
+syn: INTEGER n | ROUND n | SQRT n
+en: Arithmetic: INTEGER drops the fraction, ROUND rounds, SQRT is the square root, ABS the absolute value, QUOTIENT and REMAINDER divide whole numbers. / always gives a decimal.
+pl: Arytmetyka: INTEGER odcina ułamek, ROUND zaokrągla, SQRT to pierwiastek, ABS wartość bezwzględna, QUOTIENT i REMAINDER dzielą liczby całkowite. / zawsze daje liczbę dziesiętną.
+err.en: A negative second input must be in parentheses.
+err.pl: Ujemny drugi argument musi być w nawiasach.
+ex:
+  PRINT REMAINDER 17 5
+= sin, cos, atan, random, randomize
+syn: SIN degrees | RANDOM n
+en: SIN and COS take degrees, ATAN gives the angle of two inputs in degrees, RANDOM n gives a whole number from 0 to n-1, RANDOMIZE changes the sequence.
+pl: SIN i COS biorą stopnie, ATAN daje kąt z dwóch argumentów w stopniach, RANDOM n daje liczbę całkowitą od 0 do n-1, RANDOMIZE zmienia ciąg.
+err.en: Without RANDOMIZE every start gives the same numbers.
+err.pl: Bez RANDOMIZE każdy start daje te same liczby.
+ex:
+  FD RANDOM 50
+= bitand, bitor, bitxor
+syn: BITAND a b
+en: Bit operations on whole numbers: and, or and exclusive or.
+pl: Operacje bitowe na liczbach całkowitych: i, lub oraz alternatywa wykluczająca.
+err.en: Both inputs must be integers.
+err.pl: Oba argumenty muszą być całkowite.
+ex:
+  PRINT BITAND 13 7
+= define, text
+syn: DEFINE "name [[inputs] [line] ...] | TEXT "name
+en: DEFINE makes a procedure from lists: first the inputs, then one list per line. TEXT gives a procedure as such a list. PageZero types your TO definitions as DEFINE lines.
+pl: DEFINE tworzy procedurę z list: najpierw argumenty, potem jedna lista na linię. TEXT zwraca procedurę w takiej postaci. PageZero wpisuje twoje definicje TO jako linie DEFINE.
+err.en: Each line given to DEFINE must be shorter than 255 characters.
+err.pl: Każda linia dla DEFINE musi być krótsza niż 255 znaków.
+ex:
+  DEFINE "TRIANGLE [[:SIZE] [REPEAT 3 [FD :SIZE RT 120]]]
+= edit, ed, erase, er, printout, po, pots
+syn: EDIT name | ERASE name | PO name
+en: Workspace: EDIT opens the editor, ERASE removes a procedure (the name is not quoted), PO prints one, POTS lists the titles of all.
+pl: Obszar roboczy: EDIT otwiera edytor, ERASE usuwa procedurę (nazwa bez cudzysłowu), PO ją drukuje, POTS wypisuje tytuły wszystkich.
+err.en: ERASE and PO do not take a quoted name.
+err.pl: ERASE i PO nie biorą nazwy w cudzysłowie.
+ex:
+  POTS
+  PO SQUARE
+= catalog, dos, erasefile, read, save, readpict, savepict, setdisk, bload, bsave
+syn: SAVE "name | READ "name | SETDISK device
+en: Disk: SAVE and READ write and read NAME.LOGO (a quote before the name, no closing quote, no .LOGO), READ runs the variable STARTUP when it is a list, CATALOG lists the disk, ERASEFILE deletes, SETDISK chooses the drive, DOS sends a disk command. PageZero's Run does not use READ; it types your sources.
+pl: Dysk: SAVE i READ zapisują i czytają NAZWA.LOGO (cudzysłów przed nazwą, bez zamykającego, bez .LOGO), READ uruchamia zmienną STARTUP, gdy jest listą, CATALOG wypisuje dysk, ERASEFILE kasuje, SETDISK wybiera stację, DOS wysyła polecenie dysku. Run w PageZero nie używa READ; wpisuje twoje źródła.
+err.en: Without the quote Logo takes the name for a procedure.
+err.pl: Bez cudzysłowu Logo uzna nazwę za procedurę.
+ex:
+  SAVE "SHAPES
+  READ "SHAPES
+= goodbye, trace, notrace
+syn: GOODBYE | TRACE | NOTRACE
+en: GOODBYE clears the workspace and restarts Logo, TRACE and NOTRACE switch the tracing of procedure calls.
+pl: GOODBYE czyści obszar roboczy i restartuje Logo, TRACE i NOTRACE włączają i wyłączają śledzenie wywołań procedur.
+err.en: GOODBYE loses everything you did not SAVE.
+err.pl: GOODBYE traci wszystko, czego nie zapisano przez SAVE.
+ex:
+  TRACE
+  SQUARE 20
+  NOTRACE
+= to, end
+syn: TO name :input ... END
+en: Defines a procedure: the title line names it and its inputs, the lines follow, END closes it. END is not needed after the last definition, but each definition before it needs one. A ; starts a comment.
+pl: Definiuje procedurę: linia tytułowa nadaje nazwę i argumenty, potem idą linie, END ją zamyka. END nie jest potrzebne po ostatniej definicji, ale każda wcześniejsza je wymaga. ; zaczyna komentarz.
+err.en: A TO without its END before the next TO is an error.
+err.pl: TO bez END przed następnym TO to błąd.
+ex:
+  TO SQUARE :SIZE
+    REPEAT 4 [FD :SIZE RT 90]
+  END
