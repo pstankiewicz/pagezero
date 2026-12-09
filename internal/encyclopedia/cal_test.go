@@ -22,6 +22,9 @@ import (
 // Calibration of cycle-exact steps (not part of the tests):
 //
 //	ENC_ENTRY=stable-raster ENC_STEP=02 ENC_LABEL=stable ENC_WAITS=14-30 go test -tags enccal -run Cal -v ./internal/encyclopedia
+//
+// With ENC_SIDE=1 it prints the colours of the side borders on a few lines
+// instead (left/right; 14 is the border, 6 the background).
 func TestCal(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("data", os.Getenv("ENC_ENTRY")+".txt"))
 	if err != nil {
@@ -52,6 +55,10 @@ func TestCal(t *testing.T) {
 			t.Fatalf("build %v %+v", err, res.Diagnostics)
 		}
 		l, _ := res.Debug.Lookup(os.Getenv("ENC_LABEL"))
+		if os.Getenv("ENC_SIDE") == "1" { // the colours of the side borders
+			fmt.Printf("wait %d: %v\n", w, sideBorders(t, exe, res.Output, []int{240, 255, 270, 285, 300}))
+			continue
+		}
 		cycles := sample(t, exe, res.Output, uint16(l.Addr), 20)
 		fmt.Printf("wait %d: %v\n", w, cycles)
 	}

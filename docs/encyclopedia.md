@@ -175,7 +175,9 @@ mnemonic.
   one character left; the KERNAL steps run from the disk image they build
   and are checked at `finish` (file loaded, error 4 for a missing file,
   the saved row loaded back); the open border steps are stopped at
-  `opened` in 20 frames, which must be on line 249 or 250.
+  `opened` in 20 frames, which must be on line 249 or 250; the side border
+  step is checked on the screen (border colour above the band, background
+  in it, on both sides).
 - `cal_test.go` (build tag `enccal`, not part of the tests) calibrates a
   cycle-exact step: it rewrites the `; [wait]` region with 19 to 31 cycles
   of delay and prints the line and cycle at a label in VICE for each.
@@ -202,7 +204,7 @@ first target is a disk image: LOAD to an address and the error for a
 missing file; scratch on the command channel, SAVE and LOAD back).
 
 Then opening the top and bottom border (one interrupt with a wait, then
-two interrupts and sprites crossing the edge). The side border is not
-written yet: it needs a cycle-exact `$d016` write on every line, with bad
-lines and sprites taken into account, and has to be verified in VICE the
-same way as the stable raster.
+two interrupts and sprites crossing the edge), and the side borders: a band
+of 40 lines in the opened lower border (no bad lines there), started by the
+double interrupt, with a 63-cycle loop whose `$d016` write was calibrated
+on the VICE screen (`ENC_SIDE=1` in `cal_test.go`).

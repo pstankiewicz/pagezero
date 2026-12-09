@@ -322,6 +322,61 @@ func TestOpenBorderInVICE(t *testing.T) {
 	}
 }
 
+// The side borders are open in the band (lines 252-291) and closed above
+// it: the write to $d016 lands in the window on every line.
+func TestSideBorderInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	p := extractStep(t, catalogue(t).Get("side-border"), "01")
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	got := sideBorders(t, exe, res.Output, []int{240, 255, 270, 285})
+	want := []string{"14/14", "6/6", "6/6", "6/6"} // border light blue, background blue
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("left/right border colours on lines 240, 255, 270, 285: %v, want %v", got, want)
+	}
+}
+
+// sideBorders runs prg in VICE for a few seconds and returns, for each
+// raster line, the colours of one pixel in the left and one in the right
+// side border as "left/right" (palette indices 0-15).
+func sideBorders(t *testing.T, exe, prg string, lines []int) []string {
+	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir()}
+	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: prg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop()
+	time.Sleep(4 * time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	d, err := s.Client().DisplayGet(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, h := int(d.DebugWidth), int(d.DebugHeight)
+	x0, y0 := int(d.InnerX), int(d.InnerY)-1 // the text area starts on line 51
+	var out []string
+	for _, l := range lines {
+		y := y0 + l - 51
+		xl, xr := x0-16, x0+int(d.InnerWidth)+16
+		if y < 0 || y >= h || xl < 0 || xr >= w || len(d.Pixels) < w*h {
+			t.Fatalf("line %d is outside the %dx%d picture", l, w, h)
+		}
+		out = append(out, fmt.Sprintf("%d/%d", d.Pixels[y*w+xl]&15, d.Pixels[y*w+xr]&15))
+	}
+	return out
+}
+
 // sample stops n times at addr and returns the raster line and cycle of
 // each stop as "line:cycle".
 func sample(t *testing.T, exe, prg string, addr uint16, n int) []string {

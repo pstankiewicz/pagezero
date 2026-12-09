@@ -9,7 +9,7 @@ tags: raster, irq, vic-ii, border, sprites, demo effects
 machine: c64
 addresses: $d011, $d012, $d019-$d01a, $3fff, $0314-$0315
 mnemonics: and, ora
-related: raster-irq, sprite-basics, stable-raster
+related: raster-irq, sprite-basics, stable-raster, side-border
 
 == idea.en
 The VIC-II draws the upper and lower border with a flip-flop: it turns the border on when the raster reaches the last line of the text area and off when it reaches the first. Which lines those are depends on bit 3 of `$d011`: with 25 rows the border starts at line 251, with 24 rows at line 247. The VIC-II only compares; it does not remember that a line has passed.
