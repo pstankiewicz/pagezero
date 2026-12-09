@@ -3003,6 +3003,33 @@ function until its epilogue.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
 
+### 11.x VIC lines
+
+The dock tab **VIC lines** shows what the VIC-II is told on every raster line
+of one frame, and which code told it. It works in a VICE C64 or C128 session
+only; on the VIC-20, Plus/4, X16 and MEGA65 the tab is absent and the command
+says so. `Debug > Capture VIC-II Frame` (`debug.captureVICFrame`, also in the
+command palette) runs the program for one frame with a watchpoint on every
+store to $D000-$D3FF: each write stops the program for a moment, so the frame
+is exact but not real time. Your own breakpoints are off meanwhile and the
+program runs on afterwards. The capture stops at 2000 writes or 20 seconds
+and then says it was cut short.
+
+The strip at the top has one column per raster line: border colour, background
+colour, and below them a white mark for a line with a register write and a red
+one for a line where the program set the raster interrupt ($D012). Hover shows
+the registers of a line ($D011, $D016, $D018, the colours, bad line, sprites on
+the line); a click opens the source line of the first write on it. The table
+lists every line (or, with **Only writes**, every write) with the registers at
+the end of the line, the flags (bad line, interrupt line, sprites on the line)
+and the write: cycle, register, value, routine and source line. Click a row to
+open that code (the disassembly when the code has no source line). **Copy**
+puts the table on the clipboard as text.
+
+Limits: the interrupt line is known only where the program writes $D012 during
+the frame; a write by a read-modify-write instruction is read back from the
+register.
+
 ## 12. Profiler and raster timeline
 
 ![The raster timeline](https://raw.githubusercontent.com/pstankiewicz/pagezero/main/docs/images/timeline.png)

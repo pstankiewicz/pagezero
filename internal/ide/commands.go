@@ -114,6 +114,13 @@ const (
 	CmdTimelineCancel  Command = "timeline.cancel"
 	CmdTimelineClear   Command = "timeline.clear"
 
+	// The VIC-II frame view: record one frame of VIC register writes and
+	// show them per raster line with the code that made them; drop the
+	// result; copy it as text. They have no default key.
+	CmdCaptureVICFrame Command = "debug.captureVICFrame"
+	CmdVICClear        Command = "debug.clearVICFrame"
+	CmdVICCopy         Command = "debug.copyVICFrame"
+
 	// Code coverage: start a run, stop it (which reads which instructions
 	// ran and marks the lines in the gutter), drop the result, and show or
 	// hide the gutter markers. They have no default key.
@@ -329,6 +336,7 @@ var AllCommands = []Command{
 	CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,
 	CmdStopwatchReset, CmdMeasureFunction, CmdMeasureCancel,
 	CmdProfileStart, CmdProfileStop, CmdProfileSnapshot, CmdProfileClear, CmdProfileCopyCSV, CmdTimelineCapture, CmdTimelineCancel, CmdTimelineClear,
+	CmdCaptureVICFrame, CmdVICClear, CmdVICCopy,
 	CmdCoverageStart, CmdCoverageStop, CmdCoverageClear, CmdViewCoverage,
 	CmdGfxEditAtCaret, CmdGfxImport, CmdGfxOpen, CmdGfxExportPNG, CmdGfxExportPointers,
 	CmdGfxExportPRG, CmdGfxExportC, CmdGfxExportBins, CmdGfxNewTiles, CmdGfxNewFLI, CmdGfxConvertFLI,

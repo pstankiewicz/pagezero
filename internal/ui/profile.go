@@ -33,6 +33,7 @@ func (s *state) registerProfileCommands() {
 	s.disp.On(ide.CmdTimelineCancel, s.withProfiler(func(d *ide.Debug) { d.CancelTimeline() }))
 	s.disp.On(ide.CmdTimelineClear, s.timelineClear)
 	s.registerCoverageCommands()
+	s.registerVICCommands()
 }
 
 // withProfiler runs a profiler command on the debug session and shows the
