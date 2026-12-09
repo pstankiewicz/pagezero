@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"pagezero/internal/vice/binmon"
@@ -39,6 +40,8 @@ type Driver struct {
 	// idle state is written too.
 	injected bool
 	lastHit  uint32
+	// IRQHits counts the stops at the end of the KERNAL IRQ.
+	IRQHits int
 }
 
 var _ Machine = (*Driver)(nil)
@@ -105,33 +108,64 @@ func (d *Driver) drainEvents() {
 	}
 }
 
-// Boot starts the program (a PRG file) and stops at entry: frame 0.
-func (d *Driver) Boot(ctx context.Context, prg string, entry uint16) error {
-	cp, err := d.c.CheckpointSet(ctx, binmon.CheckpointSpec{Start: entry, End: entry, Op: binmon.OpExec, Stop: true, Enabled: true})
-	if err != nil {
+// maxBootFrames bounds the wait for the BASIC prompt after the power cycle
+// (it comes after about 120 frames).
+const maxBootFrames = 600
+
+// Boot power cycles the machine, runs it frame by frame until the BASIC
+// prompt shows, puts the program (the bytes of a PRG file) into memory and
+// sets the program counter to entry. That stop is frame 0.
+//
+// The program is not started with VICE's autostart: its timing depends on
+// the host (measured: the jiffy clock at the program's start differed by up
+// to 8 between runs), so a replay would not be cycle for cycle the same as
+// the recording. Counting frames from the power cycle and injecting the
+// program makes every start identical.
+func (d *Driver) Boot(ctx context.Context, prg []byte, entry uint16) error {
+	if len(prg) < 3 {
+		return errors.New("gametest: the program file is empty")
+	}
+	load := int(prg[0]) | int(prg[1])<<8
+	end := load + len(prg) - 2
+	if end > 0xD000 {
+		return errors.New("gametest: the program reaches $D000; only programs in RAM below the I/O area can be tested")
+	}
+	if err := d.c.Reset(ctx, binmon.ResetHard); err != nil {
 		return err
 	}
 	d.drainEvents()
-	if err := d.c.Autostart(ctx, prg, true); err != nil {
+	d.atZero = false
+	if err := d.ensureFrameCP(ctx); err != nil {
 		return err
 	}
-	if err := d.c.Resume(ctx); err != nil {
-		return err
-	}
-	for {
-		if err := d.waitStop(ctx); err != nil {
+	for i := 0; ; i++ {
+		if i > maxBootFrames {
+			return errors.New("gametest: the BASIC prompt did not come up after the reset")
+		}
+		if err := d.NextFrame(ctx); err != nil {
 			return err
 		}
-		if d.lastHit == cp.Number {
+		scr, err := d.Read(ctx, 0x0400, 1000)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(ScreenText(scr), "ready.") {
 			break
 		}
-		if err := d.c.Resume(ctx); err != nil {
+	}
+	if err := d.c.MemorySet(ctx, binmon.MemMain, 0, uint16(load), prg[2:], false); err != nil {
+		return err
+	}
+	// The end of the program for BASIC (start of variables, arrays and free
+	// memory) and for the loader.
+	e := []byte{byte(end), byte(end >> 8)}
+	for _, a := range []uint16{0x2D, 0x2F, 0x31, 0xAE} {
+		if err := d.c.MemorySet(ctx, binmon.MemMain, 0, a, e, false); err != nil {
 			return err
 		}
 	}
-	_ = d.c.CheckpointDelete(ctx, cp.Number)
-	d.atZero = false
-	return nil
+	_, err := d.c.RegistersSet(ctx, binmon.MemMain, []binmon.RegisterValue{{ID: d.ids["PC"], Value: entry}})
+	return err
 }
 
 // BootSnapshot restores a VICE snapshot; the state it holds is frame 0.
@@ -178,6 +212,7 @@ func (d *Driver) runTo(ctx context.Context, cond string) error {
 		case d.lastHit == d.frameC && d.frameC != 0:
 			return nil
 		case d.irqC != 0 && d.lastHit == d.irqC:
+			d.IRQHits++
 			if err := d.applyJoy(ctx); err != nil {
 				return err
 			}
@@ -197,15 +232,15 @@ func (d *Driver) NextFrame(ctx context.Context) error {
 	}
 	if !d.atZero {
 		// Not on line 0: the next frame boundary is the next time it is reached.
-		if err := d.runTo(ctx, "RL == 0"); err != nil {
+		if err := d.runTo(ctx, "RL == $0"); err != nil {
 			return err
 		}
 	} else {
 		// On line 0: leave it first, or the next instruction would hit again.
-		if err := d.runTo(ctx, "RL != 0"); err != nil {
+		if err := d.runTo(ctx, "RL != $0"); err != nil {
 			return err
 		}
-		if err := d.runTo(ctx, "RL == 0"); err != nil {
+		if err := d.runTo(ctx, "RL == $0"); err != nil {
 			return err
 		}
 	}
