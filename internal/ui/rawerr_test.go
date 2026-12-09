@@ -22,6 +22,7 @@ var rawErrorUses = map[string]int{
 	"memmap.go":     1,
 	"music.go":      2,
 	"preview.go":    3,
+	"prgproject.go": 1, // the text of the OS or of the build tool
 	"sid_panel.go":  2,
 }
 

@@ -78,7 +78,7 @@ func (h *harness) waitFor(what string, cond func() bool) {
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	h.t.Fatalf("timed out waiting for %s; status %q", what, h.s.status)
+	h.t.Fatalf("timed out waiting for %s; status %q busy=%v root=%v", what, h.s.status, h.s.prgp.busy, h.s.exp.root)
 }
 
 // waitLoaded runs frames until the project the window was started with has

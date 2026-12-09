@@ -29,6 +29,7 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdFileNewProject, s.openNewProject)
 	d.On(ide.CmdFileOpen, s.dlgOpenFile)
 	d.On(ide.CmdFileOpenFolder, s.dlgOpenFolder)
+	d.On(ide.CmdFilePrgToProject, s.prgProjectStart)
 	d.On(ide.CmdFileSave, s.saveActive)
 	d.On(ide.CmdFileSaveAs, s.saveAsCurrent)
 	d.On(ide.CmdFileSaveAll, func() {

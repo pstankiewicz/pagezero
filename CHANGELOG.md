@@ -34,6 +34,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   click to open the code, hover, only-writes filter, copy as text. Capped at
   2000 writes and 20 s.
 
+- File > Open .prg as Project: turns a program file into an editable project
+  that builds back to the same bytes (built-in assembler, ACME or 64tass; a
+  pure BASIC program becomes a `.bas` project). The code is found from the
+  SYS targets and the interrupt vectors the code installs, labels and the
+  names of the memory documentation (`CHROUT`, `EXTCOL`) are added, the rest
+  is data, and the project is built and compared with the original. An
+  optional trace in VICE (profiler) marks the instructions that ran as
+  code. The machine is guessed (C64, VIC-20, Plus/4, C128, X16) or chosen.
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457
   for Windows and macOS). The MEGA65 ROM is the user's own
@@ -49,7 +57,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - Fast boot of guest languages (Logo, COMAL 80, durexForth, Oxford Pascal):
   VICE runs at a 10000 percent speed limit while the interpreter boots and
   reads your program, and the limit goes back to 100 percent before the
-  program starts (for Logo: before the `start` line). Setting
+  program starts (for Logo: before the `start` line); the boot is muted and
+  the sound comes back with the speed unless `sound` is off. Setting
   `[emulator] fast_guest_boot` (default on; also in the settings dialog).
   Measured with real disks: Logo banner after 1 min 45 s without it, 11 s
   with it; COMAL 80 4.0 s against 2.0 s.
