@@ -122,3 +122,5 @@ func TestExtractIsSafe(t *testing.T) {
 		}
 	}
 }
+
+func defaultSettings() settings.Settings { return settings.Default() }

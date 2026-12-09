@@ -1,27 +1,3 @@
-=== pagezero.toml
-name = "disk-load"
-machine = "c64"
-
-# The disk comes first: Run starts the first target. It holds the program
-# "LOADER" (first, so it is the one that starts) and the data file "TEXT".
-[[targets]]
-name = "disk"
-language = "disk"
-output = "build/disk-load.d64"
-disk_name = "DISK LOAD"
-programs = [{ target = "loader", name = "LOADER" }, { target = "text", name = "TEXT" }]
-
-[[targets]]
-name = "loader"
-language = "asm"
-assembler = "zpasm"
-sources = ["src/main.asm"]
-
-[[targets]]
-name = "text"
-language = "asm"
-assembler = "zpasm"
-sources = ["src/text.asm"]
 === README.md
 # Loading from disk
 
@@ -41,6 +17,32 @@ Things to try:
   `files = [...]` in the disk target
 - read a SEQ text file byte by byte: `OPEN`, `CHKIN` and `CHRIN`
 - check the drive status with the command channel (file 15)
+=== pagezero.toml
+name = "disk-load"
+machine = "c64"
+
+# The disk comes first: Run starts the first target. It holds the program
+# "loader" (first, so it is the one that starts) and the data file "text".
+# Names are typed in lower case: the writer stores them as the PETSCII capitals that a
+# program asks for with !text "TEXT".
+[[targets]]
+name = "disk"
+language = "disk"
+output = "build/disk-load.d64"
+disk_name = "disk load"
+programs = [{ target = "loader", name = "loader" }, { target = "text", name = "text" }]
+
+[[targets]]
+name = "loader"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/main.asm"]
+
+[[targets]]
+name = "text"
+language = "asm"
+assembler = "zpasm"
+sources = ["src/text.asm"]
 === src/main.asm
 ; Loading a file from disk with the KERNAL
 ;
