@@ -73,6 +73,8 @@ var (
 	// X16 is the BASIC of the Commander X16: BASIC V2 and the X16's words
 	// behind the prefix $CE (see machine_x16.go).
 	X16 = newMachineDialect("x16", "X16 BASIC", []string{"cx16", "commanderx16", "basicx16"}, &machine.X16, tableX16)
+	// BASIC65 is the BASIC of the MEGA65 (see machine_basic65.go).
+	BASIC65 = newMachineDialect("basic65", "BASIC 65", []string{"65", "mega65", "basic10", "c65"}, &machine.MEGA65, table65)
 )
 
 func newMachineDialect(id, name string, aliases []string, p *machine.Profile, t *machineTable) *Dialect {
@@ -80,7 +82,7 @@ func newMachineDialect(id, name string, aliases []string, p *machine.Profile, t 
 }
 
 // Dialects lists every dialect, V2 first.
-func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo, BASIC35, BASIC7, X16} }
+func Dialects() []*Dialect { return []*Dialect{V2, Simons, TSB, TSBneo, BASIC35, BASIC7, X16, BASIC65} }
 
 // DialectByID finds a dialect by its ID or one of its aliases (case is
 // ignored).

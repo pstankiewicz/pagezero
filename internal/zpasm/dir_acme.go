@@ -222,13 +222,13 @@ func acmeCPU(a *asm, c *dctx) int32 {
 		name += t.Text
 	}
 	if name == "" {
-		a.errTok(st.OpTok, "usage: !cpu 6502 (or 6510, 65c02, w65c02)")
+		a.errTok(st.OpTok, "usage: !cpu 6502 (or 6510, 65c02, w65c02, m65)")
 		return c.i + 1
 	}
 	if v, ok := m6502.ParseCPU(name); ok {
 		a.cpu = v
 	} else {
-		a.errTok(&st.Args[0], "zpasm supports the NMOS 6502/6510 (illegal opcodes included), the 65C02 and the WDC 65C02 (w65c02)")
+		a.errTok(&st.Args[0], "zpasm supports the NMOS 6502/6510 (illegal opcodes included), the 65C02, the WDC 65C02 (w65c02) and the MEGA65's 45GS02 (m65)")
 	}
 	return c.i + 1
 }

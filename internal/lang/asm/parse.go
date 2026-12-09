@@ -546,6 +546,9 @@ func AddressingModeCPU(cpu m6502.Variant, mnemonic, operand string, symbols map[
 	}
 	has := func(m m6502.Mode) bool { _, ok := in.ModeOf(m); return ok }
 	if in.Branch {
+		if has(m6502.RelativeWord) { // the 45GS02's LBNE, BSR
+			return m6502.RelativeWord, true
+		}
 		return m6502.Relative, true
 	}
 	o := stripSpace(operand)
@@ -562,9 +565,22 @@ func AddressingModeCPU(cpu m6502.Variant, mnemonic, operand string, symbols map[
 		return m6502.Accumulator, true
 	}
 	if o[0] == '#' {
+		if !has(m6502.Immediate) && has(m6502.ImmediateWord) { // PHW #nnnn
+			return m6502.ImmediateWord, true
+		}
 		return m6502.Immediate, has(m6502.Immediate)
 	}
 	low := strings.ToLower(o)
+	switch { // the 45GS02's modes
+	case low[0] == '[' && strings.HasSuffix(low, "],z"):
+		return m6502.FlatIndirectZ, has(m6502.FlatIndirectZ)
+	case low[0] == '[' && strings.HasSuffix(low, "]"):
+		return m6502.FlatIndirect, has(m6502.FlatIndirect)
+	case low[0] == '(' && strings.HasSuffix(low, ",sp),y"):
+		return m6502.StackIndirectY, has(m6502.StackIndirectY)
+	case low[0] == '(' && strings.HasSuffix(low, "),z"):
+		return m6502.IndirectZPZ, has(m6502.IndirectZPZ)
+	}
 	if has(m6502.ZeroPageRelative) { // BBR0 zp,label
 		return m6502.ZeroPageRelative, strings.IndexByte(o, ',') > 0
 	}

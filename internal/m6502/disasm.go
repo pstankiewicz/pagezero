@@ -156,6 +156,11 @@ func DisassembleCPU(cpu Variant, mem []byte, addr uint16, n int, labels func(uin
 			continue
 		}
 		op := table[mem[off]]
+		if cpu == M45GS02 {
+			if p, ok := prefixedAt(mem[off:]); ok {
+				op = p
+			}
+		}
 		size := int(op.Size)
 		if off+size > len(mem) { // cut short
 			decodeData(&in, mem[off:])
@@ -165,13 +170,14 @@ func DisassembleCPU(cpu Variant, mem []byte, addr uint16, n int, labels func(uin
 		}
 		in.Op, in.Size = op, size
 		copy(in.Bytes[:], mem[off:off+size])
+		pre := len(PrefixBytes(op.Prefix))
 		var lo, word uint16
-		if size > 1 {
-			lo = uint16(mem[off+1])
+		if size-pre > 1 {
+			lo = uint16(mem[off+pre+1])
 			word = lo
 		}
-		if size == 3 {
-			word = lo | uint16(mem[off+2])<<8
+		if size-pre == 3 {
+			word = lo | uint16(mem[off+pre+2])<<8
 		}
 		in.Operand = word
 		in.Text = formatInstr(&in, pc, lo, word, name)
@@ -333,6 +339,18 @@ func formatInstr(in *Instr, pc, lo, word uint16, name func(uint16) (string, bool
 	case ZeroPageRelative:
 		zp := addr(lo, true)
 		operand = zp + "," + addr(pc+3+uint16(int16(int8(word>>8))), false)
+	case IndirectZPZ:
+		operand = "(" + addr(lo, true) + "),Z"
+	case StackIndirectY:
+		operand = "(" + hex2(lo) + ",SP),Y"
+	case RelativeWord:
+		operand = addr(pc+2+word, false)
+	case ImmediateWord:
+		operand = "#" + hex4(word)
+	case FlatIndirectZ:
+		operand = "[" + addr(lo, true) + "],Z"
+	case FlatIndirect:
+		operand = "[" + addr(lo, true) + "]"
 	}
 	if operand == "" {
 		return op.Mnemonic
