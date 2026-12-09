@@ -74,6 +74,7 @@ var all = []Template{
 	{ID: "c-oscar64", dir: "c", Needs: "oscar64", vars: map[string]string{"@COMPILER@": "oscar64"}},
 	{ID: "c-llvm-mos", dir: "c", Needs: "llvm-mos", vars: map[string]string{"@COMPILER@": "llvm-mos"}},
 	{ID: "prog8", dir: "prog8", Needs: "prog8c"},
+	{ID: "rascal", dir: "rascal", Needs: "trse"},
 	{ID: "intro", dir: "intro"},
 	{ID: "cart-8k", dir: "cart-8k"},
 	{ID: "cart-easyflash", dir: "cart-easyflash"},

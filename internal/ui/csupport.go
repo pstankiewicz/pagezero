@@ -464,6 +464,10 @@ func (s *state) csShowCheck(od *openDoc, diags []toolchain.Diagnostic) {
 		if x.Line < 1 {
 			continue
 		}
+		tool := "cc65"
+		if x.Tool != "" {
+			tool = x.Tool
+		}
 		if d.lines == nil {
 			d.lines = map[int][]view.Squiggle{}
 		}
@@ -473,7 +477,7 @@ func (s *state) csShowCheck(od *openDoc, diags []toolchain.Diagnostic) {
 		}
 		d.lines[x.Line-1] = append(d.lines[x.Line-1], view.Squiggle{Start: start, End: end, Severity: sq})
 		if rel != "" {
-			d.probs = append(d.probs, problems.Problem{File: rel, Line: x.Line, Col: x.Col, Severity: sev, Message: x.Message, Tool: "cc65"})
+			d.probs = append(d.probs, problems.Problem{File: rel, Line: x.Line, Col: x.Col, Severity: sev, Message: x.Message, Tool: tool})
 		}
 	}
 	if len(d.probs) == 0 && len(d.lines) == 0 {
