@@ -593,6 +593,61 @@ func TestFLIInVICE(t *testing.T) {
 	}
 }
 
+// The players run from the interrupt: after a few seconds, at play, every
+// voice has read past its first note and its control register holds its
+// waveform (the monitor reads the last write).
+func TestMusicPlayerInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, tc := range []struct {
+		step  string
+		pos   []uint16 // the position of each voice
+		ctrl  []uint16 // its control register
+		waves []byte
+	}{
+		{"01", []uint16{0xfb}, []uint16{0xd404}, []byte{0x20}},
+		{"02", []uint16{0x02, 0x03, 0x04}, []uint16{0xd404, 0xd40b, 0xd412}, []byte{0x40, 0x20, 0x10}},
+	} {
+		t.Run(tc.step, func(t *testing.T) {
+			p := extractStep(t, c.Get("music-player"), tc.step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			l, ok := res.Debug.Lookup("play")
+			if !ok {
+				t.Fatal("no label play")
+			}
+			stops(t, exe, res.Output, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+				get := func(a uint16) byte {
+					m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: a, End: a})
+					if err != nil || len(m) != 1 {
+						t.Fatalf("read $%04X: %v", a, err)
+					}
+					return m[0]
+				}
+				for v := range tc.pos {
+					if p := get(tc.pos[v]); p < 2 {
+						t.Fatalf("voice %d at position %d", v+1, p)
+					}
+					if w := get(tc.ctrl[v]); w&^1 != tc.waves[v] {
+						t.Fatalf("voice %d control $%02X, want $%02X with the gate on or off", v+1, w, tc.waves[v])
+					}
+				}
+				return ""
+			})
+		})
+	}
+}
+
 // grab runs prg in VICE for a few seconds and returns the colour (0-15) of
 // a pixel by raster line and X inside the text area (negative or above 319
 // for the side borders).
