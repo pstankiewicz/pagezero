@@ -41,6 +41,8 @@ func TestRealVICEDurexForth(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Disk8 = d64
+	cfg.Warp = os.Getenv("PAGEZERO_SLOW_BOOT") == "" // the fast boot of the IDE
+	began := time.Now()
 	s, err := Launch(context.Background(), cfg, Program{})
 	if err != nil {
 		t.Fatal(err)
@@ -53,10 +55,18 @@ func TestRealVICEDurexForth(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("banner seen: %v", seen)
+	if cfg.Warp {
+		if err := SetWarp(ctx, s.Client(), false); err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Client().Resume(ctx)
+	}
+	t.Logf("banner and keys typed after %v (fast boot %v)", time.Since(began).Round(time.Millisecond), cfg.Warp)
 	for {
 		v, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xD020, End: 0xD020})
 		_ = s.Client().Resume(ctx)
 		if err == nil && v[0]&0x0F == 5 {
+			t.Logf("border green after %v", time.Since(began).Round(time.Millisecond))
 			return
 		}
 		select {

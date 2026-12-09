@@ -90,6 +90,11 @@ type Deps struct {
 	// emulator shows its banner (ready, lower case) and types keys into it;
 	// timeout bounds the wait (0: guestReadyWait).
 	TypeGuest func(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error
+	// SetWarp turns the warp mode of a running emulator on or off;
+	// WaitSettled waits until the screen stops changing (the program
+	// has been read), at most max.
+	SetWarp     func(ctx context.Context, s Session, on bool) error
+	WaitSettled func(ctx context.Context, s Session, max time.Duration) error
 	// ResetMachine soft-resets a running emulator (Restart Program).
 	ResetMachine func(ctx context.Context, s Session) error
 	// SetSound turns the sound of a running emulator on or off.
@@ -114,6 +119,8 @@ func DefaultDeps() Deps {
 	return Deps{
 		ResetMachine: resetMachine,
 		SetSound:     setSound,
+		SetWarp:      setWarp,
+		WaitSettled:  waitSettled,
 		Resume:       resumeMachine,
 		ReadWindow:   readWindow,
 		LoadWindow:   func(m string) vice.Geometry { return LoadWindow(uc.WindowPath(), m) },
@@ -147,6 +154,10 @@ func DefaultDeps() Deps {
 // guestReadyWait bounds the wait for the interpreter's banner; after it the
 // keys are typed anyway.
 const guestReadyWait = 15 * time.Second
+
+// guestSettleMax bounds the wait for the program of a guest language to be
+// read before the start line is typed.
+const guestSettleMax = 90 * time.Second
 
 func typeGuest(ctx context.Context, s Session, ready, keys string, timeout time.Duration) error {
 	t, ok := s.(interface {
@@ -782,7 +793,7 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 			}
 		}
 	}
-	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, TextMonitor: job.Debug, SIDChips: chips,
+	cfg := vice.Config{Exe: exe, WarpUntilStart: set.Emulator.WarpUntilStart, Warp: res.Guest != nil && set.Emulator.FastGuestBoot && c.deps.SetWarp != nil, TextMonitor: job.Debug, SIDChips: chips,
 		ConfirmOnExit: set.Emulator.ConfirmOnExit, Mute: !set.Emulator.Sound}
 	trackWindow := set.Emulator.RememberWindow && c.deps.ReadWindow != nil
 	if trackWindow && c.deps.LoadWindow != nil {
@@ -1039,6 +1050,20 @@ func (c *Controller) run(ctx context.Context, job Job) func(*Status) {
 		}
 		if err == nil {
 			err = c.deps.TypeGuest(ctx, sess, g.Ready, g.Keys, g.Timeout)
+		}
+		// The boot ran in warp (cfg.Warp). With a start line of its own, wait
+		// until the program has been read; then back to normal speed.
+		if err == nil && cfg.Warp {
+			if g.Last != "" && c.deps.WaitSettled != nil {
+				_ = c.deps.WaitSettled(ctx, sess, guestSettleMax)
+			}
+			err = c.deps.SetWarp(ctx, sess, false)
+			if err == nil {
+				err = resumeMachine(ctx, sess)
+			}
+		}
+		if err == nil && g.Last != "" {
+			err = c.deps.TypeGuest(ctx, sess, "", g.Last, time.Millisecond)
 		}
 		c.mon.Unlock()
 		if err != nil {

@@ -30,6 +30,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   and Polish. Run only: PageZero's debugger, C and ca65 are refused for the
   MEGA65.
 
+- Fast boot of guest languages (Logo, COMAL 80, durexForth, Oxford Pascal):
+  VICE runs at a 10000 percent speed limit while the interpreter boots and
+  reads your program, and the limit goes back to 100 percent before the
+  program starts (for Logo: before the `start` line). Setting
+  `[emulator] fast_guest_boot` (default on; also in the settings dialog).
+  Measured with real disks: Logo banner after 1 min 45 s without it, 11 s
+  with it; COMAL 80 4.0 s against 2.0 s.
 - Pascal for the C64 (`.pas`; target `language = "pascal"`, `dialect =
   "oxford"` (default) or `"pascal64"`; C64 only). Oxford Pascal (Limbic
   Systems, 1984) runs inside the emulator as a guest language: the disk you

@@ -30,8 +30,8 @@ func TestBuildLogoDiskAndKeys(t *testing.T) {
 	if g == nil || g.Image != "logo" || !g.ImageDisk || len(g.Boot) != 1 || g.Ready != "welcome to logo" {
 		t.Fatalf("guest %+v", g)
 	}
-	if want := "SETDISK 9\nREAD \"MAIN\nSQUARE\n"; g.Keys != want {
-		t.Errorf("keys %q want %q", g.Keys, want)
+	if want := "SETDISK 9\nREAD \"MAIN\n"; g.Keys != want || g.Last != "SQUARE\n" {
+		t.Errorf("keys %q last %q, want %q and the start line", g.Keys, g.Last, want)
 	}
 	img, err := os.ReadFile(res.Output)
 	if err != nil {

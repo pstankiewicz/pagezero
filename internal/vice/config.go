@@ -63,6 +63,11 @@ type Config struct {
 	// plugin does.
 	WarpUntilStart bool
 
+	// Warp starts the emulator at FastSpeed percent (-speed); the guest
+	// boot of the IDE sets the limit back to 100 % through the monitor (see
+	// SetWarp) once the program starts.
+	Warp bool
+
 	// SoundDevice is passed as -sounddev when not empty. Tests use "dummy";
 	// VICE can hang in audio initialisation on machines without a device.
 	SoundDevice string
@@ -362,6 +367,12 @@ func (c Config) args(port, textPort int, p Program) []string {
 		model = c.Model
 	}
 	a = append(a, "-model", model, "+warp", "-raminitrandomchance", "0")
+	if c.Warp {
+		// VICE 3.10 has no resource to turn warp on or off while it runs;
+		// the speed limit does the same (measured: 0 is refused, 10000
+		// percent runs 13 times faster than real time on a laptop).
+		a = append(a, "-speed", strconv.Itoa(FastSpeed))
+	}
 	if c.Memory != "" && ValidMemory(c.Memory) {
 		a = append(a, "-memory", c.Memory)
 	}
