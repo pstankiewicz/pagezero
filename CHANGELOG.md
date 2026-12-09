@@ -12,6 +12,15 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The Plus/4 and the C128 (C128 mode) are real targets (`machine = "plus4"`,
+  `machine = "c128"`): projects build BASIC 3.5 at `$1001` or BASIC 7.0 at
+  `$1C01` by default and run in VICE's `xplus4` or `x128` (`+go64`) with the
+  debugger; four new templates (BASIC and machine code for each); memory
+  documentation of every cell in English and Polish (zero page, memory map,
+  ROM jump tables, TED, VIC-IIe extras, MMU, VDC ports, SID, CIAs) for F1,
+  hover, the I/O panel and register completion; settings `vice_plus4` and
+  `vice_c128`. What only a C64 has is off in these projects, as on the
+  VIC-20.
 - Seven new tutorials (ten in all, listed from the easiest): Every memory
   cell explained, Cycles and the raster budget, Characters and a screen, 6502
   unit tests, Ship it (disk image, `.prg` inspector, package), Debugger

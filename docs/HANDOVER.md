@@ -52,8 +52,12 @@ first. User-facing facts are in the [manual](manual.md) and the
 - All phases of the spec roadmap (F0 to F5) are done; the spec's last section
   lists the open questions. The per-requirement status of 1.0 is in
   [`audit-1.0.md`](audit-1.0.md).
-- Not done, by decision: running the Plus/4 and the C128 (syntax-only
-  profiles); they come later.
+- Plus/4 and C128 (C128 mode) are runnable targets since f13-machines
+  (`internal/plus4`, `internal/c128`, profiles in
+  `internal/machine/plus4c128.go`, memdoc data in
+  `internal/memdoc/data/{plus4,c128}`). Not modelled: TED cycle stealing,
+  the C128's 2 MHz mode, VDC screen and Z80; banking is shown as the
+  power-on configuration plus a note.
 
 ## Working rules
 
@@ -146,7 +150,7 @@ test fixtures, not documentation images.
 | Editor | `internal/editor` (buffer, view, multi-carets, folding, minimap, `vim`), `internal/syntax`, `internal/langedit`, `internal/format`, `internal/search` |
 | Languages | `internal/lang` (BASIC V2, `sbasic`, dialects), `internal/zpasm`, `internal/asmshare`, `internal/asmtest` (6502 unit tests), `internal/m6502`, `internal/toolchain`, `internal/build`, `internal/preview`, `internal/gutter`, `internal/lsp`, `internal/cheaders`, `internal/problems` |
 | Debugger and VICE | `internal/vice`, `internal/debugger`, `internal/debuginfo`, `internal/profiler`, `internal/heat`, `internal/snapshot`, `internal/watch`, `internal/c64` |
-| Machines | `internal/machine` (profiles: C64, VIC-20 runnable; Plus/4, C128 syntax-only), `internal/vic20` (VIC-20 layout per expansion, VIC and VIA registers, memory names) |
+| Machines | `internal/machine` (profiles: C64, VIC-20, Plus/4, C128, all runnable), `internal/vic20` (VIC-20 layout per expansion, VIC and VIA registers, memory names), `internal/plus4` (TED, ACIA, 6529 latches, memory names), `internal/c128` (MMU, VDC ports, VIC-IIe extras, memory names) |
 | Memory documentation | `internal/memdoc`, `internal/addrref`, `internal/memmap`, `internal/symidx`, `internal/helpref` |
 | Graphics | `internal/gfx` (models and converters, tile maps), `internal/tilegen` (`[[tiles]]` exports), `internal/ui/gfxed` (editors) |
 | Music and SID | `internal/sid` (engine, cgo), `internal/sidplay`, `internal/sidregs`, `internal/audio`, `internal/music`, `internal/sfx`, `internal/hvsc`, `internal/vicerom` |
