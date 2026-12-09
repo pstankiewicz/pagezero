@@ -98,6 +98,10 @@ func (s *state) coverageSync(ds ide.DebugStatus, info *debuginfo.Info) {
 // coverageDone writes the LCOV file and says what the run found.
 func (s *state) coverageDone(rep *coverage.Report) {
 	code, ran := rep.Total()
+	if code == 0 {
+		s.status = s.tr.T("cov_nocode")
+		return
+	}
 	data := map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code}
 	if p := s.ws.Project; p != nil {
 		if err := writeCoverageFile(p.Root, rep); err != nil {
@@ -170,7 +174,10 @@ func (s *state) layoutCoverage(pp *dockPainter, r image.Rectangle) {
 		status, c = s.tr.T("cov_running"), colChanged
 	case rep != nil:
 		code, ran := rep.Total()
-		status = s.tr.TF("cov_total", map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code})
+		status = s.tr.T("cov_nocode")
+		if code > 0 {
+			status = s.tr.TF("cov_total", map[string]any{"Percent": strconv.FormatFloat(rep.Percent(), 'f', 1, 64), "Ran": ran, "Code": code})
+		}
 		switch {
 		case s.keep.covStale:
 			status, c = status+" "+s.tr.T("cov_stale"), colError

@@ -153,6 +153,26 @@ func TestCollectCaps(t *testing.T) {
 	}
 }
 
+// CollectAll reads every function that ran (coverage needs the cold ones),
+// Collect only the hottest.
+func TestCollectAllReadsEveryFunction(t *testing.T) {
+	var flat strings.Builder
+	flat.WriteString("        Total      %          Self      %\n------------- ------ ------------- ------\n")
+	r := &fakeRunner{answers: map[string]string{}}
+	for i := 0; i < 300; i++ {
+		fmt.Fprintf(&flat, "%13d %5.1f%% %13d %5.1f%% %04x\n", 1000-i, 0.1, 1000-i, 0.1, 0x1000+i)
+	}
+	fmt.Fprintf(&flat, "%13d %5.1f%% %13d %5.1f%% ROOT\n", 1000000, 100.0, 0, 0.0)
+	r.answers["prof flat 1000"] = flat.String()
+	p, err := CollectAll(context.Background(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Truncated || len(r.cmds) != 1+300 {
+		t.Fatalf("truncated %v, %d commands", p.Truncated, len(r.cmds))
+	}
+}
+
 func TestIsPlayerName(t *testing.T) {
 	yes := []string{"music_play", "musicPlay", "sid_play", "SIDPlay", "player", "irq.player", "play", "Music", "mus_irq", "tracker_tick"}
 	no := []string{"display", "playfield", "playground", "logic", "main", "update_sprites", "plays", "displayList", "sidebar", ""}
