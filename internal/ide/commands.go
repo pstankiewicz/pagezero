@@ -90,6 +90,11 @@ const (
 	// has a default key.
 	CmdRestartProgram  Command = "run.restart"
 	CmdToggleViceSound Command = "vice.toggleSound"
+	// CmdApplyChanges rebuilds and writes only the changed bytes into the
+	// running program, like hot reload, but refuses an unsafe change instead
+	// of restarting (the user may then choose Restart Program). No default
+	// key.
+	CmdApplyChanges Command = "run.applyChanges"
 
 	// The cycle stopwatch: CmdStopwatchReset zeroes it, CmdMeasureFunction
 	// measures the function at the caret (or the selected call-stack row) and
@@ -312,7 +317,7 @@ var AllCommands = []Command{
 	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
-	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
+	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
 	CmdAsmTestRun, CmdAsmTestClear,
 	CmdDebug, CmdContinue, CmdPause, CmdStepOver, CmdStepInto, CmdStepOut, CmdRunToCursor, CmdStepFrame, CmdRunToRaster, CmdStopOnBRK, CmdStopOnIRQ, CmdStopOnNMI, CmdToggleBreakpoint,
 	CmdHotReload, CmdHotReloadJump, CmdSnapshotSave, CmdSnapshotRestore, CmdSnapshotList,

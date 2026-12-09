@@ -118,6 +118,55 @@ func TestHotReloadKeyAndMenu(t *testing.T) {
 	}
 }
 
+// Apply Changes is in the Build menu; on a BASIC program it is refused, the
+// program is not restarted, and the strip offers Restart Program (no "apply
+// anyway": only the data rules can be overridden). The Problems panel keeps
+// an entry.
+func TestApplyChangesRefusalOffersRestart(t *testing.T) {
+	r := newDebugRig(t)
+	if r.s.cmdEnabled(ide.CmdApplyChanges) {
+		t.Fatal("enabled without a program")
+	}
+	r.s.applyChanges(false)
+	if !strings.Contains(r.s.status, "needs a running program") {
+		t.Fatalf("status %q", r.s.status)
+	}
+	r.startDebugging()
+	inBuild := false
+	for _, top := range r.s.menu.tops {
+		if top.title != r.s.tr.T("menu_build") {
+			continue
+		}
+		for _, it := range top.items() {
+			inBuild = inBuild || it.cmd == ide.CmdApplyChanges
+		}
+	}
+	if !inBuild || !r.s.cmdEnabled(ide.CmdApplyChanges) || r.s.cmdTitle(ide.CmdApplyChanges) != "Apply Changes to Running Program" {
+		t.Fatal("Apply Changes is not in the Build menu or is off")
+	}
+	r.s.disp.Do(ide.CmdApplyChanges)
+	r.waitFor("refused", func() bool { return strings.HasPrefix(r.s.status, "Changes not applied") })
+	if !strings.Contains(r.s.status, "BASIC") || r.s.ctl.Status().Kind != ide.KindReloadRefused {
+		t.Fatalf("status %q", r.s.status)
+	}
+	a := r.s.gfx.ask
+	if a == nil || len(a.buttons) != 2 || a.buttons[0].label != "Restart Program" || a.buttons[1].label != "Cancel" {
+		t.Fatalf("strip %+v", a)
+	}
+	found := false
+	for _, p := range r.s.ctl.Status().Diagnostics {
+		if p.Key == "hot_patch_refused" {
+			found = true
+			if msg, ok := r.s.diagMessage(p.Key, strings.Split(p.Arg, "\x1f")); !ok || !strings.Contains(msg, "BASIC") {
+				t.Fatalf("problem text %q", msg)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no Problems entry")
+	}
+}
+
 func TestSnapshotsTabListRenameNoteRestoreDelete(t *testing.T) {
 	r := newDebugRig(t)
 	seedSnapshots(t, r.s.ws.Project.Root, "first", "second", "third")

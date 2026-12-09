@@ -16,6 +16,7 @@ func (s *state) registerViceCommands() {
 	s.disp.On(ide.CmdHotReload, func() { s.hotReload(ide.ReloadOptions{Setting: true}) })
 	s.disp.On(ide.CmdHotReloadJump, s.askReloadJump)
 	s.disp.On(ide.CmdRestartProgram, s.restartProgram)
+	s.disp.On(ide.CmdApplyChanges, func() { s.applyChanges(false) })
 	s.disp.On(ide.CmdToggleViceSound, s.toggleViceSound)
 	s.disp.On(ide.CmdSnapshotSave, func() { s.saveSnapshot("") })
 	s.disp.On(ide.CmdSnapshotRestore, s.restoreLatestSnapshot)
@@ -31,6 +32,58 @@ func (s *state) hotReload(opt ide.ReloadOptions) {
 	default:
 		s.status = s.tr.TF("status_reload_no_session", s.runKeys())
 	}
+}
+
+// applyChanges saves the open files and writes what changed into the running
+// program (Apply Changes to Running Program). An unsafe change is refused; the
+// strip above the status bar then offers Restart Program (and, for data the
+// program writes to, to apply it anyway).
+func (s *state) applyChanges(force bool) {
+	if !s.ctl.SessionRunning() {
+		s.status = s.tr.TF("status_apply_no_session", s.runKeys())
+		return
+	}
+	if !s.saveAll() {
+		return
+	}
+	switch err := s.ctl.HotReload(ide.ReloadOptions{Strict: true, Force: force}); {
+	case err == nil:
+		s.applyAsk = true
+		s.poll()
+	case errors.Is(err, ide.ErrBusy):
+		s.status = s.tr.T("status_build_busy")
+	default:
+		s.status = s.tr.TF("status_apply_no_session", s.runKeys())
+	}
+}
+
+// applySaved is called after a project file was saved: with [run]
+// hot_reload_on_save the changes go into the running program at the next
+// poll (one apply for a burst of saves). A refusal is only reported.
+func (s *state) applySaved(od *openDoc) {
+	if s.relPath(od) != "" && s.ctl.SessionRunning() {
+		s.applyPending = true
+	}
+}
+
+// pollApply starts a pending apply on save; while a job runs it waits.
+func (s *state) pollApply() {
+	if !s.applyPending {
+		return
+	}
+	if err := s.ctl.ApplyOnSave(); !errors.Is(err, ide.ErrBusy) {
+		s.applyPending = false
+	}
+}
+
+// askApplyRefused offers what can be done about a refused change.
+func (s *state) askApplyRefused(r ide.ReloadInfo) {
+	btns := []askButton{{label: s.tr.T("apply_btn_restart"), act: s.restartProgram}}
+	if r.Reason.Forceable() {
+		btns = append(btns, askButton{label: s.tr.T("apply_btn_force"), act: func() { s.applyChanges(true) }})
+	}
+	btns = append(btns, askButton{label: s.tr.T("apply_btn_cancel"), act: func() {}})
+	s.ask(s.tr.TF("apply_ask_refused", map[string]any{"Why": s.reloadWhy(r)}), "", btns, nil)
 }
 
 // restartProgram resets the emulator and runs the last program again; with
@@ -171,8 +224,22 @@ func (s *state) snapshotErrText(err error) string {
 }
 
 // reloadWhy is the reason a hot reload was not possible.
-func (s *state) reloadWhy(r ide.ReloadReason) string {
-	switch r {
+func (s *state) reloadWhy(info ide.ReloadInfo) string {
+	data := map[string]any{"Name": info.Detail, "At": fmt.Sprintf("%04X", info.At), "To": fmt.Sprintf("%04X", info.To),
+		"From": fmt.Sprintf("%04X", info.At)}
+	switch info.Reason {
+	case ide.ReloadPacked:
+		return s.tr.T("reload_why_packed")
+	case ide.ReloadLabelMoved:
+		return s.tr.TF("reload_why_label", data)
+	case ide.ReloadPC:
+		return s.tr.TF("reload_why_pc", data)
+	case ide.ReloadIRQ:
+		return s.tr.TF("reload_why_irq", data)
+	case ide.ReloadWritable:
+		return s.tr.TF("reload_why_writable", data)
+	case ide.ReloadRuntimeData:
+		return s.tr.TF("reload_why_runtime", data)
 	case ide.ReloadBASIC:
 		return s.tr.T("reload_why_basic")
 	case ide.ReloadLoadAddress:
@@ -192,6 +259,12 @@ func (s *state) describeVice(st ide.Status) string {
 		r := st.Reload
 		data := map[string]any{"Bytes": r.Bytes, "Chunks": r.Chunks, "Addr": fmt.Sprintf("%04X", r.Jump)}
 		switch {
+		case r.Strict && r.Bytes == 0:
+			return s.tr.T("status_apply_nothing")
+		case r.Strict && r.Forced:
+			return s.tr.TF("status_apply_ok_forced", data)
+		case r.Strict:
+			return s.tr.TF("status_apply_ok", data)
 		case r.Bytes == 0 && !r.Jumped:
 			return s.tr.T("status_reload_nothing")
 		case r.Jumped:
@@ -199,7 +272,13 @@ func (s *state) describeVice(st ide.Status) string {
 		}
 		return s.tr.TF("status_reload_ok", data)
 	case ide.KindReloadRestarted:
-		return s.tr.TF("status_reload_restarted", map[string]any{"Why": s.reloadWhy(st.Reload.Reason)})
+		return s.tr.TF("status_reload_restarted", map[string]any{"Why": s.reloadWhy(st.Reload)})
+	case ide.KindReloadRefused:
+		if s.applyAsk {
+			s.applyAsk = false
+			s.askApplyRefused(st.Reload)
+		}
+		return s.tr.TF("status_apply_refused", map[string]any{"Why": s.reloadWhy(st.Reload)})
 	case ide.KindReloadFailed:
 		return s.tr.TF("status_reload_failed", map[string]any{"Err": s.errText(st.Err)})
 	case ide.KindSnapshotSaved:

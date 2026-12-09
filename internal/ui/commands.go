@@ -71,6 +71,7 @@ func (s *state) poll() {
 		}
 	}
 	s.pollDebug()
+	s.pollApply()
 	if err := s.ctl.MemoryError(); err != nil {
 		s.status = s.tr.TF("gfx_live_error", map[string]any{"Err": err})
 	}
@@ -98,6 +99,9 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	if !st.Busy {
+		s.applyAsk = false // only the outcome of the command asks
+	}
 	s.runtimePoll(st)
 	if st.Kind == ide.KindError && errors.Is(st.Err, pzbuild.ErrNeedsTrust) {
 		s.askTrustToBuild()
@@ -361,6 +365,8 @@ func (s *state) describe(st ide.Status) string {
 			path = "settings.toml"
 		}
 		return s.tr.TF("status_no_vice", map[string]any{"Key": st.SettingsKey, "Path": path})
+	case ide.KindReloadRefused:
+		return s.describeVice(st)
 	case ide.KindReloaded, ide.KindReloadRestarted, ide.KindReloadFailed,
 		ide.KindSnapshotSaved, ide.KindSnapshotRestored, ide.KindSnapshotFailed:
 		if st.Debug.Active && st.Debug.Stopped() {

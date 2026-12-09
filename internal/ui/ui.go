@@ -159,19 +159,22 @@ type state struct {
 	wsLoaded bool
 	wsCh     chan ide.Workspace
 
-	ctl     *ide.Controller
-	seq     uint64 // last controller status seen
-	diagSeq uint64
-	probs   *problems.List
-	panel   problemsPanel
-	prev    previewPanel
-	trust   trustState
-	lastJob jobKind  // the kind of the last build, run or debug asked for
-	mm      memmapUI // the memory map panel
-	mus     musicUI  // the music panel (music.go)
-	setd    settingsUI
-	dropTag struct{ _ byte } // receives dropped files (filedrop.go)
-	dropq   dropQueue        // files dropped from the OS (nativedrop.go)
+	ctl *ide.Controller
+	seq uint64 // last controller status seen
+	// applyAsk: the outcome of Apply Changes (the command) offers what to do
+	// about a refusal; applyPending: a saved file waits to be applied.
+	applyAsk, applyPending bool
+	diagSeq                uint64
+	probs                  *problems.List
+	panel                  problemsPanel
+	prev                   previewPanel
+	trust                  trustState
+	lastJob                jobKind  // the kind of the last build, run or debug asked for
+	mm                     memmapUI // the memory map panel
+	mus                    musicUI  // the music panel (music.go)
+	setd                   settingsUI
+	dropTag                struct{ _ byte } // receives dropped files (filedrop.go)
+	dropq                  dropQueue        // files dropped from the OS (nativedrop.go)
 	// afterLoad runs once the project being discovered is loaded (the files
 	// of a drop that also opened a folder).
 	afterLoad func()
