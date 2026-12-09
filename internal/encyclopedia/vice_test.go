@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,11 @@ func TestStepsRunInVICE(t *testing.T) {
 		{"charset", "02", 0x3000, []byte{0x3c, 0x42, 0xa5}},
 		{"zero-page-smc", "03", 0x3000, []byte{0x3c, 0x66}},
 		{"illegal-opcodes", "03", 0x00fb, []byte{5}},
+		{"bitmap-plot", "01", 0x2f04, []byte{0xff}}, // the axis, X 0-7
+		{"bitmap-plot", "02", 0x303c, []byte{0xff}}, // the axis, X 312-319
+		{"sid-basics", "01", 0xd404, []byte{0x10}},  // gate off (the monitor reads the last write)
+		{"sid-basics", "02", 0x00fb, []byte{7}},     // all seven notes played
+		{"sid-basics", "03", 0x00fb, []byte{0xff}},  // the sweep finished
 	}
 	for _, tc := range cases {
 		t.Run(tc.id+"/"+tc.step, func(t *testing.T) {
@@ -170,6 +176,148 @@ func TestMultiplexerInVICE(t *testing.T) {
 				}
 				return ""
 			})
+		})
+	}
+}
+
+// The double-buffered scroller flips to a complete back buffer: each time
+// flip is about to switch screens, the hidden screen holds rows 0-23 of
+// the shown one, one character to the left, and the shown screen alternates.
+func TestDoubleBufferInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	p := extractStep(t, catalogue(t).Get("smooth-scroll"), "02")
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	l, ok := res.Debug.Lookup("flip")
+	if !ok {
+		t.Fatal("no label flip")
+	}
+	fronts := stops(t, exe, res.Output, uint16(l.Addr), 4, func(ctx context.Context, c *binmon.Client) string {
+		get := func(lo, hi uint16) []byte {
+			m, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: lo, End: hi})
+			if err != nil || len(m) != int(hi-lo)+1 {
+				t.Fatalf("read $%04X: %v", lo, err)
+			}
+			return m
+		}
+		front := get(0xfb, 0xfb)[0]
+		shown, back := get(0x0400, 0x07e7), get(0x0c00, 0x0fe7)
+		if front == 1 {
+			shown, back = back, shown
+		}
+		for r := 0; r < 24; r++ {
+			for col := 0; col < 39; col++ {
+				if back[r*40+col] != shown[r*40+col+1] {
+					t.Fatalf("front %d: row %d column %d is $%02X, want $%02X", front, r, col, back[r*40+col], shown[r*40+col+1])
+				}
+			}
+		}
+		return fmt.Sprint(front)
+	})
+	for i := 1; i < len(fronts); i++ {
+		if fronts[i] == fronts[i-1] {
+			t.Fatalf("the shown screen did not alternate: %v", fronts)
+		}
+	}
+}
+
+// The KERNAL steps run from the disk image they build: at finish, step 01
+// has loaded "message" to row 10 ($fb = 0) and got error 4 for the missing
+// file ($fc); step 02 has saved row 10 and loaded it back to row 12.
+func TestKernalFilesInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("kernal-load-save"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			if filepath.Ext(res.Output) != ".d64" {
+				t.Fatalf("output %s, want the disk image", res.Output)
+			}
+			l, ok := res.Debug.Lookup("finish")
+			if !ok {
+				t.Fatal("no label finish")
+			}
+			stops(t, exe, res.Output, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+				st, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xfb, End: 0xfc})
+				if err != nil || len(st) != 2 {
+					t.Fatalf("read: %v", err)
+				}
+				scr, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x0400, End: 0x07e7})
+				if err != nil || len(scr) != 1000 {
+					t.Fatalf("read: %v", err)
+				}
+				row10, row12 := scr[400:440], scr[480:520]
+				if st[0] != 0 {
+					t.Fatalf("error %d", st[0])
+				}
+				switch step {
+				case "01":
+					if st[1] != 4 || row10[2] != 0x0c { // "l" of "loaded"
+						t.Fatalf("$fc = %d, row 10 % X", st[1], row10)
+					}
+				case "02":
+					if string(row10) != string(row12) || row10[3] != 0x13 { // "s" of "saved"
+						t.Fatalf("row 10 % X, row 12 % X", row10, row12)
+					}
+				}
+				return ""
+			})
+		})
+	}
+}
+
+// The border is opened on time: at the label opened (the store that
+// switches to 24 rows) the raster is on line 249 or 250 in 20 frames, after
+// the 24-row compare at 247 and before the 25-row one at 251.
+func TestOpenBorderInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	exe, err := exec.LookPath(vice.DefaultExeName())
+	if err != nil {
+		t.Skipf("%s is not on PATH", vice.DefaultExeName())
+	}
+	c := catalogue(t)
+	for _, step := range []string{"01", "02"} {
+		t.Run(step, func(t *testing.T) {
+			p := extractStep(t, c.Get("open-border"), step)
+			res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+				Settings: settings.Default(), Compilers: builtin.Compilers(),
+			})
+			if err != nil || !res.OK {
+				t.Fatalf("build: %v", err)
+			}
+			l, ok := res.Debug.Lookup("opened")
+			if !ok {
+				t.Fatal("no label opened")
+			}
+			for _, g := range sample(t, exe, res.Output, uint16(l.Addr), 20) {
+				if !strings.HasPrefix(g, "249:") && !strings.HasPrefix(g, "250:") {
+					t.Fatalf("$d011 written at line:cycle %s", g)
+				}
+			}
 		})
 	}
 }

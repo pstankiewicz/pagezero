@@ -163,6 +163,8 @@ start   ldx #62
 frame   lda #250            ; once a frame, below the picture
 -       cmp $d012
         bne -
+-       cmp $d012           ; and until that line is over, or a short
+        beq -               ; frame would come back to it at once
         lda xpos
         sta $d000
         lda xpos+1          ; bit 8 of X into bit 0 of $d010

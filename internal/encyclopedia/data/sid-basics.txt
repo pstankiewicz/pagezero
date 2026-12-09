@@ -1,0 +1,251 @@
+# Entry of the PageZero encyclopedia; the format is in docs/encyclopedia.md.
+id: sid-basics
+order: 60
+title.en: SID basics: a note, a tune, a sound effect
+title.pl: Podstawy SID: nuta, melodia, efekt dźwiękowy
+summary.en: The SID's voice registers: frequency, waveform and the gate bit, the ADSR envelope and the volume. One note, a short tune timed by the frame, and a laser sound made by sweeping the frequency.
+summary.pl: Rejestry głosu SID: częstotliwość, przebieg i bit gate, obwiednia ADSR i głośność. Jedna nuta, krótka melodia odmierzana ramkami i dźwięk lasera zrobiony przesuwaniem częstotliwości.
+tags: sid, sound, music
+machine: c64
+addresses: $d400-$d406, $d418, $d012
+mnemonics: sta, sbc
+related: random, raster-irq
+
+== idea.en
+The SID has three voices with 7 registers each (`$d400-$d406` for voice 1, then `$d407` and `$d40e`) and the volume in the low nibble of `$d418`. A voice plays the waveform chosen in its control register (`$d404`: triangle `$10`, sawtooth `$20`, pulse `$40`, noise `$80`) at the frequency in its first two registers. On a PAL machine the value for f hertz is f * 16777216 / 985248, about f * 17.03: 4455 (`$1167`) for middle C.
+
+Bit 0 of the control register is the gate. Setting it starts the envelope: attack up to full level, decay down to the sustain level, which is held while the gate is on; clearing it starts the release. Attack and decay share `$d405`, sustain and release `$d406`, one nibble each; the nibble is an index into a table of times (attack 0 is 2 ms, 8 is 100 ms, 15 is 8 s).
+
+== idea.pl
+SID ma trzy głosy po 7 rejestrów (`$d400-$d406` dla głosu 1, dalej `$d407` i `$d40e`) i głośność w młodszej połówce `$d418`. Głos gra przebieg wybrany w rejestrze sterującym (`$d404`: trójkąt `$10`, piła `$20`, prostokąt `$40`, szum `$80`) z częstotliwością z dwóch pierwszych rejestrów. Na maszynie PAL wartość dla f herców to f * 16777216 / 985248, około f * 17,03: 4455 (`$1167`) dla środkowego C.
+
+Bit 0 rejestru sterującego to gate. Ustawienie go uruchamia obwiednię: atak do pełnego poziomu, opadanie do poziomu podtrzymania, trzymanego, dopóki gate jest włączony; wyzerowanie uruchamia wybrzmiewanie. Atak i opadanie dzielą `$d405`, podtrzymanie i wybrzmiewanie `$d406`, po połówce bajtu; połówka to indeks w tablicy czasów (atak 0 to 2 ms, 8 to 100 ms, 15 to 8 s).
+
+== steps.en
+### 1. One note
+All 25 registers are cleared first; the SID keeps whatever was written before. Then volume 15, middle C, attack 0 and decay 9, sustain 10 and release 9, and triangle with the gate on. After 25 frames (half a second, timed by the raster line) the gate goes off and the note fades out in the release while the program returns to BASIC.
+
+@code 01
+
+### 2. A tune
+A table holds the frequency and the length in frames of each note; a length of 0 ends it. Every note starts with the gate on and ends with 2 frames of gate off, so the next note starts its attack from the release instead of running into the previous note's sustain. The tempo comes from the frame: 50 frames a second on PAL.
+
+@code 02
+
+### 3. A laser
+A sound effect is a voice whose registers change every frame. The laser is a pulse wave (`$d402`/`$d403` set the pulse width, `$0800` is a square) with sustain 15, so the level stays full while the frequency's high byte falls from `$40` by 3 a frame; when it goes below zero the gate goes off. Games call such a step from their raster interrupt, one voice per effect.
+
+@code 03
+
+== steps.pl
+### 1. Jedna nuta
+Najpierw zerowanych jest wszystkie 25 rejestrów; SID trzyma to, co zapisano wcześniej. Potem głośność 15, środkowe C, atak 0 i opadanie 9, podtrzymanie 10 i wybrzmiewanie 9, a na koniec trójkąt z włączonym gate. Po 25 ramkach (pół sekundy, odmierzane linią rastra) gate się wyłącza, a nuta wygasa w wybrzmiewaniu, gdy program wraca do BASIC-a.
+
+@code 01
+
+### 2. Melodia
+Tablica trzyma częstotliwość i długość w ramkach każdej nuty; długość 0 ją kończy. Każda nuta zaczyna się z włączonym gate i kończy 2 ramkami z wyłączonym, żeby następna zaczynała atak od wybrzmiewania, a nie wpadała w podtrzymanie poprzedniej. Tempo wynika z ramki: 50 ramek na sekundę na PAL.
+
+@code 02
+
+### 3. Laser
+Efekt dźwiękowy to głos, którego rejestry zmieniają się w każdej ramce. Laser to fala prostokątna (`$d402`/`$d403` ustawiają szerokość impulsu, `$0800` to kwadrat) z podtrzymaniem 15, więc poziom zostaje pełny, a starszy bajt częstotliwości spada od `$40` o 3 na ramkę; gdy zejdzie poniżej zera, gate się wyłącza. Gry wołają taki krok ze swojego przerwania rastra, jeden głos na efekt.
+
+@code 03
+
+== pitfalls.en
+- The SID's registers cannot be read back (except `$d419-$d41c`): `INC $d401` does not work. Keep a copy in memory, as `pitch` here, and write it.
+- Setting the gate again right after clearing it, while the release has not got far, makes the attack start from where the level is; very short gaps can also hit the envelope's counter bug, and the note does not sound. Players clear the gate a frame or two early ("hard restart").
+- `$d418` also holds the filter mode in its high nibble: write the whole byte, not just the volume.
+- The frequency values differ on NTSC (clock 1,022,727 Hz), and the 6581 and 8580 chips differ in filters and combined waveforms.
+
+== pitfalls.pl
+- Rejestrów SID nie da się odczytać (poza `$d419-$d41c`): `INC $d401` nie zadziała. Trzymaj kopię w pamięci, jak tutaj `pitch`, i zapisuj ją.
+- Ponowne ustawienie gate tuż po wyzerowaniu, gdy wybrzmiewanie nie zaszło daleko, zaczyna atak od bieżącego poziomu; bardzo krótkie przerwy mogą też trafić na błąd licznika obwiedni i nuta nie zabrzmi. Odtwarzacze zerują gate ramkę czy dwie wcześniej („hard restart”).
+- `$d418` trzyma też w starszej połówce tryb filtra: zapisuj cały bajt, nie tylko głośność.
+- Wartości częstotliwości są inne na NTSC (zegar 1 022 727 Hz), a układy 6581 i 8580 różnią się filtrami i przebiegami łączonymi.
+
+== refs
+- MOS 6581 SID data sheet: registers, envelope rates and the frequency formula
+- Commodore 64 Programmer's Reference Guide, chapter 4: sound registers and the table of note values
+
+=== steps/01/src/main.asm
+; SID basics, step 01: one note
+;
+; Plays middle C for half a second, then returns to BASIC while the note
+; fades out.
+;
+; Built-in assembler, ACME syntax.
+
+SID     = $d400
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #$18            ; clear all registers
+        lda #0
+-       sta SID,x
+        dex
+        bpl -
+        lda #15             ; volume 15, no filter
+        sta $d418
+        jsr note
+        ldx #25             ; half a second
+-       jsr frame
+        dex
+        bne -
+        lda #$10            ; gate off: the release starts
+        sta $d404
+        rts
+
+; @test "note" call note expect mem[$d400]=$67,$11 mem[$d404]=$11,$09,$a9
+note    lda #<4455          ; middle C on PAL
+        sta $d400
+        lda #>4455
+        sta $d401
+        lda #$09            ; attack 2 ms, decay 750 ms
+        sta $d405
+        lda #$a9            ; sustain 10 of 15, release 750 ms
+        sta $d406
+        lda #$11            ; triangle, gate on
+        sta $d404
+        rts
+
+; Waits for the next frame.
+frame   lda #250
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        rts
+
+=== steps/02/src/main.asm
+; SID basics, step 02: a tune
+;
+; Plays a short tune on voice 1 and returns to BASIC. $fb counts the notes
+; played.
+;
+; Built-in assembler, ACME syntax.
+
+SID     = $d400
+idx     = $fb               ; the note being played
+count   = $fc
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #$18
+        lda #0
+-       sta SID,x
+        dex
+        bpl -
+        lda #15
+        sta $d418
+        lda #$08            ; attack 2 ms, decay 300 ms
+        sta $d405
+        lda #$84            ; sustain 8, release 114 ms
+        sta $d406
+        lda #0
+        sta idx
+play    ldy idx
+        lda length,y
+        beq done            ; length 0: the end
+        sec
+        sbc #2              ; the last 2 frames with the gate off
+        sta count
+        jsr start_note
+-       jsr frame
+        dec count
+        bne -
+        lda #$20            ; gate off
+        sta $d404
+        jsr frame
+        jsr frame
+        inc idx
+        jmp play
+done    rts
+
+; @test "third" call start_note mem[$fb]=2 expect mem[$d400]=$13,$1a mem[$d404]=$21
+start_note
+        ldy idx
+        lda freqlo,y
+        sta $d400
+        lda freqhi,y
+        sta $d401
+        lda #$21            ; sawtooth, gate on
+        sta $d404
+        rts
+
+frame   lda #250
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        rts
+
+; C4 E4 G4 C5 G4 E4 C4: f * 16777216 / 985248 on PAL
+freqlo  !byte <4455, <5613, <6675, <8910, <6675, <5613, <4455
+freqhi  !byte >4455, >5613, >6675, >8910, >6675, >5613, >4455
+length  !byte 12, 12, 12, 24, 12, 12, 36, 0
+
+=== steps/03/src/main.asm
+; SID basics, step 03: a laser
+;
+; A pulse wave whose frequency falls every frame. $fb is $ff when it has
+; finished.
+;
+; Built-in assembler, ACME syntax.
+
+SID     = $d400
+done    = $fb
+pitch   = $fc               ; a copy of $d401: the SID cannot be read
+
+        * = $0801
+        !byte $0b, $08, $0a, $00, $9e, $32, $30, $36, $31, $00, $00, $00   ; 10 SYS 2061
+
+start   ldx #$18
+        lda #0
+        sta done
+-       sta SID,x
+        dex
+        bpl -
+        lda #15
+        sta $d418
+        lda #$00            ; pulse width $0800: a square wave
+        sta $d402
+        lda #$08
+        sta $d403
+        lda #$00            ; attack and decay at once
+        sta $d405
+        lda #$f0            ; sustain 15, release at once
+        sta $d406
+        lda #$40
+        sta pitch
+        sta $d401
+        lda #$41            ; pulse, gate on
+        sta $d404
+-       jsr frame
+        jsr step
+        bcs -               ; until the pitch went below zero
+        lda #$40            ; gate off
+        sta $d404
+        lda #$ff
+        sta done
+        rts
+
+; One frame of the effect: carry clear when it is over.
+; @test "step" call step mem[$fc]=$40 expect mem[$fc]=$3d mem[$d401]=$3d
+; @test "end" call step mem[$fc]=$02 expect mem[$fc]=$ff
+step    lda pitch
+        sec
+        sbc #3
+        sta pitch
+        sta $d401
+        rts
+
+frame   lda #250
+-       cmp $d012
+        bne -
+-       cmp $d012
+        beq -
+        rts
