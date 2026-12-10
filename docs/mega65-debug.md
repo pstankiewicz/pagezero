@@ -151,27 +151,82 @@ debugging, VIC lines, drive debugging.
   in-memory SD card (`-virtsd -sdimg <empty folder>`), so nothing of the
   user's Xemu is read or written.
 
-### Why the real test does not use `-prg`
+- `-prg` end to end with Xemu's built-in Open-ROMs
+  (`real_openroms_test.go`, `-useinitrom`; needs only
+  `PAGEZERO_MEGA65_TESTS=1` and xmega65): a fresh PageZero profile in a
+  temporary folder, as the IDE runs it.
+  `TestRealOpenROMsRun` prints through the KERNAL and checks the screen
+  Xemu saves at the READY after the program (`-prgexit -dumpscreen`);
+  `TestRealOpenROMsDebug` sets a breakpoint on the instruction right after
+  the SYS target before the program is loaded, stops there exactly, steps,
+  and stops on a later line. Boot, run and exit take 1.7 s; the first stop
+  comes 1.2 s after the start (macOS arm64, headless).
+- `TestRealSession` keeps a plain fresh profile, which stops in the
+  onboarding utility: it writes its program through the monitor (`s`) and
+  starts it with `g`.
 
-A fresh Xemu profile boots into the MEGA65's onboarding utility, which
-waits for a key, so Xemu never reaches READY and never injects the `-prg`
-program. The real test therefore writes its program through the monitor
-(`s`) and starts it with `g`; this covers the protocol and the whole
-session (BRA, exact stops, steps, Close) on real Xemu.
+## The Open-ROMs profile
 
-The full `-prg` path was tried with the Open-ROMs image:
+Measured on Xemu `e2a668f` (December 2026). An earlier reading, that the
+Open-ROMs never reach READY and `-prg` never runs, was wrong:
 
-- Setting bit 7 of byte `$0E` of the configuration sector (Hyppo's
-  "skip onboarding" flag, `syspart.asm`) through the SD controller
-  (`$D681` LBA, `$D680` read and write commands, buffer at `$FFD6E00`)
-  persisted on the virtual card, but onboarding still ran.
-- A virtual RETURN (`$D615`) gets past onboarding; Hyppo then needs
-  `MEGA65.ROM` on the card. With the Open-ROMs image there, Hyppo prints
-  "ROM CHECKSUM OK - BOOTING" and "COULD NOT LOAD 1541ROM.M65", and the
-  CPU stays around `$5670` without reaching READY in 20 s, so `-prg` is
-  never injected.
+- The Open-ROMs image of commit `f9a1bab` (SHA-1
+  `bbdfca752a6e7b81fbbf70c5555444d82fad8af7`) is byte for byte the init ROM
+  built into Xemu (`-useinitrom`; Xemu's log says "Open-ROMs detected with
+  version 210824", the screen "RELEASE DEV.210824.FC.1"). PageZero
+  therefore no longer downloads it and uses the built-in one when
+  `images.mega65_rom` is empty (`xmega65.BuiltinROMVersion`).
+- It boots to READY (80x50, PAL). The CPU "around `$5670`" is its screen
+  editor waiting for a key (`LDA $C6`), not a hang. "COULD NOT LOAD
+  1541ROM.M65" is harmless: Hyppo goes on to start the ROM.
+- `-prg` injects only when Xemu sees `READY.` with the cursor directly on
+  the next line. A virtual RETURN held for a few hundred milliseconds was
+  still down when Open-ROMs came up after the onboarding reset, so the
+  editor moved the cursor one more line down and the injection never
+  fired. A short RETURN gets past onboarding, and the program is injected
+  and run 0.8 s later.
+- So a profile that has finished onboarding runs `-prg` programs with the
+  Open-ROMs. Only the onboarding of a fresh profile is in the way.
 
-So with the Open-ROMs (2021 build) a `-prg` run does not start on current
-Xemu in a fresh profile; with the real MEGA65 ROM and a profile whose
-onboarding is done it does. A user whose Xemu is fresh gets the onboarding
-hint.
+PageZero therefore runs the built-in Open-ROMs (no ROM set) in a Xemu
+profile of its own, `os.UserCacheDir()/pagezero/xemu-openroms`
+(`internal/xmega65/profile.go`, `Config.Profile`):
+
+- `XEMU_PREF_DIR=<folder>`: Xemu's settings folder; the user's is never
+  read or written.
+- `-virtsd -sdimg <folder>/sd`: an SD card built in memory from an empty
+  folder at every start (formatted by Xemu, about 5 KB used, nothing
+  written to disk).
+- `-extonboard <folder>/onboard.prg`: the onboarding utility replaced by
+  PageZero's own 69-byte program, built from commented opcodes in
+  `profile.go` and checked against the 45GS02 disassembler in a test.
+  Hyppo copies it to `$07FF` and jumps to `$080D` in the hypervisor's
+  context right after reading the configuration sector into the SD buffer
+  (`$FFD6E00`). It sets bit 7 of byte `$0E` ("onboarding done"), writes
+  the sector back (`$D680` = `$57`, then `$03`, waits for the busy bits)
+  and jumps to `$8100`, the reset trap's entry (`$8000` + 4 × `$40`).
+  Hyppo boots again, skips onboarding, finds no `MEGA65.ROM` on the card,
+  and `-useinitrom` puts the Open-ROMs in place on its way out. No key is
+  pressed and no `$42` is written to `$D6CF` (the FPGA reconfiguration
+  Xemu would ask about in a dialog).
+- The program is injected 1.0 s after the start headless, 2.5 s with a
+  window, without any dialog.
+- Xemu keeps `mega65-default.cfg`, `i2c.bin` and `hdos/mega65.d81` there.
+  The first start with a new folder shows Xemu's one-time "Cannot load I2C
+  reg-space" message. Deleting the folder resets the profile.
+
+A ROM the user sets (also the same Open-ROMs image located as a file,
+recognised by its SHA-256 for the BASIC 65 refusal) keeps the user's Xemu
+profile: there, onboarding is the user's once (the debugger's status
+hint).
+
+## Before the program is loaded
+
+The session holds the CPU as soon as it connects, which is during Hyppo's
+boot. A breakpoint in the program waits at the program's start (Xemu's
+breakpoint on the SYS address) until memory there holds the program: a hit
+on other code at that address (the onboarding utility runs at `$080D`) is
+let go and the wait goes on. Xemu stops one instruction late, so at the
+real start the CPU stands on the program's second instruction: a
+breakpoint there is reached at once, before it runs; one on the first
+instruction stops after it.

@@ -466,18 +466,18 @@ PageZero; the user supplies it (or downloads it from the Tools window).
 
 The MEGA65 Open-ROMs (https://github.com/MEGA65/open-roms; Copyright Paul
 Gardner-Stephen, 2019; Copyright Roman Standzikowski (FeralChild64),
-2019-2021) are never part of PageZero. The Tools window can download
-`bin/mega65.rom` from the repository's commit
-f9a1bab1fddc99aeb872ca7c15dac71197c86ac7 (2021-08-24) on the user's request,
-checked against the SHA-256
-`430e64de736d590b26c3314a65627e5ea366a5bf596f2d935e7a041828784422`, into the
-user's PageZero tools folder. They are licensed under the GNU Lesser General
-Public License, version 3 or later; some BASIC files are under the MIT
-licence (Copyright (c) Microsoft Corporation). The complete source is at
-https://github.com/MEGA65/open-roms/tree/f9a1bab1fddc99aeb872ca7c15dac71197c86ac7
-(that commit is the source offer). The project has no releases; the committed
-binary was not verified to be a reproducible build of that commit's sources
-(the repository has no checksums for it), and the same bytes are at master
-ad178dbe (2026-05-16).
+2019-2021) are never part of PageZero, and PageZero does not download them.
+When no MEGA65 ROM is set, PageZero asks Xemu (xmega65 `-useinitrom`) to
+use the init ROM built into Xemu itself, the Open-ROMs of mega65-core 0.97
+("Open-ROMs 210824", the same bytes as `bin/mega65.rom` at commit
+f9a1bab1fddc99aeb872ca7c15dac71197c86ac7). They are licensed under the GNU
+Lesser General Public License, version 3 or later; some BASIC files are
+under the MIT licence (Copyright (c) Microsoft Corporation); the source is
+at https://github.com/MEGA65/open-roms, and the built ROM is distributed
+inside Xemu (https://github.com/lgblgblgb/xemu, GPL-2.0-or-later). PageZero only
+recognises that image by its SHA-256 when a user locates it as a file.
+
+The replacement MEGA65 onboarding utility PageZero gives Xemu
+(`-extonboard`, `internal/xmega65/profile.go`) is PageZero's own code.
 
 No ROM data (C64 KERNAL, BASIC or character ROMs) is part of this repository.

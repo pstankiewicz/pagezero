@@ -12,8 +12,11 @@
 // The options come from xmega65 -h of the Xemu release 20261205130457
 // (master): -prg <file> loads a PRG and starts it, choosing C64 or MEGA65
 // mode from its load address ($0801 or $2001); -rom <file> overrides the
-// ROM Hyppo loaded; -besure skips the "are you sure" questions; -nosound
-// mutes it; -fastboot boots without sleeping.
+// ROM Hyppo loaded; -useinitrom uses Xemu's built-in init ROM (the free
+// Open-ROMs) instead; -besure skips the "are you sure" questions; -nosound
+// mutes it; -fastboot boots without sleeping; -virtsd -sdimg <folder>
+// builds the SD card in memory; -extonboard <file> replaces the onboarding
+// utility (profile.go).
 package xmega65
 
 import (
@@ -34,8 +37,9 @@ type Config struct {
 	Exe string
 	// PRG is the absolute path of the program.
 	PRG string
-	// ROM is the absolute path of the MEGA65 ROM (MEGA65.ROM, 128 KB):
-	// Xemu runs a placeholder ROM without one.
+	// ROM is the absolute path of the MEGA65 ROM (MEGA65.ROM, 128 KB).
+	// Empty: Xemu's built-in init ROM (-useinitrom), the free Open-ROMs
+	// (BuiltinROMVersion), which run C64-mode programs only.
 	ROM string
 	// WorkDir is the folder xmega65 runs in. Empty: the current one.
 	WorkDir string
@@ -50,6 +54,11 @@ type Config struct {
 	// Env are extra environment variables for tests (XEMU_PREF_DIR, which
 	// keeps the user's Xemu settings out of a test); never from a project.
 	Env []string
+	// Profile, when set, is an absolute folder Xemu uses as its settings
+	// folder instead of the user's (XEMU_PREF_DIR), with a virtual SD card
+	// and the onboarding utility replaced (profile.go). PageZero sets it
+	// for the Open-ROMs.
+	Profile string
 }
 
 // Args returns the command line options of cfg, without the program name.
@@ -60,15 +69,24 @@ func Args(cfg Config) ([]string, error) {
 	if !strings.EqualFold(filepath.Ext(cfg.PRG), ".prg") {
 		return nil, fmt.Errorf("xmega65: %s is no .prg", filepath.Base(cfg.PRG))
 	}
+	args := []string{"-besure", "-fastboot"}
 	if cfg.ROM == "" {
-		return nil, errors.New("xmega65: no MEGA65 ROM")
+		args = append(args, "-useinitrom")
+	} else {
+		args = append(args, "-rom", cfg.ROM)
 	}
-	args := []string{"-besure", "-fastboot", "-rom", cfg.ROM, "-prg", cfg.PRG}
+	args = append(args, "-prg", cfg.PRG)
 	if cfg.Mute {
 		args = append(args, "-nosound")
 	}
 	if cfg.Monitor != "" {
 		args = append(args, "-uartmon", cfg.Monitor)
+	}
+	if cfg.Profile != "" {
+		if !filepath.IsAbs(cfg.Profile) {
+			return nil, errors.New("xmega65: the profile folder is not an absolute path")
+		}
+		args = append(args, profileArgs(cfg.Profile)...)
 	}
 	return append(args, cfg.Extra...), nil
 }
@@ -97,11 +115,19 @@ func Launch(cfg Config) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
+	env := cfg.Env
+	if cfg.Profile != "" {
+		if err := PrepareProfile(cfg.Profile); err != nil {
+			return nil, fmt.Errorf("xmega65: profile: %w", err)
+		}
+		// Last, so it wins over an XEMU_PREF_DIR of the environment.
+		env = append(append([]string(nil), env...), "XEMU_PREF_DIR="+cfg.Profile)
+	}
 	out := &tail{}
 	cmd := exec.Command(cfg.Exe, args...)
 	cmd.Dir = cfg.WorkDir
-	if len(cfg.Env) > 0 {
-		cmd.Env = append(os.Environ(), cfg.Env...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
 	}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second

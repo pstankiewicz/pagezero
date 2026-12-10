@@ -65,10 +65,10 @@ func realXemu(t *testing.T) (*Process, *Monitor, Transport) {
 }
 
 // The session on the real Xemu: the test puts a small program into memory
-// through the monitor (the boot of a fresh Xemu stops in the MEGA65's
-// onboarding utility, which waits for a key, so -prg never runs) and points
-// PC at it. The CPU is in the hypervisor's context then, with interrupts
-// off.
+// through the monitor and points PC at it. Its profile is a plain fresh one,
+// so the boot stops in the MEGA65's onboarding utility, which waits for a
+// key: the CPU is in the hypervisor's context then, with interrupts off.
+// The -prg path, in PageZero's profile, is real_openroms_test.go.
 func TestRealSession(t *testing.T) {
 	p, m, tr := realXemu(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

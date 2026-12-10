@@ -73,7 +73,11 @@ type Deps struct {
 	// image, which runs C64-mode programs only. Nil means
 	// xmega65.IsOpenROMs; tests replace it.
 	IsOpenROMs func(path string) bool
-	Compilers  map[project.Language]build.Compiler
+	// MEGA65Profile is the Xemu settings folder of PageZero's own that
+	// runs with Xemu's built-in Open-ROMs use instead of the user's. Nil means
+	// xmega65.DefaultProfile.
+	MEGA65Profile func() (string, error)
+	Compilers     map[project.Language]build.Compiler
 	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)

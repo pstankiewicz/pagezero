@@ -109,10 +109,11 @@ func TestMEGA65NeedsEmulatorAndROM(t *testing.T) {
 	}
 	noLaunch(t, r, ch)
 
+	// No ROM: Xemu's built-in Open-ROMs, which refuse BASIC 65.
 	r2, ch2 := mega65Rig(t, map[string]string{"a.bas": "10 print 1\n"}, mega65BasicProject)
 	delete(r2.set.Images, settings.ImageMEGA65ROM)
 	r2.start(true)
-	if st := r2.wait("no rom", idle); st.Kind != KindNoDialect || !st.MEGA65 || st.SettingsKey != "images.mega65_rom" || st.DialectWhy != "" {
+	if st := r2.wait("no rom", idle); st.Kind != KindC64Only || st.C64Only != C64OnlyOpenROMs || !st.MEGA65 {
 		t.Fatalf("status %+v", st)
 	}
 	noLaunch(t, r2, ch2)
@@ -179,8 +180,20 @@ func TestMEGA65OpenROMs(t *testing.T) {
 	if st.Result == nil || st.Result.LoadAddress != 0x0801 {
 		t.Fatalf("asm: status %+v", st)
 	}
-	if cfg := <-ch2; cfg.ROM != rom2 {
+	// A ROM file the user located keeps the user's Xemu profile.
+	if cfg := <-ch2; cfg.ROM != rom2 || cfg.Profile != "" {
 		t.Fatalf("config %+v", cfg)
+	}
+
+	// No ROM set: Xemu's built-in Open-ROMs in PageZero's own profile.
+	r4, ch4 := mega65Rig(t, map[string]string{"a.asm": src}, mega65AsmProject)
+	delete(r4.set.Images, settings.ImageMEGA65ROM)
+	prof := filepath.Join(t.TempDir(), "xemu-openroms")
+	r4.ctl.deps.MEGA65Profile = func() (string, error) { return prof, nil }
+	r4.start(true)
+	r4.wait("running built-in", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
+	if cfg := <-ch4; cfg.ROM != "" || cfg.Profile != prof {
+		t.Fatalf("built-in config %+v", cfg)
 	}
 
 	// The real ROM (not detected) runs BASIC 65.
@@ -188,5 +201,7 @@ func TestMEGA65OpenROMs(t *testing.T) {
 	r3.ctl.deps.IsOpenROMs = func(string) bool { return false }
 	r3.start(true)
 	r3.wait("running", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
-	<-ch3
+	if cfg := <-ch3; cfg.Profile != "" {
+		t.Fatalf("the user's ROM got PageZero's profile: %+v", cfg)
+	}
 }

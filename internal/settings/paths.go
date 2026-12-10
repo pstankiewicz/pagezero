@@ -15,7 +15,8 @@ const (
 	ImageOxfordPascal = "oxford_pascal"
 	ImagePascal64     = "pascal64"
 	// ImageMEGA65ROM is the MEGA65 ROM (MEGA65.ROM) that xmega65 runs:
-	// copyrighted, so the user supplies it; the free Open-ROMs fit too.
+	// copyrighted, so the user supplies it. Empty: Xemu's built-in
+	// Open-ROMs (C64 mode only).
 	ImageMEGA65ROM = "mega65_rom"
 )
 

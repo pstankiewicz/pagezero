@@ -256,51 +256,6 @@ func TestToolsDownloadInstall(t *testing.T) {
 	}
 }
 
-// The Open-ROMs download sets images.mega65_rom only when it is empty: a
-// ROM the user set stays.
-func TestOpenROMsInstallSetsOnlyWhenEmpty(t *testing.T) {
-	body := make([]byte, 4096)
-	body[9] = 3
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(body) }))
-	defer srv.Close()
-	sum := sha256.Sum256(body)
-	tl, _ := extools.ByID("mega65_rom")
-	r := tl.RecipesFor("darwin")[0]
-	r.URL, r.SHA256, r.Size = srv.URL+"/mega65.rom", hex.EncodeToString(sum[:]), int64(len(body))
-
-	s, cfgPath := testToolsState(t)
-	tools := t.TempDir()
-	s.xt.get = extoolstest.Getter(srv.Client())
-	s.xt.toolsDir = func() (string, error) { return tools, nil }
-	s.openTools("mega65_rom")
-	s.xtInstall(tl, r)
-	waitXT(t, s, func() bool { return !s.xt.busy && strings.HasPrefix(s.xt.note, "Saved") })
-	set, _, err := settings.Load(cfgPath)
-	want := filepath.Join(tools, r.Dir, "mega65.rom")
-	if err != nil || set.Images["mega65_rom"] != want {
-		t.Fatalf("empty setting: got %q, want %q (%v)", set.Images["mega65_rom"], want, err)
-	}
-
-	// A second install with a ROM already set leaves it alone.
-	s2, cfgPath2 := testToolsState(t)
-	mine := filepath.Join(t.TempDir(), "MEGA65.ROM")
-	if err := os.WriteFile(mine, make([]byte, 128<<10), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := settings.SetPath(cfgPath2, "images.mega65_rom", mine); err != nil {
-		t.Fatal(err)
-	}
-	s2.xt.get = extoolstest.Getter(srv.Client())
-	s2.xt.toolsDir = func() (string, error) { return tools, nil }
-	s2.openTools("mega65_rom")
-	s2.xtInstall(tl, r)
-	waitXT(t, s2, func() bool { return !s2.xt.busy && strings.Contains(s2.xt.note, "left as it is") })
-	set, _, err = settings.Load(cfgPath2)
-	if err != nil || set.Images["mega65_rom"] != mine {
-		t.Fatalf("kept setting: got %q, want %q (%v)", set.Images["mega65_rom"], mine, err)
-	}
-}
-
 func TestMissingToolMapping(t *testing.T) {
 	for _, c := range []struct {
 		st   ide.Status

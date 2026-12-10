@@ -118,23 +118,6 @@ func xemuZip(goos, name, sum string, size int64, binary string) Recipe {
 	}
 }
 
-// openROMsCommit is the commit of github.com/MEGA65/open-roms that last
-// changed bin/mega65.rom (2021-08-24, "fixed mistake in the hypervisor
-// init"). The project has no tags or releases; a commit URL never changes.
-const openROMsCommit = "f9a1bab1fddc99aeb872ca7c15dac71197c86ac7"
-
-// openROMs is the free MEGA65 ROM of the Open-ROMs project: the committed
-// binary bin/mega65.rom at openROMsCommit. It runs C64 mode only.
-func openROMs(goos string) Recipe {
-	return Recipe{
-		Method: Download, OS: goos, Version: "f9a1bab, 2021-08-24", Format: FormatFile,
-		URL:    "https://raw.githubusercontent.com/MEGA65/open-roms/" + openROMsCommit + "/bin/mega65.rom",
-		SHA256: "430e64de736d590b26c3314a65627e5ea366a5bf596f2d935e7a041828784422", Size: 131072,
-		Dir: "open-roms-f9a1bab", Binary: "mega65.rom", NoteKey: "xt_note_openroms",
-		Verified: "downloaded from the pinned commit; SHA-256 computed locally; same bytes at master ad178dbe (2026-05-16); LGPL-3.0-or-later (LICENSE)",
-	}
-}
-
 func all3(f func(goos string) Recipe) []Recipe {
 	return []Recipe{f("darwin"), f("windows"), f("linux")}
 }
@@ -187,14 +170,13 @@ var table = func() []Tool {
 		},
 		{
 			// The MEGA65 ROM is copyrighted: the user supplies MEGA65.ROM
-			// (from the MEGA65's SD card or files.mega65.org). The free
-			// Open-ROMs (LGPL-3.0) can be downloaded, but they run C64-mode
-			// programs only, so they never replace the real ROM for BASIC
-			// 65 (xt_where_mega65_rom, xt_note_openroms).
+			// (from the MEGA65's SD card or files.mega65.org); locate only.
+			// Without it PageZero runs the Open-ROMs built into Xemu
+			// (-useinitrom), which run C64-mode programs only
+			// (xt_where_mega65_rom).
 			ID: "mega65_rom", Name: "MEGA65 ROM", Group: GroupEmulator, Kind: KindFile, Setting: "images.mega65_rom",
-			Probe: fileProbe(maxImage), Licence: "MEGA65 ROM: copyrighted, supplied by the user; Open-ROMs: LGPL-3.0-or-later (some BASIC parts MIT)",
+			Probe: fileProbe(maxImage), Licence: "copyrighted, supplied by the user", Access: LocateOnly,
 			Homepage: "https://files.mega65.org/", WhereKey: "xt_where_mega65_rom",
-			Recipes: all3(openROMs),
 		},
 		{
 			ID: "vice_roms", Name: "C64 ROMs (from VICE)", Group: GroupEmulator, Kind: KindFile,

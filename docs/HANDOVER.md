@@ -75,10 +75,15 @@ first. User-facing facts are in the [manual](manual.md) and the
   `internal/ui/commands.go`. One breakpoint (Xemu's limit), exact stops by a
   BRA patch checked against the PRG. Real tests
   (`PAGEZERO_MEGA65_TESTS=1`, `PAGEZERO_XMEGA65`, `PAGEZERO_MEGA65_ROM`) pass
-  with Xemu master e2a668f and the Open-ROMs, but write their program
-  through the monitor: a fresh Xemu stops in the onboarding utility, and
-  with the Open-ROMs `-prg` never starts. Design and measurements:
-  [`mega65-debug.md`](mega65-debug.md).
+  with Xemu master e2a668f and the Open-ROMs. With no ROM set, Run and
+  Debug use Xemu's built-in Open-ROMs (`-useinitrom`; the Tools window no
+  longer downloads them) in PageZero's own Xemu profile
+  (`os.UserCacheDir()/pagezero/xemu-openroms`, `XEMU_PREF_DIR`,
+  `-virtsd`, and `-extonboard` with PageZero's own replacement onboarding
+  utility in `internal/xmega65/profile.go`), so `-prg` runs in a fresh
+  setup; the real tests `TestRealOpenROMsRun` and `TestRealOpenROMsDebug`
+  cover it end to end. A ROM the user sets keeps the user's Xemu profile.
+  Design and measurements: [`mega65-debug.md`](mega65-debug.md).
 
 ## Working rules
 
