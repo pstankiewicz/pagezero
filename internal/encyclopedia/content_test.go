@@ -98,8 +98,12 @@ func TestStepsMatchACME(t *testing.T) {
 				p := extractStep(t, e, s.ID)
 				r := assemble(t, p)
 				out := filepath.Join(t.TempDir(), "out.prg")
-				cmd := exec.Command(acme, "-f", "cbm", "-o", out, encyclopedia.MainFile)
-				cmd.Dir = p.Root
+				// From the main file's folder: ACME 0.97 resolves !source
+				// against the working directory, the built-in assembler
+				// against the including file's folder.
+				main := filepath.FromSlash(encyclopedia.MainFile)
+				cmd := exec.Command(acme, "-f", "cbm", "-o", out, filepath.Base(main))
+				cmd.Dir = filepath.Join(p.Root, filepath.Dir(main))
 				if b, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("acme: %v\n%s", err, b)
 				}
@@ -112,6 +116,37 @@ func TestStepsMatchACME(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The fast loader's drive code is drive code for the debugger: the step's
+// project marks src/drive.asm, and its labels have the drive's addresses
+// with their lines in drive.asm. (internal/ide's real-VICE tests stop on
+// such a line in the drive.)
+func TestFastLoaderDriveCode(t *testing.T) {
+	p := extractStep(t, catalogue(t).Get("fast-loader"), "02")
+	if !p.IsDriveCode("src/drive.asm") || p.IsDriveCode("src/main.asm") {
+		t.Fatalf("drive code %v", p.Debug.DriveCode)
+	}
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	for _, l := range []string{"dstart", "read", "send"} {
+		sym, ok := res.Debug.Lookup(l)
+		if !ok || sym.Addr < 0x0500 || sym.Addr > 0x05ff {
+			t.Fatalf("label %s at $%04X", l, sym.Addr)
+		}
+		if loc, ok := res.Debug.LineAt(uint16(sym.Addr)); !ok || loc.File != "src/drive.asm" {
+			t.Fatalf("the line at %s: %+v", l, loc)
+		}
+	}
+	d0, _ := res.Debug.Lookup("drvcode")
+	d1, _ := res.Debug.Lookup("drvend")
+	if n := d1.Addr - d0.Addr; n > 256 {
+		t.Fatalf("the drive code is %d bytes, more than its page at $0500", n)
 	}
 }
 
@@ -162,7 +197,9 @@ func TestEvolutionMatchesTheCode(t *testing.T) {
 				}
 				var rows []encyclopedia.EvoRow
 				for _, r := range e.Evolution {
-					if r.Step == s.ID {
+					// A row with only bps= is checked by the entry's
+					// real-VICE test.
+					if r.Step == s.ID && r.Test != "" {
 						rows = append(rows, r)
 					}
 				}
@@ -256,8 +293,9 @@ func TestEmbeddedSize(t *testing.T) {
 
 // fixData, with PAGEZERO_ENC_FIX=1, writes a measured number into the source
 // text of an entry (the evolution row and the cycles=N of the step's @test);
-// run go run ./tools/zdata afterwards. It is the way to update the tables
-// after a change of the code; prose that quotes a number is checked by hand.
+// run go run ./tools/zdata afterwards: the tests read the compressed copy.
+// It is the way to update the tables after a change of the code; prose that
+// quotes a number is checked by hand.
 func fixData(t *testing.T, id, step, test, key string, v int) {
 	if os.Getenv("PAGEZERO_ENC_FIX") != "1" {
 		return
@@ -267,7 +305,16 @@ func fixData(t *testing.T, id, step, test, key string, v int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(string(b), "\n")
+	if err := os.WriteFile(p, []byte(fixText(string(b), step, test, key, v)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fixText sets key=v in the evolution row of step and test and, for cycles,
+// the cycles=N of that test in that step's source only: two steps may have
+// tests of the same name.
+func fixText(text, step, test, key string, v int) string {
+	lines := strings.Split(text, "\n")
 	cur := ""
 	for i, l := range lines {
 		if rest, ok := strings.CutPrefix(l, "=== steps/"); ok && len(rest) >= 2 {
@@ -296,7 +343,42 @@ func fixData(t *testing.T, id, step, test, key string, v int) {
 			}
 		}
 	}
-	if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
-		t.Fatal(err)
+	return strings.Join(lines, "\n")
+}
+
+// Two steps with a test of the same name: each fix touches only its own
+// step's row and @test line.
+func TestFixTextKeysByStepAndTest(t *testing.T) {
+	in := `== evolution
+evo: 01 test=note cycles=10
+en: One
+evo: 02 test=note cycles=10
+en: Two
+
+=== steps/01/src/main.asm
+; @test "note" call play expect a=1 cycles=10
+; @test "other" call play expect a=1 cycles=10
+
+=== steps/02/src/main.asm
+; @test "note" call play expect a=1 cycles=10
+`
+	out := fixText(in, "02", "note", "cycles", 385)
+	out = fixText(out, "01", "note", "cycles", 77)
+	out = fixText(out, "01", "note", "size", 40)
+	want := `== evolution
+evo: 01 test=note cycles=77 size=40
+en: One
+evo: 02 test=note cycles=385
+en: Two
+
+=== steps/01/src/main.asm
+; @test "note" call play expect a=1 cycles=77
+; @test "other" call play expect a=1 cycles=10
+
+=== steps/02/src/main.asm
+; @test "note" call play expect a=1 cycles=385
+`
+	if out != want {
+		t.Fatalf("got\n%s\nwant\n%s", out, want)
 	}
 }

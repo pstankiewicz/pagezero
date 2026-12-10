@@ -97,7 +97,10 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   borders, joystick and keyboard matrix, split screen, multicolour bitmap
   with colour assignment per cell, FLI, a music player in the interrupt,
   decrunching (RLE, then LZ with a window), a sine scroller, how fast
-  loaders work (with the KERNAL's load timed by the CIA clock). F1 on a memory cell or mnemonic lists related entries.
+  loaders work (the KERNAL's load timed by the CIA clock, then a two-bit
+  fast loader with its own drive code, debuggable as drive code).
+  Evolution rows can give a rate measured in VICE (`bps=`), and `@code`
+  can show any file of a step. F1 on a memory cell or mnemonic lists related entries.
   `tools/encshots` makes the screenshots; format in `docs/encyclopedia.md`.
 - The binary and package size budget is 40 MB (was 25 MB).
 

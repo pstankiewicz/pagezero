@@ -62,6 +62,7 @@ type encRow struct {
 	segs []encSeg
 	bold bool
 	step string // code, bar and image rows
+	file string // code and bar rows: the step's file shown
 	img  string // image rows: the key of the screenshot
 	off  int    // image rows: which row of the image this is
 }
@@ -357,10 +358,10 @@ func (s *state) encLayoutRows(e *encyclopedia.Entry, cols, rowH, widthPx int, px
 			}
 		case encyclopedia.KindCode:
 			blank()
-			rows = append(rows, encRow{kind: encBar, step: b.Step})
+			rows = append(rows, encRow{kind: encBar, step: b.Step, file: b.File})
 			for _, l := range strings.Split(strings.TrimRight(b.Text, "\n"), "\n") {
 				l = strings.ReplaceAll(strings.TrimRight(l, "\r"), "\t", "        ")
-				rows = append(rows, encRow{kind: encCode, step: b.Step, segs: []encSeg{{col: 1, text: l, code: true}}})
+				rows = append(rows, encRow{kind: encCode, step: b.Step, file: b.File, segs: []encSeg{{col: 1, text: l, code: true}}})
 			}
 			blank()
 		case encyclopedia.KindShot:
@@ -398,6 +399,13 @@ func encShotScale(imgW, widthPx int, pxPerDp float32) float32 {
 func (s *state) encTable(e *encyclopedia.Entry, cols int) []encRow {
 	lang := s.encLang()
 	head := []string{s.tr.T("enc_evo_step"), s.tr.T("enc_evo_approach"), s.tr.T("enc_evo_cycles"), s.tr.T("enc_evo_loop"), s.tr.T("enc_evo_bytes")}
+	rate := false // the bytes-a-second column only for entries that measure one
+	for _, r := range e.Evolution {
+		rate = rate || r.Rate > 0
+	}
+	if rate {
+		head = append(head, s.tr.T("enc_evo_rate"))
+	}
 	cells := [][]string{head}
 	for _, r := range e.Evolution {
 		num := func(n int) string {
@@ -406,7 +414,11 @@ func (s *state) encTable(e *encyclopedia.Entry, cols int) []encRow {
 			}
 			return strconv.Itoa(n)
 		}
-		cells = append(cells, []string{r.Step, r.Label.In(lang), strconv.Itoa(r.Cycles), num(r.Loop), num(r.Size)})
+		row := []string{r.Step, r.Label.In(lang), num(r.Cycles), num(r.Loop), num(r.Size)}
+		if rate {
+			row = append(row, num(r.Rate))
+		}
+		cells = append(cells, row)
 	}
 	widths := make([]int, len(head))
 	for _, row := range cells {
@@ -473,15 +485,15 @@ func (s *state) encImage(e *encyclopedia.Entry, step string) *encPic {
 
 // ---- actions ----
 
-// encInsert pastes the code of a step at the caret of the shown editor.
-func (s *state) encInsert(step string) {
+// encInsert pastes a file of a step at the caret of the shown editor.
+func (s *state) encInsert(step, file string) {
 	e := s.enc.entry()
 	t := s.fgroup().cur()
 	if e == nil || t == nil || t.od == nil || t.od.doc.Buf.ReadOnly() {
 		s.status = s.tr.T("enc_no_editor")
 		return
 	}
-	text := e.Code(step)
+	text := e.CodeOf(step, file)
 	off := t.ed.CaretOffset()
 	if off > 0 && t.od.doc.Buf.Slice(off-1, off, nil)[0] != '\n' {
 		text = "\n" + text
@@ -774,7 +786,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				}
 			}
 		case encBar:
-			s.encBar(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), row.step, btnSp, &nh)
+			s.encBar(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), row.step, row.file, btnSp, &nh)
 		}
 		for _, sg := range row.segs {
 			c := colText
@@ -815,9 +827,12 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 }
 
 // encBar draws the action bar of a code block.
-func (s *state) encBar(gtx layout.Context, r image.Rectangle, step string, sp unit.Sp, nh *int) {
+func (s *state) encBar(gtx layout.Context, r image.Rectangle, step, file string, sp unit.Sp, nh *int) {
 	w := &s.enc
-	label := s.tr.TF("enc_step_label", map[string]any{"Step": step, "File": encyclopedia.MainFile})
+	if file == "" {
+		file = encyclopedia.MainFile
+	}
+	label := s.tr.TF("enc_step_label", map[string]any{"Step": step, "File": file})
 	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(4), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, colDim, r.Dx()/3)
 	x := r.Max.X
 	for _, b := range []struct {
@@ -827,7 +842,7 @@ func (s *state) encBar(gtx layout.Context, r image.Rectangle, step string, sp un
 	}{
 		{s.tr.T("enc_run"), false, func() { s.encRunStep(step) }},
 		{s.tr.T("enc_open"), false, func() { s.encOpenStep(step) }},
-		{s.tr.T("enc_insert"), true, func() { s.encInsert(step) }},
+		{s.tr.T("enc_insert"), true, func() { s.encInsert(step, file) }},
 	} {
 		bw := s.textW(gtx, b.label, sp) + 2*gtx.Dp(8)
 		br := image.Rect(x-bw, r.Min.Y+1, x, r.Max.Y-1)
