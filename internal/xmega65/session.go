@@ -148,6 +148,7 @@ type Session struct {
 
 	events *pump
 	done   chan struct{}
+	lost   chan struct{} // closed when the connection ends without Close
 	wg     sync.WaitGroup
 }
 
@@ -161,7 +162,7 @@ func Attach(ctx context.Context, mon *Monitor, opt Options) (*Session, error) {
 		opt.CallTimeout = 5 * time.Second
 	}
 	s := &Session{mon: mon, opt: opt, lines: opt.Lines, state: debugger.Running, points: map[int]*mpoint{},
-		nextID: 1, bpAddr: -1, events: newPump(), done: make(chan struct{})}
+		nextID: 1, bpAddr: -1, events: newPump(), done: make(chan struct{}), lost: make(chan struct{})}
 	if opt.Hold {
 		if _, err := s.cmd(ctx, "t1"); err != nil {
 			s.events.close()
@@ -189,6 +190,9 @@ func (s *Session) loop() {
 			var err error
 			if !byUs && !errors.Is(s.mon.Err(), ErrClosed) {
 				err = s.mon.Err()
+			}
+			if !byUs {
+				close(s.lost)
 			}
 			s.events.push(debugger.Event{Kind: debugger.EventExited, State: debugger.Exited, Err: err})
 			s.events.close()
@@ -635,6 +639,12 @@ func (s *Session) LastStop() *debugger.Stop {
 	defer s.mu.Unlock()
 	return s.last
 }
+
+// Lost is closed when the connection to the monitor ends without Close
+// (Xemu exited, or its monitor dropped the connection). The BRA of a
+// breakpoint cannot be taken out then, so the caller stops Xemu: the
+// patched memory must not run on unguarded.
+func (s *Session) Lost() <-chan struct{} { return s.lost }
 
 // Close ends the session: the BRA is taken out and the CPU goes on if the
 // emulator still answers, then the connection is closed.

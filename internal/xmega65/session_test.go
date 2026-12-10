@@ -370,6 +370,11 @@ func TestCloseRestoresTheProgram(t *testing.T) {
 	s.Close()
 	for range s.Events() {
 	}
+	select {
+	case <-s.Lost():
+		t.Fatal("Lost after Close")
+	default:
+	}
 	if f.byteAt(0x080D) != 0xE8 {
 		t.Fatalf("BRA left after Close: %02x", f.byteAt(0x080D))
 	}
@@ -409,6 +414,11 @@ func TestExited(t *testing.T) {
 			if ev.Kind == debugger.EventExited {
 				if s.State() != debugger.Exited {
 					t.Fatal("state")
+				}
+				select {
+				case <-s.Lost():
+				default:
+					t.Fatal("Lost not closed")
 				}
 				return
 			}

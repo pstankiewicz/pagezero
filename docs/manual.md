@@ -1942,12 +1942,9 @@ on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
   Shift+F5 stops it, a second run replaces it and Restart Program starts it
   again with the last build. xmega65 takes a PRG only here: a disk or
   cartridge target is refused.
-- **Debug.** Not available. Xemu's only remote interface for the MEGA65 is
-  the `uartmon` serial monitor: on Windows it listens on a TCP port of every
-  network interface (PageZero's monitors listen on 127.0.0.1 only), and it
-  takes one breakpoint. PageZero therefore runs MEGA65 programs and does
-  not debug them: `Debug` is refused with a message, and so is debugging
-  BASIC line by line.
+- **Debug.** F5 debugs a MEGA65 program in xmega65 through Xemu's serial
+  monitor (`uartmon`); see [Debugging on the MEGA65](#debugging-on-the-mega65)
+  below.
 - **Memory documentation.** F1 and the hover describe the MEGA65's cells
   in MEGA65 mode, in English and Polish: the processor port at `$00`/`$01`,
   the zero page, stack, system area and screen (`$0800`), the BASIC 65
@@ -1967,11 +1964,53 @@ on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
   (`LDQ`, `STQ`, `STA [zp],Z`) ([section 8.3](#83-templates)).
 
 What is for the C64 only is off in a MEGA65 project as on the VIC-20
-([section 8.8](#88-vic-20-projects)), and so are C, ca65, TRSE and
-everything of PageZero's debugger: Prog8, MOSpeed, packing, cartridges,
+([section 8.8](#88-vic-20-projects)), and so are C, ca65 and TRSE: Prog8, MOSpeed, packing, cartridges,
 Simons' BASIC and TSB, the guest languages, tunes, SID chips and tile
 exports, the SID panel and SID tools, the graphics editors and the
 Ultimate.
+
+#### Debugging on the MEGA65
+
+Debug (F5) starts xmega65 with its serial monitor (`-uartmon`) and drives
+it as PageZero's debugger: the Registers panel shows PC, A, X, Y, Z, B,
+the 16-bit SP and the flags (with E), the disassembly is 45GS02, and
+memory, source lines, breakpoints in the gutter, Step Into (F11), Step
+Over (F10), Continue, Pause and Run to Cursor work as for the C64. The
+details and the protocol: [`docs/mega65-debug.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/mega65-debug.md).
+
+- **One breakpoint.** Xemu's monitor has one breakpoint register, so one
+  breakpoint (or one line with code at one address) is active at a time.
+  Adding a second one is refused with a message in the Breakpoints tab;
+  conditions and logpoints are refused too. An ignore count works.
+- **Exact stops.** Xemu itself stops one instruction after a breakpoint.
+  PageZero stops before it by putting a `BRA` on the breakpoint's first
+  byte while the program runs, only after checking that the byte there
+  is the program's, and puts the byte back at every stop and when
+  debugging ends. Memory views show the program's byte. A breakpoint in
+  code that is not part of the program (ROM, code copied elsewhere) stops
+  one instruction late, at the real PC.
+- **Step Over** runs a `JSR` or `BSR` with its subroutine; your breakpoint
+  does not stop meanwhile, because the one breakpoint guards the return.
+- **Not available:** Step Out, stepping by source lines (steps are by
+  instructions), reset, raster and frame steps, BASIC line debugging,
+  stopping on interrupts or BASIC errors, C variables, setting registers
+  other than PC, the screen view, rewind, VIC lines and drive debugging.
+  Each says so when used.
+- **Onboarding.** A fresh Xemu setup first shows the MEGA65's onboarding
+  utility, and the program starts only after it. PageZero cannot press its
+  keys, so the status bar asks you to finish it once in Xemu's window
+  (RETURN, then accept Xemu's request); later starts skip it.
+- **macOS and Linux.** The monitor is a UNIX socket in a private temporary
+  folder (only your user can open it); nothing listens on the network.
+- **Windows.** Xemu can only open its monitor as a TCP port on every
+  network interface there. Every Debug start therefore asks first: "the
+  MEGA65 debugger port is reachable from your local network while
+  debugging; Windows Firewall may ask", with Continue and Cancel (Cancel
+  is the default). PageZero picks a random free port, connects only from
+  this computer and closes Xemu when debugging ends. Build and Run opens
+  no port.
+- **Lost connection.** If Xemu's monitor drops the connection, PageZero
+  closes Xemu (memory may still hold the breakpoint's `BRA`) and says so.
 
 ### 8.12 Moving from C64 Studio or CBM prg Studio
 
@@ -4672,9 +4711,9 @@ These items of the design are not implemented in this version:
   interface, so `Debug` starts x16emu's own debugger
   ([section 8.10](#810-commander-x16-projects)). oscar64 and llvm-mos for
   the X16, and 65C02 cycle counts in the gutter.
-- Debugging MEGA65 programs: xmega65's only remote interface (`uartmon`)
-  is not safe to use from PageZero ([section 8.11](#811-mega65-projects)).
-  C and ca65 for the MEGA65, its 28-bit address space and `MAP` banking in
+- More than one breakpoint, Step Out and line steps when debugging MEGA65
+  programs: Xemu's monitor has one breakpoint and no step over
+  ([Debugging on the MEGA65](#debugging-on-the-mega65)). C and ca65 for the MEGA65, its 28-bit address space and `MAP` banking in
   the memory documentation, and F1 pages for every BASIC 65 word.
 - In the Git panel: moving submodules and interactive rebase (listing,
   updating, adding and removing submodules, cherry-pick and revert are done).

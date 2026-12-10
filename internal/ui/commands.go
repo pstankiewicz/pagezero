@@ -354,6 +354,9 @@ func (s *state) describe(st ide.Status) string {
 	case ide.KindCancelled:
 		return s.tr.T("status_build_cancelled")
 	case ide.KindError:
+		if errors.Is(st.Err, ide.ErrMEGA65MonitorLost) {
+			return s.tr.T("status_mega65_monitor_lost")
+		}
 		return s.tr.TF("status_build_error", map[string]any{"Err": s.compilerErrLine(st.Err)})
 	case ide.KindLaunching:
 		if st.MEGA65 {

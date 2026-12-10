@@ -68,6 +68,17 @@ first. User-facing facts are in the [manual](manual.md) and the
   with the real x16emu (`PAGEZERO_X16_TESTS=1`) has not been run: x16emu was
   not installed. Open: oscar64 and llvm-mos for the X16, 65C02 cycles in the
   gutter, the 6502 panel's disassembly of 65C02 code.
+- The MEGA65 debugger (f13-m65debug) drives Xemu's `uartmon` monitor:
+  client, parser and transport in `internal/xmega65` (`monitor.go`,
+  `parse.go`, `transport.go`), the session in `session.go`, the IDE side in
+  `internal/ide/mega65run.go`, the Windows warning in
+  `internal/ui/commands.go`. One breakpoint (Xemu's limit), exact stops by a
+  BRA patch checked against the PRG. Real tests
+  (`PAGEZERO_MEGA65_TESTS=1`, `PAGEZERO_XMEGA65`, `PAGEZERO_MEGA65_ROM`) pass
+  with Xemu master e2a668f and the Open-ROMs, but write their program
+  through the monitor: a fresh Xemu stops in the onboarding utility, and
+  with the Open-ROMs `-prg` never starts. Design and measurements:
+  [`mega65-debug.md`](mega65-debug.md).
 
 ## Working rules
 
@@ -87,11 +98,21 @@ The full text is in [`CLAUDE.md`](../CLAUDE.md). The ones that matter most:
 - Never commit ROM data. ROMs come from the user's VICE install at runtime.
 - Code rules: no regexes that can go quadratic, validate everything read from
   external processes, Windows paths and CRLF from day one, project files never
-  name programs to run, sockets on `127.0.0.1` only, VICE in tests with
+  name programs to run, sockets on `127.0.0.1` only (one owner-approved
+  exception, below), VICE in tests with
   `-sounddev dummy`, all UI strings through i18n (English and Polish).
 - Screenshots show only the app's own window, are built from synthetic data
   and are checked for personal data (see
   [Screenshots](#screenshots)).
+- **Security note, owner-approved exception (2026-12-10).** On Windows
+  Xemu's MEGA65 monitor can only listen as `-uartmon :port` on every network
+  interface. The owner allowed this for MEGA65 debugging on Windows only:
+  every Debug start warns that the port is reachable from the local network
+  (Continue or Cancel, Cancel default), the port is a random free one,
+  PageZero connects only to `127.0.0.1` and closes Xemu when debugging ends;
+  a plain run opens no port. On macOS and Linux the monitor is always a UNIX
+  socket in a private 0700 folder. The bind site in
+  `internal/xmega65/transport.go` carries the same note.
 
 ## How to verify, bench and release
 
@@ -354,6 +375,7 @@ Some design points that are easy to miss:
 | [`cartridges.md`](cartridges.md), [`ultimate.md`](ultimate.md) | `.crt` targets, Ultimate 64 |
 | [`parity.md`](parity.md) | every C64 Studio plugin test and where it stands (no row is `missing`) |
 | [`release.md`](release.md) | packaging and publishing |
+| [`mega65-debug.md`](mega65-debug.md) | the MEGA65 debugger on Xemu's uartmon: protocol, design, limits |
 | [`notes/`](notes/gio-menu-key.md) | notes on Gio problems (drag and drop, macOS scale, panic, menu key, drawables) |
 
 ## History

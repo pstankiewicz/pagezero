@@ -184,7 +184,43 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 		return func(st *Status) { st.Kind = KindError; st.Err = fmt.Errorf("starting the program: %w", err) }
 	}
 	go c.watchOnboarding(l)
+	go c.stopOnLost(l)
 	return nil
+}
+
+// ErrMEGA65MonitorLost: the debugger's connection to Xemu's monitor ended
+// while Xemu still ran.
+var ErrMEGA65MonitorLost = errors.New("the connection to Xemu's monitor was lost; Xemu was closed because the program's memory may still hold the debugger's breakpoint patch")
+
+// lostNotifier is what stopOnLost asks of a MEGA65 session.
+type lostNotifier interface {
+	Lost() <-chan struct{}
+}
+
+// stopOnLost closes Xemu when the debugger loses its monitor without the
+// IDE ending the session: a breakpoint's BRA cannot be taken out any more,
+// and the program must not run on with it.
+func (c *Controller) stopOnLost(l *live) {
+	defer recoverQuietly()
+	ln, ok := l.dbg.sess.(lostNotifier)
+	if !ok {
+		return
+	}
+	select {
+	case <-l.sess.Exited():
+		return
+	case <-ln.Lost():
+	}
+	if l.byUs.Swap(true) {
+		return
+	}
+	_ = l.sess.Stop()
+	c.publish(func(st *Status) {
+		st.Kind = KindError
+		st.Err = ErrMEGA65MonitorLost
+		st.Debug = DebugStatus{}
+		st.MEGA65Onboarding = false
+	}, false)
 }
 
 // maxMEGA65PRG caps the program file read for the debugger's check that

@@ -2,6 +2,7 @@ package ide
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,10 @@ type m65Fake struct {
 	*idetest.Session
 	onboarding atomic.Bool
 	loaded     atomic.Bool
+	lost       chan struct{}
 }
+
+func (f *m65Fake) Lost() <-chan struct{} { return f.lost }
 
 func (f *m65Fake) ProgramLoaded(context.Context) (bool, error) { return f.loaded.Load(), nil }
 func (f *m65Fake) Onboarding(context.Context) (bool, error)    { return f.onboarding.Load(), nil }
@@ -36,7 +40,7 @@ type m65Attach struct {
 func mega65DebugRig(t *testing.T, goos string) (*rig, chan xmega65.Config, *m65Attach) {
 	r, ch := mega65Rig(t, map[string]string{"a.asm": mega65DebugSrc}, mega65AsmProject)
 	r.ctl.deps.GOOS = goos
-	a := &m65Attach{fake: &m65Fake{Session: idetest.New()}}
+	a := &m65Attach{fake: &m65Fake{Session: idetest.New(), lost: make(chan struct{})}}
 	r.ctl.deps.AttachMEGA65 = func(_ context.Context, _ Session, tr xmega65.Transport, o xmega65.Options) (DebugSession, error) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -141,4 +145,20 @@ func TestMEGA65OnboardingHint(t *testing.T) {
 	a.fake.onboarding.Store(false)
 	a.fake.loaded.Store(true)
 	r.wait("hint gone", func(st Status) bool { return !st.MEGA65Onboarding })
+}
+
+// When the debugger loses Xemu's monitor while Xemu runs, a breakpoint's
+// BRA may still be in memory: Xemu is closed and the status says why.
+func TestMEGA65MonitorLostStopsXemu(t *testing.T) {
+	r, _, a := mega65DebugRig(t, "darwin")
+	if err := r.ctl.Start(Job{Project: r.proj, Target: "main", Run: true, Debug: true}); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("debugging", func(st Status) bool { return st.Debug.Active && !st.Busy })
+	s := <-r.sessions
+	close(a.fake.lost)
+	waitCond(t, "xemu stopped", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.stops > 0 })
+	r.wait("lost", func(st Status) bool {
+		return st.Kind == KindError && errors.Is(st.Err, ErrMEGA65MonitorLost) && !st.Debug.Active
+	})
 }
