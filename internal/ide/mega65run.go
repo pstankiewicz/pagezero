@@ -15,6 +15,9 @@ import (
 
 // mega65Sig is the launch signature of an xmega65 session: no VICE run has
 // it, so a VICE run never reuses xmega65.
+// mega65ModeLoad is the load address of a MEGA65-mode program (BASIC 65).
+const mega65ModeLoad = 0x2001
+
 const mega65Sig = "xmega65"
 
 // launchMEGA65 starts xmega65; tests replace it through Deps.LaunchMEGA65.
@@ -68,6 +71,16 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 			st.SettingsPath = path
 			st.DialectName, st.DialectWhy = "MEGA65 ROM", why
 		}
+	}
+	// The free Open-ROMs run C64 mode only: a program loaded at $2001
+	// (BASIC 65, or machine code behind a BASIC 65 line) needs the real
+	// MEGA65 ROM, so refuse instead of starting a run that cannot work.
+	isOpen := c.deps.IsOpenROMs
+	if isOpen == nil {
+		isOpen = xmega65.IsOpenROMs
+	}
+	if res.LoadAddress == mega65ModeLoad && isOpen(rom) {
+		return refuse(C64OnlyOpenROMs)
 	}
 	c.endSession()
 	cfg := xmega65.Config{Exe: exe, PRG: res.Output, ROM: rom, Mute: !set.Emulator.Sound}

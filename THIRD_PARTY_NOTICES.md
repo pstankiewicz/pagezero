@@ -464,4 +464,20 @@ licence, https://github.com/jkotlinski/durexforth). The descriptions are
 written for PageZero. The durexForth cartridge itself is never part of
 PageZero; the user supplies it (or downloads it from the Tools window).
 
+The MEGA65 Open-ROMs (https://github.com/MEGA65/open-roms; Copyright Paul
+Gardner-Stephen, 2019; Copyright Roman Standzikowski (FeralChild64),
+2019-2021) are never part of PageZero. The Tools window can download
+`bin/mega65.rom` from the repository's commit
+f9a1bab1fddc99aeb872ca7c15dac71197c86ac7 (2021-08-24) on the user's request,
+checked against the SHA-256
+`430e64de736d590b26c3314a65627e5ea366a5bf596f2d935e7a041828784422`, into the
+user's PageZero tools folder. They are licensed under the GNU Lesser General
+Public License, version 3 or later; some BASIC files are under the MIT
+licence (Copyright (c) Microsoft Corporation). The complete source is at
+https://github.com/MEGA65/open-roms/tree/f9a1bab1fddc99aeb872ca7c15dac71197c86ac7
+(that commit is the source offer). The project has no releases; the committed
+binary was not verified to be a reproducible build of that commit's sources
+(the repository has no checksums for it), and the same bytes are at master
+ad178dbe (2026-05-16).
+
 No ROM data (C64 KERNAL, BASIC or character ROMs) is part of this repository.

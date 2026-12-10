@@ -1899,8 +1899,15 @@ on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
   `[images] mega65_rom = "/path/MEGA65.ROM"` (or locate it in the Tools
   window, entry `MEGA65 ROM`). Without it Run is refused and the status bar
   names the key. The free Open-ROMs (github.com/MEGA65/open-roms,
-  `bin/mega65.rom`, LGPL-3.0) load too, but run C64-mode programs only, not
-  BASIC 65 or programs at `$2001`; PageZero does not install them for you.
+  `bin/mega65.rom`, LGPL-3.0-or-later; some BASIC parts MIT) can be
+  downloaded from the Tools window (`MEGA65 ROM`, button `Download f9a1bab,
+  2021-08-24`; commit-pinned address, pinned SHA-256, 128 KB, into PageZero's
+  tools folder, not bundled). `[images] mega65_rom` is set to the download
+  only if it is empty; a ROM you set stays. Open-ROMs run C64-mode programs
+  only (`$0801`). A BASIC 65 program, or anything loaded at `$2001`, is
+  refused with a message while the Open-ROMs are set: it needs the real
+  MEGA65 ROM, which you must locate yourself. Assembly or C code that loads
+  at `$0801` runs.
 - **CPU.** The MEGA65 has a 45GS02 (the 65CE02 of the C65 with 32-bit
   extensions). The built-in assembler takes all of it without a `!cpu`
   line: the Z and B registers (`LDZ`, `STZ` (which stores Z), `TAB`, `TAZ`
