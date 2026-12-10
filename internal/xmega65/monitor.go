@@ -55,6 +55,7 @@ type Monitor struct {
 	mu      sync.Mutex
 	pending *call
 	dump    dumpState
+	hit     *Hit // the last hit not taken yet
 	hits    chan Hit
 	done    chan struct{}
 	err     error
@@ -104,6 +105,27 @@ func DialMonitor(ctx context.Context, t Transport, exited <-chan struct{}) (*Mon
 
 // Hits delivers the breakpoint hits. It is never closed; watch Done.
 func (m *Monitor) Hits() <-chan Hit { return m.hits }
+
+// TakeHit returns the last hit that came and forgets it. The hit is
+// recorded before the line after it is read, so after any reply it is
+// known whether a hit came before.
+func (m *Monitor) TakeHit() (Hit, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.hit == nil {
+		return Hit{}, false
+	}
+	h := *m.hit
+	m.hit = nil
+	return h, true
+}
+
+// HasHit reports whether a hit is waiting.
+func (m *Monitor) HasHit() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.hit != nil
+}
 
 // Done is closed when the connection has ended.
 func (m *Monitor) Done() <-chan struct{} { return m.done }
@@ -233,6 +255,10 @@ func (m *Monitor) line(line string) {
 		return
 	}
 	hit, ok := m.dumpLine(line)
+	if ok {
+		h := hit
+		m.hit = &h
+	}
 	m.mu.Unlock()
 	if ok {
 		select {

@@ -3,12 +3,11 @@
 //
 // Xemu's only remote interface for the MEGA65 is the "uartmon" serial
 // monitor (-uartmon): a line protocol with memory reads and writes, the
-// registers, trace mode and one breakpoint. On macOS and Linux it listens
-// on a Unix socket; on Windows only on a TCP port bound to every network
-// interface, which PageZero's rule of 127.0.0.1-only monitors does not
-// allow. Its TCP "umon" is marked not working in Xemu's own help. So
-// PageZero runs programs in xmega65 and does not drive a debugger (see
-// docs/manual.md).
+// registers, trace mode and one breakpoint. The debugger (session.go) drives
+// it: on macOS and Linux through a Unix socket in a private folder, on
+// Windows through a TCP port that Xemu binds on every network interface,
+// an exception the owner approved with a warning at every debug start
+// (transport.go, docs/mega65-debug.md).
 //
 // The options come from xmega65 -h of the Xemu release 20261205130457
 // (master): -prg <file> loads a PRG and starts it, choosing C64 or MEGA65
@@ -20,6 +19,7 @@ package xmega65
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -41,9 +41,15 @@ type Config struct {
 	WorkDir string
 	// Mute starts it without sound (-nosound).
 	Mute bool
+	// Monitor is the value of -uartmon (Transport.Arg) for a debug
+	// session; empty for a plain run.
+	Monitor string
 	// Extra are options for tests (-headless, -sleepless); never from a
 	// project file.
 	Extra []string
+	// Env are extra environment variables for tests (XEMU_PREF_DIR, which
+	// keeps the user's Xemu settings out of a test); never from a project.
+	Env []string
 }
 
 // Args returns the command line options of cfg, without the program name.
@@ -60,6 +66,9 @@ func Args(cfg Config) ([]string, error) {
 	args := []string{"-besure", "-fastboot", "-rom", cfg.ROM, "-prg", cfg.PRG}
 	if cfg.Mute {
 		args = append(args, "-nosound")
+	}
+	if cfg.Monitor != "" {
+		args = append(args, "-uartmon", cfg.Monitor)
 	}
 	return append(args, cfg.Extra...), nil
 }
@@ -91,6 +100,9 @@ func Launch(cfg Config) (*Process, error) {
 	out := &tail{}
 	cmd := exec.Command(cfg.Exe, args...)
 	cmd.Dir = cfg.WorkDir
+	if len(cfg.Env) > 0 {
+		cmd.Env = append(os.Environ(), cfg.Env...)
+	}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {
