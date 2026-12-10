@@ -18,6 +18,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Debugging drive code: `[debug] drive_code = ["src/drive.asm"]` in
+  `pagezero.toml` marks sources assembled for the 1541's CPU (`!pseudopc`,
+  `.logical`); breakpoints on their lines are drive 8 breakpoints (squares in
+  the gutter, `[8]` in the Breakpoints panel, saved with the unit).
+  `debug.switchTarget` (palette, Debug menu, the Registers panel's button)
+  switches between Computer, Drive 8 and Drive 9; the drive's registers,
+  disassembly with source lines, memory, steps and Continue go to the drive
+  through VICE's text monitor. Hover and F1 explain the drive's memory with
+  new 1541 documentation (VIAs with every bit, job codes, DOS zero page,
+  buffers; EN and PL). Needs true drive emulation, which PageZero offers to
+  turn on for the session. ACME's report is now read at the logical
+  addresses of `!pseudopc` blocks.
+
 - Recorded-input game tests: `Build > Record Game Test` records a play session
   (joystick and typed keys, frame by frame) in VICE into
   `tests/*.gametest.toml`; Run 6502 Tests replays these files
@@ -82,6 +95,18 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   is data, and the project is built and compared with the original. An
   optional trace in VICE (profiler) marks the instructions that ran as
   code. The machine is guessed (C64, VIC-20, Plus/4, C128, X16) or chosen.
+
+- Reverse debugging in VICE debug sessions: Step Back (one instruction, or
+  one BASIC line), Step Back Over (over a subroutine or interrupt that just
+  returned), Run Back to Cursor or Breakpoint, and the Rewind tab with the
+  recorded points. A VICE snapshot is recorded at every stop and every
+  second of running (files in a private temporary folder, `[debug]
+  rewind_memory_mb`, default 64); points in between are reached by a
+  deterministic replay, checked against the recorded registers and cycle.
+  Run Back finds breakpoints in the CPU history of a replay that does not
+  stop (it stops at every hit only for load and store watchpoints,
+  conditions and BASIC line breakpoints).
+  `[debug] rewind = false` turns it off. See `docs/reverse-debugging.md`.
 - MEGA65 projects (`machine = "mega65"`), run in Xemu's xmega65 (`[vice]
   mega65`; the Tools window installs the pinned Xemu build 20261205130457
   for Windows and macOS). The MEGA65 ROM is the user's own
@@ -283,6 +308,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- zpasm: `top = $10` and a `top:` label gave "syntax error" because a column-0
+  mnemonic was always an instruction. Any mnemonic can now be assigned
+  (`top = $10`, `and = 1`), and one with no operand-less form (`top`, `lda`)
+  alone on a line is a label. Mnemonics that need no operand (`rts`, `inx`)
+  in column 0 stay instructions. In 64tass mode `pi`, `true` and `false` are
+  built-in constants, and defining them now says "'X' is a reserved word and
+  cannot be a symbol name" instead of being silently ignored.
 - Help > Tutorials: pressing Next on the last step closed the app (a nil
   pointer in the button row of the panel). The panel now finishes normally.
 - A crash leaves its Go stack in `crash.log` in the PageZero folder (it is

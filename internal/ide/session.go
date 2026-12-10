@@ -137,6 +137,10 @@ type BreakpointState struct {
 	// Addr marks a breakpoint on an instruction address: File is empty and
 	// Line is the address.
 	Addr bool `json:"addr,omitempty"`
+	// Unit is the disk drive (8 to 11) whose CPU the breakpoint is for; 0 or
+	// missing: the computer. Address breakpoints keep it; a line
+	// breakpoint's comes from the project's drive code.
+	Unit int `json:"unit,omitempty"`
 }
 
 // cleanBreakpoints keeps the valid saved breakpoints: a relative path that
@@ -145,6 +149,12 @@ type BreakpointState struct {
 func cleanBreakpoints(in []BreakpointState) []BreakpointState {
 	var out []BreakpointState
 	for _, b := range in {
+		if b.Unit != 0 && (b.Unit < 8 || b.Unit > 11) {
+			continue
+		}
+		if !b.Addr {
+			b.Unit = 0 // a line breakpoint's unit comes from the project
+		}
 		if b.Addr {
 			if b.Line >= 0 && b.Line <= 0xFFFF && len(b.Condition) <= maxBreakText && len(b.Log) <= maxBreakText && len(out) < maxSessionBreaks {
 				b.File = ""

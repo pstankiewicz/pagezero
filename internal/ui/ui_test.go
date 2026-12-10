@@ -83,10 +83,16 @@ func (h *harness) waitFor(what string, cond func() bool) {
 
 // waitLoaded runs frames until the project the window was started with has
 // been looked up and shown: that happens off the UI goroutine, so a fixed
-// number of frames is not enough on a loaded machine.
+// number of frames is not enough on a loaded machine. The explorer lists its
+// root in yet another goroutine, so that listing is awaited too.
 func (h *harness) waitLoaded() {
 	h.t.Helper()
-	h.waitFor("the project", func() bool { return h.s.wsLoaded && (h.s.arg == "" || h.s.wsCh == nil) })
+	h.waitFor("the project", func() bool {
+		if !h.s.wsLoaded || (h.s.arg != "" && h.s.wsCh != nil) {
+			return false
+		}
+		return h.s.exp.root == nil || h.s.exp.root.loaded
+	})
 }
 
 func (h *harness) idle() bool { return !h.s.ctl.Status().Busy }

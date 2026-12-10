@@ -46,6 +46,12 @@ func memLang(od *openDoc) string {
 
 // memSet is the documentation of the project's machine.
 func (s *state) memSet() *memdoc.Set {
+	if d := s.ctl.Debug(); d != nil && d.TargetUnit() != 0 {
+		// The debugger shows a drive: addresses are the 1541's.
+		if set, ok := memdoc.For(memdoc.Drive1541ID); ok {
+			return set
+		}
+	}
 	set, ok := memdoc.For(s.machineProfile().ID)
 	if !ok {
 		return memdoc.Default()

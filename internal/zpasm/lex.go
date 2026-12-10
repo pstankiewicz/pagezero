@@ -198,7 +198,10 @@ func (lx *lexer) valueEnd() bool {
 	case tIdent:
 		// a directive or a mnemonic is followed by an operand, not an operator
 		t := lx.prevTok.Text
-		if len(t) > 1 && (lx.dialect == ACME && t[0] == '!' || lx.dialect == Tass64 && t[0] == '.' && isDirectiveName(t)) || isMnemonicCPU(t, lx.cmos) {
+		if len(t) > 1 && (lx.dialect == ACME && t[0] == '!' || lx.dialect == Tass64 && t[0] == '.' && isDirectiveName(t)) {
+			return false
+		}
+		if isMnemonicCPU(t, lx.cmos) && lx.instrPosition() {
 			return false
 		}
 		return true
@@ -209,6 +212,21 @@ func (lx *lexer) valueEnd() bool {
 		return t == ")" || t == "]"
 	}
 	return false
+}
+
+// instrPosition reports whether the last token, a mnemonic, stands where an
+// instruction starts: first on the line, after ':', '{' or '}', or after a
+// label. Anywhere else it is a symbol named like a mnemonic ("lda top %2").
+func (lx *lexer) instrPosition() bool {
+	if lx.nTok < 2 {
+		return true
+	}
+	pp := &lx.toks[len(lx.toks)-2]
+	if pp.is(":") || pp.is("{") || pp.is("}") {
+		return true
+	}
+	return lx.nTok == 2 && pp.Kind == tIdent && pp.bol() && !isMnemonicCPU(pp.Text, lx.cmos) &&
+		!(len(pp.Text) > 1 && (lx.dialect == ACME && pp.Text[0] == '!' || lx.dialect == Tass64 && pp.Text[0] == '.'))
 }
 
 func (lx *lexer) run() {

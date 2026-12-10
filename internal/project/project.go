@@ -361,6 +361,8 @@ type Project struct {
 	// $D400 that VICE gets for a run (see sidchips.go). Addresses only.
 	SIDChips []int              `toml:"sid_chips"`
 	Profiles map[string]Profile `toml:"profiles"`
+	// Debug holds the debugger's settings (see debug.go).
+	Debug Debug `toml:"debug"`
 }
 
 // rawProject mirrors the file; Targets uses the TOML name "targets".
@@ -374,6 +376,7 @@ type rawProject struct {
 	Tiles          []Tiles            `toml:"tiles"`
 	SIDChips       []int              `toml:"sid_chips"`
 	Profiles       map[string]Profile `toml:"profiles"`
+	Debug          Debug              `toml:"debug"`
 }
 
 // Issue is one problem found in a project file.
@@ -473,6 +476,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	p := &Project{
 		Root: root, Name: raw.Name, Machine: raw.Machine, Expansion: raw.Expansion, DefaultProfile: raw.DefaultProfile,
 		Targets: raw.Targets, Music: raw.Music, Tiles: raw.Tiles, SIDChips: raw.SIDChips, Profiles: raw.Profiles,
+		Debug: raw.Debug,
 	}
 	add := func(field, key, arg, format string, args ...any) {
 		issues = append(issues, newIssue(field, key, arg, format, args...))
@@ -772,6 +776,7 @@ func parse(data []byte, root string, fold bool) (*Project, error) {
 	checkMusic(p.Music, root, fold, add, addErr)
 	checkTiles(p.Tiles, root, fold, add, addErr)
 	checkSIDChips(p.SIDChips, add)
+	checkDebug(&p.Debug, add, addErr)
 	checkC64Only(p, add)
 	for i := range p.Targets {
 		t := &p.Targets[i]

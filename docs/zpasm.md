@@ -29,6 +29,11 @@ scopes, logical program counter, illegal opcodes (from the `m6502` table).
 Includes resolve relative to the including file; backslashes are accepted;
 paths may not leave the project root.
 
+Symbol names: a mnemonic can be a constant name (`top = $10`), and a mnemonic
+that always needs an operand (`top`, `lda`) alone on a line is a label.
+Mnemonics without an operand (`rts`) in column 0 are instructions. The only
+reserved names are 64tass's `pi`, `true` and `false`.
+
 ACME: `!source`, `!binary`, `!byte/!word/!text/!fill/...`, `!if/!ifdef`,
 `!for`, `!macro` with `+name`, `!zone` and `{ }` blocks, `!pseudopc`
 with a block, `!initmem`, `@local` and `+`/`-` labels.

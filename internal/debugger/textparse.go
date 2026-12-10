@@ -15,8 +15,18 @@ func textAnswered(b []byte) bool {
 	if len(tail) > 10 {
 		tail = tail[len(tail)-10:]
 	}
-	return bytes.Contains(tail, []byte("(C:$"))
+	// The prompt names the default device: "(C:$e5cf)" for the computer,
+	// "(8:$0502)" ... "(11:$0502)" for a drive (VICE sets it to a drive when
+	// a drive checkpoint stops the CPU, and on "device 8:").
+	for _, p := range promptDevices {
+		if bytes.Contains(tail, p) {
+			return true
+		}
+	}
+	return false
 }
+
+var promptDevices = [][]byte{[]byte("(C:$"), []byte("(8:$"), []byte("(9:$"), []byte("(10:$"), []byte("(11:$")}
 
 // parseStopwatch finds the last "Stopwatch:" in the text and the number after
 // it (at most 20 digits, which must fit a uint64).

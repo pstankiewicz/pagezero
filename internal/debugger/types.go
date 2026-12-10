@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"pagezero/internal/vice/binmon"
 )
 
 // State of the debugged machine.
@@ -50,11 +52,12 @@ const (
 	ReasonBasicError               // the BASIC interpreter raised an error
 	ReasonStart                    // the program reached its start address
 	ReasonBasicVar                 // a watched BASIC variable changed
+	ReasonRewind                   // a rewind command arrived here (see StepBack)
 )
 
 var reasonNames = [...]string{
 	"other", "pause", "breakpoint", "watchpoint", "step", "run to cursor", "BRK", "IRQ", "NMI",
-	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable",
+	"JAM", "raster line", "BASIC line", "BASIC error", "program start", "BASIC variable", "rewind",
 }
 
 func (r Reason) String() string {
@@ -162,6 +165,16 @@ type Stop struct {
 	CyclesSince uint64
 	HasCycles   bool
 	HasSince    bool
+
+	// Space is the CPU the stop is shown for: the computer, or the drive
+	// that is the session's target (see drive.go). With HasDrive, Drive holds
+	// that drive's registers (Registers stays the computer's), DriveChanged
+	// what changed since the drive's previous stop, and File and Line are
+	// the drive code's line.
+	Space        binmon.MemSpace
+	Drive        Registers
+	DriveChanged RegChanged
+	HasDrive     bool
 }
 
 // EventKind distinguishes the events of a session.

@@ -126,6 +126,10 @@ type CVarRow struct {
 type Snapshot struct {
 	Gen  uint64
 	Stop *debugger.Stop
+	// DriveUnit is the drive (8 to 11) the snapshot shows, or 0 for the
+	// computer. A drive's snapshot has registers, disassembly, memory and
+	// points only.
+	DriveUnit int
 	// Live is set on a snapshot read while the program ran (only Mem and
 	// Screen are filled).
 	Live   bool
@@ -188,6 +192,10 @@ func (d *Debug) Fetch(ctx context.Context, req Request) Snapshot {
 		return snap
 	}
 	if !st.Stopped() {
+		return snap
+	}
+	if ds, ok := d.onDrive(); ok {
+		d.fetchDrive(ctx, ds, req, &snap)
 		return snap
 	}
 	if regs, ch, err := d.sess.Registers(); err == nil {

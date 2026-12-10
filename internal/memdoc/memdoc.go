@@ -57,10 +57,12 @@ const (
 	LayerExpIO Layer = "expio"
 	// The Commander X16's window into its ROM banks ($C000-$FFFF).
 	LayerROMBank Layer = "rombank"
+	// The DOS ROM of a disk drive (the 1541's $C000-$FFFF).
+	LayerDOS Layer = "dos"
 )
 
 // layerOrder is the order layers are listed in.
-var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerColor, LayerExpIO, LayerROMBank, LayerCart}
+var layerOrder = []Layer{LayerRAM, LayerBASIC, LayerKERNAL, LayerChar, LayerIO, LayerColor, LayerExpIO, LayerROMBank, LayerDOS, LayerCart}
 
 // Languages are the languages of the documentation, in the order of the
 // text array of an Entry. A language is added here and in every data file.

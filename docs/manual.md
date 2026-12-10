@@ -3112,6 +3112,42 @@ function or label) runs it with a breakpoint at its entry and its RTS and
 reports cycles, raster lines and frames (the average over
 `debug.measure_calls` calls); F6 cancels.
 
+**Going back (rewind).** In a VICE debug session of machine code or BASIC,
+PageZero records a VICE snapshot at every stop and every second while the
+program runs, and can go back:
+
+- `Debug > Step Back` (Alt+F11; JetBrains keymap Alt+Shift+F7; macOS
+  Cmd+Alt+Shift+I) undoes one instruction; in a BASIC program it goes back to
+  the start of the previous line.
+- `Debug > Step Back Over` (Alt+Shift+F10; JetBrains Alt+Shift+F8; macOS
+  Cmd+Alt+Shift+O) goes back over a subroutine that has just returned (to its
+  JSR) or an interrupt that has just ended; elsewhere it is Step Back.
+- `Debug > Run Back to Cursor or Breakpoint` (Alt+Shift+F5; JetBrains
+  Alt+Shift+F9; macOS Cmd+Alt+Shift+R) goes back to the last time the
+  program was about to run the caret's line or hit an enabled breakpoint or
+  watchpoint. It searches at most about 20 seconds of C64 time back. With a
+  load or store watchpoint, a condition or a BASIC line breakpoint enabled it
+  has to stop at every hit on the way and is much slower in a busy loop.
+- The **Rewind** tab of the dock (`Debug > Rewind List`) lists the recorded
+  points, newest first, with the cycle, PC, why it was recorded and the
+  source line; `>` marks where you are. A click goes there exactly.
+
+After going back, the registers, memory, disassembly and source line show
+the machine as it was; running or stepping from there continues from that
+point (the recorded points after it are dropped). Going back to an
+instruction between two recorded points replays the program from the
+earlier point at full speed; this is exact unless something came from
+outside the machine since then: keys typed or a joystick moved in the VICE
+window, or a change made in VICE's own monitor or menus. PageZero checks
+the registers and the cycle after every replay; if they differ it says the
+replay diverged and stays where it was. The snapshots are files in a private
+temporary folder (about 190 KB each for a C64 with the 1541 emulated),
+deleted when the session ends; `[debug] rewind_memory_mb` (default 64)
+bounds them and `[debug] rewind = false` turns rewinding off. The profiler
+counts replayed instructions again, and Run Back ignores ignore counts.
+Not available for the Commander X16, the MEGA65 and the guest languages.
+Design and measurements: [`docs/reverse-debugging.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/reverse-debugging.md).
+
 **Known limits.** cc65 stack locals are found by running the start of the
 function on a copy of memory (both ways of each branch, see
 [`docs/c-compilers.md`](https://github.com/pstankiewicz/pagezero/blob/main/docs/c-compilers.md)); the variables of a nested block are not in cc65's debug
@@ -3120,6 +3156,65 @@ functions, large frames) and llvm-mos locals are shown from the first line of th
 function until its epilogue.
 Optimised builds cannot step into calls the compiler inlined. DASM has no debug
 information. A debugger cannot see which cartridge bank is switched in.
+
+### 11.y Debugging drive code
+
+A fast loader or a disk copier runs part of its code inside the 1541: the C64
+sends it to the drive's RAM with `M-W` and starts it with `M-E`. PageZero can
+debug that code at source level.
+
+**Mark the drive code.** Put the drive part in files of its own, assemble it
+at the drive's address and name the files in `pagezero.toml`:
+
+```toml
+[debug]
+drive_code = ["src/drive.asm"]
+```
+
+```asm
+drvcode
+!pseudopc $0500 {           ; ACME and zpasm; 64tass: .logical $0500 ... .here
+!source "drive.asm"
+}
+```
+
+The whole file is drive code: its lines map to drive 8's addresses and not to
+the computer's. A breakpoint on such a line is a drive breakpoint: a square
+in the gutter and `[8]` in the Breakpoints panel. Breakpoints are saved with
+their drive.
+
+**Switch the target.** `Debug: Switch Target` (palette, Debug menu, or the
+`[Computer]` button at the top of the Registers panel) goes round Computer,
+Drive 8 and Drive 9 (when attached). When a drive breakpoint stops the
+program, the target becomes that drive by itself. While a drive is the
+target:
+
+- the Registers panel shows the drive's CPU (read only);
+- the disassembly starts at the drive's PC, with the drive code's lines;
+- the memory view shows the drive's memory, and hover and F1 explain it with
+  the 1541 documentation: VIA 1 ($1800, serial bus) and VIA 2 ($1C00, disk
+  mechanism) with every bit, the job queue ($00-$05) and its job codes, the
+  DOS zero page, the buffers $0300-$07FF and the DOS ROM;
+- Step Into, Step Over, Step Out, Continue and Run to Cursor act on the
+  drive. A step lets the whole machine (computer and drive) run until the
+  drive has executed one instruction; VICE always runs both CPUs together.
+
+The screen, I/O, SID, stack and variable panels keep showing the computer.
+
+**Requirements.** Drive debugging needs VICE's true drive emulation for the
+drive. When it is off, PageZero offers to turn it on for this session (your
+settings stay as they are). It works for machine-code programs on the C64; it
+is not available for BASIC, guest languages, the X16 or the MEGA65.
+
+**Limits.** VICE's binary monitor lets the drive catch up with the computer
+before every command it receives, so PageZero reads and steps the drive
+through the text monitor. Some actions taken while stopped in drive code
+(changing breakpoints, reading the computer's memory, switching to the
+computer) still go through the binary monitor and let the drive run on a few
+cycles to a frame; the registers shown are those of the stop until the next
+one. Drive memory cannot be edited. The C64 side and the drive code may not
+use the same addresses for their own lines in one build: an address belongs
+to one line.
 
 ### 11.x VIC lines
 

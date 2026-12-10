@@ -166,6 +166,11 @@ func vscodeBindings(mac bool) []Binding {
 	} else {
 		b = append(b,
 			Binding{CmdRunToCursor, key.NameF10, ctrl, false},
+			// Reverse stepping: Alt with the step keys (Alt+F10 is the menu
+			// bar, so Step Back Over takes Alt+Shift+F10) and with Debug.
+			Binding{CmdStepBack, key.NameF11, alt, false},
+			Binding{CmdStepBackOver, key.NameF10, alt | shift, false},
+			Binding{CmdRunBack, key.NameF5, alt | shift, false},
 			Binding{CmdGoLine, "G", ctrl, false},
 			// Ctrl+Shift+G is the Git panel here, as in VS Code; Go to
 			// Address takes Ctrl+Shift+Y (the JetBrains preset keeps
@@ -191,6 +196,10 @@ func macDebugKeys() []Binding {
 		{CmdStepOut, "U", cmd | alt, false},
 		{CmdGoReferences, "E", cmd | alt, false},
 		{CmdEditContextMenu, "K", cmd | alt, false},
+		// Reverse stepping: the step keys with Shift.
+		{CmdStepBack, "I", cmd | alt | shift, false},
+		{CmdStepBackOver, "O", cmd | alt | shift, false},
+		{CmdRunBack, "R", cmd | alt | shift, false},
 	}
 }
 
@@ -295,6 +304,10 @@ func jetbrainsBindings(mac bool) []Binding {
 		{CmdApplyChanges, key.NameF5, alt, false},
 		{CmdSnapshotSave, key.NameF6, alt, false},
 		{CmdSnapshotRestore, key.NameF6, alt | shift, false}, // Alt+F7 is Find Usages here
+		// Reverse stepping: Alt+Shift with the step keys and Resume.
+		{CmdStepBack, key.NameF7, alt | shift, false},
+		{CmdStepBackOver, key.NameF8, alt | shift, false},
+		{CmdRunBack, key.NameF9, alt | shift, false},
 
 		{CmdFileNew, "N", mod, false},
 		{CmdFileOpen, "O", mod | shift, false},

@@ -122,6 +122,9 @@ func (d *Debug) Measure(t MeasureTarget) {
 	d.notify()
 	go func() {
 		defer d.wg.Done()
+		gctx, gcancel := context.WithTimeout(context.Background(), callTimeout)
+		d.gate.wait(gctx) // breakpoint changes first (syncgate.go)
+		gcancel()
 		var res debugger.MeasureResult
 		var err error
 		func() {

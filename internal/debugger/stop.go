@@ -21,6 +21,8 @@ const (
 	opRaster                  // run to a raster line (phase 1: leave the line, 2: reach it)
 	opBasicStep               // run to the next BASIC line
 	opLine                    // a step by source lines (see linestep.go)
+	opDrive                   // a step of a drive's CPU through the text monitor (drive.go)
+	opRewind                  // a rewind command drives the CPU (see rewindvice.go)
 )
 
 // operation is what the session asked the CPU to do since the last stop.
@@ -90,6 +92,15 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		kept = append(kept, h)
 	}
 	hits = kept
+	s.noteHitsLocked(hits)
+	// The space of a checkpoint of the session that stopped the CPU: a
+	// published stop makes it the target (VICE made it the default device).
+	hitSpace, hasHitSpace := binmon.MemMain, false
+	for _, h := range hits {
+		if _, ok := s.cps[h.Number]; ok && h.Stop {
+			hitSpace, hasHitSpace = h.MemSpace, true
+		}
+	}
 	op := s.op
 	var userStops, logs []*point
 	var bvHits []bvHit
@@ -199,6 +210,11 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		s.cleanupTemps(ctx, c, op)
 	}
 	var stop *Stop
+	if d.publish && hasHitSpace {
+		s.mu.Lock()
+		s.target = hitSpace
+		s.mu.Unlock()
+	}
 	if d.publish || d.noCause {
 		// An internal hold (a point is edited while the program runs) is not
 		// a stop anyone sees: it needs no cycle count.
@@ -206,6 +222,16 @@ func (s *Session) onStopped(b *binding, pc uint16, jam bool) {
 		d.noClock = !d.publish && s.wantHold
 		s.mu.Unlock()
 		stop = s.buildStop(ctx, b, regs, d)
+		if !d.noClock && !stop.HasDrive {
+			// A stop that will be published: record it for rewinding before
+			// anyone can act on it. Not a stop shown for a drive: recording
+			// takes binary commands, which let the drive run on (drive.go),
+			// and the timeline is the computer's.
+			if !d.publish {
+				stop.Reason = ReasonOther
+			}
+			s.rwRecord(ctx, c, b, RewindStop, stop, regs, false)
+		}
 	}
 
 	// Phase 3: decide under the lock whether to publish, hold or go on.
@@ -341,7 +367,7 @@ func (s *Session) classifyTags(ctx context.Context, c *binmon.Client, b *binding
 		default:
 			d.again = true
 		}
-	case op != nil && op.kind == opInto:
+	case op != nil && (op.kind == opInto || op.kind == opDrive):
 		d = decision{publish: true, reason: ReasonStep}
 	case op != nil && op.kind == opOutNative:
 		if regs.SP > op.sp0 {
@@ -367,7 +393,7 @@ func (s *Session) cleanupTemps(ctx context.Context, c *binmon.Client, op *operat
 	}
 	s.mu.Unlock()
 	for _, n := range nums {
-		_ = c.CheckpointDelete(ctx, n)
+		s.deleteCheckpoint(ctx, c, n)
 	}
 }
 
@@ -392,7 +418,10 @@ func (s *Session) buildStop(ctx context.Context, b *binding, regs Registers, d d
 			st.File, st.Line, st.HasLine = f, n, true
 		}
 	}
-	if d.noClock {
+	s.addDrive(ctx, b, st)
+	if d.noClock || st.HasDrive {
+		// At a stop shown for a drive no binary command may go out (it would
+		// let the drive run on); the stopwatch is the drive's anyway.
 		return st
 	}
 	if cycles, ok := s.stopCycles(ctx, b, regs); ok {
@@ -439,6 +468,7 @@ func (s *Session) publishInitialStop(ctx context.Context) error {
 		return err
 	}
 	st := s.buildStop(ctx, s.b, regs, decision{reason: ReasonPause})
+	s.rwRecord(cctx, s.b.c, s.b, RewindStop, st, regs, false)
 	s.mu.Lock()
 	s.seq++
 	st.Seq = s.seq

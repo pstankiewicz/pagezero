@@ -205,6 +205,11 @@ type CheckpointSpec struct {
 	// debugger does not use it: on VICE 3.10 the program ran on after such a
 	// stop, so it deletes its own one-shot checkpoints.
 	Temporary bool
+	// Space is the memory space the checkpoint watches: the computer (the
+	// zero value) or a drive's CPU. VICE takes it as an optional ninth byte
+	// of the request; it is sent only for a drive, so a request for the
+	// computer is the eight bytes every VICE version knows.
+	Space MemSpace
 }
 
 // CheckpointSet creates a checkpoint and returns VICE's description of it.
@@ -215,13 +220,19 @@ func (c *Client) CheckpointSet(ctx context.Context, s CheckpointSpec) (Checkpoin
 	if s.Op < 1 || s.Op > 7 {
 		return Checkpoint{}, fmt.Errorf("binmon: invalid checkpoint operation %d", s.Op)
 	}
-	b := make([]byte, 8)
+	if !s.Space.valid() {
+		return Checkpoint{}, fmt.Errorf("binmon: invalid memory space %d", s.Space)
+	}
+	b := make([]byte, 8, 9)
 	binary.LittleEndian.PutUint16(b[0:], s.Start)
 	binary.LittleEndian.PutUint16(b[2:], s.End)
 	b[4] = boolByte(s.Stop)
 	b[5] = boolByte(s.Enabled)
 	b[6] = byte(s.Op)
 	b[7] = boolByte(s.Temporary)
+	if s.Space != MemMain {
+		b = append(b, byte(s.Space))
+	}
 	m, err := c.Call(ctx, CmdCheckpointSet, b)
 	if err != nil {
 		return Checkpoint{}, err
@@ -232,6 +243,13 @@ func (c *Client) CheckpointSet(ctx context.Context, s CheckpointSpec) (Checkpoin
 	}
 	if cp.Start != s.Start || cp.End != s.End || cp.Op != s.Op {
 		return Checkpoint{}, malformed("checkpoint %d does not match the request", cp.Number)
+	}
+	// A VICE that reports the memory space must report the one asked for; one
+	// that does not (an answer of 22 bytes) is older than drive checkpoints,
+	// so a drive checkpoint it accepted would watch the computer.
+	if len(m.Body) > checkpointInfoLen && cp.MemSpace != s.Space ||
+		len(m.Body) <= checkpointInfoLen && s.Space != MemMain {
+		return Checkpoint{}, malformed("checkpoint %d is in memory space %d, asked for %d", cp.Number, cp.MemSpace, s.Space)
 	}
 	return cp, nil
 }
