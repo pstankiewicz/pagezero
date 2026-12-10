@@ -9,6 +9,7 @@ import (
 //	### Title           a subheading (a step of the walkthrough)
 //	- item              a bullet (continued on the next lines until a blank one)
 //	@code 02            the main source of step 02 as a code block
+//	@code 02 src/x.asm  another file of step 02 as a code block
 //	@shot 02            the screenshot of step 02
 //	(anything else)     a paragraph; lines until a blank one are joined
 //
@@ -41,6 +42,7 @@ type Block struct {
 	Text  string
 	Spans []Span
 	Step  string
+	File  string // code blocks: the step's file shown, MainFile by default
 }
 
 // Blocks lays an entry out as blocks in lang: the summary, every section in
@@ -102,7 +104,8 @@ func parseMarkup(e *Entry, text string, title func(string) string) []Block {
 			flush()
 			id := strings.TrimSpace(t[6:])
 			if strings.HasPrefix(t, "@code") {
-				out = append(out, Block{Kind: KindCode, Step: id, Text: e.Code(id)})
+				id, file := codeRef(id)
+				out = append(out, Block{Kind: KindCode, Step: id, File: file, Text: e.CodeOf(id, file)})
 			} else {
 				out = append(out, Block{Kind: KindShot, Step: id})
 			}
@@ -174,12 +177,24 @@ func Links(s string) []string {
 	}
 }
 
-// directives lists the steps a text names in @code and @shot lines.
-func directives(s string) (code, shot []string) {
+// codeRef splits the argument of @code into the step and the file, which
+// is MainFile when the line names none.
+func codeRef(v string) (step, file string) {
+	step, file, _ = strings.Cut(strings.TrimSpace(v), " ")
+	if file = strings.TrimSpace(file); file == "" {
+		file = MainFile
+	}
+	return step, file
+}
+
+// directives lists the steps (and files) a text names in @code lines and
+// the steps it names in @shot lines.
+func directives(s string) (code [][2]string, shot []string) {
 	for _, line := range strings.Split(s, "\n") {
 		t := strings.TrimSpace(line)
 		if v, ok := strings.CutPrefix(t, "@code "); ok {
-			code = append(code, strings.TrimSpace(v))
+			step, file := codeRef(v)
+			code = append(code, [2]string{step, file})
 		} else if v, ok := strings.CutPrefix(t, "@shot "); ok {
 			shot = append(shot, strings.TrimSpace(v))
 		}
@@ -213,11 +228,16 @@ func regionMark(line string) (name string, end, ok bool) {
 // "Insert at cursor" pastes it: the file without its region marker lines.
 // It is "" for a step that does not exist.
 func (e *Entry) Code(step string) string {
+	return e.CodeOf(step, MainFile)
+}
+
+// CodeOf is Code for any file of the step.
+func (e *Entry) CodeOf(step, file string) string {
 	s := e.Step(step)
 	if s == nil {
 		return ""
 	}
-	src, ok := s.File(MainFile)
+	src, ok := s.File(file)
 	if !ok {
 		return ""
 	}
