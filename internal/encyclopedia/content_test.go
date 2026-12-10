@@ -256,8 +256,9 @@ func TestEmbeddedSize(t *testing.T) {
 
 // fixData, with PAGEZERO_ENC_FIX=1, writes a measured number into the source
 // text of an entry (the evolution row and the cycles=N of the step's @test);
-// run go run ./tools/zdata afterwards. It is the way to update the tables
-// after a change of the code; prose that quotes a number is checked by hand.
+// run go run ./tools/zdata afterwards: the tests read the compressed copy.
+// It is the way to update the tables after a change of the code; prose that
+// quotes a number is checked by hand.
 func fixData(t *testing.T, id, step, test, key string, v int) {
 	if os.Getenv("PAGEZERO_ENC_FIX") != "1" {
 		return
@@ -267,7 +268,16 @@ func fixData(t *testing.T, id, step, test, key string, v int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(string(b), "\n")
+	if err := os.WriteFile(p, []byte(fixText(string(b), step, test, key, v)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fixText sets key=v in the evolution row of step and test and, for cycles,
+// the cycles=N of that test in that step's source only: two steps may have
+// tests of the same name.
+func fixText(text, step, test, key string, v int) string {
+	lines := strings.Split(text, "\n")
 	cur := ""
 	for i, l := range lines {
 		if rest, ok := strings.CutPrefix(l, "=== steps/"); ok && len(rest) >= 2 {
@@ -296,7 +306,42 @@ func fixData(t *testing.T, id, step, test, key string, v int) {
 			}
 		}
 	}
-	if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
-		t.Fatal(err)
+	return strings.Join(lines, "\n")
+}
+
+// Two steps with a test of the same name: each fix touches only its own
+// step's row and @test line.
+func TestFixTextKeysByStepAndTest(t *testing.T) {
+	in := `== evolution
+evo: 01 test=note cycles=10
+en: One
+evo: 02 test=note cycles=10
+en: Two
+
+=== steps/01/src/main.asm
+; @test "note" call play expect a=1 cycles=10
+; @test "other" call play expect a=1 cycles=10
+
+=== steps/02/src/main.asm
+; @test "note" call play expect a=1 cycles=10
+`
+	out := fixText(in, "02", "note", "cycles", 385)
+	out = fixText(out, "01", "note", "cycles", 77)
+	out = fixText(out, "01", "note", "size", 40)
+	want := `== evolution
+evo: 01 test=note cycles=77 size=40
+en: One
+evo: 02 test=note cycles=385
+en: Two
+
+=== steps/01/src/main.asm
+; @test "note" call play expect a=1 cycles=77
+; @test "other" call play expect a=1 cycles=10
+
+=== steps/02/src/main.asm
+; @test "note" call play expect a=1 cycles=385
+`
+	if out != want {
+		t.Fatalf("got\n%s\nwant\n%s", out, want)
 	}
 }

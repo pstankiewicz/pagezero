@@ -87,8 +87,10 @@ unit-test directive of `internal/asmtest`, so the user can run it with Run
 
 The marker lines are hidden in code blocks and in Insert at cursor. After a
 code change, `PAGEZERO_ENC_FIX=1 go test ./internal/encyclopedia -run
-Evolution` writes the measured numbers into the rows and the `@test` lines
-(then run `go run ./tools/zdata`); prose that quotes a number is checked by
+Evolution` writes the measured numbers into the rows and the `@test` lines, each in
+its own step even when two steps have tests of the same name. Then run
+`go run ./tools/zdata`: the tests read the compressed copy, so until then
+they still see the old numbers. Prose that quotes a number is checked by
 hand.
 
 ## Screenshots
