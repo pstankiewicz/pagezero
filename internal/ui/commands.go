@@ -422,6 +422,8 @@ func (s *state) describe(st ide.Status) string {
 				return s.tr.TF("status_mega65_not_prg", data)
 			}
 			return s.tr.TF("status_x16_not_prg", data)
+		case ide.C64OnlyOpenROMs:
+			return s.tr.T("status_mega65_openroms")
 		case ide.C64OnlyDebugger:
 			return s.tr.TF("status_mega65_no_debugger", data)
 		}

@@ -420,6 +420,12 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 	}
 	x.note = s.tr.TF("xt_installed", map[string]any{"Name": t.Name})
 	if bin != "" {
+		if t.ID == "mega65_rom" && s.xtHasPath(t) {
+			// The free Open-ROMs never replace a ROM the user set.
+			x.note = s.tr.TF("xt_installed_kept", map[string]any{"Name": t.Name, "Key": string(t.Setting)})
+			s.xtRecheck()
+			return
+		}
 		s.xtSetPath(t, bin)
 		if extools.HasQuarantine && dest != "" && t.Kind == extools.KindProgram {
 			s.xtAskQuarantine(dest)
@@ -453,6 +459,15 @@ func (s *state) xtAskQuarantine(dest string) {
 			s.xtRecheck()
 		}},
 		modalBtn{label: s.tr.T("xt_quarantine_keep"), cancel: true, def: true})
+}
+
+// xtHasPath reports whether the user's settings already name a file for t.
+func (s *state) xtHasPath(t extools.Tool) bool {
+	if s.cfg == nil {
+		return false
+	}
+	_, key, ok := strings.Cut(string(t.Setting), ".")
+	return ok && key != "" && s.userSettings().Images[key] != ""
 }
 
 // xtSetPath writes the tool's settings key and checks again.

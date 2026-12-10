@@ -18,6 +18,13 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- The Tools window can download the free MEGA65 Open-ROMs (`MEGA65 ROM`
+  entry, pinned to commit f9a1bab of github.com/MEGA65/open-roms, SHA-256
+  checked, 128 KB, LGPL-3.0-or-later) and sets `images.mega65_rom` to them
+  when it is empty. Open-ROMs run C64 mode only: a MEGA65 run of a BASIC 65
+  program (or any program at `$2001`) with them is refused with a message
+  that the real MEGA65 ROM is needed; programs at `$0801` run.
+
 - Debugging drive code: `[debug] drive_code = ["src/drive.asm"]` in
   `pagezero.toml` marks sources assembled for the 1541's CPU (`!pseudopc`,
   `.logical`); breakpoints on their lines are drive 8 breakpoints (squares in

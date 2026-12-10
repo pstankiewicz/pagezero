@@ -60,7 +60,11 @@ type Deps struct {
 	// LaunchMEGA65 starts xmega65 for a MEGA65 project. Nil means
 	// xmega65.Launch.
 	LaunchMEGA65 func(cfg xmega65.Config) (Session, error)
-	Compilers    map[project.Language]build.Compiler
+	// IsOpenROMs says whether a MEGA65 ROM file is the free Open-ROMs
+	// image, which runs C64-mode programs only. Nil means
+	// xmega65.IsOpenROMs; tests replace it.
+	IsOpenROMs func(path string) bool
+	Compilers  map[project.Language]build.Compiler
 	// UltimateRun sends a file to an Ultimate; UltimateVersion checks the
 	// connection. Nil means the real client.
 	UltimateRun     func(ctx context.Context, cfg ultimate.Config, name string, data []byte) (ultimate.Kind, error)
@@ -341,6 +345,7 @@ const (
 
 // What a KindC64Only status refused (Status.C64Only).
 const (
+	C64OnlyOpenROMs   = "openroms"    // a BASIC 65 or $2001 program with the Open-ROMs image, which runs C64 mode only
 	C64OnlyDialect    = "dialect"     // a BASIC extension (Status.DialectName)
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate

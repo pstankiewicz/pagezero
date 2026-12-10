@@ -166,3 +166,36 @@ func TestMEGA65Refusals(t *testing.T) {
 	noLaunch(t, r3, ch3)
 	noLaunch(t, r4, ch4)
 }
+
+// With the free Open-ROMs image, a BASIC 65 program (loaded at $2001) is
+// refused and nothing starts; machine code at $0801 runs.
+func TestMEGA65OpenROMs(t *testing.T) {
+	r, ch := mega65Rig(t, map[string]string{"a.bas": "10 print 1\n"}, mega65BasicProject)
+	rom := r.set.Images[settings.ImageMEGA65ROM]
+	r.ctl.deps.IsOpenROMs = func(p string) bool { return p == rom }
+	r.start(true)
+	if st := r.wait("refused", idle); st.Kind != KindC64Only || st.C64Only != C64OnlyOpenROMs || !st.MEGA65 {
+		t.Fatalf("basic 65: status %+v", st)
+	}
+	noLaunch(t, r, ch)
+
+	src := "        * = $0801\n        !byte $0b,$08,$0a,$00,$9e,$32,$30,$36,$31,$00,$00,$00\n        lda #1\n        rts\n"
+	r2, ch2 := mega65Rig(t, map[string]string{"a.asm": src}, mega65AsmProject)
+	rom2 := r2.set.Images[settings.ImageMEGA65ROM]
+	r2.ctl.deps.IsOpenROMs = func(p string) bool { return p == rom2 }
+	r2.start(true)
+	st := r2.wait("running", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
+	if st.Result == nil || st.Result.LoadAddress != 0x0801 {
+		t.Fatalf("asm: status %+v", st)
+	}
+	if cfg := <-ch2; cfg.ROM != rom2 {
+		t.Fatalf("config %+v", cfg)
+	}
+
+	// The real ROM (not detected) runs BASIC 65.
+	r3, ch3 := mega65Rig(t, map[string]string{"a.bas": "10 print 1\n"}, mega65BasicProject)
+	r3.ctl.deps.IsOpenROMs = func(string) bool { return false }
+	r3.start(true)
+	r3.wait("running", func(st Status) bool { return st.Kind == KindRunning && !st.Busy })
+	<-ch3
+}

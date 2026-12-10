@@ -29,6 +29,7 @@ func TestMEGA65StatusTexts(t *testing.T) {
 			{ide.Status{Kind: ide.KindNoVice, MEGA65: true, SettingsKey: "vice.mega65"}, "vice.mega65"},
 			{ide.Status{Kind: ide.KindNoDialect, MEGA65: true, SettingsKey: "images.mega65_rom", DialectName: "MEGA65 ROM"}, "MEGA65.ROM"},
 			{ide.Status{Kind: ide.KindC64Only, MEGA65: true, C64Only: ide.C64OnlyDebugger, MachineName: "MEGA65"}, "xmega65"},
+			{ide.Status{Kind: ide.KindC64Only, MEGA65: true, C64Only: ide.C64OnlyOpenROMs, MachineName: "MEGA65"}, "Open-ROMs"},
 			{ide.Status{Kind: ide.KindC64Only, MEGA65: true, C64Only: ide.C64OnlyNotPRG, MachineName: "MEGA65"}, "xmega65"},
 		} {
 			got := s.describe(c.st)
