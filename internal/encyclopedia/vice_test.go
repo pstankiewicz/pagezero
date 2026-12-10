@@ -292,9 +292,11 @@ func TestKernalFilesInVICE(t *testing.T) {
 	}
 }
 
-// The KERNAL timing step loads its 2,000-byte file from the disk image and
-// measures it with the time-of-day clock: no error, the last byte in place,
-// and a time that is plausible for the KERNAL's serial protocol.
+// The fast-loader steps load their 2,000-byte file from the disk image with
+// true drive emulation and time it with the time-of-day clock: step 01 with
+// the KERNAL, step 02 with its own drive code. Every byte arrives, the fast
+// loader is faster, and each measured rate is within 15 % of its evolution
+// row's bps=.
 func TestFastLoaderTimingInVICE(t *testing.T) {
 	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
 		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
@@ -303,38 +305,64 @@ func TestFastLoaderTimingInVICE(t *testing.T) {
 	if err != nil {
 		t.Skipf("%s is not on PATH", vice.DefaultExeName())
 	}
-	p := extractStep(t, catalogue(t).Get("fast-loader"), "01")
-	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
-		Settings: settings.Default(), Compilers: builtin.Compilers(),
-	})
-	if err != nil || !res.OK {
-		t.Fatalf("build: %v", err)
+	e := catalogue(t).Get("fast-loader")
+	rows := map[string]int{}
+	for _, r := range e.Evolution {
+		rows[r.Step] = r.Rate
 	}
-	if filepath.Ext(res.Output) != ".d64" {
-		t.Fatalf("output %s, want the disk image", res.Output)
+	tenths := map[string]int{}
+	for _, step := range []string{"01", "02"} {
+		p := extractStep(t, e, step)
+		res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+			Settings: settings.Default(), Compilers: builtin.Compilers(),
+		})
+		if err != nil || !res.OK {
+			t.Fatalf("step %s: build: %v", step, err)
+		}
+		if filepath.Ext(res.Output) != ".d64" {
+			t.Fatalf("step %s: output %s, want the disk image", step, res.Output)
+		}
+		l, ok := res.Debug.Lookup("finish")
+		if !ok {
+			t.Fatalf("step %s: no label finish", step)
+		}
+		extra := []string{"-drive8truedrive", "-drive8type", "1541"}
+		stopsWith(t, exe, res.Output, extra, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
+			st, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xfb, End: 0xfd})
+			if err != nil || len(st) != 3 {
+				t.Fatalf("read: %v", err)
+			}
+			data, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xc000, End: 0xc000 + 1999})
+			if err != nil || len(data) != 2000 {
+				t.Fatalf("read: %v", err)
+			}
+			if st[2] != 0 {
+				t.Fatalf("step %s: error %d", step, st[2])
+			}
+			for i, b := range data {
+				want := byte(0x55)
+				if step == "02" {
+					want = byte((i*7 + i>>8) & 0xff)
+				}
+				if b != want {
+					t.Fatalf("step %s: byte %d is $%02X, want $%02X", step, i, b, want)
+				}
+			}
+			if st[0] >= 30 || st[1] > 9 || st[0] == 0 && st[1] == 0 {
+				t.Fatalf("step %s: load took %d.%d s", step, st[0], st[1])
+			}
+			tenths[step] = int(st[0])*10 + int(st[1])
+			return ""
+		})
+		bps := 20000 / tenths[step]
+		t.Logf("step %s: 2000 bytes in %d.%d s, %d bytes a second (the row says %d)", step, tenths[step]/10, tenths[step]%10, bps, rows[step])
+		if d := bps - rows[step]; rows[step] == 0 || d*100 > 15*rows[step] || -d*100 > 15*rows[step] {
+			t.Errorf("step %s: %d bytes a second, the evolution row says bps=%d", step, bps, rows[step])
+		}
 	}
-	l, ok := res.Debug.Lookup("finish")
-	if !ok {
-		t.Fatal("no label finish")
+	if tenths["02"] >= tenths["01"] {
+		t.Errorf("the fast loader took %d tenths, the KERNAL %d", tenths["02"], tenths["01"])
 	}
-	stops(t, exe, res.Output, uint16(l.Addr), 1, func(ctx context.Context, c *binmon.Client) string {
-		st, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xfb, End: 0xfd})
-		if err != nil || len(st) != 3 {
-			t.Fatalf("read: %v", err)
-		}
-		last, err := c.MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0xc000 + 1999, End: 0xc000 + 1999})
-		if err != nil || len(last) != 1 {
-			t.Fatalf("read: %v", err)
-		}
-		if st[2] != 0 || last[0] != 0x55 {
-			t.Fatalf("error %d, last byte $%02X", st[2], last[0])
-		}
-		if st[0] < 2 || st[0] >= 30 || st[1] > 9 {
-			t.Fatalf("load took %d.%d s", st[0], st[1])
-		}
-		t.Logf("KERNAL load of 2000 bytes: %d.%d s", st[0], st[1])
-		return ""
-	})
 }
 
 // The border is opened on time: at the label opened (the store that
@@ -817,7 +845,12 @@ func sample(t *testing.T, exe, prg string, addr uint16, n int) []string {
 // stops runs prg in VICE, stops n times when it is about to execute addr
 // and returns what fn reports at each stop.
 func stops(t *testing.T, exe, prg string, addr uint16, n int, fn func(context.Context, *binmon.Client) string) []string {
-	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir()}
+	return stopsWith(t, exe, prg, nil, addr, n, fn)
+}
+
+// stopsWith is stops with extra VICE options.
+func stopsWith(t *testing.T, exe, prg string, extra []string, addr uint16, n int, fn func(context.Context, *binmon.Client) string) []string {
+	cfg := vice.Config{Exe: exe, SoundDevice: "dummy", StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir(), ExtraArgs: extra}
 	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: prg})
 	if err != nil {
 		t.Fatal(err)

@@ -77,7 +77,8 @@ type Header struct {
 }
 
 // EvoRow is one row of the evolution table: a step, its approach and the
-// cycles it takes, checked by the tests against the code.
+// cycles it takes, checked by the tests against the code, or the rate it
+// reaches in VICE, checked by the real-VICE tests.
 type EvoRow struct {
 	Step  string
 	Test  string // the @test of the step's source whose run gives Cycles
@@ -91,6 +92,10 @@ type EvoRow struct {
 	Loop int
 	// Size is the bytes of the step's "routine" region; 0 when not given.
 	Size int
+	// Rate is bytes a second measured in VICE (a loader's speed, for
+	// example); 0 when not given. A row has a test and cycles, a rate, or
+	// both.
+	Rate int
 }
 
 // File is one file of a step, with a path relative to the step's folder.
@@ -454,6 +459,7 @@ func startFile(e *Entry, p string, step **Step, file **File) error {
 // evoLine reads a line of the evolution section:
 //
 //	evo: 02 test=squares cycles=81 loop=13 size=40
+//	evo: 03 bps=1400
 //	en: Table of squares
 //	pl: Tablica kwadratów
 func evoLine(e *Entry, cur **EvoRow, line string) error {
@@ -487,6 +493,8 @@ func evoLine(e *Entry, cur **EvoRow, line string) error {
 				r.Loop = n
 			case "size":
 				r.Size = n
+			case "bps":
+				r.Rate = n
 			default:
 				return fmt.Errorf("evolution row %q: unknown key %q", clip(t), k)
 			}

@@ -66,10 +66,22 @@ func TestParseRejects(t *testing.T) {
 		"id: x\n=== other/01/a\n",
 		"id: x\naddresses: d012\n",
 		"id: x\n== evolution\nevo: xx\n",
+		"id: x\n== evolution\nevo: 01 bps=x\n",
 	} {
 		if _, err := Parse(src); err == nil {
 			t.Errorf("accepted %q", src)
 		}
+	}
+}
+
+// An evolution row has a test with its cycles, a measured rate, or both.
+func TestEvolutionRowKinds(t *testing.T) {
+	e, err := Parse("id: x\n== evolution\nevo: 01 bps=350\nen: a\nevo: 02 test=get cycles=70 bps=2000\nen: b\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Evolution) != 2 || e.Evolution[0].Rate != 350 || e.Evolution[0].Test != "" || e.Evolution[1].Rate != 2000 || e.Evolution[1].Cycles != 70 {
+		t.Fatalf("rows %+v", e.Evolution)
 	}
 }
 
@@ -83,6 +95,23 @@ func TestRegionAndCode(t *testing.T) {
 	}
 	if got := e.Code("01"); got != "a\nb\nc\nd\n" {
 		t.Fatalf("code %q", got)
+	}
+}
+
+// @code takes an optional file of the step; the main source by default.
+func TestCodeOfAnotherFile(t *testing.T) {
+	e, err := Parse("id: x\n== steps.en\n@code 01\n\n@code 01 src/drive.asm\n=== steps/01/src/main.asm\nmain\n=== steps/01/src/drive.asm\ndrive\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, b := range e.Blocks("en", func(string) string { return "" }) {
+		if b.Kind == KindCode {
+			got = append(got, b.Step+" "+b.File+" "+b.Text)
+		}
+	}
+	if len(got) != 2 || got[0] != "01 src/main.asm main\n" || got[1] != "01 src/drive.asm drive\n" {
+		t.Fatalf("code blocks %q", got)
 	}
 }
 

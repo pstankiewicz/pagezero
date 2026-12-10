@@ -73,9 +73,13 @@ func (c *Catalogue) Validate() []error {
 					}
 				}
 				code, shots := directives(t)
-				for _, s := range code {
-					if e.Step(s) == nil {
+				for _, ref := range code {
+					s, file := ref[0], ref[1]
+					st := e.Step(s)
+					if st == nil {
 						bad(e, "@code %s: no such step (%s)", s, lang)
+					} else if _, ok := st.File(file); !ok {
+						bad(e, "@code %s %s: no such file (%s)", s, file, lang)
 					}
 					shown[s] = true
 				}
@@ -107,8 +111,10 @@ func (c *Catalogue) Validate() []error {
 				bad(e, "evolution row of step %s: no such step", r.Step)
 			case r.Label.EN == "" || r.Label.PL == "":
 				bad(e, "evolution row of step %s: a label is missing", r.Step)
-			case r.Test == "" || r.Cycles == 0:
-				bad(e, "evolution row of step %s: test and cycles are required", r.Step)
+			case (r.Test == "") != (r.Cycles == 0):
+				bad(e, "evolution row of step %s: test and cycles go together", r.Step)
+			case r.Test == "" && r.Rate == 0:
+				bad(e, "evolution row of step %s: test and cycles, or bps, are required", r.Step)
 			}
 			if s != nil && r.Loop > 0 {
 				if _, _, ok := e.Region(r.Step, "loop"); !ok {

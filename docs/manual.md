@@ -1068,7 +1068,9 @@ project that builds with the built-in assembler. Under each block:
 The evolution table compares the steps: the cycles the routine takes (the
 same number the step's `; @test` line checks with Run 6502 Tests), the
 cycles of one pass of its loop as the gutter adds them up, and its size in
-bytes. The numbers are checked against the code by PageZero's own tests.
+bytes. Entries about speed that the unit-test CPU cannot measure, such as a
+disk loader, add a Bytes/s column measured in VICE. The numbers are checked
+against the code (and the rates in VICE) by PageZero's own tests.
 
 When **F1** shows a memory cell or a mnemonic that an entry is about, the
 help page ends with "In the encyclopedia" and the entries' titles, and the

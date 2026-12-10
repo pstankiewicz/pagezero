@@ -98,8 +98,12 @@ func TestStepsMatchACME(t *testing.T) {
 				p := extractStep(t, e, s.ID)
 				r := assemble(t, p)
 				out := filepath.Join(t.TempDir(), "out.prg")
-				cmd := exec.Command(acme, "-f", "cbm", "-o", out, encyclopedia.MainFile)
-				cmd.Dir = p.Root
+				// From the main file's folder: ACME 0.97 resolves !source
+				// against the working directory, the built-in assembler
+				// against the including file's folder.
+				main := filepath.FromSlash(encyclopedia.MainFile)
+				cmd := exec.Command(acme, "-f", "cbm", "-o", out, filepath.Base(main))
+				cmd.Dir = filepath.Join(p.Root, filepath.Dir(main))
 				if b, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("acme: %v\n%s", err, b)
 				}
@@ -112,6 +116,37 @@ func TestStepsMatchACME(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The fast loader's drive code is drive code for the debugger: the step's
+// project marks src/drive.asm, and its labels have the drive's addresses
+// with their lines in drive.asm. (internal/ide's real-VICE tests stop on
+// such a line in the drive.)
+func TestFastLoaderDriveCode(t *testing.T) {
+	p := extractStep(t, catalogue(t).Get("fast-loader"), "02")
+	if !p.IsDriveCode("src/drive.asm") || p.IsDriveCode("src/main.asm") {
+		t.Fatalf("drive code %v", p.Debug.DriveCode)
+	}
+	res, err := build.Build(context.Background(), p, p.Targets[0].Name, build.Options{
+		Settings: settings.Default(), Compilers: builtin.Compilers(),
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v", err)
+	}
+	for _, l := range []string{"dstart", "read", "send"} {
+		sym, ok := res.Debug.Lookup(l)
+		if !ok || sym.Addr < 0x0500 || sym.Addr > 0x05ff {
+			t.Fatalf("label %s at $%04X", l, sym.Addr)
+		}
+		if loc, ok := res.Debug.LineAt(uint16(sym.Addr)); !ok || loc.File != "src/drive.asm" {
+			t.Fatalf("the line at %s: %+v", l, loc)
+		}
+	}
+	d0, _ := res.Debug.Lookup("drvcode")
+	d1, _ := res.Debug.Lookup("drvend")
+	if n := d1.Addr - d0.Addr; n > 256 {
+		t.Fatalf("the drive code is %d bytes, more than its page at $0500", n)
 	}
 }
 
@@ -162,7 +197,9 @@ func TestEvolutionMatchesTheCode(t *testing.T) {
 				}
 				var rows []encyclopedia.EvoRow
 				for _, r := range e.Evolution {
-					if r.Step == s.ID {
+					// A row with only bps= is checked by the entry's
+					// real-VICE test.
+					if r.Step == s.ID && r.Test != "" {
 						rows = append(rows, r)
 					}
 				}
