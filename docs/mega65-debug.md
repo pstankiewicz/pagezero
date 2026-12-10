@@ -159,19 +159,27 @@ program. The real test therefore writes its program through the monitor
 (`s`) and starts it with `g`; this covers the protocol and the whole
 session (BRA, exact stops, steps, Close) on real Xemu.
 
-The full `-prg` path was tried with the Open-ROMs image:
+Measured again on Xemu `e2a668f` (December 2026); the earlier reading of
+the `-prg` path with the Open-ROMs was wrong:
 
-- Setting bit 7 of byte `$0E` of the configuration sector (Hyppo's
-  "skip onboarding" flag, `syspart.asm`) through the SD controller
-  (`$D681` LBA, `$D680` read and write commands, buffer at `$FFD6E00`)
-  persisted on the virtual card, but onboarding still ran.
-- A virtual RETURN (`$D615`) gets past onboarding; Hyppo then needs
-  `MEGA65.ROM` on the card. With the Open-ROMs image there, Hyppo prints
-  "ROM CHECKSUM OK - BOOTING" and "COULD NOT LOAD 1541ROM.M65", and the
-  CPU stays around `$5670` without reaching READY in 20 s, so `-prg` is
-  never injected.
-
-So with the Open-ROMs (2021 build) a `-prg` run does not start on current
-Xemu in a fresh profile; with the real MEGA65 ROM and a profile whose
-onboarding is done it does. A user whose Xemu is fresh gets the onboarding
-hint.
+- The Open-ROMs image PageZero downloads (commit `f9a1bab`, SHA-1
+  `bbdfca752a6e7b81fbbf70c5555444d82fad8af7`) is byte for byte the init-ROM
+  built into Xemu (`-useinitrom`, "Open-ROMs 210824").
+- It boots to READY (80x50, PAL). The CPU "around `$5670`" is its screen
+  editor waiting for a key (`LDA $C6`), not a hang. "COULD NOT LOAD
+  1541ROM.M65" is harmless: Hyppo goes on to start the ROM.
+- `-prg` injects only when Xemu sees `READY.` with the cursor directly on
+  the next line. A virtual RETURN held for a few hundred milliseconds is
+  still down when Open-ROMs comes up after the onboarding reset, so the
+  editor moves the cursor one more line down and the injection never fires.
+  A short RETURN (press and release at once) gets past onboarding, and the
+  program is injected and run 0.8 s later.
+- So a profile that has finished onboarding runs `-prg` programs with the
+  Open-ROMs. Only the onboarding of a fresh profile is in the way.
+- A fresh isolated profile (`XEMU_PREF_DIR`, `-virtsd`) gets past it
+  without a key: `-extonboard <file>` replaces the onboarding utility with
+  a 60-byte program of PageZero's own that sets bit 7 of byte `$0E` in the
+  configuration sector Hyppo has just read (buffer `$FFD6E00`), writes it
+  back (`$D680` = `$57`, `$03`) and jumps to the reset trap entry `$8100`.
+  Hyppo boots again without onboarding and the program is injected 1.0 s
+  after the start (headless) or 2.5 s (with a window), with no dialog.
