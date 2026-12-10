@@ -19,7 +19,12 @@ func TestArgs(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Errorf("args %q, want %q", strings.Join(got, " "), want)
 	}
-	for _, c := range []Config{{PRG: "", ROM: "/r"}, {PRG: "/p/x.d81", ROM: "/r"}, {PRG: "/p/x.prg"}} {
+	// No ROM: Xemu's built-in Open-ROMs.
+	got, err = Args(Config{PRG: "/p/main.prg"})
+	if want := "-besure -fastboot -useinitrom -prg /p/main.prg"; err != nil || strings.Join(got, " ") != want {
+		t.Errorf("args %q, want %q (%v)", strings.Join(got, " "), want, err)
+	}
+	for _, c := range []Config{{PRG: "", ROM: "/r"}, {PRG: "/p/x.d81", ROM: "/r"}} {
 		if _, err := Args(c); err == nil {
 			t.Errorf("%+v: no error", c)
 		}

@@ -315,12 +315,27 @@ func (s *Session) reached(ctx context.Context, t *trap, r Regs, forced bool, rea
 	g := s.goal
 	s.mu.Unlock()
 	if t.start {
+		// Only the program counts: before it is loaded other code can run
+		// at its start (Hyppo runs the onboarding utility at $080D).
+		loaded := true
+		if _, in := s.prgByte(t.addr); in {
+			mem, err := s.readCPUDirect(ctx, t.addr, 8)
+			if err != nil {
+				return err
+			}
+			loaded = s.holdsProgram(t.addr, mem)
+		}
 		s.mu.Lock()
-		s.loaded = true
+		s.loaded = loaded
 		s.mu.Unlock()
 		if forced {
 			s.publishStop(r, reason, nil)
 			return nil
+		}
+		// The start was guarded one instruction late: a breakpoint on the
+		// instruction the CPU stands on now is reached, before it runs.
+		if nt, ok := s.target(); ok && loaded && nt.addr == r.PC {
+			return s.reached(ctx, &nt, r, false, reason)
 		}
 		return s.release(ctx)
 	}

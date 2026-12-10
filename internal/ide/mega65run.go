@@ -66,12 +66,15 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 	if !strings.EqualFold(filepath.Ext(res.Output), ".prg") {
 		return refuse(C64OnlyNotPRG)
 	}
+	// No ROM set: Xemu's built-in init ROM, the free Open-ROMs
+	// (-useinitrom). A ROM that is set but unusable is named instead.
 	rom, err := set.ImageFile(settings.ImageMEGA65ROM)
-	if err != nil {
+	var de *settings.DialectImageError
+	builtin := err != nil && errors.As(err, &de) && de.Err == settings.ErrDialectImageNotSet
+	if err != nil && !builtin {
 		path, _ := c.deps.SettingsPath()
 		why := ""
-		var de *settings.DialectImageError
-		if errors.As(err, &de) && de.Err == settings.ErrDialectImageBad {
+		if de != nil && de.Err == settings.ErrDialectImageBad {
 			why = de.Why
 		}
 		return func(st *Status) {
@@ -82,18 +85,37 @@ func (c *Controller) runMEGA65(ctx context.Context, job Job, set settings.Settin
 			st.DialectName, st.DialectWhy = "MEGA65 ROM", why
 		}
 	}
-	// The free Open-ROMs run C64 mode only: a program loaded at $2001
-	// (BASIC 65, or machine code behind a BASIC 65 line) needs the real
-	// MEGA65 ROM, so refuse instead of starting a run that cannot work.
+	// The free Open-ROMs (built in, or the same image located by the user)
+	// run C64 mode only: a program loaded at $2001 (BASIC 65, or machine
+	// code behind a BASIC 65 line) needs the real MEGA65 ROM, so refuse
+	// instead of starting a run that cannot work.
 	isOpen := c.deps.IsOpenROMs
 	if isOpen == nil {
 		isOpen = xmega65.IsOpenROMs
 	}
-	if res.LoadAddress == mega65ModeLoad && isOpen(rom) {
+	if res.LoadAddress == mega65ModeLoad && (builtin || isOpen(rom)) {
 		return refuse(C64OnlyOpenROMs)
 	}
-	c.endSession()
 	cfg := xmega65.Config{Exe: exe, PRG: res.Output, ROM: rom, Mute: !set.Emulator.Sound}
+	if builtin {
+		// The built-in ROM runs in a Xemu profile of PageZero's own, with
+		// a virtual SD card and no onboarding: nothing to set up, and the
+		// user's Xemu settings and SD card are never touched. A ROM the
+		// user located keeps the user's profile.
+		prof := c.deps.MEGA65Profile
+		if prof == nil {
+			prof = xmega65.DefaultProfile
+		}
+		dir, err := prof()
+		if err != nil {
+			return func(st *Status) {
+				st.Kind = KindError
+				st.Err = fmt.Errorf("the Xemu profile for the Open-ROMs: %w", err)
+			}
+		}
+		cfg.Profile = dir
+	}
+	c.endSession()
 	if filepath.IsAbs(job.Project.Root) {
 		cfg.WorkDir = job.Project.Root
 	}

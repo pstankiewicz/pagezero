@@ -32,12 +32,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   onboarding utility gets a hint in the status bar; a lost monitor closes
   Xemu. Design: `docs/mega65-debug.md`.
 
-- The Tools window can download the free MEGA65 Open-ROMs (`MEGA65 ROM`
-  entry, pinned to commit f9a1bab of github.com/MEGA65/open-roms, SHA-256
-  checked, 128 KB, LGPL-3.0-or-later) and sets `images.mega65_rom` to them
-  when it is empty. Open-ROMs run C64 mode only: a MEGA65 run of a BASIC 65
-  program (or any program at `$2001`) with them is refused with a message
-  that the real MEGA65 ROM is needed; programs at `$0801` run.
+- MEGA65 runs without a ROM file: when `images.mega65_rom` is empty,
+  PageZero runs Xemu's built-in init ROM (`-useinitrom`), the free
+  Open-ROMs ("Open-ROMs 210824"), in a Xemu profile of its own
+  (`pagezero/xemu-openroms` in the user's cache folder, `XEMU_PREF_DIR`)
+  with a virtual SD card and the MEGA65's onboarding skipped by PageZero's
+  own replacement utility (`-extonboard`), so Run and Debug need no setup
+  and the user's Xemu settings and SD card are never touched. Deleting the
+  folder resets it. Open-ROMs run C64 mode only: a BASIC 65 program (or any
+  program at `$2001`) is refused with a message that the real MEGA65 ROM
+  is needed; programs at `$0801` run. `images.mega65_rom` is locate only,
+  for the real ROM, which keeps the user's own Xemu profile.
 
 - Debugging drive code: `[debug] drive_code = ["src/drive.asm"]` in
   `pagezero.toml` marks sources assembled for the 1541's CPU (`!pseudopc`,
@@ -331,6 +336,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   Recent and nothing is deleted on disk.
 
 ### Fixed
+
+- MEGA65: programs at `$0801` did not start in a fresh Xemu with the
+  Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
+  start in about 1 s (see Added). The Open-ROMs had always reached READY;
+  the earlier hang at `$5670` was their editor waiting for a key.
+- MEGA65 debugger: a breakpoint set before the program was loaded counted
+  any code at the program's start address (the onboarding utility runs at
+  `$080D`) as the program, and then stopped one instruction late without
+  its patch; it now waits until memory holds the program. A breakpoint on
+  the instruction right after the start was skipped on the first pass; it
+  now stops there, before the instruction runs.
 
 - zpasm: `top = $10` and a `top:` label gave "syntax error" because a column-0
   mnemonic was always an instruction. Any mnemonic can now be assigned

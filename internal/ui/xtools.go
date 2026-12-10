@@ -420,12 +420,6 @@ func (s *state) xtInstalled(t extools.Tool, r extools.Recipe, bin, dest string, 
 	}
 	x.note = s.tr.TF("xt_installed", map[string]any{"Name": t.Name})
 	if bin != "" {
-		if t.ID == "mega65_rom" && s.xtHasPath(t) {
-			// The free Open-ROMs never replace a ROM the user set.
-			x.note = s.tr.TF("xt_installed_kept", map[string]any{"Name": t.Name, "Key": string(t.Setting)})
-			s.xtRecheck()
-			return
-		}
 		s.xtSetPath(t, bin)
 		if extools.HasQuarantine && dest != "" && t.Kind == extools.KindProgram {
 			s.xtAskQuarantine(dest)

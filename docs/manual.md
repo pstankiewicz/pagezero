@@ -1895,21 +1895,34 @@ The Tools window installs the Xemu build 20261205130457 for Windows (x64
 zip) and macOS (universal zip), each checked against its pinned SHA-256;
 on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
 
-- **ROM.** xmega65 needs a MEGA65 ROM, and the ROM is never part of
-  PageZero. `MEGA65.ROM` is copyrighted: copy it from your MEGA65's SD card
-  or download it from files.mega65.org with your MEGA65 account, and set
-  `[images] mega65_rom = "/path/MEGA65.ROM"` (or locate it in the Tools
-  window, entry `MEGA65 ROM`). Without it Run is refused and the status bar
-  names the key. The free Open-ROMs (github.com/MEGA65/open-roms,
-  `bin/mega65.rom`, LGPL-3.0-or-later; some BASIC parts MIT) can be
-  downloaded from the Tools window (`MEGA65 ROM`, button `Download f9a1bab,
-  2021-08-24`; commit-pinned address, pinned SHA-256, 128 KB, into PageZero's
-  tools folder, not bundled). `[images] mega65_rom` is set to the download
-  only if it is empty; a ROM you set stays. Open-ROMs run C64-mode programs
-  only (`$0801`). A BASIC 65 program, or anything loaded at `$2001`, is
-  refused with a message while the Open-ROMs are set: it needs the real
-  MEGA65 ROM, which you must locate yourself. Assembly or C code that loads
-  at `$0801` runs.
+- **ROM.** The MEGA65 ROM is never part of PageZero, and PageZero does not
+  download it. `MEGA65.ROM` is copyrighted: copy it from your MEGA65's SD
+  card or download it from files.mega65.org with your MEGA65 account, and
+  set `[images] mega65_rom = "/path/MEGA65.ROM"` (or locate it in the
+  Tools window, entry `MEGA65 ROM`; locate only). Without it, PageZero
+  runs the ROM built into Xemu (`-useinitrom`): the free Open-ROMs
+  ("Open-ROMs 210824", the screen says `RELEASE DEV.210824.FC.1`;
+  LGPL-3.0-or-later, github.com/MEGA65/open-roms). Open-ROMs run C64-mode
+  programs only (`$0801`). A BASIC 65 program, or anything loaded at
+  `$2001`, is refused with a message: it needs the real MEGA65 ROM, which
+  you must locate yourself. Assembly or C code that loads at `$0801` runs.
+  If you locate the Open-ROMs `mega65.rom` as a file, it is recognised and
+  refused the same way.
+- **Open-ROMs profile.** With the built-in Open-ROMs, Run and Debug start
+  Xemu in a settings folder of PageZero's own, not yours: its SD card is
+  virtual (built in memory at every start, nothing written to disk) and the
+  MEGA65's onboarding is skipped, so there is nothing to set up. Your own
+  Xemu settings and SD card are not read or changed. With a ROM you set,
+  Xemu uses your settings as before. The folder is:
+  - macOS: `~/Library/Caches/pagezero/xemu-openroms`
+  - Windows: `%LOCALAPPDATA%\pagezero\xemu-openroms`
+  - Linux: `~/.cache/pagezero/xemu-openroms` (or under `$XDG_CACHE_HOME`)
+
+  Xemu keeps its own files there (`mega65-default.cfg`, `i2c.bin`,
+  `hdos/mega65.d81`). **Reset the Open-ROMs profile** by closing Xemu and
+  deleting the folder; PageZero makes it again at the next start. The very
+  first start with a new folder may show Xemu's one-time message "Cannot
+  load I2C reg-space… no need to worry"; click OK.
 - **CPU.** The MEGA65 has a 45GS02 (the 65CE02 of the C65 with 32-bit
   extensions). The built-in assembler takes all of it without a `!cpu`
   line: the Z and B registers (`LDZ`, `STZ` (which stores Z), `TAB`, `TAZ`
@@ -1938,7 +1951,9 @@ on Linux Xemu publishes an amd64 `.deb` only, so locate the program there.
   drawing words, `WPOKE`, `DMA` and more), in English and Polish; the other
   words have no page yet.
 - **Run.** PageZero starts `xmega65 -besure -fastboot -rom <ROM> -prg
-  <file>`, in the project folder, with `-nosound` when the sound is off.
+  <file>` (`-useinitrom` instead of `-rom <ROM>` with no ROM set, plus
+  the profile options above), in the project folder, with `-nosound` when
+  the sound is off.
   Xemu picks the mode from the load address: `$2001` starts the program in
   MEGA65 mode, `$0801` in C64 mode. Its output is kept to the last 8 KB.
   Shift+F5 stops it, a second run replaces it and Restart Program starts it
@@ -2001,7 +2016,14 @@ details and the protocol: [`docs/mega65-debug.md`](https://github.com/pstankiewi
 - **Onboarding.** A fresh Xemu setup first shows the MEGA65's onboarding
   utility, and the program starts only after it. PageZero cannot press its
   keys, so the status bar asks you to finish it once in Xemu's window
-  (RETURN, then accept Xemu's request); later starts skip it.
+  (RETURN, then accept Xemu's request); later starts skip it. This applies
+  only to a ROM you set, in your own Xemu settings: the Open-ROMs profile
+  skips onboarding by itself.
+- **Breakpoints before the start.** A breakpoint set before Xemu has
+  loaded the program waits for the program's start (its `SYS` address)
+  and is put in then. A breakpoint on the start's first instruction stops
+  one instruction late (after it ran); any later one, including the
+  instruction right after it, stops exactly.
 - **macOS and Linux.** The monitor is a UNIX socket in a private temporary
   folder (only your user can open it); nothing listens on the network.
 - **Windows.** Xemu can only open its monitor as a TCP port on every
@@ -4758,7 +4780,9 @@ Honest status of the build, taken from [`docs/HANDOVER.md`](https://github.com/p
   m65`); the BASIC 65 tokens were compared with VICE 3.10's `petcat -w65`.
   xmega65 of the Xemu build 20261205130457 (macOS, arm64) was started for
   real with PageZero's options (`PAGEZERO_MEGA65_TESTS=1`, with the free
-  Open-ROMs and a C64-mode program) and stopped again. The MEGA65 ROM
+  Open-ROMs and a C64-mode program) and stopped again; Run and Debug with
+  the built-in Open-ROMs in a fresh profile were tested end to end with
+  Xemu master e2a668f built from source. The MEGA65 ROM
   itself (`MEGA65.ROM`) was not available, so BASIC 65 programs and the
   templates were not run in the emulator, and no real MEGA65 was tried.
 - **Not tested with the real thing:** Ultimate 64 and U2+ (only a fake

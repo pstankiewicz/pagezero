@@ -6,7 +6,6 @@ import (
 
 	"pagezero/internal/settings"
 	"pagezero/internal/testenv"
-	"pagezero/internal/xmega65"
 )
 
 func TestUserFoldersAreIsolated(t *testing.T) { testenv.RequireIsolated(t) }
@@ -181,27 +180,16 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// The Open-ROMs download is pinned to one commit, one hash and an exact
-// size, over HTTPS, in every OS.
-func TestOpenROMsRecipe(t *testing.T) {
+// The MEGA65 ROM is copyrighted: locate only, no recipe. Without it,
+// PageZero runs the Open-ROMs built into Xemu.
+func TestMEGA65ROMLocateOnly(t *testing.T) {
 	tl, ok := ByID("mega65_rom")
-	if !ok || tl.Access != Free || tl.Setting != "images.mega65_rom" {
+	if !ok || tl.Access != LocateOnly || tl.Setting != "images.mega65_rom" || tl.WhereKey == "" {
 		t.Fatalf("tool %+v", tl)
 	}
-	if tl.Probe.MaxSize != 0 && tl.Probe.MaxSize < 131072 {
-		t.Errorf("probe max size %d", tl.Probe.MaxSize)
-	}
 	for _, goos := range []string{"darwin", "windows", "linux"} {
-		rs := tl.RecipesFor(goos)
-		if len(rs) != 1 {
-			t.Fatalf("%s: %d recipes", goos, len(rs))
-		}
-		r := rs[0]
-		checkRecipe(t, tl, r)
-		if r.Method != Download || r.Format != FormatFile || r.Size != 131072 || r.SHA256 != xmega65.OpenROMsSHA256 ||
-			!strings.HasPrefix(r.URL, "https://raw.githubusercontent.com/MEGA65/open-roms/f9a1bab1fddc99aeb872ca7c15dac71197c86ac7/") ||
-			r.Binary != "mega65.rom" || r.NoteKey != "xt_note_openroms" {
-			t.Errorf("%s: recipe %+v", goos, r)
+		if rs := tl.RecipesFor(goos); len(rs) != 0 {
+			t.Errorf("%s: recipes %+v", goos, rs)
 		}
 	}
 }

@@ -323,6 +323,70 @@ func TestBreakpointBeforeLoad(t *testing.T) {
 	}
 }
 
+// Other code at the program's start before the program is loaded (the
+// onboarding utility Hyppo runs at $080D) is not the program: the session
+// keeps waiting there and the stop is still exact, with the BRA.
+func TestStartHitBeforeLoadWaitsOn(t *testing.T) {
+	f, s := newTestSession(t, Options{Hold: true, StartAddr: 0x080D, HasStart: true})
+	f.mu.Lock()
+	f.mem[0x3000], f.mem[0x3001], f.mem[0x3002] = 0x4C, 0x0D, 0x08 // the "boot": JMP $080D
+	// The "utility" at $080D: INX; JMP $3000.
+	f.mem[0x080D], f.mem[0x080E], f.mem[0x080F], f.mem[0x0810] = 0xE8, 0x4C, 0x00, 0x30
+	f.pc = 0x3000
+	f.prg, f.start, f.loadAt = testPRG, 0x080D, 500
+	f.mu.Unlock()
+	ctx := ctxT(t)
+	if _, err := s.AddBreakpoint(ctx, debugger.BreakpointSpec{Addr: 0x0814}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Autostart(ctx, "", debugger.AutostartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	st := waitStop(t, s)
+	regs, _, _ := s.Registers()
+	if st.PC != 0x0814 || regs.Y != 0 || st.Reason != debugger.ReasonBreakpoint {
+		t.Fatalf("%+v %+v", st, regs)
+	}
+	if f.byteAt(0x0814) != 0xC8 {
+		t.Fatal("BRA left")
+	}
+}
+
+// The start is guarded one instruction late, so the CPU stands on the
+// second instruction then: a breakpoint there stops at once, before it
+// runs, not on a later pass.
+func TestBreakpointAfterStart(t *testing.T) {
+	f, s := newTestSession(t, Options{Hold: true, StartAddr: 0x080D, HasStart: true})
+	f.mu.Lock()
+	f.mem[0x3000], f.mem[0x3001], f.mem[0x3002] = 0x4C, 0x00, 0x30 // JMP $3000
+	f.pc = 0x3000
+	f.prg, f.start, f.loadAt = testPRG, 0x080D, 500
+	f.mu.Unlock()
+	ctx := ctxT(t)
+	bp, err := s.AddBreakpoint(ctx, debugger.BreakpointSpec{Addr: 0x080E})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Autostart(ctx, "", debugger.AutostartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	st := waitStop(t, s)
+	regs, _, _ := s.Registers()
+	if st.PC != 0x080E || regs.X != 1 || regs.Y != 0 || st.Reason != debugger.ReasonBreakpoint ||
+		len(st.Points) != 1 || st.Points[0] != bp.ID {
+		t.Fatalf("%+v %+v", st, regs)
+	}
+	// Continue: the next pass stops there again.
+	if err := s.Continue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st = waitStop(t, s)
+	regs, _, _ = s.Registers()
+	if st.PC != 0x080E || regs.X != 2 || regs.Y != 1 {
+		t.Fatalf("second pass %+v %+v", st, regs)
+	}
+}
+
 // Outside the program there is no BRA: Xemu stops one instruction late and
 // the stop says where the CPU really is.
 func TestBreakpointOutsideProgramIsLate(t *testing.T) {
