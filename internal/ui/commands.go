@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"gioui.org/layout"
@@ -13,11 +14,13 @@ import (
 	pzbuild "pagezero/internal/build"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
+	"pagezero/internal/machine"
 	"pagezero/internal/problems"
 	"pagezero/internal/project"
 	"pagezero/internal/settings"
 	"pagezero/internal/toolchain"
 	"pagezero/internal/ultimate"
+	"pagezero/internal/xmega65"
 )
 
 func (s *state) registerCommands() {
@@ -195,7 +198,33 @@ const (
 
 // startJob saves the open files and starts a build, a build and run, or a
 // build and debug.
-func (s *state) startJob(kind jobKind) {
+func (s *state) startJob(kind jobKind) { s.startJobNet(kind, false) }
+
+// mega65GOOS is the system the MEGA65 debugger's warning is shown for;
+// tests force another.
+var mega65GOOS = runtime.GOOS
+
+// mega65NetWarning shows, before every MEGA65 debug start on Windows, that
+// Xemu's monitor port is reachable from the local network while debugging
+// (Xemu binds it on all interfaces; the owner approved this exception to
+// the 127.0.0.1 rule with this warning). Continue runs then. It reports
+// whether the warning is shown.
+func (s *state) mega65NetWarning(kind jobKind, then func()) bool {
+	if kind != jobDebug || s.ws.Project == nil || !xmega65.NetworkExposed(mega65GOOS) {
+		return false
+	}
+	if m, ok := s.ws.Project.MachineProfile(); !ok || m.Emulator != machine.EmulatorMEGA65 {
+		return false
+	}
+	s.showModal(s.tr.T("mega65_net_title"), s.tr.T("mega65_net_message"),
+		modalBtn{label: s.tr.T("mega65_net_continue"), act: then},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true, def: true})
+	return true
+}
+
+// startJobNet is startJob; netOK says the user accepted the MEGA65
+// debugger's network port for this start.
+func (s *state) startJobNet(kind jobKind, netOK bool) {
 	switch {
 	case !s.wsLoaded:
 		s.status = s.tr.T("status_loading_project")
@@ -207,7 +236,10 @@ func (s *state) startJob(kind jobKind) {
 	if !s.saveAll() {
 		return
 	}
-	job := ide.Job{Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+	if !netOK && s.mega65NetWarning(kind, func() { s.startJobNet(kind, true) }) {
+		return
+	}
+	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
 		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind
@@ -332,6 +364,9 @@ func (s *state) describe(st ide.Status) string {
 		}
 		return s.tr.T("status_launching")
 	case ide.KindRunning:
+		if st.MEGA65 && st.MEGA65Onboarding {
+			return s.tr.T("status_mega65_onboarding")
+		}
 		if st.Debug.Active {
 			return s.describeDebug(st.Debug)
 		}
@@ -424,8 +459,8 @@ func (s *state) describe(st ide.Status) string {
 			return s.tr.TF("status_x16_not_prg", data)
 		case ide.C64OnlyOpenROMs:
 			return s.tr.T("status_mega65_openroms")
-		case ide.C64OnlyDebugger:
-			return s.tr.TF("status_mega65_no_debugger", data)
+		case ide.C64OnlyMEGA65Net:
+			return s.tr.T("status_mega65_net_refused")
 		}
 		return s.tr.TF("status_c64_only_ultimate", data)
 	case ide.KindNoDialect:

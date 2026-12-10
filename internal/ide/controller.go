@@ -60,6 +60,15 @@ type Deps struct {
 	// LaunchMEGA65 starts xmega65 for a MEGA65 project. Nil means
 	// xmega65.Launch.
 	LaunchMEGA65 func(cfg xmega65.Config) (Session, error)
+	// AttachMEGA65 connects the debugger to a launched xmega65's monitor.
+	// Nil means the real monitor through the transport.
+	AttachMEGA65 func(ctx context.Context, s Session, t xmega65.Transport, opt xmega65.Options) (DebugSession, error)
+	// OnboardingPoll is how often a MEGA65 debug run looks for Xemu's
+	// onboarding utility; 0 means once a second. Tests shorten it.
+	OnboardingPoll time.Duration
+	// GOOS is the operating system the MEGA65 debugger's transport and
+	// warning are chosen for; empty means runtime.GOOS. Tests force it.
+	GOOS string
 	// IsOpenROMs says whether a MEGA65 ROM file is the free Open-ROMs
 	// image, which runs C64-mode programs only. Nil means
 	// xmega65.IsOpenROMs; tests replace it.
@@ -304,6 +313,12 @@ type Job struct {
 	// build: a soft reset and an autostart through the monitor. It is
 	// started by Restart; Project and Target come from the running job.
 	Restart bool
+	// MEGA65Network says the user accepted, for this debug start, that the
+	// MEGA65 debugger's port is reachable from the network: on Windows
+	// Xemu binds its monitor on every interface (an exception to the
+	// 127.0.0.1 rule the owner approved, with a warning at every start).
+	// A MEGA65 debug job on Windows without it is refused.
+	MEGA65Network bool
 }
 
 // Kind says what the last thing that happened was. The UI turns it into a
@@ -350,7 +365,7 @@ const (
 	C64OnlyBasicDebug = "basic-debug" // debugging a BASIC program
 	C64OnlyUltimate   = "ultimate"    // sending to an Ultimate
 	C64OnlyNotPRG     = "not-prg"     // running a disk image or cartridge in x16emu or xmega65, which take a PRG
-	C64OnlyDebugger   = "debugger"    // PageZero's debugger in xmega65, which has no interface it can drive
+	C64OnlyMEGA65Net  = "mega65-net"  // debugging in xmega65 on Windows without the user's consent to its network port
 )
 
 // isMachineDialect reports whether id is the BASIC of another machine
@@ -440,6 +455,10 @@ type Status struct {
 	// then speak of xmega65, KindNoDialect of the MEGA65 ROM, and
 	// KindC64Only of what xmega65 does not do.
 	MEGA65 bool
+	// MEGA65Onboarding is set while a MEGA65 debug run waits in the
+	// MEGA65's onboarding utility (a fresh Xemu setup): the program does
+	// not start until the user finishes it in Xemu's window once.
+	MEGA65Onboarding bool
 }
 
 // live is the running emulator and who ended it.
@@ -1266,6 +1285,14 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	if c.deps.Attach == nil {
 		return nil, errors.New("ide: no debugger available")
 	}
+	return c.startDebugWith(ctx, res, set, mach, func(ctx context.Context, opt debugger.Options) (DebugSession, error) {
+		return c.deps.Attach(ctx, sess, opt)
+	})
+}
+
+// startDebugWith is startDebug with the attach of the emulator's debugger.
+func (c *Controller) startDebugWith(ctx context.Context, res *build.Result, set settings.Settings, mach machine.Profile,
+	attach func(context.Context, debugger.Options) (DebugSession, error)) (*Debug, error) {
 	basic := res.Language == project.LangBASIC || res.Language == project.LangSBASIC
 	opt := debugger.Options{}
 	// Rewind needs the CPU to be the program's: a guest language runs its own
@@ -1287,7 +1314,7 @@ func (c *Controller) startDebug(ctx context.Context, sess Session, res *build.Re
 	}
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	ds, err := c.deps.Attach(actx, sess, opt)
+	ds, err := attach(actx, opt)
 	if err != nil {
 		return nil, fmt.Errorf("attaching the debugger: %w", err)
 	}

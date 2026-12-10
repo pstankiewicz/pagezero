@@ -238,6 +238,14 @@ func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 		{"Y", fmt.Sprintf("$%02X  %3d", regs.Y, regs.Y), ch.Y, 0xFF},
 		{"SP", fmt.Sprintf("$%02X  %3d", regs.SP, regs.SP), ch.SP, 0xFF},
 	}
+	if regs.Has45GS02 {
+		// The 45GS02: Z, the base page B and the 16-bit stack pointer.
+		sp := uint16(regs.SPH)<<8 | uint16(regs.SP)
+		rows[4] = reg{"SP", fmt.Sprintf("$%04X", sp), ch.SP, 0xFFFF}
+		rows = append(rows,
+			reg{"Z", fmt.Sprintf("$%02X  %3d", regs.Z, regs.Z), ch.Z, 0xFF},
+			reg{"B", fmt.Sprintf("$%02X", regs.B), ch.B, 0xFF})
+	}
 	for i, rg := range rows {
 		row := i + 1
 		c := colText
@@ -255,6 +263,9 @@ func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 	row := len(rows) + 1
 	pp.cols(pad, row, 0, "P", colDim)
 	for i, f := range flagBits {
+		if regs.Has45GS02 && f.ch == '-' {
+			f.ch = 'E' // the 45GS02's 8-bit stack flag
+		}
 		c := colDim
 		set := regs.P&f.mask != 0
 		if set {
@@ -280,8 +291,10 @@ func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 	}
 	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), colDim)
 	row++
-	pp.cols(pad, row, 0, "01", colDim)
-	pp.cols(pad, row, 3, fmt.Sprintf("$%02X", regs.Port1), colText)
+	if !regs.Has45GS02 {
+		pp.cols(pad, row, 0, "01", colDim)
+		pp.cols(pad, row, 3, fmt.Sprintf("$%02X", regs.Port1), colText)
+	}
 	if regs.HasRaster {
 		pp.cols(pad, row, 10, s.tr.TF("dbg_raster", map[string]any{"Line": regs.Raster, "Cycle": regs.Cycle}), colDim)
 	}

@@ -1,6 +1,7 @@
 package xmega65
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -1528,4 +1529,40 @@ func (p *pump) run() {
 		p.mu.Unlock()
 		p.out <- ev
 	}
+}
+
+// ---- the start of a fresh Xemu ----
+
+// ProgramLoaded reports whether memory holds the program's first bytes
+// (true when the session has no program to compare with).
+func (s *Session) ProgramLoaded(ctx context.Context) (bool, error) {
+	if len(s.opt.PRG) < 3 {
+		return true, nil
+	}
+	load := uint16(s.opt.PRG[0]) | uint16(s.opt.PRG[1])<<8
+	n := min(8, len(s.opt.PRG)-2, 0x10000-int(load))
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	mem, err := s.readCPUDirect(ctx, load, n)
+	if err != nil {
+		return false, err
+	}
+	s.overlay(0x7770000+uint32(load), mem)
+	return s.holdsProgram(load, mem), nil
+}
+
+// onboardingText is "ONBOARDING" in screen codes: Xemu's first boot shows
+// the MEGA65's onboarding utility, which waits for a key.
+var onboardingText = []byte{15, 14, 2, 15, 1, 18, 4, 9, 14, 7}
+
+// Onboarding reports whether the screen at $0400 shows the MEGA65's
+// onboarding utility.
+func (s *Session) Onboarding(ctx context.Context) (bool, error) {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	scr, err := s.readCPUDirect(ctx, 0x0400, 80*25)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Contains(scr, onboardingText), nil
 }
