@@ -89,6 +89,12 @@ type Registers struct {
 	Raster      uint16 // raster line (LIN), when the machine reports it
 	Cycle       uint16 // cycle within the line (CYC)
 	HasRaster   bool
+	// The 45GS02 (MEGA65) has more: Z, the base page B (the high byte of
+	// the zero page) and the high byte of the stack pointer, SPH. Has45GS02
+	// says they are set; Port0 and Port1 are not reported then.
+	Z, B      uint8
+	SPH       uint8
+	Has45GS02 bool
 }
 
 // FlagString renders P as NV-BDIZC, a letter set to lower case when the flag
@@ -114,10 +120,13 @@ func (r Registers) FlagString() string {
 type RegChanged struct {
 	A, X, Y, SP, PC bool
 	Flags           uint8 // bit mask of the flags that differ
+	Z, B            bool  // the 45GS02's (SP covers SPH too)
 }
 
 // Any reports whether anything changed.
-func (c RegChanged) Any() bool { return c.A || c.X || c.Y || c.SP || c.PC || c.Flags != 0 }
+func (c RegChanged) Any() bool {
+	return c.A || c.X || c.Y || c.SP || c.PC || c.Flags != 0 || c.Z || c.B
+}
 
 // Access describes the instruction that a watchpoint stopped after. VICE
 // stops after a load or store, so the instruction ended at PC; it is found by

@@ -143,14 +143,6 @@ func TestMEGA65Refusals(t *testing.T) {
 	if st := r.wait("refused", idle); st.Kind != KindC64Only || st.C64Only != C64OnlyUltimate {
 		t.Fatalf("ultimate: status %+v", st)
 	}
-	src := "        * = $2001\n        !byte $0b,$20,$0a,$00,$9e,$38,$32,$30,$39,$00,$00,$00\n        lda #1\n        rts\n"
-	r2, ch2 := mega65Rig(t, map[string]string{"a.asm": src}, mega65AsmProject)
-	if err := r2.ctl.Start(Job{Project: r2.proj, Target: "main", Run: true, Debug: true}); err != nil {
-		t.Fatal(err)
-	}
-	if st := r2.wait("refused", idle); st.Kind != KindC64Only || st.C64Only != C64OnlyDebugger || !st.MEGA65 {
-		t.Fatalf("asm debug: status %+v", st)
-	}
 	r3, ch3 := mega65Rig(t, map[string]string{"a.bas": "#dialect basic7\n10 fast\n"}, mega65BasicProject)
 	r3.start(true)
 	if st := r3.wait("refused", idle); st.Kind != KindNotC64 || st.DialectMachine != "C128" {
@@ -162,7 +154,6 @@ func TestMEGA65Refusals(t *testing.T) {
 		t.Fatalf("simons: status %+v", st)
 	}
 	noLaunch(t, r, ch)
-	noLaunch(t, r2, ch2)
 	noLaunch(t, r3, ch3)
 	noLaunch(t, r4, ch4)
 }

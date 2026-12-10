@@ -15,6 +15,7 @@ import (
 	"pagezero/internal/machine"
 	"pagezero/internal/profiler"
 	"pagezero/internal/vicline"
+	"pagezero/internal/xmega65"
 )
 
 // DebugSession is what the IDE needs from a debugger session;
@@ -90,7 +91,10 @@ type DebugSession interface {
 	Points() []debugger.Point
 }
 
-var _ DebugSession = (*debugger.Session)(nil)
+var (
+	_ DebugSession = (*debugger.Session)(nil)
+	_ DebugSession = (*xmega65.Session)(nil)
+)
 
 // Timeouts of the debugger calls made for the UI. They are above the
 // debugger's own per-command limit, so a stuck VICE ends in an error message.

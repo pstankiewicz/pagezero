@@ -6,8 +6,8 @@ import "pagezero/internal/mega65"
 const MEGA65ID = "mega65"
 
 // EmulatorMEGA65 is Xemu's xmega65, the MEGA65 emulator. Its only remote
-// interface is a serial-monitor socket with one breakpoint, so PageZero
-// runs programs in it and does not debug them (see docs/manual.md).
+// interface is a serial-monitor socket with one breakpoint, which the
+// MEGA65 debugger drives (internal/xmega65, docs/mega65-debug.md).
 const EmulatorMEGA65 = "xmega65"
 
 // CPU45GS02 is Profile.CPU of the MEGA65.

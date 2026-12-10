@@ -18,6 +18,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Debugging MEGA65 programs in Xemu's xmega65 through its serial monitor
+  (`-uartmon`): registers with Z, B and the 16-bit SP, 45GS02 disassembly,
+  memory (CPU view and 28-bit), source lines, Step Into, Step Over,
+  Continue, Pause, Run to Cursor and one breakpoint (Xemu has one; a second
+  one, conditions and logpoints are refused with a message). Stops are
+  exact: a `BRA` is put on the breakpoint's first byte while the program
+  runs, only where memory holds the program's byte, and taken out at every
+  stop and at the end. On macOS and Linux the monitor is a UNIX socket in a
+  private folder; on Windows Xemu can only open it as a TCP port on every
+  network interface, so every Debug start warns about it and asks first
+  (owner-approved exception). A fresh Xemu waiting in the MEGA65's
+  onboarding utility gets a hint in the status bar; a lost monitor closes
+  Xemu. Design: `docs/mega65-debug.md`.
+
 - The Tools window can download the free MEGA65 Open-ROMs (`MEGA65 ROM`
   entry, pinned to commit f9a1bab of github.com/MEGA65/open-roms, SHA-256
   checked, 128 KB, LGPL-3.0-or-later) and sets `images.mega65_rom` to them

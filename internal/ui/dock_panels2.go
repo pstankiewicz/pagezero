@@ -289,7 +289,7 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			logText := s.tr.T("dbg_lbl_log") + " " + opt(bp.Log)
 			logC := colText
 			if bp.Err != "" {
-				logText, logC = bp.Err, colError
+				logText, logC = s.pointErrText(bp.Err), colError
 			}
 			pp.cols(0, row, cLog, logText, logC)
 			cell(row, cLog, 16, func() {
