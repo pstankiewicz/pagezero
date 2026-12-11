@@ -405,6 +405,10 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_help_insertExample")
 	case ide.CmdToggleHelp:
 		return s.tr.T("cmd_help_toggle")
+	case ide.CmdNotifyFocus:
+		return s.tr.T("cmd_view_notifyFocus")
+	case ide.CmdNotifyDismiss:
+		return s.tr.T("cmd_view_notifyDismiss")
 	case ide.CmdEditContextMenu:
 		return s.tr.T("cmd_edit_contextMenu")
 	case ide.CmdQuickFix:

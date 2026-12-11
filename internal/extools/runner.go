@@ -31,9 +31,28 @@ type Log struct {
 	cur     []byte
 	dropped int
 	seq     uint64
+	// The bytes of the running download and its size (0: not known), for a
+	// progress bar.
+	got, size int64
 	// Notify is called (without the lock) after each write; the window
 	// uses it to repaint.
 	Notify func()
+}
+
+// ReportBytes records how far a download is: n bytes of total (0: not
+// known). Fetch calls it on the writer it reports to.
+func (l *Log) ReportBytes(n, total int64) {
+	l.mu.Lock()
+	l.got, l.size = max(n, 0), max(total, 0)
+	l.mu.Unlock()
+}
+
+// Bytes returns the progress of the running download: the bytes so far and
+// its size (0: not known or no download).
+func (l *Log) Bytes() (n, total int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.got, l.size
 }
 
 // Write adds output.
@@ -102,6 +121,7 @@ func (l *Log) Text() string {
 func (l *Log) Reset() {
 	l.mu.Lock()
 	l.lines, l.cur, l.dropped = nil, l.cur[:0], 0
+	l.got, l.size = 0, 0
 	l.seq++
 	l.mu.Unlock()
 }

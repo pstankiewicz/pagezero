@@ -111,6 +111,8 @@ func (s *state) registerShellCommands() {
 	d.On(ide.CmdTabPrev, func() { s.stepTab(-1) })
 	d.On(ide.CmdHelpSymbol, s.helpSymbol)
 	d.On(ide.CmdToggleHelp, s.toggleHelp)
+	d.On(ide.CmdNotifyFocus, s.focusToasts)
+	d.On(ide.CmdNotifyDismiss, s.dismissToasts)
 	d.On(ide.CmdHelpInsertExample, s.insertHelpExample)
 	d.On(ide.CmdHelpGuidance, func() { s.setGuide(!s.guideInit().Enabled, true) })
 	d.On(ide.CmdHelpResetHints, s.resetGuide)
@@ -357,9 +359,6 @@ func (s *state) layoutShell(gtx layout.Context) {
 		}
 		g.Constraints = layout.Exact(image.Pt(size.X-tw, size.Y))
 		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
-		if _, ok := s.guideInit().Current(); ok && !(s.sid.visible && s.sid.zoom) {
-			children = append(children, layout.Rigid(s.layoutHint))
-		}
 		if s.sid.visible && s.sid.zoom {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}

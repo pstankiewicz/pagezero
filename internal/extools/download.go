@@ -102,10 +102,18 @@ type progressWriter struct {
 	out          io.Writer
 	n, total     int64
 	lastReported int64
+	lastBytes    int64 // the last count given to a byteReporter
 }
+
+// byteReporter is a progress writer that also takes the numbers (Log).
+type byteReporter interface{ ReportBytes(n, total int64) }
 
 func (p *progressWriter) Write(b []byte) (int, error) {
 	p.n += int64(len(b))
+	if r, ok := p.out.(byteReporter); ok && (p.n-p.lastBytes >= 64<<10 || p.n == p.total) {
+		p.lastBytes = p.n
+		r.ReportBytes(p.n, p.total)
+	}
 	if p.n-p.lastReported >= 1<<20 || p.n == p.total {
 		p.lastReported = p.n
 		if p.total > 0 {

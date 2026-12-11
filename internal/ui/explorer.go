@@ -547,7 +547,7 @@ func (s *state) expDelete(n *node) {
 			}
 			// No trash here: delete for good only if the user says so.
 			s.showModal(s.tr.T("explorer_delete_title"), s.tr.TF("explorer_delete_permanent", map[string]any{"Name": n.name}),
-				modalBtn{label: s.tr.T("btn_delete"), act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
+				modalBtn{label: s.tr.T("btn_delete"), danger: true, act: func() { s.finishDelete(n, ide.Remove(root, n.path)) }},
 				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 		}},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})

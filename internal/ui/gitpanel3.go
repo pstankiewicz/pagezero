@@ -115,7 +115,7 @@ func (s *state) gitSubmoduleRemove() {
 	path := gp.mods[gp.msel].Path
 	args := map[string]any{"Path": path}
 	s.showModal(s.tr.T("git_mod_remove_title"), s.tr.TF("git_mod_remove_message", args),
-		modalBtn{label: s.tr.T("git_mod_remove_yes"), act: func() {
+		modalBtn{label: s.tr.T("git_mod_remove_yes"), danger: true, act: func() {
 			s.gitJob("submodule", s.tr.TF("git_ok_mod_remove", args), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.SubmoduleRemove(ctx, path))
 			}, func(any) { s.gitReloadOpen("") })
