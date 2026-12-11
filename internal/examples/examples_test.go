@@ -1,7 +1,10 @@
 package examples_test
 
 import (
+	"bytes"
 	"context"
+	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,5 +148,57 @@ func TestEmbeddedSizeStaysSmall(t *testing.T) {
 	t.Logf("embedded examples: %d bytes", total)
 	if total > 150<<10 {
 		t.Errorf("embedded examples take %d bytes", total)
+	}
+}
+
+// Every screenshot in data/shots belongs to an example and is a small valid
+// palettized PNG of a plausible emulator screen; the examples without one are
+// the ones the window shows a placeholder for.
+func TestShots(t *testing.T) {
+	have, total := 0, 0
+	for _, e := range examples.All() {
+		b, ok := examples.Shot(e.ID)
+		if !ok {
+			continue
+		}
+		have++
+		total += len(b)
+		cfg, err := png.DecodeConfig(bytes.NewReader(b))
+		if err != nil {
+			t.Errorf("%s: %v", e.ID, err)
+			continue
+		}
+		if cfg.Width < 160 || cfg.Width > 1024 || cfg.Height < 100 || cfg.Height > 1024 {
+			t.Errorf("%s: picture %dx%d", e.ID, cfg.Width, cfg.Height)
+		}
+		if _, ok := cfg.ColorModel.(color.Palette); !ok {
+			t.Errorf("%s: not a palettized PNG", e.ID)
+		}
+		if len(b) > 8<<10 {
+			t.Errorf("%s: %d bytes, over 8 KiB", e.ID, len(b))
+		}
+		if _, err := png.Decode(bytes.NewReader(b)); err != nil {
+			t.Errorf("%s: %v", e.ID, err)
+		}
+	}
+	if have < 15 {
+		t.Errorf("only %d examples have a screenshot", have)
+	}
+	t.Logf("%d screenshots, %d bytes embedded", have, total)
+	for _, id := range []string{"", "../x", "a/b", `a\b`, "no-such-example"} {
+		if _, ok := examples.Shot(id); ok {
+			t.Errorf("Shot(%q) found something", id)
+		}
+	}
+	// Nothing in the folder without an example (a stale file).
+	ents, err := os.ReadDir(filepath.Join("data", "shots"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range ents {
+		id := strings.TrimSuffix(en.Name(), ".png")
+		if _, ok := examples.Get(id); !ok {
+			t.Errorf("shots/%s belongs to no example", en.Name())
+		}
 	}
 }

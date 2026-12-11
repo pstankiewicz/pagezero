@@ -47,7 +47,18 @@ func main() {
 	wait := flag.Duration("wait", 6*time.Second, "how long each step runs before the screen is taken")
 	viceExe := flag.String("vice", "", "the x64sc executable (default: from PATH)")
 	out := flag.String("out", filepath.Join("internal", "encyclopedia", "data", "shots"), "output folder")
+	exs := flag.Bool("examples", false, "make the screenshots of Help > Examples (-entry picks one example) into internal/examples/data/shots")
 	flag.Parse()
+	if *exs {
+		o := *out
+		if o == filepath.Join("internal", "encyclopedia", "data", "shots") {
+			o = filepath.Join("internal", "examples", "data", "shots")
+		}
+		if err := runExamples(*only, *wait, o); err != nil {
+			fail(err)
+		}
+		return
+	}
 	exe := *viceExe
 	if exe == "" {
 		p, err := exec.LookPath(vice.DefaultExeName())

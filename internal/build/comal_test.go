@@ -47,10 +47,10 @@ func TestBuildComalDisk(t *testing.T) {
 			t.Fatalf("file %q: %+v", n, e)
 		}
 	}
-	if txt := string(comal.Decode(got["main"].Data)); txt != "0010 // hi\n0020 PRINT \"x\"\n" {
+	if txt := string(comal.Decode(got["main"].Data)); txt != "0010 // hi\n0020 print \"x\"\n" {
 		t.Errorf("main %q", txt)
 	}
-	if txt := string(comal.Decode(got["lib"].Data)); txt != "0100 PROC a\n0200 ENDPROC a\n" {
+	if txt := string(comal.Decode(got["lib"].Data)); txt != "0100 proc a\n0200 endproc a\n" {
 		t.Errorf("lib %q", txt)
 	}
 }

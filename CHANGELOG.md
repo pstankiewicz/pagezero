@@ -10,6 +10,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- Help > Examples shows a screenshot of the running example at the top of the
+  right side (made from the examples' own code with
+  `go run ./tools/encshots -examples`, 23 small palettized PNGs, 10.5 KB
+  embedded). An example without one shows a placeholder with the machine name
+  and "no preview" instead of an empty slot.
+
 - TRSE builds no longer need TRSE to have been started as a window: PageZero
   passes its own minimal `trse.ini` (`settings=`, OrgAsm assembler). Checked
   against the real TRSE nightly: errors are no longer shown twice or with the
@@ -348,6 +356,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   resumed the sound device, about 38 ms each on macOS. Game tests now always
   run VICE without sound; the boot runs in warp and the recording is paced to
   the machine's real speed (50 Hz PAL, 60 Hz NTSC).
+- The "Random numbers from the SID" example showed one dot under VICE with
+  the dummy sound device: VICE calculates the SID only when it plays its
+  sound, so `$d41b` stayed at one value. The example now mixes the noise with
+  CIA 1's timer A (`eor $dc04`), which works there and on real hardware; the
+  README says why. It has a screenshot again.
+- COMAL 80: lower-case names were garbled by the cartridge (`count` arrived
+  as `runnt` and the next use was an ILLEGAL CHARACTER). The build now writes
+  the source as the cartridge keeps it: names and keywords in capitals, the
+  letters of strings and comments swapped to PETSCII case, so a string shows
+  as it was written. The "COMAL 80: multiplication tables" example works with
+  the real cartridge (it clears the screen and prints with `;`).
 - MEGA65: programs at `$0801` did not start in a fresh Xemu with the
   Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
   start in about 1 s (see Added). The Open-ROMs had always reached READY;

@@ -1013,7 +1013,12 @@ the window.
   looks in the title, the description and the id. Three buttons filter by
   machine, language and topic; each click goes to the next value, and "all"
   clears the filter. Up and Down move in the list.
-- The right side shows the description and a preview of the README or, with
+- The right side starts with a screenshot of the example running (a small
+  embedded picture of its own output, about 10 KB for all of them). An
+  example without one (the X16 example, whose emulator has no screenshot
+  option, two programs that show nothing useful, and the COMAL example) shows
+  a framed placeholder with the machine name and "no preview" instead.
+  Below it come the description and a preview of the README or, with
   the second button, of the main source. An example that needs a program or an
   image PageZero does not carry (cc65, TRSE, the durexForth cartridge, the
   COMAL 80 cartridge, the Logo Language Disk) says so; it is still listed and

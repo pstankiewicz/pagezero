@@ -24,8 +24,22 @@ import (
 	"pagezero/internal/zdata"
 )
 
-//go:embed data/*.z
+//go:embed data/*.z data/shots
 var dataFS embed.FS
+
+// ShotName is the file name of an example's screenshot in data/shots.
+func ShotName(id string) string { return id + ".png" }
+
+// Shot returns the PNG screenshot of an example (made by go run
+// ./tools/encshots -examples), false when it has none. The images are
+// palettized PNGs, already compressed, so they are embedded as they are.
+func Shot(id string) ([]byte, bool) {
+	if id == "" || strings.ContainsAny(id, "/\\") {
+		return nil, false
+	}
+	b, err := dataFS.ReadFile("data/shots/" + ShotName(id))
+	return b, err == nil
+}
 
 // Limits on what the data can hold.
 const (
