@@ -7,12 +7,14 @@ package ui
 import (
 	"image"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"gioui.org/app"
 	"gioui.org/font"
 	"gioui.org/font/gofont"
+	"gioui.org/font/opentype"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/system"
@@ -21,6 +23,7 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+	"golang.org/x/image/font/gofont/gobold"
 
 	"pagezero/internal/addrref"
 	"pagezero/internal/asmshare"
@@ -702,5 +705,24 @@ func (s *state) save() { s.saveDoc(s.cur) }
 // font, and last the symbol font, which the shaper uses only for runes the
 // others lack (the macOS key glyphs in the menus).
 func textFaces() []font.FontFace {
-	return append(append(gofont.Regular(), view.MonoFaces()...), fontglyph.Faces()...)
+	faces := append([]font.FontFace{}, gofont.Regular()...)
+	faces = append(faces, boldFaces()...)
+	return append(append(faces, view.MonoFaces()...), fontglyph.Faces()...)
+}
+
+var (
+	boldOnce sync.Once
+	bold     []font.FontFace
+)
+
+// boldFaces is Go Bold, for dialog titles, headings and **bold** spans. Its
+// data is already in the binary (gofont links it); parsing keeps a reference
+// to it, so the cost is the parsed tables only.
+func boldFaces() []font.FontFace {
+	boldOnce.Do(func() {
+		if f, err := opentype.ParseCollection(gobold.TTF); err == nil {
+			bold = f
+		}
+	})
+	return bold
 }
