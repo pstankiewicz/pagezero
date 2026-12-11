@@ -199,6 +199,7 @@ type state struct {
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
+	dbar      debugBarUI // the debug toolbar (debugbar.go)
 	dbgStatus ide.DebugStatus
 	// keep is the last profile and timeline, which outlive the session;
 	// sessionN counts the debug sessions of this window.

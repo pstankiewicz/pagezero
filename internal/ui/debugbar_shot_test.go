@@ -100,6 +100,15 @@ func TestDebugUXScreenshots(t *testing.T) {
 		}
 		r.shot(t, dir, "dbg-"+lang+"-drive.png")
 
+		// Both positions: the drive's line in drive.asm, the computer's in
+		// main.asm next to it; the tooltip of Step Into.
+		r.s.splitFocused(true)
+		r.s.openPath(filepath.Join(r.s.ws.Project.Root, "src", "main.asm"))
+		r.s.dbar.hover = "stepInto"
+		r.frame()
+		r.shot(t, dir, "dbg-"+lang+"-drive-split.png")
+		r.s.dbar.hover = ""
+
 		r.stopComputer(3)
 		r.fake.VIC = vicSynthetic(0x0802)
 		r.s.disp.Do(ide.CmdCaptureVICFrame)

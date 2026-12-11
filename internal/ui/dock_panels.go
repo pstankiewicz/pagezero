@@ -215,8 +215,7 @@ var flagBits = [8]struct {
 func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	pad := 8
-	pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), colAccent)
-	s.layoutTargetButton(pp, r, pad)
+	s.layoutRegsTitle(pp, pad)
 	if !s.dbgStatus.Stopped() || !d.have {
 		return
 	}

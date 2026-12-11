@@ -357,6 +357,9 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.fb.open {
 			children = append(children, layout.Rigid(s.layoutFindBar))
 		}
+		if s.debugBarShown() {
+			children = append(children, layout.Rigid(s.layoutDebugBar))
+		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, layout.Rigid(s.layoutDock))
 		}

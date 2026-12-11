@@ -84,6 +84,8 @@ type debugUI struct {
 	again  bool // another is wanted when it ends
 
 	zones []zone
+	// btnRects are the buttons drawn in the last frame (dock coordinates).
+	btnRects []image.Rectangle
 	tag   struct{}
 
 	top     [numTabs]int // first row shown per tab
@@ -374,6 +376,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	d.hjkl = s.vimHJKL()
 	d.handle(gtx)
 	d.zones = d.zones[:0]
+	d.btnRects = d.btnRects[:0]
 
 	h := d.dockHeight()
 	dims := image.Pt(gtx.Constraints.Max.X, h)

@@ -45,6 +45,7 @@ func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rec
 	case b.on:
 		look = btnPrimary
 	}
+	d.btnRects = append(d.btnRects, r.Add(pp.org))
 	hover := b.enabled && d.mouse.In(r.Add(pp.org))
 	fg := paintButton(pp.gtx, r.Add(pp.org), look, hover)
 	pp.text(p.X+pad, p.Y, w-pad, b.label, fg)

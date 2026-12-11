@@ -3,9 +3,9 @@ package ui
 import (
 	"errors"
 	"fmt"
-	"image"
 
 	"pagezero/internal/debugger"
+	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
 
@@ -97,22 +97,20 @@ func (s *state) offerTrueDrive(d *ide.Debug, unit int) {
 		modalBtn{label: s.tr.T("dbg_tde_cancel"), cancel: true})
 }
 
-// layoutTargetButton draws "[Computer]" or "[Drive 8]" at the right of the
-// registers' title row; a click switches the target.
-func (s *state) layoutTargetButton(pp *dockPainter, r image.Rectangle, pad int) {
+// layoutRegsTitle names the CPU the registers panel shows: "Registers",
+// or with drive debugging "Computer — 6510 CPU" or "Drive 8 — 1541 CPU" in
+// the colour of that CPU's arrow in the editor. The toolbar switches it.
+func (s *state) layoutRegsTitle(pp *dockPainter, pad int) {
 	d := s.dbg
 	dbg := s.ctl.Debug()
-	if dbg == nil || !dbg.DriveDebug() {
-		return
+	switch {
+	case d.have && d.snap.DriveUnit != 0:
+		pp.cols(pad, 0, 0, s.tr.TF("dbg_regs_drive", map[string]any{"Unit": d.snap.DriveUnit}), view.DefaultStyle.DriveArrow)
+	case dbg != nil && dbg.DriveDebug():
+		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_computer"), colAccent)
+	default:
+		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), colAccent)
 	}
-	label := "[" + s.targetName(dbg.TargetUnit()) + "]"
-	w := len([]rune(label)) * d.cw
-	x := r.Dx() - pad - w
-	if x < pad+12*d.cw {
-		return
-	}
-	pp.cols(0, 0, x/d.cw, label, colAccent)
-	pp.zone(image.Rect(x, 0, x+w, d.rowH), s.switchDebugTarget)
 }
 
 // layoutDriveRegisters draws a drive's registers; they are read only (the
@@ -157,7 +155,7 @@ func (s *state) layoutDriveRegisters(pp *dockPainter, pad int) {
 		pp.cols(pad, row, 3+i*2, ch1, c)
 	}
 	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), colDim)
-	pp.cols(pad, row+1, 0, s.tr.TF("dbg_target_drive_note", map[string]any{"Unit": d.snap.DriveUnit}), colDim)
+	pp.cols(pad, row+1, 0, s.tr.T("dbg_target_drive_ro"), colDim)
 	if st := d.snapStop(); st != nil {
 		pp.cols(pad, row+2, 0, s.stopText(st), colDim)
 	}
