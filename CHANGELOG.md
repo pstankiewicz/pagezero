@@ -12,6 +12,22 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- The debug dock groups its panels: CPU, Memory, Chips, Profiling, Time
+  travel and Breakpoints, with Lucide icons and count badges (breakpoints and
+  watchpoints, watch expressions, snapshots). The selected group's panels and
+  the shown panel's actions are the second row; what does not fit goes into
+  a "more" menu instead of scroll arrows. A group remembers its last panel
+  across sessions. New commands `Debug Panel: <name>` (Debug > Panels, the
+  palette) show any panel.
+- The registers are cards: hex and decimal, flags as cells, the raster
+  position in its own card, values changed since the last stop tinted with
+  the theme's Changed colour. In a narrow dock they are the CPU group's
+  Registers panel.
+- Dock actions are buttons, not bracketed text (`[Go to]`, `[PC]`,
+  `[Reset counts]`, `[+ Watch expression]` and so on), and empty panels say
+  what to do with the real keys of the keymap (the Snapshots panel named
+  Alt+F6 and Alt+F7 whatever the keymap).
+
 - Status bar messages no longer spell out keys ("Shift+F5 stops it",
   "… continues, … steps over"): the toolbar's tooltips and the menus show the keys of
   the keymap in use, also on a Mac.
