@@ -71,6 +71,10 @@ func uxDockShots(t *testing.T, dir, th, lang string) {
 		r.shot(t, dir, name("narrow-"+itoa(w)))
 		show(tabWatch)
 		r.shot(t, dir, name("narrow-watch-"+itoa(w)))
+		s.dbg.moreOpen = true // the "more" menu (after step 3 only)
+		r.settle(3)
+		r.shot(t, dir, name("narrow-more-"+itoa(w)))
+		s.dbg.moreOpen = false
 	}
 	r.size = image.Pt(1280, 800)
 	show(tabStack)
