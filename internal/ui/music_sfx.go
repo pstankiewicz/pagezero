@@ -607,7 +607,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		m.text(gtx, s.th, pad, y, 22*m.cw, row.label, tok().TextSecondary)
 		m.text(gtx, s.th, pad+22*m.cw, y, leftW-22*m.cw-pad, row.value, c)
 		idx := i
-		m.zones = append(m.zones, zone{rr.Add(org), func() {
+		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() {
 			f.row = idx
 			if rows[idx].act != nil {
 				rows[idx].act()
@@ -640,7 +640,7 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		}
 		m.text(gtx, s.th, cx+m.cw, rh, w, e.Name, c)
 		idx := i
-		m.zones = append(m.zones, zone{rr.Add(org), func() { s.sfxSelect(idx) }})
+		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() { s.sfxSelect(idx) }})
 		cx += w + m.cw/2
 	}
 	if f.problem != "" {

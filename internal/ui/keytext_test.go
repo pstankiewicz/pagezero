@@ -18,8 +18,6 @@ func TestMessagesShowTheKeyOfTheCommand(t *testing.T) {
 		{"status_profile_no_session", ide.CmdDebug},
 		{"status_vic_no_session", ide.CmdDebug},
 		{"status_ultimate_sent", ide.CmdStop},
-		{"dbg_snap_empty", ide.CmdSnapshotSave},
-		{"dbg_snap_empty", ide.CmdSnapshotRestore},
 		{"assist_help_fixes", ide.CmdQuickFix},
 		{"help_panel_intro", ide.CmdHelpSymbol},
 	}

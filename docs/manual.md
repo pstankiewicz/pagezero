@@ -3092,7 +3092,7 @@ the machine; Alt+F7 restores the newest one: "go back to the moment before the
 bug". Snapshots live in `.pagezero/snapshots/` of the project, which keeps
 itself out of Git with a `.gitignore` of its own. `Debug > VICE Snapshots` opens
 the Snapshots tab of the debug dock: click a name or a note to change it,
-`restore` or `delete` act on a row, and `[+ save snapshot]` saves one. Up to 100
+`restore` or `delete` act on a row, and the panel's `Save snapshot` saves one. Up to 100
 snapshots are kept; each is a file of a few hundred KB. The program runs on after a
 restore and the debugger keeps its breakpoints.
 
@@ -3154,11 +3154,28 @@ The status bar says why the program stopped (breakpoint, watchpoint, step,
 BRK, IRQ, NMI, illegal opcode, raster line, BASIC line, BASIC error).
 
 **The debug dock** (`View > Toggle Debug Panels`, shown while a session runs)
-has these tabs:
+has its panels in six groups. The first row of the dock has the groups, each
+with an icon and, where there is something to count, a badge; the second row
+has the panels of the selected group and, at its right end, the actions of the
+panel shown (Go to address, Add watchpoint, Save snapshot, Reset counts and so
+on). When the row does not fit the width, the panels and actions that do not
+fit go into the `...` menu at the end of the panel tabs; in a very narrow dock
+the groups show only their icons. A group remembers the panel it showed last,
+also in the next session and after a restart.
 
-| Tab | What it shows |
+| Group | Panels |
 | --- | --- |
-| Call stack | JSR return addresses mapped to labels and C functions |
+| CPU | Registers, Call stack, Disassembly, Locals, Variables, Watch |
+| Memory | Memory, Screen, Graphics, Heat map |
+| Chips | I/O, SID, VIC lines |
+| Profiling | Profiler, Raster timeline, Coverage |
+| Time travel | History, Rewind, Snapshots |
+| Breakpoints | Breakpoints (with watchpoints and log lines) |
+
+| Panel | What it shows |
+| --- | --- |
+| Registers | the register cards, for a dock too narrow for the registers column (below) |
+| Call stack | JSR return addresses mapped to labels and C functions; `Measure` measures the routine of a row |
 | Disassembly | from PC, with source lines and labels |
 | Memory | hex and PETSCII/screen code, editing bytes, changes since the last stop |
 | I/O | registers of VIC-II, SID, CIA 1 and 2 and `$01`, broken down into bits |
@@ -3166,18 +3183,35 @@ has these tabs:
 | Variables | C globals and static locals, BASIC variables, watch values |
 | Breakpoints | breakpoints and watchpoints, as above |
 | History | the last N instructions before the stop (`debug.history_length`), with source |
-| Profiler, Raster timeline | [section 12](#12-profiler-and-raster-timeline) |
+| Profiler, Raster timeline, Coverage | [section 12](#12-profiler-and-raster-timeline) |
 | SID | decoded registers of the project's SID chips ([section 15](#15-music-and-sid)) |
 | Watch | watch expressions evaluated at every stop (below) |
 | Locals | locals and parameters of the C function the program is in |
 | Heat map | reads, writes and executes per address (below) |
 | Graphics | memory drawn as characters, sprites or bitmaps (below) |
 
-Registers and flags are shown at the top with changed ones highlighted, and can
-be edited.
+Every panel has a command, `Debug Panel: <name>` (`Debug > Panels` and the
+command palette, no default key), that shows the dock, selects the panel's
+group and the panel. A panel with nothing to show says so with an icon, one
+sentence and, where there is something to do, a button: the Breakpoints panel
+names the key of Toggle Breakpoint in the keymap in use, Snapshots the keys of
+Save and Restore Snapshot, Watch offers Add expression; while the program runs
+the panels that wait for a stop offer Pause. A dock kept after its session
+(with the profiler's results) shows the other panels with a Debug button.
+
+**Registers** are cards at the left of the dock: a header naming the CPU
+(`Registers`, or with drive debugging `Computer — 6510 CPU` and
+`Drive 8 — 1541 CPU`), the registers in hex and decimal, the flags
+`N V - B D I Z C` as cells that are filled when set, and the raster line and
+cycle. A value that changed since the last stop is drawn in the theme's
+Changed colour on a tint of it; a changed flag has a ring. Click a register to
+edit it, a flag to flip it (the drive's registers are read only). In a wide
+dock the cards stand side by side; in a dock narrower than about 90 columns
+the registers column gives way and the CPU group's Registers panel shows the
+cards.
 
 **Watch expressions.** The Watch tab keeps a list saved with the project. Click
-`[+ Watch expression]` and type an expression, optionally followed by a comma and
+`Add expression` (the panel's action) and type an expression, optionally followed by a comma and
 a format: `counter` (a C variable: its value), `&counter, hex` (its address),
 `b($d020)`, `w(ptr)`, `sb(x)`, `sw(x)` (byte and word, signed), `p($fb)` and
 `pw($fb)` (through the pointer stored at `$fb`), `b(w($fb)+Y)`, `label+3`,
@@ -3213,11 +3247,11 @@ was at hand. A dialect that moves the variable table or replaces the BASIC loop
 followed by an end address, `+length` or `start-end` (`text +16`,
 `word $c010`). Marked ranges are shown as `.byte`, `.word`, `.text` or `.screen`
 lines and are saved with the project. `code` overrides data that a listing
-reports. `[Go to]` shows the disassembly from any address, `[PC]` goes back; the
+reports. `Go to address` (the panel's action) shows the disassembly from any address, `Follow PC` goes back; the
 wheel moves it.
 
 **Heat map.** The Heat map tab draws the 64 KB as 256 by 256 pixels (row = high
-byte), brighter for more. `[Show]` cycles through layers, and each is labelled
+byte), brighter for more. `Show` cycles through layers, and each is labelled
 with what it is:
 
 - *sampled accesses* (all, writes, reads, executes: writes red, reads green,
@@ -3230,7 +3264,7 @@ with what it is:
   every executed instruction, so the numbers are exact and cost the emulation
   nothing measurable (0.1% in a measurement on the development machine). It is
   started with the debug session, so the counts cover the whole run, until a
-  restart (`[Reset counts]` here, `Restart` in the Profiler tab: one shared
+  restart (`Reset counts` here, `Restart` in the Profiler tab: one shared
   profiler run). If the profiler was stopped, this layer starts it again when
   shown. Reads and writes cannot be counted exactly:
   VICE's `memmapshow` only keeps "ever accessed" flags, and Homebrew's x64sc
@@ -3259,11 +3293,11 @@ with what it is:
   the layer is on and the Heat map tab is shown; they are removed when you
   switch it off, change tab, stop the debug session or when the emulator
   ends. The counts of a range go on when you come back to the same range; a
-  new range or `[Reset counts]` starts from zero. The setting is not saved
+  new range or `Reset counts` starts from zero. The setting is not saved
   with the workspace, so a session always starts with the sampling mode.
 
 Hover shows all the counts of an address, a click opens it in the Memory tab,
-`[Fade]` dims the sampled and changed counts at each stop, `[Reset counts]`
+`Fade old counts` (an action of the panel row) dims the sampled and changed counts at each stop, `Reset counts`
 clears them (and restarts the profiler).
 
 **Memory as graphics.** The Graphics tab draws memory at an address as
@@ -3271,11 +3305,9 @@ characters, sprites or a bitmap, hires or multicolour, in C64 colours; the
 wheel moves by one row. Click the mode, address, size and colours to change them;
 for bitmaps the colours can come from a screen matrix address and colour RAM.
 It is read again at every stop, so stepping shows the picture change. The Heat
-map's `[Show]` and `[Fade]` and all the Graphics settings are saved with the
-workspace. When the tabs of the dock do not fit the width, the strip scrolls:
-click the arrows at its ends; selecting a tab brings it into view. In a narrow
-window (under 90 columns) the registers give way on the Heat map and Graphics
-tabs so that the picture and its settings fit.
+map's `Show` and `Fade old counts` and all the Graphics settings are saved with
+the workspace. In a narrow window (under 110 columns) the registers give way on
+the Heat map and Graphics panels so that the picture and its settings fit.
 
 **Measuring.** `Debug > Reset Stopwatch` and the cycle stopwatch show cycles,
 raster lines and frames between stops. `Debug > Measure Function` (caret on a
@@ -3436,7 +3468,7 @@ They are in the `Debug` menu and the dock tabs Profiler and Raster timeline.
   the emulation nothing measurable), so let the program run, then `Stop Profiler
   and Show Result` (or `Show Profile So Far`). `Start Profiler` while it counts
   is a restart: it clears the counts, and the Heat map's exact layer with them
-  (one profiler run per session, read by both; the Heat map's `[Reset counts]`
+  (one profiler run per session, read by both; the Heat map's `Reset counts`
   is the same action). VICE's own profiler counts every CPU
   cycle, so the result is exact (VICE 3.8 and later). The editor gutter gets a
   heat map, and the tab lists the hottest routines (click a heading to sort, a

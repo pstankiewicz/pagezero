@@ -143,6 +143,10 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.ctl.DataMarks.Restore(rs.DataMarks)
 		s.view = rs.DebugView
 		s.tbar.pin, s.tbar.ultimate = rs.Target, rs.RunUltimate
+		s.dockLast = [numGroups]dockTab{}
+		if rs.DebugView != nil {
+			s.applyPanels(rs.DebugView.Panels)
+		}
 	}
 	restored := rs != nil && s.isPristine() && s.restoreTabs(rs)
 	if ws.Err != nil {

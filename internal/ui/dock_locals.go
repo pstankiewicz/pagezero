@@ -6,6 +6,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 )
 
 // layoutLocals shows the locals and parameters of the function the program
@@ -14,7 +15,7 @@ func (s *state) layoutLocals(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	d := s.dbg
 	rows := snap.Locals
 	if len(rows) == 0 {
-		pp.cols(0, 0, 0, s.tr.T("dbg_locals_none"), tok().TextSecondary)
+		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_locals_none"), emptyBtn{})
 		return
 	}
 	top := min(d.top[tabLocals], max(len(rows)-dockRows, 0))

@@ -734,7 +734,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	}
 }
 
-func zoneOf(r image.Rectangle, act func()) zone { return zone{r, act} }
+func zoneOf(r image.Rectangle, act func()) zone { return zone{r: r, act: act} }
 
 // itoa avoids importing strconv for one number.
 func itoa(n int) string {

@@ -11,16 +11,16 @@ import (
 	"pagezero/internal/debugger"
 	"pagezero/internal/debuginfo"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 )
 
 // dockTabNames returns the translated titles of the tabs, in tab order.
 func (s *state) dockTabNames() []string {
-	return []string{
-		s.tr.T("dbg_tab_stack"), s.tr.T("dbg_tab_disasm"), s.tr.T("dbg_tab_memory"), s.tr.T("dbg_tab_io"),
-		s.tr.T("dbg_tab_screen"), s.tr.T("dbg_tab_vars"), s.tr.T("dbg_tab_points"), s.tr.T("dbg_tab_history"),
-		s.tr.T("dbg_tab_profile"), s.tr.T("dbg_tab_timeline"), s.tr.T("dbg_tab_sid"), s.tr.T("dbg_tab_snapshots"),
-		s.tr.T("dbg_tab_watch"), s.tr.T("dbg_tab_locals"), s.tr.T("dbg_tab_heat"), s.tr.T("dbg_tab_gfx"), s.tr.T("dbg_tab_coverage"), s.tr.T("dbg_tab_vic"), s.tr.T("dbg_tab_rewind"),
+	out := make([]string, numTabs)
+	for t := range numTabs {
+		out[t] = s.panelName(t)
 	}
+	return out
 }
 
 func (s *state) selectTab(t dockTab) {
@@ -28,6 +28,7 @@ func (s *state) selectTab(t dockTab) {
 		t = tabStack
 	}
 	s.dbg.tab = t
+	s.dbg.moreOpen = false
 	s.refreshDebug()
 }
 
@@ -130,6 +131,10 @@ func (s *state) refreshDebug() {
 // layoutTab draws the active tab in r (the painter's origin is r's top left).
 func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
+	if d.retained && panelGroup[d.tab] != grpProfiling {
+		s.emptyNoSession(pp, r)
+		return
+	}
 	// The profiler tabs work while the program runs.
 	switch d.tab {
 	case tabProfile:
@@ -150,8 +155,12 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		s.layoutRewind(pp, r)
 		return
 	}
+	if d.tab == tabPoints && s.pointsEmpty() {
+		s.emptyPoints(pp, r) // the same while the program runs
+		return
+	}
 	if !s.dbgStatus.Stopped() && !(d.have && d.liveSnap && s.liveTab()) {
-		pp.text(0, 0, r.Dx(), s.tr.T("dbg_running"), tok().TextSecondary)
+		s.emptyRunning(pp, r)
 		return
 	}
 	if !d.have {
@@ -163,6 +172,8 @@ func (s *state) layoutTab(pp *dockPainter, r image.Rectangle) {
 		return
 	}
 	switch d.tab {
+	case tabRegs:
+		s.layoutRegisters(pp, r)
 	case tabStack:
 		s.layoutStack(pp, r, snap)
 	case tabDisasm:
@@ -212,122 +223,6 @@ var flagBits = [8]struct {
 	mask uint8
 }{{'N', 0x80}, {'V', 0x40}, {'-', 0x20}, {'B', 0x10}, {'D', 0x08}, {'I', 0x04}, {'Z', 0x02}, {'C', 0x01}}
 
-func (s *state) layoutRegisters(pp *dockPainter, r image.Rectangle) {
-	d := s.dbg
-	pad := 8
-	s.layoutRegsTitle(pp, pad)
-	if !s.dbgStatus.Stopped() || !d.have {
-		return
-	}
-	if d.snap.DriveUnit != 0 {
-		s.layoutDriveRegisters(pp, pad)
-		return
-	}
-	regs, ch := d.snap.Regs, d.snap.Change
-	type reg struct {
-		name    string
-		val     string
-		changed bool
-		max     int
-	}
-	rows := []reg{
-		{"PC", fmt.Sprintf("$%04X", regs.PC), ch.PC, 0xFFFF},
-		{"A", fmt.Sprintf("$%02X  %3d", regs.A, regs.A), ch.A, 0xFF},
-		{"X", fmt.Sprintf("$%02X  %3d", regs.X, regs.X), ch.X, 0xFF},
-		{"Y", fmt.Sprintf("$%02X  %3d", regs.Y, regs.Y), ch.Y, 0xFF},
-		{"SP", fmt.Sprintf("$%02X  %3d", regs.SP, regs.SP), ch.SP, 0xFF},
-	}
-	if regs.Has45GS02 {
-		// The 45GS02: Z, the base page B and the 16-bit stack pointer.
-		sp := uint16(regs.SPH)<<8 | uint16(regs.SP)
-		rows[4] = reg{"SP", fmt.Sprintf("$%04X", sp), ch.SP, 0xFFFF}
-		rows = append(rows,
-			reg{"Z", fmt.Sprintf("$%02X  %3d", regs.Z, regs.Z), ch.Z, 0xFF},
-			reg{"B", fmt.Sprintf("$%02X", regs.B), ch.B, 0xFF})
-	}
-	for i, rg := range rows {
-		row := i + 1
-		c := tok().Text
-		if rg.changed {
-			c = tok().Changed
-		}
-		pp.cols(pad, row, 0, rg.name, tok().TextSecondary)
-		pp.cols(pad, row, 3, rg.val, c)
-		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
-		name, mx := rg.name, rg.max
-		cur := rg.val
-		pp.zone(rr, func() { s.editRegister(name, mx, cur) })
-	}
-	// Flags NV-BDIZC: a click flips the flag.
-	row := len(rows) + 1
-	pp.cols(pad, row, 0, "P", tok().TextSecondary)
-	for i, f := range flagBits {
-		if regs.Has45GS02 && f.ch == '-' {
-			f.ch = 'E' // the 45GS02's 8-bit stack flag
-		}
-		c := tok().TextSecondary
-		set := regs.P&f.mask != 0
-		if set {
-			c = tok().Text
-		}
-		if ch.Flags&f.mask != 0 {
-			c = tok().Changed
-		}
-		ch1 := string(f.ch)
-		if !set && f.ch != '-' {
-			ch1 = strings.ToLower(ch1)
-		}
-		pp.cols(pad, row, 3+i*2, ch1, c)
-		if f.ch != '-' {
-			x0 := pad + (3+i*2)*d.cw
-			mask, p := f.mask, regs.P
-			pp.zone(image.Rect(x0, row*d.rowH, x0+2*d.cw, (row+1)*d.rowH), func() {
-				if dbg := s.ctl.Debug(); dbg != nil {
-					dbg.SetRegister("P", uint16(p^mask))
-				}
-			})
-		}
-	}
-	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), tok().TextSecondary)
-	row++
-	if !regs.Has45GS02 {
-		pp.cols(pad, row, 0, "01", tok().TextSecondary)
-		pp.cols(pad, row, 3, fmt.Sprintf("$%02X", regs.Port1), tok().Text)
-	}
-	if regs.HasRaster {
-		pp.cols(pad, row, 10, s.tr.TF("dbg_raster", map[string]any{"Line": regs.Raster, "Cycle": regs.Cycle}), tok().TextSecondary)
-	}
-	if st := d.snapStop(); st != nil {
-		row++
-		pp.cols(pad, row, 0, s.stopText(st), tok().TextSecondary)
-		s.layoutStopwatch(pp, r, pad, row+1, st)
-	}
-}
-
-// layoutStopwatch draws the cycles since the previous stop in raster lines
-// and frames, and the button that resets the stopwatch.
-func (s *state) layoutStopwatch(pp *dockPainter, r image.Rectangle, pad, row int, st *debugger.Stop) {
-	d := s.dbg
-	if !st.HasCycles {
-		pp.cols(pad, row, 0, s.tr.T("dbg_stopwatch_none"), tok().TextSecondary)
-		return
-	}
-	if c, ok := s.dbgStatus.StopCost(); ok {
-		pp.cols(pad, row, 0, s.tr.TF("dbg_stopwatch_cycles", costData(c)), tok().Text)
-		pp.cols(pad, row+1, 0, s.tr.TF("dbg_stopwatch_lines", costData(c)), tok().TextSecondary)
-	} else {
-		pp.cols(pad, row, 0, s.tr.TF("dbg_stopwatch_total", map[string]any{"Cycles": st.Cycles}), tok().TextSecondary)
-	}
-	reset := s.tr.T("dbg_btn_reset")
-	x := r.Dx() - pad - (len([]rune(reset)))*d.cw
-	pp.cols(0, row+1, (x)/d.cw, reset, tok().Accent)
-	pp.zone(image.Rect(x, (row+1)*d.rowH, x+len([]rune(reset))*d.cw, (row+2)*d.rowH), func() {
-		if dbg := s.ctl.Debug(); dbg != nil {
-			dbg.ResetStopwatch()
-		}
-	})
-}
-
 func (d *debugUI) snapStop() *debugger.Stop { return d.snap.Stop }
 
 // editRegister opens the prompt for a register.
@@ -356,7 +251,7 @@ func (s *state) editRegister(name string, max int, cur string) {
 func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapshot) {
 	d := s.dbg
 	if len(snap.Stack) == 0 {
-		pp.cols(0, 0, 0, s.tr.T("dbg_stack_empty"), tok().TextSecondary)
+		s.layoutEmpty(pp, r, icons.Layers, s.tr.T("dbg_stack_empty"), emptyBtn{})
 		return
 	}
 	top := min(d.top[tabStack], max(len(snap.Stack)-dockRows, 0))
@@ -374,7 +269,7 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		}
 		pp.cols(0, i, 12+len(name)+2, loc, tok().TextSecondary)
 		measure := s.tr.T("dbg_btn_measure")
-		mw := (len([]rune(measure)) + 1) * d.cw
+		mw := s.dockBtnW(pp, measure) + d.cw/2
 		if f.HasLine {
 			file, line := f.File, f.Line
 			pp.zone(image.Rect(0, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.showSource(file, line) })
@@ -387,8 +282,8 @@ func (s *state) layoutStack(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		if f.HasEntry {
 			addr = f.Entry
 		}
-		pp.cols(0, i, (r.Dx()-mw)/d.cw, measure, tok().Accent)
-		pp.zone(image.Rect(r.Dx()-mw, i*d.rowH, r.Dx(), (i+1)*d.rowH), func() { s.measureFrame(addr, f.HasEntry) })
+		hasEntry := f.HasEntry
+		s.drawDockBtn(pp, image.Pt(r.Dx()-mw, i*d.rowH), dockBtn{label: measure, enabled: true, act: func() { s.measureFrame(addr, hasEntry) }})
 	}
 }
 
@@ -462,15 +357,6 @@ func (s *state) layoutDisasm(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			pp.zone(image.Rect(9*d.cw, y, r.Dx(), y+d.rowH), func() { s.showSource(file, line) })
 		}
 	}
-	// The buttons at the top right.
-	pc, gotoLbl := s.tr.T("dbg_btn_pc"), s.tr.T("dbg_btn_goto")
-	x := r.Dx() - (len([]rune(pc))+len([]rune(gotoLbl))+4)*d.cw
-	pp.fill(image.Rect(x-d.cw, 0, r.Dx(), d.rowH), tok().Base)
-	pp.cols(0, 0, x/d.cw, gotoLbl, tok().Accent)
-	pp.zone(image.Rect(x, 0, x+len([]rune(gotoLbl))*d.cw, d.rowH), func() { s.askDisasmAddr() })
-	x += (len([]rune(gotoLbl)) + 2) * d.cw
-	pp.cols(0, 0, x/d.cw, pc, tok().Accent)
-	pp.zone(image.Rect(x, 0, x+len([]rune(pc))*d.cw, d.rowH), func() { d.disAt = false; s.refreshDebug() })
 }
 
 // ---- memory ----

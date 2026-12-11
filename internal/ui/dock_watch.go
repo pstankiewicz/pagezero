@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"pagezero/internal/ui/icons"
 
 	"pagezero/internal/ide"
 )
@@ -44,7 +45,11 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 	d := s.dbg
 	rows := snap.Watches
 	list := s.ctl.Watches.List()
-	top := min(d.top[tabWatch], max(len(list)+1-dockRows, 0))
+	if len(list) == 0 {
+		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_watch_empty"), emptyBtn{act: actWatchAdd, icon: icons.Plus})
+		return
+	}
+	top := min(d.top[tabWatch], max(len(list)-dockRows, 0))
 	d.top[tabWatch] = top
 	n := 0
 	draw := func(f func(row int)) {
@@ -53,12 +58,6 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		}
 		n++
 	}
-	draw(func(row int) {
-		add := "[+ " + s.tr.T("dbg_btn_watchx") + "]"
-		pp.cols(0, row, 0, add, tok().Accent)
-		pp.zone(image.Rect(0, row*d.rowH, len(add)*d.cw, (row+1)*d.rowH), func() { s.askWatchExpr(-1, "") })
-		pp.cols(0, row, len(add)+2, s.tr.T("dbg_watchx_hint"), tok().TextSecondary)
-	})
 	const colVal = 34
 	del := s.tr.T("dbg_btn_delete")
 	for i, text := range list {

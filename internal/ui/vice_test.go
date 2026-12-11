@@ -56,11 +56,17 @@ func (r *debugRig) snapZones() []zone {
 	r.t.Helper()
 	r.frame()
 	r.frame()
-	// The tab strip is the top row (y 0). When the tabs do not fit, it has
-	// scroll arrows and zones only for the tabs in view, so skip it by place.
+	// The panel's action (Save snapshot) first, then the rows of the body;
+	// the chrome's zones run through clickZone.
+	d := r.s.dbg
 	var zs []zone
-	for _, z := range r.s.dbg.zones {
-		if z.r.Min.Y > 0 {
+	for _, z := range d.zones {
+		if z.kind == zAction {
+			zs = append(zs, zone{r: z.r, act: func() { r.s.clickZone(z) }})
+		}
+	}
+	for _, z := range d.zones {
+		if z.r.Min.Y >= d.bodyTop() && z.kind == zFunc {
 			zs = append(zs, z)
 		}
 	}

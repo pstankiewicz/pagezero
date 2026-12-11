@@ -227,6 +227,46 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_debug_runBack")
 	case ide.CmdRewindList:
 		return s.tr.T("cmd_debug_rewind")
+	case ide.CmdPanelRegs:
+		return s.tr.T("cmd_debug_panel_regs")
+	case ide.CmdPanelStack:
+		return s.tr.T("cmd_debug_panel_stack")
+	case ide.CmdPanelDisasm:
+		return s.tr.T("cmd_debug_panel_disasm")
+	case ide.CmdPanelLocals:
+		return s.tr.T("cmd_debug_panel_locals")
+	case ide.CmdPanelVars:
+		return s.tr.T("cmd_debug_panel_vars")
+	case ide.CmdPanelWatch:
+		return s.tr.T("cmd_debug_panel_watch")
+	case ide.CmdPanelMemory:
+		return s.tr.T("cmd_debug_panel_memory")
+	case ide.CmdPanelScreen:
+		return s.tr.T("cmd_debug_panel_screen")
+	case ide.CmdPanelGfx:
+		return s.tr.T("cmd_debug_panel_gfx")
+	case ide.CmdPanelHeat:
+		return s.tr.T("cmd_debug_panel_heat")
+	case ide.CmdPanelIO:
+		return s.tr.T("cmd_debug_panel_io")
+	case ide.CmdPanelSID:
+		return s.tr.T("cmd_debug_panel_sid")
+	case ide.CmdPanelVIC:
+		return s.tr.T("cmd_debug_panel_vic")
+	case ide.CmdPanelProfile:
+		return s.tr.T("cmd_debug_panel_profile")
+	case ide.CmdPanelTimeline:
+		return s.tr.T("cmd_debug_panel_timeline")
+	case ide.CmdPanelCoverage:
+		return s.tr.T("cmd_debug_panel_coverage")
+	case ide.CmdPanelHistory:
+		return s.tr.T("cmd_debug_panel_history")
+	case ide.CmdPanelRewind:
+		return s.tr.T("cmd_debug_panel_rewind")
+	case ide.CmdPanelSnapshots:
+		return s.tr.T("cmd_debug_panel_snapshots")
+	case ide.CmdPanelPoints:
+		return s.tr.T("cmd_debug_panel_points")
 	case ide.CmdRunToCursor:
 		return s.tr.T("cmd_runToCursor")
 	case ide.CmdStepFrame:

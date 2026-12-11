@@ -380,14 +380,14 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 			r     image.Rectangle
 			tag   *hit
 			label string
-			name  string // the i18n key of the accessible label
+			name  string // the accessible label
 			d     int
 			on    bool
 		}{
-			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", "a11y_tabs_prev", -step, g.scroll > 0},
-			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", "a11y_tabs_next", step, g.scroll < maxScroll},
+			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, "<", s.tr.T("a11y_tabs_prev"), -step, g.scroll > 0},
+			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, ">", s.tr.T("a11y_tabs_next"), step, g.scroll < maxScroll},
 		} {
-			for _, pe := range areaXS(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: s.tr.T(a.name), disabled: !a.on}) {
+			for _, pe := range areaXS(gtx, a.tag, a.r, pointer.Press|pointer.Scroll, pointer.CursorPointer, sem{role: roleButton, label: a.name, disabled: !a.on}) {
 				switch pe.Kind {
 				case pointer.Press:
 					scrollBy(a.d)

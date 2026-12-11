@@ -82,3 +82,8 @@ zoom-out
 grid-3x3
 flip-horizontal-2
 flip-vertical-2
+memory-stick
+gauge
+history
+circuit-board
+camera

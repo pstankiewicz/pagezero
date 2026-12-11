@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"pagezero/internal/ui/icons"
 	"strconv"
 	"strings"
 
@@ -27,7 +28,7 @@ func (s *state) layoutHistory(pp *dockPainter, r image.Rectangle, snap *ide.Snap
 	}
 	rows := snap.History
 	if len(rows) == 0 {
-		pp.text(0, 0, r.Dx(), s.tr.T("dbg_history_empty"), tok().TextSecondary)
+		s.layoutEmpty(pp, r, icons.History, s.tr.T("dbg_history_empty"), emptyBtn{})
 		return
 	}
 	if snap.Stop != nil && snap.Stop.Seq != d.histSeq {

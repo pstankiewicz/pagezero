@@ -38,6 +38,7 @@ func (s *state) registerDebugCommands() {
 	s.registerMeasureCommands()
 	s.registerProfileCommands()
 	s.registerRewindCommands()
+	s.registerPanelCommands()
 }
 
 // toggleStopOn turns the stop at BRK, IRQ or NMI on or off.
@@ -247,6 +248,7 @@ func (s *state) pollDebug() {
 	}
 	if s.dbg == nil {
 		s.dbg = newDebugUI()
+		s.dbg.tab = s.groupPanel(grpCPU)
 		s.dbg.gen = ds.Gen
 		s.dbg.liveHz = s.userSettings().Debug.LiveHz()
 		if s.view != nil {
@@ -261,6 +263,7 @@ func (s *state) pollDebug() {
 			// A read of the running program: the memory and screen tabs only.
 			if ds.State == debugger.Running && !ds.Measure.Running {
 				d.snap, d.have, d.liveSnap = *snap, true, true
+				d.regs.invalidate()
 				if snap.Screen != nil && snap.Screen != d.screenImg {
 					d.screenImg = snap.Screen
 					d.screenOp = paint.NewImageOp(snap.Screen)
@@ -269,6 +272,7 @@ func (s *state) pollDebug() {
 		} else if snap.Gen == ds.Gen && ds.Stopped() {
 			d.liveSnap = false
 			d.snap, d.have = *snap, true
+			d.regs.invalidate()
 			d.takeHeatGfx(snap)
 			if snap.Screen != nil && snap.Screen != d.screenImg {
 				d.screenImg = snap.Screen
@@ -529,6 +533,14 @@ func hex4(v uint16) string {
 func (s *state) captureView() {
 	if s.dbg != nil {
 		v := s.dbg.hg.export()
+		s.view = &v
+	}
+	if p := s.exportPanels(); p != nil {
+		v := ide.DebugViewState{}
+		if s.view != nil {
+			v = *s.view
+		}
+		v.Panels = p
 		s.view = &v
 	}
 }

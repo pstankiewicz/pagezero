@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"pagezero/internal/ui/icons"
 	"strconv"
 
 	"pagezero/internal/debugger"
@@ -110,7 +111,7 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, 0, len([]rune(head))+2, s.rewindErrText(e), tok().Error)
 	}
 	if len(info.Entries) == 0 {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("dbg_rewind_empty"), tok().TextSecondary)
+		s.layoutEmpty(pp, image.Rect(0, d.rowH, r.Dx(), r.Dy()), icons.Rewind, s.tr.T("dbg_rewind_empty"), emptyBtn{})
 		return
 	}
 	visible := dockRows - 1
