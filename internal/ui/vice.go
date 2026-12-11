@@ -288,7 +288,7 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	case s.snapsErr != nil:
 		pp.cols(0, 0, len(head)+2, s.snapshotErrText(s.snapsErr), tok().Error)
 	case len(list) == 0:
-		pp.cols(0, 0, len(head)+2, s.tr.T("dbg_snap_empty"), tok().TextSecondary)
+		pp.cols(0, 0, len(head)+2, s.tutKeys(s.tr.T("dbg_snap_empty")), tok().TextSecondary)
 	default:
 		pp.cols(0, 0, len(head)+2, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), tok().TextSecondary)
 	}

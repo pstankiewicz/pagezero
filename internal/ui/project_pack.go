@@ -145,7 +145,7 @@ func (s *state) portCheck(then func([]portable.Issue)) {
 			if len(is) == 0 {
 				s.status = s.tr.T("status_port_clean")
 			} else {
-				s.status = s.tr.TF("status_port_found", map[string]any{"N": len(is), "Fix": fix})
+				s.status = s.tutKeys(s.tr.TF("status_port_found", map[string]any{"N": len(is), "Fix": fix}))
 			}
 			if then != nil {
 				then(is)

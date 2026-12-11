@@ -441,7 +441,7 @@ func (s *state) explainFinding(f basic.Finding, vars []string) {
 		}
 	}
 	if len(f.Fixes) > 0 {
-		b.WriteString("\n\n" + s.tr.T("assist_help_fixes"))
+		b.WriteString("\n\n" + s.tutKeys(s.tr.T("assist_help_fixes")))
 		for _, fx := range f.Fixes {
 			b.WriteString("\n- " + s.fixTitle(fx))
 		}

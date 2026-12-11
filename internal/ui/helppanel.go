@@ -88,7 +88,7 @@ func (s *state) toggleHelp() {
 		return
 	}
 	if h.md == "" {
-		h.title, h.md = s.tr.T("help_panel_title"), s.tr.T("help_panel_intro")
+		h.title, h.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
 	}
 	h.visible, h.lines = true, nil
 	h.focusReq = true

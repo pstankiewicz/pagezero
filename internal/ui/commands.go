@@ -412,7 +412,7 @@ func (s *state) describe(st ide.Status) string {
 		case ultimate.KindDisk:
 			return s.tr.T("status_ultimate_sent_disk") + s.passwordNote(st)
 		}
-		return s.tr.T("status_ultimate_sent") + s.passwordNote(st)
+		return s.tutKeys(s.tr.T("status_ultimate_sent")) + s.passwordNote(st)
 	case ide.KindUltimateFailed:
 		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)}) + s.passwordNote(st)
 	case ide.KindTesting:
