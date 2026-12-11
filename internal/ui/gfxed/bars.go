@@ -17,19 +17,19 @@ import (
 type slotKind uint8
 
 const (
-	sCharset   slotKind = iota // a colour of a charset: idx 0 bg, 1 fg, 2 mc1, 3 mc2
-	sSpriteBg                  // the background behind the sprites (preview only)
-	sSprite                    // the sprite's own colour
-	sSpriteMC1                 // the shared multicolour 1
-	sSpriteMC2                 // the shared multicolour 2
-	sInk                       // the ink of a bitmap or text screen
-	sPaper                     // the paper of a bitmap
-	sBorder                    // the border of a bitmap, FLI or text screen
-	sBackground                // the background of a bitmap or FLI; of a text screen: idx
-	sTileProj                  // a project colour of a tile map: idx
-	sTileCharAttr              // the colour of the current character (CTM 5+)
-	sTileCell                  // the colour put with a character (versions 1-4)
-	sTileTile                  // the colour of the current tile
+	sCharset      slotKind = iota // a colour of a charset: idx 0 bg, 1 fg, 2 mc1, 3 mc2
+	sSpriteBg                     // the background behind the sprites (preview only)
+	sSprite                       // the sprite's own colour
+	sSpriteMC1                    // the shared multicolour 1
+	sSpriteMC2                    // the shared multicolour 2
+	sInk                          // the ink of a bitmap or text screen
+	sPaper                        // the paper of a bitmap
+	sBorder                       // the border of a bitmap, FLI or text screen
+	sBackground                   // the background of a bitmap or FLI; of a text screen: idx
+	sTileProj                     // a project colour of a tile map: idx
+	sTileCharAttr                 // the colour of the current character (CTM 5+)
+	sTileCell                     // the colour put with a character (versions 1-4)
+	sTileTile                     // the colour of the current tile
 )
 
 // target is a colour slot: something the palette strip assigns a colour to.

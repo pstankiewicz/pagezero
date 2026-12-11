@@ -217,6 +217,7 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	}()
 	clear(e.rects)
 	e.tipSet = false
+	e.visR = image.Rectangle{Max: size}
 	pad := gtx.Dp(6)
 	h := ctlH(gtx)
 
@@ -293,6 +294,8 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 	fill(gtx, r, colPanel())
 	fill(gtx, image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), colBorder())
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	e.visR = r
+	defer func() { e.visR = image.Rectangle{Max: gtx.Constraints.Max} }()
 	f := pointer.Filter{Target: &e.propHit, Kinds: pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
 	for {
 		ev, ok := gtx.Event(f)

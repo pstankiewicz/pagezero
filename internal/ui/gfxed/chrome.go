@@ -268,6 +268,11 @@ func (e *Editor) press(gtx layout.Context, c *ctl, evs []pointer.Event, arg int)
 // hitArea registers the pointer area of a control at r and returns its events
 // and whether the pointer is over it. It records where the control is.
 func (e *Editor) hitArea(gtx layout.Context, id string, r image.Rectangle) ([]pointer.Event, bool) {
+	// Only the part inside its panel can be reached.
+	r = r.Intersect(e.visR)
+	if r.Empty() {
+		return nil, false
+	}
 	if e.rects == nil {
 		e.rects = map[string]image.Rectangle{}
 	}
@@ -426,6 +431,9 @@ func (e *Editor) drawStep(gtx layout.Context, th *material.Theme, r image.Rectan
 		e.drawIcon(gtx, &ctl{icon: ic}, p, fg)
 	}
 	// The value: the wheel steps it.
+	if !mid.Overlaps(e.visR) {
+		return
+	}
 	if e.rects == nil {
 		e.rects = map[string]image.Rectangle{}
 	}
@@ -539,6 +547,16 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 			w := 0
 			for k := i; k < j; k++ {
 				w += e.ws[k]
+			}
+			if w > r.Dx() && r.Dx() > 0 {
+				// Wider than the space: the parts shrink alike.
+				for k := i; k < j; k++ {
+					e.ws[k] = e.ws[k] * r.Dx() / w
+				}
+				w = 0
+				for k := i; k < j; k++ {
+					w += e.ws[k]
+				}
 			}
 			if x > r.Min.X && x+w > r.Max.X {
 				x, y = r.Min.X, y+h+gap

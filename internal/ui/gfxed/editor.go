@@ -172,22 +172,23 @@ type Editor struct {
 	// frame to frame so that laying them out allocates nothing, the measured
 	// texts and the tooltip.
 	cBar, cTools, cSlots, cKind, cAnim, cMux, cTile, cMeta, cLive []ctl
-	tg                                                    []target
-	ws                                                    []int
-	segParts                                              []image.Rectangle
-	segLooks                                              []kit.Segment
-	segFg                                                 []color.NRGBA
-	tw                                                    map[twKey]int
-	twMetric                                              unit.Metric
-	twTheme                                               *material.Theme
-	tipID                                                 string
-	tipSince                                              time.Time
-	tipCtl                                                ctl
-	tipR                                                  image.Rectangle
-	tipSet, tipSide, sideNow                              bool
-	propScroll                                            int
-	propHit                                               hit
-	now                                                   time.Time
+	tg                                                            []target
+	ws                                                            []int
+	segParts                                                      []image.Rectangle
+	segLooks                                                      []kit.Segment
+	segFg                                                         []color.NRGBA
+	tw                                                            map[twKey]int
+	twMetric                                                      unit.Metric
+	twTheme                                                       *material.Theme
+	tipID                                                         string
+	tipSince                                                      time.Time
+	tipCtl                                                        ctl
+	tipR                                                          image.Rectangle
+	tipSet, tipSide, sideNow                                      bool
+	propScroll                                                    int
+	visR                                                          image.Rectangle // where controls can be seen
+	propHit                                                       hit
+	now                                                           time.Time
 	// KeyText formats a key for the tooltips with the window's keymap;
 	// nil shows none.
 	KeyText func(key.Name, key.Modifiers) string
