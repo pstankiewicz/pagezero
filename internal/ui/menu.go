@@ -953,7 +953,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		}
 		w = max(w, tw)
 	}
-	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(3)
+	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(9)
 	w = min(max(w, gtx.Dp(160)), max(win.X-gtx.Dp(8), gtx.Dp(160)))
 	// Keep it inside the window, below top (the bar of a dropdown).
 	if p.at.X+w > win.X {
@@ -1086,7 +1086,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 			icons.Draw(gtx.Ops, icons.Check, menuCheckBox(gtx, r), c)
 		}
 		tx := r.Min.X + gtx.Dp(menuCheckDp)
-		s.drawText(gtx, image.Pt(tx, ty), s.itemTitle(it), menuTextSp, c, r.Max.X-tx-pad)
+		s.drawText(gtx, image.Pt(tx, ty), s.itemTitle(it), menuTextSp, c, r.Max.X-tx-pad+gtx.Dp(3))
 		if it.cmd != "" {
 			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)

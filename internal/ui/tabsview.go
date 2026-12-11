@@ -366,7 +366,7 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 		case t.modified() && i != hover:
 			s.drawText(gtx, image.Pt(cx+gtx.Dp(2), ty), "•", tabTextSp, tok().Changed, 0)
 		case active || i == hover:
-			ic := gtx.Dp(14)
+			ic := gtx.Dp(12)
 			icons.Draw(gtx.Ops, icons.X, image.Rect(cx, (h-ic)/2, cx+ic, (h-ic)/2+ic), tok().TextSecondary)
 		}
 		if g.dragging && g.drag.moved && g.drag.to == i && g.drag.tab != i {

@@ -18,6 +18,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Colour themes: PageZero Dark (the default), PageZero Light, Solarized
+  Dark, Solarized Light, Gruvbox Dark, Nord and C64, in `View > Theme`, the
+  command palette and the settings dialog. A theme covers the window, the
+  editor's syntax colours and the panels; it applies at once and is saved as
+  `[ui] theme`. Body text meets WCAG AA in every theme (a test checks it).
+- Icons from Lucide (only the ones used, drawn at any size): the debug
+  toolbar, close buttons, menu check marks.
+- Tooltips on buttons with the command's key from the active keymap.
 - Debugging MEGA65 programs in Xemu's xmega65 through its serial monitor
   (`-uartmon`): registers with Z, B and the 16-bit SP, 45GS02 disassembly,
   memory (CPU view and 28-bit), source lines, Step Into, Step Over,
@@ -382,6 +390,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- One button look everywhere (find bar, debug toolbar, dock, SID panel, Git
+  panel, settings, dialogs, examples, encyclopedia, graphics editors):
+  rounded, with hover, pressed, focused and disabled states. Dialogs and
+  menus are rounded cards.
+- Menu check marks are a check in a column of their own, so titles do not
+  move; close buttons are an x icon that lights up under the pointer; the
+  dock's and the tutorial's `[x]` boxes are real check boxes.
+- Secondary text and comments are brighter in the dark theme, for contrast.
 - Debug toolbar: while a debug session is active a row between the editor
   and the dock has Continue/Pause, Stop, Step Into, Step Over, Step Out, Run
   to Cursor, the reverse group (Step Back, Step Back Over, Run Back) when

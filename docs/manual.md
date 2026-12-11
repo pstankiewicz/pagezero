@@ -29,6 +29,7 @@ Contents:
 5. [VICE and the ROMs](#5-vice-and-the-roms)
 6. [Settings](#6-settings)
     - 6.1 [The settings dialog (`File > Settings`)](#61-the-settings-dialog-file--settings)
+    - 6.2 [Themes](#62-themes)
 7. [Languages and tools](#7-languages-and-tools)
     - 7.1 [Assemblers](#71-assemblers)
     - 7.2 [C](#72-c)
@@ -463,6 +464,7 @@ Full list of keys:
 ```toml
 [ui]
 language = ""                 # "en" or "pl"; empty means the system language (section 20)
+theme = ""                    # the colour theme (section 6.2); empty means "pagezero-dark"
 
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
@@ -577,7 +579,8 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
-The dialog lists the language, the VICE video standard (PAL or NTSC), "warp
+The dialog lists the language, the colour theme (a click goes to the next
+one, see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
 stops with a run time error, on by default) and the program paths: VICE (`x64sc`, `xvic` for the VIC-20, `xplus4` for the Plus/4 and `x128` for the C128), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
@@ -588,6 +591,36 @@ folders) and, if it finds it, saves the path and says which. A row of
 language, video, warp or help changes with a click. Every change writes one line of
 the user settings file and leaves the rest of the file (comments too) as it
 was. A project never gets any of this.
+
+### 6.2 Themes
+
+The colour theme covers the whole window: the menus, bars, panels and
+dialogs, the editor's syntax colours, and the debugger, SID scope and memory
+views. There are seven:
+
+- **PageZero Dark** (the default),
+- **PageZero Light**,
+- **Solarized Dark** and **Solarized Light**,
+- **Gruvbox Dark**,
+- **Nord**,
+- **C64**: the C64's blue screen with its light blue, and the rest of its
+  palette lightened so it reads on the blue.
+
+Pick one in `View > Theme`, in the command palette (type "theme"), or with
+the Theme row of the settings dialog. The window changes at once, without a
+restart, and the choice is saved as `theme` in the `[ui]` table of the
+settings file (`pagezero-dark`, `pagezero-light`, `solarized-dark`,
+`solarized-light`, `gruvbox-dark`, `nord`, `c64`). An edit of that line made
+by hand is taken when the window gets the focus again; an unknown name means
+the default. Every theme keeps the text readable: body text has at least the
+WCAG AA contrast (4.5:1) against every surface it is drawn on, so the
+Solarized and Nord comments and secondary texts are a little brighter (or,
+in Solarized Light, darker) than in the original palettes. The pictures in
+the graphics editors keep the C64's own colours in every theme.
+
+Buttons show a tooltip with their name and key (in the active keymap, with
+the Mac's ⌘ ⌥ ⇧ ⌃ signs on a Mac) when the pointer rests on them for a
+moment. Nothing animates: an idle window draws nothing.
 
 ## 7. Languages and tools
 

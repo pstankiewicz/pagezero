@@ -23,7 +23,7 @@ type spec struct {
 	red, orange, yellow, green, cyan, blue, purple, grey uint32
 
 	edBg, gutter, gutterText, currentLine, caret uint32
-	comment, operator, lineNumber, data         uint32
+	comment, operator, lineNumber, data          uint32
 }
 
 // The themes. PageZero Dark is the look PageZero always had, with the

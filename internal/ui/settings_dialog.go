@@ -322,7 +322,12 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
 
+	// The labels' column fits the longest label, up to two fifths of the box.
 	labelW := gtx.Dp(110)
+	for _, r := range st.rows {
+		labelW = max(labelW, s.textW(gtx, s.settingsLabel(r), bodySp)+gtx.Dp(4))
+	}
+	labelW = min(labelW, innerW*2/5)
 	detLabel := s.tr.T("settings_detect")
 	detW := s.textW(gtx, detLabel, bodySp) + 2*gtx.Dp(10)
 	for n := 0; n < rows; n++ {
