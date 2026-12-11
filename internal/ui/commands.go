@@ -103,6 +103,7 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	s.statusPoll(st)
 	s.gameTestPoll(st)
 	if !st.Busy {
 		s.applyAsk = false // only the outcome of the command asks
@@ -121,6 +122,9 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		defer f()
 	}
 	s.ws, s.wsLoaded = ws, true
+	s.tbar.pin, s.tbar.ultimate = "", false // the choices of the selector are per project
+	s.sbar.mem, s.sbar.noResult = memRange{}, true
+	s.sbar.branchDirty = true
 	root := s.workspaceRoot(ws, s.arg)
 	rs := s.sess.Workspace(root)
 	var open []string
@@ -240,7 +244,7 @@ func (s *state) startJobNet(kind jobKind, netOK bool) {
 	if !netOK && s.mega65NetWarning(kind, func() { s.startJobNet(kind, true) }) {
 		return
 	}
-	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: ide.PickBuildTarget(s.ws.Project, s.doc.Path), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
+	job := ide.Job{MEGA65Network: netOK, Project: s.ws.Project, Target: s.buildTarget(), Run: kind == jobRun, Debug: kind == jobDebug, Ultimate: kind == jobUltimate,
 		Rebuild: kind == jobRebuild || kind == jobRebuildAll, RebuildAll: kind == jobRebuildAll,
 		Trusted: s.trustedBy(s.ws.Project.Root) != ""}
 	s.lastJob = kind

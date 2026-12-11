@@ -7,7 +7,6 @@ package ui
 import (
 	"image"
 	"os"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -19,8 +18,6 @@ import (
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
@@ -31,7 +28,6 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/editor/view"
-	"pagezero/internal/editor/vim"
 	"pagezero/internal/gitdiff"
 	"pagezero/internal/gutter"
 	"pagezero/internal/i18n"
@@ -694,80 +690,6 @@ func (s *state) layout(gtx layout.Context) {
 
 // save saves the document being edited.
 func (s *state) save() { s.saveDoc(s.cur) }
-
-func (s *state) statusBar(gtx layout.Context) layout.Dimensions {
-	h := gtx.Dp(24)
-	size := image.Pt(gtx.Constraints.Max.X, h)
-	paint.FillShape(gtx.Ops, s.th.Palette.Bg, clip.Rect{Max: size}.Op())
-
-	var right []string
-	var vm *vim.Machine // the Vim mode of the editor, nil when it is off
-	msg := s.status
-	if t := s.disk.cur; t != nil {
-		right = []string{t.kindLabel()}
-		switch {
-		case !t.writable():
-			right = append(right, s.tr.T("status_read_only"))
-		case t.modified():
-			right = append(right, s.tr.T("status_modified"))
-		}
-	} else if t := s.curGfx(); t != nil && s.gfx.imp == nil {
-		// The editor's own message (why an edit was refused) wins.
-		if m := s.curView().Status(); m != "" {
-			msg = m
-		} else if m := t.ed.Status(); m != "" {
-			msg = m
-		}
-		right = s.gfxStatus(t)
-	} else {
-		line, col := s.ed.Caret()
-		if vm = s.ed.Vim(); vm != nil {
-			right = append(right, s.vimModeText(vm))
-		}
-		right = append(right, s.tr.TF("status_position", map[string]any{"Line": line + 1, "Col": col + 1}))
-		right = append(right, s.doc.Buf.EOL().String())
-		if name := s.doc.Lang.Name; name != "" {
-			right = append(right, name)
-		} else {
-			right = append(right, s.tr.T("lang_plain_text"))
-		}
-		if s.doc.Buf.Modified() {
-			right = append(right, s.tr.T("status_modified"))
-		}
-		if t := s.lspStatusText(); t != "" {
-			right = append(right, t)
-		}
-		if s.docTrusted(s.cur) {
-			right = append(right, s.tr.T("status_trust_badge"))
-		}
-	}
-
-	gtx.Constraints = layout.Exact(size)
-	if lw := s.xtMissingLink(gtx, size); lw > 0 {
-		gtx.Constraints = layout.Exact(image.Pt(size.X-lw, size.Y))
-	}
-	semOnly(gtx, image.Rectangle{Max: size}, sem{label: s.tr.T("a11y_status"), desc: strings.TrimSpace(msg + "   " + strings.Join(right, "   "))})
-	layout.UniformInset(unit.Dp(4)).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		// The shell's one text size (see shellTextSp): every size is a set of
-		// glyph outlines the GPU code keeps.
-		left := material.Label(s.th, shellTextSp, strings.ReplaceAll(msg, "\n", " "))
-		left.MaxLines = 1
-		leftW := left.Layout
-		if vm != nil {
-			leftW = func(gtx layout.Context) layout.Dimensions {
-				if d, ok := s.vimStatusLeft(gtx, vm); ok {
-					return d
-				}
-				return left.Layout(gtx)
-			}
-		}
-		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Flexed(1, leftW),
-			layout.Rigid(material.Label(s.th, shellTextSp, strings.Join(right, "   ")).Layout),
-		)
-	})
-	return layout.Dimensions{Size: size}
-}
 
 // textFaces is the font collection of the UI: the Go fonts, the editor's mono
 // font, and last the symbol font, which the shaper uses only for runes the

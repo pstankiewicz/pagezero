@@ -497,7 +497,7 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 	case debugger.Stopped:
 		st := ds.Stop
 		if st == nil {
-			return s.tr.TF("status_debug_stopped_plain", s.stepKeys())
+			return s.tr.T("status_debug_stopped_plain")
 		}
 		where := ""
 		if st.HasLine {
@@ -506,8 +506,9 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 		if st.Reason == debugger.ReasonBasicError {
 			return s.tr.TF("status_debug_basic_error", map[string]any{"Text": st.BasicText, "Line": st.BasicLine})
 		}
-		m := s.stepKeys()
-		m["Reason"], m["PC"], m["Where"] = s.reasonText(st.Reason), hex4(st.PC), where+s.deltaText(ds)
+		// The keys of Continue and the steps are in the toolbar's tooltips
+		// and the Debug menu, not in this message.
+		m := map[string]any{"Reason": s.reasonText(st.Reason), "PC": hex4(st.PC), "Where": where + s.deltaText(ds)}
 		if st.HasDrive {
 			// The line is the drive's, and so is the PC shown with it.
 			m["PC"], m["Unit"] = hex4(st.Drive.PC), debugger.DriveUnit(st.Space)
@@ -530,14 +531,4 @@ func (s *state) captureView() {
 		v := s.dbg.hg.export()
 		s.view = &v
 	}
-}
-
-// stepKeys are the keys of Continue, Step Over and Step Into for a message,
-// from the active keymap: they differ between the presets and the OSes.
-func (s *state) stepKeys() map[string]any {
-	cont := ide.CmdContinue
-	if s.keymap.Shortcut(cont) == "" {
-		cont = ide.CmdDebug // Start Debugging / Continue
-	}
-	return map[string]any{"Continue": s.keyOrTitle(cont), "Over": s.keyOrTitle(ide.CmdStepOver), "Into": s.keyOrTitle(ide.CmdStepInto)}
 }

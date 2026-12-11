@@ -166,7 +166,7 @@ func TestExplorerClickOpensFileAndTogglesFolder(t *testing.T) {
 	root := demoProject(t)
 	h := newHarnessOpts(t, Options{Path: root})
 	h.waitTree()
-	menuH := menuBarDp
+	menuH := menuBarDp + toolbarDp // the menu bar and the toolbar
 	hh := 26
 	rh := expRowDp
 	srcRow := -1

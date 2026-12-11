@@ -133,12 +133,25 @@ func (s *state) btnSem(b btnSpec) sem {
 // btn draws an interactive button at r (current transform) and reports a
 // click. The click acts on the press, as everywhere in the shell.
 func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
+	clicked := s.pressArea(gtx, st, r, b.off, s.btnSem(b))
+	s.paintBtn(gtx, r, b, st.hover, st.pressed)
+	if !b.noTip {
+		name, keys := s.btnTip(b)
+		s.hoverTip(gtx, st, r, name, keys, b.tipAbove)
+	}
+	return clicked
+}
+
+// pressArea is the pointer area of a control at r: it keeps st's hover and
+// press and reports a primary press (never when off). A press asks for a
+// frame.
+func (s *state) pressArea(gtx layout.Context, st *btnState, r image.Rectangle, off bool, d sem) bool {
 	clicked := false
 	cur := pointer.CursorPointer
-	if b.off {
+	if off {
 		cur = pointer.CursorDefault
 	}
-	for _, pe := range areaS(gtx, &st.tag, r, pointer.Press|pointer.Release|pointer.Enter|pointer.Leave|pointer.Cancel, cur, s.btnSem(b)) {
+	for _, pe := range areaS(gtx, &st.tag, r, pointer.Press|pointer.Release|pointer.Enter|pointer.Leave|pointer.Cancel, cur, d) {
 		switch pe.Kind {
 		case pointer.Enter:
 			if !st.hover {
@@ -148,26 +161,30 @@ func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSp
 		case pointer.Leave, pointer.Cancel:
 			st.hover, st.pressed = false, false
 		case pointer.Press:
-			if pe.Buttons == pointer.ButtonPrimary && !b.off {
+			if pe.Buttons == pointer.ButtonPrimary && !off {
 				st.pressed, clicked = true, true
 			}
 		case pointer.Release:
 			st.pressed = false
 		}
 	}
-	s.paintBtn(gtx, r, b, st.hover, st.pressed)
-	if st.hover && !b.noTip {
-		if wait := tipDelay - gtx.Now.Sub(st.since); wait > 0 {
-			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
-		} else {
-			name, keys := s.btnTip(b)
-			s.tooltip(gtx, r, name, keys, b.tipAbove)
-		}
-	}
 	if clicked {
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	return clicked
+}
+
+// hoverTip shows the tooltip of a control the pointer rests on: after
+// tipDelay, asking for one frame when the wait ends.
+func (s *state) hoverTip(gtx layout.Context, st *btnState, r image.Rectangle, name, keys string, above bool) {
+	if !st.hover {
+		return
+	}
+	if wait := tipDelay - gtx.Now.Sub(st.since); wait > 0 {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		return
+	}
+	s.tooltip(gtx, r, name, keys, above)
 }
 
 // paintBtn draws a button at r without a pointer area: for painters that
@@ -252,6 +269,10 @@ func (s *state) tooltip(gtx layout.Context, r image.Rectangle, name, keys string
 		y = r.Min.Y - gtx.Dp(theme.Space1) - h
 	}
 	box := image.Rect(r.Min.X, y, r.Min.X+w, y+h)
+	if mx := gtx.Constraints.Max.X; mx > 0 && box.Max.X > mx {
+		// Near the right edge of its area: the tooltip ends there.
+		box = box.Sub(image.Pt(min(box.Max.X-mx, box.Min.X), 0))
+	}
 	m := op.Record(gtx.Ops)
 	kit.Card(gtx.Ops, gtx, box)
 	ty := box.Min.Y + s.vcenter(gtx, sp, h)

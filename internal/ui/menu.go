@@ -48,6 +48,7 @@ type menuItem struct {
 	sub      func() []menuItem // a submenu, built when it opens
 	sep      bool
 	disabled bool // for items without a command
+	checked  bool // an item without a command that shows a check mark
 }
 
 // menuTop is a title in the bar with its items.
@@ -743,6 +744,9 @@ func (s *state) hoverRow(p *popup, i int) {
 
 // itemChecked tells whether a row shows a check box: a setting that is on.
 func (s *state) itemChecked(it menuItem) bool {
+	if it.checked {
+		return true
+	}
 	switch it.cmd {
 	case ide.CmdStopOnBRK:
 		return s.dbgStatus.Stops.BRK

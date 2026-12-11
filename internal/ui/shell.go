@@ -297,7 +297,17 @@ func (s *state) dropOptionText(gtx layout.Context, ke key.Event) {
 func (s *state) layoutShell(gtx layout.Context) {
 	win := gtx.Constraints.Max
 	menuH := s.layoutMenuBar(gtx)
-	statusH := gtx.Dp(24)
+	if s.toolbarShown() {
+		// The toolbar is one row under the menu bar; below, menuH is the
+		// height of both.
+		func() {
+			defer op.Offset(image.Pt(0, menuH)).Push(gtx.Ops).Pop()
+			g := gtx
+			g.Constraints = layout.Exact(image.Pt(win.X, gtx.Dp(toolbarDp)))
+			menuH += s.layoutToolbar(g, image.Pt(0, menuH))
+		}()
+	}
+	statusH := gtx.Dp(statusBarDp)
 	bodyH := max(win.Y-menuH-statusH, 0)
 
 	// The explorer, with its splitter.
@@ -358,9 +368,6 @@ func (s *state) layoutShell(gtx layout.Context) {
 		if s.fb.open {
 			children = append(children, layout.Rigid(s.layoutFindBar))
 		}
-		if s.debugBarShown() {
-			children = append(children, layout.Rigid(s.layoutDebugBar))
-		}
 		if s.dbg != nil && !s.dbg.hidden {
 			children = append(children, layout.Rigid(s.layoutDock))
 		}
@@ -415,7 +422,7 @@ func (s *state) layoutShell(gtx layout.Context) {
 		defer op.Offset(image.Pt(0, win.Y-statusH)).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(image.Pt(win.X, statusH))
-		s.statusBar(g)
+		s.statusBar(g, image.Pt(0, win.Y-statusH))
 	}()
 }
 
@@ -763,5 +770,6 @@ func (s *state) onFocus() {
 	s.languageRecheck()
 	s.expRefresh()
 	s.gitOnFocus()
+	s.sbar.branchDirty = true // the branch may have changed outside
 	s.musicOnFocus()
 }

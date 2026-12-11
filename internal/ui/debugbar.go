@@ -1,31 +1,22 @@
 package ui
 
 import (
-	"image"
 	"image/color"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
-
-	"gioui.org/layout"
-	"gioui.org/op"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
 )
 
-// The debug toolbar: one row between the editor and the dock while a debug
-// session is active, also when the dock is hidden. It has the run and step
-// commands (the same commands as the menu and the keys), the reverse group
-// when the session records a timeline, and the CPU the debugger shows when
-// it can debug a drive. A button that cannot act now is drawn dimmed. In a
-// narrow window the buttons lose their labels; the tooltip always names the
-// command and its key.
-
-const (
-	dbgBarDp  = 28
-	dbgBtnDp  = 22
-	dbgIconDp = 14
-)
+// The debug group of the main toolbar (toolbar.go): while a debug session
+// is active, also when the dock is hidden, it takes the place of Run, Debug
+// and Build. It has the run and step commands (the same commands as the
+// menu and the keys), the reverse group when the session records a
+// timeline, and the CPU the debugger shows when it can debug a drive. A
+// button that cannot act now is drawn dimmed. In a narrow window the
+// buttons lose their labels; the tooltip always names the command and its
+// key.
 
 // The icons of the toolbar's buttons (Lucide).
 const (
@@ -57,7 +48,7 @@ type dbgItem struct {
 	act     func()
 }
 
-// debugBarUI is the toolbar's state: the buttons' states by ID, and the
+// debugBarUI is the states of the toolbar's buttons by ID, and the
 // button the tooltip shows (tests set it to show one at once).
 type debugBarUI struct {
 	btns  map[string]*btnState
@@ -76,7 +67,7 @@ func (b *debugBarUI) stateFor(id string) *btnState {
 	return st
 }
 
-// debugBarShown reports whether the toolbar is drawn: while a debug session
+// debugBarShown reports whether the debug group is in the toolbar: while a debug session
 // is active.
 func (s *state) debugBarShown() bool {
 	return s.dbg != nil && !s.dbg.retained && s.dbgStatus.Active
@@ -159,7 +150,7 @@ func (s *state) chooseDebugTarget(unit int) {
 func (s *state) dbgSpec(it dbgItem, labels bool) btnSpec {
 	b := btnSpec{
 		icon: it.icon, variant: kit.Ghost, size: kit.Small, cmd: it.cmd, off: !it.enabled,
-		tip: s.debugBarName(it), tipAbove: true,
+		tip: s.debugBarName(it), tipAbove: false,
 	}
 	if it.on {
 		b.variant, b.on = kit.Toggle, true
@@ -169,11 +160,6 @@ func (s *state) dbgSpec(it dbgItem, labels bool) btnSpec {
 	}
 	b.iconCol = s.dbgIconColor(it)
 	return b
-}
-
-// dbgItemW is the width of a button, with or without its label.
-func (s *state) dbgItemW(gtx layout.Context, it dbgItem, labels bool) int {
-	return s.btnW(gtx, s.dbgSpec(it, labels))
 }
 
 // debugBarName is the name of a button in its tooltip: the menu's name of
@@ -194,80 +180,6 @@ func (s *state) debugBarTip(it dbgItem) string {
 	return name
 }
 
-// layoutDebugBar draws the toolbar.
-func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
-	b := &s.dbar
-	width := gtx.Constraints.Max.X
-	h := gtx.Dp(dbgBarDp)
-	size := image.Pt(width, h)
-	fill(gtx, image.Rectangle{Max: size}, tok().Raised)
-	fill(gtx, image.Rect(0, 0, width, 1), tok().Border)
-
-	items := s.debugBarItems()
-	dock := dbgItem{id: "dock", icon: iconDock, cmd: ide.CmdToggleDebugDock, label: s.tr.T("dbgbar_panels"), enabled: true, on: !s.dbg.hidden, act: func() { s.disp.Do(ide.CmdToggleDebugDock) }}
-	pad := gtx.Dp(8)
-	gap := gtx.Dp(3)
-	sepW := gtx.Dp(12)
-	state := s.debugBarState()
-	stateW := s.textW(gtx, state, shellTextSp)
-	need := func(labels bool) int {
-		n := pad + s.dbgItemW(gtx, dock, false) + pad
-		for _, it := range items {
-			n += s.dbgItemW(gtx, it, labels) + gap
-			if it.sep {
-				n += sepW
-			}
-		}
-		return n
-	}
-	labels := need(true)+stateW+pad <= width
-	showState := need(labels)+stateW+pad <= width
-
-	bh := gtx.Dp(dbgBtnDp)
-	y := (h - bh) / 2
-	var clicked func()
-	button := func(x int, it dbgItem, withLabel bool) int {
-		spec := s.dbgSpec(it, withLabel)
-		w := s.btnW(gtx, spec)
-		r := image.Rect(x, y, x+w, y+bh)
-		st := b.stateFor(it.id)
-		if b.hover == it.id && !st.hover {
-			// Shown by a test: the tooltip at once.
-			st.hover, st.since = true, gtx.Now.Add(-tipDelay)
-		}
-		if s.btn(gtx, st, r, spec) {
-			clicked = it.act
-		}
-		return x + w
-	}
-
-	right := width - pad - s.dbgItemW(gtx, dock, false)
-	x := pad
-	for _, it := range items {
-		sw := 0
-		if it.sep {
-			sw = sepW
-		}
-		if x+sw+s.dbgItemW(gtx, it, labels) > right-gap {
-			break // a very narrow window: the dock button stays reachable
-		}
-		if it.sep {
-			fill(gtx, image.Rect(x+sepW/2-gap, y+gtx.Dp(3), x+sepW/2-gap+1, y+bh-gtx.Dp(3)), tok().Border)
-			x += sepW
-		}
-		x = button(x, it, labels) + gap
-	}
-	button(right, dock, false)
-	if showState {
-		s.drawText(gtx, image.Pt(right-pad-stateW, s.vcenter(gtx, shellTextSp, h)), state, shellTextSp, tok().TextSecondary, 0)
-	}
-	if clicked != nil {
-		clicked()
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	return layout.Dimensions{Size: size}
-}
-
 // dbgIconColor is the colour of a button's icon: the run and stop buttons
 // and the target arrows have their own colours while they can act; zero
 // for the label's colour.
@@ -283,6 +195,8 @@ func (s *state) dbgIconColor(it dbgItem) color.NRGBA {
 		return tok().OK
 	case it.icon == iconStop:
 		return tok().Error
+	case it.icon == icons.Bug:
+		return tok().Hue.Orange // the colour of a debug session
 	}
 	return color.NRGBA{}
 }
