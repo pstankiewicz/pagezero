@@ -14,10 +14,11 @@ import (
 	"pagezero/internal/ui/kit"
 )
 
-// The dock's panels are in six groups, each answering one question:
+// The dock's panels are in five groups, each answering one question:
 //
-//   - CPU: where is the program and what do its values hold (registers,
-//     call stack, disassembly, locals, variables, watch expressions);
+//   - CPU: where is the program, what do its values hold and where will it
+//     stop (registers, call stack, disassembly, locals, variables, watch
+//     expressions, breakpoints with watchpoints and logs);
 //   - Memory: what is in RAM (memory, the C64 screen, memory as graphics,
 //     the heat map of accesses);
 //   - Chips: what the chips are doing (I/O registers, SID, the VIC-II
@@ -26,8 +27,7 @@ import (
 //     timeline, coverage); these are also what a dock keeps after its
 //     session;
 //   - Time travel: how the program got here and the way back (the
-//     instruction history, rewind, VICE snapshots);
-//   - Breakpoints: where it will stop (breakpoints, watchpoints, logs).
+//     instruction history, rewind, VICE snapshots).
 //
 // The first row of the dock has the groups (icon, name, a count badge), the
 // second the selected group's panels and the actions of the panel shown;
@@ -42,7 +42,6 @@ const (
 	grpChips
 	grpProfiling
 	grpTime
-	grpPoints
 	numGroups
 )
 
@@ -53,12 +52,11 @@ type groupDef struct {
 }
 
 var dockGroups = [numGroups]groupDef{
-	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabLocals, tabVars, tabWatch}},
+	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabLocals, tabVars, tabWatch, tabPoints}},
 	grpMemory:    {icons.MemoryStick, []dockTab{tabMemory, tabScreen, tabGfx, tabHeat}},
 	grpChips:     {icons.CircuitBoard, []dockTab{tabIO, tabSID, tabVIC}},
 	grpProfiling: {icons.Gauge, []dockTab{tabProfile, tabTimeline, tabCoverage}},
 	grpTime:      {icons.History, []dockTab{tabHistory, tabRewind, tabSnapshots}},
-	grpPoints:    {icons.CircleDot, []dockTab{tabPoints}},
 }
 
 // panelDef is a panel: a stable name (the session file, the tutorials),
@@ -180,9 +178,8 @@ func (s *state) groupName(g dockGroup) string {
 	case grpProfiling:
 		return s.tr.T("dbg_group_profiling")
 	case grpTime:
-		return s.tr.T("dbg_group_time")
 	}
-	return s.tr.T("dbg_group_points")
+	return s.tr.T("dbg_group_time")
 }
 
 // actLabel is the translated label of a panel action.
@@ -309,12 +306,21 @@ func (s *state) exportPanels() []string {
 	return out
 }
 
-// applyPanels takes the last panels from the session file; names it does
-// not know, or of another group, are left out.
+// applyPanels takes the last panels from the session file. A name at the
+// place of its own group is taken first; a name elsewhere (a file from a
+// version with other groups, such as the Breakpoints group that is now part
+// of CPU) is taken for its group when that group has none yet. Names it
+// does not know are left out.
 func (s *state) applyPanels(ids []string) {
+	var set [numGroups]bool
 	for g := 0; g < len(ids) && g < int(numGroups); g++ {
 		if t, ok := panelByID(ids[g]); ok && panelGroup[t] == dockGroup(g) {
-			s.dockLast[g] = t
+			s.dockLast[g], set[g] = t, true
+		}
+	}
+	for _, id := range ids {
+		if t, ok := panelByID(id); ok && !set[panelGroup[t]] {
+			s.dockLast[panelGroup[t]], set[panelGroup[t]] = t, true
 		}
 	}
 }

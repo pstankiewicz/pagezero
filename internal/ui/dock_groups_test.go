@@ -151,11 +151,26 @@ func TestGroupRemembersItsPanel(t *testing.T) {
 	if s.dockLast[grpCPU] != tabLocals || s.dockLast[grpMemory] != tabHeat {
 		t.Errorf("read back %v from %q", s.dockLast, saved)
 	}
-	// Unknown names and names of another group are left out.
+	// Unknown names are left out; a name at another group's place goes to
+	// its own group when that has none.
 	s.dockLast = [numGroups]dockTab{}
 	s.applyPanels([]string{"heat", "nonsense"})
-	if s.dockLast[grpCPU] != 0 || s.dockLast[grpMemory] != 0 {
-		t.Errorf("bad names applied: %v", s.dockLast)
+	if s.dockLast[grpCPU] != 0 || s.dockLast[grpMemory] != tabHeat {
+		t.Errorf("names applied: %v", s.dockLast)
+	}
+	// A session file from the six groups: the Breakpoints group's panel goes
+	// to CPU when CPU has none, else CPU keeps its own.
+	old := []string{"", "memory", "io", "profile", "history", "points"}
+	s.dockLast = [numGroups]dockTab{}
+	s.applyPanels(old)
+	if s.dockLast[grpCPU] != tabPoints || s.dockLast[grpTime] != tabHistory {
+		t.Errorf("old file without a CPU panel: %v", s.dockLast)
+	}
+	old[0] = "locals"
+	s.dockLast = [numGroups]dockTab{}
+	s.applyPanels(old)
+	if s.dockLast[grpCPU] != tabLocals {
+		t.Errorf("old file with a CPU panel: %v", s.dockLast)
 	}
 }
 
@@ -176,20 +191,17 @@ func TestDockBadges(t *testing.T) {
 	if n := s.panelCount(tabPoints); n != 2 {
 		t.Errorf("points badge %d, want 2", n)
 	}
-	if n := s.dockGroupCount(grpPoints); n != 2 {
-		t.Errorf("Breakpoints group badge %d", n)
+	if n := s.dockGroupCount(grpCPU); n != 3 {
+		t.Errorf("CPU group badge %d, want 2 breakpoints + 1 watch", n)
 	}
 	if n := s.panelCount(tabWatch); n != 1 {
 		t.Errorf("watch badge %d", n)
 	}
-	if n := s.dockGroupCount(grpCPU); n != 1 {
-		t.Errorf("CPU group badge %d", n)
-	}
 	if n := s.dockGroupCount(grpMemory); n != 0 {
 		t.Errorf("Memory group badge %d", n)
 	}
-	lbl := s.dbg.groupLabel(s, grpPoints, s.groupName(grpPoints), 2)
-	if !strings.Contains(lbl, "2") {
+	lbl := s.dbg.groupLabel(s, grpCPU, s.groupName(grpCPU), 3)
+	if !strings.Contains(lbl, "3") {
 		t.Errorf("screen reader label %q has no count", lbl)
 	}
 	if countText(7) != "7" || countText(250) != "99+" {
@@ -197,11 +209,12 @@ func TestDockBadges(t *testing.T) {
 	}
 	// The badge widens the group's tab.
 	r.frame()
-	with := s.dbg.groupRects[grpPoints].Dx()
+	with := s.dbg.groupRects[grpCPU].Dx()
 	s.ctl.ToggleBreakpoint("a.bas", 2)
 	s.ctl.ToggleBreakpoint("a.bas", 3)
+	s.ctl.Watches.Remove(0)
 	r.frame()
-	if without := s.dbg.groupRects[grpPoints].Dx(); without >= with {
+	if without := s.dbg.groupRects[grpCPU].Dx(); without >= with {
 		t.Errorf("the badge takes no room: %d vs %d", with, without)
 	}
 }

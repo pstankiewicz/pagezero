@@ -3154,7 +3154,7 @@ The status bar says why the program stopped (breakpoint, watchpoint, step,
 BRK, IRQ, NMI, illegal opcode, raster line, BASIC line, BASIC error).
 
 **The debug dock** (`View > Toggle Debug Panels`, shown while a session runs)
-has its panels in six groups. The first row of the dock has the groups, each
+has its panels in five groups. The first row of the dock has the groups, each
 with an icon and, where there is something to count, a badge; the second row
 has the panels of the selected group and, at its right end, the actions of the
 panel shown (Go to address, Add watchpoint, Save snapshot, Reset counts and so
@@ -3165,12 +3165,11 @@ also in the next session and after a restart.
 
 | Group | Panels |
 | --- | --- |
-| CPU | Registers, Call stack, Disassembly, Locals, Variables, Watch |
+| CPU | Registers, Call stack, Disassembly, Locals, Variables, Watch, Breakpoints (with watchpoints and log lines) |
 | Memory | Memory, Screen, Graphics, Heat map |
 | Chips | I/O, SID, VIC lines |
 | Profiling | Profiler, Raster timeline, Coverage |
 | Time travel | History, Rewind, Snapshots |
-| Breakpoints | Breakpoints (with watchpoints and log lines) |
 
 | Panel | What it shows |
 | --- | --- |
