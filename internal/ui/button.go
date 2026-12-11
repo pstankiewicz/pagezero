@@ -1,0 +1,362 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"time"
+
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+
+	"pagezero/internal/editor/view"
+	"pagezero/internal/ide"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
+)
+
+// The one button of the shell. Every toolbar, panel and dialog draws its
+// buttons with btn (a button with its own pointer area, hover, press and
+// tooltip) or paintBtn (only the drawing, for painters that hit-test their
+// rows by hand); package kit paints the box, so the graphics editors share
+// the look. A button may have an icon, a label or both; a variant
+// (secondary, primary, ghost, toggle), a size (regular, small) and the
+// states hover, pressed, focused and disabled. Its tooltip names it and
+// shows the key of its command in the active keymap.
+
+// btnSpec describes a button.
+type btnSpec struct {
+	label   string
+	icon    icons.Icon
+	iconCol color.NRGBA // the icon's colour; zero: the label's
+	variant kit.Variant
+	size    kit.Size
+	on      bool // a toggle that is on
+	off     bool // disabled
+	focused bool // has the keyboard: drawn with the focus ring
+	mono    bool // the label in the editor's monospaced font (the docks)
+	textSp  unit.Sp
+	// cmd is the command the button runs: its key shows in the tooltip.
+	cmd ide.Command
+	// tip is the name the tooltip shows (and a screen reader says); empty:
+	// the command's title, else the label. noTip turns the tooltip off.
+	tip   string
+	noTip bool
+	// tipAbove puts the tooltip above the button (a bar at the bottom).
+	tipAbove bool
+	// left aligns the content to the left instead of centring it.
+	left bool
+}
+
+// btnState is what a button keeps between frames.
+type btnState struct {
+	tag     hit
+	hover   bool
+	pressed bool
+	since   time.Time // when the pointer came over it
+}
+
+// tipDelay is how long the pointer rests on a button before its tooltip
+// shows. Waiting asks for one frame when it ends, not for a frame per
+// tick.
+var tipDelay = 450 * time.Millisecond
+
+func (b btnSpec) sp() unit.Sp {
+	if b.textSp > 0 {
+		return b.textSp
+	}
+	return shellTextSp
+}
+
+// btnTextW measures a label in the font of the button.
+func (s *state) btnTextW(gtx layout.Context, b btnSpec) int {
+	if b.label == "" {
+		return 0
+	}
+	if b.mono {
+		return s.monoW(gtx, b.label, b.sp())
+	}
+	return s.textW(gtx, b.label, b.sp())
+}
+
+// btnW is the width of a button that fits its content, in pixels.
+func (s *state) btnW(gtx layout.Context, b btnSpec) int {
+	pad := kit.PadX(gtx, b.size)
+	w := 0
+	if b.icon != icons.None {
+		w += kit.IconSize(gtx, b.size)
+		if b.label == "" {
+			// An icon button is square.
+			return max(kit.Height(gtx, b.size), w+2*gtx.Dp(4))
+		}
+		w += gtx.Dp(kit.IconGap)
+		pad = pad * 3 / 4
+	}
+	return w + s.btnTextW(gtx, b) + 2*pad
+}
+
+// btnH is the height of a button, in pixels.
+func btnH(gtx layout.Context, b btnSpec) int { return kit.Height(gtx, b.size) }
+
+// btnTip is the tooltip of a button: its name and the key of its command.
+func (s *state) btnTip(b btnSpec) (name, keys string) {
+	name = b.tip
+	if name == "" && b.cmd != "" {
+		name = s.cmdTitle(b.cmd)
+	}
+	if name == "" {
+		name = b.label
+	}
+	if b.cmd != "" {
+		keys = s.shortcut(b.cmd)
+	}
+	return name, keys
+}
+
+// btnSem is what a screen reader says about a button.
+func (s *state) btnSem(b btnSpec) sem {
+	name, keys := s.btnTip(b)
+	d := sem{role: roleButton, label: name, disabled: b.off, selected: b.on}
+	if b.variant == kit.Toggle {
+		d.role = roleCheck
+	}
+	if keys != "" {
+		d.desc = keys
+	}
+	return d
+}
+
+// btn draws an interactive button at r (current transform) and reports a
+// click. The click acts on the press, as everywhere in the shell.
+func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
+	clicked := false
+	cur := pointer.CursorPointer
+	if b.off {
+		cur = pointer.CursorDefault
+	}
+	for _, pe := range areaS(gtx, &st.tag, r, pointer.Press|pointer.Release|pointer.Enter|pointer.Leave|pointer.Cancel, cur, s.btnSem(b)) {
+		switch pe.Kind {
+		case pointer.Enter:
+			if !st.hover {
+				st.since = gtx.Now
+			}
+			st.hover = true
+		case pointer.Leave, pointer.Cancel:
+			st.hover, st.pressed = false, false
+		case pointer.Press:
+			if pe.Buttons == pointer.ButtonPrimary && !b.off {
+				st.pressed, clicked = true, true
+			}
+		case pointer.Release:
+			st.pressed = false
+		}
+	}
+	s.paintBtn(gtx, r, b, st.hover, st.pressed)
+	if st.hover && !b.noTip {
+		if wait := tipDelay - gtx.Now.Sub(st.since); wait > 0 {
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		} else {
+			name, keys := s.btnTip(b)
+			s.tooltip(gtx, r, name, keys, b.tipAbove)
+		}
+	}
+	if clicked {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return clicked
+}
+
+// paintBtn draws a button at r without a pointer area: for painters that
+// hit-test their rows themselves and know where the pointer is.
+func (s *state) paintBtn(gtx layout.Context, r image.Rectangle, b btnSpec, hover, pressed bool) {
+	fg := kit.PaintButton(gtx.Ops, gtx, r, kit.Look{
+		Variant: b.variant, Size: b.size, On: b.on, Disabled: b.off,
+		Hover: hover && !b.off, Pressed: pressed && !b.off, Focused: b.focused,
+	})
+	ic := kit.IconSize(gtx, b.size)
+	tw := s.btnTextW(gtx, b)
+	cw := tw
+	if b.icon != icons.None {
+		cw += ic
+		if b.label != "" {
+			cw += gtx.Dp(kit.IconGap)
+		}
+	}
+	x := r.Min.X + (r.Dx()-cw)/2
+	if b.left {
+		x = r.Min.X + kit.PadX(gtx, b.size)*3/4
+	}
+	if b.icon != icons.None {
+		c := fg
+		if b.iconCol.A != 0 && !b.off {
+			c = b.iconCol
+		}
+		box := image.Rect(x, r.Min.Y+(r.Dy()-ic)/2, x+ic, r.Min.Y+(r.Dy()-ic)/2+ic)
+		icons.Draw(gtx.Ops, b.icon, box, c)
+		x += ic + gtx.Dp(kit.IconGap)
+	}
+	if b.label != "" {
+		maxW := r.Max.X - x
+		s.drawTextFont(gtx, image.Pt(x, r.Min.Y+s.vcenter(gtx, b.sp(), r.Dy())), b.label, b.sp(), fg, maxW, b.mono)
+	}
+}
+
+// drawTextFont is drawText in the editor's monospaced font when mono is
+// set.
+func (s *state) drawTextFont(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int, mono bool) int {
+	if !mono {
+		return s.drawText(gtx, p, txt, size, c, maxW)
+	}
+	if txt == "" {
+		return 0
+	}
+	if textSpy != nil {
+		textSpy(txt)
+	}
+	lb := material.Label(s.th, size, txt)
+	lb.Color, lb.MaxLines, lb.Font = c, 1, view.MonoFont
+	g := gtx
+	g.Constraints.Min = image.Point{}
+	g.Constraints.Max = image.Pt(1<<20, 1<<16)
+	defer op.Offset(p).Push(gtx.Ops).Pop()
+	if maxW > 0 {
+		g.Constraints.Max.X = maxW
+		defer clip.Rect{Max: image.Pt(maxW, 1<<16)}.Push(gtx.Ops).Pop()
+	}
+	return lb.Layout(g).Size.X
+}
+
+// tooltip draws a tooltip under (or above) the rectangle r of the current
+// transform, on top of everything else drawn this frame: a card with the
+// name and, dimmer, the keys.
+func (s *state) tooltip(gtx layout.Context, r image.Rectangle, name, keys string, above bool) {
+	if name == "" {
+		return
+	}
+	if tipSpy != nil {
+		tipSpy(name, keys)
+	}
+	sp := shellTextSp
+	pad, gap := gtx.Dp(theme.Space2), gtx.Dp(theme.Space3)
+	w := s.textW(gtx, name, sp) + 2*pad
+	if keys != "" {
+		w += gap + s.textW(gtx, keys, sp)
+	}
+	h := s.textH(gtx, sp) + gtx.Dp(theme.Space2)
+	y := r.Max.Y + gtx.Dp(theme.Space1)
+	if above {
+		y = r.Min.Y - gtx.Dp(theme.Space1) - h
+	}
+	box := image.Rect(r.Min.X, y, r.Min.X+w, y+h)
+	m := op.Record(gtx.Ops)
+	kit.Card(gtx.Ops, gtx, box)
+	ty := box.Min.Y + s.vcenter(gtx, sp, h)
+	nw := s.drawText(gtx, image.Pt(box.Min.X+pad, ty), name, sp, tok().Text, 0)
+	if keys != "" {
+		s.drawText(gtx, image.Pt(box.Min.X+pad+nw+gap, ty), keys, sp, tok().TextSecondary, 0)
+	}
+	op.Defer(gtx.Ops, m.Stop())
+}
+
+// tipSpy, when set (tests only), sees every tooltip drawn.
+var tipSpy func(name, keys string)
+
+// closeBtn draws a close button (a Lucide x on a ghost button that lights
+// up under the pointer) at r and reports a click.
+func (s *state) closeBtn(gtx layout.Context, st *btnState, r image.Rectangle, tip string) bool {
+	return s.btn(gtx, st, r, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: tip})
+}
+
+// checkbox draws a check box with its label at p (top left; the row is
+// h high) and reports a click. It returns the width it took.
+func (s *state) checkbox(gtx layout.Context, st *btnState, p image.Point, h int, label string, checked, disabled bool) (clicked bool, w int) {
+	sz := gtx.Dp(kit.CheckSize)
+	box := image.Rect(p.X, p.Y+(h-sz)/2, p.X+sz, p.Y+(h-sz)/2+sz)
+	w = sz
+	if label != "" {
+		w += gtx.Dp(theme.Space2) + s.textW(gtx, label, shellTextSp)
+	}
+	r := image.Rect(p.X, p.Y, p.X+w, p.Y+h)
+	cur := pointer.CursorPointer
+	if disabled {
+		cur = pointer.CursorDefault
+	}
+	for _, pe := range areaS(gtx, &st.tag, r, pointer.Press|pointer.Release|pointer.Enter|pointer.Leave|pointer.Cancel, cur,
+		sem{role: roleCheck, label: label, selected: checked, disabled: disabled}) {
+		switch pe.Kind {
+		case pointer.Enter:
+			st.hover = true
+		case pointer.Leave, pointer.Cancel:
+			st.hover = false
+		case pointer.Press:
+			if pe.Buttons == pointer.ButtonPrimary && !disabled {
+				clicked = true
+			}
+		}
+	}
+	kit.PaintCheck(gtx.Ops, gtx, box, kit.CheckLook{Checked: checked, Disabled: disabled, Hover: st.hover})
+	if label != "" {
+		c := tok().Text
+		if disabled {
+			c = tok().TextDisabled
+		}
+		s.drawText(gtx, image.Pt(box.Max.X+gtx.Dp(theme.Space2), p.Y+s.vcenter(gtx, shellTextSp, h)), label, shellTextSp, c, 0)
+	}
+	if clicked {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return clicked, w
+}
+
+// segState is what a segmented control keeps between frames.
+type segState struct {
+	parts []btnState
+}
+
+// segmented draws a segmented control (one choice of a few) at r with
+// equal parts and returns the part clicked, or -1.
+func (s *state) segmented(gtx layout.Context, st *segState, r image.Rectangle, labels []string, sel int) int {
+	for len(st.parts) < len(labels) {
+		st.parts = append(st.parts, btnState{})
+	}
+	n := len(labels)
+	if n == 0 {
+		return -1
+	}
+	parts := make([]image.Rectangle, n)
+	looks := make([]kit.Segment, n)
+	clicked := -1
+	for i := range labels {
+		p := image.Rect(r.Min.X+r.Dx()*i/n, r.Min.Y, r.Min.X+r.Dx()*(i+1)/n, r.Max.Y)
+		parts[i] = p
+		ps := &st.parts[i]
+		for _, pe := range areaS(gtx, &ps.tag, p, pointer.Press|pointer.Enter|pointer.Leave|pointer.Cancel, pointer.CursorPointer,
+			sem{role: roleButton, label: labels[i], selected: i == sel}) {
+			switch pe.Kind {
+			case pointer.Enter:
+				ps.hover = true
+			case pointer.Leave, pointer.Cancel:
+				ps.hover = false
+			case pointer.Press:
+				if pe.Buttons == pointer.ButtonPrimary {
+					clicked = i
+				}
+			}
+		}
+		looks[i] = kit.Segment{Selected: i == sel, Hover: ps.hover}
+	}
+	fgs := kit.PaintSegments(gtx.Ops, gtx, r, parts, looks, nil)
+	for i, l := range labels {
+		p := parts[i]
+		tw := s.textW(gtx, l, shellTextSp)
+		s.drawText(gtx, image.Pt(p.Min.X+(p.Dx()-tw)/2, p.Min.Y+s.vcenter(gtx, shellTextSp, p.Dy())), l, shellTextSp, fgs[i], p.Dx())
+	}
+	if clicked >= 0 {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return clicked
+}
