@@ -49,22 +49,25 @@ const (
 	encCaption            // the line under a screenshot
 )
 
-// encSeg is a run of text of a row starting at a column.
+// encSeg is a run of text of a row starting at col (pixels from the
+// row's left edge in the window; columns in tests that measure in runes).
 type encSeg struct {
 	col  int
+	end  int // where it ends, by the measure that laid it out
 	text string
 	link string // an entry ID: the run is a link
 	code bool
 }
 
 type encRow struct {
-	kind encRowKind
-	segs []encSeg
-	bold bool
-	step string // code, bar and image rows
-	file string // code and bar rows: the step's file shown
-	img  string // image rows: the key of the screenshot
-	off  int    // image rows: which row of the image this is
+	kind   encRowKind
+	segs   []encSeg
+	bold   bool
+	accent bool   // drawn in the accent colour (quotes in the help)
+	step   string // code, bar and image rows
+	file   string // code and bar rows: the step's file shown
+	img    string // image rows: the key of the screenshot
+	off    int    // image rows: which row of the image this is
 }
 
 type encPic struct {
@@ -272,47 +275,82 @@ func encTokens(spans []encyclopedia.Span) []encToken {
 	return out
 }
 
-// wrapSpans wraps a paragraph to width columns. The first line starts at
-// column indent with prefix; the others at indent+len(prefix).
-func wrapSpans(spans []encyclopedia.Span, width, indent int, prefix string) [][]encSeg {
+// wrapSpans wraps a paragraph to width, in the units of measure (pixels
+// in the window), which gives the width of a run in its font (code or not).
+// The first line starts at indent with prefix; the others at indent plus the
+// prefix's width. A word wider than a line is cut between runes.
+func wrapSpans(spans []encyclopedia.Span, width, indent int, prefix string, measure func(text string, code bool) int) [][]encSeg {
 	toks := encTokens(spans)
-	start := indent + utf8.RuneCountInString(prefix)
-	width = max(width, start+8)
+	start := indent
+	if prefix != "" {
+		start += measure(prefix, false)
+	}
+	width = max(width, start+8*max(measure("n", false), 1))
+	spaceW := func(code bool) int { return max(measure("a b", code)-measure("ab", code), 1) }
 	var lines [][]encSeg
 	var line []encSeg
 	if prefix != "" {
-		line = append(line, encSeg{col: indent, text: prefix})
+		line = append(line, encSeg{col: indent, text: prefix, end: start})
 	}
-	col := start
-	add := func(t encToken, text string) {
-		if n := len(line); n > 0 && line[n-1].link == t.link && line[n-1].code == t.code && line[n-1].col+utf8.RuneCountInString(line[n-1].text) == col {
+	x := start
+	add := func(t encToken, text string, w int) {
+		n := len(line)
+		if n > 0 && line[n-1].link == t.link && line[n-1].code == t.code && line[n-1].end == x {
 			line[n-1].text += text
-		} else {
-			line = append(line, encSeg{col: col, text: text, link: t.link, code: t.code})
+			line[n-1].end = x + w
+			x += w
+			return
 		}
-		col += utf8.RuneCountInString(text)
+		if n > 0 {
+			// A run ends: measure it whole. The sum of its words' widths
+			// runs ahead of the drawn text (each width is rounded up), which
+			// would leave a gap before the next run.
+			p := &line[n-1]
+			if e := p.col + measure(p.text, p.code); e != p.end && x == p.end {
+				x, p.end = e, e
+			}
+		}
+		line = append(line, encSeg{col: x, text: text, link: t.link, code: t.code, end: x + w})
+		x += w
 	}
 	for _, t := range toks {
-		n := utf8.RuneCountInString(t.text)
-		sp := 0
-		if t.space && col > start {
-			sp = 1
+		w := measure(t.text, t.code)
+		// The space between two runs of different kinds is plain text: a
+		// code span's background and a link's line do not cover it.
+		sp, st := 0, encToken{}
+		if t.space && x > start {
+			if n := len(line); n > 0 && line[n-1].link == t.link && line[n-1].code == t.code {
+				st = t
+			}
+			sp = spaceW(st.code)
 		}
-		if col > start && col+sp+n > width {
+		if x > start && x+sp+w > width {
 			lines = append(lines, line)
-			line, col, sp = nil, start, 0
+			line, x, sp = nil, start, 0
 		}
-		if sp == 1 {
-			add(t, " ")
+		if sp > 0 {
+			add(st, " ", sp)
 		}
 		text := t.text
-		for utf8.RuneCountInString(text) > width-start {
+		for x+w > width && text != "" {
+			// Cut: as many runes as fit on what is left of the line.
 			r := []rune(text)
-			add(t, string(r[:width-col]))
+			k, kw := 0, 0
+			for k < len(r) {
+				cw := measure(string(r[:k+1]), t.code)
+				if x+cw > width && k > 0 {
+					break
+				}
+				k, kw = k+1, cw
+			}
+			add(t, string(r[:k]), kw)
 			lines = append(lines, line)
-			line, col, text = nil, start, string(r[width-col:])
+			line, x, text = nil, start, string(r[k:])
+			w = measure(text, t.code)
 		}
-		add(t, text)
+		if text != "" {
+			add(t, text, w)
+		}
 	}
 	if len(line) > 0 {
 		lines = append(lines, line)
@@ -320,11 +358,15 @@ func wrapSpans(spans []encyclopedia.Span, width, indent int, prefix string) [][]
 	return lines
 }
 
-// layoutRows lays the entry out for cols columns; rowH and the pixel width
+// encLayoutRows lays the entry out widthPx wide: prose wrapped by its
+// measured width, code and the table in monospace; rowH and the width
 // decide how many rows a screenshot covers.
-func (s *state) encLayoutRows(e *encyclopedia.Entry, cols, rowH, widthPx int, pxPerDp float32) []encRow {
+func (s *state) encLayoutRows(gtx layout.Context, e *encyclopedia.Entry, rowH, widthPx int) []encRow {
 	w := &s.enc
 	lang := s.encLang()
+	pxPerDp := gtx.Metric.PxPerDp
+	cols := s.monoCols(gtx, widthPx)
+	cw := s.monoW(gtx, " ", codeSp)
 	var rows []encRow
 	blank := func() {
 		if n := len(rows); n > 0 && !(rows[n-1].kind == encText && len(rows[n-1].segs) == 0) {
@@ -332,7 +374,7 @@ func (s *state) encLayoutRows(e *encyclopedia.Entry, cols, rowH, widthPx int, px
 		}
 	}
 	text := func(t string, bold bool, kind encRowKind) {
-		for _, l := range wrapSpans([]encyclopedia.Span{{Text: t}}, cols, 0, "") {
+		for _, l := range wrapSpans([]encyclopedia.Span{{Text: t}}, widthPx, 0, "", s.proseMeasure(gtx, bold)) {
 			rows = append(rows, encRow{kind: kind, segs: l, bold: bold})
 		}
 	}
@@ -353,7 +395,7 @@ func (s *state) encLayoutRows(e *encyclopedia.Entry, cols, rowH, widthPx int, px
 			} else {
 				blank()
 			}
-			for _, l := range wrapSpans(b.Spans, cols, 0, prefix) {
+			for _, l := range wrapSpans(b.Spans, widthPx, 0, prefix, s.proseMeasure(gtx, false)) {
 				rows = append(rows, encRow{segs: l})
 			}
 		case encyclopedia.KindCode:
@@ -361,7 +403,7 @@ func (s *state) encLayoutRows(e *encyclopedia.Entry, cols, rowH, widthPx int, px
 			rows = append(rows, encRow{kind: encBar, step: b.Step, file: b.File})
 			for _, l := range strings.Split(strings.TrimRight(b.Text, "\n"), "\n") {
 				l = strings.ReplaceAll(strings.TrimRight(l, "\r"), "\t", "        ")
-				rows = append(rows, encRow{kind: encCode, step: b.Step, file: b.File, segs: []encSeg{{col: 1, text: l, code: true}}})
+				rows = append(rows, encRow{kind: encCode, step: b.Step, file: b.File, segs: []encSeg{{col: cw, text: l, code: true}}})
 			}
 			blank()
 		case encyclopedia.KindShot:
@@ -379,7 +421,13 @@ func (s *state) encLayoutRows(e *encyclopedia.Entry, cols, rowH, widthPx int, px
 			rows = append(rows, encRow{kind: encCaption, segs: []encSeg{{text: s.tr.TF("enc_shot_caption", map[string]any{"Step": b.Step})}}})
 		case encyclopedia.KindEvolution:
 			blank()
-			rows = append(rows, s.encTable(e, cols)...)
+			for _, r := range s.encTable(e, cols) {
+				for i := range r.segs {
+					r.segs[i].col *= cw
+					r.segs[i].code = true
+				}
+				rows = append(rows, r)
+			}
 		}
 	}
 	return rows
@@ -741,16 +789,17 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 	}
 	pad := gtx.Dp(8)
 	inner := image.Rect(r.Min.X+pad, r.Min.Y+pad/2, r.Max.X-pad, r.Max.Y)
-	cols := max(h.colsIn(inner.Dx()-gtx.Dp(6)), 30)
-	key := w.cur + "|" + s.encLang() + "|" + strconv.Itoa(cols) + "|" + strconv.Itoa(h.rowH)
+	rowH := gtx.Dp(proseLineDp)
+	tw := inner.Dx() - gtx.Dp(6)
+	key := w.cur + "|" + s.encLang() + "|" + strconv.Itoa(tw) + "|" + strconv.Itoa(rowH)
 	if key != w.rowsFor {
 		if !strings.HasPrefix(w.rowsFor, w.cur+"|") {
 			w.imgs = nil // another entry: drop the images of the last one
 		}
-		w.rows = s.encLayoutRows(e, cols, h.rowH, inner.Dx(), gtx.Metric.PxPerDp)
+		w.rows = s.encLayoutRows(gtx, e, rowH, tw)
 		w.rowsFor = key
 	}
-	w.page = max(inner.Dy()/max(h.rowH, 1), 1)
+	w.page = max(inner.Dy()/max(rowH, 1), 1)
 	w.top = min(max(w.top, 0), max(len(w.rows)-w.page, 0))
 
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
@@ -760,12 +809,12 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 		row := w.rows[i]
 		switch row.kind {
 		case encCode:
-			fill(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), tok().Hover)
+			fill(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+rowH), tok().Hover)
 		case encShot:
 			if row.off == 0 || i == w.top {
 				if im := w.imgs[row.img]; im != nil {
 					sc := encShotScale(im.size.X, inner.Dx(), gtx.Metric.PxPerDp)
-					iy := y - row.off*h.rowH
+					iy := y - row.off*rowH
 					st := op.Offset(image.Pt(inner.Min.X, iy)).Push(gtx.Ops)
 					tr := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(sc, sc))).Push(gtx.Ops)
 					im.op.Add(gtx.Ops)
@@ -775,7 +824,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				}
 			}
 		case encBar:
-			s.encBar(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+h.rowH), row.step, row.file, btnSp, &nh)
+			s.encBar(gtx, image.Rect(inner.Min.X, y, inner.Max.X, y+rowH), row.step, row.file, btnSp, &nh)
 		}
 		for _, sg := range row.segs {
 			c := tok().Text
@@ -789,12 +838,11 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 			case row.kind == encCaption:
 				c = tok().TextSecondary
 			}
-			x := inner.Min.X + sg.col*h.cw
-			sw := utf8.RuneCountInString(sg.text) * h.cw
-			h.drawMono(gtx, s, x, y, min(sw+h.cw, inner.Max.X-x), sg.text, row.bold, c)
+			x := inner.Min.X + sg.col
+			sw := s.drawProseSeg(gtx, x, y, rowH, sg, row.bold || row.kind == encHead, row.kind == encCode || row.kind == encTable, c, inner.Max.X-x)
 			if sg.link != "" {
 				link := sg.link
-				lr := image.Rect(x, y, x+sw, y+h.rowH)
+				lr := image.Rect(x, y, x+sw, y+rowH)
 				fill(gtx, image.Rect(lr.Min.X, lr.Max.Y-gtx.Dp(2), lr.Max.X, lr.Max.Y-gtx.Dp(1)), tok().Accent)
 				for _, pe := range areaS(gtx, w.hit(nh), lr, pointer.Press, pointer.CursorPointer, btnSem(sg.text)) {
 					if pe.Kind == pointer.Press {
@@ -805,7 +853,7 @@ func (s *state) layoutEncEntry(gtx layout.Context, r image.Rectangle, btnSp unit
 				nh++
 			}
 		}
-		y += h.rowH
+		y += rowH
 	}
 	if len(w.rows) > w.page {
 		track := r.Dy()

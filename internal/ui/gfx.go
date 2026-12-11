@@ -352,6 +352,7 @@ func (s *state) askExportPNG() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		s.notifyWritten(abs, false)
 	})
 }
 
@@ -391,6 +392,7 @@ func (s *state) askExportPointers() {
 			return
 		}
 		s.status = s.tr.TF("gfx_exported", map[string]any{"Name": filepath.Base(abs)})
+		s.notifyWritten(abs, false)
 	})
 }
 

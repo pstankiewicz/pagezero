@@ -1,0 +1,598 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"time"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+
+	"pagezero/internal/i18n"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
+)
+
+// Toasts are the notifications of the window: a small stack of cards at the
+// bottom right, above the status bar, newest on top. A toast says how a
+// long action ended (a build with errors, an export, a recording, a Git
+// push), why an outside tool failed, the progress of work that takes long,
+// or a hint of the next step. It has an icon by kind, one line (wrapped
+// when long), an optional detail, up to two actions and a close button.
+//
+// Info and success toasts close by themselves after a few seconds, a
+// warning after a little longer; errors, hints and progress stay until
+// closed. While the pointer is over the stack or the stack has the
+// keyboard, no toast closes. Nothing here runs a timer or a loop: a frame
+// asks for one more frame at the earliest deadline, so an idle window with
+// toasts draws exactly once per toast that closes.
+//
+// The status bar keeps short messages; the middle of the bar leaves out a
+// message a visible toast already says.
+
+type toastKind uint8
+
+const (
+	toastInfo toastKind = iota
+	toastSuccess
+	toastWarning
+	toastError
+)
+
+// Lifetimes of the toasts that close by themselves.
+var (
+	toastLifeInfo    = 5 * time.Second
+	toastLifeWarning = 8 * time.Second
+	// toastResume is the least time a toast stays after the pointer
+	// leaves the stack.
+	toastResume = 1500 * time.Millisecond
+)
+
+const (
+	// toastMaxShown is how many toasts are visible; older ones wait.
+	toastMaxShown = 3
+	// toastMaxKept bounds the toasts kept; the oldest go first.
+	toastMaxKept = 12
+	// toastMaxActs is the most actions a toast has.
+	toastMaxActs = 2
+	// toastMaxText bounds the text and detail of a toast, in bytes.
+	toastMaxText = 400
+)
+
+// toastAct is a button of a toast. The toast closes before the action runs.
+type toastAct struct {
+	label   string
+	act     func()
+	primary bool // the main action: the accent fill
+}
+
+// notice is what a caller says about a toast.
+type notice struct {
+	kind   toastKind
+	key    string // a toast with the same key is replaced ("" for none)
+	text   string
+	detail string
+	acts   []toastAct
+	sticky bool // stays until closed, whatever its kind
+	icon   icons.Icon
+	// task ties the toast to a running operation (progress): it shows the
+	// task's progress and closes when the task ends.
+	task string
+	// onClose runs when the user closes the toast (the x, Escape), not
+	// when it closes by itself or by an action.
+	onClose func()
+	// hint is the ID of the hint a hint toast shows, hintTr the language
+	// of its text.
+	hint   string
+	hintTr *i18n.Localizer
+}
+
+// toast is a notification in the stack.
+type toast struct {
+	notice
+	id   uint64
+	life time.Duration // 0: stays until closed
+	due  time.Time     // when it closes; zero until shown and while paused
+	left time.Duration // the time it had left when paused
+	btns [toastMaxActs]btnState
+	cls  btnState
+	rect image.Rectangle // drawn here in the last frame (window coordinates)
+	// The wrapped lines of the text and the detail, made again only when
+	// the text or the width changes, so a frame does not shape them.
+	lines, dlines []string
+	lkey          wrapKey
+	ltext         string
+}
+
+// toastUI is the stack.
+type toastUI struct {
+	list   []*toast // oldest first
+	nextID uint64
+	area   hit
+	hover  bool // the pointer is over the stack
+	// The keyboard: focused says the stack has it, fsel the button in the
+	// order of the visible toasts (newest first, each its actions then its
+	// close button).
+	tag      hit
+	focused  bool
+	focusReq bool
+	fsel     int
+	rect     image.Rectangle // the stack in the last frame
+	// rightW is the width of the panel at the right edge of the window
+	// (the tutorial), which the stack keeps clear of.
+	rightW int
+	// gridBottom is the bottom of the editors in the last frame (window
+	// coordinates; 0: not known): the stack stays above the panels under
+	// them (Problems, help).
+	gridBottom int
+}
+
+// notify shows a toast and returns it.
+func (s *state) notify(n notice) *toast {
+	u := &s.toasts
+	n.text, n.detail = capText(n.text, toastMaxText), capText(n.detail, toastMaxText)
+	if len(n.acts) > toastMaxActs {
+		n.acts = n.acts[:toastMaxActs]
+	}
+	if n.key != "" {
+		s.dropToastKey(n.key)
+	}
+	u.nextID++
+	t := &toast{notice: n, id: u.nextID}
+	if !n.sticky && n.task == "" {
+		switch n.kind {
+		case toastInfo, toastSuccess:
+			t.life = toastLifeInfo
+		case toastWarning:
+			t.life = toastLifeWarning
+		}
+	}
+	u.list = append(u.list, t)
+	if over := len(u.list) - toastMaxKept; over > 0 {
+		u.list = append(u.list[:0], u.list[over:]...)
+	}
+	if s.wake != nil {
+		s.wake()
+	}
+	return t
+}
+
+// capText cuts a text to at most n bytes at a rune boundary.
+func capText(t string, n int) string {
+	if len(t) <= n {
+		return t
+	}
+	i := n
+	for i > 0 && t[i]&0xC0 == 0x80 {
+		i--
+	}
+	return t[:i] + "…"
+}
+
+// dropToastKey closes the toast with the key, if any.
+func (s *state) dropToastKey(key string) {
+	u := &s.toasts
+	for i, t := range u.list {
+		if t.key == key {
+			u.list = append(u.list[:i], u.list[i+1:]...)
+			return
+		}
+	}
+}
+
+// toastByKey returns the toast with the key, or nil.
+func (s *state) toastByKey(key string) *toast {
+	for _, t := range s.toasts.list {
+		if t.key == key {
+			return t
+		}
+	}
+	return nil
+}
+
+// closeToast closes a toast; byUser runs its onClose.
+func (s *state) closeToast(t *toast, byUser bool) {
+	u := &s.toasts
+	for i, x := range u.list {
+		if x == t {
+			u.list = append(u.list[:i], u.list[i+1:]...)
+			if byUser && t.onClose != nil {
+				t.onClose()
+			}
+			break
+		}
+	}
+	if len(u.list) == 0 && u.focused {
+		u.focused = false
+		s.refocus()
+	}
+}
+
+// dismissToasts closes every toast (the Dismiss Notifications command).
+func (s *state) dismissToasts() {
+	for len(s.toasts.list) > 0 {
+		s.closeToast(s.toasts.list[len(s.toasts.list)-1], true)
+	}
+}
+
+// focusToasts gives the stack the keyboard (the Focus Notifications
+// command): Tab and the arrows move between its buttons, Enter presses
+// one, Escape closes the toast of the focused button.
+func (s *state) focusToasts() {
+	u := &s.toasts
+	if len(u.list) == 0 {
+		s.status = s.tr.T("toast_none")
+		return
+	}
+	u.focusReq, u.fsel = true, 0
+}
+
+// shownToasts returns the visible toasts, newest first.
+func (u *toastUI) shown() []*toast {
+	n := min(len(u.list), toastMaxShown)
+	out := make([]*toast, 0, n)
+	for i := len(u.list) - 1; i >= len(u.list)-n; i-- {
+		out = append(out, u.list[i])
+	}
+	return out
+}
+
+// toastTick runs the clock of the stack at now: it closes the toasts whose
+// time is up, starts the clocks of toasts shown for the first time, holds
+// them while paused, and returns the next deadline (zero: none).
+func (u *toastUI) tick(now time.Time, paused bool) (next time.Time) {
+	for {
+		closed := false
+		for _, t := range u.shown() {
+			if !t.due.IsZero() && !now.Before(t.due) {
+				u.remove(t)
+				closed = true
+				break
+			}
+		}
+		if !closed {
+			break
+		}
+	}
+	for _, t := range u.shown() {
+		if t.life <= 0 {
+			continue
+		}
+		switch {
+		case paused:
+			if !t.due.IsZero() {
+				t.left, t.due = max(t.due.Sub(now), 0), time.Time{}
+			} else if t.left == 0 {
+				t.left = t.life
+			}
+		case t.due.IsZero():
+			d := t.life
+			if t.left > 0 {
+				d = max(t.left, toastResume)
+			}
+			t.due, t.left = now.Add(d), 0
+		}
+		if !t.due.IsZero() && (next.IsZero() || t.due.Before(next)) {
+			next = t.due
+		}
+	}
+	return next
+}
+
+func (u *toastUI) remove(t *toast) {
+	for i, x := range u.list {
+		if x == t {
+			u.list = append(u.list[:i], u.list[i+1:]...)
+			return
+		}
+	}
+}
+
+// toastStyle is the icon and its colour for a kind.
+func toastStyle(k toastKind) (icons.Icon, color.NRGBA) {
+	t := tok()
+	switch k {
+	case toastSuccess:
+		return icons.CircleCheck, t.OK
+	case toastWarning:
+		return icons.TriangleAlert, t.Warning
+	case toastError:
+		return icons.CircleX, t.Error
+	}
+	return icons.Info, t.Info
+}
+
+// Sizes of a toast, in dp.
+const (
+	toastW     unit.Dp = 380
+	toastPad   unit.Dp = 12
+	toastGap   unit.Dp = 8
+	toastLine  unit.Dp = 18
+	toastMaxLn         = 3
+)
+
+var toastTextSp = unit.Sp(13)
+
+// toastButtons are the buttons of the visible toasts in keyboard order.
+type toastBtnRef struct {
+	t   *toast
+	act int // -1: the close button
+}
+
+func (u *toastUI) buttons() []toastBtnRef {
+	var out []toastBtnRef
+	for _, t := range u.shown() {
+		for i := range t.acts {
+			out = append(out, toastBtnRef{t, i})
+		}
+		out = append(out, toastBtnRef{t, -1})
+	}
+	return out
+}
+
+// pressToast runs a button of a toast.
+func (s *state) pressToast(b toastBtnRef) {
+	if b.act < 0 {
+		s.closeToast(b.t, true)
+		return
+	}
+	act := b.t.acts[b.act].act
+	s.closeToast(b.t, false)
+	if act != nil {
+		act()
+	}
+}
+
+// toastKeys handles the keyboard of the stack.
+func (s *state) toastKeys(gtx layout.Context) {
+	u := &s.toasts
+	if u.focusReq {
+		u.focusReq = false
+		gtx.Execute(key.FocusCmd{Tag: &u.tag})
+		u.focused = true
+	}
+	fs := []event.Filter{key.FocusFilter{Target: &u.tag}}
+	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter, key.NameSpace, key.NameTab, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow} {
+		fs = append(fs, key.Filter{Focus: &u.tag, Name: n, Optional: key.ModShift})
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			break
+		}
+		switch ev := ev.(type) {
+		case key.FocusEvent:
+			u.focused = ev.Focus
+		case key.Event:
+			if ev.State != key.Press {
+				continue
+			}
+			bs := u.buttons()
+			if len(bs) == 0 {
+				continue
+			}
+			u.fsel = min(max(u.fsel, 0), len(bs)-1)
+			switch ev.Name {
+			case key.NameEscape:
+				s.closeToast(bs[u.fsel].t, true)
+				if len(u.list) == 0 {
+					return
+				}
+			case key.NameReturn, key.NameEnter, key.NameSpace:
+				s.pressToast(bs[u.fsel])
+				if len(u.list) == 0 {
+					return
+				}
+			case key.NameTab:
+				if ev.Modifiers&key.ModShift != 0 {
+					u.fsel = (u.fsel + len(bs) - 1) % len(bs)
+				} else {
+					u.fsel = (u.fsel + 1) % len(bs)
+				}
+			case key.NameLeftArrow, key.NameUpArrow:
+				u.fsel = (u.fsel + len(bs) - 1) % len(bs)
+			case key.NameRightArrow, key.NameDownArrow:
+				u.fsel = (u.fsel + 1) % len(bs)
+			}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+}
+
+// layoutToasts draws the stack over the window, above the status bar.
+func (s *state) layoutToasts(gtx layout.Context) {
+	s.toastFrame(gtx)
+	u := &s.toasts
+	s.toastKeys(gtx)
+	for _, pe := range areaEvents(gtx, &u.area, pointer.Enter|pointer.Leave|pointer.Cancel, false) {
+		switch pe.Kind {
+		case pointer.Enter:
+			u.hover = true
+		case pointer.Leave, pointer.Cancel:
+			u.hover = false
+		}
+	}
+	if len(u.list) == 0 {
+		u.hover, u.rect = false, image.Rectangle{}
+		return
+	}
+	if next := u.tick(gtx.Now, u.hover || u.focused); !next.IsZero() {
+		gtx.Execute(op.InvalidateCmd{At: next})
+	}
+	shown := u.shown()
+	if len(shown) == 0 {
+		return
+	}
+	win := gtx.Constraints.Max
+	margin := gtx.Dp(theme.Space3)
+	right := win.X - margin - u.rightW
+	w := min(gtx.Dp(toastW), right-margin)
+	if w < gtx.Dp(160) {
+		return
+	}
+	pad, gap := gtx.Dp(toastPad), gtx.Dp(toastGap)
+	// Heights first: the stack grows upwards from the corner, the newest
+	// at the top.
+	hs := make([]int, len(shown))
+	total := 0
+	for i, t := range shown {
+		hs[i] = s.toastHeight(gtx, t, w)
+		total += hs[i]
+	}
+	total += gap * (len(shown) - 1)
+	bottom := win.Y - gtx.Dp(statusBarDp) - margin
+	if gb := u.gridBottom; gb > 0 && gb-margin < bottom {
+		bottom = min(bottom, max(gb-margin, total+margin))
+	}
+	top := max(bottom-total, margin)
+	u.rect = image.Rect(right-w, top, right, bottom)
+
+	// The stack is one pointer area holding the cards' buttons, so the
+	// pointer over any part of it pauses the clocks.
+	st := clip.Rect(u.rect).Push(gtx.Ops)
+	pointer.CursorDefault.Add(gtx.Ops)
+	event.Op(gtx.Ops, &u.area)
+	event.Op(gtx.Ops, &u.tag)
+	bs := u.buttons()
+	fsel := -1
+	if u.focused && len(bs) > 0 {
+		fsel = min(max(u.fsel, 0), len(bs)-1)
+	}
+	bi := 0
+	y := top
+	for i, t := range shown {
+		r := image.Rect(u.rect.Min.X, y, u.rect.Max.X, y+hs[i])
+		t.rect = r
+		if s.drawToast(gtx, t, r, pad, &bi, fsel) {
+			break // a button changed the list
+		}
+		y += hs[i] + gap
+	}
+	st.Pop()
+}
+
+// toastLines wraps the text and the detail of a toast for the width w.
+func (s *state) toastLines(gtx layout.Context, t *toast, w int) (text, detail []string) {
+	tw := w - 2*gtx.Dp(toastPad) - gtx.Dp(16) - gtx.Dp(toastGap) - gtx.Dp(24)
+	k := wrapKey{w: tw, max: toastMaxLn, sp: toastTextSp, ppsp: gtx.Metric.PxPerSp}
+	if t.lines != nil && k == t.lkey && t.ltext == t.text {
+		return t.lines, t.dlines
+	}
+	t.lkey, t.ltext = k, t.text
+	t.lines = s.wrapW(gtx, t.text, toastTextSp, tw, toastMaxLn)
+	t.dlines = nil
+	if t.detail != "" {
+		t.dlines = s.wrapW(gtx, t.detail, shellTextSp, tw, toastMaxLn)
+	}
+	return t.lines, t.dlines
+}
+
+// toastHeight is the height of a toast drawn w wide.
+func (s *state) toastHeight(gtx layout.Context, t *toast, w int) int {
+	text, detail := s.toastLines(gtx, t, w)
+	h := 2*gtx.Dp(toastPad) + len(text)*gtx.Dp(toastLine)
+	if len(detail) > 0 {
+		h += gtx.Dp(2) + len(detail)*gtx.Dp(16)
+	}
+	if t.task != "" {
+		h += gtx.Dp(toastGap) + gtx.Dp(4)
+	}
+	if len(t.acts) > 0 {
+		h += gtx.Dp(toastGap) + kit.Height(gtx, kit.Small)
+	}
+	return h
+}
+
+// drawToast draws a toast at r and handles its buttons; it reports
+// whether a button changed the stack.
+func (s *state) drawToast(gtx layout.Context, t *toast, r image.Rectangle, pad int, bi *int, fsel int) bool {
+	kit.Card(gtx.Ops, gtx, r)
+	ic, col := toastStyle(t.kind)
+	if t.icon != icons.None {
+		ic = t.icon
+	}
+	isz := gtx.Dp(16)
+	x := r.Min.X + pad
+	y := r.Min.Y + pad
+	lineH := gtx.Dp(toastLine)
+	ibox := image.Rect(x, y+(lineH-isz)/2, x+isz, y+(lineH-isz)/2+isz)
+	if t.task != "" {
+		s.spinIcon(gtx, icons.LoaderCircle, ibox, tok().Accent)
+	} else {
+		icons.Draw(gtx.Ops, ic, ibox, col)
+	}
+	tx := x + isz + gtx.Dp(toastGap)
+	tw := r.Max.X - pad - gtx.Dp(24) - tx
+	text, detail := s.toastLines(gtx, t, r.Dx())
+	ty := y + max((lineH-s.textH(gtx, toastTextSp))/2, 0)
+	for i, l := range text {
+		s.drawText(gtx, image.Pt(tx, ty+i*lineH), l, toastTextSp, tok().Text, tw)
+	}
+	y += len(text) * lineH
+	if len(detail) > 0 {
+		y += gtx.Dp(2)
+		for i, l := range detail {
+			s.drawText(gtx, image.Pt(tx, y+i*gtx.Dp(16)), l, shellTextSp, tok().TextSecondary, tw)
+		}
+		y += len(detail) * gtx.Dp(16)
+	}
+	if t.task != "" {
+		y += gtx.Dp(toastGap)
+		s.progressBar(gtx, image.Rect(tx, y, r.Max.X-pad, y+gtx.Dp(4)), s.taskFrac(t.task))
+		y += gtx.Dp(4)
+	}
+	changed := false
+	if len(t.acts) > 0 {
+		y += gtx.Dp(toastGap)
+		bx := tx
+		bh := kit.Height(gtx, kit.Small)
+		for i, a := range t.acts {
+			spec := btnSpec{label: a.label, size: kit.Small, noTip: true, focused: *bi == fsel}
+			if a.primary {
+				spec.variant = kit.Primary
+			}
+			bw := s.btnW(gtx, spec)
+			if s.btn(gtx, &t.btns[i], image.Rect(bx, y, bx+bw, y+bh), spec) && !changed {
+				s.pressToast(toastBtnRef{t, i})
+				changed = true
+			}
+			bx += bw + gtx.Dp(6)
+			*bi++
+		}
+	}
+	side := gtx.Dp(22)
+	cr := image.Rect(r.Max.X-pad/2-side, r.Min.Y+pad/2, r.Max.X-pad/2, r.Min.Y+pad/2+side)
+	spec := btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), focused: *bi == fsel, tipAbove: true}
+	if s.btn(gtx, &t.cls, cr, spec) && !changed {
+		s.closeToast(t, true)
+		changed = true
+	}
+	*bi++
+	return changed
+}
+
+// progressBar draws a thin bar at r: filled to frac (0 to 1), or, for a
+// negative frac (the amount of work is not known), a short piece that
+// moves while frames come (the spinner of the same toast asks for them).
+func (s *state) progressBar(gtx layout.Context, r image.Rectangle, frac float64) {
+	rad := r.Dy() / 2
+	kit.FillRRect(gtx.Ops, r, rad, tok().Border)
+	if frac >= 0 {
+		w := int(float64(r.Dx()) * min(frac, 1))
+		if w > 0 {
+			kit.FillRRect(gtx.Ops, image.Rect(r.Min.X, r.Min.Y, r.Min.X+max(w, r.Dy()), r.Max.Y), rad, tok().AccentFill)
+		}
+		return
+	}
+	piece := r.Dx() / 4
+	span := r.Dx() + piece
+	off := int(gtx.Now.UnixMilli()%1500) * span / 1500
+	pr := image.Rect(r.Min.X+off-piece, r.Min.Y, r.Min.X+off, r.Max.Y).Intersect(r)
+	kit.FillRRect(gtx.Ops, pr, rad, tok().AccentFill)
+}

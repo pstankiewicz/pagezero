@@ -952,14 +952,21 @@ when the target names none). The header of the panel has **Insert example**
 the directives written for the assembler of the file. On a memory address F1
 still opens the memory cell, as in [section 13](#13-documentation-of-every-memory-cell). F1 on the `*` of `* = address` opens the page of the origin directive, and hovering a directive shows its page. DASM directives are offered in completion.
 
-**Hints.** A quiet row under the editor names the next step: start a project,
-write code, build, run, try the debugger. After events it says more: the first
-build with errors (jump to the first problem), a run time error, a raster
-interrupt handler that does not acknowledge `$D019`, and a slow loop flagged by
-the performance lint. **Don't show again** hides a hint for good, the x hides it
-for now. Help > Show Hints turns the row off (setting `[guide] enabled =
-false` in the user settings); Help > Show Hidden Hints Again brings the hidden
-ones back. A hint never takes the keyboard focus. A long hint goes on a second line.
+**Hints.** A notification (see Notifications in [section 9](#9-the-window-and-the-editor))
+names the next step: start a project, write code, build, run, try the
+debugger. After events it says more: the first build with errors (jump to the
+first problem), a run time error, a raster interrupt handler that does not
+acknowledge `$D019`, and a slow loop flagged by the performance lint. **Don't
+show again** hides a hint for good, the x hides it for now. A hint stays until
+you close it. Help > Show Hints turns the hints off (setting `[guide] enabled
+= false` in the user settings); Help > Show Hidden Hints Again brings the
+hidden ones back. A hint never takes the keyboard focus.
+
+The tutorial panel, the help panel, encyclopedia articles and the
+descriptions of the examples are set in the window's proportional font with
+room between the lines. Code stays monospaced: code blocks, the bit tables of
+the memory cells, and inline code (`$d012` in an article) on a light
+background.
 
 **Tutorials.** Help > Tutorials opens a panel to the right of the editor with
 ten tutorials, from the easiest: Your first project (below); BASIC (hello,
@@ -2187,6 +2194,46 @@ The one exception is the menu bar on a Mac, which is the system's.
   that do something light up under the pointer; their tooltips name them and
   their key. In a narrow window the least important parts at the right are
   left out first.
+- **Notifications** (toasts) appear at the bottom right, above the status bar,
+  newest on top; at most three show at a time and the others wait. Each has an
+  icon by kind (information, success, warning, error), one line (wrapped when
+  long), sometimes a detail, up to two buttons and a close button (x). What
+  becomes a notification:
+  - a build with errors (**Show Problems**); it closes when a build succeeds.
+    A build that took longer than two seconds says it is done;
+  - the emulator stopping unexpectedly, and a build that could not run
+    (**Install or Locate...** when a tool is missing);
+  - files an action wrote: graphics and tile exports, files exported from a
+    disk image, a project pack, a listing or disassembly, a recorded game test,
+    the coverage file (**Open Folder**, and **Open File** for text files);
+  - Git fetch, pull, push and clone: done, or the error (**Open Git Panel**);
+  - tool installs from Tools and Emulators: done, or the error (**Show
+    Log**);
+  - the hints of the next step (**Don't show again**).
+
+  Short messages (saved, refused, the caret's help) stay in the status bar.
+  Information and success notifications close after five seconds, warnings
+  after eight; errors and hints stay until closed. While the pointer is over
+  the notifications or they have the keyboard, none closes. `View > Focus
+  Notifications` gives them the keyboard: Tab and the arrow keys move between
+  their buttons, Enter presses one, Esc closes the notification.
+  `View > Dismiss Notifications` closes them all. The status bar leaves out a
+  message a notification already shows.
+- **Progress.** A build and an emulator start show a turning circle at the
+  left of the status bar; a Git fetch, pull, push or clone, a tool install
+  and the HVSC index show one in a part of their own, with the percentage when
+  the size is known (downloads). Work that runs longer than two seconds also
+  gets a notification with a progress bar (filled to the percentage, or a
+  moving piece when the amount is not known) and **Cancel**. The notification
+  closes when the work ends; closing it does not stop the work. Nothing turns
+  while nothing runs.
+- **Confirmations** (unsaved changes, delete, discard, replace in files,
+  delete a branch or tag, drop a stash, ...) all look the same: a title, a
+  sentence and buttons at the right. The button that loses work or data
+  (Don't Save, Delete, Discard, Replace) is red and is never the default:
+  Enter takes the default button (blue, with the focus ring), Esc cancels,
+  Tab and the arrow keys move the focus. Replace in Files therefore needs a
+  click or Tab before Enter replaces.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the

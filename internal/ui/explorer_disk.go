@@ -239,6 +239,7 @@ func (s *state) expDiskExport(n *node, dir string) bool {
 		return false
 	}
 	s.status = s.tr.TF("disk_exported", map[string]any{"Name": filepath.Base(p), "Dir": dir})
+	s.notifyWritten(p, false)
 	s.expReload(dir)
 	return true
 }

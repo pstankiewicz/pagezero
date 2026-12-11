@@ -419,7 +419,7 @@ func (s *state) closeTab(g *group, i int) {
 				}
 			}
 		}},
-		modalBtn{label: s.tr.T("btn_dont_save"), act: func() {
+		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: func() {
 			if j := indexOfTab(g, t); j >= 0 {
 				s.dropTab(g, j)
 			}
@@ -754,7 +754,7 @@ func (s *state) askUnsaved(then func()) {
 				then()
 			}
 		}},
-		modalBtn{label: s.tr.T("btn_dont_save"), act: then},
+		modalBtn{label: s.tr.T("btn_dont_save"), danger: true, act: then},
 		modalBtn{label: s.tr.T("btn_cancel"), cancel: true},
 	)
 }

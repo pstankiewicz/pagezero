@@ -10,7 +10,28 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Notifications (toasts) at the bottom right: results of long actions (a
+  build with errors with Show Problems, exports with Open Folder or Open
+  File, a recorded game test, Git fetch, pull, push and clone) and failures of
+  outside tools (Show Log), with icons by kind, up to two actions, a close
+  button, auto-dismiss for information and success (paused under the
+  pointer), and View > Focus Notifications and Dismiss Notifications. The
+  hint of the next step is a notification with "Don't show again".
+- Progress: Git network jobs, tool installs and the HVSC index show in the
+  status bar (with the percentage of a download); work longer than two
+  seconds gets a notification with a progress bar and Cancel.
+
 ### Changed
+
+- The tutorial and help panels, encyclopedia articles and example
+  descriptions use the window's proportional font with comfortable line
+  height and wrap by their measured width; code, tables and inline code spans
+  stay monospaced, inline code on a subtle background.
+- Confirmation dialogs share one look: destructive buttons (Don't Save,
+  Delete, Discard, Replace) are red and never the default, so Enter takes the
+  safe choice; Replace in Files now needs Tab or a click before Enter.
 
 - The buttons of the New Project wizard, Tools and Emulators, the tool
   windows, the record editor of disk images, the tutorial panel, the picture

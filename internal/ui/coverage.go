@@ -111,6 +111,7 @@ func (s *state) coverageDone(rep *coverage.Report) {
 		}
 		data["File"] = coverageFile
 		s.status = s.tr.TF("status_cov_done_file", data)
+		s.notifyWritten(filepath.Join(p.Root, filepath.FromSlash(coverageFile)), true)
 		return
 	}
 	s.status = s.tr.TF("status_cov_done", data)

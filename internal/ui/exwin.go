@@ -404,7 +404,13 @@ func (s *state) layoutExamples(gtx layout.Context) {
 		if e.Needs != "" {
 			d += " " + s.tr.TF("examples_needs", map[string]any{"Tool": e.Needs})
 		}
-		py += s.drawText(gtx, image.Pt(px, py), d, smallSp, tok().TextSecondary, pw) + gap
+		// The description is prose: wrapped, with room between the lines.
+		dl := gtx.Dp(proseLineDp) - gtx.Dp(2)
+		for _, l := range s.wrapW(gtx, d, smallSp, pw, 4) {
+			s.drawText(gtx, image.Pt(px, py+max((dl-s.textH(gtx, smallSp))/2, 0)), l, smallSp, tok().TextSecondary, pw)
+			py += dl
+		}
+		py += gap
 		py += s.exShot(gtx, e, image.Pt(px, py), pw, min(gtx.Dp(exShotH), (bottom-py)/2)) + gap
 		lines := s.exPreviewLines()
 		lh := s.textH(gtx, smallSp)

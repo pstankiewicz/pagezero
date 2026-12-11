@@ -18,14 +18,14 @@ import (
 	"gioui.org/widget/material"
 
 	"pagezero/internal/editor/view"
-	"pagezero/internal/langedit"
 	"pagezero/internal/ui/kit"
 )
 
 // The help panel is a panel under the editor, like the problems panel: it
 // shows the documentation of what the caret is on (F1, or "Memory cell" of
-// the context menu) as text in a monospace font, wrapped to its width. While
-// it is hidden nothing is computed and nothing is drawn.
+// the context menu) as prose in the UI's font, wrapped to its width, with
+// tables of bits and code in monospace. While it is hidden nothing is
+// computed and nothing is drawn.
 
 // helpRows is how many text rows the panel shows.
 const helpRows = 12
@@ -37,8 +37,9 @@ type helpUI struct {
 	visible  bool
 	title    string
 	md       string
-	lines    []langedit.HoverLine
-	lineCols int // the width, in columns, the lines were wrapped for
+	lines    []encRow
+	lineW    int     // the width, in pixels, the lines were wrapped for
+	linePx   float32 // and the scale
 	top      int
 	closeReq bool
 	focusReq bool
@@ -203,12 +204,14 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	headH := h.rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, headH+helpRows*h.rowH)
 	pad := gtx.Dp(8)
-	cols := max(h.colsIn(size.X-2*pad), 20)
-	if h.lines == nil || h.lineCols != cols {
-		h.lines = langedit.Hover{Markdown: h.md}.WrappedLines(cols, maxHelpLines)
-		h.lineCols = cols
+	lineH := gtx.Dp(proseLineDp)
+	rows := max((size.Y-headH-pad/2)/lineH, 1)
+	tw := max(size.X-2*pad-gtx.Dp(4), gtx.Dp(120))
+	if h.lines == nil || h.lineW != tw || h.linePx != gtx.Metric.PxPerSp {
+		h.lines = s.mdRows(gtx, h.md, tw, maxHelpLines)
+		h.lineW, h.linePx = tw, gtx.Metric.PxPerSp
 	}
-	h.top = min(max(h.top, 0), max(len(h.lines)-helpRows, 0))
+	h.top = min(max(h.top, 0), max(len(h.lines)-rows, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
@@ -217,9 +220,9 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	event.Op(gtx.Ops, h)
 
 	text := func(x, y, w int, txt string, bold bool, c color.NRGBA) {
-		lb := material.Label(s.th, shellTextSp, txt)
+		lb := material.Label(s.th, proseSp, txt)
 		lb.Color, lb.MaxLines = c, 1
-		lb.Font = view.MonoFont
+		lb.Font = font.Font{Typeface: s.th.Face}
 		if bold {
 			lb.Font.Weight = font.Bold
 		}
@@ -250,19 +253,14 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, tok().Text)
 	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
 	s.closeMark(gtx, h.closeBox, false)
-	for i := 0; i < helpRows && h.top+i < len(h.lines); i++ {
-		l := h.lines[h.top+i]
-		c := tok().Text
-		if len(l.Text) > 0 && l.Text[0] == '>' {
-			c = tok().Accent
-		}
-		text(pad, headH+i*h.rowH, size.X-2*pad, l.Text, l.Bold, c)
+	for i := 0; i < rows && h.top+i < len(h.lines); i++ {
+		s.drawProseRow(gtx, pad, headH+pad/4+i*lineH, tw, lineH, h.lines[h.top+i], tok().Text)
 	}
-	if len(h.lines) > helpRows {
+	if len(h.lines) > rows {
 		// A thin scroll mark at the right edge.
 		track := size.Y - headH
-		bar := max(track*helpRows/len(h.lines), gtx.Dp(8))
-		y := headH + (track-bar)*h.top/max(len(h.lines)-helpRows, 1)
+		bar := max(track*rows/len(h.lines), gtx.Dp(8))
+		y := headH + (track-bar)*h.top/max(len(h.lines)-rows, 1)
 		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), y), Max: image.Pt(size.X, y+bar)}.Op())
 	}
 	return layout.Dimensions{Size: size}

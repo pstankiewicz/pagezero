@@ -450,10 +450,17 @@ func (s *state) gitJob(name, ok string, net bool, fn func(ctx context.Context, c
 		}
 		if err != nil {
 			s.gitNote(s.gitErrText(err), !gitrepo.IsKind(err, gitrepo.KindCanceled))
+			if net && !gitrepo.IsKind(err, gitrepo.KindCanceled) {
+				s.notify(notice{kind: toastError, key: "git", text: s.status,
+					acts: []toastAct{{label: s.tr.T("toast_open_git"), act: s.openGitPanel, primary: true}}})
+			}
 			return
 		}
 		if ok != "" {
 			s.gitNote(ok, false)
+			if net {
+				s.notify(notice{kind: toastSuccess, key: "git", text: s.status})
+			}
 		}
 		if after != nil {
 			after(v)
@@ -525,7 +532,7 @@ func (s *state) gitDiscard(r gitRow) {
 	}
 	untracked := r.group == ggUntracked
 	s.showModal(s.tr.T("git_discard_title"), msg,
-		modalBtn{label: s.tr.T("git_discard_yes"), act: func() {
+		modalBtn{label: s.tr.T("git_discard_yes"), danger: true, act: func() {
 			s.gitJob("checkout", s.tr.TF("git_ok_discard", map[string]any{"Name": e.Path}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				if untracked {
 					return noValue(c.DiscardUntracked(ctx, []string{e.Path}))
@@ -686,7 +693,7 @@ func (s *state) gitAbort() {
 	}
 	op := st.Operation
 	s.showModal(s.tr.T("git_abort_title"), s.tr.TF("git_abort_message", map[string]any{"Op": op}),
-		modalBtn{label: s.tr.T("git_abort_yes"), act: func() {
+		modalBtn{label: s.tr.T("git_abort_yes"), danger: true, act: func() {
 			s.gitJob(op, s.tr.T("git_ok_abort"), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.Abort(ctx, op))
 			}, func(any) { s.gitReloadOpen("") })
@@ -737,7 +744,7 @@ func (s *state) gitDeleteBranch(b gitrepo.Branch) {
 		return
 	}
 	s.showModal(s.tr.T("git_delete_title"), s.tr.TF("git_delete_message", map[string]any{"Name": b.Name}),
-		modalBtn{label: s.tr.T("git_delete_yes"), act: func() { s.gitDeleteRun(b, false) }},
+		modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: func() { s.gitDeleteRun(b, false) }},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
 
@@ -757,7 +764,7 @@ func (s *state) gitDeleteRun(b gitrepo.Branch, force bool) {
 		var ge *gitrepo.Error
 		if err != nil && !force && errors.As(err, &ge) && strings.Contains(ge.Msg, "not fully merged") {
 			s.showModal(s.tr.T("git_delete_title"), s.tr.TF("git_delete_force_message", map[string]any{"Name": b.Name}),
-				modalBtn{label: s.tr.T("git_delete_force_yes"), act: func() { s.gitDeleteRun(b, true) }},
+				modalBtn{label: s.tr.T("git_delete_force_yes"), danger: true, act: func() { s.gitDeleteRun(b, true) }},
 				modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 			return
 		}

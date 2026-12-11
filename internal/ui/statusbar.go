@@ -304,6 +304,21 @@ func (s *state) msgCovered(msg string) bool {
 	return false
 }
 
+// toastSays reports a visible toast whose text is the message: the middle
+// leaves it out.
+func (s *state) toastSays(msg string) bool {
+	if msg == "" {
+		return false
+	}
+	u := &s.toasts
+	for i := len(u.list) - 1; i >= max(len(u.list)-toastMaxShown, 0); i-- {
+		if u.list[i].text == msg {
+			return true
+		}
+	}
+	return false
+}
+
 // segW is a part's width.
 func (s *state) segW(gtx layout.Context, g sbSeg) int {
 	pad, ic, gap := gtx.Dp(7), gtx.Dp(13), gtx.Dp(4)
@@ -339,8 +354,13 @@ func (s *state) statusBar(gtx layout.Context, org image.Point) layout.Dimensions
 	if g, ok := s.problemsSeg(); ok {
 		left = append(left, g)
 	}
+	if ts := s.tasks(); len(ts) > 0 {
+		if g, ok := s.taskSeg(ts); ok {
+			left = append(left, g)
+		}
+	}
 	right, vm, msg := s.rightSegs()
-	if s.msgCovered(msg) {
+	if s.msgCovered(msg) || s.toastSays(msg) {
 		msg = ""
 	}
 	msg = strings.ReplaceAll(msg, "\n", " ")

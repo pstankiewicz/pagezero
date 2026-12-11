@@ -184,7 +184,7 @@ type state struct {
 	pk      packState // project package and portability check (project_pack.go)
 
 	help helpUI  // the help panel
-	gd   guideUI // the hint strip
+	gd   guideUI // the hints (shown as a toast)
 	tut  tutUI   // the tutorials panel
 	exw  exWin   // the examples window
 	enc  encWin  // the encyclopedia window
@@ -200,6 +200,8 @@ type state struct {
 	dbar      debugBarUI // the debug group of the toolbar (debugbar.go)
 	tbar      toolbarUI  // the main toolbar (toolbar.go)
 	sbar      statusUI   // the status bar (statusbar.go)
+	toasts    toastUI    // the notifications (toast.go)
+	prog      progUI     // the progress of long work (progress.go)
 	dbgStatus ide.DebugStatus
 	// keep is the last profile and timeline, which outlive the session;
 	// sessionN counts the debug sessions of this window.
@@ -670,6 +672,8 @@ func (s *state) layout(gtx layout.Context) {
 	// The menu keys go first: the bar, drawn next, shows what they did.
 	s.menuKeys(gtx)
 	s.layoutShell(gtx)
+	// Toasts float over the shell, under the menus, windows and dialogs.
+	s.layoutToasts(gtx)
 	s.layoutMenuOverlay(gtx)
 	s.layoutPalette(gtx)
 	s.layoutPetPicker(gtx)

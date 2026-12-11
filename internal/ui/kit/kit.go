@@ -36,6 +36,9 @@ const (
 	Ghost
 	// Toggle is Secondary while off and the accent fill while on.
 	Toggle
+	// Danger is the action that loses work or data (delete, discard): the
+	// theme's Error colour as the fill.
+	Danger
 )
 
 // Size is the size of a button.
@@ -110,6 +113,8 @@ func Colors(l Look) (bg, fg, border color.NRGBA) {
 	switch {
 	case l.Disabled && primary:
 		return theme.Mix(t.Raised, t.AccentFill, 0.35), t.TextDisabled, color.NRGBA{}
+	case l.Disabled && l.Variant == Danger:
+		return theme.Mix(t.Raised, t.Error, 0.35), t.TextDisabled, color.NRGBA{}
 	case l.Disabled && l.Variant == Ghost:
 		return color.NRGBA{}, t.TextDisabled, color.NRGBA{}
 	case l.Disabled:
@@ -124,6 +129,15 @@ func Colors(l Look) (bg, fg, border color.NRGBA) {
 			bg = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.12)
 		}
 		return bg, t.OnAccent, color.NRGBA{}
+	case l.Variant == Danger:
+		fg = OnFill(t.Error)
+		bg = t.Error
+		if l.Pressed {
+			bg = theme.Mix(t.Error, awayFrom(fg), 0.24)
+		} else if l.Hover {
+			bg = theme.Mix(t.Error, awayFrom(fg), 0.12)
+		}
+		return bg, fg, color.NRGBA{}
 	case l.Variant == Ghost:
 		switch {
 		case l.Pressed:
@@ -266,6 +280,16 @@ func PaintSegments(ops *op.Ops, gtx layout.Context, r image.Rectangle, parts []i
 		dst = append(dst, fg)
 	}
 	return dst
+}
+
+// OnFill is the label colour for a fill: black or white, whichever has the
+// higher contrast with it (at least 4.58:1 for any fill).
+func OnFill(c color.NRGBA) color.NRGBA {
+	black, white := color.NRGBA{A: 0xff}, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	if theme.Contrast(c, black) >= theme.Contrast(c, white) {
+		return black
+	}
+	return white
 }
 
 // awayFrom is black for a light colour and white for a dark one.

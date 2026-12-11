@@ -73,7 +73,7 @@ func (s *state) gitDeleteTag() {
 	}
 	name := gp.tags[gp.tsel].Name
 	s.showModal(s.tr.T("git_tag_delete_title"), s.tr.TF("git_tag_delete_message", map[string]any{"Name": name}),
-		modalBtn{label: s.tr.T("git_delete_yes"), act: func() {
+		modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: func() {
 			s.gitJob("tag", s.tr.TF("git_ok_tag_delete", map[string]any{"Name": name}), false, func(ctx context.Context, c *gitrepo.Client) (any, error) {
 				return noValue(c.DeleteTag(ctx, name))
 			}, nil)
@@ -134,7 +134,7 @@ func (s *state) gitStashOp(op string) {
 		return
 	}
 	s.showModal(s.tr.T("git_stash_drop_title"), s.tr.TF("git_stash_drop_message", map[string]any{"Name": gp.stashes[gp.ssel].Message}),
-		modalBtn{label: s.tr.T("git_delete_yes"), act: run},
+		modalBtn{label: s.tr.T("git_delete_yes"), danger: true, act: run},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
 
@@ -233,7 +233,7 @@ func (s *state) gitHunkAction(mode gitrepo.PatchMode) {
 		return
 	}
 	s.showModal(s.tr.T("git_discard_title"), s.tr.T("git_hunk_discard_message"),
-		modalBtn{label: s.tr.T("git_discard_yes"), act: run},
+		modalBtn{label: s.tr.T("git_discard_yes"), danger: true, act: run},
 		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
 }
 
