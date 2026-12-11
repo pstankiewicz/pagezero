@@ -172,12 +172,10 @@ var sameInPolish = map[string]bool{
 	"gfx_tm_hires":                true,
 	"gfx_tm_ecm":                  true,
 	"gfx_fli_mode_afli":           true,
-	"gfx_mux_yscroll":             true,
 	"gfx_imp_afli":                true,
 	"gfx_imp_fli":                 true,
 	"gfx_imp_ifli":                true,
 	"gfx_imp_nufli":               true,
-	"gfx_tm_tag":                  true,
 }
 
 // TestPolishIsTranslated fails for a Polish message equal to its English
