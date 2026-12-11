@@ -119,8 +119,8 @@ type toastUI struct {
 	// the first frame made the window draw an extra frame at start-up and
 	// raised its peak memory by about 10 MB.
 	inFrame bool
-	area   hit
-	hover  bool // the pointer is over the stack
+	area    hit
+	hover   bool // the pointer is over the stack
 	// The keyboard: focused says the stack has it, fsel the button in the
 	// order of the visible toasts (newest first, each its actions then its
 	// close button).
