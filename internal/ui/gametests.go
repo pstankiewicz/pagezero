@@ -16,6 +16,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/problems"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/vice/binmon"
 )
 
 // The recorded-input game tests (package gametest). Run 6502 Tests also
@@ -31,6 +32,12 @@ type gameTestState struct {
 	running bool
 	cancel  context.CancelFunc
 	rec     *gameRec // the recording in progress
+	// recBuild: Record Game is waiting for its build, which started after
+	// the status number recSeq.
+	recBuild bool
+	recSeq   uint64
+	// probe is passed to the recording (gametest.Env.Probe); tests only.
+	probe func(ctx context.Context, c *binmon.Client, frame int)
 }
 
 // gameRec is a recording in progress.
@@ -50,6 +57,7 @@ func (s *state) registerGameTestCommands() {
 	s.disp.On(ide.CmdGameTestStop, func() {
 		if s.gt.rec != nil {
 			s.gt.rec.end()
+			s.status = s.tr.T("gt_rec_stopping")
 		}
 	})
 	s.disp.On(ide.CmdGameTestAddAssert, func() {
@@ -58,9 +66,9 @@ func (s *state) registerGameTestCommands() {
 		}
 		select {
 		case s.gt.rec.capture <- struct{}{}:
-			s.status = s.tr.T("gt_assert_added")
-		default:
+		default: // one is already waiting for the next frame
 		}
+		s.status = s.tr.T("gt_assert_added")
 	})
 }
 
@@ -238,7 +246,9 @@ func (s *state) gameTestMessage(p problems.Problem) (string, bool) {
 	return "", false
 }
 
-// recordGame starts the built program in VICE and records the play.
+// recordGame builds the project, as Run does, and then starts the program
+// in VICE and records the play (startRecording, from gameTestPoll once the
+// build is done). Every refusal says why in the status bar.
 func (s *state) recordGame() {
 	p := s.ws.Project
 	switch {
@@ -246,23 +256,78 @@ func (s *state) recordGame() {
 		s.status = s.tr.T("gt_no_project")
 		return
 	case s.gt.rec != nil:
+		s.status = s.tr.T("gt_recording")
+		return
+	case s.gt.recBuild:
+		s.status = s.tr.T("gt_rec_building")
 		return
 	case s.gt.running:
 		s.status = s.tr.T("t65_running")
 		return
 	}
 	mach, ok := p.MachineProfile()
+	if !ok || !mach.IsC64() {
+		s.status = s.tr.T("gt_c64_only")
+		return
+	}
+	// The build's outcome is the first status after this one that is not
+	// busy (gameTestPoll); a build that did not start left the status as
+	// it was and said why.
+	before := s.ctl.Status().Seq
+	s.gt.recBuild, s.gt.recSeq = true, before
+	s.startJob(jobBuild)
+	if s.gt.recBuild && s.ctl.Status().Seq == before {
+		s.gt.recBuild = false
+	}
+}
+
+// gameTestPoll follows the controller for the game tests; poll calls it
+// after it put the controller's status into the status bar.
+func (s *state) gameTestPoll(st ide.Status) {
+	switch {
+	case s.gt.recBuild:
+		if st.Busy || st.Seq <= s.gt.recSeq {
+			return
+		}
+		switch st.Kind {
+		case ide.KindBuilt:
+			s.gt.recBuild = false
+			s.startRecording()
+		case ide.KindBuildFailed, ide.KindError, ide.KindCancelled:
+			// The status bar and the Problems panel show the build's errors.
+			s.gt.recBuild = false
+			s.status = s.tr.TF("gt_rec_build_failed", map[string]any{"Status": s.status})
+		}
+	case s.gt.rec != nil && st.Kind == ide.KindStopped:
+		// The IDE's emulator was stopped for the recording.
+		s.status = s.tr.T("gt_recording")
+	}
+}
+
+// startRecording starts the program of the build that just finished in
+// VICE and records the play until Stop Recording.
+func (s *state) startRecording() {
+	p := s.ws.Project
+	if p == nil {
+		return
+	}
+	mach, ok := p.MachineProfile()
 	if !ok {
+		s.status = s.tr.T("gt_c64_only")
 		return
 	}
 	env, caps, err := s.ctl.GameTestEnv(mach)
 	if err != nil {
-		s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
+		if errors.Is(err, ide.ErrGameTestMachine) {
+			s.status = s.tr.T("gt_c64_only")
+		} else {
+			s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
+		}
 		return
 	}
 	prgPath, ok := s.gameProgram()
 	if !ok {
-		s.status = s.tr.T("gt_build_first")
+		s.status = s.tr.T("gt_need_prg")
 		return
 	}
 	prg, err := readCapped(prgPath, maxTestPRG)
@@ -270,7 +335,13 @@ func (s *state) recordGame() {
 		s.status = s.tr.TF("gt_cannot", map[string]any{"Err": err.Error()})
 		return
 	}
-	env.WorkDir = p.Root
+	// The recording needs an emulator of its own: one the IDE started (a
+	// run kept for reuse, a debug session) is stopped first; the launch
+	// waits for it to end.
+	if s.ctl.SessionRunning() {
+		s.ctl.Stop()
+	}
+	env.WorkDir, env.Probe = p.Root, s.gt.probe
 	rec := &gameRec{stop: make(chan struct{}), capture: make(chan struct{}, 1)}
 	s.gt.rec = rec
 	s.status = s.tr.T("gt_recording")

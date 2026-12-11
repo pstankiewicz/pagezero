@@ -26,6 +26,9 @@ type Env struct {
 	Mute bool
 	// Window places the emulator window when valid.
 	Window vice.Geometry
+	// Probe, when set, is called during a recording every 50 frames, with
+	// the emulator stopped at the frame boundary (tests look at the screen).
+	Probe func(ctx context.Context, c *binmon.Client, frame int)
 	// Launch starts the emulator (nil: vice.Launch). The IDE passes its
 	// own launcher, so the settings and the tests' options apply.
 	Launch func(ctx context.Context, cfg vice.Config) (Session, error)
@@ -149,6 +152,15 @@ func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrame
 	ft := PALFrame
 	if env.NTSC {
 		ft = NTSCFrame
+	}
+	if probe := env.Probe; probe != nil {
+		c, then := s.Client(), progress
+		progress = func(frame int) {
+			if then != nil {
+				then(frame)
+			}
+			probe(ctx, c, frame)
+		}
 	}
 	t, err := Record(ctx, d, RecordOptions{MaxFrames: maxFrames, Stop: stop, Capture: capture, Progress: progress, FrameTime: ft})
 	if t == nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sample = `name = "walk"
@@ -300,5 +301,36 @@ func TestAddAssertion(t *testing.T) {
 	}
 	if a := tst.Asserts[0]; a.Frame != 7 || a.Mem != "$0010" || a.Eq != "$03 $04" {
 		t.Fatalf("%+v", a)
+	}
+}
+
+// A paced recording takes at least FrameTime a frame, and a stop ends the
+// wait for the next frame at once.
+func TestRecordPaced(t *testing.T) {
+	p := &pinFake{pins: make([][2]byte, 30), queue: make([][]byte, 30), screen: "score"}
+	stop := make(chan struct{})
+	start := time.Now()
+	rec, err := Record(context.Background(), &stopAt{p, stop, 20}, RecordOptions{Stop: stop, FrameTime: 10 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d < 190*time.Millisecond {
+		t.Errorf("20 frames of 10 ms took %v", d)
+	}
+	if rec.Frames != 20 {
+		t.Errorf("frames %d", rec.Frames)
+	}
+	// a stop while waiting for a long frame
+	p = &pinFake{pins: make([][2]byte, 30), queue: make([][]byte, 30)}
+	stop = make(chan struct{})
+	start = time.Now()
+	if _, err := Record(context.Background(), &stopAt{p, stop, 1}, RecordOptions{Stop: stop, FrameTime: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the stop waited %v", d)
+	}
+	if PALFrame < 19940*time.Microsecond || PALFrame > 19960*time.Microsecond || NTSCFrame < 16700*time.Microsecond || NTSCFrame > 16730*time.Microsecond {
+		t.Errorf("frame times %v %v", PALFrame, NTSCFrame)
 	}
 }
