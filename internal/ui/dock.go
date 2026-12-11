@@ -86,7 +86,7 @@ type debugUI struct {
 	zones []zone
 	// btnRects are the buttons drawn in the last frame (dock coordinates).
 	btnRects []image.Rectangle
-	tag   struct{}
+	tag      struct{}
 
 	top     [numTabs]int // first row shown per tab
 	histSeq uint64       // the stop the history tab was scrolled for
