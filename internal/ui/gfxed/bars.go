@@ -575,7 +575,6 @@ func (e *Editor) animCtls(cs []ctl) []ctl {
 		}
 		name.num, name.num2 = e.anim.cur+1, ss.NumAnimations()
 	}
-	name.w = 150
 	off := !has
 	dis := func(c ctl) ctl { c.off = off; return c }
 	play := tip(b("aplay", cIcon, icons.Play, "", actAnim, 4), tr.T("gfx_anim_play"), "", 0)

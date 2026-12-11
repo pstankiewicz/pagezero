@@ -203,7 +203,7 @@ func (e *Editor) ctlW(gtx layout.Context, th *material.Theme, c *ctl) int {
 	case cGap, cBreak:
 		return 0
 	case cText:
-		return e.labelW(gtx, th, c)
+		return e.labelW(gtx, th, c) + gtx.Dp(2)
 	case cStep:
 		return 2*gtx.Dp(22) + max(e.labelW(gtx, th, c)+2*pad, gtx.Dp(34))
 	case cSlot:

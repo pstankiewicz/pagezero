@@ -313,7 +313,7 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 	// The colours: click a slot, then a colour.
 	y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_sec_colours"))
 	e.cSlots = e.slotCtls(e.cSlots[:0])
-	sh := gtx.Dp(34)
+	sh := gtx.Dp(32)
 	for i := range e.cSlots {
 		e.drawCtl(gtx, th, image.Rect(x0-gtx.Dp(4), y, x1, y+sh), &e.cSlots[i])
 		y += sh + gtx.Dp(2)
@@ -343,24 +343,27 @@ func (e *Editor) layoutProps(gtx layout.Context, th *material.Theme, r image.Rec
 		y = e.flow(gtx, th, image.Rect(x0, y, x1, y+1<<20), h, e.cKind) + pad
 	}
 
-	// Live editing in a running VICE.
-	if e.canLive() {
-		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_live"))
-		y = e.layoutLive(gtx, th, image.Rect(x0, y, x1, y+1<<20), h) + pad
-	}
-
 	switch e.Kind {
 	case KindCharset, KindScreen:
 		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_sec_chars"))
 		y = e.layoutSheet(gtx, th, image.Rect(x0, y, x1, y+1<<20)) + pad
 	case KindSprites:
-		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_preview"))
-		y = e.layoutSpritePreview(gtx, th, image.Rect(x0, y, x1, y+1<<20)) + pad
+		// The list as high as its sprites need, three rows at most (the
+		// wheel scrolls it), then the preview.
 		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_kind_sprites"))
-		// The list takes what is left of the panel, two rows at least.
-		lh := max(r.Max.Y-pad-y, gtx.Dp(2*48))
+		cols := max(1, (x1-x0)/(24*2+6))
+		rows := min(max((e.ss.Len()+cols-1)/cols, 1), 3)
+		lh := rows * (21*2 + 6)
 		e.layoutSpriteList(gtx, th, image.Rect(x0, y, x1, y+lh))
 		y += lh + pad
+		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_preview"))
+		y = e.layoutSpritePreview(gtx, th, image.Rect(x0, y, x1, y+1<<20)) + pad
+	}
+
+	// Live editing in a running VICE.
+	if e.canLive() {
+		y = e.heading(gtx, th, x0, y, x1-x0, tr.T("gfx_live"))
+		y = e.layoutLive(gtx, th, image.Rect(x0, y, x1, y+1<<20), h) + pad
 	}
 	content := y + e.propScroll - top
 	e.propScroll = min(max(e.propScroll, 0), max(content-(r.Dy()-pad), 0))
@@ -460,10 +463,9 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, r image.Rect
 // the bottom.
 func (e *Editor) field(gtx layout.Context, th *material.Theme, x0, x1, y, h int, name string, ed *widget.Editor, hint string) int {
 	lw := e.textW(gtx, th, name, ctlSp) + gtx.Dp(8)
-	min := gtx.Dp(90)
 	text(gtx, th, name, image.Pt(x0, y+(h-gtx.Sp(14))/2), colDim(), ctlSp)
 	x := x0 + lw
-	if x1-x < min {
+	if x1-x < gtx.Dp(48) {
 		x, y = x0, y+h
 	}
 	e.editorBox(gtx, th, image.Rect(x, y, x1, y+h), ed, hint)
