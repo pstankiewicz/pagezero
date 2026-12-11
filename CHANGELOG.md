@@ -12,6 +12,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- Motion: short transitions (at most 120 ms, slowing at the end) for the
+  fill of buttons under the pointer and pressed, the mark of the shown tab
+  (editor tabs, the debugger's groups and panels), menus and drop-downs
+  opening, and notifications sliding in and fading out. An idle window still
+  draws no frames.
+- Settings > Reduce motion (`[ui] reduce_motion`: like the system, yes, no)
+  turns the transitions off; "like the system" follows macOS and Windows.
+
 - Notifications (toasts) at the bottom right: results of long actions (a
   build with errors with Show Problems, exports with Open Folder or Open
   File, a recorded game test, Git fetch, pull, push and clone) and failures of
@@ -24,6 +32,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   seconds gets a notification with a progress bar and Cancel.
 
 ### Changed
+
+- UX polish: the SID panel's register card wraps its lines in a narrow
+  window instead of cutting them; the sprite editor's toggles keep two to a
+  row at 900 px (also in Polish); the programmer's tools show their choices
+  with chevrons instead of `< 16 >` and drop the menu's "…" from their
+  title; the raster timeline's frame buttons and the editor tab strip's
+  scroll arrows are icons with names; the 6502 preview's `[Refresh]`-style
+  labels are buttons; the palette, New Project, Examples, the encyclopedia,
+  Tools and Emulators and the other floating windows use the rounded card.
+- Contrast: every colour pair the window draws text and icons with is
+  checked in every theme (text 4.5:1; icons, focus rings and marks 3:1).
+  Pressed buttons, the focus ring on hovered and pressed fills, the dock's
+  count badges and the changed register values were adjusted where they
+  fell short (Solarized, Gruvbox, Nord and C64 most).
+- The documentation images show the new interface.
 
 - Graphics editors: a tool palette with Lucide icons at the left of the
   canvas (drawing tools, flip, rotate, shift; the map tools of a tile/map
