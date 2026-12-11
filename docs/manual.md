@@ -2144,6 +2144,49 @@ The one exception is the menu bar on a Mac, which is the system's.
     restarting the Mac) asks about unsaved files first, as File > Exit does
     on the other systems, and stops VICE. Cancel keeps PageZero open (a
     logout or restart is then cancelled).
+- **Toolbar:** one row under the menu bar (on a Mac, where the menus are in
+  the system's menu bar, the top row of the window). `View > Show Toolbar`
+  hides it; the session remembers that. It has:
+  - **Run**, **Debug** and **Build**, and **Stop** while a build, a start or
+    a run is under way (Run, Debug and Build are dimmed meanwhile and without
+    a project);
+  - during a debug session the debug group instead (see "The debug group of
+    the toolbar" in chapter 11), so there is one row of debug buttons; the
+    toolbar then shows even when it is hidden;
+  - at the right the **machine selector**: a dot for the emulator (grey: not
+    running, green: running, orange: debugging, red: it failed or is not
+    set), the project's machine (C64, VIC-20 with its expansion, Plus/4,
+    C128, X16, MEGA65) and its emulator (VICE, x16emu, Xemu). A click opens a
+    menu when the project has something to choose: the build target of a
+    project with several targets (Automatic builds the target of the open
+    file, as before), and for a C64 project whether the Run button runs in
+    VICE or sends to the Ultimate; the last item opens `Tools > Tools and
+    Emulators`. With nothing to choose, or without a project, the click opens
+    that window directly. The choices last until another project is opened.
+
+  Hover a button for its command and the key of your keymap (Cmd on a Mac).
+  In a narrow window the buttons show only their icons, then the selector
+  only the machine, then only its dot.
+- **Status bar:** three parts.
+  - At the left the state, with an icon: Ready (or No project), Building
+    with a turning circle (it turns only while work runs), Starting VICE,
+    Running in VICE, Built in 180 ms, Build failed, the debugger's state
+    (Running, Stopped at $0803, Stopped in drive 8 at $0501), Recording game
+    test. Next to it the counts of errors and warnings; a click opens the
+    Problems panel (so does a click on Build failed).
+  - In the middle the latest message (what was saved, why something was
+    refused, why the debugger stopped), unless the left part says the same.
+  - At the right the caret's line and column (a click opens Go to Line),
+    the line endings, the language (and the Vim mode), the memory the last
+    build fills (`$0801–$08A0 · 160 B`; a click shows the memory map) and the
+    Git branch of the folder (a click opens the Git panel). The branch is
+    read from `.git/HEAD` without running Git, when the folder opens and
+    when the window gets the focus.
+
+  During a debug session the bar is tinted in the theme's debug colour. Parts
+  that do something light up under the pointer; their tooltips name them and
+  their key. In a narrow window the least important parts at the right are
+  left out first.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the
@@ -3082,8 +3125,10 @@ and add watchpoints (read, write or execute on an address, a range, address
 plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
-**The debug toolbar.** While a debug session is active a toolbar sits
-between the editor and the debug panels (it stays when you hide the panels):
+**The debug group of the toolbar.** While a debug session is active, the
+toolbar at the top of the window (see chapter 9) shows the debug buttons in
+place of Run, Debug and Build (also when the toolbar is hidden and when you
+hide the debug panels):
 
 - Continue (Pause while the program runs) and Stop;
 - Step Into, Step Over, Step Out and Run to Cursor;
@@ -3091,13 +3136,14 @@ between the editor and the debug panels (it stays when you hide the panels):
   for reverse debugging;
 - Computer / Drive 8, when the program can be debugged in the drive (see
   "Debugging drive code");
-- at the right the state (running, or where it stopped) and a button that
-  shows or hides the debug panels.
+- at the right end a button that shows or hides the debug panels.
 
-Hover a button for its command and its key in your keymap. A button that
-cannot act now (a step while the program runs) is dimmed. In a narrow window
-the buttons show only their icons. The buttons run the same commands as the
-menu and the keys below.
+The state (running, or where it stopped) is at the left of the status bar,
+which is tinted while the session lasts. Hover a button for its command and
+its key in your keymap; the status bar no longer spells out the keys. A
+button that cannot act now (a step while the program runs) is dimmed. In a
+narrow window the buttons show only their icons. The buttons run the same
+commands as the menu and the keys below.
 
 **Stepping:** Step Over F10, Step Into F11, Step Out Shift+F11, Run to Cursor
 Ctrl+F10. On a Mac: Cmd+Alt+O, Cmd+Alt+I, Cmd+Alt+U and Cmd+F10 (the F-keys
@@ -3318,7 +3364,7 @@ has a teal band and a filled teal arrow, the computer's line (when its file
 is open, for example in a split) a hollow yellow arrow. A stop of the
 computer makes the computer the target again.
 
-**Switch the target.** The Computer and Drive 8 buttons of the debug toolbar,
+**Switch the target.** The Computer and Drive 8 buttons of the toolbar,
 or `Debug: Switch Target` (palette, Debug menu; it goes round Computer,
 Drive 8 and Drive 9 when attached), show the other CPU while the program is
 stopped; the editor jumps to that CPU's line at once. While a drive is the
