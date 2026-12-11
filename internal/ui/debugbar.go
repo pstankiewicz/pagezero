@@ -12,7 +12,6 @@ import (
 	"gioui.org/op/paint"
 
 	"pagezero/internal/debugger"
-	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
 
@@ -191,8 +190,8 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 	width := gtx.Constraints.Max.X
 	h := gtx.Dp(dbgBarDp)
 	size := image.Pt(width, h)
-	fill(gtx, image.Rectangle{Max: size}, colTabIdle)
-	fill(gtx, image.Rect(0, 0, width, 1), colBorder)
+	fill(gtx, image.Rectangle{Max: size}, tok().Raised)
+	fill(gtx, image.Rect(0, 0, width, 1), tok().Border)
 
 	items := s.debugBarItems()
 	dock := dbgItem{id: "dock", icon: iconDock, cmd: ide.CmdToggleDebugDock, label: s.tr.T("dbgbar_panels"), enabled: true, on: !s.dbg.hidden, act: func() { s.disp.Do(ide.CmdToggleDebugDock) }}
@@ -274,14 +273,14 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 			break // a very narrow window: the dock button stays reachable
 		}
 		if it.sep {
-			fill(gtx, image.Rect(x+sepW/2-gap, y+gtx.Dp(3), x+sepW/2-gap+1, y+bh-gtx.Dp(3)), colBorder)
+			fill(gtx, image.Rect(x+sepW/2-gap, y+gtx.Dp(3), x+sepW/2-gap+1, y+bh-gtx.Dp(3)), tok().Border)
 			x += sepW
 		}
 		x = button(x, it, labels) + gap
 	}
 	button(right, dock, false)
 	if showState {
-		s.drawText(gtx, image.Pt(right-pad-stateW, s.vcenter(gtx, shellTextSp, h)), state, shellTextSp, colDim, 0)
+		s.drawText(gtx, image.Pt(right-pad-stateW, s.vcenter(gtx, shellTextSp, h)), state, shellTextSp, tok().TextSecondary, 0)
 	}
 	if tip != "" {
 		s.drawDebugBarTip(gtx, tip, tipAt, width)
@@ -298,15 +297,15 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 func (s *state) dbgIconColor(it dbgItem, fg color.NRGBA) color.NRGBA {
 	switch {
 	case it.icon == iconCPU:
-		return view.DefaultStyle.Caret
+		return tok().Editor.Caret
 	case it.icon == iconDrive:
-		return view.DefaultStyle.DriveArrow
+		return tok().Editor.DriveArrow
 	case !it.enabled:
 		return fg
 	case it.icon == iconContinue:
-		return view.DefaultStyle.ChangeAdded
+		return tok().Editor.ChangeAdded
 	case it.icon == iconStop:
-		return view.DefaultStyle.Breakpoint
+		return tok().Editor.Breakpoint
 	}
 	return fg
 }
@@ -336,9 +335,9 @@ func (s *state) drawDebugBarTip(gtx layout.Context, tip string, r image.Rectangl
 	th := s.textH(gtx, shellTextSp) + gtx.Dp(6)
 	x := min(max(r.Min.X, 0), max(width-w, 0))
 	box := image.Rect(x, -th-gtx.Dp(2), x+w, -gtx.Dp(2))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
-	s.drawText(gtx, image.Pt(box.Min.X+pad, box.Min.Y+gtx.Dp(3)), tip, shellTextSp, colText, 0)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
+	s.drawText(gtx, image.Pt(box.Min.X+pad, box.Min.Y+gtx.Dp(3)), tip, shellTextSp, tok().Text, 0)
 }
 
 // drawDbgIcon draws an icon in the square r.

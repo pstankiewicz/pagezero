@@ -190,12 +190,12 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},
 		{label: s.tr.T("vic_btn_copy"), enabled: c != nil, act: s.vicCopy},
 	}
-	info, ic := "", colDim
+	info, ic := "", tok().TextSecondary
 	switch {
 	case vs.Err != "":
-		info, ic = s.tr.TF("vic_error", map[string]any{"Err": vs.Err}), colError
+		info, ic = s.tr.TF("vic_error", map[string]any{"Err": vs.Err}), tok().Error
 	case vs.Busy:
-		info, ic = s.tr.T("vic_busy"), colChanged
+		info, ic = s.tr.T("vic_busy"), tok().Changed
 	case c != nil:
 		info = s.tr.TF("vic_info", map[string]any{"Writes": len(c.Writes), "Ms": c.Elapsed.Milliseconds(), "Stops": c.Stops})
 		if c.Truncated {
@@ -206,7 +206,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	// tab moves down and the table shows fewer rows.
 	extra := s.buttonRow(pp, r.Dx(), btns, info, ic) - 1
 	if c == nil {
-		pp.text(0, (1+extra)*d.rowH, r.Dx(), s.tr.T("vic_none"), colDim)
+		pp.text(0, (1+extra)*d.rowH, r.Dx(), s.tr.T("vic_none"), tok().TextSecondary)
 		return
 	}
 	pp = pp.at(image.Pt(0, extra*d.rowH))
@@ -219,7 +219,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	x0 := d.cw
 	w := max(r.Dx()-2*d.cw, lines)
 	chart := image.Rect(x0, d.rowH+2, x0+w, 4*d.rowH-2)
-	pp.fill(chart, colBar)
+	pp.fill(chart, tok().Chrome)
 	px := func(line int) int { return x0 + line*w/lines }
 	third := chart.Dy() / 3
 	for line := 0; line < lines; line++ {
@@ -230,17 +230,17 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		mark := color.NRGBA{}
 		switch {
 		case row.IRQ:
-			mark = colError
+			mark = tok().Error
 		case len(row.Writes) > 0:
-			mark = colText
+			mark = tok().Text
 		}
 		if mark.A != 0 {
 			pp.fill(image.Rect(xa, chart.Min.Y+2*third, xb, chart.Max.Y), mark)
 		}
 	}
 	for l := 0; l < lines; l += 50 {
-		pp.fill(image.Rect(px(l), chart.Max.Y, px(l)+1, chart.Max.Y+d.rowH/4), colDim)
-		pp.cols(0, 4, px(l)/d.cw, strconv.Itoa(l), colDim)
+		pp.fill(image.Rect(px(l), chart.Max.Y, px(l)+1, chart.Max.Y+d.rowH/4), tok().TextSecondary)
+		pp.cols(0, 4, px(l)/d.cw, strconv.Itoa(l), tok().TextSecondary)
 	}
 
 	// The line under the pointer: on the strip or on a row of the table.
@@ -248,7 +248,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	abs := chart.Add(pp.org)
 	if d.mouse.In(abs) {
 		d.vicHover = min((d.mouse.X-abs.Min.X)*lines/w, lines-1)
-		pp.fill(image.Rect(px(d.vicHover), chart.Min.Y, px(d.vicHover)+1, chart.Max.Y), colText)
+		pp.fill(image.Rect(px(d.vicHover), chart.Min.Y, px(d.vicHover)+1, chart.Max.Y), tok().Text)
 	}
 	pp.zone(chart, func() {
 		if l := d.vicHover; l >= 0 {
@@ -262,13 +262,13 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 
 	// The table.
 	head := s.tr.T("vic_head")
-	pp.cols(0, 6, 0, head, colAccent)
+	pp.cols(0, 6, 0, head, tok().Accent)
 	rows := d.vicRowsFor(c)
 	visible := max(dockRows-7-extra, 1)
 	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
 	d.top[tabVIC] = top
 	if len(rows) == 0 {
-		pp.cols(0, 7, 0, s.tr.T("vic_no_writes"), colDim)
+		pp.cols(0, 7, 0, s.tr.T("vic_no_writes"), tok().TextSecondary)
 	}
 	for i := 0; i < visible && top+i < len(rows); i++ {
 		vr := rows[top+i]
@@ -278,12 +278,12 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 			d.vicHover = vr.line
 		}
 		if d.vicHover == vr.line {
-			pp.fill(rr, colBar)
+			pp.fill(rr, tok().Chrome)
 		}
 		cr := &c.Rows[vr.line]
-		tc := colText
+		tc := tok().Text
 		if vr.w == nil {
-			tc = colDim
+			tc = tok().TextSecondary
 		}
 		pp.cols(0, row, 0, strconv.Itoa(vr.line), tc)
 		pp.fill(image.Rect(5*d.cw, row*d.rowH+3, 7*d.cw-2, (row+1)*d.rowH-3), pal[cr.Regs[vicline.RegBorder]&15])
@@ -292,7 +292,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 		pp.cols(0, row, 16, hex2(cr.Regs[vicline.RegCtrl2]), tc)
 		pp.cols(0, row, 21, hex2(cr.Regs[vicline.RegMem]), tc)
 		pp.cols(0, row, 26, hex2(cr.Regs[vicline.RegSprEn]), tc)
-		pp.cols(0, row, 31, s.vicFlags(c, vr.line), colChanged)
+		pp.cols(0, row, 31, s.vicFlags(c, vr.line), tok().Changed)
 		if vr.w != nil {
 			pp.cols(0, row, 41, vicWriteText(vr.w), tc)
 		}
@@ -301,9 +301,9 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	}
 	// The hover line.
 	hover := s.tr.T("vic_hover_idle")
-	hc := colDim
+	hc := tok().TextSecondary
 	if d.vicHover >= 0 {
-		hover, hc = s.vicHoverText(c, d.vicHover), colText
+		hover, hc = s.vicHoverText(c, d.vicHover), tok().Text
 	}
 	pp.text(x0, 5*d.rowH, r.Dx()-x0, hover, hc)
 }

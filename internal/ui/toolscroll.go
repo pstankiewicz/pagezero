@@ -68,8 +68,8 @@ func (s *state) computeScroller(td *toolDlg) {
 // pixels, in the font; it asks for the next frame, so the scroll runs only
 // while the dialog is open.
 func (s *state) drawScroller(gtx layout.Context, td *toolDlg, r image.Rectangle) {
-	fill(gtx, r, colBg)
-	outline(gtx, r, colBorder)
+	fill(gtx, r, tok().Base)
+	outline(gtx, r, tok().Border)
 	if len(td.codes) == 0 || len(td.font) < 8 {
 		return
 	}

@@ -282,15 +282,15 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	list := s.snapshotList()
 	head := "[+ " + s.tr.T("dbg_btn_snap_save") + "]"
-	pp.cols(0, 0, 0, head, colAccent)
+	pp.cols(0, 0, 0, head, tok().Accent)
 	pp.zone(image.Rect(0, 0, len(head)*d.cw, d.rowH), func() { s.saveSnapshot("") })
 	switch {
 	case s.snapsErr != nil:
-		pp.cols(0, 0, len(head)+2, s.snapshotErrText(s.snapsErr), colError)
+		pp.cols(0, 0, len(head)+2, s.snapshotErrText(s.snapsErr), tok().Error)
 	case len(list) == 0:
-		pp.cols(0, 0, len(head)+2, s.tr.T("dbg_snap_empty"), colDim)
+		pp.cols(0, 0, len(head)+2, s.tr.T("dbg_snap_empty"), tok().TextSecondary)
 	default:
-		pp.cols(0, 0, len(head)+2, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), colDim)
+		pp.cols(0, 0, len(head)+2, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), tok().TextSecondary)
 	}
 	visible := dockRows - 1
 	top := min(d.top[tabSnapshots], max(len(list)-visible, 0))
@@ -303,18 +303,18 @@ func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < len(list); i++ {
 		e := list[top+i]
 		row := i + 1
-		pp.cols(0, row, cTime, e.Time().Format("2006-01-02 15:04:05"), colDim)
-		pp.cols(0, row, cName, clipRunes(e.Name, 20), colText)
+		pp.cols(0, row, cTime, e.Time().Format("2006-01-02 15:04:05"), tok().TextSecondary)
+		pp.cols(0, row, cName, clipRunes(e.Name, 20), tok().Text)
 		cell(row, cName, 20, func() { s.askSnapshotName(e) })
 		note := e.Note
 		if note == "" {
 			note = "-"
 		}
-		pp.cols(0, row, cNote, clipRunes(note, 22), colDim)
+		pp.cols(0, row, cNote, clipRunes(note, 22), tok().TextSecondary)
 		cell(row, cNote, 22, func() { s.askSnapshotNote(e) })
-		pp.cols(0, row, cAct, s.tr.T("dbg_btn_restore"), colAccent)
+		pp.cols(0, row, cAct, s.tr.T("dbg_btn_restore"), tok().Accent)
 		cell(row, cAct, 8, func() { s.restoreSnapshot(e.ID) })
-		pp.cols(0, row, cAct+9, s.tr.T("dbg_btn_delete"), colDim)
+		pp.cols(0, row, cAct+9, s.tr.T("dbg_btn_delete"), tok().TextSecondary)
 		cell(row, cAct+9, 6, func() { s.deleteSnapshot(e.ID) })
 	}
 }

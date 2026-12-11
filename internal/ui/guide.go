@@ -175,8 +175,8 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 	lineH := h
 	h = lineH + (len(lines)-1)*gtx.Dp(18)
 	size := image.Pt(w, h)
-	fill(gtx, image.Rectangle{Max: size}, colBar)
-	fill(gtx, image.Rect(0, 0, w, 1), colBorder)
+	fill(gtx, image.Rectangle{Max: size}, tok().Chrome)
+	fill(gtx, image.Rect(0, 0, w, 1), tok().Border)
 
 	cl := image.Rect(w-closeW, 0, w, h)
 	nv := image.Rect(cl.Min.X-neverW, 0, cl.Min.X, h)
@@ -199,10 +199,10 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 		ty = s.vcenter(gtx, menuTextSp, lineH)
 	}
 	for i, l := range lines {
-		s.drawText(gtx, image.Pt(pad, ty+i*gtx.Dp(18)), l, menuTextSp, colText, nv.Min.X-2*pad)
+		s.drawText(gtx, image.Pt(pad, ty+i*gtx.Dp(18)), l, menuTextSp, tok().Text, nv.Min.X-2*pad)
 	}
-	s.drawText(gtx, image.Pt(nv.Min.X+pad, ty), neverLbl, menuTextSp, colDim, 0)
-	s.drawText(gtx, image.Pt(cl.Min.X+gtx.Dp(8), ty), "x", menuTextSp, colDim, 0)
+	s.drawText(gtx, image.Pt(nv.Min.X+pad, ty), neverLbl, menuTextSp, tok().TextSecondary, 0)
+	s.drawText(gtx, image.Pt(cl.Min.X+gtx.Dp(8), ty), "x", menuTextSp, tok().TextSecondary, 0)
 	return layout.Dimensions{Size: size}
 }
 

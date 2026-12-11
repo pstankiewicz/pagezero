@@ -677,9 +677,9 @@ func (s *state) btnRow(gtx layout.Context, hits map[string]*barHit, x, y, h int,
 				bg = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
 			}
 			paint.FillShape(gtx.Ops, bg, clip.Rect(r).Op())
-			c := colText
+			c := tok().Text
 			if it.disabled {
-				c = colDim
+				c = tok().TextSecondary
 			}
 			s.label(gtx, it.label, r.Min.Add(image.Pt(gtx.Dp(6), (r.Dy()-gtx.Dp(14))/2)), c, 12)
 		}
@@ -705,15 +705,15 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	d := s.gfx.imp
 	size := gtx.Constraints.Max
 	s.pollImport(d)
-	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
 	rowH := gtx.Dp(26)
 	tr := s.tr
 	y := gtx.Dp(6)
-	s.label(gtx, tr.T("gfx_import_title"), image.Pt(gtx.Dp(8), y), colText, 14)
+	s.label(gtx, tr.T("gfx_import_title"), image.Pt(gtx.Dp(8), y), tok().Text, 14)
 	if d.img == nil {
 		return s.layoutImportList(gtx, d, size)
 	}
-	s.label(gtx, d.path, image.Pt(gtx.Dp(180), y+2), colDim, 12)
+	s.label(gtx, d.path, image.Pt(gtx.Dp(180), y+2), tok().TextSecondary, 12)
 	y += rowH + 2
 
 	// Target.
@@ -792,7 +792,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 	case d.res != nil:
 		msg = s.tr.TF("gfx_import_error", map[string]any{"Error": formatErr(d.res.errv)})
 	}
-	s.label(gtx, msg, image.Pt(x, y+4), colText, 13)
+	s.label(gtx, msg, image.Pt(x, y+4), tok().Text, 13)
 	y += rowH + gtx.Dp(6)
 
 	// Before and after, side by side.
@@ -822,11 +822,11 @@ func (s *state) layoutImportList(gtx layout.Context, d *importDlg, size image.Po
 	y := gtx.Dp(36)
 	switch {
 	case d.loading:
-		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), colText, 13)
+		s.label(gtx, tr.T("gfx_import_loading"), image.Pt(gtx.Dp(8), y), tok().Text, 13)
 	case d.loadErr != nil:
-		s.label(gtx, d.loadErr.Error(), image.Pt(gtx.Dp(8), y), colError, 13)
+		s.label(gtx, d.loadErr.Error(), image.Pt(gtx.Dp(8), y), tok().Error, 13)
 	default:
-		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), colDim, 13)
+		s.label(gtx, tr.T("gfx_import_choose"), image.Pt(gtx.Dp(8), y), tok().TextSecondary, 13)
 	}
 	y += gtx.Dp(26)
 	rowH := gtx.Dp(26)

@@ -235,16 +235,16 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_snapshot"), live && ps.Mode == ide.ProfileCounting && !ps.Busy, call((*ide.Debug).ProfileSnapshot))
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), a != nil, s.profileClear)
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_csv"), a != nil, s.copyProfileCSV)
-	status, c := "", colDim
+	status, c := "", tok().TextSecondary
 	switch {
 	case ps.Err != "":
-		status, c = s.tr.TF("prof_error", map[string]any{"Err": ps.Err}), colError
+		status, c = s.tr.TF("prof_error", map[string]any{"Err": ps.Err}), tok().Error
 	case ps.Busy:
 		status = s.tr.T("prof_busy")
 	case ps.Mode == ide.ProfileCounting:
-		status, c = s.tr.T("prof_mode_counting"), colChanged
+		status, c = s.tr.T("prof_mode_counting"), tok().Changed
 	case ps.Mode == ide.ProfileSampling:
-		status, c = s.tr.TF("prof_mode_sampling", map[string]any{"N": ps.Windows}), colChanged
+		status, c = s.tr.TF("prof_mode_sampling", map[string]any{"N": ps.Windows}), tok().Changed
 	case a != nil:
 		data := map[string]any{"Cycles": a.Total, "N": a.Windows}
 		if a.Sampled {
@@ -254,7 +254,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		}
 		switch {
 		case s.keep.aStale:
-			status, c = status+" "+s.tr.T("prof_stale"), colError
+			status, c = status+" "+s.tr.T("prof_stale"), tok().Error
 		case s.fromEarlier(s.keep.aSess):
 			status += " " + s.tr.T("prof_prior")
 		}
@@ -262,7 +262,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	pp.cols(0, 0, col+1, status, c)
 
 	if a == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("prof_none"), colDim)
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("prof_none"), tok().TextSecondary)
 		return
 	}
 	// Column headers; a click sorts.
@@ -287,7 +287,7 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		if h.end > 0 {
 			from, to = h.end-len([]rune(t)), h.end
 		}
-		pp.cols(0, 1, from, t, colAccent)
+		pp.cols(0, 1, from, t, tok().Accent)
 		sc := h.sort
 		pp.zone(image.Rect(from*d.cw, d.rowH, to*d.cw, 2*d.rowH), func() { d.sortBy(sc) })
 	}
@@ -299,26 +299,26 @@ func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 		h := rows[top+i]
 		row := i + 2
 		name := h.Name
-		nc := colText
+		nc := tok().Text
 		switch {
 		case h.Player:
-			nc = colLabel
+			nc = tok().Symbol
 			name += " (" + s.tr.T("prof_player") + ")"
 			if h.Tune != "" && h.Tune != h.Name {
 				name = h.Name + " (" + h.Tune + ")"
 			}
 		case !h.Project:
-			nc = colDim
+			nc = tok().TextSecondary
 		}
 		pp.cols(0, row, 0, clipRunes(name, 25), nc)
 		right := func(end int, t string, c color.NRGBA) { pp.cols(0, row, end-len(t), t, c) }
-		right(37, strconv.FormatUint(h.Cycles, 10), colText)
-		right(45, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", colText)
+		right(37, strconv.FormatUint(h.Cycles, 10), tok().Text)
+		right(45, strconv.FormatFloat(h.Percent, 'f', 1, 64)+"%", tok().Text)
 		if h.Project {
-			right(55, strconv.FormatUint(h.Calls, 10), colDim)
+			right(55, strconv.FormatUint(h.Calls, 10), tok().TextSecondary)
 		}
 		if h.HasLine {
-			pp.cols(0, row, 57, h.File+":"+strconv.Itoa(h.Line), colDim)
+			pp.cols(0, row, 57, h.File+":"+strconv.Itoa(h.Line), tok().TextSecondary)
 		}
 		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)
 		if h.HasLine {
@@ -401,9 +401,9 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	}
 	switch {
 	case ts.Err != "":
-		pp.cols(0, 0, col+1, s.tr.TF("tl_error", map[string]any{"Err": ts.Err}), colError)
+		pp.cols(0, 0, col+1, s.tr.TF("tl_error", map[string]any{"Err": ts.Err}), tok().Error)
 	case ts.Busy:
-		pp.cols(0, 0, col+1, s.tr.TF("tl_busy", map[string]any{"Done": ts.Done, "Total": ts.Total}), colChanged)
+		pp.cols(0, 0, col+1, s.tr.TF("tl_busy", map[string]any{"Done": ts.Done, "Total": ts.Total}), tok().Changed)
 	case tl != nil:
 		label := s.tr.T("tl_frame_merged")
 		if d.tlFrame >= 0 && d.tlFrame < len(tl.Frames) {
@@ -418,10 +418,10 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		case s.fromEarlier(s.keep.tlSess):
 			label += "  " + s.tr.T("tl_prior")
 		}
-		pp.cols(0, 0, col+1, label, colDim)
+		pp.cols(0, 0, col+1, label, tok().TextSecondary)
 	}
 	if tl == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), colDim)
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("tl_none"), tok().TextSecondary)
 		return
 	}
 	v := d.timelineFor(tl, s.keep.tlGen)
@@ -431,7 +431,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	x0 := d.cw
 	w := max(r.Dx()-2*d.cw, lines)
 	chart := image.Rect(x0, d.rowH+2, x0+w, 4*d.rowH-2)
-	pp.fill(chart, colBar)
+	pp.fill(chart, tok().Chrome)
 	px := func(line int) int { return x0 + line*w/lines }
 	for _, sp := range v.spans {
 		rt := tl.Routines[sp.Routine]
@@ -440,18 +440,18 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	}
 	// A tick and a number every 50 lines.
 	for l := 0; l < lines; l += 50 {
-		pp.fill(image.Rect(px(l), chart.Max.Y, px(l)+1, chart.Max.Y+d.rowH/4), colDim)
-		pp.cols(0, 4, px(l)/d.cw, strconv.Itoa(l), colDim)
+		pp.fill(image.Rect(px(l), chart.Max.Y, px(l)+1, chart.Max.Y+d.rowH/4), tok().TextSecondary)
+		pp.cols(0, 4, px(l)/d.cw, strconv.Itoa(l), tok().TextSecondary)
 	}
 	// Hover: the line under the pointer.
 	hover := s.tr.T("tl_hover_idle")
-	hc := colDim
+	hc := tok().TextSecondary
 	abs := chart.Add(pp.org)
 	if d.mouse.In(abs) {
 		line := min((d.mouse.X-abs.Min.X)*lines/w, lines-1)
 		if h, ok := s.hoverText(tl, v, line); ok {
-			hover, hc = h, colText
-			pp.fill(image.Rect(px(line), chart.Min.Y, px(line)+1, chart.Max.Y), colText)
+			hover, hc = h, tok().Text
+			pp.fill(image.Rect(px(line), chart.Min.Y, px(line)+1, chart.Max.Y), tok().Text)
 		}
 		d.tlHoverLine = line
 	} else {
@@ -471,7 +471,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	if cyc, ln, ok := tl.PlayerTime(d.tlFrame); ok {
 		pp.cols(0, 6, 0, s.tr.TF("tl_player_time", map[string]any{"Lines": strconv.FormatFloat(ln, 'f', 1, 64), "Cycles": int(cyc + 0.5)}), colPlayer)
 	} else {
-		pp.cols(0, 6, 0, s.tr.T("tl_head"), colAccent)
+		pp.cols(0, 6, 0, s.tr.T("tl_head"), tok().Accent)
 	}
 	visible := dockRows - 7
 	top := min(d.top[tabTimeline], max(len(v.stats)-visible, 0))
@@ -480,12 +480,12 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 		st := v.stats[top+i]
 		row := 7 + i
 		pp.fill(image.Rect(x0, row*d.rowH+3, x0+d.cw, (row+1)*d.rowH-3), routineColor(st.Routine, st.Index))
-		pp.cols(0, row, 3, clipRunes(st.Name, 24), colText)
-		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), colText)
-		pp.cols(0, row, 44, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), colDim)
-		pp.cols(0, row, 62, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), colDim)
+		pp.cols(0, row, 3, clipRunes(st.Name, 24), tok().Text)
+		pp.cols(0, row, 29, strconv.FormatFloat(st.Lines, 'f', 1, 64)+" "+s.tr.T("tl_col_lines"), tok().Text)
+		pp.cols(0, row, 44, strconv.Itoa(int(st.Cycles+0.5))+" "+s.tr.T("tl_col_cycles"), tok().TextSecondary)
+		pp.cols(0, row, 62, strconv.Itoa(st.First)+"-"+strconv.Itoa(st.Last), tok().TextSecondary)
 		if st.HasLine {
-			pp.cols(0, row, 72, st.File+":"+strconv.Itoa(st.Line), colDim)
+			pp.cols(0, row, 72, st.File+":"+strconv.Itoa(st.Line), tok().TextSecondary)
 		}
 		rt := st.Routine
 		pp.zone(image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH), func() { s.showRoutine(rt) })

@@ -98,19 +98,19 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	dbg := s.ctl.Debug()
 	if dbg == nil || !dbg.CanRewind() {
-		pp.text(0, 0, r.Dx(), s.tr.T("status_rewind_off"), colDim)
+		pp.text(0, 0, r.Dx(), s.tr.T("status_rewind_off"), tok().TextSecondary)
 		return
 	}
 	info := dbg.RewindInfo()
 	head := s.tr.TF("dbg_rewind_head", map[string]any{
 		"N": len(info.Entries), "MB": fmt.Sprintf("%.1f", float64(info.Bytes)/(1<<20)), "Cap": info.Cap >> 20,
 	})
-	pp.cols(0, 0, 0, head, colAccent)
+	pp.cols(0, 0, 0, head, tok().Accent)
 	if e := s.dbgStatus.RewindErr; e != nil {
-		pp.cols(0, 0, len([]rune(head))+2, s.rewindErrText(e), colError)
+		pp.cols(0, 0, len([]rune(head))+2, s.rewindErrText(e), tok().Error)
 	}
 	if len(info.Entries) == 0 {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("dbg_rewind_empty"), colDim)
+		pp.text(0, d.rowH, r.Dx(), s.tr.T("dbg_rewind_empty"), tok().TextSecondary)
 		return
 	}
 	visible := dockRows - 1
@@ -120,17 +120,17 @@ func (s *state) layoutRewind(pp *dockPainter, r image.Rectangle) {
 	for i := 0; i < visible && top+i < n; i++ {
 		e := info.Entries[n-1-top-i] // newest first
 		row := i + 1
-		c := colText
+		c := tok().Text
 		mark := " "
 		if info.Current == e.ID {
-			mark, c = ">", colChanged
+			mark, c = ">", tok().Changed
 		}
-		pp.cols(0, row, 0, mark, colAccent)
-		pp.cols(0, row, 2, strconv.FormatUint(e.K, 10), colDim)
+		pp.cols(0, row, 0, mark, tok().Accent)
+		pp.cols(0, row, 2, strconv.FormatUint(e.K, 10), tok().TextSecondary)
 		pp.cols(0, row, 16, "$"+hex4(e.PC), c)
 		pp.cols(0, row, 23, s.rewindKindText(e), c)
 		if e.HasLine {
-			pp.cols(0, row, 45, e.File+":"+strconv.Itoa(e.Line), colDim)
+			pp.cols(0, row, 45, e.File+":"+strconv.Itoa(e.Line), tok().TextSecondary)
 		}
 		id := e.ID
 		rr := image.Rect(0, row*d.rowH, r.Dx(), (row+1)*d.rowH)

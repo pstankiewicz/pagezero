@@ -281,11 +281,11 @@ func (s *state) gitActivate() {
 func gitCodeColour(code byte) color.NRGBA {
 	switch code {
 	case 'D', 'U':
-		return colError
+		return tok().Error
 	case 'A', '?':
-		return colLabel
+		return tok().Symbol
 	}
-	return colChanged
+	return tok().Changed
 }
 
 // layoutGit draws the panel.
@@ -319,8 +319,8 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	headH := rowH + gtx.Dp(2)
 	size := image.Pt(gtx.Constraints.Max.X, headH+gitRows*rowH+gitNoteRows*rowH)
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	fill(gtx, image.Rectangle{Max: size}, colBg)
-	fill(gtx, image.Rect(0, 0, size.X, headH), colBar)
+	fill(gtx, image.Rectangle{Max: size}, tok().Base)
+	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
 	panelSem(s.tr.T("a11y_panel_git"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &gp.tag)
 
@@ -335,9 +335,9 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	button := func(x, y int, label string, on bool, act func()) int {
 		w := s.textW(gtx, label, sp) + 2*gtx.Dp(8)
 		r := image.Rect(x, y+gtx.Dp(1), x+w, y+rowH-gtx.Dp(1))
-		c, tc := colAccentB, colText
+		c, tc := tok().AccentFill, tok().Text
 		if !on {
-			c, tc = colTabIdle, colDim
+			c, tc = tok().Raised, tok().TextSecondary
 		}
 		fill(gtx, r, c)
 		text(x+gtx.Dp(8), y, w, label, tc)
@@ -362,22 +362,22 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			t := gitTab(i)
 			w := s.textW(gtx, n, sp) + 2*gtx.Dp(8)
 			r := image.Rect(x, 0, x+w, headH)
-			c := colDim
+			c := tok().TextSecondary
 			if t == gp.tab {
-				fill(gtx, r, colSel)
-				c = colText
+				fill(gtx, r, tok().Selection)
+				c = tok().Text
 			}
 			text(x+gtx.Dp(8), 1, w, n, c)
 			zone(r, func() { gp.setTab(t); gp.reveal() })
 			x += w + gtx.Dp(2)
 		}
 	} else {
-		text(x, 1, size.X/3, s.tr.T("git_title"), colText)
+		text(x, 1, size.X/3, s.tr.T("git_title"), tok().Text)
 		x += s.textW(gtx, s.tr.T("git_title"), sp) + pad
 	}
 	// Right to left: close, then the operations.
 	rx := size.X - gtx.Dp(26)
-	text(rx+gtx.Dp(8), 1, gtx.Dp(18), "x", colDim)
+	text(rx+gtx.Dp(8), 1, gtx.Dp(18), "x", tok().TextSecondary)
 	zone(image.Rect(rx, 0, size.X, headH), func() { gp.visible = false; s.focus = true })
 	var btns []struct {
 		label string
@@ -413,9 +413,9 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 		bx = button(bx, 0, b.label, b.on, b.act)
 	}
 	if busy {
-		text(x, 1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), colAccent)
+		text(x, 1, max(infoMax, 0), s.tr.TF("git_working", map[string]any{"Op": busyName}), tok().Accent)
 	} else if ok && gp.st != nil {
-		text(x+pad, 1, max(infoMax-pad, 0), s.gitBranchInfo(), colText)
+		text(x+pad, 1, max(infoMax-pad, 0), s.gitBranchInfo(), tok().Text)
 	}
 
 	top := headH
@@ -440,10 +440,10 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 
 	// The message line.
 	ny := headH + gitRows*rowH
-	fill(gtx, image.Rect(0, ny, size.X, ny+1), colBorder)
-	c := colDim
+	fill(gtx, image.Rect(0, ny, size.X, ny+1), tok().Border)
+	c := tok().TextSecondary
 	if gp.noteBad {
-		c = colError
+		c = tok().Error
 	}
 	for i, l := range strings.SplitN(gp.note, "\n", gitNoteRows+1) {
 		if i >= gitNoteRows {
@@ -512,7 +512,7 @@ func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, b
 	}
 	y := top + rowH/2
 	for _, l := range strings.Split(msg, "\n") {
-		text(pad, y, w-2*pad, l, colText)
+		text(pad, y, w-2*pad, l, tok().Text)
 		y += rowH
 	}
 	y += rowH / 2
@@ -521,7 +521,7 @@ func (s *state) gitLayoutState(gtx layout.Context, top, w int, text gitTextFn, b
 		x = button(x, y, b[0].(string), true, b[1].(func()))
 	}
 	if gp.state == gpsUntrusted {
-		text(pad, y+rowH+rowH/2, w-2*pad, s.tr.T("git_state_untrusted_hint"), colDim)
+		text(pad, y+rowH+rowH/2, w-2*pad, s.tr.T("git_state_untrusted_hint"), tok().TextSecondary)
 	}
 }
 
@@ -533,17 +533,17 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 	listW := w * 58 / 100
 	y0 := top
 	if st := gp.st; st != nil && st.Operation != "" {
-		fill(gtx, image.Rect(0, y0, listW, y0+rowH), colHover)
+		fill(gtx, image.Rect(0, y0, listW, y0+rowH), tok().Hover)
 		x := button(listW-gtx.Dp(8)-s.textW(gtx, s.tr.T("git_btn_abort"), shellTextSp)-2*gtx.Dp(8)-
 			s.textW(gtx, s.tr.T("git_btn_continue"), shellTextSp)-2*gtx.Dp(8), y0, s.tr.T("git_btn_continue"), true, s.gitContinue)
 		button(x, y0, s.tr.T("git_btn_abort"), true, s.gitAbort)
-		text(pad, y0, max(listW-pad-gtx.Dp(200), 0), s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation}), colLabel)
+		text(pad, y0, max(listW-pad-gtx.Dp(200), 0), s.tr.TF("git_in_progress", map[string]any{"Op": st.Operation}), tok().Symbol)
 		y0 += rowH
 	}
 	vis := gp.visibleRows()
 	gp.top = min(max(gp.top, 0), max(len(gp.rows)-vis, 0))
 	if len(gp.rows) == 0 {
-		text(pad, y0, listW-pad, s.tr.T("git_clean"), colDim)
+		text(pad, y0, listW-pad, s.tr.T("git_clean"), tok().TextSecondary)
 	}
 	boxW := gtx.Dp(12)
 	for i := 0; i < vis && gp.top+i < len(gp.rows); i++ {
@@ -552,7 +552,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		y := y0 + i*rowH
 		row := image.Rect(0, y, listW, y+rowH)
 		if idx == gp.sel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		if r.header {
 			var name, act string
@@ -566,7 +566,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 			default:
 				name, act = s.tr.T("git_group_untracked"), s.tr.T("git_btn_stage_all")
 			}
-			text(pad, y, listW/2, name+" ("+itoa(r.count)+")", colAccent)
+			text(pad, y, listW/2, name+" ("+itoa(r.count)+")", tok().Accent)
 			aw := s.textW(gtx, act, shellTextSp) + 2*gtx.Dp(8)
 			grp := r.group
 			ax := listW - aw - gtx.Dp(6)
@@ -583,9 +583,9 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		}
 		// The box stages or unstages; the rest of the row selects.
 		bx := image.Rect(pad, y+(rowH-boxW)/2, pad+boxW, y+(rowH+boxW)/2)
-		outline(gtx, bx, colDim)
+		outline(gtx, bx, tok().TextSecondary)
 		if r.group == ggStaged {
-			fill(gtx, bx.Inset(gtx.Dp(3)), colAccent)
+			fill(gtx, bx.Inset(gtx.Dp(3)), tok().Accent)
 		}
 		zone(row, func() { gp.sel = idx })
 		rr := r
@@ -596,19 +596,19 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		if r.e.Orig != "" {
 			name = r.e.Orig + " -> " + r.e.Path
 		}
-		text(cx+gtx.Dp(18), y, listW-cx-gtx.Dp(22), name, colText)
+		text(cx+gtx.Dp(18), y, listW-cx-gtx.Dp(22), name, tok().Text)
 	}
 	if st := gp.st; st != nil && st.Truncated {
-		text(pad, y0+(vis-1)*rowH, listW-pad, s.tr.T("git_truncated"), colError)
+		text(pad, y0+(vis-1)*rowH, listW-pad, s.tr.T("git_truncated"), tok().Error)
 	}
 
 	// The commit box at the right.
-	fill(gtx, image.Rect(listW, top, listW+1, top+gitRows*rowH), colBorder)
+	fill(gtx, image.Rect(listW, top, listW+1, top+gitRows*rowH), tok().Border)
 	bx := listW + pad
 	bw := w - bx - pad
-	text(bx, top, bw, s.tr.T("git_message_label"), colDim)
+	text(bx, top, bw, s.tr.T("git_message_label"), tok().TextSecondary)
 	er := image.Rect(bx, top+rowH, bx+bw, top+(gitRows-1)*rowH-gtx.Dp(2))
-	fill(gtx, er, colTabIdle)
+	fill(gtx, er, tok().Raised)
 	func() {
 		defer op.Offset(er.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(2)))).Push(gtx.Ops).Pop()
 		g := gtx
@@ -616,7 +616,7 @@ func (s *state) gitLayoutChanges(gtx layout.Context, top, w int, text gitTextFn,
 		gp.msg.SemanticLabel = s.tr.T("git_message_hint")
 		m := material.Editor(s.th, &gp.msg, s.tr.T("git_message_hint"))
 		m.TextSize = unit.Sp(13)
-		m.Color = colText
+		m.Color = tok().Text
 		m.Layout(g)
 	}()
 	by := top + (gitRows-1)*rowH
@@ -636,7 +636,7 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 	vis := gp.visibleRows()
 	gp.btop = min(max(gp.btop, 0), max(len(gp.branches)-vis, 0))
 	if len(gp.branches) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_branches"), colDim)
+		text(pad, top, w-2*pad, s.tr.T("git_no_branches"), tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.btop+i < len(gp.branches); i++ {
 		idx := gp.btop + i
@@ -644,18 +644,18 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 		y := top + i*rowH
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.bsel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		zone(row, func() { gp.bsel = idx })
 		mark := " "
 		if b.Current {
 			mark = "*"
 		}
-		c := colText
+		c := tok().Text
 		if b.Remote {
-			c = colDim
+			c = tok().TextSecondary
 		}
-		text(pad, y, gtx.Dp(14), mark, colAccent)
+		text(pad, y, gtx.Dp(14), mark, tok().Accent)
 		text(pad+gtx.Dp(16), y, w/4, b.Name, c)
 		info := b.Hash + "  " + b.Subject
 		if b.Upstream != "" {
@@ -665,10 +665,10 @@ func (s *state) gitLayoutBranches(gtx layout.Context, top, w int, text gitTextFn
 			}
 			info += "  " + b.Hash + "  " + b.Subject
 		}
-		text(pad+gtx.Dp(16)+w/4, y, w-w/4-gtx.Dp(24)-pad, info, colDim)
+		text(pad+gtx.Dp(16)+w/4, y, w-w/4-gtx.Dp(24)-pad, info, tok().TextSecondary)
 	}
 	by := top + vis*rowH
-	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := pad
 	has := gp.bsel < len(gp.branches)
 	x = button(x, by, s.tr.T("git_btn_switch"), has && !gp.branches[min(gp.bsel, max(len(gp.branches)-1, 0))].Current, func() { s.gitActivate() })
@@ -690,7 +690,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	vis := gp.visibleRows()
 	gp.ctop = min(max(gp.ctop, 0), max(len(gp.commits)-vis, 0))
 	if len(gp.commits) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_commits"), colDim)
+		text(pad, top, w-2*pad, s.tr.T("git_no_commits"), tok().TextSecondary)
 	}
 	hashW, dateW, authW := gtx.Dp(64), gtx.Dp(80), w/6
 	for i := 0; i < vis && gp.ctop+i < len(gp.commits); i++ {
@@ -699,24 +699,24 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 		y := top + i*rowH
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.csel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		zone(row, func() { gp.csel = idx })
 		x := pad
-		text(x, y, hashW, cm.Short(), colLabel)
+		text(x, y, hashW, cm.Short(), tok().Symbol)
 		x += hashW + gtx.Dp(6)
-		text(x, y, dateW, cm.Time.Format("2006-01-02"), colDim)
+		text(x, y, dateW, cm.Time.Format("2006-01-02"), tok().TextSecondary)
 		x += dateW + gtx.Dp(6)
-		text(x, y, authW, cm.Author, colDim)
+		text(x, y, authW, cm.Author, tok().TextSecondary)
 		x += authW + gtx.Dp(6)
 		subj := cm.Subject
 		if cm.Refs != "" {
 			subj = "(" + cm.Refs + ") " + subj
 		}
-		text(x, y, w-x-pad, subj, colText)
+		text(x, y, w-x-pad, subj, tok().Text)
 	}
 	by := top + vis*rowH
-	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := button(pad, by, s.tr.T("git_btn_show_commit"), len(gp.commits) > 0, s.gitActivate)
 	x = button(x, by, s.tr.T("git_btn_more"), gp.moreCommits, s.gitMoreCommits)
 	has := len(gp.commits) > 0
@@ -724,7 +724,7 @@ func (s *state) gitLayoutHistory(gtx layout.Context, top, w int, text gitTextFn,
 	x = button(x, by, s.tr.T("git_btn_revert"), has && gp.histRef == "", func() { s.gitPickSelected(true) })
 	if gp.histRef != "" {
 		x = button(x, by, s.tr.T("git_btn_hist_current"), true, func() { s.gitSetHistoryRef("") })
-		text(x+pad, by, max(w-x-2*pad, 0), s.tr.TF("git_hist_of", map[string]any{"Name": gp.histRef}), colLabel)
+		text(x+pad, by, max(w-x-2*pad, 0), s.tr.TF("git_hist_of", map[string]any{"Name": gp.histRef}), tok().Symbol)
 	}
 }
 
@@ -760,7 +760,7 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 	vis := gp.visibleRows()
 	gp.ttop = min(max(gp.ttop, 0), max(len(gp.tags)-vis, 0))
 	if len(gp.tags) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_tags"), colDim)
+		text(pad, top, w-2*pad, s.tr.T("git_no_tags"), tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.ttop+i < len(gp.tags); i++ {
 		idx := gp.ttop + i
@@ -768,20 +768,20 @@ func (s *state) gitLayoutTags(gtx layout.Context, top, w int, text gitTextFn, bu
 		y := top + i*rowH
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.tsel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		zone(row, func() { gp.tsel = idx })
 		kind := s.tr.T("git_tag_light")
 		if tg.Annotated {
 			kind = s.tr.T("git_tag_annotated_short")
 		}
-		text(pad, y, w/4, tg.Name, colText)
-		text(pad+w/4, y, gtx.Dp(90), kind, colDim)
-		text(pad+w/4+gtx.Dp(96), y, gtx.Dp(70), tg.Hash, colLabel)
-		text(pad+w/4+gtx.Dp(172), y, w-w/4-gtx.Dp(180)-pad, tg.Subject, colText)
+		text(pad, y, w/4, tg.Name, tok().Text)
+		text(pad+w/4, y, gtx.Dp(90), kind, tok().TextSecondary)
+		text(pad+w/4+gtx.Dp(96), y, gtx.Dp(70), tg.Hash, tok().Symbol)
+		text(pad+w/4+gtx.Dp(172), y, w-w/4-gtx.Dp(180)-pad, tg.Subject, tok().Text)
 	}
 	by := top + vis*rowH
-	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := button(pad, by, s.tr.T("git_btn_new_tag"), true, s.gitNewTag)
 	x = button(x, by, s.tr.T("git_btn_delete_branch"), len(gp.tags) > 0, s.gitDeleteTag)
 	button(x, by, s.tr.T("git_btn_push_tags"), true, s.gitPushTags)
@@ -794,7 +794,7 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 	vis := gp.visibleRows()
 	gp.stop = min(max(gp.stop, 0), max(len(gp.stashes)-vis, 0))
 	if len(gp.stashes) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_stashes"), colDim)
+		text(pad, top, w-2*pad, s.tr.T("git_no_stashes"), tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.stop+i < len(gp.stashes); i++ {
 		idx := gp.stop + i
@@ -802,14 +802,14 @@ func (s *state) gitLayoutStash(gtx layout.Context, top, w int, text gitTextFn, b
 		y := top + i*rowH
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.ssel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		zone(row, func() { gp.ssel = idx })
-		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", colLabel)
-		text(pad+gtx.Dp(86), y, w-gtx.Dp(94)-pad, st.Message, colText)
+		text(pad, y, gtx.Dp(80), "stash@{"+itoa(st.Index)+"}", tok().Symbol)
+		text(pad+gtx.Dp(86), y, w-gtx.Dp(94)-pad, st.Message, tok().Text)
 	}
 	by := top + vis*rowH
-	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	has := len(gp.stashes) > 0
 	x := button(pad, by, s.tr.T("git_btn_stash_new"), true, s.gitStashNew)
 	x = button(x, by, s.tr.T("git_btn_stash_apply"), has, func() { s.gitStashOp("apply") })
@@ -824,7 +824,7 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 	vis := gp.visibleRows()
 	gp.mtop = min(max(gp.mtop, 0), max(len(gp.mods)-vis, 0))
 	if len(gp.mods) == 0 {
-		text(pad, top, w-2*pad, s.tr.T("git_no_modules"), colDim)
+		text(pad, top, w-2*pad, s.tr.T("git_no_modules"), tok().TextSecondary)
 	}
 	for i := 0; i < vis && gp.mtop+i < len(gp.mods); i++ {
 		idx := gp.mtop + i
@@ -832,25 +832,25 @@ func (s *state) gitLayoutModules(gtx layout.Context, top, w int, text gitTextFn,
 		y := top + i*rowH
 		row := image.Rect(0, y, w, y+rowH)
 		if idx == gp.msel {
-			fill(gtx, row, colSel)
+			fill(gtx, row, tok().Selection)
 		}
 		zone(row, func() { gp.msel = idx })
-		state, col := s.tr.T("git_mod_ok"), colDim
+		state, col := s.tr.T("git_mod_ok"), tok().TextSecondary
 		switch m.State {
 		case "uninit":
-			state, col = s.tr.T("git_mod_uninit"), colLabel
+			state, col = s.tr.T("git_mod_uninit"), tok().Symbol
 		case "modified":
-			state, col = s.tr.T("git_mod_modified"), colLabel
+			state, col = s.tr.T("git_mod_modified"), tok().Symbol
 		case "conflict":
-			state, col = s.tr.T("git_mod_conflict"), colLabel
+			state, col = s.tr.T("git_mod_conflict"), tok().Symbol
 		}
-		text(pad, y, w/3, m.Path, colText)
+		text(pad, y, w/3, m.Path, tok().Text)
 		text(pad+w/3, y, gtx.Dp(120), state, col)
-		text(pad+w/3+gtx.Dp(126), y, gtx.Dp(100), m.Hash[:min(len(m.Hash), 8)], colLabel)
-		text(pad+w/3+gtx.Dp(232), y, w-w/3-gtx.Dp(240)-pad, m.Desc, colDim)
+		text(pad+w/3+gtx.Dp(126), y, gtx.Dp(100), m.Hash[:min(len(m.Hash), 8)], tok().Symbol)
+		text(pad+w/3+gtx.Dp(232), y, w-w/3-gtx.Dp(240)-pad, m.Desc, tok().TextSecondary)
 	}
 	by := top + vis*rowH
-	fill(gtx, image.Rect(0, by, w, by+1), colBorder)
+	fill(gtx, image.Rect(0, by, w, by+1), tok().Border)
 	x := button(pad, by, s.tr.T("git_btn_mod_update"), true, func() { s.gitSubmodules(false) })
 	x = button(x, by, s.tr.T("git_btn_mod_update_all"), true, func() { s.gitSubmodules(true) })
 	x = button(x, by, s.tr.T("git_btn_mod_add"), true, s.gitSubmoduleAdd)

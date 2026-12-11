@@ -243,21 +243,21 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 	s.memmapEvents(gtx)
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	mmFill(gtx, image.Rectangle{Max: size}, colBg)
+	mmFill(gtx, image.Rectangle{Max: size}, tok().Base)
 	panelSem(s.tr.T("a11y_panel_memmap"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &mm.tag)
 
 	// The header: the title, the banking chips and the legend.
-	mmFill(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), colBar)
+	mmFill(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), tok().Chrome)
 	title := s.tr.T("memmap_title")
-	mm.text(gtx, s.th, pad, 1, W/4, title, colText)
+	mm.text(gtx, s.th, pad, 1, W/4, title, tok().Text)
 	mm.chips = mm.chips[:0]
 	x := pad + (len([]rune(title))+2)*mm.cw
 	chip := func(label string, act func()) {
 		w := (len([]rune(label)) + 2) * mm.cw
 		r := image.Rect(x, 1, x+w, rh+1)
-		mmFill(gtx, r, colSel)
-		mm.text(gtx, s.th, x+mm.cw, 1, w, label, colAccent)
+		mmFill(gtx, r, tok().Selection)
+		mm.text(gtx, s.th, x+mm.cw, 1, w, label, tok().Accent)
 		mm.chips = append(mm.chips, zone{r, act})
 		x += w + mm.cw/2
 	}
@@ -282,7 +282,7 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 			if lx < x+mm.cw {
 				break
 			}
-			mm.text(gtx, s.th, lx, 1, w, name, colDim)
+			mm.text(gtx, s.th, lx, 1, w, name, tok().TextSecondary)
 			sq := gtx.Dp(8)
 			mmFill(gtx, image.Rect(lx-sq-gtx.Dp(2), 1+(rh-sq)/2, lx-gtx.Dp(2), 1+(rh-sq)/2+sq), kindColour(k))
 			lx -= sq + gtx.Dp(10)
@@ -291,8 +291,8 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 
 	if m == nil {
 		msg := s.tr.T("memmap_no_build")
-		mm.text(gtx, s.th, pad, barY, W-2*pad, msg, colDim)
-		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, colDim)
+		mm.text(gtx, s.th, pad, barY, W-2*pad, msg, tok().TextSecondary)
+		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, tok().TextSecondary)
 		return layout.Dimensions{Size: size}
 	}
 
@@ -310,7 +310,7 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 		}
 		rr := image.Rect(mm.xOf(r.Start, rom), rom.Min.Y, max(mm.xOf(r.End, rom), mm.xOf(r.Start, rom)+1), rom.Max.Y)
 		mmFill(gtx, rr, colMMRom)
-		mm.text(gtx, s.th, rr.Min.X+2, rom.Min.Y-(rh-romH)/2, rr.Dx()-2, s.romName(r.ID), colBg)
+		mm.text(gtx, s.th, rr.Min.X+2, rom.Min.Y-(rh-romH)/2, rr.Dx()-2, s.romName(r.ID), tok().Base)
 	}
 	if m.VIC.End > mm.lo && m.VIC.Start < mm.hi {
 		vr := image.Rect(mm.xOf(m.VIC.Start, vic), vic.Min.Y, max(mm.xOf(m.VIC.End, vic), mm.xOf(m.VIC.Start, vic)+1), vic.Max.Y)
@@ -326,19 +326,19 @@ func (s *state) layoutMemmap(gtx layout.Context) layout.Dimensions {
 	first := (int64(mm.lo) + step - 1) / step * step
 	for a := first; a < int64(mm.hi); a += step {
 		tx := mm.xOf(uint32(a), mm.bar)
-		mmFill(gtx, image.Rect(tx, axisY-gap, tx+1, axisY), colDim)
+		mmFill(gtx, image.Rect(tx, axisY-gap, tx+1, axisY), tok().TextSecondary)
 		lbl := "$" + fmt.Sprintf("%04X", a)
-		mm.text(gtx, s.th, min(tx, W-pad-6*mm.cw), axisY, 7*mm.cw, lbl, colDim)
+		mm.text(gtx, s.th, min(tx, W-pad-6*mm.cw), axisY, 7*mm.cw, lbl, tok().TextSecondary)
 	}
 
 	// The info line: the hint, or the last message.
 	switch {
 	case mm.note != "":
-		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, colText)
+		mm.text(gtx, s.th, pad, infoY, W-2*pad, mm.note, tok().Text)
 	case m.Truncated:
-		mm.text(gtx, s.th, pad, infoY, W-2*pad, s.tr.T("memmap_truncated"), colError)
+		mm.text(gtx, s.th, pad, infoY, W-2*pad, s.tr.T("memmap_truncated"), tok().Error)
 	default:
-		mm.text(gtx, s.th, pad, infoY, W-2*pad, s.tr.T("memmap_hint"), colDim)
+		mm.text(gtx, s.th, pad, infoY, W-2*pad, s.tr.T("memmap_hint"), tok().TextSecondary)
 	}
 
 	s.drawTooltip(gtx, size)
@@ -358,7 +358,7 @@ func (s *state) drawOverview(gtx layout.Context, r image.Rectangle) {
 		mmFill(gtx, image.Rect(x0, r.Min.Y, max(x1, x0+1), r.Max.Y), colMMCollide)
 	}
 	vx0, vx1 := fullX(mm.lo, mm, r), fullX(mm.hi, mm, r)
-	mmFrame(gtx, image.Rect(vx0, r.Min.Y, max(vx1, vx0+3), r.Max.Y), 1, colText)
+	mmFrame(gtx, image.Rect(vx0, r.Min.Y, max(vx1, vx0+3), r.Max.Y), 1, tok().Text)
 }
 
 // fullX is the x of an address when the whole address space is drawn in r.
@@ -396,10 +396,10 @@ func (s *state) drawBar(gtx layout.Context, r image.Rectangle) {
 			mmFill(gtx, image.Rect(x0, r.Min.Y, x1, r.Min.Y+gtx.Dp(3)), colMMVIC)
 		}
 		if i == mm.hover {
-			mmFrame(gtx, sr, 1, colText)
+			mmFrame(gtx, sr, 1, tok().Text)
 		}
 		if x1-x0 > 6*mm.cw {
-			mm.text(gtx, s.th, x0+2, r.Min.Y+(r.Dy()-mm.rowH)/2, x1-x0-2, sg.Name, colBg)
+			mm.text(gtx, s.th, x0+2, r.Min.Y+(r.Dy()-mm.rowH)/2, x1-x0-2, sg.Name, tok().Base)
 		}
 	}
 	// Collisions on top, in red.
@@ -421,7 +421,7 @@ func (s *state) drawBar(gtx layout.Context, r image.Rectangle) {
 		c := kindColour(sg.Kind)
 		c.A = 0xa0
 		mmFill(gtx, gr, c)
-		mmFrame(gtx, gr, 2, colText)
+		mmFrame(gtx, gr, 2, tok().Text)
 	}
 }
 
@@ -501,15 +501,15 @@ func (s *state) drawTooltip(gtx layout.Context, panel image.Point) {
 	}
 	x, y = max(x, 0), max(y, 0)
 	r := image.Rect(x, y, x+bw, y+bh)
-	mmFill(gtx, r, colPopup)
-	mmFrame(gtx, r, 1, colBorder)
+	mmFill(gtx, r, tok().Overlay)
+	mmFrame(gtx, r, 1, tok().Border)
 	for i, l := range lines {
-		c := colText
+		c := tok().Text
 		if i > 0 {
-			c = colDim
+			c = tok().TextSecondary
 		}
 		if bad[i] {
-			c = colError
+			c = tok().Error
 		}
 		mm.text(gtx, s.th, x+pad, y+pad+i*mm.rowH, bw-pad, l, c)
 	}

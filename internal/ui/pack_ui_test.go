@@ -3,6 +3,7 @@ package ui
 import (
 	"io"
 	"os"
+	"pagezero/internal/theme"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -154,9 +155,14 @@ func TestSettingsDialogDetectAndSave(t *testing.T) {
 	if got := s.userSettings().Tools.Java; got != "/opt/java/bin/java" {
 		t.Errorf("java %q", got)
 	}
-	s.settingsToggle(1) // video
+	s.settingsToggle(2) // video
 	if !s.userSettings().Emulator.NTSC() {
 		t.Error("video not switched")
+	}
+	t.Cleanup(func() { theme.Use(nil) })
+	s.settingsToggle(1) // theme: the next one
+	if got := s.userSettings().UI.Theme; got != "pagezero-light" || tok().ID != got {
+		t.Errorf("theme %q, active %q", got, tok().ID)
 	}
 	s.settingsToggle(0) // language
 	if !s.isPolish() {

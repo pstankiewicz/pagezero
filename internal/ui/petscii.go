@@ -52,6 +52,7 @@ func (s *state) petsciiLang(od *openDoc) (pettext.Mode, string) {
 
 // styleEditor applies the window's text settings to one view of a document.
 func (s *state) styleEditor(e *view.Editor, od *openDoc) {
+	e.Style = tok().Editor
 	e.SetPixelFont(s.look.pixelFont)
 	lang, dialect := s.petsciiLang(od)
 	show := s.look.petsciiGlyphs && (lang == pettext.Basic || dialect == "64tass")
@@ -251,8 +252,8 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	head := gtx.Dp(30)
 	box := image.Rect(0, 0, petCols*cell, head+rows*cell)
 	box = box.Add(image.Pt((win.X-box.Dx())/2, gtx.Dp(40)))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 	gridR := image.Rect(box.Min.X, box.Min.Y+head, box.Max.X, box.Max.Y)
 	for _, pe := range areaS(gtx, &p.grid, gridR, pointer.Press|pointer.Move, pointer.CursorPointer, panelSem(s.cmdTitle(ide.CmdEditPetsciiPicker), s.tr.T("a11y_dialog"))) {
 		i := int(pe.Position.Y)/cell*petCols + int(pe.Position.X)/cell
@@ -275,9 +276,9 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	if p.sel >= 0 && p.sel < len(entries) {
 		title = entries[p.sel].Name
 	}
-	s.drawText(gtx, image.Pt(box.Min.X+gtx.Dp(8), box.Min.Y+gtx.Dp(6)), title, unit.Sp(13), colText, 0)
+	s.drawText(gtx, image.Pt(box.Min.X+gtx.Dp(8), box.Min.Y+gtx.Dp(6)), title, unit.Sp(13), tok().Text, 0)
 	m := op.Record(gtx.Ops)
-	paint.ColorOp{Color: colText}.Add(gtx.Ops)
+	paint.ColorOp{Color: tok().Text}.Add(gtx.Ops)
 	mat := m.Stop()
 	u := max(gtx.Dp(petUnit), 1)
 	pix := u * 8
@@ -285,7 +286,7 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 		x := gridR.Min.X + (i%petCols)*cell
 		y := gridR.Min.Y + (i/petCols)*cell
 		if i == p.sel {
-			fill(gtx, image.Rect(x, y, x+cell, y+cell), colSel)
+			fill(gtx, image.Rect(x, y, x+cell, y+cell), tok().Selection)
 		}
 		view.DrawCell(gtx, e.R, u, x+(cell-pix)/2, y+(cell-pix)/2, mat)
 	}

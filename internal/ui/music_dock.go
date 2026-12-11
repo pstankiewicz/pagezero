@@ -59,18 +59,18 @@ func (s *state) layoutSIDTab(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	for _, c := range snap.SID {
 		c := c
 		draw(func(row int) {
-			pp.text(0, row*d.rowH, 12*d.cw, s.tr.TF("sid_chip", map[string]any{"Addr": fmt.Sprintf("%04X", c.Addr)}), colAccent)
+			pp.text(0, row*d.rowH, 12*d.cw, s.tr.TF("sid_chip", map[string]any{"Addr": fmt.Sprintf("%04X", c.Addr)}), tok().Accent)
 			if c.Addr != 0xD400 {
-				pp.text(14*d.cw, row*d.rowH, r.Dx()-14*d.cw, s.tr.T("sid_chip_note"), colDim)
+				pp.text(14*d.cw, row*d.rowH, r.Dx()-14*d.cw, s.tr.T("sid_chip_note"), tok().TextSecondary)
 			}
 		})
 		for v := range c.Voices {
 			v := v
 			vc := c.Voices[v]
 			draw(func(row int) {
-				col := colText
+				col := tok().Text
 				if c.Changed[v*7] || c.Changed[v*7+1] || c.Changed[v*7+4] {
-					col = colAccent
+					col = tok().Accent
 				}
 				gate := "-"
 				if vc.Gate {
@@ -120,7 +120,7 @@ func (s *state) layoutSIDTab(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			pp.text(0, row*d.rowH, r.Dx(), s.tr.TF("sid_filter_regs", map[string]any{
 				"Cutoff": f.Cutoff, "Res": f.Resonance, "Modes": strings.Join(modes, "+"),
 				"Routed": strings.Join(routed, "+"), "Vol": f.Volume,
-			}), colText)
+			}), tok().Text)
 		})
 	}
 	// The player's time.
@@ -128,19 +128,19 @@ func (s *state) layoutSIDTab(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	draw(func(row int) {
 		play, ok := s.playEntry()
 		if !ok {
-			pp.text(0, row*d.rowH, r.Dx(), s.tr.T("sid_no_play"), colDim)
+			pp.text(0, row*d.rowH, r.Dx(), s.tr.T("sid_no_play"), tok().TextSecondary)
 			return
 		}
 		ds := s.dbgStatus
 		m := ds.Measure
 		text := s.tr.TF("sid_player_measure", map[string]any{"Addr": fmt.Sprintf("%04X", play)})
 		w := (len([]rune(text)) + 2) * d.cw
-		pp.text(0, row*d.rowH, w, text, colText)
+		pp.text(0, row*d.rowH, w, text, tok().Text)
 		if m.Target.Entry == play && m.Done && m.Err == "" && len(m.Result.Samples) > 0 && !m.Cancelled {
 			c := m.Avg(ds.Timing)
-			pp.text(w, row*d.rowH, 60*d.cw, s.tr.TF("sid_player_cost", costData(c)), colAccent)
+			pp.text(w, row*d.rowH, 60*d.cw, s.tr.TF("sid_player_cost", costData(c)), tok().Accent)
 		} else if m.Running && m.Target.Entry == play {
-			pp.text(w, row*d.rowH, 60*d.cw, s.tr.T("sid_player_running"), colDim)
+			pp.text(w, row*d.rowH, 60*d.cw, s.tr.T("sid_player_running"), tok().TextSecondary)
 		}
 		r := image.Rect(0, row*d.rowH, w, (row+1)*d.rowH)
 		pp.zone(r, func() { s.startMeasure(ide.MeasureTarget{Name: "play", Entry: play}) })

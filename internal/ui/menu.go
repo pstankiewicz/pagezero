@@ -328,7 +328,8 @@ func (s *state) initMenu() {
 			return join(cmds(ide.CmdViewPalette, ide.CmdViewExplorer, ide.CmdToggleProblems, ide.CmdTogglePreview, ide.CmdPreviewOptimize, ide.CmdToggleDebugDock, ide.CmdToggleMemMap, ide.CmdToggleHelp), sepItem,
 				cmds(ide.CmdViewSplitRight, ide.CmdViewSplitDown, ide.CmdViewCloseGroup), sepItem,
 				cmds(ide.CmdViewFold, ide.CmdViewUnfold, ide.CmdViewFoldAll, ide.CmdViewUnfoldAll, ide.CmdViewMinimap, ide.CmdViewWordWrap, ide.CmdViewAsmInfo, ide.CmdViewGitMarkers, ide.CmdViewInlayHints, ide.CmdViewCoverage, ide.CmdViewPixelFont, ide.CmdViewPetsciiGlyphs), sepItem,
-				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl), sepItem,
+				cmds(ide.CmdViewLanguageEn, ide.CmdViewLanguagePl),
+				[]menuItem{{label: s.tr.T("menu_theme"), sub: s.themeItems}}, sepItem,
 				[]menuItem{{label: s.tr.T("menu_sid"), sub: func() []menuItem {
 					return cmds(ide.CmdToggleSID, ide.CmdSIDPlayPause, ide.CmdSIDStop, ide.CmdSIDHVSC, ide.CmdSIDKeyboard)
 				}}}, sepItem,
@@ -753,6 +754,9 @@ func (s *state) itemChecked(it menuItem) bool {
 		return s.inlay
 	case ide.CmdViewCoverage:
 		return !s.keep.covHide
+	case ide.CmdThemePageZeroDark, ide.CmdThemePageZeroLight, ide.CmdThemeSolarizedDark, ide.CmdThemeSolarizedLight,
+		ide.CmdThemeGruvboxDark, ide.CmdThemeNord, ide.CmdThemeC64:
+		return themeOf(it.cmd) == tok()
 	case ide.CmdViewLanguageEn:
 		return s.langIs("en")
 	case ide.CmdViewLanguagePl:
@@ -790,7 +794,7 @@ func (s *state) itemChecked(it menuItem) bool {
 // scrollArrow paints a strip of a menu with a small triangle pointing up or
 // down: there are more rows that way.
 func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
-	fill(gtx, r, colPopup)
+	fill(gtx, r, tok().Overlay)
 	cx, cy := float32(r.Min.X+r.Dx()/2), float32(r.Min.Y+r.Dy()/2)
 	u := float32(gtx.Dp(4))
 	var p clip.Path
@@ -805,7 +809,7 @@ func scrollArrow(gtx layout.Context, r image.Rectangle, up bool) {
 		p.LineTo(f32.Pt(cx, cy+u/2))
 	}
 	p.Close()
-	paint.FillShape(gtx.Ops, colDim, clip.Outline{Path: p.End()}.Op())
+	paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Outline{Path: p.End()}.Op())
 }
 
 // layoutMenuBar draws the bar and returns its height.
@@ -816,8 +820,8 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(menuBarDp)
-	fill(gtx, image.Rect(0, 0, w, h), colBar)
-	fill(gtx, image.Rect(0, h-1, w, h), colBorder)
+	fill(gtx, image.Rect(0, 0, w, h), tok().Chrome)
+	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	pad := gtx.Dp(10)
 	x := gtx.Dp(4)
 	for i, title := range m.titles {
@@ -858,13 +862,13 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	for i, title := range m.titles {
 		r := m.rects[i]
 		areaOpS(gtx, m.hits[i], r, pointer.CursorDefault, sem{role: roleButton, label: title, desc: s.tr.T("a11y_menu"), selected: m.open == i})
-		bg := colBar
+		bg := tok().Chrome
 		if m.open == i || m.hot == i {
-			bg = colSel
+			bg = tok().Selection
 			m.litTitles = append(m.litTitles, i)
 		}
 		fill(gtx, r, bg)
-		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, colText, 0)
+		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, tok().Text, 0)
 	}
 	return h
 }
@@ -1047,8 +1051,8 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
 	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
 	p.lit = p.lit[:0]
 	for i, it := range p.items {
@@ -1057,18 +1061,18 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 			continue
 		}
 		if it.sep {
-			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), colBorder)
+			fill(gtx, image.Rect(box.Min.X+pad/2, r.Min.Y+sepH/2, box.Max.X-pad/2, r.Min.Y+sepH/2+1), tok().Border)
 			continue
 		}
 		enabled := s.enabledItem(it)
 		areaOpS(gtx, p.hits[i], r, pointer.CursorDefault, s.itemSem(it, enabled))
 		if p.sel == i && enabled {
-			fill(gtx, r, colSel)
+			fill(gtx, r, tok().Selection)
 			p.lit = append(p.lit, i)
 		}
-		c := colText
+		c := tok().Text
 		if !enabled {
-			c = colDim
+			c = tok().TextSecondary
 		}
 		ty := r.Min.Y + s.vcenter(gtx, menuTextSp, rowH)
 		if s.itemChecked(it) {
@@ -1080,7 +1084,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		if it.cmd != "" {
 			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)
-				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, colDim, 0)
+				s.drawText(gtx, image.Pt(r.Max.X-pad+gtx.Dp(3)-sw, ty), sc, menuTextSp, tok().TextSecondary, 0)
 			}
 		}
 		if it.sub != nil {

@@ -92,11 +92,11 @@ func (s *state) setUILanguage(tag string, save bool) {
 	s.langSig = s.settingsSig()
 }
 
-// languageRecheck follows an edit of "[ui] language" in the settings file
-// made while the app runs (it is called when the window gets the focus). The
-// -lang option wins over the file, so then nothing changes.
+// languageRecheck follows an edit of "[ui] language" and "[ui] theme" in the
+// settings file made while the app runs (it is called when the window gets
+// the focus). The -lang option wins over the file's language.
 func (s *state) languageRecheck() {
-	if s.cfg == nil || s.langPinned {
+	if s.cfg == nil {
 		return
 	}
 	sig := s.settingsSig()
@@ -106,6 +106,10 @@ func (s *state) languageRecheck() {
 	s.langSig = sig
 	set, _, err := settings.Load(s.cfg.SettingsPath())
 	if err != nil {
+		return
+	}
+	s.applyTheme(set.UI.Theme, false) // "[ui] theme" edited by hand
+	if s.langPinned {
 		return
 	}
 	tr, err := i18n.New(i18n.Choose("", set.UI.Language))

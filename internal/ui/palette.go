@@ -336,13 +336,13 @@ func (s *state) layoutPalette(gtx layout.Context) {
 	}
 	box := image.Rect((win.X-boxW)/2, gtx.Dp(40), (win.X+boxW)/2, gtx.Dp(40)+boxH)
 	_ = areaS(gtx, &p.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("a11y_palette")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 
 	// The input.
 	in := image.Rect(box.Min.X+pad, box.Min.Y+gtx.Dp(4), box.Max.X-pad, box.Min.Y+inputH-gtx.Dp(4))
-	fill(gtx, in, colBg)
-	outline(gtx, in, colFocus)
+	fill(gtx, in, tok().Base)
+	outline(gtx, in, tok().Focus)
 	func() {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(8), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
@@ -359,8 +359,8 @@ func (s *state) layoutPalette(gtx layout.Context) {
 		}
 		p.ed.SemanticLabel = s.tr.T("a11y_palette")
 		m := material.Editor(s.th, &p.ed, hint)
-		m.TextSize, m.Color = palTextSp, colText
-		m.HintColor = colDim
+		m.TextSize, m.Color = palTextSp, tok().Text
+		m.HintColor = tok().TextSecondary
 		m.Layout(g)
 	}()
 
@@ -382,7 +382,7 @@ func (s *state) layoutPalette(gtx layout.Context) {
 				msg = s.tr.T("too_large_to_index")
 			}
 		}
-		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, palTextSp, rowH)), msg, palTextSp, colDim, 0)
+		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, palTextSp, rowH)), msg, palTextSp, tok().TextSecondary, 0)
 		return
 	}
 	for i := 0; i < nrows; i++ {
@@ -403,28 +403,28 @@ func (s *state) layoutPalette(gtx layout.Context) {
 			}
 		}
 		if idx == p.sel {
-			fill(gtx, r, colSel)
+			fill(gtx, r, tok().Selection)
 		}
-		c := colText
+		c := tok().Text
 		if !it.enabled {
-			c = colDim
+			c = tok().TextSecondary
 		}
 		ty := y + s.vcenter(gtx, palTextSp, rowH)
 		sw := 0
 		if it.shortcut != "" {
 			sw = s.textW(gtx, it.shortcut, tabTextSp)
-			s.drawText(gtx, image.Pt(r.Max.X-pad-sw, y+s.vcenter(gtx, tabTextSp, rowH)), it.shortcut, tabTextSp, colDim, 0)
+			s.drawText(gtx, image.Pt(r.Max.X-pad-sw, y+s.vcenter(gtx, tabTextSp, rowH)), it.shortcut, tabTextSp, tok().TextSecondary, 0)
 		}
 		if p.files {
 			dir, name := filepath.Split(it.title)
 			nw := s.drawText(gtx, image.Pt(r.Min.X+pad, ty), name, palTextSp, c, r.Dx()-2*pad)
-			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, colDim, r.Dx()-2*pad-nw-gtx.Dp(8))
+			s.drawText(gtx, image.Pt(r.Min.X+pad+nw+gtx.Dp(8), ty), dir, tabTextSp, tok().TextSecondary, r.Dx()-2*pad-nw-gtx.Dp(8))
 		} else {
 			s.drawText(gtx, image.Pt(r.Min.X+pad, ty), it.title, palTextSp, c, r.Dx()-2*pad-sw-gtx.Dp(12))
 		}
 		y += rowH
 	}
 	if cut {
-		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.T("palette_index_cut"), tabTextSp, colDim, box.Dx()-2*pad)
+		s.drawText(gtx, image.Pt(box.Min.X+pad, y+s.vcenter(gtx, tabTextSp, rowH)), s.tr.T("palette_index_cut"), tabTextSp, tok().TextSecondary, box.Dx()-2*pad)
 	}
 }

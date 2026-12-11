@@ -16,7 +16,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"pagezero/internal/editor/view"
 	"pagezero/internal/problems"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
@@ -231,7 +230,7 @@ func (p *problemsPanel) layout(gtx layout.Context, th *material.Theme, tx panelT
 	p.top = min(max(p.top, 0), max(l.Len()-panelRows, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	st := view.DefaultStyle
+	st := tok().Editor
 	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
 	panelSem(tx.Title, tx.Panel).add(gtx.Ops)

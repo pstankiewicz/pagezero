@@ -26,16 +26,6 @@ import (
 // hit is the tag of a pointer area.
 type hit struct{ _ byte }
 
-var (
-	colHover   = color.NRGBA{R: 0x2c, G: 0x31, B: 0x3b, A: 0xff}
-	colPopup   = color.NRGBA{R: 0x21, G: 0x25, B: 0x2b, A: 0xff}
-	colBorder  = color.NRGBA{R: 0x3a, G: 0x3f, B: 0x4b, A: 0xff}
-	colScrim   = color.NRGBA{A: 0x70}
-	colTabIdle = color.NRGBA{R: 0x23, G: 0x27, B: 0x2e, A: 0xff}
-	colFocus   = color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}
-	colAccentB = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
-)
-
 // area registers a pointer area at r (window coordinates of the current
 // transform) for the tag and returns the events of the kinds asked for.
 // Positions are relative to r.Min. Call it where the area is to be drawn:
@@ -113,14 +103,14 @@ const (
 func buttonColors(look btnLook, hover bool) (bg, fg, frame color.NRGBA) {
 	switch look {
 	case btnOff:
-		return color.NRGBA{}, colDim, colHover
+		return color.NRGBA{}, tok().TextSecondary, tok().Hover
 	case btnPrimary:
-		bg, fg, frame = colAccentB, colText, colAccentB
+		bg, fg, frame = tok().AccentFill, tok().Text, tok().AccentFill
 	default:
-		bg, fg, frame = colHover, colText, colBorder
+		bg, fg, frame = tok().Hover, tok().Text, tok().Border
 	}
 	if hover {
-		frame = colFocus
+		frame = tok().Focus
 	}
 	return bg, fg, frame
 }

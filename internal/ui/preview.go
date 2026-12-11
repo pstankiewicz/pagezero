@@ -662,7 +662,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	p.top = min(max(p.top, 0), max(p.rows()-previewRows, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	st := view.DefaultStyle
+	st := tok().Editor
 	paint.FillShape(gtx.Ops, st.Background, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, st.Gutter, clip.Rect{Max: image.Pt(size.X, p.headerH)}.Op())
 	panelSem(s.tr.T("a11y_panel_preview"), s.tr.T("a11y_panel")).add(gtx.Ops)
@@ -851,7 +851,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 // result of the last build.
 func (s *state) previewStatus() (string, color.NRGBA) {
 	p := &s.prev
-	st := view.DefaultStyle
+	st := tok().Editor
 	dim, errc := st.GutterText, st.Kinds[syntax.Error]
 	if p.cmp {
 		switch {

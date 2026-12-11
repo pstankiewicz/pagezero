@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"pagezero/internal/debugger"
-	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
 )
 
@@ -105,11 +104,11 @@ func (s *state) layoutRegsTitle(pp *dockPainter, pad int) {
 	dbg := s.ctl.Debug()
 	switch {
 	case d.have && d.snap.DriveUnit != 0:
-		pp.cols(pad, 0, 0, s.tr.TF("dbg_regs_drive", map[string]any{"Unit": d.snap.DriveUnit}), view.DefaultStyle.DriveArrow)
+		pp.cols(pad, 0, 0, s.tr.TF("dbg_regs_drive", map[string]any{"Unit": d.snap.DriveUnit}), tok().Editor.DriveArrow)
 	case dbg != nil && dbg.DriveDebug():
-		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_computer"), colAccent)
+		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_computer"), tok().Accent)
 	default:
-		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), colAccent)
+		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), tok().Accent)
 	}
 }
 
@@ -130,23 +129,23 @@ func (s *state) layoutDriveRegisters(pp *dockPainter, pad int) {
 		{"SP", fmt.Sprintf("$%02X  %3d", regs.SP, regs.SP), ch.SP},
 	}
 	for i, rg := range rows {
-		c := colText
+		c := tok().Text
 		if rg.changed {
-			c = colChanged
+			c = tok().Changed
 		}
-		pp.cols(pad, i+1, 0, rg.name, colDim)
+		pp.cols(pad, i+1, 0, rg.name, tok().TextSecondary)
 		pp.cols(pad, i+1, 3, rg.val, c)
 	}
 	row := len(rows) + 1
-	pp.cols(pad, row, 0, "P", colDim)
+	pp.cols(pad, row, 0, "P", tok().TextSecondary)
 	for i, f := range flagBits {
-		c := colDim
+		c := tok().TextSecondary
 		set := regs.P&f.mask != 0
 		if set {
-			c = colText
+			c = tok().Text
 		}
 		if ch.Flags&f.mask != 0 {
-			c = colChanged
+			c = tok().Changed
 		}
 		ch1 := string(f.ch)
 		if !set && f.ch != '-' {
@@ -154,9 +153,9 @@ func (s *state) layoutDriveRegisters(pp *dockPainter, pad int) {
 		}
 		pp.cols(pad, row, 3+i*2, ch1, c)
 	}
-	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), colDim)
-	pp.cols(pad, row+1, 0, s.tr.T("dbg_target_drive_ro"), colDim)
+	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), tok().TextSecondary)
+	pp.cols(pad, row+1, 0, s.tr.T("dbg_target_drive_ro"), tok().TextSecondary)
 	if st := d.snapStop(); st != nil {
-		pp.cols(pad, row+2, 0, s.stopText(st), colDim)
+		pp.cols(pad, row+2, 0, s.stopText(st), tok().TextSecondary)
 	}
 }

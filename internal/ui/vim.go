@@ -762,7 +762,7 @@ func (s *state) vimStatusLeft(gtx layout.Context, m *vim.Machine) (layout.Dimens
 	dims := lb.Layout(gtx)
 	x := min(s.textW(gtx, line[:at], shellTextSp), max(gtx.Constraints.Max.X-1, 0))
 	h := max(dims.Size.Y, gtx.Dp(14))
-	fill(gtx, image.Rect(x, 0, x+max(gtx.Dp(1), 1), h), colText)
+	fill(gtx, image.Rect(x, 0, x+max(gtx.Dp(1), 1), h), tok().Text)
 	return dims, true
 }
 

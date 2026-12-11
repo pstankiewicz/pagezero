@@ -643,22 +643,22 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 	e := &s.exp
 	e.org = org
 	size := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: size}, colBar)
+	fill(gtx, image.Rectangle{Max: size}, tok().Chrome)
 	hh := gtx.Dp(26)
-	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, colDim, size.X-gtx.Dp(16))
+	s.drawText(gtx, image.Pt(gtx.Dp(10), s.vcenter(gtx, expTextSp, hh)), strings.ToUpper(s.tr.T("explorer_title")), expTextSp, tok().TextSecondary, size.X-gtx.Dp(16))
 
 	if e.root == nil {
 		msg := s.tr.T("explorer_empty")
-		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, colDim, size.X-gtx.Dp(20))
+		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, tok().TextSecondary, size.X-gtx.Dp(20))
 		btn := image.Rect(gtx.Dp(10), hh+gtx.Dp(34), size.X-gtx.Dp(10), hh+gtx.Dp(60))
 		for _, pe := range areaS(gtx, &e.openBtn, btn, pointer.Press, pointer.CursorPointer, btnSem(s.cmdTitle(ide.CmdFileOpenFolder))) {
 			if pe.Kind == pointer.Press {
 				s.runCommand(ide.CmdFileOpenFolder)
 			}
 		}
-		fill(gtx, btn, colAccentB)
+		fill(gtx, btn, tok().AccentFill)
 		label := s.cmdTitle(ide.CmdFileOpenFolder)
-		s.drawText(gtx, image.Pt(btn.Min.X+gtx.Dp(8), btn.Min.Y+s.vcenter(gtx, expTextSp, btn.Dy())), label, expTextSp, colText, btn.Dx()-gtx.Dp(16))
+		s.drawText(gtx, image.Pt(btn.Min.X+gtx.Dp(8), btn.Min.Y+s.vcenter(gtx, expTextSp, btn.Dy())), label, expTextSp, tok().Text, btn.Dx()-gtx.Dp(16))
 		return
 	}
 
@@ -776,19 +776,19 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		r := image.Rect(0, y, size.X, y+rowH)
 		semOnly(gtx, r, s.treeRowSem(rw.n, rw.n == e.sel || e.multi[rw.n]))
 		if rw.n == e.sel || e.multi[rw.n] {
-			c := colHover
+			c := tok().Hover
 			if focused {
-				c = colSel
+				c = tok().Selection
 			}
 			fill(gtx, r, c)
 		}
 		x := gtx.Dp(6) + rw.depth*indent
-		fg := colText
+		fg := tok().Text
 		if rw.n.dim {
-			fg = colDim
+			fg = tok().TextSecondary
 		}
 		if rw.n.dir {
-			chevron(gtx, image.Rect(x, y, x+chev, y+rowH), rw.n.open, colDim)
+			chevron(gtx, image.Rect(x, y, x+chev, y+rowH), rw.n.open, tok().TextSecondary)
 		}
 		x += chev + gtx.Dp(2)
 		ic := image.Rect(x, y+(rowH-chev)/2, x+chev, y+(rowH+chev)/2)
@@ -814,13 +814,13 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		}
 		w := s.drawText(gtx, image.Pt(x, y+s.vcenter(gtx, expTextSp, rowH)), label, expTextSp, fg, size.X-x-gtx.Dp(4))
 		if e.drag.active && rw.n == e.drag.over {
-			outline(gtx, r, colFocus)
+			outline(gtx, r, tok().Focus)
 		}
 		if rw.n.loading && rw.n.dir {
-			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "…", expTextSp, colDim, 0)
+			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "…", expTextSp, tok().TextSecondary, 0)
 		}
 		if rw.n.err != nil && rw.n.dir {
-			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "!", expTextSp, colError, 0)
+			s.drawText(gtx, image.Pt(x+w+gtx.Dp(6), y+s.vcenter(gtx, expTextSp, rowH)), "!", expTextSp, tok().Error, 0)
 		}
 	}
 }

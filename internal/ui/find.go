@@ -496,19 +496,19 @@ func (s *state) barControl(gtx layout.Context, h *hit, r image.Rectangle, label,
 			clicked = true
 		}
 	}
-	bg := colTabIdle
+	bg := tok().Raised
 	if on {
-		bg = colAccentB
+		bg = tok().AccentFill
 	}
 	fill(gtx, r, bg)
 	if on {
-		outline(gtx, r, colFocus)
+		outline(gtx, r, tok().Focus)
 	} else {
-		outline(gtx, r, colBorder)
+		outline(gtx, r, tok().Border)
 	}
-	c := colText
+	c := tok().Text
 	if !enabled {
-		c = colDim
+		c = tok().TextSecondary
 	}
 	w := s.textW(gtx, label, findBtnSp)
 	s.drawText(gtx, image.Pt(r.Min.X+(r.Dx()-w)/2, r.Min.Y+s.vcenter(gtx, findBtnSp, r.Dy())), label, findBtnSp, c, r.Dx())
@@ -517,20 +517,20 @@ func (s *state) barControl(gtx layout.Context, h *hit, r image.Rectangle, label,
 
 // barInput draws a single-line editor in r.
 func (s *state) barInput(gtx layout.Context, ed *widget.Editor, r image.Rectangle, hint string, bad bool) {
-	fill(gtx, r, colBg)
+	fill(gtx, r, tok().Base)
 	if bad {
-		outline(gtx, r, colError)
+		outline(gtx, r, tok().Error)
 	} else if gtx.Focused(ed) {
-		outline(gtx, r, colFocus)
+		outline(gtx, r, tok().Focus)
 	} else {
-		outline(gtx, r, colBorder)
+		outline(gtx, r, tok().Border)
 	}
 	defer op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 	g := gtx
 	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(4))))
 	ed.SemanticLabel = hint
 	m := material.Editor(s.th, ed, hint)
-	m.TextSize, m.Color, m.HintColor = findTextSp, colText, colDim
+	m.TextSize, m.Color, m.HintColor = findTextSp, tok().Text, tok().TextSecondary
 	m.Layout(g)
 }
 
@@ -552,8 +552,8 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	}
 	w := gtx.Constraints.Max.X
 	size := image.Pt(w, h)
-	fill(gtx, image.Rectangle{Max: size}, colBar)
-	fill(gtx, image.Rect(0, 0, w, 1), colBorder)
+	fill(gtx, image.Rectangle{Max: size}, tok().Chrome)
+	fill(gtx, image.Rect(0, 0, w, 1), tok().Border)
 
 	if b.focusFind {
 		b.focusFind = false
@@ -661,7 +661,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	// The status on the right of the row: count or the error.
-	msg, mc := s.countText(), colDim
+	msg, mc := s.countText(), tok().TextSecondary
 	if b.files {
 		msg = s.filesSummary()
 	}
@@ -669,7 +669,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		msg = b.note
 	}
 	if b.errMsg != "" {
-		msg, mc = b.errMsg, colError
+		msg, mc = b.errMsg, tok().Error
 	}
 	mw := min(s.textW(gtx, msg, findBtnSp), w/3)
 	s.drawText(gtx, image.Pt(x-mw, s.vcenter(gtx, findBtnSp, rowH)), msg, findBtnSp, mc, mw)

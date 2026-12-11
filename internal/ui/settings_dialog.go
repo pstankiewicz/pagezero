@@ -24,6 +24,7 @@ import (
 const (
 	setTool = iota
 	setLang
+	setTheme
 	setVideo
 	setWarp
 	setFastGuest
@@ -58,7 +59,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
 	for _, k := range settings.ToolKeys {
 		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
 	}
@@ -159,6 +160,10 @@ func (s *state) settingsToggle(i int) {
 		s.setUILanguage(tag, true)
 		st.note = ""
 		return
+	case setTheme:
+		s.applyTheme(nextThemeID(tok().ID), true)
+		st.note = ""
+		return
 	case setVideo:
 		v := "ntsc"
 		if !st.set.Emulator.NTSC() {
@@ -187,6 +192,8 @@ func (s *state) settingsLabel(r setRow) string {
 	switch r.kind {
 	case setLang:
 		return s.tr.T("settings_language")
+	case setTheme:
+		return s.tr.T("settings_theme")
 	case setVideo:
 		return s.tr.T("settings_video")
 	case setWarp:
@@ -222,6 +229,8 @@ func (s *state) settingsValue(r setRow) string {
 			return "Polski"
 		}
 		return "English"
+	case setTheme:
+		return s.themeName(tok())
 	case setVideo:
 		if st.set.Emulator.NTSC() {
 			return "NTSC"
@@ -255,7 +264,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &st.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 
 	if st.focus {
@@ -305,12 +314,12 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &st.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, colText, innerW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("settings_title"), titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
 
 	labelW := gtx.Dp(110)
@@ -324,7 +333,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		r := st.rows[i]
 		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
 		if i == st.sel {
-			fill(gtx, rr, colSel)
+			fill(gtx, rr, tok().Selection)
 		}
 		right := box.Max.X - pad
 		if r.kind == setTool {
@@ -335,8 +344,8 @@ func (s *state) layoutSettings(gtx layout.Context) {
 					gtx.Execute(op.InvalidateCmd{})
 				}
 			}
-			fill(gtx, dr, colHover)
-			s.drawText(gtx, image.Pt(dr.Min.X+gtx.Dp(10), y+s.vcenter(gtx, bodySp, rowH)), detLabel, bodySp, colText, 0)
+			fill(gtx, dr, tok().Hover)
+			s.drawText(gtx, image.Pt(dr.Min.X+gtx.Dp(10), y+s.vcenter(gtx, bodySp, rowH)), detLabel, bodySp, tok().Text, 0)
 			right = dr.Min.X - gap
 		}
 		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer,
@@ -350,16 +359,16 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			}
 		}
 		ty := y + s.vcenter(gtx, bodySp, rowH)
-		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, colText, labelW)
-		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, colDim, right-(x0+labelW+gap))
+		s.drawText(gtx, image.Pt(x0, ty), s.settingsLabel(r), bodySp, tok().Text, labelW)
+		s.drawText(gtx, image.Pt(x0+labelW+gap, ty), s.settingsValue(r), bodySp, tok().TextSecondary, right-(x0+labelW+gap))
 		y += rowH
 	}
 	y += gap
 
 	// The field of the selected program.
 	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
-	fill(gtx, in, colBg)
-	outline(gtx, in, colFocus)
+	fill(gtx, in, tok().Base)
+	outline(gtx, in, tok().Focus)
 	func() {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
@@ -368,12 +377,12 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			st.ed.SemanticLabel = s.settingsLabel(st.rows[st.sel])
 		}
 		m := material.Editor(s.th, &st.ed, "")
-		m.TextSize, m.Color = bodySp, colText
+		m.TextSize, m.Color = bodySp, tok().Text
 		m.Layout(g)
 	}()
 	y += fieldH + gap
 	if st.note != "" {
-		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, colDim, innerW)
+		s.drawText(gtx, image.Pt(x0, y), st.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 
@@ -395,11 +404,11 @@ func (s *state) layoutSettings(gtx layout.Context) {
 			return
 		}
 	}
-	fill(gtx, sr, colAccentB)
-	outline(gtx, sr, colFocus)
-	s.drawText(gtx, image.Pt(sr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), sl, bodySp, colText, 0)
-	fill(gtx, cr, colHover)
-	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, colText, 0)
+	fill(gtx, sr, tok().AccentFill)
+	outline(gtx, sr, tok().Focus)
+	s.drawText(gtx, image.Pt(sr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), sl, bodySp, tok().Text, 0)
+	fill(gtx, cr, tok().Hover)
+	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, tok().Text, 0)
 }
 
 func (s *state) isPolish() bool {

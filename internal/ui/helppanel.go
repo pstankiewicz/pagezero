@@ -210,8 +210,8 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	h.top = min(max(h.top, 0), max(len(h.lines)-helpRows, 0))
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: size}.Op())
-	paint.FillShape(gtx.Ops, colBar, clip.Rect{Max: image.Pt(size.X, headH)}.Op())
+	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
+	paint.FillShape(gtx.Ops, tok().Chrome, clip.Rect{Max: image.Pt(size.X, headH)}.Op())
 	panelSem(s.tr.T("a11y_panel_help"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, h)
 
@@ -233,8 +233,8 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lbl := s.tr.T("help_insert_example")
 		insW = (len([]rune(lbl)) + 2) * h.cw
 		h.insBox = image.Rect(size.X-closeW-insW, 0, size.X-closeW, headH)
-		paint.FillShape(gtx.Ops, colSel, clip.Rect{Min: h.insBox.Min, Max: h.insBox.Max}.Op())
-		text(h.insBox.Min.X+h.cw, 0, insW, lbl, false, colAccent)
+		paint.FillShape(gtx.Ops, tok().Selection, clip.Rect{Min: h.insBox.Min, Max: h.insBox.Max}.Op())
+		text(h.insBox.Min.X+h.cw, 0, insW, lbl, false, tok().Accent)
 	} else {
 		h.insBox = image.Rectangle{}
 	}
@@ -243,19 +243,19 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lbl := s.tr.T("help_open_encyclopedia")
 		encW = (len([]rune(lbl)) + 2) * h.cw
 		h.encBox = image.Rect(size.X-closeW-insW-encW, 0, size.X-closeW-insW, headH)
-		paint.FillShape(gtx.Ops, colHover, clip.Rect{Min: h.encBox.Min, Max: h.encBox.Max}.Op())
-		text(h.encBox.Min.X+h.cw, 0, encW, lbl, false, colAccent)
+		paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: h.encBox.Min, Max: h.encBox.Max}.Op())
+		text(h.encBox.Min.X+h.cw, 0, encW, lbl, false, tok().Accent)
 	} else {
 		h.encBox = image.Rectangle{}
 	}
-	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, colText)
+	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, tok().Text)
 	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
-	text(size.X-closeW+gtx.Dp(6), 0, closeW, "x", false, colDim)
+	text(size.X-closeW+gtx.Dp(6), 0, closeW, "x", false, tok().TextSecondary)
 	for i := 0; i < helpRows && h.top+i < len(h.lines); i++ {
 		l := h.lines[h.top+i]
-		c := colText
+		c := tok().Text
 		if len(l.Text) > 0 && l.Text[0] == '>' {
-			c = colAccent
+			c = tok().Accent
 		}
 		text(pad, headH+i*h.rowH, size.X-2*pad, l.Text, l.Bold, c)
 	}
@@ -264,7 +264,7 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		track := size.Y - headH
 		bar := max(track*helpRows/len(h.lines), gtx.Dp(8))
 		y := headH + (track-bar)*h.top/max(len(h.lines)-helpRows, 1)
-		paint.FillShape(gtx.Ops, colDim, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), y), Max: image.Pt(size.X, y+bar)}.Op())
+		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), y), Max: image.Pt(size.X, y+bar)}.Op())
 	}
 	return layout.Dimensions{Size: size}
 }

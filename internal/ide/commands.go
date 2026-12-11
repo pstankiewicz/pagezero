@@ -275,6 +275,16 @@ const (
 	// at once and write it to "[ui] language" in the settings file.
 	CmdViewLanguageEn Command = "view.languageEn"
 	CmdViewLanguagePl Command = "view.languagePl"
+	// The theme commands switch the colour theme at once and write it to
+	// "[ui] theme" in the settings file; ThemeCommands pairs them with the
+	// theme IDs.
+	CmdThemePageZeroDark   Command = "theme.pagezeroDark"
+	CmdThemePageZeroLight  Command = "theme.pagezeroLight"
+	CmdThemeSolarizedDark  Command = "theme.solarizedDark"
+	CmdThemeSolarizedLight Command = "theme.solarizedLight"
+	CmdThemeGruvboxDark    Command = "theme.gruvboxDark"
+	CmdThemeNord           Command = "theme.nord"
+	CmdThemeC64            Command = "theme.c64"
 	// CmdViewPixelFont draws the editor text with the built-in C64-style
 	// font; CmdViewPetsciiGlyphs shows PETSCII escapes and letters in strings
 	// as C64 characters.
@@ -353,7 +363,9 @@ var AllCommands = []Command{
 	CmdEditAddNextOccurrence, CmdEditSelectAllOccurrences, CmdEditAddCaretAbove, CmdEditAddCaretBelow, CmdEditCollapseCarets,
 	CmdViewExplorer, CmdViewPalette, CmdViewSplitRight, CmdViewSplitDown, CmdViewCloseGroup,
 	CmdViewGroup1, CmdViewGroup2, CmdViewGroup3, CmdViewGroup4, CmdViewMenu,
-	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl, CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
+	CmdViewFold, CmdViewUnfold, CmdViewFoldAll, CmdViewUnfoldAll, CmdViewMinimap, CmdViewWordWrap, CmdViewAsmInfo, CmdViewGitMarkers, CmdViewLanguageEn, CmdViewLanguagePl,
+	CmdThemePageZeroDark, CmdThemePageZeroLight, CmdThemeSolarizedDark, CmdThemeSolarizedLight, CmdThemeGruvboxDark, CmdThemeNord, CmdThemeC64,
+	CmdViewPixelFont, CmdViewPetsciiGlyphs, CmdEditPetsciiKeys, CmdEditPetsciiPicker, CmdEditFormat, CmdEditVim, CmdEditAutoNumber, CmdViewInlayHints, CmdGitCompare, CmdToggleProblems, CmdTogglePreview, CmdPreviewOptimize, CmdToggleDebugDock, CmdToggleMemMap,
 	CmdToggleSID, CmdSIDPlayPause, CmdSIDStop, CmdSIDHVSC, CmdSIDKeyboard,
 	CmdGoQuickOpen, CmdGoSymbol, CmdGoLine, CmdGoAddress, CmdGoBasicLine, CmdGoDefinition, CmdGoReferences, CmdTabNext, CmdTabPrev, CmdNextProblem, CmdPrevProblem,
 	CmdBuild, CmdRebuild, CmdRebuildAll, CmdRun, CmdStop, CmdRestartProgram, CmdApplyChanges, CmdApplyChangesJump, CmdToggleViceSound, CmdRunUltimate, CmdTestUltimate, CmdCheckUltimate, CmdPrgExportListing, CmdPrgExportSource,
@@ -370,6 +382,21 @@ var AllCommands = []Command{
 	CmdToolTable, CmdToolGradient, CmdToolText, CmdToolScroller, CmdToolCalc, CmdToolHex, CmdToolDisasm, CmdToolLint, CmdToolLintClear,
 	CmdHelpSymbol, CmdToggleHelp, CmdHelpInsertExample, CmdHelpTutorials, CmdHelpExamples, CmdHelpEncyclopedia, CmdHelpGuidance, CmdHelpResetHints, CmdEditContextMenu, CmdQuickFix,
 	CmdHelpAbout, CmdHelpKeymap,
+}
+
+// ThemeCommands lists the theme commands with the IDs of their themes
+// (package theme), in the order of the settings.
+var ThemeCommands = []struct {
+	Cmd     Command
+	ThemeID string
+}{
+	{CmdThemePageZeroDark, "pagezero-dark"},
+	{CmdThemePageZeroLight, "pagezero-light"},
+	{CmdThemeSolarizedDark, "solarized-dark"},
+	{CmdThemeSolarizedLight, "solarized-light"},
+	{CmdThemeGruvboxDark, "gruvbox-dark"},
+	{CmdThemeNord, "nord"},
+	{CmdThemeC64, "c64"},
 }
 
 // commandAliases are the IDs of commands that were replaced: a keymap.toml,

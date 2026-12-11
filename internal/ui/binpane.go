@@ -36,7 +36,7 @@ func (s *state) drawGfxPane(gtx layout.Context, t *binTab, r image.Rectangle) {
 	if r.Dx() < gtx.Dp(60) || r.Dy() < gtx.Dp(40) {
 		return
 	}
-	fill(gtx, r, colTabIdle)
+	fill(gtx, r, tok().Raised)
 	data := t.doc.Bytes()
 	base := min(t.top*16, len(data))
 	data = data[base:]

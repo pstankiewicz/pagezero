@@ -55,9 +55,9 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 	}
 	draw(func(row int) {
 		add := "[+ " + s.tr.T("dbg_btn_watchx") + "]"
-		pp.cols(0, row, 0, add, colAccent)
+		pp.cols(0, row, 0, add, tok().Accent)
 		pp.zone(image.Rect(0, row*d.rowH, len(add)*d.cw, (row+1)*d.rowH), func() { s.askWatchExpr(-1, "") })
-		pp.cols(0, row, len(add)+2, s.tr.T("dbg_watchx_hint"), colDim)
+		pp.cols(0, row, len(add)+2, s.tr.T("dbg_watchx_hint"), tok().TextSecondary)
 	})
 	const colVal = 34
 	del := s.tr.T("dbg_btn_delete")
@@ -69,22 +69,22 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 		idx := i
 		draw(func(row int) {
 			y := row * d.rowH
-			pp.cols(0, row, 0, fmt.Sprintf("%-32.32s", text), colLabel)
+			pp.cols(0, row, 0, fmt.Sprintf("%-32.32s", text), tok().Symbol)
 			pp.zone(image.Rect(0, y, colVal*d.cw, y+d.rowH), func() { s.askWatchExpr(idx, text) })
 			switch {
 			case wr.Err != "":
-				pp.cols(0, row, colVal, s.watchErrText(wr.ErrKey, wr.ErrArg, wr.Err), colError)
+				pp.cols(0, row, colVal, s.watchErrText(wr.ErrKey, wr.ErrArg, wr.Err), tok().Error)
 			case wr.Expr == "":
 				// not evaluated yet
 			default:
-				c := colText
+				c := tok().Text
 				if wr.Changed {
-					c = colChanged
+					c = tok().Changed
 				}
 				pp.cols(0, row, colVal, wr.Value, c)
 			}
 			x := r.Dx() - (len([]rune(del))+1)*d.cw
-			pp.cols(0, row, x/d.cw, del, colDim)
+			pp.cols(0, row, x/d.cw, del, tok().TextSecondary)
 			pp.zone(image.Rect(x, y, r.Dx(), y+d.rowH), func() {
 				s.ctl.Watches.Remove(idx)
 				s.touch()

@@ -248,7 +248,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		return
 	}
 	win := gtx.Constraints.Max
-	fill(gtx, image.Rectangle{Max: win}, colScrim)
+	fill(gtx, image.Rectangle{Max: win}, tok().Scrim)
 	_ = area(gtx, &r.scrim, image.Rectangle{Max: win}, pointer.Press, pointer.CursorDefault)
 	if r.focus {
 		r.focus = false
@@ -297,40 +297,40 @@ func (s *state) layoutRecords(gtx layout.Context) {
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &r.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("disk_rec_title")))
-	fill(gtx, box, colPopup)
-	outline(gtx, box, colBorder)
+	fill(gtx, box, tok().Overlay)
+	outline(gtx, box, tok().Border)
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
-	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rec_title"), titleSp, colText, innerW)
+	s.drawText(gtx, image.Pt(x0, y), s.tr.T("disk_rec_title"), titleSp, tok().Text, innerW)
 	y += s.textH(gtx, titleSp) + gap
 	pos := s.tr.TF("disk_rec_pos", map[string]any{"N": r.n + 1, "Of": r.records, "Len": r.recLen})
 	if r.n >= r.records {
 		pos = s.tr.TF("disk_rec_new", map[string]any{"N": r.n + 1, "Len": r.recLen})
 	}
-	s.drawText(gtx, image.Pt(x0, y), pos, bodySp, colText, innerW)
+	s.drawText(gtx, image.Pt(x0, y), pos, bodySp, tok().Text, innerW)
 	y += s.textH(gtx, bodySp) + gap
 	for i := 0; i < len(r.rec); i += 16 {
 		end := min(i+16, len(r.rec))
 		line := fmt.Sprintf("%04X  %-47s  %s", i, hexOf(r.rec[i:end]), textOf(r.rec[i:end]))
-		s.drawText(gtx, image.Pt(x0, y), line, bodySp, colDim, innerW)
+		s.drawText(gtx, image.Pt(x0, y), line, bodySp, tok().TextSecondary, innerW)
 		y += s.textH(gtx, bodySp)
 	}
 	y += s.textH(gtx, bodySp) + gap // the blank line counted in boxH
 	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
-	fill(gtx, in, colBg)
-	outline(gtx, in, colFocus)
+	fill(gtx, in, tok().Base)
+	outline(gtx, in, tok().Focus)
 	func() {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(in.Size().Sub(image.Pt(gtx.Dp(12), gtx.Dp(6))))
 		r.ed.SemanticLabel = s.tr.T("disk_rec_title")
 		m := material.Editor(s.th, &r.ed, "")
-		m.TextSize, m.Color = bodySp, colText
+		m.TextSize, m.Color = bodySp, tok().Text
 		m.Layout(g)
 	}()
 	y += fieldH + gap
 	if r.note != "" {
-		s.drawText(gtx, image.Pt(x0, y), r.note, bodySp, colDim, innerW)
+		s.drawText(gtx, image.Pt(x0, y), r.note, bodySp, tok().TextSecondary, innerW)
 	}
 	y += s.textH(gtx, bodySp) + gap
 
@@ -360,7 +360,7 @@ func (s *state) layoutRecords(gtx layout.Context) {
 				}
 			}
 		}
-		fill(gtx, br, colHover)
-		s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, colText, 0)
+		fill(gtx, br, tok().Hover)
+		s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, tok().Text, 0)
 	}
 }

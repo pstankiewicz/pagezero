@@ -786,10 +786,10 @@ func (m *musicUI) box(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label string, on bool, act func()) int {
 	w := (len([]rune(label)) + 2) * m.cw
 	r := image.Rect(x, y, x+w, y+m.rowH)
-	c := colDim
+	c := tok().TextSecondary
 	if on {
-		m.box(gtx, r, colSel)
-		c = colText
+		m.box(gtx, r, tok().Selection)
+		c = tok().Text
 	}
 	m.text(gtx, th, x+m.cw, y, w, label, c)
 	m.zones = append(m.zones, zone{r, act})
@@ -807,17 +807,17 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 	W := gtx.Constraints.Max.X
 	size := image.Pt(W, m.height())
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	m.box(gtx, image.Rectangle{Max: size}, colBg)
+	m.box(gtx, image.Rectangle{Max: size}, tok().Base)
 	panelSem(s.tr.T("a11y_panel_music"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &m.tag)
 
 	rh, pad := m.rowH, gtx.Dp(8)
-	m.box(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), colBar)
+	m.box(gtx, image.Rect(0, 0, W, rh+gtx.Dp(2)), tok().Chrome)
 	x := pad
 	x = m.chip(gtx, s.th, x, 1, s.tr.T("music_tab_tunes"), m.tab == musicTabTunes, func() { s.musicTab(musicTabTunes) })
 	x = m.chip(gtx, s.th, x, 1, s.tr.T("music_tab_sfx"), m.tab == musicTabSFX, func() { s.musicTab(musicTabSFX) })
 	if m.job != nil {
-		m.text(gtx, s.th, x+m.cw, 1, W-x-pad, s.tr.T("music_working"), colAccent)
+		m.text(gtx, s.th, x+m.cw, 1, W-x-pad, s.tr.T("music_working"), tok().Accent)
 	}
 
 	body := image.Rect(0, rh+gtx.Dp(4), W, size.Y-rh-gtx.Dp(2))
@@ -834,7 +834,7 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 
 	// The bottom row: the prompt, else the last message, else the keys.
 	py := size.Y - rh - 1
-	m.box(gtx, image.Rect(0, py-1, W, size.Y), colBar)
+	m.box(gtx, image.Rect(0, py-1, W, size.Y), tok().Chrome)
 	if m.prompt.active {
 		s.musicPrompt(gtx, py, W)
 	} else {
@@ -842,9 +842,9 @@ func (s *state) layoutMusic(gtx layout.Context) layout.Dimensions {
 		if m.tab == musicTabSFX {
 			hint = s.tr.T("music_hint_sfx")
 		}
-		msg, c := hint, colDim
+		msg, c := hint, tok().TextSecondary
 		if m.note != "" {
-			msg, c = m.note, colText
+			msg, c = m.note, tok().Text
 		}
 		m.text(gtx, s.th, pad, py, W-2*pad, msg, c)
 	}
@@ -893,14 +893,14 @@ func (s *state) musicPrompt(gtx layout.Context, y, width int) {
 		gtx.Execute(key.FocusCmd{Tag: &p.ed})
 	}
 	lw := (len([]rune(p.label)) + 1) * m.cw
-	m.text(gtx, s.th, gtx.Dp(8), y, lw, p.label, colAccent)
+	m.text(gtx, s.th, gtx.Dp(8), y, lw, p.label, tok().Accent)
 	g := gtx
 	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), m.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
-	ed.Color = colText
+	ed.Color = tok().Text
 	ed.Layout(g)
 }
 
@@ -917,7 +917,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		if s.ws.Project == nil || s.ws.Implicit {
 			msg = s.tr.T("music_no_project")
 		}
-		m.text(gtx, s.th, pad, row(y), W-2*pad, msg, colDim)
+		m.text(gtx, s.th, pad, row(y), W-2*pad, msg, tok().TextSecondary)
 		y += 2
 	}
 	// The tunes, a window of four rows around the selection.
@@ -927,22 +927,22 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		t := m.tunes[i]
 		ry := row(y)
 		rr := image.Rect(0, ry, W, ry+rh)
-		c := colText
+		c := tok().Text
 		if i == m.sel {
-			m.box(gtx, rr, colSel)
+			m.box(gtx, rr, tok().Selection)
 		}
 		var line string
 		switch {
 		case t.info == nil:
 			line = s.tr.TF("music_row_bad", map[string]any{"Name": t.m.Name, "Err": s.musicErrShort(t.err)})
-			c = colError
+			c = tok().Error
 		case t.info.Play == 0:
 			line = s.tr.TF("music_row_noplay", s.rowArgs(t))
 		default:
 			line = s.tr.TF("music_row", s.rowArgs(t))
 		}
 		if t.info != nil && len(t.conflicts) > 0 {
-			c = colError
+			c = tok().Error
 		}
 		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
 		idx := i
@@ -964,34 +964,34 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 				c    color.NRGBA
 			}{txt, c})
 		}
-		add(colDim, s.tr.TF("music_info", map[string]any{"Title": in.Title, "Author": in.Author, "Released": in.Released}))
-		add(colDim, s.tr.TF("music_info2", map[string]any{"Pages": in.Pages(), "Songs": in.Songs, "Chips": len(in.SIDs), "Format": in.Format, "Size": in.Size}))
+		add(tok().TextSecondary, s.tr.TF("music_info", map[string]any{"Title": in.Title, "Author": in.Author, "Released": in.Released}))
+		add(tok().TextSecondary, s.tr.TF("music_info2", map[string]any{"Pages": in.Pages(), "Songs": in.Songs, "Chips": len(in.SIDs), "Format": in.Format, "Size": in.Size}))
 		if in.CIA {
-			add(colError, s.tr.T("music_cia"))
+			add(tok().Error, s.tr.T("music_cia"))
 		}
 		for _, id := range t.under {
-			add(colError, s.tr.TF("memmap_under", map[string]any{"ROM": s.romName(id)}))
+			add(tok().Error, s.tr.TF("memmap_under", map[string]any{"ROM": s.romName(id)}))
 		}
 		for _, c := range t.conflicts {
 			args := map[string]any{"With": c.With, "Start": fmt.Sprintf("%04X", c.Start), "End": fmt.Sprintf("%04X", c.End-1)}
 			if c.Reserved {
 				args["With"] = s.regionName(c.With)
-				add(colError, s.tr.TF("music_conflict_reserved", args))
+				add(tok().Error, s.tr.TF("music_conflict_reserved", args))
 			} else {
-				add(colError, s.tr.TF("music_conflict", args))
+				add(tok().Error, s.tr.TF("music_conflict", args))
 			}
 		}
 		switch {
 		case len(t.conflicts) == 0 && len(t.under) == 0:
-			add(colAccent, s.tr.T("music_ok"))
+			add(tok().Accent, s.tr.T("music_ok"))
 		case t.hasFree:
-			add(colAccent, s.tr.TF("music_free", map[string]any{"Page": fmt.Sprintf("%02X", t.free)}))
+			add(tok().Accent, s.tr.TF("music_free", map[string]any{"Page": fmt.Sprintf("%02X", t.free)}))
 		}
 		if t.m.Song != "" {
-			add(colDim, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)}))
+			add(tok().TextSecondary, s.tr.TF("music_song", map[string]any{"Song": t.m.Song, "Tracker": trackerName(t.m.Tracker)}))
 		}
 		for _, w := range in.Warnings {
-			add(colDim, w)
+			add(tok().TextSecondary, w)
 		}
 		for _, l := range lines {
 			if y >= musicRows-2 {
@@ -1020,8 +1020,8 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		act := a.act
 		w := (len([]rune(a.label)) + 2) * m.cw
 		rr := image.Rect(x, ay, x+w, ay+rh)
-		m.box(gtx, rr, colSel)
-		m.text(gtx, s.th, x+m.cw, ay, w, a.label, colAccent)
+		m.box(gtx, rr, tok().Selection)
+		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().Accent)
 		m.zones = append(m.zones, zone{rr.Add(org), act})
 		x += w + m.cw/2
 	}

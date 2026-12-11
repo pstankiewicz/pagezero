@@ -432,7 +432,7 @@ func (p *sidPainter) frame(r image.Rectangle, c color.NRGBA) {
 // focusMark draws the frame of the control that has the keyboard.
 func (p *sidPainter) focusMark(id string, r image.Rectangle) {
 	if p.u.hasFocus && p.u.focusID == id {
-		p.frame(r.Inset(-1), colAccent)
+		p.frame(r.Inset(-1), tok().Accent)
 	}
 }
 
@@ -442,9 +442,9 @@ func (p *sidPainter) button(id string, x, y int, label string, on bool, act func
 	cw := p.u.cw
 	w := (utf8.RuneCountInString(label) + 2) * cw
 	r := image.Rect(x, y+1, x+w, y+p.u.rowH-1)
-	bg, fg := colBar, colText
+	bg, fg := tok().Chrome, tok().Text
 	if on {
-		bg, fg = colSel, colAccent
+		bg, fg = tok().Selection, tok().Accent
 	}
 	p.fill(r, bg)
 	p.text(x+cw, y, w, label, fg)
@@ -456,12 +456,12 @@ func (p *sidPainter) button(id string, x, y int, label string, on bool, act func
 // bar draws a slider of width w: a value from lo to hi shown as a filled part,
 // with the label inside. set is called with the new value.
 func (p *sidPainter) bar(id string, r image.Rectangle, label string, val, lo, hi int, set func(int)) {
-	p.fill(r, colBar)
+	p.fill(r, tok().Chrome)
 	if hi > lo {
 		f := min(max(val-lo, 0), hi-lo)
-		p.fill(image.Rect(r.Min.X, r.Min.Y, r.Min.X+r.Dx()*f/(hi-lo), r.Max.Y), colSel)
+		p.fill(image.Rect(r.Min.X, r.Min.Y, r.Min.X+r.Dx()*f/(hi-lo), r.Max.Y), tok().Selection)
 	}
-	p.text(r.Min.X+p.u.cw/2, r.Min.Y-1, r.Dx(), label, colText)
+	p.text(r.Min.X+p.u.cw/2, r.Min.Y-1, r.Dx(), label, tok().Text)
 	p.focusMark(id, r)
 	step := max((hi-lo)/16, 1)
 	p.u.ctls = append(p.u.ctls, sidCtl{
@@ -508,7 +508,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	u.size = size
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	p := &sidPainter{gtx: gtx, th: s.th, u: u}
-	p.fill(image.Rectangle{Max: size}, colBg)
+	p.fill(image.Rectangle{Max: size}, tok().Base)
 	panelSem(s.tr.T("a11y_panel_sid"), s.tr.T("a11y_panel")).add(gtx.Ops)
 	event.Op(gtx.Ops, &u.tag)
 
@@ -517,7 +517,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	if !u.zoom {
 		top = gtx.Dp(sidSplitDp)
 		bar := image.Rect(0, 0, size.X, top)
-		p.fill(bar, colBorder)
+		p.fill(bar, tok().Border)
 		if d, ended := u.bar.drag(gtx, bar, false, s.tr.T("a11y_splitter")); d != 0 || ended {
 			if d != 0 {
 				u.heightDp = max(int(float32(h-d)/gtx.Metric.PxPerDp), 1)
@@ -527,7 +527,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 			}
 		}
 		if u.hasFocus && u.focusID == "split" {
-			p.fill(image.Rect(size.X/2-gtx.Dp(30), 0, size.X/2+gtx.Dp(30), top), colAccent)
+			p.fill(image.Rect(size.X/2-gtx.Dp(30), 0, size.X/2+gtx.Dp(30), top), tok().Accent)
 		}
 		u.ctls = append(u.ctls, sidCtl{id: "split", r: bar, vert: true, adj: func(dir int, big bool) {
 			step := u.rowH
@@ -541,7 +541,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 
 	// The tab strip.
 	stripH := u.rowH + gtx.Dp(2)
-	p.fill(image.Rect(0, top, size.X, top+stripH), colBar)
+	p.fill(image.Rect(0, top, size.X, top+stripH), tok().Chrome)
 	x := gtx.Dp(6)
 	for i, name := range []string{s.tr.T("sid_tab_player"), s.tr.T("sid_tab_hvsc"), s.tr.T("sid_tab_keys")} {
 		t := sidTab(i)
@@ -556,7 +556,7 @@ func (s *state) layoutSID(gtx layout.Context) layout.Dimensions {
 	p.button("zoom", rx, top, zoomLbl, u.zoom, func() { u.zoom = !u.zoom })
 	if u.note != "" {
 		nx := x + u.cw
-		p.text(nx, top+1, max(rx-nx-u.cw, 0), u.note, colError)
+		p.text(nx, top+1, max(rx-nx-u.cw, 0), u.note, tok().Error)
 	}
 
 	body := image.Rect(gtx.Dp(8), top+stripH+gtx.Dp(2), size.X-gtx.Dp(8), size.Y)

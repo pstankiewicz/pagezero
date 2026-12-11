@@ -21,7 +21,6 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
-	"pagezero/internal/syntax"
 	"pagezero/internal/vicline"
 )
 
@@ -173,18 +172,6 @@ func (d *debugUI) take() *ide.Snapshot {
 	d.slot = nil
 	return s
 }
-
-var (
-	colText    = view.DefaultStyle.Kinds[syntax.Plain]
-	colDim     = view.DefaultStyle.GutterText
-	colChanged = view.DefaultStyle.Kinds[syntax.Directive]
-	colAccent  = view.DefaultStyle.Kinds[syntax.Opcode]
-	colError   = view.DefaultStyle.Kinds[syntax.Error]
-	colLabel   = view.DefaultStyle.Kinds[syntax.Label]
-	colSel     = view.DefaultStyle.Selection
-	colBg      = view.DefaultStyle.Background
-	colBar     = view.DefaultStyle.Gutter
-)
 
 // dockPainter draws text on the dock's grid.
 type dockPainter struct {
@@ -382,13 +369,13 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	dims := image.Pt(gtx.Constraints.Max.X, h)
 	defer clip.Rect{Max: dims}.Push(gtx.Ops).Pop()
 	pp := &dockPainter{gtx: gtx, th: th, d: d, size: size}
-	pp.fill(image.Rectangle{Max: dims}, colBg)
+	pp.fill(image.Rectangle{Max: dims}, tok().Base)
 	sem{label: s.tr.T("a11y_dock"), desc: s.tr.T("a11y_panel")}.add(gtx.Ops)
 	event.Op(gtx.Ops, &d.tag)
 
 	// The tab strip on top.
 	stripH := d.rowH + gtx.Dp(2)
-	pp.fill(image.Rect(0, 0, dims.X, stripH), colBar)
+	pp.fill(image.Rect(0, 0, dims.X, stripH), tok().Chrome)
 	s.layoutDockTabs(pp, gtx, dims.X, stripH)
 
 	// The registers at the left, the active tab at the right.
@@ -408,7 +395,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 		bodyH = d.rowH
 	}
 	if regW > 0 {
-		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), colBar)
+		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), tok().Chrome)
 		func() {
 			left := image.Rect(0, top, regW, top+bodyH)
 			defer clip.Rect(left).Push(gtx.Ops).Pop()
@@ -423,7 +410,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 
 	// The prompt row.
 	py := dims.Y - d.rowH
-	pp.fill(image.Rect(0, py, dims.X, dims.Y), colBar)
+	pp.fill(image.Rect(0, py, dims.X, dims.Y), tok().Chrome)
 	s.layoutPrompt(pp, gtx, py, dims.X)
 	if s.liveOn() {
 		// The next live read: no frames are asked for otherwise.
@@ -439,7 +426,7 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	p := &d.prompt
 	if !p.active {
 		if msg := s.dbgMessage(); msg != "" {
-			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, colDim)
+			pp.text(gtx.Dp(8), y, width-gtx.Dp(16), msg, tok().TextSecondary)
 		}
 		return
 	}
@@ -474,14 +461,14 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 		gtx.Execute(key.FocusCmd{Tag: &p.ed})
 	}
 	lw := (len([]rune(p.label)) + 1) * d.cw
-	pp.text(gtx.Dp(8), y, lw, p.label, colAccent)
+	pp.text(gtx.Dp(8), y, lw, p.label, tok().Accent)
 	g := gtx
 	g.Constraints = layout.Exact(image.Pt(max(width-lw-gtx.Dp(16), 10), d.rowH))
 	defer op.Offset(image.Pt(gtx.Dp(8)+lw, y)).Push(gtx.Ops).Pop()
 	ed := material.Editor(s.th, &p.ed, "")
 	ed.TextSize = 12
 	ed.Font = view.MonoFont
-	ed.Color = colText
+	ed.Color = tok().Text
 	ed.Layout(g)
 }
 
@@ -540,12 +527,12 @@ func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, strip
 		d.tabScroll = min(max(d.tabScroll, 0), maxScroll)
 		step := 8 * d.cw
 		left, right := image.Rect(0, 0, aw, stripH), image.Rect(width-aw, 0, width, stripH)
-		lc, rc := colDim, colDim
+		lc, rc := tok().TextSecondary, tok().TextSecondary
 		if d.tabScroll > 0 {
-			lc = colText
+			lc = tok().Text
 		}
 		if d.tabScroll < maxScroll {
-			rc = colText
+			rc = tok().Text
 		}
 		pp.text(left.Min.X+d.cw/2, 1, aw, "<", lc)
 		pp.zoneS(left, func() { d.tabScroll = max(d.tabScroll-step, 0) }, sem{role: roleButton, label: s.tr.T("a11y_tabs_prev"), disabled: d.tabScroll == 0})
@@ -561,10 +548,10 @@ func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, strip
 			tab := sl.tab
 			x := sl.x - d.tabScroll
 			r := image.Rect(x, 0, x+sl.w, stripH)
-			c := colDim
+			c := tok().TextSecondary
 			if tab == d.tab {
-				pp.fill(r, colSel)
-				c = colText
+				pp.fill(r, tok().Selection)
+				c = tok().Text
 			}
 			pp.text(x+d.cw, 1, sl.w, sl.name, c)
 			if vis := r.Intersect(area); !vis.Empty() {

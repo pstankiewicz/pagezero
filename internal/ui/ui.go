@@ -6,7 +6,6 @@ package ui
 
 import (
 	"image"
-	"image/color"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -291,8 +290,6 @@ func newState(opts Options, wake func()) *state {
 	th := material.NewTheme()
 	// Embedded fonts only: scanning system fonts costs startup time.
 	th.Shaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(textFaces()))
-	th.Palette.Bg = view.DefaultStyle.Gutter
-	th.Palette.Fg = color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}
 	th.TextSize = 13
 
 	deps := ide.DefaultDeps()
@@ -317,6 +314,7 @@ func newState(opts Options, wake func()) *state {
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
 	s.git = gitdiff.New(wake, s.gitProgram)
+	themeID := ""
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
@@ -326,8 +324,10 @@ func newState(opts Options, wake func()) *state {
 			s.loadLook(set)
 			s.gd.on = set.Guide.Enabled
 			s.inlay = set.Editor.InlayHints
+			themeID = set.UI.Theme
 		}
 	}
+	s.applyTheme(themeID, false)
 	s.lsp.load = deps.LoadSettings
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {
@@ -367,6 +367,7 @@ func newState(opts Options, wake func()) *state {
 	s.registerShellCommands()
 	s.registerFindCommands()
 	s.registerScriptCommands()
+	s.registerThemeCommands()
 	s.open(opts.Path, opts.Bench)
 	arg := opts.Path
 	s.argExplicit = arg != ""
