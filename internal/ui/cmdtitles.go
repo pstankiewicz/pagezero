@@ -141,6 +141,8 @@ func (s *state) cmdTitle(c ide.Command) string {
 		return s.tr.T("cmd_view_group3")
 	case ide.CmdViewGroup4:
 		return s.tr.T("cmd_view_group4")
+	case ide.CmdViewToolbar:
+		return s.tr.T("cmd_view_toolbar")
 	case ide.CmdViewMenu:
 		return s.tr.T("cmd_view_menu")
 	case ide.CmdTogglePreview:

@@ -198,7 +198,9 @@ type state struct {
 
 	// The debugger. dbg exists only while a debug session does.
 	dbg       *debugUI
-	dbar      debugBarUI // the debug toolbar (debugbar.go)
+	dbar      debugBarUI // the debug group of the toolbar (debugbar.go)
+	tbar      toolbarUI  // the main toolbar (toolbar.go)
+	sbar      statusUI   // the status bar (statusbar.go)
 	dbgStatus ide.DebugStatus
 	// keep is the last profile and timeline, which outlive the session;
 	// sessionN counts the debug sessions of this window.
@@ -350,6 +352,7 @@ func newState(opts Options, wake func()) *state {
 		s.exp.width = w
 	}
 	s.exp.visible = !s.sess.SidebarHidden
+	s.tbar.visible = !s.sess.ToolbarHidden
 	s.sid.heightDp = s.sess.SIDPanelHeight
 	s.dlg.init()
 	s.pal.init()

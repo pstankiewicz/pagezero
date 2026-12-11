@@ -73,6 +73,12 @@ type Theme struct {
 	// has the keyboard; Selection the fill of a selected row.
 	Accent, AccentFill, OnAccent, Focus, Selection color.NRGBA
 
+	// StatusDebug is the fill of the status bar while a debug session is
+	// active: Chrome tinted a little towards the theme's orange, with Text,
+	// TextSecondary and the semantic colours still readable on it (see
+	// build).
+	StatusDebug color.NRGBA
+
 	// Semantic colours, for text and icons.
 	Error, Warning, OK, Info color.NRGBA
 	// Changed marks values that changed since the last stop (debugger);

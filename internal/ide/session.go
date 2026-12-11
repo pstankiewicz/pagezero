@@ -189,6 +189,9 @@ type SavedSession struct {
 	Version       int  `json:"version"`
 	SidebarWidth  int  `json:"sidebar_width,omitempty"`
 	SidebarHidden bool `json:"sidebar_hidden,omitempty"`
+	// ToolbarHidden says the user hid the main toolbar (View > Show
+	// Toolbar).
+	ToolbarHidden bool `json:"toolbar_hidden,omitempty"`
 	// SIDPanelHeight is the height in dp the user gave the SID panel; 0 is the
 	// default.
 	SIDPanelHeight int    `json:"sid_panel_height,omitempty"`

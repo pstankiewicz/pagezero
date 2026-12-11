@@ -100,6 +100,7 @@ func (s *state) registerShellCommands() {
 		d.On(c, func() { s.focusNth(i) })
 	}
 	d.On(ide.CmdViewMenu, s.focusMenuBar)
+	d.On(ide.CmdViewToolbar, s.toggleToolbar)
 	d.On(ide.CmdGoLine, s.askGoToLine)
 	d.On(ide.CmdGoAddress, s.askGoToAddress)
 	d.On(ide.CmdGoSymbol, s.openSymbols)
@@ -498,6 +499,7 @@ func (s *state) saveSession() {
 	}
 	s.sess.SidebarWidth = s.exp.width
 	s.sess.SidebarHidden = !s.exp.visible
+	s.sess.ToolbarHidden = !s.tbar.visible
 	s.sess.SIDPanelHeight = s.sid.heightDp
 	if root := s.exp.rootPath(); root != "" && s.wsLoaded {
 		s.sess.Last = root

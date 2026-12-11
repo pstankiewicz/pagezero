@@ -142,6 +142,7 @@ func build(s spec) *Theme {
 	}
 	t.Error, t.Warning, t.OK, t.Info = t.Hue.Red, t.Hue.Yellow, t.Hue.Green, t.Hue.Blue
 	t.Changed, t.Symbol = t.Hue.Orange, t.Hue.Yellow
+	t.StatusDebug = statusDebug(t, rgb(s.orange))
 
 	// The editor.
 	bg, cur := rgb(s.edBg), rgb(s.currentLine)
@@ -194,4 +195,39 @@ func build(s spec) *Theme {
 	}
 	t.Editor = e
 	return t
+}
+
+// statusDebug is the status bar's fill in a debug session: Chrome mixed
+// towards the hue, as far as 18 % (14 % in a light theme), but only as far
+// as body and secondary text keep AA and the semantic colours and the
+// accent keep 3:1 on it. At no tint it is Chrome, where all of them pass.
+func statusDebug(t *Theme, hue color.NRGBA) color.NRGBA {
+	tint := 0.18
+	if !t.Dark {
+		tint = 0.14
+	}
+	for ; tint > 0.001; tint -= 0.01 {
+		c := Mix(t.Chrome, hue, tint)
+		if StatusDebugReadable(t, c) {
+			return c
+		}
+	}
+	return t.Chrome
+}
+
+// StatusDebugReadable reports whether the text and icon colours the status
+// bar uses are readable on bg: Text and TextSecondary at AA for body text,
+// Accent, Error, Warning, OK and Info at 3:1.
+func StatusDebugReadable(t *Theme, bg color.NRGBA) bool {
+	for _, c := range []color.NRGBA{t.Text, t.TextSecondary} {
+		if Contrast(c, bg) < AABody {
+			return false
+		}
+	}
+	for _, c := range []color.NRGBA{t.Accent, t.Error, t.Warning, t.OK, t.Info} {
+		if Contrast(c, bg) < AAUI {
+			return false
+		}
+	}
+	return true
 }
