@@ -74,7 +74,7 @@ type popup struct {
 	// skipHover keeps the keyboard's row when the rows moved under a pointer
 	// that did not move (the keyboard scrolled the menu).
 	skipHover bool
-	lit       []int // the rows the last frame painted highlighted (for tests)
+	lit       []int        // the rows the last frame painted highlighted (for tests)
 	fade      motion.Value // fades the menu in when it opens
 }
 

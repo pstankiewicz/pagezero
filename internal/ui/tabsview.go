@@ -382,12 +382,12 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 	if scrolls {
 		step := gtx.Dp(120)
 		for _, a := range []struct {
-			r     image.Rectangle
-			tag   *hit
-			icon  icons.Icon
-			name  string // the accessible label
-			d     int
-			on    bool
+			r    image.Rectangle
+			tag  *hit
+			icon icons.Icon
+			name string // the accessible label
+			d    int
+			on   bool
 		}{
 			{image.Rect(0, 0, arrowW, h-1), &g.arrowL, icons.ChevronLeft, s.tr.T("a11y_tabs_prev"), -step, g.scroll > 0},
 			{image.Rect(w-arrowW, 0, w, h-1), &g.arrowR, icons.ChevronRight, s.tr.T("a11y_tabs_next"), step, g.scroll < maxScroll},

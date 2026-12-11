@@ -14,8 +14,19 @@ import (
 	"pagezero/internal/ui/motion"
 )
 
-// The tests do not follow the Reduce motion of the machine they run on.
-func init() { systemReducedMotion = func() bool { return false } }
+// The tests do not follow the Reduce motion of the machine they run on:
+// the system "asks" for reduced motion, so a window with the default
+// setting draws no transitions and the tests that step frames with the
+// wall clock see what they saw before. The tests of the transitions turn
+// them on with fullMotion.
+func init() { systemReducedMotion = func() bool { return true } }
+
+// fullMotion turns the transitions on for one test.
+func fullMotion(t *testing.T, s *state) {
+	t.Helper()
+	s.applyMotion(settings.MotionFull, false)
+	t.Cleanup(func() { s.applyMotion(settings.MotionSystem, false) })
+}
 
 // due reports whether the router has a frame due and takes the request.
 func (r *btnRig) due() bool {
@@ -29,7 +40,7 @@ func TestButtonHoverFadesAndStops(t *testing.T) {
 	var st btnState
 	box := image.Rect(10, 10, 110, 38)
 	rig := newBtnRig(t, nil)
-	rig.s.applyMotion(settings.MotionFull, false)
+	fullMotion(t, rig.s)
 	rig.draw = func(gtx layout.Context) {
 		rig.s.btn(gtx, &st, box, btnSpec{label: "Build", noTip: true})
 	}
@@ -77,7 +88,7 @@ func TestReduceMotionSkipsTransitions(t *testing.T) {
 	box := image.Rect(10, 10, 110, 38)
 	rig := newBtnRig(t, nil)
 	rig.s.applyMotion(settings.MotionReduce, false)
-	defer rig.s.applyMotion(settings.MotionFull, false)
+	defer rig.s.applyMotion(settings.MotionSystem, false)
 	if !motion.Reduced() {
 		t.Fatal("the setting did not turn the transitions off")
 	}
@@ -110,7 +121,7 @@ func TestReduceMotionSkipsTransitions(t *testing.T) {
 // drawn or due; under Reduce motion it comes and goes at once.
 func TestToastSlidesInAndOut(t *testing.T) {
 	h := quietHarness(t)
-	h.s.applyMotion(settings.MotionFull, false)
+	fullMotion(t, h.s)
 	t0 := time.Now()
 	ts := h.s.notify(notice{kind: toastError, text: "Build failed"})
 	h.frameAt(t0)
@@ -143,7 +154,6 @@ func TestToastSlidesInAndOut(t *testing.T) {
 	}
 
 	h.s.applyMotion(settings.MotionReduce, false)
-	defer h.s.applyMotion(settings.MotionFull, false)
 	ts = h.s.notify(notice{kind: toastError, text: "Build failed"})
 	h.frameAt(t1)
 	if _, ok := h.router.WakeupTime(); ok || ts.in.Running(t1) {
@@ -158,7 +168,7 @@ func TestToastSlidesInAndOut(t *testing.T) {
 // A menu fades in when it opens and stops asking for frames.
 func TestMenuFadesIn(t *testing.T) {
 	h := newMenuHarness(t)
-	h.s.applyMotion(settings.MotionFull, false)
+	fullMotion(t, h.s)
 	t0 := time.Now()
 	h.s.openTopMenu(0, false)
 	h.frameAt(t0)
@@ -181,7 +191,7 @@ func TestMenuFadesIn(t *testing.T) {
 func TestTabMarkSlides(t *testing.T) {
 	root := writeProject(t, map[string]string{"a.asm": "rts\n", "b.asm": "rts\n"})
 	h := newHarness(t, "", nil)
-	h.s.applyMotion(settings.MotionFull, false)
+	fullMotion(t, h.s)
 	h.s.openPath(filepath.Join(root, "a.asm"))
 	h.s.openPath(filepath.Join(root, "b.asm"))
 	t0 := time.Now()
@@ -226,7 +236,7 @@ func (h *harness) gtxAt(now time.Time) layout.Context {
 func TestReduceMotionSetting(t *testing.T) {
 	h := packRig(t, map[string]string{"pagezero.toml": musicToml, "src/main.asm": "rts\n"})
 	s := h.s
-	defer s.applyMotion(settings.MotionFull, false)
+	defer s.applyMotion(settings.MotionSystem, false)
 	s.openSettings()
 	row := -1
 	for i, r := range s.setd.rows {
@@ -237,7 +247,7 @@ func TestReduceMotionSetting(t *testing.T) {
 	if row < 0 {
 		t.Fatal("no Reduce motion row")
 	}
-	if s.motionMode != settings.MotionSystem || s.settingsValue(s.setd.rows[row]) != "like the system (no)" {
+	if s.motionMode != settings.MotionSystem || s.settingsValue(s.setd.rows[row]) != "like the system (yes)" {
 		t.Fatalf("default %q, shown %q", s.motionMode, s.settingsValue(s.setd.rows[row]))
 	}
 	for _, want := range []string{settings.MotionReduce, settings.MotionFull, settings.MotionSystem} {
@@ -245,21 +255,65 @@ func TestReduceMotionSetting(t *testing.T) {
 		if got := s.userSettings().UI.Motion(); got != want || s.motionMode != want {
 			t.Fatalf("saved %q, mode %q, want %q", got, s.motionMode, want)
 		}
-		if motion.Reduced() != (want == settings.MotionReduce) {
+		if motion.Reduced() != (want != settings.MotionFull) { // the tests' system reduces
 			t.Fatalf("%q: reduced %v", want, motion.Reduced())
 		}
 	}
 	s.settingsToggle(row)
-	if s.settingsValue(s.setd.rows[row]) != "yes" {
+	s.settingsToggle(row)
+	if s.settingsValue(s.setd.rows[row]) != "no" {
 		t.Fatalf("shown %q", s.settingsValue(s.setd.rows[row]))
 	}
 	h.frame()
 	s.closeSettings()
 	// The window reads it back when the file changed (an edit by hand).
-	s.applyMotion(settings.MotionFull, false)
+	if err := settings.SetUIReduceMotion(s.cfg.SettingsPath(), settings.MotionReduce); err != nil {
+		t.Fatal(err)
+	}
 	s.langSig = fileSig{}
 	s.languageRecheck()
 	if s.motionMode != settings.MotionReduce || !motion.Reduced() {
 		t.Fatalf("read back %q", s.motionMode)
+	}
+}
+
+// With the transitions on, an idle window still asks for no frames: after
+// the pointer moved over the toolbar, a menu opened and closed and a
+// toast came and went, every transition ends and nothing more is due.
+func TestNoIdleFramesWithMotion(t *testing.T) {
+	h := quietHarness(t)
+	fullMotion(t, h.s)
+	t0 := time.Now()
+	settle := func(at time.Time) {
+		t.Helper()
+		// The router keeps a request until it is taken, so each frame's
+		// is taken; only the last frame's counts.
+		for _, d := range []time.Duration{0, motion.Duration, motion.Duration + time.Millisecond} {
+			h.frameAt(at.Add(d))
+			if d < motion.Duration+time.Millisecond {
+				h.router.WakeupTime()
+			}
+		}
+		if wake, ok := h.router.WakeupTime(); ok && !wake.After(at.Add(motion.Duration)) {
+
+			t.Fatalf("a frame is due at %v after the transitions ended (%v)", wake, at.Add(motion.Duration))
+		}
+	}
+	settle(t0)
+	h.queueMove(image.Pt(20, 40)) // over the toolbar
+	settle(t0.Add(time.Second))
+	h.queueMove(image.Pt(500, 400))
+	settle(t0.Add(2 * time.Second))
+	h.s.openTopMenu(0, false)
+	settle(t0.Add(3 * time.Second))
+	h.s.closeMenus()
+	settle(t0.Add(4 * time.Second))
+	ts := h.s.notify(notice{kind: toastError, text: "Build failed"})
+	settle(t0.Add(5 * time.Second))
+	h.s.closeToast(ts, true)
+	settle(t0.Add(6 * time.Second))
+	h.frameAt(t0.Add(7 * time.Second))
+	if _, ok := h.router.WakeupTime(); ok {
+		t.Fatal("an idle window asks for frames")
 	}
 }
