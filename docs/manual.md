@@ -3044,6 +3044,23 @@ and add watchpoints (read, write or execute on an address, a range, address
 plus length or a label), each with a condition and an ignore count and a hit
 counter.
 
+**The debug toolbar.** While a debug session is active a toolbar sits
+between the editor and the debug panels (it stays when you hide the panels):
+
+- Continue (Pause while the program runs) and Stop;
+- Step Into, Step Over, Step Out and Run to Cursor;
+- Step Back, Step Back Over and Run Back, when the session records a timeline
+  for reverse debugging;
+- Computer / Drive 8, when the program can be debugged in the drive (see
+  "Debugging drive code");
+- at the right the state (running, or where it stopped) and a button that
+  shows or hides the debug panels.
+
+Hover a button for its command and its key in your keymap. A button that
+cannot act now (a step while the program runs) is dimmed. In a narrow window
+the buttons show only their icons. The buttons run the same commands as the
+menu and the keys below.
+
 **Stepping:** Step Over F10, Step Into F11, Step Out Shift+F11, Run to Cursor
 Ctrl+F10. On a Mac: Cmd+Alt+O, Cmd+Alt+I, Cmd+Alt+U and Cmd+F10 (the F-keys
 work too where macOS leaves them; F11 is Show Desktop there). In C and Prog8 files the steps work by source line when the debug
@@ -3253,10 +3270,20 @@ the computer's. A breakpoint on such a line is a drive breakpoint: a square
 in the gutter and `[8]` in the Breakpoints panel. Breakpoints are saved with
 their drive.
 
-**Switch the target.** `Debug: Switch Target` (palette, Debug menu, or the
-`[Computer]` button at the top of the Registers panel) goes round Computer,
-Drive 8 and Drive 9 (when attached). When a drive breakpoint stops the
-program, the target becomes that drive by itself. While a drive is the
+**The debugger follows the program.** When a drive breakpoint stops the
+program (or a step of the drive ends), the target becomes that drive by
+itself: the editor opens the drive code on the drive's line, the Registers
+panel is titled "Drive 8 — 1541 CPU", the toolbar's Drive 8 button is
+selected, and the status bar says "Debugging drive 8 (1541 CPU)" with the
+drive's PC. Both CPUs' positions are marked in the editor: the drive's line
+has a teal band and a filled teal arrow, the computer's line (when its file
+is open, for example in a split) a hollow yellow arrow. A stop of the
+computer makes the computer the target again.
+
+**Switch the target.** The Computer and Drive 8 buttons of the debug toolbar,
+or `Debug: Switch Target` (palette, Debug menu; it goes round Computer,
+Drive 8 and Drive 9 when attached), show the other CPU while the program is
+stopped; the editor jumps to that CPU's line at once. While a drive is the
 target:
 
 - the Registers panel shows the drive's CPU (read only);
@@ -3307,7 +3334,8 @@ lists every line (or, with **Only writes**, every write) with the registers at
 the end of the line, the flags (bad line, interrupt line, sprites on the line)
 and the write: cycle, register, value, routine and source line. Click a row to
 open that code (the disassembly when the code has no source line). **Copy**
-puts the table on the clipboard as text.
+puts the table on the clipboard as text. In a narrow dock the buttons and the
+capture summary wrap onto a second row and the table moves down.
 
 Limits: the interrupt line is known only where the program writes $D012 during
 the frame; a write by a read-modify-write instruction is read back from the

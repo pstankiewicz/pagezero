@@ -337,6 +337,14 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The buttons of the VIC lines tab (Capture, Cancel, Clear, Only writes,
+  Copy) no longer run into each other: the dock's buttons are drawn as boxes
+  as wide as their labels really are (the monospaced glyphs are not a whole
+  number of pixels wide, so placing them by character columns drifted), and
+  in a narrow dock the row wraps.
+- The status bar of a stop in drive code showed the computer's PC next to
+  the drive's source line; it now names the drive and shows its PC.
+
 - MEGA65: programs at `$0801` did not start in a fresh Xemu with the
   Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
   start in about 1 s (see Added). The Open-ROMs had always reached READY;
@@ -373,6 +381,21 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 - The manual's project example lists every machine and its section.
 
 ### Changed
+
+- Debug toolbar: while a debug session is active a row between the editor
+  and the dock has Continue/Pause, Stop, Step Into, Step Over, Step Out, Run
+  to Cursor, the reverse group (Step Back, Step Back Over, Run Back) when
+  rewind is on, the target (Computer / Drive 8) when drive debugging is
+  possible, the state and a button for the dock. Tooltips name each command
+  with its key; buttons that cannot act are dimmed; a narrow window shows
+  only the icons.
+- Drive debugging follows the program: a stop in drive code opens the drive
+  line, the registers are titled "Drive 8 — 1541 CPU", and the editor marks
+  both positions (the drive's line in teal, the computer's with a hollow
+  arrow). The target buttons moved from the Registers panel to the toolbar,
+  and a switch moves the source highlight at once.
+- The dock's buttons (profiler, timeline, coverage, VIC lines) are boxes in
+  the style of the other buttons instead of `[bracketed]` text.
 
 - Hot Reload is replaced by Apply Changes to Running Program, on the same
   key (Alt+F5); Hot Reload and Jump is now Apply Changes and Jump, in the
