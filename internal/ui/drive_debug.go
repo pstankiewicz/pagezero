@@ -2,7 +2,6 @@ package ui
 
 import (
 	"errors"
-	"fmt"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
@@ -94,68 +93,4 @@ func (s *state) offerTrueDrive(d *ide.Debug, unit int) {
 			})
 		}},
 		modalBtn{label: s.tr.T("dbg_tde_cancel"), cancel: true})
-}
-
-// layoutRegsTitle names the CPU the registers panel shows: "Registers",
-// or with drive debugging "Computer — 6510 CPU" or "Drive 8 — 1541 CPU" in
-// the colour of that CPU's arrow in the editor. The toolbar switches it.
-func (s *state) layoutRegsTitle(pp *dockPainter, pad int) {
-	d := s.dbg
-	dbg := s.ctl.Debug()
-	switch {
-	case d.have && d.snap.DriveUnit != 0:
-		pp.cols(pad, 0, 0, s.tr.TF("dbg_regs_drive", map[string]any{"Unit": d.snap.DriveUnit}), tok().Editor.DriveArrow)
-	case dbg != nil && dbg.DriveDebug():
-		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_computer"), tok().Accent)
-	default:
-		pp.cols(pad, 0, 0, s.tr.T("dbg_regs_title"), tok().Accent)
-	}
-}
-
-// layoutDriveRegisters draws a drive's registers; they are read only (the
-// text monitor is the drive's only way in, and the computer's register
-// editing must not reach it).
-func (s *state) layoutDriveRegisters(pp *dockPainter, pad int) {
-	d := s.dbg
-	regs, ch := d.snap.Regs, d.snap.Change
-	rows := []struct {
-		name, val string
-		changed   bool
-	}{
-		{"PC", fmt.Sprintf("$%04X", regs.PC), ch.PC},
-		{"A", fmt.Sprintf("$%02X  %3d", regs.A, regs.A), ch.A},
-		{"X", fmt.Sprintf("$%02X  %3d", regs.X, regs.X), ch.X},
-		{"Y", fmt.Sprintf("$%02X  %3d", regs.Y, regs.Y), ch.Y},
-		{"SP", fmt.Sprintf("$%02X  %3d", regs.SP, regs.SP), ch.SP},
-	}
-	for i, rg := range rows {
-		c := tok().Text
-		if rg.changed {
-			c = tok().Changed
-		}
-		pp.cols(pad, i+1, 0, rg.name, tok().TextSecondary)
-		pp.cols(pad, i+1, 3, rg.val, c)
-	}
-	row := len(rows) + 1
-	pp.cols(pad, row, 0, "P", tok().TextSecondary)
-	for i, f := range flagBits {
-		c := tok().TextSecondary
-		set := regs.P&f.mask != 0
-		if set {
-			c = tok().Text
-		}
-		if ch.Flags&f.mask != 0 {
-			c = tok().Changed
-		}
-		ch1 := string(f.ch)
-		if !set && f.ch != '-' {
-			ch1 = string(rune(f.ch + 'a' - 'A'))
-		}
-		pp.cols(pad, row, 3+i*2, ch1, c)
-	}
-	pp.cols(pad, row, 20, fmt.Sprintf("$%02X", regs.P), tok().TextSecondary)
-	pp.cols(pad, row+1, 0, s.tr.T("dbg_target_drive_ro"), tok().TextSecondary)
-	if st := d.snapStop(); st != nil {
-		pp.cols(pad, row+2, 0, s.stopText(st), tok().TextSecondary)
-	}
 }

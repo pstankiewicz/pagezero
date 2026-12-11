@@ -153,6 +153,12 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 		return code && s.gfx.imp == nil
 	case ide.CmdToggleDebugDock:
 		return session
+	case ide.CmdPanelRegs, ide.CmdPanelStack, ide.CmdPanelDisasm, ide.CmdPanelLocals, ide.CmdPanelVars, ide.CmdPanelWatch,
+		ide.CmdPanelMemory, ide.CmdPanelScreen, ide.CmdPanelGfx, ide.CmdPanelHeat, ide.CmdPanelIO, ide.CmdPanelSID, ide.CmdPanelVIC,
+		ide.CmdPanelProfile, ide.CmdPanelTimeline, ide.CmdPanelCoverage, ide.CmdPanelHistory, ide.CmdPanelRewind,
+		ide.CmdPanelSnapshots, ide.CmdPanelPoints:
+		on, _ := s.panelCmdEnabled(c)
+		return on
 	case ide.CmdPreviewOptimize:
 		return s.prev.visible && s.cur != nil && previewIsC(s.previewEntry(s.cur))
 	case ide.CmdToolTable, ide.CmdToolText, ide.CmdToolScroller, ide.CmdToolCalc, ide.CmdToolGradient:
@@ -367,7 +373,8 @@ func (s *state) initMenu() {
 				cmds(ide.CmdProfileStart, ide.CmdProfileStop, ide.CmdProfileSnapshot, ide.CmdProfileClear, ide.CmdProfileCopyCSV), sepItem,
 				cmds(ide.CmdTimelineCapture, ide.CmdTimelineCancel, ide.CmdTimelineClear), sepItem,
 				cmds(ide.CmdCaptureVICFrame, ide.CmdVICCopy, ide.CmdVICClear), sepItem,
-				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear))
+				cmds(ide.CmdCoverageStart, ide.CmdCoverageStop, ide.CmdCoverageClear), sepItem,
+				[]menuItem{{label: s.tr.T("menu_debug_panels"), sub: s.panelMenuItems}})
 		}},
 		{s.tr.T("menu_git"), func() []menuItem {
 			return join(cmds(ide.CmdGitToggle, ide.CmdGitRefresh), sepItem,

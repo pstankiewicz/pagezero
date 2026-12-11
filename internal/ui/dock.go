@@ -52,16 +52,20 @@ const (
 	tabCoverage
 	tabVIC
 	tabRewind
+	tabRegs // the registers as a panel, for a dock too narrow for their column
 	numTabs
 )
 
 // dockRows is the number of text rows of the dock's content.
 const dockRows = 11
 
-// zone is a clickable rectangle of the last frame.
+// zone is a clickable rectangle of the last frame: it runs act, or, for
+// the dock's chrome, what its kind says (clickZone).
 type zone struct {
-	r   image.Rectangle
-	act func()
+	r    image.Rectangle
+	act  func()
+	kind zoneKind
+	arg  int
 }
 
 // debugUI is the state of the debug dock.
@@ -127,10 +131,29 @@ type debugUI struct {
 
 	hg heatGfxUI
 
-	// tabScroll is how far the tab strip is scrolled (pixels) when the tabs do
-	// not fit; tabShown is the tab it was last brought into view for.
-	tabScroll int
-	tabShown  dockTab
+	// The chrome: the heights of the group row and the panel row, how the
+	// groups fit, and what the last frame drew (window tests look at the
+	// rectangles). The slices are kept from frame to frame.
+	groupH, panelH int
+	groupFit       groupFit
+	groupRects     [numGroups]image.Rectangle
+	panelRects     [numTabs]image.Rectangle
+	grpSem         [numGroups]semCache
+	panelSem       [numTabs]semCache
+	rowTabs        []dockTab
+	tabW, actW     []int
+	tabShow        []bool
+	actShow        []bool
+	acts           []dockAct
+	actRects       []image.Rectangle
+	moreOpen       bool
+	moreRect       image.Rectangle
+	menuRect       image.Rectangle
+	menu           []moreItem
+	regsShown      bool // the registers column was drawn
+	regs           regCache
+	emptyCache     [numTabs]emptyText
+
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp
 }
@@ -226,7 +249,7 @@ func (p *dockPainter) check(row, col int, on bool) {
 
 // zone makes the rectangle clickable.
 func (p *dockPainter) zone(r image.Rectangle, act func()) {
-	p.d.zones = append(p.d.zones, zone{r.Add(p.org), act})
+	p.d.zones = append(p.d.zones, zone{r: r.Add(p.org), act: act})
 }
 
 // zoneS is zone with a semantic description for the same rectangle.
@@ -246,6 +269,7 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 	}
 	d.metric = gtx.Metric
 	d.rowH = gtx.Dp(18)
+	d.groupH, d.panelH = gtx.Dp(groupRowDp), gtx.Dp(panelRowDp)
 	lb := material.Label(th, size, strings.Repeat("M", 100))
 	lb.Font = view.MonoFont
 	g := gtx
@@ -258,7 +282,7 @@ func (d *debugUI) measure(gtx layout.Context, th *material.Theme, size unit.Sp) 
 
 // handle processes the pointer input of the last frame, and h, j, k and l
 // of the Vim mode.
-func (d *debugUI) handle(gtx layout.Context) {
+func (d *debugUI) handle(gtx layout.Context, s *state) {
 	fs := []event.Filter{
 		pointer.Filter{Target: &d.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Leave, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
@@ -299,12 +323,18 @@ func (d *debugUI) handle(gtx layout.Context) {
 			if pe.Buttons != pointer.ButtonPrimary {
 				continue
 			}
+			hit := false
 			for i := len(d.zones) - 1; i >= 0; i-- {
 				if pos.In(d.zones[i].r) {
-					d.zones[i].act()
+					s.clickZone(d.zones[i])
+					hit = true
 					break
 				}
 			}
+			if !hit && d.moreOpen {
+				d.moreOpen = false
+			}
+			gtx.Execute(op.InvalidateCmd{})
 		case pointer.Scroll:
 			d.scroll(pe.Scroll.Y)
 		}
@@ -362,8 +392,11 @@ func (d *debugUI) scroll(dy float32) {
 
 // dockHeight is the height of the dock for the current scale.
 func (d *debugUI) dockHeight() int {
-	return d.rowH * (dockRows + 2)
+	return d.groupH + d.panelH + d.rowH*(dockRows+1)
 }
+
+// bodyTop is where the panels start, under the group row and the panel row.
+func (d *debugUI) bodyTop() int { return d.groupH + d.panelH }
 
 // layoutDock draws the dock. It must only be called while there is a session
 // and the dock is not hidden.
@@ -373,9 +406,10 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	size := unit.Sp(12)
 	d.measure(gtx, th, size)
 	d.hjkl = s.vimHJKL()
-	d.handle(gtx)
+	d.handle(gtx, s)
 	d.zones = d.zones[:0]
 	d.btnRects = d.btnRects[:0]
+	s.rememberPanel(d.tab)
 
 	h := d.dockHeight()
 	dims := image.Pt(gtx.Constraints.Max.X, h)
@@ -385,36 +419,30 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	sem{label: s.tr.T("a11y_dock"), desc: s.tr.T("a11y_panel")}.add(gtx.Ops)
 	event.Op(gtx.Ops, &d.tag)
 
-	// The tab strip on top.
-	stripH := d.rowH + gtx.Dp(2)
-	pp.fill(image.Rect(0, 0, dims.X, stripH), tok().Chrome)
-	s.layoutDockTabs(pp, gtx, dims.X, stripH)
+	// The groups and the selected group's panels on top.
+	s.layoutGroupRow(pp, dims.X, d.groupH)
+	s.layoutPanelRow(pp, dims.X, d.groupH, d.panelH)
 
-	// The registers at the left, the active tab at the right.
-	regW := 30 * d.cw
-	// The profiler tabs are wide and have no use for the registers.
-	if d.retained || d.tab == tabProfile || d.tab == tabTimeline || d.tab == tabSnapshots || d.tab == tabCoverage || d.tab == tabVIC || d.tab == tabRewind {
+	// The registers at the left, the active panel at the right.
+	regW := s.regsColumnW(dims.X)
+	d.regsShown = regW > 0
+	if regW <= 0 {
 		regW = -gtx.Dp(6)
 	}
-	// The picture tabs need the width: in a narrow window the registers give
-	// way (they are on the other tabs, and back when the window is wide).
-	if (d.tab == tabGfx || d.tab == tabHeat) && dims.X < 90*d.cw {
-		regW = -gtx.Dp(6)
-	}
-	top := stripH
-	bodyH := dims.Y - stripH - d.rowH // the prompt row is at the bottom
+	top := d.bodyTop()
+	bodyH := dims.Y - top - d.rowH // the prompt row is at the bottom
 	if bodyH < d.rowH {
 		bodyH = d.rowH
 	}
 	if regW > 0 {
-		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), tok().Chrome)
+		pp.fill(image.Rect(regW, top, regW+1, top+bodyH), tok().Border)
 		func() {
 			left := image.Rect(0, top, regW, top+bodyH)
 			defer clip.Rect(left).Push(gtx.Ops).Pop()
 			s.layoutRegisters(pp.at(left.Min), image.Rectangle{Max: left.Size()})
 		}()
 	}
-	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8)), top, dims.X, top+bodyH)
+	right := image.Rect(max(regW+gtx.Dp(6), gtx.Dp(8)), top+gtx.Dp(2), dims.X, top+bodyH)
 	func() {
 		defer clip.Rect(right).Push(gtx.Ops).Pop()
 		s.layoutTab(pp.at(right.Min), image.Rectangle{Max: right.Size()})
@@ -424,6 +452,7 @@ func (s *state) layoutDock(gtx layout.Context) layout.Dimensions {
 	py := dims.Y - d.rowH
 	pp.fill(image.Rect(0, py, dims.X, dims.Y), tok().Chrome)
 	s.layoutPrompt(pp, gtx, py, dims.X)
+	s.layoutMoreMenu(pp, dims.X, dims.Y)
 	if s.liveOn() {
 		// The next live read: no frames are asked for otherwise.
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / time.Duration(d.liveHz))})
@@ -482,93 +511,4 @@ func (s *state) layoutPrompt(pp *dockPainter, gtx layout.Context, y, width int) 
 	ed.Font = view.MonoFont
 	ed.Color = tok().Text
 	ed.Layout(g)
-}
-
-// tabSlot is one tab of the strip: its place when the strip is not scrolled.
-type tabSlot struct {
-	tab  dockTab
-	name string
-	x, w int
-}
-
-// tabSlots lays the tabs out in a row from x0 and returns them with the end of
-// the row.
-func (s *state) tabSlots(x0 int) ([]tabSlot, int) {
-	d := s.dbg
-	var out []tabSlot
-	x := x0
-	for i, name := range s.dockTabNames() {
-		tab := dockTab(i)
-		if d.retained && tab != tabProfile && tab != tabTimeline && tab != tabCoverage {
-			continue // without a session only the profiler tabs have anything to show
-		}
-		if !s.tabAvailable(tab) {
-			continue // the machine has no such thing
-		}
-		w := (len([]rune(name)) + 2) * d.cw
-		out = append(out, tabSlot{tab, name, x, w})
-		x += w + d.cw/2
-	}
-	return out, x
-}
-
-// layoutDockTabs draws the tabs. When they do not fit in the width the strip
-// scrolls: arrows at both ends move it, and the selected tab is brought into
-// view when it changes.
-func (s *state) layoutDockTabs(pp *dockPainter, gtx layout.Context, width, stripH int) {
-	d := s.dbg
-	x0 := gtx.Dp(8)
-	slots, end := s.tabSlots(x0)
-	area := image.Rect(0, 0, width, stripH)
-	scrolls := end > width
-	if scrolls {
-		aw := 2 * d.cw
-		area = image.Rect(aw, 0, width-aw, stripH)
-		maxScroll := max(end-area.Max.X, 0)
-		if d.tab != d.tabShown { // bring the selected tab into view
-			for _, sl := range slots {
-				if sl.tab == d.tab {
-					if sl.x-d.tabScroll < area.Min.X {
-						d.tabScroll = sl.x - area.Min.X
-					} else if sl.x+sl.w-d.tabScroll > area.Max.X {
-						d.tabScroll = sl.x + sl.w - area.Max.X
-					}
-				}
-			}
-		}
-		d.tabScroll = min(max(d.tabScroll, 0), maxScroll)
-		step := 8 * d.cw
-		left, right := image.Rect(0, 0, aw, stripH), image.Rect(width-aw, 0, width, stripH)
-		lc, rc := tok().TextSecondary, tok().TextSecondary
-		if d.tabScroll > 0 {
-			lc = tok().Text
-		}
-		if d.tabScroll < maxScroll {
-			rc = tok().Text
-		}
-		pp.text(left.Min.X+d.cw/2, 1, aw, "<", lc)
-		pp.zoneS(left, func() { d.tabScroll = max(d.tabScroll-step, 0) }, sem{role: roleButton, label: s.tr.T("a11y_tabs_prev"), disabled: d.tabScroll == 0})
-		pp.text(right.Min.X+d.cw/2, 1, aw, ">", rc)
-		pp.zoneS(right, func() { d.tabScroll = min(d.tabScroll+step, maxScroll) }, sem{role: roleButton, label: s.tr.T("a11y_tabs_next"), disabled: d.tabScroll >= maxScroll})
-	} else {
-		d.tabScroll = 0
-	}
-	d.tabShown = d.tab
-	func() {
-		defer clip.Rect(area).Push(gtx.Ops).Pop()
-		for _, sl := range slots {
-			tab := sl.tab
-			x := sl.x - d.tabScroll
-			r := image.Rect(x, 0, x+sl.w, stripH)
-			c := tok().TextSecondary
-			if tab == d.tab {
-				pp.fill(r, tok().Selection)
-				c = tok().Text
-			}
-			pp.text(x+d.cw, 1, sl.w, sl.name, c)
-			if vis := r.Intersect(area); !vis.Empty() {
-				pp.zoneS(vis, func() { s.selectTab(tab) }, sem{role: roleTab, label: sl.name, selected: tab == d.tab})
-			}
-		}
-	}()
 }
