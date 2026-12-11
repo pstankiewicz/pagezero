@@ -157,7 +157,8 @@ func (s *state) cmdEnabled(c ide.Command) bool {
 	case ide.CmdAsmTestClear:
 		return len(s.asmt.probs) > 0 || s.asmt.running || len(s.gt.probs) > 0 || s.gt.running
 	case ide.CmdGameTestRecord:
-		return s.ws.Project != nil && s.gt.rec == nil && !s.gt.running
+		// Always: recordGame says why it cannot record.
+		return true
 	case ide.CmdGameTestStop, ide.CmdGameTestAddAssert:
 		return s.gt.rec != nil
 	case ide.CmdGfxExportPNG, ide.CmdGfxExportPRG:

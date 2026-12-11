@@ -1,11 +1,13 @@
 package ide
 
 import (
+	"context"
 	"errors"
 
 	"pagezero/internal/gametest"
 	"pagezero/internal/machine"
 	"pagezero/internal/settings"
+	"pagezero/internal/vice"
 )
 
 // ErrGameTestMachine is returned by GameTestEnv for a machine other than the
@@ -26,5 +28,28 @@ func (c *Controller) GameTestEnv(mach machine.Profile) (gametest.Env, settings.G
 	if err != nil {
 		return gametest.Env{}, settings.GameTest{}, err
 	}
-	return gametest.Env{Exe: exe, NTSC: set.Emulator.NTSC(), Mute: !set.Emulator.Sound}, set.GameTest, nil
+	// Sound stays off whatever the settings say. The game tests stop the
+	// emulator at every frame, and each monitor stop suspends and resumes
+	// VICE's sound device: with the sound on that took about 38 ms a stop
+	// on macOS (VICE 3.10, Core Audio; measured), so a recording ran at
+	// about 13 frames a second and the window stayed black for the ten
+	// seconds of the boot to the BASIC prompt.
+	env := gametest.Env{Exe: exe, NTSC: set.Emulator.NTSC(), Mute: true}
+	if launch := c.deps.Launch; launch != nil {
+		// The IDE's launcher: what it adds for every emulator (in tests:
+		// the dummy sound device) applies to the game tests too.
+		env.Launch = func(ctx context.Context, cfg vice.Config) (gametest.Session, error) {
+			s, err := launch(ctx, cfg, vice.Program{})
+			if err != nil {
+				return nil, err
+			}
+			gs, ok := s.(gametest.Session)
+			if !ok {
+				_ = s.Stop()
+				return nil, errors.New("ide: the emulator session has no monitor connection")
+			}
+			return gs, nil
+		}
+	}
+	return env, set.GameTest, nil
 }

@@ -103,6 +103,7 @@ func (s *state) poll() {
 		}
 	}
 	s.status = s.describe(st)
+	s.gameTestPoll(st)
 	if !st.Busy {
 		s.applyAsk = false // only the outcome of the command asks
 	}

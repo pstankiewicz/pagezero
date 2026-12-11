@@ -9,6 +9,7 @@ import (
 
 	"pagezero/internal/gametest"
 	"pagezero/internal/i18n"
+	"pagezero/internal/ide"
 	"pagezero/internal/toolchain"
 )
 
@@ -106,5 +107,36 @@ func TestGameTestMessages(t *testing.T) {
 	s := &state{tr: en}
 	if _, ok := s.gameTestMessage(gameProblem("f", toolchain.Info, "t65_pass")); ok {
 		t.Error("foreign key translated")
+	}
+}
+
+// Record Game Test says why it does not record: no project, a build that
+// fails (it builds first, as Run does).
+func TestRecordGameRefusals(t *testing.T) {
+	h := newHarness(t, "", nil)
+	if !h.s.cmdEnabled(ide.CmdGameTestRecord) {
+		t.Fatal("Record Game Test is disabled: choosing it would say nothing")
+	}
+	h.s.runCommand(ide.CmdGameTestRecord)
+	if h.s.status != h.s.tr.T("gt_no_project") {
+		t.Fatalf("no project: status %q", h.s.status)
+	}
+
+	root := writeProject(t, map[string]string{
+		"pagezero.toml": "name = \"demo\"\n[[targets]]\nsources = [\"src/game.bas\"]\n",
+		"src/game.bas":  "10 print \"{nope}\"\n",
+	})
+	h = newHarness(t, root, nil)
+	h.s.runCommand(ide.CmdGameTestRecord)
+	if !h.s.gt.recBuild {
+		t.Fatalf("no build started; status %q", h.s.status)
+	}
+	h.s.runCommand(ide.CmdGameTestRecord)
+	if h.s.status != h.s.tr.T("gt_rec_building") && h.s.gt.recBuild {
+		t.Fatalf("second press while building: status %q", h.s.status)
+	}
+	h.waitFor("the build", func() bool { return !h.s.gt.recBuild })
+	if h.s.gt.rec != nil || !strings.HasPrefix(h.s.status, "Record Game Test: the build did not succeed") || !strings.Contains(h.s.status, "Build failed") {
+		t.Fatalf("status %q, recording %v", h.s.status, h.s.gt.rec != nil)
 	}
 }
