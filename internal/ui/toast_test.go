@@ -12,7 +12,6 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
-	"gioui.org/unit"
 
 	"pagezero/internal/ide"
 	"pagezero/internal/theme"
@@ -23,7 +22,7 @@ import (
 func (h *harness) frameAt(now time.Time) {
 	h.ops.Reset()
 	gtx := layout.Context{Ops: &h.ops, Constraints: layout.Exact(h.size),
-		Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: now, Source: h.router.Source()}
+		Metric: h.metric(), Now: now, Source: h.router.Source()}
 	h.s.layout(gtx)
 	h.router.Frame(&h.ops)
 }

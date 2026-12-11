@@ -32,6 +32,17 @@ type harness struct {
 	router input.Router
 	ops    op.Ops
 	size   image.Point
+	// scale is the pixels per dp (0: 1), for HiDPI screenshots; size is
+	// in pixels.
+	scale float32
+}
+
+// metric is the harness's scale as a Gio metric.
+func (h *harness) metric() unit.Metric {
+	if h.scale > 0 {
+		return unit.Metric{PxPerDp: h.scale, PxPerSp: h.scale}
+	}
+	return unit.Metric{PxPerDp: 1, PxPerSp: 1}
 }
 
 func newHarness(t *testing.T, path string, deps *ide.Deps) *harness {
@@ -53,7 +64,7 @@ func (h *harness) frame() {
 	gtx := layout.Context{
 		Ops:         &h.ops,
 		Constraints: layout.Exact(h.size),
-		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Metric:      h.metric(),
 		Now:         time.Now(),
 		Source:      h.router.Source(),
 	}

@@ -55,7 +55,16 @@ type uxBarRig struct {
 
 func newUXBarRig(t *testing.T, lang string) *uxBarRig {
 	t.Helper()
+	return newUXBarRigFiles(t, lang, nil)
+}
+
+// newUXBarRigFiles is newUXBarRig with more files in the project.
+func newUXBarRigFiles(t *testing.T, lang string, extra map[string]string) *uxBarRig {
+	t.Helper()
 	files := showcaseFiles()
+	for k, v := range extra {
+		files[k] = v
+	}
 	root := showcaseProject(t, "starfighter", files)
 	deps, _ := fakeDeps(t, true)
 	fake := idetest.New()
