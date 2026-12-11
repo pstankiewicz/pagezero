@@ -334,7 +334,6 @@ func (d *debugUI) handle(gtx layout.Context, s *state) {
 			if !hit && d.moreOpen {
 				d.moreOpen = false
 			}
-			gtx.Execute(op.InvalidateCmd{})
 		case pointer.Scroll:
 			d.scroll(pe.Scroll.Y)
 		}
