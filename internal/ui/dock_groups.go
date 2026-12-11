@@ -433,7 +433,8 @@ const (
 
 // groupItemW is the width of a group's tab in a fit.
 func (s *state) groupItemW(gtx layout.Context, g dockGroup, fit groupFit, sel bool) int {
-	w := gtx.Dp(10) + gtx.Dp(kit.SmallIc) + gtx.Dp(10)
+	p := groupPad(gtx, fit)
+	w := p + gtx.Dp(kit.SmallIc) + p
 	if fit == groupNames || fit == groupSelName && sel {
 		w += gtx.Dp(6) + s.textW(gtx, s.groupName(g), dockChromeSp)
 	}
@@ -441,6 +442,15 @@ func (s *state) groupItemW(gtx layout.Context, g dockGroup, fit groupFit, sel bo
 		w += gtx.Dp(5) + s.badgeW(gtx, n)
 	}
 	return w
+}
+
+// groupPad is the space left and right of a group's icon and name: less
+// when only icons are shown.
+func groupPad(gtx layout.Context, fit groupFit) int {
+	if fit == groupIcons {
+		return gtx.Dp(5)
+	}
+	return gtx.Dp(10)
 }
 
 // layoutGroupRow draws the groups at the top of the dock, h pixels high.
@@ -451,7 +461,7 @@ func (s *state) layoutGroupRow(pp *dockPainter, width, h int) {
 	pp.fill(image.Rect(0, 0, width, h), t.Chrome)
 	pp.fill(image.Rect(0, h-1, width, h), t.Border)
 	cur := panelGroup[d.tab]
-	x0, gap := gtx.Dp(6), gtx.Dp(2)
+	x0, gap := gtx.Dp(4), gtx.Dp(2)
 	fit := groupNames
 	for ; fit < groupIcons; fit++ {
 		total := x0
@@ -489,7 +499,7 @@ func (s *state) layoutGroupRow(pp *dockPainter, width, h int) {
 			pp.fill(image.Rect(r.Min.X+gtx.Dp(4), h-1-gtx.Dp(2), r.Max.X-gtx.Dp(4), h-1), t.Accent)
 		}
 		cy := (r.Min.Y + r.Max.Y) / 2
-		cx := x + gtx.Dp(10)
+		cx := x + groupPad(gtx, fit)
 		icons.Draw(gtx.Ops, dockGroups[g].icon, image.Rect(cx, cy-ic/2, cx+ic, cy-ic/2+ic), icc)
 		cx += ic
 		name := s.groupName(g)

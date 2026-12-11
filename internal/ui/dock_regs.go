@@ -362,16 +362,41 @@ func (s *state) layoutStopwatch(pp *dockPainter, x, y, w int, c *regCache) {
 	if !ok {
 		col = tok().TextSecondary
 	}
-	pp.text(x, y, w, c.swTexts[0], col)
 	if !st.HasCycles {
+		// One sentence; on two rows when the column is narrow.
+		l1, l2 := s.splitMono(pp, c.swTexts[0], w)
+		pp.text(x, y, w, l1, col)
+		pp.text(x, y+d.rowH, w, l2, col)
 		return
 	}
+	pp.text(x, y, w, c.swTexts[0], col)
 	reset := s.tr.T("dbg_btn_reset")
 	bw := s.dockBtnW(pp, reset)
 	if c.swTexts[1] != "" {
 		pp.text(x, y+d.rowH, max(w-bw-pp.gtx.Dp(4), 0), c.swTexts[1], tok().TextSecondary)
 	}
 	s.drawDockBtn(pp, image.Pt(x+w-bw, y+d.rowH), dockBtn{label: reset, enabled: true, act: s.resetStopwatch})
+}
+
+// splitMono breaks a text in the dock's font that is wider than w at the
+// last space that lets the first line fit; the lines are slices of it.
+func (s *state) splitMono(pp *dockPainter, text string, w int) (string, string) {
+	if s.monoW(pp.gtx, text, pp.size) <= w {
+		return text, ""
+	}
+	best := -1
+	for i := 0; i < len(text); i++ {
+		if text[i] == ' ' {
+			if s.monoW(pp.gtx, text[:i], pp.size) > w {
+				break
+			}
+			best = i
+		}
+	}
+	if best <= 0 {
+		return text, ""
+	}
+	return text[:best], text[best+1:]
 }
 
 func (s *state) resetStopwatch() {
