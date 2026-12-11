@@ -41,11 +41,11 @@ const memPollEvery = 600 * time.Millisecond
 
 type tutUI struct {
 	rowCache map[tutRowKey][]encRow // laid out texts (tutRows)
-	visible bool
-	list    []tutorial.Info
-	run     *tutorial.Run
-	dir     string
-	top     int
+	visible  bool
+	list     []tutorial.Info
+	run      *tutorial.Run
+	dir      string
+	top      int
 
 	// Counters the goals look at; they only grow.
 	builds, runs, debugs, bpHits uint64

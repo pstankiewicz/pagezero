@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"pagezero/internal/ide"
 )
@@ -57,10 +58,26 @@ func uxMsgShots(t *testing.T, dir, th, lang string) {
 	both("hint")
 	s.setGuide(false, false)
 
-	// A build under way, then one with errors.
+	// Toasts of each kind, stacked (the oldest of four waits).
+	s.notify(notice{kind: toastInfo, text: "Older message that waits"})
+	s.notify(notice{kind: toastWarning, text: s.tr.T("toast_show_log") + ": sprites.png 2 colours", detail: "320 x 200"})
+	s.status = s.tr.TF("gfx_exported", map[string]any{"Name": "title.koa"})
+	s.notifyWritten(filepath.Join(s.exp.root.path, "assets", "title.koa"), false)
+	s.status = s.tr.TF("gt_recorded", map[string]any{"Path": "tests/level1.gametest.toml", "Frames": 412})
+	s.notifyWritten(filepath.Join(s.exp.root.path, "tests", "level1.gametest.toml"), true)
+	s.notify(notice{kind: toastError, text: s.tr.TF("xt_install_failed", map[string]any{"Err": "checksum mismatch"}),
+		acts: []toastAct{{label: s.tr.T("toast_show_log"), primary: true}}})
+	both("toasts")
+	s.dismissToasts()
+
+	// A build under way: the spinner, then the progress toast with Cancel.
+	old := taskToastAfter
+	taskToastAfter = 10 * time.Millisecond
+	defer func() { taskToastAfter = old }()
 	r.hold = make(chan struct{})
 	s.disp.Do(ide.CmdBuild)
 	r.waitFor("building", func() bool { return s.ctl.Status().Kind == ide.KindBuilding })
+	r.waitFor("progress toast", func() bool { return s.toastByKey("task:ctl") != nil })
 	both("building")
 	close(r.hold)
 	r.hold = nil
@@ -73,6 +90,19 @@ func uxMsgShots(t *testing.T, dir, th, lang string) {
 	if s.panel.visible {
 		s.toggleProblems()
 	}
+	s.dismissToasts()
+
+	// A download with a known size: the percentage in the status bar and
+	// the progress bar in the toast.
+	x := s.xtInit()
+	x.busy, x.note = true, s.tr.TF("xt_installing", map[string]any{"Name": "dasm"})
+	x.cancel = func() {}
+	x.log.ReportBytes(3<<20, 8<<20)
+	r.waitFor("download toast", func() bool { return s.toastByKey("task:tools") != nil })
+	both("download")
+	x.busy, x.cancel = false, nil
+	x.log.Reset()
+	r.settle(2)
 
 	// The help panel on a memory cell.
 	line := showcaseLine(t, showcaseAsm, "BORDER")
@@ -84,8 +114,13 @@ func uxMsgShots(t *testing.T, dir, th, lang string) {
 	// A tutorial step with code.
 	s.openTutorials()
 	s.beginTutorial("asm", filepath.Join(t.TempDir(), "tutorial"))
-	if s.tut.run != nil && len(s.tut.run.T.Steps) > 2 {
-		s.tut.run.Step = 2
+	if r := s.tut.run; r != nil {
+		for i, st := range r.T.Steps {
+			if strings.Contains(tutText(st.Text), "\n    ") {
+				r.Step = i // the first step with code
+				break
+			}
+		}
 	}
 	s.tut.visible = true
 	both("tutorial")

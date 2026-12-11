@@ -63,11 +63,11 @@ type encRow struct {
 	kind   encRowKind
 	segs   []encSeg
 	bold   bool
-	accent bool // drawn in the accent colour (quotes in the help)
-	step string // code, bar and image rows
-	file string // code and bar rows: the step's file shown
-	img  string // image rows: the key of the screenshot
-	off  int    // image rows: which row of the image this is
+	accent bool   // drawn in the accent colour (quotes in the help)
+	step   string // code, bar and image rows
+	file   string // code and bar rows: the step's file shown
+	img    string // image rows: the key of the screenshot
+	off    int    // image rows: which row of the image this is
 }
 
 type encPic struct {
@@ -313,7 +313,14 @@ func wrapSpans(spans []encyclopedia.Span, width, indent int, prefix string, meas
 			line, x, sp = nil, start, 0
 		}
 		if sp > 0 {
-			add(t, " ", sp)
+			// The space between two runs of different kinds is plain
+			// text: a code span's background and a link's line do not
+			// cover it.
+			st := encToken{}
+			if n := len(line); n > 0 && line[n-1].link == t.link && line[n-1].code == t.code {
+				st = t
+			}
+			add(st, " ", sp)
 		}
 		text := t.text
 		for x+w > width && text != "" {
