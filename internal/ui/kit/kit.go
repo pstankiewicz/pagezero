@@ -115,11 +115,13 @@ func Colors(l Look) (bg, fg, border color.NRGBA) {
 	case l.Disabled:
 		return t.Raised, t.TextDisabled, t.Border
 	case primary:
+		// Hover and press move the fill away from the label's colour, so
+		// the label only gets easier to read.
 		bg = t.AccentFill
 		if l.Pressed {
-			bg = theme.Mix(t.AccentFill, color.NRGBA{A: 0xff}, 0.18)
+			bg = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.24)
 		} else if l.Hover {
-			bg = theme.Mix(t.AccentFill, t.OnAccent, 0.12)
+			bg = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.12)
 		}
 		return bg, t.OnAccent, color.NRGBA{}
 	case l.Variant == Ghost:
@@ -212,7 +214,7 @@ func PaintCheck(ops *op.Ops, gtx layout.Context, r image.Rectangle, l CheckLook)
 		if l.Disabled {
 			fill = theme.Mix(t.Raised, t.AccentFill, 0.35)
 		} else if l.Hover {
-			fill = theme.Mix(t.AccentFill, t.OnAccent, 0.12)
+			fill = theme.Mix(t.AccentFill, awayFrom(t.OnAccent), 0.12)
 		}
 		FillRRect(ops, r, rad, fill)
 		mark := t.OnAccent
@@ -264,4 +266,12 @@ func PaintSegments(ops *op.Ops, gtx layout.Context, r image.Rectangle, parts []i
 		dst = append(dst, fg)
 	}
 	return dst
+}
+
+// awayFrom is black for a light colour and white for a dark one.
+func awayFrom(c color.NRGBA) color.NRGBA {
+	if theme.Luminance(c) > 0.4 {
+		return color.NRGBA{A: 0xff}
+	}
+	return color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 }

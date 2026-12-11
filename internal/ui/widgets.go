@@ -170,11 +170,18 @@ func measureLineFont(gtx layout.Context, th *material.Theme, f font.Font, txt st
 // drawText and the dock and SID painters.
 var textSpy func(string)
 
+// textPosSpy, when set (tests only), sees every text drawText draws with
+// its position (in the transform of the caller).
+var textPosSpy func(string, image.Point)
+
 // drawText draws one line of text with its top left at p, clipped to maxW
 // pixels wide (the whole text when maxW <= 0). It returns the width drawn.
 func (s *state) drawText(gtx layout.Context, p image.Point, txt string, size unit.Sp, c color.NRGBA, maxW int) int {
 	if txt == "" {
 		return 0
+	}
+	if textPosSpy != nil {
+		textPosSpy(txt, p)
 	}
 	if textSpy != nil {
 		textSpy(txt)

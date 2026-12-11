@@ -157,10 +157,11 @@ type Editor struct {
 	depth0       int
 	refusedAt    string
 
-	cache  imgCache
-	hits   map[string]*hit
-	rects  map[string]image.Rectangle
-	layout layoutInfo
+	cache    imgCache
+	hits     map[string]*hit
+	btnHover map[string]bool // the buttons under the pointer
+	rects    map[string]image.Rectangle
+	layout   layoutInfo
 	// Wakeups counts the frames the editor asked for (animation only).
 	Wakeups int
 
