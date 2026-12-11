@@ -387,14 +387,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, fieldH)), s.tr.T("newproj_expansion"), bodySp, tok().TextSecondary, labelW)
 		label := s.expansionText(exps[np.exp])
 		er := image.Rect(x0+labelW, y, x0+labelW+s.textW(gtx, label, bodySp)+2*gtx.Dp(14), y+fieldH)
-		for _, pe := range area(gtx, &np.expBtn, er, pointer.Press, pointer.CursorPointer) {
-			if pe.Kind == pointer.Press {
-				np.exp = (np.exp + 1) % len(exps)
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		fill(gtx, er, tok().Hover)
-		s.drawText(gtx, image.Pt(er.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), label, bodySp, tok().Text, 0)
+		s.dialogBtn(gtx, &np.expBtn, er, label, bodySp, false, func() { np.exp = (np.exp + 1) % len(exps) })
 		y += expH
 	}
 
@@ -419,14 +412,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	bl := s.tr.T("newproj_browse")
 	bw := s.textW(gtx, bl, bodySp) + 2*gtx.Dp(14)
 	br := image.Rect(box.Max.X-pad-bw, y, box.Max.X-pad, y+fieldH)
-	for _, pe := range areaS(gtx, &np.browse, br, pointer.Press, pointer.CursorPointer, btnSem(bl)) {
-		if pe.Kind == pointer.Press {
-			s.browseNewProject()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	fill(gtx, br, tok().Hover)
-	s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, fieldH)), bl, bodySp, tok().Text, 0)
+	s.dialogBtn(gtx, &np.browse, br, bl, bodySp, false, s.browseNewProject)
 	pr := image.Rect(x0+labelW, y, br.Min.X-gap, y+fieldH)
 	s.drawText(gtx, image.Pt(pr.Min.X, y+s.vcenter(gtx, bodySp, fieldH)), np.parent, bodySp, tok().Text, pr.Dx())
 	y += fieldH + gap
@@ -443,25 +429,8 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kw := s.textW(gtx, kl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	kr := image.Rect(cr.Min.X-gap-kw, y, cr.Min.X-gap, y+btnH)
-	for _, pe := range areaS(gtx, &np.create, cr, pointer.Press, pointer.CursorPointer, btnSem(cl)) {
-		if pe.Kind == pointer.Press {
-			s.createProject()
-			gtx.Execute(op.InvalidateCmd{})
-			if !np.open {
-				return
-			}
-		}
+	s.dialogBtn(gtx, &np.create, cr, cl, bodySp, true, s.createProject)
+	if np.open {
+		s.dialogBtn(gtx, &np.cancel, kr, kl, bodySp, false, s.closeNewProject)
 	}
-	for _, pe := range areaS(gtx, &np.cancel, kr, pointer.Press, pointer.CursorPointer, btnSem(kl)) {
-		if pe.Kind == pointer.Press {
-			s.closeNewProject()
-			gtx.Execute(op.InvalidateCmd{})
-			return
-		}
-	}
-	fill(gtx, cr, tok().AccentFill)
-	outline(gtx, cr, tok().Focus)
-	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, tok().Text, 0)
-	fill(gtx, kr, tok().Hover)
-	s.drawText(gtx, image.Pt(kr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), kl, bodySp, tok().Text, 0)
 }

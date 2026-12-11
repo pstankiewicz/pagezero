@@ -685,14 +685,7 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 		msg := s.tr.T("explorer_empty")
 		s.drawText(gtx, image.Pt(gtx.Dp(10), hh+gtx.Dp(8)), msg, expTextSp, tok().TextSecondary, size.X-gtx.Dp(20))
 		btn := image.Rect(gtx.Dp(10), hh+gtx.Dp(34), size.X-gtx.Dp(10), hh+gtx.Dp(60))
-		for _, pe := range areaS(gtx, &e.openBtn, btn, pointer.Press, pointer.CursorPointer, btnSem(s.cmdTitle(ide.CmdFileOpenFolder))) {
-			if pe.Kind == pointer.Press {
-				s.runCommand(ide.CmdFileOpenFolder)
-			}
-		}
-		fill(gtx, btn, tok().AccentFill)
-		label := s.cmdTitle(ide.CmdFileOpenFolder)
-		s.drawText(gtx, image.Pt(btn.Min.X+gtx.Dp(8), btn.Min.Y+s.vcenter(gtx, expTextSp, btn.Dy())), label, expTextSp, tok().Text, btn.Dx()-gtx.Dp(16))
+		s.dialogBtn(gtx, &e.openBtn, btn, s.cmdTitle(ide.CmdFileOpenFolder), expTextSp, true, func() { s.runCommand(ide.CmdFileOpenFolder) })
 		return
 	}
 

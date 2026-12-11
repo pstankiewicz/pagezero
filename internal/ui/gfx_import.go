@@ -13,9 +13,7 @@ import (
 	"sync"
 
 	"gioui.org/f32"
-	"gioui.org/io/event"
 	"gioui.org/io/key"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -28,6 +26,7 @@ import (
 	"pagezero/internal/gfx/convert"
 	"pagezero/internal/ide"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/kit"
 	"pagezero/internal/walkguard"
 )
 
@@ -113,7 +112,7 @@ type importDlg struct {
 	inbox   *importResult
 	loaded  *loadedImage
 	scanned []string
-	hits    map[string]*barHit
+	hits    map[string]*btnState
 }
 
 type loadedImage struct {
@@ -136,7 +135,7 @@ func (s *state) startImport() {
 	if s.gfx.imp != nil || s.gfxRefused() {
 		return
 	}
-	d := &importDlg{scanning: true, hits: map[string]*barHit{}}
+	d := &importDlg{scanning: true, hits: map[string]*btnState{}}
 	// The target follows the editor that is open.
 	if t := s.curGfx(); t != nil {
 		switch t.ed.Kind {
@@ -622,66 +621,44 @@ type uiBtn struct {
 	label    string
 	on       bool
 	disabled bool
+	primary  bool // the main action of the dialog
 	w        int
 	swatch   int // 1+C64 colour
 	act      func()
 }
 
 // btnRow draws buttons from (x, y); it returns the x after the last.
-func (s *state) btnRow(gtx layout.Context, hits map[string]*barHit, x, y, h int, items []uiBtn) int {
+func (s *state) btnRow(gtx layout.Context, hits map[string]*btnState, x, y, h int, items []uiBtn) int {
 	for _, it := range items {
 		w := gtx.Dp(unit.Dp(len([]rune(it.label))*7 + 16))
 		if it.w > 0 {
 			w = gtx.Dp(unit.Dp(it.w))
 		}
 		r := image.Rect(x, y, x+w, y+h)
-		hit := hits[it.id]
-		if hit == nil {
-			hit = new(barHit)
-			hits[it.id] = hit
+		st := hits[it.id]
+		if st == nil {
+			st = new(btnState)
+			hits[it.id] = st
 		}
-		st := op.Offset(r.Min).Push(gtx.Ops)
-		f := pointer.Filter{Target: hit, Kinds: pointer.Press}
-		clicked := false
-		for {
-			ev, ok := gtx.Event(f)
-			if !ok {
-				break
-			}
-			if pe, ok := ev.(pointer.Event); ok && pe.Kind == pointer.Press {
-				clicked = true
-			}
-		}
-		cl := clip.Rect{Max: r.Size()}.Push(gtx.Ops)
 		lbl := it.label
 		if lbl == "" {
 			lbl = it.id
 		}
-		sem{role: roleButton, label: lbl, selected: it.on, disabled: it.disabled}.add(gtx.Ops)
-		event.Op(gtx.Ops, hit)
-		cl.Pop()
-		st.Pop()
-		if clicked && it.act != nil {
+		d := sem{role: roleButton, label: lbl, selected: it.on, disabled: it.disabled}
+		if s.pressArea(gtx, st, r, false, d) && it.act != nil {
 			it.act()
-			gtx.Execute(op.InvalidateCmd{})
 		}
-		switch {
-		case it.swatch > 0:
+		if it.swatch > 0 {
 			paint.FillShape(gtx.Ops, s.palette()[it.swatch-1], clip.Rect(r).Op())
 			if it.on {
 				paint.FillShape(gtx.Ops, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, clip.Rect(image.Rect(r.Min.X, r.Max.Y-3, r.Max.X, r.Max.Y)).Op())
 			}
-		default:
-			bg := tok().Border
-			if it.on {
-				bg = tok().AccentFill
+		} else {
+			v := kit.Toggle
+			if it.primary {
+				v = kit.Primary
 			}
-			paint.FillShape(gtx.Ops, bg, clip.Rect(r).Op())
-			c := tok().Text
-			if it.disabled {
-				c = tok().TextSecondary
-			}
-			s.label(gtx, it.label, r.Min.Add(image.Pt(gtx.Dp(6), (r.Dy()-gtx.Dp(14))/2)), c, 12)
+			s.paintBtn(gtx, r, btnSpec{label: it.label, variant: v, size: kit.Small, on: it.on, off: it.disabled, textSp: 12}, st.hover, st.pressed)
 		}
 		x += w + gtx.Dp(3)
 	}
@@ -771,7 +748,7 @@ func (s *state) layoutImport(gtx layout.Context) layout.Dimensions {
 
 	// Apply and cancel, and the result.
 	items = []uiBtn{
-		{id: "apply", label: tr.T("gfx_import_apply"), disabled: d.res == nil || d.busy || d.res.err != nil, act: s.applyImport},
+		{id: "apply", label: tr.T("gfx_import_apply"), primary: true, disabled: d.res == nil || d.busy || d.res.err != nil, act: s.applyImport},
 		{id: "cancel", label: tr.T("gfx_import_cancel"), act: s.cancelImport},
 	}
 	x = s.btnRow(gtx, d.hits, gtx.Dp(8), y, rowH-2, items) + gtx.Dp(8)

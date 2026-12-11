@@ -635,14 +635,7 @@ func (s *state) layoutTool(gtx layout.Context) {
 	} {
 		bw := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(16)
 		r := image.Rect(bx, y, bx+bw, y+btnH)
-		for _, pe := range areaS(gtx, b.tag, r, pointer.Press, pointer.CursorPointer, btnSem(b.label)) {
-			if pe.Kind == pointer.Press {
-				b.act()
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		fill(gtx, r, tok().Hover)
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(16), y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, tok().Text, 0)
+		s.dialogBtn(gtx, b.tag, r, b.label, bodySp, b.tag == &td.bIns, b.act)
 		bx += bw + gap
 		if s.td == nil {
 			return
