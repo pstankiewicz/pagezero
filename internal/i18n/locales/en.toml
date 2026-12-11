@@ -1498,6 +1498,7 @@ bld_tiles = "The tile files could not be generated: {{.Value}}"
 
 # Music panel, sound effects editor, SID registers
 menu_music = "Music"
+menu_more = "More menus"
 dbg_tab_sid = "SID"
 cmd_music_toggle = "Toggle Music Panel"
 cmd_sfx_toggle = "Toggle Sound Effects Editor"

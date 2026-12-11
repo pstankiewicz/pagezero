@@ -1499,6 +1499,7 @@ bld_tiles = "Nie udało się wygenerować plików kafelków: {{.Value}}"
 
 # Music panel, sound effects editor, SID registers
 menu_music = "Muzyka"
+menu_more = "Więcej menu"
 dbg_tab_sid = "SID"
 cmd_music_toggle = "Przełącz panel muzyki"
 cmd_sfx_toggle = "Przełącz edytor efektów dźwiękowych"
