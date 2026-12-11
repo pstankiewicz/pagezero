@@ -130,10 +130,13 @@ func build(s spec) *Theme {
 	// selected row, where the row itself stands out, 3:1 is enough.
 	t.TextSecondary = ensure(text(s.text2, append([]color.NRGBA{t.Hover}, surfaces...)), AAUI, s.dark, t.Selection)
 	t.TextDisabled = ensure(rgb(s.text3), 2.0, s.dark, surfaces...)
+	// A control held down keeps its label and secondary text at AA: the
+	// fill moves away from the text when it must.
+	t.Pressed = ensure(t.Pressed, AABody, !s.dark, t.Text, t.TextSecondary)
 	t.Accent = text(s.accent, surfaces)
 	t.OnAccent = rgb(s.onAccent)
 	t.AccentFill = ensure(rgb(s.accentFill), AABody, Luminance(t.OnAccent) < 0.5, t.OnAccent)
-	t.Focus = ensure(rgb(s.focus), AAUI, s.dark, surfaces...)
+	t.Focus = ensure(rgb(s.focus), AAUI, s.dark, append([]color.NRGBA{t.Hover, t.Pressed}, surfaces...)...)
 
 	t.Hue = Hues{
 		Red: text(s.red, surfaces), Orange: text(s.orange, surfaces), Yellow: text(s.yellow, surfaces),
@@ -142,6 +145,8 @@ func build(s spec) *Theme {
 	}
 	t.Error, t.Warning, t.OK, t.Info = t.Hue.Red, t.Hue.Yellow, t.Hue.Green, t.Hue.Blue
 	t.Changed, t.Symbol = t.Hue.Orange, t.Hue.Yellow
+	// Changed values sit on a tint of their own colour (ChangedTint).
+	t.Changed = ensure(t.Changed, AABody, s.dark, Mix(t.Overlay, t.Hue.Orange, 0.12))
 	t.StatusDebug = statusDebug(t, rgb(s.orange))
 
 	// The editor.

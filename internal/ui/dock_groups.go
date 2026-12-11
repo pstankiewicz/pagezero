@@ -416,7 +416,7 @@ func (s *state) drawBadge(gtx layout.Context, x, cy, n int, strong bool) {
 	t := theme.Active()
 	w, h := s.badgeW(gtx, n), gtx.Dp(15)
 	r := image.Rect(x, cy-h/2, x+w, cy-h/2+h)
-	bg, fg := theme.Mix(t.Chrome, t.TextSecondary, 0.28), t.Text
+	bg, fg := t.Pressed, t.Text
 	if strong {
 		bg, fg = t.AccentFill, t.OnAccent
 	}
