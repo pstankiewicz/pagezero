@@ -337,6 +337,17 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- Game tests: `Build > Record Game Test` on a project that had not been built
+  did nothing visible; it now builds the project first, as Run does, and
+  starts recording when the build succeeded (a failed build, a project that
+  is not a C64 one or one without a PRG output say so in the status bar). A
+  running emulator of the IDE is stopped for the recording.
+- Game tests: the VICE window of a recording stayed black for about ten
+  seconds and the game then ran at about 13 frames a second. VICE ran with
+  the sound on, and every monitor stop (one or two a frame) suspended and
+  resumed the sound device, about 38 ms each on macOS. Game tests now always
+  run VICE without sound; the boot runs in warp and the recording is paced to
+  the machine's real speed (50 Hz PAL, 60 Hz NTSC).
 - MEGA65: programs at `$0801` did not start in a fresh Xemu with the
   Open-ROMs: the MEGA65's onboarding utility waited for a key. They now
   start in about 1 s (see Added). The Open-ROMs had always reached READY;
