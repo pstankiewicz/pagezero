@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -357,12 +358,54 @@ func TestDeterminateProgress(t *testing.T) {
 	}
 }
 
+// A toast made while a frame builds (the hint, a progress toast) is shown by
+// that frame: it must not ask for another one, which cost start-up memory.
+func TestToastFrameDoesNotWake(t *testing.T) {
+	h := quietHarness(t)
+	wakes := 0
+	h.s.wake = func() { wakes++ }
+	h.s.setGuide(true, false)
+	h.frame()
+	if h.s.toastByKey("hint") == nil {
+		t.Skip("no hint to show")
+	}
+	if wakes != 0 {
+		t.Fatalf("the frame that made the hint asked for %d new frames", wakes)
+	}
+	h.s.notify(notice{kind: toastInfo, text: "from outside a frame"})
+	if wakes != 1 {
+		t.Fatalf("a toast from outside a frame asked for %d frames, want 1", wakes)
+	}
+}
+
+// The UI font collection has Go Bold, so titles and headings are bold.
+func TestTextFacesHaveBold(t *testing.T) {
+	bold := 0
+	for _, f := range textFaces() {
+		// Go Bold reports itself as SemiBold; a Bold request resolves to it.
+		if f.Font.Weight > font.Normal && f.Font.Typeface == "Go" {
+			bold++
+		}
+	}
+	if bold != 1 {
+		t.Fatalf("%d Go Bold faces in the collection, want 1", bold)
+	}
+}
+
 // Confirmations: a danger button has the Error look and is never the
 // default; Enter takes the safe choice, Escape cancels.
 func TestConfirmDialogKeysAndStyles(t *testing.T) {
 	btns := []modalBtn{{label: "Delete", danger: true, def: true}, {label: "Cancel", cancel: true}}
 	if d := modalDefault(btns); d != 1 {
 		t.Fatalf("default %d, want the cancel button", d)
+	}
+	// A danger button marked enter is the default and keeps the Error look.
+	forced := []modalBtn{{label: "Replace", danger: true, def: true, enter: true}, {label: "Cancel", cancel: true}}
+	if d := modalDefault(forced); d != 0 {
+		t.Fatalf("enter-marked danger default %d, want 0", d)
+	}
+	if v := modalVariant(forced, 0, 0); v != kit.Danger {
+		t.Fatalf("enter-marked danger variant %v", v)
 	}
 	if v := modalVariant(btns, 0, 1); v != kit.Danger {
 		t.Fatalf("danger variant %v", v)

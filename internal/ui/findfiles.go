@@ -330,8 +330,8 @@ func (s *state) askReplaceInFiles() {
 	}
 	s.showModal(s.tr.T("findfiles_confirm_title"),
 		s.tr.TF("findfiles_confirm", map[string]any{"Matches": f.st.Matches, "Files": len(f.files), "Open": open}),
-		modalBtn{label: s.tr.T("findfiles_btn_replace_ok"), act: s.replaceInFiles, danger: true},
-		modalBtn{label: s.tr.T("btn_cancel"), def: true, cancel: true})
+		modalBtn{label: s.tr.T("findfiles_btn_replace_ok"), act: s.replaceInFiles, danger: true, def: true, enter: true},
+		modalBtn{label: s.tr.T("btn_cancel"), cancel: true})
 }
 
 // docByPath returns the open document of a file.

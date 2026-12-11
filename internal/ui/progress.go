@@ -109,6 +109,8 @@ func (s *state) taskSeg(ts []task) (sbSeg, bool) {
 // toastFrame keeps the toasts that follow state: the progress of long
 // work and the hint of the next step.
 func (s *state) toastFrame(gtx layout.Context) {
+	s.toasts.inFrame = true
+	defer func() { s.toasts.inFrame = false }()
 	p := &s.prog
 	ts := s.tasks()
 	if len(ts) == 0 && len(p.since) == 0 {

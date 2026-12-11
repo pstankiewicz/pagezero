@@ -28,6 +28,7 @@ type modalBtn struct {
 	def    bool   // Enter presses it
 	cancel bool   // Escape presses it
 	danger bool   // loses work or data: Error colour, never the default
+	enter  bool   // a danger button that is the default anyway (Replace in Files)
 }
 
 type modalState struct {
@@ -58,7 +59,7 @@ func (s *state) showModal(title, msg string, btns ...modalBtn) {
 // button that is not a danger.
 func modalDefault(btns []modalBtn) int {
 	for i, b := range btns {
-		if b.def && !b.danger {
+		if b.def && (!b.danger || b.enter) {
 			return i
 		}
 	}

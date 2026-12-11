@@ -2230,10 +2230,11 @@ The one exception is the menu bar on a Mac, which is the system's.
 - **Confirmations** (unsaved changes, delete, discard, replace in files,
   delete a branch or tag, drop a stash, ...) all look the same: a title, a
   sentence and buttons at the right. The button that loses work or data
-  (Don't Save, Delete, Discard, Replace) is red and is never the default:
+  (Don't Save, Delete, Discard) is red and is never the default:
   Enter takes the default button (blue, with the focus ring), Esc cancels,
-  Tab and the arrow keys move the focus. Replace in Files therefore needs a
-  click or Tab before Enter replaces.
+  Tab and the arrow keys move the focus. The exception is Replace in Files:
+  its Replace button stays red but is the default, so Enter replaces and Esc
+  cancels.
 - **Closing the window** with its close button (the red button on a Mac, the
   X on Windows and Linux, Alt+F4) asks about unsaved files the same way:
   Save, Don't Save or Cancel. Cancel keeps the window open; otherwise the

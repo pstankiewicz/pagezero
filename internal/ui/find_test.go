@@ -256,7 +256,11 @@ func TestReplaceInFilesWithConfirmation(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(root, "lib/util.asm")); string(got) != "jmp start\n" {
 		t.Fatalf("changed before confirmation: %q", got)
 	}
-	h.s.answerModal(0)
+	if h.s.modal.sel != 0 {
+		t.Fatalf("Replace is not the default button: sel %d", h.s.modal.sel)
+	}
+	h.frame()
+	h.press(key.NameReturn, 0) // Enter replaces here
 	h.waitFor("the replacement", func() bool { return strings.HasPrefix(h.s.status, "Replaced") })
 	if got, _ := os.ReadFile(filepath.Join(root, "irq.asm")); string(got) != "lda begin\r\nsta begin\r\n" {
 		t.Errorf("irq.asm %q: CRLF lost", got)

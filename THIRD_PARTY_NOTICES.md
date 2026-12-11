@@ -498,7 +498,9 @@ Its platform dependencies are linked only where they are needed:
 `github.com/godbus/dbus/v5` (BSD-2-Clause, the desktop portal on Linux),
 `github.com/go-ole/go-ole` (MIT, Windows) and `git.wow.st/gmp/jni`
 (BSD-3-Clause, Android only, so not in the desktop builds).
-The Go Mono and Go Regular fonts embedded in the editor come from
+The Go Mono, Go Regular and Go Bold fonts (Copyright 2016 Bigelow & Holmes
+Inc. and Y&Y Inc., BSD-3-Clause like the Go project; dialog titles, headings
+and bold text use Go Bold) embedded in the UI come from
 `golang.org/x/image` and `gioui.org/font/gofont`.
 
 The macOS menus show the key symbols of Apple's own menus (Control, Option,

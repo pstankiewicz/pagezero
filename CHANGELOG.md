@@ -30,8 +30,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
   height and wrap by their measured width; code, tables and inline code spans
   stay monospaced, inline code on a subtle background.
 - Confirmation dialogs share one look: destructive buttons (Don't Save,
-  Delete, Discard, Replace) are red and never the default, so Enter takes the
-  safe choice; Replace in Files now needs Tab or a click before Enter.
+  Delete, Discard) are red and never the default, so Enter takes the safe
+  choice. The exception is Replace in Files: its red Replace button is the
+  default, so Enter replaces and Esc cancels.
 
 - The buttons of the New Project wizard, Tools and Emulators, the tool
   windows, the record editor of disk images, the tutorial panel, the picture
