@@ -87,6 +87,17 @@ func TestContrast(t *testing.T) {
 			}
 		}
 		ps = append(ps, pair{"TextSecondary/Selection", th.TextSecondary, th.Selection, AAUI})
+		// The status bar in a debug session: its text at AA, its icons
+		// (state, problems, the run state's colours) at 3:1, and a fill
+		// that differs from the usual bar.
+		ps = append(ps, pair{"Text/StatusDebug", th.Text, th.StatusDebug, AABody},
+			pair{"TextSecondary/StatusDebug", th.TextSecondary, th.StatusDebug, AABody})
+		for fn, fg := range map[string]color.NRGBA{"Accent": th.Accent, "Error": th.Error, "Warning": th.Warning, "OK": th.OK, "Info": th.Info} {
+			ps = append(ps, pair{fn + "/StatusDebug", fg, th.StatusDebug, AAUI})
+		}
+		if th.StatusDebug == th.Chrome {
+			t.Errorf("%s: the debug status bar looks like the usual one", th.ID)
+		}
 		ps = append(ps, pair{"OnAccent/AccentFill", th.OnAccent, th.AccentFill, AABody})
 		e := th.Editor
 		for k := syntax.Kind(0); k < syntax.NumKinds; k++ {

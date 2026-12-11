@@ -60,6 +60,10 @@ download
 # Build and run
 bug
 hammer
+loader-circle
+circle-dot
+monitor
+circle
 
 # Messages
 info

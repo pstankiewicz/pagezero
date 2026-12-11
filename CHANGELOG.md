@@ -12,6 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Status bar messages no longer spell out keys ("Shift+F5 stops it",
+  "… continues, … steps over"): the toolbar's tooltips and the menus show the keys of
+  the keymap in use, also on a Mac.
 - The cold-start budget is 400 ms (was 300 ms): the IDE has grown since 1.0
   and cold starts on the reference Mac now measure 320-350 ms.
 - Help > Examples shows a screenshot of the running example at the top of the
@@ -28,6 +31,20 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Added
 
+- A main toolbar under the menu bar (`View > Show Toolbar`): Run, Debug,
+  Build, and Stop while something runs; during a debug session the debug
+  buttons take their place, so the separate debug toolbar above the dock is
+  gone. At the right a machine selector shows the project's machine and
+  emulator with a status dot and lets you choose the build target of a
+  project with several targets and, for a C64, Run in VICE or on the
+  Ultimate; otherwise it opens Tools and Emulators.
+- A status bar in three parts: the build or session state with an icon (a
+  spinner that turns only while work runs, the build time, the debugger's
+  state) and the problem counts (a click opens Problems); the latest
+  message; the line and column, line endings, language, the memory the last
+  build fills (`$0801–$08A0 · 160 B`) and the Git branch (a click opens the
+  Git panel). It is tinted in a debug session (a new theme token,
+  `StatusDebug`, with AA contrast in every theme).
 - Colour themes: PageZero Dark (the default), PageZero Light, Solarized
   Dark, Solarized Light, Gruvbox Dark, Nord and C64, in `View > Theme`, the
   command palette and the settings dialog. A theme covers the window, the
