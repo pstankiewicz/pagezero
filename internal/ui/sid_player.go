@@ -236,7 +236,7 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	lsCol := tok().TextSecondary
 	switch {
 	case !known:
-		ls = s.tr.T("sid_len_none") + " · " + s.tr.T("sid_len_none_hint")
+		ls = s.tr.T("sid_len_none") + ": " + s.tr.T("sid_len_none_hint")
 	case src == sidplay.LengthFile:
 		ls = s.tr.T("sid_len_file")
 	default:

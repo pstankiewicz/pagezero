@@ -169,7 +169,8 @@ func uxGfxShots(t *testing.T, dir, th, lang string, widths []string) {
 		r.shot(t, dir, name("import"))
 		s.cancelImport()
 
-		// The SID player.
+		// The SID player, under the code.
+		s.openPath(s.doc.Path)
 		if _, err := sid.NewChip(sid.MOS6581); err == nil {
 			s.openPath(tune)
 			u := &s.sid
