@@ -42,7 +42,7 @@ type Session interface {
 }
 
 // launch starts the emulator without a program and connects a driver. warp
-// runs the emulation at full speed (a replay); a recording runs at 100 %.
+// runs the emulation at full speed (a replay, the boot of a recording).
 func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 	cfg := vice.Config{Exe: e.Exe, SoundDevice: e.SoundDevice, WorkDir: e.WorkDir, ExtraArgs: e.ExtraArgs,
 		Mute: e.Mute, Window: e.Window, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
@@ -140,12 +140,16 @@ func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrame
 	if base.Video != "" {
 		env.NTSC = base.Video == "ntsc"
 	}
-	s, d, err := env.launch(ctx, false)
+	// The boot to the BASIC prompt runs at full speed, the play at 100 %.
+	s, d, err := env.launch(ctx, true)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = s.Stop() }()
 	if err := start(ctx, d, prg, &base); err != nil {
+		return nil, err
+	}
+	if err := vice.SetWarp(ctx, s.Client(), false); err != nil {
 		return nil, err
 	}
 	// Real time: the player sees the game at its normal speed.
