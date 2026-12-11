@@ -2,6 +2,7 @@ package gfxed
 
 import (
 	"image"
+	"pagezero/internal/i18n"
 	"strings"
 	"testing"
 	"time"
@@ -393,6 +394,35 @@ func TestIdleChromeAsksForNoFrames(t *testing.T) {
 			h.frame()
 			if at, ok := h.router.WakeupTime(); ok {
 				t.Errorf("%s: frame %d asks for another at %v while idle", k, i, at)
+			}
+		}
+	}
+}
+
+// In the editor of a 900 px window (about 650 px wide) the sprite
+// properties keep two toggles to a row, also with the longer Polish
+// labels, and no control overlaps another.
+func TestSpritePropsFitTwoPerRow(t *testing.T) {
+	for _, lang := range []string{"en", "pl"} {
+		h := chromeHarness(t, "sprites", image.Pt(655, 520))
+		tr, err := i18n.New(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.ed.tr = tr
+		h.settle()
+		sov, smux, sx, sy := h.ed.rects["sov"], h.ed.rects["smux"], h.ed.rects["sx"], h.ed.rects["sy"]
+		if sov.Empty() || smux.Empty() || sov.Min.Y != smux.Min.Y {
+			t.Errorf("%s: overlay %v and multiplexer %v are not on one row", lang, sov, smux)
+		}
+		if sx.Min.Y != sy.Min.Y {
+			t.Errorf("%s: X2 %v and Y2 %v are not on one row", lang, sx, sy)
+		}
+		for id, r := range h.ed.rects {
+			for id2, r2 := range h.ed.rects {
+				if id < id2 && !r.Intersect(r2).Empty() {
+					t.Errorf("%s: %s %v overlaps %s %v", lang, id, r, id2, r2)
+				}
 			}
 		}
 	}
