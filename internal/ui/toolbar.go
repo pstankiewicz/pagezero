@@ -364,9 +364,9 @@ func (s *state) targetMenuItems() []menuItem {
 	}
 	if len(named) >= 2 {
 		out = append(out, menuItem{label: s.tr.T("tb_target_menu_build"), disabled: true},
-			menuItem{label: s.tr.T("tb_target_auto"), checked: s.tbar.pin == "", act: func() { s.tbar.pin = "" }})
+			menuItem{label: s.tr.T("tb_target_auto"), checked: s.tbar.pin == "", act: func() { s.setPin("") }})
 		for _, n := range named {
-			out = append(out, menuItem{label: n, checked: s.tbar.pin == n, act: func() { s.tbar.pin = n }})
+			out = append(out, menuItem{label: n, checked: s.tbar.pin == n, act: func() { s.setPin(n) }})
 		}
 	}
 	if s.machineProfile().IsC64() {
@@ -374,14 +374,21 @@ func (s *state) targetMenuItems() []menuItem {
 			out = append(out, menuItem{sep: true})
 		}
 		out = append(out, menuItem{label: s.tr.T("tb_target_run_on"), disabled: true},
-			menuItem{label: "VICE", checked: !s.tbar.ultimate, act: func() { s.tbar.ultimate = false }},
-			menuItem{label: s.tr.T("tb_target_ultimate"), checked: s.tbar.ultimate, act: func() { s.tbar.ultimate = true }})
+			menuItem{label: "VICE", checked: !s.tbar.ultimate, act: func() { s.setUltimate(false) }},
+			menuItem{label: s.tr.T("tb_target_ultimate"), checked: s.tbar.ultimate, act: func() { s.setUltimate(true) }})
 	}
 	if len(out) == 0 {
 		return nil
 	}
 	return append(out, menuItem{sep: true}, menuItem{cmd: ide.CmdToolsWindow})
 }
+
+// setPin pins a build target (or "" for the open file's) and remembers it
+// in the project's session.
+func (s *state) setPin(n string) { s.tbar.pin, s.sessDirty = n, true }
+
+// setUltimate chooses where Run sends a C64 program and remembers it.
+func (s *state) setUltimate(on bool) { s.tbar.ultimate, s.sessDirty = on, true }
 
 // openTargetSelector opens the selector's menu at a window position, or
 // the Tools window when there is nothing to choose.
