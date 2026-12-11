@@ -230,12 +230,13 @@ Key features:
 - **The same asset in two groups**: dragging a graphics (or file) tab onto another group opens the same asset with a view of its own (tool, zoom, selection) and its own input over one shared model.
 - **Export with a displayer**: the picture + ready-made display code as a `.prg` to run with one key.
 - **ROMs only from the user's VICE installation**, never in the repo or in the package.
+- **Layout of the editors**: a tool palette with Lucide icons at the left of the canvas (drawing tools, flip, rotate, shift, the map tools of a tile/map project; tooltips with the name and the real key), a compact bar on top (undo, redo, clipboard, grids, zoom, display palette) and a properties panel at the right with headings: the colour slots by name (Background, Multicolour 1, Multicolour 2, Sprite colour or Char colour, each with its swatch and colour name; click a slot, then a swatch), the 16 C64 colours as swatches, the options of the kind, the sheet or the sprite list and preview, Live in VICE with its address. Values are steppers (minus, value, plus), choices segmented controls; the sprite animation bar has previous and next frame, play and pause, the speed stepper, ping-pong and adding and removing frames. The C64 colours in canvases never follow the theme, the chrome always does; the controls are laid out without allocations and nothing is drawn while idle.
 
 ## Music and SID
 
 PageZero plays `.sid` natively (reSIDfp, 6581 and 8580), inserts music into the program at the right place in memory and has its own sound effects editor. We do not write a full tracker in the early phases: we integrate existing ones.
 
-- **Player**: PSID/RSID, subtune selection, PAL/NTSC, SID model, voice muting, per-voice oscilloscope, live view of registers `$D400`–`$D418`, loop of a fragment.
+- **Player**: PSID/RSID, subtune selection, PAL/NTSC, SID model, voice muting, per-voice oscilloscope, live view of registers `$D400`–`$D418`, loop of a fragment. Its sections are cards with headings (Tune info, Playback, Voices, Registers); clock, SID model and panning are segmented controls, the voices toggles, play and pause, stop and the songs icon buttons with a song counter; an unknown length says why.
 - **File info**: load address, init, play, occupied memory pages, speed (VBI/CIA), author and title. A warning when the music overlaps the project's code, graphics or VIC bank.
 - **HVSC browser**: the user's local copy (path in settings), search by author/title, STIL and Songlengths. Nothing is downloaded without consent.
 - **Music in the project**: drag a `.sid` into the project → an entry in the memory map, `!binary`/`.incbin` skipping the header, a template for calling init/play in a raster interrupt. Relocation via sidreloc (external) when the address collides.
