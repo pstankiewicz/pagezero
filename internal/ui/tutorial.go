@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"io/fs"
 	"os"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -72,11 +73,12 @@ type tutUI struct {
 	fileSize int64
 	fileTime time.Time
 
-	rows               []hit
-	btnBack, btnNext   hit
-	btnIns, btnList    hit
-	btnClose, scrollAr hit
-	msgAfter           string
+	rows             []hit
+	btnBack, btnNext hit
+	btnIns, btnList  hit
+	scrollAr         hit
+	btnClose         btnState
+	msgAfter         string
 }
 
 // openTutorials shows the panel: the running tutorial, or the list.
@@ -415,13 +417,11 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
 	text(pad, 0, s.tr.T("tut_title"), true, tok().Text)
 	cl := image.Rect(size.X-gtx.Dp(28), 0, size.X, headH)
-	for _, ev := range areaS(gtx, &t.btnClose, cl, pointer.Press, pointer.CursorPointer, btnSem(s.tr.T("btn_close"))) {
-		if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
-			t.visible = false
-			s.focus = true
-		}
+	side := min(headH, gtx.Dp(22))
+	if s.closeBtn(gtx, &t.btnClose, image.Rect(cl.Max.X-side-gtx.Dp(3), (headH-side)/2, cl.Max.X-gtx.Dp(3), (headH-side)/2+side), s.tr.T("btn_close")) {
+		t.visible = false
+		s.focus = true
 	}
-	text(cl.Min.X+gtx.Dp(8), 0, "x", false, tok().TextSecondary)
 
 	cols := max(s.help.colsIn(size.X-2*pad), 16)
 	y := headH + pad
@@ -467,10 +467,12 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 
 	// Buttons first: they decide the room for the text.
 	btnTop := size.Y - rowH*2 - pad
-	goal := "[ ] "
+	// The goal's first line starts with room for its check box.
+	goal := "    "
+	met := r.Met(f)
 	gc := tok().TextSecondary
-	if r.Met(f) {
-		goal, gc = "[x] ", tok().Accent
+	if met {
+		gc = tok().Accent
 	}
 	goalText := s.tutKeys(st.Goal.Text)
 	if st.Goal.Line {
@@ -502,6 +504,12 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		bar := max(track*room/len(lines), gtx.Dp(8))
 		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
 		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
+	}
+	if cw := s.help.cw; cw > 0 {
+		side := min(rowH-max(gtx.Dp(4), 2), gtx.Dp(kit.CheckSize))
+		bx := pad + (3*cw-side)/2
+		by := goalTop + rowH/2 + (rowH-side)/2
+		kit.PaintCheck(gtx.Ops, gtx, image.Rect(bx, by, bx+side, by+side), kit.CheckLook{Checked: met})
 	}
 	for i, l := range goalLines {
 		text(pad, goalTop+rowH/2+i*rowH, l.Text, false, gc)

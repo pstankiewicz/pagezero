@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ui/kit"
 	"strings"
 	"sync"
 	"time"
@@ -210,6 +211,17 @@ func (p *dockPainter) text(x, y, w int, s string, c color.NRGBA) {
 // cols draws s at character column col of row y.
 func (p *dockPainter) cols(x0, row, col int, s string, c color.NRGBA) {
 	p.text(x0+col*p.d.cw, row*p.d.rowH, (len([]rune(s))+2)*p.d.cw, s, c)
+}
+
+// check draws a check box in the three character columns from col of a
+// row; it lights up under the pointer.
+func (p *dockPainter) check(row, col int, on bool) {
+	d := p.d
+	cell := image.Rect(col*d.cw, row*d.rowH, (col+3)*d.cw, (row+1)*d.rowH).Add(p.org)
+	side := min(d.rowH-max(p.gtx.Dp(4), 2), p.gtx.Dp(kit.CheckSize))
+	x := cell.Min.X + (cell.Dx()-side)/2
+	y := cell.Min.Y + (cell.Dy()-side)/2
+	kit.PaintCheck(p.gtx.Ops, p.gtx, image.Rect(x, y, x+side, y+side), kit.CheckLook{Checked: on, Hover: d.mouse.In(cell)})
 }
 
 // zone makes the rectangle clickable.

@@ -186,19 +186,7 @@ func (s *state) exRun() {
 }
 
 func (s *state) exButton(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
-	for _, pe := range areaS(gtx, h, r, pointer.Press, pointer.CursorPointer, btnSem(label)) {
-		if pe.Kind == pointer.Press {
-			act()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	if def {
-		fill(gtx, r, tok().AccentFill)
-		outline(gtx, r, tok().Focus)
-	} else {
-		fill(gtx, r, tok().Hover)
-	}
-	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(10), r.Min.Y+s.vcenter(gtx, sp, r.Dy())), label, sp, tok().Text, r.Dx()-gtx.Dp(12))
+	s.dialogBtn(gtx, h, r, label, sp, def, act)
 }
 
 func cycle(i, n int) int { return (i + 1) % n }

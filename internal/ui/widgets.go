@@ -88,44 +88,6 @@ func outline(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 	fill(gtx, image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y), c)
 }
 
-// btnLook is how a button of the shell is drawn. paintButton is the one
-// place that turns it into colours, so the buttons of the toolbars and
-// panels can be restyled together.
-type btnLook int
-
-const (
-	btnNormal  btnLook = iota // a button that can be pressed
-	btnOff                    // a button that cannot be pressed now
-	btnPrimary                // the main action, or a toggle that is on
-)
-
-// buttonColors are the background, text and frame colours of a button.
-func buttonColors(look btnLook, hover bool) (bg, fg, frame color.NRGBA) {
-	switch look {
-	case btnOff:
-		return color.NRGBA{}, tok().TextSecondary, tok().Hover
-	case btnPrimary:
-		bg, fg, frame = tok().AccentFill, tok().Text, tok().AccentFill
-	default:
-		bg, fg, frame = tok().Hover, tok().Text, tok().Border
-	}
-	if hover {
-		frame = tok().Focus
-	}
-	return bg, fg, frame
-}
-
-// paintButton draws the box of a button at r (current transform) and
-// returns the colour of its text and icon.
-func paintButton(gtx layout.Context, r image.Rectangle, look btnLook, hover bool) color.NRGBA {
-	bg, fg, frame := buttonColors(look, hover)
-	if bg.A != 0 {
-		fill(gtx, r, bg)
-	}
-	outline(gtx, r, frame)
-	return fg
-}
-
 // textKey identifies a measured text.
 type textKey struct {
 	s    string

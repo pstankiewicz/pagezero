@@ -3,13 +3,11 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 
-	"gioui.org/f32"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
@@ -29,29 +27,27 @@ const (
 	dbgIconDp = 14
 )
 
-// dbgIcon is the picture of a toolbar button.
-type dbgIcon int
-
+// The icons of the toolbar's buttons (Lucide).
 const (
-	iconContinue dbgIcon = iota
-	iconPause
-	iconStop
-	iconStepInto
-	iconStepOver
-	iconStepOut
-	iconRunToCursor
-	iconStepBack
-	iconStepBackOver
-	iconRunBack
-	iconDock
-	iconCPU   // an arrow in the colour of the computer's position
-	iconDrive // an arrow in the colour of a drive's position
+	iconContinue     = icons.Play
+	iconPause        = icons.Pause
+	iconStop         = icons.Square
+	iconStepInto     = icons.ArrowDownToLine
+	iconStepOver     = icons.RedoDot
+	iconStepOut      = icons.ArrowUpFromLine
+	iconRunToCursor  = icons.ArrowRightToLine
+	iconStepBack     = icons.StepBack
+	iconStepBackOver = icons.UndoDot
+	iconRunBack      = icons.Rewind
+	iconDock         = icons.PanelBottom
+	iconCPU          = icons.Cpu       // in the colour of the computer's position
+	iconDrive        = icons.HardDrive // in the colour of a drive's position
 )
 
 // dbgItem is a button of the toolbar.
 type dbgItem struct {
 	id      string
-	icon    dbgIcon
+	icon    icons.Icon
 	cmd     ide.Command // its key is shown in the tooltip ("" for none)
 	label   string
 	enabled bool
@@ -61,23 +57,23 @@ type dbgItem struct {
 	act     func()
 }
 
-// debugBarUI is the toolbar's state: the pointer areas of its buttons and
-// the button under the pointer.
+// debugBarUI is the toolbar's state: the buttons' states by ID, and the
+// button the tooltip shows (tests set it to show one at once).
 type debugBarUI struct {
-	hits  map[string]*hit
+	btns  map[string]*btnState
 	hover string
 }
 
-func (b *debugBarUI) hitFor(id string) *hit {
-	if b.hits == nil {
-		b.hits = map[string]*hit{}
+func (b *debugBarUI) stateFor(id string) *btnState {
+	if b.btns == nil {
+		b.btns = map[string]*btnState{}
 	}
-	h := b.hits[id]
-	if h == nil {
-		h = new(hit)
-		b.hits[id] = h
+	st := b.btns[id]
+	if st == nil {
+		st = new(btnState)
+		b.btns[id] = st
 	}
-	return h
+	return st
 }
 
 // debugBarShown reports whether the toolbar is drawn: while a debug session
@@ -159,27 +155,41 @@ func (s *state) chooseDebugTarget(unit int) {
 	s.setDebugTarget(d, unit)
 }
 
+// dbgSpec is the button of an item, with or without its label.
+func (s *state) dbgSpec(it dbgItem, labels bool) btnSpec {
+	b := btnSpec{
+		icon: it.icon, variant: kit.Ghost, size: kit.Small, cmd: it.cmd, off: !it.enabled,
+		tip: s.debugBarName(it), tipAbove: true,
+	}
+	if it.on {
+		b.variant, b.on = kit.Toggle, true
+	}
+	if labels || it.keep {
+		b.label = it.label
+	}
+	b.iconCol = s.dbgIconColor(it)
+	return b
+}
+
 // dbgItemW is the width of a button, with or without its label.
 func (s *state) dbgItemW(gtx layout.Context, it dbgItem, labels bool) int {
-	pad := gtx.Dp(6)
-	w := pad + gtx.Dp(dbgIconDp) + pad
-	if labels || it.keep {
-		w += s.textW(gtx, it.label, shellTextSp) + gtx.Dp(4)
+	return s.btnW(gtx, s.dbgSpec(it, labels))
+}
+
+// debugBarName is the name of a button in its tooltip: the menu's name of
+// its command, which may be longer than the label.
+func (s *state) debugBarName(it dbgItem) string {
+	if it.cmd == "" || it.keep {
+		return it.label
 	}
-	return w
+	return s.cmdTitle(it.cmd)
 }
 
 // debugBarTip is the tooltip of a button: its name and key.
 func (s *state) debugBarTip(it dbgItem) string {
-	if it.cmd == "" {
-		return it.label
-	}
-	name := it.label
-	if !it.keep {
-		name = s.cmdTitle(it.cmd) // the menu's name, which may be longer
-	}
-	if k := s.shortcut(it.cmd); k != "" {
-		return name + "  " + k
+	name, keys := s.btnTip(s.dbgSpec(it, false))
+	if keys != "" {
+		return name + "  " + keys
 	}
 	return name
 }
@@ -213,51 +223,20 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 	labels := need(true)+stateW+pad <= width
 	showState := need(labels)+stateW+pad <= width
 
-	y := (h - gtx.Dp(dbgBtnDp)) / 2
 	bh := gtx.Dp(dbgBtnDp)
+	y := (h - bh) / 2
 	var clicked func()
-	var tip string
-	var tipAt image.Rectangle
 	button := func(x int, it dbgItem, withLabel bool) int {
-		w := s.dbgItemW(gtx, it, withLabel)
+		spec := s.dbgSpec(it, withLabel)
+		w := s.btnW(gtx, spec)
 		r := image.Rect(x, y, x+w, y+bh)
-		cur := pointer.CursorDefault
-		if it.enabled {
-			cur = pointer.CursorPointer
+		st := b.stateFor(it.id)
+		if b.hover == it.id && !st.hover {
+			// Shown by a test: the tooltip at once.
+			st.hover, st.since = true, gtx.Now.Add(-tipDelay)
 		}
-		for _, pe := range areaS(gtx, b.hitFor(it.id), r, pointer.Press|pointer.Enter|pointer.Leave, cur, sem{role: roleButton, label: s.debugBarTip(it), disabled: !it.enabled, selected: it.on}) {
-			switch pe.Kind {
-			case pointer.Enter:
-				b.hover = it.id
-			case pointer.Leave:
-				if b.hover == it.id {
-					b.hover = ""
-				}
-			case pointer.Press:
-				if it.enabled && pe.Buttons == pointer.ButtonPrimary {
-					clicked = it.act
-				}
-			}
-		}
-		look := btnNormal
-		switch {
-		case !it.enabled && it.on:
-			look = btnPrimary // the current target while the program runs
-		case !it.enabled:
-			look = btnOff
-		case it.on:
-			look = btnPrimary
-		}
-		hover := it.enabled && b.hover == it.id
-		fg := paintButton(gtx, r, look, hover)
-		ic := gtx.Dp(dbgIconDp)
-		box := image.Rect(r.Min.X+gtx.Dp(6), r.Min.Y+(bh-ic)/2, r.Min.X+gtx.Dp(6)+ic, r.Min.Y+(bh-ic)/2+ic)
-		drawDbgIcon(gtx, box, it.icon, s.dbgIconColor(it, fg))
-		if withLabel || it.keep {
-			s.drawText(gtx, image.Pt(box.Max.X+gtx.Dp(4), r.Min.Y+s.vcenter(gtx, shellTextSp, bh)), it.label, shellTextSp, fg, 0)
-		}
-		if b.hover == it.id {
-			tip, tipAt = s.debugBarTip(it), r
+		if s.btn(gtx, st, r, spec) {
+			clicked = it.act
 		}
 		return x + w
 	}
@@ -282,9 +261,6 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 	if showState {
 		s.drawText(gtx, image.Pt(right-pad-stateW, s.vcenter(gtx, shellTextSp, h)), state, shellTextSp, tok().TextSecondary, 0)
 	}
-	if tip != "" {
-		s.drawDebugBarTip(gtx, tip, tipAt, width)
-	}
 	if clicked != nil {
 		clicked()
 		gtx.Execute(op.InvalidateCmd{})
@@ -293,21 +269,22 @@ func (s *state) layoutDebugBar(gtx layout.Context) layout.Dimensions {
 }
 
 // dbgIconColor is the colour of a button's icon: the run and stop buttons
-// and the target arrows have their own colours while they can act.
-func (s *state) dbgIconColor(it dbgItem, fg color.NRGBA) color.NRGBA {
+// and the target arrows have their own colours while they can act; zero
+// for the label's colour.
+func (s *state) dbgIconColor(it dbgItem) color.NRGBA {
 	switch {
 	case it.icon == iconCPU:
 		return tok().Editor.Caret
 	case it.icon == iconDrive:
 		return tok().Editor.DriveArrow
-	case !it.enabled:
-		return fg
+	case !it.enabled || it.on:
+		return color.NRGBA{}
 	case it.icon == iconContinue:
-		return tok().Editor.ChangeAdded
+		return tok().OK
 	case it.icon == iconStop:
-		return tok().Editor.Breakpoint
+		return tok().Error
 	}
-	return fg
+	return color.NRGBA{}
 }
 
 // debugBarState is the short state at the right of the toolbar.
@@ -326,90 +303,4 @@ func (s *state) debugBarState() string {
 		return s.tr.T("dbgbar_state_stopped_plain")
 	}
 	return ""
-}
-
-// drawDebugBarTip draws a tooltip above the button at r, over the editor.
-func (s *state) drawDebugBarTip(gtx layout.Context, tip string, r image.Rectangle, width int) {
-	pad := gtx.Dp(6)
-	w := s.textW(gtx, tip, shellTextSp) + 2*pad
-	th := s.textH(gtx, shellTextSp) + gtx.Dp(6)
-	x := min(max(r.Min.X, 0), max(width-w, 0))
-	box := image.Rect(x, -th-gtx.Dp(2), x+w, -gtx.Dp(2))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
-	s.drawText(gtx, image.Pt(box.Min.X+pad, box.Min.Y+gtx.Dp(3)), tip, shellTextSp, tok().Text, 0)
-}
-
-// drawDbgIcon draws an icon in the square r.
-func drawDbgIcon(gtx layout.Context, r image.Rectangle, icon dbgIcon, c color.NRGBA) {
-	x0, y0 := float32(r.Min.X), float32(r.Min.Y)
-	u := float32(r.Dx())
-	pt := func(x, y float32) f32.Point { return f32.Pt(x0+x*u, y0+y*u) }
-	poly := func(ps ...f32.Point) {
-		var p clip.Path
-		p.Begin(gtx.Ops)
-		p.MoveTo(ps[0])
-		for _, q := range ps[1:] {
-			p.LineTo(q)
-		}
-		p.Close()
-		paint.FillShape(gtx.Ops, c, clip.Outline{Path: p.End()}.Op())
-	}
-	rect := func(ax, ay, bx, by float32) { poly(pt(ax, ay), pt(bx, ay), pt(bx, by), pt(ax, by)) }
-	sw := max(float32(gtx.Dp(1.6)), 1)
-	line := func(ax, ay, bx, by float32) {
-		var p clip.Path
-		p.Begin(gtx.Ops)
-		p.MoveTo(pt(ax, ay))
-		p.LineTo(pt(bx, by))
-		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: p.End(), Width: sw}.Op())
-	}
-	arc := func(ax, ay, cx, cy, bx, by float32) {
-		var p clip.Path
-		p.Begin(gtx.Ops)
-		p.MoveTo(pt(ax, ay))
-		p.QuadTo(pt(cx, cy), pt(bx, by))
-		paint.FillShape(gtx.Ops, c, clip.Stroke{Path: p.End(), Width: sw}.Op())
-	}
-	dot := func(x, y float32) { rect(x-0.11, y-0.11, x+0.11, y+0.11) }
-	switch icon {
-	case iconContinue:
-		poly(pt(0.22, 0.12), pt(0.86, 0.5), pt(0.22, 0.88))
-	case iconPause:
-		rect(0.22, 0.15, 0.42, 0.85)
-		rect(0.58, 0.15, 0.78, 0.85)
-	case iconStop:
-		rect(0.2, 0.2, 0.8, 0.8)
-	case iconStepInto:
-		line(0.5, 0.04, 0.5, 0.5)
-		poly(pt(0.26, 0.42), pt(0.74, 0.42), pt(0.5, 0.68))
-		dot(0.5, 0.86)
-	case iconStepOut:
-		line(0.5, 0.66, 0.5, 0.22)
-		poly(pt(0.26, 0.3), pt(0.74, 0.3), pt(0.5, 0.04))
-		dot(0.5, 0.86)
-	case iconStepOver:
-		arc(0.12, 0.62, 0.5, -0.2, 0.84, 0.46)
-		poly(pt(0.66, 0.44), pt(1.0, 0.44), pt(0.84, 0.7))
-		dot(0.5, 0.86)
-	case iconStepBackOver:
-		arc(0.88, 0.62, 0.5, -0.2, 0.16, 0.46)
-		poly(pt(0.0, 0.44), pt(0.34, 0.44), pt(0.16, 0.7))
-		dot(0.5, 0.86)
-	case iconRunToCursor:
-		line(0.04, 0.5, 0.56, 0.5)
-		poly(pt(0.46, 0.26), pt(0.46, 0.74), pt(0.74, 0.5))
-		rect(0.8, 0.12, 0.92, 0.88)
-	case iconStepBack:
-		rect(0.12, 0.18, 0.24, 0.82)
-		poly(pt(0.86, 0.18), pt(0.86, 0.82), pt(0.3, 0.5))
-	case iconRunBack:
-		poly(pt(0.52, 0.18), pt(0.52, 0.82), pt(0.06, 0.5))
-		poly(pt(0.96, 0.18), pt(0.96, 0.82), pt(0.5, 0.5))
-	case iconDock:
-		outline(gtx, image.Rect(r.Min.X, r.Min.Y+r.Dy()/8, r.Max.X, r.Max.Y-r.Dy()/8), c)
-		rect(0, 0.55, 1, 0.875)
-	case iconCPU, iconDrive:
-		poly(pt(0.25, 0.2), pt(0.8, 0.5), pt(0.25, 0.8))
-	}
 }

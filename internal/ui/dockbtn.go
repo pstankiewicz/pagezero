@@ -3,10 +3,11 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ui/kit"
 )
 
-// The buttons of the dock's tabs. They are drawn as boxes by paintButton,
-// as wide as their label really is: the dock's monospaced glyphs are not a
+// The buttons of the dock's tabs. They are the shell's buttons (paintBtn),
+// small and with the dock's monospaced label, as wide as their label really is: the dock's monospaced glyphs are not a
 // whole number of pixels wide, so a label is a little wider than its length
 // times the character width, and buttons placed by character columns alone
 // ran into each other.
@@ -35,20 +36,15 @@ func (s *state) dockBtnW(pp *dockPainter, label string) int {
 // the painter's coordinates) and returns its rectangle there.
 func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rectangle {
 	d := s.dbg
-	pad := pp.gtx.Dp(dockBtnPadDp)
 	w := s.dockBtnW(pp, b.label)
 	r := image.Rect(p.X, p.Y+1, p.X+w, p.Y+d.rowH-1)
-	look := btnNormal
-	switch {
-	case !b.enabled:
-		look = btnOff
-	case b.on:
-		look = btnPrimary
-	}
 	d.btnRects = append(d.btnRects, r.Add(pp.org))
 	hover := b.enabled && d.mouse.In(r.Add(pp.org))
-	fg := paintButton(pp.gtx, r.Add(pp.org), look, hover)
-	pp.text(p.X+pad, p.Y, w-pad, b.label, fg)
+	spec := btnSpec{label: b.label, mono: true, textSp: pp.size, size: kit.Small, off: !b.enabled, on: b.on}
+	if b.on {
+		spec.variant = kit.Toggle
+	}
+	s.paintBtn(pp.gtx, r.Add(pp.org), spec, hover, false)
 	desc := sem{role: roleButton, label: b.label, disabled: !b.enabled, selected: b.on}
 	if b.enabled && b.act != nil {
 		pp.zoneS(r, b.act, desc)

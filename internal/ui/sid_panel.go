@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"io/fs"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strings"
 	"time"
@@ -77,6 +78,10 @@ type sidCtl struct {
 
 type sidUI struct {
 	visible bool
+	// mouse is where the pointer is over the panel (mouseIn), for the
+	// hover look of its buttons.
+	mouse   image.Point
+	mouseIn bool
 	zoom    bool
 	tab     sidTab
 
@@ -442,13 +447,16 @@ func (p *sidPainter) button(id string, x, y int, label string, on bool, act func
 	cw := p.u.cw
 	w := (utf8.RuneCountInString(label) + 2) * cw
 	r := image.Rect(x, y+1, x+w, y+p.u.rowH-1)
-	bg, fg := tok().Chrome, tok().Text
-	if on {
-		bg, fg = tok().Selection, tok().Accent
+	l := kit.Look{
+		Variant: kit.Secondary, Size: kit.Small, On: on,
+		Hover: p.u.mouseIn && p.u.mouse.In(r), Pressed: p.u.grab == id,
+		Focused: p.u.hasFocus && p.u.focusID == id,
 	}
-	p.fill(r, bg)
+	if on {
+		l.Variant = kit.Toggle
+	}
+	fg := kit.PaintButton(p.gtx.Ops, p.gtx, r, l)
 	p.text(x+cw, y, w, label, fg)
-	p.focusMark(id, r)
 	p.u.ctls = append(p.u.ctls, sidCtl{id: id, r: r, act: act})
 	return x + w + cw/2
 }
@@ -587,7 +595,7 @@ func (s *state) sidFilters() []event.Filter {
 	u := &s.sid
 	fs := []event.Filter{
 		key.FocusFilter{Target: &u.tag},
-		pointer.Filter{Target: &u.tag, Kinds: pointer.Press | pointer.Release | pointer.Drag | pointer.Scroll,
+		pointer.Filter{Target: &u.tag, Kinds: pointer.Press | pointer.Release | pointer.Drag | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{key.NameTab, key.NameLeftArrow, key.NameRightArrow, key.NameUpArrow, key.NameDownArrow,
@@ -646,6 +654,17 @@ func (s *state) sidPointer(gtx layout.Context, e pointer.Event) {
 	u := &s.sid
 	pos := e.Position.Round()
 	switch e.Kind {
+	case pointer.Move, pointer.Enter:
+		// Redraw only when the button under the pointer changes.
+		before := u.ctlAt(u.mouse)
+		was := u.mouseIn
+		u.mouse, u.mouseIn = pos, true
+		if after := u.ctlAt(pos); !was || after != before {
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	case pointer.Leave:
+		u.mouseIn = false
+		gtx.Execute(op.InvalidateCmd{})
 	case pointer.Press:
 		gtx.Execute(key.FocusCmd{Tag: &u.tag})
 		if e.Buttons != pointer.ButtonPrimary {

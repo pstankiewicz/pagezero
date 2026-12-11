@@ -2,6 +2,9 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"runtime"
 
@@ -26,10 +29,15 @@ import (
 // available.
 
 const (
-	menuBarDp  = 24
-	menuRowDp  = 24
-	menuSepDp  = 9
-	menuTextSp = shellTextSp
+	menuBarDp = 24
+	menuRowDp = 24
+	menuSepDp = 9
+	// menuCheckDp is the column left of the titles where a check mark
+	// shows: every row has it, so a title never moves when its setting is
+	// switched on.
+	menuCheckDp = 24
+	menuCheckIc = 14
+	menuTextSp  = shellTextSp
 )
 
 // menuItem is one row of a menu.
@@ -945,7 +953,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		}
 		w = max(w, tw)
 	}
-	w += 2 * pad
+	w += gtx.Dp(menuCheckDp) + pad + gtx.Dp(3)
 	w = min(max(w, gtx.Dp(160)), max(win.X-gtx.Dp(8), gtx.Dp(160)))
 	// Keep it inside the window, below top (the bar of a dropdown).
 	if p.at.X+w > win.X {
@@ -1051,8 +1059,7 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
 	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
 	p.lit = p.lit[:0]
 	for i, it := range p.items {
@@ -1067,20 +1074,19 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 		enabled := s.enabledItem(it)
 		areaOpS(gtx, p.hits[i], r, pointer.CursorDefault, s.itemSem(it, enabled))
 		if p.sel == i && enabled {
-			fill(gtx, r, tok().Selection)
+			kit.FillRRect(gtx.Ops, r, gtx.Dp(theme.RadiusSmall)+1, tok().Selection)
 			p.lit = append(p.lit, i)
 		}
 		c := tok().Text
 		if !enabled {
-			c = tok().TextSecondary
+			c = tok().TextDisabled
 		}
 		ty := r.Min.Y + s.vcenter(gtx, menuTextSp, rowH)
 		if s.itemChecked(it) {
-			// A check box, drawn: the embedded fonts have no check mark glyph.
-			sz := gtx.Dp(6)
-			fill(gtx, image.Rect(r.Min.X+gtx.Dp(3), r.Min.Y+(rowH-sz)/2, r.Min.X+gtx.Dp(3)+sz, r.Min.Y+(rowH+sz)/2), c)
+			icons.Draw(gtx.Ops, icons.Check, menuCheckBox(gtx, r), c)
 		}
-		s.drawText(gtx, image.Pt(r.Min.X+pad-gtx.Dp(3), ty), s.itemTitle(it), menuTextSp, c, r.Dx()-pad)
+		tx := r.Min.X + gtx.Dp(menuCheckDp)
+		s.drawText(gtx, image.Pt(tx, ty), s.itemTitle(it), menuTextSp, c, r.Max.X-tx-pad)
 		if it.cmd != "" {
 			if sc := s.shortcut(it.cmd); sc != "" {
 				sw := s.textW(gtx, sc, menuTextSp)
@@ -1108,4 +1114,13 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 func pathLabel(p string) string {
 	d, f := filepath.Split(filepath.Clean(p))
 	return filepath.Join(filepath.Base(filepath.Clean(d)), f)
+}
+
+// menuCheckBox is where the check mark of a menu row r is drawn: centred in
+// the check column.
+func menuCheckBox(gtx layout.Context, r image.Rectangle) image.Rectangle {
+	ic, col := gtx.Dp(menuCheckIc), gtx.Dp(menuCheckDp)
+	x := r.Min.X + (col-ic)/2
+	y := r.Min.Y + (r.Dy()-ic)/2
+	return image.Rect(x, y, x+ic, y+ic)
 }

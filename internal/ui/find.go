@@ -2,12 +2,12 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 	"strings"
 	"unicode/utf8"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -45,7 +45,7 @@ type findBar struct {
 	opts      search.Options
 	focusFind bool
 	focusRep  bool
-	hits      [16]*hit
+	hits      [16]*btnState
 
 	m      *search.Matcher
 	tpl    *search.Template
@@ -90,7 +90,7 @@ func (b *findBar) init() {
 	b.rep.SingleLine, b.rep.Submit = true, true
 	b.glob.SingleLine, b.glob.Submit = true, true
 	for i := range b.hits {
-		b.hits[i] = new(hit)
+		b.hits[i] = new(btnState)
 	}
 	b.cnt.ch = make(chan countResult, 4)
 }
@@ -473,46 +473,16 @@ func (s *state) countText() string {
 
 // ---- drawing ----
 
-// barButton draws a button in r and reports a click.
-func (s *state) barButton(gtx layout.Context, h *hit, r image.Rectangle, label string, on, enabled bool) bool {
-	return s.barControl(gtx, h, r, label, label, false, on, enabled)
+// barButton draws a button of the bar in r and reports a click; cmd is
+// the command it does (its key shows in the tooltip).
+func (s *state) barButton(gtx layout.Context, st *btnState, r image.Rectangle, label string, cmd ide.Command, enabled bool) bool {
+	return s.btn(gtx, st, r, btnSpec{label: label, cmd: cmd, tip: label, off: !enabled, size: kit.Small, textSp: findBtnSp})
 }
 
 // barToggle is barButton for an option that is on or off; acc is its
-// accessible name when the label is only a glyph ("Aa").
-func (s *state) barToggle(gtx layout.Context, h *hit, r image.Rectangle, label, acc string, on bool) bool {
-	return s.barControl(gtx, h, r, label, acc, true, on, true)
-}
-
-// barControl draws a button or a toggle; acc is what a screen reader says.
-func (s *state) barControl(gtx layout.Context, h *hit, r image.Rectangle, label, acc string, toggle, on, enabled bool) bool {
-	clicked := false
-	d := sem{role: roleButton, label: acc, disabled: !enabled}
-	if toggle {
-		d.role, d.selected = roleCheck, on
-	}
-	for _, pe := range areaS(gtx, h, r, pointer.Press|pointer.Enter|pointer.Leave, pointer.CursorPointer, d) {
-		if pe.Kind == pointer.Press && enabled {
-			clicked = true
-		}
-	}
-	bg := tok().Raised
-	if on {
-		bg = tok().AccentFill
-	}
-	fill(gtx, r, bg)
-	if on {
-		outline(gtx, r, tok().Focus)
-	} else {
-		outline(gtx, r, tok().Border)
-	}
-	c := tok().Text
-	if !enabled {
-		c = tok().TextSecondary
-	}
-	w := s.textW(gtx, label, findBtnSp)
-	s.drawText(gtx, image.Pt(r.Min.X+(r.Dx()-w)/2, r.Min.Y+s.vcenter(gtx, findBtnSp, r.Dy())), label, findBtnSp, c, r.Dx())
-	return clicked
+// name when the label is only a glyph ("Aa").
+func (s *state) barToggle(gtx layout.Context, st *btnState, r image.Rectangle, label, acc string, cmd ide.Command, on bool) bool {
+	return s.btn(gtx, st, r, btnSpec{label: label, cmd: cmd, tip: acc, variant: kit.Toggle, on: on, size: kit.Small, textSp: findBtnSp})
 }
 
 // barInput draws a single-line editor in r.
@@ -641,22 +611,22 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		x -= bw + gap
 		return r
 	}
-	if s.barControl(gtx, b.hits[0], place(s.tr.T("find_btn_close")), s.tr.T("find_btn_close"), s.tr.T("a11y_find_close"), false, false, true) {
+	if s.closeBtn(gtx, b.hits[0], place(s.tr.T("find_btn_close")), s.tr.T("a11y_find_close")) {
 		s.closeFind()
 		return layout.Dimensions{Size: size}
 	}
 	if b.files {
-		if s.barButton(gtx, b.hits[1], place(s.tr.T("findfiles_btn_find")), s.tr.T("findfiles_btn_find"), false, true) {
+		if s.barButton(gtx, b.hits[1], place(s.tr.T("findfiles_btn_find")), s.tr.T("findfiles_btn_find"), "", true) {
 			s.startFiles()
 		}
 	} else {
-		if s.barButton(gtx, b.hits[1], place(s.tr.T("find_btn_all")), s.tr.T("find_btn_all"), false, b.m != nil) {
+		if s.barButton(gtx, b.hits[1], place(s.tr.T("find_btn_all")), s.tr.T("find_btn_all"), ide.CmdEditFindSelectAll, b.m != nil) {
 			s.findSelectAll()
 		}
-		if s.barButton(gtx, b.hits[2], place(s.tr.T("find_btn_next")), s.tr.T("find_btn_next"), false, b.m != nil) {
+		if s.barButton(gtx, b.hits[2], place(s.tr.T("find_btn_next")), s.tr.T("find_btn_next"), ide.CmdEditFindNext, b.m != nil) {
 			s.findStep(true)
 		}
-		if s.barButton(gtx, b.hits[3], place(s.tr.T("find_btn_prev")), s.tr.T("find_btn_prev"), false, b.m != nil) {
+		if s.barButton(gtx, b.hits[3], place(s.tr.T("find_btn_prev")), s.tr.T("find_btn_prev"), ide.CmdEditFindPrev, b.m != nil) {
 			s.findStep(false)
 		}
 	}
@@ -680,10 +650,11 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		label, acc string
 		on         bool
 		cmd        int
+		id         ide.Command
 	}{
-		{s.tr.T("find_opt_case"), s.tr.T("a11y_find_case"), b.opts.Case, 0},
-		{s.tr.T("find_opt_word"), s.tr.T("a11y_find_word"), b.opts.Word, 1},
-		{s.tr.T("find_opt_regex"), s.tr.T("a11y_find_regex"), b.opts.Regex, 2},
+		{s.tr.T("find_opt_case"), s.tr.T("a11y_find_case"), b.opts.Case, 0, ide.CmdEditFindCase},
+		{s.tr.T("find_opt_word"), s.tr.T("a11y_find_word"), b.opts.Word, 1, ide.CmdEditFindWord},
+		{s.tr.T("find_opt_regex"), s.tr.T("a11y_find_regex"), b.opts.Regex, 2, ide.CmdEditFindRegex},
 	}
 	ox := pad
 	hint := s.tr.T("find_hint")
@@ -695,7 +666,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	ox += inW + gap
 	for i, o := range opts {
 		r := image.Rect(ox, y, ox+gtx.Dp(32), y+btnH)
-		if s.barToggle(gtx, b.hits[4+i], r, o.label, o.acc, o.on) {
+		if s.barToggle(gtx, b.hits[4+i], r, o.label, o.acc, o.id, o.on) {
 			s.toggleOpt(o.cmd)
 		}
 		ox += gtx.Dp(32) + gap
@@ -703,7 +674,7 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 	if !b.files {
 		lbl := s.tr.T("find_opt_selection")
 		r := image.Rect(ox, y, ox+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y+btnH)
-		if s.barToggle(gtx, b.hits[7], r, lbl, lbl, b.inSel) {
+		if s.barToggle(gtx, b.hits[7], r, lbl, lbl, ide.CmdEditFindInSelection, b.inSel) {
 			s.toggleInSelection()
 		}
 	}
@@ -721,31 +692,31 @@ func (s *state) layoutFindBar(gtx layout.Context) layout.Dimensions {
 		if b.files {
 			lbl := s.tr.T("findfiles_btn_replace")
 			r := image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[8], r, lbl, false, s.filesCanReplace()) {
+			if s.barButton(gtx, b.hits[8], r, lbl, ide.CmdEditReplaceInFiles, s.filesCanReplace()) {
 				s.askReplaceInFiles()
 			}
 			rx = r.Max.X + gap
 			lbl = s.tr.T("find_opt_preserve")
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, b.preserve) {
+			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
 				s.togglePreserve()
 			}
 		} else {
 			lbl := s.tr.T("find_btn_replace")
 			r := image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[8], r, lbl, false, b.tpl != nil) {
+			if s.barButton(gtx, b.hits[8], r, lbl, "", b.tpl != nil) {
 				s.findReplaceOne()
 			}
 			rx = r.Max.X + gap
 			lbl = s.tr.T("find_btn_replace_all")
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barButton(gtx, b.hits[9], r, lbl, false, b.tpl != nil) {
+			if s.barButton(gtx, b.hits[9], r, lbl, "", b.tpl != nil) {
 				s.findReplaceAll()
 			}
 			rx = r.Max.X + gap
 			lbl = s.tr.T("find_opt_preserve")
 			r = image.Rect(rx, y2, rx+s.textW(gtx, lbl, findBtnSp)+2*gtx.Dp(8), y2+btnH)
-			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, b.preserve) {
+			if s.barToggle(gtx, b.hits[10], r, lbl, lbl, ide.CmdEditFindPreserveCase, b.preserve) {
 				s.togglePreserve()
 			}
 		}

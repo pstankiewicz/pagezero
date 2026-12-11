@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"pagezero/internal/symidx"
+	"pagezero/internal/ui/icons"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -365,7 +366,8 @@ func (s *state) layoutTabStrip(gtx layout.Context, g *group, w, h int, focused b
 		case t.modified() && i != hover:
 			s.drawText(gtx, image.Pt(cx+gtx.Dp(2), ty), "•", tabTextSp, tok().Changed, 0)
 		case active || i == hover:
-			s.drawText(gtx, image.Pt(cx, ty), "×", tabTextSp, tok().TextSecondary, 0)
+			ic := gtx.Dp(14)
+			icons.Draw(gtx.Ops, icons.X, image.Rect(cx, (h-ic)/2, cx+ic, (h-ic)/2+ic), tok().TextSecondary)
 		}
 		if g.dragging && g.drag.moved && g.drag.to == i && g.drag.tab != i {
 			fill(gtx, image.Rect(r.Min.X, 0, r.Min.X+gtx.Dp(2), h), tok().Focus)

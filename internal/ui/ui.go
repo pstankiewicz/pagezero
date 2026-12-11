@@ -243,7 +243,8 @@ type state struct {
 	prgp         prgProjectState
 	version      string
 	wcache       map[textKey]int
-	mainOrg      image.Point // window position of the editor area
+	btnByHit     map[*hit]*btnState // see btnFor
+	mainOrg      image.Point        // window position of the editor area
 	// edQueue holds editor commands asked for outside a frame (the editor
 	// needs a layout context); the next frame runs them.
 	edQueue []func()

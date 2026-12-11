@@ -250,7 +250,7 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 	}
 	text(pad, 0, size.X-closeW-pad-insW-encW, h.title, true, tok().Text)
 	h.closeBox = image.Rect(size.X-closeW, 0, size.X, headH)
-	text(size.X-closeW+gtx.Dp(6), 0, closeW, "x", false, tok().TextSecondary)
+	s.closeMark(gtx, h.closeBox, false)
 	for i := 0; i < helpRows && h.top+i < len(h.lines); i++ {
 		l := h.lines[h.top+i]
 		c := tok().Text

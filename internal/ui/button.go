@@ -360,3 +360,39 @@ func (s *state) segmented(gtx layout.Context, st *segState, r image.Rectangle, l
 	}
 	return clicked
 }
+
+// closeMark draws the close button of a header that hit-tests its parts by
+// hand: a Lucide x centred in r, on a ghost button that lights up when
+// hover is set.
+func (s *state) closeMark(gtx layout.Context, r image.Rectangle, hover bool) {
+	side := min(r.Dx(), r.Dy(), gtx.Dp(22))
+	box := image.Rect(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2, r.Min.X+(r.Dx()-side)/2+side, r.Min.Y+(r.Dy()-side)/2+side)
+	s.paintBtn(gtx, box, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small}, hover, false)
+}
+
+// btnFor returns the button state kept for a pointer tag, for windows that
+// keep their buttons' tags as hits. The tags are fields that live as long
+// as their window, so the map stays small; it is dropped when it is not.
+func (s *state) btnFor(h *hit) *btnState {
+	if s.btnByHit == nil || len(s.btnByHit) > 512 {
+		s.btnByHit = map[*hit]*btnState{}
+	}
+	st := s.btnByHit[h]
+	if st == nil {
+		st = new(btnState)
+		s.btnByHit[h] = st
+	}
+	return st
+}
+
+// dialogBtn draws a regular button of a dialog or window (def: the primary
+// one) and runs act on a click.
+func (s *state) dialogBtn(gtx layout.Context, h *hit, r image.Rectangle, label string, sp unit.Sp, def bool, act func()) {
+	b := btnSpec{label: label, textSp: sp, noTip: true}
+	if def {
+		b.variant = kit.Primary
+	}
+	if s.btn(gtx, s.btnFor(h), r, b) {
+		act()
+	}
+}

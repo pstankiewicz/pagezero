@@ -202,7 +202,7 @@ func (s *state) layoutHint(gtx layout.Context) layout.Dimensions {
 		s.drawText(gtx, image.Pt(pad, ty+i*gtx.Dp(18)), l, menuTextSp, tok().Text, nv.Min.X-2*pad)
 	}
 	s.drawText(gtx, image.Pt(nv.Min.X+pad, ty), neverLbl, menuTextSp, tok().TextSecondary, 0)
-	s.drawText(gtx, image.Pt(cl.Min.X+gtx.Dp(8), ty), "x", menuTextSp, tok().TextSecondary, 0)
+	s.closeMark(gtx, image.Rect(cl.Min.X, 0, cl.Max.X, min(h, lineH)), false)
 	return layout.Dimensions{Size: size}
 }
 

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 	"strings"
 
 	"gioui.org/io/event"
@@ -314,8 +315,7 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	top := max((win.Y-boxH)/4, 0)
 	box := image.Rect((win.X-boxW)/2, top, (win.X+boxW)/2, top+boxH)
 	_ = areaS(gtx, &st.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("settings_title")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box)
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad
@@ -333,19 +333,14 @@ func (s *state) layoutSettings(gtx layout.Context) {
 		r := st.rows[i]
 		rr := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
 		if i == st.sel {
-			fill(gtx, rr, tok().Selection)
+			kit.FillRRect(gtx.Ops, rr, gtx.Dp(4), tok().Selection)
 		}
 		right := box.Max.X - pad
 		if r.kind == setTool {
 			dr := image.Rect(right-detW, y+1, right, y+rowH-1)
-			for _, pe := range areaS(gtx, st.detect[i], dr, pointer.Press, pointer.CursorPointer, sem{role: roleButton, label: detLabel + " " + s.settingsLabel(r)}) {
-				if pe.Kind == pointer.Press {
-					s.settingsDetect(i)
-					gtx.Execute(op.InvalidateCmd{})
-				}
+			if s.btn(gtx, s.btnFor(st.detect[i]), dr, btnSpec{label: detLabel, size: kit.Small, textSp: bodySp, tip: detLabel + " " + s.settingsLabel(r)}) {
+				s.settingsDetect(i)
 			}
-			fill(gtx, dr, tok().Hover)
-			s.drawText(gtx, image.Pt(dr.Min.X+gtx.Dp(10), y+s.vcenter(gtx, bodySp, rowH)), detLabel, bodySp, tok().Text, 0)
 			right = dr.Min.X - gap
 		}
 		for _, pe := range areaS(gtx, st.hits[i], image.Rect(rr.Min.X, y, right, y+rowH), pointer.Press, pointer.CursorPointer,
@@ -367,8 +362,8 @@ func (s *state) layoutSettings(gtx layout.Context) {
 
 	// The field of the selected program.
 	in := image.Rect(x0, y, box.Max.X-pad, y+fieldH)
-	fill(gtx, in, tok().Base)
-	outline(gtx, in, tok().Focus)
+	kit.FillRRect(gtx.Ops, in, gtx.Dp(4), tok().Focus)
+	kit.FillRRect(gtx.Ops, in.Inset(1), gtx.Dp(3), tok().Base)
 	func() {
 		defer op.Offset(in.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops).Pop()
 		g := gtx
@@ -391,24 +386,13 @@ func (s *state) layoutSettings(gtx layout.Context) {
 	cw := s.textW(gtx, cl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	sr := image.Rect(cr.Min.X-gap-sw, y, cr.Min.X-gap, y+btnH)
-	for _, pe := range areaS(gtx, &st.save, sr, pointer.Press, pointer.CursorPointer, btnSem(sl)) {
-		if pe.Kind == pointer.Press {
-			s.settingsSave()
-			gtx.Execute(op.InvalidateCmd{})
-		}
+	if s.btn(gtx, s.btnFor(&st.save), sr, btnSpec{label: sl, textSp: bodySp, variant: kit.Primary, noTip: true}) {
+		s.settingsSave()
 	}
-	for _, pe := range areaS(gtx, &st.close, cr, pointer.Press, pointer.CursorPointer, btnSem(cl)) {
-		if pe.Kind == pointer.Press {
-			s.closeSettings()
-			gtx.Execute(op.InvalidateCmd{})
-			return
-		}
+	if s.btn(gtx, s.btnFor(&st.close), cr, btnSpec{label: cl, textSp: bodySp, noTip: true}) {
+		s.closeSettings()
+		return
 	}
-	fill(gtx, sr, tok().AccentFill)
-	outline(gtx, sr, tok().Focus)
-	s.drawText(gtx, image.Pt(sr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), sl, bodySp, tok().Text, 0)
-	fill(gtx, cr, tok().Hover)
-	s.drawText(gtx, image.Pt(cr.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), cl, bodySp, tok().Text, 0)
 }
 
 func (s *state) isPolish() bool {

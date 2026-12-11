@@ -3,6 +3,8 @@ package ui
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/ui/icons"
+	"pagezero/internal/ui/kit"
 	"strings"
 
 	"gioui.org/io/event"
@@ -24,7 +26,7 @@ const gitNoteRows = 2
 func (gp *gitPanel) filters() []event.Filter {
 	fs := []event.Filter{
 		key.FocusFilter{Target: &gp.tag},
-		pointer.Filter{Target: &gp.tag, Kinds: pointer.Press | pointer.Scroll,
+		pointer.Filter{Target: &gp.tag, Kinds: pointer.Press | pointer.Scroll | pointer.Move | pointer.Enter | pointer.Leave,
 			ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}},
 	}
 	for _, n := range []key.Name{
@@ -123,6 +125,10 @@ func (s *state) gitHandle(gtx layout.Context) {
 			}
 		case pointer.Event:
 			switch ev.Kind {
+			case pointer.Move, pointer.Enter:
+				gp.mouse, gp.mouseIn = ev.Position.Round(), true
+			case pointer.Leave:
+				gp.mouseIn = false
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: &gp.tag})
 				if ev.Buttons != pointer.ButtonPrimary {
@@ -333,14 +339,10 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	// button draws a button with its left edge at x and returns its right
 	// edge.
 	button := func(x, y int, label string, on bool, act func()) int {
-		w := s.textW(gtx, label, sp) + 2*gtx.Dp(8)
+		b := btnSpec{label: label, size: kit.Small, off: !on}
+		w := s.btnW(gtx, b)
 		r := image.Rect(x, y+gtx.Dp(1), x+w, y+rowH-gtx.Dp(1))
-		c, tc := tok().AccentFill, tok().Text
-		if !on {
-			c, tc = tok().Raised, tok().TextSecondary
-		}
-		fill(gtx, r, c)
-		text(x+gtx.Dp(8), y, w, label, tc)
+		s.paintBtn(gtx, r, b, gp.mouseIn && gp.mouse.In(r), false)
 		if on {
 			zone(r, act)
 		}
@@ -363,8 +365,11 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 			w := s.textW(gtx, n, sp) + 2*gtx.Dp(8)
 			r := image.Rect(x, 0, x+w, headH)
 			c := tok().TextSecondary
-			if t == gp.tab {
-				fill(gtx, r, tok().Selection)
+			switch {
+			case t == gp.tab:
+				fill(gtx, image.Rect(r.Min.X, r.Max.Y-gtx.Dp(2), r.Max.X, r.Max.Y), tok().Accent)
+				c = tok().Text
+			case gp.mouseIn && gp.mouse.In(r):
 				c = tok().Text
 			}
 			text(x+gtx.Dp(8), 1, w, n, c)
@@ -377,7 +382,8 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	}
 	// Right to left: close, then the operations.
 	rx := size.X - gtx.Dp(26)
-	text(rx+gtx.Dp(8), 1, gtx.Dp(18), "x", tok().TextSecondary)
+	cr := image.Rect(rx+gtx.Dp(2), (headH-gtx.Dp(20))/2, rx+gtx.Dp(22), (headH-gtx.Dp(20))/2+gtx.Dp(20))
+	s.paintBtn(gtx, cr, btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small}, gp.mouseIn && gp.mouse.In(cr), false)
 	zone(image.Rect(rx, 0, size.X, headH), func() { gp.visible = false; s.focus = true })
 	var btns []struct {
 		label string
@@ -404,7 +410,7 @@ func (s *state) layoutGit(gtx layout.Context) layout.Dimensions {
 	}
 	total := 0
 	for _, b := range btns {
-		total += s.textW(gtx, b.label, sp) + 2*gtx.Dp(8) + gtx.Dp(4)
+		total += s.btnW(gtx, btnSpec{label: b.label, size: kit.Small}) + gtx.Dp(4)
 	}
 	bx := rx - total
 	infoMax := bx - x - pad

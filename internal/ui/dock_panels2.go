@@ -240,11 +240,7 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	})
 	for _, bp := range bps {
 		draw(func(row int) {
-			box := "[x]"
-			if bp.Disabled {
-				box = "[ ]"
-			}
-			pp.cols(0, row, 0, box, tok().Text)
+			pp.check(row, 0, !bp.Disabled)
 			cell(row, 0, 3, func() { s.updateBreakpoint(bp, func(b *ide.Breakpoint) { b.Disabled = !b.Disabled }) })
 			locC := tok().Text
 			if !bp.Resolved {
@@ -304,11 +300,7 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	}
 	for _, w := range watches {
 		draw(func(row int) {
-			box := "[x]"
-			if !w.Enabled {
-				box = "[ ]"
-			}
-			pp.cols(0, row, 0, box, tok().Text)
+			pp.check(row, 0, w.Enabled)
 			id, on := w.ID, w.Enabled
 			cell(row, 0, 3, func() {
 				if dbg := s.ctl.Debug(); dbg != nil {
