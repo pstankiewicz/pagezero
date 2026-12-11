@@ -629,14 +629,7 @@ func (s *state) layoutTools(gtx layout.Context) {
 			x.btnHits = append(x.btnHits, new(hit))
 		}
 		r := p.r.Add(image.Pt(x0, y))
-		for _, pe := range areaS(gtx, x.btnHits[i], r, pointer.Press, pointer.CursorPointer, btnSem(p.b.label)) {
-			if pe.Kind == pointer.Press {
-				p.b.act()
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		fill(gtx, r, tok().Hover)
-		s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(12), r.Min.Y+s.vcenter(gtx, bodySp, btnH)), p.b.label, bodySp, tok().Text, 0)
+		s.dialogBtn(gtx, x.btnHits[i], r, p.b.label, bodySp, i == 0 && len(bp) > 1 && !x.busy, p.b.act)
 	}
 	y += (brow + 1) * (btnH + gap)
 	if x.note != "" {
@@ -669,13 +662,6 @@ func (s *state) xtMissingLink(gtx layout.Context, size image.Point) int {
 	w := s.textW(gtx, label, shellTextSp) + gtx.Dp(16)
 	r := image.Rect(size.X-w, 0, size.X, size.Y)
 	id := x.missing
-	for _, pe := range areaS(gtx, &x.missHit, r, pointer.Press, pointer.CursorPointer, btnSem(label)) {
-		if pe.Kind == pointer.Press {
-			s.openTools(id)
-			gtx.Execute(op.InvalidateCmd{})
-		}
-	}
-	fill(gtx, r, tok().AccentFill)
-	s.drawText(gtx, image.Pt(r.Min.X+gtx.Dp(8), s.vcenter(gtx, shellTextSp, size.Y)), label, shellTextSp, tok().Text, 0)
+	s.dialogBtn(gtx, &x.missHit, r, label, shellTextSp, true, func() { s.openTools(id) })
 	return w
 }

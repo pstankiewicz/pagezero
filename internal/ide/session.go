@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Limits that keep a damaged or hostile session file from costing anything.
@@ -21,6 +22,7 @@ const (
 	maxSessionFolds    = 2000 // per tab
 	maxSessionScroll   = 1 << 28
 	maxSessionExpanded = 1000
+	maxSessionTarget   = 256
 	maxSessionBreaks   = 2000 // breakpoints per workspace
 	maxBreakText       = 1000 // bytes of a condition or a log message
 	maxBreakIgnore     = 1 << 24
@@ -123,6 +125,10 @@ type WorkspaceState struct {
 	DataMarks []DataMarkState `json:"data_marks,omitempty"`
 	// DebugView is the state of the Heat map and Graphics tabs.
 	DebugView *DebugViewState `json:"debug_view,omitempty"`
+	// Target is the build target pinned in the toolbar's selector ("": the
+	// target of the open file); RunUltimate says Run sends to the Ultimate.
+	Target      string `json:"target,omitempty"`
+	RunUltimate bool   `json:"run_ultimate,omitempty"`
 }
 
 // BreakpointState is one saved breakpoint: what the user set, not what the
@@ -405,6 +411,21 @@ func (w *WorkspaceState) validate() {
 	w.Watches = cleanWatches(w.Watches)
 	w.DataMarks = cleanDataMarks(w.DataMarks)
 	w.DebugView = cleanDebugView(w.DebugView)
+	w.Target = cleanTargetName(w.Target)
+}
+
+// cleanTargetName drops a pinned target name that is too long or has control
+// characters (a damaged file); the UI ignores a name the project lacks.
+func cleanTargetName(n string) string {
+	if len(n) > maxSessionTarget || !utf8.ValidString(n) {
+		return ""
+	}
+	for _, r := range n {
+		if r < ' ' || r == 0x7f {
+			return ""
+		}
+	}
+	return n
 }
 
 // SaveSession writes the session atomically: a temporary file in the same

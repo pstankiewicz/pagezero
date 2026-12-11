@@ -29,7 +29,7 @@ func (s *state) registerVICCommands() {
 func (s *state) vicCapture() {
 	dbg := s.ctl.Debug()
 	if dbg == nil {
-		s.status = s.tr.T("status_vic_no_session")
+		s.status = s.tutKeys(s.tr.T("status_vic_no_session"))
 		return
 	}
 	m := s.machineProfile()

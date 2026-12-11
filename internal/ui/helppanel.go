@@ -19,6 +19,7 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/langedit"
+	"pagezero/internal/ui/kit"
 )
 
 // The help panel is a panel under the editor, like the problems panel: it
@@ -87,7 +88,7 @@ func (s *state) toggleHelp() {
 		return
 	}
 	if h.md == "" {
-		h.title, h.md = s.tr.T("help_panel_title"), s.tr.T("help_panel_intro")
+		h.title, h.md = s.tr.T("help_panel_title"), s.tutKeys(s.tr.T("help_panel_intro"))
 	}
 	h.visible, h.lines = true, nil
 	h.focusReq = true
@@ -233,8 +234,7 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lbl := s.tr.T("help_insert_example")
 		insW = (len([]rune(lbl)) + 2) * h.cw
 		h.insBox = image.Rect(size.X-closeW-insW, 0, size.X-closeW, headH)
-		paint.FillShape(gtx.Ops, tok().Selection, clip.Rect{Min: h.insBox.Min, Max: h.insBox.Max}.Op())
-		text(h.insBox.Min.X+h.cw, 0, insW, lbl, false, tok().Accent)
+		s.paintBtn(gtx, h.insBox.Inset(gtx.Dp(2)), btnSpec{label: lbl, variant: kit.Primary, size: kit.Small, textSp: shellTextSp}, false, false)
 	} else {
 		h.insBox = image.Rectangle{}
 	}
@@ -243,8 +243,7 @@ func (s *state) layoutHelp(gtx layout.Context) layout.Dimensions {
 		lbl := s.tr.T("help_open_encyclopedia")
 		encW = (len([]rune(lbl)) + 2) * h.cw
 		h.encBox = image.Rect(size.X-closeW-insW-encW, 0, size.X-closeW-insW, headH)
-		paint.FillShape(gtx.Ops, tok().Hover, clip.Rect{Min: h.encBox.Min, Max: h.encBox.Max}.Op())
-		text(h.encBox.Min.X+h.cw, 0, encW, lbl, false, tok().Accent)
+		s.paintBtn(gtx, h.encBox.Inset(gtx.Dp(2)), btnSpec{label: lbl, size: kit.Small, textSp: shellTextSp}, false, false)
 	} else {
 		h.encBox = image.Rectangle{}
 	}

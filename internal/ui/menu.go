@@ -82,10 +82,14 @@ func newPopup(items []menuItem, at image.Point) *popup {
 
 // menuState is the menu bar's state.
 type menuState struct {
-	tops    []menuTop
-	titles  []string
-	hits    []*hit
-	rects   []image.Rectangle
+	tops   []menuTop
+	titles []string
+	hits   []*hit
+	rects  []image.Rectangle // of the titles; empty for a title in the overflow menu
+	// more is the button of the overflow menu, when the bar is too narrow
+	// for every title; it opens the hidden titles as submenus.
+	more    image.Rectangle
+	moreBtn btnState
 	open    int    // the top menu with a dropdown, -1 for none
 	hot     int    // the highlighted title while the bar has the keyboard, -1
 	pop     *popup // the open dropdown or context menu
@@ -450,6 +454,16 @@ func (s *state) openTopMenu(i int, kbd bool) {
 		m.hot = i
 	}
 	r := m.rects[i]
+	if r.Empty() && !m.more.Empty() {
+		// A hidden title: its menu drops from the overflow button.
+		m.pop = newPopup(m.tops[i].items(), image.Pt(m.more.Min.X, m.more.Max.Y))
+		if kbd {
+			m.pop.sel = firstEnabled(s, m.pop.items, 0, 1)
+			m.pop.reveal = true
+		}
+		m.focus = true
+		return
+	}
 	m.pop = newPopup(m.tops[i].items(), image.Pt(r.Min.X, r.Max.Y))
 	if kbd {
 		m.pop.sel = firstEnabled(s, m.pop.items, 0, 1)
@@ -846,9 +860,26 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	fill(gtx, image.Rect(0, h-1, w, h), tok().Border)
 	pad := gtx.Dp(10)
 	x := gtx.Dp(4)
+	total := x
+	tws := make([]int, len(m.titles))
 	for i, title := range m.titles {
-		tw := s.textW(gtx, title, menuTextSp)
-		m.rects[i] = image.Rect(x, 0, x+tw+2*pad, h)
+		tws[i] = s.textW(gtx, title, menuTextSp) + 2*pad
+		total += tws[i]
+	}
+	// Titles that do not fit move into the overflow menu, from the last.
+	limit := w
+	m.more = image.Rectangle{}
+	if total > w {
+		moreW := h + gtx.Dp(4)
+		limit = w - moreW
+		m.more = image.Rect(w-moreW, 0, w, h)
+	}
+	for i := range m.titles {
+		if x+tws[i] > limit {
+			m.rects[i] = image.Rectangle{}
+			continue
+		}
+		m.rects[i] = image.Rect(x, 0, x+tws[i], h)
 		x = m.rects[i].Max.X
 	}
 	// The events of every title first.
@@ -857,6 +888,10 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	}
 	hover, pressed := -1, -1
 	for i := range m.titles {
+		if m.rects[i].Empty() {
+			m.in[i] = false
+			continue
+		}
 		evs := areaEvents(gtx, m.hits[i], menuRowKinds, false)
 		m.in[i] = hoverIn(m.in[i], evs)
 		if m.in[i] {
@@ -883,6 +918,9 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 	m.litTitles = m.litTitles[:0]
 	for i, title := range m.titles {
 		r := m.rects[i]
+		if r.Empty() {
+			continue
+		}
 		areaOpS(gtx, m.hits[i], r, pointer.CursorDefault, sem{role: roleButton, label: title, desc: s.tr.T("a11y_menu"), selected: m.open == i})
 		bg := tok().Chrome
 		if m.open == i || m.hot == i {
@@ -892,7 +930,50 @@ func (s *state) layoutMenuBar(gtx layout.Context) int {
 		fill(gtx, r, bg)
 		s.drawText(gtx, image.Pt(r.Min.X+pad, s.vcenter(gtx, menuTextSp, h)), title, menuTextSp, tok().Text, 0)
 	}
+	if !m.more.Empty() {
+		lit := m.open >= 0 && m.rects[m.open].Empty() || m.hot >= 0 && m.rects[m.hot].Empty()
+		if s.btn(gtx, &m.moreBtn, m.more.Inset(gtx.Dp(1)), btnSpec{icon: icons.Ellipsis, variant: kit.Ghost, size: kit.Small, on: lit, tip: s.tr.T("menu_more")}) {
+			if m.pop != nil && !m.ctx && m.open >= 0 && m.rects[m.open].Empty() {
+				s.closeMenus()
+			} else {
+				s.openMoreMenu(false)
+			}
+		}
+	}
 	return h
+}
+
+// hiddenTitles are the titles that are in the overflow menu.
+func (s *state) hiddenTitles() []int {
+	var out []int
+	for i, r := range s.menu.rects {
+		if r.Empty() {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// openMoreMenu opens the overflow menu: each hidden title is a submenu.
+func (s *state) openMoreMenu(kbd bool) {
+	m := &s.menu
+	var items []menuItem
+	for _, i := range s.hiddenTitles() {
+		items = append(items, menuItem{label: m.titles[i], sub: m.tops[i].items})
+	}
+	if len(items) == 0 {
+		return
+	}
+	m.open, m.ctx = -1, false
+	if kbd {
+		m.hot = s.hiddenTitles()[0]
+	}
+	m.pop = newPopup(items, image.Pt(m.more.Min.X, m.more.Max.Y))
+	if kbd {
+		m.pop.sel = 0
+		m.pop.reveal = true
+	}
+	m.focus = true
 }
 
 // layoutMenuOverlay draws the open menu above everything and handles its

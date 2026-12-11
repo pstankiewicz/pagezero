@@ -142,6 +142,7 @@ func (s *state) applyWorkspace(ws ide.Workspace) {
 		s.ctl.Watches.Restore(rs.Watches)
 		s.ctl.DataMarks.Restore(rs.DataMarks)
 		s.view = rs.DebugView
+		s.tbar.pin, s.tbar.ultimate = rs.Target, rs.RunUltimate
 		s.dockLast = [numGroups]dockTab{}
 		if rs.DebugView != nil {
 			s.applyPanels(rs.DebugView.Panels)
@@ -416,7 +417,7 @@ func (s *state) describe(st ide.Status) string {
 		case ultimate.KindDisk:
 			return s.tr.T("status_ultimate_sent_disk") + s.passwordNote(st)
 		}
-		return s.tr.T("status_ultimate_sent") + s.passwordNote(st)
+		return s.tutKeys(s.tr.T("status_ultimate_sent")) + s.passwordNote(st)
 	case ide.KindUltimateFailed:
 		return s.tr.TF("status_ultimate_failed", map[string]any{"Err": s.ultimateErr(st.Err)}) + s.passwordNote(st)
 	case ide.KindTesting:

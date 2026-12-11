@@ -15,7 +15,6 @@ import (
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
@@ -523,30 +522,23 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 	t := &s.tut
 	y := size.Y - rowH - pad
 	x := pad
-	btn := func(tag *hit, label string, act func()) {
+	btn := func(tag *hit, label string, primary bool, act func()) {
 		w := (len([]rune(label)) + 2) * cw
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
-		fill(gtx, rect, tok().Hover)
-		for _, ev := range areaS(gtx, tag, rect, pointer.Press, pointer.CursorPointer, btnSem(label)) {
-			if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
-				act()
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-		s.help.drawMono(gtx, s, x+cw, y, w, label, false, tok().Accent)
+		s.dialogBtn(gtx, tag, rect, label, shellTextSp, primary, act)
 		x += w + pad/2
 	}
 	if r.Step > 0 {
-		btn(&t.btnBack, s.tr.T("tut_back"), func() { r.Back(s.tutFacts()); t.top = 0 })
+		btn(&t.btnBack, s.tr.T("tut_back"), false, func() { r.Back(s.tutFacts()); t.top = 0 })
 	}
 	if !r.Done() {
-		btn(&t.btnNext, s.tr.T("tut_next"), func() { r.Next(s.tutFacts()); t.top = 0 })
+		btn(&t.btnNext, s.tr.T("tut_next"), true, func() { r.Next(s.tutFacts()); t.top = 0 })
 		// Next above may have finished the tutorial: Cur is nil then.
 		if cur := r.Cur(); cur != nil && cur.Solution != "" {
-			btn(&t.btnIns, s.tr.T("tut_insert"), s.tutInsertSolution)
+			btn(&t.btnIns, s.tr.T("tut_insert"), false, s.tutInsertSolution)
 		}
 	}
-	btn(&t.btnList, s.tr.T("tut_list"), func() {
+	btn(&t.btnList, s.tr.T("tut_list"), false, func() {
 		t.run = nil
 		s.openTutorials()
 	})

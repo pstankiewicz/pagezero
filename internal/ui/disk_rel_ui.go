@@ -351,16 +351,9 @@ func (s *state) layoutRecords(gtx layout.Context) {
 		w := s.textW(gtx, b.label, bodySp) + 2*gtx.Dp(14)
 		br := image.Rect(x-w, y, x, y+btnH)
 		x -= w + gap
-		for _, pe := range areaS(gtx, b.hit, br, pointer.Press, pointer.CursorPointer, btnSem(b.label)) {
-			if pe.Kind == pointer.Press {
-				b.act()
-				gtx.Execute(op.InvalidateCmd{})
-				if !r.open {
-					return
-				}
-			}
+		s.dialogBtn(gtx, b.hit, br, b.label, bodySp, b.hit == &r.write, b.act)
+		if !r.open {
+			return
 		}
-		fill(gtx, br, tok().Hover)
-		s.drawText(gtx, image.Pt(br.Min.X+gtx.Dp(14), y+s.vcenter(gtx, bodySp, btnH)), b.label, bodySp, tok().Text, 0)
 	}
 }

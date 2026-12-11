@@ -24,7 +24,7 @@ func (s *state) registerMeasureCommands() {
 func (s *state) measureAtCaret() {
 	d := s.ctl.Debug()
 	if d == nil {
-		s.status = s.tr.T("status_measure_no_session")
+		s.status = s.tutKeys(s.tr.T("status_measure_no_session"))
 		return
 	}
 	line, _ := s.ed.Caret()
@@ -47,7 +47,7 @@ func (s *state) startMeasure(t ide.MeasureTarget) {
 	d := s.ctl.Debug()
 	switch {
 	case d == nil:
-		s.status = s.tr.T("status_measure_no_session")
+		s.status = s.tutKeys(s.tr.T("status_measure_no_session"))
 	case d.Status().Measure.Running:
 		s.status = s.tr.T("status_measure_busy")
 	default:

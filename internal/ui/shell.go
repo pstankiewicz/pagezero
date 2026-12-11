@@ -497,6 +497,7 @@ func (s *state) snapshot() *ide.WorkspaceState {
 	ws.DataMarks = s.ctl.DataMarks.Export()
 	s.captureView()
 	ws.DebugView = s.view
+	ws.Target, ws.RunUltimate = s.tbar.pin, s.tbar.ultimate
 	return ws
 }
 

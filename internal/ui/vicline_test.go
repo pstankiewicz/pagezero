@@ -33,7 +33,7 @@ func TestVICCommandsNeedASession(t *testing.T) {
 		}
 	}
 	r.s.disp.Do(ide.CmdCaptureVICFrame)
-	if r.s.status != r.s.tr.T("status_vic_no_session") {
+	if r.s.status != r.s.tutKeys(r.s.tr.T("status_vic_no_session")) {
 		t.Fatalf("%q", r.s.status)
 	}
 	if string(ide.CmdCaptureVICFrame) != "debug.captureVICFrame" {

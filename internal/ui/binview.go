@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/gfx/source"
+	"pagezero/internal/ide"
 	"pagezero/internal/m6502"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
@@ -251,7 +253,7 @@ func (s *state) binExport(t *binTab) {
 func (s *state) binStatus(t *binTab) []string {
 	out := []string{s.tr.T("hex_mode_hex")}
 	if t.disasm {
-		out[0] = s.tr.T("hex_mode_disasm")
+		out[0] = s.tr.TF("hex_mode_disasm", map[string]any{"Export": ide.FormatKey("E", key.ModShortcut, runtime.GOOS == "darwin")})
 	}
 	if l, ok := t.doc.LoadAddr(); ok {
 		out = append(out, s.tr.TF("hex_load", map[string]any{"Addr": fmt.Sprintf("$%04X", l)}))

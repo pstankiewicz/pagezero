@@ -12,6 +12,19 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- The buttons of the New Project wizard, Tools and Emulators, the tool
+  windows, the record editor of disk images, the tutorial panel, the picture
+  import and the Help panel use the shared button component: the main action
+  of a dialog is the blue primary button, the others are secondary.
+- Messages that name a key (the debug-session hints, "Run on Ultimate does not
+  stop", snapshots, Quick Fix, F1 help, the hex view's Export) show the key of
+  the keymap in use on this OS instead of a fixed "F5" or "Ctrl+.". A test
+  keeps literal key names out of the EN and PL texts.
+- The toolbar's pinned build target and the Run on VICE or Ultimate choice are
+  remembered per project and come back when it is reopened.
+- A menu bar wider than the window (600 px in Polish) moves the titles that do
+  not fit into a "More menus" button (`...`) at its right end instead of
+  cutting them off.
 - The debug dock groups its panels: CPU, Memory, Chips, Profiling, Time
   travel and Breakpoints, with Lucide icons and count badges (breakpoints and
   watchpoints, watch expressions, snapshots). The selected group's panels and

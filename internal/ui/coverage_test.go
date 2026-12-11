@@ -29,7 +29,7 @@ func TestCoverageCommandsNeedASession(t *testing.T) {
 		t.Error("View > Show Code Coverage is off or disabled")
 	}
 	r.s.disp.Do(ide.CmdCoverageStart)
-	if r.s.status != r.s.tr.T("status_profile_no_session") {
+	if r.s.status != r.s.tutKeys(r.s.tr.T("status_profile_no_session")) {
 		t.Fatalf("%q", r.s.status)
 	}
 	if r.s.ed.Coverage == nil {

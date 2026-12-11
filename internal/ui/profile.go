@@ -43,7 +43,7 @@ func (s *state) withProfiler(f func(*ide.Debug)) func() {
 	return func() {
 		d := s.ctl.Debug()
 		if d == nil {
-			s.status = s.tr.T("status_profile_no_session")
+			s.status = s.tutKeys(s.tr.T("status_profile_no_session"))
 			return
 		}
 		f(d)
