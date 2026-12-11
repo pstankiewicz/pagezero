@@ -133,7 +133,7 @@ func (s *state) layoutBody(gtx layout.Context, g *group, focused bool) {
 	default:
 		od := t.od
 		if t.ed != od.ed {
-			t.ed.Exec = od.ed.Exec
+			t.ed.CopyExec(od.ed)
 			t.ed.Clamp()
 		}
 		if t.ed.InfoTip == nil {

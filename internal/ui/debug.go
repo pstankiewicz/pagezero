@@ -354,18 +354,23 @@ func (s *state) liveTick() {
 }
 
 // showStop opens the file and marks the line the program stopped on. Without
-// a source line the disassembly is shown at PC.
+// a source line the disassembly is shown at PC. A stop shown for a disk drive
+// marks the drive's line in the drive's colour and, in a file that is open,
+// the computer's line with a hollow arrow.
 func (s *state) showStop(st *debugger.Stop) {
 	if st == nil {
 		return
 	}
 	if st.HasLine && s.showSource(st.File, st.Line) {
-		s.setExec(st.File, st.Line)
-		return
+		s.setExec(st.File, st.Line, st.HasDrive)
+	} else {
+		s.clearExec()
+		s.dbg.tab = tabDisasm
+		s.dbg.hidden = false
 	}
-	s.clearExec()
-	s.dbg.tab = tabDisasm
-	s.dbg.hidden = false
+	if st.HasDrive && st.HasHostLine {
+		s.setExecHost(st.HostFile, st.HostLine)
+	}
 }
 
 // showSource opens a project file at a 1-based line. It reports whether the
@@ -377,8 +382,9 @@ func (s *state) showSource(file string, line int) bool {
 	return s.jump(problems.Problem{File: file, Line: line})
 }
 
-// setExec marks the stop line in the document of file.
-func (s *state) setExec(file string, line int) {
+// setExec marks the stop line in the document of file; drive says that it is
+// a disk drive's position.
+func (s *state) setExec(file string, line int, drive bool) {
 	s.clearExec()
 	if s.ws.Project == nil {
 		return
@@ -391,7 +397,7 @@ func (s *state) setExec(file string, line int) {
 	if err != nil {
 		return
 	}
-	od.ed.Exec = line
+	od.ed.Exec, od.ed.ExecDrive = line, drive
 	s.execDoc = od
 	// A view of the file with the stop line inside a fold opens the fold.
 	od.ed.RevealLine(line - 1)
@@ -404,10 +410,26 @@ func (s *state) setExec(file string, line int) {
 	}
 }
 
+// setExecHost marks the computer's line while a drive is the target, when
+// its file is open; no file is opened for it.
+func (s *state) setExecHost(file string, line int) {
+	for _, od := range s.docs {
+		if s.relPath(od) == file {
+			od.ed.ExecHost = line
+			s.execHostDoc = od
+			return
+		}
+	}
+}
+
 func (s *state) clearExec() {
 	if s.execDoc != nil {
-		s.execDoc.ed.Exec = 0
+		s.execDoc.ed.Exec, s.execDoc.ed.ExecDrive = 0, false
 		s.execDoc = nil
+	}
+	if s.execHostDoc != nil {
+		s.execHostDoc.ed.ExecHost = 0
+		s.execHostDoc = nil
 	}
 }
 
@@ -486,6 +508,11 @@ func (s *state) describeDebug(ds ide.DebugStatus) string {
 		}
 		m := s.stepKeys()
 		m["Reason"], m["PC"], m["Where"] = s.reasonText(st.Reason), hex4(st.PC), where+s.deltaText(ds)
+		if st.HasDrive {
+			// The line is the drive's, and so is the PC shown with it.
+			m["PC"], m["Unit"] = hex4(st.Drive.PC), debugger.DriveUnit(st.Space)
+			return s.tr.TF("status_debug_stopped_drive", m)
+		}
 		return s.tr.TF("status_debug_stopped", m)
 	}
 	return s.tr.T("status_vice_exited")

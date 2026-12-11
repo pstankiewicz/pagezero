@@ -179,31 +179,37 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	vs := s.dbgStatus.VIC
 	c := vs.Capture
 	live := dbg != nil
-	col := s.button(pp, 0, 0, s.tr.T("vic_btn_capture"), live && !vs.Busy, s.vicCapture)
-	col = s.button(pp, 0, col, s.tr.T("tl_btn_cancel"), live && vs.Busy, func() { dbg.CancelVIC() })
-	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), c != nil, s.vicClear)
 	filter := s.tr.T("vic_btn_writes")
 	if d.vicOnly {
 		filter = s.tr.T("vic_btn_all")
 	}
-	col = s.button(pp, 0, col, filter, c != nil, func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 })
-	col = s.button(pp, 0, col, s.tr.T("vic_btn_copy"), c != nil, s.vicCopy)
+	btns := []dockBtn{
+		{label: s.tr.T("vic_btn_capture"), enabled: live && !vs.Busy, act: s.vicCapture},
+		{label: s.tr.T("tl_btn_cancel"), enabled: live && vs.Busy, act: func() { dbg.CancelVIC() }},
+		{label: s.tr.T("prof_btn_clear"), enabled: c != nil, act: s.vicClear},
+		{label: filter, enabled: c != nil, on: d.vicOnly, act: func() { d.vicOnly = !d.vicOnly; d.top[tabVIC] = 0 }},
+		{label: s.tr.T("vic_btn_copy"), enabled: c != nil, act: s.vicCopy},
+	}
+	info, ic := "", colDim
 	switch {
 	case vs.Err != "":
-		pp.cols(0, 0, col+1, s.tr.TF("vic_error", map[string]any{"Err": vs.Err}), colError)
+		info, ic = s.tr.TF("vic_error", map[string]any{"Err": vs.Err}), colError
 	case vs.Busy:
-		pp.cols(0, 0, col+1, s.tr.T("vic_busy"), colChanged)
+		info, ic = s.tr.T("vic_busy"), colChanged
 	case c != nil:
-		info := s.tr.TF("vic_info", map[string]any{"Writes": len(c.Writes), "Ms": c.Elapsed.Milliseconds(), "Stops": c.Stops})
+		info = s.tr.TF("vic_info", map[string]any{"Writes": len(c.Writes), "Ms": c.Elapsed.Milliseconds(), "Stops": c.Stops})
 		if c.Truncated {
 			info += "  " + s.tr.T("vic_truncated")
 		}
-		pp.cols(0, 0, col+1, info, colDim)
 	}
+	// In a narrow dock the buttons take more than one row: the rest of the
+	// tab moves down and the table shows fewer rows.
+	extra := s.buttonRow(pp, r.Dx(), btns, info, ic) - 1
 	if c == nil {
-		pp.text(0, d.rowH, r.Dx(), s.tr.T("vic_none"), colDim)
+		pp.text(0, (1+extra)*d.rowH, r.Dx(), s.tr.T("vic_none"), colDim)
 		return
 	}
+	pp = pp.at(image.Pt(0, extra*d.rowH))
 
 	// The frame strip: one column of pixels per raster line. The top band is
 	// the border colour, the middle one the background colour, the bottom one
@@ -258,7 +264,7 @@ func (s *state) layoutVIC(pp *dockPainter, r image.Rectangle) {
 	head := s.tr.T("vic_head")
 	pp.cols(0, 6, 0, head, colAccent)
 	rows := d.vicRowsFor(c)
-	visible := dockRows - 7
+	visible := max(dockRows-7-extra, 1)
 	top := min(d.top[tabVIC], max(len(rows)-visible, 0))
 	d.top[tabVIC] = top
 	if len(rows) == 0 {

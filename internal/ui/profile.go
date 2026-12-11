@@ -212,20 +212,6 @@ func (d *debugUI) sortBy(c profSort) {
 
 // ---- the hottest routines ----
 
-func (s *state) button(pp *dockPainter, row, col int, label string, enabled bool, act func()) int {
-	d := s.dbg
-	txt := "[" + label + "]"
-	c := colAccent
-	if !enabled {
-		c = colDim
-	}
-	pp.cols(0, row, col, txt, c)
-	if enabled {
-		pp.zone(image.Rect(col*d.cw, row*d.rowH, (col+len([]rune(txt)))*d.cw, (row+1)*d.rowH), act)
-	}
-	return col + len([]rune(txt)) + 1
-}
-
 func (s *state) layoutProfile(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	dbg := s.ctl.Debug() // nil when the session has ended; the last result is still shown

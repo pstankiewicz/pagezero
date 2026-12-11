@@ -48,8 +48,9 @@ func MonoFaces() []font.FontFace {
 type Style struct {
 	Background, Gutter, GutterText, CurrentLine, Selection, Caret color.NRGBA
 	// Breakpoint is the colour of breakpoint marks, Exec of the line the
-	// debugger stopped on.
-	Breakpoint, Exec color.NRGBA
+	// debugger stopped on. ExecDrive is that line's colour when it is a
+	// disk drive's position, and DriveArrow the colour of its arrow.
+	Breakpoint, Exec, ExecDrive, DriveArrow color.NRGBA
 	// ChangeAdded, ChangeModified and ChangeDeleted are the colours of the
 	// change markers of the gutter.
 	ChangeAdded, ChangeModified, ChangeDeleted color.NRGBA
@@ -79,6 +80,8 @@ var DefaultStyle = func() Style {
 		Bulb:           rgb(0xf2c94c),
 		Breakpoint:     rgb(0xe06c75),
 		Exec:           rgb(0x3b4a2e),
+		ExecDrive:      rgb(0x1f4249),
+		DriveArrow:     rgb(0x56b6c2),
 		ChangeAdded:    rgb(0x98c379),
 		ChangeModified: rgb(0x61afef),
 		ChangeDeleted:  rgb(0xe06c75),
@@ -146,6 +149,14 @@ type Editor struct {
 	Marks func(line int) Mark
 	// Exec is the 1-based line the debugger stopped on; 0 for none.
 	Exec int
+	// ExecDrive says that Exec is the position of a disk drive's CPU (a
+	// drive is the debugger's target): its band and arrow have the drive's
+	// colour.
+	ExecDrive bool
+	// ExecHost is the 1-based line where the computer's CPU is while a
+	// drive is the debugger's target: a hollow arrow and a faint band; 0
+	// for none.
+	ExecHost int
 	// Band is a 1-based line lit by the owner (the line a row of the 6502
 	// panel under the pointer came from); 0 for none.
 	Band int
@@ -775,7 +786,15 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				return clip.Rect{Min: image.Pt(min(max(x0, e.gutterW), textW), y), Max: image.Pt(min(max(x1, e.gutterW), textW), y+e.lineH)}
 			}
 			if ln+1 == e.Exec {
-				paint.FillShape(gtx.Ops, e.Style.Exec, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+				c := e.Style.Exec
+				if e.ExecDrive {
+					c = e.Style.ExecDrive
+				}
+				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
+			} else if ln+1 == e.ExecHost {
+				c := e.Style.Exec
+				c.A = 0x70
+				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.markW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 			}
 			if ln+1 == e.Band {
 				c := e.Style.Selection
@@ -783,7 +802,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 				paint.FillShape(gtx.Ops, c, clip.Rect{Min: image.Pt(e.gutterW, y), Max: image.Pt(textW, y+e.lineH)}.Op())
 			}
 			if k == 0 && e.Marks != nil {
-				e.drawMark(gtx, mark, ln+1 == e.Exec, y)
+				e.drawMark(gtx, mark, e.execArrow(ln+1), y)
 			}
 			if k == 0 && e.Bulb != nil && e.Bulb(ln) {
 				e.drawBulb(gtx, y)

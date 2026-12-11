@@ -267,3 +267,53 @@ func TestDriveUnitSpace(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// hostLinesMap maps the computer's $E5CF to src/main.asm line 7.
+type hostLinesMap struct{}
+
+func (hostLinesMap) AddrsOf(string, int) []uint16 { return nil }
+
+func (hostLinesMap) LineAt(addr uint16) (string, int, bool) {
+	if addr == 0xE5CF {
+		return "src/main.asm", 7, true
+	}
+	return "", 0, false
+}
+
+// TestDriveStopKeepsTheComputersLine: a stop shown for a drive carries the
+// drive's line as its line and the computer's as HostFile and HostLine; a
+// stop shown for the computer has no host line.
+func TestDriveStopKeepsTheComputersLine(t *testing.T) {
+	drv := &fakeDrive{regs: Registers{PC: 0x0500}}
+	s, f, _ := attach(t, Options{Drive: drv, DriveLines: driveLinesMap{}, Lines: hostLinesMap{}})
+	f.mu.Lock()
+	f.res = map[string]int{"Drive8Type": 1541, "Drive8TrueEmulation": 1}
+	f.mu.Unlock()
+	ctx := ctxT(t, 10e9)
+	if _, err := s.AddBreakpoint(ctx, BreakpointSpec{File: "src/drive.asm", Line: 3, Space: binmon.MemDrive8}); err != nil {
+		t.Fatal(err)
+	}
+	f.hit(0xE5CF, f.cpAt(0x0500)[0])
+	st, err := s.WaitStopped(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.HasDrive || st.File != "src/drive.asm" || st.Line != 3 || !st.HasHostLine || st.HostFile != "src/main.asm" || st.HostLine != 7 {
+		t.Fatalf("drive stop %+v", st)
+	}
+	if err := s.SetTarget(ctx, binmon.MemMain); err != nil {
+		t.Fatal(err)
+	}
+	st = s.LastStop()
+	if st.HasDrive || st.File != "src/main.asm" || st.Line != 7 || st.HasHostLine {
+		t.Fatalf("computer stop %+v", st)
+	}
+	// And back to the drive: both lines again.
+	if err := s.SetTarget(ctx, binmon.MemDrive8); err != nil {
+		t.Fatal(err)
+	}
+	st = s.LastStop()
+	if !st.HasDrive || st.Line != 3 || st.HostLine != 7 {
+		t.Fatalf("drive stop again %+v", st)
+	}
+}

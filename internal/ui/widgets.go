@@ -15,6 +15,8 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 	"golang.org/x/image/math/fixed"
+
+	"pagezero/internal/editor/view"
 )
 
 // The drawing helpers of the IDE shell. Everything is drawn by hand with
@@ -96,17 +98,56 @@ func outline(gtx layout.Context, r image.Rectangle, c color.NRGBA) {
 	fill(gtx, image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y), c)
 }
 
+// btnLook is how a button of the shell is drawn. paintButton is the one
+// place that turns it into colours, so the buttons of the toolbars and
+// panels can be restyled together.
+type btnLook int
+
+const (
+	btnNormal  btnLook = iota // a button that can be pressed
+	btnOff                    // a button that cannot be pressed now
+	btnPrimary                // the main action, or a toggle that is on
+)
+
+// buttonColors are the background, text and frame colours of a button.
+func buttonColors(look btnLook, hover bool) (bg, fg, frame color.NRGBA) {
+	switch look {
+	case btnOff:
+		return color.NRGBA{}, colDim, colHover
+	case btnPrimary:
+		bg, fg, frame = colAccentB, colText, colAccentB
+	default:
+		bg, fg, frame = colHover, colText, colBorder
+	}
+	if hover {
+		frame = colFocus
+	}
+	return bg, fg, frame
+}
+
+// paintButton draws the box of a button at r (current transform) and
+// returns the colour of its text and icon.
+func paintButton(gtx layout.Context, r image.Rectangle, look btnLook, hover bool) color.NRGBA {
+	bg, fg, frame := buttonColors(look, hover)
+	if bg.A != 0 {
+		fill(gtx, r, bg)
+	}
+	outline(gtx, r, frame)
+	return fg
+}
+
 // textKey identifies a measured text.
 type textKey struct {
 	s    string
 	size unit.Sp
 	ppsp float32
+	mono bool
 }
 
 // textW measures a text on one line, in pixels. Results are cached: a menu
 // bar and a tree measure the same strings every frame.
 func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
-	k := textKey{txt, size, gtx.Metric.PxPerSp}
+	k := textKey{txt, size, gtx.Metric.PxPerSp, false}
 	if w, ok := s.wcache[k]; ok {
 		return w
 	}
@@ -118,14 +159,36 @@ func (s *state) textW(gtx layout.Context, txt string, size unit.Sp) int {
 	return w
 }
 
+// monoW measures a text on one line in the editor's monospaced font, in
+// pixels (the dock's font). Its glyphs are not exactly a whole number of
+// pixels wide, so a long text is wider than its length times the dock's
+// character width.
+func (s *state) monoW(gtx layout.Context, txt string, size unit.Sp) int {
+	k := textKey{txt, size, gtx.Metric.PxPerSp, true}
+	if w, ok := s.wcache[k]; ok {
+		return w
+	}
+	if s.wcache == nil || len(s.wcache) > 4000 {
+		s.wcache = map[textKey]int{}
+	}
+	w := measureLineFont(gtx, s.th, view.MonoFont, txt, size)
+	s.wcache[k] = w
+	return w
+}
+
 // measureLine returns the width material.Label gives txt on one line
 // (MaxLines 1, no width limit): the logical bounds of its glyphs. It only
 // shapes the text; laying out a label would also build the outline of every
 // glyph, which measuring does not need.
 func measureLine(gtx layout.Context, th *material.Theme, txt string, size unit.Sp) int {
+	return measureLineFont(gtx, th, font.Font{Typeface: th.Face}, txt, size)
+}
+
+// measureLineFont is measureLine in the font f.
+func measureLineFont(gtx layout.Context, th *material.Theme, f font.Font, txt string, size unit.Sp) int {
 	sh := th.Shaper
 	sh.LayoutString(text.Parameters{
-		Font:     font.Font{Typeface: th.Face},
+		Font:     f,
 		PxPerEm:  fixed.I(gtx.Sp(size)),
 		MaxLines: 1,
 		MaxWidth: 1 << 20,

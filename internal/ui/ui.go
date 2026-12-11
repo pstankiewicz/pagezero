@@ -206,9 +206,11 @@ type state struct {
 	sessionN  int
 	wasActive bool
 	execDoc   *openDoc // the document showing the stop line
-	marks     map[int]ide.Breakpoint
-	markFile  string
-	markSeq   uint64
+	// execHostDoc shows the computer's line while a drive is the target.
+	execHostDoc *openDoc
+	marks       map[int]ide.Breakpoint
+	markFile    string
+	markSeq     uint64
 
 	// The graphics editors; a few nil fields until one is opened.
 	gfx  gfxState

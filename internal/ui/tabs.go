@@ -500,7 +500,7 @@ func (s *state) dropDocView(t *tab) {
 			for _, g := range s.groups() {
 				for _, x := range g.tabs {
 					if x.od == od {
-						x.ed.Exec = od.ed.Exec
+						x.ed.CopyExec(od.ed)
 						od.ed = x.ed
 						return
 					}
@@ -511,6 +511,9 @@ func (s *state) dropDocView(t *tab) {
 	}
 	if s.execDoc == od {
 		s.execDoc = nil
+	}
+	if s.execHostDoc == od {
+		s.execHostDoc = nil
 	}
 	od.free()
 	for i, d := range s.docs {
@@ -690,7 +693,7 @@ func (s *state) closeAllTabs() {
 		s.gfx.tabs, s.gfx.imp = nil, nil
 		s.disk.models, s.disk.cur = nil, nil
 		s.docs = nil
-		s.execDoc = nil
+		s.execDoc, s.execHostDoc = nil, nil
 		for len(s.grid.rows) > 1 || len(s.grid.rows[0]) > 1 {
 			s.removeGroup(s.groups()[len(s.groups())-1])
 		}

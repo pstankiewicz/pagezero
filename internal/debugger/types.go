@@ -184,6 +184,11 @@ type Stop struct {
 	Drive        Registers
 	DriveChanged RegChanged
 	HasDrive     bool
+	// With HasDrive: the computer's source line at the same stop (where
+	// Registers.PC is), so that both CPUs' positions can be shown.
+	HostFile    string
+	HostLine    int
+	HasHostLine bool
 }
 
 // EventKind distinguishes the events of a session.

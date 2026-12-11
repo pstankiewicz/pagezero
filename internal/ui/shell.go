@@ -720,7 +720,7 @@ func (s *state) resetTabs() {
 	s.closeLinks()
 	s.gfx.tabs, s.gfx.imp = nil, nil
 	s.disk.models, s.disk.cur = nil, nil
-	s.docs, s.execDoc, s.cur = nil, nil, nil
+	s.docs, s.execDoc, s.execHostDoc, s.cur = nil, nil, nil, nil
 	s.grid = newGrid()
 	od := s.add(document.New())
 	s.grid.rows[0][0].tabs = []*tab{{od: od, ed: od.ed}}
