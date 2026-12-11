@@ -331,7 +331,8 @@ func (e *Editor) drawCtl(gtx layout.Context, th *material.Theme, r image.Rectang
 		e.tipFor(c.id, r, c)
 		return
 	}
-	x := r.Min.X + gtx.Dp(8)
+	// The content is centred: a button squeezed by flow has less padding.
+	x := r.Min.X + max((r.Dx()-(e.ctlW(gtx, th, c)-2*gtx.Dp(8)))/2, gtx.Dp(4))
 	if c.icon != icons.None {
 		ic := gtx.Dp(14)
 		e.drawIcon(gtx, c, image.Rect(x, r.Min.Y+(r.Dy()-ic)/2, x+ic, r.Min.Y+(r.Dy()-ic)/2+ic), fg)
@@ -541,6 +542,15 @@ func (e *Editor) flowAt(gtx layout.Context, th *material.Theme, r image.Rectangl
 		}
 		if x > r.Min.X && x+gw-gap > r.Max.X {
 			x, y = r.Min.X, y+h+gap
+		}
+		if gw-gap > r.Dx() && r.Dx() > 0 {
+			// Wider than a whole line: the labelled buttons give up half
+			// of their padding before they wrap one by one.
+			for k := i; k < len(cs) && cs[k].kind != cGap && cs[k].kind != cBreak; k++ {
+				if c := &cs[k]; c.kind == cButton && c.w == 0 && (c.label != "" || c.num != noNum) {
+					e.ws[k] -= gtx.Dp(8)
+				}
+			}
 		}
 		if cs[i].kind == cSeg {
 			j := segRun(cs, i)

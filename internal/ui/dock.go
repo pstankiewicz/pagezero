@@ -142,6 +142,10 @@ type debugUI struct {
 	// which slide to the next one; moreFade fades the "more" menu in.
 	groupInd, panelInd motion.Span
 	moreFade           motion.Value
+	// tipRect is the dock button whose tooltip waits or shows, since
+	// tipSince.
+	tipRect  image.Rectangle
+	tipSince time.Time
 	panelRects         [numTabs]image.Rectangle
 	grpSem             [numGroups]semCache
 	panelSem           [numTabs]semCache

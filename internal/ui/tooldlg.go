@@ -25,6 +25,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/tools"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/icons"
 )
 
 // The tool dialogs: a small form (text fields and choices), a preview of the
@@ -589,7 +590,14 @@ func (s *state) layoutTool(gtx layout.Context) {
 			cl := clip.Rect(in).Push(gtx.Ops)
 			event.Op(gtx.Ops, &f.tag)
 			cl.Pop()
-			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), "< "+f.opts[f.idx]+" >", bodySp, tok().Text, in.Dx())
+			// A choice: its value, and chevrons at the right end (a
+			// click takes the next value, a right click the one before).
+			ic := min(gtx.Dp(14), rowH)
+			cy := y + (rowH-ic)/2
+			rx := in.Max.X - gtx.Dp(6) - 2*ic
+			icons.Draw(gtx.Ops, icons.ChevronLeft, image.Rect(rx, cy, rx+ic, cy+ic), tok().TextSecondary)
+			icons.Draw(gtx.Ops, icons.ChevronRight, image.Rect(rx+ic, cy, rx+2*ic, cy+ic), tok().TextSecondary)
+			s.drawText(gtx, image.Pt(in.Min.X+gtx.Dp(6), y+s.vcenter(gtx, bodySp, rowH)), f.opts[f.idx], bodySp, tok().Text, max(rx-in.Min.X-gtx.Dp(10), 0))
 		}
 		y += rowH + gtx.Dp(2)
 	}

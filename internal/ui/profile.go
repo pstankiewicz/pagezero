@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/memmap"
 	"pagezero/internal/music"
 	"pagezero/internal/profiler"
+	"pagezero/internal/ui/icons"
 )
 
 // The profiler and the raster timeline in the window: the commands, the heat
@@ -395,8 +396,8 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 	tl := s.keep.tl
 	col = s.button(pp, 0, col, s.tr.T("prof_btn_clear"), tl != nil, s.timelineClear)
 	if tl != nil {
-		col = s.button(pp, 0, col, "<", true, func() { d.tlStep(-1, len(tl.Frames)) })
-		col = s.button(pp, 0, col, ">", true, func() { d.tlStep(1, len(tl.Frames)) })
+		col = s.iconButton(pp, 0, col, icons.ChevronLeft, s.tr.T("gfx_frame_prev"), true, func() { d.tlStep(-1, len(tl.Frames)) })
+		col = s.iconButton(pp, 0, col, icons.ChevronRight, s.tr.T("gfx_frame_next"), true, func() { d.tlStep(1, len(tl.Frames)) })
 	}
 	switch {
 	case ts.Err != "":

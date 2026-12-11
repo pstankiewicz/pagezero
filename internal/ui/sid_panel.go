@@ -88,6 +88,8 @@ type sidUI struct {
 	sess *sidplay.Session
 	kbd  *sidplay.Keyboard
 	chip int    // the chip the register view and the scope show
+	// regLines are the register view's lines, kept from frame to frame.
+	regLines []sidRegLine
 	view int    // 0 registers and scope as space allows, 1 registers, 2 scope
 	note string // a message of the panel
 

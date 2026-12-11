@@ -319,8 +319,28 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 	if rw < 20*cw {
 		return
 	}
-	ry := p.card(image.Rect(rx-cw/2, 0, area.Dx(), max(area.Dy(), 17*rh)), s.tr.T("sid_sec_registers"))
 	both := rw >= (sidRegCols+sidScopeMin+1)*cw
+	// A card narrower than the registers wraps their lines, and grows.
+	regCols := min(rw/cw, sidRegCols)
+	snap := sess.Snapshot()
+	var regs [32]byte
+	var osc3, env3 byte
+	if chip < len(snap.SIDs) {
+		regs, osc3, env3 = snap.SIDs[chip].Regs, snap.SIDs[chip].Osc3, snap.SIDs[chip].Env3
+	}
+	base := uint16(0xD400)
+	if chip == 0 {
+		base = 0xD400
+	} else if chip-1 < len(t.ExtraSIDs) {
+		base = t.ExtraSIDs[chip-1]
+	}
+	muted := func(v int) bool { return sess.Muted(chip, v) }
+	cardH := max(area.Dy(), 17*rh)
+	if !both && u.view != 2 {
+		u.regLines = s.sidRegLines(u.regLines[:0], regs, osc3, env3, base, chip, models, sess.PAL(), muted)
+		cardH = max(cardH, (sidWrapRows(u.regLines, regCols)+1)*rh+p.gtx.Dp(3+sidCardPad))
+	}
+	ry := p.card(image.Rect(rx-cw/2, 0, area.Dx(), cardH), s.tr.T("sid_sec_registers"))
 	showRegs, showScope := true, true
 	if !both {
 		switch u.view {
@@ -342,20 +362,8 @@ func (s *state) sidPlayerTab(p *sidPainter, area image.Rectangle) {
 			}
 		})
 	}
-	snap := sess.Snapshot()
-	var regs [32]byte
-	var osc3, env3 byte
-	if chip < len(snap.SIDs) {
-		regs, osc3, env3 = snap.SIDs[chip].Regs, snap.SIDs[chip].Osc3, snap.SIDs[chip].Env3
-	}
-	base := uint16(0xD400)
-	if chip == 0 {
-		base = 0xD400
-	} else if chip-1 < len(t.ExtraSIDs) {
-		base = t.ExtraSIDs[chip-1]
-	}
 	if showRegs {
-		s.sidDrawRegs(p, rx, ry, regs, osc3, env3, base, chip, models, sess.PAL(), func(v int) bool { return sess.Muted(chip, v) })
+		s.sidDrawRegs(p, rx, ry, regCols, regs, osc3, env3, base, chip, models, sess.PAL(), muted)
 	}
 	if showScope {
 		sx := rx
@@ -455,9 +463,14 @@ func (s *state) sidLoopToggle() {
 
 // sidDrawRegs draws the decoded registers of one chip with the top left at
 // (x0, y0), in rows.
-func (s *state) sidDrawRegs(p *sidPainter, x0, y0 int, regs [32]byte, osc3, env3 byte, base uint16, chip int, models []sid.Model, pal bool, muted func(v int) bool) {
-	u := p.u
-	rh := u.rowH
+// sidRegLine is one line of the register view.
+type sidRegLine struct {
+	text string
+	col  color.NRGBA
+}
+
+// sidRegLines appends the lines of the register view of one chip to dst.
+func (s *state) sidRegLines(dst []sidRegLine, regs [32]byte, osc3, env3 byte, base uint16, chip int, models []sid.Model, pal bool, muted func(v int) bool) []sidRegLine {
 	clock := sidregs.ClockPAL
 	if !pal {
 		clock = sidregs.ClockNTSC
@@ -467,13 +480,12 @@ func (s *state) sidDrawRegs(p *sidPainter, x0, y0 int, regs [32]byte, osc3, env3
 	if chip < len(models) {
 		model = modelName(models[chip])
 	}
-	width := sidRegCols * u.cw
-	p.text(x0, y0, width, fmt.Sprintf("SID %d  $%04X  %s", chip+1, base, model), tok().Accent)
-	row := 1
+	dst = append(dst, sidRegLine{fmt.Sprintf("SID %d  $%04X  %s", chip+1, base, model), tok().Accent})
 	for v := 0; v < 3; v++ {
 		vc := c.Voices[v]
 		col := tok().Text
-		if muted != nil && muted(v) {
+		off := muted != nil && muted(v)
+		if off {
 			col = tok().TextSecondary
 		}
 		note, cents, hz := sidregs.NoteName(vc.Freq, clock)
@@ -481,23 +493,20 @@ func (s *state) sidDrawRegs(p *sidPainter, x0, y0 int, regs [32]byte, osc3, env3
 		if note != "" {
 			ns = fmt.Sprintf("%s %+dc", note, cents)
 		}
-		p.text(x0, y0+row*rh, width, fmt.Sprintf("V%d $%04X %-9s %7.1fHz PW $%03X %3d%%", v+1, vc.Freq, ns, hz, vc.PW, int(vc.PW)*100/4095), col)
-		row++
+		dst = append(dst, sidRegLine{fmt.Sprintf("V%d $%04X %-9s %7.1fHz PW $%03X %3d%%", v+1, vc.Freq, ns, hz, vc.PW, int(vc.PW)*100/4095), col})
 		flags := func(b bool, l string) string {
 			if b {
 				return l
 			}
 			return "-"
 		}
-		wave := vc.WaveName()
-		line := fmt.Sprintf("   %s %s%s%s%s  A%X D%X S%X R%X  %dms/%dms", wave,
+		line := fmt.Sprintf("   %s %s%s%s%s  A%X D%X S%X R%X  %dms/%dms", vc.WaveName(),
 			flags(vc.Gate, "G"), flags(vc.Sync, "S"), flags(vc.Ring, "R"), flags(vc.Test, "T"),
 			vc.Attack, vc.Decay, vc.Sustain, vc.Release, sidregs.AttackMs(vc.Attack), sidregs.DecayMs(vc.Release))
-		p.text(x0, y0+row*rh, width, line, tok().TextSecondary)
-		if muted != nil && muted(v) {
-			p.text(x0+38*u.cw, y0+row*rh, 12*u.cw, s.tr.T("sid_muted"), tok().Error)
+		dst = append(dst, sidRegLine{line, tok().TextSecondary})
+		if off {
+			dst = append(dst, sidRegLine{"   " + s.tr.T("sid_muted"), tok().Error})
 		}
-		row++
 	}
 	on := func(b bool, l string) string {
 		if b {
@@ -505,16 +514,81 @@ func (s *state) sidDrawRegs(p *sidPainter, x0, y0 int, regs [32]byte, osc3, env3
 		}
 		return strings.Repeat("-", len(l))
 	}
-	p.text(x0, y0+row*rh, width, fmt.Sprintf("%s $%03X res %d  %s %s %s %s  %s %s %s", s.tr.T("sid_filter"), c.Cutoff, c.Resonance,
+	dst = append(dst, sidRegLine{fmt.Sprintf("%s $%03X res %d  %s %s %s %s  %s %s %s", s.tr.T("sid_filter"), c.Cutoff, c.Resonance,
 		on(c.Voices[0].FilterRouted, "1"), on(c.Voices[1].FilterRouted, "2"), on(c.Voices[2].FilterRouted, "3"), on(c.ExtRouted, "E"),
-		on(c.LP, "LP"), on(c.BP, "BP"), on(c.HP, "HP")+" "+on(c.Off3, "3OFF")), tok().Text)
-	row++
-	p.text(x0, y0+row*rh, width, fmt.Sprintf("%s %2d   OSC3 $%02X  ENV3 $%02X", s.tr.T("sid_volume"), c.Volume, c.Osc3, c.Env3), tok().Text)
-	row++
+		on(c.LP, "LP"), on(c.BP, "BP"), on(c.HP, "HP")+" "+on(c.Off3, "3OFF")), tok().Text})
+	dst = append(dst, sidRegLine{fmt.Sprintf("%s %2d   OSC3 $%02X  ENV3 $%02X", s.tr.T("sid_volume"), c.Volume, c.Osc3, c.Env3), tok().Text})
 	for _, h := range sidregs.Hex(regs, base) {
-		p.text(x0, y0+row*rh, width, h, tok().TextSecondary)
-		row++
+		dst = append(dst, sidRegLine{h, tok().TextSecondary})
 	}
+	return dst
+}
+
+// sidWrapRows is how many rows the lines take wrapped at cols columns.
+func sidWrapRows(lines []sidRegLine, cols int) int {
+	n := 0
+	for _, l := range lines {
+		for rest := l.text; ; {
+			n++
+			_, rest = sidWrapCut(rest, cols)
+			if rest == "" {
+				break
+			}
+		}
+	}
+	return n
+}
+
+// sidWrapCut cuts a line of the register view at cols columns: at the last
+// space that fits, else at cols. The rest goes on the next row, indented.
+func sidWrapCut(line string, cols int) (head, rest string) {
+	cols = max(cols, 8)
+	if utf8.RuneCountInString(line) <= cols {
+		return line, ""
+	}
+	cut, n := -1, 0
+	for i, r := range line {
+		if n == cols {
+			if cut <= 0 {
+				cut = i
+			}
+			break
+		}
+		if r == ' ' && n > 4 {
+			cut = i
+		}
+		n++
+	}
+	head = strings.TrimRight(line[:cut], " ")
+	rest = strings.TrimLeft(line[cut:], " ")
+	if rest != "" {
+		rest = "    " + rest
+	}
+	return head, rest
+}
+
+// sidDrawRegs draws the register view of one chip at (x0, y0), wrapped at
+// cols columns (0: its full width), and returns the rows it took.
+func (s *state) sidDrawRegs(p *sidPainter, x0, y0, cols int, regs [32]byte, osc3, env3 byte, base uint16, chip int, models []sid.Model, pal bool, muted func(v int) bool) int {
+	u := p.u
+	if cols <= 0 || cols > sidRegCols {
+		cols = sidRegCols
+	}
+	u.regLines = s.sidRegLines(u.regLines[:0], regs, osc3, env3, base, chip, models, pal, muted)
+	width := cols * u.cw
+	row := 0
+	for _, l := range u.regLines {
+		for rest := l.text; ; {
+			var head string
+			head, rest = sidWrapCut(rest, cols)
+			p.text(x0, y0+row*u.rowH, width, head, l.col)
+			row++
+			if rest == "" {
+				break
+			}
+		}
+	}
+	return row
 }
 
 // ---- the oscilloscope ----
