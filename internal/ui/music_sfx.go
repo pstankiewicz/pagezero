@@ -576,12 +576,10 @@ func (s *state) sfxFreeName(base string) string {
 
 // ---- drawing ----
 
-var (
-	colGraphFreq  = color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}
-	colGraphPulse = color.NRGBA{R: 0x98, G: 0xc3, B: 0x79, A: 0xff}
-	colGraphCut   = color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff}
-	colGraphGate  = color.NRGBA{R: 0x56, G: 0x5c, B: 0x6b, A: 0xff}
-)
+func colGraphFreq() color.NRGBA  { return tok().Hue.Blue }
+func colGraphPulse() color.NRGBA { return tok().Hue.Green }
+func colGraphCut() color.NRGBA   { return tok().Hue.Yellow }
+func colGraphGate() color.NRGBA  { return tok().Border }
 
 func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point) {
 	m := &s.mus
@@ -666,16 +664,16 @@ func (s *state) layoutSFX(gtx layout.Context, r image.Rectangle, org image.Point
 		name string
 	}
 	graphs := []series{
-		{colGraphFreq, func(fr sfx.Frame) int { return fr.Freq }, 0, s.tr.T("sfx_g_freq")},
-		{colGraphPulse, func(fr sfx.Frame) int { return fr.Pulse }, 4095, s.tr.T("sfx_g_pulse")},
-		{colGraphCut, func(fr sfx.Frame) int { return fr.Cutoff }, 2047, s.tr.T("sfx_g_cutoff")},
+		{colGraphFreq(), func(fr sfx.Frame) int { return fr.Freq }, 0, s.tr.T("sfx_g_freq")},
+		{colGraphPulse(), func(fr sfx.Frame) int { return fr.Pulse }, 4095, s.tr.T("sfx_g_pulse")},
+		{colGraphCut(), func(fr sfx.Frame) int { return fr.Cutoff }, 2047, s.tr.T("sfx_g_cutoff")},
 	}
 	for gi, g := range graphs {
 		top := gy + gi*(gh+2)
 		area := image.Rect(rx, top, rx+n*colW, top+gh)
 		m.box(gtx, area, tok().Chrome)
 		for k := 0; k < n && e != nil && k < e.Gate; k++ {
-			m.box(gtx, image.Rect(rx+k*colW, top+gh-2, rx+(k+1)*colW, top+gh), colGraphGate)
+			m.box(gtx, image.Rect(rx+k*colW, top+gh-2, rx+(k+1)*colW, top+gh), colGraphGate())
 		}
 		hi := g.max
 		if hi == 0 {

@@ -209,7 +209,7 @@ func (e *Editor) Layout(gtx layout.Context, th *material.Theme) layout.Dimension
 	}
 	e.ensureCache()
 
-	fill(gtx, image.Rectangle{Max: size}, colPanel)
+	fill(gtx, image.Rectangle{Max: size}, colPanel())
 	func() {
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		event.Op(gtx.Ops, e)
@@ -616,7 +616,7 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
 	on := e.Live
 	x := e.row(gtx, th, 4, y, h, []item{{id: "live", label: label, on: on, act: func() { e.SetLive(!e.Live) }}})
 	x += gtx.Dp(4)
-	text(gtx, th, e.tr.T("gfx_live_addr"), image.Pt(x, y+3), colDim, 12)
+	text(gtx, th, e.tr.T("gfx_live_addr"), image.Pt(x, y+3), colDim(), 12)
 	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_addr")))*7 + 8))
 	box := image.Rect(x, y, x+gtx.Dp(120), y+h)
 	e.editorBox(gtx, th, box, &e.addrEd, e.tr.T("gfx_live_addr_hint"))
@@ -625,14 +625,14 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
 		// The characters go to the address; the colours only when asked.
 		x = e.row(gtx, th, x, y, h, []item{{id: "livecol", label: e.tr.T("gfx_live_colours"), on: e.tiles.liveColours,
 			act: func() { e.SetLiveColours(!e.tiles.liveColours) }}}) + gtx.Dp(8)
-		text(gtx, th, e.tr.T("gfx_live_colour_addr"), image.Pt(x, y+3), colDim, 12)
+		text(gtx, th, e.tr.T("gfx_live_colour_addr"), image.Pt(x, y+3), colDim(), 12)
 		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_colour_addr")))*7 + 8))
 		box2 := image.Rect(x, y, x+gtx.Dp(100), y+h)
 		e.editorBox(gtx, th, box2, &e.scrEd, "")
 		x = box2.Max.X + gtx.Dp(8)
 	}
 	if e.Kind == KindBitmap {
-		text(gtx, th, e.tr.T("gfx_live_screen"), image.Pt(x, y+3), colDim, 12)
+		text(gtx, th, e.tr.T("gfx_live_screen"), image.Pt(x, y+3), colDim(), 12)
 		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_live_screen")))*7 + 8))
 		box2 := image.Rect(x, y, x+gtx.Dp(100), y+h)
 		e.editorBox(gtx, th, box2, &e.scrEd, "")
@@ -642,21 +642,21 @@ func (e *Editor) layoutLive(gtx layout.Context, th *material.Theme, y, h int) {
 	if e.Live {
 		state = e.tr.T("gfx_live_active")
 	}
-	text(gtx, th, state, image.Pt(x, y+3), colDim, 12)
+	text(gtx, th, state, image.Pt(x, y+3), colDim(), 12)
 	if e.Kind == KindTiles {
-		text(gtx, th, e.tr.T("gfx_live_tiles_hint"), image.Pt(x+gtx.Dp(unit.Dp(len([]rune(state))*7+16)), y+3), colDim, 12)
+		text(gtx, th, e.tr.T("gfx_live_tiles_hint"), image.Pt(x+gtx.Dp(unit.Dp(len([]rune(state))*7+16)), y+3), colDim(), 12)
 	}
 }
 
 func (e *Editor) editorBox(gtx layout.Context, th *material.Theme, r image.Rectangle, ed *widget.Editor, hint string) {
-	fill(gtx, r, color.NRGBA{R: 0x1d, G: 0x20, B: 0x27, A: 0xff})
+	fill(gtx, r, colBase())
 	st := op.Offset(r.Min.Add(image.Pt(gtx.Dp(4), gtx.Dp(3)))).Push(gtx.Ops)
 	g := gtx
 	g.Constraints = layout.Exact(r.Size().Sub(image.Pt(gtx.Dp(8), gtx.Dp(4))))
 	m := material.Editor(th, ed, hint)
 	m.TextSize = unit.Sp(12)
-	m.Color = colText
-	m.HintColor = colDim
+	m.Color = colText()
+	m.HintColor = colDim()
 	m.Layout(g)
 	st.Pop()
 }
@@ -692,7 +692,7 @@ func (e *Editor) layoutCanvas(gtx layout.Context, th *material.Theme, r image.Re
 	e.layout.origin = image.Pt(ox, oy)
 
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
-	fill(gtx, r, color.NRGBA{R: 0x14, G: 0x16, B: 0x1a, A: 0xff})
+	fill(gtx, r, colSunken())
 
 	// Input first: positions are relative to the viewport.
 	st := op.Offset(r.Min).Push(gtx.Ops)
@@ -964,7 +964,7 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 	e.layout.sheetZoom = z
 	sr := image.Rect(r.Min.X+4, r.Min.Y+4, r.Min.X+4+128*z, r.Min.Y+4+128*z)
 	e.layout.sheet = sr
-	fill(gtx, r, colPanel)
+	fill(gtx, r, colPanel())
 	st := op.Offset(sr.Min).Push(gtx.Ops)
 	evs := e.area(gtx, "sheet", sr.Size(), false)
 	st.Pop()
@@ -996,7 +996,7 @@ func (e *Editor) layoutSheet(gtx layout.Context, th *material.Theme, r image.Rec
 	if e.Kind == KindScreen && e.fontData() == nil {
 		info = e.tr.T("gfx_no_font")
 	}
-	text(gtx, th, info, image.Pt(sr.Min.X, sr.Max.Y+4), colDim, 12)
+	text(gtx, th, info, image.Pt(sr.Min.X, sr.Max.Y+4), colDim(), 12)
 }
 
 // ---- helpers for the window ----

@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"pagezero/internal/theme"
 	"path/filepath"
 	"strings"
 	"time"
@@ -603,19 +604,52 @@ func (s *state) expMenu(n *node, at image.Point) {
 
 // ---- drawing ----
 
+// chip is the icon of a file: a letter in a box of a hue of the theme.
 type chip struct {
 	letter string
-	col    color.NRGBA
+	hue    chipHue
+}
+
+type chipHue uint8
+
+const (
+	hueBlue chipHue = iota
+	hueGreen
+	hueOrange
+	huePurple
+	hueRed
+	hueText
+	hueGrey
+)
+
+// col is the chip's colour in the active theme.
+func (c chip) col() color.NRGBA {
+	h := &tok().Hue
+	switch c.hue {
+	case hueBlue:
+		return h.Blue
+	case hueGreen:
+		return h.Green
+	case hueOrange:
+		return h.Orange
+	case huePurple:
+		return h.Purple
+	case hueRed:
+		return h.Red
+	case hueText:
+		return tok().TextSecondary
+	}
+	return h.Grey
 }
 
 var (
-	chipAsm   = chip{"A", color.NRGBA{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}}
-	chipBasic = chip{"B", color.NRGBA{R: 0x98, G: 0xc3, B: 0x79, A: 0xff}}
-	chipC     = chip{"C", color.NRGBA{R: 0xd1, G: 0x9a, B: 0x66, A: 0xff}}
-	chipGfx   = chip{"G", color.NRGBA{R: 0xc6, G: 0x78, B: 0xdd, A: 0xff}}
-	chipBin   = chip{"#", color.NRGBA{R: 0xe0, G: 0x6c, B: 0x75, A: 0xff}}
-	chipText  = chip{"T", color.NRGBA{R: 0x9d, G: 0xa5, B: 0xb4, A: 0xff}}
-	chipOther = chip{"·", color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}}
+	chipAsm   = chip{"A", hueBlue}
+	chipBasic = chip{"B", hueGreen}
+	chipC     = chip{"C", hueOrange}
+	chipGfx   = chip{"G", huePurple}
+	chipBin   = chip{"#", hueRed}
+	chipText  = chip{"T", hueText}
+	chipOther = chip{"·", hueGrey}
 )
 
 // fileChip picks the icon of a file by its type.
@@ -799,13 +833,14 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 			if rw.n.virt {
 				c = diskEntryChip(rw.n.ent)
 			}
+			col := c.col()
 			if rw.n.dim {
-				c.col.A = 0x80
+				col.A = 0x80
 			}
-			fill(gtx, ic, color.NRGBA{R: c.col.R / 4, G: c.col.G / 4, B: c.col.B / 4, A: 0xff})
-			outline(gtx, ic, c.col)
+			fill(gtx, ic, theme.Mix(tok().Chrome, c.col(), 0.22))
+			outline(gtx, ic, col)
 			lw := s.textW(gtx, c.letter, unit.Sp(9))
-			s.drawText(gtx, image.Pt(ic.Min.X+(ic.Dx()-lw)/2, ic.Min.Y+s.vcenter(gtx, unit.Sp(9), ic.Dy())-1), c.letter, unit.Sp(9), c.col, 0)
+			s.drawText(gtx, image.Pt(ic.Min.X+(ic.Dx()-lw)/2, ic.Min.Y+s.vcenter(gtx, unit.Sp(9), ic.Dy())-1), c.letter, unit.Sp(9), col, 0)
 		}
 		x += chev + gtx.Dp(6)
 		label := rw.n.name
@@ -827,9 +862,9 @@ func (s *state) layoutSidebar(gtx layout.Context, org image.Point) {
 
 func folderColor(dim bool) color.NRGBA {
 	if dim {
-		return color.NRGBA{R: 0x7a, G: 0x70, B: 0x5a, A: 0xff}
+		return theme.Mix(tok().Chrome, tok().Hue.Yellow, 0.5)
 	}
-	return color.NRGBA{R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff}
+	return tok().Hue.Yellow
 }
 
 // drawFolder draws a small folder in r.

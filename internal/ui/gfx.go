@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"image"
-	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -577,7 +576,7 @@ func (s *state) layoutAsk(gtx layout.Context) layout.Dimensions {
 		event.Op(gtx.Ops, hit)
 		cl.Pop()
 		st.Pop()
-		paint.FillShape(gtx.Ops, color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}, clip.Rect(r).Op())
+		paint.FillShape(gtx.Ops, tok().AccentFill, clip.Rect(r).Op())
 		st = op.Offset(r.Min.Add(image.Pt(gtx.Dp(6), gtx.Dp(3)))).Push(gtx.Ops)
 		l := material.Label(s.th, unit.Sp(12), b.label)
 		l.Color, l.MaxLines = tok().Text, 1

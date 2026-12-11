@@ -386,8 +386,8 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 	c := image.Rect(b.Max.X, body.Min.Y, body.Max.X, body.Max.Y)
 	e.layoutCanvas(gtx, th, a)
 
-	fill(gtx, b, colPanel)
-	fill(gtx, c, colPanel)
+	fill(gtx, b, colPanel())
+	fill(gtx, c, colPanel())
 	// Sheet on top of the middle column, the tile below it.
 	sheetH := min(b.Dy()/2, 8*2*10+24)
 	t.sheetZ = max(1, min(t.sheetZoom, (b.Dx()-8)/128))
@@ -460,16 +460,16 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		}
 	}
 	text(gtx, th, e.tr.TF("gfx_tm_char_info", map[string]any{"Char": hex4(t.char), "N": e.tm.Chars(), "Uses": e.usesText(uc, t.char)}),
-		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), colDim, 12)
-	text(gtx, th, e.usageSummary(uc, ut), image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim, 12)
+		image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+3), colDim(), 12)
+	text(gtx, th, e.usageSummary(uc, ut), image.Pt(t.sheetR.Min.X, t.sheetR.Max.Y+21), colDim(), 12)
 
 	if e.tm.TileSystem() {
 		fill(gtx, t.tileR, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))
 		drawImage(gtx, t.tileP, t.tileR.Min, float32(t.tileZ), float32(t.tileZ))
 		text(gtx, th, e.tr.TF("gfx_tm_tile_info", map[string]any{"Tile": t.tile, "N": e.tm.Tiles(), "Name": e.tm.TileName(t.tile), "Uses": e.usesText(ut, t.tile)}),
-			image.Pt(b.Min.X+4, tileTop-20), colDim, 12)
+			image.Pt(b.Min.X+4, tileTop-20), colDim(), 12)
 	} else {
-		text(gtx, th, e.tr.T("gfx_tm_no_tiles"), image.Pt(b.Min.X+4, tileTop-20), colDim, 12)
+		text(gtx, th, e.tr.T("gfx_tm_no_tiles"), image.Pt(b.Min.X+4, tileTop-20), colDim(), 12)
 	}
 
 	fill(gtx, mr, e.rgb(int(e.tm.Colours()[gfx.TileBg1])))
@@ -524,7 +524,7 @@ func (e *Editor) layoutTiles(gtx layout.Context, th *material.Theme, body image.
 		}
 	}
 	text(gtx, th, e.tr.TF("gfx_tm_map_info", map[string]any{"W": mw, "H": mh, "X": t.mapX, "Y": t.mapY}),
-		image.Pt(c.Min.X+4, mr.Max.Y+3), colDim, 12)
+		image.Pt(c.Min.X+4, mr.Max.Y+3), colDim(), 12)
 }
 
 // colUnused dims what nothing uses.
@@ -1610,7 +1610,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 				t.nameRev = e.rev
 			}
 		}
-		text(gtx, th, e.tr.T("gfx_tm_name"), image.Pt(x, y+3), colDim, 12)
+		text(gtx, th, e.tr.T("gfx_tm_name"), image.Pt(x, y+3), colDim(), 12)
 		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_name")))*7 + 8))
 		box := image.Rect(x, y, x+gtx.Dp(170), y+h)
 		e.editorBox(gtx, th, box, &t.nameEd, e.tr.T("gfx_tm_name_hint"))
@@ -1649,7 +1649,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 			t.sizeRev = -1
 		}
 	}
-	text(gtx, th, e.tr.T("gfx_tm_map_size"), image.Pt(x, y+3), colDim, 12)
+	text(gtx, th, e.tr.T("gfx_tm_map_size"), image.Pt(x, y+3), colDim(), 12)
 	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_map_size")))*7 + 8))
 	box := image.Rect(x, y, x+gtx.Dp(90), y+h)
 	e.editorBox(gtx, th, box, &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
@@ -1678,7 +1678,7 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 			t.tsizeRev = -1
 		}
 	}
-	text(gtx, th, e.tr.T("gfx_tm_tile_size"), image.Pt(x, y+3), colDim, 12)
+	text(gtx, th, e.tr.T("gfx_tm_tile_size"), image.Pt(x, y+3), colDim(), 12)
 	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_tile_size")))*7 + 8))
 	e.editorBox(gtx, th, image.Rect(x, y, x+gtx.Dp(70), y+h), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"))
 }

@@ -3,6 +3,7 @@ package gfxed
 import (
 	"image"
 	"image/color"
+	"pagezero/internal/theme"
 
 	"gioui.org/f32"
 	"gioui.org/io/event"
@@ -16,12 +17,17 @@ import (
 )
 
 // Colours of the editor chrome.
+// The chrome follows the active theme (package theme); the marks drawn
+// over the C64 pixels keep their own colours, which read on any picture.
+func colPanel() color.NRGBA  { return theme.Active().Raised }
+func colButton() color.NRGBA { return theme.Active().Hover }
+func colOn() color.NRGBA     { return theme.Active().AccentFill }
+func colText() color.NRGBA   { return theme.Active().Text }
+func colDim() color.NRGBA    { return theme.Active().TextSecondary }
+func colBase() color.NRGBA   { return theme.Active().Base }
+func colSunken() color.NRGBA { return theme.Active().Chrome }
+
 var (
-	colPanel   = color.NRGBA{R: 0x28, G: 0x2c, B: 0x34, A: 0xff}
-	colButton  = color.NRGBA{R: 0x3a, G: 0x3f, B: 0x4b, A: 0xff}
-	colOn      = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
-	colText    = color.NRGBA{R: 0xd7, G: 0xda, B: 0xe0, A: 0xff}
-	colDim     = color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}
 	colGrid    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x30}
 	colCell    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x70}
 	colSelect  = color.NRGBA{R: 0xff, G: 0xff, B: 0x00, A: 0xff}
@@ -157,12 +163,12 @@ func (e *Editor) drawItem(gtx layout.Context, th *material.Theme, r image.Rectan
 		}
 		return
 	}
-	bg := colButton
+	bg := colButton()
 	if it.on {
-		bg = colOn
+		bg = colOn()
 	}
 	fill(gtx, r, bg)
-	text(gtx, th, it.label, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+(r.Dy()-gtx.Dp(14))/2), colText, 12)
+	text(gtx, th, it.label, image.Pt(r.Min.X+gtx.Dp(6), r.Min.Y+(r.Dy()-gtx.Dp(14))/2), colText(), 12)
 }
 
 // affine scales the image space of a drawing by (sx, sy) and moves it to p.

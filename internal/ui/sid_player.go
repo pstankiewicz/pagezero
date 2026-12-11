@@ -490,10 +490,9 @@ func (s *state) sidDrawRegs(p *sidPainter, x0, y0 int, regs [32]byte, osc3, env3
 
 // ---- the oscilloscope ----
 
-var sidVoiceColours = [3]color.NRGBA{
-	{R: 0x61, G: 0xaf, B: 0xef, A: 0xff},
-	{R: 0x98, G: 0xc3, B: 0x79, A: 0xff},
-	{R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff},
+func sidVoiceColours() [3]color.NRGBA {
+	h := &tok().Hue
+	return [3]color.NRGBA{h.Blue, h.Green, h.Yellow}
 }
 
 // sidDrawScope draws the three voices of one chip as they are before the
@@ -535,7 +534,7 @@ func (s *state) sidDrawScope(p *sidPainter, r image.Rectangle, sess *sidplay.Ses
 		p.fill(box, tok().Chrome)
 		mid := (box.Min.Y + box.Max.Y) / 2
 		p.fill(image.Rect(box.Min.X, mid, box.Max.X, mid+1), tok().Selection)
-		p.text(box.Min.X+2, box.Min.Y-1, 4*u.cw, fmt.Sprintf("V%d", v+1), sidVoiceColours[v])
+		p.text(box.Min.X+2, box.Min.Y-1, 4*u.cw, fmt.Sprintf("V%d", v+1), sidVoiceColours()[v])
 		samples := blocks[v]
 		w := box.Dx()
 		if len(samples) == 0 || w < 2 {
@@ -553,7 +552,7 @@ func (s *state) sidDrawScope(p *sidPainter, r image.Rectangle, sess *sidplay.Ses
 			}
 			y1 := mid - hi*half/peak
 			y2 := mid - lo*half/peak
-			p.fill(image.Rect(box.Min.X+x, y1, box.Min.X+x+1, y2+1), sidVoiceColours[v])
+			p.fill(image.Rect(box.Min.X+x, y1, box.Min.X+x+1, y2+1), sidVoiceColours()[v])
 		}
 	}
 }

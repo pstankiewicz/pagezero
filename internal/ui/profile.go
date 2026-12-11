@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"pagezero/internal/theme"
 	"sort"
 	"strconv"
 	"strings"
@@ -341,26 +342,24 @@ func clipRunes(s string, n int) string {
 
 // ---- the raster timeline ----
 
-// routineColors colour the routines of the chart; the music player always gets
+// routineColors() colour the routines of the chart; the music player always gets
 // the player colour and code outside the project is grey.
-var routineColors = []color.NRGBA{
-	{0x61, 0xaf, 0xef, 0xff}, {0x98, 0xc3, 0x79, 0xff}, {0xe5, 0xc0, 0x7b, 0xff}, {0xc6, 0x78, 0xdd, 0xff},
-	{0x56, 0xb6, 0xc2, 0xff}, {0xd1, 0x9a, 0x66, 0xff}, {0xe0, 0x6c, 0x75, 0xff}, {0xab, 0xb2, 0xbf, 0xff},
+func routineColors() [8]color.NRGBA {
+	h := &tok().Hue
+	return [8]color.NRGBA{h.Blue, h.Green, h.Yellow, h.Purple, h.Cyan, h.Orange, h.Red, tok().TextSecondary}
 }
 
-var (
-	colPlayer  = color.NRGBA{0xff, 0x79, 0xc6, 0xff}
-	colOutside = color.NRGBA{0x5c, 0x63, 0x70, 0xff}
-)
+func colPlayer() color.NRGBA  { return theme.Mix(tok().Hue.Purple, tok().Hue.Red, 0.5) }
+func colOutside() color.NRGBA { return tok().TextDisabled }
 
 func routineColor(r profiler.Routine, idx int) color.NRGBA {
 	switch {
 	case r.Player:
-		return colPlayer
+		return colPlayer()
 	case !r.Project:
-		return colOutside
+		return colOutside()
 	}
-	return routineColors[idx%len(routineColors)]
+	return routineColors()[idx%len(routineColors())]
 }
 
 // timelineView caches what the chart needs for one timeline and frame.
@@ -469,7 +468,7 @@ func (s *state) layoutTimeline(pp *dockPainter, r image.Rectangle) {
 
 	// The routines, most time first.
 	if cyc, ln, ok := tl.PlayerTime(d.tlFrame); ok {
-		pp.cols(0, 6, 0, s.tr.TF("tl_player_time", map[string]any{"Lines": strconv.FormatFloat(ln, 'f', 1, 64), "Cycles": int(cyc + 0.5)}), colPlayer)
+		pp.cols(0, 6, 0, s.tr.TF("tl_player_time", map[string]any{"Lines": strconv.FormatFloat(ln, 'f', 1, 64), "Cycles": int(cyc + 0.5)}), colPlayer())
 	} else {
 		pp.cols(0, 6, 0, s.tr.T("tl_head"), tok().Accent)
 	}

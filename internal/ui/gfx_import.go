@@ -672,9 +672,9 @@ func (s *state) btnRow(gtx layout.Context, hits map[string]*barHit, x, y, h int,
 				paint.FillShape(gtx.Ops, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, clip.Rect(image.Rect(r.Min.X, r.Max.Y-3, r.Max.X, r.Max.Y)).Op())
 			}
 		default:
-			bg := color.NRGBA{R: 0x3a, G: 0x3f, B: 0x4b, A: 0xff}
+			bg := tok().Border
 			if it.on {
-				bg = color.NRGBA{R: 0x3d, G: 0x6a, B: 0xb8, A: 0xff}
+				bg = tok().AccentFill
 			}
 			paint.FillShape(gtx.Ops, bg, clip.Rect(r).Op())
 			c := tok().Text

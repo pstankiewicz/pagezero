@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"pagezero/internal/theme"
 	"time"
 
 	"gioui.org/io/event"
@@ -28,17 +29,14 @@ const (
 )
 
 // owner colours of the BAM view, picked by the index of the file.
-var diskPalette = []color.NRGBA{
-	{R: 0x61, G: 0xaf, B: 0xef, A: 0xff}, {R: 0x98, G: 0xc3, B: 0x79, A: 0xff}, {R: 0xe5, G: 0xc0, B: 0x7b, A: 0xff},
-	{R: 0xc6, G: 0x78, B: 0xdd, A: 0xff}, {R: 0xe0, G: 0x6c, B: 0x75, A: 0xff}, {R: 0x56, G: 0xb6, B: 0xc2, A: 0xff},
-	{R: 0xd1, G: 0x9a, B: 0x66, A: 0xff},
+func diskPalette() [7]color.NRGBA {
+	h := &tok().Hue
+	return [7]color.NRGBA{h.Blue, h.Green, h.Yellow, h.Purple, h.Red, h.Cyan, h.Orange}
 }
 
-var (
-	colBamFree   = color.NRGBA{R: 0x2a, G: 0x2e, B: 0x36, A: 0xff}
-	colBamSystem = color.NRGBA{R: 0x7f, G: 0x84, B: 0x8e, A: 0xff}
-	colBamOrphan = color.NRGBA{R: 0xff, G: 0x55, B: 0x55, A: 0xff}
-)
+func colBamFree() color.NRGBA   { return theme.Mix(tok().Base, tok().Border, 0.5) }
+func colBamSystem() color.NRGBA { return tok().Hue.Grey }
+func colBamOrphan() color.NRGBA { return tok().Hue.Red }
 
 // diskBtn is a button of the toolbar.
 type diskBtn struct {
@@ -335,14 +333,14 @@ func (s *state) layoutBAM(gtx layout.Context, t *diskTab, r image.Rectangle, pad
 		}
 		for sc := range tr.Used {
 			o := t.usage[i][sc]
-			c := colBamFree
+			c := colBamFree()
 			switch {
 			case o == disk.OwnerSystem:
-				c = colBamSystem
+				c = colBamSystem()
 			case o == disk.OwnerOrphan:
-				c = colBamOrphan
+				c = colBamOrphan()
 			case o > 0:
-				c = diskPalette[(o-1)%len(diskPalette)]
+				c = diskPalette()[(o-1)%len(diskPalette())]
 				if o == selOwner {
 					c = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 				}
