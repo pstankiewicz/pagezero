@@ -1,7 +1,7 @@
 package ide
 
 // The commands that show one panel of the debug dock. The dock groups its
-// panels (CPU, Memory, Chips, Profiling, Time travel, Breakpoints); a panel
+// panels (CPU, Memory, Chips, Profiling, Time travel); a panel
 // command selects the panel's group and the panel, and shows the dock if
 // it was hidden. They are in Debug > Panels and the command palette and
 // have no default key.

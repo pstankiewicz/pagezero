@@ -12,9 +12,9 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
-- The debug dock groups its panels: CPU, Memory, Chips, Profiling, Time
-  travel and Breakpoints, with Lucide icons and count badges (breakpoints and
-  watchpoints, watch expressions, snapshots). The selected group's panels and
+- The debug dock groups its panels: CPU (with Breakpoints), Memory, Chips,
+  Profiling and Time travel, with Lucide icons and count badges (breakpoints
+  and watchpoints, watch expressions, snapshots). The selected group's panels and
   the shown panel's actions are the second row; what does not fit goes into
   a "more" menu instead of scroll arrows. A group remembers its last panel
   across sessions. New commands `Debug Panel: <name>` (Debug > Panels, the
