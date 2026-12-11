@@ -212,7 +212,7 @@ func (s *state) sidKeysTab(p *sidPainter, area image.Rectangle) {
 	if !k.Model6581() {
 		model = sid.CSG8580
 	}
-	s.sidDrawRegs(p, rx, 0, regs, osc3, env3, 0xD400, 0, []sid.Model{model}, k.PAL(), nil)
+	s.sidDrawRegs(p, rx, 0, 0, regs, osc3, env3, 0xD400, 0, []sid.Model{model}, k.PAL(), nil)
 	p.text(rx, 13*rh, area.Dx()-rx, s.tr.T("sid_kbd_written"), tok().TextSecondary)
 	w := k.Writes()
 	if len(w) > 12 {

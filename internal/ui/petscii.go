@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"pagezero/internal/ui/kit"
 	"strings"
 
 	"gioui.org/io/key"
@@ -252,8 +253,7 @@ func (s *state) layoutPetPicker(gtx layout.Context) {
 	head := gtx.Dp(30)
 	box := image.Rect(0, 0, petCols*cell, head+rows*cell)
 	box = box.Add(image.Pt((win.X-box.Dx())/2, gtx.Dp(40)))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 	gridR := image.Rect(box.Min.X, box.Min.Y+head, box.Max.X, box.Max.Y)
 	for _, pe := range areaS(gtx, &p.grid, gridR, pointer.Press|pointer.Move, pointer.CursorPointer, panelSem(s.cmdTitle(ide.CmdEditPetsciiPicker), s.tr.T("a11y_dialog"))) {
 		i := int(pe.Position.Y)/cell*petCols + int(pe.Position.X)/cell

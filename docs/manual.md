@@ -465,6 +465,7 @@ Full list of keys:
 [ui]
 language = ""                 # "en" or "pl"; empty means the system language (section 20)
 theme = ""                    # the colour theme (section 6.2); empty means "pagezero-dark"
+reduce_motion = "system"      # "on", "off" or "system" (section 6.2); empty means "system"
 
 [vice]
 c64 = "/path/to/x64sc"        # the emulator for the machine "c64"
@@ -580,7 +581,8 @@ mode ("Vim mode" in [section 9](#9-the-window-and-the-editor)).
 On a Mac the dialog is in the PageZero menu: `PageZero > Settings…` (Cmd+,).
 
 The dialog lists the language, the colour theme (a click goes to the next
-one, see 6.2), the VICE video standard (PAL or NTSC), "warp
+one, see 6.2), Reduce motion (a click goes from "like the system" to "yes"
+to "no", see 6.2), the VICE video standard (PAL or NTSC), "warp
 at start", "Help on run errors" (whether the help panel opens when a program
 stops with a run time error, on by default) and the program paths: VICE (`x64sc`, `xvic` for the VIC-20, `xplus4` for the Plus/4 and `x128` for the C128), Java, `KickAss.jar`, ACME,
 64tass, ca65, ld65, cl65, cc65, DASM, oscar64, llvm-mos, prog8c, exomizer,
@@ -620,7 +622,28 @@ the graphics editors keep the C64's own colours in every theme.
 
 Buttons show a tooltip with their name and key (in the active keymap, with
 the Mac's ⌘ ⌥ ⇧ ⌃ signs on a Mac) when the pointer rests on them for a
-moment. Nothing animates: an idle window draws nothing.
+moment. Icon buttons without a label always have one.
+
+**Motion.** A few things move for a moment (at most 120 ms, slowing down at
+the end): the fill of a button fades in under the pointer and when pressed,
+the mark of the shown tab (editor tabs, the debugger's groups and panels)
+slides to the next one, menus and drop-down menus fade in, and
+notifications slide in and fade out. When a transition has ended the window
+draws nothing more: an idle window draws no frames.
+
+**Reduce motion** (the settings dialog, or `reduce_motion` in the `[ui]`
+table) turns all of that off: everything changes at once. "like the
+system" (the default) follows the system's own setting where PageZero can
+read it: macOS (System Settings > Accessibility > Display > Reduce motion)
+and Windows (Settings > Accessibility > Visual effects > Animation effects
+off). On Linux "like the system" keeps the transitions; choose "yes" there.
+The dialog shows what the system asks for in brackets, and a change of the
+system setting is taken when the window gets the focus again.
+
+Every theme also keeps the other pairs of colours the window uses readable:
+text under the pointer, on a pressed button, on a selected row, on primary
+and danger buttons and on badges has at least 4.5:1, icons, focus rings and
+selection marks at least 3:1.
 
 ## 7. Languages and tools
 

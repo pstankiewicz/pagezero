@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -691,8 +692,7 @@ func (s *state) layoutEncyclopedia(gtx layout.Context) {
 	boxH := min(gtx.Dp(720), win.Y-2*gtx.Dp(16))
 	box := image.Rect((win.X-boxW)/2, (win.Y-boxH)/2, (win.X+boxW)/2, (win.Y+boxH)/2)
 	_ = areaS(gtx, &w.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("enc_title")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 
 	x0, y := box.Min.X+pad, box.Min.Y+pad
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("enc_title"), titleSp, tok().Text, boxW/2)

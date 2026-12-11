@@ -5,8 +5,9 @@
 // and the graphics editors (package gfxed) share one look while each draws
 // labels in its own font.
 //
-// Nothing here animates: a hover or a press changes the look on the frame
-// the pointer event brings, and an idle window draws nothing.
+// Nothing here keeps time: a control that fades its hover or press (package
+// motion) passes how far the fade is (Look.HoverT, Look.PressT), and an
+// idle window draws nothing.
 package kit
 
 import (
@@ -103,6 +104,11 @@ type Look struct {
 	Hover    bool // the pointer is over it
 	Pressed  bool // held down
 	Focused  bool // has the keyboard: drawn with the focus ring
+	// Eased says that HoverT and PressT, not Hover and Pressed, give the
+	// fill: how far (0 to 1) the fade towards the hovered and the pressed
+	// fill is (package motion).
+	Eased          bool
+	HoverT, PressT float32
 }
 
 // Colors returns the fill, the colour of the label and icon, and the
@@ -161,6 +167,9 @@ func Colors(l Look) (bg, fg, border color.NRGBA) {
 // returns the colour of its label and icon.
 func PaintButton(ops *op.Ops, gtx layout.Context, r image.Rectangle, l Look) color.NRGBA {
 	bg, fg, border := Colors(l)
+	if l.Eased && !l.Disabled {
+		bg = EasedFill(l)
+	}
 	rad := Radius(gtx, l.Size)
 	if border.A != 0 {
 		FillRRect(ops, r, rad, border)
@@ -174,6 +183,39 @@ func PaintButton(ops *op.Ops, gtx layout.Context, r image.Rectangle, l Look) col
 		FocusRing(ops, gtx, r, rad)
 	}
 	return fg
+}
+
+// EasedFill is the fill of a button whose hover and press fade: the fill
+// at rest, moved HoverT of the way to the hovered fill and from there
+// PressT of the way to the pressed one.
+func EasedFill(l Look) color.NRGBA {
+	l.Hover, l.Pressed = false, false
+	rest, _, _ := Colors(l)
+	l.Hover = true
+	hov, _, _ := Colors(l)
+	l.Hover, l.Pressed = false, true
+	prs, _, _ := Colors(l)
+	return Lerp(Lerp(rest, hov, l.HoverT), prs, l.PressT)
+}
+
+// Lerp blends a towards b by t (0 to 1), alpha included; a transparent
+// end takes the colour of the other, so a fill fades in rather than
+// through black.
+func Lerp(a, b color.NRGBA, t float32) color.NRGBA {
+	switch {
+	case t <= 0:
+		return a
+	case t >= 1:
+		return b
+	}
+	if a.A == 0 {
+		a.R, a.G, a.B = b.R, b.G, b.B
+	}
+	if b.A == 0 {
+		b.R, b.G, b.B = a.R, a.G, a.B
+	}
+	m := func(x, y uint8) uint8 { return uint8(float32(x) + (float32(y)-float32(x))*t + 0.5) }
+	return color.NRGBA{R: m(a.R, b.R), G: m(a.G, b.G), B: m(a.B, b.B), A: m(a.A, b.A)}
 }
 
 // FocusRing draws the ring of the control that has the keyboard around r.
@@ -254,6 +296,10 @@ func PaintCheck(ops *op.Ops, gtx layout.Context, r image.Rectangle, l CheckLook)
 // Segment is the look of one part of a segmented control.
 type Segment struct {
 	Selected, Hover, Disabled bool
+	// Eased says that HoverT (0 to 1, package motion), not Hover, gives
+	// the hover fill.
+	Eased  bool
+	HoverT float32
 }
 
 // PaintSegments draws the frame of a segmented control at r and the fills
@@ -274,7 +320,9 @@ func PaintSegments(ops *op.Ops, gtx layout.Context, r image.Rectangle, parts []i
 		case l.Selected:
 			FillRRect(ops, p.Inset(in), max(rad-in, 0), t.AccentFill)
 			fg = t.OnAccent
-		case l.Hover:
+		case l.Eased && l.HoverT > 0:
+			FillRRect(ops, p.Inset(in), max(rad-in, 0), Lerp(color.NRGBA{}, t.Hover, l.HoverT))
+		case !l.Eased && l.Hover:
 			FillRRect(ops, p.Inset(in), max(rad-in, 0), t.Hover)
 		}
 		dst = append(dst, fg)

@@ -20,6 +20,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/sid"
 	"pagezero/internal/ui/gfxed"
+	"pagezero/internal/ui/motion"
 )
 
 // The menu bar and the pop-up menus (the menus of the bar, and the context
@@ -73,7 +74,8 @@ type popup struct {
 	// skipHover keeps the keyboard's row when the rows moved under a pointer
 	// that did not move (the keyboard scrolled the menu).
 	skipHover bool
-	lit       []int // the rows the last frame painted highlighted (for tests)
+	lit       []int        // the rows the last frame painted highlighted (for tests)
+	fade      motion.Value // fades the menu in when it opens
 }
 
 func newPopup(items []menuItem, at image.Point) *popup {
@@ -1155,6 +1157,9 @@ func (s *state) layoutPopup(gtx layout.Context, root, p *popup, win image.Point,
 	// The frame takes the clicks between rows, so the scrim does not close
 	// the menu, and the wheel.
 	areaOpS(gtx, p.hits[len(p.items)], box, pointer.CursorDefault, panelSem(s.tr.T("a11y_menu"), s.tr.T("a11y_panel")))
+	if v := p.fade.Animate(gtx, true); v < 1 {
+		defer paint.PushOpacity(gtx.Ops, v).Pop()
+	}
 	kit.Card(gtx.Ops, gtx, box)
 	defer clip.Rect(box.Inset(1)).Push(gtx.Ops).Pop()
 	p.lit = p.lit[:0]

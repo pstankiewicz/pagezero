@@ -11,12 +11,14 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"pagezero/internal/i18n"
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
+	"pagezero/internal/ui/motion"
 )
 
 // Toasts are the notifications of the window: a small stack of cards at the
@@ -108,6 +110,10 @@ type toast struct {
 	lines, dlines []string
 	lkey          wrapKey
 	ltext         string
+	// in slides and fades the toast in when it shows and out when it
+	// closes; gone marks a closed toast that is fading out.
+	in   motion.Value
+	gone bool
 }
 
 // toastUI is the stack.
@@ -136,6 +142,12 @@ type toastUI struct {
 	// coordinates; 0: not known): the stack stays above the panels under
 	// them (Problems, help).
 	gridBottom int
+	// leaving are closed toasts that fade out where they were (drawn, not
+	// clickable); frames counts the first frames of the window, whose
+	// toasts show at once (a transition there would draw extra frames at
+	// start-up and raise the peak memory).
+	leaving []*toast
+	frames  int
 }
 
 // notify shows a toast and returns it.
@@ -146,7 +158,13 @@ func (s *state) notify(n notice) *toast {
 		n.acts = n.acts[:toastMaxActs]
 	}
 	if n.key != "" {
-		s.dropToastKey(n.key)
+		// The new toast takes the old one's place at once.
+		for i, t := range u.list {
+			if t.key == n.key {
+				u.list = append(u.list[:i], u.list[i+1:]...)
+				break
+			}
+		}
 	}
 	u.nextID++
 	t := &toast{notice: n, id: u.nextID}
@@ -186,6 +204,7 @@ func (s *state) dropToastKey(key string) {
 	for i, t := range u.list {
 		if t.key == key {
 			u.list = append(u.list[:i], u.list[i+1:]...)
+			u.leave(t)
 			return
 		}
 	}
@@ -207,6 +226,7 @@ func (s *state) closeToast(t *toast, byUser bool) {
 	for i, x := range u.list {
 		if x == t {
 			u.list = append(u.list[:i], u.list[i+1:]...)
+			u.leave(t)
 			if byUser && t.onClose != nil {
 				t.onClose()
 			}
@@ -294,9 +314,58 @@ func (u *toastUI) remove(t *toast) {
 	for i, x := range u.list {
 		if x == t {
 			u.list = append(u.list[:i], u.list[i+1:]...)
+			u.leave(t)
 			return
 		}
 	}
+}
+
+// leave lets a closed toast that was on screen fade out (not under Reduce
+// motion).
+func (u *toastUI) leave(t *toast) {
+	if t.rect.Empty() || t.gone || motion.Reduced() || len(u.leaving) >= 2*toastMaxShown {
+		return
+	}
+	t.gone = true
+	u.leaving = append(u.leaving, t)
+}
+
+// layoutLeaving draws the toasts that fade out and forgets the ones that
+// are done.
+func (s *state) layoutLeaving(gtx layout.Context) {
+	u := &s.toasts
+	if len(u.leaving) == 0 {
+		return
+	}
+	pad := gtx.Dp(toastPad)
+	keep := u.leaving[:0]
+	for _, t := range u.leaving {
+		v := t.in.Animate(gtx, false)
+		if v <= 0 {
+			continue
+		}
+		keep = append(keep, t)
+		s.toastInOut(gtx, v, func() {
+			bi := 0
+			s.drawToast(gtx, t, t.rect, pad, &bi, -1)
+		})
+	}
+	clear(u.leaving[len(keep):])
+	u.leaving = keep
+}
+
+// toastInOut draws a toast that is v of the way in: faded and moved to
+// the right by what is left.
+func (s *state) toastInOut(gtx layout.Context, v float32, draw func()) {
+	if v >= 1 {
+		draw()
+		return
+	}
+	fade := paint.PushOpacity(gtx.Ops, v)
+	off := op.Offset(image.Pt(int((1-v)*float32(gtx.Dp(24))), 0)).Push(gtx.Ops)
+	draw()
+	off.Pop()
+	fade.Pop()
 }
 
 // toastStyle is the icon and its colour for a kind.
@@ -414,6 +483,10 @@ func (s *state) toastKeys(gtx layout.Context) {
 func (s *state) layoutToasts(gtx layout.Context) {
 	s.toastFrame(gtx)
 	u := &s.toasts
+	if u.frames < 3 {
+		u.frames++
+	}
+	s.layoutLeaving(gtx)
 	s.toastKeys(gtx)
 	for _, pe := range areaEvents(gtx, &u.area, pointer.Enter|pointer.Leave|pointer.Cancel, false) {
 		switch pe.Kind {
@@ -474,7 +547,12 @@ func (s *state) layoutToasts(gtx layout.Context) {
 	for i, t := range shown {
 		r := image.Rect(u.rect.Min.X, y, u.rect.Max.X, y+hs[i])
 		t.rect = r
-		if s.drawToast(gtx, t, r, pad, &bi, fsel) {
+		if u.frames < 3 {
+			t.in.Snap(true)
+		}
+		changed := false
+		s.toastInOut(gtx, t.in.Animate(gtx, true), func() { changed = s.drawToast(gtx, t, r, pad, &bi, fsel) })
+		if changed {
 			break // a button changed the list
 		}
 		y += hs[i] + gap
@@ -563,7 +641,9 @@ func (s *state) drawToast(gtx layout.Context, t *toast, r image.Rectangle, pad i
 				spec.variant = kit.Primary
 			}
 			bw := s.btnW(gtx, spec)
-			if s.btn(gtx, &t.btns[i], image.Rect(bx, y, bx+bw, y+bh), spec) && !changed {
+			if t.gone {
+				s.paintBtn(gtx, image.Rect(bx, y, bx+bw, y+bh), spec, false, false)
+			} else if s.btn(gtx, &t.btns[i], image.Rect(bx, y, bx+bw, y+bh), spec) && !changed {
 				s.pressToast(toastBtnRef{t, i})
 				changed = true
 			}
@@ -574,7 +654,9 @@ func (s *state) drawToast(gtx layout.Context, t *toast, r image.Rectangle, pad i
 	side := gtx.Dp(22)
 	cr := image.Rect(r.Max.X-pad/2-side, r.Min.Y+pad/2, r.Max.X-pad/2, r.Min.Y+pad/2+side)
 	spec := btnSpec{icon: icons.X, variant: kit.Ghost, size: kit.Small, tip: s.tr.T("btn_close"), focused: *bi == fsel, tipAbove: true}
-	if s.btn(gtx, &t.cls, cr, spec) && !changed {
+	if t.gone {
+		s.paintBtn(gtx, cr, spec, false, false)
+	} else if s.btn(gtx, &t.cls, cr, spec) && !changed {
 		s.closeToast(t, true)
 		changed = true
 	}

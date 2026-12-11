@@ -32,6 +32,7 @@ import (
 	"pagezero/internal/settings"
 	"pagezero/internal/syntax"
 	"pagezero/internal/toolchain"
+	"pagezero/internal/ui/kit"
 )
 
 // The 6502 panel is the bottom panel that shows the machine code of the file
@@ -698,7 +699,7 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	var texts []string
 	add := func(id int, label string) {
 		labels = append(labels, previewBtn{id: id})
-		texts = append(texts, "["+label+"]")
+		texts = append(texts, label)
 	}
 	if pr := p.svc.ProviderForOptions(entry, s.previewOptions(s.cur, entry)); pr != nil && pr.External() {
 		add(btnRefresh, s.tr.T("preview_btn_refresh"))
@@ -715,16 +716,18 @@ func (s *state) layoutPreview(gtx layout.Context) layout.Dimensions {
 	p.btns = p.btns[:0]
 	bx := size.X - pad
 	for i := len(labels) - 1; i >= 0; i-- {
-		w := len([]rune(texts[i])) * p.cw
+		// A button as wide as its label and one column of padding at each
+		// side (where brackets used to be).
+		w := (len([]rune(texts[i])) + 2) * p.cw
 		bx -= w
 		labels[i].x0, labels[i].x1 = bx, bx+w
 		p.btns = append(p.btns, labels[i])
-		c := dim
-		if labels[i].id == btnCompare && p.cmp {
-			c = plain
+		spec := btnSpec{label: texts[i], mono: true, size: kit.Small, noTip: true}
+		if labels[i].id == btnCompare {
+			spec.variant, spec.on = kit.Toggle, p.cmp
 		}
-		text(bx, 0, w, texts[i], c, true)
-		bx -= p.cw
+		s.paintBtn(gtx, image.Rect(bx, gtx.Dp(1), bx+w, p.rowH-gtx.Dp(1)), spec, false, false)
+		bx -= p.cw / 2
 	}
 	msg, mc := s.previewStatus()
 	text(pad+8*p.cw, 0, bx-pad-8*p.cw, msg, mc, false)

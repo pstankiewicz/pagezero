@@ -137,6 +137,9 @@ type state struct {
 	dockLast   [numGroups]dockTab
 	langPinned bool
 	langSig    fileSig // the settings file as last read for the language
+	// motionMode is the Reduce motion setting (settings.MotionSystem,
+	// MotionReduce or MotionFull).
+	motionMode string
 	th         *material.Theme
 
 	// docs are the open documents; cur is the one being edited (the shown
@@ -321,7 +324,7 @@ func newState(opts Options, wake func()) *state {
 	s.gd.on = settings.Default().Guide.Enabled
 	s.inlay = settings.Default().Editor.InlayHints
 	s.git = gitdiff.New(wake, s.gitProgram)
-	themeID := ""
+	themeID, motionMode := "", settings.MotionSystem
 	if deps.LoadSettings != nil {
 		if set, err := deps.LoadSettings(); err == nil {
 			s.minimap = set.Editor.Minimap
@@ -332,9 +335,11 @@ func newState(opts Options, wake func()) *state {
 			s.gd.on = set.Guide.Enabled
 			s.inlay = set.Editor.InlayHints
 			themeID = set.UI.Theme
+			motionMode = set.UI.Motion()
 		}
 	}
 	s.applyTheme(themeID, false)
+	s.applyMotion(motionMode, false)
 	s.lsp.load = deps.LoadSettings
 	s.keymap = ide.DefaultKeymap()
 	if s.cfg != nil {

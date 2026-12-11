@@ -172,3 +172,15 @@ func TestAdjustments(t *testing.T) {
 }
 
 func pack(c color.NRGBA) uint32 { return uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B) }
+
+// TestUsedPairs checks every pair the window draws text and icons with
+// (UsedPairs): AA for text, 3:1 for icons, rings and marks.
+func TestUsedPairs(t *testing.T) {
+	for _, th := range All() {
+		for _, p := range UsedPairs(th) {
+			if r := Contrast(p.FG, p.BG); r < p.Min {
+				t.Errorf("%s: %s contrast %.2f < %.1f", th.ID, p.Name, r, p.Min)
+			}
+		}
+	}
+}

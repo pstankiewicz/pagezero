@@ -44,6 +44,30 @@ type UI struct {
 	// "gruvbox-dark", "nord", "c64"); empty or unknown means the default,
 	// PageZero Dark.
 	Theme string `toml:"theme"`
+	// ReduceMotion turns the short transitions of the window off ("on"),
+	// keeps them ("off") or follows the system's preference ("system", the
+	// default; also an empty or unknown value). The system's preference is
+	// read on macOS and Windows; elsewhere "system" keeps the transitions.
+	ReduceMotion string `toml:"reduce_motion"`
+}
+
+// Values of UI.ReduceMotion.
+const (
+	MotionSystem = "system"
+	MotionReduce = "on"
+	MotionFull   = "off"
+)
+
+// Motion returns ReduceMotion as one of MotionSystem, MotionReduce and
+// MotionFull.
+func (u UI) Motion() string {
+	switch strings.ToLower(strings.TrimSpace(u.ReduceMotion)) {
+	case MotionReduce, "true", "yes":
+		return MotionReduce
+	case MotionFull, "false", "no":
+		return MotionFull
+	}
+	return MotionSystem
 }
 
 // Tools holds the external program locations. An empty value means "look the

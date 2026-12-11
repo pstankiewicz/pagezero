@@ -4,6 +4,7 @@ import (
 	"pagezero/internal/ide"
 	"pagezero/internal/settings"
 	"pagezero/internal/theme"
+	"pagezero/internal/ui/motion"
 )
 
 // tok returns the design tokens of the active theme. Read it where a
@@ -85,3 +86,38 @@ func nextThemeID(id string) string {
 
 // themeName is the display name of a theme in the language of the window.
 func (s *state) themeName(t *theme.Theme) string { return s.tr.T(t.NameKey) }
+
+// applyMotion sets the Reduce motion setting (settings.MotionSystem,
+// MotionReduce or MotionFull) and, with save, writes it.
+func (s *state) applyMotion(mode string, save bool) {
+	s.motionMode = settings.UI{ReduceMotion: mode}.Motion()
+	s.motionSync()
+	if !save || s.cfg == nil {
+		return
+	}
+	if err := settings.SetUIReduceMotion(s.cfg.SettingsPath(), s.motionMode); err != nil {
+		s.status = s.tr.TF("error_settings", map[string]any{"Err": err})
+	}
+	s.langSig = s.settingsSig()
+}
+
+// motionSync turns the transitions off or on for the setting; "system"
+// asks the system again (the window calls it when it gets the focus).
+func (s *state) motionSync() {
+	motion.SetReduced(s.motionReduced())
+}
+
+// motionReduced reports whether the setting turns the transitions off now.
+func (s *state) motionReduced() bool {
+	switch s.motionMode {
+	case settings.MotionReduce:
+		return true
+	case settings.MotionFull:
+		return false
+	}
+	return systemReducedMotion()
+}
+
+// systemReducedMotion asks the system whether it wants less motion
+// (tests replace it).
+var systemReducedMotion = motion.SystemReduced

@@ -3,6 +3,10 @@ package ui
 import (
 	"image"
 	"image/color"
+
+	"gioui.org/op"
+
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
 )
 
@@ -25,10 +29,17 @@ type dockBtn struct {
 	enabled bool
 	on      bool // a toggle that is on: drawn as the primary button
 	act     func()
+	// icon makes a square icon button (no label); tip names it in its
+	// tooltip and for a screen reader.
+	icon icons.Icon
+	tip  string
 }
 
 // dockBtnW is the width of a button with the label, in pixels.
 func (s *state) dockBtnW(pp *dockPainter, label string) int {
+	if label == "" {
+		return s.dbg.rowH - 2 // an icon button is square
+	}
 	return s.monoW(pp.gtx, label, pp.size) + 2*pp.gtx.Dp(dockBtnPadDp)
 }
 
@@ -37,21 +48,61 @@ func (s *state) dockBtnW(pp *dockPainter, label string) int {
 func (s *state) drawDockBtn(pp *dockPainter, p image.Point, b dockBtn) image.Rectangle {
 	d := s.dbg
 	w := s.dockBtnW(pp, b.label)
+	if b.icon != icons.None {
+		w = s.dockBtnW(pp, "")
+	}
 	r := image.Rect(p.X, p.Y+1, p.X+w, p.Y+d.rowH-1)
 	d.btnRects = append(d.btnRects, r.Add(pp.org))
 	hover := b.enabled && d.mouse.In(r.Add(pp.org))
-	spec := btnSpec{label: b.label, mono: true, textSp: pp.size, size: kit.Small, off: !b.enabled, on: b.on}
+	spec := btnSpec{label: b.label, icon: b.icon, mono: true, textSp: pp.size, size: kit.Small, off: !b.enabled, on: b.on}
+	if b.icon != icons.None {
+		spec.label, spec.variant = "", kit.Ghost
+	}
 	if b.on {
 		spec.variant = kit.Toggle
 	}
 	s.paintBtn(pp.gtx, r.Add(pp.org), spec, hover, false)
-	desc := sem{role: roleButton, label: b.label, disabled: !b.enabled, selected: b.on}
+	name := b.label
+	if b.tip != "" {
+		name = b.tip
+		s.dockTip(pp, r.Add(pp.org), hover, b.tip)
+	}
+	desc := sem{role: roleButton, label: name, disabled: !b.enabled, selected: b.on}
 	if b.enabled && b.act != nil {
 		pp.zoneS(r, b.act, desc)
 	} else {
 		semOnly(pp.gtx, r.Add(pp.org), desc)
 	}
 	return r
+}
+
+// dockTip shows the tooltip of a dock button the pointer rests on, after
+// tipDelay (one frame is asked for when the wait ends).
+func (s *state) dockTip(pp *dockPainter, r image.Rectangle, hover bool, tip string) {
+	d := s.dbg
+	gtx := pp.gtx
+	if !hover {
+		if d.tipRect == r {
+			d.tipRect = image.Rectangle{}
+		}
+		return
+	}
+	if d.tipRect != r {
+		d.tipRect, d.tipSince = r, gtx.Now
+	}
+	if wait := tipDelay - gtx.Now.Sub(d.tipSince); wait > 0 {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		return
+	}
+	s.tooltip(gtx, r, tip, "", false)
+}
+
+// iconButton draws a square icon button with a tooltip at a character
+// column of a row and returns the first free column after it.
+func (s *state) iconButton(pp *dockPainter, row, col int, icon icons.Icon, tip string, enabled bool, act func()) int {
+	d := s.dbg
+	r := s.drawDockBtn(pp, image.Pt(col*d.cw, row*d.rowH), dockBtn{icon: icon, tip: tip, enabled: enabled, act: act})
+	return (r.Max.X + pp.gtx.Dp(dockBtnGapDp) + d.cw - 1) / d.cw
 }
 
 // button draws a button at a character column of a row and returns the

@@ -26,6 +26,7 @@ const (
 	setTool = iota
 	setLang
 	setTheme
+	setMotion
 	setVideo
 	setWarp
 	setFastGuest
@@ -60,7 +61,7 @@ func (s *state) openSettings() {
 	s.closeMenus()
 	s.pal.open = false
 	st.rows = nil
-	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
+	st.rows = append(st.rows, setRow{kind: setLang}, setRow{kind: setTheme}, setRow{kind: setMotion}, setRow{kind: setVideo}, setRow{kind: setWarp}, setRow{kind: setFastGuest}, setRow{kind: setErrHelp})
 	for _, k := range settings.ToolKeys {
 		st.rows = append(st.rows, setRow{kind: setTool, id: k.ID})
 	}
@@ -165,6 +166,14 @@ func (s *state) settingsToggle(i int) {
 		s.applyTheme(nextThemeID(tok().ID), true)
 		st.note = ""
 		return
+	case setMotion:
+		next := map[string]string{settings.MotionSystem: settings.MotionReduce, settings.MotionReduce: settings.MotionFull}[s.motionMode]
+		if next == "" {
+			next = settings.MotionSystem
+		}
+		s.applyMotion(next, true)
+		st.note = ""
+		return
 	case setVideo:
 		v := "ntsc"
 		if !st.set.Emulator.NTSC() {
@@ -195,6 +204,8 @@ func (s *state) settingsLabel(r setRow) string {
 		return s.tr.T("settings_language")
 	case setTheme:
 		return s.tr.T("settings_theme")
+	case setMotion:
+		return s.tr.T("settings_motion")
 	case setVideo:
 		return s.tr.T("settings_video")
 	case setWarp:
@@ -232,6 +243,15 @@ func (s *state) settingsValue(r setRow) string {
 		return "English"
 	case setTheme:
 		return s.themeName(tok())
+	case setMotion:
+		yes := s.tr.T("settings_motion_off")
+		if s.motionReduced() {
+			yes = s.tr.T("settings_motion_on")
+		}
+		if s.motionMode == settings.MotionSystem {
+			return s.tr.TF("settings_motion_system", map[string]any{"State": yes})
+		}
+		return yes
 	case setVideo:
 		if st.set.Emulator.NTSC() {
 			return "NTSC"

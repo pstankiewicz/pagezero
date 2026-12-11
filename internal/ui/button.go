@@ -17,6 +17,7 @@ import (
 	"pagezero/internal/theme"
 	"pagezero/internal/ui/icons"
 	"pagezero/internal/ui/kit"
+	"pagezero/internal/ui/motion"
 )
 
 // The one button of the shell. Every toolbar, panel and dialog draws its
@@ -58,6 +59,8 @@ type btnState struct {
 	hover   bool
 	pressed bool
 	since   time.Time // when the pointer came over it
+	// hv and pr fade the fill in and out with the hover and the press.
+	hv, pr motion.Value
 }
 
 // tipDelay is how long the pointer rests on a button before its tooltip
@@ -134,7 +137,9 @@ func (s *state) btnSem(b btnSpec) sem {
 // click. The click acts on the press, as everywhere in the shell.
 func (s *state) btn(gtx layout.Context, st *btnState, r image.Rectangle, b btnSpec) bool {
 	clicked := s.pressArea(gtx, st, r, b.off, s.btnSem(b))
-	s.paintBtn(gtx, r, b, st.hover, st.pressed)
+	ht := st.hv.Animate(gtx, st.hover && !b.off)
+	pt := st.pr.Animate(gtx, st.pressed && !b.off)
+	s.paintBtnT(gtx, r, b, st.hover, st.pressed, true, ht, pt)
 	if !b.noTip {
 		name, keys := s.btnTip(b)
 		s.hoverTip(gtx, st, r, name, keys, b.tipAbove)
@@ -190,9 +195,16 @@ func (s *state) hoverTip(gtx layout.Context, st *btnState, r image.Rectangle, na
 // paintBtn draws a button at r without a pointer area: for painters that
 // hit-test their rows themselves and know where the pointer is.
 func (s *state) paintBtn(gtx layout.Context, r image.Rectangle, b btnSpec, hover, pressed bool) {
+	s.paintBtnT(gtx, r, b, hover, pressed, false, 0, 0)
+}
+
+// paintBtnT is paintBtn with the fill eased by ht and pt (how far the
+// hover and the press fades are) when eased is set.
+func (s *state) paintBtnT(gtx layout.Context, r image.Rectangle, b btnSpec, hover, pressed, eased bool, ht, pt float32) {
 	fg := kit.PaintButton(gtx.Ops, gtx, r, kit.Look{
 		Variant: b.variant, Size: b.size, On: b.on, Disabled: b.off,
 		Hover: hover && !b.off, Pressed: pressed && !b.off, Focused: b.focused,
+		Eased: eased, HoverT: ht, PressT: pt,
 	})
 	ic := kit.IconSize(gtx, b.size)
 	tw := s.btnTextW(gtx, b)
@@ -368,7 +380,7 @@ func (s *state) segmented(gtx layout.Context, st *segState, r image.Rectangle, l
 				}
 			}
 		}
-		looks[i] = kit.Segment{Selected: i == sel, Hover: ps.hover}
+		looks[i] = kit.Segment{Selected: i == sel, Hover: ps.hover, Eased: true, HoverT: ps.hv.Animate(gtx, ps.hover)}
 	}
 	fgs := kit.PaintSegments(gtx.Ops, gtx, r, parts, looks, nil)
 	for i, l := range labels {

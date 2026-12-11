@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"pagezero/internal/ui/kit"
 	"path/filepath"
 	"strings"
 
@@ -367,8 +368,7 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	box := image.Rect((win.X-boxW)/2, boxTop, (win.X+boxW)/2, boxTop+boxH)
 	np.boxR = box
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
-	fill(gtx, box, tok().Overlay)
-	outline(gtx, box, tok().Border)
+	kit.Card(gtx.Ops, gtx, box) // rounded, like every floating card
 
 	x0 := box.Min.X + pad
 	y := box.Min.Y + pad

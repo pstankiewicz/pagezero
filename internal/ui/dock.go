@@ -22,6 +22,7 @@ import (
 
 	"pagezero/internal/editor/view"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/motion"
 	"pagezero/internal/vicline"
 )
 
@@ -137,22 +138,30 @@ type debugUI struct {
 	groupH, panelH int
 	groupFit       groupFit
 	groupRects     [numGroups]image.Rectangle
-	panelRects     [numTabs]image.Rectangle
-	grpSem         [numGroups]semCache
-	panelSem       [numTabs]semCache
-	rowTabs        []dockTab
-	tabW, actW     []int
-	tabShow        []bool
-	actShow        []bool
-	acts           []dockAct
-	actRects       []image.Rectangle
-	moreOpen       bool
-	moreRect       image.Rectangle
-	menuRect       image.Rectangle
-	menu           []moreItem
-	regsShown      bool // the registers column was drawn
-	regs           regCache
-	emptyCache     [numTabs]emptyText
+	// groupInd and panelInd are the marks of the selected group and panel,
+	// which slide to the next one; moreFade fades the "more" menu in.
+	groupInd, panelInd motion.Span
+	moreFade           motion.Value
+	// tipRect is the dock button whose tooltip waits or shows, since
+	// tipSince.
+	tipRect    image.Rectangle
+	tipSince   time.Time
+	panelRects [numTabs]image.Rectangle
+	grpSem     [numGroups]semCache
+	panelSem   [numTabs]semCache
+	rowTabs    []dockTab
+	tabW, actW []int
+	tabShow    []bool
+	actShow    []bool
+	acts       []dockAct
+	actRects   []image.Rectangle
+	moreOpen   bool
+	moreRect   image.Rectangle
+	menuRect   image.Rectangle
+	menu       []moreItem
+	regsShown  bool // the registers column was drawn
+	regs       regCache
+	emptyCache [numTabs]emptyText
 
 	screenImg *image.NRGBA
 	screenOp  paint.ImageOp

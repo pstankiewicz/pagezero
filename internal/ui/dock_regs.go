@@ -256,7 +256,7 @@ func (s *state) regsCard(pp *dockPainter, c *regCache, x, y, w int) int {
 		cell := image.Rect(cx, cy, cx+cellW, cy+d.rowH)
 		val, dec := t.Text, t.TextSecondary
 		if rc.changed {
-			kit.FillRRect(gtx.Ops, cell.Add(pp.org), gtx.Dp(theme.RadiusSmall), theme.Mix(t.Overlay, t.Changed, 0.2))
+			kit.FillRRect(gtx.Ops, cell.Add(pp.org), gtx.Dp(theme.RadiusSmall), theme.ChangedTint(t))
 			val, dec = t.Changed, t.Changed
 		} else if edit && rc.max > 0 && d.mouse.In(cell.Add(pp.org)) {
 			kit.FillRRect(gtx.Ops, cell.Add(pp.org), gtx.Dp(theme.RadiusSmall), t.Hover)
