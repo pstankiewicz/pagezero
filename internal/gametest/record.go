@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"time"
 )
 
 // Sampler is what the recorder reads at a frame boundary.
@@ -28,7 +29,25 @@ type RecordOptions struct {
 	Capture <-chan struct{}
 	// Progress, when set, is called with the frame number every 50 frames.
 	Progress func(frame int)
+	// FrameTime, when set, paces the recording to real time: a frame takes
+	// at least this long on the wall clock. The emulator stops at every
+	// frame boundary, and VICE does not regulate its speed after a monitor
+	// stop, so without pacing the game ran about three times too fast
+	// (measured with VICE 3.10). Zero: as fast as the emulator goes.
+	FrameTime time.Duration
 }
+
+// The length of a frame of the C64: 312 lines of 63 cycles at 985248 Hz
+// (PAL), 263 lines of 65 cycles at 1022727 Hz (NTSC).
+const (
+	PALFrame  = time.Duration(312*63) * time.Second / 985248
+	NTSCFrame = time.Duration(263*65) * time.Second / 1022727
+)
+
+// maxLag is how far a paced recording may fall behind the wall clock (a
+// slow monitor round trip, a busy host) before it stops trying to catch up:
+// catching up would run the game too fast for that long.
+const maxLag = 250 * time.Millisecond
 
 // keyboard buffer: the count at $C6 and the queue at $0277..$0280.
 const (
@@ -53,6 +72,7 @@ func Record(ctx context.Context, s Sampler, o RecordOptions) (*Test, error) {
 	var last [3]byte
 	var prevQ []byte
 	frame := 0
+	start := time.Now()
 	for {
 		j1, j2, err := s.Pins(ctx)
 		if err != nil {
@@ -117,7 +137,32 @@ func Record(ctx context.Context, s Sampler, o RecordOptions) (*Test, error) {
 			return t, err
 		}
 		frame++
+		if o.FrameTime > 0 {
+			start = pace(ctx, start, frame, o.FrameTime, o.Stop)
+		}
 	}
+}
+
+// pace waits until frame is due (frames of ft from start) and returns the
+// start to go on from: moved forward when the recording fell behind by more
+// than maxLag. A closed stop or a done ctx ends the wait at once.
+func pace(ctx context.Context, start time.Time, frame int, ft time.Duration, stop <-chan struct{}) time.Time {
+	due := start.Add(time.Duration(frame) * ft)
+	d := time.Until(due)
+	if d <= 0 {
+		if -d > maxLag {
+			return time.Now().Add(-time.Duration(frame) * ft)
+		}
+		return start
+	}
+	tm := time.NewTimer(d)
+	defer tm.Stop()
+	select {
+	case <-tm.C:
+	case <-stop:
+	case <-ctx.Done():
+	}
+	return start
 }
 
 // feedable keeps the characters the keyboard feed takes (PETSCII that is

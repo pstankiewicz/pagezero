@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"pagezero/internal/vice"
+	"pagezero/internal/vice/binmon"
 )
 
 // Env says how to start the emulator for a replay or a recording.
@@ -25,20 +26,40 @@ type Env struct {
 	Mute bool
 	// Window places the emulator window when valid.
 	Window vice.Geometry
+	// Launch starts the emulator (nil: vice.Launch). The IDE passes its
+	// own launcher, so the settings and the tests' options apply.
+	Launch func(ctx context.Context, cfg vice.Config) (Session, error)
+}
+
+// Session is a running emulator with a binary monitor connection
+// (*vice.Session).
+type Session interface {
+	Client() *binmon.Client
+	Stop() error
 }
 
 // launch starts the emulator without a program and connects a driver. warp
 // runs the emulation at full speed (a replay); a recording runs at 100 %.
-func (e Env) launch(ctx context.Context, warp bool) (*vice.Session, *Driver, error) {
+func (e Env) launch(ctx context.Context, warp bool) (Session, *Driver, error) {
 	cfg := vice.Config{Exe: e.Exe, SoundDevice: e.SoundDevice, WorkDir: e.WorkDir, ExtraArgs: e.ExtraArgs,
 		Mute: e.Mute, Window: e.Window, Warp: warp, StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second}
 	if e.NTSC {
 		cfg.Video = vice.NTSC
 	}
-	var s *vice.Session
+	launch := e.Launch
+	if launch == nil {
+		launch = func(ctx context.Context, cfg vice.Config) (Session, error) {
+			s, err := vice.Launch(ctx, cfg, vice.Program{})
+			if err != nil {
+				return nil, err
+			}
+			return s, nil
+		}
+	}
+	var s Session
 	var err error
 	for try := 0; try < 50; try++ { // a session that is still ending frees its slot soon
-		s, err = vice.Launch(ctx, cfg, vice.Program{})
+		s, err = launch(ctx, cfg)
 		if !errors.Is(err, vice.ErrAlreadyRunning) {
 			break
 		}
@@ -104,8 +125,8 @@ func Run(ctx context.Context, env Env, prg []byte, t *Test, limit int) (Result, 
 }
 
 // RecordSession starts the program in an emulator window and records the
-// play until stop is closed or the frame limit is reached; the emulator is
-// stopped when it returns. base supplies the start (entry, snapshot, video)
+// play, at the machine's real speed, until stop is closed or the frame limit
+// is reached; the emulator is stopped when it returns. base supplies the start (entry, snapshot, video)
 // of the new test.
 func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrames int, stop, capture <-chan struct{}, progress func(int)) (*Test, error) {
 	if base.Snapshot == "" {
@@ -124,7 +145,12 @@ func RecordSession(ctx context.Context, env Env, prg []byte, base Test, maxFrame
 	if err := start(ctx, d, prg, &base); err != nil {
 		return nil, err
 	}
-	t, err := Record(ctx, d, RecordOptions{MaxFrames: maxFrames, Stop: stop, Capture: capture, Progress: progress})
+	// Real time: the player sees the game at its normal speed.
+	ft := PALFrame
+	if env.NTSC {
+		ft = NTSCFrame
+	}
+	t, err := Record(ctx, d, RecordOptions{MaxFrames: maxFrames, Stop: stop, Capture: capture, Progress: progress, FrameTime: ft})
 	if t == nil {
 		return nil, err
 	}
