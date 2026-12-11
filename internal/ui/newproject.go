@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -39,6 +40,16 @@ type newProject struct {
 	create hit
 	cancel hit
 	rows   []*hit
+	// top is how far the template list is scrolled, in pixels; reveal asks
+	// for the chosen row to be scrolled into view; listAr takes the wheel.
+	top    int
+	reveal bool
+	listAr hit
+	// listH and rowH are the list's height and a row's, from the last frame.
+	listH, rowH int
+	// boxR, createR and cancelR are where the dialog and its buttons were
+	// drawn (for tests).
+	boxR, createR, cancelR image.Rectangle
 	// exp is the chosen RAM expansion (an index into the template's
 	// Expansions) of a template for a machine that has them; expBtn
 	// cycles it.
@@ -63,6 +74,7 @@ func (s *state) openNewProject() {
 		np.ed.SingleLine, np.ed.Submit = true, true
 	}
 	np.open, np.focus, np.err = true, true, ""
+	np.reveal, np.top = true, 0
 	np.ed.SetText("")
 	np.parent = np.last
 	if np.parent == "" {
@@ -275,9 +287,12 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	}
 	// My keys first: the editor would take Up and Down for itself.
 	var fs []event.Filter
-	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameTab} {
+	for _, n := range []key.Name{key.NameEscape, key.NameUpArrow, key.NameDownArrow, key.NameTab, key.NamePageUp, key.NamePageDown} {
 		fs = append(fs, key.Filter{Focus: &np.ed, Name: n})
 	}
+	// Home and End stay with the name; with the shortcut key they move in the list.
+	fs = append(fs, key.Filter{Focus: &np.ed, Name: key.NameHome, Required: key.ModShortcut},
+		key.Filter{Focus: &np.ed, Name: key.NameEnd, Required: key.ModShortcut})
 	for {
 		ev, ok := gtx.Event(fs...)
 		if !ok {
@@ -292,9 +307,17 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 			s.closeNewProject()
 			return
 		case key.NameUpArrow:
-			np.sel = max(np.sel-1, 0)
+			np.sel, np.reveal = max(np.sel-1, 0), true
 		case key.NameDownArrow:
-			np.sel = min(np.sel+1, len(np.list)-1)
+			np.sel, np.reveal = min(np.sel+1, len(np.list)-1), true
+		case key.NamePageUp:
+			np.sel, np.reveal = max(np.sel-np.page(), 0), true
+		case key.NamePageDown:
+			np.sel, np.reveal = min(np.sel+np.page(), len(np.list)-1), true
+		case key.NameHome:
+			np.sel, np.reveal = 0, true
+		case key.NameEnd:
+			np.sel, np.reveal = len(np.list)-1, true
 		case key.NameTab:
 			s.browseNewProject()
 		}
@@ -333,9 +356,16 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	if len(exps) > 0 {
 		expH = fieldH + gap
 	}
-	boxH := expH + pad + titleH + gap + s.textH(gtx, bodySp) + gap/2 + len(np.list)*rowH + gap + descH + gap +
-		fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
-	box := image.Rect((win.X-boxW)/2, max((win.Y-boxH)/4, 0), (win.X+boxW)/2, max((win.Y-boxH)/4, 0)+boxH)
+	topH := pad + titleH + gap + s.textH(gtx, bodySp) + gap/2
+	bottomH := gap + descH + gap + expH + fieldH + gap + fieldH + gap + s.textH(gtx, bodySp) + gap + btnH + pad
+	vrows := s.npVisualRows()
+	// The dialog always fits the window; the template list takes what is left.
+	boxH := min(topH+len(vrows)*rowH+bottomH, max(win.Y-2*gtx.Dp(16), topH+bottomH))
+	listH := max(boxH-topH-bottomH, 0)
+	np.listH, np.rowH = listH, rowH
+	boxTop := max((win.Y-boxH)/4, 0)
+	box := image.Rect((win.X-boxW)/2, boxTop, (win.X+boxW)/2, boxTop+boxH)
+	np.boxR = box
 	_ = areaS(gtx, &np.box, box, pointer.Press, pointer.CursorDefault, s.dlgSem(s.tr.T("newproj_title")))
 	fill(gtx, box, tok().Overlay)
 	outline(gtx, box, tok().Border)
@@ -347,21 +377,71 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	s.drawText(gtx, image.Pt(x0, y), s.tr.T("newproj_template"), bodySp, tok().TextSecondary, innerW)
 	y += s.textH(gtx, bodySp) + gap/2
 
-	for i, t := range np.list {
-		r := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+rowH)
-		for _, pe := range areaS(gtx, np.rows[i], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: i == np.sel}) {
-			if pe.Kind == pointer.Press {
-				np.sel = i
-				gtx.Execute(op.InvalidateCmd{})
+	// The list: grouped by machine, scrolled inside its own area.
+	total := len(vrows) * rowH
+	np.top = min(max(np.top, 0), max(total-listH, 0))
+	if np.reveal {
+		np.reveal = false
+		for i, vr := range vrows {
+			if vr.idx != np.sel {
+				continue
+			}
+			first := i
+			if i > 0 && vrows[i-1].idx < 0 {
+				first = i - 1 // keep the machine's header with its first row
+			}
+			if first*rowH < np.top {
+				np.top = first * rowH
+			} else if (i+1)*rowH > np.top+listH {
+				np.top = (i+1)*rowH - listH
 			}
 		}
-		if i == np.sel {
-			fill(gtx, r, tok().Selection)
-		}
-		s.drawText(gtx, image.Pt(x0, y+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW)
-		y += rowH
+		np.top = min(max(np.top, 0), max(total-listH, 0))
 	}
-	y += gap
+	listR := image.Rect(box.Min.X+gtx.Dp(2), y, box.Max.X-gtx.Dp(2), y+listH)
+	for _, ev := range area(gtx, &np.listAr, listR, pointer.Scroll, pointer.CursorDefault) {
+		if ev.Kind == pointer.Scroll {
+			d := 0
+			if ev.Scroll.Y > 0 {
+				d = 3 * rowH
+			} else if ev.Scroll.Y < 0 {
+				d = -3 * rowH
+			}
+			np.top = min(max(np.top+d, 0), max(total-listH, 0))
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	func() {
+		defer clip.Rect(listR).Push(gtx.Ops).Pop()
+		for i, vr := range vrows {
+			ry := y + i*rowH - np.top
+			if ry+rowH <= listR.Min.Y || ry >= listR.Max.Y {
+				continue
+			}
+			r := image.Rect(listR.Min.X, ry, listR.Max.X, ry+rowH)
+			if vr.idx < 0 {
+				s.drawText(gtx, image.Pt(x0, ry+s.vcenter(gtx, descSp, rowH)), vr.head, descSp, tok().TextSecondary, innerW)
+				continue
+			}
+			t := np.list[vr.idx]
+			for _, pe := range areaS(gtx, np.rows[vr.idx], r, pointer.Press, pointer.CursorPointer, sem{role: roleTab, label: s.templateTitle(t.ID), selected: vr.idx == np.sel}) {
+				if pe.Kind == pointer.Press {
+					np.sel = vr.idx
+					gtx.Execute(op.InvalidateCmd{})
+				}
+			}
+			if vr.idx == np.sel {
+				fill(gtx, r, tok().Selection)
+			}
+			s.drawText(gtx, image.Pt(x0+gtx.Dp(8), ry+s.vcenter(gtx, bodySp, rowH)), s.templateTitle(t.ID), bodySp, tok().Text, innerW-gtx.Dp(8))
+		}
+	}()
+	if total > listH && listH > 0 {
+		th := max(listH*listH/total, gtx.Dp(16))
+		ty := y + (listH-th)*np.top/max(total-listH, 1)
+		fill(gtx, image.Rect(listR.Max.X-gtx.Dp(4), ty, listR.Max.X, ty+th), tok().Border)
+	}
+	y = box.Max.Y - bottomH + gap
 
 	// What the chosen template is, and what it needs to build.
 	if np.sel >= 0 && np.sel < len(np.list) {
@@ -429,8 +509,55 @@ func (s *state) layoutNewProject(gtx layout.Context) {
 	kw := s.textW(gtx, kl, bodySp) + 2*gtx.Dp(14)
 	cr := image.Rect(box.Max.X-pad-cw, y, box.Max.X-pad, y+btnH)
 	kr := image.Rect(cr.Min.X-gap-kw, y, cr.Min.X-gap, y+btnH)
+	np.createR, np.cancelR = cr, kr
 	s.dialogBtn(gtx, &np.create, cr, cl, bodySp, true, s.createProject)
 	if np.open {
 		s.dialogBtn(gtx, &np.cancel, kr, kl, bodySp, false, s.closeNewProject)
 	}
+}
+
+// npRow is a row of the template list: a machine's header (idx -1) or a
+// template (idx into np.list).
+type npRow struct {
+	head string
+	idx  int
+}
+
+// page is how many templates a PageUp or PageDown moves.
+func (np *newProject) page() int {
+	if np.rowH <= 0 {
+		return 8
+	}
+	return max(np.listH/np.rowH-1, 1)
+}
+
+// npVisualRows lists the templates with a header at each change of machine.
+func (s *state) npVisualRows() []npRow {
+	var out []npRow
+	prev := "\x00"
+	for i, t := range s.np.list {
+		if t.Machine != prev {
+			prev = t.Machine
+			out = append(out, npRow{head: s.machineGroup(t.Machine), idx: -1})
+		}
+		out = append(out, npRow{idx: i})
+	}
+	return out
+}
+
+// machineGroup is the header of a machine's templates.
+func (s *state) machineGroup(id string) string {
+	switch id {
+	case machine.VIC20ID:
+		return s.tr.T("newproj_group_vic20")
+	case machine.Plus4ID:
+		return s.tr.T("newproj_group_plus4")
+	case machine.C128ID:
+		return s.tr.T("newproj_group_c128")
+	case machine.X16ID:
+		return s.tr.T("newproj_group_x16")
+	case machine.MEGA65ID:
+		return s.tr.T("newproj_group_mega65")
+	}
+	return s.tr.T("newproj_group_c64")
 }

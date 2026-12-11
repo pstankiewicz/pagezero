@@ -37,6 +37,11 @@ func TestUXRestShots(t *testing.T) {
 				s.openNewProject()
 				r.settle(3)
 				r.shot(t, dir, name("newproject"))
+				s.np.sel, s.np.reveal = len(s.np.list)-1, true
+				r.size = image.Pt(800, 600)
+				r.settle(3)
+				r.shot(t, dir, name("newproject-small"))
+				r.size = image.Pt(1280, 800)
 				s.closeNewProject()
 
 				s.openTools("")
