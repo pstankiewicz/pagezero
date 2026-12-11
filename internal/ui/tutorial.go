@@ -22,7 +22,6 @@ import (
 	"pagezero/internal/editor/buffer"
 	"pagezero/internal/editor/document"
 	"pagezero/internal/ide"
-	"pagezero/internal/langedit"
 	"pagezero/internal/tutorial"
 )
 
@@ -41,6 +40,7 @@ const tutWidthDp = 360
 const memPollEvery = 600 * time.Millisecond
 
 type tutUI struct {
+	rowCache map[tutRowKey][]encRow // laid out texts (tutRows)
 	visible bool
 	list    []tutorial.Info
 	run     *tutorial.Run
@@ -409,9 +409,14 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, tok().Base, clip.Rect{Max: size}.Op())
 	fill(gtx, image.Rect(0, 0, 1, size.Y), tok().Border)
 
+	// Prose in the UI's font; code (indented paragraphs, `spans`) in
+	// monospace.
+	lineH := gtx.Dp(proseLineDp)
 	text := func(x, y int, txt string, bold bool, c color.NRGBA) {
-		s.help.drawMono(gtx, s, x, y, size.X-x-pad, txt, bold, c)
+		s.drawProseSeg(gtx, x, y, rowH, encSeg{text: txt}, bold, false, c, size.X-x-pad)
 	}
+	tw := size.X - 2*pad - gtx.Dp(4)
+	rowsOf := func(md string, w, n int) []encRow { return s.tutRows(gtx, md, w, n) }
 	headH := rowH + gtx.Dp(4)
 	fill(gtx, image.Rect(0, 0, size.X, headH), tok().Chrome)
 	text(pad, 0, s.tr.T("tut_title"), true, tok().Text)
@@ -422,14 +427,13 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		s.focus = true
 	}
 
-	cols := max(s.help.colsIn(size.X-2*pad), 16)
 	y := headH + pad
 	if t.run == nil {
 		text(pad, y, s.tr.T("tut_choose"), true, tok().Text)
 		y += rowH + pad
 		for i, in := range t.list {
-			lines := langedit.Hover{Markdown: in.Summary}.WrappedLines(cols, 6)
-			h := rowH * (len(lines) + 1)
+			lines := rowsOf(in.Summary, tw, 6)
+			h := rowH + lineH*len(lines)
 			r := image.Rect(0, y, size.X, y+h+pad/2)
 			for _, ev := range areaS(gtx, &t.rows[i], r, pointer.Press, pointer.CursorPointer, btnSem(in.Title)) {
 				if ev.Kind == pointer.Press && ev.Buttons == pointer.ButtonPrimary {
@@ -438,7 +442,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 			}
 			text(pad, y, in.Title, true, tok().Accent)
 			for k, l := range lines {
-				text(pad, y+(k+1)*rowH, l.Text, false, tok().Text)
+				s.drawProseRow(gtx, pad, y+rowH+k*lineH, tw, lineH, l, tok().Text)
 			}
 			y += h + pad
 		}
@@ -450,8 +454,8 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	f := s.tutFacts()
 	if r.Done() {
 		text(pad, y, s.tr.T("tut_done_title"), true, tok().Accent)
-		for k, l := range (langedit.Hover{Markdown: s.tr.T("tut_done")}).WrappedLines(cols, 12) {
-			text(pad, y+(k+2)*rowH, l.Text, false, tok().Text)
+		for k, l := range rowsOf(s.tr.T("tut_done"), tw, 12) {
+			s.drawProseRow(gtx, pad, y+2*rowH+k*lineH, tw, lineH, l, tok().Text)
 		}
 		s.tutButtons(gtx, size, cw, rowH, pad, r, f)
 		return layout.Dimensions{Size: size}
@@ -466,8 +470,8 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 
 	// Buttons first: they decide the room for the text.
 	btnTop := size.Y - rowH*2 - pad
-	// The goal's first line starts with room for its check box.
-	goal := "    "
+	// The goal's lines start right of its check box.
+	goalX := pad + gtx.Dp(kit.CheckSize) + gtx.Dp(8)
 	met := r.Met(f)
 	gc := tok().TextSecondary
 	if met {
@@ -477,13 +481,13 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 	if st.Goal.Line {
 		goalText += " " + s.tr.T("tut_enter")
 	}
-	goalLines := langedit.Hover{Markdown: goal + goalText}.WrappedLines(cols, 5)
 	if st.Goal.Kind == tutorial.GoalMem && !f.MemActive {
-		goalLines = append(goalLines, langedit.HoverLine{Text: s.tr.T("tut_mem_wait")})
+		goalText += "\n\n" + s.tr.T("tut_mem_wait")
 	}
-	goalTop := btnTop - (len(goalLines)+1)*rowH
-	lines := langedit.Hover{Markdown: tutText(s.tutKeys(st.Text))}.WrappedLines(cols, 200)
-	room := max((goalTop-y)/rowH, 1)
+	goalLines := rowsOf(goalText, size.X-goalX-pad, 6)
+	goalTop := btnTop - len(goalLines)*lineH - rowH
+	lines := rowsOf(tutText(s.tutKeys(st.Text)), tw, 200)
+	room := max((goalTop-y)/lineH, 1)
 	t.top = min(max(t.top, 0), max(len(lines)-room, 0))
 	for _, ev := range area(gtx, &t.scrollAr, image.Rect(0, y, size.X, goalTop), pointer.Scroll, pointer.CursorDefault) {
 		if ev.Kind == pointer.Scroll {
@@ -496,7 +500,7 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	for i := 0; i < room && t.top+i < len(lines); i++ {
-		text(pad, y+i*rowH, lines[t.top+i].Text, lines[t.top+i].Bold, tok().Text)
+		s.drawProseRow(gtx, pad, y+i*lineH, tw, lineH, lines[t.top+i], tok().Text)
 	}
 	if len(lines) > room {
 		track := goalTop - y
@@ -504,14 +508,11 @@ func (s *state) layoutTutorial(gtx layout.Context) layout.Dimensions {
 		by := y + (track-bar)*t.top/max(len(lines)-room, 1)
 		paint.FillShape(gtx.Ops, tok().TextSecondary, clip.Rect{Min: image.Pt(size.X-gtx.Dp(3), by), Max: image.Pt(size.X, by+bar)}.Op())
 	}
-	if cw := s.help.cw; cw > 0 {
-		side := min(rowH-max(gtx.Dp(4), 2), gtx.Dp(kit.CheckSize))
-		bx := pad + (3*cw-side)/2
-		by := goalTop + rowH/2 + (rowH-side)/2
-		kit.PaintCheck(gtx.Ops, gtx, image.Rect(bx, by, bx+side, by+side), kit.CheckLook{Checked: met})
-	}
+	side = gtx.Dp(kit.CheckSize)
+	by := goalTop + rowH/2 + (lineH-side)/2
+	kit.PaintCheck(gtx.Ops, gtx, image.Rect(pad, by, pad+side, by+side), kit.CheckLook{Checked: met})
 	for i, l := range goalLines {
-		text(pad, goalTop+rowH/2+i*rowH, l.Text, false, gc)
+		s.drawProseRow(gtx, goalX, goalTop+rowH/2+i*lineH, size.X-goalX-pad, lineH, l, gc)
 	}
 	s.tutButtons(gtx, size, cw, rowH, pad, r, f)
 	return layout.Dimensions{Size: size}
@@ -523,7 +524,7 @@ func (s *state) tutButtons(gtx layout.Context, size image.Point, cw, rowH, pad i
 	y := size.Y - rowH - pad
 	x := pad
 	btn := func(tag *hit, label string, primary bool, act func()) {
-		w := (len([]rune(label)) + 2) * cw
+		w := s.btnW(gtx, btnSpec{label: label})
 		rect := image.Rect(x, y, x+w, y+rowH+gtx.Dp(2))
 		s.dialogBtn(gtx, tag, rect, label, shellTextSp, primary, act)
 		x += w + pad/2
@@ -654,4 +655,27 @@ func (s *state) tutFile(rel string) ([]byte, bool) {
 	}
 	t.fileRel, t.fileData, t.fileSize, t.fileTime = rel, data, st.Size(), st.ModTime()
 	return data, true
+}
+
+// tutRows lays out a text of the tutorial panel w pixels wide, from a
+// cache: the panel draws the same texts every frame.
+func (s *state) tutRows(gtx layout.Context, md string, w, n int) []encRow {
+	t := &s.tut
+	k := tutRowKey{md: md, w: w, n: n, px: gtx.Metric.PxPerSp}
+	if r, ok := t.rowCache[k]; ok {
+		return r
+	}
+	if t.rowCache == nil || len(t.rowCache) > 64 {
+		t.rowCache = map[tutRowKey][]encRow{}
+	}
+	r := s.mdRows(gtx, md, w, n)
+	t.rowCache[k] = r
+	return r
+}
+
+// tutRowKey is what the rows of a tutorial text depend on.
+type tutRowKey struct {
+	md   string
+	w, n int
+	px   float32
 }

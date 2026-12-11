@@ -128,7 +128,8 @@ func TestEncyclopediaWindowSynthetic(t *testing.T) {
 
 func TestWrapSpans(t *testing.T) {
 	sp := encyclopedia.Spans("one two three [[x]] `four` five", func(string) string { return "Link Title" })
-	lines := wrapSpans(sp, 12, 0, "• ")
+	runes := func(t string, code bool) int { return len([]rune(t)) }
+	lines := wrapSpans(sp, 12, 0, "• ", runes)
 	if len(lines) < 3 {
 		t.Fatalf("%d lines", len(lines))
 	}
