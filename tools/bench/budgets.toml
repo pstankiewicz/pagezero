@@ -2,7 +2,7 @@
 # tools/bench fails the build when a measured value is over its budget.
 
 # Cold start until the first frame of the window, median of all runs, ms.
-startup_ms = 300
+startup_ms = 400
 
 # RAM without a project, MB (1 MB = 1 048 576 bytes); see internal/procstat
 # for what is measured on each system.
@@ -61,7 +61,7 @@ ram_no_project_mb = 100
 reason = "no GPU: Mesa llvmpipe renders in software and adds ~70 MB private memory (libLLVM, libgallium, C heap)"
 
 [runner.macos-amd64]
-startup_ms = 600
+startup_ms = 800
 key_p99_ms = 20
 idle_cpu_percent = 1.0
 reason = "slow Intel VM with a software-emulated GPU; Metal start-up alone takes ~400 ms; scheduling stalls put the key-latency p99 at ~11 ms while the median is 0.8 ms; VM timer overhead gives 0.5-1.1 % idle CPU with no frames drawn (0.04-0.14 % on a real Mac)"

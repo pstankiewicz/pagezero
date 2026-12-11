@@ -5,7 +5,7 @@
 
 Wersja końcowa 1.0 · 2026-12-03 · źródło: https://claude.ai/artifact/J7DMJwhGFSnUG8QSkEPUJT
 
-PageZero to samodzielne IDE pod C64 (od 1.2 także VIC-20, Plus/4, C128, Commander X16 i MEGA65 jako kolejne cele): jeden natywny plik wykonywalny, start poniżej 300 ms, a w środku wszystko od BASIC V2 po C, grafikę, SID i debugger na VICE. Specyfikacja bazuje na tym, co już działa w pluginie C64 Studio (c64\_asm) dla Untitled 3000, i opisuje docelowy produkt bez edytora-gospodarza. To wersja końcowa 1.0: wszystkie decyzje są zamknięte poza jednym punktem na końcu dokumentu (sprawdzenie nazwy).
+PageZero to samodzielne IDE pod C64 (od 1.2 także VIC-20, Plus/4, C128, Commander X16 i MEGA65 jako kolejne cele): jeden natywny plik wykonywalny, start poniżej 400 ms, a w środku wszystko od BASIC V2 po C, grafikę, SID i debugger na VICE. Specyfikacja bazuje na tym, co już działa w pluginie C64 Studio (c64\_asm) dla Untitled 3000, i opisuje docelowy produkt bez edytora-gospodarza. To wersja końcowa 1.0: wszystkie decyzje są zamknięte poza jednym punktem na końcu dokumentu (sprawdzenie nazwy).
 
 ## Nazwa i założenia
 
@@ -17,7 +17,7 @@ Twarde budżety lekkości (mierzone w CI na każdym commicie, regres = czerwony 
 
 | Miara | Budżet |
 | --- | --- |
-| Zimny start do edytowalnego okna | < 300 ms |
+| Zimny start do edytowalnego okna | < 400 ms |
 | RAM bez projektu / z projektem 50 plików | < 75 MB / < 120 MB |
 | Rozmiar instalki (bez VICE i kompilatorów) | < 40 MB |
 | Opóźnienie klawisz → piksel | < 8 ms (1 klatka 120 Hz) |

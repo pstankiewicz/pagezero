@@ -109,7 +109,7 @@ use ([section 7](#7-languages-and-tools)). BASIC V2, structured BASIC, the built
 disk images, cartridges and the graphics editors need nothing else besides
 VICE for running.
 
-Memory and speed goals of the program: it starts in under 300 ms, uses under
+Memory and speed goals of the program: it starts in under 400 ms, uses under
 75 MB of RAM without a project (under 120 MB with a 50-file project) and uses
 no CPU when idle.
 

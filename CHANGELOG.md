@@ -12,6 +12,8 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- The cold-start budget is 400 ms (was 300 ms): the IDE has grown since 1.0
+  and cold starts on the reference Mac now measure 320-350 ms.
 - Help > Examples shows a screenshot of the running example at the top of the
   right side (made from the examples' own code with
   `go run ./tools/encshots -examples`, 23 small palettized PNGs, 10.5 KB

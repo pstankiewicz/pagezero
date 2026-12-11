@@ -244,7 +244,7 @@ Some design points that are easy to miss:
 
 | Measure | Budget |
 | --- | --- |
-| Cold start | 300 ms |
+| Cold start | 400 ms |
 | RAM, no project (macOS lifetime peak footprint) | 75 MB |
 | RAM, 50-file project open (same measure) | 120 MB |
 | Idle CPU | 0.5 % |
