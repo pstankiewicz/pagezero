@@ -584,6 +584,8 @@ func (s *state) tutPanel() string {
 		return ""
 	}
 	switch d.tab {
+	case tabRegs:
+		return "regs"
 	case tabStack:
 		return "stack"
 	case tabDisasm:

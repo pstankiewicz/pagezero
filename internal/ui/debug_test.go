@@ -243,7 +243,7 @@ func TestRegisterEditSendsSetRegister(t *testing.T) {
 	var pos image.Point
 	found := false
 	for _, z := range d.zones {
-		if z.r.Min.X == 0 && z.r.Min.Y == d.rowH+2+2*d.rowH { // the A row (PC is the first)
+		if z.kind == zReg && z.arg == 2 { // the A cell (PC and SP come first)
 			pos, found = z.r.Min.Add(image.Pt(5, 5)), true
 		}
 	}

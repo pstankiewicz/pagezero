@@ -792,7 +792,7 @@ func (m *musicUI) chip(gtx layout.Context, th *material.Theme, x, y int, label s
 		c = tok().Text
 	}
 	m.text(gtx, th, x+m.cw, y, w, label, c)
-	m.zones = append(m.zones, zone{r, act})
+	m.zones = append(m.zones, zone{r: r, act: act})
 	return x + w + m.cw/2
 }
 
@@ -946,7 +946,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		}
 		m.text(gtx, s.th, pad, ry, W-2*pad, line, c)
 		idx := i
-		m.zones = append(m.zones, zone{rr.Add(org), func() { m.sel = idx }})
+		m.zones = append(m.zones, zone{r: rr.Add(org), act: func() { m.sel = idx }})
 		y++
 	}
 	y = max(y, 1+min(len(m.tunes), listRows))
@@ -1022,7 +1022,7 @@ func (s *state) layoutTunes(gtx layout.Context, r image.Rectangle, org image.Poi
 		rr := image.Rect(x, ay, x+w, ay+rh)
 		m.box(gtx, rr, tok().Selection)
 		m.text(gtx, s.th, x+m.cw, ay, w, a.label, tok().Accent)
-		m.zones = append(m.zones, zone{rr.Add(org), act})
+		m.zones = append(m.zones, zone{r: rr.Add(org), act: act})
 		x += w + m.cw/2
 	}
 }

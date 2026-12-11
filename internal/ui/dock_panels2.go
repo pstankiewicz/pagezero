@@ -12,6 +12,7 @@ import (
 
 	"pagezero/internal/debugger"
 	"pagezero/internal/ide"
+	"pagezero/internal/ui/icons"
 	"pagezero/internal/vice/binmon"
 )
 
@@ -109,7 +110,7 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	if snap.Vars != nil {
 		vars := snap.Vars.Vars
 		if len(vars) == 0 {
-			pp.cols(0, 0, 0, s.tr.T("dbg_vars_none"), tok().TextSecondary)
+			s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
 			return
 		}
 		top := min(d.top[tabVars], max(len(vars)-dockRows, 0))
@@ -133,7 +134,7 @@ func (s *state) layoutVars(pp *dockPainter, r image.Rectangle, snap *ide.Snapsho
 	}
 	// Machine code: the symbols around PC.
 	if len(snap.Syms) == 0 {
-		pp.cols(0, 0, 0, s.tr.T("dbg_vars_none"), tok().TextSecondary)
+		s.layoutEmpty(pp, r, icons.List, s.tr.T("dbg_vars_none"), emptyBtn{})
 		return
 	}
 	for i, sym := range snap.Syms {
@@ -201,7 +202,7 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 	if dbg := s.ctl.Debug(); dbg != nil {
 		logs = dbg.Logs()
 	}
-	total := 1 + len(bps) + len(watches)
+	total := len(bps) + len(watches)
 	if len(logs) > 0 {
 		total += 1 + len(logs)
 	}
@@ -232,12 +233,6 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 		return v
 	}
 
-	draw(func(row int) {
-		add := "[+ " + s.tr.T("dbg_btn_watch") + "]"
-		pp.cols(0, row, 0, add, tok().Accent)
-		cell(row, 0, len(add), func() { s.askWatch() })
-		pp.cols(0, row, len(add)+2, s.tr.TF("dbg_points_count", map[string]any{"Breakpoints": len(bps), "Watchpoints": len(watches)}), tok().TextSecondary)
-	})
 	for _, bp := range bps {
 		draw(func(row int) {
 			pp.check(row, 0, !bp.Disabled)
@@ -354,6 +349,21 @@ func (s *state) layoutPoints(pp *dockPainter, r image.Rectangle, snap *ide.Snaps
 			draw(func(row int) { pp.cols(0, row, 2, l, tok().Text) })
 		}
 	}
+}
+
+// pointsEmpty reports whether the Breakpoints panel has nothing to list:
+// no breakpoints, no watchpoints in the last snapshot, no log lines.
+func (s *state) pointsEmpty() bool {
+	if s.ctl.Breakpoints.Len() > 0 {
+		return false
+	}
+	if d := s.dbg; d != nil && d.have && d.watchpoints() > 0 {
+		return false
+	}
+	if dbg := s.ctl.Debug(); dbg != nil && len(dbg.Logs()) > 0 {
+		return false
+	}
+	return true
 }
 
 func accessText(m binmon.CPUOp) string {

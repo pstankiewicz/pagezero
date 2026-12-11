@@ -128,7 +128,10 @@ type state struct {
 	view  *ide.DebugViewState // the Heat map and Graphics settings, saved with the workspace
 	cDirs map[string]cDirInfo // cached "has C sources" per folder (langprov.go)
 
-	tr         *i18n.Localizer
+	tr *i18n.Localizer
+	// dockLast is the panel each group of the debug dock showed last; it
+	// outlives the docks and is kept in the session.
+	dockLast   [numGroups]dockTab
 	langPinned bool
 	langSig    fileSig // the settings file as last read for the language
 	th         *material.Theme

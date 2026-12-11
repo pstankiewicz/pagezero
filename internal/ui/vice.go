@@ -281,16 +281,14 @@ func (s *state) describeVice(st ide.Status) string {
 func (s *state) layoutSnapshots(pp *dockPainter, r image.Rectangle) {
 	d := s.dbg
 	list := s.snapshotList()
-	head := "[+ " + s.tr.T("dbg_btn_snap_save") + "]"
-	pp.cols(0, 0, 0, head, tok().Accent)
-	pp.zone(image.Rect(0, 0, len(head)*d.cw, d.rowH), func() { s.saveSnapshot("") })
 	switch {
 	case s.snapsErr != nil:
-		pp.cols(0, 0, len(head)+2, s.snapshotErrText(s.snapsErr), tok().Error)
+		pp.cols(0, 0, 0, s.snapshotErrText(s.snapsErr), tok().Error)
 	case len(list) == 0:
-		pp.cols(0, 0, len(head)+2, s.tr.T("dbg_snap_empty"), tok().TextSecondary)
+		s.emptySnapshots(pp, r)
+		return
 	default:
-		pp.cols(0, 0, len(head)+2, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), tok().TextSecondary)
+		pp.cols(0, 0, 0, s.tr.TF("dbg_snap_count", map[string]any{"N": len(list)}), tok().TextSecondary)
 	}
 	visible := dockRows - 1
 	top := min(d.top[tabSnapshots], max(len(list)-visible, 0))
