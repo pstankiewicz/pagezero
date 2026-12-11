@@ -2,15 +2,19 @@ package gfxed
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/widget/material"
 
 	"pagezero/internal/gfx"
+	"pagezero/internal/theme"
+	"pagezero/internal/ui/kit"
 )
 
 // palFrame is the length of a PAL video frame, the unit of animation speed.
@@ -27,23 +31,20 @@ type animState struct {
 }
 
 func (a *animState) clamp(ss *gfx.SpriteSet) {
-	n := len(ss.Animations())
+	n := ss.NumAnimations()
 	a.cur = min(max(a.cur, 0), max(n-1, 0))
 	if n == 0 {
 		a.playing = false
 		a.frame = 0
 		return
 	}
-	a.frame = min(max(a.frame, 0), len(ss.Animations()[a.cur].Frames)-1)
+	an, _ := ss.AnimationAt(a.cur)
+	a.frame = min(max(a.frame, 0), len(an.Frames)-1)
 }
 
 // current returns the selected animation.
 func (a *animState) current(ss *gfx.SpriteSet) (gfx.Animation, bool) {
-	as := ss.Animations()
-	if a.cur < 0 || a.cur >= len(as) {
-		return gfx.Animation{}, false
-	}
-	return as[a.cur], true
+	return ss.AnimationAt(a.cur)
 }
 
 // next is when the playing animation changes frame next; zero when it does
@@ -92,23 +93,30 @@ func (e *Editor) playSprite(now time.Time) int {
 	return e.curSprite
 }
 
-// layoutSpriteSide draws the preview (with the expand flags applied) and the
-// list of sprites.
-func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r image.Rectangle) {
-	fill(gtx, r, colPanel())
-	// Preview.
+// layoutSpritePreview draws the preview of the sprite (with the expand flags
+// applied, the animation's frame while it plays) from the top left of r. It
+// returns the bottom.
+func (e *Editor) layoutSpritePreview(gtx layout.Context, th *material.Theme, r image.Rectangle) int {
 	show := e.playSprite(gtx.Now)
 	pv := e.expandedPreview(show)
 	pz := 2
-	box := image.Rect(r.Min.X+4, r.Min.Y+4, r.Max.X-4, r.Min.Y+4+42*pz+4)
+	box := image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+42*pz+4)
 	fill(gtx, box, e.rgb(0))
-	drawImage(gtx, pv, box.Min.Add(image.Pt(2, 2)), float32(pz), float32(pz))
-	text(gtx, th, e.tr.T("gfx_preview")+" "+itoa(show), image.Pt(box.Max.X-gtx.Dp(110), box.Min.Y+2), colDim(), 11)
+	func() {
+		defer clip.Rect(box).Push(gtx.Ops).Pop()
+		drawImage(gtx, pv, box.Min.Add(image.Pt(2, 2)), float32(pz), float32(pz))
+	}()
+	c := label(e.tr.T("gfx_sprite"))
+	c.num = show
+	lw := e.labelW(gtx, th, &c)
+	e.drawLabel(gtx, th, &c, box.Max.X-lw-gtx.Dp(6), box.Min.Y+gtx.Dp(2), gtx.Dp(16), box.Max.X, kit.OnFill(e.rgb(0)))
+	return box.Max.Y
+}
 
-	// List.
+// layoutSpriteList draws the sprites as thumbnails in r; the wheel scrolls
+// it and a click selects a sprite.
+func (e *Editor) layoutSpriteList(gtx layout.Context, th *material.Theme, lr image.Rectangle) {
 	cw, chh := 24*2+6, 21*2+6
-	top := box.Max.Y + 6
-	lr := image.Rect(r.Min.X+4, top, r.Max.X-4, r.Max.Y)
 	e.layout.list = lr
 	cols := max(1, lr.Dx()/cw)
 	rows := max(1, lr.Dy()/chh)
@@ -136,6 +144,7 @@ func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r imag
 			}
 		}
 	}
+	t := theme.Active()
 	for row := 0; row < rows; row++ {
 		for col := 0; col < cols; col++ {
 			i := (row+e.spriteScroll)*cols + col
@@ -143,96 +152,40 @@ func (e *Editor) layoutSpriteSide(gtx layout.Context, th *material.Theme, r imag
 				return
 			}
 			cell := image.Rect(lr.Min.X+col*cw, lr.Min.Y+row*chh, lr.Min.X+(col+1)*cw-2, lr.Min.Y+(row+1)*chh-2)
-			if i == e.curSprite {
-				fill(gtx, cell, colOn())
-			} else {
-				fill(gtx, cell, colButton())
-			}
-			drawImage(gtx, e.thumb(i), cell.Min.Add(image.Pt(2, 2)), 2, 2)
-			text(gtx, th, itoa(i), cell.Min.Add(image.Pt(3, 1)), colText(), 10)
+			e.thumbCell(gtx, th, cell, i, i == e.curSprite, t.Border)
 		}
 	}
 }
 
-// layoutTimeline draws the animation timeline: the animation, its speed and
-// frames, and the play button.
-func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.Rectangle) {
-	fill(gtx, r, colPanel())
-	rowH := e.layout.rowH
-	y := r.Min.Y + 2
-	tr := e.tr
-	ss := e.ss
-	anims := ss.Animations()
-	e.anim.clamp(ss)
-	an, has := e.anim.current(ss)
+// thumbCell draws the thumbnail of sprite i in cell: on the sprites'
+// background, framed in the accent when selected.
+func (e *Editor) thumbCell(gtx layout.Context, th *material.Theme, cell image.Rectangle, i int, sel bool, edge color.NRGBA) {
+	rad := gtx.Dp(3)
+	if sel {
+		kit.FillRRect(gtx.Ops, cell, rad, theme.Active().Focus)
+	} else {
+		kit.FillRRect(gtx.Ops, cell, rad, edge)
+	}
+	bg, _, _ := e.ss.Colours()
+	in := cell.Inset(max(gtx.Dp(2), 2))
+	fill(gtx, in, e.rgb(int(bg)))
+	drawImage(gtx, e.thumb(i), in.Min.Add(image.Pt(1, 1)), 2, 2)
+	text(gtx, th, numText(i), in.Min.Add(image.Pt(2, 0)), kit.OnFill(e.rgb(int(bg))), 10)
+}
 
-	name := tr.T("gfx_anim_none")
-	if has {
-		name = an.Name
-		if name == "" {
-			name = tr.T("gfx_anim") + " " + itoa(e.anim.cur+1)
-		}
-		name += " (" + itoa(e.anim.cur+1) + "/" + itoa(len(anims)) + ")"
-	}
-	setAnim := func(f func(a *gfx.Animation)) {
-		if !has {
-			return
-		}
-		a := an
-		f(&a)
-		i := e.anim.cur
-		e.assign(func() error { return ss.SetAnimation(i, a) })
-		e.anim.clamp(ss)
-	}
-	e.row(gtx, th, 4, y, rowH-2, []item{
-		{id: "ap", label: "<", w: 26, act: func() { e.anim.cur--; e.anim.frame = 0; e.anim.clamp(ss) }},
-		{id: "alabel", label: name, w: 170},
-		{id: "an", label: ">", w: 26, act: func() { e.anim.cur++; e.anim.frame = 0; e.anim.clamp(ss) }},
-		{id: "anew", label: tr.T("gfx_anim_new"), act: func() {
-			a := gfx.Animation{Name: tr.T("gfx_anim") + " " + itoa(len(anims)+1), Frames: []int{e.curSprite}, Speed: 4}
-			e.assign(func() error { return ss.AddAnimation(a) })
-			e.anim.cur = len(ss.Animations()) - 1
-			e.anim.frame = 0
-		}},
-		{id: "adel", label: tr.T("gfx_anim_delete"), act: func() {
-			if has {
-				i := e.anim.cur
-				e.SetPlaying(false, gtx.Now)
-				e.assign(func() error { return ss.RemoveAnimation(i) })
-				e.anim.clamp(ss)
-			}
-		}},
-		{id: "app", label: tr.T("gfx_anim_pingpong"), on: has && an.PingPong, act: func() { setAnim(func(a *gfx.Animation) { a.PingPong = !a.PingPong }) }},
-	})
-	y += rowH
-	speed := 0
-	if has {
-		speed = an.Speed
-	}
-	e.row(gtx, th, 4, y, rowH-2, []item{
-		{id: "asl", label: "−", w: 26, act: func() { setAnim(func(a *gfx.Animation) { a.Speed = max(a.Speed-1, 1) }) }},
-		{id: "aspeed", label: tr.T("gfx_anim_speed") + " " + itoa(speed), w: 130},
-		{id: "asr", label: "+", w: 26, act: func() { setAnim(func(a *gfx.Animation) { a.Speed = min(a.Speed+1, 255) }) }},
-		{id: "aplay", label: playLabel(e), on: e.anim.playing, w: 80, act: func() { e.SetPlaying(!e.anim.playing, gtx.Now) }},
-		{id: "afadd", label: tr.T("gfx_frame_add"), act: func() {
-			cur := e.curSprite
-			setAnim(func(a *gfx.Animation) { a.Frames = append(a.Frames, cur) })
-		}},
-		{id: "afdel", label: tr.T("gfx_frame_remove"), act: func() {
-			f := e.anim.frame
-			setAnim(func(a *gfx.Animation) {
-				if len(a.Frames) > 1 && f < len(a.Frames) {
-					a.Frames = append(a.Frames[:f:f], a.Frames[f+1:]...)
-				}
-			})
-		}},
-	})
-	y += rowH
+// layoutTimeline draws the animation bar: the animation, its frames and
+// playback, its speed and frames, and the strip of its frames.
+func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.Rectangle) {
+	fill(gtx, image.Rect(r.Min.X, r.Min.Y+1, r.Max.X, r.Max.Y), colPanel())
+	pad := gtx.Dp(6)
+	ss := e.ss
+	y := e.flow(gtx, th, image.Rect(r.Min.X+pad, r.Min.Y+pad, r.Max.X-pad, r.Max.Y), ctlH(gtx), e.cAnim) + pad
+	an, has := ss.AnimationAt(e.anim.cur)
 
 	// The frames strip.
 	if has {
 		cw := 24*2 + 6
-		strip := image.Rect(4, y, r.Max.X-4, r.Max.Y)
+		strip := image.Rect(r.Min.X+pad, y, r.Max.X-pad, r.Max.Y-gtx.Dp(2))
 		st := op.Offset(strip.Min).Push(gtx.Ops)
 		evs := e.area(gtx, "frames", strip.Size(), false)
 		st.Pop()
@@ -247,19 +200,16 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		}
+		edge := theme.Active().Border
 		for i, f := range an.Frames {
-			cell := image.Rect(strip.Min.X+i*cw, strip.Min.Y, strip.Min.X+(i+1)*cw-2, strip.Max.Y)
+			cell := image.Rect(strip.Min.X+i*cw, strip.Min.Y, strip.Min.X+(i+1)*cw-2, strip.Min.Y+21*2+6)
 			if cell.Max.X > strip.Max.X {
 				break
 			}
-			if i == e.anim.frame {
-				fill(gtx, cell, colOn())
-			} else {
-				fill(gtx, cell, colButton())
-			}
-			drawImage(gtx, e.thumb(f), cell.Min.Add(image.Pt(2, 2)), 2, 2)
-			text(gtx, th, itoa(f), cell.Min.Add(image.Pt(3, 1)), colText(), 10)
+			e.thumbCell(gtx, th, cell, f, i == e.anim.frame, edge)
 		}
+	} else {
+		text(gtx, th, e.tr.T("gfx_anim_hint"), image.Pt(r.Min.X+pad, y+gtx.Dp(4)), colDim(), ctlSp)
 	}
 
 	// Frames are asked for only while the preview plays.
@@ -267,11 +217,4 @@ func (e *Editor) layoutTimeline(gtx layout.Context, th *material.Theme, r image.
 		e.Wakeups++
 		gtx.Execute(op.InvalidateCmd{At: at})
 	}
-}
-
-func playLabel(e *Editor) string {
-	if e.anim.playing {
-		return e.tr.T("gfx_anim_stop")
-	}
-	return e.tr.T("gfx_anim_play")
 }

@@ -12,12 +12,17 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"time"
 
+	"gioui.org/io/key"
+	"gioui.org/unit"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
 
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
 	"pagezero/internal/gfx/live"
+	"pagezero/internal/ui/kit"
 )
 
 // Translator looks UI texts up; *i18n.Localizer implements it.
@@ -162,6 +167,30 @@ type Editor struct {
 	btnHover map[string]bool // the buttons under the pointer
 	rects    map[string]image.Rectangle
 	layout   layoutInfo
+
+	// The chrome (chrome.go, bars.go): the controls of each part, kept from
+	// frame to frame so that laying them out allocates nothing, the measured
+	// texts and the tooltip.
+	cBar, cTools, cSlots, cKind, cAnim, cMux, cTile, cMeta, cLive []ctl
+	tg                                                    []target
+	ws                                                    []int
+	segParts                                              []image.Rectangle
+	segLooks                                              []kit.Segment
+	segFg                                                 []color.NRGBA
+	tw                                                    map[twKey]int
+	twMetric                                              unit.Metric
+	twTheme                                               *material.Theme
+	tipID                                                 string
+	tipSince                                              time.Time
+	tipCtl                                                ctl
+	tipR                                                  image.Rectangle
+	tipSet, tipSide, sideNow                              bool
+	propScroll                                            int
+	propHit                                               hit
+	now                                                   time.Time
+	// KeyText formats a key for the tooltips with the window's keymap;
+	// nil shows none.
+	KeyText func(key.Name, key.Modifiers) string
 	// Wakeups counts the frames the editor asked for (animation only).
 	Wakeups int
 
@@ -190,7 +219,7 @@ func (e *Editor) Fork() *Editor {
 		cs: e.cs, ts: e.ts, ss: e.ss, bm: e.bm, tm: e.tm, fl: e.fl, nf: e.nf, h: e.h,
 		LiveAddr: -1, ScreenAddr: e.ScreenAddr, pal: e.pal, ink: e.ink, paper: e.paper, chr: e.chr,
 		hits: map[string]*hit{}, owner: o, shared: o.shared,
-		ResolveAddr: e.ResolveAddr, FontsFn: e.FontsFn, fonts: e.fonts}
+		ResolveAddr: e.ResolveAddr, FontsFn: e.FontsFn, fonts: e.fonts, KeyText: e.KeyText}
 	v.mux.sel, v.mux.line = -1, -1
 	v.addrEd.SingleLine, v.addrEd.Submit = true, true
 	v.scrEd.SingleLine, v.scrEd.Submit = true, true

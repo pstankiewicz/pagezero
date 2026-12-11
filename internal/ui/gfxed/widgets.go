@@ -27,6 +27,7 @@ func colText() color.NRGBA   { return theme.Active().Text }
 func colDim() color.NRGBA    { return theme.Active().TextSecondary }
 func colBase() color.NRGBA   { return theme.Active().Base }
 func colSunken() color.NRGBA { return theme.Active().Chrome }
+func colBorder() color.NRGBA { return theme.Active().Border }
 
 var (
 	colGrid    = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x30}
