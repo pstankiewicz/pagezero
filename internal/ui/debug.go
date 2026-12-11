@@ -535,4 +535,12 @@ func (s *state) captureView() {
 		v := s.dbg.hg.export()
 		s.view = &v
 	}
+	if p := s.exportPanels(); p != nil {
+		v := ide.DebugViewState{}
+		if s.view != nil {
+			v = *s.view
+		}
+		v.Panels = p
+		s.view = &v
+	}
 }
