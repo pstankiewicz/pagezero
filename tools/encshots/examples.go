@@ -112,9 +112,9 @@ func shootExample(e examples.Example, wait time.Duration, name string) error {
 	}
 	opts := build.Options{Settings: settings.Default(), Compilers: builtin.Compilers(), Trusted: true}
 	if e.Language == "trse" {
-		trse := findImage("PAGEZERO_TRSE", trseDefault)
+		trse := findImage("PAGEZERO_TRSE")
 		if trse == "" {
-			return skipf("TRSE is not installed (PAGEZERO_TRSE)")
+			return skipf("PAGEZERO_TRSE is not set (or is not a file)")
 		}
 		opts.TrseTools = &toolchain.TrseTools{Trse: trse}
 	}
@@ -157,38 +157,31 @@ var (
 	}
 )
 
-// Where the programs that are not part of the repository are found: the
-// environment variable, else the place the maintainer keeps them.
-const (
-	trseDefault = "/private/tmp/claude-501/-Users-void-projects-pagezero/d646a357-0cb6-4846-be50-03341820087e/scratchpad/tools-dl/trse/trse/trse.app/Contents/MacOS/trse"
-	dfDefault   = "/private/tmp/claude-501/-Users-void-projects-pagezero/d646a357-0cb6-4846-be50-03341820087e/scratchpad/df-crt/durexforth-v5_0_0.crt"
-)
-
-func findImage(env, def string) string {
-	if v := os.Getenv(env); v != "" {
-		def = v
-	}
-	if def == "" {
+// findImage returns the file named by the environment variable env (a
+// program or image that is not part of the repository), "" when it is unset
+// or not a regular file.
+func findImage(env string) string {
+	v := os.Getenv(env)
+	if v == "" {
 		return ""
 	}
-	if st, err := os.Stat(def); err != nil || !st.Mode().IsRegular() {
+	if st, err := os.Stat(v); err != nil || !st.Mode().IsRegular() {
 		return ""
 	}
-	return def
+	return v
 }
 
 // guestInfo describes an interpreter that runs inside the emulator.
 type guestInfo struct {
 	spec  guest.Spec
 	env   string // the variable naming the cartridge or the language disk
-	def   string
 	start string // the command that starts the example, typed last
 }
 
 var guests = map[string]guestInfo{
-	"forth": {forth.Guest, "PAGEZERO_DUREXFORTH", dfDefault, "cycle"},
-	"comal": {comal.Guest, "PAGEZERO_COMAL", filepath.Join(os.Getenv("HOME"), "c64-test", "comal80.crt"), ""},
-	"logo":  {logo.Guest, "PAGEZERO_LOGO", filepath.Join(os.Getenv("HOME"), "c64-test", "logo.d64"), "flower"},
+	"forth": {forth.Guest, "PAGEZERO_DUREXFORTH", "cycle"},
+	"comal": {comal.Guest, "PAGEZERO_COMAL", ""},
+	"logo":  {logo.Guest, "PAGEZERO_LOGO", "flower"},
 }
 
 // runGuest starts the interpreter with the example on a disk, types what the
@@ -196,9 +189,9 @@ var guests = map[string]guestInfo{
 // the caller's screenshot-on-exit. The image is the user's own and is never
 // copied anywhere.
 func runGuest(g guestInfo, e examples.Example, dir string, cfg vice.Config, wait time.Duration) error {
-	img := findImage(g.env, g.def)
+	img := findImage(g.env)
 	if img == "" {
-		return skipf("%s is not set and not found: the interpreter image is not shipped", g.env)
+		return skipf("%s is not set (or is not a file): the interpreter image is not shipped", g.env)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(e.Main)))
 	if err != nil {
