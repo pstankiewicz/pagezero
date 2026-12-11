@@ -230,12 +230,13 @@ Kluczowe funkcje:
 - **Ten sam zasób w dwóch grupach**: karta grafiki lub pliku przeciągnięta do drugiej grupy otwiera ten sam zasób z osobnym widokiem (narzędzie, zoom, zaznaczenie) i osobnym wejściem nad wspólnym modelem.
 - **Eksport z displayerem**: obrazek + gotowy kod wyświetlający jako `.prg` do uruchomienia jednym klawiszem.
 - **ROM tylko z instalacji VICE użytkownika**, nigdy w repo ani w paczce.
+- **Układ edytorów**: paleta narzędzi z ikonami Lucide po lewej stronie płótna (narzędzia rysowania, odbicia, obrót, przesunięcia, narzędzia mapy w projekcie kafelków; podpowiedzi z nazwą i prawdziwym klawiszem), zwarty pasek u góry (cofnij, ponów, schowek, siatki, powiększenie, paleta wyświetlania) i panel właściwości po prawej z nagłówkami: sloty kolorów z nazwą (Tło, Multikolor 1, Multikolor 2, Kolor sprite'a albo Kolor znaku, każdy z próbką i nazwą koloru; klik w slot, potem w próbkę), 16 kolorów C64 jako próbki, opcje rodzaju, arkusz albo lista sprite'ów i podgląd, Na żywo w VICE z adresem. Wartości to steppery (minus, wartość, plus), wybory to kontrolki segmentowe; pasek animacji sprite'ów ma poprzednią i następną klatkę, odtwarzanie i pauzę, stepper tempa, ping-pong oraz dodawanie i usuwanie klatek. Kolory C64 na płótnach nigdy nie idą za motywem, obramowanie zawsze; kontrolki są rozkładane bez alokacji i nic nie jest rysowane w bezczynności.
 
 ## Muzyka i SID
 
 PageZero odtwarza `.sid` natywnie (reSIDfp, 6581 i 8580), wstawia muzykę do programu we właściwe miejsce w pamięci i ma własny edytor efektów dźwiękowych. Pełnego trackera nie piszemy w pierwszych fazach: integrujemy istniejące.
 
-- **Odtwarzacz**: PSID/RSID, wybór subtune, PAL/NTSC, model SID, wyciszanie głosów, oscyloskop na głos, podgląd rejestrów `$D400`–`$D418` na żywo, pętla fragmentu.
+- **Odtwarzacz**: PSID/RSID, wybór subtune, PAL/NTSC, model SID, wyciszanie głosów, oscyloskop na głos, podgląd rejestrów `$D400`–`$D418` na żywo, pętla fragmentu. Sekcje to karty z nagłówkami (O utworze, Odtwarzanie, Głosy, Rejestry); zegar, model SID i panorama to kontrolki segmentowe, głosy to przełączniki, odtwarzanie i pauza, stop i utwory to przyciski z ikonami i licznikiem utworów; nieznana długość mówi dlaczego.
 - **Info o pliku**: adres ładowania, init, play, zajęte strony pamięci, prędkość (VBI/CIA), autor i tytuł. Ostrzeżenie, gdy muzyka nachodzi na kod, grafikę lub bank VIC projektu.
 - **Przeglądarka HVSC**: lokalna kopia użytkownika (ścieżka w ustawieniach), wyszukiwanie po autorze/tytule, STIL i Songlengths. Nic nie jest pobierane bez zgody.
 - **Muzyka w projekcie**: przeciągnij `.sid` do projektu → wpis w mapie pamięci, `!binary`/`.incbin` z pominięciem nagłówka, szablon wywołania init/play w przerwaniu rastra. Relokacja przez sidreloc (zewnętrzny), gdy adres koliduje.

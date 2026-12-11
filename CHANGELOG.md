@@ -25,6 +25,25 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Changed
 
+- Graphics editors: a tool palette with Lucide icons at the left of the
+  canvas (drawing tools, flip, rotate, shift; the map tools of a tile/map
+  project), a compact bar on top (undo, redo, clipboard, grids, zoom,
+  palette) and a properties panel at the right with clearly named colour
+  slots (swatch, name and colour), the 16 C64 colours as swatches, the
+  options of the kind, the character sheet or sprite list and preview, and
+  Live in VICE as its own section. Tooltips name each tool and show its key.
+  Steppers (minus, value, plus) for the animation speed, the tile editor's
+  characters, tiles, map size, zooms, tag and material; segmented controls
+  for modes and views. The animation bar has previous and next frame.
+  Every former button is still there; the chrome follows the theme, the C64
+  colours never do, and laying the controls out allocates nothing per frame.
+- Import dialog: labelled rows (Convert to, Palette, Dither, Fit,
+  Background) that wrap in a narrow window, exact C64 swatches, and only the
+  file's name in the title.
+- SID panel: Tune info, Playback, Voices and Registers in cards; clock, SID
+  model and panning as segmented controls; play and pause, stop and the song
+  buttons as icons with tooltips; "Length unknown" says why.
+
 - The tutorial and help panels, encyclopedia articles and example
   descriptions use the window's proportional font with comfortable line
   height and wrap by their measured width; code, tables and inline code spans

@@ -3618,7 +3618,39 @@ refuses what the C64 cannot show, saying which colours do not fit.
 
 Tools: pencil, line, rectangle and ellipse (also filled), fill, select, copy,
 paste, flip, rotate, colour swap, character and pixel grids, the raster
-overlay, unlimited undo. Palettes: VICE default and Colodore.
+overlay, unlimited undo. Palettes: Pepto, Colodore and VICE.
+
+**Layout of an editor.** Every graphics editor has the same parts:
+
+- **The bar on top**: Undo and Redo, Copy, Paste, Clear and Swap colours, the
+  character grid, the pixel grid and (bitmaps and text screens) the raster
+  lines as toggles, the zoom (Zoom out, Fit with the zoom in use, Zoom in)
+  and the display palette (click for the next one).
+- **The tool palette** at the left of the canvas: the drawing tools as icons
+  (pencil, line, rectangle, filled rectangle, ellipse, filled ellipse, fill,
+  select), then Flip horizontally, Flip vertically and Rotate, then the four
+  Shift arrows; a tile/map project adds the map tools (paint, rectangle,
+  flood, select). Rest the pointer on a tool for its name and key.
+- **The properties panel** at the right: **Colours** lists the colour slots
+  of the asset (for example Background, Multicolour 1, Multicolour 2 and
+  Sprite colour or Char colour), each with its swatch, its colour's name and
+  number. Click a slot, then one of the 16 C64 colours below it; a drawing
+  slot also becomes the pen the left button draws with. In a bitmap the right
+  button on a colour sets the paper. Under the colours are the options of
+  the kind (a sprite's Multicolour, X2, Y2, Overlay, Multiplexer, Add sprite
+  and Remove sprite; a charset's Multicolour; a text screen's mode and font;
+  an FLI picture's view), the character sheet or the sprite list and the
+  preview, and **Live in VICE** with its address. The panel scrolls with the
+  wheel when the window is low.
+- **The animation bar** under a sprite set: the animation (previous, next,
+  new, delete), the frames (previous frame, play and pause, next frame), the
+  speed in PAL frames as a stepper (minus, the value, plus; the wheel over
+  the value steps it too), Ping-pong, and adding and removing frames, above
+  the strip of the frames.
+
+The C64 colours in the canvas, the swatches and the thumbnails are always the
+palette's own; only the chrome around them follows the theme. Nothing is
+drawn while you do not use the editor.
 
 - **Edit data in source** (`Tools > Edit Data at Caret in Graphics Editor`, F4):
   put the caret in a `!byte` block, a C array or BASIC `DATA`, edit it
@@ -3629,7 +3661,9 @@ overlay, unlimited undo. Palettes: VICE default and Colodore.
   JPEG converted to hires or multicolour bitmaps, sprites or text modes, with
   palette matching (Lab colours), dithering (Floyd-Steinberg, Bayer 2, 4, 8,
   none), fit modes (inside, fill and crop, stretch), and an error figure
-  before you apply. Text import needs the character ROM from your VICE.
+  before you apply. The dialog has one labelled row for each choice (Convert
+  to, Palette, Dither, Fit, Background); a row that does not fit goes on in a
+  second line. Text import needs the character ROM from your VICE.
 - **Live edit in VICE:** with a running program, enable `Live in VICE`, give
   an address (or a label of the last build), and each change is written to the
   emulator's memory.
@@ -4224,16 +4258,28 @@ A panel under the editor with three tabs: Player, HVSC, Keyboard. Nothing
 runs, and no audio device is open, until you open a tune or press a key.
 
 **Player.** `File > Open`, the explorer and the recent list open a `.sid` or
-`.mus` file here and start it. The header shows title, author, released,
-format, SID model per chip, clock, number of chips and their addresses,
-songs, speed and the load, init and play addresses. Controls: play and pause,
-stop, previous and next song, a seek bar (click, drag, or Left and Right: 5 s,
-with Shift 30 s), a loop of a fragment (set A and B, then Loop), clock (Auto,
-PAL, NTSC) and SID model (Auto, 6581, 8580) for every chip, per voice mute
-buttons, panning (left, centre, right or the tune's own) and Mono. The decoded
-registers of the shown chip (frequency with the note name, pulse width,
-waveform, ADSR with times, filter) and a per-voice oscilloscope are shown. The
-song length comes from the tune, or from `Songlengths.md5` of your HVSC
+`.mus` file here and start it. The player has four cards:
+
+- **Tune info**: title, author and released, format, SID model per chip,
+  clock, number of chips and their addresses, songs, speed, the load, init
+  and play addresses and the file.
+- **Playback**: play and pause, stop, previous and next song as icon buttons
+  with the song counter between them (their tooltips show the keys of
+  `sid.playPause` and `sid.stop`), Auto-next, the seek bar (click, drag, or
+  Left and Right: 5 s, with Shift 30 s), the length and where it comes from
+  ("Length unknown: no Songlengths database" when neither the tune nor your
+  HVSC folder knows it), the loop of a fragment (set A and B, then the loop
+  toggle), and the clock (Auto, PAL, NTSC) and SID model (Auto, 6581, 8580)
+  as segmented controls for every chip.
+- **Voices**: the chip shown (with several chips), the voice toggles V1 to V3
+  (on: the voice plays), panning (L, C, R or Auto, the tune's own) as a
+  segmented control, and Mono.
+- **Registers**: the decoded registers of the shown chip (frequency with the
+  note name, pulse width, waveform, ADSR with times, filter) and the
+  per-voice oscilloscope; in a narrow panel one of them, with a button to
+  switch.
+
+The song length comes from the tune, or from `Songlengths.md5` of your HVSC
 folder. A tune that needs an FM OPL chip gets a warning (not emulated).
 
 ### 15.2 HVSC browser

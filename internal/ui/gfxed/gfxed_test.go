@@ -93,29 +93,14 @@ func (h *harness) key(name key.Name, mods key.Modifiers) {
 	h.settle()
 }
 
-// button clicks the row button with the given label.
-func (h *harness) button(label string) {
+// button clicks the control with the id, as drawn in the last frame.
+func (h *harness) button(id string) {
 	h.t.Helper()
-	// Buttons are found by drawing: ask the editor for its rows.
-	for _, row := range [][]item{h.ed.toolItems(), h.ed.actionItems(), h.ed.optionItems(), h.ed.kindItems()} {
-		if p, ok := h.find(row, label); ok {
-			h.click(p)
-			return
-		}
+	p, ok := h.ed.itemPoint(id)
+	if !ok {
+		h.t.Fatalf("no control %q", id)
 	}
-	h.t.Fatalf("no button %q", label)
-}
-
-// find returns a point inside the item with the label, laying the rows out
-// as Layout does.
-func (h *harness) find(items []item, label string) (image.Point, bool) {
-	for _, it := range items {
-		if it.label != label {
-			continue
-		}
-		return h.ed.itemPoint(it.id)
-	}
-	return image.Point{}, false
+	h.click(p)
 }
 
 func floatPt(p image.Point) f32.Point { return f32.Pt(float32(p.X), float32(p.Y)) }

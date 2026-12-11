@@ -12,6 +12,7 @@ import (
 // users use as they are, and texts made of placeholders only. Any other
 // message that equals its English text is an untranslated string.
 var sameInPolish = map[string]bool{
+	"gfx_tm_tag_l": true,
 	"task_git":     true,
 	"prgp_trace_n": true, "fth_group": true, "lgo_group": true, "template_comal_hello_title": true, "template_pascal_hello_title": true, "template_durexforth_title": true,
 	"template_rascal_title": true,
@@ -33,7 +34,6 @@ var sameInPolish = map[string]bool{
 	"dbg_reason_irq":              true,
 	"dbg_reason_nmi":              true,
 	"gfx_anim_pingpong":           true,
-	"gfx_anim_stop":               true,
 	"gfx_dither_bayer2":           true,
 	"gfx_dither_bayer4":           true,
 	"gfx_dither_bayer8":           true,
@@ -43,11 +43,7 @@ var sameInPolish = map[string]bool{
 	"gfx_grid_raster":             true,
 	"gfx_imp_sprite":              true,
 	"gfx_imp_sprite_mc":           true,
-	"gfx_pen_mc1":                 true,
-	"gfx_pen_mc2":                 true,
 	"gfx_sprite":                  true,
-	"gfx_sprite_add":              true,
-	"gfx_sprite_remove":           true,
 	"gfx_text_ecm":                true,
 	"memmap_rom_basic":            true,
 	"memmap_rom_kernal":           true,
@@ -175,14 +171,11 @@ var sameInPolish = map[string]bool{
 	"txt_petscii":                 true,
 	"gfx_tm_hires":                true,
 	"gfx_tm_ecm":                  true,
-	"gfx_tm_version":              true,
 	"gfx_fli_mode_afli":           true,
-	"gfx_mux_yscroll":             true,
 	"gfx_imp_afli":                true,
 	"gfx_imp_fli":                 true,
 	"gfx_imp_ifli":                true,
 	"gfx_imp_nufli":               true,
-	"gfx_tm_tag":                  true,
 }
 
 // TestPolishIsTranslated fails for a Polish message equal to its English

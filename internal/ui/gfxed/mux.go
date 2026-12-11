@@ -230,22 +230,6 @@ var colMuxBad = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x50}
 // the warning colour.
 const muxLowCycles = 20
 
-func (e *Editor) muxItems() []item {
-	tr, m := e.tr, &e.mux
-	return []item{
-		{id: "mpal", label: "PAL", on: m.system == gfx.MuxPAL, w: 46, act: func() { e.MuxSetSystem(gfx.MuxPAL) }},
-		{id: "mntsc", label: "NTSC", on: m.system == gfx.MuxNTSC, w: 52, act: func() { e.MuxSetSystem(gfx.MuxNTSC) }},
-		{id: "mbad", label: tr.T("gfx_mux_badlines"), on: !m.noBad, act: func() { m.noBad = !m.noBad; m.gen++; e.rev++ }},
-		{id: "mys", label: tr.TF("gfx_mux_yscroll", map[string]any{"N": m.yscroll}), w: 96, act: func() { e.MuxSetYScroll((m.yscroll + 1) % 8) }},
-		{id: "madd", label: tr.T("gfx_mux_add"), act: func() { e.MuxAdd(e.curSprite, e.muxNextY()) }},
-		{id: "mdel", label: tr.T("gfx_mux_remove"), act: e.MuxRemove},
-		{id: "myd10", label: "−10", w: 36, act: func() { e.MuxMove(-10) }},
-		{id: "myd1", label: "−1", w: 30, act: func() { e.MuxMove(-1) }},
-		{id: "myi1", label: "+1", w: 30, act: func() { e.MuxMove(1) }},
-		{id: "myi10", label: "+10", w: 36, act: func() { e.MuxMove(10) }},
-	}
-}
-
 // muxNextY is the Y a new placement gets: 8 lines below the last one.
 func (e *Editor) muxNextY() int {
 	if n := len(e.mux.places); n > 0 {
@@ -260,9 +244,9 @@ func (e *Editor) layoutMux(gtx layout.Context, th *material.Theme, r image.Recta
 	fill(gtx, r, colPanel())
 	rowH := e.layout.rowH
 	e.muxAnalyse()
-	y := r.Min.Y + 2
-	e.row(gtx, th, r.Min.X+4, y, rowH-2, e.muxItems())
-	y += rowH
+	pad := gtx.Dp(6)
+	e.cMux = e.muxCtls(e.cMux[:0])
+	y := e.flow(gtx, th, image.Rect(r.Min.X+pad, r.Min.Y+pad, r.Max.X-pad, r.Max.Y), ctlH(gtx), e.cMux) + pad
 
 	// The summary.
 	sum := e.tr.T("gfx_mux_empty")

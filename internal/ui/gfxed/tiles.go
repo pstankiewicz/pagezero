@@ -13,12 +13,12 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"pagezero/internal/c64/screen"
 	"pagezero/internal/gfx"
+	"pagezero/internal/ui/icons"
 )
 
 // The tile/map editor works on a gfx.TileMap (a CharPad project): characters,
@@ -1314,123 +1314,233 @@ func (e *Editor) pickMap(x, y int) {
 	e.rev++
 }
 
-// ---- rows ----
+// ---- bars ----
 
-func (e *Editor) tileItems() [][]item {
+// tileCtls appends the bar of a tile/map project: the mode and colour
+// method, the colours, the characters, the tiles, the map, the zooms, the
+// screen frames and the tile operations.
+func (e *Editor) tileCtls(cs []ctl) []ctl {
 	tr, t := e.tr, e.tm
 	mode, method := t.Mode(), t.Method()
 	mw, mh := t.MapSize()
-	tw, th := t.TileSize()
-	row1 := []item{
-		{id: "tmh", label: tr.T("gfx_tm_hires"), on: mode == gfx.TileHires, act: func() { e.setTileMode(gfx.TileHires) }},
-		{id: "tmm", label: tr.T("gfx_tm_multi"), on: mode == gfx.TileMulti, act: func() { e.setTileMode(gfx.TileMulti) }},
-		{id: "tme", label: tr.T("gfx_tm_ecm"), on: mode == gfx.TileECM, act: func() { e.setTileMode(gfx.TileECM) }},
-		{id: "tcg", label: tr.T("gfx_tm_global"), on: method == gfx.ColourGlobal, act: func() { e.setTileMethod(gfx.ColourGlobal) }},
-		{id: "tct", label: tr.T("gfx_tm_per_tile"), on: method == gfx.ColourPerTile, act: func() { e.setTileMethod(gfx.ColourPerTile) }},
-		{id: "tcc", label: tr.T("gfx_tm_per_char"), on: method == gfx.ColourPerChar, act: func() { e.setTileMethod(gfx.ColourPerChar) }},
-		{id: "tver", label: tr.TF("gfx_tm_version", map[string]any{"V": t.Version()}), w: 84, act: e.NextVersion},
+	seg := func(id, l string, s, arg int, on bool, act actFn) ctl {
+		c := b(id, cSeg, icons.None, l, act, arg)
+		c.on, c.seg = on, s
+		return c
 	}
-	row2 := []item{
-		{id: "tcp", label: "<", w: 26, act: func() { e.tiles.char = max(e.tiles.char-1, 0); e.rev++ }},
-		{id: "tcl", label: tr.TF("gfx_tm_char_n", map[string]any{"Cur": e.tiles.char, "N": t.Chars()}), w: 110},
-		{id: "tcn", label: ">", w: 26, act: func() { e.tiles.char = min(e.tiles.char+1, t.Chars()-1); e.rev++ }},
-		{id: "tca", label: tr.T("gfx_tm_add_char"), act: e.AddChar},
-		{id: "tcd", label: tr.T("gfx_tm_del_char"), act: e.DeleteChar},
+	step := func(id, dec, inc string, v, of int, act actFn) ctl {
+		return ctl{id: id, kind: cStep, idDec: dec, idInc: inc, num: v, num2: of, act: act}
 	}
+	ver := b("tver", cButton, icons.None, "CTM v", actTile, 0)
+	ver.num = t.Version()
+	ver.tip = tr.T("gfx_tm_version_tip")
+	cs = append(cs,
+		seg("tmh", tr.T("gfx_tm_hires"), 10, int(gfx.TileHires), mode == gfx.TileHires, actTileMode),
+		seg("tmm", tr.T("gfx_tm_multi"), 10, int(gfx.TileMulti), mode == gfx.TileMulti, actTileMode),
+		seg("tme", tr.T("gfx_tm_ecm"), 10, int(gfx.TileECM), mode == gfx.TileECM, actTileMode),
+		gap(),
+		label(tr.T("gfx_tm_colour_method")),
+		seg("tcg", tr.T("gfx_tm_m_one"), 11, gfx.ColourGlobal, method == gfx.ColourGlobal, actTileMethod),
+		seg("tct", tr.T("gfx_tm_m_tile"), 11, gfx.ColourPerTile, method == gfx.ColourPerTile, actTileMethod),
+		seg("tcc", tr.T("gfx_tm_m_char"), 11, gfx.ColourPerChar, method == gfx.ColourPerChar, actTileMethod),
+		ver,
+		gap(),
+	)
+	// The colours: compact slots, then the 16 colours.
+	cs = e.slotCtls(cs)
+	cs = e.swatchCtls(cs, false)
+	cs = append(cs, ctl{kind: cBreak},
+		label(tr.T("gfx_char")), step("tcl", "tcp", "tcn", e.tiles.char, t.Chars(), actTileChar),
+		tip(b("tca", cIcon, icons.Plus, "", actTile, 1), tr.T("gfx_tm_add_char"), "", 0),
+		tip(b("tcd", cIcon, icons.Trash2, "", actTile, 2), tr.T("gfx_tm_del_char"), "", 0),
+		gap(),
+	)
 	if t.TileSystem() {
-		row2 = append(row2,
-			item{id: "ttp", label: "<", w: 26, act: func() { e.tiles.tile = max(e.tiles.tile-1, 0); e.rev++ }},
-			item{id: "ttl", label: tr.TF("gfx_tm_tile_n", map[string]any{"Cur": e.tiles.tile, "N": t.Tiles(), "W": tw, "H": th}), w: 150},
-			item{id: "ttn", label: ">", w: 26, act: func() { e.tiles.tile = min(e.tiles.tile+1, t.Tiles()-1); e.rev++ }},
-			item{id: "tta", label: tr.T("gfx_tm_add_tile"), act: e.AddTile},
-			item{id: "ttd", label: tr.T("gfx_tm_del_tile"), act: e.DeleteTile})
+		cs = append(cs,
+			label(tr.T("gfx_tm_tile_l")), step("ttl", "ttp", "ttn", e.tiles.tile, t.Tiles(), actTileTile),
+			tip(b("tta", cIcon, icons.Plus, "", actTile, 3), tr.T("gfx_tm_add_tile"), "", 0),
+			tip(b("ttd", cIcon, icons.Trash2, "", actTile, 4), tr.T("gfx_tm_del_tile"), "", 0),
+			gap(),
+		)
 	}
-	row3 := []item{
-		{id: "tmwd", label: tr.T("gfx_tm_w_dec"), act: func() { e.ResizeMap(-1, 0) }},
-		{id: "tmwi", label: tr.T("gfx_tm_w_inc"), act: func() { e.ResizeMap(1, 0) }},
-		{id: "tmhd", label: tr.T("gfx_tm_h_dec"), act: func() { e.ResizeMap(0, -1) }},
-		{id: "tmhi", label: tr.T("gfx_tm_h_inc"), act: func() { e.ResizeMap(0, 1) }},
-		{id: "tmsz", label: tr.TF("gfx_tm_map_n", map[string]any{"W": mw, "H": mh}), w: 110},
-		{id: "tmfill", label: tr.T("gfx_tm_fill"), act: e.FillMap},
-		{id: "tszd", label: "-", w: 26, act: func() { e.SetSheetZoom(e.tiles.sheetZ - 1) }},
-		{id: "tszl", label: tr.TF("gfx_tm_sheet_zoom", map[string]any{"Z": e.tiles.sheetZ}), w: 76},
-		{id: "tszi", label: "+", w: 26, act: func() { e.SetSheetZoom(e.tiles.sheetZ + 1) }},
-		{id: "ttzd", label: "-", w: 26, act: func() { e.SetTileZoom(e.tiles.tileZ - 1) }},
-		{id: "ttzl", label: tr.TF("gfx_tm_tile_zoom", map[string]any{"Z": e.tiles.tileZ}), w: 76},
-		{id: "ttzi", label: "+", w: 26, act: func() { e.SetTileZoom(e.tiles.tileZ + 1) }},
-		{id: "tmzd", label: "-", w: 26, act: func() { e.SetMapZoom(e.tiles.mapZoom - 1) }},
-		{id: "tmzl", label: tr.TF("gfx_tm_zoom", map[string]any{"Z": e.tiles.mapZoom}), w: 90},
-		{id: "tmzi", label: "+", w: 26, act: func() { e.SetMapZoom(e.tiles.mapZoom + 1) }},
-	}
-	row4 := []item{
-		{id: "tmtp", label: tr.T("gfx_tm_tool_paint"), on: e.tiles.mapTool == MapPaint, act: func() { e.SetMapTool(MapPaint) }},
-		{id: "tmtr", label: tr.T("gfx_tm_tool_rect"), on: e.tiles.mapTool == MapRect, act: func() { e.SetMapTool(MapRect) }},
-		{id: "tmtf", label: tr.T("gfx_tm_tool_flood"), on: e.tiles.mapTool == MapFlood, act: func() { e.SetMapTool(MapFlood) }},
-		{id: "tmts", label: tr.T("gfx_tm_tool_select"), on: e.tiles.mapTool == MapSelect, act: func() { e.SetMapTool(MapSelect) }},
-		{id: "tmcp", label: tr.T("gfx_tm_copy"), act: e.CopyMap},
-		{id: "tmps", label: tr.T("gfx_tm_paste"), act: e.PasteMap},
-		{id: "tmf40", label: tr.T("gfx_tm_frame40"), on: e.tiles.frame == 1, act: func() { e.toggleFrame(1) }},
-		{id: "tmf38", label: tr.T("gfx_tm_frame38"), on: e.tiles.frame == 2, act: func() { e.toggleFrame(2) }},
-	}
-	rows := [][]item{row1, row2, row3, row4}
+	cs = append(cs,
+		label(tr.T("gfx_tm_width")), step("tmsw", "tmwd", "tmwi", mw, noNum, actTileMapW),
+		label(tr.T("gfx_tm_height")), step("tmsh", "tmhd", "tmhi", mh, noNum, actTileMapH),
+		tip(b("tmfill", cIcon, icons.PaintBucket, "", actTile, 5), tr.T("gfx_tm_fill"), "", 0),
+		gap(),
+		label(tr.T("gfx_tm_sheet_z")), step("tszl", "tszd", "tszi", e.tiles.sheetZ, noNum, actSheetZoom),
+		label(tr.T("gfx_tm_tile_z")), step("ttzl", "ttzd", "ttzi", e.tiles.tileZ, noNum, actTileZoom),
+		label(tr.T("gfx_tm_map_z")), step("tmzl", "tmzd", "tmzi", e.tiles.mapZoom, noNum, actMapZoom),
+		gap(),
+		tip(b("tmcp", cIcon, icons.Copy, "", actTile, 6), tr.T("gfx_tm_copy_map"), "", 0),
+		tip(b("tmps", cIcon, icons.ClipboardPaste, "", actTile, 7), tr.T("gfx_tm_paste_map"), "", 0),
+		tip(tog(b("tmf40", cButton, icons.Monitor, "40x25", actTile, 8), e.tiles.frame == 1), tr.T("gfx_tm_frame40"), "", 0),
+		tip(tog(b("tmf38", cButton, icons.Monitor, "38x24", actTile, 9), e.tiles.frame == 2), tr.T("gfx_tm_frame38"), "", 0),
+	)
 	if t.TileSystem() {
-		rows = append(rows, []item{
-			{id: "ttcp", label: tr.T("gfx_tm_tile_copy"), act: e.CopyTile},
-			{id: "ttps", label: tr.T("gfx_tm_tile_paste"), act: e.PasteTile},
-			{id: "ttdup", label: tr.T("gfx_tm_tile_dup"), act: e.DuplicateTile},
-			{id: "ttfh", label: tr.T("gfx_tm_tile_fliph"), act: func() { e.FlipTile(true) }},
-			{id: "ttfv", label: tr.T("gfx_tm_tile_flipv"), act: func() { e.FlipTile(false) }},
-			{id: "ttrot", label: tr.T("gfx_tm_tile_rot"), act: func() { e.RotateTile(true) }},
-			{id: "ttrotl", label: tr.T("gfx_tm_tile_rotl"), act: func() { e.RotateTile(false) }},
-			{id: "ttch", label: tr.T("gfx_tm_tile_chars"), on: e.tiles.turnChars, act: func() { e.SetTurnChars(!e.tiles.turnChars) }},
-			{id: "topt", label: tr.T("gfx_tm_optimise"), on: e.OptimisePending(), act: e.OptimiseTiles},
-		})
-	} else {
-		rows = append(rows, []item{{id: "topt", label: tr.T("gfx_tm_optimise"), on: e.OptimisePending(), act: e.OptimiseTiles}})
+		cs = append(cs, gap(),
+			tip(b("ttcp", cIcon, icons.Copy, "", actTile, 10), tr.T("gfx_tm_tile_copy"), "", 0),
+			tip(b("ttps", cIcon, icons.ClipboardPaste, "", actTile, 11), tr.T("gfx_tm_tile_paste"), "", 0),
+			tip(b("ttdup", cIcon, icons.Layers, "", actTile, 12), tr.T("gfx_tm_tile_dup"), "", 0),
+			tip(b("ttfh", cIcon, icons.FlipHorizontal2, "", actTile, 13), tr.T("gfx_tm_tile_fliph"), "", 0),
+			tip(b("ttfv", cIcon, icons.FlipVertical2, "", actTile, 14), tr.T("gfx_tm_tile_flipv"), "", 0),
+			tip(b("ttrot", cIcon, icons.RotateCw, "", actTile, 15), tr.T("gfx_tm_tile_rot"), "", 0),
+			tip(b("ttrotl", cIcon, icons.RotateCcw, "", actTile, 16), tr.T("gfx_tm_tile_rotl"), "", 0),
+			tog(b("ttch", cButton, icons.None, tr.T("gfx_tm_tile_chars"), actTile, 17), e.tiles.turnChars),
+		)
 	}
-	return rows
+	return append(cs, gap(), tog(b("topt", cButton, icons.None, tr.T("gfx_tm_optimise"), actTile, 18), e.OptimisePending()))
 }
 
-// tileTargets are the colours the palette strip assigns in a tile/map
-// project.
-func (e *Editor) tileTargets() []target {
+func actTileMode(e *Editor, m int)   { e.setTileMode(gfx.TileMode(m)) }
+func actTileMethod(e *Editor, m int) { e.setTileMethod(m) }
+func actTileChar(e *Editor, d int) {
+	e.tiles.char = min(max(e.tiles.char+d, 0), e.tm.Chars()-1)
+	e.rev++
+}
+func actTileTile(e *Editor, d int) {
+	e.tiles.tile = min(max(e.tiles.tile+d, 0), e.tm.Tiles()-1)
+	e.rev++
+}
+func actTileMapW(e *Editor, d int) { e.ResizeMap(d, 0) }
+func actTileMapH(e *Editor, d int) { e.ResizeMap(0, d) }
+
+func actSheetZoom(e *Editor, d int) { e.SetSheetZoom(e.tiles.sheetZ + d) }
+func actTileZoom(e *Editor, d int)  { e.SetTileZoom(e.tiles.tileZ + d) }
+func actMapZoom(e *Editor, d int)   { e.SetMapZoom(e.tiles.mapZoom + d) }
+
+func actTile(e *Editor, a int) {
+	switch a {
+	case 0:
+		e.NextVersion()
+	case 1:
+		e.AddChar()
+	case 2:
+		e.DeleteChar()
+	case 3:
+		e.AddTile()
+	case 4:
+		e.DeleteTile()
+	case 5:
+		e.FillMap()
+	case 6:
+		e.CopyMap()
+	case 7:
+		e.PasteMap()
+	case 8:
+		e.toggleFrame(1)
+	case 9:
+		e.toggleFrame(2)
+	case 10:
+		e.CopyTile()
+	case 11:
+		e.PasteTile()
+	case 12:
+		e.DuplicateTile()
+	case 13:
+		e.FlipTile(true)
+	case 14:
+		e.FlipTile(false)
+	case 15:
+		e.RotateTile(true)
+	case 16:
+		e.RotateTile(false)
+	case 17:
+		e.SetTurnChars(!e.tiles.turnChars)
+	case 18:
+		e.OptimiseTiles()
+	}
+}
+
+// layoutTileBars draws the bars of a tile/map project in r: the controls,
+// the row of the tile's name, tag and material and the sizes, and live
+// editing. It returns the bottom.
+func (e *Editor) layoutTileBars(gtx layout.Context, th *material.Theme, r image.Rectangle, h int) int {
+	e.cTile = e.tileCtls(e.cTile[:0])
+	y := e.flow(gtx, th, r, h, e.cTile) + gtx.Dp(4)
+	y = e.layoutTileMeta(gtx, th, image.Rect(r.Min.X, y, r.Max.X, r.Max.Y), h) + gtx.Dp(4)
+	return e.layoutTileLive(gtx, th, image.Rect(r.Min.X, y, r.Max.X, r.Max.Y), h)
+}
+
+// layoutTileLive draws the live editing row of a tile/map project: the
+// characters go to the address, the colours only when asked.
+func (e *Editor) layoutTileLive(gtx layout.Context, th *material.Theme, r image.Rectangle, h int) int {
+	if !e.addrFed {
+		if e.LiveAddr >= 0 {
+			e.addrEd.SetText(formatAddr(e.LiveAddr))
+		}
+		e.scrEd.SetText(formatAddr(e.ScreenAddr))
+		e.addrFed = true
+	}
+	tr := e.tr
+	state := label(tr.T("gfx_live_off"))
+	if e.Live {
+		state.label = tr.T("gfx_live_active")
+	}
+	e.cLive = append(e.cLive[:0],
+		tip(tog(b("live", cButton, icons.Monitor, tr.T("gfx_live"), actLive, 0), e.Live), tr.T("gfx_live_tip"), "", 0), state)
+	x := r.Min.X
+	for i := range e.cLive {
+		w := e.ctlW(gtx, th, &e.cLive[i])
+		e.drawCtl(gtx, th, image.Rect(x, r.Min.Y, x+w, r.Min.Y+h), &e.cLive[i])
+		x += w + gtx.Dp(8)
+	}
+	y := r.Min.Y
+	next := func(w int) {
+		if x > r.Min.X && x+w > r.Max.X {
+			x, y = r.Min.X, y+h+gtx.Dp(4)
+		}
+	}
+	lw := e.textW(gtx, th, tr.T("gfx_live_addr"), ctlSp) + gtx.Dp(8)
+	next(lw + gtx.Dp(110))
+	e.field(gtx, th, x, x+lw+gtx.Dp(110), y, h, tr.T("gfx_live_addr"), &e.addrEd, tr.T("gfx_live_addr_hint"))
+	x += lw + gtx.Dp(110) + gtx.Dp(12)
+	col := tog(b("livecol", cButton, icons.Palette, tr.T("gfx_live_colours"), actLive, 1), e.tiles.liveColours)
+	cw := e.ctlW(gtx, th, &col)
+	next(cw)
+	e.cLive = append(e.cLive, col)
+	e.drawCtl(gtx, th, image.Rect(x, y, x+cw, y+h), &e.cLive[len(e.cLive)-1])
+	x += cw + gtx.Dp(8)
+	lw = e.textW(gtx, th, tr.T("gfx_live_colour_addr"), ctlSp) + gtx.Dp(8)
+	next(lw + gtx.Dp(90))
+	e.field(gtx, th, x, x+lw+gtx.Dp(90), y, h, tr.T("gfx_live_colour_addr"), &e.scrEd, "")
+	x += lw + gtx.Dp(90) + gtx.Dp(12)
+	hw := e.textW(gtx, th, tr.T("gfx_live_tiles_hint"), ctlSp)
+	next(min(hw, r.Dx()))
+	text(gtx, th, tr.T("gfx_live_tiles_hint"), image.Pt(x, y+(h-gtx.Sp(14))/2), colDim(), ctlSp)
+	return y + h
+}
+
+// tileTargets appends the colour slots of a tile/map project.
+func (e *Editor) tileTargets(ts []target) []target {
 	tr, t := e.tr, e.tm
 	multi := e.tiles.charMulti(t)
-	proj := func(i int, id string, pen int) target {
-		return target{label: tileColourName(tr, id), pen: pen,
-			get: func() int { return int(t.Colours()[i]) },
-			set: func(c int) error { col := t.Colours(); col[i] = uint8(c); return t.SetColours(col) }}
+	add := func(label string, pen int, what slotKind, idx int) {
+		ts = append(ts, target{label: label, num: noNum, pen: pen, what: what, idx: idx})
 	}
-	out := []target{proj(gfx.TileBg1, "gfx_tm_bg1", 0)}
+	add(tileColourName(tr, "gfx_tm_bg1"), 0, sTileProj, gfx.TileBg1)
 	if t.Mode() != gfx.TileHires {
-		out = append(out, proj(gfx.TileMC1, "gfx_tm_mc1", 1), proj(gfx.TileMC2, "gfx_tm_mc2", 2))
+		add(tileColourName(tr, "gfx_tm_mc1"), 1, sTileProj, gfx.TileMC1)
+		add(tileColourName(tr, "gfx_tm_mc2"), 2, sTileProj, gfx.TileMC2)
 	}
 	if t.Mode() == gfx.TileECM {
-		out = append(out, proj(gfx.TileBg4, "gfx_tm_bg4", -1))
+		add(tileColourName(tr, "gfx_tm_bg4"), -1, sTileProj, gfx.TileBg4)
 	}
-	ch := e.tiles.char
 	charPen := 1
 	if multi {
 		charPen = 3
 	}
 	switch {
 	case t.Method() == gfx.ColourPerChar && t.Version() >= 5:
-		out = append(out, target{label: tr.T("gfx_tm_char_colour"), pen: charPen,
-			get: func() int { return int(t.CharAttr(ch) & 15) },
-			set: func(c int) error { return t.SetCharAttr(ch, t.CharAttr(ch)&0xF0|byte(c)) }})
+		add(tr.T("gfx_tm_char_colour"), charPen, sTileCharAttr, 0)
 	case t.Method() == gfx.ColourPerChar:
-		out = append(out, target{label: tr.T("gfx_tm_cell_colour"), pen: charPen,
-			get: func() int { return e.tiles.cellColour },
-			set: func(c int) error { e.tiles.cellColour = c; return nil }})
+		add(tr.T("gfx_tm_cell_colour"), charPen, sTileCell, 0)
 	case t.Method() == gfx.ColourPerTile:
-		tile := e.tiles.tile
-		out = append(out, target{label: tr.T("gfx_tm_tile_colour"), pen: charPen,
-			get: func() int { return t.TileColour(tile) },
-			set: func(c int) error { return t.SetTileColour(tile, c) }})
+		add(tr.T("gfx_tm_tile_colour"), charPen, sTileTile, 0)
 	default:
-		out = append(out, proj(gfx.TileChar, "gfx_tm_char_colour", charPen))
+		add(tileColourName(tr, "gfx_tm_char_colour"), charPen, sTileProj, gfx.TileChar)
 	}
-	return out
+	return ts
 }
 
 // dragRect is the rectangle of cells between two corner cells, both included.
@@ -1590,10 +1700,29 @@ func (e *Editor) SetTileName(name string) {
 	e.assign(func() error { return e.tm.SetTileName(i, name) })
 }
 
-// layoutTileMeta draws the row of the name, tag and material.
-func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int) {
+// layoutTileMeta draws the row of the tile's name and tag, the character's
+// material and the sizes of the map and the tiles in r, wrapping when the
+// row is too narrow. It returns the bottom.
+func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, r image.Rectangle, h int) int {
 	t, tm := &e.tiles, e.tm
-	x := 4
+	x, y := r.Min.X, r.Min.Y
+	gap := gtx.Dp(12)
+	next := func(w int) {
+		if x > r.Min.X && x+w > r.Max.X {
+			x, y = r.Min.X, y+h+gtx.Dp(4)
+		}
+	}
+	// stepper draws a label and a stepper; it returns nothing.
+	stepper := func(c ctl, name string) {
+		lw := e.textW(gtx, th, name, ctlSp) + gtx.Dp(6)
+		w := e.ctlW(gtx, th, &c)
+		next(lw + w)
+		text(gtx, th, name, image.Pt(x, y+(h-gtx.Sp(14))/2), colDim(), ctlSp)
+		e.cMeta = append(e.cMeta, c)
+		e.drawCtl(gtx, th, image.Rect(x+lw, y, x+lw+w, y+h), &e.cMeta[len(e.cMeta)-1])
+		x += lw + w + gap
+	}
+	e.cMeta = e.cMeta[:0]
 	if tm.TileSystem() {
 		// The text follows the model until the user types in it.
 		if !t.nameInit || t.nameTile != t.tile || (t.nameRev != e.rev && !gtx.Focused(&t.nameEd)) {
@@ -1610,24 +1739,13 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 				t.nameRev = e.rev
 			}
 		}
-		text(gtx, th, e.tr.T("gfx_tm_name"), image.Pt(x, y+3), colDim(), 12)
-		x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_name")))*7 + 8))
-		box := image.Rect(x, y, x+gtx.Dp(170), y+h)
-		e.editorBox(gtx, th, box, &t.nameEd, e.tr.T("gfx_tm_name_hint"))
-		x = box.Max.X + gtx.Dp(8)
-		tag := int(tm.TileTag(t.tile))
-		x = e.row(gtx, th, x, y, h, []item{
-			{id: "ttagd", label: "-", w: 26, act: func() { e.SetTileTag(tag - 1) }},
-			{id: "ttag", label: e.tr.TF("gfx_tm_tag", map[string]any{"N": tag}), w: 80},
-			{id: "ttagi", label: "+", w: 26, act: func() { e.SetTileTag(tag + 1) }},
-		}) + gtx.Dp(8)
+		lw := e.textW(gtx, th, e.tr.T("gfx_tm_name"), ctlSp) + gtx.Dp(8)
+		next(lw + gtx.Dp(170))
+		e.field(gtx, th, x, x+lw+gtx.Dp(170), y, h, e.tr.T("gfx_tm_name"), &t.nameEd, e.tr.T("gfx_tm_name_hint"))
+		x += lw + gtx.Dp(170) + gap
+		stepper(ctl{id: "ttag", kind: cStep, idDec: "ttagd", idInc: "ttagi", num: int(tm.TileTag(t.tile)), num2: noNum, act: actTileTag}, e.tr.T("gfx_tm_tag_l"))
 	}
-	mat := int(tm.CharAttr(t.char) >> 4)
-	x = e.row(gtx, th, x, y, h, []item{
-		{id: "tmatd", label: "-", w: 26, act: func() { e.SetCharMaterial(mat - 1) }},
-		{id: "tmat", label: e.tr.TF("gfx_tm_material", map[string]any{"N": mat}), w: 110},
-		{id: "tmati", label: "+", w: 26, act: func() { e.SetCharMaterial(mat + 1) }},
-	}) + gtx.Dp(8)
+	stepper(ctl{id: "tmat", kind: cStep, idDec: "tmatd", idInc: "tmati", num: int(tm.CharAttr(t.char) >> 4), num2: noNum, act: actTileMaterial}, e.tr.T("gfx_tm_material_l"))
 
 	// The size of the map, typed as WxH.
 	mw, mh := tm.MapSize()
@@ -1649,16 +1767,15 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 			t.sizeRev = -1
 		}
 	}
-	text(gtx, th, e.tr.T("gfx_tm_map_size"), image.Pt(x, y+3), colDim(), 12)
-	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_map_size")))*7 + 8))
-	box := image.Rect(x, y, x+gtx.Dp(90), y+h)
-	e.editorBox(gtx, th, box, &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	lw := e.textW(gtx, th, e.tr.T("gfx_tm_map_size"), ctlSp) + gtx.Dp(8)
+	next(lw + gtx.Dp(90))
+	e.field(gtx, th, x, x+lw+gtx.Dp(90), y, h, e.tr.T("gfx_tm_map_size"), &t.sizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	x += lw + gtx.Dp(90) + gap
 	if !tm.TileSystem() {
-		return
+		return y + h
 	}
 
 	// The size of the tiles, typed as WxH: Enter asks, Enter again changes.
-	x = box.Max.X + gtx.Dp(12)
 	tw, thh := tm.TileSize()
 	if !t.tsizeInit || (t.tsizeRev != e.rev && !gtx.Focused(&t.tsizeEd)) {
 		t.tsizeInit, t.tsizeRev = true, e.rev
@@ -1678,10 +1795,14 @@ func (e *Editor) layoutTileMeta(gtx layout.Context, th *material.Theme, y, h int
 			t.tsizeRev = -1
 		}
 	}
-	text(gtx, th, e.tr.T("gfx_tm_tile_size"), image.Pt(x, y+3), colDim(), 12)
-	x += gtx.Dp(unit.Dp(len([]rune(e.tr.T("gfx_tm_tile_size")))*7 + 8))
-	e.editorBox(gtx, th, image.Rect(x, y, x+gtx.Dp(70), y+h), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	lw = e.textW(gtx, th, e.tr.T("gfx_tm_tile_size"), ctlSp) + gtx.Dp(8)
+	next(lw + gtx.Dp(70))
+	e.field(gtx, th, x, x+lw+gtx.Dp(70), y, h, e.tr.T("gfx_tm_tile_size"), &t.tsizeEd, e.tr.T("gfx_tm_map_size_hint"))
+	return y + h
 }
+
+func actTileTag(e *Editor, d int)      { e.SetTileTag(int(e.tm.TileTag(e.tiles.tile)) + d) }
+func actTileMaterial(e *Editor, d int) { e.SetCharMaterial(int(e.tm.CharAttr(e.tiles.char)>>4) + d) }
 
 // parseMapSize reads "WxH" (or "W x H", "WXH", "W*H") with W and H from 1 to
 // 9999.

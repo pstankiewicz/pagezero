@@ -21,9 +21,9 @@ func TestSetTranslatorRewordsEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	label := func() string {
-		for _, it := range ed.toolItems() {
-			if it.id == "undo" {
-				return it.label
+		for _, c := range ed.topBar(nil) {
+			if c.id == "undo" {
+				return c.tip
 			}
 		}
 		return ""
