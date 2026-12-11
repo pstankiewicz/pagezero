@@ -46,7 +46,7 @@ func (s *state) layoutWatch(pp *dockPainter, r image.Rectangle, snap *ide.Snapsh
 	rows := snap.Watches
 	list := s.ctl.Watches.List()
 	if len(list) == 0 {
-		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_watch_empty"), emptyBtn{act: actWatchAdd, key: "dbg_act_watch_add", icon: icons.Plus})
+		s.layoutEmpty(pp, r, icons.Eye, s.tr.T("dbg_watch_empty"), emptyBtn{act: actWatchAdd, icon: icons.Plus})
 		return
 	}
 	top := min(d.top[tabWatch], max(len(list)-dockRows, 0))

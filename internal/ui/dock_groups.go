@@ -46,53 +46,50 @@ const (
 	numGroups
 )
 
-// groupDef is a group: the i18n key of its name, its icon and its panels in
-// order.
+// groupDef is a group: its icon and its panels in order.
 type groupDef struct {
-	key    string
 	icon   icons.Icon
 	panels []dockTab
 }
 
 var dockGroups = [numGroups]groupDef{
-	grpCPU:       {"dbg_group_cpu", icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabLocals, tabVars, tabWatch}},
-	grpMemory:    {"dbg_group_memory", icons.MemoryStick, []dockTab{tabMemory, tabScreen, tabGfx, tabHeat}},
-	grpChips:     {"dbg_group_chips", icons.CircuitBoard, []dockTab{tabIO, tabSID, tabVIC}},
-	grpProfiling: {"dbg_group_profiling", icons.Gauge, []dockTab{tabProfile, tabTimeline, tabCoverage}},
-	grpTime:      {"dbg_group_time", icons.History, []dockTab{tabHistory, tabRewind, tabSnapshots}},
-	grpPoints:    {"dbg_group_points", icons.CircleDot, []dockTab{tabPoints}},
+	grpCPU:       {icons.Cpu, []dockTab{tabRegs, tabStack, tabDisasm, tabLocals, tabVars, tabWatch}},
+	grpMemory:    {icons.MemoryStick, []dockTab{tabMemory, tabScreen, tabGfx, tabHeat}},
+	grpChips:     {icons.CircuitBoard, []dockTab{tabIO, tabSID, tabVIC}},
+	grpProfiling: {icons.Gauge, []dockTab{tabProfile, tabTimeline, tabCoverage}},
+	grpTime:      {icons.History, []dockTab{tabHistory, tabRewind, tabSnapshots}},
+	grpPoints:    {icons.CircleDot, []dockTab{tabPoints}},
 }
 
-// panelDef is a panel: a stable name (the session file, the tutorials), the
-// i18n key of its title, its command and the icon of its empty state.
+// panelDef is a panel: a stable name (the session file, the tutorials),
+// its command and the icon of its empty state.
 type panelDef struct {
 	id   string
-	key  string
 	cmd  ide.Command
 	icon icons.Icon
 }
 
 var panelDefs = [numTabs]panelDef{
-	tabRegs:      {"regs", "dbg_tab_regs", ide.CmdPanelRegs, icons.Cpu},
-	tabStack:     {"stack", "dbg_tab_stack", ide.CmdPanelStack, icons.Layers},
-	tabDisasm:    {"disasm", "dbg_tab_disasm", ide.CmdPanelDisasm, icons.List},
-	tabLocals:    {"locals", "dbg_tab_locals", ide.CmdPanelLocals, icons.List},
-	tabVars:      {"vars", "dbg_tab_vars", ide.CmdPanelVars, icons.List},
-	tabWatch:     {"watch", "dbg_tab_watch", ide.CmdPanelWatch, icons.Eye},
-	tabMemory:    {"memory", "dbg_tab_memory", ide.CmdPanelMemory, icons.MemoryStick},
-	tabScreen:    {"screen", "dbg_tab_screen", ide.CmdPanelScreen, icons.Monitor},
-	tabGfx:       {"gfx", "dbg_tab_gfx", ide.CmdPanelGfx, icons.Image},
-	tabHeat:      {"heat", "dbg_tab_heat", ide.CmdPanelHeat, icons.Grid3x3},
-	tabIO:        {"io", "dbg_tab_io", ide.CmdPanelIO, icons.CircuitBoard},
-	tabSID:       {"sid", "dbg_tab_sid", ide.CmdPanelSID, icons.Music},
-	tabVIC:       {"vic", "dbg_tab_vic", ide.CmdPanelVIC, icons.Monitor},
-	tabProfile:   {"profile", "dbg_tab_profile", ide.CmdPanelProfile, icons.Gauge},
-	tabTimeline:  {"timeline", "dbg_tab_timeline", ide.CmdPanelTimeline, icons.Gauge},
-	tabCoverage:  {"coverage", "dbg_tab_coverage", ide.CmdPanelCoverage, icons.CircleCheck},
-	tabHistory:   {"history", "dbg_tab_history", ide.CmdPanelHistory, icons.History},
-	tabRewind:    {"rewind", "dbg_tab_rewind", ide.CmdPanelRewind, icons.Rewind},
-	tabSnapshots: {"snapshots", "dbg_tab_snapshots", ide.CmdPanelSnapshots, icons.Camera},
-	tabPoints:    {"points", "dbg_tab_points", ide.CmdPanelPoints, icons.CircleDot},
+	tabRegs:      {"regs", ide.CmdPanelRegs, icons.Cpu},
+	tabStack:     {"stack", ide.CmdPanelStack, icons.Layers},
+	tabDisasm:    {"disasm", ide.CmdPanelDisasm, icons.List},
+	tabLocals:    {"locals", ide.CmdPanelLocals, icons.List},
+	tabVars:      {"vars", ide.CmdPanelVars, icons.List},
+	tabWatch:     {"watch", ide.CmdPanelWatch, icons.Eye},
+	tabMemory:    {"memory", ide.CmdPanelMemory, icons.MemoryStick},
+	tabScreen:    {"screen", ide.CmdPanelScreen, icons.Monitor},
+	tabGfx:       {"gfx", ide.CmdPanelGfx, icons.Image},
+	tabHeat:      {"heat", ide.CmdPanelHeat, icons.Grid3x3},
+	tabIO:        {"io", ide.CmdPanelIO, icons.CircuitBoard},
+	tabSID:       {"sid", ide.CmdPanelSID, icons.Music},
+	tabVIC:       {"vic", ide.CmdPanelVIC, icons.Monitor},
+	tabProfile:   {"profile", ide.CmdPanelProfile, icons.Gauge},
+	tabTimeline:  {"timeline", ide.CmdPanelTimeline, icons.Gauge},
+	tabCoverage:  {"coverage", ide.CmdPanelCoverage, icons.CircleCheck},
+	tabHistory:   {"history", ide.CmdPanelHistory, icons.History},
+	tabRewind:    {"rewind", ide.CmdPanelRewind, icons.Rewind},
+	tabSnapshots: {"snapshots", ide.CmdPanelSnapshots, icons.Camera},
+	tabPoints:    {"points", ide.CmdPanelPoints, icons.CircleDot},
 }
 
 // panelGroup is the group of each panel.
@@ -125,12 +122,93 @@ func panelOfCommand(c ide.Command) (dockTab, bool) {
 	return 0, false
 }
 
-// panelName is the translated title of a panel. The keys are literals in
-// panelDefs.
-func (s *state) panelName(t dockTab) string { return s.tr.T(panelDefs[t].key) }
+// panelName is the translated title of a panel. Every message is named by
+// a literal, so the translation checks can see it is used.
+func (s *state) panelName(t dockTab) string {
+	switch t {
+	case tabRegs:
+		return s.tr.T("dbg_tab_regs")
+	case tabStack:
+		return s.tr.T("dbg_tab_stack")
+	case tabDisasm:
+		return s.tr.T("dbg_tab_disasm")
+	case tabLocals:
+		return s.tr.T("dbg_tab_locals")
+	case tabVars:
+		return s.tr.T("dbg_tab_vars")
+	case tabWatch:
+		return s.tr.T("dbg_tab_watch")
+	case tabMemory:
+		return s.tr.T("dbg_tab_memory")
+	case tabScreen:
+		return s.tr.T("dbg_tab_screen")
+	case tabGfx:
+		return s.tr.T("dbg_tab_gfx")
+	case tabHeat:
+		return s.tr.T("dbg_tab_heat")
+	case tabIO:
+		return s.tr.T("dbg_tab_io")
+	case tabSID:
+		return s.tr.T("dbg_tab_sid")
+	case tabVIC:
+		return s.tr.T("dbg_tab_vic")
+	case tabProfile:
+		return s.tr.T("dbg_tab_profile")
+	case tabTimeline:
+		return s.tr.T("dbg_tab_timeline")
+	case tabCoverage:
+		return s.tr.T("dbg_tab_coverage")
+	case tabHistory:
+		return s.tr.T("dbg_tab_history")
+	case tabRewind:
+		return s.tr.T("dbg_tab_rewind")
+	case tabSnapshots:
+		return s.tr.T("dbg_tab_snapshots")
+	}
+	return s.tr.T("dbg_tab_points")
+}
 
 // groupName is the translated name of a group.
-func (s *state) groupName(g dockGroup) string { return s.tr.T(dockGroups[g].key) }
+func (s *state) groupName(g dockGroup) string {
+	switch g {
+	case grpCPU:
+		return s.tr.T("dbg_group_cpu")
+	case grpMemory:
+		return s.tr.T("dbg_group_memory")
+	case grpChips:
+		return s.tr.T("dbg_group_chips")
+	case grpProfiling:
+		return s.tr.T("dbg_group_profiling")
+	case grpTime:
+		return s.tr.T("dbg_group_time")
+	}
+	return s.tr.T("dbg_group_points")
+}
+
+// actLabel is the translated label of a panel action.
+func (s *state) actLabel(id actID) string {
+	switch id {
+	case actDisasmGoto, actMemGoto:
+		return s.tr.T("dbg_act_goto")
+	case actDisasmPC:
+		return s.tr.T("dbg_act_pc")
+	case actWatchAdd:
+		return s.tr.T("dbg_act_watch_add")
+	case actPointAdd:
+		return s.tr.T("dbg_act_point_add")
+	case actSnapSave:
+		return s.tr.T("dbg_act_snap_save")
+	case actHeatFade:
+		return s.tr.T("dbg_heat_fade")
+	case actHeatReset:
+		return s.tr.T("dbg_heat_reset")
+	case actDebug:
+		return s.tr.T("dbg_act_debug")
+	case actPause:
+		return s.tr.T("dbg_act_pause")
+	}
+	return ""
+}
 
 // groupOn reports whether a group has a panel the project's machine has.
 func (s *state) groupOn(g dockGroup) bool {
@@ -528,7 +606,7 @@ func (s *state) panelTabW(gtx layout.Context, t dockTab) int {
 
 // actSpec is the button of a panel action.
 func (s *state) actSpec(a dockAct) btnSpec {
-	b := btnSpec{label: s.tr.T(a.key), icon: a.icon, size: kit.Small, variant: kit.Ghost, off: !a.enabled, on: a.on, textSp: dockChromeSp}
+	b := btnSpec{label: s.actLabel(a.id), icon: a.icon, size: kit.Small, variant: kit.Ghost, off: !a.enabled, on: a.on, textSp: dockChromeSp}
 	if a.toggle {
 		b.variant = kit.Toggle
 	}
@@ -716,7 +794,7 @@ func (s *state) layoutMoreMenu(pp *dockPainter, width, height int) {
 		case it.sep:
 			h += sepH
 		case it.act >= 0:
-			w = max(w, s.textW(gtx, s.tr.T(d.acts[it.act].key), dockChromeSp)+gtx.Dp(40))
+			w = max(w, s.textW(gtx, s.actLabel(d.acts[it.act].id), dockChromeSp)+gtx.Dp(40))
 			h += rowH
 		default:
 			w = max(w, s.textW(gtx, s.panelName(it.tab), dockChromeSp)+gtx.Dp(32)+s.badgeW(gtx, s.panelCount(it.tab)))
@@ -753,7 +831,7 @@ func (s *state) layoutMoreMenu(pp *dockPainter, width, height int) {
 		fg := t.Text
 		if it.act >= 0 {
 			a := d.acts[it.act]
-			label = s.tr.T(a.key)
+			label = s.actLabel(a.id)
 			if !enabled {
 				fg = t.TextDisabled
 			}
@@ -800,7 +878,6 @@ const (
 // dockAct is an action of the panel row.
 type dockAct struct {
 	id      actID
-	key     string // i18n key of the label
 	icon    icons.Icon
 	enabled bool
 	toggle  bool // drawn as a toggle, on when on is set
@@ -815,20 +892,20 @@ func (s *state) panelActs(t dockTab, dst []dockAct) []dockAct {
 	switch t {
 	case tabDisasm:
 		dst = append(dst,
-			dockAct{id: actDisasmGoto, key: "dbg_act_goto", icon: icons.Search, enabled: stopped},
-			dockAct{id: actDisasmPC, key: "dbg_act_pc", icon: icons.ArrowRightToLine, enabled: stopped && d.disAt})
+			dockAct{id: actDisasmGoto, icon: icons.Search, enabled: stopped},
+			dockAct{id: actDisasmPC, icon: icons.ArrowRightToLine, enabled: stopped && d.disAt})
 	case tabMemory:
-		dst = append(dst, dockAct{id: actMemGoto, key: "dbg_act_goto", icon: icons.Search, enabled: live})
+		dst = append(dst, dockAct{id: actMemGoto, icon: icons.Search, enabled: live})
 	case tabWatch:
-		dst = append(dst, dockAct{id: actWatchAdd, key: "dbg_act_watch_add", icon: icons.Plus, enabled: live})
+		dst = append(dst, dockAct{id: actWatchAdd, icon: icons.Plus, enabled: live})
 	case tabPoints:
-		dst = append(dst, dockAct{id: actPointAdd, key: "dbg_act_point_add", icon: icons.Plus, enabled: stopped})
+		dst = append(dst, dockAct{id: actPointAdd, icon: icons.Plus, enabled: stopped})
 	case tabSnapshots:
-		dst = append(dst, dockAct{id: actSnapSave, key: "dbg_act_snap_save", icon: icons.Camera, enabled: live})
+		dst = append(dst, dockAct{id: actSnapSave, icon: icons.Camera, enabled: live})
 	case tabHeat:
 		dst = append(dst,
-			dockAct{id: actHeatFade, key: "dbg_heat_fade", icon: icons.Eye, enabled: live, toggle: true, on: d.hg.heatFade},
-			dockAct{id: actHeatReset, key: "dbg_heat_reset", icon: icons.RotateCcw, enabled: stopped})
+			dockAct{id: actHeatFade, icon: icons.Eye, enabled: live, toggle: true, on: d.hg.heatFade},
+			dockAct{id: actHeatReset, icon: icons.RotateCcw, enabled: stopped})
 	}
 	return dst
 }

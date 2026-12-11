@@ -35,10 +35,10 @@ func TestHistoryTabReadsOnlyWhenShownAndOncePerStop(t *testing.T) {
 	}
 	var hit func()
 	for _, z := range r.s.dbg.zones {
-		// The second history row: below the tab strip, the registers' width
-		// from the left, two rows down (the first is the heading).
-		stripH := r.s.dbg.rowH + 2
-		if z.r.Min.Y == stripH+2*r.s.dbg.rowH && z.r.Min.X > 30*r.s.dbg.cw {
+		// The second history row: below the group and panel rows, right of
+		// the registers, two rows down (the first is the heading).
+		top := r.s.dbg.bodyTop() + r.s.dbg.metric.Dp(2)
+		if z.r.Min.Y == top+2*r.s.dbg.rowH && z.r.Min.X > 30*r.s.dbg.cw {
 			hit = z.act
 		}
 	}

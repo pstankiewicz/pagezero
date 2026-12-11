@@ -25,7 +25,6 @@ type emptyText struct {
 // emptyBtn is the button of an empty state; act actNone for none.
 type emptyBtn struct {
 	act  actID
-	key  string // i18n key of the label
 	icon icons.Icon
 }
 
@@ -45,7 +44,7 @@ func (s *state) layoutEmpty(pp *dockPainter, r image.Rectangle, ic icons.Icon, t
 	var bs btnSpec
 	bw := 0
 	if b.act != actNone {
-		bs = btnSpec{label: s.tr.T(b.key), icon: b.icon, size: kit.Small, textSp: dockChromeSp}
+		bs = btnSpec{label: s.actLabel(b.act), icon: b.icon, size: kit.Small, textSp: dockChromeSp}
 		bw = s.btnW(gtx, bs)
 		h += gtx.Dp(10) + kit.Height(gtx, kit.Small)
 	}
@@ -108,7 +107,7 @@ func (c *emptyText) set(key, arg, text string) string {
 // emptyRunning is the state of a panel while the program runs: it fills in
 // at the next stop; Pause stops it.
 func (s *state) emptyRunning(pp *dockPainter, r image.Rectangle) {
-	s.layoutEmpty(pp, r, icons.Play, s.tr.T("dbg_running"), emptyBtn{act: actPause, key: "dbg_act_pause", icon: icons.Pause})
+	s.layoutEmpty(pp, r, icons.Play, s.tr.T("dbg_running"), emptyBtn{act: actPause, icon: icons.Pause})
 }
 
 // emptyNoSession is a panel of a dock kept after its session: it needs a
@@ -121,7 +120,7 @@ func (s *state) emptyNoSession(pp *dockPainter, r image.Rectangle) {
 		c.set("dbg_empty_session", name, s.tr.TF("dbg_empty_session", map[string]any{"Panel": name}))
 	}
 	text := c.text
-	s.layoutEmpty(pp, r, panelDefs[d.tab].icon, text, emptyBtn{act: actDebug, key: "dbg_act_debug", icon: icons.Bug})
+	s.layoutEmpty(pp, r, panelDefs[d.tab].icon, text, emptyBtn{act: actDebug, icon: icons.Bug})
 }
 
 // emptyPoints is the Breakpoints panel without breakpoints, watchpoints or
@@ -138,7 +137,7 @@ func (s *state) emptyPoints(pp *dockPainter, r image.Rectangle) {
 		}
 	}
 	text := c.text
-	s.layoutEmpty(pp, r, icons.CircleDot, text, emptyBtn{act: actPointAdd, key: "dbg_act_point_add", icon: icons.Plus})
+	s.layoutEmpty(pp, r, icons.CircleDot, text, emptyBtn{act: actPointAdd, icon: icons.Plus})
 }
 
 // emptySnapshots is the Snapshots panel without snapshots; it names the
@@ -155,5 +154,5 @@ func (s *state) emptySnapshots(pp *dockPainter, r image.Rectangle) {
 		}
 	}
 	text := c.text
-	s.layoutEmpty(pp, r, icons.Camera, text, emptyBtn{act: actSnapSave, key: "dbg_act_snap_save", icon: icons.Camera})
+	s.layoutEmpty(pp, r, icons.Camera, text, emptyBtn{act: actSnapSave, icon: icons.Camera})
 }
