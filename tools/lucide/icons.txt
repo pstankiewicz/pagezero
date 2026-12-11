@@ -87,3 +87,27 @@ gauge
 history
 circuit-board
 camera
+
+# Graphics editors and the SID panel
+slash
+square-dashed
+arrow-left
+arrow-right
+arrow-up
+arrow-down
+undo-2
+redo-2
+clipboard-paste
+arrow-left-right
+grid-2x2
+scan-line
+maximize
+skip-back
+skip-forward
+step-forward
+repeat
+repeat-2
+film
+palette
+stretch-horizontal
+stretch-vertical
