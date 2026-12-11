@@ -141,9 +141,8 @@ func shootExample(e examples.Example, wait time.Duration, name string) error {
 
 // noShot lists the examples that get no picture, with the reason.
 var noShot = map[string]string{
-	"x16-vera-text":  "x16emu has no screenshot option; its GIF shows the ROM banner and logo around the program's line",
-	"basic-sound":    "a sound program: the screen stays empty",
-	"random-numbers": "the SID noise does not run under the dummy sound device, the screen stays empty",
+	"x16-vera-text": "x16emu has no screenshot option; its GIF shows the ROM banner and logo around the program's line",
+	"basic-sound":   "a sound program: the screen stays empty",
 }
 
 // waits are the examples that need longer than the default to show their

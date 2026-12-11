@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"pagezero/internal/build"
+	"pagezero/internal/build/builtin"
 	"pagezero/internal/examples"
 	"pagezero/internal/guest"
 	"pagezero/internal/lang/comal"
@@ -95,5 +97,53 @@ func TestComalExampleInVICE(t *testing.T) {
 	}
 	if strings.Contains(low, "illegal") || strings.Contains(low, "error") {
 		t.Errorf("COMAL reported an error")
+	}
+}
+
+// The random-numbers example fills the screen with characters from the noise
+// of SID voice 3; with the dummy sound device the oscillator must run all the
+// same.
+func TestRandomNumbersExampleInVICE(t *testing.T) {
+	if os.Getenv("PAGEZERO_VICE_TESTS") != "1" {
+		t.Skip("set PAGEZERO_VICE_TESTS=1 to run against a real VICE")
+	}
+	m := machine.Default()
+	exe, err := exec.LookPath(vice.ExeName(m.ViceBinary))
+	if err != nil {
+		t.Skipf("%s is not on PATH", m.ViceBinary)
+	}
+	exe, _ = filepath.Abs(exe)
+	p := extract(t, "random-numbers")
+	opts := build.Options{Settings: defaultSettings(), Compilers: builtin.Compilers(), Trusted: true}
+	res, err := build.Build(context.Background(), p, "main", opts)
+	if err != nil || !res.OK {
+		t.Fatalf("build: %v %+v", err, res)
+	}
+	cfg := vice.Config{
+		Exe: exe, Model: m.ViceModelFor(false), SoundDevice: "dummy",
+		StartTimeout: 60 * time.Second, StopTimeout: 10 * time.Second, WorkDir: t.TempDir(),
+	}
+	s, err := vice.Launch(context.Background(), cfg, vice.Program{Path: res.Output})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	time.Sleep(5 * time.Second)
+	mem, err := s.Client().MemoryGet(ctx, binmon.MemoryRange{Space: binmon.MemMain, Start: 0x0400, End: 0x0400 + 999})
+	_ = s.Client().Resume(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled := 0
+	for _, c := range mem {
+		if c != 0x20 {
+			filled++
+		}
+	}
+	t.Logf("%d of 1000 cells filled", filled)
+	if filled < 100 {
+		t.Errorf("only %d of 1000 cells are filled: the noise does not run", filled)
 	}
 }

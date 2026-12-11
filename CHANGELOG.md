@@ -345,6 +345,11 @@ the released version becomes the GitHub release notes. See `docs/release.md`.
 
 ### Fixed
 
+- The "Random numbers from the SID" example showed one dot under VICE with
+  the dummy sound device: VICE calculates the SID only when it plays its
+  sound, so `$d41b` stayed at one value. The example now mixes the noise with
+  CIA 1's timer A (`eor $dc04`), which works there and on real hardware; the
+  README says why. It has a screenshot again.
 - COMAL 80: lower-case names were garbled by the cartridge (`count` arrived
   as `runnt` and the next use was an ILLEGAL CHARACTER). The build now writes
   the source as the cartridge keeps it: names and keywords in capitals, the

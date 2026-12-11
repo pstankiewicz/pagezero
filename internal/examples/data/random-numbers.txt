@@ -15,6 +15,9 @@ A cheap and good random number generator: the noise of SID voice 3.
 What it teaches:
 - setting up voice 3: maximum frequency, noise waveform
 - reading `$d41b`: the oscillator of voice 3 as a random byte
+- mixing it with a free-running timer (`$dc04`, `eor`): the byte stays random
+  where an emulator does not calculate the SID (VICE with its dummy sound
+  device)
 - picking a random screen address from random bytes
 - a routine (`random`) that the rest of the program calls
 
@@ -35,6 +38,11 @@ Things to try:
 ; selected, every read of $d41b is a new random byte. The voice makes no
 ; sound: its gate stays off, so its envelope stays at zero.
 ;
+; The byte is mixed (EOR) with the low byte of CIA 1's timer A, which counts
+; all the time: a second, independent source. Some emulators calculate the
+; SID only when they play its sound (VICE with its "dummy" sound device keeps
+; $d41b still), and with the timer the program fills the screen there too.
+;
 ; The program fills the screen with random characters in random colours,
 ; one at a time, forever.
 ;
@@ -44,6 +52,7 @@ V3_FREQ_LO  = $d40e
 V3_FREQ_HI  = $d40f
 V3_CONTROL  = $d412
 V3_OSC      = $d41b     ; reading it gives the random byte
+TIMER_A_LO  = $dc04     ; CIA 1 timer A, low byte: counts down every cycle
 SCREEN      = $0400
 COLOUR_RAM  = $d800
 
@@ -92,4 +101,5 @@ inside  lda ptr+1
 
 ; Return a random byte in A.
 random  lda V3_OSC
+        eor TIMER_A_LO
         rts
