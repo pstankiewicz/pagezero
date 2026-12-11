@@ -127,6 +127,10 @@ type toastUI struct {
 	// rightW is the width of the panel at the right edge of the window
 	// (the tutorial), which the stack keeps clear of.
 	rightW int
+	// gridBottom is the bottom of the editors in the last frame (window
+	// coordinates; 0: not known): the stack stays above the panels under
+	// them (Problems, help).
+	gridBottom int
 }
 
 // notify shows a toast and returns it.
@@ -443,6 +447,9 @@ func (s *state) layoutToasts(gtx layout.Context) {
 	}
 	total += gap * (len(shown) - 1)
 	bottom := win.Y - gtx.Dp(statusBarDp) - margin
+	if gb := u.gridBottom; gb > 0 && gb-margin < bottom {
+		bottom = min(bottom, max(gb-margin, total+margin))
+	}
 	top := max(bottom-total, margin)
 	u.rect = image.Rect(right-w, top, right, bottom)
 

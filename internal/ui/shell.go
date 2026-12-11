@@ -360,7 +360,13 @@ func (s *state) layoutShell(gtx layout.Context) {
 			}()
 		}
 		g.Constraints = layout.Exact(image.Pt(size.X-tw, size.Y))
-		children := []layout.FlexChild{layout.Flexed(1, s.layoutGrid)}
+		s.toasts.gridBottom = 0
+		children := []layout.FlexChild{layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			d := s.layoutGrid(gtx)
+			// The toasts float over the editors, not over the panels below.
+			s.toasts.gridBottom = s.mainOrg.Y + d.Size.Y
+			return d
+		})}
 		if s.sid.visible && s.sid.zoom {
 			// The SID panel takes the whole column; the editor waits.
 			children = []layout.FlexChild{layout.Flexed(1, s.layoutSID)}
